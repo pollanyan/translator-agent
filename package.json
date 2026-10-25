@@ -1,0 +1,22 @@
+{
+  "name": "translator-agent",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "网页翻译扩展：完全遵循 Immersive Translate 的翻译逻辑与配置",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "test:e2e": "MT_E2E=1 node --test --test-concurrency=2 \"tests/e2e/*.test.mjs\"",
+    "verify": "node scripts/verify.mjs",
+    "version:set": "node scripts/set-version.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "puppeteer-core": "^25.14.0"
+  },
+  "dependencies": {
+    "jsdom": "^30.1.3"
+  }
+}
