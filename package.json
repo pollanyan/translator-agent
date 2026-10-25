@@ -1,0 +1,29 @@
+{
+  "name": "translator-agent",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "双语沉浸式网页翻译扩展（基于对 Immersive Translate v1.34.3 的逆向行为分析重实现）",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "typecheck:worker": "tsc --noEmit -p tsconfig.worker.json",
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "coverage": "node --test --experimental-test-coverage \"tests/**/*.test.ts\"",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.6",
+    "@types/node": "^24.19.2",
+    "esbuild": "^0.25.12",
+    "fake-indexeddb": "^6.2.6",
+    "jsdom": "^30.1.3",
+    "puppeteer-core": "^25.14.0",
+    "simple-icons": "^16.35.0",
+    "typescript": "^5.9.3"
+  }
+}
