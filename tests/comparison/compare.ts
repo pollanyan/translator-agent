@@ -105,6 +105,7 @@ export function tagPath(path: string | null): string {
 export function compare(
   ours: SideParagraph[],
   theirs: SideParagraph[],
+  mode: 'dual' | 'translation' = 'dual',
 ): CompareMetrics {
   const metrics: CompareMetrics = {
     missed: [],
@@ -124,13 +125,35 @@ export function compare(
     list.push(paragraph)
     byKey.set(paragraph.key, list)
   }
+  // 回退对齐（DESIGN §8.2 第 2 条）：锚点路径对不上时，按
+  // 「归一化源文本的哈希 + 同源文本内的出现序号」匹配
+  const bySource = new Map<string, SideParagraph[]>()
+  for (const paragraph of theirs) {
+    if (!paragraph.sourceText) continue
+    const hash = sourceHash(paragraph.sourceText)
+    const list = bySource.get(hash) ?? []
+    list.push(paragraph)
+    bySource.set(hash, list)
+  }
   const used = new Set<SideParagraph>()
+  const usedSource = new Map<string, number>()
 
-  // 主键：anchorPath 精确匹配
+  // 主键：anchorPath 精确匹配；未命中则按源文本哈希回退
   for (const our of ours) {
-    const candidates = (byKey.get(our.key) ?? []).filter((item) => !used.has(item))
+    let candidates = (byKey.get(our.key) ?? []).filter((item) => !used.has(item))
+    if (candidates.length === 0 && our.sourceText) {
+      const hash = sourceHash(our.sourceText)
+      const pool = bySource.get(hash) ?? []
+      const nth = usedSource.get(hash) ?? 0
+      const fallback = pool.filter((item) => !used.has(item))[nth]
+      if (fallback) candidates = [fallback]
+    }
     if (candidates.length > 0) {
       const their = candidates[0]
+      if (our.sourceText) {
+        const hash = sourceHash(our.sourceText)
+        usedSource.set(hash, (usedSource.get(hash) ?? 0) + 1)
+      }
       used.add(their)
       metrics.matched++
       if (tagPath(our.wrapperPath) !== tagPath(their.wrapperPath)) {
@@ -158,14 +181,22 @@ export function compare(
   }
 
   // 回声：我方译文等于原文
-  for (const our of ours) {
-    if (our.sourceText && normalize(our.translationText) === normalize(our.sourceText)) {
-      metrics.echo.push({ key: our.key, text: our.translationText })
+  //
+  // 仅译文模式不统计：那里「可见文本 == 原文」既可能是「译文与原文相同」，
+  // 也可能是「根本没翻译」（原版把译文写回原文文本节点，DOM 里没有译文标记，
+  // 两者无法区分）。该模式的回声只能靠双语采集的结果判断。
+  if (mode === 'dual') {
+    for (const our of ours) {
+      if (our.sourceText && normalize(our.translationText) === normalize(our.sourceText)) {
+        metrics.echo.push({ key: our.key, text: our.translationText })
+      }
     }
   }
-  for (const their of theirs) {
-    if (their.sourceText && normalize(their.translationText) === normalize(their.sourceText)) {
-      metrics.theirEcho.push({ key: their.key, text: their.translationText })
+  if (mode === 'dual') {
+    for (const their of theirs) {
+      if (their.sourceText && normalize(their.translationText) === normalize(their.sourceText)) {
+        metrics.theirEcho.push({ key: their.key, text: their.translationText })
+      }
     }
   }
 

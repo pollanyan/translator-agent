@@ -287,7 +287,11 @@ npm run test:comparison -- --report
 | 执行入口 `tests/comparison/run.ts` | ✅ 已实现（`npm run test:comparison`） |
 | 夹具页 `tests/comparison/fixtures/` | 🟡 `article.html` 已有；`edge-cases.html` / `rich.html` 与黄金样本待补 |
 | 报告生成 | ✅ 已实现（追加 `docs/COMPARISON-REPORT.md`） |
-| 16 组 × 2 浏览器实采 | 🟡 已跑通 P2（Edge，双语×Bing）；其余组合待跑 |
+| 16 组 × 2 浏览器实采 | 🟡 已跑通 P2（Edge，双语×Bing / 仅译文×Bing）；其余组合待跑 |
+
+> **读数提醒**：原版运行时用的是**服务端下发的站点规则**，本项目用的是
+> **内置规则**（ALIGNMENT-ORIGINAL §2.1 E-002）。页头页脚密集的页面上，
+> 「漏译/多译」会系统性偏大，需按正文区域读；「落点差异」不受此影响。
 
 ### 已知的采集口径说明
 

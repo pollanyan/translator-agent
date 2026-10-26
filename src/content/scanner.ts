@@ -250,12 +250,13 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
   const stayOriginalTagSet = new Set(stayOriginalTags.map((t) => t.toUpperCase()))
 
   let paragraphId = 0
+  /** 每个容器最近的一个段落（聚合用）。 */
+  const lastByScope = new Map<Element, Paragraph>()
 
   const walk = (node: Node): void => {
     if (node.nodeType === Node.TEXT_NODE) {
       const textNode = node as Text
       const text = textNode.nodeValue ?? ''
-      if (!text.trim()) return
 
       const parent = textNode.parentElement
       if (!parent) return
@@ -264,28 +265,34 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
       if (excludeTagSet.has(parent.tagName)) return
       if (stayOriginalTagSet.has(parent.tagName)) return
 
+      // 纯空白的文本节点不贡献文字，但**属于该段**（原版的节点集合含它们），
+      // 它们决定了公共祖先：单元格里 `<span><span>文字</span></span>` 后面
+      // 的实体空格让整段落落在 `<td>` 而不是内层 `<span>`。
       const trimmed = text.trim()
+      const scope = findBlockScope(textNode, allBlockTags)
+      const last = lastByScope.get(scope)
+      if (!trimmed) {
+        if (last) last.nodes.push(textNode)
+        return
+      }
       if (!meetsParagraphThreshold(trimmed, options)) return
 
-      // 公共祖先：就近的 block 祖先，否则用父元素
-      const container = findCommonAncestor(textNode, allBlockTags)
-
-      // 聚合到同一容器下的连续文本
-      const kind = guessKind(container, options)
-      const last = paragraphs[paragraphs.length - 1]
-      if (last && last.container === container && last.kind === kind) {
+      // 同一范围内的文本聚成一段
+      if (last) {
         last.text += text
         last.nodes.push(textNode)
       } else {
-        paragraphs.push({
+        const paragraph: Paragraph = {
           id: paragraphId++,
           text,
           // 渲染形态按原文长度判定（原版 `YC()`）—— 段落聚合完成后会重算
           inline: false,
-          kind,
+          kind: guessKind(scope, options),
           nodes: [textNode],
-          container,
-        })
+          container: scope,
+        }
+        paragraphs.push(paragraph)
+        lastByScope.set(scope, paragraph)
       }
       return
     }
@@ -304,8 +311,11 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
 
   walk(root)
 
-  // 渲染形态：按**原文长度**判定（原版 `YC()`，DESIGN §12.3）
+  // 译文落点 = 包含该段**全部文本节点的最深元素**（原版
+  // `commonAncestorContainer`）：单元格里 `<span><span>` 包着的文字与
+  // 实体空格同属一段 → 落在 `<td>`；caption 里只有一段 → 落在内层 `<span>`
   for (const paragraph of paragraphs) {
+    paragraph.container = commonAncestor(paragraph.nodes)
     paragraph.inline = isInlineText(paragraph.text, options, displayOf(paragraph.container))
   }
 
@@ -357,7 +367,7 @@ function guessKind(container: Element, options: ScanOptions): 'inline' | 'block'
  * 证据：DESIGN §12.4 —— 译文落在源段落的**公共祖先容器**内。
  * 链接内文本落在 `<a>` 内（继承链接颜色），单元格落在 `<td>` 内。
  */
-export function findCommonAncestor(node: Node, _blockTags: string[]): Element {
+export function findCommonAncestor(node: Node, blockTags: string[]): Element {
   // 原版的公共祖先 = **包含该段全部文本节点的最深元素**。
   // 段落只有一个文本节点时，它就是该节点的父元素 —— 译文因此落在
   // `<a>` / `<b>` 这类行内元素**内**，继承链接颜色与字重（DESIGN §12.4）。
@@ -365,6 +375,30 @@ export function findCommonAncestor(node: Node, _blockTags: string[]): Element {
   if (!element) return document.body
   if (element.tagName === 'BODY' || element.tagName === 'HTML') return document.body
   return element
+}
+
+/** 最近的块级祖先：段落切分的边界（原版的块级边界）。 */
+function findBlockScope(node: Node, blockTags: string[]): Element {
+  const blockSet = new Set(blockTags.map((tag) => tag.toUpperCase()))
+  let element: Element | null = node.parentElement
+  while (element) {
+    const tag = element.tagName.toUpperCase()
+    if (tag === 'BODY' || tag === 'HTML') return element
+    if (blockSet.has(tag)) return element
+    element = element.parentElement
+  }
+  return document.body
+}
+
+/** 包含全部文本节点的最深元素。 */
+function commonAncestor(nodes: Text[]): Element {
+  if (!nodes.length) return document.body
+  let element: Element | null = nodes[0].parentElement
+  while (element) {
+    if (nodes.every((node) => element?.contains(node))) return element
+    element = element.parentElement
+  }
+  return document.body
 }
 
 /** 收集匹配选择器的元素。 */

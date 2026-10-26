@@ -81,12 +81,23 @@ export const COLLECT_SCRIPT = `(() => {
   const SEL_INNER = '.immersive-translate-target-inner'
   const SEL_BLOCK = 'p, li, td, th, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, figcaption, summary, pre'
 
+  const isTranslation = (node) =>
+    node.nodeType === 1 && (node.matches(SEL_ANCHOR) || node.matches(SEL_BOX) || node.matches('mt-x, mt-para'))
   const anchorPath = (el) => {
     const parts = []
     let cur = el
     while (cur && cur !== document.body && cur.nodeType === 1) {
       const parent = cur.parentElement
-      const index = parent ? Array.prototype.indexOf.call(parent.children, cur) + 1 : 0
+      // 序号只数**页面原有**的子节点：双方各自插入译文元素会打乱
+      // :nth-child，不排除的话同一元素在两侧的路径不同
+      let index = 0
+      if (parent) {
+        for (const child of parent.children) {
+          if (isTranslation(child)) continue
+          index += 1
+          if (child === cur) break
+        }
+      }
       parts.unshift(cur.tagName + (index ? ':nth-child(' + index + ')' : ''))
       cur = parent
     }
@@ -173,15 +184,18 @@ async function waitForTranslation(page: Page, timeoutMs: number): Promise<void> 
  * 不滚动的话两侧的译文数量不可比。
  */
 async function scrollThrough(page: Page): Promise<void> {
+  // 原版对视口外的段落**延迟渲染**（`enableDeferredRender` +
+  // `deferredRenderRootMargin`）：滚到才生成译文。滚动必须比原版的渲染
+  // 延迟慢，否则采到的原版译文只有首屏那些。
   await page.evaluate(async () => {
     const step = window.innerHeight
     const height = document.body.scrollHeight
     for (let y = 0; y < height; y += step) {
       window.scrollTo(0, y)
-      await new Promise((resolve) => setTimeout(resolve, 400))
+      await new Promise((resolve) => setTimeout(resolve, 900))
     }
     window.scrollTo(0, 0)
-    await new Promise((resolve) => setTimeout(resolve, 500))
+    await new Promise((resolve) => setTimeout(resolve, 800))
   })
 }
 
@@ -356,8 +370,9 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     await waitForTranslation(page, timeoutMs)
     // 滚动到底触发双方的增量翻译，再等收敛
     await scrollThrough(page)
+    await new Promise((resolve) => setTimeout(resolve, 8000))
     await waitForTranslation(page, timeoutMs)
-    await new Promise((resolve) => setTimeout(resolve, 2000))
+    await new Promise((resolve) => setTimeout(resolve, 3000))
 
     const collected = (await page.evaluate(COLLECT_SCRIPT)) as {
       mode: string | null

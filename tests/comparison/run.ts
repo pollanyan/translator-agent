@@ -130,6 +130,7 @@ async function compareCombo(
   const metrics = compare(
     toSideParagraphs(ours, sourceLookup),
     toSideParagraphs(theirs, sourceLookup),
+    combo.mode,
   )
   const row = reportRow(page.id, `${combo.id} ${combo.label}`, combo.mode, metrics)
   const verdict = judge(combo.mode, metrics)
