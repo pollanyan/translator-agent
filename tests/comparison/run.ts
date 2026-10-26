@@ -181,14 +181,27 @@ async function main(): Promise<void> {
   if (!combos.length) throw new Error(`未知组合：${args.combo}`)
 
   const rows: ReportRow[] = []
+  const failures: string[] = []
   for (const page of pages) {
     for (const combo of combos) {
-      await runCombo(args.browser, page, combo)
-      const row = await compareCombo(args.browser, page, combo)
-      if (row) rows.push(row)
+      // 单组失败（页面打不开、原版快捷键不生效）不能中断整轮矩阵
+      try {
+        await runCombo(args.browser, page, combo)
+        const row = await compareCombo(args.browser, page, combo)
+        if (row) rows.push(row)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        console.error(`[compare] ${page.id}/${combo.id} 失败：${message}`)
+        failures.push(`${page.id}/${combo.id}：${message}`)
+      }
     }
   }
   if (rows.length) await writeReport(rows, args.browser)
+  if (failures.length) {
+    console.error('\n以下组合未能完成：')
+    for (const failure of failures) console.error('  ' + failure)
+    process.exitCode = 1
+  }
 }
 
 await main()

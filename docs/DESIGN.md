@@ -357,14 +357,30 @@ this.apiUrl = enableBrowserApi
 this.publicKey = "AIzaSyATBXajvzQLTDHEQbcpq0Ihe0vWDHmO520";      // 内置公开密钥
 ```
 
-**请求**（纯文本模式）：
+**请求**（两条路径的形态**不同**，实现时不要混用 —— 原版 `EP.js:525-585`
+的 `fetchWithoutToken` 按 `enableBrowserApi` 分支）：
 
-```
-POST https://translate.googleapis.com/translate_a/t
-body: [[texts, from, to], "te_lib"]
-```
+| | 浏览器 API（`enableBrowserApi: true`，原版默认值） | gtx 端点 |
+|---|---|---|
+| URL | `https://translate-pa.googleapis.com/v1/translateHtml` | `https://translate.googleapis.com/translate_a/t?client=gtx&dt=t&sl=<源>&tl=<目标>`（富文本再加 `format=html`） |
+| content-type | `application/json+protobuf` | `application/x-www-form-urlencoded` |
+| 其它头 | `x-goog-api-key: <publicKey>` | — |
+| 请求体 | `[[[<texts>], <源>, <目标>], "te_lib"]` —— **两层** | 表单，每段一个 `q`：`q=第一段&q=第二段` |
 
-**响应解析**：
+> **gtx 端点必须用 POST + 表单体**：GET 形式会被 Google 拦成「sorry」页。
+> 浏览器 API 的请求体是 **两层** `[[[texts], sl, tl], "te_lib"]` —— 少一层会被
+> 判为 `enable_hindi_colloquial_model` 类型错误。
+
+**响应解析**（两种响应形状**不同**）：
+
+| | 浏览器 API | gtx 端点 |
+|---|---|---|
+| 原始响应 | `[[[<译文>, <原文>, …], …], …]`（比 gtx **多一层**） | `["<译文>", "<译文>"]` —— **扁平字符串数组** |
+
+归一化：若首元素的首元素仍是数组（浏览器 API），先剥掉最外层；随后
+`u => Array.isArray(u) ? u[0] : u` 取译文。
+
+**实体反转义**（浏览器 API 与 gtx 都适用）：
 
 ```js
 data.map(u => Array.isArray(u) ? u[0] : u)
@@ -378,6 +394,11 @@ data.map(u => Array.isArray(u) ? u[0] : u)
 
 > **实现口径**：实体反转义必须**逐字照搬**上表的顺序与全集——
 > 这是「回声/措辞差异」对比指标的主要来源之一。
+
+> **契约测试**（`tests/background/services/protocol.test.ts`）：
+> 请求的 URL / content-type / api-key / 请求体形状、以及两种响应形状的解析，
+> 都必须由 mock fetch 的断言守住。端点与密钥看得出形状，**请求体与响应形状看不出来** ——
+> 这几处只靠联网对比才能发现，代价太大。
 
 **语言码映射**（`langMap`，客户端码 → Google 码，70 条）：
 
@@ -409,6 +430,10 @@ body: ["text1", "text2"]           // 纯文本数组
 - `from` 为 `auto` 时**不传该参数**
 - `bodyConfigs` 存在时改用模板插值（`{{texts}}` / `{{from}}` / `{{to}}`）
 - `credentials: "omit"`
+- 请求体是**纯文本数组**：`["text1", "text2"]`
+
+> **契约测试**：同 Google（`tests/background/services/protocol.test.ts`）——
+> URL 参数、`Content-Type`、请求体数组形态、返回条数校验都要断言。
 
 **响应解析与校验**：
 

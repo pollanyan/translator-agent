@@ -1,0 +1,152 @@
+/**
+ * 翻译服务的**协议契约**测试。
+ *
+ * 口径：docs/DESIGN.md §4.2（Google）、§4.3（Bing）。
+ * 证据：recovery/wakaru-unpack/content_main/EP.js（Google 的 `fetchWithoutToken`）、
+ *       recovery/wakaru-unpack/content_main/k6.js（Bing 的 `PBe` 端点）。
+ *
+ * **为什么要有这层测试**：请求体形状、content-type、响应形状这几处细节，
+ * 只看端点与密钥是推不出来的 —— 之前就是这里写错，只有联网对比才发现
+ * （Google 整轮 0 译文）。断言请求的 URL / 头 / 体，比对端点更容易守住。
+ */
+
+import assert from 'node:assert/strict'
+import { afterEach, describe, it } from 'node:test'
+
+import { BingTranslationService } from '../../../src/background/services/bing.ts'
+import { GoogleTranslationService } from '../../../src/background/services/google.ts'
+
+interface CapturedRequest {
+  url: string
+  method?: string
+  headers: Record<string, string>
+  body: string
+}
+
+const originalFetch = globalThis.fetch
+const captured: CapturedRequest[] = []
+
+/** 装一个记录请求、返回固定响应的 fetch。 */
+function mockFetch(payload: unknown, status = 200): void {
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const headers: Record<string, string> = {}
+    for (const [key, value] of Object.entries((init?.headers ?? {}) as Record<string, string>)) {
+      headers[key.toLowerCase()] = value
+    }
+    captured.push({
+      url: String(url),
+      method: init?.method,
+      headers,
+      body: String(init?.body ?? ''),
+    })
+    return new Response(JSON.stringify(payload), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    })
+  }) as typeof fetch
+}
+
+afterEach(() => {
+  globalThis.fetch = originalFetch
+  captured.length = 0
+})
+
+describe('Google 免费引擎协议（EP.js）', () => {
+  it('浏览器 API：URL、content-type、api-key 与两层请求体', async () => {
+    mockFetch([[['你好', 'Hello', null, null, 1]]])
+    const service = new GoogleTranslationService({ enableBrowserApi: true })
+    const result = await service.translateList({
+      text: ['Hello'],
+      from: 'en',
+      to: 'zh-CN',
+    })
+    const request = captured[0]
+    assert.equal(request.url, 'https://translate-pa.googleapis.com/v1/translateHtml')
+    assert.equal(request.method, 'POST')
+    assert.equal(request.headers['content-type'], 'application/json+protobuf')
+    assert.equal(request.headers['x-goog-api-key'], 'AIzaSyATBXajvzQLTDHEQbcpq0Ihe0vWDHmO520')
+    // 原版：`[[[...q], sl, tl], "te_lib"]` —— **两层**
+    assert.deepEqual(JSON.parse(request.body), [[['Hello'], 'en', 'zh-CN'], 'te_lib'])
+    assert.deepEqual(result.text, ['你好'])
+  })
+
+  it('gtx 端点：查询参数 + 表单体', async () => {
+    mockFetch(['你好世界'])
+    const service = new GoogleTranslationService({ enableBrowserApi: false })
+    const result = await service.translateList({
+      text: ['Hello world'],
+      from: 'en',
+      to: 'zh-CN',
+    })
+    const request = captured[0]
+    assert.match(request.url, /^https:\/\/translate\.googleapis\.com\/translate_a\/t\?/)
+    assert.match(request.url, /client=gtx/)
+    assert.match(request.url, /dt=t/)
+    assert.match(request.url, /sl=en/)
+    assert.match(request.url, /tl=zh-CN/)
+    assert.equal(request.headers['content-type'], 'application/x-www-form-urlencoded')
+    // 每段一个 q 参数
+    assert.equal(request.body, 'q=Hello+world')
+    // gtx 的响应是**扁平字符串数组**
+    assert.deepEqual(result.text, ['你好世界'])
+  })
+
+  it('gtx 富文本：加 format=html', async () => {
+    mockFetch(['<p>你好</p>'])
+    const service = new GoogleTranslationService({
+      enableBrowserApi: false,
+      enableRichTranslate: true,
+    })
+    await service.translateList({ text: ['<p>Hello</p>'], from: 'en', to: 'zh-CN' })
+    assert.match(captured[0].url, /format=html/)
+  })
+
+  it('响应解析：浏览器 API 的嵌套与 gtx 的扁平数组都能解出译文', async () => {
+    mockFetch([[['你好', 'Hello', null, null, 1]]])
+    const browser = new GoogleTranslationService({ enableBrowserApi: true })
+    const browserResult = await browser.translateList({
+      text: ['Hello'],
+      from: 'en',
+      to: 'zh-CN',
+    })
+    assert.deepEqual(browserResult.text, ['你好'])
+
+    captured.length = 0
+    mockFetch(['你好', '再见'])
+    const gtx = new GoogleTranslationService({ enableBrowserApi: false })
+    const gtxResult = await gtx.translateList({
+      text: ['Hello', 'Goodbye'],
+      from: 'en',
+      to: 'zh-CN',
+    })
+    assert.deepEqual(gtxResult.text, ['你好', '再见'])
+  })
+})
+
+describe('Bing 免费引擎协议（k6.js）', () => {
+  it('URL、参数与纯文本数组请求体', async () => {
+    mockFetch([{ translations: [{ text: '你好，世界' }] }])
+    const service = new BingTranslationService({})
+    const result = await service.translateList({
+      text: ['Hello world'],
+      from: 'en',
+      to: 'zh-CN',
+    })
+    const request = captured[0]
+    assert.match(request.url, /^https:\/\/edge\.microsoft\.com\/translate\/translatetext\?/)
+    assert.match(request.url, /from=en/)
+    assert.match(request.url, /to=zh-CN/)
+    assert.equal(request.method, 'POST')
+    assert.deepEqual(JSON.parse(request.body), ['Hello world'])
+    assert.deepEqual(result.text, ['你好，世界'])
+  })
+
+  it('条数与请求不一致时判为无效响应', async () => {
+    mockFetch([{ translations: [{ text: '你好' }] }])
+    const service = new BingTranslationService({})
+    await assert.rejects(
+      service.translateList({ text: ['a', 'b'], from: 'en', to: 'zh-CN' }),
+      /bingInvalidResponse|translate/i,
+    )
+  })
+})

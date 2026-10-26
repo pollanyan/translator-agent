@@ -353,8 +353,10 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
       console.log('[page]', message.text().slice(0, 200))
     })
     await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 })
-    await page.goto(url, { waitUntil: 'networkidle2', timeout: 60_000 })
-    await new Promise((resolve) => setTimeout(resolve, 3000))
+    // `networkidle2` 在有长连接的文档站（code.claude.com）永远等不到，
+    // 用 domcontentloaded + 固定等待更稳
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+    await new Promise((resolve) => setTimeout(resolve, 5000))
 
     let tabId: number | undefined
     if (side === 'ours') {

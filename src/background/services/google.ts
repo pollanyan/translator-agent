@@ -34,11 +34,14 @@ export class GoogleTranslationService extends BaseTranslationService {
   private readonly apiUrl: string
   private readonly enableBrowserApi: boolean
   private readonly publicKey: string
+  /** 富文本翻译（gtx 端点要加 `format=html`）。原版 `isRichTranslate`。 */
+  private readonly enableRichTranslate: boolean
 
   constructor(serviceConfig: ServiceConfig) {
     super(serviceConfig)
     this.enableBrowserApi = Boolean(serviceConfig.enableBrowserApi)
     this.publicKey = String(serviceConfig.publicKey ?? GOOGLE_PUBLIC_KEY)
+    this.enableRichTranslate = Boolean(serviceConfig.enableRichTranslate)
     this.apiUrl = this.enableBrowserApi ? GOOGLE_BROWSER_API_URL : GOOGLE_API_URL
   }
 
@@ -59,19 +62,45 @@ export class GoogleTranslationService extends BaseTranslationService {
     const sourceLang = toGoogleLang(from)
     const targetLang = toGoogleLang(to)
 
-    const body = this.enableBrowserApi
-      ? [[...text], sourceLang, targetLang]
-      : [[...text], sourceLang, targetLang, 'te_lib']
+    // 请求形态逐条对齐原版 `EP.js` 的 `fetchWithoutToken`：
+    //   浏览器 API → body = [[texts], sl, tl, "te_lib"]，content-type 为
+    //                `application/json+protobuf`，带 `x-goog-api-key`
+    //   gtx 端点 → 查询参数 client=gtx&dt=t&sl&tl（富文本再加 format=html），
+    //                body 为 `q=文本` 的表单，`content-type` 为
+    //                `application/x-www-form-urlencoded`
+    let url: string
+    let headers: Record<string, string>
+    let body: string
+    if (this.enableBrowserApi) {
+      url = this.apiUrl
+      headers = {
+        'content-type': 'application/json+protobuf',
+        'x-goog-api-key': this.publicKey,
+      }
+      // 原版 `EP.js`：`[[[...q], sl, tl], "te_lib"]`（**两层**）
+      body = JSON.stringify([[[...text], sourceLang, targetLang], 'te_lib'])
+    } else {
+      const params = new URLSearchParams({
+        client: 'gtx',
+        dt: 't',
+        sl: sourceLang,
+        tl: targetLang,
+      })
+      if (this.enableRichTranslate) params.set('format', 'html')
+      url = `${this.apiUrl}?${params.toString()}`
+      headers = { 'content-type': 'application/x-www-form-urlencoded' }
+      // 每段一个 q 参数（原版 body = { q }，URLSearchParams 序列化后即 q=a&q=b）
+      const form = new URLSearchParams()
+      for (const item of text) form.append('q', item)
+      body = form.toString()
+    }
 
     let response: Response
     try {
-      response = await fetch(this.apiUrl, {
+      response = await fetch(url, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(this.enableBrowserApi ? { 'x-goog-api-key': this.publicKey } : {}),
-        },
-        body: JSON.stringify(body),
+        headers,
+        body,
         signal,
       })
     } catch (error) {

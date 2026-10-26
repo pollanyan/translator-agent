@@ -58,6 +58,9 @@ export const FREE_SERVICE_CONFIGS: Record<string, ServiceConfig> = {
     concurrencyLimit: 50,
     maxTextGroupLengthPerRequest: 50,
     enableRichTranslate: true,
+    // 原版 `translationServices.google.enableBrowserApi = true`
+    // （recovery/original-default-config.json）
+    enableBrowserApi: true,
     placeholderDelimiters: ['{', '}'],
   },
   bing: {

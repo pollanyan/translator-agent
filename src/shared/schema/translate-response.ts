@@ -14,9 +14,15 @@
 import { z } from 'zod'
 
 /** Google 翻译响应（`translate_a/t`）。 */
-export const googleResponseSchema = z.looseObject({
-  data: z.array(z.array(z.unknown())).optional(),
-})
+export const googleResponseSchema = z.union([
+  // gtx 端点（translate_a/t）：裸数组 ["译文", ...]
+  //   （富文本时为 [[译文, 原文, ...], ...]）
+  z.array(z.union([z.string(), z.array(z.unknown())])),
+  // 浏览器 API（translateHtml）：[[[译文, ...], ...], ...]
+  z.looseObject({
+    data: z.union([z.array(z.string()), z.array(z.array(z.unknown()))]).optional(),
+  }),
+])
 
 /**
  * Bing（Edge）翻译响应。
@@ -64,12 +70,24 @@ export const anthropicResponseSchema = z.looseObject({
 export function parseGoogleResponse(payload: unknown): string[] | null {
   const parsed = googleResponseSchema.safeParse(payload)
   if (!parsed.success) return null
-  const data = parsed.data.data
-  if (!data || data.length === 0) return null
-  return data.map((row) => {
-    const first = Array.isArray(row) ? row[0] : row
-    return typeof first === 'string' ? first : ''
+  // 原版 `EP.js`：
+  //   浏览器 API（translateHtml）的响应比 gtx 端点**多一层**：
+  //     gtx   → [ [译文,原文,…], … ]
+  //     浏览器 → [ [ [译文,原文,…] ], … ]
+  //   `if (Array.isArray(o) && Array.isArray(o[0])) a = o[0]; else a = o`
+  //   随后 `s.data.map(u => Array.isArray(u) ? u[0] : u)`
+  const raw = Array.isArray(parsed.data) ? parsed.data : parsed.data.data
+  if (!raw || raw.length === 0) return null
+  const first = raw[0] as unknown[]
+  // 浏览器 API 的响应比 gtx 多一层：[[[译文,原文,…],…],…] → 取第一层
+  const data = Array.isArray(first) && Array.isArray(first[0]) ? first : raw
+  const texts = data.map((row) => {
+    const value = Array.isArray(row) ? row[0] : row
+    return typeof value === 'string' ? value : ''
   })
+  // 原版：`if (!s.data[0] || s.data[0].length <= 0) → API_SERVER_ERROR`
+  if (!texts.length || !texts[0]) return null
+  return texts
 }
 
 /**
