@@ -1,0 +1,135 @@
+/*
+ * 注入样式。
+ *
+ * 证据：recovery/wakaru-unpack/content_main/T.js:4482-4700（原版 inject.css 内联版）
+ *       docs/DESIGN.md §12.5（装饰施加在 wrapper 层）
+ *
+ * 说明：原版 `styles/inject.css` 是原插件构建产物，**不整份搬运**；
+ * 此处按复刻所需的**行为规则**重写。
+ */
+
+/* —— 译文外层 wrapper —— */
+.immersive-translate-target-wrapper {
+  font-feature-settings: normal;
+}
+
+/* 双语模式：译文块与原文之间有间距 */
+[imt-state='dual'] .immersive-translate-target-translation-block-wrapper {
+  margin: var(--immersive-translate-translation-spacing, 8px) 0 8px !important;
+  display: inline-block;
+}
+
+/* 仅译文模式：块级译文无额外间距 */
+[imt-state='translation'] .immersive-translate-target-translation-block-wrapper {
+  margin: 0 !important;
+}
+
+/* 仅译文模式：译文块内的换行符不显示 */
+[imt-state='translation'] .immersive-translate-target-wrapper > br {
+  display: none;
+}
+
+/* 双语模式：RTL 语言的译文右对齐 */
+[imt-state='dual'] .immersive-translate-target-wrapper[dir='rtl'] {
+  text-align: right;
+}
+
+/* 译文正文容器 */
+.immersive-translate-target-inner {
+  font-feature-settings: normal;
+}
+
+/* 不翻译标记（避免被其它翻译扩展二次处理） */
+.notranslate {
+  translate: unset !important;
+}
+
+/* —— 主题 —— */
+/* 灰色（弱化原文） */
+[imt-state='dual'] .immersive-translate-target-translation-theme-grey-inner,
+[imt-state='translation'] .immersive-translate-target-translation-theme-grey-inner {
+  color: #666;
+}
+
+[data-imt-translation-only='1'].immersive-translate-target-inner.immersive-translate-target-translation-theme-grey {
+  background: #f2f2f2;
+  padding: 2px 4px;
+  border-radius: 3px;
+}
+
+/* 下划线 */
+.immersive-translate-target-translation-theme-underline-inner {
+  text-decoration: underline;
+}
+
+/* 虚线边框 */
+.immersive-translate-target-translation-block-wrapper-theme-dashedBorder {
+  border: 1px dashed #b0b0b0;
+  padding: 4px 8px;
+}
+
+.immersive-translate-target-translation-inline-wrapper-theme-dashedBorder {
+  border-bottom: 1px dashed #b0b0b0;
+}
+
+/* 实线边框 */
+.immersive-translate-target-translation-block-wrapper-theme-solidBorder {
+  border: 1px solid #b0b0b0;
+  padding: 4px 8px;
+}
+
+.immersive-translate-target-translation-inline-wrapper-theme-solidBorder {
+  border-bottom: 1px solid #b0b0b0;
+}
+
+/* 点线 */
+[imt-state='dual'] .immersive-translate-target-translation-theme-dotted-inner {
+  border-bottom: 1px dotted #b0b0b0;
+}
+
+/* 高亮 */
+[data-imt-translation-only='1'].immersive-translate-target-inner.immersive-translate-target-translation-theme-highlight {
+  background: #fff3a3;
+}
+
+/* 弱化 */
+[data-imt-translation-only='1'].immersive-translate-target-inner.immersive-translate-target-translation-theme-weakening {
+  opacity: 0.72;
+}
+
+/* 波浪线 */
+.immersive-translate-target-translation-theme-wavy-inner {
+  text-decoration: underline wavy #b0b0b0;
+}
+
+/* 背景 */
+.immersive-translate-target-translation-theme-background-inner {
+  background: rgba(0, 0, 0, 0.04);
+  padding: 2px 4px;
+}
+
+/* 斜体 */
+.immersive-translate-target-translation-theme-italic-inner {
+  font-style: italic;
+}
+
+/* 加粗 */
+.immersive-translate-target-translation-theme-bold-inner {
+  font-weight: 600;
+}
+
+/* —— 错误提示 —— */
+.immersive-translate-error-wrapper {
+  color: #c33;
+  font-size: 0.9em;
+}
+
+/* —— 译文位置：before —— */
+[imt-trans-position='before'] .immersive-translate-target-translation-block-wrapper {
+  display: block;
+}
+
+[imt-trans-position='before'] .immersive-translate-target-translation-block-wrapper {
+  margin-top: 0 !important;
+  margin-bottom: var(--immersive-translate-translation-spacing, 8px) !important;
+}

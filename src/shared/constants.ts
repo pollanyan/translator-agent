@@ -1,0 +1,81 @@
+/**
+ * 全局常量。
+ *
+ * 证据：recovery/wakaru-unpack/content_main/Se.js:195-320
+ *       （原版常量表；本文件的类名与前缀逐字对齐原版）
+ * 参见 docs/DESIGN.md §12.1、§12.7。
+ */
+
+/** CSS 类名前缀。原版常量 `V = "immersive-translate"`（Se.js:201）。 */
+export const CLASS_PREFIX = 'immersive-translate'
+
+/** 存储键 / 消息通道前缀。原版常量 `Ue = "immersiveTranslate"`（Se.js:198）。 */
+export const STORAGE_PREFIX = 'immersiveTranslate'
+
+/** 译文外层 wrapper。原版常量 `Rt`（Se.js:297）。 */
+export const TARGET_WRAPPER = `${CLASS_PREFIX}-target-wrapper`
+
+/** 译文正文容器。原版常量 `ZE`（Se.js:299）。 */
+export const TARGET_INNER = `${CLASS_PREFIX}-target-inner`
+
+/** 块级译文容器。原版常量 `JE`（Se.js:301）。 */
+export const BLOCK_WRAPPER = `${CLASS_PREFIX}-target-translation-block-wrapper`
+
+/** 行内译文容器。原版常量 `e7`（Se.js:309）。 */
+export const INLINE_WRAPPER = `${CLASS_PREFIX}-target-translation-inline-wrapper`
+
+/** 原文容器。原版常量 `mAe`（Se.js:300）。 */
+export const SOURCE_WRAPPER = `${CLASS_PREFIX}-source-wrapper`
+
+/** 前导空白标记。原版常量 `$E`（Se.js:308）。 */
+export const PRE_WHITESPACE = `${CLASS_PREFIX}-target-translation-pre-whitespace`
+
+/** 翻译元素标记属性。原版常量 `em`（Se.js:262）。 */
+export const EFFECT_ATTR = `data-${CLASS_PREFIX}-translation-element-mark`
+
+/** 仅译文模式标记。原版常量 `ha`（Se.js:263）。 */
+export const TRANSLATION_ONLY_ATTR = 'data-imt-translation-only'
+
+/** 翻译模式状态属性，挂在 `<html>` 上。取值 `dual` / `translation`。 */
+export const STATE_ATTR = 'imt-state'
+
+/** 译文插入位置属性，挂在 `<html>` 上。取值 `before` / `after`。 */
+export const POSITION_ATTR = 'imt-trans-position'
+
+/** 段落标记属性。原版常量 `$we`（Se.js:261）。 */
+export const PARAGRAPH_ATTR = `data-${CLASS_PREFIX}-paragraph`
+
+/** 已遍历标记属性。原版常量 `Xwe`（Se.js:260）。 */
+export const WALKED_ATTR = `data-${CLASS_PREFIX}-walked`
+
+/** 加载中标记属性。原版常量 `wv`（Se.js:265）。 */
+export const LOADING_ID_ATTR = `data-${CLASS_PREFIX}-loading-id`
+
+/** 错误标记属性。原版常量 `wf`（Se.js:267）。 */
+export const ERROR_ID_ATTR = `data-${CLASS_PREFIX}-error-id`
+
+/** 排除标记属性。原版常量 `tAe`（Se.js:269）。 */
+export const EXCLUDE_MARK_ATTR = `data-${CLASS_PREFIX}-exclude-mark`
+
+/** 保留原文标记属性。原版常量 `nAe`（Se.js:271）。 */
+export const STAY_ORIGINAL_MARK_ATTR = `data-${CLASS_PREFIX}-stay-original-mark`
+
+/** 前导空白标记属性。原版常量 `rAe`（Se.js:272）。 */
+export const PRE_WHITESPACE_MARK_ATTR = `data-${CLASS_PREFIX}-pre-whitespace-mark`
+
+/** 行内标记属性。原版常量 `iAe`（Se.js:273）。 */
+export const INLINE_MARK_ATTR = `data-${CLASS_PREFIX}-inline-mark`
+
+/** 块级标记属性。原版常量 `oAe`… 实为 `iAe` 的块级对应（Se.js:274）。 */
+export const BLOCK_MARK_ATTR = `data-${CLASS_PREFIX}-block-mark`
+
+/** 多段落分隔符。原版 AI 服务统一用 `%%`（SPEC §4.4）。 */
+export const PARAGRAPH_SEPARATOR = '%%'
+
+/** 存储键。DESIGN §11.4：本项目只保留 4 个。 */
+export const STORAGE_KEYS = {
+  config: `${STORAGE_PREFIX}Config`,
+  credentials: `${STORAGE_PREFIX}Credentials`,
+  paragraphCache: `${STORAGE_PREFIX}ParagraphCache`,
+  diagnostics: `${STORAGE_PREFIX}Diagnostics`,
+} as const

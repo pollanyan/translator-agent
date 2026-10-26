@@ -1,0 +1,33 @@
+# Semgrep 规则配置。
+#
+# 依据：全局约定「生成代码前用 semgrep_scan 扫描安全性」。
+# 项目内使用 CLI（semgrep 1.x）执行，等价于 semgrep_scan。
+#
+# 扫描命令：
+#   npm run security:scan
+#   等价于：
+#   semgrep --config=p/default --config=p/typescript --config=p/security-audit \
+#           --config=.semgrep.yml --error src/ scripts/
+#
+# —— 豁免说明 ——
+#
+# `detect-non-literal-regexp`（ReDoS 审计）在本项目有一处**有意保留**的告警：
+# src/shared/safe-regex.ts 是全项目**唯一**的动态正则构造点，
+# 该文件即为此规则而建，内含三重缓解措施：
+#   1. 模式长度上限（MAX_PATTERN_LENGTH = 500）
+#   2. 被测文本长度上限（MAX_TEST_TEXT_LENGTH = 10000，超出截断）
+#   3. 编译结果缓存（避免重复编译与重复回溯）
+#
+# 该文件内的两处 `new RegExp` 已用**完整规则 ID** 的行内注释豁免：
+#   // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
+#
+# 其余所有正则使用点均通过 safeTest / safeWildcard 走受控路径，
+# 不直接调用 `new RegExp`。
+#
+# 复核方式：
+#   grep -rn "new RegExp(" src/ | grep -v safe-regex.ts   # 应无输出
+#
+# 本文件不含自定义规则 —— 豁免用行内注释实现，理由记录在上面的说明里，
+# 避免自定义规则与 p/ 规则集重复报同一处。
+
+rules: []

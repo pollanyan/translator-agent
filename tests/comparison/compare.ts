@@ -1,0 +1,264 @@
+/**
+ * 双方采集结果的比对。
+ *
+ * 计算口径见 docs/DESIGN.md §8.2–§8.4，本文件是它的可执行实现：
+ *   对齐 → 归一化 → 五维指标 → 阈值判定（§8.5）。
+ *
+ * 纯函数，不依赖浏览器，便于单元测试。
+ */
+
+import { createHash } from 'node:crypto'
+import type { CollectResult } from './collect.ts'
+
+/** 归一化（docs/DESIGN.md §8.3）。 */
+export function normalize(text: string): string {
+  return text
+    .normalize('NFKC')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[，。？！：；]/g, (c) => ({ '，': ',', '。': '.', '？': '?', '！': '!', '：': ':', '；': ';' })[c] ?? c)
+}
+
+/** 粗判同义：去掉所有空白（§8.3 第 5 步）。 */
+export function squash(text: string): string {
+  return normalize(text).replace(/\s+/g, '')
+}
+
+/** 源文本哈希（回退对齐用，§4.1 第 2 条）。 */
+export function sourceHash(text: string): string {
+  return createHash('sha256').update(squash(text)).digest('hex').slice(0, 8)
+}
+
+/** 一侧的段落集合（双语模式：译文 DOM；仅译文模式：内容块的可见文本）。 */
+export interface SideParagraph {
+  key: string
+  translationText: string
+  sourceText: string
+  /** 译文容器的标签路径（落点比对用）。 */
+  wrapperPath: string | null
+  kind: 'inline' | 'block'
+}
+
+/**
+ * 把采集结果折算成可比对的段落集合。
+ *
+ * - 双语模式：用译文 DOM（双方结构一致）。
+ * - 仅译文模式：原版把译文写回原文的文本节点、删掉自己的 wrapper，
+ *   只能比对**内容块的可见文本**；源文本取自同页同引擎的双语采集结果。
+ */
+export function toSideParagraphs(
+  result: CollectResult,
+  sourceLookup?: Map<string, string>,
+): SideParagraph[] {
+  if (result.mode === 'translation') {
+    return result.visible.map((block) => ({
+      key: block.path,
+      translationText: block.text,
+      sourceText: sourceLookup?.get(block.path) ?? '',
+      wrapperPath: block.path,
+      kind: 'block' as const,
+    }))
+  }
+  return result.paragraphs.map((paragraph) => ({
+    key: paragraph.anchorPath,
+    translationText: paragraph.translationText,
+    sourceText: paragraph.sourceText,
+    wrapperPath: paragraph.wrapperPath,
+    kind: paragraph.kind,
+  }))
+}
+
+/** 比对结果。 */
+export interface CompareMetrics {
+  /** 对方有、我方无。 */
+  missed: { key: string; translation: string; source: string }[]
+  /** 我方有、对方无。 */
+  extra: { key: string; translation: string; source: string }[]
+  /** 落点不同（标签序列不同）。 */
+  placement: { key: string; ours: string | null; theirs: string | null }[]
+  /** 措辞不同。 */
+  wording: { key: string; ours: string; theirs: string }[]
+  /** 我方译文等于原文（回声）。 */
+  echo: { key: string; text: string }[]
+  /** 对方有、我方无（回声判定用）。 */
+  theirEcho: { key: string; text: string }[]
+  matched: number
+  ourTotal: number
+  theirTotal: number
+}
+
+export interface CompareRates {
+  miss: number
+  extra: number
+  placement: number
+  wording: number
+  echo: number
+}
+
+/** 标签路径归一化（§8.4：只取标签名序列）。 */
+export function tagPath(path: string | null): string {
+  if (!path) return ''
+  return path.split('>').join('>')
+}
+
+/** 比对两方的段落集合。 */
+export function compare(
+  ours: SideParagraph[],
+  theirs: SideParagraph[],
+): CompareMetrics {
+  const metrics: CompareMetrics = {
+    missed: [],
+    extra: [],
+    placement: [],
+    wording: [],
+    echo: [],
+    theirEcho: [],
+    matched: 0,
+    ourTotal: ours.length,
+    theirTotal: theirs.length,
+  }
+
+  const byKey = new Map<string, SideParagraph[]>()
+  for (const paragraph of theirs) {
+    const list = byKey.get(paragraph.key) ?? []
+    list.push(paragraph)
+    byKey.set(paragraph.key, list)
+  }
+  const used = new Set<SideParagraph>()
+
+  // 主键：anchorPath 精确匹配
+  for (const our of ours) {
+    const candidates = (byKey.get(our.key) ?? []).filter((item) => !used.has(item))
+    if (candidates.length > 0) {
+      const their = candidates[0]
+      used.add(their)
+      metrics.matched++
+      if (tagPath(our.wrapperPath) !== tagPath(their.wrapperPath)) {
+        metrics.placement.push({ key: our.key, ours: our.wrapperPath, theirs: their.wrapperPath })
+      }
+      if (normalize(our.translationText) !== normalize(their.translationText)) {
+        metrics.wording.push({ key: our.key, ours: our.translationText, theirs: their.translationText })
+      }
+      continue
+    }
+    metrics.extra.push({
+      key: our.key,
+      translation: our.translationText,
+      source: our.sourceText,
+    })
+  }
+
+  for (const their of theirs) {
+    if (used.has(their)) continue
+    metrics.missed.push({
+      key: their.key,
+      translation: their.translationText,
+      source: their.sourceText,
+    })
+  }
+
+  // 回声：我方译文等于原文
+  for (const our of ours) {
+    if (our.sourceText && normalize(our.translationText) === normalize(our.sourceText)) {
+      metrics.echo.push({ key: our.key, text: our.translationText })
+    }
+  }
+  for (const their of theirs) {
+    if (their.sourceText && normalize(their.translationText) === normalize(their.sourceText)) {
+      metrics.theirEcho.push({ key: their.key, text: their.translationText })
+    }
+  }
+
+  return metrics
+}
+
+/** 比率（§4.3）。 */
+export function rates(metrics: CompareMetrics): CompareRates {
+  const pct = (value: number, total: number) => (total > 0 ? value / total : 0)
+  return {
+    miss: pct(metrics.missed.length, metrics.theirTotal),
+    extra: pct(metrics.extra.length, metrics.ourTotal),
+    placement: pct(metrics.placement.length, metrics.matched),
+    wording: pct(metrics.wording.length, metrics.matched),
+    echo: pct(metrics.echo.length, metrics.ourTotal),
+  }
+}
+
+/** 阈值（docs/DESIGN.md §8.5 / docs/COMPARISON.md §4.4）。 */
+export interface Thresholds {
+  miss: number
+  extra: number
+  placement: number
+  echo: number | null
+  wording: number
+}
+
+export function thresholdsFor(mode: 'dual' | 'translation'): Thresholds {
+  if (mode === 'translation') {
+    return { miss: 0, extra: 0, placement: 0, echo: 0, wording: 0.05 }
+  }
+  return { miss: 0.02, extra: 0.02, placement: 0.02, echo: null, wording: 0.1 }
+}
+
+/** 判定是否通过。 */
+export function judge(
+  mode: 'dual' | 'translation',
+  metrics: CompareMetrics,
+): { pass: boolean; failures: string[] } {
+  const thresholds = thresholdsFor(mode)
+  const actual = rates(metrics)
+  const failures: string[] = []
+  if (actual.miss > thresholds.miss) {
+    failures.push(`漏译 ${(actual.miss * 100).toFixed(1)}% > ${(thresholds.miss * 100).toFixed(1)}%`)
+  }
+  if (actual.extra > thresholds.extra) {
+    failures.push(`多译 ${(actual.extra * 100).toFixed(1)}% > ${(thresholds.extra * 100).toFixed(1)}%`)
+  }
+  if (actual.placement > thresholds.placement) {
+    failures.push(
+      `落点差异 ${(actual.placement * 100).toFixed(1)}% > ${(thresholds.placement * 100).toFixed(1)}%`,
+    )
+  }
+  if (thresholds.echo !== null && actual.echo > thresholds.echo) {
+    failures.push(`回声 ${(actual.echo * 100).toFixed(1)}% > ${(thresholds.echo * 100).toFixed(1)}%`)
+  }
+  if (actual.wording > thresholds.wording) {
+    failures.push(`措辞差异 ${(actual.wording * 100).toFixed(1)}% > ${(thresholds.wording * 100).toFixed(1)}%`)
+  }
+  return { pass: failures.length === 0, failures }
+}
+
+/** 报告行（docs/COMPARISON.md §5）。 */
+export interface ReportRow {
+  page: string
+  combo: string
+  miss: string
+  extra: string
+  placement: string
+  echo: string
+  wording: string
+  verdict: '✅' | '❌'
+}
+
+/** 生成一行报告。 */
+export function reportRow(
+  page: string,
+  combo: string,
+  mode: 'dual' | 'translation',
+  metrics: CompareMetrics,
+): ReportRow {
+  const actual = rates(metrics)
+  const { pass } = judge(mode, metrics)
+  const count = (value: number, total: number) =>
+    total > 0 ? `${value}/${total} (${((value / total) * 100).toFixed(1)}%)` : '0'
+  return {
+    page,
+    combo,
+    miss: count(metrics.missed.length, metrics.theirTotal),
+    extra: count(metrics.extra.length, metrics.ourTotal),
+    placement: count(metrics.placement.length, metrics.matched),
+    echo: count(metrics.echo.length, metrics.ourTotal),
+    wording: count(metrics.wording.length, metrics.matched),
+    verdict: pass ? '✅' : '❌',
+  }
+}

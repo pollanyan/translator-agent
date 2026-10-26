@@ -1,0 +1,393 @@
+/**
+ * 译文 DOM 采集。
+ *
+ * 契约见 docs/COMPARISON.md §3（采集脚本、时序、输出格式）。
+ *
+ * **双方用同一份注入代码**（`COLLECT_SCRIPT`），只依赖类名契约
+ * （docs/DESIGN.md §12.1），不依赖任一方的内部实现。
+ *
+ * 采集两样东西：
+ *  1. `paragraphs` —— 译文 DOM（双语模式双方都有）
+ *  2. `visible` —— 每个内容块的**可见文本**（仅译文模式用：原版在仅译文
+ *     模式下把译文写回原文的文本节点，自己的 wrapper 被删掉，只能靠可见文本比对）
+ */
+
+import { existsSync } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import puppeteer, { type Browser, type Page, type WebWorker } from 'puppeteer-core'
+
+/** 原插件安装目录（逆向来源，不作再分发）。 */
+export const ORIGINAL_PATH =
+  '/home/yanbaoliang/.config/microsoft-edge/Default/Extensions/amkbmndfnliijdhojkpoglbnaaahippg/1.34.3_0'
+
+export type Side = 'original' | 'ours'
+export type Engine = 'google' | 'bing'
+export type Mode = 'dual' | 'translation'
+
+export interface CollectParams {
+  side: Side
+  browser: 'edge' | 'chrome'
+  url: string
+  engine: Engine
+  mode: Mode
+  /** 扩展目录：默认为本项目 `dist/` 或原插件安装目录。 */
+  extensionPath?: string
+  /** 等待翻译完成的超时（毫秒）。 */
+  timeoutMs?: number
+  /** 有头模式（调试用）。 */
+  headed?: boolean
+}
+
+export interface CollectedParagraph {
+  index: number
+  translationText: string
+  sourceText: string
+  anchorPath: string
+  wrapperPath: string | null
+  kind: 'inline' | 'block'
+}
+
+export interface CollectedBlock {
+  index: number
+  path: string
+  text: string
+}
+
+export interface CollectResult {
+  side: Side
+  browser: string
+  url: string
+  engine: Engine
+  mode: Mode
+  capturedAt: string
+  paragraphs: CollectedParagraph[]
+  visible: CollectedBlock[]
+}
+
+/**
+ * 注入页面的采集脚本（双方完全相同）。
+ *
+ * 原版译文 DOM 是**四层**（docs/DESIGN.md §12.1）：
+ *   外层落点 wrapper（`immersive-translate-target-wrapper`）
+ *     └ 中层译文容器（带 `block/inline-wrapper` 与主题类名）
+ *        └ 内层正文容器（`immersive-translate-target-inner`）
+ *
+ * 因此：落点路径取**外层**，块级/行级判定与样式类名取**中层**。
+ */
+export const COLLECT_SCRIPT = `(() => {
+  const SEL_ANCHOR = '.immersive-translate-target-wrapper'
+  const SEL_BOX = '.immersive-translate-target-translation-block-wrapper, .immersive-translate-target-translation-inline-wrapper'
+  const SEL_INNER = '.immersive-translate-target-inner'
+  const SEL_BLOCK = 'p, li, td, th, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, figcaption, summary, pre'
+
+  const anchorPath = (el) => {
+    const parts = []
+    let cur = el
+    while (cur && cur !== document.body && cur.nodeType === 1) {
+      const parent = cur.parentElement
+      const index = parent ? Array.prototype.indexOf.call(parent.children, cur) + 1 : 0
+      parts.unshift(cur.tagName + (index ? ':nth-child(' + index + ')' : ''))
+      cur = parent
+    }
+    return parts.join('>')
+  }
+
+  const paragraphs = []
+  document.querySelectorAll(SEL_INNER).forEach((inner, index) => {
+    const box = inner.closest(SEL_BOX)
+    const anchor = inner.closest(SEL_ANCHOR)
+    const container = anchor?.parentElement ?? null
+    // 源文本：容器里除译文之外的内容（仅译文模式下原版已把译文写回原文，
+    // 此时源文本为空）
+    let sourceText = ''
+    if (container) {
+      for (const node of container.childNodes) {
+        if (node.nodeType === 1 && node.matches && node.matches(SEL_ANCHOR)) continue
+        sourceText += node.textContent ?? ''
+      }
+    }
+    paragraphs.push({
+      index,
+      translationText: (inner.innerText ?? '').trim(),
+      sourceText: sourceText.replace(/\\s+/g, ' ').trim(),
+      anchorPath: anchorPath(container ?? anchor ?? inner),
+      wrapperPath: box ? anchorPath(box) : null,
+      kind: box && box.className.includes('inline-wrapper') ? 'inline' : 'block',
+    })
+  })
+
+  // 可见文本：内容块的 innerText（display:none 的原文不计入）
+  const visible = []
+  document.querySelectorAll(SEL_BLOCK).forEach((block, index) => {
+    visible.push({
+      index,
+      path: anchorPath(block),
+      text: (block.innerText ?? '').replace(/\\s+/g, ' ').trim(),
+    })
+  })
+
+  return {
+    mode: document.documentElement.getAttribute('imt-state'),
+    position: document.documentElement.getAttribute('imt-trans-position'),
+    paragraphs,
+    visible,
+  }
+})()`
+
+/** 浏览器可执行文件。 */
+function executableFor(browser: 'edge' | 'chrome'): string {
+  return browser === 'chrome' ? '/usr/bin/google-chrome' : '/usr/bin/microsoft-edge'
+}
+
+/**
+ * 等待翻译收敛。
+ *
+ * 双方都没有「翻译完成」的统一信号（原版用 loading 主题类，本项目暂无），
+ * 因此判据是：**页面上没有 loading 标记，且译文数量连续两次采样不再变化**。
+ */
+async function waitForTranslation(page: Page, timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  let previous = -1
+  let stable = 0
+  while (Date.now() < deadline) {
+    const state = await page.evaluate(() => ({
+      loading: document.querySelectorAll(
+        '[data-immersive-translation-loading-id], [class*="immersive-translate-loading"]',
+      ).length,
+      count: document.querySelectorAll('.immersive-translate-target-inner').length,
+    }))
+    if (state.loading === 0 && state.count === previous) {
+      stable += 1
+      if (stable >= 2) return
+    } else {
+      stable = 0
+    }
+    previous = state.count
+    await new Promise((resolve) => setTimeout(resolve, 700))
+  }
+}
+
+/**
+ * 滚到底再回顶：双方都按视口增量翻译（DESIGN §9），
+ * 不滚动的话两侧的译文数量不可比。
+ */
+async function scrollThrough(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const step = window.innerHeight
+    const height = document.body.scrollHeight
+    for (let y = 0; y < height; y += step) {
+      window.scrollTo(0, y)
+      await new Promise((resolve) => setTimeout(resolve, 400))
+    }
+    window.scrollTo(0, 0)
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  })
+}
+
+/** 设置原插件的用户配置（引擎 + 模式 + 目标语言）。 */
+async function configureOriginal(
+  worker: WebWorker,
+  engine: Engine,
+  mode: Mode,
+): Promise<void> {
+  const keys = await worker.evaluate(async () => Object.keys(await chrome.storage.local.get(null)))
+  const configKey = 'fullLocalUserConfig'
+  console.log('[collect] 原版配置键：', configKey, '· 全部键：', keys.join(','))
+  await worker.evaluate(
+    async (key, patch) => {
+      const all = await chrome.storage.local.get(null)
+      const current = all[key] && typeof all[key] === 'object' ? all[key] : {}
+      await chrome.storage.local.set({ [key]: { ...current, ...patch } })
+    },
+    configKey,
+    {
+      translationService: engine,
+      translationMode: mode,
+      targetLanguage: 'zh-CN',
+      translationPosition: 'after',
+    },
+  )
+}
+
+/** 设置本项目的用户配置。 */
+async function configureOurs(
+  worker: WebWorker,
+  engine: Engine,
+  mode: Mode,
+): Promise<void> {
+  await worker.evaluate(
+    async (patch) => {
+      await chrome.storage.local.set({ immersiveTranslateConfig: patch })
+    },
+    { translationService: engine, translationMode: mode, targetLanguage: 'zh-CN', translationPosition: 'after' },
+  )
+}
+
+/**
+ * 触发整页翻译。
+ *
+ * - 本项目：走正式入口 popup → background → content（DESIGN §11.3）。
+ * - 原版：其开关由快捷键驱动（Alt+W），无头环境下偶发不生效，需重试。
+ */
+async function triggerTranslation(
+  browser: Browser,
+  url: string,
+  side: Side,
+  tabId: number | undefined,
+): Promise<void> {
+  if (side === 'ours') {
+    const worker = await serviceWorker(browser)
+    const extensionId = new URL(worker.url()).host
+    if (tabId === undefined) throw new Error('缺少目标标签页')
+    const popup = await browser.newPage()
+    await popup.goto(`chrome-extension://${extensionId}/popup.html`, { waitUntil: 'domcontentloaded' })
+    await popup.evaluate(
+      async (id) => {
+        await chrome.runtime.sendMessage({ type: 'translate:page', payload: { tabId: id } })
+      },
+      tabId,
+    )
+    await popup.close()
+    return
+  }
+  // 按 URL 找目标页：原版首次运行会打开自己的 onboarding 教程页，
+  // 「第一个 http 页面」未必是被测页面。
+  const pages = await browser.pages()
+  const page =
+    pages.find((item) => item.url().startsWith(url)) ??
+    pages.find((item) => item.url().startsWith('http'))
+  if (!page) throw new Error('未找到目标页面')
+  const state = () =>
+    page.evaluate(() => ({
+      mode: document.documentElement.getAttribute('imt-state') ?? '',
+      wrappers: document.querySelectorAll('.immersive-translate-target-wrapper').length,
+      loading: document.querySelectorAll('[class*="immersive-translate-loading"]').length,
+    }))
+  for (let attempt = 1; attempt <= 6; attempt++) {
+    await page.bringToFront()
+    const before = await page.evaluate(
+      () => document.documentElement.getAttribute('imt-state') ?? '',
+    )
+    await page.keyboard.down('Alt')
+    await page.keyboard.press('w')
+    await page.keyboard.up('Alt')
+    await new Promise((resolve) => setTimeout(resolve, 8000))
+    const now = await state()
+    console.log(`[collect] 第 ${attempt} 次按后：`, JSON.stringify(now), '· 页面', page.url().slice(0, 60))
+    // 快捷键是**开关**：模式变了就说明翻译已经启动，再按会把它取消。
+    // 无头环境下首次按下往往只是给窗口聚焦（模式不变），这时才需要再按。
+    if (now.mode !== before) return
+    console.warn(`[collect] 快捷键未生效（第 ${attempt} 次）：${JSON.stringify(now)}`)
+  }
+  throw new Error('原版未响应翻译触发')
+}
+
+/** 取 service worker（可能被挂起后重启，需重新获取）。 */
+async function serviceWorker(browser: Browser): Promise<WebWorker> {
+  const target = browser
+    .targets()
+    .find(
+      (item) => item.type() === 'service_worker' && item.url().startsWith('chrome-extension://'),
+    )
+  if (!target) throw new Error('未找到扩展的 service worker')
+  const worker = await target.worker()
+  if (!worker) throw new Error('无法连接 service worker')
+  return worker
+}
+
+/** 采集一次。 */
+export async function collect(params: CollectParams): Promise<CollectResult> {
+  const {
+    side,
+    browser,
+    url,
+    engine,
+    mode,
+    timeoutMs = 60_000,
+    headed = false,
+  } = params
+
+  const extensionPath =
+    params.extensionPath ?? (side === 'ours' ? join(process.cwd(), 'dist') : ORIGINAL_PATH)
+  if (!existsSync(join(extensionPath, 'manifest.json'))) {
+    throw new Error(`扩展不存在：${extensionPath}`)
+  }
+
+  const instance = await puppeteer.launch({
+    executablePath: executableFor(browser),
+    headless: headed ? false : true,
+    args: [
+      '--disable-dev-shm-usage',
+      '--no-first-run',
+      `--disable-extensions-except=${extensionPath}`,
+      `--load-extension=${extensionPath}`,
+    ],
+  })
+
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 3000))
+    const worker = await serviceWorker(instance)
+
+    if (side === 'ours') await configureOurs(worker, engine, mode)
+    else await configureOriginal(worker, engine, mode)
+
+    const page = await instance.newPage()
+    let logged = 0
+    page.on('console', (message) => {
+      if (logged++ > 25) return
+      console.log('[page]', message.text().slice(0, 200))
+    })
+    await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 })
+    await page.goto(url, { waitUntil: 'networkidle2', timeout: 60_000 })
+    await new Promise((resolve) => setTimeout(resolve, 3000))
+
+    let tabId: number | undefined
+    if (side === 'ours') {
+      const tabs = await worker.evaluate(async () =>
+        (await chrome.tabs.query({})).map((tab) => ({ id: tab.id, url: tab.url })),
+      )
+      tabId = tabs.find((tab) => tab.url?.startsWith(url.slice(0, 40)))?.id
+      if (tabId === undefined) throw new Error('未找到目标标签页')
+    }
+
+    await triggerTranslation(instance, url, side, tabId)
+
+    await waitForTranslation(page, timeoutMs)
+    // 滚动到底触发双方的增量翻译，再等收敛
+    await scrollThrough(page)
+    await waitForTranslation(page, timeoutMs)
+    await new Promise((resolve) => setTimeout(resolve, 2000))
+
+    const collected = (await page.evaluate(COLLECT_SCRIPT)) as {
+      mode: string | null
+      position: string | null
+      paragraphs: CollectedParagraph[]
+      visible: CollectedBlock[]
+    }
+
+    return {
+      side,
+      browser,
+      url,
+      engine,
+      mode,
+      capturedAt: new Date().toISOString(),
+      paragraphs: collected.paragraphs,
+      visible: collected.visible,
+    }
+  } finally {
+    await instance.close()
+  }
+}
+
+/** 采集并落盘（docs/COMPARISON.md §3.4）。 */
+export async function collectToFile(
+  params: CollectParams,
+  outPath: string,
+): Promise<CollectResult> {
+  const result = await collect(params)
+  await mkdir(dirname(outPath), { recursive: true })
+  await writeFile(outPath, JSON.stringify(result, null, 2), 'utf8')
+  return result
+}

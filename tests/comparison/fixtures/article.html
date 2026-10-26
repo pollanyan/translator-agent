@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: Article</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 720px; margin: 40px auto; line-height: 1.6; }
+      .translated { color: #06c; }
+    </style>
+  </head>
+  <body>
+    <h1>Web Translation Extension</h1>
+
+    <p id="p1">
+      This paragraph contains a reasonable amount of English text that should be long enough to
+      qualify for translation by the paragraph threshold rules.
+    </p>
+
+    <p id="p2">
+      A second paragraph with <strong>bold text</strong>, <em>italic text</em> and a
+      <a href="https://example.com">hyperlink</a> inside it.
+    </p>
+
+    <p id="p3">Short one.</p>
+
+    <ul>
+      <li id="li1">The first list item contains enough words to be translated properly.</li>
+      <li id="li2">The second list item also contains enough words for translation.</li>
+    </ul>
+
+    <blockquote id="bq1">
+      This is a blockquote with a substantial amount of text inside of it for testing purposes.
+    </blockquote>
+
+    <pre id="pre1"><code>const shouldNotBeTranslated = true;</code></pre>
+
+    <table>
+      <tbody>
+        <tr>
+          <td id="td1">Cell one with enough text content to be translated.</td>
+          <td id="td2">Cell two with enough text content to be translated.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div id="d1" style="display: flex">
+      <span id="s1">Flex container child with enough words to be translated.</span>
+    </div>
+
+    <p id="excluded" class="notranslate">This paragraph must not be translated at all.</p>
+  </body>
+</html>

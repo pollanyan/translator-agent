@@ -15,6 +15,10 @@
     "erasableSyntaxOnly": true,
     "isolatedModules": true,
 
+    // Node 24 原生类型剥离要求 import 路径带 .ts 后缀；
+    // esbuild 也能解析 .ts 后缀。与 noEmit 一起使用。
+    "allowImportingTsExtensions": true,
+
     "noEmit": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true

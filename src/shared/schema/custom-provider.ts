@@ -1,0 +1,140 @@
+/**
+ * 自定义模型 API 提供商 schema + 凭据管理。
+ *
+ * 证据：SPEC §4.2（自定义模型 API）、§4.7（凭据与环境变量）、
+ *       docs/DESIGN.md §7.3、§7.4（区域与凭据绑定）。
+ */
+
+import { z } from 'zod'
+import { apiProtocolSchema, providerRegionSchema } from './provider-catalog.ts'
+import { validateModelCatalog, type ModelCatalogItem } from '../providers/model-catalog.ts'
+
+/** 模型目录项（SPEC §4.1/§4.2 的「模型条目」）。 */
+export const modelCatalogEntrySchema = z.looseObject({
+  /** 模型 ID（必填）。校验错误文案：`模型 N: 模型 ID 不能为空。` */
+  modelId: z.string().min(1, '模型 ID 不能为空。'),
+  /** 显示名称。 */
+  displayName: z.string().optional(),
+  /** 详情（展开查看）。 */
+  detail: z.string().optional(),
+})
+
+export type ModelCatalogEntry = z.infer<typeof modelCatalogEntrySchema>
+
+/**
+ * 自定义模型 API 提供商记录。
+ *
+ * SPEC §4.2：Provider ID 以小写字母开头；用于在请求中唯一标识该提供商，
+ * 并用于派生凭据名（如 `acme-gateway`）。
+ */
+export const customProviderSchema = z.looseObject({
+  /** Provider ID，以小写字母开头。 */
+  providerId: z
+    .string()
+    .regex(/^[a-z][a-z0-9-]*$/, 'Provider ID 必须以小写字母开头。'),
+  /** UI 显示名称。 */
+  displayName: z.string().optional(),
+  /** API 地址（必填）。 */
+  apiUrl: z.url('API 地址不合法。'),
+  /** API 协议（必填）。 */
+  apiProtocol: apiProtocolSchema,
+  /** 模型目录。 */
+  models: z.array(modelCatalogEntrySchema).default([]),
+  /** 站点区域（双域名场景）。 */
+  region: providerRegionSchema.optional(),
+  /** 覆盖协议推导的端点路径。 */
+  endpointPath: z.string().optional(),
+})
+
+export type CustomProvider = z.infer<typeof customProviderSchema>
+
+/** 自定义提供商集合。 */
+export const customProvidersSchema = z.array(customProviderSchema)
+export type CustomProviders = z.infer<typeof customProvidersSchema>
+
+export { validateModelCatalog }
+export type { ModelCatalogItem }
+
+/**
+ * 凭据记录（存 `chrome.storage.local`，**不进 sync**，SPEC §4.7）。
+ */
+export const credentialSchema = z.looseObject({
+  /** 凭据名（内置提供商用 providerId；自定义用 providerId，见 SPEC §4.7）。 */
+  name: z.string().min(1),
+  /** API 密钥。 */
+  apiKey: z.string(),
+  /** 更新时间戳。 */
+  updatedAt: z.number().int().nonnegative().optional(),
+})
+
+export type Credential = z.infer<typeof credentialSchema>
+
+/** 凭据集合。 */
+export const credentialsSchema = z.record(z.string(), credentialSchema)
+export type Credentials = z.infer<typeof credentialsSchema>
+
+/**
+ * 从 Provider ID 派生凭据名（SPEC §4.2、§4.7）。
+ *
+ * 例：`acme-gateway` → `acme-gateway`
+ */
+export function deriveCredentialName(providerId: string): string {
+  return providerId
+}
+
+/**
+ * 校验凭据集合格式。
+ */
+export function parseCredentials(input: unknown): {
+  credentials: Credentials
+  diagnostics: { path: string; message: string }[]
+} {
+  const parsed = credentialsSchema.safeParse(input)
+  if (parsed.success) {
+    return { credentials: parsed.data, diagnostics: [] }
+  }
+  return {
+    credentials: {},
+    diagnostics: parsed.error.issues.map((issue) => ({
+      path: issue.path.join('.'),
+      message: issue.message,
+    })),
+  }
+}
+
+/**
+ * 校验自定义提供商列表。
+ *
+ * 失败时逐条返回诊断（含 Provider ID），不中断（SPEC §5.3）。
+ */
+export function parseCustomProviders(input: unknown): {
+  providers: CustomProvider[]
+  diagnostics: { path: string; message: string }[]
+} {
+  if (!Array.isArray(input)) {
+    return { providers: [], diagnostics: [{ path: '', message: '自定义提供商不是数组' }] }
+  }
+  const providers: CustomProvider[] = []
+  const diagnostics: { path: string; message: string }[] = []
+  const seen = new Set<string>()
+  input.forEach((item, index) => {
+    const parsed = customProviderSchema.safeParse(item)
+    if (!parsed.success) {
+      diagnostics.push({
+        path: `customProviders[${index}]`,
+        message: parsed.error.issues[0]?.message ?? '自定义提供商格式不合法',
+      })
+      return
+    }
+    if (seen.has(parsed.data.providerId)) {
+      diagnostics.push({
+        path: `customProviders[${index}].providerId`,
+        message: `Provider ID 重复：${parsed.data.providerId}`,
+      })
+      return
+    }
+    seen.add(parsed.data.providerId)
+    providers.push(parsed.data)
+  })
+  return { providers, diagnostics }
+}

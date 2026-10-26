@@ -1,0 +1,155 @@
+{
+ "service-google": [
+  "background/entry.js (919774B)",
+  "content_guard/entry.js (42030B)",
+  "content_main/T.js (113670B)",
+  "content_main/YI.js (11400B)",
+  "offscreen/entry.js (1302936B)",
+  "options/b.js (191141B)"
+ ],
+ "service-deepl-jsonrpc": [
+  "background/entry.js (919774B)",
+  "content_main/jy.js (2168B)",
+  "options/m4.js (2168B)",
+  "popup/popup.js (3543477B)",
+  "side_panel/Uh.js (2168B)"
+ ],
+ "service-deepl-official": [
+  "background/entry.js (919774B)",
+  "content_guard/entry.js (42030B)",
+  "content_main/T.js (113670B)",
+  "content_main/zS.js (16673B)",
+  "offscreen/entry.js (1302936B)",
+  "options/b.js (191141B)"
+ ],
+ "service-azure": [
+  "background/entry.js (919774B)",
+  "content_guard/entry.js (42030B)",
+  "content_main/FX_3.js (6999B)",
+  "content_main/Rg.js (54172B)",
+  "content_main/T.js (113670B)",
+  "offscreen/entry.js (1302936B)"
+ ],
+ "service-claude": [
+  "background/entry.js (919774B)",
+  "content_guard/entry.js (42030B)",
+  "content_main/Lte.js (4497B)",
+  "content_main/Rg.js (54172B)",
+  "content_main/T.js (113670B)",
+  "offscreen/entry.js (1302936B)"
+ ],
+ "service-gemini": [
+  "background/entry.js (919774B)",
+  "content_guard/entry.js (42030B)",
+  "content_main/Rg.js (54172B)",
+  "content_main/T.js (113670B)",
+  "content_main/kte.js (10796B)",
+  "offscreen/entry.js (1302936B)"
+ ],
+ "service-openai-compat": [
+  "background/entry.js (919774B)",
+  "content_main/$te.js (1107B)",
+  "content_main/Are.js (1141B)",
+  "content_main/Bt.js (168969B)",
+  "content_main/Jte.js (7128B)",
+  "content_main/Pre.js (923B)"
+ ],
+ "service-transmart": [
+  "background/entry.js (919774B)",
+  "content_guard/entry.js (42030B)",
+  "content_main/Rg.js (54172B)",
+  "content_main/T.js (113670B)",
+  "offscreen/entry.js (1302936B)",
+  "options/b.js (191141B)"
+ ],
+ "service-baidu": [
+  "background/entry.js (919774B)",
+  "content_guard/entry.js (42030B)",
+  "content_main/Rg.js (54172B)",
+  "content_main/T.js (113670B)",
+  "content_main/ute.js (4773B)",
+  "offscreen/entry.js (1302936B)"
+ ],
+ "service-youdao": [
+  "background/entry.js (919774B)",
+  "content_guard/entry.js (42030B)",
+  "content_main/T.js (113670B)",
+  "content_main/entry.js (3941612B)",
+  "offscreen/entry.js (1302936B)",
+  "options/b.js (191141B)"
+ ],
+ "service-volcengine": [
+  "background/entry.js (919774B)",
+  "content_guard/entry.js (42030B)",
+  "content_main/T.js (113670B)",
+  "content_main/ote.js (7678B)",
+  "offscreen/entry.js (1302936B)",
+  "options/b.js (191141B)"
+ ],
+ "service-caiyun": [
+  "background/entry.js (919774B)",
+  "content_guard/entry.js (42030B)",
+  "content_main/T.js (113670B)",
+  "content_main/gte.js (3880B)",
+  "content_main/pte.js (1961B)",
+  "offscreen/entry.js (1302936B)"
+ ],
+ "service-yandex": [
+  "background/entry.js (919774B)",
+  "content_guard/entry.js (42030B)",
+  "content_main/T.js (113670B)",
+  "offscreen/entry.js (1302936B)",
+  "options/b.js (191141B)",
+  "popup/popup.js (3543477B)"
+ ],
+ "prompt-engine": [
+  "background/entry.js (919774B)",
+  "content_main/Bt.js (168969B)",
+  "content_main/Qa.js (973B)",
+  "content_main/entry.js (3941612B)",
+  "content_main/na.js (6436B)",
+  "content_main/zfe.js (262792B)"
+ ],
+ "themes": [
+  "background/entry.js (919774B)",
+  "content_main/Gn.js (3711B)",
+  "content_main/ZN_3.js (2115B)",
+  "content_main/entry.js (3941612B)",
+  "offscreen/entry.js (1302936B)",
+  "options/entry.js (4808264B)"
+ ],
+ "config": [
+  "background/entry.js (919774B)",
+  "content_main/D8.js (7562B)",
+  "content_main/Ue.js (23304B)",
+  "offscreen/entry.js (1302936B)",
+  "options/entry.js (4808264B)",
+  "options/xM.js (7562B)"
+ ],
+ "dom-observer": [
+  "content_guard/entry.js (42030B)",
+  "content_main/entry.js (3941612B)",
+  "options/entry.js (4808264B)",
+  "popup/popup.js (3543477B)",
+  "side_panel/entry.js (3860413B)"
+ ],
+ "rate-limiter": [
+  "content_main/$te.js (1107B)",
+  "content_main/Are.js (1141B)",
+  "content_main/Bt.js (168969B)",
+  "content_main/Cte.js (2680B)",
+  "content_main/Lte.js (4497B)",
+  "content_main/MX.js (5657B)"
+ ],
+ "segmentation": [
+  "content_main/entry.js (3941612B)",
+  "options/entry.js (4808264B)",
+  "side_panel/entry.js (3860413B)"
+ ],
+ "service-bing": [
+  "content_main/jS.js (9743B)",
+  "options/entry.js (4808264B)",
+  "popup/popup.js (3543477B)",
+  "side_panel/entry.js (3860413B)"
+ ]
+}

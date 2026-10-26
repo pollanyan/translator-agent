@@ -1,0 +1,193 @@
+#!/usr/bin/env node
+/**
+ * 对比测试的执行入口。
+ *
+ * 用法（docs/COMPARISON.md §8）：
+ *   node tests/comparison/run.ts --browser=edge --page=P2 --combo=C3
+ *   node tests/comparison/run.ts --browser=edge
+ *   node tests/comparison/run.ts --report
+ *
+ * 产物：
+ *   tests/comparison/results/<browser>/<page>-<combo>.<side>.json
+ *   docs/COMPARISON-REPORT.md（追加一节）
+ */
+
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { join, resolve, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { collect, type CollectResult, type Engine } from './collect.ts'
+import {
+  compare,
+  judge,
+  reportRow,
+  toSideParagraphs,
+  type ReportRow,
+} from './compare.ts'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const resultsDir = join(root, 'tests', 'comparison', 'results')
+const reportPath = join(root, 'docs', 'COMPARISON-REPORT.md')
+
+/** 测试矩阵（docs/COMPARISON.md §2）。 */
+const PAGES = [
+  { id: 'P1', url: 'https://code.claude.com/docs/en/desktop-linux', note: '技术文档' },
+  { id: 'P2', url: 'https://gpe.wikipedia.org/wiki/Wikipedia#cite_note-auto1-2', note: '百科' },
+  {
+    id: 'P3',
+    url: 'https://github.com/deepseek-ai/deepseek-harness/blob/master/README.md',
+    note: '代码托管',
+  },
+  {
+    id: 'P4',
+    url: 'https://developer.chrome.google.cn/docs/modern-web-guidance/get-started',
+    note: '官方文档',
+  },
+] as const
+
+const COMBOS = [
+  { id: 'C1', engine: 'google', mode: 'dual', label: '双语×Google' },
+  { id: 'C2', engine: 'bing', mode: 'dual', label: '双语×Bing' },
+  { id: 'C3', engine: 'google', mode: 'translation', label: '仅译文×Google' },
+  { id: 'C4', engine: 'bing', mode: 'translation', label: '仅译文×Bing' },
+] as const
+
+type Page = (typeof PAGES)[number]
+type Combo = (typeof COMBOS)[number]
+
+/** 同引擎的双语组合（仅译文模式取源文本用）。 */
+const DUAL_COMBO: Record<Engine, string> = { google: 'C1', bing: 'C2' }
+
+interface Args {
+  browser: 'edge' | 'chrome'
+  page?: string
+  combo?: string
+  report: boolean
+}
+
+function parseArgs(argv: string[]): Args {
+  const args: Args = { browser: 'edge', report: false }
+  for (const arg of argv) {
+    const [key, value] = arg.replace(/^--/, '').split('=')
+    if (key === 'browser') args.browser = value === 'chrome' ? 'chrome' : 'edge'
+    else if (key === 'page') args.page = value
+    else if (key === 'combo') args.combo = value
+    else if (key === 'report') args.report = true
+  }
+  return args
+}
+
+function resultPath(browser: string, page: string, combo: string, side: string): string {
+  return join(resultsDir, browser, `${page}-${combo}.${side}.json`)
+}
+
+/** 采集双方并落盘。 */
+async function runCombo(browser: 'edge' | 'chrome', page: Page, combo: Combo): Promise<void> {
+  console.log(`\n=== ${browser} · ${page.id} · ${combo.id} ${combo.label}`)
+  for (const side of ['original', 'ours'] as const) {
+    const outPath = resultPath(browser, page.id, combo.id, side)
+    if (existsSync(outPath) && !process.env.FORCE) {
+      console.log(`  [${side}] 已有采集结果，跳过（FORCE=1 重新采集）`)
+      continue
+    }
+    const result = await collect({
+      side,
+      browser,
+      url: page.url,
+      engine: combo.engine,
+      mode: combo.mode,
+    })
+    await mkdir(dirname(outPath), { recursive: true })
+    await writeFile(outPath, JSON.stringify(result, null, 2), 'utf8')
+    console.log(`  [${side}] 译文段落 ${result.paragraphs.length} · 可见块 ${result.visible.length}`)
+  }
+}
+
+/** 比对一组已采集的结果。 */
+async function compareCombo(
+  browser: 'edge' | 'chrome',
+  page: Page,
+  combo: Combo,
+): Promise<ReportRow | null> {
+  const oursPath = resultPath(browser, page.id, combo.id, 'ours')
+  const theirsPath = resultPath(browser, page.id, combo.id, 'original')
+  if (!existsSync(oursPath) || !existsSync(theirsPath)) return null
+
+  const ours = JSON.parse(await readFile(oursPath, 'utf8')) as CollectResult
+  const theirs = JSON.parse(await readFile(theirsPath, 'utf8')) as CollectResult
+
+  // 仅译文模式：原版把译文写回原文的文本节点、删掉自己的 wrapper，
+  // 只能比对内容块的可见文本；源文本取自同页同引擎的双语采集。
+  let sourceLookup: Map<string, string> | undefined
+  if (combo.mode === 'translation') {
+    const dualPath = resultPath(browser, page.id, DUAL_COMBO[combo.engine], 'ours')
+    if (existsSync(dualPath)) {
+      const dual = JSON.parse(await readFile(dualPath, 'utf8')) as CollectResult
+      sourceLookup = new Map(dual.visible.map((block) => [block.path, block.text]))
+    }
+  }
+
+  const metrics = compare(
+    toSideParagraphs(ours, sourceLookup),
+    toSideParagraphs(theirs, sourceLookup),
+  )
+  const row = reportRow(page.id, `${combo.id} ${combo.label}`, combo.mode, metrics)
+  const verdict = judge(combo.mode, metrics)
+  console.log(
+    `  ${row.verdict} 漏译 ${row.miss} · 多译 ${row.extra} · 落点 ${row.placement} · 回声 ${row.echo} · 措辞 ${row.wording}`,
+  )
+  if (!verdict.pass) console.log('    未达标：' + verdict.failures.join('；'))
+  return row
+}
+
+/** 生成报告（追加一节）。 */
+async function writeReport(rows: ReportRow[], browser: string): Promise<void> {
+  const stamp = new Date().toISOString().slice(0, 10)
+  const lines: string[] = []
+  lines.push(`\n## ${stamp} · ${browser}`)
+  lines.push('')
+  lines.push('| 页面 | 组合 | 漏译 | 多译 | 落点 | 回声 | 措辞 | 判定 |')
+  lines.push('|---|---|---|---|---|---|---|---|')
+  for (const row of rows) {
+    lines.push(
+      `| ${row.page} | ${row.combo} | ${row.miss} | ${row.extra} | ${row.placement} | ${row.echo} | ${row.wording} | ${row.verdict} |`,
+    )
+  }
+  lines.push('')
+  await appendFile(reportPath, lines.join('\n'), 'utf8')
+  console.log(`\n报告已追加：${reportPath}`)
+}
+
+async function main(): Promise<void> {
+  const args = parseArgs(process.argv.slice(2))
+
+  if (args.report) {
+    const rows: ReportRow[] = []
+    for (const page of PAGES) {
+      for (const combo of COMBOS) {
+        const row = await compareCombo(args.browser, page, combo)
+        if (row) rows.push(row)
+      }
+    }
+    if (rows.length) await writeReport(rows, args.browser)
+    else console.log('没有可比的组合（先跑采集）')
+    return
+  }
+
+  const pages = args.page ? PAGES.filter((p) => p.id === args.page) : [...PAGES]
+  const combos = args.combo ? COMBOS.filter((c) => c.id === args.combo) : [...COMBOS]
+  if (!pages.length) throw new Error(`未知页面：${args.page}`)
+  if (!combos.length) throw new Error(`未知组合：${args.combo}`)
+
+  const rows: ReportRow[] = []
+  for (const page of pages) {
+    for (const combo of combos) {
+      await runCombo(args.browser, page, combo)
+      const row = await compareCombo(args.browser, page, combo)
+      if (row) rows.push(row)
+    }
+  }
+  if (rows.length) await writeReport(rows, args.browser)
+}
+
+await main()

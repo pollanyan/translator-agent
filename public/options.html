@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>网页翻译 — 设置</title>
+    <style>
+      body {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: 24px;
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-size: 14px;
+        color: #222;
+      }
+      h1 {
+        font-size: 20px;
+        margin-bottom: 4px;
+      }
+      h2 {
+        font-size: 16px;
+        margin-top: 28px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid #e3e3e3;
+      }
+      .sub {
+        color: #666;
+        margin-bottom: 20px;
+      }
+      .tabs {
+        display: flex;
+        gap: 4px;
+        margin: 16px 0;
+        border-bottom: 1px solid #e3e3e3;
+      }
+      .tab {
+        padding: 8px 16px;
+        border: 1px solid transparent;
+        border-bottom: none;
+        border-radius: 6px 6px 0 0;
+        cursor: pointer;
+        background: #f4f4f4;
+        color: #555;
+      }
+      .tab.active {
+        background: #fff;
+        border-color: #e3e3e3;
+        color: #222;
+        font-weight: 500;
+      }
+      .panel {
+        display: none;
+      }
+      .panel.active {
+        display: block;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 12px 0;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 8px 10px;
+        border-bottom: 1px solid #eee;
+        vertical-align: top;
+      }
+      th {
+        color: #555;
+        font-weight: 500;
+        background: #fafafa;
+      }
+      input[type='text'],
+      input[type='password'],
+      select {
+        width: 100%;
+        padding: 5px 8px;
+        border: 1px solid #d5d5d5;
+        border-radius: 4px;
+        font-size: 13px;
+        box-sizing: border-box;
+      }
+      input.inline {
+        width: auto;
+      }
+      button {
+        padding: 6px 12px;
+        border: 1px solid #d5d5d5;
+        border-radius: 4px;
+        background: #fff;
+        cursor: pointer;
+        font-size: 13px;
+      }
+      button.primary {
+        background: #2f6feb;
+        border-color: #2f6feb;
+        color: #fff;
+      }
+      .hint {
+        color: #888;
+        font-size: 12px;
+        margin-top: 4px;
+      }
+      .error {
+        color: #c33;
+        font-size: 12px;
+        margin-top: 4px;
+      }
+      .actions {
+        margin-top: 16px;
+        display: flex;
+        gap: 8px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .row > label {
+        flex: 0 0 120px;
+        color: #555;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>网页翻译设置</h1>
+    <div class="sub">translator-agent · v0.0.1</div>
+
+    <h2>通用</h2>
+    <div class="row">
+      <label for="s-target">目标语言</label>
+      <input type="text" id="s-target" value="zh-CN" />
+    </div>
+    <div class="row">
+      <label for="s-source">源语言</label>
+      <input type="text" id="s-source" value="auto" />
+    </div>
+    <div class="row">
+      <label for="s-mode">显示模式</label>
+      <select id="s-mode">
+        <option value="dual">双语对照</option>
+        <option value="translation">仅译文</option>
+      </select>
+    </div>
+    <div class="row">
+      <label for="s-same-lang">同语言检查</label>
+      <input type="checkbox" id="s-same-lang" class="inline" />
+      <span class="hint">源语言与目标语言相同时跳过翻译</span>
+    </div>
+
+    <h2>AI 引擎</h2>
+    <div class="tabs">
+      <div class="tab active" data-panel="pane-catalog">第三方模型提供商</div>
+      <div class="tab" data-panel="pane-custom">自定义模型 API</div>
+    </div>
+
+    <div class="panel active" id="pane-catalog">
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 150px">提供商</th>
+            <th style="width: 240px">API 密钥</th>
+            <th style="width: 130px">协议</th>
+            <th>默认模型</th>
+          </tr>
+        </thead>
+        <tbody id="catalog-rows"></tbody>
+      </table>
+      <div class="hint">
+        留空则读取对应的环境变量；未检测到环境变量时会给出提示。
+      </div>
+    </div>
+
+    <div class="panel" id="pane-custom">
+      <div class="row">
+        <label for="c-id">Provider ID</label>
+        <input type="text" id="c-id" placeholder="acme-gateway" />
+      </div>
+      <div class="hint">以小写字母开头；用于在请求中唯一标识该提供商</div>
+      <div class="row">
+        <label for="c-name">显示名称</label>
+        <input type="text" id="c-name" />
+      </div>
+      <div class="row">
+        <label for="c-url">API 地址</label>
+        <input type="text" id="c-url" placeholder="https://gateway.example/v1" />
+      </div>
+      <div class="row">
+        <label for="c-protocol">API 协议</label>
+        <select id="c-protocol">
+          <option value="openai-chat-completions">OpenAI Chat Completions</option>
+          <option value="openai-responses">OpenAI Responses</option>
+          <option value="anthropic-messages">Anthropic Messages</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="c-key">API 密钥</label>
+        <input type="password" id="c-key" />
+      </div>
+      <div class="actions">
+        <button class="primary" id="c-create">创建提供商</button>
+        <button id="c-cancel">取消</button>
+      </div>
+      <div class="error" id="c-error"></div>
+      <h2 style="margin-top: 24px">已创建的提供商</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Provider ID</th>
+            <th>显示名称</th>
+            <th>API 地址</th>
+            <th>协议</th>
+          </tr>
+        </thead>
+        <tbody id="custom-rows"></tbody>
+      </table>
+    </div>
+
+    <div class="actions">
+      <button class="primary" id="save">保存</button>
+      <span class="hint" id="save-status"></span>
+    </div>
+
+    <script src="options.js"></script>
+  </body>
+</html>

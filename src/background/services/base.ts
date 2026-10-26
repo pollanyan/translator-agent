@@ -1,0 +1,324 @@
+/**
+ * 翻译服务基类。
+ *
+ * 证据：recovery/wakaru-unpack/content_main/qn.js（`Bt` 基类，64-250 行）
+ *       recovery/wakaru-unpack/content_main/gK_2.js（`iBe` 批处理调度器）
+ * 参见 docs/DESIGN.md §2、§4。
+ *
+ * 关键参数与原版一致：
+ *   maxTextLength = 1800 / maxTextGroupLength = 50 / requestTimeout = 30_000
+ *   retry = 2 / minTextCount = 2
+ *   默认限流 { limit: 7, interval: 1250 } / 默认并发 200
+ */
+
+/** 服务配置（来自 `serviceDefinition` schema）。 */
+export interface ServiceConfig {
+  maxTextGroupLengthPerRequest?: number | null
+  maxTextGroupLengthPerRequestForSubtitle?: number | null
+  maxTextLengthPerRequest?: number | null
+  requestTimeout?: number | null
+  retry?: number | null
+  limit?: number | null
+  interval?: number | null
+  concurrencyLimit?: number | null
+  enableRichTranslate?: boolean | null
+  placeholderDelimiters?: string[] | null
+  apiUrl?: string | null
+  baseUrlApiPath?: string | null
+  model?: string | null
+  headerConfigs?: Record<string, string> | null
+  bodyConfigs?: Record<string, unknown> | null
+  ignoreResRegexs?: string[] | null
+  /** AI 批量配置（原版 `aiBatch`）。 */
+  aiBatch?: {
+    mode?: 'custom' | 'recommended' | null
+    itemsPerRequest?: number | null
+    itemsPerRequestForSubtitle?: number | null
+    itemsPerRequestLimit?: number | null
+    textLengthPerItem?: number | null
+  } | null
+  [key: string]: unknown
+}
+
+/** 限流参数。 */
+export interface RateLimit {
+  limit: number
+  interval: number
+}
+
+/** 单次翻译请求的输入。 */
+export interface TranslateRequest {
+  /** 待翻译文本数组（一个请求可含多段）。 */
+  text: string[]
+  /** 源语言。 */
+  from: string
+  /** 目标语言。 */
+  to: string
+  /** 取消信号。 */
+  signal?: AbortSignal
+}
+
+/** 单次翻译请求的结果。 */
+export interface TranslateResult {
+  /** 译文数组（与输入等长）。 */
+  text: string[]
+  from: string
+  to: string
+}
+
+/** 翻译失败错误。 */
+export class TranslationError extends Error {
+  readonly code: string
+  readonly retryable: boolean
+  readonly status?: number
+
+  constructor(code: string, message: string, options: { retryable?: boolean; status?: number } = {}) {
+    super(message)
+    this.name = 'TranslationError'
+    this.code = code
+    this.retryable = options.retryable ?? false
+    this.status = options.status
+  }
+}
+
+/** 服务基类。 */
+export abstract class BaseTranslationService {
+  readonly serviceConfig: ServiceConfig
+
+  /** 默认单请求文本上限。证据：qn.js:69。 */
+  readonly maxTextLength = 1800
+  /** 默认每批段数上限。证据：qn.js:70。 */
+  readonly maxTextGroupLength = 50
+  /** 默认请求超时（ms）。证据：qn.js:71。 */
+  readonly defaultRequestTimeout = 30_000
+  /** 默认重试次数。证据：qn.js:72。 */
+  readonly defaultRetry = 2
+  /** 最小可译文本长度。证据：qn.js:73。 */
+  readonly minTextCount = 2
+
+  /** 是否支持数组批量。证据：qn.js:74。 */
+  readonly isSupportList = true
+  /** 是否是 AI 服务（影响批次计算逻辑，见 DESIGN §4.5.3）。子类可覆盖。 */
+  readonly isAI: boolean = false
+
+  constructor(serviceConfig: ServiceConfig) {
+    this.serviceConfig = serviceConfig
+  }
+
+  /** 请求超时（ms）。证据：qn.js:91-93。 */
+  get requestTimeout(): number {
+    const configured = this.serviceConfig.requestTimeout
+    if (configured) return Number(configured)
+    return this.defaultRequestTimeout
+  }
+
+  /** 重试次数。证据：qn.js:88-90。 */
+  get retry(): number {
+    const configured = this.serviceConfig.retry
+    if (configured !== null && configured !== undefined) return Number(configured)
+    return this.defaultRetry
+  }
+
+  /**
+   * 限流参数。
+   *
+   * 证据：qn.js:205-225
+   * ```js
+   * getRateLimiter() {
+   *   let t = this.getDefaultRateLimit() || { limit: 7, interval: 1250 };
+   *   if (serviceConfig?.limit) t.limit = Number(serviceConfig.limit);
+   *   if (serviceConfig?.interval) t.interval = Number(serviceConfig.interval);
+   *   return t;
+   * }
+   * formatRateLimit(t) {
+   *   if (t.limit < 1) { t.interval = Math.round(1000 / t.limit); t.limit = 1; }
+   *   return t;
+   * }
+   * ```
+   *
+   * 注意 `limit < 1` 的换算支持**小数限流**（如 claude 的 `limit: 0.3`）。
+   */
+  getRateLimit(): RateLimit {
+    const rateLimit: RateLimit = this.getDefaultRateLimit()
+    const configuredLimit = this.serviceConfig.limit
+    if (configuredLimit) rateLimit.limit = Number(configuredLimit)
+    const configuredInterval = this.serviceConfig.interval
+    if (configuredInterval) rateLimit.interval = Number(configuredInterval)
+
+    if (rateLimit.limit < 1) {
+      rateLimit.interval = Math.round(1000 / rateLimit.limit)
+      rateLimit.limit = 1
+    }
+    return rateLimit
+  }
+
+  /** 默认限流。证据：qn.js:226-231。 */
+  protected getDefaultRateLimit(): RateLimit {
+    return { limit: 7, interval: 1250 }
+  }
+
+  /**
+   * 并发上限。
+   *
+   * 证据：qn.js:232-245 —— 默认 200，服务配置可覆盖（需 > 0 且有限）。
+   */
+  getConcurrencyLimit(): number {
+    const defaultLimit = 200
+    const configured = this.serviceConfig.concurrencyLimit
+    if (configured) {
+      const n = Number(configured)
+      if (Number.isFinite(n) && n > 0) return n
+    }
+    return defaultLimit
+  }
+
+  /**
+   * 批次限制。
+   *
+   * 证据：qn.js:156-191（`getTextLengthLimits`）。
+   * AI 服务走 `aiBatch` 分支（DESIGN §4.5.3）。
+   */
+  getTextLengthLimits(): {
+    maxTextLength: number
+    maxTextGroupLength: number
+    maxGroupTextLength: number
+  } {
+    let maxTextLength = this.maxTextLength
+    if (this.serviceConfig.maxTextLengthPerRequest) {
+      maxTextLength = Number(this.serviceConfig.maxTextLengthPerRequest)
+    }
+    let maxTextGroupLength: number
+    const maxGroupTextLength = maxTextLength
+
+    if (this.isAI) {
+      maxTextGroupLength = this.getAiBatchGroupLength()
+    } else {
+      maxTextGroupLength = Number(this.serviceConfig.maxTextGroupLengthPerRequest ?? this.maxTextGroupLength)
+    }
+    return { maxTextLength, maxTextGroupLength, maxGroupTextLength }
+  }
+
+  /**
+   * AI 服务的每批段数。
+   *
+   * 证据：gK_2.js 的 `eBe()`：
+   * ```js
+   * if (mode === "recommended") {
+   *   const limit = aiBatch.itemsPerRequestLimit ?? 32;
+   *   const n = aiBatch.itemsPerRequest ?? 16;
+   *   return Math.min(n, limit);
+   * }
+   * return config.maxTextGroupLengthPerRequest ?? 4;   // custom
+   * ```
+   */
+  protected getAiBatchGroupLength(): number {
+    const mode = this.getAiBatchMode()
+    if (mode === 'recommended') {
+      const limit = Number(this.serviceConfig.aiBatch?.itemsPerRequestLimit ?? 32)
+      const n = Number(this.serviceConfig.aiBatch?.itemsPerRequest ?? 16)
+      return Math.min(n, limit)
+    }
+    return Number(this.serviceConfig.maxTextGroupLengthPerRequest ?? 4)
+  }
+
+  /** AI 批量模式。 */
+  getAiBatchMode(): 'custom' | 'recommended' {
+    const mode = this.serviceConfig.aiBatch?.mode
+    return mode === 'recommended' ? 'recommended' : 'custom'
+  }
+
+  /**
+   * 把文本切成批次。
+   *
+   * 先按 `maxTextLength` 切（单请求字符上限），
+   * 再按 `maxTextGroupLength` 分组（每批段数）。
+   */
+  splitIntoBatches(texts: string[]): string[][] {
+    const { maxTextLength, maxTextGroupLength } = this.getTextLengthLimits()
+    const batches: string[][] = []
+    let current: string[] = []
+    let currentLength = 0
+
+    for (const text of texts) {
+      const length = text.length
+      if (current.length > 0 && currentLength + length > maxTextLength) {
+        batches.push(current)
+        current = []
+        currentLength = 0
+      }
+      current.push(text)
+      currentLength += length
+      if (current.length >= maxTextGroupLength) {
+        batches.push(current)
+        current = []
+        currentLength = 0
+      }
+    }
+    if (current.length > 0) {
+      batches.push(current)
+    }
+    return batches
+  }
+
+  /** 抽象：执行一次翻译。 */
+  abstract translateList(request: TranslateRequest): Promise<TranslateResult>
+
+  /**
+   * 带重试的翻译。
+   *
+   * 证据：DESIGN §2.6 —— 原版**未实现指数退避**，直接重试。
+   */
+  async translateWithRetry(request: TranslateRequest): Promise<TranslateResult> {
+    let lastError: unknown
+    for (let attempt = 0; attempt <= this.retry; attempt++) {
+      if (request.signal?.aborted) {
+        throw new TranslationError('aborted', '请求已取消')
+      }
+      try {
+        return await this.translateList(request)
+      } catch (error) {
+        lastError = error
+        const retryable =
+          error instanceof TranslationError ? error.retryable : isRetryableError(error)
+        if (!retryable || attempt === this.retry) break
+      }
+    }
+    throw lastError instanceof Error
+      ? lastError
+      : new TranslationError('unknown', String(lastError))
+  }
+}
+
+/** 判断错误是否可重试（网络错误 / 5xx / 429）。 */
+export function isRetryableError(error: unknown): boolean {
+  if (error instanceof TranslationError) return error.retryable
+  if (error instanceof TypeError) return true // fetch 网络错误
+  return false
+}
+
+/**
+ * 限流器：控制请求发起速率。
+ *
+ * 证据：DESIGN §2.2 —— 限流等待发生在每批任务发起前（gK_2.js 的 `iBe`）。
+ */
+export class RateLimiter {
+  private readonly limit: number
+  private readonly interval: number
+  private nextSlot = 0
+
+  constructor(rateLimit: RateLimit) {
+    this.limit = rateLimit.limit
+    this.interval = rateLimit.interval
+  }
+
+  /** 等待到可以发起下一个请求。 */
+  async wait(): Promise<void> {
+    const now = Date.now()
+    const earliest = Math.max(now, this.nextSlot)
+    this.nextSlot = earliest + this.interval
+    const wait = earliest - now
+    if (wait > 0) {
+      await new Promise((resolve) => setTimeout(resolve, wait))
+    }
+  }
+}

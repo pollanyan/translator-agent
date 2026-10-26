@@ -1,0 +1,328 @@
+# 与原插件的对齐登记（ALIGNMENT-ORIGINAL）
+
+> **本文件是「差异账本」。**
+> 复刻期（SPEC §3.3）的任何差异都必须在此登记，
+> 否则视为**复刻缺陷**，不得合入。
+>
+> **基线**：Immersive Translate **v1.34.3**（`recovery/`）。
+> 版本间差异另见 `docs/DELTA-1.33.3-to-1.34.3.md`。
+
+---
+
+## 0. 登记规则
+
+| 阶段 | 允许的差异来源 |
+|---|---|
+| **复刻期**（当前） | ① SPEC §3.2 的明确排除项；② 本文件 §2「有意差异」；③ 本文件 §3「原插件 BUG 修复」 |
+| 改造期 | 任意优化，但仍须登记到 §4 |
+
+**每条差异必须可验证**：给出证据指针（`recovery/` 下的文件与行号）与影响范围。
+
+---
+
+## 1. 排除项对照（SPEC §3.2）
+
+以下为 SPEC 明确排除的功能，**不构成差异**，但在此列出对照关系以便核查：
+
+| 排除项 | 原版实现位置 | 本项目状态 |
+|---|---|---|
+| 登录与会员 | `translationServices.*.provider: "pro"`、`powerUser`、`loginAiQuotaGift`、`translationUsageLimit`、`enableProSecretAPIKey` | 不实现；AI 引擎不设会员门槛（SPEC §4.5） |
+| AI Write | `generalRule.aiWriting`、命令 `openAiWritingModal` | 不实现 |
+| 视频字幕 | `generalRule.subtitleRule*`、`ytAsrConfig`、`supportedVideoSubtitleSites`、命令 `toggleVideoSubtitlePreTranslation` | 不实现；`subtitleRule` 字段迁入但不生效（DESIGN §5.4） |
+| 漫画 / 图片翻译 | `generalRule.imageRule*`、`supportedMangaSites`、命令 `toggleTranslateManga` | 不实现；同上 |
+| 输入框翻译 | `generalRule.inputConfig`、`inputTranslation*` 顶层字段、命令 `translateInputBox` | 不实现；同上 |
+| 悬浮球 | `pcFloatBall`、`monkeyH5FloatBall`、`floatBall*` | 不实现 |
+| 价格 / 教程 / 更新日志 / 问题反馈 | `donateUrl`、`storeGuide`、`joinJobs`、`feedbackUrl`、`updateUrl` | 不实现 |
+| 隐私持续保护 | `generalRule.privacyProtocol*`、`sensitiveConfig` | 不实现 |
+| PDF 翻译 | `generalRule.isPdf`、`pdfUrlExtractRule`、`pdf/` 目录、`translatePdfWithNewTab` | 不实现；`immersive-translate-pdf-target-container` 等类名不落地 |
+| Side Panel | `sidePanel` 顶层字段、命令 `toggleSidePanel`、权限 `sidePanel`、`side-panel.html/js` | **整体去除**（SPEC §3.2） |
+
+---
+
+## 2. 有意差异（复刻期）
+
+### D-001 `advanceMergeConfig` 整节不实现
+
+- **原行为**：原版按用户画像（接口语言 / 版本号 / AB 分组 / 平台 / 安装时间）动态合并配置，
+  共 106 项差异条目（DELTA §3）。
+- **问题**：属运营侧 AB 灰度开关，与翻译逻辑无关；实现它会引入不可复现的配置漂移。
+- **改进点**：整节忽略。
+- **证据指针**：`recovery/original-default-config.json` → `advanceMergeConfig`；
+  `docs/DELTA-1.33.3-to-1.34.3.md` §3
+- **影响范围**：配置 schema（不产出该字段）；对比测试不涉及
+- **对比测试标注**：不适用
+
+### D-002 AI 批量翻译模式默认为 `custom`
+
+- **原行为**：`translationServices.ai.aiBatch.mode` 出厂值是 `custom`；
+  103 个服务中仅 `ai` 与 `plamo` 声明 `aiBatch.mode`，**两者都是 `custom`**。
+  `recommended` 由 `advanceMergeConfig` 的**唯一一条** AB 条件注入：
+  `{ condition: "versionNumber>13301 && abTagNumber<10", advanceConfig: { translationServices: { ai: { aiBatch: { mode: "recommended" } } } } }`
+- **问题**：SPEC §4.5 表述为「默认增强模式」，与原版出厂值不符。
+  若照此实现，绝大多数用户拿到的默认行为与原版不一致——
+  且批次大小不同会直接抬高 AI 引擎的措辞差异率，使对比测试失去可比性。
+- **改进点**：**两档都实现**（原版确实存在这两个行为分支，不实现即复刻缺陷），
+  **默认值取 `custom`**（对齐原版出厂值）。UI 提供「自定义」/「增强」下拉。
+- **证据指针**：
+  - `recovery/original-default-config.json` → `translationServices.ai.aiBatch.mode`
+  - `recovery/wakaru-unpack/content_main/gK_2.js` → `eBe()`（每批段数）、`ul()`
+  - `recovery/wakaru-unpack/content_main/qn.js` → `getTextLengthLimits()`（单请求上限）
+- **影响范围**：`aiCommonSettings` schema、options 页 AI 配置、对比测试的批次可比性
+- **对比测试标注**：不适用（配置默认值差异，非行为差异）；
+  但**必须在对比测试中让双方使用相同模式**，否则批次差异会污染措辞指标
+- **已完成**：SPEC §4.5 表格与 §4.6 已改写；DESIGN §4.5.3 已按代码校正行为对照表
+- **UI 文案说明**：「自定义」/「增强」是本项目拟定的中文文案，
+  非原版文案（原版 `_locales` 属会员文案，不搬运）；内部标识符 `custom`/`recommended` 与原版一致
+
+### D-003 消息协议形态简化
+
+- **原行为**：两段式寻址——`target`（`{ type, name, tabId, topFrame, forwardToSubFrames, frameId }`）
+  + `payload`（`{ method, data }`），共 114 个 `method`。
+- **问题**：多 frame 广播寻址对本项目（三档：当前页 / 全部页 / popup）是过度设计；
+  且难以用单一 zod schema 校验。
+- **改进点**：改为单对象 discriminated union `{ type, payload }` + 统一响应
+  `{ ok, data | error }`。
+- **证据指针**：`recovery/wakaru-unpack/content_main/gK_2.js`（`Me` / `xPe` 函数）
+- **影响范围**：`src/shared/protocol/`、background 路由、popup
+- **对比测试标注**：不适用（内部协议，不影响可观察行为）
+
+### D-004 存储键精简至 4 个
+
+- **原行为**：约 30 个 `immersiveTranslate*` 存储键（`Container`、`SpecifiedContainer`、
+  `PageTranslatedStatus`、`Root`、`Walked`、`Paragraph`、`TranslatedMark` 等）。
+- **问题**：多数键服务于排除项功能（侧边栏、浮球、字幕、PDF）。
+- **改进点**：只保留 `immersiveTranslateConfig`、`immersiveTranslateCredentials`、
+  `immersiveTranslateParagraphCache`、`immersiveTranslateDiagnostics`。
+- **证据指针**：`recovery/wakaru-unpack/content_main/Se.js:195-320`（常量表）
+- **影响范围**：配置持久化层
+- **对比测试标注**：不适用
+
+### D-005 站点规则以 JSON 数据文件打包
+
+- **原行为**：原版把 797 条站点规则打包进 JS 字符串。
+- **问题**：500KB+ 的规则 JSON 若内联进 bundle，会显著拖慢 content script 首次解析。
+- **改进点**：规则存为独立 `site-rules.json`，随扩展打包，由构建脚本从 `recovery/` 生成。
+- **证据指针**：`recovery/original-default-config.json` → `rules`（797 条）
+- **影响范围**：构建脚本、`src/shared/data/`
+- **对比测试标注**：不适用
+
+### D-006 不使用 `declarativeNetRequest`
+
+- **原行为**：原版申请 `declarativeNetRequest*` 权限 + `request_modifier_rule.json`
+  （19 987 字节）改写请求。
+- **问题**：本项目直连翻译服务，不需要改写请求；最小权限原则（SPEC §5.1）。
+- **改进点**：不申请该权限，不加载该规则文件（仅在 `recovery/` 存档对照）。
+- **证据指针**：原版 `manifest.json` → `permissions` / `declarative_net_request`；
+  `recovery/request_modifier_rule.json`
+- **影响范围**：`manifest.json`
+- **对比测试标注**：不适用
+
+### D-007 不使用 `offscreen` 权限
+
+- **原行为**：原版申请 `offscreen` 权限，用于离屏文档做 DOM 操作。
+- **问题**：本项目的译文渲染完全在 content script 内完成（DESIGN §12），
+  离屏文档是多余的权限。
+- **改进点**：不申请该权限。
+- **证据指针**：原版 `manifest.json` → `permissions`
+- **影响范围**：`manifest.json`
+- **对比测试标注**：不适用
+
+### D-008 不保留引擎直选快捷键
+
+- **原行为**：原版 10 条引擎直选命令（`translateWithGoogle` / `translateWithBing` /
+  `translateWithClaude` / `translateWithDeepL` / `translateWithGemini` /
+  `translateWithOpenAI` / `translateWithTransmart` / `translateWithCustom1~3`）。
+- **问题**：引擎列表随用户配置变化（原版 103 个服务），静态 `commands` 无法覆盖；
+  且 10 条快捷键会挤占常用组合。
+- **改进点**：只保留网页翻译相关的 5 条命令（DESIGN §13.1）；引擎改由 popup 选择。
+- **证据指针**：原版 `manifest.json` → `commands`
+- **影响范围**：`manifest.json` → `commands`、popup 引擎选择器
+- **对比测试标注**：不适用
+
+### D-009 站点规则中排除项相关的规则字段迁入但不生效
+
+- **原行为**：原版 `rules` 中含 `subtitleRule.add`（192 条）、`imageRule.add`（156 条）、
+  `inputConfig.add`（12 条）等排除项字段。
+- **问题**：这些字段若参与合并，会引入无用逻辑。
+- **改进点**：字段随规则一并迁入（保证条数与内容可比对），但**不参与合并计算**，
+  在 schema 中显式标注忽略（DESIGN §5.4）。
+- **证据指针**：`recovery/original-default-config.json` → `rules` 字段分布统计
+- **影响范围**：`site-rules.ts` schema
+- **对比测试标注**：不适用
+
+### D-010 段落公共祖先（译文落点）与原版仍有差异
+
+- **原行为**：原版段落的公共祖先 = **包含该段全部文本节点的最深元素**
+  （`entry.js` 的 `commonAncestorContainer`）。单元格里的文字落在 `<td>` 内，
+  而 `<caption>` / `<span>` 里的文字落在最深的行内元素内。
+- **问题**：本项目原先取「最近的块级祖先」，导致表格单元格里
+  `<span><span>` 包着的文字落到了更深的元素上，与原版的落点路径不同，
+  对比测试的「落点差异」与逐元素对齐都因此失真。
+- **改进点**：公共祖先改为文本节点的父元素（单节点段落即其父元素），
+  与原版一致；**行内 / 块级的渲染形态**改为按原文长度判定（原版 `YC()`），
+  不再按标签猜测 —— 原版里这是两个不同的判定：
+  标签决定「哪些文本聚成一段」，长度决定「译文渲染成行内还是块级」。
+- **证据指针**：`recovery/wakaru-unpack/content_main-entry-auto/chunk_kce.js:117-125`
+  （长度判定）、`docs/DESIGN.md §12.3`、`§12.4`
+- **影响范围**：`src/content/scanner.ts`、`src/content/renderer.ts`
+- **对比测试标注**：P2 实采（Edge，双语×Bing）—— 译文段落数 178 vs 原版 180；
+  落点路径仍有约 40% 的段落不同，**登记为未对齐项**（§2.2）
+
+### D-011 站点规则此前未接入运行链路
+
+- **原行为**：原版的 797 条站点规则参与 `generalRule` 的合并
+  （阈值、排除项、强制行内/块级、注入 CSS 等）。
+- **问题**：本项目此前只实现了站点规则的 **schema 与合并语义**，
+  规则**数据没有生成、合并也没有调用**，规则整体不生效。
+- **改进点**：构建脚本生成 `dist/site-rules.json`（800 条），
+  background 在 `config:get` 时按当前页面 URL 合并命中的规则
+  （`src/background/site-rules.ts`），内容脚本拿到的 `generalRule`
+  已含当前页的规则覆盖。
+- **证据指针**：`recovery/original-default-config.json` → `rules`；
+  `docs/DESIGN.md §5.2`、`§5.3`
+- **影响范围**：`scripts/build.mjs`、`src/background/site-rules.ts`、`src/background/index.ts`
+- **对比测试标注**：不适用（对齐项）
+
+---
+
+## 2.1 已知外部差异（原版配置 vs 厂商现状）
+
+> 这一类差异**不是我们的实现选择**，而是原版配置与厂商当前状态之间的客观落差。
+> 记录在此以免被误判为「复刻缺陷」，并规定 UI 的呈现方式。
+
+### E-001 原版默认模型清单含厂商已弃用模型
+
+- **原版状态**：`translationServices.zhipu.models` 含 `GLM-5`；
+  `translationServices.kimi.models` 含 `kimi-k2.6`。
+- **厂商现状**（2026-10-25 官方文档核实）：
+  OpenCode Zen 官方弃用列表明确 `GLM 5`（2026-05-14 弃用）、
+  `Kimi K2.5`（2026-08-05）、`MiniMax M2.5`（2026-08-05）等；
+  Kimi 官方当前推荐已推进到 `kimi-k3.1-pro` 系列。
+- **处理**：
+  - **原版服务（GLM / Kimi）取原版清单**（复刻口径，零改进）；
+  - UI 对已弃用模型**标灰 + 提示**，但不阻止用户选择；
+  - **第三方目录（§7 内置提供商）取厂商现行清单**（非原版复刻对象，不受零改进约束）。
+- **证据指针**：OpenCode Zen 官方文档的 “Deprecated models” 表；
+  `platform.kimi.com/docs/guide/start/quick-start`
+- **影响范围**：options 页模型目录、DESIGN §7
+
+### E-002 原版 `translationServices.kimi` 未硬编码 `apiUrl`
+
+- **原版状态**：`kimi` 服务定义里**没有 `apiUrl` 字段**，走服务内置默认。
+- **厂商现状**：官方 base URL 为 `https://api.moonshot.cn/v1`（国内）/
+  `https://api.moonshot.ai/v1`（国际）；官方文档站已从 `platform.moonshot.cn`
+  **301 迁移**至 `platform.kimi.com`。
+- **处理**：本项目 §7 显式写出 base URL（官方一手来源），不依赖「内置默认」。
+- **证据指针**：`recovery/original-default-config.json` → `translationServices.kimi`（无 `apiUrl`）；
+  `platform.kimi.com/docs/guide/start/quick-start`
+- **影响范围**：DESIGN §7
+
+### E-003 OpenCode Zen 与 MiniMax 在原版中无对应服务
+
+- **原版状态**：原版 103 个服务中**没有** OpenCode Zen 与 MiniMax。
+- **厂商现状**：两者均有独立的 OpenAI 兼容 API。
+- **处理**：作为 §4.3 要求的「第三方模型提供商」目录项引入，
+  base URL 与模型清单取官方文档（一手来源），**不视为复刻差异**。
+- **证据指针**：`recovery/original-services-index.json`（103 条，无对应项）；
+  `opencode.ai/docs/en/zen`、`platform.minimax.io/docs/guides/text-generation`
+- **影响范围**：DESIGN §7
+
+---
+
+## 2.2 未对齐项（对比测试已暴露，待修）
+
+> 这一节登记**对比测试已经发现、但尚未修复**的复刻缺陷。
+> 它们不是「有意差异」，不得据此判定达标。
+
+| 编号 | 现象 | 证据 | 状态 |
+|---|---|---|---|
+| U-001 | 段落落点路径：约 40% 的段落译文容器与原版不同（表格单元格里 `<span>` 包着的文字，我们落得更深） | P2 实采（Edge，双语×Bing）：译文段落 178 vs 原版 180，路径相同仅 79 | ⬜ 待修 |
+| U-002 | 段落数量：178 vs 180（差 2 段） | 同上 | ⬜ 待查 |
+| U-003 | 措辞差异 32%（超过 10% 阈值） | 同上 | ⬜ 待查（可能与批量组成有关，需先解决 U-001） |
+
+---
+
+## 3. 原插件 BUG 修复
+
+> 复刻期允许修复**可复现的原插件 BUG**，但必须：
+> (a) 在代码注释与本节登记；**(b) 不得改变已定义的对外契约**；
+> (c) 在对比测试中显式标注为「有意差异」。
+
+### B-001 Google 响应存在二次 HTML 实体解码
+
+- **原行为**：Google 翻译响应的实体反转义链中，`&amp;` 在前、`&#38;` 在后
+  （证据：`recovery/wakaru-unpack/content_main/EP.js` 的 `translateList`）：
+  ```js
+  .replace(/&amp;/ig, "&")     // 先
+  ...
+  .replace(/&#38;/ig, "&")    // 后
+  ```
+  因此输入 `&amp;#38;` 会被**二次解码**为 `&`（而不是 `&#38;`）。
+- **问题**：这是原版既有的解码缺陷——理论上会让含 `&amp;#38;` 的译文被错误解码。
+  实际影响极小（Google 极少返回这种双重编码），但确实是可复现的。
+- **改进点**：**本版本未修复，照搬原版行为**。理由：
+  1. 复刻期零改进原则（SPEC §3.3）；
+  2. 修复会改变译文内容，可能抬高对比测试的「措辞差异」指标；
+  3. 修复收益（几乎为零）不足以承担复刻偏差。
+- **证据指针**：`recovery/wakaru-unpack/content_main/EP.js`（实体反转义链）；
+  实现见 `src/shared/text.ts` 的 `decodeGoogleEntities`
+- **影响范围**：`src/shared/text.ts`、Google 服务响应解析
+- **对比测试标注**：不适用（双方行为一致）
+- **回归保护**：`tests/shared/text.test.ts` 的「`&amp;` 先解码，随后 `&#38;` 又解码（原版行为，照搬）」用例
+
+### B-002 站点规则表存在重复 id
+
+- **原行为**：原版 `rules` 数组（800 条记录）中有 **3 个 id 重复**：
+  `windhawk`、`common-vtt`、`toonily` —— 每个 id 各出现 2 次，
+  但两条规则的 `matches` 与内容**完全不同**（是不同站点的规则撞了同一个 id）。
+- **问题**：以 `id` 为主键索引规则表时会丢失其中一条。
+- **改进点**：**照搬，不去重**。规则匹配不依赖 id 的唯一性
+  （`selectMatchingRules` 按数组顺序遍历并合并），去重反而会丢规则。
+  配置保真度校验脚本对这一点**只记录事实、不判失败**。
+- **证据指针**：`recovery/original-default-config.json` → `rules`
+  （唯一 id 797 个，数组长度 800）
+- **影响范围**：`src/shared/schema/site-rules.ts`、配置保真度校验脚本
+- **对比测试标注**：不适用
+- **回归保护**：`scripts/verify-config-parity.mjs` 会输出该事实并显式说明不判失败
+
+### 当前状态
+
+已登记 2 条（B-001、B-002），均为**照搬原版**而非修复。
+
+<!-- 登记模板 -->
+<!--
+### B-00N <一句话标题>
+
+- **原行为**：<原版实际行为，附证据指针>
+- **问题**：<可复现的缺陷描述，附复现步骤>
+- **改进点**：<本项目的处理>
+- **证据指针**：<recovery/ 下的文件与行号>
+- **影响范围**：<受影响的模块与测试>
+- **对比测试标注**：<在 DESIGN §8 的对比脚本中如何标记>
+-->
+
+---
+
+## 4. 改造期登记
+
+> 进入改造期（SPEC §3.3 阶段二）后，此处记录所有超出复刻期的改动。
+
+**当前状态**：未进入改造期。
+
+---
+
+## 5. 配置保真度核对状态
+
+SPEC §8 DoD 要求「原版 `default_config.json` 中我们支持的每个字段，其默认值与取值范围与实现一致」。
+
+| 检查项 | 脚本 | 状态 |
+|---|---|---|
+| 顶层默认值 | `scripts/verify-config-parity.mjs` | ⬜ 待实现阶段 |
+| `generalRule` 默认值 | 同上 | ⬜ 待实现阶段 |
+| 服务定义关键字段 | 同上 | ⬜ 待实现阶段 |
+| 站点规则条数（797） | 同上 | ⬜ 待实现阶段 |
+| 站点规则内容 | 同上 | ⬜ 待实现阶段 |
+| 系统提示词字节级一致 | 同上 | ⬜ 待实现阶段 |
+| 占位符全集 | 同上 | ⬜ 待实现阶段 |
+
+> 脚本规格见 DESIGN §10.2。

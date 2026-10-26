@@ -1,0 +1,297 @@
+/**
+ * 用户设置 schema。
+ *
+ * 证据：recovery/original-default-config.json 顶层字段 + `generalRule`
+ * 参见 docs/DESIGN.md §10.1.1、§10.1.2。
+ */
+
+import { z } from 'zod'
+
+/** 翻译展示模式。原版 `translationMode`：`dual`（双语）/ `translation`（仅译文）。 */
+export const translationModeSchema = z.enum(['dual', 'translation'])
+
+/** 译文插入位置。原版 `translationPosition`：`before` / `after`。 */
+export const translationPositionSchema = z.enum(['before', 'after'])
+
+/**
+ * 段落判定与 DOM 行为配置。
+ *
+ * 全部默认值取自 recovery/original-default-config.json → `generalRule`，
+ * 逐字段核对见 docs/DESIGN.md §10.1.2。
+ */
+export const generalRuleSchema = z.looseObject({
+  // —— 段落判定阈值 ——
+  /** 段落最小字符数。原版 2。 */
+  paragraphMinTextCount: z.number().int().min(0).default(2),
+  /** 段落最小词数。原版 1。 */
+  paragraphMinWordCount: z.number().int().min(0).default(1),
+  /** 块级最小字符数。原版 24。 */
+  blockMinTextCount: z.number().int().min(0).default(24),
+  /** 块级最小词数。原版 4。 */
+  blockMinWordCount: z.number().int().min(0).default(4),
+  /** 侧栏最大字符数。原版 1000。 */
+  asideMaxTextCount: z.number().int().min(0).default(1000),
+  /** 侧栏最大词数。原版 200。 */
+  asideMaxWordCount: z.number().int().min(0).default(200),
+  /** 侧栏单段最大字符数。原版 67。 */
+  asideMaxTextCountPerParagraph: z.number().int().min(0).default(67),
+  /** 侧栏单段最大词数。原版 12。 */
+  asideMaxWordCountPerParagraph: z.number().int().min(0).default(12),
+  /** 换行最大字符数。原版 0。 */
+  lineBreakMaxTextCount: z.number().int().min(0).default(0),
+  /** 主框架最小字符数。原版 50。 */
+  mainFrameMinTextCount: z.number().int().min(0).default(50),
+  /** 主框架最小词数。原版 5。 */
+  mainFrameMinWordCount: z.number().int().min(0).default(5),
+  /** 语言检测最小字符数。原版 50。 */
+  languageDetectMinTextCount: z.number().int().min(0).default(50),
+
+  /**
+   * 正文区域规则（原版 `generalRule.bodyRule`）。
+   *
+   * 证据：recovery/original-default-config.json → generalRule.bodyRule
+   * 站点规则可用 `bodyRule.add` 追加 `bodySelector` / `articleSelector`
+   * （原版维基规则：`#content` / `#bodyContent`）。
+   */
+  bodyRule: z
+    .looseObject({
+      enable: z.boolean().default(true),
+      bodySelector: z.string().optional(),
+      articleSelector: z.string().optional(),
+      articleChildTags: z.array(z.string()).default(['P']),
+      articleChildTagsNum: z.number().int().min(0).default(4),
+      minTextLength: z.number().int().min(0).default(800),
+      bodyIsRoot: z.boolean().default(false),
+    })
+    .prefault({}),
+
+  // —— DOM 落点 ——
+  /** 译文容器标签。原版 `font`。 */
+  targetWrapperTag: z.string().default("font"),
+  /** 译文前缀策略。原版 `smart`。 */
+  wrapperPrefix: z.string().default("smart"),
+  /** 译文后缀策略。原版 `smart`。 */
+  wrapperSuffix: z.string().default("smart"),
+  /** 主题模式类名。原版 `translationClasses`（空数组）。 */
+  translationClasses: z.array(z.string()).default([]),
+
+  // —— 标签白/黑名单 ——
+  inlineTags: z.array(z.string()).default(["A", "ABBR", "FONT", "ACRONYM", "B", "INS", "DEL", "RUBY", "RP", "RB", "BDO", "MARK", "BIG", "RT", "NOBR", "CITE", "DFN", "EM", "I", "LABEL", "Q", "S", "SMALL", "SPAN", "STRONG", "SUB", "SUP", "U", "KBD", "TT", "VAR", "IMG", "CODE", "SCRIPT", "STYLE", "LINK", "TIME", "META", "WBR", "RELIN-HC", "RELIN-HIGHLIGHT", "RELIN-ORIGIN", "RELIN-TARGET", "NOBR", "XQDD_HIGHLIGHT_NEW_WORD", "RW-HIGHLIGHT", "HYPOTHESIS-HIGHLIGHT"]),
+  allBlockTags: z.array(z.string()).default(["BODY", "HGROUP", "CONTENT", "ADDRESS", "ARTICLE", "ASIDE", "DETAILS", "BLOCKQUOTE", "SELECT", "OPTION", "CANVAS", "DD", "DL", "DT", "FIELDSET", "FIGCAPTION", "FIGURE", "FOOTER", "HEADER", "FORM", "HR", "MAIN", "SUMMARY", "NAV", "NOSCRIPT", "PRE", "SECTION", "TABLE", "TFOOT", "UL", "VIDEO", "P", "DIV", "H1", "H2", "H3", "H4", "H5", "H6", "UL", "LI", "OL", "BR", "PICTURE", "TBODY", "TR", "TD", "TH", "SOURCE", "C-WIZ", "BUTTON", "TURBO-FRAME", "README-TOC"]),
+  atomicBlockTags: z.array(z.string()).default([]),
+  bodyTranslateTags: z.array(z.string()).default(["FOOTER", "ASIDE", "BUTTON", "NAV"]),
+  forceTranslateTags: z.array(z.string()).default([]),
+  excludeTags: z.array(z.string()).default(["TITLE", "LINK", "SCRIPT", "STYLE", "TEXTAREA", "SVG", "G", "NOSCRIPT", "BASE", "PRE", "KBD", "WBR", "RT", "RP", "META", "MATH", "TTS-SENTENCE", "AIO-CODE", "RELIN-TARGET", "DATETIME"]),
+  stayOriginalTags: z.array(z.string()).default(["CODE", "TT", "IMG", "SUP", "SUB", "SAMP", "math", "semantics", "mrow", "mo", "mfrac", "msup", "mi", "mn", "msqrt", "d-math"]),
+
+  // —— 选择器 ——
+  selectors: z.array(z.string()).default([]),
+  excludeSelectors: z.array(z.string()).default(["[default-translate]"]),
+  additionalSelectors: z.array(z.string()).default(["h1", "section h2", "section h3", "section h4", "main h2", "main h3", "main h4", ".article-title", ".article-subtitle", ".article_title", ".article_subtitle", ".article__title", ".articleTitle", ".Article__content", ".titleLink", ".summary", ".headline", ".page-content", "aside.note", "aside.article-comments", "aside.onebox"]),
+  additionalExcludeSelectors: z.array(z.string()).default(["[contenteditable=\"true\"]", ".uacc-clickable", "#monica-content-root", "#immersive-translate-popup", "#immersive-translate-float-ball", ".social-share", ".post__footer", ".share-nav", ".o-share", "[data-toolbar=share]", "rp", "rt", ".prism-code", ".enlighter-code", ".rc-CodeBlock", "[role=code]", "#omni-extension", ".omni-item", "div[data-paste-markdown-skip]", "table.highlight", "div[class^=codeBlockContent]", "div[class^=codeBlockLines]", "div[class^=token-line]", "#liuchan-window > .liuchan-container > *", ".material-icons", "material-icon", "i.fa", "i[class^=fa-]", ".imt-notranslate", ".notranslate", "[translate=no]", ".navmenu-container", ".google-symbols", "span[class^=material-symbols-]", "h1 br", "h2 br", "h3 br", "h4 br", ".easyscholar-ranking", ".pdfViewer .textLayer span[role=presentation]", ".rpv-core__text-layer > span[role=presentation]", "time", ".countdown", ".visuallyhidden", ".sider-search-inner.gpt-light", "#stageTime", ".example-header", "times", "[value=ka]"]),
+  stayOriginalSelectors: z.array(z.string()).default([]),
+  extraInlineSelectors: z.array(z.string()).default(["p a span", "article a span", "p > span a span", "a[data-testid=\"Link\"] span"]),
+  extraBlockSelectors: z.array(z.string()).default(["turbo-frame", "readme-toc", "#hs_cos_wrapper_post_body", "#hs_cos_wrapper_post_body", "option", "ul > li", "label", "button", "[class*='menu-button']", "br", ".xt-google-domain-link-metrics"]),
+
+  // —— 行为开关 ——
+  /** 是否启用服务端语言检测。原版 true。 */
+  enableServerDetectLanguage: z.boolean().default(true),
+  /** 是否翻译标题。原版 true。 */
+  isTranslateTitle: z.boolean().default(true),
+  /** 是否跳过可编辑元素。原版 false。 */
+  skipEditableCheck: z.boolean().default(false),
+  /** 是否启用动态忽略。原版 true。 */
+  enableDynamicIgnore: z.boolean().default(true),
+  /** 是否清理富文本 HTML。原版 true。 */
+  purifyRichHtml: z.boolean().default(true),
+  /** 是否启用延迟渲染。原版 true。 */
+  enableDeferredRender: z.boolean().default(true),
+  /** 延迟渲染的 rootMargin。原版 "0% 0px 35% 0px"。 */
+  deferredRenderRootMargin: z.string().default('0% 0px 35% 0px'),
+
+  // —— 时序 ——
+  /** DOM 检查超时（毫秒）。原版 500。 */
+  domCheckTimeout: z.number().int().min(0).default(500),
+  /** URL 变化延迟（毫秒）。原版 50。 */
+  urlChangeDelay: z.number().int().min(0).default(50),
+  /** DOM 变化延迟（毫秒）。原版 10。 */
+  mutationChangeDelay: z.number().int().min(0).default(10),
+  /** 可见性延迟（毫秒）。原版 0。 */
+  visibleDelay: z.number().int().min(0).default(0),
+  /** 错误提示最小次数（原版 20 次才 toast，避免刷屏）。 */
+  toastErrorMinTimes: z.number().int().min(1).default(20),
+  /** 等待选择器超时（毫秒）。原版 3000。 */
+  waitForSelectorsTimeout: z.number().int().min(0).default(3000),
+
+  // —— 语言检测 ——
+  /** 语言检测服务顺序。原版 ["free-model","google","bing","babel-lite-free","siliconcloud","zhipu"]。 */
+  detectionServiceOrder: z.array(z.string()).default(["free-model", "google", "bing", "babel-lite-free", "siliconcloud", "zhipu"]),
+  /** 是否按段落检测语言。原版 false。 */
+  detectParagraphLanguage: z.boolean().default(false),
+
+  // —— 长度与规模阈值 ——
+  /** 首字母字号（段落首字母放大）。原版 35。 */
+  paragraphFirstLetterFontSize: z.number().int().min(0).default(35),
+  /** 重复翻译次数上限。原版 0。 */
+  repeatTranslateNum: z.number().int().min(0).default(0),
+  /** 文本缓冲检测长度。原版 0。 */
+  detectTextBufferLength: z.number().int().min(0).default(0),
+  /** 小代码块长度上限。原版 30。 */
+  smallCodeLength: z.number().int().min(0).default(30),
+  /** 长 HTML 文本长度上限。原版 500000。 */
+  longHtmlTextLength: z.number().int().min(0).default(500_000),
+  /** 长 DOM 构建长度上限。原版 3000。 */
+  longBuildDomLength: z.number().int().min(0).default(3000),
+  /** 长页面构建长度上限。原版 50。 */
+  longBuildPageLength: z.number().int().min(0).default(50),
+  /** 浮动效果段落数。原版 -1（不启用）。 */
+  floatEffectParagraphNum: z.number().int().default(-1),
+  /** 浮动效果块级段落数。原版 4。 */
+  floatBlockEffectParagraphs: z.number().int().min(0).default(4),
+  /** 尽早初始化翻译服务。原版 true。 */
+  initTranslationServiceAsSoonAsPossible: z.boolean().default(true),
+
+  /** 内置术语库。原版 [{"k":"LLM","v":""},{"k":"LLMs","v":""}]。 */
+  glossaries: z.array(z.object({ k: z.string(), v: z.string() })).default([
+    { k: 'LLM', v: '' },
+    { k: 'LLMs', v: '' },
+  ]),
+
+  // —— 语言检测权重 ——
+  /** 页面语言检测的取值权重（原版 {"html":1,"body":1,"tab":1}）。 */
+  pageLangDetectWeight: z.record(z.string(), z.number()).default({ html: 1, body: 1, tab: 1 }),
+  /** 可见区域监听的屏幕范围（原版 [0,0,2,0]）。 */
+  visibleObserverScreens: z.array(z.number().int()).default([0, 0, 2, 0]),
+
+  // —— 其它（loose 承载）——
+  globalAttributes: z.record(z.string(), z.record(z.string(), z.string())).default({ "x-p": { "translate": "unset;" } }),
+  initialGlobalAttributes: z.record(z.string(), z.record(z.string(), z.string())).default({}),
+  injectedCss: z.array(z.string()).default([".immersive-translate-target-wrapper[dir='rtl'] {text-align: right;display:block!important;}", "[dir='rtl'] .immersive-translate-target-wrapper:not([dir]) {text-align:left;direction:ltr;}", "[imt-translation-dir=rtl] [data-imt-translation-only] {text-align:right;}", ".immersive-translate-target-wrapper {word-break:break-word; user-select:text; font-feature-settings:normal;}", "[imt-state=dual] .immersive-translate-target-translation-block-wrapper-theme-dividingLine::before {display:block;}", "[imt-trans-position=before] .immersive-translate-target-translation-block-wrapper {display:block!important;}", "[data-imt-clamp-unlocked] {scrollbar-width: none;-ms-overflow-style: none;}", "[data-imt-clamp-unlocked]::-webkit-scrollbar {display: none;}", "table [data-imt-split-divider] {display: none !important;}"]),
+  additionalInjectedCss: z.array(z.string()).default([]),
+  globalStyles: z.record(z.string(), z.unknown()).default({}),
+  excludeRegexps: z.array(z.string()).default(["(&lt;\\\\/?[a-zA-Z0-9]+(?:[^&gt;]*?)&gt;)", "(^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})", "(<canvas>)"]),
+  noTranslateRegexp: z.array(z.string()).default(["^\\d+.+ago$", "^\\d+\\s+MIN\\s+READ$", "^[\\u200B\\u200C\\u200D\\u2060\\uFEFF]+$", "^[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]$", "^[a-zA-Z]{1}$", "^[•↓ · ]$", "<img id=0>", "<canvas id=0>", "•••"]),
+  lineBreakRegexStr: z.string().default("etc\\.|Mr\\.|Mrs\\.|Ms\\.|Dr\\.|Prof\\.|Sr\\.|Jr\\.|U\\.S\\.|U\\.K\\.|Co\\.|Inc\\.|Ltd\\.|St\\."),
+  likePreSelectors: z.array(z.string()).default([]),
+  mutationExcludeSelectors: z.array(z.string()).default([]),
+  mutationExcludeContainsSelectors: z.array(z.string()).default([]),
+  atomicBlockSelectors: z.array(z.string()).default([]),
+  ignoreRichSelectors: z.array(z.string()).default([]),
+  shadowRootSelectors: z.array(z.string()).default([]),
+  preWhitespaceDetectedTags: z.array(z.string()).default(["DIV", "SPAN"]),
+})
+
+export type GeneralRule = z.infer<typeof generalRuleSchema>
+
+/** 缓存策略。原版 `cache` / `cacheCleanIntervalDay` / `cacheMaxAgeDay`。 */
+export const cacheSettingsSchema = z.looseObject({
+  enabled: z.boolean().default(true),
+  /** 清理间隔（天）。原版 1。 */
+  cleanIntervalDay: z.number().int().min(1).default(1),
+  /** 最长保留天数。原版 30。 */
+  maxAgeDay: z.number().int().min(1).default(30),
+})
+
+export type CacheSettings = z.infer<typeof cacheSettingsSchema>
+
+/**
+ * 用户设置（存 `chrome.storage.local`）。
+ *
+ * 证据：default_config.json 顶层字段（DESIGN §10.1.1）
+ */
+export const userSettingsSchema = z.looseObject({
+  /** 当前翻译服务 id。原版默认 `bing`。 */
+  translationService: z.string().default('bing'),
+  /** 翻译模式。原版默认 `dual`。 */
+  translationMode: translationModeSchema.default('dual'),
+  /** 译文位置。原版默认 `after`。 */
+  translationPosition: translationPositionSchema.default('after'),
+  /** 同语言检查。原版默认 true。 */
+  sameLangCheck: z.boolean().default(true),
+  /** 已是 AI 译文的段落不再翻译。原版默认 true。 */
+  aiTranslatedCheck: z.boolean().default(true),
+  /** 目标语言。 */
+  targetLanguage: z.string().default('zh-CN'),
+  /** 源语言，`auto` 表示自动检测。 */
+  sourceLanguage: z.string().default('auto'),
+  /** 段落判定与 DOM 行为。 */
+  generalRule: generalRuleSchema.prefault({}),
+  /** 缓存策略。 */
+  cache: cacheSettingsSchema.prefault({}),
+  /** 用户术语库（原版顶层无此字段；术语内容存 `generalRule.glossaries` 与用户自定义项）。 */
+  glossaries: z.array(z.object({ k: z.string(), v: z.string() })).default([]),
+  /** 是否启用术语库。原版 `enableMachineTranslateTerms`（出厂 false）。 */
+  enableMachineTranslateTerms: z.boolean().default(false),
+  /** 术语域是否含自身。原版 `termsDomainWithSelf`（出厂 false）。 */
+  termsDomainWithSelf: z.boolean().default(false),
+  /** 即时翻译的文本数阈值。原版 4999。 */
+  immediateTranslationTextCount: z.number().int().min(0).default(4999),
+  /** 缓存清理间隔（天）。原版 1。 */
+  cacheCleanIntervalDay: z.number().int().min(1).default(1),
+  /** 缓存最长保留天数。原版 30。 */
+  cacheMaxAgeDay: z.number().int().min(1).default(30),
+  /** 语言对列表。原版 ["zh-CN:zh-TW","zh-TW:zh-CN"]。 */
+  translationLanguagePairs: z.array(z.string()).default(['zh-CN:zh-TW', 'zh-TW:zh-CN']),
+  /** RTL 语言列表。原版 ["ar","arc","az","dv","he","ckb","fa","ur","ug"]。 */
+  rtlLanguages: z.array(z.string()).default(['ar', 'arc', 'az', 'dv', 'he', 'ckb', 'fa', 'ur', 'ug']),
+  /** 输入语言别名。原版 `inputLanguageCodeAlias`。 */
+  inputLanguageCodeAlias: z
+    .record(z.string(), z.array(z.string()))
+    .default({
+      en: ['英文', '英语'],
+      'zh-CN': ['zh', 'zh-Hant', '中文'],
+      'zh-TW': ['zht', 'zh-Hant', '繁中'],
+      ja: ['日语', '日文'],
+      ko: ['韩语', '韩文'],
+      fr: ['法语', '发文'],
+      es: ['西班牙语', '西语'],
+      ru: ['俄语', '俄文'],
+      bo: ['藏语'],
+    }),
+  /** 服务排序（原版 `defaultTranslationServicesOrder`）。 */
+  defaultTranslationServicesOrder: z
+    .array(z.string())
+    .default([
+      'free-model',
+      'google-free',
+      'bing-free',
+      'siliconcloud-free',
+      'zhipu-free',
+      'babelfast-pro',
+      'deepseek-pro',
+      'openai-pro',
+      'claude-pro',
+      'gemini-pro',
+      'plamo-pro',
+      'grok-pro',
+      'deepl-pro',
+      'zhipu-pro',
+      'qwen-pro',
+      'openai-max',
+      'claude-max',
+      'gemini-max',
+      'qwen-max',
+      'kimi-max',
+      'zhipu-max',
+      'mimo',
+    ]),
+})
+
+export type UserSettings = z.infer<typeof userSettingsSchema>
+
+/**
+ * 解析用户设置：失败时回退默认值并返回诊断（SPEC §5.3）。
+ */
+export function parseUserSettings(
+  input: unknown,
+): { settings: UserSettings; diagnostics: { path: string; message: string }[] } {
+  const parsed = userSettingsSchema.safeParse(input)
+  if (parsed.success) {
+    return { settings: parsed.data, diagnostics: [] }
+  }
+  const diagnostics = parsed.error.issues.map((issue) => ({
+    path: issue.path.join('.'),
+    message: issue.message,
+  }))
+  return { settings: userSettingsSchema.parse({}), diagnostics }
+}

@@ -1,0 +1,179 @@
+/**
+ * 比对算法的单元测试。
+ *
+ * 口径见 docs/DESIGN.md §8.2–§8.4、docs/COMPARISON.md §4。
+ */
+
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import {
+  compare,
+  judge,
+  normalize,
+  rates,
+  reportRow,
+  sourceHash,
+  squash,
+  toSideParagraphs,
+  type SideParagraph,
+} from './compare.ts'
+import type { CollectResult } from './collect.ts'
+
+const side = (key: string, translation: string, source = '', wrapperPath = key + '>FONT'): SideParagraph => ({
+  key,
+  translationText: translation,
+  sourceText: source,
+  wrapperPath,
+  kind: 'block',
+})
+
+describe('归一化（DESIGN §8.3）', () => {
+  it('折叠空白并去掉首尾', () => {
+    assert.equal(normalize('  a \n b  '), 'a b')
+  })
+
+  it('全角标点转半角', () => {
+    assert.equal(normalize('你好，世界。'), '你好,世界.')
+  })
+
+  it('NFKC 归一化', () => {
+    assert.equal(normalize('ＡＢ'), 'AB')
+  })
+
+  it('squash 去掉所有空白', () => {
+    assert.equal(squash(' a b '), 'ab')
+  })
+
+  it('源文本哈希与归一化后一致', () => {
+    assert.equal(sourceHash('a  b'), sourceHash('a b'))
+  })
+})
+
+describe('比对（DESIGN §8.2–§8.4）', () => {
+  it('按 anchorPath 对齐，双方一致的段落不产生差异', () => {
+    const ours = [side('DIV>P', '译文', '原文'), side('DIV>P:nth-child(2)', '译文2', '原文2')]
+    const theirs = [side('DIV>P', '译文', '原文'), side('DIV>P:nth-child(2)', '译文2', '原文2')]
+    const metrics = compare(ours, theirs)
+    assert.equal(metrics.matched, 2)
+    assert.equal(metrics.missed.length, 0)
+    assert.equal(metrics.extra.length, 0)
+    assert.equal(metrics.placement.length, 0)
+    assert.equal(metrics.wording.length, 0)
+  })
+
+  it('对方有我方无 → 漏译', () => {
+    const metrics = compare([], [side('DIV>P', '译文')])
+    assert.equal(metrics.missed.length, 1)
+    assert.equal(rates(metrics).miss, 1)
+  })
+
+  it('我方有对方无 → 多译', () => {
+    const metrics = compare([side('DIV>P', '译文')], [])
+    assert.equal(metrics.extra.length, 1)
+    assert.equal(rates(metrics).extra, 1)
+  })
+
+  it('译文容器路径不同 → 落点差异', () => {
+    const ours = [side('DIV>P', '译文', '原文', 'DIV>P>FONT')]
+    const theirs = [side('DIV>P', '译文', '原文', 'DIV>SPAN>FONT')]
+    const metrics = compare(ours, theirs)
+    assert.equal(metrics.placement.length, 1)
+    assert.equal(rates(metrics).placement, 1)
+  })
+
+  it('译文不同 → 措辞差异', () => {
+    const metrics = compare([side('DIV>P', '译文A')], [side('DIV>P', '译文B')])
+    assert.equal(metrics.wording.length, 1)
+  })
+
+  it('归一化后相等不算措辞差异', () => {
+    const metrics = compare([side('DIV>P', '你好,世界。')], [side('DIV>P', '你好,世界.')])
+    assert.equal(metrics.wording.length, 0)
+  })
+
+  it('译文等于原文 → 回声', () => {
+    const metrics = compare([side('DIV>P', '原文', '原文')], [])
+    assert.equal(metrics.echo.length, 1)
+    assert.equal(rates(metrics).echo, 1)
+  })
+})
+
+describe('阈值判定（DESIGN §8.5）', () => {
+  it('仅译文模式：漏译/多译/落点必须为 0', () => {
+    const clean = compare(
+      [side('DIV>P', '译文', '原文')],
+      [side('DIV>P', '译文', '原文')],
+    )
+    assert.equal(judge('translation', clean).pass, true)
+
+    const missed = compare([], [side('DIV>P', '译文')])
+    const verdict = judge('translation', missed)
+    assert.equal(verdict.pass, false)
+    assert.ok(verdict.failures.some((f) => f.includes('漏译')))
+  })
+
+  it('双语模式：措辞差异 ≤ 10%', () => {
+    const ten = Array.from({ length: 10 }, (_, i) => side(`DIV>P${i}`, '译文', '原文'))
+    const theirs = ten.map((item, i) =>
+      i === 0 ? { ...item, translationText: '别的' } : item,
+    )
+    const metrics = compare(ten, theirs)
+    const verdict = judge('dual', metrics)
+    assert.equal(verdict.pass, true, verdict.failures.join('；'))
+  })
+
+  it('双语模式：回声只记录不判定', () => {
+    const metrics = compare([side('DIV>P', '原文', '原文')], [side('DIV>P', '原文', '原文')])
+    assert.equal(metrics.echo.length, 1)
+    assert.equal(judge('dual', metrics).pass, true)
+  })
+})
+
+describe('采集结果折算', () => {
+  const result = (mode: 'dual' | 'translation'): CollectResult => ({
+    side: 'ours',
+    browser: 'edge',
+    url: 'https://example.com',
+    engine: 'bing',
+    mode,
+    capturedAt: '2026-10-26T00:00:00Z',
+    paragraphs: [
+      {
+        index: 0,
+        translationText: '译文',
+        sourceText: '原文',
+        anchorPath: 'BODY>DIV>P',
+        wrapperPath: 'BODY>DIV>P>FONT',
+        kind: 'block',
+      },
+    ],
+    visible: [{ index: 0, path: 'BODY>DIV>P', text: '译文' }],
+  })
+
+  it('双语模式用译文 DOM', () => {
+    const paragraphs = toSideParagraphs(result('dual'))
+    assert.equal(paragraphs.length, 1)
+    assert.equal(paragraphs[0].translationText, '译文')
+    assert.equal(paragraphs[0].key, 'BODY>DIV>P')
+  })
+
+  it('仅译文模式用可见文本', () => {
+    const paragraphs = toSideParagraphs(result('translation'))
+    assert.equal(paragraphs.length, 1)
+    assert.equal(paragraphs[0].translationText, '译文')
+  })
+
+  it('仅译文模式可带入双语采集的源文本', () => {
+    const paragraphs = toSideParagraphs(result('translation'), new Map([['BODY>DIV>P', '原文']]))
+    assert.equal(paragraphs[0].sourceText, '原文')
+  })
+})
+
+describe('报告行', () => {
+  it('输出计数与百分比', () => {
+    const metrics = compare([side('DIV>P', '译文', '原文')], [side('DIV>P', '译文', '原文')])
+    const row = reportRow('P2', 'C3 仅译文×Google', 'translation', metrics)
+    assert.equal(row.verdict, '✅')
+    assert.equal(row.miss, '0/1 (0.0%)')
+  })
+})

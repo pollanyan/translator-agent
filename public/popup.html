@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>网页翻译</title>
+    <link rel="stylesheet" href="styles/common.css" />
+    <style>
+      body {
+        width: 280px;
+        padding: 12px;
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-size: 13px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .row label {
+        flex: 0 0 52px;
+        color: #555;
+      }
+      select,
+      button {
+        flex: 1;
+        padding: 5px 8px;
+        border: 1px solid #d0d0d0;
+        border-radius: 4px;
+        background: #fff;
+        font-size: 13px;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+      #translate {
+        width: 100%;
+        padding: 7px;
+        margin-top: 4px;
+        background: #2f6feb;
+        border-color: #2f6feb;
+        color: #fff;
+        font-weight: 500;
+      }
+      #status {
+        margin-top: 8px;
+        color: #666;
+        min-height: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="row">
+      <label for="service">引擎</label>
+      <select id="service">
+        <option value="bing">Bing</option>
+        <option value="google">Google</option>
+      </select>
+    </div>
+    <div class="row">
+      <label for="target-lang">目标语言</label>
+      <select id="target-lang"></select>
+    </div>
+    <div class="row">
+      <label for="mode">模式</label>
+      <select id="mode">
+        <option value="dual">双语对照</option>
+        <option value="translation">仅译文</option>
+      </select>
+    </div>
+    <button id="translate">翻译此页</button>
+    <button id="toggle-mode" style="margin-top: 6px">切换显示模式</button>
+    <div id="status"></div>
+    <script src="popup.js"></script>
+  </body>
+</html>

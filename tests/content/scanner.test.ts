@@ -1,0 +1,112 @@
+/**
+ * 段落扫描的单元测试。
+ *
+ * 口径：docs/DESIGN.md §12.3（行内 / 块级判定）、§12.4（落点 = 公共祖先容器）。
+ * 证据：recovery/wakaru-unpack/content_main-entry-auto/chunk_kce.js:117-125
+ */
+
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import { JSDOM } from 'jsdom'
+import {
+  isInlineText,
+  meetsParagraphThreshold,
+  scanParagraphs,
+  type ParagraphThresholds,
+} from '../../src/content/scanner.ts'
+
+const THRESHOLDS: ParagraphThresholds = {
+  blockMinWordCount: 4,
+  blockMinTextCount: 24,
+  paragraphMinTextCount: 2,
+  paragraphMinWordCount: 1,
+}
+
+describe('行内 / 块级判定（DESIGN §12.3）', () => {
+  it('短文本行内：词数 ≤4 且字符数 ≤24 且只有一行', () => {
+    assert.equal(isInlineText('hide am', THRESHOLDS), true)
+    assert.equal(isInlineText('15 January 2001', THRESHOLDS), true)
+    assert.equal(isInlineText('IPA transcription', THRESHOLDS), true)
+  })
+
+  it('超过 24 字符 → 块级', () => {
+    assert.equal(isInlineText('Demma headquarters location', THRESHOLDS), false)
+  })
+
+  it('超过 4 个词 → 块级', () => {
+    assert.equal(isInlineText('a b c d e', THRESHOLDS), false)
+  })
+
+  it('多行 → 块级', () => {
+    assert.equal(isInlineText('first line\nsecond line', THRESHOLDS), false)
+  })
+
+  it('flex 布局强制行内', () => {
+    assert.equal(isInlineText('a rather long text here', THRESHOLDS, 'inline-flex'), true)
+  })
+})
+
+describe('段落门槛（DESIGN §12.3）', () => {
+  it('少于 paragraphMinTextCount 字符 → 不翻译', () => {
+    assert.equal(meetsParagraphThreshold('a', THRESHOLDS), false)
+  })
+
+  it('达到门槛 → 翻译', () => {
+    assert.equal(meetsParagraphThreshold('ab', THRESHOLDS), true)
+  })
+})
+
+describe('扫描段落', () => {
+  const setup = (html: string) => {
+    const dom = new JSDOM(html, { pretendToBeVisual: true })
+    globalThis.document = dom.window.document
+    globalThis.Node = dom.window.Node
+    globalThis.NodeFilter = dom.window.NodeFilter
+    globalThis.Element = dom.window.Element
+    globalThis.HTMLElement = dom.window.HTMLElement
+    return dom
+  }
+
+  const scan = (dom: JSDOM) =>
+    scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      inlineTags: ['A', 'B', 'SPAN', 'EM', 'STRONG'],
+      allBlockTags: ['P', 'DIV', 'LI', 'TD', 'H1', 'H2'],
+    })
+
+  it('短段落行内、长段落块级（按原文长度，不按标签）', () => {
+    const dom = setup(
+      '<!doctype html><body><article><p id="a">hide am</p>' +
+        '<p id="b">This paragraph is definitely longer than twenty four characters.</p></article></body>',
+    )
+    const { paragraphs } = scan(dom)
+    const a = paragraphs.find((p) => p.text.includes('hide am'))
+    const b = paragraphs.find((p) => p.text.includes('definitely longer'))
+    assert.equal(a?.inline, true, '短段落行内')
+    assert.equal(b?.inline, false, '长段落块级')
+  })
+
+  it('段落类型按标签判定，与渲染形态分开', () => {
+    const dom = setup(
+      '<!doctype html><body><p id="p">A paragraph that is long enough to be a block one.</p></body>',
+    )
+    const { paragraphs } = scan(dom)
+    assert.equal(paragraphs.length, 1)
+    assert.equal(paragraphs[0].kind, 'block')
+  })
+
+  it('排除选择器命中的子树不翻译', () => {
+    const dom = setup(
+      '<!doctype html><body><p id="ok">This paragraph is long enough to be translated.</p>' +
+        '<p id="no" class="skip">This paragraph is also long enough to be translated.</p></body>',
+    )
+    const { paragraphs } = scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      excludeSelectors: ['.skip'],
+    })
+    assert.equal(paragraphs.length, 1)
+    assert.match(paragraphs[0].text, /This paragraph is long enough/)
+  })
+})

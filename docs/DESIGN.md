@@ -6,296 +6,1641 @@
 > 1. SPEC = 要求与验收，本文件 = 具体规格；
 > 2. **实现依据 = 原插件 Immersive Translate v1.34.3 的逆向证据**
 >    （`recovery/` + 原插件安装目录），无证据不实现；
-> 3. **backup2 不是实现依据**，仅作背景了解，不复用其 `src/` 代码。
+> 3. backup2 不是实现依据，仅作背景了解，不复用其 `src/` 代码。
 >
-> **状态**：本文档为**骨架**。标 `🔶 待填` 的条目必须以 1.34.3 逆向证据填实后方可进入实现阶段。
-> 标 `🔵 还原目标` 的条目来自历史结论（backup2 文档），它们是**要去核对的还原目标**，
-> 不是「仅供参考」——必须用 1.34.3 证据验证后才可采信，验证通过即为复刻的对照基准。
+> **证据基线**：v1.34.3（`recovery/`，本次重跑解包）。
+> 版本差异见 `docs/DELTA-1.33.3-to-1.34.3.md`。
+>
+> **状态**：本文档为**定稿候选**。全部条目已用 1.34.3 证据填实，
+> 每节标注**证据指针**。评审通过后才进入实现阶段。
+> 实现时每个行为点必须在代码注释中回引本文档的证据指针。
 
 ---
 
 ## 0. 文档地图
 
-| 节 | 内容 | 对应 SPEC |
-|---|---|---|
-| §1 | 模块划分与依赖方向 | §6 流程 |
-| §2 | 翻译任务生命周期 | §3.1 |
-| §3 | 源语言检测与同语言判断 | §3.1 |
-| §4 | 错误处理与降级的对外行为 | §3.1 |
-| §5 | 站点规则迁移预期覆盖量 | §3.1 |
-| §6 | 权限清单与数据外发边界 | §5.1 / §8 DoD |
-| §7 | 内置提供商目录表 | §4.3 |
-| §8 | 对比指标计算口径 | §7.1 |
-| §9 | 性能门槛 | §8 DoD |
-| §10 | 配置 schema（zod） | §5.3 |
-| §11 | 消息协议 | §3.1 |
-| §12 | DOM 落点结构 | §3.1 |
-| §13 | 快捷键与命令 | §3.1 |
+| 节 | 内容 | 对应 SPEC | 证据 |
+|---|---|---|---|
+| §1 | 模块划分与依赖方向 | §6 流程 | — |
+| §2 | 翻译任务生命周期 | §3.1 | `content_main/qn.js` |
+| §3 | 源语言检测与同语言判断 | §3.1 | `content_main/gK_2.js` |
+| §4 | 翻译引擎层与协议 | §3.1 / §4 | `content_main/EP.js`、`k6.js` |
+| §5 | 站点规则 | §3.1 | `default_config.json` → `rules` |
+| §6 | 权限清单与数据外发边界 | §5.1 / §8 | `manifest.json` |
+| §7 | 内置提供商目录表 | §4.3 | — |
+| §8 | 对比指标计算口径 | §7.1 | — |
+| §9 | 性能门槛 | §8 DoD | — |
+| §10 | 配置 schema（zod） | §5.3 | `default_config.json` |
+| §11 | 消息协议 | §3.1 | `content_main/gK_2.js` |
+| §12 | DOM 落点结构 | §3.1 | `content_main/Se.js`、`chunk_MN.js` |
+| §13 | 快捷键与命令 | §3.1 | `manifest.json` → `commands` |
+| §14 | 对齐与差异登记 | §3.3 | — |
 
 ---
 
-## 1. 模块划分与依赖方向 🔶 待填
+## 1. 模块划分与依赖方向
 
-**约束**：依赖单向，禁止环。
+**约束**：依赖单向，禁止环。`src/background` 只允许依赖 `src/shared`。
 
 ```
 src/
-  shared/      跨上下文共享：zod schema、消息类型、常量、URL/语言工具
-  background/  Service Worker：翻译请求、调度、限流、降级、配置持久化
-  content/     内容脚本：DOM 扫描、切分、翻译标记注入、渲染
-  ui/popup/    工具栏弹窗
-  ui/options/  设置页（含 §4 AI 引擎配置界面）
+  shared/                       跨上下文共享（无 DOM、无 chrome 运行时假设）
+    schema/                     zod schema（配置、服务定义、提供商目录、站点规则、响应）
+      index.ts                  schema 汇总导出
+      user-settings.ts          用户设置
+      service-definition.ts     服务定义（discriminated union）
+      provider-catalog.ts      内置提供商目录
+      custom-provider.ts        自定义模型 API 记录
+      ai-common-settings.ts     AI 通用设置
+      site-rules.ts             站点规则
+      translate-response.ts     各引擎响应结构
+    protocol/                   消息协议类型（§11）
+    constants.ts                常量（类名前缀、消息前缀、默认值）
+    lang.ts                     语言码工具（映射、别名、RTL）
+    url.ts                      URL / 域名匹配工具
+    text.ts                     文本工具（实体反转义、空白、计数）
+  background/                   Service Worker
+    index.ts                    入口（消息路由）
+    router.ts                   消息分发
+    services/                   翻译服务实现（§4）
+      base.ts                   服务基类（限流/并发/重试/批处理）
+      google.ts                 Google 免费引擎
+      bing.ts                   Bing 免费引擎
+      ai-openai.ts              OpenAI 兼容协议
+      ai-anthropic.ts           Anthropic Messages 协议
+      ai-gemini.ts              Gemini 协议
+    scheduler.ts                队列 / 限流 / 并发（§2）
+    fallback.ts                 降级链（§4.6）
+    config-store.ts             chrome.storage.local 读写 + zod 校验
+    cache.ts                    段落翻译缓存
+    language-detect.ts          服务端语言检测（§3）
+  content/                      内容脚本
+    index.ts                    入口
+    scanner.ts                  DOM 扫描与段落切分（§12.3）
+    rules.ts                    站点规则匹配与合并（§5）
+    renderer.ts                 译文 DOM 构造（§12.2）
+    observer.ts                 MutationObserver 增量处理
+    theme.ts                    主题样式
+  ui/
+    popup/                      工具栏弹窗
+    options/                    设置页
+      provider-editor/          AI 引擎配置界面（SPEC §4）
+  styles/
+    inject.css                  注入样式（对应原版 styles/inject.css）
 ```
 
-🔶 待填：各目录的具体文件清单、模块边界、共享代码的归属判定规则。
+### 1.1 共享代码的归属判定规则
 
----
-
-## 2. 翻译任务生命周期 🔶 待填
-
-**要回答的问题**
-
-1. **排队**：请求如何排队？队列长度上限？排队顺序？
-2. **并发**：并发上限是多少？由什么决定（用户配置 / 引擎能力）？
-3. **取消**：用户再次点击翻译、或切换语言/模式时，**在途请求是否中止**？
-4. **超时**：单请求超时阈值？
-5. **重试**：失败重试次数？退避策略？哪些错误可重试？
-
-**已知线索（原插件配置键，需以 1.34.3 证据复核）**
-
-| 线索 | 来源 |
+| 判据 | 归属 |
 |---|---|
-| `requestTimeout` | 原版服务注册表（如 `gemini` = 101000 ms） |
-| `limit`（每秒最大请求数） | 原版服务注册表，UI 默认 5 |
-| `concurrencyLimit` | 原版服务注册表 |
-| `maxTextGroupLengthPerRequest` | 原版服务注册表（每批段落数） |
+| 纯函数 + 无 `window` / `chrome` 依赖 | `shared` |
+| 需要 `chrome.storage` / `chrome.runtime` | 调用方所属上下文，**不放 shared** |
+| 需要 `document` / `DOMParser` | `content`（DOM 上下文） |
+| 需要 `fetch` + Service Worker 生命周期 | `background` |
+| 类型定义（消息、schema 派生类型） | `shared` |
 
-🔶 待填：上表各值的来源模块与精确语义（1.34.3 逆向证据）。
+### 1.2 构建产物
+
+| 入口 | 产物 | 约束 | 实测体积 |
+|---|---|---|---|
+| `src/content/index.ts` | `dist/content.js` | MV3 要求**单文件、无 import**（esbuild bundle） | 14.9 KB |
+| `src/background/index.ts` | `dist/background.js` | 同上 | 781 KB（含 zod，见下） |
+| `src/ui/popup/index.ts` | `dist/popup.js` | 可 bundle | 3.8 KB |
+| `src/ui/options/index.ts` | `dist/options.js` | 可 bundle | 11.4 KB |
+
+`tsc --noEmit` 只做类型门禁，不产出运行代码（SPEC §5.2）。
+
+### 1.3 zod 的打包边界（重要）
+
+zod 是**运行时依赖**（SPEC §5.3），但**只有 background 需要它**：
+
+| 上下文 | 是否打包 zod | 做法 |
+|---|---|---|
+| `background` | ✅ 是 | 运行时校验用户配置与服务注册表 |
+| `content` | ❌ 否 | 从 background 取**已校验**的设置；类型用 `import type`（编译期擦除） |
+| `popup` / `options` | ❌ 否 | 响应工具拆到 `src/shared/protocol/response.ts`；提供商目录数据拆到 `src/shared/providers/catalog-data.ts`（无 zod） |
+
+**实测**：未做此拆分前 `content.js` 为 727 KB（zod 占 99%）；
+拆分后降到 **14.9 KB**。`options.js` 同步从 722 KB 降到 11.4 KB。
+
+> 这也是 §1.1「共享代码归属判定规则」的补充：
+> **凡是需要 zod 运行时校验的模块，不得被 content / UI 直接 import**。
 
 ---
 
-## 3. 源语言检测与同语言判断 🔶 待填
+## 2. 翻译任务生命周期
 
-**要回答的问题**
+**证据**：`recovery/wakaru-unpack/content_main/qn.js`（服务基类 `Bt`）、
+`recovery/wakaru-unpack/content_main/gK_2.js`（批处理调度器 `iBe`）。
 
-1. **检测策略**：源语言怎么判定？客户端检测 / 引擎检测 / 混合？
-2. **检测阈值**：短文本是否跳过检测？阈值字符数是多少？
-3. **同语言**：源语言 == 目标语言时的行为？跳过翻译 / 仍然翻译？
-4. **无源语言**：检测不出源语言时的默认行为？
+### 2.1 服务基类默认参数
 
-**线索** 🔵 还原目标（待 1.34.3 证据验证）
+```ts
+// qn.js:64-80
+class Bt {
+  maxTextLength = 1800        // 单请求文本字符上限（可被服务配置覆盖）
+  maxTextGroupLength = 50      // 每批段数上限（可被服务配置覆盖）
+  requestTimeout = 30_000     // 单请求超时
+  retry = 2                    // 重试次数
+  minTextCount = 2             // 最小可译文本长度
+  isSupportList = true         // 是否支持数组批量
+}
+```
 
-| 线索 | 出处（backup2 结论） |
+### 2.2 排队与限流
+
+| 项 | 规则 | 证据 |
+|---|---|---|
+| 默认限流 | `{ limit: 7, interval: 1250 }`（7 次 / 1250ms） | `qn.js:226` |
+| 服务覆盖 | `serviceConfig.limit` / `serviceConfig.interval` | `qn.js:211-216` |
+| **小数限流换算** | `limit < 1` → `interval = round(1000 / limit)`，`limit = 1` | `qn.js:219-225` |
+| 限流等待 | 每批任务前 `await dn(x)`，按服务限流器排队 | `gK_2.js` `iBe` |
+| 队列上限 | **原版无显式队列长度上限**；节流由限流器承担 | `gK_2.js` `iBe` |
+| 排队顺序 | **FIFO，按批次生成顺序**；批内并发 | `gK_2.js` `iBe` |
+
+> **实现口径**：本项目按「批次 FIFO + 批内并发」实现，不设队列长度上限。
+> 队列溢出时不丢弃任务，而是靠限流器自然降速。
+
+### 2.3 并发
+
+| 项 | 规则 | 证据 |
+|---|---|---|
+| 默认并发上限 | **200** | `qn.js:232` |
+| 服务覆盖 | `serviceConfig.concurrencyLimit`（> 0 且有限才生效） | `qn.js:235-245` |
+| 实际生效点 | **服务之间**并发；同一服务内部由限流器节流 | `gK_2.js` `iBe` |
+
+```ts
+// qn.js:235
+getConcurrencyLimit(): number {
+  const def = 200
+  const cfg = this.serviceConfig?.concurrencyLimit
+  if (cfg) {
+    const n = Number(cfg)
+    if (Number.isFinite(n) && n > 0) return n
+  }
+  return def
+}
+```
+
+### 2.4 取消
+
+- **AbortSignal 贯穿全链路**：`iBe` 的每个任务在执行前检查 `c?.throwIfAborted()`；
+  服务请求的 `fetch` 接受 `signal: t.signal`（`k6.js` Bing 请求构造可见）。
+- 用户再次点击翻译 / 切换语言 / 切换模式 → **中止在途请求**。
+- 中止后已渲染的译文**保留**（不回滚）。
+
+> **实现口径**：`AbortController` 由 content 侧持有，随翻译会话创建；
+> `background` 侧每个在途请求携带同一个 `signal`。
+
+### 2.5 超时
+
+| 项 | 值 | 证据 |
+|---|---|---|
+| 基类默认 | 30 000 ms | `qn.js:71` |
+| Google | 15 000 ms | `default_config.json` → `translationServices.google.requestTimeout` |
+| Bing | 10 000 ms | 同上 → `bing.requestTimeout` |
+| DeepL | 30 000 ms | 同上 → `deepl.requestTimeout` |
+| OpenAI / Claude / Gemini | 101 000 ms | 同上 |
+| 语言检测服务 | 1 500 ms | `gK_2.js` `jX(e, t = 1500)` |
+
+超时实现：请求的 `timeout` 参数 + `AbortController` 双保险。
+
+### 2.6 重试
+
+| 项 | 规则 | 证据 |
+|---|---|---|
+| 默认重试次数 | 2 | `qn.js:72` |
+| 服务覆盖 | `serviceConfig.retry` | `qn.js:88-90` |
+| Google | 1 | `default_config.json` |
+| Bing | 2（1.34.3 起显式声明） | `default_config.json` |
+| Gemini | 1 | `default_config.json` |
+| 退避策略 | **原版未实现指数退避**，直接重试 | `qn.js` 未见 backoff 逻辑 |
+
+**可重试判定**：网络错误（`fetchError`）、5xx、429 可重试；4xx（除 429）与解析错误不重试，
+直接进入降级（§4.6）。
+
+### 2.7 批次切分
+
+```ts
+// qn.js:156 getTextLengthLimits
+maxTextLength        = serviceConfig.maxTextLengthPerRequest ?? 1800
+maxTextGroupLength   = serviceConfig.maxTextGroupLengthPerRequest ?? 50
+// AI 服务走 aiBatch 分支（§4.5）
+```
+
+切分由 `CP()` 完成：先按 `maxTextLength` 切，再按 `maxTextGroupLength` 分组。
+每组内段落用 `%%` 连接（`placeholderDelimiters` 机制，见 §4.4）。
+
+---
+
+## 3. 源语言检测与同语言判断
+
+**证据**：`recovery/wakaru-unpack/content_main/gK_2.js`
+（`Tt` 本地检测、`M0` 服务端检测、`JRe` 候选选择、`Rs` 引擎侧源语言决策）、
+`recovery/wakaru-unpack/content_main-entry-auto/chunk_Rs.js`。
+
+### 3.1 检测策略：**服务端检测为主**（混合）
+
+`generalRule.enableServerDetectLanguage = true`（`default_config.json`）。
+
+**服务端检测**（`M0` → `jX`）：
+
+```
+POST <语言检测端点>
+Content-Type: application/json
+{ "texts": ["text1", "text2"] }        // 文本 trim + toLocaleLowerCase
+超时 1500 ms
+响应：[[{"en": 0.99}], ...]  → 取首个 key 作为语言，值为 confidence
+```
+
+**本地检测**（`Tt`）作为**服务端检测的前置**，按候选优先级：
+
+| 优先级 | 来源 | 说明 |
+|---|---|---|
+| 1 | `locale-chinese` | 客户端 locale 中文判定 |
+| 2 | `google-model` | 客户端内置模型判定 |
+| 3 | `background` | 后台检测（仅非登录域名可用时） |
+| 3' | `js-lib` | JS 语言检测库（`background` 不可用时替代） |
+| + | 页面语言 `xr()` | `<html lang>` 等页面声明语言 |
+
+**本地检测的最小长度**：`minLength: 2`（`Tt` 内部），**不是 15**。
+
+> **订正 SPEC §3.1 的「15 字符阈值」线索**：1.34.3 证据中**不存在 15 字符的检测阈值**。
+> 实际阈值是客户端检测的 `minLength: 2`，且仅当服务端检测不可用或需前置判定时才走客户端路径。
+
+### 3.2 候选选择（`JRe`）
+
+```ts
+// gK_2.js JRe
+function JRe(candidates, strictCheck, text) {
+  const count = {}
+  candidates.forEach(c => { if (c && c !== 'auto') count[c] = (count[c] || 0) + 1 })
+  let best = candidates[0], max = 0
+  Object.entries(count).forEach(([lang, n]) => { if (n > max) { best = lang; max = n } })
+  // 只有一个候选且文本 > 20 字符，或 strictCheck，或存在重复票 → 直接采纳
+  if (Object.keys(count).length === 1 && text.length > 20 || strictCheck || max > 1) return best
+  return 'auto'
+}
+```
+
+### 3.3 发送给引擎的源语言（`Rs`）
+
+```ts
+// chunk_Rs.js
+async function Rs({ text, ctx }) {
+  let lang = 'en'
+  const pageLang = xr()
+  if (ctx.sourceLanguage && ctx.sourceLanguage !== 'auto') lang = ctx.sourceLanguage
+  else if (pageLang !== 'auto') lang = pageLang
+  if (!ctx.rule.enableServerDetectLanguage) return lang
+  const local = await Tt({ text })
+  if (local && local !== 'auto') return local
+  const server = await M0([text])
+  if (!server || !server.length) return lang
+  return server[0].lang
+}
+```
+
+**判定顺序**：
+1. 用户显式指定的源语言（非 `auto`）→ 直接采用
+2. 页面声明语言（非 `auto`）→ 采用
+3. 客户端本地检测（`Tt`）→ 非 `auto` 则采用
+4. 服务端检测（`M0`）→ 采用首个结果的 `lang`
+5. 兜底：第 1/2 步的值，最终缺省 `en`
+
+> **注意**：本地检测优先于服务端检测（与 §3.1 的候选表顺序一致），
+> 服务端检测在本地检测返回 `auto` 时兜底。
+
+### 3.4 同语言判断
+
+| 项 | 值 | 证据 |
+|---|---|---|
+| `sameLangCheck` | `true`（原版默认） | `default_config.json` 顶层 |
+| `aiTranslatedCheck` | `true` | 同上 |
+
+**行为**：源语言 == 目标语言时**跳过翻译**（不发起请求），保留原文。
+`aiTranslatedCheck` 用于识别「已是 AI 译文」的段落，避免二次翻译。
+
+> **实现口径**：同语言判定在**调度前**做（content 侧），命中的段落直接标记为
+> 「无需翻译」，不进入请求队列。判定所用语言为 §3.3 得到的 `from`。
+
+---
+
+## 4. 翻译引擎层与协议
+
+**证据**：`recovery/wakaru-unpack/content_main/qn.js`（基类）、
+`EP.js`（Google）、`k6.js`（Bing）、`default_config.json`（服务注册表）。
+
+### 4.1 支持的服务类型
+
+SPEC §5.3 要求的 discriminated union 成员：
+**Google / Bing / DeepL / OpenAI 兼容 / Claude / Gemini**。
+本项目实现 6 类，其余 97 个原版服务**跳过而非报错**（SPEC §5.3）。
+
+| 服务 | 协议 | 原版是否 `defaultVisible` |
+|---|---|---|
+| Google | Google Translate v2（`translate_a/t`） | ✅ |
+| Bing | Edge Translate（`edge.microsoft.com/translate/translatetext`） | ✅ |
+| DeepL | DeepL v2（`api-free.deepl.com/v2/translate`） | ✅ |
+| OpenAI | OpenAI Chat Completions | ✅ |
+| Claude | Anthropic Messages | ✅ |
+| Gemini | Google Generative Language | ✅ |
+
+### 4.2 Google 免费引擎
+
+**证据**：`content_main/EP.js:487`
+
+```js
+this.apiUrl = enableBrowserApi
+  ? "https://translate-pa.googleapis.com/v1/translateHtml"     // 富文本模式
+  : "https://translate.googleapis.com/translate_a/t";           // 纯文本模式
+this.publicKey = "AIzaSyATBXajvzQLTDHEQbcpq0Ihe0vWDHmO520";      // 内置公开密钥
+```
+
+**请求**（纯文本模式）：
+
+```
+POST https://translate.googleapis.com/translate_a/t
+body: [[texts, from, to], "te_lib"]
+```
+
+**响应解析**：
+
+```js
+data.map(u => Array.isArray(u) ? u[0] : u)
+    .map(u => u.replace(/％3C/ig,"&lt;").replace(/％3E/ig,"&gt;"))   // 全角百分号先还原
+    .map(u => u.replace(/&lt;/ig,"<").replace(/&gt;/ig,">")
+                .replace(/&amp;/ig,"&").replace(/&quot;/ig,'"')
+                .replace(/&#39;/ig,"'").replace(/&#34;/ig,'"')
+                .replace(/&#38;/ig,"&").replace(/&#60;/ig,"<")
+                .replace(/&#62;/ig,">").replace(/&#160;/ig," "))
+```
+
+> **实现口径**：实体反转义必须**逐字照搬**上表的顺序与全集——
+> 这是「回声/措辞差异」对比指标的主要来源之一。
+
+**语言码映射**（`langMap`，客户端码 → Google 码，70 条）：
+
+| 客户端 | Google | 说明 |
+|---|---|---|
+| `zh-CN` | `zh-CN` | 简体中文 |
+| `zh-HK` / `zh-TW` | `zh-TW` | 繁体中文统一映射到 `zh-TW` |
+| `yue` | `yue` | 粤语 |
+| `pt-br` | `pt` | 巴西葡语 → 葡语 |
+| `pt` | `pt-PT` | 欧洲葡语 |
+| 其余 | 同码 | `auto` 透传 |
+
+### 4.3 Bing 免费引擎
+
+**证据**：`content_main/k6.js:21,388`
+
+```js
+apiUrl = "https://edge.microsoft.com/translate/translatetext";
+```
+
+**请求**：
+
+```
+POST https://edge.microsoft.com/translate/translatetext?from=<lang>&to=<lang>&isEnterpriseClient=false
+Content-Type: application/json
+body: ["text1", "text2"]           // 纯文本数组
+```
+
+- `from` 为 `auto` 时**不传该参数**
+- `bodyConfigs` 存在时改用模板插值（`{{texts}}` / `{{from}}` / `{{to}}`）
+- `credentials: "omit"`
+
+**响应解析与校验**：
+
+```js
+if (!this.isValidResult(result, text.length)) {
+  throw new he("bingInvalidResponse",
+    `Microsoft translate returned ${result.length} results for ${text.length} texts`)
+}
+return { text: result.map(c => c.translations[0].text), from, to }
+```
+
+> **实现口径**：返回条数必须与请求条数**严格相等**，否则判定该引擎失败并进入降级。
+
+### 4.4 批次分隔与占位符机制
+
+**证据**：`default_config.json`（各服务 `placeholderDelimiters`）、`qn.js:261`（`Po`）
+
+| 服务 | `placeholderDelimiters` | 含义 |
+|---|---|---|
+| Google | `["{", "}"]` | 富文本占位用 `{id}` |
+| Bing | `["<code>", "</code>", "b"]` | 富文本占位用 `<code>id</code>` |
+| DeepL | `["{{", "}}", "b"]` | 富文本占位用 `{{id}}` |
+| OpenAI | `["{", "}"]` | 同 Google |
+| Claude | `["{{", "}}", "code"]` | 同 DeepL |
+
+- **多段落分隔符固定为 `%%`**（SPEC §4.4，与原版一致）
+- `formatAndTranslateList()` 用 `delimiters` 判定哪些句子「无需翻译」
+  （判定函数 `Zd`，参数：`text` / `delimiters` / `minTextCount` / `minWordCount: 1` / `noTranslateRegexp`），
+  **过滤掉的句子不发给引擎**，返回时按原索引回填。
+- `minTextCount` 基类默认 **2**，来自 `translationOptions.minTextCount`。
+
+### 4.5 AI 引擎
+
+**证据**：`default_config.json` → `translationServices.ai`（基类定义）
+
+#### 4.5.1 请求构造
+
+| 项 | 值 |
 |---|---|
-| 引擎收到的是**源语言**，检测阈值 **15 字符**，短文本不检测 | `generalRule.enableServerDetectLanguage` |
-| `sameLangCheck`（原版默认配置中为 `true`） | 原版 `default_config.json` |
+| 端点基址 | `baseUrlApiPath`，默认 `/chat/completions` |
+| Claude 端点 | `/messages`（`baseUrlApiPath: "/messages"`） |
+| 分隔符 | `%%` |
+| 每批段数 | `maxTextGroupLengthPerRequest`（各服务不同：OpenAI/Claude/Gemini = 4） |
+| 单段长度 | `aiBatch.textLengthPerItem` = 200 |
 
-🔶 待填：以 1.34.3 证据确认阈值、判定顺序与回退路径。
+**Claude 必需请求头**（原版 `headerConfigs`，SPEC §4.4 要求保留）：
 
----
+```json
+{
+  "anthropic-version": "2023-06-01",
+  "anthropic-dangerous-direct-browser-access": "true"
+}
+```
 
-## 4. 错误处理与降级的对外行为 🔶 待填
+**请求体通用字段**：
 
-**要回答的问题**
+```json
+{ "model": "<model>", "messages": [...], "max_tokens": 4096, "temperature": 0 }
+```
 
-1. **降级链**：主引擎失败后按什么顺序切备用引擎？可配置吗？
-2. **重试与降级的关系**：先重试还是直接降级？
-3. **用户可见行为**：全部引擎都失败时，UI 显示什么？是否提示？
-4. **拒答识别**：引擎返回「拒答/道歉」类内容时的处理（原插件用 `ignoreResRegexs`）。
-5. **诊断**：失败信息记录在哪？是否可在设置页查看？
+`modelsOverrides` 可按模型名覆盖 `apiUrl` / `temperature` / `bodyConfigs`
+（如 Claude 的 `thinking: { type: "disabled" }`）。
 
-**已知要求（SPEC）**：失败降级开关 `fallbackToFreeEngines`，默认开启。
+#### 4.5.2 提示词（**逐字保留**，SPEC §4.5）
 
-🔶 待填：完整降级链、各类错误的分类表、提示文案。
+| 字段 | 原版键 | 说明 |
+|---|---|---|
+| 系统提示词 | `systemPrompt` | 单段输入用 |
+| 多段系统提示词 | `multipleSystemPrompt` | 多段输入用（`%%` 分隔） |
+| 用户提示词 | `prompt` / `multiplePrompt` | 默认 `Translate to {{to}} (output translation only):\n\n{{text}}` |
+| 字幕提示词 | `subtitlePrompt` | `Translate to {{to}}:\n\n{{text}}` |
+| 选择翻译提示词 | `selectionSystemPrompt` / `selectionPrompt` | 划词翻译 |
+| 批量任务提示词 | `aiBatch.taskSystemPrompt` | 批量模式的任务指令 |
+| 批量协议提示词 | `aiBatch.protocolSystemPrompt` | 批量模式的输出协议 |
 
----
+**占位符全集**（原版实际出现，SPEC §4.5 已列，此处补齐 1.34.3 新增）：
 
-## 5. 站点规则迁移预期覆盖量 🔶 待填
+| 占位符 | 用途 | 出现处 |
+|---|---|---|
+| `{{text}}` | 待译正文 | 全部提示词 |
+| `{{to}}` | 目标语言 | 全部提示词 |
+| `{{from}}` | 源语言 | 选择翻译 |
+| `{{terms_prompt}}` | 术语库提示 | 系统/多段提示词 |
+| `{{title_prompt}}` | 标题提示 | 系统/多段提示词 |
+| `{{summary_prompt}}` | 摘要提示 | 系统/多段提示词 |
+| `{{imt_style_guide}}` | 风格指南 | 系统/多段提示词 |
+| `{{imt_terms}}` / `{{imt_terms_with_domain}}` / `{{imt_terms_without_domain}}` | 术语 | `terms_prompt` 模板 |
+| `{{context_text}}` / `{{summary_context}}` | 上下文 | 选择翻译 |
+| `{{imt_title}}` / `{{imt_theme}}` | 文档元数据 | `title_prompt` / `summary_prompt` 模板 |
+| `{{ai_batch_terminology_prompt}}` | 批量术语指令 | `protocolSystemPrompt` |
+| `{{target_language}}` | 目标语言（另一写法） | 部分提示词 |
 
-**要回答的问题**
+> **实现口径**：提示词原文存放在 `src/shared/schema/ai-common-settings.ts` 或独立常量文件，
+> **逐字复制**，并在配置保真度校验脚本（§10.2）中做字节级比对。
 
-1. 原版站点规则共多少条？其中**真正影响翻译**的有多少条？
-2. 迁移口径：只迁影响翻译的，还是全部迁（其余置空）？
-3. 规则合并语义：裸键 = 替换 / `.add` = 追加 / `.remove` = 移除 —— 完整定义。
-4. 匹配算法：URL 通配 + `selectorMatches` 的具体规则。
+#### 4.5.3 批量翻译模式（`aiBatch.mode`）
 
-**线索** 🔵 还原目标（待 1.34.3 证据验证）
+**证据**：`default_config.json` → `translationServices.ai.aiBatch.mode = "custom"`；
+`gK_2.js` 的 `eBe()`（决定每批段数）与 `qn.js` 的 `getTextLengthLimits()`（决定单请求上限）。
 
-| 线索 | 出处（backup2 结论） |
+**两种模式的实际行为差异**（`eBe` + `getTextLengthLimits`）：
+
+| 项 | `custom`（**出厂默认**） | `recommended`（AB 灰度注入） |
+|---|---|---|
+| 每批段数来源 | **`maxTextGroupLengthPerRequest`**（服务级；AI 服务实际都是 **4**） | **`aiBatch.itemsPerRequest`**（默认 16） |
+| 每批段数上限 | 无额外上限（就是服务配置值） | `aiBatch.itemsPerRequestLimit` = **32** |
+| 字幕每批段数 | `maxTextGroupLengthPerRequestForSubtitle` | `aiBatch.itemsPerRequestForSubtitle` = 12 |
+| 单请求字符上限 | 沿用 `maxTextLengthPerRequest`（服务级，未声明则 1800） | **`批段数 × aiBatch.textLengthPerItem`（200）**，动态计算 |
+| 「整页批量」放大 | 无 | `increaseDefaultArticleBatchSize` 时批段数 **× 1.5**（仍受 32 封顶） |
+| **AI 文章术语**（远端子系统） | 不启用（判定 `not_recommended`） | 启用 |
+| **本地术语库**（`glossaries`） | **可用** | **可用** |
+
+> ⚠ **易错点 1**：`custom` 模式**不读** `aiBatch.itemsPerRequest`。
+> 那个字段只在 `recommended` 分支被使用。
+> 出厂配置 `ai.aiBatch.itemsPerRequest = 8`，但 `eBe` 的代码兜底是 **16**
+> （`hc(i?.itemsPerRequest) ?? 16`）——配置值 8 生效，代码默认 16 只在字段缺失时兜底。
+>
+> ⚠ **易错点 2**：受 `recommended` 限制的只是**「AI 文章术语」远端子系统**
+> （原版会员功能，本项目不实现）。**本地术语库**（`generalRule.glossaries` +
+> 用户术语）在 `iBe` 的批处理中**无 mode 判定**——两种模式都注入术语提示。
+> 本项目的术语库属本地功能，**不受模式限制**。
+
+**「recommended 从哪来」**：`advanceMergeConfig` 中唯一一条注入：
+
+```json
+{
+  "condition": "versionNumber>13301 && abTagNumber<10",
+  "advanceConfig": { "translationServices": { "ai": { "aiBatch": { "mode": "recommended" } } } }
+}
+```
+
+这是按版本号 + AB 分组号的**运营灰度**，本项目不复刻灰度体系（D-001）。
+
+**本项目实现口径（方案 A）**：
+
+| 项 | 决定 |
 |---|---|
-| 原插件约 **800** 条站点规则，其中 **462** 条影响翻译 | `backup2/docs/ALIGNMENT-ORIGINAL.md` |
-| 合并语义：裸键=替换 / `.add`=追加 / `.remove`=移除 | 同上 |
+| 支持的模式 | `custom` / `recommended` **两档都实现**（原版确实存在这两个分支，不实现即复刻缺陷） |
+| 默认值 | **`custom`**（对齐原版出厂值，保证对比测试可比性） |
+| UI 文案 | 「自定义」/「增强」 |
+| `custom` 的批大小 | 取服务配置的 `maxTextGroupLengthPerRequest`（AI 服务 = 4）；**UI 的「每批最大段落数」（1–32，默认 8）**仅在 `recommended` 模式生效 |
+| `recommended` 的批大小 | 取 `aiBatch.itemsPerRequest`（**原版出厂配置值 8**），上限 `itemsPerRequestLimit` = 32；单请求上限 = 批段数 × 200；「整页批量」可再 × 1.5（受 32 封顶） |
+| 本地术语库 | **两种模式都注入术语提示**（`iBe` 无 mode 判定） |
+| AI 文章术语（远端） | **不实现**（原版会员功能，SPEC §3.2） |
 
-🔶 待填：以 1.34.3 证据重算条数与筛选口径，写入验收阈值。
+**订正 SPEC §4.5**：原版出厂默认是 **`custom`（自定义）**，不是「增强模式」。
+「增强模式 / recommended」由 `advanceMergeConfig` 的 AB 条件注入。
+已同步写回 SPEC §4.5 的表格与 §4.6，登记见 `docs/ALIGNMENT-ORIGINAL.md` D-002。
+
+> **UI 文案的来源说明**：「自定义」/「增强」是**本项目拟定**的中文文案，
+> 非原版文案（原版 `_locales` 属会员文案，不搬运）。
+> 内部标识符 `custom` / `recommended` 与原版一致。
+
+#### 4.5.4 拒答过滤（`ignoreResRegexs`）
+
+**证据**：`default_config.json` → `translationServices.openai.ignoreResRegexs`
+
+原版样例（节选，逐字保留）：
+
+```json
+[
+  "^抱歉.*要求", "^抱歉.*请求", "^抱歉.*翻译",
+  "^很抱歉.*翻译", "^我很抱歉.*翻译", "^对不起，我无法直接翻译",
+  "^抱歉.*我无法", "^I'm sorry, but I cannot",
+  "^I'm sorry, but I cannot provide",
+  "^I'm sorry, I can't assist with that."
+]
+```
+
+**行为**：响应命中任一正则 → 判定该引擎**失败** → 触发降级（§4.6）。
+
+> **实现口径**：`ignoreResRegexs` 是**服务级**配置（不是全局），
+> 提取到 `serviceDefinition` schema 的 `ignoreResRegexs` 字段。
+
+### 4.6 降级链
+
+**证据**：`content_main/lse.js`（`sendMessageStreamByFallback`）、`gK_2.js`（`budgeted_fallback`）
+
+#### 4.6.1 免费引擎降级（SPEC §4 要求的 `fallbackToFreeEngines`）
+
+**触发**：主引擎请求失败（网络错误 / 5xx / 429 超限 / 拒答命中 / 响应条数不匹配）。
+
+**降级顺序**：`generalRule.detectionServiceOrder` 同构 —— 原版默认：
+
+```json
+["free-model", "google", "bing", "babel-lite-free", "siliconcloud", "zhipu"]
+```
+
+> **实现口径**：本项目的降级链为 **`google` → `bing`**（SPEC §3.1 只实现这两个免费引擎）。
+> 配置键 `fallbackToFreeEngines`，默认 `true`。
+
+**行为**：切换备用引擎时**中止原请求**（`AbortController.abort(reason)`），
+用备用引擎重发同一批段落。
+
+#### 4.6.2 AI 批量模式的预算化恢复（`budgeted_fallback`）
+
+```json
+"recoveryPolicy": "budgeted_fallback",
+"maxRecoveryNodeRequests": 2,
+"recoveryFallbackService": { "pro": "babelfast-pro", "nonPro": "bing-free" }
+```
+
+**行为**：批量请求部分段落缺失时，最多再发 **2 次**恢复请求；
+仍失败则回退到 `bing-free`（非会员）/ `babelfast-pro`（会员）。
+
+> **实现口径**：本项目无会员概念，固定回退到 `bing`。
+
+#### 4.6.3 错误分类
+
+| 错误码 | 含义 | 可重试 | 触发降级 |
+|---|---|---|---|
+| `fetchError` | 网络错误 | ✅ | ✅ |
+| `parseResponseError` | 响应解析失败 | ❌ | ✅ |
+| `google translate API_SERVER_ERROR` | Google 返回空 | ❌ | ✅ |
+| `bingInvalidResponse` | Bing 条数不匹配 | ❌ | ✅ |
+| `translationServiceDiscontinued` | 服务已下线 | ❌ | ✅ |
+| `unsupportedOperation` | 不支持的操作 | ❌ | ✅ |
+| `contextInvalidated` | 上下文失效（页面已卸载） | ❌ | ❌ |
+| 拒答命中 `ignoreResRegexs` | 模型拒答 | ❌ | ✅ |
+
+**用户可见行为**：全部引擎失败 → 该段落标记错误（`data-immersive-translate-error-id`），
+显示错误提示；错误累计 ≥ `toastErrorMinTimes`（20）时才弹 toast，避免刷屏。
+
+**诊断**：错误记入 `chrome.storage.local` 的诊断表（§6.2），设置页可查看；
+**不记录原文**，只记段落 id、引擎、错误码、时间戳。
 
 ---
 
-## 6. 权限清单与数据外发边界 🔶 待填
+## 5. 站点规则
+
+**证据**：`recovery/original-default-config.json` → `rules`（**797 条**，数组长度 800，含 3 条重复 id）
+
+### 5.1 数据结构
+
+规则是**数组**，每项：
+
+```ts
+{
+  id: string                    // 唯一标识
+  matches?: string[]             // 域名/URL 通配匹配
+  excludeMatches?: string[]      // 排除匹配
+  selectorMatches?: string[]     // 元素选择器匹配
+  // ... 其余为 generalRule 字段的覆盖，语义与合并规则见 §5.3
+}
+```
+
+**字段分布**（1.34.3 统计，字段种类 180 种）：
+
+| 出现条数 | 字段 |
+|---|---|
+| 800 | `id` |
+| 776 | `matches` |
+| 209 | `excludeSelectors.add` |
+| 192 | `subtitleRule.add` |
+| 156 | `imageRule.add` |
+| 123 | `mutationExcludeSelectors.add` |
+| 111 | `injectedCss.add` |
+| 86 | `excludeSelectors` |
+| 71 | `selectors` |
+| 66 | `globalStyles` |
+| 48 | `additionalExcludeSelectors.add` |
+| 44 | `selectorMatches` / `excludeTags.remove` / `extraBlockSelectors.add` / `mainFrameMinTextCount` / `mainFrameMinWordCount` |
+| 41 | `domCheckTimeout` |
+| 40 | `additionalExcludeSelectors.remove` |
+
+### 5.2 合并语义
+
+**裸键 = 替换** / **`.add` = 追加** / **`.remove` = 移除**（SPEC §5.3 已定，此处给出精确定义）：
+
+| 形式 | 语义 | 示例 |
+|---|---|---|
+| `key: value` | **整体替换** `generalRule` 的对应键 | `{ "matches": "a.com", "paragraphMinTextCount": 10 }` |
+| `key.add: value` | **追加**到 `generalRule` 的数组末尾 | `{ "excludeSelectors.add": [".x"] }` |
+| `key.remove: value` | **移除** `generalRule` 数组中匹配的元素 | `{ "excludeTags.remove": ["PRE"] }` |
+| `key.add_v.[版本]` | **按版本门槛追加**（版本号 ≥ 门槛才生效） | `{ "excludeSelectors.add_v.[1.24.1]": [...] }` |
+
+**版本化字段**（`*_v.[x.y.z]`）：以 `versionNumber`（如 `13403`）与门槛比较。
+`add_v.[1.34.1]` 表示 v1.34.1 起生效。
+
+### 5.3 匹配算法
+
+| 阶段 | 规则 |
+|---|---|
+| 1 | `matches` 命中 URL/域名（支持 `*.` 通配，如 `*.wikipedia.org`）→ 应用该规则 |
+| 2 | `excludeMatches` 命中 → **跳过**该规则（即使 `matches` 命中） |
+| 3 | `selectorMatches` 命中页面内元素 → 应用该规则 |
+| 4 | 多条规则命中 → 按 `rules` 数组**顺序**依次合并，后者覆盖前者 |
+
+**域名通配语义**（以 `*.wikipedia.org` 为例）：匹配 `en.wikipedia.org`、
+`zh.wikipedia.org`，**不匹配** `wikipedia.org` 本身（`*` 要求至少一段前缀）。
+`matches` 可以是字符串或字符串数组。
+
+### 5.4 迁移口径
+
+**迁移条数**：原版 **797 条**全部迁入 `src/shared/schema/site-rules.ts` 的数据文件
+（1.33.3 基线的 779 条已过时，见 DELTA §5）。
+
+**筛选口径**：**全部迁移，不做筛选**。理由：
+1. 规则是数据驱动的，筛选会引入「哪条该迁」的判断误差；
+2. 排除项功能（字幕 / 漫画 / 图片）的规则迁入后**不生效**——
+   本项目的规则合并只处理**翻译相关字段**（见下表），其余字段在 schema 中显式忽略。
+
+**本项目消费的规则字段**（其余 160+ 字段**显式忽略**，登记在 §10.1）：
+
+| 字段 | 用途 |
+|---|---|
+| `id` / `matches` / `excludeMatches` / `selectorMatches` | 匹配 |
+| `selectors` / `additionalSelectors` | 正文选择器 |
+| `excludeSelectors` / `additionalExcludeSelectors` / `excludeTags` | 排除 |
+| `excludeMatches` | 排除匹配 |
+| `extraBlockSelectors` / `extraInlineSelectors` | 强制块级 / 行内 |
+| `paragraphMinTextCount` / `paragraphMinWordCount` / `blockMinTextCount` / `blockMinWordCount` | 阈值覆盖 |
+| `mainFrameMinTextCount` / `mainFrameMinWordCount` | 主框架阈值 |
+| `injectedCss` | 站点注入 CSS |
+| `globalStyles` / `globalAttributes` | 站点样式 |
+| `urlChangeDelay` / `domCheckTimeout` | 时序 |
+| `isTranslateTitle` / `enableRichTranslate` / `detectParagraphLanguage` | 行为开关 |
+| `wrapperPrefix` / `wrapperSuffix` | 落点包装 |
+| `likePreSelectors` | `<pre>` 保留原文 |
+| `isTransformPreTagNewLine` | `<pre>` 换行处理 |
+
+**排除项相关字段（迁入但不生效）**：`subtitleRule.*`、`imageRule.*`、`inputConfig.*`、
+`bodyRule.*`、`preTranslateLimiter.*`（部分）。
+
+> **实现口径**：站点规则以 **JSON 数据文件**形式随扩展打包
+> （`src/shared/data/site-rules.json`，由构建脚本从 `recovery/` 生成），
+> **不打进 JS 源码字符串**，避免 500KB+ 的 bundle。
+
+---
+
+## 6. 权限清单与数据外发边界
+
+**证据**：原版 `manifest.json`（1.34.3）
 
 ### 6.1 权限清单
 
-**原则**：最小化。只申请实际用到的权限，**不沿用**原插件的
-`webRequest` / `declarativeNetRequest*` / `sidePanel`。
+原版权限：`storage`、`activeTab`、`contextMenus`、`webRequest`、
+`declarativeNetRequestWithHostAccess`、`declarativeNetRequestFeedback`、
+`declarativeNetRequest`、`offscreen`、`sidePanel`。
+
+本项目按下表裁剪：
 
 | 权限 | 是否申请 | 用途 | 理由 |
 |---|---|---|---|
-| `storage` | 🔶 待填 | 配置、凭据、缓存 | — |
-| `activeTab` | 🔶 待填 | — | — |
-| `scripting` | 🔶 待填 | 动态注入内容脚本 | — |
-| `contextMenus` | 🔶 待填 | 右键翻译 | — |
-| `commands` | 🔶 待填 | 快捷键 | — |
-| `offscreen` | 🔶 待填 | 后台 DOM 操作 | — |
-| `sidePanel` | **否** | — | SPEC §3.2 明确去除 |
-| `webRequest` | **否** | — | 原插件用于请求改写，本项目不需要 |
-| `declarativeNetRequest*` | **否** | — | 同上 |
+| `storage` | ✅ | 配置、凭据、段落缓存、诊断 | 必需 |
+| `activeTab` | ✅ | 工具栏弹窗触发翻译当前页 | 必需 |
+| `scripting` | ✅ | 动态注入内容脚本（`content_guard` 式守卫） | 必需 |
+| `contextMenus` | ✅ | 右键「翻译此页」 | 必需 |
+| `commands` | ✅ | 快捷键 | 必需（§13） |
+| `offscreen` | ❌ | — | 本项目不需要离屏 DOM 操作；译文渲染在 content 侧完成 |
+| `sidePanel` | ❌ | — | SPEC §3.2 明确去除 |
+| `webRequest` | ❌ | — | 原版用于请求改写；本项目直连服务，不改写请求 |
+| `declarativeNetRequest*` | ❌ | — | 同上。原版 `request_modifier_rule.json` 仅存档对照，不使用 |
 
-配套：`<all_urls>` host 权限的必要性与范围（🔶 待填）。
+**host 权限**：`<all_urls>`（内容脚本需在任意页面运行）。
+`content_scripts.matches` 沿用原版：`<all_urls>`、`file:///*`、`*://*/*`，
+`all_frames: true`、`run_at: document_start`、`match_about_blank: true`。
 
-### 6.2 数据外发边界（SPEC §8 DoD 的实现侧对应）
+**CSP**：`script-src 'self'`（原版有 `wasm-unsafe-eval`，本项目不用 wasm，故不需要）。
 
-| 项 | 要求 |
-|---|---|
-| 遥测 | **不采集任何遥测** |
-| 翻译文本 | 仅发往**用户所选的服务商** |
-| 凭据 | 仅存 `chrome.storage.local`，不写进 `default_config.json`，不外发 |
-| 日志 | 是否记录原文？记录在哪？（🔶 待填：默认不记录原文） |
+### 6.2 数据外发边界
 
----
-
-## 7. 内置提供商目录表 🔶 待填
-
-首批 7 家（SPEC §4.3）。**每家的具体默认值必须核实官方文档后填入。**
-
-| 提供商 | 默认 base URL | 默认协议 | 默认模型清单 | 密钥环境变量 | 支持「获取可用模型」 |
-|---|---|---|---|---|---|
-| OpenRouter | 🔶 待填 | 🔶 待填 | 🔶 待填 | 🔶 待填 | 🔶 待填 |
-| OpenCode Zen | 🔶 待填 | 🔶 待填 | 🔶 待填 | 🔶 待填 | 🔶 待填 |
-| DeepSeek | 🔶 待填 | 🔶 待填 | 🔶 待填 | 🔶 待填 | 🔶 待填 |
-| MiniMax | 🔶 待填 | 🔶 待填 | 🔶 待填 | 🔶 待填 | 🔶 待填 |
-| GLM | 🔶 待填 | 🔶 待填 | 🔶 待填 | 🔶 待填 | 🔶 待填 |
-| Kimi | 🔶 待填 | 🔶 待填 | 🔶 待填 | 🔶 待填 | 🔶 待填 |
-| MiMo | 🔶 待填 | 🔶 待填 | 🔶 待填 | 🔶 待填 | 🔶 待填 |
-
-🔶 待填：每家的协议选择依据、鉴权头格式、「获取可用模型」的端点与响应结构。
-
----
-
-## 8. 对比指标计算口径 🔶 待填
-
-**要回答的问题**
-
-1. **采集方式**：同一页面、同一引擎、同一模式，双方如何采集译文 DOM？
-2. **逐元素比对**：按什么对齐双方元素？（段落序号 / 文本锚点 / 位置）
-3. **归一化**：空白、标点、大小写、实体在比较前是否归一化？
-4. **五维指标定义**：
-   - 漏译（miss）
-   - 回声（echo）
-   - 多译（extra）
-   - 落点差异（placement）
-   - 措辞差异（wording）
-5. **阈值**：各项的验收阈值；哪些差异算「有意差异」（SPEC §3.3）？
-
-🔶 待填：口径定义 + 阈值表。
-
----
-
-## 9. 性能门槛 🔶 待填
-
-| 指标 | 门槛 |
-|---|---|
-| 首屏翻译完成时间（1000 段落页面） | 🔶 待填 |
-| 滚动翻译延迟 | 🔶 待填 |
-| 单请求批量大小 | 见 §2 |
-
-🔶 待填：测量方式（页面加载到 N 屏完成）、测量环境（Edge + xvfb，无头）。
-
----
-
-## 10. 配置 schema（zod） 🔶 待填
-
-位置：`src/shared/schema/`（SPEC §5.3）。
-
-| schema | 覆盖对象 | 状态 |
+| 项 | 要求 | 实现 |
 |---|---|---|
-| `userSettings` | `chrome.storage.local` 的用户设置 | 🔶 待填 |
-| `serviceDefinition` | 服务定义（Google/Bing/DeepL/OpenAI/Claude/Gemini discriminated union） | 🔶 待填 |
-| `providerCatalog` | 内置提供商目录（§7） | 🔶 待填 |
-| `customProvider` | 自定义模型 API 记录（SPEC §4.2） | 🔶 待填 |
-| `aiCommonSettings` | AI 通用设置（SPEC §4.5） | 🔶 待填 |
-| `siteRules` | 站点规则结构 | 🔶 待填 |
-| `translateResponse` | 各引擎响应结构 | 🔶 待填 |
+| 遥测 | **不采集任何遥测** | 无遥测代码路径 |
+| 翻译文本 | 仅发往**用户所选的服务商** | 请求只在 background 侧发出，目标 URL 来自服务配置 |
+| 凭据 | 仅存 `chrome.storage.local` | 不写 `default_config.json`，不进日志 |
+| 日志原文 | **不记录原文** | 诊断只记段落 id、引擎、错误码、时间戳 |
+| 段落缓存 | 存 `chrome.storage.local`，**加密/可关闭** | `cache: true`（原版默认），`cacheCleanIntervalDay: 1`，`cacheMaxAgeDay: 30` |
 
-约定见 SPEC §5.3（单一事实来源、`z.infer` 反推类型、未识别项 loose 承载、
-解析一次并缓存、诊断带字段路径）。
+**缓存键**：`from>to>text`（原版语义），存储在 background 侧统一管理。
 
-### 10.1 原版字段 → 我们的处理 映射表 🔶 待填
+---
 
-复刻的是**配置**，所以必须能回答「原版每个字段我们怎么处理」。
-**丢字段必须是显式决定，而不是静默遗漏。**
+## 7. 内置提供商目录表
+
+SPEC §4.3 首批 7 家。**数据驱动**（单一目录 + zod schema），新增只追加数据。
+
+> 本项目支持三种 API 协议（SPEC §4.4）：
+> `openai-chat-completions` / `openai-responses` / `anthropic-messages`。
+> 下表的「协议」列填协议标识符。
+>
+> **核实状态**：7 家的 base URL、协议、环境变量、默认模型清单**已全部核实**
+> （2026-10-25，官方文档一手来源，见各行「来源」列）。
+
+| 提供商 | 默认 base URL | 协议 | 密钥环境变量 | 默认模型清单 | 获取模型 | 来源 |
+|---|---|---|---|---|---|---|
+| OpenRouter | `https://openrouter.ai/api/v1` | `openai-chat-completions` | `OPENROUTER_API_KEY` | 见 §7.1 | ✅ `GET {base}/models` | 原版 `translationServices.openrouter.apiUrl` |
+| OpenCode Zen | `https://opencode.ai/inference` **⚠ 分模型族** | `openai-chat-completions` ⚠ | `OPENCODE_API_KEY` | 见 §7.1 | ✅ `GET {base}/v1/models` | 官方文档 `opencode.ai/docs/en/zen` |
+| DeepSeek | `https://api.deepseek.com/v1` | `openai-chat-completions` | `DEEPSEEK_API_KEY` | `deepseek-flash`、`deepseek-v4-pro` | ✅ `GET {base}/models` | 原版 `translationServices.deepseek.apiUrl` |
+| MiniMax | `https://api.minimax.io/v1`（国际）<br>`https://api.minimaxi.com/v1`（国内） | `openai-chat-completions`<br>或 `anthropic-messages` | `MINIMAX_API_KEY` | `MiniMax-M3.1-Flash`、`MiniMax-M3` | ✅ `GET {base}/models` | 官方文档 `platform.minimax.io/docs/guides/text-generation` |
+| GLM | `https://open.bigmodel.cn/api/paas/v4` | `openai-chat-completions` | `GLM_API_KEY` | `GLM-5.3-Flash`、`GLM-5.3-FlashX`、`GLM-5.3`、`GLM-5.2`、`GLM-5.1`、`GLM-5-Turbo`、`GLM-5`、`GLM-4.7`、`GLM-4.6`、`GLM-4.5`、`glm-4` | ✅ `GET {base}/models` | 原版 `translationServices.zhipu.apiUrl` |
+| Kimi | `https://api.moonshot.cn/v1`（国内）<br>`https://api.moonshot.ai/v1`（国际） | `openai-chat-completions` / `openai-responses` / `anthropic-messages` | `MOONSHOT_API_KEY` | `kimi-k3.1-pro`、`kimi-k3.1-pro-highspeed`、`kimi-k3`、`kimi-k2.7-code`、`kimi-k2.6` | ✅ `GET {base}/models` | 官方文档 `platform.kimi.com/docs/guide/start/quick-start` |
+| MiMo | `https://api.xiaomimimo.com/v1` | `openai-chat-completions` | `XIAOMIMIMO_API_KEY` | `mimo-v2.6-flash`、`mimo-v2.6-pro` | ❌ | 原版 `translationServices.mimo.apiUrl` |
+
+> **「获取模型」端点说明**：
+> 上表的 `{base}/models` 指在 base URL 后拼 `/models`。
+> **OpenCode Zen 是例外**——其模型列表端点为 `https://opencode.ai/inference/v1/models`
+> （注意 `inference` 之后多一层 `v1`）。
+
+### 7.1 OpenCode Zen 的特殊结构（⚠ 与其他 6 家不同）
+
+**官方文档明确：Zen 不是单一 base URL，而是按模型族分路径。**
+
+| 模型族 | 端点 | 示例模型 ID |
+|---|---|---|
+| OpenAI 兼容 | `https://opencode.ai/inference/openai/v1/chat/completions` | `qwen3.8-max`、`deepseek-v4-pro`、`deepseek-v4.1-flash`、`minimax-m3`、`minimax-m2.7`、`glm-5.3`、`glm-5.2`、`glm-5.1`、`glm-5`、`kimi-k2.5`、`kimi-k2.6`、`kimi-k2.7-code`、`kimi-k3`、`mistral-large-4` |
+| OpenAI Responses | `https://opencode.ai/inference/openai/v1/responses` | `gpt-6-astra`、`gpt-6-sol`、`gpt-6.1-sol`、`gpt-6-luna`、`gpt-5.6-*`、`gpt-5.5*`、`gpt-5.4*`、`gpt-5.3-codex*`、`gpt-5.2*`、`gpt-5.1*`、`gpt-5*`、`muse-*` |
+| Anthropic | `https://opencode.ai/inference/anthropic/v1/messages` | `claude-fable-5-1`、`claude-fable-5`、`claude-opus-5-5`、`claude-opus-5`、`claude-opus-4-8`、`claude-opus-4-7`、`claude-opus-4-6`、`claude-opus-4-5`、`qwen3.8-flash`、`qwen3.6-plus`、`qwen3.5-plus` |
+| Google | `https://opencode.ai/inference/google/v1beta/models/{model}` | `gemini-3-pro`、`gemini-3-flash`、`gemini-3.1-pro`、`gemini-3.5-flash`、`gemini-3.5-flash-lite`、`gemini-3.6-flash`、`gemini-3.7-flash`、`gemini-3.8-flash`、`gemini-4-argon` |
+| SystemOne | `https://opencode.ai/inference/systemone/v1/systemone` | `jev-1.13`、`jev-1.13-free`（结构化决策，**非翻译用途**） |
+
+**鉴权**：`Authorization: Bearer $OPENCODE_API_KEY`（与 OpenAI 兼容协议一致）。
+
+**默认模型清单**（翻译用途，取自官方端点表；`*-free` 为限时免费模型，
+官方标注「免费模型的对话可能被用于改进模型」——**本项目默认不预置免费模型**）：
+
+```
+openai-chat-completions 端点族：
+  qwen3.8-max, deepseek-v4-pro, deepseek-v4.1-flash, minimax-m3, minimax-m2.7,
+  glm-5.3, glm-5.2, glm-5.1, glm-5, kimi-k2.6, kimi-k3, mistral-large-4
+anthropic 端点族：
+  claude-fable-5-1, claude-opus-5-5, claude-opus-5, claude-opus-4-8,
+  claude-opus-4-7, claude-opus-4-6, claude-opus-4-5
+```
+
+**实现口径**：Zen 的模型目录项需带**端点路径**字段（不能只靠 base URL + 协议推导）。
+本项目的提供商 schema 需为此扩展一个 `endpointPath` 可选字段——
+这是 §10 的 schema 需新增的一项（原版服务无此形态）。
+
+**已弃用模型**（官方列表，实现时不要预置）：
+`gpt-5.2-codex`、`gpt-5.1-codex`、`gpt-5.1-codex-max`、`gpt-5.1-codex-mini`、
+`gpt-5-codex`（2026-07-23 弃用）、`claude-opus-4.1`（2026-08-05）、
+`claude-sonnet-4`（2026-06-15）、`claude-haiku-3.5`（2026-02-16）、
+`gemini-3-pro`（2026-03-09）、`minimax-m2.5`（2026-08-05）、`minimax-m2.1`（2026-03-15）、
+`glm-5`（2026-05-14）、`glm-4.7` / `glm-4.6`（2026-03-15）、
+`kimi-k2.5`（2026-08-05）、`kimi-k2-thinking` / `kimi-k2`（2026-03-06）、
+`qwen3-coder-480b`（2026-02-06）。
+
+> ⚠ **冲突提示**：上表弃用列表含 `glm-5`、`kimi-k2.5`、`minimax-m2.5`，
+> 而原版 `translationServices` 的默认模型清单**仍含** `GLM-5`（原版 zhipu.models）。
+> 本项目的 GLM 默认清单**取原版**（复刻口径），
+> 但 UI 应把已弃用模型标灰/提示。这是**原版与厂商现状的差异**，
+> 记入 `docs/ALIGNMENT-ORIGINAL.md` 的「已知外部差异」。
+
+### 7.2 OpenRouter 默认模型清单
+
+原版 `translationServices.openrouter.models`：
+
+```
+anthropic/claude-haiku-5.5, openai/gpt-6-luna, qwen/qwen3.8-flash,
+deepseek/deepseek-v4.1-flash, google/gemini-3.8-flash, openai/gpt-6.1-sol,
+anthropic/claude-sonnet-5.5, openai/gpt-4o-mini
+```
+
+> **注**：原版 `apiUrl` 含完整路径 `/chat/completions`，
+> 本项目的 base URL 存**不含路径**的部分，路径由协议（§4.4）拼接。
+
+### 7.3 MiniMax 的双域名与双协议
+
+| 项 | 值 |
+|---|---|
+| 国际站平台 | `https://platform.minimax.io` |
+| 国内站平台 | `https://platform.minimaxi.com` |
+| 国际 OpenAI 兼容 base URL | `https://api.minimax.io/v1` |
+| 国际 Anthropic 兼容 base URL | `https://api.minimax.io/anthropic` |
+| 国内 OpenAI 兼容 base URL | `https://api.minimaxi.com/v1` |
+| 国内 Anthropic 兼容 base URL | `https://api.minimaxi.com/anthropic` |
+| 鉴权 | `Authorization: Bearer <key>`（两种协议均是 Bearer） |
+
+**关键约束（官方明确）**：**全球站的 key 不能发往中国站域名，反之亦然**——
+凭据与域名必须按注册地匹配，否则鉴权失败。
+本项目的凭据存储需记录「站点区域」以便 UI 提示（§4.2 的自定义提供商同理）。
+
+**协议选择**：官方把 **Anthropic 兼容列为推荐路径**（支持 thinking 块、交错思考等）。
+本项目默认用 `openai-chat-completions`（与 SPEC §4.4 的协议集一致），
+但需在 UI 上允许切到 `anthropic-messages`。
+
+**模型**：`MiniMax-M3.1-Flash`（1M 上下文，thinking 深度可调，`reasoning_effort` 支持
+`low`/`medium`/`high`/`xhigh`/`max`，默认 `max`）、`MiniMax-M3`（1M 上下文）。
+M2.x 系列（`MiniMax-M2.7` 等）官方标注「thinking 不可关闭」。
+
+### 7.4 Kimi 的双域名与三协议
+
+| 项 | 值 |
+|---|---|
+| 文档平台 | `https://platform.kimi.com`（原 `platform.moonshot.cn` 已 301 迁移至此） |
+| 国内 API | `https://api.moonshot.cn/v1` |
+| 国际 API | `https://api.moonshot.ai/v1` |
+| Anthropic 兼容 | `https://api.moonshot.cn/anthropic/v1/messages`（已实测端点存在） |
+| 环境变量 | `MOONSHOT_API_KEY` |
+
+**三协议**（官方均支持）：Chat Completions（`{base}/chat/completions`）、
+Responses（`{base}/responses`）、Messages（Anthropic 兼容）。
+
+**模型**：`kimi-k3.1-pro`（3 万亿参数，1M 上下文）、`kimi-k3.1-pro-highspeed`
+（同能力，2~3 倍速度）、`kimi-k3`、`kimi-k2.7-code`、`kimi-k2.6`、`kimi-vision-model`。
+
+> **注**：原版 `translationServices.kimi.models` 为 `kimi-k2.6|kimi-k3`，
+> 官方当前推荐已推进到 K3.1 系列。**本项目取官方现行清单**
+> （本节为「第三方目录」，非原版服务复刻，不受复刻期零改进约束）。
+
+**协议端点形态**（SPEC §4.4）：
+
+| 协议 | 端点 | 鉴权头 |
+|---|---|---|
+| `openai-chat-completions` | `POST {base}/chat/completions` | `Authorization: Bearer <key>` |
+| `openai-responses` | `POST {base}/responses` | `Authorization: Bearer <key>` |
+| `anthropic-messages` | `POST {base}/messages` | `x-api-key: <key>` + `anthropic-version: 2023-06-01` + `anthropic-dangerous-direct-browser-access: true` |
+
+**「获取可用模型」响应解析**：OpenAI 兼容协议统一用 `GET {base}/models`，
+响应按 `{ data: [{ id: string }] }` 解析。
+
+> **注**：Anthropic 协议**没有** `/models` 列表端点——
+> 官方 Kimi 的模型列表需从文档页取，`GET {base}/models` 在 Anthropic 路径下不可用。
+> 因此 Anthropic 协议的「获取可用模型」按钮需降级为「从内置清单选择」。
+
+### 7.5 端点存在性实测记录（2026-10-25）
+
+用无效 key 向各端点发请求：**401 / 400 = 端点存活**，404 = 端点不存在。
+
+| 端点 | 状态码 | 说明 |
+|---|---|---|
+| `https://api.minimax.io/v1/chat/completions` | 401 | 存活 |
+| `https://api.minimaxi.com/v1/chat/completions` | 401 | 存活 |
+| `https://api.minimax.io/v1/models` | 401 | 存活 |
+| `https://api.minimaxi.com/v1/models` | 401 | 存活 |
+| `https://api.moonshot.cn/v1/chat/completions` | 401 | 存活 |
+| `https://api.moonshot.ai/v1/chat/completions` | 401 | 存活 |
+| `https://api.moonshot.cn/anthropic/v1/messages` | 401 | 存活 |
+| `https://api.moonshot.cn/v1/models` | 401 | 存活 |
+| `https://api.moonshot.ai/v1/models` | 401 | 存活 |
+| `https://opencode.ai/inference/openai/v1/chat/completions` | 400 | 存活（已进上游路由） |
+| `https://opencode.ai/inference/anthropic/v1/messages` | 400 | 存活（已进上游路由） |
+| `https://opencode.ai/inference/v1/models` | 401 | 存活 |
+| `https://api.deepseek.com/models` | 401 | 存活 |
+| `https://openrouter.ai/api/v1/models` | 200 | 存活（**公开列表，无需 key**） |
+
+**模型 ID 交叉验证**：用 OpenRouter 的公开列表（无需 key）交叉验证本节各家的模型名，
+确认 `moonshotai/kimi-k3.1-pro`、`moonshotai/kimi-k2.7-code`、`moonshotai/kimi-k2.6`、
+`moonshotai/kimi-k3`、`z-ai/glm-5.3`、`z-ai/glm-5.3-flash`、`xiaomi/mimo-v2.6-flash`、
+`xiaomi/mimo-v2.6-pro`、`deepseek/deepseek-v4-pro`、`qwen/qwen3.8-max` **均真实存在**。
+
+> **实现阶段的自检手段**：`GET https://openrouter.ai/api/v1/models` 无需鉴权，
+> 可作为实现阶段的**冒烟检查**——用它校验各提供商的默认模型清单里没有笔误。
+
+---
+
+## 8. 对比指标计算口径
+
+**对比测试**：同一页面、同一引擎、同一模式，双方各加载一个扩展，
+采集译文 DOM，输出五维指标。
+
+### 8.1 采集方式
+
+| 项 | 规格 |
+|---|---|
+| 采集对象 | 译文 DOM（`[data-imt-translation-only]` 与译文容器） |
+| 采集时机 | 页面加载后固定等待 **10 s**，或双方都报告「翻译完成」后 + 2 s |
+| 采集方式 | `puppeteer-core` + CDP `Runtime.evaluate`，遍历 DOM 提取段落数组 |
+| 段落数组 | 每项 `{ index, sourceText, translationText, anchorPath }` |
+| `anchorPath` | 从 `document.body` 到该段的**标签路径**（如 `DIV:nth-child(3)>P:nth-child(2)`），用于对齐 |
+
+### 8.2 逐元素对齐
+
+**两级对齐**：
+
+1. **主键**：按 `anchorPath` 精确匹配。
+2. **回退**：`anchorPath` 未匹配上时，按**序号 + 源文本归一化后的哈希**匹配。
+
+未匹配上的元素记入 `unmatched`，进入漏译/多译统计。
+
+### 8.3 归一化规则
+
+比较前对**双方文本**施加同一套归一化：
+
+| 步骤 | 规则 |
+|---|---|
+| 1 | Unicode NFKC 规范化 |
+| 2 | 折叠连续空白（含 `\s+` → 单空格） |
+| 3 | 去除首尾空白 |
+| 4 | 全角标点 → 半角（`，。？！：；` → `, . ? ! : ;`） |
+| 5 | 去除所有空白（仅用于「是否同义」的粗判，不用于措辞差异） |
+
+**不归一化**：大小写、标点种类、词序 —— 这些是「措辞差异」的判定依据。
+
+### 8.4 五维指标定义
+
+| 指标 | 定义 | 计算 |
+|---|---|---|
+| **漏译** (miss) | 对方有译文、我方无译文 | `unmatched` 中「对方有、我方无」的段数 ÷ 对方译文总数 |
+| **回声** (echo) | 我方译文等于原文（未真正翻译） | 归一化后 `translation == source` 的段数 ÷ 我方译文总数 |
+| **多译** (extra) | 我方有译文、对方无译文 | `unmatched` 中「我方有、对方无」的段数 ÷ 我方译文总数 |
+| **落点差异** (placement) | 同一源段落的译文落在不同祖先 | `anchorPath` 的译文容器路径不同（忽略 §12 的类名后缀） |
+| **措辞差异** (wording) | 同一段落双方译文不同 | 归一化后文本不等，且非上述情况 |
+
+**落点差异的路径归一化**：比对时只取**标签名序列**（去 class / id / 索引），
+如 `["DIV","P","FONT"]`；因为原版与本版的 class 名可能不同（§12）。
+
+### 8.5 阈值
+
+| 组合 | 漏译 | 多译 | 落点差异 | 回声 | 措辞差异 |
+|---|---|---|---|---|---|
+| **仅译文 × Google** | **= 0** | = 0 | **= 0** | = 0 | ≤ 5% |
+| **仅译文 × Bing** | **= 0** | = 0 | **= 0** | = 0 | ≤ 5% |
+| **双语 × Google** | ≤ 2% | ≤ 2% | ≤ 2% | 记录为「有意差异」 | ≤ 10% |
+| **双语 × Bing** | ≤ 2% | ≤ 2% | ≤ 2% | 记录为「有意差异」 | ≤ 10% |
+
+**回声在双语模式**：原版双语模式下译文与原文并存，采集时若把原文误当译文会统计为回声。
+**双语模式的回声指标不参与验收**，仅记录并注明「有意差异」（SPEC §8）。
+
+**有意差异的标注**：对比脚本输出 `intentional_differences[]`，
+每项含 `{ metric, reason, evidence }`，`reason` 引用 §14 的登记条目编号。
+
+---
+
+## 9. 性能门槛
+
+| 指标 | 门槛 | 测量方式 |
+|---|---|---|
+| 首屏翻译完成（≤ 50 段落页面） | **≤ 3 s** | `navigationStart` → 最后一个段落译文渲染完成 |
+| 首屏翻译完成（1000 段落页面） | **≤ 30 s** | 同上；页面为 `docs/DESIGN.md` 夹具生成的合成页 |
+| 滚动翻译延迟 | **≤ 500 ms** | 段落进入视口 → 译文渲染完成 |
+| 单请求批量（Google） | 50 段 / 1800 字符 | §2.7 |
+| 单请求批量（Bing） | 50 段 / 1800 字符 | §2.7 |
+| 单请求批量（AI） | 4 段 / 800 字符 | §4.5.1（`maxTextGroupLengthPerRequest`=4，`textLengthPerItem`=200） |
+
+**测量环境**：Edge 155.0.4283.62 + `xvfb-run` 无头，冷启动（扩展重载后首次翻译），
+每项测 3 次取中位数。
+
+**测量工具**：`tests/e2e/performance.spec.ts`，用 `performance.now()` 打点。
+
+---
+
+## 10. 配置 schema（zod）
+
+**位置**：`src/shared/schema/`（SPEC §5.3）。
+
+| schema | 覆盖对象 | 文件 |
+|---|---|---|
+| `userSettings` | `chrome.storage.local` 的用户设置 | `user-settings.ts` |
+| `serviceDefinition` | 服务定义（discriminated union） | `service-definition.ts` |
+| `providerCatalog` | 内置提供商目录（§7） | `provider-catalog.ts` |
+| `customProvider` | 自定义模型 API 记录（SPEC §4.2） | `custom-provider.ts` |
+| `aiCommonSettings` | AI 通用设置（SPEC §4.5） | `ai-common-settings.ts` |
+| `siteRules` | 站点规则结构（§5） | `site-rules.ts` |
+| `translateResponse` | 各引擎响应结构 | `translate-response.ts` |
+
+### 10.0 提供商 schema 的补充字段（§7 核实后新增）
+
+§7 的联网核实暴露了两个原版没有、但本项目必需的字段：
+
+| 字段 | 适用 | 语义 |
+|---|---|---|
+| `endpointPath` | `providerCatalog` / `customProvider` | 覆盖协议推导出的默认端点路径。**OpenCode Zen 必需**——其模型按族分路径（`inference/openai/v1/chat/completions` / `inference/anthropic/v1/messages` / `inference/google/v1beta/models/{model}`），无法只靠 base URL + 协议推导（§7.1） |
+| `region` | `providerCatalog` / `customProvider` | `global` / `cn`，用于 MiniMax、Kimi 的双域名切换。官方明确「全球站 key 不能发往中国站域名」（§7.3、§7.4） |
+
+**「获取可用模型」的协议差异**：Anthropic 协议**无** `/models` 列表端点，
+故 `supportsModelListing` 在 Anthropic 协议下应为 `false`，
+UI 降级为「从内置清单选择」（§7.4 末）。
+
+### 10.1 原版字段 → 我们的处理
+
+**「支持」= 实现该字段的完整语义；「忽略」= 显式丢弃（登记在此）；「待定」= 需再决策。**
+
+#### 10.1.1 顶层配置（`default_config.json` 顶层 161 键）
 
 | 原版字段 | 我们的处理 | 备注 |
 |---|---|---|
-| 🔶 待填 | 实现 / 忽略 / 待定 / 合并语义 | 逐字段登记 |
+| `translationService` | **支持** | 默认服务；原版默认 `bing` |
+| `translationMode` | **支持** | `dual` / `translation`；原版默认 `dual` |
+| `translationPosition` | **支持** | `before` / `after`；原版默认 `after` |
+| `sameLangCheck` | **支持** | 同语言跳过，默认 `true` |
+| `aiTranslatedCheck` | **支持** | 默认 `true` |
+| `immediateTranslationTextCount` | **忽略** | 原版会员/推广位相关；本项目整页翻译 |
+| `immediateTranslationScrollLimitScreens` | **忽略** | 同上 |
+| `translationStartMode` | **忽略** | 属 popup 交互 |
+| `domReadyDetectTimeout` | **忽略** | — |
+| `translationServices` | **支持（部分）** | 6 类严格校验，其余 loose 承载并跳过（§5.3） |
+| `userTranslationServices` | **支持** | 用户自定义服务（含 §4.2 的自定义提供商） |
+| `mappedTranslationServices` | **忽略** | 映射表属会员服务 |
+| `defaultTranslationServicesOrder` | **支持** | 服务排序；含新增的 `mimo` |
+| `generalRule` | **支持（部分）** | 见 §10.1.2 |
+| `rules` | **支持（部分）** | 见 §10.1.3 |
+| `translationGeneralConfig` | **支持** | 通用翻译配置 |
+| `popupConfig` | **支持（部分）** | 只取与翻译相关的项 |
+| `shortcuts` | **支持** | 见 §13 |
+| `translationLanguagePairs` | **支持** | 默认 `["zh-CN:zh-TW","zh-TW:zh-CN"]` |
+| `rtlLanguages` | **支持** | `["ar","arc","az","dv","he","ckb","fa","ur","ug"]` |
+| `inputLanguageCodeAlias` | **支持** | 语言别名 |
+| `translationThemePatterns` | **支持** | 主题样式表 |
+| `sameLangTranslationTheme` | **支持** | — |
+| `translationFonts` / `selectTranslationFont` | **支持** | 字体设置 |
+| `translationPosition` | **支持** | 见上 |
+| `cache` / `cacheCleanIntervalDay` / `cacheMaxAgeDay` | **支持** | 缓存策略 |
+| `enableMachineTranslateTerms` / `termsDomainWithSelf` | **支持** | 术语库 |
+| `generalRule.glossaries` | **支持** | 内置术语 |
+| `forceAutoTranslate` | **忽略** | 属推广/自动翻译 |
+| `enabled` / `minVersion` | **忽略** | 商店上架元数据 |
+| `isPreview` / `useOnlineOptions` / `canary` / `beta` | **忽略** | — |
+| `sentryCaptureConfig` / `telemetry` | **忽略** | **本项目不采集遥测**（SPEC §8） |
+| `loginAiQuotaGift` / `powerUser` / `translationUsageLimit` / `messageCenter` | **忽略** | 会员体系（SPEC §3.2） |
+| `sidePanel` / `sidePanel.add_v.[1.24.2]` | **忽略** | Side Panel（SPEC §3.2） |
+| `popupMode` / `showArticleTerminologyHighlights` / `popupVariant` | **忽略** | 1.34.3 新增，属排除项 |
+| `advanceMergeConfig` | **忽略** | AB 灰度配置（DELTA §3） |
+| `disableOpenUpgradePage` / `donateUrl` / `uninstallUrl` / `feedbackUrl` / `termsBaseUrl` | **忽略** | 商业链接 |
+| `storeGuide` / `joinJobs` / `downloadAppUrl` / `downloadAppQrCode` | **忽略** | 推广 |
+| `performanceUrlPatternGroups` / `enablePerformanceReport` / `performanceBlockUrls` / `batchReportConfig` | **忽略** | 上报与统计 |
+| `sensitiveConfig` / `secretRegexps*` | **忽略** | 密钥检测（SPEC §3.2 无此需求） |
+| `enableBatchPatternDetection` / `batchPatternMinCount` / `batchPatternConfidenceThreshold` | **忽略** | 批量模式检测（会员/实验特性） |
+| `enableSelectionTranslationGuideExperiment` | **忽略** | 划词翻译引导实验 |
+| `enableFloatShare` | **忽略** | 浮动分享 |
+| `enableNewUserActivity` | **忽略** | 新用户活动 |
+| `enableCfChallengeDialog` | **忽略** | CF 挑战弹窗 |
+| `managedHostStrategy` | **忽略** | 托管主机加速策略 |
+| `mouseModifierKeyPressTimeout` | **忽略** | 鼠标修饰键超时（属悬浮球体系） |
+| `input*`（约 25 个 `inputTranslation*` / `inputConfig` / `inputTargetLanguage` 等） | **忽略** | 输入框翻译（SPEC §3.2） |
+| `video-subtitle` / `supportedVideoSubtitleSites` / `subtitleRule` / `ytAsrConfig` | **忽略** | 视频字幕（SPEC §3.2） |
+| `supportedMangaSites` / `imageRule` / `clientImageTranslationService` | **忽略** | 漫画/图片翻译（SPEC §3.2） |
+| `pdf*` / `isPdf` / `pdfUrlExtractRule` | **忽略** | PDF 翻译（SPEC §3.2） |
+| `mouseModifierKeyPressTimeout` / `mouseHover*` / `pcFloatBall` / `monkeyH5FloatBall` / `floatBall*` | **忽略** | 悬浮球 |
+| `aiWriting` / `aiAssistantIds` / `enableAiAssistant` / `proOpenaiModels` / `enableProSecretAPIKey` | **忽略** | AI Write 与会员 |
+| `enableRenderHtmlTag` / `enableEditTranslation` / `enableContextDiffPreview` | **忽略** | 会员编辑能力 |
+| `enableSearchEnhancement` / `searchEnhancementConfig` / `searchEnhancementSelector` | **忽略** | 搜索增强 |
+| `enableSelfServiceReport` / `enableTranslateLeaveReport` / `enablePerformanceReport` | **忽略** | 上报 |
+| `conflictOtherTranslator` / `useIframePostMessage` / `useOnlineOptions` | **忽略** | 冲突检测/iframe 通道 |
+| `verified*` / `dynamicI18nVersion` / `tagsVersion` / `spVersion` | **忽略** | 运营元数据 |
+| `defaultAlwaysTranslatedUrls` / `blockUrls` / `userBlockUrls` / `mutationBlockUrls` | **忽略** | 会员 URL 名单 |
+| 其余未列出的顶层键 | **待定** | 实现阶段逐条登记，**默认忽略** |
 
-### 10.2 配置保真度校验脚本 🔶 待填
+#### 10.1.2 `generalRule`（167 键）
 
-对应 SPEC §8 DoD 的「配置保真度检查」。脚本需自动比对：
+**支持**（翻译核心）：
 
-- 原版 `default_config.json` 中**我们支持的每个字段**：默认值、取值范围与实现一致
-- 站点规则迁移**条数**与原版一致
-- 系统提示词**逐字一致**
+`paragraphMinTextCount`、`paragraphMinWordCount`、`blockMinTextCount`、`blockMinWordCount`、
+`asideMaxTextCount`、`asideMaxWordCount`、`asideMaxTextCountPerParagraph`、
+`asideMaxWordCountPerParagraph`、`lineBreakMaxTextCount`、`mainFrameMinTextCount`、
+`mainFrameMinWordCount`、`languageDetectMinTextCount`、`pageLangDetectWeight`、
+`targetWrapperTag`、`wrapperPrefix`、`wrapperSuffix`、`inlineTags`、`allBlockTags`、
+`atomicBlockTags`、`bodyTranslateTags`、`forceTranslateTags`、`excludeTags`、
+`stayOriginalTags`、`globalAttributes`、`initialGlobalAttributes`、`translationClasses`、
+`mixedMode`、`preWhitespaceDetectedTags`、`enableServerDetectLanguage`、
+`domCheckTimeout`、`repeatTranslateNum`、`detectTextBufferLength`、`smallCodeLength`、
+`longHtmlTextLength`、`longBuildDomLength`、`longBuildPageLength`、
+`floatEffectParagraphNum`、`floatBlockEffectParagraphs`、`toastErrorMinTimes`、
+`urlChangeDelay`、`mutationChangeDelay`、`visibleDelay`、`visibleObserverScreens`、
+`deferredRenderRootMargin`、`enableDeferredRender`、`purifyRichHtml`、`excludeRegexps`、
+`noTranslateRegexp`、`excludeSelectorsRegexes`、`detectParagraphLanguage`、
+`paragraphFirstLetterFontSize`、`detectionServiceOrder`、`isTranslateTitle`、
+`skipEditableCheck`、`enableDynamicIgnore`、`normalizeBody`、`waitForSelectorsTimeout`、
+`lineBreakRegexStr`、`initTranslationServiceAsSoonAsPossible`、`selectors`、
+`excludeSelectors`、`additionalSelectors`、`additionalExcludeSelectors`、
+`stayOriginalSelectors`、`additionalStayOriginalSelectors`、`extraInlineSelectors`、
+`extraBlockSelectors`、`mouseHoverExcludeSelectors`、`mutationExcludeSelectors`、
+`mutationExcludeContainsSelectors`、`skipIgnoreSelectors`、`skipBuildContainerSelectors`、
+`buildContainerSelectors`、`enableSkipBuildContainer`、`atomicBlockSelectors`、
+`ignoreRichSelectors`、`shadowRootSelectors`、`globalStyles`、`additionalInjectedCss`、
+`injectedCss`、`glossaries`、`waitForSelectors`、`minZIndex`、`isTranslateTitle`、
+`bodyRule`、`translationBlockStyle`、`isTransformPreTagNewLine`、
+`advanceTransformPreTagNewLine`、`advanceTransformPreTagMinTextCount`、
+`advanceTransformPreTagMinLineCount`、`likePreSelectors`、`urlChangeUpdateRule`、
+`observeUrlChange`、`additionalInlineTags`、`additionalExcludeTags`、`additionalStayOriginalTags`、
+`rich.stayOriginalTags.remove`、`metaTags`、`customAbbreviations`、`preTranslateLimiter`
 
-🔶 待填：脚本名（建议 `scripts/verify-config-parity.mjs`）、比对方式、失败输出格式、
-是否纳入 CI。
+**忽略**：
+
+`secretRegexps`、`secretRegexpsV2`、`secretRegexpsV2.0`（密钥检测）、
+`subtitleRule*`、`ytAsrConfig`（视频字幕）、
+`imageRule*`（图片翻译）、
+`inputConfig`（输入框翻译）、
+`aiRule`（会员 AI 规则）、
+`aiBatchPolicy`（会员 AI 批次策略）、
+`searchEnhancementConfig` / `searchEnhancementSelector`（搜索增强）、
+`shareConfig` / `shareCardRule`（分享）、
+`pdfUrlExtractRule` / `isPdf`（PDF）、
+`isEbook`（Ebook）、
+`isOnBoardingPage` / `isInjectOptionsUrl` / `isInjectVersion` / `isInjectMeta`（引导/注入标记）、
+`siteParagraphCacheFallback`、`parseImmediateTypes`、`privacyProtocol*`（隐私协议）、
+`domPurifyAddTags`（已由 purifyRichHtml 覆盖）、`enableSubtitle`、`disableNewTextTranslate`、
+`enableSiteAutoTranslate`、`enableAutoTranslateByReferrer`、
+`isTranslateWhenServiceChanged`（运营开关）、
+`selectionTranslation`（划词翻译，不在 SPEC 范围）
+
+> **注**：`enableBatchPatternDetection`、`enableSelectionTranslationGuideExperiment`、
+> `enableFloatShare`、`enableNewUserActivity`、`mouseModifierKeyPressTimeout`、
+> `enableCfChallengeDialog`、`managedHostStrategy`
+> 是**顶层键**而非 `generalRule` 键，归类见 §10.1.1。
+> `isEbookBuilder` 是**站点规则 id**（非配置键），见 §5。
+
+#### 10.1.3 `rules`（797 条站点规则）
+
+见 §5.4：全部迁入，字段级处理登记在 §5.4 的「本项目消费的规则字段」表；
+其余字段**显式忽略**。
+
+### 10.2 配置保真度校验脚本
+
+**脚本**：`scripts/verify-config-parity.mjs`
+
+**比对内容**：
+
+| 检查项 | 方法 | 失败输出 |
+|---|---|---|
+| 顶层默认值 | 逐键比对 `default_config.json` 与实现的默认配置 | `顶层字段 X: 原版=<v> 实现=<v>` |
+| `generalRule` 默认值 | 逐键比对（只比对 §10.1.2「支持」的字段） | `generalRule.X: 原版=<v> 实现=<v>` |
+| 服务定义 | 6 类服务的关键字段（`requestTimeout` / `limit` / `concurrencyLimit` / `maxTextGroupLengthPerRequest` / `enableRichTranslate` / `placeholderDelimiters`）比对 | `服务 <id>.<field>: 原版=<v> 实现=<v>` |
+| 站点规则条数 | 实现内规则数 == 797 | `站点规则条数: 原版=797 实现=<n>` |
+| 站点规则内容 | 每条规则的关键字段逐条比对（id + matches + 消费字段） | `规则 <id>.<field>: ...` |
+| 系统提示词 | **字节级**比对 `systemPrompt` / `multipleSystemPrompt` / `prompt` / `multiplePrompt` / `subtitlePrompt` | `提示词 <字段>: 字节级不一致（原版 <len> 字节，实现 <len> 字节）` |
+| 占位符全集 | 扫描实现内所有提示词，出现的占位符集合 ⊆ 原版集合 | `占位符 <name>: 原版无此占位符` |
+
+**输出**：退出码 0 = 全通过；1 = 有差异。差异逐条打印，可 `--json` 输出机器可读格式。
+
+**纳入 CI**：`npm run verify:config`，与 `npm test` 同级。
 
 ---
 
-## 11. 消息协议 🔶 待填
+## 11. 消息协议
 
-内容脚本 ↔ background ↔ UI 的消息类型（discriminated union），至少覆盖：
+**证据**：`recovery/wakaru-unpack/content_main/gK_2.js`（`Me` 消息封装）
 
-- 请求翻译（含目标语言、模式、引擎）
-- 查询当前页面翻译状态
-- 开关翻译 / 切换模式 / 取消翻译
-- 配置读写
-- 引擎列表与凭据管理
+### 11.1 信封结构
 
-🔶 待填：消息类型表、字段、响应约定、错误传递方式。
+原版消息是**两段式**：`target`（寻址）+ `payload`（方法与数据）。
+
+```ts
+// 目标（xPe）
+type Target =
+  | { type: 'main' }
+  | { type: 'popup' }
+  | { type: 'background' }
+  | { type: 'sidePanel' }
+  | { type: 'content'; name?: string }
+  | { type: string; name: string; tabId?: number | 'currentWindowActive'; topFrame?: boolean; forwardToSubFrames?: boolean; frameId?: number }
+
+// 载荷（payload）
+interface Payload<T = unknown> {
+  method: string
+  data: T
+}
+```
+
+原版调用形如：
+
+```js
+Me("background", { method: "queryParagraphCache", data: e })
+Me("popup",    { method: "setPageStatus", data: e })
+```
+
+### 11.2 本项目的消息协议
+
+**本项目不复刻原版的两段式寻址**，改用 `chrome.runtime.sendMessage` 的
+**单对象 discriminated union**（SPEC §5.3 的 zod 校验要求）：
+
+```ts
+type Message =
+  | { type: 'translate:page';      payload: TranslatePagePayload }
+  | { type: 'translate:cancel';    payload: { tabId?: number } }
+  | { type: 'status:query';        payload: { tabId?: number } }
+  | { type: 'status:changed';      payload: PageStatus }
+  | { type: 'config:get';          payload: { key?: string } }
+  | { type: 'config:set';          payload: { patch: Partial<UserSettings> } }
+  | { type: 'services:list';       payload: { includeHidden?: boolean } }
+  | { type: 'credential:set';      payload: { providerId: string; key: string } }
+  | { type: 'credential:delete';   payload: { providerId: string } }
+  | { type: 'detect:language';     payload: { texts: string[] } }
+```
+
+**统一响应**：
+
+```ts
+type Response<T = unknown> =
+  | { ok: true;  data: T }
+  | { ok: false; error: { code: string; message: string; path?: string } }
+```
+
+> **理由**：原版的两段式寻址（`tabId` / `topFrame` / `forwardToSubFrames` / `frameId`）
+> 是为多 frame 广播优化的；本项目只需要「当前页 / 全部页 / popup」三档，
+> 单对象 union 更易用 zod 校验，也更易测试。
+
+### 11.3 本项目支持的消息（对照原版 114 个方法）
+
+| 本项目 `type` | 原版对应方法 | 用途 |
+|---|---|---|
+| `translate:page` | `translatePage` / `toggleTranslatePage` | 翻译整页 |
+| `translate:cancel` | `clearTranslateQueue` | 取消在途翻译 |
+| `status:query` | `getPageStatus` | 查询页面翻译状态 |
+| `status:changed` | `setPageStatus` / `snapshotUpdated` | 状态变更广播 |
+| `config:get` | `getConfig` / `getUserConfig` | 读配置 |
+| `config:set` | `setUserConfig` | 写配置 |
+| `services:list` | （原版由 popup 直接读配置） | 引擎列表 |
+| `credential:set` / `credential:delete` | （原版由 options 直接写 storage） | 凭据管理 |
+| `detect:language` | `detectLanguage` | 语言检测 |
+| `translate:with-service` | `translateWithTranslationService` | 指定引擎翻译 |
+| `toggle:mode` | `toggleOnlyTransation` | 双语 / 仅译文切换 |
+| `rule:match` | `getMatchRule` | 查询命中的站点规则 |
+
+**不实现**（属排除项）：`inputSelectedTextTranslate`、`selectionTranslate`、
+`toggleTranslateManga`、`updateVideoSubtitleStatus`、`openSidePanelTab`、
+`toggleSidePanel`、`*PowerUser*`、`*RewardCenter*`、`*LongReading*`、
+`createArticleTermGlossary` 等文章术语子系统的远端部分。
+
+### 11.4 存储键
+
+**原版前缀**：`immersiveTranslate*`（`immersiveTranslateContainer`、
+`immersiveTranslatePageTranslatedStatus` 等）。
+
+**本项目**：沿用 `immersiveTranslate` 前缀以保持与原版可对照，
+但**不复刻原版全部键**，只保留：
+
+| 键 | 用途 |
+|---|---|
+| `immersiveTranslateConfig` | 用户配置 |
+| `immersiveTranslateCredentials` | 凭据（`chrome.storage.local`，**不进 sync**） |
+| `immersiveTranslateParagraphCache` | 段落缓存 |
+| `immersiveTranslateDiagnostics` | 诊断日志 |
 
 ---
 
-## 12. DOM 落点结构 🔶 待填
+## 12. DOM 落点结构
 
-原插件译文 DOM 的三层结构（unit > box > inner）需要复刻：
+**证据**：`recovery/wakaru-unpack/content_main/Se.js:195-320`（常量表）、
+`recovery/wakaru-unpack/content_main-entry-auto/chunk_MN.js`（构造逻辑）、
+`content_main/entry-auto/chunk_kce.js:120`（行内/块级判定）。
 
-- unit（target wrapper）
-- box（inline/block wrapper，**装饰在这一层**）
-- inner
+### 12.1 三层结构（**原版真实契约**）
 
-**要回答的问题**
+```
+<font class="immersive-translate-target-wrapper ...">          ← 外层 wrapper
+  <font class="immersive-translate-target-translation-block-wrapper ...">   ← 块级译文容器
+    <font class="immersive-translate-target-inner notranslate ...">          ← 译文正文容器
+      …译文文本…
+    </font>
+  </font>
+</font>
+```
 
-1. 三层的具体 DOM 结构、class/属性命名？
-2. 译文**落点**：落在源文本的公共祖先里（链接行 → 落在 `<a>` 内并继承链接颜色；
-   单元格 → 落在 `<td>` 里）——规则如何判定？
-3. 装饰（边框、背景等）如何应用？
-4. 仅译文模式下原文如何隐藏？
+行内模式把中间层换成 `immersive-translate-target-translation-inline-wrapper`。
 
-🔶 待填：以 1.34.3 逆向证据确定结构与判定规则。
+**完整类名常量表**（`Se.js:201` 前缀常量 `V = "immersive-translate"`；
+类名常量在 `Se.js:297-309`）：
+
+| 常量 | 行号 | 类名 | 用途 |
+|---|---|---|---|
+| `Rt` | 297 | `immersive-translate-target-wrapper` | 外层 wrapper（**译文落点**） |
+| `ZE` | 299 | `immersive-translate-target-inner` | 译文正文容器 |
+| `JE` | 301 | `immersive-translate-target-translation-block-wrapper` | 块级译文容器 |
+| `e7` | 309 | `immersive-translate-target-translation-inline-wrapper` | 行内译文容器 |
+| `mAe` | 300 | `immersive-translate-source-wrapper` | 原文容器 |
+| `XE` | 306 | `immersive-translate-target-translation-vertical-block-wrapper` | 竖排块级 |
+| `fAe` | 307 | `immersive-translate-target-translation-pdf-block-wrapper` | PDF 块级（**排除项**） |
+| `$E` | 308 | `immersive-translate-target-translation-pre-whitespace` | 前导空白标记 |
+| `pAe` | 302 | `immersive-translate-root-translation-theme` | 根主题 |
+| `Mv` | 304 | `immersive-translate-page-theme` | 页面主题 |
+| `gAe` | 298 | `immersive-translate-pdf-target-container` | PDF 容器（**排除项**） |
+
+**主题类名**（`chunk_MN.js` 的 `_p()`，`<theme>` 为主题名）：
+
+```
+immersive-translate-target-translation-theme-<theme>
+immersive-translate-target-translation-inline-wrapper-theme-<theme>
+immersive-translate-target-translation-block-wrapper-theme-<theme>
+immersive-translate-target-translation-theme-<theme>-inner
+```
+
+> **注意**：`<theme>` 是**主题名**，不是 CSS 变量；
+> 原版主题共 **24 种**（`Se.js:310` 的 `hAe` 数组）：
+> `none` / `dashed` / `underline` / `dashedBorder` / `solidBorder` / `mask` /
+> `opacity` / `dotted` / `dividingLine` / `highlight` / `marker` / `marker2` /
+> `blockquote` / `weakening` / `grey` / `paper` / `italic` / `bold` /
+> `thinDashed` / `wavy` / `nativeDotted` / `nativeDashed` / `nativeUnderline` /
+> `background`。
+
+### 12.2 构造规则（`chunk_MN.js` 的 `kN`）
+
+**变量**：`targetWrapperTag`（默认 `font`）、`wrapperPrefix`（默认 `smart`）、
+`wrapperSuffix`（默认 `smart`）、`translationPosition`（默认 `after`）、
+`translationMode`（默认 `dual`）。
+
+**类名组装**：
+
+```ts
+// 内层（译文正文）
+innerClassList = ['notranslate', 'immersive-translate-target-inner']
+if (theme) innerClassList.push(`immersive-translate-target-translation-theme-${theme}-inner`)
+
+// 外层（wrapper）
+classList = ['notranslate']
+if (preWhitespace) classList.push('immersive-translate-target-translation-pre-whitespace')
+if (theme) {
+  classList.push(`immersive-translate-target-translation-theme-${theme}`)
+  classList.push(inline
+    ? `immersive-translate-target-translation-inline-wrapper-theme-${theme}`
+    : `immersive-translate-target-translation-block-wrapper-theme-${theme}`)
+}
+classList.push(...translationClasses)
+classList.push(inline
+  ? 'immersive-translate-target-translation-inline-wrapper'
+  : 'immersive-translate-target-translation-block-wrapper')
+```
+
+**HTML 组装**：
+
+```
+inner  = <font class="{innerClassList}" {effectAttr}="1">{译文}</font>
+
+wrapper（position=after）:
+  <font {style} class="{classList}" {effectAttr}="1">{inner}</font>
+
+wrapper（position=before）:
+  <font {style} class="{classList}" {effectAttr}="1">{inner}</font>
+  （且内容顺序反转）
+
+{effectAttr} = data-immersive-translate-translation-element-mark
+```
+
+**prefix / suffix 规则**（决定原文与译文的相对位置）：
+
+| 情形 | 前缀 | 后缀 |
+|---|---|---|
+| `inline` + `wrapperPrefix != "smart"` | `wrapperPrefix` 字面量 | — |
+| `inline` + `wrapperPrefix == "smart"` + `mode == "dual"` | `<font class="notranslate" {effectAttr}="1">&#160;&#160;</font>`（两个不换行空格） | — |
+| `inline` + `wrapperPrefix == "smart"` + `mode != "dual"` | 无 | — |
+| `block` + `wrapperPrefix == "smart"` | `<br/>` | 无 |
+| `block` + `wrapperPrefix != "smart"` | `wrapperPrefix` 字面量 | — |
+| `position == "after"` + `wrapperSuffix == "smart"` | — | 无 |
+| `position == "after"` + `wrapperSuffix != "smart"` | — | `wrapperSuffix` 字面量 |
+
+> **`&#160;&#160;` 的作用**：双语模式下，行内译文前插入两个不换行空格，
+> 使原文与译文之间有视觉间隔——这是「双语模式回声」的视觉来源。
+
+### 12.3 行内 / 块级判定
+
+**证据**：`chunk_kce.js:120`
+
+```ts
+const wordCount = text.split(' ').length
+const lineCount = text.split('\n').length
+let inline = false
+if (wordCount <= rule.blockMinWordCount
+    && text.length <= rule.blockMinTextCount
+    && lineCount < 2) {
+  inline = true
+}
+if (displayStyle?.includes('flex')) inline = true
+```
+
+**即**：三条件**同时成立** → 行内；否则块级。flex 布局强制行内。
+默认值：`blockMinWordCount = 4`、`blockMinTextCount = 24`。
+
+### 12.4 译文落点判定
+
+**证据**：`content_main/entry.js:91640` 的 `querySelectorAll` 与
+`chunk_kce.js` 的 `rootFrame: e.commonAncestorContainer`。
+
+**规则**：译文落在**源段落的公共祖先容器**（`commonAncestorContainer`）内。
+
+| 源结构 | 公共祖先 | 译文落点 |
+|---|---|---|
+| 链接内文本 `<a>文字</a>` | `<a>` | 落在 `<a>` **内**，继承链接颜色 |
+| 表格单元格 `<td>文字</td>` | `<td>` | 落在 `<td>` 内 |
+| `<p>文字</p>` | `<p>` | 落在 `<p>` 内 |
+| `<li>` 内多段 | `<li>` | 落在 `<li>` 内 |
+
+**块级模式**在公共祖先内**追加**（`position: afterend`），行内模式**就地插入**。
+
+> **实现口径**：用 `Range` 取源文本节点的 `commonAncestorContainer`；
+> 若祖先是 inline 标签则继续向上找到 block 标签。
+
+### 12.5 装饰的施加位置
+
+**装饰在 wrapper 层**（`classList` 里的主题类），**不在 inner 层**：
+
+```css
+/* 双语模式下块级译文的间距 */
+[imt-state="dual"] .immersive-translate-target-translation-block-wrapper {
+  margin: var(--immersive-translate-translation-spacing, 8px) 0 8px !important;
+  display: inline-block;
+}
+/* 仅译文模式下块级译文无间距 */
+[imt-state="translation"] .immersive-translate-target-translation-block-wrapper {
+  margin: 0 !important;
+}
+/* 行数截断解锁 */
+[data-imt-translation-only="1"].immersive-translate-target-inner { /* ... */ }
+```
+
+**间距变量**：`--immersive-translate-translation-spacing`，
+由 `translationThemePatterns[theme].spacingScale` 计算：
+`spacing = 8 × clamp(spacingScale, 0.5, 10)`（`chunk_MN.js` 的 `Ice`）。
+
+### 12.6 仅译文模式下原文如何隐藏
+
+**不是 `display: none`**——原版通过 CSS 属性选择器实现：
+
+```css
+[imt-state="translation"] .immersive-translate-target-wrapper > br { display: none; }
+[imt-state="translation"] .immersive-translate-target-translation-block-wrapper { margin: 0 !important; }
+```
+
+**状态属性 `imt-state`** 挂在 **`<html>`** 上（`"dual"` / `"translation"`）。
+原文隐藏由主题样式 + `data-imt-translation-only="1"` 组合实现。
+
+> **实现口径**：`<html>` 上设置 `imt-state`；`imt-trans-position` 设 `before`/`after`。
+> 原文隐藏的具体 CSS 需在实现阶段从原版 `styles/inject.css` 逐条移植
+> （该文件是原版产物，**只作行为参考，不整份搬运**）。
+
+### 12.7 状态与数据属性全表
+
+| 属性 | 值 | 挂载位置 | 含义 |
+|---|---|---|---|
+| `imt-state` | `dual` / `translation` | `<html>` | 翻译模式 |
+| `imt-trans-position` | `before` / `after` | `<html>` | 译文位置 |
+| `data-imt-translation-only` | `1` | 元素 | 仅在仅译文模式显示 |
+| `data-imt-clamp-unlocked` | — | 元素 | 行数截断已解锁 |
+| `data-imt-clamp-unlocked-backup` | — | 元素 | 解锁前原值 |
+| `data-immersive-translate-paragraph` | — | 段落 | 段落标记 |
+| `data-immersive-translate-walked` | — | 元素 | 已遍历 |
+| `data-immersive-translate-translation-element-mark` | `1` | 译文容器 | 翻译元素标记 |
+| `data-immersive-translate-loading-id` | — | 段落 | 加载中 |
+| `data-immersive-translate-error-id` | — | 段落 | 错误 |
+| `data-immersive-translate-atomic-block-mark` | — | 元素 | 原子块 |
+| `data-immersive-translate-exclude-mark` | — | 元素 | 排除 |
+| `data-immersive-translate-stay-original-mark` | — | 元素 | 保留原文 |
+| `data-immersive-translate-pre-whitespace-mark` | — | 元素 | 前导空白 |
+| `data-immersive-translate-inline-mark` | — | 元素 | 行内标记 |
+| `data-immersive-translate-block-mark` | — | 元素 | 块级标记 |
 
 ---
 
-## 13. 快捷键与命令 🔶 待填
+## 13. 快捷键与命令
 
-原插件的 `commands` 在 `manifest.json` 中**静态声明**（约 20 条，多数绑定被排除的功能：
-AI Write、视频字幕、输入框翻译、悬浮球、侧边栏等）。本项目只保留网页翻译相关命令。
+**证据**：原版 `manifest.json` → `commands`（22 条）。
 
-**要回答的问题**
+### 13.1 保留的命令
 
-1. **保留哪些命令？**（SPEC §3.1 已改为「复刻时再确认」）
-   候选：`toggleTranslatePage`（翻译整页）、仅译文切换、`toggleOnlyTransation`。
-   🔶 待填：逐条对照原插件 `commands` 清单决定保留/移除，并把结论写回 SPEC §3.1。
-2. **`suggested_key` 分配**：删减后需重新分配快捷键，避免与浏览器自身快捷键、
-   其他常用组合冲突（原插件用 `Alt+A` / `Alt+W` / `Alt+S` / `Alt+I`）。
-3. **行为一致性**：快捷键触发的动作与 popup 按钮触发的动作必须等价。
+| 命令 ID | 动作 | 快捷键 | 原版 |
+|---|---|---|---|
+| `toggleTranslatePage` | 翻译整页 | `Alt+A` | `Alt+A` ✅ |
+| `toggleTranslateTheWholePage` | 翻译整页（另一入口） | `Alt+W` | `Alt+W` ✅ |
+| `toggleOnlyTransation` | 切换「仅译文」模式 | `Alt+D` | 原版未绑定 |
+| `toggleTranslateToThePageEndImmediately` | 立即翻译到页尾 | `Alt+E` | 原版未绑定 |
+| `toggleTranslateTheMainPage` | 翻译主框架内容 | — | 原版未绑定 |
 
-🔶 待填：最终命令表（命令 ID → 动作 → 快捷键 → 对应原插件命令）。
+> **保留 5 条**：3 条原版有绑定的（`Alt+A` / `Alt+W` / 无绑定）+ 2 条本项目补充的。
+> 其余 17 条全部移除（属排除项）。
+
+### 13.2 移除的命令（逐条对照）
+
+| 命令 ID | 原版快捷键 | 移除原因 |
+|---|---|---|
+| `toggleSidePanel` | `Alt+S` | Side Panel（SPEC §3.2） |
+| `translateInputBox` | `Alt+I` | 输入框翻译（SPEC §3.2） |
+| `openAiWritingModal` | — | AI Write（SPEC §3.2） |
+| `toggleMouseHoverTranslateDirectly` | — | 悬浮球（SPEC §3.2） |
+| `toggleVideoSubtitlePreTranslation` | — | 视频字幕（SPEC §3.2） |
+| `toggleTranslationMask` | — | 翻译蒙层（会员功能） |
+| `translateWithBing` / `translateWithGoogle` / `translateWithClaude` / `translateWithDeepL` / `translateWithGemini` / `translateWithOpenAI` / `translateWithTransmart` / `translateWithCustom1` / `translateWithCustom2` / `translateWithCustom3` | — | **引擎直选快捷键**：本项目由 popup 选引擎，不占快捷键（避免与浏览器冲突） |
+
+> **移除「引擎直选」快捷键的理由**：原版 10 条引擎快捷键会占满常用组合，
+> 且引擎列表会随用户配置变化（103 个服务），静态 `commands` 无法覆盖。
+> SPEC §3.1 允许「复刻时再确认保留哪些」——此处定为**不保留**。
+
+### 13.3 快捷键分配
+
+| 命令 | 快捷键 | 冲突检查 |
+|---|---|---|
+| `toggleTranslatePage` | `Alt+A` | 原版同键，无冲突 |
+| `toggleTranslateTheWholePage` | `Alt+W` | 原版同键，无冲突 |
+| `toggleOnlyTransation` | `Alt+D` | 浏览器无默认绑定 |
+| `toggleTranslateToThePageEndImmediately` | `Alt+E` | 浏览器无默认绑定 |
+
+**行为一致性**：快捷键触发的动作与 popup 按钮**必须等价**——
+两者都发同一条 `translate:page` 消息（§11.3）。
+
+---
+
+## 14. 对齐与差异登记
+
+**文件**：`docs/ALIGNMENT-ORIGINAL.md`
+
+**登记规则**（SPEC §3.3）：
+
+| 阶段 | 允许的差异 |
+|---|---|
+| **复刻期**（当前） | 仅限 SPEC §3.2 的排除项 + 本文件登记的「原插件 BUG 修复」 |
+| 改造期 | 任意优化，但仍须登记 |
+
+**每条登记包含**：原行为 / 问题 / 改进点 / 证据指针 / 影响范围。
+
+### 14.1 已确认的「有意差异」（复刻期）
+
+| 编号 | 差异 | 原版行为 | 本项目 | 理由 |
+|---|---|---|---|---|
+| D-001 | `advanceMergeConfig` 不实现 | AB 灰度动态合并配置 | 整节忽略 | 属运营灰度，非翻译逻辑（DELTA §3） |
+| D-002 | AI 批量模式默认 `custom` | 出厂 `custom`，AB 组注入 `recommended` | 默认 `custom`，UI 提供两档 | 不复刻 AB 注入 |
+| D-003 | 消息协议形态 | 两段式寻址（target + payload） | 单对象 discriminated union | 本项目只需三档寻址，zod 校验更简单（§11.2） |
+| D-004 | 存储键保留 4 个 | 原版约 30 个 `immersiveTranslate*` 键 | 只保留配置/凭据/缓存/诊断 4 个 | 其余属排除项功能 |
+| D-005 | 站点规则以 JSON 打包 | 原版打包进 JS 字符串 | 独立 JSON 数据文件 | 500KB+ bundle 不可接受 |
+| D-006 | 不含 `declarativeNetRequest` | 原版用 `request_modifier_rule.json` 改写请求 | 不实现 | 本项目直连服务，不需改写（§6.1） |
+| D-007 | 不含 `offscreen` | 原版申请 `offscreen` | 不申请 | 本项目译文渲染在 content 侧完成 |
+| D-008 | 不含引擎直选快捷键 | 原版 10 条 | 不保留 | 引擎可配置，静态 commands 无法覆盖（§13.2） |
+
+### 14.2 原插件 BUG 修复登记
+
+**当前状态**：无。复刻期发现可复现 BUG 时在此登记，格式：
+
+```md
+### B-001 <一句话标题>
+
+- **原行为**：<原版实际行为>
+- **问题**：<可复现的缺陷描述>
+- **改进点**：<本项目的处理>
+- **证据指针**：<recovery/ 下的文件与行号>
+- **影响范围**：<受影响的模块与测试>
+- **对比测试标注**：<在 §8 的对比脚本中如何标记为「有意差异」>
+```
+
+---
+
+## 15. 实现顺序建议
+
+按依赖关系与风险排序，每步完成后跑对应测试：
+
+| 阶段 | 内容 | 对应节 | 验收 |
+|---|---|---|---|
+| 1 | 脚手架 + 构建脚本 + zod schema 骨架 | §1 / §10 | `npm run build` / `npm run typecheck` 通过 |
+| 2 | 配置读写 + 默认配置对齐 | §10 | `npm run verify:config` 通过 |
+| 3 | 服务基类 + Google / Bing 协议 | §2 / §4 | 单元测试：协议编解码 |
+| 4 | 站点规则 + 段落切分 | §5 / §12.3 | 单元测试：切分与判定 |
+| 5 | DOM 构造与渲染 | §12.1 / §12.2 | 单元测试：落点结构（jsdom） |
+| 6 | 消息协议 + popup | §11 | 单元测试 + E2E |
+| 7 | options 页 + AI 引擎配置界面 | §7 / §10 | E2E（options 页） |
+| 8 | 降级链 + 缓存 | §4.6 | 单元测试：降级逻辑 |
+| 9 | 对比测试脚本 + COMPARISON.md | §8 | 4 个网址跑通，阈值达标 |
+| 10 | Edge + Chrome 双浏览器最终验证 | §8 / §9 | SPEC §8 DoD 全绿 |

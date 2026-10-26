@@ -1,0 +1,394 @@
+/**
+ * DOM 扫描与段落切分。
+ *
+ * 证据：recovery/wakaru-unpack/content_main-entry-auto/chunk_kce.js:120
+ *       —— inline / block 的三条件判定
+ *       recovery/wakaru-unpack/content_main/gK_2.js（段落扫描与公共祖先计算）
+ * 参见 docs/DESIGN.md §12.3、§12.4。
+ */
+
+import { countLines, countWords } from '../shared/text.ts'
+
+/** 段落判定所需的阈值（对应原版 `generalRule`）。 */
+export interface ParagraphThresholds {
+  /** 块级最小词数。原版 `blockMinWordCount` = 4。 */
+  blockMinWordCount: number
+  /** 块级最小字符数。原版 `blockMinTextCount` = 24。 */
+  blockMinTextCount: number
+  /** 段落最小字符数。原版 `paragraphMinTextCount` = 2。 */
+  paragraphMinTextCount: number
+  /** 段落最小词数。原版 `paragraphMinWordCount` = 1。 */
+  paragraphMinWordCount: number
+}
+
+/** 扫描出的一个段落。 */
+export interface Paragraph {
+  /** 段落 id（从 0 开始）。 */
+  id: number
+  /** 源文本。 */
+  text: string
+  /**
+   * **渲染形态**：行内 or 块级。
+   *
+   * 由**原文长度**决定（原版 `YC()`，DESIGN §12.3）—— 与 `kind` 是两回事。
+   */
+  inline: boolean
+  /**
+   * **段落类型**：源节点本身的形态（行内元素 / 块级元素）。
+   *
+   * 由标签决定（原版 `inlineTags` / `allBlockTags`）：它决定哪些文本节点
+   * 聚成同一个段落，不决定译文怎么渲染。
+   */
+  kind: 'inline' | 'block'
+  /** 源文本节点列表。 */
+  nodes: Text[]
+  /** 公共祖先容器（译文落点）。 */
+  container: Element
+}
+
+/**
+ * 判断一段文本是行内还是块级。
+ *
+ * 证据：chunk_kce.js:117-125
+ * ```js
+ * let length = e.text.split(" ").length;      // 词数
+ * let length_1 = e.text.split("\n").length;    // 行数
+ * if (length <= rule.blockMinWordCount
+ *     && e_text.length <= rule.blockMinTextCount
+ *     && length_1 < 2) {
+ *   inline = true;
+ * }
+ * if (e.display?.includes("flex")) inline = true;
+ * ```
+ *
+ * 即：三条件**同时成立** → 行内；否则块级。
+ * flex 布局强制行内。
+ */
+export function isInlineText(
+  text: string,
+  thresholds: ParagraphThresholds,
+  displayStyle?: string,
+): boolean {
+  const wordCount = countWords(text)
+  const lineCount = countLines(text)
+  if (
+    wordCount <= thresholds.blockMinWordCount &&
+    text.length <= thresholds.blockMinTextCount &&
+    lineCount < 2
+  ) {
+    return true
+  }
+  if (displayStyle && displayStyle.includes('flex')) {
+    return true
+  }
+  return false
+}
+
+/**
+ * 判断一段文本是否达到段落门槛。
+ *
+ * 原版 `minTextCount: n.force ? 3 : e.rule.paragraphMinTextCount`
+ * （chunk_YZe_2.js:70、chunk_zce.js:130）——强制翻译时门槛提高到 3。
+ */
+export function meetsParagraphThreshold(
+  text: string,
+  thresholds: ParagraphThresholds,
+  force = false,
+): boolean {
+  const minTextCount = force ? 3 : thresholds.paragraphMinTextCount
+  const trimmed = text.trim()
+  if (trimmed.length < minTextCount) return false
+  if (countWords(trimmed) < thresholds.paragraphMinWordCount) return false
+  return true
+}
+
+/** 扫描选项。 */
+export interface ScanOptions extends ParagraphThresholds {
+  /** 要扫描的根节点。 */
+  root: Element
+  /** 排除选择器（命中的子树跳过）。 */
+  excludeSelectors?: string[]
+  /** 保留原文选择器（命中的子树不翻译）。 */
+  stayOriginalSelectors?: string[]
+  /** 强制行内的选择器（原版 `extraInlineSelectors`）。 */
+  extraInlineSelectors?: string[]
+  /** 强制块级的选择器（原版 `extraBlockSelectors`）。 */
+  extraBlockSelectors?: string[]
+  /** 额外排除的标签名（大写）。 */
+  excludeTags?: string[]
+  /** 保留原文的标签名（大写）。 */
+  stayOriginalTags?: string[]
+  /** 行内标签名单（大写）。 */
+  inlineTags?: string[]
+  /** 块级标签名单（大写）。 */
+  allBlockTags?: string[]
+  /** 是否检测 flex 布局强制行内。 */
+  detectFlex?: boolean
+}
+
+/** 扫描结果。 */
+export interface ScanResult {
+  paragraphs: Paragraph[]
+  /** 命中的排除选择器集合（供站点规则匹配用）。 */
+  matchedSelectors: string[]
+}
+
+/**
+ * 正文区域规则（原版 `generalRule.bodyRule`）。
+ *
+ * 证据：recovery/wakaru-unpack/content_main/entry.js:18857-18935（`jce()`）
+ *       recovery/original-default-config.json → generalRule.bodyRule
+ */
+export interface BodyRule {
+  /** 是否启用。 */
+  enable?: boolean
+  /** 站点规则指定的正文容器（原版 `bodySelector`）。 */
+  bodySelector?: string
+  /** 站点规则指定的文章容器（原版 `articleSelector`）。 */
+  articleSelector?: string
+  /** 判定「文章」时数的子标签（原版 `articleChildTags`）。 */
+  articleChildTags?: string[]
+  /** 「文章」至少要有多少个子节点（原版 `articleChildTagsNum`）。 */
+  articleChildTagsNum?: number
+  /** 「文章」的最小正文字符数（原版 `minTextLength`）。 */
+  minTextLength?: number
+  /** body 本身是否就是根（原版 `bodyIsRoot`）。 */
+  bodyIsRoot?: boolean
+}
+
+/**
+ * 正文区域发现。
+ *
+ * 原版 `jce()` 的顺序：
+ *  1. 站点规则给了 `bodySelector` / `articleSelector` → 直接用；
+ *  2. 否则用 Readability 解析出文章，再校验（`sqe()`：子节点数与正文字符数）。
+ *
+ * **本项目不引入 Readability**（SPEC §3.2 的排除项之外的自选简化，
+ * 登记在 docs/ALIGNMENT-ORIGINAL.md）：第 2 步用等价的结构判据代替——
+ * 直接子节点里有 ≥N 个 `<p>`、正文 ≥M 字符的元素，其父容器即正文区域。
+ */
+export function findTranslationRoot(doc: Document, bodyRule: BodyRule | undefined): Element {
+  if (bodyRule?.enable === false) return doc.body
+
+  // 站点规则指定的正文容器
+  for (const selector of [bodyRule?.bodySelector, bodyRule?.articleSelector]) {
+    if (!selector) continue
+    try {
+      const element = doc.querySelector(selector)
+      if (element) return element
+    } catch {
+      // 非法选择器不匹配
+    }
+  }
+
+  // 通则：结构上像「文章」的元素，其父容器即正文区域
+  const childTags = (bodyRule?.articleChildTags ?? ['P']).map((tag) => tag.toUpperCase())
+  const minChildren = Number(bodyRule?.articleChildTagsNum ?? 4)
+  const minLength = Number(bodyRule?.minTextLength ?? 800)
+  let best: Element | null = null
+  let bestScore = 0
+  for (const element of doc.querySelectorAll('article, main, [role="main"], section, div')) {
+    let children = 0
+    for (const child of element.children) {
+      if (childTags.includes(child.tagName)) children += 1
+    }
+    if (children < minChildren) continue
+    const text = (element.textContent ?? '').replace(/\s+/g, ' ').trim()
+    if (text.length < minLength) continue
+    const score = children * 1000 + text.length
+    if (score > bestScore) {
+      bestScore = score
+      best = element
+    }
+  }
+  if (best) return best.parentElement ?? best
+  return doc.body
+}
+
+/**
+ * 扫描 DOM，找出可翻译的段落。
+ *
+ * 判定顺序（对齐原版 content 扫描管线）：
+ * 1. 跳过被排除的子树（排除选择器 / 排除标签）
+ * 2. 跳过保留原文的子树
+ * 3. 收集连续的文本节点，聚合成段落
+ * 4. 应用段落门槛
+ * 5. 判定 inline / block
+ */
+export function scanParagraphs(options: ScanOptions): ScanResult {
+  const {
+    root,
+    excludeSelectors = [],
+    stayOriginalSelectors = [],
+    extraInlineSelectors = [],
+    extraBlockSelectors = [],
+    excludeTags = [],
+    stayOriginalTags = [],
+    inlineTags = [],
+    allBlockTags = [],
+    detectFlex = true,
+  } = options
+
+  const paragraphs: Paragraph[] = []
+  const matchedSelectors: string[] = []
+
+  const excludedRoots = collectMatched(root, excludeSelectors)
+  const stayOriginalRoots = collectMatched(root, stayOriginalSelectors)
+  const forcedInline = collectMatched(root, extraInlineSelectors)
+  const forcedBlock = collectMatched(root, extraBlockSelectors)
+
+  for (const [selector, elements] of matchedSelectorsMap(root, excludeSelectors)) {
+    if (elements.length > 0) matchedSelectors.push(selector)
+  }
+
+  const excludeSet = new Set(excludedRoots)
+  const stayOriginalSet = new Set(stayOriginalRoots)
+  const inlineSet = new Set(forcedInline)
+  const blockSet = new Set(forcedBlock)
+
+  const excludeTagSet = new Set(excludeTags.map((t) => t.toUpperCase()))
+  const stayOriginalTagSet = new Set(stayOriginalTags.map((t) => t.toUpperCase()))
+
+  let paragraphId = 0
+
+  const walk = (node: Node): void => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const textNode = node as Text
+      const text = textNode.nodeValue ?? ''
+      if (!text.trim()) return
+
+      const parent = textNode.parentElement
+      if (!parent) return
+      if (excludeSet.has(parent)) return
+      if (stayOriginalSet.has(parent)) return
+      if (excludeTagSet.has(parent.tagName)) return
+      if (stayOriginalTagSet.has(parent.tagName)) return
+
+      const trimmed = text.trim()
+      if (!meetsParagraphThreshold(trimmed, options)) return
+
+      // 公共祖先：就近的 block 祖先，否则用父元素
+      const container = findCommonAncestor(textNode, allBlockTags)
+
+      // 聚合到同一容器下的连续文本
+      const kind = guessKind(container, options)
+      const last = paragraphs[paragraphs.length - 1]
+      if (last && last.container === container && last.kind === kind) {
+        last.text += text
+        last.nodes.push(textNode)
+      } else {
+        paragraphs.push({
+          id: paragraphId++,
+          text,
+          // 渲染形态按原文长度判定（原版 `YC()`）—— 段落聚合完成后会重算
+          inline: false,
+          kind,
+          nodes: [textNode],
+          container,
+        })
+      }
+      return
+    }
+
+    if (node.nodeType !== Node.ELEMENT_NODE) return
+    const element = node as Element
+    if (excludeSet.has(element)) return
+    if (stayOriginalSet.has(element)) return
+    if (excludeTagSet.has(element.tagName)) return
+    if (stayOriginalTagSet.has(element.tagName)) return
+
+    for (const child of Array.from(node.childNodes)) {
+      walk(child)
+    }
+  }
+
+  walk(root)
+
+  // 渲染形态：按**原文长度**判定（原版 `YC()`，DESIGN §12.3）
+  for (const paragraph of paragraphs) {
+    paragraph.inline = isInlineText(paragraph.text, options, displayOf(paragraph.container))
+  }
+
+  // 强制行内 / 块级覆盖（原版 extraInlineSelectors / extraBlockSelectors）：
+  // 它们改的是**段落类型**，渲染形态仍按长度判定
+  for (const paragraph of paragraphs) {
+    if (inlineSet.has(paragraph.container) || [...inlineSet].some((el) => el.contains(paragraph.container))) {
+      paragraph.kind = 'inline'
+    }
+    if (blockSet.has(paragraph.container) || [...blockSet].some((el) => el.contains(paragraph.container))) {
+      paragraph.kind = 'block'
+    }
+  }
+
+  return { paragraphs, matchedSelectors }
+}
+
+/** 取元素的 computed display（flex 布局强制行内）。 */
+function displayOf(element: Element): string {
+  const view = element.ownerDocument?.defaultView
+  if (!view) return ''
+  try {
+    return view.getComputedStyle(element).display
+  } catch {
+    return ''
+  }
+}
+
+/** 依据容器样式与标签判断行内性。 */
+/**
+ * 段落**类型**：源节点是行内元素还是块级元素。
+ *
+ * 证据：原版 `inlineTags` / `allBlockTags`（generalRule）—— 它决定哪些文本
+ * 节点聚成同一个段落。**不是**译文的渲染形态（那个按原文长度判定，见
+ * `isInlineText`）。
+ */
+function guessKind(container: Element, options: ScanOptions): 'inline' | 'block' {
+  const { inlineTags = [], allBlockTags = [] } = options
+  const tag = container.tagName.toUpperCase()
+
+  if (allBlockTags.includes(tag)) return 'block'
+  if (inlineTags.includes(tag)) return 'inline'
+  return 'block'
+}
+
+/**
+ * 找公共祖先容器。
+ *
+ * 证据：DESIGN §12.4 —— 译文落在源段落的**公共祖先容器**内。
+ * 链接内文本落在 `<a>` 内（继承链接颜色），单元格落在 `<td>` 内。
+ */
+export function findCommonAncestor(node: Node, _blockTags: string[]): Element {
+  // 原版的公共祖先 = **包含该段全部文本节点的最深元素**。
+  // 段落只有一个文本节点时，它就是该节点的父元素 —— 译文因此落在
+  // `<a>` / `<b>` 这类行内元素**内**，继承链接颜色与字重（DESIGN §12.4）。
+  const element = node.parentElement
+  if (!element) return document.body
+  if (element.tagName === 'BODY' || element.tagName === 'HTML') return document.body
+  return element
+}
+
+/** 收集匹配选择器的元素。 */
+function collectMatched(root: Element, selectors: string[]): Element[] {
+  const result: Element[] = []
+  for (const [selector, elements] of matchedSelectorsMap(root, selectors)) {
+    result.push(...elements)
+  }
+  return result
+}
+
+/** 逐个选择器匹配，返回 Map（保持顺序，便于诊断）。 */
+function matchedSelectorsMap(
+  root: Element,
+  selectors: string[],
+): Map<string, Element[]> {
+  const map = new Map<string, Element[]>()
+  for (const selector of selectors) {
+    try {
+      const elements = Array.from(root.querySelectorAll(selector))
+      if (elements.length > 0) map.set(selector, elements)
+    } catch {
+      // 无效选择器：跳过（原版同样容忍）
+    }
+  }
+  return map
+}

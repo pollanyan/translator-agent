@@ -1,0 +1,301 @@
+# 对比测试规范（COMPARISON）
+
+> **本文件定义「怎么比、比什么、算过」。**
+> 计算口径的**定义**在 `docs/DESIGN.md` §8，本文件是**可执行的补充**：
+> 采集脚本契约、夹具页面、报告格式、判定流程。
+>
+> **基线**：Immersive Translate **v1.34.3**（`recovery/` 对应的原插件安装）。
+
+---
+
+## 1. 对比目标
+
+在**同一页面、同一引擎、同一模式**下，同时加载：
+
+- **A 方**：原插件 v1.34.3（开发模式加载）
+- **B 方**：本项目（`dist/` 构建产物）
+
+采集双方译文 DOM，输出五维指标（漏译 / 回声 / 多译 / 落点差异 / 措辞差异），
+并按 DESIGN §8.5 的阈值判定是否通过。
+
+---
+
+## 2. 测试矩阵
+
+**页面**（SPEC §7.3，4 个固定网址）：
+
+| 编号 | URL | 覆盖点 |
+|---|---|---|
+| P1 | `https://code.claude.com/docs/en/desktop-linux` | 技术文档：标题层级、代码块、列表、表格 |
+| P2 | `https://gpe.wikipedia.org/wiki/Wikipedia#cite_note-auto1-2` | 百科：密集段落、脚注引用、infobox |
+| P3 | `https://github.com/deepseek-ai/deepseek-harness/blob/master/README.md` | 代码托管：README 渲染、行内代码、长 URL |
+| P4 | `https://developer.chrome.google.cn/docs/modern-web-guidance/get-started` | 官方文档：侧边栏导航、提示块、代码块 |
+
+**组合**（SPEC §8 DoD，4 种）：
+
+| 组合 | 模式 | 引擎 |
+|---|---|---|
+| C1 | 双语 | Google |
+| C2 | 双语 | Bing |
+| C3 | 仅译文 | Google |
+| C4 | 仅译文 | Bing |
+
+**规模**：4 页 × 4 组合 = **16 组**。每组在 Edge 与 Chrome 各跑一次 → **32 次采集**。
+
+---
+
+## 3. 采集契约
+
+### 3.1 采集脚本
+
+`tests/comparison/collect.ts`，用 `puppeteer-core` 驱动。
+
+| 项 | 规格 |
+|---|---|
+| 浏览器 | Edge `/usr/bin/microsoft-edge`（开发期）、Chrome `/usr/bin/google-chrome`（收尾） |
+| 无头 | `xvfb-run` |
+| 扩展加载 | `--load-extension=<path>` + `--disable-extensions-except=<path>` |
+| 原插件 | 需临时改 `manifest.json` 的 `key` 字段以保持扩展 ID 稳定 → **用临时副本，不动原插件目录** |
+| 窗口尺寸 | 1440 × 900，`deviceScaleFactor: 1` |
+| 页面等待 | `networkidle2` + 固定 3 s |
+
+### 3.2 采集时序
+
+```
+1. 打开页面（不触发翻译）
+2. 通过扩展 API 触发整页翻译（双方用同一入口：popup 的「翻译」按钮）
+3. 轮询双方状态，直到都报告「翻译完成」或超时 60 s
+4. 再等 2 s（让 MutationObserver 增量处理收敛）
+5. 执行采集脚本
+```
+
+### 3.3 采集脚本（注入页面执行）
+
+```js
+// 在页面上下文执行，返回段落数组
+(() => {
+  const SEL_WRAPPER = '.immersive-translate-target-wrapper'
+  const SEL_INNER = '.immersive-translate-target-inner'
+
+  const anchorPath = (el) => {
+    const parts = []
+    let cur = el
+    while (cur && cur !== document.body && cur.nodeType === 1) {
+      parts.unshift(cur.tagName)
+      cur = cur.parentElement
+    }
+    return parts.join('>')
+  }
+
+  const out = []
+  document.querySelectorAll(SEL_INNER).forEach((inner, index) => {
+    const wrapper = inner.closest(SEL_WRAPPER)
+    out.push({
+      index,
+      translationText: inner.innerText ?? '',
+      anchorPath: anchorPath(inner),
+      wrapperPath: wrapper ? anchorPath(wrapper) : null,
+      // 块级/行级
+      kind: wrapper?.className.includes('inline-wrapper') ? 'inline' : 'block',
+      // 源文本：wrapper 的前一个兄弟节点
+      sourceText: (() => {
+        const prev = wrapper?.previousSibling
+        return prev?.textContent ?? ''
+      })(),
+    })
+  })
+  return {
+    mode: document.documentElement.getAttribute('imt-state'),
+    position: document.documentElement.getAttribute('imt-trans-position'),
+    paragraphs: out,
+  }
+})()
+```
+
+### 3.4 输出格式
+
+采集结果落盘为 `tests/comparison/results/<browser>/<page>-<combo>.json`：
+
+```json
+{
+  "browser": "edge",
+  "page": "P1",
+  "combo": "C3",
+  "engine": "google",
+  "mode": "translation",
+  "capturedAt": "2026-10-25T00:00:00Z",
+  "paragraphs": [ { "index": 0, "translationText": "...", "anchorPath": "DIV>P", "sourceText": "..." } ]
+}
+```
+
+**注意**：采集脚本对双方**完全相同**（同一份注入代码），
+只依赖类名契约，不依赖任一方的内部实现。
+
+---
+
+## 4. 比对算法
+
+严格按 DESIGN §8.2–§8.4 实现。
+
+### 4.1 对齐
+
+1. **主键**：`anchorPath` 精确匹配。
+2. **回退**：`anchorPath` 未命中时，按 `(序号, 归一化源文本的 SHA-256 前 8 位)` 匹配。
+3. 剩余元素全部记入 `unmatched`（区分 A 有 B 无 / B 有 A 无）。
+
+### 4.2 归一化
+
+```js
+const normalize = (s) =>
+  s.normalize('NFKC')
+   .replace(/\s+/g, ' ')
+   .trim()
+   .replace(/[，。？！：；]/g, (c) => ({'，':',','。':'.','？':'?','！':'!','：':':','；':';'})[c])
+```
+
+### 4.3 指标计算
+
+| 指标 | 公式 |
+|---|---|
+| 漏译 | `A 有 B 无` / `A 的译文总数` |
+| 多译 | `B 有 A 无` / `B 的译文总数` |
+| 回声 | `normalize(B.translation) === normalize(B.source)` 数 / `B 的译文总数` |
+| 落点差异 | 匹配对的 `wrapperPath` 标签序列不同数 / 匹配对总数 |
+| 措辞差异 | 匹配对中 `normalize(A.translation) !== normalize(B.translation)` 数 / 匹配对总数 |
+
+### 4.4 阈值判定（DESIGN §8.5）
+
+| 组合 | 漏译 | 多译 | 落点差异 | 回声 | 措辞差异 |
+|---|---|---|---|---|---|
+| C3 / C4（仅译文） | **= 0** | = 0 | **= 0** | = 0 | ≤ 5% |
+| C1 / C2（双语） | ≤ 2% | ≤ 2% | ≤ 2% | 记录，不判定 | ≤ 10% |
+
+**判定流程**：
+
+```
+for each 采集结果对:
+  metrics = compute(a, b)
+  if 组合是仅译文:
+      assert(metrics.miss === 0)      // 硬门槛
+      assert(metrics.extra === 0)
+      assert(metrics.placement === 0)
+      assert(metrics.echo === 0)
+      assert(metrics.wording <= 0.05)
+  else:
+      assert(metrics.miss <= 0.02)
+      assert(metrics.extra <= 0.02)
+      assert(metrics.placement <= 0.02)
+      assert(metrics.wording <= 0.10)
+  // 回声在双语模式记为「有意差异」，不判定
+```
+
+---
+
+## 5. 报告格式
+
+`docs/COMPARISON-REPORT.md`（每次运行追加一节）：
+
+```markdown
+## 2026-10-25 · Edge 155.0.4283.62
+
+| 页面 | 组合 | 漏译 | 多译 | 落点 | 回声 | 措辞 | 判定 |
+|---|---|---|---|---|---|---|---|
+| P1 | C3 仅译文×Google | 0/142 (0%) | 0 | 0/142 | 0 | 3/142 (2.1%) | ✅ |
+| P1 | C4 仅译文×Bing | ... | | | | | |
+
+### 失败明细
+
+#### P2 / C3 · 漏译 3 段
+
+| # | anchorPath | 原版译文 | 本项目 |
+|---|---|---|---|
+| 1 | DIV>P:nth-child(12) | ... | （无） |
+
+#### P3 / C4 · 措辞差异 9 段
+
+| # | anchorPath | 原版 | 本项目 | 归一化后 |
+```
+
+---
+
+## 6. 本地夹具页面
+
+对比测试**依赖外网**（4 个真实网址），不适合进 CI。
+另建**本地夹具页** `tests/comparison/fixtures/`：
+
+| 夹具 | 内容 | 覆盖点 |
+|---|---|---|
+| `article.html` | 20 段正文，含标题、列表、引用、表格、代码块、行内代码、链接 | 段落切分、落点、inline/block 判定 |
+| `edge-cases.html` | 空段落、纯符号、单字符、超长行、嵌套 inline、深层嵌套 block、`<pre>`、数学公式 | 阈值边界、`excludeTags`、`stayOriginalTags` |
+| `rich.html` | 含 `<b>`/`<i>`/`<a>`/`<code>`/`<img>` 的富文本段落 | 富文本占位符与还原 |
+
+**夹具页的断言**是**精确匹配**（不是百分比）：
+
+| 断言 | 期望 |
+|---|---|
+| 段落数 | 与夹具标注的段落数**完全相等** |
+| 每段的译文落点路径 | 与夹具标注**完全相等** |
+| 每段的 wrapper 类名 | 与 DESIGN §12.1 的契约**完全相等** |
+| `<pre>` / `<code>` 内容 | **未被翻译**（原文保留） |
+
+夹具页的期望值**从原插件实采**（跑一次原插件，记录 DOM，作为黄金样本），
+存为 `tests/comparison/fixtures/expected.json`。
+
+---
+
+## 7. 性能测量
+
+见 DESIGN §9。测量脚本 `tests/e2e/performance.spec.ts`。
+
+| 场景 | 夹具 | 门槛 |
+|---|---|---|
+| 小页面首屏（≤ 50 段） | `fixtures/article.html` | ≤ 3 s |
+| 大页面首屏（1000 段） | `fixtures/large.html`（脚本生成） | ≤ 30 s |
+| 滚动翻译延迟 | `fixtures/large.html` | ≤ 500 ms |
+
+**测量环境**：Edge 155.0.4283.62 + `xvfb-run`，冷启动，每项 3 次取中位数。
+
+---
+
+## 8. 执行流程
+
+```bash
+# 1. 构建本项目
+npm run build
+
+# 2. 跑夹具页单元断言（进 CI）
+npm run test:comparison:fixtures
+
+# 3. 跑真实网址对比（需外网 + 原插件已加载）
+npm run test:comparison -- --browser=edge
+
+# 4. 生成报告
+npm run test:comparison -- --report
+```
+
+**CI 策略**：夹具页断言进 CI（离线可跑）；真实网址对比**手动触发**
+（依赖外网与原插件安装状态），结果追加到 `docs/COMPARISON-REPORT.md`。
+
+---
+
+## 9. 状态
+
+| 项 | 状态 |
+|---|---|
+| 采集脚本 `tests/comparison/collect.ts` | ✅ 已实现 |
+| 比对脚本 `tests/comparison/compare.ts` | ✅ 已实现（含单元测试 `compare.test.ts`） |
+| 执行入口 `tests/comparison/run.ts` | ✅ 已实现（`npm run test:comparison`） |
+| 夹具页 `tests/comparison/fixtures/` | 🟡 `article.html` 已有；`edge-cases.html` / `rich.html` 与黄金样本待补 |
+| 报告生成 | ✅ 已实现（追加 `docs/COMPARISON-REPORT.md`） |
+| 16 组 × 2 浏览器实采 | 🟡 已跑通 P2（Edge，双语×Bing）；其余组合待跑 |
+
+### 已知的采集口径说明
+
+1. **原版的触发方式**：原版整页翻译由快捷键（Alt+W）驱动，无头环境下首次按下
+   常只给窗口聚焦（模式不变），需再按；再按会**取消**正在进行的翻译，
+   因此重试判据是「模式是否变化」而非「有没有译文」。
+2. **原版首次运行会打开自己的 onboarding 教程页**，采集脚本必须按 URL 选页面，
+   不能取「第一个 http 页面」。
+3. **仅译文模式**：原版把译文写回原文的文本节点并删掉自己的 wrapper，
+   DOM 里没有译文标记；该模式只能比对内容块的**可见文本**，
+   源文本取自同页同引擎的双语采集结果。

@@ -11,7 +11,12 @@
     "typecheck:worker": "tsc --noEmit -p tsconfig.worker.json",
     "test": "node --test \"tests/**/*.test.ts\"",
     "coverage": "node --test --experimental-test-coverage \"tests/**/*.test.ts\"",
-    "clean": "rm -rf dist"
+    "verify:config": "node scripts/verify-config-parity.mjs",
+    "security:scan": "semgrep --config=p/default --config=p/typescript --config=p/security-audit --config=.semgrep.yml --error src/ scripts/",
+    "check": "npm run typecheck && npm run typecheck:worker && npm run test && npm run verify:config",
+    "clean": "rm -rf dist",
+    "test:comparison": "node tests/comparison/run.ts",
+    "test:comparison:fixtures": "node --test \"tests/comparison/fixtures.test.ts\""
   },
   "dependencies": {
     "zod": "^4.6.7"

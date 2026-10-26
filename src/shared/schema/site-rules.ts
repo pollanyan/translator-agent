@@ -1,0 +1,291 @@
+/**
+ * 站点规则 schema 与合并语义。
+ *
+ * 证据：recovery/original-default-config.json → `rules`（797 条）
+ * 参见 docs/DESIGN.md §5。
+ *
+ * **合并语义**（DESIGN §5.2）：
+ *   裸键 = 替换 / `.add` = 追加 / `.remove` = 移除 / `.add_v.[版本]` = 版本门槛追加
+ */
+
+import { z } from 'zod'
+import { MAX_TEST_TEXT_LENGTH, safeWildcard } from '../safe-regex.ts'
+
+/**
+ * 单条站点规则。
+ *
+ * 规则是**数组**元素（不是对象），每条含 `id` 与若干覆盖字段。
+ * 未在本项目消费的字段（`subtitleRule.*` / `imageRule.*` 等排除项相关）
+ * 由 loose object 承载但不参与合并（DESIGN §5.4、D-009）。
+ */
+export const siteRuleSchema = z.looseObject({
+  /** 唯一标识。 */
+  id: z.string().min(1),
+  /** 域名 / URL 通配匹配。 */
+  matches: z.union([z.string(), z.array(z.string())]).optional(),
+  /** 排除匹配（命中则跳过该规则）。 */
+  excludeMatches: z.union([z.string(), z.array(z.string())]).optional(),
+  /** 元素选择器匹配。 */
+  selectorMatches: z.union([z.string(), z.array(z.string())]).optional(),
+})
+
+export type SiteRule = z.infer<typeof siteRuleSchema>
+
+/** 站点规则数组。 */
+export const siteRulesSchema = z.array(siteRuleSchema)
+export type SiteRules = z.infer<typeof siteRulesSchema>
+
+/**
+ * 本项目**消费**的规则字段（DESIGN §5.4）。
+ *
+ * 只有这些字段参与合并计算；其余字段随规则迁入但不生效。
+ */
+export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
+  'id',
+  'matches',
+  'excludeMatches',
+  'selectorMatches',
+  'selectors',
+  'additionalSelectors',
+  'excludeSelectors',
+  'additionalExcludeSelectors',
+  'excludeTags',
+  'extraBlockSelectors',
+  'extraInlineSelectors',
+  'paragraphMinTextCount',
+  'paragraphMinWordCount',
+  'blockMinTextCount',
+  'blockMinWordCount',
+  'mainFrameMinTextCount',
+  'mainFrameMinWordCount',
+  'injectedCss',
+  'globalStyles',
+  'globalAttributes',
+  'urlChangeDelay',
+  'domCheckTimeout',
+  'isTranslateTitle',
+  'enableRichTranslate',
+  'detectParagraphLanguage',
+  'wrapperPrefix',
+  'wrapperSuffix',
+  'likePreSelectors',
+  'isTransformPreTagNewLine',
+])
+
+/** 是否是普通对象（用于 `.add` 的对象语义）。 */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * 判断一个字段是否是「合并指令」而非普通键。
+ *
+ * 形如 `key.add` / `key.remove` / `key.add_v.[1.2.3]`。
+ */
+export function parseMergeDirective(
+  field: string,
+): { kind: 'plain' } | { kind: 'add'; key: string } | { kind: 'remove'; key: string } | {
+  kind: 'add-versioned'
+  key: string
+  minVersion: number
+} {
+  const versioned = /^(.*?)\.add_v\.\[(\d+(?:\.\d+)*)\]$/.exec(field)
+  if (versioned) {
+    const version = versioned[2].split('.').map(Number)
+    // 版本号比较：1.34.3 → 13403
+    const minVersion = version[0] * 10000 + (version[1] ?? 0) * 100 + (version[2] ?? 0)
+    return { kind: 'add-versioned', key: versioned[1], minVersion }
+  }
+  const add = /^(.*?)\.add$/.exec(field)
+  if (add) return { kind: 'add', key: add[1] }
+  const remove = /^(.*?)\.remove$/.exec(field)
+  if (remove) return { kind: 'remove', key: remove[1] }
+  return { kind: 'plain' }
+}
+
+/** 当前插件版本号（用于版本门槛比较）。 */
+export const CURRENT_VERSION = '0.0.1'
+
+/** 版本号转可比数字：`0.0.1` → 1。 */
+export function versionToNumber(version: string): number {
+  const parts = version.split('.').map(Number)
+  return (parts[0] ?? 0) * 10000 + (parts[1] ?? 0) * 100 + (parts[2] ?? 0)
+}
+
+/**
+ * 把单条规则合并进基础配置。
+ *
+ * 合并语义见 DESIGN §5.2：
+ * - 裸键 → 整体替换
+ * - `.add` → 追加到数组末尾
+ * - `.remove` → 从数组移除匹配元素
+ * - `.add_v.[x.y.z]` → 版本号达标才追加
+ *
+ * @param base 基础配置（generalRule 形状）
+ * @param rule 站点规则
+ * @param version 当前版本号（默认当前插件版本）
+ */
+export function mergeRule<T extends Record<string, unknown>>(
+  base: T,
+  rule: SiteRule,
+  version: string = CURRENT_VERSION,
+): T {
+  const result: Record<string, unknown> = { ...base }
+  const current = versionToNumber(version)
+
+  for (const [field, value] of Object.entries(rule)) {
+    if (field === 'id') continue
+    const directive = parseMergeDirective(field)
+
+    switch (directive.kind) {
+      case 'plain': {
+        // 裸键：仅当该键在消费清单里才替换
+        if (!CONSUMED_RULE_FIELDS.has(field)) continue
+        result[field] = value
+        break
+      }
+      case 'add':
+      case 'add-versioned': {
+        // 合并指令：其**目标键**必须在消费清单里
+        // （如 `subtitleRule.add` 的目标键 `subtitleRule` 不在清单 → 跳过）
+        if (!CONSUMED_RULE_FIELDS.has(directive.key)) continue
+        if (directive.kind === 'add-versioned' && current < directive.minVersion) {
+          break
+        }
+        const target = directive.key
+        const existing = result[target]
+        // 对象的 `.add` 是**浅合并**（原版 `Rr()`）：站点规则用
+        // `bodyRule.add` 追加 `bodySelector` / `articleSelector`
+        if (isPlainObject(existing) && isPlainObject(value)) {
+          result[target] = { ...existing, ...value }
+          break
+        }
+        const list = Array.isArray(existing) ? (existing as unknown[]) : []
+        const incoming = Array.isArray(value) ? value : [value]
+        result[target] = [...list, ...incoming]
+        break
+      }
+      case 'remove': {
+        if (!CONSUMED_RULE_FIELDS.has(directive.key)) continue
+        const target = directive.key
+        const existing = Array.isArray(result[target]) ? (result[target] as unknown[]) : []
+        const removals = Array.isArray(value) ? value : [value]
+        result[target] = existing.filter((item) => !removals.includes(item))
+        break
+      }
+    }
+  }
+  return result as T
+}
+
+/**
+ * URL / 域名通配匹配。
+ *
+ * 证据：DESIGN §5.3 与原版 `rules` 的模式统计：
+ * - `matches` 侧：主机式 1154 条、URL 式 207 条
+ * - `excludeMatches` 侧：含 scheme 45 条、**无 scheme 但含路径 36 条**、纯主机 4 条
+ *
+ * 判定规则：
+ * - **纯主机名**（不含 `/`）→ 只比主机名，匹配该域的所有路径
+ * - **含路径**（含 `/`，无论有无 scheme）→ 按 URL 模式匹配整串
+ *
+ * 例：`*.wikipedia.org` 匹配 `en.wikipedia.org`，**不匹配** `wikipedia.org` 本身
+ * （`*` 要求至少一段前缀）；`twitter.com/settings*` 匹配 `twitter.com/settings/account`。
+ *
+ * @param pattern 规则里的匹配串（可能是 URL 或域名）
+ * @param url 待测 URL
+ */
+export function matchUrl(pattern: string, url: string): boolean {
+  if (!pattern) return false
+
+  // 纯主机名模式：只比主机名（匹配该域的所有路径）
+  if (!pattern.includes('/')) {
+    return matchHost(pattern, hostOf(url))
+  }
+
+  // URL 模式（含路径，可能无 scheme）：补全 scheme 后按整串匹配
+  const normalized = pattern.includes('://') ? pattern : `https://${pattern}`
+  const regex = safeWildcard(normalized)
+  if (!regex) return false
+  const target = url.includes('://') ? url : `https://${url}`
+  try {
+    return regex.test(
+      target.length > MAX_TEST_TEXT_LENGTH ? target.slice(0, MAX_TEST_TEXT_LENGTH) : target,
+    )
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 主机名通配匹配。
+ *
+ * `*.example.com` 要求至少一段前缀；`example.com` 精确匹配（也匹配子域？——不匹配）。
+ */
+function matchHost(pattern: string, host: string): boolean {
+  if (!host) return false
+  if (pattern.startsWith('*.')) {
+    const suffix = pattern.slice(1) // ".example.com"
+    if (!host.endsWith(suffix)) return false
+    const prefix = host.slice(0, host.length - suffix.length)
+    return prefix.length > 0 && !prefix.includes('.')
+  }
+  return host === pattern
+}
+
+/** 从 URL 取主机名（去掉端口与 www 前缀不处理，保持原样）。 */
+export function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname
+  } catch {
+    const m = /^(?:[a-z]+:\/\/)?([^/:?#]+)/i.exec(url)
+    return m?.[1] ?? ''
+  }
+}
+
+/**
+ * 选出命中当前 URL 的规则（按数组顺序）。
+ *
+ * 证据：DESIGN §5.3 —— 判定顺序：
+ * 1. `matches` 命中 URL/域名 → 进入排除判定
+ * 2. 该规则的 `excludeMatches` 命中 → **跳过该规则**（不应用）
+ * 3. `selectorMatches` 命中页面内元素 → 应用该规则
+ * 4. 多条规则命中 → 按 `rules` 数组**顺序**依次合并，后者覆盖前者
+ *
+ * 注：`excludeMatches` 是**规则自带**的排除（不是全局排除）——
+ * 原版 28 条规则都是 `matches` + `excludeMatches` 配对使用，
+ * 语义是「本规则匹配这些站点，但这些具体 URL 不适用」。
+ *
+ * @param rules 全部规则
+ * @param url 当前页面 URL
+ * @param selectorMatches 命中的页面元素选择器集合
+ */
+export function selectMatchingRules(
+  rules: readonly SiteRule[],
+  url: string,
+  selectorMatches: readonly string[] = [],
+): SiteRule[] {
+  return rules.filter((rule) => {
+    const matches = rule.matches ? toArray(rule.matches) : []
+    const matchedByUrl = matches.some((pattern) => matchUrl(pattern, url))
+
+    if (matchedByUrl) {
+      // 命中 matches 后，再用该规则自带的 excludeMatches 排除
+      const excludes = toArray(rule.excludeMatches)
+      if (excludes.some((pattern) => matchUrl(pattern, url))) return false
+      return true
+    }
+
+    if (rule.selectorMatches) {
+      const selectors = toArray(rule.selectorMatches)
+      if (selectors.some((s) => selectorMatches.includes(s))) return true
+    }
+    return false
+  })
+}
+
+/** 把 `string | string[]` 统一成数组。 */
+export function toArray(value: string | string[] | undefined): string[] {
+  if (value === undefined) return []
+  return Array.isArray(value) ? value : [value]
+}

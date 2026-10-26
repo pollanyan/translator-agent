@@ -1,0 +1,193 @@
+/**
+ * 站点规则测试。
+ *
+ * 对照证据：recovery/original-default-config.json → `rules`
+ * 参见 docs/DESIGN.md §5.2（合并语义）、§5.3（匹配算法）。
+ */
+
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+
+import {
+  matchUrl,
+  mergeRule,
+  parseMergeDirective,
+  selectMatchingRules,
+  toArray,
+  versionToNumber,
+} from '../../src/shared/schema/site-rules.ts'
+
+describe('parseMergeDirective', () => {
+  it('裸键 → plain', () => {
+    assert.deepEqual(parseMergeDirective('paragraphMinTextCount'), {
+      kind: 'plain',
+    })
+  })
+
+  it('.add → add', () => {
+    assert.deepEqual(parseMergeDirective('excludeSelectors.add'), {
+      kind: 'add',
+      key: 'excludeSelectors',
+    })
+  })
+
+  it('.remove → remove', () => {
+    assert.deepEqual(parseMergeDirective('excludeTags.remove'), {
+      kind: 'remove',
+      key: 'excludeTags',
+    })
+  })
+
+  it('.add_v.[版本] → add-versioned', () => {
+    assert.deepEqual(parseMergeDirective('excludeSelectors.add_v.[1.24.1]'), {
+      kind: 'add-versioned',
+      key: 'excludeSelectors',
+      minVersion: 12401,
+    })
+  })
+})
+
+describe('versionToNumber', () => {
+  it('版本号转可比数字', () => {
+    assert.equal(versionToNumber('1.34.3'), 13403)
+    assert.equal(versionToNumber('0.0.1'), 1)
+    assert.equal(versionToNumber('1.24.1'), 12401)
+  })
+})
+
+describe('mergeRule', () => {
+  const base: Record<string, unknown> = {
+    paragraphMinTextCount: 2,
+    excludeSelectors: ['.a'],
+    excludeTags: ['PRE'],
+  }
+
+  it('裸键替换', () => {
+    const result = mergeRule(base, { id: 'x', paragraphMinTextCount: 10 })
+    assert.equal(result.paragraphMinTextCount, 10)
+  })
+
+  it('.add 追加到数组末尾', () => {
+    const result = mergeRule(base, { id: 'x', 'excludeSelectors.add': ['.b'] })
+    assert.deepEqual(result.excludeSelectors, ['.a', '.b'])
+  })
+
+  it('.remove 移除匹配元素', () => {
+    const result = mergeRule(base, { id: 'x', 'excludeTags.remove': ['PRE'] })
+    assert.deepEqual(result.excludeTags, [])
+  })
+
+  it('.remove 移除不存在的元素时无副作用', () => {
+    const result = mergeRule(base, { id: 'x', 'excludeTags.remove': ['OTHER'] })
+    assert.deepEqual(result.excludeTags, ['PRE'])
+  })
+
+  it('.add_v.[版本] 版本达标才追加', () => {
+    const rule = { id: 'x', 'excludeSelectors.add_v.[1.24.1]': ['.c'] }
+    // 当前版本 0.0.1 < 1.24.1 → 不追加
+    const notYet = mergeRule(base, rule, '0.0.1')
+    assert.deepEqual(notYet.excludeSelectors, ['.a'])
+    // 版本达标 → 追加
+    const reached = mergeRule(base, rule, '1.24.1')
+    assert.deepEqual(reached.excludeSelectors, ['.a', '.c'])
+  })
+
+  it('不消费未列入 CONSUMED_RULE_FIELDS 的字段', () => {
+    const result = mergeRule(base, { id: 'x', 'subtitleRule.add': { type: 'webvtt' } })
+    assert.equal(result.subtitleRule, undefined, '排除项字段不参与合并')
+  })
+
+  it('id 字段本身不合并进配置', () => {
+    const result = mergeRule(base, { id: 'my-rule', paragraphMinTextCount: 5 })
+    assert.equal(result.id, undefined)
+  })
+})
+
+describe('matchUrl', () => {
+  it('精确域名匹配', () => {
+    assert.ok(matchUrl('openrouter.ai', 'https://openrouter.ai/api/v1'))
+    assert.ok(!matchUrl('openrouter.ai', 'https://example.com'))
+  })
+
+  it('*. 通配要求至少一段前缀', () => {
+    assert.ok(matchUrl('*.wikipedia.org', 'https://en.wikipedia.org/wiki/X'))
+    assert.ok(!matchUrl('*.wikipedia.org', 'https://wikipedia.org/wiki/X'))
+  })
+
+  it('多级子域不匹配单段通配', () => {
+    assert.ok(!matchUrl('*.wikipedia.org', 'https://a.b.wikipedia.org/wiki/X'))
+  })
+
+  it('URL 模式支持通配', () => {
+    assert.ok(matchUrl('https://*.immersivetranslate.com/*', 'https://api.immersivetranslate.com/x'))
+  })
+
+  it('路径精确匹配', () => {
+    assert.ok(matchUrl('https://example.com/a/b', 'https://example.com/a/b'))
+    assert.ok(!matchUrl('https://example.com/a/b', 'https://example.com/a/c'))
+  })
+})
+
+describe('selectMatchingRules', () => {
+  const rules = [
+    { id: 'r1', matches: '*.wikipedia.org' },
+    { id: 'r2', matches: 'example.com' },
+    // 主机式 excludeMatches：排除整个域（原版 4 条）
+    { id: 'r3', matches: 'example.com', excludeMatches: 'other.com' },
+    // URL 式 excludeMatches：排除具体路径（原版 81 条，如 twitter.com/settings*）
+    { id: 'r4', matches: 'twitter.com', excludeMatches: 'twitter.com/settings*' },
+    { id: 'r5', selectorMatches: '.article' },
+  ]
+
+  it('按 matches 命中', () => {
+    const matched = selectMatchingRules(rules, 'https://en.wikipedia.org/x')
+    assert.deepEqual(matched.map((r) => r.id), ['r1'])
+  })
+
+  it('excludeMatches 是规则自带的排除，命中则跳过该规则', () => {
+    // r2 无 excludeMatches → 仍匹配
+    // r3 的 excludeMatches 是 other.com，与当前 URL 不符 → 仍匹配
+    const matched = selectMatchingRules(rules, 'https://example.com/private')
+    assert.deepEqual(matched.map((r) => r.id), ['r2', 'r3'])
+  })
+
+  it('URL 式 excludeMatches 命中则跳过该规则', () => {
+    const matched = selectMatchingRules(rules, 'https://twitter.com/settings/account')
+    assert.deepEqual(matched.map((r) => r.id), [], 'r4 被自身 exclude 排除')
+  })
+
+  it('同一规则在非排除 URL 上正常命中', () => {
+    const matched = selectMatchingRules(rules, 'https://twitter.com/home')
+    assert.deepEqual(matched.map((r) => r.id), ['r4'])
+  })
+
+  it('selectorMatches 命中', () => {
+    const matched = selectMatchingRules(rules, 'https://unknown.com', ['.article'])
+    assert.deepEqual(matched.map((r) => r.id), ['r5'])
+  })
+
+  it('保持数组顺序', () => {
+    const matched = selectMatchingRules(
+      [
+        { id: 'a', matches: 'x.com' },
+        { id: 'b', matches: 'x.com' },
+      ],
+      'https://x.com',
+    )
+    assert.deepEqual(matched.map((r) => r.id), ['a', 'b'])
+  })
+})
+
+describe('toArray', () => {
+  it('字符串转单元素数组', () => {
+    assert.deepEqual(toArray('a'), ['a'])
+  })
+
+  it('数组原样返回', () => {
+    assert.deepEqual(toArray(['a', 'b']), ['a', 'b'])
+  })
+
+  it('undefined 返回空数组', () => {
+    assert.deepEqual(toArray(undefined), [])
+  })
+})

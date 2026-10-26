@@ -1,0 +1,105 @@
+/**
+ * Bing（Edge）免费翻译引擎。
+ *
+ * 证据：recovery/wakaru-unpack/content_main/k6.js:21,388
+ * ```js
+ * PBe = "https://edge.microsoft.com/translate/translatetext";
+ * // URL 参数：?from=<lang>&to=<lang>&isEnterpriseClient=false
+ * // 请求体：纯文本数组
+ * // 响应：[{ translations: [{ text }] }]，条数必须与请求一致
+ * ```
+ * 参见 docs/DESIGN.md §4.3。
+ */
+
+import { parseBingResponse } from '../../shared/schema/translate-response.ts'
+import {
+  BaseTranslationService,
+  TranslationError,
+  type ServiceConfig,
+  type TranslateRequest,
+  type TranslateResult,
+} from './base.ts'
+
+/** Bing（Edge）翻译端点。 */
+export const BING_API_URL = 'https://edge.microsoft.com/translate/translatetext'
+
+export class BingTranslationService extends BaseTranslationService {
+  private readonly apiUrl: string
+
+  constructor(serviceConfig: ServiceConfig) {
+    super(serviceConfig)
+    this.apiUrl = String(serviceConfig.apiUrl ?? BING_API_URL)
+  }
+
+  /**
+   * 执行翻译。
+   *
+   * 证据：k6.js 的 `translateList`
+   * ```js
+   * let s = new URL(PBe);
+   * if (o && o !== "auto") s.searchParams.set("from", o);
+   * s.searchParams.set("to", a);
+   * s.searchParams.set("isEnterpriseClient", "false");
+   * let l = this.buildRequestBody(text, o, a);
+   * let u = await this.request({ url: s.toString(), headers: this.buildRequestHeaders(),
+   *                              body: JSON.stringify(l), method: "POST", timeout, retry,
+   *                              credentials: "omit", signal });
+   * if (!this.isValidResult(u, text.length)) throw new he("bingInvalidResponse", ...);
+   * return { text: u.map((c) => c.translations[0].text), from, to };
+   * ```
+   */
+  async translateList(request: TranslateRequest): Promise<TranslateResult> {
+    const { text, from, to, signal } = request
+    if (text.length === 0) {
+      return { text: [], from, to }
+    }
+
+    const url = new URL(this.apiUrl)
+    if (from && from !== 'auto') {
+      url.searchParams.set('from', from)
+    }
+    url.searchParams.set('to', to)
+    url.searchParams.set('isEnterpriseClient', 'false')
+
+    let response: Response
+    try {
+      response = await fetch(url.toString(), {
+        method: 'POST',
+        headers: {
+          accept: '*/*',
+          'content-type': 'application/json',
+          ...(this.serviceConfig.headerConfigs ?? {}),
+        },
+        body: JSON.stringify(text),
+        credentials: 'omit',
+        signal,
+      })
+    } catch (error) {
+      if (signal?.aborted) {
+        throw new TranslationError('aborted', '请求已取消')
+      }
+      throw new TranslationError('fetchError', `bing translate NETWORK_ERROR: ${String(error)}`, {
+        retryable: true,
+      })
+    }
+
+    if (!response.ok) {
+      throw new TranslationError('httpError', `bing translate HTTP ${response.status}`, {
+        retryable: response.status >= 500 || response.status === 429,
+        status: response.status,
+      })
+    }
+
+    const payload = await response.json()
+    const translations = parseBingResponse(payload, text.length)
+    if (!translations) {
+      // 条数不匹配或解析失败 —— 原版抛 bingInvalidResponse（不可重试）
+      throw new TranslationError(
+        'bingInvalidResponse',
+        `Microsoft translate returned ${Array.isArray(payload) ? payload.length : 0} results for ${text.length} texts`,
+      )
+    }
+
+    return { text: translations, from, to }
+  }
+}

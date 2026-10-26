@@ -1,0 +1,63 @@
+{
+  "manifest_version": 3,
+  "name": "网页翻译（translator-agent）",
+  "version": "0.0.1",
+  "description": "双语沉浸式网页翻译扩展",
+
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "网页翻译"
+  },
+
+  "background": {
+    "service_worker": "background.js"
+  },
+
+  "options_page": "options.html",
+
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "contextMenus",
+    "commands"
+  ],
+
+  "host_permissions": ["<all_urls>"],
+
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>", "file:///*", "*://*/*"],
+      "js": ["content.js"],
+      "all_frames": true,
+      "run_at": "document_start",
+      "match_about_blank": true
+    }
+  ],
+
+  "commands": {
+    "toggleTranslatePage": {
+      "description": "翻译整页",
+      "suggested_key": { "default": "Alt+A" }
+    },
+    "toggleTranslateTheWholePage": {
+      "description": "翻译整页（另一入口）",
+      "suggested_key": { "default": "Alt+W" }
+    },
+    "toggleOnlyTransation": {
+      "description": "切换仅译文模式",
+      "suggested_key": { "default": "Alt+D" }
+    },
+    "toggleTranslateToThePageEndImmediately": {
+      "description": "立即翻译到页尾",
+      "suggested_key": { "default": "Alt+E" }
+    },
+    "toggleTranslateTheMainPage": {
+      "description": "翻译主框架内容"
+    }
+  },
+
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}

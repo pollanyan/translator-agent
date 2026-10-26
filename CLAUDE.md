@@ -8,11 +8,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 目标：复刻 Immersive Translate **v1.34.3** 的**可观察行为、代码逻辑与配置**，但代码是**全新实现**（不搬运原插件的构建产物与源码文本）。
 
-**当前处于设计阶段**：仓库还没有 `src/`、`scripts/`、`tests/`。规格全在 `docs/`。
+**当前处于实现阶段（第一版）**：`src/`、`scripts/`、`tests/` 已就位，`npm run check` 全绿。
+规格全在 `docs/`；实现严格按 `docs/DESIGN.md` 走，每个行为点回引其中的证据指针。
 
 ## 开工前必读
 
-先读 `docs/SPEC.md`（需求与验收，顶部有「三条不可协商的前提」）和 `docs/DESIGN.md`（具体规格骨架，标 `🔶待填` / `🔵还原目标`）。
+先读 `docs/SPEC.md`（需求与验收，顶部有「三条不可协商的前提」）和 `docs/DESIGN.md`（具体规格）。
 
 三条铁律：
 
@@ -24,20 +25,21 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 命令
 
-`package.json` 的 scripts 已就位，但 `scripts/build.mjs` **尚未创建**，所以 `npm run build` 现在会失败：
-
 | 命令 | 作用 | 现状 |
 | --- | --- | --- |
-| `npm run typecheck` | `tsc --noEmit`，DOM 上下文 | 可用，但需先有 `src/` |
-| `npm run typecheck:worker` | Service Worker 上下文类型检查 | 同上 |
-| `npm test` | `node --test "tests/**/*.test.ts"` | 需先有 `tests/` |
-| `npm run coverage` | 带覆盖率的单测 | 同上 |
-| `npm run build` / `npm run watch` | esbuild 打包到 `dist/` | **脚本未创建** |
+| `npm run build` / `npm run watch` | esbuild 打包到 `dist/` | ✅ |
+| `npm run typecheck` | `tsc --noEmit`，DOM 上下文 | ✅ |
+| `npm run typecheck:worker` | Service Worker 上下文类型检查 | ✅ |
+| `npm test` | `node --test "tests/**/*.test.ts"` | ✅ 86 个用例 |
+| `npm run coverage` | 带覆盖率的单测 | ✅ |
+| `npm run verify:config` | 配置保真度校验（对照原版 config） | ✅ |
+| `npm run security:scan` | semgrep 安全扫描 | ✅ 零告警 |
+| `npm run check` | typecheck + worker + test + verify:config | ✅ |
 
 单文件与单用例：
 
 ```bash
-node --test tests/content/segmenter.test.ts
+node --test tests/content/renderer.test.ts
 node --test --test-name-pattern="段落门槛" "tests/**/*.test.ts"
 ```
 
@@ -81,13 +83,20 @@ MV3 硬约束：content script 与 service worker 必须产出为**单文件、�
 
 ## recovery/ —— 逆向证据
 
-- 现有内容基于 **v1.33.3**（sha256 与证据指针见 `recovery/README.md`）
-- SPEC §2 要求**重跑 v1.34.3 的解包**；**重跑前先把现有内容备份到 `recovery-v1.33.3/`**——否则差异比对的唯一基准会被覆盖
-- `recovery/original-services-index.json` —— 102 个服务的注册表索引（`limit` / `concurrencyLimit` / `enableRichTranslate` / `maxTextGroupLengthPerRequest` 等字段名以它为准）
-- `recovery/original-default-config.json` / `.content.json` —— 原版完整配置（服务定义、主题、站点规则、提示词）
+- 现有内容基于 **v1.34.3**（**2026-10-25 已重跑完成**，脚本见 `tools/reverse/`）
+- `recovery-v1.33.3/` —— v1.33.3 的完整基线（**含解包层**，差异比对的唯一基准；勿删）
+- `recovery/wakaru-unpack/<bundle>/` —— strict 解包（ESM 模块树）；`-entry-auto/` 是 strict 遗留 `entry.js` 的再拆分
+- `recovery/original-services-index.json` —— **103** 个服务的注册表索引（`limit` / `concurrencyLimit` / `enableRichTranslate` / `maxTextGroupLengthPerRequest` 等字段名以它为准）
+- `recovery/original-default-config.json` / `.content.json` —— 原版完整配置（服务定义、主题、**797 条站点规则**、提示词）
 - `recovery/deobfuscated/content_main/` —— 关键服务模块的可读副本
 - `recovery/semantic-notes/` —— 符号 → 语义映射表（端点、协议、提示词）
 - `recovery/key-modules-scan.json` —— 关键字 → 模块文件 的反向索引（由功能找源码）
+
+**关键证据定位**（实现时按此找证据，见 `recovery/README.md` 的完整索引）：
+DOM 类名常量 `content_main/Se.js:297-309`；服务基类 `content_main/qn.js:64-250`；
+Google 协议 `content_main/EP.js:487`；Bing 协议 `content_main/k6.js:21,388`；
+段落 inline/block 判定 `content_main-entry-auto/chunk_kce.js:120`；
+译文 DOM 构造 `content_main-entry-auto/chunk_MN.js`。
 
 ## 禁区
 

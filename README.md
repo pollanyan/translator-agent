@@ -1,0 +1,133 @@
+# translator-agent
+
+双语沉浸式网页翻译扩展（Chromium / Edge，Manifest V3）。
+
+基于对 **Immersive Translate v1.34.3** 的逆向行为分析**重新实现**——
+复刻其可观察行为、代码逻辑与配置，不搬运原插件的构建产物与源码文本。
+
+- 规格：[`docs/SPEC.md`](docs/SPEC.md)（要求与验收）
+- 设计：[`docs/DESIGN.md`](docs/DESIGN.md)（具体规格）
+- 逆向证据：[`recovery/`](recovery/)（v1.34.3 解包产物）
+
+---
+
+## 环境要求
+
+| 项 | 版本 |
+|---|---|
+| Node | **24.21**（原生类型剥离，`.ts` 测试可直接 `node --test` 运行） |
+| 浏览器 | Edge ≥ 120（开发主用）／ Chrome ≥ 120（收尾一起验） |
+| 逆向解包 | `wakaru` 1.14.0（已全局安装） |
+
+> **不要引入 ts-node / ts-jest** —— Node 24 自带类型剥离。
+
+---
+
+## 命令
+
+```bash
+npm i --registry=https://registry.npmmirror.com   # 装依赖（国内镜像）
+```
+
+| 命令 | 作用 |
+|---|---|
+| `npm run build` | esbuild 打包到 `dist/` |
+| `npm run watch` | 打包 + watch |
+| `npm run typecheck` | `tsc --noEmit`（DOM 上下文） |
+| `npm run typecheck:worker` | `tsc --noEmit`（Service Worker 上下文） |
+| `npm test` | `node --test "tests/**/*.test.ts"` |
+| `npm run coverage` | 带覆盖率的单测 |
+| `npm run verify:config` | **配置保真度校验**（对照原版 `default_config.json`） |
+| `npm run security:scan` | **semgrep 安全扫描** |
+| `npm run check` | typecheck + typecheck:worker + test + verify:config |
+| `npm run clean` | 清理 `dist/` |
+
+单文件与单用例：
+
+```bash
+node --test tests/content/renderer.test.ts
+node --test --test-name-pattern="段落门槛" "tests/**/*.test.ts"
+```
+
+---
+
+## 在浏览器中加载
+
+1. `npm run build` → 产出 `dist/`
+2. Edge 打开 `edge://extensions`
+3. 开启「开发人员模式」
+4. 「加载解压缩的扩展」→ 选择 `dist/` 目录
+
+无头验证：
+
+```bash
+xvfb-run -a /usr/bin/microsoft-edge --load-extension=dist ...
+```
+
+---
+
+## 架构
+
+```
+src/
+  shared/       跨上下文共享
+    schema/     zod schema（配置的单一事实来源）
+    protocol/   消息协议（§11）
+    providers/  提供商目录数据（无 zod，供 UI 直接引用）
+    constants.ts / lang.ts / text.ts / url.ts / safe-regex.ts
+  background/   Service Worker：翻译请求、调度、限流、降级、配置持久化
+    services/   服务基类 + Google / Bing / DeepL / OpenAI / Claude / Gemini
+  content/      内容脚本：DOM 扫描、段落切分、译文 DOM 构造
+  ui/popup/     工具栏弹窗
+  ui/options/   设置页（含 AI 引擎配置界面）
+  styles/       注入样式
+```
+
+依赖单向，禁止环。`src/background` 只依赖 `src/shared`。
+
+**双 tsconfig** —— DOM 与 WebWorker 的 lib 不能放进同一个 program：
+
+- `tsconfig.json` → lib `ES2022 + DOM + DOM.Iterable`，types `chrome + node`
+- `tsconfig.worker.json` → lib `ES2022 + WebWorker`，types `chrome`
+
+> **import 扩展名**：Node 24 的类型剥离要求相对导入带 **`.ts`** 后缀
+> （如 `import { x } from './base.ts'`），故 tsconfig 开了 `allowImportingTsExtensions`。
+> 这与 esbuild 兼容。
+
+---
+
+## 证据指针
+
+实现严格以 `recovery/` 下的 v1.34.3 逆向证据为准，代码注释标注证据位置。常用入口：
+
+| 主题 | 文件 |
+|---|---|
+| DOM 类名常量表 | `recovery/wakaru-unpack/content_main/Se.js:195-320` |
+| 译文 DOM 构造逻辑 | `recovery/wakaru-unpack/content_main-entry-auto/chunk_MN.js` |
+| 服务基类（限流/并发/重试） | `recovery/wakaru-unpack/content_main/qn.js:64-250` |
+| Google 协议 | `recovery/wakaru-unpack/content_main/EP.js:487` |
+| Bing 协议 | `recovery/wakaru-unpack/content_main/k6.js:21,388` |
+| 段落 inline/block 判定 | `recovery/wakaru-unpack/content_main-entry-auto/chunk_kce.js:120` |
+| 消息封装 | `recovery/wakaru-unpack/content_main/gK_2.js`（`Me` / `xPe`） |
+
+---
+
+## 复刻口径
+
+当前处于**复刻期**（SPEC §3.3）：只允许修可复现的 BUG，且须逐条登记。
+
+差异全部登记在 [`docs/ALIGNMENT-ORIGINAL.md`](docs/ALIGNMENT-ORIGINAL.md)：
+- §2 有意差异（9 条）
+- §2.1 已知外部差异（3 条，原版配置 vs 厂商现状）
+- §3 原插件 BUG 修复（当前为空）
+
+版本间差异见 [`docs/DELTA-1.33.3-to-1.34.3.md`](docs/DELTA-1.33.3-to-1.34.3.md)。
+对比测试规范见 [`docs/COMPARISON.md`](docs/COMPARISON.md)。
+
+---
+
+## 禁区
+
+- 不得复用 `translator-agent-backup2/src/`——上一版边复刻边改造，BUG 太多而放弃
+- 不得搬运原插件的构建产物、混淆源码文本、品牌名、图标、`_locales` 会员文案
+- 配置复刻 = **我们支持的字段逐字段对齐**（映射表见 DESIGN §10.1），不是整体搬运 `default_config.json`

@@ -1,0 +1,205 @@
+/**
+ * AI 通用设置 schema。
+ *
+ * 证据：recovery/original-default-config.json → `translationServices.ai`
+ * 参见 docs/DESIGN.md §4.5、SPEC §4.5。
+ *
+ * **提示词原文逐字保留**（SPEC §4.5 / §4.6）——
+ * 配置保真度校验脚本会做字节级比对。
+ */
+
+import { z } from 'zod'
+
+/**
+ * 原版 `ai.systemPrompt` 原文。
+ * 证据：default_config.json → translationServices.ai.systemPrompt
+ */
+export const AI_SYSTEM_PROMPT = `You are a professional {{to}} native translator who needs to fluently translate text into {{to}}.
+
+## Translation Rules
+1. Output only the translated content, without explanations or additional content (such as "Here's the translation:" or "Translation as follows:")
+2. The returned translation must maintain exactly the same number of paragraphs and format as the original text
+3. If the text contains HTML tags, consider where the tags should be placed in the translation while maintaining fluency
+4. For content that should not be translated (such as proper nouns, code, etc.), keep the original text.
+5. If input contains %%, use %% in your output, if input has no %%, don't use %% in your output{{title_prompt}}{{summary_prompt}}{{terms_prompt}}
+
+## OUTPUT FORMAT:
+- **Single paragraph input** → Output translation directly (no separators, no extra text)
+- **Multi-paragraph input** → Use %% as paragraph separator between translations
+
+## Examples
+### Multi-paragraph Input:
+Paragraph A
+
+%%
+
+Paragraph B
+
+%%
+
+Paragraph C
+
+%%
+
+Paragraph D
+
+### Multi-paragraph Output:
+Translation A
+
+%%
+
+Translation B
+
+%%
+
+Translation C
+
+%%
+
+Translation D
+
+### Single paragraph Input:
+Single paragraph content
+
+### Single paragraph Output:
+Direct translation without separators
+
+{{imt_style_guide}}`
+
+/**
+ * 原版 `ai.multipleSystemPrompt` 原文。
+ */
+export const AI_MULTIPLE_SYSTEM_PROMPT = `You are a professional {{to}} native translator who needs to fluently translate text into {{to}}.
+
+## Translation Rules
+1. Output only the translated content, without explanations or additional content (such as "Here's the translation:" or "Translation as follows:")
+2. The returned translation must maintain exactly the same number of paragraphs and format as the original text
+3. If the text contains HTML tags, consider where the tags should be placed in the translation while maintaining fluency
+4. For content that should not be translated (such as proper nouns, code, etc.), keep the original text{{title_prompt}}{{summary_prompt}}{{terms_prompt}}
+
+## Input-Output Format Examples
+
+### Input Example:
+Paragraph A
+
+%%
+
+Paragraph B
+
+%%
+
+Paragraph C
+
+%%
+
+Paragraph D
+
+### Output Example:
+Translation A
+
+%%
+
+Translation B
+
+%%
+
+Translation C
+
+%%
+
+Translation D
+
+{{imt_style_guide}}`
+
+/** 原版 `ai.prompt` 原文。 */
+export const AI_PROMPT = 'Translate to {{to}} (output translation only):\n\n{{text}}'
+
+/** 原版 `ai.multiplePrompt` 原文。 */
+export const AI_MULTIPLE_PROMPT = 'Translate to {{to}}:\n\n{{text}}'
+
+/** 原版 `ai.subtitlePrompt` 原文。 */
+export const AI_SUBTITLE_PROMPT = 'Translate to {{to}}:\n\n{{text}}'
+
+/**
+ * AI 批量翻译通用设置。
+ *
+ * 对应原版 `translationServices.ai.aiBatch`（mode 出厂为 `custom`，
+ * `recommended` 由 AB 灰度注入——见 ALIGNMENT-ORIGINAL D-002）。
+ */
+export const aiBatchSettingsSchema = z.looseObject({
+  /**
+   * 批量模式。
+   * - `custom`：每批段数取服务级 `maxTextGroupLengthPerRequest`（AI 服务为 4）
+   * - `recommended`：取 `itemsPerRequest`，上限 `itemsPerRequestLimit`=32，
+   *   单请求上限 = 批段数 × `textLengthPerItem`
+   */
+  mode: z.enum(['custom', 'recommended']).default('custom'),
+  /** 每批条数（仅 recommended 生效）。原版出厂 8。 */
+  itemsPerRequest: z.number().int().min(1).max(32).default(8),
+  /** 字幕每批条数（仅 recommended 生效）。原版出厂 8。 */
+  itemsPerRequestForSubtitle: z.number().int().min(1).max(32).default(8),
+  /** 每批条数上限（仅 recommended 生效）。原版 32。 */
+  itemsPerRequestLimit: z.number().int().min(1).max(32).default(32),
+  /** 单条文本长度（仅 recommended 用于算单请求上限）。原版 200。 */
+  textLengthPerItem: z.number().int().min(1).default(200),
+  /** 缺内容的恢复策略。原版 `budgeted_fallback`。 */
+  recoveryPolicy: z.enum(['none', 'budgeted_fallback']).default('budgeted_fallback'),
+  /** 恢复请求的最大次数。原版 2。 */
+  maxRecoveryNodeRequests: z.number().int().min(0).default(2),
+})
+
+export type AiBatchSettings = z.infer<typeof aiBatchSettingsSchema>
+
+/**
+ * AI 通用设置。
+ *
+ * 对应 SPEC §4.5 的「原插件翻译服务补充项」。
+ */
+export const aiCommonSettingsSchema = z.looseObject({
+  /** 是否启用 AI 智能上下文（原版 `enableAIContext`，会员功能，本项目不设门槛）。 */
+  enableAiContext: z.boolean().default(false),
+  /** AI 专家（提示词预设）id。原版 `assistantId`，出厂 `common`。 */
+  assistantId: z.string().default('common'),
+  /** 每秒最大请求数。原版 `limit`；基类默认 `{limit:7, interval:1250}`。 */
+  limit: z.number().positive().default(7),
+  /** 限流间隔（毫秒）。原版 `interval`。 */
+  interval: z.number().int().positive().default(1250),
+  /** 是否启用富文本翻译。原版 `enableRichTranslate`。 */
+  enableRichTranslate: z.boolean().default(false),
+  /** AI 批量翻译模式。 */
+  aiBatch: aiBatchSettingsSchema.prefault({}),
+  /** 系统提示词（逐字保留原版原文）。 */
+  systemPrompt: z.string().default(AI_SYSTEM_PROMPT),
+  /** 多段系统提示词（逐字保留原版原文）。 */
+  multipleSystemPrompt: z.string().default(AI_MULTIPLE_SYSTEM_PROMPT),
+  /** 用户提示词。 */
+  userPrompt: z.string().default(AI_PROMPT),
+  /** 多段用户提示词。 */
+  multipleUserPrompt: z.string().default(AI_MULTIPLE_PROMPT),
+  /** 字幕提示词。 */
+  subtitlePrompt: z.string().default(AI_SUBTITLE_PROMPT),
+  /** 每批最大段落数（UI 上限 1–32，默认 8；仅 recommended 模式生效）。 */
+  maxTextGroupLengthPerRequest: z.number().int().min(1).max(32).default(8),
+  /** 拒答过滤正则（原版 `ignoreResRegexs`）。 */
+  ignoreResRegexs: z.array(z.string()).default([]),
+})
+
+export type AiCommonSettings = z.infer<typeof aiCommonSettingsSchema>
+
+/**
+ * 原版 `openai.ignoreResRegexs` 样例（拒答过滤）。
+ *
+ * 证据：default_config.json → translationServices.openai.ignoreResRegexs
+ */
+export const DEFAULT_IGNORE_RES_REGEXS: readonly string[] = Object.freeze([
+  '^抱歉.*要求',
+  '^抱歉.*请求',
+  '^抱歉.*翻译',
+  '^很抱歉.*翻译',
+  '^我很抱歉.*翻译',
+  '^对不起，我无法直接翻译',
+  '^抱歉.*我无法',
+  "^I'm sorry, but I cannot",
+  "^I'm sorry, but I cannot provide",
+  "^I'm sorry, I can't assist with that.",
+])

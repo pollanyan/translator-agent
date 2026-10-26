@@ -1,6 +1,6 @@
 {
  "source": "default_config.json",
- "total": 102,
+ "total": 103,
  "services": [
   {
    "id": "volcAlpha",
@@ -175,7 +175,7 @@
    "id": "deepl",
    "extends": null,
    "group": null,
-   "defaultVisible": true,
+   "defaultVisible": false,
    "maxTextGroupLengthPerRequest": 50,
    "requestTimeout": 30000,
    "limit": 10,
@@ -292,20 +292,20 @@
    "id": "gemini",
    "extends": "ai",
    "group": null,
-   "defaultVisible": true,
+   "defaultVisible": false,
    "maxTextGroupLengthPerRequest": 4,
    "requestTimeout": 101000,
    "limit": 0.2,
    "concurrencyLimit": null,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
    "id": "claude",
    "extends": "ai",
    "group": null,
-   "defaultVisible": true,
+   "defaultVisible": false,
    "maxTextGroupLengthPerRequest": 4,
    "requestTimeout": 101000,
    "limit": 0.3,
@@ -318,13 +318,13 @@
    "id": "openai",
    "extends": "ai",
    "group": null,
-   "defaultVisible": true,
+   "defaultVisible": false,
    "maxTextGroupLengthPerRequest": 4,
    "requestTimeout": 101000,
    "limit": null,
    "concurrencyLimit": null,
    "enableRichTranslate": true,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
@@ -448,7 +448,7 @@
    "id": "deepseek",
    "extends": "ai",
    "group": null,
-   "defaultVisible": true,
+   "defaultVisible": false,
    "maxTextGroupLengthPerRequest": 4,
    "requestTimeout": 200000,
    "limit": 10,
@@ -575,6 +575,19 @@
    "provider": "custom"
   },
   {
+   "id": "mimo",
+   "extends": "ai",
+   "group": null,
+   "defaultVisible": false,
+   "maxTextGroupLengthPerRequest": 4,
+   "requestTimeout": null,
+   "limit": 4,
+   "concurrencyLimit": null,
+   "enableRichTranslate": true,
+   "defaultEndpoint": null,
+   "provider": "custom"
+  },
+  {
    "id": "plamo",
    "extends": "ai",
    "group": null,
@@ -675,7 +688,7 @@
    "limit": 10,
    "concurrencyLimit": null,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
@@ -688,7 +701,7 @@
    "limit": null,
    "concurrencyLimit": 100,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
@@ -714,7 +727,7 @@
    "limit": null,
    "concurrencyLimit": 50,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
@@ -786,7 +799,7 @@
    "id": "babel-lite-free.add_v.[1.23.9]",
    "extends": null,
    "group": null,
-   "defaultVisible": true,
+   "defaultVisible": false,
    "maxTextGroupLengthPerRequest": null,
    "requestTimeout": null,
    "limit": null,
@@ -916,39 +929,39 @@
    "id": "openai-pro",
    "extends": "openai",
    "group": "pro",
-   "defaultVisible": true,
+   "defaultVisible": false,
    "maxTextGroupLengthPerRequest": null,
    "requestTimeout": null,
    "limit": 20,
    "concurrencyLimit": 50,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
    "id": "claude-pro",
    "extends": "claude",
    "group": "pro",
-   "defaultVisible": true,
+   "defaultVisible": false,
    "maxTextGroupLengthPerRequest": null,
    "requestTimeout": null,
    "limit": 20,
    "concurrencyLimit": 50,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
    "id": "deepseek-pro",
    "extends": "deepseek",
    "group": "pro",
-   "defaultVisible": true,
+   "defaultVisible": false,
    "maxTextGroupLengthPerRequest": null,
    "requestTimeout": null,
    "limit": 20,
    "concurrencyLimit": 100,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
@@ -961,7 +974,7 @@
    "limit": 10,
    "concurrencyLimit": 20,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
@@ -981,13 +994,13 @@
    "id": "gemini-pro",
    "extends": "gemini",
    "group": "pro",
-   "defaultVisible": true,
+   "defaultVisible": false,
    "maxTextGroupLengthPerRequest": null,
    "requestTimeout": null,
    "limit": 20,
    "concurrencyLimit": 30,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
@@ -1000,7 +1013,7 @@
    "limit": 10,
    "concurrencyLimit": 50,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
@@ -1039,7 +1052,7 @@
    "limit": 30,
    "concurrencyLimit": 50,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
@@ -1065,7 +1078,7 @@
    "limit": 50,
    "concurrencyLimit": 50,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
@@ -1078,7 +1091,7 @@
    "limit": 20,
    "concurrencyLimit": 50,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
@@ -1104,7 +1117,7 @@
    "limit": 20,
    "concurrencyLimit": 50,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
@@ -1124,13 +1137,13 @@
    "id": "deepl-pro",
    "extends": "deepl",
    "group": "pro",
-   "defaultVisible": true,
+   "defaultVisible": false,
    "maxTextGroupLengthPerRequest": null,
    "requestTimeout": null,
    "limit": 8,
    "concurrencyLimit": 50,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
@@ -1143,7 +1156,7 @@
    "limit": 10,
    "concurrencyLimit": 20,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
@@ -1163,39 +1176,39 @@
    "id": "openai-max",
    "extends": "openai",
    "group": "max",
-   "defaultVisible": true,
+   "defaultVisible": false,
    "maxTextGroupLengthPerRequest": null,
    "requestTimeout": null,
    "limit": 10,
    "concurrencyLimit": 50,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
    "id": "claude-max",
    "extends": "claude",
    "group": "max",
-   "defaultVisible": true,
+   "defaultVisible": false,
    "maxTextGroupLengthPerRequest": null,
    "requestTimeout": null,
    "limit": 6,
    "concurrencyLimit": 50,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
    "id": "gemini-max",
    "extends": "gemini",
    "group": "max",
-   "defaultVisible": true,
+   "defaultVisible": false,
    "maxTextGroupLengthPerRequest": null,
    "requestTimeout": null,
    "limit": 10,
    "concurrencyLimit": 10,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
@@ -1208,7 +1221,7 @@
    "limit": 5,
    "concurrencyLimit": 50,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
@@ -1234,7 +1247,7 @@
    "limit": 10,
    "concurrencyLimit": 50,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
@@ -1260,7 +1273,7 @@
    "limit": null,
    "concurrencyLimit": 50,
    "enableRichTranslate": false,
-   "defaultEndpoint": "immersivetranslate-pro",
+   "defaultEndpoint": null,
    "provider": "pro"
   },
   {
