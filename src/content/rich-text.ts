@@ -162,7 +162,10 @@ export function buildRichText(options: {
     text += formatPlaceholder(delimiters, id)
   }
 
-  return { text: escapeForEngine(text), variables }
+  // 文本形态**不做** HTML 实体转义：原版的转义发生在 HTML 形态
+  // （`Fre()` 作用于 html 字段），文本形态（`t1()`）的文本是原样发出的。
+  // 若在这里转义，引擎会把 `%26%26` 当普通文本翻译，译文反而变差。
+  return { text, variables }
 }
 
 /**
