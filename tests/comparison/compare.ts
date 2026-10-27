@@ -54,7 +54,11 @@ export function toSideParagraphs(
     return result.visible.map((block) => ({
       key: block.path,
       translationText: block.text,
-      sourceText: sourceLookup?.get(block.path) ?? '',
+      // 源文本先按 path 查，查不到再按**序号**查（`#index`）：
+      // 仅译文模式下两侧的 DOM 路径可能因为动态内容（cookie 弹窗、
+      // 导航菜单）而错位，但可见块的**文档顺序**是一致的 ——
+      // 没有序号回退，整页会被判成 100% 漏译/多译。
+      sourceText: sourceLookup?.get(block.path) ?? sourceLookup?.get(`#${block.index}`) ?? '',
       wrapperPath: block.path,
       kind: 'block' as const,
     }))

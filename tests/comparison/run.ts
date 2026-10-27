@@ -132,7 +132,12 @@ async function compareCombo(
     const dualPath = resultPath(browser, page.id, DUAL_COMBO[combo.engine], 'ours')
     if (existsSync(dualPath)) {
       const dual = JSON.parse(await readFile(dualPath, 'utf8')) as CollectResult
-      sourceLookup = new Map(dual.visible.map((block) => [block.path, block.text]))
+      // 两种键：path（精确）与 `#序号`（DOM 路径错位时的回退）
+      sourceLookup = new Map<string, string>()
+      for (const block of dual.visible) {
+        sourceLookup.set(block.path, block.text)
+        sourceLookup.set(`#${block.index}`, block.text)
+      }
     }
   }
 
