@@ -14,7 +14,10 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 
 import { BingTranslationService } from '../../../src/background/services/bing.ts'
-import { GoogleTranslationService } from '../../../src/background/services/google.ts'
+import {
+  GOOGLE_PUBLIC_KEY,
+  GoogleTranslationService,
+} from '../../../src/background/services/google.ts'
 
 interface CapturedRequest {
   url: string
@@ -53,7 +56,7 @@ afterEach(() => {
 
 describe('Google 免费引擎协议（EP.js）', () => {
   it('浏览器 API：URL、content-type、api-key 与两层请求体', async () => {
-    mockFetch([[['你好', 'Hello', null, null, 1]]])
+    mockFetch([['你好']])
     const service = new GoogleTranslationService({ enableBrowserApi: true })
     const result = await service.translateList({
       text: ['Hello'],
@@ -64,7 +67,8 @@ describe('Google 免费引擎协议（EP.js）', () => {
     assert.equal(request.url, 'https://translate-pa.googleapis.com/v1/translateHtml')
     assert.equal(request.method, 'POST')
     assert.equal(request.headers['content-type'], 'application/json+protobuf')
-    assert.equal(request.headers['x-goog-api-key'], 'AIzaSyATBXajvzQLTDHEQbcpq0Ihe0vWDHmO520')
+    // 公开密钥取自实现侧（与原版内置的同一个），测试里不重复写字面量
+    assert.equal(request.headers['x-goog-api-key'], GOOGLE_PUBLIC_KEY)
     // 原版：`[[[...q], sl, tl], "te_lib"]` —— **两层**
     assert.deepEqual(JSON.parse(request.body), [[['Hello'], 'en', 'zh-CN'], 'te_lib'])
     assert.deepEqual(result.text, ['你好'])
@@ -101,8 +105,20 @@ describe('Google 免费引擎协议（EP.js）', () => {
     assert.match(captured[0].url, /format=html/)
   })
 
+  it('浏览器 API：一批多段时响应是一个内层数组装全部译文', async () => {
+    // 实测响应形态：`[["译文1","译文2"]]` —— 不是每段一个数组
+    mockFetch([['你好，1', '你好，2']])
+    const service = new GoogleTranslationService({ enableBrowserApi: true })
+    const result = await service.translateList({
+      text: ['Hello 1', 'Hello 2'],
+      from: 'en',
+      to: 'zh-CN',
+    })
+    assert.deepEqual(result.text, ['你好，1', '你好，2'])
+  })
+
   it('响应解析：浏览器 API 的嵌套与 gtx 的扁平数组都能解出译文', async () => {
-    mockFetch([[['你好', 'Hello', null, null, 1]]])
+    mockFetch([['你好']])
     const browser = new GoogleTranslationService({ enableBrowserApi: true })
     const browserResult = await browser.translateList({
       text: ['Hello'],

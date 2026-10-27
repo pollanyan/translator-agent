@@ -78,9 +78,10 @@ export function parseGoogleResponse(payload: unknown): string[] | null {
   //   随后 `s.data.map(u => Array.isArray(u) ? u[0] : u)`
   const raw = Array.isArray(parsed.data) ? parsed.data : parsed.data.data
   if (!raw || raw.length === 0) return null
-  const first = raw[0] as unknown[]
-  // 浏览器 API 的响应比 gtx 多一层：[[[译文,原文,…],…],…] → 取第一层
-  const data = Array.isArray(first) && Array.isArray(first[0]) ? first : raw
+  // 原版 `EP.js`：`if (Array.isArray(o) && Array.isArray(o[0])) a = o[0]; else a = o`
+  //   浏览器 API 的响应是 [[译文1,译文2,…]]（**一个**内层数组装全部译文）→ 剥掉最外层
+  //   gtx 端点的响应是 ["译文1","译文2",…]（扁平）→ 不剥
+  const data = Array.isArray(raw[0]) ? (raw[0] as unknown[]) : raw
   const texts = data.map((row) => {
     const value = Array.isArray(row) ? row[0] : row
     return typeof value === 'string' ? value : ''

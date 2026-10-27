@@ -16,6 +16,7 @@ import {
 } from './renderer.ts'
 import { isRtl } from '../shared/lang.ts'
 import { scanParagraphs, type Paragraph } from './scanner.ts'
+import { resolveSourceLanguage } from './source-language.ts'
 
 /** 当前页面状态。 */
 interface PageState {
@@ -185,7 +186,6 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
   state.errorCount = 0
 
   const to = payload.to ?? settings.targetLanguage
-  const from = payload.from ?? settings.sourceLanguage
   applyState(settings.translationMode, settings.translationPosition)
 
   // 扫描段落
@@ -220,6 +220,9 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
     if (controller.signal.aborted) return
     const batch = paragraphs.slice(i, i + batchSize)
     const texts = batch.map((p) => p.text)
+
+    // 源语言（DESIGN §3.3）：用户指定 → 页面声明 → 客户端本地检测 → 兜底
+    const from = payload.from ?? (await resolveSourceLanguage(texts, settings))
 
     const translations = await requestTranslation(texts, from, to)
     if (!translations) {
