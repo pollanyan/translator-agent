@@ -47,6 +47,7 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   'selectorMatches',
   'selectors',
   'additionalSelectors',
+  'additionalSelectors',
   'excludeSelectors',
   'additionalExcludeSelectors',
   'excludeTags',

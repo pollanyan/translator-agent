@@ -198,6 +198,7 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
     blockMinTextCount: rule.blockMinTextCount,
     paragraphMinTextCount: rule.paragraphMinTextCount,
     paragraphMinWordCount: rule.paragraphMinWordCount,
+    selectors: rule.selectors,
     excludeSelectors: rule.excludeSelectors,
     stayOriginalSelectors: rule.stayOriginalSelectors,
     extraInlineSelectors: rule.extraInlineSelectors,

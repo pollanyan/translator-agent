@@ -106,6 +106,15 @@ export function meetsParagraphThreshold(
 export interface ScanOptions extends ParagraphThresholds {
   /** 要扫描的根节点。 */
   root: Element
+  /**
+   * 正文白名单（原版 `rule.selectors`）。
+   *
+   * 证据：recovery/wakaru-unpack/content_main/entry.js:17250-17258、16746-16752
+   *   规则里有 selectors 时，**只有命中它们（或其后代）的元素才翻译**；
+   *   命中方式 `Zh()`：元素本身匹配 `s`，或其后代匹配 `s *`。
+   *   同时白名单**优先于排除项**（`A9()`：命中排除但命中白名单 → 不排除）。
+   */
+  selectors?: string[]
   /** 排除选择器（命中的子树跳过）。 */
   excludeSelectors?: string[]
   /** 保留原文选择器（命中的子树不翻译）。 */
@@ -218,6 +227,7 @@ export function findTranslationRoot(doc: Document, bodyRule: BodyRule | undefine
 export function scanParagraphs(options: ScanOptions): ScanResult {
   const {
     root,
+    selectors = [],
     excludeSelectors = [],
     stayOriginalSelectors = [],
     extraInlineSelectors = [],
@@ -232,6 +242,18 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
   const paragraphs: Paragraph[] = []
   const matchedSelectors: string[] = []
 
+  // 正文白名单（原版 `rule.selectors`）：有白名单时只扫命中范围
+  //
+  // 遍历起点只取**选择器本身**的匹配元素；原版的 `Zh()` 还会用 `s *`
+  // 匹配后代，但那是「判断某节点是否在白名单内」用的（排除项优先级），
+  // 若把它也当遍历起点，子树会被走两遍、同一段文本重复发送。
+  const whiteList: string[] = selectors
+  const whiteRoots: Element[] = whiteList.length
+    ? [...new Set(whiteList.flatMap((selector) => collectMatched(root, [selector])))]
+    : []
+  /** 节点是否落在白名单范围内（原版 `Zh()`：命中 `s` 或 `s *`）。 */
+  const inWhiteList = (element: Element): boolean =>
+    whiteRoots.some((entry) => entry === element || entry.contains(element))
   const excludedRoots = collectMatched(root, excludeSelectors)
   const stayOriginalRoots = collectMatched(root, stayOriginalSelectors)
   const forcedInline = collectMatched(root, extraInlineSelectors)
@@ -260,7 +282,7 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
 
       const parent = textNode.parentElement
       if (!parent) return
-      if (excludeSet.has(parent)) return
+      if (excludeSet.has(parent) && !inWhiteList(parent)) return
       if (stayOriginalSet.has(parent)) return
       if (excludeTagSet.has(parent.tagName)) return
       if (stayOriginalTagSet.has(parent.tagName)) return
@@ -299,7 +321,8 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
 
     if (node.nodeType !== Node.ELEMENT_NODE) return
     const element = node as Element
-    if (excludeSet.has(element)) return
+    // 白名单优先于排除项（原版 `A9()`）
+    if (excludeSet.has(element) && !inWhiteList(element)) return
     if (stayOriginalSet.has(element)) return
     if (excludeTagSet.has(element.tagName)) return
     if (stayOriginalTagSet.has(element.tagName)) return
@@ -309,7 +332,11 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     }
   }
 
-  walk(root)
+  if (whiteRoots.length) {
+    for (const element of whiteRoots) walk(element)
+  } else {
+    walk(root)
+  }
 
   // 译文落点 = 包含该段**全部文本节点的最深元素**（原版
   // `commonAncestorContainer`）：单元格里 `<span><span>` 包着的文字与

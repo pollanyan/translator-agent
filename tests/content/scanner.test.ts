@@ -110,3 +110,60 @@ describe('扫描段落', () => {
     assert.match(paragraphs[0].text, /This paragraph is long enough/)
   })
 })
+
+describe('正文白名单（原版 rule.selectors）', () => {
+  const setup = (html: string) => {
+    const dom = new JSDOM(html, { pretendToBeVisual: true })
+    globalThis.document = dom.window.document as never
+    globalThis.Node = dom.window.Node as never
+    globalThis.NodeFilter = dom.window.NodeFilter as never
+    globalThis.Element = dom.window.Element as never
+    globalThis.HTMLElement = dom.window.HTMLElement as never
+    return dom
+  }
+
+  it('有白名单时只翻白名单命中的范围', () => {
+    const dom = setup(
+      '<!doctype html><body>' +
+        '<div class="markdown-body"><p id="in">This paragraph is inside the white list.</p></div>' +
+        '<div class="sidebar"><p id="out">This paragraph is outside the white list.</p></div>' +
+        '</body>',
+    )
+    const { paragraphs } = scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      selectors: ['.markdown-body'],
+    })
+    assert.equal(paragraphs.length, 1)
+    assert.match(paragraphs[0].text, /white list/)
+  })
+
+  it('白名单优先于排除项（原版 A9）', () => {
+    const dom = setup(
+      '<!doctype html><body>' +
+        '<div class="skip markdown-body"><p id="p">This paragraph is excluded but white listed.</p></div>' +
+        '</body>',
+    )
+    const { paragraphs } = scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      selectors: ['.markdown-body'],
+      excludeSelectors: ['.skip'],
+    })
+    assert.equal(paragraphs.length, 1)
+  })
+
+  it('白名单里的后代也算命中（原版 Zh：s 或 s *）', () => {
+    const dom = setup(
+      '<!doctype html><body>' +
+        '<div class="markdown-body"><section><p id="p">This paragraph is a descendant.</p></section></div>' +
+        '</body>',
+    )
+    const { paragraphs } = scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      selectors: ['.markdown-body'],
+    })
+    assert.equal(paragraphs.length, 1)
+  })
+})
