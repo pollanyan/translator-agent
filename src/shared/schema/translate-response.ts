@@ -2,8 +2,8 @@
  * 翻译服务响应 schema。
  *
  * 证据：
- *   - Google：recovery/wakaru-unpack/content_main/EP.js（`data[].map(u => u[0])`）
- *   - Bing：recovery/wakaru-unpack/content_main/k6.js（`[{translations:[{text}]}]`）
+ *   - Google：recovery/wakaru-unpack/content_main/DP.js（`data[].map(u => u[0])`）
+ *   - Bing：recovery/wakaru-unpack/content_main/I6.js（`[{translations:[{text}]}]`）
  *   - OpenAI 兼容：`{ choices: [{ message: { content } }] }`
  *   - Anthropic：`{ content: [{ type, text }] }`
  * 参见 docs/DESIGN.md §4、SPEC §5.3。

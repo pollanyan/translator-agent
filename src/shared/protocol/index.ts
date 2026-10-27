@@ -1,7 +1,7 @@
 /**
  * 消息协议。
  *
- * 证据：原版消息封装 recovery/wakaru-unpack/content_main/gK_2.js（`Me` / `xPe`）。
+ * 证据：原版消息封装 recovery/wakaru-unpack/content_main/mK_2.js（`Me` / `xPe`）。
  * 本项目按 docs/DESIGN.md §11.2 改为**单对象 discriminated union**（有意差异 D-003）。
  */
 

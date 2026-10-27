@@ -1,7 +1,7 @@
 /**
  * 源语言判定。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js:2955-2980（`Rs`）
+ * 证据：recovery/wakaru-unpack/content_main/entry.js:2951-2980（`Rs`）
  *       recovery/wakaru-unpack/content_main/qn.js:391-405（`Tt` 本地检测、
  *       `detectLanguageRemotely` 直接返回 "auto"）
  * 口径：docs/DESIGN.md §3.2（候选选择）、§3.3（决策顺序）、§3.4（同语言判断）。

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: Edge Cases</title>
+    <style>
+      /* 内联 CSS：夹具页必须自包含，不引外链（CI 离线可跑） */
+      body { font-family: system-ui, sans-serif; max-width: 720px; margin: 40px auto; line-height: 1.6; }
+      pre { background: #f5f5f5; padding: 8px; overflow: auto; }
+      .math-block { font-family: serif; }
+    </style>
+  </head>
+  <body>
+    <!--
+      边界用例夹具（docs/COMPARISON.md §6）。
+      每段预期行为见下方 HTML 注释；黄金样本存于 expected.json。
+      断言口径：docs/DESIGN.md §12.3（行内/块级判定）、§12.4（落点 = 公共祖先容器）。
+    -->
+    <main id="ec-main">
+      <!-- ===== 空段落 ===== -->
+      <section id="ec-empty">
+        <!-- 空 <p>：没有文本节点 → 不产生段落（0 段） -->
+        <p id="ec-empty-p"></p>
+        <!-- 纯空白 <p>：文本节点 trim 后为空 → 不产生段落（0 段） -->
+        <p id="ec-ws-p">   </p>
+        <!-- 空 <div>：同上（0 段） -->
+        <div id="ec-empty-div"></div>
+      </section>
+
+      <!-- ===== 纯符号 / 单字符 ===== -->
+      <section id="ec-symbol">
+        <!-- 纯符号「•••」：字符数 3 ≥ paragraphMinTextCount(2)、词数 1 → 成段（行内） -->
+        <p id="ec-symbol-p">•••</p>
+        <!-- 单个符号「•」：字符数 1 < 2 → 不成段（0 段） -->
+        <p id="ec-bullet-p">•</p>
+        <!-- 单字符「A」：字符数 1 < 2 → 不成段（0 段） -->
+        <p id="ec-letter-p">A</p>
+        <!-- 两字符「AB」：恰好达到门槛 → 成段（行内） -->
+        <p id="ec-two-p">AB</p>
+      </section>
+
+      <!-- ===== 超长行 ===== -->
+      <section id="ec-long">
+        <!-- 超长行（多词）：词数 > blockMinWordCount(4) → 块级 -->
+        <p id="ec-long-p">This paragraph has a single very long line of text that clearly exceeds both the twenty four character limit and the four word limit used by the inline detection rule.</p>
+        <!-- 超长行（单词）：词数 1 但字符数 > 24 → 块级 -->
+        <p id="ec-long-word-p">abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz</p>
+      </section>
+
+      <!-- ===== 嵌套 inline ===== -->
+      <section id="ec-nested-inline">
+        <!-- 嵌套 inline（<b> 内再嵌 <i>）：整段聚成一段 → 落点在 <p>；词数 6 > 4 → 块级 -->
+        <p id="ec-nested-inline-p">Start <b>bold <i>italic</i></b> end <span>span</span> tail.</p>
+        <!-- 段落里只有一个 <a>：公共祖先容器就是 <a>（DESIGN §12.4 的链接行）→ 落点在 <a> 内 -->
+        <p id="ec-link-only-p"><a href="#ec-nested-inline">link text only</a></p>
+      </section>
+
+      <!-- ===== 深层嵌套 block ===== -->
+      <section id="ec-deep-block">
+        <!-- 三层嵌套 block 的裸文本：最近的块级祖先是最内层 <div> → 落点在内层 div -->
+        <div id="ec-deep-1"><div id="ec-deep-2"><div id="ec-deep-3">This text sits inside three levels of nested block containers and should land on the innermost one.</div></div></div>
+        <!-- 嵌套 block 里的 <p>：段落边界仍以 <p> 为准 → 落点在 <p> -->
+        <div id="ec-deep-p-wrap"><div id="ec-deep-p-wrap-2"><p id="ec-deep-p">A paragraph inside nested block containers still lands on the paragraph element itself.</p></div></div>
+      </section>
+
+      <!-- ===== <pre> / <code> ===== -->
+      <section id="ec-pre">
+        <!-- <pre> 在 excludeTags 里 → 整棵子树不翻译（0 段），原文保留 -->
+        <pre id="ec-pre-el"><code id="ec-code-el">const shouldNotBeTranslated = true;</code></pre>
+      </section>
+
+      <!-- ===== 数学公式 ===== -->
+      <section id="ec-math">
+        <!-- 行内公式：公式本身不产段，段落只由公式外的文字成段（块级） -->
+        <p id="ec-math-p">Formula <math><mi>x</mi></math> appears inside a sentence that has enough words to be translated as a block.</p>
+      </section>
+    </main>
+  </body>
+</html>

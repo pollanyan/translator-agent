@@ -1,7 +1,7 @@
 /**
  * Google 免费翻译引擎。
  *
- * 证据：recovery/wakaru-unpack/content_main/EP.js:487
+ * 证据：recovery/wakaru-unpack/content_main/DP.js:487
  * ```js
  * this.apiUrl = this.enableBrowserApi
  *   ? "https://translate-pa.googleapis.com/v1/translateHtml"

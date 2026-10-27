@@ -1,7 +1,7 @@
 /**
  * 文本工具：HTML 实体反转义、计数、空白处理。
  *
- * 证据：recovery/wakaru-unpack/content_main/EP.js（Google 响应解析）
+ * 证据：recovery/wakaru-unpack/content_main/DP.js（Google 响应解析）
  *       —— 实体反转义链必须逐字照搬，否则对比测试的「措辞差异」会虚高。
  * 参见 docs/DESIGN.md §4.2。
  */

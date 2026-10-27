@@ -5,7 +5,7 @@
  * 参见 docs/DESIGN.md §2（取消）、§12。
  */
 
-import { POSITION_ATTR, STATE_ATTR } from '../shared/constants.ts'
+import { POSITION_ATTR, STATE_ATTR, TARGET_INNER, TRANSLATION_ONLY_ATTR } from '../shared/constants.ts'
 // 类型导入会被擦除 —— content 侧不打包 zod（运行时校验只在 background 做）。
 import type { UserSettings } from '../shared/schema/user-settings.ts'
 import {
@@ -14,9 +14,31 @@ import {
   buildTranslationHtml,
   buildWrapperClassList,
 } from './renderer.ts'
+import {
+  collectTextNodes,
+  mapTranslationInPlace,
+  restoreInPlace,
+  type InPlaceItem,
+} from './in-place.ts'
 import { isRtl } from '../shared/lang.ts'
 import { scanParagraphs, type Paragraph } from './scanner.ts'
+import { orderByViewport } from './viewport.ts'
+import { buildRichText, restoreRichVariables, type RichVariable } from './rich-text.ts'
 import { resolveSourceLanguage } from './source-language.ts'
+
+/** 一个段落的渲染记录（模式切换时用来还原 / 重建）。 */
+interface ParagraphRender {
+  /** 段落对象。 */
+  paragraph: Paragraph
+  /** 译文文本。 */
+  translation: string
+  /** 已插入 DOM 的译文容器（in-place 成功时为 null）。 */
+  wrapper: Node | null
+  /** in-place 改写记录（原文被译文顶替）。 */
+  items: InPlaceItem[]
+  /** 原文被清空的节点（in-place 失败时的退路）。 */
+  cleared: { node: Text; value: string }[]
+}
 
 /** 当前页面状态。 */
 interface PageState {
@@ -30,6 +52,15 @@ interface PageState {
   /** 段落索引表。 */
   paragraphs: Paragraph[]
   errorCount: number
+  /** 已渲染段落的记录（模式切换时复用）。 */
+  renders: Map<number, ParagraphRender>
+  /** 当前服务的富文本占位符配置（DESIGN §4.4）。 */
+  rich: {
+    enableRichTranslate: boolean
+    placeholderDelimiters: string[]
+    richTag?: string
+    richIdName?: string
+  } | null
 }
 
 const state: PageState = {
@@ -39,6 +70,8 @@ const state: PageState = {
   controller: null,
   paragraphs: [],
   errorCount: 0,
+  renders: new Map(),
+  rich: null,
 }
 
 /**
@@ -52,9 +85,13 @@ async function loadSettings(): Promise<UserSettings | null> {
     const response = (await chrome.runtime.sendMessage({
       type: 'config:get',
       payload: {},
-    })) as { ok?: boolean; data?: { value?: UserSettings } }
+    })) as {
+      ok?: boolean
+      data?: { value?: UserSettings; rich?: PageState['rich'] }
+    }
     if (response?.ok === true && response.data?.value) {
       state.settings = response.data.value
+      state.rich = response.data.rich ?? null
       return state.settings
     }
   } catch {
@@ -69,7 +106,50 @@ function applyState(mode: 'dual' | 'translation', position: 'before' | 'after'):
   document.documentElement.setAttribute(POSITION_ATTR, position)
 }
 
-/** 渲染一个段落的译文。 */
+/**
+ * 给公共祖先容器打上「仅译文」标记与主题类。
+ *
+ * 证据：recovery/wakaru-unpack/content_main/entry.js:19859（`wqe()`）
+ * ```js
+ * t_commonAncestorContainer.setAttribute("data-imt-translation-only", "1");
+ * n.push(`${brandId}-target-translation-theme-${r}`);
+ * n.push(`${brandId}-target-inner`);
+ * ```
+ *
+ * in-place 模式下译文**没有自己的元素**，主题样式只能落在公共祖先上。
+ */
+function applyInPlaceDecorations(container: Element, translationClasses: string[]): void {
+  container.setAttribute(TRANSLATION_ONLY_ATTR, '1')
+  if (!container.classList.contains(TARGET_INNER)) {
+    container.classList.add(TARGET_INNER)
+  }
+  for (const className of translationClasses) {
+    if (!container.classList.contains(className)) container.classList.add(className)
+  }
+}
+
+/** 还原一个段落到「未翻译」状态（模式切换 / 重新翻译前）。 */
+function restoreParagraph(render: ParagraphRender): void {
+  if (render.items.length > 0) {
+    restoreInPlace(render.items)
+  }
+  for (const item of render.cleared) {
+    if (item.node.isConnected) item.node.nodeValue = item.value
+  }
+  if (render.wrapper?.parentNode) {
+    render.wrapper.parentNode.removeChild(render.wrapper)
+  }
+  render.wrapper = null
+  render.items = []
+  render.cleared = []
+}
+
+/**
+ * 渲染一个段落的译文。
+ *
+ * **仅译文模式**走原版的 in-place 路径（`ode()`）：译文写回原文的文本节点，
+ * 不插入译文元素；配对失败时才退回「插入译文 + 清空原文」。
+ */
 function renderParagraph(paragraph: Paragraph, translation: string): void {
   const settings = state.settings
   if (!settings) return
@@ -102,31 +182,88 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
     rtl: isRtl(settings.targetLanguage),
   })
 
-  // 插入到公共祖先容器内。
+  // 译文 DOM（先在游离的 template 里构造，必要时才插入）
   //
   // 注意：译文 HTML 可能是**多个顶层节点**——
   // 块级 + smart 前缀时是 `<br/><font outer><font inner>…</font></font>`
   // （`<br/>` 在 wrapper 之前，与原版 `kN` 的 `p.join("")` 行为一致）。
   // 因此必须插入 template 的**全部子节点**，只取 firstElementChild 会丢掉 wrapper。
-  const container = paragraph.container
   const template = document.createElement('template')
   template.innerHTML = html
   const nodes = Array.from(template.content.childNodes)
   if (nodes.length === 0) return
 
-  if (settings.translationPosition === 'before') {
+  const container = paragraph.container
+
+  if (settings.translationMode === 'translation') {
+    // in-place：译文写回原文文本节点（证据：entry.js:21968 的 `rO()` / 19768 的 `ode()`）
+    const targetNodes = collectTextNodes(template.content)
+    const result = mapTranslationInPlace({
+      sourceNodes: paragraph.nodes,
+      targetNodes,
+    })
+    if (result.ok) {
+      applyInPlaceDecorations(container, rule.translationClasses)
+      state.renders.set(paragraph.id, {
+        paragraph,
+        translation,
+        wrapper: null,
+        items: result.items,
+        cleared: [],
+      })
+      state.translated.add(paragraph.id)
+      return
+    }
+    // 配对失败 → 退路：插入译文元素 + 清空原文（原版的 classic replacement）
+    const cleared: { node: Text; value: string }[] = []
+    for (const node of paragraph.nodes) {
+      const value = node.nodeValue || ''
+      if (!value.trim()) continue
+      cleared.push({ node, value })
+      node.nodeValue = ''
+    }
+    const inserted = insertTranslation(container, nodes, settings.translationPosition)
+    state.renders.set(paragraph.id, {
+      paragraph,
+      translation,
+      wrapper: inserted,
+      items: [],
+      cleared,
+    })
+    state.translated.add(paragraph.id)
+    return
+  }
+
+  const inserted = insertTranslation(container, nodes, settings.translationPosition)
+  state.renders.set(paragraph.id, {
+    paragraph,
+    translation,
+    wrapper: inserted,
+    items: [],
+    cleared: [],
+  })
+  state.translated.add(paragraph.id)
+}
+
+/** 把译文节点插入公共祖先容器，返回插入的第一个节点。 */
+function insertTranslation(
+  container: Element,
+  nodes: Node[],
+  position: 'before' | 'after',
+): Node | null {
+  if (nodes.length === 0) return null
+  const first = nodes[0]
+  const fragment = document.createDocumentFragment()
+  fragment.append(...nodes)
+  if (position === 'before') {
     // before 模式：原版 `p.reverse().join("")` + `f(html)`，
     // 即 wrapper 在最外层、`<br/>` 在其内 —— 由 buildTranslationHtml 已保证顺序，
     // 这里只需整体插到容器开头。
-    const fragment = document.createDocumentFragment()
-    fragment.append(...nodes)
     container.insertBefore(fragment, container.firstChild)
   } else {
-    const fragment = document.createDocumentFragment()
-    fragment.append(...nodes)
     container.appendChild(fragment)
   }
-  state.translated.add(paragraph.id)
+  return first
 }
 
 /** 通知 background 状态变化。 */
@@ -185,6 +322,12 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
   state.translated.clear()
   state.errorCount = 0
 
+  // 还原上一轮的渲染（in-place 改写的原文必须还原，否则二次翻译会译到译文上）
+  for (const render of state.renders.values()) {
+    restoreParagraph(render)
+  }
+  state.renders.clear()
+
   const to = payload.to ?? settings.targetLanguage
   applyState(settings.translationMode, settings.translationPosition)
 
@@ -207,6 +350,7 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
     stayOriginalTags: rule.stayOriginalTags,
     inlineTags: rule.inlineTags,
     allBlockTags: rule.allBlockTags,
+    paragraphFirstLetterFontSize: rule.paragraphFirstLetterFontSize,
   })
   state.paragraphs = paragraphs
 
@@ -215,12 +359,33 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
     return
   }
 
+  // 首屏优先：视口内的段落先译（其余随后）。
+  //
+  // 原版用 `visibleObserverScreens` + `IntersectionObserver` 做「首屏先译、
+  // 滚动补齐」（`immediateTranslationScrollLimitScreens` = 1 屏）；
+  // 本项目按同一口径**只调整翻译顺序**，不推迟其余段落 ——
+  // 页面最终仍全部译出，与原版的可观察结果一致。
+  const ordered = orderByViewport(paragraphs)
+
   // 按服务限流切批
   const batchSize = 8
-  for (let i = 0; i < paragraphs.length; i += batchSize) {
+  for (let i = 0; i < ordered.length; i += batchSize) {
     if (controller.signal.aborted) return
-    const batch = paragraphs.slice(i, i + batchSize)
-    const texts = batch.map((p) => p.text)
+    const batch = ordered.slice(i, i + batchSize)
+
+    // 富文本占位符（DESIGN §4.4）：命中 `stayOriginalSelectors` 的元素
+    // 用 token 占位发给引擎，译文回来后还原。
+    const delimiters = state.rich?.enableRichTranslate
+      ? (state.rich.placeholderDelimiters ?? [])
+      : []
+    const prepared = batch.map((paragraph) => {
+      const rich = buildRichText({
+        parts: paragraph.parts,
+        delimiters,
+      })
+      return { paragraph, text: rich.text, variables: rich.variables }
+    })
+    const texts = prepared.map((item) => item.text)
 
     // 源语言（DESIGN §3.3）：用户指定 → 页面声明 → 客户端本地检测 → 兜底
     const from = payload.from ?? (await resolveSourceLanguage(texts, settings))
@@ -230,10 +395,11 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
       state.errorCount += batch.length
       continue
     }
-    batch.forEach((paragraph, index) => {
+    prepared.forEach((item, index) => {
       const translation = translations[index]
       if (typeof translation === 'string' && translation) {
-        renderParagraph(paragraph, translation)
+        const html = restoreRichVariables(item.variables, translation, delimiters)
+        renderParagraph(item.paragraph, html)
       } else {
         state.errorCount += 1
       }
@@ -242,6 +408,24 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
   }
 
   await reportStatus()
+}
+
+/**
+ * 切换翻译模式：还原到「未翻译」状态后按新模式重渲染。
+ *
+ * 证据：recovery/wakaru-unpack/content_main/entry.js:21996（`PWe` 状态机）
+ * - `translation->dual`：先 `Z3()` 还原 in-place 改写的文本，再把译文元素放回；
+ * - `dual->translation`：走 `rO()` —— 成功则 in-place，失败则经典替换。
+ */
+function switchMode(mode: 'dual' | 'translation'): void {
+  if (!state.settings) return
+  state.settings.translationMode = mode
+  applyState(mode, state.settings.translationPosition)
+
+  for (const render of state.renders.values()) {
+    restoreParagraph(render)
+    renderParagraph(render.paragraph, render.translation)
+  }
 }
 
 /** 消息监听（来自 background 的指令）。 */
@@ -255,8 +439,7 @@ chrome.runtime.onMessage.addListener((raw) => {
       const mode = message.payload?.mode
       if (mode === 'dual' || mode === 'translation') {
         if (state.settings) {
-          state.settings.translationMode = mode
-          applyState(mode, state.settings.translationPosition)
+          switchMode(mode)
         }
       }
       return false

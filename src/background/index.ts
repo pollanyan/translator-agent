@@ -14,6 +14,7 @@ import {
   FallbackExhaustedError,
   isSupportedService,
   translateWithFallback,
+  getServiceRichConfig,
 } from './services/registry.ts'
 
 const store = new ConfigStore()
@@ -151,7 +152,10 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
         const value = (merged as Record<string, unknown>)[message.payload.key]
         return ok({ value, diagnostics })
       }
-      return ok({ value: merged, diagnostics })
+      // 富文本占位符配置（DESIGN §4.4）：内容脚本需要当前服务的
+      // `placeholderDelimiters` 才能构造/还原占位符。
+      const rich = getServiceRichConfig(merged.translationService)
+      return ok({ value: merged, diagnostics, rich })
     }
 
     case 'config:set': {

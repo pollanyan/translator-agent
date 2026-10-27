@@ -2,7 +2,7 @@
  * 翻译服务基类。
  *
  * 证据：recovery/wakaru-unpack/content_main/qn.js（`Bt` 基类，64-250 行）
- *       recovery/wakaru-unpack/content_main/gK_2.js（`iBe` 批处理调度器）
+ *       recovery/wakaru-unpack/content_main/mK_2.js（`iBe` 批处理调度器）
  * 参见 docs/DESIGN.md §2、§4。
  *
  * 关键参数与原版一致：
@@ -23,6 +23,10 @@ export interface ServiceConfig {
   concurrencyLimit?: number | null
   enableRichTranslate?: boolean | null
   placeholderDelimiters?: string[] | null
+  /** 富文本还原用的标签前缀（原版 `richTag`，如 Bing 的 `c`）。 */
+  richTag?: string | null
+  /** 富文本还原用的 id 属性名（原版 `richIdName`，如 DeepL 的 `data-dl-uid`）。 */
+  richIdName?: string | null
   apiUrl?: string | null
   baseUrlApiPath?: string | null
   model?: string | null

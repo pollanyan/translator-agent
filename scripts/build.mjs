@@ -63,7 +63,7 @@ async function readManifest() {
 /**
  * 生成站点规则数据文件。
  *
- * 证据：recovery/original-default-config.json → `rules`（797 条）
+ * 证据：recovery/original-default-config.json → `rules`（801 条）
  * 口径：docs/DESIGN.md §5.4 —— 全部迁入，不做筛选；作为 **JSON 数据文件**
  * 随扩展打包，不打进 JS 源码字符串（否则 bundle 会大 500KB+）。
  */

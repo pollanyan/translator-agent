@@ -1,7 +1,7 @@
 /**
  * 站点规则的加载与合并。
  *
- * 证据：recovery/original-default-config.json → `rules`（797 条）
+ * 证据：recovery/original-default-config.json → `rules`（801 条）
  *       口径：docs/DESIGN.md §5.2（合并语义）、§5.3（匹配算法）
  *
  * 规则以 JSON 数据文件随扩展打包（`dist/site-rules.json`，构建脚本生成），

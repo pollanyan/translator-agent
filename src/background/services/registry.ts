@@ -34,6 +34,29 @@ export function isSupportedService(serviceId: string): boolean {
   return serviceId in SERVICE_FACTORIES
 }
 
+/**
+ * 取服务的富文本占位符配置（供内容脚本使用）。
+ *
+ * 证据：recovery/original-default-config.json → `translationServices.*`
+ *   `placeholderDelimiters` / `richTag` / `richIdName` / `enableRichTranslate`
+ * 参见 docs/DESIGN.md §4.4。
+ */
+export function getServiceRichConfig(serviceId: string): {
+  enableRichTranslate: boolean
+  placeholderDelimiters: string[]
+  richTag?: string
+  richIdName?: string
+} | null {
+  const config = FREE_SERVICE_CONFIGS[serviceId] ?? OTHER_SERVICE_CONFIGS[serviceId]
+  if (!config) return null
+  return {
+    enableRichTranslate: config.enableRichTranslate === true,
+    placeholderDelimiters: config.placeholderDelimiters ?? [],
+    richTag: config.richTag ?? undefined,
+    richIdName: config.richIdName ?? undefined,
+  }
+}
+
 /** 构造服务实例；不支持的服务返回 null。 */
 export function createService(
   serviceId: string,

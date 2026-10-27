@@ -4,14 +4,14 @@
 >
 > **前提（三条，详见 SPEC 顶部）：**
 > 1. SPEC = 要求与验收，本文件 = 具体规格；
-> 2. **实现依据 = 原插件 Immersive Translate v1.34.3 的逆向证据**
+> 2. **实现依据 = 原插件 Immersive Translate v1.34.4 的逆向证据**
 >    （`recovery/` + 原插件安装目录），无证据不实现；
 > 3. backup2 不是实现依据，仅作背景了解，不复用其 `src/` 代码。
 >
-> **证据基线**：v1.34.3（`recovery/`，本次重跑解包）。
-> 版本差异见 `docs/DELTA-1.33.3-to-1.34.3.md`。
+> **证据基线**：v1.34.4（`recovery/`，2026-10-27 重跑解包）。
+> 版本差异见 `docs/DELTA-1.33.3-to-1.34.3.md` 与 `docs/DELTA-1.34.3-to-1.34.4.md`。
 >
-> **状态**：本文档为**定稿候选**。全部条目已用 1.34.3 证据填实，
+> **状态**：本文档为**定稿候选**。全部条目已用 1.34.4 证据填实，
 > 每节标注**证据指针**。评审通过后才进入实现阶段。
 > 实现时每个行为点必须在代码注释中回引本文档的证据指针。
 
@@ -265,7 +265,7 @@ Content-Type: application/json
 
 **本地检测的最小长度**：`minLength: 2`（`Tt` 内部），**不是 15**。
 
-> **订正 SPEC §3.1 的「15 字符阈值」线索**：1.34.3 证据中**不存在 15 字符的检测阈值**。
+> **订正 SPEC §3.1 的「15 字符阈值」线索**：1.34.3/1.34.4 证据中**不存在 15 字符的检测阈值**。
 > 实际阈值是客户端检测的 `minLength: 2`，且仅当服务端检测不可用或需前置判定时才走客户端路径。
 
 ### 3.2 候选选择（`JRe`）
@@ -668,7 +668,7 @@ return { text: result.map(c => c.translations[0].text), from, to }
 
 ## 5. 站点规则
 
-**证据**：`recovery/original-default-config.json` → `rules`（**797 条**，数组长度 800，含 3 条重复 id）
+**证据**：`recovery/original-default-config.json` → `rules`（**798 条**，数组长度 801，含 3 条重复 id）
 
 ### 5.1 数据结构
 
@@ -684,12 +684,12 @@ return { text: result.map(c => c.translations[0].text), from, to }
 }
 ```
 
-**字段分布**（1.34.3 统计，字段种类 180 种）：
+**字段分布**（1.34.4 统计，字段种类 180 种）：
 
 | 出现条数 | 字段 |
 |---|---|
-| 800 | `id` |
-| 776 | `matches` |
+| 801 | `id` |
+| 777 | `matches` |
 | 209 | `excludeSelectors.add` |
 | 192 | `subtitleRule.add` |
 | 156 | `imageRule.add` |
@@ -732,7 +732,7 @@ return { text: result.map(c => c.translations[0].text), from, to }
 
 ### 5.4 迁移口径
 
-**迁移条数**：原版 **797 条**全部迁入 `src/shared/schema/site-rules.ts` 的数据文件
+**迁移条数**：原版 **798 条**全部迁入 `src/shared/schema/site-rules.ts` 的数据文件
 （1.33.3 基线的 779 条已过时，见 DELTA §5）。
 
 **筛选口径**：**全部迁移，不做筛选**。理由：
@@ -770,7 +770,7 @@ return { text: result.map(c => c.translations[0].text), from, to }
 
 ## 6. 权限清单与数据外发边界
 
-**证据**：原版 `manifest.json`（1.34.3）
+**证据**：原版 `manifest.json`（1.34.4）
 
 ### 6.1 权限清单
 
@@ -1227,7 +1227,7 @@ UI 降级为「从内置清单选择」（§7.4 末）。
 > 是**顶层键**而非 `generalRule` 键，归类见 §10.1.1。
 > `isEbookBuilder` 是**站点规则 id**（非配置键），见 §5。
 
-#### 10.1.3 `rules`（797 条站点规则）
+#### 10.1.3 `rules`（798 条站点规则）
 
 见 §5.4：全部迁入，字段级处理登记在 §5.4 的「本项目消费的规则字段」表；
 其余字段**显式忽略**。
@@ -1243,7 +1243,7 @@ UI 降级为「从内置清单选择」（§7.4 末）。
 | 顶层默认值 | 逐键比对 `default_config.json` 与实现的默认配置 | `顶层字段 X: 原版=<v> 实现=<v>` |
 | `generalRule` 默认值 | 逐键比对（只比对 §10.1.2「支持」的字段） | `generalRule.X: 原版=<v> 实现=<v>` |
 | 服务定义 | 6 类服务的关键字段（`requestTimeout` / `limit` / `concurrencyLimit` / `maxTextGroupLengthPerRequest` / `enableRichTranslate` / `placeholderDelimiters`）比对 | `服务 <id>.<field>: 原版=<v> 实现=<v>` |
-| 站点规则条数 | 实现内规则数 == 797 | `站点规则条数: 原版=797 实现=<n>` |
+| 站点规则条数 | 实现内规则数 == 798 | `站点规则条数: 原版=797 实现=<n>` |
 | 站点规则内容 | 每条规则的关键字段逐条比对（id + matches + 消费字段） | `规则 <id>.<field>: ...` |
 | 系统提示词 | **字节级**比对 `systemPrompt` / `multipleSystemPrompt` / `prompt` / `multiplePrompt` / `subtitlePrompt` | `提示词 <字段>: 字节级不一致（原版 <len> 字节，实现 <len> 字节）` |
 | 占位符全集 | 扫描实现内所有提示词，出现的占位符集合 ⊆ 原版集合 | `占位符 <name>: 原版无此占位符` |
@@ -1564,6 +1564,114 @@ if (displayStyle?.includes('flex')) inline = true
 | `data-immersive-translate-pre-whitespace-mark` | — | 元素 | 前导空白 |
 | `data-immersive-translate-inline-mark` | — | 元素 | 行内标记 |
 | `data-immersive-translate-block-mark` | — | 元素 | 块级标记 |
+
+### 12.8 仅译文模式的 in-place mapping
+
+**证据**：`recovery/wakaru-unpack/content_main/entry.js`
+（`ode()` 19768、`Cqe()` 19673、`Sqe()` 19660、`zN()` 19641、`ide()` 19589、
+`nde()` 19590、`Tqe()` 19551、`tde()` 19543、`Z3()` 19890、`wqe()` 19859）
+
+**原版行为**：仅译文模式下**不插入译文元素**，而是把译文**写回原文的文本节点**
+（`source.nodeValue = Tqe(原文, 译文)`），随后删掉自己的 wrapper。
+原文位置因此直接显示译文 —— 页面上不会出现「原文 + 译文」两份。
+
+**配对算法**（`Cqe()`）：
+
+1. 源文本节点数与译文文本节点数**必须相等**，否则整体放弃 in-place；
+2. 先按**结构键**配对：键 = 父元素签名（tag/role/href/type/aria-label/title）
+   + 父元素在祖父里的序号 + 该文本节点在父元素里的文本序号
+   —— 这样原文的第 2 个 `<b>` 会对上译文的第 2 个 `<b>`；
+3. 剩余的目标节点按顺序吃掉剩余的源节点；
+4. **长度方向自检**：若「原文长度差」与「译文长度差」符号相反，
+   判定配错位，拒绝 in-place。
+
+**合并规则**（`Tqe()`）：原文有换行而译文没有换行时，
+译文替换**第一行**，其余行清空（换行符保留）—— 行数结构不变。
+
+**例外**（`tde()` + `ide()`）：链接（`<a href>`）里以 `@` 开头的文本，
+若译文不以 `@` 开头，则**保留原文**（社交平台 @提及不应被翻译）。
+
+**失败时的退路**：插入译文元素 + 清空原文（原文版的 classic replacement）。
+
+**还原**（`Z3()`）：切回双语/原文模式时还原被改写的文本节点
+（仅当节点当前内容仍等于写入的译文时才还原）。
+
+**装饰**（`wqe()`）：in-place 模式下译文没有自己的元素，
+主题类与 `data-imt-translation-only="1"` 落在**公共祖先容器**上。
+
+**本项目实现**：`src/content/in-place.ts`（逐条对齐上述函数）、
+`src/content/index.ts` 的 `renderParagraph()` / `switchMode()`。
+
+### 12.9 首屏优先与首字下沉
+
+#### 12.9.1 首屏优先
+
+**证据**：`recovery/original-default-config.json` →
+`immediateTranslationScrollLimitScreens` = **1**、`immediateTranslationTextCount` = 4999；
+原版 `joe()`（`mK_2.js:20843`）给出的 `visibleObserverScreens` 默认 `[0, 0, 2, 0]`。
+
+**原版行为**：首屏（视口内 1 屏）的段落**先译**，其余段落靠
+IntersectionObserver 在滚动进入时补齐。
+
+**本项目实现**：`src/content/viewport.ts` 的 `orderByViewport()`
+—— **只调整翻译顺序**，视口内的段落先译，其余随后。
+不推迟其余段落：页面最终仍全部译出，
+与原版「滚动补齐」的**最终可观察结果**一致（差异仅在翻译时序）。
+
+#### 12.9.2 首字下沉
+
+**证据**：`recovery/wakaru-unpack/content_main/entry.js:17305`
+
+```js
+if (Y && filterRule.paragraphFirstLetterFontSize > 0
+    && G.childNodes.length == 1
+    && G.childNodes[0].nodeType === Node.TEXT_NODE
+    && G.innerText?.length == 1
+    && G?.immersiveTranslateComputedStyle?.fontSize >= `${filterRule.paragraphFirstLetterFontSize}px`) {
+    Y = false;   // 首字下沉的大字母不算独立块
+}
+```
+
+**规则**：字号 ≥ `paragraphFirstLetterFontSize`（默认 **35**）、
+且**只有一个单字符文本节点**的块级元素**不算独立块**，
+该字母并入父元素的段落范围。
+
+**本项目实现**：`src/content/scanner.ts` 的 `isDropCapLetter()` +
+`findBlockScope()`（命中时向上取父元素作为段落范围）。
+
+### 12.10 富文本占位符
+
+**证据**：`recovery/wakaru-unpack/content_main/entry.js`
+（`Rce()` 18046、`t1()` 17890、`jre()` mK_2.js:18773）、
+`recovery/wakaru-unpack/content_main/mK_2.js`（`Fre()` 18663、`Ure()` 18683）；
+`recovery/original-default-config.json` → 各服务的
+`placeholderDelimiters` / `richTag` / `richIdName` / `enableRichTranslate`。
+
+**原版行为**：段落里命中「保留原文」的元素（`stayOriginalSelectors`
+= `stayOriginalTags`（CODE / IMG / SUP / SUB / math…）+ 用户选择器，
+见 `entry.js:19126`）被换成 **token**，随文本发给引擎；
+译文回来后 token 被**原地还原**成原元素 —— 于是译文里保留着
+行内代码 / 公式 / 图片的位置与内容。
+
+**token 形态**（`Rce()`）：
+
+| 服务 | `placeholderDelimiters` | token |
+|---|---|---|
+| Google / OpenAI | `["{", "}"]` | `{0}` |
+| Bing | `["<code>", "</code>", "b"]` | `<b0></b0>` |
+| DeepL | `["{{", "}}", "b"]` | `<b0></b0>` |
+| Claude | `["{{", "}}", "code"]` | `<code0></code0>` |
+
+**本项目实现**：
+- `src/content/scanner.ts`：扫描期把「保留原文」的**行内**元素收进
+  `Paragraph.parts`（块级的仍整块跳过）；
+- `src/content/rich-text.ts`：`buildRichText()` 生成 token 文本 +
+  变量表，`restoreRichVariables()` 还原；
+- `src/content/index.ts`：翻译批次用 token 文本发给引擎，回来后还原。
+
+**有意缩减**（登记在 `docs/ALIGNMENT-ORIGINAL.md`）：
+原版有「文本形态」与「HTML 形态」两条通路，
+本项目只实现**文本形态**（HTML 形态需要改写各引擎的请求协议）。
 
 ---
 

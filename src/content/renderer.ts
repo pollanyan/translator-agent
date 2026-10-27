@@ -1,7 +1,7 @@
 /**
  * 译文 DOM 构造。
  *
- * 证据：recovery/wakaru-unpack/content_main-entry-auto/chunk_MN.js
+ * 证据：recovery/wakaru-unpack/content_main/entry.js
  *       （`MN` 类名组装、`_p` 主题类名、`kN` HTML 结构）
  *       recovery/wakaru-unpack/content_main/Se.js:195-320（常量表）
  * 参见 docs/DESIGN.md §12.1、§12.2。
@@ -46,7 +46,7 @@ export interface RenderOptions {
 /**
  * 组装**最外层 wrapper**（原版 `Rt` 层）。
  *
- * 证据：recovery/wakaru-unpack/content_main-entry-auto/chunk_e2.js
+ * 证据：recovery/wakaru-unpack/content_main/entry.js
  * ```js
  * let targetWrapper = document.createElement(ctx.rule.targetWrapperTag);
  * targetWrapper.classList.add("notranslate", Rt, ...r?.extraClasses || []);

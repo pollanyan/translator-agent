@@ -4,8 +4,8 @@
 > 复刻期（SPEC §3.3）的任何差异都必须在此登记，
 > 否则视为**复刻缺陷**，不得合入。
 >
-> **基线**：Immersive Translate **v1.34.3**（`recovery/`）。
-> 版本间差异另见 `docs/DELTA-1.33.3-to-1.34.3.md`。
+> **基线**：Immersive Translate **v1.34.4**（`recovery/`）。
+> 版本间差异另见 `docs/DELTA-1.33.3-to-1.34.3.md` 与 `docs/DELTA-1.34.3-to-1.34.4.md`。
 
 ---
 
@@ -99,10 +99,10 @@
 
 ### D-005 站点规则以 JSON 数据文件打包
 
-- **原行为**：原版把 797 条站点规则打包进 JS 字符串。
+- **原行为**：原版把 798 条站点规则打包进 JS 字符串。
 - **问题**：500KB+ 的规则 JSON 若内联进 bundle，会显著拖慢 content script 首次解析。
 - **改进点**：规则存为独立 `site-rules.json`，随扩展打包，由构建脚本从 `recovery/` 生成。
-- **证据指针**：`recovery/original-default-config.json` → `rules`（797 条）
+- **证据指针**：`recovery/original-default-config.json` → `rules`（798 条）
 - **影响范围**：构建脚本、`src/shared/data/`
 - **对比测试标注**：不适用
 
@@ -170,11 +170,11 @@
 
 ### D-011 站点规则此前未接入运行链路
 
-- **原行为**：原版的 797 条站点规则参与 `generalRule` 的合并
+- **原行为**：原版的 798 条站点规则参与 `generalRule` 的合并
   （阈值、排除项、强制行内/块级、注入 CSS 等）。
 - **问题**：本项目此前只实现了站点规则的 **schema 与合并语义**，
   规则**数据没有生成、合并也没有调用**，规则整体不生效。
-- **改进点**：构建脚本生成 `dist/site-rules.json`（800 条），
+- **改进点**：构建脚本生成 `dist/site-rules.json`（801 条），
   background 在 `config:get` 时按当前页面 URL 合并命中的规则
   （`src/background/site-rules.ts`），内容脚本拿到的 `generalRule`
   已含当前页的规则覆盖。
@@ -182,6 +182,40 @@
   `docs/DESIGN.md §5.2`、`§5.3`
 - **影响范围**：`scripts/build.mjs`、`src/background/site-rules.ts`、`src/background/index.ts`
 - **对比测试标注**：不适用（对齐项）
+
+### D-012 富文本占位符只实现「文本形态」
+
+- **原行为**：原版的富文本有两条通路 —— **文本形态**（命中「保留原文」的元素
+  变成 token 随文本发走，译后原地还原）与 **HTML 形态**
+  （整段 HTML 发给引擎，标签用 `<id>` 占位，靠 `richIdName` / `richTag` 还原）。
+- **问题**：HTML 形态要求各引擎的请求协议携带 HTML
+  （Google 需 `format=html`、Bing/DeepL/AI 各有不同形态），
+  会改动已用契约测试锁定的请求协议（`tests/background/services/protocol.test.ts`）。
+- **改进点**：**只实现文本形态**。扫描器把「保留原文」的行内元素
+  （CODE / IMG / SUP / SUB / math…）收进段落，翻译时用 token 占位、
+  译后原地还原 —— 用户可见效果（行内代码/公式在译文里原位保留）已达成。
+- **证据指针**：`recovery/wakaru-unpack/content_main/entry.js`
+  （`Rce()` 18046、`t1()` 17890、`jre()` mK_2.js:18773）、
+  `recovery/wakaru-unpack/content_main/mK_2.js`（`Fre()` 18663、`Ure()` 18683）
+- **影响范围**：`src/content/rich-text.ts`、`src/content/scanner.ts`
+- **对比测试标注**：普通网页（无「保留原文」元素）无差异；
+  含行内代码的页面，译文里该元素的**呈现**一致（位置与内容），
+  但引擎收到的请求体形态不同（文本形态 vs HTML 形态）。
+
+### D-013 仅译文模式的 DOM 结构与原版一致（原为未对齐项）
+
+- **原行为**：仅译文模式下原版**不插入译文元素**，
+  而是把译文**写回原文的文本节点**（`ode()` / `Cqe()` / `Tqe()`），
+  再删掉自己的 wrapper；配对失败才退回「插入译文 + 移除原文」。
+- **问题**：我们此前是「插入译文元素 + 原文照旧显示」，
+  页面上会**同时出现原文和译文**（仅译文模式名不副实）。
+- **改进点**：按原版实现 in-place mapping（`src/content/in-place.ts`），
+  并实现模式切换时的还原（`Z3()` 语义）。
+- **证据指针**：`recovery/wakaru-unpack/content_main/entry.js`
+  （`ode()` 19768、`Cqe()` 19673、`zN()` 19641、`ide()` 19589、
+  `Tqe()` 19551、`tde()` 19543、`Z3()` 19890、`wqe()` 19859）
+- **影响范围**：`src/content/in-place.ts`、`src/content/index.ts`
+- **对比测试标注**：仅译文模式（C3 / C4）的「可见文本」指标应显著改善。
 
 ---
 
@@ -223,7 +257,7 @@
   `platform.kimi.com/docs/guide/start/quick-start`
 - **影响范围**：options 页模型目录、DESIGN §7
 
-### E-002 原版 `translationServices.kimi` 未硬编码 `apiUrl`
+### E-004 原版 `translationServices.kimi` 未硬编码 `apiUrl`
 
 - **原版状态**：`kimi` 服务定义里**没有 `apiUrl` 字段**，走服务内置默认。
 - **厂商现状**：官方 base URL 为 `https://api.moonshot.cn/v1`（国内）/
@@ -289,7 +323,7 @@
 
 ### B-002 站点规则表存在重复 id
 
-- **原行为**：原版 `rules` 数组（800 条记录）中有 **3 个 id 重复**：
+- **原行为**：原版 `rules` 数组（801 条记录）中有 **3 个 id 重复**：
   `windhawk`、`common-vtt`、`toonily` —— 每个 id 各出现 2 次，
   但两条规则的 `matches` 与内容**完全不同**（是不同站点的规则撞了同一个 id）。
 - **问题**：以 `id` 为主键索引规则表时会丢失其中一条。
@@ -297,7 +331,7 @@
   （`selectMatchingRules` 按数组顺序遍历并合并），去重反而会丢规则。
   配置保真度校验脚本对这一点**只记录事实、不判失败**。
 - **证据指针**：`recovery/original-default-config.json` → `rules`
-  （唯一 id 797 个，数组长度 800）
+  （唯一 id 798 个，数组长度 801）
 - **影响范围**：`src/shared/schema/site-rules.ts`、配置保真度校验脚本
 - **对比测试标注**：不适用
 - **回归保护**：`scripts/verify-config-parity.mjs` 会输出该事实并显式说明不判失败
@@ -337,7 +371,7 @@ SPEC §8 DoD 要求「原版 `default_config.json` 中我们支持的每个字�
 | 顶层默认值 | `scripts/verify-config-parity.mjs` | ⬜ 待实现阶段 |
 | `generalRule` 默认值 | 同上 | ⬜ 待实现阶段 |
 | 服务定义关键字段 | 同上 | ⬜ 待实现阶段 |
-| 站点规则条数（797） | 同上 | ⬜ 待实现阶段 |
+| 站点规则条数（798） | 同上 | ⬜ 待实现阶段 |
 | 站点规则内容 | 同上 | ⬜ 待实现阶段 |
 | 系统提示词字节级一致 | 同上 | ⬜ 待实现阶段 |
 | 占位符全集 | 同上 | ⬜ 待实现阶段 |

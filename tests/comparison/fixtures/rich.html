@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: Rich Text</title>
+    <style>
+      /* 内联 CSS：夹具页必须自包含，不引外链（CI 离线可跑） */
+      body { font-family: system-ui, sans-serif; max-width: 720px; margin: 40px auto; line-height: 1.6; }
+      figure { margin: 0 0 16px; }
+      img { max-width: 100%; height: auto; }
+      code { background: #f5f5f5; padding: 1px 4px; }
+    </style>
+  </head>
+  <body>
+    <!--
+      富文本夹具（docs/COMPARISON.md §6）。
+      覆盖 <b> / <i> / <a> / <code> / <img> 混排的段落，
+      以及「段落里只有链接」「段落里只有行内代码」这类落点边界。
+      断言口径：docs/DESIGN.md §12.4（落点 = 公共祖先容器）。
+    -->
+    <main id="rich-main">
+      <!-- ===== 全部行内元素混排 ===== -->
+      <section id="rich-mixed">
+        <!--
+          多个行内元素混排：<b> / <i> / <a> / <code> / <img> 全在同一个 <p> 里。
+          预期：一段；公共祖先容器 = <p>（因为整段不止一个文本节点）→ 落点在 <p>；
+          词数 13 > 4 → 块级。
+        -->
+        <p id="rich-mixed-p">This <b>bold</b> and <i>italic</i> mix with a <a href="#rich-mixed">link</a> and some <code>inlineCode()</code> plus an <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="dot" width="8" height="8" /> image inside.</p>
+      </section>
+
+      <!-- ===== 落点边界 ===== -->
+      <section id="rich-landing">
+        <!-- 段落里只有一个链接：公共祖先容器 = <a> → 落点在 <a> 内（继承链接颜色，DESIGN §12.4） -->
+        <p id="rich-link-only-p"><a href="#rich-landing">The whole paragraph is one single anchor element.</a></p>
+        <!-- 段落里只有一个 <b>：公共祖先容器 = <b> → 落点在 <b> 内 -->
+        <p id="rich-bold-only-p"><b>The whole paragraph is one single bold element here.</b></p>
+        <!-- 段落里只有 <code>：CODE 在 stayOriginalTags 里 → 整段不翻译（0 段），原文保留 -->
+        <p id="rich-code-only-p"><code>const onlyCode = true;</code></p>
+        <!-- 段落里只有 <img>：IMG 在 stayOriginalTags 里 → 不翻译（0 段） -->
+        <p id="rich-img-only-p"><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="only an image" width="16" height="16" /></p>
+      </section>
+
+      <!-- ===== 长短对照 ===== -->
+      <section id="rich-length">
+        <!-- 短段落（词数 4、字符数 20）→ 三条件同时成立 → 行内 -->
+        <p id="rich-short-p">Short <b>and</b> <i>small</i> text.</p>
+        <!-- 长段落 → 块级 -->
+        <p id="rich-long-p">This is a considerably longer paragraph that mixes <b>bold</b>, <i>italic</i>, a <a href="#rich-length">hyperlink</a>, some <code>inlineCode()</code> and an <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="dot" width="8" height="8" /> image so it exceeds every inline threshold.</p>
+      </section>
+    </main>
+  </body>
+</html>

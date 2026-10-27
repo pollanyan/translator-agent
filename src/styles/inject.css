@@ -1,7 +1,7 @@
 /*
  * 注入样式。
  *
- * 证据：recovery/wakaru-unpack/content_main/T.js:4482-4700（原版 inject.css 内联版）
+ * 证据：recovery/wakaru-unpack/content_main/T.js:4488-4706（原版 inject.css 内联版）
  *       docs/DESIGN.md §12.5（装饰施加在 wrapper 层）
  *
  * 说明：原版 `styles/inject.css` 是原插件构建产物，**不整份搬运**；

@@ -1,7 +1,7 @@
 /**
  * 站点规则 schema 与合并语义。
  *
- * 证据：recovery/original-default-config.json → `rules`（797 条）
+ * 证据：recovery/original-default-config.json → `rules`（801 条）
  * 参见 docs/DESIGN.md §5。
  *
  * **合并语义**（DESIGN §5.2）：
@@ -93,7 +93,7 @@ export function parseMergeDirective(
   const versioned = /^(.*?)\.add_v\.\[(\d+(?:\.\d+)*)\]$/.exec(field)
   if (versioned) {
     const version = versioned[2].split('.').map(Number)
-    // 版本号比较：1.34.3 → 13403
+    // 版本号比较：1.34.4 → 13404
     const minVersion = version[0] * 10000 + (version[1] ?? 0) * 100 + (version[2] ?? 0)
     return { kind: 'add-versioned', key: versioned[1], minVersion }
   }

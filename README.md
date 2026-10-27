@@ -2,12 +2,12 @@
 
 双语沉浸式网页翻译扩展（Chromium / Edge，Manifest V3）。
 
-基于对 **Immersive Translate v1.34.3** 的逆向行为分析**重新实现**——
+基于对 **Immersive Translate v1.34.4** 的逆向行为分析**重新实现**——
 复刻其可观察行为、代码逻辑与配置，不搬运原插件的构建产物与源码文本。
 
 - 规格：[`docs/SPEC.md`](docs/SPEC.md)（要求与验收）
 - 设计：[`docs/DESIGN.md`](docs/DESIGN.md)（具体规格）
-- 逆向证据：[`recovery/`](recovery/)（v1.34.3 解包产物）
+- 逆向证据：[`recovery/`](recovery/)（v1.34.4 解包产物）
 
 ---
 
@@ -98,7 +98,7 @@ src/
 
 ## 证据指针
 
-实现严格以 `recovery/` 下的 v1.34.3 逆向证据为准，代码注释标注证据位置。常用入口：
+实现严格以 `recovery/` 下的 v1.34.4 逆向证据为准，代码注释标注证据位置。常用入口：
 
 | 主题 | 文件 |
 |---|---|
@@ -121,7 +121,7 @@ src/
 - §2.1 已知外部差异（3 条，原版配置 vs 厂商现状）
 - §3 原插件 BUG 修复（当前为空）
 
-版本间差异见 [`docs/DELTA-1.33.3-to-1.34.3.md`](docs/DELTA-1.33.3-to-1.34.3.md)。
+版本间差异见 [`docs/DELTA-1.33.3-to-1.34.3.md`](docs/DELTA-1.33.3-to-1.34.3.md) 与 [`docs/DELTA-1.34.3-to-1.34.4.md`](docs/DELTA-1.34.3-to-1.34.4.md)。
 对比测试规范见 [`docs/COMPARISON.md`](docs/COMPARISON.md)。
 
 ---

@@ -3,7 +3,7 @@
  *
  * 证据：
  *   - Google 语言映射表（客户端码 → Google 码）：
- *     recovery/wakaru-unpack/content_main/EP.js 中 `langMap`（70 条）
+ *     recovery/wakaru-unpack/content_main/DP.js 中 `langMap`（70 条）
  *   - RTL 语言列表：recovery/original-default-config.json → `rtlLanguages`
  *   - 语言别名：recovery/original-default-config.json → `inputLanguageCodeAlias`
  * 参见 docs/DESIGN.md §3、§4.2。

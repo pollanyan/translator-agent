@@ -19,7 +19,7 @@ import puppeteer, { type Browser, type Page, type WebWorker } from 'puppeteer-co
 
 /** 原插件安装目录（逆向来源，不作再分发）。 */
 export const ORIGINAL_PATH =
-  '/home/yanbaoliang/.config/microsoft-edge/Default/Extensions/amkbmndfnliijdhojkpoglbnaaahippg/1.34.3_0'
+  '/home/yanbaoliang/.config/microsoft-edge/Default/Extensions/amkbmndfnliijdhojkpoglbnaaahippg/1.34.4_0'
 
 export type Side = 'original' | 'ours'
 export type Engine = 'google' | 'bing'

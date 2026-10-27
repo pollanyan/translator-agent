@@ -1,7 +1,7 @@
 /**
  * Bing（Edge）免费翻译引擎。
  *
- * 证据：recovery/wakaru-unpack/content_main/k6.js:21,388
+ * 证据：recovery/wakaru-unpack/content_main/I6.js:21,369
  * ```js
  * PBe = "https://edge.microsoft.com/translate/translatetext";
  * // URL 参数：?from=<lang>&to=<lang>&isEnterpriseClient=false

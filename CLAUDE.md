@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `translator-agent` —— Chromium 扩展形态的网页翻译插件（Manifest V3，Edge / Chrome）。
 
-目标：复刻 Immersive Translate **v1.34.3** 的**可观察行为、代码逻辑与配置**，但代码是**全新实现**（不搬运原插件的构建产物与源码文本）。
+目标：复刻 Immersive Translate **v1.34.4** 的**可观察行为、代码逻辑与配置**，但代码是**全新实现**（不搬运原插件的构建产物与源码文本）。
 
 **当前处于实现阶段（第一版）**：`src/`、`scripts/`、`tests/` 已就位，`npm run check` 全绿。
 规格全在 `docs/`；实现严格按 `docs/DESIGN.md` 走，每个行为点回引其中的证据指针。
@@ -18,7 +18,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 三条铁律：
 
 1. **SPEC = 要求与验收，DESIGN = 具体规格。** 具体规格不要写进 SPEC。
-2. **实现依据 = 原插件 v1.34.3 的逆向证据**（`recovery/` + 原插件安装目录）。无证据不实现；代码注释必须标注证据指针。
+2. **实现依据 = 原插件 v1.34.4 的逆向证据**（`recovery/` + 原插件安装目录）。无证据不实现；代码注释必须标注证据指针。
 3. **`translator-agent-backup2` 不是实现依据**，不得复用其 `src/` 实现代码。
 
 阶段制（SPEC §3.3）：**复刻期零改进**——只允许修可复现的 BUG 且须逐条登记；达到验收阈值后才进入改造期。
@@ -79,11 +79,11 @@ MV3 硬约束：content script 与 service worker 必须产出为**单文件、�
 - **浏览器验证**：Edge `/usr/bin/microsoft-edge` 为主，Chrome `/usr/bin/google-chrome` 最终一起验；无头用 `xvfb-run`
 - **逆向解包**：`wakaru` 1.14.0 已全局安装（`wakaru` / `wakaru unpack --help`）
 - 原插件安装目录（逆向来源，不作再分发）：
-  `/home/yanbaoliang/.config/microsoft-edge/Default/Extensions/amkbmndfnliijdhojkpoglbnaaahippg/1.34.3_0`
+  `/home/yanbaoliang/.config/microsoft-edge/Default/Extensions/amkbmndfnliijdhojkpoglbnaaahippg/1.34.4_0`
 
 ## recovery/ —— 逆向证据
 
-- 现有内容基于 **v1.34.3**（**2026-10-25 已重跑完成**，脚本见 `tools/reverse/`）
+- 现有内容基于 **v1.34.4**（**2026-10-27 已重跑完成**，脚本见 `tools/reverse/`）
 - `recovery-v1.33.3/` —— v1.33.3 的完整基线（**含解包层**，差异比对的唯一基准；勿删）
 - `recovery/wakaru-unpack/<bundle>/` —— strict 解包（ESM 模块树）；`-entry-auto/` 是 strict 遗留 `entry.js` 的再拆分
 - `recovery/original-services-index.json` —— **103** 个服务的注册表索引（`limit` / `concurrencyLimit` / `enableRichTranslate` / `maxTextGroupLengthPerRequest` 等字段名以它为准）

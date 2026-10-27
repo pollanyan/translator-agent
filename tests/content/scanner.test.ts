@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { JSDOM } from 'jsdom'
 import {
+  isDropCapLetter,
   isInlineText,
   meetsParagraphThreshold,
   scanParagraphs,
@@ -165,5 +166,35 @@ describe('正文白名单（原版 rule.selectors）', () => {
       selectors: ['.markdown-body'],
     })
     assert.equal(paragraphs.length, 1)
+  })
+})
+
+describe('首字下沉（DESIGN §12.9）', () => {
+  it('字号 ≥ 阈值、单个单字符文本节点的块级元素算首字下沉', () => {
+    const dom = new JSDOM(
+      '<!doctype html><html><body><p id="cap" style="font-size:40px">L</p></body></html>',
+    )
+    globalThis.document = dom.window.document as never
+    globalThis.Node = dom.window.Node as never
+    globalThis.Element = dom.window.Element as never
+    globalThis.HTMLElement = dom.window.HTMLElement as never
+    const cap = dom.window.document.getElementById('cap') as unknown as Element
+    assert.equal(isDropCapLetter(cap, 35), true)
+    assert.equal(isDropCapLetter(cap, 80), false, '阈值更高时不成立')
+    assert.equal(isDropCapLetter(cap, 0), false, '阈值为 0 时不启用')
+  })
+
+  it('多字符或含子元素的不算首字下沉', () => {
+    const dom = new JSDOM(
+      '<!doctype html><html><body><p id="a" style="font-size:40px">Lo</p><p id="b" style="font-size:40px"><b>L</b></p></body></html>',
+    )
+    globalThis.document = dom.window.document as never
+    globalThis.Node = dom.window.Node as never
+    globalThis.Element = dom.window.Element as never
+    globalThis.HTMLElement = dom.window.HTMLElement as never
+    const a = dom.window.document.getElementById('a') as unknown as Element
+    const b = dom.window.document.getElementById('b') as unknown as Element
+    assert.equal(isDropCapLetter(a, 35), false)
+    assert.equal(isDropCapLetter(b, 35), false)
   })
 })

@@ -63,16 +63,19 @@ interface Args {
   page?: string
   combo?: string
   report: boolean
+  /** 只采集一侧（'ours' 不需要装原版插件，可先跑）。 */
+  side: 'both' | 'ours' | 'original'
 }
 
 function parseArgs(argv: string[]): Args {
-  const args: Args = { browser: 'edge', report: false }
+  const args: Args = { browser: 'edge', report: false, side: 'both' }
   for (const arg of argv) {
     const [key, value] = arg.replace(/^--/, '').split('=')
     if (key === 'browser') args.browser = value === 'chrome' ? 'chrome' : 'edge'
     else if (key === 'page') args.page = value
     else if (key === 'combo') args.combo = value
     else if (key === 'report') args.report = true
+    else if (key === 'side') args.side = value === 'ours' || value === 'original' ? value : 'both'
   }
   return args
 }
@@ -82,9 +85,15 @@ function resultPath(browser: string, page: string, combo: string, side: string):
 }
 
 /** 采集双方并落盘。 */
-async function runCombo(browser: 'edge' | 'chrome', page: Page, combo: Combo): Promise<void> {
+async function runCombo(
+  browser: 'edge' | 'chrome',
+  page: Page,
+  combo: Combo,
+  sideFilter: 'both' | 'ours' | 'original' = 'both',
+): Promise<void> {
   console.log(`\n=== ${browser} · ${page.id} · ${combo.id} ${combo.label}`)
-  for (const side of ['original', 'ours'] as const) {
+  const sides = sideFilter === 'both' ? (['original', 'ours'] as const) : ([sideFilter] as const)
+  for (const side of sides) {
     const outPath = resultPath(browser, page.id, combo.id, side)
     if (existsSync(outPath) && !process.env.FORCE) {
       console.log(`  [${side}] 已有采集结果，跳过（FORCE=1 重新采集）`)
@@ -186,7 +195,7 @@ async function main(): Promise<void> {
     for (const combo of combos) {
       // 单组失败（页面打不开、原版快捷键不生效）不能中断整轮矩阵
       try {
-        await runCombo(args.browser, page, combo)
+        await runCombo(args.browser, page, combo, args.side)
         const row = await compareCombo(args.browser, page, combo)
         if (row) rows.push(row)
       } catch (error) {

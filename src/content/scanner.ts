@@ -1,9 +1,9 @@
 /**
  * DOM 扫描与段落切分。
  *
- * 证据：recovery/wakaru-unpack/content_main-entry-auto/chunk_kce.js:120
+ * 证据：recovery/wakaru-unpack/content_main/entry.js:18094
  *       —— inline / block 的三条件判定
- *       recovery/wakaru-unpack/content_main/gK_2.js（段落扫描与公共祖先计算）
+ *       recovery/wakaru-unpack/content_main/mK_2.js（段落扫描与公共祖先计算）
  * 参见 docs/DESIGN.md §12.3、§12.4。
  */
 
@@ -20,6 +20,19 @@ export interface ParagraphThresholds {
   /** 段落最小词数。原版 `paragraphMinWordCount` = 1。 */
   paragraphMinWordCount: number
 }
+
+/**
+ * 段落里的一个「部件」。
+ *
+ * - `text`：普通文本节点（要翻译）；
+ * - `element`：**保留原文**的行内元素（CODE / IMG / SUP / math…）——
+ *   原版把它们变成占位符变量随文本发给引擎，译文回来后原地还原
+ *   （证据：entry.js:19126 的 `stayOriginalSelectors` 合成、
+ *   `t1()` 17890 的变量化）。
+ */
+export type ParagraphPart =
+  | { type: 'text'; node: Text }
+  | { type: 'element'; element: Element }
 
 /** 扫描出的一个段落。 */
 export interface Paragraph {
@@ -42,6 +55,8 @@ export interface Paragraph {
   kind: 'inline' | 'block'
   /** 源文本节点列表。 */
   nodes: Text[]
+  /** 段落部件（文本 + 保留原文的行内元素），按文档顺序。 */
+  parts: ParagraphPart[]
   /** 公共祖先容器（译文落点）。 */
   container: Element
 }
@@ -109,7 +124,7 @@ export interface ScanOptions extends ParagraphThresholds {
   /**
    * 正文白名单（原版 `rule.selectors`）。
    *
-   * 证据：recovery/wakaru-unpack/content_main/entry.js:17250-17258、16746-16752
+   * 证据：recovery/wakaru-unpack/content_main/entry.js:17197、16744
    *   规则里有 selectors 时，**只有命中它们（或其后代）的元素才翻译**；
    *   命中方式 `Zh()`：元素本身匹配 `s`，或其后代匹配 `s *`。
    *   同时白名单**优先于排除项**（`A9()`：命中排除但命中白名单 → 不排除）。
@@ -133,6 +148,13 @@ export interface ScanOptions extends ParagraphThresholds {
   allBlockTags?: string[]
   /** 是否检测 flex 布局强制行内。 */
   detectFlex?: boolean
+  /**
+   * 首字下沉的字号阈值（原版 `generalRule.paragraphFirstLetterFontSize`，默认 35）。
+   *
+   * 证据：recovery/wakaru-unpack/content_main/entry.js:17305
+   * 字号 ≥ 阈值的单字符块级元素不算独立块，该字母并入父元素段落。
+   */
+  paragraphFirstLetterFontSize?: number
 }
 
 /** 扫描结果。 */
@@ -145,7 +167,7 @@ export interface ScanResult {
 /**
  * 正文区域规则（原版 `generalRule.bodyRule`）。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js:18857-18935（`jce()`）
+ * 证据：recovery/wakaru-unpack/content_main/entry.js:18863-18941（`jce()`）
  *       recovery/original-default-config.json → generalRule.bodyRule
  */
 export interface BodyRule {
@@ -237,6 +259,7 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     inlineTags = [],
     allBlockTags = [],
     detectFlex = true,
+    paragraphFirstLetterFontSize = 0,
   } = options
 
   const paragraphs: Paragraph[] = []
@@ -274,6 +297,9 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
   let paragraphId = 0
   /** 每个容器最近的一个段落（聚合用）。 */
   const lastByScope = new Map<Element, Paragraph>()
+  /** 每个容器待并入段落的「保留原文」行内元素（按文档顺序）。 */
+  const pendingByScope = new Map<Element, ParagraphPart[]>()
+  const blockTagSet = new Set(allBlockTags.map((tag) => tag.toUpperCase()))
 
   const walk = (node: Node): void => {
     if (node.nodeType === Node.TEXT_NODE) {
@@ -283,15 +309,13 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
       const parent = textNode.parentElement
       if (!parent) return
       if (excludeSet.has(parent) && !inWhiteList(parent)) return
-      if (stayOriginalSet.has(parent)) return
       if (excludeTagSet.has(parent.tagName)) return
-      if (stayOriginalTagSet.has(parent.tagName)) return
 
       // 纯空白的文本节点不贡献文字，但**属于该段**（原版的节点集合含它们），
       // 它们决定了公共祖先：单元格里 `<span><span>文字</span></span>` 后面
       // 的实体空格让整段落落在 `<td>` 而不是内层 `<span>`。
       const trimmed = text.trim()
-      const scope = findBlockScope(textNode, allBlockTags)
+      const scope = findBlockScope(textNode, allBlockTags, paragraphFirstLetterFontSize)
       const last = lastByScope.get(scope)
       if (!trimmed) {
         if (last) last.nodes.push(textNode)
@@ -301,9 +325,18 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
 
       // 同一范围内的文本聚成一段
       if (last) {
+        // 先并入该范围里此前遇到的「保留原文」行内元素（文档顺序在前）
+        const pending = pendingByScope.get(scope)
+        if (pending && pending.length) {
+          last.parts.push(...pending)
+          pending.length = 0
+        }
         last.text += text
         last.nodes.push(textNode)
+        last.parts.push({ type: 'text', node: textNode })
       } else {
+        const pending = pendingByScope.get(scope) ?? []
+        pendingByScope.set(scope, pending)
         const paragraph: Paragraph = {
           id: paragraphId++,
           text,
@@ -311,6 +344,7 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
           inline: false,
           kind: guessKind(scope, options),
           nodes: [textNode],
+          parts: [...pending, { type: 'text', node: textNode }],
           container: scope,
         }
         paragraphs.push(paragraph)
@@ -323,9 +357,20 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     const element = node as Element
     // 白名单优先于排除项（原版 `A9()`）
     if (excludeSet.has(element) && !inWhiteList(element)) return
-    if (stayOriginalSet.has(element)) return
     if (excludeTagSet.has(element.tagName)) return
-    if (stayOriginalTagSet.has(element.tagName)) return
+
+    // 保留原文的元素（原版 `stayOriginalSelectors` = stayOriginalTags + 用户选择器）：
+    //  - **行内**元素 → 作为段落部件保留（发往引擎时变成占位符，译后原地还原）；
+    //  - **块级**元素 → 整块跳过（原版同样不译）。
+    if (stayOriginalSet.has(element) || stayOriginalTagSet.has(element.tagName)) {
+      if (!blockTagSet.has(element.tagName)) {
+        const scope = findBlockScope(element, allBlockTags, paragraphFirstLetterFontSize)
+        const pending = pendingByScope.get(scope) ?? []
+        pending.push({ type: 'element', element })
+        pendingByScope.set(scope, pending)
+      }
+      return
+    }
 
     for (const child of Array.from(node.childNodes)) {
       walk(child)
@@ -405,16 +450,50 @@ export function findCommonAncestor(node: Node, blockTags: string[]): Element {
 }
 
 /** 最近的块级祖先：段落切分的边界（原版的块级边界）。 */
-function findBlockScope(node: Node, blockTags: string[]): Element {
+function findBlockScope(node: Node, blockTags: string[], firstLetterFontSize = 0): Element {
   const blockSet = new Set(blockTags.map((tag) => tag.toUpperCase()))
   let element: Element | null = node.parentElement
   while (element) {
     const tag = element.tagName.toUpperCase()
     if (tag === 'BODY' || tag === 'HTML') return element
-    if (blockSet.has(tag)) return element
+    if (blockSet.has(tag)) {
+      // 首字下沉：字号超阈值、且只有一个单字符文本节点的块级元素
+      // **不算独立的块**（原版把它的 `isBlock` 判为 false），
+      // 该字母并入父元素的段落。原版见 entry.js:17305 的判定：
+      // ```js
+      // if (Y && filterRule.paragraphFirstLetterFontSize > 0
+      //     && G.childNodes.length == 1
+      //     && G.childNodes[0].nodeType === Node.TEXT_NODE
+      //     && G.innerText?.length == 1
+      //     && G?.immersiveTranslateComputedStyle?.fontSize >= `${filterRule.paragraphFirstLetterFontSize}px`) {
+      //     Y = false;
+      // }
+      // ```
+      if (!isDropCapLetter(element, firstLetterFontSize)) return element
+    }
     element = element.parentElement
   }
   return document.body
+}
+
+/**
+ * 判断元素是否是「首字下沉」的大写字母。
+ *
+ * 证据：recovery/wakaru-unpack/content_main/entry.js:17305
+ * （`paragraphFirstLetterFontSize` 判定：单文本节点 + 单字符 + 字号 ≥ 阈值）
+ */
+export function isDropCapLetter(element: Element, threshold: number): boolean {
+  if (!threshold || threshold <= 0) return false
+  if (element.childNodes.length !== 1) return false
+  const child = element.childNodes[0]
+  if (child.nodeType !== Node.TEXT_NODE) return false
+  const text = (child.nodeValue ?? '').trim()
+  if (text.length !== 1) return false
+  // 用 ownerDocument 的 window 取计算样式（浏览器与 jsdom 都成立）
+  const view = element.ownerDocument?.defaultView
+  if (!view) return false
+  const fontSize = Number.parseFloat(view.getComputedStyle(element).fontSize)
+  return Number.isFinite(fontSize) && fontSize >= threshold
 }
 
 /** 包含全部文本节点的最深元素。 */
