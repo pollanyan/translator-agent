@@ -1370,6 +1370,9 @@ type Response<T = unknown> =
 
 ### 12.1 三层结构（**原版真实契约**）
 
+> **例外**：仅译文模式**没有**这套三层结构 —— 原版把译文写回原文的文本节点
+> （见 §12.8 in-place mapping）。三层结构是**双语模式**的契约。
+
 ```
 <font class="immersive-translate-target-wrapper ...">          ← 外层 wrapper
   <font class="immersive-translate-target-translation-block-wrapper ...">   ← 块级译文容器
