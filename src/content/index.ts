@@ -38,6 +38,8 @@ interface ParagraphRender {
   items: InPlaceItem[]
   /** 原文被清空的节点（in-place 失败时的退路）。 */
   cleared: { node: Text; value: string }[]
+  /** 是否给公共祖先加过「仅译文」标记与主题类（还原时要撤掉）。 */
+  decorated: boolean
 }
 
 /** 当前页面状态。 */
@@ -139,9 +141,16 @@ function restoreParagraph(render: ParagraphRender): void {
   if (render.wrapper?.parentNode) {
     render.wrapper.parentNode.removeChild(render.wrapper)
   }
+  if (render.decorated) {
+    // 原版 `Z3()` 的 attributeAdjustments / classAdjustments 还原
+    const container = render.paragraph.container
+    container.removeAttribute(TRANSLATION_ONLY_ATTR)
+    container.classList.remove(TARGET_INNER)
+  }
   render.wrapper = null
   render.items = []
   render.cleared = []
+  render.decorated = false
 }
 
 /**
@@ -210,6 +219,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
         wrapper: null,
         items: result.items,
         cleared: [],
+        decorated: true,
       })
       state.translated.add(paragraph.id)
       return
@@ -229,6 +239,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
       wrapper: inserted,
       items: [],
       cleared,
+      decorated: false,
     })
     state.translated.add(paragraph.id)
     return
@@ -241,6 +252,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
     wrapper: inserted,
     items: [],
     cleared: [],
+    decorated: false,
   })
   state.translated.add(paragraph.id)
 }
