@@ -157,12 +157,36 @@ load-extension is not allowed in Google Chrome, ignoring
   同样只是返回 id，扩展没装上：**实测最小扩展（一个 content script）也不运行**
   （页面上的标记属性为 null）。这条路在 153 上也不通。
 
-可行的两条路（都需要你点头）：
+**已选定的路线：人工加载扩展 + 采集器接管已有 Chrome**（`--attach` 模式，已实现）。
 
-- **下载 Chrome for Testing**（`storage.googleapis.com/chrome-for-testing-public`，
-  Chromium 构建，允许 `--load-extension`）—— 与品牌版 Chrome 的行为差异需登记
-- **在 Chrome 里手动「加载已解压的扩展程序」**（开发者模式），测试工具改用
-  `--remote-debugging-port` 接管已有实例；原插件也要手动装一次
+### 5.2 Chrome 矩阵的操作步骤（人工加载 + 接管）
+
+```bash
+# 1) 用独立 profile 启动 Chrome，开 CDP 端口
+/usr/bin/google-chrome \
+  --remote-debugging-port=9222 \
+  --user-data-dir=/tmp/chrome-matrix-profile \
+  --no-first-run --no-default-browser-check &
+
+# 2) 在这个 Chrome 里打开 chrome://extensions
+#    → 右上角开「开发者模式」→「加载已解压的扩展程序」，分别选：
+#      我们的：/home/yanbaoliang/work/translator-agent/dist
+#      原版  ：/tmp/original-plugin-1.34.4
+#              （原插件安装目录的副本，去掉了 _metadata —— Chrome 不接受
+#                带 _metadata 的目录作为「已解压的扩展程序」）
+#    → 加载后**点一次两个插件的弹窗**（让 service worker 起来）
+
+# 3) 采集（注意 Chrome 把 CDP 绑在 IPv6 上，要用 [::1]）
+npm run test:comparison -- --browser=chrome --attach=http://[::1]:9222 --side=ours
+npm run test:comparison -- --browser=chrome --attach=http://[::1]:9222 --side=original
+npm run test:comparison -- --browser=chrome --report
+```
+
+- 接管模式**不会关闭**用户的浏览器（只 `disconnect`）。
+- 采集器靠 `chrome-extension://<id>/manifest.json` 里的 `name` 区分两侧：
+  我们的名字带 `translator-agent`，原版是 `__MSG_brandName__`。
+- 备选路线（未采用）：下载 Chrome for Testing（Chromium 构建，允许
+  `--load-extension`）—— 与品牌版 Chrome 的行为差异需登记。
 
 ## 6. 文件索引
 

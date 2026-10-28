@@ -65,6 +65,14 @@ interface Args {
   report: boolean
   /** 只采集一侧（'ours' 不需要装原版插件，可先跑）。 */
   side: 'both' | 'ours' | 'original'
+  /**
+   * 接管已在运行的浏览器（CDP 端点）。
+   *
+   * 品牌版 Google Chrome 153 起无条件禁止加载未打包扩展，
+   * 因此 Chrome 侧改为人工加载扩展 + `--remote-debugging-port=9222` 启动，
+   * 采集器接管它（不关闭用户的浏览器）。
+   */
+  attach?: string
 }
 
 function parseArgs(argv: string[]): Args {
@@ -76,6 +84,7 @@ function parseArgs(argv: string[]): Args {
     else if (key === 'combo') args.combo = value
     else if (key === 'report') args.report = true
     else if (key === 'side') args.side = value === 'ours' || value === 'original' ? value : 'both'
+    else if (key === 'attach') args.attach = value
   }
   return args
 }
@@ -90,6 +99,7 @@ async function runCombo(
   page: Page,
   combo: Combo,
   sideFilter: 'both' | 'ours' | 'original' = 'both',
+  attach?: string,
 ): Promise<void> {
   console.log(`\n=== ${browser} · ${page.id} · ${combo.id} ${combo.label}`)
   const sides = sideFilter === 'both' ? (['original', 'ours'] as const) : ([sideFilter] as const)
@@ -105,6 +115,7 @@ async function runCombo(
       url: page.url,
       engine: combo.engine,
       mode: combo.mode,
+      attach,
     })
     await mkdir(dirname(outPath), { recursive: true })
     await writeFile(outPath, JSON.stringify(result, null, 2), 'utf8')
@@ -200,7 +211,7 @@ async function main(): Promise<void> {
     for (const combo of combos) {
       // 单组失败（页面打不开、原版快捷键不生效）不能中断整轮矩阵
       try {
-        await runCombo(args.browser, page, combo, args.side)
+        await runCombo(args.browser, page, combo, args.side, args.attach)
         const row = await compareCombo(args.browser, page, combo)
         if (row) rows.push(row)
       } catch (error) {

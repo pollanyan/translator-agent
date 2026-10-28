@@ -37,6 +37,17 @@ export interface CollectParams {
   timeoutMs?: number
   /** 有头模式（调试用）。 */
   headed?: boolean
+  /**
+   * 接管一个**已在运行**的浏览器（CDP 端点，如 `http://127.0.0.1:9222`）。
+   *
+   * 品牌版 Google Chrome 153 起**无条件禁止**加载未打包扩展
+   * （命令行 `--load-extension`、CDP `Extensions.loadUnpacked`、
+   * BiDi `webExtension.install` 三条路都装不上），
+   * 因此 Chrome 侧改为：人工在浏览器里「加载已解压的扩展程序」，
+   * 浏览器用 `--remote-debugging-port=9222` 启动，采集器接管它。
+   * 接管模式**不会关闭**用户的浏览器。
+   */
+  attach?: string
 }
 
 export interface CollectedParagraph {
@@ -297,20 +308,29 @@ async function triggerTranslation(
   throw new Error('原版未响应翻译触发')
 }
 
-/** 取 service worker（可能被挂起后重启，需重新获取）。 */
+/**
+ * 取 service worker（可能被挂起后重启，需重新获取）。
+ *
+ * MV3 的 service worker 空闲 30 秒会被挂起；接管模式下尤其容易碰上，
+ * 因此这里轮询等待它重新起来。
+ */
 async function serviceWorker(browser: Browser, extensionId?: string): Promise<WebWorker> {
-  const target = browser
-    .targets()
-    .find(
-      (item) =>
-        item.type() === 'service_worker' &&
-        item.url().startsWith('chrome-extension://') &&
-        (!extensionId || item.url().includes(extensionId)),
-    )
-  if (!target) throw new Error('未找到扩展的 service worker')
-  const worker = await target.worker()
-  if (!worker) throw new Error('无法连接 service worker')
-  return worker
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const target = browser
+      .targets()
+      .find(
+        (item) =>
+          item.type() === 'service_worker' &&
+          item.url().startsWith('chrome-extension://') &&
+          (!extensionId || item.url().includes(extensionId)),
+      )
+    if (target) {
+      const worker = await target.worker()
+      if (worker) return worker
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+  throw new Error('未找到扩展的 service worker')
 }
 
 /**
@@ -344,6 +364,36 @@ async function installExtension(
   }
 }
 
+/**
+ * 接管模式下识别两侧的扩展 id。
+ *
+ * 判据：`chrome-extension://<id>/manifest.json` 里的 `name` ——
+ * 我们的 manifest 名字带 `translator-agent`，原版是 `__MSG_brandName__`。
+ */
+async function findExtensionId(browser: Browser, side: Side): Promise<string | undefined> {
+  const ids = new Set<string>()
+  for (const target of browser.targets()) {
+    const match = /^chrome-extension:\/\/([a-p]{32})\//.exec(target.url())
+    if (match) ids.add(match[1])
+  }
+  for (const id of ids) {
+    let name = ''
+    const page = await browser.newPage()
+    try {
+      await page.goto(`chrome-extension://${id}/manifest.json`, { waitUntil: 'domcontentloaded' })
+      const raw = await page.evaluate(() => document.body?.innerText ?? '')
+      name = (JSON.parse(raw) as { name?: string }).name ?? ''
+    } catch {
+      name = ''
+    } finally {
+      await page.close().catch(() => undefined)
+    }
+    if (side === 'ours' && name.includes('translator-agent')) return id
+    if (side === 'original' && name && !name.includes('translator-agent')) return id
+  }
+  return undefined
+}
+
 /** 采集一次。 */
 export async function collect(params: CollectParams): Promise<CollectResult> {
   const {
@@ -362,24 +412,30 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     throw new Error(`扩展不存在：${extensionPath}`)
   }
 
-  const instance = await puppeteer.launch({
-    executablePath: executableFor(browser),
-    headless: headed ? false : true,
-    args: [
-      '--disable-dev-shm-usage',
-      '--no-first-run',
-      // Chrome 137+ 加载未打包扩展需要这两个开关（CDP `Extensions.loadUnpacked` 方案）。
-      // 只作用于 puppeteer 启动的临时 profile，不改系统/用户级浏览器配置。
-      '--disable-features=DisableLoadExtensionCommandLineSwitch',
-      '--enable-unsafe-extension-debugging',
-      `--disable-extensions-except=${extensionPath}`,
-      `--load-extension=${extensionPath}`,
-    ],
-  })
+  const attached = Boolean(params.attach)
+  const instance = attached
+    ? await puppeteer.connect({ browserURL: params.attach as string, defaultViewport: null })
+    : await puppeteer.launch({
+        executablePath: executableFor(browser),
+        headless: headed ? false : true,
+        args: [
+          '--disable-dev-shm-usage',
+          '--no-first-run',
+          // Chrome 137+ 加载未打包扩展需要这两个开关（CDP `Extensions.loadUnpacked` 方案）。
+          // 只作用于 puppeteer 启动的临时 profile，不改系统/用户级浏览器配置。
+          '--disable-features=DisableLoadExtensionCommandLineSwitch',
+          '--enable-unsafe-extension-debugging',
+          `--disable-extensions-except=${extensionPath}`,
+          `--load-extension=${extensionPath}`,
+        ],
+      })
 
   try {
-    await new Promise((resolve) => setTimeout(resolve, 3000))
-    const extensionId = await installExtension(instance, extensionPath)
+    await new Promise((resolve) => setTimeout(resolve, attached ? 500 : 3000))
+    const extensionId = attached
+      ? await findExtensionId(instance, side)
+      : await installExtension(instance, extensionPath)
+    if (!extensionId) throw new Error(`接管模式下未找到${side === 'ours' ? '本项目' : '原版'}扩展`)
     const worker = await serviceWorker(instance, extensionId)
 
     if (side === 'ours') await configureOurs(worker, engine, mode)
@@ -391,7 +447,10 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
       if (logged++ > 25) return
       console.log('[page]', message.text().slice(0, 200))
     })
-    await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 })
+    // 接管模式下浏览器窗口由用户控制，改视口可能失败（失败不影响采集）
+    await page
+      .setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 })
+      .catch(() => undefined)
     // `networkidle2` 在有长连接的文档站（code.claude.com）永远等不到，
     // 用 domcontentloaded + 固定等待更稳
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 })
@@ -433,7 +492,9 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
       visible: collected.visible,
     }
   } finally {
-    await instance.close()
+    // 接管模式不能关用户的浏览器，只断开连接
+    if (attached) await instance.disconnect()
+    else await instance.close()
   }
 }
 
