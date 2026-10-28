@@ -152,6 +152,10 @@ load-extension is not allowed in Google Chrome, ignoring
 - `--enable-unsafe-extension-debugging` → 同样**不存在**于 153
 - CDP 的 `Extensions.loadUnpacked`（puppeteer 的 `installExtension`）→
   返回了扩展 id，但扩展**没有真正装上**（访问自己的 popup 得到 `ERR_BLOCKED_BY_CLIENT`）
+- **WebDriver BiDi 的 `webExtension.install`**（Chrome 142+ 的官方替代方案，
+  puppeteer 的 `protocol: 'webDriverBiDi'` + `installExtension()`）→
+  同样只是返回 id，扩展没装上：**实测最小扩展（一个 content script）也不运行**
+  （页面上的标记属性为 null）。这条路在 153 上也不通。
 
 可行的两条路（都需要你点头）：
 
