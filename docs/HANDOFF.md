@@ -73,7 +73,7 @@
 
 ## 3. 对比矩阵
 
-见 `docs/COMPARISON-REPORT.md` 的最新一节（`run.ts` 自动追加）。
+完整结果见 `docs/COMPARISON-REPORT.md` 最后一节（`2026-10-28 · edge`，16 组）。
 
 **采集**（两侧各 16 组，Edge）：
 
@@ -89,23 +89,24 @@ npm run test:comparison -- --browser=edge --report           # 比对并追加�
 > ⚠️ **不要 `rm -rf tests/comparison/results/edge`**：那会连原版侧的结果一起删掉
 > （本轮已犯过一次，白跑 40 分钟）。要重采某一侧就只删那一侧的文件。
 
-### 3.1 本轮的改进（实测）
+### 3.1 本轮的变化（与上一轮对比）
 
-| 指标 | 改前 | 改后 |
+| 指标 | 上一轮 | 本轮 |
 |---|---|---|
-| P1 仅译文×Google 漏译 / 多译 | 0% / 0% | 0% / 0%（落点 1.7%） |
-| P1 仅译文×Bing 漏译 / 多译 | 判成 **100%**（工具缺陷） | **1.7% / 1.7%** |
-| P2 仅译文×Google 措辞差异 | 29.6% | 24.3% |
+| 仅译文模式 漏译 / 多译 | 0%～2% | **0%～1.7%**（P1-C4 除外） |
+| 仅译文模式 落点差异 | 0%～1.7% | **0%～1.7%**（P1-C4 100%：页面不稳定） |
+| **回声**（译文 == 原文） | 0～153 条 | **0**（P4 除外：2～7 条） |
+| 多译（P4 双语×Google） | 268/279 (96%) | 149/162 (92%) |
+
+回声清零靠的是「**译文与原文相同 → 不产生译文元素**」（DESIGN §12.11）。
 
 ### 3.2 仍未达标的原因
 
 | 编号 | 现象 | 性质 | 状态 |
 |---|---|---|---|
-| E-002 | 页头页脚：原版译了 63 个页头元素，我们没译 | **规则数据错位**（原版运行时用服务端下发的规则） | 已登记，不可消除 |
-| U-003 | 措辞差异 24%～70% | 段落集合不同 → 送进引擎的批量组成不同 → 同一引擎输出不同 | 待收敛 |
-| U-004 | P1（code.claude.com）两侧 DOM 路径整体错位 | **页面不稳定**（cookie 弹窗、动态导航、401/403），路径类指标失真 | 已加序号回退；页面本身建议换成稳定站点 |
-
----
+| E-002 | 页头页脚、GitHub README、Chrome 文档站：原版译的段落比我们多（或反之） | **规则数据错位**：原版运行时用**服务端下发的规则**（内置规则里 `developer.chrome.google.cn` 根本没有规则 → 我们译整页 162 段，原版只译 18 段） | 已登记，不可消除（需取原版服务端规则版本，离线不可得） |
+| U-003 | 措辞差异 17%～96% | 段落集合不同 → 送进引擎的批量组成不同 → 同一引擎输出不同 | 待收敛 |
+| U-004 | P1（code.claude.com）两侧 DOM 路径整体错位（`nth-child(5)` vs `nth-child(111)`） | **页面不稳定**（cookie 弹窗、动态导航、401/403） | 已加序号回退；页面本身建议换成稳定站点 |
 
 ## 4. 验证命令
 
@@ -125,17 +126,39 @@ npm run security:scan                                     # semgrep（零告警�
 
 ## 5. 下一步建议
 
-1. **重跑整轮矩阵**（本轮两侧采集完成后用 `--report` 出报告）
-2. **Chrome 浏览器跑同一套矩阵**（SPEC §8 DoD 要求 Edge + Chrome 双浏览器；
-   原版插件通过 `--load-extension` 直接加载，不必装进 Chrome 的配置目录）
+1. **Chrome 矩阵被浏览器挡住了**（见下）—— 需要你决定路线
+2. **收敛 U-003 措辞差异**：需要让双方的**分批组成**一致
+   （我们的批大小固定 8，原版按服务的 `maxTextGroupLengthPerRequest`）
 3. **把 P1 换成稳定页面**：`code.claude.com/docs` 有 cookie 弹窗与动态导航，
    两侧 DOM 结构不稳定，路径类指标失真
-4. **收敛 U-003 措辞差异**：需要让双方的**分批组成**一致
-   （我们的批大小固定 8，原版按服务的 `maxTextGroupLengthPerRequest`）
-5. **富文本 HTML 形态**：若要补，需要改写各引擎的请求协议，
+4. **富文本 HTML 形态**：若要补，需要改写各引擎的请求协议，
    先补协议契约测试再动（`tests/background/services/protocol.test.ts`）
+5. **原版服务端规则**：E-002 的根因。若能取到原版服务端下发的规则集，
+   漏译/多译指标会大幅收敛
 
----
+### 5.1 Chrome 矩阵为什么跑不了（2026-10-28 查实）
+
+本机 **Google Chrome 153.0.8010.36 是品牌版**，二进制里明确写着：
+
+```
+load-extension is not allowed in Google Chrome, ignoring
+```
+
+即品牌版 Chrome **无条件禁止**命令行加载未打包扩展：
+
+- `--load-extension` → 被忽略（Edge 仍认这个参数，所以 Edge 一切正常）
+- `--disable-features=DisableLoadExtensionCommandLineSwitch` → 该 feature 名在
+  153 的二进制里**已不存在**（`grep` 不到），开关无效
+- `--enable-unsafe-extension-debugging` → 同样**不存在**于 153
+- CDP 的 `Extensions.loadUnpacked`（puppeteer 的 `installExtension`）→
+  返回了扩展 id，但扩展**没有真正装上**（访问自己的 popup 得到 `ERR_BLOCKED_BY_CLIENT`）
+
+可行的两条路（都需要你点头）：
+
+- **下载 Chrome for Testing**（`storage.googleapis.com/chrome-for-testing-public`，
+  Chromium 构建，允许 `--load-extension`）—— 与品牌版 Chrome 的行为差异需登记
+- **在 Chrome 里手动「加载已解压的扩展程序」**（开发者模式），测试工具改用
+  `--remote-debugging-port` 接管已有实例；原插件也要手动装一次
 
 ## 6. 文件索引
 

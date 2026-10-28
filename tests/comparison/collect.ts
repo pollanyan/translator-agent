@@ -298,16 +298,50 @@ async function triggerTranslation(
 }
 
 /** 取 service worker（可能被挂起后重启，需重新获取）。 */
-async function serviceWorker(browser: Browser): Promise<WebWorker> {
+async function serviceWorker(browser: Browser, extensionId?: string): Promise<WebWorker> {
   const target = browser
     .targets()
     .find(
-      (item) => item.type() === 'service_worker' && item.url().startsWith('chrome-extension://'),
+      (item) =>
+        item.type() === 'service_worker' &&
+        item.url().startsWith('chrome-extension://') &&
+        (!extensionId || item.url().includes(extensionId)),
     )
   if (!target) throw new Error('未找到扩展的 service worker')
   const worker = await target.worker()
   if (!worker) throw new Error('无法连接 service worker')
   return worker
+}
+
+/**
+ * 加载扩展并等它的 service worker 出现。
+ *
+ * Chrome 137+ 禁用了命令行 `--load-extension`，官方路径是 CDP 的
+ * `Extensions.loadUnpacked`（puppeteer 的 `installExtension`），
+ * 需要启动时带 `--enable-unsafe-extension-debugging`。
+ * Edge 仍认命令行参数，两边都试：CDP 失败则回退命令行。
+ */
+async function installExtension(
+  browser: Browser,
+  extensionPath: string,
+): Promise<string | undefined> {
+  try {
+    const id = await browser.installExtension(extensionPath)
+    // service worker 可能稍后才起来
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const target = browser
+        .targets()
+        .find(
+          (item) =>
+            item.type() === 'service_worker' && item.url().includes(id),
+        )
+      if (target) return id
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    }
+    return id
+  } catch {
+    return undefined
+  }
 }
 
 /** 采集一次。 */
@@ -334,10 +368,10 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     args: [
       '--disable-dev-shm-usage',
       '--no-first-run',
-      // Chrome 137+ 默认禁用命令行 `--load-extension`（反滥用），
-      // 必须显式关掉该 feature 才能加载扩展；否则报「未找到扩展的 service worker」。
-      // 只作用于 puppeteer 启动的临时 profile，不改系统/用户级 Chrome 配置。
+      // Chrome 137+ 加载未打包扩展需要这两个开关（CDP `Extensions.loadUnpacked` 方案）。
+      // 只作用于 puppeteer 启动的临时 profile，不改系统/用户级浏览器配置。
       '--disable-features=DisableLoadExtensionCommandLineSwitch',
+      '--enable-unsafe-extension-debugging',
       `--disable-extensions-except=${extensionPath}`,
       `--load-extension=${extensionPath}`,
     ],
@@ -345,7 +379,8 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
 
   try {
     await new Promise((resolve) => setTimeout(resolve, 3000))
-    const worker = await serviceWorker(instance)
+    const extensionId = await installExtension(instance, extensionPath)
+    const worker = await serviceWorker(instance, extensionId)
 
     if (side === 'ours') await configureOurs(worker, engine, mode)
     else await configureOriginal(worker, engine, mode)
