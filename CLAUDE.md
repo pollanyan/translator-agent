@@ -30,10 +30,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | `npm run build` / `npm run watch` | esbuild 打包到 `dist/` | ✅ |
 | `npm run typecheck` | `tsc --noEmit`，DOM 上下文 | ✅ |
 | `npm run typecheck:worker` | Service Worker 上下文类型检查 | ✅ |
-| `npm test` | `node --test "tests/**/*.test.ts"` | ✅ 86 个用例 |
+| `npm test` | `node --test "tests/**/*.test.ts"` | ✅ 172 个用例 |
 | `npm run coverage` | 带覆盖率的单测 | ✅ |
 | `npm run verify:config` | 配置保真度校验（对照原版 config） | ✅ |
 | `npm run security:scan` | semgrep 安全扫描 | ✅ 零告警 |
+| `npm run test:comparison:fixtures` | 夹具页精确断言（对原插件实采的黄金样本） | ✅ 9 条 |
 | `npm run check` | typecheck + worker + test + verify:config | ✅ |
 
 单文件与单用例：
@@ -77,26 +78,34 @@ MV3 硬约束：content script 与 service worker 必须产出为**单文件、�
 
 - **Node 24.21**：原生类型剥离，`.ts` 测试可直接 `node --test` 运行，**不要引入 ts-node / ts-jest**
 - **浏览器验证**：Edge `/usr/bin/microsoft-edge` 为主，Chrome `/usr/bin/google-chrome` 最终一起验；无头用 `xvfb-run`
+  - ⚠️ **品牌版 Chrome 153 禁止加载未打包扩展**（命令行 / CDP / BiDi 三条路都实测不通）——
+    Chrome 侧要走「人工加载扩展 + 采集器 `--attach` 接管」，步骤见 `docs/HANDOFF.md` §5.1
 - **逆向解包**：`wakaru` 1.14.0 已全局安装（`wakaru` / `wakaru unpack --help`）
 - 原插件安装目录（逆向来源，不作再分发）：
   `/home/yanbaoliang/.config/microsoft-edge/Default/Extensions/amkbmndfnliijdhojkpoglbnaaahippg/1.34.4_0`
 
 ## recovery/ —— 逆向证据
 
-- 现有内容基于 **v1.34.4**（**2026-10-27 已重跑完成**，脚本见 `tools/reverse/`）
+- 现有内容基于 **v1.34.4**（**2026-10-27 已重跑完成**，脚本见 `tools/reverse/`）；
+  上一版证据层留在 `recovery-v1.34.3/`（diff 基准），差异报告 `docs/DELTA-1.34.3-to-1.34.4.md`
 - `recovery-v1.33.3/` —— v1.33.3 的完整基线（**含解包层**，差异比对的唯一基准；勿删）
 - `recovery/wakaru-unpack/<bundle>/` —— strict 解包（ESM 模块树）；`-entry-auto/` 是 strict 遗留 `entry.js` 的再拆分
 - `recovery/original-services-index.json` —— **103** 个服务的注册表索引（`limit` / `concurrencyLimit` / `enableRichTranslate` / `maxTextGroupLengthPerRequest` 等字段名以它为准）
-- `recovery/original-default-config.json` / `.content.json` —— 原版完整配置（服务定义、主题、**797 条站点规则**、提示词）
+- `recovery/original-default-config.json` / `.content.json` —— 原版完整配置（服务定义、主题、**801 条站点规则**、提示词）
 - `recovery/deobfuscated/content_main/` —— 关键服务模块的可读副本
 - `recovery/semantic-notes/` —— 符号 → 语义映射表（端点、协议、提示词）
 - `recovery/key-modules-scan.json` —— 关键字 → 模块文件 的反向索引（由功能找源码）
 
 **关键证据定位**（实现时按此找证据，见 `recovery/README.md` 的完整索引）：
 DOM 类名常量 `content_main/Se.js:297-309`；服务基类 `content_main/qn.js:64-250`；
-Google 协议 `content_main/EP.js:487`；Bing 协议 `content_main/k6.js:21,388`；
-段落 inline/block 判定 `content_main-entry-auto/chunk_kce.js:120`；
-译文 DOM 构造 `content_main-entry-auto/chunk_MN.js`。
+Google 协议 `content_main/DP.js:487`；Bing 协议 `content_main/I6.js:21,369`；
+段落 inline/block 判定 `content_main/entry.js:18094`；
+译文 DOM 构造 `content_main/entry.js:17611`（类名表）、`17695`（容器构造）；
+仅译文 in-place mapping `content_main/entry.js:19768`（`ode`）、`19673`（`Cqe`）；
+富文本占位符 `content_main/entry.js:18046`（`Rce`）、`mK_2.js:18773`（`jre`）。
+
+> ⚠️ **产物里的模块名每次构建都会漂移**（1.34.3 的 `EP.js` 在 1.34.4 叫 `DP.js`）。
+> 换版本后不要按文件名找证据，要按**被引用的那行代码内容**重新定位。
 
 ## 禁区
 
