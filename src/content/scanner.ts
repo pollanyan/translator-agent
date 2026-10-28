@@ -7,7 +7,7 @@
  * 参见 docs/DESIGN.md §12.3、§12.4。
  */
 
-import { countLines, countWords } from '../shared/text.ts'
+import { countLines, countWords, NO_TRANSLATE_REGEXPS } from '../shared/text.ts'
 
 /** 段落判定所需的阈值（对应原版 `generalRule`）。 */
 export interface ParagraphThresholds {
@@ -149,6 +149,14 @@ export interface ScanOptions extends ParagraphThresholds {
   /** 是否检测 flex 布局强制行内。 */
   detectFlex?: boolean
   /**
+   * 「无需翻译」的正则（原版 `generalRule.noTranslateRegexp`）。
+   *
+   * 证据：recovery/wakaru-unpack/content_main/entry.js:23181 ——
+   * 段落级过滤用 `rule.noTranslateRegexp`（请求级过滤 `qn.js:271` 传的是空数组，
+   * 所以过滤只发生在段落级）。命中者**不成段、不产生译文元素**。
+   */
+  noTranslateRegexp?: readonly RegExp[]
+  /**
    * 首字下沉的字号阈值（原版 `generalRule.paragraphFirstLetterFontSize`，默认 35）。
    *
    * 证据：recovery/wakaru-unpack/content_main/entry.js:17305
@@ -260,6 +268,7 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     allBlockTags = [],
     detectFlex = true,
     paragraphFirstLetterFontSize = 0,
+    noTranslateRegexp = NO_TRANSLATE_REGEXPS,
   } = options
 
   const paragraphs: Paragraph[] = []
@@ -381,6 +390,16 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     for (const element of whiteRoots) walk(element)
   } else {
     walk(root)
+  }
+
+  // 「无需翻译」的段落不成段（原版段落级过滤，entry.js:23181）：
+  // 命中 `noTranslateRegexp` 的文本**不产生译文元素**。
+  if (noTranslateRegexp.length) {
+    const kept = paragraphs.filter(
+      (paragraph) => !noTranslateRegexp.some((re) => re.test(paragraph.text.trim())),
+    )
+    paragraphs.length = 0
+    paragraphs.push(...kept)
   }
 
   // 译文落点 = 包含该段**全部文本节点的最深元素**（原版

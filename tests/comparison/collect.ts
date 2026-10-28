@@ -334,6 +334,10 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     args: [
       '--disable-dev-shm-usage',
       '--no-first-run',
+      // Chrome 137+ 默认禁用命令行 `--load-extension`（反滥用），
+      // 必须显式关掉该 feature 才能加载扩展；否则报「未找到扩展的 service worker」。
+      // 只作用于 puppeteer 启动的临时 profile，不改系统/用户级 Chrome 配置。
+      '--disable-features=DisableLoadExtensionCommandLineSwitch',
       `--disable-extensions-except=${extensionPath}`,
       `--load-extension=${extensionPath}`,
     ],

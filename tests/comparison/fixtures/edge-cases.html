@@ -16,7 +16,13 @@
       每段预期行为见下方 HTML 注释；黄金样本存于 expected.json。
       断言口径：docs/DESIGN.md §12.3（行内/块级判定）、§12.4（落点 = 公共祖先容器）。
     -->
-    <main id="ec-main">
+    <!--
+      data-expected-paragraphs：扫描级段落数（DESIGN §12.3 门槛 + noTranslateRegexp 过滤后）。
+      data-expected-translation="no"：**原版不产生译文元素**的段落 ——
+      引擎返回的译文与原文相同，原版直接丢弃（实测：原插件 v1.34.4）。
+      这类段落在扫描级仍算数，但不会有译文元素。
+    -->
+    <main id="ec-main" data-expected-paragraphs="8">
       <!-- ===== 空段落 ===== -->
       <section id="ec-empty">
         <!-- 空 <p>：没有文本节点 → 不产生段落（0 段） -->
@@ -35,16 +41,23 @@
         <p id="ec-bullet-p">•</p>
         <!-- 单字符「A」：字符数 1 < 2 → 不成段（0 段） -->
         <p id="ec-letter-p">A</p>
-        <!-- 两字符「AB」：恰好达到门槛 → 成段（行内） -->
-        <p id="ec-two-p">AB</p>
+        <!--
+          两字符「AB」：恰好达到段落门槛 → 成段。
+          但引擎返回的译文与原文相同（「AB」是缩写）→ 原版**不产生译文元素**
+          （data-expected-translation="no"）。
+        -->
+        <p id="ec-two-p" data-expected-translation="no">AB</p>
       </section>
 
       <!-- ===== 超长行 ===== -->
       <section id="ec-long">
         <!-- 超长行（多词）：词数 > blockMinWordCount(4) → 块级 -->
         <p id="ec-long-p">This paragraph has a single very long line of text that clearly exceeds both the twenty four character limit and the four word limit used by the inline detection rule.</p>
-        <!-- 超长行（单词）：词数 1 但字符数 > 24 → 块级 -->
-        <p id="ec-long-word-p">abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz</p>
+        <!--
+          超长行（单词）：词数 1 但字符数 > 24 → 块级。
+          同样因译文与原文相同而不产生译文元素。
+        -->
+        <p id="ec-long-word-p" data-expected-translation="no">abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz</p>
       </section>
 
       <!-- ===== 嵌套 inline ===== -->

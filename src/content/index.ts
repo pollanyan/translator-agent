@@ -164,11 +164,14 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   if (!settings) return
 
   const rule = settings.generalRule
+  // 主题类必须与原版一致（默认 `none`）：
+  // 原版译文类名形如 `immersive-translate-target-translation-theme-none`
   const wrapper = buildWrapperClassList({
     inline: paragraph.inline,
+    theme: rule.translationTheme,
     translationClasses: rule.translationClasses,
   })
-  const inner = buildInnerClassList()
+  const inner = buildInnerClassList(rule.translationTheme)
 
   // 内层三层（kN 的产出）
   const innerHtml = buildTranslationHtml({
@@ -411,6 +414,13 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
       const translation = translations[index]
       if (typeof translation === 'string' && translation) {
         const html = restoreRichVariables(item.variables, translation, delimiters)
+        // **译文与原文相同 → 不产生译文元素**（原版行为）。
+        //
+        // 证据：本地夹具探针实测（原插件 v1.34.4）——
+        // 原文 "GitHub" / "Python 3" / "北京" / "JavaScript" / "ABCD" / "123" ……
+        // 引擎返回的译文与原文相同，原版**不插入译文元素**（页面保持原样）。
+        // 这也是对比测试「回声」指标（我方译文 == 原文）的来源。
+        if (html.trim() === item.text.trim()) return
         renderParagraph(item.paragraph, html)
       } else {
         state.errorCount += 1

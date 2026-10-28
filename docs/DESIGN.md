@@ -1682,6 +1682,33 @@ if (Y && filterRule.paragraphFirstLetterFontSize > 0
 原版有「文本形态」与「HTML 形态」两条通路，
 本项目只实现**文本形态**（HTML 形态需要改写各引擎的请求协议）。
 
+### 12.11 不产生译文元素的两种情形
+
+**证据**：
+- 段落级过滤：`recovery/wakaru-unpack/content_main/entry.js:23181`
+  （`noTranslateRegexp: ctx.rule.noTranslateRegexp`）、
+  判定函数 `mK_2.js:10919`（`$d`）
+- 「译文与原文相同则丢弃」：本地夹具探针实测
+  （`tests/comparison/fixtures/capture.ts` 对原插件 v1.34.4 实采）
+
+| 情形 | 判定 | 结果 |
+|---|---|---|
+| 命中 `noTranslateRegexp` | 段落级 | **不成段**，不产生译文元素 |
+| 引擎返回的译文与原文相同 | 渲染级 | **丢弃译文**，不产生译文元素 |
+
+**命中 `noTranslateRegexp` 的段落**（原版内置 9 条）：
+`^\d+.+ago$`、`^\d+\s+MIN\s+READ$`、零宽字符、孤立代理对、
+`^[a-zA-Z]{1}$`、`^[ •↓ · ]$`、`<img id=0>`、`<canvas id=0>`、`•••`。
+
+**「译文与原文相同」**（实测：原文 `GitHub` / `Python 3` / `北京` /
+`JavaScript` / `ABCD` / `123` / 一个超长单词 → 引擎原样返回 → 原版不产生译文元素）。
+这条同时是对比测试「**回声**」指标（我方译文 == 原文）的来源 ——
+原版没有回声，我们曾经有。
+
+**本项目实现**：
+- `src/content/scanner.ts`：扫描后按 `noTranslateRegexp` 过滤段落；
+- `src/content/index.ts`：译文与原文（trim 后）相同则跳过渲染。
+
 ---
 
 ## 13. 快捷键与命令

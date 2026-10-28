@@ -18,7 +18,8 @@
       以及「段落里只有链接」「段落里只有行内代码」这类落点边界。
       断言口径：docs/DESIGN.md §12.4（落点 = 公共祖先容器）。
     -->
-    <main id="rich-main">
+    <!-- data-expected-paragraphs：扫描级段落数（CODE / IMG 段落因 stayOriginalTags 不成段） -->
+    <main id="rich-main" data-expected-paragraphs="5">
       <!-- ===== 全部行内元素混排 ===== -->
       <section id="rich-mixed">
         <!--

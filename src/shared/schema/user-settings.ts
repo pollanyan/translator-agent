@@ -74,6 +74,15 @@ export const generalRuleSchema = z.looseObject({
   wrapperSuffix: z.string().default("smart"),
   /** 主题模式类名。原版 `translationClasses`（空数组）。 */
   translationClasses: z.array(z.string()).default([]),
+  /**
+   * 译文主题（原版 `generalRule.translationTheme`）。
+   *
+   * 原版配置里的默认值是 `null`，但**运行时**取值为 `"none"`
+   * （证据：原插件对夹具页的译文类名是
+   * `immersive-translate-target-translation-theme-none`）。
+   * 主题类会加在译文 wrapper 与 inner 上（DESIGN §12.1）。
+   */
+  translationTheme: z.string().default('none'),
 
   // —— 标签白/黑名单 ——
   inlineTags: z.array(z.string()).default(["A", "ABBR", "FONT", "ACRONYM", "B", "INS", "DEL", "RUBY", "RP", "RB", "BDO", "MARK", "BIG", "RT", "NOBR", "CITE", "DFN", "EM", "I", "LABEL", "Q", "S", "SMALL", "SPAN", "STRONG", "SUB", "SUP", "U", "KBD", "TT", "VAR", "IMG", "CODE", "SCRIPT", "STYLE", "LINK", "TIME", "META", "WBR", "RELIN-HC", "RELIN-HIGHLIGHT", "RELIN-ORIGIN", "RELIN-TARGET", "NOBR", "XQDD_HIGHLIGHT_NEW_WORD", "RW-HIGHLIGHT", "HYPOTHESIS-HIGHLIGHT"]),

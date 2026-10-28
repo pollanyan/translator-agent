@@ -1,0 +1,125 @@
+{
+  "_说明": "黄金样本：原插件（Immersive Translate v1.34.4）对本地夹具页的翻译结果。由 tests/comparison/fixtures/capture.ts 采集。断言口径见 docs/COMPARISON.md §6 与 docs/DESIGN.md §12.1/§12.4。",
+  "_采集日期": "2026-10-28",
+  "_原插件版本": "1.34.4",
+  "夹具": {
+    "edge-cases.html": {
+      "items": [
+        {
+          "sourceText": "This paragraph has a single very long line of text that clearly exceeds both the twenty four character limit and the four word limit used by the inline detection rule.",
+          "anchorPath": "MAIN:nth-child(1)>SECTION:nth-child(3)>P:nth-child(1)",
+          "wrapperClasses": "notranslate immersive-translate-target-wrapper",
+          "innerClasses": "notranslate immersive-translate-target-inner immersive-translate-target-translation-theme-none-inner",
+          "boxClasses": "notranslate immersive-translate-target-translation-theme-none immersive-translate-target-translation-block-wrapper-theme-none immersive-translate-target-translation-block-wrapper",
+          "kind": "block",
+          "translationText": "本段有一段非常长的文字，明显超过了 24 个字符和内联检测规则所用的 4 个字限制。",
+          "innerHtml": "本段有一段非常长的文字，明显超过了 24 个字符和内联检测规则所用的 4 个字限制。"
+        },
+        {
+          "sourceText": "Start bold italic end span tail.",
+          "anchorPath": "MAIN:nth-child(1)>SECTION:nth-child(4)>P:nth-child(1)",
+          "wrapperClasses": "notranslate immersive-translate-target-wrapper",
+          "innerClasses": "notranslate immersive-translate-target-inner immersive-translate-target-translation-theme-none-inner",
+          "boxClasses": "notranslate immersive-translate-target-translation-theme-none immersive-translate-target-translation-block-wrapper-theme-none immersive-translate-target-translation-block-wrapper",
+          "kind": "block",
+          "translationText": "粗斜体，尾部，斜体，尾部。",
+          "innerHtml": "粗斜体，尾部，斜体，尾部。"
+        },
+        {
+          "sourceText": "link text only",
+          "anchorPath": "MAIN:nth-child(1)>SECTION:nth-child(4)>P:nth-child(2)>A:nth-child(1)",
+          "wrapperClasses": "notranslate immersive-translate-target-wrapper",
+          "innerClasses": "notranslate immersive-translate-target-inner immersive-translate-target-translation-theme-none-inner",
+          "boxClasses": "notranslate immersive-translate-target-translation-theme-none immersive-translate-target-translation-inline-wrapper-theme-none immersive-translate-target-translation-inline-wrapper",
+          "kind": "inline",
+          "translationText": "仅链接文本",
+          "innerHtml": "仅链接文本"
+        },
+        {
+          "sourceText": "This text sits inside three levels of nested block containers and should land on the innermost one.",
+          "anchorPath": "MAIN:nth-child(1)>SECTION:nth-child(5)>DIV:nth-child(1)>DIV:nth-child(1)>DIV:nth-child(1)",
+          "wrapperClasses": "notranslate immersive-translate-target-wrapper",
+          "innerClasses": "notranslate immersive-translate-target-inner immersive-translate-target-translation-theme-none-inner",
+          "boxClasses": "notranslate immersive-translate-target-translation-theme-none immersive-translate-target-translation-block-wrapper-theme-none immersive-translate-target-translation-block-wrapper",
+          "kind": "block",
+          "translationText": "这段文字位于三层嵌套的方块容器内，应该落在最内侧的那一层。",
+          "innerHtml": "这段文字位于三层嵌套的方块容器内，应该落在最内侧的那一层。"
+        },
+        {
+          "sourceText": "A paragraph inside nested block containers still lands on the paragraph element itself.",
+          "anchorPath": "MAIN:nth-child(1)>SECTION:nth-child(5)>DIV:nth-child(2)>DIV:nth-child(1)>P:nth-child(1)",
+          "wrapperClasses": "notranslate immersive-translate-target-wrapper",
+          "innerClasses": "notranslate immersive-translate-target-inner immersive-translate-target-translation-theme-none-inner",
+          "boxClasses": "notranslate immersive-translate-target-translation-theme-none immersive-translate-target-translation-block-wrapper-theme-none immersive-translate-target-translation-block-wrapper",
+          "kind": "block",
+          "translationText": "嵌套块容器内的段落仍然会落在段落元素本身。",
+          "innerHtml": "嵌套块容器内的段落仍然会落在段落元素本身。"
+        },
+        {
+          "sourceText": "Formula x appears inside a sentence that has enough words to be translated as a block.",
+          "anchorPath": "MAIN:nth-child(1)>SECTION:nth-child(7)>P:nth-child(1)",
+          "wrapperClasses": "notranslate immersive-translate-target-wrapper",
+          "innerClasses": "notranslate immersive-translate-target-inner immersive-translate-target-translation-theme-none-inner",
+          "boxClasses": "notranslate immersive-translate-target-translation-theme-none immersive-translate-target-translation-block-wrapper-theme-none immersive-translate-target-translation-block-wrapper",
+          "kind": "block",
+          "translationText": "公式 \n𝑥\n 出现在句子中，且句子中有足够单词可以翻译为块。",
+          "innerHtml": "公式 <math><mi>x</mi></math> 出现在句子中，且句子中有足够单词可以翻译为块。"
+        }
+      ]
+    },
+    "rich.html": {
+      "items": [
+        {
+          "sourceText": "This bold and italic mix with a link and some inlineCode() plus an image inside.",
+          "anchorPath": "MAIN:nth-child(1)>SECTION:nth-child(1)>P:nth-child(1)",
+          "wrapperClasses": "notranslate immersive-translate-target-wrapper",
+          "innerClasses": "notranslate immersive-translate-target-inner immersive-translate-target-translation-theme-none-inner",
+          "boxClasses": "notranslate immersive-translate-target-translation-theme-none immersive-translate-target-translation-block-wrapper-theme-none immersive-translate-target-translation-block-wrapper",
+          "kind": "block",
+          "translationText": "这张粗斜体混合了链接和一些 inlineCode() 加上  的图片。",
+          "innerHtml": "这张粗斜体混合了链接和一些 <code>inlineCode()</code> 加上 <img src=\"data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7\" alt=\"dot\" width=\"8\" height=\"8\"> 的图片。"
+        },
+        {
+          "sourceText": "The whole paragraph is one single anchor element.",
+          "anchorPath": "MAIN:nth-child(1)>SECTION:nth-child(2)>P:nth-child(1)>A:nth-child(1)",
+          "wrapperClasses": "notranslate immersive-translate-target-wrapper",
+          "innerClasses": "notranslate immersive-translate-target-inner immersive-translate-target-translation-theme-none-inner",
+          "boxClasses": "notranslate immersive-translate-target-translation-theme-none immersive-translate-target-translation-block-wrapper-theme-none immersive-translate-target-translation-block-wrapper",
+          "kind": "block",
+          "translationText": "整段内容是一个单一的核心元素。",
+          "innerHtml": "整段内容是一个单一的核心元素。"
+        },
+        {
+          "sourceText": "The whole paragraph is one single bold element here.",
+          "anchorPath": "MAIN:nth-child(1)>SECTION:nth-child(2)>P:nth-child(2)>B:nth-child(1)",
+          "wrapperClasses": "notranslate immersive-translate-target-wrapper",
+          "innerClasses": "notranslate immersive-translate-target-inner immersive-translate-target-translation-theme-none-inner",
+          "boxClasses": "notranslate immersive-translate-target-translation-theme-none immersive-translate-target-translation-block-wrapper-theme-none immersive-translate-target-translation-block-wrapper",
+          "kind": "block",
+          "translationText": "整段文字在这里是一个醒目的元素。",
+          "innerHtml": "整段文字在这里是一个醒目的元素。"
+        },
+        {
+          "sourceText": "Short and small text.",
+          "anchorPath": "MAIN:nth-child(1)>SECTION:nth-child(3)>P:nth-child(1)",
+          "wrapperClasses": "notranslate immersive-translate-target-wrapper",
+          "innerClasses": "notranslate immersive-translate-target-inner immersive-translate-target-translation-theme-none-inner",
+          "boxClasses": "notranslate immersive-translate-target-translation-theme-none immersive-translate-target-translation-inline-wrapper-theme-none immersive-translate-target-translation-inline-wrapper",
+          "kind": "inline",
+          "translationText": "简短且简短的文字。",
+          "innerHtml": "简短且简短的文字。"
+        },
+        {
+          "sourceText": "This is a considerably longer paragraph that mixes bold, italic, a hyperlink, some inlineCode() and an image so it exceeds every inline threshold.",
+          "anchorPath": "MAIN:nth-child(1)>SECTION:nth-child(3)>P:nth-child(2)",
+          "wrapperClasses": "notranslate immersive-translate-target-wrapper",
+          "innerClasses": "notranslate immersive-translate-target-inner immersive-translate-target-translation-theme-none-inner",
+          "boxClasses": "notranslate immersive-translate-target-translation-theme-none immersive-translate-target-translation-block-wrapper-theme-none immersive-translate-target-translation-block-wrapper",
+          "kind": "block",
+          "translationText": "这是一个相当长的段落，混合了加粗、斜体、超链接、一些 inlineCode() 和  图片，超过了所有内联门槛。",
+          "innerHtml": "这是一个相当长的段落，混合了加粗、斜体、超链接、一些 <code>inlineCode()</code> 和 <img src=\"data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7\" alt=\"dot\" width=\"8\" height=\"8\"> 图片，超过了所有内联门槛。"
+        }
+      ]
+    }
+  }
+}

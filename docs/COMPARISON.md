@@ -241,6 +241,24 @@ for each 采集结果对:
 夹具页的期望值**从原插件实采**（跑一次原插件，记录 DOM，作为黄金样本），
 存为 `tests/comparison/fixtures/expected.json`。
 
+**实采怎么做**：夹具页必须用 http 承载（MV3 扩展默认没有 `file://` 访问权限，
+原插件在 `file://` 下不会注入内容脚本）：
+
+```bash
+node tests/comparison/fixtures/capture.ts            # 采 edge-cases.html / rich.html
+node tests/comparison/fixtures/capture.ts --dir /tmp/probe --fixtures probe.html   # 临时探针页
+```
+
+采集器会把夹具目录挂到 `127.0.0.1` 的随机端口，用**原插件**翻译一遍，
+等译文收敛（数量稳定且无 loading 标记）后记录：段落数、落点路径、
+wrapper / inner / 块级容器类名、行内块级形态、译文文本。
+
+> ⚠️ 采集有**两个坑**：
+> 1. 译文没收敛就采 → 采到中途状态（段落数忽多忽少）；
+> 2. 引擎对「缩写类」文本会**原样返回**（`GitHub` / `ABCD` / `123`），
+>    原版因此**不产生译文元素** —— 这类段落在扫描级算数、但在元素级没有。
+>    夹具页用 `data-expected-translation="no"` 标注它们。
+
 ---
 
 ## 7. 性能测量
@@ -285,7 +303,7 @@ npm run test:comparison -- --report
 | 采集脚本 `tests/comparison/collect.ts` | ✅ 已实现 |
 | 比对脚本 `tests/comparison/compare.ts` | ✅ 已实现（含单元测试 `compare.test.ts`） |
 | 执行入口 `tests/comparison/run.ts` | ✅ 已实现（`npm run test:comparison`） |
-| 夹具页 `tests/comparison/fixtures/` | 🟡 `article.html` 已有；`edge-cases.html` / `rich.html` 与黄金样本待补 |
+| 夹具页 `tests/comparison/fixtures/` | ✅ `article.html` / `edge-cases.html` / `rich.html` 已有；黄金样本 `expected.json` 已从原插件实采；断言见 `tests/comparison/fixtures.test.ts`（`npm run test:comparison:fixtures`，9 条全绿） |
 | 报告生成 | ✅ 已实现（追加 `docs/COMPARISON-REPORT.md`） |
 | 16 组 × 2 浏览器实采 | 🟡 已跑通 P2（Edge，双语×Bing / 仅译文×Bing）；其余组合待跑 |
 
