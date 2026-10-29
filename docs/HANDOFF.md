@@ -310,6 +310,7 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 
 ### 5.2 其余待办（按优先级）
 
+0. **中英空格已补**（`feat(engine)`，原版 `Mb`）—— 见 §2.0。
 1. **富文本 HTML 形态（D-012）—— 措辞差异的下一个大头**：
    原版把**整段 HTML** 发给引擎（`<span><span>…</span></span>`、
    `<a id="0">…</a>`、`&nbsp;`），我们只发纯文本。
@@ -319,7 +320,10 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
    （`tests/background/services/protocol.test.ts`）。
    证据：抓包 `tests/comparison/results/network/original-google.json`
    里的请求体；原版 `Rce()` 18046 / `t1()` 17890 / `jre()` mK_2.js:18773。
-2. **重采对比矩阵**：2026-10-27 那批原版侧结果**全部作废**（引擎没切换，见 §2.0）。
+2. **轮次组成**（措辞残差的最后一块）：原版按**增量 DOM 扫描**分轮，
+   我们按一次扫描 + 120 ms 合并分轮；实测同一句在不同批次里引擎输出不同
+   （`IPA转录` vs `IPA 转录`）。要复刻需复刻原版的增量扫描节奏。
+3. **重采对比矩阵**：2026-10-27 那批原版侧结果**全部作废**（引擎没切换，见 §2.0）。
    重跑（两侧各 16 组，原版侧约 40 分钟）：
    ```bash
    npm run build
@@ -327,13 +331,13 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
    npm run test:comparison -- --browser=edge --side=original
    npm run test:comparison -- --browser=edge --report
    ```
-3. **把 P1 换成稳定页面**：`code.claude.com/docs` 有 cookie 弹窗与动态导航，
+4. **把 P1 换成稳定页面**：`code.claude.com/docs` 有 cookie 弹窗与动态导航，
    两侧 DOM 结构不稳定，路径类指标失真
-4. **原版服务端规则**：E-002 的根因。若能取到原版服务端下发的规则集，
+5. **原版服务端规则**：E-002 的根因。若能取到原版服务端下发的规则集，
    漏译/多译指标会大幅收敛（当前离线可得的是
    `https://config.immersivetranslate.com/default_config.json`，802 条规则，
    与内置的 801 条只差 1 条 —— 但运行时规则并不落盘，仍不可得）
-5. **Chrome 矩阵**：见 §5.1，需人工操作一次
+6. **Chrome 矩阵**：见 §5.1，需人工操作一次
 
 ### 5.3 本轮踩过的坑（别再踩）
 
