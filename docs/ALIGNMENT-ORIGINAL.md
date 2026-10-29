@@ -387,6 +387,20 @@
   `src/shared/schema/user-settings.ts`
 - **回归保护**：`tests/content/scanner.test.ts`、`tests/comparison/fixtures.test.ts`
 
+### F-004 「翻译主框架」命令尚未按正文范围收敛（**已知缺口**）
+
+- **原行为**：原版的 `toggleTranslateTheMainPage` 把 `translationArea` 设为
+  `main` —— 此时**保留**白名单与 `excludeSelectors`，
+  并按 `generalRule.bodyRule.articleSelector`（维基是 `#bodyContent`）
+  只译正文（证据：`entry.js:111119` 的 `translateTheMainPage()`、
+  `entry.js:18921` 的 `bodyIsRoot`）。
+- **问题**：本项目的该命令与「翻译整页」行为相同（都走整页路径）。
+- **改进点**：本轮先落 `translationArea` 字段与「整页 = body 口径」，
+  `main` 口径（正文范围收敛）留待下一轮实现。
+- **影响范围**：`src/background/index.ts` 的命令分支、
+  `src/shared/schema/user-settings.ts`（`translationArea`）
+- **对比测试标注**：不适用（命令级差异，不在对比矩阵里）
+
 ### F-002 对比采集器：原版侧的引擎设置没有生效
 
 - **现象**：2026-10-27 的采集里，原版侧「双语×Google」与「双语×Bing」
