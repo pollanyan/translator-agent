@@ -201,6 +201,26 @@
 - **对比测试标注**：普通网页（无「保留原文」元素）无差异；
   含行内代码的页面，译文里该元素的**呈现**一致（位置与内容），
   但引擎收到的请求体形态不同（文本形态 vs HTML 形态）。
+- **2026-10-29 待实现清单（抓包实测的请求体形态）**：
+
+  | 源段落形态 | 原版发给引擎的字符串 |
+  |---|---|
+  | 纯文本 | `IPA transcription` |
+  | 带标签的正文 | `<b id=0>Wikipedi</b> be a free-content online encyclopedia …` |
+  | 表格单元格里带链接 | `<span><span>15 January 2001</span></span><span>&nbsp;</span><span id=3><a id=4>{0}</a></span>` |
+
+  规则：
+  1. 段落按 DOM 序列化成 HTML，**行内标签保留**并加 `id`（`id=0`、`id=1`…）；
+  2. **不翻译的片段**（URL、命中 `noTranslateRegexp` 的文本）替换成
+     占位符 token（`{0}`，`placeholderDelimiters`）并连同其外层标签保留
+     （`<a id=4>{0}</a>`）——译后按 id 还原原元素；
+  3. 引擎返回 HTML，需按 id / token 还原后再渲染。
+
+  要动的模块：`src/content/rich-text.ts`（构造与还原）、
+  `src/content/renderer.ts`（译文按 HTML 渲染）、
+  各引擎协议（Google 走 `translateHtml` 已是 HTML 端点；
+  Bing / DeepL / AI 各有形态 —— 先补 `tests/background/services/protocol.test.ts`）。
+
 - **2026-10-29 量化**：抓包实测原版在 P2（维基）上**整段 HTML 都发给引擎**
   （`<span><span>15 January 2001</span></span><span>&nbsp;</span>`、
   `<a id="0">Jimmy Wales</a>`…），不只是「保留原文」元素。
