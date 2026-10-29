@@ -111,9 +111,99 @@ export function meetsParagraphThreshold(
   force = false,
 ): boolean {
   const minTextCount = force ? 3 : thresholds.paragraphMinTextCount
+  const minWordCount = thresholds.paragraphMinWordCount
   const trimmed = text.trim()
-  if (trimmed.length < minTextCount) return false
-  if (countWords(trimmed) < thresholds.paragraphMinWordCount) return false
+  if (!trimmed) return false
+  // 原版 `F0`（mK_2.js:11568）：
+  // ```js
+  // function F0(e, t, n) {          // e = 文本, t = minTextCount, n = minWordCount
+  //   if (!e) return false;
+  //   let r = e.trim();
+  //   return !Nee(r) && r.length >= n || r.length >= t;
+  // }
+  // ```
+  // `Nee` = 全部字符 ≤ 127（纯 ASCII）。
+  //
+  // 即：**ASCII 文本只看长度**（`minTextCount`），
+  // **含非 ASCII 字符的文本**才用 `minWordCount` 当长度下限。
+  //
+  // ⚠️ 不能额外加「词数 ≥ minWordCount」的条件 ——
+  // 维基规则的 `paragraphMinWordCount` = 2 会把
+  // "Search" / "Donate" / "Contents" / "Appearance" 这类
+  // **一个词的 UI 标签**全部误杀（原版照译，实采有 60+ 段）。
+  const ascii = isAscii(trimmed)
+  if (!ascii && trimmed.length >= minWordCount) return true
+  return trimmed.length >= minTextCount
+}
+
+/**
+ * 元素是否隐藏（`display: none` / `opacity: 0`）。
+ *
+ * 证据：recovery/wakaru-unpack/content_main/entry.js:16712
+ * ```js
+ * function CN(e) {
+ *   return e.display === "none" || e.opacity === "0";
+ * }
+ * ```
+ * 原版在 DOM 遍历的过滤器里用它整块跳过隐藏元素。
+ */
+export function isHiddenElement(element: Element): boolean {
+  const view = element.ownerDocument?.defaultView
+  if (!view) return false
+  try {
+    const style = view.getComputedStyle(element)
+    return style.display === 'none' || style.opacity === '0'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 元素是否「又扁又窄」（宽或高 < 4px，且另一维 > 0）。
+ *
+ * 证据：recovery/wakaru-unpack/content_main/entry.js:16687
+ * ```js
+ * function pce(width, height) {
+ *   return width > 0 && height < 4 || height > 0 && width < 4;
+ * }
+ * ```
+ * 维基的 `.mw-jump-link`（"Jump to content"）就是 1×1 的绝对定位元素 ——
+ * 原版不译它（`hce` / `yce`），我们照做。
+ */
+export function isThinElement(element: Element): boolean {
+  const rect = element.getBoundingClientRect()
+  return (
+    (rect.width > 0 && rect.height < 4) || (rect.height > 0 && rect.width < 4)
+  )
+}
+
+/** 是否纯标点（原版 `fce()`，entry.js:16690）。 */
+function isPunctuationOnly(text: string): boolean {
+  return /^[\p{P}]+$/u.test(text.trim())
+}
+
+/** 是否全是不换行空格（原版接受的两类空白之一，entry.js:17388）。 */
+function isNbspOnly(text: string): boolean {
+  return /^ +$/.test(text)
+}
+
+/** 该范围内是否是 pre 语境（`white-space: pre*`）—— 原版接受的两类空白之一。 */
+function isPreScope(scope: Element): boolean {
+  const view = scope.ownerDocument?.defaultView
+  if (!view) return false
+  try {
+    const whiteSpace = view.getComputedStyle(scope).whiteSpace
+    return whiteSpace.startsWith('pre') || whiteSpace === 'break-spaces'
+  } catch {
+    return false
+  }
+}
+
+/** 是否全是 ASCII（字符码 ≤ 127）。原版 `Nee()`（mK_2.js:11589）。 */
+function isAscii(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charCodeAt(i) > 127) return false
+  }
   return true
 }
 
@@ -319,15 +409,23 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
       if (!parent) return
       if (excludeSet.has(parent) && !inWhiteList(parent)) return
       if (excludeTagSet.has(parent.tagName)) return
+      // 又扁又窄的元素里的文本不译（原版 `yce()`，entry.js:16697）：
+      // 纯标点除外（`fce()`）
+      if (isThinElement(parent) && !isPunctuationOnly(text)) return
 
       // 纯空白的文本节点不贡献文字，但**属于该段**（原版的节点集合含它们），
       // 它们决定了公共祖先：单元格里 `<span><span>文字</span></span>` 后面
       // 的实体空格让整段落落在 `<td>` 而不是内层 `<span>`。
+      //
+      // 原版只接受「全是 &nbsp;」或 pre 语境里的空白
+      // （证据：entry.js:17386-17392 —— 其余空白直接 FILTER_REJECT）。
+      // 若把普通空白也算进段落，段落的公共祖先会被撑大
+      // （实测：`<li><a>Donate</a></li>` 的落点会从 `<a>` 变成 `<li>`）。
       const trimmed = text.trim()
       const scope = findBlockScope(textNode, allBlockTags, paragraphFirstLetterFontSize)
       const last = lastByScope.get(scope)
       if (!trimmed) {
-        if (last) last.nodes.push(textNode)
+        if (last && (isNbspOnly(text) || isPreScope(scope))) last.nodes.push(textNode)
         return
       }
       if (!meetsParagraphThreshold(trimmed, options)) return
@@ -367,6 +465,12 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     // 白名单优先于排除项（原版 `A9()`）
     if (excludeSet.has(element) && !inWhiteList(element)) return
     if (excludeTagSet.has(element.tagName)) return
+    // 隐藏元素整块跳过（原版 `CN()`，entry.js:16712）：
+    // `display: none` 或 `opacity: 0` 的元素不翻译
+    // （维基的 `.mw-jump-link` 就是 `display: none` —— 原版不译它）
+    if (isHiddenElement(element)) return
+    // 又扁又窄且没有实质文字的元素整块跳过（原版 `hce()`，entry.js:16694）
+    if (isThinElement(element) && (element.textContent ?? '').trim().length < 2) return
 
     // 保留原文的元素（原版 `stayOriginalSelectors` = stayOriginalTags + 用户选择器）：
     //  - **行内**元素 → 作为段落部件保留（发往引擎时变成占位符，译后原地还原）；

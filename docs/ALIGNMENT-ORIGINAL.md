@@ -346,6 +346,37 @@
 > 拉丁字母的其它语言（法语 / 德语 …）会判成页面语言或 `en`，
 > 原版能判准 —— 只影响**分组**，实测对措辞指标影响 < 1%。
 
+### F-003 段落扫描的四条口径此前都实现错了
+
+- **原行为**（证据：`entry.js:19090`、`entry.js:16712`、`entry.js:16687`、
+  `mK_2.js:11568` 的 `F0`、`entry.js:17386`）：
+  1. 段落门槛是 `F0`：**ASCII 文本只看长度**，非 ASCII 才用 `minWordCount`；
+  2. **整页翻译时清空白名单与 `excludeSelectors`**（页头页脚照译）；
+  3. 隐藏元素（`display:none` / `opacity:0`）与「又扁又窄」（宽或高 < 4px）
+     的元素不译；
+  4. 空白文本节点只有「全是 `&nbsp;`」与 pre 语境两种进段落。
+- **问题**：本项目此前是「长度 + 词数」双门槛、任何范围都套用规则的白名单与
+  排除项、不看可见性、普通空白也进段落。
+  后果：维基页的页头（Search / Donate / Contents…）被误杀 → 漏译；
+  `<li><a>Donate</a></li>` 的落点从 `<a>` 掉到 `<li>` → 落点差异；
+  1×1 的 `.mw-jump-link` 成了容器为 `<body>` 的怪段落 → 多译 + 整页文本被算进
+  它的源文本。
+- **改进点**：按上述四条改写 `src/content/scanner.ts` 与
+  `src/content/index.ts`，并新增 `translationArea` 设置（默认 `body`）。
+- **效果**（P2 维基 · 双语×Google · 双方重采）：
+
+  | 指标 | 修前 | 修后 | 阈值 |
+  |---|---|---|---|
+  | 漏译 | 38.9% | **8.1%** | ≤ 2% |
+  | 多译 | 32.2% | **1.1%** | ≤ 2% ✅ |
+  | 落点差异 | 4.0% | **0.6%** | ≤ 2% ✅ |
+  | 回声 | 0% | 0% | 记录 |
+  | 措辞差异 | 67.7% | **19.9%** | ≤ 10% |
+
+- **影响范围**：`src/content/scanner.ts`、`src/content/index.ts`、
+  `src/shared/schema/user-settings.ts`
+- **回归保护**：`tests/content/scanner.test.ts`、`tests/comparison/fixtures.test.ts`
+
 ### F-002 对比采集器：原版侧的引擎设置没有生效
 
 - **现象**：2026-10-27 的采集里，原版侧「双语×Google」与「双语×Bing」

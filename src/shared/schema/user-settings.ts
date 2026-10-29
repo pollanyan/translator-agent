@@ -215,6 +215,22 @@ export const userSettingsSchema = z.looseObject({
   translationMode: translationModeSchema.default('dual'),
   /** 译文位置。原版默认 `after`。 */
   translationPosition: translationPositionSchema.default('after'),
+  /**
+   * 翻译范围。原版 `translationArea`：`body`（整页）/ `main`（正文）。
+   *
+   * 证据：recovery/wakaru-unpack/content_main/entry.js:19090
+   * ```js
+   * if (e.state.translationArea === "body") {
+   *   selectors = [];
+   *   o = [];                       // ← 排除项清空
+   *   excludeSelectorsRegexes = {};
+   * }
+   * ```
+   * **整页翻译时不套用站点规则的 `excludeSelectors`** ——
+   * 页头、页脚、导航都会被译（原版实采：维基页的
+   * "Search" / "Donate" / "Contents" 等 60+ 段原版都译了）。
+   */
+  translationArea: z.enum(['body', 'main']).default('body'),
   /** 同语言检查。原版默认 true。 */
   sameLangCheck: z.boolean().default(true),
   /** 已是 AI 译文的段落不再翻译。原版默认 true。 */

@@ -1573,6 +1573,71 @@ if (displayStyle?.includes('flex')) inline = true
 > **实现口径**：用 `Range` 取源文本节点的 `commonAncestorContainer`；
 > 若祖先是 inline 标签则继续向上找到 block 标签。
 
+### 12.4.1 段落扫描的四条口径（2026-10-29 按抓包 + 原版代码校正）
+
+> 这四条此前都实现错了，实测让「漏译 / 多译 / 落点差异」三个指标全部超标。
+> 证据：`recovery/wakaru-unpack/content_main/entry.js`、
+> `recovery/wakaru-unpack/content_main/mK_2.js`。
+
+#### (1) 段落门槛是 `F0`，不是「长度 + 词数」
+
+```js
+// mK_2.js:11568
+export function F0(e, t, n) {          // e = 文本, t = minTextCount, n = minWordCount
+  if (!e) return false;
+  let r = e.trim();
+  return !Nee(r) && r.length >= n || r.length >= t;
+}
+```
+
+`Nee` = 全部字符 ≤ 127（纯 ASCII）。即：
+
+- **ASCII 文本只看长度**（`paragraphMinTextCount`）；
+- **含非 ASCII 字符**的文本才用 `paragraphMinWordCount` 当长度下限。
+
+⚠️ 不能再额外要求「词数 ≥ minWordCount」—— 维基规则 `paragraphMinWordCount = 2`
+会把 "Search" / "Donate" / "Contents" 这类**一个词的 UI 标签**全部误杀
+（原版照译，实采 60+ 段）。
+
+#### (2) 整页翻译时**清空白名单与排除项**
+
+```js
+// entry.js:19090
+if (e.state.translationArea === "body") {
+  selectors = [];                    // ← 白名单清空
+  o = [];                            // ← excludeSelectors 清空
+  excludeSelectorsRegexes = {};
+}
+```
+
+原版「整页翻译」时页头 / 页脚 / 导航**都照译**
+（`additionalExcludeSelectors` 与 `excludeTags` 仍生效）。
+本项目新增 `translationArea`（默认 `body`）承载这个口径。
+
+#### (3) 隐藏元素与「又扁又窄」的元素不译
+
+```js
+// entry.js:16712 —— display:none / opacity:0 整块跳过
+function CN(e) { return e.display === "none" || e.opacity === "0"; }
+// entry.js:16687 —— 宽或高 < 4px 且另一维 > 0
+function pce(width, height) { return width > 0 && height < 4 || height > 0 && width < 4; }
+```
+
+维基的 `.mw-jump-link`（"Jump to content"）是 1×1 的绝对定位元素 → 原版不译。
+
+#### (4) 空白文本节点只有两种进段落
+
+```js
+// entry.js:17386 —— 普通空白直接 FILTER_REJECT
+if (!z) {
+  if (/^(&nbsp;)+$/.test(...) || p.isPreWhitespace || /^\u00A0+$/.test(...)) return FILTER_ACCEPT;
+  return FILTER_REJECT;
+}
+```
+
+若把普通空白也算进段落，段落的公共祖先会被撑大
+（实测：`<li><a>Donate</a></li>` 的落点会从 `<a>` 变成 `<li>`）。
+
 ### 12.5 装饰的施加位置
 
 **装饰在 wrapper 层**（`classList` 里的主题类），**不在 inner 层**：

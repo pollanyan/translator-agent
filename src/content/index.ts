@@ -380,8 +380,21 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
     blockMinTextCount: rule.blockMinTextCount,
     paragraphMinTextCount: rule.paragraphMinTextCount,
     paragraphMinWordCount: rule.paragraphMinWordCount,
-    selectors: rule.selectors,
-    excludeSelectors: rule.excludeSelectors,
+    // **整页翻译时不套用站点规则的白名单与排除项**（原版 entry.js:19090）：
+    // ```js
+    // if (e.state.translationArea === "body") {
+    //   selectors = [];              // ← 白名单清空
+    //   o = [];                      // ← excludeSelectors 清空
+    //   excludeSelectorsRegexes = {};
+    // }
+    // ```
+    // 原版整页翻译时页头 / 页脚 / 导航都照译（维基实采 60+ 段），
+    // 只保留 `excludeTags` 与 `additionalExcludeSelectors`。
+    selectors: settings.translationArea === 'body' ? [] : rule.selectors,
+    excludeSelectors: [
+      ...(settings.translationArea === 'body' ? [] : rule.excludeSelectors),
+      ...rule.additionalExcludeSelectors,
+    ],
     stayOriginalSelectors: rule.stayOriginalSelectors,
     extraInlineSelectors: rule.extraInlineSelectors,
     extraBlockSelectors: rule.extraBlockSelectors,
