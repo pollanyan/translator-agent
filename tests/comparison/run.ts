@@ -65,6 +65,8 @@ interface Args {
   report: boolean
   /** 只采集一侧（'ours' 不需要装原版插件，可先跑）。 */
   side: 'both' | 'ours' | 'original'
+  /** 只采集、不写报告（两侧数据还没对齐时用）。 */
+  noReport?: boolean
   /**
    * 接管已在运行的浏览器（CDP 端点）。
    *
@@ -84,6 +86,7 @@ function parseArgs(argv: string[]): Args {
     else if (key === 'combo') args.combo = value
     else if (key === 'report') args.report = true
     else if (key === 'side') args.side = value === 'ours' || value === 'original' ? value : 'both'
+    else if (key === 'no-report') args.noReport = true
     else if (key === 'attach') args.attach = value
   }
   return args
@@ -195,7 +198,8 @@ async function main(): Promise<void> {
         if (row) rows.push(row)
       }
     }
-    if (rows.length) await writeReport(rows, args.browser)
+    if (rows.length && !args.noReport) await writeReport(rows, args.browser)
+  else if (rows.length) console.log('[compare] --no-report：不写报告')
     else console.log('没有可比的组合（先跑采集）')
     return
   }
@@ -221,7 +225,8 @@ async function main(): Promise<void> {
       }
     }
   }
-  if (rows.length) await writeReport(rows, args.browser)
+  if (rows.length && !args.noReport) await writeReport(rows, args.browser)
+  else if (rows.length) console.log('[compare] --no-report：不写报告')
   if (failures.length) {
     console.error('\n以下组合未能完成：')
     for (const failure of failures) console.error('  ' + failure)

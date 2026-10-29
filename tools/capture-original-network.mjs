@@ -95,6 +95,7 @@ const PATCH_FETCH = `(() => {
   };
   const orig = globalThis.fetch;
   globalThis.fetch = async function (...args) {
+    let entry = null;
     try {
       const input = args[0];
       const init = args[1] || {};
@@ -102,15 +103,24 @@ const PATCH_FETCH = `(() => {
       const method = init.method || (input && input.method) || 'GET';
       let body = init.body;
       if (body && typeof body !== 'string') body = String(body);
-      globalThis.__netlog.push({
+      entry = {
         url: String(url).slice(0, 500),
         method,
         body: typeof body === 'string' ? body.slice(0, 4000) : null,
         headers: redact(init.headers),
         t: Date.now(),
-      });
+      };
+      globalThis.__netlog.push(entry);
     } catch {}
-    return orig.apply(this, args);
+    const response = await orig.apply(this, args);
+    try {
+      if (entry) {
+        entry.status = response.status;
+        const clone = response.clone();
+        entry.response = (await clone.text()).slice(0, 8000);
+      }
+    } catch {}
+    return response;
   };
   return true;
 })()`
