@@ -16,7 +16,8 @@
     "check": "npm run typecheck && npm run typecheck:worker && npm run test && npm run verify:config",
     "clean": "rm -rf dist",
     "test:comparison": "node tests/comparison/run.ts",
-    "test:comparison:fixtures": "node --test \"tests/comparison/fixtures.test.ts\""
+    "test:comparison:fixtures": "node --test \"tests/comparison/fixtures.test.ts\"",
+    "capture:network": "node tools/capture-original-network.mjs"
   },
   "dependencies": {
     "zod": "^4.6.7"
