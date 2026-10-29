@@ -6,6 +6,7 @@
  */
 
 import { fail, messageSchema, ok, type Message, type Response } from '../shared/protocol/index.ts'
+import { splitByLimits } from '../shared/batching.ts'
 import { ConfigStore } from './config-store.ts'
 import { applySiteRules } from './site-rules.ts'
 import {
@@ -14,6 +15,7 @@ import {
   FallbackExhaustedError,
   isSupportedService,
   translateWithFallback,
+  getServiceBatchLimits,
   getServiceRichConfig,
 } from './services/registry.ts'
 
@@ -34,6 +36,51 @@ interface TranslationSession {
 }
 
 const sessions = new Map<number, TranslationSession>()
+
+/**
+ * 在**页面主世界**里做逐段语言检测。
+ *
+ * 注入函数不能引用外部作用域（`chrome.scripting.executeScript` 的
+ * `func` 会被序列化后独立执行），所以全部内联。
+ *
+ * 证据（Edge 155 实测）：
+ *   - 内容脚本的隔离世界构造 `LanguageDetector` → `Illegal constructor`；
+ *   - 页面主世界里 `new LanguageDetector()` 同样不可构造，
+ *     只能用静态方法 `LanguageDetector.create()`；
+ *   - 本机没有该模型 → `NotSupportedError: Model not available`，
+ *     此时返回 `auto`，由内容脚本用脚本判定兜底。
+ */
+async function detectLanguagesInPage(
+  texts: string[],
+): Promise<{ text: string; lang: string }[]> {
+  const fallback = texts.map((text) => ({ text, lang: 'auto' }))
+  const api = (globalThis as {
+    LanguageDetector?: {
+      create?: (options?: unknown) => Promise<{
+        detect(input: string | string[]): Promise<{ detectedLanguage: string }[]>
+      }>
+    }
+  }).LanguageDetector
+  if (!api?.create) return fallback
+  let detector: {
+    detect(input: string | string[]): Promise<{ detectedLanguage: string }[]>
+  }
+  try {
+    detector = await api.create()
+  } catch {
+    return fallback
+  }
+  try {
+    const samples = texts.map((text) => (text ?? '').trim().slice(0, 2000))
+    const detected = await detector.detect(samples)
+    return texts.map((text, index) => {
+      const lang = detected?.[index]?.detectedLanguage
+      return { text, lang: lang ? String(lang).toLowerCase() : 'auto' }
+    })
+  } catch {
+    return fallback
+  }
+}
 
 /**
  * 解析消息的目标标签页。
@@ -155,7 +202,10 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
       // 富文本占位符配置（DESIGN §4.4）：内容脚本需要当前服务的
       // `placeholderDelimiters` 才能构造/还原占位符。
       const rich = getServiceRichConfig(merged.translationService)
-      return ok({ value: merged, diagnostics, rich })
+      // 批次限额（DESIGN §2.7）：内容脚本按它切批，保证**双方发给引擎的
+      // 段落集合一致**（措辞差异指标的直接成因）。
+      const batch = getServiceBatchLimits(merged.translationService)
+      return ok({ value: merged, diagnostics, rich, batch })
     }
 
     case 'config:set': {
@@ -188,7 +238,28 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
     }
 
     case 'detect:language': {
-      // 本地检测：暂用 Intl.Segmenter 的粗判（DESIGN §3.3 的服务端检测尚未接入）
+      // 逐段源语言检测（DESIGN §3.5）。
+      //
+      // **必须在页面的主世界里跑**：内容脚本的隔离世界构造不了
+      // `LanguageDetector`（实测 `Illegal constructor`），
+      // 而 background 有 `chrome.scripting` 权限 + `<all_urls>`。
+      const tabId = sender.tab?.id
+      if (tabId !== undefined) {
+        try {
+          const injected = await chrome.scripting.executeScript({
+            target: { tabId },
+            world: 'MAIN',
+            func: detectLanguagesInPage,
+            args: [message.payload.texts],
+          })
+          const value = injected?.[0]?.result
+          if (Array.isArray(value) && value.length === message.payload.texts.length) {
+            return ok({ results: value })
+          }
+        } catch {
+          // 页面不可注入（chrome:// 页、已卸载的标签页）→ 落回 auto
+        }
+      }
       const results = message.payload.texts.map((text) => ({ text, lang: 'auto' }))
       return ok({ results })
     }
@@ -219,23 +290,41 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
       const chain = isSupportedService(message.payload.service)
         ? [message.payload.service]
         : FREE_ENGINE_FALLBACK_CHAIN
-      try {
-        const outcome = await translateWithFallback(
-          chain,
-          FREE_SERVICE_CONFIGS,
-          {
-            text: message.payload.texts,
-            from: message.payload.from ?? settings.sourceLanguage,
-            to: message.payload.to,
-          },
-        )
-        return ok({ serviceId: outcome.serviceId, text: outcome.result.text })
-      } catch (error) {
-        if (error instanceof FallbackExhaustedError) {
-          return fail('all_engines_failed', error.message)
+      const from = message.payload.from ?? settings.sourceLanguage
+      const to = message.payload.to
+      // 批次限额（DESIGN §2.7）：内容脚本已按同一限额切批，
+      // 这里再切一次是**幂等**兜底（防止调用方送整页）。
+      const limits = getServiceBatchLimits(message.payload.service)
+      const batches = splitByLimits(message.payload.texts, limits)
+
+      const texts: string[] = []
+      const serviceIds: string[] = []
+      let lastError: unknown
+      for (const batch of batches) {
+        try {
+          const outcome = await translateWithFallback(chain, FREE_SERVICE_CONFIGS, {
+            text: batch,
+            from,
+            to,
+          })
+          texts.push(...outcome.result.text)
+          serviceIds.push(outcome.serviceId)
+        } catch (error) {
+          lastError = error
+          // 单批失败不影响其它批：占位空串保持下标对齐（内容脚本按空串计错）
+          texts.push(...batch.map(() => ''))
         }
-        return fail('translate_failed', error instanceof Error ? error.message : String(error))
       }
+      if (texts.length === 0) {
+        if (lastError instanceof FallbackExhaustedError) {
+          return fail('all_engines_failed', lastError.message)
+        }
+        return fail(
+          'translate_failed',
+          lastError instanceof Error ? lastError.message : String(lastError),
+        )
+      }
+      return ok({ serviceId: serviceIds[0] ?? message.payload.service, serviceIds, text: texts })
     }
   }
 }

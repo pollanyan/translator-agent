@@ -11,6 +11,8 @@
  *   默认限流 { limit: 7, interval: 1250 } / 默认并发 200
  */
 
+import { splitByLimits } from '../../shared/batching.ts'
+
 /** 服务配置（来自 `serviceDefinition` schema）。 */
 export interface ServiceConfig {
   maxTextGroupLengthPerRequest?: number | null
@@ -236,32 +238,12 @@ export abstract class BaseTranslationService {
    *
    * 先按 `maxTextLength` 切（单请求字符上限），
    * 再按 `maxTextGroupLength` 分组（每批段数）。
+   *
+   * 证据：`Y$`（mK_2.js:9660）；实现见 `src/shared/batching.ts`。
    */
   splitIntoBatches(texts: string[]): string[][] {
     const { maxTextLength, maxTextGroupLength } = this.getTextLengthLimits()
-    const batches: string[][] = []
-    let current: string[] = []
-    let currentLength = 0
-
-    for (const text of texts) {
-      const length = text.length
-      if (current.length > 0 && currentLength + length > maxTextLength) {
-        batches.push(current)
-        current = []
-        currentLength = 0
-      }
-      current.push(text)
-      currentLength += length
-      if (current.length >= maxTextGroupLength) {
-        batches.push(current)
-        current = []
-        currentLength = 0
-      }
-    }
-    if (current.length > 0) {
-      batches.push(current)
-    }
-    return batches
+    return splitByLimits(texts, { maxTextLength, maxTextGroupLength })
   }
 
   /** 抽象：执行一次翻译。 */

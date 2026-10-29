@@ -22,9 +22,25 @@ import {
 } from './in-place.ts'
 import { isRtl } from '../shared/lang.ts'
 import { scanParagraphs, type Paragraph } from './scanner.ts'
-import { orderByViewport } from './viewport.ts'
+import {
+  DEFAULT_BATCH_LIMITS,
+  groupByKey,
+  splitItemsByLimits,
+  type BatchLimits,
+} from '../shared/batching.ts'
 import { buildRichText, restoreRichVariables, type RichVariable } from './rich-text.ts'
-import { resolveSourceLanguage } from './source-language.ts'
+import { detectParagraphLanguages } from './source-language.ts'
+
+/**
+ * 可见性观察的 rootMargin。
+ *
+ * 证据：recovery/original-default-config.json → `generalRule.visibleObserverScreens`
+ * = `[0, 0, 2, 0]` —— 视口下方 2 屏内的段落算「可见」。
+ */
+const VISIBLE_ROOT_MARGIN = '0px 0px 200% 0px'
+
+/** 观察回调后的合并等待（毫秒）—— 把同一轮的可见段落合成一个请求批次。 */
+const VISIBLE_FLUSH_DELAY = 120
 
 /** 一个段落的渲染记录（模式切换时用来还原 / 重建）。 */
 interface ParagraphRender {
@@ -63,6 +79,8 @@ interface PageState {
     richTag?: string
     richIdName?: string
   } | null
+  /** 当前服务的批次限额（DESIGN §2.7）—— 决定发给引擎的段落组成。 */
+  batch: BatchLimits | null
 }
 
 const state: PageState = {
@@ -74,6 +92,7 @@ const state: PageState = {
   errorCount: 0,
   renders: new Map(),
   rich: null,
+  batch: null,
 }
 
 /**
@@ -89,11 +108,16 @@ async function loadSettings(): Promise<UserSettings | null> {
       payload: {},
     })) as {
       ok?: boolean
-      data?: { value?: UserSettings; rich?: PageState['rich'] }
+      data?: {
+        value?: UserSettings
+        rich?: PageState['rich']
+        batch?: BatchLimits
+      }
     }
     if (response?.ok === true && response.data?.value) {
       state.settings = response.data.value
       state.rich = response.data.rich ?? null
+      state.batch = response.data.batch ?? null
       return state.settings
     }
   } catch {
@@ -374,60 +398,174 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
     return
   }
 
-  // 首屏优先：视口内的段落先译（其余随后）。
-  //
-  // 原版用 `visibleObserverScreens` + `IntersectionObserver` 做「首屏先译、
-  // 滚动补齐」（`immediateTranslationScrollLimitScreens` = 1 屏）；
-  // 本项目按同一口径**只调整翻译顺序**，不推迟其余段落 ——
-  // 页面最终仍全部译出，与原版的可观察结果一致。
-  const ordered = orderByViewport(paragraphs)
+  // 富文本占位符（DESIGN §4.4）：命中 `stayOriginalSelectors` 的元素
+  // 用 token 占位发给引擎，译文回来后还原。
+  const delimiters = state.rich?.enableRichTranslate
+    ? (state.rich.placeholderDelimiters ?? [])
+    : []
 
-  // 按服务限流切批
-  const batchSize = 8
-  for (let i = 0; i < ordered.length; i += batchSize) {
-    if (controller.signal.aborted) return
-    const batch = ordered.slice(i, i + batchSize)
+  // 批次限额（DESIGN §2.7）：单请求字符上限 / 段数上限。
+  const limits = state.batch ?? DEFAULT_BATCH_LIMITS
 
-    // 富文本占位符（DESIGN §4.4）：命中 `stayOriginalSelectors` 的元素
-    // 用 token 占位发给引擎，译文回来后还原。
-    const delimiters = state.rich?.enableRichTranslate
-      ? (state.rich.placeholderDelimiters ?? [])
-      : []
-    const prepared = batch.map((paragraph) => {
-      const rich = buildRichText({
-        parts: paragraph.parts,
-        delimiters,
-      })
+  /**
+   * 翻译一轮（一个可见批次）。
+   *
+   * 流程与原版一致：
+   *   1. 逐段判定源语言（检测不出 = `auto`）；
+   *   2. 按源语言分组（同组才进同一个请求）；
+   *   3. 组内按限额切批；
+   *   4. 逐批发给引擎，译文按 DESIGN §12 渲染。
+   */
+  const translateRound = async (round: Paragraph[]): Promise<void> => {
+    const prepared = round.map((paragraph) => {
+      const rich = buildRichText({ parts: paragraph.parts, delimiters })
       return { paragraph, text: rich.text, variables: rich.variables }
     })
-    const texts = prepared.map((item) => item.text)
 
-    // 源语言（DESIGN §3.3）：用户指定 → 页面声明 → 客户端本地检测 → 兜底
-    const from = payload.from ?? (await resolveSourceLanguage(texts, settings))
+    // 逐段源语言判定（证据：entry.js:24102/24124 —— `languageByLocal`）。
+    // `from` 为 `auto` 表示**用户没有指定源语言** → 逐段检测（与原版一致）。
+    const froms =
+      payload.from && payload.from !== 'auto'
+        ? prepared.map(() => payload.from as string)
+        : await detectParagraphLanguages(
+            prepared.map((item) => item.text),
+            settings,
+          )
 
-    const translations = await requestTranslation(texts, from, to)
-    if (!translations) {
-      state.errorCount += batch.length
-      continue
-    }
-    prepared.forEach((item, index) => {
-      const translation = translations[index]
-      if (typeof translation === 'string' && translation) {
-        const html = restoreRichVariables(item.variables, translation, delimiters)
-        // **译文与原文相同 → 不产生译文元素**（原版行为）。
-        //
-        // 证据：本地夹具探针实测（原插件 v1.34.4）——
-        // 原文 "GitHub" / "Python 3" / "北京" / "JavaScript" / "ABCD" / "123" ……
-        // 引擎返回的译文与原文相同，原版**不插入译文元素**（页面保持原样）。
-        // 这也是对比测试「回声」指标（我方译文 == 原文）的来源。
-        if (html.trim() === item.text.trim()) return
-        renderParagraph(item.paragraph, html)
-      } else {
-        state.errorCount += 1
+    // 按源语言分组（证据：`Y$` mK_2.js:9666 —— 按 `${from}->${to}` 分组）。
+    const groups = groupByKey(
+      prepared.map((item, index) => ({ ...item, from: froms[index] })),
+      (item) => item.from,
+    )
+
+    for (const group of groups) {
+      // 组内按限额切批（证据：`Y$` mK_2.js:9660 + 抓包实测 1800 字符 / ≤50 段）。
+      // **批次组成必须与原版一致** —— 同一引擎在两种上下文里措辞不同。
+      const batches = splitItemsByLimits(group, (item) => item.text.length, limits)
+      for (const batch of batches) {
+        if (controller.signal.aborted) return
+        const texts = batch.map((item) => item.text)
+        const from = batch[0].from
+
+        const translations = await requestTranslation(texts, from, to)
+        if (!translations) {
+          state.errorCount += batch.length
+          continue
+        }
+        batch.forEach((item, index) => {
+          const translation = translations[index]
+          if (typeof translation === 'string' && translation) {
+            const html = restoreRichVariables(item.variables, translation, delimiters)
+            // **译文与原文相同 → 不产生译文元素**（原版行为）。
+            //
+            // 证据：本地夹具探针实测（原插件 v1.34.4）——
+            // 原文 "GitHub" / "Python 3" / "北京" / "JavaScript" / "ABCD" / "123" ……
+            // 引擎返回的译文与原文相同，原版**不插入译文元素**（页面保持原样）。
+            // 这也是对比测试「回声」指标（我方译文 == 原文）的来源。
+            if (html.trim() === item.text.trim()) return
+            renderParagraph(item.paragraph, html)
+          } else {
+            state.errorCount += 1
+          }
+        })
+        await reportStatus()
       }
-    })
-    await reportStatus()
+    }
   }
+
+  /**
+   * 可见性驱动的增量翻译。
+   *
+   * 证据：recovery/original-default-config.json → `generalRule.visibleObserverScreens`
+   *       = `[0, 0, 2, 0]`（视口下方 2 屏内的段落算「可见」）
+   * 抓包实测（tools/capture-original-network.mjs，300 段的长页面）：
+   *   原版首轮只发了 **79 段**（视口 + 2 屏），其余随滚动补齐；
+   *   每一轮里的段落是 **DOM 顺序**。
+   *
+   * 此前本项目是「整页一次性、按视口重排」——既与原版的请求组成不同，
+   * 也让双方发给引擎的段落集合不一致（措辞差异指标的直接成因）。
+   */
+  const byContainer = new Map<Element, Paragraph[]>()
+  for (const paragraph of paragraphs) {
+    const bucket = byContainer.get(paragraph.container)
+    if (bucket) {
+      bucket.push(paragraph)
+    } else {
+      byContainer.set(paragraph.container, [paragraph])
+    }
+  }
+
+  const queued = new Set<number>()
+  const waiting: Paragraph[] = []
+  let flushTimer: ReturnType<typeof setTimeout> | null = null
+  let running = false
+
+  const flush = async (): Promise<void> => {
+    if (flushTimer !== null) {
+      clearTimeout(flushTimer)
+      flushTimer = null
+    }
+    if (running || waiting.length === 0) return
+    running = true
+    try {
+      while (waiting.length > 0) {
+        const round = waiting.splice(0, waiting.length)
+        // DOM 顺序（证据：抓包实测 —— 请求里的段落就是 DOM 顺序）
+        round.sort((a, b) => a.id - b.id)
+        if (controller.signal.aborted) return
+        await translateRound(round)
+      }
+    } finally {
+      running = false
+    }
+  }
+
+  const scheduleFlush = (): void => {
+    if (flushTimer !== null) return
+    flushTimer = setTimeout(() => {
+      flushTimer = null
+      void flush()
+    }, VISIBLE_FLUSH_DELAY)
+  }
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue
+        const list = byContainer.get(entry.target as Element)
+        if (!list) continue
+        for (const paragraph of list) {
+          if (queued.has(paragraph.id)) continue
+          queued.add(paragraph.id)
+          waiting.push(paragraph)
+        }
+      }
+      scheduleFlush()
+    },
+    { rootMargin: VISIBLE_ROOT_MARGIN, threshold: 0 },
+  )
+
+  try {
+    for (const paragraph of paragraphs) {
+      observer.observe(paragraph.container)
+    }
+    // 等首轮观察回调落地
+    await new Promise((resolve) => setTimeout(resolve, VISIBLE_FLUSH_DELAY * 2))
+    await flush()
+  } catch (error) {
+    console.warn('[content] 可见性翻译失败：', error)
+  }
+
+  // **观察器要活到会话结束**：滚动时新进入视口的段落随滚动补齐
+  // （原版的 `visibleObserverScreens` 增量翻译）。
+  // 会话被取消（重新翻译 / 切模式）时再断开。
+  controller.signal.addEventListener('abort', () => {
+    observer.disconnect()
+    if (flushTimer !== null) {
+      clearTimeout(flushTimer)
+      flushTimer = null
+    }
+  })
 
   await reportStatus()
 }

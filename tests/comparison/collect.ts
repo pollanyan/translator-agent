@@ -233,6 +233,13 @@ async function configureOriginal(
       translationPosition: 'after',
     },
   )
+  // 写完 storage 再**重启扩展**：原版 service worker 启动时把配置读进内存，
+  // 只写 storage 未必立刻生效 —— 实测 2026-10-27 的采集里，
+  // 「双语×Google」与「双语×Bing」两侧输出**完全相同**
+  //（都是原版默认的 bing），措辞指标因此失真。
+  await worker.evaluate(() => chrome.runtime.reload())
+  // 给扩展一点时间重新起来
+  await new Promise((resolve) => setTimeout(resolve, 3000))
 }
 
 /** 设置本项目的用户配置。 */
@@ -432,14 +439,26 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
 
   try {
     await new Promise((resolve) => setTimeout(resolve, attached ? 500 : 3000))
-    const extensionId = attached
-      ? await findExtensionId(instance, side)
-      : await installExtension(instance, extensionPath)
-    if (!extensionId) throw new Error(`接管模式下未找到${side === 'ours' ? '本项目' : '原版'}扩展`)
-    const worker = await serviceWorker(instance, extensionId)
+    // 识别扩展实例。
+    //
+    // 优先按 manifest 的 name 找**已经加载**的实例：
+    // 启动参数 `--load-extension` 已经把扩展装上了（Edge 认这个参数），
+    // 而 puppeteer 的 `installExtension`（CDP `Extensions.loadUnpacked`）
+    // 会**另起一个实例**，那个实例的 service worker 很快被销毁，
+    // 后续 attach 会报 `No target with given id found`（Edge 155 实测）。
+    let extensionId = await findExtensionId(instance, side)
+    if (!extensionId && !attached) {
+      extensionId = await installExtension(instance, extensionPath)
+    }
+    if (!extensionId) throw new Error(`未找到${side === 'ours' ? '本项目' : '原版'}扩展`)
+    let worker = await serviceWorker(instance, extensionId)
 
     if (side === 'ours') await configureOurs(worker, engine, mode)
-    else await configureOriginal(worker, engine, mode)
+    else {
+      await configureOriginal(worker, engine, mode)
+      // 扩展被重启过，service worker 是新的 —— 重新拿一次
+      worker = await serviceWorker(instance, extensionId)
+    }
 
     const page = await instance.newPage()
     let logged = 0

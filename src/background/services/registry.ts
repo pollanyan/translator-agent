@@ -11,6 +11,7 @@ import { DeeplTranslationService } from './deepl.ts'
 import { GeminiTranslationService } from './gemini.ts'
 import { GoogleTranslationService } from './google.ts'
 import { safeTest } from '../../shared/safe-regex.ts'
+import { DEFAULT_BATCH_LIMITS, type BatchLimits } from '../../shared/batching.ts'
 import {
   BaseTranslationService,
   TranslationError,
@@ -165,6 +166,25 @@ export const OTHER_SERVICE_CONFIGS: Record<string, ServiceConfig> = {
  * 本项目只实现 Google / Bing 两个免费引擎，故降级链为 `google → bing`。
  */
 export const FREE_ENGINE_FALLBACK_CHAIN: readonly string[] = ['google', 'bing']
+
+/**
+ * 取服务的批次限额（单请求字符上限 / 段数上限）。
+ *
+ * 内容脚本按它把整页段落切成与原版一致的请求批次
+ * （证据：`Y$` mK_2.js:9660；抓包 `tests/comparison/results/network/`）。
+ * background 侧再切一次（幂等）作为兜底。
+ */
+export function getServiceBatchLimits(serviceId: string): BatchLimits {
+  const config = FREE_SERVICE_CONFIGS[serviceId] ?? OTHER_SERVICE_CONFIGS[serviceId]
+  if (!config) return DEFAULT_BATCH_LIMITS
+  const service = createService(serviceId, config)
+  if (!service) return DEFAULT_BATCH_LIMITS
+  const limits = service.getTextLengthLimits()
+  return {
+    maxTextLength: limits.maxTextLength,
+    maxTextGroupLength: limits.maxTextGroupLength,
+  }
+}
 
 /** 降级结果。 */
 export interface FallbackResult {

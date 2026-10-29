@@ -1,15 +1,18 @@
 /**
  * 源语言判定。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js:2951-2980（`Rs`）
- *       recovery/wakaru-unpack/content_main/qn.js:391-405（`Tt` 本地检测、
- *       `detectLanguageRemotely` 直接返回 "auto"）
- * 口径：docs/DESIGN.md §3.2（候选选择）、§3.3（决策顺序）、§3.4（同语言判断）。
+ * 证据：recovery/wakaru-unpack/content_main/entry.js:2943-2967（`Os`）、
+ *       entry.js:24102 / 24124-24125（**逐段**检测 → `languageByLocal`）、
+ *       recovery/wakaru-unpack/content_main/mK_2.js:8045（`Tt` 本地检测）
+ * 口径：docs/DESIGN.md §3.3（决策顺序）、§3.5（逐段判定）。
  *
- * 为什么要做：引擎的**源语言**会影响它的输出 —— 源语言传 `auto` 时
- * Google 的响应形状会变（多出检测到的语言那一项），批次里的译文会与段落
- * 错位；原版始终发**检测出来的具体语言**。
+ * 为什么要逐段：引擎的**源语言**与**批次里的段落集合**都会影响它的输出 ——
+ * 原版按「源语言 → 目标语言」给段落分组后再发请求，
+ * 我们若整页一个源语言，双方发给引擎的上下文就不同，
+ * 措辞会不一样（对比指标「措辞差异」）。
  */
+
+import { GOOGLE_LANG_MAP } from '../shared/lang.ts'
 
 /** 页面声明的语言（`<html lang>`）。原版 `xr()`。 */
 export function pageLanguage(doc: Document): string {
@@ -18,71 +21,83 @@ export function pageLanguage(doc: Document): string {
   return value && value !== 'auto' ? value : 'auto'
 }
 
-/** Chrome 内置的语言检测模型（原版的 `google-model` 候选）。 */
-interface LanguageDetectorLike {
-  detect(text: string): Promise<{ detectedLanguage: string; confidence: number }[]>
-}
-
-let detectorPromise: Promise<LanguageDetectorLike | null> | null = null
-
-async function getDetector(): Promise<LanguageDetectorLike | null> {
-  const ctor = (globalThis as { LanguageDetector?: new () => LanguageDetectorLike })
-    .LanguageDetector
-  if (!ctor) return null
-  if (!detectorPromise) {
-    detectorPromise = (async () => {
-      try {
-        return new ctor()
-      } catch {
-        return null
-      }
-    })()
-  }
-  return detectorPromise
-}
-
 /**
- * 本地检测。
+ * 脚本判定（非拉丁文字 → 明确语言；拉丁文字 → 页面声明语言）。
  *
- * 原版 `Tt({ text, minLength: 2 })`；本项目用浏览器内置的
- * `LanguageDetector`（原版的 `google-model` 候选）。
+ * **为什么需要它**：浏览器内置的 `LanguageDetector` 在本机
+ * **没有模型**（Edge 155 实测 `NotSupportedError: Model not available`，
+ * 且 `new LanguageDetector()` 直接抛 `Illegal constructor`），
+ * 原版则自带 `google-model` 候选（`Tt()`，mK_2.js:8045）。
+ * 没有模型时只能用脚本判定兜底 —— 对「混排页面」够用：
+ * CJK / 西里尔 / 阿拉伯 / 希伯来 / 泰文 / 希腊文 段落会被单独分组，
+ * 与原版的分组结构一致。
  */
-export async function detectLanguageLocally(text: string): Promise<string> {
+export function guessLanguage(text: string, pageLang: string): string {
   const sample = text.trim()
-  if (sample.length < 2) return 'auto'
-  const detector = await getDetector()
-  if (!detector) return 'auto'
-  try {
-    const results = await detector.detect(sample.slice(0, 2000))
-    const best = results?.[0]
-    return best?.detectedLanguage ? best.detectedLanguage.toLowerCase() : 'auto'
-  } catch {
-    return 'auto'
-  }
+  if (!sample) return 'auto'
+  if (/[぀-ヿ]/u.test(sample)) return 'ja' // 假名
+  if (/[가-힯]/u.test(sample)) return 'ko' // 谚文
+  if (/[一-鿿]/u.test(sample)) return 'zh' // 汉字
+  if (/[Ѐ-ӿ]/u.test(sample)) return 'ru' // 西里尔
+  if (/[؀-ۿ]/u.test(sample)) return 'ar' // 阿拉伯
+  if (/[֐-׿]/u.test(sample)) return 'he' // 希伯来
+  if (/[฀-๿]/u.test(sample)) return 'th' // 泰文
+  if (/[Ͱ-Ͽ]/u.test(sample)) return 'el' // 希腊文
+  // 拉丁文字：页面声明的语言（要在引擎支持的语言表里），否则兜底 `en`。
+  //
+  // ⚠️ 不能直接用 `<html lang>`：维基的 `gpe.wikipedia.org` 声明的是
+  // `lang="gpe"`（根西语），原版照样按英语翻译；把 `gpe` 发给引擎会 400
+  // （实测：整页 0 译文）。
+  return pageLang !== 'auto' && pageLang in GOOGLE_LANG_MAP ? pageLang : 'en'
 }
 
 /**
- * 发送给引擎的源语言（DESIGN §3.3 的 `Rs`）。
+ * 逐段源语言判定。
  *
- * 1. 用户显式指定（非 `auto`）→ 直接采用
- * 2. 页面声明语言（非 `auto`）→ 采用
- * 3. 客户端本地检测 → 非 `auto` 则采用
- * 4. 兜底：`en`
+ * 证据：recovery/wakaru-unpack/content_main/entry.js:24102（每段都做本地检测 `Tt`）
+ *       entry.js:24124-24125（`languageByLocal` = 逐段检测结果；
+ *       `languageByClient` = 用户指定的源语言）
+ *       entry.js:23642-23645（`oQe`：客户端指定优先，否则用逐段结果，
+ *       检测不出就是 `"auto"`）
  *
- * 原版第 4 步的**服务端检测**（`M0`）在本项目不实现：原版的基类
- * `detectLanguageRemotely` 本身就返回 `"auto"`（qn.js:397-399）。
+ * 抓包实测（`tests/comparison/results/network/original-google.json`）：
+ * 同一页里既有 `sl=auto` 的请求，也有 `sl=en` 的请求。
+ *
+ * **检测在哪跑**：内容脚本的隔离世界构造不了 `LanguageDetector`
+ * （Edge 155 实测 `Illegal constructor`），
+ * 因此先问 background（`chrome.scripting` + `world: 'MAIN'`）；
+ * 模型不可用时返回 `auto`，再用脚本判定兜底。
  */
-export async function resolveSourceLanguage(
+export async function detectParagraphLanguages(
   texts: string[],
   settings: { sourceLanguage?: string | null },
   doc: Document = document,
-): Promise<string> {
+): Promise<string[]> {
+  // 用户显式指定源语言 → 全部段落用它，不做逐段检测
   if (settings.sourceLanguage && settings.sourceLanguage !== 'auto') {
-    return settings.sourceLanguage
+    return texts.map(() => settings.sourceLanguage as string)
   }
-  const declared = pageLanguage(doc)
-  if (declared !== 'auto') return declared
-  const detected = await detectLanguageLocally(texts[0] ?? '')
-  if (detected && detected !== 'auto') return detected
-  return 'en'
+  const pageLang = pageLanguage(doc)
+  let modelResults: string[] | null = null
+  try {
+    const response = (await chrome.runtime.sendMessage({
+      type: 'detect:language',
+      payload: { texts },
+    })) as {
+      ok?: boolean
+      data?: { results?: { text: string; lang: string }[] }
+    }
+    const results = response?.ok === true ? response.data?.results : undefined
+    if (results && results.length === texts.length) {
+      modelResults = results.map((item) => item.lang || 'auto')
+    }
+  } catch {
+    // background 未就绪 → 用脚本判定
+  }
+  return texts.map((text, index) => {
+    const model = modelResults?.[index]
+    // 模型给不出结果（`auto`）→ 脚本判定兜底
+    if (model && model !== 'auto') return model
+    return guessLanguage(text, pageLang)
+  })
 }
