@@ -151,10 +151,18 @@ describe('Bing 免费引擎协议（k6.js）', () => {
     const request = captured[0]
     assert.match(request.url, /^https:\/\/edge\.microsoft\.com\/translate\/translatetext\?/)
     assert.match(request.url, /from=en/)
-    assert.match(request.url, /to=zh-CN/)
+    // 目标语言走 Bing 的语言表（证据：I6.js:25-355 的 `UBe`）：zh-CN → zh-Hans
+    assert.match(request.url, /to=zh-Hans/)
     assert.equal(request.method, 'POST')
     assert.deepEqual(JSON.parse(request.body), ['Hello world'])
     assert.deepEqual(result.text, ['你好，世界'])
+  })
+
+  it('目标语言按 Bing 的语言表转换（zh-TW → zh-Hant）', async () => {
+    mockFetch([{ translations: [{ text: '你好' }] }])
+    const service = new BingTranslationService({})
+    await service.translateList({ text: ['Hello world'], from: 'en', to: 'zh-TW' })
+    assert.match(captured[0].url, /to=zh-Hant/)
   })
 
   it('条数与请求不一致时判为无效响应', async () => {

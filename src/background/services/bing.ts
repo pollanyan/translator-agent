@@ -12,6 +12,7 @@
  */
 
 import { parseBingResponse } from '../../shared/schema/translate-response.ts'
+import { toBingLang } from '../../shared/lang.ts'
 import {
   BaseTranslationService,
   TranslationError,
@@ -56,9 +57,12 @@ export class BingTranslationService extends BaseTranslationService {
 
     const url = new URL(this.apiUrl)
     if (from && from !== 'auto') {
-      url.searchParams.set('from', from)
+      url.searchParams.set('from', toBingLang(from))
     }
-    url.searchParams.set('to', to)
+    // 目标语言要走 Bing 的语言表（证据：I6.js:25-355 的 `UBe`）——
+    // `zh-CN` → `zh-Hans`、`zh-TW` → `zh-Hant`。
+    // 抓包实测：原版发往 edge.microsoft.com 的 `to` 参数是 `zh-Hans`。
+    url.searchParams.set('to', toBingLang(to))
     url.searchParams.set('isEnterpriseClient', 'false')
 
     let response: Response

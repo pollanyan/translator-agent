@@ -573,6 +573,39 @@ text.replace(/([a-zA-Z0-9]+)([\u4e00-\u9fa5]+)/g, "$1 $2")
 在 `src/background/services/base.ts` 的 `translateWithRetry()` 里对每句译文应用
 （与原版同在服务层）。
 
+### 4.4.2 富文本的 HTML 形态（2026-10-29 实现，Google 路径）
+
+**证据**：`recovery/wakaru-unpack/content_main/entry.js:17891`（`t1`）、
+`mK_2.js:18583`（`Ore`：取容器 HTML）、`mK_2.js:18649`（`Bre`：变量 → token）、
+`mK_2.js:18663`（`Fre`：标签 → `<id>`）、`mK_2.js:18683`（`Ure`：`<id>` → `<tag id=N>`）、
+`mK_2.js:18809`（`Hre`：译后按 id 还原标签属性）。
+
+**原版发给引擎的三种形态**（抓包实测）：
+
+| 源段落 | 发给引擎的字符串 |
+|---|---|
+| 纯文本（单节点） | `IPA transcription` |
+| 带行内标签 | `<b id=0>Wikipedi</b> be a free-content …` |
+| 表格单元格 | `<span><span>15 January 2001</span></span><span>&nbsp;</span><span id=3><a id=4>{0}</a></span>` |
+
+**规则**：
+
+1. 段落只有**一个**节点 → 走纯文本（原版 `Ore`：`n.length <= 1` 返回空）；
+2. 「保留原文」的元素 → 换成 token（`{0}`）；
+3. 其余行内标签**保留标签名、剥掉属性、补 `id=N`**（译后按 id 还原属性）。
+
+**本项目实现**：
+
+| 模块 | 内容 |
+|---|---|
+| `src/content/rich-text.ts` | `buildRichHtml()` 构造 HTML；`restoreRichTags()` 译后还原属性 |
+| `src/background/services/registry.ts` | Google 标 `htmlForm: true`（两个端点都是 HTML 端点），经 `config:get` 下发 |
+| `src/content/index.ts` | HTML 形态下不做「译文 == 原文 → 不产生译文元素」的判定 |
+
+> **与原版的差异**（登记在 ALIGNMENT-ORIGINAL.md D-012）：
+> 原版用「节点序列」拼 HTML，我们用「克隆容器 → 删掉不属于本段的文本节点」，
+> 个别段落的分隔符与分段边界不同；Bing 的 `<b0>` rich tag 形态未实现。
+
 ### 4.5 AI 引擎
 
 **证据**：`default_config.json` → `translationServices.ai`（基类定义）

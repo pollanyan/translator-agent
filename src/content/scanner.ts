@@ -428,7 +428,11 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
         if (last && (isNbspOnly(text) || isPreScope(scope))) last.nodes.push(textNode)
         return
       }
-      if (!meetsParagraphThreshold(trimmed, options)) return
+      // **段落门槛按整段判定**（原版 `$d()` 过滤的是整段文本，
+      // 不是逐个文本节点）—— 实测：维基信息框里 "Jimmy Wales**、**Larry Sanger"
+      // 的分隔符节点单独只有 1 个字符，逐节点判定会把它丢掉，
+      // 导致发给引擎的 HTML 少分隔符、译文也就少分隔符。
+      // 这里先聚段，段落门槛在遍历结束后统一判定（见下方）。
 
       // 同一范围内的文本聚成一段
       if (last) {
@@ -478,9 +482,17 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     if (stayOriginalSet.has(element) || stayOriginalTagSet.has(element.tagName)) {
       if (!blockTagSet.has(element.tagName)) {
         const scope = findBlockScope(element, allBlockTags, paragraphFirstLetterFontSize)
-        const pending = pendingByScope.get(scope) ?? []
-        pending.push({ type: 'element', element })
-        pendingByScope.set(scope, pending)
+        // 该元素属于**当前范围内已开的段落**（原版：同一段落内的节点是一个整体，
+        // 「保留原文」的元素只是其中一段）——
+        // 否则会在这里把段落**切断**，导致段落数、落点与发给引擎的 HTML 都与原版不同。
+        const current = lastByScope.get(scope)
+        if (current) {
+          current.parts.push({ type: 'element', element })
+        } else {
+          const pending = pendingByScope.get(scope) ?? []
+          pending.push({ type: 'element', element })
+          pendingByScope.set(scope, pending)
+        }
       }
       return
     }
@@ -494,6 +506,15 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     for (const element of whiteRoots) walk(element)
   } else {
     walk(root)
+  }
+
+  // 段落门槛（整段判定，原版 `$d()` → `F0()`，mK_2.js:11568）
+  {
+    const kept = paragraphs.filter((paragraph) =>
+      meetsParagraphThreshold(paragraph.text, options),
+    )
+    paragraphs.length = 0
+    paragraphs.push(...kept)
   }
 
   // 「无需翻译」的段落不成段（原版段落级过滤，entry.js:23181）：

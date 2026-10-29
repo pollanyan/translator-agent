@@ -172,6 +172,104 @@ export function isRtl(lang: string): boolean {
  * 把语言码映射到 Google 使用的码。
  * 未知语言码原样透传（与原版 `e.langMap.get(from) || "auto"` 的兜底一致）。
  */
+/**
+ * Bing（Edge）语言码 → 端点语言码。
+ *
+ * 证据：recovery/wakaru-unpack/content_main/I6.js:25-355（`UBe`，82 条）。
+ * 注意与 Google 的映射**不同**：`zh-CN` → `zh-Hans`、
+ * `zh-HK`/`zh-TW` → `zh-Hant`、`bs` → `bs-Latn`、`wyw` → `lzh`。
+ * 抓包实测：原版发往 edge.microsoft.com 的 `to` 参数是 `zh-Hans`。
+ */
+export const BING_LANG_MAP: Readonly<Record<string, string>> = Object.freeze({
+  auto: '',
+  yue: 'yue',
+  ar: 'ar',
+  ga: 'ga',
+  et: 'et',
+  bg: 'bg',
+  is: 'is',
+  pl: 'pl',
+  bs: 'bs-Latn',
+  fa: 'fa',
+  da: 'da',
+  de: 'de',
+  ru: 'ru',
+  fr: 'fr',
+  'zh-HK': 'zh-Hant',
+  'zh-TW': 'zh-Hant',
+  fil: 'fil',
+  fj: 'fj',
+  fi: 'fi',
+  gu: 'gu',
+  kk: 'kk',
+  he: 'he',
+  ht: 'ht',
+  ko: 'ko',
+  ku: 'kmr',
+  ckb: 'ku',
+  nl: 'nl',
+  ca: 'ca',
+  'zh-CN': 'zh-Hans',
+  wyw: 'lzh',
+  cs: 'cs',
+  kn: 'kn',
+  otq: 'otq',
+  tlh: 'tlh',
+  hr: 'hr',
+  lv: 'lv',
+  lt: 'lt',
+  ro: 'ro',
+  mg: 'mg',
+  mt: 'mt',
+  mr: 'mr',
+  ml: 'ml',
+  ms: 'ms',
+  mi: 'mi',
+  my: 'my',
+  bn: 'bn-BD',
+  hmn: 'mww',
+  af: 'af',
+  pa: 'pa',
+  'pt-br': 'pt',
+  pt: 'pt-PT',
+  ps: 'ps',
+  ja: 'ja',
+  sv: 'sv',
+  sm: 'sm',
+  'sr-Latn': 'sr-Latn',
+  'sr-Cyrl': 'sr-Cyrl',
+  no: 'nb',
+  sk: 'sk',
+  sl: 'sl',
+  sw: 'sw',
+  ty: 'ty',
+  te: 'te',
+  ta: 'ta',
+  th: 'th',
+  to: 'to',
+  tr: 'tr',
+  cy: 'cy',
+  ur: 'ur',
+  uk: 'uk',
+  es: 'es',
+  el: 'el',
+  hu: 'hu',
+  it: 'it',
+  hi: 'hi',
+  id: 'id',
+  en: 'en',
+  yua: 'yua',
+  bo: 'bo',
+  vi: 'vi',
+  km: 'km',
+  ug: 'ug',
+})
+
+/** Bing 语言码转换（未登记的语言码原样透传）。 */
+export function toBingLang(lang: string): string {
+  return BING_LANG_MAP[lang] ?? lang
+}
+
 export function toGoogleLang(lang: string): string {
   return GOOGLE_LANG_MAP[lang] ?? lang
 }

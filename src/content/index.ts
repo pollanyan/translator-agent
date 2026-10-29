@@ -28,7 +28,13 @@ import {
   splitItemsByLimits,
   type BatchLimits,
 } from '../shared/batching.ts'
-import { buildRichText, restoreRichVariables, type RichVariable } from './rich-text.ts'
+import {
+  buildRichHtml,
+  buildRichText,
+  restoreRichTags,
+  restoreRichVariables,
+  type RichVariable,
+} from './rich-text.ts'
 import { detectParagraphLanguages } from './source-language.ts'
 
 /**
@@ -78,6 +84,8 @@ interface PageState {
     placeholderDelimiters: string[]
     richTag?: string
     richIdName?: string
+    /** 该服务是否走 HTML 形态（DESIGN §4.4.1）。 */
+    htmlForm: boolean
   } | null
   /** 当前服务的批次限额（DESIGN §2.7）—— 决定发给引擎的段落组成。 */
   batch: BatchLimits | null
@@ -432,7 +440,29 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
   const translateRound = async (round: Paragraph[]): Promise<void> => {
     const prepared = round.map((paragraph) => {
       const rich = buildRichText({ parts: paragraph.parts, delimiters })
-      return { paragraph, text: rich.text, variables: rich.variables }
+      // **HTML 形态**（原版 `t1()` 的 `s.html`，DESIGN §4.4.1）：
+      // 原版把段落的 HTML（保留行内标签）发给引擎 ——
+      // 抓包实测：`<b id=0>Wikipedi</b> be a free-content …`、
+      // `<span><span>15 January 2001</span></span><span>&nbsp;</span>…`。
+      // 只有**一个节点**的段落走纯文本（原版 `Ore`：`n.length <= 1` 返回空）。
+      const htmlForm =
+        state.rich?.htmlForm === true
+          ? buildRichHtml({
+              parts: paragraph.parts,
+              container: paragraph.container,
+              delimiters,
+            })
+          : { html: '', variables: [], tags: [] }
+      const useHtml = htmlForm.html !== ''
+      return {
+        paragraph,
+        text: rich.text,
+        // 发给引擎的内容
+        sent: useHtml ? htmlForm.html : rich.text,
+        variables: useHtml ? htmlForm.variables : rich.variables,
+        tags: useHtml ? htmlForm.tags : [],
+        useHtml,
+      }
     })
 
     // 逐段源语言判定（证据：entry.js:24102/24124 —— `languageByLocal`）。
@@ -457,7 +487,7 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
       const batches = splitItemsByLimits(group, (item) => item.text.length, limits)
       for (const batch of batches) {
         if (controller.signal.aborted) return
-        const texts = batch.map((item) => item.text)
+        const texts = batch.map((item) => item.sent)
         const from = batch[0].from
 
         const translations = await requestTranslation(texts, from, to)
@@ -469,6 +499,15 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
           const translation = translations[index]
           if (typeof translation === 'string' && translation) {
             const html = restoreRichVariables(item.variables, translation, delimiters)
+            // HTML 形态：译文是 HTML，与原文的「相同」判定要按纯文本比
+            if (item.useHtml) {
+              // 标签属性还原（原版 `Hre()`：`<a id=2>` → `<a href=…>`）
+              const restored = restoreRichTags(html, item.tags)
+              const plain = restored.replace(/<[^>]*>/g, '')
+              if (plain.trim() === item.paragraph.text.trim()) return
+              renderParagraph(item.paragraph, restored)
+              return
+            }
             // **译文与原文相同 → 不产生译文元素**（原版行为）。
             //
             // 证据：本地夹具探针实测（原插件 v1.34.4）——

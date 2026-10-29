@@ -47,6 +47,8 @@ export function getServiceRichConfig(serviceId: string): {
   placeholderDelimiters: string[]
   richTag?: string
   richIdName?: string
+  /** 该服务是否走 **HTML 形态**（把段落 HTML 发给引擎）。 */
+  htmlForm: boolean
 } | null {
   const config = FREE_SERVICE_CONFIGS[serviceId] ?? OTHER_SERVICE_CONFIGS[serviceId]
   if (!config) return null
@@ -55,6 +57,7 @@ export function getServiceRichConfig(serviceId: string): {
     placeholderDelimiters: config.placeholderDelimiters ?? [],
     richTag: config.richTag ?? undefined,
     richIdName: config.richIdName ?? undefined,
+    htmlForm: config.htmlForm === true,
   }
 }
 
@@ -82,6 +85,8 @@ export const FREE_SERVICE_CONFIGS: Record<string, ServiceConfig> = {
     concurrencyLimit: 50,
     maxTextGroupLengthPerRequest: 50,
     enableRichTranslate: true,
+    // Google 的端点是 HTML 端点（translateHtml / translate_a/t?format=html）
+    htmlForm: true,
     // 原版 `translationServices.google.enableBrowserApi = true`
     // （recovery/original-default-config.json）
     enableBrowserApi: true,
