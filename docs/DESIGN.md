@@ -231,6 +231,36 @@ maxTextGroupLength   = serviceConfig.maxTextGroupLengthPerRequest ?? 50
 切分由 `CP()` 完成：先按 `maxTextLength` 切，再按 `maxTextGroupLength` 分组。
 每组内段落用 `%%` 连接（`placeholderDelimiters` 机制，见 §4.4）。
 
+#### 2.7.1 切分的三个前提（2026-10-29 抓包实测补齐）
+
+**证据**：`recovery/wakaru-unpack/content_main/mK_2.js:9660`（`Y$`）、
+`mK_2.js:9666-9675`（按 `from->to` 分组）；
+抓包工具 `tools/capture-original-network.mjs`，
+样本 `tests/comparison/results/network/original-google.json`。
+
+| 前提 | 原版行为 | 本项目实现 |
+|---|---|---|
+| **分组** | 段落按**逐段检测出的源语言**分组（`${from}->${to}`），同组才进同一个请求 | `src/content/index.ts` 的 `groupByKey()` |
+| **顺序** | 组内保持 **DOM 顺序** | 同左（`Paragraph.id` 升序） |
+| **切分** | 组内贪心切：字符数 > 1800 或段数 ≥ 50 就收批 | `src/shared/batching.ts` 的 `splitItemsByLimits()` |
+
+抓包实测（原版，40 段本地页）：
+
+```
+sl=auto  1 段  （标题）
+sl=auto  6 段  326 字符
+sl=en   14 段 1784 字符   ← 加下一段会超 1800
+sl=en   15 段 1723 字符
+sl=en    5 段  584 字符
+```
+
+**为什么必须对齐**：同一个引擎在**不同上下文**里给出的措辞不同。
+批次组成不一致 → 措辞差异指标失真（实测修前 68.1%，修后 30.7%，
+剩余差距的 75% 来自「原版发 HTML 富文本」这一项，见 D-012）。
+
+**实现位置**：内容脚本按服务的限额切批（限额由 `config:get` 下发），
+background 侧再切一次（幂等）作为兜底。
+
 ---
 
 ## 3. 源语言检测与同语言判断
@@ -323,6 +353,34 @@ async function Rs({ text, ctx }) {
 
 > **实现口径**：同语言判定在**调度前**做（content 侧），命中的段落直接标记为
 > 「无需翻译」，不进入请求队列。判定所用语言为 §3.3 得到的 `from`。
+
+### 3.5 逐段源语言判定（2026-10-29 抓包实测补齐）
+
+**证据**：`recovery/wakaru-unpack/content_main/entry.js:24102`（**每段**都做本地检测 `Tt`）、
+`entry.js:24124-24125`（`languageByLocal` = 逐段检测结果；`languageByClient` = 用户指定的源语言）、
+`entry.js:23642-23645`（`oQe`：客户端指定优先，否则用逐段结果，**检测不出就是 `auto`**）。
+
+**原版行为**：
+
+1. 用户显式指定源语言 → **所有段落**用它，不做逐段检测；
+2. 否则**逐段**本地检测，检测不出 → 该段的 `from` 是 `auto`。
+
+**为什么重要**：§2.7.1 的分组按 `from` 来 —— 逐段判定直接决定请求的分组。
+抓包实测原版同一页里既有 `sl=auto` 的请求、也有 `sl=en` 的请求。
+
+**本项目实现**：`src/content/source-language.ts` 的 `detectParagraphLanguages()`
+—— 先问 background（`chrome.scripting` + `world: 'MAIN'`）用浏览器内置
+`LanguageDetector` 逐段检测；**模型不可用时**（Edge 155 实测
+`NotSupportedError: Model not available`，且 `new LanguageDetector()` 抛
+`Illegal constructor`）退化为 `guessLanguage()` 的脚本判定：
+非拉丁文字按字符集给出语言，拉丁文字用页面声明的语言
+（**必须在引擎支持的语言表里** —— `gpe.wikipedia.org` 声明 `lang="gpe"`，
+直接发给引擎会 400、整页 0 译文）。
+
+> **已知偏差**：原版自带 `google-model` 候选（`Tt()`，mK_2.js:8045），
+> 判定精度高于本项目的脚本兜底；拉丁字母的其它语言（法语 / 德语 …）
+> 会被本项目判成页面语言或 `en`，原版能判准。
+> 影响范围仅限**分组**（§2.7.1），实测对措辞指标影响 < 1%。
 
 ---
 
@@ -1613,19 +1671,27 @@ if (displayStyle?.includes('flex')) inline = true
 
 ### 12.9 首屏优先与首字下沉
 
-#### 12.9.1 首屏优先
+#### 12.9.1 首屏优先（**2026-10-29 按抓包实测更正**）
 
 **证据**：`recovery/original-default-config.json` →
-`immediateTranslationScrollLimitScreens` = **1**、`immediateTranslationTextCount` = 4999；
-原版 `joe()`（`mK_2.js:20843`）给出的 `visibleObserverScreens` 默认 `[0, 0, 2, 0]`。
+`immediateTranslationScrollLimitScreens` = **1**、`immediateTranslationTextCount` = 4999、
+`generalRule.visibleObserverScreens` = **`[0, 0, 2, 0]`**（视口下方 2 屏算「可见」）；
+原版 `joe()`（`mK_2.js:20843`）；
+抓包实测（`tools/capture-original-network.mjs`，300 段长页面）：
+原版首轮只发 **79 段**（视口 + 2 屏），其余随滚动补齐。
 
-**原版行为**：首屏（视口内 1 屏）的段落**先译**，其余段落靠
-IntersectionObserver 在滚动进入时补齐。
+**原版行为**：靠 IntersectionObserver（rootMargin = 视口下方 2 屏）
+**增量**翻译：初始只译可见段落，滚动进入视口时再译；
+每一轮里的段落是 **DOM 顺序**。
 
-**本项目实现**：`src/content/viewport.ts` 的 `orderByViewport()`
-—— **只调整翻译顺序**，视口内的段落先译，其余随后。
-不推迟其余段落：页面最终仍全部译出，
-与原版「滚动补齐」的**最终可观察结果**一致（差异仅在翻译时序）。
+**本项目实现**（原为「整页一次性 + 按视口重排」，已撤销）：
+`src/content/index.ts` 的 IntersectionObserver 增量翻译
+（rootMargin `0px 0px 200% 0px`，同 `visibleObserverScreens`），
+每轮按 §2.7.1 切批发送。
+
+> **为什么撤销「按视口重排」**：原版**不重排** —— 抓包显示请求里的段落就是
+> DOM 顺序；重排会让双方发给引擎的段落集合不同，措辞指标直接失真。
+> 旧的 `src/content/viewport.ts` 已删除。
 
 #### 12.9.2 首字下沉
 

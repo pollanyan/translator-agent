@@ -321,3 +321,13 @@ npm run test:comparison -- --report
 3. **仅译文模式**：原版把译文写回原文的文本节点并删掉自己的 wrapper，
    DOM 里没有译文标记；该模式只能比对内容块的**可见文本**，
    源文本取自同页同引擎的双语采集结果。
+4. **原版的引擎设置必须重启扩展才生效**：原版 service worker 启动时把配置
+   读进内存，只写 `chrome.storage.local` 不生效 —— 表现为
+   「双语×Google」与「双语×Bing」的输出完全相同（都是原版默认的 bing，
+   见 `default_config.json` 顶层 `translationService`）。
+   采集器现在写完配置会 `chrome.runtime.reload()` 并重新取 worker。
+5. **扩展实例的识别**：Edge 155 下 puppeteer 的 `installExtension`
+   （CDP `Extensions.loadUnpacked`）会另起一个很快销毁的实例，
+   后续 attach 报 `No target with given id found`。
+   采集器改为按 `chrome-extension://<id>/manifest.json` 的 `name` 识别
+   **已经加载**的实例（`--load-extension` 装上的那个）。

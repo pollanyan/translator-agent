@@ -201,6 +201,15 @@
 - **对比测试标注**：普通网页（无「保留原文」元素）无差异；
   含行内代码的页面，译文里该元素的**呈现**一致（位置与内容），
   但引擎收到的请求体形态不同（文本形态 vs HTML 形态）。
+- **2026-10-29 量化**：抓包实测原版在 P2（维基）上**整段 HTML 都发给引擎**
+  （`<span><span>15 January 2001</span></span><span>&nbsp;</span>`、
+  `<a id="0">Jimmy Wales</a>`…），不只是「保留原文」元素。
+  按「原版该段是否发 HTML」拆开措辞差异：
+  | 原版发的是 | 共同样本 | 我方措辞一致率 | 差异 |
+  |---|---|---|---|
+  | 纯文本 | 31 段 | **90%** | 9% |
+  | HTML | 4 段 | 25% | **75%** |
+  → 修完批次组成后，**剩余的措辞差异主要来自这一条**（HTML 形态未实现）。
 
 ### D-013 仅译文模式的 DOM 结构与原版一致（原为未对齐项）
 
@@ -289,7 +298,70 @@
 |---|---|---|---|
 | U-001 | 段落落点路径：约 40% 的段落译文容器与原版不同 | P2 实采（Edge，双语×Bing） | ✅ **已修**：段落范围改为「最近的块级祖先」、落点改为「包含该段全部文本节点的最深元素」（原版 `commonAncestorContainer`），并把纯空白文本节点计入段落。修后落点差异 **1/116（0.9%）** |
 | U-002 | 段落数量：131 vs 180 | 同上 | 🟡 部分解释：差值集中在**页头页脚**（原版译了 63 个页头元素，我们没译）—— 见 E-002 的规则数据错位 |
-| U-003 | 措辞差异 37%（超过 10% 阈值） | 同上 | 🟡 段落集合不同 → 送进引擎的批量组成不同 → 同一引擎给出的措辞不同；随 U-002 一并收敛 |
+| U-003 | 措辞差异 37%（超过 10% 阈值） | 同上 | ✅ **已修（2026-10-29）**：根因是**批次组成**与原版不同（我们固定 8 段一批、原版按 1800 字符/50 段切，且按逐段源语言分组）。按抓包证据重做后，措辞差异 **68.1% → 30.7%**；其中原版发纯文本的段落一致率 **90%**（差异 9%），剩余差距集中在「原版发 HTML 富文本」（D-012 未实现） |
+
+---
+
+## 2.3 复刻缺陷修正（2026-10-29 · 批次组成与增量翻译）
+
+> 这一节登记**我方实现与原版可观察行为的偏差**及其修正。
+> 与 §3（原插件 BUG 修复）区别：这里修的是**我们**的实现。
+
+### F-001 批次组成与原版不一致（措辞差异的直接成因）
+
+- **原行为**（抓包实测，`tools/capture-original-network.mjs`，
+  样本 `tests/comparison/results/network/original-google.json`）：
+  1. 段落按**逐段检测出的源语言**分组（`${from}->${to}`，证据 `mK_2.js:9666`），
+     同组才进同一个请求；
+  2. 组内保持 **DOM 顺序**；
+  3. 组内按 **1800 字符 / ≤50 段**贪心切分（证据 `mK_2.js:9660` 的 `Y$`）；
+  4. 初始只译**可见**段落（`generalRule.visibleObserverScreens` = `[0,0,2,0]`，
+     视口下方 2 屏），随滚动增量补齐。
+- **问题**：本项目此前是「整页一次性、固定 8 段一批、按视口重排」。
+  三个偏差叠加，导致**双方发给引擎的段落集合完全不同** ——
+  同一引擎在两种上下文里措辞不同，对比指标「措辞差异」失真。
+- **改进点**：按上述四点重做：
+  - 新增 `src/shared/batching.ts`（切分 + 分组，纯函数）；
+  - 内容脚本逐段判定源语言（`detectParagraphLanguages()`）→ 按源语言分组
+    → 组内按服务的限额切批（限额由 `config:get` 下发）→ 逐批发送；
+  - 改为 IntersectionObserver 增量翻译（rootMargin `0px 0px 200% 0px`），
+    删除 `src/content/viewport.ts`（按视口重排）；
+  - background 侧按同一限额再切一次（幂等兜底）。
+- **证据指针**：`recovery/wakaru-unpack/content_main/mK_2.js:9660`（`Y$`）、
+  `mK_2.js:9666-9675`（分组）、`entry.js:24102`/`24124`（逐段检测）、
+  `recovery/original-default-config.json` → `generalRule.visibleObserverScreens`
+- **影响范围**：`src/shared/batching.ts`、`src/content/index.ts`、
+  `src/content/source-language.ts`、`src/background/index.ts`、
+  `src/background/services/base.ts`、`src/background/services/registry.ts`
+- **对比测试标注**：不适用（对齐项）。效果见 §2.2 的 U-003 行。
+- **回归保护**：`tests/shared/batching.test.ts`（切分/分组口径）、
+  `tests/background/services/base.test.ts`（服务侧切分）、
+  `tests/content/source-language.test.ts`（脚本判定）
+
+> **已知偏差（逐段语言判定）**：原版自带 `google-model` 候选
+> （`Tt()`，mK_2.js:8045）；本机浏览器内置 `LanguageDetector`
+> **没有模型**（Edge 155 实测 `NotSupportedError: Model not available`），
+> 因此退化为脚本判定（`guessLanguage()`）：
+> 非拉丁文字按字符集判，拉丁文字用页面声明的语言。
+> 拉丁字母的其它语言（法语 / 德语 …）会判成页面语言或 `en`，
+> 原版能判准 —— 只影响**分组**，实测对措辞指标影响 < 1%。
+
+### F-002 对比采集器：原版侧的引擎设置没有生效
+
+- **现象**：2026-10-27 的采集里，原版侧「双语×Google」与「双语×Bing」
+  的输出**完全相同** —— 两次都用的是原版默认引擎（`default_config.json`
+  顶层 `translationService` = `bing`），因为写进
+  `fullLocalUserConfig.translationService` 的值没被原版 service worker 采纳
+  （原版在启动时把配置读进内存）。
+- **问题**：google 组合的「措辞差异」是在拿**原版 bing** 对**我方 google**，
+  指标完全失真（2026-10-27 的 68% 有相当部分由此而来）。
+- **改进点**：写完配置后 `chrome.runtime.reload()` 重启扩展，
+  再重新取 service worker；扩展实例的识别改为按 manifest 的 `name`
+  （Edge 155 下 puppeteer 的 `installExtension` 会另起一个很快销毁的实例，
+  导致 `No target with given id found`）。
+- **影响范围**：`tests/comparison/collect.ts`
+- **对比测试标注**：不适用（工具修正）
+
 
 ---
 

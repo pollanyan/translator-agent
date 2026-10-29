@@ -1,4 +1,4 @@
-# 交接（2026-10-28 · 第二轮）
+# 交接（2026-10-29 · 第三轮）
 
 > 新会话先读本文件，再读 `docs/SPEC.md`（要求与验收）与 `docs/DESIGN.md`（具体规格）。
 > 本文件只讲：**现在到哪了、怎么验证、还差什么、下一步做什么**。
@@ -10,24 +10,22 @@
 ```
 仓库    /home/yanbaoliang/work/translator-agent
 分支    main（未 push）
-HEAD    412c79a feat(comparison): Chrome 侧的「接管已有浏览器」模式（--attach）
 版本    0.0.1（SPEC §5.1：只递增 patch）
 基线    Immersive Translate v1.34.4（原插件自动升级，已重基线）
-改动量  相对上一轮起点 641f21f：75 个文件、+16509 / -267
 ```
 
 **验证现状**（全部绿）：
 
 | 检查 | 结果 |
 |---|---|
-| `npm test` | **172 / 172** |
+| `npm test` | **179 / 179** |
 | `npm run typecheck` + `typecheck:worker` | ✅ |
 | `npm run verify:config` | ✅（801 条规则） |
 | `npm run build` | ✅ |
 | e2e（真浏览器） | **7 / 7** |
 | 夹具断言 `npm run test:comparison:fixtures` | **9 / 9** |
 | `npm run security:scan`（semgrep） | **0 findings** |
-| 对比矩阵（Edge，16 组） | 已采完并出报告（见 §3） |
+| 对比矩阵（Edge，16 组） | 2026-10-27 那批已过期，见 §3（本轮重采了 P2/C1） |
 
 ### 本轮 12 个提交
 
@@ -66,13 +64,67 @@ HEAD    412c79a feat(comparison): Chrome 侧的「接管已有浏览器」模式
 
 ## 2. 本轮做完的事
 
+### 2.0 「批次组成」对齐（2026-10-29 · 本轮重点）
+
+**背景**：对比指标「措辞差异」长期在 17%～96%，远超阈值（≤10%）。
+本轮用**抓包**（新增工具 `tools/capture-original-network.mjs`）把原版的真实
+请求录下来（`tests/comparison/results/network/original-google.json`），
+定位到三个叠加的偏差：
+
+| # | 我方（改前） | 原版（抓包实测） |
+|---|---|---|
+| 1 | 固定 **8 段**一批 | 按**逐段源语言分组**，组内 **1800 字符 / ≤50 段**贪心切 |
+| 2 | 整页一次发完 | 只译**可见**段落（视口下方 2 屏），随滚动增量补齐 |
+| 3 | 整页一个源语言 | **每段**检测，检测不出 = `auto`（同页可同时出现 `sl=auto` 与 `sl=en` 的请求） |
+
+**改法**（登记见 `docs/ALIGNMENT-ORIGINAL.md` §2.3 F-001）：
+
+- 新增 `src/shared/batching.ts`：切分（`Y$` 口径）+ 分组，纯函数；
+- 内容脚本：逐段判定源语言 → 按源语言分组 → 组内按服务限额切批 → 逐批发送；
+- 改为 IntersectionObserver 增量翻译（rootMargin `0px 0px 200% 0px`），
+  删除 `src/content/viewport.ts`（按视口重排 —— 原版不重排）；
+- background：按同一限额再切一次（幂等兜底），限额经 `config:get` 下发。
+
+**效果**（P2 = 维基，双语×Google，双方重采）：
+
+| 指标 | 改前 | 改后 |
+|---|---|---|
+| 措辞差异 | 68.1% | **30.7%** |
+| 落点差异 | 0.0% | 0.0% |
+| 回声 | 0.0% | 0.0% |
+| 漏译 | 37.2% | 42.1%（E-002 规则数据错位，见下） |
+
+**剩余差距已定位**：按「原版该段是否发 HTML」拆开看 ——
+原版发**纯文本**的 31 段，我方措辞一致率 **90%**（差异 9%）；
+原版发 **HTML** 的 4 段，一致率 25%（差异 **75%**）。
+→ **下一块硬骨头是 D-012：原版把整段 HTML 发给引擎，我们只发纯文本**。
+
+**逐段语言判定的现实约束**：原版自带 `google-model` 候选（`Tt()`），
+本机浏览器内置 `LanguageDetector` **没有模型**（Edge 155：
+`NotSupportedError: Model not available`，且 `new LanguageDetector()` 抛
+`Illegal constructor`，隔离世界与页面主世界都不行）。
+因此退化为**脚本判定**（`guessLanguage()`）：非拉丁文字按字符集判，
+拉丁文字用页面声明的语言。
+⚠️ 页面声明的语言**必须**在引擎支持表里 —— `gpe.wikipedia.org` 声明
+`lang="gpe"`，直接发给引擎会 400、整页 0 译文（已加白名单兜底）。
+
+**顺带修掉的工具 BUG**（F-002）：原版侧的引擎设置此前**没生效** ——
+2026-10-27 那批采集里「双语×Google」与「双语×Bing」输出完全相同
+（两次都是原版默认的 bing）。原因是原版 service worker 启动时把配置读进内存，
+只写 `chrome.storage.local` 不生效；现在写完配置会 `chrome.runtime.reload()`
+再重新取 worker。另外 Edge 155 下 puppeteer 的 `installExtension` 会另起一个
+很快销毁的实例（`No target with given id found`），改为按 manifest 的 `name` 识别。
+
+> ⚠️ **2026-10-27 那批原版侧结果全部作废**（引擎没切换），
+> 需要重采才能得到有效的措辞指标。
+
 ### 2.1 四个功能缺口（DESIGN §15 剩余项）
 
 | 项 | 实现 | 证据 |
 |---|---|---|
 | **仅译文 in-place mapping** | `src/content/in-place.ts` + `index.ts` 的 `renderParagraph()`/`switchMode()` | 原版 `ode()` 19768、`Cqe()` 19673、`zN()` 19641、`ide()` 19589、`Tqe()` 19551、`tde()` 19543、`Z3()` 19890、`wqe()` 19859 |
 | **富文本占位符** | `src/content/rich-text.ts`（`buildRichText`/`restoreRichVariables`）+ 扫描器把「保留原文」的行内元素收进 `Paragraph.parts` | 原版 `Rce()` 18046、`t1()` 17890、`jre()` mK_2.js:18773；`stayOriginalSelectors` 的合成见 entry.js:19126 |
-| **首屏优先** | `src/content/viewport.ts` 的 `orderByViewport()` | `immediateTranslationScrollLimitScreens` = 1 |
+| **首屏优先** | ⚠️ 2026-10-29 更正：改为 IntersectionObserver **增量**翻译（原版不按视口重排，见 §2.0） | `visibleObserverScreens` = `[0,0,2,0]` |
 | **首字下沉** | `src/content/scanner.ts` 的 `isDropCapLetter()` | entry.js:17305 |
 
 **仅译文模式此前是错的**：此前是「插入译文元素 + 原文照旧显示」→
@@ -111,6 +163,11 @@ HEAD    412c79a feat(comparison): Chrome 侧的「接管已有浏览器」模式
 ---
 
 ## 3. 对比矩阵
+
+> ⚠️ **2026-10-27 那批原版侧结果作废**：原版侧的引擎设置没生效
+> （「双语×Google」与「双语×Bing」输出完全相同，都是原版默认的 bing），
+> 措辞指标失真。修好后已重采 P2/C1 验证（措辞 68.1% → 30.7%），
+> 其余 15 组需要重采。
 
 完整结果见 `docs/COMPARISON-REPORT.md` 最后一节（`2026-10-28 · edge`，16 组）。
 
@@ -222,14 +279,30 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 
 ### 5.2 其余待办（按优先级）
 
-1. **收敛 U-003 措辞差异**：需要让双方的**分批组成**一致
-   （我们的批大小固定 8，原版按服务的 `maxTextGroupLengthPerRequest`）
-2. **把 P1 换成稳定页面**：`code.claude.com/docs` 有 cookie 弹窗与动态导航，
+1. **富文本 HTML 形态（D-012）—— 措辞差异的下一个大头**：
+   原版把**整段 HTML** 发给引擎（`<span><span>…</span></span>`、
+   `<a id="0">…</a>`、`&nbsp;`），我们只发纯文本。
+   实测：原版发纯文本的段落我方一致率 90%，发 HTML 的只有 25%。
+   要动的是各引擎请求协议（Google `translateHtml` 已经是 HTML 端点，
+   Bing/DeepL/AI 各有形态），先补协议契约测试再动
+   （`tests/background/services/protocol.test.ts`）。
+   证据：抓包 `tests/comparison/results/network/original-google.json`
+   里的请求体；原版 `Rce()` 18046 / `t1()` 17890 / `jre()` mK_2.js:18773。
+2. **重采对比矩阵**：2026-10-27 那批原版侧结果**全部作废**（引擎没切换，见 §2.0）。
+   重跑（两侧各 16 组，原版侧约 40 分钟）：
+   ```bash
+   npm run build
+   npm run test:comparison -- --browser=edge --side=ours
+   npm run test:comparison -- --browser=edge --side=original
+   npm run test:comparison -- --browser=edge --report
+   ```
+3. **把 P1 换成稳定页面**：`code.claude.com/docs` 有 cookie 弹窗与动态导航，
    两侧 DOM 结构不稳定，路径类指标失真
-3. **原版服务端规则**：E-002 的根因。若能取到原版服务端下发的规则集，
-   漏译/多译指标会大幅收敛
-4. **富文本 HTML 形态**：若要补，需要改写各引擎的请求协议，
-   先补协议契约测试再动（`tests/background/services/protocol.test.ts`）
+4. **原版服务端规则**：E-002 的根因。若能取到原版服务端下发的规则集，
+   漏译/多译指标会大幅收敛（当前离线可得的是
+   `https://config.immersivetranslate.com/default_config.json`，802 条规则，
+   与内置的 801 条只差 1 条 —— 但运行时规则并不落盘，仍不可得）
+5. **Chrome 矩阵**：见 §5.1，需人工操作一次
 
 ### 5.3 本轮踩过的坑（别再踩）
 
@@ -241,6 +314,8 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 | 混淆函数名当证据 | `mae()` 在 1.34.3 是 in-place 映射、在 1.34.4 成了性能会话函数 —— 混淆名每版都变 |
 | Chrome 加载扩展 | 品牌版 Chrome 153 全堵，见 §5.1 |
 | 子代理遗留 | 临时脚本（`probe*.ts`/`tmp-*.ts`）会被 `git add -A` 带进提交，提交前先看 `git status` |
+| 原版配置不生效 | 原版 SW 启动时把配置读进内存 —— 只写 `chrome.storage.local` 不够，要 `chrome.runtime.reload()` 再重新取 worker（否则 C1/C2 输出相同） |
+| Edge 155 的 `installExtension` | puppeteer 的 `installExtension` 会另起一个很快销毁的实例 → `No target with given id found`；改为按 manifest 的 `name` 识别已加载的实例 |
 
 ---
 
@@ -256,10 +331,12 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 | 1.33.3 → 1.34.3 差异 | `docs/DELTA-1.33.3-to-1.34.3.md` |
 | **1.34.3 → 1.34.4 差异（本轮）** | `docs/DELTA-1.34.3-to-1.34.4.md` |
 | 段落扫描（白名单 / inline-block 判定 / 公共祖先 / 首字下沉 / noTranslate 过滤） | `src/content/scanner.ts` |
+| **批次切分与分组**（§2.7） | `src/shared/batching.ts` |
+| **抓包工具**（还原原版真实请求） | `tools/capture-original-network.mjs` |
 | 译文 DOM 三层构造 | `src/content/renderer.ts`、`src/content/index.ts` |
 | **仅译文 in-place mapping** | `src/content/in-place.ts` |
 | **富文本占位符** | `src/content/rich-text.ts` |
-| **首屏优先** | `src/content/viewport.ts` |
+| **首屏优先（增量翻译）** | `src/content/index.ts` 的 IntersectionObserver |
 | 源语言判定 | `src/content/source-language.ts` |
 | 站点规则加载与合并 | `src/background/site-rules.ts`、`src/shared/schema/site-rules.ts` |
 | 站点规则注入的 CSS | `src/content/sitecss.ts` |
