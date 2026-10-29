@@ -338,6 +338,16 @@
   `tests/background/services/base.test.ts`（服务侧切分）、
   `tests/content/source-language.test.ts`（脚本判定）
 
+> **剩余残差的根因（2026-10-29 实测）**：抓包补记**响应体**后发现，
+> 同一个引擎端点对同一段文本，**输出会随批次上下文变化**
+> （原版一轮 26 段里 "IPA transcription" 的响应是 `IPA转录`，
+> 而原版页面呈现的是 `IPA 转录`）。
+> ⇒ 剩下的措辞差异来自**轮次组成**：原版按增量 DOM 扫描分轮
+> （轮次小、随加载时序变化），本项目按一次扫描 + 120 ms 合并分轮。
+> 这属于时序相关，精确复刻要复刻原版的增量扫描节奏；
+> 证据：`tests/comparison/results/network/original-google.json`（含响应体）、
+> `tools/probe-original-dom.mjs`（DOM 样本）。
+
 > **已知偏差（逐段语言判定）**：原版自带 `google-model` 候选
 > （`Tt()`，mK_2.js:8045）；本机浏览器内置 `LanguageDetector`
 > **没有模型**（Edge 155 实测 `NotSupportedError: Model not available`），
