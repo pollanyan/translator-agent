@@ -537,6 +537,42 @@ return { text: result.map(c => c.translations[0].text), from, to }
   **过滤掉的句子不发给引擎**，返回时按原索引回填。
 - `minTextCount` 基类默认 **2**，来自 `translationOptions.minTextCount`。
 
+### 4.4.1 译文里的「中英空格」（服务层后处理）
+
+**证据**：`recovery/wakaru-unpack/content_main/mK_2.js:10204`（`Mb`）、
+`mK_2.js:10242`（`UNe` 切分文本/标签）、`mK_2.js:17591`（调用点）。
+
+原版在**服务层**对每句译文做一步后处理：
+
+```js
+let q = Mb(text[D], tempSentenceGroup.to, translationInstance.isRichTranslate || false);
+```
+
+`Mb(译文, 目标语言, 是否富文本)`：
+
+| 情形 | 行为 |
+|---|---|
+| 非富文本 | 整段正则插空格 |
+| 富文本 + 目标语言不是 `zh*` | **原样返回** |
+| 富文本 + 译文里没有拉丁字母 | **原样返回** |
+| 其余 | 按「文本 / 标签」分段，只在**标签边界**处按中英判断插空格，段内再正则插空格 |
+
+段内插空格的正则：
+
+```js
+text.replace(/([a-zA-Z0-9]+)([\u4e00-\u9fa5]+)/g, "$1 $2")
+     .replace(/([\u4e00-\u9fa5]+)([a-zA-Z0-9]+)/g, "$1 $2")
+```
+
+**为什么必须做**：引擎返回 `Claude开发者平台`，原版渲染成 `Claude 开发者平台`；
+抓包实测（`tools/probe-original-dom.mjs`）：引擎响应 `"IPA转录"` →
+原版页面呈现 `"IPA 转录"`。不做这一步，**每个中英混排的段落**都会被
+对比测试判成「措辞差异」。
+
+**本项目实现**：`src/shared/spacing.ts` 的 `insertCjkSpacing()`，
+在 `src/background/services/base.ts` 的 `translateWithRetry()` 里对每句译文应用
+（与原版同在服务层）。
+
 ### 4.5 AI 引擎
 
 **证据**：`default_config.json` → `translationServices.ai`（基类定义）

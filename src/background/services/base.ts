@@ -12,6 +12,7 @@
  */
 
 import { splitByLimits } from '../../shared/batching.ts'
+import { insertCjkSpacing } from '../../shared/spacing.ts'
 
 /** 服务配置（来自 `serviceDefinition` schema）。 */
 export interface ServiceConfig {
@@ -261,7 +262,17 @@ export abstract class BaseTranslationService {
         throw new TranslationError('aborted', '请求已取消')
       }
       try {
-        return await this.translateList(request)
+        const result = await this.translateList(request)
+        // **译文里的中英空格**（原版 `Mb`，mK_2.js:10204）：
+        // 引擎返回「Claude开发者平台」，原版渲染成「Claude 开发者平台」。
+        // 原版在服务层对每句译文做这一步（mK_2.js:17591）。
+        const rich = this.serviceConfig.enableRichTranslate === true
+        return {
+          ...result,
+          text: result.text.map((text) =>
+            insertCjkSpacing(text, request.to, rich),
+          ),
+        }
       } catch (error) {
         lastError = error
         const retryable =
