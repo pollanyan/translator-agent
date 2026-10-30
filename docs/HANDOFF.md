@@ -436,7 +436,7 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 | 混淆函数名当证据 | `mae()` 在 1.34.3 是 in-place 映射、在 1.34.4 成了性能会话函数 —— 混淆名每版都变 |
 | Chrome 加载扩展 | 品牌版 Chrome 153 全堵，见 §5.1 |
 | 子代理遗留 | 临时脚本（`probe*.ts`/`tmp-*.ts`）会被 `git add -A` 带进提交，提交前先看 `git status` |
-| e2e 首跑失败 | `npm run build` 之后的**第一次** `tests/e2e/translate.test.ts` 常失败（报「内容脚本未响应」= 扩展资源缓存冷启动，内容脚本还没注册监听）—— **再跑一次就好**，不是真回归 |
+| e2e 依赖真网络 | e2e 原先用**页面**的 CDP `Fetch` 拦翻译端点 —— 但翻译请求是 **background 的 service worker** 发的，页面会话拦不到 → 拦截从未生效，测试实际在打真网络，端点限流时随机失败（2026-10-30 修：改成在 SW 里 patch `fetch`，与 `tools/capture-original-network.mjs` 同法；假译文的**条数必须与请求一致**，否则 `parseBingResponse` 判失败 → 译文全空） |
 | 原版配置不生效 | 原版 SW 启动时把配置读进内存 —— 只写 `chrome.storage.local` 不够，要 `chrome.runtime.reload()` 再重新取 worker（否则 C1/C2 输出相同） |
 | Edge 155 的 `installExtension` | puppeteer 的 `installExtension` 会另起一个很快销毁的实例 → `No target with given id found`；改为按 manifest 的 `name` 识别已加载的实例 |
 

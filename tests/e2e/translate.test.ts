@@ -75,24 +75,51 @@ const COLLECT_SCRIPT = `(() => {
 let browser: Browser | undefined
 let server: Awaited<ReturnType<typeof startFixtureServer>> | undefined
 
-/** 拦截翻译端点，返回假译文。 */
-async function interceptTranslations(page: Page): Promise<void> {
-  const client = await page.createCDPSession()
-  await client.send('Fetch.enable', {
-    patterns: [
-      { urlPattern: '*translate.googleapis.com*' },
-      { urlPattern: '*edge.microsoft.com/translate*' },
-    ],
-  })
-  await client.on('Fetch.requestPaused', async (event) => {
-    const body = JSON.stringify({ data: [[['译文内容', 'source', null, null, 1]]] })
-    await client.send('Fetch.fulfillRequest', {
-      requestId: event.requestId,
-      responseCode: 200,
-      responseHeaders: [{ name: 'content-type', value: 'application/json' }],
-      body: Buffer.from(body).toString('base64'),
-    })
-  })
+/**
+ * 在 **service worker** 里 patch `fetch`：翻译端点返回固定的假译文。
+ *
+ * ⚠️ 不能用页面的 CDP `Fetch` 拦截 —— 翻译请求是 **background 的 service worker**
+ * 发的，挂在页面会话上拦不到（实测：拦截从未生效，测试实际在打真网络，
+ * 于是端点限流时随机失败）。改用与 `tools/capture-original-network.mjs`
+ * 相同的做法：patch SW 里的 `fetch`（同法：PATCH_FETCH）。
+ */
+const PATCH_FETCH = `(() => {
+  const orig = globalThis.fetch;
+  globalThis.fetch = async function (...args) {
+    const input = args[0];
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    const json = (value) => new Response(JSON.stringify(value), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+    // 假译文的**条数必须与请求一致**（Bing 的响应解析会校验条数）
+    let count = 1
+    try {
+      const body = JSON.parse((args[1] && args[1].body) || 'null')
+      if (Array.isArray(body)) count = body.length
+      else if (Array.isArray(body[0]) && Array.isArray(body[0][0])) count = body[0][0].length
+    } catch {}
+    if (url.includes('translate.googleapis.com') || url.includes('translate-pa.googleapis.com')) {
+      return json({ data: [Array.from({ length: count }, () => ['译文内容', 'source', null, null, 1])] });
+    }
+    if (url.includes('edge.microsoft.com/translate')) {
+      return json(Array.from({ length: count }, () => ({ translations: [{ text: '译文内容' }] })));
+    }
+    return orig.apply(this, args);
+  };
+  return true;
+})()`
+
+/** 在 background 的 service worker 里 patch `fetch`（翻译请求从它发出）。 */
+async function interceptTranslations(browser: Browser): Promise<void> {
+  // service worker 是**懒启动**的 —— 等它出现
+  const workerTarget = await browser.waitForTarget(
+    (t) => t.type() === 'service_worker' && t.url().includes('background.js'),
+    { timeout: 30_000 },
+  )
+  const worker = await workerTarget.worker()
+  assert.ok(worker, '应能连上 background service worker')
+  await worker!.evaluate(PATCH_FETCH)
 }
 
 
@@ -127,6 +154,19 @@ async function sendFromPopup(
   return result
 }
 
+
+/** 等内容脚本就绪（`imt-state` 属性由内容脚本初始化时写入）。 */
+async function waitForContentScript(page: Page, timeoutMs = 15_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const ready = await page.evaluate(
+      () => document.documentElement.getAttribute('imt-state') !== null,
+    )
+    if (ready) return
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  throw new Error('内容脚本未就绪（imt-state 未写入）')
+}
 
 /**
  * 找到承载夹具页的标签页 id。
@@ -165,10 +205,15 @@ describe('翻译链路 E2E', () => {
   it('触发翻译后译文按 §12 三层契约渲染', async () => {
     assert.ok(browser)
     const page: Page = await browser.newPage()
-    await interceptTranslations(page)
+    await interceptTranslations(browser)
 
     await page.goto(`${server!.url}/article.html`, { waitUntil: 'domcontentloaded' })
-    await new Promise((resolve) => setTimeout(resolve, 800))
+
+    // **等内容脚本就绪**（`imt-state` 由内容脚本在初始化时写入）。
+    //
+    // 扩展刚加载完的第一跑，content script 的注入比平时慢（扩展资源缓存冷），
+    // 此时发消息会得到「内容脚本未响应」（Receiving end does not exist）。
+    await waitForContentScript(page)
 
     // 触发翻译：走 popup → background → content 的真实链路
     // 显式带上被测页面的 tabId（模拟真实用户：popup 打开时网页仍是目标页）
@@ -218,9 +263,9 @@ describe('翻译链路 E2E', () => {
   it('仅译文模式（translation）设置 imt-state=translation', async () => {
     assert.ok(browser)
     const page: Page = await browser.newPage()
-    await interceptTranslations(page)
+    await interceptTranslations(browser)
     await page.goto(`${server!.url}/article.html`, { waitUntil: 'domcontentloaded' })
-    await new Promise((resolve) => setTimeout(resolve, 800))
+    await waitForContentScript(page)
 
     // 通过 popup 切换模式
     const response = (await sendFromPopup(

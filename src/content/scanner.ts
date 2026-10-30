@@ -8,6 +8,7 @@
  */
 
 import { countLines, countWords, NO_TRANSLATE_REGEXPS } from '../shared/text.ts'
+import { safeTest } from '../shared/safe-regex.ts'
 
 /** 段落判定所需的阈值（对应原版 `generalRule`）。 */
 export interface ParagraphThresholds {
@@ -244,11 +245,13 @@ export interface ScanOptions extends ParagraphThresholds {
   /**
    * 「无需翻译」的正则（原版 `generalRule.noTranslateRegexp`）。
    *
+   * 字符串形态的规则由 `safeTest` 编译（防 ReDoS）；RegExp 直接用。
+   *
    * 证据：recovery/wakaru-unpack/content_main/entry.js:23181 ——
    * 段落级过滤用 `rule.noTranslateRegexp`（请求级过滤 `qn.js:271` 传的是空数组，
    * 所以过滤只发生在段落级）。命中者**不成段、不产生译文元素**。
    */
-  noTranslateRegexp?: readonly RegExp[]
+  noTranslateRegexp?: readonly (string | RegExp)[]
   /**
    * 首字下沉的字号阈值（原版 `generalRule.paragraphFirstLetterFontSize`，默认 35）。
    *
@@ -544,7 +547,12 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
   // 门槛因此改在内容脚本里判（构造完富文本之后），见 `src/content/index.ts`。
   if (noTranslateRegexp.length) {
     const kept = paragraphs.filter(
-      (paragraph) => !noTranslateRegexp.some((re) => re.test(paragraph.text.trim())),
+      (paragraph) =>
+        !noTranslateRegexp.some((re) =>
+          typeof re === 'string'
+            ? safeTest(re, paragraph.text.trim())
+            : re.test(paragraph.text.trim()),
+        ),
     )
     paragraphs.length = 0
     paragraphs.push(...kept)

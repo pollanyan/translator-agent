@@ -45,6 +45,19 @@ import { detectParagraphLanguages, guessLanguage, pageLanguage } from './source-
  */
 const VISIBLE_ROOT_MARGIN = '0px 0px 200% 0px'
 
+/**
+ * 由 `generalRule.visibleObserverScreens` 算观察器的 `rootMargin`。
+ *
+ * 原版：`generalRule.visibleObserverScreens` = `[0, 0, 2, 0]`
+ * （上 / 右 / 下 / 左，单位「屏」）→ 视口下方 2 屏内的段落算可见。
+ * 站点规则可以改它（例：twitter 规则设为 `[0,0,0,0]`）。
+ */
+function visibleRootMargin(screens: number[] | undefined): string {
+  if (!screens || screens.length < 4) return VISIBLE_ROOT_MARGIN
+  const [top, right, bottom, left] = screens
+  return `${top * 100}% ${right * 100}% ${bottom * 100}% ${left * 100}%`
+}
+
 /** 观察回调后的合并等待（毫秒）—— 把同一轮的可见段落合成一个请求批次。 */
 const VISIBLE_FLUSH_DELAY = 120
 
@@ -140,7 +153,7 @@ async function loadSettings(): Promise<UserSettings | null> {
       state.batch = response.data.batch ?? null
       return state.settings
     }
-  } catch {
+  } catch (error) {
     // background 未就绪
   }
   return null
@@ -457,6 +470,8 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
     extraBlockSelectors: rule.extraBlockSelectors,
     excludeTags: rule.excludeTags,
     stayOriginalTags: rule.stayOriginalTags,
+    // 「无需翻译」的正则（原版 `generalRule.noTranslateRegexp`，`$d()` mK_2.js:10919）
+    noTranslateRegexp: rule.noTranslateRegexp,
     inlineTags: rule.inlineTags,
     allBlockTags: rule.allBlockTags,
     paragraphFirstLetterFontSize: rule.paragraphFirstLetterFontSize,
@@ -677,7 +692,7 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
       }
       scheduleFlush()
     },
-    { rootMargin: VISIBLE_ROOT_MARGIN, threshold: 0 },
+    { rootMargin: visibleRootMargin(rule.visibleObserverScreens), threshold: 0 },
   )
 
   try {
