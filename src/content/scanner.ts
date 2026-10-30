@@ -472,6 +472,11 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
           parts: [...pending, { type: 'text', node: textNode }],
           container: scope,
         }
+        // ⚠️ 待并入的「保留原文」元素已经**拷进**段落 —— 必须清空 pending，
+        // 否则后面再来文本节点时又会被并入一次（同一个元素出现两次），
+        // 富文本形态就会多发一个 token（实测：P3 的 `pnpm run build` 段落
+        // 发成 `{0} … {1} {2} …`，译文里多出一段原文）。
+        pending.length = 0
         paragraphs.push(paragraph)
         lastByScope.set(scope, paragraph)
       }

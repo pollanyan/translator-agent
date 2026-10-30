@@ -112,6 +112,34 @@ describe('扫描段落', () => {
   })
 })
 
+describe('「保留原文」的元素只并入一次', () => {
+  const setup = (html: string) => {
+    const dom = new JSDOM(html, { pretendToBeVisual: true })
+    globalThis.document = dom.window.document
+    globalThis.Node = dom.window.Node
+    return dom
+  }
+
+  it('段落开头的「保留原文」元素不会被重复并入', () => {
+    // 原版：同一个元素只能出现一次 —— 重复会让富文本形态多发一个 token，
+    // 译文里多出一段原文（实测 P3 的 `pnpm run build` 段落）。
+    const dom = setup(
+      '<!doctype html><body><p id="p"><code>pnpm run build</code> prepares the repository artifacts. ' +
+        '<code>pnpm dsh web</code> uses those built artifacts without rebuilding.</p></body>',
+    )
+    const { paragraphs } = scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      stayOriginalTags: ['CODE'],
+      inlineTags: ['A', 'B', 'SPAN', 'EM', 'STRONG', 'CODE'],
+      allBlockTags: ['P', 'DIV', 'LI', 'TD', 'H1', 'H2'],
+    })
+    assert.equal(paragraphs.length, 1)
+    const elements = paragraphs[0].parts.filter((part) => part.type === 'element')
+    assert.equal(elements.length, 2, '两个 code 元素各出现一次')
+  })
+})
+
 describe('正文白名单（原版 rule.selectors）', () => {
   const setup = (html: string) => {
     const dom = new JSDOM(html, { pretendToBeVisual: true })
