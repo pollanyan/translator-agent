@@ -346,6 +346,34 @@
 
 ---
 
+### D-015 站点规则的版本门槛 / `wc()` 判定 / 分隔符三处偏差（2026-10-30）
+
+- **原行为**（原版 `wc()` mK_2.js:18904 + 规则合并）：
+  1. 站点规则的 `*_v.[x.y.z]` 门槛按**原版当时的版本**判定
+     （原版 v1.34.4 → `13404`）；
+  2. `wc()` 的 `a` 来自**站点规则**的 `generalRule.enableRichTranslate`，
+     判定用**真值**（不是 `=== true`）；
+  3. 占位符分隔符**始终**取服务的 `placeholderDelimiters`
+     （原版 `gc()` mK_2.js:10823），与「是否走 HTML 形态」无关。
+- **问题**：
+  1. 我们的版本门槛用的是**本项目的包版本** `0.0.1` → 门槛永远不达标 →
+     **所有版本化规则字段全部没生效**（17 条规则的
+     `enableRichTranslate.add_v.[1.12.1]`、
+     `excludeSelectors.remove_v.[1.24.5]` 等）；
+  2. `wc()` 的 `a` 根本没参与判定，且用 `=== true` 判真假 ——
+     github 规则把 `enableRichTranslate` 合并成 `[true]`
+     （`false` + `.add_v`）→ 判成 false → **我方在 github 上走文本形态，
+     原版走 HTML 形态**（抓包实测：原版发
+     `<strong>everything-is-a-plugin</strong>`，我方发纯文本）；
+  3. `enableRichTranslate` 为假时把分隔符清空了 → 文本形态下
+     「保留原文」的元素没变成 token。
+- **改进点**：三处都按原版改（`BASELINE_VERSION = '1.34.4'`、
+  `wc()` 逐分支实现、分隔符始终取服务配置）。
+- **影响范围**：`src/shared/schema/site-rules.ts`、
+  `src/background/services/registry.ts`、`src/background/index.ts`、
+  `src/content/index.ts`
+- **对比测试标注**：**对齐项**（修后 github 上双方都走 HTML 形态）
+
 ## 2.3 复刻缺陷修正（2026-10-29 · 批次组成与增量翻译）
 
 > 这一节登记**我方实现与原版可观察行为的偏差**及其修正。

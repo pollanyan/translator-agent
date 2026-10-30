@@ -876,6 +876,13 @@ text.replace(/([a-zA-Z0-9]+)([\u4e00-\u9fa5]+)/g, "$1 $2")
 **版本化字段**（`*_v.[x.y.z]`）：以 `versionNumber`（如 `13403`）与门槛比较。
 `add_v.[1.34.1]` 表示 v1.34.1 起生效。
 
+⚠️ **比较的版本是原版基线 `1.34.4`**，不是本项目的包版本 ——
+规则来自原版 v1.34.4 的 `rules`，门槛按原版当时的版本判定
+（`src/shared/schema/site-rules.ts` → `BASELINE_VERSION`）。
+例：github 规则的 `enableRichTranslate: false` +
+`enableRichTranslate.add_v.[1.12.1]: true` 在 v1.34.4 上生效
+（合并后是数组 `[true]`，**真值**）→ 该站走 **HTML 形态**。
+
 ### 5.3 匹配算法
 
 | 阶段 | 规则 |
