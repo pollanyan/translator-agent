@@ -107,7 +107,10 @@ export function isInlineText(
  */
 export function meetsParagraphThreshold(
   text: string,
-  thresholds: ParagraphThresholds,
+  thresholds: Pick<
+    ParagraphThresholds,
+    'paragraphMinTextCount' | 'paragraphMinWordCount'
+  >,
   force = false,
 ): boolean {
   const minTextCount = force ? 3 : thresholds.paragraphMinTextCount
@@ -527,17 +530,13 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     pending.length = 0
   }
 
-  // 段落门槛（整段判定，原版 `$d()` → `F0()`，mK_2.js:11568）
-  {
-    const kept = paragraphs.filter((paragraph) =>
-      meetsParagraphThreshold(paragraph.text, options),
-    )
-    paragraphs.length = 0
-    paragraphs.push(...kept)
-  }
-
   // 「无需翻译」的段落不成段（原版段落级过滤，entry.js:23181）：
   // 命中 `noTranslateRegexp` 的文本**不产生译文元素**。
+  //
+  // ⚠️ **段落门槛（`F0()`）不在这里判** —— 原版的门槛算的是 `t1()` 拼出来的、
+  // **含占位符 token** 的文本（`$d()` mK_2.js:10919 → `F0(text.trim())`），
+  // 扫描期还不知道服务的 `placeholderDelimiters`，判不了。
+  // 门槛因此改在内容脚本里判（构造完富文本之后），见 `src/content/index.ts`。
   if (noTranslateRegexp.length) {
     const kept = paragraphs.filter(
       (paragraph) => !noTranslateRegexp.some((re) => re.test(paragraph.text.trim())),

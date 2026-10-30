@@ -1700,6 +1700,17 @@ export function F0(e, t, n) {          // e = 文本, t = minTextCount, n = minW
 会把 "Search" / "Donate" / "Contents" 这类**一个词的 UI 标签**全部误杀
 （原版照译，实采 60+ 段）。
 
+**门槛判的是「含占位符 token 的文本」**（2026-10-30 修正）：
+原版的门槛在 `s2()`（entry.js:24062）里判，参数是 `t1()` 拼出来的文本 ——
+**含 `{0}` 这类 token**（`$d()` mK_2.js:10919 → `F0(text.trim())`）：
+
+| 段落 | 纯文本 | 含 token 的文本 | 原版 |
+|---|---|---|---|
+| 维基信息框的「PHP」单元格 | `PHP`（3 字符 < 门槛 4） | `PHP  {0}`（8 字符 ✅） | **照译**（抓包实测有 `<span><span>PHP</span></span>…`） |
+
+因此门槛判定**不在扫描器里做**（扫描期还不知道服务的 `placeholderDelimiters`），
+改在内容脚本里、**构造完富文本之后**判（`src/content/index.ts`）。
+
 #### (2) 整页翻译时**清空白名单与排除项**
 
 ```js

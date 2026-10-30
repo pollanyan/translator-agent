@@ -21,7 +21,7 @@ import {
   type InPlaceItem,
 } from './in-place.ts'
 import { isRtl } from '../shared/lang.ts'
-import { scanParagraphs, type Paragraph } from './scanner.ts'
+import { scanParagraphs, meetsParagraphThreshold, type Paragraph } from './scanner.ts'
 import {
   DEFAULT_BATCH_LIMITS,
   groupByKey,
@@ -439,7 +439,8 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
    *   4. 逐批发给引擎，译文按 DESIGN §12 渲染。
    */
   const translateRound = async (round: Paragraph[]): Promise<void> => {
-    const prepared = round.map((paragraph) => {
+    const prepared = round
+      .map((paragraph) => {
       const rich = buildRichText({ parts: paragraph.parts, delimiters })
       // **HTML 形态**（原版 `t1()` 的 `s.html`，DESIGN §4.4.1）：
       // 原版把段落的 HTML（保留行内标签）发给引擎 ——
@@ -467,7 +468,20 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
         tags: useHtml ? htmlForm.tags : [],
         useHtml,
       }
-    })
+      })
+      // **段落门槛**（原版 `$d()` → `F0()`，mK_2.js:10919 / 11568）：
+      // 判的是 `t1()` 拼出来的、**含占位符 token** 的文本 ——
+      // 所以门槛判定必须在**构造完富文本之后**（扫描期还不知道服务的
+      // `placeholderDelimiters`）。
+      // 例：维基信息框的「PHP」单元格，纯文本只有 3 字符（门槛 4），
+      // 但加上 `{0}` token 后是 8 字符 → 原版照译（抓包实测）。
+      .filter(
+        (item) =>
+          meetsParagraphThreshold(item.text, {
+            paragraphMinTextCount: rule.paragraphMinTextCount,
+            paragraphMinWordCount: rule.paragraphMinWordCount,
+          }),
+      )
 
     // 逐段源语言判定（证据：entry.js:24102/24124 —— `languageByLocal`）。
     // `from` 为 `auto` 表示**用户没有指定源语言** → 逐段检测（与原版一致）。

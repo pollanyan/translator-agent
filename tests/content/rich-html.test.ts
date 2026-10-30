@@ -19,7 +19,7 @@ import {
   restoreRichTags,
   type RichTag,
 } from '../../src/content/rich-text.ts'
-import { scanParagraphs } from '../../src/content/scanner.ts'
+import { meetsParagraphThreshold, scanParagraphs } from '../../src/content/scanner.ts'
 
 const DELIMITERS = ['{', '}']
 
@@ -272,6 +272,45 @@ describe('buildRichText —— 文本形态', () => {
     const result = buildRichText({ parts, delimiters: DELIMITERS })
     assert.equal(result.text, 'a {0} b')
     assert.equal(result.variables.length, 1)
+  })
+})
+
+describe('段落门槛（按「含 token 的文本」判）', () => {
+  it('扫描器不再按门槛过滤 —— 门槛在内容脚本里判', () => {
+    // 原文「PHP」只有 3 个字符（维基规则的门槛是 4），
+    // 但该单元格还带一个「保留原文」的元素（编辑链接的图标），
+    // 加上 `{0}` token 后是 8 个字符 → 原版照译（抓包实测）。
+    const html =
+      '<table><tbody><tr><td><span><span>PHP</span></span>' +
+      '<span typeof="mw:Entity">&nbsp;</span>' +
+      '<span class="mw-valign-baseline noviewer">' +
+      '<a href="https://example.com" title="Edit"><img src="//x.png" width="12" height="12"/></a>' +
+      '</span></td></tr></tbody></table>'
+    const paragraphs = scan(html)
+    assert.equal(paragraphs.length, 1, '扫描器不该按门槛丢掉这个段落')
+
+    const rich = buildRichText({ parts: paragraphs[0].parts, delimiters: DELIMITERS })
+    // 门槛判的是含 token 的文本
+    assert.ok(
+      rich.text.includes('{0}'),
+      `含 token 的文本应有占位符：${JSON.stringify(rich.text)}`,
+    )
+    assert.equal(
+      meetsParagraphThreshold('PHP', {
+        paragraphMinTextCount: 4,
+        paragraphMinWordCount: 2,
+      }),
+      false,
+      '纯文本过不了门槛',
+    )
+    assert.equal(
+      meetsParagraphThreshold(rich.text, {
+        paragraphMinTextCount: 4,
+        paragraphMinWordCount: 2,
+      }),
+      true,
+      '含 token 的文本过得了门槛（原版照译）',
+    )
   })
 })
 
