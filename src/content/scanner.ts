@@ -425,7 +425,18 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
       const scope = findBlockScope(textNode, allBlockTags, paragraphFirstLetterFontSize)
       const last = lastByScope.get(scope)
       if (!trimmed) {
-        if (last && (isNbspOnly(text) || isPreScope(scope))) last.nodes.push(textNode)
+        if (last && (isNbspOnly(text) || isPreScope(scope))) {
+          last.nodes.push(textNode)
+          // 原版的**节点集合**含这些空白节点（entry.js:17386-17392）——
+          // 它们既决定公共祖先，也决定 HTML 形态里 `<span>&nbsp;</span>` 是否存在
+          // （抓包实测：维基信息框那一格就是 `<span>&nbsp;</span>`）。
+          const pending = pendingByScope.get(scope)
+          if (pending && pending.length) {
+            last.parts.push(...pending)
+            pending.length = 0
+          }
+          last.parts.push({ type: 'text', node: textNode })
+        }
         return
       }
       // **段落门槛按整段判定**（原版 `$d()` 过滤的是整段文本，
@@ -506,6 +517,14 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     for (const element of whiteRoots) walk(element)
   } else {
     walk(root)
+  }
+
+  // 走完后还挂着的「保留原文」元素并入对应段落（它们在文档顺序上排在最后）
+  for (const [scope, pending] of pendingByScope) {
+    if (!pending.length) continue
+    const last = lastByScope.get(scope)
+    if (last) last.parts.push(...pending)
+    pending.length = 0
   }
 
   // 段落门槛（整段判定，原版 `$d()` → `F0()`，mK_2.js:11568）

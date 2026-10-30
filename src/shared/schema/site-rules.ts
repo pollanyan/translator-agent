@@ -53,6 +53,11 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   'excludeTags',
   'extraBlockSelectors',
   'extraInlineSelectors',
+  // 「保留原文」的两个来源（扫描器消费；原版的站点规则也会改它们 ——
+  // 例：维基规则 `stayOriginalSelectors: [".chemf", ".mwe-math-element",
+  // "[role=math]", ".nowrap"]`，`.nowrap` 直接决定富文本的 token 形态）
+  'stayOriginalTags',
+  'stayOriginalSelectors',
   'paragraphMinTextCount',
   'paragraphMinWordCount',
   'blockMinTextCount',

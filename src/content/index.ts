@@ -84,7 +84,8 @@ interface PageState {
     placeholderDelimiters: string[]
     richTag?: string
     richIdName?: string
-    /** 该服务是否走 HTML 形态（DESIGN §4.4.1）。 */
+    richIdSymbol?: string
+    /** 该服务是否走 HTML 形态（DESIGN §4.4.2）。 */
     htmlForm: boolean
   } | null
   /** 当前服务的批次限额（DESIGN §2.7）—— 决定发给引擎的段落组成。 */
@@ -451,6 +452,9 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
               parts: paragraph.parts,
               container: paragraph.container,
               delimiters,
+              richTag: state.rich.richTag,
+              richIdName: state.rich.richIdName,
+              richIdSymbol: state.rich.richIdSymbol,
             })
           : { html: '', variables: [], tags: [] }
       const useHtml = htmlForm.html !== ''
@@ -501,8 +505,12 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
             const html = restoreRichVariables(item.variables, translation, delimiters)
             // HTML 形态：译文是 HTML，与原文的「相同」判定要按纯文本比
             if (item.useHtml) {
-              // 标签属性还原（原版 `Hre()`：`<a id=2>` → `<a href=…>`）
-              const restored = restoreRichTags(html, item.tags)
+              // 标签属性还原（原版 `Hre()`：`<a id=2>` → `<a href=…>`；
+              // `richTag` 形态走 `zre()`：`<c2>` → `<a href=…>`）
+              const restored = restoreRichTags(html, item.tags, {
+                richTag: state.rich?.richTag,
+                richIdName: state.rich?.richIdName,
+              })
               const plain = restored.replace(/<[^>]*>/g, '')
               if (plain.trim() === item.paragraph.text.trim()) return
               renderParagraph(item.paragraph, restored)

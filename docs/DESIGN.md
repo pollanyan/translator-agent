@@ -573,14 +573,19 @@ text.replace(/([a-zA-Z0-9]+)([\u4e00-\u9fa5]+)/g, "$1 $2")
 在 `src/background/services/base.ts` 的 `translateWithRetry()` 里对每句译文应用
 （与原版同在服务层）。
 
-### 4.4.2 富文本的 HTML 形态（2026-10-29 实现，Google 路径）
+### 4.4.2 富文本的 HTML 形态（2026-10-30 按原版算法重做）
 
 **证据**：`recovery/wakaru-unpack/content_main/entry.js:17891`（`t1`）、
-`mK_2.js:18583`（`Ore`：取容器 HTML）、`mK_2.js:18649`（`Bre`：变量 → token）、
-`mK_2.js:18663`（`Fre`：标签 → `<id>`）、`mK_2.js:18683`（`Ure`：`<id>` → `<tag id=N>`）、
-`mK_2.js:18809`（`Hre`：译后按 id 还原标签属性）。
+`mK_2.js:18583`（`Ore`：按「块」拼段落 HTML）、
+`mK_2.js:18649`（`Bre`：变量 → token）、
+`mK_2.js:18663`（`Fre`：标签 → `<id>` 记入变量表）、
+`mK_2.js:18683`（`Ure`：`<id>` → `<tag id=N>` / `<c0>`）、
+`mK_2.js:18790`（`zre`：按 `richTag` 还原）、
+`mK_2.js:18809`（`Hre`：按 `richIdName` 还原）、
+`mK_2.js:18823`（`Vre`：净化 + 取节点的 HTML）、
+`mK_2.js:18904`（`wc`：按服务与模式决定是否走富文本）。
 
-**原版发给引擎的三种形态**（抓包实测）：
+**原版发给引擎的三种形态**（抓包实测，`tests/comparison/results/network/original-google.json`）：
 
 | 源段落 | 发给引擎的字符串 |
 |---|---|
@@ -588,23 +593,40 @@ text.replace(/([a-zA-Z0-9]+)([\u4e00-\u9fa5]+)/g, "$1 $2")
 | 带行内标签 | `<b id=0>Wikipedi</b> be a free-content …` |
 | 表格单元格 | `<span><span>15 January 2001</span></span><span>&nbsp;</span><span id=3><a id=4>{0}</a></span>` |
 
-**规则**：
+**算法**（原版 `t1` → `Ore` → `Bre` → `Fre` → `Ure`）：
 
-1. 段落只有**一个**节点 → 走纯文本（原版 `Ore`：`n.length <= 1` 返回空）；
-2. 「保留原文」的元素 → 换成 token（`{0}`）；
-3. 其余行内标签**保留标签名、剥掉属性、补 `id=N`**（译后按 id 还原属性）。
+1. **是否走 HTML 形态**：由 `wc()`（mK_2.js:18904）决定 ——
+   服务 `enableRichTranslate` 为真，且该模式（双语 / 仅译文）没有把富文本关掉。
+   默认配置下 **Google / Bing** 走 HTML 形态，AI 服务仅在「仅译文」模式走。
+2. **单节点段落 → 纯文本**（原版 `Ore`：`n.length <= 1` 返回空）。
+3. **按「块」拼 HTML**（原版 `Ore`）：块 = 段落的公共祖先下的**直接子节点**；
+   块的**全部文本**与本段落在该块里的文本一致 → 用块的 HTML；
+   否则 → 用纯文本。
+4. **「保留原文」的元素 → token**（原版 `Bre`）：整块换成
+   `Rce(delimiters, id)`，token **带前后空格**（按前后文计算）。
+5. **标签编号与属性**（原版 `Fre` / `Ure`）：
+   - 段落里的**所有**标签按出现顺序编号（`id=N` 的 N 是这个序号）；
+   - 标签属性先被**净化**（原版用 DOMPurify）——净化后**还有属性**的标签
+     才补 `id=N`（属性被剥掉，译后按 id 还原）；
+   - 没有属性的标签原样保留（`<span>`，不带 id）。
+6. **实体转义**（原版 `Fre` 尾部）：`&&` → `%26%26`、`<` → `%3C`、`>` → `%3E`。
+7. **译后还原**（原版 `jre` → `Hre` / `zre`）：
+   - 普通形态：`<a id=0>` → `<a href=…>`；
+   - `richTag` 形态（Bing 的 `c`）：`<c0>` → `<a href=…>`、`</c0>` → `</a>`；
+   - `richIdName` 形态（DeepL 的 `data-dl-uid`）：`<a data-dl-uid="0">` → `<a href=…>`。
 
 **本项目实现**：
 
 | 模块 | 内容 |
 |---|---|
-| `src/content/rich-text.ts` | `buildRichHtml()` 构造 HTML；`restoreRichTags()` 译后还原属性 |
-| `src/background/services/registry.ts` | Google 标 `htmlForm: true`（两个端点都是 HTML 端点），经 `config:get` 下发 |
+| `src/content/rich-text.ts` | `buildRichHtml()`（上述 2–6 步）、`buildRichText()`（文本形态）、`restoreRichTags()`（第 7 步） |
+| `src/content/html-sanitize.ts` | DOMPurify 等价的**属性白名单**（HTML/SVG/MathML + `data-*` + `aria-*`） |
+| `src/background/services/registry.ts` | `getServiceRichConfig()` 按 `wc()` 的口径算 `htmlForm`；经 `config:get` 下发 |
 | `src/content/index.ts` | HTML 形态下不做「译文 == 原文 → 不产生译文元素」的判定 |
 
 > **与原版的差异**（登记在 ALIGNMENT-ORIGINAL.md D-012）：
-> 原版用「节点序列」拼 HTML，我们用「克隆容器 → 删掉不属于本段的文本节点」，
-> 个别段落的分隔符与分段边界不同；Bing 的 `<b0>` rich tag 形态未实现。
+> 净化只做**属性白名单**，不实现 DOMPurify 的**标签白名单**；
+> 原版 `Ure` 的第二遍「同名标签嵌套」处理未实现（极少触发）。
 
 ### 4.5 AI 引擎
 

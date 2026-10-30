@@ -30,6 +30,12 @@ export interface ServiceConfig {
   richTag?: string | null
   /** 富文本还原用的 id 属性名（原版 `richIdName`，如 DeepL 的 `data-dl-uid`）。 */
   richIdName?: string | null
+  /** 富文本还原用的 id 属性值的引号（原版 `richIdSymbol`，如 DeepL 的 `"`）。 */
+  richIdSymbol?: string | null
+  /** 双语模式下是否走富文本（原版 `dualEnableRichTranslate`）。 */
+  dualEnableRichTranslate?: boolean | null
+  /** 仅译文模式下是否走富文本（原版 `translationEnableRichTranslate`）。 */
+  translationEnableRichTranslate?: boolean | null
   apiUrl?: string | null
   baseUrlApiPath?: string | null
   model?: string | null

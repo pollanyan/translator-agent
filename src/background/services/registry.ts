@@ -41,23 +41,51 @@ export function isSupportedService(serviceId: string): boolean {
  * 证据：recovery/original-default-config.json → `translationServices.*`
  *   `placeholderDelimiters` / `richTag` / `richIdName` / `enableRichTranslate`
  * 参见 docs/DESIGN.md §4.4。
+ *
+ * **是否走 HTML 形态**由原版 `wc()`（mK_2.js:18904）决定：
+ * ```js
+ * let a = e_rule.enableRichTranslate ?? true;
+ * if (mode == "dual" && !o.dualEnableRichTranslate) {
+ *   if (o.dualEnableRichTranslate == null) return o.enableRichTranslate && a;
+ *   return false;
+ * }
+ * if (mode == "translation" && !o.translationEnableRichTranslate) {
+ *   if (o.translationEnableRichTranslate == null) return o.enableRichTranslate && a;
+ *   return false;
+ * }
+ * return a;
+ * ```
  */
-export function getServiceRichConfig(serviceId: string): {
+export function getServiceRichConfig(
+  serviceId: string,
+  mode: 'dual' | 'translation' = 'dual',
+): {
   enableRichTranslate: boolean
   placeholderDelimiters: string[]
   richTag?: string
   richIdName?: string
+  richIdSymbol?: string
   /** 该服务是否走 **HTML 形态**（把段落 HTML 发给引擎）。 */
   htmlForm: boolean
 } | null {
   const config = FREE_SERVICE_CONFIGS[serviceId] ?? OTHER_SERVICE_CONFIGS[serviceId]
   if (!config) return null
+  const richTranslate = config.enableRichTranslate === true
+  const dual = config.dualEnableRichTranslate
+  const translation = config.translationEnableRichTranslate
+  let htmlForm: boolean
+  if (mode === 'dual') {
+    htmlForm = dual === false ? false : dual === true ? true : richTranslate
+  } else {
+    htmlForm = translation === false ? false : translation === true ? true : richTranslate
+  }
   return {
-    enableRichTranslate: config.enableRichTranslate === true,
+    enableRichTranslate: richTranslate,
     placeholderDelimiters: config.placeholderDelimiters ?? [],
     richTag: config.richTag ?? undefined,
     richIdName: config.richIdName ?? undefined,
-    htmlForm: config.htmlForm === true,
+    richIdSymbol: config.richIdSymbol ?? undefined,
+    htmlForm,
   }
 }
 
@@ -85,8 +113,6 @@ export const FREE_SERVICE_CONFIGS: Record<string, ServiceConfig> = {
     concurrencyLimit: 50,
     maxTextGroupLengthPerRequest: 50,
     enableRichTranslate: true,
-    // Google 的端点是 HTML 端点（translateHtml / translate_a/t?format=html）
-    htmlForm: true,
     // 原版 `translationServices.google.enableBrowserApi = true`
     // （recovery/original-default-config.json）
     enableBrowserApi: true,
@@ -117,8 +143,11 @@ export const OTHER_SERVICE_CONFIGS: Record<string, ServiceConfig> = {
     maxTextGroupLengthPerRequest: 50,
     maxTextLengthPerRequest: 1800,
     enableRichTranslate: false,
+    dualEnableRichTranslate: false,
+    translationEnableRichTranslate: true,
     placeholderDelimiters: ['{{', '}}', 'b'],
     richIdName: 'data-dl-uid',
+    richIdSymbol: '"',
   },
   openai: {
     extends: 'ai',
@@ -126,6 +155,8 @@ export const OTHER_SERVICE_CONFIGS: Record<string, ServiceConfig> = {
     interval: 1350,
     maxTextGroupLengthPerRequest: 4,
     enableRichTranslate: true,
+    dualEnableRichTranslate: false,
+    translationEnableRichTranslate: true,
     placeholderDelimiters: ['{', '}'],
     model: 'gpt-6-luna',
     apiUrl: 'https://api.openai.com/v1/chat/completions',
@@ -139,6 +170,8 @@ export const OTHER_SERVICE_CONFIGS: Record<string, ServiceConfig> = {
     maxTextGroupLengthPerRequest: 4,
     maxTextLengthPerRequest: 2000,
     enableRichTranslate: true,
+    dualEnableRichTranslate: false,
+    translationEnableRichTranslate: true,
     placeholderDelimiters: ['{{', '}}', 'code'],
     model: 'claude-haiku-4-5',
     baseUrlApiPath: '/messages',
@@ -157,6 +190,8 @@ export const OTHER_SERVICE_CONFIGS: Record<string, ServiceConfig> = {
     maxTextGroupLengthPerRequest: 4,
     maxTextLengthPerRequest: 3000,
     enableRichTranslate: false,
+    dualEnableRichTranslate: false,
+    translationEnableRichTranslate: true,
     placeholderDelimiters: ['{', '}'],
     model: 'gemini-2.5-flash',
     apiUrl: 'https://generativelanguage.googleapis.com/v1beta/models',

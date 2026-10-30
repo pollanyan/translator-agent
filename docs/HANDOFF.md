@@ -121,17 +121,24 @@
 ⇒ 剩下的 ~20% 来自**轮次组成**：原版按**增量 DOM 扫描**分轮
 （轮次小、随加载时序变化），本项目按**一次扫描 + 120 ms 合并**分轮。
 这是时序相关，精确复刻要复刻原版的增量扫描节奏 —— 下一步可做。
-另一块已知差距是 **D-012（HTML 富文本形态）**：原版把整段 HTML 发给引擎
-（`<span><span>15 January 2001</span></span><span>&nbsp;</span>`、
-`<b id=0>…</b>`），我们只发纯文本。
+另一块差距 **D-012（HTML 富文本形态）** 已于 2026-10-30 按原版算法重做
+（见 §2.0.2）。
 
-### 2.0.2 D-012：HTML 富文本形态（2026-10-29 已实现，Google 路径）
+### 2.0.2 D-012：HTML 富文本形态（2026-10-30 按原版算法重做，含 Bing）
 
 原版把段落的 **HTML** 发给引擎（`<b id=0>Wikipedi</b> be a free-content …`），
-我们此前只发纯文本 —— 这是措辞差异的一大来源。
+2026-10-29 的第一版实现与原版的**拼法**不同（标签编号、属性剥离规则、
+token 的前后空格都对不上）—— 2026-10-30 按原版算法重做：
 
-- 实现：`src/content/rich-text.ts` 的 `buildRichHtml()` / `restoreRichTags()`；
-  Google 标 `htmlForm: true`（两个端点都是 HTML 端点），经 `config:get` 下发；
+- 实现：`src/content/rich-text.ts` 的 `buildRichHtml()`（原版 `Ore`/`Bre`/`Fre`/`Ure`）
+  与 `restoreRichTags()`（原版 `Hre`/`zre`）；
+  `src/content/html-sanitize.ts` 是 DOMPurify 等价的**属性白名单**；
+  走不走 HTML 形态由 `getServiceRichConfig()` 按原版 `wc()`（mK_2.js:18904）
+  的口径算（Google / Bing 走；AI / DeepL 仅在「仅译文」模式走）；
+- **回归**：抓包黄金样本（`original-google.json` 里 47 条 HTML 形态请求体）
+  **45 条逐字符相同**（例：
+  `<span><span>15 January 2001</span></span><span>&nbsp;</span><span id=3><a id=4>{0}</a></span>`）；
+  余下 2 条是**段落门槛**（原版按含 token 的文本判）与**隐藏元素**的问题；
 - 效果（P2 维基，双方重采）：
   | 指标 | 实现前 | 实现后 | 阈值 |
   |---|---|---|---|
@@ -165,7 +172,8 @@
 **剩余差距已定位**：按「原版该段是否发 HTML」拆开看 ——
 原版发**纯文本**的 31 段，我方措辞一致率 **90%**（差异 9%）；
 原版发 **HTML** 的 4 段，一致率 25%（差异 **75%**）。
-→ **下一块硬骨头是 D-012：原版把整段 HTML 发给引擎，我们只发纯文本**。
+→ **D-012 已按原版算法重做**（2026-10-30，见 §2.0.2）：HTML 形态的请求体
+  与原版逐字符一致（黄金样本 47 条里 45 条相同）。
 
 **逐段语言判定的现实约束**：原版自带 `google-model` 候选（`Tt()`），
 本机浏览器内置 `LanguageDetector` **没有模型**（Edge 155：
@@ -231,9 +239,9 @@
 （原文位置变成译文）、不插入译文元素；配对失败（源/目标文本节点数不等）
 才退回「插入译文 + 清空原文」。模式切换回双语时按 `Z3()` 语义还原。
 
-**富文本只实现了文本形态**（有意缩减，登记为 `docs/ALIGNMENT-ORIGINAL.md` D-012）：
-原版还有 HTML 形态，那要改写各引擎的请求协议（Google 需 `format=html` 等），
-会动到已用契约测试锁定的协议。
+**富文本的 HTML 形态**已按原版算法实现（2026-10-30，登记在
+`docs/ALIGNMENT-ORIGINAL.md` D-012）：Google / Bing 走 HTML 形态，
+Bing 的 `<c0>` rich tag 形态也实现了。
 
 ### 2.2 夹具页抓出的三处行为差异（都已修）
 
@@ -379,19 +387,22 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 ### 5.2 其余待办（按优先级）
 
 0. **中英空格已补**（`feat(engine)`，原版 `Mb`）—— 见 §2.0。
-1. **富文本 HTML 形态（D-012）—— 措辞差异的下一个大头**：
-   原版把**整段 HTML** 发给引擎（`<span><span>…</span></span>`、
-   `<a id="0">…</a>`、`&nbsp;`），我们只发纯文本。
-   实测：原版发纯文本的段落我方一致率 90%，发 HTML 的只有 25%。
-   要动的是各引擎请求协议（Google `translateHtml` 已经是 HTML 端点，
-   Bing/DeepL/AI 各有形态），先补协议契约测试再动
-   （`tests/background/services/protocol.test.ts`）。
-   证据：抓包 `tests/comparison/results/network/original-google.json`
-   里的请求体；原版 `Rce()` 18046 / `t1()` 17890 / `jre()` mK_2.js:18773。
-2. **轮次组成**（措辞残差的最后一块）：原版按**增量 DOM 扫描**分轮，
+1. ~~**富文本 HTML 形态（D-012）**~~ —— **2026-10-30 已按原版算法重做**
+   （Google / Bing 都走 HTML 形态；Bing 的 `<c0>` 形态也实现了）。
+   回归：抓包黄金样本（`original-google.json` 里 47 条 HTML 形态请求体）
+   **45 条逐字符相同**；剩余 2 条是**段落门槛**与**隐藏元素**的问题
+   （见 ALIGNMENT-ORIGINAL.md D-012 的「剩余差异」）。
+   证据：原版 `t1()` 17891 / `Ore()` mK_2.js:18583 / `Fre()` 18663 /
+   `Ure()` 18683 / `wc()` 18904。
+2. **段落门槛按「含 token 的文本」判**（D-012 的剩余差异之一）：
+   原版的门槛算的是 `t1()` 拼出来的、**含 `{0}` token** 的文本
+   （`$d()` mK_2.js:10919 → `F0(text.trim())`），
+   我们在扫描器里只按**纯文本**判 → 信息框里 3 字符的单元格（`PHP`）被丢掉。
+   要修得把门槛判定从扫描器挪到内容脚本（token 形态与服务相关）。
+3. **轮次组成**（措辞残差的最后一块）：原版按**增量 DOM 扫描**分轮，
    我们按一次扫描 + 120 ms 合并分轮；实测同一句在不同批次里引擎输出不同
    （`IPA转录` vs `IPA 转录`）。要复刻需复刻原版的增量扫描节奏。
-3. **重采对比矩阵**：2026-10-27 那批原版侧结果**全部作废**（引擎没切换，见 §2.0）。
+4. **重采对比矩阵**：2026-10-27 那批原版侧结果**全部作废**（引擎没切换，见 §2.0）。
    重跑（两侧各 16 组，原版侧约 40 分钟）：
    ```bash
    npm run build
@@ -399,13 +410,13 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
    npm run test:comparison -- --browser=edge --side=original
    npm run test:comparison -- --browser=edge --report
    ```
-4. **把 P1 换成稳定页面**：`code.claude.com/docs` 有 cookie 弹窗与动态导航，
+5. **把 P1 换成稳定页面**：`code.claude.com/docs` 有 cookie 弹窗与动态导航，
    两侧 DOM 结构不稳定，路径类指标失真
-5. **原版服务端规则**：E-002 的根因。若能取到原版服务端下发的规则集，
+6. **原版服务端规则**：E-002 的根因。若能取到原版服务端下发的规则集，
    漏译/多译指标会大幅收敛（当前离线可得的是
    `https://config.immersivetranslate.com/default_config.json`，802 条规则，
    与内置的 801 条只差 1 条 —— 但运行时规则并不落盘，仍不可得）
-6. **Chrome 矩阵**：见 §5.1，需人工操作一次
+7. **Chrome 矩阵**：见 §5.1，需人工操作一次
 
 ### 5.3 本轮踩过的坑（别再踩）
 
@@ -417,6 +428,7 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 | 混淆函数名当证据 | `mae()` 在 1.34.3 是 in-place 映射、在 1.34.4 成了性能会话函数 —— 混淆名每版都变 |
 | Chrome 加载扩展 | 品牌版 Chrome 153 全堵，见 §5.1 |
 | 子代理遗留 | 临时脚本（`probe*.ts`/`tmp-*.ts`）会被 `git add -A` 带进提交，提交前先看 `git status` |
+| e2e 首跑失败 | `npm run build` 之后的**第一次** `tests/e2e/translate.test.ts` 常失败（报「内容脚本未响应」= 扩展资源缓存冷启动，内容脚本还没注册监听）—— **再跑一次就好**，不是真回归 |
 | 原版配置不生效 | 原版 SW 启动时把配置读进内存 —— 只写 `chrome.storage.local` 不够，要 `chrome.runtime.reload()` 再重新取 worker（否则 C1/C2 输出相同） |
 | Edge 155 的 `installExtension` | puppeteer 的 `installExtension` 会另起一个很快销毁的实例 → `No target with given id found`；改为按 manifest 的 `name` 识别已加载的实例 |
 
@@ -428,7 +440,7 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 |---|---|
 | 要求与验收 | `docs/SPEC.md` |
 | 具体规格（协议、落点、规则、指标） | `docs/DESIGN.md`（本轮新增 §12.8 in-place、§12.9 首屏/首字、§12.10 占位符、§12.11 两种「无译文元素」情形） |
-| 差异账本（有意差异 / BUG 修复 / 未对齐项） | `docs/ALIGNMENT-ORIGINAL.md`（本轮新增 D-012 富文本缩减、D-013 in-place 对齐） |
+| 差异账本（有意差异 / BUG 修复 / 未对齐项） | `docs/ALIGNMENT-ORIGINAL.md`（D-012 富文本 HTML 形态已对齐、D-013 in-place 对齐） |
 | 对比测试规范与状态 | `docs/COMPARISON.md`（§6 夹具页已补完） |
 | 对比报告（每次运行追加） | `docs/COMPARISON-REPORT.md` |
 | 1.33.3 → 1.34.3 差异 | `docs/DELTA-1.33.3-to-1.34.3.md` |
@@ -438,7 +450,7 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 | **抓包工具**（还原原版真实请求） | `tools/capture-original-network.mjs` |
 | 译文 DOM 三层构造 | `src/content/renderer.ts`、`src/content/index.ts` |
 | **仅译文 in-place mapping** | `src/content/in-place.ts` |
-| **富文本占位符** | `src/content/rich-text.ts` |
+| **富文本占位符**（文本形态 + HTML 形态） | `src/content/rich-text.ts`、`src/content/html-sanitize.ts` |
 | **首屏优先（增量翻译）** | `src/content/index.ts` 的 IntersectionObserver |
 | 源语言判定 | `src/content/source-language.ts` |
 | 站点规则加载与合并 | `src/background/site-rules.ts`、`src/shared/schema/site-rules.ts` |

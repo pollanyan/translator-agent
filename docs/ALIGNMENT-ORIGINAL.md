@@ -183,83 +183,73 @@
 - **影响范围**：`scripts/build.mjs`、`src/background/site-rules.ts`、`src/background/index.ts`
 - **对比测试标注**：不适用（对齐项）
 
-### D-012 富文本的 **HTML 形态**（2026-10-29 已实现 Google 路径）
-
-> **2026-10-29 更新**：原先只实现「文本形态」，本轮按抓包证据实现了
-> **HTML 形态**（Google 路径）。下面的登记保留为历史记录。
-
-### D-012 富文本占位符只实现「文本形态」（历史记录）
+### D-012 富文本的 **HTML 形态**（2026-10-30 按原版算法重做，含 Bing）
 
 - **原行为**：原版的富文本有两条通路 —— **文本形态**（命中「保留原文」的元素
   变成 token 随文本发走，译后原地还原）与 **HTML 形态**
-  （整段 HTML 发给引擎，标签用 `<id>` 占位，靠 `richIdName` / `richTag` 还原）。
-- **问题**：HTML 形态要求各引擎的请求协议携带 HTML
-  （Google 需 `format=html`、Bing/DeepL/AI 各有不同形态），
-  会改动已用契约测试锁定的请求协议（`tests/background/services/protocol.test.ts`）。
-- **改进点**：**只实现文本形态**。扫描器把「保留原文」的行内元素
-  （CODE / IMG / SUP / SUB / math…）收进段落，翻译时用 token 占位、
-  译后原地还原 —— 用户可见效果（行内代码/公式在译文里原位保留）已达成。
+  （整段 HTML 发给引擎，标签用 `id=N` 占位，靠 `richIdName` / `richTag` 还原）。
+  走哪条由 `wc()`（mK_2.js:18904）按**服务**与**模式**决定：
+  默认配置下 Google / Bing 走 HTML 形态；AI / DeepL 仅在「仅译文」模式走。
+- **问题（2026-10-29 的实现）**：第一版只按「克隆容器 → 删掉不属于本段的文本节点」
+  拼 HTML，与原版的「按块拼 HTML」不同 —— 标签编号、属性剥离规则、
+  token 的前后空格都对不上（例：我们发 `<span id="0">1</span><span>References</span>`，
+  原版发纯文本 `References`；我们发 `<span id="0">` 而原版发 `<span>`）。
+- **改进点（2026-10-30）**：按原版算法重做 `buildRichHtml()`：
+  1. **按「块」拼 HTML**（原版 `Ore()`，mK_2.js:18583）：
+     块 = 段落的公共祖先下的直接子节点；块的**全部文本**与本段落在该块里的
+     文本一致 → 用块的 HTML，否则 → 用纯文本；
+  2. **「保留原文」的元素 → token**（原版 `Bre()`，mK_2.js:18649），
+     token **带前后空格**（按前后文计算，原版 entry.js:17937-17950）；
+  3. **标签编号与属性**（原版 `Fre()`/`Ure()`，mK_2.js:18663/18683）：
+     所有标签按出现顺序编号；属性先被净化（原版 DOMPurify），
+     净化后**还有属性**的才补 `id=N`；没有属性的标签原样保留；
+  4. **实体转义**（`&&` → `%26%26`、`<` → `%3C`、`>` → `%3E`）；
+  5. 译后按 `richTag` / `richIdName` 还原（原版 `zre()` / `Hre()`）——
+     Bing 的 `<c0>` 形态、DeepL 的 `data-dl-uid` 形态都实现了。
 - **证据指针**：`recovery/wakaru-unpack/content_main/entry.js`
-  （`Rce()` 18046、`t1()` 17890、`jre()` mK_2.js:18773）、
-  `recovery/wakaru-unpack/content_main/mK_2.js`（`Fre()` 18663、`Ure()` 18683）
-- **影响范围**：`src/content/rich-text.ts`、`src/content/scanner.ts`
-- **对比测试标注**：普通网页（无「保留原文」元素）无差异；
-  含行内代码的页面，译文里该元素的**呈现**一致（位置与内容），
-  但引擎收到的请求体形态不同（文本形态 vs HTML 形态）。
-- **2026-10-29 待实现清单（抓包实测的请求体形态）**：
+  （`t1()` 17891、`Rce()` 18046）、`recovery/wakaru-unpack/content_main/mK_2.js`
+  （`Ore()` 18583、`Bre()` 18649、`Fre()` 18663、`Ure()` 18683、
+  `zre()` 18790、`Hre()` 18809、`Vre()` 18823、`wc()` 18904、
+  `Xd()` 10766、`Rb()` 10782）
+- **影响范围**：`src/content/rich-text.ts`、`src/content/html-sanitize.ts`、
+  `src/content/scanner.ts`、`src/background/services/registry.ts`
+- **对比测试标注**：**对齐项**（HTML 形态的请求体与原版逐字符一致）。
+  以 P2 维基的抓包黄金样本（`tests/comparison/results/network/original-google.json`，
+  47 条 HTML 形态的请求体）回归：**45 条逐字符相同**；
+  余下 2 条的差异原因见下。
+- **剩余差异（已定位，均非本项算法问题）**：
+  - **段落门槛按「纯文本」判**：原版的门槛算的是**含 token 的文本**
+    （原版 `$d()` mK_2.js:10919 → `F0(text.trim())`，`text` 是 `t1()` 拼出来的、
+    含 `{0}` 的文本），我们的扫描器只按纯文本判 →
+    信息框里「PHP」这种 3 字符的单元格会被我们丢掉（原版保留）。
+  - **隐藏元素**：原版会译「外观」弹层（`display:none` 的菜单里也照译），
+    我们按 `CN()`（entry.js:16712）跳过隐藏元素。
+- **净化差异**：我们只实现 DOMPurify 的**属性白名单**
+  （`src/content/html-sanitize.ts`），**不实现标签白名单** ——
+  原版会删掉不允许的标签（如 `<script>`），我们保留。
 
-  | 源段落形态 | 原版发给引擎的字符串 |
-  |---|---|
-  | 纯文本 | `IPA transcription` |
-  | 带标签的正文 | `<b id=0>Wikipedi</b> be a free-content online encyclopedia …` |
-  | 表格单元格里带链接 | `<span><span>15 January 2001</span></span><span>&nbsp;</span><span id=3><a id=4>{0}</a></span>` |
+### D-014 站点规则的「消费清单」漏了几个我们已实现的字段
 
-  规则：
-  1. 段落按 DOM 序列化成 HTML，**行内标签保留**并加 `id`（`id=0`、`id=1`…）；
-  2. **不翻译的片段**（URL、命中 `noTranslateRegexp` 的文本）替换成
-     占位符 token（`{0}`，`placeholderDelimiters`）并连同其外层标签保留
-     （`<a id=4>{0}</a>`）——译后按 id 还原原元素；
-  3. 引擎返回 HTML，需按 id / token 还原后再渲染。
-
-  要动的模块：`src/content/rich-text.ts`（构造与还原）、
-  `src/content/renderer.ts`（译文按 HTML 渲染）、
-  各引擎协议（Google 走 `translateHtml` 已是 HTML 端点；
-  Bing / DeepL / AI 各有形态 —— 先补 `tests/background/services/protocol.test.ts`）。
-
-- **2026-10-29 实现（Google 路径）**：
-  - `src/content/rich-text.ts` 新增 `buildRichHtml()` / `restoreRichTags()`：
-    按原版 `t1()` 的口径构造段落的 HTML（保留行内标签、剥掉标签属性并补 id、
-    「保留原文」的元素换成 token、去掉空元素），译后按 id 还原属性；
-  - `src/background/services/registry.ts` 给 Google 标 `htmlForm: true`
-    （Google 的两个端点都是 HTML 端点），经 `config:get` 下发给内容脚本；
-  - 内容脚本在 HTML 形态下**不做**「译文与原文相同 → 不产生译文元素」的判定
-    （原版在 HTML 形态下仍会插入译文元素）。
-  - **效果**（P2 维基，双方重采）：
-    | 指标 | 实现前 | 实现后 | 阈值 |
-    |---|---|---|---|
-    | 措辞差异（双语×Google） | 18.8% | **9.9%** | ≤ 10% ✅ |
-    | 措辞差异（仅译文×Google） | 7.8% | **5.8%** | ≤ 5% |
-    | 漏译 | 7.1% | 7.6% | ≤ 2% |
-    | 多译 / 落点 / 回声 | 0.5% / 0.5% / 0% | 0.5% / 0.5% / 0% | ✅ |
-  - **仍未做**：Bing 的 **rich tag 形态**（`<b0>…</b0>`，原版 `richTag='b'`）——
-    抓包实测原版对 Bing 仍发**纯文本数组**（`["Wikipedia","322 languages ",…]`），
-    只有含富文本变量的段落才用 `<b0>` 形态；
-  - **仍未对齐**：HTML 的**结构细节**（分隔符落在哪、哪些标签保留）——
-    原版用「节点序列」拼 HTML，我们用「克隆容器再删多余文本」，
-    个别段落的分隔符（`，` / `、`）与分段边界不同 → 残余措辞差异约 10%；
-  - **已知缺口**：信息框里**只有链接的单元格**（9 个 URL 段）我们没译 ——
-    原版把 URL 文本**变量化**（不发引擎）因而照常产生译文元素，
-    我们把 URL 发给引擎、引擎原样返回，被「译文 == 原文」的判定跳过。
-
-- **2026-10-29 量化**：抓包实测原版在 P2（维基）上**整段 HTML 都发给引擎**
-  （`<span><span>15 January 2001</span></span><span>&nbsp;</span>`、
-  `<a id="0">Jimmy Wales</a>`…），不只是「保留原文」元素。
-  按「原版该段是否发 HTML」拆开措辞差异：
-  | 原版发的是 | 共同样本 | 我方措辞一致率 | 差异 |
-  |---|---|---|---|
-  | 纯文本 | 31 段 | **90%** | 9% |
-  | HTML | 4 段 | 25% | **75%** |
-  → 修完批次组成后，**剩余的措辞差异主要来自这一条**（HTML 形态未实现）。
+- **原行为**：原版的站点规则里，`stayOriginalSelectors` / `stayOriginalTags` /
+  `noTranslateRegexp` / `visibleObserverScreens` / `targetWrapperTag` /
+  `translationClasses` 等字段都会覆盖 `generalRule` 的对应键。
+- **问题**：本项目的合并计算有一张**消费清单**（`CONSUMED_RULE_FIELDS`），
+  清单外的字段**不参与合并**。清单当初按「我们实现了哪些」列，
+  漏了上表里那几个 —— 例如维基规则
+  `stayOriginalSelectors: [".chemf", ".mwe-math-element", "[role=math]", ".nowrap"]`
+  被丢弃，`.nowrap` 的「保留原文」因此不生效，
+  富文本的 token 形态与原版不一致（`{0}` vs `<span id=2>…</span>`）。
+- **改进点（2026-10-30）**：把 `stayOriginalTags` / `stayOriginalSelectors`
+  补进消费清单（两者都被扫描器消费，且原版的规则确实会改它们）。
+  其余字段（`noTranslateRegexp` / `visibleObserverScreens` /
+  `targetWrapperTag` / `translationClasses` / `atomicBlockSelectors` …）
+  仍**未消费**，登记为待办。
+- **证据指针**：`recovery/original-default-config.json` → `rules`
+  （字段分布统计：`stayOriginalSelectors` 9 条裸键 + 17 条 `.add`，
+  `stayOriginalTags` 1 条裸键 + `.add` / `.remove` 各 1 条）；
+  `src/shared/schema/site-rules.ts` → `CONSUMED_RULE_FIELDS`
+- **影响范围**：`src/shared/schema/site-rules.ts`
+- **对比测试标注**：**对齐项**（D-012 的黄金样本因此能逐字符复现）
 
 ### D-013 仅译文模式的 DOM 结构与原版一致（原为未对齐项）
 
@@ -348,7 +338,7 @@
 |---|---|---|---|
 | U-001 | 段落落点路径：约 40% 的段落译文容器与原版不同 | P2 实采（Edge，双语×Bing） | ✅ **已修**：段落范围改为「最近的块级祖先」、落点改为「包含该段全部文本节点的最深元素」（原版 `commonAncestorContainer`），并把纯空白文本节点计入段落。修后落点差异 **1/116（0.9%）** |
 | U-002 | 段落数量：131 vs 180 | 同上 | 🟡 部分解释：差值集中在**页头页脚**（原版译了 63 个页头元素，我们没译）—— 见 E-002 的规则数据错位 |
-| U-003 | 措辞差异 37%（超过 10% 阈值） | 同上 | ✅ **已修（2026-10-29）**：根因是**批次组成**与原版不同（我们固定 8 段一批、原版按 1800 字符/50 段切，且按逐段源语言分组）。按抓包证据重做后，措辞差异 **68.1% → 30.7%**；其中原版发纯文本的段落一致率 **90%**（差异 9%），剩余差距集中在「原版发 HTML 富文本」（D-012 未实现） |
+| U-003 | 措辞差异 37%（超过 10% 阈值） | 同上 | ✅ **已修（2026-10-29）**：根因是**批次组成**与原版不同（我们固定 8 段一批、原版按 1800 字符/50 段切，且按逐段源语言分组）。按抓包证据重做后，措辞差异 **68.1% → 30.7%**；其中原版发纯文本的段落一致率 **90%**（差异 9%），剩余差距集中在「原版发 HTML 富文本」（D-012，**2026-10-30 已按原版算法重做**：抓包黄金样本 47 条里 **45 条逐字符相同**） |
 
 ---
 
