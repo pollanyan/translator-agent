@@ -35,7 +35,7 @@ import {
   restoreRichVariables,
   type RichVariable,
 } from './rich-text.ts'
-import { detectParagraphLanguages } from './source-language.ts'
+import { detectParagraphLanguages, guessLanguage, pageLanguage } from './source-language.ts'
 
 /**
  * 可见性观察的 rootMargin。
@@ -47,6 +47,14 @@ const VISIBLE_ROOT_MARGIN = '0px 0px 200% 0px'
 
 /** 观察回调后的合并等待（毫秒）—— 把同一轮的可见段落合成一个请求批次。 */
 const VISIBLE_FLUSH_DELAY = 120
+
+/**
+ * 译文与原文标题之间的分隔符（原版 `titleDelimiters` = `" --- "`）。
+ *
+ * 证据：recovery/wakaru-unpack/content_main/Se.js（`U4`）、
+ *       entry.js:16321（`EGe`：译文 + 分隔符 + 原文）。
+ */
+const TITLE_DELIMITER = ' --- '
 
 /** 一个段落的渲染记录（模式切换时用来还原 / 重建）。 */
 interface ParagraphRender {
@@ -90,6 +98,8 @@ interface PageState {
   } | null
   /** 当前服务的批次限额（DESIGN §2.7）—— 决定发给引擎的段落组成。 */
   batch: BatchLimits | null
+  /** 翻译前的页面标题（还原时用）。 */
+  originalTitle: string | null
 }
 
 const state: PageState = {
@@ -102,6 +112,7 @@ const state: PageState = {
   renders: new Map(),
   rich: null,
   batch: null,
+  originalTitle: null,
 }
 
 /**
@@ -354,6 +365,35 @@ async function requestTranslation(
   }
 }
 
+/**
+ * 翻译页面标题（原版 `SN()`，entry.js:16327）。
+ *
+ * - 标题里已经有分隔符 → 认为是已翻译过的，跳过；
+ * - 单独发一次请求（原版是独立的一次翻译，force: true）；
+ * - 结果写成「译文 --- 原文」（原版 `EGe()` entry.js:16321）。
+ */
+async function translateTitle(to: string): Promise<void> {
+  const original = document.title
+  if (!original || original.includes(TITLE_DELIMITER)) return
+  const settings = state.settings
+  if (!settings) return
+  state.originalTitle = original
+  const from = guessLanguage(original, pageLanguage(document))
+  const translations = await requestTranslation([original], from, to)
+  const translated = translations?.[0]
+  if (translated && translated.trim() && translated !== original) {
+    document.title = `${translated}${TITLE_DELIMITER}${original}`
+  }
+}
+
+/** 还原页面标题（原版 `gce()`，entry.js:16358）。 */
+function restoreTitle(): void {
+  if (state.originalTitle) {
+    document.title = state.originalTitle
+    state.originalTitle = null
+  }
+}
+
 /** 执行整页翻译。 */
 async function translatePage(payload: { to?: string; from?: string }): Promise<void> {
   const settings = state.settings ?? (await loadSettings())
@@ -378,6 +418,14 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
 
   const to = payload.to ?? settings.targetLanguage
   applyState(settings.translationMode, settings.translationPosition)
+
+  // 翻译页面标题（原版 `SN()`）—— 独立的一次请求，不进段落批次。
+  // 先还原上一次的标题（原版 `gce()`：取消翻译时 `document.title = W3`），
+  // 否则标题里已经有分隔符 → 会被当成「已翻译」而跳过。
+  if (settings.generalRule.isTranslateTitle !== false) {
+    restoreTitle()
+    void translateTitle(to)
+  }
 
   // 扫描段落
   const rule = settings.generalRule
@@ -458,6 +506,7 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
               richTag: state.rich.richTag,
               richIdName: state.rich.richIdName,
               richIdSymbol: state.rich.richIdSymbol,
+              smallCodeLength: rule.smallCodeLength,
             })
           : { html: '', variables: [], tags: [] }
       const useHtml = htmlForm.html !== ''

@@ -203,6 +203,14 @@ export interface RichHtmlOptions {
   richIdName?: string
   /** 服务的 `richIdSymbol`（如 DeepL 的 `"`）。 */
   richIdSymbol?: string
+  /**
+   * 短代码不变量化的长度上限（原版 `smallCodeLength`，默认 30）。
+   *
+   * 原版 `t1()`（entry.js:18000）：`isRichTranslate` 且元素是 `CODE`
+   * 且 `textContent.length < smallCodeLength` → **不做 Bre 替换**
+   * （代码在 HTML 形态里保持内联，不变成 token）。
+   */
+  smallCodeLength?: number
 }
 
 /** HTML 形态的构造结果。 */
@@ -509,14 +517,29 @@ export function buildRichHtml(options: RichHtmlOptions): RichHtml {
   let body = buildBlockHtml(flat, container)
 
   // 原版 `Bre`：「保留原文」的元素 → token（token 带前后空格）
+  //
+  // ⚠️ 例外（原版 entry.js:18000）：`isRichTranslate` 且元素是 `CODE`
+  // 且 `textContent.length < smallCodeLength`（默认 30）→ **不替换**，
+  // 代码在 HTML 形态里保持内联。
+  // 抓包实证（github 的 README）：原版发
+  // `Install <code>Node.js</code>, then run:`（代码内联），
+  // 我们此前发 `Install {0}, then run:`（代码变成了 token）→ 请求体不一致。
+  const smallCodeLength = options.smallCodeLength ?? 30
   for (let index = 0; index < flat.length; index += 1) {
     const item = flat[index]
     if (!item.variable) continue
     const element = item.node as Element
+    variables.push({ id: variables.length, html: element.outerHTML })
+    if (
+      element.nodeName === 'CODE' &&
+      smallCodeLength > 0 &&
+      (element.textContent ?? '').length < smallCodeLength
+    ) {
+      continue
+    }
     const original = vre(element)
     if (!original) continue
     body = body.replace(original, () => entries[index].text)
-    variables.push({ id: variables.length, html: element.outerHTML })
   }
 
   // 原版 `Fre`：标签 → `<序号>`（记下标签与属性）

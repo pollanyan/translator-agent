@@ -179,7 +179,10 @@ describe('buildRichHtml —— 规则', () => {
     assert.equal(result.html, '')
   })
 
-  it('「保留原文」的元素 → 换成 token', () => {
+  it('短的「保留原文」代码**保持内联**（原版 `smallCodeLength`，默认 30）', () => {
+    // 原版 entry.js:18000：`isRichTranslate` 且元素是 CODE 且
+    // `textContent.length < smallCodeLength` → 不做 Bre 替换。
+    // 抓包实证（github README）：原版发 `Install <code>Node.js</code>, then run:`
     const dom = new JSDOM('<body><div id="c">a<code>x</code>b</div></body>')
     const container = dom.window.document.getElementById('c') as Element
     const code = container.querySelector('code') as Element
@@ -190,8 +193,23 @@ describe('buildRichHtml —— 规则', () => {
     ]
     const result = buildRichHtml({ parts, container, delimiters: DELIMITERS })
     assert.equal(result.variables.length, 1)
+    assert.match(result.html, /<code>x<\/code>/)
+    assert.doesNotMatch(result.html, /\{0\}/)
+  })
+
+  it('超过 smallCodeLength 的代码 → 换成 token', () => {
+    const long = 'a'.repeat(40)
+    const dom = new JSDOM(`<body><div id="c">a<code>${long}</code>b</div></body>`)
+    const container = dom.window.document.getElementById('c') as Element
+    const code = container.querySelector('code') as Element
+    const parts = [
+      { type: 'text' as const, node: container.firstChild as Text },
+      { type: 'element' as const, element: code },
+      { type: 'text' as const, node: code.nextSibling as Text },
+    ]
+    const result = buildRichHtml({ parts, container, delimiters: DELIMITERS })
+    assert.equal(result.variables.length, 1)
     assert.match(result.html, /\{0\}/)
-    assert.equal(result.variables[0].html, '<code>x</code>')
   })
 
   it('没有属性的标签**不补 id**（原版 `Ure`：无属性 → `<tag>`）', () => {

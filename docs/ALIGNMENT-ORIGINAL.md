@@ -342,9 +342,23 @@
 | U-001 | 段落落点路径：约 40% 的段落译文容器与原版不同 | P2 实采（Edge，双语×Bing） | ✅ **已修**：段落范围改为「最近的块级祖先」、落点改为「包含该段全部文本节点的最深元素」（原版 `commonAncestorContainer`），并把纯空白文本节点计入段落。修后落点差异 **1/116（0.9%）** |
 | U-002 | 段落数量：131 vs 180 | 同上 | 🟡 部分解释：差值集中在**页头页脚**（原版译了 63 个页头元素，我们没译）—— 见 E-002 的规则数据错位 |
 | U-003 | 措辞差异 37%（超过 10% 阈值） | 同上 | ✅ **已修（2026-10-29）**：根因是**批次组成**与原版不同（我们固定 8 段一批、原版按 1800 字符/50 段切，且按逐段源语言分组）。按抓包证据重做后，措辞差异 **68.1% → 30.7%**；其中原版发纯文本的段落一致率 **90%**（差异 9%），剩余差距集中在「原版发 HTML 富文本」（D-012，**2026-10-30 已按原版算法重做**：抓包黄金样本 47 条里 **47 条逐字符相同**） |
-| U-004 | 页面标题没译：原版把 `document.title` 单独发一次翻译（`generalRule.isTranslateTitle`），我们没实现 → 少一条纯文本段落（抓包里是 `Wikipedia - Wikipedia`） | 抓包 `tests/comparison/results/network/original-google.json`（请求体里有一条 `Wikipedia - Wikipedia`）；原版 entry.js:16359 | 🔴 **待修** |
+| U-004 | 页面标题没译：原版把 `document.title` 单独发一次翻译（`generalRule.isTranslateTitle`），我们没实现 → 少一条纯文本段落（抓包里是 `Wikipedia - Wikipedia`） | 抓包 `tests/comparison/results/network/original-google.json`（请求体里有一条 `Wikipedia - Wikipedia`）；原版 entry.js:16359 | ✅ **已修（2026-10-30）**：内容脚本新增 `translateTitle()`（原版 `SN()` entry.js:16327）—— 单独发一次请求，标题写成「译文 --- 原文」（原版 `EGe()`，分隔符 `" --- "`） |
 
 ---
+
+### D-017 短代码被变量化（原版 `smallCodeLength`）
+
+- **原行为**：原版 `t1()`（entry.js:18000）：`isRichTranslate` 且元素是 `CODE`
+  且 `textContent.length < smallCodeLength`（默认 **30**）→ **不做 `Bre` 替换**，
+  代码在 HTML 形态里**保持内联**（不变成 token）。
+- **问题**：我们把短的 `<code>` 也变量化 → 请求体与原版不同。
+  抓包实证（github README）：原版发 `Install <code>Node.js</code>, then run:`，
+  我们发 `Install {0}, then run:`。
+- **改进点**：`buildRichHtml()` 增加 `smallCodeLength` 参数（默认 30，
+  取 `generalRule.smallCodeLength`），短代码保持内联。
+  修后 github 的请求体与原版 **78/82 逐字符相同**（此前 72/82）。
+- **影响范围**：`src/content/rich-text.ts`、`src/content/index.ts`
+- **对比测试标注**：**对齐项**（P3 双语×Google 措辞 16.7% → **8.3%**）
 
 ### D-016 同语言段落没跳过（原版 `Yr()`）
 
