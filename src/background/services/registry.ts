@@ -44,21 +44,38 @@ export function isSupportedService(serviceId: string): boolean {
  *
  * **是否走 HTML 形态**由原版 `wc()`（mK_2.js:18904）决定：
  * ```js
- * let a = e_rule.enableRichTranslate ?? true;
- * if (mode == "dual" && !o.dualEnableRichTranslate) {
- *   if (o.dualEnableRichTranslate == null) return o.enableRichTranslate && a;
- *   return false;
+ * export function wc(e, t, n, r) {
+ *     let e_rule = e.rule;
+ *     let o = n?.[t];
+ *     if (!o) return false;
+ *     let a = e_rule.enableRichTranslate ?? true;
+ *     if (e.state.translationMode == "dual" && !o.dualEnableRichTranslate) {
+ *         if (o.dualEnableRichTranslate == null) return o.enableRichTranslate && a;
+ *         return false;
+ *     }
+ *     if (e.state.translationMode == "translation" && !o.translationEnableRichTranslate) {
+ *         if (o.translationEnableRichTranslate == null) return o.enableRichTranslate && a;
+ *         return false;
+ *     }
+ *     if (r) return !!r.enableRichTranslate && a;
+ *     return a;
  * }
- * if (mode == "translation" && !o.translationEnableRichTranslate) {
- *   if (o.translationEnableRichTranslate == null) return o.enableRichTranslate && a;
- *   return false;
- * }
- * return a;
  * ```
+ *
+ * ⚠️ `a` 来自**站点规则**（`generalRule.enableRichTranslate`）——
+ * 站点规则可以改它；`.add_v.[版本]` 合并后是**数组**
+ * （例：github 的 `enableRichTranslate: false` +
+ * `enableRichTranslate.add_v.[1.12.1]: true` → `[true]`，**真值**），
+ * 所以判定用**真值**而不是 `=== true`。
+ *
+ * @param serviceId 服务 id
+ * @param mode 翻译模式（双语 / 仅译文）
+ * @param ruleEnableRichTranslate 站点规则里的 `generalRule.enableRichTranslate`
  */
 export function getServiceRichConfig(
   serviceId: string,
   mode: 'dual' | 'translation' = 'dual',
+  ruleEnableRichTranslate?: unknown,
 ): {
   enableRichTranslate: boolean
   placeholderDelimiters: string[]
@@ -70,17 +87,28 @@ export function getServiceRichConfig(
 } | null {
   const config = FREE_SERVICE_CONFIGS[serviceId] ?? OTHER_SERVICE_CONFIGS[serviceId]
   if (!config) return null
-  const richTranslate = config.enableRichTranslate === true
+  // 原版 `wc()` 的 `a`：站点规则的值，缺省为 true
+  const a = ruleEnableRichTranslate ?? true
+  // 原版 `wc()` 的 `o`：服务配置
+  const o = config.enableRichTranslate
   const dual = config.dualEnableRichTranslate
   const translation = config.translationEnableRichTranslate
+
   let htmlForm: boolean
   if (mode === 'dual') {
-    htmlForm = dual === false ? false : dual === true ? true : richTranslate
+    if (!dual) {
+      htmlForm = dual == null ? Boolean(o && a) : false
+    } else {
+      htmlForm = Boolean(a)
+    }
+  } else if (!translation) {
+    htmlForm = translation == null ? Boolean(o && a) : false
   } else {
-    htmlForm = translation === false ? false : translation === true ? true : richTranslate
+    htmlForm = Boolean(a)
   }
+
   return {
-    enableRichTranslate: richTranslate,
+    enableRichTranslate: Boolean(o),
     placeholderDelimiters: config.placeholderDelimiters ?? [],
     richTag: config.richTag ?? undefined,
     richIdName: config.richIdName ?? undefined,

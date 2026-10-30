@@ -422,9 +422,11 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
 
   // 富文本占位符（DESIGN §4.4）：命中 `stayOriginalSelectors` 的元素
   // 用 token 占位发给引擎，译文回来后还原。
-  const delimiters = state.rich?.enableRichTranslate
-    ? (state.rich.placeholderDelimiters ?? [])
-    : []
+  //
+  // 分隔符**始终**取服务配置的 `placeholderDelimiters`
+  // （原版 `gc()` mK_2.js:10823 —— 与「是否走 HTML 形态」无关）：
+  // 文本形态下「保留原文」的元素同样变成 token。
+  const delimiters = state.rich?.placeholderDelimiters ?? []
 
   // 批次限额（DESIGN §2.7）：单请求字符上限 / 段数上限。
   const limits = state.batch ?? DEFAULT_BATCH_LIMITS

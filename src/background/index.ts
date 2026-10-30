@@ -201,7 +201,17 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
       }
       // 富文本占位符配置（DESIGN §4.4）：内容脚本需要当前服务的
       // `placeholderDelimiters` 才能构造/还原占位符。
-      const rich = getServiceRichConfig(merged.translationService, merged.translationMode)
+      // 站点规则的 `enableRichTranslate` 参与判定（原版 `wc()` 的 `a`，
+      // mK_2.js:18904）—— 例：github 规则把它设成 `false` 再用
+      // `.add_v.[1.12.1]` 加回 `true`（合并后是数组 `[true]`，真值）。
+      const ruleEnableRichTranslate = (
+        merged.generalRule as unknown as Record<string, unknown>
+      ).enableRichTranslate
+      const rich = getServiceRichConfig(
+        merged.translationService,
+        merged.translationMode,
+        ruleEnableRichTranslate,
+      )
       // 批次限额（DESIGN §2.7）：内容脚本按它切批，保证**双方发给引擎的
       // 段落集合一致**（措辞差异指标的直接成因）。
       const batch = getServiceBatchLimits(merged.translationService)

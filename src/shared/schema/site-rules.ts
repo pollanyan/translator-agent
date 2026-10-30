@@ -109,8 +109,22 @@ export function parseMergeDirective(
   return { kind: 'plain' }
 }
 
-/** 当前插件版本号（用于版本门槛比较）。 */
-export const CURRENT_VERSION = '0.0.1'
+/**
+ * 版本门槛比较用的**基线版本**。
+ *
+ * 站点规则来自原版 v1.34.4 的 `rules`，其中的 `*_v.[x.y.z]` 是按
+ * **原版当时的版本**判定的 —— 例：github 规则的
+ * `enableRichTranslate.add_v.[1.12.1]`（把 `enableRichTranslate`
+ * 从 `false` 加回 `true`）在 v1.34.4 上是生效的。
+ *
+ * 本项目复刻的是**原版 v1.34.4** 的行为，所以门槛按 v1.34.4 比较
+ * （DESIGN §5.2：「以 `versionNumber`（如 `13403`）与门槛比较」）。
+ *
+ * ⚠️ 早前这里用的是本项目的包版本 `0.0.1` —— 门槛永远不达标，
+ * 所有版本化字段（17 条规则的 `enableRichTranslate.add_v.[1.12.1]`、
+ * `excludeSelectors.remove_v.[1.24.5]` 等）**全部没生效**。
+ */
+export const BASELINE_VERSION = '1.34.4'
 
 /** 版本号转可比数字：`0.0.1` → 1。 */
 export function versionToNumber(version: string): number {
@@ -129,12 +143,12 @@ export function versionToNumber(version: string): number {
  *
  * @param base 基础配置（generalRule 形状）
  * @param rule 站点规则
- * @param version 当前版本号（默认当前插件版本）
+ * @param version 版本门槛比较用的基线版本（默认原版基线 v1.34.4）
  */
 export function mergeRule<T extends Record<string, unknown>>(
   base: T,
   rule: SiteRule,
-  version: string = CURRENT_VERSION,
+  version: string = BASELINE_VERSION,
 ): T {
   const result: Record<string, unknown> = { ...base }
   const current = versionToNumber(version)
