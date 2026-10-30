@@ -346,6 +346,27 @@
 
 ---
 
+### D-016 同语言段落没跳过（原版 `Yr()`）
+
+- **原行为**：原版在 `s2()`（entry.js:24036）里用 `Yr()`（mK_2.js:9815）
+  判定「源语言 == 目标语言」→ **直接跳过该段，不产生译文元素**。
+  `Yr()` 先把语言码归一（`We()` jV.js:326：`zh`/`zh-Hans*` → `zh-CN`，
+  `zh-Hant*`/`zh-TW*`/`yue*` → `zh-TW`，……），再比较；
+  `rule.ignoreZhCNandZhTW` 为真时 zh-* 之间也算相同。
+- **问题**：我们此前**照译**同语言段落 —— 中文页面
+  （`developer.chrome.google.cn` 的中文镜像）整页都是中文，
+  原版只译那 18 段非中文内容，我们译了 52 段 → **多译 71%**。
+- **改进点**：新增 `src/shared/lang.ts` 的 `normalizeLangCode()`（原版 `We()`）
+  与 `isSameTargetLang()`（原版 `Yr()`），内容脚本在分批前过滤掉同语言段落；
+  站点规则的 `ignoreZhCNandZhTW` 也纳入消费清单。
+  另外把「汉字判定」从「有一个汉字就算中文」改成**按占比（≥30%）**——
+  否则英文段落里夹一个中文词就会被整段跳过。
+- **证据指针**：`recovery/wakaru-unpack/content_main/entry.js:24036`、
+  `mK_2.js:9815`（`Yr`）、`jV.js:326`（`We`）
+- **影响范围**：`src/shared/lang.ts`、`src/content/index.ts`、
+  `src/content/source-language.ts`、`src/shared/schema/site-rules.ts`
+- **对比测试标注**：P4（中文镜像）多译 **71% → 42%**；P4-C3 措辞 14.1% → 6.6%
+
 ### D-015 站点规则的版本门槛 / `wc()` 判定 / 分隔符三处偏差（2026-10-30）
 
 - **原行为**（原版 `wc()` mK_2.js:18904 + 规则合并）：

@@ -20,7 +20,7 @@ import {
   restoreInPlace,
   type InPlaceItem,
 } from './in-place.ts'
-import { isRtl } from '../shared/lang.ts'
+import { isRtl, isSameTargetLang } from '../shared/lang.ts'
 import { scanParagraphs, meetsParagraphThreshold, type Paragraph } from './scanner.ts'
 import {
   DEFAULT_BATCH_LIMITS,
@@ -495,11 +495,21 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
             settings,
           )
 
+    // **同语言段落不翻译**（原版 `s2()` entry.js:24036 → `Yr()` mK_2.js:9815）：
+    // 源语言与目标语言相同 → 直接跳过。
+    // 例：`developer.chrome.google.cn` 是中文站，原版只译那 18 段非中文内容；
+    // 我们此前照译整页 → 「多译」71%。
+    const usable = prepared
+      .map((item, index) => ({ ...item, from: froms[index] }))
+      .filter(
+        (item) =>
+          !isSameTargetLang(item.from, to, {
+            ignoreZhCNandZhTW: rule.ignoreZhCNandZhTW === true,
+          }),
+      )
+
     // 按源语言分组（证据：`Y$` mK_2.js:9666 —— 按 `${from}->${to}` 分组）。
-    const groups = groupByKey(
-      prepared.map((item, index) => ({ ...item, from: froms[index] })),
-      (item) => item.from,
-    )
+    const groups = groupByKey(usable, (item) => item.from)
 
     for (const group of groups) {
       // 组内按限额切批（证据：`Y$` mK_2.js:9660 + 抓包实测 1800 字符 / ≤50 段）。

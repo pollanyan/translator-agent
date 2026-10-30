@@ -58,6 +58,8 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   // "[role=math]", ".nowrap"]`，`.nowrap` 直接决定富文本的 token 形态）
   'stayOriginalTags',
   'stayOriginalSelectors',
+  // 同语言判定（原版 `Yr()` mK_2.js:9815 读 `rule.ignoreZhCNandZhTW`）
+  'ignoreZhCNandZhTW',
   'paragraphMinTextCount',
   'paragraphMinWordCount',
   'blockMinTextCount',

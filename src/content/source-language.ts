@@ -37,7 +37,14 @@ export function guessLanguage(text: string, pageLang: string): string {
   if (!sample) return 'auto'
   if (/[぀-ヿ]/u.test(sample)) return 'ja' // 假名
   if (/[가-힯]/u.test(sample)) return 'ko' // 谚文
-  if (/[一-鿿]/u.test(sample)) return 'zh' // 汉字
+  // 汉字：**按占比**判（原文里只要有一个汉字就判中文 → 英文段落里夹一个
+  // 中文词就被误判成中文 → 同语言判定会把它整段跳过）。
+  // 阈值 30%：中文为主的段落判中文，英文为主只夹一两个汉字的判页面语言。
+  if (/[一-鿿]/u.test(sample)) {
+    const cjk = (sample.match(/[一-鿿]/gu) ?? []).length
+    const letters = (sample.match(/[\p{L}\p{N}]/gu) ?? []).length
+    if (letters > 0 && cjk / letters >= 0.3) return 'zh'
+  }
   if (/[Ѐ-ӿ]/u.test(sample)) return 'ru' // 西里尔
   if (/[؀-ۿ]/u.test(sample)) return 'ar' // 阿拉伯
   if (/[֐-׿]/u.test(sample)) return 'he' // 希伯来

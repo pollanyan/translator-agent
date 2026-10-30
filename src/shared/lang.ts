@@ -294,3 +294,60 @@ export function isSameLang(a: string, b: string): boolean {
   const norm = (l: string) => (l === 'zh-HK' ? 'zh-TW' : l)
   return norm(a) === norm(b)
 }
+
+/**
+ * 语言码归一（原版 `We()`，jV.js:326）。
+ *
+ * `zh` / `zh-Hans*` / `zh-*` → `zh-CN`；`zh-HK*` → `zh-HK`；
+ * `zh-Hant*` / `zh-TW*` / `yue*` → `zh-TW`；`iw` → `he`；`jv` → `jw`；
+ * 其余在引擎语言表里查标准码，查不到就去掉 `-` 后再查，
+ * 仍查不到 → `auto`。
+ */
+export function normalizeLangCode(lang: string): string {
+  if (typeof lang !== 'string') return 'auto'
+  let text = lang.toLowerCase()
+  if (text === 'und') return 'auto'
+  if (text === 'zh' || text.startsWith('zh-hans')) return 'zh-CN'
+  if (text.startsWith('zh-hk')) return 'zh-HK'
+  if (text.startsWith('zh-hant') || text.startsWith('zh-tw') || text.startsWith('yue')) {
+    return 'zh-TW'
+  }
+  if (text.startsWith('zh-')) return 'zh-CN'
+  if (text === 'iw') return 'he'
+  if (text === 'jv') return 'jw'
+  const standard = Object.keys(GOOGLE_LANG_MAP)
+  const lower = standard.map((code) => code.toLowerCase())
+  const at = lower.indexOf(text)
+  if (at >= 0) return standard[at]
+  if (text.includes('-')) {
+    const head = text.split('-')[0]
+    const hit = lower.indexOf(head)
+    return hit >= 0 ? standard[hit] : 'auto'
+  }
+  return 'auto'
+}
+
+/**
+ * 源语言与目标语言是否相同（原版 `Yr()`，mK_2.js:9815）。
+ *
+ * 原版在 `s2()`（entry.js:24036）里用它**跳过**同语言段落 ——
+ * 中文页面（如 `developer.chrome.google.cn` 的中文镜像）整页都是中文，
+ * 原版只译那些非中文的段落。
+ *
+ * @param source 检测出的源语言
+ * @param target 目标语言
+ * @param options.ignoreZhCNandZhTW `true` 时 zh-* 之间也算相同
+ */
+export function isSameTargetLang(
+  source: string,
+  target: string,
+  options: { ignoreZhCNandZhTW?: boolean } = {},
+): boolean {
+  const from = normalizeLangCode(source)
+  const to = normalizeLangCode(target)
+  if (from === to) return true
+  if (options.ignoreZhCNandZhTW === true) {
+    return from.startsWith('zh') && to.startsWith('zh')
+  }
+  return false
+}
