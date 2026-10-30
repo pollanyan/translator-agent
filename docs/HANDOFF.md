@@ -1,4 +1,4 @@
-# 交接（2026-10-29 · 第三轮）
+# 交接（2026-10-30 · 第四轮）
 
 > 新会话先读本文件，再读 `docs/SPEC.md`（要求与验收）与 `docs/DESIGN.md`（具体规格）。
 > 本文件只讲：**现在到哪了、怎么验证、还差什么、下一步做什么**。
@@ -18,16 +18,31 @@
 
 | 检查 | 结果 |
 |---|---|
-| `npm test` | **179 / 179** |
+| `npm test` | **216 / 216** |
 | `npm run typecheck` + `typecheck:worker` | ✅ |
 | `npm run verify:config` | ✅（801 条规则） |
 | `npm run build` | ✅ |
-| e2e（真浏览器） | **7 / 7** |
+| e2e（真浏览器） | **2 / 2**（本轮修好了它的随机失败，见 §2.0.3） |
 | 夹具断言 `npm run test:comparison:fixtures` | **9 / 9** |
 | `npm run security:scan`（semgrep） | **0 findings** |
-| 对比矩阵（Edge，16 组） | 2026-10-27 那批已过期，见 §3（本轮重采了 P2/C1） |
+| 对比矩阵（Edge，16 组） | 2026-10-30 重采；**只有 P2（维基）页的指标可用**，见 §3 |
+| 抓包黄金样本（原版真实请求体） | **47/47 逐字符相同**（P2 维基，真浏览器实测） |
 
-### 本轮 12 个提交
+### 本轮 11 个提交（2026-10-30）
+
+| 提交 | 内容 |
+|---|---|
+| `cedce37` | **D-012：富文本 HTML 形态按原版算法重做**（`Ore`/`Bre`/`Fre`/`Ure`/`Hre`/`zre` 逐条实现；新增 `src/content/html-sanitize.ts` = DOMPurify 等价的属性白名单；Bing 的 `<c0>` 形态） |
+| `55430ec` | **段落门槛按「含 token 的文本」判**（原版 `F0` 的口径；门槛判定从扫描器挪到内容脚本） |
+| `774712f` | **「保留原文」的元素被重复并入段落**（扫描器 pending 没清空 → 多发一个 token） |
+| `0a38d9b` | **站点规则三处偏差**：版本门槛按原版基线 `1.34.4` 比、`wc()` 忠实实现、占位符分隔符始终取服务配置 |
+| `b506b9d` | 登记 D-015 + 对比矩阵（2026-10-30） |
+| `3e2b2cb` | **同语言段落跳过**（原版 `Yr()`）+ 汉字判定改按占比 |
+| `9d2aa4b` | **短代码保持内联**（原版 `smallCodeLength`）+ **翻译页面标题**（U-004） |
+| `17823a2` | **e2e 的翻译拦截改在 service worker 里 patch `fetch`**（原先从未生效 → 测试在打真网络 → 随机失败） |
+| `161b4d5` | 交接文档（本文件）+ 2026-10-30 的矩阵结论 |
+
+### 上一轮（2026-10-29）12 个提交
 
 | 提交 | 内容 |
 |---|---|
@@ -124,7 +139,7 @@
 另一块差距 **D-012（HTML 富文本形态）** 已于 2026-10-30 按原版算法重做
 （见 §2.0.2）。
 
-### 2.0.2 D-012：HTML 富文本形态（2026-10-30 按原版算法重做，含 Bing）
+### 2.0.2 D-012：HTML 富文本形态（**已被 §2.0.3 取代**，留档）
 
 原版把段落的 **HTML** 发给引擎（`<b id=0>Wikipedi</b> be a free-content …`），
 2026-10-29 的第一版实现与原版的**拼法**不同（标签编号、属性剥离规则、
@@ -225,6 +240,63 @@ token 的前后空格都对不上）—— 2026-10-30 按原版算法重做：
   这几行不能当复刻缺陷看，要换引擎或换页面重采；
 - P1（code.claude.com）DOM 不稳（cookie 弹窗 / 动态导航），指标失真。
 
+### 2.0.3 富文本 HTML 形态按原版算法重做 + 六个偏差（2026-10-30 · 本轮重点）
+
+**背景**：上一轮实现了 HTML 形态，但**拼法**与原版不同 —— 标签编号、属性剥离规则、
+token 的前后空格都对不上 ⇒ 请求体与原版不同 ⇒ 引擎输出不同 ⇒ 措辞差异下不来。
+
+**做法**：把原版的五个函数逐条实现（证据：entry.js:17891 `t1`、mK_2.js:18583 `Ore`、
+18649 `Bre`、18663 `Fre`、18683 `Ure`、18790 `zre`、18809 `Hre`、18823 `Vre`、
+18904 `wc`）：
+
+| 步骤 | 原版 | 本项目 |
+|---|---|---|
+| 按「块」拼 HTML | `Ore`：块 = 公共祖先下的直接子节点；块的全文与本段一致才用块的 HTML | `buildBlockHtml()` |
+| 「保留原文」→ token | `Bre`：token **带前后空格** | `buildRichHtml()` |
+| 标签编号 + 属性 | `Fre`/`Ure`：所有标签按出现顺序编号；净化后**还有属性**的才补 `id=N` | `Fre`/`Ure` 等价实现 |
+| 属性净化 | DOMPurify | **新增 `src/content/html-sanitize.ts`**（DOMPurify 等价的属性白名单，不引依赖） |
+| 实体转义 | `Fre` 尾部：`&&`→`%26%26`、`<`→`%3C`、`>`→`%3E` | `escapeForEngine()` |
+| 译后还原 | `Hre` / `zre` | `restoreRichTags()`（`richTag` / `richIdName` 两种形态） |
+| 走不走 HTML 形态 | `wc`（服务 + 模式 + **站点规则**） | `getServiceRichConfig()` |
+
+**顺带修掉的六个偏差**（每个都是「原版发 HTML / 我方发纯文本」类根因）：
+
+1. **「保留原文」的元素被重复并入段落**（`774712f`）：扫描器新建段落时把 pending
+   拷进段落却没清空 → 同一元素出现两次 → 多发一个 token。
+2. **段落门槛按「含 token 的文本」判**（`55430ec`）：原版 `F0` 算的是 `t1()` 拼出来的
+   文本（含 `{0}`）→ 门槛判定挪到内容脚本（构造完富文本之后）。
+3. **版本门槛用错版本号**（`0a38d9b`）：`CURRENT_VERSION` 之前是本项目包版本 `0.0.1`
+   → 门槛永不达标 → **所有版本化规则字段全部没生效**（17 条规则的
+   `enableRichTranslate.add_v.[1.12.1]` 等）→ 改按原版基线 `1.34.4`。
+4. **`wc()` 没忠实实现**（`0a38d9b`）：`a`（站点规则的 `enableRichTranslate`）没参与判定，
+   且用 `=== true` 判真假（github 规则合并出的是数组 `[true]`）→ 我方在 github 上
+   走文本形态、原版走 HTML 形态。
+5. **短代码被变量化**（`9d2aa4b`）：原版 `smallCodeLength`（默认 30）→ 短 `<code>`
+   在 HTML 形态里保持内联。
+6. **同语言段落没跳过**（`3e2b2cb`）：原版 `Yr()` → 中文页面只译非中文段落。
+
+**验证**（抓包黄金样本 = 原版 v1.34.4 的真实请求体）：
+
+- P2（维基）47 条 HTML 形态请求体 → **47/47 逐字符相同**（真浏览器实测）；
+- P3（github）82 条 → **78/82 逐字符相同**（余下 4 条是页面 UI 变了：标题、commit 头）。
+
+**顺带补齐**：翻译页面标题（U-004，原版 `SN()` entry.js:16327，写成「译文 --- 原文」）。
+
+### 2.0.4 e2e 的翻译拦截从未生效（`17823a2`）
+
+e2e 把 CDP `Fetch` 挂在**页面**上，但翻译请求是 **background 的 service worker** 发的
+→ 页面会话拦不到 → 拦截从未生效 → 测试实际在打真网络 → 端点限流时随机失败
+（本轮 e2e 反复失败就是这个原因，**不是代码回归**）。
+
+改成在 SW 里 patch `fetch`（与 `tools/capture-original-network.mjs` 同法）：
+
+- 假译文的**条数必须与请求一致**（`parseBingResponse` 校验条数，条数不符 → 整批判失败
+  → 译文全空 → 一条都渲染不出来）；
+- service worker 是懒启动的 → 用 `waitForTarget` 等它出现；
+- 加 `waitForContentScript()`：等 `imt-state` 写入再触发翻译。
+
+修后 e2e 连续 4 次全绿。
+
 ### 2.1 四个功能缺口（DESIGN §15 剩余项）
 
 | 项 | 实现 | 证据 |
@@ -292,23 +364,31 @@ npm run test:comparison -- --browser=edge --report           # 比对并追加�
 > ⚠️ **不要 `rm -rf tests/comparison/results/edge`**：那会连原版侧的结果一起删掉
 > （本轮已犯过一次，白跑 40 分钟）。要重采某一侧就只删那一侧的文件。
 
-### 3.1 本轮的变化（与上一轮对比）
+### 3.1 2026-10-30 重采后的矩阵（**只有 P2 可用**）
 
-| 指标 | 上一轮 | 本轮 |
-|---|---|---|
-| 仅译文模式 漏译 / 多译 | 0%～2% | **0%～1.7%**（P1-C4 除外） |
-| 仅译文模式 落点差异 | 0%～1.7% | **0%～1.7%**（P1-C4 100%：页面不稳定） |
-| **回声**（译文 == 原文） | 0～153 条 | **0**（P4 除外：2～7 条） |
-| 多译（P4 双语×Google） | 268/279 (96%) | 149/162 (92%) |
+| 页面 | 组合 | 措辞差异 | 判定 | 备注 |
+|---|---|---|---|---|
+| **P2**（维基，稳定页） | C1 双语×Google | **5.1%** | ✅ | 阈值 ≤10% |
+| **P2** | C3 仅译文×Google | **3.5%** | ✅ | 阈值 ≤5% |
+| **P2** | C4 仅译文×Bing | **2.4%** | ✅ | |
+| **P2** | C2 双语×Bing | 6.4% | ❌ | 卡在**多译 3.6%**（原版没译那几个「只有链接」的单元格） |
+| P3（github） | C1 双语×Google | 4.3% | ❌ | 措辞达标；**漏译 25.8% 是页面两侧不一致**（GitHub 的 DOM 每次会话都不同） |
+| P4 | C1 双语×Google | 20% | ❌ | 多译 42%（原版只译 18 段 = 页面状态不同） |
+| P1 | 全部 | 6.9%～66% | ❌ | 页面不稳定（原版侧 39% 漏译 = 页面不同） |
 
-回声清零靠的是「**译文与原文相同 → 不产生译文元素**」（DESIGN §12.11）。
+> ⚠️ **P1 / P3 / P4 的指标不可用**：页面在两侧采集之间变了
+> （GitHub 的 DOM 每次会话都不同；P1 有 cookie 弹窗与动态导航；
+> P4 采集时经常 `ERR_CONNECTION_CLOSED` 只加载了一半）。
+> → **必须换稳定页面**（§5.2 第 5 项）。
+> 只有 **P2（维基）**的页面在两侧采集之间稳定 ✓，它的指标可以当验收依据。
 
 ### 3.2 仍未达标的原因
 
 | 编号 | 现象 | 性质 | 状态 |
 |---|---|---|---|
+| U-003 | P2-C2 多译 3.6% | 原版没译那几个「只有链接」的单元格（`https://…`、`PHP`），我们译了 | 待查（原版 Bing 的 html 形态 `<c0>` 可能让端点失败 → 原版静默丢弃） |
+| U-005 | 剩余的措辞差异（引擎的上下文敏感性：`对应` vs `需要`、`Ag`→`在` vs `农业`；引擎输出里中英标点的空格） | 请求体已逐字符对齐（47/47），差的是**同批的其它段落** | → 指向「轮次组成」（§5.2 第 3 项） |
 | E-002 | 页头页脚、GitHub README、Chrome 文档站：原版译的段落比我们多（或反之） | **规则数据错位**：原版运行时用**服务端下发的规则**（内置规则里 `developer.chrome.google.cn` 根本没有条目 → 我们译整页 162 段，原版只译 18 段） | 已登记，不可消除（需取原版服务端规则版本，离线不可得） |
-| U-003 | 措辞差异 17%～96% | 段落集合不同 → 送进引擎的批量组成不同 → 同一引擎输出不同 | 待收敛 |
 | U-004 | P1（code.claude.com）两侧 DOM 路径整体错位（`nth-child(5)` vs `nth-child(111)`） | **页面不稳定**（cookie 弹窗、动态导航、401/403） | 已加序号回退；页面本身建议换成稳定站点 |
 
 ---
@@ -316,17 +396,27 @@ npm run test:comparison -- --browser=edge --report           # 比对并追加�
 ## 4. 验证命令
 
 ```bash
-npm test                                                   # 172/172
+npm test                                                   # 216/216
 npm run typecheck && npm run typecheck:worker              # 类型门禁
 npm run verify:config                                      # 配置保真度（801 条规则）
 npm run build                                              # 产物
-MT_E2E=1 xvfb-run -a node --test --test-concurrency=2 "tests/e2e/*.test.ts"   # 7/7
+MT_E2E=1 xvfb-run -a node --test --test-concurrency=2 "tests/e2e/*.test.ts"   # 2/2
 npm run test:comparison:fixtures                          # 夹具断言 9/9
 npm run test:comparison -- --browser=edge --page=P2 --combo=C2             # 单组对比
 npm run security:scan                                     # semgrep（零告警）
+
+# 抓包（对比黄金样本的来源）：把原版/我方的真实请求体录下来
+node tools/capture-original-network.mjs --side=original --engine=google \
+  --url="https://gpe.wikipedia.org/wiki/Wikipedia"        # → tests/comparison/results/network/original-google.json
+node tools/capture-original-network.mjs --side=ours --engine=google --url="…"  # → ours-google.json
 ```
 
 > **e2e 必须限并发**：每个用例都开一个真浏览器，机器内存 15G 会被吃光。
+
+> **抓包黄金样本是最快的回归手段**：改完富文本/规则相关的逻辑后，
+> 跑上面的两条命令，再逐字符比对两边的请求体
+> （P2 维基 47 条 HTML 形态请求体应 **47/47 相同**；P3 github 82 条应 **78/82**）。
+> 比对比矩阵快得多，也不受页面不稳定影响。
 
 ---
 
@@ -399,9 +489,7 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
    判的是原版 `t1()` 拼出来的、含 `{0}` token 的文本
    （`$d()` mK_2.js:10919 → `F0(text.trim())`）。
    抓包黄金样本因此从 46/47 变成 **47/47 逐字符相同**。
-   剩下的纯文本段落差 1 条：`Wikipedia - Wikipedia` —— 原版**翻译页面标题**
-   （`generalRule.isTranslateTitle`，entry.js:16359 把 `document.title` 单独发一次），
-   我们没实现（**待办**）。
+   同日又补了**翻译页面标题**（原版 `SN()` entry.js:16327）→ 纯文本段落也齐了。
 3. **轮次组成**（措辞残差的最后一块）：原版按**增量 DOM 扫描**分轮，
    我们按一次扫描 + 120 ms 合并分轮；实测同一句在不同批次里引擎输出不同
    （`IPA转录` vs `IPA 转录`）。要复刻需复刻原版的增量扫描节奏。
@@ -432,13 +520,23 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
    npm run test:comparison -- --browser=edge --side=original
    npm run test:comparison -- --browser=edge --report
    ```
-5. **把 P1 换成稳定页面**：`code.claude.com/docs` 有 cookie 弹窗与动态导航，
-   两侧 DOM 结构不稳定，路径类指标失真
-6. **原版服务端规则**：E-002 的根因。若能取到原版服务端下发的规则集，
+5. **把 P1/P3/P4 换成稳定页面**（**优先级最高的待办**）：
+   - P1 `code.claude.com/docs`：cookie 弹窗 + 动态导航 + 401/403；
+   - P3 github README：DOM 每次会话都不同（两侧采集必然对不上）；
+   - P4 `developer.chrome.google.cn`：中文站 + 采集时经常半加载
+     （`ERR_CONNECTION_CLOSED`，可见块 78 vs 290）。
+
+   ⇒ 现在**只有 P2（维基）能当验收依据**。
+   换页面时同步改 `tests/comparison/run.ts` 的 `PAGES` 与 `docs/COMPARISON.md` §2，
+   并**两侧同批采集**（页面变了就整批作废）。
+6. **P2-C2 残余的「多译 3.6%」**：原版没译那几个「只有链接」的单元格
+   （`https://…`、`PHP`），我们译了 → 怀疑原版 Bing 的 html 形态
+   （`<c0>` 标签）让端点失败、原版静默丢弃 → 抓 Bing 的请求体比对（`--engine=bing`）。
+7. **原版服务端规则**：E-002 的根因。若能取到原版服务端下发的规则集，
    漏译/多译指标会大幅收敛（当前离线可得的是
    `https://config.immersivetranslate.com/default_config.json`，802 条规则，
    与内置的 801 条只差 1 条 —— 但运行时规则并不落盘，仍不可得）
-7. **Chrome 矩阵**：见 §5.1，需人工操作一次
+8. **Chrome 矩阵**：见 §5.1，需人工操作一次
 
 ### 5.3 本轮踩过的坑（别再踩）
 
@@ -453,6 +551,10 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 | e2e 依赖真网络 | e2e 原先用**页面**的 CDP `Fetch` 拦翻译端点 —— 但翻译请求是 **background 的 service worker** 发的，页面会话拦不到 → 拦截从未生效，测试实际在打真网络，端点限流时随机失败（2026-10-30 修：改成在 SW 里 patch `fetch`，与 `tools/capture-original-network.mjs` 同法；假译文的**条数必须与请求一致**，否则 `parseBingResponse` 判失败 → 译文全空） |
 | 原版配置不生效 | 原版 SW 启动时把配置读进内存 —— 只写 `chrome.storage.local` 不够，要 `chrome.runtime.reload()` 再重新取 worker（否则 C1/C2 输出相同） |
 | Edge 155 的 `installExtension` | puppeteer 的 `installExtension` 会另起一个很快销毁的实例 → `No target with given id found`；改为按 manifest 的 `name` 识别已加载的实例 |
+| 版本门槛用错版本号 | 站点规则的 `*_v.[x.y.z]` 要按**原版基线 v1.34.4** 比，不是本项目的包版本 —— 用错会让**所有版本化规则字段静默失效**（本轮踩过：`BASELINE_VERSION`，见 `src/shared/schema/site-rules.ts`） |
+| 站点规则的消费清单 | `CONSUMED_RULE_FIELDS` 漏一个字段 = 该规则字段**整条不生效**（本轮漏过 `stayOriginalSelectors` → 维基规则的 `.nowrap` 不生效 → 富文本 token 形态不一致）。加字段前先确认**我们确实消费它** |
+| 页面不稳定 = 指标不可用 | P1/P3/P4 的页面在两侧采集之间会变（GitHub 的 DOM 每次会话都不同）→ 指标失真且**两边都在变**。先换稳定页面再谈指标 |
+| 别把「引擎的上下文敏感性」当成 bug | 同一句在不同批次里引擎选词不同（`对应` vs `需要`）→ 先用**抓包黄金样本**逐字符比对请求体（能对上就不是我们的锅） |
 
 ---
 
@@ -462,7 +564,7 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 |---|---|
 | 要求与验收 | `docs/SPEC.md` |
 | 具体规格（协议、落点、规则、指标） | `docs/DESIGN.md`（本轮新增 §12.8 in-place、§12.9 首屏/首字、§12.10 占位符、§12.11 两种「无译文元素」情形） |
-| 差异账本（有意差异 / BUG 修复 / 未对齐项） | `docs/ALIGNMENT-ORIGINAL.md`（D-012 富文本 HTML 形态已对齐、D-013 in-place 对齐） |
+| 差异账本（有意差异 / BUG 修复 / 未对齐项） | `docs/ALIGNMENT-ORIGINAL.md`（D-012 富文本 HTML 形态已对齐、D-013 in-place、D-015 站点规则三处偏差、D-016 同语言段落、D-017 短代码） |
 | 对比测试规范与状态 | `docs/COMPARISON.md`（§6 夹具页已补完） |
 | 对比报告（每次运行追加） | `docs/COMPARISON-REPORT.md` |
 | 1.33.3 → 1.34.3 差异 | `docs/DELTA-1.33.3-to-1.34.3.md` |
@@ -473,6 +575,8 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 | 译文 DOM 三层构造 | `src/content/renderer.ts`、`src/content/index.ts` |
 | **仅译文 in-place mapping** | `src/content/in-place.ts` |
 | **富文本占位符**（文本形态 + HTML 形态） | `src/content/rich-text.ts`、`src/content/html-sanitize.ts` |
+| 语言码归一 / 同语言判定（原版 `We()` / `Yr()`） | `src/shared/lang.ts` |
+| 逐段源语言判定（脚本兜底） | `src/content/source-language.ts` |
 | **首屏优先（增量翻译）** | `src/content/index.ts` 的 IntersectionObserver |
 | 源语言判定 | `src/content/source-language.ts` |
 | 站点规则加载与合并 | `src/background/site-rules.ts`、`src/shared/schema/site-rules.ts` |
