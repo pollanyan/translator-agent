@@ -10,7 +10,7 @@
 ```
 仓库    /home/yanbaoliang/work/translator-agent
 分支    main（未 push）
-版本    0.0.1（SPEC §5.1：只递增 patch）
+版本    0.0.2（SPEC §5.1：只递增 patch；CHANGELOG.md）
 基线    Immersive Translate v1.34.4（原插件自动升级，已重基线）
 ```
 
@@ -19,6 +19,7 @@
 | 检查 | 结果 |
 |---|---|
 | `npm test` | **221 / 221**（本轮 +5：F-005 / F-006 的回归用例） |
+| Chrome 153 接管模式 | ✅ 已修（HTTP 发现端点 404 / SW 休眠 / 翻译发到旧标签页），见 §5.1 |
 | `npm run typecheck` + `typecheck:worker` | ✅ |
 | `npm run verify:config` | ✅（801 条规则） |
 | `npm run build` | ✅ |
@@ -534,6 +535,27 @@ node tools/capture-original-network.mjs --side=ours --engine=google --url="…" 
 
 ### 5.1 【进行中】Chrome 矩阵：需要人工操作一次
 
+> **2026-10-31 更新**：Chrome 153 的接管模式有三处失效，已修
+> （`tests/comparison/collect.ts`）：
+> 1. **HTTP 发现端点没了** —— `/json/version` 返回 **404**
+>    → puppeteer 的 `browserURL` 连不上。
+>    改读浏览器 profile 的 `DevToolsActivePort`（端口 + `/devtools/browser/<id>`）
+>    → 用 **WebSocket 端点**连接（`resolveAttachEndpoint()`）。
+> 2. **扩展的 service worker 睡着** —— unpacked 扩展加载后没点过弹窗时，
+>    它根本没有 target → 采集器拿不到 worker。
+>    改为先打开一次扩展页（popup 会发 `config:get`）把 SW 唤醒（`wakeUpExtension()`）。
+> 3. **翻译发到了旧标签页** —— 采集按 URL 找目标标签页 → 之前几轮留在浏览器里的
+>    同 URL 页会被选中 → 采到的页面 **0 段译文**。
+>    采集前先关掉**带我们扩展痕迹**（`imt-state`）的残留页（用户自己开的同 URL 页不动）。
+>
+> 另：**按扩展 id 取 service worker**（否则会抓到别的扩展的 worker →
+> 打开它的 `popup.html` → `ERR_FILE_NOT_FOUND`）；
+> 接管模式给 `evaluate` 设 `protocolTimeout`（残留页卡住时不无限等）。
+>
+> ⚠️ **CDP 端口在 `127.0.0.1:9222`（IPv4，不是 IPv6）**；
+> 本机 Chrome 的 profile 是默认的 `~/.config/google-chrome`
+> （`DevToolsActivePort` 在 `~/.config/google-chrome/DevToolsActivePort`）。
+
 **Chrome 侧跑不了的原因**（2026-10-28 查实）：本机 **Google Chrome 153.0.8010.36
 是品牌版**，二进制里明确写着 `load-extension is not allowed in Google Chrome, ignoring`，
 即**无条件禁止**加载未打包扩展。四条路实测全部不通：
@@ -562,11 +584,12 @@ node tools/capture-original-network.mjs --side=ours --engine=google --url="…" 
 #              （原插件安装目录的副本，已去掉 _metadata —— Chrome 不接受
 #                带 _metadata 的目录作为「已解压的扩展程序」；
 #                副本在 /tmp，重启机器后可能没了，缺失时按下面重建）
-#    → 加载后**点一次两个插件的弹窗**（让 service worker 起来）
+#    → 加载后**点一次两个插件的弹窗**（让 service worker 起来；
+#      2026-10-31 起采集器会自己唤醒，但点一下更稳）
 
-# 3) 采集（注意 Chrome 把 CDP 绑在 IPv6 上，要用 [::1]）
-npm run test:comparison -- --browser=chrome --attach=http://[::1]:9222 --side=ours
-npm run test:comparison -- --browser=chrome --attach=http://[::1]:9222 --side=original
+# 3) 采集（本机 CDP 绑在 IPv4：127.0.0.1）
+npm run test:comparison -- --browser=chrome --attach=http://127.0.0.1:9222 --side=ours
+npm run test:comparison -- --browser=chrome --attach=http://127.0.0.1:9222 --side=original
 npm run test:comparison -- --browser=chrome --report
 ```
 
