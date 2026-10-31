@@ -29,20 +29,24 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const resultsDir = join(root, 'tests', 'comparison', 'results')
 const reportPath = join(root, 'docs', 'COMPARISON-REPORT.md')
 
-/** 测试矩阵（docs/COMPARISON.md §2）。 */
+/**
+ * 测试矩阵（docs/COMPARISON.md §2）。
+ *
+ * **页面必须稳定**：指标只在「两侧采集之间 DOM 不变」时才有意义。
+ * 旧矩阵的 P1（code.claude.com：cookie 弹窗 + 动态导航）、P3（GitHub：
+ * 每次会话 DOM 都不同）、P4（developer.chrome.google.cn：采集时半加载）
+ * 因此指标全部失真，2026-10-30 换成经 `tools/probe-page-stability.mjs`
+ * 实测 3 会话 Jaccard 100% 的稳定页面。
+ */
 const PAGES = [
-  { id: 'P1', url: 'https://code.claude.com/docs/en/desktop-linux', note: '技术文档' },
-  { id: 'P2', url: 'https://gpe.wikipedia.org/wiki/Wikipedia#cite_note-auto1-2', note: '百科' },
+  { id: 'P1', url: 'https://docs.python.org/3/tutorial/introduction.html', note: '技术文档' },
+  { id: 'P2', url: 'https://gpe.wikipedia.org/wiki/Wikipedia#cite_note-auto1-2', note: '百科（中文）' },
   {
     id: 'P3',
-    url: 'https://github.com/deepseek-ai/deepseek-harness/blob/master/README.md',
-    note: '代码托管',
-  },
-  {
-    id: 'P4',
-    url: 'https://developer.chrome.google.cn/docs/modern-web-guidance/get-started',
+    url: 'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Introduction',
     note: '官方文档',
   },
+  { id: 'P4', url: 'https://en.wikipedia.org/wiki/Translation', note: '百科（英文）' },
 ] as const
 
 const COMBOS = [

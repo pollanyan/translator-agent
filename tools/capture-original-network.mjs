@@ -106,7 +106,7 @@ const PATCH_FETCH = `(() => {
       entry = {
         url: String(url).slice(0, 500),
         method,
-        body: typeof body === 'string' ? body.slice(0, 4000) : null,
+        body: typeof body === 'string' ? body.slice(0, 40000) : null,
         headers: redact(init.headers),
         t: Date.now(),
       };
@@ -152,6 +152,8 @@ async function main() {
   const browser = await puppeteer.launch({
     executablePath: '/usr/bin/microsoft-edge',
     headless: true,
+    // 扩展重启后 worker 上下文会重建，evaluate 可能要等更久
+    protocolTimeout: 120_000,
     args: [
       '--disable-dev-shm-usage',
       '--no-first-run',
@@ -167,11 +169,36 @@ async function main() {
       (t) => t.type() === 'service_worker' && t.url().startsWith('chrome-extension://'),
       { timeout: 30_000 },
     )
-    const worker = await workerTarget.worker()
+    let activeTarget = workerTarget
+    let worker = await workerTarget.worker()
     if (!worker) throw new Error('拿不到 service worker')
 
+    /**
+     * 在 worker 里求值（带重试）。
+     *
+     * 扩展重启后旧 worker 上下文会被拆掉 → evaluate 直接抛超时；
+     * 这里重试几次并重新取 worker。
+     */
+    const evalInWorker = async (fn, ...args) => {
+      let lastError = null
+      for (let i = 0; i < 10; i += 1) {
+        const w = await activeTarget.worker()
+        if (!w) {
+          await new Promise((r) => setTimeout(r, 500))
+          continue
+        }
+        try {
+          return await w.evaluate(fn, ...args)
+        } catch (error) {
+          lastError = error
+          await new Promise((r) => setTimeout(r, 1000))
+        }
+      }
+      throw new Error(`service worker 求值失败：${lastError?.message ?? '未知'}`)
+    }
+
     if (args.side === 'original') {
-      await worker.evaluate(async (engine) => {
+      await evalInWorker(async (engine) => {
         const all = await chrome.storage.local.get(null)
         const current = all.fullLocalUserConfig ?? {}
         await chrome.storage.local.set({
@@ -184,8 +211,15 @@ async function main() {
           },
         })
       }, args.engine)
+      // 写完 storage 再**重启扩展**：原版 service worker 启动时把配置读进内存，
+      // 只写 storage 不生效（实测：请求仍发往原版默认的 bing）。
+      // 延迟重启：evaluate 里直接 reload 会把当前 worker 上下文拆掉 → 调用超时
+      await evalInWorker(() => {
+        setTimeout(() => chrome.runtime.reload(), 100)
+      })
+      await new Promise((resolve) => setTimeout(resolve, 3000))
     } else {
-      await worker.evaluate(async (engine) => {
+      await evalInWorker(async (engine) => {
         await chrome.storage.local.set({
           immersiveTranslateConfig: {
             translationService: engine,
@@ -197,7 +231,28 @@ async function main() {
       }, args.engine)
     }
 
-    await worker.evaluate(PATCH_FETCH)
+    // 扩展重启后 service worker 会换新 → 等**新**的 target（旧的会先消失）
+    if (args.side === 'original') {
+      // puppeteer 25 的 Target 只有私有 `_targetId`
+      const oldId = workerTarget._targetId
+      let next = null
+      for (let i = 0; i < 60; i += 1) {
+        await new Promise((r) => setTimeout(r, 500))
+        next =
+          browser
+            .targets()
+            .find(
+              (t) =>
+                t.type() === 'service_worker' &&
+                t.url().startsWith('chrome-extension://') &&
+                t._targetId !== oldId,
+            ) ?? null
+        if (next) break
+      }
+      if (!next) throw new Error('扩展重启后没等到新的 service worker')
+      activeTarget = next
+    }
+    await evalInWorker(PATCH_FETCH)
 
     const page = await browser.newPage()
     await page.setViewport({ width: 1440, height: 900 })
@@ -215,29 +270,49 @@ async function main() {
       } catch {
         body = null
       }
-      pageRequests.push({ url: url.slice(0, 500), method: req.method(), body: body?.slice(0, 4000) ?? null })
+      pageRequests.push({ url: url.slice(0, 500), method: req.method(), body: body?.slice(0, 40000) ?? null })
     })
     await page.goto(args.url || server.url, { waitUntil: 'domcontentloaded' })
     await new Promise((r) => setTimeout(r, 4000))
 
     // 触发翻译：原版用快捷键 Alt+W（开关），我方走 popup 消息
     if (args.side === 'original') {
+      const fingerprint = () =>
+        page.evaluate(() => {
+          const sel = 'p, li, td, th, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, figcaption, summary, pre'
+          let hash = 0
+          for (const el of document.querySelectorAll(sel)) {
+            const text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim()
+            for (let i = 0; i < text.length; i += 1) {
+              hash = (hash * 31 + text.charCodeAt(i)) | 0
+            }
+            hash = (hash * 31 + 10) | 0
+          }
+          return hash
+        })
+      const beforeText = await fingerprint()
       for (let attempt = 1; attempt <= 6; attempt += 1) {
         await page.bringToFront()
-        const before = await page.evaluate(() => document.documentElement.getAttribute('imt-state') ?? '')
         await page.keyboard.down('Alt')
         await page.keyboard.press('w')
         await page.keyboard.up('Alt')
         await new Promise((r) => setTimeout(r, 6000))
-        const now = await page.evaluate(() => document.documentElement.getAttribute('imt-state') ?? '')
-        console.log(`[capture] 第 ${attempt} 次按 Alt+W：${before} → ${now}`)
-        if (now !== before) break
+        const now = await page.evaluate(() => ({
+          mode: document.documentElement.getAttribute('imt-state') ?? '',
+          wrappers: document.querySelectorAll('.immersive-translate-target-wrapper').length,
+        }))
+        console.log(`[capture] 第 ${attempt} 次按 Alt+W：${JSON.stringify(now)}`)
+        // `imt-state` 反映的是**配置里的模式**，不是「是否正在翻译」——
+        // 用它判成功会误判 → 再按一次 → 把刚起来的翻译取消。
+        if (now.mode === 'original') continue
+        if (now.wrappers > 0) break
+        if ((await fingerprint()) !== beforeText) break
       }
     } else {
       const popup = await browser.newPage()
       const extensionId = new URL(workerTarget.url()).host
       await popup.goto(`chrome-extension://${extensionId}/popup.html`, { waitUntil: 'domcontentloaded' })
-      const tabId = await worker.evaluate(async (prefix) => {
+      const tabId = await evalInWorker(async (prefix) => {
         const tabs = await chrome.tabs.query({})
         return (
           tabs.find((t) => t.url?.startsWith(prefix))?.id ??
@@ -260,11 +335,11 @@ async function main() {
       if (count > 0 && i > 8) break
     }
 
-    const swLog = await worker.evaluate(() => globalThis.__netlog ?? [])
+    const swLog = await evalInWorker(() => globalThis.__netlog ?? [])
     const translated = await page.evaluate(
       () => document.querySelectorAll('.immersive-translate-target-inner').length,
     )
-    const effectiveConfig = await worker.evaluate(async () => {
+    const effectiveConfig = await evalInWorker(async () => {
       const all = await chrome.storage.local.get(null)
       const user = all.fullLocalUserConfig ?? {}
       return {

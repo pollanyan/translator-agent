@@ -1757,6 +1757,38 @@ if (!z) {
 若把普通空白也算进段落，段落的公共祖先会被撑大
 （实测：`<li><a>Donate</a></li>` 的落点会从 `<a>` 变成 `<li>`）。
 
+#### (5) 排除项与「保留原文」的优先关系（2026-10-30 修正）
+
+```js
+// entry.js:16700 —— M9()
+if (Sr(e, t.excludeSelectors || [])) {
+  if (Sr(e, t.selectors || [])) return false;      // 命中白名单 → 不排除
+  return !Sr(e, t.stayOriginalSelectors || []);    // 命中「保留原文」→ 不排除
+}
+return false;
+```
+
+命中排除项时，**「保留原文」的元素仍然不排除** ——
+原版的 `stayOriginalSelectors` = `stayOriginalTags`（当选择器用）
++ 站点规则的 `stayOriginalSelectors` + `additionalStayOriginalSelectors`
+（`entry.js:19126`）。
+
+实测（python 文档站）：`<code class="docutils literal notranslate">`
+同时命中 `additionalExcludeSelectors` 的 `.notranslate`
+与 `stayOriginalTags` 的 `code` → 原版把它变成占位符
+（抓包：`the operators @0# , @1# …`），我们此前整块丢掉（代码文字也没了）。
+
+#### (6) 仅译文模式 in-place 的源节点口径
+
+原版的 in-place 映射（`ode()`，`entry.js:19768`）用 `nde(root, ctx, true)`
+收集源文本节点：**跳过空白文本节点**、剔除尾部噪声节点
+（`bqe()`：全空白 / 全 `&nbsp;` / 连续三个以上的省略号类标点）。
+
+扫描器收集的节点集合里**含空白文本节点**（它们决定落点），
+但 in-place 配对必须只用**有内容的**那些 ——
+否则源节点数比目标多 → `Cqe()`（`entry.js:19673`）判「node count mismatch」
+→ in-place 全部退路（插入译文元素 + 清空原文）。
+
 ### 12.5 装饰的施加位置
 
 **装饰在 wrapper 层**（`classList` 里的主题类），**不在 inner 层**：
@@ -1853,6 +1885,18 @@ if (!z) {
 **本项目实现**：`src/content/in-place.ts`（逐条对齐上述函数）、
 `src/content/index.ts` 的 `renderParagraph()` / `switchMode()`。
 
+**源节点的收集口径**（原版 `nde()`，2026-10-30 修正）：
+段落里**所有**有内容的文本节点 —— **含「保留原文」元素内部的** ——
+按文档顺序；空白节点跳过，尾部噪声节点剔除。
+我们扫描时把「保留原文」元素的文字排除在 `paragraph.nodes` 之外
+（它们变成变量部件），所以按 `paragraph.parts` 重建
+（`collectSourceTextNodes()`，见 §12.4(6)）。
+
+⚠️ **已知差距**（ALIGNMENT D-018）：译文侧我们还原标签时没有保留
+「代码元素前后文字的分段」→ 译文的文本节点数常比原文少 1～2 个
+→ in-place 退路率高于原版（实测 python 文档站：我们 113 个译文元素
+vs 原版 15 个）。可见文本一致，仅 DOM 形态不同。
+
 ### 12.9 首屏优先与首字下沉
 
 #### 12.9.1 首屏优先（**2026-10-29 按抓包实测更正**）
@@ -1876,6 +1920,15 @@ if (!z) {
 > **为什么撤销「按视口重排」**：原版**不重排** —— 抓包显示请求里的段落就是
 > DOM 顺序；重排会让双方发给引擎的段落集合不同，措辞指标直接失真。
 > 旧的 `src/content/viewport.ts` 已删除。
+
+**观察目标的选择（2026-10-30 修正）**：IntersectionObserver 的目标若是
+**零面积**元素（`<option>` 的 rect 是 0×0），永远不参与相交判定 →
+那段永远不译。原版按「容器分组」遍历，`<select>` 有面积 → 其中的
+`<option>` 一并译（实测 python 文档站：原版译了 22 个 `<option>`）。
+
+因此观察目标取「**容器没有面积时向上找第一个有面积的祖先**」
+（`observationTarget()`，`src/content/index.ts`）。
+修后对比矩阵 P1 的漏译 **18.6% → 0.8%**（ALIGNMENT F-008）。
 
 #### 12.9.2 首字下沉
 

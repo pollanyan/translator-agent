@@ -15,6 +15,7 @@ import {
   buildWrapperClassList,
 } from './renderer.ts'
 import {
+  collectSourceTextNodes,
   collectTextNodes,
   mapTranslationInPlace,
   restoreInPlace,
@@ -267,8 +268,13 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   if (settings.translationMode === 'translation') {
     // in-place：译文写回原文文本节点（证据：entry.js:21968 的 `rO()` / 19768 的 `ode()`）
     const targetNodes = collectTextNodes(template.content)
+    // 源节点按原版 `nde()`（entry.js:19590）的口径重建：
+    // 段落里所有**有内容的**文本节点（含「保留原文」元素内部的），
+    // 空白节点跳过、尾部噪声剔除 —— 否则源节点数与译文对不上
+    // → `Cqe()` 判「node count mismatch」→ 退化成「插入译文元素」。
+    const sourceNodes = collectSourceTextNodes(paragraph.parts)
     const result = mapTranslationInPlace({
-      sourceNodes: paragraph.nodes,
+      sourceNodes,
       targetNodes,
     })
     if (result.ok) {
@@ -286,7 +292,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
     }
     // 配对失败 → 退路：插入译文元素 + 清空原文（原版的 classic replacement）
     const cleared: { node: Text; value: string }[] = []
-    for (const node of paragraph.nodes) {
+    for (const node of sourceNodes) {
       const value = node.nodeValue || ''
       if (!value.trim()) continue
       cleared.push({ node, value })
@@ -408,8 +414,14 @@ function restoreTitle(): void {
 }
 
 /** 执行整页翻译。 */
-async function translatePage(payload: { to?: string; from?: string }): Promise<void> {
-  const settings = state.settings ?? (await loadSettings())
+async function translatePage(payload: {
+  to?: string
+  from?: string
+  /** 翻译范围（命令切换时由 background 带上）。 */
+  area?: 'body' | 'main'
+}): Promise<void> {
+  // 每次都重新取配置 —— 切换「整页 / 正文」后配置会变（原版每次都重读）
+  const settings = (await loadSettings()) ?? state.settings
   if (!settings) {
     console.warn('[content] 无法获取设置，翻译中止')
     return
@@ -430,6 +442,8 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
   state.renders.clear()
 
   const to = payload.to ?? settings.targetLanguage
+  // 翻译范围：命令带的优先，否则用配置里的（默认 `"main"`，原版 `MG.js:71`）
+  const translationArea = payload.area ?? settings.translationArea
   applyState(settings.translationMode, settings.translationPosition)
 
   // 翻译页面标题（原版 `SN()`）—— 独立的一次请求，不进段落批次。
@@ -444,6 +458,11 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
   const rule = settings.generalRule
   // 原版扫的是**整个文档**（排除项除外）：generalRule.bodyRule 圈出的
   // 「文章」用于 AI 上下文，不缩小翻译范围（对照实采：原版也译页脚与导航）。
+  // 扫描根仍是整页 —— 原版 `"main"` 口径的**正文范围收敛**
+  // （`generalRule.bodyRule` → `bodyNode`）依赖它的正文识别算法，
+  // 我们只有近似的启发式（`findTranslationRoot()`），实测会漏译
+  // （MDN 上少译 40 段）→ 暂不收敛范围，只保留 `"main"` 口径的
+  // **规则排除项**（见 ALIGNMENT D-019）。
   const { paragraphs } = scanParagraphs({
     root: document.body,
     blockMinWordCount: rule.blockMinWordCount,
@@ -458,11 +477,12 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
     //   excludeSelectorsRegexes = {};
     // }
     // ```
-    // 原版整页翻译时页头 / 页脚 / 导航都照译（维基实采 60+ 段），
-    // 只保留 `excludeTags` 与 `additionalExcludeSelectors`。
-    selectors: settings.translationArea === 'body' ? [] : rule.selectors,
+    // `"body"`（整页）才清空白名单与站点规则的排除项 ——
+    // 页头 / 页脚 / 导航都照译；默认的 `"main"` 保留它们
+    // （原版 `entry.js:19090`，ALIGNMENT D-019）。
+    selectors: translationArea === 'body' ? [] : rule.selectors,
     excludeSelectors: [
-      ...(settings.translationArea === 'body' ? [] : rule.excludeSelectors),
+      ...(translationArea === 'body' ? [] : rule.excludeSelectors),
       ...rule.additionalExcludeSelectors,
     ],
     stayOriginalSelectors: rule.stayOriginalSelectors,
@@ -635,13 +655,41 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
    * 此前本项目是「整页一次性、按视口重排」——既与原版的请求组成不同，
    * 也让双方发给引擎的段落集合不一致（措辞差异指标的直接成因）。
    */
+  /**
+   * 观察目标：容器**没有面积**时，向上最多找 3 层第一个有面积的祖先。
+   *
+   * 零面积的目标不参与 IntersectionObserver 的相交判定 → 永远不会报
+   * 「相交」→ 那段永远不译。
+   * 实测（python 文档站）：`<option>` 的 rect 是 0×0 → 它的段落
+   * （语言/版本下拉框的 22 个选项）全部没译 —— 原版译了
+   * （原版按「容器分组」遍历，`<select>` 有面积 → 其中的 `<option>` 一并译）。
+   *
+   * ⚠️ **最多 3 层**：不能一路找到页面级祖先 ——
+   * MDN 文档站侧边栏（折叠状态）整条链都是 0×0，一路往上会找到
+   * 页面主容器（有面积）→ 侧边栏的几十个链接被一起译（实测多译 94 段），
+   * 而原版不译（它们的容器一直是 0×0）。
+   * 3 层刚好覆盖「`<option>` → `<select>`」这种**控件内部**的情况。
+   */
+  const observationTarget = (container: Element): Element => {
+    const rect = container.getBoundingClientRect()
+    if (rect.width > 0 && rect.height > 0) return container
+    let element: Element | null = container.parentElement
+    for (let depth = 0; depth < 3 && element; depth += 1) {
+      const parentRect = element.getBoundingClientRect()
+      if (parentRect.width > 0 && parentRect.height > 0) return element
+      element = element.parentElement
+    }
+    return container
+  }
+
   const byContainer = new Map<Element, Paragraph[]>()
   for (const paragraph of paragraphs) {
-    const bucket = byContainer.get(paragraph.container)
+    const target = observationTarget(paragraph.container)
+    const bucket = byContainer.get(target)
     if (bucket) {
       bucket.push(paragraph)
     } else {
-      byContainer.set(paragraph.container, [paragraph])
+      byContainer.set(target, [paragraph])
     }
   }
 
@@ -696,8 +744,8 @@ async function translatePage(payload: { to?: string; from?: string }): Promise<v
   )
 
   try {
-    for (const paragraph of paragraphs) {
-      observer.observe(paragraph.container)
+    for (const target of byContainer.keys()) {
+      observer.observe(target)
     }
     // 等首轮观察回调落地
     await new Promise((resolve) => setTimeout(resolve, VISIBLE_FLUSH_DELAY * 2))

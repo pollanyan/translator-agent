@@ -399,6 +399,16 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
   const excludeTagSet = new Set(excludeTags.map((t) => t.toUpperCase()))
   const stayOriginalTagSet = new Set(stayOriginalTags.map((t) => t.toUpperCase()))
 
+  /**
+   * 元素是否命中「保留原文」（原版 `M9()` 的第三种情况）。
+   *
+   * 原版的 `stayOriginalSelectors` = `stayOriginalTags`（当选择器用）
+   * + 站点规则的 `stayOriginalSelectors` + `additionalStayOriginalSelectors`
+   * （entry.js:19126）—— 这里对应 `stayOriginalTagSet` 与 `stayOriginalSet`。
+   */
+  const isStayOriginal = (element: Element): boolean =>
+    stayOriginalSet.has(element) || stayOriginalTagSet.has(element.tagName)
+
   let paragraphId = 0
   /** 每个容器最近的一个段落（聚合用）。 */
   const lastByScope = new Map<Element, Paragraph>()
@@ -413,7 +423,7 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
 
       const parent = textNode.parentElement
       if (!parent) return
-      if (excludeSet.has(parent) && !inWhiteList(parent)) return
+      if (excludeSet.has(parent) && !inWhiteList(parent) && !isStayOriginal(parent)) return
       if (excludeTagSet.has(parent.tagName)) return
       // 又扁又窄的元素里的文本不译（原版 `yce()`，entry.js:16697）：
       // 纯标点除外（`fce()`）
@@ -489,7 +499,19 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     if (node.nodeType !== Node.ELEMENT_NODE) return
     const element = node as Element
     // 白名单优先于排除项（原版 `A9()`）
-    if (excludeSet.has(element) && !inWhiteList(element)) return
+    //
+    // **「保留原文」的元素也不排除**（原版 `M9()`，entry.js:16700）：
+    // ```js
+    // if (Sr(e, t.excludeSelectors || [])) {
+    //   if (Sr(e, t.selectors || [])) return false;      // 命中白名单 → 不排除
+    //   return !Sr(e, t.stayOriginalSelectors || []);    // 命中「保留原文」→ 不排除
+    // }
+    // ```
+    // 实测（python 文档站）：`<code class="docutils literal notranslate">`
+    // 同时命中排除项（`.notranslate`）与「保留原文」（`code`）→
+    // 原版**不排除**，而是把它变成占位符（抓包：`the operators @0# , @1# …`）；
+    // 我们此前直接排除 → 代码内容整段丢失 → 请求体不一致 + 段落节点数对不上。
+    if (excludeSet.has(element) && !inWhiteList(element) && !isStayOriginal(element)) return
     if (excludeTagSet.has(element.tagName)) return
     // 隐藏元素整块跳过（原版 `CN()`，entry.js:16712）：
     // `display: none` 或 `opacity: 0` 的元素不翻译

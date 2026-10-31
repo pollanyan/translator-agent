@@ -140,6 +140,58 @@ describe('「保留原文」的元素只并入一次', () => {
   })
 })
 
+describe('排除项与「保留原文」的优先关系（原版 M9，ALIGNMENT F-005）', () => {
+  const setup = (html: string) => {
+    const dom = new JSDOM(html, { pretendToBeVisual: true })
+    globalThis.document = dom.window.document
+    globalThis.Node = dom.window.Node
+    return dom
+  }
+
+  it('命中排除项的「保留原文」元素不被排除（变成变量部件）', () => {
+    // 原版 `M9()`（entry.js:16700）：排除项命中时，
+    // 「保留原文」的元素**仍然不排除**。
+    // 实测（python 文档站）：`<code class="docutils literal notranslate">`
+    // 同时命中 `.notranslate`（排除项）与 `code`（stayOriginalTags）
+    // → 原版把它变成占位符，我们此前整块丢掉（连文字一起）。
+    const dom = setup(
+      '<!doctype html><body><p id="p">The operators <code class="notranslate">+</code> can be used ' +
+        'to perform arithmetic in this example.</p></body>',
+    )
+    const { paragraphs } = scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      excludeSelectors: ['.notranslate'],
+      stayOriginalTags: ['CODE'],
+      allBlockTags: ['P', 'DIV', 'LI', 'TD', 'H1', 'H2'],
+    })
+    assert.equal(paragraphs.length, 1)
+    const elements = paragraphs[0].parts.filter((part) => part.type === 'element')
+    assert.equal(elements.length, 1, 'code 元素作为变量部件保留')
+    assert.equal(
+      (elements[0] as { element: Element }).element.textContent,
+      '+',
+      '代码内容没丢',
+    )
+  })
+
+  it('命中排除项的普通元素仍被排除', () => {
+    const dom = setup(
+      '<!doctype html><body><p id="p">Keep this paragraph long enough to be translated.</p>' +
+        '<p id="q" class="skip">Drop this paragraph because it matches the exclusion.</p></body>',
+    )
+    const { paragraphs } = scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      excludeSelectors: ['.skip'],
+      stayOriginalTags: ['CODE'],
+      allBlockTags: ['P', 'DIV', 'LI', 'TD', 'H1', 'H2'],
+    })
+    assert.equal(paragraphs.length, 1)
+    assert.match(paragraphs[0].text, /Keep this paragraph/)
+  })
+})
+
 describe('正文白名单（原版 rule.selectors）', () => {
   const setup = (html: string) => {
     const dom = new JSDOM(html, { pretendToBeVisual: true })

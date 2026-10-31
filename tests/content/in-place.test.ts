@@ -11,7 +11,9 @@ import assert from 'node:assert/strict'
 import { describe, it, beforeEach } from 'node:test'
 import { JSDOM } from 'jsdom'
 
+import type { ParagraphPart } from '../../src/content/scanner.ts'
 import {
+  collectSourceTextNodes,
   collectTextNodes,
   elementSignature,
   mapTranslationInPlace,
@@ -80,6 +82,43 @@ describe('collectTextNodes（原版 nde）', () => {
     document.body.innerHTML = '<div>hello<span>...</span></div>'
     const nodes = collectTextNodes(document.body)
     assert.equal(nodes.length, 1)
+  })
+})
+
+describe('collectSourceTextNodes（原版 nde 的口径，用在段落部件上）', () => {
+  const partsOf = (selector: string) => {
+    const element = document.body.querySelector(selector)
+    assert.ok(element, '找不到测试元素')
+    const parts: ParagraphPart[] = []
+    for (const child of Array.from(element.childNodes)) {
+      if (child.nodeType === 3) parts.push({ type: 'text', node: child as Text })
+      else parts.push({ type: 'element', element: child as Element })
+    }
+    return parts
+  }
+
+  it('跳过空白文本节点（扫描器为了算落点会保留它们）', () => {
+    document.body.innerHTML = '<p>text <span>more</span> </p>'
+    const parts = partsOf('p')
+    const filtered = collectSourceTextNodes(parts)
+    // 「text 」有内容 → 保留；span 内部的「more」也保留；
+    // 末尾的「 」是空白 → 跳过
+    assert.equal(filtered.length, 2)
+  })
+
+  it('补回「保留原文」元素内部的文本节点', () => {
+    document.body.innerHTML = '<p>The operators <code>+</code> can be used.</p>'
+    const parts = partsOf('p')
+    const filtered = collectSourceTextNodes(parts)
+    // 文本部件 2 个 + code 内部的 1 个
+    assert.equal(filtered.length, 3)
+    assert.equal(filtered[1].nodeValue, '+')
+  })
+
+  it('剔除尾部噪声节点', () => {
+    document.body.innerHTML = '<p>hello<span>...</span></p>'
+    const parts = partsOf('p')
+    assert.equal(collectSourceTextNodes(parts).length, 1)
   })
 })
 

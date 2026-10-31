@@ -60,6 +60,9 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   'stayOriginalSelectors',
   // 同语言判定（原版 `Yr()` mK_2.js:9815 读 `rule.ignoreZhCNandZhTW`）
   'ignoreZhCNandZhTW',
+  // 正文区域规则（`bodyRule.add` → `bodySelector` / `articleSelector`）
+  // —— 'main' 口径用它限定扫描根（ALIGNMENT D-019）
+  'bodyRule',
   // 可见区观察器的屏数（原版 `generalRule.visibleObserverScreens` = [0,0,2,0]）
   'visibleObserverScreens',
   // 「无需翻译」的正则（原版 `generalRule.noTranslateRegexp`，`$d()` mK_2.js:10919）

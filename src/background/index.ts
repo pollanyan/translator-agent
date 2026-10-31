@@ -367,9 +367,28 @@ chrome.commands?.onCommand.addListener((command) => {
       case 'toggleTranslateToThePageEndImmediately':
       case 'toggleTranslateTheMainPage': {
         const { settings } = await store.getSettings()
+        // **翻译范围**随命令切换（原版）：
+        //   - `toggleTranslateTheWholePage`（原版 Alt+W）→ `"body"`（整页：
+        //     清空白名单与站点规则的排除项）；
+        //   - `toggleTranslateTheMainPage`（原版 `translateTheMainPage()`，
+        //     `entry.js:111119`）→ `"main"`（正文）；
+        //   - 其余命令沿用当前值（默认 `"main"`，原版 `MG.js:71`）。
+        const area =
+          command === 'toggleTranslateTheWholePage'
+            ? 'body'
+            : command === 'toggleTranslateTheMainPage'
+              ? 'main'
+              : settings.translationArea
+        if (area !== settings.translationArea) {
+          await store.setSettings({ translationArea: area })
+        }
         await chrome.tabs.sendMessage(tab.id, {
           type: 'translate:start',
-          payload: { to: settings.targetLanguage, from: settings.sourceLanguage },
+          payload: {
+            to: settings.targetLanguage,
+            from: settings.sourceLanguage,
+            area,
+          },
         })
         break
       }

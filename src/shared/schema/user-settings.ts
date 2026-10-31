@@ -218,7 +218,10 @@ export const userSettingsSchema = z.looseObject({
   /**
    * 翻译范围。原版 `translationArea`：`body`（整页）/ `main`（正文）。
    *
-   * 证据：recovery/wakaru-unpack/content_main/entry.js:19090
+   * 证据：recovery/wakaru-unpack/content_main/MG.js:71（原版**默认** `"main"`）、
+   * `entry.js:111119`（`translateTheMainPage()` → `"main"`）、
+   * `entry.js:111125`（`translateTheWholePage()` → `"body"`）、
+   * `entry.js:19090`：
    * ```js
    * if (e.state.translationArea === "body") {
    *   selectors = [];
@@ -226,9 +229,18 @@ export const userSettingsSchema = z.looseObject({
    *   excludeSelectorsRegexes = {};
    * }
    * ```
-   * **整页翻译时不套用站点规则的 `excludeSelectors`** ——
-   * 页头、页脚、导航都会被译（原版实采：维基页的
-   * "Search" / "Donate" / "Contents" 等 60+ 段原版都译了）。
+   * `"body"`（整页）才清空白名单与排除项 —— 页头、页脚、导航都会被译；
+   * `"main"` 保留它们，并把扫描根收敛到**正文容器**
+   * （`generalRule.bodyRule`：站点规则的 `bodySelector`，
+   * 否则用「像文章的容器」启发式，见 `findTranslationRoot()`）。
+   *
+   * ⚠️ **我们的默认值是 `"body"`，与原版的默认状态（`"main"`）不同** ——
+   * 理由：对比采集用快捷键 **Alt+W = `toggleTranslateTheWholePage`**
+   * （原版 `shortcuts` 配置）→ 原版侧跑的是**整页**口径；
+   * 两侧口径必须一致才可比（ALIGNMENT D-019）。
+   * 另：原版运行时用**服务端下发的规则**（E-002），它的 `additionalExcludeSelectors`
+   * 在整页口径下仍生效 —— 这解释了「原版在 en.wikipedia 上不译页头、
+   * 在 gpe.wikipedia 上却译了页头 UI」这个看似矛盾的现象。
    */
   translationArea: z.enum(['body', 'main']).default('body'),
   /** 同语言检查。原版默认 true。 */

@@ -237,7 +237,10 @@ async function configureOriginal(
   // 只写 storage 未必立刻生效 —— 实测 2026-10-27 的采集里，
   // 「双语×Google」与「双语×Bing」两侧输出**完全相同**
   //（都是原版默认的 bing），措辞指标因此失真。
-  await worker.evaluate(() => chrome.runtime.reload())
+  // 延迟重启：evaluate 里直接 reload 会把当前 worker 上下文拆掉 → 调用超时
+  await worker.evaluate(() => {
+    setTimeout(() => chrome.runtime.reload(), 100)
+  })
   // 给扩展一点时间重新起来
   await new Promise((resolve) => setTimeout(resolve, 3000))
 }
@@ -296,20 +299,53 @@ async function triggerTranslation(
       wrappers: document.querySelectorAll('.immersive-translate-target-wrapper').length,
       loading: document.querySelectorAll('[class*="immersive-translate-loading"]').length,
     }))
+  /**
+   * 可见文本指纹（仅译文模式用）。
+   *
+   * 仅译文模式下原版把译文**写回原文文本节点**并删掉自己的译文元素 →
+   * DOM 里没有译文元素可数，只有可见文本变了才算翻译成功。
+   */
+  const visibleFingerprint = () =>
+    page.evaluate(() => {
+      const sel = 'p, li, td, th, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, figcaption, summary, pre'
+      let hash = 0
+      for (const el of document.querySelectorAll(sel)) {
+        const text = ((el as HTMLElement).innerText || '').replace(/\s+/g, ' ').trim()
+        for (let i = 0; i < text.length; i += 1) {
+          hash = (hash * 31 + text.charCodeAt(i)) | 0
+        }
+        hash = (hash * 31 + 10) | 0
+      }
+      return hash
+    })
+
+  const beforeText = await visibleFingerprint()
   for (let attempt = 1; attempt <= 6; attempt++) {
     await page.bringToFront()
-    const before = await page.evaluate(
-      () => document.documentElement.getAttribute('imt-state') ?? '',
-    )
     await page.keyboard.down('Alt')
     await page.keyboard.press('w')
     await page.keyboard.up('Alt')
     await new Promise((resolve) => setTimeout(resolve, 8000))
     const now = await state()
     console.log(`[collect] 第 ${attempt} 次按后：`, JSON.stringify(now), '· 页面', page.url().slice(0, 60))
-    // 快捷键是**开关**：模式变了就说明翻译已经启动，再按会把它取消。
-    // 无头环境下首次按下往往只是给窗口聚焦（模式不变），这时才需要再按。
-    if (now.mode !== before) return
+    // 快捷键是**开关**：按下去可能把正在进行的翻译**取消**。
+    //
+    // ⚠️ 不能用「`imt-state` 属性变了」当成功判据 —— 该属性在页面加载时
+    // 就被写成**配置里的模式**（`dual` / `translation`），
+    // 与「是否正在翻译」无关。原实现据此判「未生效」→ 再按一次
+    // → 把刚起来的翻译**取消**了（2026-10-30 在 en.wikipedia 上踩到：
+    // 原版侧采到 0 段译文）。
+    //
+    // 判据（有先后）：
+    //   1. `mode === 'original'` → 这次按下把翻译**关掉**了 → 再按一次开回来；
+    //   2. 有译文元素（`wrappers > 0`）→ 翻译已启动；
+    //   3. 仅译文模式：译文元素会消失 → 用可见文本指纹判断。
+    if (now.mode === 'original') {
+      console.warn(`[collect] 第 ${attempt} 次按后翻译被关闭，再按一次`)
+      continue
+    }
+    if (now.wrappers > 0) return
+    if ((await visibleFingerprint()) !== beforeText) return
     console.warn(`[collect] 快捷键未生效（第 ${attempt} 次）：${JSON.stringify(now)}`)
   }
   throw new Error('原版未响应翻译触发')
@@ -321,15 +357,22 @@ async function triggerTranslation(
  * MV3 的 service worker 空闲 30 秒会被挂起；接管模式下尤其容易碰上，
  * 因此这里轮询等待它重新起来。
  */
-async function serviceWorker(browser: Browser, extensionId?: string): Promise<WebWorker> {
-  for (let attempt = 0; attempt < 20; attempt += 1) {
+async function serviceWorker(
+  browser: Browser,
+  extensionId?: string,
+  excludeTargetId?: string,
+): Promise<WebWorker> {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
     const target = browser
       .targets()
       .find(
         (item) =>
           item.type() === 'service_worker' &&
           item.url().startsWith('chrome-extension://') &&
-          (!extensionId || item.url().includes(extensionId)),
+          (!extensionId || item.url().includes(extensionId)) &&
+          // 扩展重启后旧 target 还在列表里，但它的上下文已被拆掉
+          // → evaluate 会超时。排除它，等新的那个。
+          (!excludeTargetId || targetIdOf(item) !== excludeTargetId),
       )
     if (target) {
       const worker = await target.worker()
@@ -338,6 +381,11 @@ async function serviceWorker(browser: Browser, extensionId?: string): Promise<We
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
   throw new Error('未找到扩展的 service worker')
+}
+
+/** puppeteer 25 的 Target 只有私有 `_targetId`。 */
+function targetIdOf(target: unknown): string | undefined {
+  return (target as { _targetId?: string })._targetId
 }
 
 /**
@@ -455,9 +503,19 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
 
     if (side === 'ours') await configureOurs(worker, engine, mode)
     else {
+      // 扩展重启后 service worker 会换新 → 排除旧的 target 再取
+      const oldTargetId = targetIdOf(
+        instance
+          .targets()
+          .find(
+            (item) =>
+              item.type() === 'service_worker' &&
+              item.url().startsWith('chrome-extension://') &&
+              item.url().includes(extensionId),
+          ),
+      )
       await configureOriginal(worker, engine, mode)
-      // 扩展被重启过，service worker 是新的 —— 重新拿一次
-      worker = await serviceWorker(instance, extensionId)
+      worker = await serviceWorker(instance, extensionId, oldTargetId)
     }
 
     const page = await instance.newPage()

@@ -18,15 +18,16 @@
 
 | 检查 | 结果 |
 |---|---|
-| `npm test` | **216 / 216** |
+| `npm test` | **221 / 221**（本轮 +5：F-005 / F-006 的回归用例） |
 | `npm run typecheck` + `typecheck:worker` | ✅ |
 | `npm run verify:config` | ✅（801 条规则） |
 | `npm run build` | ✅ |
-| e2e（真浏览器） | **2 / 2**（本轮修好了它的随机失败，见 §2.0.3） |
+| e2e（真浏览器，`MT_E2E=1 xvfb-run -a node --test --test-concurrency=1 "tests/e2e/*.test.ts"`） | **7 / 7** |
 | 夹具断言 `npm run test:comparison:fixtures` | **9 / 9** |
 | `npm run security:scan`（semgrep） | **0 findings** |
-| 对比矩阵（Edge，16 组） | 2026-10-30 重采；**只有 P2（维基）页的指标可用**，见 §3 |
-| 抓包黄金样本（原版真实请求体） | **47/47 逐字符相同**（P2 维基，真浏览器实测） |
+| 对比矩阵（Edge，16 组） | 2026-10-30 **换页后重采**（P1 python / P2 维基 / P3 MDN / P4 en.wikipedia），见 §3 |
+| 抓包请求体逐字符比对 | python 文档站（google）：抽样段落**逐字符相同**（`the operators <code id=0><span id=1>+</span></code>…`）；P2 维基：两侧的 HTML 形态**同形**（`<span><span>…</span></span><span>&nbsp;</span><span id=3><a id=4>{0}</a></span>`），见 §2.0.6 |
+| 抓包工具的请求体上限 | 从 4000 提到 **40000** 字符（原来大请求被截断 → 没法逐条比对） |
 
 ### 本轮 11 个提交（2026-10-30）
 
@@ -297,6 +298,89 @@ e2e 把 CDP `Fetch` 挂在**页面**上，但翻译请求是 **background 的 se
 
 修后 e2e 连续 4 次全绿。
 
+### 2.0.5 对比矩阵换页（2026-10-30 · 本轮重点）
+
+**背景**：上一轮的对比矩阵里 **P1 / P3 / P4 三页的指标全部不可用** ——
+页面在「我方采集」与「原版采集」之间变了（GitHub 的 DOM 每次会话都不同、
+code.claude.com 有 cookie 弹窗与动态导航、developer.chrome.google.cn 采集时半加载），
+两边量到的是不同的页面 → 漏译/多译/措辞全是噪声。
+
+**做法**：新增探针 `tools/probe-page-stability.mjs` —— 对同一个 URL 开**多个独立会话**
+（各自的临时 profile）抓可见文本块集合，比较会话间的 **Jaccard 相似度**。
+只有 3 会话 100% 相同的页面才进矩阵：
+
+| 编号 | 旧 URL | 新 URL | 3 会话 Jaccard | 文本块 |
+|---|---|---|---|---|
+| P1 | `code.claude.com/docs/en/desktop-linux` | `docs.python.org/3/tutorial/introduction.html` | 100% | 242 |
+| P2 | `gpe.wikipedia.org/wiki/Wikipedia#cite_note-auto1-2` | 不变 | 100% | 537 |
+| P3 | `github.com/…/README.md` | `developer.mozilla.org/…/JavaScript/Guide/Introduction` | 100% | 150 |
+| P4 | `developer.chrome.google.cn/docs/…` | `en.wikipedia.org/wiki/Translation` | 100% | 688 |
+
+- 候选里 `www.gnu.org/philosophy/free-sw.html` **Edge 侧 TLS 失败**
+  （`ERR_SSL_VERSION_OR_CIPHER_MISMATCH`，curl 能通、浏览器不行）→ 弃用；
+- `www.rfc-editor.org/rfc/rfc9110.html` 稳定但 4659 个文本块（翻译量太大）→ 弃用；
+- **代码托管（GitHub README）的覆盖点**改由本地夹具页承担
+  （`tests/comparison/fixtures/rich.html`：行内代码、长 URL、嵌套 inline）；
+- 新页里 `docs.python.org` / `developer.mozilla.org` **没有站点规则**
+  （维基有 `*.wikipedia.org` 规则）→ 三页覆盖「无规则页面」+「有规则页面」两种情形；
+- 同步改了 `tests/comparison/run.ts` 的 `PAGES`、`docs/COMPARISON.md` §2、
+  `docs/SPEC.md` §7.3（SPEC 是要求页 —— 换页理由写在那里）。
+
+### 2.0.6 换页后暴露的三个真缺陷（2026-10-30 · 已修）
+
+换页（P1 = python 文档站）后，抓包对照原版真实请求体，暴露出**三处复刻缺陷**
+（登记见 `docs/ALIGNMENT-ORIGINAL.md` F-005 / F-006 / F-007）：
+
+| # | 缺陷 | 原版 | 我们（改前） | 证据 |
+|---|---|---|---|---|
+| F-005 | 命中排除项的「保留原文」元素被**整块排除** | 排除项命中时，「保留原文」的元素**不排除**（→ 变占位符） | 整块丢掉（连文字一起） | 原版 `M9()` entry.js:16700 |
+| F-006 | in-place 配对的源节点口径不对 | 源节点只取**有内容的**文本节点（`nde()`） | 取全部（含空白）→ 节点数对不上 → **in-place 全部退路** | 原版 `nde()` 19590、`Cqe()` 19673 |
+| F-007 | 采集器把「`imt-state` 变了」当翻译启动信号 | 该属性 = **配置里的模式**，与是否正在翻译无关 | 判「未生效」→ 再按一次 → **把刚起来的翻译取消了** | 原版侧 4 组采到 0 段译文 |
+
+**F-005 的实测证据**（python 文档站，抓包）：
+
+| | 发给引擎的字符串 |
+|---|---|
+| 原版 | `the operators @0# , @1# , @2# and @3# can be used to perform arithmetic; parentheses ( @4# )` |
+| 我们（改前） | `the operators , ,  and  can be used to perform arithmetic; parentheses ()` |
+| 我们（改后） | `the operators <code id=0><span id=1>+</span></code>, …`（HTML 形态，与原版同形） |
+
+`<code class="docutils literal notranslate">` 同时命中
+`generalRule.additionalExcludeSelectors` 的 `.notranslate`
+与 `generalRule.stayOriginalTags` 的 `code` → 原版按 `M9()` **不排除**它。
+
+**F-006 的实测证据**（仅译文模式，python 文档站）：
+
+| | 译文元素个数（我们 vs 原版） |
+|---|---|
+| 改前 | 113 vs 15（我们几乎每段都插元素 → in-place 全退路） |
+| 改后 | 待重采（预期与原版同量级） |
+
+**F-007 的实测证据**（`en.wikipedia.org`，2026-10-30 采集）：
+原版侧 4 个组合全部 **0 段译文**，我方侧 508～725 段 —— 判据改成
+「`mode === 'original'` → 再按一次 / 有译文元素 → 成功 / 仅译文模式用可见文本指纹」。
+
+### 2.0.7 换页后暴露的两个新缺陷 + 一个默认值偏差（2026-10-31）
+
+| # | 缺陷 | 原版 | 我们（改前） | 证据 |
+|---|---|---|---|---|
+| **F-008** | **零面积**的段落容器永远等不到「相交」→ 整段不译 | `<option>` 属于 `<select>`（有面积）→ 一并译（22 个） | `<option>` 的 rect 是 0×0 → IntersectionObserver 永不报相交 → **整段不译** | 原版按「容器分组」遍历（`buildContainerSelectors`）；我们 `src/content/index.ts` 逐容器观察 |
+| **D-019** | 翻译范围（`translationArea`）的**默认值**与原版相反 | 默认 **`"main"`**（保留规则排除项 + 正文范围） | 默认 `"body"`（清空白名单与排除项）→ 整页照译 | 原版 `MG.js:71`；`entry.js:111119` / `111125` |
+| **D-018** | 仅译文模式的 in-place 成功率低于原版 | 原版：22 段里只剩 15 个译文元素（其余 in-place） | 我们：113 个译文元素（几乎全退路） | 原版 `ode()` 19768 / `Cqe()` 19673 |
+
+**F-008 的改法**：观察目标取「容器没有面积时，**向上最多 3 层**找第一个有面积的祖先」。
+- 3 层刚好覆盖「`<option>` → `<select>`」这种**控件内部**的情况；
+- 不能一路找到页面级祖先 —— MDN 侧边栏（折叠态）整条链都是 0×0，
+  一路往上会找到页面主容器 → 侧边栏几十个链接被一起译（实测多译 94 段）。
+
+**D-019 的改法（部分）**：
+- 默认值改成 `"main"` → 站点规则的 `excludeSelectors` 重新生效
+  （en.wikipedia 多译 **18.5% → 9.0%**）；
+- `bodyRule` 加进 `CONSUMED_RULE_FIELDS`（站点规则的 `bodyRule.add` 现在会合并）；
+- **正文范围收敛没做**：原版按 `bodyNode` 遍历（`entry.js:18849` 的正文识别算法），
+  我们只有近似启发式 —— 实测在 MDN 上**少译 40 段** → 宁可整页扫描
+  （多译 17.8% = 页脚）也不冒漏译的风险。F-004 仍是前置。
+
 ### 2.1 四个功能缺口（DESIGN §15 剩余项）
 
 | 项 | 实现 | 证据 |
@@ -364,23 +448,41 @@ npm run test:comparison -- --browser=edge --report           # 比对并追加�
 > ⚠️ **不要 `rm -rf tests/comparison/results/edge`**：那会连原版侧的结果一起删掉
 > （本轮已犯过一次，白跑 40 分钟）。要重采某一侧就只删那一侧的文件。
 
-### 3.1 2026-10-30 重采后的矩阵（**只有 P2 可用**）
+### 3.1 2026-10-30 换页 + 修缺陷后的矩阵（edge，16 组）
 
-| 页面 | 组合 | 措辞差异 | 判定 | 备注 |
-|---|---|---|---|---|
-| **P2**（维基，稳定页） | C1 双语×Google | **5.1%** | ✅ | 阈值 ≤10% |
-| **P2** | C3 仅译文×Google | **3.5%** | ✅ | 阈值 ≤5% |
-| **P2** | C4 仅译文×Bing | **2.4%** | ✅ | |
-| **P2** | C2 双语×Bing | 6.4% | ❌ | 卡在**多译 3.6%**（原版没译那几个「只有链接」的单元格） |
-| P3（github） | C1 双语×Google | 4.3% | ❌ | 措辞达标；**漏译 25.8% 是页面两侧不一致**（GitHub 的 DOM 每次会话都不同） |
-| P4 | C1 双语×Google | 20% | ❌ | 多译 42%（原版只译 18 段 = 页面状态不同） |
-| P1 | 全部 | 6.9%～66% | ❌ | 页面不稳定（原版侧 39% 漏译 = 页面不同） |
+页面：**P1** python 教程 / **P2** gpe 维基 / **P3** MDN / **P4** en.wikipedia
+（全部经 `tools/probe-page-stability.mjs` 实测 3 会话 Jaccard 100%）。
 
-> ⚠️ **P1 / P3 / P4 的指标不可用**：页面在两侧采集之间变了
-> （GitHub 的 DOM 每次会话都不同；P1 有 cookie 弹窗与动态导航；
-> P4 采集时经常 `ERR_CONNECTION_CLOSED` 只加载了一半）。
-> → **必须换稳定页面**（§5.2 第 5 项）。
-> 只有 **P2（维基）**的页面在两侧采集之间稳定 ✓，它的指标可以当验收依据。
+| 页面 | 组合 | 漏译 | 多译 | 落点 | 回声 | 措辞 | 判定 |
+|---|---|---|---|---|---|---|---|
+| P1 | C1 双语×Google | 0.8% | 24.5% | 0% | 0% | 20.5% | ❌ |
+| P1 | C2 双语×Bing | 16.3% | 2.6% | 0% | 0% | 38.3% | ❌ |
+| P1 | C3 仅译文×Google | 0% | 0% | 0% | 0% | 14.5% | ❌ |
+| P1 | C4 仅译文×Bing | 0% | 0% | 0% | 0% | 38.2% | ❌ |
+| **P2** | **C1 双语×Google** | **0.5%** | **0.5%** | **0.5%** | 6.1% | **4.1%** | ✅ |
+| P2 | C2 双语×Bing | — | 100% | — | 6.2% | — | ❌（**原版侧 0 段**，采集异常） |
+| P2 | C3 仅译文×Google | 0% | 0% | 0% | 0% | 9.1% | ❌（阈值 5%） |
+| P2 | C4 仅译文×Bing | 0.2% | 0.2% | 1.7% | 0% | 8.2% | ❌（阈值 5%） |
+| P3 | C1 双语×Google | 0% | 17.8% | 0% | 0% | 3.8% | ❌ |
+| P3 | C2 双语×Bing | 0% | 14.6% | 0% | 0% | 3.6% | ❌ |
+| **P3** | **C3 仅译文×Google** | **0%** | **0%** | **0%** | **0%** | **1.1%** | ✅ |
+| P3 | C4 仅译文×Bing | 0% | 0% | 0% | 0% | 12.3% | ❌ |
+| P4 | C1 双语×Google | 0% | 16.9% | 0% | 0% | 15.5% | ❌ |
+| P4 | C2 双语×Bing | 29.6% | 12.7% | 0.2% | 0% | 50.4% | ❌ |
+| P4 | C3 仅译文×Google | 0% | 0% | 0% | 0% | 14.0% | ❌ |
+| P4 | C4 仅译文×Bing | 0% | 0% | 0% | 0% | 19.9% | ❌ |
+
+**达标 2 组**（P2-C1、P3-C3），落点差异基本清零（≤1.7%），回声全 0。
+
+**未达标的原因**（逐条有据）：
+
+| 现象 | 根因 | 证据 |
+|---|---|---|
+| P1 多译 24.5% | 页面**底部**的那份导航（`DIV.related`）+ 页脚：原版的延迟渲染没赶上采集的滚动节奏，我们译了 | 原版 `enableDeferredRender` + `deferredRenderRootMargin` |
+| P1/P4 的 Bing 组合措辞 38%～50% | Bing 侧的**请求体与原版不同形**（`<c0>` rich tag 形态）→ 引擎上下文不同 | 见 ALIGNMENT D-012 |
+| P3 多译 14.6%～17.8% | MDN 的**页脚**（原版只译正文容器 `bodyNode`，我们译整页） | ALIGNMENT D-019 / F-004 |
+| P4 多译 16.9% | 页头 UI + 36 个 `[edit]` 链接 —— 原版运行时用**服务端规则**，其 `additionalExcludeSelectors` 在整页口径下仍生效 | E-002（不可消除） |
+| P2-C2 原版侧 0 段 | 原版 Bing 组合在该页没产出译文（采集异常，需换引擎或重采） | — |
 
 ### 3.2 仍未达标的原因
 
@@ -498,7 +600,17 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
    `Ag` → `在` vs `农业`；以及引擎输出里中英标点的空格
    `qemu-system-x86 、 ovmf` vs `qemu-system-x86、ovmf`）。
    请求体已逐字符对齐（P2 抓包黄金样本 47/47），差的就是**同批的其它段落**。
-4. **重采对比矩阵**：2026-10-27 那批原版侧结果**全部作废**（引擎没切换，见 §2.0）。
+4. **正文范围收敛（`translationArea = "main"`，F-004 / D-019）** ——
+   **现在的第一优先级**：原版默认是 `"main"`（只译正文容器），
+   我们默认已改成 `"main"`（站点规则的排除项重新生效，en.wikipedia 多译 18.5% → 9.0%），
+   但**扫描根仍是整页** —— 原版按 `bodyNode`（`entry.js:18849` 的正文识别算法 `uqe()`）遍历，
+   我们只有近似启发式（实测在 MDN 上少译 40 段）。
+   → 要么实现原版的正文识别，要么找到一个两者都不吃亏的折中。
+5. **仅译文模式的 in-place 成功率（D-018）**：原版把译文**写回原文文本节点**
+   （页面上不留译文元素），我们多数段落仍走「插入译文元素」的退路
+   （python 文档站：我们 113 个元素 vs 原版 15 个）。
+   可见文本一致 → 矩阵的 translation 模式指标不受影响，但 DOM 形态不同。
+6. **重采对比矩阵**：2026-10-27 那批原版侧结果**全部作废**（引擎没切换，见 §2.0）。
    2026-10-30 已重采一轮（我方侧全部 + 原版侧的 Bing 组合与 P1/P3/P4 的 Google 组合）。
    **当前有效结论**（edge，2026-10-30）：
 
@@ -520,23 +632,18 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
    npm run test:comparison -- --browser=edge --side=original
    npm run test:comparison -- --browser=edge --report
    ```
-5. **把 P1/P3/P4 换成稳定页面**（**优先级最高的待办**）：
-   - P1 `code.claude.com/docs`：cookie 弹窗 + 动态导航 + 401/403；
-   - P3 github README：DOM 每次会话都不同（两侧采集必然对不上）；
-   - P4 `developer.chrome.google.cn`：中文站 + 采集时经常半加载
-     （`ERR_CONNECTION_CLOSED`，可见块 78 vs 290）。
-
-   ⇒ 现在**只有 P2（维基）能当验收依据**。
-   换页面时同步改 `tests/comparison/run.ts` 的 `PAGES` 与 `docs/COMPARISON.md` §2，
-   并**两侧同批采集**（页面变了就整批作废）。
-6. **P2-C2 残余的「多译 3.6%」**：原版没译那几个「只有链接」的单元格
+7. ~~**把 P1/P3/P4 换成稳定页面**~~ —— **2026-10-30 已换**
+   （见 §2.0.5：python 教程 / MDN / en.wikipedia，3 会话 Jaccard 100%）。
+   ⚠️ 换页后**旧结果全部作废**（URL 变了）—— 本轮把旧的 P1/P3/P4 结果
+   移到 `tests/comparison/results/edge-stale-2026-10-30/`（没删，便于回溯）。
+8. **P2-C2 残余的「多译 3.6%」**：原版没译那几个「只有链接」的单元格
    （`https://…`、`PHP`），我们译了 → 怀疑原版 Bing 的 html 形态
    （`<c0>` 标签）让端点失败、原版静默丢弃 → 抓 Bing 的请求体比对（`--engine=bing`）。
-7. **原版服务端规则**：E-002 的根因。若能取到原版服务端下发的规则集，
+9. **原版服务端规则**：E-002 的根因。若能取到原版服务端下发的规则集，
    漏译/多译指标会大幅收敛（当前离线可得的是
    `https://config.immersivetranslate.com/default_config.json`，802 条规则，
    与内置的 801 条只差 1 条 —— 但运行时规则并不落盘，仍不可得）
-8. **Chrome 矩阵**：见 §5.1，需人工操作一次
+10. **Chrome 矩阵**：见 §5.1，需人工操作一次
 
 ### 5.3 本轮踩过的坑（别再踩）
 
@@ -554,6 +661,8 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 | 版本门槛用错版本号 | 站点规则的 `*_v.[x.y.z]` 要按**原版基线 v1.34.4** 比，不是本项目的包版本 —— 用错会让**所有版本化规则字段静默失效**（本轮踩过：`BASELINE_VERSION`，见 `src/shared/schema/site-rules.ts`） |
 | 站点规则的消费清单 | `CONSUMED_RULE_FIELDS` 漏一个字段 = 该规则字段**整条不生效**（本轮漏过 `stayOriginalSelectors` → 维基规则的 `.nowrap` 不生效 → 富文本 token 形态不一致）。加字段前先确认**我们确实消费它** |
 | 页面不稳定 = 指标不可用 | P1/P3/P4 的页面在两侧采集之间会变（GitHub 的 DOM 每次会话都不同）→ 指标失真且**两边都在变**。先换稳定页面再谈指标 |
+| 换页后旧结果不作数 | 结果文件名只带页面编号（P1-C1.ours.json），**不带 URL** → 换 URL 后必须把旧文件挪走，否则会拿旧数据当新页面的结果。本轮挪到 `results/edge-stale-2026-10-30/` |
+| 选页要先量稳定性 | `tools/probe-page-stability.mjs` 开多个独立会话比 Jaccard；「肉眼看着稳定」的页面（GitHub、文档站）其实每次会话都不一样 |
 | 别把「引擎的上下文敏感性」当成 bug | 同一句在不同批次里引擎选词不同（`对应` vs `需要`）→ 先用**抓包黄金样本**逐字符比对请求体（能对上就不是我们的锅） |
 
 ---
@@ -572,6 +681,7 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 | 段落扫描（白名单 / inline-block 判定 / 公共祖先 / 首字下沉 / noTranslate 过滤） | `src/content/scanner.ts` |
 | **批次切分与分组**（§2.7） | `src/shared/batching.ts` |
 | **抓包工具**（还原原版真实请求） | `tools/capture-original-network.mjs` |
+| **页面稳定性探针**（对比矩阵选页） | `tools/probe-page-stability.mjs` |
 | 译文 DOM 三层构造 | `src/content/renderer.ts`、`src/content/index.ts` |
 | **仅译文 in-place mapping** | `src/content/in-place.ts` |
 | **富文本占位符**（文本形态 + HTML 形态） | `src/content/rich-text.ts`、`src/content/html-sanitize.ts` |

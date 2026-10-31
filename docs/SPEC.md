@@ -429,11 +429,19 @@ devDependencies:                 （仅构建/测试期使用）
 ### 7.3 对比网址（至少覆盖这 4 个）
 
 ```
-https://code.claude.com/docs/en/desktop-linux
+https://docs.python.org/3/tutorial/introduction.html
 https://gpe.wikipedia.org/wiki/Wikipedia#cite_note-auto1-2
-https://github.com/deepseek-ai/deepseek-harness/blob/master/README.md
-https://developer.chrome.google.cn/docs/modern-web-guidance/get-started
+https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Introduction
+https://en.wikipedia.org/wiki/Translation
 ```
+
+> **2026-10-30 变更**：原定的 `code.claude.com` / GitHub README /
+> `developer.chrome.google.cn` 三页的 DOM 在**两侧采集之间会变**
+> （cookie 弹窗、动态导航、每次会话不同的 README、半加载），
+> 指标失真且不可用作验收依据 → 换成经
+> `tools/probe-page-stability.mjs` 实测 3 会话 Jaccard 100% 的稳定页面。
+> GitHub 的「行内代码 / 长 URL」覆盖点由本地夹具页
+> （`tests/comparison/fixtures/rich.html`）承担。
 
 ### 7.4 需求 — 测试可追溯矩阵
 

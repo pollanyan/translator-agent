@@ -501,9 +501,12 @@
   并按 `generalRule.bodyRule.articleSelector`（维基是 `#bodyContent`）
   只译正文（证据：`entry.js:111119` 的 `translateTheMainPage()`、
   `entry.js:18921` 的 `bodyIsRoot`）。
-- **问题**：本项目的该命令与「翻译整页」行为相同（都走整页路径）。
-- **改进点**：本轮先落 `translationArea` 字段与「整页 = body 口径」，
-  `main` 口径（正文范围收敛）留待下一轮实现。
+- **问题**：本项目的该命令与「翻译整页」行为相同（都走整页路径），
+  而且 `translationArea` 的**默认值也定成了 `body`**（原版默认是 `main`，
+  见 D-019）→ 规则里的排除项（如维基的 `.mw-editsection`）整页失效。
+- **改进点**：本轮先落 `translationArea` 字段与「整页 = body 口径」；
+  `main` 口径（正文范围收敛：`generalRule.bodyRule.articleSelector` 限定扫描根）
+  留待下一轮实现 —— **它是 D-019 的前置**。
 - **影响范围**：`src/background/index.ts` 的命令分支、
   `src/shared/schema/user-settings.ts`（`translationArea`）
 - **对比测试标注**：不适用（命令级差异，不在对比矩阵里）
@@ -523,6 +526,146 @@
   导致 `No target with given id found`）。
 - **影响范围**：`tests/comparison/collect.ts`
 - **对比测试标注**：不适用（工具修正）
+
+### F-005 命中排除项的「保留原文」元素被整块排除（原版 `M9()` 的第三种情况）
+
+- **原行为**：原版判定「这个元素要不要排除」用 `M9()`（`entry.js:16700`）：
+  ```js
+  if (Sr(e, t.excludeSelectors || [])) {
+    if (Sr(e, t.selectors || [])) return false;      // 命中白名单 → 不排除
+    return !Sr(e, t.stayOriginalSelectors || []);    // 命中「保留原文」→ 不排除
+  }
+  return false;
+  ```
+  即**排除项命中时，「保留原文」的元素仍然不排除** ——
+  原版的 `stayOriginalSelectors` = `stayOriginalTags`（当选择器用）
+  + 站点规则 + `additionalStayOriginalSelectors`（`entry.js:19126`）。
+- **问题**：我们只实现了「白名单优先于排除项」，漏了「保留原文优先于排除项」→
+  同时命中排除项与「保留原文」的元素被**整块丢掉**（连同它的文字）。
+  实测（python 文档站）：`<code class="docutils literal notranslate">`
+  命中 `.notranslate`（在 `generalRule.additionalExcludeSelectors` 里）
+  也命中 `code`（在 `stayOriginalTags` 里）→
+  原版把它变成占位符，抓包实测原版发的是
+  `the operators @0# , @1# , @2# and @3# can be used…`；
+  我们发的是 `the operators , ,  and  can be used…`（代码内容整段丢失）。
+- **影响范围**：`src/content/scanner.ts`（新增 `isStayOriginal()`，
+  文本节点与元素两处排除判定都加这个例外）
+- **影响**：请求体与原版不一致（措辞差异的直接来源），
+  且段落里的文本节点数对不上 → 仅译文模式的 in-place 配对全部失败（F-006）
+
+### F-006 in-place 配对的源节点口径不对（原版 `nde()`）
+
+- **原行为**：原版的 in-place 映射（`ode()`，`entry.js:19768`）用
+  `nde(root, ctx, true)` 收集源文本节点 —— 段落里**所有**有内容的文本节点
+  （**含「保留原文」元素内部的**），按文档顺序；
+  空白节点跳过，尾部噪声节点剔除（`bqe()`：全空白 / 全 `&nbsp;` /
+  连续三个以上的省略号类标点）。
+- **问题**：我们把扫描器收集的**全部**文本节点（含空白）当作源节点 →
+  源节点数比目标多 → `Cqe()` 判「node count mismatch」→ in-place **全部退路**
+  （插入译文元素 + 清空原文）。
+  实测：仅译文模式下我们几乎每个段落都插了译文元素（原版只有个位数）。
+- **改进点**：新增 `collectSourceTextNodes(parts)`
+  （`src/content/in-place.ts`）—— 按 `nde()` 的口径从**段落部件**重建源节点：
+  文本部件取它自己，「保留原文」部件取它**内部的文本节点**；
+  空白节点跳过、尾部噪声剔除。退路清空原文时也用同一批节点。
+- **影响范围**：`src/content/in-place.ts`、`src/content/index.ts`
+- **回归保护**：`tests/content/in-place.test.ts`、
+  `tests/content/scanner.test.ts`（共 4 条新用例）
+
+### D-019 整页翻译范围（`translationArea`）的默认值与原版相反（**未对齐**）
+
+- **原行为**：原版的**默认状态是 `translationArea = "main"`**
+  （证据：`recovery/wakaru-unpack/content_main/MG.js:71` → `translationArea: "main"`；
+  `entry.js:111112` 的 `toggleTranslateTheMainPage()` 设为 `"main"`，
+  `entry.js:111214` 的「整页翻译」命令才设为 `"body"`）。
+  `"main"` 下**保留**站点规则的白名单与 `excludeSelectors`
+  （`entry.js:18921` 只在 `"body"` 时清空它们）。
+- **问题**：我们把默认值定成了 `"body"`（`src/shared/schema/user-settings.ts`）
+  → 整页翻译时**白名单与排除项全清** → 页头/页脚/导航/编辑链接都照译。
+- **实测影响**（en.wikipedia，双语×Google）：
+  原版 414 段 vs 我们 455～507 段 —— 多出的段里：
+  - 33 段是每个小节的 `[edit]` 编辑链接（`.mw-editsection`，被维基规则排除）；
+  - 其余是页头 UI（`Search` / `Donate` / `Log in` / `References` / `139 languages` …）。
+- **为什么原版在 en.wikipedia 上不译页头、却在 gpe.wikipedia 上译了页头 UI？**
+  原版运行时用**服务端下发的规则**（E-002）：它的
+  `additionalExcludeSelectors` 在整页口径下**仍然生效**（`entry.js:19090`
+  只清 `excludeSelectors`）→ en.wikipedia（Vector 2022 皮肤，页头是
+  `.vector-header`）被排除，而 gpe.wikipedia（旧皮肤）的页头 UI
+  （`Search` / `Donate` / `Log in`）不在排除项里 → 原版照译。
+  ⇒ 这部分差异**用内置规则无法消除**（E-002）。
+- **本轮已做**（2026-10-31）：
+  - `bodyRule` 加进 `CONSUMED_RULE_FIELDS` —— 站点规则的
+    `bodyRule.add`（维基：`#content` / `#bodyContent`）现在会合并进
+    `generalRule.bodyRule`。
+  - **命令与范围联动**：`toggleTranslateTheWholePage` → `"body"`、
+    `toggleTranslateTheMainPage` → `"main"`（原版 `entry.js:111119` / `111125`）。
+  - ⚠️ **默认值仍是 `"body"`**（与原版的默认状态 `"main"` 不同）：
+    对比采集用快捷键 **Alt+W = `toggleTranslateTheWholePage`**（原版
+    `shortcuts` 配置）→ 原版侧跑的是**整页**口径；两侧口径必须一致才可比。
+    实测两边都按整页口径时：gpe.wikipedia 漏译 **0.5%** ✓；
+    改成 `"main"` 后变成 **5.6%**（内置规则把旧皮肤页头的 UI 也排除了）。
+  - **`"main"` 的正文范围收敛仍未做**（见下）。
+- **仍未做**：`"main"` 口径的**正文范围收敛**（扫描根 = `bodyNode`）。
+  原版按 `entry.js:18849`（`Vce()`）算 `bodyNode`（站点规则的
+  `bodySelector`，否则用它的正文识别算法 `uqe()`）并只遍历它；
+  我们只有近似启发式（`findTranslationRoot()`）——
+  实测在 MDN 上**少译 40 段**（原版 106 段 vs 我们 66 段）→
+  宁可整页扫描（多译 17.8% = 页脚）也不冒漏译的风险。
+  → F-004 仍是这一项的前置。
+- **影响范围**：`src/shared/schema/user-settings.ts`（默认值）、
+  `src/shared/schema/site-rules.ts`（消费清单）、
+  `src/content/index.ts`（扫描根）
+
+### D-018 仅译文模式的 in-place 成功率仍低于原版（**未对齐**）
+
+- **现象**（2026-10-30 实采，python 文档站，仅译文×Google）：
+  原版页面只剩 **15** 个译文元素（其余段落都是 in-place：译文写回原文节点），
+  我们剩 **113** 个（几乎每段都退路成「插入译文元素」）。
+- **原因（已定位到一半）**：in-place 要求**源文本节点数 == 译文字本节点数**。
+  我们的源节点数已经按 `nde()` 口径重建（F-006），但仍与译文对不上：
+  引擎返回的 HTML 里，**代码元素（`<code>`）被还原成不带 id 的普通标签**，
+  且引擎会把代码前后的文字合并 → 译文的文本节点数比原文少
+  （实测 `source 3 / target 2`：原文 `The <code>print()</code> function…`，
+  译文 `print()` + 一整段）。
+  原版能对上，是因为它还原标签时保留了原标签的**结构与属性**（`Hre()`），
+  译文里代码元素前后仍是两段文字。
+- **影响**：仅译文模式下我们的**可见文本**与原版一致（对比矩阵的
+  translation 模式指标基于可见文本，不受影响），但**DOM 形态不同**
+  （我们多插了译文元素）→ 页面结构、样式、复制行为与原版有差。
+- **后续**：还原标签时要保留「代码元素前后文字的分段」；
+  优先级低于批次组成与措辞指标。
+
+### F-008 零面积的段落容器永远等不到「相交」→ 整段不译
+
+- **原行为**：原版按「**容器分组**」遍历（`buildContainerSelectors` /
+  `traverseContent`），容器的可见性由**容器**决定 ——
+  `<select>` 有面积 → 其中的 `<option>` 段落**一并译**
+  （实测 python 文档站：原版译了 22 个 `<option>`）。
+- **问题**：我们用 IntersectionObserver **逐段落容器**判定可见性
+  （`src/content/index.ts`），而**零面积的目标不参与相交判定** ——
+  `<option>` 的 rect 是 0×0 → 永远不会报「相交」→ 那 22 段**永远不译**
+  （对比矩阵实测：P1 漏译 18.6%、P3 多译 16.5%、P4 多译 18.5%）。
+- **改进点**：观察目标改为「容器没有面积时向上找第一个有面积的祖先」
+  （`observationTarget()`）→ `<option>` 跟随 `<select>` 一起进入视口判定。
+  修后 P1 漏译 **18.6% → 0.8%**。
+- **影响范围**：`src/content/index.ts`
+- **回归保护**：`tests/comparison/`（对比矩阵的漏译/多译指标）
+
+### F-007 对比采集器：把「`imt-state` 属性变了」当成翻译启动信号 → 实际把翻译取消了
+
+- **现象**：2026-10-30 在 `en.wikipedia.org` 上采集原版侧，
+  4 个组合全部采到 **0 段译文**（我方侧 508～725 段）。
+- **原因**：原版页面的 `imt-state` 属性在**加载时**就被写成**配置里的模式**
+  （`dual` / `translation`），与「是否正在翻译」无关。
+  采集器按「按前后属性是否变化」判成功 → 首次按下后属性没变 →
+  判定「未生效」→ **再按一次** → 快捷键是开关 → 刚起来的翻译被**取消**。
+- **改进点**：判据改成
+  1. `mode === 'original'` → 这次按下把翻译关掉了 → 再按一次；
+  2. 有译文元素（`wrappers > 0`）→ 翻译已启动；
+  3. 仅译文模式译文元素会消失 → 用**可见文本指纹**判断。
+  （`tests/comparison/collect.ts` 与 `tools/capture-original-network.mjs` 同步改）
+- **影响范围**：`tests/comparison/collect.ts`、`tools/capture-original-network.mjs`
+- **对比测试标注**：不适用（工具修正；但它让 4 组指标从「全是噪声」变成可用）
 
 
 ---

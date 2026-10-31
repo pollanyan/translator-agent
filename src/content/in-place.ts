@@ -22,6 +22,8 @@
  * 页面上会同时出现原文和译文。
  */
 
+import type { ParagraphPart } from './scanner.ts'
+
 /** 一个被改写的文本节点及其还原信息。 */
 export interface InPlaceItem {
   /** 原文文本节点。 */
@@ -130,6 +132,38 @@ export function collectTextNodes(root: Node): Text[] {
   }
   visit(root)
   // 尾部噪声节点剔除（原版 `while (r.length && bqe(r[r.length - 1])) r.pop()`）
+  while (result.length > 0 && isNoiseText(result[result.length - 1])) {
+    result.pop()
+  }
+  return result
+}
+
+/**
+ * 段落的**源文本节点**（原版 `nde()` 的口径）。
+ *
+ * 原版的 in-place 映射用 `nde(paragraph.rootNodes, ctx, true)` 收集源节点：
+ * 段落里**所有**有内容的文本节点 —— **含「保留原文」元素内部的** ——
+ * 按文档顺序；空白节点跳过，尾部噪声节点剔除（`bqe()`）。
+ *
+ * 我们扫描时把「保留原文」元素的文字排除在 `paragraph.nodes` 之外
+ * （它们变成变量部件），所以这里按 `parts` 重建：
+ * 文本部件取它自己，「保留原文」部件取它**内部的文本节点**。
+ *
+ * 两处偏差都会让源节点数对不上 → `Cqe()` 判「node count mismatch」
+ * → in-place 全部退路（插入译文元素 + 清空原文）：
+ * 1. 漏了「保留原文」元素内部的文本节点 → 源比目标**少**；
+ * 2. 把空白文本节点也算进去 → 源比目标**多**。
+ */
+export function collectSourceTextNodes(parts: readonly ParagraphPart[]): Text[] {
+  const result: Text[] = []
+  for (const part of parts) {
+    if (part.type === 'text') {
+      if ((part.node.nodeValue ?? '').trim() !== '') result.push(part.node)
+      continue
+    }
+    // 「保留原文」元素内部的文本节点（原版 `nde()` 会递归进去）
+    for (const node of collectTextNodes(part.element)) result.push(node)
+  }
   while (result.length > 0 && isNoiseText(result[result.length - 1])) {
     result.pop()
   }

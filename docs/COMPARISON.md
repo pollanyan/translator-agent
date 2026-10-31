@@ -26,10 +26,29 @@
 
 | 编号 | URL | 覆盖点 |
 |---|---|---|
-| P1 | `https://code.claude.com/docs/en/desktop-linux` | 技术文档：标题层级、代码块、列表、表格 |
-| P2 | `https://gpe.wikipedia.org/wiki/Wikipedia#cite_note-auto1-2` | 百科：密集段落、脚注引用、infobox |
-| P3 | `https://github.com/deepseek-ai/deepseek-harness/blob/master/README.md` | 代码托管：README 渲染、行内代码、长 URL |
-| P4 | `https://developer.chrome.google.cn/docs/modern-web-guidance/get-started` | 官方文档：侧边栏导航、提示块、代码块 |
+| P1 | `https://docs.python.org/3/tutorial/introduction.html` | 技术文档：标题层级、代码块、列表、表格 |
+| P2 | `https://gpe.wikipedia.org/wiki/Wikipedia#cite_note-auto1-2` | 百科（中文）：密集段落、脚注引用、infobox |
+| P3 | `https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Introduction` | 官方文档：侧边栏导航、提示块、代码块 |
+| P4 | `https://en.wikipedia.org/wiki/Translation` | 百科（英文方向）：多语言 infobox、长 URL、表格 |
+
+> **页面必须稳定**：指标只在「两侧采集之间 DOM 不变」时才有意义。
+> 旧矩阵的 P1（`code.claude.com`：cookie 弹窗 + 动态导航 + 401/403）、
+> P3（GitHub README：**每次会话 DOM 都不同**）、P4（`developer.chrome.google.cn`：
+> 采集时经常半加载 `ERR_CONNECTION_CLOSED`）三页指标全部失真，
+> 2026-10-30 换成下列经 `tools/probe-page-stability.mjs` 实测
+> **3 会话 Jaccard 100%** 的稳定页面：
+>
+> | 候选 | 3 会话 Jaccard | 文本块数 |
+> |---|---|---|
+> | `docs.python.org/3/tutorial/introduction.html` | 100% | 242 |
+> | `developer.mozilla.org/…/JavaScript/Guide/Introduction` | 100% | 150 |
+> | `en.wikipedia.org/wiki/Translation` | 100% | 688 |
+> | `docs.python.org/3/library/argparse.html` | 100% | 1220 |
+> | `www.rfc-editor.org/rfc/rfc9110.html` | 100% | 4659（过大，未采用） |
+> | `www.gnu.org/philosophy/free-sw.html` | — | Edge 侧 `ERR_SSL_VERSION_OR_CIPHER_MISMATCH`，不可用 |
+>
+> **代码托管（GitHub README）的覆盖点**改由本地夹具页承担
+> （`tests/comparison/fixtures/rich.html`：行内代码、长 URL、嵌套 inline）。
 
 **组合**（SPEC §8 DoD，4 种）：
 
@@ -305,7 +324,7 @@ npm run test:comparison -- --report
 | 执行入口 `tests/comparison/run.ts` | ✅ 已实现（`npm run test:comparison`） |
 | 夹具页 `tests/comparison/fixtures/` | ✅ `article.html` / `edge-cases.html` / `rich.html` 已有；黄金样本 `expected.json` 已从原插件实采；断言见 `tests/comparison/fixtures.test.ts`（`npm run test:comparison:fixtures`，9 条全绿） |
 | 报告生成 | ✅ 已实现（追加 `docs/COMPARISON-REPORT.md`） |
-| 16 组 × 2 浏览器实采 | 🟡 已跑通 P2（Edge，双语×Bing / 仅译文×Bing）；其余组合待跑 |
+| 16 组 × 2 浏览器实采 | 🟡 Edge 侧 16 组已跑通（2026-10-30 换页后重采）；Chrome 侧待跑（需人工加载扩展，见 HANDOFF §5.1） |
 
 > **读数提醒**：原版运行时用的是**服务端下发的站点规则**，本项目用的是
 > **内置规则**（ALIGNMENT-ORIGINAL §2.1 E-002）。页头页脚密集的页面上，
@@ -314,8 +333,15 @@ npm run test:comparison -- --report
 ### 已知的采集口径说明
 
 1. **原版的触发方式**：原版整页翻译由快捷键（Alt+W）驱动，无头环境下首次按下
-   常只给窗口聚焦（模式不变），需再按；再按会**取消**正在进行的翻译，
-   因此重试判据是「模式是否变化」而非「有没有译文」。
+   常只给窗口聚焦，需再按；再按会**取消**正在进行的翻译。
+   ⚠️ **判据不能用「`imt-state` 属性是否变化」** —— 该属性在页面加载时
+   就被写成**配置里的模式**（`dual` / `translation`），与「是否正在翻译」无关；
+   照旧判会「未生效 → 再按一次」→ **把刚起来的翻译取消掉**
+   （2026-10-30 在 en.wikipedia 上踩到：原版侧 4 组全采到 0 段译文）。
+   现判据（`tests/comparison/collect.ts`）：
+   1. `mode === 'original'` → 这次按下把翻译关掉了 → 再按一次；
+   2. 有译文元素（`wrappers > 0`）→ 翻译已启动；
+   3. 仅译文模式译文元素会消失 → 用**可见文本指纹**判断。
 2. **原版首次运行会打开自己的 onboarding 教程页**，采集脚本必须按 URL 选页面，
    不能取「第一个 http 页面」。
 3. **仅译文模式**：原版把译文写回原文的文本节点并删掉自己的 wrapper，
