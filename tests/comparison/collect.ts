@@ -12,9 +12,10 @@
  *     模式下把译文写回原文的文本节点，自己的 wrapper 被删掉，只能靠可见文本比对）
  */
 
-import { existsSync } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import puppeteer, { type Browser, type Page, type WebWorker } from 'puppeteer-core'
 
 /** 原插件安装目录（逆向来源，不作再分发）。 */
@@ -270,10 +271,13 @@ async function triggerTranslation(
   url: string,
   side: Side,
   tabId: number | undefined,
+  knownExtensionId?: string,
 ): Promise<void> {
   if (side === 'ours') {
-    const worker = await serviceWorker(browser)
-    const extensionId = new URL(worker.url()).host
+    // ⚠️ 必须按**扩展 id**取 worker —— 否则会抓到别的扩展的 service worker
+    // （Chrome 里常有别的扩展在跑）→ 打开它的 popup.html → ERR_FILE_NOT_FOUND。
+    const worker = await serviceWorker(browser, knownExtensionId)
+    const extensionId = knownExtensionId ?? new URL(worker.url()).host
     if (tabId === undefined) throw new Error('缺少目标标签页')
     const popup = await browser.newPage()
     await popup.goto(`chrome-extension://${extensionId}/popup.html`, { waitUntil: 'domcontentloaded' })
@@ -352,6 +356,52 @@ async function triggerTranslation(
 }
 
 /**
+ * 解析接管端点。
+ *
+ * Chrome 153 起 HTTP 发现端点（`/json/version`）**返回 404**，
+ * puppeteer 的 `browserURL` 连不上 → 改用 WebSocket 端点：
+ * 浏览器 profile 目录里的 `DevToolsActivePort` 文件写着
+ * 「端口\n/devtools/browser/<id>」。
+ *
+ * 候选 profile 目录：环境变量 `CHROME_PROFILE` → 默认的
+ * `~/.config/google-chrome` 与 `~/.config/chromium`。
+ */
+async function resolveAttachEndpoint(
+  attach: string,
+): Promise<{ browserURL?: string; browserWSEndpoint?: string }> {
+  try {
+    const response = await fetch(`${attach.replace(/\/$/, '')}/json/version`)
+    if (response.ok) return { browserURL: attach }
+  } catch {
+    // 继续走 WebSocket 兜底
+  }
+
+  const url = new URL(attach)
+  const profiles = [
+    process.env.CHROME_PROFILE,
+    join(homedir(), '.config', 'google-chrome'),
+    join(homedir(), '.config', 'chromium'),
+  ].filter((dir): dir is string => Boolean(dir))
+
+  for (const dir of profiles) {
+    try {
+      const content = await readFile(join(dir, 'DevToolsActivePort'), 'utf-8')
+      const [port, path] = content.split('\n')
+      if (port && path) {
+        const host = url.hostname || '127.0.0.1'
+        return { browserWSEndpoint: `ws://${host}:${port.trim()}${path.trim()}` }
+      }
+    } catch {
+      // 试下一个
+    }
+  }
+  throw new Error(
+    `连不上 ${attach}：Chrome 153 的 /json/version 已失效，` +
+      '请用 CHROME_PROFILE=<浏览器 profile 目录> 指定，或用 --attach-ws=<ws://…>',
+  )
+}
+
+/**
  * 取 service worker（可能被挂起后重启，需重新获取）。
  *
  * MV3 的 service worker 空闲 30 秒会被挂起；接管模式下尤其容易碰上，
@@ -425,7 +475,11 @@ async function installExtension(
  * 判据：`chrome-extension://<id>/manifest.json` 里的 `name` ——
  * 我们的 manifest 名字带 `translator-agent`，原版是 `__MSG_brandName__`。
  */
-async function findExtensionId(browser: Browser, side: Side): Promise<string | undefined> {
+async function findExtensionId(
+  browser: Browser,
+  side: Side,
+  extensionPath: string,
+): Promise<string | undefined> {
   const ids = new Set<string>()
   for (const target of browser.targets()) {
     const match = /^chrome-extension:\/\/([a-p]{32})\//.exec(target.url())
@@ -445,6 +499,82 @@ async function findExtensionId(browser: Browser, side: Side): Promise<string | u
     }
     if (side === 'ours' && name.includes('translator-agent')) return id
     if (side === 'original' && name && !name.includes('translator-agent')) return id
+  }
+  // 兜底：**按路径加载**的扩展（我们与原版都是 unpacked）在 service worker
+  // 没起来之前**没有任何 target** → 上面的扫描找不到它。
+  // 这时从浏览器 profile 的 Preferences 里反查（`extensions.settings[<id>].path`）。
+  return findUnpackedExtensionIdByProfile(side)
+}
+
+/**
+ * 唤醒扩展的 service worker（打开一次扩展页）。
+ *
+ * MV3 的 service worker 是懒启动的；用户加载扩展后没点过弹窗时，
+ * 它根本没有 target → 采集器拿不到 worker。
+ * 扩展页加载时会发消息（我们的 popup 会发 `config:get`）→ SW 随之启动。
+ */
+async function wakeUpExtension(browser: Browser, extensionId: string): Promise<void> {
+  const candidates = ['popup.html', 'popup/index.html', 'index.html']
+  for (const relative of candidates) {
+    const page = await browser.newPage()
+    try {
+      await page.goto(`chrome-extension://${extensionId}/${relative}`, {
+        waitUntil: 'domcontentloaded',
+        timeout: 10_000,
+      })
+      await new Promise((resolve) => setTimeout(resolve, 800))
+      return
+    } catch {
+      // 试下一个候选路径
+    } finally {
+      await page.close().catch(() => undefined)
+    }
+  }
+}
+
+/**
+ * 从浏览器 profile 的 `Preferences` 里找「按路径加载」的扩展 id。
+ *
+ * Chrome 153 的 HTTP 发现端点已失效（`/json/version` 404），
+ * 只能靠 profile 目录：`~/.config/google-chrome/Default/Preferences`
+ * → `extensions.settings[<id>].path`（再读该路径下的 manifest.json 取名字）。
+ *
+ * `side = 'ours'` → 名字含 `translator-agent` 的；
+ * `side = 'original'` → 名字不含它的（unpacked 的原版副本）。
+ */
+function findUnpackedExtensionIdByProfile(side: Side): string | undefined {
+  const profiles = [
+    process.env.CHROME_PROFILE,
+    join(homedir(), '.config', 'google-chrome'),
+    join(homedir(), '.config', 'chromium'),
+  ].filter((dir): dir is string => Boolean(dir))
+
+  for (const dir of profiles) {
+    try {
+      const raw = readFileSync(join(dir, 'Default', 'Preferences'), 'utf-8')
+      const settings = (
+        JSON.parse(raw) as {
+          extensions?: { settings?: Record<string, { path?: string }> }
+        }
+      ).extensions?.settings
+      if (!settings) continue
+      for (const [id, value] of Object.entries(settings)) {
+        if (!value.path) continue
+        let name = ''
+        try {
+          const manifest = JSON.parse(
+            readFileSync(join(value.path, 'manifest.json'), 'utf-8'),
+          ) as { name?: string }
+          name = manifest.name ?? ''
+        } catch {
+          continue
+        }
+        if (side === 'ours' && name.includes('translator-agent')) return id
+        if (side === 'original' && name && !name.includes('translator-agent')) return id
+      }
+    } catch {
+      // 试下一个 profile
+    }
   }
   return undefined
 }
@@ -469,7 +599,15 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
 
   const attached = Boolean(params.attach)
   const instance = attached
-    ? await puppeteer.connect({ browserURL: params.attach as string, defaultViewport: null })
+    ? await puppeteer.connect({
+        // Chrome 153 **删掉了 HTTP 发现端点**（`/json/version` 返回 404）
+        // → `browserURL` 连不上。改用 WebSocket 端点：
+        // 优先读浏览器 profile 里的 `DevToolsActivePort`（端口 + WS 路径）。
+        ...(await resolveAttachEndpoint(params.attach as string)),
+        defaultViewport: null,
+        // 接管模式下浏览器里可能有卡住的页面 → evaluate 不能无限等
+        protocolTimeout: 60_000,
+      })
     : await puppeteer.launch({
         executablePath: executableFor(browser),
         headless: headed ? false : true,
@@ -494,11 +632,17 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     // 而 puppeteer 的 `installExtension`（CDP `Extensions.loadUnpacked`）
     // 会**另起一个实例**，那个实例的 service worker 很快被销毁，
     // 后续 attach 会报 `No target with given id found`（Edge 155 实测）。
-    let extensionId = await findExtensionId(instance, side)
+    let extensionId = await findExtensionId(instance, side, extensionPath)
     if (!extensionId && !attached) {
       extensionId = await installExtension(instance, extensionPath)
     }
     if (!extensionId) throw new Error(`未找到${side === 'ours' ? '本项目' : '原版'}扩展`)
+
+    // **唤醒 service worker**：unpacked 扩展的 SW 可能还没起来
+    //（用户加载后没点过弹窗）→ 后面 `serviceWorker()` 会一直找不到。
+    // 打开一次扩展页（popup 会发 `config:get`）就能把它唤醒。
+    await wakeUpExtension(instance, extensionId)
+
     let worker = await serviceWorker(instance, extensionId)
 
     if (side === 'ours') await configureOurs(worker, engine, mode)
@@ -516,6 +660,30 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
       )
       await configureOriginal(worker, engine, mode)
       worker = await serviceWorker(instance, extensionId, oldTargetId)
+    }
+
+    // **清掉我们自己的残留页**（接管模式）：
+    // 采集按 URL 找目标标签页 → 之前几轮留在浏览器里的同 URL 标签页
+    // 会让「翻译发到旧页上」→ 采到的页面 0 段译文。
+    // 只关**带我们扩展痕迹**的页面（`imt-state` 属性），
+    // 用户自己开的同 URL 页面不动。
+    if (attached) {
+      for (const stale of await instance.pages()) {
+        if (!stale.url().startsWith(url.slice(0, 60))) continue
+        // 残留页可能正卡住（evaluate 会一直等到 protocolTimeout）→
+        // 给个 5 秒上限，超时就当作「不是我们的页」。
+        const ours = await Promise.race([
+          stale
+            .evaluate(
+              () =>
+                document.documentElement.getAttribute('imt-state') !== null ||
+                document.querySelector('.immersive-translate-target-wrapper') !== null,
+            )
+            .catch(() => false),
+          new Promise((resolve) => setTimeout(() => resolve(false), 5000)),
+        ])
+        if (ours) await stale.close().catch(() => undefined)
+      }
     }
 
     const page = await instance.newPage()
@@ -542,7 +710,7 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
       if (tabId === undefined) throw new Error('未找到目标标签页')
     }
 
-    await triggerTranslation(instance, url, side, tabId)
+    await triggerTranslation(instance, url, side, tabId, extensionId)
 
     await waitForTranslation(page, timeoutMs)
     // 滚动到底触发双方的增量翻译，再等收敛
