@@ -20,7 +20,7 @@
 |---|---|
 | `npm test` | **221 / 221** |
 | Chrome 153 接管模式 | ✅ 已修（HTTP 发现端点 404 / SW 休眠 / 翻译发到旧标签页），见 §5.1 |
-| `npm run typecheck` + `typecheck:worker` | ✅（HEAD 上 `typecheck:worker` 是失败的，本轮修好，见 §2.0.8） |
+| `npm run typecheck` + `typecheck:worker` | ✅（上一版的 `typecheck:worker` 是失败的，本轮修好，见 §2.0.8） |
 | `npm run verify:config` | ✅（801 条规则） |
 | `npm run build` | ✅ |
 | e2e（真浏览器，`MT_E2E=1 xvfb-run -a node --test --test-concurrency=1 "tests/e2e/*.test.ts"`） | **7 / 7** |
@@ -35,7 +35,10 @@
 
 | 提交 | 内容 |
 |---|---|
-| （本轮） | **撤回 D-020**（Bing 双语走文本形态 → 结论错误，实为 HTML 形态）+ 修 `typecheck:worker` + 采集器 null body 崩溃 + 文档更正（§2.0.8） |
+| `c5a94f0` | **撤回 D-020**（Bing 双语走文本形态 → 结论错误，实为 HTML 形态）+ 修 `typecheck:worker` + 采集器 null body 崩溃 + 文档更正（§2.0.8） |
+| `1521089` `8d91244` | 采集器另两处 `documentElement` null 兜底 + **对比报告改为重写整个文件**（此前每组追加一节 → 几十节碎片） |
+| `21e99da` | 登记 **D-021**（标题的「¶」在译文里丢了）+ D-018 影响面更正 |
+| `14764e3` | 2026-11-01 同轮矩阵（**0 组达标**）+ D-021 线索 |
 
 ### 上一轮（2026-10-31）
 
