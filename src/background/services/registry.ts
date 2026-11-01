@@ -152,8 +152,21 @@ export const FREE_SERVICE_CONFIGS: Record<string, ServiceConfig> = {
     limit: 20,
     concurrencyLimit: 50,
     maxTextLengthPerRequest: 1800,
+    // ⚠️ **双语模式不走 HTML 形态**（2026-10-31 抓包更正）：
+    // 原版**双语**模式发给 Bing 的请求没有 html 标签，只有 `@0#` 占位符
+    // （真浏览器实测，python 文档站）：
+    //   "the operators @0# , @1# , @2# and @3# can be used …"
+    // 而**仅译文**模式仍走 HTML 形态（原版 `wc()` 的两个分支，
+    // `mK_2.js:18904`）：`dualEnableRichTranslate` 为 false → 双语走文本；
+    // 仅译文分支回落到 `enableRichTranslate` → 走 HTML。
+    // 内置配置里 bing 的 `enableRichTranslate: true` 是**默认配置**，
+    // 原版运行时用的是**服务端下发的服务配置**（ALIGNMENT E-002）。
     enableRichTranslate: true,
-    placeholderDelimiters: ['<code>', '</code>', 'b'],
+    dualEnableRichTranslate: false,
+    // 占位符分隔符：原版运行时 Bing 的服务配置**没有**这个字段
+    // → 落到默认值 `["@", "#"]`（原版 `Se.js` 的 `om`、
+    // `mK_2.js` 的 `_o()`），token 形如 `@0#`。
+    placeholderDelimiters: ['@', '#'],
     richTag: 'c',
   },
 }
