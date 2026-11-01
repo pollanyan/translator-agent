@@ -307,7 +307,8 @@ async function triggerTranslation(
   if (!page) throw new Error('未找到目标页面')
   const state = () =>
     page.evaluate(() => ({
-      mode: document.documentElement.getAttribute('imt-state') ?? '',
+      // 导航途中 documentElement 可能为 null → ?. 兜底
+      mode: document.documentElement?.getAttribute('imt-state') ?? '',
       wrappers: document.querySelectorAll('.immersive-translate-target-wrapper').length,
       loading: document.querySelectorAll('[class*="immersive-translate-loading"]').length,
     }))
@@ -684,7 +685,7 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
           stale
             .evaluate(
               () =>
-                document.documentElement.getAttribute('imt-state') !== null ||
+                (document.documentElement?.getAttribute('imt-state') ?? null) !== null ||
                 document.querySelector('.immersive-translate-target-wrapper') !== null,
             )
             .catch(() => false),

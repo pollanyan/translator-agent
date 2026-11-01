@@ -652,6 +652,11 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
   我们的名字带 `translator-agent`，原版是 `__MSG_brandName__`。
 - 备选路线（未采用）：下载 Chrome for Testing（Chromium 构建，允许 `--load-extension`）——
   与品牌版 Chrome 的行为差异需登记。
+- **2026-11-01 状态**：`/tmp/original-plugin-1.34.4` **还在**（已确认），
+  但仍需**人工**在 Chrome 里加载两个扩展 + 把 Chrome 用
+  `--remote-debugging-port=9222` 起起来 → 这一步要人做。
+  （上一轮用户重启 Chrome 后 CDP 的 WS 端点失联，
+  若 `--attach` 连不上，先确认 Chrome 是带 `--remote-debugging-port` 起的。）
 
 ### 5.2 其余待办（按优先级）
 
