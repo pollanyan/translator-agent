@@ -32,11 +32,25 @@
 - **HEAD 的类型错误**：`src/background/index.ts` 从 `registry.ts` 导入
   `ServiceConfig`（那里没有再导出）→ `npm run typecheck:worker` 失败。
   改为从 `services/base.ts` 导入。
+- **采集器四处 null 崩溃**：`document.documentElement` 在导航途中可能为 null →
+  `.getAttribute` 抛 `Cannot read properties of null`，整组采集作废。
+  四处都加 `?.` 兜底（残留页探测改用 `(?? null) !== null`）。
+
+### 差异登记（未实现）
+
+- **D-021** 标题的「¶」（headerlink 锚点）在译文里丢了：原版译文带 `¶`
+  （`3.1.1. 数字¶`），我们不带。原版把 headerlink 的 `<a>` 当**纯文本**
+  发给引擎（`...Calculator¶`），我们当**行内标签**编号
+  （`...Calculator<c1>¶</c1>`）→ 还原时 `¶` 丢。原版为何不编号未定位。
+- **D-018 影响面更正**：仅译文模式退路是「插入译文元素 + 清空原文」，
+  页面块上仍**同时含原文与译文**（原版 in-place 时只有译文）→
+  仅译文模式的「措辞」指标被它主导（P2-C4 的 178 个差异块里 159 个属此类）。
 
 ### 工具
 
 - `tools/capture-original-network.mjs`：原版重启后仍等 45s 让服务端配置到达
   （等的是**站点规则**，不是服务定义 —— 注释已更正）。
+- **对比报告改为重写整个文件**（此前每组追加一节 → 几十节碎片，没法读）。
 
 ## 0.0.2 — 2026-10-31（第五轮）
 
