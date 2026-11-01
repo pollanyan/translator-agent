@@ -178,27 +178,48 @@ async function compareCombo(
  *
  * ⚠️ **重写整个文件**，不追加 —— 旧实现每跑一组就追加一节，
  * 跑几十次后文件里全是碎片（几十节、每节 1～16 行），没法读。
- * 现在只保留**最后一次运行的矩阵**。
+ * 现在每个浏览器只保留**最后一次运行的矩阵**。
+ *
+ * ⚠️ **按浏览器分节**：Edge 与 Chrome 各一节。
+ * 重写时只替换**本次浏览器**那一节，另一浏览器的矩阵原样保留
+ * （旧实现整文件覆盖 → 跑完 Chrome 就把 Edge 的矩阵冲掉了）。
  */
 async function writeReport(rows: ReportRow[], browser: string): Promise<void> {
   const stamp = new Date().toISOString().slice(0, 10)
-  const lines: string[] = []
-  lines.push('# 对比测试报告')
-  lines.push('')
-  lines.push('> 由 `npm run test:comparison -- --browser=edge --report` 生成。')
-  lines.push('> **只保留最后一次运行的矩阵**（重写而非追加）。')
-  lines.push('> 完整口径见 `docs/COMPARISON.md`。')
-  lines.push('')
-  lines.push(`## ${stamp} · ${browser}`)
-  lines.push('')
-  lines.push('| 页面 | 组合 | 漏译 | 多译 | 落点 | 回声 | 措辞 | 判定 |')
-  lines.push('|---|---|---|---|---|---|---|---|')
+  const section: string[] = []
+  section.push(`## ${stamp} · ${browser}`)
+  section.push('')
+  section.push('| 页面 | 组合 | 漏译 | 多译 | 落点 | 回声 | 措辞 | 判定 |')
+  section.push('|---|---|---|---|---|---|---|---|')
   for (const row of rows) {
-    lines.push(
+    section.push(
       `| ${row.page} | ${row.combo} | ${row.miss} | ${row.extra} | ${row.placement} | ${row.echo} | ${row.wording} | ${row.verdict} |`,
     )
   }
+  section.push('')
+
+  // 旧文件按「## 」切开 → 丢掉本次浏览器的旧节，保留其它浏览器的节
+  let others: string[] = []
+  try {
+    const old = await readFile(reportPath, 'utf-8')
+    others = old
+      .split(/^## /m)
+      .slice(1)
+      .map((chunk) => `## ${chunk}`.trimEnd())
+      .filter((chunk) => !new RegExp(`^## .+ · ${browser}\\b`, 'm').test(chunk))
+  } catch {
+    // 文件不存在 → 全新写
+  }
+
+  const lines: string[] = []
+  lines.push('# 对比测试报告')
   lines.push('')
+  lines.push('> 由 `npm run test:comparison -- --browser=<edge|chrome> --report` 生成。')
+  lines.push('> **每个浏览器只保留最后一次运行的矩阵**（重写而非追加）。')
+  lines.push('> 完整口径见 `docs/COMPARISON.md`。')
+  lines.push('')
+  lines.push(...others.flatMap((chunk) => chunk.split('\n')))
+  lines.push(...section)
   await writeFile(reportPath, lines.join('\n'), 'utf8')
   console.log(`\n报告已写入：${reportPath}`)
 }

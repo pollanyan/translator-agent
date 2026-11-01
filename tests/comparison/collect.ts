@@ -14,12 +14,17 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { promisify } from 'node:util'
 import puppeteer, { type Browser, type Page, type WebWorker } from 'puppeteer-core'
+
+const execFileAsync = promisify(execFile)
 
 /** 原插件安装目录（逆向来源，不作再分发）。 */
 export const ORIGINAL_PATH =
+  process.env.ORIGINAL_PLUGIN_PATH ??
   '/home/yanbaoliang/.config/microsoft-edge/Default/Extensions/amkbmndfnliijdhojkpoglbnaaahippg/1.34.4_0'
 
 export type Side = 'original' | 'ours'
@@ -280,6 +285,8 @@ async function triggerTranslation(
   side: Side,
   tabId: number | undefined,
   knownExtensionId?: string,
+  /** 接管模式（有头浏览器）→ 走 X11 真实按键触发原版快捷键。 */
+  attached = false,
 ): Promise<void> {
   if (side === 'ours') {
     // ⚠️ 必须按**扩展 id**取 worker —— 否则会抓到别的扩展的 service worker
@@ -335,9 +342,15 @@ async function triggerTranslation(
   const beforeText = await visibleFingerprint()
   for (let attempt = 1; attempt <= 6; attempt++) {
     await page.bringToFront()
-    await page.keyboard.down('Alt')
-    await page.keyboard.press('w')
-    await page.keyboard.up('Alt')
+    // 触发方式：**接管模式（有头 Chrome）走 X11 真实按键**，
+    // 否则走 CDP 合成键。原因见 `pressShortcutViaX11` 的注释。
+    const pressed = attached
+      ? await pressShortcutViaX11()
+      : await pressShortcutViaCdp(page)
+    if (!pressed) {
+      console.warn(`[collect] 快捷键触发失败（第 ${attempt} 次）`)
+      continue
+    }
     await new Promise((resolve) => setTimeout(resolve, 8000))
     const now = await state()
     console.log(`[collect] 第 ${attempt} 次按后：`, JSON.stringify(now), '· 页面', page.url().slice(0, 60))
@@ -362,6 +375,47 @@ async function triggerTranslation(
     console.warn(`[collect] 快捷键未生效（第 ${attempt} 次）：${JSON.stringify(now)}`)
   }
   throw new Error('原版未响应翻译触发')
+}
+
+/**
+ * 用 **X11 真实按键**触发原版整页翻译（Alt+W）。
+ *
+ * 为什么不能只用 CDP 合成键：
+ * 原版的整页翻译入口是 `chrome.commands` 的 `toggleTranslateTheWholePage`
+ * （Alt+W，见原版 `manifest.json` 的 `commands`）。
+ * **CDP 的 `Input.dispatchKeyEvent` 只送到渲染器**，浏览器级 command 收不到
+ * → 品牌版 Chrome（153）侧按 6 次全部无效（2026-11-01 实测：
+ * 页面 `imt-state` 始终 `dual`、译文元素始终 0）。
+ * Edge 无头模式下同一条 CDP 路径却生效 —— 差别在浏览器是否处理真实输入事件。
+ *
+ * 接管模式下的 Chrome 是**有头**的 → 用 `xdotool` 发真实按键。
+ * 副作用：会抢 X 焦点（采集期间别操作别的窗口）。
+ */
+async function pressShortcutViaX11(): Promise<boolean> {
+  if (!process.env.DISPLAY) return false
+  try {
+    const { stdout } = await execFileAsync('xdotool', ['search', '--name', 'Google Chrome'])
+    const wid = stdout.trim().split('\n')[0]
+    if (!wid) return false
+    await execFileAsync('xdotool', ['windowactivate', '--sync', wid]).catch(() => undefined)
+    await new Promise((r) => setTimeout(r, 300))
+    await execFileAsync('xdotool', ['key', '--clearmodifiers', 'alt+w'])
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** CDP 合成按键（无头 Edge 用）。 */
+async function pressShortcutViaCdp(page: Page): Promise<boolean> {
+  try {
+    await page.keyboard.down('Alt')
+    await page.keyboard.press('w')
+    await page.keyboard.up('Alt')
+    return true
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -481,14 +535,18 @@ async function installExtension(
 /**
  * 接管模式下识别两侧的扩展 id。
  *
- * 判据：`chrome-extension://<id>/manifest.json` 里的 `name` ——
- * 我们的 manifest 名字带 `translator-agent`，原版是 `__MSG_brandName__`。
+ * 判据（不能只看 `name`）：
+ * - 我们：`name` 含 `translator-agent`（manifest 里写死 `网页翻译（translator-agent）`）；
+ * - 原版：`manifest.commands` 含 **`toggleTranslateTheWholePage`** ——
+ *   沉浸式翻译特有的 command（Alt+W / 整页翻译）。
+ *
+ * ⚠️ 旧实现用「name 不含 translator-agent 就是原版」——
+ * **错**：同一个 Chrome profile 里还装着别的扩展（实测有 TraeWork、Claude 等），
+ * 只要它们先被遍历到就会被当成原版 → 读到错误的扩展、翻译触发打错地方。
+ * 原版的 `name` 是 `__MSG_extName__`（未装 `_locales` 时保持原样），
+ * 用 command 名做判据不受影响。
  */
-async function findExtensionId(
-  browser: Browser,
-  side: Side,
-  extensionPath: string,
-): Promise<string | undefined> {
+async function findExtensionId(browser: Browser, side: Side): Promise<string | undefined> {
   const ids = new Set<string>()
   for (const target of browser.targets()) {
     const match = /^chrome-extension:\/\/([a-p]{32})\//.exec(target.url())
@@ -496,18 +554,22 @@ async function findExtensionId(
   }
   for (const id of ids) {
     let name = ''
+    let commands: Record<string, unknown> = {}
     const page = await browser.newPage()
     try {
       await page.goto(`chrome-extension://${id}/manifest.json`, { waitUntil: 'domcontentloaded' })
       const raw = await page.evaluate(() => document.body?.innerText ?? '')
-      name = (JSON.parse(raw) as { name?: string }).name ?? ''
+      const manifest = JSON.parse(raw) as { name?: string; commands?: Record<string, unknown> }
+      name = manifest.name ?? ''
+      commands = manifest.commands ?? {}
     } catch {
       name = ''
     } finally {
       await page.close().catch(() => undefined)
     }
     if (side === 'ours' && name.includes('translator-agent')) return id
-    if (side === 'original' && name && !name.includes('translator-agent')) return id
+    // 原版判据：沉浸式翻译特有的 command
+    if (side === 'original' && 'toggleTranslateTheWholePage' in commands) return id
   }
   // 兜底：**按路径加载**的扩展（我们与原版都是 unpacked）在 service worker
   // 没起来之前**没有任何 target** → 上面的扫描找不到它。
@@ -549,7 +611,9 @@ async function wakeUpExtension(browser: Browser, extensionId: string): Promise<v
  * → `extensions.settings[<id>].path`（再读该路径下的 manifest.json 取名字）。
  *
  * `side = 'ours'` → 名字含 `translator-agent` 的；
- * `side = 'original'` → 名字不含它的（unpacked 的原版副本）。
+ * `side = 'original'` → manifest 里带 `commands.toggleTranslateTheWholePage` 的
+ * （immersive translate 特有；**不能**用「名字不含 translator-agent」——
+ * profile 里还有 Google 自带扩展（Gemini in Chrome 等），名字也不含它）。
  */
 function findUnpackedExtensionIdByProfile(side: Side): string | undefined {
   const profiles = [
@@ -570,16 +634,18 @@ function findUnpackedExtensionIdByProfile(side: Side): string | undefined {
       for (const [id, value] of Object.entries(settings)) {
         if (!value.path) continue
         let name = ''
+        let commands: Record<string, unknown> = {}
         try {
           const manifest = JSON.parse(
             readFileSync(join(value.path, 'manifest.json'), 'utf-8'),
-          ) as { name?: string }
+          ) as { name?: string; commands?: Record<string, unknown> }
           name = manifest.name ?? ''
+          commands = manifest.commands ?? {}
         } catch {
           continue
         }
         if (side === 'ours' && name.includes('translator-agent')) return id
-        if (side === 'original' && name && !name.includes('translator-agent')) return id
+        if (side === 'original' && 'toggleTranslateTheWholePage' in commands) return id
       }
     } catch {
       // 试下一个 profile
@@ -641,7 +707,7 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     // 而 puppeteer 的 `installExtension`（CDP `Extensions.loadUnpacked`）
     // 会**另起一个实例**，那个实例的 service worker 很快被销毁，
     // 后续 attach 会报 `No target with given id found`（Edge 155 实测）。
-    let extensionId = await findExtensionId(instance, side, extensionPath)
+    let extensionId = await findExtensionId(instance, side)
     if (!extensionId && !attached) {
       extensionId = await installExtension(instance, extensionPath)
     }
@@ -735,7 +801,7 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
       if (tabId === undefined) throw new Error('未找到目标标签页')
     }
 
-    await triggerTranslation(instance, url, side, tabId, extensionId)
+    await triggerTranslation(instance, url, side, tabId, extensionId, attached)
 
     await waitForTranslation(page, timeoutMs)
     // 滚动到底触发双方的增量翻译，再等收敛
