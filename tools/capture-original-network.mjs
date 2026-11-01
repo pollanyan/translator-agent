@@ -217,7 +217,12 @@ async function main() {
       await evalInWorker(() => {
         setTimeout(() => chrome.runtime.reload(), 100)
       })
-      await new Promise((resolve) => setTimeout(resolve, 3000))
+      // ⚠️ **必须等原版的「服务端配置」到达**（E-002）：
+      // 原版 service worker 启动后会拉取服务端的规则与服务配置；
+      // 刚重启时用的是**内置配置**（Bing → HTML 形态 + `<cN>` 标签），
+      // 配置到达后变成**文本形态 + `@N#` 占位符** —— 两种形态的请求体完全不同。
+      // 等久一点再触发翻译，抓到的才是矩阵里对比用的形态。
+      await new Promise((resolve) => setTimeout(resolve, 45_000))
     } else {
       await evalInWorker(async (engine) => {
         await chrome.storage.local.set({
@@ -249,7 +254,18 @@ async function main() {
             ) ?? null
         if (next) break
       }
-      if (!next) throw new Error('扩展重启后没等到新的 service worker')
+      if (!next) {
+        // 兜底：重启后 target id 可能没变 → 重新取当前的 target
+        next =
+          browser
+            .targets()
+            .find(
+              (t) =>
+                t.type() === 'service_worker' &&
+                t.url().startsWith('chrome-extension://'),
+            ) ?? null
+        if (!next) throw new Error('扩展重启后没找到 service worker')
+      }
       activeTarget = next
     }
     await evalInWorker(PATCH_FETCH)

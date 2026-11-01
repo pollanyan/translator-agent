@@ -85,7 +85,7 @@ export function getServiceRichConfig(
   /** 该服务是否走 **HTML 形态**（把段落 HTML 发给引擎）。 */
   htmlForm: boolean
 } | null {
-  const config = FREE_SERVICE_CONFIGS[serviceId] ?? OTHER_SERVICE_CONFIGS[serviceId]
+  const config = getServiceConfig(serviceId)
   if (!config) return null
   // 原版 `wc()` 的 `a`：站点规则的值，缺省为 true
   const a = ruleEnableRichTranslate ?? true
@@ -115,6 +115,39 @@ export function getServiceRichConfig(
     richIdSymbol: config.richIdSymbol ?? undefined,
     htmlForm,
   }
+}
+
+/**
+ * **运行时**服务配置与内置配置的差异。
+ *
+ * 原版的「内置配置」（`default_config.json`）与服务端**运行时下发**的配置
+ * 并不一致（ALIGNMENT E-002）。我们只能照抄内置配置（配置保真度校验要求），
+ * 但**运行时行为**要跟原版实测的一致 —— 差异记在这里。
+ *
+ * **Bing**（证据：2026-10-31 真浏览器抓包，python 文档站）：
+ * - 原版**双语**模式发给 Bing 的请求没有 html 标签，只有 `@N#` 占位符
+ *   （`the operators @0# , @1# , @2# and @3# can be used …`）；
+ * - 原版**仅译文**模式仍走 HTML 形态（原版 `wc()` 的两个分支，
+ *   `mK_2.js:18904`：`dualEnableRichTranslate` 为 false → 双语走文本，
+ *   仅译文分支回落到 `enableRichTranslate` → 走 HTML）；
+ * - 占位符分隔符：运行时 Bing 的服务配置**没有**这个字段
+ *   → 落到默认值 `["@", "#"]`（原版 `Se.js` 的 `om`、`mK_2.js` 的 `_o()`）。
+ *
+ * 登记见 ALIGNMENT-ORIGINAL D-020。
+ */
+export const RUNTIME_SERVICE_OVERRIDES: Record<string, Partial<ServiceConfig>> = {
+  bing: {
+    placeholderDelimiters: ['@', '#'],
+    dualEnableRichTranslate: false,
+  },
+}
+
+/** 取服务配置（内置配置 + 运行时覆盖）。 */
+export function getServiceConfig(serviceId: string): ServiceConfig | undefined {
+  const base = FREE_SERVICE_CONFIGS[serviceId] ?? OTHER_SERVICE_CONFIGS[serviceId]
+  if (!base) return undefined
+  const override = RUNTIME_SERVICE_OVERRIDES[serviceId]
+  return override ? { ...base, ...override } : base
 }
 
 /** 构造服务实例；不支持的服务返回 null。 */
@@ -152,21 +185,8 @@ export const FREE_SERVICE_CONFIGS: Record<string, ServiceConfig> = {
     limit: 20,
     concurrencyLimit: 50,
     maxTextLengthPerRequest: 1800,
-    // ⚠️ **双语模式不走 HTML 形态**（2026-10-31 抓包更正）：
-    // 原版**双语**模式发给 Bing 的请求没有 html 标签，只有 `@0#` 占位符
-    // （真浏览器实测，python 文档站）：
-    //   "the operators @0# , @1# , @2# and @3# can be used …"
-    // 而**仅译文**模式仍走 HTML 形态（原版 `wc()` 的两个分支，
-    // `mK_2.js:18904`）：`dualEnableRichTranslate` 为 false → 双语走文本；
-    // 仅译文分支回落到 `enableRichTranslate` → 走 HTML。
-    // 内置配置里 bing 的 `enableRichTranslate: true` 是**默认配置**，
-    // 原版运行时用的是**服务端下发的服务配置**（ALIGNMENT E-002）。
     enableRichTranslate: true,
-    dualEnableRichTranslate: false,
-    // 占位符分隔符：原版运行时 Bing 的服务配置**没有**这个字段
-    // → 落到默认值 `["@", "#"]`（原版 `Se.js` 的 `om`、
-    // `mK_2.js` 的 `_o()`），token 形如 `@0#`。
-    placeholderDelimiters: ['@', '#'],
+    placeholderDelimiters: ['<code>', '</code>', 'b'],
     richTag: 'c',
   },
 }
@@ -256,7 +276,7 @@ export const FREE_ENGINE_FALLBACK_CHAIN: readonly string[] = ['google', 'bing']
  * background 侧再切一次（幂等）作为兜底。
  */
 export function getServiceBatchLimits(serviceId: string): BatchLimits {
-  const config = FREE_SERVICE_CONFIGS[serviceId] ?? OTHER_SERVICE_CONFIGS[serviceId]
+  const config = getServiceConfig(serviceId)
   if (!config) return DEFAULT_BATCH_LIMITS
   const service = createService(serviceId, config)
   if (!service) return DEFAULT_BATCH_LIMITS

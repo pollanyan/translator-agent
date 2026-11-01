@@ -17,6 +17,8 @@ import {
   translateWithFallback,
   getServiceBatchLimits,
   getServiceRichConfig,
+  getServiceConfig,
+  type ServiceConfig,
 } from './services/registry.ts'
 
 const store = new ConfigStore()
@@ -300,6 +302,13 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
       const chain = isSupportedService(message.payload.service)
         ? [message.payload.service]
         : FREE_ENGINE_FALLBACK_CHAIN
+      // 运行时服务配置（内置配置 + 运行时覆盖，见 registry 的
+      // `RUNTIME_SERVICE_OVERRIDES`）
+      const runtimeConfigs: Record<string, ServiceConfig> = {}
+      for (const id of chain) {
+        const config = getServiceConfig(id)
+        if (config) runtimeConfigs[id] = config
+      }
       const from = message.payload.from ?? settings.sourceLanguage
       const to = message.payload.to
       // 批次限额（DESIGN §2.7）：内容脚本已按同一限额切批，
@@ -312,7 +321,7 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
       let lastError: unknown
       for (const batch of batches) {
         try {
-          const outcome = await translateWithFallback(chain, FREE_SERVICE_CONFIGS, {
+          const outcome = await translateWithFallback(chain, runtimeConfigs, {
             text: batch,
             from,
             to,
