@@ -291,6 +291,31 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
       return
     }
     // 配对失败 → 退路：插入译文元素 + 清空原文（原版的 classic replacement）
+    //
+    // ⚠️ 诊断日志（D-018 取证用）：
+    // 配对失败会静默退路 → 页面上原文与译文并存 → 对比矩阵的
+    // 「仅译文模式措辞」指标被它主导。日志让采集器能离线统计失败模式。
+    // 前缀固定 `[imt-inplace]`，采集器把它写进结果目录的 console 文件。
+    console.log(
+      '[imt-inplace]',
+      JSON.stringify({
+        reason: result.reason,
+        sourceCount: sourceNodes.length,
+        targetCount: targetNodes.length,
+        paragraph: paragraph.text.slice(0, 160),
+        // 译文 HTML（原样，用于看标签有没有被还原）
+        translation: translation.slice(0, 300),
+        // 段落结构：部件类型 + 标签 + 文本片段
+        parts: paragraph.parts.map((part) =>
+          part.type === 'text'
+            ? `text:${JSON.stringify((part.node.nodeValue || '').slice(0, 40))}`
+            : `el:${part.element.tagName}:${JSON.stringify((part.element.textContent || '').slice(0, 40))}`,
+        ),
+        container: paragraph.container.tagName,
+        source: sourceNodes.map((node) => (node.nodeValue || '').slice(0, 80)),
+        target: targetNodes.map((node) => (node.nodeValue || '').slice(0, 80)),
+      }),
+    )
     const cleared: { node: Text; value: string }[] = []
     for (const node of sourceNodes) {
       const value = node.nodeValue || ''

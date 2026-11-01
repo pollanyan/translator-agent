@@ -13,6 +13,7 @@ import { PARAGRAPH_SEPARATOR } from '../../shared/constants.ts'
 import {
   BaseTranslationService,
   TranslationError,
+  withRequestTimeout,
   type ServiceConfig,
   type TranslateRequest,
   type TranslateResult,
@@ -70,6 +71,8 @@ export class GeminiTranslationService extends BaseTranslationService {
     }
 
     let response: Response
+    // 请求超时（原版 `qn.js:91-93` 的 `requestTimeout`）
+    const timeout = withRequestTimeout(signal, this.requestTimeout)
     try {
       response = await fetch(this.getEndpoint(), {
         method: 'POST',
@@ -78,7 +81,7 @@ export class GeminiTranslationService extends BaseTranslationService {
           ...(this.serviceConfig.headerConfigs ?? {}),
         },
         body: JSON.stringify(body),
-        signal,
+        signal: timeout.signal,
       })
     } catch (error) {
       if (signal?.aborted) {
@@ -87,7 +90,10 @@ export class GeminiTranslationService extends BaseTranslationService {
       throw new TranslationError('fetchError', `gemini NETWORK_ERROR: ${String(error)}`, {
         retryable: true,
       })
+    } finally {
+      timeout.dispose()
     }
+
 
     if (!response.ok) {
       throw new TranslationError('httpError', `gemini HTTP ${response.status}`, {

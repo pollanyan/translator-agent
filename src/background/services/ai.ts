@@ -15,6 +15,7 @@ import { PARAGRAPH_SEPARATOR } from '../../shared/constants.ts'
 import {
   BaseTranslationService,
   TranslationError,
+  withRequestTimeout,
   type ServiceConfig,
   type TranslateRequest,
   type TranslateResult,
@@ -132,12 +133,14 @@ export class AiTranslationService extends BaseTranslationService {
     }
 
     let response: Response
+    // 请求超时（原版 `qn.js:91-93` 的 `requestTimeout`）
+    const timeout = withRequestTimeout(signal, this.requestTimeout)
     try {
       response = await fetch(this.getEndpoint(), {
         method: 'POST',
         headers: this.buildHeaders(),
         body: JSON.stringify(this.buildBody(text, from, to)),
-        signal,
+        signal: timeout.signal,
       })
     } catch (error) {
       if (signal?.aborted) {
@@ -146,7 +149,10 @@ export class AiTranslationService extends BaseTranslationService {
       throw new TranslationError('fetchError', `AI 服务 NETWORK_ERROR: ${String(error)}`, {
         retryable: true,
       })
+    } finally {
+      timeout.dispose()
     }
+
 
     if (!response.ok) {
       throw new TranslationError('httpError', `AI 服务 HTTP ${response.status}`, {
@@ -216,12 +222,14 @@ export class ClaudeTranslationService extends AiTranslationService {
     }
 
     let response: Response
+    // 请求超时（原版 `qn.js:91-93` 的 `requestTimeout`）
+    const timeout = withRequestTimeout(signal, this.requestTimeout)
     try {
       response = await fetch(this.getEndpoint(), {
         method: 'POST',
         headers: this.buildHeaders(),
         body: JSON.stringify(this.buildBody(text, from, to)),
-        signal,
+        signal: timeout.signal,
       })
     } catch (error) {
       if (signal?.aborted) {
@@ -230,6 +238,8 @@ export class ClaudeTranslationService extends AiTranslationService {
       throw new TranslationError('fetchError', `claude NETWORK_ERROR: ${String(error)}`, {
         retryable: true,
       })
+    } finally {
+      timeout.dispose()
     }
 
     if (!response.ok) {

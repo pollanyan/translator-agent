@@ -18,6 +18,7 @@ import { parseGoogleResponse } from '../../shared/schema/translate-response.ts'
 import {
   BaseTranslationService,
   TranslationError,
+  withRequestTimeout,
   type ServiceConfig,
   type TranslateRequest,
   type TranslateResult,
@@ -96,12 +97,15 @@ export class GoogleTranslationService extends BaseTranslationService {
     }
 
     let response: Response
+    // 请求超时（原版 `qn.js:91-93` 的 `requestTimeout`）——
+    // 不设超时的话，引擎挂起会让 fetch 永不返回，整页翻译永久卡住。
+    const timeout = withRequestTimeout(signal, this.requestTimeout)
     try {
       response = await fetch(url, {
         method: 'POST',
         headers,
         body,
-        signal,
+        signal: timeout.signal,
       })
     } catch (error) {
       if (signal?.aborted) {
@@ -110,6 +114,8 @@ export class GoogleTranslationService extends BaseTranslationService {
       throw new TranslationError('fetchError', `google translate NETWORK_ERROR: ${String(error)}`, {
         retryable: true,
       })
+    } finally {
+      timeout.dispose()
     }
 
     if (!response.ok) {

@@ -125,7 +125,13 @@ async function runCombo(
       attach,
     })
     await mkdir(dirname(outPath), { recursive: true })
-    await writeFile(outPath, JSON.stringify(result, null, 2), 'utf8')
+    // console 日志不写进 JSON（体积大）→ 单独落盘
+    // （我们侧的 `[imt-inplace]` 诊断日志是 D-018 的取证材料）
+    const { consoleLines, ...payload } = result
+    await writeFile(outPath, JSON.stringify(payload, null, 2), 'utf8')
+    if (consoleLines?.length) {
+      await writeFile(outPath.replace(/\.json$/, '.console.log'), consoleLines.join('\n'), 'utf8')
+    }
     console.log(`  [${side}] 译文段落 ${result.paragraphs.length} · 可见块 ${result.visible.length}`)
   }
 }

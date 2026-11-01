@@ -14,6 +14,7 @@
 import {
   BaseTranslationService,
   TranslationError,
+  withRequestTimeout,
   type ServiceConfig,
   type TranslateRequest,
   type TranslateResult,
@@ -44,6 +45,8 @@ export class DeeplTranslationService extends BaseTranslationService {
     }
 
     let response: Response
+    // 请求超时（原版 `qn.js:91-93` 的 `requestTimeout`）
+    const timeout = withRequestTimeout(signal, this.requestTimeout)
     try {
       response = await fetch(this.apiUrl, {
         method: 'POST',
@@ -52,7 +55,7 @@ export class DeeplTranslationService extends BaseTranslationService {
           ...(this.serviceConfig.headerConfigs ?? {}),
         },
         body: JSON.stringify(body),
-        signal,
+        signal: timeout.signal,
       })
     } catch (error) {
       if (signal?.aborted) {
@@ -61,7 +64,10 @@ export class DeeplTranslationService extends BaseTranslationService {
       throw new TranslationError('fetchError', `deepl NETWORK_ERROR: ${String(error)}`, {
         retryable: true,
       })
+    } finally {
+      timeout.dispose()
     }
+
 
     if (!response.ok) {
       throw new TranslationError('httpError', `deepl HTTP ${response.status}`, {

@@ -16,6 +16,7 @@ import { toBingLang } from '../../shared/lang.ts'
 import {
   BaseTranslationService,
   TranslationError,
+  withRequestTimeout,
   type ServiceConfig,
   type TranslateRequest,
   type TranslateResult,
@@ -66,6 +67,9 @@ export class BingTranslationService extends BaseTranslationService {
     url.searchParams.set('isEnterpriseClient', 'false')
 
     let response: Response
+    // 请求超时（原版 `qn.js:91-93` 的 `requestTimeout`）——
+    // 不设超时的话，引擎挂起会让 fetch 永不返回，整页翻译永久卡住。
+    const timeout = withRequestTimeout(signal, this.requestTimeout)
     try {
       response = await fetch(url.toString(), {
         method: 'POST',
@@ -76,7 +80,7 @@ export class BingTranslationService extends BaseTranslationService {
         },
         body: JSON.stringify(text),
         credentials: 'omit',
-        signal,
+        signal: timeout.signal,
       })
     } catch (error) {
       if (signal?.aborted) {
@@ -85,6 +89,8 @@ export class BingTranslationService extends BaseTranslationService {
       throw new TranslationError('fetchError', `bing translate NETWORK_ERROR: ${String(error)}`, {
         retryable: true,
       })
+    } finally {
+      timeout.dispose()
     }
 
     if (!response.ok) {

@@ -94,6 +94,46 @@ export class TranslationError extends Error {
   }
 }
 
+/**
+ * 把**请求超时**与外部取消信号合成一个 signal。
+ *
+ * 证据：原版 `qn.js:91-93` —— 每个服务都有 `requestTimeout`
+ * （`BaseTranslationService.requestTimeout`，缺省 30 s），
+ * 原版用它给翻译请求设超时。
+ *
+ * ⚠️ **我们此前只读不用**：`requestTimeout` 的 getter 存在，但没接到 `fetch`
+ * → 引擎挂起（连接被中间层吃掉）时 `fetch` **永不返回**
+ * → 整页翻译**永久卡住**。
+ * 2026-11-01 实测：Chrome P4（en.wikipedia，仅译文×Bing）我们侧采集
+ * **卡住 > 30 分钟**，页面无任何译文、Chrome 空闲（0% CPU）——
+ * 典型症状：某个批次里的请求既不 resolve 也不 reject。
+ *
+ * 超时后 fetch 抛 `AbortError` → 上层按**可重试**处理（与网络错误同路径）。
+ */
+export function withRequestTimeout(
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+): { signal: AbortSignal; dispose: () => void } {
+  const controller = new AbortController()
+  const timer = setTimeout(() => {
+    controller.abort(new TranslationError('timeout', `请求超时（${timeoutMs} ms）`, { retryable: true }))
+  }, timeoutMs)
+  const onAbort = (): void => {
+    controller.abort(signal?.reason)
+  }
+  if (signal) {
+    if (signal.aborted) onAbort()
+    else signal.addEventListener('abort', onAbort, { once: true })
+  }
+  return {
+    signal: controller.signal,
+    dispose: () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+    },
+  }
+}
+
 /** 服务基类。 */
 export abstract class BaseTranslationService {
   readonly serviceConfig: ServiceConfig

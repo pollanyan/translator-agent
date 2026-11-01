@@ -80,6 +80,8 @@ export interface CollectResult {
   capturedAt: string
   paragraphs: CollectedParagraph[]
   visible: CollectedBlock[]
+  /** 页面 console 输出（诊断用，落盘到同名 `.console.log`）。 */
+  consoleLines?: string[]
 }
 
 /**
@@ -122,10 +124,21 @@ export const COLLECT_SCRIPT = `(() => {
   }
 
   const paragraphs = []
-  document.querySelectorAll(SEL_INNER).forEach((inner, index) => {
+  // ⚠️ **只取 wrapper 内部的 inner**（旧实现按 '.immersive-translate-target-inner'
+  // 全局取）——
+  // 仅译文模式 in-place 成功后，原版与我们都给**段落的公共祖先**加
+  // 'immersive-translate-target-inner' 类 + 'data-imt-translation-only="1"'
+  // （原版证据：recovery/deobfuscated/content_main/T.js:4286 的主题 CSS 选择器
+  //  '[data-imt-translation-only="1"].immersive-translate-target-inner.…'；
+  // 原版页面实测：<span data-imt-translation-only="1" class="immersive-translate-target-inner">捐</span>）。
+  // 那个元素**不是译文元素**，只是被标记的原文容器 ——
+  // 旧实现把它算成「译文段落」，两侧都被污染
+  // （实测 Chrome P4 仅译文：我们 802 条里 287 条是这种假元素）。
+  document.querySelectorAll(SEL_ANCHOR).forEach((anchor, index) => {
+    const inner = anchor.querySelector(SEL_INNER)
+    if (!inner) return
     const box = inner.closest(SEL_BOX)
-    const anchor = inner.closest(SEL_ANCHOR)
-    const container = anchor?.parentElement ?? null
+    const container = anchor.parentElement ?? null
     // 源文本：容器里除译文之外的内容（仅译文模式下原版已把译文写回原文，
     // 此时源文本为空）
     let sourceText = ''
@@ -271,6 +284,14 @@ async function configureOurs(
     },
     { translationService: engine, translationMode: mode, targetLanguage: 'zh-CN', translationPosition: 'after' },
   )
+  // **重启扩展**：unpacked 扩展的 service worker 与 content script
+  // 都**缓存着构建产物** —— 重新 `npm run build` 之后不重启，
+  // 浏览器里跑的还是旧代码（2026-11-01 实测踩到）。
+  // 重启后 SW 换新 → 调用方要排除旧 target 再取。
+  await worker.evaluate(() => {
+    setTimeout(() => chrome.runtime.reload(), 100)
+  })
+  await new Promise((resolve) => setTimeout(resolve, 3000))
 }
 
 /**
@@ -720,8 +741,21 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
 
     let worker = await serviceWorker(instance, extensionId)
 
-    if (side === 'ours') await configureOurs(worker, engine, mode)
-    else {
+    if (side === 'ours') {
+      // 扩展重启后 service worker 会换新 → 排除旧的 target 再取
+      const oldTargetId = targetIdOf(
+        instance
+          .targets()
+          .find(
+            (item) =>
+              item.type() === 'service_worker' &&
+              item.url().startsWith('chrome-extension://') &&
+              item.url().includes(extensionId),
+          ),
+      )
+      await configureOurs(worker, engine, mode)
+      worker = await serviceWorker(instance, extensionId, oldTargetId)
+    } else {
       // 扩展重启后 service worker 会换新 → 排除旧的 target 再取
       const oldTargetId = targetIdOf(
         instance
@@ -769,7 +803,12 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
 
     const page = await instance.newPage()
     let logged = 0
+    // console 全量收集 → 落盘（诊断用）。
+    // 我们侧的 content script 会打 `[imt-inplace]` 诊断日志
+    // （in-place 配对失败的证据，见 D-018）→ 离线统计失败模式。
+    const consoleLines: string[] = []
     page.on('console', (message) => {
+      consoleLines.push(message.text())
       if (logged++ > 25) return
       console.log('[page]', message.text().slice(0, 200))
     })
@@ -826,6 +865,7 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
       capturedAt: new Date().toISOString(),
       paragraphs: collected.paragraphs,
       visible: collected.visible,
+      consoleLines,
     }
   } finally {
     // 接管模式不能关用户的浏览器，只断开连接
@@ -841,6 +881,13 @@ export async function collectToFile(
 ): Promise<CollectResult> {
   const result = await collect(params)
   await mkdir(dirname(outPath), { recursive: true })
-  await writeFile(outPath, JSON.stringify(result, null, 2), 'utf8')
+  // console 日志不写进 JSON（体积大）→ 单独落盘
+  const { consoleLines, ...payload } = result
+  await writeFile(outPath, JSON.stringify(payload, null, 2), 'utf8')
+  // console 日志单独落盘（`.console.log`）——
+  // 我们侧的 `[imt-inplace]` 诊断日志是 D-018 的取证材料。
+  if (result.consoleLines?.length) {
+    await writeFile(outPath.replace(/\.json$/, '.console.log'), result.consoleLines.join('\n'), 'utf8')
+  }
   return result
 }

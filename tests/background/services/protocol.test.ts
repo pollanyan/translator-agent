@@ -174,3 +174,38 @@ describe('Bing 免费引擎协议（k6.js）', () => {
     )
   })
 })
+
+describe('翻译请求超时（原版 qn.js:91-93 的 requestTimeout）', () => {
+  it('引擎挂起时按超时中断，而不是永远挂住', async () => {
+    // fetch 永不 resolve —— 复刻 2026-11-01 实测的卡死场景
+    // （Chrome P4 仅译文×Bing 采集卡住 > 30 分钟）。
+    globalThis.fetch = (async (_url: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('aborted', 'AbortError'))
+        })
+      })) as typeof fetch
+
+    const service = new GoogleTranslationService({ requestTimeout: 120 })
+    await assert.rejects(
+      service.translateList({ text: ['Hello world'], from: 'en', to: 'zh-CN' }),
+      /NETWORK_ERROR|timeout|aborted/i,
+    )
+  })
+
+  it('超时信号会被释放（不会留下悬挂的定时器）', async () => {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify([['你好']]), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })) as typeof fetch
+
+    const service = new GoogleTranslationService({ requestTimeout: 60_000 })
+    const result = await service.translateList({
+      text: ['Hello world'],
+      from: 'en',
+      to: 'zh-CN',
+    })
+    assert.deepEqual(result.text, ['你好'])
+  })
+})

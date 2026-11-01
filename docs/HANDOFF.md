@@ -712,6 +712,15 @@ node tools/capture-original-network.mjs --side=ours --engine=bing --url="…"  #
   --user-data-dir=/tmp/chrome-matrix-profile \
   --no-first-run --no-default-browser-check &
 
+# 1b) Chrome 153 会弹「要允许远程调试吗？」（WebUI 气泡）→ 自动点「允许」
+tools/chrome-allow-remote-debugging.sh
+#    原理：气泡的初始焦点在「取消」→ Tab 移到「允许」→ Enter。
+#    ⚠️ 采集运行期间别跑（会抢焦点）。
+#    注：点过「允许」后 Chrome 会写 Local State 的
+#    devtools.remote_debugging.user-enabled=true（已是 true），
+#    但 153 **冷启动仍会再问** —— 这是 Chrome 的行为，不是不记住。
+#    该气泡**不影响 CDP 连接**（采集一直在跑），只是挡着页面右上角。
+
 # 2) 在这个 Chrome 里打开 chrome://extensions
 #    → 右上角开「开发者模式」→「加载已解压的扩展程序」，分别选：
 #      我们的：/home/yanbaoliang/work/translator-agent/dist
