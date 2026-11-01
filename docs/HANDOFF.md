@@ -590,29 +590,37 @@ npm run test:comparison -- --browser=edge --report           # 比对并追加�
 ## 4. 验证命令
 
 ```bash
-npm test                                                   # 216/216
+npm test                                                   # 221/221
 npm run typecheck && npm run typecheck:worker              # 类型门禁
 npm run verify:config                                      # 配置保真度（801 条规则）
 npm run build                                              # 产物
-MT_E2E=1 xvfb-run -a node --test --test-concurrency=2 "tests/e2e/*.test.ts"   # 2/2
+MT_E2E=1 xvfb-run -a node --test --test-concurrency=1 "tests/e2e/*.test.ts"   # 7/7
 npm run test:comparison:fixtures                          # 夹具断言 9/9
-npm run test:comparison -- --browser=edge --page=P2 --combo=C2             # 单组对比
 npm run security:scan                                     # semgrep（零告警）
 
+# 对比矩阵（两侧必须同轮采完再比）
+npm run test:comparison -- --browser=edge --side=ours      # 我们侧
+npm run test:comparison -- --browser=edge --side=original  # 原版侧（1.34.4，约 40 分钟）
+npm run test:comparison -- --browser=edge --report          # 比对并**重写**报告
+
 # 抓包（对比黄金样本的来源）：把原版/我方的真实请求体录下来
-node tools/capture-original-network.mjs --side=original --engine=google \
-  --url="https://gpe.wikipedia.org/wiki/Wikipedia"        # → tests/comparison/results/network/original-google.json
-node tools/capture-original-network.mjs --side=ours --engine=google --url="…"  # → ours-google.json
+node tools/capture-original-network.mjs --side=original --engine=bing \
+  --url="https://docs.python.org/3/tutorial/introduction.html"  # → tests/comparison/results/network/original-bing.json
+node tools/capture-original-network.mjs --side=ours --engine=bing --url="…"  # → ours-bing.json
 ```
 
 > **e2e 必须限并发**：每个用例都开一个真浏览器，机器内存 15G 会被吃光。
 
 > **抓包黄金样本是最快的回归手段**：改完富文本/规则相关的逻辑后，
 > 跑上面的两条命令，再逐字符比对两边的请求体
-> （P2 维基：两侧的 HTML 形态应**同形**；python 文档站：抽样段落的请求体
-> 应**逐字符相同**，如 `the operators <code id=0><span id=1>+</span></code>…`）。
+> （python 文档站：Bing 两侧应**同为 HTML 形态**且逐条可比 ——
+> 原版 `<c0><c1>%3E%3E%3E</c1></c0>` ／ 我们 `<c0><c1>%3E%3E%3E</c1></c0>`）。
 > ⚠️ 抓包工具的请求体上限已从 4000 提到 40000 —— 否则大请求被截断，没法逐条比对。
 > 比对比矩阵快得多，也不受页面不稳定影响。
+>
+> ⚠️ **抓「原版」侧时确认流量里有原版自己的域名**
+> （`config.immersivetranslate.com` / `ai.immersivetranslate.com` 等），
+> ours 侧没有 —— 侧别标错会得出全盘皆错的结论（见 §5.3 的坑）。
 
 ---
 
