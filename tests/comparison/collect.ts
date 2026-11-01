@@ -151,8 +151,9 @@ export const COLLECT_SCRIPT = `(() => {
   })
 
   return {
-    mode: document.documentElement.getAttribute('imt-state'),
-    position: document.documentElement.getAttribute('imt-trans-position'),
+    // 导航途中文档可能还没建好 → documentElement 为 null →  ?. 兜底
+    mode: document.documentElement?.getAttribute('imt-state') ?? '',
+    position: document.documentElement?.getAttribute('imt-trans-position') ?? '',
     paragraphs,
     visible,
   }
