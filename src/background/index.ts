@@ -18,8 +18,8 @@ import {
   getServiceBatchLimits,
   getServiceRichConfig,
   getServiceConfig,
-  type ServiceConfig,
 } from './services/registry.ts'
+import type { ServiceConfig } from './services/base.ts'
 
 const store = new ConfigStore()
 
@@ -302,12 +302,12 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
       const chain = isSupportedService(message.payload.service)
         ? [message.payload.service]
         : FREE_ENGINE_FALLBACK_CHAIN
-      // 运行时服务配置（内置配置 + 运行时覆盖，见 registry 的
-      // `RUNTIME_SERVICE_OVERRIDES`）
-      const runtimeConfigs: Record<string, ServiceConfig> = {}
+      // 服务配置（内置配置；服务端的**服务定义**与内置逐字段相同，
+      // 差异只在站点规则 —— 见 registry 的 `getServiceConfig` 注释）
+      const serviceConfigs: Record<string, ServiceConfig> = {}
       for (const id of chain) {
         const config = getServiceConfig(id)
-        if (config) runtimeConfigs[id] = config
+        if (config) serviceConfigs[id] = config
       }
       const from = message.payload.from ?? settings.sourceLanguage
       const to = message.payload.to
@@ -321,7 +321,7 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
       let lastError: unknown
       for (const batch of batches) {
         try {
-          const outcome = await translateWithFallback(chain, runtimeConfigs, {
+          const outcome = await translateWithFallback(chain, serviceConfigs, {
             text: batch,
             from,
             to,

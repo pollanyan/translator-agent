@@ -531,6 +531,12 @@ return { text: result.map(c => c.translations[0].text), from, to }
 | OpenAI | `["{", "}"]` | 同 Google |
 | Claude | `["{{", "}}", "code"]` | 同 DeepL |
 
+> **服务端运行时配置与内置配置的服务定义部分逐字段相同**
+> （2026-11-01 实拉 `https://config.immersivetranslate.com/default_config.json` 比对：
+> google / bing / deepl / openai / claude / gemini 六个服务全字段一致）。
+> 差异只在**站点规则**（803 vs 内置 801 条）→ ALIGNMENT E-002 不涉及请求形态。
+> ⇒ 直接用上表的**内置配置**即可，不要另设「运行时覆盖」。
+
 - **多段落分隔符固定为 `%%`**（SPEC §4.4，与原版一致）
 - `formatAndTranslateList()` 用 `delimiters` 判定哪些句子「无需翻译」
   （判定函数 `Zd`，参数：`text` / `delimiters` / `minTextCount` / `minWordCount: 1` / `noTranslateRegexp`），

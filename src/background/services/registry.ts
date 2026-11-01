@@ -118,36 +118,25 @@ export function getServiceRichConfig(
 }
 
 /**
- * **运行时**服务配置与内置配置的差异。
+ * 取服务配置（内置配置）。
  *
- * 原版的「内置配置」（`default_config.json`）与服务端**运行时下发**的配置
- * 并不一致（ALIGNMENT E-002）。我们只能照抄内置配置（配置保真度校验要求），
- * 但**运行时行为**要跟原版实测的一致 —— 差异记在这里。
+ * **为什么不用「服务端运行时配置」**（ALIGNMENT E-002）：
+ * 原版启动时会拉 `https://config.immersivetranslate.com/default_config.json`
+ * 覆盖内置配置，但**服务定义部分与我们内置的逐字段相同**
+ * （2026-11-01 实拉比对：google / bing / deepl / openai / claude / gemini
+ * 六个服务全字段一致；只有 `qwen-pro` 一项不同，我们不实现它）。
+ * 真正不同的是**站点规则**（服务端 803 条 vs 内置 801 条，285 条有差异），
+ * 那是 E-002 登记的外部差异。
  *
- * **Bing**（证据：2026-10-31 真浏览器抓包，python 文档站）：
- * - 原版**双语**模式发给 Bing 的请求没有 html 标签，只有 `@N#` 占位符
- *   （`the operators @0# , @1# , @2# and @3# can be used …`）；
- * - 原版**仅译文**模式仍走 HTML 形态（原版 `wc()` 的两个分支，
- *   `mK_2.js:18904`：`dualEnableRichTranslate` 为 false → 双语走文本，
- *   仅译文分支回落到 `enableRichTranslate` → 走 HTML）；
- * - 占位符分隔符：运行时 Bing 的服务配置**没有**这个字段
- *   → 落到默认值 `["@", "#"]`（原版 `Se.js` 的 `om`、`mK_2.js` 的 `_o()`）。
- *
- * 登记见 ALIGNMENT-ORIGINAL D-020。
+ * ⚠️ **不要**据 2026-10-31 的一次抓包给 Bing 加 `dualEnableRichTranslate: false`
+ * 或把 `placeholderDelimiters` 改成 `["@", "#"]` ——
+ * 那次抓包**把 ours 侧的请求当成了原版的**（ALIGNMENT D-020 已撤回）。
+ * 原版实抓（2026-11-01 08:27，同轮 ours 对照）证据：
+ * - 原版双语模式发的是 **HTML 形态**：`<c0><c1>+</c1></c0>`；
+ * - 文本形态 + `@N#` 占位符是**我们**（曾被误标为原版）的形态。
  */
-export const RUNTIME_SERVICE_OVERRIDES: Record<string, Partial<ServiceConfig>> = {
-  bing: {
-    placeholderDelimiters: ['@', '#'],
-    dualEnableRichTranslate: false,
-  },
-}
-
-/** 取服务配置（内置配置 + 运行时覆盖）。 */
 export function getServiceConfig(serviceId: string): ServiceConfig | undefined {
-  const base = FREE_SERVICE_CONFIGS[serviceId] ?? OTHER_SERVICE_CONFIGS[serviceId]
-  if (!base) return undefined
-  const override = RUNTIME_SERVICE_OVERRIDES[serviceId]
-  return override ? { ...base, ...override } : base
+  return FREE_SERVICE_CONFIGS[serviceId] ?? OTHER_SERVICE_CONFIGS[serviceId]
 }
 
 /** 构造服务实例；不支持的服务返回 null。 */

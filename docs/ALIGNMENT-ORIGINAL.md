@@ -292,6 +292,13 @@
   需要按「正文区域」而不是整页来看这两个指标。
 - **处理**：已在本节登记；若要消除该错位，需取原版服务端下发的规则版本
   （当前离线环境不可得）。
+- **范围界定（2026-11-01 实拉服务端配置补正）**：
+  服务端 `default_config.json` 与内置配置的差异**只在站点规则**
+  （803 条 vs 内置 801 条，285 条有差异）；
+  **服务定义部分逐字段相同** —— google / bing / deepl / openai / claude / gemini
+  六个服务的全字段一致（只有 `qwen-pro` 一项不同，本项目不实现）。
+  ⇒ E-002 **不涉及**服务请求形态（HTML/文本、占位符形态）；
+  早前据此得出的 D-020（Bing 双语走文本形态）已撤回。
 
 ### E-001 原版默认模型清单含厂商已弃用模型
 
@@ -616,24 +623,38 @@
   `src/shared/schema/site-rules.ts`（消费清单）、
   `src/content/index.ts`（扫描根）
 
-### D-020 Bing 的**双语模式**走文本形态（内置配置与运行时不一致，E-002）
+### ~~D-020~~ Bing 的**双语模式**走文本形态 —— **已撤回（结论错误）**
 
-- **实测证据**（2026-10-31 真浏览器抓包，python 文档站，Bing 端点）：
-  | | 请求体形态 |
-  |---|---|
-  | 原版 | **文本形态 + `@N#` 占位符**：`the operators @0# , @1# , @2# and @3# can be used …`（10 条请求**全部**无 html 标签） |
-  | 我们（改前） | **HTML 形态 + `<c0>` 标签**：`<c0><c1>%3E%3E%3E</c1></c0>` |
-- **原版代码依据**：占位符分隔符取 `_o(serviceConfig)`
-  （`mK_2.js:10823`）—— 运行时 Bing 的服务配置**没有** `placeholderDelimiters`
-  → 落到默认值 `["@", "#"]`（`Se.js` 的 `om`）→ token 形如 `@0#`；
-  而**内置**配置里 bing 的 `placeholderDelimiters` 是 `["<code>", "</code>", "b"]`
-  → 我们照搬内置配置 → token 形态不同。
-- **形态判定**（原版 `wc()`，`mK_2.js:18904`）：`dualEnableRichTranslate` 为 false
-  → 双语模式走文本形态；仅译文分支回落到 `enableRichTranslate` → 走 HTML 形态。
-- **改动**（`src/background/services/registry.ts`）：bing 的
-  `placeholderDelimiters` → `['@', '#']`、`dualEnableRichTranslate: false`。
-- **效果**：双语×Bing 的措辞差异 P1 **38.3% → 18.8%**、P4 **50.2% → 37.0%**
-  （单次重采有 ±8% 噪声，取多次观察）。
+- **原结论（错）**：2026-10-31 抓包「原版」侧的 Bing 请求体是
+  **文本形态 + `@N#` 占位符**（`the operators @0# , @1# , @2# and @3# can be used …`），
+  据此把 bing 改成 `placeholderDelimiters: ['@','#']` + `dualEnableRichTranslate: false`
+  （commit `9bb5f23`）。
+- **撤回原因（2026-11-01 实测推翻）**：
+  1. **抓包侧别标错**：那句 `@0# , @1# , @2# and @3#` 出自**我们自己的**请求，
+     不是原版的。原版同一段落发的是 **HTML 形态**：
+     `the operators <c0><c1>+</c1></c0>, <c2><c3>-</c3></c2>, …`。
+     2026-11-01 08:27 同轮重采（同一构建、同一页面、两侧同时抓）证实：
+     原版 = HTML 形态 `<c0><c1>%3E%3E%3E</c1></c0>`，我们（改后）= 文本形态 `@N#`
+     —— **改成了偏离原版**。
+  2. **前提不成立**：实拉服务端配置
+     `https://config.immersivetranslate.com/default_config.json`，
+     `translationServices.bing` 与**内置配置逐字段相同**：
+     `placeholderDelimiters: ["<code>","</code>","b"]`、`enableRichTranslate: true`、
+     `richTag: "c"`，且**没有** `dualEnableRichTranslate` 字段。
+     六个服务（google/bing/deepl/openai/claude/gemini）**全部**与服务端一致。
+  3. **原版代码依据支持 HTML 形态**：按 `wc()`（`mK_2.js:18904`），
+     双语模式命中 `o.dualEnableRichTranslate == null` 分支 →
+     返回 `o.enableRichTranslate && a` → **true** → 走 HTML 形态。
+- **处置**：已回滚（移除 `RUNTIME_SERVICE_OVERRIDES`，
+  `getServiceConfig()` 回到纯内置配置）；bing 的 `placeholderDelimiters` 保持
+  `['<code>','</code>','b']`、`richTag: 'c'`、`enableRichTranslate: true`、
+  **无** `dualEnableRichTranslate`。
+- **回滚后验证**（2026-11-01，python 文档站，Bing 端点）：
+  我们与原版**同为 HTML 形态**，请求体形态逐条可比
+  （原版 `<c0><c1>%3E%3E%3E</c1></c0>` ／ 我们 `<c0><c1>%3E%3E%3E</c1></c0>`）。
+- **遗留的外部差异（E-002 仍然成立，但只针对规则）**：
+  服务端下发的是**站点规则**（803 条 vs 内置 801 条，285 条有差异），
+  服务定义部分完全一致。见 E-002。
 
 ### D-018 仅译文模式的 in-place 成功率仍低于原版（**未对齐**）
 

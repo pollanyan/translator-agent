@@ -3,6 +3,41 @@
 本项目的版本号从 `0.0.1` 起**只递增修订号**（SPEC §5.1）——
 每一轮复刻/修复对应一个 patch 版本。
 
+## 0.0.3 — 2026-11-01（第六轮）
+
+**撤回 D-020（Bing 双语走文本形态）** —— 上一版（0.0.2 之后）的 `9bb5f23`
+把 Bing 改成「文本形态 + `@N#` 占位符」，那是**误判**：抓包时把
+**我们自己的**请求当成了原版的。
+
+### 撤回
+
+- **D-020**（Bing 双语模式走文本形态）→ **已撤回**。
+  - 实拉服务端配置 `https://config.immersivetranslate.com/default_config.json`：
+    `translationServices.bing` 与**内置配置逐字段相同**
+    （`placeholderDelimiters: ["<code>","</code>","b"]`、`enableRichTranslate: true`、
+    `richTag: "c"`，**无** `dualEnableRichTranslate`）。
+    六个服务（google/bing/deepl/openai/claude/gemini）全部一致。
+  - 按原版 `wc()`（`mK_2.js:18904`）：双语模式命中
+    `o.dualEnableRichTranslate == null` → 返回 `o.enableRichTranslate && a`
+    → **HTML 形态**。
+  - 2026-11-01 08:27 同轮重采（同一构建、同一页面、两侧同时抓）：
+    原版请求体 = `<c0><c1>%3E%3E%3E</c1></c0>`（HTML 形态），
+    我们改后 = `the operators @0# , @1#`（文本形态）→ **偏离了原版**。
+  - 回滚：移除 `RUNTIME_SERVICE_OVERRIDES`；`getServiceConfig()` 回到纯内置配置。
+- **E-002 范围收窄**：服务端与内置的差异**只在站点规则**
+  （803 条 vs 内置 801 条，285 条有差异），**不在服务定义** → 不涉及请求形态。
+
+### 修复
+
+- **HEAD 的类型错误**：`src/background/index.ts` 从 `registry.ts` 导入
+  `ServiceConfig`（那里没有再导出）→ `npm run typecheck:worker` 失败。
+  改为从 `services/base.ts` 导入。
+
+### 工具
+
+- `tools/capture-original-network.mjs`：原版重启后仍等 45s 让服务端配置到达
+  （等的是**站点规则**，不是服务定义 —— 注释已更正）。
+
 ## 0.0.2 — 2026-10-31（第五轮）
 
 **对比矩阵换页 + 四个复刻缺陷修复**（详见 `docs/HANDOFF.md` §2.0.5~§2.0.7、

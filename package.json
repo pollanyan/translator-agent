@@ -1,6 +1,6 @@
 {
   "name": "translator-agent",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "private": true,
   "type": "module",
   "description": "双语沉浸式网页翻译扩展（基于对 Immersive Translate v1.34.3 的逆向行为分析重实现）",

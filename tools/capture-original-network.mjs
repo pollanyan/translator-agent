@@ -217,11 +217,14 @@ async function main() {
       await evalInWorker(() => {
         setTimeout(() => chrome.runtime.reload(), 100)
       })
-      // ⚠️ **必须等原版的「服务端配置」到达**（E-002）：
-      // 原版 service worker 启动后会拉取服务端的规则与服务配置；
-      // 刚重启时用的是**内置配置**（Bing → HTML 形态 + `<cN>` 标签），
-      // 配置到达后变成**文本形态 + `@N#` 占位符** —— 两种形态的请求体完全不同。
-      // 等久一点再触发翻译，抓到的才是矩阵里对比用的形态。
+      // ⚠️ **等原版的「服务端配置」到达**（E-002）：
+      // 原版 service worker 启动后会拉 `https://config.immersivetranslate.com/default_config.json`，
+      // 用服务端的**站点规则**覆盖内置规则（服务端 803 条 vs 内置 801 条，285 条有差异）——
+      // 规则决定**哪些元素被翻译**，不决定请求形态。
+      // 等配置到达再触发翻译，抓到的才是原版的真实稳态行为。
+      //
+      // ⚠️ 2026-11-01 实测更正：**服务定义**（google/bing/deepl/openai/claude/gemini）
+      // 服务端与内置**逐字段相同**，重启前后请求形态不变（Bing 始终 HTML 形态 + `<cN>` 标签）。
       await new Promise((resolve) => setTimeout(resolve, 45_000))
     } else {
       await evalInWorker(async (engine) => {

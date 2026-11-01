@@ -10,7 +10,7 @@
 ```
 仓库    /home/yanbaoliang/work/translator-agent
 分支    main（未 push）
-版本    0.0.2（SPEC §5.1：只递增 patch；CHANGELOG.md）
+版本    0.0.3（SPEC §5.1：只递增 patch；CHANGELOG.md）
 基线    Immersive Translate v1.34.4（原插件自动升级，已重基线）
 ```
 
@@ -18,23 +18,32 @@
 
 | 检查 | 结果 |
 |---|---|
-| `npm test` | **221 / 221**（本轮 +5：F-005 / F-006 的回归用例） |
+| `npm test` | **221 / 221** |
 | Chrome 153 接管模式 | ✅ 已修（HTTP 发现端点 404 / SW 休眠 / 翻译发到旧标签页），见 §5.1 |
-| `npm run typecheck` + `typecheck:worker` | ✅ |
+| `npm run typecheck` + `typecheck:worker` | ✅（HEAD 上 `typecheck:worker` 是失败的，本轮修好，见 §2.0.8） |
 | `npm run verify:config` | ✅（801 条规则） |
 | `npm run build` | ✅ |
 | e2e（真浏览器，`MT_E2E=1 xvfb-run -a node --test --test-concurrency=1 "tests/e2e/*.test.ts"`） | **7 / 7** |
 | 夹具断言 `npm run test:comparison:fixtures` | **9 / 9** |
 | `npm run security:scan`（semgrep） | **0 findings** |
-| 对比矩阵（Edge，16 组） | 2026-10-31 **换页 + 修四个缺陷后重采**：达标 2 组（P2-C1 措辞 4.1%、P3-C3 措辞 1.1%），落点 ≤1.7%、回声 0，见 §3.1 |
+| 对比矩阵（Edge，16 组） | 见 §3.1（**本轮重采 Bing 四组**；原版侧数据仍是 2026-10-30 采的） |
 | 抓包请求体逐字符比对 | python 文档站（google）：抽样段落**逐字符相同**（`the operators <code id=0><span id=1>+</span></code>…`）；P2 维基：两侧的 HTML 形态**同形**（`<span><span>…</span></span><span>&nbsp;</span><span id=3><a id=4>{0}</a></span>`），见 §2.0.6 |
+| **Bing 两侧形态一致** | ✅ 2026-11-01 同轮重采：原版 `<c0><c1>%3E%3E%3E</c1></c0>` ／ 我们 `<c0><c1>%3E%3E%3E</c1></c0>`（**都是 HTML 形态**，见 §2.0.8） |
 | 抓包工具的请求体上限 | 从 4000 提到 **40000** 字符（原来大请求被截断 → 没法逐条比对） |
 
-### 本轮提交（2026-10-31）
+### 本轮提交（2026-11-01）
+
+| 提交 | 内容 |
+|---|---|
+| （本轮） | **撤回 D-020**（Bing 双语走文本形态 → 结论错误，实为 HTML 形态）+ 修 `typecheck:worker` + 采集器 null body 崩溃 + 文档更正（§2.0.8） |
+
+### 上一轮（2026-10-31）
 
 | 提交 | 内容 |
 |---|---|
 | `90e92d8` | **四个复刻缺陷**（F-005 `M9()` 排除项优先级 / F-006 in-place 源节点口径 / F-007 采集器快捷键判据 / F-008 零面积容器不译）+ 对比矩阵换页 + D-018 / D-019 登记 |
+| `f76631d` `78443d1` `dbba20e` | Chrome 153 接管模式三处修复 + 采集器取窗口内最新标签页 + 错误信息可读 |
+| `8c62f24` `9bb5f23` | ⚠️ **D-020（Bing 双语走文本形态）—— 本轮已撤回**，见 §2.0.8 |
 
 ### 上一轮 11 个提交（2026-10-30）
 
@@ -388,6 +397,49 @@ code.claude.com 有 cookie 弹窗与动态导航、developer.chrome.google.cn �
   我们只有近似启发式 —— 实测在 MDN 上**少译 40 段** → 宁可整页扫描
   （多译 17.8% = 页脚）也不冒漏译的风险。F-004 仍是前置。
 
+### 2.0.8 撤回 D-020：Bing 的双语模式**本来就是 HTML 形态**（2026-11-01 · 本轮重点）
+
+上一轮（`8c62f24` / `9bb5f23`）登记的 **D-020** 说「原版 Bing 双语模式走
+**文本形态 + `@N#` 占位符**」，据此改了服务配置。**本轮实测推翻**。
+
+**证据三条**：
+
+1. **抓包侧别标错**（根因）——那句 `the operators @0# , @1# , @2# and @3# can be used …`
+   出自**我们自己的**请求，不是原版的。
+   2026-11-01 08:27 **同轮、同页面、两侧同时抓**：
+   | | 请求体 |
+   |---|---|
+   | 原版 | **HTML 形态**：`<c0><c1>%3E%3E%3E</c1></c0>` |
+   | 我们（改后） | **文本形态**：`the operators @0# , @1# , @2# and @3# can be used …` |
+
+   → 改成了**偏离原版**。
+
+2. **前提不成立** —— 实拉服务端配置
+   `https://config.immersivetranslate.com/default_config.json`：
+   `translationServices.bing` 与**内置配置逐字段相同**
+   （`placeholderDelimiters: ["<code>","</code>","b"]`、`enableRichTranslate: true`、
+   `richTag: "c"`，**没有** `dualEnableRichTranslate`）。
+   六个服务（google/bing/deepl/openai/claude/gemini）**全部**与服务端一致。
+
+3. **原版代码支持 HTML 形态** —— 按 `wc()`（`mK_2.js:18904`），双语模式命中
+   `o.dualEnableRichTranslate == null` 分支 → 返回 `o.enableRichTranslate && a`
+   → **true** → 走 HTML 形态。
+
+**处置**：
+- 移除 `RUNTIME_SERVICE_OVERRIDES`；`getServiceConfig()` 回到纯内置配置；
+- bing 保持 `placeholderDelimiters: ['<code>','</code>','b']`、`richTag: 'c'`、
+  `enableRichTranslate: true`、**无** `dualEnableRichTranslate`；
+- `docs/ALIGNMENT-ORIGINAL.md` D-020 标为**已撤回**，E-002 补上「范围仅限站点规则」；
+- `docs/DESIGN.md` §4.4 补上「服务端服务定义与内置逐字段相同」的实测结论。
+
+**回滚后验证**（2026-11-01，python 文档站，Bing 端点，两侧同轮）：
+我们与原版**同为 HTML 形态**，请求体形态逐条可比
+（原版 `<c0><c1>%3E%3E%3E</c1></c0>` ／ 我们 `<c0><c1>%3E%3E%3E</c1></c0>`）。
+
+**顺带修掉**：HEAD 上 `npm run typecheck:worker` 是**失败**的 ——
+`src/background/index.ts` 从 `registry.ts` 导入 `ServiceConfig`（那里没再导出），
+改为从 `services/base.ts` 导入。
+
 ### 2.1 四个功能缺口（DESIGN §15 剩余项）
 
 | 项 | 实现 | 证据 |
@@ -688,6 +740,8 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 | 换页后旧结果不作数 | 结果文件名只带页面编号（P1-C1.ours.json），**不带 URL** → 换 URL 后必须把旧文件挪走，否则会拿旧数据当新页面的结果。本轮挪到 `results/edge-stale-2026-10-30/` |
 | 选页要先量稳定性 | `tools/probe-page-stability.mjs` 开多个独立会话比 Jaccard；「肉眼看着稳定」的页面（GitHub、文档站）其实每次会话都不一样 |
 | 别把「引擎的上下文敏感性」当成 bug | 同一句在不同批次里引擎选词不同（`对应` vs `需要`）→ 先用**抓包黄金样本**逐字符比对请求体（能对上就不是我们的锅） |
+| **抓包侧别标错 = 全盘皆错** | 2026-11-01 撤回 D-020 的教训：一次抓包把**我们自己的**请求当成了原版的（`@N#` 文本形态是我们改出来的，不是原版的），据此改了服务配置 → 反而偏离原版。<br>⇒ 每次对比**两侧同轮同页面**采，抓完立刻逐条比对请求体形态；<br>⇒ 抓「原版」侧时确认 service worker 的流量里有原版自己的域名（`config.immersivetranslate.com` 等），ours 侧没有 |
+| **别把服务端配置想当然当成与内置不同** | 实拉 `https://config.immersivetranslate.com/default_config.json`（2026-11-01）：**服务定义**与内置**逐字段相同**（google/bing/deepl/openai/claude/gemini 六个）；差异只在**站点规则**（803 vs 801 条）。E-002 的范围仅限规则，不涉及请求形态 |
 
 ---
 

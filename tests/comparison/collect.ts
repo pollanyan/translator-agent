@@ -201,6 +201,13 @@ async function scrollThrough(page: Page): Promise<void> {
   // 延迟慢，否则采到的原版译文只有首屏那些。
   await page.evaluate(async () => {
     const step = window.innerHeight
+    // ⚠️ `document.body` 可能为 null（导航刚完成、body 还没建好）——
+    // 直接读 `scrollHeight` 会抛 `Cannot read properties of null`，
+    // 整组采集就废了。等 body 出现再读。
+    for (let i = 0; i < 40 && !document.body; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    if (!document.body) return
     const height = document.body.scrollHeight
     for (let y = 0; y < height; y += step) {
       window.scrollTo(0, y)

@@ -12,7 +12,7 @@
  *   docs/COMPARISON-REPORT.md（追加一节）
  */
 
-import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -173,11 +173,23 @@ async function compareCombo(
   return row
 }
 
-/** 生成报告（追加一节）。 */
+/**
+ * 生成报告。
+ *
+ * ⚠️ **重写整个文件**，不追加 —— 旧实现每跑一组就追加一节，
+ * 跑几十次后文件里全是碎片（几十节、每节 1～16 行），没法读。
+ * 现在只保留**最后一次运行的矩阵**。
+ */
 async function writeReport(rows: ReportRow[], browser: string): Promise<void> {
   const stamp = new Date().toISOString().slice(0, 10)
   const lines: string[] = []
-  lines.push(`\n## ${stamp} · ${browser}`)
+  lines.push('# 对比测试报告')
+  lines.push('')
+  lines.push('> 由 `npm run test:comparison -- --browser=edge --report` 生成。')
+  lines.push('> **只保留最后一次运行的矩阵**（重写而非追加）。')
+  lines.push('> 完整口径见 `docs/COMPARISON.md`。')
+  lines.push('')
+  lines.push(`## ${stamp} · ${browser}`)
   lines.push('')
   lines.push('| 页面 | 组合 | 漏译 | 多译 | 落点 | 回声 | 措辞 | 判定 |')
   lines.push('|---|---|---|---|---|---|---|---|')
@@ -187,8 +199,8 @@ async function writeReport(rows: ReportRow[], browser: string): Promise<void> {
     )
   }
   lines.push('')
-  await appendFile(reportPath, lines.join('\n'), 'utf8')
-  console.log(`\n报告已追加：${reportPath}`)
+  await writeFile(reportPath, lines.join('\n'), 'utf8')
+  console.log(`\n报告已写入：${reportPath}`)
 }
 
 async function main(): Promise<void> {
