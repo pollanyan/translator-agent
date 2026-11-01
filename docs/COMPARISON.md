@@ -212,7 +212,8 @@ for each 采集结果对:
 
 ## 5. 报告格式
 
-`docs/COMPARISON-REPORT.md`（每次运行追加一节）：
+`docs/COMPARISON-REPORT.md`（**每次运行重写整个文件**，只保留最后一次矩阵 ——
+旧实现每组追加一节，跑几十次后全是碎片，没法读）：
 
 ```markdown
 ## 2026-10-25 · Edge 155.0.4283.62
@@ -311,7 +312,7 @@ npm run test:comparison -- --report
 ```
 
 **CI 策略**：夹具页断言进 CI（离线可跑）；真实网址对比**手动触发**
-（依赖外网与原插件安装状态），结果追加到 `docs/COMPARISON-REPORT.md`。
+（依赖外网与原插件安装状态），结果写入 `docs/COMPARISON-REPORT.md`。
 
 ---
 
@@ -323,8 +324,8 @@ npm run test:comparison -- --report
 | 比对脚本 `tests/comparison/compare.ts` | ✅ 已实现（含单元测试 `compare.test.ts`） |
 | 执行入口 `tests/comparison/run.ts` | ✅ 已实现（`npm run test:comparison`） |
 | 夹具页 `tests/comparison/fixtures/` | ✅ `article.html` / `edge-cases.html` / `rich.html` 已有；黄金样本 `expected.json` 已从原插件实采；断言见 `tests/comparison/fixtures.test.ts`（`npm run test:comparison:fixtures`，9 条全绿） |
-| 报告生成 | ✅ 已实现（追加 `docs/COMPARISON-REPORT.md`） |
-| 16 组 × 2 浏览器实采 | 🟡 Edge 侧 16 组已跑通（2026-10-30 换页后重采）；Chrome 侧待跑（需人工加载扩展，见 HANDOFF §5.1） |
+| 报告生成 | ✅ 已实现（**重写** `docs/COMPARISON-REPORT.md`，只留最后一次矩阵） |
+| 16 组 × 2 浏览器实采 | 🟡 Edge 侧 16 组已跑通（2026-11-01 两侧同轮重采）；Chrome 侧待跑（需人工加载扩展，见 HANDOFF §5.1） |
 
 > **读数提醒**：原版运行时用的是**服务端下发的站点规则**，本项目用的是
 > **内置规则**（ALIGNMENT-ORIGINAL §2.1 E-002）。页头页脚密集的页面上，
