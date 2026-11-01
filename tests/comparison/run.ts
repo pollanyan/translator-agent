@@ -223,7 +223,14 @@ async function main(): Promise<void> {
         const row = await compareCombo(args.browser, page, combo)
         if (row) rows.push(row)
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
+        // puppeteer 的错误对象常带 `message` 字段但不是 Error 实例 →
+        // 直接 String(error) 会得到 "[object Object]"。
+        const message =
+          error instanceof Error
+            ? error.message
+            : typeof error === 'object' && error !== null && 'message' in error
+              ? String((error as { message?: unknown }).message)
+              : String(error)
         console.error(`[compare] ${page.id}/${combo.id} 失败：${message}`)
         failures.push(`${page.id}/${combo.id}：${message}`)
       }

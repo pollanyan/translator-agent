@@ -682,7 +682,13 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
             .catch(() => false),
           new Promise((resolve) => setTimeout(() => resolve(false), 5000)),
         ])
-        if (ours) await stale.close().catch(() => undefined)
+        if (ours) {
+          // 关残留页也要有上限（页面卡住时 close 会等到 protocolTimeout）
+          await Promise.race([
+            stale.close().catch(() => undefined),
+            new Promise((resolve) => setTimeout(resolve, 5000)),
+          ])
+        }
       }
     }
 
@@ -704,9 +710,19 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     let tabId: number | undefined
     if (side === 'ours') {
       const tabs = await worker.evaluate(async () =>
-        (await chrome.tabs.query({})).map((tab) => ({ id: tab.id, url: tab.url })),
+        (await chrome.tabs.query({})).map((tab) => ({
+          id: tab.id,
+          url: tab.url,
+          index: tab.index,
+          windowId: tab.windowId,
+        })),
       )
-      tabId = tabs.find((tab) => tab.url?.startsWith(url.slice(0, 40)))?.id
+      // 同 URL 可能有好几个标签页（残留页 / 用户自己开的）→
+      // 取**窗口内序号最大**的那个 —— 我们刚开的页是最新开的 ✓
+      const candidates = tabs
+        .filter((tab) => tab.url?.startsWith(url.slice(0, 40)))
+        .sort((a, b) => b.index - a.index)
+      tabId = candidates[0]?.id
       if (tabId === undefined) throw new Error('未找到目标标签页')
     }
 
