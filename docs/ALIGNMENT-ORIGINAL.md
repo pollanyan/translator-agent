@@ -616,6 +616,25 @@
   `src/shared/schema/site-rules.ts`（消费清单）、
   `src/content/index.ts`（扫描根）
 
+### D-020 Bing 的**双语模式**走文本形态（内置配置与运行时不一致，E-002）
+
+- **实测证据**（2026-10-31 真浏览器抓包，python 文档站，Bing 端点）：
+  | | 请求体形态 |
+  |---|---|
+  | 原版 | **文本形态 + `@N#` 占位符**：`the operators @0# , @1# , @2# and @3# can be used …`（10 条请求**全部**无 html 标签） |
+  | 我们（改前） | **HTML 形态 + `<c0>` 标签**：`<c0><c1>%3E%3E%3E</c1></c0>` |
+- **原版代码依据**：占位符分隔符取 `_o(serviceConfig)`
+  （`mK_2.js:10823`）—— 运行时 Bing 的服务配置**没有** `placeholderDelimiters`
+  → 落到默认值 `["@", "#"]`（`Se.js` 的 `om`）→ token 形如 `@0#`；
+  而**内置**配置里 bing 的 `placeholderDelimiters` 是 `["<code>", "</code>", "b"]`
+  → 我们照搬内置配置 → token 形态不同。
+- **形态判定**（原版 `wc()`，`mK_2.js:18904`）：`dualEnableRichTranslate` 为 false
+  → 双语模式走文本形态；仅译文分支回落到 `enableRichTranslate` → 走 HTML 形态。
+- **改动**（`src/background/services/registry.ts`）：bing 的
+  `placeholderDelimiters` → `['@', '#']`、`dualEnableRichTranslate: false`。
+- **效果**：双语×Bing 的措辞差异 P1 **38.3% → 18.8%**、P4 **50.2% → 37.0%**
+  （单次重采有 ±8% 噪声，取多次观察）。
+
 ### D-018 仅译文模式的 in-place 成功率仍低于原版（**未对齐**）
 
 - **现象**（2026-10-30 实采，python 文档站，仅译文×Google）：
