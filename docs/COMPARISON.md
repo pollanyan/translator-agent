@@ -324,8 +324,8 @@ npm run test:comparison -- --report
 | 比对脚本 `tests/comparison/compare.ts` | ✅ 已实现（含单元测试 `compare.test.ts`） |
 | 执行入口 `tests/comparison/run.ts` | ✅ 已实现（`npm run test:comparison`） |
 | 夹具页 `tests/comparison/fixtures/` | ✅ `article.html` / `edge-cases.html` / `rich.html` 已有；黄金样本 `expected.json` 已从原插件实采；断言见 `tests/comparison/fixtures.test.ts`（`npm run test:comparison:fixtures`，9 条全绿） |
-| 报告生成 | ✅ 已实现（**重写** `docs/COMPARISON-REPORT.md`，只留最后一次矩阵） |
-| 16 组 × 2 浏览器实采 | 🟡 Edge 侧 16 组已跑通（2026-11-01 两侧同轮重采）；Chrome 侧待跑（需人工加载扩展，见 HANDOFF §5.1） |
+| 报告生成 | ✅ 已实现（**重写** `docs/COMPARISON-REPORT.md`，每个浏览器只留最后一次矩阵） |
+| 16 组 × 2 浏览器实采 | ✅ **Chrome 侧 16 组已跑通**（2026-11-01 两侧同轮，7 组达标）；Edge 侧 16 组已采但**数据不可信**（见 §9 下方「Edge 侧数据为什么不可信」） |
 
 > **读数提醒**：原版运行时用的是**服务端下发的站点规则**，本项目用的是
 > **内置规则**（ALIGNMENT-ORIGINAL §2.1 E-002）。页头页脚密集的页面上，
@@ -358,3 +358,37 @@ npm run test:comparison -- --report
    后续 attach 报 `No target with given id found`。
    采集器改为按 `chrome-extension://<id>/manifest.json` 的 `name` 识别
    **已经加载**的实例（`--load-extension` 装上的那个）。
+   ⚠️ **但不能只看 `name`**：同一个 Chrome profile 里还装着别的扩展
+   （实测有 TraeWork、Claude 等）。现在两侧各用**专属判据**：
+   - 我们 → `name` 含 `translator-agent`；
+   - 原版 → `manifest.commands` 含 **`toggleTranslateTheWholePage`**
+     （immersive translate 特有，Alt+W / 整页翻译）。
+   旧判据「name 不含 translator-agent 即原版」会命中 Google 自带扩展。
+6. **原版的翻译触发（Chrome 侧必须用 X11 真实按键）**：
+   原版整页翻译的入口是 `chrome.commands` 的 `toggleTranslateTheWholePage`（Alt+W）。
+   **CDP 的 `Input.dispatchKeyEvent` 只送到渲染器**，浏览器级 command 收不到
+   → 品牌版 Chrome（153）侧按 6 次全部无效（2026-11-01 实测：
+   `imt-state` 始终 `dual`、译文元素始终 0）。
+   Edge 无头模式下同一条 CDP 路径却生效 —— 差别在浏览器是否处理真实输入事件。
+   接管模式下的 Chrome 是**有头**的 → 采集器改用 `xdotool` 发真实按键：
+   `xdotool search --name "Google Chrome"` → `windowactivate` → `key alt+w`。
+   副作用：**会抢 X 焦点**（采集期间别操作别的窗口）。
+   无头（Edge）仍走 CDP 合成键。
+7. **报告按浏览器分节**：`docs/COMPARISON-REPORT.md` 里 Edge 与 Chrome
+   各一节，重写时只替换本次浏览器那一节（跑 Chrome 不会冲掉 Edge 的矩阵）。
+
+### Edge 侧数据为什么不可信（2026-11-01）
+
+Edge 侧 16 组采到的数据**不能作为基准**：原版侧在**仅译文模式**下的
+**引擎切换没生效** —— 同一个页面，「仅译文×Google」与「仅译文×Bing」的
+**措辞数字完全相同**（P1：121/186 = 121/186；P3：126/656 = 126/656；
+P4：668/1108 ≈ 667/1108），说明两组用的是**同一个引擎**。
+Chrome 侧同样两组则**不同**（P1：8.6% vs 3.8%；P3：1.8% vs 0.9%）
+→ 引擎切换生效。
+
+「原版的引擎设置要重启扩展才生效」（口径 4）只解决了一半：
+`configureOriginal` 写的是 `fullLocalUserConfig` 并 `chrome.runtime.reload()`，
+Chrome 侧生效、Edge 侧不生效 —— 待查（Edge 上原版 SW 重启后读到的
+`translationService` 是从哪个键来的）。
+
+**结论：2026-11-01 起以 Chrome 侧矩阵为基准**；Edge 侧要重新采。

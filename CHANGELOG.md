@@ -3,6 +3,45 @@
 本项目的版本号从 `0.0.1` 起**只递增修订号**（SPEC §5.1）——
 每一轮复刻/修复对应一个 patch 版本。
 
+## 0.0.4 — 2026-11-01（第七轮 · Chrome 矩阵跑通）
+
+**Chrome 侧 16 组对比矩阵全部跑通**（用户手工加载扩展 + 采集器接管），
+**7 组达标**（上一轮 Edge 同轮是 0 组）。本轮只动**对比工具链**，
+不改 `src/` 的复刻逻辑。
+
+### 修复（工具链）
+
+- **原版翻译触发在品牌版 Chrome 上改用 X11 真实按键**
+  （`tests/comparison/collect.ts` 的 `pressShortcutViaX11()`）：
+  原版整页翻译的入口是 `chrome.commands` 的 `toggleTranslateTheWholePage`（Alt+W），
+  而 **CDP 的 `Input.dispatchKeyEvent` 只到渲染器**，浏览器级 command 收不到
+  → 品牌版 Chrome 153 侧按 6 次全部无效（`imt-state` 始终 `dual`、译文元素始终 0）。
+  Edge 无头模式下同一条 CDP 路径却生效 —— 差别在浏览器是否处理真实输入事件。
+  接管模式下 Chrome 是有头的 → `xdotool search --name "Google Chrome"` →
+  `windowactivate` → `key alt+w`。无头（Edge）仍走 CDP。
+- **扩展实例识别不再看 `name`**：同一个 Chrome profile 里还装着 TraeWork /
+  Claude / Gemini in Chrome 等 → 旧判据「name 不含 translator-agent 即原版」
+  会挑错。现在原版用**专属 command** 判据：
+  `manifest.commands` 含 `toggleTranslateTheWholePage`。
+- **对比报告按浏览器分节**：`docs/COMPARISON-REPORT.md` 里 Edge 与 Chrome 各一节，
+  重写时只替换本次浏览器那一节（跑 Chrome 不会冲掉 Edge 的矩阵）。
+- `ORIGINAL_PATH` 支持 `ORIGINAL_PLUGIN_PATH` 环境变量覆盖
+  （Chrome 侧加载的是 `/tmp/original-plugin-1.34.4` 副本）。
+
+### 结果（Chrome，2026-11-01 两侧同轮）
+
+| | 达标 | 可读信号 |
+|---|---|---|
+| Chrome | **7/16** | 双语模式措辞**基本 0%**（轮次组成已对齐）、落点 0%、回声 0%；仅译文模式措辞 0.9%～14.4%（D-018 主导） |
+| Edge | 0/16，**数据不可信** | 原版在仅译文模式下**引擎切换没生效** → 「仅译文×Google」与「仅译文×Bing」措辞完全相同 |
+
+### 已知问题（登记，未实现）
+
+- **Edge 侧原版「仅译文模式引擎切换不生效」**：`configureOriginal` 写
+  `fullLocalUserConfig.translationService` + `chrome.runtime.reload()`，
+  Chrome 侧生效、Edge 侧不生效 → Edge 矩阵不可信，待查
+  （原版 SW 重启后读的 `translationService` 来自哪个键）。
+
 ## 0.0.3 — 2026-11-01（第六轮）
 
 **撤回 D-020（Bing 双语走文本形态）** —— 上一版（0.0.2 之后）的 `9bb5f23`
