@@ -414,7 +414,33 @@ async function triggerTranslation(
     if ((await visibleFingerprint()) !== beforeText) return
     console.warn(`[collect] 快捷键未生效（第 ${attempt} 次）：${JSON.stringify(now)}`)
   }
-  throw new Error('原版未响应翻译触发')
+
+  // **自动按键无效 → 转半自动，等用户手动触发**（2026-11-02）。
+  //
+  // 背景：品牌版 Chrome 153 上，原版的 `chrome.commands` 快捷键
+  // （Alt+W / Alt+A）在**自动化按下**时不响应 —— 但键位归属已确认正确
+  // （我们的扩展已把 Alt+W/Alt+A 让给原版，键位表干净）。
+  // ⇒ 采集器改为：打印提示，然后**继续轮询等待**译文出现，
+  //    由人在 Chrome 窗口里手动按一次 Alt+W（或点扩展图标 →「翻译」）。
+  console.warn(
+    '\n[collect] ⚠️ 自动快捷键无效 —— 请在 Chrome 窗口里**手动按一次 Alt+W**' +
+      '（或点扩展图标 →「翻译网页」）触发原版翻译。\n' +
+      '[collect]    采集会继续等待（最多 3 分钟）…\n',
+  )
+  const deadline = Date.now() + 180_000
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 2000))
+    const now = await state()
+    if (now.wrappers > 0) {
+      console.log('[collect] 手动触发成功，原版开始翻译')
+      return
+    }
+    if ((await visibleFingerprint()) !== beforeText) {
+      console.log('[collect] 手动触发成功（可见文本已变化）')
+      return
+    }
+  }
+  throw new Error('原版未响应翻译触发（自动按键与手动触发都试过了）')
 }
 
 /**
