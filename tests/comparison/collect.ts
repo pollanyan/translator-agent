@@ -444,6 +444,23 @@ async function triggerTranslation(
         .reload({ waitUntil: 'domcontentloaded', timeout: 60_000 })
         .catch(() => undefined)
       await new Promise((resolve) => setTimeout(resolve, 6000))
+      // **先探活**：原版的 content script 必须在场（页面上还有另一个翻译扩展，
+      // 它的监听器会把我们的消息回成 null —— 看起来「发出去了」，
+      // 其实原版的 content script 根本没注入）。
+      let alive = false
+      for (let attempt = 1; attempt <= 4; attempt += 1) {
+        const pong = await pingOriginalContentScript(swTarget, url)
+        if (pong.includes('pong')) {
+          alive = true
+          break
+        }
+        console.warn(`[collect] 原版 content script 未就绪（第 ${attempt} 次探活：${pong}）`)
+        await new Promise((resolve) => setTimeout(resolve, 4000))
+      }
+      if (!alive) {
+        console.warn('[collect] 原版 content script 始终没出现，跳过本轮')
+        continue
+      }
       const sent = await triggerOriginalViaServiceWorker(swTarget, url)
       console.log(
         `[collect] 原版 SW 指令（第 ${round} 轮）：`,
@@ -662,6 +679,40 @@ async function triggerOriginalViaServiceWorker(
         return 'sent:' + JSON.stringify(r ?? null)
       } catch (e) {
         return 'err:' + String(e && e.message).slice(0, 160)
+      }
+    })()`,
+  )
+  return String(out)
+}
+
+/**
+ * 探活：原版的 content script 在不在这个标签页里。
+ *
+ * 原版的 content 脚本认 `{method:'ping'}` → 回 `'pong'`
+ * （`recovery/wakaru-unpack/content_main/entry.js` 的 `fYe()`：
+ *  `if (method === 'ping') return 'pong'`）。
+ *
+ * ⚠️ 为什么要探：页面上**还有另一个翻译扩展**（v0.8.1）也有 content script
+ * 监听 `runtime.onMessage` → 我们的消息会先被它回掉（得到 `null`），
+ * 看起来「消息发出去了」，其实**原版的 content script 根本没注入**
+ * （扩展刚 `chrome.runtime.reload()`、页面开得太早）。
+ */
+async function pingOriginalContentScript(target: Target, url: string): Promise<string> {
+  const out = await evaluateInTarget(
+    target,
+    `(async () => {
+      const tabs = await chrome.tabs.query({})
+      const t = tabs.find(x => (x.url || '').startsWith(${JSON.stringify(url.slice(0, 60))}))
+      if (!t) return 'no-tab'
+      try {
+        const r = await chrome.tabs.sendMessage(t.id, {
+          to: 'content:main',
+          from: 'popup:main',
+          payload: { method: 'ping', data: {} },
+        })
+        return JSON.stringify(r ?? null)
+      } catch (e) {
+        return 'err:' + String(e && e.message).slice(0, 120)
       }
     })()`,
   )
