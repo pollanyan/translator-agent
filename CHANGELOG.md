@@ -68,6 +68,14 @@
     属于另一个 v0.8.1 的翻译扩展（`nbmn…`），原版是 `amkb…`（沉浸式翻译 1.34.4）。
     popup 作为标签页打开又**没有 activeTab 权限** → 两条路都作废，
     `tools/chrome-popup-translate.mjs` 已删除。
+  - **翻译前必须先建原版的全局上下文**：原版 `DO()`
+    （`recovery/wakaru-unpack/content_main/entry.js:26348-26356`）在上下文没建好时
+    `translateTheWholePage` **直接 return false**，消息却照样回 `{ok:true}`
+    （看着像成功了，其实什么都没做）⇒ 先发 `updateContextState`。
+  - **探活**：页面上另一个翻译扩展会抢答消息（回 `null`）→ 先发探活消息，
+    **看到原版的 `{ok:...}`** 才算原版 content script 在场。
+  - **MV3 的 service worker 懒启动**：扩展重启后没人叫就不醒 → 用 CDP 的
+    `ServiceWorker.startWorker` 显式叫醒；旧 SW target 还在列表里 → 逐个试活。
 - **判据修正**：原版侧不能拿 `imt-state` 判状态（那是**我们**的标记）；
   仅译文模式 in-place 时原版**不插译文元素**，用
   `[data-imt-translation-only="1"]` + 「中文字符数变多」判断「原版已开始翻译」。

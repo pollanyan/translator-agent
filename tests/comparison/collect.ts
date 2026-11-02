@@ -444,13 +444,16 @@ async function triggerTranslation(
         .reload({ waitUntil: 'domcontentloaded', timeout: 60_000 })
         .catch(() => undefined)
       await new Promise((resolve) => setTimeout(resolve, 6000))
-      // **先探活**：原版的 content script 必须在场（页面上还有另一个翻译扩展，
-      // 它的监听器会把我们的消息回成 null —— 看起来「发出去了」，
-      // 其实原版根本没处理）。
+      // **探活**：只是确认「这个标签页里有人接消息」。
+      //
+      // ⚠️ 响应**不可信**：页面上另一个翻译扩展（v0.8.1）也会回消息，
+      // 而且它回得更快（同步）→ 原版的响应被它顶掉（拿到 `null`）。
+      // ⇒ 只要**有响应**（不是错误）就继续，别因为 `null` 就跳过本轮 ——
+      // 原版照样收到了消息并执行了翻译。
       let alive = false
-      for (let attempt = 1; attempt <= 4; attempt += 1) {
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
         const pong = await pingOriginalContentScript(swTarget, url)
-        if (pong.includes('"ok"')) {
+        if (!pong.startsWith('err:') && pong !== 'no-tab') {
           alive = true
           break
         }
