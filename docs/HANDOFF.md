@@ -35,6 +35,7 @@
 | **Bing 两侧形态一致** | ✅ 2026-11-01 同轮重采：原版 `<c0><c1>%3E%3E%3E</c1></c0>` ／ 我们 `<c0><c1>%3E%3E%3E</c1></c0>`（**都是 HTML 形态**，见 §2.0.8） |
 | 抓包工具的请求体上限 | 从 4000 提到 **40000** 字符（原来大请求被截断 → 没法逐条比对） |
 | **段落切分粒度（D-022）** | ✅ **本轮改**：原版块级判定走**计算样式**（`al()`，`mK_2.js:10728-10762`），标签白名单只兜底；我们此前一律按标签名判 → 白名单外的块级元素两边分叉（我们 802 段 vs 原版 486 段）。已按原版顺序重写（`src/content/scanner.ts` 的 `createBlockJudge()`）+ 4 条单测。**待 Chrome 复测** |
+| **Chrome 侧原版触发** | ⚠️ **需人工一次**：原版的自动化触发路径全不通（快捷键无响应 / popup 无 activeTab 权限）→ 采集器改**半自动**：打印提示后等 5 分钟，人工点一次工具栏图标 → popup → 主按钮（可能是「显示原文」，是开关，要点两次）。详见 §5.1.1 |
 | **轮次组成（U-005）** | ✅ **本轮改**：原版批次窗口 = 「攒够 **250 ms 且 ≥6 段**才发、等不到 **1500 ms** 强制发」（`entry.js:21220-21225` + `XWe` `entry.js:22978-23019`）；我们此前是「固定 120 ms 合并」→ 首批常只含一两段 → 同句落入不同批次 → 措辞差异。已改（`src/content/index.ts` 的 `scheduleFlush`）。**待 Chrome 复测** |
 
 ### 本轮提交（2026-11-02 · 第九轮 · 段落切分 + 分轮）
@@ -794,6 +795,29 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
   ⚠️ **原版侧必须用 `xdotool` 发真实 Alt+W**（见 §5.3）——
   CDP 合成键在品牌版 Chrome 上**永远不触发** `chrome.commands`。
 
+### 5.1.1 Chrome 侧采集：**原版翻译必须人工点一次**（2026-11-02 查实）
+
+原版在这个 profile 里的自动化触发路径**全部不通**：
+
+| 尝试 | 结果 |
+|---|---|
+| xdotool 按 `Alt+W`（键位归属已确认正确） | 无响应（**手动按也一样无响应**） |
+| 原版 popup 页 → `tabs.sendMessage({method:'translateTheWholePage'})` | content script 收到（`ok:true`）但不动作 —— 缺 popup 的 `content_ready` 握手，且作为标签页的 popup **没有 activeTab 权限** |
+| 在 popup 页 hook `tabs.query` / `tabs.sendMessage` 把收件人换成目标页 | 消息发得出去、按钮状态在「翻译」↔「显示原文」间切换，但**页面不翻译**（权限限制） |
+| 页面里找悬浮球 | 没有（原版默认不注入悬浮球，页面里只有空的 `#immersive-translate-popup`） |
+
+⇒ **唯一可行**：人工点工具栏的「沉浸式翻译」图标 → 真实 popup → 点主按钮
+（按钮可能是「翻译」**或**「显示原文」—— 它是开关，需要点两次）。
+用户实测：**这样完全正常**（原版能翻出整页中文）→ 说明**端点可用、不是限流**。
+
+采集器已改成**半自动**：自动触发无效 → 打印提示 → 继续轮询等待（**5 分钟**）
+→ 检测到译文出现即继续。操作窗口就是这段时间。
+
+> ⚠️ **Edge 侧同样不行**：无头 Edge 下 CDP 合成键**能触发**原版
+> （`loading=40`，翻译流程起来了），但**译文是空的**（原版 visible 只有 2 块中文），
+> 且原版**没发出任何引擎请求** → 原因未定位（下一步：抓包看原版请求打到哪、
+> 返回什么）。⇒ 基准暂时用不了 Edge 侧。
+
 ### 5.2 其余待办（按优先级）
 
 0. **中英空格已补**（`feat(engine)`，原版 `Mb`）—— 见 §2.0。
@@ -940,6 +964,10 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 | **同 profile 里两个扩展别抢同一个全局键** | 原版与我们的扩展都声明 `toggleTranslateTheWholePage`(Alt+W) → **只有一个生效**（我们抢到了）→ 原版的整页翻译快捷键失效，采集时「按 Alt+W 我们的响应、原版毫无反应」。<br>⇒ 我们的 manifest **让出** `Alt+A` / `Alt+W`（命令保留，用户自选键）；且**改 manifest 后必须重启 Chrome** —— 浏览器进程的键位表不随扩展重载刷新 |
 | **原版的快捷键可能只认一个** | 2026-11-02 实测：原版 `Alt+W`（`toggleTranslateTheWholePage`「翻译页面全部区域」）**无响应**，而 `Alt+A`（`toggleTranslatePage`「翻译网页」）能启动整页翻译 → 采集器改为**两个键轮流试**（`tests/comparison/collect.ts` 的 `pressShortcutViaX11(key)`） |
 | **Chrome 153 拒绝在默认 profile 上开远程调试** | 报 `DevTools remote debugging requires a non-default data directory` → 端口**根本没开**（`DevToolsActivePort` 文件是旧的，WS 握手 404 / 挂起）。<br>⇒ 必须 `--user-data-dir=<非默认目录>`；想要保住已装扩展就 rsync 整个 profile 过去，再跑 `tools/chrome-reload-extensions.mjs` |
+| **同一个 profile 里装了两个沉浸式翻译** | 商店版 + 本地 unpacked 版同时装 → **两个都注册 `Alt+W`** → 键被顶掉，快捷键谁都不响应；而且两个 content script 都注入页面 → 采集到的「译文元素」是两份混合。<br>⇒ 采集环境**只留一个原版**（卸载商店版）；枚举扩展时**不能只按 `manifest.name` 过滤** —— 商店安装的扩展 `name=null`，会被漏掉（要读 `chrome://extensions` 的完整列表：名字 + 来源 + 启用状态） |
+| **作为标签页打开的扩展 popup 没有 activeTab 权限** | 想「用 popup 触发翻译」时把 `chrome-extension://<id>/popup.html` 当普通标签打开 → 它 `tabs.query({active:true})` 拿到的是**它自己**，`tabs.sendMessage` 也发不到网页 → 点击后页面毫无反应（而且 popup 会显示「暂无权限翻译当前页面」）。<br>⇒ 只能点**工具栏图标弹出的真 popup**；作为标签页打开的 popup 最多只能读状态 |
+| **别用「可见文本变了」当原版翻译成功的判据** | 原版侧采集时**我们的扩展也在同一个页面**（它写 `imt-state`、改文本）→ 指纹变化是**我们**造成的 → 采集器误判「原版已翻译」→ 提前采到未翻译的页面。<br>⇒ 判据只用**按归属过滤**的译文元素计数（`data-imt-agent`） |
+| **原版的 `userTranslationServices` 会覆盖 `translationService`** | 原版默认 `userTranslationServices = {translationService: "free-model"}`（沉浸式自己的免费模型）→ 覆盖掉你写的 `translationService: "bing"` → 实际打到 free-model 端点（本机不可用 → 原版只译出 2 段）。采集器现在把它清空 |
 | **别把翻译请求的「超时」只读不接** | 原版每个服务都有 `requestTimeout`（`qn.js:91-93`），只读不接 → 引擎挂起时 `fetch` 永不返回 → 整页翻译**永久卡住**（实测 > 30 分钟，Chrome 空闲 0% CPU）。复刻任何「原版有的保护」都要确认我们**真的用上了** |
 
 ---
