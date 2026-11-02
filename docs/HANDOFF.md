@@ -1,4 +1,4 @@
-# 交接（2026-11-01 · 第七轮）
+# 交接（2026-11-02 · 第九轮）
 
 > 新会话先读本文件，再读 `docs/SPEC.md`（要求与验收）与 `docs/DESIGN.md`（具体规格）。
 > 本文件只讲：**现在到哪了、怎么验证、还差什么、下一步做什么**。
@@ -10,7 +10,7 @@
 ```
 仓库    /home/yanbaoliang/work/translator-agent
 分支    main（未 push）
-版本    0.0.5（SPEC §5.1：只递增 patch；CHANGELOG.md）
+版本    0.0.6（SPEC §5.1：只递增 patch；CHANGELOG.md）
 基线    Immersive Translate v1.34.4（原插件自动升级，已重基线）
 ```
 
@@ -18,7 +18,7 @@
 
 | 检查 | 结果 |
 |---|---|
-| `npm test` | **221 / 221** |
+| `npm test` | **227 / 227** |
 | Chrome 153 接管模式 | ✅ 已修（HTTP 发现端点 404 / SW 休眠 / 翻译发到旧标签页），见 §5.1 |
 | `npm run typecheck` + `typecheck:worker` | ✅（上一版的 `typecheck:worker` 是失败的，本轮修好，见 §2.0.8） |
 | `npm run verify:config` | ✅（801 条规则） |
@@ -30,12 +30,20 @@
 | 对比矩阵（Edge，16 组） | 同轮采完但**数据不可信**：原版在仅译文模式下**引擎切换没生效**（Google/Bing 两组措辞完全相同）→ 以 Chrome 侧为基准，Edge 侧待重采。见 §3.1.2 |
 | Chrome 侧原版翻译触发 | ✅ 走 **X11 真实按键**（`xdotool` 发 Alt+W）—— CDP 合成键进不了浏览器级 `chrome.commands`。见 §5.3 |
 | **翻译请求超时** | ✅ **本轮修好**：原版 `qn.js:91-93` 的 `requestTimeout` 我们只读不接 → 引擎挂起时 fetch 永不返回 → **整页翻译永久卡住**（实测卡住 > 30 分钟，Chrome 空闲 0% CPU）。六个服务的 fetch 全部接上，新增 2 条单测 |
-| Chrome 的「允许远程调试」气泡 | ✅ `tools/chrome-allow-remote-debugging.sh` 自动点（xdotool）。Chrome 153 每次冷启动都问，点过也记不住；**不影响 CDP 连接** |
+| Chrome 的「允许远程调试」气泡 | ⚠️ **必须处理，否则连不上**：Chrome 153 用 `--remote-debugging-port` 启动会弹这个确认框，**不点「允许」则 WebSocket 握手一直挂起**（2026-11-02 实测：TCP 能连上、握手无响应）。`tools/chrome-allow-remote-debugging.sh` 用 xdotool 自动点（**注意：初始焦点在「在"设置"中关闭」，要按 2 次 Tab 才到「允许」**；1 次 Tab 会点到「取消」） |
 | 抓包请求体逐字符比对 | python 文档站（google）：抽样段落**逐字符相同**（`the operators <code id=0><span id=1>+</span></code>…`）；P2 维基：两侧的 HTML 形态**同形**（`<span><span>…</span></span><span>&nbsp;</span><span id=3><a id=4>{0}</a></span>`），见 §2.0.6 |
 | **Bing 两侧形态一致** | ✅ 2026-11-01 同轮重采：原版 `<c0><c1>%3E%3E%3E</c1></c0>` ／ 我们 `<c0><c1>%3E%3E%3E</c1></c0>`（**都是 HTML 形态**，见 §2.0.8） |
 | 抓包工具的请求体上限 | 从 4000 提到 **40000** 字符（原来大请求被截断 → 没法逐条比对） |
+| **段落切分粒度（D-022）** | ✅ **本轮改**：原版块级判定走**计算样式**（`al()`，`mK_2.js:10728-10762`），标签白名单只兜底；我们此前一律按标签名判 → 白名单外的块级元素两边分叉（我们 802 段 vs 原版 486 段）。已按原版顺序重写（`src/content/scanner.ts` 的 `createBlockJudge()`）+ 4 条单测。**待 Chrome 复测** |
+| **轮次组成（U-005）** | ✅ **本轮改**：原版批次窗口 = 「攒够 **250 ms 且 ≥6 段**才发、等不到 **1500 ms** 强制发」（`entry.js:21220-21225` + `XWe` `entry.js:22978-23019`）；我们此前是「固定 120 ms 合并」→ 首批常只含一两段 → 同句落入不同批次 → 措辞差异。已改（`src/content/index.ts` 的 `scheduleFlush`）。**待 Chrome 复测** |
 
-### 本轮提交（2026-11-01）
+### 本轮提交（2026-11-02 · 第九轮 · 段落切分 + 分轮）
+
+| 提交 | 内容 |
+|---|---|
+| （本次） | **D-022 块级判定改为计算样式优先**（原版 `al()`）+ **U-005 批次窗口按原版改写**（250 ms / ≥6 段 / 1500 ms 上限）+ 补 `additionalInlineSelectors` / `atomicBlockSelectors` 配置字段 + 4 条单测（**227/227**）+ 登记 Chrome 的 9222 端口坑 |
+
+### 上一轮提交（2026-11-01）
 
 | 提交 | 内容 |
 |---|---|
@@ -637,7 +645,7 @@ npm run test:comparison -- --browser=edge --report           # 比对并追加�
 ## 4. 验证命令
 
 ```bash
-npm test                                                   # 221/221
+npm test                                                   # 227/227
 npm run typecheck && npm run typecheck:worker              # 类型门禁
 npm run verify:config                                      # 配置保真度（801 条规则）
 npm run build                                              # 产物
@@ -715,6 +723,13 @@ node tools/capture-original-network.mjs --side=ours --engine=bing --url="…"  #
 
 **已选定的路线：人工加载扩展 + 采集器接管已有 Chrome**（`--attach` 模式已实现并验证连通）。
 
+> ⚠️ **2026-11-02 实测的坑**：Chrome **必须带 `--remote-debugging-port=9222` 启动**。
+> 无参数启动的 Chrome 也会有 `DevToolsActivePort` 文件、端口也可能是 9222 ——
+> 但那是 **Chrome 自用的内部 DevTools 端口**，外部客户端的 WebSocket 握手
+> 会**一直挂起**（TCP 连上、无响应、无 `open` 事件）。
+> 判据：`ps -o args -p <chrome 主进程 pid>` 里能看到 `--remote-debugging-port` 才算对。
+> （本机 Chrome 无权被我 kill —— 关用户的浏览器要用户自己来。）
+
 ```bash
 # 1) 用独立 profile 启动 Chrome，开 CDP 端口
 /usr/bin/google-chrome \
@@ -724,12 +739,15 @@ node tools/capture-original-network.mjs --side=ours --engine=bing --url="…"  #
 
 # 1b) Chrome 153 会弹「要允许远程调试吗？」（WebUI 气泡）→ 自动点「允许」
 tools/chrome-allow-remote-debugging.sh
-#    原理：气泡的初始焦点在「取消」→ Tab 移到「允许」→ Enter。
+#    原理：气泡的初始焦点在**「在"设置"中关闭」**（第一个按钮）→
+#    Tab 两次到「允许」（最后一个）→ Enter。
+#    ⚠️ 只按 1 次 Tab 会点到「取消」= 等于拒绝，握手照样挂起。
 #    ⚠️ 采集运行期间别跑（会抢焦点）。
 #    注：点过「允许」后 Chrome 会写 Local State 的
 #    devtools.remote_debugging.user-enabled=true（已是 true），
 #    但 153 **冷启动仍会再问** —— 这是 Chrome 的行为，不是不记住。
-#    该气泡**不影响 CDP 连接**（采集一直在跑），只是挡着页面右上角。
+#    ⚠️ **不点「允许」= 外部连不上**（2026-11-02 实测：TCP 能连、
+#    WebSocket 握手无响应、puppeteer connect 无限等待）。
 
 # 2) 在这个 Chrome 里打开 chrome://extensions
 #    → 右上角开「开发者模式」→「加载已解压的扩展程序」，分别选：
@@ -792,7 +810,26 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
    （`$d()` mK_2.js:10919 → `F0(text.trim())`）。
    抓包黄金样本因此从 46/47 变成 **47/47 逐字符相同**。
    同日又补了**翻译页面标题**（原版 `SN()` entry.js:16327）→ 纯文本段落也齐了。
-3. **轮次组成**（**现在的第一瓶颈**）：原版按**增量 DOM 扫描**分轮，
+3. **轮次组成（U-005）+ 段落切分粒度（D-022）** —— **2026-11-02 两个都已按
+   原版口径改写，待 Chrome 复测**（这是措辞指标的两个根因）：
+   - **轮次组成**：原版的分轮口径已查实（**不是**「增量 DOM 扫描」）——
+     **视口外段落不入队**（`entry.js:23203-23222`），进视口才入队；
+     队列**攒够 250 ms 且 ≥6 段**才发，等不到则 **1500 ms** 强制发
+     （常量 `entry.js:21220-21225`，判据 `XWe` `entry.js:22978-23019`）。
+     我们此前是「一次扫描 + **固定 120 ms** 合并」→ 首批常只含一两段 →
+     同一句话在两侧落入不同批次 → 引擎选词不同。
+     已改写（`src/content/index.ts` 的 `scheduleFlush`）。
+   - **段落切分粒度**：原版的块级判定走**计算样式**
+     （`al()`，`mK_2.js:10728-10762`；行内 display 名单 13 项，`st.js:68-83`），
+     标签白名单只兜底；我们此前一律按标签名判 →
+     「白名单外的块级元素」（`<figure>` / `<figcaption>` / `<dd>` …）两边分叉
+     → 同一块里出现两份译文（我们 802 段 vs 原版 486 段）。
+     已改写（`src/content/scanner.ts` 的 `createBlockJudge()`）+ 4 条单测。
+   —— 旧数字（2026-11-02 Chrome 侧，采集器修正后）：措辞差异 **11%～76%**
+   （P1-C4 52.7%、P2-C4 19.6%、P3-C4 11.4%、P4-C4 28.9%；
+   双语组更高：P1-C2 76.2%、P3-C2 73.2%）。
+   ⇒ 改后**必须重采**才能看到数字变化（见第 6 项）。
+   —— 旧的判断：原版按**增量 DOM 扫描**分轮，
    我们按一次扫描 + 120 ms 合并分轮；实测同一句在不同批次里引擎输出不同
    （`IPA转录` vs `IPA 转录`）。
    —— 2026-10-30 定位：剩下的措辞差异基本都是**引擎的上下文敏感性**
@@ -897,6 +934,9 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 | **限流会伪装成「我们漏译 95%」** | 2026-11-02：原版侧的 Google 端点（`translate-pa.googleapis.com`）被限流 → 原版只译出 6～12 段（正常 140～500）→ 矩阵里出现「多译 94%」「匹配对只有 6 个」。**先看两侧各自的段落数**，别急着改实现。我们侧用的是另一个端点（`translate_a/t`）→ 不受影响 |
 | **采集器的选择器会骗人** | 仅译文模式 in-place 成功后，原版与我们都给公共祖先加 `immersive-translate-target-inner` 类 → 按该类名全局取 inner 会把**被标记的原文容器**当成译文元素（实测 802 条里 287 条是假的）→ 两侧都被污染 → 指标失真（2026-11-01 那版「7/16 达标」作废）。**采集器只认 wrapper 内的 inner** |
 | **Chrome 的 console 会丢日志** | 849 次渲染只留下 493 条 console → 不能用日志条数当「渲染次数」。取证要靠页面 DOM 或落盘数据，别靠 console 计数 |
+| **9222 在监听 ≠ 能连上** | Chrome **无参数启动**时也有 `DevToolsActivePort`、端口也可能正好是 9222 —— 但那是 Chrome **自用的内部 DevTools 端口**：外部 WebSocket 握手**一直挂起**（TCP 连上、无 `open` 事件、puppeteer connect 无限等），HTTP `/json/version` 与 `/json/list` 全 404。<br>⇒ 采集前查 `ps -o args -p <主进程 pid>`：没有 `--remote-debugging-port` 就得**重启** Chrome（无头/有头都一样） |
+| **气泡的 Tab 焦点在第一个按钮** | Chrome 153 的「要允许远程调试吗？」气泡，初始焦点在**「在"设置"中关闭」**，按 1 次 Tab 落到「取消」= 等于拒绝。按 **2 次** Tab 才到「允许」 |
+| **别把翻译请求的「超时」只读不接** | 原版每个服务都有 `requestTimeout`（`qn.js:91-93`），只读不接 → 引擎挂起时 `fetch` 永不返回 → 整页翻译**永久卡住**（实测 > 30 分钟，Chrome 空闲 0% CPU）。复刻任何「原版有的保护」都要确认我们**真的用上了** |
 
 ---
 

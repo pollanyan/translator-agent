@@ -3,6 +3,44 @@
 本项目的版本号从 `0.0.1` 起**只递增修订号**（SPEC §5.1）——
 每一轮复刻/修复对应一个 patch 版本。
 
+## 0.0.6 — 2026-11-02（第九轮 · 段落切分 + 分轮对齐原版）
+
+**两个复刻缺陷按原版证据改掉**：D-022（段落切分粒度）与 U-005（轮次组成）。
+
+### 修复
+
+- **块级判定改为「计算样式优先」，标签白名单只兜底**（D-022）：
+  原版 `al()`（`recovery/wakaru-unpack/content_main/mK_2.js:10728-10762`）
+  —— 判据是 `getComputedStyle(el).display`，**不在行内 display 名单里就是块级**
+  （名单 13 项，`st.js:68-83`）；`allBlockTags` 只在拿不到样式时兜底。
+  我们此前一律按标签名判 → 「白名单外的块级元素」两边分叉 →
+  同一块里出现两份译文（我们 802 段 vs 原版 486 段）。
+  新增 `src/content/scanner.ts` 的 `createBlockJudge()`（计算样式按元素缓存），
+  判定顺序与原版逐条对齐：`extraInlineSelectors` → `extraBlockSelectors` /
+  `br` / `input` → 父级 `inline-flex` → `display: none` → 行内名单 →
+  `atomicBlockSelectors` → 白名单兜底。
+- **补齐配置字段**：`generalRule.additionalInlineSelectors`、
+  `generalRule.atomicBlockSelectors`（原版 `generalRule` 的值）。
+- **批次窗口按原版改写**（U-005）：
+  原版「视口外段落不入队 + 攒够 **250 ms 且 ≥6 段**才发、等不到 **1500 ms**
+  强制发」（常量 `entry.js:21220-21225`，判据 `XWe` `entry.js:22978-23019`）；
+  我们此前是「一次扫描 + **固定 120 ms** 合并」→ 首批常只含一两段 →
+  同一句话在两侧落入不同批次 → 引擎选词不同（措辞差异的主因）。
+  改写见 `src/content/index.ts` 的 `scheduleFlush`。
+
+### 测试
+
+- 新增 4 条单测（计算样式优先 / `extraBlockSelectors` / `atomicBlockSelectors` /
+  `extraInlineSelectors`）→ **227/227**。
+- `npm run security:scan` → 0 findings（460 规则 / 41 文件）；`npm run build` ✅。
+
+### 已知
+
+- **待 Chrome 侧同轮复测**：本轮改动只能在真实浏览器上验证，
+  而当前 Chrome 是**无参数启动**的 → 9222 是 Chrome 自用的内部 DevTools 端口，
+  外部 WebSocket 握手被挂起。采集前必须用
+  `--remote-debugging-port=9222` **重启** Chrome 并在气泡里点「允许」。
+
 ## 0.0.5 — 2026-11-02（第八轮 · 尺子修正 + 卡死修复）
 
 **修采集器（尺子）+ 修一个真缺陷（卡死）。**

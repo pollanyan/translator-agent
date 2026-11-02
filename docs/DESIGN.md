@@ -264,9 +264,19 @@ sl=en    5 段  584 字符
 > 的引擎响应是 `IPA转录`，而原版页面上呈现的是 `IPA 转录`（多一个空格）。
 > 抓包样本：`tests/comparison/results/network/original-google.json`
 > （含响应体）；DOM 样本：`tools/probe-original-dom.mjs`。
-> ⇒ 措辞残差的最后一块是**轮次组成**（原版按增量 DOM 扫描分轮，
-> 本项目按一次扫描 + 120 ms 合并分轮），属时序相关，
-> 精确复刻需要复刻原版的增量扫描节奏。
+> ⇒ 措辞残差的主因是**轮次组成**（批次边界不同 → 上下文不同 → 选词不同）。
+>
+> **2026-11-02 已按原版口径改写**（原版的分轮不是「增量 DOM 扫描」，
+> 而是「**视口可见批次 + 批次窗口**」）：
+>
+> - **视口外段落不入队**（`entry.js:23203-23222`）——进视口才入队；
+> - **攒够 250 ms 且 ≥6 段**才发，等不到则 **1500 ms** 强制发
+>   （常量 `entry.js:21220-21225`，判据 `XWe` `entry.js:22978-23019`）；
+> - 单请求仍按 50 段 / 1800 字符切（见上）。
+>
+> 本项目此前是「一次扫描 + **固定 120 ms** 合并」——首批往往只含一两段
+> 就发出去，同一句话在两侧落入不同批次 → 措辞差异。
+> 已改为上述窗口口径（`src/content/index.ts` 的 `scheduleFlush`）。
 
 **实现位置**：内容脚本按服务的限额切批（限额由 `config:get` 下发），
 background 侧再切一次（幂等）作为兜底。
@@ -1668,6 +1678,50 @@ if (displayStyle?.includes('flex')) inline = true
 **即**：三条件**同时成立** → 行内；否则块级。flex 布局强制行内。
 默认值：`blockMinWordCount = 4`、`blockMinTextCount = 24`。
 
+### 12.3.1 块级判定（**计算样式优先**，标签白名单只兜底）
+
+> 决定「哪些文本节点聚成同一个段落」的是**块级判定**，与 12.3 的
+> 渲染形态（行内 / 块级译文）是两回事。
+
+**证据**：`recovery/wakaru-unpack/content_main/mK_2.js:10728-10762`（`al()`）
+
+```js
+export function al(e, { blockSelectors, extraBlockSelectors, extraInlineSelectors, atomicBlockSelectors }, n) {
+  if (_s(e, extraInlineSelectors)) return false;
+  if (_s(e, extraBlockSelectors) || ["br", "input"].includes(e.nodeName.toLowerCase())) return true;
+  let u = e.parentNode?.immersiveTranslateComputedStyle;
+  if (u && u.display === "inline-flex") return false;
+  if (!n) n = Kd(e);                 // ← 计算样式
+  let c = g();
+  if (c) c = !_s(e, atomicBlockSelectors);
+  return c;
+  function g() {
+    if (n?.display) {
+      if (n.display === "none") return false;
+      return !YNe.includes(n.display);
+    }
+    return _s(e, blockSelectors);    // ← 拿不到样式才用标签白名单
+  }
+}
+```
+
+**规则**（按顺序）：
+
+1. 命中 `extraInlineSelectors`（= `extraInlineSelectors` + `additionalInlineSelectors`）→ **不是**块级；
+2. 命中 `extraBlockSelectors`，或标签是 `br` / `input` → **是**块级；
+3. 父级计算样式 `display: inline-flex` → **不是**块级；
+4. 计算样式 `display: none` → **不是**块级；
+5. `display` 不在行内名单 `YNe`（`st.js:68-83`，13 项：
+   `inline` / `inline-block` / `inline-flex` / `inline-grid` / `inline-table` /
+   `contents` / `ruby` / `ruby-base` / `ruby-base-container` /
+   `ruby-text` / `ruby-text-container` / `math` / `inline-math`）→ **是**块级；
+6. 命中 `atomicBlockSelectors` → 块级判定被推翻；
+7. **拿不到计算样式**时兜底：用 `blockSelectors`
+   （= `allBlockTags` 小写 + `extraBlockSelectors`）当选择器匹配。
+
+**实现位置**：`src/content/scanner.ts` 的 `createBlockJudge()`
+（计算样式按元素缓存，原版同样用 WeakMap 缓存 `Kd()` 的快照）。
+
 ### 12.4 译文落点判定
 
 **证据**：`content_main/entry.js:91640` 的 `querySelectorAll` 与
@@ -1685,7 +1739,8 @@ if (displayStyle?.includes('flex')) inline = true
 **块级模式**在公共祖先内**追加**（`position: afterend`），行内模式**就地插入**。
 
 > **实现口径**：用 `Range` 取源文本节点的 `commonAncestorContainer`；
-> 若祖先是 inline 标签则继续向上找到 block 标签。
+> 段落**聚合边界**（哪些文本节点聚成一段）按 §12.3.1 的块级判定，
+> 自下而上找第一个块级祖先。
 
 ### 12.4.1 段落扫描的四条口径（2026-10-29 按抓包 + 原版代码校正）
 

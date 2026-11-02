@@ -13,6 +13,10 @@
 # 副作用：若对话框并不存在（已允许过），按键会落到当前页面上
 #   —— Tab 切换焦点、Enter 可能触发页面上的按钮。
 #   采集运行期间**不要**跑（会抢焦点）。
+#
+# ⚠️ 2026-11-02 实测修正：对话框的**初始焦点在「在"设置"中关闭」**
+#   （第一个按钮），按 1 次 Tab 会落到「取消」—— 点了等于拒绝。
+#   要按 **2 次** Tab 才到「允许」（最后一个按钮）。
 set -euo pipefail
 
 export DISPLAY="${DISPLAY:-:0}"
@@ -30,9 +34,11 @@ fi
 
 xdotool windowactivate --sync "$wid"
 sleep 0.4
-# 对话框初始焦点在「取消」→ Tab 移到「允许」→ Enter 确认
+# 焦点序：「在"设置"中关闭」→「取消」→「允许」→ 按 2 次 Tab 到「允许」
+xdotool key --clearmodifiers Tab
+sleep 0.15
 xdotool key --clearmodifiers Tab
 sleep 0.2
 xdotool key --clearmodifiers Return
 
-echo '已发送 Tab + Enter（对话框不在时按键会落到页面上）'
+echo '已发送 Tab Tab + Enter（对话框不在时按键会落到页面上）'
