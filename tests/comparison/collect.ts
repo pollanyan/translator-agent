@@ -353,8 +353,10 @@ async function triggerTranslation(
   // 新页面 = 干净 DOM；本侧扩展不主动触发就不会产生译文。
   const page = await browser.newPage()
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 })
-  // 等页面稳定一点再触发（content script 注入 + 首屏渲染）
-  await new Promise((resolve) => setTimeout(resolve, 3000))
+  // 等页面稳定再触发 —— 原版的 content script 要时间初始化
+  // （拉配置、建与 background 的通道）。**3 秒不够**：2026-11-02 实测
+  // 等 6 秒后 popup 触发能翻出整页，等 3 秒则点了没反应。
+  await new Promise((resolve) => setTimeout(resolve, 9000))
   const state = () =>
     page.evaluate((which: string) => {
       // ⚠️ **按归属标记过滤**（2026-11-02）：
@@ -397,7 +399,26 @@ async function triggerTranslation(
       return hash
     })
 
-  // **触发原版翻译：优先用「消息协议」**（2026-11-02）。
+  // **触发原版翻译：首选「真实 popup」**（2026-11-02，全自动）。
+  //
+  // popup 的主按钮是**开关**（「翻译」↔「显示原文」）→ 可能要点两次，
+  // 所以循环到「译文出现」为止（每轮最多 3 次）。
+  if (attached) {
+    for (let round = 1; round <= 3; round += 1) {
+      await page.bringToFront().catch(() => undefined)
+      const ok = await triggerOriginalViaPopup()
+      if (!ok) break
+      await new Promise((resolve) => setTimeout(resolve, 6000))
+      const now = await state()
+      if (now.wrappers > 0 || now.inPlace > 0) {
+        console.log(`[collect] 原版 popup 触发成功（第 ${round} 轮）`)
+        return
+      }
+      console.warn(`[collect] popup 已点但原版未开始翻译（第 ${round} 轮，再试）`)
+    }
+  }
+
+  // **触发原版翻译：次选「消息协议」**（2026-11-02）。
   //
   // 原版的 content script 监听消息 `{to:'content:main', from:'popup:main_sync',
   // payload:{method:'translateTheWholePage', data:{}}}`
@@ -545,6 +566,36 @@ async function sendOriginalTranslateMessage(
     return false
   } finally {
     await popup.close().catch(() => undefined)
+  }
+}
+
+/**
+ * 用**真实 popup**触发原版整页翻译（全自动，不用人点）。
+ *
+ * 为什么必须走真 popup（2026-11-02 查实）：
+ * - 原版的 `chrome.commands` 快捷键（Alt+W）在这个 profile 里**无响应**；
+ * - 原版 popup 页**作为标签页打开**没有 `activeTab` 权限 → 点击无效；
+ * - 只有**工具栏图标弹出的真 popup**能用（用户手动点完全正常）。
+ *
+ * 工具 `tools/chrome-popup-translate.mjs` 用**像素定位**（不写死坐标）：
+ * 工具栏里的粉红色图标 → 真 popup → popup 里最大的粉红色块（「翻译」主按钮）。
+ */
+async function triggerOriginalViaPopup(): Promise<boolean> {
+  if (!process.env.DISPLAY) return false
+  const tool = join(process.cwd(), 'tools', 'chrome-popup-translate.mjs')
+  if (!existsSync(tool)) return false
+  try {
+    const { stdout, stderr } = await execFileAsync('node', [tool], {
+      timeout: 90_000,
+      encoding: 'utf8',
+    })
+    if (stdout?.trim()) console.log('[collect] popup 工具：', stdout.trim().split('\n').join(' | '))
+    if (stderr?.trim()) console.warn('[collect] popup 工具 stderr：', stderr.trim().slice(0, 300))
+    return true
+  } catch (error) {
+    const err = error as { stderr?: string; message?: string }
+    console.warn('[collect] popup 触发失败：', err.stderr?.trim().slice(0, 300) ?? err.message)
+    return false
   }
 }
 
