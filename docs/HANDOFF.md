@@ -26,7 +26,7 @@
 | e2e（真浏览器，`MT_E2E=1 xvfb-run -a node --test --test-concurrency=1 "tests/e2e/*.test.ts"`） | **7 / 7** |
 | 夹具断言 `npm run test:comparison:fixtures` | **9 / 9** |
 | `npm run security:scan`（semgrep） | **0 findings** |
-| 对比矩阵（**Chrome**，Bing 组 8 组） | 2026-11-02 两侧同轮（**采集器修正后**）→ 落点 ~0%、回声 ~0%；措辞 11%～76%（轮次组成 + 段落切分粒度）；多译 8%～15%。**Google 组 8 组因原版侧端点被限流待重采**。见 §3.1.1 |
+| 对比矩阵（**Chrome**，16 组全跑通） | **2026-11-02 复测**（D-022/U-005 改完 + 采集器原版触发修好）：措辞 **4.2%～33.1%**（旧数据 11%～76%）；落点 ≤0.9%、回声 ≤6.4%；仅译文模式（P1/P3）**漏译/多译/落点/回声全 0**；剩余差异集中在「**我们比原版多译**」（P1-C1 多译 23.3%）与 P2 双语措辞 30%。见 §3.1.1 |
 | 对比矩阵（Edge，16 组） | 同轮采完但**数据不可信**：原版在仅译文模式下**引擎切换没生效**（Google/Bing 两组措辞完全相同）→ 以 Chrome 侧为基准，Edge 侧待重采。见 §3.1.2 |
 | Chrome 侧原版翻译触发 | ✅ 走 **X11 真实按键**（`xdotool` 发 Alt+W）—— CDP 合成键进不了浏览器级 `chrome.commands`。见 §5.3 |
 | **翻译请求超时** | ✅ **本轮修好**：原版 `qn.js:91-93` 的 `requestTimeout` 我们只读不接 → 引擎挂起时 fetch 永不返回 → **整页翻译永久卡住**（实测卡住 > 30 分钟，Chrome 空闲 0% CPU）。六个服务的 fetch 全部接上，新增 2 条单测 |
@@ -36,7 +36,7 @@
 | 抓包工具的请求体上限 | 从 4000 提到 **40000** 字符（原来大请求被截断 → 没法逐条比对） |
 | **段落切分粒度（D-022）** | ✅ **本轮改**：原版块级判定走**计算样式**（`al()`，`mK_2.js:10728-10762`），标签白名单只兜底；我们此前一律按标签名判 → 白名单外的块级元素两边分叉（我们 802 段 vs 原版 486 段）。已按原版顺序重写（`src/content/scanner.ts` 的 `createBlockJudge()`）+ 4 条单测。**待 Chrome 复测** |
 | **Chrome 侧原版触发** | ✅ **已全自动**（2026-11-02 查实根因后改的）：从**原版的 service worker** 给目标页的 content script 发 `{to:'content:main', payload:{method:'translateTheWholePage'}}` → content 回 `{ok:true}` → 翻译真的发生（实测 example.com / docs.python.org 均成功）。配套三件事：**刷新页面** + **清原版「已翻译 URL」缓存** + **触发页=采集页**。根因见 §5.1.1 |
-| **轮次组成（U-005）** | ✅ **本轮改**：原版批次窗口 = 「攒够 **250 ms 且 ≥6 段**才发、等不到 **1500 ms** 强制发」（`entry.js:21220-21225` + `XWe` `entry.js:22978-23019`）；我们此前是「固定 120 ms 合并」→ 首批常只含一两段 → 同句落入不同批次 → 措辞差异。已改（`src/content/index.ts` 的 `scheduleFlush`）。**待 Chrome 复测** |
+| **轮次组成（U-005）** | ✅ **已改并复测**：原版批次窗口 = 「攒够 **250 ms 且 ≥6 段**才发、等不到 **1500 ms** 强制发」（`entry.js:21220-21225` + `XWe` `entry.js:22978-23019`）；我们此前是「固定 120 ms 合并」→ 首批常只含一两段 → 同句落入不同批次 → 措辞差异。已改（`src/content/index.ts` 的 `scheduleFlush`）。**Chrome 复测：P1-C4 措辞 52.7% → 11.3%，P1-C3 措辞 15.6%、漏/多/落点/回声全 0** |
 
 ### 本轮提交（2026-11-02 · 第九轮 · 段落切分 + 分轮）
 
@@ -462,6 +462,52 @@ code.claude.com 有 cookie 弹窗与动态导航、developer.chrome.google.cn �
 `src/background/index.ts` 从 `registry.ts` 导入 `ServiceConfig`（那里没再导出），
 改为从 `services/base.ts` 导入。
 
+### 2.0.9 采集污染 + 语言检测 `und`（2026-11-03 · 本轮重点 · 两条真缺陷）
+
+2026-11-02 那版 Chrome 矩阵里 **P4 漏译 26.0%（C1）/ 38.3%（C2）** 看着像实现缺陷，
+本轮定位到**两个不同来源**的问题，其中一条是**采集工具自己的 bug**。
+
+#### ① 采集器从不禁用「对侧扩展」→ 两侧在同一页面上互相污染
+
+`tests/comparison/collect.ts` 里 **`setExtensionEnabled()` 定义了却从来没有被调用**
+（全仓库只有定义处一个命中）→ 采「我们」这一侧时，**原版扩展仍然开着**，
+它在同一个页面上翻译（`imt-state=translation` / 双语）：
+
+- 原版把英文**原地换成中文**（仅译文模式）→ 我们扫到的段落已经是中文
+  → 逐段源语言判定判成 `zh` → **同语言跳过** → 我们几乎不译；
+- 原版是双语模式时，它的译文是**兄弟节点** → 我们的扫描器把它并进段落
+  → 段落变成中英混排 → 同样被同语言规则跳过。
+
+**实测（2026-11-03，Chrome 接管模式，en.wikipedia.org/wiki/Translation）**：
+
+| 条件 | 我们翻出的段数 |
+|---|---|
+| 原版扩展**开着**（= 现在的采集行为） | **266** |
+| 原版扩展**禁用**（干净页） | **483** |
+
+⇒ **2026-11-02 Chrome 矩阵的「我们」侧数据全部作废**（漏译/多译都被污染）。
+⇒ 修法：采集每一侧前**禁用对侧扩展**（`setExtensionEnabled` 本来就是干这个的）。
+
+#### ② 逐段语言检测返回 `und` → Bing 端点 400 → 整批段落不译
+
+Chrome 自带的 `LanguageDetector`（本机有模型）对部分段落返回 **`und`**（undetermined）。
+我们把它当源语言原样发出 → 请求变成
+`https://edge.microsoft.com/translate/translatetext?from=und&to=zh-Hans` → **400**
+→ background 把整批填空串 → **该批段落一个都没译**。
+
+干净页实测：**104 个请求里 9 个 400**（全是 `from=und`），
+未译的长段（`Compounding the demands…` / `Traditions of translating…` 等）正是这些批里的段落。
+
+⇒ 修法：`und`（以及空串）视同 `auto` → 回退脚本判定 `guessLanguage()`。
+
+#### ③ 采集器触发「我们」这一侧的方式也要改
+
+现状：`triggerTranslation()` 的 ours 分支**把 `popup.html` 开成独立标签页**再发消息
+（用户 2026-11-03 指出这样**不工作**：作为标签页打开的 popup 没有 activeTab 权限）。
+改法：从**我们自己的 service worker 上下文**直接
+`chrome.tabs.sendMessage(tabId, {type:'translate:start', payload:{to}})`
+（内容脚本监听的就是 `translate:start`，见 `src/content/index.ts:889`）。
+
 ### 2.1 四个功能缺口（DESIGN §15 剩余项）
 
 | 项 | 实现 | 证据 |
@@ -813,15 +859,15 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 
 #### ② 可行的触发路径（现已进采集器）
 
-**从原版的 service worker 直接给目标标签页的 content script 发消息**：
+**从原版的扩展上下文直接给目标标签页的 content script 发消息**：
 
 ```js
-// 在原版 SW 的主世界里执行（CDP Runtime.evaluate）
+// 在原版扩展上下文（service worker 或 popup 页）的主世界里执行（CDP Runtime.evaluate）
 chrome.tabs.sendMessage(tabId, {
   to: 'content:main',
   from: 'popup:main',
   payload: { method: 'translateTheWholePage', data: { trigger: 'popup', startedAt: Date.now() } },
-})
+}, { frameId: 0 })
 ```
 
 证据：原版 content 的 onMessage 监听按 `to` 的 channel 分发，
@@ -832,13 +878,17 @@ content 侧监听见 `content_main.js` 的 `GLe()`）。
 实测 2026-11-02 在 example.com 上**翻译成功**
 （真发 `edge.microsoft.com/translate/translatetext?from=en&to=zh-Hans`，200）。
 
-**必须配套的三件事**（缺一即失败，都是今天实测踩出来的）：
+**必须配套的几件事**（缺一即失败，都是 2026-11-02 实测踩出来的）：
 
 | # | 做法 | 不做会怎样 |
 |---|---|---|
 | 1 | **触发前刷新页面**（`page.reload()`） | 扩展重启后旧页面的 content script 已失效 → `Could not establish connection. Receiving end does not exist.`；用户实测「手工刷新一下，popup 的翻译按钮就正常了」 |
-| 2 | **清掉原版「已翻译 URL」缓存**（`immersiveTranslateCacheKey_activeTabTranslatedUrl` / `…MangaUrl`） | 原版认为该 URL「已经翻过了」→ 直接跳过：`getPageStatus` 返回 `Translated`，页面却没有任何译文（2026-11-02 实测） |
+| 2 | **清掉原版「已翻译 URL」缓存键**（`immersiveTranslateCacheKey_activeTabTranslatedUrl` / `…MangaUrl`） | 原版认为该 URL「已经翻过了」→ 直接跳过：`getPageStatus` 返回 `Translated`，页面却没有任何译文 |
 | 3 | **触发页 = 采集页**（同一个 tab） | 之前触发自己 `newPage()`、采集读另一个 tab → 采到的页面根本没有译文 |
+| 4 | **先发 `updateContextState`** | 原版 `DO()` 里 `if (i && !o) return false` —— 全局上下文没建好时翻译指令**静默失败**，消息却回 `{ok:true}`（像成功了） |
+| 5 | **只发顶层 frame**（`{frameId: 0}`）+ **选最新开的那个标签页** | 不带 frameId 会发给所有 frame → iframe 的监听器先回响应；同 URL 的**残留标签页**会抢走消息（原版那边没人应） |
+| 6 | **发信方优先用原版的 popup 页**（当标签页打开） | 扩展 reload 后原版的 SW 可能几十秒不响应（`chrome.tabs.query` 直接超时）→ popup 页是全新上下文。用**显式 tabId** 发消息，所以不需要 activeTab |
+| 7 | **别用 `wrappers > 0` 判「翻译已开始」** | 原版**只翻标题**时也会产生 1 个 wrapper → 误判成整页翻译。判据用 `wrappers > 2` / `inPlace > 0` / 中文字符数变多 |
 
 **相关脚本**：
 

@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 /**
- * 试验：原版在 docs.python.org 上不翻译，但在 example.com 上能翻译。
- * 怀疑原版把该 URL 记成「已翻译」（storage 缓存 + SW 内存态）。
+ * 诊断：原版为什么「收到翻译指令但不动」。
  *
- * 这里：清 storage → **重启原版扩展**（清 SW 内存态）→ 重开页 → 触发。
+ * 做四件事：
+ *  1. 开目标页，等原版 content script 就绪（ping 有响应）；
+ *  2. 先发 `updateContextState`（建全局上下文），再发 `translateTheWholePage`；
+ *  3. **抓原版 SW 的网络请求** —— 有没有真发引擎请求
+ *     （`edge.microsoft.com/translate/translatetext` / Google 端点）；
+ *  4. 打印页面上原版的译文计数与中文数。
  *
- * 用法：node tools/probe-docs.mjs [--url=...]
+ * 用法：node tools/probe-original-trigger.mjs [--url=...] [--warm=60]
  */
 const args = Object.fromEntries(
   process.argv
@@ -15,6 +19,7 @@ const args = Object.fromEntries(
 )
 const URL_ = args.url ?? 'https://docs.python.org/3/tutorial/introduction.html'
 const PREFIX = URL_.slice(0, 60)
+const WARM = Number(args.warm ?? 60)
 const ORIGINAL_ID = 'amkbmndfnliijdhojkpoglbnaaahippg'
 
 const puppeteer = (await import('puppeteer-core')).default
@@ -25,129 +30,105 @@ const browser = await puppeteer.connect({
   protocolTimeout: 60_000,
 })
 
-async function evalInTarget(target, expression) {
+async function evalIn(target, expression, timeoutMs = 20_000) {
   const session = await target.createCDPSession()
-  await session.send('Runtime.enable').catch(() => {})
-  const res = await session.send('Runtime.evaluate', {
-    expression,
-    awaitPromise: true,
-    returnByValue: true,
-  })
-  await session.detach().catch(() => {})
-  return res.result?.value ?? res.exceptionDetails?.text
+  await session.send('Runtime.enable').catch(() => undefined)
+  try {
+    const res = await Promise.race([
+      session.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }),
+      new Promise((r) => setTimeout(() => r({ timedOut: true }), timeoutMs)),
+    ])
+    if (res.timedOut) return 'eval-timeout'
+    if (res.exceptionDetails) return 'eval-error'
+    return res.result?.value
+  } finally {
+    await session.detach().catch(() => undefined)
+  }
 }
 
 async function swTargetOf() {
-  for (let i = 0; i < 30; i += 1) {
+  for (let i = 0; i < 40; i += 1) {
     const t = browser
       .targets()
       .find((x) => x.type() === 'service_worker' && x.url().includes(ORIGINAL_ID))
-    if (t) return t
+    if (t) {
+      const alive = await evalIn(t, '1 + 1', 3000).catch(() => undefined)
+      if (alive === 2) return t
+    }
     await new Promise((r) => setTimeout(r, 500))
   }
   return null
 }
 
-async function wakeWorker(page) {
-  const session = await page.createCDPSession()
-  await session.send('ServiceWorker.enable').catch(() => {})
-  await session
-    .send('ServiceWorker.startWorker', { scopeURL: `chrome-extension://${ORIGINAL_ID}/` })
-    .catch(() => {})
-  await session.detach().catch(() => {})
+// 目标页
+const page = await browser.newPage()
+await page.goto(URL_, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+await new Promise((r) => setTimeout(r, 3000))
+
+// 发信方：原版 popup 页（全新上下文）
+const sender = await browser.newPage()
+await sender.goto(`chrome-extension://${ORIGINAL_ID}/popup.html`, { waitUntil: 'domcontentloaded' })
+await new Promise((r) => setTimeout(r, 2000))
+
+// 抓原版 SW 的网络
+const sw = await swTargetOf()
+console.log('[probe] 原版 SW：', sw?.url())
+if (sw) {
+  const session = await sw.createCDPSession()
+  await session.send('Network.enable').catch(() => undefined)
+  await session.send('Runtime.enable').catch(() => undefined)
+  session.on('Network.requestWillBeSent', (e) => {
+    console.log('[probe][req]', e.request.method, e.request.url.slice(0, 150))
+  })
+  session.on('Network.responseReceived', (e) => {
+    console.log('[probe][resp]', e.response.status, e.response.url.slice(0, 150))
+  })
+  session.on('Runtime.consoleAPICalled', (e) => {
+    const t = (e.args ?? []).map((a) => a.value ?? a.description ?? '').join(' ')
+    if (t && !/NativeBridge/.test(t)) console.log('[probe][sw]', t.slice(0, 220))
+  })
 }
 
-async function pageState(page) {
-  return page
+const send = async (method, data) =>
+  evalIn(
+    sender,
+    `(async () => {
+      const tabs = await chrome.tabs.query({})
+      const matches = tabs.filter(x => (x.url || '').startsWith(${JSON.stringify(PREFIX)}))
+      const t = matches.sort((a, b) => (b.index ?? 0) - (a.index ?? 0))[0]
+      if (!t) return 'no-tab'
+      try {
+        const r = await chrome.tabs.sendMessage(t.id, {
+          to: 'content:main',
+          from: 'popup:main',
+          payload: { method: ${JSON.stringify(method)}, data: ${JSON.stringify(data ?? {})} },
+        }, { frameId: 0 })
+        return 'sent:' + JSON.stringify(r ?? null)
+      } catch (e) { return 'err:' + String(e && e.message).slice(0, 140) }
+    })()`,
+  )
+
+const pageState = async () =>
+  page
     .evaluate(() => ({
       wrapper: document.querySelectorAll('.immersive-translate-target-wrapper').length,
       inner: document.querySelectorAll('.immersive-translate-target-inner').length,
       zh: (document.body.innerText.match(/[一-鿿]/g) ?? []).length,
-      title: document.title.slice(0, 36),
     }))
-    .catch((e) => ({ err: e.message.slice(0, 60) }))
-}
+    .catch((e) => ({ err: e.message.slice(0, 50) }))
 
-// 先开一个页面（用来承载 ServiceWorker 域）
-const host = await browser.newPage()
-await host.goto(URL_, { waitUntil: 'domcontentloaded', timeout: 60_000 })
-await wakeWorker(host)
-await new Promise((r) => setTimeout(r, 1500))
-let swTarget = await swTargetOf()
-console.log('[docs] 原版 SW：', swTarget?.url())
+console.log('[probe] 初始：', JSON.stringify(await pageState()))
+console.log('[probe] 预热', WARM, '秒（等原版的远端配置/站点规则到位）…')
+await new Promise((r) => setTimeout(r, WARM * 1000))
 
-if (swTarget) {
-  const r = await evalInTarget(
-    swTarget,
-    `(async () => {
-      const local = await chrome.storage.local.get(null)
-      const kill = Object.keys(local).filter(k => /activeTabTranslated/i.test(k))
-      if (kill.length) await chrome.storage.local.remove(kill)
-      // 重启扩展 → 清掉 SW 内存态
-      setTimeout(() => chrome.runtime.reload(), 100)
-      return { cleared: kill }
-    })()`,
-  )
-  console.log('[docs] 清缓存 + 重启扩展：', JSON.stringify(r))
-  await new Promise((r2) => setTimeout(r2, 4000))
-}
+console.log('[probe] ping →', await send('ping', {}))
+console.log('[probe] 状态 →', await send('getPageStatus', {}))
+console.log('[probe] 建上下文 →', await send('updateContextState', { targetLanguage: 'zh-CN', trigger: 'popup' }))
+console.log('[probe] 翻译 →', await send('translateTheWholePage', { trigger: 'popup', startedAt: Date.now() }))
 
-// 重开目标页
-const page = await browser.newPage()
-await page.goto(URL_, { waitUntil: 'domcontentloaded', timeout: 60_000 })
-await new Promise((r) => setTimeout(r, 5000))
-console.log('[docs] 开页后：', JSON.stringify(await pageState(page)))
-
-await wakeWorker(page)
-await new Promise((r) => setTimeout(r, 1500))
-swTarget = await swTargetOf()
-if (!swTarget) {
-  console.log('[docs] SW 没起来')
-  process.exit(1)
-}
-
-// 抓 SW 网络
-const session = await swTarget.createCDPSession()
-await session.send('Network.enable').catch(() => {})
-await session.send('Runtime.enable').catch(() => {})
-session.on('Network.requestWillBeSent', (e) => {
-  const u = e.request.url
-  if (!/immersivetranslate\.com|google-analytics/.test(u)) console.log('[docs][req]', u.slice(0, 150))
-})
-session.on('Network.responseReceived', (e) => {
-  const u = e.response.url
-  if (!/immersivetranslate\.com|google-analytics/.test(u)) console.log('[docs][resp]', e.response.status, u.slice(0, 150))
-})
-
-const status = await evalInTarget(
-  swTarget,
-  `(async () => {
-    const tabs = await chrome.tabs.query({})
-    const t = tabs.find(x => (x.url || '').startsWith(${JSON.stringify(PREFIX)}))
-    if (!t) return 'no tab'
-    const s = await chrome.tabs.sendMessage(t.id, { to: 'content:main', from: 'popup:main', payload: { method: 'getPageStatus', data: {} } })
-    return s
-  })()`,
-)
-console.log('[docs] 页面状态：', JSON.stringify(status))
-
-const sent = await evalInTarget(
-  swTarget,
-  `(async () => {
-    const tabs = await chrome.tabs.query({})
-    const t = tabs.find(x => (x.url || '').startsWith(${JSON.stringify(PREFIX)}))
-    if (!t) return 'no tab'
-    try {
-      const r = await chrome.tabs.sendMessage(t.id, { to: 'content:main', from: 'popup:main', payload: { method: 'translateTheWholePage', data: { trigger: 'popup', startedAt: Date.now() } } })
-      return 'sent:' + JSON.stringify(r ?? null)
-    } catch (e) { return 'err:' + String(e && e.message).slice(0, 200) }
-  })()`,
-)
-console.log('[docs] 触发 →', sent)
-
-for (let i = 1; i <= 8; i += 1) {
+for (let i = 1; i <= 6; i += 1) {
   await new Promise((r) => setTimeout(r, 5000))
-  console.log(`[docs] t+${i * 5}s`, JSON.stringify(await pageState(page)))
+  console.log(`[probe] t+${i * 5}s`, JSON.stringify(await pageState()))
 }
 
 await browser.disconnect()

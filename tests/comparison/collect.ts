@@ -255,6 +255,18 @@ async function configureOriginal(
   const keys = await worker.evaluate(async () => Object.keys(await chrome.storage.local.get(null)))
   const configKey = 'fullLocalUserConfig'
   console.log('[collect] 原版配置键：', configKey, '· 全部键：', keys.join(','))
+  // ⚠️ **先清「这个 URL 已翻译」的缓存，再重启扩展**（2026-11-02 实测）：
+  // 原版 SW 启动时会把 storage 里的「已翻译 URL」读进**内存**；
+  // 只清 storage 不够（SW 内存里的旧值还在）→ 它仍然认为该页已翻过
+  // → `getPageStatus` 返回 `Translated` → 翻译指令被跳过。
+  // 顺序：清缓存 → 写配置 → 重启扩展（新 SW 读到的就是干净的值）。
+  const killed = await worker.evaluate(async () => {
+    const all = await chrome.storage.local.get(null)
+    const kill = Object.keys(all).filter((k) => /activeTabTranslated/i.test(k))
+    if (kill.length) await chrome.storage.local.remove(kill)
+    return kill
+  })
+  if (killed.length) console.log('[collect] 原版已清「已翻译 URL」缓存：', killed.join(','))
   await worker.evaluate(
     async (key, patch) => {
       const all = await chrome.storage.local.get(null)
@@ -482,9 +494,10 @@ async function triggerTranslation(
           )
           await new Promise((resolve) => setTimeout(resolve, 9000))
           const now = await state()
-          // ⚠️ 别用 `wrappers > 0` 判成功：原版**只翻标题**时也会产生 1 个 wrapper
-          // → 会把「只翻了标题」误判成「整页翻译已开始」。
-          if (now.wrappers > 2 || now.inPlace > 0 || now.zh > zhBefore + 20) {
+          // ⚠️ 别用 `wrappers > 0` / `inPlace > 0` 判成功：原版**只翻标题**时
+          // 也会产生 1 个 wrapper + 1 个 in-place 标记 → 会把「只翻了标题」
+          // 误判成「整页翻译已开始」（P4-C3 就这么假成功过）。
+          if (now.wrappers > 2 || now.inPlace > 3 || now.zh > zhBefore + 20) {
             console.log(`[collect] 原版已开始翻译（第 ${round} 轮，${method}）`, JSON.stringify(now))
             return
           }
@@ -1221,7 +1234,7 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
         ...(await resolveAttachEndpoint(params.attach as string)),
         defaultViewport: null,
         // 接管模式下浏览器里可能有卡住的页面 → evaluate 不能无限等
-        protocolTimeout: 60_000,
+        protocolTimeout: 180_000,
       })
     : await puppeteer.launch({
         executablePath: executableFor(browser),
