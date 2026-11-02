@@ -59,8 +59,34 @@ function visibleRootMargin(screens: number[] | undefined): string {
   return `${top * 100}% ${right * 100}% ${bottom * 100}% ${left * 100}%`
 }
 
-/** 观察回调后的合并等待（毫秒）—— 把同一轮的可见段落合成一个请求批次。 */
-const VISIBLE_FLUSH_DELAY = 120
+/**
+ * 批次窗口 —— 攒够多少才发一批可见段落。
+ *
+ * 证据：recovery/wakaru-unpack/content_main/entry.js:21220-21225
+ * ```js
+ * const throttleMs = 300;
+ * const F9 = 250;
+ * const maxWaitMs = 1500;
+ * const lO = 6;
+ * const uO = 12;      // 术语模式
+ * const V9 = 200;     // 术语模式的静默窗
+ * ```
+ * 释放判据（同文件 entry.js:22978-23019，`XWe`）：
+ * ```js
+ * let waitMs = Math.max(0, maxWaitMs - o);
+ * if (waitMs === 0) return { shouldFlush: true, reason: "max-wait" };
+ * if (o >= F9 && queuedCount >= lO) return { shouldFlush: true, reason: "min-items" };
+ * return { shouldFlush: false, waitMs: o < F9 ? Math.min(F9 - o, waitMs) : waitMs };
+ * ```
+ * 即：**攒够 250ms 且 ≥6 段**才发；等不到就 **1500ms 强制发**。
+ *
+ * ⚠️ 此前我们用固定 120ms 合并 —— 首批往往只有一两段就发出去，
+ * 同一句话落在**不同批次**（上下文不同）→ 引擎选词不同
+ * （ALIGNMENT U-005，措辞差异的主因）。
+ */
+const BATCH_MIN_WAIT_MS = 250
+const BATCH_MAX_WAIT_MS = 1500
+const BATCH_MIN_ITEMS = 6
 
 /**
  * 译文与原文标题之间的分隔符（原版 `titleDelimiters` = `" --- "`）。
@@ -513,6 +539,8 @@ async function translatePage(payload: {
     stayOriginalSelectors: rule.stayOriginalSelectors,
     extraInlineSelectors: rule.extraInlineSelectors,
     extraBlockSelectors: rule.extraBlockSelectors,
+    additionalInlineSelectors: rule.additionalInlineSelectors,
+    atomicBlockSelectors: rule.atomicBlockSelectors,
     excludeTags: rule.excludeTags,
     stayOriginalTags: rule.stayOriginalTags,
     // 「无需翻译」的正则（原版 `generalRule.noTranslateRegexp`，`$d()` mK_2.js:10919）
@@ -720,6 +748,8 @@ async function translatePage(payload: {
 
   const queued = new Set<number>()
   const waiting: Paragraph[] = []
+  /** 当前批次的第一段入队时刻（原版 `startedAt`，`XWe` 的 `o`）。 */
+  let batchStartedAt = 0
   let flushTimer: ReturnType<typeof setTimeout> | null = null
   let running = false
 
@@ -743,12 +773,32 @@ async function translatePage(payload: {
     }
   }
 
+  /**
+   * 安排下一批发送（原版 `XWe` 的释放判据）。
+   *
+   * - 已过 250ms 且攒够 6 段 → 立刻发（`min-items`）；
+   * - 已过 1500ms → 强制发（`max-wait`）；
+   * - 否则等到「250ms 攒够」或「1500ms 上限」 whichever 先到。
+   */
   const scheduleFlush = (): void => {
     if (flushTimer !== null) return
+    if (waiting.length === 0) return
+    const elapsed = Date.now() - batchStartedAt
+    const remaining = Math.max(0, BATCH_MAX_WAIT_MS - elapsed)
+    if (remaining === 0) {
+      void flush()
+      return
+    }
+    if (elapsed >= BATCH_MIN_WAIT_MS && waiting.length >= BATCH_MIN_ITEMS) {
+      void flush()
+      return
+    }
+    const delay =
+      elapsed < BATCH_MIN_WAIT_MS ? Math.min(BATCH_MIN_WAIT_MS - elapsed, remaining) : remaining
     flushTimer = setTimeout(() => {
       flushTimer = null
       void flush()
-    }, VISIBLE_FLUSH_DELAY)
+    }, delay)
   }
 
   const observer = new IntersectionObserver(
@@ -760,6 +810,7 @@ async function translatePage(payload: {
         for (const paragraph of list) {
           if (queued.has(paragraph.id)) continue
           queued.add(paragraph.id)
+          if (waiting.length === 0) batchStartedAt = Date.now()
           waiting.push(paragraph)
         }
       }
@@ -773,7 +824,7 @@ async function translatePage(payload: {
       observer.observe(target)
     }
     // 等首轮观察回调落地
-    await new Promise((resolve) => setTimeout(resolve, VISIBLE_FLUSH_DELAY * 2))
+    await new Promise((resolve) => setTimeout(resolve, BATCH_MIN_WAIT_MS * 2))
     await flush()
   } catch (error) {
     console.warn('[content] 可见性翻译失败：', error)
