@@ -2083,14 +2083,20 @@ if (Y && filterRule.paragraphFirstLetterFontSize > 0
 
 | 命令 ID | 动作 | 快捷键 | 原版 |
 |---|---|---|---|
-| `toggleTranslatePage` | 翻译整页 | `Alt+A` | `Alt+A` ✅ |
-| `toggleTranslateTheWholePage` | 翻译整页（另一入口） | `Alt+W` | `Alt+W` ✅ |
 | `toggleOnlyTransation` | 切换「仅译文」模式 | `Alt+D` | 原版未绑定 |
 | `toggleTranslateToThePageEndImmediately` | 立即翻译到页尾 | `Alt+E` | 原版未绑定 |
 | `toggleTranslateTheMainPage` | 翻译主框架内容 | — | 原版未绑定 |
 
-> **保留 5 条**：3 条原版有绑定的（`Alt+A` / `Alt+W` / 无绑定）+ 2 条本项目补充的。
-> 其余 17 条全部移除（属排除项）。
+> **保留 3 条**：1 条原版有绑定的（无绑定）+ 2 条本项目补充的。
+> 其余 19 条全部移除（属排除项，或因与原版抢全局键）。
+>
+> ⚠️ **`toggleTranslatePage` / `toggleTranslateTheWholePage` 被整个删掉**
+> （2026-11-02 改，不只是不绑键）：全局快捷键**一个键只能绑一个扩展**，
+> 同 profile 里同键会互相顶掉 —— 原版与我们的扩展都声明 `Alt+W` 时，
+> 原版的整页翻译快捷键失效，对比矩阵采不到原版侧。
+> 更关键：**只删 `suggested_key` 不够** —— Chrome 的绑定表里我们仍占着
+> `Alt+A` / `Alt+W`，要把**命令定义本身**删掉，Chrome 才会把它们交还原版。
+> 「翻译整页」的功能由 popup 按钮与上下文菜单提供（§11.3）。
 
 ### 13.2 移除的命令（逐条对照）
 
@@ -2112,10 +2118,13 @@ if (Y && filterRule.paragraphFirstLetterFontSize > 0
 
 | 命令 | 快捷键 | 冲突检查 |
 |---|---|---|
-| `toggleTranslatePage` | `Alt+A` | 原版同键，无冲突 |
-| `toggleTranslateTheWholePage` | `Alt+W` | 原版同键，无冲突 |
-| `toggleOnlyTransation` | `Alt+D` | 浏览器无默认绑定 |
-| `toggleTranslateToThePageEndImmediately` | `Alt+E` | 浏览器无默认绑定 |
+| `toggleOnlyTransation` | `Alt+D` | 原版未绑定，浏览器无默认绑定 |
+| `toggleTranslateToThePageEndImmediately` | `Alt+E` | 原版未绑定，浏览器无默认绑定 |
+| `toggleTranslateTheMainPage` | — | 无快捷键 |
+
+> **改 manifest 后必须重启 Chrome**：浏览器进程的快捷键绑定表
+> （`ExtensionKeybindingRegistry`）不随扩展重载刷新 —— 改了
+> `suggested_key` 也要重启 Chrome 才生效。
 
 **行为一致性**：快捷键触发的动作与 popup 按钮**必须等价**——
 两者都发同一条 `translate:page` 消息（§11.3）。

@@ -936,6 +936,10 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 | **Chrome 的 console 会丢日志** | 849 次渲染只留下 493 条 console → 不能用日志条数当「渲染次数」。取证要靠页面 DOM 或落盘数据，别靠 console 计数 |
 | **9222 在监听 ≠ 能连上** | Chrome **无参数启动**时也有 `DevToolsActivePort`、端口也可能正好是 9222 —— 但那是 Chrome **自用的内部 DevTools 端口**：外部 WebSocket 握手**一直挂起**（TCP 连上、无 `open` 事件、puppeteer connect 无限等），HTTP `/json/version` 与 `/json/list` 全 404。<br>⇒ 采集前查 `ps -o args -p <主进程 pid>`：没有 `--remote-debugging-port` 就得**重启** Chrome（无头/有头都一样） |
 | **气泡的 Tab 焦点在第一个按钮** | Chrome 153 的「要允许远程调试吗？」气泡，初始焦点在**「在"设置"中关闭」**，按 1 次 Tab 落到「取消」= 等于拒绝。按 **2 次** Tab 才到「允许」 |
+| **复制 profile 后扩展的 SW 起不来** | 2026-11-02：把默认 profile rsync 到 `/tmp/chrome-matrix-profile` 再启动 Chrome → 两个扩展的 background service worker **启动失败**（`DidStartWorkerFail`）→ content script 报 `Could not establish connection` → 原版快捷键完全失效、译文一个都不出。<br>⇒ 跑 `node tools/chrome-reload-extensions.mjs --attach=http://127.0.0.1:9222`（在 `chrome://extensions` 点一次「重新加载」并确认 SW 起来）。每次重启 Chrome 后都要跑 |
+| **同 profile 里两个扩展别抢同一个全局键** | 原版与我们的扩展都声明 `toggleTranslateTheWholePage`(Alt+W) → **只有一个生效**（我们抢到了）→ 原版的整页翻译快捷键失效，采集时「按 Alt+W 我们的响应、原版毫无反应」。<br>⇒ 我们的 manifest **让出** `Alt+A` / `Alt+W`（命令保留，用户自选键）；且**改 manifest 后必须重启 Chrome** —— 浏览器进程的键位表不随扩展重载刷新 |
+| **原版的快捷键可能只认一个** | 2026-11-02 实测：原版 `Alt+W`（`toggleTranslateTheWholePage`「翻译页面全部区域」）**无响应**，而 `Alt+A`（`toggleTranslatePage`「翻译网页」）能启动整页翻译 → 采集器改为**两个键轮流试**（`tests/comparison/collect.ts` 的 `pressShortcutViaX11(key)`） |
+| **Chrome 153 拒绝在默认 profile 上开远程调试** | 报 `DevTools remote debugging requires a non-default data directory` → 端口**根本没开**（`DevToolsActivePort` 文件是旧的，WS 握手 404 / 挂起）。<br>⇒ 必须 `--user-data-dir=<非默认目录>`；想要保住已装扩展就 rsync 整个 profile 过去，再跑 `tools/chrome-reload-extensions.mjs` |
 | **别把翻译请求的「超时」只读不接** | 原版每个服务都有 `requestTimeout`（`qn.js:91-93`），只读不接 → 引擎挂起时 `fetch` 永不返回 → 整页翻译**永久卡住**（实测 > 30 分钟，Chrome 空闲 0% CPU）。复刻任何「原版有的保护」都要确认我们**真的用上了** |
 
 ---

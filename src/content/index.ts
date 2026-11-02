@@ -758,7 +758,14 @@ async function translatePage(payload: {
       clearTimeout(flushTimer)
       flushTimer = null
     }
-    if (running || waiting.length === 0) return
+    if (running) {
+      // ⚠️ 正在发送时又来了一批 → **不能直接丢**（旧实现就是在这里丢的：
+      // 定时器被清掉、又没人重新安排 → 剩下的段落永远发不出去，
+      // 页面只翻译了首屏那几段）。重新排一次，等这轮发完再发。
+      scheduleFlush()
+      return
+    }
+    if (waiting.length === 0) return
     running = true
     try {
       while (waiting.length > 0) {
@@ -785,16 +792,20 @@ async function translatePage(payload: {
     if (waiting.length === 0) return
     const elapsed = Date.now() - batchStartedAt
     const remaining = Math.max(0, BATCH_MAX_WAIT_MS - elapsed)
+    // ⚠️ 一律走定时器，**不直接调 `flush()`** ——
+    // `flush()` 在「正在发送」时会回头调 `scheduleFlush()`，
+    // 直接调用会变成无限递归。
+    let delay: number
     if (remaining === 0) {
-      void flush()
-      return
+      delay = 0 // max-wait：强制发
+    } else if (elapsed >= BATCH_MIN_WAIT_MS && waiting.length >= BATCH_MIN_ITEMS) {
+      delay = 0 // min-items：攒够了
+    } else {
+      delay =
+        elapsed < BATCH_MIN_WAIT_MS
+          ? Math.min(BATCH_MIN_WAIT_MS - elapsed, remaining)
+          : remaining
     }
-    if (elapsed >= BATCH_MIN_WAIT_MS && waiting.length >= BATCH_MIN_ITEMS) {
-      void flush()
-      return
-    }
-    const delay =
-      elapsed < BATCH_MIN_WAIT_MS ? Math.min(BATCH_MIN_WAIT_MS - elapsed, remaining) : remaining
     flushTimer = setTimeout(() => {
       flushTimer = null
       void flush()

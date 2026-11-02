@@ -309,6 +309,8 @@ async function triggerTranslation(
   /** 接管模式（有头浏览器）→ 走 X11 真实按键触发原版快捷键。 */
   attached = false,
 ): Promise<void> {
+  /** 我们侧？（`side` 在下面被窄化，这里先存一份） */
+  const isOurs = side === 'ours'
   if (side === 'ours') {
     // ⚠️ 必须按**扩展 id**取 worker —— 否则会抓到别的扩展的 service worker
     // （Chrome 里常有别的扩展在跑）→ 打开它的 popup.html → ERR_FILE_NOT_FOUND。
@@ -326,13 +328,16 @@ async function triggerTranslation(
     await popup.close()
     return
   }
-  // 按 URL 找目标页：原版首次运行会打开自己的 onboarding 教程页，
-  // 「第一个 http 页面」未必是被测页面。
-  const pages = await browser.pages()
-  const page =
-    pages.find((item) => item.url().startsWith(url)) ??
-    pages.find((item) => item.url().startsWith('http'))
-  if (!page) throw new Error('未找到目标页面')
+  // **每次采集都新开一个页面**（2026-11-02 改）：
+  // 两侧的 DOM 标记完全相同（`immersive-translate-target-wrapper` +
+  // `data-immersive-translate-translation-element-mark` 都是照原版复刻的），
+  // 复用旧页面会把**上一侧留下的译文**混进来
+  // （原版侧采到我们侧的译文 → 「译文段落」数与措辞全错）。
+  // 新页面 = 干净 DOM；本侧扩展不主动触发就不会产生译文。
+  const page = await browser.newPage()
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+  // 等页面稳定一点再触发（content script 注入 + 首屏渲染）
+  await new Promise((resolve) => setTimeout(resolve, 3000))
   const state = () =>
     page.evaluate(() => ({
       // 导航途中 documentElement 可能为 null → ?. 兜底
@@ -365,8 +370,14 @@ async function triggerTranslation(
     await page.bringToFront()
     // 触发方式：**接管模式（有头 Chrome）走 X11 真实按键**，
     // 否则走 CDP 合成键。原因见 `pressShortcutViaX11` 的注释。
+    // 原版的两个整页翻译快捷键**轮流试**（2026-11-02 实测）：
+    //   - `alt+w` = `toggleTranslateTheWholePage`（「翻译页面全部区域」）
+    //   - `alt+a` = `toggleTranslatePage`（「翻译网页」）
+    // 哪个先生效就用哪个 —— 二者在原版里都能触发整页翻译，
+    // 但同一 profile 里快捷键可能被别的扩展占走
+    // （我们的扩展已让出这两个键，见 public/manifest.json）。
     const pressed = attached
-      ? await pressShortcutViaX11()
+      ? await pressShortcutViaX11(attempt % 2 === 1 ? 'alt+w' : 'alt+a')
       : await pressShortcutViaCdp(page)
     if (!pressed) {
       console.warn(`[collect] 快捷键触发失败（第 ${attempt} 次）`)
@@ -387,7 +398,9 @@ async function triggerTranslation(
     //   1. `mode === 'original'` → 这次按下把翻译**关掉**了 → 再按一次开回来；
     //   2. 有译文元素（`wrappers > 0`）→ 翻译已启动；
     //   3. 仅译文模式：译文元素会消失 → 用可见文本指纹判断。
-    if (now.mode === 'original') {
+    // `imt-state` 是**我们**扩展写的标记 → 只有我们侧能拿它判断
+    // 「这次按下把翻译关掉了」。原版侧拿它判会把我们的状态当成原版的。
+    if (isOurs && now.mode === 'original') {
       console.warn(`[collect] 第 ${attempt} 次按后翻译被关闭，再按一次`)
       continue
     }
@@ -412,7 +425,7 @@ async function triggerTranslation(
  * 接管模式下的 Chrome 是**有头**的 → 用 `xdotool` 发真实按键。
  * 副作用：会抢 X 焦点（采集期间别操作别的窗口）。
  */
-async function pressShortcutViaX11(): Promise<boolean> {
+async function pressShortcutViaX11(key: string): Promise<boolean> {
   if (!process.env.DISPLAY) return false
   try {
     const { stdout } = await execFileAsync('xdotool', ['search', '--name', 'Google Chrome'])
@@ -420,7 +433,7 @@ async function pressShortcutViaX11(): Promise<boolean> {
     if (!wid) return false
     await execFileAsync('xdotool', ['windowactivate', '--sync', wid]).catch(() => undefined)
     await new Promise((r) => setTimeout(r, 300))
-    await execFileAsync('xdotool', ['key', '--clearmodifiers', 'alt+w'])
+    await execFileAsync('xdotool', ['key', '--clearmodifiers', key])
     return true
   } catch {
     return false
@@ -589,8 +602,13 @@ async function findExtensionId(browser: Browser, side: Side): Promise<string | u
       await page.close().catch(() => undefined)
     }
     if (side === 'ours' && name.includes('translator-agent')) return id
-    // 原版判据：沉浸式翻译特有的 command
-    if (side === 'original' && 'toggleTranslateTheWholePage' in commands) return id
+    // 原版判据：沉浸式翻译特有的 command，**且该命令绑了快捷键**
+    // （我们的扩展也声明了同名命令，只是 2026-11-02 起不再绑键 ——
+    //  详见 docs/DESIGN.md §13.1；只判命令名会挑中我们自己）
+    if (side === 'original' && 'toggleTranslateTheWholePage' in commands) {
+      const command = commands.toggleTranslateTheWholePage as { suggested_key?: unknown }
+      if (command?.suggested_key) return id
+    }
   }
   // 兜底：**按路径加载**的扩展（我们与原版都是 unpacked）在 service worker
   // 没起来之前**没有任何 target** → 上面的扫描找不到它。
@@ -676,6 +694,52 @@ function findUnpackedExtensionIdByProfile(side: Side): string | undefined {
 }
 
 /** 采集一次。 */
+/**
+ * 启用 / 禁用某个扩展。
+ *
+ * **为什么需要**：我们与原版的 DOM 标记**完全相同**
+ * （`immersive-translate-target-wrapper` + `data-immersive-translate-translation-element-mark`
+ * 都是照原版复刻的）→ 同一个页面里两侧的译文元素无法区分，
+ * 采集到的「译文段落」是两侧混合的。
+ * ⇒ 采一侧时把**对侧禁用**，页面里就只剩本侧的 DOM。
+ */
+async function setExtensionEnabled(
+  browser: Browser,
+  extensionId: string,
+  enabled: boolean,
+): Promise<boolean> {
+  const page = await browser.newPage()
+  try {
+    await page.goto(`chrome://extensions/?id=${extensionId}`, { waitUntil: 'domcontentloaded' })
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    return await page.evaluate(
+      (id: string, want: boolean) => {
+        const manager = document.querySelector('extensions-manager')
+        const list = manager?.shadowRoot?.querySelector('extensions-item-list')
+        const items = list?.shadowRoot?.querySelectorAll('extensions-item') ?? []
+        for (const item of items) {
+          if (item.id !== id) continue
+          const toggle = item.shadowRoot?.querySelector('#enableToggle') as
+            | (HTMLElement & { click: () => void })
+            | null
+          if (!toggle) return false
+          const on = toggle.getAttribute('aria-pressed') === 'true'
+          if (on === want) return true
+          toggle.click()
+          return true
+        }
+        return false
+      },
+      extensionId,
+      enabled,
+    )
+  } catch {
+    return false
+  } finally {
+    await page.close().catch(() => undefined)
+  }
+}
+
 export async function collect(params: CollectParams): Promise<CollectResult> {
   const {
     side,
@@ -719,6 +783,9 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
         ],
       })
 
+  /** 本侧扩展 id。 */
+  let extensionId: string | undefined
+
   try {
     await new Promise((resolve) => setTimeout(resolve, attached ? 500 : 3000))
     // 识别扩展实例。
@@ -728,18 +795,26 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     // 而 puppeteer 的 `installExtension`（CDP `Extensions.loadUnpacked`）
     // 会**另起一个实例**，那个实例的 service worker 很快被销毁，
     // 后续 attach 会报 `No target with given id found`（Edge 155 实测）。
-    let extensionId = await findExtensionId(instance, side)
+    extensionId = await findExtensionId(instance, side)
     if (!extensionId && !attached) {
       extensionId = await installExtension(instance, extensionPath)
     }
     if (!extensionId) throw new Error(`未找到${side === 'ours' ? '本项目' : '原版'}扩展`)
+    // 窄化后的常量（`let` 变量跨 await 不保留窄化）
+    const myExtensionId: string = extensionId
+
+    // ⚠️ **不禁用对侧扩展**（试过，不可用）：
+    // 禁用/启用扩展会让 Chrome **重算全局快捷键分配** →
+    // 原版的 Alt+W / Alt+A 变成「未分配」→ 原版侧根本触发不了翻译。
+    // 隔离改用「**每次采集新开页面**」（见 triggerTranslation）：
+    // 两侧的 DOM 标记完全相同，页面上只要有**一侧**的译文即可。
 
     // **唤醒 service worker**：unpacked 扩展的 SW 可能还没起来
     //（用户加载后没点过弹窗）→ 后面 `serviceWorker()` 会一直找不到。
     // 打开一次扩展页（popup 会发 `config:get`）就能把它唤醒。
-    await wakeUpExtension(instance, extensionId)
+    await wakeUpExtension(instance, myExtensionId)
 
-    let worker = await serviceWorker(instance, extensionId)
+    let worker = await serviceWorker(instance, myExtensionId)
 
     if (side === 'ours') {
       // 扩展重启后 service worker 会换新 → 排除旧的 target 再取
@@ -750,11 +825,11 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
             (item) =>
               item.type() === 'service_worker' &&
               item.url().startsWith('chrome-extension://') &&
-              item.url().includes(extensionId),
+              item.url().includes(myExtensionId),
           ),
       )
       await configureOurs(worker, engine, mode)
-      worker = await serviceWorker(instance, extensionId, oldTargetId)
+      worker = await serviceWorker(instance, myExtensionId, oldTargetId)
     } else {
       // 扩展重启后 service worker 会换新 → 排除旧的 target 再取
       const oldTargetId = targetIdOf(
@@ -764,11 +839,11 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
             (item) =>
               item.type() === 'service_worker' &&
               item.url().startsWith('chrome-extension://') &&
-              item.url().includes(extensionId),
+              item.url().includes(myExtensionId),
           ),
       )
       await configureOriginal(worker, engine, mode)
-      worker = await serviceWorker(instance, extensionId, oldTargetId)
+      worker = await serviceWorker(instance, myExtensionId, oldTargetId)
     }
 
     // **清掉我们自己的残留页**（接管模式）：
