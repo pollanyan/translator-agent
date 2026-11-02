@@ -18,7 +18,7 @@ import { execFile } from 'node:child_process'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
-import puppeteer, { type Browser, type Page, type WebWorker } from 'puppeteer-core'
+import puppeteer, { type Browser, type Page, type Target, type WebWorker } from 'puppeteer-core'
 
 const execFileAsync = promisify(execFile)
 
@@ -323,8 +323,10 @@ async function triggerTranslation(
   knownExtensionId?: string,
   /** 接管模式（有头浏览器）→ 走 X11 真实按键触发原版快捷键。 */
   attached = false,
-  /** 原版扩展 id（用它的 popup 页给目标标签页发翻译指令）。 */
+  /** 原版扩展 id（从它的 service worker 给目标标签页发翻译指令）。 */
   originalExtensionId?: string,
+  /** 采集目标页 —— **触发与采集必须是同一个页面**（2026-11-02 修）。 */
+  targetPage?: Page,
 ): Promise<void> {
   /** 我们侧？（`side` 在下面被窄化，这里先存一份） */
   const isOurs = side === 'ours'
@@ -351,12 +353,11 @@ async function triggerTranslation(
   // 复用旧页面会把**上一侧留下的译文**混进来
   // （原版侧采到我们侧的译文 → 「译文段落」数与措辞全错）。
   // 新页面 = 干净 DOM；本侧扩展不主动触发就不会产生译文。
-  const page = await browser.newPage()
-  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+  const page: Page = targetPage ?? (() => { throw new Error('缺少采集目标页') })()
   // 等页面稳定再触发 —— 原版的 content script 要时间初始化
   // （拉配置、建与 background 的通道）。**3 秒不够**：2026-11-02 实测
   // 等 6 秒后 popup 触发能翻出整页，等 3 秒则点了没反应。
-  await new Promise((resolve) => setTimeout(resolve, 9000))
+  await new Promise((resolve) => setTimeout(resolve, 6000))
   const state = () =>
     page.evaluate((which: string) => {
       // ⚠️ **按归属标记过滤**（2026-11-02）：
@@ -377,6 +378,9 @@ async function triggerTranslation(
         // （⚠️ 不能拿它当译文元素统计 —— 那是原文容器，不是译文）
         inPlace: document.querySelectorAll(sel('[data-imt-translation-only="1"]')).length,
         loading: document.querySelectorAll('[class*="immersive-translate-loading"]').length,
+        // 页面上的中文字符数（仅译文模式 in-place 时译文直接写回文本节点，
+        // 既没有译文元素也没有 in-place 标记 → 只能靠「中文变多了」判断）
+        zh: (document.body?.innerText.match(/[一-鿿]/g) ?? []).length,
       }
     }, side)
   /**
@@ -399,42 +403,54 @@ async function triggerTranslation(
       return hash
     })
 
-  // **触发原版翻译：首选「真实 popup」**（2026-11-02，全自动）。
+  // **触发原版翻译：从原版的 service worker 直接发指令**（2026-11-02，全自动）。
   //
-  // popup 的主按钮是**开关**（「翻译」↔「显示原文」）→ 可能要点两次，
-  // 所以循环到「译文出现」为止（每轮最多 3 次）。
-  if (attached) {
+  // 为什么不用「像素点真 popup」（`tools/chrome-popup-translate.mjs`）：
+  //  - 工具栏里那个**粉红色图标不是原版** —— 原版是 `amkb…`（沉浸式翻译 1.34.4，
+  //    靠 `manifest.commands.toggleTranslateTheWholePage` 判定），粉色图标属于
+  //    另一个 v0.8.1 的翻译扩展 → 点它当然没反应（2026-11-02 查实）；
+  //  - popup 作为**标签页**打开没有 activeTab 权限 → 点了也无效
+  //    （popup 自己会显示「暂无权限翻译当前页面」）。
+  //
+  // 为什么发消息能生效：
+  //  原版 content script 的 onMessage 监听（`content_main.js` 的 `GLe()`）认
+  //  `{to:'content:<channel>', from, payload:{method,data}}`；channel `main`
+  //  由 `DO()` 处理，其中 `method === 'translateTheWholePage'` →
+  //  `Ft.translateTheWholePage(data)`
+  //  （证据：recovery/wakaru-unpack/content_main/entry.js:26358-26361）。
+  //  从**原版的 service worker** 发（扩展上下文、权限齐全）：
+  //  实测 2026-11-02 在 example.com 上翻译成功
+  //  （真发 `edge.microsoft.com/translate/translatetext`，200）。
+  //
+  // 每轮先做两件事（都是 2026-11-02 实测踩出来的）：
+  //  1. **清掉原版「这个 URL 已翻译」的缓存键** —— 原版把翻过的 URL 记在
+  //     `immersiveTranslateCacheKey_activeTabTranslatedUrl` → 第二次采同一页时
+  //     它认为「已经翻过了」直接跳过（`getPageStatus` 返回 `Translated`，
+  //     页面却没有任何译文）。
+  //  2. **刷新页面** —— 扩展重启后旧页面的 content script 已失效
+  //     （`Could not establish connection`）；用户实测：手工刷新一下页面，
+  //     原版 popup 的翻译按钮就正常了。
+  if (originalExtensionId) {
+    const zhBefore = (await state()).zh
     for (let round = 1; round <= 3; round += 1) {
-      await page.bringToFront().catch(() => undefined)
-      const ok = await triggerOriginalViaPopup()
-      if (!ok) break
+      const cleared = await clearOriginalTranslatedCache(browser, originalExtensionId)
+      await page
+        .reload({ waitUntil: 'domcontentloaded', timeout: 60_000 })
+        .catch(() => undefined)
       await new Promise((resolve) => setTimeout(resolve, 6000))
+      const sent = await triggerOriginalViaServiceWorker(browser, originalExtensionId, url)
+      console.log(
+        `[collect] 原版 SW 指令（第 ${round} 轮）：`,
+        sent,
+        cleared.length ? `· 已清「已翻译 URL」缓存 ${cleared.length} 项` : '',
+      )
+      await new Promise((resolve) => setTimeout(resolve, 9000))
       const now = await state()
-      if (now.wrappers > 0 || now.inPlace > 0) {
-        console.log(`[collect] 原版 popup 触发成功（第 ${round} 轮）`)
+      if (now.wrappers > 0 || now.inPlace > 0 || now.zh > zhBefore + 20) {
+        console.log(`[collect] 原版已开始翻译（第 ${round} 轮）`, JSON.stringify(now))
         return
       }
-      console.warn(`[collect] popup 已点但原版未开始翻译（第 ${round} 轮，再试）`)
-    }
-  }
-
-  // **触发原版翻译：次选「消息协议」**（2026-11-02）。
-  //
-  // 原版的 content script 监听消息 `{to:'content:main', from:'popup:main_sync',
-  // payload:{method:'translateTheWholePage', data:{}}}`
-  // （证据：recovery/wakaru-unpack/content_main/entry.js:26232 `DO(e)`
-  //   —— `let { method, data } = e`；同文件 26358 处理 `translateTheWholePage`）。
-  // 在**原版自己的 popup 页**里发（那里有原版的 chrome 权限）→
-  // 不依赖快捷键、不依赖窗口焦点，也绕开了「同一 profile 里
-  // 两个沉浸式翻译抢 Alt+W」的坑（商店版 + 本地版同时装）。
-  if (originalExtensionId) {
-    const sent = await sendOriginalTranslateMessage(browser, originalExtensionId, url)
-    if (sent) {
-      console.log('[collect] 已通过原版 popup 发出 translateTheWholePage 指令')
-      await new Promise((resolve) => setTimeout(resolve, 4000))
-      const after = await state()
-      if (after.wrappers > 0 || after.inPlace > 0) return
-      console.warn('[collect] 指令已发但原版未开始翻译 → 回退到快捷键')
+      console.warn(`[collect] 原版仍未开始翻译（第 ${round} 轮）：`, JSON.stringify(now))
     }
   }
 
@@ -528,75 +544,123 @@ async function triggerTranslation(
 }
 
 /**
- * 通过原版扩展的 popup 页，给目标标签页发「翻译整页」指令。
+ * 在**目标 target 的主世界**里执行一段表达式。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js:26232（`DO(e)` 解构
- * `{method, data}`）、26358（`method === "translateTheWholePage"`）。
- * 消息外层格式取自原版 popup 自己的发法（抓包：popup → content）。
+ * ⚠️ 为什么不用 puppeteer 的 `worker.evaluate()`：
+ * 它跑在**隔离世界** → 扩展上下文里 `chrome` 未定义
+ * （实测 `chrome.storage` 为 undefined，`Cannot read properties of undefined`）。
+ * ⇒ 必须走 CDP 的 `Runtime.evaluate`（主世界）。
  */
-async function sendOriginalTranslateMessage(
-  browser: Browser,
-  originalExtensionId: string,
-  url: string,
-): Promise<boolean> {
-  const popup = await browser.newPage()
+async function evaluateInTarget(
+  target: Target,
+  expression: string,
+  timeoutMs = 15_000,
+): Promise<unknown> {
+  const session = await target.createCDPSession()
+  await session.send('Runtime.enable').catch(() => undefined)
   try {
-    await popup.goto(`chrome-extension://${originalExtensionId}/popup.html`, {
-      waitUntil: 'domcontentloaded',
-    })
-    return await popup.evaluate(
-      async (urlPrefix: string) => {
-        const tabs = await chrome.tabs.query({})
-        const target = tabs.find((tab) => (tab.url || '').startsWith(urlPrefix))
-        if (!target?.id) return false
-        try {
-          await chrome.tabs.sendMessage(target.id, {
-            to: 'content:main',
-            from: 'popup:main_sync',
-            payload: { method: 'translateTheWholePage', data: {} },
-          })
-          return true
-        } catch {
-          return false
-        }
-      },
-      url,
-    )
-  } catch {
-    return false
+    // ⚠️ 扩展重启后**旧的 SW target 还在列表里**但上下文已拆掉 →
+    // Runtime.evaluate 会一直挂到 protocolTimeout → 这里自己加超时。
+    const res = (await Promise.race([
+      session.send('Runtime.evaluate', {
+        expression,
+        awaitPromise: true,
+        returnByValue: true,
+      }),
+      new Promise((resolve) =>
+        setTimeout(() => resolve({ timedOut: true }), timeoutMs),
+      ),
+    ])) as { result?: { value?: unknown }; timedOut?: boolean }
+    const result = res.result as { value?: unknown } | undefined
+    return result?.value
   } finally {
-    await popup.close().catch(() => undefined)
+    await session.detach().catch(() => undefined)
   }
 }
 
 /**
- * 用**真实 popup**触发原版整页翻译（全自动，不用人点）。
+ * 原版的 service worker target（MV3 懒启动，可能要等一会儿）。
  *
- * 为什么必须走真 popup（2026-11-02 查实）：
- * - 原版的 `chrome.commands` 快捷键（Alt+W）在这个 profile 里**无响应**；
- * - 原版 popup 页**作为标签页打开**没有 `activeTab` 权限 → 点击无效；
- * - 只有**工具栏图标弹出的真 popup**能用（用户手动点完全正常）。
- *
- * 工具 `tools/chrome-popup-translate.mjs` 用**像素定位**（不写死坐标）：
- * 工具栏里的粉红色图标 → 真 popup → popup 里最大的粉红色块（「翻译」主按钮）。
+ * ⚠️ 扩展重启后旧 target 仍在列表里（上下文已拆掉）→ 逐个试，
+ * 用「能回一句 1+1」的才算活的。
  */
-async function triggerOriginalViaPopup(): Promise<boolean> {
-  if (!process.env.DISPLAY) return false
-  const tool = join(process.cwd(), 'tools', 'chrome-popup-translate.mjs')
-  if (!existsSync(tool)) return false
-  try {
-    const { stdout, stderr } = await execFileAsync('node', [tool], {
-      timeout: 90_000,
-      encoding: 'utf8',
-    })
-    if (stdout?.trim()) console.log('[collect] popup 工具：', stdout.trim().split('\n').join(' | '))
-    if (stderr?.trim()) console.warn('[collect] popup 工具 stderr：', stderr.trim().slice(0, 300))
-    return true
-  } catch (error) {
-    const err = error as { stderr?: string; message?: string }
-    console.warn('[collect] popup 触发失败：', err.stderr?.trim().slice(0, 300) ?? err.message)
-    return false
+async function originalServiceWorker(
+  browser: Browser,
+  extensionId: string,
+): Promise<Target | undefined> {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const candidates = browser.targets().filter(
+      (item) => item.type() === 'service_worker' && item.url().includes(extensionId),
+    )
+    for (const candidate of candidates) {
+      const alive = await evaluateInTarget(candidate, '1 + 1', 4000).catch(() => undefined)
+      if (alive === 2) return candidate
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500))
   }
+  return undefined
+}
+
+/**
+ * 让原版翻译目标页：**从原版的 service worker** 给目标标签页的 content script
+ * 发 `{to:'content:main', payload:{method:'translateTheWholePage'}}`。
+ *
+ * 证据：recovery/wakaru-unpack/content_main/entry.js:26358-26361
+ *   —— `DO(e)` 里 `method === 'translateTheWholePage'` → `Ft.translateTheWholePage(data)`；
+ *   content 的 onMessage 监听（`content_main.js` 的 `GLe()`）按 `to` 的 channel 分发。
+ */
+async function triggerOriginalViaServiceWorker(
+  browser: Browser,
+  extensionId: string,
+  url: string,
+): Promise<string> {
+  const target = await originalServiceWorker(browser, extensionId)
+  if (!target) return 'no-service-worker'
+  const out = await evaluateInTarget(
+    target,
+    `(async () => {
+      const tabs = await chrome.tabs.query({})
+      const t = tabs.find(x => (x.url || '').startsWith(${JSON.stringify(url.slice(0, 60))}))
+      if (!t) return 'no-tab'
+      const msg = {
+        to: 'content:main',
+        from: 'popup:main',
+        payload: { method: 'translateTheWholePage', data: { trigger: 'popup', startedAt: Date.now() } },
+      }
+      try {
+        const r = await chrome.tabs.sendMessage(t.id, msg)
+        return 'sent:' + JSON.stringify(r ?? null)
+      } catch (e) {
+        return 'err:' + String(e && e.message).slice(0, 160)
+      }
+    })()`,
+  )
+  return String(out)
+}
+
+/**
+ * 清掉原版「这个 URL 已经翻译过」的缓存键。
+ *
+ * 原版把翻过的 URL 记在 `immersiveTranslateCacheKey_activeTabTranslatedUrl`
+ * → 第二次采同一页时它认为「已经翻过了」直接跳过
+ * （2026-11-02 实测：`getPageStatus` 返回 `Translated`，页面却没有任何译文）。
+ */
+async function clearOriginalTranslatedCache(
+  browser: Browser,
+  extensionId: string,
+): Promise<string[]> {
+  const target = await originalServiceWorker(browser, extensionId)
+  if (!target) return []
+  const out = await evaluateInTarget(
+    target,
+    `(async () => {
+      const all = await chrome.storage.local.get(null)
+      const kill = Object.keys(all).filter(k => /activeTabTranslated/i.test(k))
+      if (kill.length) await chrome.storage.local.remove(kill)
+      return kill
+    })()`,
+  )
+  return Array.isArray(out) ? (out as string[]) : []
 }
 
 /**
@@ -1114,6 +1178,7 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
       extensionId,
       attached,
       originalExtensionId,
+      page,
     )
 
     await waitForTranslation(page, timeoutMs)

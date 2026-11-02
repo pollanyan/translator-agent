@@ -35,7 +35,7 @@
 | **Bing 两侧形态一致** | ✅ 2026-11-01 同轮重采：原版 `<c0><c1>%3E%3E%3E</c1></c0>` ／ 我们 `<c0><c1>%3E%3E%3E</c1></c0>`（**都是 HTML 形态**，见 §2.0.8） |
 | 抓包工具的请求体上限 | 从 4000 提到 **40000** 字符（原来大请求被截断 → 没法逐条比对） |
 | **段落切分粒度（D-022）** | ✅ **本轮改**：原版块级判定走**计算样式**（`al()`，`mK_2.js:10728-10762`），标签白名单只兜底；我们此前一律按标签名判 → 白名单外的块级元素两边分叉（我们 802 段 vs 原版 486 段）。已按原版顺序重写（`src/content/scanner.ts` 的 `createBlockJudge()`）+ 4 条单测。**待 Chrome 复测** |
-| **Chrome 侧原版触发** | ⚠️ **需人工一次**：原版的自动化触发路径全不通（快捷键无响应 / popup 无 activeTab 权限）→ 采集器改**半自动**：打印提示后等 5 分钟，人工点一次工具栏图标 → popup → 主按钮（可能是「显示原文」，是开关，要点两次）。详见 §5.1.1 |
+| **Chrome 侧原版触发** | ✅ **已全自动**（2026-11-02 查实根因后改的）：从**原版的 service worker** 给目标页的 content script 发 `{to:'content:main', payload:{method:'translateTheWholePage'}}` → content 回 `{ok:true}` → 翻译真的发生（实测 example.com / docs.python.org 均成功）。配套三件事：**刷新页面** + **清原版「已翻译 URL」缓存** + **触发页=采集页**。根因见 §5.1.1 |
 | **轮次组成（U-005）** | ✅ **本轮改**：原版批次窗口 = 「攒够 **250 ms 且 ≥6 段**才发、等不到 **1500 ms** 强制发」（`entry.js:21220-21225` + `XWe` `entry.js:22978-23019`）；我们此前是「固定 120 ms 合并」→ 首批常只含一两段 → 同句落入不同批次 → 措辞差异。已改（`src/content/index.ts` 的 `scheduleFlush`）。**待 Chrome 复测** |
 
 ### 本轮提交（2026-11-02 · 第九轮 · 段落切分 + 分轮）
@@ -795,28 +795,64 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
   ⚠️ **原版侧必须用 `xdotool` 发真实 Alt+W**（见 §5.3）——
   CDP 合成键在品牌版 Chrome 上**永远不触发** `chrome.commands`。
 
-### 5.1.1 Chrome 侧采集：**原版翻译必须人工点一次**（2026-11-02 查实）
+### 5.1.1 Chrome 侧采集：原版翻译触发（2026-11-02 全部重查）
 
-原版在这个 profile 里的自动化触发路径**全部不通**：
+**先说结论**：原版在这个 profile 里有**两个**同名/近名扩展，之前一直在跟错的
+那个较劲。查清之后，原版触发已经**全自动**，不再需要人工点。
+
+#### ① 认准原版扩展（id / 判据）
+
+| 扩展 id | 是什么 | 判据 |
+|---|---|---|
+| `amkbmndfnliijdhojkpoglbnaaahippg` | **原版**沉浸式翻译 v1.34.4 | `manifest.commands` 含 `toggleTranslateTheWholePage`（且带 `suggested_key`） |
+| `nbmnklcgnddbjafigmlhfjhefcfcggnn` | 另一个 v0.8.1 的翻译扩展（**图标是粉红色**） | `popup/popup.html`、无 `commands` |
+
+⇒ 之前 `tools/chrome-popup-translate.mjs` 用「找粉红色图标」定位，
+**点的是另一个扩展** → 所以「popup 已点但原版未开始翻译」。
+**该工具已删除**（`tools/chrome-popup-translate.mjs`）。
+
+#### ② 可行的触发路径（现已进采集器）
+
+**从原版的 service worker 直接给目标标签页的 content script 发消息**：
+
+```js
+// 在原版 SW 的主世界里执行（CDP Runtime.evaluate）
+chrome.tabs.sendMessage(tabId, {
+  to: 'content:main',
+  from: 'popup:main',
+  payload: { method: 'translateTheWholePage', data: { trigger: 'popup', startedAt: Date.now() } },
+})
+```
+
+证据：原版 content 的 onMessage 监听按 `to` 的 channel 分发，
+channel `main` 由 `DO()` 处理，`method === 'translateTheWholePage'` →
+`Ft.translateTheWholePage(data)`
+（`recovery/wakaru-unpack/content_main/entry.js:26358-26361`；
+content 侧监听见 `content_main.js` 的 `GLe()`）。
+实测 2026-11-02 在 example.com 上**翻译成功**
+（真发 `edge.microsoft.com/translate/translatetext?from=en&to=zh-Hans`，200）。
+
+**必须配套的三件事**（缺一即失败，都是今天实测踩出来的）：
+
+| # | 做法 | 不做会怎样 |
+|---|---|---|
+| 1 | **触发前刷新页面**（`page.reload()`） | 扩展重启后旧页面的 content script 已失效 → `Could not establish connection. Receiving end does not exist.`；用户实测「手工刷新一下，popup 的翻译按钮就正常了」 |
+| 2 | **清掉原版「已翻译 URL」缓存**（`immersiveTranslateCacheKey_activeTabTranslatedUrl` / `…MangaUrl`） | 原版认为该 URL「已经翻过了」→ 直接跳过：`getPageStatus` 返回 `Translated`，页面却没有任何译文（2026-11-02 实测） |
+| 3 | **触发页 = 采集页**（同一个 tab） | 之前触发自己 `newPage()`、采集读另一个 tab → 采到的页面根本没有译文 |
+
+#### ③ 已排除的路线（别再试）
 
 | 尝试 | 结果 |
 |---|---|
-| xdotool 按 `Alt+W`（键位归属已确认正确） | 无响应（**手动按也一样无响应**） |
-| 原版 popup 页 → `tabs.sendMessage({method:'translateTheWholePage'})` | content script 收到（`ok:true`）但不动作 —— 缺 popup 的 `content_ready` 握手，且作为标签页的 popup **没有 activeTab 权限** |
-| 在 popup 页 hook `tabs.query` / `tabs.sendMessage` 把收件人换成目标页 | 消息发得出去、按钮状态在「翻译」↔「显示原文」间切换，但**页面不翻译**（权限限制） |
-| 页面里找悬浮球 | 没有（原版默认不注入悬浮球，页面里只有空的 `#immersive-translate-popup`） |
+| xdotool 按 `Alt+W` / `Alt+A`（键位归属已确认正确） | 无响应（**手动按也一样无响应**） |
+| 像素点「真 popup」的「翻译」按钮 | 点的是**另一个扩展**（见 ①） |
+| 原版 popup 页**作为标签页**打开后点「翻译」 | popup 自己显示「**暂无权限翻译当前页面**」→ 无 activeTab 权限，点了无效 |
+| 在 popup 标签页里改写 `chrome.tabs.query` / `tabs.sendMessage` 再点按钮 | 消息发得出去、按钮状态在「翻译」↔「显示原文」间切换，但**页面不翻译** |
+| 页面里找悬浮球 | 没有（原版默认不注入悬浮球） |
 
-⇒ **唯一可行**：人工点工具栏的「沉浸式翻译」图标 → 真实 popup → 点主按钮
-（按钮可能是「翻译」**或**「显示原文」—— 它是开关，需要点两次）。
-用户实测：**这样完全正常**（原版能翻出整页中文）→ 说明**端点可用、不是限流**。
-
-采集器已改成**半自动**：自动触发无效 → 打印提示 → 继续轮询等待（**5 分钟**）
-→ 检测到译文出现即继续。操作窗口就是这段时间。
-
-> ⚠️ **Edge 侧同样不行**：无头 Edge 下 CDP 合成键**能触发**原版
-> （`loading=40`，翻译流程起来了），但**译文是空的**（原版 visible 只有 2 块中文），
-> 且原版**没发出任何引擎请求** → 原因未定位（下一步：抓包看原版请求打到哪、
-> 返回什么）。⇒ 基准暂时用不了 Edge 侧。
+> ⚠️ **Edge 侧仍不行**：无头 Edge 下 CDP 合成键**能触发**原版
+> （`loading=40`），但**译文是空的**，且原版**没发出任何引擎请求** → 原因未定位
+> （下一步：抓包看原版请求打到哪、返回什么）。⇒ 基准暂时用不了 Edge 侧。
 
 ### 5.2 其余待办（按优先级）
 
@@ -957,6 +993,12 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 | **Edge 侧数据可能整体失真** | 判据：**同一页面「仅译文×Google」与「仅译文×Bing」的措辞完全相同** → 原版的引擎切换没生效 → 两组用的是同一个引擎。Chrome 侧同样两组不同 → Chrome 可信。发现指标「两组合一模一样」先怀疑采集配置 |
 | **限流会伪装成「我们漏译 95%」** | 2026-11-02：原版侧的 Google 端点（`translate-pa.googleapis.com`）被限流 → 原版只译出 6～12 段（正常 140～500）→ 矩阵里出现「多译 94%」「匹配对只有 6 个」。**先看两侧各自的段落数**，别急着改实现。我们侧用的是另一个端点（`translate_a/t`）→ 不受影响 |
 | **采集器的选择器会骗人** | 仅译文模式 in-place 成功后，原版与我们都给公共祖先加 `immersive-translate-target-inner` 类 → 按该类名全局取 inner 会把**被标记的原文容器**当成译文元素（实测 802 条里 287 条是假的）→ 两侧都被污染 → 指标失真（2026-11-01 那版「7/16 达标」作废）。**采集器只认 wrapper 内的 inner** |
+| **工具栏的粉色图标不是原版** | 本机 Chrome 里装着**两个**翻译扩展：原版 = `amkb…`（沉浸式翻译 1.34.4，命令 `toggleTranslateTheWholePage`）；那个**粉红色图标**属于另一个 v0.8.1 的扩展（`nbmn…`）→ 像素点 popup 点的是它 → 「点了没反应」。**认原版只能靠 `manifest.commands` 判据** |
+| **popup 当标签页打开 = 没有 activeTab** | 原版 popup 自己会显示「暂无权限翻译当前页面」→ 里面点「翻译」只会作用于 popup 那个标签页 → 无效。别再开 popup 标签页 |
+| **puppeteer 的 evaluate 跑在隔离世界** | 扩展页 / 扩展 SW 里 `chrome` 未定义（`chrome.storage` → undefined）→ 必须用 CDP 的 `Runtime.evaluate`（主世界）。扩展重启后**旧 SW target 还在列表里**但上下文已拆掉 → `Runtime.evaluate` 挂到 protocolTimeout → 要自己加超时并逐个试 target |
+| **原版把翻过的 URL 记在 storage** | `immersiveTranslateCacheKey_activeTabTranslatedUrl` → 第二次采同一页时原版认为「已经翻过了」直接跳过（`getPageStatus` 返回 `Translated`，页面却没有任何译文）。**每次采集前清掉** |
+| **扩展重启后旧页面的 content script 失效** | 报 `Could not establish connection. Receiving end does not exist.`；用户实测「手工刷新一下页面，popup 的翻译按钮就正常了」⇒ 触发前先 `page.reload()` |
+| **触发页 ≠ 采集页 = 白跑** | 触发自己 `newPage()`、采集读另一个 tab → 采到的页面根本没有译文。**触发与采集必须是同一个 tab** |
 | **Chrome 的 console 会丢日志** | 849 次渲染只留下 493 条 console → 不能用日志条数当「渲染次数」。取证要靠页面 DOM 或落盘数据，别靠 console 计数 |
 | **9222 在监听 ≠ 能连上** | Chrome **无参数启动**时也有 `DevToolsActivePort`、端口也可能正好是 9222 —— 但那是 Chrome **自用的内部 DevTools 端口**：外部 WebSocket 握手**一直挂起**（TCP 连上、无 `open` 事件、puppeteer connect 无限等），HTTP `/json/version` 与 `/json/list` 全 404。<br>⇒ 采集前查 `ps -o args -p <主进程 pid>`：没有 `--remote-debugging-port` 就得**重启** Chrome（无头/有头都一样） |
 | **气泡的 Tab 焦点在第一个按钮** | Chrome 153 的「要允许远程调试吗？」气泡，初始焦点在**「在"设置"中关闭」**，按 1 次 Tab 落到「取消」= 等于拒绝。按 **2 次** Tab 才到「允许」 |
