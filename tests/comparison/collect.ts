@@ -356,16 +356,27 @@ async function triggerTranslation(
   // 等页面稳定一点再触发（content script 注入 + 首屏渲染）
   await new Promise((resolve) => setTimeout(resolve, 3000))
   const state = () =>
-    page.evaluate(() => ({
-      // 导航途中 documentElement 可能为 null → ?. 兜底
-      mode: document.documentElement?.getAttribute('imt-state') ?? '',
-      wrappers: document.querySelectorAll('.immersive-translate-target-wrapper').length,
-      // 仅译文模式 in-place 成功时，原版**不插译文元素**，只给公共祖先打
-      // `data-imt-translation-only="1"` + inner 类 → 用它判断「原版已开始翻译」
-      // （⚠️ 不能拿它当译文元素统计 —— 那是原文容器，不是译文）
-      inPlace: document.querySelectorAll('[data-imt-translation-only="1"]').length,
-      loading: document.querySelectorAll('[class*="immersive-translate-loading"]').length,
-    }))
+    page.evaluate((which: string) => {
+      // ⚠️ **按归属标记过滤**（2026-11-02）：
+      // 我们与原版的标记完全相同 → 同一页面里两边都在跑时，
+      // 不加过滤会把**我们**的译文当成原版的（原版侧 inPlace 恒 > 0
+      // → 采集器误判「原版已翻译」→ 提前采到未翻译的页面）。
+      // 我们的译文元素 / in-place 公共祖先带 `data-imt-agent="1"`，
+      // 原版的不带。
+      const own = which === 'ours'
+      const sel = (base: string): string =>
+        own ? `${base}[data-imt-agent]` : `${base}:not([data-imt-agent])`
+      return {
+        // 导航途中 documentElement 可能为 null → ?. 兜底
+        mode: document.documentElement?.getAttribute('imt-state') ?? '',
+        wrappers: document.querySelectorAll(sel('.immersive-translate-target-wrapper')).length,
+        // 仅译文模式 in-place 成功时，原版**不插译文元素**，只给公共祖先打
+        // `data-imt-translation-only="1"` + inner 类 → 用它判断「原版已开始翻译」
+        // （⚠️ 不能拿它当译文元素统计 —— 那是原文容器，不是译文）
+        inPlace: document.querySelectorAll(sel('[data-imt-translation-only="1"]')).length,
+        loading: document.querySelectorAll('[class*="immersive-translate-loading"]').length,
+      }
+    }, side)
   /**
    * 可见文本指纹（仅译文模式用）。
    *
@@ -446,7 +457,10 @@ async function triggerTranslation(
       continue
     }
     if (now.wrappers > 0 || now.inPlace > 0) return
-    if ((await visibleFingerprint()) !== beforeText) return
+    // ⚠️ 「可见文本指纹变了」**只能用于我们侧** —— 原版侧采集时，
+    // 我们的扩展也在同一个页面上（它自己也写 imt-state、改文本），
+    // 用指纹判「原版翻译了」会误判（原版其实没翻，采集提前结束）。
+    if (isOurs && (await visibleFingerprint()) !== beforeText) return
     console.warn(`[collect] 快捷键未生效（第 ${attempt} 次）：${JSON.stringify(now)}`)
     if (attempt === 1) {
       console.warn(
@@ -466,14 +480,17 @@ async function triggerTranslation(
   //    由人在 Chrome 窗口里手动按一次 Alt+W（或点扩展图标 →「翻译」）。
   console.warn(
     '\n[collect] ⚠️ 自动快捷键无效 —— 目标标签页已切到前台。\n' +
-      '[collect]    请点一下工具栏的**「沉浸式翻译」扩展图标** → 弹出 popup → 点「翻译」。\n' +
-      '[collect]    （原版的快捷键在本机 profile 里失效，只能走 popup。）\n' +
-      '[collect]    采集会继续等待（最多 3 分钟）…\n',
+      '[collect]    请点一下工具栏的**「沉浸式翻译」扩展图标** → 弹出 popup → 点主按钮。\n' +
+      '[collect]    ⚠️ 主按钮可能是「翻译」**或**「显示原文」（开关）：\n' +
+      '[collect]       若是「显示原文」→ 先点它（关），再点一次图标 → 点「翻译」（开）。\n' +
+      '[collect]    （原版的快捷键在本机 profile 里失效；作为标签页打开的 popup 没有\n' +
+      '[collect]     activeTab 权限，也无法代替真实弹窗。）\n' +
+      '[collect]    采集会继续等待（最多 5 分钟）…\n',
   )
   // 把目标页切到前台 —— 原版 popup 作用于「当前活动标签页」，
   // 用户点扩展图标时它必须就是采集目标页
   await page.bringToFront().catch(() => undefined)
-  const deadline = Date.now() + 180_000
+  const deadline = Date.now() + 300_000
   while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 2000))
     const now = await state()
@@ -481,7 +498,7 @@ async function triggerTranslation(
       console.log('[collect] 手动触发成功，原版开始翻译')
       return
     }
-    if ((await visibleFingerprint()) !== beforeText) {
+    if (isOurs && (await visibleFingerprint()) !== beforeText) {
       console.log('[collect] 手动触发成功（可见文本已变化）')
       return
     }
