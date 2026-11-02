@@ -466,22 +466,29 @@ async function triggerTranslation(
       }
       // **先建上下文**（否则 `translateTheWholePage` 会被原版自己短路掉）
       console.log('[collect] 原版上下文初始化：', await initOriginalContext(swTarget, url))
-      // 翻译指令可能丢（响应被别的扩展抢答）→ 连发几次，每次都看效果
-      for (let attempt = 1; attempt <= 3; attempt += 1) {
-        const sent = await triggerOriginalViaServiceWorker(swTarget, url)
-        console.log(
-          `[collect] 原版 SW 指令（第 ${round} 轮 / 第 ${attempt} 次）：`,
-          sent,
-          cleared.length ? `· 已清「已翻译 URL」缓存 ${cleared.length} 项` : '',
-        )
-        await new Promise((resolve) => setTimeout(resolve, 9000))
-        const now = await state()
-        if (now.wrappers > 0 || now.inPlace > 0 || now.zh > zhBefore + 20) {
-          console.log(`[collect] 原版已开始翻译（第 ${round} 轮）`, JSON.stringify(now))
-          return
+      console.log('[collect] 原版页面状态：', await getOriginalPageStatus(swTarget, url))
+      // 翻译指令可能被别的扩展抢答 → **换几个 method 都试**，
+      // 每次都只看 DOM 效果（响应不可信）
+      const methods = ['translateTheWholePage', 'toggleTranslatePage', 'translatePage']
+      for (const method of methods) {
+        for (let attempt = 1; attempt <= 2; attempt += 1) {
+          const sent = await triggerOriginalViaServiceWorker(swTarget, url, method)
+          console.log(
+            `[collect] 原版 SW 指令 ${method}（第 ${round} 轮 / 第 ${attempt} 次）：`,
+            sent,
+            cleared.length ? `· 已清「已翻译 URL」缓存 ${cleared.length} 项` : '',
+          )
+          await new Promise((resolve) => setTimeout(resolve, 9000))
+          const now = await state()
+          if (now.wrappers > 0 || now.inPlace > 0 || now.zh > zhBefore + 20) {
+            console.log(`[collect] 原版已开始翻译（第 ${round} 轮，${method}）`, JSON.stringify(now))
+            return
+          }
+          console.warn(
+            `[collect] 原版仍未开始翻译（${method} 第 ${attempt} 次）：`,
+            JSON.stringify(now),
+          )
         }
-        console.warn(`[collect] 原版仍未开始翻译（第 ${round} 轮 / 第 ${attempt} 次）：`, JSON.stringify(now))
-        await new Promise((resolve) => setTimeout(resolve, 3000))
       }
     }
   }
@@ -602,7 +609,15 @@ async function evaluateInTarget(
       new Promise((resolve) =>
         setTimeout(() => resolve({ timedOut: true }), timeoutMs),
       ),
-    ])) as { result?: { value?: unknown }; timedOut?: boolean }
+    ])) as {
+      result?: { value?: unknown }
+      timedOut?: boolean
+      exceptionDetails?: { text?: string; exception?: { description?: string } }
+    }
+    if (res.timedOut) return 'eval-timeout'
+    if (res.exceptionDetails) {
+      return `eval-error:${String(res.exceptionDetails.exception?.description ?? res.exceptionDetails.text ?? '').slice(0, 160)}`
+    }
     const result = res.result as { value?: unknown } | undefined
     return result?.value
   } finally {
@@ -662,32 +677,67 @@ async function startExtensionServiceWorker(
 
 /**
  * 让原版翻译目标页：**从原版的 service worker** 给目标标签页的 content script
- * 发 `{to:'content:main', payload:{method:'translateTheWholePage'}}`。
+ * 发消息。
  *
  * 证据：recovery/wakaru-unpack/content_main/entry.js:26358-26361
  *   —— `DO(e)` 里 `method === 'translateTheWholePage'` → `Ft.translateTheWholePage(data)`；
  *   content 的 onMessage 监听（`content_main.js` 的 `GLe()`）按 `to` 的 channel 分发。
+ *
+ * ⚠️ 页面上的**另一个翻译扩展**（v0.8.1）也会回 `runtime.onMessage`，
+ * 而且它回得更快 → 我们经常拿到 `null`（它的响应顶掉了原版的）。
+ * ⇒ **不能靠响应判断成功**，只能看 DOM 有没有译文。
  */
 async function triggerOriginalViaServiceWorker(
   target: Target,
   url: string,
+  method = 'translateTheWholePage',
 ): Promise<string> {
   const out = await evaluateInTarget(
     target,
     `(async () => {
       const tabs = await chrome.tabs.query({})
-      const t = tabs.find(x => (x.url || '').startsWith(${JSON.stringify(url.slice(0, 60))}))
+      const matches = tabs.filter(x => (x.url || '').startsWith(${JSON.stringify(url.slice(0, 60))}))
+        // 同 URL 可能有好几个标签页（上一组残留的）→ 取**最新开的**那个
+        const t = matches.sort((a, b) => (b.index ?? 0) - (a.index ?? 0))[0]
       if (!t) return 'no-tab'
       const msg = {
         to: 'content:main',
         from: 'popup:main',
-        payload: { method: 'translateTheWholePage', data: { trigger: 'popup', startedAt: Date.now() } },
+        payload: {
+          method: ${JSON.stringify(method)},
+          data: { trigger: 'popup', startedAt: Date.now(), currentPageStatus: 'Original' },
+        },
       }
       try {
-        const r = await chrome.tabs.sendMessage(t.id, msg)
+        const r = await chrome.tabs.sendMessage(t.id, msg, { frameId: 0 })
         return 'sent:' + JSON.stringify(r ?? null)
       } catch (e) {
         return 'err:' + String(e && e.message).slice(0, 160)
+      }
+    })()`,
+  )
+  return String(out)
+}
+
+/** 问原版这个页面的状态（`Original` / `Translated` / `Error`）。 */
+async function getOriginalPageStatus(target: Target, url: string): Promise<string> {
+  const out = await evaluateInTarget(
+    target,
+    `(async () => {
+      const tabs = await chrome.tabs.query({})
+      const matches = tabs.filter(x => (x.url || '').startsWith(${JSON.stringify(url.slice(0, 60))}))
+        // 同 URL 可能有好几个标签页（上一组残留的）→ 取**最新开的**那个
+        const t = matches.sort((a, b) => (b.index ?? 0) - (a.index ?? 0))[0]
+      if (!t) return 'no-tab'
+      try {
+        const r = await chrome.tabs.sendMessage(t.id, {
+          to: 'content:main',
+          from: 'popup:main',
+          payload: { method: 'getPageStatus', data: {} },
+        }, { frameId: 0 })
+        return JSON.stringify(r ?? null)
+      } catch (e) {
+        return 'err:' + String(e && e.message).slice(0, 120)
       }
     })()`,
   )
@@ -710,14 +760,16 @@ async function pingOriginalContentScript(target: Target, url: string): Promise<s
     target,
     `(async () => {
       const tabs = await chrome.tabs.query({})
-      const t = tabs.find(x => (x.url || '').startsWith(${JSON.stringify(url.slice(0, 60))}))
+      const matches = tabs.filter(x => (x.url || '').startsWith(${JSON.stringify(url.slice(0, 60))}))
+        // 同 URL 可能有好几个标签页（上一组残留的）→ 取**最新开的**那个
+        const t = matches.sort((a, b) => (b.index ?? 0) - (a.index ?? 0))[0]
       if (!t) return 'no-tab'
       try {
         const r = await chrome.tabs.sendMessage(t.id, {
           to: 'content:main',
           from: 'popup:main',
           payload: { method: 'ping', data: {} },
-        })
+        }, { frameId: 0 })
         return JSON.stringify(r ?? null)
       } catch (e) {
         return 'err:' + String(e && e.message).slice(0, 120)
@@ -743,14 +795,16 @@ async function initOriginalContext(target: Target, url: string): Promise<string>
     target,
     `(async () => {
       const tabs = await chrome.tabs.query({})
-      const t = tabs.find(x => (x.url || '').startsWith(${JSON.stringify(url.slice(0, 60))}))
+      const matches = tabs.filter(x => (x.url || '').startsWith(${JSON.stringify(url.slice(0, 60))}))
+        // 同 URL 可能有好几个标签页（上一组残留的）→ 取**最新开的**那个
+        const t = matches.sort((a, b) => (b.index ?? 0) - (a.index ?? 0))[0]
       if (!t) return 'no-tab'
       try {
         const r = await chrome.tabs.sendMessage(t.id, {
           to: 'content:main',
           from: 'popup:main',
           payload: { method: 'updateContextState', data: { targetLanguage: 'zh-CN', trigger: 'popup' } },
-        })
+        }, { frameId: 0 })
         return 'ctx:' + JSON.stringify(r ?? null)
       } catch (e) {
         return 'err:' + String(e && e.message).slice(0, 120)
