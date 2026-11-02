@@ -325,7 +325,7 @@ npm run test:comparison -- --report
 | 执行入口 `tests/comparison/run.ts` | ✅ 已实现（`npm run test:comparison`） |
 | 夹具页 `tests/comparison/fixtures/` | ✅ `article.html` / `edge-cases.html` / `rich.html` 已有；黄金样本 `expected.json` 已从原插件实采；断言见 `tests/comparison/fixtures.test.ts`（`npm run test:comparison:fixtures`，9 条全绿） |
 | 报告生成 | ✅ 已实现（**重写** `docs/COMPARISON-REPORT.md`，每个浏览器只留最后一次矩阵） |
-| 16 组 × 2 浏览器实采 | ✅ **Chrome 侧 16 组已跑通**（2026-11-01 两侧同轮，7 组达标）；Edge 侧 16 组已采但**数据不可信**（见 §9 下方「Edge 侧数据为什么不可信」） |
+| 16 组 × 2 浏览器实采 | 🟡 **Chrome 侧**：Bing 组 8 组已采（2026-11-02，采集器修正后）；**Google 组 8 组因原版侧 Google 端点被限流待重采**。Edge 侧 16 组已采但**数据不可信**（见 §9 下方「Edge 侧数据为什么不可信」） |
 
 > **读数提醒**：原版运行时用的是**服务端下发的站点规则**，本项目用的是
 > **内置规则**（ALIGNMENT-ORIGINAL §2.1 E-002）。页头页脚密集的页面上，
@@ -392,3 +392,36 @@ Chrome 侧生效、Edge 侧不生效 —— 待查（Edge 上原版 SW 重启后
 `translationService` 是从哪个键来的）。
 
 **结论：2026-11-01 起以 Chrome 侧矩阵为基准**；Edge 侧要重新采。
+
+### 2026-11-02 Chrome 侧重采（采集器修正后）
+
+**采集器修了一处关键缺陷**（两侧都被污染）——仅译文模式 in-place 成功后，
+原版与我们都给**段落的公共祖先**加 `immersive-translate-target-inner` +
+`data-imt-translation-only="1"`（原版证据：`recovery/deobfuscated/content_main/T.js:4286`
+的主题 CSS 选择器）。那个元素**不是译文元素**，只是被标记的原文容器；
+旧采集脚本按 inner 类名全局取 → 把它算成「译文段落」
+（实测 Chrome P4：我们 802 条里 **287 条是假元素**）。
+现在改为「**只取 wrapper 内的 inner**」。
+
+修正后的真实读数（**Bing 组 8 组**）：
+
+| 组 | 漏译 | 多译 | 落点 | 回声 | 措辞 |
+|---|---|---|---|---|---|
+| P1-C2 双语×Bing | 29.4% | 8.2% | 1.0% | 0% | 76.2% |
+| P1-C4 仅译文×Bing | 0% | 0% | 0% | 0% | 52.7% |
+| P2-C2 双语×Bing | 1.6% | 2.1% | 0.5% | 6.2% | 54.0% |
+| P2-C4 仅译文×Bing | 0% | 0% | 0% | 0% | 19.6% |
+| P3-C2 双语×Bing | 4.7% | 15.5% | 0% | 0% | 73.2% |
+| P3-C4 仅译文×Bing | 0% | 0% | 0% | 0% | 11.4% |
+| P4-C2 双语×Bing | 5.5% | 11.4% | 0.4% | 0% | 38.0% |
+| P4-C4 仅译文×Bing | 0% | 0% | 0% | 0% | 28.9% |
+
+- **落点 ~0%、回声 ~0%**（除 P2-C2 的 6.2%）→ 这两项已对齐；
+- **措辞 11%～76%** → 主因是**轮次组成**（U-005）与**段落切分粒度**（D-022）；
+- **多译 8%～15%**（双语模式）→ 段落切分/正文范围（D-019 / D-022）。
+
+⚠️ **Google 组 8 组待重采**：原版侧的 Google 端点（`translate-pa.googleapis.com`）
+被限流 —— 原版只译出 6～12 段（正常应 140～500），
+我们侧（`translate.googleapis.com/translate_a/t`）不受影响。
+⇒ **矩阵里 Google 组的数字一律无效**，等限流窗口过去再采。
+（这也说明：**限流会伪装成「我们漏译 95%」**，看到这种数字先查原版侧段落数。）
