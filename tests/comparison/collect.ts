@@ -433,10 +433,12 @@ async function triggerTranslation(
   if (originalExtensionId) {
     const zhBefore = (await state()).zh
     for (let round = 1; round <= 3; round += 1) {
-      // 原版的 SW 是懒启动的 → 先把它叫醒（只取一次，后面两处复用）
-      const swTarget = await originalServiceWorker(browser, originalExtensionId)
+      // 发信方：**优先用原版 popup 页**（上下文全新、响应快）；
+      // 它的 SW 刚被重启过，可能长时间不响应。
+      const swTarget = (await openOriginalPopupSender(browser, originalExtensionId)) ??
+        (await originalServiceWorker(browser, originalExtensionId))
       if (!swTarget) {
-        console.warn('[collect] 原版 service worker 没起来')
+        console.warn('[collect] 原版发信方（popup 页 / service worker）都没起来')
         break
       }
       const cleared = await clearOriginalTranslatedCache(swTarget)
@@ -480,7 +482,9 @@ async function triggerTranslation(
           )
           await new Promise((resolve) => setTimeout(resolve, 9000))
           const now = await state()
-          if (now.wrappers > 0 || now.inPlace > 0 || now.zh > zhBefore + 20) {
+          // ⚠️ 别用 `wrappers > 0` 判成功：原版**只翻标题**时也会产生 1 个 wrapper
+          // → 会把「只翻了标题」误判成「整页翻译已开始」。
+          if (now.wrappers > 2 || now.inPlace > 0 || now.zh > zhBefore + 20) {
             console.log(`[collect] 原版已开始翻译（第 ${round} 轮，${method}）`, JSON.stringify(now))
             return
           }
@@ -687,6 +691,34 @@ async function startExtensionServiceWorker(
  * 而且它回得更快 → 我们经常拿到 `null`（它的响应顶掉了原版的）。
  * ⇒ **不能靠响应判断成功**，只能看 DOM 有没有译文。
  */
+/**
+ * 打开原版的 popup 页（当标签页）当**发信方**。
+ *
+ * 为什么不用 SW：扩展刚 `chrome.runtime.reload()` 之后，原版的 service worker
+ * 可能长时间不响应（实测 `chrome.tabs.query` 直接超时）→ 采集器卡在发指令上。
+ * popup 页是**全新上下文**，立刻可用。
+ *
+ * ⚠️ popup 作为标签页**没有 activeTab 权限** —— 但我们用**显式 tabId** 发消息，
+ * 只要扩展有 host 权限就行（原版有）⇒ 不需要 activeTab。
+ */
+async function openOriginalPopupSender(
+  browser: Browser,
+  extensionId: string,
+): Promise<Target | undefined> {
+  const page = await browser.newPage()
+  try {
+    await page.goto(`chrome-extension://${extensionId}/popup.html`, {
+      waitUntil: 'domcontentloaded',
+      timeout: 30_000,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    return page.target()
+  } catch {
+    await page.close().catch(() => undefined)
+    return undefined
+  }
+}
+
 async function triggerOriginalViaServiceWorker(
   target: Target,
   url: string,
