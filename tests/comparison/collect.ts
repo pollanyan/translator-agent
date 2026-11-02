@@ -433,12 +433,18 @@ async function triggerTranslation(
   if (originalExtensionId) {
     const zhBefore = (await state()).zh
     for (let round = 1; round <= 3; round += 1) {
-      const cleared = await clearOriginalTranslatedCache(browser, originalExtensionId)
+      // 原版的 SW 是懒启动的 → 先把它叫醒（只取一次，后面两处复用）
+      const swTarget = await originalServiceWorker(browser, originalExtensionId)
+      if (!swTarget) {
+        console.warn('[collect] 原版 service worker 没起来')
+        break
+      }
+      const cleared = await clearOriginalTranslatedCache(swTarget)
       await page
         .reload({ waitUntil: 'domcontentloaded', timeout: 60_000 })
         .catch(() => undefined)
       await new Promise((resolve) => setTimeout(resolve, 6000))
-      const sent = await triggerOriginalViaServiceWorker(browser, originalExtensionId, url)
+      const sent = await triggerOriginalViaServiceWorker(swTarget, url)
       console.log(
         `[collect] 原版 SW 指令（第 ${round} 轮）：`,
         sent,
@@ -583,22 +589,49 @@ async function evaluateInTarget(
  *
  * ⚠️ 扩展重启后旧 target 仍在列表里（上下文已拆掉）→ 逐个试，
  * 用「能回一句 1+1」的才算活的。
+ *
+ * ⚠️ `chrome.runtime.reload()` 之后新 SW **懒启动**，没人叫它就不醒
+ * → 先用 CDP 的 `ServiceWorker.startWorker` 显式叫醒（2026-11-02 踩过：
+ *   不叫醒就在这里空转好几分钟）。
  */
 async function originalServiceWorker(
   browser: Browser,
   extensionId: string,
 ): Promise<Target | undefined> {
-  for (let attempt = 0; attempt < 40; attempt += 1) {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
     const candidates = browser.targets().filter(
       (item) => item.type() === 'service_worker' && item.url().includes(extensionId),
     )
     for (const candidate of candidates) {
-      const alive = await evaluateInTarget(candidate, '1 + 1', 4000).catch(() => undefined)
+      const alive = await evaluateInTarget(candidate, '1 + 1', 2000).catch(() => undefined)
       if (alive === 2) return candidate
     }
+    // 还没醒 → 显式启动
+    if (attempt % 2 === 0) await startExtensionServiceWorker(browser, extensionId)
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
   return undefined
+}
+
+/** 用 CDP 的 ServiceWorker 域显式启动某个扩展的 service worker。 */
+async function startExtensionServiceWorker(
+  browser: Browser,
+  extensionId: string,
+): Promise<void> {
+  const pages = await browser.pages()
+  for (const page of pages.slice(0, 3)) {
+    try {
+      const session = await page.createCDPSession()
+      await session.send('ServiceWorker.enable').catch(() => undefined)
+      await session
+        .send('ServiceWorker.startWorker', { scopeURL: `chrome-extension://${extensionId}/` })
+        .catch(() => undefined)
+      await session.detach().catch(() => undefined)
+      return
+    } catch {
+      // 换下一个页面
+    }
+  }
 }
 
 /**
@@ -610,12 +643,9 @@ async function originalServiceWorker(
  *   content 的 onMessage 监听（`content_main.js` 的 `GLe()`）按 `to` 的 channel 分发。
  */
 async function triggerOriginalViaServiceWorker(
-  browser: Browser,
-  extensionId: string,
+  target: Target,
   url: string,
 ): Promise<string> {
-  const target = await originalServiceWorker(browser, extensionId)
-  if (!target) return 'no-service-worker'
   const out = await evaluateInTarget(
     target,
     `(async () => {
@@ -645,12 +675,7 @@ async function triggerOriginalViaServiceWorker(
  * → 第二次采同一页时它认为「已经翻过了」直接跳过
  * （2026-11-02 实测：`getPageStatus` 返回 `Translated`，页面却没有任何译文）。
  */
-async function clearOriginalTranslatedCache(
-  browser: Browser,
-  extensionId: string,
-): Promise<string[]> {
-  const target = await originalServiceWorker(browser, extensionId)
-  if (!target) return []
+async function clearOriginalTranslatedCache(target: Target): Promise<string[]> {
   const out = await evaluateInTarget(
     target,
     `(async () => {

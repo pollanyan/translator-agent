@@ -840,6 +840,14 @@ content 侧监听见 `content_main.js` 的 `GLe()`）。
 | 2 | **清掉原版「已翻译 URL」缓存**（`immersiveTranslateCacheKey_activeTabTranslatedUrl` / `…MangaUrl`） | 原版认为该 URL「已经翻过了」→ 直接跳过：`getPageStatus` 返回 `Translated`，页面却没有任何译文（2026-11-02 实测） |
 | 3 | **触发页 = 采集页**（同一个 tab） | 之前触发自己 `newPage()`、采集读另一个 tab → 采到的页面根本没有译文 |
 
+**相关脚本**：
+
+| 脚本 | 作用 |
+|---|---|
+| `tools/run-collect.sh <页> <组>` | 采一组（Chrome 接管模式，`--attach=http://127.0.0.1:9222`） |
+| `tools/run-matrix.sh [页] [组]` | 跑整个 16 组矩阵 |
+| `tools/probe-original-trigger.mjs` | 单独诊断原版（读配置、清缓存、触发、抓引擎请求）—— 原版又不翻译时先跑它 |
+
 #### ③ 已排除的路线（别再试）
 
 | 尝试 | 结果 |
@@ -999,6 +1007,7 @@ content 侧监听见 `content_main.js` 的 `GLe()`）。
 | **原版把翻过的 URL 记在 storage** | `immersiveTranslateCacheKey_activeTabTranslatedUrl` → 第二次采同一页时原版认为「已经翻过了」直接跳过（`getPageStatus` 返回 `Translated`，页面却没有任何译文）。**每次采集前清掉** |
 | **扩展重启后旧页面的 content script 失效** | 报 `Could not establish connection. Receiving end does not exist.`；用户实测「手工刷新一下页面，popup 的翻译按钮就正常了」⇒ 触发前先 `page.reload()` |
 | **触发页 ≠ 采集页 = 白跑** | 触发自己 `newPage()`、采集读另一个 tab → 采到的页面根本没有译文。**触发与采集必须是同一个 tab** |
+| **MV3 的 service worker 是懒启动的** | `chrome.runtime.reload()` 之后新 SW **没人叫就不醒** → 采集器在「等 SW」上白转好几分钟。⇒ 用 CDP 的 `ServiceWorker.enable` + `ServiceWorker.startWorker({scopeURL:'chrome-extension://<id>/'})` **显式叫醒**；另外扩展重启后**旧 SW target 还在 target 列表里**（上下文已拆掉）→ 取 SW 时要逐个试「能回一句 `1+1`」才算活的 |
 | **Chrome 的 console 会丢日志** | 849 次渲染只留下 493 条 console → 不能用日志条数当「渲染次数」。取证要靠页面 DOM 或落盘数据，别靠 console 计数 |
 | **9222 在监听 ≠ 能连上** | Chrome **无参数启动**时也有 `DevToolsActivePort`、端口也可能正好是 9222 —— 但那是 Chrome **自用的内部 DevTools 端口**：外部 WebSocket 握手**一直挂起**（TCP 连上、无 `open` 事件、puppeteer connect 无限等），HTTP `/json/version` 与 `/json/list` 全 404。<br>⇒ 采集前查 `ps -o args -p <主进程 pid>`：没有 `--remote-debugging-port` 就得**重启** Chrome（无头/有头都一样） |
 | **气泡的 Tab 焦点在第一个按钮** | Chrome 153 的「要允许远程调试吗？」气泡，初始焦点在**「在"设置"中关闭」**，按 1 次 Tab 落到「取消」= 等于拒绝。按 **2 次** Tab 才到「允许」 |

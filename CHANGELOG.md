@@ -55,13 +55,22 @@
   = {translationService: "free-model"}`（沉浸式自己的免费模型服务），
   会**覆盖** `translationService` → 实际请求打到 free-model 端点
   （本机不可用 → 原版只译出 2 段）。采集器现在清空它。
-- **原版的触发方式**：品牌版 Chrome 153 上，原版的 `chrome.commands`
-  快捷键在自动化按下与手动按下时**都无响应**（键位归属已确认正确）。
-  ⇒ 采集器改为**半自动**：自动按键无效 → 提示用户点工具栏的扩展图标 →
-  popup →「翻译」，采集器继续轮询等待译文出现。
+- **原版的触发方式（2026-11-02 重查后定案）**：品牌版 Chrome 153 上，
+  原版的 `chrome.commands` 快捷键在自动化按下与手动按下时**都无响应**
+  （键位归属已确认正确）。⇒ 改从**原版的 service worker** 给目标页的
+  content script 发 `{to:'content:main', from:'popup:main',
+  payload:{method:'translateTheWholePage'}}`（content 回 `{ok:true}`，
+  翻译真的发生）。配套：**触发前刷新页面**（扩展重启后旧页面的
+  content script 失效）、**清原版「已翻译 URL」缓存**
+  （`immersiveTranslateCacheKey_activeTabTranslatedUrl` → 原版会直接跳过）、
+  **触发页 = 采集页**。
+  - 之前走的「像素点真 popup」路线**点错了扩展**：工具栏里那个**粉红色图标**
+    属于另一个 v0.8.1 的翻译扩展（`nbmn…`），原版是 `amkb…`（沉浸式翻译 1.34.4）。
+    popup 作为标签页打开又**没有 activeTab 权限** → 两条路都作废，
+    `tools/chrome-popup-translate.mjs` 已删除。
 - **判据修正**：原版侧不能拿 `imt-state` 判状态（那是**我们**的标记）；
   仅译文模式 in-place 时原版**不插译文元素**，用
-  `[data-imt-translation-only="1"]` 判断「原版已开始翻译」。
+  `[data-imt-translation-only="1"]` + 「中文字符数变多」判断「原版已开始翻译」。
 
 ## 0.0.5 — 2026-11-02（第八轮 · 尺子修正 + 卡死修复）
 
