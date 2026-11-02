@@ -41,6 +41,28 @@
   外部 WebSocket 握手被挂起。采集前必须用
   `--remote-debugging-port=9222` **重启** Chrome 并在气泡里点「允许」。
 
+### 采集器（对比工具链）本轮追加的修复
+
+- **两侧 DOM 标记完全相同** → 同一页面里分不清谁的译文：
+  我们是照原版复刻的（`immersive-translate-target-wrapper` +
+  `data-immersive-translate-translation-element-mark`）。
+  ⇒ 我们的译文元素额外带 **`data-imt-agent="1"`**（自有标记），
+  采集器按它区分两侧；采集**每次新开页面**（复用旧页会混入上一侧的译文）。
+- **快捷键冲突**：我们与原版都声明 `Alt+A`/`Alt+W` → 只有一个生效，
+  原版的整页翻译快捷键被顶掉。⇒ 我们的改成 `Alt+Shift+A` / `Alt+Shift+W`，
+  **两个插件可以同装同用**（改 `suggested_key` 后要重启 Chrome 才重算绑定表）。
+- **原版的翻译服务配置**：原版默认 `userTranslationServices
+  = {translationService: "free-model"}`（沉浸式自己的免费模型服务），
+  会**覆盖** `translationService` → 实际请求打到 free-model 端点
+  （本机不可用 → 原版只译出 2 段）。采集器现在清空它。
+- **原版的触发方式**：品牌版 Chrome 153 上，原版的 `chrome.commands`
+  快捷键在自动化按下与手动按下时**都无响应**（键位归属已确认正确）。
+  ⇒ 采集器改为**半自动**：自动按键无效 → 提示用户点工具栏的扩展图标 →
+  popup →「翻译」，采集器继续轮询等待译文出现。
+- **判据修正**：原版侧不能拿 `imt-state` 判状态（那是**我们**的标记）；
+  仅译文模式 in-place 时原版**不插译文元素**，用
+  `[data-imt-translation-only="1"]` 判断「原版已开始翻译」。
+
 ## 0.0.5 — 2026-11-02（第八轮 · 尺子修正 + 卡死修复）
 
 **修采集器（尺子）+ 修一个真缺陷（卡死）。**

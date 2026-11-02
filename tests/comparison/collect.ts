@@ -94,7 +94,10 @@ export interface CollectResult {
  *
  * 因此：落点路径取**外层**，块级/行级判定与样式类名取**中层**。
  */
-export const COLLECT_SCRIPT = `(side) => {
+export const COLLECT_SCRIPT = `(() => {
+  // 采集哪一侧：由采集器在采集前写到 <html data-capture-side> 上
+  // （page.evaluate 传字符串表达式时**不会传参**，所以不走参数）
+  const side = document.documentElement?.getAttribute('data-capture-side') || 'original'
   const SEL_ANCHOR = '.immersive-translate-target-wrapper'
   const SEL_BOX = '.immersive-translate-target-translation-block-wrapper, .immersive-translate-target-translation-inline-wrapper'
   const SEL_INNER = '.immersive-translate-target-inner'
@@ -181,7 +184,7 @@ export const COLLECT_SCRIPT = `(side) => {
     paragraphs,
     visible,
   }
-})`
+})()`
 
 /** 浏览器可执行文件。 */
 function executableFor(browser: 'edge' | 'chrome'): string {
@@ -264,6 +267,12 @@ async function configureOriginal(
       translationMode: mode,
       targetLanguage: 'zh-CN',
       translationPosition: 'after',
+      // ⚠️ 必须清掉「用户翻译服务」：原版默认
+      // `userTranslationServices = {translationService: "free-model"}`
+      // （沉浸式自己的免费模型服务），它会**覆盖** `translationService`
+      // → 实际请求打到 free-model 端点（本机该服务不可用 →
+      // 原版只译出 2 段，几乎等于没翻）。
+      userTranslationServices: {},
     },
   )
   // 写完 storage 再**重启扩展**：原版 service worker 启动时把配置读进内存，
@@ -349,6 +358,10 @@ async function triggerTranslation(
       // 导航途中 documentElement 可能为 null → ?. 兜底
       mode: document.documentElement?.getAttribute('imt-state') ?? '',
       wrappers: document.querySelectorAll('.immersive-translate-target-wrapper').length,
+      // 仅译文模式 in-place 成功时，原版**不插译文元素**，只给公共祖先打
+      // `data-imt-translation-only="1"` + inner 类 → 用它判断「原版已开始翻译」
+      // （⚠️ 不能拿它当译文元素统计 —— 那是原文容器，不是译文）
+      inPlace: document.querySelectorAll('[data-imt-translation-only="1"]').length,
       loading: document.querySelectorAll('[class*="immersive-translate-loading"]').length,
     }))
   /**
@@ -410,9 +423,16 @@ async function triggerTranslation(
       console.warn(`[collect] 第 ${attempt} 次按后翻译被关闭，再按一次`)
       continue
     }
-    if (now.wrappers > 0) return
+    if (now.wrappers > 0 || now.inPlace > 0) return
     if ((await visibleFingerprint()) !== beforeText) return
     console.warn(`[collect] 快捷键未生效（第 ${attempt} 次）：${JSON.stringify(now)}`)
+    if (attempt === 1) {
+      console.warn(
+        '\n[collect] ⚠️ 自动快捷键无效（原版的快捷键在本机 profile 里失效）。\n' +
+          '[collect]    请点一下工具栏的**「沉浸式翻译」扩展图标** → 弹出 popup → 点「翻译」。\n' +
+          '[collect]    目标标签页会在等待开始时切到前台。\n',
+      )
+    }
   }
 
   // **自动按键无效 → 转半自动，等用户手动触发**（2026-11-02）。
@@ -423,15 +443,19 @@ async function triggerTranslation(
   // ⇒ 采集器改为：打印提示，然后**继续轮询等待**译文出现，
   //    由人在 Chrome 窗口里手动按一次 Alt+W（或点扩展图标 →「翻译」）。
   console.warn(
-    '\n[collect] ⚠️ 自动快捷键无效 —— 请在 Chrome 窗口里**手动按一次 Alt+W**' +
-      '（或点扩展图标 →「翻译网页」）触发原版翻译。\n' +
+    '\n[collect] ⚠️ 自动快捷键无效 —— 目标标签页已切到前台。\n' +
+      '[collect]    请点一下工具栏的**「沉浸式翻译」扩展图标** → 弹出 popup → 点「翻译」。\n' +
+      '[collect]    （原版的快捷键在本机 profile 里失效，只能走 popup。）\n' +
       '[collect]    采集会继续等待（最多 3 分钟）…\n',
   )
+  // 把目标页切到前台 —— 原版 popup 作用于「当前活动标签页」，
+  // 用户点扩展图标时它必须就是采集目标页
+  await page.bringToFront().catch(() => undefined)
   const deadline = Date.now() + 180_000
   while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 2000))
     const now = await state()
-    if (now.wrappers > 0) {
+    if (now.wrappers > 0 || now.inPlace > 0) {
       console.log('[collect] 手动触发成功，原版开始翻译')
       return
     }
@@ -956,7 +980,11 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     await waitForTranslation(page, timeoutMs)
     await new Promise((resolve) => setTimeout(resolve, 3000))
 
-    const collected = (await page.evaluate(COLLECT_SCRIPT, side)) as {
+    // 告诉采集脚本「采哪一侧」（靠 <html data-capture-side>）
+    await page.evaluate((value: string) => {
+      document.documentElement?.setAttribute('data-capture-side', value)
+    }, side)
+    const collected = (await page.evaluate(COLLECT_SCRIPT)) as {
       mode: string | null
       position: string | null
       paragraphs: CollectedParagraph[]
