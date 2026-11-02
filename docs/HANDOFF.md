@@ -1008,6 +1008,8 @@ content 侧监听见 `content_main.js` 的 `GLe()`）。
 | **扩展重启后旧页面的 content script 失效** | 报 `Could not establish connection. Receiving end does not exist.`；用户实测「手工刷新一下页面，popup 的翻译按钮就正常了」⇒ 触发前先 `page.reload()` |
 | **触发页 ≠ 采集页 = 白跑** | 触发自己 `newPage()`、采集读另一个 tab → 采到的页面根本没有译文。**触发与采集必须是同一个 tab** |
 | **MV3 的 service worker 是懒启动的** | `chrome.runtime.reload()` 之后新 SW **没人叫就不醒** → 采集器在「等 SW」上白转好几分钟。⇒ 用 CDP 的 `ServiceWorker.enable` + `ServiceWorker.startWorker({scopeURL:'chrome-extension://<id>/'})` **显式叫醒**；另外扩展重启后**旧 SW target 还在 target 列表里**（上下文已拆掉）→ 取 SW 时要逐个试「能回一句 `1+1`」才算活的 |
+| **另一个翻译扩展会抢答消息** | 同一个 profile 里还有 v0.8.1 的翻译扩展，它的 content script 也监听 `runtime.onMessage` → 我们的指令会先被它回掉（`null`），看起来「发出去了」其实原版没处理。⇒ 发翻译指令前先发探活消息，**看到原版的 `{ok:...}` 才算原版 content script 在场** |
+| **原版翻译指令会「静默失败」** | 原版 `DO()`（`entry.js:26348-26356`）：`let i = cYe(method); let o = i ? getPureGlobalContext() : ...; if (i && !o) return false;` ⇒ **全局上下文没建好时，翻译指令直接 return false**，但消息照样回 `{ok:true}`（像成功了）。⇒ 翻译前先发 `updateContextState` 把上下文建起来 |
 | **Chrome 的 console 会丢日志** | 849 次渲染只留下 493 条 console → 不能用日志条数当「渲染次数」。取证要靠页面 DOM 或落盘数据，别靠 console 计数 |
 | **9222 在监听 ≠ 能连上** | Chrome **无参数启动**时也有 `DevToolsActivePort`、端口也可能正好是 9222 —— 但那是 Chrome **自用的内部 DevTools 端口**：外部 WebSocket 握手**一直挂起**（TCP 连上、无 `open` 事件、puppeteer connect 无限等），HTTP `/json/version` 与 `/json/list` 全 404。<br>⇒ 采集前查 `ps -o args -p <主进程 pid>`：没有 `--remote-debugging-port` 就得**重启** Chrome（无头/有头都一样） |
 | **气泡的 Tab 焦点在第一个按钮** | Chrome 153 的「要允许远程调试吗？」气泡，初始焦点在**「在"设置"中关闭」**，按 1 次 Tab 落到「取消」= 等于拒绝。按 **2 次** Tab 才到「允许」 |

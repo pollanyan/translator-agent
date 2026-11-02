@@ -446,11 +446,11 @@ async function triggerTranslation(
       await new Promise((resolve) => setTimeout(resolve, 6000))
       // **先探活**：原版的 content script 必须在场（页面上还有另一个翻译扩展，
       // 它的监听器会把我们的消息回成 null —— 看起来「发出去了」，
-      // 其实原版的 content script 根本没注入）。
+      // 其实原版根本没处理）。
       let alive = false
       for (let attempt = 1; attempt <= 4; attempt += 1) {
         const pong = await pingOriginalContentScript(swTarget, url)
-        if (pong.includes('pong')) {
+        if (pong.includes('"ok"')) {
           alive = true
           break
         }
@@ -461,19 +461,25 @@ async function triggerTranslation(
         console.warn('[collect] 原版 content script 始终没出现，跳过本轮')
         continue
       }
-      const sent = await triggerOriginalViaServiceWorker(swTarget, url)
-      console.log(
-        `[collect] 原版 SW 指令（第 ${round} 轮）：`,
-        sent,
-        cleared.length ? `· 已清「已翻译 URL」缓存 ${cleared.length} 项` : '',
-      )
-      await new Promise((resolve) => setTimeout(resolve, 9000))
-      const now = await state()
-      if (now.wrappers > 0 || now.inPlace > 0 || now.zh > zhBefore + 20) {
-        console.log(`[collect] 原版已开始翻译（第 ${round} 轮）`, JSON.stringify(now))
-        return
+      // **先建上下文**（否则 `translateTheWholePage` 会被原版自己短路掉）
+      console.log('[collect] 原版上下文初始化：', await initOriginalContext(swTarget, url))
+      // 翻译指令可能丢（响应被别的扩展抢答）→ 连发几次，每次都看效果
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        const sent = await triggerOriginalViaServiceWorker(swTarget, url)
+        console.log(
+          `[collect] 原版 SW 指令（第 ${round} 轮 / 第 ${attempt} 次）：`,
+          sent,
+          cleared.length ? `· 已清「已翻译 URL」缓存 ${cleared.length} 项` : '',
+        )
+        await new Promise((resolve) => setTimeout(resolve, 9000))
+        const now = await state()
+        if (now.wrappers > 0 || now.inPlace > 0 || now.zh > zhBefore + 20) {
+          console.log(`[collect] 原版已开始翻译（第 ${round} 轮）`, JSON.stringify(now))
+          return
+        }
+        console.warn(`[collect] 原版仍未开始翻译（第 ${round} 轮 / 第 ${attempt} 次）：`, JSON.stringify(now))
+        await new Promise((resolve) => setTimeout(resolve, 3000))
       }
-      console.warn(`[collect] 原版仍未开始翻译（第 ${round} 轮）：`, JSON.stringify(now))
     }
   }
 
@@ -688,14 +694,13 @@ async function triggerOriginalViaServiceWorker(
 /**
  * 探活：原版的 content script 在不在这个标签页里。
  *
- * 原版的 content 脚本认 `{method:'ping'}` → 回 `'pong'`
- * （`recovery/wakaru-unpack/content_main/entry.js` 的 `fYe()`：
- *  `if (method === 'ping') return 'pong'`）。
+ * 原版的 content 脚本对任何消息都回 `{ok:true, data:...}`
+ * （hub 统一包装，`content_main.js` 的 `GLe()`）→
+ * 看到 `"ok"` 就说明**原版**的 content script 在应答。
  *
  * ⚠️ 为什么要探：页面上**还有另一个翻译扩展**（v0.8.1）也有 content script
  * 监听 `runtime.onMessage` → 我们的消息会先被它回掉（得到 `null`），
- * 看起来「消息发出去了」，其实**原版的 content script 根本没注入**
- * （扩展刚 `chrome.runtime.reload()`、页面开得太早）。
+ * 看起来「消息发出去了」，其实**原版根本没处理**。
  */
 async function pingOriginalContentScript(target: Target, url: string): Promise<string> {
   const out = await evaluateInTarget(
@@ -711,6 +716,39 @@ async function pingOriginalContentScript(target: Target, url: string): Promise<s
           payload: { method: 'ping', data: {} },
         })
         return JSON.stringify(r ?? null)
+      } catch (e) {
+        return 'err:' + String(e && e.message).slice(0, 120)
+      }
+    })()`,
+  )
+  return String(out)
+}
+
+/**
+ * 让原版**初始化它的全局上下文**（翻译指令的前置条件）。
+ *
+ * 证据：原版 `DO()`（`recovery/wakaru-unpack/content_main/entry.js:26348-26356`）
+ *   —— `let i = cYe(method); ... let o = i ? getPureGlobalContext() : await Ft.updateGlobalContext();
+ *      if (i && !o) return false;`
+ *   ⇒ 上下文没建好时，`translateTheWholePage` **直接 return false**，
+ *   消息照样回 `{ok:true}`（看着像成功了，其实什么都没做）。
+ * `updateContextState` 会真正把上下文建起来
+ * （同文件 `if (method === "updateContextState") await Ft.updateContextState(data)`）。
+ */
+async function initOriginalContext(target: Target, url: string): Promise<string> {
+  const out = await evaluateInTarget(
+    target,
+    `(async () => {
+      const tabs = await chrome.tabs.query({})
+      const t = tabs.find(x => (x.url || '').startsWith(${JSON.stringify(url.slice(0, 60))}))
+      if (!t) return 'no-tab'
+      try {
+        const r = await chrome.tabs.sendMessage(t.id, {
+          to: 'content:main',
+          from: 'popup:main',
+          payload: { method: 'updateContextState', data: { targetLanguage: 'zh-CN', trigger: 'popup' } },
+        })
+        return 'ctx:' + JSON.stringify(r ?? null)
       } catch (e) {
         return 'err:' + String(e && e.message).slice(0, 120)
       }
