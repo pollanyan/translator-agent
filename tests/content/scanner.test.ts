@@ -112,6 +112,73 @@ describe('扫描段落', () => {
   })
 })
 
+describe('块级判定按计算样式（原版 al()，mK_2.js:10728-10762）', () => {
+  const setup = (html: string) => {
+    const dom = new JSDOM(html, { pretendToBeVisual: true })
+    globalThis.document = dom.window.document
+    globalThis.Node = dom.window.Node
+    globalThis.NodeFilter = dom.window.NodeFilter
+    globalThis.Element = dom.window.Element
+    globalThis.HTMLElement = dom.window.HTMLElement
+    return dom
+  }
+
+  // 两个兄弟 span：第一个是 display:block，第二个是行内
+  const TWO_SPANS =
+    '<!doctype html><body><div id="a">' +
+    '<span id="s1" style="display:block">first text</span>' +
+    '<span id="s2">second text</span>' +
+    '</div></body>'
+
+  it('display:block 的行内标签 → 自己成段（计算样式优先于标签名）', () => {
+    const dom = setup(TWO_SPANS)
+    const { paragraphs } = scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      allBlockTags: ['P', 'DIV'],
+    })
+    assert.equal(paragraphs.length, 2, '块级 span 独立成段')
+    assert.equal(paragraphs[0].text, 'first text')
+    assert.equal(paragraphs[1].text, 'second text')
+  })
+
+  it('extraBlockSelectors 命中 → 强制块级（即便 display 是 inline-block）', () => {
+    const dom = setup(
+      '<!doctype html><body><div id="a">' +
+        '<span id="s1" style="display:inline-block">first text</span>' +
+        '<span id="s2">second text</span>' +
+        '</div></body>',
+    )
+    const { paragraphs } = scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      extraBlockSelectors: ['#s1'],
+    })
+    assert.equal(paragraphs.length, 2, '强制块级 → 独立成段')
+  })
+
+  it('atomicBlockSelectors 命中 → 块级判定被推翻，回到父级聚合', () => {
+    const dom = setup(TWO_SPANS)
+    const { paragraphs } = scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      atomicBlockSelectors: ['#s1'],
+    })
+    assert.equal(paragraphs.length, 1, '块级被推翻 → 两个 span 聚成一段')
+    assert.equal(paragraphs[0].text, 'first textsecond text')
+  })
+
+  it('extraInlineSelectors 命中 → 强制行内', () => {
+    const dom = setup(TWO_SPANS)
+    const { paragraphs } = scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      extraInlineSelectors: ['#s1'],
+    })
+    assert.equal(paragraphs.length, 1, '强制行内 → 两个 span 聚成一段')
+  })
+})
+
 describe('「保留原文」的元素只并入一次', () => {
   const setup = (html: string) => {
     const dom = new JSDOM(html, { pretendToBeVisual: true })

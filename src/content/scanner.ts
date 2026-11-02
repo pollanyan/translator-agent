@@ -10,6 +10,139 @@
 import { countLines, countWords, NO_TRANSLATE_REGEXPS } from '../shared/text.ts'
 import { safeTest } from '../shared/safe-regex.ts'
 
+/**
+ * 行内 display 取值名单（原版 `YNe`）。
+ *
+ * 证据：recovery/wakaru-unpack/content_main/st.js:68-83
+ * ```js
+ * YNe = [
+ *   "inline", "inline-block", "inline-flex", "inline-grid", "inline-table",
+ *   "contents", "ruby", "ruby-base", "ruby-base-container",
+ *   "ruby-text", "ruby-text-container", "math", "inline-math"
+ * ];
+ * ```
+ * **不在名单里 → 块级**；`display: none` → 不是块级。
+ */
+const INLINE_DISPLAY_VALUES: ReadonlySet<string> = new Set([
+  'inline',
+  'inline-block',
+  'inline-flex',
+  'inline-grid',
+  'inline-table',
+  'contents',
+  'ruby',
+  'ruby-base',
+  'ruby-base-container',
+  'ruby-text',
+  'ruby-text-container',
+  'math',
+  'inline-math',
+])
+
+/** 块级判定用的选择器集合（对应原版 `filterRule` 的四个字段）。 */
+export interface BlockJudgeSelectors {
+  /**
+   * 兜底用的「块级」选择器（原版 `blockSelectors`）。
+   *
+   * 证据：entry.js:19123-19126
+   * ```js
+   * blockSelectors: rule.allBlockTags.map((l) => l.toLowerCase()).concat(rule.extraBlockSelectors),
+   * ```
+   * **只在拿不到计算样式时用**。
+   */
+  blockSelectors: string[]
+  /** 强制块级的选择器（原版 `extraBlockSelectors`）。 */
+  extraBlockSelectors: string[]
+  /** 强制行内的选择器（原版 `extraInlineSelectors` + `additionalInlineSelectors`）。 */
+  extraInlineSelectors: string[]
+  /** 命中即**不是**块级的选择器（原版 `atomicBlockSelectors`）。 */
+  atomicBlockSelectors: string[]
+}
+
+/** 元素是否命中任一选择器（原版 `_s()`）。无效选择器忽略（原版同样容忍）。 */
+function matchesAny(element: Element, selectors: readonly string[]): boolean {
+  for (const selector of selectors) {
+    try {
+      if (element.matches(selector)) return true
+    } catch {
+      // 无效选择器 → 跳过
+    }
+  }
+  return false
+}
+
+/**
+ * 判定元素是不是块级（原版 `al()`）。
+ *
+ * 证据：recovery/wakaru-unpack/content_main/mK_2.js:10728-10762
+ * ```js
+ * export function al(e, { blockSelectors, extraBlockSelectors, extraInlineSelectors, atomicBlockSelectors }, n) {
+ *   if (_s(e, extraInlineSelectors)) return false;
+ *   if (_s(e, extraBlockSelectors) || ["br", "input"].includes(e.nodeName.toLowerCase())) return true;
+ *   let u = e.parentNode?.immersiveTranslateComputedStyle;
+ *   if (u && u.display === "inline-flex") return false;
+ *   if (!n) n = Kd(e);                 // ← 计算样式
+ *   let c = g();
+ *   if (c) c = !_s(e, atomicBlockSelectors);
+ *   return c;
+ *   function g() {
+ *     if (n?.display) {
+ *       if (n.display === "none") return false;
+ *       return !YNe.includes(n.display);
+ *     }
+ *     return _s(e, blockSelectors);    // ← 拿不到样式才用标签白名单
+ *   }
+ * }
+ * ```
+ *
+ * ⚠️ **主路径是计算样式，标签白名单只是兜底** —— 页面把某个标签
+ * 改成 `display: inline` / `inline-block` 时，原版会把它当行内，
+ * 我们此前按标签名一律当块级 → **段落切分粒度不同**（ALIGNMENT D-022）。
+ */
+export function createBlockJudge(selectors: BlockJudgeSelectors): (element: Element) => boolean {
+  // 计算样式缓存（原版 `Kd()` 用 `ree` WeakMap + 版本号缓存）
+  const displayCache = new WeakMap<Element, string | null>()
+
+  const computedDisplay = (element: Element): string | null => {
+    const cached = displayCache.get(element)
+    if (cached !== undefined) return cached
+    const view = element.ownerDocument?.defaultView
+    let display: string | null = null
+    if (view) {
+      try {
+        display = view.getComputedStyle(element).display || null
+      } catch {
+        display = null
+      }
+    }
+    displayCache.set(element, display)
+    return display
+  }
+
+  return (element: Element): boolean => {
+    if (matchesAny(element, selectors.extraInlineSelectors)) return false
+    const tag = element.nodeName.toLowerCase()
+    if (matchesAny(element, selectors.extraBlockSelectors) || tag === 'br' || tag === 'input') {
+      return true
+    }
+    // 父级是 inline-flex → 自己不是块级（原版同上）
+    const parent = element.parentElement
+    if (parent && computedDisplay(parent) === 'inline-flex') return false
+
+    const display = computedDisplay(element)
+    let isBlock: boolean
+    if (display) {
+      if (display === 'none') return false
+      isBlock = !INLINE_DISPLAY_VALUES.has(display)
+    } else {
+      // 拿不到计算样式 → 退回标签白名单（原版 `g()` 的兜底分支）
+      isBlock = matchesAny(element, selectors.blockSelectors)
+    }
+    if (isBlock && matchesAny(element, selectors.atomicBlockSelectors)) return false
+    return isBlock
+  }
+}
+
 /** 段落判定所需的阈值（对应原版 `generalRule`）。 */
 export interface ParagraphThresholds {
   /** 块级最小词数。原版 `blockMinWordCount` = 4。 */
@@ -232,6 +365,21 @@ export interface ScanOptions extends ParagraphThresholds {
   extraInlineSelectors?: string[]
   /** 强制块级的选择器（原版 `extraBlockSelectors`）。 */
   extraBlockSelectors?: string[]
+  /**
+   * 追加的强制行内选择器（原版 `additionalInlineSelectors`）。
+   *
+   * 证据：entry.js:19125
+   * ```js
+   * extraInlineSelectors: rule.extraInlineSelectors.concat(rule.additionalInlineSelectors),
+   * ```
+   */
+  additionalInlineSelectors?: string[]
+  /**
+   * 命中即**不是**块级的选择器（原版 `atomicBlockSelectors`）。
+   *
+   * 证据：mK_2.js:10752-10754 —— `atomicBlockSelectors` 命中时块级判定被推翻。
+   */
+  atomicBlockSelectors?: string[]
   /** 额外排除的标签名（大写）。 */
   excludeTags?: string[]
   /** 保留原文的标签名（大写）。 */
@@ -358,11 +506,11 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     stayOriginalSelectors = [],
     extraInlineSelectors = [],
     extraBlockSelectors = [],
+    additionalInlineSelectors = [],
+    atomicBlockSelectors = [],
     excludeTags = [],
     stayOriginalTags = [],
-    inlineTags = [],
     allBlockTags = [],
-    detectFlex = true,
     paragraphFirstLetterFontSize = 0,
     noTranslateRegexp = NO_TRANSLATE_REGEXPS,
   } = options
@@ -414,7 +562,18 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
   const lastByScope = new Map<Element, Paragraph>()
   /** 每个容器待并入段落的「保留原文」行内元素（按文档顺序）。 */
   const pendingByScope = new Map<Element, ParagraphPart[]>()
-  const blockTagSet = new Set(allBlockTags.map((tag) => tag.toUpperCase()))
+  /**
+   * 块级判定（原版 `al()`，mK_2.js:10728-10762）。
+   *
+   * 主路径 = **计算样式**（`display` 不在行内名单里 → 块级），
+   * 标签白名单只在拿不到样式时兜底。
+   */
+  const isBlock = createBlockJudge({
+    blockSelectors: [...allBlockTags.map((tag) => tag.toLowerCase()), ...extraBlockSelectors],
+    extraBlockSelectors,
+    extraInlineSelectors: [...extraInlineSelectors, ...additionalInlineSelectors],
+    atomicBlockSelectors,
+  })
 
   const walk = (node: Node): void => {
     if (node.nodeType === Node.TEXT_NODE) {
@@ -438,7 +597,7 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
       // 若把普通空白也算进段落，段落的公共祖先会被撑大
       // （实测：`<li><a>Donate</a></li>` 的落点会从 `<a>` 变成 `<li>`）。
       const trimmed = text.trim()
-      const scope = findBlockScope(textNode, allBlockTags, paragraphFirstLetterFontSize)
+      const scope = findBlockScope(textNode, isBlock, paragraphFirstLetterFontSize)
       const last = lastByScope.get(scope)
       if (!trimmed) {
         if (last && (isNbspOnly(text) || isPreScope(scope))) {
@@ -480,7 +639,7 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
           text,
           // 渲染形态按原文长度判定（原版 `YC()`）—— 段落聚合完成后会重算
           inline: false,
-          kind: guessKind(scope, options),
+          kind: guessKind(scope, isBlock),
           nodes: [textNode],
           parts: [...pending, { type: 'text', node: textNode }],
           container: scope,
@@ -524,8 +683,10 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     //  - **行内**元素 → 作为段落部件保留（发往引擎时变成占位符，译后原地还原）；
     //  - **块级**元素 → 整块跳过（原版同样不译）。
     if (stayOriginalSet.has(element) || stayOriginalTagSet.has(element.tagName)) {
-      if (!blockTagSet.has(element.tagName)) {
-        const scope = findBlockScope(element, allBlockTags, paragraphFirstLetterFontSize)
+      // 块级「保留原文」元素整块跳过，行内的作为段落部件保留
+      // （原版同样按**块级判定**（`al()`）区分，不是按标签名）
+      if (!isBlock(element)) {
+        const scope = findBlockScope(element, isBlock, paragraphFirstLetterFontSize)
         // 该元素属于**当前范围内已开的段落**（原版：同一段落内的节点是一个整体，
         // 「保留原文」的元素只是其中一段）——
         // 否则会在这里把段落**切断**，导致段落数、落点与发给引擎的 HTML 都与原版不同。
@@ -617,17 +778,12 @@ function displayOf(element: Element): string {
 /**
  * 段落**类型**：源节点是行内元素还是块级元素。
  *
- * 证据：原版 `inlineTags` / `allBlockTags`（generalRule）—— 它决定哪些文本
- * 节点聚成同一个段落。**不是**译文的渲染形态（那个按原文长度判定，见
- * `isInlineText`）。
+ * 证据：原版 `al()`（mK_2.js:10728-10762）—— 判据是**计算样式**，
+ * 标签白名单只是兜底。它决定哪些文本节点聚成同一个段落。
+ * **不是**译文的渲染形态（那个按原文长度判定，见 `isInlineText`）。
  */
-function guessKind(container: Element, options: ScanOptions): 'inline' | 'block' {
-  const { inlineTags = [], allBlockTags = [] } = options
-  const tag = container.tagName.toUpperCase()
-
-  if (allBlockTags.includes(tag)) return 'block'
-  if (inlineTags.includes(tag)) return 'inline'
-  return 'block'
+function guessKind(container: Element, isBlock: (element: Element) => boolean): 'inline' | 'block' {
+  return isBlock(container) ? 'block' : 'inline'
 }
 
 /**
@@ -636,7 +792,7 @@ function guessKind(container: Element, options: ScanOptions): 'inline' | 'block'
  * 证据：DESIGN §12.4 —— 译文落在源段落的**公共祖先容器**内。
  * 链接内文本落在 `<a>` 内（继承链接颜色），单元格落在 `<td>` 内。
  */
-export function findCommonAncestor(node: Node, blockTags: string[]): Element {
+export function findCommonAncestor(node: Node): Element {
   // 原版的公共祖先 = **包含该段全部文本节点的最深元素**。
   // 段落只有一个文本节点时，它就是该节点的父元素 —— 译文因此落在
   // `<a>` / `<b>` 这类行内元素**内**，继承链接颜色与字重（DESIGN §12.4）。
@@ -646,14 +802,22 @@ export function findCommonAncestor(node: Node, blockTags: string[]): Element {
   return element
 }
 
-/** 最近的块级祖先：段落切分的边界（原版的块级边界）。 */
-function findBlockScope(node: Node, blockTags: string[], firstLetterFontSize = 0): Element {
-  const blockSet = new Set(blockTags.map((tag) => tag.toUpperCase()))
+/**
+ * 最近的块级祖先：段落切分的边界（原版的块级边界）。
+ *
+ * 证据：原版 `m()`（entry.js:25476-25490）—— 向上找**第一个 `al()` 为真**的祖先，
+ * 块级判定用计算样式（见 `createBlockJudge`）。
+ */
+function findBlockScope(
+  node: Node,
+  isBlock: (element: Element) => boolean,
+  firstLetterFontSize = 0,
+): Element {
   let element: Element | null = node.parentElement
   while (element) {
     const tag = element.tagName.toUpperCase()
     if (tag === 'BODY' || tag === 'HTML') return element
-    if (blockSet.has(tag)) {
+    if (isBlock(element)) {
       // 首字下沉：字号超阈值、且只有一个单字符文本节点的块级元素
       // **不算独立的块**（原版把它的 `isBlock` 判为 false），
       // 该字母并入父元素的段落。原版见 entry.js:17305 的判定：
@@ -707,7 +871,7 @@ function commonAncestor(nodes: Text[]): Element {
 /** 收集匹配选择器的元素。 */
 function collectMatched(root: Element, selectors: string[]): Element[] {
   const result: Element[] = []
-  for (const [selector, elements] of matchedSelectorsMap(root, selectors)) {
+  for (const [, elements] of matchedSelectorsMap(root, selectors)) {
     result.push(...elements)
   }
   return result

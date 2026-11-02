@@ -101,6 +101,13 @@ export const generalRuleSchema = z.looseObject({
   stayOriginalSelectors: z.array(z.string()).default([]),
   extraInlineSelectors: z.array(z.string()).default(["p a span", "article a span", "p > span a span", "a[data-testid=\"Link\"] span"]),
   extraBlockSelectors: z.array(z.string()).default(["turbo-frame", "readme-toc", "#hs_cos_wrapper_post_body", "#hs_cos_wrapper_post_body", "option", "ul > li", "label", "button", "[class*='menu-button']", "br", ".xt-google-domain-link-metrics"]),
+  /**
+   * 追加的强制行内选择器（原版 `generalRule.additionalInlineSelectors`）。
+   *
+   * 证据：原版 entry.js:19125 ——
+   * `extraInlineSelectors: rule.extraInlineSelectors.concat(rule.additionalInlineSelectors)`。
+   */
+  additionalInlineSelectors: z.array(z.string()).default([".MathJax_Preview", ".MathJax", "math", ".highlighter--highlighted", ".rw-highlight", "ruby *", "p button"]),
 
   // —— 行为开关 ——
   /** 是否启用服务端语言检测。原版 true。 */
@@ -184,7 +191,12 @@ export const generalRuleSchema = z.looseObject({
   likePreSelectors: z.array(z.string()).default([]),
   mutationExcludeSelectors: z.array(z.string()).default([]),
   mutationExcludeContainsSelectors: z.array(z.string()).default([]),
-  atomicBlockSelectors: z.array(z.string()).default([]),
+  /**
+   * 命中即**不是**块级的选择器（原版 `generalRule.atomicBlockSelectors`）。
+   *
+   * 证据：原版 mK_2.js:10752-10754 —— 块级判定被 `atomicBlockSelectors` 推翻。
+   */
+  atomicBlockSelectors: z.array(z.string()).default(["relin-hc", "x-p", "app-keyword-content"]),
   ignoreRichSelectors: z.array(z.string()).default([]),
   shadowRootSelectors: z.array(z.string()).default([]),
   preWhitespaceDetectedTags: z.array(z.string()).default(["DIV", "SPAN"]),
