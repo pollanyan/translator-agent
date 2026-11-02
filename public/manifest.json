@@ -36,6 +36,14 @@
   ],
 
   "commands": {
+    "toggleTranslatePage": {
+      "description": "翻译整页",
+      "suggested_key": { "default": "Alt+Shift+A" }
+    },
+    "toggleTranslateTheWholePage": {
+      "description": "翻译整页（另一入口）",
+      "suggested_key": { "default": "Alt+Shift+W" }
+    },
     "toggleOnlyTransation": {
       "description": "切换仅译文模式",
       "suggested_key": { "default": "Alt+D" }

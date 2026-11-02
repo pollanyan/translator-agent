@@ -5,7 +5,13 @@
  * 参见 docs/DESIGN.md §2（取消）、§12。
  */
 
-import { POSITION_ATTR, STATE_ATTR, TARGET_INNER, TRANSLATION_ONLY_ATTR } from '../shared/constants.ts'
+import {
+  AGENT_MARK_ATTR,
+  POSITION_ATTR,
+  STATE_ATTR,
+  TARGET_INNER,
+  TRANSLATION_ONLY_ATTR,
+} from '../shared/constants.ts'
 // 类型导入会被擦除 —— content 侧不打包 zod（运行时校验只在 background 做）。
 import type { UserSettings } from '../shared/schema/user-settings.ts'
 import {
@@ -206,6 +212,9 @@ function applyState(mode: 'dual' | 'translation', position: 'before' | 'after'):
  */
 function applyInPlaceDecorations(container: Element, translationClasses: string[]): void {
   container.setAttribute(TRANSLATION_ONLY_ATTR, '1')
+  // 本扩展专属的归属标记（仅译文模式没有独立的译文元素，
+  // 只能落在公共祖先上）—— 采集器据此区分两侧，见 constants.ts 的说明
+  container.setAttribute(AGENT_MARK_ATTR, '1')
   if (!container.classList.contains(TARGET_INNER)) {
     container.classList.add(TARGET_INNER)
   }

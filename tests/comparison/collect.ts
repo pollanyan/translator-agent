@@ -94,7 +94,7 @@ export interface CollectResult {
  *
  * 因此：落点路径取**外层**，块级/行级判定与样式类名取**中层**。
  */
-export const COLLECT_SCRIPT = `(() => {
+export const COLLECT_SCRIPT = `(side) => {
   const SEL_ANCHOR = '.immersive-translate-target-wrapper'
   const SEL_BOX = '.immersive-translate-target-translation-block-wrapper, .immersive-translate-target-translation-inline-wrapper'
   const SEL_INNER = '.immersive-translate-target-inner'
@@ -135,6 +135,12 @@ export const COLLECT_SCRIPT = `(() => {
   // 旧实现把它算成「译文段落」，两侧都被污染
   // （实测 Chrome P4 仅译文：我们 802 条里 287 条是这种假元素）。
   document.querySelectorAll(SEL_ANCHOR).forEach((anchor, index) => {
+    // **按归属标记区分两侧**（2026-11-02）：
+    // 原版的译文元素标记我们是照原版复刻的 → DOM 上分不清是谁的。
+    // 我们的译文元素额外带 data-imt-agent="1"（见 constants.ts），
+    // 原版没有 → 用它把两侧分开。
+    const ours = anchor.getAttribute('data-imt-agent') !== null
+    if ((side === 'ours') !== ours) return
     const inner = anchor.querySelector(SEL_INNER)
     if (!inner) return
     const box = inner.closest(SEL_BOX)
@@ -175,7 +181,7 @@ export const COLLECT_SCRIPT = `(() => {
     paragraphs,
     visible,
   }
-})()`
+})`
 
 /** 浏览器可执行文件。 */
 function executableFor(browser: 'edge' | 'chrome'): string {
@@ -924,7 +930,7 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     await waitForTranslation(page, timeoutMs)
     await new Promise((resolve) => setTimeout(resolve, 3000))
 
-    const collected = (await page.evaluate(COLLECT_SCRIPT)) as {
+    const collected = (await page.evaluate(COLLECT_SCRIPT, side)) as {
       mode: string | null
       position: string | null
       paragraphs: CollectedParagraph[]

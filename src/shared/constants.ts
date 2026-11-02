@@ -33,6 +33,18 @@ export const PRE_WHITESPACE = `${CLASS_PREFIX}-target-translation-pre-whitespace
 /** 翻译元素标记属性。原版常量 `em`（Se.js:262）。 */
 export const EFFECT_ATTR = `data-${CLASS_PREFIX}-translation-element-mark`
 
+/**
+ * **本扩展专属**的归属标记（2026-11-02）。
+ *
+ * 原版的译文元素标记（`immersive-translate-target-wrapper` +
+ * `data-immersive-translate-translation-element-mark`）我们是**照原版复刻**的，
+ * → 同一页面里装了两个插件时，DOM 上分不清哪份译文是谁的。
+ * ⇒ 我们的译文元素额外带这个自有标记，采集器据此区分两侧。
+ *
+ * ⚠️ 它只影响「区分归属」，不参与任何样式与逻辑。
+ */
+export const AGENT_MARK_ATTR = 'data-imt-agent'
+
 /** 仅译文模式标记。原版常量 `ha`（Se.js:263）。 */
 export const TRANSLATION_ONLY_ATTR = 'data-imt-translation-only'
 

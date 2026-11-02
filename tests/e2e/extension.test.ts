@@ -158,30 +158,24 @@ describe('扩展 E2E', () => {
     for (const required of ['storage', 'activeTab', 'scripting', 'contextMenus', 'commands']) {
       assert.ok(permissions.includes(required), `应申请 ${required}`)
     }
-    // 快捷键：**3 条**（DESIGN §13.1）
-    //
-    // ⚠️ 2026-11-02：`toggleTranslatePage` / `toggleTranslateTheWholePage`
-    // 被**整个删掉**（不只是不绑键）——
-    // 只要命令还在，Chrome 的绑定表里我们就仍占着 `Alt+A` / `Alt+W`，
-    // 原版的整页翻译快捷键会被顶掉（对比矩阵采不到原版侧）。
+    // 快捷键：**5 条**（DESIGN §13.1）
     const commands = Object.keys(manifest.commands)
-    assert.equal(commands.length, 3, `应恰好 3 条命令，实际 ${commands.length}`)
-    for (const removed of [
-      'toggleSidePanel',
-      'translateInputBox',
-      'openAiWritingModal',
-      // 与原版同键的两个 —— 必须让给原版
-      'toggleTranslatePage',
-      'toggleTranslateTheWholePage',
-    ]) {
+    assert.equal(commands.length, 5, `应恰好 5 条命令，实际 ${commands.length}`)
+    for (const removed of ['toggleSidePanel', 'translateInputBox', 'openAiWritingModal']) {
       assert.ok(!commands.includes(removed), `不应保留 ${removed}`)
     }
-    // 剩下的 3 条：保留的键不得与原版默认键冲突
-    for (const [name, command] of Object.entries(manifest.commands as Record<string, {suggested_key?: {default?: string}}>)) {
+    // ⚠️ 2026-11-02：**每个键都必须与原版的默认键不冲突** ——
+    // 全局快捷键一个键只能绑一个扩展，同键会互相顶掉
+    // （原版的整页翻译快捷键被顶掉 → 对比矩阵采不到原版侧）。
+    // 原版占用：Alt+A / Alt+W / Alt+S / Alt+I。
+    const originalKeys = ['Alt+A', 'Alt+W', 'Alt+S', 'Alt+I']
+    for (const [name, command] of Object.entries(
+      manifest.commands as Record<string, { suggested_key?: { default?: string } }>,
+    )) {
       const key = command?.suggested_key?.default
       if (!key) continue
       assert.ok(
-        !['Alt+A', 'Alt+W', 'Alt+S', 'Alt+I'].includes(key),
+        !originalKeys.includes(key),
         `${name} 的 ${key} 与原版默认键冲突`,
       )
     }

@@ -16,6 +16,7 @@ import {
   INLINE_WRAPPER,
   PRE_WHITESPACE,
   TARGET_INNER,
+  AGENT_MARK_ATTR,
   TARGET_WRAPPER,
 } from '../shared/constants.ts'
 
@@ -89,6 +90,8 @@ export function buildTargetWrapper(options: {
   const classes = ['notranslate', TARGET_WRAPPER, ...extraClasses]
   const attrs = [
     `${EFFECT_ATTR}="1"`,
+    // 本扩展专属的归属标记（见 constants.ts 的 AGENT_MARK_ATTR 说明）
+    `${AGENT_MARK_ATTR}="1"`,
     `lang="${targetLanguage}"`,
     ...(rtl ? ['dir="rtl"'] : []),
   ].join(' ')
