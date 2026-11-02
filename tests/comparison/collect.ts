@@ -323,6 +323,8 @@ async function triggerTranslation(
   knownExtensionId?: string,
   /** 接管模式（有头浏览器）→ 走 X11 真实按键触发原版快捷键。 */
   attached = false,
+  /** 原版扩展 id（用它的 popup 页给目标标签页发翻译指令）。 */
+  originalExtensionId?: string,
 ): Promise<void> {
   /** 我们侧？（`side` 在下面被窄化，这里先存一份） */
   const isOurs = side === 'ours'
@@ -383,6 +385,26 @@ async function triggerTranslation(
       }
       return hash
     })
+
+  // **触发原版翻译：优先用「消息协议」**（2026-11-02）。
+  //
+  // 原版的 content script 监听消息 `{to:'content:main', from:'popup:main_sync',
+  // payload:{method:'translateTheWholePage', data:{}}}`
+  // （证据：recovery/wakaru-unpack/content_main/entry.js:26232 `DO(e)`
+  //   —— `let { method, data } = e`；同文件 26358 处理 `translateTheWholePage`）。
+  // 在**原版自己的 popup 页**里发（那里有原版的 chrome 权限）→
+  // 不依赖快捷键、不依赖窗口焦点，也绕开了「同一 profile 里
+  // 两个沉浸式翻译抢 Alt+W」的坑（商店版 + 本地版同时装）。
+  if (originalExtensionId) {
+    const sent = await sendOriginalTranslateMessage(browser, originalExtensionId, url)
+    if (sent) {
+      console.log('[collect] 已通过原版 popup 发出 translateTheWholePage 指令')
+      await new Promise((resolve) => setTimeout(resolve, 4000))
+      const after = await state()
+      if (after.wrappers > 0 || after.inPlace > 0) return
+      console.warn('[collect] 指令已发但原版未开始翻译 → 回退到快捷键')
+    }
+  }
 
   const beforeText = await visibleFingerprint()
   for (let attempt = 1; attempt <= 6; attempt++) {
@@ -465,6 +487,48 @@ async function triggerTranslation(
     }
   }
   throw new Error('原版未响应翻译触发（自动按键与手动触发都试过了）')
+}
+
+/**
+ * 通过原版扩展的 popup 页，给目标标签页发「翻译整页」指令。
+ *
+ * 证据：recovery/wakaru-unpack/content_main/entry.js:26232（`DO(e)` 解构
+ * `{method, data}`）、26358（`method === "translateTheWholePage"`）。
+ * 消息外层格式取自原版 popup 自己的发法（抓包：popup → content）。
+ */
+async function sendOriginalTranslateMessage(
+  browser: Browser,
+  originalExtensionId: string,
+  url: string,
+): Promise<boolean> {
+  const popup = await browser.newPage()
+  try {
+    await popup.goto(`chrome-extension://${originalExtensionId}/popup.html`, {
+      waitUntil: 'domcontentloaded',
+    })
+    return await popup.evaluate(
+      async (urlPrefix: string) => {
+        const tabs = await chrome.tabs.query({})
+        const target = tabs.find((tab) => (tab.url || '').startsWith(urlPrefix))
+        if (!target?.id) return false
+        try {
+          await chrome.tabs.sendMessage(target.id, {
+            to: 'content:main',
+            from: 'popup:main_sync',
+            payload: { method: 'translateTheWholePage', data: {} },
+          })
+          return true
+        } catch {
+          return false
+        }
+      },
+      url,
+    )
+  } catch {
+    return false
+  } finally {
+    await popup.close().catch(() => undefined)
+  }
 }
 
 /**
@@ -971,7 +1035,18 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
       if (tabId === undefined) throw new Error('未找到目标标签页')
     }
 
-    await triggerTranslation(instance, url, side, tabId, extensionId, attached)
+    // 原版扩展 id（用它自己的 popup 页发翻译指令，不依赖快捷键）
+    const originalExtensionId =
+      side === 'original' ? extensionId : await findExtensionId(instance, 'original')
+    await triggerTranslation(
+      instance,
+      url,
+      side,
+      tabId,
+      extensionId,
+      attached,
+      originalExtensionId,
+    )
 
     await waitForTranslation(page, timeoutMs)
     // 滚动到底触发双方的增量翻译，再等收敛
