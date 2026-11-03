@@ -1818,10 +1818,10 @@ if (!z) {
 若把普通空白也算进段落，段落的公共祖先会被撑大
 （实测：`<li><a>Donate</a></li>` 的落点会从 `<a>` 变成 `<li>`）。
 
-#### (5) 排除项与「保留原文」的优先关系（2026-10-30 修正）
+#### (5) 排除项与「保留原文」的优先关系（2026-10-30 修正 · 2026-11-03 补齐实现）
 
 ```js
-// entry.js:16700 —— M9()
+// entry.js:522454 —— M9()
 if (Sr(e, t.excludeSelectors || [])) {
   if (Sr(e, t.selectors || [])) return false;      // 命中白名单 → 不排除
   return !Sr(e, t.stayOriginalSelectors || []);    // 命中「保留原文」→ 不排除
@@ -1832,7 +1832,16 @@ return false;
 命中排除项时，**「保留原文」的元素仍然不排除** ——
 原版的 `stayOriginalSelectors` = `stayOriginalTags`（当选择器用）
 + 站点规则的 `stayOriginalSelectors` + `additionalStayOriginalSelectors`
-（`entry.js:19126`）。
+（组装点 `entry.js:596039`：`stayOriginalTags ∪ stayOriginalSelectors ∪ additionalStayOriginalSelectors`）。
+
+> ⚠️ **原版把 `excludeTags` 也折进 `excludeSelectors`**（`entry.js:595565`），
+> 所以「排除标签」也要走 `M9()` 的判定顺序 —— 命中「保留原文」就**不排除**。
+> `<kbd>` 正好两边都有（`excludeTags` 有 `KBD`，
+> `generalRule.additionalStayOriginalSelectors` 有 `kbd`）→ 原版把它当**占位符**
+> （译后还原），而不是整棵跳过。
+> **2026-11-03 之前我们没实现 `additionalStayOriginalSelectors`、排除标签也没让位
+> 「保留原文」→ `<kbd>` 的文字被丢掉**（译文里「按住 键的同时按下 键」），
+> 见 ALIGNMENT F-011。
 
 实测（python 文档站）：`<code class="docutils literal notranslate">`
 同时命中 `additionalExcludeSelectors` 的 `.notranslate`
