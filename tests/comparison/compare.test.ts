@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  buildSourceLookup,
   compare,
   countUntranslatedBlocks,
   isOriginalDegraded,
@@ -233,5 +234,52 @@ describe('原版侧数据降级检测（端点限流 → 那批没译）', () =>
     ours.mode = 'dual'
     theirs.mode = 'dual'
     assert.equal(isOriginalDegraded(ours, theirs), false)
+  })
+})
+
+describe('仅译文模式的源文本对位（buildSourceLookup）', () => {
+  const block = (index: number, path: string, text: string) => ({ index, path, text })
+
+  const dual = (visible: { index: number; path: string; text: string }[]): CollectResult => ({
+    side: 'ours',
+    browser: 'chrome',
+    url: 'https://example.com',
+    engine: 'bing',
+    mode: 'dual',
+    capturedAt: '2026-11-03T00:00:00Z',
+    paragraphs: [],
+    visible,
+  })
+
+  it('路径命中时直接用同路径的源文本', () => {
+    const d = dual([block(0, 'A>P', '原文一'), block(1, 'B>P', '原文二')])
+    const t = dual([block(0, 'A>P', '译文一'), block(1, 'B>P', '译文二')])
+    const lookup = buildSourceLookup(d, t)
+    assert.equal(lookup.get('A>P'), '原文一')
+    assert.equal(lookup.get('#0'), '原文一')
+    assert.equal(lookup.get('#1'), '原文二')
+  })
+
+  it('两侧块数不同时按文档顺序配对，不按原始序号（避免整体错位）', () => {
+    // 双语侧比仅译文侧**多一块**（我们多译了一段）
+    const d = dual([
+      block(0, 'A>P', '甲'),
+      block(1, 'B>P', '乙'),
+      block(2, 'C>P', '丙'),
+    ])
+    // 仅译文侧：路径 C 变了（DOM 变形），只剩 A、B 两块
+    const t = dual([block(0, 'A>P', '甲译'), block(1, 'B>P', '乙译')])
+    const lookup = buildSourceLookup(d, t)
+    assert.equal(lookup.get('A>P'), '甲')
+    assert.equal(lookup.get('B>P'), '乙')
+  })
+
+  it('路径对不上的块按剩余块的文档顺序兜底', () => {
+    const d = dual([block(0, 'A>P', '甲'), block(1, 'X>P', '乙')])
+    // 仅译文侧第一个块路径变形 → 走「剩余块顺序」兜底
+    const t = dual([block(0, 'A2>P', '甲译'), block(1, 'X>P', '乙译')])
+    const lookup = buildSourceLookup(d, t)
+    assert.equal(lookup.get('#0'), '甲')
+    assert.equal(lookup.get('#1'), '乙')
   })
 })

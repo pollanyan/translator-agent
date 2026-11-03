@@ -40,6 +40,55 @@ export interface SideParagraph {
 }
 
 /**
+ * 建立「仅译文模式」的**源文本**查找表。
+ *
+ * 问题：仅译文模式下原版把译文**写回原文的文本节点**、删掉自己的 wrapper，
+ * 所以两侧只能比对**可见块的文本**；而「这个块的原文是什么」只能从
+ * **同页同引擎的双语采集**里拿。
+ *
+ * ⚠️ **不能直接用「块序号」对位**（2026-11-03 修）：
+ * 双语采集与仅译文采集的**可见块数量不同**（例：P4-C4 我们 1142 / 双语 1141；
+ * 原版 1109）→ 按序号回退会**整体错位一格** →
+ * 后面所有块的源文本都配错 → 报出「1 段漏译 + 2 处落点差异」的**假差异**。
+ *
+ * 口径（DESIGN §8.2）：
+ * 1. **路径精确命中**优先（采集脚本的路径已排除译文元素，双方可比）；
+ * 2. 没命中的块，按**文档顺序**与双语侧**剩下的**块依次配对
+ *    （而不是用原始序号）→ 插入/删除只影响它自己那一段。
+ */
+export function buildSourceLookup(
+  dual: CollectResult,
+  translation: CollectResult,
+): Map<string, string> {
+  const lookup = new Map<string, string>()
+  const dualByPath = new Map<string, number>()
+  dual.visible.forEach((block, index) => {
+    if (!dualByPath.has(block.path)) dualByPath.set(block.path, index)
+  })
+  const used = new Set<number>()
+  const residual: number[] = []
+  for (const block of translation.visible) {
+    const index = dualByPath.get(block.path)
+    if (index !== undefined && !used.has(index)) {
+      used.add(index)
+      const text = dual.visible[index].text
+      lookup.set(block.path, text)
+      lookup.set(`#${block.index}`, text)
+    } else {
+      residual.push(block.index)
+    }
+  }
+  // 剩下的按文档顺序配对
+  const rest = dual.visible.map((_, index) => index).filter((index) => !used.has(index))
+  residual.forEach((blockIndex, offset) => {
+    const dualIndex = rest[offset]
+    if (dualIndex === undefined) return
+    lookup.set(`#${blockIndex}`, dual.visible[dualIndex].text)
+  })
+  return lookup
+}
+
+/**
  * 把采集结果折算成可比对的段落集合。
  *
  * - 双语模式：用译文 DOM（双方结构一致）。

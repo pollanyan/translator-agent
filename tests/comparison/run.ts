@@ -18,6 +18,7 @@ import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { collect, type CollectResult, type Engine } from './collect.ts'
 import {
+  buildSourceLookup,
   compare,
   isOriginalDegraded,
   judge,
@@ -151,24 +152,35 @@ async function compareCombo(
   const theirs = JSON.parse(await readFile(theirsPath, 'utf8')) as CollectResult
 
   // 仅译文模式：原版把译文写回原文的文本节点、删掉自己的 wrapper，
-  // 只能比对内容块的可见文本；源文本取自同页同引擎的双语采集。
-  let sourceLookup: Map<string, string> | undefined
+  // 只能比对内容块的可见文本；源文本取自同页同引擎的**双语**采集。
+  //
+  // ⚠️ **两侧必须各用各的双语采集**（2026-11-03 修）：
+  // 原来两侧共用「我们」那一份 → 原版侧的源文本全是错的（块数不同 → 错位）。
+  // ⚠️ **源文本按「顺序对齐」而不是「按序号」**（见 `buildSourceLookup`）：
+  // 两侧可见块数量不同 → 按序号回退会整体错位一格 → 报出假差异。
+  let oursSource: Map<string, string> | undefined
+  let theirsSource: Map<string, string> | undefined
   if (combo.mode === 'translation') {
-    const dualPath = resultPath(browser, page.id, DUAL_COMBO[combo.engine], 'ours')
-    if (existsSync(dualPath)) {
-      const dual = JSON.parse(await readFile(dualPath, 'utf8')) as CollectResult
-      // 两种键：path（精确）与 `#序号`（DOM 路径错位时的回退）
-      sourceLookup = new Map<string, string>()
-      for (const block of dual.visible) {
-        sourceLookup.set(block.path, block.text)
-        sourceLookup.set(`#${block.index}`, block.text)
-      }
+    const dualCombo = DUAL_COMBO[combo.engine]
+    const oursDualPath = resultPath(browser, page.id, dualCombo, 'ours')
+    const theirsDualPath = resultPath(browser, page.id, dualCombo, 'original')
+    if (existsSync(oursDualPath)) {
+      oursSource = buildSourceLookup(
+        JSON.parse(await readFile(oursDualPath, 'utf8')) as CollectResult,
+        ours,
+      )
+    }
+    if (existsSync(theirsDualPath)) {
+      theirsSource = buildSourceLookup(
+        JSON.parse(await readFile(theirsDualPath, 'utf8')) as CollectResult,
+        theirs,
+      )
     }
   }
 
   const metrics = compare(
-    toSideParagraphs(ours, sourceLookup),
-    toSideParagraphs(theirs, sourceLookup),
+    toSideParagraphs(ours, oursSource),
+    toSideParagraphs(theirs, theirsSource),
     combo.mode,
   )
   const row = reportRow(page.id, `${combo.id} ${combo.label}`, combo.mode, metrics)
