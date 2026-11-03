@@ -237,19 +237,21 @@ describe('原版侧数据降级检测（端点限流 → 那批没译）', () =>
   })
 })
 
-describe('仅译文模式的源文本对位（buildSourceLookup）', () => {
-  const block = (index: number, path: string, text: string) => ({ index, path, text })
+const block = (index: number, path: string, text: string) => ({ index, path, text })
 
-  const dual = (visible: { index: number; path: string; text: string }[]): CollectResult => ({
-    side: 'ours',
-    browser: 'chrome',
-    url: 'https://example.com',
-    engine: 'bing',
-    mode: 'dual',
-    capturedAt: '2026-11-03T00:00:00Z',
-    paragraphs: [],
-    visible,
-  })
+const dualResult = (visible: { index: number; path: string; text: string }[]): CollectResult => ({
+  side: 'ours',
+  browser: 'chrome',
+  url: 'https://example.com',
+  engine: 'bing',
+  mode: 'dual',
+  capturedAt: '2026-11-03T00:00:00Z',
+  paragraphs: [],
+  visible,
+})
+
+describe('仅译文模式的源文本对位（buildSourceLookup）', () => {
+  const dual = dualResult
 
   it('路径命中时直接用同路径的源文本', () => {
     const d = dual([block(0, 'A>P', '原文一'), block(1, 'B>P', '原文二')])
@@ -274,12 +276,41 @@ describe('仅译文模式的源文本对位（buildSourceLookup）', () => {
     assert.equal(lookup.get('B>P'), '乙')
   })
 
-  it('路径对不上的块按剩余块的文档顺序兜底', () => {
-    const d = dual([block(0, 'A>P', '甲'), block(1, 'X>P', '乙')])
-    // 仅译文侧第一个块路径变形 → 走「剩余块顺序」兜底
-    const t = dual([block(0, 'A2>P', '甲译'), block(1, 'X>P', '乙译')])
+  it('路径对不上的块不再按文档顺序硬配（宁可留空）', () => {
+    const d = dual([block(0, 'A>P:nth-child(1)', '甲'), block(1, 'X>P:nth-child(1)', '乙')])
+    // 仅译文侧第一个块路径变形 → 尾部不像 → **不给源文本**（2026-11-03 起的行为）
+    const t = dual([block(0, 'A2>P:nth-child(1)', '甲译'), block(1, 'X>P:nth-child(1)', '乙译')])
     const lookup = buildSourceLookup(d, t)
-    assert.equal(lookup.get('#0'), '甲')
+    assert.equal(lookup.get('#0'), undefined)
     assert.equal(lookup.get('#1'), '乙')
+  })
+})
+
+describe('buildSourceLookup：尾部不像就不硬配', () => {
+  it('路径完全对不上时**不**给源文本（宁可空着也不要错的）', () => {
+    // 双语侧有「甲」「乙」，仅译文侧只有一个路径完全不同的块
+    const dual = dualResult([
+      block(0, 'A>P:nth-child(1)', '甲'),
+      block(1, 'Z>P:nth-child(1)', '乙'),
+    ])
+    const translation = dualResult([block(0, 'Q>P:nth-child(2)', '甲译')])
+    const lookup = buildSourceLookup(dual, translation)
+    // 路径命中不了、尾部也不像 → 不给源文本（宁可空着也不要错的）
+    assert.equal(lookup.get('#0'), undefined)
+  })
+
+  it('尾部重叠 ≥2 段的块能配到源文本', () => {
+    const dual = dualResult([block(0, 'X>DIV:nth-child(2)>P:nth-child(1)', '甲')])
+    // 仅译文侧的路径头部不同（DOM 变形），尾部两段仍相同
+    const translation = dualResult([block(0, 'Y>DIV:nth-child(2)>P:nth-child(1)', '甲译')])
+    const lookup = buildSourceLookup(dual, translation)
+    assert.equal(lookup.get('#0'), '甲')
+  })
+
+  it('尾部只重叠 1 段（同一标签同一序号、父级不同）→ 不硬配', () => {
+    const dual = dualResult([block(0, 'A>P:nth-child(1)', '甲')])
+    const translation = dualResult([block(0, 'Z>P:nth-child(1)', '甲译')])
+    const lookup = buildSourceLookup(dual, translation)
+    assert.equal(lookup.get('#0'), undefined)
   })
 })

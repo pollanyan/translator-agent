@@ -78,13 +78,37 @@ export function buildSourceLookup(
       residual.push(block.index)
     }
   }
-  // 剩下的按文档顺序配对
+  // 剩下的按**路径尾部最像**配对（不是纯文档顺序）——
+  // 两侧的块数不同（我们多译了参考文献列表），纯顺序会整体错位；
+  // 尾部（同一元素）比对更稳（2026-11-03 实测：P4-C4 靠它才配对正确）。
   const rest = dual.visible.map((_, index) => index).filter((index) => !used.has(index))
-  residual.forEach((blockIndex, offset) => {
-    const dualIndex = rest[offset]
-    if (dualIndex === undefined) return
+  const taken = new Set<number>()
+  let cursor = 0
+  for (const blockIndex of residual) {
+    const path = translation.visible[blockIndex]?.path ?? ''
+    let best = -1
+    let bestScore = 0
+    for (let k = cursor; k < Math.min(rest.length, cursor + 8); k += 1) {
+      const dualIndex = rest[k]
+      if (dualIndex === undefined || taken.has(dualIndex)) continue
+      const score = tailOverlap(path, dual.visible[dualIndex].path)
+      if (score > bestScore) {
+        bestScore = score
+        best = k
+      }
+    }
+    // ⚠️ **尾部只重叠 1 段也不够**（2026-11-03）：
+    // 「A>P:nth-child(1)」与「Z>P:nth-child(1)」的尾部看着像，
+    // 其实可能是**两个不同元素**（同一个标签、同一个序号，父级不同）→
+    // 配错源文本会让「按源文本哈希回退」把两个不同的块配成一对
+    // （实测 P4-C4：维基页脚那个分类链接被配成了「词源」→ 报出 1 处假的落点差异）。
+    // ⇒ 要求**尾部重叠 ≥ 2 段**才算像；宁可**留空**也不要给错的。
+    if (best < 0 || bestScore < 2) continue
+    const dualIndex = rest[best]
+    taken.add(dualIndex)
     lookup.set(`#${blockIndex}`, dual.visible[dualIndex].text)
-  })
+    cursor = best
+  }
   return lookup
 }
 
@@ -148,6 +172,30 @@ export interface CompareRates {
   echo: number
 }
 
+/**
+ * 两个路径**尾部**相同的段数（用于「同一个元素」的近似判定）。
+ *
+ * 仅译文模式下两侧的 DOM 结构不同（我们插 wrapper、原版改文本节点），
+ * 路径整体不可比，但**尾部**往往还是同一个元素。
+ */
+function tailOverlap(a: string, b: string): number {
+  const left = a.split('>')
+  const right = b.split('>')
+  let count = 0
+  while (
+    count < left.length &&
+    count < right.length &&
+    left[left.length - 1 - count] === right[right.length - 1 - count]
+  ) {
+    count += 1
+  }
+  if (count === 0) return 0
+  // 最深的那一段必须**有区分度**（带 `id` 或 `:nth-child`）——
+  // 否则「A>P」与「Q>P」只因标签名相同就被当成同一个元素（会配错）。
+  const deepest = left[left.length - 1]
+  return /[:#]/.test(deepest) ? count : 0
+}
+
 /** 标签路径归一化（§8.4：只取标签名序列）。 */
 export function tagPath(path: string | null): string {
   if (!path) return ''
@@ -170,6 +218,17 @@ export function compare(
     matched: 0,
     ourTotal: ours.length,
     theirTotal: theirs.length,
+  }
+
+  /** 配成一对的两个块 → 记指标。 */
+  const measure = (our: SideParagraph, their: SideParagraph): void => {
+    metrics.matched++
+    if (tagPath(our.wrapperPath) !== tagPath(their.wrapperPath)) {
+      metrics.placement.push({ key: our.key, ours: our.wrapperPath, theirs: their.wrapperPath })
+    }
+    if (normalize(our.translationText) !== normalize(their.translationText)) {
+      metrics.wording.push({ key: our.key, ours: our.translationText, theirs: their.translationText })
+    }
   }
 
   const byKey = new Map<string, SideParagraph[]>()
@@ -196,9 +255,14 @@ export function compare(
     let candidates = (byKey.get(our.key) ?? []).filter((item) => !used.has(item))
     if (candidates.length === 0 && our.sourceText) {
       const hash = sourceHash(our.sourceText)
-      const pool = bySource.get(hash) ?? []
-      const nth = usedSource.get(hash) ?? 0
-      const fallback = pool.filter((item) => !used.has(item))[nth]
+      const pool = (bySource.get(hash) ?? []).filter((item) => !used.has(item))
+      // 同一段原文在页面上出现多次时（例：维基的「词源」既是导航项、
+      // 又是小节标题），**光按出现序号会配错**（实测 2026-11-03：
+      // P4-C4 因此报出 1 处假的落点差异）→
+      // 改按「路径尾部相同的段数」挑最像的那个。
+      const fallback = pool.sort(
+        (a, b) => tailOverlap(our.key, b.key) - tailOverlap(our.key, a.key),
+      )[0]
       if (fallback) candidates = [fallback]
     }
     if (candidates.length > 0) {
