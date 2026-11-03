@@ -134,6 +134,33 @@ const translatedContainers = new WeakSet<Element>()
  */
 let currentTranslateRound: ((round: Paragraph[]) => Promise<void>) | null = null
 
+/**
+ * 归一化源文本（去掉全部空白）—— 动态重扫去重用。
+ */
+function normalizeSourceText(text: string): string {
+  return text.replace(/\s+/g, '').trim()
+}
+
+/**
+ * **已翻过的源文本**（归一化后）。
+ *
+ * 动态重扫时要靠它去重：译文插入后 DOM 结构会变 →
+ * 同一段文字**算出来的容器可能变了**（公共祖先不同）→
+ * 只靠「容器标记」拦不住 → 同一段会被翻两遍
+ * （实测 P2 多译 0.5% → 27.3%，全是同一段翻了两份）。
+ */
+const translatedTexts = new Set<string>()
+
+/**
+ * 把**新出现**的段落交给可见性观察器（动态重扫用）。
+ *
+ * ⚠️ **不能直接翻**：首轮只翻「视口 + 2 屏」内的内容（原版的延迟渲染），
+ * 页面下方/侧边栏的内容是**滚动到才翻**。
+ * ⇒ 动态重扫找到的新段落也要走同一条路：登记到观察器 → 进入视口才翻。
+ * （否则动态重扫会把整页都翻一遍 → 多译暴涨：实测 P2 多译 0.5% → 71.7%。）
+ */
+let enqueueForVisibility: ((paragraphs: Paragraph[]) => void) | null = null
+
 /** 当前页面状态。 */
 interface PageState {
   settings: UserSettings | null
@@ -544,10 +571,19 @@ async function rescanDynamicContent(
   )
   const fresh = paragraphs.filter(
     (paragraph) =>
-      paragraph.container && !translatedContainers.has(paragraph.container),
+      paragraph.container &&
+      !translatedContainers.has(paragraph.container) &&
+      !translatedTexts.has(normalizeSourceText(paragraph.text)),
   )
   if (fresh.length === 0) return
   console.log(`[content] 动态重扫：${fresh.length} 段新内容`)
+  // ⚠️ **交给可见性观察器，不直接翻**（原版的延迟渲染）：
+  // 首轮只翻「视口 + 2 屏」内的内容，页面其余部分是**滚动到才翻**。
+  // 直接翻 ⇒ 整页都被翻一遍 ⇒ 多译暴涨（实测 P2 多译 0.5% → 71.7%）。
+  if (enqueueForVisibility) {
+    enqueueForVisibility(fresh)
+    return
+  }
   await round(fresh)
 }
 
@@ -664,6 +700,7 @@ async function translatePage(payload: {
   state.controller = controller
   state.pending.clear()
   state.translated.clear()
+  translatedTexts.clear()
   state.errorCount = 0
 
   // 还原上一轮的渲染（in-place 改写的原文必须还原，否则二次翻译会译到译文上）
@@ -887,12 +924,31 @@ async function translatePage(payload: {
 
   const byContainer = new Map<Element, Paragraph[]>()
   for (const paragraph of paragraphs) {
+    // 标记「这一段已经登记进观察器」——
+    // 动态重扫据此跳过它，否则**同一段会被登记两次 → 翻两遍**
+    // （实测：P2 多译 0.5% → 27.3%，全是同一段翻了两份）。
+    if (paragraph.container) translatedContainers.add(paragraph.container)
     const target = observationTarget(paragraph.container)
     const bucket = byContainer.get(target)
     if (bucket) {
       bucket.push(paragraph)
     } else {
       byContainer.set(target, [paragraph])
+    }
+  }
+
+  // **动态重扫的入口**：把新段落登记进观察器（进入视口才翻）
+  enqueueForVisibility = (fresh: Paragraph[]): void => {
+    for (const paragraph of fresh) {
+      if (!paragraph.container) continue
+      const target = observationTarget(paragraph.container)
+      const bucket = byContainer.get(target)
+      if (bucket) {
+        bucket.push(paragraph)
+      } else {
+        byContainer.set(target, [paragraph])
+        observer.observe(target)
+      }
     }
   }
 
@@ -971,6 +1027,11 @@ async function translatePage(payload: {
         for (const paragraph of list) {
           if (queued.has(paragraph.id)) continue
           queued.add(paragraph.id)
+          // 标记「这一段已经排进队列」——
+          // 动态重扫据此跳过它，否则**同一段会被翻两遍**
+          // （实测：P2 多译 0.5% → 33.4%，全是同一段翻了两份）。
+          if (paragraph.container) translatedContainers.add(paragraph.container)
+          translatedTexts.add(normalizeSourceText(paragraph.text))
           if (waiting.length === 0) batchStartedAt = Date.now()
           waiting.push(paragraph)
         }
@@ -1000,6 +1061,8 @@ async function translatePage(payload: {
       clearTimeout(flushTimer)
       flushTimer = null
     }
+    if (enqueueForVisibility) enqueueForVisibility = null
+    currentTranslateRound = null
   })
 
   await reportStatus()
