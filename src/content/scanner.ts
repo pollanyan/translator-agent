@@ -9,6 +9,7 @@
 
 import { countLines, countWords, NO_TRANSLATE_REGEXPS } from '../shared/text.ts'
 import { safeTest } from '../shared/safe-regex.ts'
+import { AGENT_MARK_ATTR, TRANSLATION_ONLY_ATTR } from '../shared/constants.ts'
 
 /**
  * 行内 display 取值名单（原版 `YNe`）。
@@ -345,9 +346,40 @@ function isAscii(text: string): boolean {
 }
 
 /** 扫描选项。 */
+/**
+ * 这个元素是不是**我们自己的译文**（或「仅译文模式」标记过的容器）？
+ *
+ * - `data-imt-agent="1"`：我们插入的译文元素（见 constants.ts 的 AGENT_MARK_ATTR）；
+ * - `data-imt-translation-only="1"`：仅译文模式下被 in-place 改写过的容器。
+ *
+ * 动态重扫时要跳过它们，否则会把译文当原文再翻一遍。
+ */
+function isOwnTranslation(element: Element): boolean {
+  return (
+    element.hasAttribute(AGENT_MARK_ATTR) || element.hasAttribute(TRANSLATION_ONLY_ATTR)
+  )
+}
+
 export interface ScanOptions extends ParagraphThresholds {
   /** 要扫描的根节点。 */
   root: Element
+  /**
+   * 段落 id 的起点（默认 0）。
+   *
+   * **动态重扫**时用：再扫一遍会从 0 重新编号，
+   * 与首轮扫描的 id 撞车 → `state.translated` 这个「已翻译 id 集合」就乱了
+   * ⇒ 动态那一轮的 id 从一个足够大的偏移开始。
+   */
+  idOffset?: number
+  /**
+   * 是否跳过**我们自己的译文元素**与「仅译文模式」标记过的容器。
+   *
+   * 动态重扫时必须开：否则会把**自己刚插入的译文**当成原文再扫一遍
+   * → 重复翻译。
+   * （原版用节点上的 `immersive` 标记做同样的事，
+   * 证据：recovery/wakaru-unpack/content_main/entry.js:538712 的 `$n.isMarked()`。）
+   */
+  skipOwnTranslations?: boolean
   /**
    * 正文白名单（原版 `rule.selectors`）。
    *
@@ -557,7 +589,7 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
   const isStayOriginal = (element: Element): boolean =>
     stayOriginalSet.has(element) || stayOriginalTagSet.has(element.tagName)
 
-  let paragraphId = 0
+  let paragraphId = options.idOffset ?? 0
   /** 每个容器最近的一个段落（聚合用）。 */
   const lastByScope = new Map<Element, Paragraph>()
   /** 每个容器待并入段落的「保留原文」行内元素（按文档顺序）。 */
@@ -680,6 +712,9 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     // 同时命中排除项（`.notranslate`）与「保留原文」（`code`）→
     // 原版**不排除**，而是把它变成占位符（抓包：`the operators @0# , @1# …`）；
     // 我们此前直接排除 → 代码内容整段丢失 → 请求体不一致 + 段落节点数对不上。
+    // **跳过我们自己的译文元素**（动态重扫时必需）：
+    // 否则会把刚插入的译文当成原文再扫一遍 → 重复翻译。
+    if (options.skipOwnTranslations && isOwnTranslation(element)) return
     if (excludeSet.has(element) && !inWhiteList(element) && !isStayOriginal(element)) return
     // 同上：**排除标签让位「保留原文」**（原版 `M9()` 的判定顺序）
     if (excludeTagSet.has(element.tagName) && !isStayOriginal(element)) return

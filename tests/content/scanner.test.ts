@@ -389,3 +389,55 @@ describe('首字下沉（DESIGN §12.9）', () => {
     assert.equal(isDropCapLetter(b, 35), false)
   })
 })
+
+describe('动态重扫：跳过我们自己的译文', () => {
+  const setup = (html: string) => {
+    const dom = new JSDOM(html, { pretendToBeVisual: true })
+    globalThis.document = dom.window.document
+    globalThis.Node = dom.window.Node
+    return dom
+  }
+
+  it('带 data-imt-agent 的译文元素不被扫成段落', () => {
+    // 动态重扫时会再扫一遍整页 ⇒ 必须跳过**我们自己**插入的译文，
+    // 否则译文会被当成原文再翻一遍（ALIGNMENT D-024）。
+    const dom = setup(
+      '<!doctype html><body><p id="p">Original paragraph text that is long enough to translate.</p>' +
+        '<font class="immersive-translate-target-wrapper" data-imt-agent="1">' +
+        '<font class="immersive-translate-target-inner">译文内容</font></font></body>',
+    )
+    const { paragraphs } = scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      skipOwnTranslations: true,
+      allBlockTags: ['P', 'DIV', 'LI', 'TD', 'H1', 'H2', 'FONT'],
+    })
+    assert.equal(paragraphs.length, 1)
+    assert.match(paragraphs[0].text, /Original paragraph/)
+  })
+
+  it('不带该开关时译文元素照常被扫到（默认行为不变）', () => {
+    const dom = setup(
+      '<!doctype html><body><p id="p">Original paragraph text that is long enough to translate.</p>' +
+        '<font class="immersive-translate-target-wrapper" data-imt-agent="1">' +
+        '<font class="immersive-translate-target-inner">译文内容</font></font></body>',
+    )
+    const { paragraphs } = scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      allBlockTags: ['P', 'DIV', 'LI', 'TD', 'H1', 'H2', 'FONT'],
+    })
+    assert.ok(paragraphs.length >= 2)
+  })
+
+  it('idOffset 让动态那一轮的 id 不与首轮撞车', () => {
+    const dom = setup('<!doctype html><body><p id="p">Original paragraph text that is long enough.</p></body>')
+    const { paragraphs } = scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      idOffset: 1000,
+      allBlockTags: ['P', 'DIV', 'LI', 'TD', 'H1', 'H2'],
+    })
+    assert.equal(paragraphs[0].id, 1000)
+  })
+})

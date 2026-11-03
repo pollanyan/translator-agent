@@ -13,7 +13,7 @@ import {
   TRANSLATION_ONLY_ATTR,
 } from '../shared/constants.ts'
 // 类型导入会被擦除 —— content 侧不打包 zod（运行时校验只在 background 做）。
-import type { UserSettings } from '../shared/schema/user-settings.ts'
+import type { GeneralRule, UserSettings } from '../shared/schema/user-settings.ts'
 import {
   buildInnerClassList,
   buildTargetWrapper,
@@ -117,6 +117,22 @@ interface ParagraphRender {
   /** 是否给公共祖先加过「仅译文」标记与主题类（还原时要撤掉）。 */
   decorated: boolean
 }
+
+/**
+ * **已翻译的段落容器**（弱引用集合）。
+ *
+ * 动态重扫时用它判断「这一段是不是已经翻过了」——
+ * 段落 id 每轮扫描都会重新编号，不能用 id 判断。
+ */
+const translatedContainers = new WeakSet<Element>()
+
+/**
+ * 当前的「翻译一轮」函数（动态重扫时复用）。
+ *
+ * `translatePage()` 内部按可见批次翻译；动态重扫拿到新段落时
+ * 直接调它即可（同样的准备 → 分组 → 请求 → 渲染流程）。
+ */
+let currentTranslateRound: ((round: Paragraph[]) => Promise<void>) | null = null
 
 /** 当前页面状态。 */
 interface PageState {
@@ -255,6 +271,10 @@ function restoreParagraph(render: ParagraphRender): void {
 function renderParagraph(paragraph: Paragraph, translation: string): void {
   const settings = state.settings
   if (!settings) return
+
+  // 标记「这一段已经翻过了」—— 动态重扫靠它跳过已翻过的段落
+  // （段落 id 每轮扫描都会重新编号，不能用 id 判断）。
+  if (paragraph.container) translatedContainers.add(paragraph.container)
 
   const rule = settings.generalRule
   // 主题类必须与原版一致（默认 `none`）：
@@ -474,6 +494,157 @@ function restoreTitle(): void {
 }
 
 /** 执行整页翻译。 */
+/**
+ * 这个节点是否在**我们自己的译文**里面（译文元素 / 仅译文模式标记过的容器）？
+ *
+ * 用于动态重扫时忽略「我们自己造成的 DOM 变化」。
+ */
+function isInsideOwnTranslation(node: Node | null): boolean {
+  let element: Element | null =
+    node instanceof Element ? node : (node?.parentElement ?? null)
+  while (element) {
+    if (
+      element.hasAttribute(AGENT_MARK_ATTR) ||
+      element.hasAttribute(TRANSLATION_ONLY_ATTR)
+    ) {
+      return true
+    }
+    element = element.parentElement
+  }
+  return false
+}
+
+/**
+ * **动态重扫**：页面内容变化后补翻「新出现」的段落。
+ *
+ * 证据（2026-11-03 实测原版，`tools/probe-dynamic` 本地页 + 3 秒后插入的 `<p>`）：
+ * 原版**会**翻译后插入的段落 ⇒ 原版有动态重扫；
+ * 我们此前只在触发时扫一次 ⇒ 后出现的内容不翻（ALIGNMENT D-024，未对齐）。
+ *
+ * 口径：
+ * - 观察 `document.body` 的 `childList` / `subtree` / `characterData`；
+ * - 变化后**去抖**（`mutationChangeDelay`，默认 500ms）；
+ * - 重新扫描，跳过**我们自己**的译文（`skipOwnTranslations`）与
+ *   **已经翻过**的容器（`translatedContainers`）→ 只翻新的那些。
+ */
+async function rescanDynamicContent(
+  settings: UserSettings,
+  translationArea: 'body' | 'main',
+): Promise<void> {
+  const round = currentTranslateRound
+  if (!round || !state.controller || state.controller.signal.aborted) return
+  const rule = settings.generalRule
+  const { paragraphs } = scanParagraphs(
+    buildScanOptions(document.body, rule, translationArea, {
+      // id 偏移：动态这一轮的 id 不能和首轮撞车
+      idOffset: state.paragraphs.length + 1,
+      // 跳过我们自己的译文（否则会把译文当原文再翻一遍）
+      skipOwnTranslations: true,
+    }),
+  )
+  const fresh = paragraphs.filter(
+    (paragraph) =>
+      paragraph.container && !translatedContainers.has(paragraph.container),
+  )
+  if (fresh.length === 0) return
+  console.log(`[content] 动态重扫：${fresh.length} 段新内容`)
+  await round(fresh)
+}
+
+/**
+ * 装上动态重扫的观察器（翻译会话期间有效）。
+ */
+function setupDynamicRescan(
+  settings: UserSettings,
+  translationArea: 'body' | 'main',
+  controller: AbortController,
+): void {
+  const delay = settings.generalRule.mutationChangeDelay ?? 10
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const observer = new MutationObserver((mutations) => {
+    // **忽略我们自己造成的 DOM 变化**（插入译文元素 / in-place 改写文本）
+    // → 否则每次翻译完都要白扫一遍整页。
+    const external = mutations.some((mutation) => !isInsideOwnTranslation(mutation.target))
+    if (!external) return
+    if (timer !== null) clearTimeout(timer)
+    timer = setTimeout(() => {
+      timer = null
+      void rescanDynamicContent(settings, translationArea).catch((error) => {
+        console.warn('[content] 动态重扫失败：', error)
+      })
+    }, delay)
+  })
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+  })
+  controller.signal.addEventListener('abort', () => {
+    observer.disconnect()
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+  })
+}
+
+/**
+ * 扫描选项（`translatePage` 与**动态重扫**共用）。
+ *
+ * 口径见 DESIGN §12.3 / §12.4；注释随代码一起搬过来。
+ */
+function buildScanOptions(
+  root: Element,
+  rule: GeneralRule,
+  translationArea: 'body' | 'main',
+  extra: { idOffset?: number; skipOwnTranslations?: boolean } = {},
+) {
+  return {
+    root,
+    ...extra,
+
+    blockMinWordCount: rule.blockMinWordCount,
+    blockMinTextCount: rule.blockMinTextCount,
+    paragraphMinTextCount: rule.paragraphMinTextCount,
+    paragraphMinWordCount: rule.paragraphMinWordCount,
+    // **整页翻译时不套用站点规则的白名单与排除项**（原版 entry.js:19090）：
+    // ```js
+    // if (e.state.translationArea === "body") {
+    //   selectors = [];              // ← 白名单清空
+    //   o = [];                      // ← excludeSelectors 清空
+    //   excludeSelectorsRegexes = {};
+    // }
+    // ```
+    // `"body"`（整页）才清空白名单与站点规则的排除项 ——
+    // 页头 / 页脚 / 导航都照译；默认的 `"main"` 保留它们
+    // （原版 `entry.js:19090`，ALIGNMENT D-019）。
+    selectors: translationArea === 'body' ? [] : rule.selectors,
+    excludeSelectors: [
+      ...(translationArea === 'body' ? [] : rule.excludeSelectors),
+      ...rule.additionalExcludeSelectors,
+    ],
+    // **「保留原文」的选择器 = stayOriginalSelectors + additionalStayOriginalSelectors**
+    // （原版 entry.js:596039：`stayOriginalTags ∪ stayOriginalSelectors ∪ additionalStayOriginalSelectors`）
+    // ⇒ `<kbd>` 等元素当「保留原文」处理（发引擎时是占位符，译后还原），
+    // 而不是被 `excludeTags` 整棵跳过。
+    stayOriginalSelectors: [
+      ...rule.stayOriginalSelectors,
+      ...rule.additionalStayOriginalSelectors,
+    ],
+    extraInlineSelectors: rule.extraInlineSelectors,
+    extraBlockSelectors: rule.extraBlockSelectors,
+    additionalInlineSelectors: rule.additionalInlineSelectors,
+    atomicBlockSelectors: rule.atomicBlockSelectors,
+    excludeTags: rule.excludeTags,
+    stayOriginalTags: [...rule.stayOriginalTags, ...rule.additionalStayOriginalTags],
+    // 「无需翻译」的正则（原版 `generalRule.noTranslateRegexp`，`$d()` mK_2.js:10919）
+    noTranslateRegexp: rule.noTranslateRegexp,
+    inlineTags: rule.inlineTags,
+    allBlockTags: rule.allBlockTags,
+    paragraphFirstLetterFontSize: rule.paragraphFirstLetterFontSize,
+  }
+}
+
 async function translatePage(payload: {
   to?: string
   from?: string
@@ -523,48 +694,9 @@ async function translatePage(payload: {
   // 我们只有近似的启发式（`findTranslationRoot()`），实测会漏译
   // （MDN 上少译 40 段）→ 暂不收敛范围，只保留 `"main"` 口径的
   // **规则排除项**（见 ALIGNMENT D-019）。
-  const { paragraphs } = scanParagraphs({
-    root: document.body,
-    blockMinWordCount: rule.blockMinWordCount,
-    blockMinTextCount: rule.blockMinTextCount,
-    paragraphMinTextCount: rule.paragraphMinTextCount,
-    paragraphMinWordCount: rule.paragraphMinWordCount,
-    // **整页翻译时不套用站点规则的白名单与排除项**（原版 entry.js:19090）：
-    // ```js
-    // if (e.state.translationArea === "body") {
-    //   selectors = [];              // ← 白名单清空
-    //   o = [];                      // ← excludeSelectors 清空
-    //   excludeSelectorsRegexes = {};
-    // }
-    // ```
-    // `"body"`（整页）才清空白名单与站点规则的排除项 ——
-    // 页头 / 页脚 / 导航都照译；默认的 `"main"` 保留它们
-    // （原版 `entry.js:19090`，ALIGNMENT D-019）。
-    selectors: translationArea === 'body' ? [] : rule.selectors,
-    excludeSelectors: [
-      ...(translationArea === 'body' ? [] : rule.excludeSelectors),
-      ...rule.additionalExcludeSelectors,
-    ],
-    // **「保留原文」的选择器 = stayOriginalSelectors + additionalStayOriginalSelectors**
-    // （原版 entry.js:596039：`stayOriginalTags ∪ stayOriginalSelectors ∪ additionalStayOriginalSelectors`）
-    // ⇒ `<kbd>` 等元素当「保留原文」处理（发引擎时是占位符，译后还原），
-    // 而不是被 `excludeTags` 整棵跳过。
-    stayOriginalSelectors: [
-      ...rule.stayOriginalSelectors,
-      ...rule.additionalStayOriginalSelectors,
-    ],
-    extraInlineSelectors: rule.extraInlineSelectors,
-    extraBlockSelectors: rule.extraBlockSelectors,
-    additionalInlineSelectors: rule.additionalInlineSelectors,
-    atomicBlockSelectors: rule.atomicBlockSelectors,
-    excludeTags: rule.excludeTags,
-    stayOriginalTags: [...rule.stayOriginalTags, ...rule.additionalStayOriginalTags],
-    // 「无需翻译」的正则（原版 `generalRule.noTranslateRegexp`，`$d()` mK_2.js:10919）
-    noTranslateRegexp: rule.noTranslateRegexp,
-    inlineTags: rule.inlineTags,
-    allBlockTags: rule.allBlockTags,
-    paragraphFirstLetterFontSize: rule.paragraphFirstLetterFontSize,
-  })
+  const { paragraphs } = scanParagraphs(
+    buildScanOptions(document.body, rule, translationArea),
+  )
   state.paragraphs = paragraphs
 
   if (paragraphs.length === 0) {
@@ -711,6 +843,8 @@ async function translatePage(payload: {
       }
     }
   }
+  // 动态重扫复用同一套流程（准备 → 分组 → 请求 → 渲染）
+  currentTranslateRound = translateRound
 
   /**
    * 可见性驱动的增量翻译。
@@ -869,6 +1003,9 @@ async function translatePage(payload: {
   })
 
   await reportStatus()
+
+  // **动态重扫**：页面内容变化后补翻新出现的段落（原版有，见 ALIGNMENT D-024）。
+  setupDynamicRescan(settings, translationArea, controller)
 }
 
 /**

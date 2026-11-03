@@ -692,7 +692,7 @@
   或原版的块 HTML 生成（`Vre`）把它降级成了纯文本）。
   **未定位，暂不改实现**（按「无证据不实现」的铁律）。
 
-### D-024 页面内容变化后**不重扫**（原版有动态重扫，我们没有）（**未对齐**）
+### D-024 页面内容变化后**不重扫**（✅ **已修**：动态重扫已实现）
 
 - **原行为**：原版有一整套「动态重扫」配置
   （`generalRule.enableDynamicIgnore` / `mutationConfig` /
@@ -708,7 +708,22 @@
   但原版仍然产出了译文块 ⇒ **原版是在稍后的时点重扫、拿到了变化后的 DOM**。
 - **影响**：页面里「后出现」的段落（分类盒、懒加载的评论区、无限滚动的内容）
   我们不翻 → 漏译；也可能解释 P4-C3/C4 的尾部 1 段差异。
-- **待做**：复刻原版的重扫口径（观察目标、节流、排除项），或先做「延迟重扫一次」的近似。
+- **原版的证据（2026-11-03 实测）**：本地页 + 3 秒后插入的 `<p>` →
+  **原版会翻译它**（页面上的该段变成中文）⇒ 原版确有动态重扫。
+- **已改（2026-11-03）**：
+  - `src/content/scanner.ts`：`scanParagraphs()` 新增 `skipOwnTranslations`
+    （跳过 `data-imt-agent` 的译文元素与 `data-imt-translation-only` 的容器）
+    与 `idOffset`（动态那一轮的段落 id 不与首轮撞车）；
+  - `src/content/index.ts`：新增 `rescanDynamicContent()` / `setupDynamicRescan()`
+    —— 观察 `document.body` 的 `childList`/`subtree`/`characterData`，
+    变化后**去抖**（`generalRule.mutationChangeDelay`，默认 10ms）重新扫描，
+    只翻**没翻过**的段落（用 `translatedContainers` 弱引用集合判定，
+    因为段落 id 每轮都会重编号）；**忽略我们自己造成的 DOM 变化**，
+    免得每次翻译完都白扫一遍整页；
+  - 复用首轮那套「准备 → 分组 → 请求 → 渲染」流程（`translateRound`）。
+- **实测**：同一张本地页，我们这边后插入的段落**也被翻译** ✓（与原版一致）。
+- **影响范围**：`src/content/scanner.ts`、`src/content/index.ts`
+- **回归保护**：`tests/content/scanner.test.ts`（3 条新单测）
 
 ### D-023 含「保留原文」行内元素的段落，两侧**发给引擎的分段**不同（**未对齐**，机制未定位）
 
