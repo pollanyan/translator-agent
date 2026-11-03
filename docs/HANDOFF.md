@@ -1130,6 +1130,21 @@ content 侧监听见 `content_main.js` 的 `GLe()`）。
 - 「`<kbd>` 的键名丢了」→ 已修（F-011）；
 - 「`from=und` 导致整批不译」→ 已修（F-009）。
 
+### 5.2.2 Edge 侧重采（2026-11-03 起）
+
+- **Edge（自启动浏览器）里只装了原版、没装我们** → 采集器查 tabId 的那条路
+  （用**我们**的 SW 查）查不到 → 报「未找到目标标签页」→ **整组采集失败**。
+  ⇒ 已修：`collect.ts` 新增 `resolveTabIdInTarget()` —— 查不到时改用
+  **原版自己的扩展上下文**查 `chrome.tabs.query`（慢但能拿到）。
+- 原版在**无头 Edge** 里：SW 发消息那条路不生效（页面 `imt-state` 停在 `original`），
+  但 **CDP 合成快捷键**第 2 次能触发 ✓（`Alt+W`/`Alt+A` 轮流试）。
+  ⇒ 无头 Edge 可以采，**不需要人工点 popup**。
+- 重采命令：
+  ```bash
+  FORCE=1 node tests/comparison/run.ts --browser=edge            # 采 + 比 + 写报告
+  node tests/comparison/run.ts --browser=edge --report           # 只比对（不采集）
+  ```
+
 ### 5.3 本轮踩过的坑（别再踩）
 
 | 坑 | 说明 |

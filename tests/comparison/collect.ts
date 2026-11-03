@@ -460,11 +460,7 @@ async function triggerTranslation(
   //     原版 popup 的翻译按钮就正常了。
   if (originalExtensionId) {
     // **tabId 用我们自己的 SW 查**（原版扩展上下文里 `chrome.tabs.query` 会超时）。
-    const originalTabId = tabId ?? (await resolveTabId(browser, ourExtensionId, url))
-    if (originalTabId === undefined) {
-      console.warn('[collect] 找不到目标标签页（tabId）→ 原版触发跳过')
-      return
-    }
+    let originalTabId = tabId ?? (await resolveTabId(browser, ourExtensionId, url))
     const zhBefore = (await state()).zh
     for (let round = 1; round <= 3; round += 1) {
       // 发信方：**优先用原版 popup 页**（上下文全新、响应快）；
@@ -474,6 +470,18 @@ async function triggerTranslation(
       if (!swTarget) {
         console.warn('[collect] 原版发信方（popup 页 / service worker）都没起来')
         break
+      }
+      // ⚠️ **Edge（自启动的浏览器）里没装我们的扩展** → 上面的查询查不到 tabId
+      // → 退回**原版自己的上下文**里查（慢，但能拿到）。
+      if (originalTabId === undefined) {
+        originalTabId = await resolveTabIdInTarget(swTarget, url)
+        if (originalTabId !== undefined) {
+          console.log('[collect] 用原版上下文查到 tabId:', originalTabId)
+        }
+      }
+      if (originalTabId === undefined) {
+        console.warn('[collect] 找不到目标标签页（tabId）→ 原版触发跳过')
+        return
       }
       const cleared = await clearOriginalTranslatedCache(swTarget)
       await page
@@ -637,6 +645,26 @@ async function triggerTranslation(
  * 我们的扩展是纯本地实现、SW 一直活着 → 用它查。
  * tabId 是**浏览器级**的，跨扩展通用 ⇒ 查到的 id 原版也能用。
  */
+/**
+ * 在**目标扩展上下文**里查目标标签页的 tabId。
+ *
+ * 用途：Edge（自启动的浏览器）里只装了原版、没装我们 → 我们的 SW 查不到，
+ * 这时用原版自己的上下文查（`chrome.tabs.query`）。
+ */
+async function resolveTabIdInTarget(target: Target, url: string): Promise<number | undefined> {
+  const out = await evaluateInTarget(
+    target,
+    `(async () => {
+      const tabs = await chrome.tabs.query({});
+      const hit = tabs
+        .filter((t) => (t.url || '').startsWith(${JSON.stringify(url.slice(0, 60))}))
+        .sort((a, b) => (b.index ?? 0) - (a.index ?? 0))[0];
+      return hit?.id ?? null;
+    })()`,
+  ).catch(() => undefined)
+  return typeof out === 'number' ? out : undefined
+}
+
 async function resolveTabId(
   browser: Browser,
   ourExtensionId: string | undefined,
@@ -1507,9 +1535,10 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
       if (tabId === undefined) throw new Error('未找到目标标签页')
     } else {
       // 原版侧：tabId 也要有（发消息必须显式带 tabId）→
-      // 用**我们自己的 SW**查（原版扩展上下文里的 `chrome.tabs.query` 会超时）。
+      // 优先用**我们自己的 SW**查（原版扩展上下文里的 `chrome.tabs.query` 会超时）。
+      // ⚠️ **Edge（自启动的浏览器）里只装了原版、没装我们** →
+      // 查不到时**不报错**，留到 `triggerTranslation()` 里用原版自己的上下文查。
       tabId = await resolveTabId(instance, await findExtensionId(instance, 'ours'), url)
-      if (tabId === undefined) throw new Error('未找到目标标签页')
       // 查到了 tabId → 现在可以把我们自己的扩展禁用了；
       // 原版分支里的 `page.reload()` 会把我们的 content script 清干净。
       await disableOpposite()
