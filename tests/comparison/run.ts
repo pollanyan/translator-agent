@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { collect, type CollectResult, type Engine } from './collect.ts'
 import {
   compare,
+  isOriginalDegraded,
   judge,
   reportRow,
   toSideParagraphs,
@@ -176,6 +177,13 @@ async function compareCombo(
     `  ${row.verdict} 漏译 ${row.miss} · 多译 ${row.extra} · 落点 ${row.placement} · 回声 ${row.echo} · 措辞 ${row.wording}`,
   )
   if (!verdict.pass) console.log('    未达标：' + verdict.failures.join('；'))
+  // **原版侧的数据降级**（端点限流 → 那一批没译 → 措辞指标被污染）：
+  // 2026-11-03 实测 P3-C3：原版侧 252/656 块没译，我们侧 208/656
+  // → 措辞 10.5% 其实是**原版侧**的问题，不是我们的。
+  if (isOriginalDegraded(ours, theirs)) {
+    row.verdict = '⚠️'
+    console.warn('    ⚠️ 原版侧未译块明显偏多（端点限流？）→ **该组数据不可信**，需重采原版侧')
+  }
   return row
 }
 

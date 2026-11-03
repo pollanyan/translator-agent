@@ -263,6 +263,39 @@ export function judge(
   return { pass: failures.length === 0, failures }
 }
 
+/**
+ * 统计「**仍是英文**」的可见块（仅译文模式才有意义）。
+ *
+ * 仅译文模式下译文**写回原文**，所以「块文本还是英文」= **那块没被翻译**
+ * （引擎请求失败 / 端点限流 / 该段没进批次）。
+ */
+export function countUntranslatedBlocks(result: CollectResult): number {
+  return result.visible.filter((block) => {
+    const text = (block.text ?? '').replace(/\s+/g, ' ').trim()
+    if (text.length <= 25) return false
+    if (/[一-鿿]/.test(text)) return false
+    return /[a-zA-Z]/.test(text)
+  }).length
+}
+
+/**
+ * 原版侧的数据是否**降级**（不可信）。
+ *
+ * 现象（2026-11-03 实测）：原版的 Google 端点被限流 → 那一批段落**没译**
+ * → 仅译文模式下那些块还是英文 → 比对时全被判成「措辞差异」
+ * （P3-C3：原版侧 252/656 块未译，我们侧 208/656 → 措辞 10.5% 其实是**原版侧**的问题）。
+ *
+ * 判据：仅译文模式下，原版侧的「未译块数」明显多于我们侧
+ * （差 ≥ max(5, 3%)）→ 判为降级。
+ */
+export function isOriginalDegraded(ours: CollectResult, theirs: CollectResult): boolean {
+  if (ours.mode !== 'translation') return false
+  const ourUntranslated = countUntranslatedBlocks(ours)
+  const theirUntranslated = countUntranslatedBlocks(theirs)
+  const total = Math.max(1, theirs.visible.length)
+  return theirUntranslated > ourUntranslated + Math.max(5, total * 0.03)
+}
+
 /** 报告行（docs/COMPARISON.md §5）。 */
 export interface ReportRow {
   page: string
@@ -272,7 +305,7 @@ export interface ReportRow {
   placement: string
   echo: string
   wording: string
-  verdict: '✅' | '❌'
+  verdict: '✅' | '❌' | '⚠️'
 }
 
 /** 生成一行报告。 */

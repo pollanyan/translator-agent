@@ -8,6 +8,8 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   compare,
+  countUntranslatedBlocks,
+  isOriginalDegraded,
   judge,
   normalize,
   rates,
@@ -175,5 +177,61 @@ describe('报告行', () => {
     const row = reportRow('P2', 'C3 仅译文×Google', 'translation', metrics)
     assert.equal(row.verdict, '✅')
     assert.equal(row.miss, '0/1 (0.0%)')
+  })
+})
+
+describe('原版侧数据降级检测（端点限流 → 那批没译）', () => {
+  const translationResult = (side: 'ours' | 'original', english: number, chinese: number): CollectResult => {
+    const visible = []
+    for (let i = 0; i < english; i += 1) {
+      visible.push({
+        index: i,
+        path: `BODY>DIV:nth-child(${i + 1})>P`,
+        text: 'This paragraph is still in English because the request failed',
+      })
+    }
+    for (let i = 0; i < chinese; i += 1) {
+      visible.push({
+        index: english + i,
+        path: `BODY>DIV:nth-child(${english + i + 1})>P`,
+        text: '这一段已经翻译成中文了',
+      })
+    }
+    return {
+      side,
+      browser: 'chrome',
+      url: 'https://example.com',
+      engine: 'google',
+      mode: 'translation',
+      capturedAt: '2026-11-03T00:00:00Z',
+      paragraphs: [],
+      visible,
+    }
+  }
+
+  it('统计「仍是英文」的块', () => {
+    assert.equal(countUntranslatedBlocks(translationResult('ours', 3, 2)), 3)
+    assert.equal(countUntranslatedBlocks(translationResult('ours', 0, 5)), 0)
+  })
+
+  it('原版侧未译块明显偏多 → 判为降级（该组不可信）', () => {
+    // 实测 2026-11-03：P3-C3 原版侧 252/656 没译，我们侧 208/656
+    const ours = translationResult('ours', 20, 40)
+    const theirs = translationResult('original', 30, 30)
+    assert.equal(isOriginalDegraded(ours, theirs), true)
+  })
+
+  it('两侧未译块相当 → 不判降级', () => {
+    const ours = translationResult('ours', 20, 40)
+    const theirs = translationResult('original', 20, 40)
+    assert.equal(isOriginalDegraded(ours, theirs), false)
+  })
+
+  it('双语模式不判降级（没有「未译块」这个概念）', () => {
+    const ours = translationResult('ours', 20, 40)
+    const theirs = translationResult('original', 30, 30)
+    ours.mode = 'dual'
+    theirs.mode = 'dual'
+    assert.equal(isOriginalDegraded(ours, theirs), false)
   })
 })

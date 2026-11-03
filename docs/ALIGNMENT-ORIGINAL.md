@@ -686,6 +686,33 @@
   或原版的块 HTML 生成（`Vre`）把它降级成了纯文本）。
   **未定位，暂不改实现**（按「无证据不实现」的铁律）。
 
+### D-022 含「保留原文」行内元素的段落，两侧**发给引擎的分段**不同（**未对齐**，机制未定位）
+
+- **现象**（2026-11-03 抓包实测，python 文档站，Google 端点，
+  `tests/comparison/results/network/{ours,original}-google.json`）：
+  同一个 `<p id="index-0">`（源码里含一个 `<code class="docutils literal notranslate">`），
+  两侧发给引擎的**分段**不一样：
+
+  | | 发给引擎的内容 |
+  |---|---|
+  | 原版 | **3 段**：① `Many of the examples in this manual, even those entered at the interactive` ② `prompt, include comments.  Comments in Python start with the hash character,` ③ `<code id=0><span id=1>#</span></code>, and extend to the end of the physical line. …` |
+  | 我们 | **1 段**：`Many of the examples … interactive\nprompt, include comments. … character,\n<code id=0><span id=1>#</span></code>, and extend to …`（换行原样保留） |
+
+  ⇒ 引擎看到的**上下文**不同 → 同一句话的措辞不同 → **措辞指标的主要来源之一**。
+  （原版的第 ① 段译文是「本手册中的许多示例，甚至包括那些在交互式界面中输入的示例，
+  **都可能存在问题**」—— 明显是被上下文带偏的机器翻译。）
+
+- **触发条件**：段落里**含「保留原文」的行内元素**（这里是 `<code class="notranslate">`）。
+  同页另一段（含普通 `<a>`、文本里有换行）两侧都是 **1 段** ✓ —— 不是「见换行就拆」。
+- **已排除**：
+  - 不是配置差异：服务端 `generalRule` 与内置**逐字段相同**
+    （`lineBreakMaxTextCount` 都是 0、`advanceTransformPreTagNewLine` 都是 false）；
+  - 不是 DOM 预处理：抓包前直接看原版页面 DOM，那个 `<p>` 的子节点仍是
+    **TEXT（含换行）+ CODE + TEXT**（没被拆成多个文本节点）；
+  - 不是原版的「按行拆」逻辑：`Ice()`/`Of()` 要 `lineBreakMaxTextCount > 0` 才生效（=0）。
+- **未定位**：原版把该段落拆成 3 段的**确切机制**（推测与「保留原文」元素把段落
+  切开有关，但原版 `wN()`/`v()` 的判定顺序推不出这个结果）→ **按「无证据不实现」暂不改实现**。
+
 ### D-018 仅译文模式的 in-place 成功率仍低于原版（**未对齐**）
 
 - **现象**（2026-10-30 实采，python 文档站，仅译文×Google）：
