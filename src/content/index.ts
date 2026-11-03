@@ -545,13 +545,20 @@ async function translatePage(payload: {
       ...(translationArea === 'body' ? [] : rule.excludeSelectors),
       ...rule.additionalExcludeSelectors,
     ],
-    stayOriginalSelectors: rule.stayOriginalSelectors,
+    // **「保留原文」的选择器 = stayOriginalSelectors + additionalStayOriginalSelectors**
+    // （原版 entry.js:596039：`stayOriginalTags ∪ stayOriginalSelectors ∪ additionalStayOriginalSelectors`）
+    // ⇒ `<kbd>` 等元素当「保留原文」处理（发引擎时是占位符，译后还原），
+    // 而不是被 `excludeTags` 整棵跳过。
+    stayOriginalSelectors: [
+      ...rule.stayOriginalSelectors,
+      ...rule.additionalStayOriginalSelectors,
+    ],
     extraInlineSelectors: rule.extraInlineSelectors,
     extraBlockSelectors: rule.extraBlockSelectors,
     additionalInlineSelectors: rule.additionalInlineSelectors,
     atomicBlockSelectors: rule.atomicBlockSelectors,
     excludeTags: rule.excludeTags,
-    stayOriginalTags: rule.stayOriginalTags,
+    stayOriginalTags: [...rule.stayOriginalTags, ...rule.additionalStayOriginalTags],
     // 「无需翻译」的正则（原版 `generalRule.noTranslateRegexp`，`$d()` mK_2.js:10919）
     noTranslateRegexp: rule.noTranslateRegexp,
     inlineTags: rule.inlineTags,

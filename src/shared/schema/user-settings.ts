@@ -99,6 +99,59 @@ export const generalRuleSchema = z.looseObject({
   additionalSelectors: z.array(z.string()).default(["h1", "section h2", "section h3", "section h4", "main h2", "main h3", "main h4", ".article-title", ".article-subtitle", ".article_title", ".article_subtitle", ".article__title", ".articleTitle", ".Article__content", ".titleLink", ".summary", ".headline", ".page-content", "aside.note", "aside.article-comments", "aside.onebox"]),
   additionalExcludeSelectors: z.array(z.string()).default(["[contenteditable=\"true\"]", ".uacc-clickable", "#monica-content-root", "#immersive-translate-popup", "#immersive-translate-float-ball", ".social-share", ".post__footer", ".share-nav", ".o-share", "[data-toolbar=share]", "rp", "rt", ".prism-code", ".enlighter-code", ".rc-CodeBlock", "[role=code]", "#omni-extension", ".omni-item", "div[data-paste-markdown-skip]", "table.highlight", "div[class^=codeBlockContent]", "div[class^=codeBlockLines]", "div[class^=token-line]", "#liuchan-window > .liuchan-container > *", ".material-icons", "material-icon", "i.fa", "i[class^=fa-]", ".imt-notranslate", ".notranslate", "[translate=no]", ".navmenu-container", ".google-symbols", "span[class^=material-symbols-]", "h1 br", "h2 br", "h3 br", "h4 br", ".easyscholar-ranking", ".pdfViewer .textLayer span[role=presentation]", ".rpv-core__text-layer > span[role=presentation]", "time", ".countdown", ".visuallyhidden", ".sider-search-inner.gpt-light", "#stageTime", ".example-header", "times", "[value=ka]"]),
   stayOriginalSelectors: z.array(z.string()).default([]),
+  /**
+   * 追加的「保留原文」选择器（原版 `generalRule.additionalStayOriginalSelectors`）。
+   *
+   * 证据：recovery/original-default-config.json → `generalRule.additionalStayOriginalSelectors`
+   * （31 条，含 **`kbd`**）；原版在 entry.js:596039 处把它
+   * **拼进** `stayOriginalSelectors`（`stayOriginalTags + stayOriginalSelectors
+   * + additionalStayOriginalSelectors`）。
+   *
+   * ⚠️ **为什么关键**：`<kbd>` 同时在 `excludeTags` 里（→ 原版折进 `excludeSelectors`）
+   * 与 `additionalStayOriginalSelectors` 里 —— 原版 `M9()`（entry.js:522454）的
+   * 判定顺序是「命中排除项 → 再看是否命中**保留原文** → 命中就不排除」。
+   * ⇒ `<kbd>` 最终**不是**被排除，而是当「保留原文」处理（发引擎时是占位符，
+   * 译后原样还原）—— 实测 MDN：原版译文里保留着 `Shift` / `Enter`。
+   * 我们此前没实现这个字段 → `<kbd>` 被整棵跳过 → 译文里「按住 键的同时按下 键」
+   * （键名丢了）。
+   */
+  additionalStayOriginalSelectors: z
+    .array(z.string())
+    .default([
+      'span.katex',
+      '.math-block',
+      '.MathJax_Preview',
+      '.MathJax_Display',
+      '.math-container',
+      '.MathJax',
+      '.MathJax_SVG',
+      'math-renderer',
+      '[aria-labelledby^="MathJax-SVG"]',
+      '.mwe-math-element',
+      'em[translate=no]',
+      'code[translate=no]',
+      'a[translate=no]',
+      'b[translate=no]',
+      'span.math.inline',
+      'span.math.display',
+      '.ltx_Math',
+      '.mathjax-block',
+      '.MathJax_CHTML',
+      'kbd',
+      'span.pretex-inline',
+      'span.math-inline',
+      '.reference-citations',
+      '.code',
+      "[data-test='json-editor']",
+      '.jp-CodeMirrorEditor',
+      'cds-code-snippet',
+      '.interactive-markdown__code',
+      'span.variable[translate=no]',
+      '#ace-editor',
+      'table.processedcode',
+    ]),
+  /** 追加的「保留原文」标签（原版 `generalRule.additionalStayOriginalTags`，默认空）。 */
+  additionalStayOriginalTags: z.array(z.string()).default([]),
   extraInlineSelectors: z.array(z.string()).default(["p a span", "article a span", "p > span a span", "a[data-testid=\"Link\"] span"]),
   extraBlockSelectors: z.array(z.string()).default(["turbo-frame", "readme-toc", "#hs_cos_wrapper_post_body", "#hs_cos_wrapper_post_body", "option", "ul > li", "label", "button", "[class*='menu-button']", "br", ".xt-google-domain-link-metrics"]),
   /**

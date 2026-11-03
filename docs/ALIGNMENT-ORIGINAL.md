@@ -801,6 +801,77 @@
 - **影响范围**：`tests/comparison/collect.ts`、`tools/capture-original-network.mjs`
 - **对比测试标注**：不适用（工具修正；但它让 4 组指标从「全是噪声」变成可用）
 
+### F-009 逐段语言检测的 `und` 被当成源语言发出 → Bing 400 → 整批段落不译
+
+- **现象**：2026-11-03 在 `en.wikipedia.org/wiki/Translation` 上实测：
+  干净页共 104 个翻译请求，其中 **9 个 400**（全是 `?from=und`）；
+  那些批次里的段落（`Compounding the demands…` / `Traditions of translating…`）**一个都没译**。
+- **原因**：Chrome 自带的 `LanguageDetector`（本机有模型）对判不出来的段落返回
+  **`und`**（undetermined）。我们把它当源语言原样发给引擎 ——
+  `und` 不是合法源语言 → Bing 端点 **400** → background 把整批填空串 → 该批丢失。
+- **改进点**：
+  1. `src/content/source-language.ts`：`und` / `unknown` / 空串视同 `auto`
+     → 回退脚本判定 `guessLanguage()`；
+  2. `src/background/index.ts`：发请求前 `normalizeLangCode(from)`
+     （`und` / 未知码 → `auto`，引擎自测）—— 引擎侧兜底。
+- **影响范围**：`src/content/source-language.ts`、`src/background/index.ts`
+- **回归保护**：`tests/content/source-language.test.ts`（4 条新单测）
+
+### F-010 对比采集器：从不禁用「对侧扩展」→ 两侧在同一页面上互相污染
+
+- **现象**：2026-11-02 的 Chrome 矩阵里 P4 漏译 **26.0%（C1）/ 38.3%（C2）**，
+  看着像实现缺陷；实测把原版扩展禁用后，**我们**翻出的段数从 **266 → 448**，
+  漏译 **38.3% → 3.2%**。
+- **原因**：`tests/comparison/collect.ts` 里 `setExtensionEnabled()` **定义了却从未被调用**
+  → 采「我们」这一侧时**原版扩展仍然开着**，它在同一个页面上自动翻译：
+  - 仅译文模式：它把英文**原地换成中文** → 我们扫到的段落已是中文
+    → 逐段源语言判成 `zh` → 同语言规则跳过；
+  - 双语模式：它的译文是**兄弟节点** → 我们的扫描器把它并进段落
+    → 段落中英混排 → 同样被跳过。
+- **改进点**：
+  1. 采集每侧前**禁用对侧扩展**（我们侧禁原版，且在**开页之前**；
+     原版侧禁我们，查完 tabId 后禁，原版分支的 `page.reload()` 清干净），
+     采完在 `finally` **恢复成启用**；
+  2. 「对侧」不能取 `myExtensionId`（那是**本侧**的 id）；
+  3. 认原版的判据要比对**按键值**（`toggleTranslateTheWholePage` 的
+     `suggested_key.default === 'Alt+W'`）——我们也声明同名命令（`Alt+Shift+W`）；
+  4. 采集开始时**确保本侧扩展是启用的**（上一轮挂掉会把它留在「禁用」→
+     扩展页 `ERR_BLOCKED_BY_CLIENT` → SW 起不来）；
+  5. 触发「我们」这一侧改成 **SW → content 的 `translate:start`**，
+     不再把 `popup.html` 开成独立标签页（作为标签页的 popup 没有 activeTab 权限）。
+- **影响范围**：`tests/comparison/collect.ts`
+- **对比测试标注**：不适用（工具修正）；但它让两侧数据**必须重采**才可用
+
+### F-011 排除标签没有让位「保留原文」→ `<kbd>` 等元素的文字被丢掉
+
+- **现象**：2026-11-03 对比矩阵 P3-C1/C2 的措辞差异里，两条是
+  「如果按住 **键**的同时按下 **键**」（原版是「如果按住 **Shift** 的同时按下 **Enter**」）
+  —— 键名没了。
+- **原因**：原版把 `excludeTags` **折进** `excludeSelectors`（entry.js:595565），
+  而排除判定 `M9()`（entry.js:522454）的顺序是：
+  ```js
+  if (Sr(e, t.excludeSelectors || [])) {
+    if (Sr(e, t.selectors || [])) return false;      // 命中白名单 → 不排除
+    return !Sr(e, t.stayOriginalSelectors || []);    // 命中「保留原文」→ 不排除
+  }
+  ```
+  `<kbd>` **既在 `excludeTags` 里、又在 `generalRule.additionalStayOriginalSelectors` 里**
+  → 按原版口径它**不被排除**，而是当「保留原文」处理（发引擎时是占位符，译后还原）。
+  我们：(a) 根本没实现 `additionalStayOriginalSelectors`（原版 31 条，含 `kbd`）；
+  (b) 排除标签的判定**没有**给「保留原文」让位 → `<kbd>` 被整棵跳过 → 文字丢失。
+- **改进点**：
+  1. `src/shared/schema/user-settings.ts`：新增
+     `generalRule.additionalStayOriginalSelectors`（原版 31 条，默认值逐条对齐）
+     与 `additionalStayOriginalTags`（原版默认空）；
+  2. `src/content/index.ts`：传给扫描器的「保留原文」选择器 =
+     `stayOriginalSelectors ∪ additionalStayOriginalSelectors`（原版 entry.js:596039）；
+  3. `src/content/scanner.ts`：排除标签的判定**让位「保留原文」**
+     （`excludeTagSet.has(tag) && !isStayOriginal(el)`）—— 对齐 `M9()` 的判定顺序。
+- **影响范围**：`src/content/scanner.ts`、`src/content/index.ts`、
+  `src/shared/schema/user-settings.ts`
+- **回归保护**：`tests/content/scanner.test.ts`（2 条新单测：
+  排除标签里的「保留原文」元素不被排除 / 非「保留原文」的排除标签仍整棵跳过）
+
 
 ---
 

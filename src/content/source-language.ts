@@ -59,6 +59,16 @@ export function guessLanguage(text: string, pageLang: string): string {
 }
 
 /**
+ * 「检测不出」的语言码。
+ *
+ * `und` = undetermined（ISO 639-2）—— Chrome 自带的 `LanguageDetector`
+ * 对判不出来的段落会返回它（实测 2026-11-03：104 个请求里 9 个 `from=und`
+ * → Bing 端点 **400** → 那一批段落一个都没译）。
+ * ⇒ 这些码一律当「没测出来」→ 走脚本判定兜底。
+ */
+const UNKNOWN_LANGS = new Set(['auto', 'und', 'unknown', ''])
+
+/**
  * 逐段源语言判定。
  *
  * 证据：recovery/wakaru-unpack/content_main/entry.js:24102（每段都做本地检测 `Tt`）
@@ -103,8 +113,10 @@ export async function detectParagraphLanguages(
   }
   return texts.map((text, index) => {
     const model = modelResults?.[index]
-    // 模型给不出结果（`auto`）→ 脚本判定兜底
-    if (model && model !== 'auto') return model
+    // 模型给不出结果（`auto` / `und` / `unknown`）→ 脚本判定兜底。
+    // ⚠️ `und` 必须兜底：它不是合法源语言，原样发给引擎会 400
+    // （Bing：`?from=und` → 400 → 整批段落不译）。
+    if (model && !UNKNOWN_LANGS.has(model)) return model
     return guessLanguage(text, pageLang)
   })
 }

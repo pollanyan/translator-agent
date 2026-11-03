@@ -257,6 +257,50 @@ describe('排除项与「保留原文」的优先关系（原版 M9，ALIGNMENT 
     assert.equal(paragraphs.length, 1)
     assert.match(paragraphs[0].text, /Keep this paragraph/)
   })
+
+  it('排除标签里的「保留原文」元素不被排除（原版 M9 的判定顺序）', () => {
+    // 原版把 `excludeTags` 折进 `excludeSelectors`（entry.js:595565），
+    // 而 `M9()`（entry.js:522454）在命中排除项时**还要看是否命中「保留原文」**：
+    // 命中 → 不排除。
+    // `<kbd>` 正好两边都有（`excludeTags` 有 KBD，
+    // `generalRule.additionalStayOriginalSelectors` 有 `kbd`）
+    // → 原版把它当「保留原文」（占位符 → 译后还原），
+    // 实测 MDN：原版译文里保留着 `Shift` / `Enter`。
+    // 我们此前没实现 additionalStayOriginalSelectors → `<kbd>` 被整棵跳过
+    // → 译文变成「按住 键的同时按下 键」（键名丢了）。
+    const dom = setup(
+      '<!doctype html><body><p id="p">If you hold down <kbd>Shift</kbd> while pressing ' +
+        '<kbd>Enter</kbd>, the console will treat this as a line break.</p></body>',
+    )
+    const { paragraphs } = scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      excludeTags: ['KBD'],
+      stayOriginalSelectors: ['kbd'],
+      allBlockTags: ['P', 'DIV', 'LI', 'TD', 'H1', 'H2'],
+    })
+    assert.equal(paragraphs.length, 1)
+    const elements = paragraphs[0].parts.filter((part) => part.type === 'element')
+    assert.equal(elements.length, 2, '两个 kbd 元素都作为变量部件保留')
+    assert.equal((elements[0] as { element: Element }).element.textContent, 'Shift')
+    assert.equal((elements[1] as { element: Element }).element.textContent, 'Enter')
+  })
+
+  it('排除标签里非「保留原文」的元素仍被整棵跳过', () => {
+    // `<pre>` 在 excludeTags 里、也不在「保留原文」里 → 整棵跳过（代码不译）。
+    const dom = setup(
+      '<!doctype html><body><p id="p">This paragraph is long enough to be translated.</p>' +
+        '<pre id="c">const x = 1</pre></body>',
+    )
+    const { paragraphs } = scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      excludeTags: ['PRE'],
+      allBlockTags: ['P', 'DIV', 'LI', 'TD', 'H1', 'H2', 'PRE'],
+    })
+    assert.equal(paragraphs.length, 1)
+    assert.equal(paragraphs[0].text.includes('const x'), false, 'pre 的内容没进段落')
+  })
 })
 
 describe('正文白名单（原版 rule.selectors）', () => {

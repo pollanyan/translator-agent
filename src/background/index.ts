@@ -7,6 +7,7 @@
 
 import { fail, messageSchema, ok, type Message, type Response } from '../shared/protocol/index.ts'
 import { splitByLimits } from '../shared/batching.ts'
+import { normalizeLangCode } from '../shared/lang.ts'
 import { ConfigStore } from './config-store.ts'
 import { applySiteRules } from './site-rules.ts'
 import {
@@ -309,7 +310,12 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
         const config = getServiceConfig(id)
         if (config) serviceConfigs[id] = config
       }
-      const from = message.payload.from ?? settings.sourceLanguage
+      // ⚠️ **源语言必须归一**（2026-11-03 修）：
+      // 逐段语言检测可能返回 `und`（undetermined）——
+      // 原样发给引擎 → Bing `?from=und` → **400** → 那一批段落一个都没译
+      // （实测 Chrome P4：104 个请求里 9 个 400，全是 `from=und`）。
+      // `normalizeLangCode` 把 `und` / 未知码统一归到 `auto`（引擎自测）。
+      const from = normalizeLangCode(message.payload.from ?? settings.sourceLanguage)
       const to = message.payload.to
       // 批次限额（DESIGN §2.7）：内容脚本已按同一限额切批，
       // 这里再切一次是**幂等**兜底（防止调用方送整页）。

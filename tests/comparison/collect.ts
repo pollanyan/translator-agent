@@ -339,6 +339,8 @@ async function triggerTranslation(
   originalExtensionId?: string,
   /** 采集目标页 —— **触发与采集必须是同一个页面**（2026-11-02 修）。 */
   targetPage?: Page,
+  /** **我们**自己的扩展 id —— 用它的 SW 查 tabId（原版的 SW 可能卡住）。 */
+  ourExtensionId?: string,
 ): Promise<void> {
   /** 我们侧？（`side` 在下面被窄化，这里先存一份） */
   const isOurs = side === 'ours'
@@ -346,17 +348,31 @@ async function triggerTranslation(
     // ⚠️ 必须按**扩展 id**取 worker —— 否则会抓到别的扩展的 service worker
     // （Chrome 里常有别的扩展在跑）→ 打开它的 popup.html → ERR_FILE_NOT_FOUND。
     const worker = await serviceWorker(browser, knownExtensionId)
-    const extensionId = knownExtensionId ?? new URL(worker.url()).host
     if (tabId === undefined) throw new Error('缺少目标标签页')
-    const popup = await browser.newPage()
-    await popup.goto(`chrome-extension://${extensionId}/popup.html`, { waitUntil: 'domcontentloaded' })
-    await popup.evaluate(
-      async (id) => {
-        await chrome.runtime.sendMessage({ type: 'translate:page', payload: { tabId: id } })
+    // **从 service worker 上下文直接给内容脚本发指令**（2026-11-03）。
+    //
+    // 为什么不再用「把 popup.html 开成标签页」：
+    //  - 作为标签页打开的 popup **没有 activeTab 权限** → 它自己
+    //    `tabs.query({active:true})` 拿到的是它自己 → 点「翻译」作用在 popup 页上；
+    //  - 用户 2026-11-03 明确要求：popup 要按**正常方式**打开，别开成独立标签页。
+    //
+    // 内容脚本监听的就是 `translate:start`（src/content/index.ts），
+    // 从我们自己的 SW 发 → 权限齐全、不需要任何 UI。
+    const sent = await worker.evaluate(
+      async (id: number) => {
+        try {
+          const r = await chrome.tabs.sendMessage(id, {
+            type: 'translate:start',
+            payload: { to: 'zh-CN' },
+          })
+          return 'sent:' + JSON.stringify(r ?? null)
+        } catch (e) {
+          return 'err:' + String((e as Error)?.message ?? e).slice(0, 200)
+        }
       },
       tabId,
     )
-    await popup.close()
+    console.log('[collect] 我们侧触发（SW → content）:', sent)
     return
   }
   // **每次采集都新开一个页面**（2026-11-02 改）：
@@ -443,6 +459,12 @@ async function triggerTranslation(
   //     （`Could not establish connection`）；用户实测：手工刷新一下页面，
   //     原版 popup 的翻译按钮就正常了。
   if (originalExtensionId) {
+    // **tabId 用我们自己的 SW 查**（原版扩展上下文里 `chrome.tabs.query` 会超时）。
+    const originalTabId = tabId ?? (await resolveTabId(browser, ourExtensionId, url))
+    if (originalTabId === undefined) {
+      console.warn('[collect] 找不到目标标签页（tabId）→ 原版触发跳过')
+      return
+    }
     const zhBefore = (await state()).zh
     for (let round = 1; round <= 3; round += 1) {
       // 发信方：**优先用原版 popup 页**（上下文全新、响应快）；
@@ -466,7 +488,7 @@ async function triggerTranslation(
       // 原版照样收到了消息并执行了翻译。
       let alive = false
       for (let attempt = 1; attempt <= 3; attempt += 1) {
-        const pong = await pingOriginalContentScript(swTarget, url)
+        const pong = await pingOriginalContentScript(swTarget, originalTabId)
         if (!pong.startsWith('err:') && pong !== 'no-tab') {
           alive = true
           break
@@ -479,14 +501,14 @@ async function triggerTranslation(
         continue
       }
       // **先建上下文**（否则 `translateTheWholePage` 会被原版自己短路掉）
-      console.log('[collect] 原版上下文初始化：', await initOriginalContext(swTarget, url))
-      console.log('[collect] 原版页面状态：', await getOriginalPageStatus(swTarget, url))
+      console.log('[collect] 原版上下文初始化：', await initOriginalContext(swTarget, originalTabId))
+      console.log('[collect] 原版页面状态：', await getOriginalPageStatus(swTarget, originalTabId))
       // 翻译指令可能被别的扩展抢答 → **换几个 method 都试**，
       // 每次都只看 DOM 效果（响应不可信）
       const methods = ['translateTheWholePage', 'toggleTranslatePage', 'translatePage']
       for (const method of methods) {
         for (let attempt = 1; attempt <= 2; attempt += 1) {
-          const sent = await triggerOriginalViaServiceWorker(swTarget, url, method)
+          const sent = await triggerOriginalViaServiceWorker(swTarget, originalTabId, method)
           console.log(
             `[collect] 原版 SW 指令 ${method}（第 ${round} 轮 / 第 ${attempt} 次）：`,
             sent,
@@ -607,6 +629,35 @@ async function triggerTranslation(
  * （实测 `chrome.storage` 为 undefined，`Cannot read properties of undefined`）。
  * ⇒ 必须走 CDP 的 `Runtime.evaluate`（主世界）。
  */
+/**
+ * 用**我们自己的扩展的 service worker** 解析目标标签页的 tabId。
+ *
+ * 为什么绕这一圈：原版扩展上下文里（SW 或 popup 页）的 `chrome.tabs.query`
+ * 会**超时**（扩展刚重启，SW 卡住；popup 页也 busy）→ 拿不到 tabId 就发不出消息。
+ * 我们的扩展是纯本地实现、SW 一直活着 → 用它查。
+ * tabId 是**浏览器级**的，跨扩展通用 ⇒ 查到的 id 原版也能用。
+ */
+async function resolveTabId(
+  browser: Browser,
+  ourExtensionId: string | undefined,
+  url: string,
+): Promise<number | undefined> {
+  if (!ourExtensionId) return undefined
+  try {
+    const worker = await serviceWorker(browser, ourExtensionId)
+    const value = await worker.evaluate(async (prefix: string) => {
+      const tabs = await chrome.tabs.query({})
+      const matches = tabs.filter((tab) => (tab.url || '').startsWith(prefix))
+      // 同 URL 可能有好几个标签页（上一组残留的）→ 取**最新开的**那个
+      const tab = matches.sort((a, b) => (b.index ?? 0) - (a.index ?? 0))[0]
+      return tab?.id ?? null
+    }, url.slice(0, 60))
+    return typeof value === 'number' ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
 async function evaluateInTarget(
   target: Target,
   expression: string,
@@ -734,17 +785,14 @@ async function openOriginalPopupSender(
 
 async function triggerOriginalViaServiceWorker(
   target: Target,
-  url: string,
+  tabId: number | undefined,
   method = 'translateTheWholePage',
 ): Promise<string> {
   const out = await evaluateInTarget(
     target,
     `(async () => {
-      const tabs = await chrome.tabs.query({})
-      const matches = tabs.filter(x => (x.url || '').startsWith(${JSON.stringify(url.slice(0, 60))}))
-        // 同 URL 可能有好几个标签页（上一组残留的）→ 取**最新开的**那个
-        const t = matches.sort((a, b) => (b.index ?? 0) - (a.index ?? 0))[0]
-      if (!t) return 'no-tab'
+      const t = { id: ${tabId ?? null} }
+      if (!t || typeof t.id !== 'number') return 'no-tab-id'
       const msg = {
         to: 'content:main',
         from: 'popup:main',
@@ -765,15 +813,12 @@ async function triggerOriginalViaServiceWorker(
 }
 
 /** 问原版这个页面的状态（`Original` / `Translated` / `Error`）。 */
-async function getOriginalPageStatus(target: Target, url: string): Promise<string> {
+async function getOriginalPageStatus(target: Target, tabId: number | undefined): Promise<string> {
   const out = await evaluateInTarget(
     target,
     `(async () => {
-      const tabs = await chrome.tabs.query({})
-      const matches = tabs.filter(x => (x.url || '').startsWith(${JSON.stringify(url.slice(0, 60))}))
-        // 同 URL 可能有好几个标签页（上一组残留的）→ 取**最新开的**那个
-        const t = matches.sort((a, b) => (b.index ?? 0) - (a.index ?? 0))[0]
-      if (!t) return 'no-tab'
+      const t = { id: ${tabId ?? null} }
+      if (!t || typeof t.id !== 'number') return 'no-tab-id'
       try {
         const r = await chrome.tabs.sendMessage(t.id, {
           to: 'content:main',
@@ -800,15 +845,12 @@ async function getOriginalPageStatus(target: Target, url: string): Promise<strin
  * 监听 `runtime.onMessage` → 我们的消息会先被它回掉（得到 `null`），
  * 看起来「消息发出去了」，其实**原版根本没处理**。
  */
-async function pingOriginalContentScript(target: Target, url: string): Promise<string> {
+async function pingOriginalContentScript(target: Target, tabId: number | undefined): Promise<string> {
   const out = await evaluateInTarget(
     target,
     `(async () => {
-      const tabs = await chrome.tabs.query({})
-      const matches = tabs.filter(x => (x.url || '').startsWith(${JSON.stringify(url.slice(0, 60))}))
-        // 同 URL 可能有好几个标签页（上一组残留的）→ 取**最新开的**那个
-        const t = matches.sort((a, b) => (b.index ?? 0) - (a.index ?? 0))[0]
-      if (!t) return 'no-tab'
+      const t = { id: ${tabId ?? null} }
+      if (!t || typeof t.id !== 'number') return 'no-tab-id'
       try {
         const r = await chrome.tabs.sendMessage(t.id, {
           to: 'content:main',
@@ -835,15 +877,12 @@ async function pingOriginalContentScript(target: Target, url: string): Promise<s
  * `updateContextState` 会真正把上下文建起来
  * （同文件 `if (method === "updateContextState") await Ft.updateContextState(data)`）。
  */
-async function initOriginalContext(target: Target, url: string): Promise<string> {
+async function initOriginalContext(target: Target, tabId: number | undefined): Promise<string> {
   const out = await evaluateInTarget(
     target,
     `(async () => {
-      const tabs = await chrome.tabs.query({})
-      const matches = tabs.filter(x => (x.url || '').startsWith(${JSON.stringify(url.slice(0, 60))}))
-        // 同 URL 可能有好几个标签页（上一组残留的）→ 取**最新开的**那个
-        const t = matches.sort((a, b) => (b.index ?? 0) - (a.index ?? 0))[0]
-      if (!t) return 'no-tab'
+      const t = { id: ${tabId ?? null} }
+      if (!t || typeof t.id !== 'number') return 'no-tab-id'
       try {
         const r = await chrome.tabs.sendMessage(t.id, {
           to: 'content:main',
@@ -977,21 +1016,32 @@ async function serviceWorker(
   extensionId?: string,
   excludeTargetId?: string,
 ): Promise<WebWorker> {
+  // 扩展重启后**旧 target 还在列表里**，但它的上下文已被拆掉 →
+  // 对它 evaluate 会一直挂到 protocolTimeout（180s）→ 整轮采集卡死。
+  // ⇒ 逐个试，**确认它还能回话**（`1 + 1`）才算数。
+  // ⚠️ **不要把探测超时的 target 永久拉黑** —— 刚重启的 SW 需要时间起来，
+  // 拉黑了就永远等不到它（2026-11-03 实测踩过）。
   for (let attempt = 0; attempt < 40; attempt += 1) {
-    const target = browser
-      .targets()
-      .find(
-        (item) =>
-          item.type() === 'service_worker' &&
-          item.url().startsWith('chrome-extension://') &&
-          (!extensionId || item.url().includes(extensionId)) &&
-          // 扩展重启后旧 target 还在列表里，但它的上下文已被拆掉
-          // → evaluate 会超时。排除它，等新的那个。
-          (!excludeTargetId || targetIdOf(item) !== excludeTargetId),
-      )
-    if (target) {
-      const worker = await target.worker()
-      if (worker) return worker
+    const candidates = browser.targets().filter(
+      (item) =>
+        item.type() === 'service_worker' &&
+        item.url().startsWith('chrome-extension://') &&
+        (!extensionId || item.url().includes(extensionId)) &&
+        (!excludeTargetId || targetIdOf(item) !== excludeTargetId),
+    )
+    for (const target of candidates) {
+      let worker: WebWorker | null = null
+      try {
+        worker = await target.worker()
+      } catch {
+        continue
+      }
+      if (!worker) continue
+      const alive = await Promise.race([
+        worker.evaluate(() => 1 + 1).catch(() => undefined),
+        new Promise((resolve) => setTimeout(() => resolve(undefined), 3000)),
+      ])
+      if (alive === 2) return worker
     }
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
@@ -1048,6 +1098,20 @@ async function installExtension(
  * 原版的 `name` 是 `__MSG_extName__`（未装 `_locales` 时保持原样），
  * 用 command 名做判据不受影响。
  */
+/**
+ * 是不是原版（沉浸式翻译）？判据 = `toggleTranslateTheWholePage` 绑的键是 **Alt+W**。
+ *
+ * 原版 manifest：`"toggleTranslateTheWholePage": {"suggested_key": {"default": "Alt+W"}}`
+ * 我们：同名命令绑 `Alt+Shift+W`（让出 Alt+W / Alt+A，见 DESIGN §13.1）→ 不能混淆。
+ */
+function isOriginalTranslateCommand(commands: Record<string, unknown>): boolean {
+  const command = commands.toggleTranslateTheWholePage as
+    | { suggested_key?: { default?: string } }
+    | undefined
+  const key = command?.suggested_key?.default
+  return typeof key === 'string' && key.toUpperCase() === 'ALT+W'
+}
+
 async function findExtensionId(browser: Browser, side: Side): Promise<string | undefined> {
   const ids = new Set<string>()
   for (const target of browser.targets()) {
@@ -1070,13 +1134,13 @@ async function findExtensionId(browser: Browser, side: Side): Promise<string | u
       await page.close().catch(() => undefined)
     }
     if (side === 'ours' && name.includes('translator-agent')) return id
-    // 原版判据：沉浸式翻译特有的 command，**且该命令绑了快捷键**
-    // （我们的扩展也声明了同名命令，只是 2026-11-02 起不再绑键 ——
-    //  详见 docs/DESIGN.md §13.1；只判命令名会挑中我们自己）
-    if (side === 'original' && 'toggleTranslateTheWholePage' in commands) {
-      const command = commands.toggleTranslateTheWholePage as { suggested_key?: unknown }
-      if (command?.suggested_key) return id
-    }
+    // 原版判据：`toggleTranslateTheWholePage` **绑的是 Alt+W**
+    // （原版 manifest 实测：`"suggested_key": {"default": "Alt+W"}`）。
+    // ⚠️ **必须比对按键值，不能只判「有没有绑键」**：
+    // 我们也声明了同名命令（`Alt+Shift+W`，见 DESIGN §13.1）→
+    // 只判「有 suggested_key」会把**我们自己**认成原版
+    // （2026-11-03 实测：采集「我们」这一侧时把**自己**禁用了 → SW 起不来）。
+    if (side === 'original' && isOriginalTranslateCommand(commands)) return id
   }
   // 兜底：**按路径加载**的扩展（我们与原版都是 unpacked）在 service worker
   // 没起来之前**没有任何 target** → 上面的扫描找不到它。
@@ -1092,7 +1156,10 @@ async function findExtensionId(browser: Browser, side: Side): Promise<string | u
  * 扩展页加载时会发消息（我们的 popup 会发 `config:get`）→ SW 随之启动。
  */
 async function wakeUpExtension(browser: Browser, extensionId: string): Promise<void> {
-  const candidates = ['popup.html', 'popup/index.html', 'index.html']
+  // ⚠️ **不要优先开 popup.html**（用户 2026-11-03）：popup 作为标签页打开
+  // 没有 activeTab 权限、也不是「正常打开 popup 的方式」。
+  // 唤醒 SW 用**任一扩展页**即可 → 优先 options.html。
+  const candidates = ['options.html', 'popup.html', 'popup/index.html', 'index.html']
   for (const relative of candidates) {
     const page = await browser.newPage()
     try {
@@ -1152,7 +1219,7 @@ function findUnpackedExtensionIdByProfile(side: Side): string | undefined {
           continue
         }
         if (side === 'ours' && name.includes('translator-agent')) return id
-        if (side === 'original' && 'toggleTranslateTheWholePage' in commands) return id
+        if (side === 'original' && isOriginalTranslateCommand(commands)) return id
       }
     } catch {
       // 试下一个 profile
@@ -1170,12 +1237,15 @@ function findUnpackedExtensionIdByProfile(side: Side): string | undefined {
  * 都是照原版复刻的）→ 同一个页面里两侧的译文元素无法区分，
  * 采集到的「译文段落」是两侧混合的。
  * ⇒ 采一侧时把**对侧禁用**，页面里就只剩本侧的 DOM。
+ *
+ * 返回：`'toggled'`（本次点过开关）/ `'already'`（本来就是这个状态）/
+ * `'not-found'`（列表里没有这个扩展）/ `'failed'`（页面打不开）。
  */
 async function setExtensionEnabled(
   browser: Browser,
   extensionId: string,
   enabled: boolean,
-): Promise<boolean> {
+): Promise<'toggled' | 'already' | 'not-found' | 'failed'> {
   const page = await browser.newPage()
   try {
     await page.goto(`chrome://extensions/?id=${extensionId}`, { waitUntil: 'domcontentloaded' })
@@ -1190,19 +1260,19 @@ async function setExtensionEnabled(
           const toggle = item.shadowRoot?.querySelector('#enableToggle') as
             | (HTMLElement & { click: () => void })
             | null
-          if (!toggle) return false
+          if (!toggle) return 'not-found' as const
           const on = toggle.getAttribute('aria-pressed') === 'true'
-          if (on === want) return true
+          if (on === want) return 'already' as const
           toggle.click()
-          return true
+          return 'toggled' as const
         }
-        return false
+        return 'not-found' as const
       },
       extensionId,
       enabled,
     )
   } catch {
-    return false
+    return 'failed'
   } finally {
     await page.close().catch(() => undefined)
   }
@@ -1253,6 +1323,8 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
 
   /** 本侧扩展 id。 */
   let extensionId: string | undefined
+  /** 本次采集里被禁用的对侧扩展 id（采完要恢复）。 */
+  let disabledOpposite: string | undefined
 
   try {
     await new Promise((resolve) => setTimeout(resolve, attached ? 500 : 3000))
@@ -1271,11 +1343,58 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     // 窄化后的常量（`let` 变量跨 await 不保留窄化）
     const myExtensionId: string = extensionId
 
-    // ⚠️ **不禁用对侧扩展**（试过，不可用）：
-    // 禁用/启用扩展会让 Chrome **重算全局快捷键分配** →
-    // 原版的 Alt+W / Alt+A 变成「未分配」→ 原版侧根本触发不了翻译。
-    // 隔离改用「**每次采集新开页面**」（见 triggerTranslation）：
-    // 两侧的 DOM 标记完全相同，页面上只要有**一侧**的译文即可。
+    // ⚠️ **必须禁用对侧扩展**（2026-11-03 修正）。
+    //
+    // 之前这里写着「不禁用对侧扩展」—— 那是在**原版靠快捷键触发**的年代：
+    // 禁用/启用扩展会让 Chrome 重算全局快捷键分配 → 原版的 Alt+W 变成未分配。
+    // 现在原版侧的主触发路径是「从原版 SW 发消息」（不依赖快捷键），
+    // 快捷键只是兜底 → 可以安全地做隔离。
+    //
+    // 为什么必须隔离（实测，Chrome，en.wikipedia.org/wiki/Translation）：
+    // 原版在同一个页面上**自动翻译** → 污染我们这一侧：
+    //  - 仅译文模式：它把英文**原地换成中文** → 我们扫到的段落已是中文
+    //    → 逐段源语言判成 zh → 同语言跳过 → 几乎不译；
+    //  - 双语模式：它的译文是**兄弟节点** → 我们的扫描器把它并进段落
+    //    → 段落变中英混排 → 同样被同语言规则跳过。
+    // ⇒ 原版开着我们只翻出 **266** 段；禁用原版后翻出 **483** 段。
+    // ⇒ 2026-11-02 那版矩阵的「我们」侧数据全部作废（漏译/多译都被污染）。
+    // **确保本侧扩展是启用状态**（2026-11-03 加）：
+    // 上一轮采集若中途挂掉，扩展可能停在「禁用」→
+    // 扩展页被 Chrome 拦（ERR_BLOCKED_BY_CLIENT）、SW 起不来 →
+    // 采集直接报「未找到扩展的 service worker」。
+    if (attached) {
+      const state = await setExtensionEnabled(instance, myExtensionId, true)
+      if (state === 'toggled') {
+        console.log('[collect] 本侧扩展此前是禁用的 → 已启用：', myExtensionId)
+        await new Promise((resolve) => setTimeout(resolve, 2000))
+      }
+    }
+
+    // **对侧扩展**：我们这一侧的对侧 = 原版；原版这一侧的对侧 = **我们**。
+    // ⚠️ `myExtensionId` 是「**本侧**」的 id（采原版时它就是原版）→
+    // 直接拿它当对侧会把**要采的那一侧自己**禁用掉（2026-11-03 实测）。
+    const projectExtensionId = await findExtensionId(instance, 'ours')
+    const oppositeExtensionId =
+      side === 'ours' ? await findExtensionId(instance, 'original') : projectExtensionId
+    /**
+     * 禁用对侧扩展。
+     *
+     * - **我们侧**：原版必须在**页面加载之前**就禁用 —— 否则它会在页面上
+     *   自动翻译，把英文换成中文 / 把中文译文插进 DOM → 污染我们的扫描。
+     * - **原版侧**：我们不能提前禁用（要用我们自己的 SW 查目标标签页的 tabId），
+     *   改为**查完 tabId 再禁用**，随后原版分支里的 `page.reload()` 会把
+     *   我们 content script 写下的 `imt-state` 一起清掉（干净的 DOM）。
+     */
+    const disableOpposite = async (): Promise<void> => {
+      if (!attached || !oppositeExtensionId) return
+      const state = await setExtensionEnabled(instance, oppositeExtensionId, false)
+      // **不管之前是不是禁用的，采完都恢复成「启用」** ——
+      // 对侧扩展本来就该是开着的（否则用户自己的浏览器就坏了）。
+      disabledOpposite = oppositeExtensionId
+      console.log('[collect] 禁用对侧扩展：', oppositeExtensionId, `（${state}）`)
+      if (state === 'toggled') await new Promise((resolve) => setTimeout(resolve, 1500))
+    }
+    if (side === 'ours') await disableOpposite()
 
     // **唤醒 service worker**：unpacked 扩展的 SW 可能还没起来
     //（用户加载后没点过弹窗）→ 后面 `serviceWorker()` 会一直找不到。
@@ -1297,6 +1416,10 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
           ),
       )
       await configureOurs(worker, engine, mode)
+      // ⚠️ **重启后要再叫醒一次**（2026-11-03 实测）：
+      // `chrome.runtime.reload()` 把 SW 干掉后，**没人叫它就不醒**
+      // → target 列表里只剩那个已死的旧 target → evaluate 挂到 protocolTimeout。
+      await wakeUpExtension(instance, myExtensionId)
       worker = await serviceWorker(instance, myExtensionId, oldTargetId)
     } else {
       // 扩展重启后 service worker 会换新 → 排除旧的 target 再取
@@ -1311,6 +1434,7 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
           ),
       )
       await configureOriginal(worker, engine, mode)
+      await wakeUpExtension(instance, myExtensionId)
       worker = await serviceWorker(instance, myExtensionId, oldTargetId)
     }
 
@@ -1381,6 +1505,14 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
         .sort((a, b) => b.index - a.index)
       tabId = candidates[0]?.id
       if (tabId === undefined) throw new Error('未找到目标标签页')
+    } else {
+      // 原版侧：tabId 也要有（发消息必须显式带 tabId）→
+      // 用**我们自己的 SW**查（原版扩展上下文里的 `chrome.tabs.query` 会超时）。
+      tabId = await resolveTabId(instance, await findExtensionId(instance, 'ours'), url)
+      if (tabId === undefined) throw new Error('未找到目标标签页')
+      // 查到了 tabId → 现在可以把我们自己的扩展禁用了；
+      // 原版分支里的 `page.reload()` 会把我们的 content script 清干净。
+      await disableOpposite()
     }
 
     // 原版扩展 id（用它自己的 popup 页发翻译指令，不依赖快捷键）
@@ -1395,6 +1527,7 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
       attached,
       originalExtensionId,
       page,
+      await findExtensionId(instance, 'ours'),
     )
 
     await waitForTranslation(page, timeoutMs)
@@ -1427,6 +1560,11 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
       consoleLines,
     }
   } finally {
+    // **恢复对侧扩展的启用状态**（别把用户的浏览器留在「扩展被禁用」）。
+    if (disabledOpposite && attached) {
+      const state = await setExtensionEnabled(instance, disabledOpposite, true)
+      console.log('[collect] 已恢复对侧扩展：', disabledOpposite, `（${state}）`)
+    }
     // 接管模式不能关用户的浏览器，只断开连接
     if (attached) await instance.disconnect()
     else await instance.close()

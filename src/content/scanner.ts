@@ -583,7 +583,17 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
       const parent = textNode.parentElement
       if (!parent) return
       if (excludeSet.has(parent) && !inWhiteList(parent) && !isStayOriginal(parent)) return
-      if (excludeTagSet.has(parent.tagName)) return
+      // ⚠️ **排除标签要让位「保留原文」**（原版 `M9()`，entry.js:522454）：
+      // ```js
+      // if (Sr(e, t.excludeSelectors || [])) {
+      //   if (Sr(e, t.selectors || [])) return false;      // 白名单 → 不排除
+      //   return !Sr(e, t.stayOriginalSelectors || []);    // 保留原文 → 不排除
+      // }
+      // ```
+      // 原版把 `excludeTags` 也折进 `excludeSelectors`（entry.js:595565），
+      // 所以 `<kbd>`（既在 excludeTags、又在 additionalStayOriginalSelectors）
+      // 最终**不被排除**，而是当「保留原文」处理（占位符 → 译后还原）。
+      if (excludeTagSet.has(parent.tagName) && !isStayOriginal(parent)) return
       // 又扁又窄的元素里的文本不译（原版 `yce()`，entry.js:16697）：
       // 纯标点除外（`fce()`）
       if (isThinElement(parent) && !isPunctuationOnly(text)) return
@@ -671,7 +681,8 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     // 原版**不排除**，而是把它变成占位符（抓包：`the operators @0# , @1# …`）；
     // 我们此前直接排除 → 代码内容整段丢失 → 请求体不一致 + 段落节点数对不上。
     if (excludeSet.has(element) && !inWhiteList(element) && !isStayOriginal(element)) return
-    if (excludeTagSet.has(element.tagName)) return
+    // 同上：**排除标签让位「保留原文」**（原版 `M9()` 的判定顺序）
+    if (excludeTagSet.has(element.tagName) && !isStayOriginal(element)) return
     // 隐藏元素整块跳过（原版 `CN()`，entry.js:16712）：
     // `display: none` 或 `opacity: 0` 的元素不翻译
     // （维基的 `.mw-jump-link` 就是 `display: none` —— 原版不译它）

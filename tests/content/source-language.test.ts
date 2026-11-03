@@ -6,7 +6,11 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { guessLanguage, pageLanguage } from '../../src/content/source-language.ts'
+import {
+  detectParagraphLanguages,
+  guessLanguage,
+  pageLanguage,
+} from '../../src/content/source-language.ts'
 
 describe('pageLanguage', () => {
   it('读 <html lang>，缺省/auto → auto', () => {
@@ -52,5 +56,92 @@ describe('guessLanguage', () => {
 
   it('空文本 → auto', () => {
     assert.equal(guessLanguage('   ', 'en'), 'auto')
+  })
+})
+
+describe('detectParagraphLanguages', () => {
+  const fakeDoc = (lang: string) =>
+    ({
+      documentElement: {
+        getAttribute: (name: string) => (name === 'lang' ? lang : null),
+      },
+    }) as unknown as Document
+
+  /** 装一个只回固定检测结果的 chrome 桩。 */
+  async function withModel(
+    langs: string[],
+    run: () => Promise<void>,
+  ): Promise<void> {
+    const globals = globalThis as unknown as { chrome?: unknown }
+    const original = globals.chrome
+    globals.chrome = {
+      runtime: {
+        sendMessage: async () => ({
+          ok: true,
+          data: {
+            results: langs.map((lang, index) => ({ text: `t${index}`, lang })),
+          },
+        }),
+      },
+    }
+    try {
+      await run()
+    } finally {
+      globals.chrome = original
+    }
+  }
+
+  it('模型返回 und → 回退脚本判定（绝不把 und 发给引擎）', async () => {
+    // 实测 2026-11-03：Chrome 的 LanguageDetector 对判不出来的段落返回 `und`
+    // → 原样发给 Bing → `?from=und` → 400 → 那一批段落一个都没译。
+    await withModel(['und'], async () => {
+      const out = await detectParagraphLanguages(
+        ['Hello world'],
+        { sourceLanguage: null },
+        fakeDoc('en'),
+      )
+      assert.equal(out[0], 'en')
+    })
+  })
+
+  it('模型返回 auto / unknown → 回退脚本判定', async () => {
+    await withModel(['auto'], async () => {
+      const out = await detectParagraphLanguages(
+        ['Hello world'],
+        { sourceLanguage: null },
+        fakeDoc('en'),
+      )
+      assert.equal(out[0], 'en')
+    })
+    await withModel(['unknown'], async () => {
+      const out = await detectParagraphLanguages(
+        ['Hello world'],
+        { sourceLanguage: null },
+        fakeDoc('en'),
+      )
+      assert.equal(out[0], 'en')
+    })
+  })
+
+  it('模型给出的正常语言码原样采用', async () => {
+    await withModel(['de'], async () => {
+      const out = await detectParagraphLanguages(
+        ['Guten Tag'],
+        { sourceLanguage: null },
+        fakeDoc('en'),
+      )
+      assert.equal(out[0], 'de')
+    })
+  })
+
+  it('用户显式指定源语言 → 不做逐段检测', async () => {
+    await withModel(['de'], async () => {
+      const out = await detectParagraphLanguages(
+        ['Hello world'],
+        { sourceLanguage: 'fr' },
+        fakeDoc('en'),
+      )
+      assert.equal(out[0], 'fr')
+    })
   })
 })

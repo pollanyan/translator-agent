@@ -181,18 +181,34 @@ async function main() {
      */
     const evalInWorker = async (fn, ...args) => {
       let lastError = null
-      for (let i = 0; i < 10; i += 1) {
-        const w = await activeTarget.worker()
-        if (!w) {
-          await new Promise((r) => setTimeout(r, 500))
-          continue
+      const extensionId = /chrome-extension:\/\/([a-p]{32})\//.exec(activeTarget.url())?.[1] ?? ''
+      for (let i = 0; i < 20; i += 1) {
+        // **逐个试，探活到能回话的那个为止**：
+        // 扩展重启后旧 target 还在列表里但执行上下文已被拆掉 →
+        // evaluate 抛「Execution context is not available in detached frame or worker」
+        // （2026-11-03 实测：抓包工具因此整个失败）。
+        const candidates = browser.targets().filter(
+          (t) =>
+            t.type() === 'service_worker' &&
+            t.url().startsWith('chrome-extension://') &&
+            (!extensionId || t.url().includes(extensionId)),
+        )
+        for (const target of candidates) {
+          const w = await target.worker().catch(() => null)
+          if (!w) continue
+          const alive = await Promise.race([
+            w.evaluate(() => 1 + 1).catch(() => undefined),
+            new Promise((resolve) => setTimeout(() => resolve(undefined), 3000)),
+          ])
+          if (alive !== 2) continue
+          activeTarget = target
+          try {
+            return await w.evaluate(fn, ...args)
+          } catch (error) {
+            lastError = error
+          }
         }
-        try {
-          return await w.evaluate(fn, ...args)
-        } catch (error) {
-          lastError = error
-          await new Promise((r) => setTimeout(r, 1000))
-        }
+        await new Promise((r) => setTimeout(r, 1000))
       }
       throw new Error(`service worker 求值失败：${lastError?.message ?? '未知'}`)
     }
@@ -270,6 +286,27 @@ async function main() {
         if (!next) throw new Error('扩展重启后没找到 service worker')
       }
       activeTarget = next
+      // ⚠️ **重启后要叫醒 SW**：MV3 的 service worker 是懒启动的，
+      // 重启后没人叫它就不醒 → target 列表里没有它 → 抓包直接失败
+      // （2026-11-03 实测：连续两次失败在这里）。
+      const extId = /chrome-extension:\/\/([a-p]{32})\//.exec(next.url())?.[1]
+      if (extId) {
+        for (const rel of ['options.html', 'popup.html', 'popup/index.html']) {
+          const wake = await browser.newPage()
+          try {
+            await wake.goto(`chrome-extension://${extId}/${rel}`, {
+              waitUntil: 'domcontentloaded',
+              timeout: 10_000,
+            })
+          } catch {
+            // 试下一个候选路径
+          } finally {
+            await wake.close().catch(() => undefined)
+          }
+          await new Promise((r) => setTimeout(r, 1200))
+          if (browser.targets().some((t) => t.type() === 'service_worker' && t.url().includes(extId))) break
+        }
+      }
     }
     await evalInWorker(PATCH_FETCH)
 
