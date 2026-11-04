@@ -830,22 +830,21 @@ async function translatePage(payload: {
 
     // 逐段源语言判定（证据：entry.js:24102/24124 —— `languageByLocal`）。
     //
-    // ⚠️ **逐段检测出来的语言只用来判「同语言不译」**，
-    // **不是请求的 `from`** —— 原版的 `s2()`（`entry.js:745812` 起）：
+    // ⚠️ **逐段检测出来的语言只用来判「同语言不译」**，**不是请求的 `from`**
+    // —— 原版的 `s2()`（`entry.js:745812` 起）：
     // ```js
-    // let b = RS();                        // 客户端检测的**页面语言**
+    // let b = RS();                        // **用户指定的源语言**（默认 "auto"）
     // if (r.isDetectParagraphLanguage) { b = "auto"; }
     // t.languageByLocal  = p;              // 逐段本地检测（只用于同语言判定）
     // t.languageByClient = b;              // 请求用的 from
     // ```
-    // 而 `isDetectParagraphLanguage = rule.detectParagraphLanguage || state.isDetectParagraphLanguage`
-    // —— **`generalRule.detectParagraphLanguage` 默认 false**
-    // （`recovery/original-default-config.json`；只有 twitter/reddit 等个别站点规则开）。
+    // ⇒ **无论开不开逐段检测，请求的 `from` 都是同一个值**
+    // ⇒ **整页只有一个分组**（`Y$` 按 `${from}->${to}` 分组）。
     //
-    // ⇒ **原版默认整页一个 `from`**；我们此前把「逐段检测的语言」当**分组键**
-    // ⇒ 整页被拆成 N 个语言组（例：python 文档的语言下拉框 22 个选项 → 22 个语言组）
-    // ⇒ 请求数暴增 ⇒ **被引擎限流**（实测 Chrome P1-C2：有 12 批 Bing 请求
-    // `httpError` ⇒ 那些段落**一个都没译** ⇒ 报成「多译 + 措辞差异」）。
+    // 我们此前把「逐段检测的语言」当**分组键** ⇒ 整页被拆成 N 个语言组
+    // （例：python 文档的语言下拉框 22 个选项 → 22 个语言组）⇒ 请求数暴增
+    // ⇒ **被引擎限流**（实测 Chrome P1-C2：有 12 批 Bing 请求 `httpError`
+    // ⇒ 那些段落**一个都没译** ⇒ 报成「多译 + 措辞差异」）。
     const detected = await detectParagraphLanguages(
       prepared.map((item) => item.text),
       settings,
@@ -855,16 +854,9 @@ async function translatePage(payload: {
     // 原版的 `RS()`（`mK_2.js:77542`）返回的就是**用户设置**：
     // ```js
     // export function xa(e) { _S = e; }             // 用户指定的源语言
-    // export function xr() { if (_S !== "auto") return _S; return mZ; }   // 页面语言
+    // export function xr() { if (_S !== "auto") return _S; return mZ; }   // 页面语言（另一个用途）
     // export function RS() { return _S; }           // ← languageByClient
     // ```
-    // 而 `s2()` 里 `if (r.isDetectParagraphLanguage) { b = "auto"; }`
-    // ⇒ **无论开不开逐段检测，请求的 `from` 都是同一个值**
-    // ⇒ **整页一个分组**（`Y$` 按 `${from}->${to}` 分组 ⇒ 只有一组）。
-    //
-    // ⚠️ 我们此前把**逐段检测的语言**当分组键 ⇒ 整页被拆成 N 个语言组
-    // ⇒ 请求数暴增 ⇒ 被引擎限流（实测 P1-C2 有 12 批 Bing `httpError`
-    // ⇒ 那些段落一个都没译 ⇒ 报成「多译 + 措辞差异」）。
     const userFrom = payload.from ?? settings.sourceLanguage ?? 'auto'
     const requestFrom = rule.detectParagraphLanguage === true ? 'auto' : userFrom
     const froms = prepared.map(() => requestFrom)
@@ -884,9 +876,8 @@ async function translatePage(payload: {
           }),
       )
 
-    // 按源语言分组（证据：`Y$` mK_2.js:9666 —— 按 `${from}->${to}` 分组）。
     // 按**请求用的 `from`** 分组（原版 `Y$` mK_2.js:260475：按 `${from}->${to}` 分组，
-    // 这里的 `from` 是 `languageByClient`，不是逐段检测的语言）
+    // 这里的 `from` 是 `languageByClient`，**不是**逐段检测的语言）
     const groups = groupByKey(usable, (item) => item.requestFrom)
 
     for (const group of groups) {
