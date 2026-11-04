@@ -1084,19 +1084,28 @@
   （`groupByKey(usable, item => item.from)`）⇒ 整页被拆成 **N 个语言组**
   （例：python 文档的语言/版本下拉框 22 个选项 → 22 个语言组）
   ⇒ **请求数暴增** ⇒ 撞上引擎限流。
-- **原版口径**（`Rs()`，口径见 `docs/DESIGN.md` §3.3）：
+- **原版口径**：`s2()`（`entry.js:745812` 起）设
+  `t.languageByClient = RS()`，而 `RS()`（`mK_2.js:77542`）返回
+  **用户设置的源语言** `_S`（默认 `'auto'`）：
+  ```js
+  export function xa(e) { _S = e; }                              // 用户指定的源语言
+  export function xr() { if (_S !== "auto") return _S; return mZ; }  // 页面语言（另一个用途）
+  export function RS() { return _S; }                            // ← languageByClient
   ```
-  1. 用户显式指定的源语言（非 auto）→ 用它
-  2. **页面声明语言**（非 auto）→ 用它
-  3. 逐段本地检测（`Tt`）→ 用它（**只有页面没声明语言时才会走到**）
-  4.（原版还有服务端检测 `M0`，我们不实现）
-  ```
-  ⇒ **绝大多数页面（都有 `<html lang>`）整页一个 `from`**
-  ⇒ 分组（`Y$`，`mK_2.js:260475`，按 `${from}->${to}`）**只有一组**。
-  ⇒ **逐段检测出来的语言主要用来判「同语言不译」**（`Yr()`），不参与分组。
+  ⇒ **无论开不开逐段检测，请求的 `from` 都是同一个值**
+  ⇒ **整页只有一个分组**（`Y$` 按 `${from}->${to}` 分组，`mK_2.js:260475`）。
+  ⇒ **逐段检测出来的语言只用来判「同语言不译」**（`Yr()`），不参与分组。
+  - ⚠️ **不要拿 `<html lang>` 代替**：`Rs()`（chunk_Rs.js）里那步「页面语言」
+    取的是 `xr()` = **客户端检测**的结果（`mZ`），**不是 `lang` 属性**；
+    本机没有语言模型 ⇒ 它是 `'auto'`
+    ⇒ **原版抓包实测对 python 文档发的是 `sl=auto`**
+    （`tests/comparison/results/network/original-google.json`）。
+    用 `'en'` 去发 ⇒ 请求与原版不一致 ⇒ 措辞差异变大
+    （实测 Chrome P1-C1：措辞 19.7% → 23.7%）。
 - **已改**（`src/content/index.ts`）：
-  - `detected[i]` = 逐段检测 → 用于「同语言不译」判定（以及页面没声明语言时的 `from`）；
-  - 请求的 `from` = 用户指定 → **页面声明语言** → 逐段检测（`Rs()` 顺序）；
+  - `detected[i]` = 逐段检测 → 用于「同语言不译」判定；
+  - 请求的 `from` = **用户指定的源语言**（`payload.from ?? settings.sourceLanguage`，
+    默认 `'auto'`）；站点规则开了逐段检测时同样用 `'auto'`（与原版 `s2()` 一致）；
   - 分组键改用请求的 `from` ⇒ **整页一组**。
 - **效果**（Chrome P1-C2，Bing）：限流失败消失 ⇒
   **漏译 1.7% → 0%**、**措辞 15.5% → 8.5%**（达标线 10%）。

@@ -838,14 +838,30 @@ async function translatePage(payload: {
       settings,
     )
 
-    // 请求用的 `from`（原版 `Rs()`，口径见 docs/DESIGN.md §3.3）：
-    //   1. 用户显式指定的源语言（非 `auto`）→ 用它；
-    //   2. **页面声明语言**（非 `auto`）→ 用它；
-    //   3. 逐段本地检测（`Tt`）→ 用它（**只有页面没声明语言时才会走到这一步**）；
-    //   4.（原版还有服务端检测 `M0`，我们不实现）
+    // 请求用的 `from` = **用户指定的源语言**（默认 `'auto'`）——
+    // 原版 `s2()`（`entry.js:745812` 起）：
+    // ```js
+    // let b = RS();                        // ← languageByClient
+    // if (r.isDetectParagraphLanguage) { b = "auto"; }
+    // t.languageByLocal  = p;              // 逐段本地检测（只用于同语言判定）
+    // t.languageByClient = b;              // 请求用的 from
+    // ```
+    // 而 `RS()`（`mK_2.js:77542`）返回的就是**用户设置**：
+    // ```js
+    // export function xa(e) { _S = e; }             // 用户指定的源语言
+    // export function xr() { if (_S !== "auto") return _S; return mZ; }  // 页面语言（另一个用途）
+    // export function RS() { return _S; }           // ← languageByClient
+    // ```
+    // ⇒ **无论开不开逐段检测，请求的 `from` 都是同一个值**
+    // ⇒ **整页只有一个分组**（`Y$` 按 `${from}->${to}` 分组，`mK_2.js:260475`）。
     //
-    // ⇒ 绝大多数页面（都有 `<html lang>`）**整页一个 `from`** ⇒ 只有一个分组
-    // ⇒ 请求数与原版一致。
+    // ⚠️ **不要用 `<html lang>` 代替**：`Rs()`（chunk_Rs.js）里的
+    // 「页面语言」那一步取的是 `xr()` = **客户端检测**的结果（`mZ`），
+    // **不是 `lang` 属性**；本机没有语言模型 ⇒ 它是 `'auto'`
+    // ⇒ **原版抓包实测对 python 文档发的是 `sl=auto`**
+    // （`tests/comparison/results/network/original-google.json`）。
+    // 用 `lang` 属性（`'en'`）去发 ⇒ 与原版的请求不一致 ⇒ 措辞差异变大
+    // （实测 Chrome P1-C1：措辞 19.7% → 23.7%）。
     //
     // ⚠️ 我们此前把「逐段检测的语言」当**分组键** ⇒ 整页被拆成 N 个语言组
     // （例：python 文档的语言下拉框 22 个选项 → 22 个语言组）⇒ 请求数暴增
@@ -855,12 +871,8 @@ async function translatePage(payload: {
     // ⚠️ 「同语言不译」的判定仍用**逐段检测**的语言（`languageByLocal`，原版如此），
     // 与请求用的 `from` 是两回事。
     const userFrom = payload.from ?? settings.sourceLanguage ?? 'auto'
-    const pageLang = pageLanguage(document)
-    const froms = prepared.map((_, index) => {
-      if (userFrom && userFrom !== 'auto') return userFrom
-      if (pageLang !== 'auto') return pageLang
-      return detected[index]
-    })
+    const requestFrom = rule.detectParagraphLanguage === true ? 'auto' : userFrom
+    const froms = prepared.map(() => requestFrom)
 
     // **同语言段落不翻译**（原版 `s2()` entry.js:24036 → `Yr()` mK_2.js:9815）：
     // 源语言与目标语言相同 → 直接跳过。
