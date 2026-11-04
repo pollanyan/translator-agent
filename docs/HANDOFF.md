@@ -26,7 +26,7 @@
 | e2e（真浏览器，`MT_E2E=1 xvfb-run -a node --test --test-concurrency=1 "tests/e2e/*.test.ts"`） | **7 / 7** |
 | 夹具断言 `npm run test:comparison:fixtures` | **9 / 9** |
 | `npm run security:scan`（semgrep） | **0 findings** |
-| 对比矩阵（**Chrome**，16 组） | ✅ **2026-11-03 重采**（采集器隔离对侧扩展 + F-011 修复后）：**5 组达标**（P2-C1/C3/C4、P3-C2/C4）；漏译 0.0%～2.7%、落点 ~0%、回声 ~0%；剩余 = **多译**（正文范围 D-019）与**措辞**（批次组成 / D-021）。见 §3.1.1 |
+| 对比矩阵（**Chrome**，16 组） | ⚠️ **2026-11-04 重采**（动态重扫收尾 + F-013 修掉「假的漏译」竞态后）：**待重跑**。上一次（2026-11-03）5 组达标（P2-C1/C3/C4、P3-C2/C4）；**2026-11-04 的一轮被采集竞态污染**（MDN 报出 16～20 段假漏译 —— 根因是采集器提前收工，见 F-013 / D-027）。剩余差距 = **多译**（正文范围 **D-019**，2026-11-04 重新定性为头号待办）与**措辞**（D-021 / D-023 / **D-026**） |
 | 对比矩阵（**Edge**，16 组） | ✅ **2026-11-03 重采**（修好 Edge 自启动浏览器的 tabId 查询后）：**5 组达标**，与 Chrome 指向同一批差异 ⇒ 旧结论「Edge 数据不可信」作废。见 §5.2.2 |
 | Chrome 侧原版翻译触发 | ✅ 走 **X11 真实按键**（`xdotool` 发 Alt+W）—— CDP 合成键进不了浏览器级 `chrome.commands`。见 §5.3 |
 | **翻译请求超时** | ✅ **本轮修好**：原版 `qn.js:91-93` 的 `requestTimeout` 我们只读不接 → 引擎挂起时 fetch 永不返回 → **整页翻译永久卡住**（实测卡住 > 30 分钟，Chrome 空闲 0% CPU）。六个服务的 fetch 全部接上，新增 2 条单测 |
@@ -1313,6 +1313,9 @@ content 侧监听见 `content_main.js` 的 `GLe()`）。
 | 段落扫描（白名单 / inline-block 判定 / 公共祖先 / 首字下沉 / noTranslate 过滤） | `src/content/scanner.ts` |
 | **批次切分与分组**（§2.7） | `src/shared/batching.ts` |
 | **抓包工具**（还原原版真实请求） | `tools/capture-original-network.mjs` |
+| **动态重扫探针**（D-024：后插入的段落有没有被补翻） | `tools/probe-dynamic-rescan.mjs` |
+| **原版运行时上下文探针**（拿原版生效的 rule / state / 服务端配置） | `tools/probe-original-context.mjs` |
+| 原版**运行时**的服务端配置（证据快照，E-002） | `recovery/original-server-config-2026-11-04.json` |
 | **页面稳定性探针**（对比矩阵选页） | `tools/probe-page-stability.mjs` |
 | 译文 DOM 三层构造 | `src/content/renderer.ts`、`src/content/index.ts` |
 | **仅译文 in-place mapping** | `src/content/in-place.ts` |

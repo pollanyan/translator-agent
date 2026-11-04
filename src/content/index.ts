@@ -166,6 +166,8 @@ interface PageState {
   settings: UserSettings | null
   /** 正在翻译的段落 id 集合。 */
   pending: Set<number>
+  /** **在途**的批次数（请求已发出、译文还没回来）。 */
+  inFlight: number
   /** 已翻译的段落 id 集合。 */
   translated: Set<number>
   /** 本次翻译会话的取消控制器。 */
@@ -194,6 +196,7 @@ interface PageState {
 const state: PageState = {
   settings: null,
   pending: new Set(),
+  inFlight: 0,
   translated: new Set(),
   controller: null,
   paragraphs: [],
@@ -460,7 +463,7 @@ async function reportStatus(): Promise<void> {
         translated: state.translated.size > 0,
         mode: state.settings?.translationMode ?? 'dual',
         translatedCount: state.translated.size,
-        running: state.pending.size > 0,
+        running: state.pending.size > 0 || state.inFlight > 0,
         errorCount: state.errorCount,
       },
     })
@@ -710,6 +713,7 @@ async function translatePage(payload: {
   const controller = new AbortController()
   state.controller = controller
   state.pending.clear()
+  state.inFlight = 0
   state.translated.clear()
   translatedTexts.clear()
   state.errorCount = 0
@@ -987,10 +991,16 @@ async function translatePage(payload: {
     try {
       while (waiting.length > 0) {
         const round = waiting.splice(0, waiting.length)
+        for (const item of round) state.pending.delete(item.id)
         // DOM 顺序（证据：抓包实测 —— 请求里的段落就是 DOM 顺序）
         round.sort((a, b) => a.id - b.id)
         if (controller.signal.aborted) return
-        await translateRound(round)
+        state.inFlight += 1
+        try {
+          await translateRound(round)
+        } finally {
+          state.inFlight -= 1
+        }
       }
     } finally {
       running = false
@@ -1038,6 +1048,12 @@ async function translatePage(payload: {
         for (const paragraph of list) {
           if (queued.has(paragraph.id)) continue
           queued.add(paragraph.id)
+          // **登记进「待发」集合** —— `running` 状态靠它
+          // （`state.pending` 以前从没被写入过 ⇒ `running` 恒为 false
+          //  ⇒ 采集器以为「翻译完了」→ 提前收工 → 采到半张页面
+          //  ⇒ 报出假的漏译。实测 Chrome P3-C1：MDN 第 6～8 节整段没译，
+          // 换个时段重采又变成第 10～12 节没译 —— 典型的竞态）。
+          state.pending.add(paragraph.id)
           // 标记「这一段已经排进队列」——
           // 动态重扫据此跳过它，否则**同一段会被翻两遍**
           // （实测：P2 多译 0.5% → 33.4%，全是同一段翻了两份）。

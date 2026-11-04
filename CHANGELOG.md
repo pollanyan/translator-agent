@@ -30,6 +30,28 @@
   **合并后的 rule / state**（`getContextString`）与 `chrome.storage.local`。
   用途：拿服务端下发的站点规则（ALIGNMENT E-002）与原版的生效口径。
 
+### 修复
+
+- **状态上报的 `running` 恒为 false**（真缺陷，F-013）：
+  `state.pending`（待发段落集合）**从来没被写入过** ⇒
+  `reportStatus()` 的 `running` 永远是 false ⇒
+  **采集器以为「翻译完了」→ 提前收工 → 采到半张页面 → 报出假的漏译**。
+  实测 Chrome P3-C1（MDN）：一次重采「第 6～8 节整段没译」，
+  换个时段再采又变成「第 10～12 节整段没译」—— 典型竞态
+  （原版侧重采两次都是稳定的 73 段）。
+  改法：段落入队时 `state.pending.add(id)`、出队时 `delete(id)`；
+  新增 `state.inFlight`（在途批次数）⇒
+  `running = pending.size > 0 || inFlight > 0`。
+  **效果：P3-C1 漏译 16/73（21.9%）→ 0/73（0.0%）。**
+
+### 采集器
+
+- **等翻译结束改成「我们这一侧额外等我们自己的 SW 报 `running === false`」**：
+  原版翻译期间有 **loading 指示器**顶着，判据可靠；我们没有 ⇒
+  「译文数量连续两次不变」在两批之间的间隙里也成立 ⇒ 提前收工。
+- **顺带抓 service worker 的 console**：「翻译批次失败」只打在 SW 里，
+  页面侧看不到。
+
 ### 诊断增强（不改变行为）
 
 - **后台**：批次翻译失败时**记日志**（原来只填空串占位）。

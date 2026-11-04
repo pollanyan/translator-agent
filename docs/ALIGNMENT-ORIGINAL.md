@@ -1061,6 +1061,35 @@
 - **影响范围**：`tests/comparison/collect.ts`
 - **对比测试标注**：不适用（工具修正）；但它让两侧数据**必须重采**才可用
 
+### F-013 状态上报的 `running` **恒为 false** → 采集器提前收工 → 报出**假的漏译**
+
+- **现象**（2026-11-04 Chrome P3-C1 实采）：
+  MDN 上我们「漏译 16～20 段」，而且**换个时段重采就不一样**
+  （一次是第 6～8 节整段没译，一次是第 10～12 节整段没译）——
+  **典型的竞态**，不是实现缺陷（原版侧重采两次都是稳定的 73 段）。
+- **原因（两层）**：
+  1. **我们的状态上报**：`state.pending`（待发段落集合）**从来没被写入过**
+     （只在会话开始时 `clear()`）⇒ `reportStatus()` 里的
+     `running: state.pending.size > 0` **恒为 false**
+     ⇒ SW 的 `status.running` 也就恒为 false；
+  2. **采集器的等待判据**：原版翻译期间会渲染 **loading 指示器**
+     （`[data-immersive-translation-loading-id]`）⇒ 判据可靠；
+     **我们没有** ⇒ 「译文数量连续两次不变」在**两批之间的间隙**里也成立
+     ⇒ 采集器**提前收工** ⇒ 采到半张页面。
+- **已改**：
+  - `src/content/index.ts`：段落入队时 `state.pending.add(id)`、
+    出队（被拼进批次）时 `state.pending.delete(id)`；
+    新增 `state.inFlight`（在途批次数）⇒
+    `running = pending.size > 0 || inFlight > 0` **现在有意义了**；
+  - `tests/comparison/collect.ts`：我们这一侧额外等
+    **我们自己的 SW** 报 `status.running === false`；
+    并顺带抓 **service worker 的 console**
+    （「翻译批次失败」只打在 SW 里，页面侧看不到）。
+- **效果**：Chrome P3-C1 漏译 **16/73（21.9%）→ 0/73（0.0%）**。
+- **仍未做**：原版的 **loading 指示器**本身没实现
+  （形态未取证 ⇒ 按铁律先不动，见 D-027）。
+- **影响范围**：`src/content/index.ts`、`tests/comparison/collect.ts`
+
 ### F-012 对比器：仅译文模式的源文本**按序号回退** → 整体错位 → 报出假差异
 
 - **现象**：2026-11-03 P4-C3/C4 的残留差异 —— P4-C3 报「落点差异 2/1108」、
