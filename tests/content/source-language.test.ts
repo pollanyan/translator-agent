@@ -25,6 +25,23 @@ describe('pageLanguage', () => {
     assert.equal(pageLanguage(doc('auto')), 'auto')
     assert.equal(pageLanguage(doc(null)), 'auto')
   })
+
+  it('地区码归一成主语言码（引擎只认主语言码）', () => {
+    const doc = (lang: string | null) =>
+      ({
+        documentElement: {
+          getAttribute: (name: string) => (name === 'lang' ? lang : null),
+        },
+      }) as unknown as Document
+    // MDN 的 `<html lang="en-US">` → 引擎只认 `en`
+    assert.equal(pageLanguage(doc('en-US')), 'en')
+    assert.equal(pageLanguage(doc('fr-CA')), 'fr')
+    // 中文要保留地区（zh-CN / zh-TW 的译文不同）
+    assert.equal(pageLanguage(doc('zh-CN')), 'zh-CN')
+    assert.equal(pageLanguage(doc('zh-TW')), 'zh-TW')
+    assert.equal(pageLanguage(doc('zh-Hant')), 'zh-TW')
+    assert.equal(pageLanguage(doc('zh')), 'zh-CN')
+  })
 })
 
 describe('guessLanguage', () => {

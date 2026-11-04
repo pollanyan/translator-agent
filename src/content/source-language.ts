@@ -14,11 +14,26 @@
 
 import { GOOGLE_LANG_MAP } from '../shared/lang.ts'
 
-/** 页面声明的语言（`<html lang>`）。原版 `xr()`。 */
+/**
+ * 页面声明的语言（`<html lang>`）。原版 `xr()`。
+ *
+ * ⚠️ **必须归一成标准码**（2026-11-04）：
+ * 页面写的是**地区码**（MDN 的 `en-US`、维基的 `en`），
+ * 而引擎只认**主语言码**（`en`）—— 直接透传 `en-US` 会让引擎拒绝请求。
+ * 中文例外：`zh-CN` / `zh-TW` 的**译文不同**（`zh-Hans` / `zh-Hant`），
+ * 必须保留地区。
+ */
 export function pageLanguage(doc: Document): string {
   const lang = doc.documentElement?.getAttribute('lang') ?? ''
-  const value = lang.trim().toLowerCase()
-  return value && value !== 'auto' ? value : 'auto'
+  const value = lang.trim()
+  if (!value || value.toLowerCase() === 'auto') return 'auto'
+  // 中文：保留地区（繁体 → zh-TW，其余 → zh-CN）
+  if (/^zh/i.test(value)) {
+    return /hant|tw|hk|mo/i.test(value) ? 'zh-TW' : 'zh-CN'
+  }
+  // 其余：取主语言标签（en-US → en、fr-CA → fr）
+  const primary = value.split('-')[0].toLowerCase()
+  return primary || 'auto'
 }
 
 /**
