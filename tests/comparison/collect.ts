@@ -1335,6 +1335,8 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     timeoutMs = 60_000,
     headed = false,
   } = params
+  /** 本次采集打开的页（`finally` 里要关掉，见那里的注释）。 */
+  let collectedPage: Page | null = null
 
   const extensionPath =
     params.extensionPath ?? (side === 'ours' ? join(process.cwd(), 'dist') : ORIGINAL_PATH)
@@ -1516,6 +1518,8 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     }
 
     const page = await instance.newPage()
+    // 记下来，好在 `finally` 里关掉（页面堆多了会把渲染进程压垮）
+    collectedPage = page
     let logged = 0
     // console 全量收集 → 落盘（诊断用）。
     // 我们侧的 content script 会打 `[imt-inplace]` 诊断日志
@@ -1660,6 +1664,19 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
       consoleLines,
     }
   } finally {
+    // ⚠️ **必须关掉我们打开的那个页**（2026-11-04）：
+    // 采集器每组都 `newPage()` 却不关 ⇒ 一轮 16 组会**堆 16 个页**，
+    // 每个页里还跑着我们扩展的 content script（IntersectionObserver + 动态重扫）
+    // ⇒ 渲染进程越堆越重 ⇒ 某一组开始 puppeteer 报
+    // **`Runtime.callFunctionOn timed out` / `Network.enable timed out`**
+    // ⇒ 整轮采集连续失败（实测：P1/P2 四组全废，而 P3/P4 正常）。
+    // 关页要给上限（页面卡住时 `close()` 会等到 protocolTimeout）。
+    if (collectedPage) {
+      await Promise.race([
+        collectedPage.close().catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, 5000)),
+      ])
+    }
     // **恢复对侧扩展的启用状态**（别把用户的浏览器留在「扩展被禁用」）。
     if (disabledOpposite && attached) {
       const state = await setExtensionEnabled(instance, disabledOpposite, true)
