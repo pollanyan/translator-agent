@@ -1315,6 +1315,7 @@ content 侧监听见 `content_main.js` 的 `GLe()`）。
 | **抓包工具**（还原原版真实请求） | `tools/capture-original-network.mjs` |
 | **动态重扫探针**（D-024：后插入的段落有没有被补翻） | `tools/probe-dynamic-rescan.mjs` |
 | **原版运行时上下文探针**（拿原版生效的 rule / state / 服务端配置） | `tools/probe-original-context.mjs` |
+| **隐藏块探针**（查「我们多译、原版不译」的块是不是 `display:none`/`opacity:0`/命中保留原文） | `tools/probe-hidden-blocks.mjs` |
 | 原版**运行时**的服务端配置（证据快照，E-002） | `recovery/original-server-config-2026-11-04.json` |
 | **页面稳定性探针**（对比矩阵选页） | `tools/probe-page-stability.mjs` |
 | 译文 DOM 三层构造 | `src/content/renderer.ts`、`src/content/index.ts` |

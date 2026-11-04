@@ -652,6 +652,16 @@
   ⇒ 也就是说：**原版在整页口径下也不是「整页都扫」**，
   它仍然用 `bodyNode` / `articleNode` 圈范围（`Vce()` + `jp()` 的容器登记）。
   ⇒ D-019（「正文范围收敛」）从「暂时搁置」重新变成**头号待办**。
+- **2026-11-04 逐条排除（省得下一轮重走）**：
+  | 候选机制 | 结论 |
+  |---|---|
+  | 规则数据（E-002） | **排除**：服务端配置逐字段深比较，维基/MDN/python 规则完全一致 |
+  | `excludeSelectors` / `excludeSelectorsRegexes` / `selectors` | **排除**：整页口径下原版自己清空（`mK_2.js:611577` 附近） |
+  | `M9()`（`entry.js:522417`）排除判定 | **排除**：上面三个入参在整页口径下都是空 ⇒ `M9` 恒返回 false |
+  | 容器范围 `jp()` / `l()`（`entry.js:676250`） | **排除**：默认 `containerRule` 既无 `selectors` 也无 `pageHeight` ⇒ `l()` **对所有元素返回 false** ⇒ `jp()` 的兜底把 `bodyNode` 与 `document.body` **各自**收成容器 ⇒ 范围仍是整页 |
+  | **隐藏元素**（`xce()`，`entry.js:525623`）：`display:none` / `opacity:0` → `FILTER_REJECT` | **待验**：计算样式**缓存在元素上**（`immersiveTranslateComputedStyle`）⇒ 页面刚加载时的隐藏状态可能被永久记住 ⇒ 探针 `tools/probe-hidden-blocks.mjs` |
+  | **「保留原文」且块级 → 整块跳过**（`entry.js:544234` 附近的 `Sr(j, stayOriginalSelectors) && q`） | **待验**：generalRule 的 31 条 `additionalStayOriginalSelectors` 里有 `.reference-citations`（维基的引用标记可能命中）⇒ 维基「参考文献列表不译」也许就是这条 |
+  | **两侧口径是否一致**（"main" vs "body"） | **已排除**：P4/P2 实测两侧**都**译了 `[edit]` 链接（33 vs 31）、`Donate`/`Search`/`Log in` ⇒ 两侧都是**整页口径**（`excludeSelectors` 被清空）⇒ 比较是公平的 |
 - **影响范围**：`src/shared/schema/user-settings.ts`（默认值）、
   `src/shared/schema/site-rules.ts`（消费清单）、
   `src/content/index.ts`（扫描根）
