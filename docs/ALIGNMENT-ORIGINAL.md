@@ -304,6 +304,20 @@
   六个服务的全字段一致（只有 `qwen-pro` 一项不同，本项目不实现）。
   ⇒ E-002 **不涉及**服务请求形态（HTML/文本、占位符形态）；
   早前据此得出的 D-020（Bing 双语走文本形态）已撤回。
+- **2026-11-04 实采复核（重要）**：直接抓原版**运行时**的服务端配置
+  （`chrome.storage.local` 的 `buildinConfig`，已存
+  `recovery/original-server-config-2026-11-04.json`），
+  与内置配置**逐字段深比较**（键序无关）：
+  - 站点规则 **805 条 vs 内置 801 条**：新增 4 条
+    （`spacebattles-library` / `englio` / `iqiyi-mainland-vod` / `luogu`），
+    **真正内容不同的只有 10 条**
+    （`windhawk` / `twitter` / `common-vtt` / `github` / `toonily` /
+    `poipiku` / `unity-learn` / `hbomax` / `zdf.de` / `atcoder`），
+    **维基 / MDN / python 文档的规则完全一致**；
+  - `generalRule` 167 个字段里**只有 1 个**真的不同（`advanceMergeConfig`，
+    多两条与本项目无关的开关）。
+  ⇒ **E-002 不是「多译」的主因**（原先的判断已修正，见 D-019）：
+  规则数据几乎一样 ⇒ 差异只能在**正文范围 / 容器**那一层。
 
 ### E-001 原版默认模型清单含厂商已弃用模型
 
@@ -627,6 +641,17 @@
   实测在 MDN 上**少译 40 段**（原版 106 段 vs 我们 66 段）→
   宁可整页扫描（多译 17.8% = 页脚）也不冒漏译的风险。
   → F-004 仍是这一项的前置。
+- **2026-11-04 新证据（把矛头指回这一项）**：
+  我们多译出来的段（python 文档的页脚与脚注、MDN 的页脚、
+  维基的 Notes/References 参考文献条目）**原版都不译**；
+  而**规则数据几乎相同**（E-002 的复核：服务端 805 条 vs 内置 801 条，
+  真正内容不同的只有 10 条，维基/MDN/python 的规则**完全一致**；
+  `generalRule` 167 个字段只有 1 个不同），
+  且**整页口径下原版会清空 `selectors`/`excludeSelectors`/`excludeSelectorsRegexes`**
+  ⇒ 排除项**不可能**来自规则 ⇒ **差异只能在「扫描范围 / 容器」这一层**
+  ⇒ 也就是说：**原版在整页口径下也不是「整页都扫」**，
+  它仍然用 `bodyNode` / `articleNode` 圈范围（`Vce()` + `jp()` 的容器登记）。
+  ⇒ D-019（「正文范围收敛」）从「暂时搁置」重新变成**头号待办**。
 - **影响范围**：`src/shared/schema/user-settings.ts`（默认值）、
   `src/shared/schema/site-rules.ts`（消费清单）、
   `src/content/index.ts`（扫描根）
@@ -766,6 +791,25 @@
     （修复前多译 27.3% ❌）。
 - **影响范围**：`src/content/scanner.ts`、`src/content/index.ts`
 - **回归保护**：`tests/content/scanner.test.ts`（3 条新单测）
+
+### D-027 原版翻译期间渲染 **loading 指示器**，我们没有（**未对齐**，副作用：采集竞态）
+
+- **现象**：原版在翻译进行中会往页面里插
+  `[data-immersive-translation-loading-id]` / `[class*="immersive-translate-loading"]`
+  的元素（翻译中的占位）；**我们没有任何 loading 指示器**。
+- **直接后果（2026-11-04 实测）**：对比采集器的「等翻译结束」判据是
+  「译文块数量连续两次（间隔 700ms）不变」+
+  「页面里没有 loading 元素」——
+  原版有 loading 元素 ⇒ 判据可靠；
+  **我们没有 ⇒ 在「等下一批」的间隙里数量也不变 ⇒ 采集器提前收工**
+  ⇒ 采到半张页面 ⇒ **报出假的漏译**。
+  实测 Chrome P3-C1（MDN）：第一次重采「第 6～8 节整段没译」，
+  换个时段再采又变成「第 10～12 节整段没译」——
+  **典型的竞态**，不是实现缺陷。
+  ⇒ 已修**采集器**：我们这一侧额外等**我们自己的 SW** 报
+  `status.running === false`（`src/background/index.ts` 的 `status:query`）。
+- **仍未做**：**loading 指示器本身**没实现（原版的具体形态待抓包/抓 DOM 取证）。
+  按「无证据不实现」的铁律，**先不动实现**。
 
 ### D-026 维基的**引用标记 `[N]` 前**原版有空格、我们没有（**未对齐**，机制未定位）
 

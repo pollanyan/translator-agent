@@ -197,7 +197,25 @@ function executableFor(browser: 'edge' | 'chrome'): string {
  * 双方都没有「翻译完成」的统一信号（原版用 loading 主题类，本项目暂无），
  * 因此判据是：**页面上没有 loading 标记，且译文数量连续两次采样不再变化**。
  */
-async function waitForTranslation(page: Page, timeoutMs: number): Promise<void> {
+/**
+ * 等翻译结束。
+ *
+ * ⚠️ **只看「译文块数量不再变化」是不够的**（2026-11-04 修）：
+ * 原版在翻译期间会渲染 **loading 指示器**
+ * （`[data-immersive-translation-loading-id]`），所以「数量不变」时它一定译完了；
+ * **我们没有 loading 指示器** ⇒ 数量在「等下一批」的间隙里也不变
+ * ⇒ 采集器会**提前返回** → 采到半张页面 → **假的漏译**
+ * （实测 Chrome P3-C1：MDN 第 6～9 节整段没译，
+ *  换个时段重采又变成第 10～12 节没译 ⇒ 典型的竞态）。
+ *
+ * ⇒ 我们这一侧额外等**我们自己的 SW 报 `running === false`**。
+ */
+async function waitForTranslation(
+  page: Page,
+  timeoutMs: number,
+  /** 我们这一侧：SW 说还在跑就继续等（null = 不查）。 */
+  isRunning?: () => Promise<boolean>,
+): Promise<void> {
   const deadline = Date.now() + timeoutMs
   let previous = -1
   let stable = 0
@@ -208,7 +226,8 @@ async function waitForTranslation(page: Page, timeoutMs: number): Promise<void> 
       ).length,
       count: document.querySelectorAll('.immersive-translate-target-inner').length,
     }))
-    if (state.loading === 0 && state.count === previous) {
+    const busy = isRunning ? await isRunning().catch(() => false) : false
+    if (state.loading === 0 && state.count === previous && !busy) {
       stable += 1
       if (stable >= 2) return
     } else {
@@ -1507,6 +1526,34 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
       if (logged++ > 25) return
       console.log('[page]', message.text().slice(0, 200))
     })
+    // ⚠️ **也要抓 service worker 的 console**（2026-11-04）：
+    // 「翻译批次失败」这类错误只打在 **SW** 里（页面侧看不到），
+    // 而它恰恰是「整段漏译」的直接原因（ALIGNMENT D-027）。
+    // 只抓页面 console 会把这类问题彻底漏掉。
+    if (side === 'ours') {
+      // 可能有多个（重启前的旧 target 还在列表里）→ 逐个挂上，
+      // 死掉的那个只是收不到消息，不影响。
+      const swTargets = instance
+        .targets()
+        .filter(
+          (item) => item.type() === 'service_worker' && item.url().includes(myExtensionId),
+        )
+      for (const swTarget of swTargets) {
+        const swSession = await swTarget.createCDPSession().catch(() => null)
+        if (!swSession) continue
+        await swSession.send('Runtime.enable').catch(() => undefined)
+        swSession.on('Runtime.consoleAPICalled', (event: { args?: unknown[] }) => {
+          const text = (event.args ?? [])
+            .map((arg) => {
+              const value = arg as { value?: unknown; description?: unknown }
+              return String(value.value ?? value.description ?? '')
+            })
+            .join(' ')
+          consoleLines.push(`[sw] ${text}`)
+          console.log('[sw]', text.slice(0, 200))
+        })
+      }
+    }
     // 接管模式下浏览器窗口由用户控制，改视口可能失败（失败不影响采集）
     await page
       .setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 })
@@ -1559,11 +1606,35 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
       await findExtensionId(instance, 'ours'),
     )
 
-    await waitForTranslation(page, timeoutMs)
+    // 我们这一侧：额外等**我们自己的 SW** 说这条会话跑完了
+    // （我们没有原版那种 loading 指示器，只看译文数量会提前收工）。
+    const oursStillRunning =
+      side === 'ours' && typeof tabId === 'number'
+        ? async (): Promise<boolean> => {
+            const out = await worker.evaluate(
+              async (id: number) => {
+                try {
+                  const r = await chrome.runtime.sendMessage({
+                    type: 'status:query',
+                    payload: { tabId: id },
+                  })
+                  const status = (r as { data?: { running?: boolean } })?.data
+                  return status?.running === true
+                } catch {
+                  return false
+                }
+              },
+              tabId,
+            )
+            return out === true
+          }
+        : undefined
+
+    await waitForTranslation(page, timeoutMs, oursStillRunning)
     // 滚动到底触发双方的增量翻译，再等收敛
     await scrollThrough(page)
     await new Promise((resolve) => setTimeout(resolve, 8000))
-    await waitForTranslation(page, timeoutMs)
+    await waitForTranslation(page, timeoutMs, oursStillRunning)
     await new Promise((resolve) => setTimeout(resolve, 3000))
 
     // 告诉采集脚本「采哪一侧」（靠 <html data-capture-side>）
