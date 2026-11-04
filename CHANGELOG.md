@@ -38,6 +38,16 @@
 
 ### 修复
 
+- **请求的 `from` 用错了语言**（真缺陷，F-014）：
+  我们把**逐段检测出来的语言**当成**请求的分组键** ⇒ 整页被拆成 N 个语言组
+  （python 文档的语言/版本下拉框 22 个选项 → 22 个语言组）⇒ 请求数暴增
+  ⇒ **撞上引擎限流** ⇒ 整批不译（实测 P1-C2 有 12 批 Bing 请求
+  `httpError` ⇒ 那些段落一个都没译 ⇒ 报成「多译 + 措辞差异」）。
+  原版口径（`s2()`，`entry.js:745812`）：请求的 `from` = **页面语言**
+  （`languageByClient`），**逐段检测只用来判「同语言不译」**；
+  且 `generalRule.detectParagraphLanguage` **默认 false**（只有 twitter/reddit
+  等个别站点规则开）⇒ 原版默认整页一个 `from`。
+  改法：分组键改用请求的 `from`；逐段检测值只用于同语言判定。
 - **状态上报的 `running` 恒为 false**（真缺陷，F-013）：
   `state.pending`（待发段落集合）**从来没被写入过** ⇒
   `reportStatus()` 的 `running` 永远是 false ⇒

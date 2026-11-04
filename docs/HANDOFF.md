@@ -1281,6 +1281,8 @@ content 侧监听见 `content_main.js` 的 `GLe()`）。
 | 站点规则的消费清单 | `CONSUMED_RULE_FIELDS` 漏一个字段 = 该规则字段**整条不生效**（本轮漏过 `stayOriginalSelectors` → 维基规则的 `.nowrap` 不生效 → 富文本 token 形态不一致）。加字段前先确认**我们确实消费它** |
 | 页面不稳定 = 指标不可用 | 旧矩阵的 P1/P3/P4 在两侧采集之间会变 → **已换页**（§2.0.5）。换页前先用 `tools/probe-page-stability.mjs` 量一量 |
 | `imt-state` 不是「正在翻译」的信号 | 它 = **配置里的模式**（`dual` / `translation`），页面加载时就写好了 → 拿它判「翻译是否启动」会误判 → 采集器再按一次快捷键 → **把翻译取消**（F-007） |
+| **残留标签页把渲染进程卡死** | 2026-11-04：采集/探针留下的标签页（MDN、维基、python 文档、`imt-dynamic.html`）堆到 20+ 个 ⇒ 某个渲染进程不响应 ⇒ puppeteer 报 **`Network.enable timed out`** / `Runtime.callFunctionOn timed out` ⇒ 整轮采集连续失败。**排查**：用 `http://127.0.0.1:9222/json/list` 列出 target，用 `/json/close/<id>` 关掉残留页（**不需要 CDP 会话**，浏览器进程仍能响应）⇒ 立刻恢复 |
+| **采集器的等待判据要问「我们自己的 SW」** | 原版有 loading 指示器顶着，「译文数量不变」= 译完了；我们没有 ⇒ 数量在**两批之间的间隙**里也不变 ⇒ 采集器提前收工 ⇒ **假的漏译**（F-013 / D-027） |
 | 零面积元素不参与相交判定 | IntersectionObserver 的 0×0 目标永不报「相交」→ `<option>` 里的段落永远不译（F-008）。观察目标要向上找有面积的祖先，但**最多 3 层**（MDN 侧边栏整条链都是 0×0，一路往上会误判） |
 | 换页后旧结果不作数 | 结果文件名只带页面编号（P1-C1.ours.json），**不带 URL** → 换 URL 后必须把旧文件挪走，否则会拿旧数据当新页面的结果。本轮挪到 `results/edge-stale-2026-10-30/` |
 | 选页要先量稳定性 | `tools/probe-page-stability.mjs` 开多个独立会话比 Jaccard；「肉眼看着稳定」的页面（GitHub、文档站）其实每次会话都不一样 |
