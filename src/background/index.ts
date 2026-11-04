@@ -336,6 +336,21 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
           serviceIds.push(outcome.serviceId)
         } catch (error) {
           lastError = error
+          // ⚠️ **必须记日志**：整批失败时这一批的段落**一个都不会被翻译**
+          // （占位空串 = 未翻译），页面上表现为「整段漏译」，
+          // 而页面侧（content script）看不到任何错误 ⇒ 极难定位。
+          // 现象：2026-11-04 Chrome P3-C1 实采，MDN 的第 6～8 节整段没译。
+          // 两个候选原因（本日志 + 内容脚本的「条数不符」告警一起区分）：
+          //   ① 整批请求失败（引擎 4xx/5xx、限流）；
+          //   ② 请求成功但**返回条数少于请求条数**。
+          console.error(
+            '[background] 翻译批次失败：',
+            error instanceof Error ? error.message : String(error),
+            '段数：',
+            batch.length,
+            '首段：',
+            JSON.stringify(batch[0] ?? '').slice(0, 120),
+          )
           // 单批失败不影响其它批：占位空串保持下标对齐（内容脚本按空串计错）
           texts.push(...batch.map(() => ''))
         }

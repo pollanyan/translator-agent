@@ -483,7 +483,18 @@ async function requestTranslation(
     if (!response || typeof response !== 'object') return null
     if ('ok' in response && response.ok === true) {
       const data = response.data as { text?: string[] }
-      return data.text ?? null
+      const list = data.text ?? null
+      // ⚠️ **条数对不上必须报出来**：内容脚本按**下标**把译文映射回段落
+      // （`translations[index]`）→ 引擎少返回几条，批次**尾部**的段落
+      // 就拿不到译文 → 页面上表现为「整段漏译」，而且**没有任何报错**。
+      // 现象：2026-11-04 Chrome P3-C1 实采，MDN 的第 6～8 节整段没译。
+      if (list && list.length !== texts.length) {
+        console.warn(
+          `[content] 译文条数与请求条数不符：请求 ${texts.length} 条，收到 ${list.length} 条`,
+          '（批次尾部的段落将拿不到译文）',
+        )
+      }
+      return list
     }
     return null
   } catch {

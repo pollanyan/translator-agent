@@ -18,7 +18,7 @@
 
 | 检查 | 结果 |
 |---|---|
-| `npm test` | **227 / 227** |
+| `npm test` | **246 / 246** |
 | Chrome 153 接管模式 | ✅ 已修（HTTP 发现端点 404 / SW 休眠 / 翻译发到旧标签页），见 §5.1 |
 | `npm run typecheck` + `typecheck:worker` | ✅（上一版的 `typecheck:worker` 是失败的，本轮修好，见 §2.0.8） |
 | `npm run verify:config` | ✅（801 条规则） |
@@ -38,11 +38,17 @@
 | **Chrome 侧原版触发** | ✅ **已全自动**（2026-11-02 查实根因后改的）：从**原版的 service worker** 给目标页的 content script 发 `{to:'content:main', payload:{method:'translateTheWholePage'}}` → content 回 `{ok:true}` → 翻译真的发生（实测 example.com / docs.python.org 均成功）。配套三件事：**刷新页面** + **清原版「已翻译 URL」缓存** + **触发页=采集页**。根因见 §5.1.1 |
 | **轮次组成（U-005）** | ✅ **已改并复测**：原版批次窗口 = 「攒够 **250 ms 且 ≥6 段**才发、等不到 **1500 ms** 强制发」（`entry.js:21220-21225` + `XWe` `entry.js:22978-23019`）；我们此前是「固定 120 ms 合并」→ 首批常只含一两段 → 同句落入不同批次 → 措辞差异。已改（`src/content/index.ts` 的 `scheduleFlush`）。**Chrome 复测：P1-C4 措辞 52.7% → 11.3%，P1-C3 措辞 15.6%、漏/多/落点/回声全 0** |
 
-### 本轮提交（2026-11-03 · 第十轮 · 采集隔离 + 两个复刻缺陷）
+### 本轮提交（2026-11-04 · 第十一轮 · 动态重扫收尾）
 
 | 提交 | 内容 |
 |---|---|
-| （本次） | **F-010 采集器禁用对侧扩展**（两侧不再互相污染；触发改走 SW→content；修 4 处模板串 bug、SW 存活探测、认原版的判据要比对按键值 Alt+W）+ **F-009 语言检测的 `und` 兜底**（`?from=und` → Bing 400 → 整批不译）+ **F-011 排除标签让位「保留原文」**（`<kbd>` 的文字原先被丢掉 → 译文里「按住 键的同时按下 键」）+ `generalRule.additionalStayOriginalSelectors` / `additionalStayOriginalTags` 两个字段 + **6 条单测**（**233/233**） |
+| （本次） | **D-024 动态重扫的两个回归修复**：① 重扫的新段落改走「滚动到才翻」（原先直接翻 ⇒ 多译 71.7%）；② 加**源文本级去重** `translatedTexts`（原先只靠容器标记 ⇒ 同一段翻两遍 ⇒ 多译 27.3%）。复测：探针页「后插入的段落被补翻 ✓、没翻两遍 ✓」；Chrome P2-C1 **196 段 = 原版 196，多译 1.0% ✅**。新增探针 `tools/probe-dynamic-rescan.mjs` |
+
+### 上一轮提交（2026-11-03 · 第十轮 · 采集隔离 + 两个复刻缺陷）
+
+| 提交 | 内容 |
+|---|---|
+| `bfb49dc` `272ab78` `7407c35` | **F-010 采集器禁用对侧扩展**（两侧不再互相污染；触发改走 SW→content；修 4 处模板串 bug、SW 存活探测、认原版的判据要比对按键值 Alt+W）+ **F-009 语言检测的 `und` 兜底**（`?from=und` → Bing 400 → 整批不译）+ **F-011 排除标签让位「保留原文」**（`<kbd>` 的文字原先被丢掉 → 译文里「按住 键的同时按下 键」）+ `generalRule.additionalStayOriginalSelectors` / `additionalStayOriginalTags` 两个字段 + **6 条单测**（**233/233**）+ **D-024 动态重扫实现**（`bfb49dc`）+ **U-007 / F-012 登记**、闭合 D-010 / D-022 |
 
 ### 上一轮提交（2026-11-02 · 第九轮 · 段落切分 + 分轮）
 
@@ -566,6 +572,76 @@ Chrome 自带的 `LanguageDetector`（本机有模型）对部分段落返回 **
 **已改**：`user-settings.ts`（新增两个字段 + 原版默认值）、
 `content/index.ts`（保留原文选择器 = `stayOriginalSelectors ∪ additionalStayOriginalSelectors`）、
 `content/scanner.ts`（排除标签让位保留原文）+ 2 条单测（**233/233**）。
+
+### 2.0.10 动态重扫（D-024）：实现 + 两个回归修复（2026-11-04）
+
+**背景**：原版有整套「动态重扫」配置（`generalRule.enableDynamicIgnore` /
+`mutationConfig` / `mutationObserverLimitTargetSelectors` / `mutationChangeDelay` …），
+页面 DOM 变化后会把新增段落**再翻一次**。我们此前**只在触发时扫一次**。
+
+**实现**（2026-11-03 已提交 `bfb49dc`）：`src/content/scanner.ts` 加
+`skipOwnTranslations`（跳过 `data-imt-agent` 的译文元素）与 `idOffset`；
+`src/content/index.ts` 加 `rescanDynamicContent()` / `setupDynamicRescan()`
+（MutationObserver + 去抖重扫）。
+
+**2026-11-04 修了两个把矩阵打坏的回归**（都是「实现忠实度」与「延迟渲染」打架）：
+
+| 回归 | 现象 | 根因 | 修法 |
+|---|---|---|---|
+| R1 | P2 多译 **0.5% → 71.7%** | 重扫把新段落**直接翻译** ⇒ 整页都被翻一遍 | 首轮只翻「视口 + 2 屏」（原版的**延迟渲染**）⇒ 重扫的新段落也要走**同一套 IntersectionObserver**，进视口才翻（`enqueueForVisibility`） |
+| R2 | P2 多译 **0.5% → 27.3%**、多出 70 条重复 anchorPath | 去重只靠 `translatedContainers`（容器弱引用集合）——但**译文插入后 DOM 结构变了** ⇒ 同一段算出来的**公共祖先容器不同** ⇒ 拦不住 ⇒ 同一段翻两遍 | 加**源文本级去重** `translatedTexts`（归一化去空白）：登记进观察器时、入队时都记一次；重扫时同文本跳过 |
+
+**复测（2026-11-04）**：
+- 探针 `tools/probe-dynamic-rescan.mjs`（本地页：首段立刻存在 + 首轮翻完后手动插入第二段）：
+  内容脚本日志 `[content] 动态重扫：1 段新内容`，插入的段落**被补翻 ✓**，
+  首段译文份数 = 1（**没翻两遍 ✓**）；
+- Chrome **P2-C1** 重采：**译文段落 196 = 原版 196**，
+  漏译 1.0% / 多译 1.0% / 落点 0.5% / 回声 6.1% / 措辞 6.2% ⇒ **✅ 达标**。
+
+> ⚠️ **探针踩过的坑**（别再踩）：
+> - MV3 的 SW 是**休眠**的 ⇒ `browser.targets()` 里**没有**我们的扩展 ⇒
+>   扩展 id 要从 `chrome://extensions` 的 shadow DOM 读（`tools/chrome-ext-state.mjs` 同款）；
+> - `file://` 页面连不上内容脚本（**「允许访问文件网址」没开**）⇒ 探针页走本地 http；
+> - 译文是段落的**后代**（不是祖先）⇒ 查译文要用 `querySelector`，**不能用 `closest`**；
+> - 页面会被 Chrome 缓存 ⇒ 探针 URL 带 `?t=<时间戳>`。
+
+### 2.0.11 「多译」的根因定位：原版用的是**服务端下发的站点规则**（2026-11-04）
+
+动态重扫收尾后重采整轮 Chrome 矩阵（16 组），
+逐组把「我们多译出来的段」按文本和路径列出来，发现**多译不是逻辑缺陷，
+而是规则数据差异**：
+
+| 页面 | 我们多译的到底是什么 | 原版为什么不译 |
+|---|---|---|
+| P1（python 文档） | 页脚整块（`index/modules/next/previous`、语言与版本下拉框、主题选择器）、`© Copyright…`、**脚注区**（`Footnotes` 标题 + 两个 `<aside>` 脚注） | 这些都不在原版发请求的段落里 |
+| P3（MDN） | **页脚区**（`Help improve MDN` / `Learn how to contribute` / `This page was last modified…` / `View this page on GitHub…`）+ 「See also」里的 2 条 | 同上 |
+| P4（en.wikipedia） | **Notes 与 References 两个 `<ol>` 里的 50+ 条参考文献条目**（`Cf. a supposed comment by Winston Churchill…` 等） | 同上 |
+
+**关键事实**（对照原版 `mK_2.js:611577` 的口径）：
+- 矩阵两侧都跑在**「整页」口径**（原版侧是 `translateTheWholePage` → `translationArea:"body"`）。
+- 整页口径下，原版会**清空** `selectors` / `excludeSelectors` / `excludeSelectorsRegexes`
+  —— 所以「维基规则里的 `.mw-editsection`」这类内置排除项**在整页口径下是不生效的**。
+- 仍会生效的排除项只剩：`excludeTags`、`additionalExcludeTags`、
+  **`additionalExcludeSelectors`（站点规则的 `.add`）**、`noTranslateRegexp`、`excludeRegexps`。
+- ⇒ 原版能排除「页脚 / 参考文献 / 脚注」，**只可能靠它自己的站点规则**
+  ——而原版运行时用的是**服务端下发的规则**（ALIGNMENT **E-002**），
+  离线内置的那 801 条（`recovery/original-default-config.json` → `rules`）**没有**这些排除项。
+
+⇒ **结论**：剩下的「多译」主体是 **E-002（规则数据来源不同）**，
+不是翻译管线的逻辑差异 ⇒ **不该靠改扫描范围去「修」**（改了会拿漏译换多译）。
+
+**取证工具**：`tools/probe-original-context.mjs`（新增）——
+开目标页 → 从原版 SW 发 `translateTheWholePage` → 再向原版要
+**运行时生效的 rule / state**（`getContextString`）与 `chrome.storage.local`。
+⚠️ 原版的规则**不落盘**（E-002 已记），所以主要靠 `getContextString` 拿**合并后的 rule**。
+
+**同时定位到的两个新差异**（已登记 ALIGNMENT）：
+- **D-025 译文外壳形态（行内 / 块级）两侧不同**：P2 31 处、P4 33 处、P1 6 处、P3 2 处。
+  例：`<td>` 里只有链接的单元格，原版用**块级**外壳、我们用行内；
+  `<th>` 里的短标题，原版用**行内**、我们用块级。判据未定位，暂不改实现。
+- **D-021 补充证据**：`¶` 在原版那边**从来不是标签**（Google 端点同样是纯文本），
+  且原版把**同一个 H1 发了两次**（一次带 `¶`、一次不带）⇒ 原版**在请求前改过 DOM**。
+  已排除 `Ore()` 的按根分组、`Fre()` 的 `tFe()`、`Vre()` 的 `Bb()` 三个候选机制。
 
 ### 2.1 四个功能缺口（DESIGN §15 剩余项）
 
@@ -1125,7 +1201,7 @@ content 侧监听见 `content_main.js` 的 `GLe()`）。
 | 3 | ~~P3-C3 措辞 10.5%~~ | **已解决** | 那是**原版侧 Google 端点被限流**（原版 252/656 块没译，我们 208/656）→ 重采原版侧后 **措辞 0.8% ✅ 达标**。⇒ 采集器已加「原版侧未译块偏多 → 该组标 ⚠️ 不可信」的检测（`compare.ts` 的 `isOriginalDegraded`） |
 | 4 | Edge 侧重采 | §3.1.2 | Edge 侧原版数据不可信（引擎切换没生效） |
 
-| 4 | **动态重扫**（页面内容变化后补翻） | ✅ **已实现**（2026-11-03）：原版实测会翻译「加载后才出现」的段落；我们此前只扫一次。已加 MutationObserver + 去抖重扫（跳过自己的译文、只翻没翻过的）→ 实测与原版一致。见 ALIGNMENT D-024 |
+| 4 | **动态重扫**（页面内容变化后补翻） | ✅ **已实现并复测**（2026-11-03 实现，2026-11-04 修回归）：原版实测会翻译「加载后才出现」的段落；我们此前只扫一次。已加 MutationObserver + 去抖重扫（跳过自己的译文、只翻没翻过的）。**2026-11-04 修了两个回归**：① 新段落不能直接翻（要走「滚动到才翻」，否则多译 0.5%→71.7%）；② 去重不能只靠容器标记（译文插入后容器会变→同一段翻两遍，多译 0.5%→27.3%）→ 加**源文本级去重** `translatedTexts`。复测：探针页「后插入的段落被补翻 ✓、首段没翻两遍 ✓」；Chrome P2-C1 **196 段 = 原版 196，多译 1.0% ✅**。见 ALIGNMENT D-024 |
 **已排除的方向**（别再花时间）：
 - 「P4 漏译 26%/38%」→ **采集污染**，不是实现缺陷（§2.0.9）；
 - 「`<kbd>` 的键名丢了」→ 已修（F-011）；
