@@ -830,36 +830,37 @@ async function translatePage(payload: {
 
     // 逐段源语言判定（证据：entry.js:24102/24124 —— `languageByLocal`）。
     //
-    // ⚠️ **逐段检测出来的语言只用来判「同语言不译」**，**不是请求的 `from`**
-    // —— 原版的 `s2()`（`entry.js:745812` 起）：
-    // ```js
-    // let b = RS();                        // **用户指定的源语言**（默认 "auto"）
-    // if (r.isDetectParagraphLanguage) { b = "auto"; }
-    // t.languageByLocal  = p;              // 逐段本地检测（只用于同语言判定）
-    // t.languageByClient = b;              // 请求用的 from
-    // ```
-    // ⇒ **无论开不开逐段检测，请求的 `from` 都是同一个值**
-    // ⇒ **整页只有一个分组**（`Y$` 按 `${from}->${to}` 分组）。
-    //
-    // 我们此前把「逐段检测的语言」当**分组键** ⇒ 整页被拆成 N 个语言组
-    // （例：python 文档的语言下拉框 22 个选项 → 22 个语言组）⇒ 请求数暴增
-    // ⇒ **被引擎限流**（实测 Chrome P1-C2：有 12 批 Bing 请求 `httpError`
-    // ⇒ 那些段落**一个都没译** ⇒ 报成「多译 + 措辞差异」）。
+    // ⚠️ **逐段检测出来的语言主要用来判「同语言不译」**；
+    // 请求的 `from` 走 `Rs()` 的顺序（用户 → 页面语言 → 逐段检测），
+    // 见下面那段。
     const detected = await detectParagraphLanguages(
       prepared.map((item) => item.text),
       settings,
     )
 
-    // 请求用的 `from` = **用户指定的源语言**（默认 `auto`）——
-    // 原版的 `RS()`（`mK_2.js:77542`）返回的就是**用户设置**：
-    // ```js
-    // export function xa(e) { _S = e; }             // 用户指定的源语言
-    // export function xr() { if (_S !== "auto") return _S; return mZ; }   // 页面语言（另一个用途）
-    // export function RS() { return _S; }           // ← languageByClient
-    // ```
+    // 请求用的 `from`（原版 `Rs()`，口径见 docs/DESIGN.md §3.3）：
+    //   1. 用户显式指定的源语言（非 `auto`）→ 用它；
+    //   2. **页面声明语言**（非 `auto`）→ 用它；
+    //   3. 逐段本地检测（`Tt`）→ 用它（**只有页面没声明语言时才会走到这一步**）；
+    //   4.（原版还有服务端检测 `M0`，我们不实现）
+    //
+    // ⇒ 绝大多数页面（都有 `<html lang>`）**整页一个 `from`** ⇒ 只有一个分组
+    // ⇒ 请求数与原版一致。
+    //
+    // ⚠️ 我们此前把「逐段检测的语言」当**分组键** ⇒ 整页被拆成 N 个语言组
+    // （例：python 文档的语言下拉框 22 个选项 → 22 个语言组）⇒ 请求数暴增
+    // ⇒ **被引擎限流**（实测 Chrome P1-C2：有 12 批 Bing 请求 `httpError`
+    // ⇒ 那些段落**一个都没译** ⇒ 报成「多译 + 措辞差异」）。
+    //
+    // ⚠️ 「同语言不译」的判定仍用**逐段检测**的语言（`languageByLocal`，原版如此），
+    // 与请求用的 `from` 是两回事。
     const userFrom = payload.from ?? settings.sourceLanguage ?? 'auto'
-    const requestFrom = rule.detectParagraphLanguage === true ? 'auto' : userFrom
-    const froms = prepared.map(() => requestFrom)
+    const pageLang = pageLanguage(document)
+    const froms = prepared.map((_, index) => {
+      if (userFrom && userFrom !== 'auto') return userFrom
+      if (pageLang !== 'auto') return pageLang
+      return detected[index]
+    })
 
     // **同语言段落不翻译**（原版 `s2()` entry.js:24036 → `Yr()` mK_2.js:9815）：
     // 源语言与目标语言相同 → 直接跳过。
