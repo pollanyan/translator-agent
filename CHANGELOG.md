@@ -29,6 +29,12 @@
   开目标页 → 从原版 SW 发 `translateTheWholePage` → 再向原版要
   **合并后的 rule / state**（`getContextString`）与 `chrome.storage.local`。
   用途：拿服务端下发的站点规则（ALIGNMENT E-002）与原版的生效口径。
+- 新增 `tools/probe-hidden-blocks.mjs`：**隐藏块探针**。
+  查「我们多译、原版不译」的块是不是 `display:none` / `opacity:0`
+  （原版 `xce()`）或命中「保留原文」（原版 `stayOriginalSelectors`）。
+- 新增证据快照 `recovery/original-server-config-2026-11-04.json`：
+  原版**运行时**的服务端配置（从它的 `chrome.storage.local` 抓的），
+  用来复核 E-002（结论：与我们内置的**几乎一样**，不是「多译」的主因）。
 
 ### 修复
 

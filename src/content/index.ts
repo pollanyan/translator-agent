@@ -492,8 +492,14 @@ async function requestTranslation(
       // 就拿不到译文 → 页面上表现为「整段漏译」，而且**没有任何报错**。
       // 现象：2026-11-04 Chrome P3-C1 实采，MDN 的第 6～8 节整段没译。
       if (list && list.length !== texts.length) {
+        // ⚠️ 用**参数式**调用（不拼字符串）——
+        // 模板串会被 semgrep 的 unsafe-formatstring 判成 blocking。
         console.warn(
-          `[content] 译文条数与请求条数不符：请求 ${texts.length} 条，收到 ${list.length} 条`,
+          '[content] 译文条数与请求条数不符',
+          '请求条数',
+          texts.length,
+          '收到条数',
+          list.length,
           '（批次尾部的段落将拿不到译文）',
         )
       }

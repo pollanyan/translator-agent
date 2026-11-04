@@ -1207,6 +1207,24 @@ content 侧监听见 `content_main.js` 的 `GLe()`）。
 | 1 | **多译**（双语模式 P1 13%～23%、P3 10%～12%、P4 6%～9%） | **D-019 正文范围**（2026-11-04 重新定性） | **规则数据已排除**（E-002 复核：服务端 805 条 vs 内置 801 条，维基/MDN/python 规则**完全一致**；整页口径下原版还会清空 `excludeSelectors`）⇒ 差异在**扫描范围/容器**：原版在整页口径下**仍然用 `bodyNode`/`articleNode` 圈范围**（`Vce()` + `jp()`），我们整页扫 ⇒ **D-019 变成头号待办**。我们的近似启发式（`findTranslationRoot`）实测不可靠（MDN 少译 40 段）⇒ 要收敛只能**把原版的正文识别算法做出来**（`uqe()` / Readability 那一层） |
 | 2 | **措辞**（P1 15%～24%、P4 15%～30%） | U-005 批次组成 + D-021 + **D-023** + **D-026** | ① **D-023**：含「保留原文」行内元素的段落，原版发 3 个 item、我们发 1 个 → 引擎上下文不同；「为什么只拆前一个文本节点」仍未解释；② **D-026（新增）**：维基引用标记 `[N]` 前原版有空格、我们没有 ⇒ 差异在**请求形态**（已排除中英空格后处理这条线）；③ D-021（标题的 `¶`）：原版发纯文本、我们发 `<a id=1>¶</a>`，且原版**把同一个 H1 发了两次**（一次带 `¶` 一次不带）⇒ 原版在请求前改过 DOM，机制未定位；④ 其余是引擎对同句的上下文敏感性 |
 | 2.5 | **D-025 译文外壳形态**（行内/块级）两侧不同 | ALIGNMENT D-025 | P2 31 处、P4 33 处。判据未定位（已核对 `isInlineText` 与 `al()` 两条规则，都解释不了一对一的样本） |
+
+### 5.2.1.1 下一轮可以直接开工的三件事（2026-11-04 收尾）
+
+1. **D-019「多译」根因的最后两个候选**（用探针验，别再猜）：
+   - `tools/probe-hidden-blocks.mjs` —— 查「我们多译、原版不译」的块
+     （MDN 的 `section.article-footer`、维基的 `ol.mw-references`、
+     python 文档的页脚与脚注）是不是 **`display:none` / `opacity:0`**
+     （原版 `xce()`，`entry.js:525623`；**计算样式是缓存在元素上的**，
+     `immersiveTranslateComputedStyle` ⇒ 页面刚加载时的隐藏状态可能被永久记住）；
+   - 或命中 **「保留原文」且块级 → 整块跳过**
+     （`entry.js:544234` 附近的 `Sr(j, stayOriginalSelectors) && q`）——
+     generalRule 的 31 条 `additionalStayOriginalSelectors` 里有 **`.reference-citations`**。
+2. **D-026 引用标记空格**：抓两侧在**同一张维基页**上的请求体逐字符比对
+   （`tools/capture-original-network.mjs --url=https://en.wikipedia.org/wiki/Translation`，
+   两侧各跑一次）⇒ 定位「`[N]` 前那个空格」到底差在哪。
+3. **D-021 的 `¶`**：原版把同一个 H1 **发了两次**（一次带 `¶`、一次不带）
+   ⇒ 原版在请求前**改过 DOM** ⇒ 抓原版的 DOM 变更（`MutationObserver` 或
+   `probe-original-dom.mjs`）就能看到它把 `<a class="headerlink">` 怎么处理的。
 | 3 | ~~P3-C3 措辞 10.5%~~ | **已解决** | 那是**原版侧 Google 端点被限流**（原版 252/656 块没译，我们 208/656）→ 重采原版侧后 **措辞 0.8% ✅ 达标**。⇒ 采集器已加「原版侧未译块偏多 → 该组标 ⚠️ 不可信」的检测（`compare.ts` 的 `isOriginalDegraded`） |
 | 4 | Edge 侧重采 | §3.1.2 | Edge 侧原版数据不可信（引擎切换没生效） |
 
