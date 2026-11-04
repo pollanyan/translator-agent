@@ -1086,23 +1086,25 @@
   ⇒ **请求数暴增** ⇒ 撞上引擎限流。
 - **原版口径**（`s2()`，`entry.js:745812` 起）：
   ```js
-  let b = RS();                             // 客户端检测的**页面语言**
+  let b = RS();                             // **用户指定的源语言**（默认 "auto"）
   if (r.isDetectParagraphLanguage) { b = "auto"; }
   t.languageByLocal  = p;                   // 逐段本地检测
   t.languageByClient = b;                   // **请求用的 from**
   ```
-  且 `isDetectParagraphLanguage = rule.detectParagraphLanguage || state.isDetectParagraphLanguage`
-  —— **`generalRule.detectParagraphLanguage` 默认 false**
-  （`recovery/original-default-config.json`；只有 twitter/reddit 等个别站点规则开）。
-  ⇒ **原版默认整页一个 `from`**；
-  **逐段检测出来的语言只用来判「同语言不译」**（`Yr()`），不参与分组。
-  ⇒ 分组仍按 `${from}->${to}`（`Y$`，`mK_2.js:260475`），
-  只是这里的 `from` 是 `languageByClient`。
+  而 `RS()`（`mK_2.js:77542`）返回的是 `_S` = **用户设置**：
+  ```js
+  export function xa(e) { _S = e; }                              // 用户指定的源语言
+  export function xr() { if (_S !== "auto") return _S; return mZ; }  // 页面语言（另一个用途）
+  export function RS() { return _S; }                            // ← languageByClient
+  ```
+  ⇒ **无论开不开逐段检测，请求的 `from` 都是同一个值**
+  ⇒ **整页只有一个分组**（`Y$` 按 `${from}->${to}` 分组，`mK_2.js:260475`）。
+  ⇒ **逐段检测出来的语言只用来判「同语言不译」**（`Yr()`），**不参与分组**。
 - **已改**（`src/content/index.ts`）：
   - `detected[i]` = 逐段检测 → **只**用于「同语言不译」判定；
-  - 请求的 `from` = 用户指定的源语言 → 否则「站点规则开了逐段检测」→
-    逐段检测值 → 否则**页面语言**（`pageLanguage(document)`）；
-  - 分组键改用请求的 `from`。
+  - 请求的 `from` = **用户指定的源语言**（`payload.from ?? settings.sourceLanguage`，
+    默认 `'auto'`）—— 站点规则开了逐段检测时也用 `'auto'`（与原版 `s2()` 一致）；
+  - 分组键改用请求的 `from` ⇒ **整页一组**。
 - **影响范围**：`src/content/index.ts`（`translateRound` 的分组与请求）
 
 ### F-013 状态上报的 `running` **恒为 false** → 采集器提前收工 → 报出**假的漏译**

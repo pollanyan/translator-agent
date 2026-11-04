@@ -851,18 +851,23 @@ async function translatePage(payload: {
       settings,
     )
 
-    // 请求用的 `from`：用户指定 → 用用户的；站点规则开了逐段检测 → 用逐段检测；
-    // 否则 → **页面语言**（原版 `languageByClient` 的等价物）。
-    const pageFrom =
-      payload.from && payload.from !== 'auto'
-        ? (payload.from as string)
-        : rule.detectParagraphLanguage === true
-          ? null
-          : pageLanguage(document)
-    const froms = prepared.map((_, index) => {
-      if (pageFrom !== null) return pageFrom
-      return detected[index]
-    })
+    // 请求用的 `from` = **用户指定的源语言**（默认 `auto`）——
+    // 原版的 `RS()`（`mK_2.js:77542`）返回的就是**用户设置**：
+    // ```js
+    // export function xa(e) { _S = e; }             // 用户指定的源语言
+    // export function xr() { if (_S !== "auto") return _S; return mZ; }   // 页面语言
+    // export function RS() { return _S; }           // ← languageByClient
+    // ```
+    // 而 `s2()` 里 `if (r.isDetectParagraphLanguage) { b = "auto"; }`
+    // ⇒ **无论开不开逐段检测，请求的 `from` 都是同一个值**
+    // ⇒ **整页一个分组**（`Y$` 按 `${from}->${to}` 分组 ⇒ 只有一组）。
+    //
+    // ⚠️ 我们此前把**逐段检测的语言**当分组键 ⇒ 整页被拆成 N 个语言组
+    // ⇒ 请求数暴增 ⇒ 被引擎限流（实测 P1-C2 有 12 批 Bing `httpError`
+    // ⇒ 那些段落一个都没译 ⇒ 报成「多译 + 措辞差异」）。
+    const userFrom = payload.from ?? settings.sourceLanguage ?? 'auto'
+    const requestFrom = rule.detectParagraphLanguage === true ? 'auto' : userFrom
+    const froms = prepared.map(() => requestFrom)
 
     // **同语言段落不翻译**（原版 `s2()` entry.js:24036 → `Yr()` mK_2.js:9815）：
     // 源语言与目标语言相同 → 直接跳过。
