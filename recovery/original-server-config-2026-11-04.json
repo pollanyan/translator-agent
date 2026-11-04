@@ -3,7 +3,8 @@
   "what": "原版 v1.34.4 运行时从服务端下发的配置（chrome.storage.local 的 buildinConfig）",
   "capturedAt": "2026-11-04",
   "how": "tools/probe-original-context.mjs（从原版 service worker 读 chrome.storage.local）",
-  "why": "ALIGNMENT E-002：原版运行时用的站点规则/配置与服务端版本一致，与仓库里 recovery/original-default-config.json（扩展内置版本）不同"
+  "why": "ALIGNMENT E-002 的复核证据：与仓库里的 recovery/original-default-config.json（扩展内置版本）逐字段深比较 —— 站点规则 805 vs 801（新增 4 条；真正内容不同的只有 10 条，维基/MDN/python 文档的规则完全一致），generalRule 167 个字段只有 1 个不同（advanceMergeConfig）⇒ E-002 不是「多译」的主因",
+  "compareWith": "recovery/original-default-config.json"
  },
  "capturedRulesCount": 805,
  "builtinRulesCount": 801,

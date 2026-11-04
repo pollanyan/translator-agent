@@ -351,6 +351,20 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
             '首段：',
             JSON.stringify(batch[0] ?? '').slice(0, 120),
           )
+          // `FallbackExhaustedError` 的摘要里只有 `serviceId(code)`，
+          // **真正的 HTTP 状态码在 `errors[].message` 里** ⇒ 一并打出来。
+          const details = (error as { errors?: { serviceId: string; code: string; message: string }[] })
+            .errors
+          if (details?.length) {
+            for (const item of details) {
+              console.error(
+                '[background]   引擎失败详情：',
+                item.serviceId,
+                item.code,
+                item.message,
+              )
+            }
+          }
           // 单批失败不影响其它批：占位空串保持下标对齐（内容脚本按空串计错）
           texts.push(...batch.map(() => ''))
         }

@@ -1071,6 +1071,40 @@
 - **影响范围**：`tests/comparison/collect.ts`
 - **对比测试标注**：不适用（工具修正）；但它让两侧数据**必须重采**才可用
 
+### F-014 请求的 `from` 用错了语言 → **请求数暴增** → 被引擎限流 → 整批不译
+
+- **现象**（2026-11-04 Chrome P1-C2 实采，SW 日志抓到 12 条）：
+  ```
+  [background] 翻译批次失败： 所有翻译引擎均失败（尝试 1 个）：bing(httpError)
+    段数： 1 首段： "Italian | italiano"
+  ```
+  ⇒ **12 批 Bing 请求失败**（都是**单段**批次）⇒ 那些段落**一个都没译**
+  ⇒ 页面上表现为「多译」（原版译了、我们没译）+「措辞差异」。
+- **根因**：我们把**逐段检测出来的语言**当成了**请求的分组键**
+  （`groupByKey(usable, item => item.from)`）⇒ 整页被拆成 **N 个语言组**
+  （例：python 文档的语言/版本下拉框 22 个选项 → 22 个语言组）
+  ⇒ **请求数暴增** ⇒ 撞上引擎限流。
+- **原版口径**（`s2()`，`entry.js:745812` 起）：
+  ```js
+  let b = RS();                             // 客户端检测的**页面语言**
+  if (r.isDetectParagraphLanguage) { b = "auto"; }
+  t.languageByLocal  = p;                   // 逐段本地检测
+  t.languageByClient = b;                   // **请求用的 from**
+  ```
+  且 `isDetectParagraphLanguage = rule.detectParagraphLanguage || state.isDetectParagraphLanguage`
+  —— **`generalRule.detectParagraphLanguage` 默认 false**
+  （`recovery/original-default-config.json`；只有 twitter/reddit 等个别站点规则开）。
+  ⇒ **原版默认整页一个 `from`**；
+  **逐段检测出来的语言只用来判「同语言不译」**（`Yr()`），不参与分组。
+  ⇒ 分组仍按 `${from}->${to}`（`Y$`，`mK_2.js:260475`），
+  只是这里的 `from` 是 `languageByClient`。
+- **已改**（`src/content/index.ts`）：
+  - `detected[i]` = 逐段检测 → **只**用于「同语言不译」判定；
+  - 请求的 `from` = 用户指定的源语言 → 否则「站点规则开了逐段检测」→
+    逐段检测值 → 否则**页面语言**（`pageLanguage(document)`）；
+  - 分组键改用请求的 `from`。
+- **影响范围**：`src/content/index.ts`（`translateRound` 的分组与请求）
+
 ### F-013 状态上报的 `running` **恒为 false** → 采集器提前收工 → 报出**假的漏译**
 
 - **现象**（2026-11-04 Chrome P3-C1 实采）：

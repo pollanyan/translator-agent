@@ -829,21 +829,49 @@ async function translatePage(payload: {
       )
 
     // 逐段源语言判定（证据：entry.js:24102/24124 —— `languageByLocal`）。
-    // `from` 为 `auto` 表示**用户没有指定源语言** → 逐段检测（与原版一致）。
-    const froms =
+    //
+    // ⚠️ **逐段检测出来的语言只用来判「同语言不译」**，
+    // **不是请求的 `from`** —— 原版的 `s2()`（`entry.js:745812` 起）：
+    // ```js
+    // let b = RS();                        // 客户端检测的**页面语言**
+    // if (r.isDetectParagraphLanguage) { b = "auto"; }
+    // t.languageByLocal  = p;              // 逐段本地检测（只用于同语言判定）
+    // t.languageByClient = b;              // 请求用的 from
+    // ```
+    // 而 `isDetectParagraphLanguage = rule.detectParagraphLanguage || state.isDetectParagraphLanguage`
+    // —— **`generalRule.detectParagraphLanguage` 默认 false**
+    // （`recovery/original-default-config.json`；只有 twitter/reddit 等个别站点规则开）。
+    //
+    // ⇒ **原版默认整页一个 `from`**；我们此前把「逐段检测的语言」当**分组键**
+    // ⇒ 整页被拆成 N 个语言组（例：python 文档的语言下拉框 22 个选项 → 22 个语言组）
+    // ⇒ 请求数暴增 ⇒ **被引擎限流**（实测 Chrome P1-C2：有 12 批 Bing 请求
+    // `httpError` ⇒ 那些段落**一个都没译** ⇒ 报成「多译 + 措辞差异」）。
+    const detected = await detectParagraphLanguages(
+      prepared.map((item) => item.text),
+      settings,
+    )
+
+    // 请求用的 `from`：用户指定 → 用用户的；站点规则开了逐段检测 → 用逐段检测；
+    // 否则 → **页面语言**（原版 `languageByClient` 的等价物）。
+    const pageFrom =
       payload.from && payload.from !== 'auto'
-        ? prepared.map(() => payload.from as string)
-        : await detectParagraphLanguages(
-            prepared.map((item) => item.text),
-            settings,
-          )
+        ? (payload.from as string)
+        : rule.detectParagraphLanguage === true
+          ? null
+          : pageLanguage(document)
+    const froms = prepared.map((_, index) => {
+      if (pageFrom !== null) return pageFrom
+      return detected[index]
+    })
 
     // **同语言段落不翻译**（原版 `s2()` entry.js:24036 → `Yr()` mK_2.js:9815）：
     // 源语言与目标语言相同 → 直接跳过。
     // 例：`developer.chrome.google.cn` 是中文站，原版只译那 18 段非中文内容；
     // 我们此前照译整页 → 「多译」71%。
+    // ⚠️ 判「同语言」用的是**逐段检测**的语言（`languageByLocal`），
+    // 不是请求的 `from` —— 原版如此。
     const usable = prepared
-      .map((item, index) => ({ ...item, from: froms[index] }))
+      .map((item, index) => ({ ...item, from: detected[index], requestFrom: froms[index] }))
       .filter(
         (item) =>
           !isSameTargetLang(item.from, to, {
@@ -852,7 +880,9 @@ async function translatePage(payload: {
       )
 
     // 按源语言分组（证据：`Y$` mK_2.js:9666 —— 按 `${from}->${to}` 分组）。
-    const groups = groupByKey(usable, (item) => item.from)
+    // 按**请求用的 `from`** 分组（原版 `Y$` mK_2.js:260475：按 `${from}->${to}` 分组，
+    // 这里的 `from` 是 `languageByClient`，不是逐段检测的语言）
+    const groups = groupByKey(usable, (item) => item.requestFrom)
 
     for (const group of groups) {
       // 组内按限额切批（证据：`Y$` mK_2.js:9660 + 抓包实测 1800 字符 / ≤50 段）。
@@ -861,7 +891,7 @@ async function translatePage(payload: {
       for (const batch of batches) {
         if (controller.signal.aborted) return
         const texts = batch.map((item) => item.sent)
-        const from = batch[0].from
+        const from = batch[0].requestFrom
 
         const translations = await requestTranslation(texts, from, to)
         if (!translations) {
