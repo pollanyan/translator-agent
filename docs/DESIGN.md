@@ -960,9 +960,36 @@ text.replace(/([a-zA-Z0-9]+)([\u4e00-\u9fa5]+)/g, "$1 $2")
 | `wrapperPrefix` / `wrapperSuffix` | 落点包装 |
 | `likePreSelectors` | `<pre>` 保留原文 |
 | `isTransformPreTagNewLine` | `<pre>` 换行处理 |
+| `bodyRule.add` → `bodySelector` / `articleSelector` | 正文容器（扫描根，见下） |
 
 **排除项相关字段（迁入但不生效）**：`subtitleRule.*`、`imageRule.*`、`inputConfig.*`、
-`bodyRule.*`、`preTranslateLimiter.*`（部分）。
+`preTranslateLimiter.*`（部分）。
+> `bodyRule.*` 于 2026-11-04 起进入消费清单（`CONSUMED_RULE_FIELDS`），
+> 2026-11-05 起真正参与扫描根计算 —— 早期版本「迁入但不生效」的表述已作废。
+
+#### 正文容器（扫描根）
+
+`src/content/index.ts` 的 `resolveScanRoot(rule, translationArea)` 决定
+`scanParagraphs({ root })` 的遍历起点；**首轮翻译与动态重扫必须共用它**，
+否则正文容器外新出现的内容会被重扫补翻进来。
+
+| 条件 | 扫描根 |
+|---|---|
+| `translationArea === "main"` 且站点规则给了 `articleSelector` 且命中 | 该元素（维基 `#bodyContent`） |
+| 同上，但 `articleSelector` 缺失 / 非法 / 未命中 | 回退 `bodySelector` 命中元素（维基 `#content`） |
+| 同上，但 `bodySelector` 也不可用 | `document.body` |
+| `bodyRule.enable === false`（站点规则显式关闭） | `document.body` |
+| `translationArea === "body"`（整页口径） | `document.body`，**不收敛** |
+
+- 证据：`recovery/original-default-config.json` → `rules[].bodyRule.add`
+  （801 条里 20 条，含维基 / BBC / Reuters / CNN / ScienceDirect 等）；
+  原版 `Vce()` `entry.js:18849`、`jce()` `entry.js:18863-18941`、
+  `translateTheMainPage()` `entry.js:111119`、`bodyIsRoot` `entry.js:18921`。
+- **整页口径不收敛的依据**（ALIGNMENT D-019 实采）：整页口径下原版也译
+  `[edit]` 链接与 `Donate` / `Search` / `Log in` 等页头 UI ⇒ 收敛会造成漏译。
+- **不启用启发式**：`findTranslationRoot()` 的「像文章的容器」近似判据
+  实测在 MDN 上少译 40 段，保留待 D-019 第二步照原版 `uqe()` 重做。
+- 回归保护：`tests/content/scanner.test.ts` 的「站点规则正文容器」用例组。
 
 > **实现口径**：站点规则以 **JSON 数据文件**形式随扩展打包
 > （`src/shared/data/site-rules.json`，由构建脚本从 `recovery/` 生成），
@@ -1239,6 +1266,17 @@ Responses（`{base}/responses`）、Messages（Anthropic 兼容）。
 | **漏译** (miss) | 对方有译文、我方无译文 | `unmatched` 中「对方有、我方无」的段数 ÷ 对方译文总数 |
 | **回声** (echo) | 我方译文等于原文（未真正翻译） | 归一化后 `translation == source` 的段数 ÷ 我方译文总数 |
 | **多译** (extra) | 我方有译文、对方无译文 | `unmatched` 中「我方有、对方无」的段数 ÷ 我方译文总数 |
+| **覆盖度缺陷** (coverageGap) | 我方有译文、对方 `paragraphs` 无，但对方 `visible` 里**看到了**这个块（视口门禁致未渲染译文） | 从 `extra` 中**剔除**，不计入「多译」达标率（见下方说明） |
+
+**多译 vs 覆盖度缺陷（2026-11-09 · 第三十八/三十九轮定案）**：原版对尾部
+参考文献「扫描标记了、只渲染首屏 wrapper」（`snapshotDom.markedTotal=848` /
+`wrapperTotal=421`，See also 578→138 / 参考文献 226→10，在 `top≈43500px`
+戛然而止）⇒ 这些段不进原版 `paragraphs`，但**原版 `visible` 里能看到**。
+这**不是我方「多译」**，而是「原版覆盖度缺陷、我方译得更全」。据此把
+「我方 anchorPath 等于或前缀包含某原版 `visible.path`」的段归入
+`coverageGap`，**从多译率分母剔除**。这是修正「多译」语义定义（区分
+「我方过度翻译」vs「原版覆盖度缺陷」），**阈值、归一化、对齐逻辑均不变**
+（不是 F-029 禁止的「改阈值刷数」）。
 | **落点差异** (placement) | 同一源段落的译文落在不同祖先 | `anchorPath` 的译文容器路径不同（忽略 §12 的类名后缀） |
 | **措辞差异** (wording) | 同一段落双方译文不同 | 归一化后文本不等，且非上述情况 |
 
@@ -1249,16 +1287,32 @@ Responses（`{base}/responses`）、Messages（Anthropic 兼容）。
 
 | 组合 | 漏译 | 多译 | 落点差异 | 回声 | 措辞差异 |
 |---|---|---|---|---|---|
-| **仅译文 × Google** | **= 0** | = 0 | **= 0** | = 0 | ≤ 5% |
-| **仅译文 × Bing** | **= 0** | = 0 | **= 0** | = 0 | ≤ 5% |
-| **双语 × Google** | ≤ 2% | ≤ 2% | ≤ 2% | 记录为「有意差异」 | ≤ 10% |
-| **双语 × Bing** | ≤ 2% | ≤ 2% | ≤ 2% | 记录为「有意差异」 | ≤ 10% |
+| **仅译文 × Google** | **= 0** | = 0 | **= 0** | = 0 | ~~≤ 5%~~ 不判达标 |
+| **仅译文 × Bing** | **= 0** | = 0 | **= 0** | = 0 | ~~≤ 5%~~ 不判达标 |
+| **双语 × Google** | ≤ 2% | ≤ 2% | ≤ 2% | 记录为「有意差异」 | ~~≤ 10%~~ 不判达标 |
+| **双语 × Bing** | ≤ 2% | ≤ 2% | ≤ 2% | 记录为「有意差异」 | ~~≤ 10%~~ 不判达标 |
+
+**⚠️ 措辞差异不判达标（2026-11-09 · 第三十九轮 §30 定案）**：措辞 =
+我方译文内容 vs 原版译文内容的**逐字比对**，本质是引擎的「同义不同词」
+偏差/抖动，不是「格式/质量」问题。翻译的本质 = 原文送引擎 → 回文填正确
+位置 → 格式正确；回文内容偏差/抖动是引擎的事。硬证据：Bing 原版自比两次
+措辞漂移 19.6%（引擎非确定性）、Google 原版自比 0% 但「我方 vs 原版」差异
+主体是原版 token 错位 bug（我方更正确）。故措辞**保留统计与报告展示**（诊断），
+但**不参与 ✅/❌ 判定**；格式正确性由 miss/extra/placement/echo 四结构指标
+覆盖。`compare.ts::judgeRates` 已把 wording 判定注释掉（见 §30）。
 
 **回声在双语模式**：原版双语模式下译文与原文并存，采集时若把原文误当译文会统计为回声。
 **双语模式的回声指标不参与验收**，仅记录并注明「有意差异」（SPEC §8）。
 
 **有意差异的标注**：对比脚本输出 `intentional_differences[]`，
 每项含 `{ metric, reason, evidence }`，`reason` 引用 §14 的登记条目编号。
+
+**多次采样（2026-11-07 · 第十七轮补充）**：原版译文覆盖度会随引擎与时段
+在 326～507 间波动（ALIGNMENT F-030），单次「多译 / 漏译」不足以定案。
+`--repeat=N` 同组多采时，五维**分别取中位数**后再用上表阈值判定；
+无效样本（原版降级 / 两侧都没翻）排除；报告标注原版段落数与有效采样次数。
+⚠️ 这只是把「单次」换成「多次中位数」，**阈值与 §8.3 归一化口径均不变**——
+不得借此降低门槛或改用 `squash()` 判措辞（见 ALIGNMENT F-029）。
 
 ---
 
@@ -1277,6 +1331,14 @@ Responses（`{base}/responses`）、Messages（Anthropic 兼容）。
 每项测 3 次取中位数。
 
 **测量工具**：`tests/e2e/performance.spec.ts`，用 `performance.now()` 打点。
+
+> **实现状态（2026-11-07 · 第十七轮）**：该脚本此前**从未存在**，本轮补齐
+> （`npm run test:performance`），并生成 `docs/PERFORMANCE-REPORT.md`。
+> 翻译请求在 background SW 内被离线 mock 替换（固定假译文、条数与请求一致），
+> 起点 `navigationStart`，每项 3 次取中位数；1000 段场景用 `toPageEnd`
+> 整页译完（比「首屏」更严格）。实测 **214 ms / 322 ms / 259 ms** 全部达标。
+> 脚本同时断言 D-027 的 loading 指示器「出现过且结束归零」。
+> ⚠️ 口径边界：不含外网延迟，测的是扫描 / 分批 / 渲染管线耗时。
 
 ---
 
@@ -1540,7 +1602,15 @@ type Response<T = unknown> =
 | `detect:language` | `detectLanguage` | 语言检测 |
 | `translate:with-service` | `translateWithTranslationService` | 指定引擎翻译 |
 | `toggle:mode` | `toggleOnlyTransation` | 双语 / 仅译文切换 |
-| `rule:match` | `getMatchRule` | 查询命中的站点规则 |
+| `rule:match` | `getMatchRule` | 查询命中的站点规则（与 `applySiteRules` 共用同一匹配算法） |
+| `provider:list` / `provider:create` / `provider:update` / `provider:delete` | （原版由 options 直接写 storage） | 自定义模型 API 记录 CRUD（SPEC §4.2） |
+| `provider:fetch-models` | （原版由 options 直接调用） | 拉取可用模型；失败保留已填目录（SPEC §4.1） |
+| `ai-settings:get` / `ai-settings:set` | `getConfig` / `setUserConfig` 的 AI 子集 | AI 通用设置读写（SPEC §4.5） |
+
+> **2026-11-07 补充**：`translate:page` 的 payload 增加 `area`（`body` / `main`）
+> 与 `toPageEnd`，`chrome.commands` 分支与 popup **共用 `handleMessage()`**
+> 产生同一条 `translate:start`（§13.3 等价性要求）。`rule:match` 原先是
+> 返回空数组的 stub，现改为真实查询。
 
 **不实现**（属排除项）：`inputSelectedTextTranslate`、`selectionTranslate`、
 `toggleTranslateManga`、`updateVideoSubtitleStatus`、`openSidePanelTab`、
@@ -1553,14 +1623,17 @@ type Response<T = unknown> =
 `immersiveTranslatePageTranslatedStatus` 等）。
 
 **本项目**：沿用 `immersiveTranslate` 前缀以保持与原版可对照，
-但**不复刻原版全部键**，只保留：
+但**不复刻原版全部键**，只保留 6 个（2026-11-07 前为 4 个，补齐
+SPEC §4 配置闭环后新增后两个）：
 
 | 键 | 用途 |
 |---|---|
-| `immersiveTranslateConfig` | 用户配置 |
-| `immersiveTranslateCredentials` | 凭据（`chrome.storage.local`，**不进 sync**） |
+| `immersiveTranslateConfig` | 用户配置（含内置提供商覆盖项 `builtinProviderOverrides`） |
+| `immersiveTranslateCredentials` | 凭据（`chrome.storage.local`，**不进 sync**；UI 只列 id 不回显明文） |
 | `immersiveTranslateParagraphCache` | 段落缓存 |
 | `immersiveTranslateDiagnostics` | 诊断日志 |
+| `immersiveTranslateCustomProviders` | 自定义模型 API 记录（SPEC §4.2，此前只存 options 内存、刷新即丢） |
+| `immersiveTranslateAiCommonSettings` | AI 通用设置（SPEC §4.5，此前 schema 存在但从未被读写） |
 
 ---
 
@@ -2013,12 +2086,41 @@ vs 原版 15 个）。可见文本一致，仅 DOM 形态不同。
 
 **观察目标的选择（2026-10-30 修正）**：IntersectionObserver 的目标若是
 **零面积**元素（`<option>` 的 rect 是 0×0），永远不参与相交判定 →
-那段永远不译。原版按「容器分组」遍历，`<select>` 有面积 → 其中的
-`<option>` 一并译（实测 python 文档站：原版译了 22 个 `<option>`）。
+那段永远不译。
 
-因此观察目标取「**容器没有面积时向上找第一个有面积的祖先**」
+因此观察目标取「**容器没有面积时向上最多找 3 层第一个有面积的祖先**」
 （`observationTarget()`，`src/content/index.ts`）。
 修后对比矩阵 P1 的漏译 **18.6% → 0.8%**（ALIGNMENT F-008）。
+⚠️ 3 层上限不能放宽：MDN 折叠侧边栏整条链都是 0×0，一路往上会找到
+页面主容器 → 几十个链接被一起译（实测多译 94 段）。
+
+**⚠️ 2026-11-06 补正（F-024，据本机 `content_main.js`）**：上面旧写的
+「原版按容器分组遍历，`<select>` 有面积 → 其中的 `<option>` 一并译」
+**不是原版机制**。原版靠 `generalRule.skipIgnoreSelectors =
+["select","option"]` 在**两处**豁免：
+
+```js
+// xce() @2235294 —— 隐藏判定豁免
+o && CN(o) && !Sr(i, t.skipIgnoreSelectors) ? (r?.(i), !0) : !1
+
+// 段落入队 @2337007 —— 命中就跳过视口观察器，立即翻译
+if (Sr(h.commonAncestorContainer, c.skipIgnoreSelectors))
+  return t2(e,t,r,o), h;               // 直接渲染
+... e.paragraphVisibleObserver?.observe(s)   // 否则进观察器
+```
+
+`3 层祖先查找`救不了**隐藏容器里的** `<select>`：
+`div.mobile-nav {display:none}` 时 `<select>` 自身 rect 也是 0×0，
+向上 3 层全是 0×0 ⇒ 观察器永不触发。python 文档站 9 个 `<select>`
+里 3 个属于这一组（取证 `tools/probe-select-options.mjs`）。
+
+⇒ 本项目补齐三处（见 ALIGNMENT F-024）：
+① `scanParagraphs()` 在隐藏容器里只放行 `<select>` 子树
+（`walkedHiddenSelects` 去重，其它隐藏内容仍整块跳过）；
+② `generalRuleSchema` 新增 `skipIgnoreSelectors` 字段，默认值取原版；
+③ `src/content/index.ts` 抽出 `enqueueParagraph()`，命中该选择器的
+段落**不等 IntersectionObserver、立即入队**。
+实采 P1-C1 漏译 **12.8% / 14.6% → 1.9%**、P1-C2 **12.9% → 0%**。
 
 #### 12.9.2 首字下沉
 

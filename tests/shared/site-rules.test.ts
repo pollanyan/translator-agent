@@ -92,6 +92,51 @@ describe('mergeRule', () => {
     assert.deepEqual(reached.excludeSelectors, ['.a', '.c'])
   })
 
+  // 第二十轮：全量字段对账发现 7 个「代码已消费但白名单缺」的字段，
+  // 站点规则对它们的覆盖此前被 mergeRule 静默丢弃（docs/CODE-PARITY.md §7）。
+  it('atomicBlockSelectors / additionalInlineSelectors 的 .add 覆盖生效', () => {
+    const result = mergeRule(
+      { ...base, atomicBlockSelectors: ['x-p'], additionalInlineSelectors: [] },
+      {
+        id: 'x',
+        'atomicBlockSelectors.add': ['relin-hc'],
+        'additionalInlineSelectors.add': ['.inline-hint'],
+      },
+    )
+    assert.deepEqual(result.atomicBlockSelectors, ['x-p', 'relin-hc'])
+    assert.deepEqual(result.additionalInlineSelectors, ['.inline-hint'])
+  })
+
+  it('additionalStayOriginalSelectors / initialSelectorGlobalAttributes 覆盖生效', () => {
+    const result = mergeRule(
+      { ...base, additionalStayOriginalSelectors: [], initialSelectorGlobalAttributes: {} },
+      {
+        id: 'x',
+        'additionalStayOriginalSelectors.add': ['kbd'],
+        initialSelectorGlobalAttributes: { header: { 'default-translate': 'no' } },
+      },
+    )
+    assert.deepEqual(result.additionalStayOriginalSelectors, ['kbd'])
+    assert.deepEqual(result.initialSelectorGlobalAttributes, {
+      header: { 'default-translate': 'no' },
+    })
+  })
+
+  it('targetWrapperTag / translationClasses / mutationChangeDelay 覆盖生效', () => {
+    const result = mergeRule(
+      { ...base, targetWrapperTag: 'font', translationClasses: [], mutationChangeDelay: 100 },
+      {
+        id: 'x',
+        targetWrapperTag: 'span',
+        'translationClasses.add': ['my-theme'],
+        mutationChangeDelay: 900,
+      },
+    )
+    assert.equal(result.targetWrapperTag, 'span')
+    assert.deepEqual(result.translationClasses, ['my-theme'])
+    assert.equal(result.mutationChangeDelay, 900)
+  })
+
   it('不消费未列入 CONSUMED_RULE_FIELDS 的字段', () => {
     const result = mergeRule(base, { id: 'x', 'subtitleRule.add': { type: 'webvtt' } })
     assert.equal(result.subtitleRule, undefined, '排除项字段不参与合并')
@@ -100,6 +145,27 @@ describe('mergeRule', () => {
   it('id 字段本身不合并进配置', () => {
     const result = mergeRule(base, { id: 'my-rule', paragraphMinTextCount: 5 })
     assert.equal(result.id, undefined)
+  })
+
+  // F-024：原版 801 条规则里有 3 条裸键覆盖 skipIgnoreSelectors
+  // （pro-pdf-immersive / immersive-word / immersive → [".original-body"]），
+  // 该字段必须在消费清单里，否则这些站点规则失效。
+  it('skipIgnoreSelectors 裸键覆盖会参与合并', () => {
+    const withDefault = { ...base, skipIgnoreSelectors: ['select', 'option'] }
+    const result = mergeRule(withDefault, {
+      id: 'pro-pdf-immersive',
+      skipIgnoreSelectors: ['.original-body'],
+    })
+    assert.deepEqual(result.skipIgnoreSelectors, ['.original-body'])
+  })
+
+  it('skipIgnoreSelectors.add 会追加而不是替换', () => {
+    const withDefault = { ...base, skipIgnoreSelectors: ['select', 'option'] }
+    const result = mergeRule(withDefault, {
+      id: 'x',
+      'skipIgnoreSelectors.add': ['.keep-me'],
+    })
+    assert.deepEqual(result.skipIgnoreSelectors, ['select', 'option', '.keep-me'])
   })
 })
 

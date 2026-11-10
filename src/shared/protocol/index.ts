@@ -7,6 +7,7 @@
 
 import { z } from 'zod'
 import { translationModeSchema } from '../schema/user-settings.ts'
+import { customProviderSchema } from '../schema/custom-provider.ts'
 
 /** 翻译模式。 */
 export const translationModePayloadSchema = z.object({
@@ -23,6 +24,13 @@ export const translatePagePayloadSchema = z.object({
   service: z.string().optional(),
   /** 是否强制整页（而非仅可见部分）。 */
   forceFullPage: z.boolean().optional(),
+  /**
+   * 翻译范围（DESIGN §13.3：popup 按钮与快捷键必须等价）。
+   * `body` = 整页 / `main` = 正文；提供时写回设置并透传给 content。
+   */
+  area: z.enum(['body', 'main']).optional(),
+  /** 「立即翻译到页尾」：不等视口观察器，一次性把所有段落入队。 */
+  toPageEnd: z.boolean().optional(),
   /** 目标标签页；省略则取当前活动标签页。 */
   tabId: z.number().int().optional(),
 })
@@ -60,6 +68,12 @@ export const pageStatusSchema = z.object({
 /** 配置读取。 */
 export const configGetPayloadSchema = z.object({
   key: z.string().optional(),
+  /**
+   * 站点规则按哪个 URL 合并。SPA 页面 `history.pushState()` 之后
+   * `sender.tab.url` 可能仍是旧值，内容脚本显式传 `location.href`
+   * 才能保证重匹配拿到新规则（原版 `rYe()` → `Ex(e.currentUrl)`）。
+   */
+  url: z.string().optional(),
 })
 
 /** 配置写入。 */
@@ -108,6 +122,50 @@ export const ruleMatchPayloadSchema = z.object({
   url: z.string(),
 })
 
+// —— SPEC §4：AI 引擎配置界面的消息 ——
+//
+// 原先 UI 只在内存里维护自定义提供商、AI 通用设置从未被后台读写，
+// 导致刷新即丢且配置不生效。以下消息把 options 页与 ConfigStore 接通。
+
+/** 列出自定义提供商 + 已保存凭据的 id（不含密钥明文）。 */
+export const providerListPayloadSchema = z.object({})
+
+/** 创建自定义模型 API 提供商。 */
+export const providerCreatePayloadSchema = z.object({
+  provider: customProviderSchema,
+})
+
+/** 更新自定义模型 API 提供商。 */
+export const providerUpdatePayloadSchema = z.object({
+  providerId: z.string().min(1),
+  provider: customProviderSchema,
+})
+
+/** 删除自定义模型 API 提供商（同时删除其凭据）。 */
+export const providerDeletePayloadSchema = z.object({
+  providerId: z.string().min(1),
+})
+
+/** 从提供商接口拉取可用模型（§4.1 / §4.2「获取可用模型」）。 */
+export const providerFetchModelsPayloadSchema = z.object({
+  /** 内置/自定义提供商 id，用于读取已存凭据。 */
+  providerId: z.string().optional(),
+  apiUrl: z.string().min(1),
+  apiProtocol: z.string().min(1),
+  /** 本次调用临时提供的密钥（优先于已存凭据）。 */
+  apiKey: z.string().optional(),
+  /** 覆盖端点的路径（OpenCode Zen 等）。 */
+  endpointPath: z.string().optional(),
+})
+
+/** 读取 AI 翻译通用设置（§4.5）。 */
+export const aiSettingsGetPayloadSchema = z.object({})
+
+/** 写入 AI 翻译通用设置（§4.5）。 */
+export const aiSettingsSetPayloadSchema = z.object({
+  patch: z.record(z.string(), z.unknown()),
+})
+
 /**
  * 消息类型 —— discriminated union（DESIGN §11.2）。
  */
@@ -134,6 +192,16 @@ export const messageSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('toggle:mode'), payload: toggleModePayloadSchema }),
   z.object({ type: z.literal('rule:match'), payload: ruleMatchPayloadSchema }),
+  z.object({ type: z.literal('provider:list'), payload: providerListPayloadSchema }),
+  z.object({ type: z.literal('provider:create'), payload: providerCreatePayloadSchema }),
+  z.object({ type: z.literal('provider:update'), payload: providerUpdatePayloadSchema }),
+  z.object({ type: z.literal('provider:delete'), payload: providerDeletePayloadSchema }),
+  z.object({
+    type: z.literal('provider:fetch-models'),
+    payload: providerFetchModelsPayloadSchema,
+  }),
+  z.object({ type: z.literal('ai-settings:get'), payload: aiSettingsGetPayloadSchema }),
+  z.object({ type: z.literal('ai-settings:set'), payload: aiSettingsSetPayloadSchema }),
 ])
 
 export type Message = z.infer<typeof messageSchema>

@@ -1,0 +1,44 @@
+{
+  "extensionShortName": {
+    "message": "Webpage Translator"
+  },
+  "extensionName": {
+    "message": "Webpage Translator (translator-agent)"
+  },
+  "extensionDescription": {
+    "message": "Bilingual immersive webpage translation extension"
+  },
+  "cmdToggleTranslatePage": {
+    "message": "Weboldal lefordítása/eredeti szöveg megjelenítése"
+  },
+  "cmdToggleTranslateWholePage": {
+    "message": "Teljes oldal lefordítása/eredeti szöveg megjelenítése"
+  },
+  "cmdToggleOnlyTranslation": {
+    "message": "Csak fordítás üzemmódra váltás"
+  },
+  "cmdToggleTranslateToPageEnd": {
+    "message": "Azonnali fordítás az oldal aljára/az eredeti szöveg megjelenítése"
+  },
+  "cmdToggleTranslateMainPage": {
+    "message": "Főoldal lefordítása /Eredeti szöveg megjelenítése"
+  },
+  "menuTranslatePage": {
+    "message": "Weboldal lefordítása/eredeti szöveg megjelenítése"
+  },
+  "menuTranslateMain": {
+    "message": "Főoldal lefordítása /Eredeti szöveg megjelenítése"
+  },
+  "menuTranslateToEnd": {
+    "message": "Azonnali fordítás az oldal aljára/az eredeti szöveg megjelenítése"
+  },
+  "menuToggleMode": {
+    "message": "Csak fordítás üzemmódra váltás"
+  },
+  "menuOpenOptions": {
+    "message": "Beállítások oldal megnyitása"
+  },
+  "menuCancelTranslate": {
+    "message": "Törölje"
+  }
+}

@@ -212,8 +212,131 @@ for each 采集结果对:
 
 ## 5. 报告格式
 
-`docs/COMPARISON-REPORT.md`（**每次运行重写整个文件**，只保留最后一次矩阵 ——
-旧实现每组追加一节，跑几十次后全是碎片，没法读）：
+`docs/COMPARISON-REPORT.md` **按浏览器分节**：每次运行只重写**本次浏览器**
+那一节（丢掉该浏览器的旧节、另一浏览器的节原样保留；旧实现每组追加一节，
+跑几十次后全是碎片，没法读）。节标题形如 `## <生成日期> · chrome`
+（当前为 `## 2026-11-07 · chrome`）。
+
+| 判定 | 含义 |
+|---|---|
+| ✅ | `judge()` 全指标达标 |
+| ❌ | 至少一项超阈值（日志打印未达标明细） |
+| ⚠️ | **数据不可信 / 无效，不计入达标数**：`isOriginalDegraded()`（原版侧未译块明显偏多，端点限流）或 `isBothSidesUntranslated()`（两侧都没翻 ⇒ 指标全 0 的**假达标**，F-023） |
+
+### 多次采样与覆盖度标注（2026-11-07 · 第十七轮 · F-030 落地）
+
+F-030 定案「原版译文覆盖度在 326～507 间随引擎与时段波动，单次多译/漏译
+不足以定案」，并给出方向「同组多采几次取中位数，或报告标注原版段落数」。
+改造期把**两条都落地**：
+
+```bash
+# 同组采 3 次（写入 tests/comparison/results/<browser>/runs/*.rN.json）
+npm run test:comparison -- --browser=edge --page=P4 --combo=C1 --repeat=3 --no-report
+# 比对时自动聚合：逐对比对 → 五维分别取中位数 → 按 §8.5 同一套阈值判定
+npm run test:comparison -- --browser=edge --report
+```
+
+- `--repeat=N`（1～10，默认 1）：每次都真采，第 1 次同时写主结果文件，
+  **只跑一次时产物与旧流程完全一致**；无 `runs/` 时报告单元格仍是
+  `n/total (x%)` 旧格式。
+- 报告新增两列：**「原/我段落」**（原版译文覆盖度，中位或单次实数）与
+  **「采样」**（有效次数）。多次采样时五维单元格变为
+  `x% [N 次中位数]`。
+- 无效样本（原版降级 / 两侧都没翻）**排除而非判达标**；全部无效时该行判 ⚠️。
+- ⚠️ **不降门槛、不改归一化**：`aggregateSamples()` 判定仍走
+  `judgeRates()` 取 DESIGN §8.5 阈值，措辞仍用 §8.3 `normalize()`。
+  实现见 `tests/comparison/compare.ts`，单测见 `compare.test.ts`
+  「F-030 覆盖度波动下的稳健判定」。
+
+### 采样会话一致性（2026-11-09 · 第三十一轮）
+
+**问题**：`runCombo()` 每次采集都把第 1 次采样写进
+`runs/<page>-<combo>.<side>.r1.json`，而 `compareCombo()` 的
+`listRunIds()` 把 `runs/` 下**所有** rN 当成同一次实验取中位数。
+改了产品实现 / 换了页面口径后重采，旧会话的 r2/r3 仍留在盘上 ⇒
+「新代码的 r1」与「上一轮代码、另一套 DOM 口径的 r2」被混算。
+实测 Edge P4-C1：r1 是 11-09 的 398/473 段（可见块 1141），
+r2/r3 是 11-07 的 421/424 段（可见块 1110），中位数把
+`漏译 0.0% / 措辞 1.0%` 拉成 `漏译 3.8% / 措辞 8.2%`。
+
+**口径**：每次**新开采集会话**前，把该组合在 `runs/` 下的旧采样
+（含 `.console.log`）整体**归档**到
+`results/<browser>/runs-archive/<时间戳>/`，再写本轮 r1..rN。
+只按编号保留 `rN ≤ repeat` 不够 —— 旧会话也可能只写过 r1。
+`KEEP_OLD_RUNS=1` 可刻意保留旧采样复现旧行为。
+
+- 纯函数与单测：`tests/comparison/run-sessions.ts` /
+  `run-sessions.test.ts`（7 条）。
+- **不改判定**：`compare.ts` 的对齐 / 归一化 / `judge()` / §8.5 阈值、
+  `--report` 读取口径一律未动；归档是**搬文件，不删数据**，可随时复核。
+- **`--snapshot` 报告分文件**：固定 DOM 回放是另一套口径，报告写到
+  `docs/COMPARISON-REPORT-SNAPSHOT.md`，不再覆盖常规矩阵报告；
+  报告头会标明该口径，**判据 / 归一化 / 阈值未变**。
+
+### 「页面差异」取证列（2026-11-07 · 第十九轮 · F-032/F-034）
+
+报告表格在**判定列之后**新增一列，格式 `页面差异段数 / 多译总段数`。
+
+- 判据：`classifyExtraByPageAsymmetry()` —— 取多译段落文本归一化后的
+  前 24 字符，在原版侧**全部可见块文本**里双向子串匹配；查不到即认为
+  对方那次页面上根本没有这个块（临时横幅、A-B 内容、动态插入区块）。
+- ⚠️ **纯取证，不参与判定**：不进 `judge()`、不改阈值、不改归一化、
+  不删行。列在判定之后，因此旧脚本按列索引读 ✅/❌ 不受影响。
+- **32 组全景（2026-11-07 现有数据）**：15/32 组非零，累计
+  **272/609 段「多译」（44.7%）** 属页面 DOM 不对称；P4 双语组最严重
+  （Chrome 双语×Bing 75/85、双语×Google 60/69）。
+- 该列非零说明 DESIGN §8.1「两侧采集之间 DOM 不变」的前提不成立，
+  **该组数字不可比**，应在采集端稳定页面后重采；
+  既不能把 ❌ 改判成 ✅，也不能据此宣布「实现质量低于原版」。
+- 单组深度诊断仍可用 `tools/diagnose-page-asymmetry.mjs`。
+
+### 取证开关（2026-11-06 · F-028 / F-030）
+
+`tests/comparison/collect.ts` / `run.ts` 支持以下环境变量，
+**默认全部关闭 / 不改变既有口径**：
+
+| 变量 | 作用 |
+|---|---|
+| `COLLECT_EXTRA_SETTLE_MS=<毫秒>` | 滚动收敛后再额外等待并重收敛一次。实测 P4-C1 原版侧 +30000ms 仍是 421 段 ⇒ 排除「提前收工」 |
+| `COLLECT_SCROLL_BOTTOM_MS=<毫秒>` | 滚到底后停留再回顶。实测 8000 让 `[data-imt-p]` 遍历标记 439→**916**，但译文数恒 421 ⇒ 视口时序假设排除（默认 0，不给每组白加 8 秒） |
+| `COLLECT_DEBUG_WRAPPERS=1` | 采集前打印 wrapper / inner / `[data-imt-p]` / 参考节点统计 —— F-030 排查记录的关键数据 |
+| `COLLECT_DEBUG_TAIL=1` | 第三十一轮新增：打印 See also / Notes / References 尾段节点的「有无 `data-imt-p`、有无 wrapper、有无 `data-imt_insert_failed_reason`、rect / display」及滚动几何，用于定案「原版尾部为什么不渲染」。纯取证，默认关 |
+| `KEEP_OLD_RUNS=1` | 刻意保留上一轮 `runs/` 采样以复现旧行为（默认关，见下节） |
+| `COLLECT_SKIP_ORIGINAL_PATCH=1` | 跳过 `fullLocalUserConfig` 配置 patch（保留清缓存 + reload）。实测原版译文 421→**459**、参考译文 10→36 ⇒ patch 是部分原因 |
+| `COLLECT_ORIGINAL_PATCH_OMIT=f1,f2` | 省略指定配置字段（同时从 storage 旧值删除），用于逐字段拆分 |
+| `COLLECT_SKIP_ORIGINAL_RELOAD=1` | 跳过 `chrome.runtime.reload()` 且不按「排除旧 target」重找 SW（否则会误报「未找到 service worker」）。实测 421→443 |
+| `CHROME_PROFILE=<目录>` | macOS 接管模式必须指向独立 profile（`resolveAttachEndpoint` / WebUI 兜底读它） |
+| `NO_SANDBOX=1` | 非接管模式注入 `--no-sandbox --disable-gpu`（macOS Agent 执行环境必需） |
+
+⚠️ **指标可信度（F-030，2026-11-07 更正）**：曾据「干净探针 507 段 vs
+采集器 421 段」断定采集环境压低了原版译文数、多译指标不可信。
+**该结论已撤回** —— 同一探针隔天原样复跑只得到 418 段，507 是深夜
+端点状态的偶发高值，采集器 421 属正常区间。真实噪声源是
+**原版译文覆盖度随引擎与时段波动**：两阶段预置 profile 实测同一时段
+google **326** / bing **396** / 内置默认 **418～421**（跨时段最高 507）。
+报告头部由生成模板自动带上这条提示；**多译 / 漏译指标应结合多次重采
+一致性判断**，落点 / 回声 / 措辞按配对段落计算、不受波动影响。
+无需重采矩阵，也无需改采集架构。详见 `docs/ALIGNMENT-ORIGINAL.md` F-030。
+
+⚠️ **验证 `dist/` 改动是否生效，不要用接管实例**：Chrome 对人工加载的
+unpacked 扩展有 content script 缓存，#dev-reload-button 与重启浏览器都
+不一定读到新代码（上一轮 F-024 因此被误判成「改动无效」）。
+用 `tools/verify-f024.mjs` 起**全新进程**只装 `dist/`，或直接用
+`--browser=edge` 非接管模式（每次 launch 都是新进程）。
+
+### 采集质量门（2026-11-06 · F-022 / F-025）
+
+`runCombo()` 采 **ours** 时与本轮刚采的 `original` 结果比较：
+
+- 译文段落数 < 原版 **95%** ⇒ 自动重采（最多 2 次）；
+  （实测 P2-C1：113/196 是偶发限流，186/196 = 94.9% 仍报漏译 5.6%）
+- 仅译文模式下，我们侧「仍是英文的可见块」 > 原版 + max(5, 3%) ⇒ 自动重采；
+  （译文写回原文时段落数不敏感，F-025 的 P4-C4 靠这条从落点 70.1% 救回 0）
+
+只作用于 `tests/comparison/run.ts`，**不改翻译行为**。原版侧降级只标 ⚠️、
+不自动重采 —— 偶发限流不能当成实现缺陷去「修」。
+
+报告示例（当前实际格式）：
 
 ```markdown
 ## 2026-10-25 · Edge 155.0.4283.62
@@ -283,15 +406,20 @@ wrapper / inner / 块级容器类名、行内块级形态、译文文本。
 
 ## 7. 性能测量
 
-见 DESIGN §9。测量脚本 `tests/e2e/performance.spec.ts`。
+见 DESIGN §9。测量脚本 `tests/e2e/performance.spec.ts`（**第十七轮补齐，此前不存在**），
+命令 `npm run test:performance`，报告 `docs/PERFORMANCE-REPORT.md`。
 
-| 场景 | 夹具 | 门槛 |
-|---|---|---|
-| 小页面首屏（≤ 50 段） | `fixtures/article.html` | ≤ 3 s |
-| 大页面首屏（1000 段） | `fixtures/large.html`（脚本生成） | ≤ 30 s |
-| 滚动翻译延迟 | `fixtures/large.html` | ≤ 500 ms |
+| 场景 | 夹具 | 门槛 | 实测中位数（2026-11-07） |
+|---|---|---|---|
+| 小页面整页（50 段） | `fixtures/perf-50.html` | ≤ 3 s | **214 ms** ✅ |
+| 大页面整页（1000 段） | `fixtures/perf-1000.html` | ≤ 30 s | **322 ms** ✅ |
+| 滚动翻译延迟 | `fixtures/perf-1000.html` | ≤ 500 ms | **259 ms** ✅ |
 
-**测量环境**：Edge 155.0.4283.62 + `xvfb-run`，冷启动，每项 3 次取中位数。
+**测量环境**：Edge + macOS 无头，冷启动，每项 3 次取中位数。
+**口径**：翻译请求在 background SW 内被离线 mock 替换（固定假译文，
+条数与请求一致），不含外网延迟；起点 `navigationStart`；1000 段用
+`toPageEnd` 整页译完，比 §9 的「首屏」更严格。脚本同时断言 D-027
+loading 指示器「出现过且结束归零」。
 
 ---
 
@@ -307,12 +435,61 @@ npm run test:comparison:fixtures
 # 3. 跑真实网址对比（需外网 + 原插件已加载）
 npm run test:comparison -- --browser=edge
 
-# 4. 生成报告
+# 3b.（可选，F-030）覆盖度波动大的组多采几次取中位数
+npm run test:comparison -- --browser=edge --page=P4 --combo=C1 --repeat=3 --no-report
+
+# 4. 生成报告（自动聚合 runs/ 里的多次采样）
 npm run test:comparison -- --report
+
+# 3c.（可选）页面稳定化：两侧加载同一份 DOM 快照后再比
+NO_SANDBOX=1 node tools/capture-page-snapshot.mjs --page=P4
+FORCE=1 NO_SANDBOX=1 npm run test:comparison -- \
+  --snapshot --browser=edge --page=P4 --combo=C1 --no-report
 ```
 
 **CI 策略**：夹具页断言进 CI（离线可跑）；真实网址对比**手动触发**
 （依赖外网与原插件安装状态），结果写入 `docs/COMPARISON-REPORT.md`。
+
+### 页面稳定化模式 `--snapshot`（2026-11-08 · 第二十三轮）
+
+§2 选页时实测「3 会话 Jaccard 100%」只代表**当时**稳定；站点后来上线
+动态横幅 / cookie 弹窗后，两侧相隔几十分钟采集就会 DOM 不对称
+（F-032：P4 的维基募捐横幅 44 段；本轮 P4-C1 重采 91 段多译里
+**58 段**被判页面差异）。此时五维指标不再反映插件实现差异。
+
+`--snapshot` 只固定「页面」，**不动比较器、归一化或任何阈值**：
+
+| 环节 | 做法 |
+|---|---|
+| 快照 | `tools/capture-page-snapshot.mjs` 用**无插件**浏览器加载页面、等稳定、滚动触发懒加载，存 `documentElement.outerHTML`（剥离 `<script>`，避免回放时二次插入内容） |
+| 回放 | `collect.ts` 用 CDP `Fetch` **只替换主文档响应**；URL / hostname 不变 ⇒ 801 条站点规则照常按域名匹配；其余请求全部放行（快照已剥离 `<script>`，页面不会二次插内容；扩展注入的 content script 必须能加载，切勿 abort Script） |
+| 重载 | 按 URL 判定主文档，**每次导航（含原版分支 `page.reload()`）都返回快照**，否则 reload 会绕回真实网络 |
+| 隔离 | 结果写到 `tests/comparison/results/snapshot/<browser>/`，**不覆盖常规矩阵结果**；`--snapshot` 默认关闭、须配 `--page=` |
+
+> 仍需真联网翻译引擎，故 F-030（引擎覆盖度波动）与 F-035（引擎返回空白）
+> 依旧存在 —— 快照消除的是**页面侧**噪声，不是全部噪声。
+
+**首轮验证（Edge · P4 · C1）**：可见块 1143 / 1141（对称）、**漏译 7.6% → 0.0%**、
+落点 0% / 回声 0%、多译 15.9%、措辞 14.8%；同口径重采我方侧数字逐项一致。
+独立探针按**源文本**回查 75 段多译：**75/75 在两侧页面可见文本里都能找到**
+⇒ 页面确实对称，报告里「页面 DOM 不对称 33/75」是取证列误标
+（`classifyExtraByPageAsymmetry()` 用 `translation || source` 拿中文译文
+去原版英文页面找，原版没翻的段落自然找不到）。该列不参与判定，
+按约束未改比较器/归一化，只在快照模式下修正了提示文案。
+75 段逐条导出全是 See also / Notes / References / 正文引文，
+即原版覆盖度不足、我方翻得更全 —— **无我方质量低于原版的证据**。
+
+**第二组佐证（P1 · C1）**：可见块 186/186、可见文本集合 182/182 完全一致；
+漏译 1.9% / 多译 8.7% / 落点 0% / 回声 0% / **措辞 9.5%（达标）**，
+与常规模式**逐项相同** ⇒ 快照工具零偏差。15 段多译是脚注标记、
+页脚导航、主题切换、版权（原版未覆盖），3 段漏译全是 `<option>简体中文`
+回声式译文。详见 `CHANGELOG.md` 第二十三轮。
+
+**快照覆盖范围（2026-11-08 · 第二十五轮）**：初始只有 P1 / P4 两份固定 DOM，
+本轮补齐 P2 / P3（`tools/capture-page-snapshot.mjs --page=P2|P3`），四页均已
+剥离 `<script>`、单 `<body>`、带 doctype；**未重生成 P1 / P4 基准**，避免破坏
+既有采集结果的可比性。⇒ `--snapshot` 现已可覆盖 P1–P4 全部页面，但**全量
+32 组稳定化重采尚未跑完**，`docs/COMPARISON-REPORT.md` 仍是远端口径。
 
 ---
 
@@ -325,7 +502,7 @@ npm run test:comparison -- --report
 | 执行入口 `tests/comparison/run.ts` | ✅ 已实现（`npm run test:comparison`） |
 | 夹具页 `tests/comparison/fixtures/` | ✅ `article.html` / `edge-cases.html` / `rich.html` 已有；黄金样本 `expected.json` 已从原插件实采；断言见 `tests/comparison/fixtures.test.ts`（`npm run test:comparison:fixtures`，9 条全绿） |
 | 报告生成 | ✅ 已实现（**重写** `docs/COMPARISON-REPORT.md`，每个浏览器只留最后一次矩阵） |
-| 16 组 × 2 浏览器实采 | 🟡 **Chrome 侧**：Bing 组 8 组已采（2026-11-02，采集器修正后）；**Google 组 8 组因原版侧 Google 端点被限流待重采**。Edge 侧 16 组已采但**数据不可信**（见 §9 下方「Edge 侧数据为什么不可信」） |
+| 16 组 × 2 浏览器实采 | ✅ **双浏览器同轮**：Chrome 16 组 **5 组达标** + Edge 16 组 **5 组达标**（Edge 全量 2h20m 零失败，后又重采 P1 四组 + P2/P3/P4 C1 回归抽查）；报告现为 `2026-11-07 · chrome/edge` 两节，两侧达标组有 4 组重合 ⇒ 稳定差异。详见 `docs/COMPARISON-REPORT.md` 与 `docs/HANDOFF.md` §0。历史上的「Edge 数据不可信 / Google 组待重采」已作废，§9 下方那节只作存档 |
 
 > **读数提醒**：原版运行时用的是**服务端下发的站点规则**，本项目用的是
 > **内置规则**（ALIGNMENT-ORIGINAL §2.1 E-002）。页头页脚密集的页面上，

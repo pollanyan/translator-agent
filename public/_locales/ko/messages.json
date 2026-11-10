@@ -1,0 +1,44 @@
+{
+  "extensionShortName": {
+    "message": "Webpage Translator"
+  },
+  "extensionName": {
+    "message": "Webpage Translator (translator-agent)"
+  },
+  "extensionDescription": {
+    "message": "Bilingual immersive webpage translation extension"
+  },
+  "cmdToggleTranslatePage": {
+    "message": "웹 페이지 번역하기/원문 표시하기"
+  },
+  "cmdToggleTranslateWholePage": {
+    "message": "페이지 전체 영역 번역 / 원문 보기"
+  },
+  "cmdToggleOnlyTranslation": {
+    "message": "이중 언어 전환/번역문만 보기"
+  },
+  "cmdToggleTranslateToPageEnd": {
+    "message": "페이지 하단까지 즉시 번역 / 원문 보기"
+  },
+  "cmdToggleTranslateMainPage": {
+    "message": "페이지 주요 영역 번역 / 원문 보기"
+  },
+  "menuTranslatePage": {
+    "message": "웹 페이지 번역하기/원문 표시하기"
+  },
+  "menuTranslateMain": {
+    "message": "페이지 주요 영역 번역 / 원문 보기"
+  },
+  "menuTranslateToEnd": {
+    "message": "페이지 하단까지 즉시 번역 / 원문 보기"
+  },
+  "menuToggleMode": {
+    "message": "이중 언어 전환/번역문만 보기"
+  },
+  "menuOpenOptions": {
+    "message": "설정 페이지 열기"
+  },
+  "menuCancelTranslate": {
+    "message": "취소"
+  }
+}

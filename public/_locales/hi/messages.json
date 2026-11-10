@@ -1,0 +1,44 @@
+{
+  "extensionShortName": {
+    "message": "Webpage Translator"
+  },
+  "extensionName": {
+    "message": "Webpage Translator (translator-agent)"
+  },
+  "extensionDescription": {
+    "message": "Bilingual immersive webpage translation extension"
+  },
+  "cmdToggleTranslatePage": {
+    "message": "वेब पेज अनुवाद करें/मूल पाठ दिखाएं"
+  },
+  "cmdToggleTranslateWholePage": {
+    "message": "पृष्ठ के सभी क्षेत्रों का अनुवाद करें/मूल पाठ प्रदर्शित करें"
+  },
+  "cmdToggleOnlyTranslation": {
+    "message": "द्विभाषी/केवल अनुवाद मोड पर स्विच करें"
+  },
+  "cmdToggleTranslateToPageEnd": {
+    "message": "तुरंत पृष्ठ के नीचे अनुवाद करें/मूल पाठ दिखाएं"
+  },
+  "cmdToggleTranslateMainPage": {
+    "message": "पृष्ठ के मुख्य क्षेत्र का अनुवाद करें/मूल पाठ प्रदर्शित करें"
+  },
+  "menuTranslatePage": {
+    "message": "वेब पेज अनुवाद करें/मूल पाठ दिखाएं"
+  },
+  "menuTranslateMain": {
+    "message": "पृष्ठ के मुख्य क्षेत्र का अनुवाद करें/मूल पाठ प्रदर्शित करें"
+  },
+  "menuTranslateToEnd": {
+    "message": "तुरंत पृष्ठ के नीचे अनुवाद करें/मूल पाठ दिखाएं"
+  },
+  "menuToggleMode": {
+    "message": "द्विभाषी/केवल अनुवाद मोड पर स्विच करें"
+  },
+  "menuOpenOptions": {
+    "message": "सेटिंग पृष्ठ खोलें"
+  },
+  "menuCancelTranslate": {
+    "message": "रद्द करना"
+  }
+}

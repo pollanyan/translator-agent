@@ -20,7 +20,7 @@
  *   （`buildRichHtml`）—— 原版在服务 `enableRichTranslate` 为真时走这条。
  */
 
-import { stripDisallowedAttributes } from './html-sanitize.ts'
+import { sanitizeRichHtml, stripDisallowedAttributes } from './html-sanitize.ts'
 import type { ParagraphPart } from './scanner.ts'
 
 /** 占位符变量：被保留、不该被翻译的元素。 */
@@ -183,10 +183,14 @@ export function buildRichText(options: {
 
 /** 标签表：Fre 序号 → 原标签（译后把属性还回去）。 */
 export interface RichTag {
-  /** 标签名（小写）。 */
+  /** 标签名（小写）。折叠记录在 richTag 形态下是 richTag 名。 */
   tag: string
-  /** 净化后的属性串（原样写回，如 `href="…"`）。 */
-  attributes: string
+  /** 净化后的属性串（原样写回，如 `href="…"`）。折叠记录不含此项。 */
+  attributes?: string
+  /** 原版 `Ure()` 折叠记录：被折叠的嵌套 HTML（译后递归还原）。 */
+  content?: string
+  /** 折叠记录的 id（= 数组下标）。 */
+  id?: number
 }
 
 /** HTML 形态的构造选项。 */
@@ -197,6 +201,12 @@ export interface RichHtmlOptions {
   container: Element
   /** 服务的 `placeholderDelimiters`。 */
   delimiters: string[]
+  /**
+   * 原版 `Ore(e,t,n,r,i)` 的 `r`：容器内命中这些选择器时，
+   * **整段退回纯文本形态**（`Ore` 返回空串）。默认含 `ruby`、
+   * `relin-hc`、`x-p` 等批注/高亮元素。
+   */
+  ignoreRichSelectors?: string[]
   /** 服务的 `richTag`（如 Bing 的 `c` → `<c0>` 形态）。 */
   richTag?: string
   /** 服务的 `richIdName`（如 DeepL 的 `data-dl-uid`）。 */
@@ -211,6 +221,10 @@ export interface RichHtmlOptions {
    * （代码在 HTML 形态里保持内联，不变成 token）。
    */
   smallCodeLength?: number
+  /** 原版 `t1()` @2251236：整段请求体是否走 DOMPurify 净化（默认 true）。 */
+  purifyRichHtml?: boolean
+  /** 原版 `ADD_TAGS`：净化时额外允许的自定义标签（16 项）。 */
+  domPurifyAddTags?: readonly string[]
 }
 
 /** HTML 形态的构造结果。 */
@@ -296,7 +310,7 @@ function directChildOf(container: Element, node: Node): Node {
  * - 元素：净化后的 `outerHTML`（空白折叠、注释删除）；
  * - 文本节点：折叠空白后的纯文本（`<` / `>` 转义）。
  */
-function vre(node: Node): string {
+function vre(node: Node, addTags: readonly string[] = []): string {
   if (node.nodeType === 1) {
     const element = node as Element
     const text = innerTextOf(element)
@@ -306,6 +320,12 @@ function vre(node: Node): string {
     }
     const clone = element.cloneNode(true) as Element
     stripDisallowedAttributes(clone)
+    // 原版 `Vre(n, ADD_TAGS)` 的 ADD_TAGS 语义：标签级净化统一由
+    // `t1()` 的整段 `sanitizeRichHtml(body, addTags)` 负责（可受
+    // `purifyRichHtml` 开关控制）。`vre` 只做属性级清理，保留 addTags
+    // 参数供 `buildBlockHtml` 透传，保证 domPurifyAddTags 里的自定义
+    // 标签不会在逐元素阶段被当作非法标签处理。
+    void addTags
     let html = clone.outerHTML
     if (text.includes('\n')) {
       // 原版：元素内含换行时，删掉标签之间的换行（而不是整体折叠空白）
@@ -331,11 +351,24 @@ function vre(node: Node): string {
  * 原版 entry.js:17903：文本节点的内容与**父元素**完全相同时，
  * 用父元素代替该文本节点（父元素因此能带上自己的标签）。
  */
-function buildFlatNodes(parts: ParagraphPart[]): FlatNode[] {
+function buildFlatNodes(parts: ParagraphPart[], smallCodeLength = 0): FlatNode[] {
   const flat: FlatNode[] = []
   for (const part of parts) {
     if (part.type === 'element') {
-      flat.push({ node: part.element, variable: true })
+      const element = part.element
+      // 原版 `t1()`（entry.js:18000）：短 CODE 在 HTML 形态里**保持内联**，
+      // 既不替换成 token，也**不占用变量编号**（`Rce()` 的 u 只数真变量）。
+      // 此前我们只在 `buildRichHtml` 的替换循环里 `continue`，但
+      // `variables.push` 与 `buildTextEntries` 的 variableCount 已经把它算进去了
+      // ⇒ 后续变量编号整体 +1。双侧离线抓包实证：
+      //   原版 `<c0>code</c0> ... <b0></b0>`，我们 `<c0>code</c0> ... <b1></b1>`。
+      // 只在 HTML 形态下传 smallCodeLength；文本形态（buildRichText）保持原行为，
+      // 因为原版 `t1()` 的 `f` 拼接里短 CODE 仍算 variable。
+      const shortCode =
+        smallCodeLength > 0 &&
+        element.nodeName === 'CODE' &&
+        (element.textContent ?? '').length < smallCodeLength
+      flat.push({ node: element, variable: !shortCode })
       continue
     }
     const text = part.node
@@ -429,14 +462,32 @@ function siblingText(node: Node | null): string | null {
 }
 
 /**
- * 按「块」拼出段落的 HTML（原版 `Ore()`，mK_2.js:18583）。
+ * 按「块」拼出段落的 HTML（原版 `Ore()`，content_main.js @1657923）。
+ *
+ * ⚠️ **入参必须是「上提」之前的原始节点数组**（原版 `t1()` 的
+ * `o = t.original || t`，见 @2251236）：
+ * ```js
+ * let o = t.original || t,
+ *     a = Ore(i, e, o, ...);            // ← o：未上提
+ * for (let f = 0; f < o.length; f++) {
+ *   let h = o[f], b = h.parentNode, v = h.textContent || "", x = b?.textContent || "";
+ *   if (h.nodeType === Node.TEXT_NODE && b && v === x && (h = b), c) ...  // ← 上提
+ * ```
+ * 上提只作用于随后构造 `g`（文本形态）的循环，**不作用于 `Ore()`**。
+ *
+ * 为什么这条边界必须严格：隐藏的 `<a class="headerlink">¶</a>` 的
+ * `innerText === ""`。用原始节点时，`¶` 是文本节点 ⇒ `l = "¶"`、
+ * `p(s) = nodeText(<a>) = ""` ⇒ `m(p(s)) !== m(l)` ⇒ `a += l` 发**纯文本 `¶`**
+ * （与双侧抓包一致）。若误用上提后的节点，`¶` 变成 `<a>` 元素 ⇒
+ * `l` 与 `p(s)` **同源都是 `""`** ⇒ 误判相等 ⇒ `a += Vre(<a>)` 发 `<a>¶</a>`
+ * ⇒ 编号成 `<c1>¶</c1>` ⇒ 译后还原回隐藏锚点，可见译文丢 `¶`（D-021）。
  *
  * 规则（原版 `f()`）：
- * - 块 = 容器下的直接子节点；
- * - 块的**全部文本**与本段落在该块里的文本一致 → 用块的 HTML；
- * - 否则 → 用纯文本。
+ * - 块 = 容器下的直接子节点（`rFe`）；
+ * - `m(p(s)) == m(l)`（去空白后块的 innerText 与组内累计文本相等）→ 发块的 HTML；
+ * - 否则 → 发累计的纯文本 `l`。
  */
-function buildBlockHtml(flat: FlatNode[], container: Element): string {
+function buildBlockHtml(nodes: Node[], container: Element, addTags: readonly string[] = []): string {
   let html = ''
   let total = ''
   let currentBlock: Node | null = null
@@ -453,15 +504,15 @@ function buildBlockHtml(flat: FlatNode[], container: Element): string {
         html += text
         return
       }
-      html += vre(block)
+      html += vre(block, addTags)
       return
     }
     html += text
   }
 
-  for (const item of flat) {
-    const block = directChildOf(container, item.node)
-    const value = nodeText(item.node)
+  for (const node of nodes) {
+    const block = directChildOf(container, node)
+    const value = nodeText(node)
     total += value
     if (currentBlock && block !== currentBlock) {
       flush(currentBlock, accumulated)
@@ -509,12 +560,45 @@ export function buildRichHtml(options: RichHtmlOptions): RichHtml {
   // 容器是 body/html 时，HTML 会变成整页 —— 不可用，退回文本形态
   const tag = container.tagName?.toUpperCase()
   if (tag === 'BODY' || tag === 'HTML') return { html: '', variables, tags: [] }
+  // 原版 `Ore()` 开头：`for(let h of r||[]) if(t?.querySelector(h)) return ""`
+  // —— 容器里有 ignoreRichSelectors 命中的后代就整段退回纯文本。
+  for (const selector of options.ignoreRichSelectors ?? []) {
+    try {
+      if (container.querySelector(selector)) return { html: '', variables, tags: [] }
+    } catch {
+      // 非法选择器忽略
+    }
+  }
+  // 原版 `nFe(e,t)` @1661825：最后一个节点是文本、其父元素恰有一个
+  // 紧邻的兄弟元素且被容器包含 → 整段退回纯文本。
+  const lastPart = parts[parts.length - 1]
+  // 用数字常量 3（TEXT_NODE）：单测的 jsdom 环境不挂全局 `Node`，
+  // 与本项目其余扫描代码（scanner.ts）保持同一口径。
+  if (lastPart?.type === 'text' && lastPart.node.nodeType === 3) {
+    const parent = lastPart.node.parentElement
+    const next = parent?.nextElementSibling ?? null
+    if (next && !next.nextElementSibling && container.contains(next)) {
+      return { html: '', variables, tags: [] }
+    }
+  }
 
-  const flat = buildFlatNodes(parts)
+  const smallCodeLength = options.smallCodeLength ?? 30
+  const addTags = options.domPurifyAddTags ?? []
+  // `flat` = 上提后的扁节点，只供文本形态（`buildTextEntries`）与 `Bre` 使用；
+  // 原版 `t1()` 里上提 `(h=b)` 就只发生在构造 `g` 的循环内。
+  const flat = buildFlatNodes(parts, smallCodeLength)
   const entries = buildTextEntries(flat, delimiters)
 
-  // 原版 `Ore`：按块拼 HTML
-  let body = buildBlockHtml(flat, container)
+  // 原版 `Ore(i, e, o, ...)` 的 `o = t.original || t`：**上提之前**的原始节点。
+  // 对普通元素（innerText === textContent）两者等价 ⇒ 既有请求体零回归；
+  // 对隐藏元素（innerText === ""）才能走出与原版一致的「发纯文本」分支
+  // （D-021 标题 headerlink 的 `¶`，见 buildBlockHtml 注释）。
+  const originalNodes: Node[] = parts.map((part) =>
+    part.type === 'element' ? part.element : part.node,
+  )
+
+  // 原版 `Ore`：按块拼 HTML（Vre 逐元素净化带 ADD_TAGS）
+  let body = buildBlockHtml(originalNodes, container, addTags)
 
   // 原版 `Bre`：「保留原文」的元素 → token（token 带前后空格）
   //
@@ -524,22 +608,26 @@ export function buildRichHtml(options: RichHtmlOptions): RichHtml {
   // 抓包实证（github 的 README）：原版发
   // `Install <code>Node.js</code>, then run:`（代码内联），
   // 我们此前发 `Install {0}, then run:`（代码变成了 token）→ 请求体不一致。
-  const smallCodeLength = options.smallCodeLength ?? 30
   for (let index = 0; index < flat.length; index += 1) {
     const item = flat[index]
     if (!item.variable) continue
     const element = item.node as Element
     variables.push({ id: variables.length, html: element.outerHTML })
-    if (
-      element.nodeName === 'CODE' &&
-      smallCodeLength > 0 &&
-      (element.textContent ?? '').length < smallCodeLength
-    ) {
-      continue
-    }
-    const original = vre(element)
+    const original = vre(element, addTags)
     if (!original) continue
     body = body.replace(original, () => entries[index].text)
+  }
+
+  // 原版 `t1()` @2253146：`n.purifyRichHtml && (p = Jt.sanitize(p, {ADD_TAGS}))`
+  // —— 整段净化在 Bre（变量→token）之后、Fre（编号）之前。
+  // ⚠️ 此时 `<b0></b0>`（delimiters[2] 形态的 token）/ `<c0>`（richTag 形态）
+  // 已在 HTML 里，DOMPurify 会把它们当未知空标签解包删除 ⇒ 变量占位丢失。
+  // 方案 c：把这两个前缀交给净化做显式豁免，占位标签完整存活。
+  if (options.purifyRichHtml !== false) {
+    const preserveTagPrefixes = [delimiters[2], options.richTag]
+      .filter((value): value is string => typeof value === 'string' && value.length > 0)
+      .map((value) => value.toLowerCase())
+    body = sanitizeRichHtml(body, addTags, preserveTagPrefixes)
   }
 
   // 原版 `Fre`：标签 → `<序号>`（记下标签与属性）
@@ -587,7 +675,75 @@ export function buildRichHtml(options: RichHtmlOptions): RichHtml {
     },
   )
 
-  return { html: restored, variables, tags }
+  // 原版 `Ure()` @1659214 第二段：再次扫描只为「收集」成对标签。
+  //
+  // 栈 s（unshift 压栈 / shift 弹栈）+ 数组 l 记录 {tag,begin,end,times}：
+  // - 紧邻空对（b.end == 闭合标签起点）→ l.push(b)（times 仍 0）；
+  // - 内容恰好是 l 里最后一个已记录对、中间无文本 → b.times++，
+  //   且 l[last] = b（层层紧邻的纯嵌套「升级」为外层记录）。
+  // `<c0>` / `<a id=0>` 这类占位标签本身也会进栈（原版行为，照抄）。
+  interface PairInfo {
+    tag: string
+    begin: number
+    end: number
+    times: number
+  }
+  const pairStack: PairInfo[] = []
+  const pairs: PairInfo[] = []
+  restored.replace(
+    /<\/?([a-zA-Z0-9-]+)\s*([^<]*?)>/g,
+    (match, name: string, _attributes: string, offset: number, whole: string) => {
+      const isClosing = whole[offset + 1] === '/'
+      if (!isClosing) {
+        pairStack.unshift({
+          tag: name,
+          begin: offset,
+          end: offset + match.length,
+          times: 0,
+        })
+        return match
+      }
+      const b = pairStack[0]
+      const y = pairStack[1]
+      const v = pairs[pairs.length - 1]
+      if (b && b.tag === name) {
+        if (b.end === offset) {
+          // 紧邻空对
+          b.end = offset + match.length
+          pairs.push(b)
+        } else if (v && b.end === v.begin && v.end === offset) {
+          // 内容恰好是 v 这一个已记录对
+          b.end = offset + match.length
+          b.times += 1
+          pairs[pairs.length - 1] = b
+        }
+        pairStack.shift()
+      } else if (y && y.tag === name && b && y.end === b.begin && y.end === offset) {
+        y.end = offset + match.length
+        pairs.push(y)
+        pairStack.shift()
+        pairStack.shift()
+      }
+      return match
+    },
+  )
+
+  // 原版 `Ure()` 第三段：折叠。`let c = u.slice()` 是**折叠前一次性快照**，
+  // 所有切片基于它；u 逐次 replace 只换第一处。
+  const snapshot = restored.slice()
+  let html = restored
+  for (const pair of pairs) {
+    if (!pair.times) continue
+    const content = snapshot.slice(pair.begin, pair.end)
+    const id = tags.length
+    tags.push({ tag: options.richTag ?? pair.tag, content, id })
+    const placeholder = options.richTag
+      ? `<${options.richTag}${id}></${options.richTag}${id}>`
+      : `<${pair.tag} ${options.richIdName ?? 'id'}=${id}></${pair.tag}>`
+    html = html.replace(content, () => placeholder)
+  }
+
+  return { html, variables, tags }
 }
 
 /**
@@ -609,15 +765,33 @@ export function restoreRichTags(
 /** `<tag id=N>` → `<tag 原来的属性>`（原版 `Hre()`）。 */
 function restoreById(html: string, tags: RichTag[], idName: string): string {
   // 固定正则（不用动态正则：semgrep detect-non-literal-regexp）
-  return html.replace(
+  const restored = html.replace(
     /<\s*([a-zA-Z0-9-]+)\s*([a-zA-Z0-9-]+)=["']?(\d+)["']?\s*>/g,
     (match, _tag: string, attribute: string, id: string) => {
       if (attribute.toLowerCase() !== idName.toLowerCase()) return match
       const record = tags[Number(id)]
       if (!record) return match
+      if (record.content) {
+        // 原版 `Hre()` @1660707：折叠记录去尾闭合标签后**递归**还原；
+        // 译文里原有的 `</tag>` 保留在递归结果之后。
+        const inner = record.content.slice(
+          0,
+          record.content.length - `</${record.tag}>`.length,
+        )
+        return restoreById(inner, tags, idName)
+      }
       return record.attributes ? `<${record.tag} ${record.attributes}>` : `<${record.tag}>`
     },
   )
+  // 原版 `Hre()` @1660707 尾部有两条**引擎译文修复**（我们此前漏了）：
+  //   .replace(/<\s*一个\s*id/ig, "<a id")
+  //   .replace(/<\s+(\/?[a-zA-Z0-9-]+)\s?>/, "<$1>")
+  // Google 翻译会把 `<a id=0>` 里的 `a` 误译成「一个」、或在 `<` 后插空格，
+  // 导致标签匹配不上 ⇒ 变量/链接整体丢失（P1 标题的 `¶` 即此类）。
+  // 第二条不带 g：与原版一致，只修第一处。
+  return restored
+    .replace(/<\s*一个\s*id/gi, '<a id')
+    .replace(/<\s+(\/?[a-zA-Z0-9-]+)\s?>/, '<$1>')
 }
 
 /** `<c0>` → `<tag 原来的属性>`（原版 `zre()`）。 */
@@ -629,16 +803,148 @@ function restoreByRichTag(html: string, tags: RichTag[], richTag: string): strin
     const record = tags[Number(id)]
     if (!record) return match
     const isClosing = match.startsWith('</')
+    if (record.content) {
+      // 原版 `zre()` @1660423：`<cM>` 有 content → 递归还原；
+      // `</cM>` 有 content → 返回空串（开始标签已展开整段内容）。
+      if (isClosing) return ''
+      return restoreByRichTag(record.content, tags, richTag)
+    }
     if (isClosing) return `</${record.tag}>`
     return record.attributes ? `<${record.tag} ${record.attributes}>` : `<${record.tag}>`
   })
 }
 
 /**
- * 把译文里的 token 还原成原元素（原版 `jre`）。
+ * 原版 `I9()` @2253641 的译前转义。
+ *
+ * 原文（v1.34.4 content_main.js）：
+ * ```js
+ * let a = Object.keys(e.richVariables).length>0 || Object.keys(e.variables).length>0;
+ * !t.rule.encodeHtmlTag && !o && !a &&
+ *   (e.targetText = e.targetText.replace(/</g,"&lt;").replace(/>/g,"&gt;"));
+ * e.targetText = Jt.sanitize(Wre(e.targetText), {ADD_TAGS:t.rule.domPurifyAddTags});
+ * ```
+ * 其中 `o` 由 `enableRenderHtmlTag` 等组合判定（出厂 false）。
+ *
+ * **为什么必须做**：纯文本形态的段落走 `template.innerHTML = html`，译文里
+ * 若含 `<`（数学符号 `a < b`、代码片段、比较运算符），浏览器会把它当成
+ * 标签起始并吞掉后续内容 ⇒ 可观察的译文缺失/错乱。原版先转义再插入。
+ * 富文本段落（有变量/标签）**不能**转义，否则请求体里的编号标签会被破坏；
+ * 也不能做 `Jt.sanitize`（会删占位标签），见下方「方案 b」说明。
+ */
+/**
+ * 原版 `Wre()` @1663189：把引擎误译的
+ * `<code|代码|CODE 属性="值">内容</code>` 规范化成
+ * `<code 属性="值">内容</code>`（属性名/值小写化；`<?` 允许前导 `<` 被吞）。
+ */
+function normalizeCodeTag(text: string): string {
+  return text.replace(
+    /<?\s*(code|代码|CODE)\s*([a-zA-Z-]+)\s*=\s*["']?([a-zA-Z0-9]+)['"]?>(.*?)<\s*\/(code|代码|CODE)>?/g,
+    (_match, _tag: string, name: string, value: string, content: string) =>
+      `<code ${name.toLowerCase()}="${value.toLowerCase()}">${content}</code>`,
+  )
+}
+
+export function escapePlainTranslation(
+  text: string,
+  options: {
+    encodeHtmlTag?: boolean
+    enableRenderHtmlTag?: boolean
+    hasRichContent: boolean
+    /** 原版 `I9()` 的 `ADD_TAGS`（`rule.domPurifyAddTags`）。 */
+    domPurifyAddTags?: readonly string[]
+  },
+): string {
+  // 原版 `I9()` @2253641：
+  //   !encodeHtmlTag && !o && !a && (targetText = 转义 < >)
+  //   targetText = Jt.sanitize(Wre(targetText), {ADD_TAGS})
+  // `a` = 有变量/标签（hasRichContent），`o` = enableRenderHtmlTag 组合。
+  //
+  // ⚠️ **本项目接线保护（方案 b）**：富文本分支的译文里含 `<cN>` /
+  // `<a id=N>` 编号占位标签，DOMPurify 会把它们当未知空标签**解包删除**
+  // ⇒ `restoreRichTags` 收不到占位 ⇒ 行内标签永久丢失（端到端实证：
+  // `Hello <c0>x</c0> world` 会退化成 `Hello x world`）。
+  // 因此只有「确实执行了 < > 转义」的纯文本分支才调用 sanitizeRichHtml；
+  // 富文本 / 开启渲染分支**只做 Wre 规范化，绝不净化、绝不转义**，
+  // 把占位标签完整交给 `restoreRichTags`（纯文本分支没有占位标签，
+  // 净化在那里才安全且必要）。
+  if (options.encodeHtmlTag || options.enableRenderHtmlTag || options.hasRichContent) {
+    return normalizeCodeTag(text)
+  }
+  const escaped = text.replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  return sanitizeRichHtml(normalizeCodeTag(escaped), options.domPurifyAddTags ?? [])
+}
+
+/**
+ * 找出某编号 token 在译文里的全部出现（分隔符形态 / 标签形态）。
+ *
+ * 标签形态要按 `<b0>…</b0>` **整对**取（原版 `WGe()` 的
+ * `new RegExp("<t(\\d+)>(.*?)</t\\d+>","g")`），中间允许引擎塞内容。
+ */
+function findPlaceholderMatches(
+  text: string,
+  delimiters: string[],
+  id: number,
+): { start: number; matched: string }[] {
+  const needle = String(id)
+  const matches: { start: number; matched: string }[] = []
+  if (delimiters[2]) {
+    const tag = delimiters[2]
+    const open = `<${tag}${needle}>`
+    const close = `</${tag}${needle}>`
+    let from = 0
+    for (;;) {
+      const start = text.indexOf(open, from)
+      if (start < 0) break
+      const end = text.indexOf(close, start + open.length)
+      if (end < 0) break
+      const matched = text.slice(start, end + close.length)
+      matches.push({ start, matched })
+      from = end + close.length
+    }
+    return matches
+  }
+  const token = `${delimiters[0] ?? ''}${needle}${delimiters[1] ?? ''}`
+  let from = 0
+  for (;;) {
+    const start = text.indexOf(token, from)
+    if (start < 0) break
+    matches.push({ start, matched: token })
+    from = start + token.length
+  }
+  return matches
+}
+
+/**
+ * 把译文里的 token 还原成原元素（原版 `I9()` → `Lce()` / `WGe()`）。
+ *
+ * ⚠️ **关键行为（第三十轮走读补齐）**：原版还原变量时**不是纯替换**，
+ * 而是无条件给还原出来的元素 HTML **两侧补空格**：
+ *
+ * ```js
+ * // Lce() @2247950（分隔符形态 `{0}` / `@0#`）
+ * let C = y.indexOf(S), w = y[C-1] === " ", A = y[C+S.length] === " ";
+ * let L = Jt.sanitize(N.value.outerHTML, {ADD_TAGS: ...});
+ * return w || (L = " " + L), A || (L = L + " "), L;
+ *
+ * // WGe() @2255771（标签形态 `<b0></b0>`）
+ * let x = p.indexOf(v), S = p[x-1] === " ", C = p[x+v.length] === " ";
+ * let R = Jt.sanitize(k.value.outerHTML, ...);
+ * return S || (R = " " + R), C || (R = R + " "), R;
+ * ```
+ *
+ * 邻位字符取自**还原前的原始译文**（`y` / `p` 在 `replace` 回调里
+ * 仍是旧值），且只认字面空格 `" "`，换行 / NBSP 都算「没有空格」。
+ * 原版用 `indexOf(整个匹配串)` 取位置，所以**同一个匹配串**重复出现时
+ * 都拿到第一次出现的那组邻位；而标签形态里 `<b0>噪声</b0>` 与
+ * `<b0></b0>` 是不同的匹配串，各有各的邻位判定 —— 这里按同一口径实现。
+ *
+ * 缺了这一步的真实后果（Edge 全量 16 组重采取证）：P4-C1 措辞差异
+ * 59 条里 55 条、P4-C2 212 条里 125 条只是空格位置不同，绝大多数是
+ * 上标引用 `[1]` 前少一个空格（我方 `. [1]` → 原版 `. [1]`）。
  *
  * @param variables 变量表
- * @param translated 引擎返回的译文
+ * @param translated 引擎返回的译文（已经过 `escapePlainTranslation` / `jre`）
  * @param delimiters 服务的 `placeholderDelimiters`
  */
 export function restoreRichVariables(
@@ -646,9 +952,39 @@ export function restoreRichVariables(
   translated: string,
   delimiters: string[],
 ): string {
-  let text = translated
-  for (const variable of variables) {
-    text = replacePlaceholder(text, delimiters, variable.id, variable.html)
+  interface Occurrence {
+    start: number
+    end: number
+    matched: string
+    html: string
   }
+  const occurrences: Occurrence[] = []
+  for (const variable of variables) {
+    for (const match of findPlaceholderMatches(translated, delimiters, variable.id)) {
+      occurrences.push({
+        start: match.start,
+        end: match.start + match.matched.length,
+        matched: match.matched,
+        html: variable.html,
+      })
+    }
+  }
+  occurrences.sort((a, b) => a.start - b.start)
+
+  // 逐匹配还原（等价于原版带 `g` 的 `String.replace` 回调）：
+  // 邻位判定一律从**还原前**的原始译文取，且用 `indexOf(匹配串)`，
+  // 所以 `<b0>噪声</b0>` 与 `<b0></b0>` 会各自拿到自己的邻位字符。
+  let text = ''
+  let cursor = 0
+  for (const occurrence of occurrences) {
+    if (occurrence.start < cursor) continue // 重叠匹配：原版 replace 也只会吃第一个
+    const at = translated.indexOf(occurrence.matched)
+    const hasSpaceBefore = translated[at - 1] === ' '
+    const hasSpaceAfter = translated[at + occurrence.matched.length] === ' '
+    text += translated.slice(cursor, occurrence.start)
+    text += `${hasSpaceBefore ? '' : ' '}${occurrence.html}${hasSpaceAfter ? '' : ' '}`
+    cursor = occurrence.end
+  }
+  text += translated.slice(cursor)
   return unescapeFromEngine(text)
 }

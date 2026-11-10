@@ -21,11 +21,20 @@
 # 该文件内的两处 `new RegExp` 已用**完整规则 ID** 的行内注释豁免：
 #   // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
 #
-# 其余所有正则使用点均通过 safeTest / safeWildcard 走受控路径，
-# 不直接调用 `new RegExp`。
+# 第二处（第三十七轮补登记）：`src/content/paragraph-prefilter.ts` 里
+# `buildPlaceholderRegexp()` 的两处 `new RegExp` 是逐字复刻原版 `$d()` 的
+# 占位符正则，插值来自**内置服务配置表**的分隔常量（不是网页内容 / 用户
+# 正则），并加了「单个分隔符长度 > 64 ⇒ 永不匹配」的上限。两处均已用完整
+# 规则 ID 行内豁免。`$d()` 里的 `noTranslateRegexp` 分支则改走
+# `safeTestWithFlags()`（模式上限 / 文本截断 / 缓存 / 语法兜底）。
+#
+# 其余所有正则使用点均通过 safeTest / safeTestWithFlags / safeWildcard
+# 走受控路径，不直接调用 `new RegExp`。
 #
 # 复核方式：
-#   grep -rn "new RegExp(" src/ | grep -v safe-regex.ts   # 应无输出
+#   grep -rn "new RegExp(" src/ | grep -v safe-regex.ts
+#   # 应只剩 paragraph-prefilter.ts 三处（含空 delimiters 兜底的字面量），
+#   # 且每处动态构造都有 nosemgrep 行内豁免与理由。
 #
 # 本文件不含自定义规则 —— 豁免用行内注释实现，理由记录在上面的说明里，
 # 避免自定义规则与 p/ 规则集重复报同一处。

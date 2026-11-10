@@ -18,13 +18,15 @@
  */
 
 import { build, context } from 'esbuild'
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const dist = join(root, 'dist')
+// `BUILD_OUT_DIR` 让采集长任务期间可以把「改过 src 的新版本」构建到独立目录
+// 做离线 A/B，而不动主 `dist/`（主 dist 正被 32 组同版采集加载）。
+const dist = process.env.BUILD_OUT_DIR ? resolve(process.env.BUILD_OUT_DIR) : join(root, 'dist')
 const watch = process.argv.includes('--watch')
 
 /** MV3 硬约束：content script 与 service worker 必须单文件、无 import。 */
@@ -79,11 +81,53 @@ async function writeSiteRules() {
   console.log(`[build] 站点规则 ${rules.length} 条 → dist/site-rules.json`)
 }
 
+/**
+ * 校验 manifest 的 `__MSG_*__` 与源码 `getMessage()` 引用的键在每个语言包里都存在。
+ * Chrome 对缺失键会返回空串（界面空白）甚至让扩展加载失败；改过 manifest 后
+ * 必须真机装载，但这一步先把静态错误挡在 build 阶段。
+ */
+async function verifyLocaleKeys(manifest) {
+  const keys = new Set(
+    [...JSON.stringify(manifest).matchAll(/__MSG_([A-Za-z0-9_]+)__/g)].map((m) => m[1]),
+  )
+  for (const file of [
+    'src/background/index.ts',
+    'src/ui/options/index.ts',
+    'src/ui/popup/index.ts',
+  ]) {
+    const text = await readFile(join(root, file), 'utf8')
+    for (const m of text.matchAll(/getMessage\(\s*'([A-Za-z0-9_]+)'/g)) keys.add(m[1])
+  }
+  const localeRoot = join(root, 'public', '_locales')
+  if (!existsSync(localeRoot)) throw new Error('[build] 缺少 public/_locales/，无法生成多语言扩展')
+  const dirs = (await readdir(localeRoot, { withFileTypes: true }))
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+  if (!dirs.includes('en')) throw new Error('[build] 缺少 default_locale 对应的 _locales/en/')
+  for (const dir of dirs) {
+    const messages = JSON.parse(await readFile(join(localeRoot, dir, 'messages.json'), 'utf8'))
+    const missing = [...keys].filter((k) => !(k in messages))
+    if (missing.length) {
+      throw new Error(`[build] _locales/${dir}/messages.json 缺少键: ${missing.join(', ')}`)
+    }
+  }
+  console.log(`[build] i18n 校验通过：${dirs.length} 个语言 × ${keys.size} 个引用键`)
+}
+
 async function copyStatic() {
   await mkdir(join(dist, 'styles'), { recursive: true })
 
   // 样式
   await cp(join(root, 'src', 'styles'), join(dist, 'styles'), { recursive: true })
+
+  // 扩展级多语言包（Chrome MV3 的 _locales 必须位于扩展根目录）
+  await cp(join(root, 'public', '_locales'), join(dist, '_locales'), { recursive: true })
+
+  // 工具栏 / 扩展图标（public/icons/*.png）
+  const iconDir = join(root, 'public', 'icons')
+  if (existsSync(iconDir)) {
+    await cp(iconDir, join(dist, 'icons'), { recursive: true })
+  }
 
   // HTML
   for (const name of ['popup.html', 'options.html']) {
@@ -117,6 +161,7 @@ async function run() {
     }
   }
 
+  await verifyLocaleKeys(await readManifest())
   await copyStatic()
   await writeSiteRules()
 

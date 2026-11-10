@@ -1,0 +1,44 @@
+{
+  "extensionShortName": {
+    "message": "Webpage Translator"
+  },
+  "extensionName": {
+    "message": "Webpage Translator (translator-agent)"
+  },
+  "extensionDescription": {
+    "message": "Bilingual immersive webpage translation extension"
+  },
+  "cmdToggleTranslatePage": {
+    "message": "‫תרגם עמוד⁦/⁩הצג מקור‬"
+  },
+  "cmdToggleTranslateWholePage": {
+    "message": "‫תרגם את העמוד כולו ⁦/⁩ הצג מקור‬"
+  },
+  "cmdToggleOnlyTranslation": {
+    "message": "‫החלף למצב תרגום בלבד‬"
+  },
+  "cmdToggleTranslateToPageEnd": {
+    "message": "‫תרגם מיד את כל העמוד ⁦/⁩ הצג מקור‬"
+  },
+  "cmdToggleTranslateMainPage": {
+    "message": "‫תרגם את התוכן העיקרי ⁦/⁩ הצג מקור‬"
+  },
+  "menuTranslatePage": {
+    "message": "‫תרגם עמוד⁦/⁩הצג מקור‬"
+  },
+  "menuTranslateMain": {
+    "message": "‫תרגם את התוכן העיקרי ⁦/⁩ הצג מקור‬"
+  },
+  "menuTranslateToEnd": {
+    "message": "‫תרגם מיד את כל העמוד ⁦/⁩ הצג מקור‬"
+  },
+  "menuToggleMode": {
+    "message": "‫החלף למצב תרגום בלבד‬"
+  },
+  "menuOpenOptions": {
+    "message": "‫פתח עמוד הגדרות‬"
+  },
+  "menuCancelTranslate": {
+    "message": "‫בטל‬"
+  }
+}

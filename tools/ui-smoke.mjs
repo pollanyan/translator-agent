@@ -1,0 +1,271 @@
+#!/usr/bin/env node
+/**
+ * UI 冒烟：把 options / popup 装进真实浏览器渲染，验证扩展页样式链路。
+ *
+ * 背景（第三十六轮）：此前几十轮验证全部集中在翻译质量矩阵，扩展页从没被
+ * 渲染过一次，导致「popup.html 引用不存在的 styles/common.css」和
+ * 「options 是一张裸表格」直到用户打开才发现。本脚本把这条验证固化下来。
+ *
+ * 用法：
+ *   NO_SANDBOX=1 node tools/ui-smoke.mjs --ext=dist --out=/tmp/ui-shots
+ *   NO_SANDBOX=1 node tools/ui-smoke.mjs --ext=dist --browser=edge
+ *
+ * 退出码：断言全通过 0；有断言失败 1；浏览器环境彻底不可用 2。
+ *
+ * `--browser=cft157`（默认）用 Chrome for Testing 157 —— 品牌版 Edge/Chrome
+ * 156 的 `--load-extension` 命令行开关会被 DisableLoadExtensionCommandLineSwitch
+ * 吞掉，采集器踩过同一个坑。
+ */
+
+import { createRequire } from 'node:module'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+const require = createRequire(import.meta.url)
+const puppeteer = require('puppeteer-core')
+
+const CFT157 =
+  '/tmp/cft-157/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'
+const EDGE = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
+
+function arg(name, fallback) {
+  const hit = process.argv.find((a) => a.startsWith(`--${name}=`))
+  return hit ? hit.slice(name.length + 3) : fallback
+}
+
+const ext = resolve(arg('ext', 'dist'))
+const out = resolve(arg('out', '/tmp/ui-shots'))
+const browserKind = arg('browser', 'cft157')
+const executablePath = browserKind === 'edge' ? EDGE : CFT157
+
+if (!existsSync(ext)) {
+  console.error(`扩展目录不存在：${ext}`)
+  process.exit(2)
+}
+if (!existsSync(executablePath)) {
+  console.error(`浏览器二进制不存在：${executablePath}`)
+  process.exit(2)
+}
+mkdirSync(out, { recursive: true })
+
+const browser = await puppeteer.launch({
+  executablePath,
+  headless: true,
+  protocolTimeout: 90_000,
+  // 与 tests/comparison/collect.ts 同口径：用 puppeteer 的 userDataDir 选项，
+  // 而不是 `--user-data-dir` 命令行参数（后者在 CFT 157 上会漏掉扩展加载）。
+  userDataDir: mkdtempSync(join(tmpdir(), 'ui-smoke-')),
+  args: [
+    '--no-sandbox',
+    '--disable-gpu',
+    '--disable-dev-shm-usage',
+    '--no-first-run',
+    '--disable-features=DisableLoadExtensionCommandLineSwitch',
+    // Chrome 137+ 加载未打包扩展必需；采集器踩过同一个坑。
+    '--enable-unsafe-extension-debugging',
+    `--disable-extensions-except=${ext}`,
+    `--load-extension=${ext}`,
+  ],
+})
+
+const report = {
+  ext,
+  browser: browserKind,
+  at: new Date().toISOString(),
+  mode: 'extension',
+  pages: {},
+  ok: false,
+}
+
+try {
+  await new Promise((r) => setTimeout(r, 6000))
+  const targets = browser.targets()
+  const sw = targets.find(
+    (t) => t.type() === 'service_worker' && t.url().startsWith('chrome-extension://'),
+  )
+  const anyExt = targets.find((t) => t.url().startsWith('chrome-extension://'))
+  const id = (sw ?? anyExt)?.url().split('/')[2]
+
+  // Chrome 137+ 的 MV3 service worker 是惰性的：没有事件触发时可能根本不产生
+  // `service_worker` target，命令行 `--load-extension` 也可能被静默忽略。
+  // 所以拿不到 id 时先用 CDP `Extensions.loadUnpacked` 显式装载一次。
+  if (!id) {
+    try {
+      const client = await browser.target().createCDPSession()
+      const res = await client.send('Extensions.loadUnpacked', { path: ext })
+      id = res?.id ?? null
+      if (id) console.log(`[ui-smoke] CDP Extensions.loadUnpacked → ${id}`)
+    } catch (e) {
+      console.warn(`[ui-smoke] CDP loadUnpacked 不可用：${e.message}`)
+    }
+  }
+  if (!id) {
+    // 扩展没加载成功时仍用 file:// 渲染看视觉，但报告明确标为降级口径，
+    // 绝不把「样式好看」当成「扩展可用」。
+    report.mode = 'file-fallback'
+    report.verifiedScope = 'visual-only'
+    report.note = '命令行与 CDP 均未装载成功，仅验证 HTML/CSS 视觉，JS 运行时未验证'
+    console.warn('[ui-smoke] ⚠️ 扩展装载失败，降级为 file:// 视觉验证')
+  } else {
+    report.verifiedScope = 'extension'
+  }
+  report.extensionId = id ?? null
+
+  const checks = {
+    options: () => ({
+      // 真实扩展页里 chrome.i18n 才存在；file:// 降级时返回空对象。
+      i18n: (() => {
+        try {
+          return {
+            available: !!globalThis.chrome?.i18n,
+            lang: globalThis.chrome?.i18n?.getUILanguage?.() ?? '',
+            brand: globalThis.chrome?.i18n?.getMessage?.('extensionName') ?? '',
+            menu: globalThis.chrome?.i18n?.getMessage?.('menuTranslatePage') ?? '',
+          }
+        } catch {
+          return { available: false, lang: '', brand: '', menu: '' }
+        }
+      })(),
+      sidebar: !!document.querySelector('.sidebar'),
+      cards: document.querySelectorAll('.card').length,
+      navItems: document.querySelectorAll('.nav-item').length,
+      cssLoaded: getComputedStyle(document.body).fontFamily.includes('system-ui'),
+      cardRadius: (() => {
+        const card = document.querySelector('.card')
+        return card ? getComputedStyle(card).borderRadius : '0px'
+      })(),
+      // 关键配置控件不能被重排弄丢
+      sTarget: !!document.getElementById('s-target'),
+      pSave: !!document.getElementById('p-save'),
+      visibleInputs: document.querySelectorAll('input,select,textarea,button').length,
+    }),
+    popup: () => ({
+      head: !!document.querySelector('.popup-head'),
+      brand: !!document.querySelector('.brand-mark'),
+      cssLoaded: getComputedStyle(document.body).fontFamily.includes('system-ui'),
+      bodyWidth: document.body.getBoundingClientRect().width,
+      translate: !!document.getElementById('translate'),
+      openOptions: !!document.getElementById('open-options'),
+      visibleInputs: document.querySelectorAll('input,select,textarea,button').length,
+    }),
+  }
+
+  // —— 多语言包静态完整性（第三十七轮 B 项）——
+  // 有目录 ≠ 有译文：逐语言比对其消息键集合与 default_locale(en) 完全一致。
+  const localeRoot = join(ext, '_locales')
+  let localeDirs = []
+  let enKeys = []
+  let incomplete = ['读取失败']
+  try {
+    localeDirs = existsSync(localeRoot)
+      ? readdirSync(localeRoot, { withFileTypes: true })
+          .filter((e) => e.isDirectory())
+          .map((e) => e.name)
+      : []
+    enKeys = Object.keys(
+      JSON.parse(readFileSync(join(localeRoot, 'en', 'messages.json'), 'utf8')),
+    ).sort()
+    incomplete = localeDirs.filter((dir) => {
+      const keys = Object.keys(
+        JSON.parse(readFileSync(join(localeRoot, dir, 'messages.json'), 'utf8')),
+      ).sort()
+      return keys.length !== enKeys.length || keys.some((k, i) => k !== enKeys[i])
+    })
+  } catch (e) {
+    console.warn(`[ui-smoke] ⚠️ _locales 读取失败：${e.message}`)
+  }
+  report.i18n = { localeDirs: localeDirs.length, keysPerLocale: enKeys.length, incomplete }
+
+  for (const [name, w, h] of [
+    ['options', 1280, 1000],
+    ['popup', 360, 620],
+  ]) {
+    const page = await browser.newPage()
+    const errors = []
+    const failed = []
+    page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)))
+    page.on('console', (m) => {
+      if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`)
+    })
+    page.on('requestfailed', (r) =>
+      failed.push(`${r.url()} :: ${r.failure()?.errorText ?? ''}`),
+    )
+    page.on('response', (r) => {
+      if (r.status() >= 400) failed.push(`${r.status()} ${r.url()}`)
+    })
+    await page.setViewport({ width: w, height: h, deviceScaleFactor: 2 })
+
+    const url = id
+      ? `chrome-extension://${id}/${name}.html`
+      : `file://${join(ext, `${name}.html`)}`
+    await page.goto(url, { waitUntil: 'networkidle2', timeout: 30_000 }).catch((e) => {
+      errors.push(`goto: ${e.message}`)
+    })
+    await new Promise((r) => setTimeout(r, 1200))
+
+    const info = await page.evaluate(() => ({
+      title: document.title,
+      bodyChars: document.body?.innerText?.length ?? 0,
+      bg: getComputedStyle(document.body).backgroundColor,
+      font: getComputedStyle(document.body).fontFamily,
+    }))
+    const shape = await page.evaluate(checks[name])
+    await page.screenshot({ path: join(out, `${name}.png`), fullPage: name === 'options' })
+
+    const assertions = []
+    if (name === 'options') {
+      assertions.push(['侧栏存在', shape.sidebar])
+      assertions.push(['卡片 >= 5', shape.cards >= 5])
+      assertions.push(['导航项 >= 5', shape.navItems >= 5])
+      assertions.push(['共享 CSS 已加载', shape.cssLoaded])
+      assertions.push(['卡片有圆角', shape.cardRadius !== '0px'])
+      assertions.push(['关键控件未丢失', shape.sTarget && shape.pSave])
+      assertions.push(['22 个语言包齐全', report.i18n.localeDirs === 22])
+      assertions.push(['每个语言包含全部消息键', report.i18n.incomplete.length === 0])
+      if (report.mode === 'extension') {
+        assertions.push(['chrome.i18n 运行时可用', shape.i18n.available === true])
+        assertions.push([
+          '品牌名与菜单文案可取到',
+          shape.i18n.brand.length > 0 && shape.i18n.menu.length > 0,
+        ])
+      }
+    } else {
+      assertions.push(['品牌头部存在', shape.head && shape.brand])
+      assertions.push(['共享 CSS 已加载', shape.cssLoaded])
+      assertions.push(['弹窗宽度合理', shape.bodyWidth >= 280 && shape.bodyWidth <= 400])
+      assertions.push(['关键控件未丢失', shape.translate && shape.openOptions])
+    }
+    // 样式文件 404 / 请求失败是硬失败（旧版 popup 就是栽在这里）
+    const resourceFailures = failed.filter((f) => /\.css|404|ERR_FILE/.test(f))
+    assertions.push(['无样式资源失败', resourceFailures.length === 0])
+    // file:// 降级口径下 chrome.* 未定义属预期，不计入失败
+    const runtimeErrors = report.mode === 'extension' ? errors : []
+    assertions.push(['无运行时错误', runtimeErrors.length === 0])
+
+    const passed = assertions.filter(([, ok]) => ok).length
+    report.pages[name] = {
+      url,
+      info,
+      shape,
+      assertions: assertions.map(([label, ok]) => ({ label, ok })),
+      passed,
+      total: assertions.length,
+      errors: errors.slice(0, 8),
+      failed: failed.slice(0, 8),
+    }
+    console.log(
+      `[${name}] ${passed}/${assertions.length} 断言通过 · 卡片 ${shape.cards ?? '-'} · 控件 ${shape.visibleInputs}`,
+    )
+    for (const [label, ok] of assertions) if (!ok) console.log(`   ❌ ${label}`)
+    for (const e of runtimeErrors.slice(0, 4)) console.log(`   ⚠️ ${e}`)
+    await page.close()
+  }
+
+  report.ok = Object.values(report.pages).every((p) => p.passed === p.total)
+  writeFileSync(join(out, 'report.json'), `${JSON.stringify(report, null, 2)}\n`)
+  console.log(`\n[ui-smoke] ${report.ok ? '✅ 全部通过' : '❌ 存在失败'} · 报告 ${join(out, 'report.json')}`)
+  process.exitCode = report.ok ? 0 : 1
+} finally {
+  await browser.close()
+}

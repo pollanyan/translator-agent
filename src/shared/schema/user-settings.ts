@@ -96,6 +96,57 @@ export const generalRuleSchema = z.looseObject({
   // —— 选择器 ——
   selectors: z.array(z.string()).default([]),
   excludeSelectors: z.array(z.string()).default(["[default-translate]"]),
+  /**
+   * 按 CSS 选择器分组的正则排除表（原版 `generalRule.excludeSelectorsRegexes`）。
+   *
+   * 证据：`content_main.js` `M9()` @2233255 → `OGe()` @2233433 → `HC()` @1373569；
+   * `Si()` @2269350 在整页 `body` 口径下把它清空。消费实现见
+   * `src/content/exclude-regexps.ts`（`matchesExcludeRegexps`）。
+   */
+  excludeSelectorsRegexes: z
+    .record(z.string(), z.array(z.string()))
+    .default({
+      'td,th': [
+        '/^[A-Z0-9\\-_.]+$/g',
+        '^[0-9,]+\\s+tokens$',
+        '^Up to [a-zA-Z]*\\s+\\d*$',
+        '^(/[a-zA-Z0-9\\-_.]+)+$',
+        '^Model$',
+        '^[a-z]+-[0-9]+B\\*?$',
+      ],
+      '[default-translate] a': ['/^.{0,50}$/'],
+      '.breadcrumbs': ['/^.{0,50}$/'],
+    }),
+  /**
+   * 扫描前给页面元素打全局属性（原版 `generalRule.initialSelectorGlobalAttributes`）。
+   *
+   * 证据：`DQe()` @2361719 只在 `translationArea === "main"` 时调
+   * `Cce(document.body, ...)`；`Cce()` @2236072 逐选择器设置属性。
+   * 与 `excludeSelectors` 默认的 `"[default-translate]"` 配套工作。
+   */
+  initialSelectorGlobalAttributes: z
+    .record(z.string(), z.record(z.string(), z.string()))
+    .default({
+      header: { header: '1', 'default-translate': 'no' },
+      'footer:last-of-type': { 'default-translate': 'no' },
+      'nav:last-of-type': { side: '1', 'default-translate': 'no' },
+      nav: { side: '1', 'default-translate': 'no' },
+    }),
+  /**
+   * 跳过「视口可见性观察」的选择器（原版 `generalRule.skipIgnoreSelectors`）。
+   *
+   * 证据：`content_main.js` @2337007 —— 段落入队时
+   * `Sr(h.commonAncestorContainer, c.skipIgnoreSelectors)` 命中就直接渲染
+   * （`t2(e,t,r,o)`），不进 `paragraphVisibleObserver`；
+   * `xce()`（@2235294）也用它豁免隐藏判定：
+   * `CN(o) && !Sr(i, t.skipIgnoreSelectors)`。
+   *
+   * 原版默认 `["select", "option"]`（recovery/original-default-config.json）。
+   * 实采 F-024：`<option>` 与隐藏 `<select>` 的 rect 恒为 0×0，
+   * IntersectionObserver 永不报「相交」⇒ 这些段落永远不译；
+   * 原版靠这个豁免立即翻，所以 P1-C1 原版 60 个 option / 我们此前 39 个。
+   */
+  skipIgnoreSelectors: z.array(z.string()).default(["select", "option"]),
   additionalSelectors: z.array(z.string()).default(["h1", "section h2", "section h3", "section h4", "main h2", "main h3", "main h4", ".article-title", ".article-subtitle", ".article_title", ".article_subtitle", ".article__title", ".articleTitle", ".Article__content", ".titleLink", ".summary", ".headline", ".page-content", "aside.note", "aside.article-comments", "aside.onebox"]),
   additionalExcludeSelectors: z.array(z.string()).default(["[contenteditable=\"true\"]", ".uacc-clickable", "#monica-content-root", "#immersive-translate-popup", "#immersive-translate-float-ball", ".social-share", ".post__footer", ".share-nav", ".o-share", "[data-toolbar=share]", "rp", "rt", ".prism-code", ".enlighter-code", ".rc-CodeBlock", "[role=code]", "#omni-extension", ".omni-item", "div[data-paste-markdown-skip]", "table.highlight", "div[class^=codeBlockContent]", "div[class^=codeBlockLines]", "div[class^=token-line]", "#liuchan-window > .liuchan-container > *", ".material-icons", "material-icon", "i.fa", "i[class^=fa-]", ".imt-notranslate", ".notranslate", "[translate=no]", ".navmenu-container", ".google-symbols", "span[class^=material-symbols-]", "h1 br", "h2 br", "h3 br", "h4 br", ".easyscholar-ranking", ".pdfViewer .textLayer span[role=presentation]", ".rpv-core__text-layer > span[role=presentation]", "time", ".countdown", ".visuallyhidden", ".sider-search-inner.gpt-light", "#stageTime", ".example-header", "times", "[value=ka]"]),
   stayOriginalSelectors: z.array(z.string()).default([]),
@@ -185,6 +236,17 @@ export const generalRuleSchema = z.looseObject({
   urlChangeDelay: z.number().int().min(0).default(50),
   /** DOM 变化延迟（毫秒）。原版 10。 */
   mutationChangeDelay: z.number().int().min(0).default(10),
+  /**
+   * SPA URL 变化时按新 URL 重匹配站点规则并重建翻译会话（原版 `rYe()` @2383492）。
+   * 出厂 `true`。此前本项目只在 `verify-config-parity.mjs` 的豁免清单里
+   * 「登记未实现」——用户在 options 里改这个开关也完全不生效。
+   */
+  urlChangeUpdateRule: z.boolean().default(true),
+  /**
+   * 站点自动翻译开关（原版 `Tge()` @2373352）。出厂 `true`。
+   * 关闭时，换页且当前有译文 ⇒ 直接还原原文（`Uc()`），不再重建会话。
+   */
+  enableSiteAutoTranslate: z.boolean().default(true),
   /** 可见性延迟（毫秒）。原版 0。 */
   visibleDelay: z.number().int().min(0).default(0),
   /** 错误提示最小次数（原版 20 次才 toast，避免刷屏）。 */
@@ -217,6 +279,16 @@ export const generalRuleSchema = z.looseObject({
   floatEffectParagraphNum: z.number().int().default(-1),
   /** 浮动效果块级段落数。原版 4。 */
   floatBlockEffectParagraphs: z.number().int().min(0).default(4),
+  /** 原版 `I9()`：为 true 时译文里保留 HTML 标签，不做 < > 转义。出厂 undefined(=false)。 */
+  encodeHtmlTag: z.boolean().default(false),
+  /** 原版 `I9()` 的 `ADD_TAGS`：DOMPurify 额外允许的自定义标签（16 项）。 */
+  domPurifyAddTags: z.array(z.string()).default([
+    'iframe', 'button', 'select', 'option', 'mjx-container', 'mjx-math', 'use',
+    'd-math', 'mathml', 'asciimath', 'latex', 'mathmlword', 'semantics',
+    'annotation-xml', 'annotation', 'ci',
+  ]),
+  /** 块级译文附加样式。原版空串；t1() 会追加 display:inline 与 spacing 变量。 */
+  translationBlockStyle: z.string().default(''),
   /** 尽早初始化翻译服务。原版 true。 */
   initTranslationServiceAsSoonAsPossible: z.boolean().default(true),
 
@@ -241,18 +313,108 @@ export const generalRuleSchema = z.looseObject({
   excludeRegexps: z.array(z.string()).default(["(&lt;\\\\/?[a-zA-Z0-9]+(?:[^&gt;]*?)&gt;)", "(^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})", "(<canvas>)"]),
   noTranslateRegexp: z.array(z.string()).default(["^\\d+.+ago$", "^\\d+\\s+MIN\\s+READ$", "^[\\u200B\\u200C\\u200D\\u2060\\uFEFF]+$", "^[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]$", "^[a-zA-Z]{1}$", "^[•↓ · ]$", "<img id=0>", "<canvas id=0>", "•••"]),
   lineBreakRegexStr: z.string().default("etc\\.|Mr\\.|Mrs\\.|Ms\\.|Dr\\.|Prof\\.|Sr\\.|Jr\\.|U\\.S\\.|U\\.K\\.|Co\\.|Inc\\.|Ltd\\.|St\\."),
-  likePreSelectors: z.array(z.string()).default([]),
-  mutationExcludeSelectors: z.array(z.string()).default([]),
-  mutationExcludeContainsSelectors: z.array(z.string()).default([]),
+  /**
+   * 原版 `generalRule.likePreSelectors` 出厂 **["pre"]**（1.34.4
+   * `default_config.content.json`）。`Np()` @2242601 在
+   * `isTransformPreTagNewLine`（默认 false）为真时用 `Sr()`(=`_s`) 命中
+   * 这些元素并交给 `Sg()`/`kce()` 做 pre 换行格式化 ⇒ 默认零行为影响，
+   * 但站点规则覆盖开关时必须拿到正确值。此前误写空数组。
+   */
+  likePreSelectors: z.array(z.string()).default(['pre']),
+  /**
+   * 原版 `XQe()` @2374139：`_s(t,n)||_b(t,n)` —— mutation 节点自身或
+   * **祖先**命中即忽略。出厂 11 项（含 `font.immersive-translate-target-wrapper *`
+   * 防止译文 wrapper 内部变化触发回扫）。此前误写空数组 ⇒ 整条链出厂关闭。
+   */
+  mutationExcludeSelectors: z.array(z.string()).default([
+    'span.highlighter--highlighted',
+    'span.highlighter-ext',
+    'mark',
+    'msreadoutspan',
+    'rw-highlight',
+    'web-highlight',
+    'font.immersive-translate-target-wrapper *',
+    'pre',
+    'pre code',
+    '.uacc-clickable',
+    '#immersiveTranslateImgLoading *',
+  ]),
+  /**
+   * 原版 `vge()` @2378730：`ece(B, n)` = 自身或**后代**命中即丢弃整个
+   * 动态 root。与 `mutationExcludeSelectors` 是**两条独立判定**，不能合并进
+   * `closest` 链（含 `body` 会让所有 mutation 恒被忽略）。出厂 14 项。
+   */
+  mutationExcludeContainsSelectors: z.array(z.string()).default([
+    'markerow8',
+    'span.highlighter--highlighted',
+    'span.highlighter-ext',
+    'msreadoutspan',
+    'rw-highlight',
+    'web-highlight',
+    'msreadoutspan',
+    "[class*='rgh-seen-']",
+    '[isInvalidTag]',
+    'mh',
+    'body',
+    'relin-hc',
+    'x-p',
+    'app-keyword-content',
+  ]),
   /**
    * 命中即**不是**块级的选择器（原版 `generalRule.atomicBlockSelectors`）。
    *
    * 证据：原版 mK_2.js:10752-10754 —— 块级判定被 `atomicBlockSelectors` 推翻。
    */
   atomicBlockSelectors: z.array(z.string()).default(["relin-hc", "x-p", "app-keyword-content"]),
-  ignoreRichSelectors: z.array(z.string()).default([]),
+  /**
+   * 原版 `Ore()` 的 `ignoreRichSelectors`：容器内有命中后代时整段退回纯文本形态。
+   * ⚠️ 出厂 **非空**（6 个批注/高亮选择器），此前误写成空数组 ⇒
+   *  ruby / relin-hc 等段落仍走 HTML 形态，与原版行为不同。
+   */
+  ignoreRichSelectors: z.array(z.string()).default([
+    'relin-hc', 'x-p', 'ruby', 'xqdd_highlight_new_word',
+    'rw-highlight', 'hypothesis-highlight',
+  ]),
   shadowRootSelectors: z.array(z.string()).default([]),
   preWhitespaceDetectedTags: z.array(z.string()).default(["DIV", "SPAN"]),
+  /**
+   * 原版 `generalRule.mutationConfig`（1.34.4 出厂值，5 项）。
+   *
+   * ⚠️ 2026-11-08 第二十五轮走读更正：原版 v1.34.4 的 8 个打包 JS
+   * （含 4.27MB `content_main.js`）中，`buildTimeout` / `consumeTimeout`
+   * **字面量零出现**，只存在于 `default_config*.json` ⇒ 是死配置，
+   * 代码根本不读。本项目保留默认值只为配置保真，「未接线」不构成功能缺口。
+   * `mutationConfig` 实际被读取的字段仅 `enableObserver`(`tw/AO`)、
+   * `checkSelfUpdate`(`XQe`)、`paragraphStableWindow`(`rge`)、
+   * `enableUrlChange`(`Tge`，出厂未设置 ⇒ falsy，`ZQe()` 不触发)。
+   *
+   * 证据（本机 v1.34.4 `content_main.js`）：
+   * - `tw()`   @2361102：`enableObserver === false` ⇒ 不挂动态容器观察器。
+   * - `AO()`   @2366559：`enableObserver === false` ⇒ `dynamicObserverDeferred = true`。
+   * - `XQe()`  @2373847：`checkSelfUpdate && eYe(e)`，`eYe()` = 该 mutation 的
+   *   added+removed 节点**全部**是自有译文节点时整条忽略。
+   * - `vge()`  @2376361：`paragraphStableWindow !== false` 时启用段落稳定窗口
+   *   （`rge()` @2354788 的 shouldSkip / shouldDelay）。
+   * - `buildTimeout` / `consumeTimeout` = 100：动态批处理的构建/消费节流。
+   *
+   * ⚠️ 本项目已接线 `enableObserver`（关闭时不挂观察器）；
+   * `checkSelfUpdate` 由 `isOwnNode`/`every(isUnchanged)` 近似覆盖；
+   * `paragraphStableWindow` 的判定内核已逐字复刻在
+   * `src/content/paragraph-stability.ts`（17 条单测），但**接线**需要
+   * 原版 `vge()` 的 dirty-root 批处理队列（`r/i/o/Vp/w/A` + `Z9` 清理），
+   * 本项目当前是简化重扫，直接套用会误伤稳定段落 ⇒ 如实登记未接线
+   * （见 `docs/CODE-PARITY.md` §8），**不伪造已实现**。
+   * 此前整个对象在 schema 与 src 中零出现 ⇒ 用户配置完全不生效。
+   */
+  mutationConfig: z
+    .object({
+      consumeTimeout: z.number().int().min(0).default(100),
+      buildTimeout: z.number().int().min(0).default(100),
+      checkSelfUpdate: z.boolean().default(true),
+      enableObserver: z.boolean().default(true),
+      paragraphStableWindow: z.boolean().default(true),
+    })
+    .prefault({}),
 })
 
 export type GeneralRule = z.infer<typeof generalRuleSchema>
@@ -300,9 +462,12 @@ export const userSettingsSchema = z.looseObject({
    * 否则用「像文章的容器」启发式，见 `findTranslationRoot()`）。
    *
    * ⚠️ **我们的默认值是 `"body"`，与原版的默认状态（`"main"`）不同** ——
-   * 理由：对比采集用快捷键 **Alt+W = `toggleTranslateTheWholePage`**
-   * （原版 `shortcuts` 配置）→ 原版侧跑的是**整页**口径；
-   * 两侧口径必须一致才可比（ALIGNMENT D-019）。
+   * 理由：对比采集发 SW 指令 **`translateTheWholePage`**，原版
+   * `yH()` @4229848 显式 `Kt(Un(),{translationArea:"body"})`，原版侧跑的
+   * 就是**整页**口径；两侧口径必须一致才可比（ALIGNMENT D-019）。
+   * （第二十六轮更正：早期注释写「采集靠 Alt+W = toggleTranslateTheWholePage」，
+   *  但无头环境下 Alt+W 不响应，采集器早已改走 SW 指令；**结论不变**，
+   *  不要因为工具变了就误判成「默认值抄错」而去改它。）
    * 另：原版运行时用**服务端下发的规则**（E-002），它的 `additionalExcludeSelectors`
    * 在整页口径下仍生效 —— 这解释了「原版在 en.wikipedia 上不译页头、
    * 在 gpe.wikipedia 上却译了页头 UI」这个看似矛盾的现象。
@@ -322,12 +487,21 @@ export const userSettingsSchema = z.looseObject({
   cache: cacheSettingsSchema.prefault({}),
   /** 用户术语库（原版顶层无此字段；术语内容存 `generalRule.glossaries` 与用户自定义项）。 */
   glossaries: z.array(z.object({ k: z.string(), v: z.string() })).default([]),
+  /** 原版顶层 `enableRenderHtmlTag`（出厂 false）：为 true 时译文保留 HTML 标签。 */
+  enableRenderHtmlTag: z.boolean().default(false),
   /** 是否启用术语库。原版 `enableMachineTranslateTerms`（出厂 false）。 */
   enableMachineTranslateTerms: z.boolean().default(false),
   /** 术语域是否含自身。原版 `termsDomainWithSelf`（出厂 false）。 */
   termsDomainWithSelf: z.boolean().default(false),
   /** 即时翻译的文本数阈值。原版 4999。 */
   immediateTranslationTextCount: z.number().int().min(0).default(4999),
+  /**
+   * 主题样式参数表（原版顶层 `translationThemePatterns`，出厂 `{}`）。
+   * 每个主题可带 `spacingScale`，由 `Pce()` 转成 CSS 变量。
+   */
+  translationThemePatterns: z
+    .record(z.string(), z.looseObject({ spacingScale: z.number().optional() }))
+    .default({}),
   /** 缓存清理间隔（天）。原版 1。 */
   cacheCleanIntervalDay: z.number().int().min(1).default(1),
   /** 缓存最长保留天数。原版 30。 */

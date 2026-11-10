@@ -20,6 +20,15 @@
 | 逆向解包 | `wakaru` 1.14.0（已全局安装） |
 
 > **不要引入 ts-node / ts-jest** —— Node 24 自带类型剥离。
+>
+> 项目基线是 Node 24.21；**不因本机环境上调版本**。2026-11-05 在 macOS +
+> Node 22.22.2 上实测 `npm run check` / `npm run test:comparison:fixtures` /
+> `npm run build` 全部通过（22.x 仍在维保期，EOL 2027-04-30），
+> `.ts` 测试可直接 `node --test` 运行，无需额外转译器。
+> 浏览器 e2e 用 `MT_E2E=1` 显式开启（默认不进 `npm test`）；可执行文件依次尝试
+> `/usr/bin/*`（Linux）与 `/Applications/*.app/Contents/MacOS/*`（macOS），
+> 也可用 `BROWSER_PATH` / `CHROME_PATH` / `EDGE_PATH` 覆盖。
+> macOS 实测真浏览器 e2e 15/15、性能门槛 4/4；品牌版 Chrome 不加载未打包扩展（已知限制，见 `docs/HANDOFF.md`）。
 
 ---
 
@@ -35,7 +44,11 @@ npm i --registry=https://registry.npmmirror.com   # 装依赖（国内镜像）
 | `npm run watch` | 打包 + watch |
 | `npm run typecheck` | `tsc --noEmit`（DOM 上下文） |
 | `npm run typecheck:worker` | `tsc --noEmit`（Service Worker 上下文） |
-| `npm test` | `node --test "tests/**/*.test.ts"` |
+| `npm test` | `node --test "tests/**/*.test.ts"`（411 个单测；e2e 默认不跑） |
+| `MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 "tests/e2e/*.test.ts"` | 真浏览器 e2e（macOS；Linux 改用 `xvfb-run -a`，13/13） |
+| `npm run test:performance` | DESIGN §9 三项性能门槛 + D-027 loading 回归（4/4），报告 `docs/PERFORMANCE-REPORT.md` |
+| `npm run test:comparison` | 对比采集/报告；`--repeat=N` 多次采样取中位数（F-030） |
+| `node tools/compare-request-bodies.mjs --engine=bing` | 双侧离线请求体逐字符比对（先跑 `capture-original-network.mjs --offline` 两侧） |
 | `npm run coverage` | 带覆盖率的单测 |
 | `npm run verify:config` | **配置保真度校验**（对照原版 `default_config.json`） |
 | `npm run security:scan` | **semgrep 安全扫描** |

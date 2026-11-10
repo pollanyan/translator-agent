@@ -12,24 +12,35 @@
  *   docs/COMPARISON-REPORT.md（追加一节）
  */
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { collect, type CollectResult, type Engine } from './collect.ts'
 import {
+  aggregateSamples,
   buildSourceLookup,
+  classifyExtraByPageAsymmetry,
   compare,
+  countUntranslatedBlocks,
+  isBothSidesUntranslated,
   isOriginalDegraded,
   judge,
+  rates,
   reportRow,
   toSideParagraphs,
+  type AggregatedRates,
   type ReportRow,
+  type RunSample,
 } from './compare.ts'
+import { runIdsFromFileNames, staleRunFiles } from './run-sessions.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const resultsDir = join(root, 'tests', 'comparison', 'results')
-const reportPath = join(root, 'docs', 'COMPARISON-REPORT.md')
+// `--snapshot` 会把它切到 `results/snapshot/`，避免稳定化实验覆盖常规矩阵结果。
+let resultsDir = join(root, 'tests', 'comparison', 'results')
+// `--snapshot` 是另一套口径（固定 DOM 回放），报告不能覆盖常规矩阵报告。
+let reportPath = join(root, 'docs', 'COMPARISON-REPORT.md')
+let snapshotMode = false
 
 /**
  * 测试矩阵（docs/COMPARISON.md §2）。
@@ -81,10 +92,21 @@ interface Args {
    * 采集器接管它（不关闭用户的浏览器）。
    */
   attach?: string
+  /**
+   * 同组重复采集次数（F-030：覆盖度会波动，多次取中位数）。
+   * 1 = 保持旧行为（只写主结果文件）；>1 时额外写 `runs/*.rN.json`。
+   */
+  repeat: number
+  /**
+   * **页面稳定化**（F-032/F-034）：把主文档响应固定成
+   * `tests/comparison/snapshots/<page>.html`，两侧加载逐字节相同的 DOM。
+   * 结果写到 `results/snapshot/<browser>/`，不覆盖常规矩阵。
+   */
+  snapshot?: boolean
 }
 
 function parseArgs(argv: string[]): Args {
-  const args: Args = { browser: 'edge', report: false, side: 'both' }
+  const args: Args = { browser: 'edge', report: false, side: 'both', repeat: 1 }
   for (const arg of argv) {
     const [key, value] = arg.replace(/^--/, '').split('=')
     if (key === 'browser') args.browser = value === 'chrome' ? 'chrome' : 'edge'
@@ -93,108 +115,330 @@ function parseArgs(argv: string[]): Args {
     else if (key === 'report') args.report = true
     else if (key === 'side') args.side = value === 'ours' || value === 'original' ? value : 'both'
     else if (key === 'no-report') args.noReport = true
+    else if (key === 'snapshot') args.snapshot = true
     else if (key === 'attach') args.attach = value
+    else if (key === 'repeat') {
+      const parsed = Number.parseInt(value ?? '1', 10)
+      args.repeat = Number.isFinite(parsed) ? Math.min(10, Math.max(1, parsed)) : 1
+    }
   }
   return args
 }
 
-function resultPath(browser: string, page: string, combo: string, side: string): string {
-  return join(resultsDir, browser, `${page}-${combo}.${side}.json`)
+/**
+ * 结果文件路径。
+ *
+ * `runId` 省略 → 主文件（旧格式，单次采集直接用它）；
+ * 给出 → `runs/` 子目录里的第 N 次采样，供 `--repeat` 聚合。
+ * 第 1 次采样**同时**写主文件，保证只跑一次时报告与旧流程完全一致。
+ */
+function resultPath(
+  browser: string,
+  page: string,
+  combo: string,
+  side: string,
+  runId?: number,
+): string {
+  const name = `${page}-${combo}.${side}${runId === undefined ? '' : `.r${runId}`}.json`
+  return runId === undefined
+    ? join(resultsDir, browser, name)
+    : join(resultsDir, browser, 'runs', name)
 }
 
-/** 采集双方并落盘。 */
+/** 列出某组已落盘的重复采样编号（升序，去重）。 */
+async function listRunIds(browser: string, page: string, combo: string): Promise<number[]> {
+  const dir = join(resultsDir, browser, 'runs')
+  try {
+    const files = await readdir(dir)
+    return runIdsFromFileNames(files, `${page}-${combo}`)
+  } catch {
+    return []
+  }
+}
+
+/**
+ * 开新采集会话前，把该组合在 `runs/` 下的**旧采样整体归档**。
+ *
+ * 为什么不是「只删 rN > repeat」：改了产品实现 / 换了页面口径后重采时，
+ * 旧会话也可能只写过 r1；只按编号保留会把两份不同会话的 r1 当成一对。
+ * 实测 P4-C1：新 r1（原 398 / 我 473，快照口径）与 11-07 的 r2/r3
+ * （原 421/424，可见块 1110，远端口径）被 `aggregateSamples()` 一起取中位数
+ * ⇒ r1 的「漏译 0.0% · 措辞 1.0%」被拉成「漏译 3.8% · 措辞 8.2%」。
+ *
+ * 只搬文件、不删数据：归档到 `runs-archive/<时间戳>/`，可随时复核。
+ * `KEEP_OLD_RUNS=1` 是取证开关（默认关闭），用于刻意复现旧行为。
+ * **不改** `compare.ts` 的对齐 / 归一化 / 阈值 / `judge()`，
+ * **不改** `--report` 的读取口径。
+ */
+async function archiveStaleRuns(browser: string, page: string, combo: string): Promise<void> {
+  if (process.env.KEEP_OLD_RUNS) {
+    console.log('[runs] KEEP_OLD_RUNS=1：保留旧采样（仅取证用）')
+    return
+  }
+  const runsDir = join(resultsDir, browser, 'runs')
+  const files = await readdir(runsDir).catch(() => [] as string[])
+  const stale = staleRunFiles(files, `${page}-${combo}`)
+  if (!stale.length) return
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  const archiveDir = join(resultsDir, browser, 'runs-archive', stamp)
+  await mkdir(archiveDir, { recursive: true })
+  for (const file of stale) {
+    await rename(join(runsDir, file), join(archiveDir, file))
+  }
+  console.log(`[runs] 归档上一轮采样 ${stale.length} 个 → ${archiveDir.slice(root.length + 1)}`)
+}
+
+/** 采集双方并落盘；`repeat > 1` 时按 F-030 采多次供中位数聚合。 */
 async function runCombo(
   browser: 'edge' | 'chrome',
   page: Page,
   combo: Combo,
   sideFilter: 'both' | 'ours' | 'original' = 'both',
   attach?: string,
+  repeat = 1,
 ): Promise<void> {
-  console.log(`\n=== ${browser} · ${page.id} · ${combo.id} ${combo.label}`)
-  const sides = sideFilter === 'both' ? (['original', 'ours'] as const) : ([sideFilter] as const)
-  for (const side of sides) {
-    const outPath = resultPath(browser, page.id, combo.id, side)
-    if (existsSync(outPath) && !process.env.FORCE) {
-      console.log(`  [${side}] 已有采集结果，跳过（FORCE=1 重新采集）`)
-      continue
+  // 第三十轮续：新会话先把该组合的旧 runs 采样归档，否则 F-030 中位数会
+  // 把上一轮代码 / 另一套 DOM 口径的 r2/r3 与本轮 r1 混在一起。
+  await archiveStaleRuns(browser, page.id, combo.id)
+  for (let run = 1; run <= repeat; run += 1) {
+    console.log(
+      `\n=== ${browser} · ${page.id} · ${combo.id} ${combo.label}` +
+        (repeat > 1 ? ` · 采样 ${run}/${repeat}` : ''),
+    )
+    const sides = sideFilter === 'both' ? (['original', 'ours'] as const) : ([sideFilter] as const)
+    for (const side of sides) {
+      const outPath = resultPath(browser, page.id, combo.id, side, run)
+      const primaryPath = resultPath(browser, page.id, combo.id, side)
+      // 单次模式保留「已有结果就跳过」；多次模式每次都要真采
+      // （否则第 1 次被跳过 ⇒ 中位数样本不齐）。
+      if (run === 1 && repeat === 1 && existsSync(primaryPath) && !process.env.FORCE) {
+        console.log(`  [${side}] 已有采集结果，跳过（FORCE=1 重新采集）`)
+        continue
+      }
+      const collectParams = {
+        side,
+        browser,
+        url: page.url,
+        engine: combo.engine,
+        mode: combo.mode,
+        attach,
+        // **独立产物 A/B**（第三十四轮）：BUILD_OUT_DIR 构建出的新版扩展，
+        // 用 OUR_EXTENSION_PATH 指过来跑真浏览器单组；主 dist 保持冻结，
+        // 全量矩阵结果不被污染。原版侧不受影响。
+        extensionPath:
+          side === 'ours' ? process.env.OUR_EXTENSION_PATH || undefined : undefined,
+      }
+      let result = await collect(collectParams)
+
+      // **质量门**（2026-11-05）：偶发的限流/时序会让我们侧只翻半张页面 ——
+      // 实测 Chrome 全量矩阵 P2-C1：ours 113 段 vs original 196 段 ⇒
+      // 被误读成「漏译 42.9%」；单独重采立刻变 197 段、全指标达标。
+      // ⇒ 采 ours 时与**本轮刚采的** original 结果对比，明显偏少就重采（最多 2 次）。
+      if (side === 'ours') {
+        const otherPath = resultPath(browser, page.id, combo.id, 'original', run)
+        let expected = 0
+        let theirUntranslated = 0
+        try {
+          const other = JSON.parse(await readFile(otherPath, 'utf8')) as CollectResult
+          expected = other.paragraphs?.length ?? 0
+          theirUntranslated = countUntranslatedBlocks(other)
+        } catch {
+          // 本轮没有对侧结果（例如 --side=ours 单独跑）→ 不判
+        }
+        // 0.95 对齐验收线：漏译阈值 2%，段落数掉 5% 以上就该重采。
+        // **我们侧降级**（2026-11-06 P4-C4 实测）：仅译文模式下补未译块差值判据。
+        for (let retry = 1; retry <= 2 && expected > 0; retry += 1) {
+          const ourUntranslated = countUntranslatedBlocks(result)
+          const total = Math.max(1, result.visible.length)
+          const degraded =
+            result.mode === 'translation' &&
+            theirUntranslated > 0 &&
+            ourUntranslated > theirUntranslated + Math.max(5, total * 0.03)
+          // ⚠️ 段落数判据只适用于双语模式（仅译文模式 `paragraphs` 天然个位数）。
+          const tooFew =
+            result.mode === 'dual' && result.paragraphs.length < expected * 0.95
+          if (!tooFew && !degraded) break
+          console.log(
+            `  [ours] ${result.mode === 'dual' ? `译文段落 ${result.paragraphs.length}/${expected}` : '仅译文（段落数不适用）'}` +
+              ` · 未译块 ${ourUntranslated}/${theirUntranslated}` +
+              `${degraded ? '（我们侧降级）' : ''} → 重采（第 ${retry} 次）`,
+          )
+          result = await collect(collectParams)
+        }
+      }
+      await mkdir(dirname(outPath), { recursive: true })
+      // console 日志不写进 JSON（体积大）→ 单独落盘
+      const { consoleLines, ...payload } = result
+      const json = JSON.stringify(payload, null, 2)
+      await writeFile(outPath, json, 'utf8')
+      // 第 1 次同时写主文件 ⇒ 只跑一次时与旧流程产物完全一致。
+      if (run === 1) {
+        await mkdir(dirname(primaryPath), { recursive: true })
+        await writeFile(primaryPath, json, 'utf8')
+        if (consoleLines?.length) {
+          await writeFile(primaryPath.replace(/\.json$/, '.console.log'), consoleLines.join('\n'), 'utf8')
+        }
+      }
+      if (consoleLines?.length) {
+        await writeFile(outPath.replace(/\.json$/, '.console.log'), consoleLines.join('\n'), 'utf8')
+      }
+      console.log(`  [${side}] 译文段落 ${result.paragraphs.length} · 可见块 ${result.visible.length}`)
     }
-    const result = await collect({
-      side,
-      browser,
-      url: page.url,
-      engine: combo.engine,
-      mode: combo.mode,
-      attach,
-    })
-    await mkdir(dirname(outPath), { recursive: true })
-    // console 日志不写进 JSON（体积大）→ 单独落盘
-    // （我们侧的 `[imt-inplace]` 诊断日志是 D-018 的取证材料）
-    const { consoleLines, ...payload } = result
-    await writeFile(outPath, JSON.stringify(payload, null, 2), 'utf8')
-    if (consoleLines?.length) {
-      await writeFile(outPath.replace(/\.json$/, '.console.log'), consoleLines.join('\n'), 'utf8')
-    }
-    console.log(`  [${side}] 译文段落 ${result.paragraphs.length} · 可见块 ${result.visible.length}`)
   }
 }
 
-/** 比对一组已采集的结果。 */
+/**
+ * 比对一组已采集的结果。
+ *
+ * F-030（2026-11-07）：原版译文覆盖度会在 326～507 间波动，单次「多译 /
+ * 漏译」不足以定案 ⇒ 若 `runs/` 下有多次采样，逐对比对后按五维取**中位数**
+ * 再判 §8.5 阈值；无效样本（原版降级 / 两侧都没翻）排除而不是判达标。
+ * 无任何 `runs/` 时退回主文件单次比对，行为与旧版完全一致。
+ */
 async function compareCombo(
   browser: 'edge' | 'chrome',
   page: Page,
   combo: Combo,
+  primaryOnly = false,
 ): Promise<ReportRow | null> {
-  const oursPath = resultPath(browser, page.id, combo.id, 'ours')
-  const theirsPath = resultPath(browser, page.id, combo.id, 'original')
-  if (!existsSync(oursPath) || !existsSync(theirsPath)) return null
-
-  const ours = JSON.parse(await readFile(oursPath, 'utf8')) as CollectResult
-  const theirs = JSON.parse(await readFile(theirsPath, 'utf8')) as CollectResult
-
-  // 仅译文模式：原版把译文写回原文的文本节点、删掉自己的 wrapper，
-  // 只能比对内容块的可见文本；源文本取自同页同引擎的**双语**采集。
-  //
-  // ⚠️ **两侧必须各用各的双语采集**（2026-11-03 修）：
-  // 原来两侧共用「我们」那一份 → 原版侧的源文本全是错的（块数不同 → 错位）。
-  // ⚠️ **源文本按「顺序对齐」而不是「按序号」**（见 `buildSourceLookup`）：
-  // 两侧可见块数量不同 → 按序号回退会整体错位一格 → 报出假差异。
-  let oursSource: Map<string, string> | undefined
-  let theirsSource: Map<string, string> | undefined
-  if (combo.mode === 'translation') {
-    const dualCombo = DUAL_COMBO[combo.engine]
-    const oursDualPath = resultPath(browser, page.id, dualCombo, 'ours')
-    const theirsDualPath = resultPath(browser, page.id, dualCombo, 'original')
-    if (existsSync(oursDualPath)) {
-      oursSource = buildSourceLookup(
-        JSON.parse(await readFile(oursDualPath, 'utf8')) as CollectResult,
-        ours,
-      )
-    }
-    if (existsSync(theirsDualPath)) {
-      theirsSource = buildSourceLookup(
-        JSON.parse(await readFile(theirsDualPath, 'utf8')) as CollectResult,
-        theirs,
-      )
+  interface Pair {
+    ours: string
+    theirs: string
+    runId?: number
+  }
+  const pairs: Pair[] = []
+  // **单侧取证只读主文件**（2026-11-08 第二十六轮续 5 修）：
+  // `--side=ours` 会同时刷新 `runs/*.r1.ours.json` 与主文件，但原版侧的
+  // `runs/*.r1.original.json` 可能是**另一个口径的旧采样**（实测 P4：
+  // runs/r1 是远端口径 421 段，主文件是快照口径 398 段）。若仍走
+  // `listRunIds()` 优先读 runs，日志会变成「新我方 + 旧原版」混合口径，
+  // 给出「漏译 7.6%」这类伪指标。
+  // ⇒ 单侧取证跳过 runs 中位数聚合，直接用同目录双侧主文件比对；
+  //   全量 `--report` / `--repeat` 的 F-030 中位数逻辑完全不变。
+  if (!primaryOnly) {
+    for (const runId of await listRunIds(browser, page.id, combo.id)) {
+      const ours = resultPath(browser, page.id, combo.id, 'ours', runId)
+      const theirs = resultPath(browser, page.id, combo.id, 'original', runId)
+      if (existsSync(ours) && existsSync(theirs)) pairs.push({ ours, theirs, runId })
     }
   }
+  if (!pairs.length) {
+    const ours = resultPath(browser, page.id, combo.id, 'ours')
+    const theirs = resultPath(browser, page.id, combo.id, 'original')
+    if (!existsSync(ours) || !existsSync(theirs)) return null
+    pairs.push({ ours, theirs })
+  }
 
-  const metrics = compare(
-    toSideParagraphs(ours, oursSource),
-    toSideParagraphs(theirs, theirsSource),
+  const samples: RunSample[] = []
+  let firstMetrics: ReturnType<typeof compare> | null = null
+  /** 第一次采样里原版侧的可见块文本（F-032 页面差异判定用）。 */
+  let firstTheirVisible: string[] = []
+  for (const pair of pairs) {
+    const ours = JSON.parse(await readFile(pair.ours, 'utf8')) as CollectResult
+    const theirs = JSON.parse(await readFile(pair.theirs, 'utf8')) as CollectResult
+
+    // 仅译文模式：源文本取自同页同引擎的**双语**采集，两侧各用各的一份
+    // （2026-11-03 修）；同一采样的双语结果优先，缺了才回退主文件。
+    let oursSource: Map<string, string> | undefined
+    let theirsSource: Map<string, string> | undefined
+    if (combo.mode === 'translation') {
+      const dualCombo = DUAL_COMBO[combo.engine]
+      const dualPath = (side: string): string => {
+        const inRun = pair.runId === undefined
+          ? undefined
+          : resultPath(browser, page.id, dualCombo, side, pair.runId)
+        const primary = resultPath(browser, page.id, dualCombo, side)
+        return inRun && existsSync(inRun) ? inRun : primary
+      }
+      const oursDualPath = dualPath('ours')
+      const theirsDualPath = dualPath('original')
+      if (existsSync(oursDualPath)) {
+        oursSource = buildSourceLookup(
+          JSON.parse(await readFile(oursDualPath, 'utf8')) as CollectResult,
+          ours,
+        )
+      }
+      if (existsSync(theirsDualPath)) {
+        theirsSource = buildSourceLookup(
+          JSON.parse(await readFile(theirsDualPath, 'utf8')) as CollectResult,
+          theirs,
+        )
+      }
+    }
+
+    const metrics = compare(
+      toSideParagraphs(ours, oursSource),
+      toSideParagraphs(theirs, theirsSource),
+      combo.mode,
+      (theirs.visible ?? []).map((block) => block.path ?? ''),
+    )
+    if (!firstMetrics) {
+      firstTheirVisible = (theirs.visible ?? []).map((block) => block.text ?? '')
+    }
+    firstMetrics ??= metrics
+    const degraded = isOriginalDegraded(ours, theirs)
+    const bothBlank = isBothSidesUntranslated(ours, theirs)
+    samples.push({
+      rates: rates(metrics),
+      ourTotal: metrics.ourTotal,
+      theirTotal: metrics.theirTotal,
+      valid: !degraded && !bothBlank,
+    })
+    const actual = rates(metrics)
+    console.log(
+      `  ${pair.runId === undefined ? '单次' : `r${pair.runId}`}` +
+        ` 漏译 ${(actual.miss * 100).toFixed(1)}% · 多译 ${(actual.extra * 100).toFixed(1)}%` +
+        ` · 落点 ${(actual.placement * 100).toFixed(1)}% · 措辞 ${(actual.wording * 100).toFixed(1)}%` +
+        ` · 段落 原${metrics.theirTotal}/我${metrics.ourTotal}` +
+        `${degraded ? ' ⚠️原版降级' : ''}${bothBlank ? ' ⚠️两侧都没翻' : ''}`,
+    )
+  }
+  if (!firstMetrics) return null
+
+  const aggregate: AggregatedRates = aggregateSamples(samples, combo.mode)
+  const row = reportRow(
+    page.id,
+    `${combo.id} ${combo.label}`,
     combo.mode,
+    firstMetrics,
+    aggregate,
   )
-  const row = reportRow(page.id, `${combo.id} ${combo.label}`, combo.mode, metrics)
-  const verdict = judge(combo.mode, metrics)
+  const single = reportRow(page.id, `${combo.id} ${combo.label}`, combo.mode, firstMetrics)
+  // F-032/F-034：多译里有多少是「对方页面根本没有这个块」。
+  // **纯取证**：不参与 judge()、不改阈值、不删行。
+  const { asymmetry } = classifyExtraByPageAsymmetry(firstTheirVisible, firstMetrics.extra)
+  row.asymmetry = `${asymmetry.length}/${firstMetrics.extra.length}`
+  if (firstMetrics.extra.length > 0) {
+    // 快照模式下两侧 DOM 逐字节相同，该列仍会非零：取证函数用**中文译文**
+    // 去对方页面的英文可见文本里找，原版没翻的段落自然找不到 ⇒ 误标。
+    // 只修正提示文案，不动判定、比较器、归一化或阈值。
+    const suffix = process.env.COLLECT_SNAPSHOT
+      ? ' → 快照模式：两侧 DOM 已固定，此列系取证函数用译文查对方英文页面的误标，不参与判定'
+      : asymmetry.length > 0
+        ? ' → DESIGN §8.1 前提可能不成立，需页面稳定化后重采'
+        : ''
+    console.log(
+      `    页面 DOM 不对称（F-032/F-034，取证不判达标）：${row.asymmetry}${suffix}`,
+    )
+  }
+  const verdict = judge(combo.mode, firstMetrics)
   console.log(
-    `  ${row.verdict} 漏译 ${row.miss} · 多译 ${row.extra} · 落点 ${row.placement} · 回声 ${row.echo} · 措辞 ${row.wording}`,
+    `  ${row.verdict} 漏译 ${single.miss} · 多译 ${single.extra} · 落点 ${single.placement} · 回声 ${single.echo} · 措辞 ${single.wording}`,
   )
-  if (!verdict.pass) console.log('    未达标：' + verdict.failures.join('；'))
-  // **原版侧的数据降级**（端点限流 → 那一批没译 → 措辞指标被污染）：
-  // 2026-11-03 实测 P3-C3：原版侧 252/656 块没译，我们侧 208/656
-  // → 措辞 10.5% 其实是**原版侧**的问题，不是我们的。
-  if (isOriginalDegraded(ours, theirs)) {
+  if (aggregate.samples > 1) {
+    console.log(
+      `    ${aggregate.samples} 次有效采样中位数：漏译 ${(aggregate.median.miss * 100).toFixed(1)}%` +
+        ` · 多译 ${(aggregate.median.extra * 100).toFixed(1)}%` +
+        ` · 措辞 ${(aggregate.median.wording * 100).toFixed(1)}%` +
+        ` · 原版段落数 ${aggregate.coverage.min}～${aggregate.coverage.max}` +
+        `（中位 ${aggregate.coverage.median}）`,
+    )
+  }
+  if (!verdict.pass) console.log('    首次未达标：' + verdict.failures.join('；'))
+  if (!aggregate.pass) console.log('    中位数未达标：' + aggregate.failures.join('；'))
+  if (aggregate.samples === 0) {
     row.verdict = '⚠️'
-    console.warn('    ⚠️ 原版侧未译块明显偏多（端点限流？）→ **该组数据不可信**，需重采原版侧')
+    console.warn('    ⚠️ 全部采样被质量门排除（原版降级 / 两侧都没翻）→ 该组数据无效，需重采')
   }
   return row
 }
@@ -215,13 +459,42 @@ async function writeReport(rows: ReportRow[], browser: string): Promise<void> {
   const section: string[] = []
   section.push(`## ${stamp} · ${browser}`)
   section.push('')
-  section.push('| 页面 | 组合 | 漏译 | 多译 | 落点 | 回声 | 措辞 | 判定 |')
-  section.push('|---|---|---|---|---|---|---|---|')
+  section.push('| 页面 | 组合 | 漏译 | 多译 | 覆盖度缺陷 | 落点 | 回声 | 措辞 | 原/我段落 | 采样 | 判定 | 页面差异 |')
+  section.push('|---|---|---|---|---|---|---|---|---|---|---|---|')
   for (const row of rows) {
     section.push(
-      `| ${row.page} | ${row.combo} | ${row.miss} | ${row.extra} | ${row.placement} | ${row.echo} | ${row.wording} | ${row.verdict} |`,
+      `| ${row.page} | ${row.combo} | ${row.miss} | ${row.extra} | ${row.coverageGap || '—'} | ${row.placement} | ${row.echo} | ${row.wording} | ${row.coverage ?? '—'} | ${row.samples ?? 1} | ${row.verdict} | ${row.asymmetry ?? '—'} |`,
     )
   }
+  section.push('')
+  section.push(
+    '> **「覆盖度缺陷」列是取证信息，不参与达标判定**（CHANGELOG §27）：格式为',
+  )
+  section.push(
+    '> `覆盖度缺陷段数 / 我方总段数`。原版视口门禁对尾部参考文献只渲染首屏',
+  )
+  section.push(
+    '> wrapper，这些段我方译了、原版 `visible` 也看得到 ⇒ 属「原版覆盖度缺陷、',
+  )
+  section.push(
+    '> 我方译得更全」，从「多译」达标率里剔除（阈值/归一化/对齐逻辑不变）。',
+  )
+  section.push('')
+  section.push(
+    '> **「页面差异」列是取证信息，不参与达标判定**（F-032/F-034）：格式为',
+  )
+  section.push(
+    '> `页面 DOM 不对称的段数 / 多译总段数`。两侧是独立浏览器会话，站点会',
+  )
+  section.push(
+    '> 动态插入临时横幅、A-B 内容，且原版侧可能在尾部批次启动前就被判「完成」；',
+  )
+  section.push(
+    '> 该列非零说明 DESIGN §8.1「两侧 DOM 不变」的前提不成立，**该组数字不可比**，',
+  )
+  section.push(
+    '> 需要采集端页面稳定化后重采。⚠️ 它既不把 ❌ 改判成 ✅，也不把 ✅ 改判成 ❌。',
+  )
   section.push('')
 
   // 旧文件按「## 」切开 → 丢掉本次浏览器的旧节，保留其它浏览器的节
@@ -238,11 +511,67 @@ async function writeReport(rows: ReportRow[], browser: string): Promise<void> {
   }
 
   const lines: string[] = []
-  lines.push('# 对比测试报告')
+  lines.push(snapshotMode ? '# 对比测试报告（页面稳定化快照口径）' : '# 对比测试报告')
   lines.push('')
+  if (snapshotMode) {
+    lines.push(
+      '> ⚠️ 本节是 `--snapshot` 口径：主文档响应被固定为 `tests/comparison/snapshots/<page>.html`，',
+    )
+    lines.push(
+      '> 两侧加载逐字节相同的 DOM（URL/hostname 不变）。**与常规矩阵报告分文件保存，互不覆盖**；',
+    )
+    lines.push('> 判据、归一化、阈值仍取 DESIGN §8.5 / §8.3，未作任何调整。')
+    lines.push('')
+  }
   lines.push('> 由 `npm run test:comparison -- --browser=<edge|chrome> --report` 生成。')
   lines.push('> **每个浏览器只保留最后一次运行的矩阵**（重写而非追加）。')
   lines.push('> 完整口径见 `docs/COMPARISON.md`。')
+  lines.push('')
+  lines.push(
+    '> ⚠️ **原版译文覆盖度会波动，多译 / 漏译指标需结合多次重采判断**',
+  )
+  lines.push(
+    '> （F-030，2026-11-07 更正）：同一 P4 页面、同一个干净探针，跨时段可采到',
+  )
+  lines.push(
+    '> **326～507** 个原版译文段落（同一时段：google 326 / bing 396 /',
+  )
+  lines.push(
+    '> 默认 418～421；深夜偶发 507）。采集器的 **421** 落在正常区间内，',
+  )
+  lines.push(
+    '> **不是采集污染** ⇒ 无需重采矩阵。但单次的「多译 / 漏译」会随',
+  )
+  lines.push(
+    '> 引擎与端点状态漂移，达标判定请结合重采一致性与落点 / 回声 /',
+  )
+  lines.push(
+    '> 措辞等稳定指标。证据见 `docs/ALIGNMENT-ORIGINAL.md` F-030。',
+  )
+  lines.push(
+    '> ⚠️ **页面 DOM 不对称（F-032，2026-11-07 第十八轮取证）**：P4（en.wikipedia）',
+  )
+  lines.push(
+    '> 的募捐横幅由页面脚本动态插入，两次独立浏览器会话之间可能一边有一边没有。',
+  )
+  lines.push(
+    '> 实采：原版侧可见块里这些横幅文本 **0 处**、我方侧有 ⇒ 该组约 44 段「多译」',
+  )
+  lines.push(
+    '> 是**页面内容差异**，不是我方多翻了正文。判读多译/漏译时须结合「原/我段落」列',
+  )
+  lines.push(
+    '> 与多次采样；证据与逐条明细见 `docs/ALIGNMENT-ORIGINAL.md` F-032。',
+  )
+  lines.push(
+    '> **第十七轮起**：`--repeat=N` 同组多采几次时，表格五维为**有效采样的中位数**',
+  )
+  lines.push(
+    '> （阈值仍取 DESIGN §8.5，归一化仍取 §8.3，不降门槛）；「原/我段落」列标注',
+  )
+  lines.push(
+    '> 原版译文覆盖度中位数，辅助判读多译/漏译是否被波动放大；「采样」列是有效次数。',
+  )
   lines.push('')
   lines.push(...others.flatMap((chunk) => chunk.split('\n')))
   lines.push(...section)
@@ -253,6 +582,31 @@ async function writeReport(rows: ReportRow[], browser: string): Promise<void> {
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2))
 
+  if (args.snapshot) {
+    // 一次只稳定化一个页面：不同页面的快照文件不同，结果目录若混用会串味。
+    // ⚠️ `--snapshot --report` 只汇总**已有**结果、不采集 ⇒ 不需要 `--page`
+    // （2026-11-09 第三十二轮：此前这里强校验 `--page`，导致快照全量报告
+    // 永远生成不出来，长任务队列末尾的 `--snapshot --report` 直接抛错）。
+    if (!args.page && !args.report) {
+      throw new Error('--snapshot 需要同时指定 --page=P1|P2|P3|P4')
+    }
+    if (args.page) {
+      const snapshot = join(root, 'tests', 'comparison', 'snapshots', `${args.page}.html`)
+      if (!existsSync(snapshot)) {
+        throw new Error(
+          `快照不存在：${snapshot}\n` +
+            `先跑：NO_SANDBOX=1 node tools/capture-page-snapshot.mjs --page=${args.page}`,
+        )
+      }
+      process.env.COLLECT_SNAPSHOT = snapshot
+      console.log(`[compare] 页面稳定化：${args.page} ← ${snapshot}`)
+    }
+    resultsDir = join(root, 'tests', 'comparison', 'results', 'snapshot')
+    reportPath = join(root, 'docs', 'COMPARISON-REPORT-SNAPSHOT.md')
+    snapshotMode = true
+    console.log(`[compare] 结果目录：${resultsDir}/${args.browser}/（不覆盖常规结果）`)
+  }
+
   if (args.report) {
     const rows: ReportRow[] = []
     for (const page of PAGES) {
@@ -262,7 +616,7 @@ async function main(): Promise<void> {
       }
     }
     if (rows.length && !args.noReport) await writeReport(rows, args.browser)
-  else if (rows.length) console.log('[compare] --no-report：不写报告')
+    else if (rows.length) console.log('[compare] --no-report：不写报告')
     else console.log('没有可比的组合（先跑采集）')
     return
   }
@@ -278,8 +632,14 @@ async function main(): Promise<void> {
     for (const combo of combos) {
       // 单组失败（页面打不开、原版快捷键不生效）不能中断整轮矩阵
       try {
-        await runCombo(args.browser, page, combo, args.side, args.attach)
-        const row = await compareCombo(args.browser, page, combo)
+        await runCombo(args.browser, page, combo, args.side, args.attach, args.repeat)
+        const row = await compareCombo(
+          args.browser,
+          page,
+          combo,
+          // 单侧、单次取证 ⇒ 只读主文件，避免把旧 runs 采样混进来
+          args.side !== 'both' && args.repeat === 1,
+        )
         if (row) rows.push(row)
       } catch (error) {
         // puppeteer 的错误对象常带 `message` 字段但不是 Error 实例 →
@@ -295,7 +655,13 @@ async function main(): Promise<void> {
       }
     }
   }
-  if (rows.length && !args.noReport) await writeReport(rows, args.browser)
+  // ⚠️ **子集采集（--page / --combo）默认不重写整份报告**
+  // （2026-11-07 修）：`writeReport` 会把该浏览器节替换成本次采集的
+  // 行，单组重采会把 16 行冲成 1 行（实测 P4-C1 重采后报告只剩 17 行）。
+  // 要看全量报告请显式 `--report`（用已落盘的全部结果重新生成，不采集）。
+  const isFullMatrix = !args.page && !args.combo
+  if (rows.length && !args.noReport && isFullMatrix) await writeReport(rows, args.browser)
+  else if (rows.length && !isFullMatrix) console.log('[compare] 子集采集：不写报告（全量报告用 --report）')
   else if (rows.length) console.log('[compare] --no-report：不写报告')
   if (failures.length) {
     console.error('\n以下组合未能完成：')

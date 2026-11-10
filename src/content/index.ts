@@ -17,18 +17,27 @@ import type { GeneralRule, UserSettings } from '../shared/schema/user-settings.t
 import {
   buildInnerClassList,
   buildTargetWrapper,
+  buildBlockStyle,
   buildTranslationHtml,
   buildWrapperClassList,
 } from './renderer.ts'
 import {
+  applyInPlaceOwnMarks,
   collectSourceTextNodes,
   collectTextNodes,
   mapTranslationInPlace,
   restoreInPlace,
+  restoreInPlaceOwnMarks,
   type InPlaceItem,
 } from './in-place.ts'
 import { isRtl, isSameTargetLang } from '../shared/lang.ts'
-import { scanParagraphs, meetsParagraphThreshold, type Paragraph } from './scanner.ts'
+import { additionalExcludeSelectorsForArea, excludeTagsForArea } from './scan-rule.ts'
+import {
+  findRuleBodyNode,
+  scanParagraphs,
+  type Paragraph,
+} from './scanner.ts'
+import { decideParagraphPrefilter } from './paragraph-prefilter.ts'
 import {
   DEFAULT_BATCH_LIMITS,
   groupByKey,
@@ -38,31 +47,100 @@ import {
 import {
   buildRichHtml,
   buildRichText,
+  escapePlainTranslation,
   restoreRichTags,
   restoreRichVariables,
   type RichVariable,
 } from './rich-text.ts'
-import { detectParagraphLanguages, guessLanguage, pageLanguage } from './source-language.ts'
+import { detectLocalLanguages, guessLanguage, pageLanguage } from './source-language.ts'
+import {
+  clearAllLoading,
+  clearLoadingByIds,
+  isLoadingElement,
+  LOADING_ATTR,
+  showLoadingFor,
+} from './loading.ts'
+import {
+  applyInitialGlobalAttributes,
+  type ExcludeRegexpTable,
+  type GlobalAttributeTable,
+} from './exclude-regexps.ts'
+import {
+  buildMutationIgnoreSelectors,
+  isMutationIgnoredByRule,
+  isMutationRootExcludedByContains,
+} from './mutation-filter.ts'
+import {
+  clearPageStateAttributes,
+  resetSessionState,
+} from './cancel.ts'
+import {
+  decideUrlChangeAction,
+  isUrlChanged,
+  urlChangeDebounceMs,
+} from './url-rule-watch.ts'
+import {
+  visibleRootMargin as viewportRootMargin,
+  type ViewportConfig,
+} from './viewport-margin.ts'
+import {
+  deferredRender,
+  paragraphForDeferredRender,
+} from './deferred-render.ts'
+import { readFrameGuardContext, shouldSkipInvisibleFrame } from './content-guard.ts'
+import { showSameLangToast } from './same-lang-toast.ts'
 
 /**
- * 可见性观察的 rootMargin。
+ * 段落入队观察器的 rootMargin 由 `generalRule.visibleObserverScreens` 推导。
  *
- * 证据：recovery/original-default-config.json → `generalRule.visibleObserverScreens`
- * = `[0, 0, 2, 0]` —— 视口下方 2 屏内的段落算「可见」。
+ * 证据：`content_main.js` @2371183 `yge()`：
+ * `joe(e,e.rawUserConfig).map(n=>n*globalThis.innerHeight+"px").join(" ")`。
+ * 出厂 `[0,0,2,0]` ⇒ `"0px 0px <2*innerHeight>px 0px"`，即**下方两屏**
+ * （按视口高度，不是宽度）。抓包实测原版首轮只发 79 段（视口 + 2 屏）。
+ *
+ * ⚠️ 此前写成 `0px 0px 200% 0px` 是错的：IntersectionObserver 的百分比
+ * 一律按 root **宽度**解析，宽屏下等于 3 屏以上 ⇒ 我方多翻了原版
+ * 从未入队的页脚段落（P3 / P4 多译）。详见 `viewport-margin.ts`。
  */
-const VISIBLE_ROOT_MARGIN = '0px 0px 200% 0px'
+function visibleRootMargin(rule: GeneralRule): string {
+  return viewportRootMargin({ visibleObserverScreens: rule.visibleObserverScreens })
+}
+
+/** 原版 `W9()` 的配置入参（`r5` / `zoe` 读的就是这几个字段）。 */
+function deferredViewportConfig(settings: UserSettings): ViewportConfig {
+  // ⚠️ `enableDeferredRender` / `deferredRenderRootMargin` 在
+  // `generalRuleSchema`（user-settings.ts @227-230），不在顶层；
+  // schema 是 looseObject ⇒ 取出来的类型是 unknown，显式收窄。
+  const rule = settings.generalRule
+  const margin = rule?.deferredRenderRootMargin
+  const enabled = rule?.enableDeferredRender
+  return {
+    visibleObserverScreens: rule?.visibleObserverScreens,
+    deferredRenderRootMargin: typeof margin === 'string' ? margin : undefined,
+    enableDeferredRender: typeof enabled === 'boolean' ? enabled : undefined,
+  }
+}
 
 /**
- * 由 `generalRule.visibleObserverScreens` 算观察器的 `rootMargin`。
+ * 原版 `W9(e,t,n)` @2311229：译文 wrapper 插入后先 `display:none`，
+ * 等 `DWe(t)` 算出的观察目标进入 `deferredRenderRootMargin` 视口再恢复。
  *
- * 原版：`generalRule.visibleObserverScreens` = `[0, 0, 2, 0]`
- * （上 / 右 / 下 / 左，单位「屏」）→ 视口下方 2 屏内的段落算可见。
- * 站点规则可以改它（例：twitter 规则设为 `[0,0,0,0]`）。
+ * 只注册 `insertTranslation()` 返回的第一个元素（即 `state.renders` 里
+ * 记录的 wrapper）——它与 `restoreParagraph()` 的注销对象一一对应，
+ * 不会在 Bc 里留下无人认领的节点。in-place 成功路径**不注册**
+ * （原版 `rO(s)===!0` 分支直接 return，没有 `W9` 调用）。
  */
-function visibleRootMargin(screens: number[] | undefined): string {
-  if (!screens || screens.length < 4) return VISIBLE_ROOT_MARGIN
-  const [top, right, bottom, left] = screens
-  return `${top * 100}% ${right * 100}% ${bottom * 100}% ${left * 100}%`
+function registerDeferredWrapper(
+  paragraph: Paragraph,
+  node: Node | null,
+  settings: UserSettings,
+): void {
+  if (!node || node.nodeType !== 1) return
+  deferredRender.register(
+    paragraphForDeferredRender(paragraph),
+    node as HTMLElement,
+    deferredViewportConfig(settings),
+  )
 }
 
 /**
@@ -124,7 +202,7 @@ interface ParagraphRender {
  * 动态重扫时用它判断「这一段是不是已经翻过了」——
  * 段落 id 每轮扫描都会重新编号，不能用 id 判断。
  */
-const translatedContainers = new WeakSet<Element>()
+let translatedContainers = new WeakSet<Element>()
 
 /**
  * 当前的「翻译一轮」函数（动态重扫时复用）。
@@ -191,6 +269,10 @@ interface PageState {
   batch: BatchLimits | null
   /** 翻译前的页面标题（还原时用）。 */
   originalTitle: string | null
+  /** 原版 `e.currentUrl`：上次检查 SPA URL 时的完整 href（含 hash）。 */
+  currentUrl: string
+  /** 原版 `n.rule.id`：本次会话生效的站点规则 id 序列（规则指纹）。 */
+  ruleIds: string[]
 }
 
 const state: PageState = {
@@ -205,6 +287,37 @@ const state: PageState = {
   rich: null,
   batch: null,
   originalTitle: null,
+  currentUrl: '',
+  ruleIds: [],
+}
+
+/**
+ * 原版 `zC("updateRuleByUrlChange", ...)` 的命名防抖定时器。
+ * 与 `zC` 一样：后一次调用取消前一次，前一次以「被取代」结束（不会悬挂 Promise）。
+ */
+let urlChangeTimer: ReturnType<typeof setTimeout> | null = null
+let urlChangeRestart: ((proceed: boolean) => void) | null = null
+
+function cancelPendingUrlChangeRestart(): void {
+  if (urlChangeTimer !== null) {
+    clearTimeout(urlChangeTimer)
+    urlChangeTimer = null
+  }
+  urlChangeRestart?.(false)
+  urlChangeRestart = null
+}
+
+function scheduleUrlChangeRestart(delay: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    cancelPendingUrlChangeRestart()
+    urlChangeRestart = resolve
+    urlChangeTimer = setTimeout(() => {
+      urlChangeTimer = null
+      const done = urlChangeRestart
+      urlChangeRestart = null
+      done?.(true)
+    }, delay)
+  })
 }
 
 /**
@@ -213,23 +326,31 @@ const state: PageState = {
  * 运行时校验（zod）在 background 侧完成（SPEC §5.3），
  * content 侧只消费校验后的结果 —— 避免把 zod 打进 content bundle。
  */
-async function loadSettings(): Promise<UserSettings | null> {
+async function loadSettings(url: string = window.location.href): Promise<UserSettings | null> {
   try {
+    // 显式传页面自己的 URL：SPA `pushState` 后 `sender.tab.url` 可能滞后，
+    // 原版 `Ex(e.currentUrl)` 同样用 content 侧记录的 href 去重匹配规则。
     const response = (await chrome.runtime.sendMessage({
       type: 'config:get',
-      payload: {},
+      payload: { url },
     })) as {
       ok?: boolean
       data?: {
         value?: UserSettings
         rich?: PageState['rich']
         batch?: BatchLimits
+        ruleIds?: string[]
       }
     }
     if (response?.ok === true && response.data?.value) {
       state.settings = response.data.value
       state.rich = response.data.rich ?? null
       state.batch = response.data.batch ?? null
+      state.ruleIds = Array.isArray(response.data.ruleIds)
+        ? response.data.ruleIds.filter((id): id is string => typeof id === 'string')
+        : []
+      // 原版 `KQe()`：无论是否判定为换页，`currentUrl` 都无条件更新。
+      state.currentUrl = url
       return state.settings
     }
   } catch (error) {
@@ -257,10 +378,9 @@ function applyState(mode: 'dual' | 'translation', position: 'before' | 'after'):
  * in-place 模式下译文**没有自己的元素**，主题样式只能落在公共祖先上。
  */
 function applyInPlaceDecorations(container: Element, translationClasses: string[]): void {
-  container.setAttribute(TRANSLATION_ONLY_ATTR, '1')
-  // 本扩展专属的归属标记（仅译文模式没有独立的译文元素，
-  // 只能落在公共祖先上）—— 采集器据此区分两侧，见 constants.ts 的说明
-  container.setAttribute(AGENT_MARK_ATTR, '1')
+  // 两个归属标记（含采集器用的 AGENT_MARK_ATTR）必须与
+  // `restoreInPlaceOwnMarks()` 严格配对，见 in-place.ts 的说明。
+  applyInPlaceOwnMarks(container)
   if (!container.classList.contains(TARGET_INNER)) {
     container.classList.add(TARGET_INNER)
   }
@@ -278,12 +398,21 @@ function restoreParagraph(render: ParagraphRender): void {
     if (item.node.isConnected) item.node.nodeValue = item.value
   }
   if (render.wrapper?.parentNode) {
+    // 原版 `os()` 删节点前逐个 `Fc()`：先恢复 display / 注销观察，再移除，
+    // 否则 Bc 里会留一个游离节点，观察目标也永远不会被 unobserve。
+    if (render.wrapper.nodeType === 1) {
+      deferredRender.unregister(render.wrapper as HTMLElement)
+    }
     render.wrapper.parentNode.removeChild(render.wrapper)
   }
   if (render.decorated) {
-    // 原版 `Z3()` 的 attributeAdjustments / classAdjustments 还原
+    // 原版 `Z3()` 的 attributeAdjustments / classAdjustments 还原。
+    // ⚠️ 必须同时清掉 AGENT_MARK_ATTR：它和 TRANSLATION_ONLY_ATTR 是
+    // `applyInPlaceDecorations()` 成对加上的。此前只删后者 ⇒ 容器残留
+    // 「自有译文」标记 ⇒ scanner.isOwnTranslation() 在切换模式 / 重译时
+    // 把整段跳过（真实复现：装饰后扫描 0 段，清两个属性后恢复 1 段）。
     const container = render.paragraph.container
-    container.removeAttribute(TRANSLATION_ONLY_ATTR)
+    restoreInPlaceOwnMarks(container)
     container.classList.remove(TARGET_INNER)
   }
   render.wrapper = null
@@ -307,6 +436,22 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   if (paragraph.container) translatedContainers.add(paragraph.container)
 
   const rule = settings.generalRule
+  // 原版 `t1()` @2254868：块级译文的样式串 =
+  //   `t.rule.translationBlockStyle`
+  //   + `e.hasFloatElement && "display:inline"`
+  //   + 非行内时 `Pce(f, translationThemePatterns[theme].spacingScale)`
+  //     → `--immersive-translate-translation-spacing:8*n px`
+  // 旧实现把这三项全丢了：`buildBlockStyle()` 定义了却无调用点，
+  // `buildTranslationHtml` 的 `translationBlockStyle` 从未传值。
+  let blockStyle = rule.translationBlockStyle ?? ''
+  if (paragraph.hasFloatElement) blockStyle += 'display:inline;'
+  if (!paragraph.inline) {
+    // 原版 `k9()` 还会按段落语言与「同语言主题」选 key；本项目段落未带
+    // 语言检测结果，出厂 `translationThemePatterns={}` 时两者取值相同 ⇒
+    // 默认零差异，差异登记于 CODE-PARITY §6。
+    const spacingScale = settings.translationThemePatterns?.[rule.translationTheme]?.spacingScale
+    blockStyle = buildBlockStyle(blockStyle, spacingScale)
+  }
   // 主题类必须与原版一致（默认 `none`）：
   // 原版译文类名形如 `immersive-translate-target-translation-theme-none`
   const wrapper = buildWrapperClassList({
@@ -327,6 +472,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
     wrapperSuffix: rule.wrapperSuffix,
     translationPosition: settings.translationPosition,
     translationMode: settings.translationMode,
+    translationBlockStyle: blockStyle,
   })
 
   // 最外层 wrapper（Rt 层，证据：chunk_e2.js 的 e2）
@@ -409,6 +555,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
       node.nodeValue = ''
     }
     const inserted = insertTranslation(container, nodes, settings.translationPosition)
+    registerDeferredWrapper(paragraph, inserted, settings)
     state.renders.set(paragraph.id, {
       paragraph,
       translation,
@@ -422,6 +569,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   }
 
   const inserted = insertTranslation(container, nodes, settings.translationPosition)
+  registerDeferredWrapper(paragraph, inserted, settings)
   state.renders.set(paragraph.id, {
     paragraph,
     translation,
@@ -552,7 +700,9 @@ function isInsideOwnTranslation(node: Node | null): boolean {
   while (element) {
     if (
       element.hasAttribute(AGENT_MARK_ATTR) ||
-      element.hasAttribute(TRANSLATION_ONLY_ATTR)
+      element.hasAttribute(TRANSLATION_ONLY_ATTR) ||
+      // D-027：loading 指示器是我们自己插的，不能触发动态重扫。
+      element.hasAttribute(LOADING_ATTR)
     ) {
       return true
     }
@@ -582,7 +732,10 @@ async function rescanDynamicContent(
   if (!round || !state.controller || state.controller.signal.aborted) return
   const rule = settings.generalRule
   const { paragraphs } = scanParagraphs(
-    buildScanOptions(document.body, rule, translationArea, {
+    // **与首轮用同一个扫描根**（首轮 `translatePage()` 也是 resolveScanRoot）：
+    // 否则「正文口径」下动态重扫会把正文容器外新出现的内容（页头 / 页脚 /
+    // 广告位）也补翻进来，范围收敛就白做了。
+    buildScanOptions(resolveScanRoot(rule, translationArea), rule, translationArea, {
       // id 偏移：动态这一轮的 id 不能和首轮撞车
       idOffset: state.paragraphs.length + 1,
       // 跳过我们自己的译文（否则会把译文当原文再翻一遍）
@@ -608,6 +761,59 @@ async function rescanDynamicContent(
 }
 
 /**
+ * SPA 换页检查（原版 `KQe()` @2373028 → `Tge()` @2373352 → `rYe()` @2383492）。
+ *
+ * `rYe()` 在命中的站点规则变化时：**清理旧会话 → 按新 URL 合并规则 →
+ * 防抖 → 重建翻译会话**。此前本项目完全没有这条链：SPA 换页后仍用旧页的
+ * `generalRule`（正文容器 / 排除规则 / 富文本开关都可能是错的），
+ * 属于「出厂生效但用户配置完全不生效」的功能缺口。
+ *
+ * @returns `true` = 这一批 mutation 由 URL 变化接管，不再做普通动态重扫。
+ */
+async function checkUrlChange(
+  settings: UserSettings,
+  translationArea: 'body' | 'main',
+): Promise<boolean> {
+  const currentUrl = window.location.href
+  if (!isUrlChanged(state.currentUrl, currentUrl)) return false
+  const previousRuleIds = [...state.ruleIds]
+  // 原版 `KQe()` 无条件回写 `currentUrl`；同步回写也让同一轮里的其它
+  // mutation 回调不会重复判定为换页。
+  state.currentUrl = currentUrl
+
+  // 原版 `Ex(e.currentUrl)`：background 按新 URL 重匹配规则并回传指纹。
+  const fresh = (await loadSettings(currentUrl)) ?? settings
+  const action = decideUrlChangeAction({
+    urlChanged: true,
+    previousRuleIds,
+    currentRuleIds: state.ruleIds,
+    config: {
+      urlChangeUpdateRule: fresh.generalRule.urlChangeUpdateRule !== false,
+      enableSiteAutoTranslate: fresh.generalRule.enableSiteAutoTranslate !== false,
+    },
+    hasTranslation: state.renders.size > 0 || state.translated.size > 0,
+  })
+  if (action === 'none') return false
+  if (action === 'reset') {
+    // 原版 `!enableSiteAutoTranslate && translateState!="original"` ⇒ `Uc()`
+    cancelPageTranslation()
+    return true
+  }
+
+  // 原版 `zC("updateRuleByUrlChange", t.mutationChangeDelay || 50)`。
+  const proceed = await scheduleUrlChangeRestart(
+    urlChangeDebounceMs(fresh.generalRule.mutationChangeDelay),
+  )
+  if (!proceed) return true // 被后一次换页取代
+  if (!state.controller || state.controller.signal.aborted) return true // 期间取消了翻译
+  // `translatePage()` 自己会 abort 旧会话并还原上一轮渲染（等价 `Uc(!1)`），
+  // 重新 `loadSettings()` 合并新规则（等价 `bm()` / `fge()`），
+  // 重新扫描并渲染（等价 `mge()`）。
+  void translatePage({ area: translationArea })
+  return true
+}
+
+/**
  * 装上动态重扫的观察器（翻译会话期间有效）。
  */
 function setupDynamicRescan(
@@ -615,17 +821,63 @@ function setupDynamicRescan(
   translationArea: 'body' | 'main',
   controller: AbortController,
 ): void {
+  // 原版 `tw()` @2361102 / `AO()` @2366559：`mutationConfig.enableObserver === false`
+  // ⇒ 不挂动态容器观察器（页面此后新增内容不补翻）。此前本项目无条件挂观察器，
+  // 用户在 options 里关掉该配置也完全无效 —— 2026-11-08 代码审查补接线。
+  if (settings.generalRule.mutationConfig?.enableObserver === false) {
+    console.log('[content] 动态重扫已按 mutationConfig.enableObserver=false 关闭')
+    return
+  }
   const delay = settings.generalRule.mutationChangeDelay ?? 10
+  // 原版 @2374143：除自有译文元素外，命中 `mutationExcludeSelectors` 或
+  // `excludeSelectors`（去掉两条内容级选择器）的节点也不触发重扫。
+  // 缺这一步 ⇒ 被站点规则排除的容器里动态插入的内容会被重扫并翻译（多译）。
+  //
+  // ⚠️ `mutationExcludeContainsSelectors` **不能并进来**：它是 `ece()` 的
+  // 「自身或后代命中」语义（@2378730），且出厂含 `body`；并入 `closest` 链
+  // 会让每个节点都命中 `body` ⇒ 动态重扫彻底失效。单独在下方按 root 判定。
+  const ignoreSelectors = buildMutationIgnoreSelectors(
+    settings.generalRule.mutationExcludeSelectors ?? [],
+    settings.generalRule.excludeSelectors,
+  )
+  const containsSelectors = settings.generalRule.mutationExcludeContainsSelectors ?? []
+  const isIgnored = (node: Node): boolean =>
+    isMutationIgnoredByRule(node, ignoreSelectors)
   let timer: ReturnType<typeof setTimeout> | null = null
   const observer = new MutationObserver((mutations) => {
-    // **忽略我们自己造成的 DOM 变化**（插入译文元素 / in-place 改写文本）
-    // → 否则每次翻译完都要白扫一遍整页。
-    const external = mutations.some((mutation) => !isInsideOwnTranslation(mutation.target))
+    // 原版 `Tge(e,t)` 在 mutation 批处理入口先跑 `KQe(e)`：SPA 换页时
+    // 即使本批变化全是自有译文节点，也必须进入 URL 重匹配流程。
+    const urlChanged = isUrlChanged(state.currentUrl, window.location.href)
+    // **忽略我们自己造成的 DOM 变化**（插入译文元素 / in-place 改写文本 /
+    // D-027 的 loading 指示器）→ 否则每次翻译完都要白扫一遍整页。
+    const isOwnNode = (node: Node): boolean =>
+      isLoadingElement(node) || isInsideOwnTranslation(node)
+    // `ece()`（原版 @2378730）：新增/删除子树自身或**后代**命中
+    // `mutationExcludeContainsSelectors` ⇒ 整个 root 不触发重扫。
+    const isUnchanged = (node: Node): boolean =>
+      isOwnNode(node) ||
+      isIgnored(node) ||
+      isMutationRootExcludedByContains(node, containsSelectors)
+    const external = urlChanged || mutations.some((mutation) => {
+      if (isIgnored(mutation.target)) return false
+      if (isInsideOwnTranslation(mutation.target)) return false
+      const added = Array.from(mutation.addedNodes)
+      const removed = Array.from(mutation.removedNodes)
+      if (added.length > 0 && removed.length === 0 && added.every(isUnchanged)) return false
+      if (removed.length > 0 && added.length === 0 && removed.every(isUnchanged)) return false
+      return true
+    })
     if (!external) return
     if (timer !== null) clearTimeout(timer)
     timer = setTimeout(() => {
       timer = null
-      void rescanDynamicContent(settings, translationArea).catch((error) => {
+      void (async () => {
+        // 换页优先：规则变化时 `checkUrlChange()` 会重建整个翻译会话，
+        // 这时再做普通重扫只会给即将被还原的 DOM 发一轮无用请求。
+        const handled = await checkUrlChange(settings, translationArea)
+        if (handled) return
+        await rescanDynamicContent(settings, translationArea)
+      })().catch((error) => {
         console.warn('[content] 动态重扫失败：', error)
       })
     }, delay)
@@ -642,6 +894,24 @@ function setupDynamicRescan(
       timer = null
     }
   })
+}
+
+/**
+ * 扫描根：站点规则指定的正文容器（**仅 `"main"` 口径**）。
+ *
+ * D-019 第一步 / F-004：原版 `translateTheMainPage()` 把 `translationArea`
+ * 设为 `main` 后，按 `generalRule.bodyRule` 的 `articleSelector`（维基是
+ * `#bodyContent`）只译正文；我们此前无论哪个口径都固定扫 `document.body`
+ * （`findTranslationRoot()` 写好了却从未接入）。
+ *
+ * `"body"`（整页）口径**不收敛** —— 实采证据见 ALIGNMENT D-019：
+ * 整页口径下原版也译 `[edit]` 链接与页头 UI，收敛会造成漏译。
+ * 站点规则没给容器时同样回退整页（启发式实测在 MDN 少译 40 段）。
+ *
+ * 证据与完整口径见 `src/content/scanner.ts` 的 `findRuleBodyNode()`。
+ */
+function resolveScanRoot(rule: GeneralRule, translationArea: 'body' | 'main'): Element {
+  return findRuleBodyNode(document, rule.bodyRule, translationArea) ?? document.body
 }
 
 /**
@@ -663,6 +933,8 @@ function buildScanOptions(
     blockMinTextCount: rule.blockMinTextCount,
     paragraphMinTextCount: rule.paragraphMinTextCount,
     paragraphMinWordCount: rule.paragraphMinWordCount,
+    // 原版 F() 的浮动元素计数器（默认 4），渲染时给后续段落加 display:inline
+    floatBlockEffectParagraphs: rule.floatBlockEffectParagraphs,
     // **整页翻译时不套用站点规则的白名单与排除项**（原版 entry.js:19090）：
     // ```js
     // if (e.state.translationArea === "body") {
@@ -675,9 +947,17 @@ function buildScanOptions(
     // 页头 / 页脚 / 导航都照译；默认的 `"main"` 保留它们
     // （原版 `entry.js:19090`，ALIGNMENT D-019）。
     selectors: translationArea === 'body' ? [] : rule.selectors,
+    // **整页口径清空正则排除表**（原版 `Si()` @2269350）：
+    // `translationArea === "body" ? (selectors=[], excludeSelectors=[], excludeSelectorsRegexes={})`。
+    // `body` 口径下若保留它，`[default-translate] a` 之类会把页头/导航短链接
+    // 全排除掉，与「整页照译」的语义相反。
+    excludeSelectorsRegexes: (translationArea === 'body'
+      ? {}
+      : (rule.excludeSelectorsRegexes as ExcludeRegexpTable | undefined)) as ExcludeRegexpTable,
     excludeSelectors: [
       ...(translationArea === 'body' ? [] : rule.excludeSelectors),
-      ...rule.additionalExcludeSelectors,
+      // 原版 @1655295：整页口径移除 `.btn` 排除项（按钮照译）
+      ...additionalExcludeSelectorsForArea(rule.additionalExcludeSelectors, translationArea),
     ],
     // **「保留原文」的选择器 = stayOriginalSelectors + additionalStayOriginalSelectors**
     // （原版 entry.js:596039：`stayOriginalTags ∪ stayOriginalSelectors ∪ additionalStayOriginalSelectors`）
@@ -691,7 +971,15 @@ function buildScanOptions(
     extraBlockSelectors: rule.extraBlockSelectors,
     additionalInlineSelectors: rule.additionalInlineSelectors,
     atomicBlockSelectors: rule.atomicBlockSelectors,
-    excludeTags: rule.excludeTags,
+    // 原版 @1655295 / @1656326：整页口径下，把 excludeTags 里属于
+    // bodyTranslateTags（FOOTER/ASIDE/BUTTON/NAV）或 forceTranslateTags 的
+    // 标签放行照译；默认 excludeTags 不含它们，站点规则覆盖时才生效。
+    excludeTags: excludeTagsForArea(
+      rule.excludeTags,
+      rule.bodyTranslateTags,
+      rule.forceTranslateTags,
+      translationArea,
+    ),
     stayOriginalTags: [...rule.stayOriginalTags, ...rule.additionalStayOriginalTags],
     // 「无需翻译」的正则（原版 `generalRule.noTranslateRegexp`，`$d()` mK_2.js:10919）
     noTranslateRegexp: rule.noTranslateRegexp,
@@ -706,7 +994,19 @@ async function translatePage(payload: {
   from?: string
   /** 翻译范围（命令切换时由 background 带上）。 */
   area?: 'body' | 'main'
+  /** 「立即翻译到页尾」：跳过视口观察器，整页段落一次性入队。 */
+  toPageEnd?: boolean
 }): Promise<void> {
+  // content_guard 式守卫：隐藏 iframe（frameElement 尺寸 <= 1px）不运行翻译
+  // 逻辑（原版 `content_guard.js` 的 `q(C,f)=C<=1||f<=1`，见 content-guard.ts）。
+  // 顶层 frame 永不跳过。此时页面已加载，frame 尺寸已确定，不存在
+  // document_start 时序误判（可见 iframe 尚未布局被误判隐藏）。
+  if (shouldSkipInvisibleFrame(readFrameGuardContext())) {
+    console.log('[content] 隐藏 iframe，跳过翻译（content_guard 守卫）')
+    return
+  }
+  // 手动 / 命令触发的翻译优先于尚未落地的 SPA 换页重建（避免重复翻译）。
+  cancelPendingUrlChangeRestart()
   // 每次都重新取配置 —— 切换「整页 / 正文」后配置会变（原版每次都重读）
   const settings = (await loadSettings()) ?? state.settings
   if (!settings) {
@@ -731,8 +1031,27 @@ async function translatePage(payload: {
   state.renders.clear()
 
   const to = payload.to ?? settings.targetLanguage
+  // 原版 `onSameLanguage`：页面级「源语言==目标语言」检测，弹「同语言不译」
+  // toast（`sameLangCheck` 配置开关，默认开；`showToast type=sameLang`）。
+  // 文案复刻原版 `locales.json` 的 `sameLangNoTranslate`。
+  if (settings.sameLangCheck !== false) {
+    const pageLang = pageLanguage(document)
+    if (isSameTargetLang(pageLang, to, { ignoreZhCNandZhTW: settings.generalRule.ignoreZhCNandZhTW === true })) {
+      showSameLangToast(pageLang, to)
+    }
+  }
   // 翻译范围：命令带的优先，否则用配置里的（默认 `"main"`，原版 `MG.js:71`）
   const translationArea = payload.area ?? settings.translationArea
+  // 原版 `DQe()` @2361719：扫描前给 header / footer / nav 打
+  // `default-translate="no"` 等全局属性，**只在正文 `main` 口径**。
+  // 它与 `excludeSelectors` 的 `[default-translate]`、正则表的
+  // `[default-translate] a` 配套工作；整页 `body` 口径三者一起失效。
+  if (translationArea === 'main') {
+    applyInitialGlobalAttributes(
+      document.body,
+      settings.generalRule.initialSelectorGlobalAttributes as GlobalAttributeTable | undefined,
+    )
+  }
   applyState(settings.translationMode, settings.translationPosition)
 
   // 翻译页面标题（原版 `SN()`）—— 独立的一次请求，不进段落批次。
@@ -745,15 +1064,14 @@ async function translatePage(payload: {
 
   // 扫描段落
   const rule = settings.generalRule
-  // 原版扫的是**整个文档**（排除项除外）：generalRule.bodyRule 圈出的
-  // 「文章」用于 AI 上下文，不缩小翻译范围（对照实采：原版也译页脚与导航）。
-  // 扫描根仍是整页 —— 原版 `"main"` 口径的**正文范围收敛**
-  // （`generalRule.bodyRule` → `bodyNode`）依赖它的正文识别算法，
-  // 我们只有近似的启发式（`findTranslationRoot()`），实测会漏译
-  // （MDN 上少译 40 段）→ 暂不收敛范围，只保留 `"main"` 口径的
-  // **规则排除项**（见 ALIGNMENT D-019）。
+  // **D-019 第一步 / F-004**：`"main"` 口径按站点规则的
+  // `articleSelector` / `bodySelector` 收敛扫描根（维基 → `#bodyContent`）；
+  // `"body"` 口径仍扫整页（实采：原版整页口径也译页头 UI 与 `[edit]`）。
+  // 站点规则没给容器时回退整页 —— 启发式 `findTranslationRoot()` 实测
+  // 在 MDN 上少译 40 段，第二步照原版 `uqe()` 重做前不启用。
+  // 动态重扫走同一个 `resolveScanRoot()`，保证两轮范围一致。
   const { paragraphs } = scanParagraphs(
-    buildScanOptions(document.body, rule, translationArea),
+    buildScanOptions(resolveScanRoot(rule, translationArea), rule, translationArea),
   )
   state.paragraphs = paragraphs
 
@@ -784,7 +1102,7 @@ async function translatePage(payload: {
    */
   const translateRound = async (round: Paragraph[]): Promise<void> => {
     const prepared = round
-      .map((paragraph) => {
+      .flatMap((paragraph) => {
       const rich = buildRichText({ parts: paragraph.parts, delimiters })
       // **HTML 形态**（原版 `t1()` 的 `s.html`，DESIGN §4.4.1）：
       // 原版把段落的 HTML（保留行内标签）发给引擎 ——
@@ -801,10 +1119,41 @@ async function translatePage(payload: {
               richIdName: state.rich.richIdName,
               richIdSymbol: state.rich.richIdSymbol,
               smallCodeLength: rule.smallCodeLength,
+              // 原版 Ore() 的 r：容器内命中即整段退回纯文本形态
+              ignoreRichSelectors: rule.ignoreRichSelectors,
+              // 原版 t1() 的 purifyRichHtml / ADD_TAGS（请求体整段净化）
+              purifyRichHtml: rule.purifyRichHtml,
+              domPurifyAddTags: rule.domPurifyAddTags,
             })
           : { html: '', variables: [], tags: [] }
+      // **原版 `s2()` @2352569 段落预过滤**（第二十六轮接线，`$d()` @1367206）：
+      // 门槛判的是 `t1()` 拼出来的、**含占位符 token** 的文本，所以必须在
+      // 构造完富文本之后（扫描期还不知道服务的 placeholderDelimiters）。
+      // 例：维基信息框「PHP」单元格纯文本 3 字符（门槛 4），加 `{0}` token
+      // 后 8 字符 ⇒ 原版照译（抓包实测）。
+      // `decideParagraphPrefilter()` 内含 `$d()` 的六个硬编码排除判定、
+      // 零宽/纯数字标点/style 排除、`noTranslateRegexp` 与 `F0()` 门槛，
+      // 并复刻 `s2()` 的「富文本判不过 ⇒ 降级 text 再判一次」两步链。
+      const decision = decideParagraphPrefilter({
+        text: rich.text,
+        html: htmlForm.html,
+        delimiters,
+        minTextCount: rule.paragraphMinTextCount,
+        minWordCount: rule.paragraphMinWordCount,
+        noTranslateRegexps: rule.noTranslateRegexp,
+      })
+      if (decision === 'reject') return []
+      // ⚠️ **第二十六轮续 5 回退**：原版 `s2()` 虽有 `t.text = g` 的降级，
+      // 但把它套到「发送形态」上会造成真实回归 —— P4 的 4 段长文本
+      // 参考文献（Perry Link / Michael Gorra / J.M. Cohen / Claude Piron）
+      // 从 html 形态退化成纯文本后，命中下面
+      // `html.trim() === item.text.trim()` 的「译文与原文相同则跳过」
+      // 判定（专名为主的参考文献 Google 基本原样返回）⇒ 段落消失
+      // （实测 473→469 段，多译 15.9%→17.1%）。
+      // ⇒ 接线**只采用 `$d()` 的 reject 结果**，发送形态仍由
+      // `htmlForm.html` 决定；降级链的发送语义待差分探针单独定案。
       const useHtml = htmlForm.html !== ''
-      return {
+      return [{
         paragraph,
         text: rich.text,
         // 发给引擎的内容
@@ -812,31 +1161,24 @@ async function translatePage(payload: {
         variables: useHtml ? htmlForm.variables : rich.variables,
         tags: useHtml ? htmlForm.tags : [],
         useHtml,
-      }
+      }]
       })
-      // **段落门槛**（原版 `$d()` → `F0()`，mK_2.js:10919 / 11568）：
-      // 判的是 `t1()` 拼出来的、**含占位符 token** 的文本 ——
-      // 所以门槛判定必须在**构造完富文本之后**（扫描期还不知道服务的
-      // `placeholderDelimiters`）。
-      // 例：维基信息框的「PHP」单元格，纯文本只有 3 字符（门槛 4），
-      // 但加上 `{0}` token 后是 8 字符 → 原版照译（抓包实测）。
-      .filter(
-        (item) =>
-          meetsParagraphThreshold(item.text, {
-            paragraphMinTextCount: rule.paragraphMinTextCount,
-            paragraphMinWordCount: rule.paragraphMinWordCount,
-          }),
-      )
 
     // 逐段源语言判定（证据：entry.js:24102/24124 —— `languageByLocal`）。
     //
-    // ⚠️ **逐段检测出来的语言主要用来判「同语言不译」**；
-    // 请求的 `from` 走 `Rs()` 的顺序（用户 → 页面语言 → 逐段检测），
-    // 见下面那段。
-    const detected = await detectParagraphLanguages(
+    // 原版 `s2()` 里 `detected`（「同语言不译」）与请求 `from` 用的是
+    // **同一个 `languageByLocal`**（`Tt()` 候选投票后的逐段结果），不是原始
+    // CLD 码。本项目据此**统一**：只发一轮 `detect:language`，结果同时供
+    // `detected`（判同语言）与 `froms`（分组）使用，不再在主链调用
+    // `detectParagraphLanguages()`（它走 `guessLanguage()` 脚本兜底，语义不同）。
+    // ⚠️ 统一后 `detected` 只取 `tNe()` 投票后的 `auto`/`en`，不会出现
+    // 原始 CLD 冷门码（如 `zh-CN`）被 `isSameTargetLang()` 误判为同语言而漏译。
+    const localLangs = await detectLocalLanguages(
       prepared.map((item) => item.text),
       settings,
+      pageLanguage(document),
     )
+    const detected = localLangs
 
     // 请求用的 `from` = **用户指定的源语言**（默认 `'auto'`）——
     // 原版 `s2()`（`entry.js:745812` 起）：
@@ -868,11 +1210,44 @@ async function translatePage(payload: {
     // ⇒ **被引擎限流**（实测 Chrome P1-C2：有 12 批 Bing 请求 `httpError`
     // ⇒ 那些段落**一个都没译** ⇒ 报成「多译 + 措辞差异」）。
     //
-    // ⚠️ 「同语言不译」的判定仍用**逐段检测**的语言（`languageByLocal`，原版如此），
-    // 与请求用的 `from` 是两回事。
+    // 「同语言不译」的判定用 `detected`（= 统一的 `languageByLocal`，原版如此）；
+    // 请求的 `from`（`froms`）在 client=auto 时与它同源，client≠auto 时为用户指定值。
     const userFrom = payload.from ?? settings.sourceLanguage ?? 'auto'
     const requestFrom = rule.detectParagraphLanguage === true ? 'auto' : userFrom
-    const froms = prepared.map(() => requestFrom)
+    // **原版 `oQe()` @2345751（v1.34.4 bundle，第三十四轮插桩定案）**：
+    // ```js
+    // let r = e.languageByLocal || "auto";
+    // e.languageByClient !== "auto" && (r = e.languageByClient);
+    // return { ..., from: r, ... }
+    // ```
+    // 即 `languageByClient`（`RS()` = 用户设置，开了逐段检测时置 auto）
+    // **不是 auto 时**整页统一用它；**是 auto 时逐段取 `languageByLocal`**
+    // （`s2()` 里 `Tt()` 的检测结果，短/不确定段落为 `auto`）。
+    // 旧实现把整页统一设成 `auto` ⇒ 引擎自己猜语言，且 `Y$()` 按
+    // `${from}->${to}` 分组只剩一组 ⇒ 原版 `20/6/10` 我方 `26/1/8`。
+    // 插桩证据：
+    // `results/network/original-bing-offline-langtrace.json`（36 段，
+    // `client=auto`×36、`local` = en 26 / auto 10，与批 3 的 10 段逐条一致）。
+    // ⚠️ **第三十五轮回退（2026-11-09）**：当时 `detectParagraphLanguages()`
+    // 走 MAIN world `LanguageDetector`（本机无模型恒 auto）→ `guessLanguage()`
+    // 把拉丁短段一律兜底成 `en` ⇒ 整页 `from=en`，与原版「en 26 / auto 10」
+    // 不符。真浏览器 A/B（`/tmp/dist-ab2`）：P1-C1 9.5%→18.6% ❌、
+    // P1-C2 28.2%→37.4% ❌、P4-C4 31.2%→36.7% ❌、P2-C1 0→1.5% ❌。
+    // **本轮（复刻主线接线）**：已在 `language-detect.ts` 逐字复刻 `Tt()`
+    // 的 `m0()` + `tNe()` 投票链，并用 SW 内 `chrome.i18n.detectLanguage`
+    // 给出 `c[0]`，golden 差分通过 ⇒ 按 `oQe()` 语义接线 `froms`。
+    // `oQe()` = `languageByClient !== "auto" ? client : languageByLocal`：
+    //   - `requestFrom`（client）非 auto → 整页统一 `requestFrom`；
+    //   - `requestFrom === "auto"` → 逐段取 `localLangs`（`Tt()` 逐段结果）。
+    // ⚠️ **本轮是统一，不是隔离**：原版 `detected`（同语言不译）与 `from`
+    // 同为 `languageByLocal`，本项目已把两者统一到上面的 `localLangs`
+    // （`Tt()` 投票结果），不再走 `guessLanguage()` 兜底。这样既贴合原版
+    // 单一来源语义，又避免短段被原始 CLD 冷门码误判为同语言而漏译。
+    // ⇒ 本次 A/B **同时改变**「请求 `from` 分组」与「同语言不译判定」两处，
+    // 若出现回归需二次拆分定位，不能当成只改了一个变量。
+    const froms = requestFrom !== 'auto'
+      ? prepared.map(() => requestFrom)
+      : localLangs
 
     // **同语言段落不翻译**（原版 `s2()` entry.js:24036 → `Yr()` mK_2.js:9815）：
     // 源语言与目标语言相同 → 直接跳过。
@@ -902,41 +1277,75 @@ async function translatePage(payload: {
         const texts = batch.map((item) => item.sent)
         const from = batch[0].requestFrom
 
-        const translations = await requestTranslation(texts, from, to)
-        if (!translations) {
-          state.errorCount += batch.length
-          continue
+        // D-027：翻译进行中渲染 loading 指示器（原版 `Qm()` @1366080），
+        // 采集器的「翻译完成」判据依赖它归零。插在段落容器的下一个兄弟，
+        // 不进容器内部，避免污染 in-place 映射。
+        const loadingIds = batch.map((item) => String(item.paragraph.id))
+        const insertedLoading = showLoadingFor(batch.map((item) => item.paragraph), to)
+        // 原版 @2342002 `a && W9(t,k,L)`：loading 与译文 wrapper 走同一套
+        // 延迟显示登记（视口外不显示，进 35% 视口才恢复）。
+        const deferredConfig = deferredViewportConfig(settings)
+        for (const element of insertedLoading) {
+          const id = element.getAttribute(LOADING_ATTR) ?? ''
+          const item = batch.find((entry) => String(entry.paragraph.id) === id)
+          if (!item) continue
+          deferredRender.register(
+            paragraphForDeferredRender(item.paragraph),
+            element,
+            deferredConfig,
+          )
         }
-        batch.forEach((item, index) => {
-          const translation = translations[index]
-          if (typeof translation === 'string' && translation) {
-            const html = restoreRichVariables(item.variables, translation, delimiters)
-            // HTML 形态：译文是 HTML，与原文的「相同」判定要按纯文本比
-            if (item.useHtml) {
-              // 标签属性还原（原版 `Hre()`：`<a id=2>` → `<a href=…>`；
-              // `richTag` 形态走 `zre()`：`<c2>` → `<a href=…>`）
-              const restored = restoreRichTags(html, item.tags, {
-                richTag: state.rich?.richTag,
-                richIdName: state.rich?.richIdName,
-              })
-              const plain = restored.replace(/<[^>]*>/g, '')
-              if (plain.trim() === item.paragraph.text.trim()) return
-              renderParagraph(item.paragraph, restored)
-              return
-            }
-            // **译文与原文相同 → 不产生译文元素**（原版行为）。
-            //
-            // 证据：本地夹具探针实测（原插件 v1.34.4）——
-            // 原文 "GitHub" / "Python 3" / "北京" / "JavaScript" / "ABCD" / "123" ……
-            // 引擎返回的译文与原文相同，原版**不插入译文元素**（页面保持原样）。
-            // 这也是对比测试「回声」指标（我方译文 == 原文）的来源。
-            if (html.trim() === item.text.trim()) return
-            renderParagraph(item.paragraph, html)
-          } else {
-            state.errorCount += 1
+        try {
+          const translations = await requestTranslation(texts, from, to)
+          if (!translations) {
+            state.errorCount += batch.length
+            continue
           }
-        })
-        await reportStatus()
+          batch.forEach((item, index) => {
+            const translation = translations[index]
+            if (typeof translation === 'string' && translation) {
+              // 原版 `I9()` @2253641：纯文本段落（无变量/标签、未开 HTML 标签渲染）
+              // 在还原前把 < > 转义，否则 template.innerHTML 会把 `<` 当标签吞掉。
+              const hasRichContent =
+                item.useHtml || item.variables.length > 0 || item.tags.length > 0
+              const incoming = escapePlainTranslation(translation, {
+                encodeHtmlTag: rule.encodeHtmlTag === true,
+                enableRenderHtmlTag: settings.enableRenderHtmlTag === true,
+                hasRichContent,
+                domPurifyAddTags: rule.domPurifyAddTags,
+              })
+              const html = restoreRichVariables(item.variables, incoming, delimiters)
+              // HTML 形态：译文是 HTML，与原文的「相同」判定要按纯文本比
+              if (item.useHtml) {
+                // 标签属性还原（原版 `Hre()`：`<a id=2>` → `<a href=…>`；
+                // `richTag` 形态走 `zre()`：`<c2>` → `<a href=…>`）
+                const restored = restoreRichTags(html, item.tags, {
+                  richTag: state.rich?.richTag,
+                  richIdName: state.rich?.richIdName,
+                })
+                const plain = restored.replace(/<[^>]*>/g, '')
+                if (plain.trim() === item.paragraph.text.trim()) return
+                renderParagraph(item.paragraph, restored)
+                return
+              }
+              // **译文与原文相同 → 不产生译文元素**（原版行为）。
+              //
+              // 证据：本地夹具探针实测（原插件 v1.34.4）——
+              // 原文 "GitHub" / "Python 3" / "北京" / "JavaScript" / "ABCD" / "123" ……
+              // 引擎返回的译文与原文相同，原版**不插入译文元素**（页面保持原样）。
+              // 这也是对比测试「回声」指标（我方译文 == 原文）的来源。
+              if (html.trim() === item.text.trim()) return
+              renderParagraph(item.paragraph, html)
+            } else {
+              state.errorCount += 1
+            }
+          })
+          await reportStatus()
+        } finally {
+          // 无论成功 / 失败 / 取消，都要把这一批的 loading 清掉，
+          // 否则采集器会一直认为「翻译没结束」（原版 `mc(p,id)?.remove()`）。
+          clearLoadingByIds(loadingIds)
+        }
       }
     }
   }
@@ -1037,8 +1446,18 @@ async function translatePage(payload: {
       while (waiting.length > 0) {
         const round = waiting.splice(0, waiting.length)
         for (const item of round) state.pending.delete(item.id)
-        // DOM 顺序（证据：抓包实测 —— 请求里的段落就是 DOM 顺序）
-        round.sort((a, b) => a.id - b.id)
+        // ⚠️ **不要按 id（DOM 顺序）重排**（2026-11-09 第三十三轮）。
+        // 原版 `a2()` @2338141 直接按 `paragraphQueue` 的**入队顺序**发请求；
+        // 队列由 `t2()` @2337309 在 `bO()` / `YQe()` 的视口观察器回调里
+        // 逐段 push，顺序会被容器相交时机打乱，**不是 DOM 顺序**。
+        // 逐条取证 `results/network/original-bing-offline.json`：原版批 1
+        // 跳过 `Paragraph 1/6/10` 与 See also 短链接，批 2 从 `Paragraph 8`
+        // 直接跳到 `11/12`，这些段落被推迟到批 3（20/6/10）；我方旧实现
+        // `sort(a.id-b.id)` 强制连续 DOM 顺序 ⇒ 26/1/8，分批边界不同、
+        // 引擎看到的上下文也不同。
+        // `waiting` 的 push 顺序就是 `enqueueParagraph()` 的调用顺序
+        // （观察器相交回调 / 动态重扫），保持原样交给 `translateRound()`；
+        // 译文按段落 id 回填，不依赖请求内的排列顺序。
         if (controller.signal.aborted) return
         state.inFlight += 1
         try {
@@ -1084,41 +1503,75 @@ async function translatePage(payload: {
     }, delay)
   }
 
+  /** 把一段登记进「待发」队列（观察器回调与 skipIgnore 两条路共用）。 */
+  const enqueueParagraph = (paragraph: Paragraph): void => {
+    if (queued.has(paragraph.id)) return
+    queued.add(paragraph.id)
+    // **登记进「待发」集合** —— `running` 状态靠它
+    // （`state.pending` 以前从没被写入过 ⇒ `running` 恒为 false
+    //  ⇒ 采集器以为「翻译完了」→ 提前收工 → 采到半张页面
+    //  ⇒ 报出假的漏译。实测 Chrome P3-C1：MDN 第 6～8 节整段没译）。
+    state.pending.add(paragraph.id)
+    // 标记「这一段已经排进队列」——
+    // 动态重扫据此跳过它，否则**同一段会被翻两遍**
+    // （实测：P2 多译 0.5% → 33.4%，全是同一段翻了两份）。
+    if (paragraph.container) translatedContainers.add(paragraph.container)
+    translatedTexts.add(normalizeSourceText(paragraph.text))
+    if (waiting.length === 0) batchStartedAt = Date.now()
+    waiting.push(paragraph)
+  }
+
   const observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue
         const list = byContainer.get(entry.target as Element)
         if (!list) continue
-        for (const paragraph of list) {
-          if (queued.has(paragraph.id)) continue
-          queued.add(paragraph.id)
-          // **登记进「待发」集合** —— `running` 状态靠它
-          // （`state.pending` 以前从没被写入过 ⇒ `running` 恒为 false
-          //  ⇒ 采集器以为「翻译完了」→ 提前收工 → 采到半张页面
-          //  ⇒ 报出假的漏译。实测 Chrome P3-C1：MDN 第 6～8 节整段没译，
-          // 换个时段重采又变成第 10～12 节没译 —— 典型的竞态）。
-          state.pending.add(paragraph.id)
-          // 标记「这一段已经排进队列」——
-          // 动态重扫据此跳过它，否则**同一段会被翻两遍**
-          // （实测：P2 多译 0.5% → 33.4%，全是同一段翻了两份）。
-          if (paragraph.container) translatedContainers.add(paragraph.container)
-          translatedTexts.add(normalizeSourceText(paragraph.text))
-          if (waiting.length === 0) batchStartedAt = Date.now()
-          waiting.push(paragraph)
-        }
+        for (const paragraph of list) enqueueParagraph(paragraph)
       }
       scheduleFlush()
     },
-    { rootMargin: visibleRootMargin(rule.visibleObserverScreens), threshold: 0 },
+    { rootMargin: visibleRootMargin(rule), threshold: 0 },
   )
 
-  try {
-    for (const target of byContainer.keys()) {
-      observer.observe(target)
+  // **skipIgnoreSelectors**（原版 `generalRule`，content_main.js @2337007）：
+  // 段落的公共祖先容器命中 `select` / `option` 时不进视口观察器，立即翻译。
+  // 这两类元素的 `getBoundingClientRect()` 恒为 0×0（下拉未展开 / 移动端
+  // 容器 `display:none`）⇒ IntersectionObserver 永远不会报「相交」
+  // ⇒ 不这么做就整组漏译（F-024：P1-C1 的 23 条全是隐藏下拉的 option）。
+  // `closest` 覆盖「container 是 option 内部更深层节点」的情况；
+  // 一般段落的 container 是 p / div，不会命中。
+  const skipIgnoreSelectors = rule.skipIgnoreSelectors ?? []
+  if (payload.toPageEnd) {
+    // **「立即翻译到页尾」**（DESIGN §13：`toggleTranslateToThePageEndImmediately`）
+    // 原版跳过 `enableDeferredRender` 的视口判定，整页一次性翻译。
+    // 这里把所有段落直接入队；`flush()` 会把它们作为一整轮送出，
+    // background 的 `translate:with-service` 再按服务限额切批
+    // （`splitByLimits`），所以不会因为一次入队过多而超出请求上限。
+    for (const paragraph of paragraphs) enqueueParagraph(paragraph)
+  } else {
+    for (const paragraph of paragraphs) {
+      const container = paragraph.container
+      if (!container || skipIgnoreSelectors.length === 0) continue
+      const hit = skipIgnoreSelectors.some((selector) => {
+        try {
+          return container.matches(selector) || container.closest(selector) !== null
+        } catch {
+          return false
+        }
+      })
+      if (hit) enqueueParagraph(paragraph)
     }
-    // 等首轮观察回调落地
-    await new Promise((resolve) => setTimeout(resolve, BATCH_MIN_WAIT_MS * 2))
+  }
+
+  try {
+    if (!payload.toPageEnd) {
+      for (const target of byContainer.keys()) {
+        observer.observe(target)
+      }
+      // 等首轮观察回调落地
+      await new Promise((resolve) => setTimeout(resolve, BATCH_MIN_WAIT_MS * 2))
+    }
     await flush()
   } catch (error) {
     console.warn('[content] 可见性翻译失败：', error)
@@ -1135,8 +1588,12 @@ async function translatePage(payload: {
     }
     if (enqueueForVisibility) enqueueForVisibility = null
     currentTranslateRound = null
+    clearAllLoading()
+    deferredRender.dispose()
   })
 
+  // 兜底：任何异常路径残留的 loading 都要清掉（原版 `NL(document)`）。
+  clearAllLoading()
   await reportStatus()
 
   // **动态重扫**：页面内容变化后补翻新出现的段落（原版有，见 ALIGNMENT D-024）。
@@ -1161,13 +1618,72 @@ function switchMode(mode: 'dual' | 'translation'): void {
   }
 }
 
+/**
+ * 取消翻译 → 还原原文（原版 `Uc()` @2368435 / `ro("Original")`）。
+ *
+ * ⚠️ 走读发现的功能缺口：此前 `translate:cancel` 只在 background 里
+ * `session.controller.abort()`，content **完全没有这个消息分支** ⇒
+ * popup 的「取消翻译」按钮按下去，状态栏变回「未翻译」，但页面上的译文
+ * wrapper、in-place 改写、标题译文、loading 指示器全都留着。
+ * 现在 background 会转发同一条消息给内容脚本，这里做全套还原。
+ *
+ * 所有「成对操作」收敛到 `resetSessionState()`（纯函数，单测覆盖），
+ * 避免再出现「打了两个属性只删一个」那类残留（见 in-place-marks）。
+ */
+function cancelPageTranslation(): void {
+  resetSessionState(state, {
+    restoreRender: (render) => restoreParagraph(render),
+    restoreTitle: (title) => {
+      document.title = title
+    },
+    clearTransientUi: () => {
+      clearPageStateAttributes(document.documentElement, STATE_ATTR, POSITION_ATTR)
+      clearAllLoading()
+      // 原版 `Uc()` @2369166 调 `Wde()`：断开延迟显示观察器并恢复全部节点，
+      // 否则取消后残留的 `display:none` 会跟着下一次翻译一起出现。
+      deferredRender.dispose()
+      // 否则「取消翻译」后仍在防抖中的 SPA 换页会把页面重新翻一遍。
+      cancelPendingUrlChangeRestart()
+      currentTranslateRound = null
+      enqueueForVisibility = null
+    },
+    clearDedup: () => {
+      translatedTexts.clear()
+      // WeakSet 没有 clear()：取消后必须换一个新的，否则「取消→重译」
+      // 之后动态重扫仍认定旧容器已翻过，新出现的段落会被跳过。
+      translatedContainers = new WeakSet<Element>()
+    },
+  })
+  void reportStatus()
+}
+
 /** 消息监听（来自 background 的指令）。 */
 chrome.runtime.onMessage.addListener((raw) => {
   const message = raw as { type?: string; payload?: Record<string, unknown> }
   switch (message.type) {
-    case 'translate:start':
-      void translatePage(message.payload as { to?: string; from?: string })
+    case 'translate:start': {
+      // ⚠️ background 的命令分支（`src/background/index.ts` 的
+      // `toggleTranslateTheWholePage` / `toggleTranslateTheMainPage`）会随消息
+      // 带上 `area`；此前这里把 payload 强转成 `{to?, from?}`，**area 被丢掉**，
+      // 只能靠「命令先写回 settings、content 再重读配置」的间接路径生效。
+      // 现在显式透传（命令优先于配置），并做类型收敛，避免外部消息注入
+      // 任意字符串把它带进 `translationArea` 的分支判断。
+      const payload = message.payload ?? {}
+      const area = payload.area === 'body' || payload.area === 'main' ? payload.area : undefined
+      void translatePage({
+        to: typeof payload.to === 'string' ? payload.to : undefined,
+        from: typeof payload.from === 'string' ? payload.from : undefined,
+        area,
+        toPageEnd: payload.toPageEnd === true,
+      })
       return false
+    }
+    case 'translate:cancel': {
+      // background 的 `translate:cancel` 分支会转发同一条消息给内容脚本；
+      // 此前这里没有分支 ⇒ 页面译文永不还原（详见 cancelPageTranslation）。
+      cancelPageTranslation()
+      return false
+    }
     case 'mode:changed': {
       const mode = message.payload?.mode
       if (mode === 'dual' || mode === 'translation') {

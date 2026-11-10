@@ -12,10 +12,10 @@
  *     模式下把译文写回原文的文本节点，自己的 wrapper 被删掉，只能靠可见文本比对）
  */
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import puppeteer, { type Browser, type Page, type Target, type WebWorker } from 'puppeteer-core'
@@ -23,9 +23,14 @@ import puppeteer, { type Browser, type Page, type Target, type WebWorker } from 
 const execFileAsync = promisify(execFile)
 
 /** 原插件安装目录（逆向来源，不作再分发）。 */
+const LINUX_ORIGINAL_PATH =
+  '/home/yanbaoliang/.config/microsoft-edge/Default/Extensions/amkbmndfnliijdhojkpoglbnaaahippg/1.34.4_0'
+/** macOS 上把原版插件解包到 ~/translator-agent-original-plugin（实测路径）。 */
+const MACOS_ORIGINAL_PATH = join(homedir(), 'translator-agent-original-plugin')
 export const ORIGINAL_PATH =
   process.env.ORIGINAL_PLUGIN_PATH ??
-  '/home/yanbaoliang/.config/microsoft-edge/Default/Extensions/amkbmndfnliijdhojkpoglbnaaahippg/1.34.4_0'
+  [MACOS_ORIGINAL_PATH, LINUX_ORIGINAL_PATH].find((p) => existsSync(p)) ??
+  LINUX_ORIGINAL_PATH
 
 export type Side = 'original' | 'ours'
 export type Engine = 'google' | 'bing'
@@ -186,9 +191,35 @@ export const COLLECT_SCRIPT = `(() => {
   }
 })()`
 
-/** 浏览器可执行文件。 */
+/** 浏览器可执行文件（Linux / macOS，支持 `CHROME_PATH` / `EDGE_PATH` 覆盖）。 */
 function executableFor(browser: 'edge' | 'chrome'): string {
-  return browser === 'chrome' ? '/usr/bin/google-chrome' : '/usr/bin/microsoft-edge'
+  const override = browser === 'chrome' ? process.env.CHROME_PATH : process.env.EDGE_PATH
+  if (override) return override
+  const linux = browser === 'chrome' ? '/usr/bin/google-chrome' : '/usr/bin/microsoft-edge'
+  const mac =
+    browser === 'chrome'
+      ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+      : '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
+  // macOS worktree 上 `/usr/bin/*` 不存在；Linux 原环境仍优先走老路径。
+  const candidates = process.platform === 'darwin' ? [mac, linux] : [linux, mac]
+  return candidates.find((path) => existsSync(path)) ?? candidates[0]
+}
+
+/**
+ * Chrome / Edge 的 profile 候选目录（`CHROME_PROFILE` 优先）。
+ *
+ * 原实现只有 Linux 的 `~/.config/*`；macOS 的 `DevToolsActivePort` 与
+ * `Default/Preferences` 在 `~/Library/Application Support/...`，
+ * 不加上就永远走不到「从 profile 反查扩展 id」的兜底。
+ */
+function profileCandidates(): string[] {
+  return [
+    process.env.CHROME_PROFILE,
+    join(homedir(), '.config', 'google-chrome'),
+    join(homedir(), '.config', 'chromium'),
+    join(homedir(), 'Library', 'Application Support', 'Google', 'Chrome'),
+    join(homedir(), 'Library', 'Application Support', 'Microsoft Edge'),
+  ].filter((dir): dir is string => Boolean(dir))
 }
 
 /**
@@ -239,14 +270,29 @@ async function waitForTranslation(
 }
 
 /**
- * 滚到底再回顶：双方都按视口增量翻译（DESIGN §9），
+ * 滚到底 → **在底部停留** → 再回顶：双方都按视口增量翻译（DESIGN §9），
  * 不滚动的话两侧的译文数量不可比。
+ *
+ * **底部停留开关（默认关闭）**：为排查 D-019「多译」曾假设「滚到底立刻
+ * 回顶 → 尾部延迟渲染批次没启动」。`COLLECT_SCROLL_BOTTOM_MS` 控制在底部
+ * 停留的毫秒数。2026-11-06 A/B 实测（P4-C1 原版侧，Chrome attach）：
+ *   | 配置 | wrapper | `[data-imt-p]` | 参考条目译文 |
+ *   |---|---|---|---|
+ *   | 旧行为（立刻回顶） | 421 | 439 | 0 |
+ *   | 停 8 秒 | 421 | **916** | 0 |
+ *   | 停 8 秒 + 额外等 30 秒 | 421 | 916 | 0 |
+ * ⇒ 停留确实让**遍历**跑满（439 → 916），但**译文数完全不变**，
+ *   时序/视口假设被证伪 ⇒ 默认保持旧行为，不给每组白加 8 秒。
+ * 对照组 `tools/probe-original-reference-marks.mjs`（全新 Edge profile、
+ * 只装原版）得到 507 wrapper / 871 mark / 115 个参考条目中文译文，
+ * 说明差异在**采集环境的配置/状态**，不是渲染时序。
  */
 async function scrollThrough(page: Page): Promise<void> {
   // 原版对视口外的段落**延迟渲染**（`enableDeferredRender` +
   // `deferredRenderRootMargin`）：滚到才生成译文。滚动必须比原版的渲染
   // 延迟慢，否则采到的原版译文只有首屏那些。
-  await page.evaluate(async () => {
+  const bottomHoldMs = Number(process.env.COLLECT_SCROLL_BOTTOM_MS ?? 0)
+  await page.evaluate(async (holdMs) => {
     const step = window.innerHeight
     // ⚠️ `document.body` 可能为 null（导航刚完成、body 还没建好）——
     // 直接读 `scrollHeight` 会抛 `Cannot read properties of null`，
@@ -260,9 +306,11 @@ async function scrollThrough(page: Page): Promise<void> {
       window.scrollTo(0, y)
       await new Promise((resolve) => setTimeout(resolve, 900))
     }
+    // 停在底部，让最后一批视口外段落真正进入渲染队列
+    if (holdMs > 0) await new Promise((resolve) => setTimeout(resolve, holdMs))
     window.scrollTo(0, 0)
     await new Promise((resolve) => setTimeout(resolve, 800))
-  })
+  }, bottomHoldMs)
 }
 
 /** 设置原插件的用户配置（引擎 + 模式 + 目标语言）。 */
@@ -286,36 +334,65 @@ async function configureOriginal(
     return kill
   })
   if (killed.length) console.log('[collect] 原版已清「已翻译 URL」缓存：', killed.join(','))
-  await worker.evaluate(
-    async (key, patch) => {
-      const all = await chrome.storage.local.get(null)
-      const current = all[key] && typeof all[key] === 'object' ? all[key] : {}
-      await chrome.storage.local.set({ [key]: { ...current, ...patch } })
-    },
-    configKey,
-    {
-      translationService: engine,
-      translationMode: mode,
-      targetLanguage: 'zh-CN',
-      translationPosition: 'after',
-      // ⚠️ 必须清掉「用户翻译服务」：原版默认
-      // `userTranslationServices = {translationService: "free-model"}`
-      // （沉浸式自己的免费模型服务），它会**覆盖** `translationService`
-      // → 实际请求打到 free-model 端点（本机该服务不可用 →
-      // 原版只译出 2 段，几乎等于没翻）。
-      userTranslationServices: {},
-    },
-  )
+  // **取证开关（默认关闭）**：F-030 要定位「干净探针翻 507 段 /
+  // 采集器只有 421 段」到底由 `fullLocalUserConfig` patch 的哪个字段造成。
+  //   - `COLLECT_SKIP_ORIGINAL_PATCH=1` → 整个 patch 不写（保留清缓存 + reload）
+  //   - `COLLECT_ORIGINAL_PATCH_OMIT=fieldA,fieldB` → 省略指定字段
+  //     （同时从 storage 旧值里删掉，确保「不设置」而不是「沿用上次」）
+  const patch: Record<string, unknown> = {
+    translationService: engine,
+    translationMode: mode,
+    targetLanguage: 'zh-CN',
+    translationPosition: 'after',
+    // ⚠️ 必须清掉「用户翻译服务」：原版默认
+    // `userTranslationServices = {translationService: "free-model"}`
+    // （沉浸式自己的免费模型服务），它会**覆盖** `translationService`
+    // → 实际请求打到 free-model 端点（本机该服务不可用 →
+    // 原版只译出 2 段，几乎等于没翻）。
+    userTranslationServices: {},
+  }
+  const omitFields = (process.env.COLLECT_ORIGINAL_PATCH_OMIT ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  for (const field of omitFields) delete patch[field]
+  if (omitFields.length) {
+    console.log('[collect] 取证：省略配置字段', omitFields.join(','))
+  }
+  if (process.env.COLLECT_SKIP_ORIGINAL_PATCH) {
+    console.log('[collect] 取证：跳过 configureOriginal 配置 patch')
+  } else {
+    await worker.evaluate(
+      async ({ key, value, omit }) => {
+        const all = await chrome.storage.local.get(null)
+        const current: Record<string, unknown> =
+          all[key] && typeof all[key] === 'object'
+            ? { ...(all[key] as Record<string, unknown>) }
+            : {}
+        for (const field of omit) delete current[field]
+        await chrome.storage.local.set({ [key]: { ...current, ...value } })
+      },
+      { key: configKey, value: patch, omit: omitFields },
+    )
+  }
   // 写完 storage 再**重启扩展**：原版 service worker 启动时把配置读进内存，
   // 只写 storage 未必立刻生效 —— 实测 2026-10-27 的采集里，
   // 「双语×Google」与「双语×Bing」两侧输出**完全相同**
   //（都是原版默认的 bing），措辞指标因此失真。
   // 延迟重启：evaluate 里直接 reload 会把当前 worker 上下文拆掉 → 调用超时
-  await worker.evaluate(() => {
-    setTimeout(() => chrome.runtime.reload(), 100)
-  })
-  // 给扩展一点时间重新起来
-  await new Promise((resolve) => setTimeout(resolve, 3000))
+  //
+  // **取证开关（默认关闭）**：F-030 怀疑 `chrome.runtime.reload()` 正是
+  // 「干净探针 507 段 / 采集器 421 段」的主因（探针从不 reload；
+  // 尝试复刻采集器配置的探针一 reload 就 CDP 超时卡死）。
+  if (process.env.COLLECT_SKIP_ORIGINAL_RELOAD || process.env.COLLECT_RESTART_AFTER_CONFIG === '1') {
+    console.log('[collect] 取证：跳过原版 SW reload')
+  } else {
+    await worker.evaluate(() => {
+      setTimeout(() => chrome.runtime.reload(), 100)
+    })
+    // 给扩展一点时间重新起来
+    await new Promise((resolve) => setTimeout(resolve, 3000))
+  }
 }
 
 /** 设置本项目的用户配置。 */
@@ -334,10 +411,14 @@ async function configureOurs(
   // 都**缓存着构建产物** —— 重新 `npm run build` 之后不重启，
   // 浏览器里跑的还是旧代码（2026-11-01 实测踩到）。
   // 重启后 SW 换新 → 调用方要排除旧 target 再取。
-  await worker.evaluate(() => {
-    setTimeout(() => chrome.runtime.reload(), 100)
-  })
-  await new Promise((resolve) => setTimeout(resolve, 3000))
+  if (process.env.COLLECT_RESTART_AFTER_CONFIG === '1') {
+    console.log('[collect] 重启实例路径：跳过本项目 SW reload')
+  } else {
+    await worker.evaluate(() => {
+      setTimeout(() => chrome.runtime.reload(), 100)
+    })
+    await new Promise((resolve) => setTimeout(resolve, 3000))
+  }
 }
 
 /**
@@ -377,19 +458,24 @@ async function triggerTranslation(
     //
     // 内容脚本监听的就是 `translate:start`（src/content/index.ts），
     // 从我们自己的 SW 发 → 权限齐全、不需要任何 UI。
+    // `COLLECT_OURS_AREA` 是 A/B 取证开关（默认不传 ⇒ 用产品配置的默认口径）：
+    // 原版 `DQe()` 只在 `translationArea === "main"` 时打 `default-translate`，
+    // `Si()` 在 `"body"` 时清空白名单/排除项。用它验证「原版实际跑哪一口径」，
+    // 不改变产品默认值，也不改变比较器、归一化与阈值。
+    const areaOverride = process.env.COLLECT_OURS_AREA
     const sent = await worker.evaluate(
-      async (id: number) => {
+      async ({ id, area }: { id: number; area?: string }) => {
         try {
           const r = await chrome.tabs.sendMessage(id, {
             type: 'translate:start',
-            payload: { to: 'zh-CN' },
+            payload: { to: 'zh-CN', ...(area ? { area } : {}) },
           })
           return 'sent:' + JSON.stringify(r ?? null)
         } catch (e) {
           return 'err:' + String((e as Error)?.message ?? e).slice(0, 200)
         }
       },
-      tabId,
+      { id: tabId, area: areaOverride },
     )
     console.log('[collect] 我们侧触发（SW → content）:', sent)
     return
@@ -482,10 +568,10 @@ async function triggerTranslation(
     let originalTabId = tabId ?? (await resolveTabId(browser, ourExtensionId, url))
     const zhBefore = (await state()).zh
     for (let round = 1; round <= 3; round += 1) {
-      // 发信方：**优先用原版 popup 页**（上下文全新、响应快）；
-      // 它的 SW 刚被重启过，可能长时间不响应。
-      const swTarget = (await openOriginalPopupSender(browser, originalExtensionId)) ??
-        (await originalServiceWorker(browser, originalExtensionId))
+      // 发信方：**优先用原版 service worker**（不开标签页，符合用户要求）；
+      // SW 刚重启偶尔不响应时才退到 popup 页（一次采集只开一个、用完即关）。
+      const swTarget = (await originalServiceWorker(browser, originalExtensionId)) ??
+        (await openOriginalPopupSender(browser, originalExtensionId))
       if (!swTarget) {
         console.warn('[collect] 原版发信方（popup 页 / service worker）都没起来')
         break
@@ -803,11 +889,22 @@ async function startExtensionServiceWorker(
  * ⇒ **不能靠响应判断成功**，只能看 DOM 有没有译文。
  */
 /**
- * 打开原版的 popup 页（当标签页）当**发信方**。
+ * 本轮采集打开过的 popup 标签页 —— `collect()` 的 finally 统一关闭。
  *
- * 为什么不用 SW：扩展刚 `chrome.runtime.reload()` 之后，原版的 service worker
- * 可能长时间不响应（实测 `chrome.tabs.query` 直接超时）→ 采集器卡在发指令上。
- * popup 页是**全新上下文**，立刻可用。
+ * ⚠️ 用户 2026-11-03 / 2026-11-05 两次明确要求：**popup 要按正常方式打开，
+ * 别开成独立标签页堆在浏览器里**。作为标签页打开的 popup 没有 activeTab
+ * 权限、也干不了活（2026-11-05 实测：3 轮触发循环开了 3 个标签全残留）。
+ * ⇒ 现在优先用 service worker 发信；popup 仅作兜底，一次采集最多复用一个，
+ * 且在 finally 里关掉。
+ */
+let cachedPopupSender: { extensionId: string; page: Page } | null = null
+const popupSenderPages: Page[] = []
+
+/**
+ * 打开原版的 popup 页（当标签页）当**兜底发信方**。
+ *
+ * 原实现每轮触发都新开一个、成功时不关闭 ⇒ 标签堆积。现在一次采集复用一个，
+ * 由 `popupSenderPages` 登记、finally 统一关闭。
  *
  * ⚠️ popup 作为标签页**没有 activeTab 权限** —— 但我们用**显式 tabId** 发消息，
  * 只要扩展有 host 权限就行（原版有）⇒ 不需要 activeTab。
@@ -816,6 +913,8 @@ async function openOriginalPopupSender(
   browser: Browser,
   extensionId: string,
 ): Promise<Target | undefined> {
+  // 3 轮触发循环复用同一个页，不再每轮开一个新标签。
+  if (cachedPopupSender?.extensionId === extensionId) return cachedPopupSender.page.target()
   const page = await browser.newPage()
   try {
     await page.goto(`chrome-extension://${extensionId}/popup.html`, {
@@ -823,6 +922,8 @@ async function openOriginalPopupSender(
       timeout: 30_000,
     })
     await new Promise((resolve) => setTimeout(resolve, 1500))
+    cachedPopupSender = { extensionId, page }
+    popupSenderPages.push(page)
     return page.target()
   } catch {
     await page.close().catch(() => undefined)
@@ -1028,11 +1129,7 @@ async function resolveAttachEndpoint(
   }
 
   const url = new URL(attach)
-  const profiles = [
-    process.env.CHROME_PROFILE,
-    join(homedir(), '.config', 'google-chrome'),
-    join(homedir(), '.config', 'chromium'),
-  ].filter((dir): dir is string => Boolean(dir))
+  const profiles = profileCandidates()
 
   for (const dir of profiles) {
     try {
@@ -1048,7 +1145,7 @@ async function resolveAttachEndpoint(
   }
   throw new Error(
     `连不上 ${attach}：Chrome 153 的 /json/version 已失效，` +
-      '请用 CHROME_PROFILE=<浏览器 profile 目录> 指定，或用 --attach-ws=<ws://…>',
+      '请用 CHROME_PROFILE=<浏览器 profile 目录> 指定（会读里面的 DevToolsActivePort）',
   )
 }
 
@@ -1159,12 +1256,44 @@ function isOriginalTranslateCommand(commands: Record<string, unknown>): boolean 
   return typeof key === 'string' && key.toUpperCase() === 'ALT+W'
 }
 
+/**
+ * 从 `chrome://extensions` 的 WebUI 读已启用扩展的 id。
+ *
+ * MV3 的 service worker 空闲 30 秒会被挂起 ⇒ CDP `browser.targets()` 里可能
+ * **一个扩展 target 都没有**（2026-11-05 实测：清空标签后全部休眠，
+ * 旧实现报「未找到原版扩展」）。扩展管理页本身一定能列出已加载的扩展，
+ * 页面用完立即关闭，不留标签。
+ */
+async function extensionIdsFromWebUI(browser: Browser): Promise<string[]> {
+  const page = await browser.newPage()
+  try {
+    await page.goto('chrome://extensions/', { waitUntil: 'domcontentloaded', timeout: 15_000 })
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    return await page.evaluate(() => {
+      const mgr = document.querySelector('extensions-manager')
+      const list = mgr?.shadowRoot?.querySelector('extensions-item-list')
+      return Array.from(list?.shadowRoot?.querySelectorAll('extensions-item') ?? [])
+        .filter(
+          (item) =>
+            (item as HTMLElement & { data?: { state?: string } }).data?.state === 'ENABLED',
+        )
+        .map((item) => item.id)
+    })
+  } catch {
+    return []
+  } finally {
+    await page.close().catch(() => undefined)
+  }
+}
+
 async function findExtensionId(browser: Browser, side: Side): Promise<string | undefined> {
   const ids = new Set<string>()
   for (const target of browser.targets()) {
     const match = /^chrome-extension:\/\/([a-p]{32})\//.exec(target.url())
     if (match) ids.add(match[1])
   }
+  // SW 休眠时 targets 里没有扩展 → 从扩展管理页补一份 id。
+  for (const id of await extensionIdsFromWebUI(browser)) ids.add(id)
   for (const id of ids) {
     let name = ''
     let commands: Record<string, unknown> = {}
@@ -1237,11 +1366,7 @@ async function wakeUpExtension(browser: Browser, extensionId: string): Promise<v
  * profile 里还有 Google 自带扩展（Gemini in Chrome 等），名字也不含它）。
  */
 function findUnpackedExtensionIdByProfile(side: Side): string | undefined {
-  const profiles = [
-    process.env.CHROME_PROFILE,
-    join(homedir(), '.config', 'google-chrome'),
-    join(homedir(), '.config', 'chromium'),
-  ].filter((dir): dir is string => Boolean(dir))
+  const profiles = profileCandidates()
 
   for (const dir of profiles) {
     try {
@@ -1305,10 +1430,17 @@ async function setExtensionEnabled(
         for (const item of items) {
           if (item.id !== id) continue
           const toggle = item.shadowRoot?.querySelector('#enableToggle') as
-            | (HTMLElement & { click: () => void })
+            | (HTMLElement & { click: () => void; checked?: boolean })
             | null
           if (!toggle) return 'not-found' as const
-          const on = toggle.getAttribute('aria-pressed') === 'true'
+          // ⚠️ Chrome 156 的 `cr-toggle` 用 `checked` 暴露状态，`aria-pressed`
+          // 恒为 null。旧判据会把**已启用**误判成禁用 → 点一下开关把本侧
+          // 扩展反手禁用 → `serviceWorker()` 找不到 SW → 整组采集失败，
+          // 且下一轮又重复（2026-11-05 实测，ALIGNMENT F-019）。
+          const on =
+            toggle.checked === true ||
+            toggle.hasAttribute('checked') ||
+            toggle.getAttribute('aria-pressed') === 'true'
           if (on === want) return 'already' as const
           toggle.click()
           return 'toggled' as const
@@ -1338,14 +1470,48 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
   /** 本次采集打开的页（`finally` 里要关掉，见那里的注释）。 */
   let collectedPage: Page | null = null
 
+  const attached = Boolean(params.attach)
   const extensionPath =
     params.extensionPath ?? (side === 'ours' ? join(process.cwd(), 'dist') : ORIGINAL_PATH)
-  if (!existsSync(join(extensionPath, 'manifest.json'))) {
+  // **接管模式不加载扩展**（浏览器里已经装好了，原版也可以是从商店装的）——
+  // `ORIGINAL_PATH` 默认是 Linux 上的原版安装目录，在 macOS worktree 上不存在；
+  // 此前它在 puppeteer.connect 之前就抛「扩展不存在」，导致商店版原版根本用不了。
+  // 非接管模式要靠 `--load-extension` 装扩展，仍必须校验目录。
+  if (!attached && !existsSync(join(extensionPath, 'manifest.json'))) {
     throw new Error(`扩展不存在：${extensionPath}`)
   }
-
-  const attached = Boolean(params.attach)
-  const instance = attached
+  // ⚠️ **Chrome for Testing 157 的 reload 死路**（2026-11-09 实测）：
+  // 命令行 `--load-extension` 加载的 unpacked 扩展一旦执行
+  // `chrome.runtime.reload()` 就会被**不可逆停用**：WebUI `checked:false`、
+  // 扩展页 `ERR_BLOCKED_BY_CLIENT`、SW target 还在但 `evaluate` 超时；
+  // WebUI 重新点开关与 CDP `installExtension` 重装都救不回来。
+  // ⇒ 改用「写完 storage → 关闭实例 → 同一 userDataDir 重启」代替 reload，
+  // 新 SW 会读到干净配置（实测重启后 `checked:true`、`evaluate` 可用、
+  // storage 读到 `google`/`dual`）。**默认关闭**，Edge 行为完全不变。
+  const restartAfterConfig = !attached && process.env.COLLECT_RESTART_AFTER_CONFIG === '1'
+  const profileDir = restartAfterConfig ? mkdtempSync(join(tmpdir(), 'imt-collect-')) : undefined
+  const launchInstance = (): Promise<Browser> =>
+    puppeteer.launch({
+      executablePath: executableFor(browser),
+      headless: headed ? false : true,
+      ...(profileDir ? { userDataDir: profileDir } : {}),
+      args: [
+        // macOS 的 Agent 执行环境里浏览器 sandbox 初始化会失败
+        // （`sandbox initialization failed: Operation not permitted`），
+        // GPU 进程也会拖垮启动 ⇒ 实测 Chrome 156 必须带这两个参数。
+        // 环境变量驱动，Linux / 用户自己终端的行为完全不变。
+        ...(process.env.NO_SANDBOX === '1' ? ['--no-sandbox', '--disable-gpu'] : []),
+        '--disable-dev-shm-usage',
+        '--no-first-run',
+        // Chrome 137+ 加载未打包扩展需要这两个开关（CDP `Extensions.loadUnpacked` 方案）。
+        // 只作用于 puppeteer 启动的临时 profile，不改系统/用户级浏览器配置。
+        '--disable-features=DisableLoadExtensionCommandLineSwitch',
+        '--enable-unsafe-extension-debugging',
+        `--disable-extensions-except=${extensionPath}`,
+        `--load-extension=${extensionPath}`,
+      ],
+    })
+  let instance = attached
     ? await puppeteer.connect({
         // Chrome 153 **删掉了 HTTP 发现端点**（`/json/version` 返回 404）
         // → `browserURL` 连不上。改用 WebSocket 端点：
@@ -1355,20 +1521,7 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
         // 接管模式下浏览器里可能有卡住的页面 → evaluate 不能无限等
         protocolTimeout: 180_000,
       })
-    : await puppeteer.launch({
-        executablePath: executableFor(browser),
-        headless: headed ? false : true,
-        args: [
-          '--disable-dev-shm-usage',
-          '--no-first-run',
-          // Chrome 137+ 加载未打包扩展需要这两个开关（CDP `Extensions.loadUnpacked` 方案）。
-          // 只作用于 puppeteer 启动的临时 profile，不改系统/用户级浏览器配置。
-          '--disable-features=DisableLoadExtensionCommandLineSwitch',
-          '--enable-unsafe-extension-debugging',
-          `--disable-extensions-except=${extensionPath}`,
-          `--load-extension=${extensionPath}`,
-        ],
-      })
+    : await launchInstance()
 
   /** 本侧扩展 id。 */
   let extensionId: string | undefined
@@ -1468,8 +1621,11 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
       // ⚠️ **重启后要再叫醒一次**（2026-11-03 实测）：
       // `chrome.runtime.reload()` 把 SW 干掉后，**没人叫它就不醒**
       // → target 列表里只剩那个已死的旧 target → evaluate 挂到 protocolTimeout。
-      await wakeUpExtension(instance, myExtensionId)
-      worker = await serviceWorker(instance, myExtensionId, oldTargetId)
+      // 重启实例路径没有 reload ⇒ 不能排除「唯一活着的 SW」（会误报找不到 SW）。
+      if (!restartAfterConfig) {
+        await wakeUpExtension(instance, myExtensionId)
+        worker = await serviceWorker(instance, myExtensionId, oldTargetId)
+      }
     } else {
       // 扩展重启后 service worker 会换新 → 排除旧的 target 再取
       const oldTargetId = targetIdOf(
@@ -1483,8 +1639,25 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
           ),
       )
       await configureOriginal(worker, engine, mode)
+      if (process.env.COLLECT_SKIP_ORIGINAL_RELOAD || restartAfterConfig) {
+        // 取证：没有 reload ⇒ 当前 worker 仍有效。若照常按「排除旧 target」
+        // 重找，会把唯一活着的 SW 排除掉 → 误报「未找到 service worker」。
+        console.log('[collect] 取证：跳过 reload，沿用当前 SW')
+      } else {
+        await wakeUpExtension(instance, myExtensionId)
+        worker = await serviceWorker(instance, myExtensionId, oldTargetId)
+      }
+    }
+
+    if (restartAfterConfig) {
+      // 用「重启实例」代替 `chrome.runtime.reload()`：新 SW 从 storage
+      // 读到刚写入的引擎/模式配置与清干净的「已翻译 URL」缓存。
+      console.log('[collect] 重启同一 profile 的浏览器实例以应用配置')
+      await instance.close().catch(() => undefined)
+      instance = await launchInstance()
+      await new Promise((resolve) => setTimeout(resolve, 3000))
       await wakeUpExtension(instance, myExtensionId)
-      worker = await serviceWorker(instance, myExtensionId, oldTargetId)
+      worker = await serviceWorker(instance, myExtensionId)
     }
 
     // **清掉我们自己的残留页**（接管模式）：
@@ -1562,6 +1735,70 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     await page
       .setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 })
       .catch(() => undefined)
+    // —— 页面稳定化（可选，默认关闭）——
+    // `COLLECT_SNAPSHOT` 指向 `tools/capture-page-snapshot.mjs` 生成的 HTML。
+    // 用 CDP `Fetch` 把**主文档响应**替换成这份逐字节固定的快照：
+    //  · URL / hostname 完全不变 ⇒ 801 条站点规则照常按域名匹配；
+    //  · 两侧拿到相同 DOM ⇒ F-032/F-034 的「页面 DOM 不对称」噪声归零；
+    //  · 快照已在生成时剥离全部 `<script>` 标签 ⇒ 页面自身不会再跑动态脚本；
+    //    其余请求（含扩展注入的 content script）一律放行 ——
+    //    ⚠️ 早期版本 abort 了 Script，把原版注入的 content script 一起杀掉
+    //    （`ERR_BLOCKED_BY_CLIENT.Inspector` + `mode=""` + 探活失败），已修正。
+    // 样式与图片仍放行以保持布局（文本集合不受其影响）。
+    const snapshotPath = process.env.COLLECT_SNAPSHOT
+    if (snapshotPath) {
+      if (!existsSync(snapshotPath)) {
+        throw new Error(`[snapshot] 快照文件不存在：${snapshotPath}`)
+      }
+      const snapshotHtml = readFileSync(snapshotPath, 'utf8')
+      const session = await page.createCDPSession()
+      await session.send('Fetch.enable', {
+        patterns: [{ urlPattern: '*', requestStage: 'Request' }],
+      })
+      // ⚠️ 原版分支会 `page.reload()`：若只 fulfill 第一个 Document，
+      // reload 会走真实网络 ⇒ 页面又变回动态 DOM，稳定化失效。
+      // 因此按「URL 与目标页一致」判定主文档，每次导航都返回快照；
+      // iframe / about:blank 的 Document 因 URL 不同不会命中。
+      const normalized = (value: string): string => value.split('#')[0].replace(/\/$/, '')
+      const mainDocumentUrl = normalized(url)
+      let fulfilledCount = 0
+      session.on('Fetch.requestPaused', (raw: unknown) => {
+        const event = raw as {
+          requestId: string
+          resourceType?: string
+          request?: { url?: string }
+        }
+        void (async () => {
+          try {
+            const isMainDocument =
+              event.resourceType === 'Document' &&
+              normalized(event.request?.url ?? '') === mainDocumentUrl
+            if (isMainDocument) {
+              fulfilledCount += 1
+              await session.send('Fetch.fulfillRequest', {
+                requestId: event.requestId,
+                responseCode: 200,
+                responseHeaders: [
+                  { name: 'content-type', value: 'text/html; charset=utf-8' },
+                  { name: 'cache-control', value: 'no-store' },
+                ],
+                body: Buffer.from(snapshotHtml, 'utf8').toString('base64'),
+              })
+              console.log(`[snapshot] 主文档 #${fulfilledCount} 已固定`)
+              return
+            }
+            // 只替换主文档，其它一律放行：快照无 script，
+            // 动态内容不会二次插入；扩展注入脚本必须能加载。
+            await session.send('Fetch.continueRequest', { requestId: event.requestId })
+          } catch (error) {
+            // 页面可能在响应落地前就导航走了，请求已失效属正常现象
+            console.warn('[snapshot] 请求处理失败：', String(error).slice(0, 160))
+          }
+        })()
+      })
+      console.log(`[collect] 页面稳定化：主文档固定为 ${snapshotPath}`)
+    }
+
     // `networkidle2` 在有长连接的文档站（code.claude.com）永远等不到，
     // 用 domcontentloaded + 固定等待更稳
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 })
@@ -1640,6 +1877,219 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     await new Promise((resolve) => setTimeout(resolve, 8000))
     await waitForTranslation(page, timeoutMs, oursStillRunning)
     await new Promise((resolve) => setTimeout(resolve, 3000))
+    // **取证开关（默认关闭，不改变既有采集口径）**：
+    // 原版对视口外段落延迟渲染，尾部批次可能晚于「译文数稳定」判据。
+    // 设 COLLECT_EXTRA_SETTLE_MS 再等一段并重新收敛，用于区分
+    // 「原版真的不译尾部」与「采集器提前收工」（D-019 多译）。
+    const extraSettle = Number(process.env.COLLECT_EXTRA_SETTLE_MS ?? 0)
+    if (extraSettle > 0) {
+      await new Promise((resolve) => setTimeout(resolve, extraSettle))
+      await waitForTranslation(page, timeoutMs, oursStillRunning)
+      console.log(`[collect] 额外稳定等待 ${extraSettle}ms 完成`)
+    }
+
+    // **DOM 诊断开关（默认关闭，不改变既有采集口径）**：
+    // 打印页面上原版/我们的 wrapper 总数、含 inner 的数量、遍历标记数，
+    // 用于区分「没翻到尾部」与「翻了但 COLLECT_SCRIPT 抽不到」（D-019 多译）。
+    if (process.env.COLLECT_DEBUG_WRAPPERS) {
+      const diag = await page.evaluate(() => {
+        const wrappers = Array.from(
+          document.querySelectorAll('.immersive-translate-target-wrapper'),
+        )
+        const withInner = wrappers.filter((w) =>
+          w.querySelector('.immersive-translate-target-inner'),
+        ).length
+        const ours = wrappers.filter((w) => w.hasAttribute('data-imt-agent')).length
+        const refs = Array.from(
+          document.querySelectorAll('span.mw-reference-text, span.reference-text, ol.references cite'),
+        )
+        const refsWithWrapper = refs.filter((r) =>
+          r.querySelector('.immersive-translate-target-wrapper'),
+        ).length
+        const markedNodes = Array.from(
+          document.querySelectorAll('[data-imt-p]'),
+        )
+        // **标记了却没产生译文的节点**：区分「原版在扫描/预过滤阶段排除」
+        // 与「渲染了但被抽取脚本漏掉」（后者 wrappers 数会大于抽取数）。
+        const unwrapped = markedNodes
+          .filter(
+            (n) =>
+              !n.querySelector('.immersive-translate-target-wrapper') &&
+              !n.parentElement?.querySelector(
+                '.immersive-translate-target-wrapper',
+              ),
+          )
+          .slice(0, 50)
+          .map((n) => {
+            // 原版 `EO()` @2379237 / `i2()` @2331011 / 渲染时 `b()` @2348990：
+            // `imtExpectedVersion` 是挂在 DOM 元素上的 JS 属性（非 attribute），
+            // 沿父链继承；渲染时若 `i2(container) > expected` 就
+            // `version outdated, skip render`（@2349150）⇒ 标记了却没译文。
+            type Versioned = Element & { imtExpectedVersion?: number }
+            const expected = (n as Versioned).imtExpectedVersion
+            let ancestor: Element | null = n.parentElement
+            let current: number | undefined
+            while (ancestor) {
+              const value = (ancestor as Versioned).imtExpectedVersion
+              if (value !== undefined) {
+                current = value
+                break
+              }
+              if (ancestor.nodeName === 'BODY' || ancestor.nodeName === 'HTML') break
+              ancestor = ancestor.parentElement
+            }
+            return {
+              tag: n.tagName,
+              cls: String(n.className ?? '').slice(0, 50),
+              text: String(n.textContent ?? '').replace(/\s+/g, ' ').slice(0, 110),
+              expected,
+              current,
+              outdated:
+                expected !== undefined && current !== undefined && current > expected,
+            }
+          })
+        const initialAttrNodes = Array.from(
+          document.querySelectorAll('[default-translate]'),
+        )
+        const structuralNodes = Array.from(
+          document.querySelectorAll('header,footer,nav'),
+        )
+        // 原版 `c1()` @2329647 / 渲染提交 @2349602：插入失败时把原因写进
+        // 容器的 HTML attribute `data-imt_insert_failed_reason`
+        // （`fs = "imt"` @147356；值如 `same_text` / `dom_cleared` /
+        // `no_target_nodes` / `skip_mark_element`）。这是 **attribute**，
+        // 主页面可读（不像 isolated world 里的 `imtExpectedVersion`）。
+        const failedNodes = Array.from(
+          document.querySelectorAll('[data-imt_insert_failed_reason]'),
+        )
+        const reasonCounts: Record<string, number> = {}
+        for (const n of failedNodes) {
+          const key = n.getAttribute('data-imt_insert_failed_reason') || 'unknown'
+          reasonCounts[key] = (reasonCounts[key] ?? 0) + 1
+        }
+        return {
+          wrappers: wrappers.length,
+          withInner,
+          ours,
+          originals: wrappers.length - ours,
+          marked: markedNodes.length,
+          unwrapped: unwrapped.length,
+          unwrappedSample: unwrapped,
+          refs: refs.length,
+          refsWithWrapper,
+          // **E-002 / 页脚多译取证**：原版 `DQe()` → `Cce()` 会在扫描前
+          // 给 header / footer / nav 打 `default-translate="no"`，
+          // 与 `excludeSelectors: ["[default-translate]"]` 配套排除。
+          // 这里记录「属性是否真的落到了 DOM 上」以及这些结构里
+          // 有没有遍历标记 / 译文 —— 用于区分「压根没扫」与「扫了没渲染」。
+          initialAttrTotal: initialAttrNodes.length,
+          insertFailedTotal: failedNodes.length,
+          insertFailedReasons: reasonCounts,
+          insertFailedSample: failedNodes.slice(0, 60).map((n) => ({
+            tag: n.tagName,
+            cls: String(n.className ?? '').slice(0, 40),
+            reason: n.getAttribute('data-imt_insert_failed_reason'),
+            text: String(n.textContent ?? '').replace(/\s+/g, ' ').slice(0, 70),
+          })),
+          initialAttrSample: initialAttrNodes.slice(0, 8).map((n) => ({
+            tag: n.tagName,
+            cls: String(n.className ?? '').slice(0, 45),
+            value: n.getAttribute('default-translate'),
+          })),
+          structural: {
+            total: structuralNodes.length,
+            withAttr: structuralNodes.filter((n) => n.hasAttribute('default-translate')).length,
+            withMark: structuralNodes.filter((n) => n.querySelector('[data-imt-p]')).length,
+            withWrapper: structuralNodes.filter((n) =>
+              n.querySelector('.immersive-translate-target-wrapper'),
+            ).length,
+          },
+        }
+      })
+      console.log(`[collect:diag] side=${side} ${JSON.stringify(diag)}`)
+    }
+
+    /**
+     * **尾段渲染取证（默认关闭）**：`COLLECT_DEBUG_TAIL=1`。
+     *
+     * 第三十一轮固定 DOM 快照下的硬证据：P4-C1 的 75 条多译逐条全在
+     * 「See also / Notes / References」，原版可见块最后一个含中文的
+     * index 是 572、我方是 663 ⇒ 原版**整段尾部一个译文都没渲染**。
+     * 需要区分三种互斥情况：
+     *   ① 原版压根没扫到（无 `data-imt-p` 标记）⇒ 扫描/规则口径差异；
+     *   ② 扫到了但没进队列（有标记、无 wrapper、无插入失败原因）⇒ 视口/会话；
+     *   ③ 扫到也请求了、但插入被跳过（有 `data-imt_insert_failed_reason`）。
+     * 同时记录滚动位置与视口几何，用来判断「尾部容器是否曾进入视口」。
+     *
+     * ⚠️ 纯取证：不改等待判据、不改比较器 / 归一化 / 阈值、不改 DOM。
+     */
+    if (process.env.COLLECT_DEBUG_TAIL) {
+      const tail = await page.evaluate(() => {
+        const seeAlso = Array.from(
+          document.querySelectorAll('div.div-col ul li a, .mw-parser-output ul li a'),
+        )
+        const refTexts = Array.from(
+          document.querySelectorAll(
+            'span.mw-reference-text, span.reference-text, ol.references cite',
+          ),
+        )
+        const describe = (nodes: Element[]) =>
+          nodes.slice(0, 12).map((n) => {
+            const rect = n.getBoundingClientRect()
+            const style = getComputedStyle(n)
+            const container = n.closest('li, p, dd, div') ?? n
+            return {
+              tag: n.tagName,
+              cls: String(n.className ?? '').slice(0, 40),
+              text: String(n.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 80),
+              marked: container.hasAttribute('data-imt-p') || n.hasAttribute('data-imt-p'),
+              hasWrapper: !!container.querySelector('.immersive-translate-target-wrapper'),
+              failedReason:
+                container.getAttribute('data-imt_insert_failed_reason') ??
+                n.getAttribute('data-imt_insert_failed_reason'),
+              rect: { top: Math.round(rect.top), height: Math.round(rect.height) },
+              display: style.display,
+              visibility: style.visibility,
+            }
+          })
+        const count = (nodes: Element[], predicate: (n: Element) => boolean) =>
+          nodes.filter(predicate).length
+        const wrapperOf = (n: Element) =>
+          (n.closest('li, p, dd, div') ?? n).querySelector(
+            '.immersive-translate-target-wrapper',
+          ) !== null
+        const failedOf = (n: Element) =>
+          (n.closest('li, p, dd, div') ?? n).hasAttribute(
+            'data-imt_insert_failed_reason',
+          ) || n.hasAttribute('data-imt_insert_failed_reason')
+        return {
+          imtState: document.documentElement?.getAttribute('imt-state') ?? null,
+          scrollY: Math.round(window.scrollY),
+          innerHeight: window.innerHeight,
+          docHeight: document.documentElement?.scrollHeight ?? 0,
+          seeAlso: {
+            total: seeAlso.length,
+            withWrapper: count(seeAlso, wrapperOf),
+            withFailed: count(seeAlso, failedOf),
+            sample: describe(seeAlso),
+          },
+          refTexts: {
+            total: refTexts.length,
+            withWrapper: count(refTexts, wrapperOf),
+            withFailed: count(refTexts, failedOf),
+            sample: describe(refTexts),
+          },
+          markedTotal: document.querySelectorAll('[data-imt-p]').length,
+          failedTotal: document.querySelectorAll('[data-imt_insert_failed_reason]').length,
+          wrapperTotal: document.querySelectorAll('.immersive-translate-target-wrapper')
+            .length,
+          loadingTotal: document.querySelectorAll(
+            '[class*="immersive-translate-loading"]',
+          ).length,
+        }
+      })
+      console.log(`[collect:diag] tail side=${side} ${JSON.stringify(tail)}`)
+    }
 
     // 告诉采集脚本「采哪一侧」（靠 <html data-capture-side>）
     await page.evaluate((value: string) => {
@@ -1677,6 +2127,16 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
         new Promise((resolve) => setTimeout(resolve, 5000)),
       ])
     }
+    // **关掉本轮开过的 popup 标签页**（用户 2026-11-03 / 11-05 两次要求：
+    // 别把 popup 开成独立标签页堆在浏览器里；它也没有 activeTab 权限）。
+    for (const p of popupSenderPages) {
+      await Promise.race([
+        p.close().catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ])
+    }
+    popupSenderPages.length = 0
+    cachedPopupSender = null
     // **恢复对侧扩展的启用状态**（别把用户的浏览器留在「扩展被禁用」）。
     if (disabledOpposite && attached) {
       const state = await setExtensionEnabled(instance, disabledOpposite, true)
@@ -1685,6 +2145,7 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     // 接管模式不能关用户的浏览器，只断开连接
     if (attached) await instance.disconnect()
     else await instance.close()
+    if (profileDir) rmSync(profileDir, { recursive: true, force: true })
   }
 }
 

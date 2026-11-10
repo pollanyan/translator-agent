@@ -1,0 +1,44 @@
+{
+  "extensionShortName": {
+    "message": "网页翻译"
+  },
+  "extensionName": {
+    "message": "网页翻译（translator-agent）"
+  },
+  "extensionDescription": {
+    "message": "双语沉浸式网页翻译扩展"
+  },
+  "cmdToggleTranslatePage": {
+    "message": "翻譯網頁/顯示原文"
+  },
+  "cmdToggleTranslateWholePage": {
+    "message": "翻譯頁面全部區域/顯示原文"
+  },
+  "cmdToggleOnlyTranslation": {
+    "message": "切換雙語/僅顯示譯文模式"
+  },
+  "cmdToggleTranslateToPageEnd": {
+    "message": "立即翻譯到頁面底端/顯示原文"
+  },
+  "cmdToggleTranslateMainPage": {
+    "message": "翻譯頁面主要區域/顯示原文"
+  },
+  "menuTranslatePage": {
+    "message": "翻譯網頁/顯示原文"
+  },
+  "menuTranslateMain": {
+    "message": "翻譯頁面主要區域/顯示原文"
+  },
+  "menuTranslateToEnd": {
+    "message": "立即翻譯到頁面底端/顯示原文"
+  },
+  "menuToggleMode": {
+    "message": "切換雙語/僅顯示譯文模式"
+  },
+  "menuOpenOptions": {
+    "message": "開啟設定頁面"
+  },
+  "menuCancelTranslate": {
+    "message": "取消"
+  }
+}

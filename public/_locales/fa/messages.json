@@ -1,0 +1,44 @@
+{
+  "extensionShortName": {
+    "message": "Webpage Translator"
+  },
+  "extensionName": {
+    "message": "Webpage Translator (translator-agent)"
+  },
+  "extensionDescription": {
+    "message": "Bilingual immersive webpage translation extension"
+  },
+  "cmdToggleTranslatePage": {
+    "message": "ترجمه صفحه وب/نمایش متن اصلی"
+  },
+  "cmdToggleTranslateWholePage": {
+    "message": "ترجمه تمام برگه/نمایش متن اصلی"
+  },
+  "cmdToggleOnlyTranslation": {
+    "message": "به /حالت فقط ترجمه بروید"
+  },
+  "cmdToggleTranslateToPageEnd": {
+    "message": "از انتهای برگه ترجمه کنید/نمایش متن اصلی"
+  },
+  "cmdToggleTranslateMainPage": {
+    "message": "ترجمه قسمت‌های اصلی برگه/نمایش متن اصلی"
+  },
+  "menuTranslatePage": {
+    "message": "ترجمه صفحه وب/نمایش متن اصلی"
+  },
+  "menuTranslateMain": {
+    "message": "ترجمه قسمت‌های اصلی برگه/نمایش متن اصلی"
+  },
+  "menuTranslateToEnd": {
+    "message": "از انتهای برگه ترجمه کنید/نمایش متن اصلی"
+  },
+  "menuToggleMode": {
+    "message": "به /حالت فقط ترجمه بروید"
+  },
+  "menuOpenOptions": {
+    "message": "برگه تنظیمات را باز کنید"
+  },
+  "menuCancelTranslate": {
+    "message": "لغو کنید"
+  }
+}

@@ -9,12 +9,16 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { JSDOM } from 'jsdom'
 import {
+  findRuleBodyNode,
   isDropCapLetter,
   isInlineText,
+  isBareLinkParagraph,
   meetsParagraphThreshold,
   scanParagraphs,
+  type BodyRule,
   type ParagraphThresholds,
 } from '../../src/content/scanner.ts'
+import { mergeRule, type SiteRule } from '../../src/shared/schema/site-rules.ts'
 
 const THRESHOLDS: ParagraphThresholds = {
   blockMinWordCount: 4,
@@ -109,6 +113,51 @@ describe('扫描段落', () => {
     })
     assert.equal(paragraphs.length, 1)
     assert.match(paragraphs[0].text, /This paragraph is long enough/)
+  })
+
+  // F-024：原版 generalRule.skipIgnoreSelectors = ["select","option"]，
+  // 隐藏容器（响应式移动端副本）里的下拉选项也照译。
+  // 取证 tools/probe-select-options.mjs（python 文档站 9 个 select / 3 个隐藏）
+  // 与 content_main.js @2337007（命中即跳过视口观察器立即翻译）。
+  it('隐藏容器里的 <select><option> 仍被扫描，其它隐藏内容不译', () => {
+    const dom = setup(
+      '<!doctype html><body>' +
+        '<div id="mobile" style="display:none">' +
+        '<select id="lang"><option>German | Deutsch</option><option>English</option></select>' +
+        '<p id="no">This hidden paragraph must not be translated at all.</p>' +
+        '</div>' +
+        '<p id="yes">This visible paragraph is long enough to be translated.</p>' +
+        '</body>',
+    )
+    const texts = scan(dom).paragraphs.map((p) => p.text)
+    assert.ok(texts.some((t) => t.includes('German')), '隐藏下拉的 option 应被扫描')
+    assert.ok(
+      !texts.some((t) => t.includes('must not be translated')),
+      '隐藏容器里的非 select 内容仍整块跳过',
+    )
+    assert.ok(texts.some((t) => t.includes('visible paragraph')), '可见段落不受影响')
+  })
+
+  it('隐藏容器里没有 <select> 时行为不变（整块跳过）', () => {
+    const dom = setup(
+      '<!doctype html><body>' +
+        '<div style="display:none"><p>This hidden paragraph must not appear.</p></div>' +
+        '<p>This visible paragraph is long enough to be translated.</p>' +
+        '</body>',
+    )
+    const texts = scan(dom).paragraphs.map((p) => p.text)
+    assert.equal(texts.some((t) => t.includes('must not appear')), false)
+    assert.ok(texts.some((t) => t.includes('visible paragraph')))
+  })
+
+  it('嵌套隐藏容器不会把同一个 select 扫两遍', () => {
+    const dom = setup(
+      '<!doctype html><body><div style="display:none">' +
+        '<div style="display:none"><select><option>German | Deutsch</option></select></div>' +
+        '</div></body>',
+    )
+    const texts = scan(dom).paragraphs.map((p) => p.text)
+    assert.equal(texts.filter((t) => t.includes('German')).length, 1)
   })
 })
 
@@ -439,5 +488,214 @@ describe('动态重扫：跳过我们自己的译文', () => {
       allBlockTags: ['P', 'DIV', 'LI', 'TD', 'H1', 'H2'],
     })
     assert.equal(paragraphs[0].id, 1000)
+  })
+})
+
+/**
+ * D-019 第一步 / F-004：`main` 口径的扫描根按站点规则收敛。
+ *
+ * 证据：recovery/original-default-config.json → rules[].bodyRule.add
+ * （维基 `bodySelector: "#content"` / `articleSelector: "#bodyContent"`）。
+ * 整页口径（`body`）**不收敛** —— 实采证据（ALIGNMENT D-019）：
+ * 整页口径下原版也译 `[edit]` 链接与 `Donate` / `Search` / `Log in`。
+ */
+describe('站点规则正文容器（D-019 第一步 / F-004）', () => {
+  const HTML =
+    '<!doctype html><body>' +
+    '<header id="siteHeader"><a>Donate</a><a>Search</a><a>Log in</a></header>' +
+    '<div id="content"><nav id="nav">Contents menu here</nav>' +
+    '<div id="bodyContent">' +
+    '<p id="lead">This is the article lead paragraph with enough words to translate.</p>' +
+    '<p id="more">Another paragraph inside the article body container.</p>' +
+    '</div></div>' +
+    '<footer id="footer"><p>Help improve MDN and learn how to contribute.</p></footer>' +
+    '</body>'
+
+  const setup = () => {
+    const dom = new JSDOM(HTML, { pretendToBeVisual: true })
+    globalThis.document = dom.window.document
+    globalThis.Node = dom.window.Node
+    globalThis.NodeFilter = dom.window.NodeFilter
+    globalThis.Element = dom.window.Element
+    globalThis.HTMLElement = dom.window.HTMLElement
+    return dom
+  }
+
+  const WIKI: BodyRule = {
+    enable: true,
+    bodySelector: '#content',
+    articleSelector: '#bodyContent',
+  }
+
+  it('main 口径优先 articleSelector（维基 → #bodyContent）', () => {
+    const doc = setup().window.document
+    assert.equal(findRuleBodyNode(doc, WIKI, 'main')?.id, 'bodyContent')
+  })
+
+  it('只给 bodySelector 时回退到它', () => {
+    const doc = setup().window.document
+    assert.equal(
+      findRuleBodyNode(doc, { enable: true, bodySelector: '#content' }, 'main')?.id,
+      'content',
+    )
+  })
+
+  it('articleSelector 没匹配到（或非法）时回退 bodySelector', () => {
+    const doc = setup().window.document
+    assert.equal(
+      findRuleBodyNode(doc, { ...WIKI, articleSelector: '#missing' }, 'main')?.id,
+      'content',
+    )
+    assert.equal(
+      findRuleBodyNode(doc, { ...WIKI, articleSelector: '###' }, 'main')?.id,
+      'content',
+      '非法选择器不能让整条解析失败',
+    )
+  })
+
+  it('body 口径保持整页（原版整页口径也译页头 UI）', () => {
+    const doc = setup().window.document
+    assert.equal(findRuleBodyNode(doc, WIKI, 'body'), null)
+  })
+
+  it('enable:false / 无规则 / 两个选择器都不命中 → 回退整页', () => {
+    const doc = setup().window.document
+    assert.equal(findRuleBodyNode(doc, { ...WIKI, enable: false }, 'main'), null)
+    assert.equal(findRuleBodyNode(doc, undefined, 'main'), null)
+    assert.equal(
+      findRuleBodyNode(doc, { ...WIKI, articleSelector: '#missing', bodySelector: '#missing' }, 'main'),
+      null,
+    )
+  })
+
+  it('真实维基规则经 mergeRule 合并后能定位正文容器', () => {
+    const doc = setup().window.document
+    const base: Record<string, unknown> = {
+      bodyRule: {
+        enable: true,
+        articleChildTags: ['P'],
+        articleChildTagsNum: 4,
+        minTextLength: 800,
+        bodyIsRoot: false,
+      },
+    }
+    const wikiRule: SiteRule = {
+      id: 'wikipedia',
+      matches: '*.wikipedia.org',
+      'bodyRule.add': { bodySelector: '#content', articleSelector: '#bodyContent' },
+    }
+    const merged = mergeRule(base, wikiRule)
+    const bodyRule = merged.bodyRule as BodyRule
+    assert.equal(bodyRule.bodySelector, '#content')
+    assert.equal(findRuleBodyNode(doc, bodyRule, 'main')?.id, 'bodyContent')
+    assert.equal(findRuleBodyNode(doc, bodyRule, 'body'), null)
+  })
+
+  it('收敛后的扫描根只产出正文容器内的段落；整页口径仍含页脚', () => {
+    const doc = setup().window.document
+    const scan = (root: Element) =>
+      scanParagraphs({
+        root,
+        ...THRESHOLDS,
+        inlineTags: ['A', 'B', 'SPAN', 'EM', 'STRONG'],
+        allBlockTags: ['P', 'DIV', 'LI', 'TD', 'H1', 'H2', 'HEADER', 'FOOTER', 'NAV'],
+      })
+        .paragraphs.map((p) => p.text)
+        .join(' ')
+
+    const mainText = scan(findRuleBodyNode(doc, WIKI, 'main') ?? doc.body)
+    assert.match(mainText, /article lead paragraph/)
+    assert.doesNotMatch(mainText, /Help improve MDN/, '页脚不在正文容器内')
+    assert.doesNotMatch(mainText, /Donate/, '页头不在正文容器内')
+    assert.doesNotMatch(mainText, /Contents menu here/, '导航不在 articleSelector 内')
+
+    const bodyText = scan(findRuleBodyNode(doc, WIKI, 'body') ?? doc.body)
+    assert.match(bodyText, /Help improve MDN/, '整页口径仍扫页脚')
+    assert.match(bodyText, /Donate/, '整页口径仍扫页头 UI')
+  })
+})
+
+describe('U-007 整段裸链接不成段（双侧离线抓包实证）', () => {
+  const scanHtml = (fragment: string) => {
+    const dom = new JSDOM(`<!doctype html><body>${fragment}</body>`, {
+      pretendToBeVisual: true,
+    })
+    globalThis.document = dom.window.document
+    globalThis.Node = dom.window.Node
+    globalThis.NodeFilter = dom.window.NodeFilter
+    globalThis.Element = dom.window.Element
+    globalThis.HTMLElement = dom.window.HTMLElement
+    return scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      inlineTags: ['A', 'B', 'SPAN', 'CODE', 'SUP'],
+      allBlockTags: ['P', 'DIV', 'LI', 'TD', 'TH', 'TABLE', 'TR', 'H1', 'H2'],
+    }).paragraphs
+  }
+
+  it('表格里的裸 URL 不成段，同一行的普通文字照译', () => {
+    const paragraphs = scanHtml(
+      '<table><tr><td>https://example.com/docs/a</td>' +
+        '<td>JavaScript is a programming language widely used today.</td></tr></table>',
+    )
+    assert.ok(!paragraphs.some((p) => p.text.includes('example.com')))
+    assert.ok(paragraphs.some((p) => p.text.includes('JavaScript')))
+  })
+
+  it('PHP 这类短大写词仍成段（原版抓包里确实发了）', () => {
+    const paragraphs = scanHtml('<table><tr><td>PHP</td></tr></table>')
+    assert.ok(paragraphs.some((p) => p.text.trim() === 'PHP'))
+  })
+
+  it('句子里夹带 URL 不受影响（保守口径）', () => {
+    const paragraphs = scanHtml(
+      '<p>Read the docs at https://example.com/guide for more details today.</p>',
+    )
+    assert.ok(paragraphs.some((p) => p.text.includes('example.com')))
+  })
+
+  // 第二十六轮：P2 快照漏译 10/197 全是「<a class=external free>URL</a>
+  // + &nbsp; + 编辑图片」的富文本段落。原版把它们送进引擎并产生译文元素；
+  // 我方因为 `text.trim()` 抹掉 NBSP 而误判成整段裸 URL，在扫描级删掉。
+  // 双侧同页抓包：tools/capture-original-network.mjs --page=u007 --offline
+  it('P2 富文本 URL 段落保留，纯文本 / 纯 <a> 裸 URL 仍不成段', () => {
+    const url = 'https://example.com/anchor-gamma'
+    const paragraphs = scanHtml(
+      '<table><tr>' +
+        '<td>https://example.com/plain-alpha</td>' +
+        '<td><a rel="mw:ExtLink" href="https://example.com/anchor-beta" class="external free">https://example.com/anchor-beta</a></td>' +
+        `<td><span><span><a rel="mw:ExtLink" href="${url}" class="external free">${url}</a></span></span>` +
+        '<span typeof="mw:Entity">&nbsp;</span>' +
+        '<span class="mw-valign-baseline noviewer" typeof="mw:File"><a href="#"><img src="data:image/png;base64,AAAA" width="12" height="12" alt="Edit"></a></span></td>' +
+        '<td>JavaScript</td></tr></table>',
+    )
+    assert.ok(
+      !paragraphs.some((p) => p.text.includes('plain-alpha')),
+      '纯文本裸 URL 仍不成段（第十八轮请求体基线）',
+    )
+    assert.ok(
+      !paragraphs.some((p) => p.text.includes('anchor-beta')),
+      '纯 <a> 裸 URL 仍不成段',
+    )
+    assert.ok(
+      paragraphs.some((p) => p.text.includes('anchor-gamma')),
+      '带 &nbsp; + 编辑图片的富文本 URL 段落必须保留（原版成段并翻译）',
+    )
+    assert.ok(
+      paragraphs.some((p) => p.text.includes('JavaScript')),
+      '同表普通短词仍成段',
+    )
+  })
+
+  it('isBareLinkParagraph 不得用 trim() 抹掉 NBSP', () => {
+    assert.equal(isBareLinkParagraph('https://example.com/x'), true)
+    assert.equal(isBareLinkParagraph('  https://example.com/x  '), true, 'ASCII 空白仍剥离')
+    assert.equal(
+      isBareLinkParagraph('https://example.com/x '),
+      false,
+      '尾部 NBSP 是富文本内容，不是可剥离的首尾空白',
+    )
+    assert.equal(isBareLinkParagraph(' https://example.com/x'), false)
+    assert.equal(isBareLinkParagraph('https://example.com/x &nbsp;'), false)
   })
 })

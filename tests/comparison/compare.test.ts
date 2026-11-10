@@ -7,17 +7,24 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  aggregateSamples,
   buildSourceLookup,
   compare,
   countUntranslatedBlocks,
+  isBothSidesUntranslated,
   isOriginalDegraded,
   judge,
+  judgeRates,
+  median,
   normalize,
   rates,
   reportRow,
   sourceHash,
   squash,
   toSideParagraphs,
+  type CompareMetrics,
+  type CompareRates,
+  type RunSample,
   type SideParagraph,
 } from './compare.ts'
 import type { CollectResult } from './collect.ts'
@@ -73,6 +80,65 @@ describe('比对（DESIGN §8.2–§8.4）', () => {
   it('我方有对方无 → 多译', () => {
     const metrics = compare([side('DIV>P', '译文')], [])
     assert.equal(metrics.extra.length, 1)
+    assert.equal(rates(metrics).extra, 1)
+  })
+
+  it('我方有、对方无、但对方 visible 看到（覆盖度缺陷）→ 不计多译', () => {
+    // 原版 paragraphs 无此段，但 visible 里「看到了」（path 停在容器 LI，
+    // 我方 anchorPath 到叶子 A，前缀包含）。
+    const ours = [side('DIV>UL>LI:nth-child(19)>A:nth-child(1)', '译文', '原文')]
+    const theirs: SideParagraph[] = []
+    const metrics = compare(ours, theirs, 'dual', ['DIV>UL>LI:nth-child(19)'])
+    assert.equal(metrics.extra.length, 0, '覆盖度缺陷不应进 extra')
+    assert.equal(metrics.coverageGap.length, 1, '应单独记为 coverageGap')
+    assert.equal(rates(metrics).extra, 0, '多译率应为 0')
+  })
+
+  it('我方有、对方无、对方 visible 也没有 → 真多译', () => {
+    const ours = [side('DIV>UL>LI:nth-child(19)>A:nth-child(1)', '译文', '原文')]
+    const theirs: SideParagraph[] = []
+    // 原版 visible 是别的块（不含该路径前缀）
+    const metrics = compare(ours, theirs, 'dual', ['DIV>UL>LI:nth-child(20)'])
+    assert.equal(metrics.extra.length, 1)
+    assert.equal(metrics.coverageGap.length, 0)
+    assert.equal(rates(metrics).extra, 1)
+  })
+
+  it('我方是父、对方 visible 是子（标题粒度差异）→ 计 coverageGap 不算多译', () => {
+    // 我方 anchorPath 停在 SECTION>DIV，原版 visible 停在 SECTION>DIV>H2
+    // （路径粒度不对称，双方都译了标题）
+    const ours = [side('MAIN>SECTION:nth-child(2)>DIV:nth-child(1)', '词源 编辑', '')]
+    const theirs: SideParagraph[] = []
+    const metrics = compare(ours, theirs, 'dual', ['MAIN>SECTION:nth-child(2)>DIV:nth-child(1)>H2:nth-child(1)'])
+    assert.equal(metrics.extra.length, 0)
+    assert.equal(metrics.coverageGap.length, 1)
+    assert.equal(rates(metrics).extra, 0)
+  })
+
+  it('仅译文模式：我方 FONT wrapper、原版 in-place（中段 wrapper 去噪）→ 计 coverageGap', () => {
+    // 我方 path 中段插了 FONT wrapper，原版无 FONT（in-place）
+    const ours = [side('SECTION>DIV:nth-child(1)>FONT>FONT>FONT>H2:nth-child(1)', '词源', '')]
+    const theirs: SideParagraph[] = []
+    const metrics = compare(ours, theirs, 'translation', ['SECTION>DIV:nth-child(1)>H2:nth-child(1)'])
+    assert.equal(metrics.extra.length, 0)
+    assert.equal(metrics.coverageGap.length, 1)
+    assert.equal(rates(metrics).extra, 0)
+  })
+
+  it('双语模式不去 FONT 去噪（原版也用 wrapper）', () => {
+    // 双语模式下双方都用 FONT wrapper，去 FONT 不应生效（保持精确匹配）
+    const ours = [side('SECTION>DIV:nth-child(1)>FONT>FONT>FONT>H2:nth-child(1)', '词源', '')]
+    const theirs: SideParagraph[] = []
+    const metrics = compare(ours, theirs, 'dual', ['SECTION>DIV:nth-child(1)>H2:nth-child(1)'])
+    // 双语模式不去 FONT → 中段 FONT 差异不匹配 → 仍是 extra（保持旧行为）
+    assert.equal(metrics.extra.length, 1)
+    assert.equal(metrics.coverageGap.length, 0)
+  })
+
+  it('无 theirVisiblePaths 时行为与旧版一致（coverageGap=0）', () => {
+    const metrics = compare([side('DIV>P', '译文')], [])
+    assert.equal(metrics.extra.length, 1)
+    assert.equal(metrics.coverageGap.length, 0)
     assert.equal(rates(metrics).extra, 1)
   })
 
@@ -235,6 +301,34 @@ describe('原版侧数据降级检测（端点限流 → 那批没译）', () =>
     theirs.mode = 'dual'
     assert.equal(isOriginalDegraded(ours, theirs), false)
   })
+
+  it('两侧都没翻（可见块几乎全英文）→ 判为无效组', () => {
+    // 2026-11-05 P2-C3 实测：两侧都限流 → compare() 全 0 → 假 ✅ 达标
+    const ours = translationResult('ours', 9, 1)
+    const theirs = translationResult('original', 9, 1)
+    assert.equal(isOriginalDegraded(ours, theirs), false, '差值接近 0，降级检测抓不到')
+    assert.equal(isBothSidesUntranslated(ours, theirs), true)
+  })
+
+  it('两侧都正常翻译 → 不判无效', () => {
+    const ours = translationResult('ours', 1, 9)
+    const theirs = translationResult('original', 1, 9)
+    assert.equal(isBothSidesUntranslated(ours, theirs), false)
+  })
+
+  it('只有一侧没翻 → 不算「两侧都没翻」', () => {
+    const ours = translationResult('ours', 1, 9)
+    const theirs = translationResult('original', 9, 1)
+    assert.equal(isBothSidesUntranslated(ours, theirs), false)
+  })
+
+  it('双语模式不判「两侧都没翻」', () => {
+    const ours = translationResult('ours', 9, 1)
+    const theirs = translationResult('original', 9, 1)
+    ours.mode = 'dual'
+    theirs.mode = 'dual'
+    assert.equal(isBothSidesUntranslated(ours, theirs), false)
+  })
 })
 
 const block = (index: number, path: string, text: string) => ({ index, path, text })
@@ -312,5 +406,152 @@ describe('buildSourceLookup：尾部不像就不硬配', () => {
     const translation = dualResult([block(0, 'Z>P:nth-child(1)', '甲译')])
     const lookup = buildSourceLookup(dual, translation)
     assert.equal(lookup.get('#0'), undefined)
+  })
+})
+
+// —— 第十七轮（改造期）：F-030 多次采样中位数判据 ——
+
+const emptyMetrics = (over: Partial<CompareMetrics> = {}): CompareMetrics => ({
+  missed: [],
+  extra: [],
+  coverageGap: [],
+  placement: [],
+  wording: [],
+  echo: [],
+  theirEcho: [],
+  matched: 100,
+  ourTotal: 100,
+  theirTotal: 100,
+  ...over,
+})
+
+const sample = (
+  r: Partial<CompareRates>,
+  theirTotal: number,
+  valid = true,
+  ourTotal = theirTotal,
+): RunSample => ({
+  rates: { miss: 0, extra: 0, placement: 0, wording: 0, echo: 0, ...r },
+  ourTotal,
+  theirTotal,
+  valid,
+})
+
+describe('median：中位数口径（DESIGN §9「3 次取中位数」）', () => {
+  it('奇数个取中间值', () => {
+    assert.equal(median([0.3, 0.01, 0.02]), 0.02)
+  })
+  it('偶数个取中间两值平均', () => {
+    assert.equal(median([1, 2, 3, 4]), 2.5)
+  })
+  it('空数组返回 0', () => {
+    assert.equal(median([]), 0)
+  })
+  it('不修改入参数组', () => {
+    const input = [0.3, 0.01, 0.02]
+    median(input)
+    assert.deepEqual(input, [0.3, 0.01, 0.02])
+  })
+})
+
+describe('judgeRates：与 judge() 共用同一套 §8.5 阈值', () => {
+  it('单次判定与 judge() 完全一致（阈值没有被改动）', () => {
+    const metrics = emptyMetrics({ extra: [{ key: 'a', translation: 'x', source: '' }] })
+    assert.deepEqual(judgeRates('dual', rates(metrics)), judge('dual', metrics))
+  })
+  it('仅译文模式漏译必须为 0', () => {
+    assert.equal(judgeRates('translation', { miss: 0.001, extra: 0, placement: 0, wording: 0, echo: 0 }).pass, false)
+    assert.equal(judgeRates('translation', { miss: 0, extra: 0, placement: 0, wording: 0, echo: 0 }).pass, true)
+  })
+  it('双语模式回声不参与验收', () => {
+    assert.equal(judgeRates('dual', { miss: 0, extra: 0, placement: 0, wording: 0, echo: 0.5 }).pass, true)
+  })
+  it('措辞差异不判达标（引擎同义漂移，非格式/质量问题，CHANGELOG §30）', () => {
+    // 措辞 90% 远超阈值，但 miss/extra/placement/echo 全 0 ⇒ 仍达标
+    const r = judgeRates('dual', { miss: 0, extra: 0, placement: 0, wording: 0.9, echo: 0 })
+    assert.equal(r.pass, true)
+    assert.ok(!r.failures.some((f) => f.includes('措辞')))
+  })
+})
+
+describe('aggregateSamples：F-030 覆盖度波动下的稳健判定', () => {
+  it('多译率取中位数而非均值，判据按中位数走', () => {
+    const result = aggregateSamples(
+      [sample({ extra: 0.30 }, 326), sample({ extra: 0.02 }, 421), sample({ extra: 0.01 }, 507)],
+      'dual',
+    )
+    assert.equal(result.samples, 3)
+    assert.equal(result.excluded, 0)
+    // 中位数 0.02 恰好等于双语阈值 0.02 ⇒ 达标；均值 0.11 会误判不达标
+    assert.equal(result.median.extra, 0.02)
+    assert.equal(result.pass, true)
+    assert.equal(result.failures.length, 0)
+    assert.deepEqual(result.ranges.extra, { min: 0.01, max: 0.30 })
+  })
+
+  it('报告辅助量：原版段落数中位数与波动区间', () => {
+    const result = aggregateSamples(
+      [sample({}, 326), sample({}, 421), sample({}, 507)],
+      'dual',
+    )
+    assert.equal(result.coverage.median, 421)
+    assert.equal(result.coverage.min, 326)
+    assert.equal(result.coverage.max, 507)
+    assert.equal(result.coverage.oursMedian, 421)
+  })
+
+  it('无效样本（原版降级 / 两侧都没翻）被排除，不参与中位数', () => {
+    const result = aggregateSamples(
+      [sample({ extra: 0.9 }, 100, false), sample({ extra: 0.01 }, 420), sample({ extra: 0.02 }, 421)],
+      'dual',
+    )
+    assert.equal(result.samples, 2)
+    assert.equal(result.excluded, 1)
+    assert.equal(result.median.extra, 0.015)
+    assert.equal(result.pass, true)
+  })
+
+  it('全部无效 ⇒ 不判达标（不能出现「假达标」）', () => {
+    const result = aggregateSamples([sample({}, 100, false)], 'translation')
+    assert.equal(result.samples, 0)
+    assert.equal(result.pass, false)
+    assert.match(result.failures.join('；'), /无有效样本/)
+  })
+
+  it('五维各自独立取中位数（不会被同一采样绑定）', () => {
+    const result = aggregateSamples(
+      [sample({ miss: 0.01, wording: 0.20 }, 100), sample({ miss: 0.03, wording: 0.04 }, 100)],
+      'translation',
+    )
+    assert.ok(Math.abs(result.median.miss - 0.02) < 1e-9)
+    assert.ok(Math.abs(result.median.wording - 0.12) < 1e-9)
+  })
+})
+
+describe('reportRow：聚合模式与旧单次格式都可读', () => {
+  it('不传 aggregate 时保持旧格式（回归保护）', () => {
+    const metrics = emptyMetrics({
+      extra: [{ key: 'a', translation: 'x', source: '' }],
+      theirTotal: 421,
+      ourTotal: 493,
+    })
+    const row = reportRow('P4', 'C1 双语×Google', 'dual', metrics)
+    assert.equal(row.extra, '1/493 (0.2%)')
+    assert.equal(row.coverage, '421/493')
+    assert.equal(row.samples, 1)
+    assert.equal(row.verdict, '✅')
+  })
+
+  it('传 aggregate 时五维为百分比中位数并标注采样次数与覆盖度', () => {
+    const metrics = emptyMetrics({ theirTotal: 421, ourTotal: 493 })
+    const aggregate = aggregateSamples(
+      [sample({ extra: 0.30 }, 326), sample({ extra: 0.02 }, 421), sample({ extra: 0.01 }, 507)],
+      'dual',
+    )
+    const row = reportRow('P4', 'C1 双语×Google', 'dual', metrics, aggregate)
+    assert.equal(row.extra, '2.0% [3 次中位数]')
+    assert.equal(row.coverage, '421/421')
+    assert.equal(row.samples, 3)
+    assert.equal(row.verdict, '✅')
   })
 })

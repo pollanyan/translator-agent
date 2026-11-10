@@ -1,0 +1,44 @@
+{
+  "extensionShortName": {
+    "message": "Webpage Translator"
+  },
+  "extensionName": {
+    "message": "Webpage Translator (translator-agent)"
+  },
+  "extensionDescription": {
+    "message": "Bilingual immersive webpage translation extension"
+  },
+  "cmdToggleTranslatePage": {
+    "message": "Traduzir página / Mostrar texto original"
+  },
+  "cmdToggleTranslateWholePage": {
+    "message": "Traduzir página inteira/Exibir texto original"
+  },
+  "cmdToggleOnlyTranslation": {
+    "message": "Alternar para o modo bilíngue/somente tradução"
+  },
+  "cmdToggleTranslateToPageEnd": {
+    "message": "Traduzir até o fim da página/Exibir texto original"
+  },
+  "cmdToggleTranslateMainPage": {
+    "message": "Traduzir página principal/Exibir texto original"
+  },
+  "menuTranslatePage": {
+    "message": "Traduzir página / Mostrar texto original"
+  },
+  "menuTranslateMain": {
+    "message": "Traduzir página principal/Exibir texto original"
+  },
+  "menuTranslateToEnd": {
+    "message": "Traduzir até o fim da página/Exibir texto original"
+  },
+  "menuToggleMode": {
+    "message": "Alternar para o modo bilíngue/somente tradução"
+  },
+  "menuOpenOptions": {
+    "message": "Abrir Configurações"
+  },
+  "menuCancelTranslate": {
+    "message": "Cancelar"
+  }
+}

@@ -23,6 +23,27 @@
  */
 
 import type { ParagraphPart } from './scanner.ts'
+import { AGENT_MARK_ATTR, TRANSLATION_ONLY_ATTR } from '../shared/constants.ts'
+
+/**
+ * in-place 成功后，公共祖先上的两个「归属标记」必须**成对**添加/移除。
+ *
+ * 原版 `wqe()` @19859 只加 `data-imt-translation-only`；本扩展额外加
+ * `AGENT_MARK_ATTR` 供对比采集器区分两侧译文（`collect.ts` @148/@491）。
+ * ⚠️ 采集器依赖的是**译文元素**上的标记，还原态容器不应残留 ——
+ * 否则 `scanner.isOwnTranslation()` 会把该容器判成「自有译文」，
+ * 切换模式 / 重新翻译时整段被永久跳过（2026-11-08 代码审查发现）。
+ */
+export function applyInPlaceOwnMarks(container: Element): void {
+  container.setAttribute(TRANSLATION_ONLY_ATTR, '1')
+  container.setAttribute(AGENT_MARK_ATTR, '1')
+}
+
+/** 与 `applyInPlaceOwnMarks()` 严格对称；原版 `Z3()` @19890 的 attributeAdjustments。 */
+export function restoreInPlaceOwnMarks(container: Element): void {
+  container.removeAttribute(TRANSLATION_ONLY_ATTR)
+  container.removeAttribute(AGENT_MARK_ATTR)
+}
 
 /** 一个被改写的文本节点及其还原信息。 */
 export interface InPlaceItem {

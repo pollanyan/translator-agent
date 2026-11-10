@@ -11,6 +11,8 @@ import { DeeplTranslationService } from './deepl.ts'
 import { GeminiTranslationService } from './gemini.ts'
 import { GoogleTranslationService } from './google.ts'
 import { safeTest } from '../../shared/safe-regex.ts'
+import type { AiCommonSettings } from '../../shared/schema/ai-common-settings.ts'
+import type { UserSettings } from '../../shared/schema/user-settings.ts'
 import { DEFAULT_BATCH_LIMITS, type BatchLimits } from '../../shared/batching.ts'
 import {
   BaseTranslationService,
@@ -137,6 +139,80 @@ export function getServiceRichConfig(
  */
 export function getServiceConfig(serviceId: string): ServiceConfig | undefined {
   return FREE_SERVICE_CONFIGS[serviceId] ?? OTHER_SERVICE_CONFIGS[serviceId]
+}
+
+/**
+ * 由用户术语库生成 `{{terms_prompt}}` 内容（SPEC §3.1「术语库」）。
+ *
+ * 原版开关 `enableMachineTranslateTerms` 出厂 `false` ⇒ 默认返回空串，
+ * 不改变现有请求。术语内容优先取顶层 `glossaries`（用户自定义），
+ * 为空时回退 `generalRule.glossaries`（内置默认术语表）。
+ *
+ * ⚠️ 提示词模板正文由原版服务端下发（`termsBaseUrl`），本地配置中
+ * **没有模板文本**；本项目按 §3.2 不实现远端术语子系统，故用最小
+ * 清单模板填充，登记为有意差异（ALIGNMENT）。
+ */
+export function buildTermsPrompt(settings: UserSettings): string {
+  if (!settings.enableMachineTranslateTerms) return ''
+  const top = Array.isArray(settings.glossaries) ? settings.glossaries : []
+  const ruleGlossaries = settings.generalRule?.glossaries
+  const fallback = Array.isArray(ruleGlossaries) ? ruleGlossaries : []
+  const list = top.length > 0 ? top : fallback
+  const pairs = list
+    .filter(
+      (item) =>
+        item &&
+        typeof item.k === 'string' &&
+        typeof item.v === 'string' &&
+        item.k.trim() &&
+        item.v.trim(),
+    )
+    .map((item) => `- ${item.k.trim()} → ${item.v.trim()}`)
+  if (pairs.length === 0) return ''
+  return `## Terminology\nFollow these translations where applicable:\n${pairs.join('\n')}`
+}
+
+/**
+ * 把**用户级** AI 通用设置合并进服务配置（SPEC §4.5 / §4.6）。
+ *
+ * 只作用于 `extends === 'ai'` 的服务 —— Google / Bing 免费引擎的配置
+ * 原样保持不变，确保对比矩阵的整页口径零回归。
+ *
+ * 字段对齐：
+ *  - `systemPrompt` / `multipleSystemPrompt` / `userPrompt` /
+ *    `multipleUserPrompt` / `subtitlePrompt` → `AiServiceConfig` 的同名项
+ *  - `limit` / `interval` → 限流（原版 ai 基类 `{limit:7, interval:1250}`）
+ *  - `enableRichTranslate` / `ignoreResRegexs` → 富文本与拒答过滤
+ *  - `aiBatch`：`custom` 取服务级 `maxTextGroupLengthPerRequest`（AI 服务为 4）；
+ *    `recommended` 才用 UI 的 `maxTextGroupLengthPerRequest`（默认 8，上限 32）
+ */
+export function applyAiCommonSettings(
+  config: ServiceConfig,
+  ai: AiCommonSettings,
+): ServiceConfig {
+  if (config.extends !== 'ai') return config
+  return {
+    ...config,
+    limit: ai.limit,
+    interval: ai.interval,
+    systemPrompt: ai.systemPrompt,
+    multipleSystemPrompt: ai.multipleSystemPrompt,
+    prompt: ai.userPrompt,
+    multiplePrompt: ai.multipleUserPrompt,
+    subtitlePrompt: ai.subtitlePrompt,
+    enableRichTranslate: ai.enableRichTranslate,
+    ignoreResRegexs:
+      ai.ignoreResRegexs.length > 0 ? ai.ignoreResRegexs : config.ignoreResRegexs,
+    aiBatch: {
+      mode: ai.aiBatch.mode,
+      itemsPerRequest: ai.maxTextGroupLengthPerRequest,
+      itemsPerRequestForSubtitle: ai.aiBatch.itemsPerRequestForSubtitle,
+      itemsPerRequestLimit: ai.aiBatch.itemsPerRequestLimit,
+      textLengthPerItem: ai.aiBatch.textLengthPerItem,
+      recoveryPolicy: ai.aiBatch.recoveryPolicy,
+      maxRecoveryNodeRequests: ai.aiBatch.maxRecoveryNodeRequests,
+    },
+  }
 }
 
 /** 构造服务实例；不支持的服务返回 null。 */

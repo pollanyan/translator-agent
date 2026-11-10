@@ -11,6 +11,7 @@
  */
 
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, it, before, after } from 'node:test'
@@ -21,9 +22,18 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const distDir = join(root, 'dist')
 const fixtureDir = join(root, 'tests', 'comparison', 'fixtures')
 
+/** 浏览器可执行文件：Linux 原环境用 `/usr/bin/*`，macOS 上从 `.app` 里取。 */
 const BROWSER = process.env.BROWSER ?? 'edge'
+const BROWSER_CANDIDATES =
+  BROWSER === 'chrome'
+    ? ['/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome']
+    : ['/usr/bin/microsoft-edge', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge']
+/** 可用 `BROWSER_PATH` / `CHROME_PATH` / `EDGE_PATH` 显式覆盖。 */
 const EXECUTABLE =
-  BROWSER === 'chrome' ? '/usr/bin/google-chrome' : '/usr/bin/microsoft-edge'
+  process.env.BROWSER_PATH ??
+  (BROWSER === 'chrome' ? process.env.CHROME_PATH : process.env.EDGE_PATH) ??
+  BROWSER_CANDIDATES.find((path) => existsSync(path)) ??
+  BROWSER_CANDIDATES[0]
 const headless = process.env.HEADED !== '1'
 
 const BROWSER_ARGS = [
@@ -174,20 +184,29 @@ async function waitForContentScript(page: Page, timeoutMs = 15_000): Promise<voi
  * 从 background 侧用 `chrome.tabs.query` 查（SW 上下文里该 API 可用；
  * 而 `chrome.runtime.sendMessage` 在 SW 里没有接收端）。
  */
-async function targetPageId(browser: Browser): Promise<number | undefined> {
+async function targetPageId(
+  browser: Browser,
+  urlPart = 'article.html',
+): Promise<number | undefined> {
   const sw = browser
     .targets()
     .find((t) => t.type() === 'service_worker' && t.url().includes('background.js'))
   if (!sw) return undefined
   const worker = await sw.worker()
   if (!worker) return undefined
-  return worker.evaluate(async () => {
+  // ⚠️ 必须把 urlPart 作为参数传进去（SW 上下文没有页面闭包）。
+  // 早期版本硬编码 `article.html`，换夹具页后会拿不到 tabId ⇒
+  // background 把消息发到 popup/空白页 ⇒ `content_unreachable`。
+  return worker.evaluate(async (part: string) => {
     const tabs = await chrome.tabs.query({})
-    return tabs.find((t) => t.url?.includes('article.html'))?.id
-  })
+    return tabs.find((t) => t.url?.includes(part))?.id
+  }, urlPart)
 }
 
-describe('翻译链路 E2E', () => {
+/** e2e 默认不进 `npm test`（HANDOFF §4：`MT_E2E=1` 才跑），理由见 extension.test.ts。 */
+const describeE2E = process.env.MT_E2E === '1' ? describe : describe.skip
+
+describeE2E('翻译链路 E2E', () => {
   before(async () => {
     server = await startFixtureServer(fixtureDir)
     browser = await puppeteer.launch({
@@ -260,6 +279,59 @@ describe('翻译链路 E2E', () => {
     await page.close()
   })
 
+  it('取消翻译后译文与状态属性全部还原（原版 Uc() / 第二十五轮）', async () => {
+    assert.ok(browser)
+    const page: Page = await browser.newPage()
+    await interceptTranslations(browser)
+    await page.goto(`${server!.url}/article.html`, { waitUntil: 'domcontentloaded' })
+    await waitForContentScript(page)
+    const tabId = await targetPageId(browser)
+
+    const started = (await sendFromPopup(
+      browser,
+      'translate:page',
+      { to: 'zh-CN', from: 'en' },
+      tabId,
+    )) as { ok?: boolean }
+    assert.ok(started?.ok, `触发翻译应成功：${JSON.stringify(started)}`)
+
+    // 等译文出现（轮询，不用固定 sleep —— 端点/机器速度会波动）
+    let translated = 0
+    const deadline = Date.now() + 15_000
+    while (Date.now() < deadline) {
+      const snapshot = (await page.evaluate(COLLECT_SCRIPT)) as { paragraphs: unknown[] }
+      translated = snapshot.paragraphs.length
+      if (translated > 0) break
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+    assert.ok(translated > 0, '取消前页面上应有译文')
+
+    // 走完整链路：popup → background（abort + 转发）→ content（还原 DOM）
+    const cancelled = (await sendFromPopup(browser, 'translate:cancel', {}, tabId)) as {
+      ok?: boolean
+      data?: { cancelled?: boolean }
+    }
+    assert.ok(cancelled?.ok, `取消应成功：${JSON.stringify(cancelled)}`)
+    assert.equal(cancelled.data?.cancelled, true, '内容脚本应收到还原指令')
+
+    let after: { mode: string | null; position: string | null; paragraphs: unknown[] } = {
+      mode: '',
+      position: '',
+      paragraphs: [],
+    }
+    const end = Date.now() + 10_000
+    while (Date.now() < end) {
+      after = (await page.evaluate(COLLECT_SCRIPT)) as typeof after
+      if (after.paragraphs.length === 0) break
+      await new Promise((resolve) => setTimeout(resolve, 150))
+    }
+    assert.equal(after.paragraphs.length, 0, '译文 wrapper / in-place 标记应全部还原')
+    assert.equal(after.mode, null, 'imt-state 应被移除（ro("Original")）')
+    assert.equal(after.position, null, 'imt-trans-position 应被移除')
+
+    await page.close()
+  })
+
   it('仅译文模式（translation）设置 imt-state=translation', async () => {
     assert.ok(browser)
     const page: Page = await browser.newPage()
@@ -282,6 +354,76 @@ describe('翻译链路 E2E', () => {
       document.documentElement.getAttribute('imt-state'),
     )
     assert.equal(mode, 'translation', `imt-state 应为 translation，实际 ${mode}`)
+
+    await page.close()
+  })
+
+  /** M-011：`initialSelectorGlobalAttributes` + `excludeSelectorsRegexes` 真浏览器验证。 */
+  const readMainAreaState = (page: Page) =>
+    page.evaluate(() => {
+      const nav = document.querySelector('header nav')
+      return {
+        headerMark: document.querySelector('header')?.getAttribute('default-translate') ?? null,
+        headerFlag: document.querySelector('header')?.getAttribute('header') ?? null,
+        navMark: nav?.getAttribute('default-translate') ?? null,
+        navSide: nav?.getAttribute('side') ?? null,
+        footerMark: document.querySelector('footer')?.getAttribute('default-translate') ?? null,
+        navInners: nav?.querySelectorAll('.immersive-translate-target-inner').length ?? 0,
+        mainInners:
+          document.querySelector('main')?.querySelectorAll('.immersive-translate-target-inner')
+            .length ?? 0,
+      }
+    })
+
+  it('main 口径（原版默认）：打 default-translate 标记并排除导航短链接（M-011）', async () => {
+    assert.ok(browser)
+    const page: Page = await browser.newPage()
+    await interceptTranslations(browser)
+    await page.goto(`${server!.url}/main-area.html`, { waitUntil: 'domcontentloaded' })
+    await waitForContentScript(page)
+
+    const response = (await sendFromPopup(
+      browser,
+      'translate:page',
+      { to: 'zh-CN', from: 'en', area: 'main', toPageEnd: true },
+      await targetPageId(browser, 'main-area.html'),
+    )) as { ok?: boolean; error?: { message: string } }
+    assert.ok(response?.ok, `main 口径触发应成功：${JSON.stringify(response)}`)
+    await new Promise((resolve) => setTimeout(resolve, 2500))
+
+    const state = await readMainAreaState(page)
+    assert.equal(state.headerMark, 'no', 'header 应被打 default-translate=no')
+    assert.equal(state.headerFlag, '1', 'header 应被打 header=1')
+    assert.equal(state.navMark, 'no', 'nav 应被打 default-translate=no')
+    assert.equal(state.navSide, '1', 'nav 应被打 side=1')
+    assert.equal(state.footerMark, 'no', 'footer 应被打 default-translate=no')
+    assert.ok(state.mainInners > 0, 'main 正文应被翻译')
+    assert.equal(state.navInners, 0, 'main 口径下导航短链接不应产生译文（[default-translate] a）')
+
+    await page.close()
+  })
+
+  it('body 口径：不打标、导航短链接照译（M-011 对整页口径零回归）', async () => {
+    assert.ok(browser)
+    const page: Page = await browser.newPage()
+    await interceptTranslations(browser)
+    await page.goto(`${server!.url}/main-area.html`, { waitUntil: 'domcontentloaded' })
+    await waitForContentScript(page)
+
+    const response = (await sendFromPopup(
+      browser,
+      'translate:page',
+      { to: 'zh-CN', from: 'en', area: 'body', toPageEnd: true },
+      await targetPageId(browser, 'main-area.html'),
+    )) as { ok?: boolean; error?: { message: string } }
+    assert.ok(response?.ok, `body 口径触发应成功：${JSON.stringify(response)}`)
+    await new Promise((resolve) => setTimeout(resolve, 2500))
+
+    const state = await readMainAreaState(page)
+    assert.equal(state.headerMark, null, 'body 口径不应打标（原版 DQe 只在 main 打）')
+    assert.equal(state.navMark, null, 'body 口径不应打标')
+    assert.ok(state.mainInners > 0, '整页口径正文应被翻译')
+    assert.ok(state.navInners > 0, '整页口径下导航短链接应照译（Si 清空正则表）')
 
     await page.close()
   })

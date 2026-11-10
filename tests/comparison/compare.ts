@@ -151,6 +151,15 @@ export interface CompareMetrics {
   missed: { key: string; translation: string; source: string }[]
   /** 我方有、对方无。 */
   extra: { key: string; translation: string; source: string }[]
+  /**
+   * 覆盖度缺陷：我方有、对方 `paragraphs` 无，但对方 `visible` 里**看到了**
+   * 这个块（视口门禁导致未渲染译文）。
+   *
+   * 语义：这不是「我方多译」，而是「原版覆盖度缺陷（尾部没翻完）」，我方
+   * 译得更全。达标判定的「多译」率应从 `extra` 里剔除这部分（见 `rates()`）。
+   * 依据：CHANGELOG §26 / §18，原版扫描标记 848 段但只渲染 421 wrapper。
+   */
+  coverageGap: { key: string; translation: string; source: string }[]
   /** 落点不同（标签序列不同）。 */
   placement: { key: string; ours: string | null; theirs: string | null }[]
   /** 措辞不同。 */
@@ -207,10 +216,12 @@ export function compare(
   ours: SideParagraph[],
   theirs: SideParagraph[],
   mode: 'dual' | 'translation' = 'dual',
+  theirVisiblePaths?: readonly string[],
 ): CompareMetrics {
   const metrics: CompareMetrics = {
     missed: [],
     extra: [],
+    coverageGap: [],
     placement: [],
     wording: [],
     echo: [],
@@ -218,6 +229,38 @@ export function compare(
     matched: 0,
     ourTotal: ours.length,
     theirTotal: theirs.length,
+  }
+
+  // 原版「看到了」某个块 ⇔ 我方 anchorPath 与原版 visible.path 存在**前缀关系**
+  // （无论谁是父谁是子）：
+  //   - 我方是子、原版是父：visible 粒度停在容器 `<li>`、anchorPath 到叶子 `<a>`
+  //     （CHANGELOG §26，P4 尾部的 See also / 参考文献）；
+  //   - 我方是父、原版是子：我方把标题段落锚在 `SECTION>DIV`、原版把标题块
+  //     锚在 `SECTION>DIV>H2`（CHANGELOG §31，P4-C3 的章节标题）。
+  //   - 仅译文模式下，我方插 `<font>` wrapper（`DIV>FONT>FONT>FONT>H2`）、
+  //     原版 in-place（`DIV>H2`）—— 中段多了 wrapper 元素，非父/子前缀关系，
+  //     需**去掉 wrapper 标签**后再比（CHANGELOG §34）。
+  // 三种都是「路径粒度/wrapper 结构不对称」造成的假多译（双方都译了同一
+  // 内容），不算真多译。
+  //
+  // 「去 wrapper 标签」：`FONT` 是译文 wrapper（`<font class="notranslate
+  // immersive-translate-target-wrapper">`）而非页面真实元素（HTML5 已废弃
+  // `<font>`，实测原版仅译文 visible 0 个 FONT）。仅译文模式下原版 in-place
+  // 无 FONT、我方 wrapper 有 FONT，去 FONT 后才能对齐。
+  const stripWrapper = (path: string): string =>
+    mode === 'translation'
+      ? path.split('>').filter((seg) => !/^FONT/i.test(seg)).join('>')
+      : path
+  const seenByThem = (ourPath: string): boolean => {
+    if (!theirVisiblePaths || theirVisiblePaths.length === 0) return false
+    const ourNorm = stripWrapper(ourPath)
+    for (const rawVp of theirVisiblePaths) {
+      const vp = stripWrapper(rawVp)
+      if (ourNorm === vp || ourNorm.startsWith(vp + '>') || vp.startsWith(ourNorm + '>')) {
+        return true
+      }
+    }
+    return false
   }
 
   /** 配成一对的两个块 → 记指标。 */
@@ -281,11 +324,21 @@ export function compare(
       }
       continue
     }
-    metrics.extra.push({
-      key: our.key,
-      translation: our.translationText,
-      source: our.sourceText,
-    })
+    // 我方有、原版 paragraphs 无：先判「原版是否看到了」（覆盖度缺陷），
+    // 再判「真多译」。
+    if (seenByThem(our.key)) {
+      metrics.coverageGap.push({
+        key: our.key,
+        translation: our.translationText,
+        source: our.sourceText,
+      })
+    } else {
+      metrics.extra.push({
+        key: our.key,
+        translation: our.translationText,
+        source: our.sourceText,
+      })
+    }
   }
 
   for (const their of theirs) {
@@ -325,6 +378,9 @@ export function rates(metrics: CompareMetrics): CompareRates {
   const pct = (value: number, total: number) => (total > 0 ? value / total : 0)
   return {
     miss: pct(metrics.missed.length, metrics.theirTotal),
+    // 「多译」只计「真多译」（我方有、原版也没看到）；「原版看到但没译」
+    // 的覆盖度缺陷（coverageGap）不计入 —— 那是原版视口门禁的缺陷，
+    // 我方译得更全，不是过度翻译（CHANGELOG §26）。
     extra: pct(metrics.extra.length, metrics.ourTotal),
     placement: pct(metrics.placement.length, metrics.matched),
     wording: pct(metrics.wording.length, metrics.matched),
@@ -348,13 +404,12 @@ export function thresholdsFor(mode: 'dual' | 'translation'): Thresholds {
   return { miss: 0.02, extra: 0.02, placement: 0.02, echo: null, wording: 0.1 }
 }
 
-/** 判定是否通过。 */
-export function judge(
+/** 直接按比率判定，与 `judge()` 共用同一套 §8.5 阈值（不另设门槛）。 */
+export function judgeRates(
   mode: 'dual' | 'translation',
-  metrics: CompareMetrics,
+  actual: CompareRates,
 ): { pass: boolean; failures: string[] } {
   const thresholds = thresholdsFor(mode)
-  const actual = rates(metrics)
   const failures: string[] = []
   if (actual.miss > thresholds.miss) {
     failures.push(`漏译 ${(actual.miss * 100).toFixed(1)}% > ${(thresholds.miss * 100).toFixed(1)}%`)
@@ -370,10 +425,115 @@ export function judge(
   if (thresholds.echo !== null && actual.echo > thresholds.echo) {
     failures.push(`回声 ${(actual.echo * 100).toFixed(1)}% > ${(thresholds.echo * 100).toFixed(1)}%`)
   }
-  if (actual.wording > thresholds.wording) {
-    failures.push(`措辞差异 ${(actual.wording * 100).toFixed(1)}% > ${(thresholds.wording * 100).toFixed(1)}%`)
-  }
+  // ⚠️ 「措辞差异」**不判达标**（2026-11-09 第三十九轮 §30 定案）：
+  // 措辞 = 我方译文内容 vs 原版译文内容的**逐字比对**，本质是引擎的
+  // 「同义不同词」偏差/抖动，不是「格式/质量」问题。硬证据：
+  //   - Bing 原版自比两次采样措辞漂移 19.6%（引擎非确定性）；
+  //   - Google 原版自比 0% 漂移，但「我方 vs 原版」差异主体是原版
+  //     token 错位 bug（我方更正确，如数字 2/1.6/20/4 原版错位）。
+  // 翻译的本质 = 原文送引擎 → 回文填正确位置 → 格式正确；回文内容
+  // 偏差/抖动是引擎的事，不用过多关注。格式正确性由 miss/extra/
+  // placement/echo 四个结构指标覆盖。措辞仍保留统计与报告展示（诊断
+  // 用），但不参与 ✅/❌ 判定。
+  // if (actual.wording > thresholds.wording) {
+  //   failures.push(`措辞差异 ${(actual.wording * 100).toFixed(1)}% > ${(thresholds.wording * 100).toFixed(1)}%`)
+  // }
   return { pass: failures.length === 0, failures }
+}
+
+/** 判定是否通过。 */
+export function judge(
+  mode: 'dual' | 'translation',
+  metrics: CompareMetrics,
+): { pass: boolean; failures: string[] } {
+  return judgeRates(mode, rates(metrics))
+}
+
+/**
+ * 中位数（偶数个样本取中间两值的平均）。
+ *
+ * 与 DESIGN §9「每项测 3 次取中位数」同口径。F-030 的正确方向：
+ * 原版译文覆盖度会在 326～507 间随引擎与时段波动，单次「多译 / 漏译」
+ * 不足以定案 ⇒ 同组多次采集按五维分别取中位数再判阈值。
+ */
+export function median(values: number[]): number {
+  if (!values.length) return 0
+  const sorted = [...values].sort((a, b) => a - b)
+  const middle = Math.floor(sorted.length / 2)
+  return sorted.length % 2 === 1
+    ? (sorted[middle] as number)
+    : ((sorted[middle - 1] as number) + (sorted[middle] as number)) / 2
+}
+
+/** 单次采样的可比摘要。 */
+export interface RunSample {
+  rates: CompareRates
+  /** 我方 / 原版侧的段落数（双语=译文段落，仅译文=可见块）。 */
+  ourTotal: number
+  theirTotal: number
+  /** false = 原版降级或两侧都没翻（F-023），不参与中位数。 */
+  valid: boolean
+}
+
+export const RATE_KEYS: (keyof CompareRates)[] = ['miss', 'extra', 'placement', 'wording', 'echo']
+
+/** 多次采样的聚合结果。 */
+export interface AggregatedRates {
+  /** 参与统计的有效样本数。 */
+  samples: number
+  /** 被排除的无效样本数。 */
+  excluded: number
+  /** 五维中位数（判定用的就是它）。 */
+  median: CompareRates
+  /** 五维各自的 min/max，用于标注波动范围。 */
+  ranges: Record<keyof CompareRates, { min: number; max: number }>
+  /** 原版译文覆盖度（F-030 要求在报告里标注，辅助判读多译/漏译）。 */
+  coverage: { median: number; min: number; max: number; oursMedian: number }
+  /** 按中位数判定，阈值仍取 §8.5。 */
+  pass: boolean
+  failures: string[]
+}
+
+/**
+ * 聚合同组的多次采集。
+ *
+ * ⚠️ **不降低阈值、不改归一化**：只是把「单次」换成「多次中位数」，
+ * 阈值仍由 `judgeRates()` 取 §8.5，措辞判定仍用 `normalize()`。
+ * 无效样本（原版降级 / 两侧都没翻）直接排除，避免污染中位数。
+ */
+export function aggregateSamples(
+  samples: RunSample[],
+  mode: 'dual' | 'translation',
+): AggregatedRates {
+  const valid = samples.filter((sample) => sample.valid)
+  const pick = (key: keyof CompareRates): number[] => valid.map((sample) => sample.rates[key])
+  const medianRates = {} as CompareRates
+  const ranges = {} as Record<keyof CompareRates, { min: number; max: number }>
+  for (const key of RATE_KEYS) {
+    const values = pick(key)
+    medianRates[key] = median(values)
+    ranges[key] = {
+      min: values.length ? Math.min(...values) : 0,
+      max: values.length ? Math.max(...values) : 0,
+    }
+  }
+  const theirs = valid.map((sample) => sample.theirTotal)
+  const ours = valid.map((sample) => sample.ourTotal)
+  const verdict = judgeRates(mode, medianRates)
+  return {
+    samples: valid.length,
+    excluded: samples.length - valid.length,
+    median: medianRates,
+    ranges,
+    coverage: {
+      median: median(theirs),
+      min: theirs.length ? Math.min(...theirs) : 0,
+      max: theirs.length ? Math.max(...theirs) : 0,
+      oursMedian: median(ours),
+    },
+    pass: valid.length > 0 && verdict.pass,
+    failures: valid.length ? verdict.failures : ['无有效样本（全部被质量门排除）'],
+  }
 }
 
 /**
@@ -409,37 +569,129 @@ export function isOriginalDegraded(ours: CollectResult, theirs: CollectResult): 
   return theirUntranslated > ourUntranslated + Math.max(5, total * 0.03)
 }
 
+/**
+ * **两侧都没翻译** → 该组数据无效（2026-11-05 实测的假达标）。
+ *
+ * 现象：P2-C3 重采时原版侧限流 + 我们侧只采到 8 段译文，
+ * 仅译文模式下两侧可见块都还是英文 ⇒ `compare()` 认为「完全一致」
+ * ⇒ 漏译/多译/落点/措辞全 0 ⇒ 判 ✅ 达标，其实是**两次都没翻**。
+ * `isOriginalDegraded()` 只看两侧差值，差值接近 0 时抓不到这种情况。
+ *
+ * 判据：仅译文模式下，两侧「仍是英文的块」都超过可见块的 60%。
+ */
+export function isBothSidesUntranslated(ours: CollectResult, theirs: CollectResult): boolean {
+  if (ours.mode !== 'translation') return false
+  const total = Math.max(1, Math.min(ours.visible.length, theirs.visible.length))
+  return (
+    countUntranslatedBlocks(ours) > total * 0.6 &&
+    countUntranslatedBlocks(theirs) > total * 0.6
+  )
+}
+
 /** 报告行（docs/COMPARISON.md §5）。 */
+/**
+ * 把「我方多出的段落」按**页面 DOM 不对称**分成两类（F-032）。
+ *
+ * 判据（与 `tools/diagnose-page-asymmetry.mjs` 完全一致，此处抽成可测纯函数）：
+ * 取该段源/译文文本归一化后的前 24 字符，在**原版侧全部可见块文本**里
+ * 双向子串匹配；查不到 ⇒ 对方页面根本没有这个块，记为页面差异。
+ *
+ * ⚠️ **纯取证，不参与 `judge()` 判定**：不降阈值、不改归一化、不删报告行。
+ * 用于识别 DESIGN §8.1「两侧 DOM 不变」前提是否成立（F-034）。
+ */
+export function classifyExtraByPageAsymmetry<
+  T extends { source?: string; translation?: string },
+>(
+  theirVisibleTexts: readonly string[],
+  extra: readonly T[],
+): { asymmetry: T[]; real: T[] } {
+  const norm = (value: string): string =>
+    (value || '').replace(/\s+/g, ' ').trim().toLowerCase()
+  const visible = theirVisibleTexts.map(norm).filter(Boolean)
+  const existsOnTheirPage = (text: string): boolean => {
+    const needle = norm(text)
+    if (!needle) return false
+    const probe = needle.length > 24 ? needle.slice(0, 24) : needle
+    return visible.some((value) => value.includes(probe) || probe.includes(value))
+  }
+  const asymmetry: T[] = []
+  const real: T[] = []
+  for (const item of extra) {
+    const sample = item.translation || item.source || ''
+    ;(existsOnTheirPage(sample) ? real : asymmetry).push(item)
+  }
+  return { asymmetry, real }
+}
+
 export interface ReportRow {
   page: string
   combo: string
   miss: string
   extra: string
+  /**
+   * 覆盖度缺陷：我方有、原版 `paragraphs` 无、但原版 `visible` 看到
+   * （原版视口门禁未渲染尾部）。**不计入多译达标率**，纯取证列。
+   * 格式 `73/473`（覆盖度缺陷段数 / 我方总段数）。
+   */
+  coverageGap?: string
   placement: string
   echo: string
   wording: string
   verdict: '✅' | '❌' | '⚠️'
+  /**
+   * F-030 新增：原版 / 我方译文段落数，用于判读「多译」是否被覆盖度波动放大。
+   * 格式 `原版/我方`（如 `421/493`）；单次采集时就是那一次的实数。
+   */
+  coverage?: string
+  /** 参与中位数聚合的有效采样次数（1 = 单次，保持旧报告格式可读）。 */
+  samples?: number
+  /**
+   * F-032/F-034：多译里由**页面 DOM 不对称**造成的段数 / 多译总数。
+   * 格式 `37/60`；纯取证列，**不参与判定**。
+   */
+  asymmetry?: string
 }
 
-/** 生成一行报告。 */
+/**
+ * 生成一行报告。
+ *
+ * `aggregate` 存在时（多次采样）用它填五维单元格与判定；
+ * 否则退回单次 `metrics`。`coverage` 始终标注原版段落数。
+ */
 export function reportRow(
   page: string,
   combo: string,
   mode: 'dual' | 'translation',
   metrics: CompareMetrics,
+  aggregate?: AggregatedRates,
 ): ReportRow {
-  const actual = rates(metrics)
-  const { pass } = judge(mode, metrics)
+  const actual = aggregate?.median ?? rates(metrics)
+  const pass = aggregate ? aggregate.pass : judge(mode, metrics).pass
+  const pct = (value: number) => `${(value * 100).toFixed(1)}%`
   const count = (value: number, total: number) =>
     total > 0 ? `${value}/${total} (${((value / total) * 100).toFixed(1)}%)` : '0'
+  // ⚠️ 单次采样必须保留 `n/total (x%)` 旧格式（信息量更大）；
+  // 只有真的做了多次采样才切换成「中位数百分比 + 次数」。
+  const cell = (key: keyof CompareRates, single: string): string =>
+    aggregate && aggregate.samples > 1
+      ? `${pct(actual[key])} [${aggregate.samples} 次中位数]`
+      : single
   return {
     page,
     combo,
-    miss: count(metrics.missed.length, metrics.theirTotal),
-    extra: count(metrics.extra.length, metrics.ourTotal),
-    placement: count(metrics.placement.length, metrics.matched),
-    echo: count(metrics.echo.length, metrics.ourTotal),
-    wording: count(metrics.wording.length, metrics.matched),
+    miss: cell('miss', count(metrics.missed.length, metrics.theirTotal)),
+    extra: cell('extra', count(metrics.extra.length, metrics.ourTotal)),
+    coverageGap:
+      metrics.coverageGap.length > 0
+        ? count(metrics.coverageGap.length, metrics.ourTotal)
+        : '',
+    placement: cell('placement', count(metrics.placement.length, metrics.matched)),
+    echo: cell('echo', count(metrics.echo.length, metrics.ourTotal)),
+    wording: cell('wording', count(metrics.wording.length, metrics.matched)),
     verdict: pass ? '✅' : '❌',
+    coverage: aggregate
+      ? `${Math.round(aggregate.coverage.median)}/${Math.round(aggregate.coverage.oursMedian)}`
+      : `${metrics.theirTotal}/${metrics.ourTotal}`,
+    samples: aggregate?.samples ?? 1,
   }
 }

@@ -10,6 +10,10 @@
 import { countLines, countWords, NO_TRANSLATE_REGEXPS } from '../shared/text.ts'
 import { safeTest } from '../shared/safe-regex.ts'
 import { AGENT_MARK_ATTR, TRANSLATION_ONLY_ATTR } from '../shared/constants.ts'
+import {
+  matchesExcludeRegexps,
+  type ExcludeRegexpTable,
+} from './exclude-regexps.ts'
 
 /**
  * 行内 display 取值名单（原版 `YNe`）。
@@ -194,6 +198,11 @@ export interface Paragraph {
   parts: ParagraphPart[]
   /** 公共祖先容器（译文落点）。 */
   container: Element
+  /**
+   * 紧随浮动元素（原版 `hasFloatElement`，F() @2243405 / v() @2246012）。
+   * 渲染时给块级译文追加 `display:inline`（t1() @2254868）。
+   */
+  hasFloatElement?: boolean
 }
 
 /**
@@ -315,9 +324,58 @@ export function isThinElement(element: Element): boolean {
   )
 }
 
-/** 是否纯标点（原版 `fce()`，entry.js:16690）。 */
+/** 是否纯标点（原版 `fce()`，content_main.js @2233047）。 */
 function isPunctuationOnly(text: string): boolean {
   return /^[\p{P}]+$/u.test(text.trim())
+}
+
+/**
+ * 元素级「又扁又窄且无实质文字」是否应整棵跳过（原版 `hce()`）。
+ *
+ * 证据：`content_main.js` @2233109
+ * ```js
+ * function pce(e,t){ return e>0&&e<4 || t>0&&t<4 }          // 又扁又窄
+ * function fce(e){ let t=e.trim(); return t.length>0 && /^\p{P}+$/u.test(t) }
+ * function hce(e,t,n,r){ return !r && pce(e,t) && n.trim().length<2 && !fce(n) }
+ * ```
+ * 原版还有**两个例外**：`r`（`p.isPreWhitespace`，pre 语境）与 `fce(n)`（纯标点）。
+ * 复刻期只实现了 `pce + len<2`，把一个又扁又窄的纯标点元素
+ * （如单独成元素的 `。` / `，`）整棵跳过，段落集合因此与原版不同。
+ *
+ * ⚠️ 文本节点分支用的是 `yce()`（`pce && !fce`），那里已经带了纯标点例外；
+ * 本函数只补**元素分支**缺失的两条例外。
+ */
+export function rejectsThinElement(element: Element): boolean {
+  const text = element.textContent ?? ''
+  return (
+    isThinElement(element) &&
+    text.trim().length < 2 &&
+    !isPunctuationOnly(text) &&
+    !isPreScope(element)
+  )
+}
+
+/**
+ * 整段就是一个**裸链接**时不译（U-007）。
+ *
+ * 机制在原版 bundle 里未定位（`noTranslateRegexp` / `excludeSelectorsRegexes`
+ * / `M9()` 逐条查过都不产生这个排除，且整页口径会清空正则表），但**行为已由
+ * 双侧离线抓包在同一页面上确证**（`tools/compare-request-bodies.mjs`）：
+ * 同一个 `<table>` 里，原版发 `PHP` / `Language` / `JavaScript`，
+ * **不发** `https://example.com/docs/a`、`https://example.com/docs/b`；
+ * 我们此前两条都发 ⇒ P2-C2 等组的「多译」里有稳定一部分来自这里。
+ *
+ * ⚠️ 保守口径：只匹配「整段是 URL 且不含空格」，不碰正常句子里
+ * 夹带的链接，也不碰 `PHP` 这类短大写词（原版是照译的）。
+ *
+ * ⚠️ **第二十六轮补充**：只剥离 **ASCII 空白**（`\t\n\f\r `），不用
+ * `String.prototype.trim()` —— 后者会把 NBSP(U+00A0) 也当空白剥掉，
+ * 而 NBSP 在维基表格里是**富文本内容**（见下方 U-007 过滤点的完整说明）。
+ * 配合 `[^\s]+`（`\s` 含 NBSP），含 NBSP 的文本自然不会命中本正则。
+ */
+export function isBareLinkParagraph(text: string): boolean {
+  const asciiTrimmed = text.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '')
+  return /^(?:https?:\/\/|ftp:\/\/|www\.)[^\s]+$/i.test(asciiTrimmed)
 }
 
 /** 是否全是不换行空格（原版接受的两类空白之一，entry.js:17388）。 */
@@ -389,8 +447,39 @@ export interface ScanOptions extends ParagraphThresholds {
    *   同时白名单**优先于排除项**（`A9()`：命中排除但命中白名单 → 不排除）。
    */
   selectors?: string[]
+  /**
+   * 浮动元素影响其后几个段落（原版 `floatBlockEffectParagraphs`，默认 4）。
+   * 命中 `float !== none` 且 ≥140×140 的元素时，后续 N 个段落打
+   * `hasFloatElement` 标记。
+   */
+  floatBlockEffectParagraphs?: number
+  /**
+   * 原版 `filterRule.isModifyImage`（`Np()` @2240359 解构成 `g`）：
+   * 扫描时把 IMG 的**布局计算宽高**写进 `width` / `height` 属性。
+   *
+   * ```js
+   * let z = BC(j), {width:G, height:Y} = z;
+   * j.nodeName === "IMG" && G > 0 && Y > 0 && g !== !1 &&
+   *   (j.setAttribute("width", G), j.setAttribute("height", Y))
+   * ```
+   * `BC()` @1363246 是缓存版 `getBoundingClientRect()`。
+   * `Si()` @2269173 返回的 filterRule **不含**该字段 ⇒ `g === undefined`
+   * ⇒ `g !== false` 为真 ⇒ **默认生效**（仅 PDF 链路 @3930315 显式设 `false`）。
+   * 目的：译文 wrapper 改变布局后，图片尺寸不漂移；且请求体里 IMG 的
+   * `outerHTML` 与原版一致（原版抓包里 IMG 带 width/height）。
+   *
+   * 默认 `undefined`（生效）；显式 `false` 跳过（对齐原版 `g !== !1`）。
+   */
+  modifyImage?: boolean
   /** 排除选择器（命中的子树跳过）。 */
   excludeSelectors?: string[]
+  /**
+   * 按选择器分组的正则排除表（原版 `generalRule.excludeSelectorsRegexes`）。
+   *
+   * 原版 `M9()` 把它放在**最前面**：命中即排除，不受白名单 / 保留原文豁免。
+   * 整页 `body` 口径由调用方按 `Si()` 传空对象。
+   */
+  excludeSelectorsRegexes?: ExcludeRegexpTable
   /** 保留原文选择器（命中的子树不翻译）。 */
   stayOriginalSelectors?: string[]
   /** 强制行内的选择器（原版 `extraInlineSelectors`）。 */
@@ -472,7 +561,50 @@ export interface BodyRule {
 }
 
 /**
- * 正文区域发现。
+ * 站点规则指定的正文容器（**D-019 第一步 / F-004**）。
+ *
+ * 证据：
+ * - `recovery/original-default-config.json` → `rules[].bodyRule.add`
+ *   （20 条；`*.wikipedia.org` → `bodySelector: "#content"` /
+ *   `articleSelector: "#bodyContent"`；`www.bbc.*` → `#main-content` / `article`）
+ * - `recovery/wakaru-unpack/content_main/entry.js:18849`（`Vce()` 算 `bodyNode`）、
+ *   `entry.js:18863-18941`（`jce()` 第一分支：规则给了选择器就直接用）
+ * - `entry.js:111119`（`translateTheMainPage()` → `translationArea = "main"`）、
+ *   `entry.js:18921`（`bodyIsRoot`）；见 `docs/ALIGNMENT-ORIGINAL.md` F-004
+ *
+ * 口径（**只走站点规则，不启用启发式**）：
+ * - `"main"`（正文）口径：`articleSelector` 优先（更窄的正文容器，
+ *   F-004 明确点名维基的 `#bodyContent`），回退 `bodySelector`；
+ * - `"body"`（整页）口径：**保持整页**。实采证据（ALIGNMENT D-019
+ *   「两侧口径是否一致」）：整页口径下原版**也译** `[edit]` 链接与
+ *   `Donate` / `Search` / `Log in` 等页头 UI ⇒ 收敛到 `#content` 会直接造成漏译；
+ * - `bodyRule.enable === false`（站点规则显式关闭）→ 整页；
+ * - 没给规则 / 选择器非法 / 没匹配到 → 整页。
+ *
+ * ⚠️ **不调用 `findTranslationRoot()` 的启发式**：那条近似算法在 MDN 上
+ * 实测少译 40 段（ALIGNMENT D-019、HANDOFF §5.2.1）。没有站点规则时
+ * （python 文档 / MDN）宁可整页扫描，等第二步把原版 `uqe()` 做出来。
+ */
+export function findRuleBodyNode(
+  doc: Document,
+  bodyRule: BodyRule | undefined,
+  area: 'body' | 'main',
+): Element | null {
+  if (area !== 'main' || bodyRule?.enable === false) return null
+  for (const selector of [bodyRule?.articleSelector, bodyRule?.bodySelector]) {
+    if (!selector) continue
+    try {
+      const element = doc.querySelector(selector)
+      if (element) return element
+    } catch {
+      // 非法选择器：与 findTranslationRoot() 一致，忽略后回退下一个
+    }
+  }
+  return null
+}
+
+/**
+ * 正文区域发现（**启发式，暂不接入运行链路**）。
  *
  * 原版 `jce()` 的顺序：
  *  1. 站点规则给了 `bodySelector` / `articleSelector` → 直接用；
@@ -481,6 +613,10 @@ export interface BodyRule {
  * **本项目不引入 Readability**（SPEC §3.2 的排除项之外的自选简化，
  * 登记在 docs/ALIGNMENT-ORIGINAL.md）：第 2 步用等价的结构判据代替——
  * 直接子节点里有 ≥N 个 `<p>`、正文 ≥M 字符的元素，其父容器即正文区域。
+ *
+ * ⚠️ 该近似判据实测在 MDN 上少译 40 段（ALIGNMENT D-019），
+ * 所以运行链路只用上面的 `findRuleBodyNode()`（站点规则分支）。
+ * 本函数保留待 D-019 第二步（照原版 `uqe()` 重做正文识别）时替换。
  */
 export function findTranslationRoot(doc: Document, bodyRule: BodyRule | undefined): Element {
   if (bodyRule?.enable === false) return doc.body
@@ -535,6 +671,7 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     root,
     selectors = [],
     excludeSelectors = [],
+    excludeSelectorsRegexes,
     stayOriginalSelectors = [],
     extraInlineSelectors = [],
     extraBlockSelectors = [],
@@ -545,9 +682,12 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     allBlockTags = [],
     paragraphFirstLetterFontSize = 0,
     noTranslateRegexp = NO_TRANSLATE_REGEXPS,
+    floatBlockEffectParagraphs = 4,
   } = options
 
   const paragraphs: Paragraph[] = []
+  /** 原版全局 `EN`：浮动元素后还剩几个段落要打标记。 */
+  let floatParagraphsLeft = 0
   const matchedSelectors: string[] = []
 
   // 正文白名单（原版 `rule.selectors`）：有白名单时只扫命中范围
@@ -594,6 +734,8 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
   const lastByScope = new Map<Element, Paragraph>()
   /** 每个容器待并入段落的「保留原文」行内元素（按文档顺序）。 */
   const pendingByScope = new Map<Element, ParagraphPart[]>()
+  /** 隐藏容器里已放行过的 `<select>`（避免嵌套隐藏容器重复遍历）。 */
+  const walkedHiddenSelects = new Set<Element>()
   /**
    * 块级判定（原版 `al()`，mK_2.js:10728-10762）。
    *
@@ -607,6 +749,37 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     atomicBlockSelectors,
   })
 
+  /**
+   * 原版 `Tce()`（content_main.js @2234257）+ `v()`/@2245437：
+   * TreeWalker 返回 FILTER_REJECT 时，若该元素**有嵌套子结构且自身是块级**，
+   * 先 `v()` 把当前累积的节点输出成一个段落，再 `kN(p)` 清空累积。
+   *
+   * ```js
+   * function Tce(e,t,n){
+   *   return t==FILTER_REJECT && e.nodeType===ELEMENT_NODE &&
+   *     e.childNodes.length>=1 && e.childNodes[0].childNodes.length>=1 &&
+   *     al(e,{...},null)
+   * }
+   * // TreeWalker 回调： z===FILTER_ACCEPT ? mark(j) : Tce(j,z,n) && v(), z
+   * ```
+   *
+   * 本项目此前遇到排除元素只是 `return`，`lastByScope` 仍保留 ⇒
+   * 被排除块**前后**的文本被合并成一段；原版会切成两段。
+   * ⇒ 段落集合、落点、发给引擎的 HTML 都不同（D-023 / D-022 类差异）。
+   */
+  const rejectElement = (element: Element): void => {
+    if (
+      element.childNodes.length >= 1 &&
+      (element.childNodes[0].childNodes?.length ?? 0) >= 1 &&
+      isBlock(element)
+    ) {
+      // `v()` 输出当前段落后 `kN(p)` 全局清空 flatNodes；本项目段落是
+      // 边扫边 push 的，等价动作 = 清掉「当前打开的段落」与待并入部件。
+      lastByScope.clear()
+      pendingByScope.clear()
+    }
+  }
+
   const walk = (node: Node): void => {
     if (node.nodeType === Node.TEXT_NODE) {
       const textNode = node as Text
@@ -614,6 +787,10 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
 
       const parent = textNode.parentElement
       if (!parent) return
+      // 原版 `M9()`：`OGe()`（正则表）先判，命中直接排除，
+      // **不受白名单 / 保留原文豁免**。例：打了 default-translate 的
+      // `<nav>` 里 ≤50 字符的 `<a>` 短链接。
+      if (matchesExcludeRegexps(parent, excludeSelectorsRegexes)) return
       if (excludeSet.has(parent) && !inWhiteList(parent) && !isStayOriginal(parent)) return
       // ⚠️ **排除标签要让位「保留原文」**（原版 `M9()`，entry.js:522454）：
       // ```js
@@ -691,6 +868,11 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
         // 富文本形态就会多发一个 token（实测：P3 的 `pnpm run build` 段落
         // 发成 `{0} … {1} {2} …`，译文里多出一段原文）。
         pending.length = 0
+        // 原版 v()：EN>0 时 EN-- 且给该段落打 hasFloatElement
+        if (floatParagraphsLeft > 0) {
+          floatParagraphsLeft -= 1
+          paragraph.hasFloatElement = true
+        }
         paragraphs.push(paragraph)
         lastByScope.set(scope, paragraph)
       }
@@ -699,6 +881,22 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
 
     if (node.nodeType !== Node.ELEMENT_NODE) return
     const element = node as Element
+    // 原版 F() @2243405：TreeWalker 先取 computedStyle，遇到浮动且
+    // ≥140×140 的元素就把计数器置为 floatBlockEffectParagraphs。
+    // 之后每输出一个段落由 v() 递减并打 hasFloatElement（@2246012）。
+    if (floatBlockEffectParagraphs > 0) {
+      try {
+        const computed = getComputedStyle(element)
+        if (computed && computed.float && computed.float !== 'none') {
+          const rect = element.getBoundingClientRect()
+          if (rect.width >= 140 && rect.height >= 140) {
+            floatParagraphsLeft = floatBlockEffectParagraphs
+          }
+        }
+      } catch {
+        // jsdom / 无布局环境：忽略，不影响段落切分
+      }
+    }
     // 白名单优先于排除项（原版 `A9()`）
     //
     // **「保留原文」的元素也不排除**（原版 `M9()`，entry.js:16700）：
@@ -715,15 +913,56 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     // **跳过我们自己的译文元素**（动态重扫时必需）：
     // 否则会把刚插入的译文当成原文再扫一遍 → 重复翻译。
     if (options.skipOwnTranslations && isOwnTranslation(element)) return
-    if (excludeSet.has(element) && !inWhiteList(element) && !isStayOriginal(element)) return
+    // 正则表优先于其它排除项（原版 `M9` → `OGe`）
+    if (matchesExcludeRegexps(element, excludeSelectorsRegexes)) return rejectElement(element)
+    if (excludeSet.has(element) && !inWhiteList(element) && !isStayOriginal(element)) {
+      return rejectElement(element)
+    }
     // 同上：**排除标签让位「保留原文」**（原版 `M9()` 的判定顺序）
-    if (excludeTagSet.has(element.tagName) && !isStayOriginal(element)) return
+    if (excludeTagSet.has(element.tagName) && !isStayOriginal(element)) {
+      return rejectElement(element)
+    }
     // 隐藏元素整块跳过（原版 `CN()`，entry.js:16712）：
     // `display: none` 或 `opacity: 0` 的元素不翻译
     // （维基的 `.mw-jump-link` 就是 `display: none` —— 原版不译它）
-    if (isHiddenElement(element)) return
-    // 又扁又窄且没有实质文字的元素整块跳过（原版 `hce()`，entry.js:16694）
-    if (isThinElement(element) && (element.textContent ?? '').trim().length < 2) return
+    //
+    // ⚠️ **例外：隐藏容器里的 `<select><option>`**（F-024）。
+    // 原版 `generalRule.skipIgnoreSelectors = ["select","option"]`，且
+    // 在段落入队处（content_main.js @2337007）对命中它的段落**跳过视口
+    // 观察器、立即翻译**；`xce()` 的隐藏判定也用它豁免。
+    // 实采：python 文档站 9 个 `<select>` 中 3 个在 `div.mobile-nav
+    // {display:none}` 里，原版把这一组的 20 个 option 也译了，
+    // 我们此前整棵跳过（P1-C1 漏译 23 条全是它们）。
+    // 取证：`tools/probe-select-options.mjs`、ALIGNMENT F-024。
+    // ⇒ 隐藏容器里只放行 `<select>` 子树，其它隐藏内容仍整块跳过。
+    if (isHiddenElement(element)) {
+      for (const select of element.querySelectorAll('select')) {
+        if (walkedHiddenSelects.has(select)) continue
+        walkedHiddenSelects.add(select)
+        walk(select)
+      }
+      return
+    }
+    // 原版 `Np()` 的 TreeWalker filter（content_main.js @2244108）：
+    // 用 `BC(j)`（`getBoundingClientRect()` 的缓存版 @1363246）把 IMG 的
+    // **布局计算宽高**固化进属性，译文 wrapper 改布局后图片不漂移。
+    // 顺序对齐原版：在 `hce(G,Y,…)` 判定**之前**（这里即 rejectsThinElement），
+    // 且在排除判定之后（隐藏元素上面已 return，rect 恒 0 也不会注入）。
+    // `g !== !1` ⇒ 只有显式传 `modifyImage: false` 才关闭。
+    if (options.modifyImage !== false && element.nodeName === 'IMG') {
+      try {
+        const rect = element.getBoundingClientRect()
+        if (rect.width > 0 && rect.height > 0) {
+          element.setAttribute('width', String(rect.width))
+          element.setAttribute('height', String(rect.height))
+        }
+      } catch {
+        // jsdom / 无布局环境：忽略，不影响段落切分
+      }
+    }
+    // 又扁又窄且没有实质文字的元素整块跳过（原版 `hce()` @2233109）。
+    // ⚠️ 必须带「纯标点」与「pre 语境」两个例外，见 rejectsThinElement 注释。
+    if (rejectsThinElement(element)) return rejectElement(element)
 
     // 保留原文的元素（原版 `stayOriginalSelectors` = stayOriginalTags + 用户选择器）：
     //  - **行内**元素 → 作为段落部件保留（发往引擎时变成占位符，译后原地还原）；
@@ -786,6 +1025,33 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     paragraphs.length = 0
     paragraphs.push(...kept)
   }
+
+  // U-007：整段裸链接不产生段落（原版行为，双侧抓包实证）。
+  // 放在段落级过滤之后，避免把「句子里夹一个 URL」误判掉。
+  //
+  // ⚠️ **第二十六轮收窄（P2 漏译 10/197 = 5.1% 的真因）**：
+  // 原版只对**单文本节点**的纯 URL 段落不成段；一旦段落被富文本化
+  // （带 `<cN>` 占位符 token）就照常送进引擎。维基信息框里
+  // 「`<a class="external free">URL</a>` + `&nbsp;` + 编辑图片」的 `<td>`
+  // 有两个文本节点，原版请求体是
+  //   `<c0><c1><c2>URL</c2></c1></c0><c3>&nbsp;</c3><c6></c6>`
+  // 并产生译文元素；而本项目扫描器拼接 `paragraph.text` 时会丢弃
+  // NBSP-only 文本节点 ⇒ 文本退化成纯 URL ⇒ 被 U-007 整段删掉 ⇒ 漏译。
+  //
+  // 双侧同页抓包（`tools/capture-original-network.mjs --page=u007 --offline`）：
+  // | 形态 | 原版请求体 | 原版 td 译文元素 | 我方（修复前） |
+  // |---|---|---|---|
+  // | `<td>纯文本 URL</td>` | 无 | 0 | 无 / 0 ✅ |
+  // | `<td><a>URL</a></td>` | 无 | 0 | 无 / 0 ✅ |
+  // | `<td><a>URL</a>+&nbsp;+图片</td>` | **有** | **1** | 无 / 0 ❌ |
+  //
+  // ⇒ 富文本段落（`nodes.length > 1`）一律保留；单文本节点才按裸 URL 判。
+  const withoutBareLinks = paragraphs.filter(
+    (paragraph) =>
+      paragraph.nodes.length > 1 || !isBareLinkParagraph(paragraph.text),
+  )
+  paragraphs.length = 0
+  paragraphs.push(...withoutBareLinks)
 
   // 译文落点 = 包含该段**全部文本节点的最深元素**（原版
   // `commonAncestorContainer`）：单元格里 `<span><span>` 包着的文字与

@@ -1,0 +1,306 @@
+/**
+ * 代码保真度接线门禁（第二十一轮）。
+ *
+ * 背景：最早的实现里出现三类「没真参考原版」的问题——
+ *   ① 凭空实现/参考错：`buildBlockStyle()` 定义了却全项目零调用；
+ *   ② 配置抄错：`ignoreRichSelectors` 出厂 6 项被写成空数组；
+ *   ③ 只抄字段不抄行为：`purifyRichHtml`/`domPurifyAddTags` 在 schema 里零消费。
+ * 这类问题靠人眼走读会反复漏，故做成可执行断言，每轮门禁必跑。
+ *
+ * 检查项：
+ *   A. 原版 bundle 里明确读取的配置字段（>=3 次），本项目源码完全没出现 → 候选缺口
+ *   B. generalRuleSchema / userSettingsSchema 声明的字段，除声明处外零消费 → 死配置
+ *   C. `export function` 定义了但在其它源码文件零调用 → 实现了没接线
+ *   D. 站点规则 CONSUMED_RULE_FIELDS 与实际字段读取点的交集统计
+ *
+ * 输出：终端摘要 + docs/PARITY-WIRING-REPORT.md（纯诊断，不因候选多而判失败；
+ *       但 C 类里属于白名单的关键函数会判失败）。
+ *
+ * 用法：node scripts/verify-code-parity.mjs [--strict]
+ */
+
+import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises'
+import { join, resolve, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { homedir } from 'node:os'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const strict = process.argv.includes('--strict')
+const BUNDLE = join(homedir(), 'translator-agent-original-plugin', 'content_main.js')
+
+/** 递归收集 .ts 源码（不含测试）。 */
+async function collect(dir, out = []) {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const p = join(dir, entry.name)
+    if (entry.isDirectory()) await collect(p, out)
+    else if (entry.name.endsWith('.ts')) out.push(p)
+  }
+  return out
+}
+
+const srcFiles = [
+  ...(await collect(join(root, 'src', 'content'))),
+  ...(await collect(join(root, 'src', 'background'))),
+  ...(await collect(join(root, 'src', 'shared'))),
+  ...(await collect(join(root, 'src', 'ui'))),
+]
+const sources = new Map()
+for (const f of srcFiles) sources.set(f, await readFile(f, 'utf8'))
+const allSrc = [...sources.values()].join('\n')
+const schemaPath = join(root, 'src', 'shared', 'schema', 'user-settings.ts')
+const siteRulesPath = join(root, 'src', 'shared', 'schema', 'site-rules.ts')
+const schemaText = await readFile(schemaPath, 'utf8')
+const siteRulesText = await readFile(siteRulesPath, 'utf8')
+
+/**
+ * 标识符边界检查（字面量正则，避免 semgrep detect-non-literal-regexp）。
+ * 字段名/函数名都来自本地源码，不是用户输入，但仍用固定正则更稳妥。
+ */
+const IDENT_CHAR = /[A-Za-z0-9_$]/
+function countIdentifier(text, word) {
+  if (!word) return 0
+  let count = 0
+  let i = 0
+  while ((i = text.indexOf(word, i)) !== -1) {
+    const before = text[i - 1]
+    const after = text[i + word.length]
+    const okBefore = before === undefined || !IDENT_CHAR.test(before)
+    const okAfter = after === undefined || !IDENT_CHAR.test(after)
+    if (okBefore && okAfter) count += 1
+    i += word.length
+  }
+  return count
+}
+
+// —— A. 原版代码里读取的配置字段 ——
+const bundle = await readFile(BUNDLE, 'utf8')
+const fieldReads = new Map()
+for (const re of [
+  /\b(?:filterRule|rule|generalRule|config)\.([A-Za-z_$][A-Za-z0-9_$]*)/g,
+  /\bn\.([A-Za-z_$][A-Za-z0-9_$]*)/g,
+  /\bt\.config\.([A-Za-z_$][A-Za-z0-9_$]*)/g,
+]) {
+  let m
+  while ((m = re.exec(bundle))) {
+    const k = m[1]
+    fieldReads.set(k, (fieldReads.get(k) || 0) + 1)
+  }
+}
+/**
+ * 排除白名单（第三十七轮口径修正，勿再合并成一个大正则）。
+ *
+ * 旧实现注释写「SPEC §3.2 明确排除」，但 §3.2 原文只列了登录会员 / AI Write /
+ * 视频字幕 / 漫画图片 / 输入框翻译 / 悬浮球 / 价格教程 / 反馈客服 / PDF /
+ * Side Panel，**没有** glossary、selection、mouseHover、interfaceLanguage、
+ * shareCard、quickButton、touchShortcut。尤其 `glossary` 属 §3.1 明确要求的
+ * 术语库 ⇒ 旧白名单把「该声明的都声明了」的分母缩小了。
+ *
+ * 现在每个词必须挂在一条可审计的依据下；`glossary` / `selection` /
+ * `mouseHover` / `interfaceLanguage` / `shareCard` / `quickButton` /
+ * `touchShortcut` / `term_` 一律移出白名单，如实作为候选报出。
+ */
+const EXCLUSION_GROUPS = [
+  {
+    basis: 'SPEC §3.2 视频字幕',
+    words: ['video', 'subtitle', 'removeCueChangeListeners'],
+  },
+  {
+    basis: 'SPEC §3.2 漫画/图片翻译、PDF、AI Write',
+    words: ['manga', 'pdf', 'aiWriting', 'aiScript', 'writing'],
+  },
+  {
+    basis: 'SPEC §3.2 输入框翻译',
+    words: ['inputTranslation', 'inputConfig', 'enableInput', 'enableInputDeepActive', 'inputLanguageCodeAlias'],
+  },
+  {
+    basis: 'SPEC §3.2 悬浮球 / 价格教程 / 反馈客服 / 会员登录',
+    words: ['floatBall', 'floatBallTooltipRule', 'donate', 'reward', 'login', 'account', 'user_behaviour', 'identity'],
+  },
+  {
+    basis: 'SPEC §3.2 输入框翻译（含划词 selectionTranslation）/ 分享卡片',
+    words: ['selectionTranslation', 'shareCardRule'],
+  },
+  {
+    basis: 'SPEC §3.2 视频字幕子字段（quickButtonRule 挂在 subtitleRule 下）',
+    words: ['quickButtonRule'],
+  },
+  {
+    basis: '触屏手势快捷键（touchShortcuts，SPEC 已定稿 5 条快捷键，其余随排除功能移除）',
+    words: ['touchShortcutsToggleTranslatePage'],
+  },
+  {
+    basis: '本项目不采集遥测（SPEC §8）',
+    words: ['telemetry', 'analytics', 'trace', 'enablePerformanceReport'],
+  },
+  {
+    basis: '已在 scripts/verify-config-parity.mjs FIELD_WAIVERS / 前缀豁免逐条登记',
+    words: [
+      'performanceUrlPatternGroups', 'sourceLanguageUrlPattern', 'translationModeUrlPattern',
+      'translationLanguagePattern', 'translationParagraphLanguagePattern', 'useOnlineOptions',
+      'sourceText', 'localConfig', 'rawUserConfig', 'attachRule', 'pageType',
+      'allowInnerInvoke', 'serviceType', 'frameId', 'loadingContainerSelector',
+      'appendSelector', 'preTranslateLimiter', 'clearMark', 'batchPattern',
+      'enableBatchPatternDetection', 'immediateTranslationPattern', 'movedFromGlossaryId',
+    ],
+  },
+  {
+    basis: 'bundle 内部对象属性 / 库函数（正则 n.xxx 误提取，非配置字段）',
+    words: [
+      'charAt', 'onError', '_length', 'isIcann', 'isPrivate', 'publicSuffix',
+      'transportGeneration', 'humanPreferred', 'enableHookDownload',
+    ],
+  },
+]
+/** 每个排除词都必须有依据，防止今后无声缩小分母。 */
+const exclusionWords = EXCLUSION_GROUPS.flatMap((g) => g.words)
+const duplicated = exclusionWords.filter((w, i) => exclusionWords.indexOf(w) !== i)
+if (duplicated.length) throw new Error(`[verify:parity] 白名单词重复登记依据: ${duplicated.join(', ')}`)
+if (EXCLUSION_GROUPS.some((g) => !g.basis || !g.words.length)) {
+  throw new Error('[verify:parity] 白名单存在无依据的空分组')
+}
+const EXCLUDED = new RegExp(exclusionWords.join('|'), 'i')
+
+/**
+ * 已用不同命名真实实现、但字段名不会出现在 src 的候选：报告里注明，
+ * 避免「零出现」被误读成功能缺失（第三十七轮 i18n / 术语库核对结论）。
+ */
+const EQUIVALENT_IMPLEMENTATIONS = {
+  interfaceLanguage: 'chrome.i18n + public/_locales/ 22 语言（src/shared/i18n.ts）',
+  glossary: 'buildTermsPrompt() + glossaries schema（src/background/services/registry.ts）',
+}
+/** 移出白名单后暴露、尚未逐条定案的候选（不粉饰为已实现）。 */
+const PENDING_REVIEW = []
+
+const missingFields = [...fieldReads.entries()]
+  .filter(([k, n]) => n >= 3 && k.length > 3 && !EXCLUDED.test(k) && countIdentifier(allSrc, k) === 0)
+  .sort((a, b) => b[1] - a[1])
+
+/** 定量回答「白名单遮住了多少字段」（不判失败，纯诊断）。 */
+const unfilteredCandidates = [...fieldReads.entries()]
+  .filter(([k, n]) => n >= 3 && k.length > 3 && countIdentifier(allSrc, k) === 0)
+const maskedCount = unfilteredCandidates.length - missingFields.length
+
+// —— B. schema 声明但源码零消费 ——
+const declared = new Set(
+  [...schemaText.matchAll(/^\s{2}([A-Za-z_$][A-Za-z0-9_$]*)\s*:\s*z\./gm)].map((m) => m[1]),
+)
+const nonSchemaSrc = [...sources.entries()]
+  .filter(([f]) => f !== schemaPath && f !== siteRulesPath)
+  .map(([, text]) => text)
+  .join('\n')
+const deadConfig = [...declared]
+  .filter((k) => countIdentifier(nonSchemaSrc, k) === 0)
+  .sort()
+
+// —— C. 导出函数零调用（排除自身定义与测试文件） ——
+const exported = new Map()
+for (const [f, text] of sources) {
+  for (const m of text.matchAll(/export\s+(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)/g)) {
+    if (!exported.has(m[1])) exported.set(m[1], f)
+  }
+}
+// 测试文件只参与「是否被引用」统计，不作为生产接线证据
+const testFiles = await collect(join(root, 'tests'))
+const testTexts = (await Promise.all(testFiles.map((f) => readFile(f, 'utf8')))).join('\n')
+const unwired = []
+const testOnly = []
+for (const [name, defFile] of exported) {
+  let prodUses = 0
+  for (const [f, text] of sources) {
+    let hits = countIdentifier(text, name)
+    if (f === defFile) hits -= 1 // 减去 `export function name` 定义本身
+    prodUses += hits
+  }
+  const testUses = countIdentifier(testTexts, name)
+  const row = { name, defFile: defFile.replace(root + '/', ''), testUses }
+  if (prodUses <= 0 && testUses > 0) testOnly.push(row)
+  else if (prodUses <= 0) unwired.push(row)
+}
+unwired.sort((a, b) => a.name.localeCompare(b.name))
+testOnly.sort((a, b) => a.name.localeCompare(b.name))
+
+// —— D. CONSUMED_RULE_FIELDS 覆盖 ——
+const consumed = new Set(
+  [...siteRulesText.matchAll(/^\s*'([^']+)',/gm)].map((m) => m[1]),
+)
+
+const lines = [
+  '# 代码保真度接线报告',
+  '',
+  `> 生成：\`node scripts/verify-code-parity.mjs\` · ${new Date().toISOString()}`,
+  '> 纯诊断：列出「有没有真参考原版」的可执行证据，不替代人工判定。',
+  '',
+  '## A. 原版代码读取、本项目源码完全没出现的字段',
+  '',
+  `原版提取到 ${fieldReads.size} 个字段读取名；过滤排除子系统与低频后，候选 **${missingFields.length}** 个。`,
+  '',
+  '| 字段 | 原版读取次数 |',
+  '|---|---|',
+  ...missingFields.slice(0, 60).map(([k, n]) => `| \`${k}\` | ${n} |`),
+  '',
+  `> 候选不等于缺口：排除依据见 E 节，主链路候选仍需逐个人工确认（禁止改归一化/比较器刷数）。`,
+  '',
+  '## B. schema 声明但源码零消费（死配置）',
+  '',
+  `声明 ${declared.size} 个字段，零消费 **${deadConfig.length}** 个。`,
+  '',
+  ...(deadConfig.length ? ['| 字段 |', '|---|', ...deadConfig.map((k) => `| \`${k}\` |`)] : ['（无）']),
+  '',
+  '## C. 导出函数定义了但其它源码零调用（实现了没接线）',
+  '',
+  `导出函数 ${exported.size} 个；生产零调用 **${unwired.length}** 个，仅测试引用 **${testOnly.length}** 个。`,
+  '',
+  ...(unwired.length
+    ? ['| 函数 | 定义文件 |', '|---|---|', ...unwired.map((x) => `| \`${x.name}\` | \`${x.defFile}\` |`)]
+    : ['（无）']),
+  '',
+  '### 仅测试引用（不算生产接线，但也不算完全死代码）',
+  '',
+  ...(testOnly.length
+    ? ['| 函数 | 定义文件 | 测试引用数 |', '|---|---|---|', ...testOnly.map((x) => `| \`${x.name}\` | \`${x.defFile}\` | ${x.testUses} |`)]
+    : ['（无）']),
+  '',
+  '## D. CONSUMED_RULE_FIELDS',
+  '',
+  `站点规则可覆盖字段白名单 **${consumed.size}** 个。`,
+  '',
+  '## E. 排除白名单分母审计',
+  '',
+  `排除词 **${exclusionWords.length}** 个，分属 **${EXCLUSION_GROUPS.length}** 组依据；`,
+  `未过滤候选 ${unfilteredCandidates.length} 个，白名单遮住 **${maskedCount}** 个，`,
+  `过滤后候选 ${missingFields.length} 个。每个排除词都有登记依据，无依据即门禁报错。`,
+  '',
+  '| 依据 | 排除词数 |',
+  '|---|---|',
+  ...EXCLUSION_GROUPS.map((g) => `| ${g.basis} | ${g.words.length} |`),
+  '',
+  '### 第三十七轮从白名单移出（旧注释误称 SPEC §3.2 排除）',
+  '',
+  '`glossary` / `term_` / `selection` / `mouseHover` / `interfaceLanguage` /',
+  '`shareCard` / `quickButton` / `touchShortcut`；SPEC §3.1 **明确要求术语库**，',
+  '§3.2 未列界面多语言与划词悬停 ⇒ 不再以「排除」名义隐去。',
+  '',
+  '### 字段名零出现但已用不同命名实现（非缺口）',
+  '',
+  '| 原版字段 | 本项目等价实现 |',
+  '|---|---|',
+  ...Object.entries(EQUIVALENT_IMPLEMENTATIONS).map(([k, v]) => `| \`${k}\` | ${v} |`),
+  '',
+  '### 待逐条定案（不得直接判为「原版无此行为」）',
+  '',
+  ...(PENDING_REVIEW.length ? PENDING_REVIEW.map((k) => `- \`${k}\``) : ['（第三十八轮已全部定案为 SPEC §3.2 排除，见 CHANGELOG §19：', '`selectionTranslation`/`shareCardRule`/`floatBallTooltipRule`/`quickButtonRule`（字幕子字段）/`touchShortcutsToggleTranslatePage`）']),
+  '',
+]
+await mkdir(join(root, 'docs'), { recursive: true })
+await writeFile(join(root, 'docs', 'PARITY-WIRING-REPORT.md'), lines.join('\n') + '\n', 'utf8')
+
+console.log(`[verify:parity] A 原版读取但本项目零出现: ${missingFields.length} 个候选`)
+console.log(`[verify:parity] B schema 声明但零消费: ${deadConfig.length} 个 ${deadConfig.length ? '→ ' + deadConfig.slice(0, 10).join(', ') : ''}`)
+console.log(`[verify:parity] C 生产零调用: ${unwired.length} 个 ${unwired.length ? '→ ' + unwired.slice(0, 10).map((x) => x.name).join(', ') : ''} | 仅测试引用 ${testOnly.length} 个`)
+console.log(`[verify:parity] D CONSUMED_RULE_FIELDS: ${consumed.size} 个`)
+console.log('[verify:parity] 报告 → docs/PARITY-WIRING-REPORT.md')
+
+if (strict && unwired.length) {
+  console.error(`[verify:parity] ❌ strict 模式：${unwired.length} 个导出函数未接线`)
+  process.exit(1)
+}

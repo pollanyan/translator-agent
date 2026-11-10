@@ -13,6 +13,7 @@
  */
 
 import { GOOGLE_LANG_MAP } from '../shared/lang.ts'
+import { detectLocalLanguages as combineLocalLanguages } from './language-detect.ts'
 
 /**
  * 页面声明的语言（`<html lang>`）。原版 `xr()`。
@@ -134,4 +135,58 @@ export async function detectParagraphLanguages(
     if (model && !UNKNOWN_LANGS.has(model)) return model
     return guessLanguage(text, pageLang)
   })
+}
+
+/**
+ * 逐段 `Tt()` 本地语言判定（`languageByLocal`）—— 复刻主线的接线产物。
+ *
+ * 薄封装：调 `detect:language`（SW 内 `chrome.i18n.detectLanguage` + `wr()`）
+ * 拿到逐段 CLD 结果 `c[0]`，交给 `language-detect.ts` 的组合器补上
+ * `m0(clean)`（`c[1]`）与第三候选 `xr()`（`c[2]`），走 `tNe()` 投票返回逐段 `local`。
+ *
+ * 第三候选按原版 `xr()` @1211445 = `_S !== "auto" ? _S : mZ`：
+ * 用户显式指定源语言（`settings.sourceLanguage` 非 auto/非 null）时取用户设置，
+ * 否则取页面语言 `pageLang`（本项目用 `<html lang>` 归一化近似 `mZ`）。
+ *
+ * 原版 `s2()` 里「同语言不译」的 `detected` 与请求 `from` 用的是
+ * **同一个 `languageByLocal`**（`Tt()` 投票后的逐段结果），本项目已统一到
+ * 本函数的结果（`content/index.ts` 里 `detected = localLangs`）。因此不再在
+ * 翻译主链调用 `detectParagraphLanguages()`：后者走「模型给不出 →
+ * `guessLanguage()` 脚本兜底」的旧路（把短段兜底成 `en`），且会把原始 CLD
+ * 冷门码当 `detected`，有 `isSameTargetLang()` 误判漏译风险。
+ * `detectParagraphLanguages()` 保留导出供其他模块/测试用，但不在主链调用。
+ *
+ * @param settings 其 `sourceLanguage` 决定第三候选 `xr()`；请求 `from` 是否
+ *                 采用逐段结果由 `oQe()`（client 是否 auto）决定，`detected`
+ *                 恒采用本结果。
+ * @param pageLang 页面语言（`mZ` 的近似），仅在用户未指定源语言时作第三候选。
+ */
+export async function detectLocalLanguages(
+  texts: string[],
+  settings: { sourceLanguage?: string | null },
+  pageLang: string,
+): Promise<string[]> {
+  // `xr()`：用户显式指定源语言优先，否则用页面语言。默认流程（auto/undefined）
+  // 下仍是 pageLang，与改动前逐字等价；仅用户指定非 auto 源语言时第三候选变化。
+  const thirdCandidate =
+    settings.sourceLanguage && settings.sourceLanguage !== 'auto'
+      ? settings.sourceLanguage
+      : pageLang
+  let cldLangs: string[] = texts.map(() => 'auto')
+  try {
+    const response = (await chrome.runtime.sendMessage({
+      type: 'detect:language',
+      payload: { texts },
+    })) as {
+      ok?: boolean
+      data?: { results?: { text: string; lang: string }[] }
+    }
+    const results = response?.ok === true ? response.data?.results : undefined
+    if (results && results.length === texts.length) {
+      cldLangs = results.map((item) => item.lang || 'auto')
+    }
+  } catch {
+    // background 未就绪 → c[0] 全 auto，组合器仍按 m0/pageLang 投票。
+  }
+  return combineLocalLanguages(texts, thirdCandidate, cldLangs)
 }

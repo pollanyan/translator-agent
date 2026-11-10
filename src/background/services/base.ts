@@ -42,13 +42,17 @@ export interface ServiceConfig {
   headerConfigs?: Record<string, string> | null
   bodyConfigs?: Record<string, unknown> | null
   ignoreResRegexs?: string[] | null
-  /** AI 批量配置（原版 `aiBatch`）。 */
+  /** AI 批量配置（原版 `translationServices.ai.aiBatch`）。 */
   aiBatch?: {
     mode?: 'custom' | 'recommended' | null
     itemsPerRequest?: number | null
     itemsPerRequestForSubtitle?: number | null
     itemsPerRequestLimit?: number | null
     textLengthPerItem?: number | null
+    /** 缺内容的恢复策略（原版 `budgeted_fallback`）。 */
+    recoveryPolicy?: 'none' | 'budgeted_fallback' | null
+    /** 恢复请求的最大次数（原版 2）。 */
+    maxRecoveryNodeRequests?: number | null
   } | null
   [key: string]: unknown
 }
@@ -67,6 +71,12 @@ export interface TranslateRequest {
   from: string
   /** 目标语言。 */
   to: string
+  /**
+   * 本次请求是否走 **HTML 形态**（原版 `translationInstance.isRichTranslate`，
+   * 由 `wc()` 按「服务配置 + 站点规则 + 翻译模式」算出）。
+   * 服务层的中英空格后处理 `Mb()` 用它选分支；缺省时回退裸服务配置。
+   */
+  rich?: boolean
   /** 取消信号。 */
   signal?: AbortSignal
 }
@@ -311,8 +321,13 @@ export abstract class BaseTranslationService {
         const result = await this.translateList(request)
         // **译文里的中英空格**（原版 `Mb`，mK_2.js:10204）：
         // 引擎返回「Claude开发者平台」，原版渲染成「Claude 开发者平台」。
-        // 原版在服务层对每句译文做这一步（mK_2.js:17591）。
-        const rich = this.serviceConfig.enableRichTranslate === true
+        // 原版在服务层对每句译文做这一步（mK_2.js:17591），传的是
+        // `translationInstance.isRichTranslate`（`wc()` 的结果），**不是**
+        // 裸的 `serviceConfig.enableRichTranslate`：站点规则把
+        // `enableRichTranslate` 设成 false 时两者不同，用裸值会选错分支
+        // ⇒ 标签边界的中英空格位置与原版不一致（措辞差异）。
+        const rich =
+          request.rich ?? this.serviceConfig.enableRichTranslate === true
         return {
           ...result,
           text: result.text.map((text) =>

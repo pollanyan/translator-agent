@@ -30,10 +30,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | `npm run build` / `npm run watch` | esbuild 打包到 `dist/` | ✅ |
 | `npm run typecheck` | `tsc --noEmit`，DOM 上下文 | ✅ |
 | `npm run typecheck:worker` | Service Worker 上下文类型检查 | ✅ |
-| `npm test` | `node --test "tests/**/*.test.ts"` | ✅ 172 个用例 |
+| `npm test` | `node --test "tests/**/*.test.ts"` | ✅ **411 / 411**（2026-11-07，macOS + Node 22.22.2 实测；0 失败 / 0 cancelled）。第十七轮 +25 条（多次采样中位数判据、D-026 请求体空格、D-027 loading）；第十八轮 +10 条（短 CODE 编号、裸 URL、rich 标志接线）；第十九轮 +26 条（配置契约与页面差异分类）；第二十轮 +27 条（`hce` 8、`Tce` 6、站点规则覆盖 3、`mutation-filter` 10）；第二十一轮 +27 条（浮动块样式 10、`Hre` 修复 2、`Ore` 回退 4、`I9` 转义 6、整页口径规则 5）。`npm run check` 已接入 `verify:parity` 接线门禁。e2e 由 `MT_E2E=1` 显式开启，见下一行 |
+| `MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 "tests/e2e/*.test.ts"` | 真浏览器 e2e（macOS；Linux 换成 `xvfb-run -a`） | ✅ **13 / 13**；⚠️ 品牌版 Chrome 156 加载不了未打包扩展（已知限制，见 §环境） |
+| `npm run test:performance` | DESIGN §9 三项性能门槛 + D-027 loading 回归 | ✅ **4 / 4**（214 ms / 322 ms / 259 ms，报告 `docs/PERFORMANCE-REPORT.md`） |
 | `npm run coverage` | 带覆盖率的单测 | ✅ |
 | `npm run verify:config` | 配置保真度校验（对照原版 config） | ✅ |
-| `npm run security:scan` | semgrep 安全扫描 | ✅ 零告警 |
+| `npm run security:scan` | semgrep 安全扫描 | ✅ 零告警（2026-11-05 macOS 复跑，semgrep 1.183.0；缺命令时 `uv tool install semgrep`） |
 | `npm run test:comparison:fixtures` | 夹具页精确断言（对原插件实采的黄金样本） | ✅ 9 条 |
 | `npm run check` | typecheck + worker + test + verify:config | ✅ |
 
@@ -77,7 +79,15 @@ MV3 硬约束：content script 与 service worker 必须产出为**单文件、�
 ## 环境
 
 - **Node 24.21**：原生类型剥离，`.ts` 测试可直接 `node --test` 运行，**不要引入 ts-node / ts-jest**
+  - 本机 worktree（macOS）实测 **Node 22.22.2** 同样跑通 `npm run check` /
+    真浏览器 e2e / `npm run build`（2026-11-05）。22.x 维保到 **2027-04-30**，
+    **不因此上调或下调项目基线**；WorkBuddy 的非交互 shell 会把
+    `~/.workbuddy/binaries/node/versions/22.22.2-6/bin` 放在 PATH 最前面，
+    交互式 zsh 走 nvm 的 v26.13.0 —— 只是 PATH 差异，不是版本要求变更。
 - **浏览器验证**：Edge `/usr/bin/microsoft-edge` 为主，Chrome `/usr/bin/google-chrome` 最终一起验；无头用 `xvfb-run`
+  - macOS worktree 用 `/Applications/*.app/Contents/MacOS/*`。**Chrome 136+ 默认 profile
+    不能开调试端口**，对比矩阵要另起独立 `--user-data-dir` 实例；CDP 可能绑在
+    IPv6 `[::1]:9222`（`--attach` 要写 `[::1]`）。完整步骤见 `docs/HANDOFF.md` §5.1.0。
   - ⚠️ **品牌版 Chrome 153 禁止加载未打包扩展**（命令行 / CDP / BiDi 三条路都实测不通）——
     Chrome 侧要走「人工加载扩展 + 采集器 `--attach` 接管」，步骤见 `docs/HANDOFF.md` §5.1
 - **逆向解包**：`wakaru` 1.14.0 已全局安装（`wakaru` / `wakaru unpack --help`）

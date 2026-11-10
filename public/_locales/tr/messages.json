@@ -1,0 +1,44 @@
+{
+  "extensionShortName": {
+    "message": "Webpage Translator"
+  },
+  "extensionName": {
+    "message": "Webpage Translator (translator-agent)"
+  },
+  "extensionDescription": {
+    "message": "Bilingual immersive webpage translation extension"
+  },
+  "cmdToggleTranslatePage": {
+    "message": "Web sayfasını çevir/Gösterilen orijinal metin"
+  },
+  "cmdToggleTranslateWholePage": {
+    "message": "Tüm sayfayı çevir/Orijinal metni göster"
+  },
+  "cmdToggleOnlyTranslation": {
+    "message": "Çift Dilli/Sadece Çeviri Moduna Geç"
+  },
+  "cmdToggleTranslateToPageEnd": {
+    "message": "Anında sayfanın altına çevirin/Orijinal metni görüntüleyin"
+  },
+  "cmdToggleTranslateMainPage": {
+    "message": "Ana sayfayı çevir/Orijinal metni göster"
+  },
+  "menuTranslatePage": {
+    "message": "Web sayfasını çevir/Gösterilen orijinal metin"
+  },
+  "menuTranslateMain": {
+    "message": "Ana sayfayı çevir/Orijinal metni göster"
+  },
+  "menuTranslateToEnd": {
+    "message": "Anında sayfanın altına çevirin/Orijinal metni görüntüleyin"
+  },
+  "menuToggleMode": {
+    "message": "Çift Dilli/Sadece Çeviri Moduna Geç"
+  },
+  "menuOpenOptions": {
+    "message": "Ayarlar Sayfasını Aç"
+  },
+  "menuCancelTranslate": {
+    "message": "İptal et"
+  }
+}

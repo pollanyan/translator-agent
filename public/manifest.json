@@ -1,12 +1,26 @@
 {
   "manifest_version": 3,
-  "name": "网页翻译（translator-agent）",
-  "version": "0.0.1",
-  "description": "双语沉浸式网页翻译扩展",
+  "name": "__MSG_extensionName__",
+  "version": "0.0.6",
+  "description": "__MSG_extensionDescription__",
+  "default_locale": "en",
+
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
 
   "action": {
     "default_popup": "popup.html",
-    "default_title": "网页翻译"
+    "default_title": "__MSG_extensionShortName__",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png",
+      "48": "icons/48.png",
+      "128": "icons/128.png"
+    }
   },
 
   "background": {
@@ -37,23 +51,23 @@
 
   "commands": {
     "toggleTranslatePage": {
-      "description": "翻译整页",
+      "description": "__MSG_cmdToggleTranslatePage__",
       "suggested_key": { "default": "Alt+Shift+A" }
     },
     "toggleTranslateTheWholePage": {
-      "description": "翻译整页（另一入口）",
+      "description": "__MSG_cmdToggleTranslateWholePage__",
       "suggested_key": { "default": "Alt+Shift+W" }
     },
     "toggleOnlyTransation": {
-      "description": "切换仅译文模式",
+      "description": "__MSG_cmdToggleOnlyTranslation__",
       "suggested_key": { "default": "Alt+D" }
     },
     "toggleTranslateToThePageEndImmediately": {
-      "description": "立即翻译到页尾",
+      "description": "__MSG_cmdToggleTranslateToPageEnd__",
       "suggested_key": { "default": "Alt+E" }
     },
     "toggleTranslateTheMainPage": {
-      "description": "翻译主框架内容"
+      "description": "__MSG_cmdToggleTranslateMainPage__"
     }
   },
 

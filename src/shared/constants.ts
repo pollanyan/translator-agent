@@ -84,10 +84,19 @@ export const BLOCK_MARK_ATTR = `data-${CLASS_PREFIX}-block-mark`
 /** 多段落分隔符。原版 AI 服务统一用 `%%`（SPEC §4.4）。 */
 export const PARAGRAPH_SEPARATOR = '%%'
 
-/** 存储键。DESIGN §11.4：本项目只保留 4 个。 */
+/**
+ * 存储键。
+ *
+ * 原为 4 个（DESIGN §11.4），2026-11-07 补齐 SPEC §4 的配置闭环后增加 2 个：
+ * `customProviders`（§4.2 自定义模型 API 记录）与 `aiCommonSettings`
+ * （§4.5 AI 翻译通用字段）。这两类原先只存在于 options 页内存里，
+ * 刷新即丢，且从未被翻译链路消费 —— 现统一由 ConfigStore 持久化。
+ */
 export const STORAGE_KEYS = {
   config: `${STORAGE_PREFIX}Config`,
   credentials: `${STORAGE_PREFIX}Credentials`,
   paragraphCache: `${STORAGE_PREFIX}ParagraphCache`,
   diagnostics: `${STORAGE_PREFIX}Diagnostics`,
+  customProviders: `${STORAGE_PREFIX}CustomProviders`,
+  aiCommonSettings: `${STORAGE_PREFIX}AiCommonSettings`,
 } as const

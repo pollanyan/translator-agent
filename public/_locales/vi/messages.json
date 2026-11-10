@@ -1,0 +1,44 @@
+{
+  "extensionShortName": {
+    "message": "Webpage Translator"
+  },
+  "extensionName": {
+    "message": "Webpage Translator (translator-agent)"
+  },
+  "extensionDescription": {
+    "message": "Bilingual immersive webpage translation extension"
+  },
+  "cmdToggleTranslatePage": {
+    "message": "Biên dịch trang web/Hiển thị văn bản gốc"
+  },
+  "cmdToggleTranslateWholePage": {
+    "message": "Biên dịch toàn bộ trang/Hiển thị văn bản gốc"
+  },
+  "cmdToggleOnlyTranslation": {
+    "message": "Chuyển giữa song ngữ và chỉ bản dịch"
+  },
+  "cmdToggleTranslateToPageEnd": {
+    "message": "Dịch ngay đến cuối trang/Hiển thị văn bản gốc"
+  },
+  "cmdToggleTranslateMainPage": {
+    "message": "Biên dịch trang chính/Hiển thị văn bản gốc"
+  },
+  "menuTranslatePage": {
+    "message": "Biên dịch trang web/Hiển thị văn bản gốc"
+  },
+  "menuTranslateMain": {
+    "message": "Biên dịch trang chính/Hiển thị văn bản gốc"
+  },
+  "menuTranslateToEnd": {
+    "message": "Dịch ngay đến cuối trang/Hiển thị văn bản gốc"
+  },
+  "menuToggleMode": {
+    "message": "Chuyển giữa song ngữ và chỉ bản dịch"
+  },
+  "menuOpenOptions": {
+    "message": "Mở trang Cài đặt"
+  },
+  "menuCancelTranslate": {
+    "message": "Hủy"
+  }
+}

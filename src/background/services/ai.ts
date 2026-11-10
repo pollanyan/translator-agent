@@ -31,6 +31,29 @@ export interface AiServiceConfig extends ServiceConfig {
   model?: string | null
   temperature?: number | null
   max_tokens?: number | null
+  /** 由用户术语库生成的 `{{terms_prompt}}` 内容（未启用时为空串）。 */
+  termsPrompt?: string | null
+}
+
+/**
+ * 提示词占位符插值（纯函数，便于单测）。
+ *
+ * ⚠️ 原版 `ai.systemPrompt` 含 `{{title_prompt}}` / `{{summary_prompt}}` /
+ * `{{terms_prompt}}` 等占位符（SPEC §4.5 占位符全集）。这些由上下文分析
+ * 或服务端模板填充；本项目无该子系统（§3.2 排除项），对应值为空串。
+ * 旧实现只替换 to/from/text ⇒ 请求体里残留字面量 `{{terms_prompt}}`。
+ * 现在未提供的占位符一律清空。
+ */
+export function interpolatePrompt(
+  template: string,
+  vars: Record<string, string | undefined>,
+): string {
+  let result = template
+  for (const [key, value] of Object.entries(vars)) {
+    if (value === undefined) continue
+    result = result.replaceAll(`{{${key}}}`, value)
+  }
+  return result.replace(/\{\{[a-zA-Z_]+\}\}/g, '')
 }
 
 /**
@@ -86,10 +109,19 @@ export class AiTranslationService extends BaseTranslationService {
     // 多段用 %% 连接（SPEC §4.4：原版 AI 服务以 %% 分隔同一请求内的多个段落）
     const joined = texts.join(`\n\n${PARAGRAPH_SEPARATOR}\n\n`)
 
+    const termsPrompt = String(this.aiConfig.termsPrompt ?? '')
     const body: Record<string, unknown> = {
       model: this.getModel(),
       messages: [
-        { role: 'system', content: this.interpolate(systemPrompt, { to, from }) },
+        {
+          role: 'system',
+          content: this.interpolate(systemPrompt, {
+            to,
+            from,
+            target_language: to,
+            terms_prompt: termsPrompt,
+          }),
+        },
         { role: 'user', content: this.interpolate(userPrompt, { to, from, text: joined }) },
       ],
       temperature: this.aiConfig.temperature ?? 0,
@@ -105,17 +137,12 @@ export class AiTranslationService extends BaseTranslationService {
     return body
   }
 
-  /** 提示词占位符插值。 */
+  /** 提示词占位符插值（委托给纯函数 `interpolatePrompt`）。 */
   protected interpolate(
     template: string,
-    vars: { to?: string; from?: string; text?: string },
+    vars: Record<string, string | undefined>,
   ): string {
-    let result = template
-    for (const [key, value] of Object.entries(vars)) {
-      if (value === undefined) continue
-      result = result.replaceAll(`{{${key}}}`, value)
-    }
-    return result
+    return interpolatePrompt(template, vars)
   }
 
   /** 请求头。 */

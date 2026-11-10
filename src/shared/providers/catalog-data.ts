@@ -9,6 +9,40 @@
  */
 
 /**
+ * AI 专家预设 id（SPEC §4.5「AI 专家」下拉）。
+ *
+ * 逐字取自原版 `default_config.json` → 顶层 `aiAssistantIds`
+ * （21 个唯一值，含重复项 `fiction`），另加各 AI 服务默认的 `common`。
+ * 原版的**提示词正文由服务端下发**，本地配置只有 id 清单 ——
+ * 本项目按 §3.2 不实现远端 prompts 子系统，故仅保存/透传 id，
+ * 不擅自编造各专家的提示词文本（见 ALIGNMENT 登记）。
+ */
+export const AI_ASSISTANT_IDS: readonly string[] = Object.freeze([
+  'common',
+  'paraphrase',
+  'plain-english',
+  'paragraph-summarizer-expert',
+  'twitter',
+  'tech',
+  'reddit',
+  'paper',
+  'news',
+  'music',
+  'medical',
+  'legal',
+  'github',
+  'game',
+  'ecommerce',
+  'financial',
+  'fiction',
+  'ao3',
+  'ebook',
+  'design',
+  'web3',
+  'bilingual-mix',
+])
+
+/**
  * API 协议（SPEC §4.4）。
  *
  * - `openai-chat-completions`：`POST {base}/chat/completions`

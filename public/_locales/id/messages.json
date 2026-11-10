@@ -1,0 +1,44 @@
+{
+  "extensionShortName": {
+    "message": "Webpage Translator"
+  },
+  "extensionName": {
+    "message": "Webpage Translator (translator-agent)"
+  },
+  "extensionDescription": {
+    "message": "Bilingual immersive webpage translation extension"
+  },
+  "cmdToggleTranslatePage": {
+    "message": "Terjemahkan Halaman Web/Tampilkan Teks Asli"
+  },
+  "cmdToggleTranslateWholePage": {
+    "message": "Terjemahkan seluruh halaman/Tampilkan teks asli"
+  },
+  "cmdToggleOnlyTranslation": {
+    "message": "Beralih ke mode hanya terjemahan"
+  },
+  "cmdToggleTranslateToPageEnd": {
+    "message": "Langsung terjemahkan hingga bagian bawah halaman/Tampilkan teks asli"
+  },
+  "cmdToggleTranslateMainPage": {
+    "message": "Terjemahkan halaman utama/Tampilkan teks asli"
+  },
+  "menuTranslatePage": {
+    "message": "Terjemahkan Halaman Web/Tampilkan Teks Asli"
+  },
+  "menuTranslateMain": {
+    "message": "Terjemahkan halaman utama/Tampilkan teks asli"
+  },
+  "menuTranslateToEnd": {
+    "message": "Langsung terjemahkan hingga bagian bawah halaman/Tampilkan teks asli"
+  },
+  "menuToggleMode": {
+    "message": "Beralih ke mode hanya terjemahan"
+  },
+  "menuOpenOptions": {
+    "message": "Buka Halaman Pengaturan"
+  },
+  "menuCancelTranslate": {
+    "message": "Batal"
+  }
+}

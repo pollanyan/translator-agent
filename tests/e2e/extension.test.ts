@@ -27,10 +27,18 @@ const distDir = join(root, 'dist')
 const fixtureDir = join(root, 'tests', 'comparison', 'fixtures')
 
 
-/** 浏览器可执行文件。 */
+/** 浏览器可执行文件：Linux 原环境用 `/usr/bin/*`，macOS 上从 `.app` 里取。 */
 const BROWSER = process.env.BROWSER ?? 'edge'
+const BROWSER_CANDIDATES =
+  BROWSER === 'chrome'
+    ? ['/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome']
+    : ['/usr/bin/microsoft-edge', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge']
+/** 可用 `BROWSER_PATH` / `CHROME_PATH` / `EDGE_PATH` 显式覆盖。 */
 const EXECUTABLE =
-  BROWSER === 'chrome' ? '/usr/bin/google-chrome' : '/usr/bin/microsoft-edge'
+  process.env.BROWSER_PATH ??
+  (BROWSER === 'chrome' ? process.env.CHROME_PATH : process.env.EDGE_PATH) ??
+  BROWSER_CANDIDATES.find((path) => existsSync(path)) ??
+  BROWSER_CANDIDATES[0]
 
 /** 无头模式（默认 xvfb-run 下跑）。 */
 const headless = process.env.HEADED !== '1'
@@ -104,7 +112,17 @@ const COLLECT_SCRIPT = `(() => {
   }
 })()`
 
-describe('扩展 E2E', () => {
+/**
+ * e2e 默认不进 `npm test`（HANDOFF §4 的口径：`MT_E2E=1` 才跑）。
+ *
+ * 此前没有这个门槛：macOS 上 `before()` 找不到硬编码的 `/usr/bin/*` 浏览器
+ * ⇒ 抛错、父套件提前结束 ⇒ 7 条子测试被 TAP 记成 `cancelled`，
+ * 汇总里 `# fail 0` 看着像全绿（假象）。现在显式跳过，
+ * 并把浏览器路径解析做成跨平台（见上面的 `BROWSER_CANDIDATES`）。
+ */
+const describeE2E = process.env.MT_E2E === '1' ? describe : describe.skip
+
+describeE2E('扩展 E2E', () => {
   before(async () => {
     if (!existsSync(distDir)) {
       throw new Error('dist/ 不存在，请先运行 npm run build')

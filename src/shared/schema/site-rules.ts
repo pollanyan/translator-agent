@@ -50,6 +50,14 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   'additionalSelectors',
   'excludeSelectors',
   'additionalExcludeSelectors',
+  // 按选择器分组的正则排除表（原版 `M9/OGe`）。站点规则可覆盖它；
+  // 整页 `body` 口径下由 content 侧按 `Si()` 清空。见 exclude-regexps.ts。
+  'excludeSelectorsRegexes',
+  // 跳过视口观察器、立即翻译的选择器（原版 `generalRule.skipIgnoreSelectors`
+  // 默认 ["select","option"]）。原版 801 条规则里有 3 条裸键覆盖它
+  // （pro-pdf-immersive / immersive-word / immersive → [".original-body"]），
+  // 不进清单这些站点规则就失效。F-024。
+  'skipIgnoreSelectors',
   'excludeTags',
   'extraBlockSelectors',
   'extraInlineSelectors',
@@ -85,6 +93,28 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   'wrapperSuffix',
   'likePreSelectors',
   'isTransformPreTagNewLine',
+  // —— 第二十轮：全量字段对账补入 ——
+  // 这些字段「schema 有、代码确已消费、801 条站点规则也会覆盖」，
+  // 却因不在白名单里被 mergeRule 静默丢弃 ⇒ 站点规则在这些站点上失效。
+  // 证据：docs/CODE-PARITY.md §7（字段覆盖对账），原版 801 条规则里
+  // 合计 39 处覆盖（atomicBlockSelectors 15 / additionalStayOriginalSelectors 8 /
+  // initialSelectorGlobalAttributes 8 / additionalInlineSelectors 4 /
+  // targetWrapperTag 2 / translationClasses 1 / mutationChangeDelay 1）。
+  'atomicBlockSelectors',
+  'additionalStayOriginalSelectors',
+  'additionalInlineSelectors',
+  'initialSelectorGlobalAttributes',
+  'targetWrapperTag',
+  'translationClasses',
+  'mutationChangeDelay',
+  // 动态重扫的 mutation 排除（原版 @2374143）。801 条规则里 126 处覆盖，
+  // 是站点适配里最高频的字段；不进白名单 ⇒ 被排除容器里的动态内容会被
+  // 我们重扫并翻译，构成「多译」。见 src/content/mutation-filter.ts。
+  'mutationExcludeSelectors',
+  'ignoreRichSelectors',
+  'encodeHtmlTag',
+  'domPurifyAddTags',
+  'mutationExcludeContainsSelectors',
 ])
 
 /** 是否是普通对象（用于 `.add` 的对象语义）。 */

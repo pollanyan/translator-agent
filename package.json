@@ -13,11 +13,14 @@
     "coverage": "node --test --experimental-test-coverage \"tests/**/*.test.ts\"",
     "verify:config": "node scripts/verify-config-parity.mjs",
     "security:scan": "semgrep --config=p/default --config=p/typescript --config=p/security-audit --config=.semgrep.yml --error src/ scripts/",
-    "check": "npm run typecheck && npm run typecheck:worker && npm run test && npm run verify:config",
+    "check": "npm run typecheck && npm run typecheck:worker && npm run test && npm run verify:config && npm run verify:parity",
     "clean": "rm -rf dist",
     "test:comparison": "node tests/comparison/run.ts",
     "test:comparison:fixtures": "node --test \"tests/comparison/fixtures.test.ts\"",
-    "capture:network": "node tools/capture-original-network.mjs"
+    "test:performance": "MT_PERF=1 NO_SANDBOX=1 node --test tests/e2e/performance.spec.ts",
+    "capture:network": "node tools/capture-original-network.mjs",
+    "test:ui": "NO_SANDBOX=1 node tools/ui-smoke.mjs --ext=dist --out=/tmp/ui-shots",
+    "verify:parity": "node scripts/verify-code-parity.mjs"
   },
   "dependencies": {
     "zod": "^4.6.7"

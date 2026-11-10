@@ -50,3 +50,36 @@ export async function applySiteRules(
   }
   return { ...settings, generalRule }
 }
+
+/**
+ * 查询某 URL 命中的站点规则（设置页「站点规则」只读视图 + `rule:match` 消息）。
+ *
+ * 此前 `rule:match` 是硬编码的空数组 stub —— 现在与 `applySiteRules`
+ * 共用同一份 `selectMatchingRules`，保证「实际生效的规则」与
+ * 「界面显示的规则」一致。
+ */
+/**
+ * 当前 URL 命中的站点规则 id 列表（按合并顺序）。
+ *
+ * 原版 `Ex()` @658402 → background `getMatchRule` 返回**一条**带 `id` 的规则，
+ * `rYe()` 用 `n.rule.id != r?.id` 判断 SPA 换页后是否要重建翻译会话。
+ * 本项目一次可能命中多条规则，用「有序 id 序列」作为等价的规则指纹。
+ */
+export async function matchSiteRuleIds(url: string | undefined): Promise<string[]> {
+  if (!url) return []
+  const rules = await loadSiteRules()
+  return selectMatchingRules(rules, url).map((rule) => String(rule.id ?? ''))
+}
+
+export async function matchSiteRules(url: string | undefined): Promise<{
+  total: number
+  matched: { id: string; matches: string[] }[]
+}> {
+  const rules = await loadSiteRules()
+  if (!url) return { total: rules.length, matched: [] }
+  const matched = selectMatchingRules(rules, url).map((rule) => ({
+    id: String(rule.id ?? ''),
+    matches: Array.isArray(rule.matches) ? rule.matches.map(String) : [],
+  }))
+  return { total: rules.length, matched }
+}

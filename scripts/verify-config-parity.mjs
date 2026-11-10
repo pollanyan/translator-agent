@@ -18,7 +18,7 @@
  * 退出码：0 = 全通过；1 = 有差异。
  */
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -75,6 +75,7 @@ const SUPPORTED_TOP_LEVEL = [
   'cacheMaxAgeDay',
   'enableMachineTranslateTerms',
   'termsDomainWithSelf',
+  'translationThemePatterns',
 ]
 
 /** 我们支持的 generalRule 字段（DESIGN §10.1.2「支持」清单）。 */
@@ -83,6 +84,10 @@ const SUPPORTED_GENERAL_RULE = [
   'paragraphMinWordCount',
   'blockMinTextCount',
   'blockMinWordCount',
+  'translationBlockStyle',
+  'ignoreRichSelectors',
+  'encodeHtmlTag',
+  'domPurifyAddTags',
   'asideMaxTextCount',
   'asideMaxWordCount',
   'asideMaxTextCountPerParagraph',
@@ -123,6 +128,8 @@ const SUPPORTED_GENERAL_RULE = [
   'enableDeferredRender',
   'purifyRichHtml',
   'excludeRegexps',
+  'excludeSelectorsRegexes',
+  'initialSelectorGlobalAttributes',
   'noTranslateRegexp',
   'lineBreakRegexStr',
   'detectParagraphLanguage',
@@ -328,8 +335,287 @@ if (!parsedRegistry.success) {
   report('服务注册表', '<可解析>', `<解析失败：${parsedRegistry.error.issues[0]?.message}>`)
 }
 
-// —— 输出 ——
 const json = process.argv.includes('--json')
+
+// —— 8. v1.34.4 真实出厂默认值「全量」对账 ——
+//
+// 背景：`recovery/original-default-config.json` 是 1.34.3 的逆向证据，
+// 原脚本只按 SUPPORTED_* 白名单逐字段比对 ⇒ 「字段声明了但默认值写成空数组」
+// 这类错误抓不到（2026-11-08 实测：`mutationExcludeSelectors`、
+// `mutationExcludeContainsSelectors`、`likePreSelectors` 三个字段出厂非空，
+// 实现侧却全写成 `[]`，整条动态重扫排除链出厂关闭）。
+//
+// 基线直接取原版插件自带的 `default_config.content.json`（v1.34.4），已复制到
+// `recovery-v1.34.4/`。
+//
+// ⚠️ **2026-11-08 代码审查修正「自证清白」**：本节此前用
+// `if (!(key in actual)) continue` 静默跳过所有未声明字段，注释却断言
+// 「未声明的 256 项属于 SPEC §3.2 排除子系统」。实测出厂**生效**（非零/非空）
+// 且本项目未声明的字段：generalRule 194 项、顶层 1116 项，其中混入
+// `mutationConfig`(5)、`buildContainerSelectors`、`skipBuildContainerSelectors`、
+// `urlChangeUpdateRule` 等**翻译主链路字段** ⇒ 「117 项零差异」只证明了
+// 「已声明的抄对了」，没证明「该声明的都声明了」。
+// 现改为：**顶层字段未声明必须显式登记豁免**，新增的未登记字段直接报错。
+const factoryPath = join(root, 'recovery-v1.34.4', 'original-default-config.content.json')
+
+/**
+ * SPEC §3.2 明确排除的子系统 / 服务端下发的运营配置块。
+ * 按前缀整体豁免；每类都写明依据，避免「顺手全豁免」重新变成自证清白。
+ */
+const EXCLUDED_PREFIXES = [
+  // —— SPEC §3.2 明确不实现 ——
+  /^imageRule(\.|$)/,          // 漫画 / 图片翻译
+  /^subtitleRule(\.|$)/,       // 视频字幕
+  /^ytAsrConfig(\.|$)/,        // YouTube ASR
+  /^inputConfig(\.|$)/,        // 输入框翻译
+  /^selectionTranslation(\.|$)/, // 划词翻译
+  /^aiWriting(\.|$)/,          // AI Write
+  /^shareConfig(\.|$)/,
+  /^siteParagraphCacheFallback(\.|$)/,
+  /^preTranslateLimiter(\.|$)/,
+  /^mixedMode(\.|$)/,
+  /^darkModeRule(\.|$)/,
+  /^pdfNewParagraph/,          // PDF 翻译
+  /^touchShortcuts/,
+  /^mouseHover/,
+  /^mousePress/,
+  /^fingerCount/,
+  /^inputTranslation/,
+  /^inputStarting/,
+  /^inputTrailing/,
+  /^inputTargetLanguage$/,
+  /^enableInputTranslation/,
+  /^enableEnToZhInput/,
+  /^isShowInputTranslation/,
+  /^enableFloatShare$/,
+  /^enableShowFloatingBallGuide$/,
+  /^monkeyH5FloatBall(\.|$)/,
+  /^pcFloatBall(\.|$)/,
+  /^floatBallTooltipRule(\.|$)/,
+  /^enableSelectionTranslationGuideExperiment$/,
+  // —— 服务端下发 / 会员与运营配置（本地不复刻） ——
+  /^translationServices(\.|$)/,
+  /^mappedTranslationServices(\.|$)/,
+  /^powerUser(\.|$)/,
+  /^sensitiveConfig(\.|$)/,
+  /^storeGuide(\.|$)/,
+  /^sidePanel(\.|$)/,
+  /^loginAiQuotaGift(\.|$)/,
+  /^discountActivity(\.|$)/,
+  /^activeCampaignTags(\.|$)/,
+  /^translationUsageLimit(\.|$)/,
+  /^proOpenaiModels(\.|$)/,
+  /^messageCenter(\.|$)/,
+  /^accurateConfigs(\.|$)/,
+  /^serviceRecommendation(\.|$)/,
+  /^popupConfig(\.|$)/,
+  /^popupMoreMenus(\.|$)/,
+  /^tokenUsageTips(\.|$)/,
+  /^arxivRule(\.|$)/,
+  /^translationGeneralConfig(\.|$)/,
+  /^translationParagraphLanguagePattern(\.|$)/,
+  /^translationModeUrlPattern(\.|$)/,
+  /^immediateTranslationPattern(\.|$)/,
+  /^performance/,
+  /^batchReportConfig(\.|$)/,
+  /^managedHostStrategy(\.|$)/,
+  /^shortcuts(\.|$)/,
+  /^releaseVersion$/,
+  /^tagsVersion$/,
+  /^dynamicI18nVersion$/,
+  /^spVersion$/,
+  /^ispVersion$/,
+  /^gspVersion$/,
+  /^minVersion$/,
+  /^interval$/,
+  /^cache$/,
+  /^telemetry$/,
+  /^loadingTheme$/,
+  /^sameLangTranslationTheme$/,
+  /^translationFonts$/,
+  /^conflictOtherTranslator$/,
+  /^downloadApp/,
+  /^(donateUrl|uninstallUrl|feedbackUrl|termsBaseUrl)$/,
+  /^ignoreReportEmailRegex$/,
+  /^(showOpenaiOnSafari|showUnconfiguredTranslationServiceInPopup|enableCfChallengeDialog)$/,
+  /^popupVariant$/,
+  /^popupMode$/,
+  /^isShowContextMenu$/,
+  /^isShowUserscriptPagePopup$/,
+  /^isShowInputTranslationConsent$/,
+  /^isEnableGuideTips$/,
+  /^isEnableNotification$/,
+  /^enableSelfServiceReport$/,
+  /^enableTranslateLeaveReport$/,
+  /^enableAiAssistant$/,
+  /^aiAssistantIds$/,
+  /^enableBatchPatternDetection$/,
+  /^batchPattern(MinCount|ConfidenceThreshold)$/,
+  /^verifyRequestTimeout$/,
+  /^inactiveDays$/,
+  /^autoSelect(TargetLanguage|AllTargetLanguage)AfterInstalledAt$/,
+  /^defaultAlwaysTranslatedUrls$/,
+  /^enableDefaultAlwaysTranslatedUrls$/,
+  /^excludeTranslationHtmlTags$/,
+  /^mutationBlockUrls$/,
+  /^blockUrls(\.|$)/,
+  /^inputTranslationBlockUrls$/,
+  /^monkeyAddTimeStampHosts$/,
+  /^supportedMangaSites$/,
+  /^supportedVideoSubtitleSites$/,
+  /^enableTranslateLeaveReport$/,
+  /^clientImageTranslationService$/,
+  /^mouseModifierKeyPressTimeout$/,
+  /^domReadyDetectTimeout$/,
+  /^translationStartMode$/,
+  /^immediateTranslationScrollLimitScreens$/,
+  /^autoTranslateParams$/,
+  /^inputConfig/,
+  /^enableInputTranslationWithoutTriggerKey$/,
+  /^inputStartingTriggerKeyAlias(\.|$)/,
+  /^enablePerformanceReport(\.|$)/,
+  /^performanceUrlPatternGroups$/,
+  /^performanceBlockUrls$/,
+  /^translationModeUrlPattern(\.|$)/,
+  /^translationGeneralConfig(\.|$)/,
+  /^translationParagraphLanguagePattern(\.|$)/,
+  /^popupMoreMenus(\.|$)/,
+  /^enableSiteAutoTranslate$/,
+  /^enableAutoTranslateByReferrer$/,
+  /^isTranslateWhenServiceChanged$/,
+]
+
+/**
+ * 逐项豁免：出厂生效、属于主链路或边界项，但**已核对并明确决定不接线**。
+ * 每项必须写理由与证据指针；任何未在此登记、又未被前缀豁免的字段都会报错。
+ */
+const FIELD_WAIVERS = {
+  // generalRule
+  'generalRule.advanceMergeConfig': '两条 condition 均不触发：versionNumber 1.34.4→13404≠13207；免费引擎那条只关 translationUsageLimit（SPEC §3.2 排除）。见 CHANGELOG 第二十三轮',
+  'generalRule.privacyProtocolEnableTime': '隐私协议展示时间戳，SPEC §3.2 排除',
+  'generalRule.secretRegexpsV2': 'AI 批量脱敏正则；免费引擎路径不消费，旧 excludeRegexps 已接线',
+  'generalRule.parseImmediateTypes': 'hotkey-hover 立即翻译类型，属划词/悬停子系统（SPEC §3.2 排除）',
+  'generalRule.metaTags': '已被 excludeTags 覆盖（出厂含 META/SCRIPT/STYLE/NOSCRIPT），扫描语义等价',
+  'generalRule.searchEnhancementSelector': '搜索页右侧增强，SPEC §3.2 排除',
+  'generalRule.isShowUserscriptPagePopup': 'userscript 页面弹窗，SPEC §3.2 排除',
+  'generalRule.buildContainerSelectors': '容器构建边界 ["td"]；本项目 allBlockTags 已含 TD，段落切分等价。CODE-PARITY §8 已登记核对结论',
+  'generalRule.skipBuildContainerSelectors': '容器构建跳过 ["br","hr"]；本项目 extraBlockSelectors 含 br、allBlockTags 含 HR，语义等价。CODE-PARITY §8',
+  // 2026-11-08 起 `urlChangeUpdateRule` / `enableSiteAutoTranslate` 已在
+  // `generalRuleSchema` 声明并接线（src/content/url-rule-watch.ts），
+  // 走 §8 的「已声明字段默认值逐项比对」，不再是豁免项。
+  'generalRule.enableAutoTranslateByReferrer': 'referrer 自动翻译触发，SPEC 未纳入',
+  'generalRule.isTranslateWhenServiceChanged': '切换服务后重翻，SPEC 未纳入',
+  'generalRule.rich.stayOriginalTags.remove': '站点规则补丁语法（remove 指令），非默认值字段',
+  'generalRule.aiBatchPolicy': 'AI 批量策略子配置；本项目 AI 批量口径见 ALIGNMENT D-002',
+  'generalRule.bodyRule': 'D-019 第二步（Readability 正文识别 uqe()）已登记未实现；第一步站点规则容器已接线 findRuleBodyNode()',
+  'generalRule.shareCardRule': '推特分享卡片（b8 类 @content_main.js）；出厂 enable:false 且 SPEC §3.2 排除分享/社交增强',
+  'generalRule.bodyRule.add_v.[1.4.9]': '版本化配置补丁（add_v 按扩展版本合并），不是运行时默认值；本项目不实现灰度补丁机制（ALIGNMENT D-002 同口径）',
+  // 顶层
+  '顶层.translationModeLanguagePattern': '语言对→翻译模式映射（See() @content_main.js）；出厂两个数组均为空 ⇒ 不生效，本项目用 translationMode 固定值',
+  '顶层.sentryCaptureConfig': 'Sentry 遥测开关，出厂 enable:false 且在 1.34.4 bundle 中字面量零出现；SPEC 未纳入',
+  '顶层.translationLanguagePattern': '自动翻译语言 pattern，出厂 matches / excludeMatches 均为空数组 ⇒ 不生效；本项目按用户显式触发翻译',
+  '顶层.advanceMergeConfig': '同 generalRule；顶层是配置合并钩子，非运行时规则',
+  '顶层.enabled': '服务端配置块开关',
+  '顶层.showOpenaiOnSafari': 'Safari 平台差异，非 Chrome 扩展范围',
+  '顶层.enableInputTranslation': '输入框翻译总开关，SPEC §3.2 排除',
+  '顶层.enableFloatShare': '悬浮分享，SPEC §3.2 排除',
+  '顶层.conflictOtherTranslator': '冲突检测，SPEC 未纳入',
+  '顶层.isShowContextMenu': '右键菜单由本项目自行实现（manifest），出厂值不复用',
+  '顶层.excludeTranslationHtmlTags': 'AI 引擎标签过滤，免费引擎路径不消费',
+  '顶层.mutationBlockUrls': '动态翻译 URL 黑名单；本项目用站点规则 + mutationExcludeSelectors，登记差异',
+  '顶层.immediateTranslationPattern': '立即翻译 URL pattern，SPEC 未纳入',
+  '顶层.translationModeUrlPattern': 'URL→模式映射，SPEC 未纳入',
+  '顶层.autoTranslateParams': '自动翻译 URL 参数，SPEC 未纳入',
+  '顶层.translationGeneralConfig': '服务端引擎总配置，本项目用本地 registry',
+  '顶层.translationParagraphLanguagePattern': '段落语言 pattern，本项目用 detectParagraphLanguage + 本地检测',
+  '顶层.translationFonts': '字体列表，本项目 CSS 固定',
+  '顶层.popupVariant': 'popup 实验分桶，本项目不做 AB',
+  '顶层.popupMode': 'popup 模式，本项目固定',
+  '顶层.enableAiAssistant': 'AI 助手，SPEC §3.2 排除',
+  '顶层.aiAssistantIds': 'AI 助手 id，SPEC §3.2 排除',
+  '顶层.isEnableNotification': '通知中心，SPEC §3.2 排除',
+  '顶层.isEnableGuideTips': '新手引导，SPEC §3.2 排除',
+  '顶层.verifyRequestTimeout': '会员校验超时，SPEC §3.2 排除',
+  '顶层.inactiveDays': '沉默天数统计（遥测），SPEC 未纳入',
+  '顶层.excludeTranslationHtmlTags': 'AI 引擎标签过滤',
+  '顶层.translationUsageLimit': '用量限制，SPEC §3.2 排除',
+}
+
+if (!existsSync(factoryPath)) {
+  report('出厂默认值基线', '<recovery-v1.34.4/original-default-config.content.json>', '<缺失>')
+} else {
+  const factory = JSON.parse(readFileSync(factoryPath, 'utf8'))
+  const flatten = (obj, prefix = '', out = {}) => {
+    for (const [k, v] of Object.entries(obj ?? {})) {
+      const key = prefix ? `${prefix}.${k}` : k
+      if (v && typeof v === 'object' && !Array.isArray(v)) flatten(v, key, out)
+      else out[key] = v
+    }
+    return out
+  }
+  /** 出厂「生效」= 非零 / 非空 / 非 false；零值字段不可能改变行为，不强制登记。 */
+  const isEffective = (v) =>
+    !(
+      v === null ||
+      v === false ||
+      (typeof v === 'number' && v <= 0) ||
+      (typeof v === 'string' && ['', 'false', '0'].includes(v.trim())) ||
+      (Array.isArray(v) && v.length === 0) ||
+      (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 0)
+    )
+
+  const factoryTop = Object.fromEntries(
+    Object.entries(factory).filter(([k]) => k !== 'generalRule'),
+  )
+  const pairs = [
+    ['generalRule', factory.generalRule, generalRuleSchema.parse({})],
+    ['顶层', factoryTop, userSettingsSchema.parse({})],
+  ]
+  let checkedDefaults = 0
+  let waivedByPrefix = 0
+  let waivedByField = 0
+  for (const [scope, expectedTop, actualTop] of pairs) {
+    for (const [key, value] of Object.entries(expectedTop ?? {})) {
+      if (!(key in actualTop)) {
+        if (!isEffective(value)) continue
+        const full = `${scope}.${key}`
+        if (FIELD_WAIVERS[full] !== undefined) {
+          waivedByField += 1
+        } else if (EXCLUDED_PREFIXES.some((re) => re.test(key))) {
+          waivedByPrefix += 1
+        } else {
+          // ⚠️ 核心：新增的、出厂生效、但未声明也未登记 ⇒ 门禁失败
+          report(
+            `出厂生效字段未登记 ${full}`,
+            '<需在 schema 声明，或在 verify-config-parity.mjs 的 FIELD_WAIVERS / EXCLUDED_PREFIXES 显式登记理由>',
+            value,
+          )
+        }
+        continue
+      }
+      // 已声明：展开成叶子逐项比对（只比 actual 里存在的叶子，
+      // 嵌套对象的运营子字段不逐个强制，避免把服务端配置误判为缺口）。
+      const expectedLeaf = flatten({ [key]: value })
+      const actualLeaf = flatten({ [key]: actualTop[key] })
+      for (const [leaf, want] of Object.entries(expectedLeaf)) {
+        if (!(leaf in actualLeaf)) continue
+        checkedDefaults += 1
+        if (!same(want, actualLeaf[leaf])) {
+          report(`出厂默认值 ${scope}.${leaf}`, want, actualLeaf[leaf])
+        }
+      }
+    }
+  }
+  if (!json) {
+    console.log(
+      `[verify:config] 出厂默认值对账：已声明并比对 ${checkedDefaults} 项；` +
+        `显式豁免 ${waivedByField} 项（逐项带理由）+ ${waivedByPrefix} 项（SPEC 排除子系统前缀）；` +
+        `未登记 ${diffs.filter((d) => d.path.startsWith('出厂生效字段未登记')).length} 项`,
+    )
+  }
+}
+
+// —— 输出 ——
 if (json) {
   console.log(JSON.stringify({ ok: diffs.length === 0, diffs }, null, 2))
 } else {

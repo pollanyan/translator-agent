@@ -192,7 +192,9 @@ describe('buildRichHtml —— 规则', () => {
       { type: 'text' as const, node: code.nextSibling as Text },
     ]
     const result = buildRichHtml({ parts, container, delimiters: DELIMITERS })
-    assert.equal(result.variables.length, 1)
+    // 修复后短 CODE 连变量表都不进（此前只在替换时跳过，仍占编号 ⇒
+    // 后续变量 id 整体 +1，双侧抓包实证 `<b1>` vs 原版 `<b0>`）。
+    assert.equal(result.variables.length, 0)
     assert.match(result.html, /<code>x<\/code>/)
     assert.doesNotMatch(result.html, /\{0\}/)
   })
@@ -365,5 +367,169 @@ describe('restoreRichTags', () => {
       restoreRichTags('<a data-dl-uid="0">x</a>', tags, { richIdName: 'data-dl-uid' }),
       '<a href="https://example.com/">x</a>',
     )
+  })
+
+  // 原版 Hre() @1660707 尾部的两条引擎译文修复（第二十一轮补齐）。
+  // Google 会把 `<a id=0>` 的 `a` 误译成中文「一个」，形成非法标签
+  // `<一个 id=0>¶</a>` → 浏览器丢弃整段 ⇒ P1 标题的 `¶` 消失（D-021）。
+  it('原版 Hre：修 `<一个 id=0>` → `<a id=0>`，保住标签内容', () => {
+    const tags: RichTag[] = [{ tag: 'a', attributes: 'href="#numbers"' }]
+    assert.equal(restoreRichTags('<一个 id=0>¶</a>', tags), '<a id=0>¶</a>')
+  })
+
+  it('原版 Hre：修 `< a>` 多余空格后仍可正常还原', () => {
+    const tags: RichTag[] = [{ tag: 'a', attributes: 'href="#numbers"' }]
+    assert.equal(
+      restoreRichTags('< a id=0>¶</a>', tags),
+      '<a href="#numbers">¶</a>',
+    )
+  })
+})
+
+/**
+ * D-026 / F-029：维基引用标记 `[N]` 前后的空格，究竟是不是我们请求体里丢的？
+ *
+ * 证据（本机 `~/translator-agent-original-plugin/content_main.js`，v1.34.4）：
+ * - `t1()` @2251968：variable 分支 `if(A===" ")N=N.trimStart();
+ *   else if(!N.startsWith(" ")){let L=Rb(h.previousSibling)[1];
+ *   L===""&&(L=" "),N=L+N}` —— **无条件补前导空格**；
+ *   text 分支只对 `A` / `CODE` 补空格（`k===""&&(h.nodeName==="A"||…)`）。
+ * - `t1()` @2252600 附近：文本形态 `f += w + v.text.trim() + A`，
+ *   `w`/`A` 由相邻条目是否已有空格决定 ⇒ **token 前后各补一个**。
+ * - `Bre()` @1658694：`return t.replace(Vre(n,i)||"",r)` —— HTML 形态把
+ *   元素的 outerHTML **整个**换成 `v.text`（只带前导空格，不带尾随空格）。
+ *
+ * ⇒ 我们发出的请求体里 token 前**一定有**空格，不是 D-026 里少的那一个；
+ *   两侧若要定案，只能抓「原版真实请求 + 引擎返回」逐字符比对。
+ *   本组用例锁定这个行为，防止未来误改 `buildTextEntries()` 把它弄丢。
+ */
+describe('D-026 引用标记前后空格（请求体构造，F-029 定案）', () => {
+  const html =
+    '<p>Translation conveys the meaning of a source-language text.' +
+    '<sup class="reference"><a href="#cite_note-1">[1]</a></sup>' +
+    'English terminology is different here.</p>'
+
+  it('文本形态：token 前后各补一个空格（原版 `f` 的 w/A 规则）', () => {
+    const paragraph = scan(html)[0]!
+    const result = buildRichText({ parts: paragraph.parts, delimiters: DELIMITERS })
+    assert.equal(
+      result.text,
+      'Translation conveys the meaning of a source-language text. {0} English terminology is different here.',
+    )
+    assert.equal(result.variables.length, 1)
+    assert.match(result.variables[0]!.html, /^<sup /)
+  })
+
+  it('HTML 形态：token 前补空格、后面紧跟原文（原版 `Bre` 整块替换）', () => {
+    const paragraph = scan(html)[0]!
+    const result = buildRichHtml({
+      parts: paragraph.parts,
+      container: paragraph.container,
+      delimiters: DELIMITERS,
+    })
+    assert.equal(
+      result.html,
+      'Translation conveys the meaning of a source-language text. {0}English terminology is different here.',
+    )
+    assert.equal(result.variables.length, 1)
+  })
+
+  it('原文已带空格：走 `trimStart` 分支，不重复补前导空格', () => {
+    const spaced = html.replace('text.<sup', 'text. <sup').replace('</sup>English', '</sup> English')
+    const paragraph = scan(spaced)[0]!
+    const result = buildRichHtml({
+      parts: paragraph.parts,
+      container: paragraph.container,
+      delimiters: DELIMITERS,
+    })
+    assert.match(result.html, /text\. \{0\}  English/)
+  })
+
+  it('短 CODE 不占用变量编号：后续 sup 拿到 {0} 而不是 {1}', () => {
+    // 双侧离线抓包实证（tools/compare-request-bodies.mjs）：
+    //   原版 `<c0>buildRichHtml</c0> ... <b0></b0>`
+    //   我方 `<c0>buildRichHtml</c0> ... <b1></b1>`  ← 编号偏移
+    // 原因：D-017 只在替换循环里跳过短 CODE，但变量表 / variableCount
+    // 已经把它算进去了。修复后 shortCode 在 buildFlatNodes 里就不是变量。
+    const withCode =
+      '<p>The <code>buildRichHtml</code> helper turns inline markup into numbered ' +
+      'tags, and the engine returns them <sup class="reference"><a href="#n1">[1]</a></sup> ' +
+      'in the translated string.</p>'
+    const paragraph = scan(withCode)[0]!
+    const result = buildRichHtml({
+      parts: paragraph.parts,
+      container: paragraph.container,
+      delimiters: DELIMITERS,
+    })
+    assert.equal(result.variables.length, 1)
+    assert.match(result.html, /\{0\}/)
+    assert.doesNotMatch(result.html, /\{1\}/)
+    // 短 CODE 仍以普通标签形式内联（编号由 `Fre` 给，不是变量 token）
+    assert.match(result.html, /<code[^>]*>buildRichHtml<\/code>/)
+  })
+
+  it('文本形态不受影响：短 CODE 仍是变量（原版 t1 的 f 拼接口径）', () => {
+    const withCode =
+      '<p>The <code>buildRichHtml</code> helper turns inline markup into numbered ' +
+      'tags, and the engine returns them <sup class="reference"><a href="#n1">[1]</a></sup> ' +
+      'in the translated string.</p>'
+    const paragraph = scan(withCode)[0]!
+    const result = buildRichText({ parts: paragraph.parts, delimiters: DELIMITERS })
+    assert.equal(result.variables.length, 2)
+    assert.match(result.text, /\{0\}/)
+    assert.match(result.text, /\{1\}/)
+  })
+})
+
+/**
+ * 第二十一轮：原版 `Ore()` 开头的两个「整段退回纯文本」判定。
+ *
+ * 证据（v1.34.4 content_main.js @1657923）：
+ *   if(!e||n.length<=1)return"";
+ *   for(let h of r||[])if(t?.querySelector(h))return"";   // ignoreRichSelectors
+ *   let o=n[n.length-1]; if(nFe(t,o))return"";            // @1661825
+ */
+describe('Ore() 纯文本回退判定', () => {
+  const opts = (parts: { type: 'text'; node: Text }[], container: Element, extra = {}) => ({
+    parts,
+    container,
+    delimiters: DELIMITERS,
+    ...extra,
+  })
+
+  it('容器内命中 ignoreRichSelectors（ruby）→ 整段退回纯文本', () => {
+    const { container, parts } = makeParagraph(
+      '<p>A long sentence with <ruby>漢<rt>kan</rt></ruby> and more words to translate.</p>',
+    )
+    const result = buildRichHtml(opts(parts, container, { ignoreRichSelectors: ['ruby'] }))
+    assert.equal(result.html, '')
+    assert.equal(result.tags.length, 0)
+  })
+
+  it('未传 ignoreRichSelectors 时不回退（零回归）', () => {
+    const { container, parts } = makeParagraph(
+      '<p>A long sentence with <ruby>漢<rt>kan</rt></ruby> and more words to translate.</p>',
+    )
+    const result = buildRichHtml(opts(parts, container))
+    assert.notEqual(result.html, '')
+  })
+
+  it('nFe 结构：末文本节点的父元素恰有一个紧邻兄弟元素 → 回退', () => {
+    const dom = new JSDOM(
+      '<body><div id="c"><p>Long source text for the translation pipeline here</p><div>tail</div></div></body>',
+    )
+    const container = dom.window.document.getElementById('c') as Element
+    const p = container.querySelector('p')!
+    const parts = [{ type: 'text' as const, node: p.firstChild as Text }]
+    const result = buildRichHtml(opts(parts, container))
+    assert.equal(result.html, '')
+  })
+
+  it('nFe 不成立（父元素没有紧邻兄弟）→ 正常生成 HTML', () => {
+    const { container, parts } = makeParagraph(
+      '<p>Long source text for the translation pipeline here <b>bold</b></p>',
+    )
+    const result = buildRichHtml(opts(parts, container))
+    assert.notEqual(result.html, '')
   })
 })

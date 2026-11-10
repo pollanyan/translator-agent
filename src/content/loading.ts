@@ -1,0 +1,105 @@
+/**
+ * 翻译进行中的 loading 指示器（ALIGNMENT D-027，改造期 M-004）。
+ *
+ * **原版 v1.34.4 的 DOM 契约**，逐条带 `content_main.js` 字符偏移
+ * （`~/translator-agent-original-plugin/content_main.js`，4.0 MB 完整 bundle）：
+ *
+ * | 偏移 | 原文 | 含义 |
+ * |---|---|---|
+ * | @147283 | `Ue="immersiveTranslate", V="immersive-translate"` | dataset 前缀 / 类名前缀 |
+ * | @149788 | `Rt=\`${V}-target-wrapper\`` | 译文 wrapper 类名 |
+ * | @149316 | `KE=\`${Ue}LoadingId\`, Mv=\`data-${V}-loading-id\`` | loading 属性名 |
+ * | @1365772 | `RL()` → `` `${r} <font class="${n} notranslate"></font>` `` | 内容模板（r = `&#160;`） |
+ * | @1366032 | `KNe()` → `` `${V}-loading-${t}` `` | 主题类名；`loadingTheme="spinner"` |
+ * | @1366080 | `Qm()` → `createElement(targetWrapperTag)` + `classList.add("notranslate", Rt)` + `translate=no` + `lang` + `dataset[KE]=id` | 元素构造 |
+ * | @1366425 | `NL()` → `querySelectorAll(\`[${Mv}]\`).forEach(remove)` | 会话结束全清 |
+ * | @2341477 | `Qm(t, "", r)` 在批次开始处创建模板 | 逐批插入 |
+ * | @2369288 | `NL(document)` 在会话还原/取消时调用 | 兜底清理 |
+ * | @2342002 | `a && W9(t,k,L)` | loading 与译文 wrapper 一样走**延迟显示**：视口外先 `display:none` |
+ *
+ * 采集器（`tests/comparison/collect.ts`）的「翻译完成」判据依赖页面上
+ * `[data-immersive-translation-loading-id], [class*="immersive-translate-loading"]`
+ * 归零。此前本项目完全没有 loading 元素 ⇒ 判据在「等下一批」的间隙里
+ * 会误判收工（D-027 记录的假漏译竞态）。
+ *
+ * ⚠️ 插入位置选**段落容器的下一个兄弟**，不塞进容器内部 ——
+ * 否则 `renderParagraph()` 的 in-place 映射会把 loading 节点算进源文本节点。
+ */
+
+import { deferredRender } from './deferred-render.ts'
+
+/** 原版 `Mv`：`data-${V}-loading-id`。 */
+export const LOADING_ATTR = 'data-immersive-translate-loading-id'
+/** 原版 `Rt`：`${V}-target-wrapper`。 */
+export const TARGET_WRAPPER_CLASS = 'immersive-translate-target-wrapper'
+/** 原版 `KNe()`：`immersive-translate-loading-spinner`（默认 theme）。 */
+export const LOADING_SPINNER_CLASS = 'immersive-translate-loading-spinner'
+
+/** loading 元素的 `id` 前缀（避免与页面已有 id 冲突）。 */
+const ID_PREFIX = 'imt-loading-'
+
+/** 判断节点是不是我们自己插入的 loading 元素（动态重扫要忽略它）。 */
+export function isLoadingElement(node: Node | null): boolean {
+  return node instanceof Element && node.hasAttribute(LOADING_ATTR)
+}
+
+/** 原版 `Qm()`：构造一个 loading 元素。 */
+export function createLoadingElement(id: string, targetLanguage: string): HTMLElement {
+  const element = document.createElement('font')
+  element.classList.add('notranslate', TARGET_WRAPPER_CLASS)
+  element.setAttribute('translate', 'no')
+  element.setAttribute('lang', targetLanguage)
+  element.setAttribute(LOADING_ATTR, id)
+  element.id = `${ID_PREFIX}${id}`
+  // 原版 `RL()`：`&#160; <font class="immersive-translate-loading-spinner notranslate"></font>`
+  element.appendChild(document.createTextNode('\u00a0 '))
+  const spinner = document.createElement('font')
+  spinner.classList.add(LOADING_SPINNER_CLASS, 'notranslate')
+  element.appendChild(spinner)
+  return element
+}
+
+/**
+ * 为一批待译段落插入 loading（原版在批次开始处 `Qm()` + 逐段 clone）。
+ * 幂等：同 id 已有 loading 时不重复插。
+ *
+ * 返回**本次新建**的元素，供调用方按原版 `W9(t,k,L)` 登记延迟显示。
+ */
+export function showLoadingFor(
+  paragraphs: { id: number; container: Element }[],
+  targetLanguage: string,
+): HTMLElement[] {
+  const inserted: HTMLElement[] = []
+  for (const paragraph of paragraphs) {
+    const id = String(paragraph.id)
+    if (document.getElementById(`${ID_PREFIX}${id}`)) continue
+    const parent = paragraph.container.parentNode
+    if (!parent) continue
+    const element = createLoadingElement(id, targetLanguage)
+    parent.insertBefore(element, paragraph.container.nextSibling)
+    inserted.push(element)
+  }
+  return inserted
+}
+
+/**
+ * 按段落 id 精确移除（原版 `mc(p, id)?.remove()`）。
+ * 删之前先 `Fc()` 注销延迟显示登记，避免观察器里留下游离节点。
+ */
+export function clearLoadingByIds(ids: string[]): void {
+  const wanted = new Set(ids)
+  for (const element of Array.from(document.querySelectorAll(`[${LOADING_ATTR}]`))) {
+    if (wanted.has(element.getAttribute(LOADING_ATTR) ?? '')) {
+      deferredRender.unregister(element as HTMLElement)
+      element.remove()
+    }
+  }
+}
+
+/** 会话结束 / 取消时兜底全清（原版 `NL(document)`）。 */
+export function clearAllLoading(root: ParentNode = document): void {
+  for (const element of Array.from(root.querySelectorAll(`[${LOADING_ATTR}]`))) {
+    deferredRender.unregister(element as HTMLElement)
+    element.remove()
+  }
+}

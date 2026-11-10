@@ -64,6 +64,41 @@ export function safeTest(pattern: string, text: string): boolean {
 }
 
 /**
+ * 带 flags 的安全正则测试。
+ *
+ * 原版 `HC()`（content_main.js @1373569）读 `generalRule.excludeSelectorsRegexes`
+ * 里的 `"/pattern/flags"` 字符串：`new RegExp(body, flags)`；普通字符串则用
+ * `new RegExp(raw, "gi")`。`safeCompile` 不带 flags，会丢掉 `i` 的忽略大小写
+ * 语义（例：`"^Model$"` 原版是大小写不敏感的），所以单独开一个入口。
+ *
+ * 与 `safeCompile` 同样的防护：模式长度上限、文本截断、编译缓存、语法兜底。
+ */
+export function safeTestWithFlags(pattern: string, flags: string, text: string): boolean {
+  if (pattern.length > MAX_PATTERN_LENGTH) return false
+  const key = `${pattern}\u0000${flags}`
+  let compiled = cache.get(key)
+  if (!cache.has(key)) {
+    try {
+      // 模式长度已限；flags 由调用方从受限的 `[a-z]{0,4}` 解析。
+      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
+      compiled = new RegExp(pattern, flags)
+    } catch {
+      compiled = null
+    }
+    cache.set(key, compiled)
+  }
+  if (!compiled) return false
+  const target = text.length > MAX_TEST_TEXT_LENGTH ? text.slice(0, MAX_TEST_TEXT_LENGTH) : text
+  try {
+    // 带 `g` 的正则会改 lastIndex，逐次重置避免跨调用串味。
+    compiled.lastIndex = 0
+    return compiled.test(target)
+  } catch {
+    return false
+  }
+}
+
+/**
  * 把带 `*` 通配的模式安全地转成匹配用的正则。
  *
  * 只允许 `*` 作为通配符（站点规则的域名/URL 匹配语义，DESIGN §5.3），

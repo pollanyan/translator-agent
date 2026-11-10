@@ -17,3 +17,12 @@ recovery/wakaru-unpack/
 recovery-v1.33.3/wakaru-unpack/
 recovery-v1.33.3/webpack-splits/
 recovery-v1.34.3/wakaru-unpack/
+
+# v1.34.4 逆向副本：源码走读产物（deobfuscated/ trigram/）不入库，可由
+# tools/walk-original-source.mjs 从本机原插件重建；但 original-default-config
+# .content.json 是「出厂配置真值」，verify:config 门禁依赖，必须入库。
+recovery-v1.34.4/deobfuscated/
+recovery-v1.34.4/trigram/
+
+# WorkBuddy 工作区记忆/项目数据（本机私有，不入库）
+.workbuddy/
