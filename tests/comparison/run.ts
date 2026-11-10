@@ -371,6 +371,8 @@ async function compareCombo(
       toSideParagraphs(theirs, theirsSource),
       combo.mode,
       (theirs.visible ?? []).map((block) => block.path ?? ''),
+      (ours.visible ?? []).map((block) => block.text ?? ''),
+      (theirs.visible ?? []).map((block) => block.text ?? ''),
     )
     if (!firstMetrics) {
       firstTheirVisible = (theirs.visible ?? []).map((block) => block.text ?? '')

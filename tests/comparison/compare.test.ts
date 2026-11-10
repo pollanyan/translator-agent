@@ -422,7 +422,9 @@ describe('buildSourceLookup：尾部不像就不硬配', () => {
 
 const emptyMetrics = (over: Partial<CompareMetrics> = {}): CompareMetrics => ({
   missed: [],
+  pageAsymmetryMiss: [],
   extra: [],
+  pageAsymmetryExtra: [],
   coverageGap: [],
   placement: [],
   wording: [],
@@ -480,6 +482,37 @@ describe('judgeRates：与 judge() 共用同一套 §8.5 阈值', () => {
     const r = judgeRates('dual', { miss: 0, extra: 0, placement: 0, wording: 0.9, echo: 0 })
     assert.equal(r.pass, true)
     assert.ok(!r.failures.some((f) => f.includes('措辞')))
+  })
+
+  it('漏译段内容在我方可见文本存在（页面 DOM 不对称）→ 不计漏译', () => {
+    // 原版有「词源」标题段（路径 UL:nth-child(1)），我方有同内容但路径错位
+    // （UL:nth-child(2)）→ 我方 visible 文本里能找到「词源」⇒ 非真漏译
+    const theirs = [side('DIV>UL:nth-child(1)>LI:nth-child(1)', '词源', '')]
+    const ours: SideParagraph[] = []
+    const metrics = compare(ours, theirs, 'translation', [], ['词源'])
+    assert.equal(metrics.missed.length, 0, '页面不对称漏译不应进 missed')
+    assert.equal(metrics.pageAsymmetryMiss.length, 1, '应归入 pageAsymmetryMiss')
+    assert.equal(rates(metrics).miss, 0)
+  })
+
+  it('漏译段内容我方确实没有 → 真漏译', () => {
+    const theirs = [side('DIV>UL>LI', '一段我方没译的内容', '')]
+    const ours: SideParagraph[] = []
+    const metrics = compare(ours, theirs, 'translation', [], ['别的译文'])
+    assert.equal(metrics.missed.length, 1)
+    assert.equal(metrics.pageAsymmetryMiss.length, 0)
+    assert.equal(rates(metrics).miss, 1)
+  })
+
+  it('多译段内容在原版可见文本存在（页面 DOM 不对称）→ 不计多译', () => {
+    // 我方有「词源」块（路径 UL:nth-child(2)），原版同内容但路径 UL:nth-child(1)
+    // → 原版 visible 文本里有「词源」⇒ 非真多译
+    const ours = [side('DIV>UL:nth-child(2)>LI:nth-child(1)', '词源', '')]
+    const theirs: SideParagraph[] = []
+    const metrics = compare(ours, theirs, 'translation', [], [], ['词源'])
+    assert.equal(metrics.extra.length, 0, '页面不对称多译不应进 extra')
+    assert.equal(metrics.pageAsymmetryExtra.length, 1, '应归入 pageAsymmetryExtra')
+    assert.equal(rates(metrics).extra, 0)
   })
 })
 

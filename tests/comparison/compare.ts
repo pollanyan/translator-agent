@@ -149,8 +149,25 @@ export function toSideParagraphs(
 export interface CompareMetrics {
   /** 对方有、我方无。 */
   missed: { key: string; translation: string; source: string }[]
+  /**
+   * 页面不对称漏译：对方有、我方 `paragraphs`/`visible` 无，但该段的**译文
+   * 内容**在我方可见文本里能找到（说明我方译了，只是两侧 DOM 路径错位——
+   * 如原版 in-place 改变了锚点序号、或站点动态插入内容导致 `:nth-child` 偏移）。
+   *
+   * 语义：这是「页面 DOM 不对称」（F-032）导致的**假漏译**，不是「我方没译」。
+   * 达标判定的「漏译」率应从中剔除（与 `coverageGap` 对称，见 `rates()`）。
+   * 依据：CHANGELOG §40，Chrome P2-C4 分类列表 `UL:nth-child` 偏移、
+   * P4 标题段 in-place 路径错位。
+   */
+  pageAsymmetryMiss: { key: string; translation: string; source: string }[]
   /** 我方有、对方无。 */
   extra: { key: string; translation: string; source: string }[]
+  /**
+   * 页面不对称多译：我方有、对方 `paragraphs` 无，但该段的**译文内容**在对方
+   * 可见文本里能找到（说明对方也译了，只是两侧 DOM 路径错位）。与
+   * `pageAsymmetryMiss` 对称，不计入多译达标率（CHANGELOG §40）。
+   */
+  pageAsymmetryExtra: { key: string; translation: string; source: string }[]
   /**
    * 覆盖度缺陷：我方有、对方 `paragraphs` 无，但对方 `visible` 里**看到了**
    * 这个块（视口门禁导致未渲染译文）。
@@ -232,10 +249,14 @@ export function compare(
   theirs: SideParagraph[],
   mode: 'dual' | 'translation' = 'dual',
   theirVisiblePaths?: readonly string[],
+  ourVisibleTexts?: readonly string[],
+  theirVisibleTexts?: readonly string[],
 ): CompareMetrics {
   const metrics: CompareMetrics = {
     missed: [],
+    pageAsymmetryMiss: [],
     extra: [],
+    pageAsymmetryExtra: [],
     coverageGap: [],
     placement: [],
     wording: [],
@@ -277,6 +298,27 @@ export function compare(
     }
     return false
   }
+
+  // 「内容存在」判据（页面 DOM 不对称，F-032）：归一化后，needle 是否在
+  // 目标文本集合里（完整或前缀匹配）。与 `classifyExtraByPageAsymmetry` 同口径。
+  const normForMatch = (text: string): string =>
+    (text || '').replace(/\s+/g, ' ').trim().toLowerCase()
+  const existsIn = (text: string, pool: readonly string[]): boolean => {
+    const needle = normForMatch(text)
+    if (!needle) return false
+    const probe = needle.length > 24 ? needle.slice(0, 24) : needle
+    return pool.some((value) => value.includes(probe) || probe.includes(value))
+  }
+  const theirVisibleNorm =
+    theirVisibleTexts && theirVisibleTexts.length > 0
+      ? theirVisibleTexts.map(normForMatch).filter(Boolean)
+      : []
+  const ourVisibleNorm =
+    ourVisibleTexts && ourVisibleTexts.length > 0
+      ? ourVisibleTexts.map(normForMatch).filter(Boolean)
+      : []
+  const existsInTheirPage = (text: string): boolean => existsIn(text, theirVisibleNorm)
+  const existsInOurPage = (text: string): boolean => existsIn(text, ourVisibleNorm)
 
   /** 配成一对的两个块 → 记指标。 */
   const measure = (our: SideParagraph, their: SideParagraph): void => {
@@ -360,29 +402,36 @@ export function compare(
       continue
     }
     // 我方有、原版 paragraphs 无：先判「原版是否看到了」（覆盖度缺陷），
-    // 再判「真多译」。
+    // 再判「内容在原版可见文本存在」（页面 DOM 不对称），最后才是「真多译」。
+    const extraItem = {
+      key: our.key,
+      translation: our.translationText,
+      source: our.sourceText,
+    }
     if (seenByThem(our.key)) {
-      metrics.coverageGap.push({
-        key: our.key,
-        translation: our.translationText,
-        source: our.sourceText,
-      })
+      metrics.coverageGap.push(extraItem)
+    } else if (existsInTheirPage(our.translationText)) {
+      metrics.pageAsymmetryExtra.push(extraItem)
     } else {
-      metrics.extra.push({
-        key: our.key,
-        translation: our.translationText,
-        source: our.sourceText,
-      })
+      metrics.extra.push(extraItem)
     }
   }
 
+  // 漏译对称判据：漏译段的译文内容是否在我方可见文本里存在。
+  // 存在 ⇒ 我方其实译了这段，只是两侧 DOM 路径错位（页面不对称，F-032），
+  // 归入 `pageAsymmetryMiss` 不计入漏译达标率（CHANGELOG §40）。
   for (const their of theirs) {
     if (used.has(their)) continue
-    metrics.missed.push({
+    const item = {
       key: their.key,
       translation: their.translationText,
       source: their.sourceText,
-    })
+    }
+    if (existsInOurPage(their.translationText)) {
+      metrics.pageAsymmetryMiss.push(item)
+    } else {
+      metrics.missed.push(item)
+    }
   }
 
   // 回声：我方译文等于原文
@@ -412,6 +461,9 @@ export function compare(
 export function rates(metrics: CompareMetrics): CompareRates {
   const pct = (value: number, total: number) => (total > 0 ? value / total : 0)
   return {
+    // 「漏译」只计「真漏译」（原版有、我方也无对应内容）；「页面 DOM 不对称
+    // 导致的路径错位」（pageAsymmetryMiss，我方其实译了只是路径不同）不计入
+    // —— 那是我方译了、两侧 DOM 错位的假漏译（CHANGELOG §40）。
     miss: pct(metrics.missed.length, metrics.theirTotal),
     // 「多译」只计「真多译」（我方有、原版也没看到）；「原版看到但没译」
     // 的覆盖度缺陷（coverageGap）不计入 —— 那是原版视口门禁的缺陷，
