@@ -150,6 +150,15 @@ describe('比对（DESIGN §8.2–§8.4）', () => {
     assert.equal(rates(metrics).placement, 1)
   })
 
+  it('仅 wrapper(FONT) 与标题(H2) 标签差异 → 不算落点差异', () => {
+    // 我方 wrapper 落 DIV>FONT，原版落 DIV>H2>FONT：去 FONT + 去 H 标签后都
+    // 是 DIV，应不算落点差异（CHANGELOG §36）
+    const ours = [side('SECTION>DIV', '词源 编辑', 'Etymology[edit]', 'SECTION>DIV>FONT')]
+    const theirs = [side('SECTION>DIV', '词源', 'Etymology', 'SECTION>DIV>H2>FONT')]
+    const metrics = compare(ours, theirs)
+    assert.equal(metrics.placement.length, 0, 'wrapper/标题标签差异不应算落点')
+  })
+
   it('译文不同 → 措辞差异', () => {
     const metrics = compare([side('DIV>P', '译文A')], [side('DIV>P', '译文B')])
     assert.equal(metrics.wording.length, 1)

@@ -205,10 +205,25 @@ function tailOverlap(a: string, b: string): number {
   return /[:#]/.test(deepest) ? count : 0
 }
 
-/** 标签路径归一化（§8.4：只取标签名序列）。 */
+/**
+ * 标签路径归一化（§8.4：只取标签名序列）。
+ *
+ * 去掉三类「结构不确定性」，只保留「落点的标签骨架」：
+ * 1. class / id / `:nth-child` 索引（如 `DIV:nth-child(3)` → `DIV`）；
+ * 2. 译文 wrapper 标签 `FONT`（`<font class="notranslate…">`，插件自插）；
+ * 3. 标题容器标签 `H1-H6`（标题的文本容器，父子关系不影响落点语义——
+ *    原版在部分浏览器把标题段锚到 H 层、部分锚到 DIV 层，见 CHANGELOG §36）。
+ *
+ * 这样「我方 `SECTION>DIV>FONT>FONT`」与「原版 `SECTION>DIV>H2>FONT>FONT`」
+ * 都归一化成 `SECTION>DIV`，不再误报「落点差异」。
+ */
 export function tagPath(path: string | null): string {
   if (!path) return ''
-  return path.split('>').join('>')
+  return path
+    .split('>')
+    .map((seg) => seg.split(':')[0].trim().toUpperCase())
+    .filter((tag) => tag !== '' && tag !== 'FONT' && !/^H[1-6]$/.test(tag))
+    .join('>')
 }
 
 /** 比对两方的段落集合。 */
