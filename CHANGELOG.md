@@ -954,6 +954,27 @@
   后不在 visible 采集范围），属 F-034 采集稳定性范畴，非路径归一化可解。
   双方 paragraphs 里标题段 anchorPath 其实**完全一致**（`SECTION>DIV`）。
 
+### 36）标题父子匹配落地：Chrome P4 漏译归零，暴露真实落点差异（扫描器切分）
+
+- **Chrome 侧复验**：Chrome 快照达标 13/16，剩余 3 组 ❌ 是 P2-C4（漏译
+  1.9%+多译 1.9%）、P4-C1（漏译 7.6%）、P4-C2（漏译 7.5%）。**漏译全是
+  标题段**（Chrome 原版把标题段采到 `DIV>H2` 层，我方停在 `DIV` 层）——
+  原版的**浏览器差异**（Chrome 深入 H2、Edge 停 DIV）。
+- **落地**（`compare.ts`）：`byHeadingParent` 索引 —— 原版标题段（key 末段
+  H1-H6）额外用「去 H 标签的父 key」建索引，我方 `SECTION>DIV` 能匹配原版
+  `SECTION>DIV>H2`（父子视为同一锚点）。
+- **效果**：Chrome P4-C1/P4-C2 漏译 **7.6%/7.5% → 0%**。但标题父子匹配后，
+  暴露**真实的落点差异**：我方标题 wrapper 落 `DIV` 层（`DIV>FONT`）、原版落
+  `H2` 层（`H2>FONT`），`placement` 从 0 → 7.6%/7.5%。
+- **定性**：漏译（我方没译）已归零，剩余落点差异（译了但 wrapper 落点不同）
+  是**扫描器标题切分差异**（§34 根因：原版标题只切 `mw-headline`、wrapper
+  落 H2 内；我方把 `mw-headline`+`mw-editsection` 合成一段、wrapper 落 DIV
+  内）。落点差异严重性远低于漏译，此改动是净改进。
+- **下一步（深水区，未做）**：修扫描器标题切分（复刻原版「标题只切
+  `mw-headline`、`mw-editsection` 单独成块」），让 wrapper 落点与原版一致。
+  这是 §34 定案根因的实现，需精确走读原版标题切分规则。
+- **门禁**：614/614、verify:config 未登记 0。
+
 ## 未发布（2026-11-09 · 第三十六轮 · 全景能力盘点：UI 之外还有大块遗漏 · 进行中）
 
 > **硬目标仍未达标**（Ralph active·iteration 12，`Task #29` pending，

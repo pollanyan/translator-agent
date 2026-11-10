@@ -275,10 +275,24 @@ export function compare(
   }
 
   const byKey = new Map<string, SideParagraph[]>()
+  // 标题父路径索引：原版标题段 key 末段是 H1-H6 时，额外用「去掉 H 标签的
+  // 父 key」建索引，供「我方停在 DIV、原版深入 H2」的父子匹配（CHANGELOG
+  // §36，Chrome 原版标题段深入 H2、Edge 停 DIV 的浏览器粒度差异）。
+  const byHeadingParent = new Map<string, SideParagraph[]>()
   for (const paragraph of theirs) {
-    const list = byKey.get(paragraph.key) ?? []
+    const key = stripWrapper(paragraph.key)
+    const list = byKey.get(key) ?? []
     list.push(paragraph)
-    byKey.set(paragraph.key, list)
+    byKey.set(key, list)
+    // 末段是 H1-H6 标题标签 → 记父路径（去掉最后一个 `>Hn...` 段）
+    const segs = key.split('>')
+    const last = segs[segs.length - 1] ?? ''
+    if (/^H[1-6](?:$|[:#.])/i.test(last) && segs.length > 1) {
+      const parent = segs.slice(0, -1).join('>')
+      const plist = byHeadingParent.get(parent) ?? []
+      plist.push(paragraph)
+      byHeadingParent.set(parent, plist)
+    }
   }
   // 回退对齐（DESIGN §8.2 第 2 条）：锚点路径对不上时，按
   // 「归一化源文本的哈希 + 同源文本内的出现序号」匹配
@@ -295,7 +309,13 @@ export function compare(
 
   // 主键：anchorPath 精确匹配；未命中则按源文本哈希回退
   for (const our of ours) {
-    let candidates = (byKey.get(our.key) ?? []).filter((item) => !used.has(item))
+    const ourKey = stripWrapper(our.key)
+    let candidates = (byKey.get(ourKey) ?? []).filter((item) => !used.has(item))
+    // 标题父子回退：我方停在 `SECTION>DIV`，原版深入 `SECTION>DIV>H2`（标题
+    // 标签是标题文本容器，父子关系视为同一锚点，不算漏译/多译）。
+    if (candidates.length === 0) {
+      candidates = (byHeadingParent.get(ourKey) ?? []).filter((item) => !used.has(item))
+    }
     if (candidates.length === 0 && our.sourceText) {
       const hash = sourceHash(our.sourceText)
       const pool = (bySource.get(hash) ?? []).filter((item) => !used.has(item))
