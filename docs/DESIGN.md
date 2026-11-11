@@ -1264,9 +1264,11 @@ Responses（`{base}/responses`）、Messages（Anthropic 兼容）。
 | 指标 | 定义 | 计算 |
 |---|---|---|
 | **漏译** (miss) | 对方有译文、我方无译文 | `unmatched` 中「对方有、我方无」的段数 ÷ 对方译文总数 |
+| **页面不对称漏译** (pageAsymmetryMiss) | 对方有、我方无，但该段**译文内容**在我方可见文本里能找到（DOM 路径错位） | 从 `missed` 中**剔除**，不计入漏译达标率 |
 | **回声** (echo) | 我方译文等于原文（未真正翻译） | 归一化后 `translation == source` 的段数 ÷ 我方译文总数 |
 | **多译** (extra) | 我方有译文、对方无译文 | `unmatched` 中「我方有、对方无」的段数 ÷ 我方译文总数 |
-| **覆盖度缺陷** (coverageGap) | 我方有译文、对方 `paragraphs` 无，但对方 `visible` 里**看到了**这个块（视口门禁致未渲染译文） | 从 `extra` 中**剔除**，不计入「多译」达标率（见下方说明） |
+| **覆盖度缺陷** (coverageGap) | 我方有译文、对方 `paragraphs` 无，但对方 `visible` 里**看到了**这个块（视口门禁致未渲染译文） | 从 `extra` 中**剔除**，不计入「多译」达标率 |
+| **页面不对称多译** (pageAsymmetryExtra) | 我方有、对方无，但该段**译文内容**在对方可见文本里能找到（DOM 路径错位） | 从 `extra` 中**剔除**，不计入多译达标率 |
 
 **多译 vs 覆盖度缺陷（2026-11-09 · 第三十八/三十九轮定案）**：原版对尾部
 参考文献「扫描标记了、只渲染首屏 wrapper」（`snapshotDom.markedTotal=848` /
@@ -1277,11 +1279,26 @@ Responses（`{base}/responses`）、Messages（Anthropic 兼容）。
 `coverageGap`，**从多译率分母剔除**。这是修正「多译」语义定义（区分
 「我方过度翻译」vs「原版覆盖度缺陷」），**阈值、归一化、对齐逻辑均不变**
 （不是 F-029 禁止的「改阈值刷数」）。
+
+**漏译/多译 vs 页面不对称（2026-11-10 · 第四十轮定案）**：两侧是独立浏览器
+会话，站点动态插入内容（募捐横幅、A/B 内容）或原版 in-place 改变锚点序号，
+会导致同一内容的 `:nth-child` 序号偏移（如分类列表 `UL:nth-child(1)` vs
+`UL:nth-child(2)`）。这类「我方译了/原版译了、只是 DOM 路径错位」的段，
+用**内容匹配**判据（归一化后 probe 24 字符前缀匹配，与
+`classifyExtraByPageAsymmetry` 同口径）识别为 `pageAsymmetryMiss` /
+`pageAsymmetryExtra`，**从漏译/多译达标率剔除**。这是「页面 DOM 不对称」
+（F-032）导致的假漏译/假多译，非我方质量缺陷。
+
 | **落点差异** (placement) | 同一源段落的译文落在不同祖先 | `anchorPath` 的译文容器路径不同（忽略 §12 的类名后缀） |
 | **措辞差异** (wording) | 同一段落双方译文不同 | 归一化后文本不等，且非上述情况 |
 
-**落点差异的路径归一化**：比对时只取**标签名序列**（去 class / id / 索引），
-如 `["DIV","P","FONT"]`；因为原版与本版的 class 名可能不同（§12）。
+**落点差异的路径归一化（第四十轮定案，实现于 `tagPath()`）**：比对时只取
+**标签名序列**，且去掉三类「结构不确定性」：
+1. class / id / `:nth-child` 索引（如 `DIV:nth-child(3)` → `DIV`）；
+2. 译文 wrapper 标签 `FONT`（`<font class="notranslate…">`，插件自插）；
+3. 标题容器标签 `H1-H6`（标题的文本容器，父子关系不影响落点语义）。
+这样「我方 `SECTION>DIV>FONT`」与「原版 `SECTION>DIV>H2>FONT`」都归一化成
+`SECTION>DIV`，不再误报落点差异。
 
 ### 8.5 阈值
 

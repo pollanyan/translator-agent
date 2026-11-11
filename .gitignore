@@ -3,16 +3,13 @@ dist/
 *.zip
 .DS_Store
 
-# 逆向解包的大体积产物层（不入 git，可复现）
-#   # 对比测试的采集产物（每次实采都会重生成，不入库）
-tests/comparison/results/
-
-recovery/wakaru-unpack/      → tools/reverse/unpack.sh 从原插件安装目录重生成
-#   recovery-v1.33.3/wakaru-unpack/  → 从 translator-agent-backup2/recovery/ 复原
-#   recovery-v1.33.3/webpack-splits/ → 同上
 # 对比测试的采集产物（每次实采都会重生成，不入库）
 tests/comparison/results/
 
+# 逆向解包的大体积产物层（不入 git，可复现）
+#   recovery/wakaru-unpack/               → tools/reverse/unpack.sh 从原插件安装目录重生成
+#   recovery-v1.33.3/wakaru-unpack/       → 从 translator-agent-backup2/recovery/ 复原
+#   recovery-v1.33.3/webpack-splits/      → 同上
 recovery/wakaru-unpack/
 recovery-v1.33.3/wakaru-unpack/
 recovery-v1.33.3/webpack-splits/

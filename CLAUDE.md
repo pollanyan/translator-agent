@@ -8,8 +8,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 目标：复刻 Immersive Translate **v1.34.4** 的**可观察行为、代码逻辑与配置**，但代码是**全新实现**（不搬运原插件的构建产物与源码文本）。
 
-**当前处于实现阶段（第一版）**：`src/`、`scripts/`、`tests/` 已就位，`npm run check` 全绿。
-规格全在 `docs/`；实现严格按 `docs/DESIGN.md` 走，每个行为点回引其中的证据指针。
+**当前处于改造期（第四十轮收尾，SPEC §3.3）**：复刻已完成，翻译质量主线已收敛
+（Chrome 快照对比 16/16、Edge 15/16 达标，唯一未达标 Edge P4-C4 已铁证为原版
+Edge 覆盖度波动 F-034）。`src/`、`scripts/`、`tests/` 已就位，`npm run check` 全绿
+（618/618）。规格全在 `docs/`；实现严格按 `docs/DESIGN.md` 走，每个行为点回引证据指针。
 
 ## 开工前必读
 
@@ -21,7 +23,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 2. **实现依据 = 原插件 v1.34.4 的逆向证据**（`recovery/` + 原插件安装目录）。无证据不实现；代码注释必须标注证据指针。
 3. **`translator-agent-backup2` 不是实现依据**，不得复用其 `src/` 实现代码。
 
-阶段制（SPEC §3.3）：**复刻期零改进**——只允许修可复现的 BUG 且须逐条登记；达到验收阈值后才进入改造期。
+阶段制（SPEC §3.3）：**复刻期零改进** → **改造期**按验收阈值收敛（当前已处改造期）。
+对比矩阵的达标口径（多译/漏译/措辞/落点）见 DESIGN §8.4/§8.5 —— 措辞不判达标、
+coverageGap/pageAsymmetry 从漏译/多译剔除，均为「指标语义修正」而非「降阈值」。
 
 ## 命令
 
@@ -30,8 +34,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | `npm run build` / `npm run watch` | esbuild 打包到 `dist/` | ✅ |
 | `npm run typecheck` | `tsc --noEmit`，DOM 上下文 | ✅ |
 | `npm run typecheck:worker` | Service Worker 上下文类型检查 | ✅ |
-| `npm test` | `node --test "tests/**/*.test.ts"` | ✅ **411 / 411**（2026-11-07，macOS + Node 22.22.2 实测；0 失败 / 0 cancelled）。第十七轮 +25 条（多次采样中位数判据、D-026 请求体空格、D-027 loading）；第十八轮 +10 条（短 CODE 编号、裸 URL、rich 标志接线）；第十九轮 +26 条（配置契约与页面差异分类）；第二十轮 +27 条（`hce` 8、`Tce` 6、站点规则覆盖 3、`mutation-filter` 10）；第二十一轮 +27 条（浮动块样式 10、`Hre` 修复 2、`Ore` 回退 4、`I9` 转义 6、整页口径规则 5）。`npm run check` 已接入 `verify:parity` 接线门禁。e2e 由 `MT_E2E=1` 显式开启，见下一行 |
-| `MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 "tests/e2e/*.test.ts"` | 真浏览器 e2e（macOS；Linux 换成 `xvfb-run -a`） | ✅ **13 / 13**；⚠️ 品牌版 Chrome 156 加载不了未打包扩展（已知限制，见 §环境） |
+| `npm test` | `node --test "tests/**/*.test.ts"` | ✅ **618 / 618**（2026-11-11）。第三十九/四十轮 +72 条（比较器口径修正：coverageGap 分离、措辞不判达标、去 FONT/去 H 标签归一化、标题父子匹配、页面不对称对称判据）。e2e 由 `MT_E2E=1` 显式开启，见下一行 |
+| `MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 "tests/e2e/*.test.ts"` | 真浏览器 e2e（macOS；Linux 换成 `xvfb-run -a`） | ✅ **15 / 15**；⚠️ 品牌版 Chrome 156 加载不了未打包扩展（已知限制，见 §环境） |
 | `npm run test:performance` | DESIGN §9 三项性能门槛 + D-027 loading 回归 | ✅ **4 / 4**（214 ms / 322 ms / 259 ms，报告 `docs/PERFORMANCE-REPORT.md`） |
 | `npm run coverage` | 带覆盖率的单测 | ✅ |
 | `npm run verify:config` | 配置保真度校验（对照原版 config） | ✅ |

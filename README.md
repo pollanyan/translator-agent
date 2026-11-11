@@ -44,8 +44,8 @@ npm i --registry=https://registry.npmmirror.com   # 装依赖（国内镜像）
 | `npm run watch` | 打包 + watch |
 | `npm run typecheck` | `tsc --noEmit`（DOM 上下文） |
 | `npm run typecheck:worker` | `tsc --noEmit`（Service Worker 上下文） |
-| `npm test` | `node --test "tests/**/*.test.ts"`（411 个单测；e2e 默认不跑） |
-| `MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 "tests/e2e/*.test.ts"` | 真浏览器 e2e（macOS；Linux 改用 `xvfb-run -a`，13/13） |
+| `npm test` | `node --test "tests/**/*.test.ts"`（618 个单测；e2e 默认不跑） |
+| `MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 "tests/e2e/*.test.ts"` | 真浏览器 e2e（macOS 15/15；Linux 改用 `xvfb-run -a`） |
 | `npm run test:performance` | DESIGN §9 三项性能门槛 + D-027 loading 回归（4/4），报告 `docs/PERFORMANCE-REPORT.md` |
 | `npm run test:comparison` | 对比采集/报告；`--repeat=N` 多次采样取中位数（F-030） |
 | `node tools/compare-request-bodies.mjs --engine=bing` | 双侧离线请求体逐字符比对（先跑 `capture-original-network.mjs --offline` 两侧） |
@@ -127,12 +127,16 @@ src/
 
 ## 复刻口径
 
-当前处于**复刻期**（SPEC §3.3）：只允许修可复现的 BUG，且须逐条登记。
+处于**改造期**（SPEC §3.3，第十六轮起已切换）：复刻已完成，进入按验收阈值收敛阶段。
+
+翻译质量主线已收敛：Chrome 快照对比 **16/16**、Edge **15/16** 达标（唯一未达标的
+Edge P4-C4 已铁证为原版 Edge 覆盖度波动 F-034，非我方缺陷）。对比矩阵的
+「多译/漏译/措辞/落点」达标口径详见 DESIGN §8.4/§8.5。
 
 差异全部登记在 [`docs/ALIGNMENT-ORIGINAL.md`](docs/ALIGNMENT-ORIGINAL.md)：
-- §2 有意差异（9 条）
-- §2.1 已知外部差异（3 条，原版配置 vs 厂商现状）
-- §3 原插件 BUG 修复（当前为空）
+- §2 有意差异（含「措辞不判达标」「s2 降级链发送语义」等定案项）
+- §2.1 已知外部差异（原版配置 vs 厂商现状）
+- §3 原插件 BUG 修复
 
 版本间差异见 [`docs/DELTA-1.33.3-to-1.34.3.md`](docs/DELTA-1.33.3-to-1.34.3.md) 与 [`docs/DELTA-1.34.3-to-1.34.4.md`](docs/DELTA-1.34.3-to-1.34.4.md)。
 对比测试规范见 [`docs/COMPARISON.md`](docs/COMPARISON.md)。
