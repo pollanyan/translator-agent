@@ -1776,7 +1776,7 @@ rm -rf /tmp/original-plugin-1.34.4/_metadata
 - **仍需人工（只剩这一步）**：在已打开、开发者模式已开的 `chrome://extensions` 页
   点「加载未打包的扩展程序」两次，依次选：
   1. `~/translator-agent-original-plugin`
-  2. `/Users/yanbl/WorkBuddy/Worktrees/translator-agent/main-526856eb/dist`
+  2. `/Users/yanbl/work/translator-agent/dist`
   
   文件选择框里按 **`Cmd+Shift+G`** 可直接粘绝对路径。
   若弹「允许远程调试」气泡点「允许」；加载完用
