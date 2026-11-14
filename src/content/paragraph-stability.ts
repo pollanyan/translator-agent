@@ -36,6 +36,8 @@ export const STABLE_WINDOW_DELTA = 3 // pWe
 export const GROWTH_WINDOW_MS = 1000 // Bde
 export const GROWTH_MIN_SAMPLES = 3 // Lde
 export const DELAY_RETRY_MS = 1100 // w() 里的 N=1100
+/** 原版 `mWe=12`（W:21212）：vO() 三个历史数组的上限，超出后各 shift 一次。 */
+export const STABLE_WINDOW_HISTORY_LIMIT = 12
 
 export interface ParagraphLengthStats {
   contentLength: number
@@ -64,13 +66,43 @@ export function recordParagraphLength(
     }
   }
   const delta = Math.abs(length - previous.contentLength)
+  // 原版 vO()（W:24195-24205）：先 push 三个数组，再按 `mWe=12` 逐个 shift。
+  // 注意是「> 12 时 shift 一次」而不是截断到 12 —— 因为每次只新增一条，
+  // 两者结果相同，但顺序照抄以便与源码互校。
+  const contentLengthHistory = [...previous.contentLengthHistory, delta]
+  const contentLengthValueHistory = [...previous.contentLengthValueHistory, length]
+  const contentLengthHistoryAt = [...previous.contentLengthHistoryAt, now]
+  if (contentLengthHistory.length > STABLE_WINDOW_HISTORY_LIMIT) {
+    contentLengthHistory.shift()
+    contentLengthValueHistory.shift()
+    contentLengthHistoryAt.shift()
+  }
   return {
     contentLength: length,
-    contentLengthHistory: [...previous.contentLengthHistory, delta],
-    contentLengthValueHistory: [...previous.contentLengthValueHistory, length],
-    contentLengthHistoryAt: [...previous.contentLengthHistoryAt, now],
+    contentLengthHistory,
+    contentLengthValueHistory,
+    contentLengthHistoryAt,
     lastChangedAt: now,
     firstParsedAt: previous.firstParsedAt,
+  }
+}
+
+/**
+ * 原版 `vO()` 顺手写进 DOM 节点的 `imtParagraphStats`（W:24186-24191 /
+ * W:24208-24214）：只保留 3 个字段，与 WeakMap `XN` 里的完整记录分开。
+ * `vge()` 的 `h()` 只读这个精简对象，用来判 `repeatTranslateNum`。
+ */
+export interface ParagraphRuntimeStats {
+  contentLength: number
+  contentLengthHistory: number[]
+  lastChangedAt: number
+}
+
+export function toParagraphRuntimeStats(stats: ParagraphLengthStats): ParagraphRuntimeStats {
+  return {
+    contentLength: stats.contentLength,
+    contentLengthHistory: [...stats.contentLengthHistory],
+    lastChangedAt: stats.lastChangedAt,
   }
 }
 
@@ -107,4 +139,22 @@ export function decideParagraphParsing(
     shouldSkip: isStableWindow(stats, enableStableWindow),
     shouldDelay: isGrowing(stats, now),
   }
+}
+
+/**
+ * 原版 `vge().h(E, rule)`（W:25499-25507）：`vge().g()` 里
+ * `if (!h(O, rule)) p(O)` / `f(O)`，即返回 true ⇒ **这个 dirty root 不入队**。
+ *
+ * 判据是「已记录次数达到 repeatTranslateNum」，不是「段落内容是否变化」：
+ * `R >= L` 中 `L` 取 `imtParagraphStats.contentLengthHistory.length`。
+ */
+export function isRepeatTranslateLimited(
+  runtime: ParagraphRuntimeStats | undefined,
+  repeatTranslateNum: number | undefined,
+): boolean {
+  const limit = repeatTranslateNum ?? 0
+  if (limit <= 0) return false
+  const recorded = runtime?.contentLengthHistory?.length ?? 0
+  if (recorded <= 0) return false
+  return limit >= recorded
 }

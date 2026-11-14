@@ -1,6 +1,6 @@
 # 代码保真度接线报告
 
-> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-14T14:21:21.066Z
+> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-14T14:49:43.002Z
 > 纯诊断：列出「有没有真参考原版」的可执行证据，不替代人工判定。
 
 ## A. 原版代码读取、本项目源码完全没出现的字段
@@ -74,7 +74,7 @@
 
 ## B. schema 声明但源码零消费（死配置）
 
-声明 85 个字段，零消费 **36** 个。
+声明 85 个字段，零消费 **35** 个。
 
 | 字段 |
 |---|
@@ -106,7 +106,6 @@
 | `maxAgeDay` |
 | `pageLangDetectWeight` |
 | `preWhitespaceDetectedTags` |
-| `repeatTranslateNum` |
 | `sameLangTranslationTheme` |
 | `shadowRootSelectors` |
 | `skipEditableCheck` |
@@ -117,7 +116,7 @@
 
 ## C. 导出函数定义了但其它源码零调用（实现了没接线）
 
-导出函数 185 个；生产零调用 **2** 个，仅测试引用 **20** 个。
+导出函数 187 个；生产零调用 **2** 个，仅测试引用 **22** 个。
 
 | 函数 | 定义文件 |
 |---|---|
@@ -135,6 +134,7 @@
 | `hostnameOf` | `src/shared/url.ts` | 12 |
 | `isInjectableUrl` | `src/shared/url.ts` | 16 |
 | `isRefusalResponse` | `src/background/services/registry.ts` | 7 |
+| `isRepeatTranslateLimited` | `src/content/paragraph-stability.ts` | 9 |
 | `isSameLang` | `src/shared/lang.ts` | 9 |
 | `isSameOrigin` | `src/shared/url.ts` | 11 |
 | `joinBySeparator` | `src/shared/text.ts` | 6 |
@@ -148,6 +148,7 @@
 | `resolveLang` | `src/shared/lang.ts` | 16 |
 | `shouldTranslate` | `src/shared/text.ts` | 6 |
 | `splitBySeparator` | `src/shared/text.ts` | 7 |
+| `toParagraphRuntimeStats` | `src/content/paragraph-stability.ts` | 3 |
 
 ## D. CONSUMED_RULE_FIELDS
 

@@ -14,10 +14,13 @@ import {
   GROWTH_MIN_SAMPLES,
   GROWTH_WINDOW_MS,
   isGrowing,
+  isRepeatTranslateLimited,
   isStableWindow,
   recordParagraphLength,
   STABLE_WINDOW_DELTA,
+  STABLE_WINDOW_HISTORY_LIMIT,
   STABLE_WINDOW_SAMPLES,
+  toParagraphRuntimeStats,
   type ParagraphLengthStats,
 } from '../../src/content/paragraph-stability.ts'
 
@@ -128,6 +131,79 @@ describe('isGrowing（原版 yQe）', () => {
 
   it('样本总数不足 3 ⇒ 不 delay', () => {
     assert.equal(isGrowing(statsOf([10, 12], 0, 100), 100), false)
+  })
+})
+
+describe('vO() 的 mWe=12 历史上限（W:24195-24205）', () => {
+  it('常量取自原版顶层 mWe=12', () => {
+    assert.equal(STABLE_WINDOW_HISTORY_LIMIT, 12)
+  })
+
+  it('恰好 12 次记录不截断', () => {
+    const stats = statsOf(Array.from({ length: 12 }, (_, i) => i))
+    assert.equal(stats.contentLengthHistory.length, 12)
+    assert.equal(stats.contentLengthValueHistory.length, 12)
+    assert.equal(stats.contentLengthHistoryAt.length, 12)
+    assert.equal(stats.contentLengthValueHistory[0], 0)
+  })
+
+  it('第 13 次记录后三个数组各 shift 一次，丢最早的样本', () => {
+    const stats = statsOf(Array.from({ length: 13 }, (_, i) => i))
+    assert.equal(stats.contentLengthHistory.length, 12)
+    assert.equal(stats.contentLengthValueHistory.length, 12)
+    assert.equal(stats.contentLengthHistoryAt.length, 12)
+    assert.equal(stats.contentLengthValueHistory[0], 1, '首值 0 已被丢弃')
+    assert.equal(stats.contentLengthValueHistory[11], 12)
+    assert.equal(stats.contentLengthHistoryAt[0], 100)
+    assert.equal(stats.contentLengthHistoryAt[11], 1200)
+    assert.equal(stats.contentLength, 12)
+  })
+
+  it('连续 30 次记录仍保持 12 条且对齐', () => {
+    const stats = statsOf(Array.from({ length: 30 }, (_, i) => i))
+    assert.equal(stats.contentLengthHistory.length, 12)
+    assert.equal(stats.contentLengthValueHistory[0], 18)
+    assert.equal(stats.contentLengthValueHistory[11], 29)
+    assert.equal(stats.contentLengthHistoryAt[11], 2900)
+  })
+})
+
+describe('vO() 写进节点的 imtParagraphStats（W:24186-24191 / W:24208-24214）', () => {
+  it('只含 3 个字段，且 history 是副本', () => {
+    const stats = statsOf([10, 13, 13])
+    const runtime = toParagraphRuntimeStats(stats)
+    assert.deepEqual(Object.keys(runtime).sort(), [
+      'contentLength',
+      'contentLengthHistory',
+      'lastChangedAt',
+    ])
+    assert.equal(runtime.contentLength, 13)
+    assert.deepEqual(runtime.contentLengthHistory, [1, 3, 0])
+    runtime.contentLengthHistory.push(99)
+    assert.equal(stats.contentLengthHistory.length, 3, '不应回写完整 stats')
+  })
+})
+
+describe('isRepeatTranslateLimited（原版 vge().h()，W:25499-25507）', () => {
+  const runtime = toParagraphRuntimeStats(statsOf([10, 13, 13]))
+
+  it('repeatTranslateNum <= 0 或缺失 ⇒ 不限制', () => {
+    assert.equal(isRepeatTranslateLimited(runtime, 0), false)
+    assert.equal(isRepeatTranslateLimited(runtime, undefined), false)
+    assert.equal(isRepeatTranslateLimited(runtime, -1), false)
+  })
+
+  it('节点还没有 imtParagraphStats ⇒ 不限制', () => {
+    assert.equal(isRepeatTranslateLimited(undefined, 5), false)
+  })
+
+  it('R >= 已记录次数 ⇒ 该 root 不再入队', () => {
+    assert.equal(isRepeatTranslateLimited(runtime, 3), true)
+    assert.equal(isRepeatTranslateLimited(runtime, 99), true)
+  })
+
+  it('R < 已记录次数 ⇒ 仍入队', () => {
+    assert.equal(isRepeatTranslateLimited(runtime, 2), false)
   })
 })
 

@@ -1,0 +1,160 @@
+# 动态重扫队列 `vge()` 复刻方案（动手前核对件）
+
+> 创建：2026-11-14 · 状态：**阶段 0 已完成，阶段 1 起待开工**
+> 回滚基线：`3298632`（0.0.8 全量 UI/菜单收口，接线前干净基线）
+> 规格依据：`docs/delivery/SPEC.md` §3.1（要实现）/ §3.2（明确不实现）/ §3.3（复刻期）
+> 源码唯一依据：`recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js`（下文简写 `W:行号`）
+
+本文件是用户要求的「**依据 + 复刻清单 + 取舍**」核对件。凡改动翻译行为，
+先按此清单逐项对照原版源码，测试只用于验证复刻是否正确，**不用于反推设计**。
+
+---
+
+## 1. 为什么不能「接个开关」就算完
+
+`paragraphStableWindow` 在本项目里是最后一个仍影响翻译行为的缺口。
+`src/content/paragraph-stability.ts` 已逐字复刻判定内核（`vO/rge/hQe/yQe`），
+但**没有接线**，原因不是「忘了接」，而是原版的判定发生在一条完全不同的
+动态重扫流水线里：
+
+| | 原版 v1.34.4 | 本项目 0.0.8 |
+| --- | --- | --- |
+| mutation 入口 | `vge().g()` 把每条 record 折算成 **dirty root**（`W:25426-25478`） | `setupDynamicRescan()` 只看「这批里有没有外部变化」（`src/content/index.ts:891-923`） |
+| 调度 | 8 个队列状态 + **50ms tick** `A()/w()`（`W:25403-25425`、`W:25708-25817`） | 单个 `setTimeout` 去抖（`mutationChangeDelay ?? 10`） |
+| 执行体 | `x()` → `Y9(e, E, {shouldParseParagraph}, "dynamic")`，**以 dirty root 为范围逐段落解析**（`W:25562-25606`） | `rescanDynamicContent()` → `scanParagraphs(resolveScanRoot(...))`，**全页重扫 + 源文本去重**（`src/content/index.ts:772-804`） |
+| 稳定判定位置 | 出队后、段落解析前，作用于 `N.commonAncestorContainer`（`W:25576-25577`，全文唯一读取点） | 无对应位置 |
+
+⚠️ **更正一条旧结论**：`paragraphStableWindow === false` 时**队列照常运行**，
+只是 `hQe()` 被短路、`shouldSkip` 恒 false（`W:24216-24223`）。它关掉的是
+「跳过判定」，不是队列。`enableObserver === false` 时 `C9()` 只做清理，
+**没有任何退化动态重扫路径**（`W:24980-24985`）。
+
+---
+
+## 2. 逐项复刻清单（每项有源码出处）
+
+### 2.1 队列状态（`W:25403-25425`）
+
+| # | 原版变量 | 语义 | 清理动作 |
+| --- | --- | --- | --- |
+| 1 | `r` | dirty-root Set（普通新节点） | `cancel()` 清空 |
+| 2 | `i` | 段落 dirty-root Set（`[data-imt-p="1"]`） | 同上 |
+| 3 | `o` | in-flight Set（正在 `x()` 处理的 root） | 同上 |
+| 4 | `a` | 冲突暂存 Map（父 root → 被吞掉的子 root Set） | 同上 |
+| 5 | `s` | 50ms timer 句柄 | `clearTimeout` 并置 null |
+| 6 | `l` | 批处理进行中标志（`w()` 里 `if(l) A()`） | 不单独清 |
+| 7 | `u` | 取消标志 | `shouldContinue()` = `!u && !dynamicObserverWorkCancelled` |
+| 8 | `shouldContinue` / `cancelDynamicObserverWork` | 生命周期 | 清 4 集合 + timer |
+
+### 2.2 子函数（`W:25426-25817`）
+
+| # | 原版 | 行号 | 职责 | 本项目现状 |
+| --- | --- | --- | --- | --- |
+| 1 | `g()` | 25426-25478 | MutationObserver 回调；`XQe` 过滤 → `closest('[data-imt-p="1"]')` 分 `L` / `m()` 分 `N` → `vO` → `h` → `p/f` → `A()` | 待复刻；`XQe` 已有 `mutation-filter.ts`，`Tge` 已有 `checkUrlChange()` |
+| 2 | `m()` | 25479-25494 | 从 target 向上找首个 `al()` 命中的元素，遇 ShadowRoot 走 host | 待复刻；`createBlockJudge()` 可作 `al()` 等价 |
+| 3 | `p()` / `f()` | 25495-25500 | 分别入 `r` / `i` | 待复刻 |
+| 4 | `h()` | 25499-25507 | `repeatTranslateNum >= 已记录次数` ⇒ **不入队** | ✅ 阶段 0 已复刻 `isRepeatTranslateLimited()` |
+| 5 | `b()` / `y()` | 25508-25521 | 找 in-flight 祖先 / 冲突暂存 | 待复刻 |
+| 6 | `v()` | 25522-25549 | 逐个 root：命中 in-flight 则暂存或回队；否则 `o.add` → `await x()` → finally 释放并回放 `a` | 待复刻 |
+| 7 | `x()` | 25550-25606 | 清 mark → `Y9(...,"dynamic")` → `shouldParseParagraph` 里 `rge/ige/Z9/xO/Vp` → `R>0` 时 `dn(100)` | 待复刻（**核心接线点**） |
+| 8 | `S()` | 25607-25662 | 把 `r` 里的 root 按子树分解为 `reusedRoots`（回 `i`）与 `pendingRoots`（回 `r`），深度上限 200 | 待复刻 |
+| 9 | `C()` | 25663-25694 | 合并去重：祖先/后代互相吞并，`clearToParentMark`，从集合删除被吞者 | 待复刻 |
+| 10 | `w()` | 25695-25809 | tick 主体：`Vp` 1100ms 重试 → `S()` 分解 → `i` 过滤（`isConnected`/`ece`/body 特例）→ 合并 `C()` → `await v(U)` → 有积压再 `A()` | 待复刻 |
+| 11 | `A()` | 25810-25817 | 幂等 `setTimeout(w, 50)`（`if(!s)`） | 待复刻 |
+| 12 | `cancel()` | 25413-25423 | 见 2.1 | 待复刻 |
+
+### 2.3 外部依赖映射（阶段 0 已逐个走读取证，每项有出处）
+
+| 原版 | 定义坐标 | 原文语义 | 本项目等价 / 状态 |
+| --- | --- | --- | --- |
+| `Y9(e,E,opts,"dynamic")` | `W:21690-21729` | `traverseContent({container:E, onParagraph})`；`shouldContinue` 在 21691/21700/21705/21716/21721/21712 消费；`shouldParseParagraph` **仅** W:21707 读 `.shouldParse`；`onParsed` W:21708 传 null / W:21711 传段落；第 4 参 `"dynamic"` → `performancePhase="dynamic_traverse"`（W:21703）+ 传给 `bO` 参与 `parseImmediateTypes`（W:23203） | 待复刻；对应 `scanParagraphs()` + `round()`，但需加逐段落回调 |
+| `$n` | `W:16594-16678` | 对象含 `_marked_key/isMarked/clearMark/_clearSingle/clearToParentMark/mark/isSkipMarkEle/hasMark`；`hasMark`=`VL(e,key)`；`clearMark(e,t)` 在 `t=true` 时收集 `[data-imt-p="1"]` 后代并逐个 `_clearSingle`；`clearToParentMark(e,t)` 从 e 向上到 t 逐个 `clearMark` | 待复刻；⚠️ **`hasToParentMark` 不存在**（全库检索确认），勿凭名字自造 |
+| `ige(N,"stable-window")` | `W:24273-24277` | `e.setAttribute("data-imt-dynamic-skip", t)` | 待复刻；属性名固定 |
+| `Z9(N,e)` | `W:24252-24272` | 清 5 类：`.${Rt}` 译文节点 `Fc`+`remove`、`e.paragraphs` 的 id 集合交 `xWe`、`Mn.finishQueued(...,"cancelled")`、术语 `controller.clearParagraph`、`loadingElement/targetNodes` | 待复刻 |
+| `xO(N)` | `W:24278-24282` | `e.removeAttribute("data-imt-dynamic-skip")` | 待复刻 |
+| `c2(B)` | `W:25839-25870` | 对 `e` 内所有 `[data-imt-p]` 及自身：有 `paragraphs` 则删译文节点、`state==="translation"` 走 `c1(...,"original")`、清 `paragraphs`、删 `data-imt-p`；末尾 `$n.clearMark(e,true)` + 删 `data-imt_insert_failed_reason` | 待复刻；出队前必调（W:25783） |
+| `CO` / `SO` | `W:24732-24733` | `SO=new Set`、`let CO=0`；`x()` W:25567-25569 `CO++`/`SO.add(E)`/`k=CO`，`k` 写成 `imtExpectedVersion`（W:25586）；`$Qe()` W:25829-25838 清 `SO` 与 `CO=0`，唯一调用 W:25090 | 待复刻 |
+| `Rt` | `content_main/Se.js:98,297`（W:37 导入、W:718-720 getter） | 运行时值 **`immersive-translate-target-wrapper`**；`S()` W:25630 `F.querySelector('.'+Rt)` 判「该已译段落容器内是否已有译文包装」 | 本项目译文包装 class 需核对后映射 |
+| `X9(node)` | `W:25871-25904` | 自身或向上最多 20 层祖先命中 `immersive` / `formatHtml` / `classList.contains(Rt)` ⇒ true；`documentElement` 止步；ShadowRoot 走 host | 待复刻 |
+| `ece(B, selectors)` | `W:16056-16064` | `t.some(n => e.matches(n) \|\| e.querySelector(n) !== null)`，异常返回 false，默认 `[]` | ✅ `isMutationRootExcludedByContains()` |
+| `Vp` Map | `W:21213`（定义） | key = DOM 元素、value = `Date.now()`；写 W:25588（`x()`），读/删 W:25727-25743（仅 `w()`）；`Vp.size` W:25747/25806 | 待复刻；⚠️ **`cancel()` 不清 `Vp`**（W:25414-25424 只清 `r/i/o/a`），照抄勿补 |
+| `Si/Qr/Et/Tge/XQe/al/vO/rge/hQe/yQe/h/dn/l5` | 见各处 | — | `XQe`→`mutation-filter.ts`、`Tge`→`checkUrlChange()`、`vO/rge/hQe/yQe/h`→`paragraph-stability.ts`；`Et/l5` 为埋点可空实现 |
+
+**两条易抄错语义（取证确认）**：
+
+1. `Y9()` **不读 `shouldDelay`、不写 `Vp`**（函数体 W:21690-21729 内无这两个标识符）；
+   `{shouldParse:false, shouldDelay:true}` 只被 `x()` 用来触发自己的
+   `xO(N), Vp.set(N, Date.now())`（W:25588），重试由 `w()` 在 1100ms 后
+   `f(P)` 重新入 `i` 队列（W:25740-25743）。
+2. `commonAncestorContainer` 来自 `traverseContent` 的段落对象
+   （`VGe()` W:17565-17576 返回字段），初值是 `Y9` 的 `container`（W:17190），
+   在 BR 特例下由 `vce()` 重算（W:17491）；**不是** `scanParagraphs()` 的
+   `paragraph.container`（后者是最近块祖先，见 F-033）。
+
+### 2.4 常量（`W:21212-21221`）
+
+`mWe=12`（历史上限）、`Dde=3`/`pWe=3`（`hQe`）、`Bde=1000`/`Lde=3`（`yQe`）、
+`1100`（`Vp` 重试，`W:25725/25740`）、`50`（tick）、`100`（解析后 `dn`）、
+`200`（`S()` 深度上限）。
+
+---
+
+## 3. 取舍（三条禁止项）
+
+1. **禁止**把 `decideParagraphParsing()` 直接套在现有全页扫描容器上：
+   原版统计对象是 dirty root、判定对象是段落 `commonAncestorContainer`；
+   套在全页容器上，「稳定不变的整页」会在若干次重扫后被误判为应跳过，
+   **覆盖度反降**（`src/content/paragraph-stability.ts:21-29` 已写明）。
+2. **禁止**把去抖换成 50ms tick 却仍调用全页 `rescanDynamicContent()`：
+   那是「自己设计 + 贴原版元素」的混合体，且改变重扫频率会推高多译率。
+3. **禁止**改归一化 / 比较器 / 阈值去刷快照矩阵达标（F-029）。
+
+**因此接线 = 用整条 `vge` 批处理队列替换现有简化重扫**，会动到首轮扫描
+与增量翻译的时序，存在 32/32 快照回归风险。这是本方案必须单列、
+必须逐阶段验证的原因。
+
+---
+
+## 4. 实施阶段
+
+| 阶段 | 内容 | 状态 |
+| --- | --- | --- |
+| 0 | 干净基线 `3298632`；`vge()` 全文走读 + §2.3 的 10 个外部依赖逐个取证；内核逐字补齐 `mWe=12` / `imtParagraphStats` / `h()` + 9 个对照单测；本方案落盘 | ✅ 已完成 |
+| 1 | 复刻 8 状态 + 12 子函数为**可注入模块**，外部依赖按原版名注入；新增队列行为单测（tick 幂等、冲突暂存、`Vp` 1100ms、`C` 去重、`S` 分解） | 待开工 |
+| 2 | 给 `scanParagraphs()` 增加 `shouldParseParagraph` 回调（按 `commonAncestorContainer` 判定），形成 `Y9` 等价执行体 | 待开工 |
+| 3 | `setupDynamicRescan()` 的 observer 回调换成队列 `g()` 的 record→root，接线 `paragraphStableWindow` | 待开工 |
+| 4 | 全量验证 + 32/32 快照比对 + 新增动态页差分场景 | 待开工 |
+
+---
+
+## 5. 验收口径（分母是原版逐项对照表，不是「门禁全绿」）
+
+- 第 2 节 8 状态 / 12 子函数 / 外部依赖 / 常量**逐项有出处**，未复刻项如实登记，
+  不得用「已结案」粉饰。
+- `npm run check` 全绿（阶段 0 基线 1298 单测，新增单测后只增不减）、
+  `npm run verify:snapshot` 16 组全可比且 `COMPARISON-REPORT-SNAPSHOT.md`
+  **32/32 ✅ 不回归**、`npm run test:e2e` 23/23、`npm run test:ui`
+  options 16/16 + popup 12/12、`npm run build` 全绿。
+- 新增动态页差分：① 3 秒后插入 `<p>` 仍被翻译；② 流式追加文本不误译中间态；
+  ③ 稳定段落不被重复翻译；④ `paragraphStableWindow=false` 只关闭跳过判定。
+- 任一快照回归 ⇒ **回滚到 `3298632`**，在 `ALIGNMENT-ORIGINAL.md` 如实登记，
+  不通过改阈值 / 比较器消除差异。
+
+---
+
+## 6. 阶段 0 已落地的具体改动
+
+- `git commit 3298632`：0.0.8 的 40+ 个 UI / 菜单 / i18n / 文档改动全部入库，
+  工作区干净，接线前有可回滚基线。
+- `src/content/paragraph-stability.ts`：补 `STABLE_WINDOW_HISTORY_LIMIT=12`（`mWe`）、
+  `vO()` 三数组 `shift()` 截断、`ParagraphRuntimeStats` + `toParagraphRuntimeStats()`、
+  `isRepeatTranslateLimited()`（`vge().h()`）。
+- `tests/content/paragraph-stability.test.ts`：新增 9 个对照单测，
+  该文件 **26/26 通过**；全量 `npm run check` **1307/1307**、
+  `npm run typecheck` 通过；`verify:parity` 的 schema 零消费字段 36 → **35**。
+- §2.3 十个外部依赖完成纯取证（`Y9` `W:21690-21729`、`$n` `W:16594-16678`、
+  `ige/Z9/xO` `W:24252-24282`、`c2` `W:25839-25870`、`CO/SO` `W:24732-24733`、
+  `Rt` `Se.js:297`、`X9` `W:25871-25904`、`ece` `W:16056-16064`、`Vp` `W:21213`），
+  其中三条易抄错语义已标注（Y9 不读 shouldDelay / `$n` 无 hasToParentMark /
+  cancel 不清 Vp）。
+- 本方案与 `docs/process/HANDOFF.md` 顶部指针同步。
