@@ -376,25 +376,13 @@
     "message": "translator-agent · Fields aligned with original v1.34.4, all stored locally",
     "description": "translator-agent · 配置按原插件 v1.34.4 字段对齐，全部保存在本机"
   },
-  "ui_7d65e43d": {
-    "message": "Prompts, Rate Limits & Batching",
-    "description": "提示词、限流与批处理"
-  },
   "ui_7dc23478": {
     "message": "Bilingual",
     "description": "双语对照"
   },
-  "ui_804f3593": {
-    "message": "General AI Translation Settings",
-    "description": "AI 翻译通用设置"
-  },
   "ui_83e68c46": {
     "message": "Provider ID must start with a lowercase letter.",
     "description": "Provider ID 必须以小写字母开头。"
-  },
-  "ui_857329ea": {
-    "message": "Open Settings",
-    "description": "打开设置"
   },
   "ui_86471f54": {
     "message": "Third-party Model Providers",
@@ -452,10 +440,6 @@
     "message": "This page cannot be translated",
     "description": "当前页面不可翻译"
   },
-  "ui_974e74a6": {
-    "message": "Save AI Settings",
-    "description": "保存 AI 设置"
-  },
   "ui_986874ac": {
     "message": "Model ID (required)",
     "description": "模型 ID（必填）"
@@ -499,10 +483,6 @@
   "ui_a144b06f": {
     "message": "Switch Mode",
     "description": "切换模式"
-  },
-  "ui_a191935b": {
-    "message": "Restore Defaults",
-    "description": "恢复默认"
   },
   "ui_a5cb641e": {
     "message": "After original",
@@ -560,10 +540,6 @@
     "message": "Max paragraphs per batch",
     "description": "每批最大段落数"
   },
-  "ui_b952207c": {
-    "message": "Shortcuts behave the same as the buttons",
-    "description": "快捷键与按钮动作等价"
-  },
   "ui_bb2f0265": {
     "message": "Custom API Model Catalog",
     "description": "自定义 API 模型清单"
@@ -591,10 +567,6 @@
   "ui_c379af4e": {
     "message": "Third-party Provider Model Catalog",
     "description": "第三方提供商模型清单"
-  },
-  "ui_c8a4c4b9": {
-    "message": "Translation Settings",
-    "description": "翻译设置"
   },
   "ui_c9b78b5c": {
     "message": "None (default)",
@@ -687,10 +659,6 @@
   "ui_eb1bafa0": {
     "message": "Class names from src/styles/inject.css",
     "description": "类名取自 src/styles/inject.css"
-  },
-  "ui_ed0eea8f": {
-    "message": "Mode",
-    "description": "模式"
   },
   "ui_ed3e914b": {
     "message": "Translation Only",
@@ -824,14 +792,6 @@
     "message": "Current default",
     "description": "当前默认"
   },
-  "ui_dc7cd22f": {
-    "message": "Configured",
-    "description": "已配置"
-  },
-  "ui_63595e95": {
-    "message": "Not configured",
-    "description": "未配置"
-  },
   "ui_536a009a": {
     "message": "Set as default",
     "description": "设为默认"
@@ -844,21 +804,9 @@
     "message": "Translation Services",
     "description": "翻译服务列表"
   },
-  "ui_62e951a6": {
-    "message": "Status",
-    "description": "状态"
-  },
   "ui_ef5076b6": {
     "message": "No translation service configured yet",
     "description": "尚未配置翻译服务"
-  },
-  "ui_506259a5": {
-    "message": "Translation service settings",
-    "description": "翻译服务设置"
-  },
-  "ui_d0fa92a5": {
-    "message": "Only applies when an AI translation service is used",
-    "description": "仅在使用 AI 翻译服务时生效"
   },
   "ui_e767c73a": {
     "message": "Free services",
@@ -876,6 +824,70 @@
     "message": "Translation service configuration",
     "description": "翻译服务配置方式"
   },
+  "ui_f6ff0af1": {
+    "message": "Never translate this site",
+    "description": "从不翻译本站"
+  },
+  "ui_844adab9": {
+    "message": "Cannot determine the current page URL",
+    "description": "无法获取当前页面网址"
+  },
+  "ui_ca7e4519": {
+    "message": "Source language",
+    "description": "原文语言"
+  },
+  "ui_fd114692": {
+    "message": "When enabled, AI automatically associates context during translation, understanding the current context for better quality.",
+    "description": "开启后，翻译时 AI 会自动关联上下文，深度理解当前语境，翻译质量更优。"
+  },
+  "ui_92b98c54": {
+    "message": "Translation features",
+    "description": "翻译功能"
+  },
+  "ui_bae47314": {
+    "message": "Document translation",
+    "description": "文档翻译"
+  },
+  "ui_a5c92ef5": {
+    "message": "Text translation",
+    "description": "文本翻译"
+  },
+  "ui_33e9becc": {
+    "message": "Mouse hover",
+    "description": "鼠标悬停"
+  },
+  "ui_2d1828de": {
+    "message": "Selection translation",
+    "description": "划词翻译"
+  },
+  "ui_7debf9cb": {
+    "message": "Settings",
+    "description": "设置"
+  },
+  "ui_2dd28152": {
+    "message": "More features",
+    "description": "更多功能"
+  },
+  "ui_9bacea61": {
+    "message": "Force translate all content",
+    "description": "强制翻译所有内容"
+  },
+  "ui_c17907cf": {
+    "message": "Translate side navigation directly",
+    "description": "直接翻译网页侧边导航"
+  },
+  "ui_15ff689f": {
+    "message": "Translation cache",
+    "description": "翻译缓存"
+  },
+  "ui_58b22e0f": {
+    "message": "Temporary translation editing",
+    "description": "临时译文编辑"
+  },
+  "ui_40acfe5f": {
+    "message": "Translate to page bottom immediately",
+    "description": "立即翻译到页面底部"
+  },
   "ui_843ea59f": {
     "message": "This site",
     "description": "本站翻译"
@@ -888,12 +900,40 @@
     "message": "Always translate this site",
     "description": "始终翻译本站"
   },
-  "ui_f6ff0af1": {
-    "message": "Never translate this site",
-    "description": "从不翻译本站"
+  "ui_63edee2b": {
+    "message": "+ Add model provider",
+    "description": "+ 添加模型提供商"
   },
-  "ui_844adab9": {
-    "message": "Cannot determine the current page URL",
-    "description": "无法获取当前页面网址"
+  "ui_804f3593": {
+    "message": "AI translation settings",
+    "description": "AI 翻译通用设置"
+  },
+  "ui_a191935b": {
+    "message": "Restore defaults",
+    "description": "恢复默认"
+  },
+  "ui_c018e24b": {
+    "message": "Please select a service first",
+    "description": "请先选择服务"
+  },
+  "ui_a7be26c6": {
+    "message": "Document translation is under development",
+    "description": "文档翻译功能开发中"
+  },
+  "ui_e70a0ef0": {
+    "message": "Selection and mouse-hover translation are under development",
+    "description": "划词翻译与鼠标悬停翻译功能开发中"
+  },
+  "ui_23141370": {
+    "message": "Translate",
+    "description": "翻译"
+  },
+  "ui_ed0eea8f": {
+    "message": "Translation preference",
+    "description": "译文偏好"
+  },
+  "ui_506259a5": {
+    "message": "Translation service settings",
+    "description": "翻译服务设置"
   }
 }

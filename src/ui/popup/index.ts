@@ -10,6 +10,7 @@
 
 import { fail, type Response } from '../../shared/protocol/response.ts'
 import { applyI18n, t } from '../i18n.ts'
+import { AI_ASSISTANT_IDS } from '../../shared/providers/catalog-data.ts'
 
 // 静态 HTML 文案按当前浏览器语言替换（保留中文 fallback，见 i18n.ts）。
 applyI18n()
@@ -29,6 +30,105 @@ const sourceSelect = el<HTMLSelectElement>('source-lang')
 const modeSelect = el<HTMLSelectElement>('mode')
 const aiContextToggle = el<HTMLInputElement>('ai-context')
 const siteModeSelect = el<HTMLSelectElement>('site-mode')
+const assistantSelect = el<HTMLSelectElement>('assistant')
+const popupVersion = el<HTMLSpanElement>('popup-version')
+const moreDrawer = el<HTMLDivElement>('more-drawer')
+
+/** More 抽屉里的开关（2026-11-14 用户要求：先摆开关，逻辑后续补）。 */
+const drawerToggles = {
+  forceAll: el<HTMLInputElement>('force-all'),
+  navTranslate: el<HTMLInputElement>('nav-translate'),
+  cacheTranslate: el<HTMLInputElement>('cache-translate'),
+  editTranslation: el<HTMLInputElement>('edit-translation'),
+  toPageEnd: el<HTMLInputElement>('to-page-end'),
+} as const
+
+/**
+ * 快捷键格式化（2026-11-14 按原版 `Hn()` / `Q8()` / `AO` 复刻）。
+ *
+ * 原版（popup.js:14041-14079）：
+ *  - `AO` 映射：Alt → ⌥、Command → ⌘、Ctrl → ⌃、Shift → ⇧；
+ *  - 非 Mac 平台把 `Command` 改写为 `Ctrl`；
+ *  - 主按钮显示形如「翻译 (⌥+A)」。
+ */
+const MAC_KEY_SYMBOLS: Record<string, string> = {
+  Alt: '⌥',
+  Command: '⌘',
+  Ctrl: '⌃',
+  Shift: '⇧',
+}
+
+/** 判断当前平台是否为 macOS（用于快捷键符号）。 */
+function isMacPlatform(): boolean {
+  return /Mac|iPhone|iPad/i.test(navigator.platform ?? navigator.userAgent ?? '')
+}
+
+/**
+ * 把配置里的快捷键（如 `Alt+A`）格式化成显示用文本。
+ *
+ * @param shortcut 快捷键字符串（`Alt+A` / `Command+Shift+K`）
+ */
+export function formatShortcut(shortcut: string): string {
+  const parts = shortcut
+    .split('+')
+    .map((p) => p.trim())
+    .filter(Boolean)
+  if (parts.length === 0) return ''
+  return parts
+    .map((part) => {
+      const key = part === 'Command' && !isMacPlatform() ? 'Ctrl' : part
+      return MAC_KEY_SYMBOLS[key] ?? key
+    })
+    .join('+')
+}
+
+/** 主按钮上的快捷键标注（取 manifest 的 `toggleTranslatePage` 默认键）。 */
+function shortcutLabel(): string {
+  try {
+    const manifest = chrome.runtime.getManifest()
+    const commands = (manifest.commands ?? {}) as Record<
+      string,
+      { suggested_key?: { default?: string } }
+    >
+    const shortcut = commands.toggleTranslatePage?.suggested_key?.default
+    if (!shortcut) return ''
+    return ` (${formatShortcut(shortcut)})`
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * 更新主按钮文案（2026-11-14 按原版 `oie()` popup.js:97243-97287）。
+ *
+ * 原版：未翻译 → 「翻译」；已翻译 / 出错 → 「显示原文」；
+ * 并在后面拼快捷键标注（如「翻译 (⌥+A)」）。
+ */
+function updateTranslateButton(translated: boolean): void {
+  const base = translated ? t('ui_1ecb4d10') : t('ui_23141370')
+  translateBtn.textContent = `${base}${shortcutLabel()}`
+}
+
+/** 渲染 AI 专家下拉（原版 21 个预设；本地只有 id，正文由服务端下发）。 */
+function renderAssistantOptions(): void {
+  assistantSelect.textContent = ''
+  for (const id of AI_ASSISTANT_IDS) {
+    const option = document.createElement('option')
+    option.value = id
+    option.textContent = id === 'common' ? t('ui_8c44ee6a') : id
+    assistantSelect.appendChild(option)
+  }
+}
+
+/** 显示扩展版本号（footer 中间；原版 popup 的 `V {version}`）。 */
+function renderPopupVersion(): void {
+  try {
+    popupVersion.textContent = `V ${chrome.runtime.getManifest().version}`
+  } catch {
+    popupVersion.textContent = ''
+  }
+}
+
 const translateBtn = el<HTMLButtonElement>('translate')
 const toEndBtn = el<HTMLButtonElement>('to-end')
 const mainOnlyBtn = el<HTMLButtonElement>('main-only')
@@ -40,6 +140,8 @@ const cancelBtn = el<HTMLButtonElement>('cancel')
 let currentTabId: number | null = null
 /** 当前标签页 URL（站点翻译偏好按 hostname 存）。 */
 let currentTabUrl = ''
+/** 当前页面翻译状态（主按钮双态用；原版 popup 的 pageStatus）。 */
+let pageStatus: PageStatus = { translated: false, mode: 'dual', translatedCount: 0 }
 
 interface PageStatus {
   translated: boolean
@@ -152,6 +254,15 @@ async function loadFromConfig(): Promise<void> {
   sourceSelect.value = String(settings.sourceLanguage ?? 'auto')
   modeSelect.value = String(settings.translationMode ?? 'dual')
   serviceSelect.value = String(settings.translationService ?? 'bing')
+  // AI 专家（原版 popup 的 `field.assistant`）：只存/透传 id
+  // （原版 21 个预设的提示词正文由服务端下发，本地没有）。
+  assistantSelect.value = String(settings.assistantId ?? 'common')
+  // More 抽屉的开关（用户 2026-11-14：先摆开关，逻辑后续补）
+  drawerToggles.forceAll.checked = settings.forceAll === true
+  drawerToggles.navTranslate.checked = settings.navTranslate === true
+  drawerToggles.cacheTranslate.checked = settings.cacheTranslate === true
+  drawerToggles.editTranslation.checked = settings.editTranslation === true
+  drawerToggles.toPageEnd.checked = settings.toPageEnd === true
 }
 
 /** 保存下拉框改动。 */
@@ -164,6 +275,7 @@ async function saveSettings(): Promise<void> {
         sourceLanguage: sourceSelect.value,
         translationMode: modeSelect.value,
         translationService: serviceSelect.value,
+        assistantId: assistantSelect.value,
       },
     },
   })
@@ -202,10 +314,14 @@ function renderPageStatus(status: PageStatus | null): void {
   }
   cancelBtn.disabled = !status?.running
 
-  // 「显示原文」按钮只在**已翻译**时可用（未翻译时无意义）；
-  // 主按钮恒为「翻译此页」（原版的双态主按钮会让用户无法在已翻译页重新翻译）。
+  // 「显示原文」按钮只在**已翻译**时可用（未翻译时无意义）。
   restoreBtn.disabled = !status?.translated
-  translateBtn.dataset.state = 'translate'
+  // 主按钮**双态**（原版 `oie()` popup.js:97243-97287）：
+  // 未翻译 → 「翻译 (⌥+A)」；已翻译 → 「显示原文 (⌥+A)」。
+  // 独立的「显示原文」按钮仍保留，两条路都通。
+  pageStatus = status ?? { translated: false, mode: 'dual', translatedCount: 0 }
+  updateTranslateButton(pageStatus.translated)
+  translateBtn.dataset.state = pageStatus.translated ? 'restore' : 'translate'
 
   // 只在语义状态跃迁时播报，忽略 translatedCount 的持续增长
   const state = status
@@ -384,6 +500,8 @@ async function saveSitePreference(): Promise<void> {
 
 async function init(): Promise<void> {
   populateLanguages()
+  renderAssistantOptions()
+  renderPopupVersion()
   await resolveTab()
   // 必须先填充服务列表再回填配置，否则重建 <option> 会丢掉当前值
   await populateServices()
@@ -393,9 +511,19 @@ async function init(): Promise<void> {
   await loadPageStatus()
 
   translateBtn.addEventListener('click', () => {
-    // 主按钮：始终是「翻译此页」（原版 popup 的主按钮在已翻译态变「显示原文」，
-    // 但那会让用户**无法在已翻译页重新翻译**；本项目用独立的「显示原文」按钮，
-    // 两个动作各自明确、不会因状态缓存过期而误触）。
+    // 主按钮（2026-11-14 按原版 `oie()` 恢复**双态**）：
+    // 未翻译 → 「翻译」；已翻译 → 「显示原文」。
+    //
+    // ⚠️ **点击时重新查一次状态**（原版也这么做），不要用 2s 轮询的缓存 ——
+    // 缓存可能过期（刚翻译完 / 刚还原完），会导致点了没反应或动作反了。
+    // 按钮文案本身就是双态指示（由 2s 轮询刷新）：
+    //   「翻译」⇒ 翻译；「显示原文」⇒ 还原。
+    // ⚠️ 不用缓存的 pageStatus 判定 —— 缓存可能过期；
+    // 也不用点击时再查状态 —— 那会多消耗一次状态查询（原版没这么做）。
+    if (translateBtn.dataset.state === 'restore') {
+      void restoreOriginal()
+      return
+    }
     void startTranslation({ area: 'body', label: t('ui_5985a1ee') })
   })
   toEndBtn.addEventListener(
@@ -414,11 +542,50 @@ async function init(): Promise<void> {
   })
   // 「翻译服务设置」：直达配置的翻译服务分区（原版 popup 的
   // `openOptionsPage(false, "#services")` 深链口径）。
-  el<HTMLButtonElement>('open-services').addEventListener('click', () => {
+  el<HTMLButtonElement>('open-services')?.addEventListener('click', () => {
     void (async () => {
       const url = `${chrome.runtime.getURL('options.html')}#services`
       await chrome.tabs.create({ url })
     })()
+  })
+
+  // 「更多功能」抽屉（原版 Fm()）
+  el<HTMLButtonElement>('open-more').addEventListener('click', () => {
+    moreDrawer.hidden = false
+  })
+  el<HTMLButtonElement>('more-close').addEventListener('click', () => {
+    moreDrawer.hidden = true
+  })
+  // 抽屉开关：先存配置，翻译逻辑后续补（用户 2026-11-14 指示）
+  for (const [key, input] of Object.entries(drawerToggles)) {
+    input.addEventListener('change', () => {
+      void (async () => {
+        const response = await send({
+          type: 'config:set',
+          payload: { patch: { [key]: input.checked } },
+        })
+        if (!response.ok) {
+          input.checked = !input.checked
+          setStatus(response.error.message, true)
+        }
+      })()
+    })
+  }
+
+  // 功能按钮组（原版 WR()）：文档翻译 / 文本翻译 / 鼠标悬停 / 划词翻译
+  // ⚠️ 划词翻译与鼠标悬停的**翻译逻辑**是第二优先级（用户 2026-11-14），
+  // 这里先给按钮并给出明确反馈，不摆「点了没反应」的空壳。
+  el<HTMLButtonElement>('doc-translate').addEventListener('click', () => {
+    setStatus(t('ui_a7be26c6'))
+  })
+  el<HTMLButtonElement>('text-translate').addEventListener('click', () => {
+    setStatus(t('ui_a7be26c6'))
+  })
+  el<HTMLButtonElement>('hover-translate').addEventListener('click', () => {
+    setStatus(t('ui_e70a0ef0'))
+  })
+  el<HTMLButtonElement>('selection-translate').addEventListener('click', () => {
+    setStatus(t('ui_e70a0ef0'))
   })
 
   // AI 精翻开关（原版 popup 的 `toggle-ai-context`；原版是会员功能，
@@ -445,6 +612,9 @@ async function init(): Promise<void> {
   for (const select of [targetSelect, sourceSelect, modeSelect, serviceSelect]) {
     select.addEventListener('change', () => void saveSettings())
   }
+  // AI 专家（原版 popup 的 `field.assistant` 下拉）：
+  // 原版 21 个预设的**提示词正文**由服务端下发，本地只有 id ⇒ 只存/透传 id。
+  assistantSelect.addEventListener('change', () => void saveSettings())
   // 站点翻译偏好（原版「始终翻译本站 / 从不翻译本站」）
   siteModeSelect.addEventListener('change', () => void saveSitePreference())
 

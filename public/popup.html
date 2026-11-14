@@ -27,49 +27,117 @@
         aria-atomic="true"
       ></div>
 
-      <p class="section-label" data-i18n="ui_c8a4c4b9">翻译设置</p>
+      <!-- 语言对（2026-11-14 按原版 popup 并排：原文语言 → 目标语言） -->
+      <div class="lang-pair">
+        <div class="lang-cell">
+          <label for="source-lang" data-i18n="ui_ca7e4519">原文语言</label>
+          <select id="source-lang">
+            <option value="auto" data-i18n="ui_00ab1b88">自动检测</option>
+            <option value="en">English</option>
+            <option value="zh-CN" data-i18n="ui_93659150">简体中文</option>
+            <option value="zh-TW" data-i18n="ui_1f7e4a4c">繁體中文</option>
+            <option value="ja" data-i18n="ui_c12140a0">日本語</option>
+            <option value="ko">한국어</option>
+            <option value="fr">Français</option>
+            <option value="de">Deutsch</option>
+            <option value="es">Español</option>
+            <option value="ru">Русский</option>
+          </select>
+        </div>
+        <svg class="lang-arrow" aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+          <path d="M4 12h14M13 7l5 5-5 5" />
+        </svg>
+        <div class="lang-cell">
+          <label for="target-lang" data-i18n="ui_e686eb75">目标语言</label>
+          <select id="target-lang"></select>
+        </div>
+      </div>
+
+      <!-- 翻译服务 + AI 专家（2026-11-14 按原版 popup） -->
+      <p class="section-label" data-i18n="ui_0e785211">翻译服务</p>
       <div class="row">
-        <label for="service" data-i18n="ui_0e785211">翻译服务</label>
+        <label for="service" class="sr-only" data-i18n="ui_0e785211">翻译服务</label>
         <select id="service">
           <option value="bing">Bing</option>
           <option value="google">Google</option>
         </select>
+        <!-- 「更多翻译服务」：直达设置的翻译服务分区（原版 popup 的
+             `moreTranslationServices` 项，值为 "more"） -->
+        <button type="button" class="link" id="open-services" data-i18n="ui_506259a5">
+          翻译服务设置
+        </button>
       </div>
       <div class="row">
-        <label for="target-lang" data-i18n="ui_e686eb75">目标语言</label>
-        <select id="target-lang"></select>
+        <label for="assistant" data-i18n="ui_78ea07f0">AI 专家</label>
+        <select id="assistant"></select>
       </div>
       <div class="row">
-        <label for="source-lang" data-i18n="ui_15e3a2ea">源语言</label>
-        <select id="source-lang">
-          <option value="auto" data-i18n="ui_00ab1b88">自动检测</option>
-          <option value="en">English</option>
-          <option value="zh-CN" data-i18n="ui_93659150">简体中文</option>
-          <option value="zh-TW" data-i18n="ui_1f7e4a4c">繁體中文</option>
-          <option value="ja" data-i18n="ui_c12140a0">日本語</option>
-          <option value="ko">한국어</option>
-          <option value="fr">Français</option>
-          <option value="de">Deutsch</option>
-          <option value="es">Español</option>
-          <option value="ru">Русский</option>
-        </select>
-      </div>
-      <div class="row">
-        <label for="mode" data-i18n="ui_ed0eea8f">模式</label>
+        <label for="mode" data-i18n="ui_ed0eea8f">译文偏好</label>
         <select id="mode">
           <option value="dual" data-i18n="ui_7dc23478">双语对照</option>
           <option value="translation" data-i18n="ui_ed3e914b">仅译文</option>
         </select>
       </div>
+
+      <!-- 启用 AI 精翻（原版 popup.enableAIContext + tooltip；
+           开关写的是**当前服务**的 AI 设置，服务级，见 DESIGN §16.2） -->
       <div class="row switch-row">
         <label for="ai-context" data-i18n="ui_6dc14a1a">启用 AI 精翻</label>
         <input type="checkbox" id="ai-context" class="inline" role="switch" />
-        <div class="hint" data-i18n="ui_36d926f3">翻译前分析文章主题与写作风格</div>
-        <div class="hint" data-i18n="ui_d0fa92a5">仅在使用 AI 翻译服务时生效</div>
+        <div class="hint" data-i18n="ui_fd114692">
+          开启后，翻译时 AI 会自动关联上下文，深度理解当前语境，翻译质量更优。
+        </div>
       </div>
 
-      <!-- 主按钮：按页面状态在「翻译此页 / 显示原文」之间翻转（原版口径） -->
+      <!-- 本站翻译（2026-11-14 用户明确要的能力 · F-037）：
+           默认（每次手动）/ 始终翻译本站 / 从不翻译本站 -->
+      <div class="row">
+        <label for="site-mode" data-i18n="ui_843ea59f">本站翻译</label>
+        <select id="site-mode">
+          <option value="default" data-i18n="ui_a742181e">默认（每次手动）</option>
+          <option value="always" data-i18n="ui_8582b791">始终翻译本站</option>
+          <option value="never" data-i18n="ui_f6ff0af1">从不翻译本站</option>
+        </select>
+      </div>
+
+      <!-- 主按钮：按页面状态在「翻译 / 显示原文」之间翻转，并拼快捷键标注
+           （原版 oie()：文案 + 快捷键，如「翻译 (⌥+A)」） -->
       <button type="button" class="primary" id="translate" data-i18n="ui_ac2bac1c">翻译此页</button>
+
+      <!-- 功能按钮组（2026-11-14 按原版 popup 的 WR()，4 个带图标按钮；
+           划词翻译 / 鼠标悬停的**逻辑**是第二优先级，先出按钮） -->
+      <div class="grid grid-4" role="group" data-i18n-aria-label="ui_92b98c54">
+        <button type="button" id="doc-translate" title="文档翻译">
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="M14 3v5h5M6 3h8l5 5v13H6z" />
+            <path d="M9 13h6M9 17h6" />
+          </svg>
+          <span data-i18n="ui_bae47314">文档翻译</span>
+        </button>
+        <button type="button" id="text-translate" title="文本翻译">
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="M4 7h16M4 12h10M4 17h7" />
+          </svg>
+          <span data-i18n="ui_a5c92ef5">文本翻译</span>
+        </button>
+        <button type="button" id="hover-translate" title="鼠标悬停">
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="m4 4 7 16 2-6 6-2z" />
+          </svg>
+          <span data-i18n="ui_33e9becc">鼠标悬停</span>
+        </button>
+        <button type="button" id="selection-translate" title="划词翻译">
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="M4 6h16M4 12h10M4 18h6" />
+            <circle cx="17" cy="16" r="4" />
+          </svg>
+          <span data-i18n="ui_2d1828de">划词翻译</span>
+        </button>
+      </div>
+
+      <!-- 其它动作（对应原版 More 抽屉里的项；用户 2026-11-14 要求
+           「强制翻译所有内容 / 直接翻译侧边导航 / 翻译缓存 / 临时译文编辑 /
+           立即翻译到页面底部」先进抽屉） -->
       <div class="grid">
         <button
           type="button"
@@ -89,8 +157,6 @@
         >
           翻译正文
         </button>
-      </div>
-      <div class="grid">
         <button
           type="button"
           id="toggle-mode"
@@ -122,28 +188,56 @@
         </button>
       </div>
 
+      <!-- 操作反馈区（翻译中 / 成功 / 失败提示） -->
       <div id="status" role="status" aria-live="polite"></div>
-      <div class="sep"></div>
+    </div>
 
-      <!-- 站点翻译偏好（原版 popup：`alwaysTranslateThisSite` 下拉 + 开关） -->
-      <div class="row">
-        <label for="site-mode" data-i18n="ui_843ea59f">本站翻译</label>
-        <select id="site-mode">
-          <option value="default" data-i18n="ui_a742181e">默认（每次手动）</option>
-          <option value="always" data-i18n="ui_8582b791">始终翻译本站</option>
-          <option value="never" data-i18n="ui_f6ff0af1">从不翻译本站</option>
-        </select>
+    <!-- 底部（原版 popup 的 ZR() footer）：左「⚙ 设置」+ 中版本号 + 右「更多功能」 -->
+    <footer class="popup-footer">
+      <button type="button" class="footer-link" id="open-options" title="设置">
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" />
+        </svg>
+        <span data-i18n="ui_7debf9cb">设置</span>
+      </button>
+      <span class="footer-version" id="popup-version">—</span>
+      <button type="button" class="footer-link" id="open-more" data-i18n="ui_2dd28152">
+        更多功能
+      </button>
+    </footer>
+
+    <!-- 「更多功能」抽屉（原版 Fm()，popup.js:93430-94062） -->
+    <div class="drawer" id="more-drawer" hidden>
+      <div class="drawer-head">
+        <h2 data-i18n="ui_2dd28152">更多功能</h2>
+        <button type="button" class="drawer-close" id="more-close" title="关闭">
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
+        </button>
       </div>
-
-      <div class="sep"></div>
-      <div class="footer">
-        <span class="hint" data-i18n="ui_b952207c">快捷键与按钮动作等价</span>
-        <button type="button" class="link" id="open-services" data-i18n="ui_506259a5">
-          翻译服务设置
-        </button>
-        <button type="button" class="link" id="open-options" data-i18n="ui_857329ea">
-          打开设置
-        </button>
+      <div class="drawer-body">
+        <label class="drawer-item">
+          <span data-i18n="ui_9bacea61">强制翻译所有内容</span>
+          <input type="checkbox" id="force-all" role="switch" />
+        </label>
+        <label class="drawer-item">
+          <span data-i18n="ui_c17907cf">直接翻译网页侧边导航</span>
+          <input type="checkbox" id="nav-translate" role="switch" />
+        </label>
+        <label class="drawer-item">
+          <span data-i18n="ui_15ff689f">翻译缓存</span>
+          <input type="checkbox" id="cache-translate" role="switch" />
+        </label>
+        <label class="drawer-item">
+          <span data-i18n="ui_58b22e0f">临时译文编辑</span>
+          <input type="checkbox" id="edit-translation" role="switch" />
+        </label>
+        <label class="drawer-item">
+          <span data-i18n="ui_40acfe5f">立即翻译到页面底部</span>
+          <input type="checkbox" id="to-page-end" role="switch" />
+        </label>
       </div>
     </div>
 

@@ -376,25 +376,13 @@
     "message": "translator-agent · 配置按原插件 v1.34.4 字段对齐，全部保存在本机",
     "description": "translator-agent · 配置按原插件 v1.34.4 字段对齐，全部保存在本机"
   },
-  "ui_7d65e43d": {
-    "message": "提示词、限流与批处理",
-    "description": "提示词、限流与批处理"
-  },
   "ui_7dc23478": {
     "message": "双语对照",
     "description": "双语对照"
   },
-  "ui_804f3593": {
-    "message": "AI 翻译通用设置",
-    "description": "AI 翻译通用设置"
-  },
   "ui_83e68c46": {
     "message": "Provider ID 必须以小写字母开头。",
     "description": "Provider ID 必须以小写字母开头。"
-  },
-  "ui_857329ea": {
-    "message": "打开设置",
-    "description": "打开设置"
   },
   "ui_86471f54": {
     "message": "第三方模型提供商",
@@ -452,10 +440,6 @@
     "message": "当前页面不可翻译",
     "description": "当前页面不可翻译"
   },
-  "ui_974e74a6": {
-    "message": "保存 AI 设置",
-    "description": "保存 AI 设置"
-  },
   "ui_986874ac": {
     "message": "模型 ID（必填）",
     "description": "模型 ID（必填）"
@@ -499,10 +483,6 @@
   "ui_a144b06f": {
     "message": "切换模式",
     "description": "切换模式"
-  },
-  "ui_a191935b": {
-    "message": "恢复默认",
-    "description": "恢复默认"
   },
   "ui_a5cb641e": {
     "message": "原文之后",
@@ -560,10 +540,6 @@
     "message": "每批最大段落数",
     "description": "每批最大段落数"
   },
-  "ui_b952207c": {
-    "message": "快捷键与按钮动作等价",
-    "description": "快捷键与按钮动作等价"
-  },
   "ui_bb2f0265": {
     "message": "自定义 API 模型清单",
     "description": "自定义 API 模型清单"
@@ -591,10 +567,6 @@
   "ui_c379af4e": {
     "message": "第三方提供商模型清单",
     "description": "第三方提供商模型清单"
-  },
-  "ui_c8a4c4b9": {
-    "message": "翻译设置",
-    "description": "翻译设置"
   },
   "ui_c9b78b5c": {
     "message": "无（默认）",
@@ -687,10 +659,6 @@
   "ui_eb1bafa0": {
     "message": "类名取自 src/styles/inject.css",
     "description": "类名取自 src/styles/inject.css"
-  },
-  "ui_ed0eea8f": {
-    "message": "模式",
-    "description": "模式"
   },
   "ui_ed3e914b": {
     "message": "仅译文",
@@ -824,14 +792,6 @@
     "message": "当前默认",
     "description": "当前默认"
   },
-  "ui_dc7cd22f": {
-    "message": "已配置",
-    "description": "已配置"
-  },
-  "ui_63595e95": {
-    "message": "未配置",
-    "description": "未配置"
-  },
   "ui_536a009a": {
     "message": "设为默认",
     "description": "设为默认"
@@ -844,21 +804,9 @@
     "message": "翻译服务列表",
     "description": "翻译服务列表"
   },
-  "ui_62e951a6": {
-    "message": "状态",
-    "description": "状态"
-  },
   "ui_ef5076b6": {
     "message": "尚未配置翻译服务",
     "description": "尚未配置翻译服务"
-  },
-  "ui_506259a5": {
-    "message": "翻译服务设置",
-    "description": "翻译服务设置"
-  },
-  "ui_d0fa92a5": {
-    "message": "仅在使用 AI 翻译服务时生效",
-    "description": "仅在使用 AI 翻译服务时生效"
   },
   "ui_e767c73a": {
     "message": "免费服务",
@@ -876,6 +824,70 @@
     "message": "翻译服务配置方式",
     "description": "翻译服务配置方式"
   },
+  "ui_f6ff0af1": {
+    "message": "从不翻译本站",
+    "description": "从不翻译本站"
+  },
+  "ui_844adab9": {
+    "message": "无法获取当前页面网址",
+    "description": "无法获取当前页面网址"
+  },
+  "ui_ca7e4519": {
+    "message": "原文语言",
+    "description": "原文语言"
+  },
+  "ui_fd114692": {
+    "message": "开启后，翻译时 AI 会自动关联上下文，深度理解当前语境，翻译质量更优。",
+    "description": "开启后，翻译时 AI 会自动关联上下文，深度理解当前语境，翻译质量更优。"
+  },
+  "ui_92b98c54": {
+    "message": "翻译功能",
+    "description": "翻译功能"
+  },
+  "ui_bae47314": {
+    "message": "文档翻译",
+    "description": "文档翻译"
+  },
+  "ui_a5c92ef5": {
+    "message": "文本翻译",
+    "description": "文本翻译"
+  },
+  "ui_33e9becc": {
+    "message": "鼠标悬停",
+    "description": "鼠标悬停"
+  },
+  "ui_2d1828de": {
+    "message": "划词翻译",
+    "description": "划词翻译"
+  },
+  "ui_7debf9cb": {
+    "message": "设置",
+    "description": "设置"
+  },
+  "ui_2dd28152": {
+    "message": "更多功能",
+    "description": "更多功能"
+  },
+  "ui_9bacea61": {
+    "message": "强制翻译所有内容",
+    "description": "强制翻译所有内容"
+  },
+  "ui_c17907cf": {
+    "message": "直接翻译网页侧边导航",
+    "description": "直接翻译网页侧边导航"
+  },
+  "ui_15ff689f": {
+    "message": "翻译缓存",
+    "description": "翻译缓存"
+  },
+  "ui_58b22e0f": {
+    "message": "临时译文编辑",
+    "description": "临时译文编辑"
+  },
+  "ui_40acfe5f": {
+    "message": "立即翻译到页面底部",
+    "description": "立即翻译到页面底部"
+  },
   "ui_843ea59f": {
     "message": "本站翻译",
     "description": "本站翻译"
@@ -888,12 +900,40 @@
     "message": "始终翻译本站",
     "description": "始终翻译本站"
   },
-  "ui_f6ff0af1": {
-    "message": "从不翻译本站",
-    "description": "从不翻译本站"
+  "ui_63edee2b": {
+    "message": "+ 添加模型提供商",
+    "description": "+ 添加模型提供商"
   },
-  "ui_844adab9": {
-    "message": "无法获取当前页面网址",
-    "description": "无法获取当前页面网址"
+  "ui_804f3593": {
+    "message": "AI 翻译通用设置",
+    "description": "AI 翻译通用设置"
+  },
+  "ui_a191935b": {
+    "message": "恢复默认",
+    "description": "恢复默认"
+  },
+  "ui_c018e24b": {
+    "message": "请先选择服务",
+    "description": "请先选择服务"
+  },
+  "ui_a7be26c6": {
+    "message": "文档翻译功能开发中",
+    "description": "文档翻译功能开发中"
+  },
+  "ui_e70a0ef0": {
+    "message": "划词翻译与鼠标悬停翻译功能开发中",
+    "description": "划词翻译与鼠标悬停翻译功能开发中"
+  },
+  "ui_23141370": {
+    "message": "翻译",
+    "description": "翻译"
+  },
+  "ui_ed0eea8f": {
+    "message": "译文偏好",
+    "description": "译文偏好"
+  },
+  "ui_506259a5": {
+    "message": "翻译服务设置",
+    "description": "翻译服务设置"
   }
 }

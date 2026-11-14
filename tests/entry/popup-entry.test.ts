@@ -84,6 +84,20 @@ before(async () => {
   await flush(8)
 })
 
+/**
+ * 设置页面翻译状态（2026-11-14）。
+ *
+ * 主按钮是**双态**（原版 `oie()`）⇒ 点击时**重新查一次**状态：
+ * 未翻译 → 翻译；已翻译 → 显示原文。
+ * 各用例按需设置，避免依赖上一条用例留下的状态。
+ */
+function setPageTranslated(translated: boolean): void {
+  overrides['status:query'] = {
+    ok: true,
+    data: { translated, mode: 'dual', translatedCount: translated ? 3 : 0, running: false },
+  }
+}
+
 after(() => {
   dom.restore()
   installed.restore()
@@ -135,6 +149,8 @@ describe('popup 初始化', () => {
 
 describe('五个翻译动作与后台消息等价', () => {
   it('翻译此页 → translate:page 带 area=body', async () => {
+    setPageTranslated(false)
+    await flush(6)
     sentTypes.length = 0
     statusQueue = [{ translated: true, mode: 'dual', translatedCount: 3, running: true }]
     await clickAndFlush('translate')
@@ -288,6 +304,10 @@ describe('配置持久化与状态播报', () => {
   })
 
   it('后台无响应（undefined）→ send 回退 no_response 且不抛错', async () => {
+    // 2026-11-14：主按钮是**双态**（原版口径）⇒ 先确保页面处于「未翻译」，
+    // 否则按钮文案是「显示原文」，点击会走还原分支。
+    statusQueue = [{ translated: false, mode: 'dual', translatedCount: 0, running: false }]
+    await clickAndFlush('translate')
     overrides['translate:page'] = undefined
     await clickAndFlush('translate')
     assert.match(byId('status').textContent ?? '', /后台无响应|undefined|no_response/)

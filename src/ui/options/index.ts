@@ -909,7 +909,7 @@ async function saveAiSettingsFor(
   statusEl: HTMLElement,
 ): Promise<void> {
   if (!serviceId) {
-    statusEl.textContent = t('ui_5f8a3c21')
+    statusEl.textContent = t('ui_c018e24b')
     return
   }
   const response = await send({
