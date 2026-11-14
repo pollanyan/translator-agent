@@ -29,13 +29,13 @@
 >      `ConfigStore.resetSettings()`（全量覆盖，避免合并语义残留未知键）。
 > ③ **版本**：只递增 patch，0.0.7 → **0.0.8**；`package.json` / `public/manifest.json`
 >    / `dist/manifest.json` 三处一致，`dist/` 已重新 `npm run build`。
-> ④ **门禁与三层测试**：`npm run check` **1298/1298**（含 lint/format/typecheck/
+> ④ **门禁与三层测试**：`npm run check` **1325/1325**（含 lint/format/typecheck/
 >    verify:config/verify:i18n 22 语言 × 259 键 0 死键）、`npm run test:ui`
 >    options 16/16 + popup 12/12、`npm run test:e2e` **23/23**（含 7 个用户验收场景）、
 >    真浏览器全页截图比对用户 7 张截图；另在**装载 `dist/` 的真实浏览器 SW 里**
 >    对 4 个菜单 id 逐个 `chrome.contextMenus.update` 验证 `lastError` 为空
 >    ⇒ 4 条菜单确实注册成功、扩展版本读回 `0.0.8`。
->    最新提交 `3298632`（本轮 40+ 个改动全量入库，工作区干净；本地、无远端）。
+>    **回滚基线 `3298632`**（阶段 0 全量入库；阶段 1 另有一笔提交；本地、无远端）。
 > ⑤ ⚠️ **方法论铁律**（用户 2026-11-14 批评后写入长期记忆）：
 >    **先读规格 + 走读原版源码取证 → 照抄结构与文案 → 测试只用于验证**；
 >    禁止「自己设计 + 贴原版元素」；动手前先出「依据 + 复刻清单 + 取舍」。
@@ -48,9 +48,12 @@
 >    `paragraphStableWindow` 的**队列接线**：这是唯一仍影响翻译行为的缺口，
 >    正式核对件见 **`docs/process/DYNAMIC-QUEUE-REPLICA-PLAN.md`**
 >    （`vge()` 全文 `W:25403-25817` 逐项复刻清单 + 三条禁止项 + 5 阶段 +
->    32/32 验收口径 + 回滚点 `3298632`）。**阶段 0 已完成**：判定内核补齐
->    `mWe=12` 历史上限 / `imtParagraphStats` / `vge().h()`，单测 17 → **26/26**；
->    阶段 1 起按方案逐阶段施工，不得把开关直接套在全页重扫上。
+>    32/32 验收口径 + 回滚点 `3298632`）。**阶段 0 / 1 已完成**：判定内核补齐
+>    `mWe=12` 历史上限 / `imtParagraphStats` / `vge().h()`（17 → 26/26）；
+>    `src/content/dynamic-queue.ts` 逐行复刻 8 状态 + 12 子函数可控时钟队列，
+>    新增 `tests/content/dynamic-queue.test.ts` **18/18**。
+>    ⚠️ **队列尚未接入运行时**，`setupDynamicRescan()` 仍是简化重扫，
+>    不得记为「缺口已修」；阶段 2（`scanParagraphs` 逐段落回调）→ 阶段 3 接线。
 >    ⚠️ 更正：开关关掉的是「稳定窗口跳过判定」，**队列照常运行**；
 >    `enableObserver=false` 时原版只清理、无退化重扫。
 >    2026-11-14 已完成 `vge()` 纯取证（`.workbuddy/memory/2026-11-14.md` 末节）：

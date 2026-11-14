@@ -1,6 +1,6 @@
 # 动态重扫队列 `vge()` 复刻方案（动手前核对件）
 
-> 创建：2026-11-14 · 状态：**阶段 0 已完成，阶段 1 起待开工**
+> 创建：2026-11-14 · 状态：**阶段 0 / 1 已完成，阶段 2 起待开工**
 > 回滚基线：`3298632`（0.0.8 全量 UI/菜单收口，接线前干净基线）
 > 规格依据：`docs/delivery/SPEC.md` §3.1（要实现）/ §3.2（明确不实现）/ §3.3（复刻期）
 > 源码唯一依据：`recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js`（下文简写 `W:行号`）
@@ -80,7 +80,7 @@
 | `Vp` Map | `W:21213`（定义） | key = DOM 元素、value = `Date.now()`；写 W:25588（`x()`），读/删 W:25727-25743（仅 `w()`）；`Vp.size` W:25747/25806 | 待复刻；⚠️ **`cancel()` 不清 `Vp`**（W:25414-25424 只清 `r/i/o/a`），照抄勿补 |
 | `Si/Qr/Et/Tge/XQe/al/vO/rge/hQe/yQe/h/dn/l5` | 见各处 | — | `XQe`→`mutation-filter.ts`、`Tge`→`checkUrlChange()`、`vO/rge/hQe/yQe/h`→`paragraph-stability.ts`；`Et/l5` 为埋点可空实现 |
 
-**两条易抄错语义（取证确认）**：
+**六条易抄错语义（阶段 0 取证 + 阶段 1 单测确认，均已写进对照测试）**：
 
 1. `Y9()` **不读 `shouldDelay`、不写 `Vp`**（函数体 W:21690-21729 内无这两个标识符）；
    `{shouldParse:false, shouldDelay:true}` 只被 `x()` 用来触发自己的
@@ -90,6 +90,17 @@
    （`VGe()` W:17565-17576 返回字段），初值是 `Y9` 的 `container`（W:17190），
    在 BR 特例下由 `vce()` 重算（W:17491）；**不是** `scanParagraphs()` 的
    `paragraph.container`（后者是最近块祖先，见 F-033）。
+3. `g()` 末尾 `if (N.size > 0 || L.size > 0) A()`（W:25473-25477）判的是
+   **折算出的集合**大小，不是入队后的 `r/i` 大小 ⇒ `h()` 门禁把 root 全拦掉时，
+   仍会**空转一次 50ms tick**。
+4. `w()` 的 `for (let P of Array.from(r))`（W:25751）用的是**快照** ⇒
+   `S()` 本轮新入队的 `pendingRoots` 不在同一轮再次被分解。
+5. `Vp` 循环里 `i.has(P)` / `r.has(P)` 分支（W:25732-25738）**只删 `i` / `r`、
+   不删 `Vp`**，且 `continue` 跳过 1100ms 重试分支 ⇒ 全局只有「断连」与
+   「超时重试」两处 `Vp.delete`。`cancel()` 也不清 `Vp`。
+6. `r.clear()` 在 `await v(U)` **之前**（W:25799-25801）⇒ 本轮 `merged` 里的
+   root 全部算已消费，末尾通常不再排 `A()`；只有 `o` / `Vp` 非空或 `v()` 期间
+   回队才会再调度。
 
 ### 2.4 常量（`W:21212-21221`）
 
@@ -120,7 +131,8 @@
 | 阶段 | 内容 | 状态 |
 | --- | --- | --- |
 | 0 | 干净基线 `3298632`；`vge()` 全文走读 + §2.3 的 10 个外部依赖逐个取证；内核逐字补齐 `mWe=12` / `imtParagraphStats` / `h()` + 9 个对照单测；本方案落盘 | ✅ 已完成 |
-| 1 | 复刻 8 状态 + 12 子函数为**可注入模块**，外部依赖按原版名注入；新增队列行为单测（tick 幂等、冲突暂存、`Vp` 1100ms、`C` 去重、`S` 分解） | 待开工 |
+| 1 | 复刻 8 状态 + 12 子函数为**可注入模块**，外部依赖按原版名注入；新增队列行为单测（tick 幂等、冲突暂存、`Vp` 1100ms、`C` 去重、`S` 分解） | ✅ 已完成（18/18 单测）；DOM 折算 `foldRecord()` 与 `x()`→`Y9` 按方案留给阶段 2/3 |
+| — | ⚠️ 阶段 1 模块**尚未接入运行时**，不得记为「缺口已修」；接线在阶段 3 | 进行中 |
 | 2 | 给 `scanParagraphs()` 增加 `shouldParseParagraph` 回调（按 `commonAncestorContainer` 判定），形成 `Y9` 等价执行体 | 待开工 |
 | 3 | `setupDynamicRescan()` 的 observer 回调换成队列 `g()` 的 record→root，接线 `paragraphStableWindow` | 待开工 |
 | 4 | 全量验证 + 32/32 快照比对 + 新增动态页差分场景 | 待开工 |
@@ -157,4 +169,21 @@
   `Rt` `Se.js:297`、`X9` `W:25871-25904`、`ece` `W:16056-16064`、`Vp` `W:21213`），
   其中三条易抄错语义已标注（Y9 不读 shouldDelay / `$n` 无 hasToParentMark /
   cancel 不清 Vp）。
+## 7. 阶段 1 已落地的具体改动
+
+- `src/content/dynamic-queue.ts`：逐行复刻 `vge()` 的 8 个状态
+  （`r/i/o/a/s/l/u/shouldContinue`）、`g/p/f/b/y/v/C/w/A/cancel` 的控制流，
+  以及模块级 `Vp` Map、`50/1100/100/200` 常量与全部 `Et/l5` 埋点名。
+  DOM 判定按原版名注入（`Si/Qr/Tge/foldRecord/vO/h/S/ece/c2/x/contains/
+  isConnected/isPendingElement/isBodyWithManyParagraphs/clearToParentMark`），
+  时钟与 observer 创建也注入，便于单测控时钟。
+- `tests/content/dynamic-queue.test.ts`：**18/18** 通过，覆盖 record→root、
+  `h()` 门禁空转、tick 幂等、`l` 防并发、`w()` 出队顺序、`i` 三类过滤、
+  `C()` 祖先后代去重、`Vp` 1100ms 重试、`cancel()` 清理范围、`v()` finally。
+  首轮有 4 条断言写错，复核源码后**改测试、不改实现**，由此固化了 §2.3 的
+  第 3–6 条易抄错语义。
+- ⚠️ **模块尚未接入运行时**（避免 F-036「只存不用」被粉饰为已修）：
+  `src/content/index.ts` 的 `setupDynamicRescan()` 仍是原简化重扫，
+  `paragraphStableWindow` 仍未接线。接线在阶段 3，验收前不得写「已完成」。
+
 - 本方案与 `docs/process/HANDOFF.md` 顶部指针同步。
