@@ -2,11 +2,11 @@
  * 翻译服务响应 schema。
  *
  * 证据：
- *   - Google：recovery/wakaru-unpack/content_main/DP.js（`data[].map(u => u[0])`）
- *   - Bing：recovery/wakaru-unpack/content_main/I6.js（`[{translations:[{text}]}]`）
+ *   - Google：recovery-v1.34.4-unpack/wakaru-unpack/content_main/DP.js（`data[].map(u => u[0])`）
+ *   - Bing：recovery-v1.34.4-unpack/wakaru-unpack/content_main/I6.js（`[{translations:[{text}]}]`）
  *   - OpenAI 兼容：`{ choices: [{ message: { content } }] }`
  *   - Anthropic：`{ content: [{ type, text }] }`
- * 参见 docs/DESIGN.md §4、SPEC §5.3。
+ * 参见 docs/delivery/DESIGN.md §4、SPEC §5.3。
  *
  * SPEC §5.3：出口 parse 失败 → 判定该引擎失败 → 触发降级。
  */
@@ -53,7 +53,9 @@ export const openAiResponseSchema = z.looseObject({
 
 /** Anthropic Messages 响应。 */
 export const anthropicResponseSchema = z.looseObject({
-  content: z.array(z.looseObject({ type: z.string().nullish(), text: z.string().nullish() })).optional(),
+  content: z
+    .array(z.looseObject({ type: z.string().nullish(), text: z.string().nullish() }))
+    .optional(),
 })
 
 /**

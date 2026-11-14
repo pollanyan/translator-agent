@@ -20,7 +20,7 @@
  *   = `[chrome.i18n.detectLanguage 结果, 本地中文检测, 页面语言]`。
  * 其中 `yb("background")` = SW `chrome.i18n.detectLanguage(text)`，
  * **`xG()` trigram 只属 `js-lib` 备用分支**，离线采集未触发
- * （`recovery-v1.34.4/trigram/REPORT.md` §5.3 已证伪旧假设）。
+ * （`recovery-v1.34.4-functions/trigram/REPORT.md` §5.3 已证伪旧假设）。
  *
  * ⚠️ 只复刻内核，未接线：第三十五轮的逐段 `from` A/B 因
  * `guessLanguage()` 把短段兜底成 `en` 而回归并回退。重新接线前必须

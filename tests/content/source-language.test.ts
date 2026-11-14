@@ -1,7 +1,7 @@
 /**
  * 源语言判定（DESIGN §3.5）。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js:24102 / 24124-24125
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:24102 / 24124-24125
  */
 
 import assert from 'node:assert/strict'
@@ -85,10 +85,7 @@ describe('detectParagraphLanguages', () => {
     }) as unknown as Document
 
   /** 装一个只回固定检测结果的 chrome 桩。 */
-  async function withModel(
-    langs: string[],
-    run: () => Promise<void>,
-  ): Promise<void> {
+  async function withModel(langs: string[], run: () => Promise<void>): Promise<void> {
     const globals = globalThis as unknown as { chrome?: unknown }
     const original = globals.chrome
     globals.chrome = {

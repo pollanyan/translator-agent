@@ -101,9 +101,7 @@ export function classifyFetchError(status?: number, message?: string): string {
 }
 
 /** 拉取可用模型。失败时返回 error，models 恒为空数组（不覆盖用户目录）。 */
-export async function fetchProviderModels(
-  params: FetchModelsParams,
-): Promise<FetchModelsResult> {
+export async function fetchProviderModels(params: FetchModelsParams): Promise<FetchModelsResult> {
   const { apiUrl, apiProtocol, apiKey, endpointPath, fetchImpl = fetch } = params
 
   if (apiProtocol === 'anthropic-messages') {

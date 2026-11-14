@@ -2,7 +2,7 @@
  * 内容脚本入口。
  *
  * 证据：DESIGN §12 —— DOM 落点三层结构、inline/block 判定、状态属性。
- * 参见 docs/DESIGN.md §2（取消）、§12。
+ * 参见 docs/delivery/DESIGN.md §2（取消）、§12。
  */
 
 import {
@@ -18,25 +18,27 @@ import {
   buildInnerClassList,
   buildTargetWrapper,
   buildBlockStyle,
+  buildFontStyle,
   buildTranslationHtml,
   buildWrapperClassList,
 } from './renderer.ts'
 import {
   applyInPlaceOwnMarks,
+  collectRootNodes,
   collectSourceTextNodes,
   collectTextNodes,
   mapTranslationInPlace,
+  removeRootNodes,
   restoreInPlace,
   restoreInPlaceOwnMarks,
+  restoreRootNodes,
+  unwrapTranslationHeadings,
   type InPlaceItem,
+  type RemovedRootNode,
 } from './in-place.ts'
 import { isRtl, isSameTargetLang } from '../shared/lang.ts'
 import { additionalExcludeSelectorsForArea, excludeTagsForArea } from './scan-rule.ts'
-import {
-  findRuleBodyNode,
-  scanParagraphs,
-  type Paragraph,
-} from './scanner.ts'
+import { findRuleBodyNode, scanParagraphs, type Paragraph } from './scanner.ts'
 import { decideParagraphPrefilter } from './paragraph-prefilter.ts'
 import {
   DEFAULT_BATCH_LIMITS,
@@ -50,7 +52,6 @@ import {
   escapePlainTranslation,
   restoreRichTags,
   restoreRichVariables,
-  type RichVariable,
 } from './rich-text.ts'
 import { detectLocalLanguages, guessLanguage, pageLanguage } from './source-language.ts'
 import {
@@ -70,23 +71,10 @@ import {
   isMutationIgnoredByRule,
   isMutationRootExcludedByContains,
 } from './mutation-filter.ts'
-import {
-  clearPageStateAttributes,
-  resetSessionState,
-} from './cancel.ts'
-import {
-  decideUrlChangeAction,
-  isUrlChanged,
-  urlChangeDebounceMs,
-} from './url-rule-watch.ts'
-import {
-  visibleRootMargin as viewportRootMargin,
-  type ViewportConfig,
-} from './viewport-margin.ts'
-import {
-  deferredRender,
-  paragraphForDeferredRender,
-} from './deferred-render.ts'
+import { clearPageStateAttributes, resetSessionState } from './cancel.ts'
+import { decideUrlChangeAction, isUrlChanged, urlChangeDebounceMs } from './url-rule-watch.ts'
+import { visibleRootMargin as viewportRootMargin, type ViewportConfig } from './viewport-margin.ts'
+import { deferredRender, paragraphForDeferredRender } from './deferred-render.ts'
 import { readFrameGuardContext, shouldSkipInvisibleFrame } from './content-guard.ts'
 import { showSameLangToast } from './same-lang-toast.ts'
 
@@ -146,7 +134,7 @@ function registerDeferredWrapper(
 /**
  * 批次窗口 —— 攒够多少才发一批可见段落。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js:21220-21225
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:21220-21225
  * ```js
  * const throttleMs = 300;
  * const F9 = 250;
@@ -175,7 +163,7 @@ const BATCH_MIN_ITEMS = 6
 /**
  * 译文与原文标题之间的分隔符（原版 `titleDelimiters` = `" --- "`）。
  *
- * 证据：recovery/wakaru-unpack/content_main/Se.js（`U4`）、
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/Se.js（`U4`）、
  *       entry.js:16321（`EGe`：译文 + 分隔符 + 原文）。
  */
 const TITLE_DELIMITER = ' --- '
@@ -190,8 +178,8 @@ interface ParagraphRender {
   wrapper: Node | null
   /** in-place 改写记录（原文被译文顶替）。 */
   items: InPlaceItem[]
-  /** 原文被清空的节点（in-place 失败时的退路）。 */
-  cleared: { node: Text; value: string }[]
+  /** in-place 失败时按原版 `os()` 摘除的原文 rootNodes（切回双语/原文时插回）。 */
+  removed: RemovedRootNode[]
   /** 是否给公共祖先加过「仅译文」标记与主题类（还原时要撤掉）。 */
   decorated: boolean
 }
@@ -242,6 +230,13 @@ let enqueueForVisibility: ((paragraphs: Paragraph[]) => void) | null = null
 /** 当前页面状态。 */
 interface PageState {
   settings: UserSettings | null
+  /**
+   * **本次翻译会话使用的服务**（2026-11-13）。
+   * popup / 命令显式指定的服务优先于配置，避免「刚选的服务不生效」。
+   */
+  activeService: string
+  /** AI 通用设置（`enableAIContext` 等，用于 AI 精翻上下文）。 */
+  aiSettings: { enableAiContext?: boolean } | null
   /** 正在翻译的段落 id 集合。 */
   pending: Set<number>
   /** **在途**的批次数（请求已发出、译文还没回来）。 */
@@ -277,6 +272,8 @@ interface PageState {
 
 const state: PageState = {
   settings: null,
+  activeService: 'bing',
+  aiSettings: null,
   pending: new Set(),
   inFlight: 0,
   translated: new Set(),
@@ -340,12 +337,14 @@ async function loadSettings(url: string = window.location.href): Promise<UserSet
         rich?: PageState['rich']
         batch?: BatchLimits
         ruleIds?: string[]
+        aiSettings?: PageState['aiSettings']
       }
     }
     if (response?.ok === true && response.data?.value) {
       state.settings = response.data.value
       state.rich = response.data.rich ?? null
       state.batch = response.data.batch ?? null
+      state.aiSettings = response.data.aiSettings ?? null
       state.ruleIds = Array.isArray(response.data.ruleIds)
         ? response.data.ruleIds.filter((id): id is string => typeof id === 'string')
         : []
@@ -353,7 +352,7 @@ async function loadSettings(url: string = window.location.href): Promise<UserSet
       state.currentUrl = url
       return state.settings
     }
-  } catch (error) {
+  } catch {
     // background 未就绪
   }
   return null
@@ -368,7 +367,7 @@ function applyState(mode: 'dual' | 'translation', position: 'before' | 'after'):
 /**
  * 给公共祖先容器打上「仅译文」标记与主题类。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js:19859（`wqe()`）
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:19859（`wqe()`）
  * ```js
  * t_commonAncestorContainer.setAttribute("data-imt-translation-only", "1");
  * n.push(`${brandId}-target-translation-theme-${r}`);
@@ -394,9 +393,10 @@ function restoreParagraph(render: ParagraphRender): void {
   if (render.items.length > 0) {
     restoreInPlace(render.items)
   }
-  for (const item of render.cleared) {
-    if (item.node.isConnected) item.node.nodeValue = item.value
-  }
+  // 原版 `nO()` @21940：切回双语/原文时把 `os()` 摘掉的原文 rootNodes 插回。
+  // 必须在移除译文 wrapper **之前**，让 wrapper 充当「原文在其前」的锚点，
+  // 否则后插入的 wrapper 会把还原的原文挤到容器末尾。
+  restoreRootNodes(render.removed, render.wrapper)
   if (render.wrapper?.parentNode) {
     // 原版 `os()` 删节点前逐个 `Fc()`：先恢复 display / 注销观察，再移除，
     // 否则 Bc 里会留一个游离节点，观察目标也永远不会被 unobserve。
@@ -417,7 +417,7 @@ function restoreParagraph(render: ParagraphRender): void {
   }
   render.wrapper = null
   render.items = []
-  render.cleared = []
+  render.removed = []
   render.decorated = false
 }
 
@@ -425,7 +425,7 @@ function restoreParagraph(render: ParagraphRender): void {
  * 渲染一个段落的译文。
  *
  * **仅译文模式**走原版的 in-place 路径（`ode()`）：译文写回原文的文本节点，
- * 不插入译文元素；配对失败时才退回「插入译文 + 清空原文」。
+ * 不插入译文元素；配对失败时按原版 `os()` 摘除原文 rootNodes 并插入译文元素。
  */
 function renderParagraph(paragraph: Paragraph, translation: string): void {
   const settings = state.settings
@@ -451,6 +451,12 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
     // 默认零差异，差异登记于 CODE-PARITY §6。
     const spacingScale = settings.translationThemePatterns?.[rule.translationTheme]?.spacingScale
     blockStyle = buildBlockStyle(blockStyle, spacingScale)
+  }
+  // 2026-11-13：译文字体（原版顶层 `selectTranslationFont`）→
+  // CSS 变量 `--immersive-translate-translation-font`（原版同名字段）。
+  const fontStyle = buildFontStyle(settings.selectTranslationFont)
+  if (fontStyle) {
+    blockStyle = blockStyle ? `${blockStyle}${fontStyle}` : fontStyle
   }
   // 主题类必须与原版一致（默认 `none`）：
   // 原版译文类名形如 `immersive-translate-target-translation-theme-none`
@@ -499,11 +505,13 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   if (settings.translationMode === 'translation') {
     // in-place：译文写回原文文本节点（证据：entry.js:21968 的 `rO()` / 19768 的 `ode()`）
     const targetNodes = collectTextNodes(template.content)
-    // 源节点按原版 `nde()`（entry.js:19590）的口径重建：
-    // 段落里所有**有内容的**文本节点（含「保留原文」元素内部的），
-    // 空白节点跳过、尾部噪声剔除 —— 否则源节点数与译文对不上
-    // → `Cqe()` 判「node count mismatch」→ 退化成「插入译文元素」。
-    const sourceNodes = collectSourceTextNodes(paragraph.parts)
+    // 源节点按原版 `nde(rootNodes)`（entry.js:19590）的口径收集：
+    // 先从 `parts` 反推 rootNodes（= container 的直接子节点，与摘除路径同源），
+    // 再遍历每棵 root 子树的真实 DOM，把「保留原文」元素、**以及 parts 没列出来的
+    // 行内包装文本**（维基 editsection 的 `[` `]` 括号等）一并收进来。
+    // 否则源节点数比译文少 → `Cqe()` 判「node count mismatch」→ 退化成 classic
+    // replacement，把原版本应保留的标题也解包（F-033 / P4-C3 漏译）。
+    const sourceNodes = collectSourceTextNodes(paragraph.parts, paragraph.container)
     const result = mapTranslationInPlace({
       sourceNodes,
       targetNodes,
@@ -515,13 +523,21 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
         translation,
         wrapper: null,
         items: result.items,
-        cleared: [],
+        removed: [],
         decorated: true,
       })
       state.translated.add(paragraph.id)
       return
     }
-    // 配对失败 → 退路：插入译文元素 + 清空原文（原版的 classic replacement）
+    // 配对失败 → 原版 classic replacement：`o1()` 插入译文 wrapper +
+    // `os(rootNodes)` 把原文 rootNodes **从 DOM 摘除**
+    // （证据：entry.js:22003-22016 `original->translation` 的 else 分支、
+    //  22032 `dual->translation`、22883 `os()` 的 `parentNode.removeChild`）。
+    //
+    // ⚠️ 旧实现是「清空原文文本节点 + 插入译文」，留下空壳 H2/H3/H4；
+    // 采集器按内容块遍历 DOM，空壳仍被计入可见文本 ⇒ Edge P4-C4 稳定多译。
+    // 现改为与原版一致的摘除，切回双语/原文时由 `restoreRootNodes()` 插回
+    // （对应原版 `nO()` @21940）。
     //
     // ⚠️ 诊断日志（D-018 取证用）：
     // 配对失败会静默退路 → 页面上原文与译文并存 → 对比矩阵的
@@ -547,21 +563,21 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
         target: targetNodes.map((node) => (node.nodeValue || '').slice(0, 80)),
       }),
     )
-    const cleared: { node: Text; value: string }[] = []
-    for (const node of sourceNodes) {
-      const value = node.nodeValue || ''
-      if (!value.trim()) continue
-      cleared.push({ node, value })
-      node.nodeValue = ''
-    }
-    const inserted = insertTranslation(container, nodes, settings.translationPosition)
+    // 原版 `<font>` 是行内容器，译文里带回的 `<h2>` 不该成为页面内容块。
+    // 解包后重新取顶层节点（标题若恰为顶层，旧 `nodes` 会持有已脱节引用）。
+    unwrapTranslationHeadings(template.content)
+    const insertNodes = Array.from(template.content.childNodes)
+    // 按原版顺序：先插译文，再摘原文，最后注册延迟渲染（原版 `W9()`）。
+    const rootNodes = collectRootNodes(paragraph.parts, container)
+    const inserted = insertTranslation(container, insertNodes, settings.translationPosition)
+    const removed = removeRootNodes(rootNodes)
     registerDeferredWrapper(paragraph, inserted, settings)
     state.renders.set(paragraph.id, {
       paragraph,
       translation,
       wrapper: inserted,
       items: [],
-      cleared,
+      removed,
       decorated: false,
     })
     state.translated.add(paragraph.id)
@@ -575,7 +591,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
     translation,
     wrapper: inserted,
     items: [],
-    cleared: [],
+    removed: [],
     decorated: false,
   })
   state.translated.add(paragraph.id)
@@ -625,11 +641,21 @@ async function requestTranslation(
   texts: string[],
   from: string,
   to: string,
+  /** 本次请求的服务（默认用当前会话服务）。 */
+  service?: string,
+  /** AI 上下文（`enableAIContext` 开启时由 content 生成）。 */
+  context?: { titlePrompt: string; summaryPrompt: string },
 ): Promise<string[] | null> {
   try {
     const response = await chrome.runtime.sendMessage({
       type: 'translate:with-service',
-      payload: { texts, to, from, service: state.settings?.translationService ?? 'bing' },
+      payload: {
+        texts,
+        to,
+        from,
+        service: service ?? state.activeService ?? 'bing',
+        ...(context ? { context } : {}),
+      },
     })
     if (!response || typeof response !== 'object') return null
     if ('ok' in response && response.ok === true) {
@@ -656,6 +682,26 @@ async function requestTranslation(
     return null
   } catch {
     return null
+  }
+}
+
+/**
+ * 生成页面上下文（AI 精翻 / `enableAIContext` 用）。
+ *
+ * 原版语义（options/entry.js + popup 的 `toggle-ai-context` 开关）：翻译前
+ * 先**分析文章主题与写作风格**，把结果注入 AI 提示词的
+ * `{{title_prompt}}` / `{{summary_prompt}}` 占位符。
+ *
+ * 原版的分析提示词正文由服务端下发，本项目无远端子系统 ⇒ 这里用
+ * **本地可得的标题与首段摘要**作为等价的上下文（SPEC §3.2 排除远端子系统）。
+ */
+function buildPageContext(): { titlePrompt: string; summaryPrompt: string } {
+  const title = (document.title ?? '').split(TITLE_DELIMITER)[0].trim()
+  const firstParagraph = state.paragraphs[0]?.text?.trim() ?? ''
+  const summary = firstParagraph.length > 400 ? `${firstParagraph.slice(0, 400)}…` : firstParagraph
+  return {
+    titlePrompt: title ? `\n\n## Article Title\n${title}` : '',
+    summaryPrompt: summary ? `\n\n## Article Summary\n${summary}` : '',
   }
 }
 
@@ -695,8 +741,7 @@ function restoreTitle(): void {
  * 用于动态重扫时忽略「我们自己造成的 DOM 变化」。
  */
 function isInsideOwnTranslation(node: Node | null): boolean {
-  let element: Element | null =
-    node instanceof Element ? node : (node?.parentElement ?? null)
+  let element: Element | null = node instanceof Element ? node : (node?.parentElement ?? null)
   while (element) {
     if (
       element.hasAttribute(AGENT_MARK_ATTR) ||
@@ -841,8 +886,7 @@ function setupDynamicRescan(
     settings.generalRule.excludeSelectors,
   )
   const containsSelectors = settings.generalRule.mutationExcludeContainsSelectors ?? []
-  const isIgnored = (node: Node): boolean =>
-    isMutationIgnoredByRule(node, ignoreSelectors)
+  const isIgnored = (node: Node): boolean => isMutationIgnoredByRule(node, ignoreSelectors)
   let timer: ReturnType<typeof setTimeout> | null = null
   const observer = new MutationObserver((mutations) => {
     // 原版 `Tge(e,t)` 在 mutation 批处理入口先跑 `KQe(e)`：SPA 换页时
@@ -858,15 +902,17 @@ function setupDynamicRescan(
       isOwnNode(node) ||
       isIgnored(node) ||
       isMutationRootExcludedByContains(node, containsSelectors)
-    const external = urlChanged || mutations.some((mutation) => {
-      if (isIgnored(mutation.target)) return false
-      if (isInsideOwnTranslation(mutation.target)) return false
-      const added = Array.from(mutation.addedNodes)
-      const removed = Array.from(mutation.removedNodes)
-      if (added.length > 0 && removed.length === 0 && added.every(isUnchanged)) return false
-      if (removed.length > 0 && added.length === 0 && removed.every(isUnchanged)) return false
-      return true
-    })
+    const external =
+      urlChanged ||
+      mutations.some((mutation) => {
+        if (isIgnored(mutation.target)) return false
+        if (isInsideOwnTranslation(mutation.target)) return false
+        const added = Array.from(mutation.addedNodes)
+        const removed = Array.from(mutation.removedNodes)
+        if (added.length > 0 && removed.length === 0 && added.every(isUnchanged)) return false
+        if (removed.length > 0 && added.length === 0 && removed.every(isUnchanged)) return false
+        return true
+      })
     if (!external) return
     if (timer !== null) clearTimeout(timer)
     timer = setTimeout(() => {
@@ -963,10 +1009,7 @@ function buildScanOptions(
     // （原版 entry.js:596039：`stayOriginalTags ∪ stayOriginalSelectors ∪ additionalStayOriginalSelectors`）
     // ⇒ `<kbd>` 等元素当「保留原文」处理（发引擎时是占位符，译后还原），
     // 而不是被 `excludeTags` 整棵跳过。
-    stayOriginalSelectors: [
-      ...rule.stayOriginalSelectors,
-      ...rule.additionalStayOriginalSelectors,
-    ],
+    stayOriginalSelectors: [...rule.stayOriginalSelectors, ...rule.additionalStayOriginalSelectors],
     extraInlineSelectors: rule.extraInlineSelectors,
     extraBlockSelectors: rule.extraBlockSelectors,
     additionalInlineSelectors: rule.additionalInlineSelectors,
@@ -996,6 +1039,8 @@ async function translatePage(payload: {
   area?: 'body' | 'main'
   /** 「立即翻译到页尾」：跳过视口观察器，整页段落一次性入队。 */
   toPageEnd?: boolean
+  /** 本次请求使用的翻译服务（popup / 命令显式指定时透传）。 */
+  service?: string
 }): Promise<void> {
   // content_guard 式守卫：隐藏 iframe（frameElement 尺寸 <= 1px）不运行翻译
   // 逻辑（原版 `content_guard.js` 的 `q(C,f)=C<=1||f<=1`，见 content-guard.ts）。
@@ -1003,6 +1048,13 @@ async function translatePage(payload: {
   // document_start 时序误判（可见 iframe 尚未布局被误判隐藏）。
   if (shouldSkipInvisibleFrame(readFrameGuardContext())) {
     console.log('[content] 隐藏 iframe，跳过翻译（content_guard 守卫）')
+    return
+  }
+  // 站点偏好 `never`（原版「从不翻译本站」）⇒ 本页不翻译。
+  // ⚠️ 必须**先等偏好就绪**（否则用户立刻点翻译时会绕过 `never`）。
+  sitePreference = await ensureSitePreference()
+  if (sitePreference === 'never') {
+    console.log('[content] 该站点被设为「从不翻译」，跳过')
     return
   }
   // 手动 / 命令触发的翻译优先于尚未落地的 SPA 换页重建（避免重复翻译）。
@@ -1031,12 +1083,21 @@ async function translatePage(payload: {
   state.renders.clear()
 
   const to = payload.to ?? settings.targetLanguage
+  // 2026-11-13：**本次请求的服务**（popup 选择优先，其次配置）。
+  // 此前只用 `settings.translationService` ⇒ 用户刚在 popup 选了服务，
+  // 页面仍按旧配置走 bing。服务是「本次请求」的参数，必须随请求传下去。
+  const service = payload.service ?? settings.translationService ?? 'bing'
+  state.activeService = service
   // 原版 `onSameLanguage`：页面级「源语言==目标语言」检测，弹「同语言不译」
   // toast（`sameLangCheck` 配置开关，默认开；`showToast type=sameLang`）。
   // 文案复刻原版 `locales.json` 的 `sameLangNoTranslate`。
   if (settings.sameLangCheck !== false) {
     const pageLang = pageLanguage(document)
-    if (isSameTargetLang(pageLang, to, { ignoreZhCNandZhTW: settings.generalRule.ignoreZhCNandZhTW === true })) {
+    if (
+      isSameTargetLang(pageLang, to, {
+        ignoreZhCNandZhTW: settings.generalRule.ignoreZhCNandZhTW === true,
+      })
+    ) {
       showSameLangToast(pageLang, to)
     }
   }
@@ -1080,6 +1141,12 @@ async function translatePage(payload: {
     return
   }
 
+  // AI 上下文（`enableAIContext`，原版会员功能、本项目不设门槛）：
+  // 页面标题 + 首段摘要 → 注入 AI 提示词的 `{{title_prompt}}` /
+  // `{{summary_prompt}}`（原版由服务端提示词填充，本地等价实现）。
+  const aiSettings = state.aiSettings
+  const pageContext = aiSettings?.enableAiContext === true ? buildPageContext() : undefined
+
   // 富文本占位符（DESIGN §4.4）：命中 `stayOriginalSelectors` 的元素
   // 用 token 占位发给引擎，译文回来后还原。
   //
@@ -1101,8 +1168,7 @@ async function translatePage(payload: {
    *   4. 逐批发给引擎，译文按 DESIGN §12 渲染。
    */
   const translateRound = async (round: Paragraph[]): Promise<void> => {
-    const prepared = round
-      .flatMap((paragraph) => {
+    const prepared = round.flatMap((paragraph) => {
       const rich = buildRichText({ parts: paragraph.parts, delimiters })
       // **HTML 形态**（原版 `t1()` 的 `s.html`，DESIGN §4.4.1）：
       // 原版把段落的 HTML（保留行内标签）发给引擎 ——
@@ -1153,16 +1219,18 @@ async function translatePage(payload: {
       // ⇒ 接线**只采用 `$d()` 的 reject 结果**，发送形态仍由
       // `htmlForm.html` 决定；降级链的发送语义待差分探针单独定案。
       const useHtml = htmlForm.html !== ''
-      return [{
-        paragraph,
-        text: rich.text,
-        // 发给引擎的内容
-        sent: useHtml ? htmlForm.html : rich.text,
-        variables: useHtml ? htmlForm.variables : rich.variables,
-        tags: useHtml ? htmlForm.tags : [],
-        useHtml,
-      }]
-      })
+      return [
+        {
+          paragraph,
+          text: rich.text,
+          // 发给引擎的内容
+          sent: useHtml ? htmlForm.html : rich.text,
+          variables: useHtml ? htmlForm.variables : rich.variables,
+          tags: useHtml ? htmlForm.tags : [],
+          useHtml,
+        },
+      ]
+    })
 
     // 逐段源语言判定（证据：entry.js:24102/24124 —— `languageByLocal`）。
     //
@@ -1245,9 +1313,7 @@ async function translatePage(payload: {
     // 单一来源语义，又避免短段被原始 CLD 冷门码误判为同语言而漏译。
     // ⇒ 本次 A/B **同时改变**「请求 `from` 分组」与「同语言不译判定」两处，
     // 若出现回归需二次拆分定位，不能当成只改了一个变量。
-    const froms = requestFrom !== 'auto'
-      ? prepared.map(() => requestFrom)
-      : localLangs
+    const froms = requestFrom !== 'auto' ? prepared.map(() => requestFrom) : localLangs
 
     // **同语言段落不翻译**（原版 `s2()` entry.js:24036 → `Yr()` mK_2.js:9815）：
     // 源语言与目标语言相同 → 直接跳过。
@@ -1281,7 +1347,14 @@ async function translatePage(payload: {
         // 采集器的「翻译完成」判据依赖它归零。插在段落容器的下一个兄弟，
         // 不进容器内部，避免污染 in-place 映射。
         const loadingIds = batch.map((item) => String(item.paragraph.id))
-        const insertedLoading = showLoadingFor(batch.map((item) => item.paragraph), to)
+        const insertedLoading = showLoadingFor(
+          batch.map((item) => item.paragraph),
+          to,
+          // 2026-11-13：loading 主题（原版顶层 `loadingTheme`）。
+          settings.loadingTheme === 'text' || settings.loadingTheme === 'none'
+            ? settings.loadingTheme
+            : 'spinner',
+        )
         // 原版 @2342002 `a && W9(t,k,L)`：loading 与译文 wrapper 走同一套
         // 延迟显示登记（视口外不显示，进 35% 视口才恢复）。
         const deferredConfig = deferredViewportConfig(settings)
@@ -1296,7 +1369,7 @@ async function translatePage(payload: {
           )
         }
         try {
-          const translations = await requestTranslation(texts, from, to)
+          const translations = await requestTranslation(texts, from, to, undefined, pageContext)
           if (!translations) {
             state.errorCount += batch.length
             continue
@@ -1355,7 +1428,7 @@ async function translatePage(payload: {
   /**
    * 可见性驱动的增量翻译。
    *
-   * 证据：recovery/original-default-config.json → `generalRule.visibleObserverScreens`
+   * 证据：recovery-v1.34.4-unpack/original-default-config.json → `generalRule.visibleObserverScreens`
    *       = `[0, 0, 2, 0]`（视口下方 2 屏内的段落算「可见」）
    * 抓包实测（tools/capture-original-network.mjs，300 段的长页面）：
    *   原版首轮只发了 **79 段**（视口 + 2 屏），其余随滚动补齐；
@@ -1493,9 +1566,7 @@ async function translatePage(payload: {
       delay = 0 // min-items：攒够了
     } else {
       delay =
-        elapsed < BATCH_MIN_WAIT_MS
-          ? Math.min(BATCH_MIN_WAIT_MS - elapsed, remaining)
-          : remaining
+        elapsed < BATCH_MIN_WAIT_MS ? Math.min(BATCH_MIN_WAIT_MS - elapsed, remaining) : remaining
     }
     flushTimer = setTimeout(() => {
       flushTimer = null
@@ -1603,7 +1674,7 @@ async function translatePage(payload: {
 /**
  * 切换翻译模式：还原到「未翻译」状态后按新模式重渲染。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js:21996（`PWe` 状态机）
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:21996（`PWe` 状态机）
  * - `translation->dual`：先 `Z3()` 还原 in-place 改写的文本，再把译文元素放回；
  * - `dual->translation`：走 `rO()` —— 成功则 in-place，失败则经典替换。
  */
@@ -1670,11 +1741,20 @@ chrome.runtime.onMessage.addListener((raw) => {
       // 任意字符串把它带进 `translationArea` 的分支判断。
       const payload = message.payload ?? {}
       const area = payload.area === 'body' || payload.area === 'main' ? payload.area : undefined
+      // 2026-11-13：**透传 service**。此前 `translate:start` 不带服务，
+      // 内容脚本只用 `state.settings.translationService`（可能是旧值 bing）
+      // ⇒ 用户在 popup 选了配置好的 AI 服务，实际仍走 bing。
+      // 「请求哪个服务」必须随这一次请求确定，不能依赖旧缓存的配置。
+      const service =
+        typeof payload.service === 'string' && payload.service.trim()
+          ? payload.service.trim()
+          : undefined
       void translatePage({
         to: typeof payload.to === 'string' ? payload.to : undefined,
         from: typeof payload.from === 'string' ? payload.from : undefined,
         area,
         toPageEnd: payload.toPageEnd === true,
+        service,
       })
       return false
     }
@@ -1698,10 +1778,53 @@ chrome.runtime.onMessage.addListener((raw) => {
   }
 })
 
+/**
+ * 站点翻译偏好（原版 popup 的「始终翻译本站 / 从不翻译本站」）。
+ *
+ * - `always`：该域名的页面**打开即自动翻译**；
+ * - `never`：该域名的页面**不翻译**（用户手动点击也不翻译）。
+ *
+ * 原版把这条偏好写成 URL 规则（`handleTranslationUrlPatternSelected`）；
+ * 本项目用独立存储（`immersiveTranslateSitePreferences`），语义等价。
+ */
+let sitePreference: 'always' | 'never' | null = null
+
+/** 读取当前域名的站点翻译偏好。 */
+async function loadSitePreference(): Promise<'always' | 'never' | null> {
+  try {
+    const response = (await chrome.runtime.sendMessage({
+      type: 'site-preference:get',
+      payload: { hostname: window.location.hostname },
+    })) as { ok?: boolean; data?: { current?: 'always' | 'never' | null } }
+    if (response?.ok === true) return response.data?.current ?? null
+  } catch {
+    // 后台不可达 ⇒ 退回默认行为（不自动翻译、也不阻止手动翻译）
+  }
+  return null
+}
+
+/**
+ * 确保站点偏好已加载（幂等）。
+ *
+ * ⚠️ 竞态：用户可能**立刻**点右键菜单 / 快捷键，而偏好是异步读的 ——
+ * 若此时 `sitePreference` 仍是 null，`never` 就拦不住那次翻译。
+ * 这里用同一个 Promise 保证「只读一次、但任何翻译前都已就绪」。
+ */
+let sitePreferencePromise: Promise<'always' | 'never' | null> | null = null
+function ensureSitePreference(): Promise<'always' | 'never' | null> {
+  sitePreferencePromise ??= loadSitePreference()
+  return sitePreferencePromise
+}
+
 /** 初始化。 */
 void (async () => {
   const settings = await loadSettings()
   if (settings) {
     applyState(settings.translationMode, settings.translationPosition)
+  }
+  // 站点偏好：`always` ⇒ 页面加载即自动翻译（原版 popup 开关语义）。
+  sitePreference = await ensureSitePreference()
+  if (sitePreference === 'always' && settings) {
+    await translatePage({ area: settings.translationArea, toPageEnd: true })
   }
 })()

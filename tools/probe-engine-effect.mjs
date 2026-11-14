@@ -38,7 +38,10 @@ const WAIT_MS = Number(process.env.PROBE_WAIT_MS ?? 12000)
 const PROFILE = process.env.PROBE_PROFILE ?? '/tmp/ta-probe-engine-profile'
 
 const ARGS = [
-  '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--no-first-run',
+  '--no-sandbox',
+  '--disable-gpu',
+  '--disable-dev-shm-usage',
+  '--no-first-run',
   '--disable-features=DisableLoadExtensionCommandLineSwitch',
   '--enable-unsafe-extension-debugging',
   `--disable-extensions-except=${ORIGINAL}`,
@@ -46,18 +49,14 @@ const ARGS = [
 ]
 
 const findSw = (browser) =>
-  browser.targets().find(
-    (t) => t.type() === 'service_worker' && t.url().startsWith('chrome-extension://'),
-  )
+  browser
+    .targets()
+    .find((t) => t.type() === 'service_worker' && t.url().startsWith('chrome-extension://'))
 
 const INSPECT = () => {
   const hasHan = (s) => /[一-龥]/.test(s || '')
-  const wrappers = Array.from(
-    document.querySelectorAll('.immersive-translate-target-wrapper'),
-  )
-  const refs = Array.from(
-    document.querySelectorAll('span.mw-reference-text, span.reference-text'),
-  )
+  const wrappers = Array.from(document.querySelectorAll('.immersive-translate-target-wrapper'))
+  const refs = Array.from(document.querySelectorAll('span.mw-reference-text, span.reference-text'))
   const cites = Array.from(document.querySelectorAll('ol.references cite, ol li cite.citation'))
   const stat = (list) =>
     list.reduce(
@@ -171,7 +170,8 @@ try {
     await chrome.tabs.sendMessage(
       id,
       {
-        to: 'content:main', from: 'popup:main',
+        to: 'content:main',
+        from: 'popup:main',
         payload: {
           method: 'updateContextState',
           data: { targetLanguage: 'zh-CN', trigger: 'popup' },
@@ -185,7 +185,8 @@ try {
       const r = await chrome.tabs.sendMessage(
         id,
         {
-          to: 'content:main', from: 'popup:main',
+          to: 'content:main',
+          from: 'popup:main',
           payload: {
             method: 'translateTheWholePage',
             data: { trigger: 'popup', startedAt: Date.now(), currentPageStatus: 'Original' },

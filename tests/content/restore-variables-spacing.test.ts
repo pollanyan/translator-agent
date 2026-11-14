@@ -18,10 +18,7 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import {
-  restoreRichVariables,
-  type RichVariable,
-} from '../../src/content/rich-text.ts'
+import { restoreRichVariables, type RichVariable } from '../../src/content/rich-text.ts'
 
 /** 原版 `Lce()` 的还原段（分隔符形态），逐字移植。 */
 function originalLceRestore(
@@ -49,11 +46,7 @@ function originalLceRestore(
 }
 
 /** 原版 `WGe()` 的还原段（标签形态），逐字移植。 */
-function originalWgeRestore(
-  targetText: string,
-  variables: RichVariable[],
-  tag: string,
-): string {
+function originalWgeRestore(targetText: string, variables: RichVariable[], tag: string): string {
   const p = targetText
   const f = new RegExp(`<${tag}(\\d+)>(.*?)</${tag}\\d+>`, 'g')
   const h = new RegExp(`<${tag}(\\d+)>`)
@@ -83,22 +76,28 @@ describe('restoreRichVariables：原版 Lce() 的分隔符形态', () => {
   it('两侧都没有空格 → 两侧都补（P4 上标引用 `.[1]` 的真实回归）', () => {
     const text = '含义.@0#英语'
     assert.equal(restoreRichVariables(VARS, text, ['@', '#']), '含义. <sup>[1]</sup> 英语')
-    assert.equal(restoreRichVariables(VARS, text, ['@', '#']), originalLceRestore(text, VARS, ['@', '#']))
+    assert.equal(
+      restoreRichVariables(VARS, text, ['@', '#']),
+      originalLceRestore(text, VARS, ['@', '#']),
+    )
   })
 
   it('实际回归样本：`含义 .@0#英语` → `含义 . <sup>[1]</sup> 英语`', () => {
     const text = '含义 .@0#英语'
+    assert.equal(restoreRichVariables(VARS, text, ['@', '#']), '含义 . <sup>[1]</sup> 英语')
     assert.equal(
       restoreRichVariables(VARS, text, ['@', '#']),
-      '含义 . <sup>[1]</sup> 英语',
+      originalLceRestore(text, VARS, ['@', '#']),
     )
-    assert.equal(restoreRichVariables(VARS, text, ['@', '#']), originalLceRestore(text, VARS, ['@', '#']))
   })
 
   it('两侧本来就是空格 → 不再重复补', () => {
     const text = '含义 . @0# 英语'
     assert.equal(restoreRichVariables(VARS, text, ['@', '#']), '含义 . <sup>[1]</sup> 英语')
-    assert.equal(restoreRichVariables(VARS, text, ['@', '#']), originalLceRestore(text, VARS, ['@', '#']))
+    assert.equal(
+      restoreRichVariables(VARS, text, ['@', '#']),
+      originalLceRestore(text, VARS, ['@', '#']),
+    )
   })
 
   it('token 在开头 / 结尾 → 补到边界（原版 `y[-1]` / `y[len]` 为 undefined）', () => {
@@ -113,12 +112,18 @@ describe('restoreRichVariables：原版 Lce() 的分隔符形态', () => {
 
   it('换行 / NBSP 不算空格，仍然补一个字面空格', () => {
     const text = '含义\n@0#英语'
-    assert.equal(restoreRichVariables(VARS, text, ['@', '#']), originalLceRestore(text, VARS, ['@', '#']))
+    assert.equal(
+      restoreRichVariables(VARS, text, ['@', '#']),
+      originalLceRestore(text, VARS, ['@', '#']),
+    )
   })
 
   it('多个变量 + 同一 token 多次出现 → 与原版 indexOf 口径一致', () => {
     const text = 'A{0}B {1} C{0}D'
-    assert.equal(restoreRichVariables(VARS, text, ['{', '}']), originalLceRestore(text, VARS, ['{', '}']))
+    assert.equal(
+      restoreRichVariables(VARS, text, ['{', '}']),
+      originalLceRestore(text, VARS, ['{', '}']),
+    )
   })
 
   it('token 不存在 → 原样返回', () => {
@@ -131,10 +136,7 @@ describe('restoreRichVariables：原版 WGe() 的标签形态', () => {
 
   it('紧邻中文时两侧补空格', () => {
     const text = '含义.<b0></b0>英语'
-    assert.equal(
-      restoreRichVariables(VARS, text, delimiters),
-      '含义. <sup>[1]</sup> 英语',
-    )
+    assert.equal(restoreRichVariables(VARS, text, delimiters), '含义. <sup>[1]</sup> 英语')
     assert.equal(restoreRichVariables(VARS, text, delimiters), originalWgeRestore(text, VARS, 'b'))
   })
 

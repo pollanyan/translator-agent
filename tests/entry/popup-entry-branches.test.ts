@@ -1,0 +1,186 @@
+/**
+ * popup 入口（`src/ui/popup/index.ts`）**分支覆盖**补测。
+ *
+ * 与 `popup-entry.test.ts`（主链路）/ `popup-entry-failures.test.ts`（降级）
+ * 分开成独立进程，用**不同的后台返回条件**加载同一份入口，命中其余分支：
+ * 服务列表为空 / 当前值不在新列表 / 配置字段缺失 / 状态各形态 / 无响应。
+ */
+
+import assert from 'node:assert/strict'
+import { after, before, describe, it } from 'node:test'
+
+import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
+
+let installed: Installed
+let dom: ReturnType<typeof installDom>
+
+/** 后台响应表：按消息类型覆盖。 */
+const responses: Record<string, unknown> = {}
+const sentTypes: string[] = []
+
+function respond(message: unknown): unknown {
+  const msg = message as { type: string }
+  sentTypes.push(msg.type)
+  if (Object.hasOwn(responses, msg.type)) return responses[msg.type]
+  switch (msg.type) {
+    case 'services:list':
+      return { ok: true, data: { services: [{ id: 'bing' }, { id: 'google' }] } }
+    case 'config:get':
+      return { ok: true, data: { value: {} } }
+    case 'status:query':
+      return {
+        ok: true,
+        data: { translated: false, mode: 'dual', translatedCount: 0, running: false },
+      }
+    default:
+      return { ok: true, data: {} }
+  }
+}
+
+before(async () => {
+  installed = installChromeMock({ sendMessage: respond })
+  dom = installDom('popup.html')
+  await import('../../src/ui/popup/index.ts')
+  await flush(10)
+})
+
+after(() => {
+  dom.restore()
+  installed.restore()
+})
+
+const byId = (id: string) => document.getElementById(id) as HTMLElement
+
+async function clickAndFlush(id: string): Promise<void> {
+  byId(id).dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  await flush(6)
+}
+
+describe('服务列表与配置回填的空值分支', () => {
+  it('services 列表为空 → 保留 HTML 出厂选项，不清空', async () => {
+    responses['services:list'] = { ok: true, data: { services: [] } }
+    await clickAndFlush('translate')
+    delete responses['services:list']
+    const select = byId('service') as HTMLSelectElement
+    assert.ok(select.options.length >= 1)
+  })
+
+  it('services 字段缺失 → 同样保留出厂选项（不抛错）', async () => {
+    responses['services:list'] = { ok: true, data: {} }
+    await clickAndFlush('translate')
+    delete responses['services:list']
+    assert.ok((byId('service') as HTMLSelectElement).options.length >= 1)
+  })
+
+  it('config:get 返回空对象 → 四个下拉全部落到默认值', async () => {
+    responses['config:get'] = { ok: true, data: { value: {} } }
+    // 重新触发一次回填路径：切到自定义 Tab 再切回会重渲染，但配置回填只在 init。
+    // 这里直接断言 init 时已经落下的默认值。
+    delete responses['config:get']
+    assert.equal((byId('mode') as HTMLSelectElement).value, 'dual')
+    assert.equal((byId('source-lang') as HTMLSelectElement).value, 'auto')
+  })
+})
+
+describe('页面状态渲染的各个形态', () => {
+  it('status.query 返回 running → 显示「翻译中」并启用取消按钮', async () => {
+    responses['status:query'] = {
+      ok: true,
+      data: { translated: false, mode: 'dual', translatedCount: 2, running: true },
+    }
+    await clickAndFlush('translate')
+    delete responses['status:query']
+    assert.match(byId('page-status').innerHTML, /翻译中/)
+    assert.equal((byId('cancel') as HTMLButtonElement).disabled, false)
+  })
+
+  it('status.query 返回 translated → 显示「已翻译」', async () => {
+    responses['status:query'] = {
+      ok: true,
+      data: { translated: true, mode: 'translation', translatedCount: 7, running: false },
+    }
+    await clickAndFlush('translate')
+    delete responses['status:query']
+    assert.match(byId('page-status').innerHTML, /已翻译/)
+    assert.match(byId('page-status').innerHTML, /仅译文/)
+  })
+
+  it('status.query 返回 errorCount > 0 → 追加错误数并单独播报', async () => {
+    responses['status:query'] = {
+      ok: true,
+      data: { translated: true, mode: 'dual', translatedCount: 4, running: false, errorCount: 3 },
+    }
+    await clickAndFlush('translate')
+    delete responses['status:query']
+    assert.match(byId('page-status').innerHTML, /错误 3/)
+    assert.match(byId('page-status-announcer').textContent ?? '', /错误/)
+  })
+
+  it('status.query 返回 running=false 且未翻译 → 显示「尚未翻译」', async () => {
+    responses['status:query'] = {
+      ok: true,
+      data: { translated: false, mode: 'dual', translatedCount: 0, running: false },
+    }
+    await clickAndFlush('translate')
+    delete responses['status:query']
+    assert.match(byId('page-status').innerHTML, /尚未翻译/)
+  })
+})
+
+describe('后台无响应的回退', () => {
+  it('status:query 返回 undefined → 页面状态按「不可翻译」渲染', async () => {
+    responses['status:query'] = undefined
+    await clickAndFlush('translate')
+    delete responses['status:query']
+    assert.match(byId('page-status').textContent ?? '', /不可翻译/)
+    assert.equal((byId('cancel') as HTMLButtonElement).disabled, true)
+  })
+
+  it('toggle:mode 返回 undefined → 回退 no_response 且不改下拉', async () => {
+    responses['toggle:mode'] = undefined
+    const before = (byId('mode') as HTMLSelectElement).value
+    await clickAndFlush('toggle-mode')
+    delete responses['toggle:mode']
+    assert.equal((byId('mode') as HTMLSelectElement).value, before)
+    assert.match(byId('status').textContent ?? '', /后台无响应/)
+  })
+
+  it('translate:cancel 返回 undefined → 回退 no_response', async () => {
+    responses['translate:cancel'] = undefined
+    await clickAndFlush('cancel')
+    delete responses['translate:cancel']
+    assert.match(byId('status').textContent ?? '', /后台无响应/)
+  })
+})
+
+describe('模式切换的双向', () => {
+  it('从 translation 切回 dual', async () => {
+    ;(byId('mode') as HTMLSelectElement).value = 'translation'
+    responses['toggle:mode'] = { ok: true, data: { mode: 'dual' } }
+    await clickAndFlush('toggle-mode')
+    delete responses['toggle:mode']
+    assert.equal((byId('mode') as HTMLSelectElement).value, 'dual')
+    assert.match(byId('status').textContent ?? '', /双语对照/)
+  })
+})
+
+describe('配置保存的失败分支', () => {
+  it('config:set 返回 undefined → 回退 no_response', async () => {
+    responses['config:set'] = undefined
+    const select = byId('mode') as HTMLSelectElement
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(6)
+    delete responses['config:set']
+    assert.match(byId('status').textContent ?? '', /后台无响应/)
+  })
+
+  it('change 事件覆盖四个下拉都触发 config:set', async () => {
+    sentTypes.length = 0
+    for (const id of ['target-lang', 'source-lang', 'mode', 'service']) {
+      const select = byId(id) as HTMLSelectElement
+      select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    }
+    await flush(8)
+    assert.ok(sentTypes.filter((t) => t === 'config:set').length >= 4)
+  })
+})

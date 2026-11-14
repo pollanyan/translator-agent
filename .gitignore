@@ -3,23 +3,43 @@ dist/
 *.zip
 .DS_Store
 
+# 本地运行产物 / 覆盖率 / 密钥（API Key 只存 chrome.storage.local，不要落到文件）
+coverage/
+*.log
+*.tsbuildinfo
+.env
+.env.*
+
+# 编辑器备份与临时文件（防御性规则，当前仓库无此类文件）
+*.bak
+*.orig
+*.tmp
+*.swp
+*~
+
 # 对比测试的采集产物（每次实采都会重生成，不入库）
 tests/comparison/results/
 
-# 逆向解包的大体积产物层（不入 git，可复现）
-#   recovery/wakaru-unpack/               → tools/reverse/unpack.sh 从原插件安装目录重生成
-#   recovery-v1.33.3/wakaru-unpack/       → 从 translator-agent-backup2/recovery/ 复原
-#   recovery-v1.33.3/webpack-splits/      → 同上
-recovery/wakaru-unpack/
-recovery-v1.33.3/wakaru-unpack/
-recovery-v1.33.3/webpack-splits/
-recovery-v1.34.3/wakaru-unpack/
-
-# v1.34.4 逆向副本：源码走读产物（deobfuscated/ trigram/）不入库，可由
-# tools/walk-original-source.mjs 从本机原插件重建；但 original-default-config
-# .content.json 是「出厂配置真值」，verify:config 门禁依赖，必须入库。
-recovery-v1.34.4/deobfuscated/
-recovery-v1.34.4/trigram/
+# 逆向资产目录统一命名：recovery-<版本>-<功能>/
+#   当前工作区：recovery-v1.34.4-unpack/（wakaru 解包层 + 静态证据）
+#               recovery-v1.34.4-functions/（函数走读副本 + 出厂真值 + 运行态取证）
+#   历史基线 v1.34.3 / v1.33.3 已归档到 ~/translator-agent-recovery-archive/，不在工作区。
+#
+# ⚠️ 发布边界（SPEC §A.5）：第三方解包 / 反混淆副本与取证数据**一律不入库、不作再分发**。
+#    下面两条通配规则先整体屏蔽，再用白名单仅放行「构建与门禁必需」的两个出厂配置真值：
+#      - original-default-config.json          → scripts/build.mjs 生成 801 条站点规则
+#      - original-default-config.content.json  → scripts/verify-config-parity.mjs 的比对真值
+#    这两个 JSON 是第三方事实数据，仅供构建/校验读取，不属 MIT 授权的代码资产；
+#    详见 docs/delivery/SPEC.md §A.5。新增任何取证文件都需显式加白名单，避免误传。
+recovery-v1.34.4-unpack/*
+recovery-v1.34.4-functions/*
+!recovery-v1.34.4-unpack/original-default-config.json
+!recovery-v1.34.4-functions/original-default-config.content.json
+# 解包的大体积产物层可由 tools/reverse/unpack.sh 从原插件安装目录重生成；
+# 函数走读产物可由 tools/walk-original-source.mjs 重建（下面两条保留作显式说明）。
+recovery-v1.34.4-unpack/wakaru-unpack/
+recovery-v1.34.4-functions/deobfuscated/
+recovery-v1.34.4-functions/trigram/
 
 # WorkBuddy 工作区记忆/项目数据（本机私有，不入库）
 .workbuddy/

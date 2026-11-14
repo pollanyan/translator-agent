@@ -16,10 +16,7 @@ import assert from 'node:assert/strict'
 import { describe, it, beforeEach } from 'node:test'
 import { JSDOM } from 'jsdom'
 
-import {
-  applyInPlaceOwnMarks,
-  restoreInPlaceOwnMarks,
-} from '../../src/content/in-place.ts'
+import { applyInPlaceOwnMarks, restoreInPlaceOwnMarks } from '../../src/content/in-place.ts'
 import { scanParagraphs } from '../../src/content/scanner.ts'
 import { AGENT_MARK_ATTR, TRANSLATION_ONLY_ATTR } from '../../src/shared/constants.ts'
 

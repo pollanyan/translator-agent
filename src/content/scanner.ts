@@ -1,24 +1,21 @@
 /**
  * DOM 扫描与段落切分。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js:18094
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:18094
  *       —— inline / block 的三条件判定
- *       recovery/wakaru-unpack/content_main/mK_2.js（段落扫描与公共祖先计算）
- * 参见 docs/DESIGN.md §12.3、§12.4。
+ *       recovery-v1.34.4-unpack/wakaru-unpack/content_main/mK_2.js（段落扫描与公共祖先计算）
+ * 参见 docs/delivery/DESIGN.md §12.3、§12.4。
  */
 
 import { countLines, countWords, NO_TRANSLATE_REGEXPS } from '../shared/text.ts'
 import { safeTest } from '../shared/safe-regex.ts'
 import { AGENT_MARK_ATTR, TRANSLATION_ONLY_ATTR } from '../shared/constants.ts'
-import {
-  matchesExcludeRegexps,
-  type ExcludeRegexpTable,
-} from './exclude-regexps.ts'
+import { matchesExcludeRegexps, type ExcludeRegexpTable } from './exclude-regexps.ts'
 
 /**
  * 行内 display 取值名单（原版 `YNe`）。
  *
- * 证据：recovery/wakaru-unpack/content_main/st.js:68-83
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/st.js:68-83
  * ```js
  * YNe = [
  *   "inline", "inline-block", "inline-flex", "inline-grid", "inline-table",
@@ -79,7 +76,7 @@ function matchesAny(element: Element, selectors: readonly string[]): boolean {
 /**
  * 判定元素是不是块级（原版 `al()`）。
  *
- * 证据：recovery/wakaru-unpack/content_main/mK_2.js:10728-10762
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/mK_2.js:10728-10762
  * ```js
  * export function al(e, { blockSelectors, extraBlockSelectors, extraInlineSelectors, atomicBlockSelectors }, n) {
  *   if (_s(e, extraInlineSelectors)) return false;
@@ -169,9 +166,7 @@ export interface ParagraphThresholds {
  *   （证据：entry.js:19126 的 `stayOriginalSelectors` 合成、
  *   `t1()` 17890 的变量化）。
  */
-export type ParagraphPart =
-  | { type: 'text'; node: Text }
-  | { type: 'element'; element: Element }
+export type ParagraphPart = { type: 'text'; node: Text } | { type: 'element'; element: Element }
 
 /** 扫描出的一个段落。 */
 export interface Paragraph {
@@ -251,10 +246,7 @@ export function isInlineText(
  */
 export function meetsParagraphThreshold(
   text: string,
-  thresholds: Pick<
-    ParagraphThresholds,
-    'paragraphMinTextCount' | 'paragraphMinWordCount'
-  >,
+  thresholds: Pick<ParagraphThresholds, 'paragraphMinTextCount' | 'paragraphMinWordCount'>,
   force = false,
 ): boolean {
   const minTextCount = force ? 3 : thresholds.paragraphMinTextCount
@@ -286,7 +278,7 @@ export function meetsParagraphThreshold(
 /**
  * 元素是否隐藏（`display: none` / `opacity: 0`）。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js:16712
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:16712
  * ```js
  * function CN(e) {
  *   return e.display === "none" || e.opacity === "0";
@@ -308,7 +300,7 @@ export function isHiddenElement(element: Element): boolean {
 /**
  * 元素是否「又扁又窄」（宽或高 < 4px，且另一维 > 0）。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js:16687
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:16687
  * ```js
  * function pce(width, height) {
  *   return width > 0 && height < 4 || height > 0 && width < 4;
@@ -319,9 +311,7 @@ export function isHiddenElement(element: Element): boolean {
  */
 export function isThinElement(element: Element): boolean {
   const rect = element.getBoundingClientRect()
-  return (
-    (rect.width > 0 && rect.height < 4) || (rect.height > 0 && rect.width < 4)
-  )
+  return (rect.width > 0 && rect.height < 4) || (rect.height > 0 && rect.width < 4)
 }
 
 /** 是否纯标点（原版 `fce()`，content_main.js @2233047）。 */
@@ -413,9 +403,7 @@ function isAscii(text: string): boolean {
  * 动态重扫时要跳过它们，否则会把译文当原文再翻一遍。
  */
 function isOwnTranslation(element: Element): boolean {
-  return (
-    element.hasAttribute(AGENT_MARK_ATTR) || element.hasAttribute(TRANSLATION_ONLY_ATTR)
-  )
+  return element.hasAttribute(AGENT_MARK_ATTR) || element.hasAttribute(TRANSLATION_ONLY_ATTR)
 }
 
 export interface ScanOptions extends ParagraphThresholds {
@@ -435,13 +423,13 @@ export interface ScanOptions extends ParagraphThresholds {
    * 动态重扫时必须开：否则会把**自己刚插入的译文**当成原文再扫一遍
    * → 重复翻译。
    * （原版用节点上的 `immersive` 标记做同样的事，
-   * 证据：recovery/wakaru-unpack/content_main/entry.js:538712 的 `$n.isMarked()`。）
+   * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:538712 的 `$n.isMarked()`。）
    */
   skipOwnTranslations?: boolean
   /**
    * 正文白名单（原版 `rule.selectors`）。
    *
-   * 证据：recovery/wakaru-unpack/content_main/entry.js:17197、16744
+   * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:17197、16744
    *   规则里有 selectors 时，**只有命中它们（或其后代）的元素才翻译**；
    *   命中方式 `Zh()`：元素本身匹配 `s`，或其后代匹配 `s *`。
    *   同时白名单**优先于排除项**（`A9()`：命中排除但命中白名单 → 不排除）。
@@ -516,7 +504,7 @@ export interface ScanOptions extends ParagraphThresholds {
    *
    * 字符串形态的规则由 `safeTest` 编译（防 ReDoS）；RegExp 直接用。
    *
-   * 证据：recovery/wakaru-unpack/content_main/entry.js:23181 ——
+   * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:23181 ——
    * 段落级过滤用 `rule.noTranslateRegexp`（请求级过滤 `qn.js:271` 传的是空数组，
    * 所以过滤只发生在段落级）。命中者**不成段、不产生译文元素**。
    */
@@ -524,7 +512,7 @@ export interface ScanOptions extends ParagraphThresholds {
   /**
    * 首字下沉的字号阈值（原版 `generalRule.paragraphFirstLetterFontSize`，默认 35）。
    *
-   * 证据：recovery/wakaru-unpack/content_main/entry.js:17305
+   * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:17305
    * 字号 ≥ 阈值的单字符块级元素不算独立块，该字母并入父元素段落。
    */
   paragraphFirstLetterFontSize?: number
@@ -540,8 +528,8 @@ export interface ScanResult {
 /**
  * 正文区域规则（原版 `generalRule.bodyRule`）。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js:18863-18941（`jce()`）
- *       recovery/original-default-config.json → generalRule.bodyRule
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:18863-18941（`jce()`）
+ *       recovery-v1.34.4-unpack/original-default-config.json → generalRule.bodyRule
  */
 export interface BodyRule {
   /** 是否启用。 */
@@ -564,13 +552,13 @@ export interface BodyRule {
  * 站点规则指定的正文容器（**D-019 第一步 / F-004**）。
  *
  * 证据：
- * - `recovery/original-default-config.json` → `rules[].bodyRule.add`
+ * - `recovery-v1.34.4-unpack/original-default-config.json` → `rules[].bodyRule.add`
  *   （20 条；`*.wikipedia.org` → `bodySelector: "#content"` /
  *   `articleSelector: "#bodyContent"`；`www.bbc.*` → `#main-content` / `article`）
- * - `recovery/wakaru-unpack/content_main/entry.js:18849`（`Vce()` 算 `bodyNode`）、
+ * - `recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:18849`（`Vce()` 算 `bodyNode`）、
  *   `entry.js:18863-18941`（`jce()` 第一分支：规则给了选择器就直接用）
  * - `entry.js:111119`（`translateTheMainPage()` → `translationArea = "main"`）、
- *   `entry.js:18921`（`bodyIsRoot`）；见 `docs/ALIGNMENT-ORIGINAL.md` F-004
+ *   `entry.js:18921`（`bodyIsRoot`）；见 `docs/process/ALIGNMENT-ORIGINAL.md` F-004
  *
  * 口径（**只走站点规则，不启用启发式**）：
  * - `"main"`（正文）口径：`articleSelector` 优先（更窄的正文容器，
@@ -611,7 +599,7 @@ export function findRuleBodyNode(
  *  2. 否则用 Readability 解析出文章，再校验（`sqe()`：子节点数与正文字符数）。
  *
  * **本项目不引入 Readability**（SPEC §3.2 的排除项之外的自选简化，
- * 登记在 docs/ALIGNMENT-ORIGINAL.md）：第 2 步用等价的结构判据代替——
+ * 登记在 docs/process/ALIGNMENT-ORIGINAL.md）：第 2 步用等价的结构判据代替——
  * 直接子节点里有 ≥N 个 `<p>`、正文 ≥M 字符的元素，其父容器即正文区域。
  *
  * ⚠️ 该近似判据实测在 MDN 上少译 40 段（ALIGNMENT D-019），
@@ -1047,8 +1035,7 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
   //
   // ⇒ 富文本段落（`nodes.length > 1`）一律保留；单文本节点才按裸 URL 判。
   const withoutBareLinks = paragraphs.filter(
-    (paragraph) =>
-      paragraph.nodes.length > 1 || !isBareLinkParagraph(paragraph.text),
+    (paragraph) => paragraph.nodes.length > 1 || !isBareLinkParagraph(paragraph.text),
   )
   paragraphs.length = 0
   paragraphs.push(...withoutBareLinks)
@@ -1064,10 +1051,16 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
   // 强制行内 / 块级覆盖（原版 extraInlineSelectors / extraBlockSelectors）：
   // 它们改的是**段落类型**，渲染形态仍按长度判定
   for (const paragraph of paragraphs) {
-    if (inlineSet.has(paragraph.container) || [...inlineSet].some((el) => el.contains(paragraph.container))) {
+    if (
+      inlineSet.has(paragraph.container) ||
+      [...inlineSet].some((el) => el.contains(paragraph.container))
+    ) {
       paragraph.kind = 'inline'
     }
-    if (blockSet.has(paragraph.container) || [...blockSet].some((el) => el.contains(paragraph.container))) {
+    if (
+      blockSet.has(paragraph.container) ||
+      [...blockSet].some((el) => el.contains(paragraph.container))
+    ) {
       paragraph.kind = 'block'
     }
   }
@@ -1152,7 +1145,7 @@ function findBlockScope(
 /**
  * 判断元素是否是「首字下沉」的大写字母。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js:17305
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:17305
  * （`paragraphFirstLetterFontSize` 判定：单文本节点 + 单字符 + 字号 ≥ 阈值）
  */
 export function isDropCapLetter(element: Element, threshold: number): boolean {
@@ -1190,10 +1183,7 @@ function collectMatched(root: Element, selectors: string[]): Element[] {
 }
 
 /** 逐个选择器匹配，返回 Map（保持顺序，便于诊断）。 */
-function matchedSelectorsMap(
-  root: Element,
-  selectors: string[],
-): Map<string, Element[]> {
+function matchedSelectorsMap(root: Element, selectors: string[]): Map<string, Element[]> {
   const map = new Map<string, Element[]>()
   for (const selector of selectors) {
     try {

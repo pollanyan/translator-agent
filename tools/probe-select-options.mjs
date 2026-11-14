@@ -52,9 +52,7 @@ const result = await page.evaluate(() => {
     let node = el
     while (node && node.nodeType === 1 && node.tagName !== 'BODY' && node.tagName !== 'HTML') {
       const parent = node.parentElement
-      const nth = parent
-        ? Array.from(parent.children).indexOf(node) + 1
-        : 1
+      const nth = parent ? Array.from(parent.children).indexOf(node) + 1 : 1
       parts.unshift(`${node.tagName}:nth-child(${nth})`)
       node = parent
     }
@@ -77,7 +75,10 @@ const result = await page.evaluate(() => {
     let node = el.parentElement
     while (node && node !== document.documentElement) {
       const s = styleOf(node)
-      if (s.hiddenSelf) out.push(`${node.tagName.toLowerCase()}.${(node.className || '').toString().slice(0, 30)} ${s.display}/${s.opacity}`)
+      if (s.hiddenSelf)
+        out.push(
+          `${node.tagName.toLowerCase()}.${(node.className || '').toString().slice(0, 30)} ${s.display}/${s.opacity}`,
+        )
       node = node.parentElement
     }
     return out
@@ -97,14 +98,23 @@ const result = await page.evaluate(() => {
 
 console.log(`页面: ${URL_}\n共 ${result.length} 个 <select>`)
 for (const item of result) {
-  console.log(`\n=== select#${item.index} id=${item.id} class="${item.cls}" options=${item.optionCount}`)
+  console.log(
+    `\n=== select#${item.index} id=${item.id} class="${item.cls}" options=${item.optionCount}`,
+  )
   console.log(`  path   : ${item.path.slice(-140)}`)
   console.log(`  select : ${JSON.stringify(item.select)}`)
-  console.log(`  option0: ${JSON.stringify(item.firstOption)}  text=${JSON.stringify(item.firstText)}`)
+  console.log(
+    `  option0: ${JSON.stringify(item.firstOption)}  text=${JSON.stringify(item.firstText)}`,
+  )
   console.log(`  祖先链里隐藏的: ${JSON.stringify(item.hiddenAncestors)}`)
 }
-const skipped = result.filter((x) => x.select.hiddenSelf || x.hiddenAncestors.length > 0 || (x.firstOption?.hiddenSelf ?? false))
-console.log(`\n结论：${skipped.length}/${result.length} 个 <select> 会被 isHiddenElement / 祖先隐藏判定跳过`)
+const skipped = result.filter(
+  (x) =>
+    x.select.hiddenSelf || x.hiddenAncestors.length > 0 || (x.firstOption?.hiddenSelf ?? false),
+)
+console.log(
+  `\n结论：${skipped.length}/${result.length} 个 <select> 会被 isHiddenElement / 祖先隐藏判定跳过`,
+)
 console.log('  被跳过的 index:', skipped.map((x) => x.index).join(', ') || '无')
 
 await page.close().catch(() => undefined)

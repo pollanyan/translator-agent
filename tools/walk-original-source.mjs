@@ -3,8 +3,8 @@
  * 原版 `content_main.js`（v1.34.4，4 MB 打包产物）的**函数级走读工具**。
  *
  * 背景（2026-11-07 用户指出）：本项目此前主要靠零散 grep 打包文件片段，
- * 没有系统走读原版实现；`recovery/deobfuscated/` 是 v1.33.3 副本，
- * `wakaru-unpack/` 不在 worktree。本工具把打包文件切成带名字/偏移的
+ * 没有系统走读原版实现；`recovery-v1.34.4-unpack/deobfuscated/` 是 v1.33.3 副本
+ * （2026-11-11 复核：`wakaru-unpack/` 已随主目录合并归位）。本工具把打包文件切成带名字/偏移的
  * 函数清单，使「原版函数 ←→ 本项目实现」可逐条对照。
  *
  * 用法：
@@ -22,7 +22,8 @@ import { join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 
 const root = resolve(import.meta.dirname, '..')
-const originalDir = process.env.ORIGINAL_PLUGIN_PATH || join(homedir(), 'translator-agent-original-plugin')
+const originalDir =
+  process.env.ORIGINAL_PLUGIN_PATH || join(homedir(), 'translator-agent-original-plugin')
 const sourcePath = join(originalDir, 'content_main.js')
 
 const args = Object.fromEntries(
@@ -171,20 +172,24 @@ async function main() {
   if (args.grep) {
     const re = new RegExp(String(args.grep), 'i')
     for (const fn of fns.filter((x) => re.test(x.name) || re.test(x.body))) {
-      console.log(`${String(fn.start).padStart(9)}  ${fn.name.padEnd(18)} ${String(fn.length).padStart(7)}  ${tagOf(fn).join('/')}`)
+      console.log(
+        `${String(fn.start).padStart(9)}  ${fn.name.padEnd(18)} ${String(fn.length).padStart(7)}  ${tagOf(fn).join('/')}`,
+      )
     }
     return
   }
   if (args.list) {
     for (const fn of fns) {
-      console.log(`${String(fn.start).padStart(9)}  ${fn.name.padEnd(18)} ${String(fn.length).padStart(7)}  ${tagOf(fn).join('/')}`)
+      console.log(
+        `${String(fn.start).padStart(9)}  ${fn.name.padEnd(18)} ${String(fn.length).padStart(7)}  ${tagOf(fn).join('/')}`,
+      )
     }
     return
   }
   if (args.export) {
     // **基于本机 v1.34.4 原插件重新生成可读源码副本**。
-    // 与 v1.33.3 的 `recovery/deobfuscated/` 无关，也不依赖 wakaru CLI。
-    const outDir = join(root, 'recovery-v1.34.4', 'deobfuscated', 'content_main')
+    // 与 v1.33.3 的 `recovery-v1.34.4-unpack/deobfuscated/` 无关，也不依赖 wakaru CLI。
+    const outDir = join(root, 'recovery-v1.34.4-functions', 'deobfuscated', 'content_main')
     await mkdir(outDir, { recursive: true })
     const header = [
       '/* eslint-disable */',
@@ -230,7 +235,9 @@ async function main() {
     indexLines.push('', '## 用法', '', '```bash')
     indexLines.push('node tools/walk-original-source.mjs --fn=M9       # 打印某函数体')
     indexLines.push('node tools/walk-original-source.mjs --grep=paragraph  # 按名字/体检索')
-    indexLines.push('node tools/walk-original-source.mjs --map         # 生成 docs/ORIGINAL-SOURCE-MAP.md')
+    indexLines.push(
+      'node tools/walk-original-source.mjs --map         # 生成 docs/process/reports/ORIGINAL-SOURCE-MAP.md',
+    )
     indexLines.push('```')
     await writeFile(join(outDir, 'INDEX.md'), indexLines.join('\n'), 'utf8')
     console.log(`已生成 ${outDir}（${fns.length} 个函数，${TAGS.length} 个分类文件 + 全量副本）`)
@@ -255,7 +262,9 @@ async function main() {
       for (const fn of hits) lines.push(`| ${fn.start} | \`${fn.name}\` | ${fn.length} |`)
       lines.push('')
     }
-    const target = join(root, 'docs', 'ORIGINAL-SOURCE-MAP.md')
+    const targetDir = join(root, 'docs', 'process', 'reports')
+    await mkdir(targetDir, { recursive: true })
+    const target = join(targetDir, 'ORIGINAL-SOURCE-MAP.md')
     await writeFile(target, lines.join('\n'), 'utf8')
     console.log(`已写入 ${target}`)
     return

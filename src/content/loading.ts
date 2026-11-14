@@ -43,16 +43,35 @@ export function isLoadingElement(node: Node | null): boolean {
   return node instanceof Element && node.hasAttribute(LOADING_ATTR)
 }
 
+/**
+ * loading 主题（原版顶层 `loadingTheme`）：spinner / text / none。
+ * 缺省 `spinner`（与原版出厂一致）。
+ */
+export type LoadingTheme = 'spinner' | 'text' | 'none'
+
 /** 原版 `Qm()`：构造一个 loading 元素。 */
-export function createLoadingElement(id: string, targetLanguage: string): HTMLElement {
+export function createLoadingElement(
+  id: string,
+  targetLanguage: string,
+  theme: LoadingTheme = 'spinner',
+): HTMLElement {
   const element = document.createElement('font')
   element.classList.add('notranslate', TARGET_WRAPPER_CLASS)
   element.setAttribute('translate', 'no')
   element.setAttribute('lang', targetLanguage)
   element.setAttribute(LOADING_ATTR, id)
   element.id = `${ID_PREFIX}${id}`
+  if (theme === 'none') {
+    // 「不显示」：只留占位，不渲染 spinner（DOM 结构与原版一致，便于还原）。
+    element.appendChild(document.createTextNode('\u00a0 '))
+    return element
+  }
   // 原版 `RL()`：`&#160; <font class="immersive-translate-loading-spinner notranslate"></font>`
   element.appendChild(document.createTextNode('\u00a0 '))
+  if (theme === 'text') {
+    element.appendChild(document.createTextNode('…'))
+    return element
+  }
   const spinner = document.createElement('font')
   spinner.classList.add(LOADING_SPINNER_CLASS, 'notranslate')
   element.appendChild(spinner)
@@ -68,6 +87,7 @@ export function createLoadingElement(id: string, targetLanguage: string): HTMLEl
 export function showLoadingFor(
   paragraphs: { id: number; container: Element }[],
   targetLanguage: string,
+  theme: LoadingTheme = 'spinner',
 ): HTMLElement[] {
   const inserted: HTMLElement[] = []
   for (const paragraph of paragraphs) {
@@ -75,7 +95,7 @@ export function showLoadingFor(
     if (document.getElementById(`${ID_PREFIX}${id}`)) continue
     const parent = paragraph.container.parentNode
     if (!parent) continue
-    const element = createLoadingElement(id, targetLanguage)
+    const element = createLoadingElement(id, targetLanguage, theme)
     parent.insertBefore(element, paragraph.container.nextSibling)
     inserted.push(element)
   }

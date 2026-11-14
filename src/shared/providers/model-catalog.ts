@@ -15,9 +15,10 @@ export interface ModelCatalogItem {
 /**
  * 校验模型目录，返回带条目定位的错误。
  */
-export function validateModelCatalog(
-  models: readonly ModelCatalogItem[],
-): { ok: boolean; errors: string[] } {
+export function validateModelCatalog(models: readonly ModelCatalogItem[]): {
+  ok: boolean
+  errors: string[]
+} {
   const errors: string[] = []
   models.forEach((model, index) => {
     if (!model.modelId || !model.modelId.trim()) {

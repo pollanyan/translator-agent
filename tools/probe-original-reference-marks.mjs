@@ -25,7 +25,10 @@ const DIST = join(process.cwd(), 'dist')
 const URL_ = 'https://en.wikipedia.org/wiki/Translation'
 const EDGE = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
 const args = Object.fromEntries(
-  process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')).filter(([k, v]) => k && v),
+  process.argv
+    .slice(2)
+    .map((a) => a.replace(/^--/, '').split('='))
+    .filter(([k, v]) => k && v),
 )
 const SECONDS = Number(args.seconds ?? 75)
 // 原版 unpacked 扩展 id（manifest key 固定，Chrome/Edge 一致）
@@ -38,7 +41,10 @@ const browser = await puppeteer.launch({
   executablePath: EDGE,
   headless: true,
   args: [
-    '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--no-first-run',
+    '--no-sandbox',
+    '--disable-gpu',
+    '--disable-dev-shm-usage',
+    '--no-first-run',
     '--disable-features=DisableLoadExtensionCommandLineSwitch',
     '--enable-unsafe-extension-debugging',
     `--disable-extensions-except=${LOADED}`,
@@ -56,9 +62,9 @@ async function callWorker(fn, arg) {
   let lastErr
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      const sws = browser.targets().filter(
-        (t) => t.type() === 'service_worker' && t.url().startsWith('chrome-extension://'),
-      )
+      const sws = browser
+        .targets()
+        .filter((t) => t.type() === 'service_worker' && t.url().startsWith('chrome-extension://'))
       const sw = sws.find((t) => t.url().includes(ORIGINAL_ID)) ?? sws[0]
       if (!sw) throw new Error('SW target 不存在')
       const w = await sw.worker()
@@ -74,7 +80,9 @@ async function callWorker(fn, arg) {
 
 const INSPECT = () => {
   const wrappers = document.querySelectorAll('.immersive-translate-target-wrapper')
-  const refSpans = Array.from(document.querySelectorAll('span.mw-reference-text, span.reference-text'))
+  const refSpans = Array.from(
+    document.querySelectorAll('span.mw-reference-text, span.reference-text'),
+  )
   const cites = Array.from(document.querySelectorAll('ol.references cite, ol li cite.citation'))
   const normalP = Array.from(document.querySelectorAll('#mw-content-text p')).filter(
     (p) => (p.innerText || '').trim().length > 60,
@@ -103,7 +111,9 @@ const INSPECT = () => {
     return {
       text: (el.innerText || '').trim().slice(0, 70).replace(/\s+/g, ' '),
       cls: (el.className || '').toString().slice(0, 45),
-      attrs: Array.from(el.attributes || []).map((a) => `${a.name}=${a.value.slice(0, 20)}`).slice(0, 8),
+      attrs: Array.from(el.attributes || [])
+        .map((a) => `${a.name}=${a.value.slice(0, 20)}`)
+        .slice(0, 8),
       hasWrapper: Boolean(w),
       wrapperText: (w?.innerText || w?.textContent || '').trim().slice(0, 90).replace(/\s+/g, ' '),
       wrapperHan: hasHan(w?.innerText || w?.textContent),
@@ -128,8 +138,12 @@ const INSPECT = () => {
 /** 打印一次快照。 */
 function report(label, out) {
   console.log(`\n=== ${label} ===`)
-  console.log(`总 wrapper: ${out.totalWrappers} | 含中文: ${out.hanWrappers} | 我们的 wrapper: ${out.oursWrappers} | imt-state: ${out.imtState}`)
-  console.log(`[data-imt-p]: ${out.markedTotal} | [default-translate]: ${out.defaultTranslateTotal} | [translate=no]: ${out.translateNoTotal}`)
+  console.log(
+    `总 wrapper: ${out.totalWrappers} | 含中文: ${out.hanWrappers} | 我们的 wrapper: ${out.oursWrappers} | imt-state: ${out.imtState}`,
+  )
+  console.log(
+    `[data-imt-p]: ${out.markedTotal} | [default-translate]: ${out.defaultTranslateTotal} | [translate=no]: ${out.translateNoTotal}`,
+  )
   console.log('参考 span   :', JSON.stringify(out.refSpans))
   console.log('参考 cite   :', JSON.stringify(out.cites))
   console.log('普通 <p>    :', JSON.stringify(out.normalP), '（对照组）')
@@ -141,14 +155,18 @@ function report(label, out) {
 
 try {
   await new Promise((r) => setTimeout(r, 3500))
-  const swList = browser.targets().filter(
-    (t) => t.type() === 'service_worker' && t.url().startsWith('chrome-extension://'),
-  )
+  const swList = browser
+    .targets()
+    .filter((t) => t.type() === 'service_worker' && t.url().startsWith('chrome-extension://'))
   if (!swList.length) throw new Error('未找到 service worker')
   const origSw = swList.find((t) => t.url().includes(ORIGINAL_ID)) ?? swList[0]
   console.log(
-    '原版 SW:', origSw.url().slice(0, 90),
-    '| 进程内 SW 数:', swList.length, '| 双扩展:', BOTH,
+    '原版 SW:',
+    origSw.url().slice(0, 90),
+    '| 进程内 SW 数:',
+    swList.length,
+    '| 双扩展:',
+    BOTH,
   )
 
   // 打印默认配置（用于和采集器 configureOriginal 的 patch 对照）
@@ -169,9 +187,10 @@ try {
   if (args.withCollectorConfig) {
     await callWorker(async () => {
       const all = await chrome.storage.local.get(null)
-      const cur = all.fullLocalUserConfig && typeof all.fullLocalUserConfig === 'object'
-        ? all.fullLocalUserConfig
-        : {}
+      const cur =
+        all.fullLocalUserConfig && typeof all.fullLocalUserConfig === 'object'
+          ? all.fullLocalUserConfig
+          : {}
       await chrome.storage.local.set({
         fullLocalUserConfig: {
           ...cur,
@@ -206,26 +225,46 @@ try {
   if (!tabId) throw new Error('找不到 P4 tabId')
 
   await callWorker(async (id) => {
-    await chrome.tabs.sendMessage(id, {
-      to: 'content:main', from: 'popup:main',
-      payload: { method: 'updateContextState', data: { targetLanguage: 'zh-CN', trigger: 'popup' } },
-    }, { frameId: 0 })
+    await chrome.tabs.sendMessage(
+      id,
+      {
+        to: 'content:main',
+        from: 'popup:main',
+        payload: {
+          method: 'updateContextState',
+          data: { targetLanguage: 'zh-CN', trigger: 'popup' },
+        },
+      },
+      { frameId: 0 },
+    )
   }, tabId)
   const sent = await callWorker(async (id) => {
     try {
-      const r = await chrome.tabs.sendMessage(id, {
-        to: 'content:main', from: 'popup:main',
-        payload: { method: 'translateTheWholePage', data: { trigger: 'popup', startedAt: Date.now(), currentPageStatus: 'Original' } },
-      }, { frameId: 0 })
+      const r = await chrome.tabs.sendMessage(
+        id,
+        {
+          to: 'content:main',
+          from: 'popup:main',
+          payload: {
+            method: 'translateTheWholePage',
+            data: { trigger: 'popup', startedAt: Date.now(), currentPageStatus: 'Original' },
+          },
+        },
+        { frameId: 0 },
+      )
       return 'sent:' + JSON.stringify(r ?? null)
-    } catch (e) { return 'err:' + String(e?.message ?? e) }
+    } catch (e) {
+      return 'err:' + String(e?.message ?? e)
+    }
   }, tabId)
   console.log('触发:', sent)
 
   // 等翻译启动 + 滚动到底（复现采集器）
   for (let i = 0; i < 12; i += 1) {
     await new Promise((r) => setTimeout(r, 2000))
-    const n = await page.evaluate(() => document.querySelectorAll('.immersive-translate-target-wrapper').length)
+    const n = await page.evaluate(
+      () => document.querySelectorAll('.immersive-translate-target-wrapper').length,
+    )
     if (n > 20) break
   }
   await page.evaluate(async () => {
@@ -236,7 +275,7 @@ try {
       await new Promise((r) => setTimeout(r, 700))
     }
   })
-  await new Promise((r) => setTimeout(r, SECONDS * 1000 / 4))
+  await new Promise((r) => setTimeout(r, (SECONDS * 1000) / 4))
 
   // A：停在页面底部（尾部在视口内）
   report('A · 滚动到底、停在底部', await page.evaluate(INSPECT))

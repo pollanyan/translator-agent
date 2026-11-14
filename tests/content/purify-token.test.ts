@@ -25,11 +25,24 @@ const dom = new JSDOM('<!doctype html><html><body></body></html>')
 const document = dom.window.document
 ;(globalThis as Record<string, unknown>).document = document
 
-/** 原版 `recovery/original-default-config.json` 的 16 项 ADD_TAGS。 */
+/** 原版 `recovery-v1.34.4-unpack/original-default-config.json` 的 16 项 ADD_TAGS。 */
 const ADD_TAGS: readonly string[] = [
-  'iframe', 'button', 'select', 'option', 'mjx-container', 'mjx-math', 'use',
-  'd-math', 'mathml', 'asciimath', 'latex', 'mathmlword', 'semantics',
-  'annotation-xml', 'annotation', 'ci',
+  'iframe',
+  'button',
+  'select',
+  'option',
+  'mjx-container',
+  'mjx-math',
+  'use',
+  'd-math',
+  'mathml',
+  'asciimath',
+  'latex',
+  'mathmlword',
+  'semantics',
+  'annotation-xml',
+  'annotation',
+  'ci',
 ]
 
 /** Bing 形态：`delimiters[2]='b'`（token 前缀）、richTag='c'。 */
@@ -49,19 +62,13 @@ function makeVariableParagraph(
   selector: string,
 ): {
   container: Element
-  parts: (
-    | { type: 'text'; node: Text }
-    | { type: 'element'; element: Element }
-  )[]
+  parts: ({ type: 'text'; node: Text } | { type: 'element'; element: Element })[]
 } {
   const container = document.createElement('div')
   container.innerHTML = inner
   document.body.appendChild(container)
   const element = container.querySelector(selector)!
-  const parts: (
-    | { type: 'text'; node: Text }
-    | { type: 'element'; element: Element }
-  )[] = [
+  const parts: ({ type: 'text'; node: Text } | { type: 'element'; element: Element })[] = [
     { type: 'text', node: element.previousSibling as Text },
     { type: 'element', element },
     { type: 'text', node: element.nextSibling as Text },
@@ -89,10 +96,7 @@ describe('方案 c —— 净化不再吞掉 `<b0></b0>` 变量 token', () => {
     assert.equal(on.variables.length, 1, '长 CODE 是保留原文变量')
     assert.ok(on.html.includes('<b0></b0>'), '请求体必须保留 token')
     assert.equal(on.html, off.html, '净化开/关请求体逐字符一致')
-    assert.equal(
-      on.html,
-      'Hello <b0></b0>  world with enough words to translate here',
-    )
+    assert.equal(on.html, 'Hello <b0></b0>  world with enough words to translate here')
   })
 
   it('段落 B（SUP 脚注）：purify=true 仍含 `<b0></b0>`，且与 false 逐字符一致', () => {
@@ -113,10 +117,7 @@ describe('方案 c —— 端到端还原', () => {
   it('段落 A：含 `<b0></b0>` 的译文经 restoreRichVariables 还原出长 CODE', () => {
     const form = build(A_INNER, 'code', true)
     const restored = restoreRichVariables(form.variables, form.html, BING_DELIMITERS)
-    assert.ok(
-      restored.includes(`<code>${LONG_CODE}</code>`),
-      `还原后应含长 CODE：${restored}`,
-    )
+    assert.ok(restored.includes(`<code>${LONG_CODE}</code>`), `还原后应含长 CODE：${restored}`)
     assert.ok(!restored.includes('<b0>'), 'token 应已还原')
   })
 

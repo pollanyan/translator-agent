@@ -4,10 +4,7 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import {
-  applyAiCommonSettings,
-  getServiceConfig,
-} from '../../src/background/services/registry.ts'
+import { applyAiCommonSettings, getServiceConfig } from '../../src/background/services/registry.ts'
 import {
   aiCommonSettingsSchema,
   AI_SYSTEM_PROMPT,

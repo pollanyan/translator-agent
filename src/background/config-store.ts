@@ -148,6 +148,34 @@ export class ConfigStore {
     }
   }
 
+  /**
+   * 读取站点翻译偏好（原版 popup「始终翻译本站 / 从不翻译本站」）。
+   *
+   * 形如 `{ "example.com": "always" | "never" }`。
+   */
+  async getSitePreferences(): Promise<Record<string, 'always' | 'never'>> {
+    const raw = await this.area.get(STORAGE_KEYS.sitePreferences)
+    const value = raw[STORAGE_KEYS.sitePreferences]
+    if (!value || typeof value !== 'object') return {}
+    const out: Record<string, 'always' | 'never'> = {}
+    for (const [host, mode] of Object.entries(value as Record<string, unknown>)) {
+      if (mode === 'always' || mode === 'never') out[host] = mode
+    }
+    return out
+  }
+
+  /** 写入 / 清除某域名的站点翻译偏好。 */
+  async setSitePreference(
+    hostname: string,
+    mode: 'always' | 'never' | 'default',
+  ): Promise<Record<string, 'always' | 'never'>> {
+    const current = await this.getSitePreferences()
+    if (mode === 'default') delete current[hostname]
+    else current[hostname] = mode
+    await this.area.set({ [STORAGE_KEYS.sitePreferences]: current })
+    return current
+  }
+
   /** 写入 AI 翻译通用设置（合并到现有值）。 */
   async setAiSettings(patch: Record<string, unknown>): Promise<{
     settings: AiCommonSettings

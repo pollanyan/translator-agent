@@ -123,8 +123,14 @@ await new Promise((r) => setTimeout(r, WARM * 1000))
 
 console.log('[probe] ping →', await send('ping', {}))
 console.log('[probe] 状态 →', await send('getPageStatus', {}))
-console.log('[probe] 建上下文 →', await send('updateContextState', { targetLanguage: 'zh-CN', trigger: 'popup' }))
-console.log('[probe] 翻译 →', await send('translateTheWholePage', { trigger: 'popup', startedAt: Date.now() }))
+console.log(
+  '[probe] 建上下文 →',
+  await send('updateContextState', { targetLanguage: 'zh-CN', trigger: 'popup' }),
+)
+console.log(
+  '[probe] 翻译 →',
+  await send('translateTheWholePage', { trigger: 'popup', startedAt: Date.now() }),
+)
 
 for (let i = 1; i <= 6; i += 1) {
   await new Promise((r) => setTimeout(r, 5000))

@@ -30,18 +30,16 @@ beforeEach(() => {
 /** 造 N 个段落容器。 */
 function makeParagraphs(count: number): { id: number; container: Element }[] {
   const root = dom.window.document.getElementById('root')!
-  root.innerHTML = Array.from(
-    { length: count },
-    (_, i) => `<p id="p${i}">paragraph ${i}</p>`,
-  ).join('')
+  root.innerHTML = Array.from({ length: count }, (_, i) => `<p id="p${i}">paragraph ${i}</p>`).join(
+    '',
+  )
   return Array.from({ length: count }, (_, i) => ({
     id: i,
     container: dom.window.document.getElementById(`p${i}`)!,
   }))
 }
 
-const loadingCount = (): number =>
-  dom.window.document.querySelectorAll(`[${LOADING_ATTR}]`).length
+const loadingCount = (): number => dom.window.document.querySelectorAll(`[${LOADING_ATTR}]`).length
 
 describe('createLoadingElement：原版 Qm() 的 DOM 契约', () => {
   it('标签 / 类 / 属性逐项对齐', () => {

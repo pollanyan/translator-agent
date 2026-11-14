@@ -2,7 +2,7 @@
 /**
  * 抓「原插件」的真实翻译网络流量。
  *
- * 目的（docs/HANDOFF.md §5.2 待办 1「收敛 U-003 措辞差异」）：
+ * 目的（docs/process/HANDOFF.md §5.2 待办 1「收敛 U-003 措辞差异」）：
  * 搞清楚原版在网页翻译时**实际打的是哪个端点**、**一次请求带几段**。
  * 对比矩阵的措辞指标异常（google 组合 17%～96% 差异），
  * 怀疑是「原版侧没真正切到 Google」或「两端批组成不同」。
@@ -57,7 +57,14 @@ const EDGE_PATH =
 const WATCH = ['translate', 'bing', 'microsofttranslator', 'immersivetranslate', '/v1/']
 
 function parseArgs(argv) {
-  const args = { side: 'original', engine: 'google', paragraphs: 40, url: '', offline: false, page: 'default' }
+  const args = {
+    side: 'original',
+    engine: 'google',
+    paragraphs: 40,
+    url: '',
+    offline: false,
+    page: 'default',
+  }
   for (const arg of argv) {
     const [key, value] = arg.replace(/^--/, '').split('=')
     if (key === 'side') args.side = value
@@ -73,8 +80,22 @@ function parseArgs(argv) {
 /** 造一段长度可控的英文文本。 */
 function makeText(index, length) {
   const words = [
-    'the', 'quick', 'brown', 'fox', 'jumps', 'over', 'lazy', 'dog', 'translation',
-    'engine', 'batch', 'paragraph', 'context', 'window', 'browser', 'extension',
+    'the',
+    'quick',
+    'brown',
+    'fox',
+    'jumps',
+    'over',
+    'lazy',
+    'dog',
+    'translation',
+    'engine',
+    'batch',
+    'paragraph',
+    'context',
+    'window',
+    'browser',
+    'extension',
   ]
   let out = `Paragraph ${index}: `
   let i = 0
@@ -127,11 +148,11 @@ const U007_IMG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=='
 
 function u007Html(count) {
-  const plain = Array.from({ length: count }, (_, i) =>
-    `<p>${makeText(i + 1, 40 + ((i * 37) % 110))}</p>`,
+  const plain = Array.from(
+    { length: count },
+    (_, i) => `<p>${makeText(i + 1, 40 + ((i * 37) % 110))}</p>`,
   ).join('\n')
-  const anchor = (url) =>
-    `<a rel="mw:ExtLink" href="${url}" class="external free">${url}</a>`
+  const anchor = (url) => `<a rel="mw:ExtLink" href="${url}" class="external free">${url}</a>`
   const editImage = `<span class="mw-valign-baseline noviewer" typeof="mw:File"><a href="#"><img src="${U007_IMG}" width="12" height="12" alt="Edit" class="mw-file-element"></a></span>`
   const table = `<table id="u007-probe"><tbody>
 <tr><th scope="row">Plain text URL</th><td data-u007="plain">${U007_URLS.plain}</td></tr>
@@ -157,26 +178,38 @@ function startServer(count, pageKind = 'default') {
     const snapshotPath = join(root, 'tests', 'comparison', 'snapshots', `P${snapshotMatch[1]}.html`)
     const html = readFileSync(snapshotPath, 'utf8')
     const server = createServer((_req, res) => {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+      })
       res.end(html)
     })
     return new Promise((resolvePromise) => {
       server.listen(0, '127.0.0.1', () => {
         const { port } = server.address()
-        resolvePromise({ url: `http://127.0.0.1:${port}/`, close: () => new Promise((r) => server.close(r)) })
+        resolvePromise({
+          url: `http://127.0.0.1:${port}/`,
+          close: () => new Promise((r) => server.close(r)),
+        })
       })
     })
   }
   if (pageKind === 'u007') {
     const html = u007Html(count)
     const server = createServer((_req, res) => {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+      })
       res.end(html)
     })
     return new Promise((resolvePromise) => {
       server.listen(0, '127.0.0.1', () => {
         const { port } = server.address()
-        resolvePromise({ url: `http://127.0.0.1:${port}/`, close: () => new Promise((r) => server.close(r)) })
+        resolvePromise({
+          url: `http://127.0.0.1:${port}/`,
+          close: () => new Promise((r) => server.close(r)),
+        })
       })
     })
   }
@@ -223,7 +256,11 @@ function startServer(count, pageKind = 'default') {
     // 预期：原版把「Before / After」切成两段；若本项目合成一段即为分段差异。
     '<div id="tce-probe">Before the excluded nested block there is ordinary prose. <div class="notranslate"><div><span>excluded nested content that must not be translated</span></div></div> After the excluded nested block the ordinary prose continues here.</div>',
   ]
-  const body = [...plain.slice(0, Math.ceil(count / 2)), ...probes, ...plain.slice(Math.ceil(count / 2))].join('\n')
+  const body = [
+    ...plain.slice(0, Math.ceil(count / 2)),
+    ...probes,
+    ...plain.slice(Math.ceil(count / 2)),
+  ].join('\n')
   const html =
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>request-body probe</title></head><body>' +
     '<header><nav><a href="/">Home</a> <a href="/docs">Documentation</a> <a href="/about">About</a></nav></header>' +
@@ -237,7 +274,10 @@ function startServer(count, pageKind = 'default') {
   return new Promise((resolvePromise) => {
     server.listen(0, '127.0.0.1', () => {
       const { port } = server.address()
-      resolvePromise({ url: `http://127.0.0.1:${port}/`, close: () => new Promise((r) => server.close(r)) })
+      resolvePromise({
+        url: `http://127.0.0.1:${port}/`,
+        close: () => new Promise((r) => server.close(r)),
+      })
     })
   })
 }
@@ -405,12 +445,14 @@ async function main() {
         // 扩展重启后旧 target 还在列表里但执行上下文已被拆掉 →
         // evaluate 抛「Execution context is not available in detached frame or worker」
         // （2026-11-03 实测：抓包工具因此整个失败）。
-        const candidates = browser.targets().filter(
-          (t) =>
-            t.type() === 'service_worker' &&
-            t.url().startsWith('chrome-extension://') &&
-            (!extensionId || t.url().includes(extensionId)),
-        )
+        const candidates = browser
+          .targets()
+          .filter(
+            (t) =>
+              t.type() === 'service_worker' &&
+              t.url().startsWith('chrome-extension://') &&
+              (!extensionId || t.url().includes(extensionId)),
+          )
         for (const target of candidates) {
           const w = await target.worker().catch(() => null)
           if (!w) continue
@@ -520,9 +562,7 @@ async function main() {
           browser
             .targets()
             .find(
-              (t) =>
-                t.type() === 'service_worker' &&
-                t.url().startsWith('chrome-extension://'),
+              (t) => t.type() === 'service_worker' && t.url().startsWith('chrome-extension://'),
             ) ?? null
         if (!next) throw new Error('扩展重启后没找到 service worker')
       }
@@ -545,13 +585,14 @@ async function main() {
             await wake.close().catch(() => undefined)
           }
           await new Promise((r) => setTimeout(r, 1200))
-          if (browser.targets().some((t) => t.type() === 'service_worker' && t.url().includes(extId))) break
+          if (
+            browser.targets().some((t) => t.type() === 'service_worker' && t.url().includes(extId))
+          )
+            break
         }
       }
     }
-    await evalInWorker(
-      PATCH_FETCH(args.offline, process.env.OFFLINE_STRICT_ENDPOINT === '1'),
-    )
+    await evalInWorker(PATCH_FETCH(args.offline, process.env.OFFLINE_STRICT_ENDPOINT === '1'))
 
     const page = await browser.newPage()
     await page.setViewport({ width: 1440, height: 900 })
@@ -569,7 +610,11 @@ async function main() {
       } catch {
         body = null
       }
-      pageRequests.push({ url: url.slice(0, 500), method: req.method(), body: body?.slice(0, 40000) ?? null })
+      pageRequests.push({
+        url: url.slice(0, 500),
+        method: req.method(),
+        body: body?.slice(0, 40000) ?? null,
+      })
     })
     // ⚠️ **每次给本地探针页一个唯一 URL**（2026-11-07 修）：原版按 URL/origin
     // 缓存段落译文，连续多次抓包会命中缓存 ⇒ 渲染出 wrapper 却不发请求
@@ -584,7 +629,8 @@ async function main() {
     if (args.side === 'original') {
       const fingerprint = () =>
         page.evaluate(() => {
-          const sel = 'p, li, td, th, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, figcaption, summary, pre'
+          const sel =
+            'p, li, td, th, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, figcaption, summary, pre'
           let hash = 0
           for (const el of document.querySelectorAll(sel)) {
             const text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim()
@@ -616,7 +662,9 @@ async function main() {
     } else {
       const popup = await browser.newPage()
       const extensionId = new URL(workerTarget.url()).host
-      await popup.goto(`chrome-extension://${extensionId}/popup.html`, { waitUntil: 'domcontentloaded' })
+      await popup.goto(`chrome-extension://${extensionId}/popup.html`, {
+        waitUntil: 'domcontentloaded',
+      })
       const tabId = await evalInWorker(async (prefix) => {
         const tabs = await chrome.tabs.query({})
         return (
@@ -625,7 +673,8 @@ async function main() {
         )
       }, args.url || 'http://127.0.0.1')
       await popup.evaluate(
-        async (id) => chrome.runtime.sendMessage({ type: 'translate:page', payload: { tabId: id } }),
+        async (id) =>
+          chrome.runtime.sendMessage({ type: 'translate:page', payload: { tabId: id } }),
         tabId,
       )
       await popup.close()
@@ -649,7 +698,9 @@ async function main() {
     const snapshotDom = args.page.endsWith('snapshot')
       ? await page.evaluate(() => {
           const refSpans = Array.from(
-            document.querySelectorAll('span.mw-reference-text, span.reference-text, ol.references cite'),
+            document.querySelectorAll(
+              'span.mw-reference-text, span.reference-text, ol.references cite',
+            ),
           )
           const wrappers = document.querySelectorAll('.immersive-translate-target-wrapper')
           const marked = document.querySelectorAll('[data-imt-p]')
@@ -667,8 +718,11 @@ async function main() {
           const stat = (list) => ({
             total: list.length,
             marked: list.filter((el) => el.hasAttribute('data-imt-p')).length,
-            withWrapper: list.filter((el) => el.querySelector('.immersive-translate-target-wrapper')).length,
-            ancestorWrapper: list.filter((el) => el.closest('.immersive-translate-target-wrapper')).length,
+            withWrapper: list.filter((el) =>
+              el.querySelector('.immersive-translate-target-wrapper'),
+            ).length,
+            ancestorWrapper: list.filter((el) => el.closest('.immersive-translate-target-wrapper'))
+              .length,
             visible: list.filter((el) => {
               const r = el.getBoundingClientRect()
               return r.width > 0 && r.height > 0
@@ -717,7 +771,8 @@ async function main() {
                   tdInner: td.querySelectorAll('.immersive-translate-target-inner').length,
                   tdWrapper: td.querySelectorAll('.immersive-translate-target-wrapper').length,
                   trInner: tr?.querySelectorAll('.immersive-translate-target-inner').length ?? 0,
-                  trWrapper: tr?.querySelectorAll('.immersive-translate-target-wrapper').length ?? 0,
+                  trWrapper:
+                    tr?.querySelectorAll('.immersive-translate-target-wrapper').length ?? 0,
                   trImtMarks: (tr?.outerHTML.match(/immersive-translate/g) ?? []).length,
                   tdHtml: td.outerHTML.slice(0, 1200),
                 }
@@ -824,9 +879,9 @@ async function main() {
     // 第三十五轮：`Mb()` 在服务层（SW）执行，document 不可用 ⇒
     // 优先从 worker 全局读插桩数组，DOM 属性作 content-script 侧兜底。
     // 记录第三个参数 isRichTranslate，用来定案「中英空格走哪条分支」。
-    const mbTraceWorker = await evalInWorker(
-      () => globalThis.__imtMbTrace ?? null,
-    ).catch(() => null)
+    const mbTraceWorker = await evalInWorker(() => globalThis.__imtMbTrace ?? null).catch(
+      () => null,
+    )
     const mbTrace =
       mbTraceWorker ??
       (await page
@@ -869,7 +924,14 @@ async function main() {
     // 离线 A/B：用 `NETWORK_OUT_SUFFIX` 另存结果，保持页面/page 口径不变，
     // 也不冲掉默认请求体基线（`tools/compare-request-bodies.mjs` 读它）。
     const abSuffix = process.env.NETWORK_OUT_SUFFIX ? `-${process.env.NETWORK_OUT_SUFFIX}` : ''
-    const outPath = join(root, 'tests', 'comparison', 'results', 'network', `${args.side}-${args.engine}${suffix}${pageSuffix}${abSuffix}.json`)
+    const outPath = join(
+      root,
+      'tests',
+      'comparison',
+      'results',
+      'network',
+      `${args.side}-${args.engine}${suffix}${pageSuffix}${abSuffix}.json`,
+    )
     await mkdir(dirname(outPath), { recursive: true })
     await writeFile(outPath, JSON.stringify(out, null, 2), 'utf8')
 
@@ -882,8 +944,12 @@ async function main() {
       if (call.body) console.log(`     body: ${call.body.slice(0, 300)}`)
     }
     if (args.page === 'u007') {
-      console.log(`\n[U-007] 请求体 vs DOM（side=${args.side} engine=${args.engine} offline=${args.offline}）`)
-      console.log(`[U-007] mode=${probeDom?.mode} innerTotal=${probeDom?.innerTotal} wrapperTotal=${probeDom?.wrapperTotal}`)
+      console.log(
+        `\n[U-007] 请求体 vs DOM（side=${args.side} engine=${args.engine} offline=${args.offline}）`,
+      )
+      console.log(
+        `[U-007] mode=${probeDom?.mode} innerTotal=${probeDom?.innerTotal} wrapperTotal=${probeDom?.wrapperTotal}`,
+      )
       for (const row of probeDom?.rows ?? []) {
         const req = probeRequests?.[row.key]
         console.log(

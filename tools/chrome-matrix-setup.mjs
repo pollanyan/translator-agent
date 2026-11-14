@@ -5,10 +5,10 @@
  * ⚠️ **不要**试图用 CDP `Browser.installExtension` 代替人工加载：实测在品牌版
  * Chrome 156 上它是**会话级**的 —— CDP 断开/浏览器重启后扩展消失，采集器为隔离
  * 两侧而切换启用开关时还会把它标成 DISABLED，随后报「未找到扩展的 service worker」。
- * 与 docs/HANDOFF.md §5.1 记录的 Chrome 153 结论一致：**必须人工加载**。
+ * 与 docs/process/HANDOFF.md §5.1 记录的 Chrome 153 结论一致：**必须人工加载**。
  *
  * 前置：独立 profile 的 Chrome 已在 CDP 端口运行（macOS 上通常是
- * `http://[::1]:9222`，启动命令见 docs/HANDOFF.md §5.1.0）。
+ * `http://[::1]:9222`，启动命令见 docs/process/HANDOFF.md §5.1.0）。
  *
  *   node tools/chrome-matrix-setup.mjs
  *   CDP_URL=http://127.0.0.1:9222 node tools/chrome-matrix-setup.mjs
@@ -166,9 +166,7 @@ async function main() {
     (await findInstalled(browser, isOriginal)) ?? (await installedByPath(browser, ORIGINAL))
   console.log(ours ? `✅ 本项目扩展已在场：${ours.id}` : '❌ 本项目扩展未加载')
   console.log(
-    original
-      ? `✅ 原版已在场：${original.id} · v${original.manifest.version}`
-      : '❌ 原版未加载',
+    original ? `✅ 原版已在场：${original.id} · v${original.manifest.version}` : '❌ 原版未加载',
   )
 
   const missing = []

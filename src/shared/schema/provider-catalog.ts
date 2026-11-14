@@ -1,8 +1,8 @@
 /**
  * 内置提供商目录 schema。
  *
- * 证据：docs/DESIGN.md §7（2026-10-25 官方文档一手来源核实）+ 原版
- *       `recovery/original-default-config.json` → `translationServices.<id>`
+ * 证据：docs/delivery/DESIGN.md §7（2026-10-25 官方文档一手来源核实）+ 原版
+ *       `recovery-v1.34.4-unpack/original-default-config.json` → `translationServices.<id>`
  * 参见 SPEC §4.3、§4.4。
  *
  * **数据与 schema 分离**：目录数据与类型在 `src/shared/providers/catalog-data.ts`

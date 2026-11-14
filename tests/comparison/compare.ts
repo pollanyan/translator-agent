@@ -1,7 +1,7 @@
 /**
  * 双方采集结果的比对。
  *
- * 计算口径见 docs/DESIGN.md §8.2–§8.4，本文件是它的可执行实现：
+ * 计算口径见 docs/delivery/DESIGN.md §8.2–§8.4，本文件是它的可执行实现：
  *   对齐 → 归一化 → 五维指标 → 阈值判定（§8.5）。
  *
  * 纯函数，不依赖浏览器，便于单元测试。
@@ -10,13 +10,16 @@
 import { createHash } from 'node:crypto'
 import type { CollectResult } from './collect.ts'
 
-/** 归一化（docs/DESIGN.md §8.3）。 */
+/** 归一化（docs/delivery/DESIGN.md §8.3）。 */
 export function normalize(text: string): string {
   return text
     .normalize('NFKC')
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/[，。？！：；]/g, (c) => ({ '，': ',', '。': '.', '？': '?', '！': '!', '：': ':', '；': ';' })[c] ?? c)
+    .replace(
+      /[，。？！：；]/g,
+      (c) => ({ '，': ',', '。': '.', '？': '?', '！': '!', '：': ':', '；': ';' })[c] ?? c,
+    )
 }
 
 /** 粗判同义：去掉所有空白（§8.3 第 5 步）。 */
@@ -285,7 +288,10 @@ export function compare(
   // 无 FONT、我方 wrapper 有 FONT，去 FONT 后才能对齐。
   const stripWrapper = (path: string): string =>
     mode === 'translation'
-      ? path.split('>').filter((seg) => !/^FONT/i.test(seg)).join('>')
+      ? path
+          .split('>')
+          .filter((seg) => !/^FONT/i.test(seg))
+          .join('>')
       : path
   const seenByThem = (ourPath: string): boolean => {
     if (!theirVisiblePaths || theirVisiblePaths.length === 0) return false
@@ -319,17 +325,6 @@ export function compare(
       : []
   const existsInTheirPage = (text: string): boolean => existsIn(text, theirVisibleNorm)
   const existsInOurPage = (text: string): boolean => existsIn(text, ourVisibleNorm)
-
-  /** 配成一对的两个块 → 记指标。 */
-  const measure = (our: SideParagraph, their: SideParagraph): void => {
-    metrics.matched++
-    if (tagPath(our.wrapperPath) !== tagPath(their.wrapperPath)) {
-      metrics.placement.push({ key: our.key, ours: our.wrapperPath, theirs: their.wrapperPath })
-    }
-    if (normalize(our.translationText) !== normalize(their.translationText)) {
-      metrics.wording.push({ key: our.key, ours: our.translationText, theirs: their.translationText })
-    }
-  }
 
   const byKey = new Map<string, SideParagraph[]>()
   // 标题父路径索引：原版标题段 key 末段是 H1-H6 时，额外用「去掉 H 标签的
@@ -397,7 +392,11 @@ export function compare(
         metrics.placement.push({ key: our.key, ours: our.wrapperPath, theirs: their.wrapperPath })
       }
       if (normalize(our.translationText) !== normalize(their.translationText)) {
-        metrics.wording.push({ key: our.key, ours: our.translationText, theirs: their.translationText })
+        metrics.wording.push({
+          key: our.key,
+          ours: our.translationText,
+          theirs: their.translationText,
+        })
       }
       continue
     }
@@ -475,7 +474,7 @@ export function rates(metrics: CompareMetrics): CompareRates {
   }
 }
 
-/** 阈值（docs/DESIGN.md §8.5 / docs/COMPARISON.md §4.4）。 */
+/** 阈值（docs/delivery/DESIGN.md §8.5 / docs/process/COMPARISON.md §4.4）。 */
 export interface Thresholds {
   miss: number
   extra: number
@@ -499,10 +498,14 @@ export function judgeRates(
   const thresholds = thresholdsFor(mode)
   const failures: string[] = []
   if (actual.miss > thresholds.miss) {
-    failures.push(`漏译 ${(actual.miss * 100).toFixed(1)}% > ${(thresholds.miss * 100).toFixed(1)}%`)
+    failures.push(
+      `漏译 ${(actual.miss * 100).toFixed(1)}% > ${(thresholds.miss * 100).toFixed(1)}%`,
+    )
   }
   if (actual.extra > thresholds.extra) {
-    failures.push(`多译 ${(actual.extra * 100).toFixed(1)}% > ${(thresholds.extra * 100).toFixed(1)}%`)
+    failures.push(
+      `多译 ${(actual.extra * 100).toFixed(1)}% > ${(thresholds.extra * 100).toFixed(1)}%`,
+    )
   }
   if (actual.placement > thresholds.placement) {
     failures.push(
@@ -510,7 +513,9 @@ export function judgeRates(
     )
   }
   if (thresholds.echo !== null && actual.echo > thresholds.echo) {
-    failures.push(`回声 ${(actual.echo * 100).toFixed(1)}% > ${(thresholds.echo * 100).toFixed(1)}%`)
+    failures.push(
+      `回声 ${(actual.echo * 100).toFixed(1)}% > ${(thresholds.echo * 100).toFixed(1)}%`,
+    )
   }
   // ⚠️ 「措辞差异」**不判达标**（2026-11-09 第三十九轮 §30 定案）：
   // 措辞 = 我方译文内容 vs 原版译文内容的**逐字比对**，本质是引擎的
@@ -670,12 +675,11 @@ export function isBothSidesUntranslated(ours: CollectResult, theirs: CollectResu
   if (ours.mode !== 'translation') return false
   const total = Math.max(1, Math.min(ours.visible.length, theirs.visible.length))
   return (
-    countUntranslatedBlocks(ours) > total * 0.6 &&
-    countUntranslatedBlocks(theirs) > total * 0.6
+    countUntranslatedBlocks(ours) > total * 0.6 && countUntranslatedBlocks(theirs) > total * 0.6
   )
 }
 
-/** 报告行（docs/COMPARISON.md §5）。 */
+/** 报告行（docs/process/COMPARISON.md §5）。 */
 /**
  * 把「我方多出的段落」按**页面 DOM 不对称**分成两类（F-032）。
  *
@@ -686,14 +690,11 @@ export function isBothSidesUntranslated(ours: CollectResult, theirs: CollectResu
  * ⚠️ **纯取证，不参与 `judge()` 判定**：不降阈值、不改归一化、不删报告行。
  * 用于识别 DESIGN §8.1「两侧 DOM 不变」前提是否成立（F-034）。
  */
-export function classifyExtraByPageAsymmetry<
-  T extends { source?: string; translation?: string },
->(
+export function classifyExtraByPageAsymmetry<T extends { source?: string; translation?: string }>(
   theirVisibleTexts: readonly string[],
   extra: readonly T[],
 ): { asymmetry: T[]; real: T[] } {
-  const norm = (value: string): string =>
-    (value || '').replace(/\s+/g, ' ').trim().toLowerCase()
+  const norm = (value: string): string => (value || '').replace(/\s+/g, ' ').trim().toLowerCase()
   const visible = theirVisibleTexts.map(norm).filter(Boolean)
   const existsOnTheirPage = (text: string): boolean => {
     const needle = norm(text)
@@ -769,9 +770,7 @@ export function reportRow(
     miss: cell('miss', count(metrics.missed.length, metrics.theirTotal)),
     extra: cell('extra', count(metrics.extra.length, metrics.ourTotal)),
     coverageGap:
-      metrics.coverageGap.length > 0
-        ? count(metrics.coverageGap.length, metrics.ourTotal)
-        : '',
+      metrics.coverageGap.length > 0 ? count(metrics.coverageGap.length, metrics.ourTotal) : '',
     placement: cell('placement', count(metrics.placement.length, metrics.matched)),
     echo: cell('echo', count(metrics.echo.length, metrics.ourTotal)),
     wording: cell('wording', count(metrics.wording.length, metrics.matched)),

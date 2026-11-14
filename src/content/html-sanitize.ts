@@ -40,8 +40,8 @@
  * 语义：HTML 属性名大小写不敏感，统一转小写比较。
  */
 const ALLOWED_ATTRIBUTE_NAMES: ReadonlySet<string> = new Set(
+  // HTML
   (
-    // HTML
     'accept action align alt autocapitalize autocomplete autopictureinpicture autoplay background bgcolor border ' +
     'capture cellpadding cellspacing checked cite class clear color cols colspan command commandfor controls controlslist coords ' +
     'crossorigin datetime decoding default dir disabled disablepictureinpicture disableremoteplayback download ' +
@@ -125,8 +125,8 @@ export function stripDisallowedAttributes(root: Element): void {
  * （这些标签被移除时应连内容一起删，等效于不进入默认白名单）。
  */
 const DOMPURIFY_TAG_UNION: ReadonlySet<string> = new Set(
+  // xW@731073 —— HTML (119)
   (
-    // xW@731073 —— HTML (119)
     'a abbr acronym address area article aside audio b bdi bdo big blink blockquote body br button canvas caption ' +
     'center cite code col colgroup content data datalist dd decorator del details dfn dialog dir div dl dt element ' +
     'em fieldset figcaption figure font footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i img input ins ' +
@@ -176,7 +176,12 @@ export const DEFAULT_ALLOWED_TAGS: ReadonlySet<string> = new Set(
 
 /** DOMPurify `ADD_DATA_URI_TAGS`（bundle `cr` @714777）：仅这些标签放行 `data:` URI。 */
 const DATA_URI_TAGS: ReadonlySet<string> = new Set([
-  'audio', 'video', 'img', 'source', 'image', 'track',
+  'audio',
+  'video',
+  'img',
+  'source',
+  'image',
+  'track',
 ])
 
 /** 需要做协议检查的 URI 属性。 */

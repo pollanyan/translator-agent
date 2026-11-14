@@ -1,10 +1,10 @@
 /**
  * 译文 DOM 采集。
  *
- * 契约见 docs/COMPARISON.md §3（采集脚本、时序、输出格式）。
+ * 契约见 docs/process/COMPARISON.md §3（采集脚本、时序、输出格式）。
  *
  * **双方用同一份注入代码**（`COLLECT_SCRIPT`），只依赖类名契约
- * （docs/DESIGN.md §12.1），不依赖任一方的内部实现。
+ * （docs/delivery/DESIGN.md §12.1），不依赖任一方的内部实现。
  *
  * 采集两样东西：
  *  1. `paragraphs` —— 译文 DOM（双语模式双方都有）
@@ -16,7 +16,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import puppeteer, { type Browser, type Page, type Target, type WebWorker } from 'puppeteer-core'
 
@@ -92,7 +92,7 @@ export interface CollectResult {
 /**
  * 注入页面的采集脚本（双方完全相同）。
  *
- * 原版译文 DOM 是**四层**（docs/DESIGN.md §12.1）：
+ * 原版译文 DOM 是**四层**（docs/delivery/DESIGN.md §12.1）：
  *   外层落点 wrapper（`immersive-translate-target-wrapper`）
  *     └ 中层译文容器（带 `block/inline-wrapper` 与主题类名）
  *        └ 内层正文容器（`immersive-translate-target-inner`）
@@ -136,7 +136,7 @@ export const COLLECT_SCRIPT = `(() => {
   // 全局取）——
   // 仅译文模式 in-place 成功后，原版与我们都给**段落的公共祖先**加
   // 'immersive-translate-target-inner' 类 + 'data-imt-translation-only="1"'
-  // （原版证据：recovery/deobfuscated/content_main/T.js:4286 的主题 CSS 选择器
+  // （原版证据：recovery-v1.34.4-unpack/deobfuscated/content_main/T.js:4286 的主题 CSS 选择器
   //  '[data-imt-translation-only="1"].immersive-translate-target-inner.…'；
   // 原版页面实测：<span data-imt-translation-only="1" class="immersive-translate-target-inner">捐</span>）。
   // 那个元素**不是译文元素**，只是被标记的原文容器 ——
@@ -314,11 +314,7 @@ async function scrollThrough(page: Page): Promise<void> {
 }
 
 /** 设置原插件的用户配置（引擎 + 模式 + 目标语言）。 */
-async function configureOriginal(
-  worker: WebWorker,
-  engine: Engine,
-  mode: Mode,
-): Promise<void> {
+async function configureOriginal(worker: WebWorker, engine: Engine, mode: Mode): Promise<void> {
   const keys = await worker.evaluate(async () => Object.keys(await chrome.storage.local.get(null)))
   const configKey = 'fullLocalUserConfig'
   console.log('[collect] 原版配置键：', configKey, '· 全部键：', keys.join(','))
@@ -384,7 +380,10 @@ async function configureOriginal(
   // **取证开关（默认关闭）**：F-030 怀疑 `chrome.runtime.reload()` 正是
   // 「干净探针 507 段 / 采集器 421 段」的主因（探针从不 reload；
   // 尝试复刻采集器配置的探针一 reload 就 CDP 超时卡死）。
-  if (process.env.COLLECT_SKIP_ORIGINAL_RELOAD || process.env.COLLECT_RESTART_AFTER_CONFIG === '1') {
+  if (
+    process.env.COLLECT_SKIP_ORIGINAL_RELOAD ||
+    process.env.COLLECT_RESTART_AFTER_CONFIG === '1'
+  ) {
     console.log('[collect] 取证：跳过原版 SW reload')
   } else {
     await worker.evaluate(() => {
@@ -396,16 +395,17 @@ async function configureOriginal(
 }
 
 /** 设置本项目的用户配置。 */
-async function configureOurs(
-  worker: WebWorker,
-  engine: Engine,
-  mode: Mode,
-): Promise<void> {
+async function configureOurs(worker: WebWorker, engine: Engine, mode: Mode): Promise<void> {
   await worker.evaluate(
     async (patch) => {
       await chrome.storage.local.set({ immersiveTranslateConfig: patch })
     },
-    { translationService: engine, translationMode: mode, targetLanguage: 'zh-CN', translationPosition: 'after' },
+    {
+      translationService: engine,
+      translationMode: mode,
+      targetLanguage: 'zh-CN',
+      translationPosition: 'after',
+    },
   )
   // **重启扩展**：unpacked 扩展的 service worker 与 content script
   // 都**缓存着构建产物** —— 重新 `npm run build` 之后不重启，
@@ -486,7 +486,11 @@ async function triggerTranslation(
   // 复用旧页面会把**上一侧留下的译文**混进来
   // （原版侧采到我们侧的译文 → 「译文段落」数与措辞全错）。
   // 新页面 = 干净 DOM；本侧扩展不主动触发就不会产生译文。
-  const page: Page = targetPage ?? (() => { throw new Error('缺少采集目标页') })()
+  const page: Page =
+    targetPage ??
+    (() => {
+      throw new Error('缺少采集目标页')
+    })()
   // 等页面稳定再触发 —— 原版的 content script 要时间初始化
   // （拉配置、建与 background 的通道）。**3 秒不够**：2026-11-02 实测
   // 等 6 秒后 popup 触发能翻出整页，等 3 秒则点了没反应。
@@ -524,7 +528,8 @@ async function triggerTranslation(
    */
   const visibleFingerprint = () =>
     page.evaluate(() => {
-      const sel = 'p, li, td, th, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, figcaption, summary, pre'
+      const sel =
+        'p, li, td, th, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, figcaption, summary, pre'
       let hash = 0
       for (const el of document.querySelectorAll(sel)) {
         const text = ((el as HTMLElement).innerText || '').replace(/\s+/g, ' ').trim()
@@ -550,7 +555,7 @@ async function triggerTranslation(
   //  `{to:'content:<channel>', from, payload:{method,data}}`；channel `main`
   //  由 `DO()` 处理，其中 `method === 'translateTheWholePage'` →
   //  `Ft.translateTheWholePage(data)`
-  //  （证据：recovery/wakaru-unpack/content_main/entry.js:26358-26361）。
+  //  （证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:26358-26361）。
   //  从**原版的 service worker** 发（扩展上下文、权限齐全）：
   //  实测 2026-11-02 在 example.com 上翻译成功
   //  （真发 `edge.microsoft.com/translate/translatetext`，200）。
@@ -570,7 +575,8 @@ async function triggerTranslation(
     for (let round = 1; round <= 3; round += 1) {
       // 发信方：**优先用原版 service worker**（不开标签页，符合用户要求）；
       // SW 刚重启偶尔不响应时才退到 popup 页（一次采集只开一个、用完即关）。
-      const swTarget = (await originalServiceWorker(browser, originalExtensionId)) ??
+      const swTarget =
+        (await originalServiceWorker(browser, originalExtensionId)) ??
         (await openOriginalPopupSender(browser, originalExtensionId))
       if (!swTarget) {
         console.warn('[collect] 原版发信方（popup 页 / service worker）都没起来')
@@ -589,9 +595,7 @@ async function triggerTranslation(
         return
       }
       const cleared = await clearOriginalTranslatedCache(swTarget)
-      await page
-        .reload({ waitUntil: 'domcontentloaded', timeout: 60_000 })
-        .catch(() => undefined)
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => undefined)
       await new Promise((resolve) => setTimeout(resolve, 6000))
       // **探活**：只是确认「这个标签页里有人接消息」。
       //
@@ -614,7 +618,10 @@ async function triggerTranslation(
         continue
       }
       // **先建上下文**（否则 `translateTheWholePage` 会被原版自己短路掉）
-      console.log('[collect] 原版上下文初始化：', await initOriginalContext(swTarget, originalTabId))
+      console.log(
+        '[collect] 原版上下文初始化：',
+        await initOriginalContext(swTarget, originalTabId),
+      )
       console.log('[collect] 原版页面状态：', await getOriginalPageStatus(swTarget, originalTabId))
       // 翻译指令可能被别的扩展抢答 → **换几个 method 都试**，
       // 每次都只看 DOM 效果（响应不可信）
@@ -633,7 +640,10 @@ async function triggerTranslation(
           // 也会产生 1 个 wrapper + 1 个 in-place 标记 → 会把「只翻了标题」
           // 误判成「整页翻译已开始」（P4-C3 就这么假成功过）。
           if (now.wrappers > 2 || now.inPlace > 3 || now.zh > zhBefore + 20) {
-            console.log(`[collect] 原版已开始翻译（第 ${round} 轮，${method}）`, JSON.stringify(now))
+            console.log(
+              `[collect] 原版已开始翻译（第 ${round} 轮，${method}）`,
+              JSON.stringify(now),
+            )
             return
           }
           console.warn(
@@ -665,7 +675,12 @@ async function triggerTranslation(
     }
     await new Promise((resolve) => setTimeout(resolve, 8000))
     const now = await state()
-    console.log(`[collect] 第 ${attempt} 次按后：`, JSON.stringify(now), '· 页面', page.url().slice(0, 60))
+    console.log(
+      `[collect] 第 ${attempt} 次按后：`,
+      JSON.stringify(now),
+      '· 页面',
+      page.url().slice(0, 60),
+    )
     // 快捷键是**开关**：按下去可能把正在进行的翻译**取消**。
     //
     // ⚠️ 不能用「`imt-state` 属性变了」当成功判据 —— 该属性在页面加载时
@@ -778,13 +793,16 @@ async function resolveTabId(
   if (!ourExtensionId) return undefined
   try {
     const worker = await serviceWorker(browser, ourExtensionId)
-    const value = await worker.evaluate(async (prefix: string) => {
-      const tabs = await chrome.tabs.query({})
-      const matches = tabs.filter((tab) => (tab.url || '').startsWith(prefix))
-      // 同 URL 可能有好几个标签页（上一组残留的）→ 取**最新开的**那个
-      const tab = matches.sort((a, b) => (b.index ?? 0) - (a.index ?? 0))[0]
-      return tab?.id ?? null
-    }, url.slice(0, 60))
+    const value = await worker.evaluate(
+      async (prefix: string) => {
+        const tabs = await chrome.tabs.query({})
+        const matches = tabs.filter((tab) => (tab.url || '').startsWith(prefix))
+        // 同 URL 可能有好几个标签页（上一组残留的）→ 取**最新开的**那个
+        const tab = matches.sort((a, b) => (b.index ?? 0) - (a.index ?? 0))[0]
+        return tab?.id ?? null
+      },
+      url.slice(0, 60),
+    )
     return typeof value === 'number' ? value : undefined
   } catch {
     return undefined
@@ -807,9 +825,7 @@ async function evaluateInTarget(
         awaitPromise: true,
         returnByValue: true,
       }),
-      new Promise((resolve) =>
-        setTimeout(() => resolve({ timedOut: true }), timeoutMs),
-      ),
+      new Promise((resolve) => setTimeout(() => resolve({ timedOut: true }), timeoutMs)),
     ])) as {
       result?: { value?: unknown }
       timedOut?: boolean
@@ -841,9 +857,9 @@ async function originalServiceWorker(
   extensionId: string,
 ): Promise<Target | undefined> {
   for (let attempt = 0; attempt < 30; attempt += 1) {
-    const candidates = browser.targets().filter(
-      (item) => item.type() === 'service_worker' && item.url().includes(extensionId),
-    )
+    const candidates = browser
+      .targets()
+      .filter((item) => item.type() === 'service_worker' && item.url().includes(extensionId))
     for (const candidate of candidates) {
       const alive = await evaluateInTarget(candidate, '1 + 1', 2000).catch(() => undefined)
       if (alive === 2) return candidate
@@ -856,10 +872,7 @@ async function originalServiceWorker(
 }
 
 /** 用 CDP 的 ServiceWorker 域显式启动某个扩展的 service worker。 */
-async function startExtensionServiceWorker(
-  browser: Browser,
-  extensionId: string,
-): Promise<void> {
+async function startExtensionServiceWorker(browser: Browser, extensionId: string): Promise<void> {
   const pages = await browser.pages()
   for (const page of pages.slice(0, 3)) {
     try {
@@ -880,7 +893,7 @@ async function startExtensionServiceWorker(
  * 让原版翻译目标页：**从原版的 service worker** 给目标标签页的 content script
  * 发消息。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js:26358-26361
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:26358-26361
  *   —— `DO(e)` 里 `method === 'translateTheWholePage'` → `Ft.translateTheWholePage(data)`；
  *   content 的 onMessage 监听（`content_main.js` 的 `GLe()`）按 `to` 的 channel 分发。
  *
@@ -993,7 +1006,10 @@ async function getOriginalPageStatus(target: Target, tabId: number | undefined):
  * 监听 `runtime.onMessage` → 我们的消息会先被它回掉（得到 `null`），
  * 看起来「消息发出去了」，其实**原版根本没处理**。
  */
-async function pingOriginalContentScript(target: Target, tabId: number | undefined): Promise<string> {
+async function pingOriginalContentScript(
+  target: Target,
+  tabId: number | undefined,
+): Promise<string> {
   const out = await evaluateInTarget(
     target,
     `(async () => {
@@ -1017,7 +1033,7 @@ async function pingOriginalContentScript(target: Target, tabId: number | undefin
 /**
  * 让原版**初始化它的全局上下文**（翻译指令的前置条件）。
  *
- * 证据：原版 `DO()`（`recovery/wakaru-unpack/content_main/entry.js:26348-26356`）
+ * 证据：原版 `DO()`（`recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:26348-26356`）
  *   —— `let i = cYe(method); ... let o = i ? getPureGlobalContext() : await Ft.updateGlobalContext();
  *      if (i && !o) return false;`
  *   ⇒ 上下文没建好时，`translateTheWholePage` **直接 return false**，
@@ -1166,13 +1182,15 @@ async function serviceWorker(
   // ⚠️ **不要把探测超时的 target 永久拉黑** —— 刚重启的 SW 需要时间起来，
   // 拉黑了就永远等不到它（2026-11-03 实测踩过）。
   for (let attempt = 0; attempt < 40; attempt += 1) {
-    const candidates = browser.targets().filter(
-      (item) =>
-        item.type() === 'service_worker' &&
-        item.url().startsWith('chrome-extension://') &&
-        (!extensionId || item.url().includes(extensionId)) &&
-        (!excludeTargetId || targetIdOf(item) !== excludeTargetId),
-    )
+    const candidates = browser
+      .targets()
+      .filter(
+        (item) =>
+          item.type() === 'service_worker' &&
+          item.url().startsWith('chrome-extension://') &&
+          (!extensionId || item.url().includes(extensionId)) &&
+          (!excludeTargetId || targetIdOf(item) !== excludeTargetId),
+      )
     for (const target of candidates) {
       let worker: WebWorker | null = null
       try {
@@ -1215,10 +1233,7 @@ async function installExtension(
     for (let attempt = 0; attempt < 20; attempt += 1) {
       const target = browser
         .targets()
-        .find(
-          (item) =>
-            item.type() === 'service_worker' && item.url().includes(id),
-        )
+        .find((item) => item.type() === 'service_worker' && item.url().includes(id))
       if (target) return id
       await new Promise((resolve) => setTimeout(resolve, 500))
     }
@@ -1250,8 +1265,7 @@ async function installExtension(
  */
 function isOriginalTranslateCommand(commands: Record<string, unknown>): boolean {
   const command = commands.toggleTranslateTheWholePage as
-    | { suggested_key?: { default?: string } }
-    | undefined
+    { suggested_key?: { default?: string } } | undefined
   const key = command?.suggested_key?.default
   return typeof key === 'string' && key.toUpperCase() === 'ALT+W'
 }
@@ -1274,8 +1288,7 @@ async function extensionIdsFromWebUI(browser: Browser): Promise<string[]> {
       const list = mgr?.shadowRoot?.querySelector('extensions-item-list')
       return Array.from(list?.shadowRoot?.querySelectorAll('extensions-item') ?? [])
         .filter(
-          (item) =>
-            (item as HTMLElement & { data?: { state?: string } }).data?.state === 'ENABLED',
+          (item) => (item as HTMLElement & { data?: { state?: string } }).data?.state === 'ENABLED',
         )
         .map((item) => item.id)
     })
@@ -1382,9 +1395,10 @@ function findUnpackedExtensionIdByProfile(side: Side): string | undefined {
         let name = ''
         let commands: Record<string, unknown> = {}
         try {
-          const manifest = JSON.parse(
-            readFileSync(join(value.path, 'manifest.json'), 'utf-8'),
-          ) as { name?: string; commands?: Record<string, unknown> }
+          const manifest = JSON.parse(readFileSync(join(value.path, 'manifest.json'), 'utf-8')) as {
+            name?: string
+            commands?: Record<string, unknown>
+          }
           name = manifest.name ?? ''
           commands = manifest.commands ?? {}
         } catch {
@@ -1430,8 +1444,7 @@ async function setExtensionEnabled(
         for (const item of items) {
           if (item.id !== id) continue
           const toggle = item.shadowRoot?.querySelector('#enableToggle') as
-            | (HTMLElement & { click: () => void; checked?: boolean })
-            | null
+            (HTMLElement & { click: () => void; checked?: boolean }) | null
           if (!toggle) return 'not-found' as const
           // ⚠️ Chrome 156 的 `cr-toggle` 用 `checked` 暴露状态，`aria-pressed`
           // 恒为 null。旧判据会把**已启用**误判成禁用 → 点一下开关把本侧
@@ -1458,15 +1471,7 @@ async function setExtensionEnabled(
 }
 
 export async function collect(params: CollectParams): Promise<CollectResult> {
-  const {
-    side,
-    browser,
-    url,
-    engine,
-    mode,
-    timeoutMs = 60_000,
-    headed = false,
-  } = params
+  const { side, browser, url, engine, mode, timeoutMs = 60_000, headed = false } = params
   /** 本次采集打开的页（`finally` 里要关掉，见那里的注释）。 */
   let collectedPage: Page | null = null
 
@@ -1712,9 +1717,7 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
       // 死掉的那个只是收不到消息，不影响。
       const swTargets = instance
         .targets()
-        .filter(
-          (item) => item.type() === 'service_worker' && item.url().includes(myExtensionId),
-        )
+        .filter((item) => item.type() === 'service_worker' && item.url().includes(myExtensionId))
       for (const swTarget of swTargets) {
         const swSession = await swTarget.createCDPSession().catch(() => null)
         if (!swSession) continue
@@ -1852,21 +1855,18 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     const oursStillRunning =
       side === 'ours' && typeof tabId === 'number'
         ? async (): Promise<boolean> => {
-            const out = await worker.evaluate(
-              async (id: number) => {
-                try {
-                  const r = await chrome.runtime.sendMessage({
-                    type: 'status:query',
-                    payload: { tabId: id },
-                  })
-                  const status = (r as { data?: { running?: boolean } })?.data
-                  return status?.running === true
-                } catch {
-                  return false
-                }
-              },
-              tabId,
-            )
+            const out = await worker.evaluate(async (id: number) => {
+              try {
+                const r = await chrome.runtime.sendMessage({
+                  type: 'status:query',
+                  payload: { tabId: id },
+                })
+                const status = (r as { data?: { running?: boolean } })?.data
+                return status?.running === true
+              } catch {
+                return false
+              }
+            }, tabId)
             return out === true
           }
         : undefined
@@ -1901,23 +1901,21 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
         ).length
         const ours = wrappers.filter((w) => w.hasAttribute('data-imt-agent')).length
         const refs = Array.from(
-          document.querySelectorAll('span.mw-reference-text, span.reference-text, ol.references cite'),
+          document.querySelectorAll(
+            'span.mw-reference-text, span.reference-text, ol.references cite',
+          ),
         )
         const refsWithWrapper = refs.filter((r) =>
           r.querySelector('.immersive-translate-target-wrapper'),
         ).length
-        const markedNodes = Array.from(
-          document.querySelectorAll('[data-imt-p]'),
-        )
+        const markedNodes = Array.from(document.querySelectorAll('[data-imt-p]'))
         // **标记了却没产生译文的节点**：区分「原版在扫描/预过滤阶段排除」
         // 与「渲染了但被抽取脚本漏掉」（后者 wrappers 数会大于抽取数）。
         const unwrapped = markedNodes
           .filter(
             (n) =>
               !n.querySelector('.immersive-translate-target-wrapper') &&
-              !n.parentElement?.querySelector(
-                '.immersive-translate-target-wrapper',
-              ),
+              !n.parentElement?.querySelector('.immersive-translate-target-wrapper'),
           )
           .slice(0, 50)
           .map((n) => {
@@ -1941,27 +1939,22 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
             return {
               tag: n.tagName,
               cls: String(n.className ?? '').slice(0, 50),
-              text: String(n.textContent ?? '').replace(/\s+/g, ' ').slice(0, 110),
+              text: String(n.textContent ?? '')
+                .replace(/\s+/g, ' ')
+                .slice(0, 110),
               expected,
               current,
-              outdated:
-                expected !== undefined && current !== undefined && current > expected,
+              outdated: expected !== undefined && current !== undefined && current > expected,
             }
           })
-        const initialAttrNodes = Array.from(
-          document.querySelectorAll('[default-translate]'),
-        )
-        const structuralNodes = Array.from(
-          document.querySelectorAll('header,footer,nav'),
-        )
+        const initialAttrNodes = Array.from(document.querySelectorAll('[default-translate]'))
+        const structuralNodes = Array.from(document.querySelectorAll('header,footer,nav'))
         // 原版 `c1()` @2329647 / 渲染提交 @2349602：插入失败时把原因写进
         // 容器的 HTML attribute `data-imt_insert_failed_reason`
         // （`fs = "imt"` @147356；值如 `same_text` / `dom_cleared` /
         // `no_target_nodes` / `skip_mark_element`）。这是 **attribute**，
         // 主页面可读（不像 isolated world 里的 `imtExpectedVersion`）。
-        const failedNodes = Array.from(
-          document.querySelectorAll('[data-imt_insert_failed_reason]'),
-        )
+        const failedNodes = Array.from(document.querySelectorAll('[data-imt_insert_failed_reason]'))
         const reasonCounts: Record<string, number> = {}
         for (const n of failedNodes) {
           const key = n.getAttribute('data-imt_insert_failed_reason') || 'unknown'
@@ -1989,7 +1982,9 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
             tag: n.tagName,
             cls: String(n.className ?? '').slice(0, 40),
             reason: n.getAttribute('data-imt_insert_failed_reason'),
-            text: String(n.textContent ?? '').replace(/\s+/g, ' ').slice(0, 70),
+            text: String(n.textContent ?? '')
+              .replace(/\s+/g, ' ')
+              .slice(0, 70),
           })),
           initialAttrSample: initialAttrNodes.slice(0, 8).map((n) => ({
             tag: n.tagName,
@@ -2041,7 +2036,10 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
             return {
               tag: n.tagName,
               cls: String(n.className ?? '').slice(0, 40),
-              text: String(n.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 80),
+              text: String(n.textContent ?? '')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .slice(0, 80),
               marked: container.hasAttribute('data-imt-p') || n.hasAttribute('data-imt-p'),
               hasWrapper: !!container.querySelector('.immersive-translate-target-wrapper'),
               failedReason:
@@ -2059,9 +2057,8 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
             '.immersive-translate-target-wrapper',
           ) !== null
         const failedOf = (n: Element) =>
-          (n.closest('li, p, dd, div') ?? n).hasAttribute(
-            'data-imt_insert_failed_reason',
-          ) || n.hasAttribute('data-imt_insert_failed_reason')
+          (n.closest('li, p, dd, div') ?? n).hasAttribute('data-imt_insert_failed_reason') ||
+          n.hasAttribute('data-imt_insert_failed_reason')
         return {
           imtState: document.documentElement?.getAttribute('imt-state') ?? null,
           scrollY: Math.round(window.scrollY),
@@ -2081,11 +2078,8 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
           },
           markedTotal: document.querySelectorAll('[data-imt-p]').length,
           failedTotal: document.querySelectorAll('[data-imt_insert_failed_reason]').length,
-          wrapperTotal: document.querySelectorAll('.immersive-translate-target-wrapper')
-            .length,
-          loadingTotal: document.querySelectorAll(
-            '[class*="immersive-translate-loading"]',
-          ).length,
+          wrapperTotal: document.querySelectorAll('.immersive-translate-target-wrapper').length,
+          loadingTotal: document.querySelectorAll('[class*="immersive-translate-loading"]').length,
         }
       })
       console.log(`[collect:diag] tail side=${side} ${JSON.stringify(tail)}`)
@@ -2149,7 +2143,7 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
   }
 }
 
-/** 采集并落盘（docs/COMPARISON.md §3.4）。 */
+/** 采集并落盘（docs/process/COMPARISON.md §3.4）。 */
 export async function collectToFile(
   params: CollectParams,
   outPath: string,
@@ -2162,7 +2156,11 @@ export async function collectToFile(
   // console 日志单独落盘（`.console.log`）——
   // 我们侧的 `[imt-inplace]` 诊断日志是 D-018 的取证材料。
   if (result.consoleLines?.length) {
-    await writeFile(outPath.replace(/\.json$/, '.console.log'), result.consoleLines.join('\n'), 'utf8')
+    await writeFile(
+      outPath.replace(/\.json$/, '.console.log'),
+      result.consoleLines.join('\n'),
+      'utf8',
+    )
   }
   return result
 }

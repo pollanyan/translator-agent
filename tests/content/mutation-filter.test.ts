@@ -200,7 +200,9 @@ describe('isMutationRootExcludedByContains（原版 ece @2223499）', () => {
   it('真实口径：新增子树内含 <rw-highlight> ⇒ 整个 root 丢弃', () => {
     // 原版 `rw-highlight` 是**自定义元素标签名**，不是 class 选择器。
     const contains = generalRuleSchema.parse({}).mutationExcludeContainsSelectors
-    const { target } = element('<div class="new-comment"><p><rw-highlight>x</rw-highlight></p></div>')
+    const { target } = element(
+      '<div class="new-comment"><p><rw-highlight>x</rw-highlight></p></div>',
+    )
     assert.equal(isMutationRootExcludedByContains(target, contains), true)
   })
 })

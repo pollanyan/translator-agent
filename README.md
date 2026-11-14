@@ -1,150 +1,239 @@
 # translator-agent
 
-双语沉浸式网页翻译扩展（Chromium / Edge，Manifest V3）。
+开源的双语沉浸式网页翻译扩展，支持 Chromium / Edge（Manifest V3），无需 API Key 即可使用。
 
-基于对 **Immersive Translate v1.34.4** 的逆向行为分析**重新实现**——
-复刻其可观察行为、代码逻辑与配置，不搬运原插件的构建产物与源码文本。
+在原文旁边插入译文，保留页面原有的 DOM 结构、链接与样式；支持双语对照 / 仅译文切换、
+整页 / 正文 / 到页尾翻译、视口延迟渲染与取消在途请求。默认走免密钥翻译端点，
+也可以接入 OpenAI / Claude / Gemini / DeepL 等自定义引擎。**不采集遥测**，
+API Key 只存浏览器本地。
 
-- 规格：[`docs/SPEC.md`](docs/SPEC.md)（要求与验收）
-- 设计：[`docs/DESIGN.md`](docs/DESIGN.md)（具体规格）
-- 逆向证据：[`recovery/`](recovery/)（v1.34.4 解包产物）
+## 目录
 
----
+- [背景](#背景)
+- [安装](#安装)
+- [使用](#使用)
+- [开发](#开发)
+- [架构](#架构)
+- [文档](#文档)
+- [项目状态](#项目状态)
+- [贡献](#贡献)
+- [许可](#许可)
 
-## 环境要求
+## 背景
 
-| 项 | 版本 |
-|---|---|
-| Node | **24.21**（原生类型剥离，`.ts` 测试可直接 `node --test` 运行） |
-| 浏览器 | Edge ≥ 120（开发主用）／ Chrome ≥ 120（收尾一起验） |
-| 逆向解包 | `wakaru` 1.14.0（已全局安装） |
+常见的网页翻译要么整页替换、要么只能划词，很难同时兼顾双语对照、段落级落点、
+富文本保真和不同站点的 DOM 差异。translator-agent 选择**段落级沉浸式翻译**：
+逐段识别、按原文结构就近插入译文，链接、图片、脚注与样式都不被打断。
 
-> **不要引入 ts-node / ts-jest** —— Node 24 自带类型剥离。
->
-> 项目基线是 Node 24.21；**不因本机环境上调版本**。2026-11-05 在 macOS +
-> Node 22.22.2 上实测 `npm run check` / `npm run test:comparison:fixtures` /
-> `npm run build` 全部通过（22.x 仍在维保期，EOL 2027-04-30），
-> `.ts` 测试可直接 `node --test` 运行，无需额外转译器。
-> 浏览器 e2e 用 `MT_E2E=1` 显式开启（默认不进 `npm test`）；可执行文件依次尝试
-> `/usr/bin/*`（Linux）与 `/Applications/*.app/Contents/MacOS/*`（macOS），
-> 也可用 `BROWSER_PATH` / `CHROME_PATH` / `EDGE_PATH` 覆盖。
-> macOS 实测真浏览器 e2e 15/15、性能门槛 4/4；品牌版 Chrome 不加载未打包扩展（已知限制，见 `docs/HANDOFF.md`）。
+主要特性：
 
----
+- **双语对照 / 仅译文** 一键切换，译文与原文的对应关系清晰可见
+- **免密钥开箱即用**（默认 Bing / Google），也可配置自定义 AI 引擎与模型目录
+- **整页 / 仅正文 / 翻译到页尾** 三种范围，支持 iframe 与滚动时的延迟渲染
+- **站点适配规则** 内置 801 条，处理维基、论坛、文档站等特殊结构
+- **22 种界面语言**，右键菜单与 4 组快捷键
+- **隐私优先**：无遥测、无后台上报，凭据只存 `chrome.storage.local`
 
-## 命令
+行为规格、参数口径与验收标准固定在 [`docs/delivery/SPEC.md`](docs/delivery/SPEC.md)
+与 [`docs/delivery/DESIGN.md`](docs/delivery/DESIGN.md)；实现依据与开发期取证资产的说明见
+SPEC 附录 A。
 
-```bash
-npm i --registry=https://registry.npmmirror.com   # 装依赖（国内镜像）
+## 安装
+
+### 依赖
+
+| 项       | 要求                                                                                  |
+| -------- | ------------------------------------------------------------------------------------- |
+| Node.js  | **≥ 22.18**（项目基线 24.21；依赖 Node 原生类型剥离，`.ts` 测试可直接 `node --test`） |
+| 浏览器   | Edge ≥ 120 / Chrome ≥ 120                                                             |
+| 包管理器 | npm（运行时依赖仅 `zod`）                                                             |
+
+`package.json` 的 `engines.node` 声明的是**兼容范围**（`>=22.18`），
+因此仓库不提供 `.nvmrc`：后者用于把 `nvm use` 锁定到某个**单一版本**，
+与范围声明是两种不同口径。任选 22.18 以上的 Node 即可。
+
+本扩展尚未上架 Chrome Web Store / Edge Add-ons，需要从源码构建后以「加载解压缩的扩展」方式安装：
+
+```sh
+git clone <仓库地址>
+cd translator-agent
+npm install          # 国内网络可加 --registry=https://registry.npmmirror.com
+npm run build
 ```
 
-| 命令 | 作用 |
-|---|---|
-| `npm run build` | esbuild 打包到 `dist/` |
-| `npm run watch` | 打包 + watch |
-| `npm run typecheck` | `tsc --noEmit`（DOM 上下文） |
-| `npm run typecheck:worker` | `tsc --noEmit`（Service Worker 上下文） |
-| `npm test` | `node --test "tests/**/*.test.ts"`（618 个单测；e2e 默认不跑） |
-| `MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 "tests/e2e/*.test.ts"` | 真浏览器 e2e（macOS 15/15；Linux 改用 `xvfb-run -a`） |
-| `npm run test:performance` | DESIGN §9 三项性能门槛 + D-027 loading 回归（4/4），报告 `docs/PERFORMANCE-REPORT.md` |
-| `npm run test:comparison` | 对比采集/报告；`--repeat=N` 多次采样取中位数（F-030） |
-| `node tools/compare-request-bodies.mjs --engine=bing` | 双侧离线请求体逐字符比对（先跑 `capture-original-network.mjs --offline` 两侧） |
-| `npm run coverage` | 带覆盖率的单测 |
-| `npm run verify:config` | **配置保真度校验**（对照原版 `default_config.json`） |
-| `npm run security:scan` | **semgrep 安全扫描** |
-| `npm run check` | typecheck + typecheck:worker + test + verify:config |
-| `npm run clean` | 清理 `dist/` |
+构建产物在 `dist/`（36 个文件，含 manifest、4 个 JS bundle、22 语言 i18n、801 条站点规则）。
+
+> ⚠️ 在 macOS 上，若 `node_modules/@esbuild/` 只带 `linux-x64` 包，`npm run build` 会失败。
+> 补齐：`npm install --no-save --package-lock=false @esbuild/darwin-arm64@0.25.12`。
+> 构建脚本是**先清空 `dist/` 再打包**，失败后请立即重跑成功构建恢复产物。
+
+### 加载到浏览器
+
+1. 打开 `edge://extensions`（Chrome 为 `chrome://extensions`）
+2. 开启「开发人员模式」
+3. 点「加载解压缩的扩展」，选择仓库里的 **`dist/`** 目录
+4. 固定到工具栏后即可使用
+
+> 品牌版 Chrome 不允许加载未打包扩展，Chrome 侧需人工加载后再由采集器接管，
+> 步骤见 `docs/process/HANDOFF.md` §5.1。
+
+## 使用
+
+默认翻译服务为 **Bing**，无需 API Key，安装后即可使用。需要 OpenAI / Claude / Gemini / DeepL
+等引擎时，在设置页「AI 引擎」中填写 API 密钥与模型目录。
+
+### 快捷键
+
+```text
+Alt+Shift+A   翻译当前页 / 取消
+Alt+Shift+W   翻译整个页面（含 iframe）
+Alt+D         切换「双语对照」与「仅译文」
+Alt+E         立即翻译到页尾
+```
+
+### 界面入口
+
+- **工具栏弹窗**：切换翻译服务、源语言 / 目标语言、显示模式；触发翻译、翻译到页尾、
+  只翻译正文、切换模式、取消在途翻译、打开设置页。
+- **设置页**：通用项（目标 / 源语言、显示模式、译文位置、翻译范围、同语言检查、跳过 AI 译文）
+  与 AI 引擎配置（提供商、API 密钥、API 地址、协议、站点区域、模型目录、自定义 Provider）。
+- **右键菜单**：翻译页面、翻译正文、翻译到页尾、切换模式、打开设置、取消翻译。
+
+### 命令行
+
+```sh
+npm run check                 # 提交前门禁：类型检查 + 单测 + 配置校验 + 代码校验
+npm run test:performance      # 三项性能门槛
+npm run coverage              # 带覆盖率的单测
+```
+
+## 开发
+
+### 常用命令
+
+| 命令                                             | 作用                                                                 |
+| ------------------------------------------------ | -------------------------------------------------------------------- |
+| `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`（watch 模式自动重建）                         |
+| `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文的 `tsc --noEmit`                     |
+| `npm test`                                       | `node --test "tests/**/*.test.ts"`，618 个单测                       |
+| `npm run check`                                  | typecheck + worker + test + `verify:config` + `verify:parity`        |
+| `npm run verify:config`                          | 配置字段与默认值校验（124 项声明）                                   |
+| `npm run verify:parity`                          | 代码接线诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）            |
+| `npm run lint` / `npm run lint:fix`              | ESLint 静态检查 / 自动修复                                           |
+| `npm run format` / `npm run format:check`        | Prettier 全量格式化 / 只检查                                         |
+| `npm run security:scan`                          | semgrep 安全扫描                                                     |
+| `npm run coverage`                               | 带覆盖率的单测                                                       |
+| `npm run coverage:src`                           | 只统计 `src/**/*.ts`（过滤测试与运行时 shim），口径最干净            |
+| `npm run test:comparison`                        | 行为对比采集 / 报告，`--repeat=N` 多次采样取中位数                   |
+| `npm run test:comparison:fixtures`               | 夹具页精确断言                                                       |
+| `npm run test:performance`                       | 三项性能门槛 + loading 回归                                          |
+| `npm run test:ui`                                | popup / options 截图冒烟                                             |
+| `npm run test:e2e`                               | 真浏览器交互回归（配置闭环 / 扩展 / 翻译链路，需先 `npm run build`） |
+| `npm run capture:network`                        | 采集网络请求（离线请求体比对的前置步骤）                             |
+| `npm run clean`                                  | 清理 `dist/`                                                         |
+
+真浏览器 e2e 默认不进 `npm test`，需显式开启：
+
+```sh
+MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 "tests/e2e/*.test.ts"
+# Linux 需换成 xvfb-run -a ...；可执行文件也可由 BROWSER_PATH / CHROME_PATH / EDGE_PATH 覆盖
+```
 
 单文件与单用例：
 
-```bash
+```sh
 node --test tests/content/renderer.test.ts
 node --test --test-name-pattern="段落门槛" "tests/**/*.test.ts"
 ```
 
----
+### 代码与测试约定（摘要）
 
-## 在浏览器中加载
+- **双 tsconfig**：DOM 上下文与 Service Worker 上下文必须分开，两套 lib 放进同一 program 会重复声明。
+- **MV3 硬约束**：content script 与 service worker 产出为单文件、无 import 的 esbuild bundle；
+  `tsc` 只做类型门禁，不产出运行代码。
+- **相对导入带 `.ts` 后缀**；`erasableSyntaxOnly` 禁用 enum / namespace / 参数属性 / 装饰器；
+  配置 schema 一律用 `zod` 放在 `src/shared/schema/`。
+- **测试命名**：`*.test.ts` 进默认门禁；唯一的 `*.spec.ts` 是刻意避开门禁 glob 的浏览器性能测试，
+  由 `npm run test:performance` 显式运行，**不要改名**。
 
-1. `npm run build` → 产出 `dist/`
-2. Edge 打开 `edge://extensions`
-3. 开启「开发人员模式」
-4. 「加载解压缩的扩展」→ 选择 `dist/` 目录
-
-无头验证：
-
-```bash
-xvfb-run -a /usr/bin/microsoft-edge --load-extension=dist ...
-```
-
----
+完整的贡献流程、代码规范、门禁与 PR 要求见 [`CONTRIBUTING.md`](CONTRIBUTING.md)，
+AI 协作约定见 [`CLAUDE.md`](CLAUDE.md)。
 
 ## 架构
 
-```
+```text
 src/
   shared/       跨上下文共享
     schema/     zod schema（配置的单一事实来源）
-    protocol/   消息协议（§11）
-    providers/  提供商目录数据（无 zod，供 UI 直接引用）
+    protocol/   消息协议
+    providers/  提供商目录数据
     constants.ts / lang.ts / text.ts / url.ts / safe-regex.ts
   background/   Service Worker：翻译请求、调度、限流、降级、配置持久化
     services/   服务基类 + Google / Bing / DeepL / OpenAI / Claude / Gemini
-  content/      内容脚本：DOM 扫描、段落切分、译文 DOM 构造
+  content/      内容脚本：DOM 扫描、段落切分、译文 DOM 构造、视口延迟渲染
   ui/popup/     工具栏弹窗
   ui/options/   设置页（含 AI 引擎配置界面）
   styles/       注入样式
 ```
 
-依赖单向，禁止环。`src/background` 只依赖 `src/shared`。
+工具与产出：`scripts/` 构建与门禁、`tools/` 取证与采集、`tests/` 单测 / e2e / 对比、
+`docs/process/reports/` 脚本自动生成报告、`dist/` 可加载的扩展产物。
 
-**双 tsconfig** —— DOM 与 WebWorker 的 lib 不能放进同一个 program：
+## 文档
 
-- `tsconfig.json` → lib `ES2022 + DOM + DOM.Iterable`，types `chrome + node`
-- `tsconfig.worker.json` → lib `ES2022 + WebWorker`，types `chrome`
+根目录 README 是项目入口；文档分类与旧路径映射见 **[`docs/INDEX.md`](docs/INDEX.md)**。
 
-> **import 扩展名**：Node 24 的类型剥离要求相对导入带 **`.ts`** 后缀
-> （如 `import { x } from './base.ts'`），故 tsconfig 开了 `allowImportingTsExtensions`。
-> 这与 esbuild 兼容。
+| 位置                                                 | 内容                                                                                    |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| [`docs/delivery/SPEC.md`](docs/delivery/SPEC.md)     | **要求与验收**（做什么 / 不做什么 / 怎么算完成），唯一判定依据；附录 A 记录实现依据资产 |
+| [`docs/delivery/DESIGN.md`](docs/delivery/DESIGN.md) | **具体规格**：模块、数据流、协议、参数、算法、阈值                                      |
+| `docs/process/`                                      | 差异账本、逐函数对照、对比规范、交接文件、版本基线沿革                                  |
+| `docs/process/reports/`                              | 脚本生成报告（现存 4 份 + 1 份按需重建，**勿手工编辑**）                                |
+| [`CHANGELOG.md`](CHANGELOG.md)                       | 按轮次记录的实现流水                                                                    |
 
----
+## 项目状态
 
-## 证据指针
+截至 **2026-11-13（用户实测反馈轮后 · UI 对齐原插件 + 服务链路打通）**：
 
-实现严格以 `recovery/` 下的 v1.34.4 逆向证据为准，代码注释标注证据位置。常用入口：
+| 项              | 结果                                                                                                           |
+| --------------- | -------------------------------------------------------------------------------------------------------------- |
+| `npm run check` | ✅ 1281 / 1281 单测，类型检查 / 配置校验 / 文案校验 / 代码校验全绿                                             |
+| 真浏览器 e2e    | ✅ 23 / 23（含 **7 个用户验收场景**）；性能门槛 4 / 4（214 / 322 / 259 ms）；UI 冒烟 options 13/13 + popup 6/6 |
+| 配置校验        | ✅ 124 项声明、801 条规则、未登记 0                                                                            |
+| 行为一致性矩阵  | ✅ **32 / 32**（Chrome 16/16、Edge 16/16），四维度漏译 / 多译 / 落点 / 回声全 0                                |
+| 结构可比性      | ✅ `npm run verify:snapshot`：16 组仅译文快照双侧可见块数全部一致                                              |
+| UI 国际化       | ✅ `npm run verify:i18n`：22 语言 × 213 条自有文案、0 死键 / 0 残留（原版第三方文案不搬运，见 SPEC §A.1）      |
+| 单测覆盖率      | ✅ `coverage:src` 口径 **99.26 / 91.16 / 97.69**（行 / 分支 / 函数），**55/55 个 `src` 文件全部进入分母**      |
 
-| 主题 | 文件 |
-|---|---|
-| DOM 类名常量表 | `recovery/wakaru-unpack/content_main/Se.js:195-320` |
-| 译文 DOM 构造逻辑 | `recovery/wakaru-unpack/content_main-entry-auto/chunk_MN.js` |
-| 服务基类（限流/并发/重试） | `recovery/wakaru-unpack/content_main/qn.js:64-250` |
-| Google 协议 | `recovery/wakaru-unpack/content_main/EP.js:487` |
-| Bing 协议 | `recovery/wakaru-unpack/content_main/k6.js:21,388` |
-| 段落 inline/block 判定 | `recovery/wakaru-unpack/content_main-entry-auto/chunk_kce.js:120` |
-| 消息封装 | `recovery/wakaru-unpack/content_main/gK_2.js`（`Me` / `xPe`） |
+指标口径见 `docs/delivery/DESIGN.md` §8.4 / §8.5，明细依据只看
+`docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`。本轮修复了仅译文源节点收集口径
+（F-033），P4-C3 由 ❌ 转 ✅、Chrome 侧 8 组仅译文重采全 ✅；Edge P4-C4 旧 ❌ 复核为
+**原版侧采集态波动**（F-034 降级态摘掉 32 个标题元素，违反 §8.1「两侧 DOM 不变」），
+按既有「不可比即重采」口径处理，采集器加了对称的结构可比性重采门。
+**阈值 / 归一化 / 比较器均未改（F-029）**。覆盖率的口径差异与
+`--test-coverage-include` 的语义陷阱见 `docs/INDEX.md` §6。
 
----
+2026-11-13 晚另完成两项遗留：SPEC §4.1 要求的**行级 `aria-invalid`**（模型 ID 校验错误定位到具体表格行），
+以及 **UI 全量 i18n**（popup/options 的 177 条可见文案抽成自有中/英文案源、22 语言派生，
+`chrome.i18n` 驱动、HTML 保留中文 fallback）。这两项只改 popup / options，内容脚本未变，
+32/32 快照结论不变。仍需人做：`git remote -v` 为空、用户计划的全面手工测试；
+22 语言中 19 种为英文回退文案（逐语言本地化属后续独立工作）。详见 `docs/process/HANDOFF.md`。
 
-## 复刻口径
+## 贡献
 
-处于**改造期**（SPEC §3.3，第十六轮起已切换）：复刻已完成，进入按验收阈值收敛阶段。
+欢迎 Issue 与 Pull Request。提交前请跑：
 
-翻译质量主线已收敛：Chrome 快照对比 **16/16**、Edge **15/16** 达标（唯一未达标的
-Edge P4-C4 已铁证为原版 Edge 覆盖度波动 F-034，非我方缺陷）。对比矩阵的
-「多译/漏译/措辞/落点」达标口径详见 DESIGN §8.4/§8.5。
+```sh
+npm run lint && npm run format:check && npm run check && npm run build
+```
 
-差异全部登记在 [`docs/ALIGNMENT-ORIGINAL.md`](docs/ALIGNMENT-ORIGINAL.md)：
-- §2 有意差异（含「措辞不判达标」「s2 降级链发送语义」等定案项）
-- §2.1 已知外部差异（原版配置 vs 厂商现状）
-- §3 原插件 BUG 修复
+详细流程（开发环境、代码与测试约定、PR 规范、行为准则）见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
 
-版本间差异见 [`docs/DELTA-1.33.3-to-1.34.3.md`](docs/DELTA-1.33.3-to-1.34.3.md) 与 [`docs/DELTA-1.34.3-to-1.34.4.md`](docs/DELTA-1.34.3-to-1.34.4.md)。
-对比测试规范见 [`docs/COMPARISON.md`](docs/COMPARISON.md)。
+## 许可
 
----
+[**MIT**](LICENSE) © 2026 translator-agent contributors.
 
-## 禁区
-
-- 不得复用 `translator-agent-backup2/src/`——上一版边复刻边改造，BUG 太多而放弃
-- 不得搬运原插件的构建产物、混淆源码文本、品牌名、图标、`_locales` 会员文案
-- 配置复刻 = **我们支持的字段逐字段对齐**（映射表见 DESIGN §10.1），不是整体搬运 `default_config.json`
+`recovery-v1.34.4-*/` 下只保留两个出厂配置真值 JSON 作为构建 / 门禁输入
+（见 `docs/delivery/SPEC.md` §A.5），它们是第三方事实数据、不在 MIT 授权范围；
+其余第三方取证副本与 `tests/comparison/results/` 采集产物由 `.gitignore` 屏蔽、不入库。
+其余源码与文档均可按 MIT 使用。

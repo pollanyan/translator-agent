@@ -1,9 +1,9 @@
 /**
  * 全局常量。
  *
- * 证据：recovery/wakaru-unpack/content_main/Se.js:195-320
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/Se.js:195-320
  *       （原版常量表；本文件的类名与前缀逐字对齐原版）
- * 参见 docs/DESIGN.md §12.1、§12.7。
+ * 参见 docs/delivery/DESIGN.md §12.1、§12.7。
  */
 
 /** CSS 类名前缀。原版常量 `V = "immersive-translate"`（Se.js:201）。 */
@@ -99,4 +99,15 @@ export const STORAGE_KEYS = {
   diagnostics: `${STORAGE_PREFIX}Diagnostics`,
   customProviders: `${STORAGE_PREFIX}CustomProviders`,
   aiCommonSettings: `${STORAGE_PREFIX}AiCommonSettings`,
+  /**
+   * 站点翻译偏好（原版 popup 的「始终翻译本站 / 从不翻译本站」）。
+   *
+   * 形如 `{ "example.com": "always" | "never" }`：
+   * - `always`：该域名的页面**自动翻译**；
+   * - `never`：该域名的页面**不翻译**。
+   *
+   * 原版用 `handleTranslationUrlPatternSelected(pattern, hostname)` 写 URL 规则；
+   * 本项目改用独立存储（更简单、可读），但**语义等价**。
+   */
+  sitePreferences: `${STORAGE_PREFIX}SitePreferences`,
 } as const

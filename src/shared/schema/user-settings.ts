@@ -1,8 +1,8 @@
 /**
  * 用户设置 schema。
  *
- * 证据：recovery/original-default-config.json 顶层字段 + `generalRule`
- * 参见 docs/DESIGN.md §10.1.1、§10.1.2。
+ * 证据：recovery-v1.34.4-unpack/original-default-config.json 顶层字段 + `generalRule`
+ * 参见 docs/delivery/DESIGN.md §10.1.1、§10.1.2。
  */
 
 import { z } from 'zod'
@@ -16,8 +16,8 @@ export const translationPositionSchema = z.enum(['before', 'after'])
 /**
  * 段落判定与 DOM 行为配置。
  *
- * 全部默认值取自 recovery/original-default-config.json → `generalRule`，
- * 逐字段核对见 docs/DESIGN.md §10.1.2。
+ * 全部默认值取自 recovery-v1.34.4-unpack/original-default-config.json → `generalRule`，
+ * 逐字段核对见 docs/delivery/DESIGN.md §10.1.2。
  */
 export const generalRuleSchema = z.looseObject({
   // —— 段落判定阈值 ——
@@ -49,7 +49,7 @@ export const generalRuleSchema = z.looseObject({
   /**
    * 正文区域规则（原版 `generalRule.bodyRule`）。
    *
-   * 证据：recovery/original-default-config.json → generalRule.bodyRule
+   * 证据：recovery-v1.34.4-unpack/original-default-config.json → generalRule.bodyRule
    * 站点规则可用 `bodyRule.add` 追加 `bodySelector` / `articleSelector`
    * （原版维基规则：`#content` / `#bodyContent`）。
    */
@@ -67,11 +67,11 @@ export const generalRuleSchema = z.looseObject({
 
   // —— DOM 落点 ——
   /** 译文容器标签。原版 `font`。 */
-  targetWrapperTag: z.string().default("font"),
+  targetWrapperTag: z.string().default('font'),
   /** 译文前缀策略。原版 `smart`。 */
-  wrapperPrefix: z.string().default("smart"),
+  wrapperPrefix: z.string().default('smart'),
   /** 译文后缀策略。原版 `smart`。 */
-  wrapperSuffix: z.string().default("smart"),
+  wrapperSuffix: z.string().default('smart'),
   /** 主题模式类名。原版 `translationClasses`（空数组）。 */
   translationClasses: z.array(z.string()).default([]),
   /**
@@ -85,17 +85,165 @@ export const generalRuleSchema = z.looseObject({
   translationTheme: z.string().default('none'),
 
   // —— 标签白/黑名单 ——
-  inlineTags: z.array(z.string()).default(["A", "ABBR", "FONT", "ACRONYM", "B", "INS", "DEL", "RUBY", "RP", "RB", "BDO", "MARK", "BIG", "RT", "NOBR", "CITE", "DFN", "EM", "I", "LABEL", "Q", "S", "SMALL", "SPAN", "STRONG", "SUB", "SUP", "U", "KBD", "TT", "VAR", "IMG", "CODE", "SCRIPT", "STYLE", "LINK", "TIME", "META", "WBR", "RELIN-HC", "RELIN-HIGHLIGHT", "RELIN-ORIGIN", "RELIN-TARGET", "NOBR", "XQDD_HIGHLIGHT_NEW_WORD", "RW-HIGHLIGHT", "HYPOTHESIS-HIGHLIGHT"]),
-  allBlockTags: z.array(z.string()).default(["BODY", "HGROUP", "CONTENT", "ADDRESS", "ARTICLE", "ASIDE", "DETAILS", "BLOCKQUOTE", "SELECT", "OPTION", "CANVAS", "DD", "DL", "DT", "FIELDSET", "FIGCAPTION", "FIGURE", "FOOTER", "HEADER", "FORM", "HR", "MAIN", "SUMMARY", "NAV", "NOSCRIPT", "PRE", "SECTION", "TABLE", "TFOOT", "UL", "VIDEO", "P", "DIV", "H1", "H2", "H3", "H4", "H5", "H6", "UL", "LI", "OL", "BR", "PICTURE", "TBODY", "TR", "TD", "TH", "SOURCE", "C-WIZ", "BUTTON", "TURBO-FRAME", "README-TOC"]),
+  inlineTags: z
+    .array(z.string())
+    .default([
+      'A',
+      'ABBR',
+      'FONT',
+      'ACRONYM',
+      'B',
+      'INS',
+      'DEL',
+      'RUBY',
+      'RP',
+      'RB',
+      'BDO',
+      'MARK',
+      'BIG',
+      'RT',
+      'NOBR',
+      'CITE',
+      'DFN',
+      'EM',
+      'I',
+      'LABEL',
+      'Q',
+      'S',
+      'SMALL',
+      'SPAN',
+      'STRONG',
+      'SUB',
+      'SUP',
+      'U',
+      'KBD',
+      'TT',
+      'VAR',
+      'IMG',
+      'CODE',
+      'SCRIPT',
+      'STYLE',
+      'LINK',
+      'TIME',
+      'META',
+      'WBR',
+      'RELIN-HC',
+      'RELIN-HIGHLIGHT',
+      'RELIN-ORIGIN',
+      'RELIN-TARGET',
+      'NOBR',
+      'XQDD_HIGHLIGHT_NEW_WORD',
+      'RW-HIGHLIGHT',
+      'HYPOTHESIS-HIGHLIGHT',
+    ]),
+  allBlockTags: z
+    .array(z.string())
+    .default([
+      'BODY',
+      'HGROUP',
+      'CONTENT',
+      'ADDRESS',
+      'ARTICLE',
+      'ASIDE',
+      'DETAILS',
+      'BLOCKQUOTE',
+      'SELECT',
+      'OPTION',
+      'CANVAS',
+      'DD',
+      'DL',
+      'DT',
+      'FIELDSET',
+      'FIGCAPTION',
+      'FIGURE',
+      'FOOTER',
+      'HEADER',
+      'FORM',
+      'HR',
+      'MAIN',
+      'SUMMARY',
+      'NAV',
+      'NOSCRIPT',
+      'PRE',
+      'SECTION',
+      'TABLE',
+      'TFOOT',
+      'UL',
+      'VIDEO',
+      'P',
+      'DIV',
+      'H1',
+      'H2',
+      'H3',
+      'H4',
+      'H5',
+      'H6',
+      'UL',
+      'LI',
+      'OL',
+      'BR',
+      'PICTURE',
+      'TBODY',
+      'TR',
+      'TD',
+      'TH',
+      'SOURCE',
+      'C-WIZ',
+      'BUTTON',
+      'TURBO-FRAME',
+      'README-TOC',
+    ]),
   atomicBlockTags: z.array(z.string()).default([]),
-  bodyTranslateTags: z.array(z.string()).default(["FOOTER", "ASIDE", "BUTTON", "NAV"]),
+  bodyTranslateTags: z.array(z.string()).default(['FOOTER', 'ASIDE', 'BUTTON', 'NAV']),
   forceTranslateTags: z.array(z.string()).default([]),
-  excludeTags: z.array(z.string()).default(["TITLE", "LINK", "SCRIPT", "STYLE", "TEXTAREA", "SVG", "G", "NOSCRIPT", "BASE", "PRE", "KBD", "WBR", "RT", "RP", "META", "MATH", "TTS-SENTENCE", "AIO-CODE", "RELIN-TARGET", "DATETIME"]),
-  stayOriginalTags: z.array(z.string()).default(["CODE", "TT", "IMG", "SUP", "SUB", "SAMP", "math", "semantics", "mrow", "mo", "mfrac", "msup", "mi", "mn", "msqrt", "d-math"]),
+  excludeTags: z
+    .array(z.string())
+    .default([
+      'TITLE',
+      'LINK',
+      'SCRIPT',
+      'STYLE',
+      'TEXTAREA',
+      'SVG',
+      'G',
+      'NOSCRIPT',
+      'BASE',
+      'PRE',
+      'KBD',
+      'WBR',
+      'RT',
+      'RP',
+      'META',
+      'MATH',
+      'TTS-SENTENCE',
+      'AIO-CODE',
+      'RELIN-TARGET',
+      'DATETIME',
+    ]),
+  stayOriginalTags: z
+    .array(z.string())
+    .default([
+      'CODE',
+      'TT',
+      'IMG',
+      'SUP',
+      'SUB',
+      'SAMP',
+      'math',
+      'semantics',
+      'mrow',
+      'mo',
+      'mfrac',
+      'msup',
+      'mi',
+      'mn',
+      'msqrt',
+      'd-math',
+    ]),
 
   // —— 选择器 ——
   selectors: z.array(z.string()).default([]),
-  excludeSelectors: z.array(z.string()).default(["[default-translate]"]),
+  excludeSelectors: z.array(z.string()).default(['[default-translate]']),
   /**
    * 按 CSS 选择器分组的正则排除表（原版 `generalRule.excludeSelectorsRegexes`）。
    *
@@ -103,20 +251,18 @@ export const generalRuleSchema = z.looseObject({
    * `Si()` @2269350 在整页 `body` 口径下把它清空。消费实现见
    * `src/content/exclude-regexps.ts`（`matchesExcludeRegexps`）。
    */
-  excludeSelectorsRegexes: z
-    .record(z.string(), z.array(z.string()))
-    .default({
-      'td,th': [
-        '/^[A-Z0-9\\-_.]+$/g',
-        '^[0-9,]+\\s+tokens$',
-        '^Up to [a-zA-Z]*\\s+\\d*$',
-        '^(/[a-zA-Z0-9\\-_.]+)+$',
-        '^Model$',
-        '^[a-z]+-[0-9]+B\\*?$',
-      ],
-      '[default-translate] a': ['/^.{0,50}$/'],
-      '.breadcrumbs': ['/^.{0,50}$/'],
-    }),
+  excludeSelectorsRegexes: z.record(z.string(), z.array(z.string())).default({
+    'td,th': [
+      '/^[A-Z0-9\\-_.]+$/g',
+      '^[0-9,]+\\s+tokens$',
+      '^Up to [a-zA-Z]*\\s+\\d*$',
+      '^(/[a-zA-Z0-9\\-_.]+)+$',
+      '^Model$',
+      '^[a-z]+-[0-9]+B\\*?$',
+    ],
+    '[default-translate] a': ['/^.{0,50}$/'],
+    '.breadcrumbs': ['/^.{0,50}$/'],
+  }),
   /**
    * 扫描前给页面元素打全局属性（原版 `generalRule.initialSelectorGlobalAttributes`）。
    *
@@ -124,14 +270,12 @@ export const generalRuleSchema = z.looseObject({
    * `Cce(document.body, ...)`；`Cce()` @2236072 逐选择器设置属性。
    * 与 `excludeSelectors` 默认的 `"[default-translate]"` 配套工作。
    */
-  initialSelectorGlobalAttributes: z
-    .record(z.string(), z.record(z.string(), z.string()))
-    .default({
-      header: { header: '1', 'default-translate': 'no' },
-      'footer:last-of-type': { 'default-translate': 'no' },
-      'nav:last-of-type': { side: '1', 'default-translate': 'no' },
-      nav: { side: '1', 'default-translate': 'no' },
-    }),
+  initialSelectorGlobalAttributes: z.record(z.string(), z.record(z.string(), z.string())).default({
+    header: { header: '1', 'default-translate': 'no' },
+    'footer:last-of-type': { 'default-translate': 'no' },
+    'nav:last-of-type': { side: '1', 'default-translate': 'no' },
+    nav: { side: '1', 'default-translate': 'no' },
+  }),
   /**
    * 跳过「视口可见性观察」的选择器（原版 `generalRule.skipIgnoreSelectors`）。
    *
@@ -141,19 +285,95 @@ export const generalRuleSchema = z.looseObject({
    * `xce()`（@2235294）也用它豁免隐藏判定：
    * `CN(o) && !Sr(i, t.skipIgnoreSelectors)`。
    *
-   * 原版默认 `["select", "option"]`（recovery/original-default-config.json）。
+   * 原版默认 `["select", "option"]`（recovery-v1.34.4-unpack/original-default-config.json）。
    * 实采 F-024：`<option>` 与隐藏 `<select>` 的 rect 恒为 0×0，
    * IntersectionObserver 永不报「相交」⇒ 这些段落永远不译；
    * 原版靠这个豁免立即翻，所以 P1-C1 原版 60 个 option / 我们此前 39 个。
    */
-  skipIgnoreSelectors: z.array(z.string()).default(["select", "option"]),
-  additionalSelectors: z.array(z.string()).default(["h1", "section h2", "section h3", "section h4", "main h2", "main h3", "main h4", ".article-title", ".article-subtitle", ".article_title", ".article_subtitle", ".article__title", ".articleTitle", ".Article__content", ".titleLink", ".summary", ".headline", ".page-content", "aside.note", "aside.article-comments", "aside.onebox"]),
-  additionalExcludeSelectors: z.array(z.string()).default(["[contenteditable=\"true\"]", ".uacc-clickable", "#monica-content-root", "#immersive-translate-popup", "#immersive-translate-float-ball", ".social-share", ".post__footer", ".share-nav", ".o-share", "[data-toolbar=share]", "rp", "rt", ".prism-code", ".enlighter-code", ".rc-CodeBlock", "[role=code]", "#omni-extension", ".omni-item", "div[data-paste-markdown-skip]", "table.highlight", "div[class^=codeBlockContent]", "div[class^=codeBlockLines]", "div[class^=token-line]", "#liuchan-window > .liuchan-container > *", ".material-icons", "material-icon", "i.fa", "i[class^=fa-]", ".imt-notranslate", ".notranslate", "[translate=no]", ".navmenu-container", ".google-symbols", "span[class^=material-symbols-]", "h1 br", "h2 br", "h3 br", "h4 br", ".easyscholar-ranking", ".pdfViewer .textLayer span[role=presentation]", ".rpv-core__text-layer > span[role=presentation]", "time", ".countdown", ".visuallyhidden", ".sider-search-inner.gpt-light", "#stageTime", ".example-header", "times", "[value=ka]"]),
+  skipIgnoreSelectors: z.array(z.string()).default(['select', 'option']),
+  additionalSelectors: z
+    .array(z.string())
+    .default([
+      'h1',
+      'section h2',
+      'section h3',
+      'section h4',
+      'main h2',
+      'main h3',
+      'main h4',
+      '.article-title',
+      '.article-subtitle',
+      '.article_title',
+      '.article_subtitle',
+      '.article__title',
+      '.articleTitle',
+      '.Article__content',
+      '.titleLink',
+      '.summary',
+      '.headline',
+      '.page-content',
+      'aside.note',
+      'aside.article-comments',
+      'aside.onebox',
+    ]),
+  additionalExcludeSelectors: z
+    .array(z.string())
+    .default([
+      '[contenteditable="true"]',
+      '.uacc-clickable',
+      '#monica-content-root',
+      '#immersive-translate-popup',
+      '#immersive-translate-float-ball',
+      '.social-share',
+      '.post__footer',
+      '.share-nav',
+      '.o-share',
+      '[data-toolbar=share]',
+      'rp',
+      'rt',
+      '.prism-code',
+      '.enlighter-code',
+      '.rc-CodeBlock',
+      '[role=code]',
+      '#omni-extension',
+      '.omni-item',
+      'div[data-paste-markdown-skip]',
+      'table.highlight',
+      'div[class^=codeBlockContent]',
+      'div[class^=codeBlockLines]',
+      'div[class^=token-line]',
+      '#liuchan-window > .liuchan-container > *',
+      '.material-icons',
+      'material-icon',
+      'i.fa',
+      'i[class^=fa-]',
+      '.imt-notranslate',
+      '.notranslate',
+      '[translate=no]',
+      '.navmenu-container',
+      '.google-symbols',
+      'span[class^=material-symbols-]',
+      'h1 br',
+      'h2 br',
+      'h3 br',
+      'h4 br',
+      '.easyscholar-ranking',
+      '.pdfViewer .textLayer span[role=presentation]',
+      '.rpv-core__text-layer > span[role=presentation]',
+      'time',
+      '.countdown',
+      '.visuallyhidden',
+      '.sider-search-inner.gpt-light',
+      '#stageTime',
+      '.example-header',
+      'times',
+      '[value=ka]',
+    ]),
   stayOriginalSelectors: z.array(z.string()).default([]),
   /**
    * 追加的「保留原文」选择器（原版 `generalRule.additionalStayOriginalSelectors`）。
    *
-   * 证据：recovery/original-default-config.json → `generalRule.additionalStayOriginalSelectors`
+   * 证据：recovery-v1.34.4-unpack/original-default-config.json → `generalRule.additionalStayOriginalSelectors`
    * （31 条，含 **`kbd`**）；原版在 entry.js:596039 处把它
    * **拼进** `stayOriginalSelectors`（`stayOriginalTags + stayOriginalSelectors
    * + additionalStayOriginalSelectors`）。
@@ -203,15 +423,41 @@ export const generalRuleSchema = z.looseObject({
     ]),
   /** 追加的「保留原文」标签（原版 `generalRule.additionalStayOriginalTags`，默认空）。 */
   additionalStayOriginalTags: z.array(z.string()).default([]),
-  extraInlineSelectors: z.array(z.string()).default(["p a span", "article a span", "p > span a span", "a[data-testid=\"Link\"] span"]),
-  extraBlockSelectors: z.array(z.string()).default(["turbo-frame", "readme-toc", "#hs_cos_wrapper_post_body", "#hs_cos_wrapper_post_body", "option", "ul > li", "label", "button", "[class*='menu-button']", "br", ".xt-google-domain-link-metrics"]),
+  extraInlineSelectors: z
+    .array(z.string())
+    .default(['p a span', 'article a span', 'p > span a span', 'a[data-testid="Link"] span']),
+  extraBlockSelectors: z
+    .array(z.string())
+    .default([
+      'turbo-frame',
+      'readme-toc',
+      '#hs_cos_wrapper_post_body',
+      '#hs_cos_wrapper_post_body',
+      'option',
+      'ul > li',
+      'label',
+      'button',
+      "[class*='menu-button']",
+      'br',
+      '.xt-google-domain-link-metrics',
+    ]),
   /**
    * 追加的强制行内选择器（原版 `generalRule.additionalInlineSelectors`）。
    *
    * 证据：原版 entry.js:19125 ——
    * `extraInlineSelectors: rule.extraInlineSelectors.concat(rule.additionalInlineSelectors)`。
    */
-  additionalInlineSelectors: z.array(z.string()).default([".MathJax_Preview", ".MathJax", "math", ".highlighter--highlighted", ".rw-highlight", "ruby *", "p button"]),
+  additionalInlineSelectors: z
+    .array(z.string())
+    .default([
+      '.MathJax_Preview',
+      '.MathJax',
+      'math',
+      '.highlighter--highlighted',
+      '.rw-highlight',
+      'ruby *',
+      'p button',
+    ]),
 
   // —— 行为开关 ——
   /** 是否启用服务端语言检测。原版 true。 */
@@ -256,7 +502,9 @@ export const generalRuleSchema = z.looseObject({
 
   // —— 语言检测 ——
   /** 语言检测服务顺序。原版 ["free-model","google","bing","babel-lite-free","siliconcloud","zhipu"]。 */
-  detectionServiceOrder: z.array(z.string()).default(["free-model", "google", "bing", "babel-lite-free", "siliconcloud", "zhipu"]),
+  detectionServiceOrder: z
+    .array(z.string())
+    .default(['free-model', 'google', 'bing', 'babel-lite-free', 'siliconcloud', 'zhipu']),
   /** 是否按段落检测语言。原版 false。 */
   detectParagraphLanguage: z.boolean().default(false),
 
@@ -282,11 +530,26 @@ export const generalRuleSchema = z.looseObject({
   /** 原版 `I9()`：为 true 时译文里保留 HTML 标签，不做 < > 转义。出厂 undefined(=false)。 */
   encodeHtmlTag: z.boolean().default(false),
   /** 原版 `I9()` 的 `ADD_TAGS`：DOMPurify 额外允许的自定义标签（16 项）。 */
-  domPurifyAddTags: z.array(z.string()).default([
-    'iframe', 'button', 'select', 'option', 'mjx-container', 'mjx-math', 'use',
-    'd-math', 'mathml', 'asciimath', 'latex', 'mathmlword', 'semantics',
-    'annotation-xml', 'annotation', 'ci',
-  ]),
+  domPurifyAddTags: z
+    .array(z.string())
+    .default([
+      'iframe',
+      'button',
+      'select',
+      'option',
+      'mjx-container',
+      'mjx-math',
+      'use',
+      'd-math',
+      'mathml',
+      'asciimath',
+      'latex',
+      'mathmlword',
+      'semantics',
+      'annotation-xml',
+      'annotation',
+      'ci',
+    ]),
   /** 块级译文附加样式。原版空串；t1() 会追加 display:inline 与 spacing 变量。 */
   translationBlockStyle: z.string().default(''),
   /** 尽早初始化翻译服务。原版 true。 */
@@ -305,14 +568,50 @@ export const generalRuleSchema = z.looseObject({
   visibleObserverScreens: z.array(z.number().int()).default([0, 0, 2, 0]),
 
   // —— 其它（loose 承载）——
-  globalAttributes: z.record(z.string(), z.record(z.string(), z.string())).default({ "x-p": { "translate": "unset;" } }),
+  globalAttributes: z
+    .record(z.string(), z.record(z.string(), z.string()))
+    .default({ 'x-p': { translate: 'unset;' } }),
   initialGlobalAttributes: z.record(z.string(), z.record(z.string(), z.string())).default({}),
-  injectedCss: z.array(z.string()).default([".immersive-translate-target-wrapper[dir='rtl'] {text-align: right;display:block!important;}", "[dir='rtl'] .immersive-translate-target-wrapper:not([dir]) {text-align:left;direction:ltr;}", "[imt-translation-dir=rtl] [data-imt-translation-only] {text-align:right;}", ".immersive-translate-target-wrapper {word-break:break-word; user-select:text; font-feature-settings:normal;}", "[imt-state=dual] .immersive-translate-target-translation-block-wrapper-theme-dividingLine::before {display:block;}", "[imt-trans-position=before] .immersive-translate-target-translation-block-wrapper {display:block!important;}", "[data-imt-clamp-unlocked] {scrollbar-width: none;-ms-overflow-style: none;}", "[data-imt-clamp-unlocked]::-webkit-scrollbar {display: none;}", "table [data-imt-split-divider] {display: none !important;}"]),
+  injectedCss: z
+    .array(z.string())
+    .default([
+      ".immersive-translate-target-wrapper[dir='rtl'] {text-align: right;display:block!important;}",
+      "[dir='rtl'] .immersive-translate-target-wrapper:not([dir]) {text-align:left;direction:ltr;}",
+      '[imt-translation-dir=rtl] [data-imt-translation-only] {text-align:right;}',
+      '.immersive-translate-target-wrapper {word-break:break-word; user-select:text; font-feature-settings:normal;}',
+      '[imt-state=dual] .immersive-translate-target-translation-block-wrapper-theme-dividingLine::before {display:block;}',
+      '[imt-trans-position=before] .immersive-translate-target-translation-block-wrapper {display:block!important;}',
+      '[data-imt-clamp-unlocked] {scrollbar-width: none;-ms-overflow-style: none;}',
+      '[data-imt-clamp-unlocked]::-webkit-scrollbar {display: none;}',
+      'table [data-imt-split-divider] {display: none !important;}',
+    ]),
   additionalInjectedCss: z.array(z.string()).default([]),
   globalStyles: z.record(z.string(), z.unknown()).default({}),
-  excludeRegexps: z.array(z.string()).default(["(&lt;\\\\/?[a-zA-Z0-9]+(?:[^&gt;]*?)&gt;)", "(^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})", "(<canvas>)"]),
-  noTranslateRegexp: z.array(z.string()).default(["^\\d+.+ago$", "^\\d+\\s+MIN\\s+READ$", "^[\\u200B\\u200C\\u200D\\u2060\\uFEFF]+$", "^[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]$", "^[a-zA-Z]{1}$", "^[•↓ · ]$", "<img id=0>", "<canvas id=0>", "•••"]),
-  lineBreakRegexStr: z.string().default("etc\\.|Mr\\.|Mrs\\.|Ms\\.|Dr\\.|Prof\\.|Sr\\.|Jr\\.|U\\.S\\.|U\\.K\\.|Co\\.|Inc\\.|Ltd\\.|St\\."),
+  excludeRegexps: z
+    .array(z.string())
+    .default([
+      '(&lt;\\\\/?[a-zA-Z0-9]+(?:[^&gt;]*?)&gt;)',
+      '(^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})',
+      '(<canvas>)',
+    ]),
+  noTranslateRegexp: z
+    .array(z.string())
+    .default([
+      '^\\d+.+ago$',
+      '^\\d+\\s+MIN\\s+READ$',
+      '^[\\u200B\\u200C\\u200D\\u2060\\uFEFF]+$',
+      '^[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]$',
+      '^[a-zA-Z]{1}$',
+      '^[•↓ · ]$',
+      '<img id=0>',
+      '<canvas id=0>',
+      '•••',
+    ]),
+  lineBreakRegexStr: z
+    .string()
+    .default(
+      'etc\\.|Mr\\.|Mrs\\.|Ms\\.|Dr\\.|Prof\\.|Sr\\.|Jr\\.|U\\.S\\.|U\\.K\\.|Co\\.|Inc\\.|Ltd\\.|St\\.',
+    ),
   /**
    * 原版 `generalRule.likePreSelectors` 出厂 **["pre"]**（1.34.4
    * `default_config.content.json`）。`Np()` @2242601 在
@@ -326,57 +625,67 @@ export const generalRuleSchema = z.looseObject({
    * **祖先**命中即忽略。出厂 11 项（含 `font.immersive-translate-target-wrapper *`
    * 防止译文 wrapper 内部变化触发回扫）。此前误写空数组 ⇒ 整条链出厂关闭。
    */
-  mutationExcludeSelectors: z.array(z.string()).default([
-    'span.highlighter--highlighted',
-    'span.highlighter-ext',
-    'mark',
-    'msreadoutspan',
-    'rw-highlight',
-    'web-highlight',
-    'font.immersive-translate-target-wrapper *',
-    'pre',
-    'pre code',
-    '.uacc-clickable',
-    '#immersiveTranslateImgLoading *',
-  ]),
+  mutationExcludeSelectors: z
+    .array(z.string())
+    .default([
+      'span.highlighter--highlighted',
+      'span.highlighter-ext',
+      'mark',
+      'msreadoutspan',
+      'rw-highlight',
+      'web-highlight',
+      'font.immersive-translate-target-wrapper *',
+      'pre',
+      'pre code',
+      '.uacc-clickable',
+      '#immersiveTranslateImgLoading *',
+    ]),
   /**
    * 原版 `vge()` @2378730：`ece(B, n)` = 自身或**后代**命中即丢弃整个
    * 动态 root。与 `mutationExcludeSelectors` 是**两条独立判定**，不能合并进
    * `closest` 链（含 `body` 会让所有 mutation 恒被忽略）。出厂 14 项。
    */
-  mutationExcludeContainsSelectors: z.array(z.string()).default([
-    'markerow8',
-    'span.highlighter--highlighted',
-    'span.highlighter-ext',
-    'msreadoutspan',
-    'rw-highlight',
-    'web-highlight',
-    'msreadoutspan',
-    "[class*='rgh-seen-']",
-    '[isInvalidTag]',
-    'mh',
-    'body',
-    'relin-hc',
-    'x-p',
-    'app-keyword-content',
-  ]),
+  mutationExcludeContainsSelectors: z
+    .array(z.string())
+    .default([
+      'markerow8',
+      'span.highlighter--highlighted',
+      'span.highlighter-ext',
+      'msreadoutspan',
+      'rw-highlight',
+      'web-highlight',
+      'msreadoutspan',
+      "[class*='rgh-seen-']",
+      '[isInvalidTag]',
+      'mh',
+      'body',
+      'relin-hc',
+      'x-p',
+      'app-keyword-content',
+    ]),
   /**
    * 命中即**不是**块级的选择器（原版 `generalRule.atomicBlockSelectors`）。
    *
    * 证据：原版 mK_2.js:10752-10754 —— 块级判定被 `atomicBlockSelectors` 推翻。
    */
-  atomicBlockSelectors: z.array(z.string()).default(["relin-hc", "x-p", "app-keyword-content"]),
+  atomicBlockSelectors: z.array(z.string()).default(['relin-hc', 'x-p', 'app-keyword-content']),
   /**
    * 原版 `Ore()` 的 `ignoreRichSelectors`：容器内有命中后代时整段退回纯文本形态。
    * ⚠️ 出厂 **非空**（6 个批注/高亮选择器），此前误写成空数组 ⇒
    *  ruby / relin-hc 等段落仍走 HTML 形态，与原版行为不同。
    */
-  ignoreRichSelectors: z.array(z.string()).default([
-    'relin-hc', 'x-p', 'ruby', 'xqdd_highlight_new_word',
-    'rw-highlight', 'hypothesis-highlight',
-  ]),
+  ignoreRichSelectors: z
+    .array(z.string())
+    .default([
+      'relin-hc',
+      'x-p',
+      'ruby',
+      'xqdd_highlight_new_word',
+      'rw-highlight',
+      'hypothesis-highlight',
+    ]),
   shadowRootSelectors: z.array(z.string()).default([]),
-  preWhitespaceDetectedTags: z.array(z.string()).default(["DIV", "SPAN"]),
+  preWhitespaceDetectedTags: z.array(z.string()).default(['DIV', 'SPAN']),
   /**
    * 原版 `generalRule.mutationConfig`（1.34.4 出厂值，5 项）。
    *
@@ -403,7 +712,7 @@ export const generalRuleSchema = z.looseObject({
    * `src/content/paragraph-stability.ts`（17 条单测），但**接线**需要
    * 原版 `vge()` 的 dirty-root 批处理队列（`r/i/o/Vp/w/A` + `Z9` 清理），
    * 本项目当前是简化重扫，直接套用会误伤稳定段落 ⇒ 如实登记未接线
-   * （见 `docs/CODE-PARITY.md` §8），**不伪造已实现**。
+   * （见 `docs/process/CODE-PARITY.md` §8），**不伪造已实现**。
    * 此前整个对象在 schema 与 src 中零出现 ⇒ 用户配置完全不生效。
    */
   mutationConfig: z
@@ -445,7 +754,7 @@ export const userSettingsSchema = z.looseObject({
   /**
    * 翻译范围。原版 `translationArea`：`body`（整页）/ `main`（正文）。
    *
-   * 证据：recovery/wakaru-unpack/content_main/MG.js:71（原版**默认** `"main"`）、
+   * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/MG.js:71（原版**默认** `"main"`）、
    * `entry.js:111119`（`translateTheMainPage()` → `"main"`）、
    * `entry.js:111125`（`translateTheWholePage()` → `"body"`）、
    * `entry.js:19090`：
@@ -502,6 +811,21 @@ export const userSettingsSchema = z.looseObject({
   translationThemePatterns: z
     .record(z.string(), z.looseObject({ spacingScale: z.number().optional() }))
     .default({}),
+  /**
+   * 译文字体（原版顶层 `selectTranslationFont`，出厂空串 = 跟随网页）。
+   *
+   * 2026-11-13：原版有 79 项字体清单可下拉选择，本项目支持**手填字体名**
+   * （不内置第三方字体清单，避免搬运原版素材）。
+   */
+  selectTranslationFont: z.string().default(''),
+  /**
+   * 加载动画主题（原版顶层 `loadingTheme`：spinner / text / none，出厂 spinner）。
+   */
+  loadingTheme: z.enum(['spinner', 'text', 'none']).default('spinner'),
+  /**
+   * 同语言时的译文主题（原版顶层 `sameLangTranslationTheme`，出厂 background）。
+   */
+  sameLangTranslationTheme: z.string().default('background'),
   /** 缓存清理间隔（天）。原版 1。 */
   cacheCleanIntervalDay: z.number().int().min(1).default(1),
   /** 缓存最长保留天数。原版 30。 */
@@ -509,21 +833,21 @@ export const userSettingsSchema = z.looseObject({
   /** 语言对列表。原版 ["zh-CN:zh-TW","zh-TW:zh-CN"]。 */
   translationLanguagePairs: z.array(z.string()).default(['zh-CN:zh-TW', 'zh-TW:zh-CN']),
   /** RTL 语言列表。原版 ["ar","arc","az","dv","he","ckb","fa","ur","ug"]。 */
-  rtlLanguages: z.array(z.string()).default(['ar', 'arc', 'az', 'dv', 'he', 'ckb', 'fa', 'ur', 'ug']),
+  rtlLanguages: z
+    .array(z.string())
+    .default(['ar', 'arc', 'az', 'dv', 'he', 'ckb', 'fa', 'ur', 'ug']),
   /** 输入语言别名。原版 `inputLanguageCodeAlias`。 */
-  inputLanguageCodeAlias: z
-    .record(z.string(), z.array(z.string()))
-    .default({
-      en: ['英文', '英语'],
-      'zh-CN': ['zh', 'zh-Hant', '中文'],
-      'zh-TW': ['zht', 'zh-Hant', '繁中'],
-      ja: ['日语', '日文'],
-      ko: ['韩语', '韩文'],
-      fr: ['法语', '发文'],
-      es: ['西班牙语', '西语'],
-      ru: ['俄语', '俄文'],
-      bo: ['藏语'],
-    }),
+  inputLanguageCodeAlias: z.record(z.string(), z.array(z.string())).default({
+    en: ['英文', '英语'],
+    'zh-CN': ['zh', 'zh-Hant', '中文'],
+    'zh-TW': ['zht', 'zh-Hant', '繁中'],
+    ja: ['日语', '日文'],
+    ko: ['韩语', '韩文'],
+    fr: ['法语', '发文'],
+    es: ['西班牙语', '西语'],
+    ru: ['俄语', '俄文'],
+    bo: ['藏语'],
+  }),
   /** 服务排序（原版 `defaultTranslationServicesOrder`）。 */
   defaultTranslationServicesOrder: z
     .array(z.string())
@@ -558,9 +882,10 @@ export type UserSettings = z.infer<typeof userSettingsSchema>
 /**
  * 解析用户设置：失败时回退默认值并返回诊断（SPEC §5.3）。
  */
-export function parseUserSettings(
-  input: unknown,
-): { settings: UserSettings; diagnostics: { path: string; message: string }[] } {
+export function parseUserSettings(input: unknown): {
+  settings: UserSettings
+  diagnostics: { path: string; message: string }[]
+} {
   const parsed = userSettingsSchema.safeParse(input)
   if (parsed.success) {
     return { settings: parsed.data, diagnostics: [] }

@@ -81,7 +81,8 @@ async function listExtensions() {
       return [...nodes].map((it) => ({
         id: it.id,
         name: it.shadowRoot?.querySelector('#name')?.textContent?.trim() ?? '',
-        enabled: it.shadowRoot?.querySelector('#enableToggle')?.getAttribute('aria-pressed') === 'true',
+        enabled:
+          it.shadowRoot?.querySelector('#enableToggle')?.getAttribute('aria-pressed') === 'true',
       }))
     })
   } finally {
@@ -242,7 +243,12 @@ async function dumpStorage() {
 }
 
 console.log('\n--- 建上下文 ---')
-console.log('updateContextState:', String(await askContent('updateContextState', { targetLanguage: 'zh-CN', trigger: 'popup' })).slice(0, 300))
+console.log(
+  'updateContextState:',
+  String(
+    await askContent('updateContextState', { targetLanguage: 'zh-CN', trigger: 'popup' }),
+  ).slice(0, 300),
+)
 
 console.log('\n--- 触发翻译 ---')
 console.log(
@@ -293,7 +299,10 @@ for (const [label, raw] of [
   console.log('skipIgnoreSelectors =', JSON.stringify(rule.skipIgnoreSelectors))
   console.log('excludeTags =', JSON.stringify(rule.excludeTags))
   console.log('bodyTranslateTags =', JSON.stringify(rule.bodyTranslateTags))
-  console.log('initialSelectorGlobalAttributes =', JSON.stringify(rule.initialSelectorGlobalAttributes))
+  console.log(
+    'initialSelectorGlobalAttributes =',
+    JSON.stringify(rule.initialSelectorGlobalAttributes),
+  )
   console.log('preTranslateLimiter =', JSON.stringify(rule.preTranslateLimiter))
 }
 

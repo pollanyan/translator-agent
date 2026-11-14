@@ -1,116 +1,269 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+本文件是给 AI 编码助手的**仓库协作约定**（Claude Code / WorkBuddy 等通用）。
+面向人的安装 / 使用 / 开发说明在根目录 [`README.md`](README.md)；
+文档分类索引在 [`docs/INDEX.md`](docs/INDEX.md)。
+
+> 最近一次全面更新：**2026-11-12**（单工作线收敛、recovery 统一命名、docs 分目录、
+> 文档索引改名、根目录 README 按通用规范重写、MIT 开源准备、ESLint + Prettier、
+> UI 无障碍与对比度整改）。下面的数字与路径均以当前仓库为准。
 
 ## 项目
 
 `translator-agent` —— Chromium 扩展形态的网页翻译插件（Manifest V3，Edge / Chrome）。
 
-目标：复刻 Immersive Translate **v1.34.4** 的**可观察行为、代码逻辑与配置**，但代码是**全新实现**（不搬运原插件的构建产物与源码文本）。
+**目标（唯一判定标准）**：按 Immersive Translate **v1.34.4** 的代码逻辑完整复刻
+可观察行为、代码逻辑与配置，除 SPEC 明确删减外，**翻译质量/效果不得低于原插件**。
+实现代码是全新重写，不搬运原插件的构建产物与源码文本。
 
-**当前处于改造期（第四十轮收尾，SPEC §3.3）**：复刻已完成，翻译质量主线已收敛
-（Chrome 快照对比 16/16、Edge 15/16 达标，唯一未达标 Edge P4-C4 已铁证为原版
-Edge 覆盖度波动 F-034）。`src/`、`scripts/`、`tests/` 已就位，`npm run check` 全绿
-（618/618）。规格全在 `docs/`；实现严格按 `docs/DESIGN.md` 走，每个行为点回引证据指针。
+**当前状态（2026-11-13 深夜 · 32/32 达标 + UI 对齐原插件 + 服务链路打通，硬目标 #29 结案）**：`npm run check` **1281/1281**；
+快照矩阵 **Chrome 16/16 + Edge 16/16 = 32/32 ✅**，四维度漏译 / 多译 / 落点 / 回声全 0。
+
+- **F-033 已修**（唯一真实产品缺陷）：仅译文 `collectSourceTextNodes(parts, container)`
+  遍历真实 root 子树，收进 editsection 行内包装文本；P4-C3 ✅、Chrome 8 组仅译文 ours 重采全 ✅。
+- **Edge P4-C4 旧 ❌ 定案翻转**：双语 C2 证明争议 4 个标题两侧都译了（仅措辞不同），
+  旧「标题覆盖差异 / 原版未译」定性作废。真因是**原版侧采集态波动**（F-034）：
+  原版 Edge 仅译文×Bing 随机进入 classic-replacement 降级态，摘掉 32 个标题元素
+  （可见块 1110→1076、标题 37→3），违反 DESIGN §8.1 ⇒ 该组数字不可比，重采到
+  可比态后四维度全 0。旧「重采不可消除」结论作废。
+- **采集侧防线（非口径变更）**：`run.ts::runCombo()` 对称结构可比性重采门
+  （`structurallyDeviantSide()`，最多 2 次，仍不等即抛错）、`npm run verify:snapshot`
+  复核落盘数据；报告生成器固化说明。**阈值 / 归一化 / 比较器一律未改（F-029）**。
+- **2026-11-13 晚遗留项收尾（不改翻译行为）**：① SPEC §4.1 行级 `aria-invalid`
+  （`collectModels()` 增量返回 `invalidRows` + `markModelRowErrors()`，4 条集成单测）；
+  ② UI 全量 i18n：177 条自有中/英文案 → `tools/i18n-source.json` → 22 份
+  `_locales/*/messages.json`（`scripts/sync-locales.mjs` 派生），`src/ui/i18n.ts`
+  的 `t()` / `applyI18n()` 驱动；`npm run verify:i18n` 进 `check`。原版 4.18 MB
+  `locales.json` 按 SPEC §A.1 / §A.5 **不搬运**。③ `git add -A` 已暂存（未提交），
+  11 个 rename 被识别。**仍需人做**：git remote、全面手工测试。
+- 措辞按用户口径不判达标；coverageGap / pageAsymmetry 已按语义剔除。
+  `coverage:src` **99.26 / 91.16 / 97.69**（55/55 进分母）。
+  判定「做完」看目标本身，**不看任务清单打勾、不看门禁全绿、不看单轮采集通过**。
+
+**工作线（重要）**：唯一工作目录 `/Users/yanbl/work/translator-agent`，唯一分支 `main`。
+两个 linked worktree（`main-526856eb` / `main-d4f60a2c`）及其目录已全部删除，
+续接一律在主目录，**不要再引用旧 worktree 路径**。`git remote -v` 仍为空，
+需要仓库 URL 才能配置并推送。
 
 ## 开工前必读
 
-先读 `docs/SPEC.md`（需求与验收，顶部有「三条不可协商的前提」）和 `docs/DESIGN.md`（具体规格）。
+先读 [`docs/delivery/SPEC.md`](docs/delivery/SPEC.md)（要求与验收，顶部有「三条不可协商的前提」）
+和 [`docs/delivery/DESIGN.md`](docs/delivery/DESIGN.md)（具体规格），再按需查
+[`docs/process/HANDOFF.md`](docs/process/HANDOFF.md)。
+
+**文档布局**（分类与旧路径映射见 [`docs/INDEX.md`](docs/INDEX.md)）：
+
+| 目录                    | 定位                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------ |
+| `docs/delivery/`        | SPEC / DESIGN，**唯一判定依据**，不要用过程文档的中间结论覆盖                              |
+| `docs/process/`         | 活跃过程账本：差异登记、逐函数对照、对比规范、交接、版本基线沿革                           |
+| `docs/process/reports/` | 脚本自动生成报告（现存 4 份 + 1 份远端口径矩阵运行后重建），**勿手工编辑**，重跑会整份覆盖 |
+
+达标证据**只读** `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`（32/32）；
+`COMPARISON-REPORT.md` 是远端口径、DOM 不对称，不用于达标判定。
 
 三条铁律：
 
 1. **SPEC = 要求与验收，DESIGN = 具体规格。** 具体规格不要写进 SPEC。
-2. **实现依据 = 原插件 v1.34.4 的逆向证据**（`recovery/` + 原插件安装目录）。无证据不实现；代码注释必须标注证据指针。
+2. **实现依据 = 原插件 v1.34.4 的逆向证据**（`recovery-v1.34.4-unpack/` + 本机原插件目录）。
+   无证据不实现；代码注释必须标注证据指针。
 3. **`translator-agent-backup2` 不是实现依据**，不得复用其 `src/` 实现代码。
 
-阶段制（SPEC §3.3）：**复刻期零改进** → **改造期**按验收阈值收敛（当前已处改造期）。
-对比矩阵的达标口径（多译/漏译/措辞/落点）见 DESIGN §8.4/§8.5 —— 措辞不判达标、
-coverageGap/pageAsymmetry 从漏译/多译剔除，均为「指标语义修正」而非「降阈值」。
+阶段制（SPEC §3.3）：**复刻期零改进** → **改造期**按验收阈值收敛（当前处改造期）。
+对比矩阵达标口径见 DESIGN §8.4 / §8.5。
+
+## 硬性工作方式
+
+- **有遗留问题就不要停，没搞定不要等用户指令。** 自主推进到目标达成；限流 / 网络错误 /
+  后台任务失败恢复后自动续上同一主线，不用「已完成 / 需要我继续吗」收尾。
+- **先通读两边实现、摸清原版逻辑再改**；采集对比只作验证，不能当发现问题的唯一手段。
+- 保真度门禁先问「**分母是什么**」：只遍历已声明字段证明不了「该声明的都声明了」。
+- 判断字段是否生效，必须追踪打包产物里的**解构别名 / 短变量**到使用点，不能数字面量次数。
+- **禁止改归一化 / 比较器 / 阈值去「刷」矩阵达标**（F-029）；不得用「已结案」粉饰未达标结果。
+- 能自己做的（打包、校验、部署、查文档、改配置）别推给用户。
 
 ## 命令
 
-| 命令 | 作用 | 现状 |
-| --- | --- | --- |
-| `npm run build` / `npm run watch` | esbuild 打包到 `dist/` | ✅ |
-| `npm run typecheck` | `tsc --noEmit`，DOM 上下文 | ✅ |
-| `npm run typecheck:worker` | Service Worker 上下文类型检查 | ✅ |
-| `npm test` | `node --test "tests/**/*.test.ts"` | ✅ **618 / 618**（2026-11-11）。第三十九/四十轮 +72 条（比较器口径修正：coverageGap 分离、措辞不判达标、去 FONT/去 H 标签归一化、标题父子匹配、页面不对称对称判据）。e2e 由 `MT_E2E=1` 显式开启，见下一行 |
-| `MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 "tests/e2e/*.test.ts"` | 真浏览器 e2e（macOS；Linux 换成 `xvfb-run -a`） | ✅ **15 / 15**；⚠️ 品牌版 Chrome 156 加载不了未打包扩展（已知限制，见 §环境） |
-| `npm run test:performance` | DESIGN §9 三项性能门槛 + D-027 loading 回归 | ✅ **4 / 4**（214 ms / 322 ms / 259 ms，报告 `docs/PERFORMANCE-REPORT.md`） |
-| `npm run coverage` | 带覆盖率的单测 | ✅ |
-| `npm run verify:config` | 配置保真度校验（对照原版 config） | ✅ |
-| `npm run security:scan` | semgrep 安全扫描 | ✅ 零告警（2026-11-05 macOS 复跑，semgrep 1.183.0；缺命令时 `uv tool install semgrep`） |
-| `npm run test:comparison:fixtures` | 夹具页精确断言（对原插件实采的黄金样本） | ✅ 9 条 |
-| `npm run check` | typecheck + worker + test + verify:config | ✅ |
+| 命令                                             | 作用                                                                              |
+| ------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`                                                            |
+| `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文 `tsc --noEmit`                                    |
+| `npm test`                                       | `node --test "tests/**/*.test.ts"`（1281 个单测，e2e 默认不跑）                   |
+| `npm run verify:config`                          | 配置保真度校验（124 项声明、801 条规则、未登记 0）                                |
+| `npm run verify:parity`                          | 代码保真度诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）                       |
+| **`npm run check`**                              | **五步门禁**：typecheck + typecheck:worker + test + verify:config + verify:parity |
+| `npm run lint` / `npm run lint:fix`              | ESLint 9（flat config）静态检查 / 自动修复                                        |
+| `npm run format` / `npm run format:check`        | Prettier 3 全量格式化 / 只校验不写入                                              |
+| `npm run coverage`                               | 带覆盖率的单测（口径见下文，勿直接把百分比当达标结论）                            |
+| `npm run coverage:src`                           | 只统计 `src/**/*.ts`：过滤掉测试/工具/脚本与运行时 shim，是**最干净**的可比口径   |
+| `npm run security:scan`                          | semgrep 安全扫描（缺命令时 `uv tool install semgrep`）                            |
+| `npm run test:comparison`                        | 对比采集 / 报告；`--repeat=N` 多次采样取中位数（F-030）                           |
+| `npm run test:comparison:fixtures`               | 夹具页精确断言（对原插件实采的黄金样本）                                          |
+| `npm run test:performance`                       | DESIGN §9 三项性能门槛 + D-027 loading 回归                                       |
+| `npm run test:ui`                                | popup / options 截图冒烟                                                          |
+| `npm run test:e2e`                               | 真浏览器交互回归（配置闭环 / 扩展 / 翻译链路；需先 `npm run build`）              |
+| `npm run capture:network`                        | 采集原插件网络请求（离线请求体比对的前置步骤）                                    |
+| `npm run clean`                                  | 清理 `dist/`                                                                      |
+
+真浏览器 e2e 默认不进 `npm test`，需显式开启：
+
+```sh
+MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 "tests/e2e/*.test.ts"
+# Linux 改用 xvfb-run -a；可执行文件可用 BROWSER_PATH / CHROME_PATH / EDGE_PATH 覆盖
+```
 
 单文件与单用例：
 
-```bash
+```sh
 node --test tests/content/renderer.test.ts
 node --test --test-name-pattern="段落门槛" "tests/**/*.test.ts"
+node tools/walk-original-source.mjs --fn=NAME        # 原版源码走读（6929 函数带偏移）
+node tools/walk-original-source.mjs --map            # 重建函数分类地图
+node tools/compare-request-bodies.mjs --engine=bing  # 双侧离线请求体逐字符比对
 ```
 
 装依赖走国内镜像（本机到 registry.npmjs.org 慢）：
 
-```bash
+```sh
 npm i --registry=https://registry.npmmirror.com
 ```
 
+**测试命名约定**：`*.test.ts`（86 个文件 / 1224 个用例）进 `npm test`，其中 e2e 用 `MT_E2E` guard 自动 skip；
+`*.spec.ts` 只有 `tests/e2e/performance.spec.ts` 一个，是需真浏览器的性能测量，
+靠后缀避开默认门禁的 glob、由 `test:performance`（`MT_PERF=1`）显式运行。
+**不要把它改名成 `.test.ts`**，那会让默认门禁真起浏览器并改变 1224 的统计口径。
+
+**代码风格与静态检查（2026-11-12 引入）**：ESLint 9 flat config（`eslint.config.js`）+ Prettier 3
+（`.prettierrc.json`：`singleQuote` / `semi: false` / `printWidth: 100` / `endOfLine: lf`）。
+提交前跑 `npm run lint && npm run format:check && npm run check && npm run build`。
+`.prettierignore` 与 `eslint.config.js` 的 `ignores` 排除了 `recovery-v1.34.4-*/`、
+`tests/comparison/{results,snapshots,fixtures}/`、`docs/process/reports/` 等**逐字节取证资产与生成器产物**，
+不要把这些目录纳入格式化或 lint。CJK 组合字符 / NBSP / 全角空格 / 控制字符相关的正则属于复刻行为，
+已在 6 个文件上精确豁免 `no-control-regex` 等规则，**不要为过 lint 而改写这些正则**。
+
+**覆盖率口径（重要，2026-11-12 定案，2026-11-12 补测后更新）**：Node 原生覆盖率的
+`--test-coverage-include` **只过滤「已被测试加载到的文件」，不会把未加载文件强行算进分母**
+（已用最小工程受控实验证实）。因此必须区分两种口径，切勿混用数字：
+
+| 口径                                    | 行 / 分支 / 函数      | 说明                                               |
+| --------------------------------------- | --------------------- | -------------------------------------------------- |
+| `npm run coverage`（仅 `exclude`）      | 82.00/82.28/68.76     | 仍把运行时注入的 `*.cjs` shim 算进分母，数字被压低 |
+| `npm run coverage:src`（`include=src`） | **99.26/91.16/97.69** | **达标口径**：55 个 `src` 文件**全部**进分母       |
+
+> 分支指标在 **90.90～91.16** 之间微幅波动（时序类测试命中差异），
+> 以最近一次 `npm run coverage:src` 复验为准；三项均 ≥90% 的结论不变。
+
+⚠️ `--test-coverage-include` 名字有误导性：它不是「强制纳入全部源码」。
+2026-11-12 补测的实质突破是**让 8 个 MV3 浏览器入口真正被单测加载** ——
+用 `tests/entry/mock-env.ts` 的 chrome + jsdom 桩捕获 `onMessage` 监听器，
+用真实消息 / 点击事件驱动入口，于是 `content/index.ts`(1690 行)、
+`ui/options/index.ts`(1003 行)、`background/index.ts`(669 行) 等全部进入分母。
+**全仓 54 个 `src` 文件现在都在分母里，三项指标均 ≥90%。**
+
+⚠️ **覆盖率合并的坑（务必知道）**：Node 原生覆盖率对**不同 URL 的同名模块只保留其中一条**
+（不合并），带 `?scenario=N` 的 query 变体会把其它实例的覆盖数据丢掉
+（实测：同 URL 跨进程正确合并，query 变体不合并）。
+因此：**不要用 query 后缀造模块实例**，需要独立实例时**拆成独立测试文件**
+（各自独立进程 ⇒ 各自独立模块实例，且同 URL ⇒ 覆盖率正确合并）。
+
+低覆盖模块已全部补齐：`services/ai.ts`、`deepl.ts`、`gemini.ts` 均达 100% 行覆盖。
+当前分支 <90% 的只剩 5 个入口文件（最近一次复验：`ui/options` 75.57%、
+`content` 79.46%、`background` 83.78%、`scanner` 87.31%、`in-place` 89.84%；
+单文件百分比同样有约 ±1pp 的运行波动）——
+它们的剩余分支多在「真实浏览器才可能发生的时序 / 样式」上，
+**整体指标已达标**，但**勿引用单文件百分比宣称「全覆盖」**。
+
 ## 架构（规划见 DESIGN §1）
 
-```
+```text
 src/
-  shared/      跨上下文共享：zod schema、消息类型、常量、语言/URL 工具
+  shared/      跨上下文共享：zod schema、消息协议、提供商目录、常量、语言/URL 工具
   background/  Service Worker：翻译请求、调度、限流、降级、配置持久化
-  content/     内容脚本：DOM 扫描、段落切分、翻译标记注入、渲染
+    services/  服务基类 + Google / Bing / DeepL / OpenAI / Claude / Gemini
+  content/     内容脚本：DOM 扫描、段落切分、预过滤、译文 DOM 构造、视口延迟渲染
   ui/popup/    工具栏弹窗
   ui/options/  设置页（含 AI 引擎配置界面）
+  styles/      注入样式
 ```
 
 依赖单向，禁止环。`src/background` 只允许依赖 `src/shared`。
 
-MV3 硬约束：content script 与 service worker 必须产出为**单文件、无 import**（esbuild bundle）；`tsc` 只做类型门禁，不产出运行代码。
+MV3 硬约束：content script 与 service worker 必须产出为**单文件、无 import**（esbuild bundle）；
+`tsc` 只做类型门禁，不产出运行代码。
 
-**双 tsconfig**——DOM 与 WebWorker 的 lib 不能放进同一个 program（会重复声明）：
+**双 tsconfig** —— DOM 与 WebWorker 的 lib 不能放进同一个 program：
 
 - `tsconfig.json` → lib `ES2022 + DOM + DOM.Iterable`，types `chrome + node`，include `src`（排除 `src/background`）与 `tests`
 - `tsconfig.worker.json` → lib `ES2022 + WebWorker`，types `chrome`，include `src/background`
 
-`erasableSyntaxOnly` 禁止 enum / namespace / 参数属性 / 装饰器——保证 Node 的类型剥离与 esbuild 行为一致。
-
-配置 schema 一律用 **zod**（运行时校验 + `z.infer` 反推类型），放在 `src/shared/schema/`；schema 是配置的单一事实来源。
+`erasableSyntaxOnly` 禁止 enum / namespace / 参数属性 / 装饰器 —— 保证 Node 类型剥离与 esbuild 一致。
+相对导入必须带 **`.ts`** 后缀（`import { x } from './base.ts'`），配合 `allowImportingTsExtensions`。
+配置 schema 一律用 **zod**（运行时校验 + `z.infer` 反推类型），放在 `src/shared/schema/`，是配置的单一事实来源。
 
 ## 环境
 
-- **Node 24.21**：原生类型剥离，`.ts` 测试可直接 `node --test` 运行，**不要引入 ts-node / ts-jest**
-  - 本机 worktree（macOS）实测 **Node 22.22.2** 同样跑通 `npm run check` /
-    真浏览器 e2e / `npm run build`（2026-11-05）。22.x 维保到 **2027-04-30**，
-    **不因此上调或下调项目基线**；WorkBuddy 的非交互 shell 会把
-    `~/.workbuddy/binaries/node/versions/22.22.2-6/bin` 放在 PATH 最前面，
-    交互式 zsh 走 nvm 的 v26.13.0 —— 只是 PATH 差异，不是版本要求变更。
-- **浏览器验证**：Edge `/usr/bin/microsoft-edge` 为主，Chrome `/usr/bin/google-chrome` 最终一起验；无头用 `xvfb-run`
-  - macOS worktree 用 `/Applications/*.app/Contents/MacOS/*`。**Chrome 136+ 默认 profile
-    不能开调试端口**，对比矩阵要另起独立 `--user-data-dir` 实例；CDP 可能绑在
-    IPv6 `[::1]:9222`（`--attach` 要写 `[::1]`）。完整步骤见 `docs/HANDOFF.md` §5.1.0。
-  - ⚠️ **品牌版 Chrome 153 禁止加载未打包扩展**（命令行 / CDP / BiDi 三条路都实测不通）——
-    Chrome 侧要走「人工加载扩展 + 采集器 `--attach` 接管」，步骤见 `docs/HANDOFF.md` §5.1
-- **逆向解包**：`wakaru` 1.14.0 已全局安装（`wakaru` / `wakaru unpack --help`）
-- 原插件安装目录（逆向来源，不作再分发）：
-  `/home/yanbaoliang/.config/microsoft-edge/Default/Extensions/amkbmndfnliijdhojkpoglbnaaahippg/1.34.4_0`
+- **Node**：项目基线 **24.21**（原生类型剥离，`.ts` 测试可直接 `node --test`，**不要引入 ts-node / ts-jest**）。
+  本机 macOS + **22.22.2** 实测 `npm run check` / 真浏览器 e2e / `npm run build` 全绿，
+  22.x 维保到 2027-04-30，**不因此上调或下调项目基线**。WorkBuddy 非交互 shell 会把
+  `~/.workbuddy/binaries/node/versions/22.22.2-6/bin` 放在 PATH 最前，交互式 zsh 走 nvm ——
+  只是 PATH 差异，不是版本要求变更。
+- **浏览器验证**：Edge 为主，Chrome 收尾一起验；无头用 `xvfb-run`（Linux）或
+  `/Applications/*.app/Contents/MacOS/*`（macOS）。真浏览器 e2e 23/23（含 7 个用户验收场景）、性能门槛 4/4。
+  - Chrome 136+ 默认 profile 不能开调试端口，对比矩阵要另起独立 `--user-data-dir` 实例；
+    CDP 可能绑在 IPv6 `[::1]:9222`（`--attach` 要写 `[::1]`）。
+  - ⚠️ **品牌版 Chrome 禁止加载未打包扩展**（命令行 / CDP / BiDi 三条路实测不通，
+    旧记录里的 153 与 156 都是同一限制的不同版本实测）—— Chrome 侧需「人工加载扩展 +
+    采集器 `--attach` 接管」，步骤见 `docs/process/HANDOFF.md` §5.1。
+- **逆向解包**：`wakaru` 1.14.0 已全局安装（`wakaru unpack --help`）。
+- **本机原插件副本**：`~/translator-agent-original-plugin/`（v1.34.4，8 个 bundle，42M），
+  是 `walk-original-source.mjs` 的源；两个 `original-default-config*.json` 与它逐字节一致。
+  历史记录里的 Linux 路径 `/home/yanbaoliang/.config/microsoft-edge/.../1.34.4_0` 是原始逆向来源，
+  已不在本机，**不作再分发**。
+- ⚠️ **macOS 需 `@esbuild/darwin-arm64` 原生包**：`node_modules/` 曾只带 `@esbuild/linux-x64`，
+  缺包时 `npm run build` 直接失败。补齐：
+  `npm install --no-save --package-lock=false @esbuild/darwin-arm64@0.25.12`（2026-11-11 已装）。
+  且 `scripts/build.mjs:146` **先 `rm -r dist/` 再打包** ⇒ 构建失败会留下空 `dist/`；
+  失败后立即重跑成功 build 恢复（已验证 36 文件 / 801 条规则）。
 
-## recovery/ —— 逆向证据
+## recovery-v1.34.4-* —— 逆向资产（v1.34.4）
 
-- 现有内容基于 **v1.34.4**（**2026-10-27 已重跑完成**，脚本见 `tools/reverse/`）；
-  上一版证据层留在 `recovery-v1.34.3/`（diff 基准），差异报告 `docs/DELTA-1.34.3-to-1.34.4.md`
-- `recovery-v1.33.3/` —— v1.33.3 的完整基线（**含解包层**，差异比对的唯一基准；勿删）
-- `recovery/wakaru-unpack/<bundle>/` —— strict 解包（ESM 模块树）；`-entry-auto/` 是 strict 遗留 `entry.js` 的再拆分
-- `recovery/original-services-index.json` —— **103** 个服务的注册表索引（`limit` / `concurrencyLimit` / `enableRichTranslate` / `maxTextGroupLengthPerRequest` 等字段名以它为准）
-- `recovery/original-default-config.json` / `.content.json` —— 原版完整配置（服务定义、主题、**801 条站点规则**、提示词）
-- `recovery/deobfuscated/content_main/` —— 关键服务模块的可读副本
-- `recovery/semantic-notes/` —— 符号 → 语义映射表（端点、协议、提示词）
-- `recovery/key-modules-scan.json` —— 关键字 → 模块文件 的反向索引（由功能找源码）
+**命名规则：`recovery-<版本>-<功能>/`** —— 两个目录都带版本号、用功能区分，勿删：
 
-**关键证据定位**（实现时按此找证据，见 `recovery/README.md` 的完整索引）：
+| 目录                          | 功能                          | 内容                                                                                                | 硬依赖（删了就坏）                                                                 |
+| ----------------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `recovery-v1.34.4-unpack/`    | `unpack` 解包层               | v1.34.4 完整 wakaru ESM 模块树 + 801 条站点规则、103 服务索引、语义笔记、关键字反向索引             | `scripts/build.mjs:73`（生成站点规则）、`scripts/verify-config-parity.mjs:44`      |
+| `recovery-v1.34.4-functions/` | `functions` 函数走读 / 取证层 | 6929 函数可读副本、出厂配置真值 `original-default-config.content.json`、trigram 语言检测插桩 golden | `scripts/verify-config-parity.mjs:359`、`tests/content/language-detect.test.ts:27` |
+
+- 2026-11-11 由 `recovery/`（无版本号）+ `recovery-v1.34.4/`（带版本号）统一改名而来，
+  职责不同（模块树 vs 函数级切片），**刻意不合并**：合并会让历史报告里几百条
+  `content_main/entry.js:18094` 这类深层坐标指针整体失效，只换前缀可保留文件内行号。
+- **旧名解读（历史档案）**：`CHANGELOG.md`、`.workbuddy/memory/*.md` 与归档的
+  `DELTA-1.*.md` 保留当时写法，其中 `recovery/` 指 `recovery-v1.34.4-unpack/`，
+  `recovery-v1.34.4/` 指 `recovery-v1.34.4-functions/`；`docs/README.md` 指 `docs/INDEX.md`。
+  活跃文档、源码注释、脚本、`.gitignore` 已全量换成新名，映射表见 `docs/INDEX.md` §4。
+- `recovery-v1.34.4-unpack/wakaru-unpack/` 与 `recovery-v1.34.4-functions/{deobfuscated,trigram}/`
+  是**原插件源码副本**，内含业务字符串 `"recovery"`；批量替换目录名时必须排除，勿误改。
+  尤其 `trigram/xG.reference.mjs` 是取证原件，md5 不得变化。
+- 完整证据指针索引见 `recovery-v1.34.4-unpack/README.md`。主要资产：
+  `original-services-index.json`（103 服务注册表）、`original-default-config*.json`（含 801 条站点规则）、
+  `deobfuscated/content_main/`（关键服务模块可读副本）、`semantic-notes/`（符号 → 语义）、
+  `key-modules-scan.json`（关键字 → 模块文件反向索引）。
+- **历史基线已归档到仓库外**（2026-11-11）：`recovery-v1.34.3/`、`recovery-v1.33.3/`
+  移至 `~/translator-agent-recovery-archive/`，含已校验 `*.tar.gz` 快照（6749 / 3652 文件、
+  `gzip -t` 通过、全量逐文件 diff 零差异）与 `originals/` 原始目录双份，**全程只 `mv`、未删除**。
+  v1.33.3 的 `webpack-splits/` 与两个版本的 `wakaru-unpack/` 不入 git，且原插件安装目录已被
+  Edge 自动升级覆盖 ⇒ **物理上不可重建**，勿丢弃归档。历史文档里的旧路径一律指
+  `~/translator-agent-recovery-archive/originals/`；恢复示例：
+  `tar -xzf ~/translator-agent-recovery-archive/recovery-v1.34.3.tar.gz -C .`
+- 两份 DELTA 原文与远端口径旧矩阵归档在 `~/translator-agent-docs-archive/`（只 `mv`、未删除），
+  现行结论整合在 `docs/process/BASELINE-HISTORY.md`。
+- ⚠️ 归档与改名后 `git status` 会出现**一批 `D`**（历史精选证据层与旧路径仍被索引跟踪），
+  是预期结果、不是数据丢失，**别用 `git checkout --` 拉回**；要同步从版本库移除则
+  `git add -A recovery-v1.33.3 recovery-v1.34.3 docs` 后提交（git 会自动识别 rename）。
+- `recovery-v1.34.4-unpack/wakaru-unpack/<bundle>/` 是 strict 解包（ESM 模块树），
+  `-entry-auto/` 是 strict 遗留 `entry.js` 的再拆分。
+
+**关键证据定位**（实现时按此找证据）：
 DOM 类名常量 `content_main/Se.js:297-309`；服务基类 `content_main/qn.js:64-250`；
 Google 协议 `content_main/DP.js:487`；Bing 协议 `content_main/I6.js:21,369`；
 段落 inline/block 判定 `content_main/entry.js:18094`；
@@ -121,8 +274,25 @@ Google 协议 `content_main/DP.js:487`；Bing 协议 `content_main/I6.js:21,369`
 > ⚠️ **产物里的模块名每次构建都会漂移**（1.34.3 的 `EP.js` 在 1.34.4 叫 `DP.js`）。
 > 换版本后不要按文件名找证据，要按**被引用的那行代码内容**重新定位。
 
+## 文档约定
+
+- 根目录 `README.md` = 项目入口（安装 / 使用 / 开发 / 贡献 / 许可），按通用 README 规范组织；
+  `docs/INDEX.md` = 文档分类索引，**两者不要混用、不要再命名为 `docs/README.md`**。
+- `docs/delivery/` 两份是交付件，`docs/process/` 是过程性账本，
+  `docs/process/reports/` 全部由脚本生成（`verify:parity` / `--map` / `test:comparison` /
+  `test:performance`），改生成器时同步改输出路径，勿手改报告正文。
+- `CHANGELOG.md` 是按轮次的流水，历史路径写法不回改，统一按 `docs/INDEX.md` §4 解读。
+- 门禁跑完 `docs/process/reports/PARITY-WIRING-REPORT.md` 的时间戳会被刷新，
+  若不打算提交该改动记得还原，避免混入无关 diff。
+
 ## 禁区
 
-- 不得复用 `translator-agent-backup2/src/`——上一版边复刻边改造，BUG 太多而放弃
+- 不得复用 `translator-agent-backup2/src/` —— 上一版边复刻边改造，BUG 太多而放弃
 - 不得搬运原插件的构建产物、混淆源码文本、品牌名、图标、`_locales` 会员文案
 - 配置复刻 = **我们支持的字段逐字段对齐**（映射表见 DESIGN §10.1），不是整体搬运 `default_config.json`
+- 差异必须登记到 `docs/process/ALIGNMENT-ORIGINAL.md`（有意差异 D-* / 原版 BUG 修复 F-* / 未对齐项），
+  不允许只在代码里改、不落账
+- 项目以 **MIT** 开源（根目录 `LICENSE`；贡献流程见 `CONTRIBUTING.md`），
+  `package.json` 不再是 `private` / `UNLICENSED`。但 `recovery-v1.34.4-unpack/`、
+  `recovery-v1.34.4-functions/` 是第三方解包 / 反混淆取证副本，**不在 MIT 范围内、不作再分发**
+  （发布边界见 `docs/delivery/SPEC.md` 附录 A.5）；`tests/comparison/results/` 采集产物不入库

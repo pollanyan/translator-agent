@@ -27,11 +27,24 @@ const dom = new JSDOM('<!doctype html><html><body></body></html>')
 const document = dom.window.document
 ;(globalThis as Record<string, unknown>).document = document
 
-/** 原版 `recovery/original-default-config.json` 的 16 项 ADD_TAGS。 */
+/** 原版 `recovery-v1.34.4-unpack/original-default-config.json` 的 16 项 ADD_TAGS。 */
 const ADD_TAGS: readonly string[] = [
-  'iframe', 'button', 'select', 'option', 'mjx-container', 'mjx-math', 'use',
-  'd-math', 'mathml', 'asciimath', 'latex', 'mathmlword', 'semantics',
-  'annotation-xml', 'annotation', 'ci',
+  'iframe',
+  'button',
+  'select',
+  'option',
+  'mjx-container',
+  'mjx-math',
+  'use',
+  'd-math',
+  'mathml',
+  'asciimath',
+  'latex',
+  'mathmlword',
+  'semantics',
+  'annotation-xml',
+  'annotation',
+  'ci',
 ]
 
 /** Bing 形态：`delimiters[2]='b'`、richTag='c'。 */
@@ -95,7 +108,10 @@ describe('方案 b —— 富文本分支绝不净化（保护编号占位标签
       domPurifyAddTags: ADD_TAGS,
     })
     assert.ok(form.html.includes('<c'), '请求体含 <cN> 编号占位')
-    assert.ok(form.tags.some((tag) => tag.tag === 'code'), 'tags 表含 code 记录')
+    assert.ok(
+      form.tags.some((tag) => tag.tag === 'code'),
+      'tags 表含 code 记录',
+    )
 
     // 把请求体当引擎返回的译文（引擎通常原样带回占位标签）
     const hasRichContent = form.html !== '' || form.tags.length > 0
@@ -146,17 +162,11 @@ describe('方案 b —— 纯文本分支仍净化并转义', () => {
     assert.ok(!output.includes('<script'), 'script 不再是可执行标签')
     assert.ok(output.includes('&lt;script&gt;'), '<script> 被转义成文本')
     assert.ok(output.includes('&lt;') && output.includes('&gt;'), '< > 被转义')
-    assert.equal(
-      output,
-      'a &lt;script&gt;alert(1)&lt;/script&gt; b &lt; c',
-    )
+    assert.equal(output, 'a &lt;script&gt;alert(1)&lt;/script&gt; b &lt; c')
   })
 
   it('净化确实在该分支执行：DOMPurify 序列化把裸 `&` 规范化成 `&amp;`', () => {
-    assert.equal(
-      escapePlainTranslation('a & b', { hasRichContent: false }),
-      'a &amp; b',
-    )
+    assert.equal(escapePlainTranslation('a & b', { hasRichContent: false }), 'a &amp; b')
   })
 
   it('Wre 规范化 + `<`/`>` 转义组合仍生效', () => {
@@ -185,7 +195,10 @@ describe('方案 b —— 含文本的占位标签不被折叠（与短 CODE 路
         form.tags.every((tag) => tag.content === undefined),
         '含文本的 <cN>x</cN> 不满足「紧邻空标签对」条件，不折叠',
       )
-      assert.ok(form.tags.some((tag) => tag.tag === 'code'), '短 CODE 由 tags 编号还原')
+      assert.ok(
+        form.tags.some((tag) => tag.tag === 'code'),
+        '短 CODE 由 tags 编号还原',
+      )
     }
   })
 })

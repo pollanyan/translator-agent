@@ -1,8 +1,8 @@
 /**
  * 译文 DOM 构造测试。
  *
- * 对照证据：recovery/wakaru-unpack/content_main-entry-auto/chunk_MN.js
- * 参见 docs/DESIGN.md §12.2。
+ * 对照证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main-entry-auto/chunk_MN.js
+ * 参见 docs/delivery/DESIGN.md §12.2。
  */
 
 import assert from 'node:assert/strict'
@@ -117,7 +117,11 @@ describe('buildWrapperClassList', () => {
   })
 
   it('translationClasses 追加在主题类名之后', () => {
-    const list = buildWrapperClassList({ inline: false, theme: 'grey', translationClasses: ['mine'] })
+    const list = buildWrapperClassList({
+      inline: false,
+      theme: 'grey',
+      translationClasses: ['mine'],
+    })
     const themeIdx = list.indexOf('immersive-translate-target-translation-theme-grey')
     const customIdx = list.indexOf('mine')
     assert.ok(customIdx > themeIdx, '自定义类名应在主题类名之后')

@@ -1,8 +1,8 @@
 /**
  * 消息协议。
  *
- * 证据：原版消息封装 recovery/wakaru-unpack/content_main/mK_2.js（`Me` / `xPe`）。
- * 本项目按 docs/DESIGN.md §11.2 改为**单对象 discriminated union**（有意差异 D-003）。
+ * 证据：原版消息封装 recovery-v1.34.4-unpack/wakaru-unpack/content_main/mK_2.js（`Me` / `xPe`）。
+ * 本项目按 docs/delivery/DESIGN.md §11.2 改为**单对象 discriminated union**（有意差异 D-003）。
  */
 
 import { z } from 'zod'
@@ -108,6 +108,16 @@ export const translateWithServicePayloadSchema = z.object({
   to: z.string(),
   from: z.string().optional(),
   service: z.string(),
+  /**
+   * AI 上下文（`enableAIContext` 开启时由内容脚本生成）。
+   * 原版对应 `{{title_prompt}}` / `{{summary_prompt}}` 占位符的填充值。
+   */
+  context: z
+    .object({
+      titlePrompt: z.string().optional(),
+      summaryPrompt: z.string().optional(),
+    })
+    .optional(),
 })
 
 /** 切换显示模式。 */
@@ -167,6 +177,24 @@ export const aiSettingsSetPayloadSchema = z.object({
 })
 
 /**
+ * 站点翻译偏好（原版 popup 的「始终翻译本站 / 从不翻译本站」）。
+ *
+ * `mode`：
+ * - `always`：该域名**自动翻译**；
+ * - `never`：该域名**不翻译**；
+ * - `default`：清除该域名的偏好（回到默认行为）。
+ */
+export const sitePreferenceSetPayloadSchema = z.object({
+  hostname: z.string().min(1),
+  mode: z.enum(['always', 'never', 'default']),
+})
+
+/** 读取站点翻译偏好。 */
+export const sitePreferenceGetPayloadSchema = z.object({
+  hostname: z.string().optional(),
+})
+
+/**
  * 消息类型 —— discriminated union（DESIGN §11.2）。
  */
 export const messageSchema = z.discriminatedUnion('type', [
@@ -177,6 +205,11 @@ export const messageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('config:get'), payload: configGetPayloadSchema }),
   z.object({ type: z.literal('config:set'), payload: configSetPayloadSchema }),
   z.object({ type: z.literal('services:list'), payload: servicesListPayloadSchema }),
+  z.object({
+    type: z.literal('service:test'),
+    /** 用户验收路径：配置完成后立即验证服务可用性（发送最小翻译请求）。 */
+    payload: z.object({ serviceId: z.string().min(1) }),
+  }),
   z.object({
     type: z.literal('credential:set'),
     payload: credentialSetPayloadSchema,
@@ -202,6 +235,8 @@ export const messageSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('ai-settings:get'), payload: aiSettingsGetPayloadSchema }),
   z.object({ type: z.literal('ai-settings:set'), payload: aiSettingsSetPayloadSchema }),
+  z.object({ type: z.literal('site-preference:set'), payload: sitePreferenceSetPayloadSchema }),
+  z.object({ type: z.literal('site-preference:get'), payload: sitePreferenceGetPayloadSchema }),
 ])
 
 export type Message = z.infer<typeof messageSchema>

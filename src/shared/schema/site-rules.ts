@@ -1,8 +1,8 @@
 /**
  * 站点规则 schema 与合并语义。
  *
- * 证据：recovery/original-default-config.json → `rules`（801 条）
- * 参见 docs/DESIGN.md §5。
+ * 证据：recovery-v1.34.4-unpack/original-default-config.json → `rules`（801 条）
+ * 参见 docs/delivery/DESIGN.md §5。
  *
  * **合并语义**（DESIGN §5.2）：
  *   裸键 = 替换 / `.add` = 追加 / `.remove` = 移除 / `.add_v.[版本]` = 版本门槛追加
@@ -96,7 +96,7 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   // —— 第二十轮：全量字段对账补入 ——
   // 这些字段「schema 有、代码确已消费、801 条站点规则也会覆盖」，
   // 却因不在白名单里被 mergeRule 静默丢弃 ⇒ 站点规则在这些站点上失效。
-  // 证据：docs/CODE-PARITY.md §7（字段覆盖对账），原版 801 条规则里
+  // 证据：docs/process/CODE-PARITY.md §7（字段覆盖对账），原版 801 条规则里
   // 合计 39 处覆盖（atomicBlockSelectors 15 / additionalStayOriginalSelectors 8 /
   // initialSelectorGlobalAttributes 8 / additionalInlineSelectors 4 /
   // targetWrapperTag 2 / translationClasses 1 / mutationChangeDelay 1）。
@@ -127,13 +127,15 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  *
  * 形如 `key.add` / `key.remove` / `key.add_v.[1.2.3]`。
  */
-export function parseMergeDirective(
-  field: string,
-): { kind: 'plain' } | { kind: 'add'; key: string } | { kind: 'remove'; key: string } | {
-  kind: 'add-versioned'
-  key: string
-  minVersion: number
-} {
+export function parseMergeDirective(field: string):
+  | { kind: 'plain' }
+  | { kind: 'add'; key: string }
+  | { kind: 'remove'; key: string }
+  | {
+      kind: 'add-versioned'
+      key: string
+      minVersion: number
+    } {
   const versioned = /^(.*?)\.add_v\.\[(\d+(?:\.\d+)*)\]$/.exec(field)
   if (versioned) {
     const version = versioned[2].split('.').map(Number)

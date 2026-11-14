@@ -1,10 +1,10 @@
 /**
  * 仅译文模式 in-place mapping 的单元测试。
  *
- * 对照证据：recovery/wakaru-unpack/content_main/entry.js
+ * 对照证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js
  *   `ode()`(19768) / `Cqe()`(19673) / `Sqe()`(19660) / `zN()`(19641) /
  *   `ide()`(19589) / `nde()`(19590) / `Tqe()`(19551) / `tde()`(19543) / `Z3()`(19890)
- * 参见 docs/DESIGN.md §12.8。
+ * 参见 docs/delivery/DESIGN.md §12.8。
  */
 
 import assert from 'node:assert/strict'
@@ -37,9 +37,7 @@ beforeEach(() => {
 /** 建一个 DOM 并返回段落里的源文本节点与译文文本节点。 */
 function setup(html: string, translation: string): { source: Text[]; target: Text[] } {
   document.body.innerHTML = html
-  const source = Array.from(document.body.querySelectorAll('p')).flatMap((p) =>
-    collectTextNodes(p),
-  )
+  const source = Array.from(document.body.querySelectorAll('p')).flatMap((p) => collectTextNodes(p))
   const holder = document.createElement('div')
   holder.innerHTML = translation
   const target = collectTextNodes(holder)
@@ -85,40 +83,53 @@ describe('collectTextNodes（原版 nde）', () => {
   })
 })
 
-describe('collectSourceTextNodes（原版 nde 的口径，用在段落部件上）', () => {
-  const partsOf = (selector: string) => {
-    const element = document.body.querySelector(selector)
-    assert.ok(element, '找不到测试元素')
+describe('collectSourceTextNodes（原版 nde(rootNodes) 的口径）', () => {
+  const build = (html: string) => {
+    document.body.innerHTML = html
+    const container = document.body.firstElementChild as Element
     const parts: ParagraphPart[] = []
-    for (const child of Array.from(element.childNodes)) {
+    for (const child of Array.from(container.childNodes)) {
       if (child.nodeType === 3) parts.push({ type: 'text', node: child as Text })
       else parts.push({ type: 'element', element: child as Element })
     }
-    return parts
+    return { container, parts }
   }
 
-  it('跳过空白文本节点（扫描器为了算落点会保留它们）', () => {
-    document.body.innerHTML = '<p>text <span>more</span> </p>'
-    const parts = partsOf('p')
-    const filtered = collectSourceTextNodes(parts)
+  it('跳过空白文本节点，保留有内容的节点与行内元素内部的文本', () => {
+    const { container, parts } = build('<p>text <span>more</span> </p>')
+    const filtered = collectSourceTextNodes(parts, container)
     // 「text 」有内容 → 保留；span 内部的「more」也保留；
     // 末尾的「 」是空白 → 跳过
     assert.equal(filtered.length, 2)
   })
 
-  it('补回「保留原文」元素内部的文本节点', () => {
-    document.body.innerHTML = '<p>The operators <code>+</code> can be used.</p>'
-    const parts = partsOf('p')
-    const filtered = collectSourceTextNodes(parts)
-    // 文本部件 2 个 + code 内部的 1 个
+  it('补回行内元素内部的文本节点（原版 nde 会递归进去）', () => {
+    const { container, parts } = build('<p>The operators <code>+</code> can be used.</p>')
+    const filtered = collectSourceTextNodes(parts, container)
+    // 文本节点 2 个 + code 内部的 1 个
     assert.equal(filtered.length, 3)
     assert.equal(filtered[1].nodeValue, '+')
   })
 
+  it('遍历真实 root 子树，收进 parts 没列出的行内包装文本', () => {
+    // h2 的真实 DOM 含 editsection 的 `[` `]` 括号，但 parts 只列了
+    // 标题文本与 edit 链接文本；原版 nde 遍历整棵 h2 子树能拿到 4 个节点。
+    const { container, parts } = build(
+      '<h2><span class="mw-headline">Etymology</span>' +
+        '<span class="mw-editsection"><span class="mw-editsection-bracket">[</span>' +
+        '<a>edit</a><span class="mw-editsection-bracket">]</span></span></h2>',
+    )
+    const nodes = collectSourceTextNodes(parts, container)
+    assert.equal(nodes.length, 4)
+    assert.equal(nodes[0].nodeValue, 'Etymology')
+    assert.equal(nodes[1].nodeValue, '[')
+    assert.equal(nodes[2].nodeValue, 'edit')
+    assert.equal(nodes[3].nodeValue, ']')
+  })
+
   it('剔除尾部噪声节点', () => {
-    document.body.innerHTML = '<p>hello<span>...</span></p>'
-    const parts = partsOf('p')
-    assert.equal(collectSourceTextNodes(parts).length, 1)
+    const { container, parts } = build('<p>hello<span>...</span></p>')
+    assert.equal(collectSourceTextNodes(parts, container).length, 1)
   })
 })
 
@@ -152,10 +163,7 @@ describe('pairTextNodes（原版 Cqe）', () => {
   })
 
   it('结构相同的多节点按顺序配对', () => {
-    const { source, target } = setup(
-      '<p>one<b>x</b>two</p>',
-      '<div>一<b>二</b>三</div>',
-    )
+    const { source, target } = setup('<p>one<b>x</b>two</p>', '<div>一<b>二</b>三</div>')
     const result = pairTextNodes(source, target)
     assert.equal(result.ok, true)
     assert.equal(result.pairs.length, 3)

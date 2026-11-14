@@ -89,8 +89,7 @@ for (const url of urls) {
   for (let i = 1; i < sessions.length; i++) {
     const sim = jaccard(sessions[i - 1], sessions[i])
     const countDiff =
-      Math.abs(sessions[i].length - sessions[i - 1].length) /
-      Math.max(1, sessions[i - 1].length)
+      Math.abs(sessions[i].length - sessions[i - 1].length) / Math.max(1, sessions[i - 1].length)
     minSim = Math.min(minSim, sim)
     console.log(
       `   会话 ${i - 1}↔${i}：Jaccard ${(sim * 100).toFixed(2)}%  块数差 ${(countDiff * 100).toFixed(2)}%`,
@@ -104,5 +103,7 @@ for (const url of urls) {
       if (onlyB.length) console.log(`     仅后一会有：${JSON.stringify(onlyB)}`)
     }
   }
-  console.log(`   → 稳定性：${minSim >= 0.99 ? '✅ 稳定' : minSim >= 0.95 ? '🟡 勉强' : '❌ 不稳定'}`)
+  console.log(
+    `   → 稳定性：${minSim >= 0.99 ? '✅ 稳定' : minSim >= 0.95 ? '🟡 勉强' : '❌ 不稳定'}`,
+  )
 }

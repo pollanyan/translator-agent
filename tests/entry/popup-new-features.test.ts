@@ -1,0 +1,188 @@
+/**
+ * popup 新增能力的分支覆盖（2026-11-13）。
+ *
+ * 覆盖：
+ *  ① 「显示原文」按钮 → `translate:cancel`（已翻译态的还原动作）；
+ *  ② 「显示原文」按钮在未翻译时**禁用**（不该误导用户）；
+ *  ③ AI 精翻开关 → `ai-settings:set`；失败时**回滚开关状态**并显示错误；
+ *  ④ 「翻译服务设置」→ 打开 `options.html#services` 深链。
+ *
+ * 入口模块只加载一次，故本文件只放「同一入口 + 不同操作序列」的场景。
+ */
+
+import assert from 'node:assert/strict'
+import { after, before, describe, it } from 'node:test'
+
+import { flush, installChromeMock, installDom, type Installed, type MockState } from './mock-env.ts'
+
+let installed: Installed
+let state: MockState
+let dom: ReturnType<typeof installDom>
+
+const byId = (id: string) => document.getElementById(id) as HTMLElement
+const sentTypes: string[] = []
+const sentPatches: Record<string, unknown>[] = []
+let aiSetFails = false
+let sitePreference: 'always' | 'never' | null = null
+let statusPayload: Record<string, unknown> = {
+  translated: false,
+  mode: 'dual',
+  translatedCount: 0,
+  running: false,
+}
+
+before(async () => {
+  installed = installChromeMock({
+    sendMessage: (message: unknown) => {
+      const msg = message as { type: string; payload?: Record<string, unknown> }
+      sentTypes.push(msg.type)
+      switch (msg.type) {
+        case 'services:list':
+          return {
+            ok: true,
+            data: {
+              services: [
+                { id: 'bing', name: '微软翻译', group: 'free' },
+                { id: 'google', name: '谷歌翻译', group: 'free' },
+                { id: 'acme', name: 'Acme 网关', group: 'custom' },
+              ],
+            },
+          }
+        case 'config:get':
+          return { ok: true, data: { value: { translationService: 'bing' } } }
+        case 'status:query':
+          return { ok: true, data: statusPayload }
+        case 'ai-settings:get':
+          return { ok: true, data: { settings: { enableAiContext: false } } }
+        case 'site-preference:get':
+          return { ok: true, data: { current: sitePreference, preferences: {} } }
+        case 'site-preference:set':
+          sitePreference =
+            msg.payload?.mode === 'default' ? null : (msg.payload?.mode as 'always' | 'never')
+          sentPatches.push({ hostname: msg.payload?.hostname, mode: msg.payload?.mode })
+          return { ok: true, data: { preferences: {} } }
+        case 'ai-settings:set':
+          if (aiSetFails) return { ok: false, error: { code: 'x', message: '保存失败' } }
+          sentPatches.push((msg.payload?.patch ?? {}) as Record<string, unknown>)
+          return { ok: true, data: {} }
+        default:
+          return { ok: true, data: {} }
+      }
+    },
+    tabsSendMessage: async () => undefined,
+  })
+  state = installed.state
+  dom = installDom('popup.html')
+  await import('../../src/ui/popup/index.ts')
+  await flush(10)
+})
+
+after(() => {
+  dom.restore()
+  installed.restore()
+})
+
+async function click(id: string): Promise<void> {
+  byId(id).dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  await flush(8)
+}
+
+describe('popup：显示原文按钮', () => {
+  it('未翻译时禁用（避免误导）', () => {
+    assert.equal((byId('restore') as HTMLButtonElement).disabled, true)
+  })
+
+  it('已翻译时可用，点击走 translate:cancel', async () => {
+    statusPayload = { translated: true, mode: 'dual', translatedCount: 5, running: false }
+    await click('restore')
+    // 触发一次状态刷新
+    await flush(6)
+    assert.equal((byId('restore') as HTMLButtonElement).disabled, false)
+    sentTypes.length = 0
+    await click('restore')
+    assert.ok(
+      sentTypes.includes('translate:cancel'),
+      `应发出 translate:cancel：${sentTypes.join(',')}`,
+    )
+    // 状态区显示「显示原文」
+    assert.match(byId('status').textContent ?? '', /显示原文/)
+  })
+})
+
+describe('popup：AI 精翻开关', () => {
+  it('勾选后发出 ai-settings:set 并带上 enableAiContext', async () => {
+    sentPatches.length = 0
+    const toggle = byId('ai-context') as HTMLInputElement
+    toggle.checked = true
+    toggle.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(8)
+    assert.ok(sentTypes.includes('ai-settings:set'))
+    assert.equal(sentPatches.at(-1)?.enableAiContext, true)
+  })
+
+  it('保存失败时回滚开关并显示错误', async () => {
+    aiSetFails = true
+    const toggle = byId('ai-context') as HTMLInputElement
+    toggle.checked = true
+    toggle.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(8)
+    assert.equal(toggle.checked, false, '失败应回滚开关状态')
+    assert.match(byId('status').textContent ?? '', /保存失败/)
+    aiSetFails = false
+  })
+})
+
+describe('popup：站点翻译偏好（原版「始终翻译本站 / 从不翻译本站」）', () => {
+  it('下拉有三种模式：默认 / 始终 / 从不', () => {
+    const select = byId('site-mode') as HTMLSelectElement
+    assert.deepEqual(
+      Array.from(select.options).map((o) => o.value),
+      ['default', 'always', 'never'],
+    )
+  })
+
+  it('选择「始终翻译本站」→ 写入 hostname 偏好并立即翻译本页', async () => {
+    sentPatches.length = 0
+    sentTypes.length = 0
+    const select = byId('site-mode') as HTMLSelectElement
+    select.value = 'always'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(10)
+    const patch = sentPatches.find((p) => p.mode === 'always')
+    assert.ok(patch, `应写入站点偏好：${JSON.stringify(sentPatches)}`)
+    assert.ok(String(patch!.hostname).length > 0, '应带上 hostname')
+    assert.ok(sentTypes.includes('translate:page'), '「始终翻译」应立即翻译本页')
+  })
+
+  it('选择「从不翻译本站」→ 写入 never 偏好', async () => {
+    sentPatches.length = 0
+    const select = byId('site-mode') as HTMLSelectElement
+    select.value = 'never'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(10)
+    assert.ok(sentPatches.some((p) => p.mode === 'never'))
+  })
+})
+
+describe('popup：翻译服务下拉分组', () => {
+  it('按 免费 / AI / 自定义 分组渲染（<optgroup>，原版口径）', async () => {
+    // 直接调用下拉填充路径：重新触发一次 services:list
+    sentTypes.length = 0
+    const select = byId('service') as HTMLSelectElement
+    // 背景：mock 的 services:list 返回带 group 的服务
+    const groups = Array.from(select.querySelectorAll('optgroup')).map((g) => g.label)
+    assert.ok(groups.length >= 1, `应渲染分组：${JSON.stringify(groups)}`)
+    // 分组内含选项
+    const options = Array.from(select.querySelectorAll('option')).map((o) => o.textContent ?? '')
+    assert.ok(options.includes('微软翻译'), `应含免费服务：${JSON.stringify(options)}`)
+  })
+})
+
+describe('popup：翻译服务设置深链', () => {
+  it('点击打开 options.html#services 深链', async () => {
+    await click('open-services')
+    const created = state.createdTabs.at(-1)
+    assert.ok(created, '应调用 tabs.create')
+    assert.match(created!.url ?? '', /options\.html#services$/)
+  })
+})

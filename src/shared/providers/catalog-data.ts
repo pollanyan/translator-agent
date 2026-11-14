@@ -4,7 +4,7 @@
  * 拆分原因：UI 侧（options 页）只需读取目录数据与类型，
  * 不需要运行时校验 —— 让 UI 引用本文件可避免把 zod 打进 options bundle。
  *
- * 证据：docs/DESIGN.md §7（2026-10-25 官方文档一手来源核实）
+ * 证据：docs/delivery/DESIGN.md §7（2026-10-25 官方文档一手来源核实）
  * 参见 SPEC §4.3、§4.4。
  */
 
@@ -49,10 +49,7 @@ export const AI_ASSISTANT_IDS: readonly string[] = Object.freeze([
  * - `openai-responses`：`POST {base}/responses`
  * - `anthropic-messages`：`POST {base}/messages`
  */
-export type ApiProtocol =
-  | 'openai-chat-completions'
-  | 'openai-responses'
-  | 'anthropic-messages'
+export type ApiProtocol = 'openai-chat-completions' | 'openai-responses' | 'anthropic-messages'
 
 /** 站点区域（MiniMax / Kimi 双域名）。DESIGN §7.3、§7.4。 */
 export type ProviderRegion = 'global' | 'cn'
@@ -94,7 +91,7 @@ export interface ProviderCatalogEntry {
  *
  * **数据驱动**：新增提供商只需在此追加数据，不改代码路径（SPEC §4.3）。
  *
- * 证据来源逐项见 docs/DESIGN.md §7 的「来源」列。
+ * 证据来源逐项见 docs/delivery/DESIGN.md §7 的「来源」列。
  */
 export const BUILTIN_PROVIDER_CATALOG: ProviderCatalogEntry[] = [
   {
@@ -202,11 +199,7 @@ export const BUILTIN_PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     name: 'Kimi',
     baseUrl: 'https://api.moonshot.cn/v1',
     defaultProtocol: 'openai-chat-completions',
-    supportedProtocols: [
-      'openai-chat-completions',
-      'openai-responses',
-      'anthropic-messages',
-    ],
+    supportedProtocols: ['openai-chat-completions', 'openai-responses', 'anthropic-messages'],
     apiKeyEnvVar: 'MOONSHOT_API_KEY',
     defaultModels: [
       'kimi-k3.1-pro',
@@ -232,4 +225,3 @@ export const BUILTIN_PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     docsUrl: 'https://api.xiaomimimo.com/v1',
   },
 ]
-

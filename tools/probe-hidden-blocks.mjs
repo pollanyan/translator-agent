@@ -2,7 +2,7 @@
 /**
  * 诊断：**原版为什么跳过某些块**（D-019「多译」的一线定位）。
  *
- * 原版扫描器的过滤链（`recovery/wakaru-unpack/content_main/entry.js:544234` 附近）：
+ * 原版扫描器的过滤链（`recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:544234` 附近）：
  * ```js
  * let X = Kd(j);                        // 计算样式（缓存在 j.immersiveTranslateComputedStyle）
  * j.immersiveTranslateComputedStyle = X;
@@ -27,7 +27,8 @@ const args = Object.fromEntries(
     .filter(([k, v]) => k && v),
 )
 const ATTACH = args.attach ?? 'http://127.0.0.1:9222'
-const URL_ = args.url ?? 'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Introduction'
+const URL_ =
+  args.url ?? 'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Introduction'
 /** 要查的选择器（逗号分隔）。 */
 const SELECTORS = (args.selectors ?? '.article-footer,section.article-footer').split(',')
 
@@ -45,19 +46,38 @@ await new Promise((r) => setTimeout(r, 5000))
 
 const result = await page.evaluate((selectors) => {
   const STAY = [
-    'span.katex', '.math-block', '.MathJax_Preview', '.MathJax_Display', '.math-container',
-    '.MathJax', '.MathJax_SVG', 'math-renderer', '[aria-labelledby^="MathJax-SVG"]',
-    '.mwe-math-element', 'em[translate=no]', 'code[translate=no]', 'a[translate=no]',
-    'b[translate=no]', 'span.math.inline', 'span.math.display', '.ltx_Math', '.mathjax-block',
-    '.MathJax_CHTML', 'kbd', 'span.pretex-inline', 'span.math-inline', '.reference-citations',
-    '.code', "[data-test='json-editor']", '.jp-CodeMirrorEditor', 'cds-code-snippet',
-    '.interactive-markdown__code', 'span.variable[translate=no]', '#ace-editor',
+    'span.katex',
+    '.math-block',
+    '.MathJax_Preview',
+    '.MathJax_Display',
+    '.math-container',
+    '.MathJax',
+    '.MathJax_SVG',
+    'math-renderer',
+    '[aria-labelledby^="MathJax-SVG"]',
+    '.mwe-math-element',
+    'em[translate=no]',
+    'code[translate=no]',
+    'a[translate=no]',
+    'b[translate=no]',
+    'span.math.inline',
+    'span.math.display',
+    '.ltx_Math',
+    '.mathjax-block',
+    '.MathJax_CHTML',
+    'kbd',
+    'span.pretex-inline',
+    'span.math-inline',
+    '.reference-citations',
+    '.code',
+    "[data-test='json-editor']",
+    '.jp-CodeMirrorEditor',
+    'cds-code-snippet',
+    '.interactive-markdown__code',
+    'span.variable[translate=no]',
+    '#ace-editor',
     'table.processedcode',
   ]
-  const hidden = (el) => {
-    const cs = getComputedStyle(el)
-    return cs.display === 'none' || cs.opacity === '0'
-  }
   const out = []
   for (const sel of selectors) {
     for (const el of document.querySelectorAll(sel)) {

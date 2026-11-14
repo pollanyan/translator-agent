@@ -79,45 +79,45 @@ const browser = await puppeteer.launch({
 
 try {
   for (const [id, targetUrl, targetOut] of targets) {
-  console.log(`[snapshot] 开始 ${id} ← ${targetUrl}`)
-  const page = await browser.newPage()
-  await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 })
-  await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 })
-  // 让页面自己的动态脚本跑完（横幅 / 懒加载 / 导航），快照取「最终态」
-  await new Promise((r) => setTimeout(r, 5000))
-  await page.evaluate(async () => {
-    // 滚一遍触发懒加载，再回顶
-    const step = Math.max(200, Math.floor(window.innerHeight * 0.8))
-    for (let y = 0; y < document.body.scrollHeight; y += step) {
-      window.scrollTo(0, y)
-      await new Promise((r) => setTimeout(r, 120))
-    }
-    window.scrollTo(0, 0)
-  })
-  await new Promise((r) => setTimeout(r, 2000))
-  // 快照是「脚本跑完后的最终 DOM」：剥掉 <script>（含 inline），
-  // 否则回放时脚本会在快照之上再插一遍动态内容，反而制造不对称。
-  const html = await page.evaluate(() => {
-    const clone = document.documentElement.cloneNode(true)
-    clone.querySelectorAll('script').forEach((node) => node.remove())
-    return clone.outerHTML
-  })
-  const stats = await page.evaluate(() => ({
-    title: document.title,
-    bodyChars: (document.body?.innerText ?? '').length,
-    elements: document.querySelectorAll('*').length,
-    textNodes: (() => {
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-      let n = 0
-      while (walker.nextNode()) n += 1
-      return n
-    })(),
-  }))
-  await mkdir(dirname(targetOut), { recursive: true })
-  await writeFile(targetOut, `<!doctype html>\n${html}\n`, 'utf8')
-  console.log(`[snapshot] ${id} → ${targetOut}`)
-  console.log(`   ${JSON.stringify(stats)}`)
-  await page.close()
+    console.log(`[snapshot] 开始 ${id} ← ${targetUrl}`)
+    const page = await browser.newPage()
+    await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 })
+    await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+    // 让页面自己的动态脚本跑完（横幅 / 懒加载 / 导航），快照取「最终态」
+    await new Promise((r) => setTimeout(r, 5000))
+    await page.evaluate(async () => {
+      // 滚一遍触发懒加载，再回顶
+      const step = Math.max(200, Math.floor(window.innerHeight * 0.8))
+      for (let y = 0; y < document.body.scrollHeight; y += step) {
+        window.scrollTo(0, y)
+        await new Promise((r) => setTimeout(r, 120))
+      }
+      window.scrollTo(0, 0)
+    })
+    await new Promise((r) => setTimeout(r, 2000))
+    // 快照是「脚本跑完后的最终 DOM」：剥掉 <script>（含 inline），
+    // 否则回放时脚本会在快照之上再插一遍动态内容，反而制造不对称。
+    const html = await page.evaluate(() => {
+      const clone = document.documentElement.cloneNode(true)
+      clone.querySelectorAll('script').forEach((node) => node.remove())
+      return clone.outerHTML
+    })
+    const stats = await page.evaluate(() => ({
+      title: document.title,
+      bodyChars: (document.body?.innerText ?? '').length,
+      elements: document.querySelectorAll('*').length,
+      textNodes: (() => {
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        let n = 0
+        while (walker.nextNode()) n += 1
+        return n
+      })(),
+    }))
+    await mkdir(dirname(targetOut), { recursive: true })
+    await writeFile(targetOut, `<!doctype html>\n${html}\n`, 'utf8')
+    console.log(`[snapshot] ${id} → ${targetOut}`)
+    console.log(`   ${JSON.stringify(stats)}`)
+    await page.close()
   }
 } finally {
   await browser.close()

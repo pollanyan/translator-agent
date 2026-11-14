@@ -1,7 +1,7 @@
 /**
  * 仅译文模式的 **in-place mapping**：把译文写回原文的文本节点。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js
  *   - `ode()`  (19768)：收集源/目标文本节点 → 配对 → 写回 `source.nodeValue`
  *   - `Cqe()`  (19673)：配对算法（结构键优先 + 顺序兜底 + 长度方向自检）
  *   - `Sqe()`  (19660)：按结构键分组
@@ -14,7 +14,7 @@
  *   - `Z3()`  (19890)：还原（切回双语/原文模式时）
  *   - `wqe()`  (19859)：in-place 成功后给公共祖先加主题类与
  *     `data-imt-translation-only="1"`
- * 参见 docs/DESIGN.md §12.8。
+ * 参见 docs/delivery/DESIGN.md §12.8。
  *
  * **为什么要做**：仅译文模式下原版**不插入译文元素**，
  * 而是把译文直接写进原文的文本节点（原文位置变成译文），
@@ -160,35 +160,67 @@ export function collectTextNodes(root: Node): Text[] {
 }
 
 /**
- * 段落的**源文本节点**（原版 `nde()` 的口径）。
+ * 段落的**源文本节点**（原版 `nde(rootNodes, ctx, true)` 的口径）。
  *
- * 原版的 in-place 映射用 `nde(paragraph.rootNodes, ctx, true)` 收集源节点：
- * 段落里**所有**有内容的文本节点 —— **含「保留原文」元素内部的** ——
- * 按文档顺序；空白节点跳过，尾部噪声节点剔除（`bqe()`）。
+ * 原版 in-place 映射用 `nde(paragraph.rootNodes, ctx, true)` 收集源节点：
+ * 段落 rootNodes **真实 DOM 子树**里**所有**有内容的文本节点 ——
+ * 含行内包装（维基 editsection 的 `[` `]` 括号）内部的，按文档顺序；
+ * 空白节点跳过，尾部噪声节点剔除（`bqe()`）。
  *
- * 我们扫描时把「保留原文」元素的文字排除在 `paragraph.nodes` 之外
- * （它们变成变量部件），所以这里按 `parts` 重建：
- * 文本部件取它自己，「保留原文」部件取它**内部的文本节点**。
+ * 关键：原版遍历的是真实 DOM 子树，不是「部件列表」。`parts` 只会列出
+ * 扫描器关心的文本/保留原文部件，**不会**列出 editsection 那种纯行内
+ * 包装里的文本（`[` `]`）——但那些文本是译文引擎实际吐回、且原版 in-place
+ * 成功配对的一部分。若只按 `parts` 重建源节点，源节点数系统性偏少 →
+ * `Cqe()` 判「node count mismatch」→ 退化成 classic replacement（摘除原文
+ * rootNodes + 插入译文），把原版本应保留的标题也解包成 span（F-033 / P4-C3 漏译）。
  *
- * 两处偏差都会让源节点数对不上 → `Cqe()` 判「node count mismatch」
- * → in-place 全部退路（插入译文元素 + 清空原文）：
- * 1. 漏了「保留原文」元素内部的文本节点 → 源比目标**少**；
- * 2. 把空白文本节点也算进去 → 源比目标**多**。
+ * 故此处做法（与原版一致、且与 `collectRootNodes` 同口径）：
+ * 先从 `parts` 反推 rootNodes —— 每个部件向上回溯到 `container` 的**直接子节点**
+ * （与 `collectRootNodes` 完全相同，保证「摘除 / 收集」同源）；
+ * 再对每棵 root 子树跑 `nde` 口径递归收集，从而把 `parts` 没列出来的
+ * 行内包装文本也一并收进来。root 互为 `container` 的同级子节点，不会嵌套，
+ * 故不会重复计数。
  */
-export function collectSourceTextNodes(parts: readonly ParagraphPart[]): Text[] {
-  const result: Text[] = []
+export function collectSourceTextNodes(
+  parts: readonly ParagraphPart[],
+  container: Element,
+): Text[] {
+  const roots = new Set<Node>()
   for (const part of parts) {
-    if (part.type === 'text') {
-      if ((part.node.nodeValue ?? '').trim() !== '') result.push(part.node)
-      continue
+    const start: Node = part.type === 'text' ? part.node : part.element
+    if (!container.contains(start)) continue
+    let current: Node = start
+    while (current.parentElement && current.parentElement !== container) {
+      current = current.parentElement
     }
-    // 「保留原文」元素内部的文本节点（原版 `nde()` 会递归进去）
-    for (const node of collectTextNodes(part.element)) result.push(node)
+    // 直达 container 的直接子节点（文本节点其父即 container；元素节点其父也是）
+    if (current !== container && current.parentNode === container) roots.add(current)
   }
+  const ordered = Array.from(container.childNodes).filter((node) => roots.has(node))
+  const result: Text[] = []
+  for (const root of ordered) {
+    collectTextNodesInto(root, result)
+  }
+  // 尾部噪声节点剔除（原版 `while (r.length && bqe(r[r.length - 1])) r.pop()`）
   while (result.length > 0 && isNoiseText(result[result.length - 1])) {
     result.pop()
   }
   return result
+}
+
+/**
+ * 递归收集有内容的文本节点（原版 `nde` 的树遍历，不含尾部噪声剔除）。
+ * 与 `collectTextNodes` 的区别：后者会对**单次调用**的结果做尾部噪声裁剪，
+ * 这里由上层 `collectSourceTextNodes` 在合并多棵 root 子树后统一裁剪一次，
+ * 避免把中段合法的噪声节点误删。
+ */
+function collectTextNodesInto(root: Node, out: Text[]): void {
+  if (root.nodeType === 3) {
+    const text = root as Text
+    if ((text.nodeValue || '').trim()) out.push(text)
+    return
+  }
+  for (const child of Array.from(root.childNodes)) collectTextNodesInto(child, out)
 }
 
 /**
@@ -340,7 +372,11 @@ export function mapTranslationInPlace(options: {
     const parent = source.parentElement
     const signature = parent ? elementSignature(parent) : ''
     // 链接里的 @提及：译文为空时保留原文（原版行为）
-    if (signature.includes('href:') && startsWithMention(original) && !startsWithMention(translated)) {
+    if (
+      signature.includes('href:') &&
+      startsWithMention(original) &&
+      !startsWithMention(translated)
+    ) {
       continue
     }
     const merged = mergeText(original, translated)
@@ -362,6 +398,107 @@ export function restoreInPlace(items: InPlaceItem[]): void {
     if (!item.node.isConnected) continue
     if ((item.node.nodeValue ?? '').trim() === item.mapValue.trim()) {
       item.node.nodeValue = item.value
+    }
+  }
+}
+
+/**
+ * 译文 DOM 里的标题标签解包为行内 `<span>`（仅译文模式失败退路用）。
+ *
+ * 原版 `Lce()` @2247950 / `LN()` @2256833 把译文包进
+ * `<font class="…">`（行内容器）；实测原版仅译文模式的 `visible` 里
+ * **0 个 FONT 块**，即译文 wrapper 内不产生 `p/li/h1-h6` 等内容块元素
+ * （采集器 `COLLECT_SCRIPT` 的 `SEL_BLOCK` 口径）。
+ *
+ * 翻译引擎会把原文的 `<h2 id=…>` 结构随译文一起返回（P4 的章节标题），
+ * 若原样塞进 `<font>`，页面上就多出 H2/H3/H4 内容块；仅译文模式阈值是
+ * 0 容差，这些块会被判成「多译」。解包后译文文本一字不少，只是不再
+ * 冒充页面内容块 —— 与原版 DOM 形态一致。
+ */
+export function unwrapTranslationHeadings(root: ParentNode): void {
+  for (const heading of Array.from(root.querySelectorAll('h1,h2,h3,h4,h5,h6'))) {
+    const span = (heading.ownerDocument ?? document).createElement('span')
+    while (heading.firstChild) span.appendChild(heading.firstChild)
+    heading.replaceWith(span)
+  }
+}
+
+/** 被摘除的原文 rootNode 及其还原位置（原版 `os()` / `nO()` 的配对记录）。 */
+export interface RemovedRootNode {
+  node: Node
+  parent: Node
+  /** 摘除前的下一个兄弟节点；还原时用来插回原位。 */
+  nextSibling: Node | null
+}
+
+/**
+ * 段落的原文 rootNodes（原版 `wce()` @16927 的口径）。
+ *
+ * 原版从段落第一个文本节点起沿 `nextSibling` 收集到最后一个，因此
+ * rootNodes 是**公共祖先容器下的一组连续兄弟节点**（元素或文本节点），
+ * 而不是逐个文本节点；`os()` @22883 摘除的正是这一组。
+ *
+ * 我们扫描时只留 `parts`，故按每个 part 向上回溯到 `container` 的直接子节点，
+ * 去重后按文档顺序返回。`container` 本身、非其后代的 part 都不会被摘除。
+ */
+export function collectRootNodes(parts: readonly ParagraphPart[], container: Element): Node[] {
+  const found = new Set<Node>()
+  for (const part of parts) {
+    const start: Node = part.type === 'text' ? part.node : part.element
+    if (!container.contains(start)) continue
+    let current: Node = start
+    while (current.parentElement && current.parentElement !== container) {
+      current = current.parentElement
+    }
+    if (current !== container && current.parentNode === container) found.add(current)
+  }
+  return Array.from(container.childNodes).filter((node) => found.has(node))
+}
+
+/**
+ * 摘除原文 rootNodes（原版 `os()` @22883：`t.parentNode?.removeChild(t)`）。
+ *
+ * ⚠️ 必须**真正从 DOM 摘除**：仅清空文本节点、或设 `display:none`，
+ * 都会留下空壳元素；采集器按内容块遍历 DOM，空壳仍会被计入可见文本
+ * （Edge P4-C4 的 31 段空 H2/H3/H4 多译即由此而来）。
+ * 原版 in-place 失败走 `o1()` 插入译文 + `os(rootNodes)` 摘除原文，
+ * 而成功路径只 `os(targetNodes)` 删自己的 wrapper —— 两侧不可混用。
+ */
+export function removeRootNodes(nodes: readonly Node[]): RemovedRootNode[] {
+  const removed: RemovedRootNode[] = []
+  for (const node of nodes) {
+    const parent = node.parentNode
+    if (!parent || node === parent) continue
+    removed.push({ node, parent, nextSibling: node.nextSibling })
+    parent.removeChild(node)
+  }
+  return removed
+}
+
+/**
+ * 插回原文 rootNodes（原版 `nO()` @21940 的 DOM 回归动作）。
+ *
+ * 必须**倒序**还原：连续兄弟 A/B/C 一起摘除时，A 记住的 `nextSibling`
+ * 是 B、B 记住的是 C，只有先放回 C 再放回 B、A，三次 `insertBefore`
+ * 才有有效的锚点，否则会退化为 `appendChild` 把顺序打乱。
+ *
+ * @param before 译文 wrapper（可选）。原版 `nO()` 把原文插到 wrapper
+ *   之前/之后（`translationPosition` 决定），不会让后插入的 wrapper
+ *   把原文挤到末尾。`nextSibling` 已失效时用它当锚点。
+ */
+export function restoreRootNodes(
+  removed: readonly RemovedRootNode[],
+  before: Node | null = null,
+): void {
+  for (let i = removed.length - 1; i >= 0; i -= 1) {
+    const { node, parent, nextSibling } = removed[i]
+    if (node.isConnected) continue
+    if (nextSibling && nextSibling.parentNode === parent) {
+      parent.insertBefore(node, nextSibling)
+    } else if (before && before.parentNode === parent) {
+      parent.insertBefore(node, before)
+    } else {
+      parent.appendChild(node)
     }
   }
 }

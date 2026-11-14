@@ -1,7 +1,7 @@
 /**
  * 夹具页的**精确断言**（进 CI，不依赖浏览器与外网）。
  *
- * 口径：docs/COMPARISON.md §6、docs/DESIGN.md §12.1 / §12.3 / §12.4。
+ * 口径：docs/process/COMPARISON.md §6、docs/delivery/DESIGN.md §12.1 / §12.3 / §12.4。
  *
  * 黄金样本 `tests/comparison/fixtures/expected.json` 由
  * `tests/comparison/fixtures/capture.ts` 从**原插件**（Immersive Translate v1.34.4）
@@ -103,7 +103,12 @@ async function scanFixture(name: string) {
     paragraphFirstLetterFontSize: rule.paragraphFirstLetterFontSize,
   })
   const main = dom.window.document.querySelector('main')
-  return { dom, paragraphs, rule, expectedCount: Number(main?.getAttribute('data-expected-paragraphs')) }
+  return {
+    dom,
+    paragraphs,
+    rule,
+    expectedCount: Number(main?.getAttribute('data-expected-paragraphs')),
+  }
 }
 
 /** 按落点路径索引我们的段落。 */
@@ -160,11 +165,7 @@ for (const fixture of ['edge-cases.html', 'rich.html']) {
           `${item.anchorPath} 的译文正文容器类名`,
         )
         // 行内 / 块级判定
-        assert.equal(
-          paragraph.inline ? 'inline' : 'block',
-          item.kind,
-          `${item.anchorPath} 的形态`,
-        )
+        assert.equal(paragraph.inline ? 'inline' : 'block', item.kind, `${item.anchorPath} 的形态`)
       }
     })
 
@@ -175,7 +176,9 @@ for (const fixture of ['edge-cases.html', 'rich.html']) {
 
       // 夹具页标注了「不产生译文元素」的段落
       const marked = new Set<string>()
-      for (const element of Array.from(dom.window.document.querySelectorAll('[data-expected-translation="no"]'))) {
+      for (const element of Array.from(
+        dom.window.document.querySelectorAll('[data-expected-translation="no"]'),
+      )) {
         marked.add(anchorPath(element))
       }
 

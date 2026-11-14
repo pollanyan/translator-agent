@@ -1,10 +1,10 @@
 /**
  * 源语言判定。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js:2943-2967（`Os`）、
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:2943-2967（`Os`）、
  *       entry.js:24102 / 24124-24125（**逐段**检测 → `languageByLocal`）、
- *       recovery/wakaru-unpack/content_main/mK_2.js:8045（`Tt` 本地检测）
- * 口径：docs/DESIGN.md §3.3（决策顺序）、§3.5（逐段判定）。
+ *       recovery-v1.34.4-unpack/wakaru-unpack/content_main/mK_2.js:8045（`Tt` 本地检测）
+ * 口径：docs/delivery/DESIGN.md §3.3（决策顺序）、§3.5（逐段判定）。
  *
  * 为什么要逐段：引擎的**源语言**与**批次里的段落集合**都会影响它的输出 ——
  * 原版按「源语言 → 目标语言」给段落分组后再发请求，
@@ -87,7 +87,7 @@ const UNKNOWN_LANGS = new Set(['auto', 'und', 'unknown', ''])
 /**
  * 逐段源语言判定。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js:24102（每段都做本地检测 `Tt`）
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:24102（每段都做本地检测 `Tt`）
  *       entry.js:24124-24125（`languageByLocal` = 逐段检测结果；
  *       `languageByClient` = 用户指定的源语言）
  *       entry.js:23642-23645（`oQe`：客户端指定优先，否则用逐段结果，

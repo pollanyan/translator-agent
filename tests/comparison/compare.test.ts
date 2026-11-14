@@ -1,7 +1,7 @@
 /**
  * 比对算法的单元测试。
  *
- * 口径见 docs/DESIGN.md §8.2–§8.4、docs/COMPARISON.md §4。
+ * 口径见 docs/delivery/DESIGN.md §8.2–§8.4、docs/process/COMPARISON.md §4。
  */
 
 import assert from 'node:assert/strict'
@@ -29,7 +29,12 @@ import {
 } from './compare.ts'
 import type { CollectResult } from './collect.ts'
 
-const side = (key: string, translation: string, source = '', wrapperPath = key + '>FONT'): SideParagraph => ({
+const side = (
+  key: string,
+  translation: string,
+  source = '',
+  wrapperPath = key + '>FONT',
+): SideParagraph => ({
   key,
   translationText: translation,
   sourceText: source,
@@ -109,7 +114,9 @@ describe('比对（DESIGN §8.2–§8.4）', () => {
     // （路径粒度不对称，双方都译了标题）
     const ours = [side('MAIN>SECTION:nth-child(2)>DIV:nth-child(1)', '词源 编辑', '')]
     const theirs: SideParagraph[] = []
-    const metrics = compare(ours, theirs, 'dual', ['MAIN>SECTION:nth-child(2)>DIV:nth-child(1)>H2:nth-child(1)'])
+    const metrics = compare(ours, theirs, 'dual', [
+      'MAIN>SECTION:nth-child(2)>DIV:nth-child(1)>H2:nth-child(1)',
+    ])
     assert.equal(metrics.extra.length, 0)
     assert.equal(metrics.coverageGap.length, 1)
     assert.equal(rates(metrics).extra, 0)
@@ -119,7 +126,9 @@ describe('比对（DESIGN §8.2–§8.4）', () => {
     // 我方 path 中段插了 FONT wrapper，原版无 FONT（in-place）
     const ours = [side('SECTION>DIV:nth-child(1)>FONT>FONT>FONT>H2:nth-child(1)', '词源', '')]
     const theirs: SideParagraph[] = []
-    const metrics = compare(ours, theirs, 'translation', ['SECTION>DIV:nth-child(1)>H2:nth-child(1)'])
+    const metrics = compare(ours, theirs, 'translation', [
+      'SECTION>DIV:nth-child(1)>H2:nth-child(1)',
+    ])
     assert.equal(metrics.extra.length, 0)
     assert.equal(metrics.coverageGap.length, 1)
     assert.equal(rates(metrics).extra, 0)
@@ -178,10 +187,7 @@ describe('比对（DESIGN §8.2–§8.4）', () => {
 
 describe('阈值判定（DESIGN §8.5）', () => {
   it('仅译文模式：漏译/多译/落点必须为 0', () => {
-    const clean = compare(
-      [side('DIV>P', '译文', '原文')],
-      [side('DIV>P', '译文', '原文')],
-    )
+    const clean = compare([side('DIV>P', '译文', '原文')], [side('DIV>P', '译文', '原文')])
     assert.equal(judge('translation', clean).pass, true)
 
     const missed = compare([], [side('DIV>P', '译文')])
@@ -192,9 +198,7 @@ describe('阈值判定（DESIGN §8.5）', () => {
 
   it('双语模式：措辞差异 ≤ 10%', () => {
     const ten = Array.from({ length: 10 }, (_, i) => side(`DIV>P${i}`, '译文', '原文'))
-    const theirs = ten.map((item, i) =>
-      i === 0 ? { ...item, translationText: '别的' } : item,
-    )
+    const theirs = ten.map((item, i) => (i === 0 ? { ...item, translationText: '别的' } : item))
     const metrics = compare(ten, theirs)
     const verdict = judge('dual', metrics)
     assert.equal(verdict.pass, true, verdict.failures.join('；'))
@@ -257,7 +261,11 @@ describe('报告行', () => {
 })
 
 describe('原版侧数据降级检测（端点限流 → 那批没译）', () => {
-  const translationResult = (side: 'ours' | 'original', english: number, chinese: number): CollectResult => {
+  const translationResult = (
+    side: 'ours' | 'original',
+    english: number,
+    chinese: number,
+  ): CollectResult => {
     const visible = []
     for (let i = 0; i < english; i += 1) {
       visible.push({
@@ -367,11 +375,7 @@ describe('仅译文模式的源文本对位（buildSourceLookup）', () => {
 
   it('两侧块数不同时按文档顺序配对，不按原始序号（避免整体错位）', () => {
     // 双语侧比仅译文侧**多一块**（我们多译了一段）
-    const d = dual([
-      block(0, 'A>P', '甲'),
-      block(1, 'B>P', '乙'),
-      block(2, 'C>P', '丙'),
-    ])
+    const d = dual([block(0, 'A>P', '甲'), block(1, 'B>P', '乙'), block(2, 'C>P', '丙')])
     // 仅译文侧：路径 C 变了（DOM 变形），只剩 A、B 两块
     const t = dual([block(0, 'A>P', '甲译'), block(1, 'B>P', '乙译')])
     const lookup = buildSourceLookup(d, t)
@@ -471,11 +475,20 @@ describe('judgeRates：与 judge() 共用同一套 §8.5 阈值', () => {
     assert.deepEqual(judgeRates('dual', rates(metrics)), judge('dual', metrics))
   })
   it('仅译文模式漏译必须为 0', () => {
-    assert.equal(judgeRates('translation', { miss: 0.001, extra: 0, placement: 0, wording: 0, echo: 0 }).pass, false)
-    assert.equal(judgeRates('translation', { miss: 0, extra: 0, placement: 0, wording: 0, echo: 0 }).pass, true)
+    assert.equal(
+      judgeRates('translation', { miss: 0.001, extra: 0, placement: 0, wording: 0, echo: 0 }).pass,
+      false,
+    )
+    assert.equal(
+      judgeRates('translation', { miss: 0, extra: 0, placement: 0, wording: 0, echo: 0 }).pass,
+      true,
+    )
   })
   it('双语模式回声不参与验收', () => {
-    assert.equal(judgeRates('dual', { miss: 0, extra: 0, placement: 0, wording: 0, echo: 0.5 }).pass, true)
+    assert.equal(
+      judgeRates('dual', { miss: 0, extra: 0, placement: 0, wording: 0, echo: 0.5 }).pass,
+      true,
+    )
   })
   it('措辞差异不判达标（引擎同义漂移，非格式/质量问题，CHANGELOG §30）', () => {
     // 措辞 90% 远超阈值，但 miss/extra/placement/echo 全 0 ⇒ 仍达标
@@ -519,7 +532,7 @@ describe('judgeRates：与 judge() 共用同一套 §8.5 阈值', () => {
 describe('aggregateSamples：F-030 覆盖度波动下的稳健判定', () => {
   it('多译率取中位数而非均值，判据按中位数走', () => {
     const result = aggregateSamples(
-      [sample({ extra: 0.30 }, 326), sample({ extra: 0.02 }, 421), sample({ extra: 0.01 }, 507)],
+      [sample({ extra: 0.3 }, 326), sample({ extra: 0.02 }, 421), sample({ extra: 0.01 }, 507)],
       'dual',
     )
     assert.equal(result.samples, 3)
@@ -528,14 +541,11 @@ describe('aggregateSamples：F-030 覆盖度波动下的稳健判定', () => {
     assert.equal(result.median.extra, 0.02)
     assert.equal(result.pass, true)
     assert.equal(result.failures.length, 0)
-    assert.deepEqual(result.ranges.extra, { min: 0.01, max: 0.30 })
+    assert.deepEqual(result.ranges.extra, { min: 0.01, max: 0.3 })
   })
 
   it('报告辅助量：原版段落数中位数与波动区间', () => {
-    const result = aggregateSamples(
-      [sample({}, 326), sample({}, 421), sample({}, 507)],
-      'dual',
-    )
+    const result = aggregateSamples([sample({}, 326), sample({}, 421), sample({}, 507)], 'dual')
     assert.equal(result.coverage.median, 421)
     assert.equal(result.coverage.min, 326)
     assert.equal(result.coverage.max, 507)
@@ -544,7 +554,11 @@ describe('aggregateSamples：F-030 覆盖度波动下的稳健判定', () => {
 
   it('无效样本（原版降级 / 两侧都没翻）被排除，不参与中位数', () => {
     const result = aggregateSamples(
-      [sample({ extra: 0.9 }, 100, false), sample({ extra: 0.01 }, 420), sample({ extra: 0.02 }, 421)],
+      [
+        sample({ extra: 0.9 }, 100, false),
+        sample({ extra: 0.01 }, 420),
+        sample({ extra: 0.02 }, 421),
+      ],
       'dual',
     )
     assert.equal(result.samples, 2)
@@ -562,7 +576,7 @@ describe('aggregateSamples：F-030 覆盖度波动下的稳健判定', () => {
 
   it('五维各自独立取中位数（不会被同一采样绑定）', () => {
     const result = aggregateSamples(
-      [sample({ miss: 0.01, wording: 0.20 }, 100), sample({ miss: 0.03, wording: 0.04 }, 100)],
+      [sample({ miss: 0.01, wording: 0.2 }, 100), sample({ miss: 0.03, wording: 0.04 }, 100)],
       'translation',
     )
     assert.ok(Math.abs(result.median.miss - 0.02) < 1e-9)
@@ -587,7 +601,7 @@ describe('reportRow：聚合模式与旧单次格式都可读', () => {
   it('传 aggregate 时五维为百分比中位数并标注采样次数与覆盖度', () => {
     const metrics = emptyMetrics({ theirTotal: 421, ourTotal: 493 })
     const aggregate = aggregateSamples(
-      [sample({ extra: 0.30 }, 326), sample({ extra: 0.02 }, 421), sample({ extra: 0.01 }, 507)],
+      [sample({ extra: 0.3 }, 326), sample({ extra: 0.02 }, 421), sample({ extra: 0.01 }, 507)],
       'dual',
     )
     const row = reportRow('P4', 'C1 双语×Google', 'dual', metrics, aggregate)

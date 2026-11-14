@@ -21,11 +21,13 @@
   --surface-2: #f8fafc;
   --surface-3: #eef2f8;
   --border: #e2e8f0;
-  --border-strong: #cbd5e1;
+  /* WCAG 1.4.11：控件边界对各级底色 >= 3:1（最弱 #eef2f8 为 3.29:1） */
+  --border-strong: #78869b;
 
   --text: #16202f;
   --text-2: #4a5b70;
-  --text-3: #8493a8;
+  /* WCAG 1.4.3：次级文字对各级底色 >= 4.5:1（最弱 #eef2f8 为 4.68:1） */
+  --text-3: #5f6d82;
 
   --brand: #4f5bd5;
   --brand-hover: #414cc0;
@@ -43,9 +45,10 @@
   --shadow-sm: 0 1px 2px rgb(20 32 55 / 6%), 0 1px 3px rgb(20 32 55 / 4%);
   --shadow: 0 4px 16px rgb(20 32 55 / 7%), 0 1px 3px rgb(20 32 55 / 5%);
 
-  --font: system-ui, -apple-system, "Segoe UI", "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --font:
+    system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    sans-serif;
+  --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -55,11 +58,13 @@
     --surface-2: #202b3b;
     --surface-3: #263348;
     --border: #2e3c51;
-    --border-strong: #41516a;
+    /* WCAG 1.4.11：控件边界对 #263348 为 3.25:1 */
+    --border-strong: #6f829e;
 
     --text: #e7edf6;
     --text-2: #a9b8cc;
-    --text-3: #7c8ca3;
+    /* WCAG 1.4.3：次级文字对 #263348 为 5.22:1 */
+    --text-3: #98a7bf;
 
     --brand: #7c86ee;
     --brand-hover: #929bf5;
@@ -130,15 +135,16 @@ textarea {
   margin: -1px;
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
 }
 
 /* ---------- 表单控件 ---------- */
-input[type="text"],
-input[type="password"],
-input[type="number"],
-input[type="url"],
+input[type='text'],
+input[type='password'],
+input[type='number'],
+input[type='url'],
 select,
 textarea {
   width: 100%;
@@ -149,7 +155,10 @@ textarea {
   background: var(--surface);
   color: var(--text);
   font-size: 13px;
-  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    background 0.15s;
 }
 
 select {
@@ -181,10 +190,10 @@ textarea:disabled {
   cursor: not-allowed;
 }
 
-input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  min-height: 0;
+input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
   margin: 0;
   accent-color: var(--brand);
   cursor: pointer;
@@ -219,7 +228,11 @@ button {
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, transform 0.1s, box-shadow 0.15s;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    transform 0.1s,
+    box-shadow 0.15s;
 }
 
 button:hover:not(:disabled) {
@@ -265,8 +278,9 @@ button.small {
 }
 
 button.link {
-  min-height: 0;
-  padding: 0;
+  min-height: 24px;
+  min-width: 24px;
+  padding: 2px 4px;
   border: 0;
   background: none;
   color: var(--brand);
@@ -385,7 +399,9 @@ button.link:hover:not(:disabled) {
   color: var(--text-2);
   font-size: 13px;
   font-weight: 500;
-  transition: background 0.15s, color 0.15s;
+  transition:
+    background 0.15s,
+    color 0.15s;
 }
 
 .nav-item:hover {
@@ -416,6 +432,100 @@ button.link:hover:not(:disabled) {
   color: var(--text-3);
   font-size: 11px;
   line-height: 1.6;
+}
+
+/* 配置全盘搜索（2026-11-13）：侧栏顶部的 <search> 区域 */
+.config-search {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 0 2px;
+}
+
+.config-search label {
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+.config-search input[type='search'] {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.config-search input[type='search']:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+.config-search .hint {
+  font-size: 11px;
+}
+
+/* 搜索结果：未命中的配置项隐藏，命中的高亮 */
+.config-hidden {
+  display: none !important;
+}
+
+.card.config-hit .card-head h2,
+.row.config-hit > label {
+  color: var(--brand);
+}
+
+.row.config-hit {
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+}
+
+/* 译文主题预览（2026-11-13：原版 options 的主题选择器带实时预览） */
+.theme-preview {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 4px 0 14px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.theme-preview-label {
+  flex: none;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.theme-preview-text {
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* 翻译服务列表的状态点（2026-11-13：原版服务卡片用状态标记表达配置情况；
+   状态同时有文字，不只靠颜色 —— WCAG 1.4.1） */
+.svc-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.svc-dot-on {
+  background: var(--ok);
+}
+
+.svc-dot-off {
+  background: var(--border-strong);
 }
 
 .content {
@@ -549,6 +659,50 @@ button.link:hover:not(:disabled) {
   min-width: 0;
 }
 
+/**
+ * popup 的「开关 + 说明」行（2026-11-14）。
+ *
+ * popup 宽度只有 ~360px，而通用 `.row` 是**单行** flex
+ * （`label` 固定 168px + 控件 + 说明）⇒ 「启用 AI 精翻」这类
+ * 「标签 + 开关 + 多行说明」的行会被挤成标签折行、开关夹在文字中间。
+ *
+ * 这里改成**两行网格**：第一行 = 标签 + 开关（开关右对齐），
+ * 第二行 = 说明文字（跨列）。
+ */
+.popup .row.switch-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    'label toggle'
+    'hint hint';
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.popup .row.switch-row > label {
+  grid-area: label;
+  flex: none;
+  width: auto;
+}
+
+.popup .row.switch-row > input[type='checkbox'] {
+  grid-area: toggle;
+  justify-self: end;
+  margin: 0;
+}
+
+/*
+ * 说明文字：**按出现顺序逐行排**（`grid-auto-flow: row` + `grid-row: auto`），
+ * 不能让两个 `.hint` 落进同一个 `hint` 区域 —— 那会重叠成一行。
+ */
+.popup .row.switch-row > .hint {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  flex: none;
+  width: auto;
+  line-height: 1.45;
+}
+
 .actions {
   display: flex;
   align-items: center;
@@ -632,7 +786,10 @@ tbody tr:last-child td {
   font-size: 12px;
   font-weight: 550;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
 }
 
 .tab:hover {
@@ -758,7 +915,7 @@ body.popup {
 }
 
 #page-status::before {
-  content: "";
+  content: '';
   width: 7px;
   height: 7px;
   flex: 0 0 7px;
@@ -849,4 +1006,17 @@ body.popup {
 
 .popup .hint {
   font-size: 10.5px;
+}
+
+/* 尊重系统「减少动态效果」偏好（WCAG 2.3.3）：覆盖上面 4 处 transition 与所有 animation。
+   扩展页是独立文档，用通配选择器不会影响宿主网页。 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -46,9 +46,7 @@ const baseArgs = [
 ]
 
 const load = async (side) =>
-  JSON.parse(
-    await readFile(join(netDir, `${side}-${engine}-offline-u007.json`), 'utf8'),
-  )
+  JSON.parse(await readFile(join(netDir, `${side}-${engine}-offline-u007.json`), 'utf8'))
 
 /**
  * ⚠️ 原版侧靠 Alt+W 触发，无头环境下**整轮都可能不响应**（实测本探针
@@ -70,9 +68,7 @@ const collectSide = async (side) => {
     }
     const data = await load(side)
     if ((data.probeDom?.innerTotal ?? 0) > 0) return data
-    console.warn(
-      `[probe-u007] ⚠️ ${side} 侧译文元素 0 —— 判定为未触发翻译，丢弃本次结果并重采`,
-    )
+    console.warn(`[probe-u007] ⚠️ ${side} 侧译文元素 0 —— 判定为未触发翻译，丢弃本次结果并重采`)
   }
   throw new Error(`${side} 侧连续 3 次未触发翻译，无法定案`)
 }

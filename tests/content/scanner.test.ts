@@ -1,8 +1,8 @@
 /**
  * 段落扫描的单元测试。
  *
- * 口径：docs/DESIGN.md §12.3（行内 / 块级判定）、§12.4（落点 = 公共祖先容器）。
- * 证据：recovery/wakaru-unpack/content_main-entry-auto/chunk_kce.js:117-125
+ * 口径：docs/delivery/DESIGN.md §12.3（行内 / 块级判定）、§12.4（落点 = 公共祖先容器）。
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main-entry-auto/chunk_kce.js:117-125
  */
 
 import assert from 'node:assert/strict'
@@ -130,12 +130,18 @@ describe('扫描段落', () => {
         '</body>',
     )
     const texts = scan(dom).paragraphs.map((p) => p.text)
-    assert.ok(texts.some((t) => t.includes('German')), '隐藏下拉的 option 应被扫描')
+    assert.ok(
+      texts.some((t) => t.includes('German')),
+      '隐藏下拉的 option 应被扫描',
+    )
     assert.ok(
       !texts.some((t) => t.includes('must not be translated')),
       '隐藏容器里的非 select 内容仍整块跳过',
     )
-    assert.ok(texts.some((t) => t.includes('visible paragraph')), '可见段落不受影响')
+    assert.ok(
+      texts.some((t) => t.includes('visible paragraph')),
+      '可见段落不受影响',
+    )
   })
 
   it('隐藏容器里没有 <select> 时行为不变（整块跳过）', () => {
@@ -146,7 +152,10 @@ describe('扫描段落', () => {
         '</body>',
     )
     const texts = scan(dom).paragraphs.map((p) => p.text)
-    assert.equal(texts.some((t) => t.includes('must not appear')), false)
+    assert.equal(
+      texts.some((t) => t.includes('must not appear')),
+      false,
+    )
     assert.ok(texts.some((t) => t.includes('visible paragraph')))
   })
 
@@ -284,11 +293,7 @@ describe('排除项与「保留原文」的优先关系（原版 M9，ALIGNMENT 
     assert.equal(paragraphs.length, 1)
     const elements = paragraphs[0].parts.filter((part) => part.type === 'element')
     assert.equal(elements.length, 1, 'code 元素作为变量部件保留')
-    assert.equal(
-      (elements[0] as { element: Element }).element.textContent,
-      '+',
-      '代码内容没丢',
-    )
+    assert.equal((elements[0] as { element: Element }).element.textContent, '+', '代码内容没丢')
   })
 
   it('命中排除项的普通元素仍被排除', () => {
@@ -480,7 +485,9 @@ describe('动态重扫：跳过我们自己的译文', () => {
   })
 
   it('idOffset 让动态那一轮的 id 不与首轮撞车', () => {
-    const dom = setup('<!doctype html><body><p id="p">Original paragraph text that is long enough.</p></body>')
+    const dom = setup(
+      '<!doctype html><body><p id="p">Original paragraph text that is long enough.</p></body>',
+    )
     const { paragraphs } = scanParagraphs({
       root: dom.window.document.body,
       ...THRESHOLDS,
@@ -494,7 +501,7 @@ describe('动态重扫：跳过我们自己的译文', () => {
 /**
  * D-019 第一步 / F-004：`main` 口径的扫描根按站点规则收敛。
  *
- * 证据：recovery/original-default-config.json → rules[].bodyRule.add
+ * 证据：recovery-v1.34.4-unpack/original-default-config.json → rules[].bodyRule.add
  * （维基 `bodySelector: "#content"` / `articleSelector: "#bodyContent"`）。
  * 整页口径（`body`）**不收敛** —— 实采证据（ALIGNMENT D-019）：
  * 整页口径下原版也译 `[edit]` 链接与 `Donate` / `Search` / `Log in`。
@@ -563,7 +570,11 @@ describe('站点规则正文容器（D-019 第一步 / F-004）', () => {
     assert.equal(findRuleBodyNode(doc, { ...WIKI, enable: false }, 'main'), null)
     assert.equal(findRuleBodyNode(doc, undefined, 'main'), null)
     assert.equal(
-      findRuleBodyNode(doc, { ...WIKI, articleSelector: '#missing', bodySelector: '#missing' }, 'main'),
+      findRuleBodyNode(
+        doc,
+        { ...WIKI, articleSelector: '#missing', bodySelector: '#missing' },
+        'main',
+      ),
       null,
     )
   })
@@ -673,10 +684,7 @@ describe('U-007 整段裸链接不成段（双侧离线抓包实证）', () => {
       !paragraphs.some((p) => p.text.includes('plain-alpha')),
       '纯文本裸 URL 仍不成段（第十八轮请求体基线）',
     )
-    assert.ok(
-      !paragraphs.some((p) => p.text.includes('anchor-beta')),
-      '纯 <a> 裸 URL 仍不成段',
-    )
+    assert.ok(!paragraphs.some((p) => p.text.includes('anchor-beta')), '纯 <a> 裸 URL 仍不成段')
     assert.ok(
       paragraphs.some((p) => p.text.includes('anchor-gamma')),
       '带 &nbsp; + 编辑图片的富文本 URL 段落必须保留（原版成段并翻译）',

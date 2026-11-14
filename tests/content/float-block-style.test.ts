@@ -39,7 +39,9 @@ function setup(html: string): JSDOM {
   globalThis.Element = dom.window.Element
   globalThis.HTMLElement = dom.window.HTMLElement
   // scanner 用全局 getComputedStyle；jsdom 只在 window 上提供
-  globalThis.getComputedStyle = dom.window.getComputedStyle.bind(dom.window) as typeof getComputedStyle
+  globalThis.getComputedStyle = dom.window.getComputedStyle.bind(
+    dom.window,
+  ) as typeof getComputedStyle
   return dom
 }
 

@@ -40,9 +40,9 @@ export function isSupportedService(serviceId: string): boolean {
 /**
  * 取服务的富文本占位符配置（供内容脚本使用）。
  *
- * 证据：recovery/original-default-config.json → `translationServices.*`
+ * 证据：recovery-v1.34.4-unpack/original-default-config.json → `translationServices.*`
  *   `placeholderDelimiters` / `richTag` / `richIdName` / `enableRichTranslate`
- * 参见 docs/DESIGN.md §4.4。
+ * 参见 docs/delivery/DESIGN.md §4.4。
  *
  * **是否走 HTML 形态**由原版 `wc()`（mK_2.js:18904）决定：
  * ```js
@@ -89,6 +89,27 @@ export function getServiceRichConfig(
 } | null {
   const config = getServiceConfig(serviceId)
   if (!config) return null
+  return computeRichConfig(config, mode, ruleEnableRichTranslate)
+}
+
+/**
+ * `getServiceRichConfig` 的核心（基于已解析的服务配置）。
+ *
+ * 动态服务（自定义提供商 / 目录提供商）没有内置服务 id，由
+ * `resolver.resolveService()` 构造 config 后直接调本函数。
+ */
+export function computeRichConfig(
+  config: ServiceConfig,
+  mode: 'dual' | 'translation' = 'dual',
+  ruleEnableRichTranslate?: unknown,
+): {
+  enableRichTranslate: boolean
+  placeholderDelimiters: string[]
+  richTag?: string
+  richIdName?: string
+  richIdSymbol?: string
+  htmlForm: boolean
+} {
   // 原版 `wc()` 的 `a`：站点规则的值，缺省为 true
   const a = ruleEnableRichTranslate ?? true
   // 原版 `wc()` 的 `o`：服务配置
@@ -186,10 +207,7 @@ export function buildTermsPrompt(settings: UserSettings): string {
  *  - `aiBatch`：`custom` 取服务级 `maxTextGroupLengthPerRequest`（AI 服务为 4）；
  *    `recommended` 才用 UI 的 `maxTextGroupLengthPerRequest`（默认 8，上限 32）
  */
-export function applyAiCommonSettings(
-  config: ServiceConfig,
-  ai: AiCommonSettings,
-): ServiceConfig {
+export function applyAiCommonSettings(config: ServiceConfig, ai: AiCommonSettings): ServiceConfig {
   if (config.extends !== 'ai') return config
   return {
     ...config,
@@ -201,8 +219,7 @@ export function applyAiCommonSettings(
     multiplePrompt: ai.multipleUserPrompt,
     subtitlePrompt: ai.subtitlePrompt,
     enableRichTranslate: ai.enableRichTranslate,
-    ignoreResRegexs:
-      ai.ignoreResRegexs.length > 0 ? ai.ignoreResRegexs : config.ignoreResRegexs,
+    ignoreResRegexs: ai.ignoreResRegexs.length > 0 ? ai.ignoreResRegexs : config.ignoreResRegexs,
     aiBatch: {
       mode: ai.aiBatch.mode,
       itemsPerRequest: ai.maxTextGroupLengthPerRequest,
@@ -228,8 +245,8 @@ export function createService(
 /**
  * 免费引擎的服务配置。
  *
- * 证据：recovery/original-default-config.json → `translationServices.google` / `.bing`
- * 参见 docs/DESIGN.md §4.2、§4.3。
+ * 证据：recovery-v1.34.4-unpack/original-default-config.json → `translationServices.google` / `.bing`
+ * 参见 docs/delivery/DESIGN.md §4.2、§4.3。
  */
 export const FREE_SERVICE_CONFIGS: Record<string, ServiceConfig> = {
   google: {
@@ -240,7 +257,7 @@ export const FREE_SERVICE_CONFIGS: Record<string, ServiceConfig> = {
     maxTextGroupLengthPerRequest: 50,
     enableRichTranslate: true,
     // 原版 `translationServices.google.enableBrowserApi = true`
-    // （recovery/original-default-config.json）
+    // （recovery-v1.34.4-unpack/original-default-config.json）
     enableBrowserApi: true,
     placeholderDelimiters: ['{', '}'],
   },
@@ -259,8 +276,8 @@ export const FREE_SERVICE_CONFIGS: Record<string, ServiceConfig> = {
 /**
  * 其它已支持服务的配置。
  *
- * 证据：recovery/original-default-config.json → `translationServices.<id>`
- * 参见 docs/DESIGN.md §4.1、§4.5。
+ * 证据：recovery-v1.34.4-unpack/original-default-config.json → `translationServices.<id>`
+ * 参见 docs/delivery/DESIGN.md §4.1、§4.5。
  */
 export const OTHER_SERVICE_CONFIGS: Record<string, ServiceConfig> = {
   deepl: {
@@ -352,6 +369,22 @@ export function getServiceBatchLimits(serviceId: string): BatchLimits {
   }
 }
 
+/**
+ * `getServiceBatchLimits` 的核心（基于已解析的服务配置 + 工厂键）。
+ *
+ * 动态服务（自定义提供商 / 目录提供商）由 `resolver.resolveService()`
+ * 给出 factory 与 config 后直接调本函数。
+ */
+export function batchLimitsFor(factory: string, config: ServiceConfig): BatchLimits {
+  const service = createService(factory, config)
+  if (!service) return DEFAULT_BATCH_LIMITS
+  const limits = service.getTextLengthLimits()
+  return {
+    maxTextLength: limits.maxTextLength,
+    maxTextGroupLength: limits.maxTextGroupLength,
+  }
+}
+
 /** 降级结果。 */
 export interface FallbackResult {
   /** 成功产出译文的引擎 id。 */
@@ -414,10 +447,7 @@ export class FallbackExhaustedError extends Error {
   readonly attempted: string[]
   readonly errors: { serviceId: string; code: string; message: string }[]
 
-  constructor(
-    attempted: string[],
-    errors: { serviceId: string; code: string; message: string }[],
-  ) {
+  constructor(attempted: string[], errors: { serviceId: string; code: string; message: string }[]) {
     super(
       `所有翻译引擎均失败（尝试 ${attempted.length} 个）：${errors
         .map((e) => `${e.serviceId}(${e.code})`)

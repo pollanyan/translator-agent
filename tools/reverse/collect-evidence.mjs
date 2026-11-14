@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 从原插件安装目录重建 recovery/ 的精选证据层（对应 1.33.3 的同名产物）。
+// 从原插件安装目录重建 recovery-v1.34.4-unpack/ 的精选证据层（对应 1.33.3 的同名产物）。
 //
 // 产出：
 //   original-default-config.json        原插件完整配置

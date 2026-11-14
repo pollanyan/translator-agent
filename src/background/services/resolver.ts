@@ -1,0 +1,232 @@
+/**
+ * 动态服务解析器：把「用户配置好的服务」接入翻译执行链路。
+ *
+ * 2026-11-13（用户实测反馈）：此前 options 里配置的自定义提供商 / 内置目录
+ * 提供商**只存不用** —— `services:list` 只返回免费引擎，`translate:with-service`
+ * 对未知服务静默降级到 bing/google，AI 服务类也从不注入 API 密钥。
+ * 本模块提供唯一的「服务 id → 可执行配置」解析入口，popup 服务下拉、
+ * 富文本/批次计算、翻译执行三条链路都走它。
+ *
+ * 服务 id 语义（与原版对齐，见 recovery 里 translationServices.<id>）：
+ * - `google` / `bing`：内置免费引擎（不需要密钥）。
+ * - `deepl` / `openai` / `claude` / `gemini`：内置服务定义（registry）。
+ * - 内置目录提供商（`deepseek` / `minimax` / `glm` / `kimi` / `mimo` /
+ *   `openrouter` / `opencode-zen`）：按目录条目 + 用户覆盖 + 凭据动态构造
+ *   AI 服务配置（对应原版「填入 API 密钥即可使用其模型」的模型页）。
+ * - 其余 id：按自定义提供商（SPEC §4.2）的 providerId 匹配动态构造。
+ */
+
+import { BUILTIN_PROVIDER_CATALOG, type ApiProtocol } from '../../shared/providers/catalog-data.ts'
+import type { CustomProvider } from '../../shared/schema/custom-provider.ts'
+import type { ServiceConfig } from './base.ts'
+import { FREE_SERVICE_CONFIGS, OTHER_SERVICE_CONFIGS } from './registry.ts'
+
+/** 协议 → AI 工厂键（registry.SERVICE_FACTORIES 的键）。 */
+const PROTOCOL_FACTORIES: Record<ApiProtocol, 'openai' | 'claude'> = {
+  'openai-chat-completions': 'openai',
+  'openai-responses': 'openai',
+  'anthropic-messages': 'claude',
+}
+
+/** 协议 → 完成端点路径（AI 基类 `baseUrlApiPath` 默认值）。 */
+const PROTOCOL_PATHS: Record<ApiProtocol, string> = {
+  'openai-chat-completions': '/chat/completions',
+  'openai-responses': '/responses',
+  'anthropic-messages': '/messages',
+}
+
+/** 内置目录提供商的用户覆盖（options 页「保存」写入 settings）。 */
+export interface BuiltinProviderOverride {
+  apiUrl?: string
+  apiProtocol?: ApiProtocol
+  models?: { modelId: string; displayName?: string }[]
+  region?: string
+}
+
+/** 解析上下文（background 每次请求时收集）。 */
+export interface ResolveContext {
+  customProviders: readonly CustomProvider[]
+  /** 凭据 id → 密钥（只读用途，不落日志）。 */
+  credentials: Readonly<Record<string, { apiKey: string }>>
+  builtinOverrides: Readonly<Record<string, BuiltinProviderOverride>>
+}
+
+/** 解析结果。 */
+export interface ResolvedService {
+  /** registry 工厂键（`google` / `bing` / `deepl` / `openai` / `claude` / `gemini`）。 */
+  factory: string
+  config: ServiceConfig
+  /** UI 显示名（popup 下拉用）。 */
+  label: string
+  /** 是否需要凭据（免费引擎 false）。 */
+  requiresCredential: boolean
+}
+
+/** 内置免费引擎的显示名（原版服务名：bing=微软、google=谷歌）。 */
+const FREE_LABELS: Record<string, string> = { google: '谷歌翻译', bing: '微软翻译' }
+
+/** 内置 AI 服务定义的显示名。 */
+const BUILTIN_AI_LABELS: Record<string, string> = {
+  deepl: 'DeepL',
+  openai: 'OpenAI',
+  claude: 'Claude',
+  gemini: 'Gemini',
+}
+
+/**
+ * 解析服务 id 为可执行配置；未知或未配置的服务返回 null（调用方显式报错，
+ * **不得**静默降级到免费引擎——那正是「配置了却不生效」的根因）。
+ */
+export function resolveService(serviceId: string, ctx: ResolveContext): ResolvedService | null {
+  // 1) 内置免费引擎
+  const free = FREE_SERVICE_CONFIGS[serviceId]
+  if (free) {
+    return {
+      factory: serviceId,
+      config: free,
+      label: FREE_LABELS[serviceId] ?? serviceId,
+      requiresCredential: false,
+    }
+  }
+
+  const apiKey = ctx.credentials[serviceId]?.apiKey
+
+  // 2) 内置服务定义（deepl / openai / claude / gemini）
+  const builtin = OTHER_SERVICE_CONFIGS[serviceId]
+  if (builtin) {
+    return {
+      factory: serviceId,
+      config: { ...builtin, ...(apiKey ? { apiKey } : {}) },
+      label: BUILTIN_AI_LABELS[serviceId] ?? serviceId,
+      requiresCredential: builtin.extends === 'ai' || serviceId === 'deepl',
+    }
+  }
+
+  // 3) 内置目录提供商（目录 id 即服务 id，原版「模型」页填密钥即用）
+  const entry = BUILTIN_PROVIDER_CATALOG.find((p) => p.id === serviceId)
+  if (entry) {
+    const override = ctx.builtinOverrides[serviceId]
+    const apiProtocol = override?.apiProtocol ?? entry.defaultProtocol
+    const factory = PROTOCOL_FACTORIES[apiProtocol]
+    if (!factory) return null
+    const models = override?.models ?? entry.defaultModels.map((modelId) => ({ modelId }))
+    const firstModel = models[0]?.modelId
+    if (!firstModel) return null
+    const config: ServiceConfig = {
+      // AI 服务默认批参数（对齐 registry 里 openai/claude 的配置）
+      extends: 'ai',
+      requestTimeout: 101_000,
+      maxTextGroupLengthPerRequest: 4,
+      enableRichTranslate: true,
+      dualEnableRichTranslate: false,
+      translationEnableRichTranslate: true,
+      placeholderDelimiters:
+        apiProtocol === 'anthropic-messages' ? ['{{', '}}', 'code'] : ['{', '}'],
+      apiUrl: override?.apiUrl ?? entry.baseUrl,
+      baseUrlApiPath: entry.endpointPath ?? PROTOCOL_PATHS[apiProtocol],
+      model: firstModel,
+      ...(apiProtocol === 'anthropic-messages'
+        ? {
+            headerConfigs: {
+              'anthropic-version': '2023-06-01',
+              'anthropic-dangerous-direct-browser-access': 'true',
+            },
+            bodyConfigs: { max_tokens: 4096 },
+          }
+        : {}),
+      ...(apiKey ? { apiKey } : {}),
+    }
+    return {
+      factory,
+      config,
+      label: entry.name,
+      requiresCredential: true,
+    }
+  }
+
+  // 4) 自定义提供商（SPEC §4.2）
+  const custom = ctx.customProviders.find((p) => p.providerId === serviceId)
+  if (custom) {
+    const factory = PROTOCOL_FACTORIES[custom.apiProtocol]
+    if (!factory) return null
+    const firstModel = custom.models?.[0]?.modelId
+    const config: ServiceConfig = {
+      extends: 'ai',
+      requestTimeout: 101_000,
+      maxTextGroupLengthPerRequest: 4,
+      enableRichTranslate: true,
+      dualEnableRichTranslate: false,
+      translationEnableRichTranslate: true,
+      placeholderDelimiters:
+        custom.apiProtocol === 'anthropic-messages' ? ['{{', '}}', 'code'] : ['{', '}'],
+      apiUrl: custom.apiUrl,
+      baseUrlApiPath: custom.endpointPath ?? PROTOCOL_PATHS[custom.apiProtocol],
+      ...(firstModel ? { model: firstModel } : {}),
+      ...(custom.apiProtocol === 'anthropic-messages'
+        ? {
+            headerConfigs: {
+              'anthropic-version': '2023-06-01',
+              'anthropic-dangerous-direct-browser-access': 'true',
+            },
+            bodyConfigs: { max_tokens: 4096 },
+          }
+        : {}),
+      ...(apiKey ? { apiKey } : {}),
+    }
+    return {
+      factory,
+      config,
+      label: custom.displayName ?? custom.providerId,
+      requiresCredential: true,
+    }
+  }
+
+  return null
+}
+
+/** 收集「服务下拉」应展示的完整列表：免费引擎 + 已配置的服务。 */
+export function listConfiguredServices(ctx: ResolveContext): {
+  id: string
+  name: string
+  requiresCredential: boolean
+  /** 分组（原版 popup 按 free / pro / custom 分组渲染）。 */
+  group: 'free' | 'pro' | 'custom'
+}[] {
+  const out: {
+    id: string
+    name: string
+    requiresCredential: boolean
+    group: 'free' | 'pro' | 'custom'
+  }[] = []
+  for (const id of ['google', 'bing']) {
+    out.push({
+      id,
+      name: FREE_LABELS[id] ?? id,
+      requiresCredential: false,
+      group: 'free',
+    })
+  }
+  // 内置目录提供商：有凭据（或已有覆盖配置）才出现 —— 原版语义「填入密钥即可使用」。
+  for (const entry of BUILTIN_PROVIDER_CATALOG) {
+    const hasCredential = Boolean(ctx.credentials[entry.id]?.apiKey)
+    if (hasCredential || ctx.builtinOverrides[entry.id]) {
+      out.push({ id: entry.id, name: entry.name, requiresCredential: true, group: 'pro' })
+    }
+  }
+  // 内置 AI 服务定义（openai / claude / gemini / deepl）：有凭据才出现。
+  for (const [id, label] of Object.entries(BUILTIN_AI_LABELS)) {
+    if (ctx.credentials[id]?.apiKey) {
+      out.push({ id, name: label, requiresCredential: true, group: 'pro' })
+    }
+  }
+  // 自定义提供商：一律出现（没有密钥也能测试连通性，无鉴权网关同样合法）。
+  for (const provider of ctx.customProviders) {
+    out.push({
+      id: provider.providerId,
+      name: provider.displayName ?? provider.providerId,
+      requiresCredential: true,
+      group: 'custom',
+    })
+  }
+  return out
+}

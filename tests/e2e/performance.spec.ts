@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 性能测量（docs/DESIGN.md §9 / docs/COMPARISON.md §7）。
+ * 性能测量（docs/delivery/DESIGN.md §9 / docs/process/COMPARISON.md §7）。
  *
  * 为什么需要这个文件：DESIGN §9 早已写明三项门槛（小页 ≤3 s、大页 ≤30 s、
  * 滚动 ≤500 ms）并指定「测量工具 `tests/e2e/performance.spec.ts`」，
@@ -12,9 +12,10 @@
  * 测的是本项目自身的扫描 / 分批 / 渲染管线耗时，不是外网延迟。
  *
  * 用法：
- *   MT_E2E=1 NO_SANDBOX=1 node --test tests/e2e/performance.spec.ts
+ *   npm run test:performance
+ *   （等价于 MT_PERF=1 NO_SANDBOX=1 node --test tests/e2e/performance.spec.ts）
  * 产物：
- *   docs/PERFORMANCE-REPORT.md（每项 3 次取中位数 + 与门槛的对比）
+ *   docs/process/reports/PERFORMANCE-REPORT.md（每项 3 次取中位数 + 与门槛的对比）
  */
 
 import assert from 'node:assert/strict'
@@ -29,7 +30,7 @@ import { startFixtureServer } from './fixture-server.ts'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const distDir = join(root, 'dist')
 const fixtureDir = join(root, 'tests', 'comparison', 'fixtures')
-const reportPath = join(root, 'docs', 'PERFORMANCE-REPORT.md')
+const reportPath = join(root, 'docs', 'process', 'reports', 'PERFORMANCE-REPORT.md')
 
 const BROWSER = process.env.BROWSER ?? 'edge'
 const BROWSER_CANDIDATES =
@@ -50,8 +51,11 @@ const BROWSER_ARGS = [
 ]
 
 /**
- * 与其它 e2e 一致：默认不进 `npm test`。
- * `npm run test:performance` 设 `MT_PERF=1`；`MT_E2E=1` 全量 e2e 时也会带上。
+ * 与其它 e2e 一致：默认不进 `npm test` —— 本文件用 `.spec.ts` 后缀，
+ * 不在默认门禁的 `.test.ts` 匹配范围内，避免门禁真起浏览器。
+ * 仅由 `npm run test:performance` 显式运行（脚本设 `MT_PERF=1` 并直接指定本文件路径）；
+ * `MT_E2E=1` 的全量 e2e 命令用 `tests/e2e/*.test.ts` glob，不含本文件，
+ * 需要一并测量时请显式追加本文件路径。
  */
 const describePerf =
   process.env.MT_E2E === '1' || process.env.MT_PERF === '1' ? describe : describe.skip
@@ -257,13 +261,10 @@ async function triggerTranslation(fixture: string, toPageEnd: boolean): Promise<
   const popup = await browser.newPage()
   try {
     await popup.goto(`chrome-extension://${extId}/popup.html`, { waitUntil: 'domcontentloaded' })
-    const response = (await popup.evaluate(
-      (msg) => chrome.runtime.sendMessage(msg),
-      {
-        type: 'translate:page',
-        payload: { to: 'zh-CN', from: 'en', toPageEnd, tabId },
-      },
-    )) as { ok?: boolean; error?: { message: string } }
+    const response = (await popup.evaluate((msg) => chrome.runtime.sendMessage(msg), {
+      type: 'translate:page',
+      payload: { to: 'zh-CN', from: 'en', toPageEnd, tabId },
+    })) as { ok?: boolean; error?: { message: string } }
     console.log(`[perf] translate:page → ${JSON.stringify(response)}`)
     assert.ok(response?.ok, `触发翻译应成功：${JSON.stringify(response)}`)
   } finally {
@@ -299,7 +300,12 @@ async function measure(
     let lastCount = -1
     let stableSince = Date.now()
     let state: PerfState = {
-      start: 0, marks: [], count: 0, lastAt: 0, loading: 0, maxLoading: 0,
+      start: 0,
+      marks: [],
+      count: 0,
+      lastAt: 0,
+      loading: 0,
+      maxLoading: 0,
     }
     let lastDiag = 0
     while (Date.now() < deadline) {
@@ -442,14 +448,16 @@ describePerf('性能门槛（DESIGN §9）', () => {
 
   it('50 段落页面整页翻译 ≤ 3 s（3 次取中位数）', async () => {
     const samples: Sample[] = []
-    for (let i = 0; i < repeats; i += 1) samples.push(await measure(browser!, 'perf-50.html', true, 20_000))
+    for (let i = 0; i < repeats; i += 1)
+      samples.push(await measure(browser!, 'perf-50.html', true, 20_000))
     rows.push(makeRow('小页首屏（50 段）', 3000, samples))
     console.log('  [50 段]', JSON.stringify(samples))
   })
 
   it('1000 段落页面整页翻译 ≤ 30 s（3 次取中位数）', async () => {
     const samples: Sample[] = []
-    for (let i = 0; i < repeats; i += 1) samples.push(await measure(browser!, 'perf-1000.html', true, 60_000))
+    for (let i = 0; i < repeats; i += 1)
+      samples.push(await measure(browser!, 'perf-1000.html', true, 60_000))
     rows.push(makeRow('大页整页（1000 段）', 30_000, samples))
     console.log('  [1000 段]', JSON.stringify(samples))
   })
@@ -467,7 +475,7 @@ describePerf('性能门槛（DESIGN §9）', () => {
       '# 性能门槛实测报告',
       '',
       `> 由 \`MT_E2E=1 NO_SANDBOX=1 node --test tests/e2e/performance.spec.ts\` 生成（${stamp}）。`,
-      '> 门槛与测量方式见 `docs/DESIGN.md` §9、`docs/COMPARISON.md` §7。',
+      '> 门槛与测量方式见 `docs/delivery/DESIGN.md` §9、`docs/process/COMPARISON.md` §7。',
       '> **离线 mock**：翻译请求在 background SW 内被替换为固定假译文（条数与请求一致），',
       '> 不含外网延迟；测的是本项目的扫描 / 分批 / 渲染管线耗时。',
       '> 每项测 3 次取中位数（与 §9「每项测 3 次取中位数」一致）。',
@@ -481,12 +489,8 @@ describePerf('性能门槛（DESIGN §9）', () => {
       )
     }
     lines.push('')
-    lines.push(
-      '> **D-027 回归**：`loading 峰值 > 0` 且翻译结束后归零（脚本内断言），',
-    )
-    lines.push(
-      '> 证明原版 `Qm()` / `NL()` 的指示器链路已接通；采集器的「翻译完成」判据不再靠猜。',
-    )
+    lines.push('> **D-027 回归**：`loading 峰值 > 0` 且翻译结束后归零（脚本内断言），')
+    lines.push('> 证明原版 `Qm()` / `NL()` 的指示器链路已接通；采集器的「翻译完成」判据不再靠猜。')
     lines.push('')
     lines.push('### 逐次采样明细')
     lines.push('')
@@ -494,15 +498,9 @@ describePerf('性能门槛（DESIGN §9）', () => {
       lines.push(`- **${row.name}**：${row.samples.map((s) => `${s.elapsedMs} ms`).join(' / ')}`)
     }
     lines.push('')
-    lines.push(
-      '> ⚠️ 口径说明：§9 写的是「首屏翻译完成」，本项目默认按视口分批入队，',
-    )
-    lines.push(
-      '> 1000 段页面的「首屏」只覆盖视口内少量段落。为不低估，这里用',
-    )
-    lines.push(
-      '> `toPageEnd` 触发**整页 1000 段全部译完**再计时，比 §9 更严格；',
-    )
+    lines.push('> ⚠️ 口径说明：§9 写的是「首屏翻译完成」，本项目默认按视口分批入队，')
+    lines.push('> 1000 段页面的「首屏」只覆盖视口内少量段落。为不低估，这里用')
+    lines.push('> `toPageEnd` 触发**整页 1000 段全部译完**再计时，比 §9 更严格；')
     lines.push('> 「首个译文中位数」单独列出，可对照首屏可见反馈时间。', '')
     await mkdir(dirname(reportPath), { recursive: true })
     await writeFile(reportPath, lines.join('\n') + '\n', 'utf8')

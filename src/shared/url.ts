@@ -1,7 +1,7 @@
 /**
  * URL 工具。
  *
- * 证据：站点规则匹配算法见 docs/DESIGN.md §5.3；
+ * 证据：站点规则匹配算法见 docs/delivery/DESIGN.md §5.3；
  *       实现见 src/shared/schema/site-rules.ts 的 `matchUrl`。
  */
 

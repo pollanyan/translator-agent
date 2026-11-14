@@ -1,8 +1,8 @@
 /**
  * 站点规则测试。
  *
- * 对照证据：recovery/original-default-config.json → `rules`
- * 参见 docs/DESIGN.md §5.2（合并语义）、§5.3（匹配算法）。
+ * 对照证据：recovery-v1.34.4-unpack/original-default-config.json → `rules`
+ * 参见 docs/delivery/DESIGN.md §5.2（合并语义）、§5.3（匹配算法）。
  */
 
 import assert from 'node:assert/strict'
@@ -93,7 +93,7 @@ describe('mergeRule', () => {
   })
 
   // 第二十轮：全量字段对账发现 7 个「代码已消费但白名单缺」的字段，
-  // 站点规则对它们的覆盖此前被 mergeRule 静默丢弃（docs/CODE-PARITY.md §7）。
+  // 站点规则对它们的覆盖此前被 mergeRule 静默丢弃（docs/process/CODE-PARITY.md §7）。
   it('atomicBlockSelectors / additionalInlineSelectors 的 .add 覆盖生效', () => {
     const result = mergeRule(
       { ...base, atomicBlockSelectors: ['x-p'], additionalInlineSelectors: [] },
@@ -185,7 +185,9 @@ describe('matchUrl', () => {
   })
 
   it('URL 模式支持通配', () => {
-    assert.ok(matchUrl('https://*.immersivetranslate.com/*', 'https://api.immersivetranslate.com/x'))
+    assert.ok(
+      matchUrl('https://*.immersivetranslate.com/*', 'https://api.immersivetranslate.com/x'),
+    )
   })
 
   it('路径精确匹配', () => {
@@ -207,29 +209,45 @@ describe('selectMatchingRules', () => {
 
   it('按 matches 命中', () => {
     const matched = selectMatchingRules(rules, 'https://en.wikipedia.org/x')
-    assert.deepEqual(matched.map((r) => r.id), ['r1'])
+    assert.deepEqual(
+      matched.map((r) => r.id),
+      ['r1'],
+    )
   })
 
   it('excludeMatches 是规则自带的排除，命中则跳过该规则', () => {
     // r2 无 excludeMatches → 仍匹配
     // r3 的 excludeMatches 是 other.com，与当前 URL 不符 → 仍匹配
     const matched = selectMatchingRules(rules, 'https://example.com/private')
-    assert.deepEqual(matched.map((r) => r.id), ['r2', 'r3'])
+    assert.deepEqual(
+      matched.map((r) => r.id),
+      ['r2', 'r3'],
+    )
   })
 
   it('URL 式 excludeMatches 命中则跳过该规则', () => {
     const matched = selectMatchingRules(rules, 'https://twitter.com/settings/account')
-    assert.deepEqual(matched.map((r) => r.id), [], 'r4 被自身 exclude 排除')
+    assert.deepEqual(
+      matched.map((r) => r.id),
+      [],
+      'r4 被自身 exclude 排除',
+    )
   })
 
   it('同一规则在非排除 URL 上正常命中', () => {
     const matched = selectMatchingRules(rules, 'https://twitter.com/home')
-    assert.deepEqual(matched.map((r) => r.id), ['r4'])
+    assert.deepEqual(
+      matched.map((r) => r.id),
+      ['r4'],
+    )
   })
 
   it('selectorMatches 命中', () => {
     const matched = selectMatchingRules(rules, 'https://unknown.com', ['.article'])
-    assert.deepEqual(matched.map((r) => r.id), ['r5'])
+    assert.deepEqual(
+      matched.map((r) => r.id),
+      ['r5'],
+    )
   })
 
   it('保持数组顺序', () => {
@@ -240,7 +258,10 @@ describe('selectMatchingRules', () => {
       ],
       'https://x.com',
     )
-    assert.deepEqual(matched.map((r) => r.id), ['a', 'b'])
+    assert.deepEqual(
+      matched.map((r) => r.id),
+      ['a', 'b'],
+    )
   })
 })
 

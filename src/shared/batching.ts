@@ -1,12 +1,12 @@
 /**
  * 批次切分与分组。
  *
- * 证据：recovery/wakaru-unpack/content_main/mK_2.js:9660（`Y$` 切分）
- *       recovery/wakaru-unpack/content_main/mK_2.js:9666-9675（按 `from->to` 分组）
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/mK_2.js:9660（`Y$` 切分）
+ *       recovery-v1.34.4-unpack/wakaru-unpack/content_main/mK_2.js:9666-9675（按 `from->to` 分组）
  * 抓包实测：tools/capture-original-network.mjs（`tests/comparison/results/network/`）
  *   原版一次 `translate-pa` 请求 = **1800 字符 / ≤50 段**贪心切分；
  *   段落在请求前先按**逐段检测出的源语言**分组，组内保持 DOM 顺序。
- * 参见 docs/DESIGN.md §2.7。
+ * 参见 docs/delivery/DESIGN.md §2.7。
  */
 
 /** 单请求限额。 */

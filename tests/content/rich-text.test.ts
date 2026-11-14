@@ -1,9 +1,9 @@
 /**
  * 富文本占位符的单元测试。
  *
- * 对照证据：recovery/wakaru-unpack/content_main/entry.js
+ * 对照证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js
  *   `Rce()`(18046) / `jre()`(mK_2.js:18773) / `t1()`(17890)
- * 参见 docs/DESIGN.md §4.4、§12.10。
+ * 参见 docs/delivery/DESIGN.md §4.4、§12.10。
  */
 
 import assert from 'node:assert/strict'

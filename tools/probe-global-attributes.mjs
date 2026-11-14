@@ -20,8 +20,6 @@
  *   node tools/probe-global-attributes.mjs --url=https://... --needle=References
  */
 import puppeteer from 'puppeteer-core'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
 
 const args = Object.fromEntries(
   process.argv
@@ -94,7 +92,9 @@ const INSPECT = () => {
   const needle = document.documentElement.dataset.probeNeedle || ''
   let targets = []
   if (needle) {
-    const candidates = Array.from(document.querySelectorAll('section, footer, nav, header, ol, div'))
+    const candidates = Array.from(
+      document.querySelectorAll('section, footer, nav, header, ol, div'),
+    )
     targets = candidates
       .filter((el) => {
         const own = (el.innerText || el.textContent || '').trim()
@@ -112,7 +112,11 @@ const INSPECT = () => {
               return false
             }
           })
-          chain.push({ tag: node.tagName, wouldMark, marked: node.hasAttribute('default-translate') })
+          chain.push({
+            tag: node.tagName,
+            wouldMark,
+            marked: node.hasAttribute('default-translate'),
+          })
           node = node.parentElement
         }
         return { ...describe(el), chain: chain.slice(0, 12) }
@@ -137,7 +141,8 @@ try {
         for (const el of info.first) console.log(`    - ${el.tag}#${el.id}.${el.cls} | ${el.path}`)
       }
       console.log(`  页面上已有 [default-translate] 元素: ${out.alreadyMarked.length} 个`)
-      for (const el of out.alreadyMarked.slice(0, 5)) console.log(`    - ${el.tag}.${el.cls} | ${el.path}`)
+      for (const el of out.alreadyMarked.slice(0, 5))
+        console.log(`    - ${el.tag}.${el.cls} | ${el.path}`)
       console.log(`  目标 "${page.needle}" 命中 ${out.targets.length} 个容器:`)
       for (const t of out.targets) {
         console.log(`    - ${t.tag}.${t.cls} | text=${JSON.stringify(t.text)}`)
@@ -145,7 +150,9 @@ try {
         console.log(
           `      祖先链: ${t.chain.map((c) => (c.wouldMark ? `[${c.tag}]` : c.tag)).join(' > ')}`,
         )
-        console.log(`      会被打标记的祖先: ${marked.length ? marked.map((c) => c.tag).join(', ') : '无'}`)
+        console.log(
+          `      会被打标记的祖先: ${marked.length ? marked.map((c) => c.tag).join(', ') : '无'}`,
+        )
       }
     } catch (e) {
       console.log(`  ❌ ${page.id}: ${e.message.slice(0, 140)}`)

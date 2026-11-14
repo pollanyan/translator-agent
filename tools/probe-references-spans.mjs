@@ -22,7 +22,8 @@
 import puppeteer from 'puppeteer-core'
 
 const args = Object.fromEntries(
-  process.argv.slice(2)
+  process.argv
+    .slice(2)
     .map((a) => a.replace(/^--/, '').split('='))
     .filter(([k, v]) => k && v),
 )
@@ -44,15 +45,33 @@ try {
   const out = await page.evaluate(() => {
     // 原版 generalRule 里可能命中这些节点的排除选择器
     const EXCLUDE_SELECTORS = [
-      '[default-translate]', '[translate=no]', '[contenteditable="true"]',
-      '.notranslate', '.imt-notranslate', '.visuallyhidden', '.mw-cite-backlink',
-      '.mw-editsection', '.reference-citations', '.reference-text',
-      'sup.reference', 'cite', 'span.reference-text',
-      '[aria-hidden=true]', 'time', '.countdown',
+      '[default-translate]',
+      '[translate=no]',
+      '[contenteditable="true"]',
+      '.notranslate',
+      '.imt-notranslate',
+      '.visuallyhidden',
+      '.mw-cite-backlink',
+      '.mw-editsection',
+      '.reference-citations',
+      '.reference-text',
+      'sup.reference',
+      'cite',
+      'span.reference-text',
+      '[aria-hidden=true]',
+      'time',
+      '.countdown',
     ]
     const STAY_ORIGINAL = [
-      '.chemf', '.mwe-math-element', '[role=math]', '.nowrap',
-      '.reference-citations', 'code', 'kbd', 'sup', 'sub',
+      '.chemf',
+      '.mwe-math-element',
+      '[role=math]',
+      '.nowrap',
+      '.reference-citations',
+      'code',
+      'kbd',
+      'sup',
+      'sub',
     ]
     const pathOf = (el) => {
       const parts = []
@@ -69,19 +88,35 @@ try {
       const cs = getComputedStyle(el)
       const r = el.getBoundingClientRect()
       const hits = EXCLUDE_SELECTORS.filter((s) => {
-        try { return el.matches(s) } catch { return false }
+        try {
+          return el.matches(s)
+        } catch {
+          return false
+        }
       })
       const stays = STAY_ORIGINAL.filter((s) => {
-        try { return el.matches(s) } catch { return false }
+        try {
+          return el.matches(s)
+        } catch {
+          return false
+        }
       })
       const ancestors = []
       let n = el.parentElement
       while (n && n.nodeType === 1 && n.tagName !== 'BODY' && ancestors.length < 8) {
         const aHits = EXCLUDE_SELECTORS.filter((s) => {
-          try { return n.matches(s) } catch { return false }
+          try {
+            return n.matches(s)
+          } catch {
+            return false
+          }
         })
         if (aHits.length || n.hasAttribute('default-translate')) {
-          ancestors.push({ tag: n.tagName, cls: (n.className || '').toString().slice(0, 30), hits: aHits })
+          ancestors.push({
+            tag: n.tagName,
+            cls: (n.className || '').toString().slice(0, 30),
+            hits: aHits,
+          })
         }
         n = n.parentElement
       }
@@ -136,12 +171,21 @@ try {
   console.log('body 直属子元素:', out.bodyChildCount)
   console.log('已带 [default-translate] 的元素:', out.allMarked)
   for (const s of out.samples) {
-    console.log(`\n===== ${s.section}: li=${s.liCount} span=${s.spanCount} cite=${s.citeCount} =====`)
-    for (const [label, list] of [['SPAN', s.spanSamples], ['CITE', s.citeSamples]]) {
+    console.log(
+      `\n===== ${s.section}: li=${s.liCount} span=${s.spanCount} cite=${s.citeCount} =====`,
+    )
+    for (const [label, list] of [
+      ['SPAN', s.spanSamples],
+      ['CITE', s.citeSamples],
+    ]) {
       for (const e of list) {
-        console.log(`  ${label} .${e.cls}#${e.id} | display=${e.display} opacity=${e.opacity} vis=${e.visibility} rect=${e.w}x${e.h}`)
+        console.log(
+          `  ${label} .${e.cls}#${e.id} | display=${e.display} opacity=${e.opacity} vis=${e.visibility} rect=${e.w}x${e.h}`,
+        )
         console.log(`    text=${JSON.stringify(e.text)}`)
-        console.log(`    hitExclude=${JSON.stringify(e.hitExclude)} hitStay=${JSON.stringify(e.hitStay)}`)
+        console.log(
+          `    hitExclude=${JSON.stringify(e.hitExclude)} hitStay=${JSON.stringify(e.hitStay)}`,
+        )
         console.log(`    markedAncestors=${JSON.stringify(e.markedAncestors)}`)
         console.log(`    path=${e.path}`)
       }

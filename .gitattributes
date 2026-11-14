@@ -1,0 +1,11 @@
+# 统一行尾，避免跨平台产生整文件 diff
+* text=auto eol=lf
+
+# 二进制资源
+*.png binary
+*.zip binary
+
+# 脚本生成物与大体积采集快照：不参与语言统计、默认折叠 diff
+docs/process/reports/*.md linguist-generated
+tests/comparison/snapshots/*.html linguist-generated
+tests/comparison/fixtures/*.html linguist-generated

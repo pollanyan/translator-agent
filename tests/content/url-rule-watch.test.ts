@@ -66,7 +66,10 @@ describe('sameRuleIds', () => {
 
 describe('decideUrlChangeAction（原版 Tge + rYe）', () => {
   it('没有换页 ⇒ 一律 none（普通动态重扫）', () => {
-    assert.equal(decideUrlChangeAction({ ...base, urlChanged: false, currentRuleIds: ['other'] }), 'none')
+    assert.equal(
+      decideUrlChangeAction({ ...base, urlChanged: false, currentRuleIds: ['other'] }),
+      'none',
+    )
   })
 
   it('规则 id 变化 ⇒ restart（重建翻译会话）', () => {

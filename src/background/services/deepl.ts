@@ -1,14 +1,14 @@
 /**
  * DeepL 翻译服务。
  *
- * 证据：recovery/original-default-config.json → `translationServices.deepl`
+ * 证据：recovery-v1.34.4-unpack/original-default-config.json → `translationServices.deepl`
  * - `requestTimeout: 30000`、`limit: 10`
  * - `maxTextGroupLengthPerRequest: 50`、`maxTextLengthPerRequest: 1800`
  * - `placeholderDelimiters: ["{{","}}","b"]`
  * - `richIdName: "data-dl-uid"`（富文本 id 属性名）
  *
  * 端点：https://api-free.deepl.com/v2/translate（免费版）
- * 参见 docs/DESIGN.md §4.1。
+ * 参见 docs/delivery/DESIGN.md §4.1。
  */
 
 import {
@@ -67,7 +67,6 @@ export class DeeplTranslationService extends BaseTranslationService {
     } finally {
       timeout.dispose()
     }
-
 
     if (!response.ok) {
       throw new TranslationError('httpError', `deepl HTTP ${response.status}`, {

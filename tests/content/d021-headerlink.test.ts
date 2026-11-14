@@ -41,9 +41,22 @@ import { buildRichHtml, restoreRichTags } from '../../src/content/rich-text.ts'
 import type { ParagraphPart } from '../../src/content/scanner.ts'
 
 const ADD_TAGS: readonly string[] = [
-  'iframe', 'button', 'select', 'option', 'mjx-container', 'mjx-math', 'use',
-  'd-math', 'mathml', 'asciimath', 'latex', 'mathmlword', 'semantics',
-  'annotation-xml', 'annotation', 'ci',
+  'iframe',
+  'button',
+  'select',
+  'option',
+  'mjx-container',
+  'mjx-math',
+  'use',
+  'd-math',
+  'mathml',
+  'asciimath',
+  'latex',
+  'mathmlword',
+  'semantics',
+  'annotation-xml',
+  'annotation',
+  'ci',
 ]
 
 /** 原版 Bing 形态：delimiters[2]='b'（token 前缀）+ richTag='c'。 */

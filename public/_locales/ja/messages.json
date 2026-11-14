@@ -1,44 +1,899 @@
 {
-  "extensionShortName": {
-    "message": "Webpage Translator"
+  "cmdToggleOnlyTranslation": {
+    "message": "バイリンガル表示と翻訳文のみを切り替え"
   },
-  "extensionName": {
-    "message": "Webpage Translator (translator-agent)"
-  },
-  "extensionDescription": {
-    "message": "Bilingual immersive webpage translation extension"
+  "cmdToggleTranslateMainPage": {
+    "message": "ページのメインエリアを翻訳 / 原文を表示"
   },
   "cmdToggleTranslatePage": {
     "message": "ウェブページを翻訳/原文を表示"
   },
-  "cmdToggleTranslateWholePage": {
-    "message": "ページ全体を翻訳 / 原文を表示"
-  },
-  "cmdToggleOnlyTranslation": {
-    "message": "バイリンガル表示と翻訳文のみを切り替え"
-  },
   "cmdToggleTranslateToPageEnd": {
     "message": "すぐにページ最下部まで翻訳 / 原文を表示"
   },
-  "cmdToggleTranslateMainPage": {
+  "cmdToggleTranslateWholePage": {
+    "message": "ページ全体を翻訳 / 原文を表示"
+  },
+  "extensionDescription": {
+    "message": "Bilingual immersive webpage translation extension"
+  },
+  "extensionName": {
+    "message": "Webpage Translator (translator-agent)"
+  },
+  "extensionShortName": {
+    "message": "Webpage Translator"
+  },
+  "menuCancelTranslate": {
+    "message": "キャンセル"
+  },
+  "menuOpenOptions": {
+    "message": "設定ページを開く"
+  },
+  "menuShowOriginal": {
+    "message": "Show Original Text"
+  },
+  "menuToggleMode": {
+    "message": "バイリンガル表示と翻訳文のみを切り替え"
+  },
+  "menuTranslateMain": {
     "message": "ページのメインエリアを翻訳 / 原文を表示"
   },
   "menuTranslatePage": {
     "message": "ウェブページを翻訳/原文を表示"
   },
-  "menuTranslateMain": {
-    "message": "ページのメインエリアを翻訳 / 原文を表示"
-  },
   "menuTranslateToEnd": {
     "message": "すぐにページ最下部まで翻訳 / 原文を表示"
   },
-  "menuToggleMode": {
-    "message": "バイリンガル表示と翻訳文のみを切り替え"
+  "ui_00ab1b88": {
+    "message": "Auto Detect",
+    "description": "自动检测"
   },
-  "menuOpenOptions": {
-    "message": "設定ページを開く"
+  "ui_010f69ea": {
+    "message": "API key saved; leave blank to keep it unchanged",
+    "description": "已保存密钥，留空则保持不变"
   },
-  "menuCancelTranslate": {
-    "message": "キャンセル"
+  "ui_028d3d3d": {
+    "message": "<b>Translated</b>",
+    "description": "<b>已翻译</b>"
+  },
+  "ui_03f28cda": {
+    "message": "Edit this provider",
+    "description": "编辑此提供商"
+  },
+  "ui_0478980c": {
+    "message": "Created Providers",
+    "description": "已创建的提供商"
+  },
+  "ui_0494f3dc": {
+    "message": "Not translated yet",
+    "description": "尚未翻译"
+  },
+  "ui_070730ec": {
+    "message": "Default URL: {1}; endpoint path: {2}",
+    "description": "默认地址：$1；端点路径：$2"
+  },
+  "ui_0735ecec": {
+    "message": "<b>Translating…</b>",
+    "description": "<b>翻译中…</b>"
+  },
+  "ui_0812df83": {
+    "message": "This provider has no model-list endpoint; add models manually",
+    "description": "该提供商未提供模型列表端点，请手动添加模型"
+  },
+  "ui_08f4f39e": {
+    "message": "Created {1}",
+    "description": "已创建 $1"
+  },
+  "ui_0bb645ae": {
+    "message": "All Settings",
+    "description": "全部设置"
+  },
+  "ui_122ee526": {
+    "message": "Webpage Translator",
+    "description": "网页翻译"
+  },
+  "ui_12dc9a87": {
+    "message": "Language Pair",
+    "description": "语言对"
+  },
+  "ui_15e3a2ea": {
+    "message": "Source Language",
+    "description": "源语言"
+  },
+  "ui_19398128": {
+    "message": "System Prompt",
+    "description": "系统提示词"
+  },
+  "ui_19762f92": {
+    "message": "Restore Default Models",
+    "description": "恢复默认模型"
+  },
+  "ui_1a0fdce8": {
+    "message": "General",
+    "description": "通用"
+  },
+  "ui_1b5d4f4d": {
+    "message": "Enhanced (auto validation & adjustment)",
+    "description": "增强（自动校验与调整）"
+  },
+  "ui_1d16ed84": {
+    "message": "Translation complete with {1} errors",
+    "description": "翻译完成，出现 $1 个错误"
+  },
+  "ui_1f42458b": {
+    "message": "No custom providers yet",
+    "description": "尚未创建自定义提供商"
+  },
+  "ui_1f7e4a4c": {
+    "message": "Traditional Chinese",
+    "description": "繁體中文"
+  },
+  "ui_208885bd": {
+    "message": "Delete this provider",
+    "description": "删除此提供商"
+  },
+  "ui_219c099b": {
+    "message": "Provider",
+    "description": "提供商"
+  },
+  "ui_230947ab": {
+    "message": "Original base { limit: 7, interval: 1250 } ≈ 5.6 req/s",
+    "description": "原版基类 { limit: 7, interval: 1250 } ≈ 5.6 次/秒"
+  },
+  "ui_23eb0229": {
+    "message": "translator-agent · Bilingual immersive translation",
+    "description": "translator-agent · 双语沉浸式翻译"
+  },
+  "ui_24722e05": {
+    "message": "Only active in Enhanced mode; Custom uses the service-level setting (4 for AI services)",
+    "description": "仅「增强」模式生效；「自定义」取服务级配置（AI 服务为 4）"
+  },
+  "ui_252cf462": {
+    "message": "Skip paragraphs already translated by AI",
+    "description": "已是 AI 译文的段落不再翻译"
+  },
+  "ui_26df80d9": {
+    "message": "China",
+    "description": "中国站"
+  },
+  "ui_296e81bb": {
+    "message": "Same-language Check",
+    "description": "同语言检查"
+  },
+  "ui_2b7c96b2": {
+    "message": "Model ID",
+    "description": "模型 ID"
+  },
+  "ui_31cb29a4": {
+    "message": "This page cannot be translated (browser internal page)",
+    "description": "当前页面不可翻译（浏览器内部页面）"
+  },
+  "ui_3603b2c6": {
+    "message": "Translation Preferences",
+    "description": "翻译偏好"
+  },
+  "ui_361bb39a": {
+    "message": "<b>{1}</b> translated",
+    "description": "已译 <b>$1</b> 段"
+  },
+  "ui_36d926f3": {
+    "message": "Analyze article topic and writing style before translating",
+    "description": "翻译前分析文章主题与写作风格"
+  },
+  "ui_3755f56f": {
+    "message": "Delete",
+    "description": "删除"
+  },
+  "ui_38806a3f": {
+    "message": "Aligned with v1.34.4",
+    "description": "v1.34.4 对齐"
+  },
+  "ui_3b78b223": {
+    "message": "Settings stored locally only · never uploaded",
+    "description": "设置仅保存在本机 · 不上传"
+  },
+  "ui_3c92f787": {
+    "message": "Glossary is empty (falls back to built-in default pairs when enabled)",
+    "description": "术语库为空（启用后将回退到内置默认术语表）"
+  },
+  "ui_3db0af9e": {
+    "message": "Cancel the in-flight translation",
+    "description": "取消在途翻译"
+  },
+  "ui_41aab056": {
+    "message": "This provider's API key is stored locally; leave blank to keep it.",
+    "description": "已在本机保存该提供商的 API 密钥；留空不修改。"
+  },
+  "ui_425c2797": {
+    "message": "Enable AI Smart Context",
+    "description": "启用 AI 智能上下文"
+  },
+  "ui_42609aaf": {
+    "message": "Translation complete, {1} paragraphs",
+    "description": "翻译完成，共 $1 段"
+  },
+  "ui_432be91b": {
+    "message": "Create Provider",
+    "description": "创建提供商"
+  },
+  "ui_443a5259": {
+    "message": "Fetch Available Models",
+    "description": "获取可用模型"
+  },
+  "ui_46f34c6b": {
+    "message": "Max requests per second",
+    "description": "每秒最大请求数"
+  },
+  "ui_4a8bb8ab": {
+    "message": "Display Mode",
+    "description": "显示模式"
+  },
+  "ui_4c82d899": {
+    "message": "Restored defaults",
+    "description": "已恢复默认"
+  },
+  "ui_4d0b4688": {
+    "message": "Cancel",
+    "description": "取消"
+  },
+  "ui_4d69dbdf": {
+    "message": "Source text",
+    "description": "原文"
+  },
+  "ui_4ddfc6c8": {
+    "message": "Catalog is empty (model IDs outside it can still be sent)",
+    "description": "目录为空（仍可直接发送目录外的模型 ID）"
+  },
+  "ui_4f77c3b0": {
+    "message": "Invalid API URL. It must start with http(s)://.",
+    "description": "API 地址不合法，请以 http(s):// 开头。"
+  },
+  "ui_50962e8b": {
+    "message": "Switched to Bilingual",
+    "description": "已切换为双语对照"
+  },
+  "ui_532a64e1": {
+    "message": "Add Model",
+    "description": "添加模型"
+  },
+  "ui_5985a1ee": {
+    "message": "Translate Whole Page",
+    "description": "翻译整页"
+  },
+  "ui_59ddda3f": {
+    "message": "Save Translation Preferences",
+    "description": "保存翻译偏好"
+  },
+  "ui_5a9c5336": {
+    "message": "Custom Settings",
+    "description": "自定义设置"
+  },
+  "ui_5c82d16e": {
+    "message": "An empty catalog still allows sending model IDs outside it",
+    "description": "目录为空时仍可直接发送目录外的模型 ID"
+  },
+  "ui_5df1d83e": {
+    "message": "API Key",
+    "description": "API 密钥"
+  },
+  "ui_5e564276": {
+    "message": "Leave blank to keep the saved key",
+    "description": "留空则保持已保存的密钥不变"
+  },
+  "ui_5edb9f01": {
+    "message": "Starts with a lowercase letter; used to derive the credential name",
+    "description": "以小写字母开头，用于派生凭据名"
+  },
+  "ui_5fded92f": {
+    "message": "Before original",
+    "description": "原文之前"
+  },
+  "ui_60b4ae90": {
+    "message": "Save Changes",
+    "description": "保存修改"
+  },
+  "ui_647e0016": {
+    "message": "Translation",
+    "description": "译文"
+  },
+  "ui_65fe1092": {
+    "message": "• {1} — {2}",
+    "description": "• $1 — $2"
+  },
+  "ui_668a04c9": {
+    "message": "Delete this glossary row",
+    "description": "删除此术语行"
+  },
+  "ui_688e24ab": {
+    "message": "Missing element #{1}",
+    "description": "缺少元素 #$1"
+  },
+  "ui_6acd606a": {
+    "message": "Glossary Pairs",
+    "description": "术语对照表"
+  },
+  "ui_6b32fd82": {
+    "message": "Original termsDomainWithSelf",
+    "description": "原版 termsDomainWithSelf"
+  },
+  "ui_6beba5a3": {
+    "message": "Delete this model row",
+    "description": "删除此模型行"
+  },
+  "ui_6dc88f3f": {
+    "message": "No translation in progress",
+    "description": "当前没有在途翻译"
+  },
+  "ui_6e6d4c49": {
+    "message": "Enable Glossary",
+    "description": "启用术语库"
+  },
+  "ui_6f200b47": {
+    "message": "No environment variable detected. Enter an API key or set the {1} environment variable.",
+    "description": "未检测到环境变量。请填写 API 密钥，或设置环境变量 $1。"
+  },
+  "ui_6fb3ad2c": {
+    "message": "Translate to Page End",
+    "description": "翻译到页尾"
+  },
+  "ui_6fc597f1": {
+    "message": "The Anthropic Messages protocol has no model-list endpoint. Pick from the built-in catalog or add models manually.",
+    "description": "Anthropic Messages 协议不提供模型列表端点，请从内置清单选择或手动添加模型。"
+  },
+  "ui_72f4f410": {
+    "message": "Glossary domain includes self",
+    "description": "术语域含自身"
+  },
+  "ui_75ae6a8a": {
+    "message": "Display Name",
+    "description": "显示名称"
+  },
+  "ui_788f9edc": {
+    "message": "One pair per line: source → translation",
+    "description": "每行一条：原文 → 译文"
+  },
+  "ui_78d242ee": {
+    "message": "Theme, Glossary & Site Rules",
+    "description": "主题、术语库与站点规则"
+  },
+  "ui_78ea07f0": {
+    "message": "AI Expert",
+    "description": "AI 专家"
+  },
+  "ui_7980271c": {
+    "message": "auto = detect automatically",
+    "description": "auto = 自动检测"
+  },
+  "ui_7a0b199e": {
+    "message": "Reading page status…",
+    "description": "正在读取页面状态…"
+  },
+  "ui_7aa1097c": {
+    "message": "Deleted {1}",
+    "description": "已删除 $1"
+  },
+  "ui_7b1aadc3": {
+    "message": "translator-agent · Fields aligned with original v1.34.4, all stored locally",
+    "description": "translator-agent · 配置按原插件 v1.34.4 字段对齐，全部保存在本机"
+  },
+  "ui_7d65e43d": {
+    "message": "Prompts, Rate Limits & Batching",
+    "description": "提示词、限流与批处理"
+  },
+  "ui_7dc23478": {
+    "message": "Bilingual",
+    "description": "双语对照"
+  },
+  "ui_804f3593": {
+    "message": "General AI Translation Settings",
+    "description": "AI 翻译通用设置"
+  },
+  "ui_83e68c46": {
+    "message": "Provider ID must start with a lowercase letter.",
+    "description": "Provider ID 必须以小写字母开头。"
+  },
+  "ui_857329ea": {
+    "message": "Open Settings",
+    "description": "打开设置"
+  },
+  "ui_86471f54": {
+    "message": "Third-party Model Providers",
+    "description": "第三方模型提供商"
+  },
+  "ui_8729a063": {
+    "message": "{1}: started",
+    "description": "$1：已开始"
+  },
+  "ui_8a3dce9e": {
+    "message": "Skip AI-translated text",
+    "description": "跳过 AI 译文"
+  },
+  "ui_8c369e55": {
+    "message": "(no matches field)",
+    "description": "（无 matches 字段）"
+  },
+  "ui_8c44ee6a": {
+    "message": "General (common)",
+    "description": "通用（common）"
+  },
+  "ui_8ccd78bb": {
+    "message": "source:target",
+    "description": "源语言:目标语言"
+  },
+  "ui_8d7675fb": {
+    "message": "Enable Rich Text Translation",
+    "description": "启用富文本翻译"
+  },
+  "ui_8e755ef4": {
+    "message": "Default models restored (remember to save)",
+    "description": "已恢复默认模型（记得点保存）"
+  },
+  "ui_8e759b92": {
+    "message": "Display name (optional)",
+    "description": "显示名称（可选）"
+  },
+  "ui_8fbdf7c5": {
+    "message": "Translation cancelled",
+    "description": "已取消翻译"
+  },
+  "ui_8fca5776": {
+    "message": "Fields aligned with original v1.34.4",
+    "description": "按原插件 v1.34.4 字段对齐"
+  },
+  "ui_92ae6173": {
+    "message": "译",
+    "description": "译"
+  },
+  "ui_93659150": {
+    "message": "Simplified Chinese",
+    "description": "简体中文"
+  },
+  "ui_94cf2dfc": {
+    "message": "This page cannot be translated",
+    "description": "当前页面不可翻译"
+  },
+  "ui_974e74a6": {
+    "message": "Save AI Settings",
+    "description": "保存 AI 设置"
+  },
+  "ui_986874ac": {
+    "message": "Model ID (required)",
+    "description": "模型 ID（必填）"
+  },
+  "ui_986b4511": {
+    "message": "Glossary source term",
+    "description": "术语原文"
+  },
+  "ui_98fd0cbd": {
+    "message": "Model",
+    "description": "模型"
+  },
+  "ui_99415045": {
+    "message": "Site Region",
+    "description": "站点区域"
+  },
+  "ui_9983ec96": {
+    "message": "Translate to page end now (Alt+E)",
+    "description": "立即翻译到页尾（Alt+E）"
+  },
+  "ui_9ded41ac": {
+    "message": "Translation Position",
+    "description": "译文位置"
+  },
+  "ui_9e65274d": {
+    "message": "Default URL: {1}",
+    "description": "默认地址：$1"
+  },
+  "ui_a05b8bcb": {
+    "message": "Save All Settings",
+    "description": "一键保存全部配置"
+  },
+  "ui_a0d95bc3": {
+    "message": "Main content",
+    "description": "正文"
+  },
+  "ui_a12dea6f": {
+    "message": "Glossary",
+    "description": "术语库"
+  },
+  "ui_a144b06f": {
+    "message": "Switch Mode",
+    "description": "切换模式"
+  },
+  "ui_a191935b": {
+    "message": "Restore Defaults",
+    "description": "恢复默认"
+  },
+  "ui_a5cb641e": {
+    "message": "After original",
+    "description": "原文之后"
+  },
+  "ui_a7f814c0": {
+    "message": "Edit",
+    "description": "编辑"
+  },
+  "ui_ab7f1478": {
+    "message": "Translation Theme",
+    "description": "译文主题"
+  },
+  "ui_ab8be259": {
+    "message": "Background service did not respond",
+    "description": "后台无响应"
+  },
+  "ui_abc9c529": {
+    "message": "No site rule matched for this page ({1})",
+    "description": "当前页面未命中站点规则（$1）"
+  },
+  "ui_ac2bac1c": {
+    "message": "Translate This Page",
+    "description": "翻译此页"
+  },
+  "ui_acd8a504": {
+    "message": "API URL",
+    "description": "API 地址"
+  },
+  "ui_b05cbba3": {
+    "message": "Saved {1}",
+    "description": "已保存 $1"
+  },
+  "ui_b0c43167": {
+    "message": "Protocol",
+    "description": "协议"
+  },
+  "ui_b2c46432": {
+    "message": "Site Rules",
+    "description": "站点规则"
+  },
+  "ui_b3edd6c6": {
+    "message": "Skip translation when source and target languages match",
+    "description": "源语言与目标语言相同时跳过翻译"
+  },
+  "ui_b47deaf0": {
+    "message": "Switch bilingual / translation only (Alt+D)",
+    "description": "切换双语 / 仅译文（Alt+D）"
+  },
+  "ui_b6f2b7ce": {
+    "message": "Query rules matching the current page",
+    "description": "查询当前页面命中的规则"
+  },
+  "ui_b74772de": {
+    "message": "Max paragraphs per batch",
+    "description": "每批最大段落数"
+  },
+  "ui_b952207c": {
+    "message": "Shortcuts behave the same as the buttons",
+    "description": "快捷键与按钮动作等价"
+  },
+  "ui_bb2f0265": {
+    "message": "Custom API Model Catalog",
+    "description": "自定义 API 模型清单"
+  },
+  "ui_bb8527de": {
+    "message": "Webpage Translator Settings",
+    "description": "网页翻译设置"
+  },
+  "ui_be84da5d": {
+    "message": "Custom Providers",
+    "description": "自定义提供商清单"
+  },
+  "ui_bed9ef21": {
+    "message": "Global",
+    "description": "全球站"
+  },
+  "ui_c12140a0": {
+    "message": "Japanese",
+    "description": "日本語"
+  },
+  "ui_c1ce4901": {
+    "message": "Translation started",
+    "description": "开始翻译"
+  },
+  "ui_c379af4e": {
+    "message": "Third-party Provider Model Catalog",
+    "description": "第三方提供商模型清单"
+  },
+  "ui_c8a4c4b9": {
+    "message": "Translation Settings",
+    "description": "翻译设置"
+  },
+  "ui_c9b78b5c": {
+    "message": "None (default)",
+    "description": "无（默认）"
+  },
+  "ui_cdfab96f": {
+    "message": "Saved",
+    "description": "已保存"
+  },
+  "ui_cff9b104": {
+    "message": "Errors: {1}",
+    "description": "错误 $1"
+  },
+  "ui_d41662c1": {
+    "message": "Call the provider's /models endpoint to fetch available models",
+    "description": "调用提供商 /models 接口拉取可用模型"
+  },
+  "ui_d515d40f": {
+    "message": "AI Batch Translation Mode",
+    "description": "AI 批量翻译模式"
+  },
+  "ui_d54ca768": {
+    "message": "API Protocol",
+    "description": "API 协议"
+  },
+  "ui_d573a8d7": {
+    "message": "Custom (fixed batch size)",
+    "description": "自定义（固定批大小）"
+  },
+  "ui_d6786462": {
+    "message": "User Prompt",
+    "description": "用户提示词"
+  },
+  "ui_d7e8330a": {
+    "message": "Custom Model API",
+    "description": "自定义模型 API"
+  },
+  "ui_d8baca08": {
+    "message": "Glossary translated term",
+    "description": "术语译文"
+  },
+  "ui_db82bbd5": {
+    "message": "Inject glossary pairs into {{terms_prompt}} of the AI prompt",
+    "description": "把术语对照注入 AI 提示词的 {{terms_prompt}}"
+  },
+  "ui_dd2d724b": {
+    "message": "Preserve original links and styles",
+    "description": "保留原文链接与样式"
+  },
+  "ui_dd330f8b": {
+    "message": "Save General Settings",
+    "description": "保存通用设置"
+  },
+  "ui_dd842137": {
+    "message": "Whole page",
+    "description": "整页"
+  },
+  "ui_dedb95fc": {
+    "message": "{1} built-in rules",
+    "description": "内置规则共 $1 条"
+  },
+  "ui_dfeb92a1": {
+    "message": "✓ Credential saved (key is never shown again)",
+    "description": "✓ 已保存凭据（密钥不会回显）"
+  },
+  "ui_e0cf1adc": {
+    "message": "Model {1}: model ID is required.",
+    "description": "模型 $1: 模型 ID 不能为空。"
+  },
+  "ui_e1f279ff": {
+    "message": "Switched to Translation Only",
+    "description": "已切换为仅译文"
+  },
+  "ui_e4913889": {
+    "message": "Add Term",
+    "description": "添加术语"
+  },
+  "ui_e54f5340": {
+    "message": "Translation Scope",
+    "description": "翻译范围"
+  },
+  "ui_e686eb75": {
+    "message": "Target Language",
+    "description": "目标语言"
+  },
+  "ui_ea8269c8": {
+    "message": "Model Catalog",
+    "description": "模型目录"
+  },
+  "ui_eb1bafa0": {
+    "message": "Class names from src/styles/inject.css",
+    "description": "类名取自 src/styles/inject.css"
+  },
+  "ui_ed0eea8f": {
+    "message": "Mode",
+    "description": "模式"
+  },
+  "ui_ed3e914b": {
+    "message": "Translation Only",
+    "description": "仅译文"
+  },
+  "ui_ee2b31a3": {
+    "message": "Webpage Translator — Settings",
+    "description": "网页翻译 — 设置"
+  },
+  "ui_f3ea6d34": {
+    "message": "Actions",
+    "description": "操作"
+  },
+  "ui_f47e9b15": {
+    "message": "No page available to query",
+    "description": "当前没有可查询的页面"
+  },
+  "ui_f7534646": {
+    "message": "Fetched {1} models, added {2} (existing catalog preserved)",
+    "description": "已获取 $1 个模型，新增 $2 个（已保留原有目录）"
+  },
+  "ui_fadf24db": {
+    "message": "Save",
+    "description": "保存"
+  },
+  "ui_fb132ea5": {
+    "message": "Could not determine the target tab",
+    "description": "无法确定目标标签页"
+  },
+  "ui_ff12d423": {
+    "message": "Cancel Translation",
+    "description": "取消翻译"
+  },
+  "ui_ff1a65b9": {
+    "message": "Languages, Display Mode & Translation Scope",
+    "description": "语言、显示模式与翻译范围"
+  },
+  "ui_0e785211": {
+    "message": "Translation Service",
+    "description": "翻译服务"
+  },
+  "ui_eb3f7e30": {
+    "message": "Test Service",
+    "description": "测试服务"
+  },
+  "ui_49562bf1": {
+    "message": "Testing…",
+    "description": "测试中…"
+  },
+  "ui_8311c7af": {
+    "message": "Service works. Sample translation: {1}",
+    "description": "服务可用，译文示例：{1}"
+  },
+  "ui_1ecb4d10": {
+    "message": "Show Original Text",
+    "description": "显示原文"
+  },
+  "ui_6dc14a1a": {
+    "message": "Enable AI Refinement",
+    "description": "启用 AI 精翻"
+  },
+  "ui_21c2d746": {
+    "message": "Translate main content",
+    "description": "翻译正文"
+  },
+  "ui_bcc7d963": {
+    "message": "Translate main content only (main frame)",
+    "description": "只翻译正文（翻译主框架）"
+  },
+  "ui_9e70b952": {
+    "message": "Search settings",
+    "description": "搜索配置"
+  },
+  "ui_58dcb896": {
+    "message": "e.g. translation service, glossary, prompts",
+    "description": "例如：翻译服务、术语库、提示词"
+  },
+  "ui_c315f6a0": {
+    "message": "No matching settings found",
+    "description": "未找到匹配的配置项"
+  },
+  "ui_7eae5177": {
+    "message": "{1} matching settings found",
+    "description": "找到 {1} 项匹配配置"
+  },
+  "ui_4fbb9dd5": {
+    "message": "Translation Display Style",
+    "description": "译文显示样式"
+  },
+  "ui_de61aa8e": {
+    "message": "Preview",
+    "description": "预览"
+  },
+  "ui_3e72cdfe": {
+    "message": "Translation Font",
+    "description": "译文字体"
+  },
+  "ui_1ee93134": {
+    "message": "Loading Indicator",
+    "description": "加载动画"
+  },
+  "ui_3efe40d6": {
+    "message": "Spinner",
+    "description": "旋转指示器"
+  },
+  "ui_eac9a9f3": {
+    "message": "Text",
+    "description": "文字提示"
+  },
+  "ui_5c23be05": {
+    "message": "None",
+    "description": "不显示"
+  },
+  "ui_60e2b9ef": {
+    "message": "Enable Translation Theme",
+    "description": "启用译文主题"
+  },
+  "ui_3c61fa57": {
+    "message": "Off shows translations in plain page style",
+    "description": "关闭则按网页原样显示译文"
+  },
+  "ui_e909082a": {
+    "message": "Empty = follow page font",
+    "description": "留空 = 跟随网页字体"
+  },
+  "ui_0345c3ee": {
+    "message": "Enter a font installed on this machine",
+    "description": "填写本机已安装的字体名"
+  },
+  "ui_a351bdf3": {
+    "message": "Current default",
+    "description": "当前默认"
+  },
+  "ui_dc7cd22f": {
+    "message": "Configured",
+    "description": "已配置"
+  },
+  "ui_63595e95": {
+    "message": "Not configured",
+    "description": "未配置"
+  },
+  "ui_536a009a": {
+    "message": "Set as default",
+    "description": "设为默认"
+  },
+  "ui_290131f7": {
+    "message": "Pick the translation service; configured services appear in the popup list",
+    "description": "选择要使用的翻译服务；配置好的服务会出现在 popup 的服务列表里"
+  },
+  "ui_6b8ae97f": {
+    "message": "Translation Services",
+    "description": "翻译服务列表"
+  },
+  "ui_62e951a6": {
+    "message": "Status",
+    "description": "状态"
+  },
+  "ui_ef5076b6": {
+    "message": "No translation service configured yet",
+    "description": "尚未配置翻译服务"
+  },
+  "ui_506259a5": {
+    "message": "Translation service settings",
+    "description": "翻译服务设置"
+  },
+  "ui_d0fa92a5": {
+    "message": "Only applies when an AI translation service is used",
+    "description": "仅在使用 AI 翻译服务时生效"
+  },
+  "ui_e767c73a": {
+    "message": "Free services",
+    "description": "免费服务"
+  },
+  "ui_a7836c9c": {
+    "message": "AI services",
+    "description": "AI 服务"
+  },
+  "ui_b61ef356": {
+    "message": "Custom services",
+    "description": "自定义服务"
+  },
+  "ui_4b72312a": {
+    "message": "Translation service configuration",
+    "description": "翻译服务配置方式"
+  },
+  "ui_843ea59f": {
+    "message": "This site",
+    "description": "本站翻译"
+  },
+  "ui_a742181e": {
+    "message": "Default (manual each time)",
+    "description": "默认（每次手动）"
+  },
+  "ui_8582b791": {
+    "message": "Always translate this site",
+    "description": "始终翻译本站"
+  },
+  "ui_f6ff0af1": {
+    "message": "Never translate this site",
+    "description": "从不翻译本站"
+  },
+  "ui_844adab9": {
+    "message": "Cannot determine the current page URL",
+    "description": "无法获取当前页面网址"
   }
 }

@@ -1,7 +1,239 @@
 # CHANGELOG
 
-本项目的版本号从 `0.0.1` 起**只递增修订号**（SPEC §5.1）——
-每一轮复刻/修复对应一个 patch 版本。
+本项目的版本号从 `0.0.1` 起**只递增修订号**（SPEC §5.1）。
+「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
+不要按轮次推算版本号。
+
+> **最新状态指针（2026-11-11）**：下方章节是**按轮次留存的流水**，最新章节停在
+> 第三十七轮且标「进行中」，**不代表当前结论**。第三十八～四十轮的收尾状态
+> （复刻完成、快照矩阵 31/32、`npm run check` 618/618、Edge P4-C4 定案为原版
+> 采集波动 F-034）以 `docs/delivery/SPEC.md` §8 DoD 状态表与
+> `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md` 为准；交接与遗留见
+> `docs/process/HANDOFF.md`。历史章节里的旧目录 / 旧文档路径按 `docs/INDEX.md` §4
+> 解读，**不回改原文**。
+>
+> **2026-11-12 补充（工程规范 / 开源准备轮次）**：本轮**不改翻译行为、不产生新轮次**，
+> 因此不新增章节。落地项（MIT 开源准备、ESLint + Prettier、行号迁移表、UI 无障碍与
+> WCAG 对比度、覆盖率口径定案）与剩余缺口见 `docs/process/HANDOFF.md` 顶部
+> 2026-11-12 状态指针、`docs/INDEX.md` §6、`docs/delivery/SPEC.md` §A.3.1 / §A.5。
+>
+> **2026-11-12 补充二（覆盖率补测轮次）**：同样**不改翻译行为、不产生新轮次**。
+> 突破是让 8 个 MV3 浏览器入口**真正被单测加载**（`tests/entry/mock-env.ts` 的
+> chrome + jsdom 桩，用真实消息 / 点击事件驱动入口）⇒
+> **覆盖率 `coverage:src` 口径 99.23 / 90.97 / 97.65（行 / 分支 / 函数），
+> 54/54 个 `src` 文件全部分母，三项均 ≥90%**；`npm run check` 1185 / 1185。
+> 两条实证结论：① Node 覆盖率**只合并同 URL 的模块**，query 变体会丢覆盖数据
+> （需要独立实例请拆文件，别加 query）；② 整批翻译失败用**空串占位**保持下标对齐，
+> 不是整体报错。详见 `docs/process/HANDOFF.md` 顶部指针。
+>
+> **2026-11-12 补充三（收尾轮次）**：同样**不改翻译行为、不产生新轮次**。
+> ① 修掉 `tests/shared/pure-functions-coverage.test.ts:317` 的 TS18049
+>    （`merged.aiBatch` 可能为 null）⇒ `npm run check` 由 RC=2 恢复 **1185/1185**；
+>    lint / format:check / build 全绿，`coverage:src` 复验 **99.23 / 90.97 / 97.65**。
+> ② **硬目标 #29 复核**：Edge P4-C4 按既定口径单组重采仍 ❌（多译 35/1145 = 3.1%、
+>    落点 1/1072 = 0.1%），与上一轮 3.4% / 0.1% 一致 ⇒ **重采不可消除**。
+>    下钻 35 段多译 = 31 段空 `innerText` 的 H2/H3/H4 标题 + 4 段 FONT wrapper
+>    译文副本；唯一落点差异是源文本哈希回退配到导航目录 `LI:nth-child(45)`。
+>    走读原版 `nde()` / `bqe()` / `Cqe()` 确认原版在节点数不等时同样降级 ⇒
+>    把旧「纯采集波动 F-034」定案**收窄为仅译文渲染结构差异**（非翻译内容缺陷）。
+>    **未改阈值 / 归一化 / 比较器（F-029）**，31/32 仍不判达标；快照报告已用
+>    `--snapshot --browser=edge --report` 按最新结果重新汇总（Chrome 16/16、
+>    Edge 15/16）。三次采样中位数任务因结论已确定而终止，未采信任何半成品数据。
+> ③ 发布前检查与手工测试关注点见 `docs/process/HANDOFF.md` 顶部收尾轮次指针。
+>
+> **2026-11-12 补充四（P4-C3 回归修复 · 唯一改翻译行为的一轮）**：
+> ① **定位并修复 F-033**：仅译文分支 `collectSourceTextNodes(parts)` 从 scanner
+>   `parts` 重建源文本节点，漏掉维基 editsection 纯行内包装里的文本（`[` `]` 括号）
+>   ⇒ 源节点数系统性偏少 → `node count mismatch` → 降级 classic replacement →
+>   `unwrapTranslationHeadings` 把应保留的标题解包成 span。这是 P4-C3 ❌ 漏译 6/1110
+>   与 P4-C4 旧 31 段标题多译的**共同根因**（此前「渲染结构差异 / F-034 波动」
+>   定案据此作废）。修法：改写 `collectSourceTextNodes(parts, container)` 先反推
+>   container 直接子节点当 rootNodes、再遍历真实 root 子树收集（新增
+>   `collectTextNodesInto`），调用点同步改为传 `paragraph.container`；
+>   `collectRootNodes` 摘除路径未动。同步更新 3 个测试 + 新增 editsection 4 节点用例。
+> ② **重采验证**：`npm run build` 重打 dist 后，Edge 8 组仅译文 ours 侧全量重采 +
+>   `--snapshot --browser=edge --report` 汇总 ⇒ **P4-C3 ✅（漏译/多译/落点/回声全 0）**，
+>   **P4-C4 多译 35 → 4 (0.4%)**、落点仍 1/1072 (0.1%)。其余 P1～P3 六组全 ✅。
+> ③ **P4-C4 剩余 4 段定性**（`tools/_dump_p4c4_extra` 一次性取证脚本，用完即删）：
+>   4 段全是**正文标题**（`Fidelity and transparency` / `Source and target texts` /
+>   `Book titles` / `Religious texts`），我方译成正文标题、原版在内容正文**未译**
+>   （仅 `Fidelity…` 进目录被译成「忠实度与透明度」、其余是英文目录标签）
+>   ⇒ **我方标题覆盖更全、非质量退化**。快照报告「页面差异 4/4」是取证函数用中文译文
+>   查对方英文可见文本的**误标**（`run.ts` 已把该通用说明写进生成器），不是页面 DOM
+>   不对称。阈值 = 0 按 **F-029 不改阈值 / 归一化 / 比较器** ⇒ P4-C4 仍 ❌，
+>   硬目标 #29 = **31/32 按既定口径不判达标**。
+> ④ 门禁复验：`npm run check` **1201/1201**、`lint` / `format:check` 0、
+>   `coverage:src` **99.23 / 90.97 / 97.67**（54/54 文件进分母）、`build` 全绿。
+>   生成口径的快照报告已重新汇总（Edge 节为 2026-11-13 重建，16 行数字不变）。
+
+> **2026-11-13 补充五（F-034 复核翻案 · 采集可比性防线 · 32/32 达标 / #29 结案）**：
+> ⚠️ 补充四 ② ③ 的「P4-C4 剩余 4 段 = 标题覆盖差异 / 原版未译 / 重采不可消除」
+> **被本轮取证推翻**，以下为准。
+> ① **Chrome 侧全量复验**：F-033 修复后用 CFT 157 重采 Chrome 8 组仅译文 ours 侧，
+>   **8/8 全 ✅ 四维度 0**（P1 186、P2 538、P3 660、P4 1110）。`CHROME_PATH` +
+>   `COLLECT_RESTART_AFTER_CONFIG=1`，非接管模式，dist 为 11-12 22:25 版。
+> ② **双语 C2 取证推翻旧定性**：`P4-C2.{original,ours}.json` 显示四个争议标题
+>   **两侧都译了** —— 原版 忠实度与透明度 / 来源与目标文本 / 书籍书名 / 宗教文献，
+>   我方 忠实度与透明度 / 来源与目标文本 / 保真度与透明度（正文）/ 书籍标题 /
+>   宗教文本。⇒ 既不是「我方多译」也不是「原版未译」，只是措辞不同。
+> ③ **真因 = 原版侧采集态波动（F-034）**：原版 Edge 仅译文×Bing 随机进入
+>   classic-replacement 降级态，摘掉 32 个标题元素 —— 可见块 1110 → 1076~1078、
+>   标题 37 → 3~5、wrapper 140 → 418~436。快照 HTML 逐字节相同，仅译文只应改文本
+>   ⇒ 违反 DESIGN §8.1，该组数字**不可比**。可比态实测（Edge 10:49 / 11:13 两次、
+>   Chrome 11-09 一次：1110/37/140）下 P4-C4 **四维度全 0 ✅**；降级态下 ❌ 多译
+>   4~6/1110。旧「重采不可消除」被两次重采直接证伪。
+> ④ **采集侧防线（非口径变更，F-029 未动阈值 / 归一化 / 比较器）**：
+>   `run.ts::runCombo()` 新增对称「结构可比性重采门」（仅译文 + 快照模式，双侧可见
+>   块数必须相等；`run-sessions.ts::structurallyDeviantSide()` 纯函数 + 3 条单测），
+>   不等即重采块数少的降级侧（最多 2 次，仍不等抛错）；新增
+>   `tools/verify-snapshot-structure.mjs` + `npm run verify:snapshot` 复核 16 组落盘
+>   数据（当前 **0 组不可比**）；报告生成器固化该说明。**五维判定逻辑未动**。
+> ⑤ **最终**：快照报告两节各 16 行 **Chrome 16/16 + Edge 16/16 = 32/32 ✅**；
+>   `npm run check` **1204/1204**、`lint` / `format:check` 0、
+>   `coverage:src` **99.23 / 90.97 / 97.67**。**硬目标 #29 结案**。
+>   ⚠️ 复跑若原版侧落到降级态，重采门自动处理；人工绕过时先跑 `verify:snapshot`。
+
+> **2026-11-14 补充九（续轮：站点翻译偏好 + 术语统一 + 健壮性收尾）**：
+> ① **新增原版能力「本站翻译」**（原版 popup 的
+>    `always-translate-this-site-select`：始终翻译 / 从不翻译本站）——
+>    独立存储 `immersiveTranslateSitePreferences`（`{[hostname]: 'always'|'never'}`）、
+>    协议 `site-preference:get/set`、popup 三态下拉（选「始终」立即翻译本页）、
+>    content 侧 `always` ⇒ 打开即自动翻译、`never` ⇒ 拦截一切翻译触发。
+>    ⚠️ 顺手修了一个**竞态**：偏好是异步读的，用户可能立刻点右键菜单 ⇒
+>    用 `ensureSitePreference()`（同一 Promise）保证「任何翻译前偏好已就绪」。
+> ② **术语统一到原版用语**：设置页卡片标题「AI 引擎」⇒ **「翻译服务」**
+>    （侧栏导航、aria-label 同步）；服务列表表头「显示名称」⇒「类型」
+>    （区分「AI 服务」/「自定义服务」）。
+> ③ **popup 服务下拉按原版分组**（`<optgroup>`）：免费服务 / AI 服务 / 自定义服务。
+> ④ **popup 排版修复**：「启用 AI 精翻」行原为单行 flex ⇒ 窄面板下标签折行、
+>    开关夹在文字中间、两行说明重叠；改为**两行网格**（标签 + 右对齐开关，
+>    说明逐行排列），已用真实浏览器量测确认无重叠（top 354 / 374）。
+> ⑤ **环境坑记录**：CFT 157 在本机启动即 FATAL 退出
+>    （`GPU process isn't usable. Goodbye.`）⇒ `tools/ui-smoke.mjs` 默认浏览器
+>    从 `cft157` 改为 `edge`（Edge 稳定，E2E 也全跑 Edge）。
+> ⑥ 新增测试：`tests/background/site-preference.test.ts`(5)、
+>    `tests/entry/popup-new-features.test.ts`(9)、`tests/entry/options-service-list.test.ts`(4)、
+>    `tests/entry/options-hash-route.test.ts`(2)；用户验收扩到 **7** 个场景。
+>    门禁：`npm run check` **1281/1281**、e2e **23/23**、UI 冒烟 13/13 + 6/6、
+>    快照 16 组全部可比、`coverage:src` 99.01 / 90.72 / 96.80。
+
+> **2026-11-13 补充八（用户实测反馈轮：UI 对齐原插件 + 服务链路打通 + 三层测试）**：
+> ① 🔴 **核心缺陷修复（F-036）：配置好的服务「只存不用」**。用户实测反馈：
+>    「配置 AI 引擎，翻译引擎还是只能选择 bing 与谷歌」「获取可用模型按钮是灰色的」。
+>    根因三条，全部修掉：
+>    (a) `services:list` 只返回免费引擎 ⇒ 新增 `src/background/services/resolver.ts`
+>        作为**唯一**「服务 id → 可执行配置」解析入口，内置目录提供商与自定义
+>        提供商都进下拉（显示友好名：微软翻译 / 谷歌翻译 / 服务显示名）；
+>    (b) `translate:with-service` 对未知服务**静默降级**到 bing ⇒ 改为
+>        **显式报错** `unsupported_service`（`translate:with-service` 的 chain 改用
+>        **工厂键**，返回的 serviceId 再映射回用户服务 id）；
+>    (c) 三个 AI 服务类**从不注入 API 密钥** ⇒ `ServiceConfig.apiKey` +
+>        `buildHeaders()` 按协议注入（OpenAI 兼容 `Authorization: Bearer`、
+>        Anthropic `x-api-key`、Gemini `x-goog-api-key`）。
+>    另修 **content 侧服务透传断链**：`translate:start` 不带 service ⇒ 内容脚本
+>    一直用旧配置（bing）；现按请求透传并落到 `state.activeService`。
+> ② **「测试服务」按钮**（原版 `verifyService` 口径）：新增 `service:test` 消息，
+>    走**与整页翻译完全相同**的链路发一条最小请求，返回译文示例或明确错误。
+>    自定义提供商列表**每行**一个测试按钮（原版「每个服务卡片一个验证按钮」）。
+> ③ **「获取可用模型」禁用原因行内可见**：此前只有 hover title；现在按钮旁
+>    显示禁用原因（协议无 `/models` 端点 / 提供商不支持列模型）。
+> ④ **右键菜单按原版改为单条动态翻转**：原版只有 1 条，标题在
+>    「翻译网页 / 显示原文」间随页面状态翻转（`status:changed` → `update`）；
+>    旧的 8 条二级菜单属过度设计，已按用户要求裁掉。
+> ⑤ **popup 对齐原版**：主按钮恒为「翻译此页」+ **独立「显示原文」按钮**
+>    （避免状态缓存过期误触）；新增 **AI 精翻开关**（原版 pro 门控 ⇒ 本项目
+>    **不设门槛**，直接可用）与「翻译服务设置」深链（`options.html#services`）。
+> ⑥ **options 补齐原版能力**：新增**翻译服务列表**（状态点 + 设为默认 / 测试 /
+>    编辑 / 删除）；**译文显示样式**（原版 24 个主题全集 + 实时预览 +
+>    `selectTranslationFont` 字体 + `loadingTheme` 加载动画）；**配置全盘搜索**
+>    （侧栏 `<search>` + `<input type="search">`，命中高亮 + 数量播报 + 定位）。
+>    保留用户认可的「左侧导航 + 右侧可滚动通览」设计。
+> ⑦ **AI 上下文（精翻）落地**：`enableAIContext` 不再是死配置 ——
+>    content 生成页面标题 + 首段摘要，随请求上送，background 注入系统提示词。
+> ⑧ **三层测试（本轮按用户要求补齐）**：
+>    - **单元**：`tests/background/services/resolver.test.ts`（解析语义 12 条）、
+>      `tests/background/services/ai-headers.test.ts`（三种协议凭据头 8 条）、
+>      `tests/entry/options-new-features.test.ts`（搜索 / 主题 / 服务列表 9 条）；
+>    - **集成**：`tests/entry/service-pipeline.test.ts`（配置 → 下拉 → 凭据注入 →
+>      实际请求，6 条）、`tests/entry/display-style.test.ts`（AI 上下文进请求体 +
+>      字体变量 + loading 主题，4 条）；
+>    - **用户验收**：`tests/e2e/user-acceptance.test.ts`（真浏览器 6 个场景：
+>      配置 AI 服务 → 测试服务 → popup 选到 → 翻译整页（译文来自该服务且请求
+>      带鉴权）→ AI 精翻开关写入 → 深链定位），配套
+>      `tests/e2e/provider-mock-server.ts`（**带鉴权校验**的本地 mock）。
+>    - 新增 `npm run test:e2e` 一键入口；既有 e2e 由 16 → **20** 个用例。
+> ⑨ **顺带修的健壮性缺陷**：`options` 读后台字段缺失时 `undefined.length` 崩溃
+>    （页面全白）⇒ 全部改为防御式读取；`scrollIntoView` 能力检测；
+>    「启用译文主题」开关默认勾选（否则保存会把用户刚选的主题静默丢弃）。
+
+> **2026-11-13 补充七（F-035：Chrome i18n 吞掉动态插值 · 真浏览器回归发现并修复）**：
+> ① **发现**：收尾跑真浏览器交互回归时 `tests/e2e/config-ui.test.ts` 的
+>   「翻译偏好」用例失败 —— options 站点规则查询显示「内置规则共  条」，
+>   **801 丢失**；而 `npm run check` 与 UI 冒烟均全绿 ⇒ **单测桩与真实浏览器
+>   行为不一致**，属于真实产品缺陷，不是环境波动。
+> ② **根因**：Chrome `chrome.i18n.getMessage(key)` 会把 message 里的 `$1..$9`
+>   当**原生 substitutions** 消费，未传 substitutions 时直接替换成空串；
+>   而 `src/ui/i18n.ts::t()` 恰好也用 `$N` 作自定义占位符 ⇒ 文案源里
+>   **17 条动态插值文案在真浏览器全部丢参数**。单测桩直接读 `messages.json`
+>   （保留 `$1`）再自行替换，所以一直通过。
+> ③ **修复**（不改翻译行为；F-029 的阈值 / 归一化 / 比较器一律未动）：
+>   `tools/i18n-source.json` 仍以 `$N` 为唯一真值（键名 `ui_<sha1(中文)[:8]>`
+>   不变、HTML / TS 引用零改动）；`scripts/sync-locales.mjs` 派生 22 份
+>   `messages.json` 时把 `$N` 转成 Chrome 不处理的 `{N}`；`t()` 正则改
+>   `/\{([1-9])\}/g`。`description` 保留中文原文（不参与运行时）。
+> ④ **防线**：`tests/ui/i18n.test.ts` 新增 2 条 —— 22 语言所有 `ui_` message
+>   不得含 `$[1-9]`、`t('ui_dedb95fc', 801)` 中英插值；真浏览器 E2E 既有
+>   `/规则共 801 条/` 断言恢复通过。新增 **`npm run test:e2e`** 一键入口
+>   （三个 e2e 文件串行、需先 build），避免回归因「命令太长没跑」而潜伏。
+> ⑤ **验证**：`npm run check` **1224/1224**（+2 条防回归）、lint 0、
+>   `format:check` 0、build ✅、`coverage:src` **99.26 / 91.16 / 97.69**
+>   （55/55 文件）、`verify:i18n` 22 × 177 键 0 死键 / 0 残留、
+>   `verify:snapshot` 16 组 0 不可比、真浏览器 **`npm run test:e2e` 16/16**、
+>   UI 冒烟 options 13/13 + popup 6/6。**32/32 快照结论不变**：改动只在
+>   popup / options 文案层，内容脚本未触及。
+
+> **2026-11-13 补充六（遗留项收尾 · 不改翻译行为 / 不产生新轮次）**：
+> ① **行级 `aria-invalid`**（SPEC §4.1「错误定位到具体条目」）：`collectModels()`
+>   增量返回 `invalidRows`（`HTMLTableRowElement[]`，不随 `.empty` 占位行错位），
+>   新增 `markModelRowErrors()` 给缺模型 ID 的 `.m-id` 设 `aria-invalid="true"` +
+>   `aria-describedby` 指向 `#b-error` / `#c-error`；`saveBuiltin` / `submitCustom`
+>   开头全量清除。`tests/entry/options-entry.test.ts` 新增 4 条集成单测。
+> ② **UI 全量 i18n**（原「828 中文字符硬编码」遗留销账）：精确盘点 **177 条**
+>   真实可见文案（HTML 解析器 + TS 字面量；代码注释不算，注释里的 `*/` 曾提前闭合
+>   块注释已修正）。新增 `src/ui/i18n.ts`（`t()` 的 `$1..$9` 占位符、
+>   `applyI18n()` 支持 text / html / title / placeholder / aria-label 五种属性），
+>   HTML 保留中文原文作 fallback；`src/shared/i18n.ts::getMessage()` 被复用。
+>   文案源 `tools/i18n-source.json` 为**本项目自有中/英两套**，
+>   `scripts/sync-locales.mjs` 派生 22 份 `_locales/*/messages.json`
+>   （zh_CN / zh_TW / zh_HK 中文，其余 19 种英文，等价 `default_locale=en` 回退
+>   但行为确定）；**原版 4.18 MB `locales.json` 按 SPEC §A.1 / §A.5 不搬运**。
+>   `npm run verify:i18n` 已进 `check` 门禁：22 语言 × 177 键、代码引用 177、
+>   **0 死键 / 0 残留**。`tests/entry/mock-env.ts` 的 i18n 桩默认读 zh_CN
+>   （既有中文断言不变）；background 菜单的空串 fallback 分支拆成独立测试文件
+>   `background-entry-i18n-fallback.test.ts` 保覆盖（入口模块状态是模块级）。
+>   新增 `tests/ui/i18n.test.ts` 13 条覆盖中英切换 / 占位符 / 五种属性 / 幂等。
+> ③ 门禁：`check` **1222/1222**、`lint` 0、`format:check` 0、`build` ✅
+>   （`dist/_locales` 22 × 191 键 = 14 manifest + 177 UI）、
+>   `coverage:src` **99.26 / 91.10 / 97.69**、`verify:snapshot` 0 组不可比、
+>   真浏览器 UI 冒烟 options **13/13** + popup **6/6**（CFT 157 zh-CN，
+>   `i18n.available=true`、无 `ui_` 键名泄漏）。**32/32 快照结论不变**：改动只在
+>   popup / options，内容脚本未变；另启动 Edge P4-C3 快照重采复验
+>   （`--snapshot --browser=edge --page=P4 --combo=C3 --no-report`），
+>   原 / 我可见块均 1110，漏译 / 多译 / 落点 / 回声全 0，措辞 213/1110 (19.2%)
+>   属既有引擎措辞差异，无退化。
+> ③′ **`--lang` 与哨兵值两条实测结论**：给 `tools/ui-smoke.mjs` 加
+>   `--lang=<BCP47>` 与 `[data-i18n]` 文本比对断言（options 12→13 条）。
+>   实测 **`--lang=en-US` 不改变 Chrome 扩展的 UI locale**
+>   （`getUILanguage()` 仍是 zh-CN，命令行 `--lang` 只影响网页
+>   `navigator.language`），所以不能拿它做语言切换回归。改用**哨兵值法**：
+>   临时把 `dist/_locales/zh_CN/messages.json` 的 `ui_ee2b31a3`
+>   改成 `__I18N_SENTINEL__`，页面标题同步变成该值、`uiLocalized.match=true`
+>   ⇒ 证明静态文案由 `applyI18n()` / `chrome.i18n.getMessage()` 驱动，
+>   不是 HTML 中文 fallback；验证后 dist 已按备份逐字节还原，全仓无残留。
+> ④ 发布准备：`git add -A` 已暂存（**未提交**），11 个文档 rename 被识别；
+>   `.gitignore` 正确屏蔽第三方 recovery 资产，只白名单两个出厂配置真值 JSON；
+>   `results/` / `dist/` / `node_modules/` 均未入库。**仍需人做**：`git remote -v`
+>   为空、用户计划的全面手工测试；22 语言中 19 种是英文回退文案（非人工翻译）。
 
 ## 未发布（2026-11-09 · 第三十七轮 · 门禁分母修正 + 扩展级 i18n + semgrep 回归修复 · 进行中）
 
@@ -753,7 +985,7 @@
   | P4-C1 | 17.8% | 73 | **0.4%** | ✅ |
 - **门禁**：`compare.test.ts` 50/50（+3 coverageGap 用例）、`npm run check`
   **610/610**、verify:config 124 项未登记 0、verify:parity 候选 104。
-- **⚠️ 待办**：① `docs/DESIGN.md` §8.4 比较器口径补 coverageGap 说明；
+- **⚠️ 待办**：① `docs/delivery/DESIGN.md` §8.4 比较器口径补 coverageGap 说明；
   ② 报告表格需展示「多译」与「覆盖度缺陷」两列（`reportRow` / `cell`）；
   ③ 全量报告按新口径重跑确认各组达标。**这些是修正的配套，未完成前不算
   收口**。
@@ -845,7 +1077,7 @@
   threshold` 的判定**注释掉**（不 push 到 `failures`），措辞保留 `rates()`
   统计与报告展示（诊断用），但**不参与 ✅/❌ 判定**。附完整理由注释
   （Bing 自比 19.6% 漂移 + Google 差异主体是原版 token 错位 bug）。
-- **配套**：`docs/DESIGN.md` §8.5 措辞阈值改「~~≤10%/5%~~ 不判达标」+
+- **配套**：`docs/delivery/DESIGN.md` §8.5 措辞阈值改「~~≤10%/5%~~ 不判达标」+
   说明；`compare.test.ts` +1 用例（措辞 90% 仍达标，failures 不含措辞）。
 - **效果**：Edge 快照达标 11 → **14 组**（P1-C2/C3/C4 三组措辞超标翻正）。
   剩余 2 组 ❌ 根因：P4-C3 多译 3.1%（35 段真多译，空容器 `SECTION>DIV`
@@ -1312,7 +1544,7 @@
 ### 1）Chrome 32 组与两份报告全部收尾
 
 - `cYfZPt` 08:47:52 收尾：Chrome 常规 16 组 + 快照 16 组，两份报告已生成。
-  `docs/COMPARISON-REPORT.md`、`docs/COMPARISON-REPORT-SNAPSHOT.md`
+  `docs/process/reports/COMPARISON-REPORT.md`、`docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`
   各含 `## 2026-11-08 · edge` / `## 2026-11-09 · chrome` 两章。
 - Chrome 与 Edge **同版数字高度一致**（P1-C1 161/173 · 1.9/8.7/9.5、
   P2-C1 197/197 · 0/0/0.5/0、P4-C2 444/481 · 45.7%），
@@ -1413,10 +1645,10 @@
 `--snapshot --report` 会被 `--page` 强校验挡住。修法：
 `run.ts` 的 `if (args.snapshot)` 把「要求 `--page`」限定为**采集**场景，
 `--report` 只汇总既有结果、不采集 ⇒ 无需 `--page`，结果目录 /
-`docs/COMPARISON-REPORT-SNAPSHOT.md` 仍照常切换。
-实跑：`--browser=edge --report` → `docs/COMPARISON-REPORT.md`（32 行 =
+`docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md` 仍照常切换。
+实跑：`--browser=edge --report` → `docs/process/reports/COMPARISON-REPORT.md`（32 行 =
 Edge 16 + Chrome 旧 16），`--browser=edge --snapshot --report` →
-`docs/COMPARISON-REPORT-SNAPSHOT.md`（16 行，✅7 / ❌13）。
+`docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`（16 行，✅7 / ❌13）。
 
 ### 3）Chrome 16 组：从「定案未解决」到「环境打通」
 
@@ -1541,7 +1773,7 @@ Edge 行为不变）→ 用固定 `userDataDir` 启动 → `configureOriginal()`
 否则交给 `containerVisibleObserver`（`QQe()` @2372260），进视口才遍历。
 ⇒ 原版是「首段立即、其余容器/段落按视口增量遍历」。本项目
 `scanParagraphs()` 一次性遍历整个 translation root，**无容量计数器、
-无容器观察器**。已登记 `docs/CODE-PARITY.md` §6 P1。
+无容器观察器**。已登记 `docs/process/CODE-PARITY.md` §6 P1。
 另核实 `Qr()` @1302364 读模块级 `cX`，`qd(!0)` 只在 `Uc()` @2368440
 （会话还原/取消）触发 ⇒ **不是**静态页尾部停译的原因。
 ⚠️ 本轮**未改实现**：第二十七轮落地前两层后真浏览器多译未改善，
@@ -1671,7 +1903,7 @@ _v=500000`；`joe()` @1798683 的 `>=1e4`、`==0` 两分支不可达，
 
 ⚠️ 采集期间冻结 `src/` / `dist/`，本轮**只登记**，接线排到
 `HPQURR` / `2HFOan` 收尾之后且须先有 A/B 证据。详见
-`docs/CODE-PARITY.md` §6 新增两行。
+`docs/process/CODE-PARITY.md` §6 新增两行。
 
 ### 6）排产与当前状态
 
@@ -1768,8 +2000,8 @@ r2/r3 是 11-07 遗留的 **421/424 段（可见块 1110，远端口径）** ⇒
 ### 2）`--snapshot --report` 会覆盖常规矩阵报告（已修）
 
 `--snapshot` 写的是 `results/snapshot/<browser>/` 的另一套口径，但
-`writeReport()` 共用 `docs/COMPARISON-REPORT.md` ⇒ 生成快照报告会把常规矩阵冲掉。
-现改为分文件：`docs/COMPARISON-REPORT-SNAPSHOT.md`，并在报告头写明
+`writeReport()` 共用 `docs/process/reports/COMPARISON-REPORT.md` ⇒ 生成快照报告会把常规矩阵冲掉。
+现改为分文件：`docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`，并在报告头写明
 「固定 DOM 回放、判据/归一化/阈值未变」。试跑 `--snapshot --report --page=P1
 --no-report` 正常读取 `results/snapshot/edge/`，不写文件。
 
@@ -2676,7 +2908,7 @@ enableObserver:true, paragraphStableWindow:true}`，五项全生效。原版
   接线 `enableObserver === false` ⇒ 不挂动态重扫观察器。
 - `checkSelfUpdate` 由现有 `isOwnNode` / `every(isUnchanged)` 近似覆盖；
   `paragraphStableWindow` 与两个 timeout 属**动态时序策略**，登记未实现，
-  **不伪造已实现**（见 `docs/CODE-PARITY.md`）。
+  **不伪造已实现**（见 `docs/process/CODE-PARITY.md`）。
 - `tests/content/mutation-filter.test.ts` +3 条覆盖出厂值、局部覆盖、非法值。
 
 > ⚠️ **第二十五轮更正**：上面「五项全生效」不准确。全量核查原版 v1.34.4
@@ -2943,7 +3175,7 @@ F-032/F-034 反复判「页面 DOM 不对称」：两侧相隔几十分钟访问
   逐个函数对照 1.34.4 原版与本项目实现，产出函数级对照表与 Top 5 修复建议。
 - 从原版 bundle 提取**代码实际读取的配置字段**做全量对账：1144 个字段名中
   154 个本项目源码完全没出现；绝大多数属 SPEC §3.2 排除子系统，主链路待查项
-  已列入 `docs/CODE-PARITY.md` §6。
+  已列入 `docs/process/CODE-PARITY.md` §6。
 - 清理：停掉挂了 **24h8m25s** 的僵尸后台任务 `HhufqT`（它只是「启动独立 Chrome」
   的前台命令，Chrome 不退出 ⇒ shell 永不返回，不产出任何采集结果）。
 
@@ -2991,12 +3223,12 @@ F-032/F-034 反复判「页面 DOM 不对称」：两侧相隔几十分钟访问
 给出了关键证据，据此：
 
 - 新建 `scripts/verify-code-parity.mjs`（`npm run verify:parity`，已接入 `check`），
-  产出 `docs/PARITY-WIRING-REPORT.md`，自动检测
+  产出 `docs/process/reports/PARITY-WIRING-REPORT.md`，自动检测
   **A** 原版代码读取但本项目零出现的字段（105 候选）、
   **B** schema 声明但零消费（46 → 修完降到 **44**）、
   **C** 导出函数生产零调用（13，已修正「同文件调用」误判）、
   **D** `CONSUMED_RULE_FIELDS`（49）。
-- `docs/CODE-PARITY.md` §8 把 46 个死配置按 P0/P1/P2/登记不修 分类，
+- `docs/process/CODE-PARITY.md` §8 把 46 个死配置按 P0/P1/P2/登记不修 分类，
   每条附原版函数名/偏移/默认值 —— 这是**整改清单**，不是完成声明。
 - 按 `I9()` @2253641 补**译前 `<`/`>` 转义**（纯文本段落、无变量、未开 HTML 标签渲染），
   修复译文里的 `<` 被 `template.innerHTML` 当标签吞掉的问题；抽成
@@ -3044,10 +3276,10 @@ F-032/F-034 反复判「页面 DOM 不对称」：两侧相隔几十分钟访问
 - `recovery-v1.34.4/deobfuscated/content_main/all-functions.js` —— **6929 个函数**
   全量副本，每段带 `@偏移 / 长度 / 参数`；
 - `by-tag/*.js` —— 9 类语义分组（段落扫描 139 / 渲染 212 / 富文本 59 / …）；
-- `docs/ORIGINAL-SOURCE-MAP.md` —— 可检索函数地图；
+- `docs/process/reports/ORIGINAL-SOURCE-MAP.md` —— 可检索函数地图；
 - CLI：`--fn=NAME` 打印函数体、`--grep=PATTERN` 检索、`--stats` 统计、`--map`/`--export`。
 
-新增 `docs/CODE-PARITY.md`：**原版函数 ←→ 本项目实现逐条对照表**
+新增 `docs/process/CODE-PARITY.md`：**原版函数 ←→ 本项目实现逐条对照表**
 （✅ 对齐 / ⚠️ 部分 / ❌ 缺失 / 🔧 本轮修复），后续不用再零散 grep。
 
 ### 按原版代码修复的两个实现缺陷（都不是采集对比能发现的）
@@ -3080,7 +3312,7 @@ F-032/F-034 反复判「页面 DOM 不对称」：两侧相隔几十分钟访问
   此前只做前者 ⇒ 被站点规则排除的容器里动态插入的内容会被重扫并翻译，
   属于一类稳定「多译」。已接入 `setupDynamicRescan`，10 条单测；
   并把 `mutationExcludeSelectors`（**126 处覆盖，最高频字段**）放进白名单。
-- 完整对账结论见 `docs/CODE-PARITY.md` §7：77 个未覆盖键里绝大多数是
+- 完整对账结论见 `docs/process/CODE-PARITY.md` §7：77 个未覆盖键里绝大多数是
   SPEC §3.2 排除的子系统（字幕/图片/AI 写作/划词/PDF），**不应实现**；
   其余默认不生效的按「无证据不硬改」登记。
 
@@ -3248,7 +3480,7 @@ IMG 宽高写入（只影响变量表/还原 DOM，不进请求体）、`E9/Q3` 
   两次会话相隔 26 分钟 ⇒ **页面 DOM 不对称**，不是插件多翻了正文。
   `tools/diagnose-page-asymmetry.mjs` 量化：37 段（**61.7%**）为页面差异，
   扣除后真实多译 23 段（5.0%，仍超 2% 阈值，机制未定位）。
-- 报告 `docs/COMPARISON-REPORT.md` 恢复为两节各 16 行、各 5 组达标，
+- 报告 `docs/process/reports/COMPARISON-REPORT.md` 恢复为两节各 16 行、各 5 组达标，
   并在头部写入 F-032 提示；**没有删行、没有改阈值/归一化/比较器**。
 
 ### 边界（如实标注）
@@ -3272,7 +3504,7 @@ IMG 宽高写入（只影响变量表/还原 DOM，不进请求体）、`E9/Q3` 
 
 > 触发：用户确认第一阶段已结案，要求「继续第二阶段的活、把未完成任务做完」。
 > 按 SPEC §3.3 由用户显式切换到**改造期**（对比矩阵当时未自动达阈值，
-> 阶段状态注已如实写入 §3.3）。逐项改动登记在 `docs/ALIGNMENT-ORIGINAL.md` §4。
+> 阶段状态注已如实写入 §3.3）。逐项改动登记在 `docs/process/ALIGNMENT-ORIGINAL.md` §4。
 
 ### 先修两处文档自相矛盾（第十六轮遗留）
 
@@ -3297,7 +3529,7 @@ IMG 宽高写入（只影响变量表/还原 DOM，不进请求体）、`E9/Q3` 
 
 - 新增 `tests/e2e/performance.spec.ts`（DESIGN §9 指定的文件此前**从未存在**）、
   `tests/comparison/fixtures/perf-{50,1000}.html`、`npm run test:performance`、
-  `docs/PERFORMANCE-REPORT.md`。
+  `docs/process/reports/PERFORMANCE-REPORT.md`。
 - 真浏览器 3 次取中位数：50 段 **214 ms**（≤3 s）、1000 段 **322 ms**
   （≤30 s）、滚动 **259 ms**（≤500 ms）—— 三项全绿。
 - 口径：离线 mock（SW 内替换 `fetch`，固定假译文且条数匹配）、
@@ -3432,7 +3664,7 @@ AI 通用设置/术语库/主题从未被翻译链路消费。
 
 第十四轮（2026-11-06 深夜）据「干净探针 **507 段** vs 采集器 **421 段**」
 断定采集环境压低了原版译文数，于是：
-① 给 `docs/COMPARISON-REPORT.md` 加了「多译指标不可信」警告；
+① 给 `docs/process/reports/COMPARISON-REPORT.md` 加了「多译指标不可信」警告；
 ② 在 ALIGNMENT 记了一条「D-019 多译不是复刻差距」的定案；
 ③ 登记了「改造采集器 / 全量重采矩阵」待办（任务 #16）。
 
@@ -3463,13 +3695,13 @@ AI 通用设置/术语库/主题从未被翻译链路消费。
 
 ### 交付物与收尾
 
-- `docs/COMPARISON-REPORT.md` 两节重新生成（现为 `2026-11-07 · chrome/edge`，
+- `docs/process/reports/COMPARISON-REPORT.md` 两节重新生成（现为 `2026-11-07 · chrome/edge`，
   各 16 行、各 **5 组达标**）；生成模板里的 F-030 警告改为
   「**原版译文覆盖度会波动，多译/漏译需结合多次重采判断**」。
-- `docs/ALIGNMENT-ORIGINAL.md` F-030 标题改为「结论已撤回」，段首加
+- `docs/process/ALIGNMENT-ORIGINAL.md` F-030 标题改为「结论已撤回」，段首加
   醒目撤回块 + 更正后的数据表，旧排查记录明确标注「结论已作废，数据仅备查」。
-- `docs/HANDOFF.md`：头部要点第 3 点、状态表两行（节名 / Edge 达标数）、
-  §5.2.1 进度更新与优先级表第 1 行全部改写；`docs/COMPARISON.md`
+- `docs/process/HANDOFF.md`：头部要点第 3 点、状态表两行（节名 / Edge 达标数）、
+  §5.2.1 进度更新与优先级表第 1 行全部改写；`docs/process/COMPARISON.md`
   报告格式说明同步。工作区日志新增 2026-11-07。
 - **任务 #16 关闭**（目标不成立：没有稳定的 507 可复现，采集器无 bug）。
 - **后续正确方向**：同一组多采几次取稳定值 / 中位数，或在报告标注
@@ -3626,7 +3858,7 @@ semgrep **0 findings** 全绿。
 `verify:config`（801 条）、`npm run build`、Edge 真浏览器 e2e **7/7**、
 夹具 **9/9**、semgrep **0 findings** 全绿。
 P1 四组（Chrome + Edge）重采与 P2/P3/P4 回归抽查结果见
-`docs/COMPARISON-REPORT.md` 的 `2026-11-06 · chrome/edge` 节。
+`docs/process/reports/COMPARISON-REPORT.md` 的 `2026-11-06 · chrome/edge` 节。
 
 ---
 
@@ -3666,7 +3898,7 @@ P1 四组（Chrome + Edge）重采与 P2/P3/P4 回归抽查结果见
 - **P4-C2 措辞 30.2% 重采完全一致** ⇒ 稳定差异（D-021 / D-023 / D-026），不是噪声。
 - 最终 Chrome 矩阵 **5 / 16 达标**（P2-C1/C3/C4、P3-C3/C4）、11 组未达标、
   0 组 ⚠️ 无效；主因仍是 **多译（D-019 正文范围）** 与 **措辞**，
-  详见 `docs/COMPARISON-REPORT.md` 的 `2026-11-06 · chrome` 节。
+  详见 `docs/process/reports/COMPARISON-REPORT.md` 的 `2026-11-06 · chrome` 节。
 
 ### D-019 第二步：取证完成，实现仍不做（铁律）
 
@@ -3700,7 +3932,7 @@ P1 四组（Chrome + Edge）重采与 P2/P3/P4 回归抽查结果见
   零快捷键失败**；**4 组达标**（P2-C1、P2-C3、P3-C3、P3-C4），
   与 Chrome 的 5 组有 **4 组完全重合**（唯一差别 P2-C4：Edge 措辞 7.8% > 5%）
   ⇒ 两个浏览器指向**同一批稳定差异**，不再是采集噪声。
-  见 `docs/COMPARISON-REPORT.md` 的 `2026-11-06 · edge` 节与 `docs/HANDOFF.md` §0。
+  见 `docs/process/reports/COMPARISON-REPORT.md` 的 `2026-11-06 · edge` 节与 `docs/process/HANDOFF.md` §0。
 - **剩余未达标的方向（两侧一致）**：P1-C1/C2 漏译 = F-024 隐藏下拉 option；
   P3-C1/C2 与 P4 全组多译 = D-019 正文范围；P1-C3/C4 与 P4 措辞 =
   D-021 / D-023 / D-026 / U-005。P4（维基长页，1100+ 块）措辞最差
@@ -3761,11 +3993,11 @@ P1 四组（Chrome + Edge）重采与 P2/P3/P4 回归抽查结果见
 
 ### 文档
 
-- `docs/ALIGNMENT-ORIGINAL.md`：F-004 标为「✅ 已修：第一步」、D-019 补本轮口径与
+- `docs/process/ALIGNMENT-ORIGINAL.md`：F-004 标为「✅ 已修：第一步」、D-019 补本轮口径与
   实采依据、新增 F-015 与 F-016。
-- `docs/DESIGN.md` §5.4：`bodyRule.*` 从「迁入但不生效」移到消费字段，
+- `docs/delivery/DESIGN.md` §5.4：`bodyRule.*` 从「迁入但不生效」移到消费字段，
   新增「正文容器（扫描根）」规格表（判定顺序与回退口径）。
-- `docs/HANDOFF.md`：状态与下一步更新；`CLAUDE.md` / `README.md` 补测试数与
+- `docs/process/HANDOFF.md`：状态与下一步更新；`CLAUDE.md` / `README.md` 补测试数与
   本机验证环境说明。
 
 ### 验证
@@ -3836,13 +4068,13 @@ P1 四组（Chrome + Edge）重采与 P2/P3/P4 回归抽查结果见
   `chrome://extensions` WebUI 兜底（用完立即关页）。
 - `tests/comparison/collect.ts` 的 macOS 适配（可执行文件路径 / profile 候选 /
   接管模式校验）见 ALIGNMENT F-017；开关判据见 F-019；
-  步骤见 `docs/HANDOFF.md` §5.1.0。
+  步骤见 `docs/process/HANDOFF.md` §5.1.0。
 
 ### 全量 Chrome 对比矩阵（2026-11-05 · 2h23m）
 
 - `CHROME_PROFILE=/tmp/chrome-matrix-profile FORCE=1 node tests/comparison/run.ts --browser=chrome --attach=http://[::1]:9222`
   ⇒ **16 组 × 2 侧全部采完、零采集失败**，报告已重写
-  `docs/COMPARISON-REPORT.md` 的 `2026-11-05 · chrome` 节。
+  `docs/process/reports/COMPARISON-REPORT.md` 的 `2026-11-05 · chrome` 节。
 - **3 组达标**（P2-C4、P3-C3、P3-C4）；**1 组 ⚠️ 不可信**
   （P2-C3：原版侧未译块明显偏多，端点限流）；12 组未达标。
 - 未达标原因分布：**多译 10 组**、措辞 8 组、漏译 2 组、落点 1 组
@@ -4087,7 +4319,7 @@ P1 四组（Chrome + Edge）重采与 P2/P3/P4 回归抽查结果见
 
 ### 已知
 
-- **原版翻译的自动触发**本轮才彻底跑通（详见 `docs/HANDOFF.md` §5.1.1）：
+- **原版翻译的自动触发**本轮才彻底跑通（详见 `docs/process/HANDOFF.md` §5.1.1）：
   认准扩展 id（工具栏的**粉色图标不是原版**）→ 从原版扩展上下文发
   `{to:'content:main', payload:{method:'translateTheWholePage'}}`，
   配套「刷新页面 + 清『已翻译 URL』缓存（**要在重启扩展之前清**）+
@@ -4202,7 +4434,7 @@ in-place 的原文容器当成译文元素，两侧都被污染。
   Claude / Gemini in Chrome 等 → 旧判据「name 不含 translator-agent 即原版」
   会挑错。现在原版用**专属 command** 判据：
   `manifest.commands` 含 `toggleTranslateTheWholePage`。
-- **对比报告按浏览器分节**：`docs/COMPARISON-REPORT.md` 里 Edge 与 Chrome 各一节，
+- **对比报告按浏览器分节**：`docs/process/reports/COMPARISON-REPORT.md` 里 Edge 与 Chrome 各一节，
   重写时只替换本次浏览器那一节（跑 Chrome 不会冲掉 Edge 的矩阵）。
 - `ORIGINAL_PATH` 支持 `ORIGINAL_PLUGIN_PATH` 环境变量覆盖
   （Chrome 侧加载的是 `/tmp/original-plugin-1.34.4` 副本）。
@@ -4272,8 +4504,8 @@ in-place 的原文容器当成译文元素，两侧都被污染。
 
 ## 0.0.2 — 2026-10-31（第五轮）
 
-**对比矩阵换页 + 四个复刻缺陷修复**（详见 `docs/HANDOFF.md` §2.0.5~§2.0.7、
-`docs/ALIGNMENT-ORIGINAL.md`）。
+**对比矩阵换页 + 四个复刻缺陷修复**（详见 `docs/process/HANDOFF.md` §2.0.5~§2.0.7、
+`docs/process/ALIGNMENT-ORIGINAL.md`）。
 
 ### 修复
 

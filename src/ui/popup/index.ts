@@ -9,27 +9,37 @@
  */
 
 import { fail, type Response } from '../../shared/protocol/response.ts'
+import { applyI18n, t } from '../i18n.ts'
+
+// 静态 HTML 文案按当前浏览器语言替换（保留中文 fallback，见 i18n.ts）。
+applyI18n()
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id)
-  if (!node) throw new Error(`缺少元素 #${id}`)
+  if (!node) throw new Error(t('ui_688e24ab', id))
   return node as T
 }
 
 const pageStatusEl = el<HTMLDivElement>('page-status')
+const pageStatusAnnouncerEl = el<HTMLDivElement>('page-status-announcer')
 const statusEl = el<HTMLDivElement>('status')
 const serviceSelect = el<HTMLSelectElement>('service')
 const targetSelect = el<HTMLSelectElement>('target-lang')
 const sourceSelect = el<HTMLSelectElement>('source-lang')
 const modeSelect = el<HTMLSelectElement>('mode')
+const aiContextToggle = el<HTMLInputElement>('ai-context')
+const siteModeSelect = el<HTMLSelectElement>('site-mode')
 const translateBtn = el<HTMLButtonElement>('translate')
 const toEndBtn = el<HTMLButtonElement>('to-end')
 const mainOnlyBtn = el<HTMLButtonElement>('main-only')
 const toggleModeBtn = el<HTMLButtonElement>('toggle-mode')
+const restoreBtn = el<HTMLButtonElement>('restore')
 const cancelBtn = el<HTMLButtonElement>('cancel')
 
 /** 当前标签页 id（popup 自己是 active tab，必须显式传给后台）。 */
 let currentTabId: number | null = null
+/** 当前标签页 URL（站点翻译偏好按 hostname 存）。 */
+let currentTabUrl = ''
 
 interface PageStatus {
   translated: boolean
@@ -42,10 +52,10 @@ interface PageStatus {
 }
 
 const LANGUAGES: [string, string][] = [
-  ['zh-CN', '简体中文'],
-  ['zh-TW', '繁體中文'],
+  ['zh-CN', t('ui_93659150')],
+  ['zh-TW', t('ui_1f7e4a4c')],
   ['en', 'English'],
-  ['ja', '日本語'],
+  ['ja', t('ui_c12140a0')],
   ['ko', '한국어'],
   ['fr', 'Français'],
   ['de', 'Deutsch'],
@@ -60,7 +70,7 @@ const LANGUAGES: [string, string][] = [
 async function send<T>(message: unknown): Promise<Response<T>> {
   try {
     const response = (await chrome.runtime.sendMessage(message)) as Response<T>
-    return response ?? fail('no_response', '后台无响应')
+    return response ?? fail('no_response', t('ui_ab8be259'))
   } catch (error) {
     return fail('send_failed', error instanceof Error ? error.message : String(error))
   }
@@ -80,19 +90,41 @@ function populateLanguages(): void {
   }
 }
 
-/** 用后台支持的服务列表填充引擎下拉（失败时保留 HTML 里的 google/bing）。 */
+/** 用后台支持的服务列表填充「翻译服务」下拉（失败时保留 HTML 里的 google/bing）。 */
 async function populateServices(): Promise<void> {
   const response = await send<{
-    services: { id: string }[]
+    services: { id: string; name: string; group?: 'free' | 'pro' | 'custom' }[]
   }>({ type: 'services:list', payload: { includeHidden: true } })
   if (!response.ok || !response.data.services?.length) return
   const current = serviceSelect.value
   serviceSelect.textContent = ''
+  // 原版按 free / pro / custom 分组渲染（<optgroup>）。
+  const groups: { key: string; label: string }[] = [
+    { key: 'free', label: t('ui_e767c73a') },
+    { key: 'pro', label: t('ui_a7836c9c') },
+    { key: 'custom', label: t('ui_b61ef356') },
+  ]
+  const byGroup = new Map<string, { id: string; name: string }[]>()
   for (const service of response.data.services) {
-    const option = document.createElement('option')
-    option.value = service.id
-    option.textContent = service.id
-    serviceSelect.appendChild(option)
+    const key = service.group ?? 'free'
+    const list = byGroup.get(key) ?? []
+    list.push(service)
+    byGroup.set(key, list)
+  }
+  for (const group of groups) {
+    const list = byGroup.get(group.key)
+    if (!list?.length) continue
+    const optgroup = document.createElement('optgroup')
+    optgroup.label = group.label
+    for (const service of list) {
+      const option = document.createElement('option')
+      option.value = service.id
+      // 显示友好名（原版语义：「微软翻译」「谷歌翻译」与配置好的服务名），
+      // 后端缺 name 时回退 id。
+      option.textContent = service.name || service.id
+      optgroup.appendChild(option)
+    }
+    serviceSelect.appendChild(optgroup)
   }
   if (response.data.services.some((s) => s.id === current)) {
     serviceSelect.value = current
@@ -102,6 +134,7 @@ async function populateServices(): Promise<void> {
 async function resolveTab(): Promise<void> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
   currentTabId = tab?.id ?? null
+  currentTabUrl = tab?.url ?? ''
 }
 
 /** 读取配置并回填 UI。 */
@@ -137,29 +170,81 @@ async function saveSettings(): Promise<void> {
   if (!response.ok) setStatus(response.error.message, true)
 }
 
-/** 渲染页面状态。 */
+/**
+ * 渲染页面状态。
+ *
+ * 2026-11-12 无障碍整改：`#page-status` 由 2s 轮询刷新，原先带 `aria-live="polite"`，
+ * 会让读屏软件每 2 秒重播一次「已译 N 段」。现在可见区不设 live，且内容未变化时
+ * 不写 DOM；只有「开始翻译 / 翻译完成 / 出现错误」这类**状态跃迁**才写入 sr-only
+ * 播报区（WCAG 4.1.3 状态消息，且不刷屏）。
+ */
+let lastStatusHtml = ''
+let lastAnnouncedState = ''
+
 function renderPageStatus(status: PageStatus | null): void {
+  let html: string
   if (!status) {
-    pageStatusEl.textContent = '当前页面不可翻译（浏览器内部页面）'
-    return
+    html = t('ui_31cb29a4')
+  } else {
+    const parts = [
+      status.running ? t('ui_0735ecec') : status.translated ? t('ui_028d3d3d') : t('ui_0494f3dc'),
+      t('ui_361bb39a', status.translatedCount),
+      status.mode === 'dual' ? t('ui_7dc23478') : t('ui_ed3e914b'),
+    ]
+    if ((status.errorCount ?? 0) > 0) parts.push(t('ui_cff9b104', status.errorCount))
+    html = parts.join(' · ')
   }
-  const parts = [
-    status.running ? '<b>翻译中…</b>' : status.translated ? '<b>已翻译</b>' : '尚未翻译',
-    `已译 <b>${status.translatedCount}</b> 段`,
-    status.mode === 'dual' ? '双语对照' : '仅译文',
-  ]
-  if ((status.errorCount ?? 0) > 0) parts.push(`错误 ${status.errorCount}`)
-  pageStatusEl.innerHTML = parts.join(' · ')
-  cancelBtn.disabled = !status.running
+
+  // 避免 2s 轮询造成的无意义 DOM 写入（也避免读屏误判内容变化）
+  if (html !== lastStatusHtml) {
+    pageStatusEl.innerHTML = html
+    lastStatusHtml = html
+  }
+  cancelBtn.disabled = !status?.running
+
+  // 「显示原文」按钮只在**已翻译**时可用（未翻译时无意义）；
+  // 主按钮恒为「翻译此页」（原版的双态主按钮会让用户无法在已翻译页重新翻译）。
+  restoreBtn.disabled = !status?.translated
+  translateBtn.dataset.state = 'translate'
+
+  // 只在语义状态跃迁时播报，忽略 translatedCount 的持续增长
+  const state = status
+    ? `${status.running ? 'running' : status.translated ? 'done' : 'idle'}|${status.errorCount ?? 0}`
+    : 'unavailable'
+  if (state === lastAnnouncedState) return
+  const first = lastAnnouncedState === ''
+  lastAnnouncedState = state
+  if (first) return // 首次打开不打断，初始文案已在可见区
+
+  const announcement =
+    state === 'unavailable'
+      ? t('ui_94cf2dfc')
+      : !status
+        ? ''
+        : status.running
+          ? t('ui_c1ce4901')
+          : (status.errorCount ?? 0) > 0
+            ? t('ui_1d16ed84', status.errorCount)
+            : status.translated
+              ? t('ui_42609aaf', status.translatedCount)
+              : t('ui_0494f3dc')
+  if (announcement) pageStatusAnnouncerEl.textContent = announcement
 }
 
 async function loadPageStatus(): Promise<void> {
   if (currentTabId === null) return
+  const status = await fetchStatus()
+  renderPageStatus(status)
+}
+
+/** 取当前页面状态（失败返回 null）。 */
+async function fetchStatus(): Promise<PageStatus | null> {
+  if (currentTabId === null) return null
   const response = await send<PageStatus>({
     type: 'status:query',
     payload: { tabId: currentTabId },
   })
-  renderPageStatus(response.ok ? response.data : null)
+  return response.ok ? response.data : null
 }
 
 /**
@@ -174,7 +259,7 @@ async function startTranslation(options: {
   label: string
 }): Promise<void> {
   if (currentTabId === null) {
-    setStatus('无法确定目标标签页', true)
+    setStatus(t('ui_fb132ea5'), true)
     return
   }
   translateBtn.disabled = true
@@ -191,7 +276,17 @@ async function startTranslation(options: {
     },
   })
   translateBtn.disabled = false
-  setStatus(response.ok ? `${options.label}：已开始` : response.error.message, !response.ok)
+  setStatus(response.ok ? t('ui_8729a063', options.label) : response.error.message, !response.ok)
+  await loadPageStatus()
+}
+
+/** 还原页面（显示原文）—— 原版主按钮在已翻译态的等价动作。 */
+async function restoreOriginal(): Promise<void> {
+  const response = await send({
+    type: 'translate:cancel',
+    payload: { tabId: currentTabId ?? undefined },
+  })
+  setStatus(response.ok ? t('ui_1ecb4d10') : response.error.message, !response.ok)
   await loadPageStatus()
 }
 
@@ -204,7 +299,7 @@ async function toggleMode(): Promise<void> {
   })
   if (response.ok) {
     modeSelect.value = next
-    setStatus(next === 'dual' ? '已切换为双语对照' : '已切换为仅译文')
+    setStatus(next === 'dual' ? t('ui_50962e8b') : t('ui_e1f279ff'))
   } else {
     setStatus(response.error.message, true)
   }
@@ -219,12 +314,71 @@ async function cancelTranslation(): Promise<void> {
   setStatus(
     response.ok
       ? response.data.cancelled
-        ? '已取消翻译'
-        : '当前没有在途翻译'
+        ? t('ui_8fbdf7c5')
+        : t('ui_6dc88f3f')
       : response.error.message,
     !response.ok,
   )
   await loadPageStatus()
+}
+
+/** 读取 AI 精翻开关状态（原版 popup 的 `toggle-ai-context`）。 */
+async function loadAiContext(): Promise<void> {
+  const response = await send<{ settings?: { enableAiContext?: boolean } }>({
+    type: 'ai-settings:get',
+    payload: {},
+  })
+  // 防御式读取：后台异常返回（缺 settings 字段）时不能中断初始化 ——
+  // 否则后续的 `loadPageStatus()` 永不执行，页面状态永远停在「正在读取…」。
+  aiContextToggle.checked = response.ok && response.data.settings?.enableAiContext === true
+}
+
+/**
+ * 站点翻译偏好（原版 popup 的「始终翻译本站 / 从不翻译本站」）。
+ *
+ * 原版是一个下拉（始终 / 从不）+ 一个开关，写 URL 规则；
+ * 本项目简化为一个三态下拉（默认 / 始终 / 从不），写独立存储。
+ */
+async function loadSitePreference(): Promise<void> {
+  const response = await send<{ current?: 'always' | 'never' | null }>({
+    type: 'site-preference:get',
+    payload: { hostname: currentHostname() },
+  })
+  siteModeSelect.value = response.ok ? (response.data.current ?? 'default') : 'default'
+}
+
+/** 当前标签页的 hostname（取不到时用空串）。 */
+function currentHostname(): string {
+  const url = currentTabUrl
+  if (!url) return ''
+  try {
+    return new URL(url).hostname
+  } catch {
+    return ''
+  }
+}
+
+/** 写入站点翻译偏好。 */
+async function saveSitePreference(): Promise<void> {
+  const hostname = currentHostname()
+  if (!hostname) {
+    setStatus(t('ui_844adab9'), true)
+    return
+  }
+  const mode = siteModeSelect.value as 'always' | 'never' | 'default'
+  const response = await send({
+    type: 'site-preference:set',
+    payload: { hostname, mode },
+  })
+  if (!response.ok) {
+    setStatus(response.error.message, true)
+    return
+  }
+  setStatus(t('ui_cdfab96f'))
+  // `always` ⇒ 立即翻译当前页（原版：勾选后本页即翻译）
+  if (mode === 'always') {
+    await startTranslation({ area: 'body', label: t('ui_5985a1ee') })
+  }
 }
 
 async function init(): Promise<void> {
@@ -233,26 +387,59 @@ async function init(): Promise<void> {
   // 必须先填充服务列表再回填配置，否则重建 <option> 会丢掉当前值
   await populateServices()
   await loadFromConfig()
+  await loadAiContext()
+  await loadSitePreference()
   await loadPageStatus()
 
-  translateBtn.addEventListener('click', () =>
-    void startTranslation({ area: 'body', label: '翻译整页' }),
+  translateBtn.addEventListener('click', () => {
+    // 主按钮：始终是「翻译此页」（原版 popup 的主按钮在已翻译态变「显示原文」，
+    // 但那会让用户**无法在已翻译页重新翻译**；本项目用独立的「显示原文」按钮，
+    // 两个动作各自明确、不会因状态缓存过期而误触）。
+    void startTranslation({ area: 'body', label: t('ui_5985a1ee') })
+  })
+  toEndBtn.addEventListener(
+    'click',
+    () => void startTranslation({ toPageEnd: true, label: t('ui_6fb3ad2c') }),
   )
-  toEndBtn.addEventListener('click', () =>
-    void startTranslation({ toPageEnd: true, label: '翻译到页尾' }),
-  )
-  mainOnlyBtn.addEventListener('click', () =>
-    void startTranslation({ area: 'main', label: '翻译正文' }),
+  mainOnlyBtn.addEventListener(
+    'click',
+    () => void startTranslation({ area: 'main', label: t('ui_21c2d746') }),
   )
   toggleModeBtn.addEventListener('click', () => void toggleMode())
+  restoreBtn.addEventListener('click', () => void restoreOriginal())
   cancelBtn.addEventListener('click', () => void cancelTranslation())
   el<HTMLButtonElement>('open-options').addEventListener('click', () => {
     void chrome.runtime.openOptionsPage()
+  })
+  // 「翻译服务设置」：直达配置的翻译服务分区（原版 popup 的
+  // `openOptionsPage(false, "#services")` 深链口径）。
+  el<HTMLButtonElement>('open-services').addEventListener('click', () => {
+    void (async () => {
+      const url = `${chrome.runtime.getURL('options.html')}#services`
+      await chrome.tabs.create({ url })
+    })()
+  })
+
+  // AI 精翻开关（原版 popup 的 `toggle-ai-context`；原版是会员功能，
+  // 本项目不设门槛 —— 会员才可用的能力直接可用）。
+  aiContextToggle.addEventListener('change', () => {
+    void (async () => {
+      const response = await send({
+        type: 'ai-settings:set',
+        payload: { patch: { enableAiContext: aiContextToggle.checked } },
+      })
+      if (!response.ok) {
+        aiContextToggle.checked = !aiContextToggle.checked
+        setStatus(response.error.message, true)
+      }
+    })()
   })
 
   for (const select of [targetSelect, sourceSelect, modeSelect, serviceSelect]) {
     select.addEventListener('change', () => void saveSettings())
   }
+  // 站点翻译偏好（原版「始终翻译本站 / 从不翻译本站」）
+  siteModeSelect.addEventListener('change', () => void saveSitePreference())
 
   // popup 打开期间持续刷新状态（关闭即随页面销毁）
   window.setInterval(() => void loadPageStatus(), 2000)

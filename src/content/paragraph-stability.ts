@@ -26,7 +26,7 @@
  * 本项目动态重扫是「全页扫描 + 源文本去重」的简化实现，若把稳定窗口直接
  * 套在全页容器上，稳定不变的段落会在若干次重扫后**被误判为应跳过**，
  * 反而低于原版覆盖度。接线前提是先把动态重扫改成 dirty-root 批处理队列，
- * 该项如实登记为未实现（见 `docs/CODE-PARITY.md` §8），不伪造已修。
+ * 该项如实登记为未实现（见 `docs/process/CODE-PARITY.md` §8），不伪造已修。
  *
  * 保留纯函数与单测，是为了接线时有一份与原版逐字对齐、可独立验证的内核。
  */
@@ -75,17 +75,13 @@ export function recordParagraphLength(
 }
 
 /** 原版 `hQe()`：最近 3 次变化量之和 < 3 ⇒ 段落已稳定。 */
-export function isStableWindow(
-  stats: ParagraphLengthStats,
-  enableStableWindow = true,
-): boolean {
+export function isStableWindow(stats: ParagraphLengthStats, enableStableWindow = true): boolean {
   if (!enableStableWindow) return false
   const history = stats.contentLengthHistory
   if (history.length < STABLE_WINDOW_SAMPLES) return false
   return (
-    history
-      .slice(-STABLE_WINDOW_SAMPLES)
-      .reduce((sum, delta) => sum + delta, 0) < STABLE_WINDOW_DELTA
+    history.slice(-STABLE_WINDOW_SAMPLES).reduce((sum, delta) => sum + delta, 0) <
+    STABLE_WINDOW_DELTA
   )
 }
 
@@ -97,10 +93,7 @@ export function isGrowing(stats: ParagraphLengthStats, now: number): boolean {
   const firstInWindow = times.findIndex((at) => now - at <= GROWTH_WINDOW_MS)
   if (firstInWindow < 0) return false
   const inWindow = values.slice(firstInWindow)
-  return (
-    inWindow.length >= GROWTH_MIN_SAMPLES &&
-    inWindow[inWindow.length - 1] > inWindow[0]
-  )
+  return inWindow.length >= GROWTH_MIN_SAMPLES && inWindow[inWindow.length - 1] > inWindow[0]
 }
 
 /** 原版 `rge()`：`shouldSkip` 受开关控制，`shouldDelay` 不受开关控制。 */

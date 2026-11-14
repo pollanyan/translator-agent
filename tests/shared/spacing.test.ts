@@ -1,7 +1,7 @@
 /**
  * 译文里的中英空格（DESIGN §4.8）。
  *
- * 证据：recovery/wakaru-unpack/content_main/mK_2.js:10204（`Mb`）、
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/mK_2.js:10204（`Mb`）、
  *       mK_2.js:10242（`UNe`）
  */
 
@@ -43,16 +43,10 @@ describe('insertCjkSpacing', () => {
       '<span>中文 </span>Wikipedia',
     )
     // 前一段不是中文结尾、后一段以中文开头 → 空格加在**后一段开头**
-    assert.equal(
-      insertCjkSpacing('<b>Wiki</b>中文', 'zh-CN', true),
-      '<b>Wiki</b> 中文',
-    )
+    assert.equal(insertCjkSpacing('<b>Wiki</b>中文', 'zh-CN', true), '<b>Wiki</b> 中文')
   })
 
   it('富文本：标签内的文本也做段内插空格', () => {
-    assert.equal(
-      insertCjkSpacing('<span>IPA转录</span>', 'zh-CN', true),
-      '<span>IPA 转录</span>',
-    )
+    assert.equal(insertCjkSpacing('<span>IPA转录</span>', 'zh-CN', true), '<span>IPA 转录</span>')
   })
 })

@@ -4,11 +4,12 @@
 # 用法：
 #   tools/reverse/unpack.sh <原插件目录> <输出目录>
 #
-# 产出结构与 recovery-v1.33.3/ 对齐：
+# 产出结构与 v1.33.3 归档基线对齐（已归档到仓库外）：
+#   ~/translator-agent-recovery-archive/originals/recovery-v1.33.3/
 #   <输出目录>/wakaru-unpack/<bundle>/          strict 解包（ESM 模块树）
 #   <输出目录>/wakaru-unpack/<bundle>-entry-auto/  entry 聚合文件的启发式再拆分
 #
-# 依据：docs/SPEC.md §2「重跑一次 v1.34.3 的解包」。
+# 依据：docs/delivery/SPEC.md §2「重跑一次 v1.34.3 的解包」。
 set -euo pipefail
 
 PLUGIN_DIR="${1:?用法: unpack.sh <原插件目录> <输出目录>}"

@@ -51,7 +51,9 @@ try {
   await page.goto(URL_PAGE, { waitUntil: 'domcontentloaded' })
   await new Promise((r) => setTimeout(r, 4000))
   for (let i = 0; i < 6; i += 1) {
-    const before = await page.evaluate(() => document.documentElement.getAttribute('imt-state') ?? '')
+    const before = await page.evaluate(
+      () => document.documentElement.getAttribute('imt-state') ?? '',
+    )
     await page.keyboard.down('Alt')
     await page.keyboard.press('w')
     await page.keyboard.up('Alt')

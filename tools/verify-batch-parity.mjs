@@ -37,8 +37,9 @@ function normalize(text) {
     .normalize('NFKC')
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/[，。？！：；]/g, (c) =>
-      ({ '，': ',', '。': '.', '？': '?', '！': '!', '：': ':', '；': ';' })[c] ?? c,
+    .replace(
+      /[，。？！：；]/g,
+      (c) => ({ '，': ',', '。': '.', '？': '?', '！': '!', '：': ':', '；': ';' })[c] ?? c,
     )
 }
 function squash(text) {
@@ -87,9 +88,9 @@ const ours = batchesOf(args.ours)
 
 function show(label, side) {
   console.log(`\n${label}（${args[label === '原版' ? 'original' : 'ours']}）`)
-  console.log(`  首个真实请求时间差：${
-    side.firstRealAt === null ? 'n/a' : '基准 t=' + side.firstRealAt
-  }`)
+  console.log(
+    `  首个真实请求时间差：${side.firstRealAt === null ? 'n/a' : '基准 t=' + side.firstRealAt}`,
+  )
   side.batches.forEach((batch, i) => {
     console.log(
       `  批${i + 1}: ${String(batch.texts.length).padStart(2)} 段 / ${String(batch.chars).padStart(4)} 字符` +
@@ -104,8 +105,10 @@ show('我方', ours)
 
 const allO = original.batches.flatMap((b) => b.texts.map(squash))
 const allU = ours.batches.flatMap((b) => b.texts.map(squash))
-console.log(`\n段落全集覆盖率：原版 ${allO.length} 段 / 我方 ${allU.length} 段` +
-  ` · Jaccard ${(jaccard(allO, allU) * 100).toFixed(1)}%`)
+console.log(
+  `\n段落全集覆盖率：原版 ${allO.length} 段 / 我方 ${allU.length} 段` +
+    ` · Jaccard ${(jaccard(allO, allU) * 100).toFixed(1)}%`,
+)
 
 const pairs = Math.min(original.batches.length, ours.batches.length)
 console.log(`\n逐批对齐（按批序，仅取证）：`)
@@ -117,7 +120,9 @@ for (let i = 0; i < pairs; i += 1) {
   const score = jaccard(a, b)
   weighted += score * a.length
   total += a.length
-  console.log(`  批${i + 1}: 原 ${a.length} 段 / 我 ${b.length} 段 · Jaccard ${(score * 100).toFixed(1)}%`)
+  console.log(
+    `  批${i + 1}: 原 ${a.length} 段 / 我 ${b.length} 段 · Jaccard ${(score * 100).toFixed(1)}%`,
+  )
 }
 if (original.batches.length !== ours.batches.length) {
   console.log(`  ⚠️ 批次数不同：原版 ${original.batches.length} / 我方 ${ours.batches.length}`)

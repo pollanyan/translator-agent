@@ -63,9 +63,7 @@ describe('ConfigStore · 自定义提供商持久化（SPEC §4.2）', () => {
   it('非法记录返回诊断且不落盘', async () => {
     const { area, data } = makeArea()
     const store = new ConfigStore(area)
-    const result = await store.setCustomProviders([
-      { ...validProvider, apiUrl: 'not-a-url' },
-    ])
+    const result = await store.setCustomProviders([{ ...validProvider, apiUrl: 'not-a-url' }])
     assert.ok(result.diagnostics.length > 0)
     assert.equal(result.diagnostics[0].code, 'custom_provider_invalid')
     assert.equal(data.has(STORAGE_KEYS.customProviders), false)
@@ -73,10 +71,7 @@ describe('ConfigStore · 自定义提供商持久化（SPEC §4.2）', () => {
 
   it('重复 Provider ID 返回诊断且不落盘', async () => {
     const { area, data } = makeArea()
-    const result = await new ConfigStore(area).setCustomProviders([
-      validProvider,
-      validProvider,
-    ])
+    const result = await new ConfigStore(area).setCustomProviders([validProvider, validProvider])
     assert.ok(result.diagnostics.some((d) => d.message.includes('重复')))
     assert.equal(data.has(STORAGE_KEYS.customProviders), false)
   })

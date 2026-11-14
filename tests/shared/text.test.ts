@@ -1,8 +1,8 @@
 /**
  * 文本工具测试。
  *
- * 对照证据：recovery/wakaru-unpack/content_main/EP.js（实体反转义链）
- * 参见 docs/DESIGN.md §4.2。
+ * 对照证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/EP.js（实体反转义链）
+ * 参见 docs/delivery/DESIGN.md §4.2。
  */
 
 import assert from 'node:assert/strict'

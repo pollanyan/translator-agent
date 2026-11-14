@@ -1,8 +1,8 @@
 /**
  * 译文里的「中文 ↔ 拉丁/数字」空格处理。
  *
- * 证据：recovery/wakaru-unpack/content_main/mK_2.js:10204（`Mb`）
- *       recovery/wakaru-unpack/content_main/mK_2.js:10242（`UNe` 切分文本/标签）
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/mK_2.js:10204（`Mb`）
+ *       recovery-v1.34.4-unpack/wakaru-unpack/content_main/mK_2.js:10242（`UNe` 切分文本/标签）
  *
  * 原版在服务层对每句译文做这一步（`mK_2.js:17591`）：
  * ```js

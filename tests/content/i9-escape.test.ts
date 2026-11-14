@@ -50,9 +50,6 @@ describe('I9() 译前转义', () => {
   })
 
   it('已实体化的内容不重复转义', () => {
-    assert.equal(
-      escapePlainTranslation('a &lt; b', { hasRichContent: false }),
-      'a &lt; b',
-    )
+    assert.equal(escapePlainTranslation('a &lt; b', { hasRichContent: false }), 'a &lt; b')
   })
 })

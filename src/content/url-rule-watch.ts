@@ -39,14 +39,8 @@ export function isUrlChanged(previousUrl: string, currentUrl: string): boolean {
 }
 
 /** 规则指纹比较：原版比较 `n.rule.id != r?.id`，本项目比较有序 id 序列。 */
-export function sameRuleIds(
-  previous: readonly string[],
-  current: readonly string[],
-): boolean {
-  return (
-    previous.length === current.length &&
-    previous.every((id, index) => id === current[index])
-  )
+export function sameRuleIds(previous: readonly string[], current: readonly string[]): boolean {
+  return previous.length === current.length && previous.every((id, index) => id === current[index])
 }
 
 export type UrlChangeAction =

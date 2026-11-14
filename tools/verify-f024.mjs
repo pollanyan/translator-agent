@@ -19,7 +19,8 @@ import { dirname, resolve } from 'node:path'
 
 const DIST = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'dist')
 const args = Object.fromEntries(
-  process.argv.slice(2)
+  process.argv
+    .slice(2)
     .map((a) => a.replace(/^--/, '').split('='))
     .filter(([k, v]) => k && v),
 )
@@ -44,10 +45,13 @@ const browser = await puppeteer.launch({
 
 try {
   await new Promise((r) => setTimeout(r, 3500))
-  const swTargets = browser.targets().filter(
-    (t) => t.type() === 'service_worker' && t.url().startsWith('chrome-extension://'),
+  const swTargets = browser
+    .targets()
+    .filter((t) => t.type() === 'service_worker' && t.url().startsWith('chrome-extension://'))
+  console.log(
+    '我们的 SW:',
+    swTargets.map((t) => t.url().slice(0, 90)),
   )
-  console.log('我们的 SW:', swTargets.map((t) => t.url().slice(0, 90)))
   if (!swTargets.length) throw new Error('未找到我们的 service worker')
   const worker = await swTargets[0].worker()
   if (!worker) throw new Error('SW worker 未就绪')
@@ -107,7 +111,8 @@ try {
     for (const w of wrappers) {
       const k = topGroup(w)
       groups[k] = (groups[k] || 0) + 1
-      if (/OPTION/i.test(w.parentElement?.tagName ?? '') || w.querySelector('option')) optionCount += 1
+      if (/OPTION/i.test(w.parentElement?.tagName ?? '') || w.querySelector('option'))
+        optionCount += 1
     }
     // 隐藏组里的 wrapper：祖先链含 DIV:nth-child(1) 且该 div 是 display:none
     const hiddenWrappers = wrappers.filter((w) => {

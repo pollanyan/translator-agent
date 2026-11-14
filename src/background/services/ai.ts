@@ -2,15 +2,23 @@
  * AI 引擎（OpenAI 兼容 / Anthropic Messages / Gemini）。
  *
  * 证据：
- *   - 请求体与端点：recovery/original-default-config.json → `translationServices.ai`
+ *   - 请求体与端点：recovery-v1.34.4-unpack/original-default-config.json → `translationServices.ai`
  *     （`baseUrlApiPath` 默认 "/chat/completions"；claude 为 "/messages"）
  *   - 提示词与占位符：同文件 `ai.systemPrompt` / `ai.multipleSystemPrompt` 等
  *   - 响应解析：src/shared/schema/translate-response.ts
- * 参见 docs/DESIGN.md §4.5。
+ * 参见 docs/delivery/DESIGN.md §4.5。
  */
 
-import { AI_MULTIPLE_PROMPT, AI_MULTIPLE_SYSTEM_PROMPT, AI_PROMPT, AI_SYSTEM_PROMPT } from '../../shared/schema/ai-common-settings.ts'
-import { parseAnthropicResponse, parseOpenAiResponse } from '../../shared/schema/translate-response.ts'
+import {
+  AI_MULTIPLE_PROMPT,
+  AI_MULTIPLE_SYSTEM_PROMPT,
+  AI_PROMPT,
+  AI_SYSTEM_PROMPT,
+} from '../../shared/schema/ai-common-settings.ts'
+import {
+  parseAnthropicResponse,
+  parseOpenAiResponse,
+} from '../../shared/schema/translate-response.ts'
 import { PARAGRAPH_SEPARATOR } from '../../shared/constants.ts'
 import {
   BaseTranslationService,
@@ -138,17 +146,17 @@ export class AiTranslationService extends BaseTranslationService {
   }
 
   /** 提示词占位符插值（委托给纯函数 `interpolatePrompt`）。 */
-  protected interpolate(
-    template: string,
-    vars: Record<string, string | undefined>,
-  ): string {
+  protected interpolate(template: string, vars: Record<string, string | undefined>): string {
     return interpolatePrompt(template, vars)
   }
 
   /** 请求头。 */
   protected buildHeaders(): Record<string, string> {
+    const apiKey = this.aiConfig.apiKey
     return {
       'Content-Type': 'application/json',
+      // OpenAI 兼容协议用 Bearer；密钥为空时不注入（免费网关场景）。
+      ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
       ...(this.aiConfig.headerConfigs ?? {}),
     }
   }
@@ -179,7 +187,6 @@ export class AiTranslationService extends BaseTranslationService {
     } finally {
       timeout.dispose()
     }
-
 
     if (!response.ok) {
       throw new TranslationError('httpError', `AI 服务 HTTP ${response.status}`, {
@@ -217,11 +224,14 @@ export class ClaudeTranslationService extends AiTranslationService {
   }
 
   protected override buildHeaders(): Record<string, string> {
+    const apiKey = this.aiConfig.apiKey
     return {
       'Content-Type': 'application/json',
       // 原版 claude.headerConfigs（DESIGN §4.5.1）
       'anthropic-version': '2023-06-01',
       'anthropic-dangerous-direct-browser-access': 'true',
+      // Anthropic Messages 协议用 x-api-key 而非 Authorization。
+      ...(apiKey ? { 'x-api-key': apiKey } : {}),
       ...(this.aiConfig.headerConfigs ?? {}),
     }
   }

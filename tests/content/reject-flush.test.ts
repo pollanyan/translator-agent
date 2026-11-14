@@ -18,7 +18,19 @@ const OPTIONS = {
   paragraphMinTextCount: 2,
   paragraphMinWordCount: 1,
   inlineTags: ['A', 'B', 'SPAN', 'IMG', 'CODE', 'SUP', 'SUB'],
-  allBlockTags: ['BODY', 'P', 'DIV', 'LI', 'UL', 'OL', 'TABLE', 'SECTION', 'NAV', 'HEADER', 'FOOTER'],
+  allBlockTags: [
+    'BODY',
+    'P',
+    'DIV',
+    'LI',
+    'UL',
+    'OL',
+    'TABLE',
+    'SECTION',
+    'NAV',
+    'HEADER',
+    'FOOTER',
+  ],
   excludeSelectors: ['.notranslate', '[data-skip]'],
 }
 
@@ -48,7 +60,9 @@ describe('Tce() 排除块切段', () => {
   })
 
   it('零回归：没有排除元素的同一容器文本仍合成一段', () => {
-    const rows = scan('<div>First half of an ordinary sentence in one container. Second half continues here.</div>')
+    const rows = scan(
+      '<div>First half of an ordinary sentence in one container. Second half continues here.</div>',
+    )
     assert.equal(rows.length, 1)
   })
 

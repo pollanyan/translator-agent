@@ -20,7 +20,8 @@ import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const original = process.env.ORIGINAL_PLUGIN_DIR || join(homedir(), 'translator-agent-original-plugin')
+const original =
+  process.env.ORIGINAL_PLUGIN_DIR || join(homedir(), 'translator-agent-original-plugin')
 const outRoot = join(root, 'public', '_locales')
 
 const ORIGINAL_LOCALE_DIR = join(original, '_locales')
@@ -57,6 +58,9 @@ const KEY_SOURCES = {
   menuToggleMode: ['extension', 'toggleOnlyTransation'],
   menuOpenOptions: ['extension', 'openOptionsPage'],
   menuCancelTranslate: ['ui', 'cancel'],
+  // 2026-11-13：右键菜单改为原版口径的**单条动态翻转**菜单，
+  // 「已翻译」态的标题用这个键（原版 popup 用 `show-original`）。
+  menuShowOriginal: ['ui', 'showOriginal'],
 }
 
 const localeDirs = (await readdir(ORIGINAL_LOCALE_DIR, { withFileTypes: true }))
@@ -79,17 +83,16 @@ const englishMessages = JSON.parse(
 
 let totalKeys = 0
 for (const dir of localeDirs) {
-  const messages = JSON.parse(await readFile(join(ORIGINAL_LOCALE_DIR, dir, 'messages.json'), 'utf8'))
+  const messages = JSON.parse(
+    await readFile(join(ORIGINAL_LOCALE_DIR, dir, 'messages.json'), 'utf8'),
+  )
   const isZh = dir.startsWith('zh')
   const brand = isZh ? BRAND.zh : BRAND.other
   const out = {}
   for (const [name, text] of Object.entries(brand)) out[name] = { message: text }
   for (const [name, [source, key]] of Object.entries(KEY_SOURCES)) {
     const text =
-      pick(dir, source, key, messages) ||
-      englishMessages[key]?.message ||
-      uiDict.en?.[key] ||
-      name
+      pick(dir, source, key, messages) || englishMessages[key]?.message || uiDict.en?.[key] || name
     out[name] = { message: String(text) }
   }
   await mkdir(join(outRoot, dir), { recursive: true })
@@ -97,5 +100,7 @@ for (const dir of localeDirs) {
   totalKeys += Object.keys(out).length
 }
 
-console.log(`[generate-locales] ${localeDirs.length} 个语言目录 × ${Object.keys(KEY_SOURCES).length + 3} 键 = ${totalKeys} 条 → public/_locales/`)
+console.log(
+  `[generate-locales] ${localeDirs.length} 个语言目录 × ${Object.keys(KEY_SOURCES).length + 3} 键 = ${totalKeys} 条 → public/_locales/`,
+)
 console.log(`[generate-locales] 语言: ${localeDirs.join(', ')}`)

@@ -1,14 +1,19 @@
 /**
  * Google Gemini 翻译服务。
  *
- * 证据：recovery/original-default-config.json → `translationServices.gemini`
+ * 证据：recovery-v1.34.4-unpack/original-default-config.json → `translationServices.gemini`
  * - `extends: "ai"`（继承 AI 基类的提示词与批次逻辑）
  * - `maxTextGroupLengthPerRequest: 4`、`maxTextLengthPerRequest: 3000`
  * - `limit: 0.2`、`interval: 1050`（小数限流）
- * 参见 docs/DESIGN.md §4.1、§4.5。
+ * 参见 docs/delivery/DESIGN.md §4.1、§4.5。
  */
 
-import { AI_MULTIPLE_PROMPT, AI_MULTIPLE_SYSTEM_PROMPT, AI_PROMPT, AI_SYSTEM_PROMPT } from '../../shared/schema/ai-common-settings.ts'
+import {
+  AI_MULTIPLE_PROMPT,
+  AI_MULTIPLE_SYSTEM_PROMPT,
+  AI_PROMPT,
+  AI_SYSTEM_PROMPT,
+} from '../../shared/schema/ai-common-settings.ts'
 import { PARAGRAPH_SEPARATOR } from '../../shared/constants.ts'
 import {
   BaseTranslationService,
@@ -39,6 +44,15 @@ export class GeminiTranslationService extends BaseTranslationService {
   /** 端点（含模型名与 :generateContent）。 */
   getEndpoint(): string {
     return `${this.apiUrl}/${this.getModel()}:generateContent`
+  }
+
+  /** 请求头（Gemini 用 x-goog-api-key 头，或 ?key= 查询参数；此处用头）。 */
+  protected buildHeaders(): Record<string, string> {
+    return {
+      'Content-Type': 'application/json',
+      ...(this.serviceConfig.apiKey ? { 'x-goog-api-key': this.serviceConfig.apiKey } : {}),
+      ...(this.serviceConfig.headerConfigs ?? {}),
+    }
   }
 
   async translateList(request: TranslateRequest): Promise<TranslateResult> {
@@ -76,10 +90,7 @@ export class GeminiTranslationService extends BaseTranslationService {
     try {
       response = await fetch(this.getEndpoint(), {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(this.serviceConfig.headerConfigs ?? {}),
-        },
+        headers: this.buildHeaders(),
         body: JSON.stringify(body),
         signal: timeout.signal,
       })
@@ -94,7 +105,6 @@ export class GeminiTranslationService extends BaseTranslationService {
       timeout.dispose()
     }
 
-
     if (!response.ok) {
       throw new TranslationError('httpError', `gemini HTTP ${response.status}`, {
         retryable: response.status >= 500 || response.status === 429,
@@ -105,11 +115,10 @@ export class GeminiTranslationService extends BaseTranslationService {
     const payload = (await response.json()) as {
       candidates?: { content?: { parts?: { text?: string }[] } }[]
     }
-    const content =
-      payload.candidates?.[0]?.content?.parts
-        ?.map((p) => p.text ?? '')
-        .join('')
-        .trim()
+    const content = payload.candidates?.[0]?.content?.parts
+      ?.map((p) => p.text ?? '')
+      .join('')
+      .trim()
 
     if (!content) {
       throw new TranslationError('parseResponseError', 'gemini 响应解析失败')

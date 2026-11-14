@@ -71,11 +71,15 @@ async function main() {
 
   const total = metrics.ourTotal || 1
   const pct = (n) => ((n / total) * 100).toFixed(1) + '%'
-  console.log(`原版 ${metrics.theirTotal} 段 / 我方 ${metrics.ourTotal} 段 / 配对 ${metrics.matched}`)
+  console.log(
+    `原版 ${metrics.theirTotal} 段 / 我方 ${metrics.ourTotal} 段 / 配对 ${metrics.matched}`,
+  )
   console.log(`采集时间：原版 ${original.capturedAt} · 我方 ${ours.capturedAt}`)
   console.log('')
   console.log(`多译总数：${metrics.extra.length} (${pct(metrics.extra.length)})`)
-  console.log(`  ├ 页面 DOM 不对称（对方页面没有该块）：${asymmetry.length} (${pct(asymmetry.length)})`)
+  console.log(
+    `  ├ 页面 DOM 不对称（对方页面没有该块）：${asymmetry.length} (${pct(asymmetry.length)})`,
+  )
   console.log(`  └ 两侧都有的块但我方多译：${real.length} (${pct(real.length)})`)
   if (metrics.extra.length) {
     console.log(

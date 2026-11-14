@@ -1,7 +1,7 @@
 /**
  * 批次切分与分组（DESIGN §2.7）。
  *
- * 证据：recovery/wakaru-unpack/content_main/mK_2.js:9660（`Y$`）
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/mK_2.js:9660（`Y$`）
  * 抓包实测：tests/comparison/results/network/original-google.json
  */
 
@@ -56,11 +56,7 @@ describe('splitByLimits', () => {
 
 describe('splitItemsByLimits', () => {
   it('按条目自己的长度切分，顺序不变', () => {
-    const items = [
-      { text: 'a'.repeat(6) },
-      { text: 'b'.repeat(6) },
-      { text: 'c'.repeat(2) },
-    ]
+    const items = [{ text: 'a'.repeat(6) }, { text: 'b'.repeat(6) }, { text: 'c'.repeat(2) }]
     const batches = splitItemsByLimits(items, (item) => item.text.length, {
       maxTextLength: 10,
       maxTextGroupLength: 50,
@@ -93,6 +89,9 @@ describe('groupByKey', () => {
   })
 
   it('空输入返回空数组', () => {
-    assert.deepEqual(groupByKey([], () => 'en'), [])
+    assert.deepEqual(
+      groupByKey([], () => 'en'),
+      [],
+    )
   })
 })

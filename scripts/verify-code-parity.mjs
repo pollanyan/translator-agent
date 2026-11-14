@@ -13,7 +13,7 @@
  *   C. `export function` 定义了但在其它源码文件零调用 → 实现了没接线
  *   D. 站点规则 CONSUMED_RULE_FIELDS 与实际字段读取点的交集统计
  *
- * 输出：终端摘要 + docs/PARITY-WIRING-REPORT.md（纯诊断，不因候选多而判失败；
+ * 输出：终端摘要 + docs/process/reports/PARITY-WIRING-REPORT.md（纯诊断，不因候选多而判失败；
  *       但 C 类里属于白名单的关键函数会判失败）。
  *
  * 用法：node scripts/verify-code-parity.mjs [--strict]
@@ -110,11 +110,26 @@ const EXCLUSION_GROUPS = [
   },
   {
     basis: 'SPEC §3.2 输入框翻译',
-    words: ['inputTranslation', 'inputConfig', 'enableInput', 'enableInputDeepActive', 'inputLanguageCodeAlias'],
+    words: [
+      'inputTranslation',
+      'inputConfig',
+      'enableInput',
+      'enableInputDeepActive',
+      'inputLanguageCodeAlias',
+    ],
   },
   {
     basis: 'SPEC §3.2 悬浮球 / 价格教程 / 反馈客服 / 会员登录',
-    words: ['floatBall', 'floatBallTooltipRule', 'donate', 'reward', 'login', 'account', 'user_behaviour', 'identity'],
+    words: [
+      'floatBall',
+      'floatBallTooltipRule',
+      'donate',
+      'reward',
+      'login',
+      'account',
+      'user_behaviour',
+      'identity',
+    ],
   },
   {
     basis: 'SPEC §3.2 输入框翻译（含划词 selectionTranslation）/ 分享卡片',
@@ -135,26 +150,50 @@ const EXCLUSION_GROUPS = [
   {
     basis: '已在 scripts/verify-config-parity.mjs FIELD_WAIVERS / 前缀豁免逐条登记',
     words: [
-      'performanceUrlPatternGroups', 'sourceLanguageUrlPattern', 'translationModeUrlPattern',
-      'translationLanguagePattern', 'translationParagraphLanguagePattern', 'useOnlineOptions',
-      'sourceText', 'localConfig', 'rawUserConfig', 'attachRule', 'pageType',
-      'allowInnerInvoke', 'serviceType', 'frameId', 'loadingContainerSelector',
-      'appendSelector', 'preTranslateLimiter', 'clearMark', 'batchPattern',
-      'enableBatchPatternDetection', 'immediateTranslationPattern', 'movedFromGlossaryId',
+      'performanceUrlPatternGroups',
+      'sourceLanguageUrlPattern',
+      'translationModeUrlPattern',
+      'translationLanguagePattern',
+      'translationParagraphLanguagePattern',
+      'useOnlineOptions',
+      'sourceText',
+      'localConfig',
+      'rawUserConfig',
+      'attachRule',
+      'pageType',
+      'allowInnerInvoke',
+      'serviceType',
+      'frameId',
+      'loadingContainerSelector',
+      'appendSelector',
+      'preTranslateLimiter',
+      'clearMark',
+      'batchPattern',
+      'enableBatchPatternDetection',
+      'immediateTranslationPattern',
+      'movedFromGlossaryId',
     ],
   },
   {
     basis: 'bundle 内部对象属性 / 库函数（正则 n.xxx 误提取，非配置字段）',
     words: [
-      'charAt', 'onError', '_length', 'isIcann', 'isPrivate', 'publicSuffix',
-      'transportGeneration', 'humanPreferred', 'enableHookDownload',
+      'charAt',
+      'onError',
+      '_length',
+      'isIcann',
+      'isPrivate',
+      'publicSuffix',
+      'transportGeneration',
+      'humanPreferred',
+      'enableHookDownload',
     ],
   },
 ]
 /** 每个排除词都必须有依据，防止今后无声缩小分母。 */
 const exclusionWords = EXCLUSION_GROUPS.flatMap((g) => g.words)
 const duplicated = exclusionWords.filter((w, i) => exclusionWords.indexOf(w) !== i)
-if (duplicated.length) throw new Error(`[verify:parity] 白名单词重复登记依据: ${duplicated.join(', ')}`)
+if (duplicated.length)
+  throw new Error(`[verify:parity] 白名单词重复登记依据: ${duplicated.join(', ')}`)
 if (EXCLUSION_GROUPS.some((g) => !g.basis || !g.words.length)) {
   throw new Error('[verify:parity] 白名单存在无依据的空分组')
 }
@@ -172,12 +211,15 @@ const EQUIVALENT_IMPLEMENTATIONS = {
 const PENDING_REVIEW = []
 
 const missingFields = [...fieldReads.entries()]
-  .filter(([k, n]) => n >= 3 && k.length > 3 && !EXCLUDED.test(k) && countIdentifier(allSrc, k) === 0)
+  .filter(
+    ([k, n]) => n >= 3 && k.length > 3 && !EXCLUDED.test(k) && countIdentifier(allSrc, k) === 0,
+  )
   .sort((a, b) => b[1] - a[1])
 
 /** 定量回答「白名单遮住了多少字段」（不判失败，纯诊断）。 */
-const unfilteredCandidates = [...fieldReads.entries()]
-  .filter(([k, n]) => n >= 3 && k.length > 3 && countIdentifier(allSrc, k) === 0)
+const unfilteredCandidates = [...fieldReads.entries()].filter(
+  ([k, n]) => n >= 3 && k.length > 3 && countIdentifier(allSrc, k) === 0,
+)
 const maskedCount = unfilteredCandidates.length - missingFields.length
 
 // —— B. schema 声明但源码零消费 ——
@@ -188,9 +230,7 @@ const nonSchemaSrc = [...sources.entries()]
   .filter(([f]) => f !== schemaPath && f !== siteRulesPath)
   .map(([, text]) => text)
   .join('\n')
-const deadConfig = [...declared]
-  .filter((k) => countIdentifier(nonSchemaSrc, k) === 0)
-  .sort()
+const deadConfig = [...declared].filter((k) => countIdentifier(nonSchemaSrc, k) === 0).sort()
 
 // —— C. 导出函数零调用（排除自身定义与测试文件） ——
 const exported = new Map()
@@ -220,9 +260,7 @@ unwired.sort((a, b) => a.name.localeCompare(b.name))
 testOnly.sort((a, b) => a.name.localeCompare(b.name))
 
 // —— D. CONSUMED_RULE_FIELDS 覆盖 ——
-const consumed = new Set(
-  [...siteRulesText.matchAll(/^\s*'([^']+)',/gm)].map((m) => m[1]),
-)
+const consumed = new Set([...siteRulesText.matchAll(/^\s*'([^']+)',/gm)].map((m) => m[1]))
 
 const lines = [
   '# 代码保真度接线报告',
@@ -244,20 +282,30 @@ const lines = [
   '',
   `声明 ${declared.size} 个字段，零消费 **${deadConfig.length}** 个。`,
   '',
-  ...(deadConfig.length ? ['| 字段 |', '|---|', ...deadConfig.map((k) => `| \`${k}\` |`)] : ['（无）']),
+  ...(deadConfig.length
+    ? ['| 字段 |', '|---|', ...deadConfig.map((k) => `| \`${k}\` |`)]
+    : ['（无）']),
   '',
   '## C. 导出函数定义了但其它源码零调用（实现了没接线）',
   '',
   `导出函数 ${exported.size} 个；生产零调用 **${unwired.length}** 个，仅测试引用 **${testOnly.length}** 个。`,
   '',
   ...(unwired.length
-    ? ['| 函数 | 定义文件 |', '|---|---|', ...unwired.map((x) => `| \`${x.name}\` | \`${x.defFile}\` |`)]
+    ? [
+        '| 函数 | 定义文件 |',
+        '|---|---|',
+        ...unwired.map((x) => `| \`${x.name}\` | \`${x.defFile}\` |`),
+      ]
     : ['（无）']),
   '',
   '### 仅测试引用（不算生产接线，但也不算完全死代码）',
   '',
   ...(testOnly.length
-    ? ['| 函数 | 定义文件 | 测试引用数 |', '|---|---|---|', ...testOnly.map((x) => `| \`${x.name}\` | \`${x.defFile}\` | ${x.testUses} |`)]
+    ? [
+        '| 函数 | 定义文件 | 测试引用数 |',
+        '|---|---|---|',
+        ...testOnly.map((x) => `| \`${x.name}\` | \`${x.defFile}\` | ${x.testUses} |`),
+      ]
     : ['（无）']),
   '',
   '## D. CONSUMED_RULE_FIELDS',
@@ -288,17 +336,35 @@ const lines = [
   '',
   '### 待逐条定案（不得直接判为「原版无此行为」）',
   '',
-  ...(PENDING_REVIEW.length ? PENDING_REVIEW.map((k) => `- \`${k}\``) : ['（第三十八轮已全部定案为 SPEC §3.2 排除，见 CHANGELOG §19：', '`selectionTranslation`/`shareCardRule`/`floatBallTooltipRule`/`quickButtonRule`（字幕子字段）/`touchShortcutsToggleTranslatePage`）']),
+  ...(PENDING_REVIEW.length
+    ? PENDING_REVIEW.map((k) => `- \`${k}\``)
+    : [
+        '（第三十八轮已全部定案为 SPEC §3.2 排除，见 CHANGELOG §19：',
+        '`selectionTranslation`/`shareCardRule`/`floatBallTooltipRule`/`quickButtonRule`（字幕子字段）/`touchShortcutsToggleTranslatePage`）',
+      ]),
   '',
 ]
-await mkdir(join(root, 'docs'), { recursive: true })
-await writeFile(join(root, 'docs', 'PARITY-WIRING-REPORT.md'), lines.join('\n') + '\n', 'utf8')
+const reportDir = join(root, 'docs', 'process', 'reports')
+await mkdir(reportDir, { recursive: true })
+await writeFile(join(reportDir, 'PARITY-WIRING-REPORT.md'), lines.join('\n') + '\n', 'utf8')
 
 console.log(`[verify:parity] A 原版读取但本项目零出现: ${missingFields.length} 个候选`)
-console.log(`[verify:parity] B schema 声明但零消费: ${deadConfig.length} 个 ${deadConfig.length ? '→ ' + deadConfig.slice(0, 10).join(', ') : ''}`)
-console.log(`[verify:parity] C 生产零调用: ${unwired.length} 个 ${unwired.length ? '→ ' + unwired.slice(0, 10).map((x) => x.name).join(', ') : ''} | 仅测试引用 ${testOnly.length} 个`)
+console.log(
+  `[verify:parity] B schema 声明但零消费: ${deadConfig.length} 个 ${deadConfig.length ? '→ ' + deadConfig.slice(0, 10).join(', ') : ''}`,
+)
+console.log(
+  `[verify:parity] C 生产零调用: ${unwired.length} 个 ${
+    unwired.length
+      ? '→ ' +
+        unwired
+          .slice(0, 10)
+          .map((x) => x.name)
+          .join(', ')
+      : ''
+  } | 仅测试引用 ${testOnly.length} 个`,
+)
 console.log(`[verify:parity] D CONSUMED_RULE_FIELDS: ${consumed.size} 个`)
-console.log('[verify:parity] 报告 → docs/PARITY-WIRING-REPORT.md')
+console.log('[verify:parity] 报告 → docs/process/reports/PARITY-WIRING-REPORT.md')
 
 if (strict && unwired.length) {
   console.error(`[verify:parity] ❌ strict 模式：${unwired.length} 个导出函数未接线`)

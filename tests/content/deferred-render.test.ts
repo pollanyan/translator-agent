@@ -44,10 +44,12 @@ class FakeObserver {
   }
 }
 
-function fixture(options: {
-  displayOf?: (element: Element) => string
-  hasClientRects?: (element: Element) => boolean
-} = {}) {
+function fixture(
+  options: {
+    displayOf?: (element: Element) => string
+    hasClientRects?: (element: Element) => boolean
+  } = {},
+) {
   const dom = new JSDOM('<!doctype html><body><div id="root"><p id="p">Hello</p></div></body>')
   const document = dom.window.document
   const root = document.getElementById('root')!
@@ -166,7 +168,7 @@ describe('deferred-render：W9 隐藏与进视口恢复', () => {
   })
 
   it('revealAll（qde）恢复全部；dispose（Wde）额外 disconnect 并清空', () => {
-    const { controller, paragraph, wrapper, observers, root } = fixture()
+    const { controller, paragraph, wrapper, observers } = fixture()
     const first = wrapper()
     const second = wrapper()
     controller.register(paragraph, first, config)
@@ -188,7 +190,10 @@ describe('deferred-render：W9 隐藏与进视口恢复', () => {
     const first = wrapper()
     controller.register(paragraph, first, config)
     const second = wrapper()
-    controller.register(paragraph, second, { ...config, deferredRenderRootMargin: '50% 0px 0px 0px' })
+    controller.register(paragraph, second, {
+      ...config,
+      deferredRenderRootMargin: '50% 0px 0px 0px',
+    })
 
     assert.equal(observers.length, 2)
     assert.equal(observers[0].disconnects, 1)
@@ -223,9 +228,18 @@ describe('deferred-render：x9 / DWe 的观察目标选择', () => {
       [outer, 'flex'],
     ])
     const displayOf = (element: Element): string => displays.get(element) ?? 'block'
-    assert.equal(resolveObservationRoot(outer, displayOf, () => true), outer)
-    assert.equal(resolveObservationRoot(leaf, displayOf, () => true), outer)
-    assert.equal(resolveObservationRoot(leaf, displayOf, () => false), null)
+    assert.equal(
+      resolveObservationRoot(outer, displayOf, () => true),
+      outer,
+    )
+    assert.equal(
+      resolveObservationRoot(leaf, displayOf, () => true),
+      outer,
+    )
+    assert.equal(
+      resolveObservationRoot(leaf, displayOf, () => false),
+      null,
+    )
   })
 
   it('DWe 优先 commonAncestorContainer，未连接时回退 rootNodes 的 parentElement', () => {
@@ -263,10 +277,9 @@ describe('deferred-render：x9 / DWe 的观察目标选择', () => {
     assert.equal(mapped.commonAncestorContainer, root)
     assert.deepEqual(mapped.rootNodes, [text])
     assert.equal(mapped.id, 42)
-    assert.deepEqual(
-      paragraphForDeferredRender({ container: root, nodes: [], id: 1 }).rootNodes,
-      [root],
-    )
+    assert.deepEqual(paragraphForDeferredRender({ container: root, nodes: [], id: 1 }).rootNodes, [
+      root,
+    ])
   })
 
   it('gO：没有备份属性时返回 false', () => {

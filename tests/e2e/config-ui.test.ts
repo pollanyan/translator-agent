@@ -116,10 +116,9 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     await page.click('#c-submit')
 
     // 等待列表出现（创建成功）
-    await page.waitForFunction(
-      () => document.querySelectorAll('#c-rows tr').length === 1,
-      { timeout: 10_000 },
-    )
+    await page.waitForFunction(() => document.querySelectorAll('#c-rows tr').length === 1, {
+      timeout: 10_000,
+    })
     const errorText = await page.$eval('#c-error', (el) => el.textContent ?? '')
     assert.equal(errorText.trim(), '', `不应报错：${errorText}`)
     const createdId = await page.$eval('#c-rows tr td', (el) => el.textContent ?? '')
@@ -127,10 +126,9 @@ describeE2E('配置界面 E2E（options / popup）', () => {
 
     // **关键**：刷新页面，验证配置确实落盘（旧实现只存内存）
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await page.waitForFunction(
-      () => document.querySelectorAll('#c-rows tr').length === 1,
-      { timeout: 10_000 },
-    )
+    await page.waitForFunction(() => document.querySelectorAll('#c-rows tr').length === 1, {
+      timeout: 10_000,
+    })
     const reloadedId = await page.$eval('#c-rows tr td', (el) => el.textContent ?? '')
     assert.equal(reloadedId, 'acme-gateway', '刷新后自定义提供商应仍在')
     await page.close()
@@ -144,22 +142,26 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     // 编辑
     await page.click('#c-rows tr button:not(.danger)')
     await page.waitForFunction(
-      () => (document.getElementById('c-submit') as HTMLButtonElement | null)?.textContent === '保存修改',
+      () =>
+        (document.getElementById('c-submit') as HTMLButtonElement | null)?.textContent ===
+        '保存修改',
       { timeout: 5_000 },
     )
     await page.$eval('#c-name', (el) => ((el as HTMLInputElement).value = 'Acme V2'))
     await page.click('#c-submit')
     await page.waitForFunction(
-      () => (document.getElementById('c-status') as HTMLElement | null)?.textContent?.includes('已保存'),
+      () =>
+        (document.getElementById('c-status') as HTMLElement | null)?.textContent?.includes(
+          '已保存',
+        ),
       { timeout: 10_000 },
     )
 
     // 删除
     await page.click('#c-rows tr button.danger')
-    await page.waitForFunction(
-      () => document.querySelectorAll('#c-rows tr').length === 0,
-      { timeout: 10_000 },
-    )
+    await page.waitForFunction(() => document.querySelectorAll('#c-rows tr').length === 0, {
+      timeout: 10_000,
+    })
     await page.close()
   })
 
@@ -176,7 +178,8 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     await page.reload({ waitUntil: 'domcontentloaded' })
     await page.waitForFunction(
       () =>
-        ((document.getElementById('a-system') as HTMLTextAreaElement | null)?.value.length ?? 0) > 0,
+        ((document.getElementById('a-system') as HTMLTextAreaElement | null)?.value.length ?? 0) >
+        0,
       { timeout: 10_000 },
     )
     const rate = await page.$eval('#a-rate', (el) => (el as HTMLInputElement).value)
@@ -231,13 +234,21 @@ describeE2E('配置界面 E2E（options / popup）', () => {
 
   it('popup 具备 5 个动作按钮与页面状态', async () => {
     const page = await openExtensionPage('popup.html', '#translate')
-    for (const id of ['#translate', '#to-end', '#main-only', '#toggle-mode', '#cancel', '#open-options']) {
-      assert.equal(await page.$(id) !== null, true, `应存在按钮 ${id}`)
+    for (const id of [
+      '#translate',
+      '#to-end',
+      '#main-only',
+      '#toggle-mode',
+      '#cancel',
+      '#open-options',
+    ]) {
+      assert.equal((await page.$(id)) !== null, true, `应存在按钮 ${id}`)
     }
     const sourceOptions = await page.$$eval('#source-lang option', (els) => els.length)
     assert.ok(sourceOptions >= 10, '源语言下拉应完整')
     await page.waitForFunction(
-      () => (document.getElementById('page-status') as HTMLElement | null)?.textContent?.includes('段'),
+      () =>
+        (document.getElementById('page-status') as HTMLElement | null)?.textContent?.includes('段'),
       { timeout: 10_000 },
     )
     const status = await page.$eval('#page-status', (el) => el.textContent ?? '')

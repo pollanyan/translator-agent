@@ -1,7 +1,7 @@
 /**
  * 富文本占位符机制。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js
  *   - `Rce()`  (18046)：占位符的**文本形态**（发给引擎的 token）
  *   - `Ore()`  (mK_2.js:18583)：按「块」拼段落的 HTML
  *   - `Bre()`  (mK_2.js:18649)：把「保留原文」的元素换成 token
@@ -12,7 +12,7 @@
  *   - `Hre()`  (mK_2.js:18809)：按 `richIdName` 属性还原（`<b data-dl-uid="0">` 形态）
  *   - `t1()`   (17891)：段落文本的**变量化**（命中 `stayOriginalSelectors` 的元素
  *     变成变量，文本里用 token 占位）
- * 参见 docs/DESIGN.md §4.4、§4.4.2、§12.10。
+ * 参见 docs/delivery/DESIGN.md §4.4、§4.4.2、§12.10。
  *
  * 两条通路：
  * - **文本形态**：整段纯文本 + token 占位（`buildRichText`）；
@@ -113,7 +113,10 @@ export function escapeForEngine(text: string): string {
 
 /** 转义的反向操作（原版 `jre` 尾部）。 */
 export function unescapeFromEngine(text: string): string {
-  return text.replace(/%26%26/gi, '&&').replace(/%3C/gi, '&lt;').replace(/%3E/gi, '&gt;')
+  return text
+    .replace(/%26%26/gi, '&&')
+    .replace(/%3C/gi, '&lt;')
+    .replace(/%3E/gi, '&gt;')
 }
 
 /**
@@ -130,10 +133,7 @@ export function unescapeFromEngine(text: string): string {
  * @param options.parts 段落部件（文本 + 保留原文的行内元素）
  * @param options.delimiters 服务的 `placeholderDelimiters`
  */
-export function buildRichText(options: {
-  parts: ParagraphPart[]
-  delimiters: string[]
-}): RichText {
+export function buildRichText(options: { parts: ParagraphPart[]; delimiters: string[] }): RichText {
   const { parts, delimiters } = options
   const variables: RichVariable[] = []
 
@@ -339,10 +339,7 @@ function vre(node: Node, addTags: readonly string[] = []): string {
   const raw = (node.textContent ?? '').replace(/\n/g, ' ')
   const parent = node.parentElement
   if (parent && innerTextOf(parent).includes(raw)) return raw
-  return (node.textContent ?? '')
-    .replace(/\s+/g, ' ')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
+  return (node.textContent ?? '').replace(/\s+/g, ' ').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
 /**
@@ -487,7 +484,11 @@ function siblingText(node: Node | null): string | null {
  * - `m(p(s)) == m(l)`（去空白后块的 innerText 与组内累计文本相等）→ 发块的 HTML；
  * - 否则 → 发累计的纯文本 `l`。
  */
-function buildBlockHtml(nodes: Node[], container: Element, addTags: readonly string[] = []): string {
+function buildBlockHtml(
+  nodes: Node[],
+  container: Element,
+  addTags: readonly string[] = [],
+): string {
   let html = ''
   let total = ''
   let currentBlock: Node | null = null
@@ -531,7 +532,7 @@ function buildBlockHtml(nodes: Node[], container: Element, addTags: readonly str
 /**
  * HTML 形态：段落发给引擎的 **HTML**（原版 `t1()` 的 `s.html`）。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js:17891（`t1`）、
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:17891（`t1`）、
  *       mK_2.js:18583（`Ore`：按块拼 HTML）、mK_2.js:18649（`Bre`：变量 → token）、
  *       mK_2.js:18663（`Fre`：标签 → `<id>`）、mK_2.js:18683（`Ure`：`<id>` → 标签）
  *
@@ -774,10 +775,7 @@ function restoreById(html: string, tags: RichTag[], idName: string): string {
       if (record.content) {
         // 原版 `Hre()` @1660707：折叠记录去尾闭合标签后**递归**还原；
         // 译文里原有的 `</tag>` 保留在递归结果之后。
-        const inner = record.content.slice(
-          0,
-          record.content.length - `</${record.tag}>`.length,
-        )
+        const inner = record.content.slice(0, record.content.length - `</${record.tag}>`.length)
         return restoreById(inner, tags, idName)
       }
       return record.attributes ? `<${record.tag} ${record.attributes}>` : `<${record.tag}>`
@@ -789,9 +787,7 @@ function restoreById(html: string, tags: RichTag[], idName: string): string {
   // Google 翻译会把 `<a id=0>` 里的 `a` 误译成「一个」、或在 `<` 后插空格，
   // 导致标签匹配不上 ⇒ 变量/链接整体丢失（P1 标题的 `¶` 即此类）。
   // 第二条不带 g：与原版一致，只修第一处。
-  return restored
-    .replace(/<\s*一个\s*id/gi, '<a id')
-    .replace(/<\s+(\/?[a-zA-Z0-9-]+)\s?>/, '<$1>')
+  return restored.replace(/<\s*一个\s*id/gi, '<a id').replace(/<\s+(\/?[a-zA-Z0-9-]+)\s?>/, '<$1>')
 }
 
 /** `<c0>` → `<tag 原来的属性>`（原版 `zre()`）。 */

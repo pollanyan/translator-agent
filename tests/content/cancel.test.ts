@@ -26,7 +26,10 @@ function fixture() {
     pending: new Set([1, 2]),
     inFlight: 2,
     translated: new Set([3, 4, 5]),
-    paragraphs: [{ id: 1, restored: false }, { id: 2, restored: false }],
+    paragraphs: [
+      { id: 1, restored: false },
+      { id: 2, restored: false },
+    ],
     errorCount: 1,
     controller: null,
     originalTitle: 'Original Title',
@@ -71,7 +74,10 @@ describe('resetSessionState', () => {
 
     assert.deepEqual(aborts, ['cancelled'])
     assert.equal(state.controller, null)
-    assert.ok(renders.every((render) => render.restored), '每个 render 都要被还原')
+    assert.ok(
+      renders.every((render) => render.restored),
+      '每个 render 都要被还原',
+    )
     assert.equal(state.renders.size, 0)
     assert.deepEqual(titles, ['Original Title'])
     assert.equal(state.originalTitle, null)

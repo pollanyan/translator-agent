@@ -65,14 +65,16 @@ async function readManifest() {
 /**
  * 生成站点规则数据文件。
  *
- * 证据：recovery/original-default-config.json → `rules`（801 条）
- * 口径：docs/DESIGN.md §5.4 —— 全部迁入，不做筛选；作为 **JSON 数据文件**
+ * 证据：recovery-v1.34.4-unpack/original-default-config.json → `rules`（801 条）
+ * 口径：docs/delivery/DESIGN.md §5.4 —— 全部迁入，不做筛选；作为 **JSON 数据文件**
  * 随扩展打包，不打进 JS 源码字符串（否则 bundle 会大 500KB+）。
  */
 async function writeSiteRules() {
-  const source = join(root, 'recovery', 'original-default-config.json')
+  const source = join(root, 'recovery-v1.34.4-unpack', 'original-default-config.json')
   if (!existsSync(source)) {
-    console.warn('[build] 缺少 recovery/original-default-config.json，跳过站点规则生成')
+    console.warn(
+      '[build] 缺少 recovery-v1.34.4-unpack/original-default-config.json，跳过站点规则生成',
+    )
     return
   }
   const original = JSON.parse(await readFile(source, 'utf8'))

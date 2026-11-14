@@ -66,3 +66,24 @@ export function runIdsFromFileNames(files: readonly string[], pageCombo: string)
 export function staleRunFiles(files: readonly string[], pageCombo: string): string[] {
   return files.filter((file) => parseRunFileName(file)?.pageCombo === pageCombo)
 }
+
+/**
+ * 快照模式「结构可比性」判据（F-034，2026-11-13）：仅译文模式下，
+ * 两侧主文档逐字节相同，翻译只应改文本、不应改内容块集合。
+ *
+ * 原版 Edge 仅译文×Bing 会随机进入 classic-replacement 降级态，把 32 个
+ * 标题元素从 DOM 摘掉（P4 实测可见块 1110 → 1076、标题 37 → 3），
+ * 与可比态放一起比对会凭空产出 4～6 段「多译」。DESIGN §8.1 的
+ * 「两侧 DOM 不变」前提此时不成立 ⇒ 该组数字不可比，必须重采。
+ *
+ * 判据对两侧对称、与五维指标无关（不碰归一化 / 比较器 / 阈值，F-029）：
+ * 可见内容块数必须相等；不等时块数少的一侧即降级态，返回它供重采。
+ * 双语模式（C1/C2）两侧各自插入译文 wrapper、块数天然不等，不调用本函数。
+ */
+export function structurallyDeviantSide(
+  oursVisible: number,
+  theirsVisible: number,
+): 'ours' | 'original' | null {
+  if (oursVisible === theirsVisible) return null
+  return oursVisible < theirsVisible ? 'ours' : 'original'
+}

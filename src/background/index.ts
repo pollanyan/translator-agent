@@ -2,7 +2,7 @@
  * Service Worker 入口。
  *
  * 证据：DESIGN §11 —— 消息协议为单对象 discriminated union（有意差异 D-003）。
- * 参见 docs/DESIGN.md §2、§4.6、§11。
+ * 参见 docs/delivery/DESIGN.md §2、§4.6、§11。
  */
 
 import { fail, messageSchema, ok, type Message, type Response } from '../shared/protocol/index.ts'
@@ -12,17 +12,17 @@ import { getMessage } from '../shared/i18n.ts'
 import { ConfigStore } from './config-store.ts'
 import { applySiteRules, matchSiteRuleIds, matchSiteRules } from './site-rules.ts'
 import {
-  FREE_ENGINE_FALLBACK_CHAIN,
-  FREE_SERVICE_CONFIGS,
   FallbackExhaustedError,
-  isSupportedService,
   translateWithFallback,
   getServiceBatchLimits,
   getServiceRichConfig,
-  getServiceConfig,
+  computeRichConfig,
+  batchLimitsFor,
   applyAiCommonSettings,
   buildTermsPrompt,
+  createService,
 } from './services/registry.ts'
+import { listConfiguredServices, resolveService } from './services/resolver.ts'
 import type { ServiceConfig } from './services/base.ts'
 import { fetchProviderModels } from './provider-models.ts'
 import { aiCommonSettingsSchema } from '../shared/schema/ai-common-settings.ts'
@@ -47,6 +47,38 @@ interface TranslationSession {
 const sessions = new Map<number, TranslationSession>()
 
 /**
+ * 把 AI 上下文追加到系统提示词末尾。
+ *
+ * 原版的 `{{title_prompt}}` / `{{summary_prompt}}` 占位符在提示词正文中间；
+ * 本项目的提示词模板保留占位符但由 `interpolatePrompt()` 清空（无远端模板），
+ * 因此这里把上下文**追加到末尾**，语义等价（模型能看到标题与摘要）。
+ */
+function appendContext(prompt: string | null | undefined, context: string): string {
+  const base = String(prompt ?? '')
+  return base ? `${base}${context}` : context
+}
+
+/**
+ * 收集服务解析上下文（resolver 用）：自定义提供商、凭据与内置目录覆盖。
+ * 2026-11-13：此前自定义提供商只存不用 —— 「配置了 AI 服务却选不到、
+ * 用不了」的直接根因就是翻译链路从来没有消费这些数据。
+ */
+async function collectResolveContext(): Promise<Parameters<typeof resolveService>[1]> {
+  const { settings } = await store.getSettings()
+  const { credentials } = await store.getCredentials()
+  const { providers } = await store.getCustomProviders()
+  const overrides = (settings as Record<string, unknown>).builtinProviderOverrides
+  return {
+    customProviders: providers,
+    credentials,
+    builtinOverrides:
+      overrides && typeof overrides === 'object'
+        ? (overrides as Parameters<typeof resolveService>[1]['builtinOverrides'])
+        : {},
+  }
+}
+
+/**
  * 原版 `background.js` @1110560 `detectLanguage` handler 的 **Service Worker 内**逐字复刻。
  *
  * ```js
@@ -61,7 +93,7 @@ const sessions = new Map<number, TranslationSession>()
  * - 不再用 `chrome.scripting` 注入 MAIN world 的 `LanguageDetector`
  *   （本机无模型恒 `auto`，是第三十五轮逐段 `from` 回归的根因之一）。
  *
- * 证据：`recovery-v1.34.4/trigram/CLD-PROBE.md` §1.3/§1.4。
+ * 证据：`recovery-v1.34.4-functions/trigram/CLD-PROBE.md` §1.3/§1.4。
  */
 const CLD_SOFT_TIMEOUT_MS = 1500
 const CLD_TIMEOUT_FALLBACK: chrome.i18n.LanguageDetectionResult = {
@@ -118,7 +150,10 @@ async function resolveTabId(
 }
 
 /** 处理消息。 */
-async function handleMessage(message: Message, sender: chrome.runtime.MessageSender): Promise<Response> {
+async function handleMessage(
+  message: Message,
+  sender: chrome.runtime.MessageSender,
+): Promise<Response> {
   switch (message.type) {
     case 'translate:page': {
       const tabId = await resolveTabId(message.payload, sender)
@@ -158,7 +193,9 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
           payload: {
             to: target,
             from: source,
-            service: message.payload.service,
+            // 2026-11-13：**本次请求的服务**。popup / 命令没指定时用配置里的
+            // 服务（而不是 undefined），否则内容脚本会退回硬编码的 bing。
+            service: message.payload.service ?? settings.translationService,
             ...(area ? { area } : {}),
             ...(message.payload.toPageEnd ? { toPageEnd: true } : {}),
           },
@@ -216,6 +253,8 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
       if (session) {
         session.status = { ...session.status, ...message.payload }
       }
+      // 右键菜单标题跟随页面翻译状态翻转（原插件单条菜单口径）。
+      updateMenuTitle(tabId)
       return ok(null)
     }
 
@@ -236,21 +275,40 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
       // 站点规则的 `enableRichTranslate` 参与判定（原版 `wc()` 的 `a`，
       // mK_2.js:18904）—— 例：github 规则把它设成 `false` 再用
       // `.add_v.[1.12.1]` 加回 `true`（合并后是数组 `[true]`，真值）。
-      const ruleEnableRichTranslate = (
-        merged.generalRule as unknown as Record<string, unknown>
-      ).enableRichTranslate
-      const rich = getServiceRichConfig(
-        merged.translationService,
-        merged.translationMode,
-        ruleEnableRichTranslate,
-      )
+      const ruleEnableRichTranslate = (merged.generalRule as unknown as Record<string, unknown>)
+        .enableRichTranslate
+      // 2026-11-13：先走动态服务解析（自定义提供商 / 目录提供商），
+      // 解析不到再回退内置服务表 —— 与 translate:with-service 同一条解析路径。
+      const ctx = await collectResolveContext()
+      const resolved = resolveService(merged.translationService, ctx)
+      const rich = resolved
+        ? computeRichConfig(resolved.config, merged.translationMode, ruleEnableRichTranslate)
+        : getServiceRichConfig(
+            merged.translationService,
+            merged.translationMode,
+            ruleEnableRichTranslate,
+          )
       // 批次限额（DESIGN §2.7）：内容脚本按它切批，保证**双方发给引擎的
       // 段落集合一致**（措辞差异指标的直接成因）。
-      const batch = getServiceBatchLimits(merged.translationService)
+      const batch = resolved
+        ? batchLimitsFor(resolved.factory, resolved.config)
+        : getServiceBatchLimits(merged.translationService)
       // 规则指纹：内容脚本在 SPA URL 变化时用它决定要不要重建翻译会话
       // （原版 `rYe()` 比较 `n.rule.id != r?.id`）。
       const ruleIds = await matchSiteRuleIds(url)
-      return ok({ value: merged, diagnostics, rich, batch, ruleIds })
+      // AI 通用设置（`enableAIContext` 等）—— 内容脚本据此决定是否生成
+      // AI 上下文（标题 + 摘要）并注入提示词（原版会员功能，本项目不设门槛）。
+      const { settings: aiCommon } = await store.getAiSettings()
+      return ok({
+        value: merged,
+        diagnostics,
+        rich,
+        batch,
+        ruleIds,
+        aiSettings: {
+          enableAiContext: aiCommon.enableAiContext,
+        },
+      })
     }
 
     case 'config:set': {
@@ -259,17 +317,53 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
     }
 
     case 'services:list': {
-      const services = Object.entries(FREE_SERVICE_CONFIGS)
-        .filter(([id]) => isSupportedService(id))
-        .map(([id, config]) => ({
-          id,
-          defaultVisible: true,
-          requestTimeout: config.requestTimeout ?? null,
-          limit: config.limit ?? null,
-          concurrencyLimit: config.concurrencyLimit ?? null,
-          maxTextGroupLengthPerRequest: config.maxTextGroupLengthPerRequest ?? null,
-        }))
-      return ok({ services })
+      // 2026-11-13：免费引擎 + 已配置的服务（目录提供商 / 内置 AI 服务 / 自定义提供商）。
+      // 此前只返回 FREE_SERVICE_CONFIGS ⇒ 配置好的服务在 popup 永远选不到。
+      const ctx = await collectResolveContext()
+      return ok({ services: listConfiguredServices(ctx) })
+    }
+
+    case 'service:test': {
+      // 用户验收路径：配置完成后立即验证「这个服务真的能翻译」，
+      // 而不是保存后靠猜。用一条最小请求走与整页翻译完全相同的
+      // 解析 → 凭据注入 → 限流 → 响应解析链路。
+      const ctx = await collectResolveContext()
+      const resolved = resolveService(message.payload.serviceId, ctx)
+      if (!resolved) {
+        return fail(
+          'unsupported_service',
+          `服务不可用：${message.payload.serviceId} 未配置或不存在。`,
+        )
+      }
+      const { settings: aiCommon } = await store.getAiSettings()
+      const { settings: userSettings } = await store.getSettings()
+      const termsPrompt = buildTermsPrompt(userSettings)
+      const merged = applyAiCommonSettings(resolved.config, aiCommon)
+      const config =
+        resolved.config.extends === 'ai' && termsPrompt ? { ...merged, termsPrompt } : merged
+      const service = createService(resolved.factory, config)
+      if (!service) {
+        return fail('unsupported_service', `服务协议不支持：${resolved.factory}`)
+      }
+      try {
+        const outcome = await service.translateWithRetry({
+          text: ['Hello, world'],
+          from: 'en',
+          to: 'zh-CN',
+        })
+        const sample = outcome.text[0] ?? ''
+        if (!sample.trim()) {
+          return fail('empty_response', '服务返回了空译文，请检查模型配置。')
+        }
+        return ok({ serviceId: message.payload.serviceId, sample: sample.slice(0, 80) })
+      } catch (error) {
+        const details = (error as { errors?: { message: string }[] }).errors
+        const first = details?.[0]?.message
+        return fail(
+          'service_test_failed',
+          first ?? (error instanceof Error ? error.message : String(error)),
+        )
+      }
     }
 
     case 'credential:set': {
@@ -305,9 +399,7 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
 
     case 'provider:update': {
       const { providers } = await store.getCustomProviders()
-      const index = providers.findIndex(
-        (p) => p.providerId === message.payload.providerId,
-      )
+      const index = providers.findIndex((p) => p.providerId === message.payload.providerId)
       if (index < 0) {
         return fail('not_found', `找不到提供商：${message.payload.providerId}`)
       }
@@ -375,6 +467,23 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
       return ok({ value: settings })
     }
 
+    case 'site-preference:get': {
+      const preferences = await store.getSitePreferences()
+      const hostname = message.payload.hostname
+      return ok({
+        preferences,
+        current: hostname ? (preferences[hostname] ?? null) : null,
+      })
+    }
+
+    case 'site-preference:set': {
+      const preferences = await store.setSitePreference(
+        message.payload.hostname,
+        message.payload.mode,
+      )
+      return ok({ preferences })
+    }
+
     case 'detect:language': {
       // 逐段源语言检测（DESIGN §3.5）。在 **Service Worker 内**逐条跑 CLD，
       // 协议不变：`{ results: [{ text, lang }] }`，`lang` 已过 `wr()` 归一化。
@@ -416,9 +525,22 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
 
     case 'translate:with-service': {
       const { settings } = await store.getSettings()
-      const chain = isSupportedService(message.payload.service)
-        ? [message.payload.service]
-        : FREE_ENGINE_FALLBACK_CHAIN
+      // 2026-11-13：动态服务解析。此前 `isSupportedService()` 不认识
+      // 自定义提供商 / 目录提供商 id ⇒ **静默降级**到免费引擎，
+      // 用户配置的服务永远不生效。现在解析不到就明确报错。
+      const resolveCtx = await collectResolveContext()
+      const resolved = resolveService(message.payload.service, resolveCtx)
+      if (!resolved) {
+        return fail(
+          'unsupported_service',
+          `服务不可用：${message.payload.service} 未配置或不存在，请在设置页配置后再试。`,
+        )
+      }
+      const chain = [resolved.factory]
+      // 2026-11-13：`translateWithFallback` 用 chain 里的 id 作**工厂键**，
+      // 动态服务（自定义提供商 / 目录提供商）的 id ≠ 工厂键 ⇒ 用 factory
+      // 作链内标识，返回的 serviceId 再映射回用户服务 id。
+      const SERVICE_ID_BACK = message.payload.service
       // 服务层 `Mb()`（中英空格后处理）需要「本次请求是否 HTML 形态」。
       // 原版传 `translationInstance.isRichTranslate`，即 `wc()` 按
       // 服务配置 + 站点规则 + 翻译模式算出的值；此前用裸
@@ -426,11 +548,10 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
       // `config:get` 已经用同一套 `applySiteRules` 给 content 算过，
       // 这里保持一致，保证「请求体形态」与「译文后处理」用同一个标志。
       const mergedForRich = await applySiteRules(settings, sender.tab?.url)
-      const ruleEnableRich = (
-        mergedForRich.generalRule as unknown as Record<string, unknown>
-      ).enableRichTranslate
-      const richConfig = getServiceRichConfig(
-        chain[0] ?? mergedForRich.translationService,
+      const ruleEnableRich = (mergedForRich.generalRule as unknown as Record<string, unknown>)
+        .enableRichTranslate
+      const richConfig = computeRichConfig(
+        resolved.config,
         mergedForRich.translationMode,
         ruleEnableRich,
       )
@@ -441,15 +562,37 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
       const { settings: aiCommon } = await store.getAiSettings()
       const { settings: userSettings } = await store.getSettings()
       const termsPrompt = buildTermsPrompt(userSettings)
+      // 2026-11-13：AI 上下文（`enableAIContext`）—— 原版由服务端提示词填充
+      // `{{title_prompt}}` / `{{summary_prompt}}`；本项目用 content 传来的
+      // 页面标题 + 摘要本地等价注入。
+      const context = message.payload.context
+      const contextPrompt =
+        context && aiCommon.enableAiContext
+          ? `${context.titlePrompt ?? ''}${context.summaryPrompt ?? ''}`
+          : ''
+      // 2026-11-13：服务配置来自动态解析（含凭据注入），免费引擎保持原样。
       const serviceConfigs: Record<string, ServiceConfig> = {}
-      for (const id of chain) {
-        const config = getServiceConfig(id)
-        if (!config) continue
-        const merged = applyAiCommonSettings(config, aiCommon)
-        serviceConfigs[id] =
-          config.extends === 'ai' && termsPrompt
-            ? { ...merged, termsPrompt }
-            : merged
+      {
+        const merged = applyAiCommonSettings(resolved.config, aiCommon)
+        serviceConfigs[resolved.factory] =
+          resolved.config.extends === 'ai' && termsPrompt ? { ...merged, termsPrompt } : merged
+      }
+      // AI 上下文注入提示词（仅 AI 服务；`{{title_prompt}}` / `{{summary_prompt}}`）
+      if (contextPrompt) {
+        for (const [key, config] of Object.entries(serviceConfigs)) {
+          if (config.extends !== 'ai') continue
+          serviceConfigs[key] = {
+            ...config,
+            systemPrompt: appendContext(
+              typeof config.systemPrompt === 'string' ? config.systemPrompt : '',
+              contextPrompt,
+            ),
+            multipleSystemPrompt: appendContext(
+              typeof config.multipleSystemPrompt === 'string' ? config.multipleSystemPrompt : '',
+              contextPrompt,
+            ),
+          }
+        }
       }
       // ⚠️ **源语言必须归一**（2026-11-03 修）：
       // 逐段语言检测可能返回 `und`（undetermined）——
@@ -460,7 +603,7 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
       const to = message.payload.to
       // 批次限额（DESIGN §2.7）：内容脚本已按同一限额切批，
       // 这里再切一次是**幂等**兜底（防止调用方送整页）。
-      const limits = getServiceBatchLimits(message.payload.service)
+      const limits = batchLimitsFor(resolved.factory, resolved.config)
       const batches = splitByLimits(message.payload.texts, limits)
 
       const texts: string[] = []
@@ -475,7 +618,9 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
             rich: richConfig?.htmlForm ?? undefined,
           })
           texts.push(...outcome.result.text)
-          serviceIds.push(outcome.serviceId)
+          serviceIds.push(
+            outcome.serviceId === resolved.factory ? SERVICE_ID_BACK : outcome.serviceId,
+          )
         } catch (error) {
           lastError = error
           // ⚠️ **必须记日志**：整批失败时这一批的段落**一个都不会被翻译**
@@ -495,8 +640,9 @@ async function handleMessage(message: Message, sender: chrome.runtime.MessageSen
           )
           // `FallbackExhaustedError` 的摘要里只有 `serviceId(code)`，
           // **真正的 HTTP 状态码在 `errors[].message` 里** ⇒ 一并打出来。
-          const details = (error as { errors?: { serviceId: string; code: string; message: string }[] })
-            .errors
+          const details = (
+            error as { errors?: { serviceId: string; code: string; message: string }[] }
+          ).errors
           if (details?.length) {
             for (const item of details) {
               console.error(
@@ -558,10 +704,7 @@ chrome.commands?.onCommand.addListener((command) => {
     if (command === 'toggleOnlyTransation') {
       const { settings } = await store.getSettings()
       const next = settings.translationMode === 'dual' ? 'translation' : 'dual'
-      await handleMessage(
-        { type: 'toggle:mode', payload: { mode: next, tabId: tab.id } },
-        sender,
-      )
+      await handleMessage({ type: 'toggle:mode', payload: { mode: next, tabId: tab.id } }, sender)
       return
     }
 
@@ -582,9 +725,7 @@ chrome.commands?.onCommand.addListener((command) => {
         payload: {
           tabId: tab.id,
           ...(area ? { area } : {}),
-          ...(command === 'toggleTranslateToThePageEndImmediately'
-            ? { toPageEnd: true }
-            : {}),
+          ...(command === 'toggleTranslateToThePageEndImmediately' ? { toPageEnd: true } : {}),
         },
       },
       sender,
@@ -604,66 +745,55 @@ chrome.commands?.onCommand.addListener((command) => {
  * 这步、又只有 1 个菜单项，是右键菜单偶发不出现 / 能力单薄的根因。
  */
 /**
- * 右键菜单标题按浏览器界面语言本地化（原版同口径，22 语言包见
- * `public/_locales/`）。fallback 为中文，保证缺键/单测环境不出现空白菜单。
+ * 右键菜单（2026-11-13 按用户实测反馈对齐原插件）：
+ *
+ * **原插件只有 1 条菜单，文字在「翻译网页 / 取消翻译」之间动态翻转**；
+ * 此前实现的 6 条 + 2 分隔线属过度设计，已按用户要求裁掉。
+ * 与 popup / 快捷键走**同一条** `handleMessage()`，保证三条入口行为等价。
+ *
+ * ⚠️ MV3 Service Worker 每次唤醒都会重跑顶层代码，直接 create 同一 id 会抛
+ * `Cannot create item with duplicate id` ⇒ 先 removeAll 再重建。
  */
-const MENU_ITEMS: chrome.contextMenus.CreateProperties[] = [
-  { id: 'translate-page', title: getMessage('menuTranslatePage', '翻译此页'), contexts: ['page'] },
-  { id: 'translate-main', title: getMessage('menuTranslateMain', '翻译正文'), contexts: ['page'] },
-  { id: 'translate-to-end', title: getMessage('menuTranslateToEnd', '翻译到页尾'), contexts: ['page'] },
-  { id: 'menu-sep-1', type: 'separator', contexts: ['page'] },
-  { id: 'toggle-mode', title: getMessage('menuToggleMode', '切换双语 / 仅译文'), contexts: ['page'] },
-  { id: 'cancel-translate', title: getMessage('menuCancelTranslate', '取消翻译'), contexts: ['page'] },
-  { id: 'menu-sep-2', type: 'separator', contexts: ['page'] },
-  { id: 'open-options', title: getMessage('menuOpenOptions', '打开设置'), contexts: ['page'] },
-]
+const MENU_TOGGLE_ID = 'toggle-translate'
+/** 未翻译态：与原版 manifest 文案一致（`menuTranslatePage` = 翻译网页/显示原文）。 */
+const MENU_TITLE_TRANSLATE = getMessage('menuTranslatePage', '翻译网页')
+/**
+ * 已翻译 / 在途态：显示原文。
+ *
+ * 原版 popup/popup.js 的主按钮用 `t("show-original")`；本项目 manifest 级键
+ * 里没有该键，沿用既有 `menuCancelTranslate`（取消）语义并在此明确为「显示原文」。
+ */
+const MENU_TITLE_RESTORE = getMessage('menuShowOriginal', '显示原文')
+
+/** 按当前标签页状态翻转菜单标题（菜单是全局的，跟随最近一次状态上报）。 */
+function updateMenuTitle(tabId: number): void {
+  const status = sessions.get(tabId)?.status
+  const title = status?.translated || status?.running ? MENU_TITLE_RESTORE : MENU_TITLE_TRANSLATE
+  void chrome.contextMenus?.update(MENU_TOGGLE_ID, { title })
+}
 
 chrome.contextMenus?.removeAll(() => {
-  for (const item of MENU_ITEMS) chrome.contextMenus.create(item)
+  chrome.contextMenus.create({
+    id: MENU_TOGGLE_ID,
+    title: MENU_TITLE_TRANSLATE,
+    contexts: ['page'],
+  })
 })
 
 chrome.contextMenus?.onClicked.addListener((info) => {
   void (async () => {
-    const id = String(info.menuItemId)
-    if (id === 'open-options') {
-      await chrome.runtime.openOptionsPage()
-      return
-    }
+    if (String(info.menuItemId) !== MENU_TOGGLE_ID) return
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
     if (!tab?.id) return
     const sender = { tab } as chrome.runtime.MessageSender
-
-    if (id === 'toggle-mode') {
-      const { settings } = await store.getSettings()
-      const next = settings.translationMode === 'dual' ? 'translation' : 'dual'
-      await handleMessage(
-        { type: 'toggle:mode', payload: { mode: next, tabId: tab.id } },
-        sender,
-      )
+    const status = sessions.get(tab.id)?.status
+    if (status?.translated || status?.running) {
+      // 已翻译 / 在途 ⇒ 还原（显示原文）；原版 `Uc()` 无条件还原。
+      await handleMessage({ type: 'translate:cancel', payload: { tabId: tab.id } }, sender)
       return
     }
-    if (id === 'cancel-translate') {
-      await handleMessage(
-        { type: 'translate:cancel', payload: { tabId: tab.id } },
-        sender,
-      )
-      return
-    }
-    if (!['translate-page', 'translate-main', 'translate-to-end'].includes(id)) return
-
-    // 与快捷键 / popup 等价（DESIGN §13.3）：统一走 handleMessage，
-    // 不再直接给 content 发 translate:start。
-    await handleMessage(
-      {
-        type: 'translate:page',
-        payload: {
-          tabId: tab.id,
-          ...(id === 'translate-main' ? { area: 'main' as const } : {}),
-          ...(id === 'translate-to-end' ? { toPageEnd: true } : {}),
-        },
-      },
-      sender,
-    )
+    // 与快捷键 / popup 等价（DESIGN §13.3）：统一走 handleMessage。
+    await handleMessage({ type: 'translate:page', payload: { tabId: tab.id } }, sender)
   })()
 })
 

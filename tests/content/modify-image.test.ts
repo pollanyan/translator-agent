@@ -25,11 +25,10 @@ interface Rect {
   height: number
 }
 
-function run(options: {
-  html: string
-  rect?: Rect | null
-  modifyImage?: boolean
-}): { img: Element | null; paragraphs: ReturnType<typeof scanParagraphs>['paragraphs'] } {
+function run(options: { html: string; rect?: Rect | null; modifyImage?: boolean }): {
+  img: Element | null
+  paragraphs: ReturnType<typeof scanParagraphs>['paragraphs']
+} {
   const dom = new JSDOM(`<body>${options.html}</body>`)
   const document = dom.window.document
   const previousNode = (globalThis as Record<string, unknown>).Node
@@ -70,8 +69,27 @@ function run(options: {
       excludeSelectors: [],
       inlineTags: ['A', 'B', 'I', 'SPAN', 'IMG', 'CODE', 'SUP', 'SUB'],
       allBlockTags: [
-        'BODY', 'P', 'DIV', 'LI', 'UL', 'OL', 'TABLE', 'TBODY', 'TR', 'TD', 'TH',
-        'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'SECTION', 'NAV', 'HEADER', 'FOOTER',
+        'BODY',
+        'P',
+        'DIV',
+        'LI',
+        'UL',
+        'OL',
+        'TABLE',
+        'TBODY',
+        'TR',
+        'TD',
+        'TH',
+        'H1',
+        'H2',
+        'H3',
+        'H4',
+        'H5',
+        'H6',
+        'SECTION',
+        'NAV',
+        'HEADER',
+        'FOOTER',
       ],
     }
     if (options.modifyImage !== undefined) scanOptions.modifyImage = options.modifyImage
@@ -124,7 +142,9 @@ describe('原版 isModifyImage —— 扫描时把布局宽高写进 IMG 属性'
   })
 
   it('非 IMG 元素不注入', () => {
-    const dom = new JSDOM('<body><p>Hello <span>inline</span> world with enough words to translate here</p></body>')
+    const dom = new JSDOM(
+      '<body><p>Hello <span>inline</span> world with enough words to translate here</p></body>',
+    )
     const span = dom.window.document.querySelector('span')!
     Object.defineProperty(span, 'getBoundingClientRect', {
       value: () => ({ width: 120, height: 80 }),

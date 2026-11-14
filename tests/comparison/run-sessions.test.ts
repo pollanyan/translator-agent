@@ -7,7 +7,12 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { parseRunFileName, runIdsFromFileNames, staleRunFiles } from './run-sessions.ts'
+import {
+  parseRunFileName,
+  runIdsFromFileNames,
+  staleRunFiles,
+  structurallyDeviantSide,
+} from './run-sessions.ts'
 
 const P4_FILES = [
   'P4-C1.original.r1.json',
@@ -90,5 +95,22 @@ describe('staleRunFiles()', () => {
   it('空目录 / 只有别组的结果时不归档任何文件', () => {
     assert.deepEqual(staleRunFiles([], 'P4-C1'), [])
     assert.deepEqual(staleRunFiles(['P1-C1.ours.r1.json', 'P2-C4.original.r2.json'], 'P4-C1'), [])
+  })
+})
+
+describe('structurallyDeviantSide（快照仅译文结构可比性，F-034）', () => {
+  it('两侧可见块数相等 → 可比，不重采', () => {
+    assert.equal(structurallyDeviantSide(1110, 1110), null)
+    assert.equal(structurallyDeviantSide(186, 186), null)
+  })
+
+  it('原版降级态（标题元素被摘除，块数偏少）→ 重采原版侧', () => {
+    // 2026-11-13 实测：Edge P4-C4 可比态 1110/1110，降级态 1110/1076。
+    assert.equal(structurallyDeviantSide(1110, 1076), 'original')
+    assert.equal(structurallyDeviantSide(1110, 1078), 'original')
+  })
+
+  it('我方降级态 → 对称地重采我方侧', () => {
+    assert.equal(structurallyDeviantSide(1076, 1110), 'ours')
   })
 })

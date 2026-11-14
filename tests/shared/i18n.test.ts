@@ -36,7 +36,10 @@ describe('getMessage（扩展级界面文案）', () => {
         },
       },
     }
-    assert.equal(getMessage('menuTranslatePage', '翻译此页'), 'Translate Webpage/Show Original Text')
+    assert.equal(
+      getMessage('menuTranslatePage', '翻译此页'),
+      'Translate Webpage/Show Original Text',
+    )
     assert.deepEqual(seen, ['menuTranslatePage'])
   })
 

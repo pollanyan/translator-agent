@@ -18,7 +18,14 @@
  */
 
 import { createRequire } from 'node:module'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -36,7 +43,14 @@ function arg(name, fallback) {
 
 const ext = resolve(arg('ext', 'dist'))
 const out = resolve(arg('out', '/tmp/ui-shots'))
-const browserKind = arg('browser', 'cft157')
+const browserKind = arg('browser', 'edge')
+// 2026-11-14：默认浏览器改 **Edge**。CFT 157 在本机会因 GPU 进程崩溃
+// （`GPU process isn't usable. Goodbye.` ⇒ 启动即 FATAL 退出）而不可用；
+// Edge 在同一沙箱下稳定（E2E 全部跑在 Edge 上）。
+// --lang=<BCP47> 只传给浏览器命令行并记录到 report；实测（2026-11-13）它**不会**
+// 改变 Chrome 扩展的 UI locale（chrome.i18n.getUILanguage() 仍返回浏览器 UI 语言）。
+// 想验证文案来自 chrome.i18n 而非 HTML 中文 fallback，用 _locales 哨兵值法，见 HANDOFF。
+const lang = arg('lang', '')
 const executablePath = browserKind === 'edge' ? EDGE : CFT157
 
 if (!existsSync(ext)) {
@@ -66,12 +80,14 @@ const browser = await puppeteer.launch({
     '--enable-unsafe-extension-debugging',
     `--disable-extensions-except=${ext}`,
     `--load-extension=${ext}`,
+    ...(lang ? [`--lang=${lang}`] : []),
   ],
 })
 
 const report = {
   ext,
   browser: browserKind,
+  lang: lang || '(browser default)',
   at: new Date().toISOString(),
   mode: 'extension',
   pages: {},
@@ -85,7 +101,7 @@ try {
     (t) => t.type() === 'service_worker' && t.url().startsWith('chrome-extension://'),
   )
   const anyExt = targets.find((t) => t.url().startsWith('chrome-extension://'))
-  const id = (sw ?? anyExt)?.url().split('/')[2]
+  let id = (sw ?? anyExt)?.url().split('/')[2]
 
   // Chrome 137+ 的 MV3 service worker 是惰性的：没有事件触发时可能根本不产生
   // `service_worker` target，命令行 `--load-extension` 也可能被静默忽略。
@@ -126,6 +142,17 @@ try {
         } catch {
           return { available: false, lang: '', brand: '', menu: '' }
         }
+      })(),
+      // 静态文案是否已被 applyI18n() 替换成当前 locale 的 getMessage 值。
+      // 哨兵值验证：临时把该键的 zh_CN message 改成 __I18N_SENTINEL__，
+      // 页面文本随之变化即证明文案由 chrome.i18n 驱动（不是 HTML 中文 fallback）。
+      uiLocalized: (() => {
+        const node = document.querySelector('[data-i18n]')
+        if (!node) return { key: '', text: '', message: '', match: false }
+        const key = node.getAttribute('data-i18n') ?? ''
+        const message = globalThis.chrome?.i18n?.getMessage?.(key) ?? ''
+        const text = (node.textContent ?? '').trim()
+        return { key, text, message, match: text === message }
       })(),
       sidebar: !!document.querySelector('.sidebar'),
       cards: document.querySelectorAll('.card').length,
@@ -188,17 +215,13 @@ try {
     page.on('console', (m) => {
       if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`)
     })
-    page.on('requestfailed', (r) =>
-      failed.push(`${r.url()} :: ${r.failure()?.errorText ?? ''}`),
-    )
+    page.on('requestfailed', (r) => failed.push(`${r.url()} :: ${r.failure()?.errorText ?? ''}`))
     page.on('response', (r) => {
       if (r.status() >= 400) failed.push(`${r.status()} ${r.url()}`)
     })
     await page.setViewport({ width: w, height: h, deviceScaleFactor: 2 })
 
-    const url = id
-      ? `chrome-extension://${id}/${name}.html`
-      : `file://${join(ext, `${name}.html`)}`
+    const url = id ? `chrome-extension://${id}/${name}.html` : `file://${join(ext, `${name}.html`)}`
     await page.goto(url, { waitUntil: 'networkidle2', timeout: 30_000 }).catch((e) => {
       errors.push(`goto: ${e.message}`)
     })
@@ -225,6 +248,7 @@ try {
       assertions.push(['每个语言包含全部消息键', report.i18n.incomplete.length === 0])
       if (report.mode === 'extension') {
         assertions.push(['chrome.i18n 运行时可用', shape.i18n.available === true])
+        assertions.push(['静态文案按当前 locale 替换', shape.uiLocalized.match === true])
         assertions.push([
           '品牌名与菜单文案可取到',
           shape.i18n.brand.length > 0 && shape.i18n.menu.length > 0,
@@ -264,7 +288,9 @@ try {
 
   report.ok = Object.values(report.pages).every((p) => p.passed === p.total)
   writeFileSync(join(out, 'report.json'), `${JSON.stringify(report, null, 2)}\n`)
-  console.log(`\n[ui-smoke] ${report.ok ? '✅ 全部通过' : '❌ 存在失败'} · 报告 ${join(out, 'report.json')}`)
+  console.log(
+    `\n[ui-smoke] ${report.ok ? '✅ 全部通过' : '❌ 存在失败'} · 报告 ${join(out, 'report.json')}`,
+  )
   process.exitCode = report.ok ? 0 : 1
 } finally {
   await browser.close()

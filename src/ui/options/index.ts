@@ -1,5 +1,5 @@
 /**
- * 设置页（SPEC §4 / docs/DESIGN.md §7、§10）。
+ * 设置页（SPEC §4 / docs/delivery/DESIGN.md §7、§10）。
  *
  * 2026-11-07 补齐：原实现只是「只读目录表格 + 内存里的自定义提供商」，
  * 且 `createCustomProvider()` 用 `[{modelId:''}]` 做校验 → 必然失败并
@@ -26,11 +26,15 @@ import {
 import { fail, type Response } from '../../shared/protocol/response.ts'
 import type { AiCommonSettings } from '../../shared/schema/ai-common-settings.ts'
 import type { CustomProvider } from '../../shared/schema/custom-provider.ts'
+import { applyI18n, t } from '../i18n.ts'
+
+// 静态 HTML 文案按当前浏览器语言替换（保留中文 fallback，见 i18n.ts）。
+applyI18n()
 
 /** DOM 引用（元素缺失立即抛错，便于开发期发现 HTML/JS 不同步）。 */
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id)
-  if (!node) throw new Error(`缺少元素 #${id}`)
+  if (!node) throw new Error(t('ui_688e24ab', id))
   return node as T
 }
 
@@ -38,7 +42,7 @@ function el<T extends HTMLElement>(id: string): T {
 async function send<T>(message: unknown): Promise<Response<T>> {
   try {
     const response = (await chrome.runtime.sendMessage(message)) as Response<T>
-    return response ?? fail('no_response', '后台无响应')
+    return response ?? fail('no_response', t('ui_ab8be259'))
   } catch (error) {
     return fail('send_failed', error instanceof Error ? error.message : String(error))
   }
@@ -97,6 +101,8 @@ const bEnvHint = el<HTMLDivElement>('b-env-hint')
 const bUrlHint = el<HTMLDivElement>('b-url-hint')
 const bCredentialHint = el<HTMLDivElement>('b-credential-hint')
 const bFetch = el<HTMLButtonElement>('b-fetch')
+const bModelsHint = el<HTMLSpanElement>('b-models-hint')
+const bTest = el<HTMLButtonElement>('b-test')
 
 const cId = el<HTMLInputElement>('c-id')
 const cName = el<HTMLInputElement>('c-name')
@@ -117,10 +123,7 @@ function currentEntry(): ProviderCatalogEntry {
 }
 
 /** 渲染模型目录表格。 */
-function renderModelRows(
-  tbody: HTMLTableSectionElement,
-  models: readonly ModelRow[],
-): void {
+function renderModelRows(tbody: HTMLTableSectionElement, models: readonly ModelRow[]): void {
   tbody.textContent = ''
   for (const model of models) addModelRow(tbody, model)
   if (models.length === 0) {
@@ -128,7 +131,7 @@ function renderModelRows(
     const td = document.createElement('td')
     td.colSpan = 3
     td.className = 'empty'
-    td.textContent = '目录为空（仍可直接发送目录外的模型 ID）'
+    td.textContent = t('ui_4ddfc6c8')
     tr.appendChild(td)
     tbody.appendChild(tr)
   }
@@ -146,7 +149,8 @@ function addModelRow(tbody: HTMLTableSectionElement, model?: ModelRow): void {
   const idInput = document.createElement('input')
   idInput.type = 'text'
   idInput.className = 'model-id m-id'
-  idInput.placeholder = '模型 ID（必填）'
+  idInput.placeholder = t('ui_986874ac')
+  idInput.setAttribute('aria-label', t('ui_2b7c96b2'))
   idInput.value = model?.modelId ?? ''
   idTd.appendChild(idInput)
 
@@ -154,14 +158,17 @@ function addModelRow(tbody: HTMLTableSectionElement, model?: ModelRow): void {
   const nameInput = document.createElement('input')
   nameInput.type = 'text'
   nameInput.className = 'model-id m-name'
-  nameInput.placeholder = '显示名称（可选）'
+  nameInput.placeholder = t('ui_8e759b92')
+  nameInput.setAttribute('aria-label', t('ui_75ae6a8a'))
   nameInput.value = model?.displayName ?? ''
   nameTd.appendChild(nameInput)
 
   const actionTd = document.createElement('td')
   const remove = document.createElement('button')
+  remove.type = 'button'
   remove.className = 'danger small'
-  remove.textContent = '删除'
+  remove.textContent = t('ui_3755f56f')
+  remove.setAttribute('aria-label', t('ui_6beba5a3'))
   remove.addEventListener('click', () => {
     tr.remove()
     if (tbody.querySelectorAll('tr').length === 0) renderModelRows(tbody, [])
@@ -182,18 +189,20 @@ function addModelRow(tbody: HTMLTableSectionElement, model?: ModelRow): void {
 function collectModels(tbody: HTMLTableSectionElement): {
   models: ModelRow[]
   errors: string[]
+  /** 缺模型 ID 的行（DOM 引用），供行级 aria-invalid 定位；不随 .empty 占位行错位。 */
+  invalidRows: HTMLTableRowElement[]
 } {
-  const rows = Array.from(tbody.querySelectorAll('tr')).filter(
-    (tr) => !tr.querySelector('.empty'),
-  )
+  const rows = Array.from(tbody.querySelectorAll('tr')).filter((tr) => !tr.querySelector('.empty'))
   const models: ModelRow[] = []
   const errors: string[] = []
+  const invalidRows: HTMLTableRowElement[] = []
   rows.forEach((tr, index) => {
     const id = (tr.querySelector('.m-id') as HTMLInputElement | null)?.value.trim() ?? ''
     const name = (tr.querySelector('.m-name') as HTMLInputElement | null)?.value.trim() ?? ''
     if (!id && !name) return
     if (!id) {
-      errors.push(`模型 ${index + 1}: 模型 ID 不能为空。`)
+      errors.push(t('ui_e0cf1adc', index + 1))
+      invalidRows.push(tr)
       return
     }
     models.push(name ? { modelId: id, displayName: name } : { modelId: id })
@@ -201,7 +210,36 @@ function collectModels(tbody: HTMLTableSectionElement): {
   // 再走一次规格校验器（保证错误文案与单测一致）
   const validation = validateModelCatalog(models)
   if (!validation.ok) errors.push(...validation.errors)
-  return { models, errors }
+  return { models, errors, invalidRows }
+}
+
+/**
+ * SPEC §4.1「错误定位到具体条目」：把校验结果落到 DOM 行上。
+ *
+ * 之前错误只拼成文本塞进 `#b-error` / `#c-error`（role=status aria-live），
+ * 读屏用户能听到「模型 N 缺 ID」却无法从表格里定位是哪一行。这里给对应
+ * `.m-id` 加 `aria-invalid="true"` + `aria-describedby` 指向播报容器，
+ * 聚焦输入框时即可听到具体错误；修正后（或保存成功）统一清除。
+ *
+ * 传空数组即可做全量清除，避免残留上一次校验的标记。
+ */
+function markModelRowErrors(
+  tbody: HTMLTableSectionElement,
+  invalidRows: readonly HTMLTableRowElement[],
+  errorId: string,
+): void {
+  const invalid = new Set<HTMLTableRowElement>(invalidRows)
+  for (const tr of Array.from(tbody.querySelectorAll('tr'))) {
+    const input = tr.querySelector<HTMLInputElement>('.m-id')
+    if (!input) continue
+    if (invalid.has(tr)) {
+      input.setAttribute('aria-invalid', 'true')
+      input.setAttribute('aria-describedby', errorId)
+    } else {
+      input.removeAttribute('aria-invalid')
+      input.removeAttribute('aria-describedby')
+    }
+  }
 }
 
 /** 合并拉取到的模型（去重追加，不覆盖用户已填目录）。 */
@@ -209,10 +247,7 @@ function mergeFetchedModels(tbody: HTMLTableSectionElement, fetched: string[]): 
   const { models } = collectModels(tbody)
   const existing = new Set(models.map((m) => m.modelId))
   const additions = fetched.filter((id) => !existing.has(id))
-  renderModelRows(tbody, [
-    ...models,
-    ...additions.map((modelId) => ({ modelId })),
-  ])
+  renderModelRows(tbody, [...models, ...additions.map((modelId) => ({ modelId }))])
   return additions.length
 }
 
@@ -246,7 +281,7 @@ async function fetchModels(
   const added = mergeFetchedModels(tbody, models)
   errorEl.textContent = ''
   errorEl.className = 'ok'
-  errorEl.textContent = `已获取 ${models.length} 个模型，新增 ${added} 个（已保留原有目录）`
+  errorEl.textContent = t('ui_f7534646', models.length, added)
   window.setTimeout(() => {
     errorEl.className = 'error'
     errorEl.textContent = ''
@@ -283,22 +318,17 @@ function loadBuiltinPanel(): void {
   bRegionRow.style.display = entry.region ? '' : 'none'
   bRegion.value = override.region ?? entry.region ?? 'global'
 
-  const models: ModelRow[] =
-    override.models ?? entry.defaultModels.map((modelId) => ({ modelId }))
+  const models: ModelRow[] = override.models ?? entry.defaultModels.map((modelId) => ({ modelId }))
   renderModelRows(bModels, models)
 
   const hasCredential = credentialIds.includes(entry.id)
   bKey.value = ''
-  bKey.placeholder = hasCredential ? '已保存密钥，留空则保持不变' : entry.apiKeyEnvVar
-  bEnvHint.textContent = hasCredential
-    ? '已在本机保存该提供商的 API 密钥；留空不修改。'
-    : `未检测到环境变量。请填写 API 密钥，或设置环境变量 ${entry.apiKeyEnvVar}。`
-  bCredentialHint.textContent = hasCredential
-    ? '✓ 已保存凭据（密钥不会回显）'
-    : ''
+  bKey.placeholder = hasCredential ? t('ui_010f69ea') : entry.apiKeyEnvVar
+  bEnvHint.textContent = hasCredential ? t('ui_41aab056') : t('ui_6f200b47', entry.apiKeyEnvVar)
+  bCredentialHint.textContent = hasCredential ? t('ui_dfeb92a1') : ''
   bUrlHint.textContent = entry.endpointPath
-    ? `默认地址：${entry.baseUrl}；端点路径：${entry.endpointPath}`
-    : `默认地址：${entry.baseUrl}`
+    ? t('ui_070730ec', entry.baseUrl, entry.endpointPath)
+    : t('ui_9e65274d', entry.baseUrl)
   bError.textContent = ''
   bStatus.textContent = ''
   updateFetchAvailability()
@@ -311,10 +341,18 @@ function updateFetchAvailability(): void {
   const disabled = anthropic || !entry.supportsModelListing
   bFetch.disabled = disabled
   bFetch.title = anthropic
-    ? 'Anthropic Messages 协议不提供模型列表端点，请从内置清单选择或手动添加模型。'
+    ? t('ui_6fc597f1')
     : entry.supportsModelListing
-      ? '调用提供商 /models 接口拉取可用模型'
-      : '该提供商未提供模型列表端点，请手动添加模型'
+      ? t('ui_d41662c1')
+      : t('ui_0812df83')
+  // 2026-11-13（用户反馈）：禁用原因此前只在 hover title 里，用户不知道
+  // 按钮为什么是灰的。同步写进行内提示区，肉眼可见。
+  if (disabled) bModelsHint.textContent = bFetch.title
+  else if (
+    bModelsHint.textContent === t('ui_6fc597f1') ||
+    bModelsHint.textContent === t('ui_0812df83')
+  )
+    bModelsHint.textContent = ''
 }
 
 function protocolLabel(protocol: ApiProtocol): string {
@@ -332,10 +370,12 @@ function protocolLabel(protocol: ApiProtocol): string {
 async function saveBuiltin(): Promise<void> {
   bError.textContent = ''
   bStatus.textContent = ''
+  markModelRowErrors(bModels, [], 'b-error')
   const entry = currentEntry()
-  const { models, errors } = collectModels(bModels)
+  const { models, errors, invalidRows } = collectModels(bModels)
   if (errors.length > 0) {
     bError.textContent = errors.join('\n')
+    markModelRowErrors(bModels, invalidRows, 'b-error')
     return
   }
 
@@ -369,13 +409,165 @@ async function saveBuiltin(): Promise<void> {
     if (!credentialIds.includes(entry.id)) credentialIds.push(entry.id)
     bKey.value = ''
   }
-  bStatus.textContent = '已保存'
+  bStatus.textContent = t('ui_cdfab96f')
   loadBuiltinPanel()
-  bStatus.textContent = '已保存'
+  bStatus.textContent = t('ui_cdfab96f')
+}
+
+/**
+ * 用户验收路径：对指定服务发一条最小翻译请求，立即验证「配置真的可用」。
+ * 走与整页翻译完全相同的后台解析链路（服务 → 凭据注入 → 限流 → 响应解析）。
+ */
+async function testService(serviceId: string, status: HTMLElement): Promise<void> {
+  status.textContent = t('ui_49562bf1')
+  status.classList.remove('error')
+  const response = await send<{ sample: string }>({
+    type: 'service:test',
+    payload: { serviceId },
+  })
+  if (response.ok) {
+    status.textContent = t('ui_8311c7af', response.data.sample)
+  } else {
+    status.textContent = response.error.message
+    status.classList.add('error')
+  }
+}
+
+/**
+ * 翻译服务列表（2026-11-13 按原插件「服务列表」页改造）。
+ *
+ * 原版每行 = 一个服务（`translationServices.<id>`），显示名称、配置状态
+ * （`data-configed`），并提供「设为默认 / 验证 / 编辑 / 删除」。
+ * 本项目的服务 id 分两类：
+ *  - 内置目录提供商（deepseek / minimax / glm / kimi / mimo / openrouter / opencode-zen）
+ *  - 用户创建的自定义提供商（providerId）
+ *
+ * 「已配置」的判据 = 有凭据（目录提供商）或已创建（自定义）。
+ * 「当前默认」= `settings.translationService` 指向该服务。
+ */
+const svcRows = el<HTMLTableSectionElement>('svc-rows')
+/** 当前默认服务 id（用于服务列表标记「当前默认」）。 */
+let currentTranslationService = 'bing'
+const svcEmpty = el<HTMLDivElement>('svc-empty')
+
+/** 服务列表一行。 */
+interface ServiceRow {
+  id: string
+  name: string
+  kind: 'builtin' | 'custom'
+  configured: boolean
+}
+
+function collectServiceRows(): ServiceRow[] {
+  const rows: ServiceRow[] = []
+  for (const entry of BUILTIN_PROVIDER_CATALOG) {
+    rows.push({
+      id: entry.id,
+      name: entry.name,
+      kind: 'builtin',
+      configured: credentialIds.includes(entry.id) || Boolean(builtinOverrides[entry.id]),
+    })
+  }
+  for (const provider of customProviders) {
+    rows.push({
+      id: provider.providerId,
+      name: provider.displayName ?? provider.providerId,
+      kind: 'custom',
+      configured: true,
+    })
+  }
+  return rows
+}
+
+/** 渲染服务列表（状态点 + 设为默认 / 测试 / 编辑 / 删除）。 */
+function renderServiceList(currentService: string): void {
+  const rows = collectServiceRows()
+  svcRows.textContent = ''
+  svcEmpty.style.display = rows.length === 0 ? '' : 'none'
+
+  for (const row of rows) {
+    const tr = document.createElement('tr')
+
+    // 名称 + 状态点（状态同时用文字表达，不只靠颜色 —— WCAG 1.4.1）
+    const nameTd = document.createElement('td')
+    const dot = document.createElement('span')
+    dot.className = row.configured ? 'svc-dot svc-dot-on' : 'svc-dot svc-dot-off'
+    dot.setAttribute('aria-hidden', 'true')
+    nameTd.append(dot, document.createTextNode(row.name))
+    tr.appendChild(nameTd)
+
+    // 类型列：区分「内置目录」与「自定义」（原版分组语义：pro / custom）。
+    const kindTd = document.createElement('td')
+    kindTd.textContent = row.kind === 'custom' ? t('ui_b61ef356') : t('ui_a7836c9c')
+    tr.appendChild(kindTd)
+
+    const statusTd = document.createElement('td')
+    if (row.id === currentService) {
+      statusTd.textContent = t('ui_a351bdf3') // 当前默认
+    } else if (row.configured) {
+      statusTd.textContent = t('ui_dc7cd22f') // 已配置
+    } else {
+      statusTd.textContent = t('ui_63595e95') // 未配置
+    }
+    tr.appendChild(statusTd)
+
+    const actionTd = document.createElement('td')
+
+    // 设为默认（原版 `setDefault`）
+    const setDefault = document.createElement('button')
+    setDefault.type = 'button'
+    setDefault.className = 'small'
+    setDefault.textContent = t('ui_536a009a')
+    setDefault.disabled = row.id === currentService
+    setDefault.addEventListener('click', () => void setDefaultService(row.id))
+
+    // 测试（原版 `verifyService`）
+    const test = document.createElement('button')
+    test.type = 'button'
+    test.className = 'small'
+    test.textContent = t('ui_eb3f7e30')
+    test.addEventListener('click', () => void testService(row.id, svcStatus))
+
+    actionTd.append(setDefault, document.createTextNode(' '), test)
+
+    // 编辑 / 删除（仅自定义服务）
+    if (row.kind === 'custom') {
+      const provider = customProviders.find((p) => p.providerId === row.id)
+      const edit = document.createElement('button')
+      edit.type = 'button'
+      edit.className = 'small'
+      edit.textContent = t('ui_a7f814c0')
+      if (provider) edit.addEventListener('click', () => startEditCustom(provider))
+      const remove = document.createElement('button')
+      remove.type = 'button'
+      remove.className = 'danger small'
+      remove.textContent = t('ui_3755f56f')
+      remove.addEventListener('click', () => void deleteCustom(row.id))
+      actionTd.append(document.createTextNode(' '), edit, document.createTextNode(' '), remove)
+    }
+
+    tr.appendChild(actionTd)
+    svcRows.appendChild(tr)
+  }
+}
+
+const svcStatus = el<HTMLSpanElement>('svc-status')
+
+/** 把某个服务设为默认（写入 `settings.translationService`）。 */
+async function setDefaultService(serviceId: string): Promise<void> {
+  const response = await send({
+    type: 'config:set',
+    payload: { patch: { translationService: serviceId } },
+  })
+  if (!response.ok) {
+    svcStatus.textContent = response.error.message
+    return
+  }
+  svcStatus.textContent = t('ui_cdfab96f')
+  await loadGeneral()
 }
 
 // —— Tab 二：自定义模型 API ——
-
 function renderCustomList(): void {
   cRows.textContent = ''
   cEmpty.style.display = customProviders.length === 0 ? '' : 'none'
@@ -396,16 +588,29 @@ function renderCustomList(): void {
     const actionTd = document.createElement('td')
 
     const edit = document.createElement('button')
+    edit.type = 'button'
     edit.className = 'small'
-    edit.textContent = '编辑'
+    edit.setAttribute('aria-label', t('ui_03f28cda'))
+    edit.textContent = t('ui_a7f814c0')
     edit.addEventListener('click', () => startEditCustom(provider))
 
+    // 原版每个服务卡片带「验证服务」按钮（options/entry.js 的 `verifyService`）。
+    // 这里对**已保存**的提供商逐个提供测试入口（用已存凭据，无需重填表单）。
+    const test = document.createElement('button')
+    test.type = 'button'
+    test.className = 'small'
+    test.setAttribute('aria-label', t('ui_eb3f7e30'))
+    test.textContent = t('ui_eb3f7e30')
+    test.addEventListener('click', () => void testService(provider.providerId, cStatus))
+
     const remove = document.createElement('button')
+    remove.type = 'button'
     remove.className = 'danger small'
-    remove.textContent = '删除'
+    remove.setAttribute('aria-label', t('ui_208885bd'))
+    remove.textContent = t('ui_3755f56f')
     remove.addEventListener('click', () => void deleteCustom(provider.providerId))
 
-    actionTd.append(edit, document.createTextNode(' '), remove)
+    actionTd.append(edit, document.createTextNode(' '), test, document.createTextNode(' '), remove)
     tr.appendChild(actionTd)
     cRows.appendChild(tr)
   }
@@ -423,7 +628,7 @@ function resetCustomForm(): void {
   renderModelRows(cModels, [])
   cError.textContent = ''
   cStatus.textContent = ''
-  cSubmit.textContent = '创建提供商'
+  cSubmit.textContent = t('ui_432be91b')
 }
 
 /** 把已有记录填回表单，进入编辑模式。 */
@@ -434,14 +639,17 @@ function startEditCustom(provider: CustomProvider): void {
   cUrl.value = provider.apiUrl
   cProtocol.value = provider.apiProtocol
   cKey.value = ''
-  cKey.placeholder = '留空则保持已保存的密钥不变'
+  cKey.placeholder = t('ui_5e564276')
   renderModelRows(cModels, (provider.models ?? []) as ModelRow[])
   cError.textContent = ''
   cStatus.textContent = ''
-  cSubmit.textContent = '保存修改'
+  cSubmit.textContent = t('ui_60b4ae90')
   // 切到自定义 Tab，确保用户能看到表单
   activateTab('pane-custom')
-  cId.scrollIntoView({ block: 'nearest' })
+  // ⚠️ 能力检测：jsdom 等无 `scrollIntoView` 的环境（单测）会抛错。
+  if (typeof cId.scrollIntoView === 'function') {
+    cId.scrollIntoView({ block: 'nearest' })
+  }
 }
 
 /** 删除自定义提供商（同时删凭据，由后台处理）。 */
@@ -454,32 +662,35 @@ async function deleteCustom(providerId: string): Promise<void> {
     cError.textContent = response.error.message
     return
   }
-  customProviders = response.data.providers
+  customProviders = Array.isArray(response.data.providers) ? response.data.providers : []
   credentialIds = credentialIds.filter((id) => id !== providerId)
   if (editingId === providerId) resetCustomForm()
   renderCustomList()
-  cStatus.textContent = `已删除 ${providerId}`
+  renderServiceList(currentTranslationService)
+  cStatus.textContent = t('ui_7aa1097c', providerId)
 }
 
-/** 创建 / 更新自定义提供商。 */
-async function submitCustom(): Promise<void> {
+/** 创建 / 更新自定义提供商。返回是否成功（供「测试服务」串联调用）。 */
+async function submitCustom(): Promise<boolean> {
   cError.textContent = ''
   cStatus.textContent = ''
+  markModelRowErrors(cModels, [], 'c-error')
 
   const providerId = cId.value.trim()
   if (!/^[a-z][a-z0-9-]*$/.test(providerId)) {
-    cError.textContent = 'Provider ID 必须以小写字母开头。'
-    return
+    cError.textContent = t('ui_83e68c46')
+    return false
   }
   const apiUrl = cUrl.value.trim()
   if (!/^https?:\/\//.test(apiUrl)) {
-    cError.textContent = 'API 地址不合法，请以 http(s):// 开头。'
-    return
+    cError.textContent = t('ui_4f77c3b0')
+    return false
   }
-  const { models, errors } = collectModels(cModels)
+  const { models, errors, invalidRows } = collectModels(cModels)
   if (errors.length > 0) {
     cError.textContent = errors.join('\n')
-    return
+    markModelRowErrors(cModels, invalidRows, 'c-error')
+    return false
   }
 
   // ⚠️ 修复：旧实现用 `[{modelId:''}]` 做校验，必然失败并 return。
@@ -495,15 +706,13 @@ async function submitCustom(): Promise<void> {
   const isEdit = editingId !== null
   const response = await send<{ providers: CustomProvider[] }>({
     type: isEdit ? 'provider:update' : 'provider:create',
-    payload: isEdit
-      ? { providerId: editingId, provider }
-      : { provider },
+    payload: isEdit ? { providerId: editingId, provider } : { provider },
   })
   if (!response.ok) {
     cError.textContent = response.error.message
-    return
+    return false
   }
-  customProviders = response.data.providers
+  customProviders = Array.isArray(response.data.providers) ? response.data.providers : []
 
   if (cKey.value.trim()) {
     const cred = await send({
@@ -512,7 +721,7 @@ async function submitCustom(): Promise<void> {
     })
     if (!cred.ok) {
       cError.textContent = cred.error.message
-      return
+      return false
     }
     if (!credentialIds.includes(providerId)) credentialIds.push(providerId)
   }
@@ -520,7 +729,9 @@ async function submitCustom(): Promise<void> {
   cKey.placeholder = ''
   resetCustomForm()
   renderCustomList()
-  cStatus.textContent = isEdit ? `已保存 ${providerId}` : `已创建 ${providerId}`
+  renderServiceList(currentTranslationService)
+  cStatus.textContent = isEdit ? t('ui_b05cbba3', providerId) : t('ui_08f4f39e', providerId)
+  return true
 }
 
 // —— AI 翻译通用设置（SPEC §4.5） ——
@@ -551,7 +762,7 @@ function renderAssistantOptions(): void {
   for (const id of AI_ASSISTANT_IDS) {
     const option = document.createElement('option')
     option.value = id
-    option.textContent = id === 'common' ? '通用（common）' : id
+    option.textContent = id === 'common' ? t('ui_8c44ee6a') : id
     aAssistant.appendChild(option)
   }
 }
@@ -576,10 +787,11 @@ async function loadAiSettings(): Promise<void> {
     aStatus.textContent = response.error.message
     return
   }
-  aiDefaults = response.data.defaults
-  currentAiInterval = response.data.value.interval
-  currentAiBatch = response.data.value.aiBatch
-  fillAiForm(response.data.value)
+  const value = response.data.value ?? {}
+  aiDefaults = response.data.defaults ?? {}
+  currentAiInterval = value.interval ?? 1250
+  currentAiBatch = value.aiBatch ?? {}
+  fillAiForm(value)
 }
 
 async function saveAiSettings(): Promise<void> {
@@ -599,7 +811,7 @@ async function saveAiSettings(): Promise<void> {
       },
     },
   })
-  aStatus.textContent = response.ok ? '已保存' : response.error.message
+  aStatus.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
 }
 
 /** 保存时需要保留的 interval / aiBatch 细节（从后台读回）。 */
@@ -615,7 +827,7 @@ async function restoreAiDefaults(): Promise<void> {
     type: 'ai-settings:set',
     payload: { patch: aiDefaults },
   })
-  aStatus.textContent = response.ok ? '已恢复默认' : response.error.message
+  aStatus.textContent = response.ok ? t('ui_4c82d899') : response.error.message
 }
 
 // —— 通用设置 ——
@@ -646,12 +858,13 @@ async function loadGeneral(): Promise<void> {
   sSameLang.checked = settings.sameLangCheck !== false
   sAiTranslated.checked = settings.aiTranslatedCheck !== false
   fillPreferences(settings)
+  // 翻译服务列表（原版「服务列表」页口径）：当前默认服务来自配置。
+  currentTranslationService = String(settings.translationService ?? 'bing')
+  renderServiceList(currentTranslationService)
   // 内置提供商覆盖配置同在该对象里（userSettings 为 looseObject，保留未知键）
   const overrides = settings.builtinProviderOverrides
   builtinOverrides =
-    overrides && typeof overrides === 'object'
-      ? (overrides as BuiltinOverrides)
-      : {}
+    overrides && typeof overrides === 'object' ? (overrides as BuiltinOverrides) : {}
 }
 
 async function saveGeneral(): Promise<void> {
@@ -669,33 +882,55 @@ async function saveGeneral(): Promise<void> {
       },
     },
   })
-  statusEl.textContent = response.ok ? '已保存' : response.error.message
+  statusEl.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
 }
 
 // —— 翻译偏好（SPEC §3.1：术语库 / 主题样式 / 语言对 / 站点规则） ——
 
 /**
  * 译文主题取值。
+ *
  * 逐项取自 `src/styles/inject.css` 里实际定义的
  * `…-translation-theme-<name>-inner` / `…-wrapper-theme-<name>` 类名；
  * `none` 为原版出厂默认（`generalRule.translationTheme`）。
+ *
+ * 2026-11-13：按原插件 v1.34.4 的 24 个主题全集补齐
+ * （原版枚举见 recovery 的 content_main/Se.js `vAe`）。
  */
 const TRANSLATION_THEMES: readonly string[] = Object.freeze([
   'none',
-  'background',
-  'bold',
-  'dashedBorder',
-  'dotted',
-  'grey',
-  'highlight',
-  'italic',
-  'solidBorder',
+  'dashed',
   'underline',
-  'wavy',
+  'dashedBorder',
+  'solidBorder',
+  'mask',
+  'opacity',
+  'dotted',
+  'dividingLine',
+  'highlight',
+  'marker',
+  'marker2',
+  'blockquote',
   'weakening',
+  'grey',
+  'paper',
+  'italic',
+  'bold',
+  'thinDashed',
+  'wavy',
+  'nativeDotted',
+  'nativeDashed',
+  'nativeUnderline',
+  'background',
 ])
 
 const pTheme = el<HTMLSelectElement>('p-theme')
+const pThemePreview = el<HTMLSpanElement>('p-theme-preview')
+const pFont = el<HTMLInputElement>('p-font')
+const pLoading = el<HTMLSelectElement>('p-loading')
+const pThemeEnable = el<HTMLInputElement>('p-theme-enable')
+/** 用户是否主动点过「启用译文主题」开关（回填时不覆盖用户选择）。 */
+let themeEnableUserSet = false
 const pTermsEnable = el<HTMLInputElement>('p-terms-enable')
 const pTermsSelf = el<HTMLInputElement>('p-terms-self')
 const pTerms = el<HTMLTableSectionElement>('p-terms')
@@ -717,9 +952,27 @@ function renderThemeOptions(): void {
   for (const theme of TRANSLATION_THEMES) {
     const option = document.createElement('option')
     option.value = theme
-    option.textContent = theme === 'none' ? '无（默认）' : theme
+    option.textContent = theme === 'none' ? t('ui_c9b78b5c') : theme
     pTheme.appendChild(option)
   }
+  updateThemePreview()
+}
+
+/**
+ * 主题预览（2026-11-13）。
+ *
+ * 原版 options 的主题选择器带**实时预览**（`sampleSourceText` /
+ * `sampleTargetText` + 主题网格），用户选主题时能立刻看到效果。
+ * 这里用同一套类名约定在预览元素上渲染，等价且零依赖。
+ */
+function updateThemePreview(): void {
+  const theme = pTheme.value
+  pThemePreview.className = 'theme-preview-text'
+  if (pThemeEnable.checked && theme && theme !== 'none') {
+    pThemePreview.classList.add(`immersive-translate-target-translation-theme-${theme}-inner`)
+  }
+  // 字体预览：跟随用户填写的字体名
+  pThemePreview.style.fontFamily = pFont.value.trim() || ''
 }
 
 function renderTermRows(entries: readonly GlossaryEntry[]): void {
@@ -730,7 +983,7 @@ function renderTermRows(entries: readonly GlossaryEntry[]): void {
     const td = document.createElement('td')
     td.colSpan = 3
     td.className = 'empty'
-    td.textContent = '术语库为空（启用后将回退到内置默认术语表）'
+    td.textContent = t('ui_3c92f787')
     tr.appendChild(td)
     pTerms.appendChild(tr)
   }
@@ -745,7 +998,8 @@ function addTermRow(entry?: GlossaryEntry): void {
   const kInput = document.createElement('input')
   kInput.type = 'text'
   kInput.className = 'model-id t-k'
-  kInput.placeholder = '原文'
+  kInput.placeholder = t('ui_4d69dbdf')
+  kInput.setAttribute('aria-label', t('ui_986b4511'))
   kInput.value = entry?.k ?? ''
   kTd.appendChild(kInput)
 
@@ -753,14 +1007,17 @@ function addTermRow(entry?: GlossaryEntry): void {
   const vInput = document.createElement('input')
   vInput.type = 'text'
   vInput.className = 'model-id t-v'
-  vInput.placeholder = '译文'
+  vInput.placeholder = t('ui_647e0016')
+  vInput.setAttribute('aria-label', t('ui_d8baca08'))
   vInput.value = entry?.v ?? ''
   vTd.appendChild(vInput)
 
   const actionTd = document.createElement('td')
   const remove = document.createElement('button')
+  remove.type = 'button'
   remove.className = 'danger small'
-  remove.textContent = '删除'
+  remove.textContent = t('ui_3755f56f')
+  remove.setAttribute('aria-label', t('ui_668a04c9'))
   remove.addEventListener('click', () => {
     tr.remove()
     if (pTerms.querySelectorAll('tr').length === 0) renderTermRows([])
@@ -772,9 +1029,7 @@ function addTermRow(entry?: GlossaryEntry): void {
 
 /** 收集术语行（完全空白行忽略；只填一半的行仍保留，由用户自行修正）。 */
 function collectTerms(): GlossaryEntry[] {
-  const rows = Array.from(pTerms.querySelectorAll('tr')).filter(
-    (tr) => !tr.querySelector('.empty'),
-  )
+  const rows = Array.from(pTerms.querySelectorAll('tr')).filter((tr) => !tr.querySelector('.empty'))
   const out: GlossaryEntry[] = []
   for (const tr of rows) {
     const k = (tr.querySelector('.t-k') as HTMLInputElement | null)?.value.trim() ?? ''
@@ -791,7 +1046,22 @@ function fillPreferences(settings: Record<string, unknown>): void {
       ? (settings.generalRule as Record<string, unknown>)
       : {}
   currentGeneralRule = { ...generalRule }
-  pTheme.value = String(generalRule.translationTheme ?? 'none')
+  // ⚠️ 主题回填的时序：用户可能**先**在 UI 上选了主题（`select` 事件），
+  // **后**才等到配置回填（异步 `config:get`）—— 此时不能把用户的选择覆盖掉。
+  // 判据：当前主题值不是出厂默认 'none' ⇒ 视为用户已选，保留。
+  const storedTheme = String(generalRule.translationTheme ?? 'none')
+  if (pTheme.value === 'none' || storedTheme !== 'none') {
+    pTheme.value = storedTheme
+  }
+  // 主题开关：原版主题由 `translationTheme` 直接决定（"none" 即关闭）。
+  // 这里额外提供显式开关（用户要求「译文显示样式」可见可调）。
+  // ⚠️ 默认**勾选**，且**不**被配置回填覆盖：未勾选时保存会把主题写成 'none'，
+  // 用户刚选的主题被静默丢弃（2026-11-13 E2E 实测复现）。
+  // 只有用户**主动**点过开关，才以用户的选择为准。
+  if (!themeEnableUserSet) pThemeEnable.checked = true
+  pFont.value = String(settings.selectTranslationFont ?? '')
+  pLoading.value = String(settings.loadingTheme ?? 'spinner')
+  updateThemePreview()
   pTermsEnable.checked = settings.enableMachineTranslateTerms === true
   pTermsSelf.checked = settings.termsDomainWithSelf === true
   const glossaries = Array.isArray(settings.glossaries)
@@ -818,17 +1088,19 @@ async function savePreferences(): Promise<void> {
         // 只传片段会把其余几十个字段重置成默认值。
         generalRule: {
           ...currentGeneralRule,
-          translationTheme: pTheme.value,
+          translationTheme: pThemeEnable.checked ? pTheme.value : 'none',
           glossaries: terms,
         },
         glossaries: terms,
+        selectTranslationFont: pFont.value.trim(),
+        loadingTheme: pLoading.value,
         enableMachineTranslateTerms: pTermsEnable.checked,
         termsDomainWithSelf: pTermsSelf.checked,
         translationLanguagePairs: pairs,
       },
     },
   })
-  pStatus.textContent = response.ok ? '已保存' : response.error.message
+  pStatus.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
   if (response.ok) {
     currentGeneralRule = {
       ...currentGeneralRule,
@@ -853,26 +1125,30 @@ async function querySiteRules(): Promise<void> {
     return
   }
   const { total, matched } = response.data
-  pRuleInfo.textContent = `内置规则共 ${total} 条`
+  pRuleInfo.textContent = t('ui_dedb95fc', total)
   if (!url) {
-    pRuleList.textContent = '当前没有可查询的页面'
+    pRuleList.textContent = t('ui_f47e9b15')
     return
   }
   if (matched.length === 0) {
-    pRuleList.textContent = `当前页面未命中站点规则（${url.slice(0, 70)}）`
+    pRuleList.textContent = t('ui_abc9c529', url.slice(0, 70))
     return
   }
   pRuleList.textContent = matched
-    .map((rule) => `• ${rule.id} — ${rule.matches.join(', ') || '（无 matches 字段）'}`)
+    .map((rule) => t('ui_65fe1092', rule.id, rule.matches.join(', ') || t('ui_8c369e55')))
     .join('\n')
   pRuleList.style.whiteSpace = 'pre-wrap'
 }
 
 // —— Tab / 初始化 ——
 
-function activateTab(panelId: string): void {
+function activateTab(panelId: string, focusTab = false): void {
   for (const tab of Array.from(document.querySelectorAll<HTMLElement>('.tab'))) {
-    tab.classList.toggle('active', tab.dataset.panel === panelId)
+    const active = tab.dataset.panel === panelId
+    tab.classList.toggle('active', active)
+    tab.setAttribute('aria-selected', active ? 'true' : 'false')
+    tab.tabIndex = active ? 0 : -1
+    if (active && focusTab) tab.focus()
   }
   for (const panel of Array.from(document.querySelectorAll<HTMLElement>('.panel'))) {
     panel.classList.toggle('active', panel.id === panelId)
@@ -880,9 +1156,20 @@ function activateTab(panelId: string): void {
 }
 
 function setupTabs(): void {
-  for (const tab of Array.from(document.querySelectorAll<HTMLElement>('.tab'))) {
+  const tabs = Array.from(document.querySelectorAll<HTMLElement>('.tab'))
+  tabs.forEach((tab, index) => {
     tab.addEventListener('click', () => activateTab(tab.dataset.panel ?? ''))
-  }
+    tab.addEventListener('keydown', (event) => {
+      let next = -1
+      if (event.key === 'ArrowRight') next = (index + 1) % tabs.length
+      else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length
+      else if (event.key === 'Home') next = 0
+      else if (event.key === 'End') next = tabs.length - 1
+      if (next < 0) return
+      event.preventDefault()
+      activateTab(tabs[next].dataset.panel ?? '', true)
+    })
+  })
 }
 
 async function loadCustomProviders(): Promise<void> {
@@ -894,8 +1181,10 @@ async function loadCustomProviders(): Promise<void> {
     cError.textContent = response.error.message
     return
   }
-  customProviders = response.data.providers
-  credentialIds = response.data.credentialIds
+  // 防御式读取：后台异常返回（缺字段）时不能崩掉整个设置页
+  // （2026-11-13 用户验收发现：字段缺失 ⇒ `undefined.length` ⇒ 页面全白）。
+  customProviders = Array.isArray(response.data.providers) ? response.data.providers : []
+  credentialIds = Array.isArray(response.data.credentialIds) ? response.data.credentialIds : []
   renderCustomList()
 }
 
@@ -907,29 +1196,51 @@ function bindEvents(): void {
       bModels,
       currentEntry().defaultModels.map((modelId) => ({ modelId })),
     )
-    bStatus.textContent = '已恢复默认模型（记得点保存）'
+    bStatus.textContent = t('ui_8e755ef4')
   })
   el<HTMLButtonElement>('b-add').addEventListener('click', () => addModelRow(bModels))
-  bFetch.addEventListener('click', () =>
-    void fetchModels(bModels, bError, {
-      providerId: currentEntry().id,
-      apiUrl: bUrl.value.trim(),
-      apiProtocol: bProtocol.value,
-      apiKey: bKey.value.trim() || undefined,
-      endpointPath: currentEntry().endpointPath,
-    }),
+  bFetch.addEventListener(
+    'click',
+    () =>
+      void fetchModels(bModels, bError, {
+        providerId: currentEntry().id,
+        apiUrl: bUrl.value.trim(),
+        apiProtocol: bProtocol.value,
+        apiKey: bKey.value.trim() || undefined,
+        endpointPath: currentEntry().endpointPath,
+      }),
   )
   el<HTMLButtonElement>('b-save').addEventListener('click', () => void saveBuiltin())
   el<HTMLButtonElement>('b-cancel').addEventListener('click', () => loadBuiltinPanel())
+  bTest.addEventListener('click', () => void testService(currentEntry().id, bModelsHint))
 
   el<HTMLButtonElement>('c-add').addEventListener('click', () => addModelRow(cModels))
-  el<HTMLButtonElement>('c-fetch').addEventListener('click', () =>
-    void fetchModels(cModels, cError, {
-      providerId: cId.value.trim() || undefined,
-      apiUrl: cUrl.value.trim(),
-      apiProtocol: cProtocol.value,
-      apiKey: cKey.value.trim() || undefined,
-    }),
+  // 自定义表单上的「测试服务」：测**正在编辑/新建**的提供商。
+  // 已保存的提供商在下方列表里逐行有测试按钮（原版「每个服务卡片一个验证按钮」）。
+  el<HTMLButtonElement>('c-test').addEventListener('click', () => {
+    const id = editingId ?? cId.value.trim()
+    if (!id) {
+      cError.textContent = t('ui_83e68c46')
+      return
+    }
+    // 新建态：先临时保存再测（service:test 走凭据存储的已存凭据）。
+    void (async () => {
+      if (editingId === null) {
+        const created = await submitCustom()
+        if (!created) return
+      }
+      await testService(id, cStatus)
+    })()
+  })
+  el<HTMLButtonElement>('c-fetch').addEventListener(
+    'click',
+    () =>
+      void fetchModels(cModels, cError, {
+        providerId: cId.value.trim() || undefined,
+        apiUrl: cUrl.value.trim(),
+        apiProtocol: cProtocol.value,
+        apiKey: cKey.value.trim() || undefined,
+      }),
   )
   cSubmit.addEventListener('click', () => void submitCustom())
   el<HTMLButtonElement>('c-cancel').addEventListener('click', () => resetCustomForm())
@@ -941,6 +1252,138 @@ function bindEvents(): void {
   el<HTMLButtonElement>('p-terms-add').addEventListener('click', () => addTermRow())
   el<HTMLButtonElement>('p-save').addEventListener('click', () => void savePreferences())
   el<HTMLButtonElement>('p-rule-query').addEventListener('click', () => void querySiteRules())
+  // 译文显示样式：主题 / 字体 / 加载动画（2026-11-13）
+  pTheme.addEventListener('change', () => updateThemePreview())
+  pThemeEnable.addEventListener('change', () => {
+    themeEnableUserSet = true
+    updateThemePreview()
+  })
+  pFont.addEventListener('input', () => updateThemePreview())
+}
+
+/**
+ * 配置全盘搜索（2026-11-13 用户要求）。
+ *
+ * 行为：输入关键词 ⇒ 遍历所有配置行（`.row`）与卡片标题，
+ * 命中的**保留并高亮**，未命中的**隐藏**；同时给出命中数量。
+ * 空关键词 ⇒ 恢复全部显示。
+ *
+ * 设计约束：
+ * - 纯展示层，不触碰配置读写；
+ * - 用 CSS 类切换（`.config-hit` / `.config-hidden`）而不是直接改 style，
+ *   便于样式集中在 common.css；
+ * - 命中结果用 `scrollIntoView` 定位到第一个命中项（forms 指南的
+ *   “结果可见”要求）。
+ */
+const searchInput = el<HTMLInputElement>('config-search-input')
+const searchStatus = el<HTMLParagraphElement>('config-search-status')
+
+/** 收集可搜索的配置项（每行配置的标签文字 + 其说明）。 */
+function collectSearchableRows(): { row: HTMLElement; text: string }[] {
+  const rows: { row: HTMLElement; text: string }[] = []
+  for (const row of Array.from(document.querySelectorAll<HTMLElement>('.card .row'))) {
+    const label = row.querySelector('label')?.textContent?.trim() ?? ''
+    const hint = row.querySelector('.hint')?.textContent?.trim() ?? ''
+    rows.push({ row, text: `${label} ${hint}`.trim() })
+  }
+  return rows
+}
+
+/** 卡片标题（用于「按分组名搜索」）。 */
+function cardTitle(card: HTMLElement): string {
+  return card.querySelector('h2')?.textContent?.trim() ?? ''
+}
+
+function runConfigSearch(): void {
+  const keyword = searchInput.value.trim().toLowerCase()
+  const rows = collectSearchableRows()
+  const cards = Array.from(document.querySelectorAll<HTMLElement>('.card'))
+
+  if (keyword === '') {
+    for (const { row } of rows) {
+      row.classList.remove('config-hidden')
+      row.classList.remove('config-hit')
+    }
+    for (const card of cards) {
+      card.classList.remove('config-hidden')
+      card.classList.remove('config-hit')
+    }
+    searchStatus.textContent = ''
+    return
+  }
+
+  let hits = 0
+  let firstHit: HTMLElement | null = null
+  for (const { row, text } of rows) {
+    const hit = text.toLowerCase().includes(keyword)
+    row.classList.toggle('config-hidden', !hit)
+    row.classList.toggle('config-hit', hit)
+    if (hit) {
+      hits += 1
+      firstHit ??= row
+    }
+  }
+  // 卡片级命中：卡片标题命中 ⇒ 整卡显示；否则按行级命中决定显隐。
+  for (const card of cards) {
+    const titleHit = cardTitle(card).toLowerCase().includes(keyword)
+    const rowHits = card.querySelectorAll('.row.config-hit').length
+    const visible = titleHit || rowHits > 0
+    card.classList.toggle('config-hidden', !visible)
+    card.classList.toggle('config-hit', titleHit)
+    if (titleHit && !firstHit) firstHit = card
+  }
+
+  searchStatus.textContent = hits > 0 ? t('ui_7eae5177', String(hits)) : t('ui_c315f6a0')
+  // 定位到第一个命中项（让用户看见结果，而不是只看到数字）
+  // ⚠️ 能力检测：jsdom 等无 `scrollIntoView` 的环境（单测）会抛错。
+  if (firstHit && typeof firstHit.scrollIntoView === 'function') {
+    firstHit.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
+}
+
+/**
+ * 深链定位（2026-11-13）：原版 popup 的「打开设置」可直达具体分区
+ * （`openOptionsPage(false, "#services")` / `"#terms"` / `"#shortcuts"`）。
+ * Chrome 的 `openOptionsPage()` 不接受 hash，因此这里用
+ * `chrome.tabs.create({ url: chrome.runtime.getURL('options.html#services') })`。
+ */
+export const OPTION_SECTIONS = {
+  /** 翻译服务（服务列表）。 */
+  services: 'sec-2',
+  /** 翻译偏好（术语库 / 样式 / 站点规则）。 */
+  terms: 'sec-4',
+  /** 快捷键说明（与 popup 的快捷键等价说明同处）。 */
+  shortcuts: 'sec-1',
+} as const
+
+export type OptionSection = keyof typeof OPTION_SECTIONS
+
+/** popup 侧：打开设置并定位到指定分区。 */
+export async function openOptionsAt(section?: OptionSection): Promise<void> {
+  if (!section) {
+    await chrome.runtime.openOptionsPage()
+    return
+  }
+  const url = `${chrome.runtime.getURL('options.html')}#${section}`
+  await chrome.tabs.create({ url })
+}
+
+/** options 侧：按 hash 滚动到对应分区并高亮。 */
+function applyHashRoute(): void {
+  if (typeof location.hash !== 'string' || location.hash.length < 2) return
+  const key = location.hash.slice(1) as OptionSection
+  const targetId = OPTION_SECTIONS[key]
+  if (!targetId) return
+  const target = document.getElementById(targetId)
+  if (!target) return
+  if (typeof target.scrollIntoView === 'function') {
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+  target.classList.add('config-hit')
+  // 侧栏导航同步高亮
+  for (const link of Array.from(document.querySelectorAll<HTMLElement>('.nav-item'))) {
+    link.classList.toggle('active', link.dataset.nav === targetId)
+  }
 }
 
 /**
@@ -977,6 +1420,9 @@ async function init(): Promise<void> {
   renderThemeOptions()
   setupTabs()
   setupNav()
+  applyHashRoute()
+  // 配置全盘搜索（2026-11-13 用户要求）
+  searchInput.addEventListener('input', () => runConfigSearch())
   bindEvents()
   resetCustomForm()
 

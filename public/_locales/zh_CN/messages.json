@@ -1,44 +1,899 @@
 {
-  "extensionShortName": {
-    "message": "网页翻译"
+  "cmdToggleOnlyTranslation": {
+    "message": "切换双语/仅译文模式"
   },
-  "extensionName": {
-    "message": "网页翻译（translator-agent）"
-  },
-  "extensionDescription": {
-    "message": "双语沉浸式网页翻译扩展"
+  "cmdToggleTranslateMainPage": {
+    "message": "翻译页面主要区域/显示原文"
   },
   "cmdToggleTranslatePage": {
     "message": "翻译网页/显示原文"
   },
-  "cmdToggleTranslateWholePage": {
-    "message": "翻译页面全部区域/显示原文"
-  },
-  "cmdToggleOnlyTranslation": {
-    "message": "切换双语/仅译文模式"
-  },
   "cmdToggleTranslateToPageEnd": {
     "message": "立即翻译到页面底部/显示原文"
   },
-  "cmdToggleTranslateMainPage": {
+  "cmdToggleTranslateWholePage": {
+    "message": "翻译页面全部区域/显示原文"
+  },
+  "extensionDescription": {
+    "message": "双语沉浸式网页翻译扩展"
+  },
+  "extensionName": {
+    "message": "网页翻译（translator-agent）"
+  },
+  "extensionShortName": {
+    "message": "网页翻译"
+  },
+  "menuCancelTranslate": {
+    "message": "取消"
+  },
+  "menuOpenOptions": {
+    "message": "打开设置页"
+  },
+  "menuShowOriginal": {
+    "message": "显示原文"
+  },
+  "menuToggleMode": {
+    "message": "切换双语/仅译文模式"
+  },
+  "menuTranslateMain": {
     "message": "翻译页面主要区域/显示原文"
   },
   "menuTranslatePage": {
     "message": "翻译网页/显示原文"
   },
-  "menuTranslateMain": {
-    "message": "翻译页面主要区域/显示原文"
-  },
   "menuTranslateToEnd": {
     "message": "立即翻译到页面底部/显示原文"
   },
-  "menuToggleMode": {
-    "message": "切换双语/仅译文模式"
+  "ui_00ab1b88": {
+    "message": "自动检测",
+    "description": "自动检测"
   },
-  "menuOpenOptions": {
-    "message": "打开设置页"
+  "ui_010f69ea": {
+    "message": "已保存密钥，留空则保持不变",
+    "description": "已保存密钥，留空则保持不变"
   },
-  "menuCancelTranslate": {
-    "message": "取消"
+  "ui_028d3d3d": {
+    "message": "<b>已翻译</b>",
+    "description": "<b>已翻译</b>"
+  },
+  "ui_03f28cda": {
+    "message": "编辑此提供商",
+    "description": "编辑此提供商"
+  },
+  "ui_0478980c": {
+    "message": "已创建的提供商",
+    "description": "已创建的提供商"
+  },
+  "ui_0494f3dc": {
+    "message": "尚未翻译",
+    "description": "尚未翻译"
+  },
+  "ui_070730ec": {
+    "message": "默认地址：{1}；端点路径：{2}",
+    "description": "默认地址：$1；端点路径：$2"
+  },
+  "ui_0735ecec": {
+    "message": "<b>翻译中…</b>",
+    "description": "<b>翻译中…</b>"
+  },
+  "ui_0812df83": {
+    "message": "该提供商未提供模型列表端点，请手动添加模型",
+    "description": "该提供商未提供模型列表端点，请手动添加模型"
+  },
+  "ui_08f4f39e": {
+    "message": "已创建 {1}",
+    "description": "已创建 $1"
+  },
+  "ui_0bb645ae": {
+    "message": "全部设置",
+    "description": "全部设置"
+  },
+  "ui_122ee526": {
+    "message": "网页翻译",
+    "description": "网页翻译"
+  },
+  "ui_12dc9a87": {
+    "message": "语言对",
+    "description": "语言对"
+  },
+  "ui_15e3a2ea": {
+    "message": "源语言",
+    "description": "源语言"
+  },
+  "ui_19398128": {
+    "message": "系统提示词",
+    "description": "系统提示词"
+  },
+  "ui_19762f92": {
+    "message": "恢复默认模型",
+    "description": "恢复默认模型"
+  },
+  "ui_1a0fdce8": {
+    "message": "通用",
+    "description": "通用"
+  },
+  "ui_1b5d4f4d": {
+    "message": "增强（自动校验与调整）",
+    "description": "增强（自动校验与调整）"
+  },
+  "ui_1d16ed84": {
+    "message": "翻译完成，出现 {1} 个错误",
+    "description": "翻译完成，出现 $1 个错误"
+  },
+  "ui_1f42458b": {
+    "message": "尚未创建自定义提供商",
+    "description": "尚未创建自定义提供商"
+  },
+  "ui_1f7e4a4c": {
+    "message": "繁體中文",
+    "description": "繁體中文"
+  },
+  "ui_208885bd": {
+    "message": "删除此提供商",
+    "description": "删除此提供商"
+  },
+  "ui_219c099b": {
+    "message": "提供商",
+    "description": "提供商"
+  },
+  "ui_230947ab": {
+    "message": "原版基类 { limit: 7, interval: 1250 } ≈ 5.6 次/秒",
+    "description": "原版基类 { limit: 7, interval: 1250 } ≈ 5.6 次/秒"
+  },
+  "ui_23eb0229": {
+    "message": "translator-agent · 双语沉浸式翻译",
+    "description": "translator-agent · 双语沉浸式翻译"
+  },
+  "ui_24722e05": {
+    "message": "仅「增强」模式生效；「自定义」取服务级配置（AI 服务为 4）",
+    "description": "仅「增强」模式生效；「自定义」取服务级配置（AI 服务为 4）"
+  },
+  "ui_252cf462": {
+    "message": "已是 AI 译文的段落不再翻译",
+    "description": "已是 AI 译文的段落不再翻译"
+  },
+  "ui_26df80d9": {
+    "message": "中国站",
+    "description": "中国站"
+  },
+  "ui_296e81bb": {
+    "message": "同语言检查",
+    "description": "同语言检查"
+  },
+  "ui_2b7c96b2": {
+    "message": "模型 ID",
+    "description": "模型 ID"
+  },
+  "ui_31cb29a4": {
+    "message": "当前页面不可翻译（浏览器内部页面）",
+    "description": "当前页面不可翻译（浏览器内部页面）"
+  },
+  "ui_3603b2c6": {
+    "message": "翻译偏好",
+    "description": "翻译偏好"
+  },
+  "ui_361bb39a": {
+    "message": "已译 <b>{1}</b> 段",
+    "description": "已译 <b>$1</b> 段"
+  },
+  "ui_36d926f3": {
+    "message": "翻译前分析文章主题与写作风格",
+    "description": "翻译前分析文章主题与写作风格"
+  },
+  "ui_3755f56f": {
+    "message": "删除",
+    "description": "删除"
+  },
+  "ui_38806a3f": {
+    "message": "v1.34.4 对齐",
+    "description": "v1.34.4 对齐"
+  },
+  "ui_3b78b223": {
+    "message": "设置仅保存在本机 · 不上传",
+    "description": "设置仅保存在本机 · 不上传"
+  },
+  "ui_3c92f787": {
+    "message": "术语库为空（启用后将回退到内置默认术语表）",
+    "description": "术语库为空（启用后将回退到内置默认术语表）"
+  },
+  "ui_3db0af9e": {
+    "message": "取消在途翻译",
+    "description": "取消在途翻译"
+  },
+  "ui_41aab056": {
+    "message": "已在本机保存该提供商的 API 密钥；留空不修改。",
+    "description": "已在本机保存该提供商的 API 密钥；留空不修改。"
+  },
+  "ui_425c2797": {
+    "message": "启用 AI 智能上下文",
+    "description": "启用 AI 智能上下文"
+  },
+  "ui_42609aaf": {
+    "message": "翻译完成，共 {1} 段",
+    "description": "翻译完成，共 $1 段"
+  },
+  "ui_432be91b": {
+    "message": "创建提供商",
+    "description": "创建提供商"
+  },
+  "ui_443a5259": {
+    "message": "获取可用模型",
+    "description": "获取可用模型"
+  },
+  "ui_46f34c6b": {
+    "message": "每秒最大请求数",
+    "description": "每秒最大请求数"
+  },
+  "ui_4a8bb8ab": {
+    "message": "显示模式",
+    "description": "显示模式"
+  },
+  "ui_4c82d899": {
+    "message": "已恢复默认",
+    "description": "已恢复默认"
+  },
+  "ui_4d0b4688": {
+    "message": "取消",
+    "description": "取消"
+  },
+  "ui_4d69dbdf": {
+    "message": "原文",
+    "description": "原文"
+  },
+  "ui_4ddfc6c8": {
+    "message": "目录为空（仍可直接发送目录外的模型 ID）",
+    "description": "目录为空（仍可直接发送目录外的模型 ID）"
+  },
+  "ui_4f77c3b0": {
+    "message": "API 地址不合法，请以 http(s):// 开头。",
+    "description": "API 地址不合法，请以 http(s):// 开头。"
+  },
+  "ui_50962e8b": {
+    "message": "已切换为双语对照",
+    "description": "已切换为双语对照"
+  },
+  "ui_532a64e1": {
+    "message": "添加模型",
+    "description": "添加模型"
+  },
+  "ui_5985a1ee": {
+    "message": "翻译整页",
+    "description": "翻译整页"
+  },
+  "ui_59ddda3f": {
+    "message": "保存翻译偏好",
+    "description": "保存翻译偏好"
+  },
+  "ui_5a9c5336": {
+    "message": "自定义设置",
+    "description": "自定义设置"
+  },
+  "ui_5c82d16e": {
+    "message": "目录为空时仍可直接发送目录外的模型 ID",
+    "description": "目录为空时仍可直接发送目录外的模型 ID"
+  },
+  "ui_5df1d83e": {
+    "message": "API 密钥",
+    "description": "API 密钥"
+  },
+  "ui_5e564276": {
+    "message": "留空则保持已保存的密钥不变",
+    "description": "留空则保持已保存的密钥不变"
+  },
+  "ui_5edb9f01": {
+    "message": "以小写字母开头，用于派生凭据名",
+    "description": "以小写字母开头，用于派生凭据名"
+  },
+  "ui_5fded92f": {
+    "message": "原文之前",
+    "description": "原文之前"
+  },
+  "ui_60b4ae90": {
+    "message": "保存修改",
+    "description": "保存修改"
+  },
+  "ui_647e0016": {
+    "message": "译文",
+    "description": "译文"
+  },
+  "ui_65fe1092": {
+    "message": "• {1} — {2}",
+    "description": "• $1 — $2"
+  },
+  "ui_668a04c9": {
+    "message": "删除此术语行",
+    "description": "删除此术语行"
+  },
+  "ui_688e24ab": {
+    "message": "缺少元素 #{1}",
+    "description": "缺少元素 #$1"
+  },
+  "ui_6acd606a": {
+    "message": "术语对照表",
+    "description": "术语对照表"
+  },
+  "ui_6b32fd82": {
+    "message": "原版 termsDomainWithSelf",
+    "description": "原版 termsDomainWithSelf"
+  },
+  "ui_6beba5a3": {
+    "message": "删除此模型行",
+    "description": "删除此模型行"
+  },
+  "ui_6dc88f3f": {
+    "message": "当前没有在途翻译",
+    "description": "当前没有在途翻译"
+  },
+  "ui_6e6d4c49": {
+    "message": "启用术语库",
+    "description": "启用术语库"
+  },
+  "ui_6f200b47": {
+    "message": "未检测到环境变量。请填写 API 密钥，或设置环境变量 {1}。",
+    "description": "未检测到环境变量。请填写 API 密钥，或设置环境变量 $1。"
+  },
+  "ui_6fb3ad2c": {
+    "message": "翻译到页尾",
+    "description": "翻译到页尾"
+  },
+  "ui_6fc597f1": {
+    "message": "Anthropic Messages 协议不提供模型列表端点，请从内置清单选择或手动添加模型。",
+    "description": "Anthropic Messages 协议不提供模型列表端点，请从内置清单选择或手动添加模型。"
+  },
+  "ui_72f4f410": {
+    "message": "术语域含自身",
+    "description": "术语域含自身"
+  },
+  "ui_75ae6a8a": {
+    "message": "显示名称",
+    "description": "显示名称"
+  },
+  "ui_788f9edc": {
+    "message": "每行一条：原文 → 译文",
+    "description": "每行一条：原文 → 译文"
+  },
+  "ui_78d242ee": {
+    "message": "主题、术语库与站点规则",
+    "description": "主题、术语库与站点规则"
+  },
+  "ui_78ea07f0": {
+    "message": "AI 专家",
+    "description": "AI 专家"
+  },
+  "ui_7980271c": {
+    "message": "auto = 自动检测",
+    "description": "auto = 自动检测"
+  },
+  "ui_7a0b199e": {
+    "message": "正在读取页面状态…",
+    "description": "正在读取页面状态…"
+  },
+  "ui_7aa1097c": {
+    "message": "已删除 {1}",
+    "description": "已删除 $1"
+  },
+  "ui_7b1aadc3": {
+    "message": "translator-agent · 配置按原插件 v1.34.4 字段对齐，全部保存在本机",
+    "description": "translator-agent · 配置按原插件 v1.34.4 字段对齐，全部保存在本机"
+  },
+  "ui_7d65e43d": {
+    "message": "提示词、限流与批处理",
+    "description": "提示词、限流与批处理"
+  },
+  "ui_7dc23478": {
+    "message": "双语对照",
+    "description": "双语对照"
+  },
+  "ui_804f3593": {
+    "message": "AI 翻译通用设置",
+    "description": "AI 翻译通用设置"
+  },
+  "ui_83e68c46": {
+    "message": "Provider ID 必须以小写字母开头。",
+    "description": "Provider ID 必须以小写字母开头。"
+  },
+  "ui_857329ea": {
+    "message": "打开设置",
+    "description": "打开设置"
+  },
+  "ui_86471f54": {
+    "message": "第三方模型提供商",
+    "description": "第三方模型提供商"
+  },
+  "ui_8729a063": {
+    "message": "{1}：已开始",
+    "description": "$1：已开始"
+  },
+  "ui_8a3dce9e": {
+    "message": "跳过 AI 译文",
+    "description": "跳过 AI 译文"
+  },
+  "ui_8c369e55": {
+    "message": "（无 matches 字段）",
+    "description": "（无 matches 字段）"
+  },
+  "ui_8c44ee6a": {
+    "message": "通用（common）",
+    "description": "通用（common）"
+  },
+  "ui_8ccd78bb": {
+    "message": "源语言:目标语言",
+    "description": "源语言:目标语言"
+  },
+  "ui_8d7675fb": {
+    "message": "启用富文本翻译",
+    "description": "启用富文本翻译"
+  },
+  "ui_8e755ef4": {
+    "message": "已恢复默认模型（记得点保存）",
+    "description": "已恢复默认模型（记得点保存）"
+  },
+  "ui_8e759b92": {
+    "message": "显示名称（可选）",
+    "description": "显示名称（可选）"
+  },
+  "ui_8fbdf7c5": {
+    "message": "已取消翻译",
+    "description": "已取消翻译"
+  },
+  "ui_8fca5776": {
+    "message": "按原插件 v1.34.4 字段对齐",
+    "description": "按原插件 v1.34.4 字段对齐"
+  },
+  "ui_92ae6173": {
+    "message": "译",
+    "description": "译"
+  },
+  "ui_93659150": {
+    "message": "简体中文",
+    "description": "简体中文"
+  },
+  "ui_94cf2dfc": {
+    "message": "当前页面不可翻译",
+    "description": "当前页面不可翻译"
+  },
+  "ui_974e74a6": {
+    "message": "保存 AI 设置",
+    "description": "保存 AI 设置"
+  },
+  "ui_986874ac": {
+    "message": "模型 ID（必填）",
+    "description": "模型 ID（必填）"
+  },
+  "ui_986b4511": {
+    "message": "术语原文",
+    "description": "术语原文"
+  },
+  "ui_98fd0cbd": {
+    "message": "模型",
+    "description": "模型"
+  },
+  "ui_99415045": {
+    "message": "站点区域",
+    "description": "站点区域"
+  },
+  "ui_9983ec96": {
+    "message": "立即翻译到页尾（Alt+E）",
+    "description": "立即翻译到页尾（Alt+E）"
+  },
+  "ui_9ded41ac": {
+    "message": "译文位置",
+    "description": "译文位置"
+  },
+  "ui_9e65274d": {
+    "message": "默认地址：{1}",
+    "description": "默认地址：$1"
+  },
+  "ui_a05b8bcb": {
+    "message": "一键保存全部配置",
+    "description": "一键保存全部配置"
+  },
+  "ui_a0d95bc3": {
+    "message": "正文",
+    "description": "正文"
+  },
+  "ui_a12dea6f": {
+    "message": "术语库",
+    "description": "术语库"
+  },
+  "ui_a144b06f": {
+    "message": "切换模式",
+    "description": "切换模式"
+  },
+  "ui_a191935b": {
+    "message": "恢复默认",
+    "description": "恢复默认"
+  },
+  "ui_a5cb641e": {
+    "message": "原文之后",
+    "description": "原文之后"
+  },
+  "ui_a7f814c0": {
+    "message": "编辑",
+    "description": "编辑"
+  },
+  "ui_ab7f1478": {
+    "message": "译文主题",
+    "description": "译文主题"
+  },
+  "ui_ab8be259": {
+    "message": "后台无响应",
+    "description": "后台无响应"
+  },
+  "ui_abc9c529": {
+    "message": "当前页面未命中站点规则（{1}）",
+    "description": "当前页面未命中站点规则（$1）"
+  },
+  "ui_ac2bac1c": {
+    "message": "翻译此页",
+    "description": "翻译此页"
+  },
+  "ui_acd8a504": {
+    "message": "API 地址",
+    "description": "API 地址"
+  },
+  "ui_b05cbba3": {
+    "message": "已保存 {1}",
+    "description": "已保存 $1"
+  },
+  "ui_b0c43167": {
+    "message": "协议",
+    "description": "协议"
+  },
+  "ui_b2c46432": {
+    "message": "站点规则",
+    "description": "站点规则"
+  },
+  "ui_b3edd6c6": {
+    "message": "源语言与目标语言相同时跳过翻译",
+    "description": "源语言与目标语言相同时跳过翻译"
+  },
+  "ui_b47deaf0": {
+    "message": "切换双语 / 仅译文（Alt+D）",
+    "description": "切换双语 / 仅译文（Alt+D）"
+  },
+  "ui_b6f2b7ce": {
+    "message": "查询当前页面命中的规则",
+    "description": "查询当前页面命中的规则"
+  },
+  "ui_b74772de": {
+    "message": "每批最大段落数",
+    "description": "每批最大段落数"
+  },
+  "ui_b952207c": {
+    "message": "快捷键与按钮动作等价",
+    "description": "快捷键与按钮动作等价"
+  },
+  "ui_bb2f0265": {
+    "message": "自定义 API 模型清单",
+    "description": "自定义 API 模型清单"
+  },
+  "ui_bb8527de": {
+    "message": "网页翻译设置",
+    "description": "网页翻译设置"
+  },
+  "ui_be84da5d": {
+    "message": "自定义提供商清单",
+    "description": "自定义提供商清单"
+  },
+  "ui_bed9ef21": {
+    "message": "全球站",
+    "description": "全球站"
+  },
+  "ui_c12140a0": {
+    "message": "日本語",
+    "description": "日本語"
+  },
+  "ui_c1ce4901": {
+    "message": "开始翻译",
+    "description": "开始翻译"
+  },
+  "ui_c379af4e": {
+    "message": "第三方提供商模型清单",
+    "description": "第三方提供商模型清单"
+  },
+  "ui_c8a4c4b9": {
+    "message": "翻译设置",
+    "description": "翻译设置"
+  },
+  "ui_c9b78b5c": {
+    "message": "无（默认）",
+    "description": "无（默认）"
+  },
+  "ui_cdfab96f": {
+    "message": "已保存",
+    "description": "已保存"
+  },
+  "ui_cff9b104": {
+    "message": "错误 {1}",
+    "description": "错误 $1"
+  },
+  "ui_d41662c1": {
+    "message": "调用提供商 /models 接口拉取可用模型",
+    "description": "调用提供商 /models 接口拉取可用模型"
+  },
+  "ui_d515d40f": {
+    "message": "AI 批量翻译模式",
+    "description": "AI 批量翻译模式"
+  },
+  "ui_d54ca768": {
+    "message": "API 协议",
+    "description": "API 协议"
+  },
+  "ui_d573a8d7": {
+    "message": "自定义（固定批大小）",
+    "description": "自定义（固定批大小）"
+  },
+  "ui_d6786462": {
+    "message": "用户提示词",
+    "description": "用户提示词"
+  },
+  "ui_d7e8330a": {
+    "message": "自定义模型 API",
+    "description": "自定义模型 API"
+  },
+  "ui_d8baca08": {
+    "message": "术语译文",
+    "description": "术语译文"
+  },
+  "ui_db82bbd5": {
+    "message": "把术语对照注入 AI 提示词的 {{terms_prompt}}",
+    "description": "把术语对照注入 AI 提示词的 {{terms_prompt}}"
+  },
+  "ui_dd2d724b": {
+    "message": "保留原文链接与样式",
+    "description": "保留原文链接与样式"
+  },
+  "ui_dd330f8b": {
+    "message": "保存通用设置",
+    "description": "保存通用设置"
+  },
+  "ui_dd842137": {
+    "message": "整页",
+    "description": "整页"
+  },
+  "ui_dedb95fc": {
+    "message": "内置规则共 {1} 条",
+    "description": "内置规则共 $1 条"
+  },
+  "ui_dfeb92a1": {
+    "message": "✓ 已保存凭据（密钥不会回显）",
+    "description": "✓ 已保存凭据（密钥不会回显）"
+  },
+  "ui_e0cf1adc": {
+    "message": "模型 {1}: 模型 ID 不能为空。",
+    "description": "模型 $1: 模型 ID 不能为空。"
+  },
+  "ui_e1f279ff": {
+    "message": "已切换为仅译文",
+    "description": "已切换为仅译文"
+  },
+  "ui_e4913889": {
+    "message": "添加术语",
+    "description": "添加术语"
+  },
+  "ui_e54f5340": {
+    "message": "翻译范围",
+    "description": "翻译范围"
+  },
+  "ui_e686eb75": {
+    "message": "目标语言",
+    "description": "目标语言"
+  },
+  "ui_ea8269c8": {
+    "message": "模型目录",
+    "description": "模型目录"
+  },
+  "ui_eb1bafa0": {
+    "message": "类名取自 src/styles/inject.css",
+    "description": "类名取自 src/styles/inject.css"
+  },
+  "ui_ed0eea8f": {
+    "message": "模式",
+    "description": "模式"
+  },
+  "ui_ed3e914b": {
+    "message": "仅译文",
+    "description": "仅译文"
+  },
+  "ui_ee2b31a3": {
+    "message": "网页翻译 — 设置",
+    "description": "网页翻译 — 设置"
+  },
+  "ui_f3ea6d34": {
+    "message": "操作",
+    "description": "操作"
+  },
+  "ui_f47e9b15": {
+    "message": "当前没有可查询的页面",
+    "description": "当前没有可查询的页面"
+  },
+  "ui_f7534646": {
+    "message": "已获取 {1} 个模型，新增 {2} 个（已保留原有目录）",
+    "description": "已获取 $1 个模型，新增 $2 个（已保留原有目录）"
+  },
+  "ui_fadf24db": {
+    "message": "保存",
+    "description": "保存"
+  },
+  "ui_fb132ea5": {
+    "message": "无法确定目标标签页",
+    "description": "无法确定目标标签页"
+  },
+  "ui_ff12d423": {
+    "message": "取消翻译",
+    "description": "取消翻译"
+  },
+  "ui_ff1a65b9": {
+    "message": "语言、显示模式与翻译范围",
+    "description": "语言、显示模式与翻译范围"
+  },
+  "ui_0e785211": {
+    "message": "翻译服务",
+    "description": "翻译服务"
+  },
+  "ui_eb3f7e30": {
+    "message": "测试服务",
+    "description": "测试服务"
+  },
+  "ui_49562bf1": {
+    "message": "测试中…",
+    "description": "测试中…"
+  },
+  "ui_8311c7af": {
+    "message": "服务可用，译文示例：{1}",
+    "description": "服务可用，译文示例：{1}"
+  },
+  "ui_1ecb4d10": {
+    "message": "显示原文",
+    "description": "显示原文"
+  },
+  "ui_6dc14a1a": {
+    "message": "启用 AI 精翻",
+    "description": "启用 AI 精翻"
+  },
+  "ui_21c2d746": {
+    "message": "翻译正文",
+    "description": "翻译正文"
+  },
+  "ui_bcc7d963": {
+    "message": "只翻译正文（翻译主框架）",
+    "description": "只翻译正文（翻译主框架）"
+  },
+  "ui_9e70b952": {
+    "message": "搜索配置",
+    "description": "搜索配置"
+  },
+  "ui_58dcb896": {
+    "message": "例如：翻译服务、术语库、提示词",
+    "description": "例如：翻译服务、术语库、提示词"
+  },
+  "ui_c315f6a0": {
+    "message": "未找到匹配的配置项",
+    "description": "未找到匹配的配置项"
+  },
+  "ui_7eae5177": {
+    "message": "找到 {1} 项匹配配置",
+    "description": "找到 {1} 项匹配配置"
+  },
+  "ui_4fbb9dd5": {
+    "message": "译文显示样式",
+    "description": "译文显示样式"
+  },
+  "ui_de61aa8e": {
+    "message": "预览",
+    "description": "预览"
+  },
+  "ui_3e72cdfe": {
+    "message": "译文字体",
+    "description": "译文字体"
+  },
+  "ui_1ee93134": {
+    "message": "加载动画",
+    "description": "加载动画"
+  },
+  "ui_3efe40d6": {
+    "message": "旋转指示器",
+    "description": "旋转指示器"
+  },
+  "ui_eac9a9f3": {
+    "message": "文字提示",
+    "description": "文字提示"
+  },
+  "ui_5c23be05": {
+    "message": "不显示",
+    "description": "不显示"
+  },
+  "ui_60e2b9ef": {
+    "message": "启用译文主题",
+    "description": "启用译文主题"
+  },
+  "ui_3c61fa57": {
+    "message": "关闭则按网页原样显示译文",
+    "description": "关闭则按网页原样显示译文"
+  },
+  "ui_e909082a": {
+    "message": "留空 = 跟随网页字体",
+    "description": "留空 = 跟随网页字体"
+  },
+  "ui_0345c3ee": {
+    "message": "填写本机已安装的字体名",
+    "description": "填写本机已安装的字体名"
+  },
+  "ui_a351bdf3": {
+    "message": "当前默认",
+    "description": "当前默认"
+  },
+  "ui_dc7cd22f": {
+    "message": "已配置",
+    "description": "已配置"
+  },
+  "ui_63595e95": {
+    "message": "未配置",
+    "description": "未配置"
+  },
+  "ui_536a009a": {
+    "message": "设为默认",
+    "description": "设为默认"
+  },
+  "ui_290131f7": {
+    "message": "选择要使用的翻译服务；配置好的服务会出现在 popup 的服务列表里",
+    "description": "选择要使用的翻译服务；配置好的服务会出现在 popup 的服务列表里"
+  },
+  "ui_6b8ae97f": {
+    "message": "翻译服务列表",
+    "description": "翻译服务列表"
+  },
+  "ui_62e951a6": {
+    "message": "状态",
+    "description": "状态"
+  },
+  "ui_ef5076b6": {
+    "message": "尚未配置翻译服务",
+    "description": "尚未配置翻译服务"
+  },
+  "ui_506259a5": {
+    "message": "翻译服务设置",
+    "description": "翻译服务设置"
+  },
+  "ui_d0fa92a5": {
+    "message": "仅在使用 AI 翻译服务时生效",
+    "description": "仅在使用 AI 翻译服务时生效"
+  },
+  "ui_e767c73a": {
+    "message": "免费服务",
+    "description": "免费服务"
+  },
+  "ui_a7836c9c": {
+    "message": "AI 服务",
+    "description": "AI 服务"
+  },
+  "ui_b61ef356": {
+    "message": "自定义服务",
+    "description": "自定义服务"
+  },
+  "ui_4b72312a": {
+    "message": "翻译服务配置方式",
+    "description": "翻译服务配置方式"
+  },
+  "ui_843ea59f": {
+    "message": "本站翻译",
+    "description": "本站翻译"
+  },
+  "ui_a742181e": {
+    "message": "默认（每次手动）",
+    "description": "默认（每次手动）"
+  },
+  "ui_8582b791": {
+    "message": "始终翻译本站",
+    "description": "始终翻译本站"
+  },
+  "ui_f6ff0af1": {
+    "message": "从不翻译本站",
+    "description": "从不翻译本站"
+  },
+  "ui_844adab9": {
+    "message": "无法获取当前页面网址",
+    "description": "无法获取当前页面网址"
   }
 }

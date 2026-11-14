@@ -1,7 +1,7 @@
 /**
  * Google 免费翻译引擎。
  *
- * 证据：recovery/wakaru-unpack/content_main/DP.js:487
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/DP.js:487
  * ```js
  * this.apiUrl = this.enableBrowserApi
  *   ? "https://translate-pa.googleapis.com/v1/translateHtml"
@@ -9,7 +9,7 @@
  * this.publicKey = "AIzaSyATBXajvzQLTDHEQbcpq0Ihe0vWDHmO520";
  * ```
  * 响应解析见同文件 `translateList`。
- * 参见 docs/DESIGN.md §4.2。
+ * 参见 docs/delivery/DESIGN.md §4.2。
  */
 
 import { decodeGoogleEntities } from '../../shared/text.ts'
@@ -119,11 +119,10 @@ export class GoogleTranslationService extends BaseTranslationService {
     }
 
     if (!response.ok) {
-      throw new TranslationError(
-        'httpError',
-        `google translate HTTP ${response.status}`,
-        { retryable: response.status >= 500 || response.status === 429, status: response.status },
-      )
+      throw new TranslationError('httpError', `google translate HTTP ${response.status}`, {
+        retryable: response.status >= 500 || response.status === 429,
+        status: response.status,
+      })
     }
 
     const payload = await response.json()

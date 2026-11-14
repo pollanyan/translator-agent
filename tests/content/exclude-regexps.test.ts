@@ -20,8 +20,7 @@ import {
 import { scanParagraphs } from '../../src/content/scanner.ts'
 import { generalRuleSchema } from '../../src/shared/schema/user-settings.ts'
 
-const DEFAULT_TABLE: ExcludeRegexpTable =
-  generalRuleSchema.parse({}).excludeSelectorsRegexes
+const DEFAULT_TABLE: ExcludeRegexpTable = generalRuleSchema.parse({}).excludeSelectorsRegexes
 
 function dom(html: string): JSDOM {
   const instance = new JSDOM(`<!doctype html><body>${html}</body>`, {
@@ -90,7 +89,10 @@ describe('matchesExcludeRegexps（原版 OGe）', () => {
 
   it('`.breadcrumbs` 的 ≤50 字符文本 → 排除', () => {
     const d = dom('<div class="breadcrumbs">Home / Docs</div>')
-    assert.equal(matchesExcludeRegexps(d.window.document.querySelector('div')!, DEFAULT_TABLE), true)
+    assert.equal(
+      matchesExcludeRegexps(d.window.document.querySelector('div')!, DEFAULT_TABLE),
+      true,
+    )
   })
 
   it('空表 / undefined → 一律不排除（整页口径）', () => {
@@ -152,7 +154,10 @@ describe('applyInitialGlobalAttributes（原版 Cce）', () => {
   it('未传表 → 不改动 DOM', () => {
     const d = dom('<header>hi</header>')
     assert.equal(applyInitialGlobalAttributes(d.window.document.body, undefined), 0)
-    assert.equal(d.window.document.querySelector('header')!.hasAttribute('default-translate'), false)
+    assert.equal(
+      d.window.document.querySelector('header')!.hasAttribute('default-translate'),
+      false,
+    )
   })
 })
 
@@ -182,7 +187,10 @@ describe('scanner 集成：main 口径排除 / body 口径零影响', () => {
   it('打了标记 + 正则表 → nav 短链接不成段', () => {
     const texts = scanWith(DEFAULT_TABLE, true)
     assert.ok(texts.some((t) => t.includes('ordinary prose')))
-    assert.equal(texts.some((t) => t === 'Documentation'), false)
+    assert.equal(
+      texts.some((t) => t === 'Documentation'),
+      false,
+    )
   })
 
   it('未打标记 → nav 短链接照译', () => {

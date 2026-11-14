@@ -1,9 +1,9 @@
 /**
  * 翻译服务基类。
  *
- * 证据：recovery/wakaru-unpack/content_main/qn.js（`Bt` 基类，64-250 行）
- *       recovery/wakaru-unpack/content_main/mK_2.js（`iBe` 批处理调度器）
- * 参见 docs/DESIGN.md §2、§4。
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/qn.js（`Bt` 基类，64-250 行）
+ *       recovery-v1.34.4-unpack/wakaru-unpack/content_main/mK_2.js（`iBe` 批处理调度器）
+ * 参见 docs/delivery/DESIGN.md §2、§4。
  *
  * 关键参数与原版一致：
  *   maxTextLength = 1800 / maxTextGroupLength = 50 / requestTimeout = 30_000
@@ -39,6 +39,13 @@ export interface ServiceConfig {
   apiUrl?: string | null
   baseUrlApiPath?: string | null
   model?: string | null
+  /**
+   * 运行时注入的凭据（来自 credential store，**不落盘到服务定义**）。
+   * 原版把密钥存在用户配置的 `translationServices.<id>.apiKey`；
+   * 本项目密钥独立存 `immersiveTranslateCredentials`（SPEC §4.7），
+   * 由 background 的服务解析器在构造 ServiceConfig 时注入。
+   */
+  apiKey?: string | null
   headerConfigs?: Record<string, string> | null
   bodyConfigs?: Record<string, unknown> | null
   ignoreResRegexs?: string[] | null
@@ -95,7 +102,11 @@ export class TranslationError extends Error {
   readonly retryable: boolean
   readonly status?: number
 
-  constructor(code: string, message: string, options: { retryable?: boolean; status?: number } = {}) {
+  constructor(
+    code: string,
+    message: string,
+    options: { retryable?: boolean; status?: number } = {},
+  ) {
     super(message)
     this.name = 'TranslationError'
     this.code = code
@@ -126,7 +137,9 @@ export function withRequestTimeout(
 ): { signal: AbortSignal; dispose: () => void } {
   const controller = new AbortController()
   const timer = setTimeout(() => {
-    controller.abort(new TranslationError('timeout', `请求超时（${timeoutMs} ms）`, { retryable: true }))
+    controller.abort(
+      new TranslationError('timeout', `请求超时（${timeoutMs} ms）`, { retryable: true }),
+    )
   }, timeoutMs)
   const onAbort = (): void => {
     controller.abort(signal?.reason)
@@ -256,7 +269,9 @@ export abstract class BaseTranslationService {
     if (this.isAI) {
       maxTextGroupLength = this.getAiBatchGroupLength()
     } else {
-      maxTextGroupLength = Number(this.serviceConfig.maxTextGroupLengthPerRequest ?? this.maxTextGroupLength)
+      maxTextGroupLength = Number(
+        this.serviceConfig.maxTextGroupLengthPerRequest ?? this.maxTextGroupLength,
+      )
     }
     return { maxTextLength, maxTextGroupLength, maxGroupTextLength }
   }
@@ -326,13 +341,10 @@ export abstract class BaseTranslationService {
         // 裸的 `serviceConfig.enableRichTranslate`：站点规则把
         // `enableRichTranslate` 设成 false 时两者不同，用裸值会选错分支
         // ⇒ 标签边界的中英空格位置与原版不一致（措辞差异）。
-        const rich =
-          request.rich ?? this.serviceConfig.enableRichTranslate === true
+        const rich = request.rich ?? this.serviceConfig.enableRichTranslate === true
         return {
           ...result,
-          text: result.text.map((text) =>
-            insertCjkSpacing(text, request.to, rich),
-          ),
+          text: result.text.map((text) => insertCjkSpacing(text, request.to, rich)),
         }
       } catch (error) {
         lastError = error

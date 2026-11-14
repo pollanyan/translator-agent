@@ -1,7 +1,7 @@
 /**
  * 富文本的 **HTML 形态**（DESIGN §4.4.2）。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js:17891（`t1`）、
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:17891（`t1`）、
  *       mK_2.js:18583（`Ore`）、mK_2.js:18649（`Bre`）、mK_2.js:18663（`Fre`）、
  *       mK_2.js:18683（`Ure`）、mK_2.js:18790（`zre`）、mK_2.js:18809（`Hre`）
  *
@@ -71,8 +71,27 @@ function scan(
       excludeSelectors: [],
       inlineTags: ['A', 'B', 'I', 'SPAN', 'IMG', 'CODE', 'SUP', 'SUB'],
       allBlockTags: [
-        'BODY', 'P', 'DIV', 'LI', 'UL', 'OL', 'TABLE', 'TBODY', 'TR', 'TD', 'TH',
-        'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'SECTION', 'NAV', 'HEADER', 'FOOTER',
+        'BODY',
+        'P',
+        'DIV',
+        'LI',
+        'UL',
+        'OL',
+        'TABLE',
+        'TBODY',
+        'TR',
+        'TD',
+        'TH',
+        'H1',
+        'H2',
+        'H3',
+        'H4',
+        'H5',
+        'H6',
+        'SECTION',
+        'NAV',
+        'HEADER',
+        'FOOTER',
       ],
     }).paragraphs
   } finally {
@@ -150,7 +169,7 @@ describe('buildRichHtml —— 黄金样本（原版真实请求体）', () => {
     })
     assert.match(result.html, /^<b id=0>Wikipedi<\/b> be a free-content/)
     // 两个 sup → 两个 token，第一个前有空格、第二个前后都有空格
-    assert.match(result.html, /history, \{0\} \{1\}  wey ebe/)
+    assert.match(result.html, /history, \{0\} \{1\} {2}wey ebe/)
   })
 })
 
@@ -221,9 +240,7 @@ describe('buildRichHtml —— 规则', () => {
   })
 
   it('有属性的标签剥掉属性并补 `id=N`（原版 `Fre`/`Ure`）', () => {
-    const { container, parts } = makeParagraph(
-      '<span class="a">Hello</span><span>world</span>',
-    )
+    const { container, parts } = makeParagraph('<span class="a">Hello</span><span>world</span>')
     const result = buildRichHtml({ parts, container, delimiters: DELIMITERS })
     assert.equal(result.html, '<span id=0>Hello</span><span>world</span>')
     assert.deepEqual(result.tags[0], { tag: 'span', attributes: 'class="a"' })
@@ -238,9 +255,7 @@ describe('buildRichHtml —— 规则', () => {
   })
 
   it('`data-*` / `aria-*` 属性保留（DOMPurify 默认允许）', () => {
-    const { container, parts } = makeParagraph(
-      '<span data-x="1">Hello</span><span>world</span>',
-    )
+    const { container, parts } = makeParagraph('<span data-x="1">Hello</span><span>world</span>')
     const result = buildRichHtml({ parts, container, delimiters: DELIMITERS })
     assert.equal(result.html, '<span id=0>Hello</span><span>world</span>')
   })
@@ -252,9 +267,7 @@ describe('buildRichHtml —— 规则', () => {
   })
 
   it('`richTag` 形态：标签换成 `<c0>`（Bing）', () => {
-    const { container, parts } = makeParagraph(
-      '<span class="a">Hello</span><span>world</span>',
-    )
+    const { container, parts } = makeParagraph('<span class="a">Hello</span><span>world</span>')
     const result = buildRichHtml({
       parts,
       container,
@@ -265,9 +278,7 @@ describe('buildRichHtml —— 规则', () => {
   })
 
   it('`richIdName` 形态：`data-dl-uid`（DeepL）', () => {
-    const { container, parts } = makeParagraph(
-      '<span class="a">Hello</span><span>world</span>',
-    )
+    const { container, parts } = makeParagraph('<span class="a">Hello</span><span>world</span>')
     const result = buildRichHtml({
       parts,
       container,
@@ -311,10 +322,7 @@ describe('段落门槛（按「含 token 的文本」判）', () => {
 
     const rich = buildRichText({ parts: paragraphs[0].parts, delimiters: DELIMITERS })
     // 门槛判的是含 token 的文本
-    assert.ok(
-      rich.text.includes('{0}'),
-      `含 token 的文本应有占位符：${JSON.stringify(rich.text)}`,
-    )
+    assert.ok(rich.text.includes('{0}'), `含 token 的文本应有占位符：${JSON.stringify(rich.text)}`)
     assert.equal(
       meetsParagraphThreshold('PHP', {
         paragraphMinTextCount: 4,
@@ -338,10 +346,7 @@ describe('restoreRichTags', () => {
   it('把 `<tag id=N>` 换回原来的标签与属性', () => {
     // 译后的 HTML 里是 `<a id="0">…</a>`（属性在发送前被剥掉了）
     const tags: RichTag[] = [{ tag: 'a', attributes: 'href="https://example.com/"' }]
-    assert.equal(
-      restoreRichTags('<a id="0">x</a>', tags),
-      '<a href="https://example.com/">x</a>',
-    )
+    assert.equal(restoreRichTags('<a id="0">x</a>', tags), '<a href="https://example.com/">x</a>')
   })
 
   it('id 对不上时原样保留', () => {
@@ -379,10 +384,7 @@ describe('restoreRichTags', () => {
 
   it('原版 Hre：修 `< a>` 多余空格后仍可正常还原', () => {
     const tags: RichTag[] = [{ tag: 'a', attributes: 'href="#numbers"' }]
-    assert.equal(
-      restoreRichTags('< a id=0>¶</a>', tags),
-      '<a href="#numbers">¶</a>',
-    )
+    assert.equal(restoreRichTags('< a id=0>¶</a>', tags), '<a href="#numbers">¶</a>')
   })
 })
 
@@ -435,14 +437,16 @@ describe('D-026 引用标记前后空格（请求体构造，F-029 定案）', (
   })
 
   it('原文已带空格：走 `trimStart` 分支，不重复补前导空格', () => {
-    const spaced = html.replace('text.<sup', 'text. <sup').replace('</sup>English', '</sup> English')
+    const spaced = html
+      .replace('text.<sup', 'text. <sup')
+      .replace('</sup>English', '</sup> English')
     const paragraph = scan(spaced)[0]!
     const result = buildRichHtml({
       parts: paragraph.parts,
       container: paragraph.container,
       delimiters: DELIMITERS,
     })
-    assert.match(result.html, /text\. \{0\}  English/)
+    assert.match(result.html, /text\. \{0\} {2}English/)
   })
 
   it('短 CODE 不占用变量编号：后续 sup 拿到 {0} 而不是 {1}', () => {

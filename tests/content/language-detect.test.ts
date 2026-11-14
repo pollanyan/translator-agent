@@ -1,7 +1,7 @@
 /**
  * `wr()` / `m0()` / `Tt()` 组合器对原版插桩 golden 的逐字差分。
  *
- * golden：`recovery-v1.34.4/trigram/cld-probe.json`（真实扩展 popup 页里
+ * golden：`recovery-v1.34.4-functions/trigram/cld-probe.json`（真实扩展 popup 页里
  * 519 次 `chrome.i18n.detectLanguage` 的取证结果）。`records[].normalized`
  * 是完整 CLD handler（`wr(top)` + 空 languages→auto 兜底）的输出，
  * 即 `Tt()` 候选数组 `c[0]` 的真值；`records[].resultRecalc` 是探针用
@@ -24,7 +24,7 @@ import {
 
 const probe = JSON.parse(
   readFileSync(
-    new URL('../../recovery-v1.34.4/trigram/cld-probe.json', import.meta.url),
+    new URL('../../recovery-v1.34.4-functions/trigram/cld-probe.json', import.meta.url),
     'utf8',
   ),
 ) as {
@@ -49,7 +49,136 @@ const probe = JSON.parse(
 }
 
 /** `background.js` @16732 `Xi` 128 码（与 cld-probe.mjs FALLBACK_XI 逐字一致）。 */
-const XI = ['auto','zh-CN','zh-TW','zh-HK','en','ja','ko','es','de','fr','pt','pt-br','ru','yue','ar','it','ms','id','vi','af','th','ur','zh-CN-NE','bo','wyw','am','az','be','ber-Latn','ber-Tfng','bg','bn','bs','ca','ceb','co','cs','cy','da','nl','el','eo','et','eu','fa','fi','fil','fj','fy','ga','gd','gl','gu','ha','haw','he','hi','hmn','hr','ht','hu','hy','ig','is','jw','ka','kk','km','kn','ku','ckb','ky','la','lb','lo','lt','lv','mg','mi','mk','ml','mn','mn-Mong','mr','mt','mww','my','ne','no','ny','otq','pa','pl','ps','ro','sa','sd','si','sk','sl','sm','sn','so','sq','sr','sr-Cyrl','sr-Latn','st','su','sv','sw','ta','te','tg','tlh','tlh-Qaak','to','tr','ty','ug','uk','uz','xh','yi','yo','yua','zu','ur-roman']
+const XI = [
+  'auto',
+  'zh-CN',
+  'zh-TW',
+  'zh-HK',
+  'en',
+  'ja',
+  'ko',
+  'es',
+  'de',
+  'fr',
+  'pt',
+  'pt-br',
+  'ru',
+  'yue',
+  'ar',
+  'it',
+  'ms',
+  'id',
+  'vi',
+  'af',
+  'th',
+  'ur',
+  'zh-CN-NE',
+  'bo',
+  'wyw',
+  'am',
+  'az',
+  'be',
+  'ber-Latn',
+  'ber-Tfng',
+  'bg',
+  'bn',
+  'bs',
+  'ca',
+  'ceb',
+  'co',
+  'cs',
+  'cy',
+  'da',
+  'nl',
+  'el',
+  'eo',
+  'et',
+  'eu',
+  'fa',
+  'fi',
+  'fil',
+  'fj',
+  'fy',
+  'ga',
+  'gd',
+  'gl',
+  'gu',
+  'ha',
+  'haw',
+  'he',
+  'hi',
+  'hmn',
+  'hr',
+  'ht',
+  'hu',
+  'hy',
+  'ig',
+  'is',
+  'jw',
+  'ka',
+  'kk',
+  'km',
+  'kn',
+  'ku',
+  'ckb',
+  'ky',
+  'la',
+  'lb',
+  'lo',
+  'lt',
+  'lv',
+  'mg',
+  'mi',
+  'mk',
+  'ml',
+  'mn',
+  'mn-Mong',
+  'mr',
+  'mt',
+  'mww',
+  'my',
+  'ne',
+  'no',
+  'ny',
+  'otq',
+  'pa',
+  'pl',
+  'ps',
+  'ro',
+  'sa',
+  'sd',
+  'si',
+  'sk',
+  'sl',
+  'sm',
+  'sn',
+  'so',
+  'sq',
+  'sr',
+  'sr-Cyrl',
+  'sr-Latn',
+  'st',
+  'su',
+  'sv',
+  'sw',
+  'ta',
+  'te',
+  'tg',
+  'tlh',
+  'tlh-Qaak',
+  'to',
+  'tr',
+  'ty',
+  'ug',
+  'uk',
+  'uz',
+  'xh',
+  'yi',
+  'yo',
+  'yua',
+  'zu',
+  'ur-roman',
+]
 
 describe('wr() CLD 语言码归一化（background.js @45032 逐字复刻）', () => {
   it('对照 cld-probe.mjs 的 wrSanity 12 例逐条一致', () => {
@@ -90,11 +219,11 @@ describe('wr() CLD 语言码归一化（background.js @45032 逐字复刻）', (
   })
 
   it('含 `-` 取主码回退 / 未命中 / 非字符串 → auto', () => {
-    assert.equal(normalizeDetectedLanguage('fr-CA'), 'fr')       // 主码命中
-    assert.equal(normalizeDetectedLanguage('en-US'), 'en')       // 主码命中（en-US 本身不在 Xi）
-    assert.equal(normalizeDetectedLanguage('xx-YY'), 'auto')     // 主码也未命中
-    assert.equal(normalizeDetectedLanguage('qqq'), 'auto')       // 完全未命中
-    assert.equal(normalizeDetectedLanguage(''), 'auto')          // 空串
+    assert.equal(normalizeDetectedLanguage('fr-CA'), 'fr') // 主码命中
+    assert.equal(normalizeDetectedLanguage('en-US'), 'en') // 主码命中（en-US 本身不在 Xi）
+    assert.equal(normalizeDetectedLanguage('xx-YY'), 'auto') // 主码也未命中
+    assert.equal(normalizeDetectedLanguage('qqq'), 'auto') // 完全未命中
+    assert.equal(normalizeDetectedLanguage(''), 'auto') // 空串
     assert.equal(normalizeDetectedLanguage(123 as unknown as string), 'auto') // 非字符串
   })
 })
@@ -132,14 +261,21 @@ describe('Tt() 组合器 detectLocalLanguages 对 519 条 CLD golden 差分', ()
     // 差分 3：组合器逐段 local vs golden tneTrace.result（端到端参照）
     const resultMatch = records.filter((r, i) => locals[i] === r.expectedResult).length
 
-    const pct = (n: number) => `${n}/${records.length} = ${(100 * n / records.length).toFixed(2)}%`
+    const pct = (n: number) =>
+      `${n}/${records.length} = ${((100 * n) / records.length).toFixed(2)}%`
     console.log(`  [language-detect] normalized===expectedC0 : ${pct(c0Match)}`)
     console.log(`  [language-detect] local===resultRecalc    : ${pct(recalcMatch)}`)
     console.log(`  [language-detect] local===expectedResult  : ${pct(resultMatch)}`)
 
     assert.ok(c0Match / records.length >= 0.99, `CLD c[0] 一致率 ${pct(c0Match)} 低于 99%`)
-    assert.ok(recalcMatch / records.length >= 0.99, `组合器 vs tNe 重算一致率 ${pct(recalcMatch)} 低于 99%`)
-    assert.ok(resultMatch / records.length >= 0.99, `组合器 vs golden result 一致率 ${pct(resultMatch)} 低于 99%`)
+    assert.ok(
+      recalcMatch / records.length >= 0.99,
+      `组合器 vs tNe 重算一致率 ${pct(recalcMatch)} 低于 99%`,
+    )
+    assert.ok(
+      resultMatch / records.length >= 0.99,
+      `组合器 vs golden result 一致率 ${pct(resultMatch)} 低于 99%`,
+    )
 
     // 分布也应逐码对齐（组合器没有把段落整体带偏）。
     const dist = (vals: string[]) => {
@@ -157,7 +293,9 @@ describe('Tt() 组合器 detectLocalLanguages 对 519 条 CLD golden 差分', ()
     const cldLangs = rows.map((r) => r.textProbe.normalized)
     const locals = detectLocalLanguages(texts, 'en', cldLangs)
     const match = rows.filter((r, i) => locals[i] === r.local).length
-    console.log(`  [language-detect] tnereal102 local 一致: ${match}/102 = ${(100 * match / rows.length).toFixed(2)}%`)
+    console.log(
+      `  [language-detect] tnereal102 local 一致: ${match}/102 = ${((100 * match) / rows.length).toFixed(2)}%`,
+    )
     assert.ok(match / rows.length >= 0.99, `tnereal102 一致率 ${match}/102 低于 99%`)
     // 关键：统一后的 `detected` 只会取投票后的 auto/en，不会出现 CLD 冷门码
     // （如 zh-CN）被 `isSameTargetLang()` 误判为同语言而漏译。

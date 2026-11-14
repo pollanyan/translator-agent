@@ -1,8 +1,8 @@
 /**
  * 服务注册表与降级链测试。
  *
- * 对照证据：docs/DESIGN.md §4.1（支持的 6 类）、§4.6.1（降级链）
- * 参见 recovery/wakaru-unpack/content_main/lse.js（`sendMessageStreamByFallback`）。
+ * 对照证据：docs/delivery/DESIGN.md §4.1（支持的 6 类）、§4.6.1（降级链）
+ * 参见 recovery-v1.34.4-unpack/wakaru-unpack/content_main/lse.js（`sendMessageStreamByFallback`）。
  */
 
 import assert from 'node:assert/strict'
@@ -57,10 +57,10 @@ describe('降级链', () => {
       callCount++
       // 原版 Google 响应结构：{ data: [ [ [text, ...] ] ] }
       // 证据：EP.js —— s.data.map(u => Array.isArray(u) ? u[0] : u)
-      return new Response(
-        JSON.stringify({ data: [[['译文', '原文', null, null, 1]]] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      )
+      return new Response(JSON.stringify({ data: [[['译文', '原文', null, null, 1]]] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
     }) as typeof fetch
 
     try {
@@ -87,10 +87,10 @@ describe('降级链', () => {
         return new Response('{}', { status: 500 })
       }
       called.push('bing')
-      return new Response(
-        JSON.stringify([{ translations: [{ text: '译文' }] }]),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      )
+      return new Response(JSON.stringify([{ translations: [{ text: '译文' }] }]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
     }) as typeof fetch
 
     try {
@@ -109,8 +109,7 @@ describe('降级链', () => {
 
   it('全部失败时抛 FallbackExhaustedError', async () => {
     const originalFetch = globalThis.fetch
-    globalThis.fetch = (async () =>
-      new Response('{}', { status: 500 })) as typeof fetch
+    globalThis.fetch = (async () => new Response('{}', { status: 500 })) as typeof fetch
 
     try {
       await assert.rejects(

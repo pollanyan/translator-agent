@@ -7,7 +7,7 @@
  * **不打真网络**：翻译请求由 background 侧的 stub 拦截（见 background.test.ts），
  * 本脚本只验证「扩展能加载 → 消息能通 → DOM 能按契约构造」。
  *
- * 对照 docs/DESIGN.md §12（DOM 落点结构）、§11（消息协议）。
+ * 对照 docs/delivery/DESIGN.md §12（DOM 落点结构）、§11（消息协议）。
  *
  * 用法：
  *   node --test tests/e2e/extension.test.ts
@@ -25,7 +25,6 @@ import { startFixtureServer } from './fixture-server.ts'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const distDir = join(root, 'dist')
 const fixtureDir = join(root, 'tests', 'comparison', 'fixtures')
-
 
 /** 浏览器可执行文件：Linux 原环境用 `/usr/bin/*`，macOS 上从 `.app` 里取。 */
 const BROWSER = process.env.BROWSER ?? 'edge'
@@ -57,7 +56,6 @@ const BROWSER_ARGS = [
   ...(process.env.NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
 ]
 
-
 /** 采集到的译文段落。 */
 interface CollectedParagraph {
   index: number
@@ -79,7 +77,7 @@ interface Collected {
 let browser: Browser | undefined
 let server: Awaited<ReturnType<typeof startFixtureServer>> | undefined
 
-/** 采集译文 DOM 的注入脚本（与 docs/COMPARISON.md §3.3 同一份逻辑）。 */
+/** 采集译文 DOM 的注入脚本（与 docs/process/COMPARISON.md §3.3 同一份逻辑）。 */
 const COLLECT_SCRIPT = `(() => {
   const SEL_WRAPPER = '.immersive-translate-target-wrapper'
   const SEL_INNER = '.immersive-translate-target-inner'
@@ -147,27 +145,23 @@ describeE2E('扩展 E2E', () => {
     const deadline = Date.now() + 10_000
     let found = false
     while (!found && Date.now() < deadline) {
-      found = browser.targets().some(
-        (t) => t.type() === 'service_worker' && t.url().includes('background.js'),
-      )
+      found = browser
+        .targets()
+        .some((t) => t.type() === 'service_worker' && t.url().includes('background.js'))
       if (!found) await new Promise((resolve) => setTimeout(resolve, 200))
     }
     assert.ok(found, '应能找到 background service worker')
   })
 
   it('manifest 权限与命令符合 DESIGN §6.1 / §13', async () => {
-    const manifest = (await import(
-      pathToFileURL(join(distDir, 'manifest.json')).href,
-      { with: { type: 'json' } }
-    )).default
+    const manifest = (
+      await import(pathToFileURL(join(distDir, 'manifest.json')).href, { with: { type: 'json' } })
+    ).default
 
     // 权限：不得包含原版的 webRequest / declarativeNetRequest* / sidePanel
     const permissions = manifest.permissions as string[]
     for (const forbidden of ['webRequest', 'sidePanel', 'offscreen']) {
-      assert.ok(
-        !permissions.some((p) => p.startsWith(forbidden)),
-        `不应申请 ${forbidden}`,
-      )
+      assert.ok(!permissions.some((p) => p.startsWith(forbidden)), `不应申请 ${forbidden}`)
     }
     for (const forbidden of ['declarativeNetRequest', 'declarativeNetRequestWithHostAccess']) {
       assert.ok(!permissions.includes(forbidden), `不应申请 ${forbidden}`)
@@ -192,10 +186,7 @@ describeE2E('扩展 E2E', () => {
     )) {
       const key = command?.suggested_key?.default
       if (!key) continue
-      assert.ok(
-        !originalKeys.includes(key),
-        `${name} 的 ${key} 与原版默认键冲突`,
-      )
+      assert.ok(!originalKeys.includes(key), `${name} 的 ${key} 与原版默认键冲突`)
     }
   })
 
@@ -206,9 +197,7 @@ describeE2E('扩展 E2E', () => {
     // content script 在 document_start 注入，等一拍让它跑完初始化
     await new Promise((resolve) => setTimeout(resolve, 800))
 
-    const mode = await page.evaluate(() =>
-      document.documentElement.getAttribute('imt-state'),
-    )
+    const mode = await page.evaluate(() => document.documentElement.getAttribute('imt-state'))
     assert.equal(mode, 'dual', `应设置 imt-state="dual"，实际 ${mode}`)
 
     const position = await page.evaluate(() =>
@@ -236,9 +225,7 @@ describeE2E('扩展 E2E', () => {
     // MV3 里扩展 API 只在扩展自身的上下文可见，网页主世界看不到 `chrome.runtime`
     // （实测 isolated world 与 main world 均为 undefined）。
     // 可靠信号是 content script 写进 `<html>` 的 `imt-state` 属性（DESIGN §12.6）。
-    const injected = await page.evaluate(() =>
-      document.documentElement.getAttribute('imt-state'),
-    )
+    const injected = await page.evaluate(() => document.documentElement.getAttribute('imt-state'))
     assert.equal(injected, 'dual', 'content script 应已注入（imt-state 已设置）')
 
     await page.close()

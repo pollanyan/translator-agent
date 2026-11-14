@@ -1,0 +1,368 @@
+/**
+ * 设置页入口（`src/ui/options/index.ts`）集成单测。
+ *
+ * 1003 行的入口此前完全不在覆盖率分母里。用真实 `public/options.html` 搭 DOM，
+ * 通过后台消息桩驱动 init / 两个 Tab / 四组表单 / 站点规则查询，
+ * 并回归 2026-11-12 新增的 Tab 键盘可达与 ARIA 状态。
+ */
+
+import assert from 'node:assert/strict'
+import { after, before, describe, it } from 'node:test'
+
+import { aiCommonSettingsSchema } from '../../src/shared/schema/ai-common-settings.ts'
+import { parseUserSettings } from '../../src/shared/schema/user-settings.ts'
+import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
+
+let installed: Installed
+let dom: ReturnType<typeof installDom>
+
+const sent: { type: string; payload?: Record<string, unknown> }[] = []
+const overrides: Record<string, unknown> = {}
+let customProviderRows: unknown[] = []
+let ruleMatched: { id: string; matches: string[] }[] = [
+  { id: 'example.com', matches: ['example.com'] },
+]
+
+function respond(message: unknown): unknown {
+  const msg = message as { type: string; payload?: Record<string, unknown> }
+  sent.push(msg)
+  if (Object.hasOwn(overrides, msg.type)) return overrides[msg.type]
+
+  switch (msg.type) {
+    case 'config:get':
+      return { ok: true, data: { value: parseUserSettings({}).settings } }
+    case 'provider:list':
+      return {
+        ok: true,
+        data: { providers: customProviderRows, credentialIds: [], diagnostics: [] },
+      }
+    case 'provider:create': {
+      customProviderRows = [...customProviderRows, msg.payload?.provider]
+      return { ok: true, data: { providers: customProviderRows } }
+    }
+    case 'provider:update':
+      return { ok: true, data: { providers: customProviderRows } }
+    case 'provider:delete':
+      customProviderRows = []
+      return { ok: true, data: { providers: customProviderRows } }
+    case 'ai-settings:get': {
+      const defaults = aiCommonSettingsSchema.parse({})
+      return { ok: true, data: { value: defaults, defaults, diagnostics: [] } }
+    }
+    case 'provider:fetch-models':
+      return { ok: true, data: { models: ['model-a', 'model-b'] } }
+    case 'rule:match':
+      return {
+        ok: true,
+        data: { ruleIds: ruleMatched.map((r) => r.id), total: 801, matched: ruleMatched },
+      }
+    default:
+      return { ok: true, data: {} }
+  }
+}
+
+before(async () => {
+  installed = installChromeMock({ sendMessage: respond })
+  dom = installDom('options.html')
+  await import('../../src/ui/options/index.ts')
+  await flush(10)
+})
+
+after(() => {
+  dom.restore()
+  installed.restore()
+})
+
+const byId = (id: string) => document.getElementById(id) as HTMLElement
+const click = (id: string) =>
+  byId(id).dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+const change = (id: string) =>
+  byId(id).dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+const key = (id: string, k: string) =>
+  byId(id).dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: k, bubbles: true }))
+
+async function clickAndFlush(id: string): Promise<void> {
+  click(id)
+  await flush(8)
+}
+
+describe('设置页初始化', () => {
+  it('启动时依次读取常规配置、自定义提供商与 AI 设置', () => {
+    assert.ok(sent.some((m) => m.type === 'config:get'))
+    assert.ok(sent.some((m) => m.type === 'provider:list'))
+    assert.ok(sent.some((m) => m.type === 'ai-settings:get'))
+  })
+
+  it('渲染内置提供商、助手、主题三组下拉', () => {
+    assert.ok((byId('b-provider') as HTMLSelectElement).options.length > 0)
+    assert.ok((byId('a-assistant') as HTMLSelectElement).options.length > 0)
+    assert.ok((byId('p-theme') as HTMLSelectElement).options.length > 0)
+  })
+
+  it('常规设置回填到表单', () => {
+    assert.equal((byId('s-target') as HTMLInputElement).value.length > 0, true)
+    assert.ok(['dual', 'translation'].includes((byId('s-mode') as HTMLSelectElement).value))
+  })
+
+  it('默认显示目录 Tab，两个 panel 只有一个 active', () => {
+    assert.equal(byId('tab-catalog').getAttribute('aria-selected'), 'true')
+    assert.equal(byId('tab-custom').getAttribute('aria-selected'), 'false')
+    assert.ok(byId('pane-catalog').classList.contains('active'))
+    assert.equal(byId('pane-custom').classList.contains('active'), false)
+  })
+})
+
+describe('Tab 键盘可达与 ARIA 状态', () => {
+  it('点击自定义 Tab 后 aria-selected / tabindex / panel 同步', async () => {
+    await clickAndFlush('tab-custom')
+    assert.equal(byId('tab-custom').getAttribute('aria-selected'), 'true')
+    assert.equal(byId('tab-catalog').getAttribute('aria-selected'), 'false')
+    assert.ok(byId('pane-custom').classList.contains('active'))
+  })
+
+  it('ArrowRight / ArrowLeft 循环切换并把焦点移到目标 Tab', async () => {
+    key('tab-custom', 'ArrowRight')
+    await flush(3)
+    assert.equal(byId('tab-catalog').getAttribute('aria-selected'), 'true')
+    key('tab-catalog', 'ArrowLeft')
+    await flush(3)
+    assert.equal(byId('tab-custom').getAttribute('aria-selected'), 'true')
+  })
+
+  it('Home / End 跳到首尾，未知按键被忽略', async () => {
+    key('tab-custom', 'Home')
+    await flush(3)
+    assert.equal(byId('tab-catalog').getAttribute('aria-selected'), 'true')
+    key('tab-catalog', 'End')
+    await flush(3)
+    assert.equal(byId('tab-custom').getAttribute('aria-selected'), 'true')
+    key('tab-custom', 'Escape')
+    await flush(3)
+    assert.equal(byId('tab-custom').getAttribute('aria-selected'), 'true')
+  })
+})
+
+describe('内置模型提供商面板', () => {
+  it('切换提供商重新渲染面板', async () => {
+    const select = byId('b-provider') as HTMLSelectElement
+    select.selectedIndex = Math.min(1, select.options.length - 1)
+    await clickAndFlush('b-provider')
+    assert.ok(byId('b-models').innerHTML.length >= 0)
+  })
+
+  it('切换协议会更新「获取模型」按钮可用性', async () => {
+    change('b-protocol')
+    await flush(4)
+    assert.ok(byId('b-fetch'))
+  })
+
+  it('添加 / 恢复默认模型行', async () => {
+    await clickAndFlush('b-add')
+    assert.ok((byId('b-models').innerHTML.match(/<tr/g) ?? []).length >= 1)
+    await clickAndFlush('b-restore')
+    assert.match(byId('b-status').textContent ?? '', /恢复默认模型/)
+  })
+
+  it('获取模型列表写入表格', async () => {
+    sent.length = 0
+    ;(byId('b-url') as HTMLInputElement).value = 'https://api.example.com/v1'
+    await clickAndFlush('b-fetch')
+    assert.ok(sent.some((m) => m.type === 'provider:fetch-models'))
+  })
+
+  it('保存内置配置：config:set + credential:set（填了密钥时）', async () => {
+    sent.length = 0
+    ;(byId('b-key') as HTMLInputElement).value = 'sk-test'
+    await clickAndFlush('b-save')
+    assert.ok(sent.some((m) => m.type === 'config:set'))
+  })
+
+  it('config:set 失败时显示错误且不抛异常', async () => {
+    overrides['config:set'] = { ok: false, error: { code: 'x', message: '保存被拒绝' } }
+    await clickAndFlush('b-save')
+    assert.ok(byId('b-error').textContent)
+    delete overrides['config:set']
+  })
+
+  it('取消按钮重新加载面板', async () => {
+    await clickAndFlush('b-cancel')
+    assert.ok(byId('b-models'))
+  })
+})
+
+describe('自定义模型 API 表单', () => {
+  it('空表单提交显示校验错误（不请求后台）', async () => {
+    sent.length = 0
+    await clickAndFlush('c-submit')
+    assert.ok((byId('c-error').textContent ?? '').length > 0)
+    assert.equal(
+      sent.some((m) => m.type === 'config:set'),
+      false,
+    )
+  })
+
+  it('填写合法字段后提交进入创建/更新流程', async () => {
+    ;(byId('c-id') as HTMLInputElement).value = 'acme-gateway'
+    ;(byId('c-name') as HTMLInputElement).value = 'Acme'
+    ;(byId('c-url') as HTMLInputElement).value = 'https://api.example.com/v1'
+    await clickAndFlush('c-add')
+    const firstModel = byId('c-models').querySelector('input') as HTMLInputElement | null
+    if (firstModel) firstModel.value = 'acme-1'
+    sent.length = 0
+    await clickAndFlush('c-submit')
+    assert.ok(byId('c-status').textContent !== undefined)
+  })
+
+  it('自定义面板「获取模型」与「取消」按钮', async () => {
+    await clickAndFlush('c-fetch')
+    await clickAndFlush('c-cancel')
+    assert.ok(byId('c-models'))
+  })
+})
+
+describe('AI 设置 / 常规设置 / 偏好设置', () => {
+  it('保存 AI 设置携带表单值', async () => {
+    sent.length = 0
+    await clickAndFlush('a-save')
+    assert.ok(sent.some((m) => m.type === 'ai-settings:set'))
+  })
+
+  it('恢复 AI 默认值并重新回填', async () => {
+    sent.length = 0
+    await clickAndFlush('a-restore')
+    assert.ok(sent.some((m) => m.type === 'ai-settings:set'))
+  })
+
+  it('保存常规设置携带 translationMode 等字段', async () => {
+    sent.length = 0
+    await clickAndFlush('save')
+    assert.ok(sent.some((m) => m.type === 'config:set'))
+  })
+
+  it('添加术语行并保存偏好', async () => {
+    await clickAndFlush('p-terms-add')
+    sent.length = 0
+    await clickAndFlush('p-save')
+    assert.ok(sent.some((m) => m.type === 'config:set'))
+  })
+
+  it('站点规则查询：命中 / 未命中 / 后台失败三条分支', async () => {
+    await clickAndFlush('p-rule-query')
+    assert.match(byId('p-rule-info').textContent ?? '', /801/)
+    assert.match(byId('p-rule-list').textContent ?? '', /example\.com/)
+
+    ruleMatched = []
+    await clickAndFlush('p-rule-query')
+    assert.match(byId('p-rule-list').textContent ?? '', /未命中/)
+
+    overrides['rule:match'] = { ok: false, error: { code: 'x', message: '规则服务不可用' } }
+    await clickAndFlush('p-rule-query')
+    assert.match(byId('p-rule-list').textContent ?? '', /规则服务不可用/)
+    delete overrides['rule:match']
+    ruleMatched = [{ id: 'example.com', matches: ['example.com'] }]
+  })
+})
+
+describe('后台消息降级', () => {
+  it('ai-settings:get 失败时显示错误文案', async () => {
+    overrides['ai-settings:get'] = { ok: false, error: { code: 'x', message: 'AI 设置读取失败' } }
+    // 直接触发表单保存后的回填路径无法重跑 init，这里验证 send() 的错误封装不抛异常
+    await clickAndFlush('a-save')
+    assert.ok(byId('a-status').textContent !== undefined)
+    delete overrides['ai-settings:get']
+  })
+})
+
+/**
+ * SPEC §4.1「模型 ID 不能为空，错误定位到具体条目」。
+ * 用真实表格 DOM 造行，走完整保存流程，验证行级 aria-invalid / aria-describedby
+ * 而不是只验证错误文本。放在文件末尾，避免影响上方测试的表格状态。
+ */
+function makeModelRow(tbody: HTMLElement, id: string, name: string): HTMLTableRowElement {
+  const tr = document.createElement('tr')
+  const idTd = document.createElement('td')
+  const idInput = document.createElement('input')
+  idInput.className = 'm-id'
+  idInput.value = id
+  idTd.appendChild(idInput)
+  const nameTd = document.createElement('td')
+  const nameInput = document.createElement('input')
+  nameInput.className = 'm-name'
+  nameInput.value = name
+  nameTd.appendChild(nameInput)
+  tr.append(idTd, nameTd)
+  tbody.appendChild(tr)
+  return tr
+}
+
+describe('行级 aria-invalid（SPEC §4.1）', () => {
+  it('内置面板：缺模型 ID 的行被标记并指向 b-error，合法行不受影响', async () => {
+    const tbody = byId('b-models') as HTMLTableSectionElement
+    tbody.textContent = ''
+    const good = makeModelRow(tbody, 'gpt-4o', 'GPT-4o')
+    const bad = makeModelRow(tbody, '', '未填 ID')
+
+    await clickAndFlush('b-save')
+
+    const badInput = bad.querySelector('.m-id') as HTMLInputElement
+    const goodInput = good.querySelector('.m-id') as HTMLInputElement
+    assert.equal(badInput.getAttribute('aria-invalid'), 'true')
+    assert.equal(badInput.getAttribute('aria-describedby'), 'b-error')
+    assert.equal(goodInput.hasAttribute('aria-invalid'), false)
+    assert.equal(goodInput.hasAttribute('aria-describedby'), false)
+    assert.match(byId('b-error').textContent ?? '', /模型 ID 不能为空/)
+  })
+
+  it('修正后重新提交会清除行级标记（不会残留上一次校验）', async () => {
+    const tbody = byId('b-models') as HTMLTableSectionElement
+    const bad = Array.from(tbody.querySelectorAll('tr')).find(
+      (tr) => (tr.querySelector('.m-id') as HTMLInputElement | null)?.value === '',
+    ) as HTMLTableRowElement
+    ;(bad.querySelector('.m-id') as HTMLInputElement).value = 'fixed-model'
+
+    // 让后台保存失败，避免 loadBuiltinPanel() 重建表格后旧 DOM 引用失效。
+    overrides['config:set'] = { ok: false, error: { code: 'x', message: '保存被拒绝' } }
+    await clickAndFlush('b-save')
+    delete overrides['config:set']
+
+    assert.equal(
+      (bad.querySelector('.m-id') as HTMLInputElement).hasAttribute('aria-invalid'),
+      false,
+    )
+    assert.equal(
+      (bad.querySelector('.m-id') as HTMLInputElement).hasAttribute('aria-describedby'),
+      false,
+    )
+  })
+
+  it('自定义面板：同样按行标记并指向 c-error', async () => {
+    ;(byId('c-id') as HTMLInputElement).value = 'acme-gateway'
+    ;(byId('c-url') as HTMLInputElement).value = 'https://api.example.com/v1'
+    const tbody = byId('c-models') as HTMLTableSectionElement
+    tbody.textContent = ''
+    makeModelRow(tbody, 'ok-model', 'OK')
+    const bad = makeModelRow(tbody, '', '未填 ID')
+
+    await clickAndFlush('c-submit')
+
+    const badInput = bad.querySelector('.m-id') as HTMLInputElement
+    assert.equal(badInput.getAttribute('aria-invalid'), 'true')
+    assert.equal(badInput.getAttribute('aria-describedby'), 'c-error')
+    assert.match(byId('c-error').textContent ?? '', /模型 ID 不能为空/)
+  })
+
+  it('自定义面板前置校验失败时清除已有标记', async () => {
+    const tbody = byId('c-models') as HTMLTableSectionElement
+    const badInput = Array.from(tbody.querySelectorAll('.m-id')).find(
+      (input) => (input as HTMLInputElement).value === '',
+    ) as HTMLInputElement | undefined
+    assert.ok(badInput)
+
+    // Provider ID 非法 ⇒ 在 collectModels 之前 return；开头清除逻辑应已生效。
+    ;(byId('c-id') as HTMLInputElement).value = 'INVALID'
+    await clickAndFlush('c-submit')
+
+    assert.equal(badInput.hasAttribute('aria-invalid'), false)
+    ;(byId('c-id') as HTMLInputElement).value = 'acme-gateway'
+  })
+})

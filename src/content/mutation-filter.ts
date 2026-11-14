@@ -20,7 +20,7 @@
  * 动态插入的内容仍会被重扫并翻译，构成一类稳定的「多译」。
  *
  * 801 条站点规则里 `mutationExcludeSelectors` 有 **126 处**覆盖，
- * 是站点适配中最高频的字段（见 `docs/CODE-PARITY.md` §7）。
+ * 是站点适配中最高频的字段（见 `docs/process/CODE-PARITY.md` §7）。
  *
  * ⚠️ **两条独立链路，不可合并**（2026-11-08 按 1.34.4 出厂配置定案）：
  * | 字段 | 原版消费点 | 判定方向 | 出厂值 |
@@ -60,10 +60,7 @@ export function buildMutationIgnoreSelectors(
  * 这里用 `element.closest()` 一并覆盖。非法选择器（站点规则可能带扩展语法）
  * 直接跳过，不让一条坏规则毁掉整个观察器。
  */
-export function isMutationIgnoredByRule(
-  node: Node,
-  selectors: readonly string[],
-): boolean {
+export function isMutationIgnoredByRule(node: Node, selectors: readonly string[]): boolean {
   if (node.nodeType !== 1 || selectors.length === 0) return false
   const element = node as Element
   for (const selector of selectors) {

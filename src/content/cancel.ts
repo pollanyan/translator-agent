@@ -47,10 +47,7 @@ export interface CancelDeps<R> {
  * 幂等：重复调用不会重复还原（`renders` 已空、`controller` 已为 null、
  * `originalTitle` 已为 null）。
  */
-export function resetSessionState<R>(
-  state: CancelableSessionState<R>,
-  deps: CancelDeps<R>,
-): void {
+export function resetSessionState<R>(state: CancelableSessionState<R>, deps: CancelDeps<R>): void {
   state.controller?.abort('cancelled')
   state.controller = null
 

@@ -14,7 +14,7 @@
  *
  * ⚠️ macOS 对 Chrome 的个人目录有 TCC 保护：终端若没有「完全磁盘访问」权限，
  * 读 Extensions 目录会返回 EPERM。这时脚本会**明确打印每个目录的错误码**，
- * 不再静默跳过。两条替代路线见 docs/HANDOFF.md §5.1.0：
+ * 不再静默跳过。两条替代路线见 docs/process/HANDOFF.md §5.1.0：
  *   A. 直接在采集用的独立 Chrome 里从商店安装原版（零命令，推荐）；
  *   B. 用 --source 传入你从 Finder / chrome://extensions 找到的扩展目录。
  *
@@ -127,7 +127,9 @@ async function main() {
   const dest = resolve(destArg ? destArg.slice('--dest='.length) : DEFAULT_DEST)
 
   if (existsSync(dest)) {
-    console.error(`✋ 目标已存在，不覆盖：${dest}\n   如需重建请先自行移走该目录，或用 --dest 换一个名字。`)
+    console.error(
+      `✋ 目标已存在，不覆盖：${dest}\n   如需重建请先自行移走该目录，或用 --dest 换一个名字。`,
+    )
     process.exitCode = 1
     return
   }
@@ -137,7 +139,13 @@ async function main() {
     const source = resolve(sourceArg.slice('--source='.length))
     const manifest = JSON.parse(await readFile(join(source, 'manifest.json'), 'utf8'))
     console.log(`使用 --source：${source}（v${manifest.version}）`)
-    chosen = { id: '(手动指定)', version: manifest.version, dir: source, manifestVersion: manifest.version, name: manifest.name }
+    chosen = {
+      id: '(手动指定)',
+      version: manifest.version,
+      dir: source,
+      manifestVersion: manifest.version,
+      name: manifest.name,
+    }
   } else {
     console.log('扫描浏览器 profile：')
     const { found, diagnostics } = await findInstalledOriginal()
@@ -149,7 +157,7 @@ async function main() {
           '   或改用更省事的两条路：\n' +
           '     A. 在采集用的独立 Chrome 里直接从商店安装原版（不用本脚本）；\n' +
           '     B. 从 chrome://extensions 记下扩展 ID / 用 Finder 找到目录，再用 --source=<目录> 传给本脚本。\n' +
-          '   详见 docs/HANDOFF.md §5.1.0。',
+          '   详见 docs/process/HANDOFF.md §5.1.0。',
       )
       process.exitCode = 1
       return

@@ -1,38 +1,55 @@
 {
   "name": "translator-agent",
   "version": "0.0.6",
-  "private": true,
   "type": "module",
-  "description": "双语沉浸式网页翻译扩展（基于对 Immersive Translate v1.34.3 的逆向行为分析重实现）",
+  "description": "开源的双语沉浸式网页翻译扩展，支持 Chromium / Edge（Manifest V3），无需 API Key 即可使用。",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "build": "node scripts/build.mjs",
     "watch": "node scripts/build.mjs --watch",
     "typecheck": "tsc --noEmit",
     "typecheck:worker": "tsc --noEmit -p tsconfig.worker.json",
     "test": "node --test \"tests/**/*.test.ts\"",
-    "coverage": "node --test --experimental-test-coverage \"tests/**/*.test.ts\"",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-exclude='tests/**' --test-coverage-exclude='tools/**' --test-coverage-exclude='scripts/**' \"tests/**/*.test.ts\"",
+    "coverage:src": "node --test --experimental-test-coverage --test-coverage-include='src/**/*.ts' --test-coverage-exclude='tests/**' --test-coverage-exclude='tools/**' --test-coverage-exclude='scripts/**' \"tests/**/*.test.ts\"",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "verify:config": "node scripts/verify-config-parity.mjs",
+    "verify:i18n": "node scripts/sync-locales.mjs --check",
+    "verify:snapshot": "node tools/verify-snapshot-structure.mjs",
     "security:scan": "semgrep --config=p/default --config=p/typescript --config=p/security-audit --config=.semgrep.yml --error src/ scripts/",
-    "check": "npm run typecheck && npm run typecheck:worker && npm run test && npm run verify:config && npm run verify:parity",
+    "check": "npm run typecheck && npm run typecheck:worker && npm run test && npm run verify:config && npm run verify:i18n && npm run verify:parity",
     "clean": "rm -rf dist",
     "test:comparison": "node tests/comparison/run.ts",
     "test:comparison:fixtures": "node --test \"tests/comparison/fixtures.test.ts\"",
     "test:performance": "MT_PERF=1 NO_SANDBOX=1 node --test tests/e2e/performance.spec.ts",
     "capture:network": "node tools/capture-original-network.mjs",
     "test:ui": "NO_SANDBOX=1 node tools/ui-smoke.mjs --ext=dist --out=/tmp/ui-shots",
+    "test:e2e": "MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 \"tests/e2e/*.test.ts\"",
     "verify:parity": "node scripts/verify-code-parity.mjs"
   },
   "dependencies": {
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@types/chrome": "^0.3.6",
     "@types/node": "^24.19.2",
     "esbuild": "^0.25.12",
+    "eslint": "^9.39.4",
+    "eslint-config-prettier": "^10.1.8",
     "fake-indexeddb": "^6.2.6",
+    "globals": "^16.5.0",
     "jsdom": "^30.1.3",
+    "prettier": "^3.10.0",
     "puppeteer-core": "^25.14.0",
     "simple-icons": "^16.35.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.72.2"
   }
 }

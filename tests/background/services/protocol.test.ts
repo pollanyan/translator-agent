@@ -1,9 +1,9 @@
 /**
  * 翻译服务的**协议契约**测试。
  *
- * 口径：docs/DESIGN.md §4.2（Google）、§4.3（Bing）。
- * 证据：recovery/wakaru-unpack/content_main/EP.js（Google 的 `fetchWithoutToken`）、
- *       recovery/wakaru-unpack/content_main/k6.js（Bing 的 `PBe` 端点）。
+ * 口径：docs/delivery/DESIGN.md §4.2（Google）、§4.3（Bing）。
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/EP.js（Google 的 `fetchWithoutToken`）、
+ *       recovery-v1.34.4-unpack/wakaru-unpack/content_main/k6.js（Bing 的 `PBe` 端点）。
  *
  * **为什么要有这层测试**：请求体形状、content-type、响应形状这几处细节，
  * 只看端点与密钥是推不出来的 —— 之前就是这里写错，只有联网对比才发现

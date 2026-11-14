@@ -78,8 +78,7 @@ function makeSiblings(): { container: Element; parts: Part[] } {
 /** 混合：一段里既有折叠结构，又有普通占位标签（span 带文本）。 */
 function makeMixed(): { container: Element; parts: Part[] } {
   const container = document.createElement('div')
-  container.innerHTML =
-    'Text <a href="/x"><code></code></a> mid <span class="s">plain</span> tail'
+  container.innerHTML = 'Text <a href="/x"><code></code></a> mid <span class="s">plain</span> tail'
   document.body.appendChild(container)
   const code = container.querySelector('code')!
   code.appendChild(document.createTextNode(''))
@@ -222,7 +221,10 @@ describe('Ure() 边界 —— 不折叠（请求体逐字符零回归）', () =>
       const { container, parts } = makeFold(item.inner, item.selector)
       const result = buildRichHtml({ parts, container, delimiters: DELIMITERS })
       assert.equal(result.html, item.normal)
-      assert.ok(result.tags.every((tag) => tag.content === undefined), 'tags 无 content')
+      assert.ok(
+        result.tags.every((tag) => tag.content === undefined),
+        'tags 无 content',
+      )
     })
 
     it(`richTag 形态：${item.label} 不折叠`, () => {
@@ -234,7 +236,10 @@ describe('Ure() 边界 —— 不折叠（请求体逐字符零回归）', () =>
         richTag: 'c',
       })
       assert.equal(result.html, item.rich)
-      assert.ok(result.tags.every((tag) => tag.content === undefined), 'tags 无 content')
+      assert.ok(
+        result.tags.every((tag) => tag.content === undefined),
+        'tags 无 content',
+      )
     })
   }
 
@@ -251,7 +256,10 @@ describe('Ure() 边界 —— 不折叠（请求体逐字符零回归）', () =>
   it('自闭合 `<span><img src=x></span>` 不折叠', () => {
     const { container, parts } = makeFold('<span><img src="x"></span>', 'img')
     const result = buildRichHtml({ parts, container, delimiters: DELIMITERS })
-    assert.ok(result.tags.every((tag) => tag.content === undefined), 'tags 无 content')
+    assert.ok(
+      result.tags.every((tag) => tag.content === undefined),
+      'tags 无 content',
+    )
     assert.ok(result.html.includes('<span>'), '结构保持原样')
   })
 })
@@ -307,7 +315,10 @@ describe('与 escapePlainTranslation 的顺序', () => {
   it('含 content 段落 hasRichContent 为真、不做 `< >` 转义', () => {
     const { container, parts } = makeFold('<a href="/x"><code></code></a>', 'code')
     const result = buildRichHtml({ parts, container, delimiters: DELIMITERS })
-    assert.ok(result.tags.some((tag) => tag.content), '段落含折叠记录')
+    assert.ok(
+      result.tags.some((tag) => tag.content),
+      '段落含折叠记录',
+    )
     // index.ts: hasRichContent = useHtml || variables.length>0 || tags.length>0
     const hasRichContent = result.html !== '' || result.tags.length > 0
     assert.equal(hasRichContent, true)
@@ -316,8 +327,6 @@ describe('与 escapePlainTranslation 的顺序', () => {
     assert.equal(incoming, translation, '富文本段落不做 < > 转义')
     // 随后的标签还原仍能递归展开折叠内容
     // （译文里的 `< x >` 会被 Hre 尾部第二条修复改写成 `<x>`，属原版行为）
-    assert.ok(
-      restoreRichTags(incoming, result.tags).includes('<a href="/x"><code></code>'),
-    )
+    assert.ok(restoreRichTags(incoming, result.tags).includes('<a href="/x"><code></code>'))
   })
 })

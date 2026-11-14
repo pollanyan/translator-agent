@@ -13,7 +13,10 @@ import {
 
 /** 构造一个假的 fetch 响应。 */
 function fakeFetch(
-  impl: (url: string, init?: RequestInit) => {
+  impl: (
+    url: string,
+    init?: RequestInit,
+  ) => {
     ok: boolean
     status?: number
     payload?: unknown
@@ -33,16 +36,13 @@ function fakeFetch(
 
 describe('parseModelsResponse', () => {
   it('解析 OpenAI 兼容 {data:[{id}]}', () => {
-    assert.deepEqual(
-      parseModelsResponse({ data: [{ id: 'gpt-a' }, { id: 'gpt-b' }] }),
-      ['gpt-a', 'gpt-b'],
-    )
+    assert.deepEqual(parseModelsResponse({ data: [{ id: 'gpt-a' }, { id: 'gpt-b' }] }), [
+      'gpt-a',
+      'gpt-b',
+    ])
   })
   it('解析 {models:[string | {id}]}', () => {
-    assert.deepEqual(parseModelsResponse({ models: ['m1', { id: 'm2' }] }), [
-      'm1',
-      'm2',
-    ])
+    assert.deepEqual(parseModelsResponse({ models: ['m1', { id: 'm2' }] }), ['m1', 'm2'])
   })
   it('解析顶层数组', () => {
     assert.deepEqual(parseModelsResponse([{ id: 'a' }, 'b']), ['a', 'b'])

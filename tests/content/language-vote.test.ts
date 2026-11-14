@@ -13,10 +13,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
-import {
-  stripDetectionLinks,
-  voteDetectedLanguage,
-} from '../../src/content/language-vote.ts'
+import { stripDetectionLinks, voteDetectedLanguage } from '../../src/content/language-vote.ts'
 
 interface TneRow {
   c: string[]
@@ -47,7 +44,9 @@ describe('tNe() 候选投票（对原版插桩 golden 逐字差分）', () => {
       if (actual !== row.result) {
         mismatches += 1
         if (mismatches <= 5) {
-          console.error(`  #${index} c=${JSON.stringify(row.c)} len=${row.len} expect=${row.result} got=${actual}`)
+          console.error(
+            `  #${index} c=${JSON.stringify(row.c)} len=${row.len} expect=${row.result} got=${actual}`,
+          )
         }
       }
     }
@@ -76,7 +75,8 @@ describe('tNe() 候选投票（对原版插桩 golden 逐字差分）', () => {
       if (!source) continue
       matched += 1
       const actual = voteDetectedLanguage(source.c, source.strict, row.text)
-      if (actual !== row.local) mismatches.push(`${row.text.slice(0, 40)}: ${actual} != ${row.local}`)
+      if (actual !== row.local)
+        mismatches.push(`${row.text.slice(0, 40)}: ${actual} != ${row.local}`)
     }
     // 采集侧 tneTrace 只记录了参与检测的文本，不是每段都有条目；
     // 有映射的段必须 100% 一致，一条不符都说明投票链没复刻对。

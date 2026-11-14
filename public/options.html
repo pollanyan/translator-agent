@@ -2,341 +2,588 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <title>网页翻译 — 设置</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="ui_ee2b31a3">网页翻译 — 设置</title>
     <link rel="stylesheet" href="styles/common.css" />
   </head>
   <body>
-<div class="app-shell">
-  <aside class="sidebar">
-    <div class="sidebar-brand"><div class="brand-mark">译</div>
-      <div><div class="brand-name">网页翻译</div><div class="brand-sub">translator-agent</div></div></div>
-    <a class="nav-item active" href="#sec-1" data-nav="sec-1"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="17" r="2"/></svg>通用</a>
-    <a class="nav-item" href="#sec-2" data-nav="sec-2"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>AI 引擎</a>
-    <a class="nav-item" href="#sec-3" data-nav="sec-3"><svg viewBox="0 0 24 24"><path d="m4 20 9-9M13 5l1.5-2.5L17 4l-2.5 1.5L16 8l2-1-1 3 3 2-3 1 1 3-3-1-2 2"/><path d="M3 3l3 1M3 8l2 2"/></svg>AI 翻译通用设置</a>
-    <a class="nav-item" href="#sec-4" data-nav="sec-4"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 0-4H12a2 2 0 0 1 0-4h6"/><circle cx="7.5" cy="10" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="16" cy="9" r="1"/></svg>翻译偏好</a>
-    <a class="nav-item" href="#sec-5" data-nav="sec-5"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v6h8V4M8 20v-6h8v6"/></svg>全部设置</a>
-    <div class="sidebar-foot">设置仅保存在本机 · 不上传<br />按原插件 v1.34.4 字段对齐</div>
-  </aside>
-  <main class="content">
-    <header class="topbar">
-      <div class="brand-mark">译</div>
-      <div><h1>网页翻译设置</h1>
-        <p class="sub">translator-agent · 配置按原插件 v1.34.4 字段对齐，全部保存在本机</p></div>
-      <span class="version-chip">v1.34.4 对齐</span>
-    </header>
-    <section class="card" id="sec-1">
-      <div class="card-head"><span class="card-icon"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="17" r="2"/></svg></span><h2>通用</h2><span class="card-note">语言、显示模式与翻译范围</span></div>
-      <div class="card-body">
-      <div class="row">
-        <label for="s-target">目标语言</label>
-        <div class="field"><input type="text" id="s-target" value="zh-CN" /></div>
-      </div>
-      <div class="row">
-        <label for="s-source">源语言</label>
-        <div class="field"><input type="text" id="s-source" value="auto" /></div>
-        <div class="hint">auto = 自动检测</div>
-      </div>
-      <div class="row">
-        <label for="s-mode">显示模式</label>
-        <div class="field">
-          <select id="s-mode">
-            <option value="dual">双语对照</option>
-            <option value="translation">仅译文</option>
-          </select>
-        </div>
-      </div>
-      <div class="row">
-        <label for="s-position">译文位置</label>
-        <div class="field">
-          <select id="s-position">
-            <option value="after">原文之后</option>
-            <option value="before">原文之前</option>
-          </select>
-        </div>
-      </div>
-      <div class="row">
-        <label for="s-area">翻译范围</label>
-        <div class="field">
-          <select id="s-area">
-            <option value="body">整页</option>
-            <option value="main">正文</option>
-          </select>
-        </div>
-      </div>
-      <div class="row">
-        <label for="s-same-lang">同语言检查</label>
-        <input type="checkbox" id="s-same-lang" class="inline" />
-        <div class="hint">源语言与目标语言相同时跳过翻译</div>
-      </div>
-      <div class="row">
-        <label for="s-ai-translated">跳过 AI 译文</label>
-        <input type="checkbox" id="s-ai-translated" class="inline" />
-        <div class="hint">已是 AI 译文的段落不再翻译</div>
-      </div>
-
-      </div>
-    </section>
-    <section class="card" id="sec-2">
-      <div class="card-head"><span class="card-icon"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg></span><h2>AI 引擎</h2><span class="card-note">内置提供商与自定义 API</span></div>
-      <div class="card-body">
-      <div class="tabs">
-        <div class="tab active" data-panel="pane-catalog">第三方模型提供商</div>
-        <div class="tab" data-panel="pane-custom">自定义模型 API</div>
-      </div>
-
-      <!-- Tab 一：第三方模型提供商（SPEC §4.1） -->
-      <div class="panel active" id="pane-catalog">
-        <div class="row">
-          <label for="b-provider">提供商</label>
-          <div class="field"><select id="b-provider"></select></div>
-        </div>
-        <div class="row">
-          <label for="b-key">API 密钥</label>
-          <div class="field"><input type="password" id="b-key" autocomplete="off" /></div>
-        </div>
-        <div class="hint" id="b-env-hint"></div>
-        <div class="ok" id="b-credential-hint"></div>
-
-        <details id="b-advanced">
-          <summary>自定义设置</summary>
-          <div class="row" style="margin-top: 12px">
-            <label for="b-url">API 地址</label>
-            <div class="field"><input type="text" id="b-url" /></div>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <div class="brand-mark" data-i18n="ui_92ae6173">译</div>
+          <div>
+            <div class="brand-name" data-i18n="ui_122ee526">网页翻译</div>
+            <div class="brand-sub">translator-agent</div>
           </div>
-          <div class="hint" id="b-url-hint"></div>
-          <div class="row">
-            <label for="b-protocol">API 协议</label>
-            <div class="field"><select id="b-protocol"></select></div>
+        </div>
+        <a class="nav-item active" href="#sec-1" data-nav="sec-1"
+          ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+            <circle cx="9" cy="7" r="2" />
+            <circle cx="15" cy="12" r="2" />
+            <circle cx="8" cy="17" r="2" /></svg
+          >通用</a
+        >
+        <a class="nav-item" href="#sec-2" data-nav="sec-2"
+          ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <rect x="5" y="5" width="14" height="14" rx="2" />
+            <path d="M9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" /></svg
+          >翻译服务</a
+        >
+        <a class="nav-item" href="#sec-3" data-nav="sec-3"
+          ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="m4 20 9-9M13 5l1.5-2.5L17 4l-2.5 1.5L16 8l2-1-1 3 3 2-3 1 1 3-3-1-2 2" />
+            <path d="M3 3l3 1M3 8l2 2" /></svg
+          >AI 翻译通用设置</a
+        >
+        <a class="nav-item" href="#sec-4" data-nav="sec-4"
+          ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 0-4H12a2 2 0 0 1 0-4h6" />
+            <circle cx="7.5" cy="10" r="1" />
+            <circle cx="10" cy="7" r="1" />
+            <circle cx="16" cy="9" r="1" /></svg
+          >翻译偏好</a
+        >
+        <a class="nav-item" href="#sec-5" data-nav="sec-5"
+          ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="M5 4h11l3 3v13H5z" />
+            <path d="M8 4v6h8V4M8 20v-6h8v6" /></svg
+          >全部设置</a
+        >
+        <!-- 配置全盘搜索（2026-11-13 用户要求）：按名称 / 说明 / 分组过滤全部配置项，
+             命中项高亮并可跳转定位。语义按 forms 指南：<search> + <input type="search"> +
+             关联 <label>。 -->
+        <search class="config-search">
+          <label for="config-search-input" data-i18n="ui_9e70b952">搜索配置</label>
+          <input
+            type="search"
+            id="config-search-input"
+            name="config-search"
+            autocomplete="off"
+            aria-describedby="config-search-status"
+            placeholder="例如：翻译服务、术语库、提示词"
+            data-i18n-placeholder="ui_58dcb896"
+          />
+          <p class="hint" id="config-search-status" role="status" aria-live="polite"></p>
+        </search>
+        <div class="sidebar-foot">
+          <span data-i18n="ui_3b78b223">设置仅保存在本机 · 不上传</span><br /><span
+            data-i18n="ui_8fca5776"
+            >按原插件 v1.34.4 字段对齐</span
+          >
+        </div>
+      </aside>
+      <main class="content">
+        <header class="topbar">
+          <div class="brand-mark" data-i18n="ui_92ae6173">译</div>
+          <div>
+            <h1 data-i18n="ui_bb8527de">网页翻译设置</h1>
+            <p class="sub" data-i18n="ui_7b1aadc3">
+              translator-agent · 配置按原插件 v1.34.4 字段对齐，全部保存在本机
+            </p>
           </div>
-          <div class="row" id="b-region-row">
-            <label for="b-region">站点区域</label>
-            <div class="field">
-              <select id="b-region">
-                <option value="global">全球站</option>
-                <option value="cn">中国站</option>
-              </select>
+          <span class="version-chip" data-i18n="ui_38806a3f">v1.34.4 对齐</span>
+        </header>
+        <section class="card" id="sec-1">
+          <div class="card-head">
+            <span class="card-icon"
+              ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <path d="M4 7h16M4 12h16M4 17h16" />
+                <circle cx="9" cy="7" r="2" />
+                <circle cx="15" cy="12" r="2" />
+                <circle cx="8" cy="17" r="2" /></svg
+            ></span>
+            <h2 data-i18n="ui_1a0fdce8">通用</h2>
+            <span class="card-note" data-i18n="ui_ff1a65b9">语言、显示模式与翻译范围</span>
+          </div>
+          <div class="card-body">
+            <div class="row">
+              <label for="s-target" data-i18n="ui_e686eb75">目标语言</label>
+              <div class="field"><input type="text" id="s-target" value="zh-CN" /></div>
+            </div>
+            <div class="row">
+              <label for="s-source" data-i18n="ui_15e3a2ea">源语言</label>
+              <div class="field"><input type="text" id="s-source" value="auto" /></div>
+              <div class="hint" data-i18n="ui_7980271c">auto = 自动检测</div>
+            </div>
+            <div class="row">
+              <label for="s-mode" data-i18n="ui_4a8bb8ab">显示模式</label>
+              <div class="field">
+                <select id="s-mode">
+                  <option value="dual" data-i18n="ui_7dc23478">双语对照</option>
+                  <option value="translation" data-i18n="ui_ed3e914b">仅译文</option>
+                </select>
+              </div>
+            </div>
+            <div class="row">
+              <label for="s-position" data-i18n="ui_9ded41ac">译文位置</label>
+              <div class="field">
+                <select id="s-position">
+                  <option value="after" data-i18n="ui_a5cb641e">原文之后</option>
+                  <option value="before" data-i18n="ui_5fded92f">原文之前</option>
+                </select>
+              </div>
+            </div>
+            <div class="row">
+              <label for="s-area" data-i18n="ui_e54f5340">翻译范围</label>
+              <div class="field">
+                <select id="s-area">
+                  <option value="body" data-i18n="ui_dd842137">整页</option>
+                  <option value="main" data-i18n="ui_a0d95bc3">正文</option>
+                </select>
+              </div>
+            </div>
+            <div class="row">
+              <label for="s-same-lang" data-i18n="ui_296e81bb">同语言检查</label>
+              <input type="checkbox" id="s-same-lang" class="inline" />
+              <div class="hint" data-i18n="ui_b3edd6c6">源语言与目标语言相同时跳过翻译</div>
+            </div>
+            <div class="row">
+              <label for="s-ai-translated" data-i18n="ui_8a3dce9e">跳过 AI 译文</label>
+              <input type="checkbox" id="s-ai-translated" class="inline" />
+              <div class="hint" data-i18n="ui_252cf462">已是 AI 译文的段落不再翻译</div>
             </div>
           </div>
-
-          <h3>模型目录</h3>
-          <div class="toolbar">
-            <button id="b-restore">恢复默认模型</button>
-            <button id="b-fetch">获取可用模型</button>
-            <button id="b-add">添加模型</button>
-            <span class="hint" id="b-models-hint"></span>
+        </section>
+        <section class="card" id="sec-2">
+          <div class="card-head">
+            <span class="card-icon"
+              ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <rect x="5" y="5" width="14" height="14" rx="2" />
+                <path
+                  d="M9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"
+                /></svg
+            ></span>
+            <h2 data-i18n="ui_6b8ae97f">翻译服务</h2>
+            <span class="card-note" data-i18n="ui_290131f7"
+              >选择要使用的翻译服务；配置好的服务会出现在 popup 的服务列表里</span
+            >
           </div>
-          <table>
-            <thead>
-              <tr>
-                <th style="width: 46%">模型 ID</th>
-                <th style="width: 40%">显示名称</th>
-                <th style="width: 14%">操作</th>
-              </tr>
-            </thead>
-            <tbody id="b-models"></tbody>
-          </table>
-          <div class="error" id="b-error"></div>
-        </details>
+          <div class="card-body">
+            <!-- 翻译服务列表（2026-11-13 按原插件「服务列表」页改造）：
+                 每行 = 一个服务（内置目录提供商 + 已创建的自定义服务），
+                 显示状态、可用「设为默认 / 测试 / 编辑 / 删除」。 -->
+            <h3 data-i18n="ui_6b8ae97f">翻译服务</h3>
+            <div class="toolbar">
+              <span class="hint" data-i18n="ui_290131f7"
+                >选择要使用的翻译服务；配置好的服务会出现在 popup 的服务列表里</span
+              >
+              <span class="hint" id="svc-status" role="status" aria-live="polite"></span>
+            </div>
+            <table aria-label="翻译服务列表" data-i18n-aria-label="ui_6b8ae97f">
+              <thead>
+                <tr>
+                  <th scope="col" style="width: 26%" data-i18n="ui_219c099b">提供商</th>
+                  <th scope="col" style="width: 18%" data-i18n="ui_62e951a6">类型</th>
+                  <th scope="col" style="width: 16%" data-i18n="ui_62e951a6">状态</th>
+                  <th scope="col" style="width: 30%" data-i18n="ui_f3ea6d34">操作</th>
+                </tr>
+              </thead>
+              <tbody id="svc-rows"></tbody>
+            </table>
+            <div class="empty" id="svc-empty" data-i18n="ui_ef5076b6">尚未配置翻译服务</div>
 
-        <div class="actions">
-          <button class="primary" id="b-save">保存</button>
-          <button id="b-cancel">取消</button>
-          <span class="hint" id="b-status"></span>
-        </div>
-      </div>
+            <h3 data-i18n="ui_86471f54">第三方模型提供商</h3>
+            <div
+              class="tabs"
+              role="tablist"
+              aria-label="翻译服务配置方式"
+              data-i18n-aria-label="ui_4b72312a"
+            >
+              <button
+                type="button"
+                class="tab active"
+                role="tab"
+                id="tab-catalog"
+                aria-controls="pane-catalog"
+                aria-selected="true"
+                data-panel="pane-catalog"
+                data-i18n="ui_86471f54"
+              >
+                第三方模型提供商
+              </button>
+              <button
+                type="button"
+                class="tab"
+                role="tab"
+                id="tab-custom"
+                aria-controls="pane-custom"
+                aria-selected="false"
+                tabindex="-1"
+                data-panel="pane-custom"
+                data-i18n="ui_d7e8330a"
+              >
+                自定义模型 API
+              </button>
+            </div>
 
-      <!-- Tab 二：自定义模型 API（SPEC §4.2） -->
-      <div class="panel" id="pane-custom">
-        <div class="row">
-          <label for="c-id">Provider ID</label>
-          <div class="field"><input type="text" id="c-id" placeholder="acme-gateway" /></div>
-          <div class="hint">以小写字母开头，用于派生凭据名</div>
-        </div>
-        <div class="row">
-          <label for="c-name">显示名称</label>
-          <div class="field"><input type="text" id="c-name" /></div>
-        </div>
-        <div class="row">
-          <label for="c-url">API 地址</label>
-          <div class="field"><input type="text" id="c-url" placeholder="https://gateway.example/v1" /></div>
-        </div>
-        <div class="row">
-          <label for="c-protocol">API 协议</label>
-          <div class="field">
-            <select id="c-protocol">
-              <option value="openai-chat-completions">OpenAI Chat Completions</option>
-              <option value="openai-responses">OpenAI Responses</option>
-              <option value="anthropic-messages">Anthropic Messages</option>
-            </select>
+            <!-- Tab 一：第三方模型提供商（SPEC §4.1） -->
+            <div
+              class="panel active"
+              id="pane-catalog"
+              role="tabpanel"
+              aria-labelledby="tab-catalog"
+              tabindex="0"
+            >
+              <div class="row">
+                <label for="b-provider" data-i18n="ui_219c099b">提供商</label>
+                <div class="field"><select id="b-provider"></select></div>
+              </div>
+              <div class="row">
+                <label for="b-key" data-i18n="ui_5df1d83e">API 密钥</label>
+                <div class="field">
+                  <input
+                    type="password"
+                    id="b-key"
+                    autocomplete="new-password"
+                    aria-describedby="b-env-hint b-credential-hint"
+                  />
+                </div>
+              </div>
+              <div class="hint" id="b-env-hint" role="status" aria-live="polite"></div>
+              <div class="ok" id="b-credential-hint" role="status" aria-live="polite"></div>
+
+              <details id="b-advanced">
+                <summary data-i18n="ui_5a9c5336">自定义设置</summary>
+                <div class="row" style="margin-top: 12px">
+                  <label for="b-url" data-i18n="ui_acd8a504">API 地址</label>
+                  <div class="field">
+                    <input type="text" id="b-url" aria-describedby="b-url-hint" />
+                  </div>
+                </div>
+                <div class="hint" id="b-url-hint" role="status" aria-live="polite"></div>
+                <div class="row">
+                  <label for="b-protocol" data-i18n="ui_d54ca768">API 协议</label>
+                  <div class="field"><select id="b-protocol"></select></div>
+                </div>
+                <div class="row" id="b-region-row">
+                  <label for="b-region" data-i18n="ui_99415045">站点区域</label>
+                  <div class="field">
+                    <select id="b-region">
+                      <option value="global" data-i18n="ui_bed9ef21">全球站</option>
+                      <option value="cn" data-i18n="ui_26df80d9">中国站</option>
+                    </select>
+                  </div>
+                </div>
+
+                <h3 data-i18n="ui_ea8269c8">模型目录</h3>
+                <div class="toolbar">
+                  <button type="button" id="b-restore" data-i18n="ui_19762f92">恢复默认模型</button>
+                  <button type="button" id="b-fetch" data-i18n="ui_443a5259">获取可用模型</button>
+                  <button type="button" id="b-add" data-i18n="ui_532a64e1">添加模型</button>
+                  <button type="button" id="b-test" data-i18n="ui_eb3f7e30">测试服务</button>
+                  <span class="hint" id="b-models-hint" role="status" aria-live="polite"></span>
+                </div>
+                <table aria-label="第三方提供商模型清单" data-i18n-aria-label="ui_c379af4e">
+                  <thead>
+                    <tr>
+                      <th scope="col" style="width: 46%" data-i18n="ui_2b7c96b2">模型 ID</th>
+                      <th scope="col" style="width: 40%" data-i18n="ui_75ae6a8a">显示名称</th>
+                      <th scope="col" style="width: 14%" data-i18n="ui_f3ea6d34">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="b-models"></tbody>
+                </table>
+                <div class="error" id="b-error" role="status" aria-live="polite"></div>
+              </details>
+
+              <div class="actions">
+                <button type="button" class="primary" id="b-save" data-i18n="ui_fadf24db">
+                  保存
+                </button>
+                <button type="button" id="b-cancel" data-i18n="ui_4d0b4688">取消</button>
+                <span class="hint" id="b-status" role="status" aria-live="polite"></span>
+              </div>
+            </div>
+
+            <!-- Tab 二：自定义模型 API（SPEC §4.2） -->
+            <div
+              class="panel"
+              id="pane-custom"
+              role="tabpanel"
+              aria-labelledby="tab-custom"
+              tabindex="0"
+            >
+              <div class="row">
+                <label for="c-id">Provider ID</label>
+                <div class="field"><input type="text" id="c-id" placeholder="acme-gateway" /></div>
+                <div class="hint" data-i18n="ui_5edb9f01">以小写字母开头，用于派生凭据名</div>
+              </div>
+              <div class="row">
+                <label for="c-name" data-i18n="ui_75ae6a8a">显示名称</label>
+                <div class="field"><input type="text" id="c-name" /></div>
+              </div>
+              <div class="row">
+                <label for="c-url" data-i18n="ui_acd8a504">API 地址</label>
+                <div class="field">
+                  <input type="text" id="c-url" placeholder="https://gateway.example/v1" />
+                </div>
+              </div>
+              <div class="row">
+                <label for="c-protocol" data-i18n="ui_d54ca768">API 协议</label>
+                <div class="field">
+                  <select id="c-protocol">
+                    <option value="openai-chat-completions">OpenAI Chat Completions</option>
+                    <option value="openai-responses">OpenAI Responses</option>
+                    <option value="anthropic-messages">Anthropic Messages</option>
+                  </select>
+                </div>
+              </div>
+              <div class="row">
+                <label for="c-key" data-i18n="ui_5df1d83e">API 密钥</label>
+                <div class="field">
+                  <input type="password" id="c-key" autocomplete="new-password" />
+                </div>
+              </div>
+
+              <h3 data-i18n="ui_ea8269c8">模型目录</h3>
+              <div class="toolbar">
+                <button type="button" id="c-fetch" data-i18n="ui_443a5259">获取可用模型</button>
+                <button type="button" id="c-add" data-i18n="ui_532a64e1">添加模型</button>
+                <button type="button" id="c-test" data-i18n="ui_eb3f7e30">测试服务</button>
+                <span class="hint" data-i18n="ui_5c82d16e"
+                  >目录为空时仍可直接发送目录外的模型 ID</span
+                >
+              </div>
+              <table aria-label="自定义 API 模型清单" data-i18n-aria-label="ui_bb2f0265">
+                <thead>
+                  <tr>
+                    <th scope="col" style="width: 46%" data-i18n="ui_2b7c96b2">模型 ID</th>
+                    <th scope="col" style="width: 40%" data-i18n="ui_75ae6a8a">显示名称</th>
+                    <th scope="col" style="width: 14%" data-i18n="ui_f3ea6d34">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="c-models"></tbody>
+              </table>
+
+              <div class="actions">
+                <button type="button" class="primary" id="c-submit" data-i18n="ui_432be91b">
+                  创建提供商
+                </button>
+                <button type="button" id="c-cancel" data-i18n="ui_4d0b4688">取消</button>
+              </div>
+              <div class="error" id="c-error" role="status" aria-live="polite"></div>
+              <div class="ok" id="c-status" role="status" aria-live="polite"></div>
+
+              <h3 data-i18n="ui_0478980c">已创建的提供商</h3>
+              <table aria-label="自定义提供商清单" data-i18n-aria-label="ui_be84da5d">
+                <thead>
+                  <tr>
+                    <th scope="col">Provider ID</th>
+                    <th scope="col" data-i18n="ui_75ae6a8a">显示名称</th>
+                    <th scope="col" data-i18n="ui_acd8a504">API 地址</th>
+                    <th scope="col" data-i18n="ui_b0c43167">协议</th>
+                    <th scope="col" data-i18n="ui_98fd0cbd">模型</th>
+                    <th scope="col" data-i18n="ui_f3ea6d34">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="c-rows"></tbody>
+              </table>
+              <div class="empty" id="c-empty" data-i18n="ui_1f42458b">尚未创建自定义提供商</div>
+            </div>
           </div>
-        </div>
-        <div class="row">
-          <label for="c-key">API 密钥</label>
-          <div class="field"><input type="password" id="c-key" autocomplete="off" /></div>
-        </div>
+        </section>
+        <section class="card" id="sec-3">
+          <div class="card-head">
+            <span class="card-icon"
+              ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <path d="m4 20 9-9M13 5l1.5-2.5L17 4l-2.5 1.5L16 8l2-1-1 3 3 2-3 1 1 3-3-1-2 2" />
+                <path d="M3 3l3 1M3 8l2 2" /></svg
+            ></span>
+            <h2 data-i18n="ui_804f3593">AI 翻译通用设置</h2>
+            <span class="card-note" data-i18n="ui_7d65e43d">提示词、限流与批处理</span>
+          </div>
+          <div class="card-body">
+            <div class="row">
+              <label for="a-context" data-i18n="ui_425c2797">启用 AI 智能上下文</label>
+              <input type="checkbox" id="a-context" class="inline" />
+              <div class="hint" data-i18n="ui_36d926f3">翻译前分析文章主题与写作风格</div>
+            </div>
+            <div class="row">
+              <label for="a-assistant" data-i18n="ui_78ea07f0">AI 专家</label>
+              <div class="field"><select id="a-assistant"></select></div>
+            </div>
+            <div class="row">
+              <label for="a-rate" data-i18n="ui_46f34c6b">每秒最大请求数</label>
+              <div class="field">
+                <input type="number" id="a-rate" min="0.1" max="20" step="0.1" />
+              </div>
+              <div class="hint" data-i18n="ui_230947ab">
+                原版基类 { limit: 7, interval: 1250 } ≈ 5.6 次/秒
+              </div>
+            </div>
+            <div class="row">
+              <label for="a-rich" data-i18n="ui_8d7675fb">启用富文本翻译</label>
+              <input type="checkbox" id="a-rich" class="inline" />
+              <div class="hint" data-i18n="ui_dd2d724b">保留原文链接与样式</div>
+            </div>
+            <div class="row">
+              <label for="a-batch-mode" data-i18n="ui_d515d40f">AI 批量翻译模式</label>
+              <div class="field">
+                <select id="a-batch-mode">
+                  <option value="custom" data-i18n="ui_d573a8d7">自定义（固定批大小）</option>
+                  <option value="recommended" data-i18n="ui_1b5d4f4d">
+                    增强（自动校验与调整）
+                  </option>
+                </select>
+              </div>
+            </div>
+            <div class="row">
+              <label for="a-batch-size" data-i18n="ui_b74772de">每批最大段落数</label>
+              <div class="field">
+                <input type="number" id="a-batch-size" min="1" max="32" step="1" />
+              </div>
+              <div class="hint" data-i18n="ui_24722e05">
+                仅「增强」模式生效；「自定义」取服务级配置（AI 服务为 4）
+              </div>
+            </div>
+            <div class="row">
+              <label for="a-system" data-i18n="ui_19398128">系统提示词</label>
+              <div class="field"><textarea id="a-system"></textarea></div>
+            </div>
+            <div class="row">
+              <label for="a-user" data-i18n="ui_d6786462">用户提示词</label>
+              <div class="field"><textarea id="a-user"></textarea></div>
+            </div>
+            <div class="actions">
+              <button type="button" class="primary" id="a-save" data-i18n="ui_974e74a6">
+                保存 AI 设置
+              </button>
+              <button type="button" id="a-restore" data-i18n="ui_a191935b">恢复默认</button>
+              <span class="hint" id="a-status" role="status" aria-live="polite"></span>
+            </div>
+          </div>
+        </section>
+        <section class="card" id="sec-4">
+          <div class="card-head">
+            <span class="card-icon"
+              ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 0-4H12a2 2 0 0 1 0-4h6" />
+                <circle cx="7.5" cy="10" r="1" />
+                <circle cx="10" cy="7" r="1" />
+                <circle cx="16" cy="9" r="1" /></svg
+            ></span>
+            <h2 data-i18n="ui_3603b2c6">翻译偏好</h2>
+            <span class="card-note" data-i18n="ui_78d242ee">主题、术语库与站点规则</span>
+          </div>
+          <div class="card-body">
+            <!-- 译文显示样式（2026-11-13：原版有主题网格 + 预览 + 字体 + loading 主题） -->
+            <h3 data-i18n="ui_4fbb9dd5">译文显示样式</h3>
+            <div class="row">
+              <label for="p-theme" data-i18n="ui_ab7f1478">译文主题</label>
+              <div class="field"><select id="p-theme"></select></div>
+              <div class="hint" data-i18n="ui_eb1bafa0">类名取自 src/styles/inject.css</div>
+            </div>
+            <div class="theme-preview" aria-live="polite">
+              <span class="theme-preview-label" data-i18n="ui_de61aa8e">预览</span>
+              <span class="theme-preview-text" id="p-theme-preview"
+                >The quick brown fox jumps over the lazy dog.</span
+              >
+            </div>
+            <div class="row">
+              <label for="p-font" data-i18n="ui_3e72cdfe">译文字体</label>
+              <div class="field">
+                <input
+                  type="text"
+                  id="p-font"
+                  placeholder="留空 = 跟随网页字体"
+                  data-i18n-placeholder="ui_e909082a"
+                />
+              </div>
+              <div class="hint" data-i18n="ui_0345c3ee">填写本机已安装的字体名</div>
+            </div>
+            <div class="row">
+              <label for="p-loading" data-i18n="ui_1ee93134">加载动画</label>
+              <div class="field">
+                <select id="p-loading">
+                  <option value="spinner" data-i18n="ui_3efe40d6">旋转指示器</option>
+                  <option value="text" data-i18n="ui_eac9a9f3">文字提示</option>
+                  <option value="none" data-i18n="ui_5c23be05">不显示</option>
+                </select>
+              </div>
+            </div>
+            <div class="row">
+              <label for="p-theme-enable" data-i18n="ui_60e2b9ef">启用译文主题</label>
+              <input type="checkbox" id="p-theme-enable" class="inline" />
+              <div class="hint" data-i18n="ui_3c61fa57">关闭则按网页原样显示译文</div>
+            </div>
 
-        <h3>模型目录</h3>
-        <div class="toolbar">
-          <button id="c-fetch">获取可用模型</button>
-          <button id="c-add">添加模型</button>
-          <span class="hint">目录为空时仍可直接发送目录外的模型 ID</span>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th style="width: 46%">模型 ID</th>
-              <th style="width: 40%">显示名称</th>
-              <th style="width: 14%">操作</th>
-            </tr>
-          </thead>
-          <tbody id="c-models"></tbody>
-        </table>
+            <div class="row">
+              <label for="p-terms-enable" data-i18n="ui_6e6d4c49">启用术语库</label>
+              <input type="checkbox" id="p-terms-enable" class="inline" />
+              <div class="hint" data-i18n="ui_db82bbd5">
+                把术语对照注入 AI 提示词的 {{terms_prompt}}
+              </div>
+            </div>
+            <div class="row">
+              <label for="p-terms-self" data-i18n="ui_72f4f410">术语域含自身</label>
+              <input type="checkbox" id="p-terms-self" class="inline" />
+              <div class="hint" data-i18n="ui_6b32fd82">原版 termsDomainWithSelf</div>
+            </div>
 
-        <div class="actions">
-          <button class="primary" id="c-submit">创建提供商</button>
-          <button id="c-cancel">取消</button>
-        </div>
-        <div class="error" id="c-error"></div>
-        <div class="ok" id="c-status"></div>
+            <h3 data-i18n="ui_a12dea6f">术语库</h3>
+            <div class="toolbar">
+              <button type="button" id="p-terms-add" data-i18n="ui_e4913889">添加术语</button>
+              <span class="hint" data-i18n="ui_788f9edc">每行一条：原文 → 译文</span>
+            </div>
+            <table aria-label="术语对照表" data-i18n-aria-label="ui_6acd606a">
+              <thead>
+                <tr>
+                  <th scope="col" style="width: 46%" data-i18n="ui_4d69dbdf">原文</th>
+                  <th scope="col" style="width: 46%" data-i18n="ui_647e0016">译文</th>
+                  <th scope="col" style="width: 8%" data-i18n="ui_f3ea6d34">操作</th>
+                </tr>
+              </thead>
+              <tbody id="p-terms"></tbody>
+            </table>
 
-        <h3>已创建的提供商</h3>
-        <table>
-          <thead>
-            <tr>
-              <th>Provider ID</th>
-              <th>显示名称</th>
-              <th>API 地址</th>
-              <th>协议</th>
-              <th>模型</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody id="c-rows"></tbody>
-        </table>
-        <div class="empty" id="c-empty">尚未创建自定义提供商</div>
-      </div>
+            <div class="row" style="margin-top: 16px">
+              <label for="p-pairs" data-i18n="ui_12dc9a87">语言对</label>
+              <div class="field"><textarea id="p-pairs" style="min-height: 60px"></textarea></div>
+            </div>
+            <div class="hint">
+              每行一个，格式 <code data-i18n="ui_8ccd78bb">源语言:目标语言</code>；原版默认
+              zh-CN:zh-TW 与 zh-TW:zh-CN
+            </div>
 
-      </div>
-    </section>
-    <section class="card" id="sec-3">
-      <div class="card-head"><span class="card-icon"><svg viewBox="0 0 24 24"><path d="m4 20 9-9M13 5l1.5-2.5L17 4l-2.5 1.5L16 8l2-1-1 3 3 2-3 1 1 3-3-1-2 2"/><path d="M3 3l3 1M3 8l2 2"/></svg></span><h2>AI 翻译通用设置</h2><span class="card-note">提示词、限流与批处理</span></div>
-      <div class="card-body">
-      <div class="row">
-        <label for="a-context">启用 AI 智能上下文</label>
-        <input type="checkbox" id="a-context" class="inline" />
-        <div class="hint">翻译前分析文章主题与写作风格</div>
-      </div>
-      <div class="row">
-        <label for="a-assistant">AI 专家</label>
-        <div class="field"><select id="a-assistant"></select></div>
-      </div>
-      <div class="row">
-        <label for="a-rate">每秒最大请求数</label>
-        <div class="field"><input type="number" id="a-rate" min="0.1" max="20" step="0.1" /></div>
-        <div class="hint">原版基类 { limit: 7, interval: 1250 } ≈ 5.6 次/秒</div>
-      </div>
-      <div class="row">
-        <label for="a-rich">启用富文本翻译</label>
-        <input type="checkbox" id="a-rich" class="inline" />
-        <div class="hint">保留原文链接与样式</div>
-      </div>
-      <div class="row">
-        <label for="a-batch-mode">AI 批量翻译模式</label>
-        <div class="field">
-          <select id="a-batch-mode">
-            <option value="custom">自定义（固定批大小）</option>
-            <option value="recommended">增强（自动校验与调整）</option>
-          </select>
-        </div>
-      </div>
-      <div class="row">
-        <label for="a-batch-size">每批最大段落数</label>
-        <div class="field"><input type="number" id="a-batch-size" min="1" max="32" step="1" /></div>
-        <div class="hint">仅「增强」模式生效；「自定义」取服务级配置（AI 服务为 4）</div>
-      </div>
-      <div class="row">
-        <label for="a-system">系统提示词</label>
-        <div class="field"><textarea id="a-system"></textarea></div>
-      </div>
-      <div class="row">
-        <label for="a-user">用户提示词</label>
-        <div class="field"><textarea id="a-user"></textarea></div>
-      </div>
-      <div class="actions">
-        <button class="primary" id="a-save">保存 AI 设置</button>
-        <button id="a-restore">恢复默认</button>
-        <span class="hint" id="a-status"></span>
-      </div>
+            <h3 data-i18n="ui_b2c46432">站点规则</h3>
+            <div class="toolbar">
+              <button type="button" id="p-rule-query" data-i18n="ui_b6f2b7ce">
+                查询当前页面命中的规则
+              </button>
+              <span class="hint" id="p-rule-info" role="status" aria-live="polite"></span>
+            </div>
+            <div id="p-rule-list" class="hint" role="status" aria-live="polite"></div>
 
-      </div>
-    </section>
-    <section class="card" id="sec-4">
-      <div class="card-head"><span class="card-icon"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 0-4H12a2 2 0 0 1 0-4h6"/><circle cx="7.5" cy="10" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="16" cy="9" r="1"/></svg></span><h2>翻译偏好</h2><span class="card-note">主题、术语库与站点规则</span></div>
-      <div class="card-body">
-      <div class="row">
-        <label for="p-theme">译文主题</label>
-        <div class="field"><select id="p-theme"></select></div>
-        <div class="hint">类名取自 src/styles/inject.css</div>
-      </div>
-      <div class="row">
-        <label for="p-terms-enable">启用术语库</label>
-        <input type="checkbox" id="p-terms-enable" class="inline" />
-        <div class="hint">把术语对照注入 AI 提示词的 {{terms_prompt}}</div>
-      </div>
-      <div class="row">
-        <label for="p-terms-self">术语域含自身</label>
-        <input type="checkbox" id="p-terms-self" class="inline" />
-        <div class="hint">原版 termsDomainWithSelf</div>
-      </div>
-
-      <h3>术语库</h3>
-      <div class="toolbar">
-        <button id="p-terms-add">添加术语</button>
-        <span class="hint">每行一条：原文 → 译文</span>
-      </div>
-      <table>
-        <thead>
-          <tr>
-            <th style="width: 46%">原文</th>
-            <th style="width: 46%">译文</th>
-            <th style="width: 8%">操作</th>
-          </tr>
-        </thead>
-        <tbody id="p-terms"></tbody>
-      </table>
-
-      <div class="row" style="margin-top: 16px">
-        <label for="p-pairs">语言对</label>
-        <div class="field"><textarea id="p-pairs" style="min-height: 60px"></textarea></div>
-      </div>
-      <div class="hint">每行一个，格式 <code>源语言:目标语言</code>；原版默认 zh-CN:zh-TW 与 zh-TW:zh-CN</div>
-
-      <h3>站点规则</h3>
-      <div class="toolbar">
-        <button id="p-rule-query">查询当前页面命中的规则</button>
-        <span class="hint" id="p-rule-info"></span>
-      </div>
-      <div id="p-rule-list" class="hint"></div>
-
-      <div class="actions">
-        <button class="primary" id="p-save">保存翻译偏好</button>
-        <span class="hint" id="p-status"></span>
-      </div>
-
-      </div>
-    </section>
-    <section class="card" id="sec-5">
-      <div class="card-head"><span class="card-icon"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v6h8V4M8 20v-6h8v6"/></svg></span><h2>全部设置</h2><span class="card-note">一键保存全部配置</span></div>
-      <div class="card-body">
-      <div class="actions">
-        <button class="primary" id="save">保存通用设置</button>
-        <span class="hint" id="save-status"></span>
-      </div>
-
-      </div>
-    </section>
-  </main>
-</div>
+            <div class="actions">
+              <button type="button" class="primary" id="p-save" data-i18n="ui_59ddda3f">
+                保存翻译偏好
+              </button>
+              <span class="hint" id="p-status" role="status" aria-live="polite"></span>
+            </div>
+          </div>
+        </section>
+        <section class="card" id="sec-5">
+          <div class="card-head">
+            <span class="card-icon"
+              ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <path d="M5 4h11l3 3v13H5z" />
+                <path d="M8 4v6h8V4M8 20v-6h8v6" /></svg
+            ></span>
+            <h2 data-i18n="ui_0bb645ae">全部设置</h2>
+            <span class="card-note" data-i18n="ui_a05b8bcb">一键保存全部配置</span>
+          </div>
+          <div class="card-body">
+            <div class="actions">
+              <button type="button" class="primary" id="save" data-i18n="ui_dd330f8b">
+                保存通用设置
+              </button>
+              <span class="hint" id="save-status" role="status" aria-live="polite"></span>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
 
     <script src="options.js"></script>
   </body>

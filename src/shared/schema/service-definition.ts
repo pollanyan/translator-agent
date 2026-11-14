@@ -1,9 +1,9 @@
 /**
  * 服务定义 schema。
  *
- * 证据：recovery/original-default-config.json → `translationServices`
+ * 证据：recovery-v1.34.4-unpack/original-default-config.json → `translationServices`
  *       （103 个服务；我们严格校验 6 类，其余 loose 承载并跳过）
- * 参见 docs/DESIGN.md §4、§10、SPEC §5.3。
+ * 参见 docs/delivery/DESIGN.md §4、§10、SPEC §5.3。
  */
 
 import { z } from 'zod'
@@ -55,6 +55,12 @@ const commonServiceFields = {
   baseUrlApiPath: z.string().nullish(),
   /** 默认模型。原版 `model`。 */
   model: z.string().nullish(),
+  /**
+   * 运行时注入的凭据。原版把它存在用户配置 `translationServices.<id>.apiKey`；
+   * 本项目密钥独立存凭据存储（SPEC §4.7），由 background 服务解析器注入，
+   * 不写入服务定义持久层 —— 声明此字段是为了让解析路径不剥离它。
+   */
+  apiKey: z.string().nullish(),
   /** 模型清单（`|` 分隔）。原版 `models`。 */
   models: z.string().nullish(),
   /** Pro 模型。原版 `proModel`。 */
@@ -172,9 +178,10 @@ export const serviceRegistrySchema = z.record(
 export type ServiceRegistry = z.infer<typeof serviceRegistrySchema>
 
 /** 解析服务注册表，逐项诊断失败项。 */
-export function parseServiceRegistry(
-  input: unknown,
-): { registry: ServiceRegistry; diagnostics: Diagnostic[] } {
+export function parseServiceRegistry(input: unknown): {
+  registry: ServiceRegistry
+  diagnostics: Diagnostic[]
+} {
   const registry: ServiceRegistry = {}
   const diagnostics: Diagnostic[] = []
   if (typeof input !== 'object' || input === null) {

@@ -1,8 +1,8 @@
 /**
  * AI 通用设置 schema。
  *
- * 证据：recovery/original-default-config.json → `translationServices.ai`
- * 参见 docs/DESIGN.md §4.5、SPEC §4.5。
+ * 证据：recovery-v1.34.4-unpack/original-default-config.json → `translationServices.ai`
+ * 参见 docs/delivery/DESIGN.md §4.5、SPEC §4.5。
  *
  * **提示词原文逐字保留**（SPEC §4.5 / §4.6）——
  * 配置保真度校验脚本会做字节级比对。

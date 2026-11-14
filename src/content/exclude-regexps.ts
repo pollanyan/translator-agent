@@ -24,7 +24,7 @@
  * - `HC()` @1373569：`"/pattern/flags"` 形态拆开编译，
  *   普通字符串用 `new RegExp(raw, "gi")`。
  *
- * 原版默认值（`recovery/original-default-config.json`）：
+ * 原版默认值（`recovery-v1.34.4-unpack/original-default-config.json`）：
  * ```json
  * "initialSelectorGlobalAttributes": {
  *   "header": {"header":"1","default-translate":"no"},
@@ -39,7 +39,7 @@
  * }
  * ```
  * 服务端下发的 generalRule 与内置**内容一致**（仅键顺序不同），
- * 见 `recovery/original-server-config-2026-11-04.json`。
+ * 见 `recovery-v1.34.4-unpack/original-server-config-2026-11-04.json`。
  *
  * ⚠️ 复刻期曾把这两项整体漏掉，只在 `excludeSelectors` 里保留了
  * `"[default-translate]"`，但**从不打这个标记** ⇒ 用户切到原版默认的

@@ -1,0 +1,2502 @@
+# 与原插件的对齐登记（ALIGNMENT-ORIGINAL）
+
+> **本文件是「差异账本」。**
+> 复刻期（SPEC §3.3）的任何差异都必须在此登记，
+> 否则视为**复刻缺陷**，不得合入。
+>
+> **基线**：Immersive Translate **v1.34.4**（`recovery-v1.34.4-unpack/`）。
+> 版本基线沿革另见 `docs/process/BASELINE-HISTORY.md`（原两份 DELTA 报告已归档）。
+
+---
+
+## 0. 登记规则
+
+| 阶段 | 允许的差异来源 |
+|---|---|
+| **复刻期**（当前） | ① SPEC §3.2 的明确排除项；② 本文件 §2「有意差异」；③ 本文件 §3「原插件 BUG 修复」 |
+| 改造期 | 任意优化，但仍须登记到 §4 |
+
+**每条差异必须可验证**：给出证据指针（`recovery-v1.34.4-unpack/` 下的文件与行号）与影响范围。
+
+---
+
+## 1. 排除项对照（SPEC §3.2）
+
+以下为 SPEC 明确排除的功能，**不构成差异**，但在此列出对照关系以便核查：
+
+| 排除项 | 原版实现位置 | 本项目状态 |
+|---|---|---|
+| 登录与会员 | `translationServices.*.provider: "pro"`、`powerUser`、`loginAiQuotaGift`、`translationUsageLimit`、`enableProSecretAPIKey` | 不实现；AI 引擎不设会员门槛（SPEC §4.5） |
+| AI Write | `generalRule.aiWriting`、命令 `openAiWritingModal` | 不实现 |
+| 视频字幕 | `generalRule.subtitleRule*`、`ytAsrConfig`、`supportedVideoSubtitleSites`、命令 `toggleVideoSubtitlePreTranslation` | 不实现；`subtitleRule` 字段迁入但不生效（DESIGN §5.4） |
+| 漫画 / 图片翻译 | `generalRule.imageRule*`、`supportedMangaSites`、命令 `toggleTranslateManga` | 不实现；同上 |
+| 输入框翻译 | `generalRule.inputConfig`、`inputTranslation*` 顶层字段、命令 `translateInputBox` | 不实现；同上 |
+| 悬浮球 | `pcFloatBall`、`monkeyH5FloatBall`、`floatBall*` | 不实现 |
+| 价格 / 教程 / 更新日志 / 问题反馈 | `donateUrl`、`storeGuide`、`joinJobs`、`feedbackUrl`、`updateUrl` | 不实现 |
+| 隐私持续保护 | `generalRule.privacyProtocol*`、`sensitiveConfig` | 不实现 |
+| PDF 翻译 | `generalRule.isPdf`、`pdfUrlExtractRule`、`pdf/` 目录、`translatePdfWithNewTab` | 不实现；`immersive-translate-pdf-target-container` 等类名不落地 |
+| Side Panel | `sidePanel` 顶层字段、命令 `toggleSidePanel`、权限 `sidePanel`、`side-panel.html/js` | **整体去除**（SPEC §3.2） |
+
+---
+
+## 2. 有意差异（复刻期）
+
+### D-001 `advanceMergeConfig` 整节不实现
+
+- **原行为**：原版按用户画像（接口语言 / 版本号 / AB 分组 / 平台 / 安装时间）动态合并配置，
+  共 106 项差异条目（DELTA §3）。
+- **问题**：属运营侧 AB 灰度开关，与翻译逻辑无关；实现它会引入不可复现的配置漂移。
+- **改进点**：整节忽略。
+- **证据指针**：`recovery-v1.34.4-unpack/original-default-config.json` → `advanceMergeConfig`；
+  `docs/process/BASELINE-HISTORY.md` §2.1（原 DELTA §3）
+- **影响范围**：配置 schema（不产出该字段）；对比测试不涉及
+- **对比测试标注**：不适用
+
+### D-002 AI 批量翻译模式默认为 `custom`
+
+- **原行为**：`translationServices.ai.aiBatch.mode` 出厂值是 `custom`；
+  103 个服务中仅 `ai` 与 `plamo` 声明 `aiBatch.mode`，**两者都是 `custom`**。
+  `recommended` 由 `advanceMergeConfig` 的**唯一一条** AB 条件注入：
+  `{ condition: "versionNumber>13301 && abTagNumber<10", advanceConfig: { translationServices: { ai: { aiBatch: { mode: "recommended" } } } } }`
+- **问题**：SPEC §4.5 表述为「默认增强模式」，与原版出厂值不符。
+  若照此实现，绝大多数用户拿到的默认行为与原版不一致——
+  且批次大小不同会直接抬高 AI 引擎的措辞差异率，使对比测试失去可比性。
+- **改进点**：**两档都实现**（原版确实存在这两个行为分支，不实现即复刻缺陷），
+  **默认值取 `custom`**（对齐原版出厂值）。UI 提供「自定义」/「增强」下拉。
+- **证据指针**：
+  - `recovery-v1.34.4-unpack/original-default-config.json` → `translationServices.ai.aiBatch.mode`
+  - `recovery-v1.34.4-unpack/wakaru-unpack/content_main/gK_2.js` → `eBe()`（每批段数）、`ul()`
+  - `recovery-v1.34.4-unpack/wakaru-unpack/content_main/qn.js` → `getTextLengthLimits()`（单请求上限）
+- **影响范围**：`aiCommonSettings` schema、options 页 AI 配置、对比测试的批次可比性
+- **对比测试标注**：不适用（配置默认值差异，非行为差异）；
+  但**必须在对比测试中让双方使用相同模式**，否则批次差异会污染措辞指标
+- **已完成**：SPEC §4.5 表格与 §4.6 已改写；DESIGN §4.5.3 已按代码校正行为对照表
+- **UI 文案说明**：「自定义」/「增强」是本项目拟定的中文文案，
+  非原版文案（原版 `_locales` 属会员文案，不搬运）；内部标识符 `custom`/`recommended` 与原版一致
+
+### D-003 消息协议形态简化
+
+- **原行为**：两段式寻址——`target`（`{ type, name, tabId, topFrame, forwardToSubFrames, frameId }`）
+  + `payload`（`{ method, data }`），共 114 个 `method`。
+- **问题**：多 frame 广播寻址对本项目（三档：当前页 / 全部页 / popup）是过度设计；
+  且难以用单一 zod schema 校验。
+- **改进点**：改为单对象 discriminated union `{ type, payload }` + 统一响应
+  `{ ok, data | error }`。
+- **证据指针**：`recovery-v1.34.4-unpack/wakaru-unpack/content_main/gK_2.js`（`Me` / `xPe` 函数）
+- **影响范围**：`src/shared/protocol/`、background 路由、popup
+- **对比测试标注**：不适用（内部协议，不影响可观察行为）
+
+### D-004 存储键精简至 4 个
+
+- **原行为**：约 30 个 `immersiveTranslate*` 存储键（`Container`、`SpecifiedContainer`、
+  `PageTranslatedStatus`、`Root`、`Walked`、`Paragraph`、`TranslatedMark` 等）。
+- **问题**：多数键服务于排除项功能（侧边栏、浮球、字幕、PDF）。
+- **改进点**：只保留 `immersiveTranslateConfig`、`immersiveTranslateCredentials`、
+  `immersiveTranslateParagraphCache`、`immersiveTranslateDiagnostics`。
+- **证据指针**：`recovery-v1.34.4-unpack/wakaru-unpack/content_main/Se.js:195-320`（常量表）
+- **影响范围**：配置持久化层
+- **对比测试标注**：不适用
+
+### D-005 站点规则以 JSON 数据文件打包
+
+- **原行为**：原版把 798 条站点规则打包进 JS 字符串。
+- **问题**：500KB+ 的规则 JSON 若内联进 bundle，会显著拖慢 content script 首次解析。
+- **改进点**：规则存为独立 `site-rules.json`，随扩展打包，由构建脚本从 `recovery-v1.34.4-unpack/` 生成。
+- **证据指针**：`recovery-v1.34.4-unpack/original-default-config.json` → `rules`（798 条）
+- **影响范围**：构建脚本、`src/shared/data/`
+- **对比测试标注**：不适用
+
+### D-006 不使用 `declarativeNetRequest`
+
+- **原行为**：原版申请 `declarativeNetRequest*` 权限 + `request_modifier_rule.json`
+  （19 987 字节）改写请求。
+- **问题**：本项目直连翻译服务，不需要改写请求；最小权限原则（SPEC §5.1）。
+- **改进点**：不申请该权限，不加载该规则文件（仅在 `recovery-v1.34.4-unpack/` 存档对照）。
+- **证据指针**：原版 `manifest.json` → `permissions` / `declarative_net_request`；
+  `recovery-v1.34.4-unpack/request_modifier_rule.json`
+- **影响范围**：`manifest.json`
+- **对比测试标注**：不适用
+
+### D-007 不使用 `offscreen` 权限
+
+- **原行为**：原版申请 `offscreen` 权限，用于离屏文档做 DOM 操作。
+- **问题**：本项目的译文渲染完全在 content script 内完成（DESIGN §12），
+  离屏文档是多余的权限。
+- **改进点**：不申请该权限。
+- **证据指针**：原版 `manifest.json` → `permissions`
+- **影响范围**：`manifest.json`
+- **对比测试标注**：不适用
+
+### D-008 不保留引擎直选快捷键
+
+- **原行为**：原版 10 条引擎直选命令（`translateWithGoogle` / `translateWithBing` /
+  `translateWithClaude` / `translateWithDeepL` / `translateWithGemini` /
+  `translateWithOpenAI` / `translateWithTransmart` / `translateWithCustom1~3`）。
+- **问题**：引擎列表随用户配置变化（原版 103 个服务），静态 `commands` 无法覆盖；
+  且 10 条快捷键会挤占常用组合。
+- **改进点**：只保留网页翻译相关的 5 条命令（DESIGN §13.1）；引擎改由 popup 选择。
+- **证据指针**：原版 `manifest.json` → `commands`
+- **影响范围**：`manifest.json` → `commands`、popup 引擎选择器
+- **对比测试标注**：不适用
+
+### D-009 站点规则中排除项相关的规则字段迁入但不生效
+
+- **原行为**：原版 `rules` 中含 `subtitleRule.add`（192 条）、`imageRule.add`（156 条）、
+  `inputConfig.add`（12 条）等排除项字段。
+- **问题**：这些字段若参与合并，会引入无用逻辑。
+- **改进点**：字段随规则一并迁入（保证条数与内容可比对），但**不参与合并计算**，
+  在 schema 中显式标注忽略（DESIGN §5.4）。
+- **证据指针**：`recovery-v1.34.4-unpack/original-default-config.json` → `rules` 字段分布统计
+- **影响范围**：`site-rules.ts` schema
+- **对比测试标注**：不适用
+
+### D-010 段落公共祖先（译文落点）与原版仍有差异
+
+- **原行为**：原版段落的公共祖先 = **包含该段全部文本节点的最深元素**
+  （`entry.js` 的 `commonAncestorContainer`）。单元格里的文字落在 `<td>` 内，
+  而 `<caption>` / `<span>` 里的文字落在最深的行内元素内。
+- **问题**：本项目原先取「最近的块级祖先」，导致表格单元格里
+  `<span><span>` 包着的文字落到了更深的元素上，与原版的落点路径不同，
+  对比测试的「落点差异」与逐元素对齐都因此失真。
+- **改进点**：公共祖先改为文本节点的父元素（单节点段落即其父元素），
+  与原版一致；**行内 / 块级的渲染形态**改为按原文长度判定（原版 `YC()`），
+  不再按标签猜测 —— 原版里这是两个不同的判定：
+  标签决定「哪些文本聚成一段」，长度决定「译文渲染成行内还是块级」。
+- **证据指针**：`recovery-v1.34.4-unpack/wakaru-unpack/content_main-entry-auto/chunk_kce.js:117-125`
+  （长度判定）、`docs/delivery/DESIGN.md §12.3`、`§12.4`
+- **影响范围**：`src/content/scanner.ts`、`src/content/renderer.ts`
+- **对比测试标注**：P2 实采（Edge，双语×Bing）—— 译文段落数 178 vs 原版 180；
+  落点路径仍有约 40% 的段落不同，**登记为未对齐项**（§2.2）
+- **2026-11-03 复核（采集器隔离对侧扩展 + F-011 修复后重采）**：
+  Chrome 16 组里 **落点差异 = 0.0%**（P4-C3/C4 残留 0.1%～0.2%，
+  且已查明是**对比器源文本错位**造成的假差异，见 F-012；
+  修复后 P4-C3 落点 2 → **0**、P4-C4 漏译 1 → **0**）。
+  ⇒ 该项**基本闭合**，仅剩对比器层的尾部对齐问题（已修，见 §2.3 的工具修正）。
+
+### D-011 站点规则此前未接入运行链路
+
+- **原行为**：原版的 798 条站点规则参与 `generalRule` 的合并
+  （阈值、排除项、强制行内/块级、注入 CSS 等）。
+- **问题**：本项目此前只实现了站点规则的 **schema 与合并语义**，
+  规则**数据没有生成、合并也没有调用**，规则整体不生效。
+- **改进点**：构建脚本生成 `dist/site-rules.json`（801 条），
+  background 在 `config:get` 时按当前页面 URL 合并命中的规则
+  （`src/background/site-rules.ts`），内容脚本拿到的 `generalRule`
+  已含当前页的规则覆盖。
+- **证据指针**：`recovery-v1.34.4-unpack/original-default-config.json` → `rules`；
+  `docs/delivery/DESIGN.md §5.2`、`§5.3`
+- **影响范围**：`scripts/build.mjs`、`src/background/site-rules.ts`、`src/background/index.ts`
+- **对比测试标注**：不适用（对齐项）
+
+### D-012 富文本的 **HTML 形态**（2026-10-30 按原版算法重做，含 Bing）
+
+- **原行为**：原版的富文本有两条通路 —— **文本形态**（命中「保留原文」的元素
+  变成 token 随文本发走，译后原地还原）与 **HTML 形态**
+  （整段 HTML 发给引擎，标签用 `id=N` 占位，靠 `richIdName` / `richTag` 还原）。
+  走哪条由 `wc()`（mK_2.js:18904）按**服务**与**模式**决定：
+  默认配置下 Google / Bing 走 HTML 形态；AI / DeepL 仅在「仅译文」模式走。
+- **问题（2026-10-29 的实现）**：第一版只按「克隆容器 → 删掉不属于本段的文本节点」
+  拼 HTML，与原版的「按块拼 HTML」不同 —— 标签编号、属性剥离规则、
+  token 的前后空格都对不上（例：我们发 `<span id="0">1</span><span>References</span>`，
+  原版发纯文本 `References`；我们发 `<span id="0">` 而原版发 `<span>`）。
+- **改进点（2026-10-30）**：按原版算法重做 `buildRichHtml()`：
+  1. **按「块」拼 HTML**（原版 `Ore()`，mK_2.js:18583）：
+     块 = 段落的公共祖先下的直接子节点；块的**全部文本**与本段落在该块里的
+     文本一致 → 用块的 HTML，否则 → 用纯文本；
+  2. **「保留原文」的元素 → token**（原版 `Bre()`，mK_2.js:18649），
+     token **带前后空格**（按前后文计算，原版 entry.js:17937-17950）；
+  3. **标签编号与属性**（原版 `Fre()`/`Ure()`，mK_2.js:18663/18683）：
+     所有标签按出现顺序编号；属性先被净化（原版 DOMPurify），
+     净化后**还有属性**的才补 `id=N`；没有属性的标签原样保留；
+  4. **实体转义**（`&&` → `%26%26`、`<` → `%3C`、`>` → `%3E`）；
+  5. 译后按 `richTag` / `richIdName` 还原（原版 `zre()` / `Hre()`）——
+     Bing 的 `<c0>` 形态、DeepL 的 `data-dl-uid` 形态都实现了。
+- **证据指针**：`recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js`
+  （`t1()` 17891、`Rce()` 18046）、`recovery-v1.34.4-unpack/wakaru-unpack/content_main/mK_2.js`
+  （`Ore()` 18583、`Bre()` 18649、`Fre()` 18663、`Ure()` 18683、
+  `zre()` 18790、`Hre()` 18809、`Vre()` 18823、`wc()` 18904、
+  `Xd()` 10766、`Rb()` 10782）
+- **影响范围**：`src/content/rich-text.ts`、`src/content/html-sanitize.ts`、
+  `src/content/scanner.ts`、`src/background/services/registry.ts`
+- **对比测试标注**：**对齐项**（HTML 形态的请求体与原版逐字符一致）。
+  以 P2 维基的抓包黄金样本（`tests/comparison/results/network/original-google.json`，
+  47 条 HTML 形态的请求体）回归：**47 条逐字符相同**（真浏览器实测）；
+  余下 2 条的差异原因见下。
+- **剩余差异（已定位，均非本项算法问题）**：
+  - ~~**段落门槛按「纯文本」判**~~ —— **2026-10-30 已修**：
+    门槛判定从扫描器挪到内容脚本，判的是原版 `t1()` 拼出来的、
+    **含 `{0}` token** 的文本（原版 `$d()` mK_2.js:10919 → `F0(text.trim())`）。
+    抓包黄金样本 47 条**全部逐字符相同**。
+  - **隐藏元素**：原版会译「外观」弹层（`display:none` 的菜单里也照译），
+    我们按 `CN()`（entry.js:16712）跳过隐藏元素。
+  - **页面标题**：原版把 `document.title` 单独发一次翻译
+    （`generalRule.isTranslateTitle`，entry.js:16359），
+    我们没实现 → 少一条纯文本段落（抓包里是 `Wikipedia - Wikipedia`）。
+- **净化差异**：我们只实现 DOMPurify 的**属性白名单**
+  （`src/content/html-sanitize.ts`），**不实现标签白名单** ——
+  原版会删掉不允许的标签（如 `<script>`），我们保留。
+
+### D-014 站点规则的「消费清单」漏了几个我们已实现的字段
+
+- **原行为**：原版的站点规则里，`stayOriginalSelectors` / `stayOriginalTags` /
+  `noTranslateRegexp` / `visibleObserverScreens` / `targetWrapperTag` /
+  `translationClasses` 等字段都会覆盖 `generalRule` 的对应键。
+- **问题**：本项目的合并计算有一张**消费清单**（`CONSUMED_RULE_FIELDS`），
+  清单外的字段**不参与合并**。清单当初按「我们实现了哪些」列，
+  漏了上表里那几个 —— 例如维基规则
+  `stayOriginalSelectors: [".chemf", ".mwe-math-element", "[role=math]", ".nowrap"]`
+  被丢弃，`.nowrap` 的「保留原文」因此不生效，
+  富文本的 token 形态与原版不一致（`{0}` vs `<span id=2>…</span>`）。
+- **改进点（2026-10-30）**：把 `stayOriginalTags` / `stayOriginalSelectors`
+  补进消费清单（两者都被扫描器消费，且原版的规则确实会改它们）。
+  其余字段（`noTranslateRegexp` / `visibleObserverScreens` /
+  `targetWrapperTag` / `translationClasses` / `atomicBlockSelectors` …）
+  仍**未消费**，登记为待办。
+- **证据指针**：`recovery-v1.34.4-unpack/original-default-config.json` → `rules`
+  （字段分布统计：`stayOriginalSelectors` 9 条裸键 + 17 条 `.add`，
+  `stayOriginalTags` 1 条裸键 + `.add` / `.remove` 各 1 条）；
+  `src/shared/schema/site-rules.ts` → `CONSUMED_RULE_FIELDS`
+- **影响范围**：`src/shared/schema/site-rules.ts`
+- **对比测试标注**：**对齐项**（D-012 的黄金样本因此能逐字符复现）
+
+### D-013 仅译文模式的 DOM 结构与原版一致（原为未对齐项）
+
+- **原行为**：仅译文模式下原版**不插入译文元素**，
+  而是把译文**写回原文的文本节点**（`ode()` / `Cqe()` / `Tqe()`），
+  再删掉自己的 wrapper；配对失败才退回「插入译文 + 移除原文」。
+- **问题**：我们此前是「插入译文元素 + 原文照旧显示」，
+  页面上会**同时出现原文和译文**（仅译文模式名不副实）。
+- **改进点**：按原版实现 in-place mapping（`src/content/in-place.ts`），
+  并实现模式切换时的还原（`Z3()` 语义）。
+- **证据指针**：`recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js`
+  （`ode()` 19768、`Cqe()` 19673、`zN()` 19641、`ide()` 19589、
+  `Tqe()` 19551、`tde()` 19543、`Z3()` 19890、`wqe()` 19859）
+- **影响范围**：`src/content/in-place.ts`、`src/content/index.ts`
+- **对比测试标注**：仅译文模式（C3 / C4）的「可见文本」指标应显著改善。
+
+---
+
+## 2.1 已知外部差异（原版配置 vs 厂商现状）
+
+> 这一类差异**不是我们的实现选择**，而是原版配置与厂商当前状态之间的客观落差。
+> 记录在此以免被误判为「复刻缺陷」，并规定 UI 的呈现方式。
+
+### E-002 原版运行时的站点规则来自服务端，与内置规则不同
+
+- **现象**：P2 实采（Edge，双语×Bing）里，原版翻译了页头的
+  "Search" / "Donate" / "Page" / "Contents" 等 63 个元素，我们没有；
+  反过来我们对 `.mw-editsection` 内的 "last edit" 文本的处理也与原版不同。
+- **原因**：**内置规则**（`recovery-v1.34.4-unpack/original-default-config.json` → `rules`）
+  里维基规则含 `excludeSelectors: [".vector-header", …]`，而实采页面的
+  `<header class="vector-header">` 确实存在 —— 按内置规则**我们**该跳过页头。
+  原版却翻译了它：它运行时用的是**服务端下发的规则**，与内置版本不一致
+  （其 local storage 里没有 rules，规则不落盘）。
+- **性质**：**规则数据错位**，不是逻辑缺陷 —— 本项目按内置规则执行，
+  与「本项目使用的规则数据来源」一致。
+- **影响**：对比测试在页头页脚密集的页面上会系统性出现「漏译/多译」，
+  需要按「正文区域」而不是整页来看这两个指标。
+- **处理**：已在本节登记；若要消除该错位，需取原版服务端下发的规则版本
+  （当前离线环境不可得）。
+- **范围界定（2026-11-01 实拉服务端配置补正）**：
+  服务端 `default_config.json` 与内置配置的差异**只在站点规则**
+  （803 条 vs 内置 801 条，285 条有差异）；
+  **服务定义部分逐字段相同** —— google / bing / deepl / openai / claude / gemini
+  六个服务的全字段一致（只有 `qwen-pro` 一项不同，本项目不实现）。
+  ⇒ E-002 **不涉及**服务请求形态（HTML/文本、占位符形态）；
+  早前据此得出的 D-020（Bing 双语走文本形态）已撤回。
+- **2026-11-04 实采复核（重要）**：直接抓原版**运行时**的服务端配置
+  （`chrome.storage.local` 的 `buildinConfig`，已存
+  `recovery-v1.34.4-unpack/original-server-config-2026-11-04.json`），
+  与内置配置**逐字段深比较**（键序无关）：
+  - 站点规则 **805 条 vs 内置 801 条**：新增 4 条
+    （`spacebattles-library` / `englio` / `iqiyi-mainland-vod` / `luogu`），
+    **真正内容不同的只有 10 条**
+    （`windhawk` / `twitter` / `common-vtt` / `github` / `toonily` /
+    `poipiku` / `unity-learn` / `hbomax` / `zdf.de` / `atcoder`），
+    **维基 / MDN / python 文档的规则完全一致**；
+  - `generalRule` 167 个字段里**只有 1 个**真的不同（`advanceMergeConfig`，
+    多两条与本项目无关的开关）。
+  ⇒ **E-002 不是「多译」的主因**（原先的判断已修正，见 D-019）：
+  规则数据几乎一样 ⇒ 差异只能在**正文范围 / 容器**那一层。
+
+### E-001 原版默认模型清单含厂商已弃用模型
+
+- **原版状态**：`translationServices.zhipu.models` 含 `GLM-5`；
+  `translationServices.kimi.models` 含 `kimi-k2.6`。
+- **厂商现状**（2026-10-25 官方文档核实）：
+  OpenCode Zen 官方弃用列表明确 `GLM 5`（2026-05-14 弃用）、
+  `Kimi K2.5`（2026-08-05）、`MiniMax M2.5`（2026-08-05）等；
+  Kimi 官方当前推荐已推进到 `kimi-k3.1-pro` 系列。
+- **处理**：
+  - **原版服务（GLM / Kimi）取原版清单**（复刻口径，零改进）；
+  - UI 对已弃用模型**标灰 + 提示**，但不阻止用户选择；
+  - **第三方目录（§7 内置提供商）取厂商现行清单**（非原版复刻对象，不受零改进约束）。
+- **证据指针**：OpenCode Zen 官方文档的 “Deprecated models” 表；
+  `platform.kimi.com/docs/guide/start/quick-start`
+- **影响范围**：options 页模型目录、DESIGN §7
+
+### E-004 原版 `translationServices.kimi` 未硬编码 `apiUrl`
+
+- **原版状态**：`kimi` 服务定义里**没有 `apiUrl` 字段**，走服务内置默认。
+- **厂商现状**：官方 base URL 为 `https://api.moonshot.cn/v1`（国内）/
+  `https://api.moonshot.ai/v1`（国际）；官方文档站已从 `platform.moonshot.cn`
+  **301 迁移**至 `platform.kimi.com`。
+- **处理**：本项目 §7 显式写出 base URL（官方一手来源），不依赖「内置默认」。
+- **证据指针**：`recovery-v1.34.4-unpack/original-default-config.json` → `translationServices.kimi`（无 `apiUrl`）；
+  `platform.kimi.com/docs/guide/start/quick-start`
+- **影响范围**：DESIGN §7
+
+### E-003 OpenCode Zen 与 MiniMax 在原版中无对应服务
+
+- **原版状态**：原版 103 个服务中**没有** OpenCode Zen 与 MiniMax。
+- **厂商现状**：两者均有独立的 OpenAI 兼容 API。
+- **处理**：作为 §4.3 要求的「第三方模型提供商」目录项引入，
+  base URL 与模型清单取官方文档（一手来源），**不视为复刻差异**。
+- **证据指针**：`recovery-v1.34.4-unpack/original-services-index.json`（103 条，无对应项）；
+  `opencode.ai/docs/en/zen`、`platform.minimax.io/docs/guides/text-generation`
+- **影响范围**：DESIGN §7
+
+---
+
+## 2.2 未对齐项（对比测试已暴露，待修）
+
+> 这一节登记**对比测试已经发现、但尚未修复**的复刻缺陷。
+> 它们不是「有意差异」，不得据此判定达标。
+
+| 编号 | 现象 | 证据 | 状态 |
+|---|---|---|---|
+| U-001 | 段落落点路径：约 40% 的段落译文容器与原版不同 | P2 实采（Edge，双语×Bing） | ✅ **已修**：段落范围改为「最近的块级祖先」、落点改为「包含该段全部文本节点的最深元素」（原版 `commonAncestorContainer`），并把纯空白文本节点计入段落。修后落点差异 **1/116（0.9%）** |
+| U-002 | 段落数量：131 vs 180 | 同上 | 🟡 部分解释：差值集中在**页头页脚**（原版译了 63 个页头元素，我们没译）—— 见 E-002 的规则数据错位 |
+| U-003 | 措辞差异 37%（超过 10% 阈值） | 同上 | ✅ **已修（2026-10-29）**：根因是**批次组成**与原版不同（我们固定 8 段一批、原版按 1800 字符/50 段切，且按逐段源语言分组）。按抓包证据重做后，措辞差异 **68.1% → 30.7%**；其中原版发纯文本的段落一致率 **90%**（差异 9%），剩余差距集中在「原版发 HTML 富文本」（D-012，**2026-10-30 已按原版算法重做**：抓包黄金样本 47 条里 **47 条逐字符相同**） |
+| U-004 | 页面标题没译：原版把 `document.title` 单独发一次翻译（`generalRule.isTranslateTitle`），我们没实现 → 少一条纯文本段落（抓包里是 `Wikipedia - Wikipedia`） | 抓包 `tests/comparison/results/network/original-google.json`（请求体里有一条 `Wikipedia - Wikipedia`）；原版 entry.js:16359 | ✅ **已修（2026-10-30）**：内容脚本新增 `translateTitle()`（原版 `SN()` entry.js:16327）—— 单独发一次请求，标题写成「译文 --- 原文」（原版 `EGe()`，分隔符 `" --- "`） |
+| U-005 | 措辞差异：同一句在不同批次里引擎选词不同（`对应` vs `需要`、`Ag`→`在` vs `农业`；中英标点的空格） | 2026-11-02 Chrome 侧同轮（采集器修正后）：仅译文模式措辞 **11.4%～52.7%**、双语模式 **38.0%～76.2%** | 🟡 **已改，待复测**：根因是**轮次组成**。原版的分轮口径 = 「视口外段落不入队 + 攒够 **250 ms 且 ≥6 段**才发、等不到 **1500 ms** 强制发」（常量 `entry.js:21220-21225`，判据 `XWe` `entry.js:22978-23019`）；我们此前是「一次扫描 + **固定 120 ms** 合并」，首批常只含一两段 → 同句落入不同批次。已按原版口径改写（`src/content/index.ts` 的 `scheduleFlush`）。请求体已逐条对齐（见 D-012）。<br>**2026-11-02 复测（采集器可用了之后）**：P1-C4 措辞 **52.7% → 11.3%**、P1-C3 漏/多/落点/回声**全 0**、措辞 15.6% ⇒ 分轮口径对齐**确实有效**；剩余差异来自「滚动时序 → 两侧入队的段落集合不同」（见下） |
+| U-007 | 原版**不译**表格里「只有链接」的单元格，我们照译 | 2026-11-03 P2-C2 实采：我们的 7 段多译里 6 段是 URL / `PHP`（原版侧没有） | ✅ **2026-11-07 已修（§4 M-008）**：双侧离线抓包定案 —— 同一表格里原版**发** `PHP`/`Language`/`JavaScript`、**不发** `https://example.com/docs/a`/`…/b` ⇒ 旧记录把 `PHP` 也算进「原版不译」是**错的**，真正的差异只有裸 URL。原版机制在 bundle 里仍未定位，但行为已确证，按实证加了保守段落过滤 |
+| U-006 | 仅译文模式：**原文与译文并存**（原版 in-place 时页面上只有译文） | 2026-11-01 同轮矩阵（**Edge 侧，数据已判定不可信**）：P2-C4 的 178 个差异块里 159 个属此类；P1-C4 的 121 个里 97 个 | 🔄 **原证据失效，重估中**：2026-11-01 **Chrome 侧**同轮复核 —— P1-C3 的可见块差异只有 **4/186（2.2%，达标）**，且**没有一块是「原文+译文并存」**；P4-C3 的 159 个差异块里，113 个是**纯中文措辞差异**（引擎选词）、74 个是「同一块里我们多一份译文」、8 个是我们漏译。⇒ 「并存」不是 Chrome 侧的主因，**主因是段落切分粒度 + 引擎措辞**（见 D-022） |
+
+---
+
+### D-017 短代码被变量化（原版 `smallCodeLength`）
+
+- **原行为**：原版 `t1()`（entry.js:18000）：`isRichTranslate` 且元素是 `CODE`
+  且 `textContent.length < smallCodeLength`（默认 **30**）→ **不做 `Bre` 替换**，
+  代码在 HTML 形态里**保持内联**（不变成 token）。
+- **问题**：我们把短的 `<code>` 也变量化 → 请求体与原版不同。
+  抓包实证（github README）：原版发 `Install <code>Node.js</code>, then run:`，
+  我们发 `Install {0}, then run:`。
+- **改进点**：`buildRichHtml()` 增加 `smallCodeLength` 参数（默认 30，
+  取 `generalRule.smallCodeLength`），短代码保持内联。
+  修后 github 的请求体与原版 **78/82 逐字符相同**（此前 72/82）。
+- **影响范围**：`src/content/rich-text.ts`、`src/content/index.ts`
+- **对比测试标注**：**对齐项**（P3 双语×Google 措辞 16.7% → **8.3%**）
+- ✅ **2026-11-07 第十八轮补充（M-007）**：上面的修复**不完整** —— 当时只在
+  `buildRichHtml()` 的替换循环里 `continue`，但 `variables.push()` 与
+  `buildTextEntries()` 的 `variableCount` 已经把这个短 CODE 算成变量了
+  ⇒ 同一段里后续变量的编号整体 +1。双侧离线抓包实证：
+  原版 `… <c0>buildRichHtml</c0> … <b0></b0> …`，
+  我方 `… <c0>buildRichHtml</c0> … <b1></b1> …`。
+  现在改在 `buildFlatNodes(parts, smallCodeLength)` 里把短 CODE 直接标为
+  `variable: false`（仅 HTML 形态），编号不再被占用；修复后重抓
+  **25/25 段逐字符一致**。详见 §4 M-007。
+
+### D-016 同语言段落没跳过（原版 `Yr()`）
+
+- **原行为**：原版在 `s2()`（entry.js:24036）里用 `Yr()`（mK_2.js:9815）
+  判定「源语言 == 目标语言」→ **直接跳过该段，不产生译文元素**。
+  `Yr()` 先把语言码归一（`We()` jV.js:326：`zh`/`zh-Hans*` → `zh-CN`，
+  `zh-Hant*`/`zh-TW*`/`yue*` → `zh-TW`，……），再比较；
+  `rule.ignoreZhCNandZhTW` 为真时 zh-* 之间也算相同。
+- **问题**：我们此前**照译**同语言段落 —— 中文页面
+  （`developer.chrome.google.cn` 的中文镜像）整页都是中文，
+  原版只译那 18 段非中文内容，我们译了 52 段 → **多译 71%**。
+- **改进点**：新增 `src/shared/lang.ts` 的 `normalizeLangCode()`（原版 `We()`）
+  与 `isSameTargetLang()`（原版 `Yr()`），内容脚本在分批前过滤掉同语言段落；
+  站点规则的 `ignoreZhCNandZhTW` 也纳入消费清单。
+  另外把「汉字判定」从「有一个汉字就算中文」改成**按占比（≥30%）**——
+  否则英文段落里夹一个中文词就会被整段跳过。
+- **证据指针**：`recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:24036`、
+  `mK_2.js:9815`（`Yr`）、`jV.js:326`（`We`）
+- **影响范围**：`src/shared/lang.ts`、`src/content/index.ts`、
+  `src/content/source-language.ts`、`src/shared/schema/site-rules.ts`
+- **对比测试标注**：P4（中文镜像）多译 **71% → 42%**；P4-C3 措辞 14.1% → 6.6%
+
+### D-015 站点规则的版本门槛 / `wc()` 判定 / 分隔符三处偏差（2026-10-30）
+
+- **原行为**（原版 `wc()` mK_2.js:18904 + 规则合并）：
+  1. 站点规则的 `*_v.[x.y.z]` 门槛按**原版当时的版本**判定
+     （原版 v1.34.4 → `13404`）；
+  2. `wc()` 的 `a` 来自**站点规则**的 `generalRule.enableRichTranslate`，
+     判定用**真值**（不是 `=== true`）；
+  3. 占位符分隔符**始终**取服务的 `placeholderDelimiters`
+     （原版 `gc()` mK_2.js:10823），与「是否走 HTML 形态」无关。
+- **问题**：
+  1. 我们的版本门槛用的是**本项目的包版本** `0.0.1` → 门槛永远不达标 →
+     **所有版本化规则字段全部没生效**（17 条规则的
+     `enableRichTranslate.add_v.[1.12.1]`、
+     `excludeSelectors.remove_v.[1.24.5]` 等）；
+  2. `wc()` 的 `a` 根本没参与判定，且用 `=== true` 判真假 ——
+     github 规则把 `enableRichTranslate` 合并成 `[true]`
+     （`false` + `.add_v`）→ 判成 false → **我方在 github 上走文本形态，
+     原版走 HTML 形态**（抓包实测：原版发
+     `<strong>everything-is-a-plugin</strong>`，我方发纯文本）；
+  3. `enableRichTranslate` 为假时把分隔符清空了 → 文本形态下
+     「保留原文」的元素没变成 token。
+- **改进点**：三处都按原版改（`BASELINE_VERSION = '1.34.4'`、
+  `wc()` 逐分支实现、分隔符始终取服务配置）。
+- **影响范围**：`src/shared/schema/site-rules.ts`、
+  `src/background/services/registry.ts`、`src/background/index.ts`、
+  `src/content/index.ts`
+- **对比测试标注**：**对齐项**（修后 github 上双方都走 HTML 形态）
+
+## 2.3 复刻缺陷修正（2026-10-29 · 批次组成与增量翻译）
+
+> 这一节登记**我方实现与原版可观察行为的偏差**及其修正。
+> 与 §3（原插件 BUG 修复）区别：这里修的是**我们**的实现。
+
+### F-001 批次组成与原版不一致（措辞差异的直接成因）
+
+- **原行为**（抓包实测，`tools/capture-original-network.mjs`，
+  样本 `tests/comparison/results/network/original-google.json`）：
+  1. 段落按**逐段检测出的源语言**分组（`${from}->${to}`，证据 `mK_2.js:9666`），
+     同组才进同一个请求；
+  2. 组内保持 **DOM 顺序**；
+  3. 组内按 **1800 字符 / ≤50 段**贪心切分（证据 `mK_2.js:9660` 的 `Y$`）；
+  4. 初始只译**可见**段落（`generalRule.visibleObserverScreens` = `[0,0,2,0]`，
+     视口下方 2 屏），随滚动增量补齐。
+- **问题**：本项目此前是「整页一次性、固定 8 段一批、按视口重排」。
+  三个偏差叠加，导致**双方发给引擎的段落集合完全不同** ——
+  同一引擎在两种上下文里措辞不同，对比指标「措辞差异」失真。
+- **改进点**：按上述四点重做：
+  - 新增 `src/shared/batching.ts`（切分 + 分组，纯函数）；
+  - 内容脚本逐段判定源语言（`detectParagraphLanguages()`）→ 按源语言分组
+    → 组内按服务的限额切批（限额由 `config:get` 下发）→ 逐批发送；
+  - 改为 IntersectionObserver 增量翻译（rootMargin `0px 0px 200% 0px`），
+    删除 `src/content/viewport.ts`（按视口重排）；
+  - background 侧按同一限额再切一次（幂等兜底）。
+- **证据指针**：`recovery-v1.34.4-unpack/wakaru-unpack/content_main/mK_2.js:9660`（`Y$`）、
+  `mK_2.js:9666-9675`（分组）、`entry.js:24102`/`24124`（逐段检测）、
+  `recovery-v1.34.4-unpack/original-default-config.json` → `generalRule.visibleObserverScreens`
+- **影响范围**：`src/shared/batching.ts`、`src/content/index.ts`、
+  `src/content/source-language.ts`、`src/background/index.ts`、
+  `src/background/services/base.ts`、`src/background/services/registry.ts`
+- **对比测试标注**：不适用（对齐项）。效果见 §2.2 的 U-003 行。
+- **回归保护**：`tests/shared/batching.test.ts`（切分/分组口径）、
+  `tests/background/services/base.test.ts`（服务侧切分）、
+  `tests/content/source-language.test.ts`（脚本判定）
+
+> **剩余残差的根因（2026-10-29 实测）**：抓包补记**响应体**后发现，
+> 同一个引擎端点对同一段文本，**输出会随批次上下文变化**
+> （原版一轮 26 段里 "IPA transcription" 的响应是 `IPA转录`，
+> 而原版页面呈现的是 `IPA 转录`）。
+> ⇒ 剩下的措辞差异来自**轮次组成**：原版按增量 DOM 扫描分轮
+> （轮次小、随加载时序变化），本项目按一次扫描 + 120 ms 合并分轮。
+> 这属于时序相关，精确复刻要复刻原版的增量扫描节奏；
+> 证据：`tests/comparison/results/network/original-google.json`（含响应体）、
+> `tools/probe-original-dom.mjs`（DOM 样本）。
+
+> **已知偏差（逐段语言判定）**：原版自带 `google-model` 候选
+> （`Tt()`，mK_2.js:8045）；本机浏览器内置 `LanguageDetector`
+> **没有模型**（Edge 155 实测 `NotSupportedError: Model not available`），
+> 因此退化为脚本判定（`guessLanguage()`）：
+> 非拉丁文字按字符集判，拉丁文字用页面声明的语言。
+> 拉丁字母的其它语言（法语 / 德语 …）会判成页面语言或 `en`，
+> 原版能判准 —— 只影响**分组**，实测对措辞指标影响 < 1%。
+
+### F-003 段落扫描的四条口径此前都实现错了
+
+- **原行为**（证据：`entry.js:19090`、`entry.js:16712`、`entry.js:16687`、
+  `mK_2.js:11568` 的 `F0`、`entry.js:17386`）：
+  1. 段落门槛是 `F0`：**ASCII 文本只看长度**，非 ASCII 才用 `minWordCount`；
+  2. **整页翻译时清空白名单与 `excludeSelectors`**（页头页脚照译）；
+  3. 隐藏元素（`display:none` / `opacity:0`）与「又扁又窄」（宽或高 < 4px）
+     的元素不译；
+  4. 空白文本节点只有「全是 `&nbsp;`」与 pre 语境两种进段落。
+- **问题**：本项目此前是「长度 + 词数」双门槛、任何范围都套用规则的白名单与
+  排除项、不看可见性、普通空白也进段落。
+  后果：维基页的页头（Search / Donate / Contents…）被误杀 → 漏译；
+  `<li><a>Donate</a></li>` 的落点从 `<a>` 掉到 `<li>` → 落点差异；
+  1×1 的 `.mw-jump-link` 成了容器为 `<body>` 的怪段落 → 多译 + 整页文本被算进
+  它的源文本。
+- **改进点**：按上述四条改写 `src/content/scanner.ts` 与
+  `src/content/index.ts`，并新增 `translationArea` 设置（默认 `body`）。
+- **效果**（P2 维基 · 双语×Google · 双方重采）：
+
+  | 指标 | 修前 | 修后 | 阈值 |
+  |---|---|---|---|
+  | 漏译 | 38.9% | **8.1%** | ≤ 2% |
+  | 多译 | 32.2% | **1.1%** | ≤ 2% ✅ |
+  | 落点差异 | 4.0% | **0.6%** | ≤ 2% ✅ |
+  | 回声 | 0% | 0% | 记录 |
+  | 措辞差异 | 67.7% | **19.9%** | ≤ 10% |
+
+- **影响范围**：`src/content/scanner.ts`、`src/content/index.ts`、
+  `src/shared/schema/user-settings.ts`
+- **回归保护**：`tests/content/scanner.test.ts`、`tests/comparison/fixtures.test.ts`
+
+### F-004 「翻译主框架」命令此前未按正文范围收敛（✅ **已修：第一步**）
+
+- **原行为**：原版的 `toggleTranslateTheMainPage` 把 `translationArea` 设为
+  `main` —— 此时**保留**白名单与 `excludeSelectors`，
+  并按 `generalRule.bodyRule.articleSelector`（维基是 `#bodyContent`）
+  只译正文（证据：`entry.js:111119` 的 `translateTheMainPage()`、
+  `entry.js:18921` 的 `bodyIsRoot`；`Vce()` `entry.js:18849`、
+  `jce()` `entry.js:18863-18941` 算 `bodyNode`）。
+- **问题**：本项目的该命令与「翻译整页」行为相同 ——
+  `findTranslationRoot()` 与 `bodyRule.add` 的合并逻辑都写好了，
+  却**从未接进运行链路**：`translatePage()` 与动态重扫都固定扫 `document.body`。
+  另外 `translationArea` 的**默认值定成了 `body`**（原版默认是 `main`，
+  见 D-019）→ 规则里的排除项（如维基的 `.mw-editsection`）整页失效。
+- **改进点（2026-11-05 · 第十二轮 · D-019 第一步）**：
+  1. `src/content/scanner.ts` 新增 `findRuleBodyNode()`：
+     **只走站点规则**（`articleSelector` 优先、回退 `bodySelector`），
+     `enable:false` / 无规则 / 非法选择器 / 未匹配 → 返回 `null`（调用方回退整页）；
+  2. `src/content/index.ts` 新增 `resolveScanRoot()`：
+     `translatePage()` 与 `rescanDynamicContent()` **共用同一个扫描根** ——
+     后者不共用会把正文容器外新出现的内容（页头 / 页脚 / 广告位）补翻进来；
+  3. `"main"` 口径收敛到规则容器；`"body"` 口径**保持整页**（依据见 D-019
+     的实采结论：整页口径下原版也译 `[edit]` 与页头 UI，收敛会造成漏译）；
+  4. **不启用** `findTranslationRoot()` 的启发式（MDN 实测少译 40 段），
+     该函数保留待第二步替换。
+- **仍未做（D-019 第二步）**：没有站点规则时（python 文档 / MDN）的
+  正文识别算法（原版 `uqe()` / Readability 那一层），需照原版证据重做；
+  以及整页口径「多译」的两个待验候选（隐藏元素 `xce()` 缓存、
+  「保留原文」且块级整块跳过）—— 均需原版实采，本机无该环境。
+- **影响范围**：`src/content/scanner.ts`、`src/content/index.ts`、
+  `src/background/index.ts` 的命令分支、
+  `src/shared/schema/user-settings.ts`（`translationArea`）
+- **回归保护**：`tests/content/scanner.test.ts`（7 条新单测：
+  `articleSelector` 优先 / `bodySelector` 回退 / 非法选择器 / `body` 口径不收敛 /
+  `enable:false` / `mergeRule` 端到端 / 收敛后只产出容器内段落）
+- **对比测试标注**：不适用（命令级差异，不在对比矩阵里；对比矩阵走 `body` 口径，
+  本改动**不改变**整页口径的可观察行为）
+
+### F-002 对比采集器：原版侧的引擎设置没有生效
+
+- **现象**：2026-10-27 的采集里，原版侧「双语×Google」与「双语×Bing」
+  的输出**完全相同** —— 两次都用的是原版默认引擎（`default_config.json`
+  顶层 `translationService` = `bing`），因为写进
+  `fullLocalUserConfig.translationService` 的值没被原版 service worker 采纳
+  （原版在启动时把配置读进内存）。
+- **问题**：google 组合的「措辞差异」是在拿**原版 bing** 对**我方 google**，
+  指标完全失真（2026-10-27 的 68% 有相当部分由此而来）。
+- **改进点**：写完配置后 `chrome.runtime.reload()` 重启扩展，
+  再重新取 service worker；扩展实例的识别改为按 manifest 的 `name`
+  （Edge 155 下 puppeteer 的 `installExtension` 会另起一个很快销毁的实例，
+  导致 `No target with given id found`）。
+- **影响范围**：`tests/comparison/collect.ts`
+- **对比测试标注**：不适用（工具修正）
+
+### F-005 命中排除项的「保留原文」元素被整块排除（原版 `M9()` 的第三种情况）
+
+- **原行为**：原版判定「这个元素要不要排除」用 `M9()`（`entry.js:16700`）：
+  ```js
+  if (Sr(e, t.excludeSelectors || [])) {
+    if (Sr(e, t.selectors || [])) return false;      // 命中白名单 → 不排除
+    return !Sr(e, t.stayOriginalSelectors || []);    // 命中「保留原文」→ 不排除
+  }
+  return false;
+  ```
+  即**排除项命中时，「保留原文」的元素仍然不排除** ——
+  原版的 `stayOriginalSelectors` = `stayOriginalTags`（当选择器用）
+  + 站点规则 + `additionalStayOriginalSelectors`（`entry.js:19126`）。
+- **问题**：我们只实现了「白名单优先于排除项」，漏了「保留原文优先于排除项」→
+  同时命中排除项与「保留原文」的元素被**整块丢掉**（连同它的文字）。
+  实测（python 文档站）：`<code class="docutils literal notranslate">`
+  命中 `.notranslate`（在 `generalRule.additionalExcludeSelectors` 里）
+  也命中 `code`（在 `stayOriginalTags` 里）→
+  原版把它变成占位符，抓包实测原版发的是
+  `the operators @0# , @1# , @2# and @3# can be used…`；
+  我们发的是 `the operators , ,  and  can be used…`（代码内容整段丢失）。
+- **影响范围**：`src/content/scanner.ts`（新增 `isStayOriginal()`，
+  文本节点与元素两处排除判定都加这个例外）
+- **影响**：请求体与原版不一致（措辞差异的直接来源），
+  且段落里的文本节点数对不上 → 仅译文模式的 in-place 配对全部失败（F-006）
+
+### F-006 in-place 配对的源节点口径不对（原版 `nde()`）
+
+- **原行为**：原版的 in-place 映射（`ode()`，`entry.js:19768`）用
+  `nde(root, ctx, true)` 收集源文本节点 —— 段落里**所有**有内容的文本节点
+  （**含「保留原文」元素内部的**），按文档顺序；
+  空白节点跳过，尾部噪声节点剔除（`bqe()`：全空白 / 全 `&nbsp;` /
+  连续三个以上的省略号类标点）。
+- **问题**：我们把扫描器收集的**全部**文本节点（含空白）当作源节点 →
+  源节点数比目标多 → `Cqe()` 判「node count mismatch」→ in-place **全部退路**
+  （插入译文元素 + 清空原文）。
+  实测：仅译文模式下我们几乎每个段落都插了译文元素（原版只有个位数）。
+- **改进点**：新增 `collectSourceTextNodes(parts)`
+  （`src/content/in-place.ts`）—— 按 `nde()` 的口径从**段落部件**重建源节点：
+  文本部件取它自己，「保留原文」部件取它**内部的文本节点**；
+  空白节点跳过、尾部噪声剔除。退路清空原文时也用同一批节点。
+- **影响范围**：`src/content/in-place.ts`、`src/content/index.ts`
+- **回归保护**：`tests/content/in-place.test.ts`、
+  `tests/content/scanner.test.ts`（共 4 条新用例）
+
+### D-019 整页翻译范围（`translationArea`）的默认值与原版相反（**未对齐**）
+
+- **原行为**：原版的**默认状态是 `translationArea = "main"`**
+  （证据：`recovery-v1.34.4-unpack/wakaru-unpack/content_main/MG.js:71` → `translationArea: "main"`；
+  `entry.js:111112` 的 `toggleTranslateTheMainPage()` 设为 `"main"`，
+  `entry.js:111214` 的「整页翻译」命令才设为 `"body"`）。
+  `"main"` 下**保留**站点规则的白名单与 `excludeSelectors`
+  （`entry.js:18921` 只在 `"body"` 时清空它们）。
+- **问题**：我们把默认值定成了 `"body"`（`src/shared/schema/user-settings.ts`）
+  → 整页翻译时**白名单与排除项全清** → 页头/页脚/导航/编辑链接都照译。
+- **实测影响**（en.wikipedia，双语×Google）：
+  原版 414 段 vs 我们 455～507 段 —— 多出的段里：
+  - 33 段是每个小节的 `[edit]` 编辑链接（`.mw-editsection`，被维基规则排除）；
+  - 其余是页头 UI（`Search` / `Donate` / `Log in` / `References` / `139 languages` …）。
+- **为什么原版在 en.wikipedia 上不译页头、却在 gpe.wikipedia 上译了页头 UI？**
+  原版运行时用**服务端下发的规则**（E-002）：它的
+  `additionalExcludeSelectors` 在整页口径下**仍然生效**（`entry.js:19090`
+  只清 `excludeSelectors`）→ en.wikipedia（Vector 2022 皮肤，页头是
+  `.vector-header`）被排除，而 gpe.wikipedia（旧皮肤）的页头 UI
+  （`Search` / `Donate` / `Log in`）不在排除项里 → 原版照译。
+  ⇒ 这部分差异**用内置规则无法消除**（E-002）。
+- **本轮已做**（2026-10-31）：
+  - `bodyRule` 加进 `CONSUMED_RULE_FIELDS` —— 站点规则的
+    `bodyRule.add`（维基：`#content` / `#bodyContent`）现在会合并进
+    `generalRule.bodyRule`。
+  - **命令与范围联动**：`toggleTranslateTheWholePage` → `"body"`、
+    `toggleTranslateTheMainPage` → `"main"`（原版 `entry.js:111119` / `111125`）。
+  - ⚠️ **默认值仍是 `"body"`**（与原版的默认状态 `"main"` 不同）：
+    对比采集用快捷键 **Alt+W = `toggleTranslateTheWholePage`**（原版
+    `shortcuts` 配置）→ 原版侧跑的是**整页**口径；两侧口径必须一致才可比。
+    实测两边都按整页口径时：gpe.wikipedia 漏译 **0.5%** ✓；
+    改成 `"main"` 后变成 **5.6%**（内置规则把旧皮肤页头的 UI 也排除了）。
+  - **`"main"` 的正文范围收敛仍未做**（见下）。
+- **仍未做**：`"main"` 口径的**正文范围收敛**（扫描根 = `bodyNode`）。
+  原版按 `entry.js:18849`（`Vce()`）算 `bodyNode`（站点规则的
+  `bodySelector`，否则用它的正文识别算法 `uqe()`）并只遍历它；
+  我们只有近似启发式（`findTranslationRoot()`）——
+  实测在 MDN 上**少译 40 段**（原版 106 段 vs 我们 66 段）→
+  宁可整页扫描（多译 17.8% = 页脚）也不冒漏译的风险。
+  → F-004 仍是这一项的前置。
+- **2026-11-04 新证据（把矛头指回这一项）**：
+  我们多译出来的段（python 文档的页脚与脚注、MDN 的页脚、
+  维基的 Notes/References 参考文献条目）**原版都不译**；
+  而**规则数据几乎相同**（E-002 的复核：服务端 805 条 vs 内置 801 条，
+  真正内容不同的只有 10 条，维基/MDN/python 的规则**完全一致**；
+  `generalRule` 167 个字段只有 1 个不同），
+  且**整页口径下原版会清空 `selectors`/`excludeSelectors`/`excludeSelectorsRegexes`**
+  ⇒ 排除项**不可能**来自规则 ⇒ **差异只能在「扫描范围 / 容器」这一层**
+  ⇒ 也就是说：**原版在整页口径下也不是「整页都扫」**，
+  它仍然用 `bodyNode` / `articleNode` 圈范围（`Vce()` + `jp()` 的容器登记）。
+  ⇒ D-019（「正文范围收敛」）从「暂时搁置」重新变成**头号待办**。
+- **2026-11-04 逐条排除（省得下一轮重走）**：
+  | 候选机制 | 结论 |
+  |---|---|
+  | 规则数据（E-002） | **排除**：服务端配置逐字段深比较，维基/MDN/python 规则完全一致 |
+  | `excludeSelectors` / `excludeSelectorsRegexes` / `selectors` | **排除**：整页口径下原版自己清空（`mK_2.js:611577` 附近） |
+  | `M9()`（`entry.js:522417`）排除判定 | **排除**：上面三个入参在整页口径下都是空 ⇒ `M9` 恒返回 false |
+  | 容器范围 `jp()` / `l()`（`entry.js:676250`） | **排除**：默认 `containerRule` 既无 `selectors` 也无 `pageHeight` ⇒ `l()` **对所有元素返回 false** ⇒ `jp()` 的兜底把 `bodyNode` 与 `document.body` **各自**收成容器 ⇒ 范围仍是整页 |
+  | **隐藏元素**（`xce()`，`entry.js:525623`）：`display:none` / `opacity:0` → `FILTER_REJECT` | **待验**：计算样式**缓存在元素上**（`immersiveTranslateComputedStyle`）⇒ 页面刚加载时的隐藏状态可能被永久记住 ⇒ 探针 `tools/probe-hidden-blocks.mjs` |
+  | **「保留原文」且块级 → 整块跳过**（`entry.js:544234` 附近的 `Sr(j, stayOriginalSelectors) && q`） | **待验**：generalRule 的 31 条 `additionalStayOriginalSelectors` 里有 `.reference-citations`（维基的引用标记可能命中）⇒ 维基「参考文献列表不译」也许就是这条 |
+  | **两侧口径是否一致**（"main" vs "body"） | **已排除**：P4/P2 实测两侧**都**译了 `[edit]` 链接（33 vs 31）、`Donate`/`Search`/`Log in` ⇒ 两侧都是**整页口径**（`excludeSelectors` 被清空）⇒ 比较是公平的 |
+- **2026-11-05 第十二轮 · 第一步落地（`main` 口径的站点规则容器）**：
+  `findRuleBodyNode()` + `resolveScanRoot()` 已把站点规则的
+  `articleSelector` / `bodySelector` 接进扫描链路（详见 F-004）。
+  原版 801 条规则里有 **20 条 `bodyRule.add`**（维基 `#content` / `#bodyContent`、
+  BBC `#main-content` / `article`、Reuters `[data-testid=MainContent]` 等），
+  其余为 `enable:false`；这些字段此前合并进 `generalRule.bodyRule` 后**无人消费**。
+  - **`"body"` 口径刻意不收敛**：上表「两侧口径是否一致」的实采结论是
+    整页口径下原版**也译** `[edit]` 链接与 `Donate` / `Search` / `Log in`；
+    若按 `#content` 收敛，这些页头 UI 会立即变成漏译。
+    ⇒ 本轮**不改变对比矩阵的整页口径行为**（零回归风险），
+    「整页口径多译」仍待原版实采取证（隐藏元素缓存 / 「保留原文」块级跳过 /
+    正文识别算法），不是靠改扫描根能直接消掉的。
+  - **启发式仍不启用**：`findTranslationRoot()` 在 MDN 上实测少译 40 段，
+    没有站点规则时宁可整页扫描。
+- **2026-11-05 全量矩阵后的离线复核（排除两个候选）**：从
+  `tests/comparison/results/chrome/` 逐条导出「多译」块的 `anchorPath` + 源文本：
+  - P4-C1：`SECTION(11)/(12)` 的 Notes / References `<ol><li>` 参考文献条目；
+  - P3-C1：`<HEADER>NAV` 下拉 + `<FOOTER>` 链接；
+  - P1-C1：语言下拉 `<option>`、脚注 `<aside>`、页脚导航；
+  - P2-C2：信息框表格的少量 `<td>`。
+
+  这些块**全部可见**（两侧都译出了文本），不是 `display:none` / `opacity:0`，
+  也不命中 `additionalStayOriginalSelectors` ⇒
+  **「隐藏元素 `xce()` 计算样式缓存」与「『保留原文』且块级跳过」两个候选基本排除**；
+  差异仍指向「原版按 `bodyNode` / `articleNode` 圈正文范围」。
+- **⚠️ 纠正「本机证据边界」的旧结论（2026-11-06 晚）**：上面写的
+  「`recovery-v1.34.4-unpack/` 只有语义笔记、拿不到 `uqe()` 算法原文 ⇒ 无证据不实现」
+  **是错的**。`recovery-v1.34.4-unpack/` 确实没有 `wakaru-unpack/`，但本机
+  `~/translator-agent-original-plugin/` 就是从商店 CRX 解包的**完整原版
+  v1.34.4 扩展**，其中 `content_main.js`（4.0MB / 19549 行）是**全量内容脚本
+  bundle** —— 函数名被压缩，但逻辑完整，可用关键字符串定位。
+  ⇒ D-019 第二步**不是「无证据」，而是「证据一直在本机、之前没去找」**。
+  下面是从该 bundle 逆向出的完整机制链（字符偏移为 `content_main.js` 内位置）：
+
+  | 位置 | 函数 | 结论 |
+  |---|---|---|
+  | @2269390 | `Si()` | 构造 filterRule。`translationArea==="body"` 时清空 `selectors` / `excludeSelectors` / `excludeSelectorsRegexes`，但 **保留** `excludeTags`（转小写选择器）与 `additionalExcludeSelectors`；`excludeSelectors` 最终 = excludeTags + 清空后的 `o` + additionalExcludeSelectors |
+  | @4229846 | `yH()` = `translateTheWholePage` | `Kt(Un(),{translationArea:"body"})` ⇒ **采集确实是整页口径**，与我们的 `body` 默认一致 |
+  | @2266036 | `Vce()` | 站点规则给了 `bodySelector`/`articleSelector` 就直接用；否则 `new Fx(clone,{keepClasses:true}).parse()`（Readability）→ `uqe()` 回查 DOM → `dqe()` 校验。`bodyIsRoot` = `translationArea==="body" ? false : !!bodyRule.bodyIsRoot` ⇒ **整页口径不拿 bodyNode 当容器根** |
+  | @2267850 | `uqe()` | 解析 Readability 输出的 `#readability-page-1 > *`，按 id/classes 生成候选选择器回查 `document.body`，取**文本最长**的匹配元素，`GC()` 求公共祖先 |
+  | @2268765 | `dqe()` | `matchNodeRule` 命中 + `innerText.length >= minTextLength` 才算合格 articleNode |
+  | @2338505 | 段落队列 flush | `ctx.bodyNode?.contains(commonAncestorContainer)` → `inArticleContext`；**两拨都调 `o2()` 翻译**，只影响 AI 术语上下文 ⇒ **不是「多译」根因**（旧猜测作废） |
+  | @2243049 | `F()` | 完整遍历过滤器：`Kd()` 缓存计算样式 → `xce()` 排除 → `al()` 块级 → `Sr(stayOriginal) && block` 跳过 → `hce()` 又扁又窄 |
+  | @2234970 | `xce()` / `M9()` / `CN()` | 排除 = `excludeSelectorsRegexes` / `excludeSelectors` / `display:none`·`opacity:0`；隐藏判定有 `!Sr(i, skipIgnoreSelectors)` 豁免 |
+  | @2361804 | `DQe()` → `Cce()` | 用 `initialSelectorGlobalAttributes` 给 `header` / `footer:last-of-type` / `nav:last-of-type` / `nav` 打 `default-translate="no"`（+ `header=1` / `side=1`）；`excludeSelectors` 默认含 `[default-translate]` |
+  | @2337007 | `skipIgnoreSelectors` | `Sr(commonAncestorContainer, skipIgnoreSelectors)` 命中就**跳过视口观察器、立即翻译**（`t2()`），而不是 `paragraphVisibleObserver.observe()` |
+
+  **配置侧新证据**（`recovery-v1.34.4-unpack/original-default-config.json` → `generalRule`）：
+  `skipIgnoreSelectors = ["select","option"]`、
+  `initialSelectorGlobalAttributes = {header, footer:last-of-type, nav:last-of-type, nav}`（都带 `default-translate:no`）、
+  `bodyTranslateTags = ["FOOTER","ASIDE","BUTTON","NAV"]`、
+  `preTranslateLimiter.add_v.[1.12.1]`（`header.enableTranslate=false`，main 口径把 `header`/`.main-navbar` 推进 excludeSelectors）、
+  `enableDeferredRender = true` + `deferredRenderRootMargin = "0% 0px 35% 0px"`（我们这边是 `visibleObserverScreens=[0,0,2,0]` = 下方 2 屏，**两侧「何时算可见」口径不同**）。
+
+  ⇒ **实证定位**：P1-C1/C2 的 23/21 条漏译逐条核对全是 `div.mobile-nav
+  {display:none}` 里的 `<option>`（取证 `tools/probe-select-options.mjs`：
+  9 个 `<select>` 中 3 个隐藏，路径 `DIV:nth-child(1)>…`）；原版靠
+  `skipIgnoreSelectors` 立即翻译，我们因 `<option>` 与隐藏 `<select>` 的
+  rect 恒为 0×0、IntersectionObserver 永不触发而**整组漏译**。
+  P3 footer 21 段 / P4 Notes+References 73 段「多译」全部集中在**页面尾部**。
+  ⚠️ **2026-11-07 更正（覆盖 11-06 深夜写下的所有推断，见 F-030）**：
+  「原版不译尾部 / 范围排除 / 段落聚合」这几条旧结论**仍然作废** ——
+  干净探针证明原版**确实译** Notes/References（今天 418 段里有 **32**
+  个参考 span 译文，昨天 115 个；数量本身随引擎与时段波动）。
+  但「**421 是采集环境让原版只翻了一部分**」这一条**已撤回**：
+  同一个探针隔天原样复跑 507 → **418** 段，采集器的 421 落在正常
+  区间内，**采集器没有压低原版译文数**。
+  **仍然有效**的代码级确证：`bodyNode` 不参与整页口径的容器根、
+  队列两拨段落都翻译 ⇒ 别再查范围排除 / 段落聚合。
+  ⇒ 当前结论：**多译主要来自原版译文覆盖度波动（326～507，google 最差）**，
+  既不是复刻实现差距，也不是采集污染；同组应多次重采取稳定值。
+  按铁律不改 `src/` 翻译实现。
+
+- **本轮落地（F-024 / D-019 第二步可验证部分）**：
+  ① `src/content/scanner.ts` 的 `walk()` 在隐藏容器里只放行 `<select>` 子树
+  （`walkedHiddenSelects` 去重），其它隐藏内容仍整块跳过；
+  ② `src/shared/schema/user-settings.ts` 补 `skipIgnoreSelectors` 字段
+  （默认 `["select","option"]`，与配置保真校验一致）；
+  ③ `src/content/index.ts` 抽 `enqueueParagraph()`，命中选择器的段落
+  **不等 IntersectionObserver、立即入队**。
+  回归保护：`tests/content/scanner.test.ts` 3 条（隐藏 select 放行 /
+  无 select 仍跳过 / 嵌套不重复）。真浏览器验证见下方 F-028。
+  取证工具：`tools/probe-global-attributes.mjs`、
+  `tools/probe-select-options.mjs`、`tools/probe-tail-translation.mjs`、
+  `tools/verify-f024.mjs`。
+- **影响范围**：`src/shared/schema/user-settings.ts`（默认值）、
+  `src/shared/schema/site-rules.ts`（消费清单）、
+  `src/content/scanner.ts`（`findRuleBodyNode`）、`src/content/index.ts`（扫描根）
+
+### ~~D-020~~ Bing 的**双语模式**走文本形态 —— **已撤回（结论错误）**
+
+- **原结论（错）**：2026-10-31 抓包「原版」侧的 Bing 请求体是
+  **文本形态 + `@N#` 占位符**（`the operators @0# , @1# , @2# and @3# can be used …`），
+  据此把 bing 改成 `placeholderDelimiters: ['@','#']` + `dualEnableRichTranslate: false`
+  （commit `9bb5f23`）。
+- **撤回原因（2026-11-01 实测推翻）**：
+  1. **抓包侧别标错**：那句 `@0# , @1# , @2# and @3#` 出自**我们自己的**请求，
+     不是原版的。原版同一段落发的是 **HTML 形态**：
+     `the operators <c0><c1>+</c1></c0>, <c2><c3>-</c3></c2>, …`。
+     2026-11-01 08:27 同轮重采（同一构建、同一页面、两侧同时抓）证实：
+     原版 = HTML 形态 `<c0><c1>%3E%3E%3E</c1></c0>`，我们（改后）= 文本形态 `@N#`
+     —— **改成了偏离原版**。
+  2. **前提不成立**：实拉服务端配置
+     `https://config.immersivetranslate.com/default_config.json`，
+     `translationServices.bing` 与**内置配置逐字段相同**：
+     `placeholderDelimiters: ["<code>","</code>","b"]`、`enableRichTranslate: true`、
+     `richTag: "c"`，且**没有** `dualEnableRichTranslate` 字段。
+     六个服务（google/bing/deepl/openai/claude/gemini）**全部**与服务端一致。
+  3. **原版代码依据支持 HTML 形态**：按 `wc()`（`mK_2.js:18904`），
+     双语模式命中 `o.dualEnableRichTranslate == null` 分支 →
+     返回 `o.enableRichTranslate && a` → **true** → 走 HTML 形态。
+- **处置**：已回滚（移除 `RUNTIME_SERVICE_OVERRIDES`，
+  `getServiceConfig()` 回到纯内置配置）；bing 的 `placeholderDelimiters` 保持
+  `['<code>','</code>','b']`、`richTag: 'c'`、`enableRichTranslate: true`、
+  **无** `dualEnableRichTranslate`。
+- **回滚后验证**（2026-11-01，python 文档站，Bing 端点）：
+  我们与原版**同为 HTML 形态**，请求体形态逐条可比
+  （原版 `<c0><c1>%3E%3E%3E</c1></c0>` ／ 我们 `<c0><c1>%3E%3E%3E</c1></c0>`）。
+- **遗留的外部差异（E-002 仍然成立，但只针对规则）**：
+  服务端下发的是**站点规则**（803 条 vs 内置 801 条，285 条有差异），
+  服务定义部分完全一致。见 E-002。
+
+### D-021 标题的「¶」（headerlink 锚点）在译文里**丢了**（**未对齐**）
+
+- **现象**（2026-11-01 同轮实采，python 文档站，Bing 双语）：
+  | | 可见文本 |
+  |---|---|
+  | 原版 | `3.1.1. Numbers` + `3.1.1. 数字¶` —— **译文里带 `¶`** |
+  | 我们 | `3.1.1. Numbers` + `3.1.1. 数字` —— **`¶` 没了** |
+  实测 186 个可见块里 **5 个**只差 `¶`；P1-C2 的 32 个可见块差异里，
+  **5 个是 `¶`、27 个是别的**。
+- **根因（已定位到请求体层面）**：
+  - 原版发给 Bing 的请求体：`<c0>3.1. </c0>Using Python as a Calculator¶`
+    —— `¶` 是**纯文本**（`<a class="headerlink">` 这个锚点**不编号**）；
+  - 我们发的：`<c0>3.1. </c0>Using Python as a Calculator<c1>¶</c1>`
+    —— 我们把 `<a>` 当**行内标签**编号了。
+  - 还原时 `zre()` 按 `richTag` 把 `<c1>` 换回原标签，
+    而原标签是 `<a class="headerlink">`（属性被净化过）→ 译文里丢了 `¶`。
+- **影响**：仅标题类元素（python 文档站的 `¶` 锚点），
+  译文少一个字符；「落点」与「漏译/多译」不受影响，「措辞」会差一点点。
+- **待查**：原版为什么不给这个 `<a>` 编号 ——
+  候选机制：原版 `Fre()`（`mK_2.js`）的第二个跳过条件 `tFe()`：
+  把标签当**自闭合**标签塞进一个 div 试解析，若第一个子节点是**文本节点**
+  → 判定为「无子元素的标签」→ 不编号。
+  但 `<a class="headerlink">¶</a>` 有子元素（`¶` 文本）→ `tFe()` 应返回 false
+  → **该条件解释不了**。
+  ⇒ 真正的原因**未定位**（可能在更上游：段落切分时这个 `<a>` 就没进 `parts`，
+  或原版的块 HTML 生成（`Vre`）把它降级成了纯文本）。
+  **未定位，暂不改实现**（按「无证据不实现」的铁律）。
+- **2026-11-04 补充证据**（Google 端点，同轮抓包
+  `tests/comparison/results/network/{ours,original}-google.json`）：
+  | | 请求体 |
+  |---|---|
+  | 原版 | `<span id=0>3.1. </span>Using Python as a Calculator¶`（`¶` 纯文本） |
+  | 我们 | `<span id=0>3.1. </span>Numbers<a id=1>¶</a>`（`¶` 在 `<a>` 里） |
+  ⇒ 与 Bing 形态一致：`¶` 在原版那边**从来不是标签**。
+  - **已排除的机制**（逐条对着原版代码核过）：
+    - `Ore()`（`mK_2.js:18583`）的**按根分组**规则：组内文本 == 根元素全文
+      → 发根元素的 HTML；否则 → 发**纯文本**。本例若根是 `<h2>`，
+      组文本与根全文相等 ⇒ 会发 `<a …>¶</a>` ⇒ **该规则解释不了**；
+    - `Fre()`（`mK_2.js:18663`）的 `tFe()` 自闭合判据；
+    - `Vre()`（`mK_2.js:18620`）的 `Bb()`（只针对 `mjx-*`/`math*`/`latex*`）。
+  - **新线索（关键）**：原版把**同一个 H1 发了两次** ——
+    第一次 `[28]` 带 `¶`，第二次 `[33]` **不带 `¶`**
+    （`"<span id=0>3. </span>An Informal Introduction to Python"`）。
+    ⇒ **两次请求之间原版的 DOM 变了** ⇒ 原版**在扫描前改过 DOM**
+    （把这个 `<a>` 拆成了纯文本，或把它吃掉了）。
+    实测线上 DOM 确实是
+    `<h2><span class="section-number">3.1. </span>Using Python as a Calculator<a class="headerlink" href="…" title="…">¶</a></h2>`，
+    ⇒ **是原版自己改的**，不是页面本来就没有 `<a>`。
+  - **仍未定位**：原版在哪一步把 `<a class="headerlink">` 降级成纯文本。
+    **暂不改实现**（按「无证据不实现」的铁律）。
+  - **2026-11-07 改造期复查（§4 M-004）**：在本机 v1.34.4 完整
+    `content_main.js`（4.0 MB）全量检索 `headerlink` / `header-link` /
+    `permalink` / `section-number` / `¶` / `\u00b6` **均无命中**，也没有
+    明显的通用「锚点降级为文本」代码 ⇒ 原版不是在内容脚本里按类名硬编码处理。
+  候选转移到「扫描前的 DOM 预处理在另一个 bundle」（`content_guard.js`）
+  或服务端下发的规则，本轮证据不足。**仍不改实现**，登记为改造期遗留取证项。
+
+- **2026-11-08 第二十二轮：已定案并修复（✅）** —— 上面所有候选机制
+  （`Ore` 按根分组、`Fre` 的 `tFe()`、`Vre` 的 `Bb()`、站点规则、
+  「扫描前改过 DOM」、另一个 bundle）**全部排除**；真相是 `Ore()` 的
+  **入参边界**，不是任何降级/跳过逻辑：
+  - 原版 `t1()` @2251236：
+    `let o = t.original || t, a = Ore(i, e, o, ...)` —— `Ore` 拿到的是
+    **未上提**的原始节点数组 `o`；随后循环里的
+    `if (h.nodeType === Node.TEXT_NODE && b && v === x && (h = b), c)`
+    才把「内容 == 父元素 textContent」的文本节点**上提成父元素**，
+    而该上提只用于构造 `g`（文本形态），**不回写 `o`**。
+  - `Ore()` @1657923 的 `p(h)` 对元素取 `innerText`、对文本节点取 `textContent`。
+    隐藏 `<a class="headerlink">` 的 `innerText === ""`，其 `¶` 文本节点
+    `textContent === "¶"` ⇒ `f()` 里 `m(p(s)) !== m(l)` ⇒ `a += l`
+    **发纯文本 `¶`**，即抓包所见。
+  - 本项目此前把上提后的 `flat` 同时喂给 `buildBlockHtml()`（Ore 等价物）：
+    `¶` 变成 `<a>` 元素后 `p(s)` 与 `l` **同源都是 `""`** ⇒ 误判
+    「块文本 == 累计文本」⇒ `a += Vre(<a>)` 发 `<a>¶</a>` ⇒ 编号
+    `<c1>¶</c1>` ⇒ 译后还原回隐藏锚点，可见译文丢 `¶`。
+  - **修复**：`buildRichHtml` 另取 `originalNodes = parts.map(p => p.type ===
+    'element' ? p.element : p.node)` 交给 `buildBlockHtml`；`flat` 只供
+    `buildTextEntries` 与 `Bre`。普通元素 `innerText === textContent` ⇒
+    既有请求体逐字符零回归；隐藏元素才走出与原版一致的纯文本分支。
+  - **证据**：真浏览器实测（Edge）`visibility:hidden` 的 `<a>`
+    `innerText=""` / `textContent="¶"`，`<h2>.innerText` 不含 `¶`；
+    双侧抓包 `original-google-offline.json` 的
+    `<span id=0>3.1. </span>Using Python as a Calculator¶` 与修复后
+    JSDOM 请求体逐字符一致。回归测试 `tests/content/d021-headerlink.test.ts`
+    **5 条**（含「锚点可见时原版同样发 `<a>¶</a>`」的反例，证明不是一刀切）。
+
+### D-024 页面内容变化后**不重扫**（✅ **已修**：动态重扫已实现）
+
+- **原行为**：原版有一整套「动态重扫」配置
+  （`generalRule.enableDynamicIgnore` / `mutationConfig` /
+  `mutationObserverLimitTargetSelectors` / `mutationExcludeSelectors` /
+  `mutationChangeDelay` …），页面 DOM 变化后会把新增/变化的段落**再翻一次**。
+- **我们**：这些字段在 `docs/delivery/DESIGN.md` 里被列为**忽略项**（§1378），
+  内容脚本**只在触发时扫一次**（`src/content/index.ts` 的 `translatePage()`），
+  靠 IntersectionObserver 处理「滚动到才翻」，**不处理「DOM 变了」**。
+- **证据**：2026-11-03 P4-C4 实采 —— 原版侧比我们**多一个可见块**
+  （维基页脚 `.mw-hidden-catlinks` 里那条分类链接
+  「Articles with dead external links from October 2026」）。
+  该盒子的计算样式是 `display:none`（原版 `CN()` 口径也会跳过），
+  但原版仍然产出了译文块 ⇒ **原版是在稍后的时点重扫、拿到了变化后的 DOM**。
+- **影响**：页面里「后出现」的段落（分类盒、懒加载的评论区、无限滚动的内容）
+  我们不翻 → 漏译；也可能解释 P4-C3/C4 的尾部 1 段差异。
+- **原版的证据（2026-11-03 实测）**：本地页 + 3 秒后插入的 `<p>` →
+  **原版会翻译它**（页面上的该段变成中文）⇒ 原版确有动态重扫。
+- **已改（2026-11-03）**：
+  - `src/content/scanner.ts`：`scanParagraphs()` 新增 `skipOwnTranslations`
+    （跳过 `data-imt-agent` 的译文元素与 `data-imt-translation-only` 的容器）
+    与 `idOffset`（动态那一轮的段落 id 不与首轮撞车）；
+  - `src/content/index.ts`：新增 `rescanDynamicContent()` / `setupDynamicRescan()`
+    —— 观察 `document.body` 的 `childList`/`subtree`/`characterData`，
+    变化后**去抖**（`generalRule.mutationChangeDelay`，默认 10ms）重新扫描，
+    只翻**没翻过**的段落；**忽略我们自己造成的 DOM 变化**，
+    免得每次翻译完都白扫一遍整页；
+  - 复用首轮那套「准备 → 分组 → 请求 → 渲染」流程（`translateRound`）。
+- **两个关键实现细节（都是踩坑踩出来的）**：
+  1. **新段落不能直接翻，要走「滚动到才翻」**：
+     首轮只翻「视口 + 2 屏」内的内容（原版的延迟渲染），
+     动态重扫若直接翻译 ⇒ 整页都被翻一遍 ⇒ 多译暴涨
+     （实测 P2 多译 0.5% → **71.7%**）。
+     ⇒ `rescanDynamicContent()` 把新段落交给**首轮那套 IntersectionObserver**
+     （`enqueueForVisibility`），进视口才翻。
+  2. **去重不能只靠「容器标记」**（`translatedContainers` 弱引用集合）：
+     译文插入后 DOM 结构变了 ⇒ 同一段文字**算出来的公共祖先容器可能变了**
+     ⇒ 容器标记拦不住 ⇒ **同一段被翻两遍**
+     （实测 P2 多译 0.5% → **27.3%**，全是同一段翻了两份）。
+     ⇒ 增加**源文本级去重** `translatedTexts`（归一化后去空白）：
+     登记进观察器时、入队时都记一次；重扫时同文本直接跳过。
+- **实测（2026-11-04）**：
+  - 探针页（首段立刻存在 + 首轮翻完后手动插入第二段）：
+    内容脚本日志 `[content] 动态重扫：1 段新内容`，
+    插入的段落**被补翻** ✓，首段译文份数 = 1（**没翻两遍**）✓。
+    探针脚本：`tools/probe-dynamic-rescan.mjs`。
+  - Chrome P2-C1 矩阵重采：**译文段落 196 = 原版 196**，
+    漏译 1.0% / 多译 1.0% / 落点 0.5% / 回声 6.1% / 措辞 6.2% ⇒ **✅ 达标**
+    （修复前多译 27.3% ❌）。
+- **影响范围**：`src/content/scanner.ts`、`src/content/index.ts`
+- **回归保护**：`tests/content/scanner.test.ts`（3 条新单测）
+
+### D-027 原版翻译期间渲染 **loading 指示器**（✅ **2026-11-07 改造期已修**，见 §4 M-004）
+
+- **现象**：原版在翻译进行中会往页面里插
+  `[data-immersive-translation-loading-id]` / `[class*="immersive-translate-loading"]`
+  的元素（翻译中的占位）；**我们没有任何 loading 指示器**。
+- **直接后果（2026-11-04 实测）**：对比采集器的「等翻译结束」判据是
+  「译文块数量连续两次（间隔 700ms）不变」+
+  「页面里没有 loading 元素」——
+  原版有 loading 元素 ⇒ 判据可靠；
+  **我们没有 ⇒ 在「等下一批」的间隙里数量也不变 ⇒ 采集器提前收工**
+  ⇒ 采到半张页面 ⇒ **报出假的漏译**。
+  实测 Chrome P3-C1（MDN）：第一次重采「第 6～8 节整段没译」，
+  换个时段再采又变成「第 10～12 节整段没译」——
+  **典型的竞态**，不是实现缺陷。
+  ⇒ 已修**采集器**：我们这一侧额外等**我们自己的 SW** 报
+  `status.running === false`（`src/background/index.ts` 的 `status:query`）。
+- ✅ **改造期已实现（2026-11-07 · 第十七轮 · §4 M-004）**：
+  原版 DOM 契约已从本机 `content_main.js` 逆全（`Qm()` @1366080、
+  `RL()` @1365772、`KNe()` @1366032、`NL()` @1366425、
+  常量 @147283/@149316/@149788）。实现见 `src/content/loading.ts`：
+  逐批插入 `data-immersive-translate-loading-id` 的 `<font>` 指示器、
+  `finally` 精确清除、会话结束 `NL(document)` 兜底，动态重扫忽略它。
+  真浏览器回归：loading 峰值 13、结束归零、译文元素 51 / 1001 不变
+  （`tests/e2e/performance.spec.ts` 内断言）。
+
+### D-026 维基的**引用标记 `[N]` 前**原版有空格、我们没有（**未对齐**；机制已由 F-035 定案：空格来自引擎返回，非译后处理）
+
+- **现象**（2026-11-04 Chrome P4-C1 实采，措辞 65/420 = 15.5%）：
+  逐条看下来，**绝大多数是同一个差异** —— 引用标记前少一个空格：
+  | | 译文 |
+  |---|---|
+  | 原版 | `…传达源语言文本的含义 。 [1] 英语在术语上…` |
+  | 我们 | `…传达源语言文本的含义 。[1] 英语在术语上…` |
+  P4 的 50 多条参考文献条目、以及正文里带 `[N]` 的段落都这样。
+- **已排除「中英空格后处理」这条线**：
+  原版 `Mb()`（`mK_2.js:275202`）与我们的 `insertCjkSpacing()`
+  （`src/shared/spacing.ts`）**逐条等价**（同样的两条正则、同样的标签边界规则）。
+  而且 **`Mb()` 根本产不出这个空格**：
+  标签边界规则是「上一段以中文结尾 **且** 下一段不是以中文开头 → 上一段末尾补空格」，
+  而这里上一段结尾是 `。`（U+3002）—— **不在原版的 CJK 判定区间
+  `[一-龥]` 里** ⇒ `endChinese` 为 false ⇒ 不补空格。
+  ⇒ 这个空格**来自引擎的返回**，不是后处理加的。
+- ⇒ 差异在**请求**：原版把引用标记发出去的方式与我们不同
+  （可能是发成「保留原文」的 token 而不是 `<sup id=N>` 标签，
+  也可能是走了不同的富文本通道）⇒ 引擎给出的译文里就差一个空格。
+- **影响**：措辞指标（P4 15.5%、P1 22% 的一部分）。
+  **未定位，暂不改实现**（按「无证据不实现」的铁律）。
+- **2026-11-06 晚补充取证（本机 `content_main.js`）**：
+  ① 量化了规模 —— Edge P4-C1 措辞差异 **67 条里 55 条（82%）只是空白位置**
+  （去空白后完全相同），Chrome P4-C4 **231 条里 174 条（75%）**，Edge P2-C2
+  35 条里 16 条（46%）。P1-C1 则是 0%（那里是引擎选词差异）。
+  ② **机制定位到请求体的 variable token 构造**：原版 `t1()`（bundle @2251968
+  起）把「保留原文」元素换成 token 时，会用 `Xd()` / `Rb()` 取相邻节点的
+  前导/尾随空格，并在 `else if(!N.startsWith(" "))` 分支里
+  `let L=Rb(h.previousSibling)[1]; L===""&&(L=" "); N=L+N`
+  —— **主动在 token 前补一个空格**。请求体里就有空格，引擎照抄进译文。
+  ③ 但本项目 `src/content/rich-text.ts` 的 `buildTextEntries()` **已经完整
+  复刻了这段逻辑**（含 `if (tail === '') tail = ' '`），所以差异不在文本形态；
+  指向 **HTML 形态（`buildRichHtml`）或引擎返回**，仍需抓两侧请求体逐字符比对
+  （`tools/capture-original-network.mjs --url=P4`）才能定案。
+  ④ ⚠️ **不能靠改比较器抹平**：`docs/delivery/DESIGN.md` §8.3 明确写
+  「去除所有空白**仅用于『是否同义』粗判，不用于措辞差异**」，
+  措辞判定用 `normalize()`（折叠连续空白但不删除）。这些空白差异是
+  **项目刻意保留的真差异**，把 `wording` 改成 `squash()` 会破坏验收口径。
+  ⑤ ✅ **改造期定案（2026-11-07 · §4 M-003）**：用本机 v1.34.4 完整
+  bundle 逐分支核对原版 `t1()` @2251968、文本形态 `f` 拼接、
+  `Bre()` @1658694，确认本项目 `buildTextEntries()` / `buildRichText()` /
+  `buildRichHtml()` **逐条一致** —— 请求体里 token 前一定有空格
+  （文本形态前后都有，HTML 形态只有前导）。新增 3 条 D-026 请求体单测
+  锁定该行为（`tests/content/rich-html.test.ts`）。
+  ⇒ **差异不在实现层**，只能来自引擎返回或渲染阶段；两侧真实请求体 +
+  引擎响应的抓包仍需外网配合，**未编造结论、未改比较器、未改实现**。
+
+### D-025 同一段的**译文容器形态**（行内 / 块级）两侧不同（**未对齐**，机制未定位）
+
+- **现象**（2026-11-04 Chrome 矩阵实采，按 `anchorPath` 精确配对后统计）：
+  | 页面 | 形态一致 | 形态不同 |
+  |---|---|---|
+  | P2（gpe.wikipedia） | 162 | **31** |
+  | P4（en.wikipedia） | 387 | **33** |
+  | P1（python 文档） | 111 | 6 |
+  | P3（MDN） | 71 | 2 |
+  「形态」= 译文外壳的类名带 `inline-wrapper` 还是块级外壳
+  （采集器 `collect.ts` 按外壳类名判定；两侧的外壳类名**同款**）。
+- **样本**：
+  | 段落 | 我们 | 原版 |
+  |---|---|---|
+  | `Nupedia`（P2 表格 `<td>` 里只有链接） | inline | **block** |
+  | `Types`（P4 表格 `<th>`） | block | **inline** |
+  | `Etymology[edit]`（P4 小节标题） | inline | **block** |
+  | `3.1.1. Numbers¶`（P1 标题） | inline | **block** |
+- **为什么重要**：形态不同 ⇒ **DOM 结构不同** ⇒ 译文元素的落点/排版不同
+  （块级外壳会另起一行），是「落点」与「措辞」指标的潜在来源。
+- **已核对的原版代码**：
+  - `isInlineText`（`chunk_kce.js:117-125`，我们已按它实现）：
+    「词数 ≤ `blockMinWordCount` **且** 字符数 ≤ `blockMinTextCount`
+    **且** 无换行 ⇒ 行内；`display` 含 `flex` ⇒ 行内」。
+    按这条规则：`Nupedia`（1 词 7 字）⇒ 行内、`Types`（1 词 5 字）⇒ 行内
+    —— **与原版一个对一个反**，说明原版的形态判据**不止这一条**。
+  - `al()`（`mK_2.js:10728-10762`）：按**计算样式**判块级，
+    我们已按它实现段落切分（`createBlockJudge()`），
+    但**译文外壳的形态**还没按它判。
+- **未定位**：原版给「`<td>` 里只有一个链接的单元格」选块级、
+  给「`<th>` 里的短标题」选行内，具体判据是什么。
+  **未定位，暂不改实现**（按「无证据不实现」的铁律）。
+
+### D-023 含「保留原文」行内元素的段落，两侧**发给引擎的分段**不同（**未对齐**，机制未定位）
+
+- **现象**（2026-11-03 抓包实测，python 文档站，Google 端点，
+  `tests/comparison/results/network/{ours,original}-google.json`）：
+  同一个 `<p id="index-0">`（源码里含一个 `<code class="docutils literal notranslate">`），
+  两侧发给引擎的**分段**不一样：
+
+  | | 发给引擎的内容 |
+  |---|---|
+  | 原版 | **3 段**：① `Many of the examples in this manual, even those entered at the interactive` ② `prompt, include comments.  Comments in Python start with the hash character,` ③ `<code id=0><span id=1>#</span></code>, and extend to the end of the physical line. …` |
+  | 我们 | **1 段**：`Many of the examples … interactive\nprompt, include comments. … character,\n<code id=0><span id=1>#</span></code>, and extend to …`（换行原样保留） |
+
+  ⇒ 引擎看到的**上下文**不同 → 同一句话的措辞不同 → **措辞指标的主要来源之一**。
+  （原版的第 ① 段译文是「本手册中的许多示例，甚至包括那些在交互式界面中输入的示例，
+  **都可能存在问题**」—— 明显是被上下文带偏的机器翻译。）
+
+- **触发条件**：段落里**含「保留原文」的行内元素**（这里是 `<code class="notranslate">`）。
+  同页另一段（含普通 `<a>`、文本里有换行）两侧都是 **1 段** ✓ —— 不是「见换行就拆」。
+- **已排除**：
+  - 不是配置差异：服务端 `generalRule` 与内置**逐字段相同**
+    （`lineBreakMaxTextCount` 都是 0、`advanceTransformPreTagNewLine` 都是 false）；
+  - 不是 DOM 预处理：抓包前直接看原版页面 DOM，那个 `<p>` 的子节点仍是
+    **TEXT（含换行）+ CODE + TEXT**（没被拆成多个文本节点）；
+  - 不是原版的「按行拆」逻辑：`Ice()`/`Of()` 要 `lineBreakMaxTextCount > 0` 才生效（=0）。
+- **观测补强（2026-11-03，原版翻译后看 DOM）**：原版最终在 `#index-0` 里留下的是
+  **一个文本节点**（内容 = 两段译文用 `\n` 连接）+ `<code>` + 一个文本节点，
+  **DOM 没被拆、也没插 `<br>`** ⇒
+  ⇒ **原版是「一个段落 → 拆成 3 个请求 item → 译文按行合并写回同一个文本节点」**，
+  **不是**把 DOM 拆成 3 段。
+  ⇒ ⇒ 我们这边是「一个段落 → 1 个请求 item → 1 段译文」，
+  **可观察差异 = 引擎看到的上下文不同**（原版的第 ① 段译文明显被上下文带偏：
+  「本手册中的许多示例，甚至包括那些在交互式界面中输入的示例，**都可能存在问题**」）。
+- **仍未解释**：同段落里**后面**那个文本节点（`, and extend to the end …`，内部也有 4 个换行）
+  **没有被拆** ⇒ 「按换行拆」只对前一个文本节点生效 ⇒ 拆分规则不明。
+- **未定位**：原版把该段落拆成 3 段的**确切机制**（原版 `wN()`/`v()`/`Ore()` 的判定顺序
+  都推不出这个结果；`Ice()`/`Of()` 要 `lineBreakMaxTextCount > 0` 才生效，而配置是 0）
+  → **按「无证据不实现」暂不改实现**。
+
+### D-018 仅译文模式的 in-place 成功率仍低于原版（**未对齐**）
+
+- **现象**（2026-10-30 实采，python 文档站，仅译文×Google）：
+  原版页面只剩 **15** 个译文元素（其余段落都是 in-place：译文写回原文节点），
+  我们剩 **113** 个（几乎每段都退路成「插入译文元素」）。
+- **原因（已定位到一半）**：in-place 要求**源文本节点数 == 译文字本节点数**。
+  我们的源节点数已经按 `nde()` 口径重建（F-006），但仍与译文对不上：
+  引擎返回的 HTML 里，**代码元素（`<code>`）被还原成不带 id 的普通标签**，
+  且引擎会把代码前后的文字合并 → 译文的文本节点数比原文少
+  （实测 `source 3 / target 2`：原文 `The <code>print()</code> function…`，
+  译文 `print()` + 一整段）。
+  原版能对上，是因为它还原标签时保留了原标签的**结构与属性**（`Hre()`），
+  译文里代码元素前后仍是两段文字。
+- **影响**：仅译文模式下我们的**可见文本**与原版一致（对比矩阵的
+  translation 模式指标基于可见文本，不受影响），但**DOM 形态不同**
+  （我们多插了译文元素）→ 页面结构、样式、复制行为与原版有差。
+- **⚠️ 2026-11-01 更正**：**可见文本并不一致** —— 退路是「插入译文元素 +
+  **清空原文**」，但页面上的可见文本块仍会同时含原文与译文
+  （原版 in-place 时只有译文）。
+  实测 P2-C4 的 178 个差异块里 **159 个**是「原文+译文」并存，
+  只有 19 个是真措辞差异；P1-C4 的 121 个里 **97 个**同理。
+  ⇒ **仅译文模式的「措辞」指标被 D-018 主导**，不是引擎选词问题。
+- **⚠️ 2026-11-01/02 Chrome 侧复核**（两侧同轮）：**原证据（Edge 侧）失效** ——
+  Edge 侧数据已被判定不可信（原版在仅译文模式下引擎切换没生效，
+  见 `docs/process/COMPARISON.md` §9）。Chrome 侧复核结论：
+  - **原版与我们的 in-place 行为一致**（Chrome 实测原版 DOM）：
+    in-place 成功后给**公共祖先**加 `immersive-translate-target-inner` +
+    `data-imt-translation-only="1"`（原版证据：`recovery-v1.34.4-unpack/deobfuscated/content_main/T.js:4286`
+    的主题 CSS 选择器 `[data-imt-translation-only="1"].immersive-translate-target-inner.…`；
+    原版页面实测：`<span data-imt-translation-only="1" class="immersive-translate-target-inner">捐</span>`）；
+    in-place **失败**时原版同样「清空原文 + 插入译文元素」
+    （实测原版 DOM：`<code><span class="pre"></span></code>` 内容被清空 +
+    后面跟 `<font class="notranslate immersive-translate-target-wrapper">…`）
+    → **我们的退路行为与原版相同**，「并存」不是我们的锅；
+  - **P1-C4（仅译文×Bing，2026-11-02 采集器修正后）98 个差异块**：
+    64 个是**纯中文措辞差异**、30 个「中英混」实为**原页面本身就是双语对照**
+    （python 文档站的语言列表 `German | Deutsch` —— 我们把对照的第二语言也译了，
+    原版没译）、3 个是我们漏译 → **「原文+译文并存」未复现**；
+  - 我们的 in-place **失败率**（Chrome P1 仅译文×Google）：6 段 / 188 块（3.2%）；
+    失败形态全是**译文文本节点数比源少**
+    （引擎把相邻文本合并、把 `<code>` 前后的文字并进一段）。
+  - ⇒ **D-018 降级为次要项**；主因是「轮次组成」（U-005）与
+    「段落切分粒度」（D-022）。
+- **后续**：可做的改进是「还原标签时保留代码元素前后文字的分段」，
+  但收益远小于 U-005 / D-022。
+
+### D-022 段落切分粒度与原版不同 → 同一块里出现两份译文（✅ **已修并复测**）
+
+- **现象**（2026-11-01 Chrome 侧同轮，en.wikipedia/wiki/Translation，仅译文×Google）：
+  159 个可见块差异里 **74 个**是「**我们的块比原版多一份译文**」
+  （例：原版 `约瑟夫·康拉德`，我们 `约瑟夫·康拉德 约瑟夫·康拉德`；
+  原版 `Small 小 Standard 标准 Large 大型`，我们 `小的 标准 大`）。
+  段落总数也不一致：我们渲染 **802** 段、原版 **486** 段；
+  落点集合比较：**只有我们的落点 170 个、只有原版的 114 个**
+  → **不是「我们多译」这么单纯，两边的切分粒度都不同**。
+- **机理**：同一段原文被切成**两个段落**，各自插入一份译文元素 →
+  页面上同一个块里出现两份译文。另一半差异方向相反
+  （`other` 48 个 / `origExtra` 26 个）→ 原版也切得比我们细的地方。
+- **根因（已定位）**：原版的段落切分口径是
+  「**容器分组遍历**（`buildContainerSelectors` / `traverseContent`）
+  + **块级判定**」，而块级判定走**计算样式**（`display`），我们用
+  **标签白名单**（`generalRule.allBlockTags`）→ 两者在「白名单外的块级元素」
+  （`<figure>` / `<figcaption>` / `<caption>` / `<dd>` …）上必然分叉。
+  证据：原版 `al()`（`mK_2.js:10728-10762`）—— **计算样式优先**，
+  标签白名单只在拿不到样式时兜底；行内 display 名单 13 项
+  （`st.js:68-83`）。
+- **已改（2026-11-02）**：`src/content/scanner.ts` 新增 `createBlockJudge()`，
+  按原版 `al()` 的顺序判定（`extraInline` → `extraBlock` / `br` / `input`
+  → 父级 `inline-flex` → `display: none` → 行内名单 → `atomicBlockSelectors`
+  → 白名单兜底），计算样式按元素缓存；
+  补齐配置字段 `additionalInlineSelectors` / `atomicBlockSelectors`
+  （原版 `generalRule` 的值）。新增 4 条单测。
+- **Chrome 侧复测（2026-11-02，采集器修正后）**：**段落数已经对上** ——
+  P1-C1 两侧都是 **143** 段（原版 143 / 我们 143），
+  P1-C2 原版 140 / 我们 138。
+  「同一块里两份译文」的形态**消失**，剩下的 10 段差异是
+  **两侧各漏不同的 10 段**（原版译了 SECTION 5 的 P3/P7/P16/P24，
+  我们译了同节的 P29/P31/P33/P37…）→ 属**分批/可见性口径**（U-005）
+  带来的采样差异，不是切分粒度分叉。
+- **性质**：复刻缺陷（不是外部差异）。
+- **取证工具**：`tests/comparison/collect.ts` 采集的 `paragraphs`
+  （落点路径 + 译文文本）可直接做落点集合差集。
+
+### F-008 零面积的段落容器永远等不到「相交」→ 整段不译
+
+- **原行为**：原版按「**容器分组**」遍历（`buildContainerSelectors` /
+  `traverseContent`），容器的可见性由**容器**决定 ——
+  `<select>` 有面积 → 其中的 `<option>` 段落**一并译**
+  （实测 python 文档站：原版译了 22 个 `<option>`）。
+- **问题**：我们用 IntersectionObserver **逐段落容器**判定可见性
+  （`src/content/index.ts`），而**零面积的目标不参与相交判定** ——
+  `<option>` 的 rect 是 0×0 → 永远不会报「相交」→ 那 22 段**永远不译**
+  （对比矩阵实测：P1 漏译 18.6%、P3 多译 16.5%、P4 多译 18.5%）。
+- **改进点**：观察目标改为「容器没有面积时向上找第一个有面积的祖先」
+  （`observationTarget()`）→ `<option>` 跟随 `<select>` 一起进入视口判定。
+  修后 P1 漏译 **18.6% → 0.8%**。
+- **影响范围**：`src/content/index.ts`
+- **回归保护**：`tests/comparison/`（对比矩阵的漏译/多译指标）
+
+### F-007 对比采集器：把「`imt-state` 属性变了」当成翻译启动信号 → 实际把翻译取消了
+
+- **现象**：2026-10-30 在 `en.wikipedia.org` 上采集原版侧，
+  4 个组合全部采到 **0 段译文**（我方侧 508～725 段）。
+- **原因**：原版页面的 `imt-state` 属性在**加载时**就被写成**配置里的模式**
+  （`dual` / `translation`），与「是否正在翻译」无关。
+  采集器按「按前后属性是否变化」判成功 → 首次按下后属性没变 →
+  判定「未生效」→ **再按一次** → 快捷键是开关 → 刚起来的翻译被**取消**。
+- **改进点**：判据改成
+  1. `mode === 'original'` → 这次按下把翻译关掉了 → 再按一次；
+  2. 有译文元素（`wrappers > 0`）→ 翻译已启动；
+  3. 仅译文模式译文元素会消失 → 用**可见文本指纹**判断。
+  （`tests/comparison/collect.ts` 与 `tools/capture-original-network.mjs` 同步改）
+- **影响范围**：`tests/comparison/collect.ts`、`tools/capture-original-network.mjs`
+- **对比测试标注**：不适用（工具修正；但它让 4 组指标从「全是噪声」变成可用）
+
+### F-009 逐段语言检测的 `und` 被当成源语言发出 → Bing 400 → 整批段落不译
+
+- **现象**：2026-11-03 在 `en.wikipedia.org/wiki/Translation` 上实测：
+  干净页共 104 个翻译请求，其中 **9 个 400**（全是 `?from=und`）；
+  那些批次里的段落（`Compounding the demands…` / `Traditions of translating…`）**一个都没译**。
+- **原因**：Chrome 自带的 `LanguageDetector`（本机有模型）对判不出来的段落返回
+  **`und`**（undetermined）。我们把它当源语言原样发给引擎 ——
+  `und` 不是合法源语言 → Bing 端点 **400** → background 把整批填空串 → 该批丢失。
+- **改进点**：
+  1. `src/content/source-language.ts`：`und` / `unknown` / 空串视同 `auto`
+     → 回退脚本判定 `guessLanguage()`；
+  2. `src/background/index.ts`：发请求前 `normalizeLangCode(from)`
+     （`und` / 未知码 → `auto`，引擎自测）—— 引擎侧兜底。
+- **影响范围**：`src/content/source-language.ts`、`src/background/index.ts`
+- **回归保护**：`tests/content/source-language.test.ts`（4 条新单测）
+
+### F-010 对比采集器：从不禁用「对侧扩展」→ 两侧在同一页面上互相污染
+
+- **现象**：2026-11-02 的 Chrome 矩阵里 P4 漏译 **26.0%（C1）/ 38.3%（C2）**，
+  看着像实现缺陷；实测把原版扩展禁用后，**我们**翻出的段数从 **266 → 448**，
+  漏译 **38.3% → 3.2%**。
+- **原因**：`tests/comparison/collect.ts` 里 `setExtensionEnabled()` **定义了却从未被调用**
+  → 采「我们」这一侧时**原版扩展仍然开着**，它在同一个页面上自动翻译：
+  - 仅译文模式：它把英文**原地换成中文** → 我们扫到的段落已是中文
+    → 逐段源语言判成 `zh` → 同语言规则跳过；
+  - 双语模式：它的译文是**兄弟节点** → 我们的扫描器把它并进段落
+    → 段落中英混排 → 同样被跳过。
+- **改进点**：
+  1. 采集每侧前**禁用对侧扩展**（我们侧禁原版，且在**开页之前**；
+     原版侧禁我们，查完 tabId 后禁，原版分支的 `page.reload()` 清干净），
+     采完在 `finally` **恢复成启用**；
+  2. 「对侧」不能取 `myExtensionId`（那是**本侧**的 id）；
+  3. 认原版的判据要比对**按键值**（`toggleTranslateTheWholePage` 的
+     `suggested_key.default === 'Alt+W'`）——我们也声明同名命令（`Alt+Shift+W`）；
+  4. 采集开始时**确保本侧扩展是启用的**（上一轮挂掉会把它留在「禁用」→
+     扩展页 `ERR_BLOCKED_BY_CLIENT` → SW 起不来）；
+  5. 触发「我们」这一侧改成 **SW → content 的 `translate:start`**，
+     不再把 `popup.html` 开成独立标签页（作为标签页的 popup 没有 activeTab 权限）。
+- **影响范围**：`tests/comparison/collect.ts`
+- **对比测试标注**：不适用（工具修正）；但它让两侧数据**必须重采**才可用
+
+### F-014 请求的 `from` 用错了语言 → **请求数暴增** → 被引擎限流 → 整批不译
+
+- **现象**（2026-11-04 Chrome P1-C2 实采，SW 日志抓到 12 条）：
+  ```
+  [background] 翻译批次失败： 所有翻译引擎均失败（尝试 1 个）：bing(httpError)
+    段数： 1 首段： "Italian | italiano"
+  ```
+  ⇒ **12 批 Bing 请求失败**（都是**单段**批次）⇒ 那些段落**一个都没译**
+  ⇒ 页面上表现为「多译」（原版译了、我们没译）+「措辞差异」。
+- **根因**：我们把**逐段检测出来的语言**当成了**请求的分组键**
+  （`groupByKey(usable, item => item.from)`）⇒ 整页被拆成 **N 个语言组**
+  （例：python 文档的语言/版本下拉框 22 个选项 → 22 个语言组）
+  ⇒ **请求数暴增** ⇒ 撞上引擎限流。
+- **原版口径**：`s2()`（`entry.js:745812` 起）设
+  `t.languageByClient = RS()`，而 `RS()`（`mK_2.js:77542`）返回
+  **用户设置的源语言** `_S`（默认 `'auto'`）：
+  ```js
+  export function xa(e) { _S = e; }                              // 用户指定的源语言
+  export function xr() { if (_S !== "auto") return _S; return mZ; }  // 页面语言（另一个用途）
+  export function RS() { return _S; }                            // ← languageByClient
+  ```
+  ⇒ **无论开不开逐段检测，请求的 `from` 都是同一个值**
+  ⇒ **整页只有一个分组**（`Y$` 按 `${from}->${to}` 分组，`mK_2.js:260475`）。
+  ⇒ **逐段检测出来的语言只用来判「同语言不译」**（`Yr()`），不参与分组。
+  - ⚠️ **不要拿 `<html lang>` 代替**：`Rs()`（chunk_Rs.js）里那步「页面语言」
+    取的是 `xr()` = **客户端检测**的结果（`mZ`），**不是 `lang` 属性**；
+    本机没有语言模型 ⇒ 它是 `'auto'`
+    ⇒ **原版抓包实测对 python 文档发的是 `sl=auto`**
+    （`tests/comparison/results/network/original-google.json`）。
+    用 `'en'` 去发 ⇒ 请求与原版不一致 ⇒ 措辞差异变大
+    （实测 Chrome P1-C1：措辞 19.7% → 23.7%）。
+- **已改**（`src/content/index.ts`）：
+  - `detected[i]` = 逐段检测 → 用于「同语言不译」判定；
+  - 请求的 `from` = **用户指定的源语言**（`payload.from ?? settings.sourceLanguage`，
+    默认 `'auto'`）；站点规则开了逐段检测时同样用 `'auto'`（与原版 `s2()` 一致）；
+  - 分组键改用请求的 `from` ⇒ **整页一组**。
+- **效果**（Chrome P1-C2，Bing）：限流失败消失 ⇒
+  **漏译 1.7% → 0%**、**措辞 15.5% → 8.5%**（达标线 10%）。
+- **影响范围**：`src/content/index.ts`（`translateRound` 的分组与请求）
+
+### F-013 状态上报的 `running` **恒为 false** → 采集器提前收工 → 报出**假的漏译**
+
+- **现象**（2026-11-04 Chrome P3-C1 实采）：
+  MDN 上我们「漏译 16～20 段」，而且**换个时段重采就不一样**
+  （一次是第 6～8 节整段没译，一次是第 10～12 节整段没译）——
+  **典型的竞态**，不是实现缺陷（原版侧重采两次都是稳定的 73 段）。
+- **原因（两层）**：
+  1. **我们的状态上报**：`state.pending`（待发段落集合）**从来没被写入过**
+     （只在会话开始时 `clear()`）⇒ `reportStatus()` 里的
+     `running: state.pending.size > 0` **恒为 false**
+     ⇒ SW 的 `status.running` 也就恒为 false；
+  2. **采集器的等待判据**：原版翻译期间会渲染 **loading 指示器**
+     （`[data-immersive-translation-loading-id]`）⇒ 判据可靠；
+     **我们没有** ⇒ 「译文数量连续两次不变」在**两批之间的间隙**里也成立
+     ⇒ 采集器**提前收工** ⇒ 采到半张页面。
+- **已改**：
+  - `src/content/index.ts`：段落入队时 `state.pending.add(id)`、
+    出队（被拼进批次）时 `state.pending.delete(id)`；
+    新增 `state.inFlight`（在途批次数）⇒
+    `running = pending.size > 0 || inFlight > 0` **现在有意义了**；
+  - `tests/comparison/collect.ts`：我们这一侧额外等
+    **我们自己的 SW** 报 `status.running === false`；
+    并顺带抓 **service worker 的 console**
+    （「翻译批次失败」只打在 SW 里，页面侧看不到）。
+- **效果**：Chrome P3-C1 漏译 **16/73（21.9%）→ 0/73（0.0%）**。
+- **仍未做**：原版的 **loading 指示器**本身没实现
+  （形态未取证 ⇒ 按铁律先不动，见 D-027）。
+- **影响范围**：`src/content/index.ts`、`tests/comparison/collect.ts`
+
+### F-012 对比器：仅译文模式的源文本**按序号回退** → 整体错位 → 报出假差异
+
+- **现象**：2026-11-03 P4-C3/C4 的残留差异 —— P4-C3 报「落点差异 2/1108」、
+  P4-C4 报「漏译 1/1109 + 落点 1/1108」。逐条比对后确认：**不是实现差异**，
+  是**对比器自己的对位问题**。
+- **原因**：仅译文模式下两侧的可见块**数量不同**（我们多译了 34～35 段参考文献列表：
+  1142 vs 1109），而源文本（原文）**按序号**从双语采集里取
+  → 序号整体错位一格 → 后面所有块的源文本都配错
+  → 比对时按源文本哈希配对也配不上 → 报成漏译 / 落点差异。
+  另有一个同源 bug：**两侧共用了「我们」那一份双语采集**当源文本
+  → 原版侧的源文本全是错的。
+- **改进点**：
+  1. `tests/comparison/compare.ts` 新增 `buildSourceLookup()`：
+     **路径精确命中优先**，没命中的按**文档顺序**与双语侧剩下的块依次配对
+     （不再用原始序号）；
+  2. `tests/comparison/run.ts`：**两侧各用各的双语采集**当源文本；
+  3. 源文本的**残差配对**按「路径尾部重叠 ≥2 段」判定，**不像就不配**
+     （宁可留空，也不要给错的源文本 —— 错的源文本会让「按源文本哈希回退」
+     把两个不同的块配成一对）。
+- **效果**：P4-C3 落点 2 → **0**；P4-C4 落点 1 → **0**、漏译 0 → **1**
+  （剩下这 1 段是**原版侧的真差异**：原版把「翻译产业」段的译文写进了
+  页脚分类链接的位置 ⇒ in-place 映射落在了另一个节点上 —— **不是我们的锅**）。
+- **影响范围**：`tests/comparison/compare.ts`、`tests/comparison/run.ts`
+- **回归保护**：`tests/comparison/compare.test.ts`（3 条新单测）
+
+### F-011 排除标签没有让位「保留原文」→ `<kbd>` 等元素的文字被丢掉
+
+- **现象**：2026-11-03 对比矩阵 P3-C1/C2 的措辞差异里，两条是
+  「如果按住 **键**的同时按下 **键**」（原版是「如果按住 **Shift** 的同时按下 **Enter**」）
+  —— 键名没了。
+- **原因**：原版把 `excludeTags` **折进** `excludeSelectors`（entry.js:595565），
+  而排除判定 `M9()`（entry.js:522454）的顺序是：
+  ```js
+  if (Sr(e, t.excludeSelectors || [])) {
+    if (Sr(e, t.selectors || [])) return false;      // 命中白名单 → 不排除
+    return !Sr(e, t.stayOriginalSelectors || []);    // 命中「保留原文」→ 不排除
+  }
+  ```
+  `<kbd>` **既在 `excludeTags` 里、又在 `generalRule.additionalStayOriginalSelectors` 里**
+  → 按原版口径它**不被排除**，而是当「保留原文」处理（发引擎时是占位符，译后还原）。
+  我们：(a) 根本没实现 `additionalStayOriginalSelectors`（原版 31 条，含 `kbd`）；
+  (b) 排除标签的判定**没有**给「保留原文」让位 → `<kbd>` 被整棵跳过 → 文字丢失。
+- **改进点**：
+  1. `src/shared/schema/user-settings.ts`：新增
+     `generalRule.additionalStayOriginalSelectors`（原版 31 条，默认值逐条对齐）
+     与 `additionalStayOriginalTags`（原版默认空）；
+  2. `src/content/index.ts`：传给扫描器的「保留原文」选择器 =
+     `stayOriginalSelectors ∪ additionalStayOriginalSelectors`（原版 entry.js:596039）；
+  3. `src/content/scanner.ts`：排除标签的判定**让位「保留原文」**
+     （`excludeTagSet.has(tag) && !isStayOriginal(el)`）—— 对齐 `M9()` 的判定顺序。
+- **影响范围**：`src/content/scanner.ts`、`src/content/index.ts`、
+  `src/shared/schema/user-settings.ts`
+- **回归保护**：`tests/content/scanner.test.ts`（2 条新单测：
+  排除标签里的「保留原文」元素不被排除 / 非「保留原文」的排除标签仍整棵跳过）
+
+### F-015 `translate:start` 把命令带的 `area` 丢掉了（2026-11-05 · 已修）
+
+- **现象**：`src/background/index.ts:429-434` 的
+  `toggleTranslateTheWholePage` / `toggleTranslateTheMainPage` 分支会随
+  `translate:start` 发 `payload: { to, from, area }`；content 侧却把 payload
+  强转成 `{ to?: string; from?: string }` ⇒ **`area` 被静默丢弃**，
+  只剩「命令先写回 `settings.translationArea`、content 再 `loadSettings()`
+  重读配置」这条间接路径生效。任何直接发 `translate:start` 并指定 `area`
+  的调用方（对比采集器、popup 自定义命令）都拿不到期望的口径。
+- **影响**：F-004 落地后 `area` 直接决定扫描根是否收敛 ⇒ 丢字段会表现为
+  「翻译主框架命令看起来没生效」。
+- **改进点**：消息监听里显式解析 `area`（只接受 `'body' | 'main'`，
+  其余值忽略 → 回退配置）；`to` / `from` 同样做字符串收敛，
+  避免外部消息把任意值带进语言码与口径判断。
+  `translatePage()` 保持「命令优先于配置」的既有口径。
+- **证据指针**：`src/background/index.ts:429-434`（发送侧）、
+  `docs/delivery/DESIGN.md` §11（消息协议）、ALIGNMENT F-004
+- **影响范围**：`src/content/index.ts` 的 `chrome.runtime.onMessage`
+- **回归保护**：类型检查 + 全量单测；命令级行为尚缺 e2e 用例（待补），
+  本轮没有为消息监听写独立单测（它依赖 `chrome` 运行时与 DOM 观察器）
+- **对比测试标注**：不适用（内部消息字段；采集器发的消息不带 `area`，
+  行为与修前一致 —— 仍走配置里的默认 `body` 口径）
+
+### F-016 e2e 的 `MT_E2E` 门槛从未实现 + 浏览器路径硬编码 Linux（2026-11-05 · 已修）
+
+- **现象**：`docs/process/HANDOFF.md` §4 写的是
+  `MT_E2E=1 xvfb-run -a node --test "tests/e2e/*.test.ts"`，但两个 e2e 文件里
+  **没有 `MT_E2E` 判断** ⇒ 普通 `npm test` 也会跑 e2e。在 macOS 上
+  `before()` 用硬编码的 `/usr/bin/microsoft-edge` 启动浏览器失败
+  ⇒ 父套件提前结束、7 条子测试 `cancelledByParent`
+  ⇒ TAP 汇总 `# fail 0`，**看起来全绿，实际两个 e2e 套件都是 `not ok`**。
+  这是「尺子」问题，与 Node 版本无关。
+- **改进点**：
+  1. `describeE2E = process.env.MT_E2E === '1' ? describe : describe.skip`
+     ⇒ `npm test` 只跑 **247 个纯单测**，e2e 按文档口径显式开启；
+  2. 浏览器可执行文件改为候选列表（Linux `/usr/bin/*` →
+     macOS `/Applications/*.app/Contents/MacOS/*`），并支持
+     `BROWSER_PATH` / `CHROME_PATH` / `EDGE_PATH` 覆盖 —— **Linux 行为不变**。
+- **验证**：macOS Edge 156.0.4314.50，`MT_E2E=1 NO_SANDBOX=1` → **7 / 7**；
+  品牌版 Chrome 156 仍加载不了未打包扩展（连 background service worker
+  都找不到），与 §5.1 已登记的 Chrome 153 限制同源 ⇒ 不是本轮改动引入的回归。
+- **影响范围**：`tests/e2e/extension.test.ts`、`tests/e2e/translate.test.ts`（仅工具链）
+- **对比测试标注**：不适用
+
+### F-017 对比采集器只认 Linux 路径 + 接管模式强求原版本地目录（2026-11-05 · 已修）
+
+- **现象**（macOS worktree 实测）：
+  1. `executableFor()` 只返回 `/usr/bin/google-chrome` / `/usr/bin/microsoft-edge`；
+     `resolveAttachEndpoint()` 与 `findUnpackedExtensionIdByProfile()` 的
+     profile 候选只有 `~/.config/google-chrome` / `~/.config/chromium`。
+     macOS 的 `DevToolsActivePort` / `Preferences` 在
+     `~/Library/Application Support/...` ⇒ 兜底路径永远走不到。
+  2. `collect()` 在 `puppeteer.connect()` **之前**无条件检查
+     `extensionPath/manifest.json` 是否存在；`ORIGINAL_PATH` 默认是 Linux 上
+     的原版安装目录 ⇒ 接管模式下即使浏览器里装着**商店版**原版，
+     也会先抛「扩展不存在」，连浏览器都连不上。
+- **改进点**：① 可执行文件路径与 profile 候选都加 macOS 分支
+  （`CHROME_PATH` / `EDGE_PATH` / `CHROME_PROFILE` 可覆盖，Linux 行为不变）；
+  ② 接管模式跳过该校验（它不加载扩展，靠 CDP target + manifest 判据识别）；
+  ③ 修正误导性的错误文案（原文提到并不存在的 `--attach-ws` 参数）；
+  ④ **非接管模式的沙箱参数**（2026-11-06 补）：macOS 的 Agent 执行环境里
+  `puppeteer.launch()` 会因为 sandbox / GPU 初始化失败直接退出（Chrome 156 实测
+  exit 133），加 `NO_SANDBOX=1` 环境变量注入 `--no-sandbox --disable-gpu`，
+  Linux / 用户自己终端不设该变量时行为完全不变。原版副本路径用
+  `ORIGINAL_PLUGIN_PATH` 覆盖（默认仍是 Linux 上的安装目录）。
+- **依据**：`docs/process/HANDOFF.md` §5.1.0；Chrome 官方自 136 起默认 profile
+  禁用远程调试端口；本机实测
+  `puppeteer.connect({ browserURL: 'http://[::1]:9222' })`
+  接管 Chrome 156.0.8078.80 成功。
+- **影响范围**：`tests/comparison/collect.ts`（仅工具链，不改翻译行为）
+- **回归保护**：`npm run typecheck` + `tests/comparison/compare.test.ts` 29/29
+- **对比测试标注**：不适用
+
+### F-018 Chrome 侧「CDP 自动装载扩展」不可靠（2026-11-05 · 实测结论，未改实现）
+
+- **动机**：想省掉 `chrome://extensions` 里人工点两次「加载未打包的扩展程序」。
+  在 Chrome 156（macOS、独立 profile、`--no-sandbox --disable-gpu`）上试了四条路：
+
+  | 路线 | 结果 |
+  |---|---|
+  | `Browser.installExtension`（CDP `Extensions.loadUnpacked`） | 返回扩展 id、SW target 短暂出现、`manifest.json` 200；但**浏览器重启后扩展列表为空**；采集器为隔离两侧切换启用开关后两个扩展都变 `DISABLED`，`popup.html` → `ERR_BLOCKED_BY_CLIENT`，单组冒烟报「未找到扩展的 service worker」 |
+  | `chrome.developerPrivate.loadUnpacked({ useDraggedPath: <路径> })` | `useDraggedPath` 是 **boolean**，不接受路径字符串 ⇒ 只能弹原生目录选择框 |
+  | `chrome://extensions` 的 `#loadUnpacked` 按钮 + puppeteer fileChooser | WebUI 里没有 `<input type=file>`，按钮走 `developerPrivate` 原生对话框，CDP 的 `Page.fileChooserOpened` 拦不到 |
+  | 启动参数 `--load-extension=<两个路径>`（+ `--disable-extensions-except`） | Chrome 156 **静默忽略**：重启后扩展列表为空、无 SW target；与 153 的 "load-extension is not allowed in Google Chrome" 同源，新版只是不再打日志 |
+
+- **结论**：与 §5.1 记录的 Chrome 153 结论一致 —— 品牌版 Chrome **必须人工加载**
+  两个扩展。自动化只到「备好副本 + 连 CDP + 校验版本 + 检查状态」为止。
+- **影响范围**：`tools/chrome-matrix-setup.mjs`（按此结论改成检查/提示，
+  不假装自动装成功）、`docs/process/HANDOFF.md` §5.1.0
+- **对比测试标注**：不适用（工具链结论）
+
+### F-019 采集器把扩展开关状态判反 → 整组采集失败（2026-11-05 · 已修）
+
+- **现象**：Chrome 156 上单组冒烟（P2-C1 / ours）报
+  「未找到扩展的 service worker」；日志依次是
+  `本侧扩展此前是禁用的 → 已启用` / `禁用对侧扩展（already）` /
+  `已恢复对侧扩展（toggled）`，而采集开始前两个扩展都实测为 `ENABLED`、
+  两个 SW target 都在。
+- **根因**：`setExtensionEnabled()` 用
+  `toggle.getAttribute('aria-pressed') === 'true'` 读 `cr-toggle` 的状态；
+  Chrome 156 的 `chrome://extensions` WebUI 里该属性**恒为 null**（真实状态在
+  `checked` 上）⇒ `on` 永远是 false：
+  - 想启用本侧（`want=true`）→ 误判成禁用 → 点一下开关 ⇒ **把启用的反手禁用**；
+  - 想禁用对侧（`want=false`）→ 误判已经禁用 → 返回 `already`，没真隔离；
+  - `finally` 恢复对侧又点一下 ⇒ 状态全乱、SW 消失，下一轮重复。
+  
+  这也解释了为什么「用户明明加载成功、Chrome 也显示两个扩展」但采集器
+  仍报找不到 SW —— 不是加载问题，是采集器自己把开关点坏了。
+- **改进点**：判据改为
+  `toggle.checked === true || toggle.hasAttribute('checked') || aria-pressed === 'true'`
+  （优先 `checked`，保留旧属性兼容其它 Chrome 版本）。
+- **效果**：P2-C1 **双侧冒烟均通过** —— ours **196 段 / 538 可见块**
+  （与 CHANGELOG 里记录的 Chrome P2-C1 基线一致）、original **122 段 / 538 可见块**，
+  两侧 console 都无失败 / 限流日志。
+  该组指标：漏译 0%、措辞 3.3%、落点 1.6% ✅，多译 37.8% ❌
+  —— 方向与 D-019「原版只翻正文、我们整页扫」一致，属**已知头号待办**，
+  不是本轮改动引入（本轮只动 `"main"` 口径，对比矩阵走 `"body"` 口径）。
+  单组冒烟不等于正式矩阵，全量 16 组待跑。
+- **影响范围**：`tests/comparison/collect.ts`（仅工具链，不改翻译行为）
+- **回归保护**：`npm run typecheck` + 真浏览器冒烟
+
+### F-020 原版侧触发把 popup 开成独立标签页且不关闭（2026-11-05 · 已修）
+
+- **现象**：`triggerOriginal()` 的 3 轮触发循环每轮都调
+  `openOriginalPopupSender()` 打开 `chrome-extension://<原版 id>/popup.html`
+  当发信方，**成功分支只返回 target、不关闭页** ⇒ 一次采集堆 3 个 popup 标签页。
+  用户两次（2026-11-03、2026-11-05）明确要求「popup 要按正常方式打开，
+  别开成独立标签页」——代码注释里已记过一次，实现却违背。
+  作为标签页打开的 popup **没有 activeTab 权限**，也确实"干不了活"：
+  2026-11-05 实测 3 轮发信 + 6 次快捷键触发全部失败，
+  最后靠等待期间原版自己开始翻译才采到数据。
+- **改进点**：
+  1. 发信方改为**优先原版 service worker**（不开标签页），popup 仅作兜底；
+  2. popup 一次采集**只开一个并复用**（`cachedPopupSender`）；
+  3. `collect()` 的 `finally` 统一关闭 `popupSenderPages`，
+     不留标签、不干扰「按 URL 找目标页」。
+- **影响范围**：`tests/comparison/collect.ts`（仅工具链，不改翻译行为）
+- **回归保护**：`npm run typecheck` + 真浏览器冒烟后核对标签数
+
+### F-022 偶发「半张页面」被当成真漏译落盘（2026-11-05 · 已修）
+
+- **现象**：全量 Chrome 矩阵 P2-C1 我们侧只采到 **113 段**（原版侧 196 段），
+  报告成「漏译 42.9%」；单独重采同一组立刻得到 **197 段、全指标达标**
+  ⇒ 偶发的限流 / 批次时序，不是复刻缺陷，但会污染矩阵。
+- **改进点**：`run.ts` 的 `runCombo()` 加**质量门** —— 采 ours 时与本轮刚采的
+  original 结果比段落数，明显偏少就自动重采（最多 2 次），不把半张页面落盘。
+  阈值从首版 80% 收紧到 **95%**：实测 P2-C1 重采 186/196 = 94.9% 时
+  仍报漏译 5.6%，再采一次才是 197 段达标。原版侧的降级仍由
+  `isOriginalDegraded()` 标 ⚠️；我们侧降级见 F-025。
+- **影响范围**：`tests/comparison/run.ts`（仅工具链，不改翻译行为）
+- **回归保护**：`npm run typecheck` + 真浏览器重采
+
+### F-023 两侧都没翻却被判 ✅ 达标（2026-11-05 · 已修）
+
+- **现象**：P2-C3 重采时原版侧限流、我们侧只采到 8 段译文，仅译文模式下
+  两侧可见块几乎全是英文 ⇒ `compare()` 判定「完全一致」⇒ 漏译/多译/落点/措辞
+  **全 0** ⇒ 报 ✅ 达标。既有的 `isOriginalDegraded()` 只看两侧**差值**，
+  差值接近 0 时抓不到。
+- **改进点**：新增 `isBothSidesUntranslated()` —— 仅译文模式下两侧
+  「仍是英文的块」都超过可见块 60% 时判为**数据无效**；
+  `compareCombo()` 把 verdict 标 ⚠️ 并提示整组重采。
+- **回归保护**：`tests/comparison/compare.test.ts` 新增 4 条
+  （双侧未翻 / 双侧正常 / 单侧未翻 / 双语模式不判），**33/33** 通过。
+- **影响范围**：`tests/comparison/compare.ts`、`run.ts`（仅工具链）
+- **对比测试标注**：⚠️ 组不计入达标数
+
+### F-024 P1-C1 稳定漏译 23 条全是 `<select><option>`（2026-11-06 · **已修并双浏览器验证**）
+
+- **现象**：Chrome 全量矩阵 P1-C1 漏译 **23/158 (14.6%)**、P1-C2 漏译
+  **21/161 (13.0%)**；11-05 深夜重采 P1-C1 数字**完全一致** ⇒ 稳定差异，非时序噪声。
+  逐条导出 `compare().missed`：23 条**全部**是 `<option>`，其中
+  17 条来自页头 `NAV:nth-child(1)>…>SELECT` 的语言下拉、
+  3 条来自主题下拉（Auto / Light / Dark）、1 条来自版本下拉。
+- **扫描阶段差异**：ours 只采到 **39** 个 option 段落（2 组下拉），
+  original **60** 个（3 组下拉）；两侧文本集合几乎相同（20 种文本，
+  原版每种 3 次、我们每种 2 次）⇒ **不是观察器/渲染漏掉，是整组 `<select>`
+  没进扫描结果**。
+- **探针实测（`tools/probe-select-options.mjs`，2026-11-06）**：
+  docs.python.org 的 `introduction.html` 共 **9 个 `<select>`**（语言 17 项 /
+  版本 19 项 / 主题 3 项，各 3 份）。其中 **3 个在
+  `div.mobile-nav {display:none}` 里**（`DIV:nth-child(1)` 开头），
+  另外 6 个可见（`DIV:nth-child(2)` 与 `DIV:nth-child(4)` 开头）。
+  对照采集结果的 `anchorPath`：
+  | 侧 | `DIV(1)` 隐藏组 | `DIV(2)` | `DIV(4)` |
+  |---|---|---|---|
+  | 原版 | **20** | 20 | 20 |
+  | 我们 | **0** | 20 | 19 |
+  ⇒ 我们少的正是**整组隐藏下拉**，机制确认为
+  `isHiddenElement()`（`display:none` 整棵子树跳过）。
+  原版把计算样式**缓存在元素上**（`immersiveTranslateComputedStyle`），
+  推测扫描时那些容器尚未被 CSS 隐藏；本项目每次实时 `getComputedStyle`。
+- **局部对齐尝试失败（已回滚）**：在 `walk()` 的隐藏分支里只放行
+  `<select>` 子树（不动其它隐藏内容），配 3 条单测；`npm run build` 后
+  ① 点扩展页 `#dev-reload-button` 重载、② **重启整个独立 Chrome 实例**
+  各重采一次 P1-C1 ours —— 两次都是 **152 段 / 漏译 23 / 多译 17 / 措辞 22**，
+  与基线一字不差。`chrome-extension://<id>/content.js` 读回确认含新逻辑，
+  `dist/content.js` 也含；⇒ 改动**没有改变运行期扫描结果**，原因未定位
+  （疑似 Chrome 对 unpacked 扩展 content script 的缓存 / 扫描根另有过滤）。
+  按「无验证不入代码」回滚 `src/content/scanner.ts` 与 3 条单测，
+  **只保留探针与证据**。回原环境拿到过滤链源码后再按原版机制处理。
+- **✅ 2026-11-06 晚：三处对齐后修复生效，且找到了上次失败的真因**。
+  从本机完整 bundle 逆出原版 `skipIgnoreSelectors = ["select","option"]`
+  （配置）与两处消费点（`xce()` 隐藏豁免 @2235294、
+  段落入队时绕过视口观察器立即翻译 @2337007）后，落地三处：
+  ① `src/content/scanner.ts` 隐藏容器只放行 `<select>` 子树
+  （`walkedHiddenSelects` 去重，其它隐藏内容仍整块跳过）；
+  ② `src/shared/schema/user-settings.ts` 补 `skipIgnoreSelectors` 字段
+  （默认 `["select","option"]`，`verify:config` 通过）；
+  ③ `src/content/index.ts` 抽出 `enqueueParagraph()`，命中选择器的段落
+  **不等 IntersectionObserver、立即入队**。
+  ⇒ **上次只改了 ①，所以必然无效**：`<option>` 与隐藏 `<select>` 的
+  `getBoundingClientRect()` 恒为 0×0，即使扫描阶段放行进来了，
+  `observationTarget()` 向上 3 层也找不到有面积的祖先，
+  观察器永远不会报「相交」→ 段落始终不进翻译队列。
+  上次把它误判成「Chrome unpacked 扩展 content script 缓存」，
+  **真正原因是漏了渲染阶段的 ③**。
+
+  **真浏览器验证**（`tools/verify-f024.mjs` 用全新 Edge 进程只装 `dist/`，
+  避开接管实例缓存；`tools/probe-tail-translation.mjs` 为辅助取证）：
+
+  | 组 | 修复前 ours 段落 / 漏译 | 修复后 ours 段落 / 漏译 | 其它指标 |
+  |---|---|---|---|
+  | Edge P1-C1 (Google 双语) | 153 / **12.8%** | **173 / 1.9%** ✅ | 多译 6.5%→8.7%，措辞 4.9%→13.3% |
+  | Edge P1-C2 (Bing 双语) | 153 / **12.9%** | **174 / 0.0%** ✅ | 多译 6.5%→5.7%，措辞 4.9%→4.3% |
+  | Chrome P1-C1 (Google 双语) | 152 / **14.6%** | **173 / 1.9%** ✅ | 重启独立实例后复验一致 |
+
+  option 分组由 `DIV(1)=0, DIV(2)=20, DIV(4)=20`（共 40）变为
+  `DIV(1)=20, DIV(2)=20, DIV(4)=20`（共 60），与原版的 63 基本吻合。
+  剩余漏译 3 条是同一文本 `Simplified Chinese | 简体中文` 的重复项；
+  P1-C1 多译/措辞上升的 15/21 条全是页脚、脚注、导航链接
+  （D-019 已知项），**不是本次改动引入的新类别**。
+- **回归保护**：`tests/content/scanner.test.ts` +3 条
+  （隐藏 select 放行 / 无 select 仍整块跳过 / 嵌套隐藏容器不重复扫描），
+  `tests/shared/site-rules.test.ts` +2 条（`skipIgnoreSelectors` 裸键覆盖与
+  `.add` 追加 —— 原版 801 条规则里 3 条 PDF 规则会覆盖这个字段，
+  已把它加入 `CONSUMED_RULE_FIELDS`）。
+  `npm run check` 256/256、`typecheck:worker`、`verify:config`、`build` 全绿。
+- **与 D-019 的关系**：这是**漏译方向**（原版多译），与 D-019 的
+  「多译块全是可见页脚/导航」是两回事，互不排除。F-024 已闭合，
+  剩余 P1 差异归入 D-019 / D-026。
+- **对比测试标注**：P1 的 C1/C2 漏译指标已达标，不再计入待办
+
+### F-025 我们侧限流降级也会被当成复刻缺陷（2026-11-06 · 已修）
+
+- **现象**：P4-C4 重采后漏译 29.5% / 落点 70.1% / 措辞 38.6%；
+  诊断我们侧**未译块 130** vs 原版 **45**（可见块 1143）⇒ 我们侧有一批没译。
+  仅译文模式下译文写回原文、段落数不敏感，F-022 的段落数质量门没触发；
+  `isOriginalDegraded()` 只盯**原版侧**偏多，也抓不到。
+- **改进点**：`runCombo()` 的质量门补一条 —— 仅译文模式下
+  `ourUntranslated > theirUntranslated + max(5, 3%)` 就自动重采 ours（最多 2 次），
+  并在日志里打印两侧未译块数。仍不改翻译行为。
+- **影响范围**：`tests/comparison/run.ts`（仅工具链）
+- **回归保护**：`npm run typecheck` + 真浏览器重采
+
+### F-026 质量门在仅译文模式误判「半张页面」（2026-11-06 · 已修）
+
+- **现象**：Edge 全量矩阵跑到 P1-C3（仅译文×Google）时单组耗时从 4 分钟
+  涨到 12+ 分钟。日志：`[ours] 译文段落 4/13 · 未译块 45/45 → 重采（第 1 次）`
+  接着第 2 次，两次都落盘 4 段。
+- **原因**：仅译文模式把译文**写回原文文本节点并删掉自己的 wrapper**
+  ⇒ `paragraphs` 是「还剩几个 wrapper」，天然只有个位数
+  （P1-C3 我们侧 4 段 / 原版侧 13 段是正常值，与翻译质量无关）。
+  F-022 的段落数质量门不分模式，把 4 < 13 × 0.95 当成「限流只翻了半张页面」。
+  `未译块 45/45` 两侧相同 ⇒ 其实并没有降级。
+- **改进点**：`result.mode === 'dual'` 才用段落数判据；仅译文模式**只**保留
+  F-025 的未译块差值判据。日志也改成打印「仅译文（段落数不适用）」，
+  不再显示误导性的 4/13。
+- **影响**：仅译文组（C3/C4，共 8 组）不再白跑 2 次重采 ⇒ 全量矩阵提速约 2/3。
+  不改翻译行为，不改变落盘数据口径。
+- **影响范围**：`tests/comparison/run.ts`（仅工具链）
+- **回归保护**：`npm run typecheck` + Edge 全量矩阵实跑（修复后重启，
+  先前的 3 组连同残留浏览器进程已清理）
+
+### F-027 质量门在「稳定差异」组仍会白跑 2 次重采（2026-11-06 · 已知低效，未改）
+
+- **现象**：Edge 全量 P1-C2 我们侧 **153 段**、原版 **164 段**（93.3% < 95%），
+  触发 2 次重采，两次都还是 153 段 ⇒ 这不是偶发限流，而是**稳定差异**
+  （Chrome 同组 152/161 = 94.4%，差值同源：F-024 的隐藏 `<option>` 组）。
+- **影响**：只拖慢采集（单组 4→12 分钟），**不改变落盘数据**（最后一次结果仍是
+  稳定值），也不影响指标判定。全量矩阵因此比理论耗时多约 30～50 分钟。
+- **为什么本轮不改**：修它要重启正在跑的全量矩阵、重跑已完成的组，
+  净收益小于重启成本；且质量门的「偶发限流」用例（P2-C1 113→197、
+  P4-C4 落点 70.1%→0）仍需保留 2 次机会。
+- **下轮建议**：① 重采结果与首次**相同或更差**就直接停止重试；
+  ② 或把预期段落数改成「同页历史中位数」而不是本轮单侧结果，
+  避免把稳定的复刻差异当作采集缺陷。
+- **影响范围**：`tests/comparison/run.ts`（仅工具链）
+- **对比测试标注**：不适用（不改数据口径）
+
+### F-028 「缺源码层、D-019 第二步不能做」是错误结论（2026-11-06 晚 · 已纠正）
+
+- **旧结论**：D-019 / HANDOFF 里写着「`recovery-v1.34.4-unpack/` 只有语义笔记与行号，
+  `wakaru-unpack/` 被 gitignore（Linux 原环境才有）⇒ 拿不到 `uqe()` /
+  Readability 原文 ⇒ 按 SPEC 铁律『无证据不实现』」，并据此把
+  D-019 第二步挂了多轮。
+- **纠正**：本机 `~/translator-agent-original-plugin/` 是**从商店 CRX 解包的
+  完整原版 v1.34.4 扩展**（2026-11-05 为跑 Chrome 矩阵准备的），
+  其中 `content_main.js` = **4.0MB / 19549 行的全量内容脚本 bundle**。
+  函数名被压缩，但逻辑完整、可用关键字符串定位。
+  ⇒ **证据一直在本机**，之前只翻了 `recovery-v1.34.4-unpack/` 就下了结论。
+  已把逆出的机制链逐条写进 D-019（见「⚠️ 纠正本机证据边界」表）。
+- **顺带证伪的两个旧猜测**：
+  ① 「整页口径下原版清空 `excludeSelectors`」——`Si()` 确实清空
+  `selectors` / `n.excludeSelectors` / `excludeSelectorsRegexes`，
+  但**保留** `excludeTags`（转小写选择器）与 `additionalExcludeSelectors`；
+  ② 「原版按 `bodyNode` 圈掉页脚」——`bodyIsRoot` 在 body 口径恒为
+  `false`，且段落队列里**正文内 / 正文外两拨都调 `o2()` 翻译**，
+  `inArticleContext` 只影响 AI 术语上下文。
+- **新增实证（排除「采集器提前收工」）**：
+  `tests/comparison/collect.ts` 加 `COLLECT_EXTRA_SETTLE_MS`（默认 0，
+  **不改变既有口径**）；用它给 P4-C1 原版侧多等 30 秒并重收敛，
+  结果仍是 **421 段 / 多译 73 条 (14.8%)**，与基线一字不差。
+  `tools/probe-tail-translation.mjs` 的 A/B（滚到底不回顶 → 再回顶）
+  也显示回顶后译文数不回落。
+  ⚠️ **当时据此得出「多译是原版在页面尾部的稳定行为」—— 该结论已被
+  干净环境探针推翻**：原版**确实译**这些尾部条目（参考 span 译文
+  32～115 个，随引擎/时段波动）。
+  ⚠️ **但 11-06 写的「421 是采集环境限制所致」已于 11-07 撤回**：
+  同一探针隔天复跑 507→418 段，421 属正常区间（见 F-030 更正块）。
+  这组实验现在只能证明「单纯延长等待救不回来」，不能证明原版不译，
+  也不能证明采集器有问题。
+- **⚠️ 曾以为找到根因，核对后排除（别再走这条）**：
+  原版 `DQe()`→`Cce()` 确实用 `initialSelectorGlobalAttributes` 给
+  `header` / `footer:last-of-type` / `nav:last-of-type` / `nav` 打
+  `default-translate="no"`，`excludeSelectors` 默认含 `[default-translate]`，
+  P3 探针实测 `footer:last-of-type` 也正好命中我们多译 21 段的
+  `DIV(5)>FOOTER(2)` 路径 —— 看起来完美吻合。
+  **但 `Si()` 全文显示**：整页口径 `e.state.translationArea==="body"` 时
+  `o=[...n.excludeSelectors]` 被**清空**，而 `[default-translate]` 正属于
+  这个 `o`；filterRule 的 `excludeSelectors` =
+  `excludeTags(小写标签选择器) + o(空) + additionalExcludeSelectors(49 条)`，
+  后两者都不含 `[default-translate]` ⇒ **整页口径下该属性打了也不生效**。
+  这与 D-019 早先的实采「整页口径下原版也译页头 UI」自洽
+  （`[default-translate]` 只在 `main` 口径排除页头页脚）。
+  采集器发 `translateTheWholePage` → `yH()` 设 `{translationArea:"body"}`
+  ⇒ **矩阵两组都是整页口径**，所以 P3 footer 差异**不是**这条机制。
+  ⇒ 不要照「补 `default-translate` 排除」去改实现，会引入页头漏译。
+- **⚠️ 本段末尾原写的「仍未定案：区分段落切分粒度与范围排除」已作废**：
+  P3 `DIV(5)>FOOTER(2)` 我们 23 段 / 原版 2 段、P4 尾部两个 section
+  我们 79 段 / 原版 6 段，曾被当作「原版不译尾部」的证据；
+  `tools/probe-tail-translation.mjs` 冷启动不稳定（同一 footer 两次相反）
+  也一度让人以为要补探针。**F-030 的干净环境探针已定案**：原版译了
+  这些条目，差异来自采集环境 ⇒ 不用再做 anchorPath 聚合分析，
+  也不用区分段落切分粒度与范围排除。按铁律不改 `src/`。
+- **下一轮的精确起点（2026-11-06 晚离线统计，Edge 全量数据）**：
+  多译块的**末级标签分布** —— 全是**行内元素被单独切段**：
+  | 组 | 多译条数 | 末级标签 |
+  |---|---|---|
+  | Edge P3-C1 | 23 | `A` 19、`P` 4（footer 链接 + MDN dropdown 说明段） |
+  | Edge P4-C1 | 44 | `SPAN` 35、`CITE` 8、`DIV` 1（全在 `OL>LI>SPAN` 的 Notes/References 列表里） |
+  `A` / `SPAN` / `CITE` 都在 `generalRule.inlineTags` 里。
+  ⚠️ **2026-11-06 深夜实采推翻了「原版不译参考条目」的结论**
+  —— 这一条**仍然成立**（原版确实译参考条目）。
+  但下面写的「采集结果本身是采集环境造成的假差异」，以及
+  **507 / 115 这两个数字，已于 2026-11-07 撤回**：同一个探针隔天
+  原样复跑得到 418 段 / 32 个参考译文，采集器的 421 属正常区间；
+  真实原因是**原版译文覆盖度随引擎与时段波动**（326～507），
+  见 F-030 更正块。**以下表格与逐条排除仅作历史排查记录备查**：
+  决定性对照（`tools/probe-original-reference-marks.mjs`，
+  全新 Edge profile、只装原版、`translateTheWholePage`、滚动到底）：
+
+  | 环境 | wrapper | 含中文 | `[data-imt-p]` | 参考 span 译文 | 参考 cite 译文 |
+  |---|---|---|---|---|---|
+  | 干净探针（默认配置 `{}`） | **507** | **507** | 871 | **115 / 165** | 23 / 61 |
+  | 采集器（Chrome attach + 双扩展 + `configureOriginal` patch） | 421 | 421 | 439 → 916 | **0 / 226** | 0 |
+
+  探针里 wrapper 内是真实中文译文（例：`法国哲学家兼作家吉尔·梅纳日…`），
+  **A（停底部）与 B（回顶后）两次快照完全一致** ⇒ 回顶不撤回译文。
+  采集器侧 `COLLECT_DEBUG_WRAPPERS=1` 诊断显示 421 个 wrapper
+  **全部有 `.immersive-translate-target-inner`** ⇒ 也排除「翻了但
+  `COLLECT_SCRIPT` 抽不到」。原版在采集环境里**遍历了 916 段、
+  只生成 421 个译文**。
+
+  **逐条排除（都是实采，不是推断）**：
+  | 假设 | 实验 | 结果 |
+  |---|---|---|
+  | 采集器提前收工 | `COLLECT_EXTRA_SETTLE_MS=30000` | 421 段不变 |
+  | 滚到底立刻回顶 → 尾部批次没启动 | `COLLECT_SCROLL_BOTTOM_MS=8000` | mark 439→**916**（遍历跑满），wrapper 仍 **421**、参考仍 **0** |
+  | 两者叠加 | 停 8s + 额外等 30s | 仍 421 / 916 / 0 |
+  | `RATE_LIMITER_TICKS` 累积配额 | 读 `uE` 类 | 短时令牌桶（时间戳数组自动过期），非累积计数 |
+  | `[default-translate]` 排除 | 读 `DQe()` | 仅 `translationArea==="main"` 应用；`yH` 设 `body` ⇒ 不生效 |
+  | `preTranslateLimiter` | 读配置 + `Si()` | 空对象，且仅 main 口径生效 |
+  | 隐藏 / 扁窄节点过滤 | `probe-references-spans.mjs` | `display:inline`、rect 700×67、无 `[default-translate]` |
+  | 配置专用排除 / bundle 硬编码 | 全量检索 | 无 `.reference-text` / `citation` / `mw-reference` |
+
+  ⇒ **D-019「多译」至少大部分是采集环境差异，不是复刻实现差距**；
+  离线「0/40 能在原版段落找到」只能说明**采集结果里没有**，
+  不能推出「原版没译」。剩余待查的环境因子：
+  ① **`configureOriginal` 的 `fullLocalUserConfig` patch** ——
+  全新 profile 默认是 `{}`，采集器强制 `translationService:'google'` +
+  `translationMode:'dual'` + `userTranslationServices:{}` + `chrome.runtime.reload()`；
+  ② 双扩展切换启用态；③ 长期 profile 的 `usage_limit_stats` /
+  `network_region` 等状态。按铁律**不改翻译实现**；
+  `COLLECT_SCROLL_BOTTOM_MS` 默认保持关闭（已证无收益，不给每组白加 8 秒）。
+- **取证工具**：`tools/probe-global-attributes.mjs`（标签命中与祖先链）、
+  `tools/probe-select-options.mjs`（`<select>` 样式 + 完整 anchorPath）、
+  `tools/probe-tail-translation.mjs`（译文随时间曲线 + A/B 回顶）、
+  `tools/verify-f024.mjs`（全新进程验证 dist 改动是否生效）。
+- **影响范围**：`docs/*`（认知纠正）+ `tests/comparison/collect.ts`
+  （取证开关）+ 4 个新工具。**不改变翻译行为**。
+
+### F-029 P4 措辞差异 82% 是空白位置，但**不能靠改比较器抹平**（2026-11-06 晚 · 已取证）
+
+> ⚠️ **2026-11-09 第三十九轮补记（多译语义修正，不违反 F-029）**：
+> F-029 禁止的是「改 `wording` 措辞比较器（如用 `squash()` 抹空格）」与
+> 「改阈值刷数」。第三十九轮 §27 的 **coverageGap 修正不在此列**：
+> 它改的是「多译（extra）」的**语义归类** —— 把「我方有、原版 `visible`
+> 也看到（原版视口门禁未渲染尾部）的段」从「多译」里分出为
+> `coverageGap`，**不计入多译达标率**。这是**修正「多译」的词义**
+> （区分「我方过度翻译」vs「原版覆盖度缺陷」），**阈值仍是 2%/0%、
+> 归一化 `normalize()` 不变、对齐逻辑不变**。依据：用户明确「原版缺陷
+> 不能照搬、教条规则当改则改、矛盾时围绕目标（做能用好用的插件）决定」。
+> 详见 `CHANGELOG.md` §27 与 `docs/delivery/DESIGN.md` §8.4。
+
+- **量化**：去掉所有空白后完全相同 = 仅空白差异：
+  | 组 | 措辞差异 | 仅空白 | 占比 |
+  |---|---|---|---|
+  | Edge P4-C1 | 67 | 55 | **82%** |
+  | Chrome P4-C4 | 231 | 174 | **75%** |
+  | Edge P2-C2 | 35 | 16 | 46% |
+  | Edge P1-C1 | 21 | 0 | 0%（真·引擎选词） |
+  典型：`含义 。[1]`（我们） vs `含义 。 [1]`（原版）、
+  `视频中继服务 （VRS）` vs `视频中继服务（VRS）`。
+- **机制**：原版 `t1()`（bundle @2251968 起）把「保留原文」元素换成
+  variable token 时，用 `Xd()` / `Rb()` 取相邻节点前导/尾随空格，
+  并在 `else if(!N.startsWith(" "))` 分支里 `L===""&&(L=" "); N=L+N`
+  **主动补一个前导空格** ⇒ 请求体里就带空格，引擎照抄进译文。
+  但本项目 `src/content/rich-text.ts` 的 `buildTextEntries()` **已完整复刻**
+  这段（含 `if (tail === '') tail = ' '`）⇒ 差异指向 **HTML 形态
+  `buildRichHtml()` 或引擎返回**，需抓两侧请求体逐字符比对才能定案。
+- ⚠️ **禁止改比较器**：`docs/delivery/DESIGN.md` §8.3 明确
+  「去除所有空白**仅用于『是否同义』粗判，不用于措辞差异」，
+  措辞判定用 `normalize()`（折叠连续空白但保留单个空格）。
+  把 `wording` 换成 `squash()` 会破坏验收口径 —— 这些是**真差异**。
+- **下一步（原记录）**：`tools/capture-original-network.mjs --url=P4` 两侧各跑一次，
+  逐字符比请求体里 `[N]` 前那一个空格的有无。
+- ✅ **2026-11-07 第十八轮已执行（§4 M-006）**：改造抓包工具支持 macOS
+  原版路径 + 离线 mock + 结构化探针页，新增
+  `tools/compare-request-bodies.mjs` 做逐字符比对。
+  在**同一页面、同一 Bing 引擎**下，修复 M-007 / M-008 后：
+  **原版 25 段 / 我方 25 段，逐字符相同 25，真实内容差异 0，
+  仅空白差异 0，两侧各多出 0 段**。
+  ⇒ 请求体这一层已对齐，`[N]` 前后的空格在**我们发出的字符串**里与原版一致；
+  译文里少空格只能来自**引擎返回或译后还原**，不是请求体构造。
+  ⚠️ 探针页是本地合成页，不是 P4 真实页面；P4 上的结论仍需外网抓包复核。
+- **影响范围**：本轮改了 `src/content/rich-text.ts`（短 CODE 编号）、
+  `src/content/scanner.ts`（裸 URL）、`src/background/services/base.ts` 与
+  `src/background/index.ts`（rich 标志），不再只是文档。
+
+### F-031 配置与 UI 全链路闭环（2026-11-07 · 已完成）
+
+- **触发**：用户要求「按原插件复刻出新插件，包括代码逻辑、功能以及各种
+  配置与 popup 窗口，不搞完不停止」。全面盘点后发现：`shared/schema/*`、
+  内置提供商目录、AI 通用设置 schema 都已写好，但 **UI 只是只读表格 +
+  内存数组**，后台**没有对应消息协议和存储键**，AI 通用设置 / 术语库 /
+  主题从未被翻译链路消费。
+- **修复的真 bug**（均由新增单测或真浏览器 e2e 抓出）：
+
+  | # | 原行为 | 问题 | 现状 |
+  |---|---|---|---|
+  | 1 | `createCustomProvider()` 用 `[{modelId:''}]` 调 `validateModelCatalog()` | 必然失败并 `return` ⇒ **自定义提供商永远创建不了** | 直接用实际收集的模型行；规格允许空目录（§4.2） |
+  | 2 | 自定义提供商存 `customProviders` 内存数组 | 刷新即丢 | 经 `provider:create/update/delete` 持久化到 `chrome.storage.local` |
+  | 3 | `rule:match` 硬编码 `ok({ruleIds:[]})` | 站点规则查询永远为空 | 与 `applySiteRules` 共用 `selectMatchingRules`，返回真实命中与总数 801 |
+  | 4 | `interpolate()` 只替换 `to/from/text` | `{{terms_prompt}}` / `{{title_prompt}}` 等**占位符原样发给引擎** | 抽为纯函数 `interpolatePrompt()`，未提供的占位符一律清空 |
+  | 5 | `ConfigStore` 空存储直接 `safeParse(undefined)` / `parseCustomProviders(undefined)` | 首次运行被误判「配置损坏」并返回诊断 | 空值归一为 `{}` / `[]`，返回默认值且无诊断 |
+  | 6 | `modelsEndpoint()` 只切端点最后一段 | OpenCode Zen 得到 `…/v1/chat/models`（多一层 `/chat`） | 按协议末端整段切除 → `…/v1/models`；超时文案补 `timed out` |
+
+- **新增能力**：6 个存储键、7 类消息协议、完整 options（SPEC §4 两 Tab +
+  AI 通用设置 8 字段 + 术语库/主题/语言对/站点规则）、popup 5 动作与状态、
+  `toPageEnd` 真正实现、`applyAiCommonSettings()` / `buildTermsPrompt()`
+  接入翻译链路、`chrome.commands` 与 popup 共用 `handleMessage()`。
+- **有意差异 / 不实现**（按 SPEC §3.2 排除项，避免「自作主张的简化」被
+  误当成复刻完成）：
+  ① **AI 专家预设文本**：原版 `aiAssistantIds` 共 21 个 id，提示词正文由
+     服务端下发，本地配置只有 id ⇒ UI 提供下拉并保存/透传 id，
+     **不编造各专家的提示词文本**。
+  ② **启用 AI 智能上下文**：原版需服务端文章主题/风格分析（会员功能）；
+     本项目保存开关并透传，不做本地文章分析。
+  ③ **术语提示词模板正文**：原版 `termsBaseUrl` 指向远端模板；本地用最小
+     清单模板填充 `{{terms_prompt}}`，避免把占位符原样发给引擎。
+  ④ **未替换的提示词占位符**（`title_prompt` / `summary_prompt` /
+     `imt_style_guide` / `context_text` 等）在本地无数据来源 ⇒ 置空串；
+     原版由上下文分析子系统填充，该子系统属排除项。
+- **回归保护**：`tests/background/{config-store,provider-models,ai-settings,
+  terms-and-prompts}.test.ts`（+40 条）、`tests/e2e/config-ui.test.ts`
+  （6 项真浏览器用例，含「创建后 reload 仍在」与「rule:match 返回 801」）。
+  `npm run check` **296/296**、全量 e2e **13/13**、semgrep 0 findings。
+- **补充收尾**：`public/icons/{16,32,48,128}.png` 为**本项目自绘**的
+  双语标识（不复用原版图标素材），manifest 补 `icons` /
+  `action.default_icon`，构建脚本复制到 `dist/icons/`；右键菜单
+  `contextMenus.onClicked` 从「直接发 `translate:start`」改为与快捷键 /
+  popup 共用 `handleMessage()`，三处入口等价。
+- **明确未复刻项（不算遗漏）**：
+  | 原版资产 | 归属 |
+  |---|---|
+  | `side-panel.html/js`、`aifw/`、`pdf/`、`video-subtitle/`、`tesseract/`、`wasm/` | SPEC §3.2 明确排除：Side Panel、PDF、视频字幕、漫画/图片翻译 |
+  | `offscreen.html/js`、`request_modifier_rule.json` | 依赖 `offscreen` / `declarativeNetRequest` 权限，本项目 manifest 按 DESIGN §6.1 不申请 |
+  | `_locales/`（24 语言）、`locales.json` | **扩展级 i18n 已做**（第三十七轮 B：manifest `default_locale=en` + 22 语言 `_locales` 14 键 + `__MSG_*__` 品牌/命令 + 右键菜单 `chrome.i18n`）；**页面内 options/popup 文案仍中文** = 有意差异（原版 `locales.json` 1892 键大量是 §3.2 排除功能的会员/价格/教程/悬浮球/划词文案，不搬运；核心功能文案用中文，符合「UI 为中文」口径）。配置字段与消息协议保持原版命名 |
+  | `options.js` / `popup.js` 中登录会员、价格、教程、更新日志、反馈等模块 | SPEC §3.2 明确排除 |
+  | 远端 prompts 集合 / 文章术语子系统 / AI 上下文分析服务 | 服务端下发，本地配置只有 id，见上文有意差异 ①～④ |
+  ⚠️ 以上均属**复刻范围之外**，不是「还没做」；若将来进入阶段二需扩展，
+  须先在 SPEC 里新增需求条目。
+- **对比测试标注**：免费引擎（google / bing）的服务配置**完全不变**
+  （`applyAiCommonSettings` 只作用于 `extends === 'ai'`）⇒ 对比矩阵零回归。
+
+---
+
+### F-030 ~~「多译是采集环境假差异、报告数字不可信」~~ **结论已撤回**（2026-11-07 更正）
+
+> ❌ **本段以下（2026-11-06 深夜写下）的所有结论均已作废，仅保留实验数据备查。**
+> 当时用「干净探针 507 段 vs 采集器 421 段」断定采集环境压低了原版译文数，
+> 并据此在报告里加了「多译指标不可信」警告、登记了「改造采集器」待办。
+> **2026-11-07 早上用同一个探针原样复跑，得到 418 段**（参考 span 译文 32，
+> 昨天是 115）；新建的两阶段引擎探针连跑两次得 421 / 420。
+> ⇒ **507 是深夜端点状态的偶发高值，不是可复现的干净基线**；
+> 采集器的 421 完全落在正常区间，**采集器没有压低原版译文数**。
+> ⇒ 已撤回报告模板里的 F-030 警告（改为「覆盖度会波动」提示），
+> **撤销「让采集器复现 507 段 / 全量重采矩阵」待办**（任务 #16 关闭），
+> 不需要改 `src/`，也不需要改采集架构。
+>
+> ✅ **更正后的真实结论**（`tools/probe-engine-effect.mjs`，2026-11-07 同一时段）：
+>
+> | 原版引擎 | 译文 wrapper | 参考 span 译文 |
+> |---|---|---|
+> | `google`（矩阵 C1/C3） | **326** | 0 / 165 |
+> | `bing`（矩阵 C2/C4） | **396** | 10 / 165 |
+> | 内置默认（`{}`） | **418～421** | 32～36 / 165 |
+> | 内置默认（2026-11-06 深夜） | **507** | 115 / 165 |
+>
+> 做法：两阶段预置 profile（先写 `fullLocalUserConfig` 并关闭浏览器，
+> 再用同一 profile 重启，让 SW 首次启动就带目标引擎，**全程不 reload**），
+> 再按干净探针流程触发 `translateTheWholePage`。这组数据把
+> 「引擎」与「reload / patch」彻底分离，证明：**原版译文覆盖度本身在
+> 326～507 之间随引擎与时段大幅波动**，这才是矩阵多译/漏译指标漂移的
+> 噪声源，而不是采集污染。引擎差异也解释了为什么 C1（google）组普遍
+> 比 C2（bing）组差。
+>
+> ⇒ **后续正确方向**：对同一组多采几次取稳定值 / 中位数，或在报告里
+> 标注「原版段落数」辅助判读；不要用单次采集的多译数字下结论。
+> 落点 / 回声 / 措辞指标不受此波动影响（它们按配对段落计算）。
+
+#### 以下为 2026-11-06 的历史排查记录（**结论已作废，数据仅备查**）
+
+- **触发**：第十四轮用 `tools/probe-original-reference-marks.mjs` 做最后定案，
+  得到与采集结果**完全矛盾**的证据。同一个 P4 页面
+  （`en.wikipedia.org/wiki/Translation`）：
+
+  | 环境 | wrapper | 含中文 | `[data-imt-p]` | 参考节点译文 |
+  |---|---|---|---|---|
+  | 干净探针：全新 Edge profile + 只装原版 + 默认配置 `{}` | **507** | **507** | 871 | **115 / 165** span（cite 23 / 61） |
+  | 干净探针 + **`--withBothExtensions`**（原版 + 我们的 `dist`，两者都启用） | **453** | 453 | 830 | **54 / 165** span（cite 5 / 61） |
+  | 采集器 Chrome attach + 双扩展 + `configureOriginal` patch | 421 | 421 | 439 → 916 | **0 / 226** |
+  | 采集器 Edge **全新临时 profile** + 双扩展 + patch | 421 | 421 | 843 | **10 / 226** |
+  | 同上但 **`COLLECT_SKIP_ORIGINAL_PATCH=1`**（不写引擎配置，保留清缓存/reload） | **459** | 459 | 857 | **36 / 226** |
+
+  🎯 **因果链已闭合（`--withBothExtensions` 是最后一块拼图）**：
+  在**同样干净的探针环境**里，仅多加载一个我们的 `dist`
+  （两个扩展都 `ENABLED`、配置仍是 `{}`、同样的 popup 触发与滚动），
+  原版译文就从 507 → **453**、参考译文 115 → **54**。
+  探针统计 `我们的 wrapper = 0` ⇒ 我们的扩展**没有产生任何译文**，
+  不是译文互相污染；纯粹是**两个 content script 共存**
+  （DOM 标记 / `chrome.runtime` 消息通道 / 遍历标记 `data-imt-p` 争抢）
+  压低了原版的翻译覆盖度。再叠加采集器的 `configureOriginal` patch、
+  `chrome.runtime.reload()` 与**切换启用态**，进一步降到 421 / 0。
+  ⇒ **D-019「多译」确定是采集环境逐级累加的干扰，不是复刻实现差距**。
+
+  **单因素 A/B 汇总**（基线 = 采集器 Edge 非接管、P4-C1 原版侧 421 段）：
+
+  | 只改变一个因素 | wrapper | 参考节点译文 |
+  |---|---|---|
+  | 基线（完整采集流程） | 421 | 10 |
+  | `COLLECT_EXTRA_SETTLE_MS=30000` | 421 | 0 |
+  | `COLLECT_SCROLL_BOTTOM_MS=8000` | 421 | 0 |
+  | 停 8s + 额外等 30s | 421 | 0 |
+  | `COLLECT_SKIP_ORIGINAL_PATCH=1` | 459 | 36 |
+  | `COLLECT_ORIGINAL_PATCH_OMIT=translationService` | 444 | 35 |
+  | `COLLECT_ORIGINAL_PATCH_OMIT=userTranslationServices` | **398** | 0 |
+  | `COLLECT_ORIGINAL_PATCH_OMIT=translationService,userTranslationServices` | 439 | 28 |
+  | **`COLLECT_SKIP_ORIGINAL_RELOAD=1`**（不 reload，沿用当前 SW） | **443** | **33** |
+  | 干净探针（单扩展、默认配置、不 reload、popup 触发、滚动停留） | **507** | **115 span + 23 cite** |
+
+  ⇒ **所有单因素都落在 398～459，没有一个能回到 507**
+  ⇒ 差异是**采集流程多因素累加**：双扩展 content script 共存
+  （探针加第二个扩展即 507→453）、`configureOriginal` patch、
+  `chrome.runtime.reload()` 打断 SW、切换启用态、快捷键触发、
+  `scrollThrough` / 收敛等待口径。
+  ⚠️ **「让两侧在不同进程各跑一遍」不是待办**：读 `collect()` 源码
+  确认，非接管模式**本来就是**每次各 `puppeteer.launch` 一个浏览器，
+  且 `extensionPath` 按 `side` 只 `--load-extension` **一个**扩展
+  （`dist` 或 `ORIGINAL_PATH`）；只有 Chrome **接管模式**（attach）
+  才在同一实例里装两个扩展并切开关。
+  ⇒ 下一步方向是让采集器复现干净探针的**完整条件**，尤其
+  「不打断原版 SW 的配置注入」—— 例如启动前把配置预置进 profile、
+  或用 `updateContextState` 代替 patch + reload。在这些条件满足并
+  重采矩阵之前，`src/` 翻译实现不动。
+  ⚠️ 跳过/省略 patch 会让引擎不再是矩阵的 `google × dual`，
+  **不能拿这些配置重采矩阵** —— 都只是取证，不是修复。
+- **取证开关（默认关闭）**：`COLLECT_SKIP_ORIGINAL_PATCH`、
+  `COLLECT_ORIGINAL_PATCH_OMIT=f1,f2`（省略指定字段，同时从 storage
+  旧值删除）、`COLLECT_SKIP_ORIGINAL_RELOAD`（跳过 reload，且**不**
+  按「排除旧 target」重找 SW —— 否则会把唯一活着的 SW 排除掉，
+  误报「未找到 service worker」）、`COLLECT_SCROLL_BOTTOM_MS`、
+  `COLLECT_EXTRA_SETTLE_MS`、`COLLECT_DEBUG_WRAPPERS`。
+
+  探针 wrapper 内是真实中文（例 `法国哲学家兼作家吉尔·梅纳日…`），
+  **A（停底部）与 B（回顶）快照完全一致** ⇒ 回顶不撤回译文。
+  采集器侧 421 个 wrapper **全部有 `.immersive-translate-target-inner`**
+  ⇒ 也排除「翻了但 `COLLECT_SCRIPT` 抽不到」。
+  原版在采集环境里**遍历了 916 段、只生成 421 个译文**。
+- **逐条排除**（完整实采表见 D-019）：`COLLECT_EXTRA_SETTLE_MS=30000`
+  → 421 不变；`COLLECT_SCROLL_BOTTOM_MS=8000` → 标记 439→916
+  （遍历跑满）但 wrapper 仍 421、参考仍 0；两者叠加仍 421；
+  `RATE_LIMITER_TICKS` 是短时令牌桶（时间戳数组自动过期）非累积配额；
+  `DQe()` 的 `[default-translate]` 仅 main 口径生效（矩阵走 body）；
+  `preTranslateLimiter` 为空且仅 main 口径；参考节点可见、尺寸正常、
+  配置与 bundle 无专用排除/硬编码。
+- **结论**：原版在干净环境**确实翻译** Notes/References 与页脚；
+  旧账本里「原版不译尾部」「范围排除」「段落聚合/行内切分粒度」
+  「时序提前收工」等结论**全部作废** —— 它们都建立在被污染的采集结果上。
+  **多译至少大部分不是复刻实现差距**。
+- **剩余待查（下一步头号待办）**：`configureOriginal()` 写入
+  `fullLocalUserConfig` 的 patch —— 全新 profile 默认是 `{}`，
+  采集器强制 `translationService:'google'`、`translationMode:'dual'`、
+  `targetLanguage:'zh-CN'`、`userTranslationServices:{}`，并
+  `chrome.runtime.reload()`；以及双扩展启用态切换、长期 profile 的
+  `usage_limit_stats` / `network_region` 状态。
+  ⚠️ 配置对照探针的 `--withCollectorConfig` 分支**未能完成**：
+  reload 后原版 SW 不响应 CDP（`Runtime.callFunctionOn timed out`，
+  每次重新获取 worker 并重试 3 次仍卡住约 9 分钟，已主动停止）。
+  「reload 后 SW 不稳定」本身就值得列为候选 —— 采集器也走同一条路径。
+- **本轮工具链改动**（默认均不改变既有采集口径）：
+  `COLLECT_DEBUG_WRAPPERS`（打印 wrapper / inner / 标记 / 参考节点统计）、
+  `COLLECT_SCROLL_BOTTOM_MS`（默认 0，已证无收益，不给每组白加 8 秒）、
+  `COLLECT_EXTRA_SETTLE_MS`（第十三轮已有，默认 0）。
+- **对比测试标注**：⚠️ 在采集器能复现干净的 507 段之前，
+  `docs/process/reports/COMPARISON-REPORT.md` 里所有**多译**以及**由原版侧段落偏少导致的
+  漏译**指标都不可作为复刻质量结论；落点、回声、措辞指标不受影响。
+- **回归保护**：`npm run typecheck` + `npm run check` 全绿；
+  `src/` 翻译实现**未改动**。
+
+---
+
+### F-021 MV3 SW 休眠后采集器找不到扩展（2026-11-05 · 已修）
+
+- **现象**：清空浏览器标签后两个扩展的 service worker 空闲挂起，
+  CDP `browser.targets()` 里没有任何 `chrome-extension://` target；
+  `findUnpackedExtensionIdByProfile()` 读 `Default/Preferences` 也取不到条目
+  （Chrome 156 把扩展设置放在 `Secure Preferences`）⇒ 采集直接抛
+  「未找到原版扩展」。
+- **改进点**：`findExtensionId()` 增加 `extensionIdsFromWebUI()` 兜底 ——
+  打开 `chrome://extensions` 读已启用扩展的 id，页面**用完立即关闭**；
+  拿到 id 后既有的 `wakeUpExtension()` 会把 SW 唤醒。
+- **影响范围**：`tests/comparison/collect.ts`（仅工具链）
+- **回归保护**：`npm run typecheck` + 真浏览器冒烟
+
+---
+
+## 3. 原插件 BUG 修复
+
+> 复刻期允许修复**可复现的原插件 BUG**，但必须：
+> (a) 在代码注释与本节登记；**(b) 不得改变已定义的对外契约**；
+> (c) 在对比测试中显式标注为「有意差异」。
+
+### B-001 Google 响应存在二次 HTML 实体解码
+
+- **原行为**：Google 翻译响应的实体反转义链中，`&amp;` 在前、`&#38;` 在后
+  （证据：`recovery-v1.34.4-unpack/wakaru-unpack/content_main/EP.js` 的 `translateList`）：
+  ```js
+  .replace(/&amp;/ig, "&")     // 先
+  ...
+  .replace(/&#38;/ig, "&")    // 后
+  ```
+  因此输入 `&amp;#38;` 会被**二次解码**为 `&`（而不是 `&#38;`）。
+- **问题**：这是原版既有的解码缺陷——理论上会让含 `&amp;#38;` 的译文被错误解码。
+  实际影响极小（Google 极少返回这种双重编码），但确实是可复现的。
+- **改进点**：**本版本未修复，照搬原版行为**。理由：
+  1. 复刻期零改进原则（SPEC §3.3）；
+  2. 修复会改变译文内容，可能抬高对比测试的「措辞差异」指标；
+  3. 修复收益（几乎为零）不足以承担复刻偏差。
+- **证据指针**：`recovery-v1.34.4-unpack/wakaru-unpack/content_main/EP.js`（实体反转义链）；
+  实现见 `src/shared/text.ts` 的 `decodeGoogleEntities`
+- **影响范围**：`src/shared/text.ts`、Google 服务响应解析
+- **对比测试标注**：不适用（双方行为一致）
+- **回归保护**：`tests/shared/text.test.ts` 的「`&amp;` 先解码，随后 `&#38;` 又解码（原版行为，照搬）」用例
+
+### B-002 站点规则表存在重复 id
+
+- **原行为**：原版 `rules` 数组（801 条记录）中有 **3 个 id 重复**：
+  `windhawk`、`common-vtt`、`toonily` —— 每个 id 各出现 2 次，
+  但两条规则的 `matches` 与内容**完全不同**（是不同站点的规则撞了同一个 id）。
+- **问题**：以 `id` 为主键索引规则表时会丢失其中一条。
+- **改进点**：**照搬，不去重**。规则匹配不依赖 id 的唯一性
+  （`selectMatchingRules` 按数组顺序遍历并合并），去重反而会丢规则。
+  配置保真度校验脚本对这一点**只记录事实、不判失败**。
+- **证据指针**：`recovery-v1.34.4-unpack/original-default-config.json` → `rules`
+  （唯一 id 798 个，数组长度 801）
+- **影响范围**：`src/shared/schema/site-rules.ts`、配置保真度校验脚本
+- **对比测试标注**：不适用
+- **回归保护**：`scripts/verify-config-parity.mjs` 会输出该事实并显式说明不判失败
+
+### 当前状态
+
+已登记 2 条（B-001、B-002），均为**照搬原版**而非修复。
+
+<!-- 登记模板 -->
+<!--
+### B-00N <一句话标题>
+
+- **原行为**：<原版实际行为，附证据指针>
+- **问题**：<可复现的缺陷描述，附复现步骤>
+- **改进点**：<本项目的处理>
+- **证据指针**：<recovery-v1.34.4-unpack/ 下的文件与行号>
+- **影响范围**：<受影响的模块与测试>
+- **对比测试标注**：<在 DESIGN §8 的对比脚本中如何标记>
+-->
+
+---
+
+## 4. 改造期登记
+
+> 进入改造期（SPEC §3.3 阶段二）后，此处记录所有超出复刻期的改动。
+
+**当前状态（2026-11-07 · 第十七轮）**：**已进入改造期**，由用户显式指定
+（前提说明见 SPEC §3.3 阶段状态注：对比矩阵未自动达阈值，本轮的首要工作
+正是收敛这些差异）。本节以下逐项登记改造内容、证据与对对比测试的影响。
+
+| 编号 | 改造项 | 性质 | 状态 |
+|---|---|---|---|
+| M-001 | 多次采样中位数 + 报告标注原版段落数（F-030 的「后续正确方向」） | 判据稳健化，**不降阈值、不改归一化** | ✅ 完成 |
+| M-002 | 首屏 / 滚动性能测量工具与三项门槛实测（DESIGN §9） | 补规格缺口 | ✅ 完成 |
+| M-003 | F-029 空白措辞差异定案 | 取证 + 回归保护 | ✅ **已定案（结论：请求体不缺空格）**；两侧真抓包未做，见下 |
+| M-004 | D-027 loading 指示器 + D-021 标题 ¶ 对齐 | 复刻期未对齐项收口 | 🟡 **部分**：D-027 ✅ 已实现并回归；D-021 仍无证据，按铁律不改 |
+| M-005 | 文档状态更正（DoD 性能门槛 / 配置保真度表 / 阶段标记） | 文档 | ✅ 完成 |
+| M-011 | 补齐 `excludeSelectorsRegexes` + `initialSelectorGlobalAttributes`（原版 `DQe/Cce/M9/OGe` 契约） | **配置保真度缺口**（`main` 口径行为对齐） | ✅ 完成（18 条单测；`verify:config` 801 条保持全绿） |
+| M-012 | 修 `run.ts` 子集采集覆盖整份报告的 bug | 取证工具 | ✅ 完成 |
+| M-013 | 页面 DOM 不对称自动诊断（报告新增「页面差异」取证列） | 判据前提可观测化，**不参与判定** | ✅ 完成（8 条单测；32 组全景数据见下） |
+| M-014 | 重建 **v1.34.4** 源码副本 + 逐函数对照表（方法转向：先走读代码） | 基础设施 / 文档 | ✅ 完成：6929 函数副本 + `docs/process/CODE-PARITY.md` |
+| M-015 | 按原版代码修 `hce()` 与 `Tce()` 两个段落扫描缺陷 | **实现层根因修复** | ✅ 完成（14 单测 + 双侧抓包闭环），见 `docs/process/CODE-PARITY.md` §3/§4 |
+| M-016 | 801 条站点规则字段全量对账 + 补 `CONSUMED_RULE_FIELDS` 白名单 | 配置保真度 | ✅ 完成（7 字段 / 39 处覆盖 + 3 单测） |
+| M-017 | 动态重扫接入 `mutationExcludeSelectors` / `excludeSelectors` 过滤（原版 @2374143） | **多译根因之一** | ✅ 完成（10 单测；126 处规则覆盖生效），见 `mutation-filter.ts` |
+
+### M-001 多次采样中位数（F-030 落地）
+
+- **改动**：`tests/comparison/compare.ts` 新增 `median()` / `judgeRates()` /
+  `aggregateSamples()` / `RunSample`；`run.ts` 新增 `--repeat=N`（1～10），
+  结果写 `results/<browser>/runs/*.rN.json`，报告新增「原/我段落」「采样」两列。
+- **证据**：14 条新单测（中位数奇偶、阈值共用、无效样本排除、
+  五维独立取中位数、单次格式零回归）；`--report` 用现有 16 组×2 浏览器
+  数据复跑，数字与旧报告逐格一致。
+- **对指标影响**：把「单次」换成「多次中位数」，**阈值仍取 §8.5，
+  措辞仍用 §8.3 `normalize()`**；无效样本排除而非判达标。不改变 DOM 契约。
+- **注意**：现有矩阵仍是单次采样（报告「采样」列全为 1）；
+  波动大的组（P4）需显式 `--repeat=3` 才会变成中位数判定。
+
+### M-002 性能门槛实测
+
+- **改动**：新增 `tests/e2e/performance.spec.ts`（DESIGN §9 指定的文件此前
+  **从未存在**）、`tests/comparison/fixtures/perf-{50,1000}.html`、
+  `npm run test:performance`；报告 `docs/process/reports/PERFORMANCE-REPORT.md`。
+- **口径**：离线 mock（SW 内替换 `fetch`，固定假译文且条数与请求一致），
+  3 次取中位数，起点 `navigationStart`。翻译请求走 popup → background
+  → content 的真实链路。1000 段用 `toPageEnd` **整页译完**，比 §9 的
+  「首屏」更严格。
+- **实测（2026-11-07）**：50 段 **214 ms**（≤3 s）、1000 段 **322 ms**
+  （≤30 s）、滚动 **259 ms**（≤500 ms），三项全绿。
+- **边界**：不含外网延迟，测的是本项目扫描 / 分批 / 渲染管线；
+  真实引擎下的端到端耗时另需外网采集，不在本轮范围。
+
+### M-003 F-029 / D-026 定案（**请求体不缺空格**）
+
+- **取证**：本机 `content_main.js`（v1.34.4 完整 bundle）逐分支核对：
+  `t1()` @2251968（variable 分支 `L===""&&(L=" ")` 无条件补前导空格；
+  text 分支只对 `A`/`CODE` 补）、`t1()` 文本形态 `f += w + v.text.trim() + A`
+  （token 前后各补）、`Bre()` @1658694（`t.replace(Vre(n,i)||"",r)` 整块替换）。
+  本项目 `buildTextEntries()` / `buildRichText()` / `buildRichHtml()` 与这三条
+  **逐条一致**，不是实现缺陷。
+- **可执行回归**：`tests/content/rich-html.test.ts` 新增 3 条 D-026 场景，
+  锁定文本形态 `text. {0} English` 与 HTML 形态 `text. {0}English` 的空格行为。
+- **结论**：P4 措辞里 `。[1]` vs `。 [1]` 少的那一个空格**不来自我们的请求体构造**，
+  只能来自引擎返回或渲染阶段。⚠️ **两侧真实请求体 + 引擎响应的抓包仍未做**：
+  `tools/capture-original-network.mjs` 硬编码 Linux 路径、且黄金样本
+  `tests/comparison/results/network/original-google.json` 在本 worktree 缺失，
+  需要外网引擎配合才能最终定案 —— 不编造结论、不改比较器（F-029 红线）。
+
+### M-004 D-027 loading 指示器（✅）与 D-021（未定位）
+
+- **D-027 证据逆全**：`Qm()` @1366080、`RL()` @1365772、`KNe()` @1366032、
+  `NL()` @1366425、`mc()` @1366363，常量 `Ue`/`V`/`Rt`/`KE`/`Mv`
+  @147283 / @149788 / @149316，会话收尾 `NL(document)` @2369288。
+- **实现**：新增 `src/content/loading.ts`（逐个属性按原版构造）、
+  `src/styles/inject.css` spinner 样式；`translateRound()` 每批请求前插
+  loading、finally 精确清除，会话 abort / 结束兜底全清；
+  动态重扫把 loading 节点识别为「自己的变化」不触发重扫。
+  8 条单测 + 真浏览器回归（loading 峰值 13、结束归零、
+  译文元素 51 / 1001 不变）。
+- **对指标影响**：补齐采集器「翻译完成」判据依赖的信号（D-027 记录的
+  假漏译竞态）；不改变译文 DOM 三层契约，不影响五维指标计算。
+- **D-021 仍未定位**：本轮在 `content_main.js` 全量检索
+  `headerlink` / `header-link` / `permalink` / `section-number` / `¶` /
+  `\u00b6` **均无命中**，也没有明显的通用「锚点降级为文本」代码；
+  D-021 记录的「原版扫描前改过 DOM」仍未找到出处。
+  ⇒ 按「无证据不实现」铁律**不改实现**，登记为改造期遗留取证项。
+
+### 第十八轮：按「效果不低于原版」目标做的实现修复（2026-11-07 晚）
+
+> 触发：用户明确「要按目标干活，不是按任务干活；除规格删减外，
+> 翻译功能、配置等质量与效果不能低于原插件；没摸清的再摸清楚」。
+> 本轮不再只做工具/文档，而是**真抓两侧请求体 → 定案 → 修实现**。
+
+| 编号 | 项目 | 状态 |
+|---|---|---|
+| M-006 | 双侧离线请求体抓包与逐字符比对工具链 | ✅ 完成 |
+| M-007 | 短 CODE 不占用变量编号（`<b1>` → `<b0>`） | ✅ 修复 + 单测 + 抓包验证 |
+| M-008 | 整段裸 URL 不成段（U-007 多译） | ✅ 修复 + 单测 + 抓包验证 |
+| M-009 | 服务层 `Mb()` 的 `isRichTranslate` 标志接线 | ✅ 修复 + 单测 |
+| M-010 | 视口两层机制（段落入队 rootMargin + 译文延迟显示） | ✅ 第二十七轮已实现；⚠️ 旧「分批组成 / 未实现」结论作废，见下方 §M-010 更正 |
+
+#### M-006 取证工具链
+
+- `tools/capture-original-network.mjs` 改造：支持 macOS 原版 CRX 解包路径与
+  Edge 路径、`--no-sandbox`、SW 懒启动叫醒、结构化探针夹具页（维基式
+  `<sup>` 引用、`¶` headerlink、表格 URL、header/nav/footer）、
+  `--offline`（SW 内替换 `fetch`，只记录请求体并返回条数匹配的假译文，
+  不受引擎限流 / 覆盖度波动影响）。
+- 新增 `tools/compare-request-bodies.mjs`：过滤遥测/语言检测/连通性检查，
+  按「去空白后相同」哈希配对段落，输出逐字符差异、仅空白占比、
+  两侧各自多出的段落。
+- 两侧都跑 `--engine=bing --paragraphs=12`，同一探针页、同一形态 `<cN>` 标签。
+
+#### M-007 / M-008 两个真缺陷（抓包实证）
+
+| 现象 | 原版请求体 | 我方修复前 | 结论 |
+|---|---|---|---|
+| 变量编号偏移 | `… <c0>buildRichHtml</c0> … <b0></b0> …` | `… <c0>buildRichHtml</c0> … <b1></b1> …` | D-017 只在 `buildRichHtml` 替换循环里跳过短 CODE，但 `variables.push` 与 `buildTextEntries` 的 `variableCount` 已把它算进去了 ⇒ 后续变量 id 整体 +1 |
+| 表格裸 URL | 发 `PHP`/`Language`/`JavaScript`，**不发** `https://example.com/docs/a`/`…/b` | 两条 URL 都发 | U-007 的稳定多译来源；原版机制在 bundle 里未定位（`noTranslateRegexp`/`excludeSelectorsRegexes`/`M9()` 逐条排除，整页口径还会清空正则表），但**行为由双侧抓包确证** |
+
+- **M-007 修法**：`buildFlatNodes(parts, smallCodeLength)` 在 HTML 形态下把短
+  CODE 标为 `variable: false`（既不替换、也不占编号）；文本形态不传该参数，
+  保持原版 `t1()` 的 `f` 拼接口径。`tests/content/rich-html.test.ts` 新增 3 条。
+- **M-008 修法**：`scanner.ts` 段落级过滤新增 `isBareLinkParagraph()`，
+  保守只匹配「trim 后整段是 URL 且不含空格」，不碰句子里夹带的链接，
+  也不碰 `PHP` 这类短大写词（原版照译）。`tests/content/scanner.test.ts` 新增 3 条。
+- ⚠️ **第二十六轮更正（本条结论收窄，勿再按旧口径实现）**：第十八轮把
+  「请求体里没有 `<td>纯文本 URL</td>`」直接推成「扫描级删除**任何**裸 URL
+  段落」是**过度推广**——请求体与最终 DOM 是两个观测面。P2 固定 DOM 快照里
+  原版对 10 条「`<a class="external free">URL</a>` + `&nbsp;` + 编辑图片」
+  的富文本段落产生了等值译文元素，我方漏译 10/197 = 5.1%。
+  `capture-original-network.mjs --page=u007 --offline` 双侧同页探针定案：
+  原版只让**单文本节点**的纯 URL 不成段；富文本段落富文本化为
+  `<c0><c1><c2>URL</c2></c1></c0><c3>&nbsp;</c3><c6></c6>` 照常送进引擎。
+  真因：本项目扫描器拼接 `paragraph.text` 时丢弃 NBSP-only 文本节点，
+  段落文本退化成纯 URL ⇒ 被 `isBareLinkParagraph()` 误删。
+  修法：`scanner.ts` 过滤条件改为
+  `paragraph.nodes.length > 1 || !isBareLinkParagraph(paragraph.text)`，
+  并把 `isBareLinkParagraph()` 的 `trim()` 换成 ASCII 空白剥离。
+  **U-007 未删除**，第十八轮纯文本 URL 请求体基线保持。
+  结果：P2 漏译 **5.1% → 0%**、段落 197/197、多译 0%；P1 173 段 /
+  P4 473 段逐字符零回归；`npm run check` 530/530。详见 `CHANGELOG.md`
+  第二十六轮。
+- ✅ **修复后重抓验证**：`node tools/compare-request-bodies.mjs --engine=bing`
+  → **原版 25 段 / 我方 25 段，逐字符相同 25，真实内容差异 0，
+  仅空白差异 0，两侧各多出 0 段**。即在同一页面、同一引擎下，
+  我方发给引擎的每一段请求体都与原版一致。
+
+#### M-009 服务层富文本标志
+
+- 缺陷：原版 `Mb()`（`mK_2.js:17591`）传 `translationInstance.isRichTranslate`
+  （`wc()` 按服务配置 + 站点规则 + 翻译模式算出），我们用裸
+  `serviceConfig.enableRichTranslate` ⇒ 站点规则关闭富文本时中英空格分支选错。
+- 修法：`TranslateRequest.rich` 由 `translate:with-service` 用
+  `applySiteRules()` + `getServiceRichConfig()` 算出后传入服务层。
+  免费引擎默认值下 `htmlForm === enableRichTranslate` ⇒ **对比矩阵零回归**。
+  `tests/background/rich-flag.test.ts` 5 条。
+
+#### M-010 两层视口机制（第二十七轮已实现，旧「分批组成 / 不实现」结论作废）
+
+> ⚠️ **2026-11-08 第二十七轮更正 —— 下面旧记录里有两条错误论断**：
+> ① 「`0px 0px 2Hpx 0px` 与 `0px 0px 200% 0px` **等价**」是错的。
+> IntersectionObserver 的百分比 rootMargin 一律按 root **宽度**解析（含
+> top/bottom），1440×900 下 `200%` = 2880px，而 `2H` = 1800px。现改为
+> `src/content/viewport-margin.ts` 里 `yge()` 的 px 口径（逐字复刻
+> `joe/zoe/r5/yge` 四函数）。
+> ② 「`W9()` 不实现，风险大于收益」已作废：`src/content/deferred-render.ts`
+> 复刻 `Bc/n2/l1/Bs/$N` + `x9/DWe/IWe/LWe/qde/Fc/Wde` 全链，接线到
+> wrapper / loading / 还原 / 取消 / abort。
+> ⚠️ **但真浏览器实测没有改善矩阵**：Edge `--snapshot` 复采 P3 多译
+> 4.1%→4.5%、P4 15.1%→15.9%（F-034 波动内）。采集器 `paragraphs` 用
+> `querySelectorAll` + `innerText`，隐藏 wrapper 仍被计入 ⇒ W9 只是功能
+> 忠实度。按 `anchorPath` 拆分，P3 9 条 / P4 71 条是**原版完全没有译文
+> 元素**的真多译 ⇒ 下一步查 `s2()` 过滤、`Y9()` 入队分支、
+> `imtExpectedVersion` 渲染版本跳过（@2348954），**不要再调视口**。
+> 详见 `CHANGELOG.md` 第二十七轮。
+
+**以下为第二十一轮旧记录（结论已被上方更正覆盖，保留作历史）：**
+
+- 抓包显示段落集合与字符串都一致，但**分批不同**：
+  原版 `1 + 16 + 3 + 5`，我方 `1 + 20 + 4`。
+- 已排除 rootMargin 口径：`yge()` @2371187 =
+  `joe(config).map(n => n * innerHeight + "px")` = `0px 0px 2Hpx 0px`，
+  与我们的 `visibleRootMargin([0,0,2,0]) = 0px 0px 200% 0px` **等价**。
+- 真因：原版 `W9()` @2311376 在 `enableDeferredRender` 为真时把元素
+  `display:none`，用 `zoe()`（`deferredRenderRootMargin = 0% 0px 35% 0px`）
+  的观察器延迟恢复 ⇒ 首轮入队段落更少、分两拨。我们只有 schema 字段，
+  没有这个行为。
+- ⚠️ **不实现**：临时隐藏 DOM 元素会改变「可见块」集合，可能把隐藏内容
+  判成漏译，风险大于收益；且 U-005 的主要分轮口径（250ms / ≥6 段 / 1500ms）
+  已对齐。登记为已知差异，不作为「未摸清」。
+- **2026-11-08 第二十六轮续 4 补充（机制更精确，结论不变）**：段落级
+  还有 `YQe()` @2372538 = `paragraphVisibleObserver`，是一个
+  `IntersectionObserver`（`rootMargin = yge(ctx.config)`）：回调里
+  `n.forEach(a => a.isIntersecting && o.push(...a.target.paragraphs||[]))`，
+  再 `o.forEach(a => t2(e,a,!1,void 0,!0))` 入队，非 intersecting 的
+  `unobserve` 后永不翻译。`s2()` @2336760 在非 immediate 分支正是把段落
+  交给 `e.paragraphVisibleObserver?.observe(s)`。
+  **这比 `W9()` 的 `display:none` 更轻**（不改 DOM 可见性），是更贴近的
+  实现路径，但仍会改变「哪些段落进首轮请求」。
+- **P3 逐条证据**：`COLLECT_DEBUG_WRAPPERS=1` 扩展输出显示原版
+  `marked:243 / wrappers:213 / withInner:213`，29 个「标记但无 wrapper」
+  节点里我方 P3 的 10 条多译**逐条命中**（`Service worker API` /
+  `Product help` / `MDN on GitHub` / `Glossary` / `Hacks blog` /
+  `Website Privacy Notice` / `Telemetry Settings` / `Legal` /
+  `Community Participation Guidelines` / 版权 P）。
+  `data-imt-p="1"` 是 `s2()` **通过后**才打的标记（@2336642）
+  ⇒ 这些段落通过了判定，只是**没进视口所以没入队**。
+  ⇒ P3 多译 4.5% 的真因是「视口外页脚段落被我方照译」，
+  **不是**原版稳定排除、不是 `excludeSelectorsRegexes`、不是采集竞态
+  （后两者本轮均已证伪；`COLLECT_EXTRA_SETTLE_MS=20000` 一段没补）。
+- ⚠️ 本轮**仍不实现**，也不改比较器 / 归一化 / 阈值；若要让 P3 达标，
+  需单独评估「段落级 IntersectionObserver 入队」对可见块与漏译的影响。
+
+### F-032 P4 多译的真因：页面 DOM 不对称，不是插件多翻了（2026-11-07 · 第十八轮定案）
+
+- **触发**：修复 M-007/M-008 后用新 `dist` 重采 P4-C1（双语×Google，Edge），
+  多译仍 **60/458 = 13.1%**、措辞 14.8% ⇒ 导出全部 60 条 `extra` 段落逐条看。
+- **逐条明细**（`tools/diagnose-page-asymmetry.mjs`）：
+  - **44 段是维基当天动态插入的募捐横幅**：「11 月 7 日：美国读者请注意的重要更新」
+    「感谢您于 11 月 7 日星期六访问维基百科」「请选择捐款金额」「2.75 美元」
+    「也许以后」「提交即表示您同意我们的捐赠者隐私政策」……
+  - 另 16 段是 `SECTION(10)>UL>LI>A` 的「参见」短链接（双语症、虚拟代词、
+    等效（翻译）、欧洲翻译硕士……）。
+  - 路径分布：原版 `DIV(4)>DIV(1)>DIV(3)` 译 378 段，我方同一容器译 422 段；
+    我方还多一个 `DIV(1)` 的 16 段容器。
+- **决定性证据**：这些横幅文本在**原版采集结果的可见块里 0 处**，
+  我方那次有 1～3 处；两次采集相隔 **26 分钟**（11:47 vs 12:13），
+  是两次独立浏览器会话 ⇒ 横幅按时间 / A-B 测试动态出现，
+  **原版那次页面上根本没有这个块**，不是「原版选择不译」。
+  ⇒ 它推翻了 D-019 里「原版不译尾部 / 参考文献」的旧猜测，
+  也解释了 F-030 观察到的覆盖度波动的一部分。
+- **量化**：60 段多译里 **37 段（61.7%，8.1 个百分点）** 可由
+  「对方页面可见块里查不到该块文本」判定为页面差异；
+  这是**下限**（横幅里的短文本如「其他」「互联网正在发生变化」
+  因匹配不到被算进剩余 23 段）。扣除后真实多译 **23 段（5.0%）**，
+  仍高于 §8.5 的 2% 阈值，主要是「参见」列表短链接 ——
+  **该机制已由 F-033/F-034 定案**（原版无通用短链接排除，主因是
+  原版侧采集未完成 + 页面 DOM 不对称）；本条数字是当时观测值，保留不改。
+- ⚠️ **不是粉饰**：本条只做**归因与标注**，没有改 `judge()` 阈值、
+  没有改 §8.3 归一化、没有从报告里删任何一行；报告仍如实写 13.1%。
+  DESIGN §8.1 的前提是「两侧采集之间 DOM 不变」，本条证明 P4 已不满足该前提，
+  后续应在**采集端**稳定页面（同一会话 / 固定 cookie / 移除已知临时横幅）
+  或用 `--repeat=N` 多采几次取中位数来抑制这类噪声。
+- **工具**：`tools/diagnose-page-asymmetry.mjs`（输入两侧结果 JSON，
+  输出页面差异块数 / 真实多译数 / 逐条样例）。
+
+### F-033 「参见」短链接多译的机制：**原版没有通用短链接排除**（2026-11-07 · 第十九轮定案）
+
+- **承接**：F-032 剩下 23 段「真实多译」全是 `SECTION(10)>UL>LI>A`
+  的 See also 短链接；原版 `visible=1` 但 `paragraphs=0`，起初怀疑
+  `excludeSelectorsRegexes` 的 `"[default-translate] a": ["/^.{0,50}$/"]`。
+- **差分探针**（`tools/capture-original-network.mjs` 的 probes 新增 7 条
+  唯一标记：短/超 50 字符的 see-also 链接、`.breadcrumbs`、`<nav>` 短链接、
+  纯 `<p><a>` 长句、header/nav/footer 对照）：
+  同一份本地页面、同一 Bing 引擎、整页口径下，
+  **原版 33 段 / 我方 33 段，7 条探针全部出现，逐字符一致**。
+  ⇒ 原版**不内建**「短链接不译」规则；探针页 URL 是 `127.0.0.1`，
+  不命中任何站点规则，用的是默认 generalRule。
+- **排除两条假设**：
+  ① 整页 `body` 口径下 `Si()` @2269350 把 `excludeSelectorsRegexes`
+  清空、`DQe()` @2361719 只在 `main` 口径打 `default-translate` 标
+  ⇒ `[default-translate] a` 在 P4 采集里根本不生效；
+  ② 段落门槛（维基规则 4/2）解释不了 `Dummy pronoun`（13 字符 2 词）。
+- **真因**（见 F-034）：原版那次**翻译没跑完**，尾部批次缺失。
+
+### F-034 采集竞态实证：额外等待让原版从 398 段补到 421 段
+
+- **实验**：`COLLECT_EXTRA_SETTLE_MS=20000 FORCE=1` 重采 P4-C1 **原版侧**
+  （其它条件不变，不改实现、不改阈值、不改比较器）。
+- **结果**：原版 `paragraphs` **398 → 421**；`Diglossia` /
+  `Textual criticism` 由 0 → 1；末尾从 See also 的 `Terminology`（字母 T）
+  推进到 Notes 章节正文（此前**完全没有**）。
+  ⇒ `waitForTranslation()` 的「译文数连续 2 次不变 + 无 loading」判据
+  在原版尾部批次**启动之前**就判完成，采到半张页面。
+- **但固定等待解决不了根本问题**：新结果多译 **15.1%**（2 次中位数 13.3%）、
+  漏译 7.6%、措辞 15.4%，可见块 1110（旧 1141）。两侧是**独立会话**，
+  等待期间页面本身也在变（募捐横幅、A/B 内容），DOM 永远不同步。
+- **结论**：DESIGN §8.1「两侧采集之间 DOM 不变」的前提在 P4 上不成立；
+  当前矩阵的「多译」主要量的是**页面差异 + 原版采集不完整**，
+  不是我方实现多翻了。**不能据此宣布达标，也不能据此改判定。**
+  正确路径是采集端页面稳定化（同一 DOM 快照回放 / DOM 指纹标注无效组），
+  而不是加长 sleep 或调阈值。
+- **工具**：`tests/comparison/run.ts` 的 `--repeat=N` 与
+  `COLLECT_EXTRA_SETTLE_MS` 是取证开关，默认都不改变既有采集口径。
+
+### F-035 措辞差异 93% 是引擎返回的一个空格，不是译后处理吞掉的
+
+- **P4-C1 逐条分类**（59 条 `wording`）：去空白后完全相同 **55 条（93.2%）**，
+  仅标点/空白 2 条，**实质差异仅 2 条**（其中 1 条是引擎返回完全不同的
+  法语句子，1 条是我方多出 `[114]` 引用标记）。
+- **空格位置固定**：`含义 。[1] 英语`（我方） vs `含义 。 [1] 英语`（原版），
+  即中文句号与 `<sup>` 引用标记还原之间的一个空格。
+  请求体里 token **前**本来就有空格（第十八轮双侧抓包定案），
+  引擎返回时是否保留它随批次上下文变化。
+- **排除实现嫌疑**：用 `insertCjkSpacing()` 对
+  `含义 。<b0></b0> 英语` 等 4 组输入 × `rich=true/false` 实测，
+  **输入有空格就保留、没有就不加**，两种分支都不吞空格；
+  `restoreRichVariables()` 只是字符串替换，同样不改空白。
+  ⇒ 差异来自**引擎返回**（M-010 的分批组成不同会改变上下文），
+  不是我方可修的译后处理缺陷。DESIGN §8.3 仍把空格当真差异，
+  本条只做归因，**不改比较器**。
+
+### M-011 补齐两项被整体漏掉的原版配置（配置保真度）
+
+- **缺口**：复刻期只在 `generalRule.excludeSelectors` 里保留了
+  `"[default-translate]"`，但**从不打这个标记**；
+  `excludeSelectorsRegexes` 与 `initialSelectorGlobalAttributes` 两个
+  字段在 schema / 扫描器里**完全不存在**。原版默认是 `main` 口径，
+  用户一切换，页头 / 页脚 / 导航短链接就会照译 ⇒ **行为低于原版**。
+- **逆向契约**（本机 v1.34.4 `content_main.js`）：
+  `DQe` @2361719（仅 main 打标）→ `Cce` @2236072（选择器 → 属性）；
+  `M9` @2233255 → `OGe` @2233433 → `HC` @1373569（`"/pattern/flags"`
+  字符串）；`Si` @2269350（body 口径清空正则表）。
+  服务端下发的 generalRule 与内置**内容一致**（仅键顺序不同）。
+- **改动**：新增 `src/content/exclude-regexps.ts`（`applyInitialGlobalAttributes` /
+  `parseExcludePattern` / `matchesExcludeRegexps`）；
+  `src/shared/safe-regex.ts` 加 `safeTestWithFlags`（保住原版 `gi` 语义）；
+  schema 加两字段（默认值逐字对齐原版）、`CONSUMED_RULE_FIELDS` 加
+  `excludeSelectorsRegexes`、`SUPPORTED_GENERAL_RULE` 加两字段；
+  `scanner.ts` 让正则表按原版优先级**先于**白名单 / 保留原文判；
+  `content/index.ts` 在 `main` 口径扫描前打标、在 `body` 口径传空表。
+- **证据**：18 条新单测（pattern/flags、≤50 阈值、祖先条件、
+  `^Model$` 忽略大小写、selectAll、幂等、scanner 三口径集成）；
+  **真浏览器 e2e 2 项**（`tests/e2e/translate.test.ts` + 新夹具
+  `main-area.html`）：`area:'main'` 下 header/nav/footer 均被打上
+  `default-translate="no"`（并带 `header=1` / `side=1`）、导航短链接
+  **0 个译文元素**、正文正常翻译；`area:'body'` 下**不打标**且导航
+  短链接照译 ⇒ 整页口径零回归。
+  `verify:config` 801 条仍全绿；`npm run check` **357/357**、e2e **15/15**。
+- **对指标影响**：**整页 `body` 口径零变化**（表被清空、不打标），
+  所以对比矩阵数字不受影响；修的是原版默认 `main` 口径下的行为缺口。
+
+### M-013 页面 DOM 不对称自动诊断（报告「页面差异」列）
+
+- **动机**：F-032/F-034 证明 DESIGN §8.1「两侧 DOM 不变」在真实站点上
+  经常不成立，但报告里看不出**哪一组**不可比。之前只能靠手工跑
+  `tools/diagnose-page-asymmetry.mjs` 单组诊断。
+- **改动**：`tests/comparison/compare.ts` 新增纯函数
+  `classifyExtraByPageAsymmetry()`（把 `diagnose` 工具的判据抽成可测函数）；
+  `run.ts` 的 `compareCombo()` 对每组算 `页面差异段数 / 多译总段数`，
+  `writeReport()` 在**判定列之后**新增「页面差异」列 + 脚注；
+  新增 8 条单测（混合分类、长文本 24 字探针、空白/大小写归一化、空可见块）。
+- **32 组全景（现有数据，重新生成报告）**：
+  - **15 / 32 组**页面差异非零；
+  - 累计 **272 / 609 段「多译」（44.7%）是页面 DOM 不对称**；
+  - 最严重：P4 双语×Bing Chrome **75/85**、P4 双语×Google Chrome **60/69**、
+    Edge **37/51** 与 **28/73**；P3 双语 **18/23**、**16/19**。
+  - 与 F-034 的独立重采结论一致，且说明**双语模式差距大**有相当部分
+    来自页面噪声，不是实现把不该译的译了。
+- ⚠️ **红线**：该列是**取证信息，不参与 `judge()`**；
+  表头/脚注明确写「既不把 ❌ 改判成 ✅，也不把 ✅ 改判成 ❌」。
+  报告仍如实是 Chrome / Edge 各 5/16，没有删行、降阈值或改归一化。
+
+### F-036 代码走读发现：`Tce()` 切段 + AI 服务口径的 `filterRule` 差异（第二十轮）
+
+- **承接**：用户指出「不要只依赖采集对比，先走读两边代码」。核查发现
+  `recovery-v1.34.4-unpack/deobfuscated/` 是 v1.33.3 副本、`wakaru-unpack/` 缺失、
+  语义笔记过时 ⇒ 重建 1.34.4 函数副本（6929 个）并产出
+  `docs/process/CODE-PARITY.md` 逐函数对照表。方法与全部差异清单以该文档为准。
+- **已修（有原版函数体 + 抓包闭环）**：
+  - `hce()` @2233109 的 `!r`（pre 语境）与 `!fce(n)`（纯标点）例外；
+  - `Tce()` @2234257 + `v()` @2245437：被排除的块级嵌套元素要先结束当前段落。
+    修复前我方把「Before…After…」合成 1 段；原版 AI 网关
+    `payload.segments[].text` 是**两段**，且与我方修复后**逐字符一致**。
+- **新发现、未改（登记）**：AI 网关口径下原版**仍发送** `.notranslate`
+  排除块里的 `excluded nested content that must not be translated`，
+  而 `.notranslate` 在原版/服务端 `additionalExcludeSelectors` 里确实存在
+  ⇒ AI 服务会改写 `filterRule`（疑似 `Si()` 的 `e.isRichTranslate && (n=o_(n))`
+  分支）。本项目对比矩阵用的是 Bing/Google 免费引擎口径，**不可直接外推**；
+  需单独取证后再决定是否实现，按「无证据不硬改」。
+- ⚠️ 本条**没有**改 `judge()`、阈值、归一化或报告判定；对比矩阵仍各 5/16。
+
+### 改造期评估后**明确不做**的项（避免把「没做」误当成「忘了做」）
+
+| 项 | 结论 | 依据 |
+|---|---|---|
+| E-002 服务端规则集接入 | **不接入** | 本机 `recovery-v1.34.4-unpack/original-server-config-2026-11-04.json` 有 **805** 条（内置 801，4 个新 id、285 条内容差异），但 **E-002 记录的前提「原版运行时到底用哪份规则」仍未证实**（原版规则不落盘）。F-030 已定案不重采矩阵 ⇒ 接入后**无法验证是否真的收敛多译**；且会破坏 `verify:config` 的 801 条保真度校验。改造期允许优化，但「接一份来源未经证实、又无法验证效果的数据」不是优化。 |
+| F-029 两侧真实请求体 + **外网**引擎响应抓包 | **离线抓包已做，外网抓包未做** | 第十八/十九轮已把 `tools/capture-original-network.mjs` 改造成支持 macOS 原版路径、`--offline` 结构化探针、`NO_SANDBOX`，并新增 `tools/compare-request-bodies.mjs`。同一探针页、同一 Bing 下**双侧请求体 33/33 逐字符一致**（含 see-also / breadcrumbs / nav / 裸 URL 变体）。**真实 P4 + 外网引擎响应**仍未抓（F-035 只证明空格来自引擎返回，未取得原始响应）。 |
+| 对比矩阵达标率（Chrome/Edge 各 5/16） | **未改判** | 第十八/十九轮**只重采了 P4-C1**（多次采样 + 额外等待取证），没有全量重采 32 组；没有降阈值、改归一化或删报告行 ⇒ 报告仍如实是各 5/16。F-034 已证明当前数据不可比，**达标率本身不能作为质量结论**，需先做采集端页面稳定化。 |
+| D-021 / D-025 / D-023 / D-018 | **仍为未对齐，未改实现** | 均为「机制未定位」且需抓包/外网证据；改造期不豁免「无证据不实现」。D-021 本轮已补一次全量关键字检索（见上）。U-007 已由第十八轮 M-008 修复，移出本表。 |
+| 分批组成（M-010） | **✅ 两层视口机制已实现（第二十七轮）** | `yge()` px 口径 + `W9()` 延迟显示均已落地（`viewport-margin.ts` / `deferred-render.ts`）；但实测 P3 4.5% / P4 15.9% 多译未改善 ⇒ 多译真因不在视口，见 `CHANGELOG.md` 第二十七轮 §5 |
+
+> **红线**：改造期虽不受 §3.3 复刻期约束，但仍不改 `docs/delivery/DESIGN.md` §8.3
+> 归一化口径与 §8.5 阈值来「抹平」差异；达标只能靠实现与判据本身。
+
+---
+
+## 5. 配置保真度核对状态
+
+SPEC §8 DoD 要求「原版 `default_config.json` 中我们支持的每个字段，其默认值与取值范围与实现一致」。
+
+| 检查项 | 脚本 | 状态 |
+|---|---|---|
+| 顶层默认值 | `scripts/verify-config-parity.mjs` | ✅ 已实现并通过 |
+| `generalRule` 默认值 | 同上 | ✅ 已实现并通过 |
+| 服务定义关键字段 | 同上 | ✅ 已实现并通过 |
+| 站点规则条数（**801**，非 798） | 同上 | ✅ 已实现并通过 |
+| 站点规则内容 | 同上 | ✅ 已实现并通过 |
+| 系统提示词字节级一致 | 同上 | ✅ 已实现并通过 |
+| 占位符全集 | 同上 | ✅ 已实现并通过 |
+
+> 脚本规格见 DESIGN §10.2。
+>
+> **更正（2026-11-07 · 第十七轮）**：此表此前七行全标「⬜ 待实现阶段」，
+> 且把站点规则写成 798 条 —— 两处都与事实不符。`verify-config-parity.mjs`
+> 早已实现并纳入 `npm run verify:config` 门禁，实测覆盖 **801 条**站点规则、
+> 提示词逐字比对、占位符全集与 schema 可解析性。第十六轮 SPEC §8 也已按
+> 「✅ 配置保真度」记录，只有本表没同步。现按实测更正，不再挂虚假待办。

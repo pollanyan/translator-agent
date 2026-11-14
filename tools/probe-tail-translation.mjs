@@ -131,9 +131,12 @@ const TAIL_DETAIL = () => {
       const markedAncestor = chain.find((c) => c.attrs.length)
       return {
         text: (el.innerText || el.textContent || '').trim().slice(0, 45).replace(/\s+/g, ' '),
-        hasWrapper: Boolean(el.querySelector('.immersive-translate-target-wrapper')) ||
+        hasWrapper:
+          Boolean(el.querySelector('.immersive-translate-target-wrapper')) ||
           Boolean(el.closest('.immersive-translate-target-wrapper')),
-        markedAncestor: markedAncestor ? `${markedAncestor.tag}.${markedAncestor.cls} ${markedAncestor.attrs.join(',')}` : '',
+        markedAncestor: markedAncestor
+          ? `${markedAncestor.tag}.${markedAncestor.cls} ${markedAncestor.attrs.join(',')}`
+          : '',
       }
     })
     out.push({
@@ -154,7 +157,10 @@ try {
   const swTargets = browser
     .targets()
     .filter((t) => t.type() === 'service_worker' && t.url().startsWith('chrome-extension://'))
-  console.log('原版 SW targets:', swTargets.map((t) => t.url().slice(0, 90)))
+  console.log(
+    '原版 SW targets:',
+    swTargets.map((t) => t.url().slice(0, 90)),
+  )
   if (!swTargets.length) throw new Error('未找到原版 service worker')
   const sw = swTargets[0]
 
@@ -214,20 +220,34 @@ try {
     // A：翻译启动 9 秒后滚到底**不回顶**，观察尾部译文
     if (!scrolled && translationStartedAt !== null && elapsed >= translationStartedAt + 9) {
       scrolled = true
-      console.log('  ↕ A: 滚到底、停在底部:', JSON.stringify(await page.evaluate(SCROLL, false).catch(() => ({}))))
+      console.log(
+        '  ↕ A: 滚到底、停在底部:',
+        JSON.stringify(await page.evaluate(SCROLL, false).catch(() => ({}))),
+      )
     }
     // B：再过 15 秒回顶（复现采集器 scrollThrough），看尾部译文是否被撤回
-    if (scrolled && !returned && translationStartedAt !== null &&
-        elapsed >= translationStartedAt + 24) {
+    if (
+      scrolled &&
+      !returned &&
+      translationStartedAt !== null &&
+      elapsed >= translationStartedAt + 24
+    ) {
       returned = true
-      console.log('  ↕ B: 回顶（复现采集器）:', JSON.stringify(
-        await page.evaluate(() => {
-          window.scrollTo(0, 0)
-          return { scrollY: window.scrollY }
-        }).catch(() => ({})),
-      ))
+      console.log(
+        '  ↕ B: 回顶（复现采集器）:',
+        JSON.stringify(
+          await page
+            .evaluate(() => {
+              window.scrollTo(0, 0)
+              return { scrollY: window.scrollY }
+            })
+            .catch(() => ({})),
+        ),
+      )
     }
-    const s = await page.evaluate(SAMPLE).catch(() => ({ total: -1, marked: -1, loading: -1, tail: {} }))
+    const s = await page
+      .evaluate(SAMPLE)
+      .catch(() => ({ total: -1, marked: -1, loading: -1, tail: {} }))
     const t = Math.round((Date.now() - start) / 1000)
     const busy = s.loading === 0 && s.total === previous && collectorStoppedAt === null
     if (busy) stable += 1
@@ -238,7 +258,11 @@ try {
       `${String(t).padStart(4)}  ${String(s.total).padStart(5)}  ${String(s.marked ?? '-').padStart(6)}  ` +
         `${String(s.loading).padStart(7)}  ${String(s.tail.footer ?? '-').padStart(6)}  ` +
         `${String(s.tail.Notes ?? '-').padStart(5)}  ${String(s.tail.References ?? '-').padStart(10)} | ` +
-        (collectorStoppedAt === t ? '★ 采集器会在此收工' : collectorStoppedAt !== null ? '（已过收工点）' : `stable=${stable}`),
+        (collectorStoppedAt === t
+          ? '★ 采集器会在此收工'
+          : collectorStoppedAt !== null
+            ? '（已过收工点）'
+            : `stable=${stable}`),
     )
     if (elapsed < SECONDS) await new Promise((r) => setTimeout(r, 3000))
   }

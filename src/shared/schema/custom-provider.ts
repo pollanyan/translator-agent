@@ -2,7 +2,7 @@
  * 自定义模型 API 提供商 schema + 凭据管理。
  *
  * 证据：SPEC §4.2（自定义模型 API）、§4.7（凭据与环境变量）、
- *       docs/DESIGN.md §7.3、§7.4（区域与凭据绑定）。
+ *       docs/delivery/DESIGN.md §7.3、§7.4（区域与凭据绑定）。
  */
 
 import { z } from 'zod'
@@ -29,9 +29,7 @@ export type ModelCatalogEntry = z.infer<typeof modelCatalogEntrySchema>
  */
 export const customProviderSchema = z.looseObject({
   /** Provider ID，以小写字母开头。 */
-  providerId: z
-    .string()
-    .regex(/^[a-z][a-z0-9-]*$/, 'Provider ID 必须以小写字母开头。'),
+  providerId: z.string().regex(/^[a-z][a-z0-9-]*$/, 'Provider ID 必须以小写字母开头。'),
   /** UI 显示名称。 */
   displayName: z.string().optional(),
   /** API 地址（必填）。 */

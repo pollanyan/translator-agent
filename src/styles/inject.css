@@ -37,6 +37,9 @@
 /* 译文正文容器 */
 .immersive-translate-target-inner {
   font-feature-settings: normal;
+  /* 译文字体（原版顶层 `selectTranslationFont`，2026-11-13）：
+     变量由内容脚本注入到译文 wrapper 的行内样式；未设置时跟随网页字体。 */
+  font-family: var(--immersive-translate-translation-font, inherit);
 }
 
 /* 不翻译标记（避免被其它翻译扩展二次处理） */
@@ -118,6 +121,79 @@
   font-weight: 600;
 }
 
+/* —— 2026-11-13：按原插件 v1.34.4 补齐缺失主题 ——
+   原版 CSS 变量真值（recovery 的 content_main/T.js 内嵌 inject.css）：
+     --immersive-translate-theme-<name>-borderColor / backgroundColor / textColor
+   类名约定与原版一致（`…-translation-theme-<name>-inner` 与
+   `…-wrapper-theme-<name>`），因此这里按同构写法补齐。 */
+
+/* 虚线（行内下划线形态） */
+.immersive-translate-target-translation-theme-dashed-inner {
+  border-bottom: 1px dashed #59c1bd;
+}
+
+/* 细虚线 */
+.immersive-translate-target-translation-theme-thinDashed-inner {
+  border-bottom: 1px dashed #ff374f;
+}
+
+/* 原生下划线 / 虚线 / 点线（原版强调原生装饰而非颜色） */
+.immersive-translate-target-translation-theme-nativeUnderline-inner {
+  text-decoration: underline;
+}
+
+.immersive-translate-target-translation-theme-nativeDashed-inner {
+  text-decoration: underline dashed #72ece9;
+}
+
+.immersive-translate-target-translation-theme-nativeDotted-inner {
+  text-decoration: underline dotted #72ece9;
+}
+
+/* 分隔线 */
+.immersive-translate-target-translation-theme-dividingLine-inner {
+  border-bottom: 1px solid #94a3b8;
+}
+
+/* 遮罩（弱化原文强调译文） */
+.immersive-translate-target-translation-theme-mask-inner {
+  background: rgba(0, 0, 0, 0.06);
+  padding: 2px 4px;
+  border-radius: 3px;
+}
+
+/* 半透明 */
+.immersive-translate-target-translation-theme-opacity-inner {
+  opacity: 0.1;
+}
+
+/* 荧光笔（marker / marker2） */
+.immersive-translate-target-translation-theme-marker-inner {
+  background: rgba(251, 218, 65, 0.55);
+}
+
+.immersive-translate-target-translation-theme-marker2-inner {
+  background: rgba(255, 255, 0, 0.5);
+}
+
+/* 引用块 */
+.immersive-translate-target-translation-block-wrapper-theme-blockquote {
+  border-left: 3px solid #cc3355;
+  padding-left: 10px;
+  margin-left: 2px;
+}
+
+/* 纸张 */
+.immersive-translate-target-translation-theme-paper-inner {
+  background: #fffdf5;
+  padding: 2px 4px;
+}
+
+/* 灰色（文字色） */
+.immersive-translate-target-translation-theme-grey-inner {
+  color: #2f4f4f;
+}
+
 /* —— 错误提示 —— */
 .immersive-translate-error-wrapper {
   color: #c33;
@@ -141,7 +217,9 @@
 }
 
 @keyframes immersive-translate-spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -160,4 +238,11 @@
 [imt-trans-position='before'] .immersive-translate-target-translation-block-wrapper {
   margin-top: 0 !important;
   margin-bottom: var(--immersive-translate-translation-spacing, 8px) !important;
+}
+
+/* 尊重系统「减少动态效果」偏好；只作用于扩展自己的 loading spinner。 */
+@media (prefers-reduced-motion: reduce) {
+  .immersive-translate-loading-spinner {
+    animation: none !important;
+  }
 }

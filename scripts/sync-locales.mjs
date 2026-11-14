@@ -1,0 +1,145 @@
+#!/usr/bin/env node
+/**
+ * UI 文案同步器：`tools/i18n-source.json` 是唯一文案源，22 份
+ * `public/_locales/<locale>/messages.json` 由本脚本派生。
+ *
+ * 口径（SPEC §A.1 / §A.5）：原插件 `locales.json`（4.18 MB、22 语言）是
+ * **第三方素材，不搬运**；popup/options 的 UI 文案为本项目自有创作。
+ * 因此这里只维护中文 + 英文两套自有文案：
+ *   - zh_CN / zh_TW / zh_HK → 中文
+ *   - 其余 19 种语言        → 英文（等价 default_locale="en" 回退，
+ *                              但不依赖浏览器实现差异，行为确定）
+ * manifest 级 14 个键（extensionName / commands / menus）由各语言文件自带，
+ * 本脚本只管理 `ui_*` 前缀的键，其余原样保留。
+ *
+ * 用法：
+ *   node scripts/sync-locales.mjs --write   生成/修正 22 份 messages.json
+ *   node scripts/sync-locales.mjs --check   只校验，不一致退出码 1（门禁）
+ */
+
+import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const sourcePath = join(root, 'tools/i18n-source.json')
+const localesDir = join(root, 'public/_locales')
+const uiFiles = [
+  'public/popup.html',
+  'public/options.html',
+  'src/ui/popup/index.ts',
+  'src/ui/options/index.ts',
+]
+
+const mode = process.argv.includes('--write') ? 'write' : 'check'
+const source = JSON.parse(readFileSync(sourcePath, 'utf8'))
+
+const fail = (msg) => {
+  console.error(`[i18n] ${msg}`)
+  process.exitCode = 1
+}
+
+/** 占位符集合（$1..$9），zh/en 必须一致，否则运行时替换会丢参数。 */
+const placeholders = (text) => [...new Set(String(text).match(/\$[1-9]/g) ?? [])].sort().join(',')
+
+/**
+ * Chrome i18n 会把 message 里的 `$1..$9` 当**原生 substitutions**消费：
+ * `chrome.i18n.getMessage(key)` 未传 substitutions 时占位符被替换成空串。
+ * 2026-11-13 真浏览器 E2E 实测：options 显示「内置规则共  条」（801 丢失），
+ * 而单测桩直接读 messages.json（保留 `$1`）所以一直全绿 —— 桩与真实实现不一致。
+ *
+ * 因此写入 messages.json 时转成 `{1}`（Chrome 不处理该标记），由
+ * `src/ui/i18n.ts::t()` 自行插值。文案源仍以 `$N` 为唯一真值、键名
+ * hash 仍按原始中文计算，HTML / TS 引用零改动。
+ */
+const escapePlaceholders = (text) => String(text).replace(/\$([1-9])/g, '{$1}')
+
+for (const [key, value] of Object.entries(source)) {
+  if (!key.startsWith('ui_')) fail(`文案源键名必须以 ui_ 开头：${key}`)
+  if (typeof value.zh !== 'string' || typeof value.en !== 'string') {
+    fail(`文案源缺少 zh/en：${key}`)
+  } else if (placeholders(value.zh) !== placeholders(value.en)) {
+    fail(`中英占位符不一致：${key} zh=[${placeholders(value.zh)}] en=[${placeholders(value.en)}]`)
+  }
+}
+
+const locales = readdirSync(localesDir, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+  .sort()
+
+for (const locale of locales) {
+  const path = join(localesDir, locale, 'messages.json')
+  if (!existsSync(path)) {
+    fail(`缺少 ${locale}/messages.json`)
+    continue
+  }
+  const current = JSON.parse(readFileSync(path, 'utf8'))
+  const manifestKeys = Object.fromEntries(
+    Object.entries(current).filter(([key]) => !key.startsWith('ui_')),
+  )
+  const useChinese = locale.startsWith('zh')
+  const expectedUi = {}
+  for (const [key, value] of Object.entries(source)) {
+    expectedUi[key] = {
+      message: escapePlaceholders(useChinese ? value.zh : value.en),
+      // description 保留中文原文（含 $N），便于 hash 键可读、也便于后续补翻译；
+      // 它不参与运行时读取，不会被 Chrome 消费。
+      description: value.zh,
+    }
+  }
+  const expected = { ...manifestKeys, ...expectedUi }
+
+  if (Object.keys(manifestKeys).length === 0) fail(`${locale} 没有 manifest 级键`)
+
+  const actualUi = Object.fromEntries(
+    Object.entries(current).filter(([key]) => key.startsWith('ui_')),
+  )
+  const missing = Object.keys(expectedUi).filter((key) => !(key in actualUi))
+  const extra = Object.keys(actualUi).filter((key) => !(key in expectedUi))
+  const wrong = Object.keys(expectedUi).filter(
+    (key) => actualUi[key]?.message !== expectedUi[key].message,
+  )
+  const descWrong = Object.keys(expectedUi).filter(
+    (key) => actualUi[key]?.description !== expectedUi[key].description,
+  )
+
+  if (missing.length || extra.length || wrong.length || descWrong.length) {
+    const detail = `缺 ${missing.length} / 多 ${extra.length} / 文案不符 ${wrong.length} / description 不符 ${descWrong.length}`
+    if (mode === 'check') {
+      fail(
+        `${locale}/messages.json 与文案源不同步（${detail}）；请跑 node scripts/sync-locales.mjs --write`,
+      )
+    } else {
+      writeFileSync(path, `${JSON.stringify(expected, null, 2)}\n`, 'utf8')
+      console.log(`[i18n] 已同步 ${locale}/messages.json（${detail}）`)
+    }
+  }
+}
+
+/** 静态引用校验：HTML 的 data-i18n* 与 TS 的 t('ui_...') 不得指向死键。 */
+const referenced = new Set()
+for (const file of uiFiles) {
+  const text = readFileSync(join(root, file), 'utf8')
+  // `data-i18n-aria-label` 这类属性名含多段连字符，用 `[a-z-]+` 才能覆盖。
+  for (const match of text.matchAll(
+    /(?:data-i18n(?:-[a-z-]+)?|t\()\s*=?\s*["'](ui_[0-9a-f]{8})["']/g,
+  )) {
+    referenced.add(match[1])
+  }
+  for (const match of text.matchAll(/data-i18n(?:-[a-z-]+)?="(ui_[0-9a-f]{8})"/g)) {
+    referenced.add(match[1])
+  }
+}
+const deadRefs = [...referenced].filter((key) => !(key in source))
+if (deadRefs.length) fail(`代码/HTML 引用了不存在的文案键：${deadRefs.join(', ')}`)
+const unused = Object.keys(source).filter((key) => !referenced.has(key))
+if (unused.length)
+  fail(`文案源有 ${unused.length} 个键未被引用（疑似残留）：${unused.slice(0, 8).join(', ')}`)
+
+if (!process.exitCode) {
+  console.log(
+    `[i18n] ${mode === 'write' ? '同步完成' : '校验通过'}：${locales.length} 语言 × ${Object.keys(source).length} UI 键，` +
+      `代码引用 ${referenced.size} 个键，0 死键 / 0 残留。`,
+  )
+}

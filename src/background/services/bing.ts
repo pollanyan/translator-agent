@@ -1,14 +1,14 @@
 /**
  * Bing（Edge）免费翻译引擎。
  *
- * 证据：recovery/wakaru-unpack/content_main/I6.js:21,369
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/I6.js:21,369
  * ```js
  * PBe = "https://edge.microsoft.com/translate/translatetext";
  * // URL 参数：?from=<lang>&to=<lang>&isEnterpriseClient=false
  * // 请求体：纯文本数组
  * // 响应：[{ translations: [{ text }] }]，条数必须与请求一致
  * ```
- * 参见 docs/DESIGN.md §4.3。
+ * 参见 docs/delivery/DESIGN.md §4.3。
  */
 
 import { parseBingResponse } from '../../shared/schema/translate-response.ts'

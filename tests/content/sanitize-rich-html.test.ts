@@ -30,11 +30,24 @@ const dom = new JSDOM('<!doctype html><html><body></body></html>')
 const document = dom.window.document
 ;(globalThis as Record<string, unknown>).document = document
 
-/** 原版 `recovery/original-default-config.json` 的 16 项 ADD_TAGS。 */
+/** 原版 `recovery-v1.34.4-unpack/original-default-config.json` 的 16 项 ADD_TAGS。 */
 const ADD_TAGS: readonly string[] = [
-  'iframe', 'button', 'select', 'option', 'mjx-container', 'mjx-math', 'use',
-  'd-math', 'mathml', 'asciimath', 'latex', 'mathmlword', 'semantics',
-  'annotation-xml', 'annotation', 'ci',
+  'iframe',
+  'button',
+  'select',
+  'option',
+  'mjx-container',
+  'mjx-math',
+  'use',
+  'd-math',
+  'mathml',
+  'asciimath',
+  'latex',
+  'mathmlword',
+  'semantics',
+  'annotation-xml',
+  'annotation',
+  'ci',
 ]
 
 const DELIMITERS = ['{', '}']
@@ -75,9 +88,7 @@ describe('sanitizeRichHtml —— 内置常量与属性白名单（3.4.15 校正
     for (const name of ['command', 'commandfor', 'exportparts', 'inputmode', 'part', 'rev']) {
       assert.equal(isAllowedAttribute(name), true, `${name} 应被允许`)
     }
-    for (const name of [
-      'http-equiv', 'imagesizes', 'imagesrcset', 'referrerpolicy', 'srcdoc',
-    ]) {
+    for (const name of ['http-equiv', 'imagesizes', 'imagesrcset', 'referrerpolicy', 'srcdoc']) {
       assert.equal(isAllowedAttribute(name), false, `${name} 应被拒绝`)
     }
     assert.equal(isAllowedAttribute('columnalign'), true)
@@ -93,7 +104,8 @@ describe('sanitizeRichHtml —— 内置常量与属性白名单（3.4.15 校正
 
 describe('sanitizeRichHtml —— 标签与属性净化', () => {
   it('FORBID_CONTENTS 标签连内容一起删（script/style/iframe）', () => {
-    const input = '<p>A<script>evil()</script><style>.x{color:red}</style>' +
+    const input =
+      '<p>A<script>evil()</script><style>.x{color:red}</style>' +
       '<iframe src="https://x">fallback</iframe><foo>t</foo></p>'
     assert.equal(sanitizeRichHtml(input, []), '<p>At</p>')
   })
@@ -106,7 +118,7 @@ describe('sanitizeRichHtml —— 标签与属性净化', () => {
   it('on* / javascript: href / 注释被删；data-*/aria-*/class/id 保留', () => {
     const output = sanitizeRichHtml(
       '<a href="javascript:alert(1)" onclick="x()" class="c" data-k="v" ' +
-      'aria-l="m" id="i">t<!--comment--></a>',
+        'aria-l="m" id="i">t<!--comment--></a>',
       [],
     )
     assert.ok(!output.includes('javascript:'), '危险协议 href 被删')
@@ -147,8 +159,9 @@ describe('sanitizeRichHtml —— 标签与属性净化', () => {
     assert.equal(sanitizeRichHtml('<annotation-xml>e</annotation-xml>', []), '')
     // iframe 传了 ADD_TAGS 保留（含 src 属性）—— ADD_TAGS 覆盖 FORBID_CONTENTS
     assert.ok(
-      sanitizeRichHtml('<iframe src="https://x">fallback</iframe>', ADD_TAGS)
-        .includes('<iframe src="https://x">'),
+      sanitizeRichHtml('<iframe src="https://x">fallback</iframe>', ADD_TAGS).includes(
+        '<iframe src="https://x">',
+      ),
     )
     // button/select/option 本就在 DOMPurify 默认白名单，不传也保留
     for (const tag of ['button', 'select', 'option']) {
@@ -168,14 +181,17 @@ describe('buildRichHtml —— purifyRichHtml 开关与编号连续', () => {
       delimiters: DELIMITERS,
       purifyRichHtml: true,
     })
-    assert.equal(
-      result.html,
-      '<p>Alpha <b>bold</b>  <span id=2>omega</span></p>',
-    )
+    assert.equal(result.html, '<p>Alpha <b>bold</b>  <span id=2>omega</span></p>')
     assert.ok(!result.html.includes('script'))
-    assert.ok(result.tags.every((tag) => tag.tag !== 'script'), 'script 不进 tags[]')
+    assert.ok(
+      result.tags.every((tag) => tag.tag !== 'script'),
+      'script 不进 tags[]',
+    )
     // Fre 从 0 连续编号：p=0 / b=1 / span=2（被删的 script 不占号）
-    assert.deepEqual(result.tags.map((tag) => tag.tag), ['p', 'b', 'span'])
+    assert.deepEqual(
+      result.tags.map((tag) => tag.tag),
+      ['p', 'b', 'span'],
+    )
     assert.equal(result.tags[2].attributes, 'class="mark"')
   })
 
@@ -191,7 +207,10 @@ describe('buildRichHtml —— purifyRichHtml 开关与编号连续', () => {
       result.html,
       '<p>Alpha <b>bold</b> <script>evil()</script> <span id=3>omega</span></p>',
     )
-    assert.deepEqual(result.tags.map((tag) => tag.tag), ['p', 'b', 'script', 'span'])
+    assert.deepEqual(
+      result.tags.map((tag) => tag.tag),
+      ['p', 'b', 'script', 'span'],
+    )
   })
 
   it('净化边界分支不进净化（parts<=1 / BODY / ignoreRichSelectors 命中）', () => {
@@ -237,9 +256,6 @@ describe('escapePlainTranslation —— Wre 规范化 + < > 转义', () => {
   })
 
   it('缺省 domPurifyAddTags 传空数组（不抛错、行为一致）', () => {
-    assert.equal(
-      escapePlainTranslation('a < b', { hasRichContent: false }),
-      'a &lt; b',
-    )
+    assert.equal(escapePlainTranslation('a < b', { hasRichContent: false }), 'a &lt; b')
   })
 })

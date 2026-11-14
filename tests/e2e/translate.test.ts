@@ -7,7 +7,7 @@
  * **不打真网络**：用 CDP 的 `Fetch.enable` 拦截翻译端点，返回固定的假译文。
  * 这样既能验证链路连通，又能断言落点结构，且不受外网可用性影响。
  *
- * 对照 docs/DESIGN.md §12.1（三层结构）、§12.3（inline/block 判定）。
+ * 对照 docs/delivery/DESIGN.md §12.1（三层结构）、§12.3（inline/block 判定）。
  */
 
 import assert from 'node:assert/strict'
@@ -43,7 +43,7 @@ const BROWSER_ARGS = [
   ...(process.env.NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
 ]
 
-/** 采集译文 DOM（与 docs/COMPARISON.md §3.3 同一份逻辑）。 */
+/** 采集译文 DOM（与 docs/process/COMPARISON.md §3.3 同一份逻辑）。 */
 const COLLECT_SCRIPT = `(() => {
   // 原版译文 DOM 是四层（DESIGN §12.1、renderer.ts 的 buildTargetWrapper）：
   //   外层落点 wrapper（Rt：immersive-translate-target-wrapper）
@@ -132,7 +132,6 @@ async function interceptTranslations(browser: Browser): Promise<void> {
   await worker!.evaluate(PATCH_FETCH)
 }
 
-
 /**
  * 通过扩展的 popup 页面发消息。
  *
@@ -153,17 +152,16 @@ async function sendFromPopup(
 
   const popup = await browser.newPage()
   await popup.goto(`chrome-extension://${extId}/popup.html`, { waitUntil: 'domcontentloaded' })
-  const result = await popup.evaluate(
-    (msg) => chrome.runtime.sendMessage(msg),
-    { type, payload: { ...payload, ...(targetTabId !== undefined ? { tabId: targetTabId } : {}) } },
-  )
+  const result = await popup.evaluate((msg) => chrome.runtime.sendMessage(msg), {
+    type,
+    payload: { ...payload, ...(targetTabId !== undefined ? { tabId: targetTabId } : {}) },
+  })
   await popup.close()
   // 关闭 popup 后让被测页重新成为 active tab
   // （popup 打开期间它才是 active；background 查 active tab 时会找错页面）
   await new Promise((resolve) => setTimeout(resolve, 300))
   return result
 }
-
 
 /** 等内容脚本就绪（`imt-state` 属性由内容脚本初始化时写入）。 */
 async function waitForContentScript(page: Page, timeoutMs = 15_000): Promise<void> {
@@ -350,9 +348,7 @@ describeE2E('翻译链路 E2E', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 500))
 
-    const mode = await page.evaluate(() =>
-      document.documentElement.getAttribute('imt-state'),
-    )
+    const mode = await page.evaluate(() => document.documentElement.getAttribute('imt-state'))
     assert.equal(mode, 'translation', `imt-state 应为 translation，实际 ${mode}`)
 
     await page.close()

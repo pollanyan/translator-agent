@@ -168,17 +168,18 @@ describe('viewport-margin：与原版 joe/yge/zoe/r5 逐字差分', () => {
       resolveVisibleScreens({}, { immediateTranslationTextCount: 10000 }),
       [1, 0, 3, 0],
     )
-    assert.deepEqual(
-      resolveVisibleScreens({}, { immediateTranslationTextCount: 0 }),
-      [0, 0, 2, 0],
-    )
+    assert.deepEqual(resolveVisibleScreens({}, { immediateTranslationTextCount: 0 }), [0, 0, 2, 0])
   })
 
   it('deferredRenderRootMargin 与 zoe 一致（raw 优先、空串回退）', () => {
     const cases: [ViewportConfig, ViewportRawOverrides, RefConfig][] = [
       [{}, {}, {}],
       [{ deferredRenderRootMargin: '' }, {}, {}],
-      [{ deferredRenderRootMargin: '10px 0px 0px 0px' }, {}, { deferredRenderRootMargin: '10px 0px 0px 0px' }],
+      [
+        { deferredRenderRootMargin: '10px 0px 0px 0px' },
+        {},
+        { deferredRenderRootMargin: '10px 0px 0px 0px' },
+      ],
       [
         { deferredRenderRootMargin: '10px 0px 0px 0px' },
         { deferredRenderRootMargin: '50% 0px 0px 0px' },
@@ -204,7 +205,11 @@ describe('viewport-margin：与原版 joe/yge/zoe/r5 逐字差分', () => {
       [{ enableDeferredRender: true }, {}, { enableDeferredRender: true }],
       [{ enableDeferredRender: false }, {}, { enableDeferredRender: false }],
       [{}, { enableDeferredRender: false }, { rawUserConfig: { enableDeferredRender: false } }],
-      [{ enableDeferredRender: false }, { enableDeferredRender: true }, { enableDeferredRender: false, rawUserConfig: { enableDeferredRender: true } }],
+      [
+        { enableDeferredRender: false },
+        { enableDeferredRender: true },
+        { enableDeferredRender: false, rawUserConfig: { enableDeferredRender: true } },
+      ],
       [{}, { enableDeferredRender: true }, { rawUserConfig: { enableDeferredRender: true } }],
     ]
     for (const [config, raw, ref] of cases) {

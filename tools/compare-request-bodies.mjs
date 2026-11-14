@@ -110,8 +110,12 @@ async function main() {
     ;[original, ours] = await Promise.all([load(args.original), load(args.ours)])
   } catch (error) {
     console.error(`读取失败：${String(error)}`)
-    console.error('先跑：node tools/capture-original-network.mjs --side=original --offline --engine=google')
-    console.error('     node tools/capture-original-network.mjs --side=ours --offline --engine=google')
+    console.error(
+      '先跑：node tools/capture-original-network.mjs --side=original --offline --engine=google',
+    )
+    console.error(
+      '     node tools/capture-original-network.mjs --side=ours --offline --engine=google',
+    )
     process.exitCode = 1
     return
   }
@@ -120,7 +124,9 @@ async function main() {
   const b = flatten(ours)
   console.log(`原版请求 ${translationCalls(original).length} 条 / 段落 ${a.length}`)
   console.log(`我方请求 ${translationCalls(ours).length} 条 / 段落 ${b.length}`)
-  console.log(`页面：${original.extensionPath ?? '(未记录)'} vs ${ours.extensionPath ?? '(未记录)'}`)
+  console.log(
+    `页面：${original.extensionPath ?? '(未记录)'} vs ${ours.extensionPath ?? '(未记录)'}`,
+  )
   console.log('')
 
   // 按「去空白后完全相同」配对：先建哈希桶，再按出现顺序消耗，

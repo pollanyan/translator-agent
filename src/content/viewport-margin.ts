@@ -88,7 +88,9 @@ export function deferredRenderRootMargin(
   config: ViewportConfig,
   raw: ViewportRawOverrides = {},
 ): string {
-  return raw.deferredRenderRootMargin || config.deferredRenderRootMargin || DEFAULT_DEFERRED_ROOT_MARGIN
+  return (
+    raw.deferredRenderRootMargin || config.deferredRenderRootMargin || DEFAULT_DEFERRED_ROOT_MARGIN
+  )
 }
 
 /** 原版 `r5()` —— 只有显式 `false` 才禁用（raw 写 true 不改变结果）。 */

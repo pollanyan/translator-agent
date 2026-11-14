@@ -3,10 +3,10 @@
  *
  * 证据：
  *   - Google 语言映射表（客户端码 → Google 码）：
- *     recovery/wakaru-unpack/content_main/DP.js 中 `langMap`（70 条）
- *   - RTL 语言列表：recovery/original-default-config.json → `rtlLanguages`
- *   - 语言别名：recovery/original-default-config.json → `inputLanguageCodeAlias`
- * 参见 docs/DESIGN.md §3、§4.2。
+ *     recovery-v1.34.4-unpack/wakaru-unpack/content_main/DP.js 中 `langMap`（70 条）
+ *   - RTL 语言列表：recovery-v1.34.4-unpack/original-default-config.json → `rtlLanguages`
+ *   - 语言别名：recovery-v1.34.4-unpack/original-default-config.json → `inputLanguageCodeAlias`
+ * 参见 docs/delivery/DESIGN.md §3、§4.2。
  */
 
 /** 自动检测。 */
@@ -175,7 +175,7 @@ export function isRtl(lang: string): boolean {
 /**
  * Bing（Edge）语言码 → 端点语言码。
  *
- * 证据：recovery/wakaru-unpack/content_main/I6.js:25-355（`UBe`，82 条）。
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/I6.js:25-355（`UBe`，82 条）。
  * 注意与 Google 的映射**不同**：`zh-CN` → `zh-Hans`、
  * `zh-HK`/`zh-TW` → `zh-Hant`、`bs` → `bs-Latn`、`wyw` → `lzh`。
  * 抓包实测：原版发往 edge.microsoft.com 的 `to` 参数是 `zh-Hans`。
@@ -305,7 +305,7 @@ export function isSameLang(a: string, b: string): boolean {
  */
 export function normalizeLangCode(lang: string): string {
   if (typeof lang !== 'string') return 'auto'
-  let text = lang.toLowerCase()
+  const text = lang.toLowerCase()
   if (text === 'und') return 'auto'
   if (text === 'zh' || text.startsWith('zh-hans')) return 'zh-CN'
   if (text.startsWith('zh-hk')) return 'zh-HK'

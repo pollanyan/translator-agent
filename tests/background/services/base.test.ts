@@ -1,8 +1,8 @@
 /**
  * 服务基类测试。
  *
- * 对照证据：recovery/wakaru-unpack/content_main/qn.js（`Bt` 基类）
- * 参见 docs/DESIGN.md §2。
+ * 对照证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/qn.js（`Bt` 基类）
+ * 参见 docs/delivery/DESIGN.md §2。
  */
 
 import assert from 'node:assert/strict'

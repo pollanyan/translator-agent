@@ -116,10 +116,7 @@ export function buildPlaceholderRegexp(delimiters: readonly string[]): RegExp {
     return new RegExp(`<${tag}(\\d+)>(.*?)</${tag}\\d+>`, 'gi')
   }
   // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
-  return new RegExp(
-    `${delimiters[0] ?? ''}(\\d+)${delimiters[1] ?? ''}`,
-    'gi',
-  )
+  return new RegExp(`${delimiters[0] ?? ''}(\\d+)${delimiters[1] ?? ''}`, 'gi')
 }
 
 /** `Nee()` @1377678：全部字符 ≤ 127（纯 ASCII）。 */
@@ -134,8 +131,7 @@ function isAscii(text: string): boolean {
 function f0(text: string | undefined, minTextCount: number, minWordCount: number): boolean {
   if (!text) return false
   const trimmed = text.trim()
-  return (!isAscii(trimmed) && trimmed.length >= minWordCount) ||
-    trimmed.length >= minTextCount
+  return (!isAscii(trimmed) && trimmed.length >= minWordCount) || trimmed.length >= minTextCount
 }
 
 export interface DollarDInput {
@@ -210,9 +206,7 @@ export type PrefilterDecision = 'reject' | 'html' | 'text'
  *
  * ⚠️ 接线时必须同时把发送形态从 html 改回 text，否则请求体会不一致。
  */
-export function decideParagraphPrefilter(
-  input: DollarDInput,
-): PrefilterDecision {
+export function decideParagraphPrefilter(input: DollarDInput): PrefilterDecision {
   const html = input.html
   const text = input.text
   let g: string | undefined = html || text

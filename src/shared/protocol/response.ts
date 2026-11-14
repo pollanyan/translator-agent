@@ -7,8 +7,7 @@
 
 /** 统一响应（DESIGN §11.2）。 */
 export type Response<T = unknown> =
-  | { ok: true; data: T }
-  | { ok: false; error: { code: string; message: string; path?: string } }
+  { ok: true; data: T } | { ok: false; error: { code: string; message: string; path?: string } }
 
 /** 构造成功响应。 */
 export function ok<T>(data: T): Response<T> {

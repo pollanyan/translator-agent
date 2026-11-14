@@ -1,10 +1,10 @@
 /**
  * 译文 DOM 构造。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js
  *       （`MN` 类名组装、`_p` 主题类名、`kN` HTML 结构）
- *       recovery/wakaru-unpack/content_main/Se.js:195-320（常量表）
- * 参见 docs/DESIGN.md §12.1、§12.2。
+ *       recovery-v1.34.4-unpack/wakaru-unpack/content_main/Se.js:195-320（常量表）
+ * 参见 docs/delivery/DESIGN.md §12.1、§12.2。
  *
  * **这是复刻的核心契约**：三层结构、类名、`smart` 前缀语义、
  * `&#160;&#160;` 占位都必须与原版一致，否则对比测试的「落点差异」指标会全红。
@@ -47,7 +47,7 @@ export interface RenderOptions {
 /**
  * 组装**最外层 wrapper**（原版 `Rt` 层）。
  *
- * 证据：recovery/wakaru-unpack/content_main/entry.js
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js
  * ```js
  * let targetWrapper = document.createElement(ctx.rule.targetWrapperTag);
  * targetWrapper.classList.add("notranslate", Rt, ...r?.extraClasses || []);
@@ -79,13 +79,7 @@ export function buildTargetWrapper(options: {
   /** 额外类名（原版 `extraClasses`）。 */
   extraClasses?: string[]
 }): string {
-  const {
-    targetWrapperTag,
-    html,
-    targetLanguage,
-    rtl = false,
-    extraClasses = [],
-  } = options
+  const { targetWrapperTag, html, targetLanguage, rtl = false, extraClasses = [] } = options
 
   const classes = ['notranslate', TARGET_WRAPPER, ...extraClasses]
   const attrs = [
@@ -271,6 +265,21 @@ export function buildBlockStyle(
   if (clamped === undefined) return translationBlockStyle
   const sep = translationBlockStyle && !translationBlockStyle.trimEnd().endsWith(';') ? ';' : ''
   return `${translationBlockStyle}${sep}--immersive-translate-translation-spacing:${8 * clamped}px;`
+}
+
+/**
+ * 译文字体（原版顶层 `selectTranslationFont`，2026-11-13 落地）。
+ *
+ * 原版通过 CSS 变量 `--immersive-translate-translation-font` 生效；
+ * 这里沿用同一变量名，注入到译文 wrapper 的行内样式。
+ * 空串 ⇒ 不注入（跟随网页字体，与原版出厂一致）。
+ */
+export function buildFontStyle(selectTranslationFont: string | undefined): string {
+  const font = String(selectTranslationFont ?? '').trim()
+  if (!font) return ''
+  // 只允许安全字符（避免把任意文本塞进 CSS）
+  if (!/^[\w\s,'"()-]+$/.test(font)) return ''
+  return `--immersive-translate-translation-font:${font};`
 }
 
 /** 间距缩放钳制：clamp 到 [0.5, 10]，保留 1 位小数。 */

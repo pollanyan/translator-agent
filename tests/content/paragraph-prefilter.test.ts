@@ -55,7 +55,9 @@ function refDee(e: string): boolean {
   return e ? /^[_\d:\-+.。，,% ]+$/.test(e) : false
 }
 function refNe(e: string): boolean {
-  return /^[\u{1f300}-\u{1f5ff}\u{1f900}-\u{1f9ff}\u{1f600}-\u{1f64f}\u{1f680}-\u{1f6ff}\u{2600}-\u{26ff}\u{2700}-\u{27bf}\u{1f1e6}-\u{1f1ff}\u{1f191}-\u{1f251}\u{1f004}\u{1f0cf}\u{1f170}-\u{1f171}\u{1f17e}-\u{1f17f}\u{1f18e}\u{3030}\u{2b50}\u{2b55}\u{2934}-\u{2935}\u{2b05}-\u{2b07}\u{2b1b}-\u{2b1c}\u{3297}\u{3299}\u{303d}\u{00a9}\u{00ae}\u{2122}\u{23f3}\u{24c2}\u{23e9}-\u{23ef}\u{25b6}\u{23f8}-\u{23fa}]+$/u.test(e)
+  return /^[\u{1f300}-\u{1f5ff}\u{1f900}-\u{1f9ff}\u{1f600}-\u{1f64f}\u{1f680}-\u{1f6ff}\u{2600}-\u{26ff}\u{2700}-\u{27bf}\u{1f1e6}-\u{1f1ff}\u{1f191}-\u{1f251}\u{1f004}\u{1f0cf}\u{1f170}-\u{1f171}\u{1f17e}-\u{1f17f}\u{1f18e}\u{3030}\u{2b50}\u{2b55}\u{2934}-\u{2935}\u{2b05}-\u{2b07}\u{2b1b}-\u{2b1c}\u{3297}\u{3299}\u{303d}\u{00a9}\u{00ae}\u{2122}\u{23f3}\u{24c2}\u{23e9}-\u{23ef}\u{25b6}\u{23f8}-\u{23fa}]+$/u.test(
+    e,
+  )
 }
 function refNee(e: string): boolean {
   for (let t = 0; t < e.length; t += 1) if (e.charCodeAt(t) > 127) return false
@@ -77,7 +79,14 @@ interface RefInput {
 }
 
 function refDollarD(e: RefInput): boolean {
-  const { noTranslateRegexp: t, minTextCount: n, minWordCount: r, delimiters: i, text: o, html: a } = e
+  const {
+    noTranslateRegexp: t,
+    minTextCount: n,
+    minWordCount: r,
+    delimiters: i,
+    text: o,
+    html: a,
+  } = e
   const s = a || o
   let l = new RegExp(`${i[0]}(\\d+)${i[1]}`, 'gi')
   if (i.length > 2) {
@@ -92,7 +101,12 @@ function refDollarD(e: RefInput): boolean {
     /^[0-9.,/#!$%^&*;:{}=\-_`~()\s]+$/.test(s) ||
     u.includes('</style>') ||
     u.includes('< styles>') ||
-    refPee(u) || refKee(u) || refLee(u) || refIee(u) || refDee(u) || refNe(u) ||
+    refPee(u) ||
+    refKee(u) ||
+    refLee(u) ||
+    refIee(u) ||
+    refDee(u) ||
+    refNe(u) ||
     l.test(u) ||
     (t && t.length > 0 && new RegExp(t.join('|'), 'gi').test(u))
     ? false
@@ -116,12 +130,12 @@ function refS2(e: RefInput): 'reject' | 'html' | 'text' {
 // ---------------------------------------------------------------------------
 
 const DELIMITERS: string[][] = [
-  ['{', '}'],                       // google / openai / cai / custom
-  ['<code>', '</code>', 'b'],      // bing / yandex
-  ['#', '#'],                      // transmart / baidu
-  ['{{', '}}', 'b'],               // deepl / aliyun
-  ['@', '#'],                      // azure / deeplx / qianfan
-  ['🚠', '🚠'],                    // youdao
+  ['{', '}'], // google / openai / cai / custom
+  ['<code>', '</code>', 'b'], // bing / yandex
+  ['#', '#'], // transmart / baidu
+  ['{{', '}}', 'b'], // deepl / aliyun
+  ['@', '#'], // azure / deeplx / qianfan
+  ['🚠', '🚠'], // youdao
 ]
 
 const TEXTS = [
@@ -157,7 +171,12 @@ const HTMLS = [
 
 const REGEXPS: string[][] = [[], ['foo', 'bar'], ['^\\d+\\s+MIN\\s+READ$']]
 
-function toInput(text: string, html: string, delimiters: string[], regexps: string[]): DollarDInput & RefInput {
+function toInput(
+  text: string,
+  html: string,
+  delimiters: string[],
+  regexps: string[],
+): DollarDInput & RefInput {
   return {
     text,
     html,
@@ -252,14 +271,9 @@ describe('s2() 两步判定（含富文本降级）', () => {
       '<c0><c1><c2>https://example.com/anchor-gamma</c2></c1></c0><c3>&nbsp;</c3><c6></c6>'
     // text 必须非空：原版末尾是 `F0(o?.trim(), n, r)`，`o` 为空直接 false。
     const p2Text = '{0}https://example.com/anchor-gamma{1}&nbsp;'
+    assert.equal(shouldTranslateByDollarD(toInput(p2Text, p2Html, ['{', '}'], [])), true)
     assert.equal(
-      shouldTranslateByDollarD(toInput(p2Text, p2Html, ['{', '}'], [])),
-      true,
-    )
-    assert.equal(
-      shouldTranslateByDollarD(
-        toInput('https://example.com/anchor-gamma', '', ['{', '}'], []),
-      ),
+      shouldTranslateByDollarD(toInput('https://example.com/anchor-gamma', '', ['{', '}'], [])),
       false,
     )
   })
@@ -313,7 +327,10 @@ describe('占位符正则（delimiters 两分支）', () => {
   it('三元素：bing <b0></b0>，成对标签连内容一起吃掉', () => {
     const re = buildPlaceholderRegexp(['<code>', '</code>', 'b'])
     assert.equal(re.test('<b0></b0>'), true)
-    assert.equal('<b0>keep</b0>'.replace(buildPlaceholderRegexp(['<code>', '</code>', 'b']), ''), '')
+    assert.equal(
+      '<b0>keep</b0>'.replace(buildPlaceholderRegexp(['<code>', '</code>', 'b']), ''),
+      '',
+    )
   })
 
   it('空 delimiters 不应把正文数字误当占位符（我方离线场景保护）', () => {
@@ -328,13 +345,7 @@ describe('占位符正则（delimiters 两分支）', () => {
   })
 
   it('F0 门槛用原始含 token 的 text：PHP + {0} 可过 4 字门槛', () => {
-    assert.equal(
-      shouldTranslateByDollarD(toInput('{0}PHP', '', ['{', '}'], [])),
-      true,
-    )
-    assert.equal(
-      shouldTranslateByDollarD(toInput('PHP', '', ['{', '}'], [])),
-      false,
-    )
+    assert.equal(shouldTranslateByDollarD(toInput('{0}PHP', '', ['{', '}'], [])), true)
+    assert.equal(shouldTranslateByDollarD(toInput('PHP', '', ['{', '}'], [])), false)
   })
 })
