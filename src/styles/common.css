@@ -337,6 +337,98 @@ button.link:hover:not(:disabled) {
 }
 
 /* ---------- 布局：侧栏 + 内容 ---------- */
+/* ══════════════════════════════════════════════════════════════
+   设置页顶栏（2026-11-14 重做 · 对齐原插件 v1.34.4）
+   原版结构：左上品牌（图标 + 名称 + 版本号），右侧功能入口。
+   用户反馈「搜索框在侧栏底部是反人类设计」⇒ 搜索条移到顶栏。
+   ══════════════════════════════════════════════════════════════ */
+
+.app-searchbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 56px;
+  padding: 0 clamp(16px, 3vw, 32px);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.app-searchbar .app-search {
+  flex: 0 1 420px;
+}
+
+/* 顶部全局搜索条 */
+.app-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.app-search-icon {
+  position: absolute;
+  left: 11px;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: var(--text-3);
+  stroke-linecap: round;
+  stroke-width: 1.8;
+  pointer-events: none;
+}
+
+.app-search input[type='search'] {
+  width: 100%;
+  height: 34px;
+  padding: 0 12px 0 34px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  appearance: none;
+}
+
+.app-search input[type='search']::placeholder {
+  color: var(--text-3);
+}
+
+.app-search input[type='search']:focus-visible {
+  border-color: var(--brand);
+  outline: 2px solid var(--brand);
+  outline-offset: -1px;
+}
+
+/* 顶栏右侧（当前只放说明文字，为后续「清除缓存 / 重置设置」留位） */
+.app-topbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+/* 分区：整页通览（2026-11-14 用户选定）——所有分区自上而下排列，
+   左侧导航随滚动高亮当前分区；不再「同一时刻只显示一个分区」。 */
+/* 分区（整页通览）：与 Tab 面板（`.panel` / `pane-*`）是两套东西 ——
+   之前误用同名 class 导致 `activateTab()` 把分区也隐藏了。 */
+.section {
+  display: block;
+  scroll-margin-top: 76px;
+}
+
+/* Tab 面板（编辑态里「第三方模型提供商」/「自定义模型 API」互斥切换） */
+.panel {
+  display: none;
+}
+
+.panel.active {
+  display: block;
+}
+
+/* 侧栏（导航区）不再是 sticky 顶栏的一部分，整体跟随顶栏布局 */
 .app-shell {
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
@@ -468,6 +560,96 @@ button.link:hover:not(:disabled) {
 
 .config-search .hint {
   font-size: 11px;
+}
+
+/* 「+ 添加模型提供商」入口（DeepSeek 风格第一态 → 第二态） */
+.svc-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: 12px;
+  padding: 13px 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.svc-add:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+/* 编辑态容器（点「添加模型提供商」或某行「编辑」后展开） */
+.svc-editor {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.svc-editor[hidden] {
+  display: none;
+}
+
+/* 翻译服务列表（2026-11-14 按原版 `translation-service-list` 复刻）：
+   分组标题 + 行卡片（服务名在左，状态/操作链接在右）。 */
+.svc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.svc-group-title {
+  margin: 0 0 4px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.2px;
+}
+
+.svc-group-list {
+  border-top: 1px solid var(--border);
+}
+
+.svc-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--border);
+}
+
+.svc-item[data-selected='true'] .svc-item-name {
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.svc-item-name {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.svc-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.svc-item-state {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+/* 服务行里的文字链接（设为默认 / 测试服务） */
+.svc-item-actions .link {
+  padding: 0;
+  font-size: 12px;
 }
 
 /* 搜索结果：未命中的配置项隐藏，命中的高亮 */
@@ -633,30 +815,58 @@ button.link:hover:not(:disabled) {
   margin-top: 0;
 }
 
+/* 表单行（2026-11-14 按原版 `styles/options.css` 的 `.nav` 复刻）：
+   原版是 **左「标题 + 说明」右「控件」**，两列由 `space-between` 撑开，
+   控件列宽上限 10rem（`flex: 0 1 10rem`）。
+   我们的旧写法是「控件紧跟标签」，扫读体验差 ⇒ 改成原版两列。 */
 .row {
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: 24px;
   min-height: 40px;
+  padding: 8px 0;
   margin-bottom: 10px;
+  border-bottom: 1px solid var(--border);
 }
 
+.row:last-child {
+  border-bottom: none;
+}
+
+/* 左列：标题 + 说明 */
 .row > label {
-  flex: 0 0 168px;
-  color: var(--text-2);
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text);
   font-size: 13px;
   font-weight: 500;
 }
 
-.row > .field {
-  flex: 1;
+.row > .hint {
+  flex: 1 1 auto;
   min-width: 0;
-  max-width: 460px;
+  color: var(--text-3);
+  font-size: 12px;
 }
 
-.row > .hint {
-  flex: 1;
+/* 右列：控件 */
+.row > .field,
+.row > select,
+.row > input[type='text'],
+.row > input[type='password'],
+.row > input[type='number'] {
+  flex: 0 1 10rem;
   min-width: 0;
+  max-width: 320px;
+  margin-left: auto;
+}
+
+/* 只有控件、没有独立 label 的行（如复选框）不参与两列布局 */
+.row > input[type='checkbox'],
+.row > input[type='radio'] {
+  flex: none;
+  margin-left: auto;
 }
 
 /**
@@ -800,14 +1010,6 @@ tbody tr:last-child td {
   background: var(--surface);
   color: var(--brand);
   box-shadow: var(--shadow-sm);
-}
-
-.panel {
-  display: none;
-}
-
-.panel.active {
-  display: block;
 }
 
 @media (max-width: 780px) {

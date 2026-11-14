@@ -159,23 +159,38 @@ describe('② 译文显示样式', () => {
   })
 })
 
-describe('③ 翻译服务列表（原版「服务列表」口径）', () => {
-  it('列出内置目录提供商（7 家）与状态', () => {
-    const rows = Array.from(document.querySelectorAll<HTMLElement>('#svc-rows tr'))
-    assert.equal(rows.length, 7, '应列出 7 家内置目录提供商')
-    const text = rows.map((r) => r.textContent ?? '').join(' ')
-    for (const name of ['DeepSeek', 'MiniMax', 'GLM', 'Kimi', 'MiMo']) {
-      assert.ok(text.includes(name), `服务列表应含 ${name}`)
-    }
-    // 状态同时用文字表达（不只靠颜色 —— WCAG 1.4.1）
-    assert.ok(text.includes('未配置') || text.includes('已配置'))
+describe('③ 翻译服务分区（DeepSeek 两态 · 2026-11-14 方案 §1.3）', () => {
+  it('第一态：只列**用户配置过的**服务，未配置的不占位', () => {
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('.svc-item'))
+    // 测试环境没有任何凭据 / 自定义提供商 ⇒ 列表为空（不是预置 7 家）
+    assert.equal(rows.length, 0, '未配置服务时不应列出任何行')
+    // 空态提示可见
+    const empty = document.getElementById('svc-empty')
+    assert.ok(empty, '应有空态容器')
+    assert.notEqual(getComputedStyle(empty!).display, 'none', '无服务时空态应可见')
   })
 
-  it('每行都有「设为默认」与「测试」按钮（原版 setDefault / verifyService）', () => {
-    const first = document.querySelector<HTMLElement>('#svc-rows tr')
-    assert.ok(first)
-    const labels = Array.from(first!.querySelectorAll('button')).map((b) => b.textContent ?? '')
-    assert.ok(labels.includes('设为默认'), `应有「设为默认」：${JSON.stringify(labels)}`)
-    assert.ok(labels.includes('测试服务'), `应有「测试服务」：${JSON.stringify(labels)}`)
+  it('第一态：提供「+ 添加模型提供商」入口', () => {
+    const add = document.getElementById('svc-add')
+    assert.ok(add, '应有「添加模型提供商」按钮')
+  })
+
+  it('第二态：编辑表单默认隐藏，点「添加模型提供商」后展开并切到「自定义模型 API」', async () => {
+    const editor = document.getElementById('svc-editor')
+    assert.ok(editor, '应有编辑态容器')
+    assert.equal((editor as HTMLElement).hidden, true, '编辑态默认隐藏')
+    byId('svc-add').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    await flush(8)
+    assert.equal((editor as HTMLElement).hidden, false, '点添加后应展开编辑态')
+    const activeTab = document.querySelector('.tab.active')
+    assert.equal(activeTab?.textContent?.trim(), '自定义模型 API')
+  })
+
+  it('第二态：自定义模型表单字段齐全（Provider ID / 显示名称 / API 地址 / API 协议 / API 密钥）', () => {
+    for (const id of ['c-id', 'c-name', 'c-url', 'c-protocol', 'c-key']) {
+      assert.ok(document.getElementById(id), `应有字段 ${id}`)
+    }
+    // 有「测试服务」按钮（方案 §1.3.3）
+    assert.ok(document.getElementById('c-test'), '应有「测试服务」按钮')
   })
 })

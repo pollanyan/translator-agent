@@ -49,15 +49,16 @@ after(() => {
 })
 
 describe('hash 深链（#services）', () => {
-  it('定位到翻译服务分区（sec-2）并高亮', () => {
-    const target = document.getElementById('sec-2')
-    assert.ok(target, '应有 sec-2 分区')
+  it('定位到翻译服务分区（services）并高亮', () => {
+    // 2026-11-14：分区 id 改用**原版 hash 名**（general/services/ai/terms/shortcuts）
+    const target = document.getElementById('services')
+    assert.ok(target, '应有 services 分区')
     assert.ok(target!.classList.contains('config-hit'), '目标分区应高亮')
   })
 
   it('侧栏导航同步高亮对应项', () => {
     const active = document.querySelector('.nav-item.active')
     assert.ok(active, '侧栏应有高亮项')
-    assert.equal(active!.getAttribute('data-nav'), 'sec-2')
+    assert.equal(active!.getAttribute('data-nav'), 'services')
   })
 })

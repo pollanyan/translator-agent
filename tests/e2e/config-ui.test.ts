@@ -92,7 +92,11 @@ describeE2E('配置界面 E2E（options / popup）', () => {
   })
 
   it('options 页加载出 7 家内置提供商与模型目录', async () => {
-    const page = await openExtensionPage('options.html', '#b-provider option')
+    const page = await openExtensionPage('options.html', '#svc-add')
+    // 2026-11-14：编辑表单默认隐藏 ⇒ 先展开，再切到「第三方模型提供商」Tab
+    await page.click('#svc-add')
+    await page.click('.tab[data-panel="pane-catalog"]')
+    await page.waitForSelector('#pane-catalog.active')
     const providerCount = await page.$$eval('#b-provider option', (els) => els.length)
     assert.equal(providerCount, 7, 'SPEC §4.3 首批内置 7 家')
     const modelRows = await page.$$eval('#b-models tr', (els) => els.length)
@@ -105,9 +109,9 @@ describeE2E('配置界面 E2E（options / popup）', () => {
   })
 
   it('自定义提供商能创建，且刷新后仍然存在', async () => {
-    const page = await openExtensionPage('options.html', '#c-submit')
-    // 切到「自定义模型 API」Tab
-    await page.click('.tab[data-panel="pane-custom"]')
+    const page = await openExtensionPage('options.html', '#svc-add')
+    // 2026-11-14 方案 §1.3：编辑表单默认隐藏 ⇒ 先点「+ 添加模型提供商」进入第二态
+    await page.click('#svc-add')
     await page.waitForSelector('#pane-custom.active')
 
     await page.type('#c-id', 'acme-gateway')
@@ -135,7 +139,9 @@ describeE2E('配置界面 E2E（options / popup）', () => {
   })
 
   it('自定义提供商可编辑与删除', async () => {
-    const page = await openExtensionPage('options.html', '#c-rows tr')
+    const page = await openExtensionPage('options.html', '#svc-add')
+    await page.click('#svc-add')
+    await page.waitForSelector('#pane-custom.active')
     await page.click('.tab[data-panel="pane-custom"]')
     await page.waitForSelector('#pane-custom.active')
 

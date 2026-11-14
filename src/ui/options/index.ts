@@ -434,21 +434,28 @@ async function testService(serviceId: string, status: HTMLElement): Promise<void
 }
 
 /**
- * 翻译服务列表（2026-11-13 按原插件「服务列表」页改造）。
+ * 翻译服务列表（2026-11-14 按原版 `options/entry.js` 的
+ * `translation-service-list` 复刻）。
  *
- * 原版每行 = 一个服务（`translationServices.<id>`），显示名称、配置状态
- * （`data-configed`），并提供「设为默认 / 验证 / 编辑 / 删除」。
- * 本项目的服务 id 分两类：
- *  - 内置目录提供商（deepseek / minimax / glm / kimi / mimo / openrouter / opencode-zen）
- *  - 用户创建的自定义提供商（providerId）
+ * 原版结构（entry.js:39492-39704 / 行组件 `ww` 39077-39207）：
+ *   ┌ 分组标题（可折叠；空组显示「此分组中没有服务」）
+ *   │  行 = [显示开关 checkbox] + [32px 服务图标] + [服务名] + [状态链接]
+ *   └ 分组…
+ * 分组固定 4 组（`Ka()` entry.js:5674-5704）：免费用户 / Pro 会员模型 /
+ * Max 会员模型 / 自定义。
  *
- * 「已配置」的判据 = 有凭据（目录提供商）或已创建（自定义）。
- * 「当前默认」= `settings.translationService` 指向该服务。
+ * 本项目的取舍（对齐 SPEC §3.2「不实现登录与会员」+ 用户反馈
+ * 「我设置哪个模型，就把哪个放到列表了」）：
+ *  - 只保留 **免费** 与 **自定义** 两组（无会员组）；
+ *  - **只列用户实际配置过的服务**（有凭据 / 已创建），未配置的不占位；
+ *  - 每行右侧状态链接：当前默认 / 设为默认 / 测试服务；
+ *  - 点行进入该服务的**详情表单**（原版是右栏 `translation-service-setting`，
+ *    我们用「第三方模型提供商 / 自定义模型 API」两个 Tab 承载，等价）。
  */
-const svcRows = el<HTMLTableSectionElement>('svc-rows')
-/** 当前默认服务 id（用于服务列表标记「当前默认」）。 */
-let currentTranslationService = 'bing'
+const svcList = el<HTMLDivElement>('svc-list')
 const svcEmpty = el<HTMLDivElement>('svc-empty')
+/** 当前默认服务 id（用于标记「当前默认」）。 */
+let currentTranslationService = 'bing'
 
 /** 服务列表一行。 */
 interface ServiceRow {
@@ -458,15 +465,13 @@ interface ServiceRow {
   configured: boolean
 }
 
+/** 收集**用户配置过的**服务（未配置的不列）。 */
 function collectServiceRows(): ServiceRow[] {
   const rows: ServiceRow[] = []
   for (const entry of BUILTIN_PROVIDER_CATALOG) {
-    rows.push({
-      id: entry.id,
-      name: entry.name,
-      kind: 'builtin',
-      configured: credentialIds.includes(entry.id) || Boolean(builtinOverrides[entry.id]),
-    })
+    const configured = credentialIds.includes(entry.id) || Boolean(builtinOverrides[entry.id])
+    if (!configured) continue
+    rows.push({ id: entry.id, name: entry.name, kind: 'builtin', configured: true })
   }
   for (const provider of customProviders) {
     rows.push({
@@ -479,79 +484,112 @@ function collectServiceRows(): ServiceRow[] {
   return rows
 }
 
-/** 渲染服务列表（状态点 + 设为默认 / 测试 / 编辑 / 删除）。 */
+/** 渲染服务列表（分组 + 行卡片，原版形态）。 */
 function renderServiceList(currentService: string): void {
   const rows = collectServiceRows()
-  svcRows.textContent = ''
+  svcList.textContent = ''
   svcEmpty.style.display = rows.length === 0 ? '' : 'none'
 
-  for (const row of rows) {
-    const tr = document.createElement('tr')
+  // 分组：免费 / 自定义（原版的 pro / max 组因不实现会员而去掉）
+  const groups: { key: 'builtin' | 'custom'; label: string }[] = [
+    { key: 'builtin', label: t('ui_e767c73a') },
+    { key: 'custom', label: t('ui_b61ef356') },
+  ]
 
-    // 名称 + 状态点（状态同时用文字表达，不只靠颜色 —— WCAG 1.4.1）
-    const nameTd = document.createElement('td')
-    const dot = document.createElement('span')
-    dot.className = row.configured ? 'svc-dot svc-dot-on' : 'svc-dot svc-dot-off'
-    dot.setAttribute('aria-hidden', 'true')
-    nameTd.append(dot, document.createTextNode(row.name))
-    tr.appendChild(nameTd)
+  for (const group of groups) {
+    const list = rows.filter((row) => row.kind === group.key)
+    if (list.length === 0) continue
 
-    // 类型列：区分「内置目录」与「自定义」（原版分组语义：pro / custom）。
-    const kindTd = document.createElement('td')
-    kindTd.textContent = row.kind === 'custom' ? t('ui_b61ef356') : t('ui_a7836c9c')
-    tr.appendChild(kindTd)
+    const section = document.createElement('section')
+    section.className = 'svc-group'
 
-    const statusTd = document.createElement('td')
-    if (row.id === currentService) {
-      statusTd.textContent = t('ui_a351bdf3') // 当前默认
-    } else if (row.configured) {
-      statusTd.textContent = t('ui_dc7cd22f') // 已配置
-    } else {
-      statusTd.textContent = t('ui_63595e95') // 未配置
-    }
-    tr.appendChild(statusTd)
+    const heading = document.createElement('h4')
+    heading.className = 'svc-group-title'
+    heading.textContent = group.label
+    section.appendChild(heading)
 
-    const actionTd = document.createElement('td')
+    const groupList = document.createElement('div')
+    groupList.className = 'svc-group-list'
 
-    // 设为默认（原版 `setDefault`）
-    const setDefault = document.createElement('button')
-    setDefault.type = 'button'
-    setDefault.className = 'small'
-    setDefault.textContent = t('ui_536a009a')
-    setDefault.disabled = row.id === currentService
-    setDefault.addEventListener('click', () => void setDefaultService(row.id))
+    for (const row of list) {
+      const item = document.createElement('div')
+      item.className = 'svc-item'
+      item.dataset.configed = 'true'
+      if (row.id === currentService) item.dataset.selected = 'true'
 
-    // 测试（原版 `verifyService`）
-    const test = document.createElement('button')
-    test.type = 'button'
-    test.className = 'small'
-    test.textContent = t('ui_eb3f7e30')
-    test.addEventListener('click', () => void testService(row.id, svcStatus))
+      // 服务名
+      const name = document.createElement('span')
+      name.className = 'svc-item-name'
+      name.textContent = row.name
+      item.appendChild(name)
 
-    actionTd.append(setDefault, document.createTextNode(' '), test)
+      // 右侧状态 / 操作
+      const actions = document.createElement('div')
+      actions.className = 'svc-item-actions'
 
-    // 编辑 / 删除（仅自定义服务）
-    if (row.kind === 'custom') {
-      const provider = customProviders.find((p) => p.providerId === row.id)
+      if (row.id === currentService) {
+        const current = document.createElement('span')
+        current.className = 'svc-item-state'
+        current.textContent = t('ui_a351bdf3')
+        actions.appendChild(current)
+      } else {
+        const setDefault = document.createElement('button')
+        setDefault.type = 'button'
+        setDefault.className = 'link'
+        setDefault.textContent = t('ui_536a009a')
+        setDefault.addEventListener('click', () => void setDefaultService(row.id))
+        actions.appendChild(setDefault)
+      }
+
+      const test = document.createElement('button')
+      test.type = 'button'
+      test.className = 'link'
+      test.textContent = t('ui_eb3f7e30')
+      test.addEventListener('click', () => void testService(row.id, svcStatus))
+
+      // 编辑（DeepSeek 风格：点「编辑」进入第二态表单）
       const edit = document.createElement('button')
       edit.type = 'button'
-      edit.className = 'small'
+      edit.className = 'link'
       edit.textContent = t('ui_a7f814c0')
-      if (provider) edit.addEventListener('click', () => startEditCustom(provider))
-      const remove = document.createElement('button')
-      remove.type = 'button'
-      remove.className = 'danger small'
-      remove.textContent = t('ui_3755f56f')
-      remove.addEventListener('click', () => void deleteCustom(row.id))
-      actionTd.append(document.createTextNode(' '), edit, document.createTextNode(' '), remove)
+      edit.addEventListener('click', () => openServiceEditor(row))
+
+      actions.append(test, edit)
+      item.appendChild(actions)
+      groupList.appendChild(item)
     }
 
-    tr.appendChild(actionTd)
-    svcRows.appendChild(tr)
+    section.appendChild(groupList)
+    svcList.appendChild(section)
   }
 }
 
 const svcStatus = el<HTMLSpanElement>('svc-status')
+const svcEditor = el<HTMLDivElement>('svc-editor')
+const svcAddButton = el<HTMLButtonElement>('svc-add')
+
+/**
+ * 打开「编辑模型」表单（DeepSeek 第二步）。
+ *
+ * 内置目录提供商 ⇒ 切到「第三方模型提供商」Tab 并预选该提供商；
+ * 自定义提供商 ⇒ 切到「自定义模型 API」Tab 并载入该提供商。
+ */
+function openServiceEditor(row: ServiceRow): void {
+  svcEditor.hidden = false
+  if (row.kind === 'custom') {
+    const provider = customProviders.find((p) => p.providerId === row.id)
+    activateTab('pane-custom')
+    if (provider) startEditCustom(provider)
+  } else {
+    activateTab('pane-catalog')
+    const select = el<HTMLSelectElement>('b-provider')
+    if ([...select.options].some((o) => o.value === row.id)) {
+      select.value = row.id
+      loadBuiltinPanel()
+    }
+  }
+  svcEditor.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 
 /** 把某个服务设为默认（写入 `settings.translationService`）。 */
 async function setDefaultService(serviceId: string): Promise<void> {
@@ -1249,6 +1287,14 @@ function bindEvents(): void {
   el<HTMLButtonElement>('a-restore').addEventListener('click', () => void restoreAiDefaults())
   el<HTMLButtonElement>('save').addEventListener('click', () => void saveGeneral())
 
+  // 「+ 添加模型提供商」：展开编辑表单（新建走「自定义模型 API」这条路径）
+  svcAddButton.addEventListener('click', () => {
+    svcEditor.hidden = false
+    activateTab('pane-custom')
+    resetCustomForm()
+    svcEditor.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  })
+
   el<HTMLButtonElement>('p-terms-add').addEventListener('click', () => addTermRow())
   el<HTMLButtonElement>('p-save').addEventListener('click', () => void savePreferences())
   el<HTMLButtonElement>('p-rule-query').addEventListener('click', () => void querySiteRules())
@@ -1334,6 +1380,17 @@ function runConfigSearch(): void {
   }
 
   searchStatus.textContent = hits > 0 ? t('ui_7eae5177', String(hits)) : t('ui_c315f6a0')
+  // 命中项可能在**别的分区**（分区聚焦布局）⇒ 命中时切到该分区，
+  // 否则用户「搜到了 2 项」却看不到内容。
+  if (hits > 0 && firstHit) {
+    const panel = firstHit.closest<HTMLElement>('.section')
+    if (panel?.dataset.panel && !panel.classList.contains('active')) {
+      const link = document.querySelector<HTMLElement>(
+        `.nav-item[data-nav="${panel.dataset.panel}"]`,
+      )
+      link?.click()
+    }
+  }
   // 定位到第一个命中项（让用户看见结果，而不是只看到数字）
   // ⚠️ 能力检测：jsdom 等无 `scrollIntoView` 的环境（单测）会抛错。
   if (firstHit && typeof firstHit.scrollIntoView === 'function') {
@@ -1348,12 +1405,16 @@ function runConfigSearch(): void {
  * `chrome.tabs.create({ url: chrome.runtime.getURL('options.html#services') })`。
  */
 export const OPTION_SECTIONS = {
-  /** 翻译服务（服务列表）。 */
-  services: 'sec-2',
-  /** 翻译偏好（术语库 / 样式 / 站点规则）。 */
-  terms: 'sec-4',
-  /** 快捷键说明（与 popup 的快捷键等价说明同处）。 */
-  shortcuts: 'sec-1',
+  /** 基本设置（目标语言 / 译文样式 / 翻译偏好）。 */
+  general: 'general',
+  /** 翻译服务（模型列表 + 编辑表单）。 */
+  services: 'services',
+  /** AI 专家（AI 通用设置）。 */
+  ai: 'ai',
+  /** AI 术语库。 */
+  terms: 'terms',
+  /** 快捷键。 */
+  shortcuts: 'shortcuts',
 } as const
 
 export type OptionSection = keyof typeof OPTION_SECTIONS
@@ -1369,13 +1430,13 @@ export async function openOptionsAt(section?: OptionSection): Promise<void> {
 }
 
 /** options 侧：按 hash 滚动到对应分区并高亮。 */
-function applyHashRoute(): void {
-  if (typeof location.hash !== 'string' || location.hash.length < 2) return
+function applyHashRoute(): boolean {
+  if (typeof location.hash !== 'string' || location.hash.length < 2) return false
   const key = location.hash.slice(1) as OptionSection
   const targetId = OPTION_SECTIONS[key]
-  if (!targetId) return
+  if (!targetId) return false
   const target = document.getElementById(targetId)
-  if (!target) return
+  if (!target) return false
   if (typeof target.scrollIntoView === 'function') {
     target.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
@@ -1384,33 +1445,93 @@ function applyHashRoute(): void {
   for (const link of Array.from(document.querySelectorAll<HTMLElement>('.nav-item'))) {
     link.classList.toggle('active', link.dataset.nav === targetId)
   }
+  return true
 }
 
 /**
- * 侧栏分区导航（第三十六轮 UI 重做）：点击或滚动时高亮当前卡片。
+ * 显示扩展版本号（2026-11-14 用户反馈「插件版本没变化」）。
+ *
+ * 直接从 `chrome.runtime.getManifest().version` 读 —— **不硬编码**，
+ * 这样每次发布只要改 manifest 版本号，界面自动跟着变。
+ */
+function renderAppVersion(): void {
+  const el = document.getElementById('app-version')
+  if (!el) return
+  try {
+    const manifest = chrome.runtime.getManifest()
+    el.textContent = `v${manifest.version}`
+    el.title = `${manifest.name} ${manifest.version}`
+  } catch {
+    el.textContent = ''
+  }
+}
+
+/**
+ * 侧栏分区导航（2026-11-14 重做 · **整页通览 + 滚动联动**）。
+ *
+ * 用户 2026-11-14 明确选定：「除了分区聚焦，当前滚动右边左边自动滚动到不同分区
+ * 这种模式就很好」⇒ 所有分区自上而下排在一页：
+ *  - 点导航 → 平滑滚动到该分区；
+ *  - 滚动内容 → 导航高亮跟随当前所在分区（IntersectionObserver）。
+ *
  * 纯展示层，不参与配置读写；`.nav-item` 缺失时安全退化（老模板兼容）。
  */
 function setupNav(): void {
   const links = Array.from(document.querySelectorAll<HTMLElement>('.nav-item'))
   if (links.length === 0) return
+
+  /** 高亮某个分区。 */
   const setActive = (id: string): void => {
     for (const link of links) link.classList.toggle('active', link.dataset.nav === id)
   }
+
   for (const link of links) {
-    link.addEventListener('click', () => setActive(link.dataset.nav ?? ''))
+    link.addEventListener('click', (event) => {
+      event.preventDefault()
+      const target = document.getElementById(link.dataset.nav ?? '')
+      if (!target) return
+      setActive(link.dataset.nav ?? '')
+      suppressUntil = Date.now() + 800
+      // 平滑滚动到该分区（顶部顶栏是 sticky，留出高度避免遮挡标题）
+      const offset = 76
+      const top = target.getBoundingClientRect().top + window.scrollY - offset
+      window.scrollTo({ top, behavior: 'smooth' })
+      // 同步 hash（可分享 / 刷新后定位）
+      if (typeof history !== 'undefined' && history.replaceState) {
+        history.replaceState(null, '', `#${link.dataset.nav ?? ''}`)
+      }
+    })
   }
+
+  // 滚动联动：高亮当前视口内的分区
   if (typeof IntersectionObserver === 'undefined') return
+  // 深链/点击定位后的短暂抑制期：避免 observer 把「刚定位到的高亮」覆盖掉
+  // （原版的 hash 路由没有这个竞态；我们通览模式才有）。
+  let suppressUntil = 0
   const observer = new IntersectionObserver(
     (entries) => {
+      if (Date.now() < suppressUntil) return
+      // 取当前与顶栏下方最接近的可见分区
+      let best: { id: string; top: number } | null = null
       for (const entry of entries) {
-        if (entry.isIntersecting) setActive(entry.target.id)
+        if (!entry.isIntersecting) continue
+        const top = Math.abs(entry.boundingClientRect.top - 76)
+        if (!best || top < best.top) best = { id: entry.target.id, top }
       }
+      if (best) setActive(best.id)
     },
-    { rootMargin: '-8% 0px -78% 0px', threshold: 0 },
+    // 上边界贴顶栏下方 ⇒ 只有进入这一带的分区才算「当前」
+    { rootMargin: '-76px 0px -70% 0px', threshold: 0 },
   )
   for (const link of links) {
     const target = document.getElementById(link.dataset.nav ?? '')
     if (target) observer.observe(target)
+  }
+
+  // 深链定位（`options.html#services` 等）：先按 hash 滚动并高亮，
+  // 并抑制 observer 一小段时间，避免它把刚定位到的高亮覆盖掉。
+  if (applyHashRoute()) {
+    suppressUntil = Date.now() + 1200
   }
 }
 
@@ -1420,7 +1541,7 @@ async function init(): Promise<void> {
   renderThemeOptions()
   setupTabs()
   setupNav()
-  applyHashRoute()
+  renderAppVersion()
   // 配置全盘搜索（2026-11-13 用户要求）
   searchInput.addEventListener('input', () => runConfigSearch())
   bindEvents()

@@ -100,9 +100,9 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
 
   it('① 在 options 里配置一个自定义 AI 服务（原插件「添加模型提供商」流程）', async () => {
     assert.ok(browser && provider)
-    const page = await openExtensionPage('options.html', '#c-id')
-    // 切到「自定义模型 API」Tab
-    await page.click('#tab-custom')
+    const page = await openExtensionPage('options.html', '#svc-add')
+    // 2026-11-14 方案 §1.3：编辑表单默认隐藏 ⇒ 先点「+ 添加模型提供商」进入第二态
+    await page.click('#svc-add')
     await page.waitForSelector('#pane-custom.active', { timeout: 5000 })
     // 填表单（模仿用户输入）
     await page.type('#c-id', 'acme')
@@ -118,6 +118,9 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     )
     // 刷新后仍存在（持久化）
     await page.reload({ waitUntil: 'domcontentloaded' })
+    // 刷新后编辑态收起 ⇒ 先展开才能看到「已创建的提供商」列表
+    await page.waitForSelector('#svc-add', { timeout: 5000 })
+    await page.click('#svc-add')
     await page.waitForSelector('#c-rows tr', { timeout: 5000 })
     const rowText = await page.$eval('#c-rows tr', (tr) => tr.textContent ?? '')
     assert.ok(rowText.includes('acme'), `刷新后应看到已保存提供商：${rowText}`)
@@ -126,9 +129,10 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
 
   it('② 「测试服务」按钮立即验证可用性（凭据注入正确 ⇒ 成功）', async () => {
     assert.ok(provider)
-    const page = await openExtensionPage('options.html', '#c-rows tr')
-    await page.click('#tab-custom')
+    const page = await openExtensionPage('options.html', '#svc-add')
+    await page.click('#svc-add')
     await page.waitForSelector('#pane-custom.active', { timeout: 5000 })
+    await page.waitForSelector('#c-rows tr', { timeout: 5000 })
     // 原版口径：每个**已保存**的服务卡片带一个「验证服务」按钮。
     const row = await page.$('#c-rows tr')
     assert.ok(row, '应有已保存的提供商行')
@@ -279,10 +283,15 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     const page = await openExtensionPage('popup.html', '#open-services')
     await page.click('#open-services')
     await new Promise((r) => setTimeout(r, 800))
+    // 找到**新打开**的设置页（URL 带 #services 的那个）
     const pages = await browser!.pages()
-    const optionsPage = pages.find((p) => p.url().includes('options.html'))
-    assert.ok(optionsPage, '应打开设置页')
-    assert.ok(optionsPage!.url().includes('#services'), `应定位到服务分区：${optionsPage!.url()}`)
+    const optionsPage = pages.find((p) => p.url().includes('options.html#services'))
+    assert.ok(optionsPage, `应打开设置页并带深链：${pages.map((p) => p.url()).join(' | ')}`)
+    // 深链应定位到「翻译服务」分区（导航高亮 + 滚动到位）
+    await optionsPage!.waitForFunction(
+      () => document.querySelector('.nav-item.active')?.textContent?.trim() === '翻译服务',
+      { timeout: 10_000 },
+    )
     await optionsPage!.close()
     await page.close()
   })

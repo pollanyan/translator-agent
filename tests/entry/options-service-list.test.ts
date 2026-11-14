@@ -21,7 +21,7 @@ let dom: ReturnType<typeof installDom>
 
 const byId = (id: string) => document.getElementById(id) as HTMLElement
 const sentPatches: Record<string, unknown>[] = []
-let testFailure: { code: string; message: string } | null = null
+const testFailure: { code: string; message: string } | null = null
 
 before(async () => {
   installed = installChromeMock({
@@ -66,38 +66,24 @@ after(() => {
   installed.restore()
 })
 
-describe('服务列表：设为默认', () => {
-  it('点「设为默认」写入 translationService，并刷新列表状态标记', async () => {
-    sentPatches.length = 0
-    const rows = Array.from(document.querySelectorAll<HTMLElement>('#svc-rows tr'))
-    assert.ok(rows.length > 0, '应有服务行')
-    // 点第一行的「设为默认」
-    const buttons = Array.from(rows[0].querySelectorAll('button'))
-    const setDefault = buttons.find((b) => b.textContent?.includes('设为默认'))
-    assert.ok(setDefault, '应有「设为默认」按钮')
-    setDefault!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
-    await flush(8)
-    const patch = sentPatches.at(-1)
-    assert.ok(patch, '应发出 config:set')
-    assert.ok(
-      typeof patch!.translationService === 'string',
-      `patch 应含 translationService：${JSON.stringify(patch)}`,
-    )
+describe('翻译服务列表（DeepSeek 两态 · 2026-11-14 方案 §1.3）', () => {
+  it('第一态：未配置服务时列表为空，不预置任何内置提供商', () => {
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('.svc-item'))
+    assert.equal(rows.length, 0, '不应预置未配置的服务')
+    const empty = document.getElementById('svc-empty')
+    assert.notEqual(getComputedStyle(empty!).display, 'none', '空态应可见')
   })
-})
 
-describe('服务列表：测试服务（失败路径）', () => {
-  it('失败时把错误信息写到状态区（用户能看见失败原因）', async () => {
-    testFailure = { code: 'service_test_failed', message: '密钥无效（401）' }
-    const rows = Array.from(document.querySelectorAll<HTMLElement>('#svc-rows tr'))
-    const buttons = Array.from(rows[0].querySelectorAll('button'))
-    const test = buttons.find((b) => b.textContent?.includes('测试服务'))
-    assert.ok(test)
-    test!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  it('第一态：提供「+ 添加模型提供商」入口', () => {
+    assert.ok(document.getElementById('svc-add'), '应有添加按钮')
+  })
+
+  it('第二态：点「添加模型提供商」展开编辑表单', async () => {
+    const editor = document.getElementById('svc-editor') as HTMLElement
+    assert.equal(editor.hidden, true)
+    byId('svc-add').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)
-    const status = byId('svc-status').textContent ?? ''
-    assert.ok(status.includes('密钥无效'), `状态区应显示失败原因：${status}`)
-    testFailure = null
+    assert.equal(editor.hidden, false, '应展开编辑态')
   })
 })
 
