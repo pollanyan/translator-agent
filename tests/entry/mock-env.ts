@@ -137,6 +137,17 @@ export function installChromeMock(options: MockOptions = {}): Installed {
     runtime: {
       id: 'translator-agent-test',
       getURL: (path: string) => `chrome-extension://test/${path}`,
+      // 2026-11-14：popup / 右键菜单要读 manifest 的 `commands` 拿默认快捷键
+      // （原版菜单标题带快捷键标注）⇒ 桩要提供 getManifest。
+      getManifest: () => ({
+        version: '0.0.7',
+        name: '网页翻译',
+        commands: {
+          toggleTranslatePage: { suggested_key: { default: 'Alt+Shift+A' } },
+          toggleTranslateToThePageEndImmediately: { suggested_key: { default: 'Alt+E' } },
+          toggleOnlyTransation: { suggested_key: { default: 'Alt+D' } },
+        },
+      }),
       openOptionsPage: async () => {
         state.openOptionsPageCalls++
       },

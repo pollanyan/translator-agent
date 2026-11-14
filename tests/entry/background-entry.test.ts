@@ -78,17 +78,19 @@ describe('Service Worker 启动与注册', () => {
     assert.equal(state.menuClickedListeners.length, 1)
   })
 
-  it('right-click 菜单先 removeAll 再建**单条**（原版口径：动态翻转）', () => {
-    // 2026-11-13：按原插件口径，右键菜单只有 1 条，标题在
-    // 「翻译网页 / 显示原文」之间随页面状态翻转（旧的 8 项属过度设计）。
-    assert.equal(state.createdMenus.length, 1)
+  it('right-click 菜单先 removeAll 再建 4 条（原版口径：动态标题 + 快捷键）', () => {
+    // 2026-11-14：按原插件 v1.34.4 的 `qm` 数组对齐：
+    //   toggle-translate（翻译为{目标语言}）/ toggle-translate-to-end /
+    //   toggle-only-translation / open-options
+    assert.equal(state.createdMenus.length, 4)
     assert.deepEqual(
       state.createdMenus.map((item) => item.id),
-      ['toggle-translate'],
+      ['toggle-translate', 'toggle-translate-to-end', 'toggle-only-translation', 'open-options'],
     )
-    // 2026-11-13：mock 桩默认按中文 locale 返回 zh_CN 文案表，
-    // 这里验证 i18n 主路径；空串回退分支见 background-entry-i18n-fallback.test.ts。
-    assert.equal(state.createdMenus[0]?.title, '翻译网页/显示原文')
+    // 主条目标题含**目标语言**与**快捷键标注**（原版 browser.toggleTranslatePage）
+    const title = String(state.createdMenus[0]?.title ?? '')
+    assert.match(title, /^翻译为.+ /, `主条目应是「翻译为{语言} (快捷键)」：${title}`)
+    assert.match(title, /简体中文/, `应含目标语言名：${title}`)
   })
 
   it('非法消息直接回 invalid_message，且不进入 handleMessage', async () => {
@@ -478,11 +480,11 @@ describe('快捷键与右键菜单和 popup 等价', () => {
       .slice(before2)
       .find((m) => (m.message as { type?: string })?.type === 'translate:cancel')
     assert.ok(cancel, '已翻译态应触发 translate:cancel（显示原文）')
-    // 菜单标题随状态翻转（原版单条菜单口径）
+    // 菜单标题随状态翻转（2026-11-14：原版口径，标题带**快捷键标注**）
     const updates = state.menuUpdates.map((u) => (u.props as { title?: string }).title)
     assert.ok(
-      updates.includes('显示原文'),
-      `菜单标题应翻转为「显示原文」：${JSON.stringify(updates)}`,
+      updates.some((t) => t?.startsWith('显示原文')),
+      `菜单标题应翻转为「显示原文 …」：${JSON.stringify(updates)}`,
     )
   })
 })

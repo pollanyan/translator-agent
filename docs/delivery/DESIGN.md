@@ -2613,3 +2613,24 @@ getMessage 返回空串时跳过替换。动态文案用 `t(key, ...args)`，`$1
   - `never` ⇒ `translatePage()` 开头直接返回（用户手动点也不翻译）。
 - **边界**：`never` 优先于一切触发（含快捷键与右键菜单）——
   这与原版 `isNeverTranslateDomain` 的语义一致。
+
+### 16.7 右键菜单（2026-11-14 按原版 v1.34.4 对齐）
+
+原版定义见 `background/entry.js` 的 `const qm = [...]`；标题文案取自原版
+`locales.json` zh-CN 的 `browser.*`：
+
+| 我们的 id                 | 原版语义                                         | 标题（未翻译态）           |
+| ------------------------- | ------------------------------------------------ | -------------------------- |
+| `toggle-translate`        | `browser.toggleTranslatePage`                    | **翻译为{目标语言} (⌥+A)** |
+| `toggle-translate-to-end` | `browser.toggleTranslateToThePageEndImmediately` | 立即翻译到页面底部 (⌥+E)   |
+| `toggle-only-translation` | `browser.toggleOnlyTransation`                   | 切换双语/仅译文模式 (⌥+D)  |
+| `open-options`            | `browser.openOptionsPage`                        | 打开设置页                 |
+
+- **翻译后**：主条目翻转为 **「显示原文 (⌥+A)」**（原版口径）。
+- **动态目标语言**：目标语言改了 ⇒ 菜单标题同步更新（原版
+  `browser.toggleTranslatePage` = 「翻译为{targetLanguage}」）。
+- **快捷键标注**：从 manifest 的 `commands` 读默认键，按原版 `Hn()` 的符号映射
+  格式化（Alt→⌥、Command→⌘、Ctrl→⌃、Shift→⇧；非 Mac 把 Command 改写 Ctrl）。
+- 语言名映射在 `src/shared/languages.ts`（popup 与 Service Worker 共用，避免两套文案）。
+- 原版第 4 条 `toggleTranslateTheWholePage`（翻译页面全部区域）与「翻译网页」
+  语义重合 ⇒ 合并为一条。

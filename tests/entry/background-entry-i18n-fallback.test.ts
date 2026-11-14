@@ -23,12 +23,12 @@ before(async () => {
 after(() => installed.restore())
 
 describe('右键菜单 i18n 空串回退', () => {
-  it('getMessage 返回空串时用内置中文默认标题', () => {
+  it('getMessage 返回空串时仍用内置中文默认标题（2026-11-14：4 条 + 动态语言）', () => {
     const menus = installed.state.createdMenus
-    // 2026-11-13：右键菜单按原版口径改为**单条动态翻转**（翻译网页 / 显示原文），
-    // 不再是 8 项二级菜单。
-    assert.equal(menus.length, 1)
-    assert.equal(menus[0]?.title, '翻译网页')
+    // 2026-11-14：按原插件 `qm` 数组建 4 条（不再单条）。
+    assert.equal(menus.length, 4)
     assert.equal(menus[0]?.id, 'toggle-translate')
+    // 标题用**内置**映射（不依赖 chrome.i18n）
+    assert.match(String(menus[0]?.title ?? ''), /^翻译为简体中文/)
   })
 })
