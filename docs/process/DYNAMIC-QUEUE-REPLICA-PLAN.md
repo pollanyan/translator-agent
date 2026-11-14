@@ -186,4 +186,36 @@
   `src/content/index.ts` 的 `setupDynamicRescan()` 仍是原简化重扫，
   `paragraphStableWindow` 仍未接线。接线在阶段 3，验收前不得写「已完成」。
 
+## 8. 阶段 2 开工前的插入点取证（已走读，未改代码）
+
+`src/content/scanner.ts`：
+
+| 位置 | 事实 |
+| --- | --- |
+| `409` | `ScanOptions` 定义；新增**可选**回调可保持现有调用不变（默认全通过），是 32/32 快照不回归的前提 |
+| `657-1068` | `scanParagraphs()` 全文；`paragraphs: Paragraph[]` 在 673 声明 |
+| `722` | `lastByScope` = 按容器聚合段落用的 Map |
+| `852 / 864-865` | 段落对象产生处：`{ ..., container: scope }` → `paragraphs.push(paragraph)` |
+| `1014 / 1041` | 两轮过滤后重填 `paragraphs` |
+| `1044-1048` | **关键**：`paragraph.container = commonAncestor(paragraph.nodes)`，注释明写「原版 `commonAncestorContainer`」；随后重算 `paragraph.inline` |
+| `195` | `Paragraph.container` 接口注释 = 「公共祖先容器（译文落点）」 |
+| `1166-1174` | `commonAncestor(nodes)` = 包含**全部**文本节点的最深元素；无节点返回 `document.body` |
+
+**⚠️ 更正旧笔记 F-033**：旧结论「`paragraph.container` 是最近块祖先
+（`DIV` 不是 `<h2>`）」描述的是 852 行聚合阶段的 `scope` **初值**；
+最终返回值在 1047 行被 `commonAncestor()` 覆盖。两者不矛盾，但旧口径不完整，
+阶段 2 不得据旧结论另造一份 `commonAncestorContainer` 字段。
+
+**仍需阶段 2 先取证才能动手的一点**：原版 `commonAncestorContainer` 由
+`VGe()`（W:17565-17576）/ `GC()`（W:17540）从遍历容器得出，初值是 `Y9` 的
+`container`（W:17190），BR 特例由 `vce()` 重算（W:17491）；本项目是「文本节点
+的最深公共祖先」。二者**是否严格等价尚未取证**，不得直接假定。
+若不等价，须按原版 `GC()` 口径补一个只读字段，而不是改 `container`（会动
+译文落点与 32/32 快照）。
+
+**回调插入点候选**：1041-1048 之后、`return` 之前，对每个 `paragraph` 调
+`shouldParseParagraph({ commonAncestorContainer: paragraph.container, ... })`，
+`shouldParse === false` 则移出 `paragraphs` 并计 `onParsed(null)`
+（对应 `Y9()` W:21707-21709）。默认不传回调 ⇒ 行为完全不变。
+
 - 本方案与 `docs/process/HANDOFF.md` 顶部指针同步。
