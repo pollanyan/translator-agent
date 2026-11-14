@@ -56,6 +56,10 @@ function respond(message: unknown): unknown {
         ok: true,
         data: { ruleIds: ruleMatched.map((r) => r.id), total: 801, matched: ruleMatched },
       }
+    case 'service-ai-settings:get':
+      return { ok: true, data: { enableAiContext: false, value: {}, defaults: {} } }
+    case 'service-ai-settings:set':
+      return { ok: true, data: { serviceId: msg.payload?.serviceId } }
     default:
       return { ok: true, data: {} }
   }
@@ -221,10 +225,10 @@ describe('自定义模型 API 表单', () => {
 })
 
 describe('AI 设置 / 常规设置 / 偏好设置', () => {
-  it('保存 AI 设置携带表单值', async () => {
+  it('保存 AI 设置携带表单值（2026-11-14 服务级：走 service-ai-settings:set）', async () => {
     sent.length = 0
     await clickAndFlush('a-save')
-    assert.ok(sent.some((m) => m.type === 'ai-settings:set'))
+    assert.ok(sent.some((m) => m.type === 'service-ai-settings:set'))
   })
 
   it('恢复 AI 默认值并重新回填', async () => {

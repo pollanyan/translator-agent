@@ -580,6 +580,8 @@ function openServiceEditor(row: ServiceRow): void {
     const provider = customProviders.find((p) => p.providerId === row.id)
     activateTab('pane-custom')
     if (provider) startEditCustom(provider)
+    // 自定义提供商的 AI 通用设置（服务级）
+    void loadAiSettingsFor(cAiFields, row.id)
   } else {
     activateTab('pane-catalog')
     const select = el<HTMLSelectElement>('b-provider')
@@ -587,6 +589,8 @@ function openServiceEditor(row: ServiceRow): void {
       select.value = row.id
       loadBuiltinPanel()
     }
+    // 内置目录提供商的 AI 通用设置（服务级）
+    void loadAiSettingsFor(aFields, row.id)
   }
   svcEditor.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
@@ -774,14 +778,46 @@ async function submitCustom(): Promise<boolean> {
 
 // —— AI 翻译通用设置（SPEC §4.5） ——
 
-const aContext = el<HTMLInputElement>('a-context')
-const aAssistant = el<HTMLSelectElement>('a-assistant')
-const aRate = el<HTMLInputElement>('a-rate')
-const aRich = el<HTMLInputElement>('a-rich')
-const aBatchMode = el<HTMLSelectElement>('a-batch-mode')
-const aBatchSize = el<HTMLInputElement>('a-batch-size')
-const aSystem = el<HTMLTextAreaElement>('a-system')
-const aUser = el<HTMLTextAreaElement>('a-user')
+/**
+ * AI 翻译通用设置的字段集合（2026-11-14 服务级改造）。
+ *
+ * 原版把 AI 通用字段挂在**服务名下** ⇒ 每个模型各一份（随模型配置展示）。
+ * 本项目有两处模型编辑表单，故有**两套** DOM：
+ *  - `builtin`：`a-*`（第三方模型提供商 Tab）
+ *  - `custom`：`cai-*`（自定义模型 API Tab）
+ */
+interface AiFields {
+  context: HTMLInputElement
+  assistant: HTMLSelectElement
+  rate: HTMLInputElement
+  rich: HTMLInputElement
+  batchMode: HTMLSelectElement
+  batchSize: HTMLInputElement
+  system: HTMLTextAreaElement
+  user: HTMLTextAreaElement
+}
+
+/** 取某套 AI 设置字段（按 id 前缀）。 */
+function aiFields(prefix: 'a-' | 'cai-'): AiFields {
+  return {
+    context: el<HTMLInputElement>(`${prefix}context`),
+    assistant: el<HTMLSelectElement>(`${prefix}assistant`),
+    rate: el<HTMLInputElement>(`${prefix}rate`),
+    rich: el<HTMLInputElement>(`${prefix}rich`),
+    batchMode: el<HTMLSelectElement>(`${prefix}batch-mode`),
+    batchSize: el<HTMLInputElement>(`${prefix}batch-size`),
+    system: el<HTMLTextAreaElement>(`${prefix}system`),
+    user: el<HTMLTextAreaElement>(`${prefix}user`),
+  }
+}
+
+/** 内置模型 Tab 的 AI 设置字段。 */
+const aFields = aiFields('a-')
+/** 自定义模型 Tab 的 AI 设置字段。 */
+const cAiFields = aiFields('cai-')
+/** 自定义模型 Tab 的 AI 设置状态提示元素。 */
+const cAiStatus = el<HTMLSpanElement>('cai-status')
+
 const aStatus = el<HTMLSpanElement>('a-status')
 
 /** 把 limit/interval 换算成「每秒请求数」展示值。 */
@@ -796,26 +832,54 @@ function fromRate(rate: number, interval: number): number {
 }
 
 function renderAssistantOptions(): void {
-  aAssistant.textContent = ''
+  aFields.assistant.textContent = ''
   for (const id of AI_ASSISTANT_IDS) {
     const option = document.createElement('option')
     option.value = id
     option.textContent = id === 'common' ? t('ui_8c44ee6a') : id
-    aAssistant.appendChild(option)
+    aFields.assistant.appendChild(option)
   }
 }
 
-function fillAiForm(settings: AiCommonSettings): void {
-  aContext.checked = settings.enableAiContext
-  aAssistant.value = settings.assistantId
-  aRate.value = String(toRate(settings))
-  aRich.checked = settings.enableRichTranslate
-  aBatchMode.value = settings.aiBatch?.mode ?? 'custom'
-  aBatchSize.value = String(settings.maxTextGroupLengthPerRequest)
-  aSystem.value = settings.systemPrompt
-  aUser.value = settings.userPrompt
+function fillAiForm(fields: AiFields, settings: AiCommonSettings): void {
+  fields.context.checked = settings.enableAiContext
+  fields.assistant.value = settings.assistantId
+  fields.rate.value = String(toRate(settings))
+  fields.rich.checked = settings.enableRichTranslate
+  fields.batchMode.value = settings.aiBatch?.mode ?? 'custom'
+  fields.batchSize.value = String(settings.maxTextGroupLengthPerRequest)
+  fields.system.value = settings.systemPrompt
+  fields.user.value = settings.userPrompt
 }
 
+/**
+ * 读取某套 AI 设置字段（**服务级**，2026-11-14）。
+ *
+ * @param fields 要填充的字段集合（内置 `a-*` / 自定义 `cai-*`）
+ * @param serviceId 服务 id（空 ⇒ 用全局值）
+ */
+async function loadAiSettingsFor(fields: AiFields, serviceId: string): Promise<void> {
+  // 代次保护：只有**最新一次**请求的回填才生效。
+  // ⚠️ 否则会出现竞态 —— 用户改完表单后，先前发起的回填才返回，把用户的
+  // 输入冲成默认值（2026-11-14 E2E 实测：限流值改 3.2 被冲回 5.6）。
+  const seq = ++aiLoadSeq
+  const response = await send<AiSettingsData>({
+    type: 'service-ai-settings:get',
+    payload: { serviceId },
+  })
+  if (!response.ok) return
+  if (seq !== aiLoadSeq) return
+  const value = response.data.value ?? {}
+  aiDefaults = response.data.defaults ?? {}
+  currentAiInterval = value.interval ?? 1250
+  currentAiBatch = value.aiBatch ?? {}
+  fillAiForm(fields, value)
+}
+
+/** AI 设置回填代次（防止过期回填覆盖用户输入）。 */
+let aiLoadSeq = 0
+
+/** 读取全局（迁移兼容回退用）。 */
 async function loadAiSettings(): Promise<void> {
   const response = await send<AiSettingsData>({
     type: 'ai-settings:get',
@@ -829,27 +893,53 @@ async function loadAiSettings(): Promise<void> {
   aiDefaults = response.data.defaults ?? {}
   currentAiInterval = value.interval ?? 1250
   currentAiBatch = value.aiBatch ?? {}
-  fillAiForm(value)
+  fillAiForm(aFields, value)
 }
 
-async function saveAiSettings(): Promise<void> {
+/**
+ * 保存某套 AI 设置（**服务级**，2026-11-14）。
+ *
+ * @param fields 要保存的字段集合
+ * @param serviceId 目标服务 id
+ * @param statusEl 状态提示元素
+ */
+async function saveAiSettingsFor(
+  fields: AiFields,
+  serviceId: string,
+  statusEl: HTMLElement,
+): Promise<void> {
+  if (!serviceId) {
+    statusEl.textContent = t('ui_5f8a3c21')
+    return
+  }
   const response = await send({
-    type: 'ai-settings:set',
+    type: 'service-ai-settings:set',
     payload: {
+      serviceId,
       patch: {
-        enableAiContext: aContext.checked,
-        assistantId: aAssistant.value,
+        enableAiContext: fields.context.checked,
+        assistantId: fields.assistant.value,
         // interval 沿用原值，只把「每秒请求数」换算回 limit
-        limit: fromRate(Number(aRate.value) || 5.6, currentAiInterval),
-        enableRichTranslate: aRich.checked,
-        aiBatch: { ...(currentAiBatch ?? {}), mode: aBatchMode.value },
-        maxTextGroupLengthPerRequest: Number(aBatchSize.value) || 8,
-        systemPrompt: aSystem.value,
-        userPrompt: aUser.value,
+        limit: fromRate(Number(fields.rate.value) || 5.6, currentAiInterval),
+        enableRichTranslate: fields.rich.checked,
+        aiBatch: { ...(currentAiBatch ?? {}), mode: fields.batchMode.value },
+        maxTextGroupLengthPerRequest: Number(fields.batchSize.value) || 8,
+        systemPrompt: fields.system.value,
+        userPrompt: fields.user.value,
       },
     },
   })
-  aStatus.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+  statusEl.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+}
+
+/** 保存内置模型的 AI 设置。 */
+async function saveAiSettings(): Promise<void> {
+  await saveAiSettingsFor(aFields, bProvider.value, aStatus)
+}
+
+/** 保存自定义模型的 AI 设置。 */
+async function saveCustomAiSettings(): Promise<void> {
+  await saveAiSettingsFor(cAiFields, cId.value.trim(), cAiStatus)
 }
 
 /** 保存时需要保留的 interval / aiBatch 细节（从后台读回）。 */
@@ -860,7 +950,7 @@ async function restoreAiDefaults(): Promise<void> {
   if (!aiDefaults) return
   currentAiInterval = aiDefaults.interval
   currentAiBatch = aiDefaults.aiBatch
-  fillAiForm(aiDefaults)
+  fillAiForm(aFields, aiDefaults)
   const response = await send({
     type: 'ai-settings:set',
     payload: { patch: aiDefaults },
@@ -1188,6 +1278,16 @@ function activateTab(panelId: string, focusTab = false): void {
     tab.tabIndex = active ? 0 : -1
     if (active && focusTab) tab.focus()
   }
+  // 切到模型编辑 Tab ⇒ 加载该模型的 AI 通用设置（服务级，2026-11-14）。
+  // ⚠️ 只在**编辑态可见**时加载（否则会在页面初始化时无谓回填）。
+  if (!svcEditor.hidden) {
+    if (panelId === 'pane-catalog') {
+      void loadAiSettingsFor(aFields, el<HTMLSelectElement>('b-provider').value)
+    } else if (panelId === 'pane-custom') {
+      const id = el<HTMLInputElement>('c-id').value.trim()
+      void loadAiSettingsFor(cAiFields, id)
+    }
+  }
   for (const panel of Array.from(document.querySelectorAll<HTMLElement>('.panel'))) {
     panel.classList.toggle('active', panel.id === panelId)
   }
@@ -1285,6 +1385,8 @@ function bindEvents(): void {
 
   el<HTMLButtonElement>('a-save').addEventListener('click', () => void saveAiSettings())
   el<HTMLButtonElement>('a-restore').addEventListener('click', () => void restoreAiDefaults())
+  // AI 翻译通用设置（2026-11-14 服务级）：随模型配置保存。
+  el<HTMLButtonElement>('cai-save').addEventListener('click', () => void saveCustomAiSettings())
   el<HTMLButtonElement>('save').addEventListener('click', () => void saveGeneral())
 
   // 「+ 添加模型提供商」：展开编辑表单（新建走「自定义模型 API」这条路径）
@@ -1292,6 +1394,8 @@ function bindEvents(): void {
     svcEditor.hidden = false
     activateTab('pane-custom')
     resetCustomForm()
+    // 新建 ⇒ 以**全局**设置为起点（此时还没有服务 id）
+    void loadAiSettingsFor(cAiFields, '')
     svcEditor.scrollIntoView({ behavior: 'smooth', block: 'start' })
   })
 

@@ -59,6 +59,10 @@ function respond(message: unknown): unknown {
       return { ok: true, data: {} }
     case 'rule:match':
       return { ok: true, data: { ruleIds: [], total: 0, matched: [] } }
+    case 'service-ai-settings:get':
+      return { ok: true, data: { enableAiContext: false, value: {}, defaults: {} } }
+    case 'service-ai-settings:set':
+      return { ok: true, data: { serviceId: msg.payload?.serviceId } }
     default:
       return { ok: true, data: {} }
   }
@@ -297,10 +301,13 @@ describe('常规设置与偏好设置的失败分支', () => {
     assert.match(byId('p-status').textContent ?? '', /偏好设置保存失败/)
   })
 
-  it('ai-settings:set 失败 → 显示错误', async () => {
-    responses['ai-settings:set'] = { ok: false, error: { code: 'x', message: 'AI 设置保存失败' } }
+  it('service-ai-settings:set 失败 → 显示错误（2026-11-14 服务级）', async () => {
+    responses['service-ai-settings:set'] = {
+      ok: false,
+      error: { code: 'x', message: 'AI 设置保存失败' },
+    }
     await clickAndFlush('a-save')
-    delete responses['ai-settings:set']
+    delete responses['service-ai-settings:set']
     assert.match(byId('a-status').textContent ?? '', /AI 设置保存失败/)
   })
 

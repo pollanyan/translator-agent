@@ -562,6 +562,50 @@ button.link:hover:not(:disabled) {
   font-size: 11px;
 }
 
+/* AI 翻译通用设置块（2026-11-14：随每个模型配置，不设独立分区） */
+.ai-settings-block {
+  /* 全宽：与上方模型表单同宽（不要被 .card-body 的居中约束缩窄） */
+  width: 100%;
+  margin-top: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+}
+
+.ai-settings-block > summary {
+  padding: 11px 16px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ai-settings-block > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ai-settings-block > summary::before {
+  content: '▸';
+  display: inline-block;
+  margin-right: 8px;
+  color: var(--text-3);
+  transition: transform 0.15s ease;
+}
+
+.ai-settings-block[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.ai-settings-body {
+  padding: 4px 16px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.ai-settings-body .row:last-child {
+  border-bottom: none;
+}
+
 /* 「+ 添加模型提供商」入口（DeepSeek 风格第一态 → 第二态） */
 .svc-add {
   display: flex;

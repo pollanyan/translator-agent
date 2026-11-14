@@ -22,6 +22,7 @@ import {
   buildTermsPrompt,
   createService,
 } from './services/registry.ts'
+import { resolveAiSettings } from './services/ai-settings.ts'
 import { listConfiguredServices, resolveService } from './services/resolver.ts'
 import type { ServiceConfig } from './services/base.ts'
 import { fetchProviderModels } from './provider-models.ts'
@@ -298,7 +299,14 @@ async function handleMessage(
       const ruleIds = await matchSiteRuleIds(url)
       // AI 通用设置（`enableAIContext` 等）—— 内容脚本据此决定是否生成
       // AI 上下文（标题 + 摘要）并注入提示词（原版会员功能，本项目不设门槛）。
-      const { settings: aiCommon } = await store.getAiSettings()
+      const { settings: globalAi } = await store.getAiSettings()
+      const aiCtx = await collectResolveContext()
+      const aiCommon = resolveAiSettings(
+        merged.translationService,
+        globalAi,
+        aiCtx.customProviders,
+        aiCtx.builtinOverrides,
+      )
       return ok({
         value: merged,
         diagnostics,
@@ -335,7 +343,15 @@ async function handleMessage(
           `服务不可用：${message.payload.serviceId} 未配置或不存在。`,
         )
       }
-      const { settings: aiCommon } = await store.getAiSettings()
+      const { settings: globalAi } = await store.getAiSettings()
+      // 服务级 AI 通用设置（2026-11-14）：测哪个服务就用哪个服务的设置。
+      const aiCtx = await collectResolveContext()
+      const aiCommon = resolveAiSettings(
+        message.payload.serviceId,
+        globalAi,
+        aiCtx.customProviders,
+        aiCtx.builtinOverrides,
+      )
       const { settings: userSettings } = await store.getSettings()
       const termsPrompt = buildTermsPrompt(userSettings)
       const merged = applyAiCommonSettings(resolved.config, aiCommon)
@@ -467,6 +483,68 @@ async function handleMessage(
       return ok({ value: settings })
     }
 
+    case 'service-ai-settings:get': {
+      // 服务级 AI 通用设置（2026-11-14）：读**指定服务**那一份。
+      const { settings: globalAi } = await store.getAiSettings()
+      const ctx = await collectResolveContext()
+      const resolvedAi = resolveAiSettings(
+        message.payload.serviceId,
+        globalAi,
+        ctx.customProviders,
+        ctx.builtinOverrides,
+      )
+      // 返回**完整**设置（options 表单要回填全部字段）+ 出厂默认值
+      return ok({
+        value: resolvedAi,
+        defaults: aiCommonSettingsSchema.parse({}),
+        enableAiContext: resolvedAi.enableAiContext,
+      })
+    }
+
+    case 'service-ai-settings:set': {
+      // 写入**指定服务**的 AI 通用设置（2026-11-14 服务级改造）。
+      // 原版 popup 的「启用 AI 精翻」写的就是 `translationServices[id].enableAIContext`
+      // ⇒ 每个服务各存一份，互不影响。
+      const { serviceId, patch } = message.payload
+      const ctx = await collectResolveContext()
+      const { settings: globalAi } = await store.getAiSettings()
+      const base = resolveAiSettings(serviceId, globalAi, ctx.customProviders, ctx.builtinOverrides)
+      // 用 zod 校验 patch（非法字段被丢弃，缺失字段保留原值）
+      const parsed = aiCommonSettingsSchema.partial().safeParse(patch)
+      if (!parsed.success) {
+        return fail(
+          'invalid_ai_settings',
+          parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('；'),
+        )
+      }
+      const next = { ...base, ...parsed.data }
+
+      // 自定义提供商 ⇒ 写进它的 aiSettings
+      const custom = ctx.customProviders.find((p) => p.providerId === serviceId)
+      if (custom) {
+        const providers = ctx.customProviders.map((p) =>
+          p.providerId === serviceId ? { ...p, aiSettings: next } : p,
+        )
+        await store.setCustomProviders(providers)
+        return ok({ serviceId, aiSettings: next })
+      }
+
+      // 内置目录提供商 ⇒ 写进 builtinProviderOverrides[serviceId].aiSettings
+      const { settings: userSettings } = await store.getSettings()
+      const overrides = (userSettings as Record<string, unknown>).builtinProviderOverrides
+      const overridesObj =
+        overrides && typeof overrides === 'object'
+          ? (overrides as Record<string, Record<string, unknown>>)
+          : {}
+      await store.setSettings({
+        builtinProviderOverrides: {
+          ...overridesObj,
+          [serviceId]: { ...(overridesObj[serviceId] ?? {}), aiSettings: next },
+        },
+      })
+      return ok({ serviceId, aiSettings: next })
+    }
+
     case 'site-preference:get': {
       const preferences = await store.getSitePreferences()
       const hostname = message.payload.hostname
@@ -559,7 +637,17 @@ async function handleMessage(
       // 差异只在站点规则 —— 见 registry 的 `getServiceConfig` 注释）。
       // 用户级 AI 通用设置（SPEC §4.5）只覆盖 `extends === 'ai'` 的服务，
       // 免费引擎保持原样 ⇒ 对比矩阵零回归。
-      const { settings: aiCommon } = await store.getAiSettings()
+      const { settings: globalAi } = await store.getAiSettings()
+      // AI 通用设置取**当前服务**那一份（2026-11-14 服务级改造）：
+      // 原版挂在 `translationServices[id]` 下 ⇒ 不同服务互不影响
+      // （popup 的「启用 AI 精翻」写的也是同一个字段）。
+      const aiCtx = await collectResolveContext()
+      const aiCommon = resolveAiSettings(
+        message.payload.service ?? settings.translationService,
+        globalAi,
+        aiCtx.customProviders,
+        aiCtx.builtinOverrides,
+      )
       const { settings: userSettings } = await store.getSettings()
       const termsPrompt = buildTermsPrompt(userSettings)
       // 2026-11-13：AI 上下文（`enableAIContext`）—— 原版由服务端提示词填充

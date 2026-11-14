@@ -6,6 +6,7 @@
  */
 
 import { z } from 'zod'
+import { aiCommonSettingsSchema } from './ai-common-settings.ts'
 import { apiProtocolSchema, providerRegionSchema } from './provider-catalog.ts'
 import { validateModelCatalog, type ModelCatalogItem } from '../providers/model-catalog.ts'
 
@@ -42,6 +43,17 @@ export const customProviderSchema = z.looseObject({
   region: providerRegionSchema.optional(),
   /** 覆盖协议推导的端点路径。 */
   endpointPath: z.string().optional(),
+  /**
+   * **该提供商自己的** AI 通用设置（2026-11-14 服务级改造）。
+   *
+   * 原版把 AI 通用字段挂在**服务名下**（`translationServices[id].enableAIContext`
+   * 等），popup 的「启用 AI 精翻」写的也是同一个字段 ⇒ 每个服务互不影响。
+   * 我们此前用**全局** `aiCommonSettings`，等于「在 A 服务上打开会影响 B 服务」，
+   * 与原版不符 ⇒ 改为每个提供商各存一份。
+   *
+   * 未设置时由 `resolveAiSettings()` 回退到全局值（迁移兼容）。
+   */
+  aiSettings: aiCommonSettingsSchema.optional(),
 })
 
 export type CustomProvider = z.infer<typeof customProviderSchema>

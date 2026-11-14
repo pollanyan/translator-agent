@@ -41,6 +41,13 @@ export interface BuiltinProviderOverride {
   apiProtocol?: ApiProtocol
   models?: { modelId: string; displayName?: string }[]
   region?: string
+  /**
+   * **该提供商自己的** AI 通用设置（2026-11-14 服务级改造）。
+   *
+   * 原版把 AI 通用字段挂在服务名下（`translationServices[id].*`）⇒ 每个服务
+   * 互不影响；我们此前用全局 `aiCommonSettings`，与原版不符。
+   */
+  aiSettings?: Record<string, unknown>
 }
 
 /** 解析上下文（background 每次请求时收集）。 */

@@ -195,6 +195,27 @@ export const sitePreferenceGetPayloadSchema = z.object({
 })
 
 /**
+ * 读取**服务级** AI 通用设置（2026-11-14 服务级改造）。
+ *
+ * 原版：popup 的「启用 AI 精翻」写的就是
+ * `translationServices[当前服务].enableAIContext` ⇒ 每个服务各存一份。
+ */
+export const serviceAiSettingsGetPayloadSchema = z.object({
+  serviceId: z.string().optional(),
+})
+
+/**
+ * 写入**服务级** AI 通用设置。
+ *
+ * `patch` 用 `z.record(z.string(), z.unknown())`（与 `ai-settings:set` 同形），
+ * 由后台按 `aiCommonSettingsSchema` 校验 ⇒ 非法字段被丢弃。
+ */
+export const serviceAiSettingsSetPayloadSchema = z.object({
+  serviceId: z.string().min(1),
+  patch: z.record(z.string(), z.unknown()),
+})
+
+/**
  * 消息类型 —— discriminated union（DESIGN §11.2）。
  */
 export const messageSchema = z.discriminatedUnion('type', [
@@ -237,6 +258,14 @@ export const messageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ai-settings:set'), payload: aiSettingsSetPayloadSchema }),
   z.object({ type: z.literal('site-preference:set'), payload: sitePreferenceSetPayloadSchema }),
   z.object({ type: z.literal('site-preference:get'), payload: sitePreferenceGetPayloadSchema }),
+  z.object({
+    type: z.literal('service-ai-settings:get'),
+    payload: serviceAiSettingsGetPayloadSchema,
+  }),
+  z.object({
+    type: z.literal('service-ai-settings:set'),
+    payload: serviceAiSettingsSetPayloadSchema,
+  }),
 ])
 
 export type Message = z.infer<typeof messageSchema>

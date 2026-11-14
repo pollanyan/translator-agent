@@ -255,7 +255,7 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     await page.close()
   })
 
-  it('⑤ popup 的「AI 精翻」开关：勾选后写入 AI 通用设置（原版会员功能，本项目不设门槛）', async () => {
+  it('⑤ popup 的「AI 精翻」开关：勾选后写入**当前服务**的 AI 设置（2026-11-14 服务级）', async () => {
     const page = await openExtensionPage('popup.html', '#ai-context')
     const toggle = await page.$('#ai-context')
     assert.ok(toggle, 'popup 应有 AI 精翻开关')
@@ -264,19 +264,34 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     await page.click('#ai-context')
     await new Promise((r) => setTimeout(r, 500))
     assert.equal(await page.$eval('#ai-context', (el) => (el as HTMLInputElement).checked), true)
+    // ⚠️ 先取 serviceId 再关页面（close 后 page.evaluate 会报 detached frame）
+    const serviceId = await page.evaluate(
+      () => (document.getElementById('service') as HTMLSelectElement | null)?.value ?? '',
+    )
     await page.close()
 
-    // 后台存储里应已写入 enableAiContext: true
+    // 2026-11-14 服务级：开关写的是**当前服务**那份（不再是全局）。
+    // 原版 popup 的 `eoe()` 写 `translationServices[当前服务].enableAIContext`。
     const sw = browser!
       .targets()
       .find((t) => t.type() === 'service_worker' && t.url().includes('background.js'))!
     const worker = await sw.worker()
-    const stored = await worker!.evaluate(() =>
-      chrome.storage.local
-        .get('immersiveTranslateAiCommonSettings')
-        .then((o: any) => o.immersiveTranslateAiCommonSettings?.enableAiContext),
-    )
-    assert.equal(stored, true, 'AI 精翻开关应已写入 AI 通用设置')
+    const stored = await worker!.evaluate((sid: string) => {
+      const read = async (): Promise<unknown> => {
+        const o = await chrome.storage.local.get(null)
+        return o
+      }
+      return read().then((o: any) => {
+        // 自定义提供商 ⇒ aiSettings.enableAiContext
+        for (const p of o.immersiveTranslateCustomProviders ?? []) {
+          if (p.providerId === sid) return p.aiSettings?.enableAiContext
+        }
+        // 内置目录提供商 ⇒ builtinProviderOverrides[sid].aiSettings.enableAiContext
+        const overrides = o.immersiveTranslateConfig?.builtinProviderOverrides ?? {}
+        return overrides[sid]?.aiSettings?.enableAiContext
+      })
+    }, serviceId)
+    assert.equal(stored, true, `AI 精翻开关应写入服务 ${serviceId} 的 AI 设置`)
   })
 
   it('⑥ popup 的「翻译服务设置」按钮直达配置的翻译服务分区', async () => {

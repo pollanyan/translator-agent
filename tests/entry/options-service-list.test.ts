@@ -51,6 +51,10 @@ before(async () => {
             : { ok: true, data: { sample: '示例译文' } }
         case 'ai-settings:get':
           return { ok: true, data: { settings: { enableAiContext: false } } }
+        case 'service-ai-settings:get':
+          return { ok: true, data: { enableAiContext: false, value: {}, defaults: {} } }
+        case 'service-ai-settings:set':
+          return { ok: true, data: { serviceId: msg.payload?.serviceId } }
         default:
           return { ok: true, data: {} }
       }

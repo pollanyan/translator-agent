@@ -54,6 +54,16 @@ before(async () => {
           return { ok: true, data: statusPayload }
         case 'ai-settings:get':
           return { ok: true, data: { settings: { enableAiContext: false } } }
+        case 'service-ai-settings:get':
+          return { ok: true, data: { enableAiContext: false } }
+        case 'service-ai-settings:set':
+          if (aiSetFails) return { ok: false, error: { code: 'x', message: '保存失败' } }
+          sentPatches.push({
+            serviceId: msg.payload?.serviceId,
+            enableAiContext: (msg.payload?.patch as Record<string, unknown> | undefined)
+              ?.enableAiContext,
+          })
+          return { ok: true, data: {} }
         case 'site-preference:get':
           return { ok: true, data: { current: sitePreference, preferences: {} } }
         case 'site-preference:set':
@@ -110,14 +120,20 @@ describe('popup：显示原文按钮', () => {
 })
 
 describe('popup：AI 精翻开关', () => {
-  it('勾选后发出 ai-settings:set 并带上 enableAiContext', async () => {
+  it('勾选后发出 service-ai-settings:set 并带上**当前服务**与 enableAiContext', async () => {
+    // 2026-11-14 服务级改造：原版 popup 开关写的是
+    // `translationServices[当前服务].enableAIContext` ⇒ 走服务级协议。
     sentPatches.length = 0
     const toggle = byId('ai-context') as HTMLInputElement
     toggle.checked = true
     toggle.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(8)
-    assert.ok(sentTypes.includes('ai-settings:set'))
+    assert.ok(sentTypes.includes('service-ai-settings:set'))
     assert.equal(sentPatches.at(-1)?.enableAiContext, true)
+    assert.ok(
+      String(sentPatches.at(-1)?.serviceId ?? '').length > 0,
+      '应带上当前服务 id（服务级存储）',
+    )
   })
 
   it('保存失败时回滚开关并显示错误', async () => {

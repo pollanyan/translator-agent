@@ -324,13 +324,14 @@ async function cancelTranslation(): Promise<void> {
 
 /** 读取 AI 精翻开关状态（原版 popup 的 `toggle-ai-context`）。 */
 async function loadAiContext(): Promise<void> {
-  const response = await send<{ settings?: { enableAiContext?: boolean } }>({
-    type: 'ai-settings:get',
-    payload: {},
+  // 服务级（2026-11-14）：读**当前服务**的 AI 通用设置。
+  const response = await send<{ enableAiContext?: boolean }>({
+    type: 'service-ai-settings:get',
+    payload: { serviceId: serviceSelect.value },
   })
-  // 防御式读取：后台异常返回（缺 settings 字段）时不能中断初始化 ——
+  // 防御式读取：后台异常返回（缺字段）时不能中断初始化 ——
   // 否则后续的 `loadPageStatus()` 永不执行，页面状态永远停在「正在读取…」。
-  aiContextToggle.checked = response.ok && response.data.settings?.enableAiContext === true
+  aiContextToggle.checked = response.ok && response.data.enableAiContext === true
 }
 
 /**
@@ -424,9 +425,15 @@ async function init(): Promise<void> {
   // 本项目不设门槛 —— 会员才可用的能力直接可用）。
   aiContextToggle.addEventListener('change', () => {
     void (async () => {
+      // 2026-11-14 服务级改造：原版 popup 的这个开关写的是
+      // `translationServices[当前服务].enableAIContext`（**当前服务那一份**），
+      // 不是全局 ⇒ 这里走 `service-ai-settings:set`。
       const response = await send({
-        type: 'ai-settings:set',
-        payload: { patch: { enableAiContext: aiContextToggle.checked } },
+        type: 'service-ai-settings:set',
+        payload: {
+          serviceId: serviceSelect.value,
+          patch: { enableAiContext: aiContextToggle.checked },
+        },
       })
       if (!response.ok) {
         aiContextToggle.checked = !aiContextToggle.checked

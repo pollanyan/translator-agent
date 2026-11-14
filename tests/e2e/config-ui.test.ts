@@ -171,8 +171,12 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     await page.close()
   })
 
-  it('AI 通用设置可保存并在刷新后读回', async () => {
-    const page = await openExtensionPage('options.html', '#a-save')
+  it('AI 通用设置可保存并在刷新后读回（2026-11-14：随模型配置 · 服务级）', async () => {
+    const page = await openExtensionPage('options.html', '#svc-add')
+    // AI 通用设置随模型配置 ⇒ 在编辑表单里（默认隐藏，先展开）
+    await page.click('#svc-add')
+    await page.click('.tab[data-panel="pane-catalog"]')
+    await page.waitForSelector('#pane-catalog.active')
     await page.$eval('#a-rate', (el) => ((el as HTMLInputElement).value = '3.2'))
     await page.click('#a-rich')
     await page.$eval('#a-batch-size', (el) => ((el as HTMLInputElement).value = '12'))
@@ -182,6 +186,10 @@ describeE2E('配置界面 E2E（options / popup）', () => {
       { timeout: 10_000 },
     )
     await page.reload({ waitUntil: 'domcontentloaded' })
+    // 刷新后编辑态收起 ⇒ 先展开再回读
+    await page.waitForSelector('#svc-add', { timeout: 10_000 })
+    await page.click('#svc-add')
+    await page.click('.tab[data-panel="pane-catalog"]')
     await page.waitForFunction(
       () =>
         ((document.getElementById('a-system') as HTMLTextAreaElement | null)?.value.length ?? 0) >

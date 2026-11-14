@@ -157,6 +157,11 @@ try {
       sidebar: !!document.querySelector('.sidebar'),
       cards: document.querySelectorAll('.card').length,
       navItems: document.querySelectorAll('.nav-item').length,
+      // 2026-11-14 重做：顶部搜索条 + 模型两态 + 随模型展示的 AI 设置
+      topSearch: !!document.querySelector('.app-searchbar #config-search-input'),
+      svcAdd: !!document.querySelector('#svc-add'),
+      svcEditor: !!document.querySelector('#svc-editor'),
+      aiSettingsBlocks: document.querySelectorAll('.ai-settings-block').length,
       cssLoaded: getComputedStyle(document.body).fontFamily.includes('system-ui'),
       cardRadius: (() => {
         const card = document.querySelector('.card')
@@ -239,8 +244,13 @@ try {
     const assertions = []
     if (name === 'options') {
       assertions.push(['侧栏存在', shape.sidebar])
-      assertions.push(['卡片 >= 5', shape.cards >= 5])
-      assertions.push(['导航项 >= 5', shape.navItems >= 5])
+      // 2026-11-14 重做：分区从 5 个减为 4 个（「AI 专家」并入模型表单），
+      // 导航同步为 4 项；另加新结构的断言（顶部搜索条 / 两态模型配置）。
+      assertions.push(['卡片 >= 4', shape.cards >= 4])
+      assertions.push(['导航项 >= 4', shape.navItems >= 4])
+      assertions.push(['顶部搜索条存在', shape.topSearch])
+      assertions.push(['模型两态：添加按钮 + 编辑表单容器', shape.svcAdd && shape.svcEditor])
+      assertions.push(['AI 设置随模型展示', shape.aiSettingsBlocks >= 2])
       assertions.push(['共享 CSS 已加载', shape.cssLoaded])
       assertions.push(['卡片有圆角', shape.cardRadius !== '0px'])
       assertions.push(['关键控件未丢失', shape.sTarget && shape.pSave])
