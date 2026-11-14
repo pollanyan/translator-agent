@@ -16,7 +16,7 @@
 可观察行为、代码逻辑与配置，除 SPEC 明确删减外，**翻译质量/效果不得低于原插件**。
 实现代码是全新重写，不搬运原插件的构建产物与源码文本。
 
-**当前状态（2026-11-13 深夜 · 32/32 达标 + UI 对齐原插件 + 服务链路打通，硬目标 #29 结案）**：`npm run check` **1281/1281**；
+**当前状态（2026-11-13 深夜 · 32/32 达标 + UI 对齐原插件 + 服务链路打通，硬目标 #29 结案）**：`npm run check` **1288/1288**；
 快照矩阵 **Chrome 16/16 + Edge 16/16 = 32/32 ✅**，四维度漏译 / 多译 / 落点 / 回声全 0。
 
 - **F-033 已修**（唯一真实产品缺陷）：仅译文 `collectSourceTextNodes(parts, container)`
@@ -88,7 +88,7 @@
 | ------------------------------------------------ | --------------------------------------------------------------------------------- |
 | `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`                                                            |
 | `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文 `tsc --noEmit`                                    |
-| `npm test`                                       | `node --test "tests/**/*.test.ts"`（1281 个单测，e2e 默认不跑）                   |
+| `npm test`                                       | `node --test "tests/**/*.test.ts"`（1288 个单测，e2e 默认不跑）                   |
 | `npm run verify:config`                          | 配置保真度校验（124 项声明、801 条规则、未登记 0）                                |
 | `npm run verify:parity`                          | 代码保真度诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）                       |
 | **`npm run check`**                              | **五步门禁**：typecheck + typecheck:worker + test + verify:config + verify:parity |
