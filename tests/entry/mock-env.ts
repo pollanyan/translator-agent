@@ -140,7 +140,7 @@ export function installChromeMock(options: MockOptions = {}): Installed {
       // 2026-11-14：popup / 右键菜单要读 manifest 的 `commands` 拿默认快捷键
       // （原版菜单标题带快捷键标注）⇒ 桩要提供 getManifest。
       getManifest: () => ({
-        version: '0.0.7',
+        version: '0.0.8',
         name: '网页翻译',
         commands: {
           toggleTranslatePage: { suggested_key: { default: 'Alt+Shift+A' } },

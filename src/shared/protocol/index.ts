@@ -81,6 +81,14 @@ export const configSetPayloadSchema = z.object({
   patch: z.record(z.string(), z.unknown()),
 })
 
+/**
+ * 恢复出厂设置（设置页「导入/导出 → 重置设置」，原版 options/entry.js:46075-46083）。
+ *
+ * 由后台用 `userSettingsSchema.parse({})` 生成默认值，**不在 UI 侧复制一份默认值**
+ * （避免两份默认值漂移）。payload 为空对象，便于以后扩展而不破坏调用方。
+ */
+export const configResetPayloadSchema = z.object({})
+
 /** 引擎列表。 */
 export const servicesListPayloadSchema = z.object({
   includeHidden: z.boolean().optional(),
@@ -225,6 +233,7 @@ export const messageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('status:changed'), payload: pageStatusSchema }),
   z.object({ type: z.literal('config:get'), payload: configGetPayloadSchema }),
   z.object({ type: z.literal('config:set'), payload: configSetPayloadSchema }),
+  z.object({ type: z.literal('config:reset'), payload: configResetPayloadSchema }),
   z.object({ type: z.literal('services:list'), payload: servicesListPayloadSchema }),
   z.object({
     type: z.literal('service:test'),

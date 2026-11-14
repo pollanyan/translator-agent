@@ -117,6 +117,47 @@
 >    门禁：`npm run check` **1281/1281**、e2e **23/23**、UI 冒烟 13/13 + 6/6、
 >    快照 16 组全部可比、`coverage:src` 99.01 / 90.72 / 96.80。
 
+> **2026-11-14 补充十一（用户 7 张截图复核轮 · v0.0.8）**：
+> 用户指出「界面还是惨不忍睹」「怎么还冒出了不要求实现的文档翻译与文本翻译」
+> 「反复强调右键菜单还是做成不一样」，并要求回答「比对 / 集成 / 用户测试做了没有」。
+> 本轮按**方法论铁律**重做：先读 `SPEC §3.1/§3.2` 划边界，再走读原版
+> `popup/popup.js`、`background/entry.js`、`options/entry.js` 取证，最后照抄结构，
+> **测试只用于验证**。
+> ① **popup**：删品牌顶栏 / 登录态 / 简洁模式；删 `WR()` 的「文档翻译」「文本翻译」
+>    （SPEC §3.2 PDF 排除）⇒ 功能按钮只剩 2 项；删 footer「隐私持续保护中」
+>    （同属排除项）⇒ 中栏只留版本号；主按钮按 `oie()` 改**双态纯文本 +
+>    快捷键标注**，`[A]` 按 `nie()` 改独立模式按钮；品牌色 `#ea4c89` 纯色、
+>    48px 高、12px 圆角；More 抽屉动作按钮按 `Fm()` 归位。
+> ② **右键菜单最终定案 4 条**（`toggle-translate` / `toggle-translate-to-end` /
+>    `toggle-only-translation` / `open-options`）。⚠️ 源码
+>    `background/entry.js:16056-16070` 的 `qm` 页面上下文**只有 1 条**，与用户验收
+>    截图冲突 ⇒ 以**用户截图**为准，登记为有意差异 `ALIGNMENT §2 D-028`；
+>    `DESIGN §16.4` 旧「单条」表述已更正，勿再按源码数组来回推翻。
+>    另接 `isShowContextMenu`：冷启动读配置 + `config:set` 时统一显隐 4 条。
+> ③ **设置页**：左侧导航从 4 项扩到 **10 项**（原版 `pit()` 16 项按 §3.2 过滤）；
+>    修重复 id `a-assistant`；把无运行时消费点的假开关全部删除，
+>    `#ai` / `#selection_translation` / `#mouse_hover` / `#about` 改 `.scope-note`
+>    如实说明；进阶设置接线到真实配置键；快捷键改 manifest 只读回填；
+>    导入/导出/重置变真实动作（新增 `config:reset` + `ConfigStore.resetSettings()`）；
+>    关于页显示真实版本与 801 条规则数。
+> ④ **More 抽屉 4 个第二优先级开关**按用户决策 #2 逐项补「开发中」徽标
+>    （值确实经 `config:set` + `looseObject` 持久化，运行时暂无消费点）。
+> ⑤ **版本**：0.0.7 → **0.0.8**（只递增 patch）；`package.json` /
+>    `public/manifest.json` / `dist/manifest.json` 三处一致，`dist/` 已重新 build。
+> ⑥ **验证**：`npm run check` 全绿（22 语言 × 259 UI 键、0 死键）；
+>    `npm run test:ui` options 16/16、popup 12/12；`npm run test:e2e` 23/23；
+>    `npm run verify:snapshot` 16 组可比、快照矩阵 32/32；
+>    真浏览器全页截图 `/tmp/ui-shots/popup.png` 与 `/tmp/ui-shots/options.png`
+>    逐项比对用户 7 张截图；More 抽屉展开态另拍 `/tmp/ui-shots/popup-drawer.png`
+>    并量测 4 个「开发中」徽标与右侧开关无重叠。
+>    另在装载 `dist/` 的真实浏览器 Service Worker 内逐个
+>    `chrome.contextMenus.update` 验证 4 个菜单 id 的 `lastError` 为空
+>    ⇒ 4 条菜单确实注册成功，扩展版本读回 `0.0.8`。
+>    ⚠️ **原生右键菜单的浮层外观无法由自动化截图覆盖，仍需用户装载 `dist/`
+>    人工验收**；自动门禁与后台任务通知都不冒充用户确认。
+> ⑦ 补充十中「4 个功能按钮 / V 0.0.7 / 右键菜单 (⌥+A)」是**上一轮口径**，
+>    以本条为准；`More 抽屉 4 项开关的翻译逻辑`仍属第二优先级未实现。
+
 > **2026-11-14 补充十（按原插件重做 UI：设置页 + popup + 右键菜单，7 步全部完成）**：
 > 依据 `docs/delivery/UI-REPLICA-PLAN.md`（含原版源码取证与逐项出处）。
 > ① **设置页**：

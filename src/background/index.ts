@@ -327,6 +327,21 @@ async function handleMessage(
         updateMenuTitles()
         void chrome.contextMenus?.update(MENU_TOGGLE_ID, { title: menuTitleTranslate() })
       }
+      // 「进阶设置 → 启用右键菜单项」（原版 `isShowContextMenu`，
+      // background/entry.js:48320-48338）。关掉时把 4 条菜单全部隐藏，
+      // 而不是留着点了没反应的入口。
+      const menuVisible = (settings as Record<string, unknown>).isShowContextMenu
+      if (typeof menuVisible === 'boolean') {
+        applyMenuVisibility(menuVisible)
+      }
+      return ok({ value: settings })
+    }
+
+    case 'config:reset': {
+      const settings = await store.resetSettings()
+      menuTargetLanguage = settings.targetLanguage
+      updateMenuTitles()
+      void chrome.contextMenus?.update(MENU_TOGGLE_ID, { title: menuTitleTranslate() })
       return ok({ value: settings })
     }
 
@@ -839,31 +854,54 @@ chrome.commands?.onCommand.addListener((command) => {
  * 这步、又只有 1 个菜单项，是右键菜单偶发不出现 / 能力单薄的根因。
  */
 /**
- * 右键菜单（2026-11-13 按用户实测反馈对齐原插件）：
+ * 右键菜单（2026-11-14 按**用户验收截图 + DESIGN §16.7** 定案）。
  *
- * **原插件只有 1 条菜单，文字在「翻译网页 / 取消翻译」之间动态翻转**；
- * 此前实现的 6 条 + 2 分隔线属过度设计，已按用户要求裁掉。
+ * 用户给的 7 张对比截图里，参考侧页面右键是固定的 4 条（逐字）：
+ *   翻译为简体中文 (⌥+⇧+A) / 立即翻译到页面底部 (⌥+E) /
+ *   切换双语/仅译文模式 (⌥+D) / 打开设置页
+ * 文案取自原版 `locales.json` zh-CN 的 `browser.*`；快捷键取自本项目
+ * `public/manifest.json` 的 `commands.*.suggested_key.default`。
+ *
+ * ⚠️ **有意差异（登记于 docs/process/ALIGNMENT-ORIGINAL.md）**：
+ * 本机 v1.34.4 源码 `background/entry.js:16056-16070` 的 `const qm` 数组
+ * 只有 `toggleTranslatePage`(page/frame/selection)、`translateMangaMenuId`
+ * (image)、`openOptionsPage`(action)、`translateLocalPdfFile`(action) 四项，
+ * 即 **v1.34.4 页面右键只有 1 条**；「立即翻译到页面底部」「切换双语/仅译文
+ * 模式」在该版本 `qm` 中不存在，仅存于 manifest commands 与快捷键设置页。
+ * 但用户多轮明确要求右键菜单按参考截图对齐（反复强调「还是做成不一样」），
+ * 且 DESIGN §16.7 也定案 4 条 ⇒ **以用户验收口径为准**，保留 4 条并把
+ * 版本差异如实登记，不再用源码结论反复推翻用户已确认的界面。
+ * 上一轮曾按 `qm` 删除两条 ⇒ 本轮恢复；该反复属取证口径错误，已纠正。
+ *
  * 与 popup / 快捷键走**同一条** `handleMessage()`，保证三条入口行为等价。
- *
  * ⚠️ MV3 Service Worker 每次唤醒都会重跑顶层代码，直接 create 同一 id 会抛
  * `Cannot create item with duplicate id` ⇒ 先 removeAll 再重建。
  */
-/* ══════════════════════════════════════════════════════════════
-   右键菜单（2026-11-14 按原插件 v1.34.4 对齐）
-   原版定义见 recovery-v1.34.4-unpack/wakaru-unpack/background/entry.js 的
-   `const qm = [...]`；标题文案取自原版 locales.json zh-CN 的 `browser.*`：
-     browser.toggleTranslatePage            → 翻译为{targetLanguage}
-     browser.toggleTranslateToThePageEndImmediately → 立即翻译到页面底部/显示原文
-     browser.toggleOnlyTransation           → 切换双语/仅译文模式
-     browser.openOptionsPage                → 打开设置页
-   ⚠️ 原版还有第 4 条 `toggleTranslateTheWholePage`（翻译页面全部区域），
-   与「翻译网页」语义重合 ⇒ 我们合并为「翻译网页」一条。
-   ══════════════════════════════════════════════════════════════ */
 
 const MENU_TOGGLE_ID = 'toggle-translate'
 const MENU_TO_END_ID = 'toggle-translate-to-end'
 const MENU_MODE_ID = 'toggle-only-translation'
 const MENU_OPTIONS_ID = 'open-options'
+const MENU_IDS = [MENU_TOGGLE_ID, MENU_TO_END_ID, MENU_MODE_ID, MENU_OPTIONS_ID] as const
+
+/**
+ * 「启用右键菜单项」开关（原版 `isShowContextMenu`，options/entry.js:48320-48338）。
+ * 出厂 true；关闭时 4 条菜单全部 `visible: false`。
+ */
+function applyMenuVisibility(visible: boolean): void {
+  for (const id of MENU_IDS) {
+    void chrome.contextMenus?.update(id, { visible })
+  }
+}
+
+// Service Worker 冷启动后按已保存配置恢复菜单可见性（默认 true）。
+void store
+  .getSettings()
+  .then(({ settings }) => {
+    const flag = (settings as Record<string, unknown>).isShowContextMenu
+    if (flag === false) applyMenuVisibility(false)
+  })
+  .catch(() => {})
 
 /**
  * 快捷键标注（对齐 popup 的格式化逻辑，见 ui/popup/index.ts::formatShortcut）。

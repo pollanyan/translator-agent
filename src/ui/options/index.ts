@@ -24,6 +24,7 @@ import {
   type ModelCatalogItem,
 } from '../../shared/providers/model-catalog.ts'
 import { fail, type Response } from '../../shared/protocol/response.ts'
+import { STORAGE_KEYS } from '../../shared/constants.ts'
 import type { AiCommonSettings } from '../../shared/schema/ai-common-settings.ts'
 import type { CustomProvider } from '../../shared/schema/custom-provider.ts'
 import { applyI18n, t } from '../i18n.ts'
@@ -986,6 +987,7 @@ async function loadGeneral(): Promise<void> {
   sSameLang.checked = settings.sameLangCheck !== false
   sAiTranslated.checked = settings.aiTranslatedCheck !== false
   fillPreferences(settings)
+  fillAdvanced(settings)
   // 翻译服务列表（原版「服务列表」页口径）：当前默认服务来自配置。
   currentTranslationService = String(settings.translationService ?? 'bing')
   renderServiceList(currentTranslationService)
@@ -1011,6 +1013,214 @@ async function saveGeneral(): Promise<void> {
     },
   })
   statusEl.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+}
+
+// —— 进阶设置（原版 options/entry.js:47938 `U_()`）——
+//
+// ⚠️ 只保留**运行时真实消费**的字段：配置键与消费点逐一核对过
+// （`generalRule.paragraphMinTextCount` → content/scanner.ts；
+//   `immediateTranslationTextCount` → content/viewport-margin.ts；
+//   `generalRule.isTranslateTitle` / `enableSiteAutoTranslate` → content/index.ts；
+//   `loadingTheme` → content/loading.ts；`isShowContextMenu` → background/index.ts）。
+// 原版另有「长段落自动换行 / 换行最大字数 / 侧边栏翻译」等，本项目链路未消费
+// ⇒ **不摆空壳开关**（见 docs/process/ALIGNMENT-ORIGINAL.md）。
+
+const adMinCount = el<HTMLInputElement>('ad-min-count')
+const adBeforeChars = el<HTMLInputElement>('ad-before-chars')
+const adPosition = el<HTMLSelectElement>('ad-position')
+const adTranslateTitle = el<HTMLInputElement>('ad-translate-title')
+const adSameLang = el<HTMLInputElement>('ad-same-lang')
+const adContextMenu = el<HTMLInputElement>('ad-context-menu')
+const adSiteAuto = el<HTMLInputElement>('ad-site-auto')
+const adStatus = el<HTMLSpanElement>('ad-status')
+
+function fillAdvanced(settings: Record<string, unknown>): void {
+  const rule =
+    settings.generalRule && typeof settings.generalRule === 'object'
+      ? (settings.generalRule as Record<string, unknown>)
+      : {}
+  adMinCount.value = String(rule.paragraphMinTextCount ?? 2)
+  adBeforeChars.value = String(settings.immediateTranslationTextCount ?? 4999)
+  adPosition.value = String(settings.translationPosition ?? 'after')
+  adTranslateTitle.checked = rule.isTranslateTitle !== false
+  adSameLang.checked = settings.sameLangCheck !== false
+  adContextMenu.checked = settings.isShowContextMenu !== false
+  adSiteAuto.checked = rule.enableSiteAutoTranslate !== false
+}
+
+async function saveAdvanced(): Promise<void> {
+  const rulePatch = {
+    ...currentGeneralRule,
+    paragraphMinTextCount: Number(adMinCount.value) || 0,
+    isTranslateTitle: adTranslateTitle.checked,
+    enableSiteAutoTranslate: adSiteAuto.checked,
+  }
+  const response = await send({
+    type: 'config:set',
+    payload: {
+      patch: {
+        generalRule: rulePatch,
+        immediateTranslationTextCount: Number(adBeforeChars.value) || 0,
+        translationPosition: adPosition.value,
+        sameLangCheck: adSameLang.checked,
+        isShowContextMenu: adContextMenu.checked,
+        loadingTheme: pLoading.value,
+      },
+    },
+  })
+  adStatus.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+  if (response.ok) {
+    currentGeneralRule = rulePatch
+    // 基本设置里有同名字段，保存后同步，避免下次打开两个分区显示不一致。
+    sPosition.value = adPosition.value
+    sSameLang.checked = adSameLang.checked
+  }
+}
+
+// —— 快捷键（原版 options/entry.js:119419 `JF()`）——
+//
+// 原版 `toggleTranslatePage` 属于 browserManaged（`Wy.js:20-24`）：UI 里 disabled，
+// 点击跳 chrome://extensions/shortcuts，**不写配置**。MV3 也没有 `commands.update`
+// API，所以本版把 5 条显示成只读的 manifest 默认键，不提供「改了没用」的输入框。
+
+const SHORTCUT_INPUTS: readonly [string, string][] = [
+  ['k-toggle-page', 'toggleTranslatePage'],
+  ['k-toggle-whole', 'toggleTranslateTheWholePage'],
+  ['k-toggle-only', 'toggleOnlyTransation'],
+  ['k-to-page-end', 'toggleTranslateToThePageEndImmediately'],
+  ['k-main-page', 'toggleTranslateTheMainPage'],
+]
+
+function fillShortcuts(): void {
+  let commands: Record<string, { suggested_key?: { default?: string } }> = {}
+  try {
+    commands = (chrome.runtime.getManifest().commands ?? {}) as typeof commands
+  } catch {
+    commands = {}
+  }
+  for (const [elementId, commandId] of SHORTCUT_INPUTS) {
+    const input = document.getElementById(elementId) as HTMLInputElement | null
+    if (input) input.value = commands[commandId]?.suggested_key?.default ?? ''
+  }
+}
+
+// —— 导入 / 导出 / 重置（原版 options/entry.js:46022 `O_()`）——
+//
+// 云端同步依赖原版账号体系 ⇒ SPEC §3.2 排除；本地文件导入导出/重置是真实可用的：
+// 导出读 chrome.storage.local（**不含凭据与诊断**，SPEC §4.7），
+// 导入经 `config:set` 走后台 ConfigStore（不会留下后台缓存与存储不一致），
+// 重置走新增的 `config:reset`，由后台用 schema 默认值全量覆盖。
+
+const ieExportTerms = el<HTMLInputElement>('ie-export-terms')
+const ieFile = el<HTMLInputElement>('ie-file')
+const ieImportFile = el<HTMLInputElement>('ie-import-file')
+const ieStatus = el<HTMLSpanElement>('ie-status')
+
+function configFileName(): string {
+  const now = new Date()
+  const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
+    now.getDate(),
+  ).padStart(2, '0')}`
+  return `translator-agent-config-${stamp}.json`
+}
+
+async function exportConfig(): Promise<void> {
+  const stored = await chrome.storage.local.get([
+    STORAGE_KEYS.config,
+    STORAGE_KEYS.customProviders,
+    STORAGE_KEYS.aiCommonSettings,
+    STORAGE_KEYS.sitePreferences,
+  ])
+  const config = { ...((stored[STORAGE_KEYS.config] as Record<string, unknown>) ?? {}) }
+  if (!ieExportTerms.checked) {
+    delete config.glossaries
+    const rule = config.generalRule as Record<string, unknown> | undefined
+    if (rule && typeof rule === 'object') {
+      config.generalRule = { ...rule, glossaries: [] }
+    }
+  }
+  const payload = {
+    format: 'translator-agent-config',
+    version: 1,
+    config,
+    customProviders: stored[STORAGE_KEYS.customProviders] ?? [],
+    aiCommonSettings: stored[STORAGE_KEYS.aiCommonSettings] ?? {},
+    sitePreferences: stored[STORAGE_KEYS.sitePreferences] ?? {},
+  }
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = configFileName()
+  anchor.click()
+  URL.revokeObjectURL(url)
+  ieFile.value = anchor.download
+  ieStatus.textContent = t('ui_c893536c')
+}
+
+function readTextFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result ?? ''))
+    reader.onerror = () => reject(new Error('read_failed'))
+    reader.readAsText(file)
+  })
+}
+
+async function importConfig(file: File): Promise<void> {
+  let payload: Record<string, unknown>
+  try {
+    const parsed = JSON.parse(await readTextFile(file)) as unknown
+    if (!parsed || typeof parsed !== 'object') throw new Error('bad_format')
+    payload = parsed as Record<string, unknown>
+    if (!payload.config || typeof payload.config !== 'object') throw new Error('bad_format')
+  } catch {
+    ieStatus.textContent = t('ui_54418891')
+    return
+  }
+  const response = await send({
+    type: 'config:set',
+    payload: { patch: payload.config as Record<string, unknown> },
+  })
+  if (!response.ok) {
+    ieStatus.textContent = response.error.message
+    return
+  }
+  const extras: Record<string, unknown> = {}
+  if (payload.customProviders) extras[STORAGE_KEYS.customProviders] = payload.customProviders
+  if (payload.aiCommonSettings) extras[STORAGE_KEYS.aiCommonSettings] = payload.aiCommonSettings
+  if (payload.sitePreferences) extras[STORAGE_KEYS.sitePreferences] = payload.sitePreferences
+  if (Object.keys(extras).length > 0) await chrome.storage.local.set(extras)
+  ieStatus.textContent = t('ui_425516b3')
+  await loadGeneral()
+}
+
+async function resetConfig(): Promise<void> {
+  if (!window.confirm(t('ui_f2e63922'))) return
+  const response = await send({ type: 'config:reset', payload: {} })
+  ieStatus.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+  if (response.ok) await loadGeneral()
+}
+
+// —— 关于（原版 options/entry.js:47134 `F_()`）——
+//
+// 只显示真实数据：manifest 版本 + 后台内置规则条数。原版的「启用扩展 /
+// 缓存开关 / 清除缓存」依赖本地缓存子系统，本版没有 ⇒ 不留假开关。
+
+function fillAbout(): void {
+  const version = el<HTMLSpanElement>('ab-version')
+  try {
+    version.textContent = `v${chrome.runtime.getManifest().version}`
+  } catch {
+    version.textContent = '—'
+  }
+  const topChip = document.getElementById('app-version')
+  if (topChip) topChip.textContent = version.textContent
+  void send<{ total: number }>({ type: 'rule:match', payload: { url: '' } }).then((response) => {
+    if (response.ok) {
+      el<HTMLSpanElement>('ab-rule-version').textContent = t('ui_dedb95fc', response.data.total)
+    }
+  })
 }
 
 // —— 翻译偏好（SPEC §3.1：术语库 / 主题样式 / 语言对 / 站点规则） ——
@@ -1388,6 +1598,13 @@ function bindEvents(): void {
   // AI 翻译通用设置（2026-11-14 服务级）：随模型配置保存。
   el<HTMLButtonElement>('cai-save').addEventListener('click', () => void saveCustomAiSettings())
   el<HTMLButtonElement>('save').addEventListener('click', () => void saveGeneral())
+  el<HTMLButtonElement>('ad-save').addEventListener('click', () => void saveAdvanced())
+  el<HTMLButtonElement>('ie-export').addEventListener('click', () => void exportConfig())
+  el<HTMLButtonElement>('ie-reset').addEventListener('click', () => void resetConfig())
+  ieImportFile.addEventListener('change', () => {
+    const file = ieImportFile.files?.[0]
+    if (file) void importConfig(file)
+  })
 
   // 「+ 添加模型提供商」：展开编辑表单（新建走「自定义模型 API」这条路径）
   svcAddButton.addEventListener('click', () => {
@@ -1646,6 +1863,8 @@ async function init(): Promise<void> {
   setupTabs()
   setupNav()
   renderAppVersion()
+  fillShortcuts()
+  fillAbout()
   // 配置全盘搜索（2026-11-13 用户要求）
   searchInput.addEventListener('input', () => runConfigSearch())
   bindEvents()

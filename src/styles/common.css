@@ -859,6 +859,18 @@ button.link:hover:not(:disabled) {
   margin-top: 0;
 }
 
+/* 范围说明（本版未实现某原版分区时，明确写清原因，而不是摆空壳开关）。 */
+.scope-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--brand);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 /* 表单行（2026-11-14 按原版 `styles/options.css` 的 `.nav` 复刻）：
    原版是 **左「标题 + 说明」右「控件」**，两列由 `space-between` 撑开，
    控件列宽上限 10rem（`flex: 0 1 10rem`）。
@@ -1269,7 +1281,21 @@ body.popup {
 
 /* ══════════════════════════════════════════════════════════════
    popup（2026-11-14 按原版 v1.34.4 重做）
+
+   配色依据原版：
+     · 主按钮背景  styles/tailwind-compat.css:30-43
+                  background-color: var(--primary, #ea4c89)  ← 纯色，非渐变
+     · hover      styles/popup.css:663-665  → #f5508f
+     · 品牌色变量 原版 popup 内联 common.css:890-896 → --primary: #ea4c89
+     · 图标配色   原版 Tu()/Zi()：品牌粉 #EA4C89 + 中性灰 #666666
+     · 主按钮尺寸 原版 styles/popup.css:159-168 → height 48px / radius 12px
    ══════════════════════════════════════════════════════════════ */
+
+/* 原版品牌色（--primary）。**只用于 popup 主按钮与图标**，不改动设置页主题色。 */
+.popup {
+  --primary: #ea4c89;
+  --primary-hover: #f5508f;
+}
 
 /* 语言对并排（原文语言 → 目标语言，原版 popup 的 pm()） */
 .lang-pair {
@@ -1315,48 +1341,193 @@ body.popup {
   stroke-width: 1.8;
 }
 
-/* 4 个功能按钮（原版 WR()，带图标） */
-.grid-4 {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
+/* 翻译服务 / AI 专家 / 译文偏好（原版 km()：一个卡片内的三行） */
+.service-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
 }
 
-.grid-4 button {
+.service-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+
+.service-line label {
+  flex: 0 0 62px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.service-line select {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+/* 原版「更多翻译服务」链接（moreTranslationServices，popup.js:91656） */
+.service-spacer {
+  flex: 0 0 62px;
+}
+
+.popup .link-btn {
+  flex: 1;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.popup .link-btn:hover {
+  color: var(--primary-hover);
+  text-decoration: underline;
+}
+
+/* 主按钮行（原版 nie() + oie()：左侧 [A] 模式切换 + 右侧品牌粉主按钮） */
+.translate-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* 原版 nie()：独立的翻译模式切换按钮（popup.js:97129-97242） */
+.mode-switch {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.mode-switch:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.mode-glyph {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+
+/* 原版 oie()：主按钮（popup.js:97243-97287）
+   背景来自原版 :where(#mount) button 规则 → var(--primary) 纯色 */
+.popup button.primary.main-button {
+  flex: 1;
+  width: auto;
+  min-height: 48px;
+  height: 48px;
+  margin-top: 0;
+  padding: 0 14px;
+  border: none;
+  border-radius: 12px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 48px;
+}
+
+.popup button.primary.main-button:hover {
+  background: var(--primary-hover);
+}
+
+.popup button.primary.main-button:disabled {
+  background: var(--primary);
+  color: #fff;
+  opacity: 0.65;
+  cursor: default;
+}
+
+/* 功能按钮组（原版 WR() popup.js:92699-92826）：2×2 网格，图标在上、文字在下） */
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.grid-2 .widget-item {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 8px 2px;
-  font-size: 11px;
+  justify-content: center;
+  gap: 6px;
+  min-height: 58px;
+  padding: 9px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
   line-height: 1.3;
+  cursor: pointer;
 }
 
-.grid-4 button svg {
-  width: 17px;
-  height: 17px;
-  fill: none;
-  stroke: currentcolor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.6;
+.grid-2 .widget-item:hover {
+  background: var(--surface-3);
+  color: var(--text);
 }
 
-/* 底部 footer（原版 ZR()） */
+/* 原版图标尺寸 styles/popup.css:576-591 → 24×24 */
+.grid-2 .widget-item svg {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+}
+
+/* 底部 footer（原版 ZR() popup.js:93034-93159） */
 .popup-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 14px;
+  padding: 8px 14px;
   border-top: 1px solid var(--border);
   background: var(--surface-2);
+}
+
+/* 原版 footer 中栏：隐私保护 + 版本号 */
+.footer-center {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  overflow: hidden;
 }
 
 .footer-link {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  flex-shrink: 0;
   padding: 0;
   border: none;
   background: none;
@@ -1462,4 +1633,48 @@ body.popup {
 
 .drawer-item:hover {
   background: var(--surface-2);
+}
+
+/* 第二优先级开关的「开发中」标注（用户 2026-11-14 决策 #2）。
+   开关只保存配置，运行时暂无消费点 ⇒ UI 必须显式标注，不能冒充已实现。 */
+.drawer-item-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dev-badge {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* 抽屉内的动作按钮（原版 More 抽屉的「动作项」形态） */
+.drawer-action {
+  margin-top: 6px;
+  padding: 9px 6px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.drawer-action:hover {
+  background: var(--surface-3);
+}
+
+.drawer-action:disabled {
+  color: var(--text-3);
+  cursor: default;
 }

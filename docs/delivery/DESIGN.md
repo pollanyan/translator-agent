@@ -2568,16 +2568,24 @@ getMessage 返回空串时跳过替换。动态文案用 `t(key, ...args)`，`$1
 
 ### 16.4 UI 对齐原插件 v1.34.4（2026-11-13）
 
-| 项目           | 原插件口径                                             | 本项目落地                                                                                |
-| -------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| 右键菜单       | **单条**，标题在「翻译网页 / 显示原文」间随状态翻转    | 单条 `toggle-translate`；`status:changed` 时 `contextMenus.update` 翻转标题               |
-| popup 主按钮   | 翻译 / 显示原文双态                                    | 主按钮恒为「翻译此页」+ **独立「显示原文」按钮**（避免状态缓存过期误触）                  |
-| popup 服务选择 | 下拉含免费服务 + 已配置服务（分组）                    | `services:list` 合并免费引擎 + 已配置服务，显示友好名（微软翻译 / 谷歌翻译 / 服务显示名） |
-| popup 其它     | `always-translate-this-site` / AI 精翻开关 / More 抽屉 | AI 精翻开关（原版 pro 门控 ⇒ 本项目**不设门槛**）；「翻译服务设置」深链                   |
-| options 服务页 | 服务列表（每行：状态 / 设为默认 / 验证 / 编辑 / 删除） | §4.0 翻译服务列表（`设为默认` / `测试服务` / `编辑` / `删除`）                            |
-| options 主题   | 24 个译文主题 + 实时预览 + 字体 + loading 主题         | 主题全集 24 项（按原版 `vAe` 枚举）+ 预览 + `selectTranslationFont` + `loadingTheme`      |
-| options 导航   | 单页分区                                               | 左侧导航 + 右侧可滚动通览（**用户认可的新设计，保留**）+ **配置全盘搜索**                 |
-| 深链           | `openOptionsPage(false, "#services" / "#terms")`       | `options.html#services` 等 hash 路由（滚动定位 + 侧栏高亮）                               |
+> **2026-11-14 更正**：本表原按「右键菜单单条、popup 主按钮恒为翻译此页 +
+> 独立显示原文按钮」描述，那是**上一轮的自创口径**，不是原版 `popup.js` 的 `oie()` /
+> `nie()` 结构，也不是用户验收截图口径。现按源码取证与用户截图更正如下；
+> 右键菜单的条数冲突见 §16.7 与 `ALIGNMENT-ORIGINAL.md` §2。
+
+| 项目           | 原插件口径                                               | 本项目落地                                                                                                              |
+| -------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| 右键菜单       | 页面右键项随状态翻转标题；用户验收截图为 **4 条**        | **4 条**（见 §16.7）；`config:get`/`config:set` 的 `isShowContextMenu` 控制显隐                                         |
+| popup 主按钮   | `oie()`：纯文本「翻译 / 显示原文」**双态** + 快捷键标注  | 主按钮 `dataset.state` 双态；`focus` / `visibilitychange` 立即刷新页面状态；**无独立显示原文按钮**                      |
+| popup 模式按钮 | `nie()`：主按钮左侧独立 `[A]` 模式切换                   | `#toggle-mode` `[A]` 按钮，与主按钮并排                                                                                 |
+| popup 服务选择 | 下拉含免费服务 + 已配置服务（分组）                      | `services:list` 合并免费引擎 + 已配置服务，显示友好名（微软翻译 / 谷歌翻译 / 服务显示名）                               |
+| popup 功能按钮 | `WR()` 4 项：文档翻译 / 文本翻译 / 鼠标悬停 / 划词翻译   | **仅 2 项**（鼠标悬停 / 划词翻译）；前两项点开 PDF/文档工作台，SPEC §3.2 排除                                           |
+| popup footer   | `ZR()`：左设置 / 中「隐私持续保护中」+ 版本 / 右更多功能 | 三栏保留；**中栏只留版本号**（隐私保护属 SPEC §3.2 排除）                                                               |
+| popup 其它     | `always-translate-this-site` / AI 精翻开关 / More 抽屉   | AI 精翻开关（原版 pro 门控 ⇒ 本项目**不设门槛**）；「翻译服务设置」深链；More 抽屉 4 个第二优先级开关逐项标注「开发中」 |
+| options 服务页 | 服务列表（每行：状态 / 设为默认 / 验证 / 编辑 / 删除）   | §4.0 翻译服务列表（`设为默认` / `测试服务` / `编辑` / `删除`）                                                          |
+| options 主题   | 24 个译文主题 + 实时预览 + 字体 + loading 主题           | 主题全集 24 项（按原版 `vAe` 枚举）+ 预览 + `selectTranslationFont` + `loadingTheme`                                    |
+| options 导航   | 单页分区（`pit()` 16 项动态导航）                        | 左侧导航 **10 项**（按 SPEC §3.2 过滤后）+ 右侧可滚动通览（用户认可）+ **顶部全盘搜索**                                 |
+| 深链           | `openOptionsPage(false, "#services" / "#terms")`         | `options.html#services` 等 hash 路由（滚动定位 + 侧栏高亮）                                                             |
 
 **配置全盘搜索**（用户明确要求）：侧栏 `<search>` + `<input type="search">`
 （按 modern-web-guidance `forms` 指南：搜索控件用 `<search>` 包裹、显式关联
@@ -2614,23 +2622,38 @@ getMessage 返回空串时跳过替换。动态文案用 `t(key, ...args)`，`$1
 - **边界**：`never` 优先于一切触发（含快捷键与右键菜单）——
   这与原版 `isNeverTranslateDomain` 的语义一致。
 
-### 16.7 右键菜单（2026-11-14 按原版 v1.34.4 对齐）
+### 16.7 右键菜单（2026-11-14 按用户验收截图定案）
 
-原版定义见 `background/entry.js` 的 `const qm = [...]`；标题文案取自原版
-`locales.json` zh-CN 的 `browser.*`：
+> ⚠️ **口径冲突与定案（必须按本节执行，勿再按源码数组条数来回推翻）**：
+> v1.34.4 源码 `recovery-v1.34.4-unpack/wakaru-unpack/background/entry.js:16056-16070`
+> 的 `const qm = [...]` 里，**页面右键只有 1 条** `toggleTranslatePage`
+> （另 3 条分别是 `image` 上下文的漫画翻译、以及 2 个 `action` 上下文项）。
+> 但 `DESIGN` 本节原有 4 条表、**用户 2026-11-14 提供的右键菜单验收截图**（左半参考侧
+> 明确 4 条）与用户反复强调的验收口径一致。
+> ⇒ **最终以用户验收截图为准实现 4 条 Chrome 原生 `page` 菜单**，
+> 并在 `ALIGNMENT-ORIGINAL.md` §2 登记为**有意差异**（来源：用户验收口径，
+> 非 v1.34.4 源码逐字复刻）。`§16.4` 的旧「单条」表述已同步更正。
 
-| 我们的 id                 | 原版语义                                         | 标题（未翻译态）           |
-| ------------------------- | ------------------------------------------------ | -------------------------- |
-| `toggle-translate`        | `browser.toggleTranslatePage`                    | **翻译为{目标语言} (⌥+A)** |
-| `toggle-translate-to-end` | `browser.toggleTranslateToThePageEndImmediately` | 立即翻译到页面底部 (⌥+E)   |
-| `toggle-only-translation` | `browser.toggleOnlyTransation`                   | 切换双语/仅译文模式 (⌥+D)  |
-| `open-options`            | `browser.openOptionsPage`                        | 打开设置页                 |
+标题文案取自原版 `locales.json` zh-CN 的 `browser.*`：
 
-- **翻译后**：主条目翻转为 **「显示原文 (⌥+A)」**（原版口径）。
+| 我们的 id                 | 原版语义                                         | 标题（未翻译态）             |
+| ------------------------- | ------------------------------------------------ | ---------------------------- |
+| `toggle-translate`        | `browser.toggleTranslatePage`                    | **翻译为{目标语言} (⌥+⇧+A)** |
+| `toggle-translate-to-end` | `browser.toggleTranslateToThePageEndImmediately` | 立即翻译到页面底部 (⌥+E)     |
+| `toggle-only-translation` | `browser.toggleOnlyTransation`                   | 切换双语/仅译文模式 (⌥+D)    |
+| `open-options`            | `browser.openOptionsPage`                        | 打开设置页                   |
+
+- **翻译后**：主条目翻转为 **「显示原文 (⌥+⇧+A)」**（原版口径）。
 - **动态目标语言**：目标语言改了 ⇒ 菜单标题同步更新（原版
   `browser.toggleTranslatePage` = 「翻译为{targetLanguage}」）。
 - **快捷键标注**：从 manifest 的 `commands` 读默认键，按原版 `Hn()` 的符号映射
   格式化（Alt→⌥、Command→⌘、Ctrl→⌃、Shift→⇧；非 Mac 把 Command 改写 Ctrl）。
 - 语言名映射在 `src/shared/languages.ts`（popup 与 Service Worker 共用，避免两套文案）。
-- 原版第 4 条 `toggleTranslateTheWholePage`（翻译页面全部区域）与「翻译网页」
-  语义重合 ⇒ 合并为一条。
+- 原版另有 `toggleTranslateTheWholePage`（翻译页面全部区域）命令，与「翻译网页」
+  语义重合 ⇒ **不单列菜单项**；`image` 上下文的漫画翻译与 2 个 `action` 项属
+  SPEC §3.2 排除范围，不出现。
+- **显隐控制**：设置页「进阶设置 → 启用右键菜单项」写 `isShowContextMenu`；
+  `config:set` 与冷启动读配置后对 4 个 id 统一 `contextMenus.update({ visible })`。
+- **快捷键标注**：从 manifest `commands` 读 `suggested_key`（当前
+  `toggleTranslatePage = Alt+Shift+A` ⇒ `⌥+⇧+A`；页尾 `Alt+E` ⇒ `⌥+E`；
+  仅译文 `Alt+D` ⇒ `⌥+D`），不是硬编码字符串。

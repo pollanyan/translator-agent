@@ -11,6 +11,10 @@
     "zh": "<b>已翻译</b>",
     "en": "<b>Translated</b>"
   },
+  "ui_0345c3ee": {
+    "zh": "填写本机已安装的字体名",
+    "en": "Enter a font installed on this machine"
+  },
   "ui_03f28cda": {
     "zh": "编辑此提供商",
     "en": "Edit this provider"
@@ -31,6 +35,10 @@
     "zh": "<b>翻译中…</b>",
     "en": "<b>Translating…</b>"
   },
+  "ui_0782760e": {
+    "zh": "段落切分、换行与右键菜单",
+    "en": "Paragraph splitting, line breaks and context menu"
+  },
   "ui_0812df83": {
     "zh": "该提供商未提供模型列表端点，请手动添加模型",
     "en": "This provider has no model-list endpoint; add models manually"
@@ -43,6 +51,10 @@
     "zh": "全部设置",
     "en": "All Settings"
   },
+  "ui_0e785211": {
+    "zh": "翻译服务",
+    "en": "Translation Service"
+  },
   "ui_122ee526": {
     "zh": "网页翻译",
     "en": "Webpage Translator"
@@ -51,9 +63,25 @@
     "zh": "语言对",
     "en": "Language Pair"
   },
+  "ui_15309ed6": {
+    "zh": "本版未实现本地翻译缓存；配置仅保存在本机",
+    "en": "Local translation cache is not implemented in this build; settings are stored on this device only"
+  },
   "ui_15e3a2ea": {
     "zh": "源语言",
     "en": "Source Language"
+  },
+  "ui_15ff689f": {
+    "zh": "翻译缓存",
+    "en": "Translation cache"
+  },
+  "ui_18889679": {
+    "zh": "导出",
+    "en": "Export"
+  },
+  "ui_1938bc68": {
+    "zh": "插件版本",
+    "en": "Extension version"
   },
   "ui_19398128": {
     "zh": "系统提示词",
@@ -75,6 +103,14 @@
     "zh": "翻译完成，出现 $1 个错误",
     "en": "Translation complete with $1 errors"
   },
+  "ui_1ecb4d10": {
+    "zh": "显示原文",
+    "en": "Show Original Text"
+  },
+  "ui_1ee93134": {
+    "zh": "加载动画",
+    "en": "Loading Indicator"
+  },
   "ui_1f42458b": {
     "zh": "尚未创建自定义提供商",
     "en": "No custom providers yet"
@@ -91,13 +127,25 @@
     "zh": "提供商",
     "en": "Provider"
   },
+  "ui_21c2d746": {
+    "zh": "翻译正文",
+    "en": "Translate main content"
+  },
+  "ui_21e1c05a": {
+    "zh": "原版 browser.toggleOnlyTransation",
+    "en": "Original browser.toggleOnlyTransation"
+  },
   "ui_230947ab": {
     "zh": "原版基类 { limit: 7, interval: 1250 } ≈ 5.6 次/秒",
     "en": "Original base { limit: 7, interval: 1250 } ≈ 5.6 req/s"
   },
-  "ui_23eb0229": {
-    "zh": "translator-agent · 双语沉浸式翻译",
-    "en": "translator-agent · Bilingual immersive translation"
+  "ui_23141370": {
+    "zh": "翻译",
+    "en": "Translate"
+  },
+  "ui_23f0ed43": {
+    "zh": "原版 browser.toggleTranslateTheWholePage",
+    "en": "Original browser.toggleTranslateTheWholePage"
   },
   "ui_24722e05": {
     "zh": "仅「增强」模式生效；「自定义」取服务级配置（AI 服务为 4）",
@@ -111,6 +159,14 @@
     "zh": "中国站",
     "en": "China"
   },
+  "ui_290131f7": {
+    "zh": "选择要使用的翻译服务；配置好的服务会出现在 popup 的服务列表里",
+    "en": "Pick the translation service; configured services appear in the popup list"
+  },
+  "ui_2968b5c0": {
+    "zh": "当前规则版本",
+    "en": "Current rule version"
+  },
   "ui_296e81bb": {
     "zh": "同语言检查",
     "en": "Same-language Check"
@@ -119,9 +175,37 @@
     "zh": "模型 ID",
     "en": "Model ID"
   },
+  "ui_2c381567": {
+    "zh": "AI 专家原版依赖账号与云端专家库；本版按服务级 AI 设置配置（见「翻译服务」）",
+    "en": "The original AI Expert page needs an account and a cloud expert library; this build configures AI per service (see Translation Services)"
+  },
+  "ui_2d1828de": {
+    "zh": "划词翻译",
+    "en": "Selection translation"
+  },
+  "ui_2dd28152": {
+    "zh": "更多功能",
+    "en": "More features"
+  },
+  "ui_2ee35af7": {
+    "zh": "原版 browser.toggleTranslateToThePageEndImmediately",
+    "en": "Original browser.toggleTranslateToThePageEndImmediately"
+  },
   "ui_31cb29a4": {
     "zh": "当前页面不可翻译（浏览器内部页面）",
     "en": "This page cannot be translated (browser internal page)"
+  },
+  "ui_32f308ab": {
+    "zh": "页面翻译",
+    "en": "Page translation"
+  },
+  "ui_33e9becc": {
+    "zh": "鼠标悬停",
+    "en": "Mouse hover"
+  },
+  "ui_344d1863": {
+    "zh": "鼠标悬停本版仅提供 popup 入口按钮，翻译链路未实现",
+    "en": "Mouse hover: this build only provides the popup entry button; the translation pipeline is not implemented"
   },
   "ui_3603b2c6": {
     "zh": "翻译偏好",
@@ -143,21 +227,45 @@
     "zh": "v1.34.4 对齐",
     "en": "Aligned with v1.34.4"
   },
+  "ui_3b696d0a": {
+    "zh": "开发中",
+    "en": "In development"
+  },
   "ui_3b78b223": {
     "zh": "设置仅保存在本机 · 不上传",
     "en": "Settings stored locally only · never uploaded"
+  },
+  "ui_3c61fa57": {
+    "zh": "关闭则按网页原样显示译文",
+    "en": "Off shows translations in plain page style"
   },
   "ui_3c92f787": {
     "zh": "术语库为空（启用后将回退到内置默认术语表）",
     "en": "Glossary is empty (falls back to built-in default pairs when enabled)"
   },
-  "ui_3db0af9e": {
-    "zh": "取消在途翻译",
-    "en": "Cancel the in-flight translation"
+  "ui_3d813453": {
+    "zh": "重置",
+    "en": "Reset"
+  },
+  "ui_3e72cdfe": {
+    "zh": "译文字体",
+    "en": "Translation Font"
+  },
+  "ui_3efe40d6": {
+    "zh": "旋转指示器",
+    "en": "Spinner"
+  },
+  "ui_40acfe5f": {
+    "zh": "立即翻译到页面底部",
+    "en": "Translate to the page bottom immediately"
   },
   "ui_41aab056": {
     "zh": "已在本机保存该提供商的 API 密钥；留空不修改。",
     "en": "This provider's API key is stored locally; leave blank to keep it."
+  },
+  "ui_425516b3": {
+    "zh": "导入成功",
+    "en": "Configuration imported"
   },
   "ui_425c2797": {
     "zh": "启用 AI 智能上下文",
@@ -179,9 +287,33 @@
     "zh": "每秒最大请求数",
     "en": "Max requests per second"
   },
+  "ui_479d72e0": {
+    "zh": "设置等待译文加载时的样式",
+    "en": "Set the style shown while the translation loads"
+  },
+  "ui_483bf344": {
+    "zh": "选中文字后翻译",
+    "en": "Translate selected text"
+  },
+  "ui_49562bf1": {
+    "zh": "测试中…",
+    "en": "Testing…"
+  },
+  "ui_498199e7": {
+    "zh": "选择翻译所用的 AI 策略",
+    "en": "Choose the AI strategy for translation"
+  },
+  "ui_49965f42": {
+    "zh": "版本与运行状态",
+    "en": "Version and runtime status"
+  },
   "ui_4a8bb8ab": {
     "zh": "显示模式",
     "en": "Display Mode"
+  },
+  "ui_4b72312a": {
+    "zh": "翻译服务配置方式",
+    "en": "Translation service configuration"
   },
   "ui_4c82d899": {
     "zh": "已恢复默认",
@@ -199,17 +331,53 @@
     "zh": "目录为空（仍可直接发送目录外的模型 ID）",
     "en": "Catalog is empty (model IDs outside it can still be sent)"
   },
+  "ui_4e653f18": {
+    "zh": "翻译主框架",
+    "en": "Translate main frame"
+  },
   "ui_4f77c3b0": {
     "zh": "API 地址不合法，请以 http(s):// 开头。",
     "en": "Invalid API URL. It must start with http(s)://."
+  },
+  "ui_4fbb9dd5": {
+    "zh": "译文显示样式",
+    "en": "Translation Display Style"
   },
   "ui_50962e8b": {
     "zh": "已切换为双语对照",
     "en": "Switched to Bilingual"
   },
+  "ui_5291be8f": {
+    "zh": "原版 browser.toggleTranslatePage",
+    "en": "Original browser.toggleTranslatePage"
+  },
   "ui_532a64e1": {
     "zh": "添加模型",
     "en": "Add Model"
+  },
+  "ui_536a009a": {
+    "zh": "设为默认",
+    "en": "Set as default"
+  },
+  "ui_54418891": {
+    "zh": "配置格式错误",
+    "en": "Invalid configuration file"
+  },
+  "ui_55a2b4c4": {
+    "zh": "保存进阶设置",
+    "en": "Save advanced settings"
+  },
+  "ui_58333db9": {
+    "zh": "从文件导入",
+    "en": "Import from file"
+  },
+  "ui_58b22e0f": {
+    "zh": "临时译文编辑",
+    "en": "Temporary translation editing"
+  },
+  "ui_58dcb896": {
+    "zh": "例如：翻译服务、术语库、提示词",
+    "en": "e.g. translation service, glossary, prompts"
   },
   "ui_5985a1ee": {
     "zh": "翻译整页",
@@ -222,6 +390,10 @@
   "ui_5a9c5336": {
     "zh": "自定义设置",
     "en": "Custom Settings"
+  },
+  "ui_5c23be05": {
+    "zh": "不显示",
+    "en": "None"
   },
   "ui_5c82d16e": {
     "zh": "目录为空时仍可直接发送目录外的模型 ID",
@@ -247,9 +419,21 @@
     "zh": "保存修改",
     "en": "Save Changes"
   },
+  "ui_60e2b9ef": {
+    "zh": "启用译文主题",
+    "en": "Enable Translation Theme"
+  },
+  "ui_63edee2b": {
+    "zh": "+ 添加模型提供商",
+    "en": "+ Add model provider"
+  },
   "ui_647e0016": {
     "zh": "译文",
     "en": "Translation"
+  },
+  "ui_64f2707b": {
+    "zh": "切换仅译文",
+    "en": "Toggle translation-only"
   },
   "ui_65fe1092": {
     "zh": "• $1 — $2",
@@ -275,6 +459,10 @@
     "zh": "删除此模型行",
     "en": "Delete this model row"
   },
+  "ui_6dc14a1a": {
+    "zh": "启用 AI 精翻",
+    "en": "Enable AI Refinement"
+  },
   "ui_6dc88f3f": {
     "zh": "当前没有在途翻译",
     "en": "No translation in progress"
@@ -287,10 +475,6 @@
     "zh": "未检测到环境变量。请填写 API 密钥，或设置环境变量 $1。",
     "en": "No environment variable detected. Enter an API key or set the $1 environment variable."
   },
-  "ui_6fb3ad2c": {
-    "zh": "翻译到页尾",
-    "en": "Translate to Page End"
-  },
   "ui_6fc597f1": {
     "zh": "Anthropic Messages 协议不提供模型列表端点，请从内置清单选择或手动添加模型。",
     "en": "The Anthropic Messages protocol has no model-list endpoint. Pick from the built-in catalog or add models manually."
@@ -302,6 +486,10 @@
   "ui_75ae6a8a": {
     "zh": "显示名称",
     "en": "Display Name"
+  },
+  "ui_7826e023": {
+    "zh": "导入/导出",
+    "en": "Import / Export"
   },
   "ui_788f9edc": {
     "zh": "每行一条：原文 → 译文",
@@ -335,9 +523,41 @@
     "zh": "双语对照",
     "en": "Bilingual"
   },
+  "ui_7debf9cb": {
+    "zh": "设置",
+    "en": "Settings"
+  },
+  "ui_7eae5177": {
+    "zh": "找到 {1} 项匹配配置",
+    "en": "{1} matching settings found"
+  },
+  "ui_7edb5abf": {
+    "zh": "原版 browser.toggleTranslateTheMainPage",
+    "en": "Original browser.toggleTranslateTheMainPage"
+  },
+  "ui_804f3593": {
+    "zh": "AI 翻译通用设置",
+    "en": "AI translation settings"
+  },
+  "ui_8311c7af": {
+    "zh": "服务可用，译文示例：{1}",
+    "en": "Service works. Sample translation: {1}"
+  },
   "ui_83e68c46": {
     "zh": "Provider ID 必须以小写字母开头。",
     "en": "Provider ID must start with a lowercase letter."
+  },
+  "ui_843ea59f": {
+    "zh": "本站翻译",
+    "en": "This site"
+  },
+  "ui_844adab9": {
+    "zh": "无法获取当前页面网址",
+    "en": "Cannot determine the current page URL"
+  },
+  "ui_8582b791": {
+    "zh": "始终翻译本站",
+    "en": "Always translate this site"
   },
   "ui_86471f54": {
     "zh": "第三方模型提供商",
@@ -346,6 +566,14 @@
   "ui_8729a063": {
     "zh": "$1：已开始",
     "en": "$1: started"
+  },
+  "ui_87dd8fd0": {
+    "zh": "译文在先，原文随后",
+    "en": "Translation first, then the original"
+  },
+  "ui_87f9264e": {
+    "zh": "翻译段落所需的最少字符数",
+    "en": "Minimum characters to translate a paragraph"
   },
   "ui_8a3dce9e": {
     "zh": "跳过 AI 译文",
@@ -359,6 +587,10 @@
     "zh": "通用（common）",
     "en": "General (common)"
   },
+  "ui_8c7a73e4": {
+    "zh": "直接翻译页面前多少个字符",
+    "en": "Characters to translate before scrolling into view"
+  },
   "ui_8ccd78bb": {
     "zh": "源语言:目标语言",
     "en": "source:target"
@@ -366,6 +598,10 @@
   "ui_8d7675fb": {
     "zh": "启用富文本翻译",
     "en": "Enable Rich Text Translation"
+  },
+  "ui_8e091d1f": {
+    "zh": "更多翻译服务",
+    "en": "More translation services"
   },
   "ui_8e755ef4": {
     "zh": "已恢复默认模型（记得点保存）",
@@ -383,17 +619,25 @@
     "zh": "按原插件 v1.34.4 字段对齐",
     "en": "Fields aligned with original v1.34.4"
   },
-  "ui_92ae6173": {
-    "zh": "译",
-    "en": "译"
+  "ui_92b98c54": {
+    "zh": "翻译功能",
+    "en": "Translation features"
   },
   "ui_93659150": {
     "zh": "简体中文",
     "en": "Simplified Chinese"
   },
+  "ui_93fb48ec": {
+    "zh": "悬停 + 快捷键翻译段落",
+    "en": "Hover + shortcut to translate a paragraph"
+  },
   "ui_94cf2dfc": {
     "zh": "当前页面不可翻译",
     "en": "This page cannot be translated"
+  },
+  "ui_96ac6039": {
+    "zh": "开启翻译网页标题",
+    "en": "Translate the page title"
   },
   "ui_986874ac": {
     "zh": "模型 ID（必填）",
@@ -411,9 +655,9 @@
     "zh": "站点区域",
     "en": "Site Region"
   },
-  "ui_9983ec96": {
-    "zh": "立即翻译到页尾（Alt+E）",
-    "en": "Translate to page end now (Alt+E)"
+  "ui_9bacea61": {
+    "zh": "强制翻译所有内容",
+    "en": "Force translate all content"
   },
   "ui_9ded41ac": {
     "zh": "译文位置",
@@ -422,6 +666,10 @@
   "ui_9e65274d": {
     "zh": "默认地址：$1",
     "en": "Default URL: $1"
+  },
+  "ui_9e70b952": {
+    "zh": "搜索配置",
+    "en": "Search settings"
   },
   "ui_a05b8bcb": {
     "zh": "一键保存全部配置",
@@ -435,13 +683,29 @@
     "zh": "术语库",
     "en": "Glossary"
   },
-  "ui_a144b06f": {
-    "zh": "切换模式",
-    "en": "Switch Mode"
+  "ui_a191935b": {
+    "zh": "恢复默认",
+    "en": "Restore defaults"
+  },
+  "ui_a351bdf3": {
+    "zh": "当前默认",
+    "en": "Current default"
   },
   "ui_a5cb641e": {
     "zh": "原文之后",
     "en": "After original"
+  },
+  "ui_a5f1fc06": {
+    "zh": "包含术语库",
+    "en": "Include the glossary"
+  },
+  "ui_a742181e": {
+    "zh": "默认（每次手动）",
+    "en": "Default (manual each time)"
+  },
+  "ui_a7836c9c": {
+    "zh": "AI 服务",
+    "en": "AI services"
   },
   "ui_a7f814c0": {
     "zh": "编辑",
@@ -459,13 +723,17 @@
     "zh": "当前页面未命中站点规则（$1）",
     "en": "No site rule matched for this page ($1)"
   },
-  "ui_ac2bac1c": {
-    "zh": "翻译此页",
-    "en": "Translate This Page"
+  "ui_abe3680b": {
+    "zh": "而无需等待滚动到可视区域",
+    "en": "without waiting for them to scroll into view"
   },
   "ui_acd8a504": {
     "zh": "API 地址",
     "en": "API URL"
+  },
+  "ui_af56d18c": {
+    "zh": "导出到文件",
+    "en": "Export to file"
   },
   "ui_b05cbba3": {
     "zh": "已保存 $1",
@@ -479,6 +747,10 @@
     "zh": "站点规则",
     "en": "Site Rules"
   },
+  "ui_b35df723": {
+    "zh": "开启后，将在网页、文本选中等场景中为右键添加菜单项",
+    "en": "Add context menu items on pages and text selections"
+  },
   "ui_b3edd6c6": {
     "zh": "源语言与目标语言相同时跳过翻译",
     "en": "Skip translation when source and target languages match"
@@ -486,6 +758,10 @@
   "ui_b47deaf0": {
     "zh": "切换双语 / 仅译文（Alt+D）",
     "en": "Switch bilingual / translation only (Alt+D)"
+  },
+  "ui_b61ef356": {
+    "zh": "自定义服务",
+    "en": "Custom services"
   },
   "ui_b6f2b7ce": {
     "zh": "查询当前页面命中的规则",
@@ -495,6 +771,10 @@
     "zh": "每批最大段落数",
     "en": "Max paragraphs per batch"
   },
+  "ui_b86db563": {
+    "zh": "翻译整页（另一入口）",
+    "en": "Translate whole page (secondary)"
+  },
   "ui_bb2f0265": {
     "zh": "自定义 API 模型清单",
     "en": "Custom API Model Catalog"
@@ -503,29 +783,65 @@
     "zh": "网页翻译设置",
     "en": "Webpage Translator Settings"
   },
+  "ui_be576341": {
+    "zh": "重置设置",
+    "en": "Reset settings"
+  },
   "ui_be84da5d": {
     "zh": "自定义提供商清单",
     "en": "Custom Providers"
+  },
+  "ui_be9f873e": {
+    "zh": "进阶设置",
+    "en": "Advanced"
+  },
+  "ui_bed172ef": {
+    "zh": "关于",
+    "en": "About"
   },
   "ui_bed9ef21": {
     "zh": "全球站",
     "en": "Global"
   },
+  "ui_c018e24b": {
+    "zh": "请先选择服务",
+    "en": "Please select a service first"
+  },
   "ui_c12140a0": {
     "zh": "日本語",
     "en": "Japanese"
+  },
+  "ui_c17907cf": {
+    "zh": "直接翻译网页侧边导航",
+    "en": "Translate side navigation directly"
   },
   "ui_c1ce4901": {
     "zh": "开始翻译",
     "en": "Translation started"
   },
+  "ui_c315f6a0": {
+    "zh": "未找到匹配的配置项",
+    "en": "No matching settings found"
+  },
   "ui_c379af4e": {
     "zh": "第三方提供商模型清单",
     "en": "Third-party Provider Model Catalog"
   },
+  "ui_c893536c": {
+    "zh": "导出成功",
+    "en": "Configuration exported"
+  },
+  "ui_c8c7743f": {
+    "zh": "启用右键菜单项",
+    "en": "Enable context menu items"
+  },
   "ui_c9b78b5c": {
     "zh": "无（默认）",
     "en": "None (default)"
+  },
+  "ui_ca7e4519": {
+    "zh": "原文语言",
+    "en": "Source language"
   },
   "ui_cdfab96f": {
     "zh": "已保存",
@@ -534,6 +850,10 @@
   "ui_cff9b104": {
     "zh": "错误 $1",
     "en": "Errors: $1"
+  },
+  "ui_d24e6a6b": {
+    "zh": "配置备份与迁移",
+    "en": "Back up and migrate settings"
   },
   "ui_d41662c1": {
     "zh": "调用提供商 /models 接口拉取可用模型",
@@ -551,6 +871,10 @@
     "zh": "自定义（固定批大小）",
     "en": "Custom (fixed batch size)"
   },
+  "ui_d6059e76": {
+    "zh": "注意，这里指的字符长度，比如: hello 是 5 个字符",
+    "en": "Note: this counts characters, e.g. \"hello\" is 5 characters"
+  },
   "ui_d6786462": {
     "zh": "用户提示词",
     "en": "User Prompt"
@@ -567,6 +891,10 @@
     "zh": "把术语对照注入 AI 提示词的 {{terms_prompt}}",
     "en": "Inject glossary pairs into {{terms_prompt}} of the AI prompt"
   },
+  "ui_dba8ee16": {
+    "zh": "快捷键由浏览器管理，在 chrome://extensions/shortcuts 中修改",
+    "en": "Shortcuts are managed by the browser; change them in chrome://extensions/shortcuts"
+  },
   "ui_dd2d724b": {
     "zh": "保留原文链接与样式",
     "en": "Preserve original links and styles"
@@ -579,6 +907,10 @@
     "zh": "整页",
     "en": "Whole page"
   },
+  "ui_de61aa8e": {
+    "zh": "预览",
+    "en": "Preview"
+  },
   "ui_dedb95fc": {
     "zh": "内置规则共 $1 条",
     "en": "$1 built-in rules"
@@ -586,6 +918,10 @@
   "ui_dfeb92a1": {
     "zh": "✓ 已保存凭据（密钥不会回显）",
     "en": "✓ Credential saved (key is never shown again)"
+  },
+  "ui_e092fb0a": {
+    "zh": "站内页面自动翻译",
+    "en": "Auto-translate pages within the site"
   },
   "ui_e0cf1adc": {
     "zh": "模型 $1: 模型 ID 不能为空。",
@@ -603,17 +939,45 @@
     "zh": "翻译范围",
     "en": "Translation Scope"
   },
+  "ui_e6134fa9": {
+    "zh": "开启后，翻译当前页面时，跳转到其他站内页面也会自动翻译",
+    "en": "Navigating to other pages on the same site will also auto-translate"
+  },
   "ui_e686eb75": {
     "zh": "目标语言",
     "en": "Target Language"
+  },
+  "ui_e70a0ef0": {
+    "zh": "划词翻译与鼠标悬停翻译功能开发中",
+    "en": "Selection and mouse-hover translation are under development"
+  },
+  "ui_e767c73a": {
+    "zh": "免费服务",
+    "en": "Free services"
+  },
+  "ui_e909082a": {
+    "zh": "留空 = 跟随网页字体",
+    "en": "Empty = follow page font"
   },
   "ui_ea8269c8": {
     "zh": "模型目录",
     "en": "Model Catalog"
   },
+  "ui_eac9a9f3": {
+    "zh": "文字提示",
+    "en": "Text"
+  },
   "ui_eb1bafa0": {
     "zh": "类名取自 src/styles/inject.css",
     "en": "Class names from src/styles/inject.css"
+  },
+  "ui_eb3f7e30": {
+    "zh": "测试服务",
+    "en": "Test Service"
+  },
+  "ui_ed0eea8f": {
+    "zh": "译文偏好",
+    "en": "Translation preference"
   },
   "ui_ed3e914b": {
     "zh": "仅译文",
@@ -623,6 +987,14 @@
     "zh": "网页翻译 — 设置",
     "en": "Webpage Translator — Settings"
   },
+  "ui_ef5076b6": {
+    "zh": "尚未配置翻译服务",
+    "en": "No translation service configured yet"
+  },
+  "ui_f2e63922": {
+    "zh": "确定重置全部设置吗？此操作不可撤销",
+    "en": "Reset all settings? This action cannot be undone"
+  },
   "ui_f3ea6d34": {
     "zh": "操作",
     "en": "Actions"
@@ -631,9 +1003,17 @@
     "zh": "当前没有可查询的页面",
     "en": "No page available to query"
   },
+  "ui_f6ff0af1": {
+    "zh": "从不翻译本站",
+    "en": "Never translate this site"
+  },
   "ui_f7534646": {
     "zh": "已获取 $1 个模型，新增 $2 个（已保留原有目录）",
     "en": "Fetched $1 models, added $2 (existing catalog preserved)"
+  },
+  "ui_fa19a220": {
+    "zh": "划词翻译本版仅提供 popup 入口按钮，翻译链路未实现",
+    "en": "Selection translation: this build only provides the popup entry button; the translation pipeline is not implemented"
   },
   "ui_fadf24db": {
     "zh": "保存",
@@ -643,6 +1023,10 @@
     "zh": "无法确定目标标签页",
     "en": "Could not determine the target tab"
   },
+  "ui_fd114692": {
+    "zh": "开启后，翻译时 AI 会自动关联上下文，深度理解当前语境，翻译质量更优。",
+    "en": "When enabled, AI automatically associates context during translation, understanding the current context for better quality."
+  },
   "ui_ff12d423": {
     "zh": "取消翻译",
     "en": "Cancel Translation"
@@ -650,245 +1034,5 @@
   "ui_ff1a65b9": {
     "zh": "语言、显示模式与翻译范围",
     "en": "Languages, Display Mode & Translation Scope"
-  },
-  "ui_0e785211": {
-    "zh": "翻译服务",
-    "en": "Translation Service"
-  },
-  "ui_eb3f7e30": {
-    "zh": "测试服务",
-    "en": "Test Service"
-  },
-  "ui_49562bf1": {
-    "zh": "测试中…",
-    "en": "Testing…"
-  },
-  "ui_8311c7af": {
-    "zh": "服务可用，译文示例：{1}",
-    "en": "Service works. Sample translation: {1}"
-  },
-  "ui_1ecb4d10": {
-    "zh": "显示原文",
-    "en": "Show Original Text"
-  },
-  "ui_6dc14a1a": {
-    "zh": "启用 AI 精翻",
-    "en": "Enable AI Refinement"
-  },
-  "ui_21c2d746": {
-    "zh": "翻译正文",
-    "en": "Translate main content"
-  },
-  "ui_bcc7d963": {
-    "zh": "只翻译正文（翻译主框架）",
-    "en": "Translate main content only (main frame)"
-  },
-  "ui_9e70b952": {
-    "zh": "搜索配置",
-    "en": "Search settings"
-  },
-  "ui_58dcb896": {
-    "zh": "例如：翻译服务、术语库、提示词",
-    "en": "e.g. translation service, glossary, prompts"
-  },
-  "ui_c315f6a0": {
-    "zh": "未找到匹配的配置项",
-    "en": "No matching settings found"
-  },
-  "ui_7eae5177": {
-    "zh": "找到 {1} 项匹配配置",
-    "en": "{1} matching settings found"
-  },
-  "ui_4fbb9dd5": {
-    "zh": "译文显示样式",
-    "en": "Translation Display Style"
-  },
-  "ui_de61aa8e": {
-    "zh": "预览",
-    "en": "Preview"
-  },
-  "ui_3e72cdfe": {
-    "zh": "译文字体",
-    "en": "Translation Font"
-  },
-  "ui_1ee93134": {
-    "zh": "加载动画",
-    "en": "Loading Indicator"
-  },
-  "ui_3efe40d6": {
-    "zh": "旋转指示器",
-    "en": "Spinner"
-  },
-  "ui_eac9a9f3": {
-    "zh": "文字提示",
-    "en": "Text"
-  },
-  "ui_5c23be05": {
-    "zh": "不显示",
-    "en": "None"
-  },
-  "ui_60e2b9ef": {
-    "zh": "启用译文主题",
-    "en": "Enable Translation Theme"
-  },
-  "ui_3c61fa57": {
-    "zh": "关闭则按网页原样显示译文",
-    "en": "Off shows translations in plain page style"
-  },
-  "ui_e909082a": {
-    "zh": "留空 = 跟随网页字体",
-    "en": "Empty = follow page font"
-  },
-  "ui_0345c3ee": {
-    "zh": "填写本机已安装的字体名",
-    "en": "Enter a font installed on this machine"
-  },
-  "ui_a351bdf3": {
-    "zh": "当前默认",
-    "en": "Current default"
-  },
-  "ui_536a009a": {
-    "zh": "设为默认",
-    "en": "Set as default"
-  },
-  "ui_290131f7": {
-    "zh": "选择要使用的翻译服务；配置好的服务会出现在 popup 的服务列表里",
-    "en": "Pick the translation service; configured services appear in the popup list"
-  },
-  "ui_6b8ae97f": {
-    "zh": "翻译服务列表",
-    "en": "Translation Services"
-  },
-  "ui_ef5076b6": {
-    "zh": "尚未配置翻译服务",
-    "en": "No translation service configured yet"
-  },
-  "ui_e767c73a": {
-    "zh": "免费服务",
-    "en": "Free services"
-  },
-  "ui_a7836c9c": {
-    "zh": "AI 服务",
-    "en": "AI services"
-  },
-  "ui_b61ef356": {
-    "zh": "自定义服务",
-    "en": "Custom services"
-  },
-  "ui_4b72312a": {
-    "zh": "翻译服务配置方式",
-    "en": "Translation service configuration"
-  },
-  "ui_f6ff0af1": {
-    "zh": "从不翻译本站",
-    "en": "Never translate this site"
-  },
-  "ui_844adab9": {
-    "zh": "无法获取当前页面网址",
-    "en": "Cannot determine the current page URL"
-  },
-  "ui_ca7e4519": {
-    "zh": "原文语言",
-    "en": "Source language"
-  },
-  "ui_fd114692": {
-    "zh": "开启后，翻译时 AI 会自动关联上下文，深度理解当前语境，翻译质量更优。",
-    "en": "When enabled, AI automatically associates context during translation, understanding the current context for better quality."
-  },
-  "ui_92b98c54": {
-    "zh": "翻译功能",
-    "en": "Translation features"
-  },
-  "ui_bae47314": {
-    "zh": "文档翻译",
-    "en": "Document translation"
-  },
-  "ui_a5c92ef5": {
-    "zh": "文本翻译",
-    "en": "Text translation"
-  },
-  "ui_33e9becc": {
-    "zh": "鼠标悬停",
-    "en": "Mouse hover"
-  },
-  "ui_2d1828de": {
-    "zh": "划词翻译",
-    "en": "Selection translation"
-  },
-  "ui_7debf9cb": {
-    "zh": "设置",
-    "en": "Settings"
-  },
-  "ui_2dd28152": {
-    "zh": "更多功能",
-    "en": "More features"
-  },
-  "ui_9bacea61": {
-    "zh": "强制翻译所有内容",
-    "en": "Force translate all content"
-  },
-  "ui_c17907cf": {
-    "zh": "直接翻译网页侧边导航",
-    "en": "Translate side navigation directly"
-  },
-  "ui_15ff689f": {
-    "zh": "翻译缓存",
-    "en": "Translation cache"
-  },
-  "ui_58b22e0f": {
-    "zh": "临时译文编辑",
-    "en": "Temporary translation editing"
-  },
-  "ui_40acfe5f": {
-    "zh": "立即翻译到页面底部",
-    "en": "Translate to page bottom immediately"
-  },
-  "ui_843ea59f": {
-    "zh": "本站翻译",
-    "en": "This site"
-  },
-  "ui_a742181e": {
-    "zh": "默认（每次手动）",
-    "en": "Default (manual each time)"
-  },
-  "ui_8582b791": {
-    "zh": "始终翻译本站",
-    "en": "Always translate this site"
-  },
-  "ui_63edee2b": {
-    "zh": "+ 添加模型提供商",
-    "en": "+ Add model provider"
-  },
-  "ui_804f3593": {
-    "zh": "AI 翻译通用设置",
-    "en": "AI translation settings"
-  },
-  "ui_a191935b": {
-    "zh": "恢复默认",
-    "en": "Restore defaults"
-  },
-  "ui_c018e24b": {
-    "zh": "请先选择服务",
-    "en": "Please select a service first"
-  },
-  "ui_a7be26c6": {
-    "zh": "文档翻译功能开发中",
-    "en": "Document translation is under development"
-  },
-  "ui_e70a0ef0": {
-    "zh": "划词翻译与鼠标悬停翻译功能开发中",
-    "en": "Selection and mouse-hover translation are under development"
-  },
-  "ui_23141370": {
-    "zh": "翻译",
-    "en": "Translate"
-  },
-  "ui_ed0eea8f": {
-    "zh": "译文偏好",
-    "en": "Translation preference"
-  },
-  "ui_506259a5": {
-    "zh": "翻译服务设置",
-    "en": "Translation service settings"
   }
 }

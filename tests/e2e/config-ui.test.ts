@@ -246,18 +246,43 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     await page.close()
   })
 
-  it('popup 具备 5 个动作按钮与页面状态', async () => {
+  it('popup 按原版结构：主按钮 / [A] / 2 个功能按钮 / More 动作 / footer', async () => {
     const page = await openExtensionPage('popup.html', '#translate')
+    // 2026-11-14 按用户验收截图重做：主按钮 + 独立 [A] 模式按钮 +
+    // 功能按钮只剩「鼠标悬停 / 划词翻译」（文档/文本翻译属 SPEC §3.2 排除）。
     for (const id of [
       '#translate',
-      '#to-end',
-      '#main-only',
       '#toggle-mode',
+      '#hover-translate',
+      '#selection-translate',
+      '#to-page-end',
+      '#main-only',
       '#cancel',
       '#open-options',
+      '#open-services',
+      '#open-more',
+      '#site-mode',
+      '#ai-context',
+      '#popup-version',
     ]) {
-      assert.equal((await page.$(id)) !== null, true, `应存在按钮 ${id}`)
+      assert.equal((await page.$(id)) !== null, true, `应存在控件 ${id}`)
     }
+    // 明确排除项不得出现在 UI 里（用户 2026-11-14 逐条点名）
+    for (const selector of [
+      '#doc-translate',
+      '#text-translate',
+      '.popup-head',
+      '.brand-mark',
+      '.footer-privacy',
+      '#restore',
+    ]) {
+      assert.equal((await page.$(selector)) === null, true, `不应出现 ${selector}`)
+    }
+    assert.equal(await page.$$eval('.widget-item', (els) => els.length), 2)
+    assert.equal(await page.$$eval('.drawer-action', (els) => els.length), 3)
+    // 版本号由 manifest 注入（patch 递增到 0.0.8）
+    const version = await page.$eval('#popup-version', (el) => el.textContent ?? '')
+    assert.match(version, /0\.0\.8/)
     const sourceOptions = await page.$$eval('#source-lang option', (els) => els.length)
     assert.ok(sourceOptions >= 10, '源语言下拉应完整')
     await page.waitForFunction(

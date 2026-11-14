@@ -65,6 +65,19 @@ export class ConfigStore {
     return settings
   }
 
+  /**
+   * 恢复出厂设置（设置页「导入/导出 → 重置设置」）。
+   *
+   * ⚠️ 不能用 `setSettings(defaultPatch)`：它是**合并**语义，旧配置里
+   * looseObject 保留的未知键会残留。这里全量覆盖并同步清掉内存缓存。
+   */
+  async resetSettings(): Promise<UserSettings> {
+    const { settings } = parseUserSettings({})
+    await this.area.set({ [STORAGE_KEYS.config]: settings })
+    this.cached = settings
+    return settings
+  }
+
   /** 读取凭据。 */
   async getCredentials(): Promise<{ credentials: Credentials; diagnostics: StoreDiagnostic[] }> {
     const raw = await this.area.get(STORAGE_KEYS.credentials)

@@ -162,9 +162,9 @@ describe('五个翻译动作与后台消息等价', () => {
   it('翻译到页尾 → translate:page 带 toPageEnd', async () => {
     sentTypes.length = 0
     statusQueue = [{ translated: false, mode: 'dual', translatedCount: 0, running: true }]
-    await clickAndFlush('to-end')
+    await clickAndFlush('to-page-end')
     assert.ok(sentTypes.includes('translate:page'))
-    assert.match(byId('status').textContent ?? '', /翻译到页尾/)
+    assert.match(byId('status').textContent ?? '', /立即翻译到页面底部/)
   })
 
   it('翻译正文 → translate:page 带 area=main', async () => {
@@ -261,7 +261,7 @@ describe('配置持久化与状态播报', () => {
       { translated: true, mode: 'dual', translatedCount: 12, running: false },
     ]
     await clickAndFlush('translate')
-    await clickAndFlush('to-end')
+    await clickAndFlush('to-page-end')
     const first = byId('page-status-announcer').textContent
     await clickAndFlush('main-only')
     const second = byId('page-status-announcer').textContent
@@ -298,7 +298,7 @@ describe('配置持久化与状态播报', () => {
     const html = byId('page-status').innerHTML
     // 第二次渲染时 translatedCount 变了，必然重写；这里验证状态机不重复播报
     const announced = byId('page-status-announcer').textContent
-    await clickAndFlush('to-end')
+    await clickAndFlush('to-page-end')
     assert.notEqual(byId('page-status').innerHTML, html)
     assert.equal(byId('page-status-announcer').textContent, announced)
   })

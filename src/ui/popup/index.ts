@@ -40,8 +40,15 @@ const drawerToggles = {
   navTranslate: el<HTMLInputElement>('nav-translate'),
   cacheTranslate: el<HTMLInputElement>('cache-translate'),
   editTranslation: el<HTMLInputElement>('edit-translation'),
-  toPageEnd: el<HTMLInputElement>('to-page-end'),
 } as const
+
+/**
+ * More 抽屉里的**动作按钮**。
+ *
+ * 「立即翻译到页面底部」在原版是动作按钮而非开关
+ * （popup.js:94051-94054 → `sendMessageToContent("translateToThePageEndImmediately")`）。
+ */
+const toPageEndBtn = el<HTMLButtonElement>('to-page-end')
 
 /**
  * 快捷键格式化（2026-11-14 按原版 `Hn()` / `Q8()` / `AO` 复刻）。
@@ -130,10 +137,7 @@ function renderPopupVersion(): void {
 }
 
 const translateBtn = el<HTMLButtonElement>('translate')
-const toEndBtn = el<HTMLButtonElement>('to-end')
-const mainOnlyBtn = el<HTMLButtonElement>('main-only')
 const toggleModeBtn = el<HTMLButtonElement>('toggle-mode')
-const restoreBtn = el<HTMLButtonElement>('restore')
 const cancelBtn = el<HTMLButtonElement>('cancel')
 
 /** 当前标签页 id（popup 自己是 active tab，必须显式传给后台）。 */
@@ -262,7 +266,6 @@ async function loadFromConfig(): Promise<void> {
   drawerToggles.navTranslate.checked = settings.navTranslate === true
   drawerToggles.cacheTranslate.checked = settings.cacheTranslate === true
   drawerToggles.editTranslation.checked = settings.editTranslation === true
-  drawerToggles.toPageEnd.checked = settings.toPageEnd === true
 }
 
 /** 保存下拉框改动。 */
@@ -314,11 +317,9 @@ function renderPageStatus(status: PageStatus | null): void {
   }
   cancelBtn.disabled = !status?.running
 
-  // 「显示原文」按钮只在**已翻译**时可用（未翻译时无意义）。
-  restoreBtn.disabled = !status?.translated
   // 主按钮**双态**（原版 `oie()` popup.js:97243-97287）：
   // 未翻译 → 「翻译 (⌥+A)」；已翻译 → 「显示原文 (⌥+A)」。
-  // 独立的「显示原文」按钮仍保留，两条路都通。
+  // 原版只有一个主按钮，靠文案本身指示当前动作 ⇒ 这里用 dataset 记录状态。
   pageStatus = status ?? { translated: false, mode: 'dual', translatedCount: 0 }
   updateTranslateButton(pageStatus.translated)
   translateBtn.dataset.state = pageStatus.translated ? 'restore' : 'translate'
@@ -526,16 +527,7 @@ async function init(): Promise<void> {
     }
     void startTranslation({ area: 'body', label: t('ui_5985a1ee') })
   })
-  toEndBtn.addEventListener(
-    'click',
-    () => void startTranslation({ toPageEnd: true, label: t('ui_6fb3ad2c') }),
-  )
-  mainOnlyBtn.addEventListener(
-    'click',
-    () => void startTranslation({ area: 'main', label: t('ui_21c2d746') }),
-  )
   toggleModeBtn.addEventListener('click', () => void toggleMode())
-  restoreBtn.addEventListener('click', () => void restoreOriginal())
   cancelBtn.addEventListener('click', () => void cancelTranslation())
   el<HTMLButtonElement>('open-options').addEventListener('click', () => {
     void chrome.runtime.openOptionsPage()
@@ -572,15 +564,24 @@ async function init(): Promise<void> {
     })
   }
 
-  // 功能按钮组（原版 WR()）：文档翻译 / 文本翻译 / 鼠标悬停 / 划词翻译
+  // 「立即翻译到页面底部」（原版 More 抽屉动作项，popup.js:94051-94054）
+  toPageEndBtn.addEventListener(
+    'click',
+    () => void startTranslation({ toPageEnd: true, label: t('ui_40acfe5f') }),
+  )
+  // 「翻译正文」（原版 v1.34.4 已标【已废弃】，popup 无此按钮；
+  //   本项目保留后台 area=main 能力，放在 More 抽屉里）
+  el<HTMLButtonElement>('main-only').addEventListener(
+    'click',
+    () => void startTranslation({ area: 'main', label: t('ui_21c2d746') }),
+  )
+
+  // 功能按钮组（原版 WR() popup.js:92699-92826）：
+  // ⚠️ 原版 4 项 = 文档翻译 / 文本翻译 / 鼠标悬停 / 划词翻译；前两项点开的是
+  //    独立页（PDF·ePub 文档翻译、文本翻译工作台）⇒ SPEC §3.2 明确排除
+  //    **PDF 翻译** ⇒ 本版只保留「鼠标悬停」「划词翻译」两项。
   // ⚠️ 划词翻译与鼠标悬停的**翻译逻辑**是第二优先级（用户 2026-11-14），
-  // 这里先给按钮并给出明确反馈，不摆「点了没反应」的空壳。
-  el<HTMLButtonElement>('doc-translate').addEventListener('click', () => {
-    setStatus(t('ui_a7be26c6'))
-  })
-  el<HTMLButtonElement>('text-translate').addEventListener('click', () => {
-    setStatus(t('ui_a7be26c6'))
-  })
+  //    这里先给按钮并给出明确反馈，不摆「点了没反应」的空壳。
   el<HTMLButtonElement>('hover-translate').addEventListener('click', () => {
     setStatus(t('ui_e70a0ef0'))
   })
@@ -620,6 +621,12 @@ async function init(): Promise<void> {
 
   // popup 打开期间持续刷新状态（关闭即随页面销毁）
   window.setInterval(() => void loadPageStatus(), 2000)
+  // 窗口重新获得焦点时也立即刷新一次：popup 常在用户「翻译完页面 → 再打开
+  // popup」的场景下复用同一个窗口实例，2s 轮询可能还没跑到。
+  window.addEventListener('focus', () => void loadPageStatus())
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void loadPageStatus()
+  })
 }
 
 void init()

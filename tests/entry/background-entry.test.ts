@@ -488,3 +488,42 @@ describe('快捷键与右键菜单和 popup 等价', () => {
     )
   })
 })
+
+describe('进阶设置接线：右键菜单开关与恢复出厂设置', () => {
+  it('isShowContextMenu=false 时把 4 条菜单全部隐藏（不留点了没反应的入口）', async () => {
+    const reply = await dispatch({
+      type: 'config:set',
+      payload: { patch: { isShowContextMenu: false } },
+    })
+    assert.equal(reply.ok, true)
+    await flush()
+    const hidden = state.menuUpdates
+      .filter((u) => (u.props as { visible?: boolean }).visible === false)
+      .map((u) => String(u.id))
+    for (const id of [
+      'toggle-translate',
+      'toggle-translate-to-end',
+      'toggle-only-translation',
+      'open-options',
+    ]) {
+      assert.ok(hidden.includes(id), `${id} 应被隐藏：${JSON.stringify(hidden)}`)
+    }
+  })
+
+  it('config:reset 用 schema 默认值覆盖，清掉用户自定义键', async () => {
+    const set = await dispatch({
+      type: 'config:set',
+      payload: { patch: { targetLanguage: 'fr', isShowContextMenu: false } },
+    })
+    assert.equal(set.ok, true)
+    const reset = await dispatch({ type: 'config:reset', payload: {} })
+    assert.equal(reset.ok, true)
+    assert.equal(reset.data.value.targetLanguage, 'zh-CN')
+    assert.equal(reset.data.value.translationMode, 'dual')
+    // looseObject 里用户/导入带进来的未知键也必须被清掉
+    assert.equal(reset.data.value.isShowContextMenu, undefined)
+    const readBack = await dispatch({ type: 'config:get', payload: {} })
+    assert.equal(readBack.ok, true)
+    assert.equal(readBack.data.value.targetLanguage, 'zh-CN')
+  })
+})

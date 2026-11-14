@@ -1,0 +1,189 @@
+/**
+ * 设置页新增分区「接线」回归测试（2026-11-14 用户验收反馈轮）。
+ *
+ * 用户指出上一版「界面还是惨不忍睹」「不要求实现的却冒出来」：
+ * 本文件验证新增分区**不是空壳** —— 每个保留的控件都能读回配置、写回配置
+ * 或展示真实数据；被明确排除的分区只给范围说明，不给假开关。
+ *
+ * ⚠️ 入口模块状态是模块级的，只能加载一次 ⇒ 单独文件，与其它 options 测试隔离。
+ */
+
+import assert from 'node:assert/strict'
+import { after, before, describe, it } from 'node:test'
+
+import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
+
+let installed: Installed
+let dom: ReturnType<typeof installDom>
+
+/** 记录所有发出的消息，便于断言 `config:set` / `config:reset` 的载荷。 */
+const sent: { type: string; payload: Record<string, unknown> }[] = []
+
+const byId = (id: string) => document.getElementById(id) as HTMLElement
+
+const CONFIG = {
+  targetLanguage: 'ja',
+  sourceLanguage: 'auto',
+  translationService: 'bing',
+  translationMode: 'dual',
+  translationPosition: 'before',
+  translationArea: 'body',
+  sameLangCheck: false,
+  aiTranslatedCheck: true,
+  immediateTranslationTextCount: 8000,
+  isShowContextMenu: false,
+  loadingTheme: 'text',
+  selectTranslationFont: 'serif',
+  enableMachineTranslateTerms: true,
+  termsDomainWithSelf: false,
+  translationLanguagePairs: ['zh-CN:zh-TW'],
+  glossaries: [{ k: 'LLM', v: '' }],
+  generalRule: {
+    translationTheme: 'underline',
+    paragraphMinTextCount: 7,
+    isTranslateTitle: false,
+    enableSiteAutoTranslate: false,
+    glossaries: [{ k: 'LLM', v: '' }],
+  },
+  builtinProviderOverrides: {},
+}
+
+before(async () => {
+  installed = installChromeMock({
+    storage: {
+      immersiveTranslateConfig: CONFIG,
+      immersiveTranslateCustomProviders: [{ providerId: 'demo' }],
+    },
+    sendMessage: (message: unknown) => {
+      const msg = message as { type: string; payload?: Record<string, unknown> }
+      sent.push({ type: msg.type, payload: msg.payload ?? {} })
+      switch (msg.type) {
+        case 'config:get':
+          return { ok: true, data: { value: CONFIG } }
+        case 'rule:match':
+          return { ok: true, data: { ruleIds: [], total: 801, matched: [] } }
+        case 'ai-settings:get':
+          return { ok: true, data: { settings: { enableAiContext: false } } }
+        case 'service-ai-settings:get':
+          return { ok: true, data: { enableAiContext: false, value: {}, defaults: {} } }
+        default:
+          return { ok: true, data: {} }
+      }
+    },
+  })
+  dom = installDom('options.html')
+  // 重置确认框：jsdom 未实现 window.confirm，桩成「确认」。
+  dom.window.confirm = () => true
+  await import('../../src/ui/options/index.ts')
+  await flush(10)
+})
+
+after(() => {
+  dom.restore()
+  installed.restore()
+})
+
+describe('进阶设置：回填与保存（真实配置键）', () => {
+  it('从 config:get 回填段落阈值 / 标题 / 站内自动翻译 / 右键菜单', () => {
+    assert.equal((byId('ad-min-count') as HTMLInputElement).value, '7')
+    assert.equal((byId('ad-before-chars') as HTMLInputElement).value, '8000')
+    assert.equal((byId('ad-position') as HTMLSelectElement).value, 'before')
+    assert.equal((byId('ad-translate-title') as HTMLInputElement).checked, false)
+    assert.equal((byId('ad-same-lang') as HTMLInputElement).checked, false)
+    assert.equal((byId('ad-context-menu') as HTMLInputElement).checked, false)
+    assert.equal((byId('ad-site-auto') as HTMLInputElement).checked, false)
+    assert.equal((byId('p-loading') as HTMLSelectElement).value, 'text')
+  })
+
+  it('保存时写到运行时真实消费的键，不写自造键', async () => {
+    sent.length = 0
+    ;(byId('ad-min-count') as HTMLInputElement).value = '12'
+    ;(byId('ad-before-chars') as HTMLInputElement).value = '10000'
+    ;(byId('ad-translate-title') as HTMLInputElement).checked = true
+    ;(byId('ad-context-menu') as HTMLInputElement).checked = true
+    byId('ad-save').dispatchEvent(new dom.window.Event('click', { bubbles: true }))
+    await flush(6)
+
+    const set = sent.find((m) => m.type === 'config:set')
+    assert.ok(set, '应发出 config:set')
+    const patch = set.payload.patch as Record<string, unknown>
+    const rule = patch.generalRule as Record<string, unknown>
+    assert.equal(rule.paragraphMinTextCount, 12)
+    assert.equal(rule.isTranslateTitle, true)
+    assert.equal(rule.enableSiteAutoTranslate, false)
+    assert.equal(patch.immediateTranslationTextCount, 10000)
+    assert.equal(patch.translationPosition, 'before')
+    assert.equal(patch.sameLangCheck, false)
+    assert.equal(patch.isShowContextMenu, true)
+    assert.equal(patch.loadingTheme, 'text')
+    // 死配置不得作为「复刻」塞进保存载荷
+    assert.equal('enableLineBreak' in patch, false)
+    assert.equal('navHeadEnableTranslate' in patch, false)
+    assert.match(byId('ad-status').textContent ?? '', /已保存/)
+  })
+})
+
+describe('快捷键 / 关于：只展示真实数据', () => {
+  it('5 条快捷键只读，值取自 manifest.commands 的 suggested_key', () => {
+    const pairs: [string, string][] = [
+      ['k-toggle-page', 'Alt+Shift+A'],
+      ['k-toggle-only', 'Alt+D'],
+      ['k-to-page-end', 'Alt+E'],
+    ]
+    for (const [id, expected] of pairs) {
+      const input = byId(id) as HTMLInputElement
+      assert.equal(input.readOnly, true, `${id} 必须只读`)
+      assert.equal(input.value, expected)
+    }
+    // manifest 没有 suggested_key 的命令显示空，不编造默认值
+    assert.equal((byId('k-main-page') as HTMLInputElement).value, '')
+  })
+
+  it('关于页显示 manifest 版本与真实内置规则数', async () => {
+    await flush(4)
+    assert.equal(byId('ab-version').textContent, 'v0.0.8')
+    assert.equal(byId('app-version').textContent, 'v0.0.8')
+    assert.match(byId('ab-rule-version').textContent ?? '', /801/)
+  })
+
+  it('被排除的分区只有范围说明，没有假开关', () => {
+    for (const id of ['st-enable', 'mh-mode', 'a-only-translation', 'ab-cache', 'ab-enabled']) {
+      assert.equal(document.getElementById(id), null, `${id} 不应作为空壳存在`)
+    }
+    for (const id of ['ai', 'selection_translation', 'mouse_hover', 'about']) {
+      const section = document.getElementById(id)
+      assert.ok(section?.querySelector('.scope-note'), `${id} 应明确写出范围说明`)
+    }
+  })
+})
+
+describe('导入 / 导出 / 重置：真实动作', () => {
+  it('重置发出 config:reset（由后台按 schema 默认值覆盖）', async () => {
+    sent.length = 0
+    byId('ie-reset').dispatchEvent(new dom.window.Event('click', { bubbles: true }))
+    await flush(6)
+    assert.ok(
+      sent.some((m) => m.type === 'config:reset'),
+      `应发出 config:reset：${JSON.stringify(sent.map((m) => m.type))}`,
+    )
+    assert.match(byId('ie-status').textContent ?? '', /已保存/)
+  })
+
+  it('导出生成 JSON 文件并回显文件名', async () => {
+    const originalClick = dom.window.HTMLAnchorElement.prototype.click
+    dom.window.HTMLAnchorElement.prototype.click = function () {
+      // 阻止 jsdom 的「未实现导航」告警
+    }
+    try {
+      byId('ie-export').dispatchEvent(new dom.window.Event('click', { bubbles: true }))
+      await flush(6)
+      assert.match(
+        (byId('ie-file') as HTMLInputElement).value,
+        /^translator-agent-config-\d{8}\.json$/,
+      )
+      assert.match(byId('ie-status').textContent ?? '', /导出成功/)
+    } finally {
+      dom.window.HTMLAnchorElement.prototype.click = originalClick
+    }
+  })
+})

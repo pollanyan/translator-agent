@@ -41,6 +41,28 @@
 
 ## 2. 有意差异（复刻期）
 
+### D-028 UI 复刻轮次的有意差异（2026-11-14 · v0.0.8）
+
+本轮按「先读 SPEC §3.1/§3.2 → 走读原版源码取证 → 照抄结构与文案」重做
+popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4**，逐条给出
+证据指针与依据；未列在此表中的部分一律按原版源码实现。
+
+| # | 差异 | 原版证据 | 本项目 | 依据 |
+|---|---|---|---|---|
+| 1 | **页面右键菜单 4 条**（不是 1 条） | `recovery-v1.34.4-unpack/wakaru-unpack/background/entry.js:16056-16070` 的 `const qm`：页面上下文只有 `toggleTranslatePage` 1 条；另 3 条是 `image`（漫画）与 2 个 `action` 项。标题拼接 `MQ()`@16217-16248、动态刷新 `jc()`@16249-16277 | 4 条 `page/frame/selection` 菜单：`toggle-translate` / `toggle-translate-to-end` / `toggle-only-translation` / `open-options`；文案与快捷键取自原版 `locales.json` 的 `browser.*` + manifest `commands` | **用户 2026-11-14 右键菜单验收截图（参考侧明确 4 条）+ `DESIGN §16.7` 4 条表**。⚠️ 曾按 `qm` 改成单条、又按截图改回 4 条，**本条为最终定案，不再按源码数组条数来回推翻**。`DESIGN §16.4` 旧「单条」表述已更正 |
+| 2 | popup **功能按钮 2 项**（不是 4 项） | `wakaru-unpack/popup/popup.js:92699-92826` `WR()`：文档翻译 / 文本翻译 / 鼠标悬停 / 划词翻译 | 只保留「鼠标悬停」「划词翻译」 | 前两项点开 PDF·ePub 文档翻译 / 文本工作台，属 **SPEC §3.2「PDF 翻译」与文档工作台排除项**；用户明确指出「怎么还冒出了不要求实现的文档翻译与文本翻译」 |
+| 3 | popup footer 中栏**只留版本号** | `popup.js:93034-93159` `ZR()`：中栏为「🛡 隐私持续保护中」+ 版本 | 「设置 / V 0.0.8 / 更多功能」三栏，中栏无盾牌与隐私文案；i18n 键 `ui_793f9514` 已删 | **SPEC §3.2「隐私持续保护中」排除项** |
+| 4 | More 抽屉 4 个开关**标注「开发中」且只存配置** | `popup.js:93430-94063` `Fm()`：`forceTranslateAll` / `enableNavTranslate` / `localCache` / `tempEditTranslation` 均有真实逻辑 | 4 个开关经 `config:set` + `z.looseObject` 持久化，但**运行时无消费点**；每项带 `.dev-badge`「开发中」 | **用户 2026-11-14 决策 #2**：「先摆开关（存配置，逻辑后续补），UI 标注『开发中』」。⚠️ 不做「改了没用却不标注」的空壳；逻辑属第二优先级，见 `HANDOFF.md` |
+| 5 | options 分区 **10 项**，排除分区用 `.scope-note` 说明而非假开关 | `wakaru-unpack/options/entry.js:123834` `pit()` 动态构造 16 项导航；路由表 `cases`@123544-123563 | 10 项：`general` / `services` / `ai` / `terms` / `selection_translation` / `mouse_hover` / `shortcuts` / `advanced` / `import_export` / `about`；`#ai` `#selection_translation` `#mouse_hover` `#about` 中无运行时消费点的控件全部删除，只留说明 | **SPEC §3.2 排除项过滤 + 「不实现项绝不出现空壳」**。保留分区名是为了与原版 hash 路由对齐；说明文字如实写「本版未实现 / 按服务级 AI 设置配置 / 仅 popup 入口按钮」 |
+| 6 | 快捷键页**只读** | `options/entry.js` 快捷键分区只调 `chrome.commands.getAll()` 展示浏览器托管命令，不通过 `chrome.commands.update` 写配置 | 5 个输入框 `readonly`，由 `chrome.runtime.getManifest().commands` 回填，并注明「由浏览器扩展快捷键管理」 | 与原版行为一致（托管命令不可在页面内改写），避免做成「可编辑但不生效」的假输入 |
+
+**配套落地（不构成差异，仅登记改动）**：`config:reset` 消息 + `ConfigStore.resetSettings()`
+（用 `parseUserSettings({})` 全量覆盖，避免 `setSettings` 合并语义留下未知键）；
+进阶设置接线到 `generalRule.paragraphMinTextCount` / `isTranslateTitle` /
+`enableSiteAutoTranslate` / `immediateTranslationTextCount` / `translationPosition` /
+`sameLangCheck` / `isShowContextMenu` / `loadingTheme`；关于页显示真实 manifest
+版本与 `rule:match` 的 801 条规则数；导入/导出/重置为真实文件动作。
+
 ### D-001 `advanceMergeConfig` 整节不实现
 
 - **原行为**：原版按用户画像（接口语言 / 版本号 / AB 分组 / 平台 / 安装时间）动态合并配置，

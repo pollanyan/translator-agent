@@ -32,6 +32,15 @@
 
     <div class="app-shell">
       <aside class="sidebar">
+        <!--
+          左侧导航按原插件 v1.34.4 **源码**对齐：
+            recovery-v1.34.4-unpack/wakaru-unpack/options/entry.js:123842-123957
+            （`pit()` 构造导航数组，逐项 { name: t_1(key), props: { href } }）
+          原版 16 项，按 SPEC §3.2 排除下列分区：
+            AI Write（#writing）、视频字幕（#subtitle）、漫画/图片（#manga）、
+            输入框翻译（#input）、悬浮球（#floating）
+          保留 11 项，其中「联系我们」（#contact）原版仅非中文界面插入 ⇒ 略。
+        -->
         <a class="nav-item active" href="#general" data-nav="general"
           ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
             <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8v4l3 2" /></svg
@@ -42,16 +51,49 @@
             <path d="M4 7h16M4 12h16M4 17h16M9 7v10M15 7v10" /></svg
           >翻译服务</a
         >
+        <a class="nav-item" href="#ai" data-nav="ai"
+          ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />
+            <path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z" /></svg
+          >AI 专家</a
         >
         <a class="nav-item" href="#terms" data-nav="terms"
           ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
             <path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 0-4H12a2 2 0 0 1 0-4h6" /></svg
           >AI 术语库</a
         >
+        <a class="nav-item" href="#selection_translation" data-nav="selection_translation"
+          ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="M4 5h16v9H8l-4 4z" />
+            <path d="M8 9h8M8 12h5" /></svg
+          >划词翻译</a
+        >
+        <a class="nav-item" href="#mouse_hover" data-nav="mouse_hover"
+          ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="m5 3 14 8-6 2-2 6z" /></svg
+          >鼠标悬停</a
+        >
         <a class="nav-item" href="#shortcuts" data-nav="shortcuts"
           ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
             <path d="M5 4h11l3 3v13H5zM8 4v6h8V4M8 20v-6h8v6" /></svg
           >快捷键</a
+        >
+        <a class="nav-item" href="#advanced" data-nav="advanced"
+          ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="M4 6h16M4 12h16M4 18h16M8 4v4M16 10v4M10 16v4" /></svg
+          >进阶设置</a
+        >
+        <a class="nav-item" href="#import_export" data-nav="import_export"
+          ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="M12 3v12M8 7l4-4 4 4" />
+            <path d="M4 15v4h16v-4" /></svg
+          >导入/导出</a
+        >
+        <a class="nav-item" href="#about" data-nav="about"
+          ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 11v5M12 8h.01" /></svg
+          >关于</a
         >
         <div class="sidebar-foot">
           <span data-i18n="ui_8fca5776">按原插件 v1.34.4 字段对齐</span>
@@ -65,7 +107,7 @@
               translator-agent · 配置按原插件 v1.34.4 字段对齐，全部保存在本机
             </p>
           </div>
-          <span class="version-chip" data-i18n="ui_38806a3f">v1.34.4 对齐</span>
+          <span class="version-chip" id="app-version" data-i18n="ui_38806a3f">v1.34.4 对齐</span>
         </header>
         <section class="card section" id="general" data-section="general">
           <div class="card-head">
@@ -126,6 +168,63 @@
               <input type="checkbox" id="s-ai-translated" class="inline" />
               <div class="hint" data-i18n="ui_252cf462">已是 AI 译文的段落不再翻译</div>
             </div>
+
+            <div class="actions">
+              <button type="button" class="primary" id="save" data-i18n="ui_dd330f8b">
+                保存通用设置
+              </button>
+              <span class="hint" id="save-status" role="status" aria-live="polite"></span>
+            </div>
+
+            <!--
+              译文显示样式：**属于 #general 基本设置**（原版 evidence：
+              recovery-v1.34.4-unpack/wakaru-unpack/options/entry.js:36794「译文显示样式」
+              / 36795 描述 / 36786 主题下拉 / 37778「设置字体」折叠）。
+              上一版把它错放在「AI 术语库」分区 ⇒ 2026-11-14 归位。
+            -->
+            <h3 data-i18n="ui_4fbb9dd5">译文显示样式</h3>
+            <div class="row">
+              <label for="p-theme" data-i18n="ui_ab7f1478">译文主题</label>
+              <div class="field"><select id="p-theme"></select></div>
+              <div class="hint" data-i18n="ui_eb1bafa0">类名取自 src/styles/inject.css</div>
+            </div>
+            <div class="theme-preview" aria-live="polite">
+              <span class="theme-preview-label" data-i18n="ui_de61aa8e">预览</span>
+              <span class="theme-preview-text" id="p-theme-preview"
+                >The quick brown fox jumps over the lazy dog.</span
+              >
+            </div>
+            <div class="row">
+              <label for="p-font" data-i18n="ui_3e72cdfe">译文字体</label>
+              <div class="field">
+                <input
+                  type="text"
+                  id="p-font"
+                  placeholder="留空 = 跟随网页字体"
+                  data-i18n-placeholder="ui_e909082a"
+                />
+              </div>
+              <div class="hint" data-i18n="ui_0345c3ee">填写本机已安装的字体名</div>
+            </div>
+            <div class="row">
+              <label for="p-theme-enable" data-i18n="ui_60e2b9ef">启用译文主题</label>
+              <input type="checkbox" id="p-theme-enable" class="inline" />
+              <div class="hint" data-i18n="ui_3c61fa57">关闭则按网页原样显示译文</div>
+            </div>
+
+            <!--
+              站点规则：原版放在 #general 的「更多进阶设置」折叠面板内
+              （options/entry.js:37091 moreAdvancedSettings / 37162 disabledSites /
+              37254 always sites / 37323 never sites）。
+            -->
+            <h3 data-i18n="ui_b2c46432">站点规则</h3>
+            <div class="toolbar">
+              <button type="button" id="p-rule-query" data-i18n="ui_b6f2b7ce">
+                查询当前页面命中的规则
+              </button>
+              <span class="hint" id="p-rule-info" role="status" aria-live="polite"></span>
+            </div>
+            <div id="p-rule-list" class="hint" role="status" aria-live="polite"></div>
           </div>
         </section>
         <section class="card section" id="services" data-section="services">
@@ -137,7 +236,7 @@
                   d="M9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"
                 /></svg
             ></span>
-            <h2 data-i18n="ui_6b8ae97f">翻译服务</h2>
+            <h2 data-i18n="ui_0e785211">翻译服务</h2>
             <span class="card-note" data-i18n="ui_290131f7"
               >选择要使用的翻译服务；配置好的服务会出现在 popup 的服务列表里</span
             >
@@ -146,7 +245,7 @@
             <!-- 翻译服务列表（2026-11-13 按原插件「服务列表」页改造）：
                  每行 = 一个服务（内置目录提供商 + 已创建的自定义服务），
                  显示状态、可用「设为默认 / 测试 / 编辑 / 删除」。 -->
-            <h3 data-i18n="ui_6b8ae97f">翻译服务</h3>
+            <h3 data-i18n="ui_0e785211">翻译服务</h3>
             <div class="toolbar">
               <span class="hint" data-i18n="ui_290131f7"
                 >选择要使用的翻译服务；配置好的服务会出现在 popup 的服务列表里</span
@@ -526,47 +625,17 @@
             <span class="card-note" data-i18n="ui_78d242ee">主题、术语库与站点规则</span>
           </div>
           <div class="card-body">
-            <!-- 译文显示样式（2026-11-13：原版有主题网格 + 预览 + 字体 + loading 主题） -->
-            <h3 data-i18n="ui_4fbb9dd5">译文显示样式</h3>
-            <div class="row">
-              <label for="p-theme" data-i18n="ui_ab7f1478">译文主题</label>
-              <div class="field"><select id="p-theme"></select></div>
-              <div class="hint" data-i18n="ui_eb1bafa0">类名取自 src/styles/inject.css</div>
-            </div>
-            <div class="theme-preview" aria-live="polite">
-              <span class="theme-preview-label" data-i18n="ui_de61aa8e">预览</span>
-              <span class="theme-preview-text" id="p-theme-preview"
-                >The quick brown fox jumps over the lazy dog.</span
-              >
-            </div>
-            <div class="row">
-              <label for="p-font" data-i18n="ui_3e72cdfe">译文字体</label>
-              <div class="field">
-                <input
-                  type="text"
-                  id="p-font"
-                  placeholder="留空 = 跟随网页字体"
-                  data-i18n-placeholder="ui_e909082a"
-                />
-              </div>
-              <div class="hint" data-i18n="ui_0345c3ee">填写本机已安装的字体名</div>
-            </div>
-            <div class="row">
-              <label for="p-loading" data-i18n="ui_1ee93134">加载动画</label>
-              <div class="field">
-                <select id="p-loading">
-                  <option value="spinner" data-i18n="ui_3efe40d6">旋转指示器</option>
-                  <option value="text" data-i18n="ui_eac9a9f3">文字提示</option>
-                  <option value="none" data-i18n="ui_5c23be05">不显示</option>
-                </select>
-              </div>
-            </div>
-            <div class="row">
-              <label for="p-theme-enable" data-i18n="ui_60e2b9ef">启用译文主题</label>
-              <input type="checkbox" id="p-theme-enable" class="inline" />
-              <div class="hint" data-i18n="ui_3c61fa57">关闭则按网页原样显示译文</div>
-            </div>
-
+            <!--
+              ⚠️ 原版「AI 术语库」分区的真实内容（options/entry.js:121425 tU）：
+                · terms.addCustomTitle「添加自定义术语库」（121583 新建术语库）
+                · terms.contribute「贡献术语库」（121592）
+                · terms.heroDescription「AI 术语库可以帮助你在翻译时固定特定词汇的译法…」（121630）
+                · terms.default「默认术语库」（121648）
+                · terms.matches「术语库适用的网站地址（* 表示所有网站）」（123428）
+                · terms.term「术语」/ terms.translation「翻译」（表头 45958/45961）
+              本项目保留：术语对照表 + 启用开关 + 语言对；「新建术语库」「贡献术语库」
+              依赖原版云端服务（本项目无云端）⇒ 不摆空壳入口。
+            -->
             <div class="row">
               <label for="p-terms-enable" data-i18n="ui_6e6d4c49">启用术语库</label>
               <input type="checkbox" id="p-terms-enable" class="inline" />
@@ -605,15 +674,6 @@
               zh-CN:zh-TW 与 zh-TW:zh-CN
             </div>
 
-            <h3 data-i18n="ui_b2c46432">站点规则</h3>
-            <div class="toolbar">
-              <button type="button" id="p-rule-query" data-i18n="ui_b6f2b7ce">
-                查询当前页面命中的规则
-              </button>
-              <span class="hint" id="p-rule-info" role="status" aria-live="polite"></span>
-            </div>
-            <div id="p-rule-list" class="hint" role="status" aria-live="polite"></div>
-
             <div class="actions">
               <button type="button" class="primary" id="p-save" data-i18n="ui_59ddda3f">
                 保存翻译偏好
@@ -622,6 +682,15 @@
             </div>
           </div>
         </section>
+        <!--
+          快捷键（原版 options/entry.js:119419 JF()）
+          分组：shortcutGroup.main「功能快捷键」/ shortcutGroup.others「页面翻译」
+                / shortcutGroup.touch「触屏手势」
+                / shortcutGroup.shortcutsForTranslationServices「临时使用翻译服务快捷键」
+          本项目只实现 **网页翻译相关** 的 5 条（SPEC §3.1「快捷键：仅保留网页翻译相关（已定稿，5 条）」）：
+            翻译整页 / 翻译整页（另一入口）/ 切换仅译文 / 翻译到页尾 / 翻译主框架
+          ⇒ 触屏手势与「临时使用翻译服务」分组不实现（不摆空壳）。
+        -->
         <section class="card section" id="shortcuts" data-section="shortcuts">
           <div class="card-head">
             <span class="card-icon"
@@ -633,11 +702,304 @@
             <span class="card-note" data-i18n="ui_a05b8bcb">一键保存全部配置</span>
           </div>
           <div class="card-body">
+            <p class="scope-note" data-i18n="ui_dba8ee16">
+              快捷键由浏览器管理，在 chrome://extensions/shortcuts 中修改
+            </p>
+            <h3 data-i18n="ui_32f308ab">页面翻译</h3>
+            <div class="row">
+              <label for="k-toggle-page" data-i18n="ui_5985a1ee">翻译整页</label>
+              <div class="field"><input type="text" id="k-toggle-page" readonly /></div>
+              <div class="hint" data-i18n="ui_5291be8f">原版 browser.toggleTranslatePage</div>
+            </div>
+            <div class="row">
+              <label for="k-toggle-whole" data-i18n="ui_b86db563">翻译整页（另一入口）</label>
+              <div class="field"><input type="text" id="k-toggle-whole" readonly /></div>
+              <div class="hint" data-i18n="ui_23f0ed43">
+                原版 browser.toggleTranslateTheWholePage
+              </div>
+            </div>
+            <div class="row">
+              <label for="k-toggle-only" data-i18n="ui_64f2707b">切换仅译文</label>
+              <div class="field"><input type="text" id="k-toggle-only" readonly /></div>
+              <div class="hint" data-i18n="ui_21e1c05a">原版 browser.toggleOnlyTransation</div>
+            </div>
+            <div class="row">
+              <label for="k-to-page-end" data-i18n="ui_40acfe5f">翻译到页尾</label>
+              <div class="field"><input type="text" id="k-to-page-end" readonly /></div>
+              <div class="hint" data-i18n="ui_2ee35af7">
+                原版 browser.toggleTranslateToThePageEndImmediately
+              </div>
+            </div>
+            <div class="row">
+              <label for="k-main-page" data-i18n="ui_4e653f18">翻译主框架</label>
+              <div class="field"><input type="text" id="k-main-page" readonly /></div>
+              <div class="hint" data-i18n="ui_7edb5abf">
+                原版 browser.toggleTranslateTheMainPage
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!--
+          AI 专家（原版 options/entry.js:40489 c_()）
+          字段：field.assistant「AI 专家」下拉（40569）/ aiAssistant.auto「智能选择」/
+                aiAssistant.common「通用」/ aiAssistant.onlyTranslation「仅用于翻译」（40268）/
+                aiAssistant.renderHtmlTag「渲染译文中的 HTML 标签」（40290）/
+                aiAssistant.matchesTitle「在以下网站自动使用当前专家」（40071）/
+                aiAssistant.addCustom「添加自定义 AI 专家」（40591）
+          本项目无原版云端专家库 ⇒ 只保留可本地生效的项。
+        -->
+        <section class="card section" id="ai" data-section="ai">
+          <div class="card-head">
+            <span class="card-icon"
+              ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />
+                <path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z" /></svg
+            ></span>
+            <h2 data-i18n="ui_78ea07f0">AI 专家</h2>
+            <span class="card-note" data-i18n="ui_498199e7">选择翻译所用的 AI 策略</span>
+          </div>
+          <div class="card-body">
+            <!-- ⚠️ 原版 c_() 的专家下拉依赖账号 + 云端专家库（SPEC §3.2 排除登录会员）。
+                 本版的 AI 能力按「翻译服务」里的模型表单逐服务配置，此处**不留假开关**。 -->
+            <p class="scope-note" data-i18n="ui_2c381567">
+              AI 专家原版依赖账号与云端专家库；本版按服务级 AI 设置配置（见「翻译服务」）
+            </p>
+          </div>
+        </section>
+
+        <!--
+          划词翻译（原版 options/entry.js:42638 p_()）
+          字段：enableSelectionTranslationTitle「启用划词翻译」（42816）/
+                enableSelectionTranslationAutoReadTitle「启用单词自动朗读」（42978）/
+                selectionTranslationSameLangTitle「目标语言与原语言相同时」（43031）/
+                selectionTranslationTriggerModeTitle「划词翻译触发方式」（43282）/
+                selectionTranslationBlockUrlsTitle「划词翻译禁用网站」（43191）/
+                service「翻译服务」（43454）
+          ⚠️ 原版划词翻译**基于 AI 大模型**（selectionTranslation_description 42655）。
+        -->
+        <section
+          class="card section"
+          id="selection_translation"
+          data-section="selection_translation"
+        >
+          <div class="card-head">
+            <span class="card-icon"
+              ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <path d="M4 5h16v9H8l-4 4z" />
+                <path d="M8 9h8M8 12h5" /></svg
+            ></span>
+            <h2 data-i18n="ui_2d1828de">划词翻译</h2>
+            <span class="card-note" data-i18n="ui_483bf344">选中文字后翻译</span>
+          </div>
+          <div class="card-body">
+            <!-- 原版 p_() 把配置写进 generalRule["selectionTranslation.add"]，
+                 由 AI 大模型链路消费；本版尚未实现该链路 ⇒ 不摆「改了没用」的开关。
+                 用户 2026-11-14 定稿：「悬停/划词先出按钮」。 -->
+            <p class="scope-note" data-i18n="ui_fa19a220">
+              划词翻译本版仅提供 popup 入口按钮，翻译链路未实现
+            </p>
+          </div>
+        </section>
+
+        <!--
+          鼠标悬停（原版 options/entry.js:51223 K_()）
+          字段：mouseHoverOptions「鼠标悬停」（51237）/
+                mouseHoverHoldKey「悬停翻译触发键」（51335）/
+                desc.mouseHoverHoldKey（51337）/
+                mouseHoldKeyAuto「直接翻译该段」（50992）/
+                mouseHoldKeyPressHold「+ 长按鼠标左键」（51007）/
+                mouseHoldKeyOff「不做任何事情」（50995）/
+                mouseHoverCustomKeyTitle「自定义鼠标悬停快捷键」（51037）/
+                mouseHoverShortcutPlaceholder「请手动输入」（51043）
+        -->
+        <section class="card section" id="mouse_hover" data-section="mouse_hover">
+          <div class="card-head">
+            <span class="card-icon"
+              ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <path d="m5 3 14 8-6 2-2 6z" /></svg
+            ></span>
+            <h2 data-i18n="ui_33e9becc">鼠标悬停</h2>
+            <span class="card-note" data-i18n="ui_93fb48ec">悬停 + 快捷键翻译段落</span>
+          </div>
+          <div class="card-body">
+            <!-- 原版 K_() 写 generalRule.mouseHoverHoldKey，由内容脚本的悬停翻译链路消费；
+                 本版未实现该链路 ⇒ 不留空壳开关。 -->
+            <p class="scope-note" data-i18n="ui_344d1863">
+              鼠标悬停本版仅提供 popup 入口按钮，翻译链路未实现
+            </p>
+          </div>
+        </section>
+
+        <!--
+          进阶设置（原版 options/entry.js:47938 U_()）
+          字段：paragraphMinTextCountField「翻译段落所需的最少字符数」（48100）/
+                beforeCharacters「直接翻译页面前多少个字符，而无需等待滚动到可视区域」（48152）/
+                enableLineBreak「开启长段落自动换行」（48182）/
+                lineBreakMaxTextCount「换行后，每句话允许的最大字符数量」（48221）/
+                translationPosition「译文在先，原文随后」（48287）/
+                isTranslateTitle「开启翻译网页标题」（48384）/
+                navHeadEnableTranslate「启用侧边栏翻译」（48842）/
+                sameLangCheck「检测页面语言与目标语言是否相同」（48808）/
+                isShowContextMenu「启用右键菜单项」（48320）/
+                loadingThemeTitle「Loading 样式」（48433）/
+                translationLineBreakSettingTitle「译文换行设置」（48497）/
+                field.enableSiteAutoTranslate「站内页面自动翻译」（48877）
+        -->
+        <section class="card section" id="advanced" data-section="advanced">
+          <div class="card-head">
+            <span class="card-icon"
+              ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <path d="M4 6h16M4 12h16M4 18h16M8 4v4M16 10v4M10 16v4" /></svg
+            ></span>
+            <h2 data-i18n="ui_be9f873e">进阶设置</h2>
+            <span class="card-note" data-i18n="ui_0782760e">段落切分、换行与右键菜单</span>
+          </div>
+          <div class="card-body">
+            <div class="row">
+              <label for="ad-min-count" data-i18n="ui_87f9264e">翻译段落所需的最少字符数</label>
+              <div class="field"><input type="number" id="ad-min-count" min="0" /></div>
+              <div class="hint" data-i18n="ui_d6059e76">
+                注意，这里指的字符长度，比如: hello 是 5 个字符
+              </div>
+            </div>
+            <div class="row">
+              <label for="ad-before-chars" data-i18n="ui_8c7a73e4">直接翻译页面前多少个字符</label>
+              <div class="field"><input type="number" id="ad-before-chars" min="0" /></div>
+              <div class="hint" data-i18n="ui_abe3680b">而无需等待滚动到可视区域</div>
+            </div>
+            <div class="row">
+              <label for="ad-position" data-i18n="ui_9ded41ac">译文位置</label>
+              <div class="field">
+                <select id="ad-position">
+                  <option value="after" data-i18n="ui_a5cb641e">原文之后</option>
+                  <option value="before" data-i18n="ui_5fded92f">原文之前</option>
+                </select>
+              </div>
+              <div class="hint" data-i18n="ui_87dd8fd0">译文在先，原文随后</div>
+            </div>
+            <div class="row">
+              <label for="ad-translate-title" data-i18n="ui_96ac6039">开启翻译网页标题</label>
+              <input type="checkbox" id="ad-translate-title" class="inline" />
+            </div>
+            <div class="row">
+              <label for="ad-same-lang" data-i18n="ui_296e81bb"
+                >检测页面语言与目标语言是否相同</label
+              >
+              <input type="checkbox" id="ad-same-lang" class="inline" />
+            </div>
+            <div class="row">
+              <label for="ad-context-menu" data-i18n="ui_c8c7743f">启用右键菜单项</label>
+              <input type="checkbox" id="ad-context-menu" class="inline" />
+              <div class="hint" data-i18n="ui_b35df723">
+                开启后，将在网页、文本选中等场景中为右键添加菜单项
+              </div>
+            </div>
+            <div class="row">
+              <label for="p-loading" data-i18n="ui_1ee93134">加载动画</label>
+              <div class="field">
+                <select id="p-loading">
+                  <option value="spinner" data-i18n="ui_3efe40d6">旋转指示器</option>
+                  <option value="text" data-i18n="ui_eac9a9f3">文字提示</option>
+                  <option value="none" data-i18n="ui_5c23be05">不显示</option>
+                </select>
+              </div>
+              <div class="hint" data-i18n="ui_479d72e0">设置等待译文加载时的样式</div>
+            </div>
+            <div class="row">
+              <label for="ad-site-auto" data-i18n="ui_e092fb0a">站内页面自动翻译</label>
+              <input type="checkbox" id="ad-site-auto" class="inline" />
+              <div class="hint" data-i18n="ui_e6134fa9">
+                开启后，翻译当前页面时，跳转到其他站内页面也会自动翻译
+              </div>
+            </div>
+
             <div class="actions">
-              <button type="button" class="primary" id="save" data-i18n="ui_dd330f8b">
-                保存通用设置
+              <button type="button" class="primary" id="ad-save" data-i18n="ui_55a2b4c4">
+                保存进阶设置
               </button>
-              <span class="hint" id="save-status" role="status" aria-live="polite"></span>
+              <span class="hint" id="ad-status" role="status" aria-live="polite"></span>
+            </div>
+          </div>
+        </section>
+
+        <!--
+          导入/导出（原版 options/entry.js:46022 O_()）
+          字段：import_export_title「导入/导出配置」（46037）/
+                local_file「本地文件」（46179）/
+                includeTermsInExport「包含术语库」（46197）/
+                import「从文件导入」（46211）/ export「导出到文件」（46221）/
+                reset「重置设置」（46228）/
+                clickToExpandConfig「展开当前配置」（46296）/
+                localConfigHistory「本地历史记录」（46311）
+          ⚠️ 云端同步（syncToAccount 等）依赖原版账号体系 ⇒ SPEC §3.2 排除登录会员，不实现。
+        -->
+        <section class="card section" id="import_export" data-section="import_export">
+          <div class="card-head">
+            <span class="card-icon"
+              ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <path d="M12 3v12M8 7l4-4 4 4" />
+                <path d="M4 15v4h16v-4" /></svg
+            ></span>
+            <h2 data-i18n="ui_7826e023">导入/导出</h2>
+            <span class="card-note" data-i18n="ui_d24e6a6b">配置备份与迁移</span>
+          </div>
+          <div class="card-body">
+            <div class="row">
+              <label for="ie-export-terms" data-i18n="ui_a5f1fc06">包含术语库</label>
+              <input type="checkbox" id="ie-export-terms" class="inline" />
+            </div>
+            <div class="row">
+              <label for="ie-file" data-i18n="ui_af56d18c">导出到文件</label>
+              <div class="field"><input type="text" id="ie-file" readonly /></div>
+              <button type="button" id="ie-export" data-i18n="ui_18889679">导出</button>
+            </div>
+            <div class="row">
+              <label for="ie-import-file" data-i18n="ui_58333db9">从文件导入</label>
+              <div class="field"><input type="file" id="ie-import-file" /></div>
+            </div>
+            <div class="row">
+              <label for="ie-reset" data-i18n="ui_be576341">重置设置</label>
+              <button type="button" id="ie-reset" data-i18n="ui_3d813453">重置</button>
+              <span class="hint" id="ie-status" role="status" aria-live="polite"></span>
+            </div>
+          </div>
+        </section>
+
+        <!--
+          关于（原版 options/entry.js:47134 F_()）
+          字段：about「关于」（47391）/
+                enabledExtension「启用扩展」（47625）/
+                allowCacheTranslations「开启本地翻译缓存（减少重复段落的翻译请求）」（47643）/
+                cacheSize「缓存大小：」（47417）/ cleanCache「清除缓存」（47421）/
+                currentRuleVersion「当前规则版本」（47567）/
+                foundNewVersion「发现新版本」（47533）
+          ⚠️ 客服/微信/订阅/更新日志（feedback/changelog/subscribeEmail 等）
+             属原版商业化入口 ⇒ 不实现。
+        -->
+        <section class="card section" id="about" data-section="about">
+          <div class="card-head">
+            <span class="card-icon"
+              ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 11v5M12 8h.01" /></svg
+            ></span>
+            <h2 data-i18n="ui_bed172ef">关于</h2>
+            <span class="card-note" data-i18n="ui_49965f42">版本与运行状态</span>
+          </div>
+          <div class="card-body">
+            <!-- 原版 F_() 的 enabled / cache / cleanCache 依赖账号与本地缓存子系统；
+                 本版无该子系统 ⇒ 不摆「改了没用」的开关，只显示真实运行状态。 -->
+            <p class="scope-note" data-i18n="ui_15309ed6">
+              本版未实现本地翻译缓存；配置仅保存在本机
+            </p>
+            <div class="row">
+              <label for="ab-rule-version" data-i18n="ui_2968b5c0">当前规则版本</label>
+              <div class="field"><span id="ab-rule-version">—</span></div>
+            </div>
+            <div class="row">
+              <label for="ab-version" data-i18n="ui_1938bc68">插件版本</label>
+              <div class="field"><span id="ab-version">—</span></div>
             </div>
           </div>
         </section>

@@ -97,25 +97,47 @@ async function click(id: string): Promise<void> {
   await flush(8)
 }
 
-describe('popup：显示原文按钮', () => {
-  it('未翻译时禁用（避免误导）', () => {
-    assert.equal((byId('restore') as HTMLButtonElement).disabled, true)
+describe('popup：主按钮双态（原版无独立「显示原文」按钮）', () => {
+  // 原版 popup.js:97243-97287 `oie()`：**只有一个主按钮**，文案在
+  // 「翻译」/「显示原文」之间翻转 ⇒ 不存在独立的 restore 按钮。
+  /**
+   * 触发一次状态刷新。
+   *
+   * popup 用 `setInterval(..., 2000)` 轮询状态；测试里等 2s 不现实，
+   * 而 popup 同时在 `focus` 时立即刷新（真实场景：用户翻译完再打开 popup），
+   * 这里就派发 focus 事件。
+   */
+  async function refresh(): Promise<void> {
+    dom.window.dispatchEvent(new dom.window.Event('focus'))
+    await flush(6)
+  }
+
+  it('未翻译时主按钮文案是「翻译」', async () => {
+    statusPayload = { translated: false, mode: 'dual', translatedCount: 0, running: false }
+    await refresh()
+    const btn = byId('translate') as HTMLButtonElement
+    assert.match(btn.textContent ?? '', /^翻译/, `主按钮应是「翻译」：${btn.textContent}`)
+    assert.equal(btn.dataset.state, 'translate')
   })
 
-  it('已翻译时可用，点击走 translate:cancel', async () => {
+  it('已翻译时主按钮翻转为「显示原文」，点击走 translate:cancel', async () => {
     statusPayload = { translated: true, mode: 'dual', translatedCount: 5, running: false }
-    await click('restore')
-    // 触发一次状态刷新
-    await flush(6)
-    assert.equal((byId('restore') as HTMLButtonElement).disabled, false)
+    await refresh()
+    const btn = byId('translate') as HTMLButtonElement
+    assert.match(btn.textContent ?? '', /^显示原文/, `主按钮应是「显示原文」：${btn.textContent}`)
+    assert.equal(btn.dataset.state, 'restore')
     sentTypes.length = 0
-    await click('restore')
+    await click('translate')
     assert.ok(
       sentTypes.includes('translate:cancel'),
       `应发出 translate:cancel：${sentTypes.join(',')}`,
     )
     // 状态区显示「显示原文」
     assert.match(byId('status').textContent ?? '', /显示原文/)
+  })
+
+  it('popup 里不存在独立的「显示原文」按钮（原版口径）', () => {
+    assert.equal(byId('restore'), null, '原版只有双态主按钮，不该有独立 restore 按钮')
   })
 })
 

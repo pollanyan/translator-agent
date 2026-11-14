@@ -173,8 +173,30 @@ try {
       visibleInputs: document.querySelectorAll('input,select,textarea,button').length,
     }),
     popup: () => ({
-      head: !!document.querySelector('.popup-head'),
-      brand: !!document.querySelector('.brand-mark'),
+      // 2026-11-14 按原版 popup.js 结构重做：去掉品牌顶栏 / 登录态 / 简洁模式，
+      // 去掉「文档翻译 / 文本翻译」（SPEC §3.2 排除 PDF）与「隐私持续保护中」。
+      noBrandHead: !document.querySelector('.popup-head') && !document.querySelector('.brand-mark'),
+      langPair: !!document.querySelector('.lang-pair'),
+      serviceBlock: !!document.querySelector('.service-block'),
+      modeSwitch: !!document.getElementById('toggle-mode'),
+      mainButtonColor: (() => {
+        const btn = document.getElementById('translate')
+        return btn ? getComputedStyle(btn).backgroundColor : ''
+      })(),
+      mainButtonHeight: (() => {
+        const btn = document.getElementById('translate')
+        return btn ? btn.getBoundingClientRect().height : 0
+      })(),
+      widgetItems: document.querySelectorAll('.widget-item').length,
+      noExcludedWidgets:
+        !document.getElementById('doc-translate') && !document.getElementById('text-translate'),
+      noPrivacyEntry: !document.querySelector('.footer-privacy'),
+      footerVersion: !!document.getElementById('popup-version'),
+      drawerActions: document.querySelectorAll('.drawer-action').length,
+      // 用户 2026-11-14 决策 #2：4 个第二优先级开关必须逐项标注「开发中」
+      devBadges: document.querySelectorAll('.drawer-item .dev-badge').length,
+      devSwitches: document.querySelectorAll('.drawer-item input[type="checkbox"]').length,
+      devBadgeText: document.querySelector('.dev-badge')?.textContent?.trim() ?? '',
       cssLoaded: getComputedStyle(document.body).fontFamily.includes('system-ui'),
       bodyWidth: document.body.getBoundingClientRect().width,
       translate: !!document.getElementById('translate'),
@@ -239,15 +261,16 @@ try {
       font: getComputedStyle(document.body).fontFamily,
     }))
     const shape = await page.evaluate(checks[name])
-    await page.screenshot({ path: join(out, `${name}.png`), fullPage: name === 'options' })
+    // 两页都截全页：popup 内容比 620 视口高时，footer 也必须在截图里可见，
+    // 才能和用户给的 7 张对比图逐项核对（2026-11-14 用户验收）。
+    await page.screenshot({ path: join(out, `${name}.png`), fullPage: true })
 
     const assertions = []
     if (name === 'options') {
       assertions.push(['侧栏存在', shape.sidebar])
-      // 2026-11-14 重做：分区从 5 个减为 4 个（「AI 专家」并入模型表单），
-      // 导航同步为 4 项；另加新结构的断言（顶部搜索条 / 两态模型配置）。
-      assertions.push(['卡片 >= 4', shape.cards >= 4])
-      assertions.push(['导航项 >= 4', shape.navItems >= 4])
+      // 2026-11-14：左侧导航按原版 pit() 逐项过滤（16 项 − SPEC §3.2 排除项）= 10 项。
+      assertions.push(['卡片 >= 10', shape.cards >= 10])
+      assertions.push(['导航项 >= 10', shape.navItems >= 10])
       assertions.push(['顶部搜索条存在', shape.topSearch])
       assertions.push(['模型两态：添加按钮 + 编辑表单容器', shape.svcAdd && shape.svcEditor])
       assertions.push(['AI 设置随模型展示', shape.aiSettingsBlocks >= 2])
@@ -265,7 +288,28 @@ try {
         ])
       }
     } else {
-      assertions.push(['品牌头部存在', shape.head && shape.brand])
+      assertions.push(['无品牌顶栏（登录/简洁模式属排除项）', shape.noBrandHead])
+      assertions.push([
+        '语言对 + 服务块 + 独立 [A] 模式按钮',
+        shape.langPair && shape.serviceBlock && shape.modeSwitch,
+      ])
+      assertions.push([
+        '主按钮品牌纯色 #ea4c89 且高 48px',
+        shape.mainButtonColor === 'rgb(234, 76, 137)' && shape.mainButtonHeight === 48,
+      ])
+      assertions.push([
+        '功能按钮只保留 2 项，无文档/文本翻译入口',
+        shape.widgetItems === 2 && shape.noExcludedWidgets,
+      ])
+      assertions.push([
+        'footer 无「隐私持续保护中」、保留版本号',
+        shape.noPrivacyEntry && shape.footerVersion,
+      ])
+      assertions.push(['More 抽屉动作按钮 >= 3', shape.drawerActions >= 3])
+      assertions.push([
+        'More 抽屉 4 个开关逐项标注「开发中」',
+        shape.devSwitches === 4 && shape.devBadges === 4 && shape.devBadgeText.length > 0,
+      ])
       assertions.push(['共享 CSS 已加载', shape.cssLoaded])
       assertions.push(['弹窗宽度合理', shape.bodyWidth >= 280 && shape.bodyWidth <= 400])
       assertions.push(['关键控件未丢失', shape.translate && shape.openOptions])
