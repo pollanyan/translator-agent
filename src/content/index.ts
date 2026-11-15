@@ -187,6 +187,25 @@ interface ParagraphRender {
 let translatedContainers = new WeakSet<Element>()
 
 /**
+ * 动态重扫的「已译段落」判据 = **`state.renders` 里按「容器 + 源文本」精确匹配**。
+ *
+ * 原版靠 mark 管理器（`$n.hasMark`）逐段落记住「处理过」，重扫时跳过。
+ * 本项目试过三种判据，前两种都有实测缺陷（2026-11-15）：
+ * 1. **容器级**（`translatedContainers.has(container)`）：同一个 `<td>` 里
+ *    多个段落共享容器时会误判；且 `restoreParagraph()` 清掉 `data-imt-p`
+ *    标记后判据会被绕过 ⇒ 整页重翻（实测 10 → 98 份译文）。
+ * 2. **源文本节点对象**（`WeakSet<Text>`）：重扫时 `scanParagraphs()` 产出的
+ *    `paragraph.nodes` 与首轮**不是同一批对象**（in-place 装饰会包裹/重建
+ *    文本节点）⇒ 判据失效 ⇒ 首轮已译段落被当成新段落再翻一遍
+ *    （真实 P2 页诊断：`parseRoot fresh=2` 紧接 2 条 `duplicate-render`）。
+ * 3. ✅ **`state.renders`（容器 + 文本）**：`renderParagraph()` 写入、
+ *    `restoreParagraph()` + `state.renders.delete()` 清除 ⇒ 生命周期成对；
+ *    不依赖 DOM 节点对象引用，且同容器的不同段落靠文本区分，互不误伤。
+ *
+ * ⚠️ 判据在这里**动态构建**（不另设集合），避免与 `state.renders` 失步。
+ */
+
+/**
  * 当前的「翻译一轮」函数（动态重扫时复用）。
  *
  * `translatePage()` 内部按可见批次翻译；动态重扫拿到新段落时
@@ -412,6 +431,8 @@ function restoreParagraph(render: ParagraphRender): void {
   // 「已译段落」标记与译文 wrapper 成对增删（与原版 `data-imt-p` 语义一致）：
   // 还原后容器不再算「已译」⇒ 动态重扫才会重新处理它。
   render.paragraph.container?.removeAttribute(TRANSLATED_PARA_ATTR)
+  // `state.renders.delete()` 由调用方（`restoreContainer` / 模式切换）负责，
+  // 两处成对 ⇒ 该段回到「未翻」，可被动态重扫重新翻译。
   render.wrapper = null
   render.items = []
   render.removed = []
@@ -428,8 +449,8 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   const settings = state.settings
   if (!settings) return
 
-  // 标记「这一段已经翻过了」—— 动态重扫靠它跳过已翻过的段落
-  // （段落 id 每轮扫描都会重新编号，不能用 id 判断）。
+  // 标记「这一段已经翻过了」（动态重扫的精确判据直接读 `state.renders`，
+  // 见上方 `translatedContainers` 说明；这里仍保留容器级标记供首轮使用）。
   if (paragraph.container) translatedContainers.add(paragraph.container)
 
   // 原版 W:23193 `t_commonAncestorContainer.setAttribute("data-imt-p", "1")`：
@@ -610,6 +631,17 @@ function insertTranslation(
   position: 'before' | 'after',
 ): Node | null {
   if (nodes.length === 0) return null
+  // ⚠️ **幂等插入**（2026-11-15 真实 P2 页实测回归的兜底修复）：
+  // `vge()` 的 `c2()` 会清掉 `state.renders` 记录，若某条路径没同步删掉
+  // DOM 里的旧译文 wrapper，`parseRoot()` 的「已译段落」判据就会把该段
+  // 当成新段落再翻一遍 ⇒ 同一容器里留下两份**完全相同**的译文
+  // （实测维基表格 TH/TD：28 个落点各 2 份，落点差异 2.6% 超阈值）。
+  // 这里按「容器内是否已有译文文本完全一致的 wrapper」兜底：
+  // 同一段落不叠加；同一容器里译文不同的其他段落不受影响。
+  const incomingText = nodes.map((node) => node.textContent ?? '').join('')
+  for (const existing of container.querySelectorAll(`.${TARGET_WRAPPER}`)) {
+    if ((existing.textContent ?? '') === incomingText) return existing
+  }
   const first = nodes[0]
   const fragment = document.createDocumentFragment()
   fragment.append(...nodes)
@@ -957,24 +989,35 @@ function setupDynamicRescan(
       onParsed: (paragraph) => gate.onParsed(paragraph),
       shouldContinue: gate.shouldContinue,
     })
-    console.log(`[content] 动态重扫 root=${root.tagName}#${root.id} 段=${paragraphs.length}`)
     if (paragraphs.length === 0) return
     // 原版 x() → Y9(e, E, {...}, "dynamic") 直接翻译该 root 内的段落，
     // **不走可见性观察器**（可见性观察是本项目首轮的「视口 + 2 屏」策略）。
     //
     // ⚠️ **必须排除「已经翻过」的段落**（2026-11-15 实测踩坑）：
     // 原版靠 **mark 管理器**（`$n.hasMark`，W:25623）记住「这个元素已处理过」，
-    // 重扫时跳过 ⇒ 同一段落只翻一次。
-    // 本项目没有 mark 管理器，等价物是 `translatedContainers`（旧简化重扫用的同一个集合）。
-    // 少了这一步 ⇒ dirty root 若是 body 级，整页已译段落被**再翻一遍**，
-    // 且旧译文没被清掉 ⇒ 同一段落留下 3–10 份译文（实测 10 → 98 份，严重多译）。
-    const fresh = paragraphs.filter(
-      (paragraph) =>
-        !paragraph.container ||
-        !translatedContainers.has(paragraph.container) ||
-        // 已译段落被**外部改动**时（`c2()` 已清掉译文与标记）仍要重翻。
-        !paragraph.container.hasAttribute(TRANSLATED_PARA_ATTR),
-    )
+    // 重扫时跳过 ⇒ 同一段落只翻一次。少了这一步 ⇒ dirty root 若是 body 级，
+    // 整页已译段落被再翻一遍（实测 10 → 98 份译文，严重多译）。
+    //
+    // 本项目等价判据 = **`state.renders` 里按「容器 + 源文本」精确匹配**
+    // （见 `translatedContainers` 上方说明：容器级会误判同 `<td>` 多段，
+    //  源文本节点对象判据会因重扫时节点重建而失效 —— 真实 P2 页诊断确认）。
+    // `restoreParagraph()` + `state.renders.delete()` 后该段自动回到「未翻」
+    // ⇒ 外部改动时能被重翻，生命周期成对。
+    const translatedByContainer = new Map<Element, Set<string>>()
+    for (const render of state.renders.values()) {
+      const container = render.paragraph.container
+      if (!container) continue
+      let texts = translatedByContainer.get(container)
+      if (!texts) {
+        texts = new Set()
+        translatedByContainer.set(container, texts)
+      }
+      texts.add(render.paragraph.text)
+    }
+    const fresh = paragraphs.filter((paragraph) => {
+      if (!paragraph.container) return true
+      return !translatedByContainer.get(paragraph.container)?.has(paragraph.text)
+    })
     if (fresh.length === 0) return
     await round(fresh)
   }
@@ -996,7 +1039,6 @@ function setupDynamicRescan(
     // 原版 `c2()` 的「删译文 + 清段落记录」在本项目必须成对做：
     // 只删 DOM 译文会让 `state.renders` 与 DOM 失步 ⇒ 该段落永久丢译文。
     restoreContainer: (container) => {
-      console.log(`[content] restoreContainer #${container.id} renders=${state.renders.size}`)
       for (const [id, render] of [...state.renders]) {
         const target = render.paragraph.container
         if (!target) continue

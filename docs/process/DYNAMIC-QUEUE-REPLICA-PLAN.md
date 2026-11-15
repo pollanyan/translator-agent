@@ -135,7 +135,7 @@
 | — | ⚠️ 阶段 1 模块**尚未接入运行时**，不得记为「缺口已修」；接线在阶段 3 | ✅ 阶段 3 已接入 |
 | 2 | 给 `scanParagraphs()` 增加 `shouldParseParagraph` 回调（按 `commonAncestorContainer` 判定），形成 `Y9` 等价执行体 | ✅ 已完成：`common-ancestor.ts`（`GC()` 逐字复刻）+ `scanner.ts` 只读字段 + 门禁回调，单测 24/24 |
 | 3 | `setupDynamicRescan()` 的 observer 回调换成队列 `g()` 的 record→root，接线 `paragraphStableWindow` | ✅ 已完成：`dynamic-rescan.ts` 装配 + `index.ts` 接线；真浏览器 E2E 3/3（动态补翻 / 不多译 / 自译文忽略） |
-| 4 | 全量验证 + 32/32 快照比对 + 新增动态页差分场景 | 🔄 进行中：门禁 1363/1363、快照 16 组全可比、E2E 26/26 已过；32/32 矩阵待重采 |
+| 4 | 全量验证 + 32/32 快照比对 + 新增动态页差分场景 | 🔄 进行中：动态页差分 E2E **6/6**（`dynamic-rescan` 3 + `dynamic-diff` 3）、门禁 1363/1363、E2E 29/29；**P2 真实回归已修复并重采回到基线**（见 §12）；16 组全量重采进行中 |
 
 ✅ **阶段 3 完成后 `paragraphStableWindow` 已真正接线**：`dynamic-rescan.ts`
 的 `x()` 等价体按 `decideParagraphParsing(statsOf(container), …)` 判定，
@@ -281,14 +281,14 @@
 |---|---|---|---|
 | 1 | 首轮 10 段译文被清成 **0 段** | `c2()` 只删 DOM 译文，不清 `state.renders` ⇒ DOM 与渲染记录失步 | `cleanRoot(root, restore)` 成对清理：`restoreParagraph()` + 兜底删残留 wrapper |
 | 2 | 每段留下 **3–10 份**译文 | `splitRoot()` 的父级判定多加了「译文 wrapper」一条 ⇒ 已译段落进不了 `reusedRoots` ⇒ `c2()` 永不清理 | 严格照抄 W:25628 / W:25651：父级判定**只看**「已译段落标记」 |
-| 3 | 整页被反复重翻（10 → 98 份） | 本项目**没有**原版的 mark 管理器（`$n.hasMark`）⇒ 重扫时无法识别「已处理过」 | `parseRoot()` 用 `translatedContainers` 过滤已译段落（同一集合，旧简化实现也在用） |
+| 3 | 整页被反复重翻（10 → 98 份） | 本项目**没有**原版的 mark 管理器（`$n.hasMark`）⇒ 重扫时无法识别「已处理过」 | `parseRoot()` 过滤已译段落。⚠️ **判据经 §12 的真实 P2 回归两次修正**：容器级 → 源文本节点对象级 → **`state.renders` 按「容器 + 源文本」精确匹配** + `insertTranslation()` 幂等插入兜底 |
 | 4 | 动态插入的段落**不被补翻** | 译文插入触发的 mutation 落进队列 ⇒ `c2()` 清掉刚插的译文 | 原版靠**临时** `immersive` 标记（`AN()` 的 `setTimeout(…,0)` 清除）让 `XQe()` 忽略 ⇒ 本项目加 `OWN_MUTATION_ATTR` 等价物 |
 | 5 | 动态段落译文**停在 body 级 root** | `findDirtyRoot()` 照抄了原版 `m()` 的 `k !== document.body` 条件，但原版返回 body 是**兜底**；本项目早前误改成「跳过 body 后继续上溯到 html」 | 回到原版口径（body 作兜底返回），并靠坑 3 的过滤收口 |
 
 ### 10.3 验证
 
 - `npm run check` **1363/1363**、`npm run verify:snapshot` **16 组全可比 / 0 不可比**、
-  `npm run test:e2e` **26/26**（含新增 3 个动态重扫场景）、
+  `npm run test:e2e` **29/29**（阶段 4 后：23 个既有 + 3 个动态重扫 + 3 个动态差分）、
   `npm run test:ui` options 16/16 + popup 12/12、`npm run build` 全绿。
 - 真机行为（装载 `dist/` + fixture 页）：首轮 10 段译文 ⇒ 动态插入 1 段后
   **11 段**（每段恰好 1 份，无重复），新段落译文存在。
@@ -310,3 +310,63 @@
   —— 首轮是分批发送的（250ms/6 段、1500ms 上限），提前插入会与首轮并发；
 - 改配置走 SW 里的 `chrome.storage.local`（键 `immersiveTranslateConfig`），
   在**触发翻译之前**改，否则 content 读的是旧配置。
+
+## 12. 阶段 4 快照重采：真实 P2 回归的取证与修复（2026-11-15）
+
+### 12.1 回归是怎么被发现的
+
+只跑本地 fixture + `verify:snapshot` 是**发现不了**这个回归的：前者是简单
+`article.html`（无表格），后者只校验历史结果的可比性、不重采。必须
+`FORCE=1` 重采我方侧才会暴露：
+
+| 时点 | P2-C1 我方段落 | 落点差异 | 判定 |
+|---|---|---|---|
+| 阶段 3 前基线 | 197 | 0.5% | ✅ |
+| 阶段 3 后（初次重采） | 221 | 3.1% | ❌ |
+| 第一次修复（源文本节点判据） | 224 | 2.6% | ❌ |
+| 第二次修复（`state.renders`） | 214 | 2.6% | ❌ |
+| **最终修复（+ 幂等插入）** | **196** | **0.5%** | ✅ 回到基线 |
+
+差异全部来自**同一段落被插了两份完全相同的译文**：28 个重复落点的
+`sourceText` / `translationText` / `wrapperPath` 逐字相同，且唯一落点数
+196 ≈ 原版 197 ⇒ **翻译覆盖度没变，纯粹是译文叠加**。
+
+### 12.2 三种「已译段落」判据的取舍（两次失败都有实测证据）
+
+原版靠 mark 管理器（`$n.hasMark`，W:25623）逐段落记住「处理过」。本项目
+没有该结构，必须选等价判据；前两种都被真实页面证伪：
+
+1. **容器级**（`translatedContainers.has(container)`）：`restoreParagraph()`
+   会清掉 `data-imt-p` 标记 ⇒ 判据被绕过 ⇒ 整页重翻（10 → 98 份译文）。
+   且同一个 `<td>` 里多段共享容器时无法区分。
+2. **源文本节点对象**（`WeakSet<Text>`）：真机诊断日志
+   （真实 P2 页，`[DBG] parseRoot root=TR# scanned=2 fresh=2` 紧接
+   2 条 `duplicate-render`）证明 **重扫时 `scanParagraphs()` 产出的
+   `paragraph.nodes` 与首轮不是同一批对象**（in-place 装饰会包裹/重建
+   文本节点）⇒ 首轮已译段落被当成新段落再翻一遍。
+3. ✅ **`state.renders` 按「容器 + 源文本」精确匹配**：`renderParagraph()`
+   写入、`restoreParagraph()` + `state.renders.delete()` 清除 ⇒ 生命周期成对；
+   不依赖 DOM 节点对象引用，同容器的不同段落靠文本区分。
+   **再加 `insertTranslation()` 幂等插入兜底**：插入前若容器内已有译文文本
+   完全一致的 wrapper 就直接复用，覆盖「`c2()` 清了 render 记录但没删干净
+   旧 wrapper」这类绕过过滤的路径。真实 P2 页 DOM 实测 `dupParents 2 → 0`。
+
+### 12.3 重采作业的两个陷阱（已踩过）
+
+- **`--report` 只比对不采集**：`run.ts` 主流程在 `args.report` 时直接读旧结果
+  重写报告并 return。正确做法是**先不带 `--report` 逐页采集**，采完再单独跑
+  `--report` 生成报告；误用会悄悄覆盖报告却不产生任何采集日志。
+- **采集期间不能 build**：`--snapshot` 要求逐页跑（4 页 × 4 组合 ≈ 65 分钟）。
+  中途改代码并重新 `npm run build` ⇒ 前半段用旧 `dist/`、后半段用新 `dist/`
+  ⇒ 结果混杂不可用。本轮发现后已停掉混杂任务，固定 12:09 的产物重新全量重采。
+
+### 12.4 当前验证状态
+
+- 修复后 P2-C1 重采：`漏译 0.5% · 多译 0.0% · 落点 0.5% · 回声 6.1%
+  · 措辞 1.0%`、段落 196/197、**重复落点 0** —— 与基线逐项一致。
+- `npm run check` **1363/1363**、`format:check`、`test:e2e` **29/29**、
+  `test:ui` options 16/16 + popup 12/12、`build` 全绿；
+  动态页差分 + 动态重扫 E2E **6/6**。
+- **16 组全量重采进行中**（最终固定产物）。完成后须跑 `--report` 生成报告，
+  确认 `verify:snapshot` 16 组全可比 / 0 不可比，并逐行核对 32/32；
+  任何一组回归都要回滚到 `3298632` 并登记，**不刷阈值、不改归一化/比较器**。
