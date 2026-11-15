@@ -266,12 +266,17 @@
 |---|---|---|
 | `enableObserver` | `true` | ✅ 已接线：`false` 时不挂动态重扫观察器（`tw()` @2361102 / `AO()` @2366559） |
 | `checkSelfUpdate` | `true` | ◐ 语义由现有 `isOwnNode` / `every(isUnchanged)` 近似覆盖（原版 `eYe()` @2380510 = added+removed 全为自有节点则忽略） |
-| `paragraphStableWindow` | `true` | ◐ **判定内核已复刻、队列接线未做**（第二十五轮）：`src/content/paragraph-stability.ts` + 17 条单测逐字对齐 `vO()` @2354058 / `rge()` @2354788 / `hQe()` @2354965 / `yQe()` @2355072。常量取自**原始** `content_main.js` 顶层：`Dde=3, pWe=3, Bde=1000, Lde=3`，`w()` 重试 `1100ms`。接线前提是先把动态重扫改成原版 `vge()` 的 dirty-root 批处理队列（`r/i/o/Vp` + 50ms tick `A()/w()` + `Z9()` 清理）；在简化重扫上直接套用会误伤稳定段落 |
+| `paragraphStableWindow` | `true` | ✅ **阶段 3 已接线生效**（2026-11-15 状态更正；下方保留第二十五轮当时的取证）：`src/content/paragraph-stability.ts` + 17 条单测逐字对齐 `vO()` @2354058 / `rge()` @2354788 / `hQe()` @2354965 / `yQe()` @2355072。常量取自**原始** `content_main.js` 顶层：`Dde=3, pWe=3, Bde=1000, Lde=3`，`w()` 重试 `1100ms`。接线前提是先把动态重扫改成原版 `vge()` 的 dirty-root 批处理队列（`r/i/o/Vp` + 50ms tick `A()/w()` + `Z9()` 清理）；在简化重扫上直接套用会误伤稳定段落 |
 | `buildTimeout` / `consumeTimeout` | `100` | ✅ **不是缺口**（第二十五轮更正）：原版 v1.34.4 的 8 个打包 JS（含 4.27MB `content_main.js`）里这两个字面量**零出现**，只存在于 `default_config*.json` ⇒ 死配置，代码根本不读。schema 保留默认值仅为配置保真 |
 
-⇒ 唯一仍缺的是 `paragraphStableWindow` 的**队列接线**（动态内容时序），
-不改变静态页面最终译文集合，现有快照矩阵（P1/P4）无法覆盖；
-**不以「已修」结案**。另：`enableUrlChange` 在 `Tge()` @2373352 被读取，
+⇒ **状态更正（2026-11-15）**：上文「唯一仍缺的是 `paragraphStableWindow`
+的**队列接线**」是第二十五轮当时的结论；**阶段 3 已把它接到真实 DOM**
+（`src/content/dynamic-rescan.ts:323-331` 的稳定窗口判定 +
+`tests/e2e/dynamic-diff.test.ts` ④ 真浏览器场景），该缺口**已关闭**，
+完整清单见 `DYNAMIC-QUEUE-REPLICA-PLAN.md` §10 / §12。
+它不改变静态页面最终译文集合，现有快照矩阵（P1/P4）无法覆盖，
+所以当时「不以已修结案」的谨慎口径已被真浏览器 E2E 取代。
+另：`enableUrlChange` 在 `Tge()` @2373352 被读取，
 但出厂 `mutationConfig` 不含该字段 ⇒ falsy ⇒ `ZQe()` 的 `urlChangeDelay`
 重翻路径在出厂配置下不触发，无需实现。
 
@@ -303,9 +308,14 @@
 门禁 `npm run check` **528/528**、`verify:config` 已声明 124 项 /
 逐项豁免 42 项 / 未登记 0、`build` ✅、semgrep 0 findings。
 
-⚠️ 仍未实现且**继续如实登记**：`paragraphStableWindow`（`rge()`
+⚠️ 第二十五轮**当时**仍未实现且如实登记：`paragraphStableWindow`（`rge()`
 @2354788 稳定窗口）、`buildTimeout` / `consumeTimeout`（动态批处理节流）、
 `sameLangCheck` toast、D-019 第二步 `uqe()` 正文识别。
+**2026-11-15 状态更正（勿沿用本段当现状）**：`paragraphStableWindow`
+已由阶段 3 接线，`sameLangCheck` toast 已落地，`buildTimeout` /
+`consumeTimeout` 已定案为出厂死配置（见本文件第二十五轮表格），
+D-019 第二步属 SPEC §3.2 **铁律不实现**。当前欠账一律以
+`HANDOFF.md` 顶部状态指针与 `ALIGNMENT-ORIGINAL.md` 的 F/D 定案为准。
 
 ### 第三十轮：变量还原的两侧空格（`Lce()` / `WGe()`）已补齐
 

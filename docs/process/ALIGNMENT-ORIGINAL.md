@@ -1078,6 +1078,14 @@ popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4*
 - **未定位**：原版给「`<td>` 里只有一个链接的单元格」选块级、
   给「`<th>` 里的短标题」选行内，具体判据是什么。
   **未定位，暂不改实现**（按「无证据不实现」的铁律）。
+- **2026-11-15 部分定位（F-040，仍不改实现）**：原版形态判据在
+  `entry.js:18087-18099`，三条件之外**只有** `e.display?.includes("flex")`
+  强制行内；`e.display = wee(GC(flatNodes))`（`17574` + `mK_2.js:11307`），
+  本项目却用 `displayOf(commonAncestor(Text[]))` ⇒ **与 F-039 同一个根因**。
+  阈值两侧同为 4/24 ⇒ **排除阈值抄错**。但 `display` 只能把 `inline`
+  推成 true，解释不了「原版 block / 我方 inline」的样本 ⇒ 剩余方向
+  锁定在 `e.text` 口径（与 D-023 同一片待取证区域）。
+  **仍是部分定位，不销账**，详见 `ALIGNMENT` F-040。
 
 ### D-023 含「保留原文」行内元素的段落，两侧**发给引擎的分段**不同（**未对齐**，机制未定位）
 
@@ -2493,7 +2501,7 @@ popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4*
 | E-002 服务端规则集接入 | **不接入** | 本机 `recovery-v1.34.4-unpack/original-server-config-2026-11-04.json` 有 **805** 条（内置 801，4 个新 id、285 条内容差异），但 **E-002 记录的前提「原版运行时到底用哪份规则」仍未证实**（原版规则不落盘）。F-030 已定案不重采矩阵 ⇒ 接入后**无法验证是否真的收敛多译**；且会破坏 `verify:config` 的 801 条保真度校验。改造期允许优化，但「接一份来源未经证实、又无法验证效果的数据」不是优化。 |
 | F-029 两侧真实请求体 + **外网**引擎响应抓包 | **离线抓包已做，外网抓包未做** | 第十八/十九轮已把 `tools/capture-original-network.mjs` 改造成支持 macOS 原版路径、`--offline` 结构化探针、`NO_SANDBOX`，并新增 `tools/compare-request-bodies.mjs`。同一探针页、同一 Bing 下**双侧请求体 33/33 逐字符一致**（含 see-also / breadcrumbs / nav / 裸 URL 变体）。**真实 P4 + 外网引擎响应**仍未抓（F-035 只证明空格来自引擎返回，未取得原始响应）。 |
 | 对比矩阵达标率（Chrome/Edge 各 5/16） | **未改判** | 第十八/十九轮**只重采了 P4-C1**（多次采样 + 额外等待取证），没有全量重采 32 组；没有降阈值、改归一化或删报告行 ⇒ 报告仍如实是各 5/16。F-034 已证明当前数据不可比，**达标率本身不能作为质量结论**，需先做采集端页面稳定化。 |
-| D-021 / D-025 / D-023 / D-018 | **仍为未对齐，未改实现** | 均为「机制未定位」且需抓包/外网证据；改造期不豁免「无证据不实现」。D-021 本轮已补一次全量关键字检索（见上）。U-007 已由第十八轮 M-008 修复，移出本表。 |
+| D-021 / D-025 / D-023 / D-018 | **仍为未对齐，未改实现**；D-025 **已部分定位**（F-040） | 均为需抓包 / 外网证据的未定位机制；改造期不豁免「无证据不实现」。D-021 本轮已补一次全量关键字检索（见上）。**2026-11-15 更正**：D-025 的形态判据 display 输入已定位为 `wee(GC(flatNodes))`，与 F-039 同源，且排除阈值差异；但「原版 block / 我方 inline」仍无法解释，方向锁定 `e.text` 口径 ⇒ **仍是部分定位，不销账**。U-007 已由第十八轮 M-008 修复，移出本表。 |
 | 分批组成（M-010） | **✅ 两层视口机制已实现（第二十七轮）** | `yge()` px 口径 + `W9()` 延迟显示均已落地（`viewport-margin.ts` / `deferred-render.ts`）；但实测 P3 4.5% / P4 15.9% 多译未改善 ⇒ 多译真因不在视口，见 `CHANGELOG.md` 第二十七轮 §5 |
 
 > **红线**：改造期虽不受 §3.3 复刻期约束，但仍不改 `docs/delivery/DESIGN.md` §8.3
@@ -2732,6 +2740,57 @@ Chrome 侧重采需先在 `chrome://extensions` 人工装载 `dist/` 并以
 整页口径，两侧口径必须一致才可比；后续 F-030 / F-028 更正进一步定案
 「D-019 多译是采集环境干扰，不是复刻实现差距」。
 ⇒ **不要当成「默认值抄错」去改**，从遗留欠账清单剔除。
+
+### F-040 D-025 形态判据的**部分定位**：display 输入容器与 F-039 同源（2026-11-15）
+
+**性质**：原版源码走读 + 出厂配置对账；**未改任何产品行为**。
+D-025 从「机制完全未定位」推进到「**部分定位**」，**不宣称已解决**。
+
+#### 原版逐项取证
+
+| # | 原版事实 | 出处 |
+|---|---|---|
+| 1 | 形态判据：`inline = false`；`length = e.text.split(" ").length`、`length_1 = e.text.split("\n").length`；`length <= rule.blockMinWordCount && e.text.length <= rule.blockMinTextCount && length_1 < 2` ⇒ `inline = true` | `entry.js:18087-18096` |
+| 2 | 唯一额外强制项：`if (e.display?.includes("flex")) inline = true`；**没有任何把 inline 改回 false 的分支** | `entry.js:18097-18099` |
+| 3 | 同一函数构造渲染对象时 `rootFrame: e.commonAncestorContainer` | `entry.js:18108-18115` |
+| 4 | `e.display` 来自 `VGe()` 的 `display: wee(commonAncestorContainer_1)`，而 `commonAncestorContainer_1 = GC(flatNodes, …)` | `entry.js:17574`、`17540-17544` |
+| 5 | `wee(e)` = `e instanceof HTMLElement ? getComputedStyle(e).display : ""` | `mK_2.js:11307-11311` |
+
+⇒ **确凿结论 1**：原版形态判据的 display 输入是 **`GC(flatNodes)` 结果容器**
+的计算样式；本项目 `scanner.ts:1098` 用 `displayOf(paragraph.container)`，
+而 `container = commonAncestor(Text[])` ⇒ **与 F-039 同一个根因**
+（落点 / 公共祖先口径不同）。落点接线会**同时**改变形态判据的 display 输入。
+
+⇒ **确凿结论 2（排除一个候选）**：两侧阈值出厂值一致 ——
+`blockMinWordCount = 4` / `blockMinTextCount = 24`
+（`recovery-v1.34.4-functions/original-default-config.content.json`；
+本项目 `src/shared/schema/user-settings.ts:29-31` 同为 4/24）
+⇒ D-025 的形态反转**不是阈值抄错**。
+
+#### 仍未解释（如实登记，不得据此宣布 D-025 解决）
+
+- `e.display` **只能**把 `inline` 从 false 推成 true，不能反向。
+  D-025 样本里「原版 **block** / 我方 **inline**」（`Nupedia`、
+  `Etymology[edit]`、`3.1.1. Numbers¶`）**无法**由 display 口径解释。
+- 剩余最可能的方向是 `e.text` 的口径（三条件里的 `length_1 < 2`
+  与字符数）：原版 `e.text` 由 `VGe()` 之后的链路从 `flatNodes` 拼出，
+  含不含纯空白 / 换行文本节点直接改变 `length_1` 与 `e.text.length`；
+  本项目 `paragraph.text` 只累计 `last.text += text`（`scanner.ts:880`），
+  两者**不是同一集合**。这与 D-023「分段口径未定位」是同一片待取证区域。
+- ⇒ 本条**只登记已证实的 5 条事实 + 2 条结论**，不替 D-025 下机制结论；
+  按「无证据不实现」铁律，**不改实现**。若要继续，须走读
+  `VGe()` → 形态判据之间 `e.text` 的构造链（`Ace()` / `t1()` 一带），
+  并用抓包请求体逐段对照。
+
+#### 对落点接线方案的影响（取舍更新，非决定）
+
+`PLACEMENT-GC-REPLICA-PLAN.md` §3 的收益与风险各加一条：
+
+- 收益：接线后 `display` 输入与 `rootFrame` 同时回到原版口径；
+- 风险：**形态也会跟着变**（D-025 目前 P2 31 组 / P4 33 组形态不同），
+  因此全量重采 16 组时除五维外**必须逐组核对形态分布**，
+  不能只看 P2 那 1 条落点差异是否消失。
+- 本条**不构成开工授权**；方案 §5 的待确认问题仍然有效。
 
 ---
 
