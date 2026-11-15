@@ -171,3 +171,11 @@ function S(w, A, E) {
 3. 第二优先级方案（`SECOND-PRIORITY-REPLICA-PLAN.md`）仍待核对：
    划词/悬停 A 的口径 (a)/(b)/(c)、B4/B5/B6 是否本阶段实现、
    4 个开关是否统一改回原版键名。两项方案的先后次序请一并定夺。
+4. **形态输入是否同步接线（F-040 补录）**：原版 `I9()` 形态判据的两个
+   输入 `e.display` 与 `e.text` 都来自 `GC(flatNodes)` / 富 HTML 链路
+   （`entry.js:18087-18099`、`17574`、`s2()` 的 `t.text = g`），本项目
+   分别用 `commonAncestor(Text[])` 的 display 与纯文本 `paragraph.text`。
+   ⇒ **只改 `container` 不会让 D-025 形态差异自动收敛**。请定夺：
+   本阶段是否把 `text` 输入也一起接回原版口径（改动面更大、须按
+   F-040 的验证项逐样本复算三条件），还是维持现状、继续把 D-025
+   登记为「部分定位」？
