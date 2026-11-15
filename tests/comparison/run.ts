@@ -493,6 +493,46 @@ async function compareCombo(
 }
 
 /**
+ * 快照口径的**同源性自动取证**（F-038 / F-039，2026-11-15）。
+ *
+ * 只读本浏览器结果目录里的主结果文件，统计 `capturedAt` 的日期分布，
+ * 写进报告供人工复核「达标分母」。⚠️ 纯说明文字，不参与任何
+ * 判定 / 归一化 / 比较器 / 阈值，也不改表格里的任何一个数字。
+ */
+async function capturedAtSummary(browser: string): Promise<string[]> {
+  if (!snapshotMode) return []
+  const dir = join(resultsDir, browser)
+  const counts = new Map<string, number>()
+  let total = 0
+  try {
+    for (const name of await readdir(dir)) {
+      // 主结果文件：<page>-<combo>.<side>.json；排除探针、归档与 runs 子目录
+      if (!/^P\d-C\d\.(original|ours)\.json$/.test(name)) continue
+      const raw = JSON.parse(await readFile(join(dir, name), 'utf8')) as {
+        capturedAt?: string
+      }
+      const day = raw.capturedAt?.slice(0, 10) ?? 'unknown'
+      counts.set(day, (counts.get(day) ?? 0) + 1)
+      total += 1
+    }
+  } catch {
+    return []
+  }
+  if (!total) return []
+  const days = [...counts.entries()].sort(([a], [b]) => a.localeCompare(b))
+  const lines = [
+    '> **本节主结果文件 `capturedAt` 分布**（自动取证，不参与判定）：',
+    `> ${days.map(([day, n]) => `\`${day} ×${n}\``).join('、')}（共 ${total} 个文件）。`,
+  ]
+  lines.push(
+    days.length > 1
+      ? '> ⚠️ 跨天 ⇒ 两侧加载的不是同一份快照 DOM，**本节数字不可计入达标分母**（F-038 / F-039）。'
+      : '> 单日 ⇒ 满足 F-038 的必要条件；仍需人工核对两侧与快照 HTML 生成时间的先后。',
+  )
+  return lines
+}
+
+/**
  * 生成报告。
  *
  * ⚠️ **重写整个文件**，不追加 —— 旧实现每跑一组就追加一节，
@@ -508,6 +548,11 @@ async function writeReport(rows: ReportRow[], browser: string): Promise<void> {
   const section: string[] = []
   section.push(`## ${stamp} · ${browser}`)
   section.push('')
+  const provenance = await capturedAtSummary(browser)
+  if (provenance.length) {
+    section.push(...provenance)
+    section.push('')
+  }
   section.push(
     '| 页面 | 组合 | 漏译 | 多译 | 覆盖度缺陷 | 落点 | 回声 | 措辞 | 原/我段落 | 采样 | 判定 | 页面差异 |',
   )
@@ -549,6 +594,15 @@ async function writeReport(rows: ReportRow[], browser: string): Promise<void> {
     section.push(
       '> `npm run verify:snapshot` 复核。判据与五维指标无关，不碰归一化 / 比较器 / 阈值。',
     )
+    section.push('')
+    section.push(
+      '> ⚠️ **达标分母以「两侧 `capturedAt` 同源」为前提**（F-038 / F-039，2026-11-15）：',
+    )
+    section.push('> 快照口径要求两侧加载**同一份** `tests/comparison/snapshots/<page>.html`。')
+    section.push('> 某个浏览器节若两侧采集时间跨天、或早于快照文件生成，则该节数字是')
+    section.push('> 不同 DOM 之间的比较，**不可计入达标分母**。判定前先用结果文件的')
+    section.push('> `capturedAt` 复核同源性；本提示只作口径说明，不改任何判定 / 归一化 / 阈值。')
+    section.push('> 逐条取证见 `docs/process/ALIGNMENT-ORIGINAL.md` F-038 / F-039。')
   }
   section.push('')
 
@@ -598,7 +652,9 @@ async function writeReport(rows: ReportRow[], browser: string): Promise<void> {
   lines.push('> （阈值仍取 DESIGN §8.5，归一化仍取 §8.3，不降门槛）；「原/我段落」列标注')
   lines.push('> 原版译文覆盖度中位数，辅助判读多译/漏译是否被波动放大；「采样」列是有效次数。')
   lines.push('')
-  lines.push(...others.flatMap((chunk) => chunk.split('\n')))
+  // 保留节被 `trimEnd()` 去掉了尾部空行 ⇒ 拼接时补回一行，避免下一节
+  // 的 `## ` 标题紧贴上一节最后一条提示（F-039 收口，纯排版）。
+  lines.push(...others.flatMap((chunk) => [...chunk.split('\n'), '']))
   lines.push(...section)
   await mkdir(dirname(reportPath), { recursive: true })
   await writeFile(reportPath, lines.join('\n'), 'utf8')

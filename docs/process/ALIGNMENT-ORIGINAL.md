@@ -2501,6 +2501,240 @@ popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4*
 
 ---
 
+### F-038 快照矩阵两侧 DOM 不同源：原版侧数据采集于快照引入之前（2026-11-15 定案）
+
+**性质**：取证结论 + 采集口径修正。**未改** `judge()`、阈值、归一化或任何
+比较器逻辑；**未改**产品实现代码。
+
+#### 现象
+
+2026-11-15 重采我方侧（edge，16 组）后生成报告，发现：
+
+| 组 | 落点差异 | 说明 |
+|---|---|---|
+| P4-C2 | 0.6%（1/176） | 旧报告为 0.0% |
+| P4-C1 | 0.0% | 多译 0.3%（2/647） |
+| P2-C1 / C2 | 0.5% / 0.6% | 旧报告为 0.0% |
+
+#### 根因（硬证据）
+
+**两侧加载的 DOM 不是同一份**：
+
+- 我方侧结果文件时间：`tests/comparison/results/snapshot/edge/P4-C2.ours.json`
+  ⇒ `capturedAt: 2026-11-15T06:59:58Z`（**用固定快照** `tests/comparison/snapshots/P4.html`）；
+- 原版侧结果文件 ⇒ `capturedAt: 2026-11-08T20:50:14Z` / `2026-11-09…`
+  （**快照引入之前**，采的是活的线上页面）。
+
+⇒ 旧报告里所有「落点差异 / 多译 / 页面不对称」数字，**比较的是两份不同的 DOM**。
+
+**决定性复现**：用当前快照重采原版侧（P4 四组，edge）后，原版侧
+`capturedAt` 变为 `2026-11-15T07:09:37Z`，与两侧**同源**。此时：
+
+```
+原版 anchor 533 · 我方 anchor 862 · 交集 533
+交集里 sourceText 不同的：0        ← 落点 100% 一致
+原版有我方无的 anchor：0
+```
+
+同源后 P4-C2 的落点差异 **0.6% → 0.0%**。
+
+#### 连带发现：折叠导航框（`hidden="until-found"`）的 172 段「空译文」
+
+重采后 P4-C2 出现 **172 段 `translationText` 为空**的译文段（我方 864 段里）。
+
+取证结论（浏览器实测 + 原版源码走读）：
+
+1. 维基 P4 有 **12 个** `<tr hidden="until-found">` 折叠导航框（`.mw-collapsible`）。
+   其祖先链上 `content-visibility: hidden` ⇒ 浏览器把该子树的 **`innerText`
+   裁成空字符串**（`textContent` 仍是原文）。
+2. 实测（Edge 无头）：折叠区内的 `<th>` / `<a>` 的 `innerText` = `""`，
+   `textContent` = `"By field"`；把 `contentVisibility` 改成 `visible`
+   后 `innerText` 立刻恢复 ⇒ **因果确定**。
+3. 译文 wrapper 插进折叠区后，`wrapper.innerText` 同样被裁成 `""`
+   （`textContent` = `"按场划分"`）⇒ **采集器读到空译文**。
+4. 两侧**空文本可见块数完全一致**（SECTION14 各 197 个）⇒ 这是**同一份 DOM
+   的同一现象**，不是产品缺陷。
+5. 原版侧该区 0 段译文：原版 SECTION14 只有 4 段（我方 221 段）——
+   原版**视口门禁在尾部提前收工**（F-030 已定案的「原版覆盖度缺陷」），
+   加上原版 `al()` 对 `<tr hidden>` 的块级判定让该区成为独立段落区。
+6. 原版源码走读**未找到**任何针对 `content-visibility` / `hidden` 属性 /
+   零尺寸元素的跳过判据（`CN()` 只判 `display:none` / `opacity:0`，
+   `pce()` 对 0×0 返回 false）⇒ 原版跳过折叠区的机制是**视口门禁**，
+   不是显式排除。
+
+⇒ **结论**：这 172 段不是漏译，是「折叠区内容不可见 ⇒ 采集口径读不到」。
+   原版在同一页面上也读不到（197 = 197）。**不属产品缺陷，不改实现。**
+
+#### 对报告与口径的影响
+
+- **旧报告的落点差异数字作废**（比较的是不同 DOM）。已用同源数据重采并重生成。
+- 「页面差异」列（F-032/F-034）在快照模式下的**误标成因现在有了解释**：
+  取证函数用**中文译文**去对方页面的**英文可见文本**里查找，而折叠区
+  `innerText` 为空 ⇒ 双方都找不到 ⇒ 该列非零不代表页面不对称。
+- 后续所有快照矩阵结论，**必须以「两侧 `capturedAt` 同源」为前提**。
+
+#### 已落实的动作
+
+1. 重采 edge 原版侧 P1/P2/P3/P4（与快照同源），
+   `tests/comparison/results/snapshot/edge/*.original.json` 的 `capturedAt`
+   全部更新到 2026-11-15。
+2. 重生成 `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`。
+3. **未改**任何比较器 / 归一化 / 阈值 / `judge()`。
+
+---
+
+### F-039 P2 唯一 1 条落点差异的真因：译文落点口径 ≠ 原版 `GC()`（2026-11-15 定案）
+
+**性质**：原版逐行取证 + 一处无效补丁回退 + 取证事实更正。
+**未改**任何产品行为（回退后 `src/` 与 `dist/` 回到 F-038 同源版本）。
+
+#### 现象（同源数据）
+
+edge 快照矩阵 16/16 ✅，唯一残留差异是 P2-C1 / P2-C2 各 **1 段落点**
+（0.5%）。精确取证（`/tmp/probe-placement.mjs`，对
+`tests/comparison/results/snapshot/edge/P2-C{1,2}.{ours,original}.json`）：
+
+| | 译文 wrapper 路径（尾部） |
+|---|---|
+| 原版 | `…>TH>DIV:nth-child(2)>FONT:nth-child(2)>FONT:nth-child(1)` |
+| 本项目 | `…>TH>DIV:nth-child(2)>A:nth-child(1)>FONT>FONT:nth-child(1)` |
+
+段落原文 `Authority control databases`（P2 快照 `index 390367`，
+维基 `navbox` 标题 `<th>` 内 `<div style="font-size:114%">`）：
+`<a>Authority control databases</a> <span class="mw-valign-text-top noprint"><a><img/></a></span> …`
+⇒ `<img>` 命中 `stayOriginalTags`，是本段的一个**元素节点**。
+
+#### 根因（原版源码逐行对照，非推测）
+
+| # | 原版事实 | 出处 |
+|---|---|---|
+| 1 | 译文 wrapper 的**插入父节点** = `zp()` 第三参 `n`；渲染链传的是段落的 `commonAncestorContainer` | `entry.js:22901-22962`、`23441-23444`（`zp(ctx, _, k.commonAncestorContainer, [L], O, true)`）、`24030-24035` |
+| 2 | `commonAncestorContainer` = `GC(flatNodes, commonAncestorContainer, filterRule)`，null 时回退原值 | `entry.js:17540-17544`、`17569` |
+| 3 | `GC()` 对 `e`（flatNodes）**不做 TEXT_NODE 过滤**，逐节点从 `parentNode` 收集祖先链，取所有链公共的最深 ELEMENT/DOCUMENT_FRAGMENT | `mK_2.js:11488-11508` |
+| 4 | `flatNodes` **同时含文本节点与元素节点**：`x(D)`（TEXT_NODE 分支）push 文本节点；`x(G)`（`Sr(G, stayOriginalSelectors) && !Y`）push **元素节点** | `entry.js:17321`、`17289-17294`、`17511-17520` |
+| 5 | `x()` 末尾 `p.flatNodes.push(w)` **无条件**；`wN()` 只决定 push 前是否先 `v()` 切段，**不是入列过滤器** | `entry.js:17511-17519`、`16953-16968` |
+| 6 | 原版**不存在**「先过滤出 TEXT_NODE 再求公共祖先」的函数；`QWe()` 只统计行长度，`tle()` 只判 contenteditable | `entry.js:22740-22741`、`3042-3050` |
+
+⇒ **真因**：本项目 `src/content/scanner.ts:1127` 用
+`commonAncestor(paragraph.nodes)`（**仅 `Text[]`**）算 `paragraph.container`
+当落点；原版用 `GC(flatNodes)`（**文本 + stayOriginal 元素节点**）。
+本段因为多了 `<img>` 元素节点，原版公共祖先上抬到 `<div>`，本项目
+只按文本节点算 ⇒ 退化到 `<a>`。项目里其实**已有**逐字复刻 `GC()` 的
+`resolveCommonAncestorContainer()`（`src/content/common-ancestor.ts`），
+但阶段 2 把它放成**只读字段** `paragraph.commonAncestorContainer`，
+仅用于动态重扫的稳定窗口判定，**没有用于落点**。
+
+#### 一处无效补丁已回退（方法论铁律）
+
+工作区曾有一处未提交改动：让 stayOriginal 行内元素「沿祖先链回溯并入
+最近打开的段落」。它**只改 `paragraph.parts`，没改落点计算**，属
+「自己设计 + 贴原版元素」。硬证据（`/tmp/probe-diff.mjs`）：
+
+```
+基线 = runs-archive/2026-11-15T04-41-53-360Z/P2-C1.ours.r1.json（无该改动，04:15）
+当前 = P2-C1.ours.json（含该改动，18:14 用 18:08 的 dist 重采）
+基线段落 196 / 当前段落 196 / 逐段完全相同 196
+仅基线有 0 · 仅当前有 0 · 源文本全等 true · 译文全等 true
+```
+
+⇒ 改动**完全无效**，且使 18:08 的 `dist/` 与其余 15 组（04:25–06:59
+采自旧产物）**不同源**，违反 F-038。已 `git checkout` 回退该改动并
+重新 `npm run build`，恢复同源产物。**未留下任何半成品入口。**
+
+#### 取证事实更正（只改注释，不改行为）
+
+旧注释称「原版 `flatNodes` 存的是元素节点」，并误把 `wN()` 里的
+`nodeType === ELEMENT_NODE || DOCUMENT_FRAGMENT_NODE` 当成入列条件。
+按上表 4/5 更正为「文本节点 + stayOriginal 元素节点」，并说明
+`wN()` 是切段判定而非过滤器：
+`src/content/common-ancestor.ts` 文件头 + `src/content/scanner.ts`
+`Paragraph.commonAncestorContainer` 注释。
+
+#### 取舍（未动手，按方法论铁律须先出方案核对）
+
+- **离线量化（2026-11-15，纯验证不改产品）**：新增可复跑探针
+  `tools/probe-gc-placement-impact.mjs`，在 P1–P4 快照 HTML 上用 jsdom
+  跑 `scanParagraphs()`，按原版 `GC()` 语义从 `paragraph.parts`
+  （文本 + stayOriginal 元素节点）重算公共祖先，与当前 `container` 比较：
+
+  ```
+  P1: 段落 295 · 含 stayOriginal 元素 29 · 落点口径不同 0
+  P2: 段落 577 · 含 stayOriginal 元素 62 · 落点口径不同 10
+  P3: 段落 630 · 含 stayOriginal 元素 7  · 落点口径不同 0
+  P4: 段落 1157 · 含 stayOriginal 元素 136 · 落点口径不同 6
+  合计 2659 段，改用原版 GC 口径会改变 16 段落点（0.6%）
+  ```
+
+  ⇒ 改动面是**个位数～十几条**，不是「全矩阵崩塌」。⚠️ 但这是
+  **离线 jsdom 近似**（无真实布局，`isBlock()` 退化为标签兜底），
+  数字只用于判断量级，**不能**当作达标矩阵结论；真实浏览器里
+  P2 那条是 `A -> DIV`，离线样本是 `SPAN -> LI`，两者不完全对应。
+- **仍然必须全量重采 16 组并逐组核对**：落点是五维指标之一，
+  任何改动都要按 DESIGN §8.5 重跑，不能只修 P2 这 1 条，也不能
+  用补丁逐个凑（F-029：禁止改归一化 / 比较器 / 阈值刷矩阵）。
+- 该差异 0.5%（1/196～1/187），**在 DESIGN §8.5 阈值内、判定 ✅**，
+  不是达标阻塞项；但它是**真实的复刻偏差**，不是采集噪声，须如实登记。
+- **当前决定：不改产品行为**。本条只固化取证结论与量化数据。
+  若要修，须先出「依据 + 逐项对照表 + 取舍」经核对后，按上面
+  1–6 的原始链路接线（把已有的 `commonAncestorContainer` 接到落点），
+  而不是继续加自造补丁。方案见
+  `docs/process/PLACEMENT-GC-REPLICA-PLAN.md`。
+
+#### chrome 侧 16 组不满足 F-038 同源前提（分母问题，如实登记）
+
+`tests/comparison/results/snapshot/chrome/` 的 `capturedAt`：
+C1/C2 两侧均为 2026-11-09（时差 0.0h，交集源文差异 0）；
+**C3/C4 我方 2026-11-13、原版 2026-11-09（时差 98h）**，且
+`P4-C4` 交集里 152 段文本不同、`P2-C4` 41 段、`P1-C3` 17 段。
+而快照文件 `tests/comparison/snapshots/P{1..4}.html` 生成于 **2026-11-11**
+⇒ chrome 侧 C1/C2 采集于**快照引入之前**（活页面），C3/C4 两侧
+**不同源**。按 F-038 口径，chrome 那 16 组数字**不可作为达标依据**；
+达标判定目前只能采信 **edge 16/16**（两侧 `capturedAt` 均为 2026-11-15）。
+Chrome 侧重采需先在 `chrome://extensions` 人工装载 `dist/` 并以
+`--remote-debugging-port=9222` 启动（品牌版 Chrome 153+ 禁止自动装载
+未打包扩展），本机 CDP 未运行 ⇒ **属物理上必须人做的一项**。
+⚠️ 报告的「32/32 ✅」分母应按此登记理解，不得用 chrome 旧数据粉饰。
+
+#### 补录（同日续）：`GC()` 的上界 `t` 不是全局扫描根
+
+方案 §2.2 要求的「走读 `S()` 4 个调用点」已完成（**纯取证，未改行为**）：
+
+| 调用点 | 原文 | 写入 `A` 的值 |
+|---|---|---|
+| `entry.js:17297-17303` | `v(G); let $ = Y ? G : G.parentElement; if ($ && $.childNodes.length > 0) S(p, $, …)` | 块级 `G` 本身（`Y` 真）或 `G.parentElement` |
+| `entry.js:17426` | `h = currentNode; v(); S(p, h, k)` | 命中 `selectors` 的 `currentNode` |
+| `entry.js:17449` | 同上 | 同上 |
+| `entry.js:17517`（`x(w)` 内） | `let A = w.parentNode; if (A) S(p, A, A.computedStyle)` | 当前节点的**直接父节点** |
+
+- `S(w, A, E)`（`17522-17529`）= `w.commonAncestorContainer = A` +
+  `isPreWhitespace = C(E)`，**每次调用覆盖** ⇒ `VGe()` 拿到的是该段落
+  生命周期内**最后一次** `S()` 的 `A`；`kN(p, true)`（`17581-17587`）会清空它。
+- `VGe()`（`17532-17569`）把 `A` 作为 `GC(flatNodes, A, filterRule)` 的第二参 `t`；
+  `GC()` 的 `while((i = i.parentNode) && (o.add(i), i !== t))`
+  （`mK_2.js:11488-11508`）⇒ **`t` 自身含在祖先链内，`t` 之上不再上溯**；
+  `GC()` 返回 null 时 `VGe()` 回退为 `A` 本身（`17540-17544`）。
+- ⇒ 本项目 `scanner.ts` 给 `resolveCommonAncestorContainer()` 传全局 `root`
+  与原版不符，`document.body` 同样不能顶替。本项目最接近 `A` 角色的量是
+  `findBlockScope()` 返回的 `scope`（段落创建时 `container` 与
+  `commonAncestorContainer` 都以它占位，`scanner.ts:899-902`），但 4 个调用点
+  取值不同且为覆盖式语义，**是否逐点等价须接线时用单测验证，本条不预设结论**。
+  详见 `docs/process/PLACEMENT-GC-REPLICA-PLAN.md §2.2.1`。
+- 另更正首轮遗漏：`scanner.ts` 还有两处旧注释（段落收尾的公共祖先计算处、
+  `elementNodesOf()` 函数文档）仍写「flatNodes 不含文本节点」，与本条表 4/5
+  矛盾；本轮一并改为事实描述并标注「本项目近似、非等价」。**只改注释，未改行为。**
+
+#### 补录：`translationArea` 不是遗留欠账（D-019 已定案）
+
+会话摘要曾把「原版默认 `main` / 我方默认 `body`」列成待修遗留，属**误读**：
+`src/shared/schema/user-settings.ts:755-784` 与本文档 D-019 已明确登记这是
+**有意差异** —— 对比采集发 SW 指令 `translateTheWholePage`（原版
+`yH()` @4229848 显式 `Kt(Un(),{translationArea:"body"})`），原版侧跑的就是
+整页口径，两侧口径必须一致才可比；后续 F-030 / F-028 更正进一步定案
+「D-019 多译是采集环境干扰，不是复刻实现差距」。
+⇒ **不要当成「默认值抄错」去改**，从遗留欠账清单剔除。
+
+---
+
 ## 5. 配置保真度核对状态
 
 SPEC §8 DoD 要求「原版 `default_config.json` 中我们支持的每个字段，其默认值与取值范围与实现一致」。

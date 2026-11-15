@@ -200,11 +200,15 @@ export interface Paragraph {
    * 元素」计算，且命中 `atomicBlockSelectors` 的祖先会被跳过。
    *
    * ⚠️ **与 `container` 不是同一个东西**：`container` 是本项目按
-   * 「包含全部文本节点的最深元素」算的译文落点；原版的公共祖先是按
-   * **flatNodes**（含元素节点）算的，两者在 atomic 命中与多节点场景下会不同。
+   * 「包含全部文本节点的最深元素」算的译文落点；原版的公共祖先按
+   * **flatNodes**（文本节点 + stayOriginal 元素节点，`entry.js:17290/17321`）
+   * 算，两者在 atomic 命中与含元素节点场景下会不同。
    * 原版动态重扫的稳定窗口判定作用在这个字段上（`x()` W:25575）。
    *
    * 只读字段：不参与译文落点计算，因此不影响首轮渲染与 32/32 快照。
+   * ⚠️ **这也是原版落点本身**（`zp()` 第三参，F-039）；本项目把它降为只读
+   * 是有意偏差，P2 唯一 1 条落点差异即由此产生。改动会动 32/32，
+   * 须按方案核对后动手，勿用逐个补丁凑。
    */
   commonAncestorContainer: Element
   /**
@@ -1092,10 +1096,15 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
   for (const paragraph of paragraphs) {
     paragraph.container = commonAncestor(paragraph.nodes)
     paragraph.inline = isInlineText(paragraph.text, options, displayOf(paragraph.container))
-    // 原版 `GC()`（mK_2.js:11488）口径的公共祖先：按 **flatNodes** 算，
-    // 而原版 flatNodes 存的是**元素节点**（`entry.js:17520` + `wN()` W:16953）。
-    // ⇒ 这里用段落的元素节点序列：parts 里的 element + 文本节点的 parentElement。
-    // 与上面的 `container`（译文落点）是两个不同口径，见 `Paragraph` 注释。
+    // 原版 `GC()`（mK_2.js:11488）口径的公共祖先：按 **flatNodes** 算。
+    // ⚠️ F-039（2026-11-15）走读更正：原版 flatNodes **同时含文本节点与
+    // stayOriginal 元素节点**（`entry.js:17321` / `17290`；`x()` 末尾
+    // `p.flatNodes.push(w)` 无条件，`wN()` W:16953 只决定是否先 `v()` 切段，
+    // 不是入列过滤器）。
+    // 下面 `elementNodesOf()` 把文本节点换成 `parentElement`，是**本项目的
+    // 近似**，与原版 flatNodes 不等价；且上界传了全局 `root`，而原版 `GC()`
+    // 的第二参是段落切段时由 `S()` 写入的容器（见 PLACEMENT-GC-REPLICA-PLAN.md §2.2）。
+    // ⇒ 该字段目前只读；接线到译文落点前须先按方案核对，见 `Paragraph` 注释。
     paragraph.commonAncestorContainer = resolveCommonAncestorContainer(
       elementNodesOf(paragraph),
       root,
@@ -1245,14 +1254,20 @@ export function isDropCapLetter(element: Element, threshold: number): boolean {
 }
 
 /**
- * 段落的**元素节点**序列（原版 `flatNodes` 的等价口径）。
+ * 段落的**元素节点**序列（本项目对原版 `flatNodes` 的**近似**，非等价）。
  *
- * 证据：`entry.js:17520` `p.flatNodes.push(w)`，而 `w` 经 `wN()`（W:16953）
- * 只在 `nodeType === ELEMENT_NODE || DOCUMENT_FRAGMENT_NODE` 时才入列
- * ⇒ flatNodes **不含文本节点**。
+ * ⚠️ F-039（2026-11-15）走读更正：旧注释称「`wN()` 只在
+ * `nodeType === ELEMENT_NODE || DOCUMENT_FRAGMENT_NODE` 时才入列 ⇒
+ * flatNodes 不含文本节点」是**错的**。原版 `x()`（`entry.js:17511-17520`）
+ * 末尾 `p.flatNodes.push(w)` 无条件执行；`x(D)`（`17321`）push 文本节点、
+ * `x(G)`（`17290`）push 命中 stayOriginal 且非块级的元素节点；
+ * `wN()` 里的 nodeType 判定只用于「是否取 `Jd(t)`（shadowRoot）」与
+ * 「是否在 push 前先 `v()` 切段」，**不是入列过滤器**。
  *
- * 本项目的段落由 `parts`（文本 + 保留原文的行内元素）与 `nodes`（文本节点）
- * 组成 ⇒ 对应元素节点 = parts 里的 element + 文本节点的 `parentElement`。
+ * 因此本函数把文本节点换成 `parentElement` 与原版口径不同：目前只喂只读的
+ * `commonAncestorContainer`（稳定窗口判定）。若按
+ * `PLACEMENT-GC-REPLICA-PLAN.md` 接线到译文落点，必须改成
+ * 「文本节点本身 + parts 里的元素节点本身」，不得沿用此近似。
  */
 function elementNodesOf(paragraph: Paragraph): Element[] {
   const elements: Element[] = []

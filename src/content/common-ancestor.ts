@@ -28,9 +28,15 @@
  * ```
  *
  * 语义拆解（逐句照抄，不做「等价改写」）：
- * 1. `e` = flatNodes（段落的所有扁平节点）。⚠️ **原版 flatNodes 存的是元素节点**
- *    （`entry.js:17520` `p.flatNodes.push(w)`，而 `w` 经 `wN()` W:16953 判定
- *    `t.nodeType === ELEMENT_NODE || DOCUMENT_FRAGMENT_NODE` 才入列）；
+ * 1. `e` = flatNodes（段落的所有扁平节点）。⚠️ **2026-11-15 走读更正**：
+ *    原版 flatNodes **同时含文本节点与元素节点**，不是「只存元素节点」：
+ *    - `x(D)`（`entry.js:17321`，`D.nodeType === TEXT_NODE` 分支）push **文本节点**；
+ *    - `x(G)`（`entry.js:17290`，`Sr(G, stayOriginalSelectors) && !Y` 分支，
+ *      即命中「保留原文」且非块级）push **元素节点** `G`；
+ *    - `x()`（`entry.js:17511-17520`）末尾 `p.flatNodes.push(w)` 是**无条件**的；
+ *      `wN()` W:16953 只决定 push 前要不要先 `v()` 切段，**不是入列过滤器**。
+ *    旧注释把 `wN()` 里的 `nodeType === ELEMENT_NODE || DOCUMENT_FRAGMENT_NODE`
+ *    误当成了入列条件，实为「是否取 `Jd(t)`（shadowRoot）」的判定。
  *    `t` = 遍历容器（上界）；`n` = filterRule（用到 `atomicBlockSelectors`）。
  * 2. 每个节点向上收集祖先链。⚠️ **上界 `t` 自身在链里**：
  *    `while((i = i.parentNode) && (o.add(i), i !== t))` 里逗号运算符**先**
@@ -50,7 +56,7 @@
  * ⚠️ **与本项目 `scanner.ts` 的 `commonAncestor(nodes)` 不等价**（取证结论）：
  * | | 原版 `GC()` | 本项目 `commonAncestor()` |
  * | --- | --- | --- |
- * | 输入 | flatNodes（**元素节点**） | 仅 `Text[]` |
+ * | 输入 | flatNodes（**文本节点 + stayOriginal 元素节点**） | 仅 `Text[]` |
  * | 公共祖先 | 所有节点祖先链的公共部分 | 包含**全部**文本节点的最深元素 |
  * | atomic | 命中 `atomicBlockSelectors` 的祖先跳过 | 无此跳过 |
  * | 边界 | 上界 `t` 含在链内，t 之上不再上溯 | 无上界（找不到回 `document.body`） |
@@ -58,6 +64,16 @@
  * 因此阶段 2 的稳定窗口判定**不能**复用 `paragraph.container`，
  * 必须另算一个只读字段，且**不得**改 `paragraph.container`
  * （它决定译文落点，改动会动 32/32 快照）。
+ *
+ * ⚠️ **2026-11-15 定案（F-039）**：原版的译文落点**就是**
+ * `VGe()` 返回的 `commonAncestorContainer`（`zp()` 第三参 `n`，
+ * `entry.js:22901-22962`），即 `GC(flatNodes, …)` 的结果。
+ * 本项目把 `GC()` 结果放进了只读的 `commonAncestorContainer` 字段，
+ * 却仍用 `commonAncestor(Text[])` 当落点 ⇒ 当段落含 stayOriginal
+ * 元素节点时，两侧公共祖先不同。快照矩阵 P2 唯一 1 条落点差异
+ * （`Authority control databases`）就是这个偏差，详见
+ * `ALIGNMENT-ORIGINAL.md` F-039。**改落点会动 32/32，须按方案核对后动手，
+ * 不得用补丁逐个凑。** 此处只更正取证事实，不改行为。
  */
 
 /** 原版 `GC()` 需要的最小上下文（`n.atomicBlockSelectors`）。 */
