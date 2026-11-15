@@ -105,15 +105,15 @@ export interface DynamicQueue<R> {
  * s=50ms timer、l=批处理标志、u=取消标志。
  */
 export function createDynamicQueue<R>(e: VgeSession, env: VgeEnv<R>): DynamicQueue<R> {
-  let n = env.Si(e) // W:25404 `let n = Si(e.ctx)`
-  let r = new Set<R>()
-  let i = new Set<R>()
-  let o = new Set<R>()
-  let a = new Map<R, Set<R>>()
+  const n = env.Si(e) // W:25404 `let n = Si(e.ctx)`
+  const r = new Set<R>()
+  const i = new Set<R>()
+  const o = new Set<R>()
+  const a = new Map<R, Set<R>>()
   let s: TimerHandle | null = null
   let l = false
   let u = false
-  let shouldContinue = (): boolean => !u && !e.dynamicObserverWorkCancelled
+  const shouldContinue = (): boolean => !u && !e.dynamicObserverWorkCancelled
   e.dynamicObserverWorkCancelled = false
 
   // W:25413-25423 —— ⚠️ **不清 Vp**（阶段 0 取证结论③）；`$Qe()` 也不清。

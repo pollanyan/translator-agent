@@ -57,6 +57,40 @@ export const POSITION_ATTR = 'imt-trans-position'
 /** 段落标记属性。原版常量 `$we`（Se.js:261）。 */
 export const PARAGRAPH_ATTR = `data-${CLASS_PREFIX}-paragraph`
 
+/**
+ * **已译段落标记**（原版字面量 `data-imt-p="1"`）。
+ *
+ * 证据：`content_main/entry.js:23193`
+ * `t_commonAncestorContainer.setAttribute("data-imt-p", "1")` ——
+ * 原版在**解析段落、准备渲染译文**时给**公共祖先容器**打这个标记。
+ *
+ * 用途（动态重扫队列）：
+ * - `vge().g()` W:25445 `let P = U.closest('[data-imt-p="1"]')`
+ *   ⇒ 译文插入位置落在**已译段落内**时，mutation 被折算成「段落 dirty root」
+ *   而不是「新段落」，从而不会把刚插入的译文当成新内容再翻一遍；
+ * - `S()` W:25623/W:25628 用它判断子树里哪些是「已译段落」。
+ *
+ * ⚠️ 原版是**字面量 `data-imt-p`**，不是 `data-immersive-translate-*` 前缀
+ * —— 采集器与快照对比都按这个字面量识别，故照抄。
+ */
+export const TRANSLATED_PARA_ATTR = 'data-imt-p'
+
+/**
+ * **本扩展自有的「刚被我们改过」临时标记**（原版 `node.immersive` 的等价物）。
+ *
+ * 证据：原版插入译文 / 改写原文时会给节点打**临时**属性 `immersive = true`
+ * （`content_main/entry.js:17003`、`:17110`、`:17138`），
+ * 由 `AN()`（`:16998-17015`）在 `setTimeout(..., 0)` 后清除。
+ * 作用：`XQe()`（`:25393`）里的 `X9(t) || X9(e.target)` 会看到该标记 ⇒
+ * **忽略这批由我们自己造成的 mutation**，避免「插译文 → 触发重扫 → 再插译文」循环。
+ *
+ * ⚠️ 与 `AGENT_MARK_ATTR` 的区别（别混用）：
+ * - `AGENT_MARK_ATTR`：打在**译文 wrapper** 上，供采集器区分归属，**长期**存在；
+ * - 本标记：打在**原文容器**上，只为让 mutation 过滤器认出「这是我们自己弄的」，
+ *   **下一轮宏任务即清除** ⇒ 不影响扫描器（扫描器不认它）。
+ */
+export const OWN_MUTATION_ATTR = 'data-imt-own-mutation'
+
 /** 已遍历标记属性。原版常量 `Xwe`（Se.js:260）。 */
 export const WALKED_ATTR = `data-${CLASS_PREFIX}-walked`
 

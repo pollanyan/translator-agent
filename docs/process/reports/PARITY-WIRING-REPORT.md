@@ -1,11 +1,11 @@
 # 代码保真度接线报告
 
-> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-15T00:14:18.656Z
+> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-15T02:54:52.848Z
 > 纯诊断：列出「有没有真参考原版」的可执行证据，不替代人工判定。
 
 ## A. 原版代码读取、本项目源码完全没出现的字段
 
-原版提取到 1144 个字段读取名；过滤排除子系统与低频后，候选 **101** 个。
+原版提取到 1144 个字段读取名；过滤排除子系统与低频后，候选 **100** 个。
 
 | 字段 | 原版读取次数 |
 |---|---|
@@ -55,7 +55,6 @@
 | `syncFailed` | 4 |
 | `formatVersion` | 4 |
 | `imtTranslationOnlyTextBackup` | 4 |
-| `hasMark` | 4 |
 | `triggerKey` | 4 |
 | `triggerTimes` | 4 |
 | `bounding` | 4 |
@@ -69,6 +68,7 @@
 | `blockUrls` | 3 |
 | `withAITitleBlockUrls` | 3 |
 | `siteParagraphCacheFallback` | 3 |
+| `enableSilentTranslation` | 3 |
 
 > 候选不等于缺口：排除依据见 E 节，主链路候选仍需逐个人工确认（禁止改归一化/比较器刷数）。
 
@@ -116,7 +116,7 @@
 
 ## C. 导出函数定义了但其它源码零调用（实现了没接线）
 
-导出函数 191 个；生产零调用 **2** 个，仅测试引用 **23** 个。
+导出函数 197 个；生产零调用 **2** 个，仅测试引用 **19** 个。
 
 | 函数 | 定义文件 |
 |---|---|
@@ -128,14 +128,12 @@
 | 函数 | 定义文件 | 测试引用数 |
 |---|---|---|
 | `collapseWhitespace` | `src/shared/text.ts` | 6 |
-| `createDynamicQueue` | `src/content/dynamic-queue.ts` | 3 |
-| `decideParagraphParsing` | `src/content/paragraph-stability.ts` | 5 |
 | `deriveCredentialName` | `src/shared/schema/custom-provider.ts` | 5 |
 | `findCommonAncestor` | `src/content/scanner.ts` | 6 |
 | `hostnameOf` | `src/shared/url.ts` | 12 |
 | `isInjectableUrl` | `src/shared/url.ts` | 16 |
+| `isLoadingElement` | `src/content/loading.ts` | 5 |
 | `isRefusalResponse` | `src/background/services/registry.ts` | 7 |
-| `isRepeatTranslateLimited` | `src/content/paragraph-stability.ts` | 9 |
 | `isSameLang` | `src/shared/lang.ts` | 9 |
 | `isSameOrigin` | `src/shared/url.ts` | 11 |
 | `joinBySeparator` | `src/shared/text.ts` | 6 |
@@ -144,12 +142,10 @@
 | `parseProviderCatalog` | `src/shared/schema/provider-catalog.ts` | 11 |
 | `parseServiceRegistry` | `src/shared/schema/service-definition.ts` | 13 |
 | `pathnameOf` | `src/shared/url.ts` | 8 |
-| `recordParagraphLength` | `src/content/paragraph-stability.ts` | 8 |
 | `replacePlaceholder` | `src/content/rich-text.ts` | 5 |
 | `resolveLang` | `src/shared/lang.ts` | 16 |
 | `shouldTranslate` | `src/shared/text.ts` | 6 |
 | `splitBySeparator` | `src/shared/text.ts` | 7 |
-| `toParagraphRuntimeStats` | `src/content/paragraph-stability.ts` | 3 |
 
 ## D. CONSUMED_RULE_FIELDS
 
@@ -158,8 +154,8 @@
 ## E. 排除白名单分母审计
 
 排除词 **60** 个，分属 **10** 组依据；
-未过滤候选 146 个，白名单遮住 **45** 个，
-过滤后候选 101 个。每个排除词都有登记依据，无依据即门禁报错。
+未过滤候选 145 个，白名单遮住 **45** 个，
+过滤后候选 100 个。每个排除词都有登记依据，无依据即门禁报错。
 
 | 依据 | 排除词数 |
 |---|---|

@@ -10,7 +10,10 @@ import {
   POSITION_ATTR,
   STATE_ATTR,
   TARGET_INNER,
+  TARGET_WRAPPER,
   TRANSLATION_ONLY_ATTR,
+  TRANSLATED_PARA_ATTR,
+  OWN_MUTATION_ATTR,
 } from '../shared/constants.ts'
 // 类型导入会被擦除 —— content 侧不打包 zod（运行时校验只在 background 做）。
 import type { GeneralRule, UserSettings } from '../shared/schema/user-settings.ts'
@@ -38,7 +41,7 @@ import {
 } from './in-place.ts'
 import { isRtl, isSameTargetLang } from '../shared/lang.ts'
 import { additionalExcludeSelectorsForArea, excludeTagsForArea } from './scan-rule.ts'
-import { findRuleBodyNode, scanParagraphs, type Paragraph } from './scanner.ts'
+import { createBlockJudge, findRuleBodyNode, scanParagraphs, type Paragraph } from './scanner.ts'
 import { decideParagraphPrefilter } from './paragraph-prefilter.ts'
 import {
   DEFAULT_BATCH_LIMITS,
@@ -54,23 +57,14 @@ import {
   restoreRichVariables,
 } from './rich-text.ts'
 import { detectLocalLanguages, guessLanguage, pageLanguage } from './source-language.ts'
-import {
-  clearAllLoading,
-  clearLoadingByIds,
-  isLoadingElement,
-  LOADING_ATTR,
-  showLoadingFor,
-} from './loading.ts'
+import { clearAllLoading, clearLoadingByIds, LOADING_ATTR, showLoadingFor } from './loading.ts'
 import {
   applyInitialGlobalAttributes,
   type ExcludeRegexpTable,
   type GlobalAttributeTable,
 } from './exclude-regexps.ts'
-import {
-  buildMutationIgnoreSelectors,
-  isMutationIgnoredByRule,
-  isMutationRootExcludedByContains,
-} from './mutation-filter.ts'
+import { buildMutationIgnoreSelectors } from './mutation-filter.ts'
+import { createDynamicRescan } from './dynamic-rescan.ts'
 import { clearPageStateAttributes, resetSessionState } from './cancel.ts'
 import { decideUrlChangeAction, isUrlChanged, urlChangeDebounceMs } from './url-rule-watch.ts'
 import { visibleRootMargin as viewportRootMargin, type ViewportConfig } from './viewport-margin.ts'
@@ -415,6 +409,9 @@ function restoreParagraph(render: ParagraphRender): void {
     restoreInPlaceOwnMarks(container)
     container.classList.remove(TARGET_INNER)
   }
+  // 「已译段落」标记与译文 wrapper 成对增删（与原版 `data-imt-p` 语义一致）：
+  // 还原后容器不再算「已译」⇒ 动态重扫才会重新处理它。
+  render.paragraph.container?.removeAttribute(TRANSLATED_PARA_ATTR)
   render.wrapper = null
   render.items = []
   render.removed = []
@@ -434,6 +431,15 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   // 标记「这一段已经翻过了」—— 动态重扫靠它跳过已翻过的段落
   // （段落 id 每轮扫描都会重新编号，不能用 id 判断）。
   if (paragraph.container) translatedContainers.add(paragraph.container)
+
+  // 原版 W:23193 `t_commonAncestorContainer.setAttribute("data-imt-p", "1")`：
+  // 给**公共祖先容器**打「已译段落」标记。
+  // 动态重扫队列靠它把「译文插入位置」的 mutation 折算成**段落 dirty root**
+  // （`vge().g()` W:25445 `U.closest('[data-imt-p="1"]')`），
+  // 而不是当成新内容再翻一遍 ⇒ 没有它就会多译。
+  if (paragraph.container) {
+    paragraph.container.setAttribute(TRANSLATED_PARA_ATTR, '1')
+  }
 
   const rule = settings.generalRule
   // 原版 `t1()` @2254868：块级译文的样式串 =
@@ -607,6 +613,13 @@ function insertTranslation(
   const first = nodes[0]
   const fragment = document.createDocumentFragment()
   fragment.append(...nodes)
+  // 原版在改写 DOM 前给节点打**临时** `immersive = true`
+  // （`content_main/entry.js:17003` / `:17110` / `:17138`），
+  // 由 `AN()`（`:16998-17015`）在 `setTimeout(..., 0)` 后清除。
+  // 作用：`XQe()`（`:25393`）的 `X9(t) || X9(e.target)` 看到该标记 ⇒
+  // **忽略这批由我们自己造成的 mutation** ⇒ 不会出现
+  // 「插译文 → 触发重扫 → 删译文 → 再插」的循环（实测首轮 10 段译文被清成 0）。
+  markOwnMutation(container)
   if (position === 'before') {
     // before 模式：原版 `p.reverse().join("")` + `f(html)`，
     // 即 wrapper 在最外层、`<br/>` 在其内 —— 由 buildTranslationHtml 已保证顺序，
@@ -616,6 +629,24 @@ function insertTranslation(
     container.appendChild(fragment)
   }
   return first
+}
+
+/**
+ * 给节点打「本扩展刚改过」的临时标记，下一轮宏任务清除。
+ *
+ * 对应原版 `AN()`（`content_main/entry.js:16998-17015`）：
+ * ```js
+ * e.immersive = true;
+ * try { t(e, i); } finally {
+ *   setTimeout(()=>{ ... e.immersive = false; ... }, 0);
+ * }
+ * ```
+ */
+function markOwnMutation(node: Element): void {
+  node.setAttribute(OWN_MUTATION_ATTR, '1')
+  setTimeout(() => {
+    node.removeAttribute(OWN_MUTATION_ATTR)
+  }, 0)
 }
 
 /** 通知 background 状态变化。 */
@@ -739,70 +770,35 @@ function restoreTitle(): void {
  * 这个节点是否在**我们自己的译文**里面（译文元素 / 仅译文模式标记过的容器）？
  *
  * 用于动态重扫时忽略「我们自己造成的 DOM 变化」。
+ *
+ * ⚠️ 2026-11-15 按原版 `X9(e)`（W:25871-25904）补齐：原版查的是
+ * **自身或祖先链**上是否命中 `immersive` / `formatHtml` / `classList.contains(Rt)`。
+ * 本项目等价物：
+ * - `OWN_MUTATION_ATTR`：本扩展刚改过的节点（等价原版临时 `immersive` 标记），
+ *   由 `markOwnMutation()` 打在**原文容器**上，下一轮宏任务清除 ——
+ *   这是「插译文不触发重扫」的关键（原版靠 `XQe()` 的 `X9(e.target)`）；
+ * - `AGENT_MARK_ATTR`：译文 wrapper 自有标记；
+ * - `TRANSLATION_ONLY_ATTR`：仅译文模式改写过的容器；
+ * - `LOADING_ATTR`：loading 指示器（我们自己插的）；
+ * - `TARGET_WRAPPER` class：译文 wrapper 本身（原版 `Rt`）。
  */
 function isInsideOwnTranslation(node: Node | null): boolean {
   let element: Element | null = node instanceof Element ? node : (node?.parentElement ?? null)
   while (element) {
     if (
+      element.hasAttribute(OWN_MUTATION_ATTR) ||
       element.hasAttribute(AGENT_MARK_ATTR) ||
       element.hasAttribute(TRANSLATION_ONLY_ATTR) ||
       // D-027：loading 指示器是我们自己插的，不能触发动态重扫。
-      element.hasAttribute(LOADING_ATTR)
+      element.hasAttribute(LOADING_ATTR) ||
+      // 原版 `Rt`（`immersive-translate-target-wrapper`）：译文 wrapper 自身。
+      element.classList.contains(TARGET_WRAPPER)
     ) {
       return true
     }
     element = element.parentElement
   }
   return false
-}
-
-/**
- * **动态重扫**：页面内容变化后补翻「新出现」的段落。
- *
- * 证据（2026-11-03 实测原版，`tools/probe-dynamic` 本地页 + 3 秒后插入的 `<p>`）：
- * 原版**会**翻译后插入的段落 ⇒ 原版有动态重扫；
- * 我们此前只在触发时扫一次 ⇒ 后出现的内容不翻（ALIGNMENT D-024，未对齐）。
- *
- * 口径：
- * - 观察 `document.body` 的 `childList` / `subtree` / `characterData`；
- * - 变化后**去抖**（`mutationChangeDelay`，默认 500ms）；
- * - 重新扫描，跳过**我们自己**的译文（`skipOwnTranslations`）与
- *   **已经翻过**的容器（`translatedContainers`）→ 只翻新的那些。
- */
-async function rescanDynamicContent(
-  settings: UserSettings,
-  translationArea: 'body' | 'main',
-): Promise<void> {
-  const round = currentTranslateRound
-  if (!round || !state.controller || state.controller.signal.aborted) return
-  const rule = settings.generalRule
-  const { paragraphs } = scanParagraphs(
-    // **与首轮用同一个扫描根**（首轮 `translatePage()` 也是 resolveScanRoot）：
-    // 否则「正文口径」下动态重扫会把正文容器外新出现的内容（页头 / 页脚 /
-    // 广告位）也补翻进来，范围收敛就白做了。
-    buildScanOptions(resolveScanRoot(rule, translationArea), rule, translationArea, {
-      // id 偏移：动态这一轮的 id 不能和首轮撞车
-      idOffset: state.paragraphs.length + 1,
-      // 跳过我们自己的译文（否则会把译文当原文再翻一遍）
-      skipOwnTranslations: true,
-    }),
-  )
-  const fresh = paragraphs.filter(
-    (paragraph) =>
-      paragraph.container &&
-      !translatedContainers.has(paragraph.container) &&
-      !translatedTexts.has(normalizeSourceText(paragraph.text)),
-  )
-  if (fresh.length === 0) return
-  console.log(`[content] 动态重扫：${fresh.length} 段新内容`)
-  // ⚠️ **交给可见性观察器，不直接翻**（原版的延迟渲染）：
-  // 首轮只翻「视口 + 2 屏」内的内容，页面其余部分是**滚动到才翻**。
-  // 直接翻 ⇒ 整页都被翻一遍 ⇒ 多译暴涨（实测 P2 多译 0.5% → 71.7%）。
-  if (enqueueForVisibility) {
-    enqueueForVisibility(fresh)
-    return
-  }
-  await round(fresh)
 }
 
 /**
@@ -859,7 +855,32 @@ async function checkUrlChange(
 }
 
 /**
+ * 动态重扫的段落 id 偏移（单调递增）。
+ *
+ * 原版对应：`CO`（`content_main/entry.js:24733` `let CO = 0`）在每次 `x()`
+ * 开始时 `CO++`（W:25567），并把该值写成段落的 `imtExpectedVersion`（W:25586）。
+ * ⇒ 原版的动态段落 id 是**全局单调**的，不会与此前任何一轮撞车。
+ */
+let dynamicParagraphIdOffset = 0
+
+function nextParagraphIdOffset(): number {
+  dynamicParagraphIdOffset += 1_000
+  return dynamicParagraphIdOffset
+}
+
+/**
  * 装上动态重扫的观察器（翻译会话期间有效）。
+ *
+ * ⚠️ 2026-11-15 阶段 3：**换成原版 `vge()` 的 dirty-root 批处理队列**
+ * （原版 `content_main/entry.js` `W:25403-25817`），替换此前的
+ * 「去抖 + 全页重扫 + 源文本去重」简化实现。依据与逐项出处见
+ * `docs/process/DYNAMIC-QUEUE-REPLICA-PLAN.md`。
+ *
+ * 关键口径（原版为准）：
+ * - `enableObserver === false` ⇒ **只清理、不退化重扫**（`C9()` W:24980-24985）；
+ * - mutation 记录先折算成 **dirty root**，再进 50ms tick 的批处理队列；
+ * - 出队时 `S()` 分解 → `i` 过滤 → `C()` 去重 → `x()` 以 root 为范围逐段落解析；
+ * - `paragraphStableWindow` 的判定发生在 `x()` 内、出队后、段落解析前。
  */
 function setupDynamicRescan(
   settings: UserSettings,
@@ -873,7 +894,7 @@ function setupDynamicRescan(
     console.log('[content] 动态重扫已按 mutationConfig.enableObserver=false 关闭')
     return
   }
-  const delay = settings.generalRule.mutationChangeDelay ?? 10
+  const rule = settings.generalRule
   // 原版 @2374143：除自有译文元素外，命中 `mutationExcludeSelectors` 或
   // `excludeSelectors`（去掉两条内容级选择器）的节点也不触发重扫。
   // 缺这一步 ⇒ 被站点规则排除的容器里动态插入的内容会被重扫并翻译（多译）。
@@ -882,52 +903,112 @@ function setupDynamicRescan(
   // 「自身或后代命中」语义（@2378730），且出厂含 `body`；并入 `closest` 链
   // 会让每个节点都命中 `body` ⇒ 动态重扫彻底失效。单独在下方按 root 判定。
   const ignoreSelectors = buildMutationIgnoreSelectors(
-    settings.generalRule.mutationExcludeSelectors ?? [],
-    settings.generalRule.excludeSelectors,
+    rule.mutationExcludeSelectors ?? [],
+    rule.excludeSelectors,
   )
-  const containsSelectors = settings.generalRule.mutationExcludeContainsSelectors ?? []
-  const isIgnored = (node: Node): boolean => isMutationIgnoredByRule(node, ignoreSelectors)
-  let timer: ReturnType<typeof setTimeout> | null = null
-  const observer = new MutationObserver((mutations) => {
-    // 原版 `Tge(e,t)` 在 mutation 批处理入口先跑 `KQe(e)`：SPA 换页时
-    // 即使本批变化全是自有译文节点，也必须进入 URL 重匹配流程。
-    const urlChanged = isUrlChanged(state.currentUrl, window.location.href)
-    // **忽略我们自己造成的 DOM 变化**（插入译文元素 / in-place 改写文本 /
-    // D-027 的 loading 指示器）→ 否则每次翻译完都要白扫一遍整页。
-    const isOwnNode = (node: Node): boolean =>
-      isLoadingElement(node) || isInsideOwnTranslation(node)
-    // `ece()`（原版 @2378730）：新增/删除子树自身或**后代**命中
-    // `mutationExcludeContainsSelectors` ⇒ 整个 root 不触发重扫。
-    const isUnchanged = (node: Node): boolean =>
-      isOwnNode(node) ||
-      isIgnored(node) ||
-      isMutationRootExcludedByContains(node, containsSelectors)
-    const external =
-      urlChanged ||
-      mutations.some((mutation) => {
-        if (isIgnored(mutation.target)) return false
-        if (isInsideOwnTranslation(mutation.target)) return false
-        const added = Array.from(mutation.addedNodes)
-        const removed = Array.from(mutation.removedNodes)
-        if (added.length > 0 && removed.length === 0 && added.every(isUnchanged)) return false
-        if (removed.length > 0 && added.length === 0 && removed.every(isUnchanged)) return false
-        return true
-      })
-    if (!external) return
-    if (timer !== null) clearTimeout(timer)
-    timer = setTimeout(() => {
-      timer = null
-      void (async () => {
-        // 换页优先：规则变化时 `checkUrlChange()` 会重建整个翻译会话，
-        // 这时再做普通重扫只会给即将被还原的 DOM 发一轮无用请求。
-        const handled = await checkUrlChange(settings, translationArea)
-        if (handled) return
-        await rescanDynamicContent(settings, translationArea)
-      })().catch((error) => {
-        console.warn('[content] 动态重扫失败：', error)
-      })
-    }, delay)
+  const isBlock = createBlockJudge({
+    blockSelectors: [
+      ...(rule.allBlockTags ?? []).map((tag) => tag.toLowerCase()),
+      ...rule.extraBlockSelectors,
+    ],
+    extraBlockSelectors: rule.extraBlockSelectors,
+    extraInlineSelectors: [...rule.extraInlineSelectors, ...rule.additionalInlineSelectors],
+    atomicBlockSelectors: rule.atomicBlockSelectors,
   })
+
+  /**
+   * 原版 `Y9(e, E, opts, "dynamic")`（W:21690-21729）的等价执行体：
+   * **以 root 为扫描根**跑一遍 `scanParagraphs()`，逐段落过门禁，
+   * 把放行的段落交给 `translateRound()`。
+   *
+   * 与首轮的区别只有三点（都是原版口径）：
+   * 1. 扫描根 = dirty root（不是整页）；
+   * 2. 带 `shouldParseParagraph` 门禁（稳定窗口判定）；
+   * 3. 段落 id 用偏移，避免与首轮撞车。
+   */
+  const parseRoot = async (
+    root: Element,
+    gate: {
+      shouldParseParagraph: (paragraph: {
+        container: Element
+        commonAncestorContainer: Element
+      }) => {
+        shouldParse: boolean
+      }
+      onParsed: (paragraph: unknown) => void
+      shouldContinue: () => boolean
+    },
+  ): Promise<void> => {
+    const round = currentTranslateRound
+    if (!round || !state.controller || state.controller.signal.aborted) return
+    // 原版 `w()` 开头 `if (!shouldContinue()) return` 的等价保护：
+    // 文档已失效（页面卸载 / 测试 teardown）时不再扫描。
+    if (typeof document === 'undefined' || !document.body) return
+    const { paragraphs } = scanParagraphs({
+      ...buildScanOptions(root, rule, translationArea, {
+        // ⚠️ 段落 id 必须**单调递增**：原版用全局版本号 `CO`（W:24733 / W:25567）
+        // 保证每轮动态重扫的 id 不与此前任何一轮撞车。本项目若用
+        // `state.paragraphs.length + 1` 作偏移，第 2 轮动态重扫会与第 1 轮
+        // 拿到同一批 id ⇒ `state.translated`（按 id 记「已翻译」）被污染。
+        idOffset: nextParagraphIdOffset(),
+        skipOwnTranslations: true,
+      }),
+      shouldParseParagraph: (paragraph) => gate.shouldParseParagraph(paragraph),
+      onParsed: (paragraph) => gate.onParsed(paragraph),
+      shouldContinue: gate.shouldContinue,
+    })
+    console.log(`[content] 动态重扫 root=${root.tagName}#${root.id} 段=${paragraphs.length}`)
+    if (paragraphs.length === 0) return
+    // 原版 x() → Y9(e, E, {...}, "dynamic") 直接翻译该 root 内的段落，
+    // **不走可见性观察器**（可见性观察是本项目首轮的「视口 + 2 屏」策略）。
+    //
+    // ⚠️ **必须排除「已经翻过」的段落**（2026-11-15 实测踩坑）：
+    // 原版靠 **mark 管理器**（`$n.hasMark`，W:25623）记住「这个元素已处理过」，
+    // 重扫时跳过 ⇒ 同一段落只翻一次。
+    // 本项目没有 mark 管理器，等价物是 `translatedContainers`（旧简化重扫用的同一个集合）。
+    // 少了这一步 ⇒ dirty root 若是 body 级，整页已译段落被**再翻一遍**，
+    // 且旧译文没被清掉 ⇒ 同一段落留下 3–10 份译文（实测 10 → 98 份，严重多译）。
+    const fresh = paragraphs.filter(
+      (paragraph) =>
+        !paragraph.container ||
+        !translatedContainers.has(paragraph.container) ||
+        // 已译段落被**外部改动**时（`c2()` 已清掉译文与标记）仍要重翻。
+        !paragraph.container.hasAttribute(TRANSLATED_PARA_ATTR),
+    )
+    if (fresh.length === 0) return
+    await round(fresh)
+  }
+
+  const queue = createDynamicRescan({
+    rule: {
+      repeatTranslateNum: rule.repeatTranslateNum,
+      excludeSelectors: rule.excludeSelectors,
+      mutationExcludeSelectors: rule.mutationExcludeSelectors,
+      mutationExcludeContainsSelectors: rule.mutationExcludeContainsSelectors,
+      mutationConfig: rule.mutationConfig,
+    },
+    ignoreSelectors,
+    isBlock,
+    parseRoot,
+    checkUrlChange: () => checkUrlChange(settings, translationArea),
+    isCancelled: () => controller.signal.aborted,
+    isOwnTranslation: (node) => isInsideOwnTranslation(node),
+    // 原版 `c2()` 的「删译文 + 清段落记录」在本项目必须成对做：
+    // 只删 DOM 译文会让 `state.renders` 与 DOM 失步 ⇒ 该段落永久丢译文。
+    restoreContainer: (container) => {
+      console.log(`[content] restoreContainer #${container.id} renders=${state.renders.size}`)
+      for (const [id, render] of [...state.renders]) {
+        const target = render.paragraph.container
+        if (!target) continue
+        if (target !== container && !container.contains(target)) continue
+        restoreParagraph(render)
+        state.renders.delete(id)
+        state.translated.delete(id)
+      }
+    },
+  })
+
+  const observer = queue.observer as MutationObserver
   observer.observe(document.body, {
     childList: true,
     subtree: true,
@@ -935,11 +1016,20 @@ function setupDynamicRescan(
   })
   controller.signal.addEventListener('abort', () => {
     observer.disconnect()
-    if (timer !== null) {
-      clearTimeout(timer)
-      timer = null
-    }
+    queue.cancel()
   })
+  // 原版 `C9(e)`（W:16169-16177）在会话销毁时调用 `cancelDynamicObserverWork()`
+  // + `disconnect()` + 置 `dynamicObserverWorkCancelled = true`。
+  // 本项目的「会话销毁」= 页面卸载 ⇒ 补 `pagehide` 钩子，
+  // 否则页面关闭后 50ms tick 仍会跑（访问已销毁的 document）。
+  window.addEventListener(
+    'pagehide',
+    () => {
+      observer.disconnect()
+      queue.cancel()
+    },
+    { once: true },
+  )
 }
 
 /**

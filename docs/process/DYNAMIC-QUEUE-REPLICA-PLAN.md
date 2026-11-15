@@ -132,15 +132,14 @@
 | --- | --- | --- |
 | 0 | 干净基线 `3298632`；`vge()` 全文走读 + §2.3 的 10 个外部依赖逐个取证；内核逐字补齐 `mWe=12` / `imtParagraphStats` / `h()` + 9 个对照单测；本方案落盘 | ✅ 已完成 |
 | 1 | 复刻 8 状态 + 12 子函数为**可注入模块**，外部依赖按原版名注入；新增队列行为单测（tick 幂等、冲突暂存、`Vp` 1100ms、`C` 去重、`S` 分解） | ✅ 已完成（18/18 单测）；DOM 折算 `foldRecord()` 与 `x()`→`Y9` 按方案留给阶段 2/3 |
-| — | ⚠️ 阶段 1 模块**尚未接入运行时**，不得记为「缺口已修」；接线在阶段 3 | 进行中 |
+| — | ⚠️ 阶段 1 模块**尚未接入运行时**，不得记为「缺口已修」；接线在阶段 3 | ✅ 阶段 3 已接入 |
 | 2 | 给 `scanParagraphs()` 增加 `shouldParseParagraph` 回调（按 `commonAncestorContainer` 判定），形成 `Y9` 等价执行体 | ✅ 已完成：`common-ancestor.ts`（`GC()` 逐字复刻）+ `scanner.ts` 只读字段 + 门禁回调，单测 24/24 |
-| 3 | `setupDynamicRescan()` 的 observer 回调换成队列 `g()` 的 record→root，接线 `paragraphStableWindow` | 待开工 |
-| 3 | `setupDynamicRescan()` 的 observer 回调换成队列 `g()` 的 record→root，接线 `paragraphStableWindow` | 待开工 |
-| 4 | 全量验证 + 32/32 快照比对 + 新增动态页差分场景 | 待开工 |
+| 3 | `setupDynamicRescan()` 的 observer 回调换成队列 `g()` 的 record→root，接线 `paragraphStableWindow` | ✅ 已完成：`dynamic-rescan.ts` 装配 + `index.ts` 接线；真浏览器 E2E 3/3（动态补翻 / 不多译 / 自译文忽略） |
+| 4 | 全量验证 + 32/32 快照比对 + 新增动态页差分场景 | 🔄 进行中：门禁 1363/1363、快照 16 组全可比、E2E 26/26 已过；32/32 矩阵待重采 |
 
-⚠️ **阶段 2 已完成，但阶段 3 未做 ⇒ `paragraphStableWindow` 仍未生效**。
-`scanParagraphs()` 现在具备接收门禁回调的能力（默认不传 ⇒ 行为完全不变），
-但**没有任何调用方传它**，`setupDynamicRescan()` 仍是简化重扫。
+✅ **阶段 3 完成后 `paragraphStableWindow` 已真正接线**：`dynamic-rescan.ts`
+的 `x()` 等价体按 `decideParagraphParsing(statsOf(container), …)` 判定，
+开关语义 = 原版（关掉的是「稳定窗口跳过判定」，队列照常运行）。
 
 ---
 
@@ -256,3 +255,40 @@
   `npm run build` 全绿、`dist/manifest.json` = `0.0.8`。
 
 - 本方案与 `docs/process/HANDOFF.md` 顶部指针同步。
+
+## 10. 阶段 3 已落地 + 真机调试挖出的 5 个坑
+
+### 10.1 落地内容
+
+- `src/content/dynamic-rescan.ts`（新增）：把 `dynamic-queue.ts` 的注入式外部依赖
+  接到真实 DOM —— `foldRecord()`（record→dirty root 折算）、`findDirtyRoot()`
+  （原版 `m()`）、`splitRoot()`（原版 `S()`）、`cleanRoot()`（原版 `c2()`）、
+  `cleanTranslatedParagraph()`（原版 `Z9()`）、`setSkipMark/clearSkipMark`
+  （原版 `ige()/xO()`）、`x()` 等价体（`Y9` + 稳定窗口门禁）。
+- `src/content/index.ts`：
+  - `setupDynamicRescan()` 换成原版 `vge()` 队列（原「去抖 + 全页重扫 +
+    源文本去重」的简化实现删除）；
+  - `parseRoot()` = `Y9(e, E, {...}, "dynamic")` 等价执行体；
+  - `insertTranslation()` 打**临时**自有标记（下一轮宏任务清除）。
+- `src/shared/constants.ts`：新增 `TRANSLATED_PARA_ATTR`（原版字面量
+  `data-imt-p`）与 `OWN_MUTATION_ATTR`（原版临时 `immersive` 的等价物）。
+- `tests/e2e/dynamic-rescan.test.ts`（新增）：真浏览器 3 个场景
+  （动态补翻 / 不多译 / 自译文忽略）。
+
+### 10.2 五个坑（都是真机调试实测出来的，**不是推演**）
+
+| # | 现象 | 根因 | 修法 |
+|---|---|---|---|
+| 1 | 首轮 10 段译文被清成 **0 段** | `c2()` 只删 DOM 译文，不清 `state.renders` ⇒ DOM 与渲染记录失步 | `cleanRoot(root, restore)` 成对清理：`restoreParagraph()` + 兜底删残留 wrapper |
+| 2 | 每段留下 **3–10 份**译文 | `splitRoot()` 的父级判定多加了「译文 wrapper」一条 ⇒ 已译段落进不了 `reusedRoots` ⇒ `c2()` 永不清理 | 严格照抄 W:25628 / W:25651：父级判定**只看**「已译段落标记」 |
+| 3 | 整页被反复重翻（10 → 98 份） | 本项目**没有**原版的 mark 管理器（`$n.hasMark`）⇒ 重扫时无法识别「已处理过」 | `parseRoot()` 用 `translatedContainers` 过滤已译段落（同一集合，旧简化实现也在用） |
+| 4 | 动态插入的段落**不被补翻** | 译文插入触发的 mutation 落进队列 ⇒ `c2()` 清掉刚插的译文 | 原版靠**临时** `immersive` 标记（`AN()` 的 `setTimeout(…,0)` 清除）让 `XQe()` 忽略 ⇒ 本项目加 `OWN_MUTATION_ATTR` 等价物 |
+| 5 | 动态段落译文**停在 body 级 root** | `findDirtyRoot()` 照抄了原版 `m()` 的 `k !== document.body` 条件，但原版返回 body 是**兜底**；本项目早前误改成「跳过 body 后继续上溯到 html」 | 回到原版口径（body 作兜底返回），并靠坑 3 的过滤收口 |
+
+### 10.3 验证
+
+- `npm run check` **1363/1363**、`npm run verify:snapshot` **16 组全可比 / 0 不可比**、
+  `npm run test:e2e` **26/26**（含新增 3 个动态重扫场景）、
+  `npm run test:ui` options 16/16 + popup 12/12、`npm run build` 全绿。
+- 真机行为（装载 `dist/` + fixture 页）：首轮 10 段译文 ⇒ 动态插入 1 段后
+  **11 段**（每段恰好 1 份，无重复），新段落译文存在。
