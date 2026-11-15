@@ -11,6 +11,7 @@ import { countLines, countWords, NO_TRANSLATE_REGEXPS } from '../shared/text.ts'
 import { safeTest } from '../shared/safe-regex.ts'
 import { AGENT_MARK_ATTR, TRANSLATION_ONLY_ATTR } from '../shared/constants.ts'
 import { matchesExcludeRegexps, type ExcludeRegexpTable } from './exclude-regexps.ts'
+import { resolveCommonAncestorContainer } from './common-ancestor.ts'
 
 /**
  * 行内 display 取值名单（原版 `YNe`）。
@@ -193,6 +194,19 @@ export interface Paragraph {
   parts: ParagraphPart[]
   /** 公共祖先容器（译文落点）。 */
   container: Element
+  /**
+   * 原版 `commonAncestorContainer`（`VGe()` W:17569 字段）——
+   * 由 `GC()`（`mK_2.js:11488`）按「所有 flatNodes 祖先链的公共部分中最深的
+   * 元素」计算，且命中 `atomicBlockSelectors` 的祖先会被跳过。
+   *
+   * ⚠️ **与 `container` 不是同一个东西**：`container` 是本项目按
+   * 「包含全部文本节点的最深元素」算的译文落点；原版的公共祖先是按
+   * **flatNodes**（含元素节点）算的，两者在 atomic 命中与多节点场景下会不同。
+   * 原版动态重扫的稳定窗口判定作用在这个字段上（`x()` W:25575）。
+   *
+   * 只读字段：不参与译文落点计算，因此不影响首轮渲染与 32/32 快照。
+   */
+  commonAncestorContainer: Element
   /**
    * 紧随浮动元素（原版 `hasFloatElement`，F() @2243405 / v() @2246012）。
    * 渲染时给块级译文追加 `display:inline`（t1() @2254868）。
@@ -516,6 +530,35 @@ export interface ScanOptions extends ParagraphThresholds {
    * 字号 ≥ 阈值的单字符块级元素不算独立块，该字母并入父元素段落。
    */
   paragraphFirstLetterFontSize?: number
+  /**
+   * 逐段落「要不要解析/翻译」的回调（原版 `Y9()` 的 `shouldParseParagraph`，
+   * `entry.js:21707`）。
+   *
+   * 原版语义（`entry.js:21704-21713`）：
+   * ```js
+   * onParagraph: async (o)=>{
+   *     if (n?.shouldContinue?.() !== false) {
+   *         Et("paragraph_detected_count");
+   *         if (n?.shouldParseParagraph && !n.shouldParseParagraph(o).shouldParse) {
+   *             n.onParsed?.(null);
+   *             return;
+   *         }
+   *         n?.onParsed?.(o ?? null);
+   *         await bO(e, o, false, false, r, undefined, n?.shouldContinue);
+   *     }
+   * }
+   * ```
+   * ⇒ 返回 `shouldParse: false` ⇒ 该段落**不翻译**（原版走「跳过」分支）。
+   *
+   * 本项目等价：`shouldParse === false` 的段落会从结果里剔除，
+   * 并计入 `onParsed(null)`。**不传该回调 ⇒ 行为与之前完全一致**
+   * （这是 32/32 快照不回归的前提）。
+   */
+  shouldParseParagraph?: (paragraph: Paragraph) => { shouldParse: boolean }
+  /** 原版 `Y9()` 的 `onParsed` 回调（W:21708 / W:21711）。 */
+  onParsed?: (paragraph: Paragraph | null) => void
+  /** 原版 `Y9()` 的 `shouldContinue` 回调（W:21705）。 */
+  shouldContinue?: () => boolean
 }
 
 /** 扫描结果。 */
@@ -850,6 +893,9 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
           nodes: [textNode],
           parts: [...pending, { type: 'text', node: textNode }],
           container: scope,
+          // 原版 `commonAncestorContainer`：遍历结束后按 `GC()` 口径重算
+          // （见下方 for 循环）。这里先给 `scope` 占位，避免未初始化。
+          commonAncestorContainer: scope,
         }
         // ⚠️ 待并入的「保留原文」元素已经**拷进**段落 —— 必须清空 pending，
         // 否则后面再来文本节点时又会被并入一次（同一个元素出现两次），
@@ -1046,6 +1092,16 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
   for (const paragraph of paragraphs) {
     paragraph.container = commonAncestor(paragraph.nodes)
     paragraph.inline = isInlineText(paragraph.text, options, displayOf(paragraph.container))
+    // 原版 `GC()`（mK_2.js:11488）口径的公共祖先：按 **flatNodes** 算，
+    // 而原版 flatNodes 存的是**元素节点**（`entry.js:17520` + `wN()` W:16953）。
+    // ⇒ 这里用段落的元素节点序列：parts 里的 element + 文本节点的 parentElement。
+    // 与上面的 `container`（译文落点）是两个不同口径，见 `Paragraph` 注释。
+    paragraph.commonAncestorContainer = resolveCommonAncestorContainer(
+      elementNodesOf(paragraph),
+      root,
+      paragraph.container,
+      { atomicBlockSelectors: options.atomicBlockSelectors },
+    )
   }
 
   // 强制行内 / 块级覆盖（原版 extraInlineSelectors / extraBlockSelectors）：
@@ -1063,6 +1119,32 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     ) {
       paragraph.kind = 'block'
     }
+  }
+
+  // 原版 `Y9()` 的逐段落门禁（W:21707-21713）：
+  // `shouldParseParagraph` 返回 false ⇒ 该段落不翻译（跳过分支），
+  // 并按原版走 `onParsed(null)`。**不传回调 ⇒ 行为完全不变**。
+  const shouldParseParagraph = options.shouldParseParagraph
+  const onParsed = options.onParsed
+  const shouldContinue = options.shouldContinue
+  if (shouldParseParagraph) {
+    const kept: Paragraph[] = []
+    for (const paragraph of paragraphs) {
+      if (shouldContinue?.() === false) {
+        onParsed?.(null)
+        continue
+      }
+      if (!shouldParseParagraph(paragraph).shouldParse) {
+        onParsed?.(null)
+        continue
+      }
+      kept.push(paragraph)
+      onParsed?.(paragraph)
+    }
+    paragraphs.length = 0
+    paragraphs.push(...kept)
+  } else if (onParsed) {
+    for (const paragraph of paragraphs) onParsed(paragraph)
   }
 
   return { paragraphs, matchedSelectors }
@@ -1160,6 +1242,31 @@ export function isDropCapLetter(element: Element, threshold: number): boolean {
   if (!view) return false
   const fontSize = Number.parseFloat(view.getComputedStyle(element).fontSize)
   return Number.isFinite(fontSize) && fontSize >= threshold
+}
+
+/**
+ * 段落的**元素节点**序列（原版 `flatNodes` 的等价口径）。
+ *
+ * 证据：`entry.js:17520` `p.flatNodes.push(w)`，而 `w` 经 `wN()`（W:16953）
+ * 只在 `nodeType === ELEMENT_NODE || DOCUMENT_FRAGMENT_NODE` 时才入列
+ * ⇒ flatNodes **不含文本节点**。
+ *
+ * 本项目的段落由 `parts`（文本 + 保留原文的行内元素）与 `nodes`（文本节点）
+ * 组成 ⇒ 对应元素节点 = parts 里的 element + 文本节点的 `parentElement`。
+ */
+function elementNodesOf(paragraph: Paragraph): Element[] {
+  const elements: Element[] = []
+  const seen = new Set<Element>()
+  const push = (element: Element | null | undefined): void => {
+    if (!element || seen.has(element)) return
+    seen.add(element)
+    elements.push(element)
+  }
+  for (const part of paragraph.parts) {
+    if (part.type === 'element') push(part.element)
+  }
+  for (const node of paragraph.nodes) push(node.parentElement)
+  return elements
 }
 
 /** 包含全部文本节点的最深元素。 */

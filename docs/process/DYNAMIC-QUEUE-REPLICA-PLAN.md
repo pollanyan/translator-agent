@@ -133,9 +133,14 @@
 | 0 | 干净基线 `3298632`；`vge()` 全文走读 + §2.3 的 10 个外部依赖逐个取证；内核逐字补齐 `mWe=12` / `imtParagraphStats` / `h()` + 9 个对照单测；本方案落盘 | ✅ 已完成 |
 | 1 | 复刻 8 状态 + 12 子函数为**可注入模块**，外部依赖按原版名注入；新增队列行为单测（tick 幂等、冲突暂存、`Vp` 1100ms、`C` 去重、`S` 分解） | ✅ 已完成（18/18 单测）；DOM 折算 `foldRecord()` 与 `x()`→`Y9` 按方案留给阶段 2/3 |
 | — | ⚠️ 阶段 1 模块**尚未接入运行时**，不得记为「缺口已修」；接线在阶段 3 | 进行中 |
-| 2 | 给 `scanParagraphs()` 增加 `shouldParseParagraph` 回调（按 `commonAncestorContainer` 判定），形成 `Y9` 等价执行体 | 待开工 |
+| 2 | 给 `scanParagraphs()` 增加 `shouldParseParagraph` 回调（按 `commonAncestorContainer` 判定），形成 `Y9` 等价执行体 | ✅ 已完成：`common-ancestor.ts`（`GC()` 逐字复刻）+ `scanner.ts` 只读字段 + 门禁回调，单测 24/24 |
+| 3 | `setupDynamicRescan()` 的 observer 回调换成队列 `g()` 的 record→root，接线 `paragraphStableWindow` | 待开工 |
 | 3 | `setupDynamicRescan()` 的 observer 回调换成队列 `g()` 的 record→root，接线 `paragraphStableWindow` | 待开工 |
 | 4 | 全量验证 + 32/32 快照比对 + 新增动态页差分场景 | 待开工 |
+
+⚠️ **阶段 2 已完成，但阶段 3 未做 ⇒ `paragraphStableWindow` 仍未生效**。
+`scanParagraphs()` 现在具备接收门禁回调的能力（默认不传 ⇒ 行为完全不变），
+但**没有任何调用方传它**，`setupDynamicRescan()` 仍是简化重扫。
 
 ---
 
@@ -217,5 +222,37 @@
 `shouldParseParagraph({ commonAncestorContainer: paragraph.container, ... })`，
 `shouldParse === false` 则移出 `paragraphs` 并计 `onParsed(null)`
 （对应 `Y9()` W:21707-21709）。默认不传回调 ⇒ 行为完全不变。
+
+## 9. 阶段 2 已落地的具体改动
+
+- **取证更正两处**（均改的是我的注释/断言，实现按源码）：
+  ① `GC()` 的上界 `t` **在**祖先链里 —— 原版 `while((i = i.parentNode) && (o.add(i), i !== t))`
+     用逗号运算符，先 `o.add(i)` 再判 `i !== t` ⇒ `t` 入链后循环才停，
+     链 = 「从 parent 到 t（含 t）」，**不含 t 之上**。
+  ② 原版 `flatNodes` 存的是**元素节点**，不是文本节点 —— `entry.js:17520`
+     `p.flatNodes.push(w)`，`w` 经 `wN()`（W:16953）只允许
+     `ELEMENT_NODE` / `DOCUMENT_FRAGMENT_NODE` 入列。
+     ⇒ 公共祖先必须按**元素节点**求；若按文本节点求，链首会落在段落内层
+     `<p>`，`atomicBlockSelectors` 分支根本没机会命中（实测已复现）。
+- `src/content/common-ancestor.ts`（120 行）：`GC(e,t,n)` 逐字复刻 +
+  `resolveCommonAncestorContainer()`（`VGe()` W:17542-17544 的 null 回退）。
+- `src/content/scanner.ts`：
+  - `Paragraph.commonAncestorContainer`：**只读**字段（不参与译文落点，
+    不影响首轮渲染 ⇒ 32/32 快照零风险）；
+  - `elementNodesOf(paragraph)`：按原版 flatNodes 口径取元素节点序列；
+  - `ScanOptions.shouldParseParagraph` / `onParsed` / `shouldContinue`：
+    **可选**回调，对应 `Y9()` W:21704-21713；
+    `shouldParse === false` ⇒ 段落被剔除并走 `onParsed(null)`；
+    **不传回调 ⇒ 行为与之前完全一致**。
+- `tests/content/common-ancestor.test.ts`（14/14）：
+  公共祖先最深性、bound 在链内、atomic 跳过、空输入与回退、无效选择器容忍。
+- `tests/content/scanner-parse-gate.test.ts`（10/10）：
+  字段存在性、只读性、atomic 命中时上移而 `container` 不变、
+  门禁剔除/部分放行/`onParsed(null)`/`shouldContinue` 中断、
+  不传回调时段落数不变。
+- **验证**：`npm run check` **1349/1349**、`npm run verify:snapshot`
+  **16 组全可比 / 0 组不可比**（新增只读字段**未造成回归**）、
+  `npm run test:ui` options 16/16 + popup 12/12、`npm run test:e2e` **23/23**、
+  `npm run build` 全绿、`dist/manifest.json` = `0.0.8`。
 
 - 本方案与 `docs/process/HANDOFF.md` 顶部指针同步。
