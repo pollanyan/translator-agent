@@ -292,3 +292,21 @@
   `npm run test:ui` options 16/16 + popup 12/12、`npm run build` 全绿。
 - 真机行为（装载 `dist/` + fixture 页）：首轮 10 段译文 ⇒ 动态插入 1 段后
   **11 段**（每段恰好 1 份，无重复），新段落译文存在。
+
+## 11. 阶段 4：动态页差分场景（已完成）
+
+新增 `tests/e2e/dynamic-diff.test.ts`，覆盖方案 §5 的 4 条验收口径
+（第 1 条在 `tests/e2e/dynamic-rescan.test.ts`）：
+
+| 口径 | 用例 | 结果 |
+|---|---|---|
+| ① 动态插入被补翻 | `dynamic-rescan.test.ts` ① | ✅ |
+| ② 稳定段落不重翻（无多译） | `dynamic-diff.test.ts` ② | ✅ 每段恰好 1 份译文 |
+| ③ 流式追加不误译中间态 | `dynamic-diff.test.ts` ③ | ✅ 内容稳定后才翻，且只有 1 份 |
+| ④ `paragraphStableWindow=false` 只停跳过判定 | `dynamic-diff.test.ts` ④ | ✅ 队列照常运行，动态段落仍补翻 |
+
+**打法要点**（供后续复用）：
+- 等首轮译文必须等**稳定**（连续 3 次采样不变），不能只等「数量 > 0」
+  —— 首轮是分批发送的（250ms/6 段、1500ms 上限），提前插入会与首轮并发；
+- 改配置走 SW 里的 `chrome.storage.local`（键 `immersiveTranslateConfig`），
+  在**触发翻译之前**改，否则 content 读的是旧配置。
