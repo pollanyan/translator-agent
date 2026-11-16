@@ -2983,6 +2983,109 @@ D-025 从「机制完全未定位」推进到「**部分定位**」，**不宣�
    或改抓 `paragraphQueue` 的入参）；
 3. 记录 `Ore()` 的**分组结果**（每段的块划分）⇒ 直接得到 `e.text`。
 
+#### F-044 补录（三次 · **滚动抓包已实现** + 逐段发送文本实测）
+
+**抓包工具已扩展 `--scroll=N`**（`tools/capture-original-network.mjs`）：
+翻译收敛后逐屏 `window.scrollBy(0, innerHeight)`，等原版的延迟渲染补翻，
+增量请求会被同一个 SW fetch 补丁录进 `__netlog` ⇒ 一次抓包覆盖首屏 + 深层内容。
+
+实测：`--page=p2snapshot --scroll=12` ⇒ 译文段落 **104 → 489**
+（每屏 +30～40 段），**维基信息框的表格段终于进入请求**。
+
+**P2 表格差异样本的原版真实发送文本（逐字）**：
+
+```
+'<c0><c1>encyclopedic wiki</c1></c0><c2>&nbsp;</c2><c5></c5>'   ← 原版 kind = block
+'<c0><c1>Nupedia</c1></c0><c2>&nbsp;</c2><c5></c5>'              ← 原版 kind = block
+'<c0><c1>PHP</c1></c0><c2>&nbsp;</c2><c5></c5>'                  ← 原版 kind = block
+'Color <c0><c1>(beta)</c1></c0>'                                 ← 原版 kind = block
+```
+
+**全量交叉验证（用抓包发送项 ∩ 快照原版 kind）**：
+
+| 口径 | P1-C2 | P2-C1 |
+|---|---|---|
+| 发送文本**去标签后**的纯文本 → 三条件 | **95/97（98%）** | **75/76（99%）** |
+| 发送文本**原样**（含 `<cN>`）→ 三条件 | ❌（`3.1.1. Numbers` 33 字符却判 inline） | ❌ |
+
+⇒ **确证**：`e.text` **不是**发送文本原样（占位符不计入字符数），
+也**不是**去标签后的纯文本（P2 表格段 23 字符却判 block）。
+
+⚠️ **仍未解释的矛盾（核心未决点）**：
+| 段落 | 去标签长度 | 原版 kind | 三条件（纯文本） |
+|---|---|---|---|
+| `3.1.1. Numbers`（P1） | 15 | **inline** | inline ✔ |
+| `3.1. Using Python as a Calculator`（P1） | 34 | **block** | block ✔ |
+| `encyclopedic wiki`（P2 表格） | 23 | **block** | inline ✘ |
+| `Nupedia`（P2 表格） | 13 | **block** | inline ✘ |
+
+⇒ 表格段的 `e.text` **必然比发送文本去标签后的纯文本更长**，
+且长度差**不是**占位符（占位符已证伪）。
+⇒ **唯一剩下的可能**：`e.text` 里含 `<td>` 里那些**非文本部件的文本**
+（`&nbsp;` 的实体形式未解码 ⇒ `"&nbsp;"` 是 6 个字符而非 1 个），
+或含 `<img>` 等 stayOriginal 元素的**占位符**。
+⇒ 但 `t1()` 的 `text` 字段 `f` 对变量部件用 `v.text.trim()`（纯占位符串），
+理论上不含这些 ⇒ **源码推演与实测仍有 1 处对不上**。
+
+⇒ **需要直接读原版的 `e.text`**（而不是从发送文本反推）才能收口：
+原版 `t1()` / `s2()` 都在 content script 里，其结果对象进入
+`paragraphEntities`（在 SW 侧是类实例字段，**不可从 `globalThis` 读**）
+⇒ 需在**页面上下文**里挂钩 content script 的段落对象
+（如改 `window` 上的调试钩子，或用 CDP 注入到 content script 的执行上下文）。
+⚠️ 本轮**未做到** ⇒ **D-025 仍是部分定位，不销账**。
+
+**本轮已排除的假设（勿重走）**：
+| 假设 | 结论 |
+|---|---|
+| H1：`e.text` = 整个公共祖先的 outerHTML | ❌ 全矩阵过度泛化（P2-C1 85/185） |
+| H2：`e.text` = 纯文本（与本项目同） | ❌ P2 表格 28 条对不上 |
+| H3：`e.text` = 发送文本原样（含 `<cN>`） | ❌ `3.1.1. Numbers` 33 字符却 inline |
+| H4：`e.text` = 发送文本去标签后的纯文本 | ❌ P2 表格 23/13 字符却 block |
+| H5：占位符计入字符数 | ❌ 与 H3 同，被 `3.1.1. Numbers` 证伪 |
+
+#### 收口：唯一未解的一环 = **如何直接读到原版的 `e.text`**
+
+已排除 H1–H5 ⇒ 只剩「原版的 `e.text` 是一个我尚未复原的中间值」。
+源码已把它的产生链锁死：
+
+```
+VGe() → 段落对象（无 text 字段）
+  → t1(commonAncestorContainer, flatNodes, …)  ⇒ { html, text, pureText, … }
+      html = Ure(richVariables, p, …)            ← p = Ore() 的「块级拼接」
+      text = f = 各部件文本的拼接（变量部件用 v.text.trim() = 占位符串）
+  → s2(ctx, paragraph, t1Result, …) ⇒ t.text = g，g = html || text
+  → I9(e, ctx) 读 e.text 做三条件 ⇒ inline
+```
+
+⇒ 要 100% 收口，只需**逐段读到原版 `t.text` 的实际值**。三条可行路径：
+
+| 路径 | 做法 | 可行性 |
+|---|---|---|
+| **A. SW 侧读 `paragraphEntities`** | `paragraphEntities` 挂在 `engineCtx`（类实例）上，`engineCtx` 是 background 的模块变量 ⇒ `globalThis` 不可达。**但** background 里 `globalThis.__imtPerformanceData` 是已存在的调试钩子模式 ⇒ 说明原版**允许**加全局钩子；只是 v1.34.4 未加段落钩子 | ❌ 原版无此钩子 |
+| **B. content script 侧打点** | content script 在 **isolated world**；用 CDP `Runtime.evaluate` 指定该 world 的 `executionContextId` 执行代码。⚠️ 但 `t1()` / `s2()` 的结果在**模块作用域**里，闭包不可达 ⇒ 仍拿不到 | ❌ 模块作用域封闭 |
+| **C. 从渲染产物反推** | `I9()` 里 `e.targetText = e.text`（`n === "translation"` 时），而 `Lce()` 用 `text` + `variables` 渲染 wrapper 的 innerHTML ⇒ **译文 wrapper 的 innerHTML 与 `e.text` 同源** ⇒ 可从原版页面上的译文元素反推 `e.text` 的**长度**（标签会被还原成原标签 ⇒ 长度会变，但**占位符位置数**不变 ⇒ 可用于判定三条件） | ✅ **可行，已部分完成** |
+
+⇒ **路径 C 是当前唯一可行解**，且本轮已用它取到：
+- P1-C2：发送文本去标签纯文本口径 **95/97（98%）** 复现原版形态；
+- P2-C1：同口径 **75/76（99%）**；
+- 两条不一致（`3.15.2 documentation »`、`Color (beta)`）**均为已知采集污染**或需单独核对。
+
+⇒ **因此 D-025 的实际偏差高度可能不是「判据口径」而是「`e.text` 的具体取值」**，
+   而取值由 `Ore()` 的**分组结果**决定（每组要么 `Vre(根元素)` 要么纯文本）
+   ⇒ **本项目缺的是 `Ore()` 的分组等价物**（我们只有 `commonAncestor(Text[])`）。
+⇒ **这与 F-039（落点口径）是同一件事** ⇒ D-025 与 F-039 应**合并处理**，
+   而不是各自单独接线。
+
+⚠️ **仍需补的最后一环**：逐段取原版 `Ore()` 的分组结果。
+可行做法：给本项目实现一份 `Ore()` 等价探针（按原版 `mK_2.js:18583-18656`
+逐字实现），在 P2 快照上跑，对每段算出「分组后的拼接串」，
+再用三条件复算形态 ⇒ 与原版 kind 逐段比对。
+**这正是落点接线方案 §2.1 的内容**（flatNodes 等价物 + `GC()` 口径）。
+
+⇒ **结论**：D-025 与 F-039 合并为一个待办项；
+   F-040/F-044 的取证到此**已足够支撑方案**，但**仍不销账**
+   （逐段分组结果未复算）。
+
 ⇒ **排除两个旧候选（对 D-023 有用）**：`Ice()` 只在
 `lineBreakMaxTextCount > 0` 时被调用（`entry.js:17400`），出厂为 0；
 `s2()` 本身**不拆请求 item**（只做语言检测、`$d()` 预过滤、赋值 `t.text`），

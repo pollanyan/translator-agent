@@ -64,6 +64,18 @@ function parseArgs(argv) {
     url: '',
     offline: false,
     page: 'default',
+    /**
+     * 翻译收敛后**向下滚动多少屏**再抓一次增量请求（2026-11-16 加）。
+     *
+     * 背景：原版有**视口门禁**（`W9()` 延迟渲染），只渲染「视口 + N 屏」内的
+     * 段落 ⇒ 页面首屏之外的内容**不发请求**、抓包里看不到。
+     * 实测：`--page=p3snapshot` 原版 `translatedCount = 0`（P3 快照过大，
+     * 信息框/侧栏都在首屏之外）；`--page=p2snapshot` 只抓到 105 段导航区，
+     * **维基信息框的表格段（正是 D-025 的差异样本）根本不在请求里**。
+     *
+     * ⇒ 滚动后原版的延迟渲染会补翻 ⇒ 能拿到差异样本的真实请求体。
+     */
+    scroll: 0,
   }
   for (const arg of argv) {
     const [key, value] = arg.replace(/^--/, '').split('=')
@@ -73,6 +85,7 @@ function parseArgs(argv) {
     else if (key === 'url') args.url = value
     else if (key === 'page') args.page = value
     else if (key === 'offline') args.offline = true
+    else if (key === 'scroll') args.scroll = Number(value)
   }
   return args
 }
@@ -687,6 +700,34 @@ async function main() {
         () => document.querySelectorAll('.immersive-translate-target-inner').length,
       )
       if (count > 0 && i > 8) break
+    }
+
+    // ⚠️ **滚动补翻**（2026-11-16 加）：原版的视口门禁只渲染「视口 + N 屏」，
+    // 首屏之外的段落**不发请求** ⇒ 抓包里看不到 D-025 的差异样本
+    // （维基信息框的 `<td>`、MDN 侧栏）。滚动会触发原版的延迟渲染补翻。
+    // 滚动后的**增量请求**会被同一个 SW fetch 补丁录进 `__netlog` ⇒
+    // 一次抓包就能同时拿到首屏与深层内容。
+    if (args.scroll > 0) {
+      for (let s = 1; s <= args.scroll; s += 1) {
+        await page.evaluate(() => {
+          window.scrollBy(0, window.innerHeight)
+        })
+        // 等原版把新进入视口的段落翻完（它有延迟渲染 + 请求队列）
+        await new Promise((r) => setTimeout(r, 4000))
+        const state = await page.evaluate(() => ({
+          y: Math.round(window.scrollY),
+          inner: document.querySelectorAll('.immersive-translate-target-inner').length,
+        }))
+        console.log(`[capture] 滚动第 ${s} 屏：${JSON.stringify(state)}`)
+      }
+      // 最后一屏再等收敛
+      for (let i = 0; i < 20; i += 1) {
+        await new Promise((r) => setTimeout(r, 1000))
+        await page.evaluate(
+          () => document.querySelectorAll('.immersive-translate-target-inner').length,
+        )
+        if (i > 5) break
+      }
     }
 
     const swLog = await evalInWorker(() => globalThis.__netlog ?? [])
