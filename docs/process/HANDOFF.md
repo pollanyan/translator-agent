@@ -209,6 +209,31 @@
 >      本项目用「按空白切」替身 ⇒ **该分支出厂不触发**
 >      （实测请求项最长 667 字符 ≪ 1800）。
 >
+> ⑮ **F-053（2026-11-16）：批 4 + 批 5 已落地** ——
+>    **页面初始化的三道时序门**此前一道都没有，现按原版补齐：
+>    ① **domready 竞速**（`entry.js:113494-113498`，`domCheckTimeout=500`）；
+>    ② **主框架文本门槛**（`H9e()`，`mainFrameMinTextCount=50` /
+>       `mainFrameMinWordCount=5`）⇒ 正文不足则**推迟开翻**
+>       （原版 `EH` 重试：立即试一次，不满足则每 100 ms 重试，
+>       超 `?? 3000` 后**继续翻**；iframe 里则**不翻**）；
+>    ③ **开翻前初始等待**（`urlChangeDelay=50`）。
+>    - 新增 `src/content/page-init-gate.ts`；
+>      `src/content/url-rule-watch.ts` 补 `urlChangeEnabled()` /
+>      `shouldRestartAfterUrlChange()`（原版 `ZQe()` 的两个前置条件）。
+>    - ⚠️ **顺带修好一个真实缺陷**：站点规则的 `mutationConfig.add` 覆盖
+>      **此前被整个丢弃**（`mutationConfig` 不在 `CONSUMED_RULE_FIELDS`）
+>      ⇒ `linkin` / `common-stable` 的 `paragraphStableWindow: false`、
+>      `drizzle` / `yahoo` 的 `enableUrlChange: true` 全部失效。
+>      已补白名单 + schema 改 `looseObject`（**声明字段仍是 5 个**）。
+>    - 单测 `tests/content/page-init-gate.test.ts` **19 条** +
+>      `tests/shared/site-rules.test.ts` 补 1 条；
+>      `npm run check` **1470/1470**；
+>      `verify:parity` **B 类 32 → 28**（真缺口 **20 → 16**），零新增。
+>    - ⚠️ **`waitForSelectorsTimeout` 仍不接**（本项目无 `waitForSelectors`
+>      ⇒ 接了就是空壳）。
+>    - ⚠️ 批 4/5 只改**时序**，不改请求体 ⇒ 措辞维度不受影响；
+>      但**开翻时刻**变了 ⇒ 重采时注意首屏段落的覆盖时机。
+>
 > 🟢 **上一轮状态指针（2026-11-14 · v0.0.8 · 用户 7 张截图复核轮）**：
 > ① **目标**：按原插件 v1.34.4 代码逻辑完整复刻、翻译质量不低于原版。
 >    **快照矩阵 32/32 ✅**（`docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`，

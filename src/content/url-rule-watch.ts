@@ -75,3 +75,44 @@ export function decideUrlChangeAction(input: {
 export function urlChangeDebounceMs(mutationChangeDelay: number | undefined): number {
   return mutationChangeDelay || 50
 }
+
+/**
+ * 原版 `mutationConfig.enableUrlChange`（`Tge()` entry.js:25372）。
+ *
+ * ⚠️ **出厂未设置**（原版 1.34.4 的 `generalRule.mutationConfig` 只有 5 个
+ * 字段：`consumeTimeout` / `buildTimeout` / `checkSelfUpdate` /
+ * `enableObserver` / `paragraphStableWindow`）⇒ 恒 falsy ⇒
+ * `ZQe()` 默认**不触发**。
+ * 只有 **2 条站点规则**用 `mutationConfig.add` 把它置 true
+ * （`drizzle` / `yahoo`）⇒ 那个开关才生效。
+ */
+export function urlChangeEnabled(mutationConfig: unknown): boolean {
+  if (!mutationConfig || typeof mutationConfig !== 'object') return false
+  return (mutationConfig as { enableUrlChange?: unknown }).enableUrlChange === true
+}
+
+/**
+ * 原版 `ZQe()`（`entry.js:25355-25365`）：换页后**延迟重翻**。
+ *
+ * ```js
+ * function ZQe(e) {
+ *     if (e.urlChangeDelay <= 0 || (clearTimeout(gge), e.translateState == "original")) {
+ *         return false;
+ *     }
+ *     Uc(e.urlChangeDelay > 20);
+ *     gge = setTimeout(()=>{ let e_ctx = e.ctx; u2(e_ctx); }, e.urlChangeDelay);
+ * }
+ * ```
+ *
+ * ⇒ 两个前置条件：**延迟 > 0** 且 **页面已有译文**（`translateState != "original"`）。
+ *
+ * @returns 是否应当安排一次延迟重翻
+ */
+export function shouldRestartAfterUrlChange(options: {
+  urlChangeDelay: number | undefined
+  /** 页面上是否已有译文（原版 `translateState != "original"`）。 */
+  hasTranslation: boolean
+}): boolean {
+  if (!options.hasTranslation) return false
+  return (options.urlChangeDelay ?? 0) > 0
+}

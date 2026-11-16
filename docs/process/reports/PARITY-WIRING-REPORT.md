@@ -1,6 +1,6 @@
 # 代码保真度接线报告
 
-> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-16T10:24:54.269Z
+> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-16T10:34:02.987Z
 > 纯诊断：列出「有没有真参考原版」的可执行证据，不替代人工判定。
 
 ## A. 原版代码读取、本项目源码完全没出现的字段
@@ -74,7 +74,7 @@
 
 ## B. schema 声明但源码零消费（本项目零消费 ≠ 原版死配置）
 
-声明 110 个字段，本项目零消费 **32** 个。
+声明 110 个字段，本项目零消费 **28** 个。
 
 > ⚠️ **「本项目零消费」不等于「原版死配置」**（F-043，2026-11-16）：
 > 「原版读取」列为 **是** 的字段是**真实缺口**（原版确实用，本项目没接）；
@@ -92,7 +92,6 @@
 | `cleanIntervalDay` | 否 |
 | `defaultTranslationServicesOrder` | **是** |
 | `detectTextBufferLength` | **是** |
-| `domCheckTimeout` | **是** |
 | `enableDynamicIgnore` | 否 |
 | `enableServerDetectLanguage` | **是** |
 | `excludeRegexps` | **是** |
@@ -105,8 +104,6 @@
 | `longBuildDomLength` | 否 |
 | `longBuildPageLength` | **是** |
 | `longHtmlTextLength` | **是** |
-| `mainFrameMinTextCount` | **是** |
-| `mainFrameMinWordCount` | **是** |
 | `maxAgeDay` | **是** |
 | `pageLangDetectWeight` | **是** |
 | `preWhitespaceDetectedTags` | 否 |
@@ -114,13 +111,12 @@
 | `shadowRootSelectors` | 否 |
 | `skipEditableCheck` | **是** |
 | `toastErrorMinTimes` | **是** |
-| `urlChangeDelay` | **是** |
 | `visibleDelay` | 否 |
 | `waitForSelectorsTimeout` | **是** |
 
 ## C. 导出函数定义了但其它源码零调用（实现了没接线）
 
-导出函数 221 个；生产零调用 **2** 个，仅测试引用 **19** 个。
+导出函数 230 个；生产零调用 **2** 个，仅测试引用 **19** 个。
 
 | 函数 | 定义文件 |
 |---|---|
@@ -153,7 +149,7 @@
 
 ## D. CONSUMED_RULE_FIELDS
 
-站点规则可覆盖字段白名单 **49** 个。
+站点规则可覆盖字段白名单 **50** 个。
 
 ## E. 排除白名单分母审计
 

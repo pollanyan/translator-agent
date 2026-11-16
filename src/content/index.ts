@@ -68,6 +68,7 @@ import {
   restoreRichVariables,
 } from './rich-text.ts'
 import { detectLocalLanguages, guessLanguage, pageLanguage } from './source-language.ts'
+import { delay, mainFrameText, waitForDomReady, waitForMainFrameText } from './page-init-gate.ts'
 import { clearAllLoading, clearLoadingByIds, LOADING_ATTR, showLoadingFor } from './loading.ts'
 import {
   applyInitialGlobalAttributes,
@@ -83,7 +84,13 @@ import {
 } from './style-inject.ts'
 import { createDynamicRescan } from './dynamic-rescan.ts'
 import { clearPageStateAttributes, resetSessionState } from './cancel.ts'
-import { decideUrlChangeAction, isUrlChanged, urlChangeDebounceMs } from './url-rule-watch.ts'
+import {
+  decideUrlChangeAction,
+  isUrlChanged,
+  shouldRestartAfterUrlChange,
+  urlChangeDebounceMs,
+  urlChangeEnabled,
+} from './url-rule-watch.ts'
 import { visibleRootMargin as viewportRootMargin, type ViewportConfig } from './viewport-margin.ts'
 import { deferredRender, paragraphForDeferredRender } from './deferred-render.ts'
 import { readFrameGuardContext, shouldSkipInvisibleFrame } from './content-guard.ts'
@@ -1016,7 +1023,35 @@ async function checkUrlChange(
     },
     hasTranslation: state.renders.size > 0 || state.translated.size > 0,
   })
-  if (action === 'none') return false
+  if (action === 'none') {
+    // 原版 `Tge()`（`entry.js:25372`）：
+    // ```js
+    // return !!(await rYe(e) || (pge(e, t), rule.mutationConfig.enableUrlChange && ZQe(e)));
+    // ```
+    // ⇒ **规则没变**（`rYe()` 返回 false）时，原版会
+    // ① 重新匹配规则（`pge()`）② 若 `mutationConfig.enableUrlChange`
+    // ⇒ `ZQe()`：**延迟 `urlChangeDelay` 后重翻**。
+    //
+    // ⚠️ `enableUrlChange` **出厂未设置**（原版 `mutationConfig` 只有 5 个字段）
+    // ⇒ 恒 falsy ⇒ 默认**不触发**；只有 `drizzle` / `yahoo` 两条站点规则
+    // 用 `mutationConfig.add` 置 true ⇒ 那个开关才生效。
+    if (!urlChangeEnabled(fresh.generalRule.mutationConfig)) return false
+    if (
+      !shouldRestartAfterUrlChange({
+        urlChangeDelay: fresh.generalRule.urlChangeDelay,
+        hasTranslation: state.renders.size > 0 || state.translated.size > 0,
+      })
+    ) {
+      return false
+    }
+    // 原版 `ZQe()`：`setTimeout(() => u2(e_ctx), e.urlChangeDelay)`
+    // ⇒ 延迟后重翻（共用同一个命名防抖定时器，后一次换页会取代前一次）。
+    void scheduleUrlChangeRestart(fresh.generalRule.urlChangeDelay ?? 0).then((proceed) => {
+      if (!proceed) return // 被后一次换页取代
+      void translatePage({ area: translationArea })
+    })
+    return false
+  }
   if (action === 'reset') {
     // 原版 `!enableSiteAutoTranslate && translateState!="original"` ⇒ `Uc()`
     cancelPageTranslation()
@@ -2220,8 +2255,48 @@ function ensureSitePreference(): Promise<'always' | 'never' | null> {
 /** 初始化。 */
 void (async () => {
   const settings = await loadSettings()
+  const rule = settings?.generalRule
+
+  // ⚠️ **批 4 / 批 5（2026-11-16）**：原版的页面初始化有**三道时序门**，
+  // 本项目此前一道都没有 ⇒ 补齐（逐条出处见 `page-init-gate.ts` 的文件头）。
+  //
+  // ① **domready 竞速**（原版 `init_page_daily`，`entry.js:113494-113498`）：
+  //    `Promise.race([domready, timeout(domCheckTimeout || 100)])`。
+  //    ⚠️ 竞速的结果被丢弃 ⇒ 它只是「**最多等到 domready**」的时序门。
+  //    本项目内容脚本是 `document_start`（与原版一致）⇒ 这道门**真的会等**。
+  await waitForDomReady(document, rule?.domCheckTimeout ?? 100)
+
+  // ② **主框架文本门槛**（原版 `H9e()`，`entry.js:112683-112710`）：
+  //    正文文本不足 `mainFrameMinTextCount` / `mainFrameMinWordCount`
+  //    ⇒ **推迟开翻**（原版用重试执行器每 100 ms 试一次，
+  //    超过 `config.domReadyDetectTimeout ?? 3000` 后**继续翻**）。
+  //    iframe 里超时 ⇒ 原版抛错 ⇒ 该 frame **不翻**。
+  if (rule) {
+    const canTranslate = await waitForMainFrameText({
+      thresholds: {
+        mainFrameMinTextCount: rule.mainFrameMinTextCount,
+        mainFrameMinWordCount: rule.mainFrameMinWordCount,
+      },
+      // 原版 `e.config.domReadyDetectTimeout`：**原版配置里没有这个字段**
+      // （全仓只在读取点出现一次）⇒ 恒为 undefined ⇒ 走 `?? 3000`。
+      timeout: 3000,
+      // 原版 `(e.mainFrame || document.body)?.innerText || ""`
+      readText: () => mainFrameText(document),
+      // 原版 `Xe()`：iframe 内失败时**不继续翻**。
+      isFrame: window.top !== window.self,
+    })
+    if (!canTranslate) {
+      console.log('[content] iframe 正文文本不足，跳过翻译（原版 H9e 抛错）')
+      return
+    }
+  }
+
   if (settings) {
     applyState(settings.translationMode, settings.translationPosition)
+    // ③ **开翻前的初始等待**（原版 `initPage()`，`entry.js:110609-110610`）：
+    //    `if (e.rule.urlChangeDelay) await dn(e.rule.urlChangeDelay)`。
+    //    ⚠️ 出厂 50 ms ⇒ 只影响**开始翻译的时刻**，不改请求体。
+    if (rule?.urlChangeDelay) await delay(rule.urlChangeDelay)
     // 原版 `Sce(document.body, e.rule.initialGlobalAttributes)`
     // （entry.js:110615，`initPage` 阶段）：对 `document.body` 做一次
     // **批量**属性写入（`querySelectorAll` + 逐属性 set）。

@@ -737,9 +737,21 @@ export const generalRuleSchema = z.looseObject({
    * 本项目当前是简化重扫，直接套用会误伤稳定段落 ⇒ 如实登记未接线
    * （见 `docs/process/CODE-PARITY.md` §8），**不伪造已实现**。
    * 此前整个对象在 schema 与 src 中零出现 ⇒ 用户配置完全不生效。
+   *
+   * ⚠️ **2026-11-16（批 4）改为 `looseObject`**：原版的 `mutationConfig`
+   * 是**开放对象** —— 站点规则用 `mutationConfig.add` 追加字段，
+   * 801 条规则里有 **9 条**这么做：
+   * - 5 条加 `buildTimeout` / `consumeTimeout`（原版**零消费** ⇒ 死配置，
+   *   合并进来无害）；
+   * - 2 条加 `paragraphStableWindow: false`（**原版消费**，
+   *   `vge()` W:25577）—— 本项目也消费该字段；
+   * - 2 条加 `enableUrlChange: true`（**原版消费**，`Tge()` entry.js:25372
+   *   → `ZQe()`）—— 见 `src/content/url-rule-watch.ts`。
+   * ⇒ 用严格 `z.object` 会把这些**站点级覆盖整个丢掉**。
+   * ⚠️ **声明字段仍是 5 个**（与原版出厂值逐字段一致，不新增声明）。
    */
   mutationConfig: z
-    .object({
+    .looseObject({
       consumeTimeout: z.number().int().min(0).default(100),
       buildTimeout: z.number().int().min(0).default(100),
       checkSelfUpdate: z.boolean().default(true),

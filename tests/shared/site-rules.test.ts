@@ -122,6 +122,34 @@ describe('mergeRule', () => {
     })
   })
 
+  // 批 4（2026-11-16）：原版 801 条规则里有 9 条用 `mutationConfig.add`
+  // 追加字段 —— 其中 2 条加 `paragraphStableWindow: false`（原版消费）、
+  // 2 条加 `enableUrlChange: true`（原版消费）。此前 `mutationConfig`
+  // 不在白名单 ⇒ 这些站点级覆盖被**整个丢掉**。
+  it('mutationConfig.add 覆盖生效（对象浅合并，原版 `Rr()` 语义）', () => {
+    const result = mergeRule(
+      {
+        ...base,
+        mutationConfig: {
+          consumeTimeout: 100,
+          buildTimeout: 100,
+          checkSelfUpdate: true,
+          enableObserver: true,
+          paragraphStableWindow: true,
+        },
+      },
+      {
+        id: 'x',
+        'mutationConfig.add': { paragraphStableWindow: false, enableUrlChange: true },
+      },
+    )
+    assert.equal(result.mutationConfig.paragraphStableWindow, false)
+    assert.equal(result.mutationConfig.enableUrlChange, true)
+    // 未被覆盖的字段保持原值
+    assert.equal(result.mutationConfig.consumeTimeout, 100)
+    assert.equal(result.mutationConfig.enableObserver, true)
+  })
+
   it('targetWrapperTag / translationClasses / mutationChangeDelay 覆盖生效', () => {
     const result = mergeRule(
       { ...base, targetWrapperTag: 'font', translationClasses: [], mutationChangeDelay: 100 },

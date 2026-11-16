@@ -4180,3 +4180,75 @@ html 形态里**天然带换行** ⇒ `_Ne()` 才拆得出多片。
   的 `maxLength <= 0 || line === ''` 早退）✓。
 - **`isPreWhitespace` 参与的 `t1()` 分支**仍未接线 ⇒ PRE 语境下形态输入
   仍可能偏差（如实登记，见 F-050 §4）。
+
+### F-053 批 4 + 批 5：页面初始化三道时序门 + `mutationConfig` 站点覆盖（2026-11-16）
+
+**性质**：按原版源码逐字复刻（F-043 总方案 §2 的批 4 / 批 5）· 单测验证。
+本条把 **4 个真缺口**（`urlChangeDelay` / `domCheckTimeout` /
+`mainFrameMinTextCount` / `mainFrameMinWordCount`）接线落地，
+并顺带修好**站点规则 `mutationConfig.add` 覆盖被整个丢弃**的问题。
+
+#### 1. 原版逐项取证
+
+| # | 原版事实 | 出处 |
+|---|---|---|
+| 1 | **domready 竞速**：`await Promise.race([U9e?.domready, new Promise(r=>setTimeout(r, rule.domCheckTimeout \|\| 100))])` —— 竞速的**结果被丢弃**（后面紧跟 `!await H9e(a)`）⇒ 作用只是「最多等到 domready」的时序门 | `entry.js:113494-113498` |
+| 2 | `U9e.domready` = `N9e()`：`document.readyState` 已是 `interactive`/`complete` ⇒ 立即 resolve，否则等 `DOMContentLoaded` | `entry.js:112465-112472`、`112505-112520` |
+| 3 | **主框架文本门槛** `H9e()`：`(mainFrame \|\| document.body).innerText` 过 `F0(text, mainFrameMinTextCount, mainFrameMinWordCount)` 才放行；不满足则**抛错重试** | `entry.js:112683-112710` |
+| 4 | 重试执行器 `EH`：首次**立即**执行；返回 `false` 或抛错 ⇒ 等 `interval`（100 ms）再试；每次重试**前**检查「已用时间 > timeout」；超时 ⇒ 拒绝 | `entry.js:112544-112677` |
+| 5 | `H9e()` 的超时值 = `e.config.domReadyDetectTimeout ?? 3000` —— ⚠️ 该字段**原版配置里根本不存在**（全仓只在读取点出现一次）⇒ 恒 `undefined` ⇒ **恒 3000** | `entry.js:112687` |
+| 6 | `H9e()` 失败后：**顶层页面继续翻**（`return true`）；**iframe 抛出去**（`if (Xe()) throw error`）⇒ 该 frame 不翻译 | `entry.js:112701-112706` |
+| 7 | **开翻前初始等待**：`if (e.rule.urlChangeDelay) await dn(e.rule.urlChangeDelay)`（在 `initPage()` 里，早于 `initialGlobalAttributes` 与自动翻译） | `entry.js:110609-110610` |
+| 8 | **换页延迟重翻** `ZQe()`：`urlChangeDelay <= 0` 或 `translateState == "original"` ⇒ 不做；否则 `setTimeout(() => u2(ctx), urlChangeDelay)` | `entry.js:25355-25365` |
+| 9 | `ZQe()` 的触发条件在 `Tge()` 里：`rYe()` 返回 false（**规则没变**）⇒ 走 `pge()` + `rule.mutationConfig.enableUrlChange && ZQe(e)` | `entry.js:25372` |
+| 10 | ⚠️ `mutationConfig.enableUrlChange` **出厂未设置**（原版 1.34.4 的 `generalRule.mutationConfig` 只有 5 个字段）⇒ 恒 falsy ⇒ `ZQe()` 默认**不触发**；只有 **2 条站点规则**用 `mutationConfig.add` 置 true（`drizzle` / `yahoo`） | `original-default-config.json` → `generalRule.mutationConfig` |
+| 11 | ⚠️ **801 条规则里有 9 条用 `mutationConfig.add`**：5 条加 `buildTimeout`/`consumeTimeout`（原版零消费 ⇒ 死配置）、2 条加 `paragraphStableWindow: false`（**原版消费**，`vge()` W:25577）、2 条加 `enableUrlChange: true` | `original-default-config.json` → `rules[]` |
+
+#### 2. 实施
+
+- **新增** `src/content/page-init-gate.ts`：
+  `delay()` / `domReadyPromise()` / `waitForDomReady()` /
+  `mainFrameText()` / `meetsMainFrameThreshold()` / `retryUntil()` /
+  `waitForMainFrameText()`。
+- `src/content/index.ts`（**初始化路径**，与原版 `hft()` → `initPage()` 同序）：
+  1. `await waitForDomReady(document, rule.domCheckTimeout ?? 100)`；
+  2. `await waitForMainFrameText({...})` ⇒ iframe 且正文不足 ⇒ **不翻**；
+  3. `if (rule.urlChangeDelay) await delay(rule.urlChangeDelay)`；
+  4. 之后才是 `initialGlobalAttributes` 与自动翻译。
+- `src/content/url-rule-watch.ts`：新增 `urlChangeEnabled()` /
+  `shouldRestartAfterUrlChange()`；`src/content/index.ts` 的换页分支在
+  **规则没变**时按 `enableUrlChange` 走 `ZQe()` 等价路径（延迟重翻）。
+- `src/shared/schema/user-settings.ts`：`mutationConfig` 由 `z.object` 改为
+  `z.looseObject`（**声明字段仍是 5 个**，与原版出厂值逐字段一致）。
+- `src/shared/schema/site-rules.ts`：`CONSUMED_RULE_FIELDS` 补入
+  `mutationConfig` ⇒ 站点规则的 `mutationConfig.add` **不再被丢弃**。
+
+#### 3. 顺带修好的真实缺陷
+
+**站点规则的 `mutationConfig.add` 覆盖此前被整个丢弃**：
+`mutationConfig` 不在 `CONSUMED_RULE_FIELDS` ⇒ `mergeRule()` 跳过
+⇒ `linkin` / `common-stable` 的 `paragraphStableWindow: false`、
+`drizzle` / `yahoo` 的 `enableUrlChange: true` 全部失效。
+⇒ 补入白名单 + schema 改宽松后**全部生效**。
+
+#### 4. 验证
+
+- 新增 `tests/content/page-init-gate.test.ts`：**19 条**
+  （domready / `F0` 门槛 / `EH` 重试语义 / `H9e` 的 iframe 分支 /
+  `ZQe` 的两个前置条件）。
+- `tests/shared/site-rules.test.ts` 补 1 条（`mutationConfig.add` 浅合并）。
+- `npm run check`：**1470/1470** 全绿；
+  `verify:parity` **B 类 32 → 28**（真缺口 **20 → 16**），
+  **零新增**。
+
+#### 5. 未覆盖 / 已知差异（照抄原版，不凭空补）
+
+- **`waitForSelectorsTimeout`**：本项目**没有** `waitForSelectors` 机制
+  ⇒ 单独接超时是**空壳** ⇒ **不接**（F-043 §1.5 已定案）。
+- **`mainFrameText()` 用 `innerText ?? textContent`**：浏览器里
+  `innerText` 永远是字符串 ⇒ **与原版逐字等价**；`??` 只是让
+  **jsdom**（无 `innerText`）不至于在这道门上等满 3 秒超时。
+- **`domReadyDetectTimeout`**：原版配置里没有这个字段 ⇒ 恒 `undefined`
+  ⇒ 恒用 `?? 3000`（本项目照此实现，**不新增声明字段**）。
+- **`buildTimeout` / `consumeTimeout`**：原版零消费 ⇒ 死配置；
+  合并进来无害，**不实现**其语义。

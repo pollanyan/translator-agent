@@ -115,6 +115,13 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   'encodeHtmlTag',
   'domPurifyAddTags',
   'mutationExcludeContainsSelectors',
+  // 动态重扫的 mutation 配置（原版 `generalRule.mutationConfig`）。
+  // 801 条规则里 **9 条**用 `mutationConfig.add` 追加字段：
+  // - 2 条加 `paragraphStableWindow: false`（**原版消费**，`vge()` W:25577）；
+  // - 2 条加 `enableUrlChange: true`（**原版消费**，`Tge()` entry.js:25372）；
+  // - 5 条加 `buildTimeout` / `consumeTimeout`（原版零消费 ⇒ 死配置，无害）。
+  // ⇒ 不进清单 ⇒ 这些**站点级覆盖整个被丢掉**（批 4 补入）。
+  'mutationConfig',
 ])
 
 /** 是否是普通对象（用于 `.add` 的对象语义）。 */
