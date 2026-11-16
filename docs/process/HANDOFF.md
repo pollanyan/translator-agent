@@ -123,6 +123,32 @@
 >    `paragraph.text` 上直接拆（否则会过度拆分）。
 >    ⚠️ **机制全闭合但仍未改实现**，D-023 不销账。
 >
+> ⑫ **F-048（2026-11-16）：批 2「样式与全局属性链路」已落地**。
+>    **此前译文 wrapper 零样式** —— `src/styles/inject.css` 被 build 拷贝到
+>    `dist/styles/` 但**从无任何消费**（manifest 无 css 字段、无
+>    `web_accessible_resources`、`content.js` 无 `createElement("style")`）。
+>    已按原版逐字补齐：`$h()` 三层 CSS 注入（`Xn` 原语 + 三个 data-id）、
+>    `T9`/`wGe`/`$ue` 主题 CSS（含 17 主题 / 20 属性名表、truthy 判定、
+>    `borderRadius` 补 px、`-rgb` 变量）、`Xue` 深色页对比度修正（24 次二分）、
+>    `E9` / `Q3`（**两处**调用点）/ `Sce`、`imt-translation-dir` 的 `AO` 写入。
+>    层① 内置样式：原版 inject.css 属第三方构建产物（18458 字符，按 SPEC §A.5
+>    不入库）⇒ 本项目**行为重写**：`:root` **23 条主题变量与原版逐条一致**
+>    （脚本对账零差异），主题规则改为**变量驱动**（此前硬编码颜色 ⇒ 主题变量
+>    完全不生效）。
+>    落点：`src/content/style-inject.ts`（新）+ `index.ts` / `scanner.ts` 接线
+>    + `scripts/build.mjs` 构建期内联。
+>    门禁：`check` **1421/1421**、`test:e2e` **30/30**（含 F-048 真浏览器
+>    CSS 注入用例）、`test:ui` 16/16+12/12、`verify:snapshot` 16 组可比、
+>    lint/format/build 全绿。`verify:parity` B 类零消费 **37 → 32**
+>    （同口径 worktree 对比，零新增）。
+>    ⚠️ **顺带修了门禁自身的 bug**：`scripts/verify-code-parity.mjs` 的
+>    schema 声明识别只认**单行**写法 ⇒ **26 个多行声明的字段根本没进
+>    统计**（声明数虚报 85，实际 110）。改 schema 格式时暴露 ⇒ 已改为
+>    容忍换行。**B 类真实基线是 37（旧报告的 28 是漏统计）**。
+>    ⚠️ **批 2 不改译文文本**（样式层）⇒ 矩阵措辞维度不受影响；
+>    重采时**额外核对译文外壳 computed style**。
+>    详见 `ALIGNMENT` F-048 与 `CSS-GLOBAL-ATTR-REPLICA-PLAN.md` §6。
+>
 > 🟢 **上一轮状态指针（2026-11-14 · v0.0.8 · 用户 7 张截图复核轮）**：
 > ① **目标**：按原插件 v1.34.4 代码逻辑完整复刻、翻译质量不低于原版。
 >    **快照矩阵 32/32 ✅**（`docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`，

@@ -1,12 +1,55 @@
 /*
- * 注入样式。
+ * 注入样式（层 ①）。
  *
- * 证据：recovery/wakaru-unpack/content_main/T.js:4488-4706（原版 inject.css 内联版）
- *       docs/DESIGN.md §12.5（装饰施加在 wrapper 层）
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/T.js 的
+ *       `"inject.css"` 键（18458 字符，原插件构建产物）
+ *       docs/delivery/DESIGN.md §12.5（装饰施加在 wrapper 层）
  *
- * 说明：原版 `styles/inject.css` 是原插件构建产物，**不整份搬运**；
- * 此处按复刻所需的**行为规则**重写。
+ * 说明：原版 `styles/inject.css` 是原插件构建产物，**不整份搬运**
+ * （SPEC §A.5：第三方构建产物不入库、不再分发）；
+ * 此处按原版的**结构契约**重写：
+ *
+ * ① 主题色一律走 `:root` 的 CSS 变量
+ *    （`--immersive-translate-theme-<主题>-<属性>`），
+ *    原版 inject.css 的主题规则全部引用这些变量 ⇒
+ *    层②（`T9()` 生成的主题 CSS）覆盖同名变量即可换肤。
+ *    ⚠️ 本文件早前是硬编码颜色（`#b0b0b0` 等），导致层②的主题变量
+ *    **完全不生效** —— 现已按原版改为变量驱动。
+ * ② 变量默认值与原版 `:root` 块逐条一致（22 条）。
+ * ③ 选择器与层叠顺序按原版对齐：
+ *    `[imt-state="dual"]` / `[imt-state="translation"]` 两态分列。
+ *
+ * 注入时机：`scripts/build.mjs` 把本文件**文本内容**内联进 content.js，
+ * 运行时由 `src/content/style-inject.ts::injectRuleStyles()`（原版 `$h()`）
+ * 用 `<style data-id="immersive-translate-default-injected-css">` 注入页面。
  */
+
+/* —— 主题变量（默认值 = 原版 inject.css 的 :root 块，逐条对齐） —— */
+:root {
+  --immersive-translate-theme-underline-borderColor: #72ece9;
+  --immersive-translate-theme-nativeUnderline-borderColor: #72ece9;
+  --immersive-translate-theme-nativeDashed-borderColor: #72ece9;
+  --immersive-translate-theme-nativeDotted-borderColor: #72ece9;
+  --immersive-translate-theme-highlight-backgroundColor: #ffff00;
+  --immersive-translate-theme-dashed-borderColor: #59c1bd;
+  --immersive-translate-theme-blockquote-borderColor: #cc3355;
+  --immersive-translate-theme-thinDashed-borderColor: #ff374f;
+  --immersive-translate-theme-dashedBorder-borderColor: #94a3b8;
+  --immersive-translate-theme-dashedBorder-borderRadius: 0;
+  --immersive-translate-theme-solidBorder-borderColor: #94a3b8;
+  --immersive-translate-theme-solidBorder-borderRadius: 0;
+  --immersive-translate-theme-dotted-borderColor: #94a3b8;
+  --immersive-translate-theme-wavy-borderColor: #72ece9;
+  --immersive-translate-theme-dividingLine-borderColor: #94a3b8;
+  --immersive-translate-theme-grey-textColor: #2f4f4f;
+  --immersive-translate-theme-marker-backgroundColor: #fbda41;
+  --immersive-translate-theme-marker-backgroundColor-rgb: 251, 218, 65;
+  --immersive-translate-theme-marker2-backgroundColor: #ffff00;
+  --immersive-translate-theme-background-backgroundColor: #dbafaf;
+  --immersive-translate-theme-background-backgroundColor-rgb: 219, 175, 175;
+  --immersive-translate-theme-background-backgroundOpacity: 12;
+  --immersive-translate-theme-opacity-opacity: 10;
+}
 
 /* —— 译文外层 wrapper —— */
 .immersive-translate-target-wrapper {
@@ -50,154 +93,284 @@
 /* —— 主题 —— */
 /* 灰色（弱化原文） */
 [imt-state='dual'] .immersive-translate-target-translation-theme-grey-inner,
-[imt-state='translation'] .immersive-translate-target-translation-theme-grey-inner {
-  color: #666;
-}
-
-[data-imt-translation-only='1'].immersive-translate-target-inner.immersive-translate-target-translation-theme-grey {
-  background: #f2f2f2;
-  padding: 2px 4px;
-  border-radius: 3px;
+[imt-state='translation'] .immersive-translate-target-translation-theme-grey-inner,
+[imt-state='translation']
+  [data-imt-translation-only='1'].immersive-translate-target-inner.immersive-translate-target-translation-theme-grey {
+  color: var(--immersive-translate-theme-grey-textColor);
 }
 
 /* 下划线 */
-.immersive-translate-target-translation-theme-underline-inner {
-  text-decoration: underline;
+[imt-state='dual'] .immersive-translate-target-translation-theme-underline-inner {
+  border-bottom: 1px solid var(--immersive-translate-theme-underline-borderColor) !important;
+}
+
+/* 原生下划线 */
+[imt-state='dual'] .immersive-translate-target-translation-theme-nativeUnderline-inner,
+[imt-state='translation'] .immersive-translate-target-translation-theme-nativeUnderline-inner,
+[imt-state='translation']
+  [data-imt-translation-only='1'].immersive-translate-target-inner.immersive-translate-target-translation-theme-nativeUnderline {
+  text-decoration: underline !important;
+  text-decoration-color: var(--immersive-translate-theme-nativeUnderline-borderColor) !important;
 }
 
 /* 虚线边框 */
-.immersive-translate-target-translation-block-wrapper-theme-dashedBorder {
-  border: 1px dashed #b0b0b0;
-  padding: 4px 8px;
+[imt-state='dual'] .immersive-translate-target-translation-block-wrapper-theme-dashedBorder {
+  border: 1px dashed var(--immersive-translate-theme-dashedBorder-borderColor) !important;
+  border-radius: var(--immersive-translate-theme-dashedBorder-borderRadius) !important;
+  padding: 6px;
+  margin-top: 2px;
+  display: inline-block;
 }
 
-.immersive-translate-target-translation-inline-wrapper-theme-dashedBorder {
-  border-bottom: 1px dashed #b0b0b0;
+[imt-state='dual'] .immersive-translate-target-translation-inline-wrapper-theme-dashedBorder {
+  border: 1px dashed var(--immersive-translate-theme-dashedBorder-borderColor) !important;
+  border-radius: var(--immersive-translate-theme-dashedBorder-borderRadius) !important;
+  padding: 2px;
 }
 
 /* 实线边框 */
-.immersive-translate-target-translation-block-wrapper-theme-solidBorder {
-  border: 1px solid #b0b0b0;
-  padding: 4px 8px;
+[imt-state='dual'] .immersive-translate-target-translation-block-wrapper-theme-solidBorder {
+  border: 1px solid var(--immersive-translate-theme-solidBorder-borderColor) !important;
+  border-radius: var(--immersive-translate-theme-solidBorder-borderRadius) !important;
+  padding: 6px;
+  margin-top: 2px;
+  display: inline-block;
 }
 
-.immersive-translate-target-translation-inline-wrapper-theme-solidBorder {
-  border-bottom: 1px solid #b0b0b0;
+[imt-state='dual'] .immersive-translate-target-translation-inline-wrapper-theme-solidBorder {
+  border: 1px solid var(--immersive-translate-theme-solidBorder-borderColor) !important;
+  border-radius: var(--immersive-translate-theme-solidBorder-borderRadius) !important;
+  padding: 2px;
 }
 
 /* 点线 */
 [imt-state='dual'] .immersive-translate-target-translation-theme-dotted-inner {
-  border-bottom: 1px dotted #b0b0b0;
+  background-image: linear-gradient(
+    to right,
+    var(--immersive-translate-theme-dotted-borderColor) 30%,
+    rgba(255, 255, 255, 0) 0%
+  );
+  background-position: bottom;
+  background-size: 5px 1px;
+  background-repeat: repeat-x;
+  padding-bottom: 3px;
 }
 
-/* 高亮 */
-[data-imt-translation-only='1'].immersive-translate-target-inner.immersive-translate-target-translation-theme-highlight {
-  background: #fff3a3;
+/* 原生虚线 */
+[imt-state='dual'] .immersive-translate-target-translation-theme-nativeDashed-inner,
+[imt-state='translation'] .immersive-translate-target-translation-theme-nativeDashed-inner,
+[imt-state='translation']
+  [data-imt-translation-only='1'].immersive-translate-target-inner.immersive-translate-target-translation-theme-nativeDashed {
+  text-decoration: underline !important;
+  text-decoration-color: var(--immersive-translate-theme-nativeDashed-borderColor) !important;
+  text-decoration-style: dashed !important;
 }
 
-/* 弱化 */
-[data-imt-translation-only='1'].immersive-translate-target-inner.immersive-translate-target-translation-theme-weakening {
-  opacity: 0.72;
+/* 原生点线 */
+[imt-state='dual'] .immersive-translate-target-translation-theme-nativeDotted-inner,
+[imt-state='translation'] .immersive-translate-target-translation-theme-nativeDotted-inner,
+[imt-state='translation']
+  [data-imt-translation-only='1'].immersive-translate-target-inner.immersive-translate-target-translation-theme-nativeDotted {
+  text-decoration: underline !important;
+  text-decoration-color: var(--immersive-translate-theme-nativeDotted-borderColor) !important;
+  text-decoration-style: dotted !important;
 }
 
 /* 波浪线 */
-.immersive-translate-target-translation-theme-wavy-inner {
-  text-decoration: underline wavy #b0b0b0;
-}
-
-/* 背景 */
-.immersive-translate-target-translation-theme-background-inner {
-  background: rgba(0, 0, 0, 0.04);
-  padding: 2px 4px;
-}
-
-/* 斜体 */
-.immersive-translate-target-translation-theme-italic-inner {
-  font-style: italic;
-}
-
-/* 加粗 */
-.immersive-translate-target-translation-theme-bold-inner {
-  font-weight: 600;
-}
-
-/* —— 2026-11-13：按原插件 v1.34.4 补齐缺失主题 ——
-   原版 CSS 变量真值（recovery 的 content_main/T.js 内嵌 inject.css）：
-     --immersive-translate-theme-<name>-borderColor / backgroundColor / textColor
-   类名约定与原版一致（`…-translation-theme-<name>-inner` 与
-   `…-wrapper-theme-<name>`），因此这里按同构写法补齐。 */
-
-/* 虚线（行内下划线形态） */
-.immersive-translate-target-translation-theme-dashed-inner {
-  border-bottom: 1px dashed #59c1bd;
+[imt-state='dual'] .immersive-translate-target-translation-theme-wavy-inner,
+[imt-state='translation'] .immersive-translate-target-translation-theme-wavy-inner,
+[imt-state='translation']
+  [data-imt-translation-only='1'].immersive-translate-target-inner.immersive-translate-target-translation-theme-wavy {
+  text-decoration: underline !important;
+  text-decoration-color: var(--immersive-translate-theme-wavy-borderColor) !important;
+  text-decoration-style: wavy !important;
 }
 
 /* 细虚线 */
-.immersive-translate-target-translation-theme-thinDashed-inner {
-  border-bottom: 1px dashed #ff374f;
+[imt-state='dual'] .immersive-translate-target-translation-theme-thinDashed-inner {
+  border-bottom: 1px dashed var(--immersive-translate-theme-thinDashed-borderColor) !important;
 }
 
-/* 原生下划线 / 虚线 / 点线（原版强调原生装饰而非颜色） */
-.immersive-translate-target-translation-theme-nativeUnderline-inner {
-  text-decoration: underline;
-}
-
-.immersive-translate-target-translation-theme-nativeDashed-inner {
-  text-decoration: underline dashed #72ece9;
-}
-
-.immersive-translate-target-translation-theme-nativeDotted-inner {
-  text-decoration: underline dotted #72ece9;
+/* 虚线（背景纹理） */
+[imt-state='dual'] .immersive-translate-target-translation-theme-dashed-inner {
+  background: linear-gradient(
+      to right,
+      var(--immersive-translate-theme-dashed-borderColor) 0%,
+      var(--immersive-translate-theme-dashed-borderColor) 50%,
+      transparent 50%,
+      transparent 100%
+    )
+    repeat-x left bottom;
+  background-size: 8px 2px;
+  padding-bottom: 2px;
 }
 
 /* 分隔线 */
-.immersive-translate-target-translation-theme-dividingLine-inner {
-  border-bottom: 1px solid #94a3b8;
+[imt-state='dual']
+  .immersive-translate-target-translation-block-wrapper-theme-dividingLine::before {
+  content: '';
+  display: block;
+  max-width: 80px;
+  width: 10%;
+  border-top: 1px dashed var(--immersive-translate-theme-dividingLine-borderColor);
+  padding-top: 8px;
 }
 
-/* 遮罩（弱化原文强调译文） */
-.immersive-translate-target-translation-theme-mask-inner {
-  background: rgba(0, 0, 0, 0.06);
-  padding: 2px 4px;
-  border-radius: 3px;
+[imt-state='dual']
+  .immersive-translate-target-translation-inline-wrapper-theme-dividingLine::before {
+  content: '';
+  border-left: 1px dashed var(--immersive-translate-theme-dividingLine-borderColor);
+  max-height: 16px;
+  height: 16px;
+  padding-left: 8px;
 }
 
-/* 半透明 */
-.immersive-translate-target-translation-theme-opacity-inner {
-  opacity: 0.1;
+/* 高亮 */
+[imt-state='dual'] .immersive-translate-target-translation-theme-highlight-inner,
+[imt-state='translation'] .immersive-translate-target-translation-theme-highlight-inner,
+[imt-state='translation']
+  [data-imt-translation-only='1'].immersive-translate-target-inner.immersive-translate-target-translation-theme-highlight {
+  background: var(--immersive-translate-theme-highlight-backgroundColor);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
-/* 荧光笔（marker / marker2） */
-.immersive-translate-target-translation-theme-marker-inner {
-  background: rgba(251, 218, 65, 0.55);
+/* 荧光笔（marker） */
+[imt-state='dual'] .immersive-translate-target-translation-theme-marker-inner {
+  background: linear-gradient(
+    to right,
+    rgba(var(--immersive-translate-theme-marker-backgroundColor-rgb), 0.1),
+    rgba(var(--immersive-translate-theme-marker-backgroundColor-rgb), 0.9) 3%,
+    rgba(var(--immersive-translate-theme-marker-backgroundColor-rgb), 0.9) 35%,
+    rgba(var(--immersive-translate-theme-marker-backgroundColor-rgb), 0.9) 70%,
+    rgba(var(--immersive-translate-theme-marker-backgroundColor-rgb), 0.8) 95%,
+    rgba(var(--immersive-translate-theme-marker-backgroundColor-rgb), 0.3)
+  );
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
-.immersive-translate-target-translation-theme-marker2-inner {
-  background: rgba(255, 255, 0, 0.5);
+[imt-state='dual'] .immersive-translate-target-translation-block-wrapper-theme-marker {
+  line-height: 1.5em;
+}
+
+/* 荧光笔 2 */
+[imt-state='dual'] .immersive-translate-target-translation-theme-marker2-inner {
+  font-weight: bold;
+  text-shadow:
+    10px 0px 3px var(--immersive-translate-theme-marker2-backgroundColor),
+    16px 3px 9px var(--immersive-translate-theme-marker2-backgroundColor),
+    2px 0px 6px var(--immersive-translate-theme-marker2-backgroundColor),
+    -12px 0px 12px var(--immersive-translate-theme-marker2-backgroundColor) !important;
+}
+
+/* 弱化 */
+[imt-state='dual'] .immersive-translate-target-translation-theme-weakening,
+[imt-state='translation'] .immersive-translate-target-translation-theme-weakening,
+[imt-state='translation']
+  [data-imt-translation-only='1'].immersive-translate-target-inner.immersive-translate-target-translation-theme-weakening {
+  opacity: 0.618 !important;
+}
+
+/* 斜体 */
+[imt-state='dual'] .immersive-translate-target-translation-theme-italic,
+[imt-state='translation'] .immersive-translate-target-translation-theme-italic,
+[imt-state='translation']
+  [data-imt-translation-only='1'].immersive-translate-target-inner.immersive-translate-target-translation-theme-italic {
+  font-style: italic !important;
+}
+
+/* 加粗 */
+[imt-state='dual'] .immersive-translate-target-translation-theme-bold,
+[imt-state='translation'] .immersive-translate-target-translation-theme-bold,
+[imt-state='translation']
+  [data-imt-translation-only='1'].immersive-translate-target-inner.immersive-translate-target-translation-theme-bold {
+  font-weight: bold !important;
 }
 
 /* 引用块 */
-.immersive-translate-target-translation-block-wrapper-theme-blockquote {
-  border-left: 3px solid #cc3355;
-  padding-left: 10px;
-  margin-left: 2px;
+[imt-state='dual'] .immersive-translate-target-translation-block-wrapper-theme-blockquote {
+  border-left: 4px solid var(--immersive-translate-theme-blockquote-borderColor) !important;
+  padding-left: 12px !important;
+  margin-top: 4px;
+  margin-bottom: 4px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  display: inline-block;
 }
 
 /* 纸张 */
-.immersive-translate-target-translation-theme-paper-inner {
-  background: #fffdf5;
-  padding: 2px 4px;
+[imt-state='dual'] .immersive-translate-target-translation-block-wrapper-theme-paper {
+  margin: 8px 0;
+  box-shadow: rgba(0, 0, 0, 0.24) 0px 3px 8px;
+  padding: 16px 32px;
+  display: inline-block;
 }
 
-/* 灰色（文字色） */
-.immersive-translate-target-translation-theme-grey-inner {
-  color: #2f4f4f;
+/* 遮罩（弱化原文强调译文） */
+[imt-state='dual'] .immersive-translate-target-translation-theme-mask-inner {
+  filter: blur(5px) !important;
+  transition: filter 0.3s ease !important;
+  border-radius: 10px;
+  display: inline-block;
+}
+
+/* 半透明 */
+[imt-state='dual'] .immersive-translate-target-translation-theme-opacity-inner {
+  filter: opacity(calc(var(--immersive-translate-theme-opacity-opacity) * 1%)) !important;
+  transition: filter 0.3s ease !important;
+  border-radius: 10px;
+  display: inline-block;
+}
+
+/* 背景 */
+[imt-state='dual'] .immersive-translate-target-translation-block-wrapper-theme-background {
+  margin: 8px 0;
+  background: rgba(
+    var(--immersive-translate-theme-background-backgroundColor-rgb),
+    calc(var(--immersive-translate-theme-background-backgroundOpacity) * 1%)
+  );
+  border-radius: 4px;
+  box-shadow: unset !important;
+  padding: 12px;
+  display: inline-block;
+}
+
+[imt-state='dual'] .immersive-translate-target-translation-theme-background-inner {
+  background: rgba(
+    var(--immersive-translate-theme-background-backgroundColor-rgb),
+    calc(var(--immersive-translate-theme-background-backgroundOpacity) * 1%)
+  );
+  padding-left: 6px;
+  padding-right: 6px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+[imt-state='dual']
+  .immersive-translate-target-translation-block-wrapper
+  .immersive-translate-target-translation-theme-background-inner {
+  background: unset;
+  padding-left: unset;
+  padding-right: unset;
 }
 
 /* —— 错误提示 —— */
 .immersive-translate-error-wrapper {
-  color: #c33;
+  position: relative;
+  display: inline-flex;
+  padding: 6px;
+  margin: 0 12px;
+  white-space: nowrap;
   font-size: 0.9em;
+}
+
+[lang='zh-CN'] .immersive-translate-error-wrapper {
+  font-size: 0.75em;
+}
+
+[lang='zh-TW'] .immersive-translate-error-wrapper {
+  font-size: 0.75em;
 }
 
 /* —— 翻译中的 loading 指示器（ALIGNMENT D-027，原版 `Qm()` @1366080）——
@@ -210,8 +383,8 @@
   display: inline-block !important;
   margin: 0 4px !important;
   border: 2px rgba(221, 244, 255, 0.6) solid !important;
-  border-top: 2px rgba(0, 0, 0, 0.375) solid !important;
-  border-left: 2px rgba(0, 0, 0, 0.375) solid !important;
+  border-top-color: rgba(0, 0, 0, 0.375) !important;
+  border-left-color: rgba(0, 0, 0, 0.375) !important;
   border-radius: 50% !important;
   animation: immersive-translate-spin 0.8s linear infinite !important;
 }
@@ -222,7 +395,7 @@
   }
 }
 
-@media (prefers-color-scheme: dark) {
+@media only screen and (prefers-color-scheme: dark) {
   .immersive-translate-loading-spinner {
     border-color: rgba(255, 255, 255, 0.25) !important;
     border-top-color: rgba(255, 255, 255, 0.85) !important;

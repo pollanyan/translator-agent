@@ -49,8 +49,8 @@
 import { safeTestWithFlags } from '../shared/safe-regex.ts'
 import { isAscii, meetsParagraphThreshold } from '../shared/text.ts'
 
-/** 选择器 → 属性名 → 属性值。 */
-export type GlobalAttributeTable = Record<string, Record<string, string>>
+/** 选择器 → 属性名 → 属性值（`null` = 移除该属性，原版 `Q3` / `Sce` 口径）。 */
+export type GlobalAttributeTable = Record<string, Record<string, string | null>>
 /** 选择器 → 正则字符串数组。 */
 export type ExcludeRegexpTable = Record<string, readonly string[]>
 

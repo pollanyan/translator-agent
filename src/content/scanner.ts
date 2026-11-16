@@ -16,7 +16,12 @@ import {
 } from '../shared/text.ts'
 import { safeTest } from '../shared/safe-regex.ts'
 import { AGENT_MARK_ATTR, TRANSLATION_ONLY_ATTR } from '../shared/constants.ts'
-import { matchesExcludeRegexps, type ExcludeRegexpTable } from './exclude-regexps.ts'
+import {
+  matchesExcludeRegexps,
+  type ExcludeRegexpTable,
+  type GlobalAttributeTable,
+} from './exclude-regexps.ts'
+import { applyGlobalAttributes, applyGlobalStyles, type GlobalStyleTable } from './style-inject.ts'
 import { resolveCommonAncestorContainer } from './common-ancestor.ts'
 
 /**
@@ -516,6 +521,22 @@ export interface ScanOptions extends ParagraphThresholds {
    */
   paragraphFirstLetterFontSize?: number
   /**
+   * 全局样式表（原版 `filterRule.globalStyles`，entry.js:17188 解构自 `Si()`）。
+   *
+   * 扫描遍历中对**通过过滤的元素**施加（原版主循环 entry.js:17273-17275，
+   * 过滤器只调 `Q3` 不调它）。整页 `body` 口径**不清空**（原版 `Si()`
+   * 只清空 selectors / excludeSelectors / excludeSelectorsRegexes）。
+   */
+  globalStyles?: GlobalStyleTable
+  /**
+   * 全局属性表（原版 `filterRule.globalAttributes`，entry.js:17188）。
+   *
+   * **两处调用点**：过滤器分支（entry.js:17343，早于 isMarked / 各类
+   * 排除判定，被排除的元素也会写）+ 主循环（17276-17278，幂等重放）。
+   * 出厂 `{"x-p": {"translate": "unset;"}}`。
+   */
+  globalAttributes?: GlobalAttributeTable
+  /**
    * 逐段落「要不要解析/翻译」的回调（原版 `Y9()` 的 `shouldParseParagraph`，
    * `entry.js:21707`）。
    *
@@ -900,6 +921,11 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
 
     if (node.nodeType !== Node.ELEMENT_NODE) return
     const element = node as Element
+    // 原版 `Q3()` 的**过滤器调用点**（entry.js:17343）：`F(j)` 的首个
+    // 判定链里 `Q3(j, globalAttributes)` 在 `isMarked` / 各类排除判定
+    // **之前**执行 ⇒ 即使该元素稍后被排除 / 隐藏 / 判薄跳过，属性也已写入。
+    // （`skipSelector` 命中时原版短路跳过 Q3 —— 本项目扫描无该参数。）
+    if (options.globalAttributes) applyGlobalAttributes(element, options.globalAttributes)
     // 原版 F() @2243405：TreeWalker 先取 computedStyle，遇到浮动且
     // ≥140×140 的元素就把计数器置为 floatBlockEffectParagraphs。
     // 之后每输出一个段落由 v() 递减并打 hasFloatElement（@2246012）。
@@ -986,22 +1012,33 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     // 保留原文的元素（原版 `stayOriginalSelectors` = stayOriginalTags + 用户选择器）：
     //  - **行内**元素 → 作为段落部件保留（发往引擎时变成占位符，译后原地还原）；
     //  - **块级**元素 → 整块跳过（原版同样不译）。
-    if (stayOriginalSet.has(element) || stayOriginalTagSet.has(element.tagName)) {
-      // 块级「保留原文」元素整块跳过，行内的作为段落部件保留
-      // （原版同样按**块级判定**（`al()`）区分，不是按标签名）
-      if (!isBlock(element)) {
-        const scope = findBlockScope(element, isBlock, paragraphFirstLetterFontSize)
-        // 该元素属于**当前范围内已开的段落**（原版：同一段落内的节点是一个整体，
-        // 「保留原文」的元素只是其中一段）——
-        // 否则会在这里把段落**切断**，导致段落数、落点与发给引擎的 HTML 都与原版不同。
-        const current = lastByScope.get(scope)
-        if (current) {
-          current.parts.push({ type: 'element', element })
-        } else {
-          const pending = pendingByScope.get(scope) ?? []
-          pending.push({ type: 'element', element })
-          pendingByScope.set(scope, pending)
-        }
+    const stayOriginal = stayOriginalSet.has(element) || stayOriginalTagSet.has(element.tagName)
+    // 块级「保留原文」元素整块跳过（原版同样按**块级判定**（`al()`）区分，
+    // 不是按标签名）。⚠️ 原版在**过滤器**里 FILTER_REJECT
+    // （entry.js:17363-17365 `Sr(j, stayOriginalSelectors) && q`），
+    // 先于主循环的 E9/Q3 ⇒ 块级保留原文元素**不**施加全局样式，
+    // 这里必须在 E9/Q3 之前 return 才与原版一致。
+    if (stayOriginal && isBlock(element)) return
+
+    // —— 主循环等价（原版 entry.js:17272-17278）：对每个**通过过滤**的
+    // 元素先 E9 后 Q3。Q3 在上面的过滤器分支已执行过一次，此处幂等重放
+    // （原版两处调用点同为全量执行，值相同即跳过）。
+    if (options.globalStyles) applyGlobalStyles(element, options.globalStyles)
+    if (options.globalAttributes) applyGlobalAttributes(element, options.globalAttributes)
+
+    if (stayOriginal) {
+      // 行内「保留原文」元素作为段落部件保留。
+      const scope = findBlockScope(element, isBlock, paragraphFirstLetterFontSize)
+      // 该元素属于**当前范围内已开的段落**（原版：同一段落内的节点是一个整体，
+      // 「保留原文」的元素只是其中一段）——
+      // 否则会在这里把段落**切断**，导致段落数、落点与发给引擎的 HTML 都与原版不同。
+      const current = lastByScope.get(scope)
+      if (current) {
+        current.parts.push({ type: 'element', element })
+      } else {
+        const pending = pendingByScope.get(scope) ?? []
+        pending.push({ type: 'element', element })
+        pendingByScope.set(scope, pending)
       }
       return
     }

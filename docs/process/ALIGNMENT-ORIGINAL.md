@@ -3727,3 +3727,92 @@ if (f === "translate" && h === "no") {
 `test:ui` 16/16+12/12、`verify:snapshot` 16 组 0 不可比、lint/format/build。
 `verify:parity` B 类零消费 35 → 31（asideMax 4 字段已消费）。
 测试新增 6 组 describe（Ree/bce/M9/buildAsideFilterRule/Cce 集成）。
+
+### F-048 批 2 样式与全局属性链路落地：CSS 三层注入 + `globalStyles` / `globalAttributes` / `initialGlobalAttributes` + `imt-translation-dir`（2026-11-16）
+
+**缺口**（F-043 批 2，详案 `docs/process/CSS-GLOBAL-ATTR-REPLICA-PLAN.md`）：
+原版 `$h(document, e)`（entry.js:16027，调用点 24738 `u2()` bootstrap 内）
+在**每次翻译启动**时注入三层 CSS；`E9()` / `Q3()` 在扫描遍历中对元素施加
+全局样式 / 属性；`Sce()` 在 `initPage` 阶段批量写 `initialGlobalAttributes`。
+本项目此前**整条链路缺失**：
+
+- `src/styles/inject.css` 被 build 拷贝到 `dist/styles/` 但**从无任何消费**
+  （manifest `content_scripts` 只有 js 无 css 字段、无 `web_accessible_resources`、
+  `content.js` 内无 `createElement("style")`）⇒ **译文 wrapper 此前零样式**。
+- `src/styles/inject.css` 早前是**硬编码颜色**（0 处 `var(--immersive-translate-theme-*)`）
+  ⇒ 即使层②生成主题 CSS 变量也**完全不生效**。
+- `globalStyles` / `globalAttributes` / `initialGlobalAttributes` /
+  `injectedCss` / `additionalInjectedCss` 五个字段**只在 schema 声明、零消费**。
+- `imt-translation-dir` 本项目运行时**从不写** ⇒ 出厂注入规则第 3 条
+  （`[imt-translation-dir=rtl] [data-imt-translation-only]`）是**永不命中的死规则**。
+
+**已实现**（本轮，逐字复刻，无自创设计）：
+
+| # | 原版事实 | 出处 | 本项目落点 |
+|---|---|---|---|
+| 1 | `Xn(e, t, n)`：往 `e.head` 追加 `<style>`；带 `n` 时先移除**整个文档**同 `data-id` 的旧节点（幂等替换）；`ShadowRoot` 走 `appendChild` 分支（**不带 data-id、不去重**）；无 head 的元素兜底新建 `<head>`；异常/空 root 只 warn 不抛 | `mK_2.js:11726-11753` | `style-inject.ts::injectCss()` |
+| 2 | `$h(e, t)` 三层顺序：① `getEnv()["inject.css"]`（id `${brandId}-default-injected-css`）→ ② `T9()` 主题 CSS（id `${brandId}-user-custom-style`，**仅非空时**注入）→ ③ `rule.injectedCss` + `rule.additionalInjectedCss` 拼串（id `${brandId}-dynamic-injected-css`，**仅非空时**注入） | `entry.js:16027-16052` | `style-inject.ts::injectTranslationCss()` / `injectRuleStyles()` |
+| 3 | 层③ 拼接口径：数组 `join("\n")`、字符串原样；`additionalInjectedCss` 非空时前置 `"\n"` | `entry.js:16036-16050` | `buildDynamicInjectedCss()` |
+| 4 | `T9()` → `wGe()` → `$ue()`：按 `themeOptions`（Se.js `i7`，**17 主题 / 20 属性名**）生成 CSS 变量与主题规则；变量值用 **truthy** 判定（0 / '' 不生成）；`zoom` / `weight` 同样 truthy；`borderRadius` 自动补 `px`；`marker` / `background` 的 `backgroundColor` 额外生成 `-rgb` 变量；译文字体行**追加进** `variableCss`（`wGe` 整体包进 `:root`） | `entry.js:15914-16016` | `buildThemeCss()` / `buildThemeParts()` + `THEME_OPTIONS` 表 |
+| 5 | `Xue(e, {minContrastRatio})`：假定背景 `#222222`（`SGe`）；对比度 < 4.5 时向白色方向**二分 24 次**求最小满足比例的混色；仍不达标回退 `#ffffff`；深色页属性名 `[data-immersive-translate-page-theme="dark"]`（`kv = ${V}-page-theme`） | `entry.js:15885-15910` + `SGe`@15822 + `Kue/CGe/Zue/hN/Jue/yN`@15826-15883 | `ensureContrast()`（24 次二分 + 线性化 / 亮度 / 对比度公式逐条照抄） |
+| 6 | `E9(e, globalStyles)`：键顺序**第一条** `e.matches(key)` 命中，取其 cssText；`e.style.cssText = 原有(补分号) + 新值` ⇒ **新值追加在后**（同属性后者生效） | `entry.js:16817-16837` | `applyGlobalStyles()` |
+| 7 | `Q3(e, globalAttributes)`：键顺序**第一条**命中后逐属性写；值 `null` → `removeAttribute`；与现值相同则跳过 | `entry.js:16862-16890` | `applyGlobalAttributes()` |
+| 8 | `Q3()` **两处调用点**：① 扫描主循环 `entry.js:17274-17278`（先 E9 后 Q3）；② 过滤器 `F(j)` 短路分支 `entry.js:17343`（**先于** isMarked / 各类排除判定） | 同左 | `scanner.ts:928`（过滤器点）+ `scanner.ts:1026-1027`（主循环点） |
+| 9 | `Sce(body, initialGlobalAttributes)`：初始化批处理 —— 对每个键 `querySelectorAll` 取**全部**元素逐属性写（无 selectAll 分支、无侧栏豁免）；调用点 `entry.js:110615` `initPage` | `entry.js:16838-16866` | `applyBatchGlobalAttributes()` + `index.ts` 页面启动 IIFE |
+| 10 | `AO()`：`document.documentElement.setAttribute("imt-translation-dir", yn(rtlLanguages, targetLanguage) ? "rtl" : "ltr")`；`yn()`（`mK_2.js:14320`）= `(rtlLanguages \|\| 默认表).includes(targetLanguage)`，默认表 **9 项**：ar/arc/az/dv/he/ckb/fa/ur/ug | `entry.js:24925` + `mK_2.js:14320` | `applyTranslationDir()` + `DEFAULT_RTL_LANGUAGES` + `TRANSLATION_DIR_ATTR` |
+
+**扫描器副作用落点（关键口径，与原版一致）**：
+- 块级「保留原文」元素在**过滤器**里 FILTER_REJECT（`entry.js:17363-17365`
+  `Sr(j, stayOriginalSelectors) && q`）⇒ **先于**主循环的 E9/Q3
+  ⇒ 块级保留原文元素**不**施加全局样式（`scanner.ts:1021` 在 E9/Q3 之前 return）。
+- 过滤器分支的 `Q3()` 早于排除判定 ⇒ 即使元素随后被排除 / 隐藏 / 判薄，
+  属性**也已写入**（与原版同）。
+
+**层① 内置样式（本项目 `src/styles/inject.css`）的还原口径**：
+原版 `inject.css` 是原插件构建产物（T.js 的 `"inject.css"` 键，**18458 字符**），
+按 SPEC §A.5 **不入库、不再分发** ⇒ 本项目按**结构契约**重写。
+已用脚本与原版逐条对账：
+- `:root` 主题变量：**23 条，逐条一致**（名称 + 值零差异）。
+- 主题规则：选择器与声明逐条对齐；差异仅 3 类 ——
+  ① `var( --x )` 的**空格写法**（CSS 等价，无语义差）；
+  ② loading 深色模式规则针对 `.immersive-translate-loading`（原版）
+  vs 本项目 `.immersive-translate-loading-spinner`（本项目 `loading.ts` 的实际类名）；
+  ③ 本项目多 4 条自有规则（`.notranslate` / `@keyframes immersive-translate-spin` /
+  `@media (prefers-reduced-motion: reduce)` / `.immersive-translate-target-inner`）。
+- 原版 inject.css 里 `[data-immersive-translate-root-translation-theme="mask"|"opacity"]`
+  这组选择器依赖 `translationFrameRootThemeAttributeName`（`bAe`）属性 ——
+  原版**只在 `toggleTranslationMask()` 里写**（entry.js:110802-110812），
+  常规翻译路径**不写** ⇒ 本项目同样不补（照抄原版，不凭空加规则）。
+
+**顺带修复**：`src/styles/inject.css` 改为**变量驱动**（全部主题规则引用
+`var(--immersive-translate-theme-*)`），层②生成的主题变量才真正生效。
+
+**schema 同步**（对齐原版行为）：`globalAttributes` / `initialGlobalAttributes`
+值允许 `null`（原版 `Q3`/`Sce` 支持 `removeAttribute`）；`injectedCss` /
+`additionalInjectedCss` 放宽为 `string | string[]`（801 条站点规则里 4 条
+`injectedCss` 是字符串）；`globalStyles` 收敛为 `Record<string, string>`
+（原版 `E9` 只消费 cssText 字符串）。
+
+**build 改造**：`scripts/build.mjs` 用 esbuild `define` 把 `src/styles/inject.css`
+**文本内容**内联进 `content.js`（占位符 `__DEFAULT_INJECT_CSS__`）——
+MV3 单文件约束下避免运行时 fetch；原版是 `getEnv()["inject.css"]` 的构建期内联，
+语义一致。
+
+**门禁（全绿）**：`npm run check`（**1421/1421**，原 1389 + 新 32）、
+`npm run test:e2e` **30/30**（新增 F-048 CSS 注入真浏览器用例）、
+`npm run test:ui` options 16/16 + popup 12/12、`npm run verify:snapshot` 16 组 0 不可比、
+lint / format / build 全绿。
+`verify:parity` B 类零消费 **37 → 32**（同口径 worktree 对比：
+`globalStyles` / `globalAttributes` / `initialGlobalAttributes` / `injectedCss` /
+`additionalInjectedCss` 5 个已消费，**零新增**）。
+新增单测 `tests/content/style-inject.test.ts`（32 个：injectCss 4 /
+buildDynamicInjectedCss 5 / injectTranslationCss 2 / buildThemeCss 6 /
+ensureContrast 3 / applyGlobalStyles 3 / applyGlobalAttributes 4 /
+applyBatchGlobalAttributes 2 / 扫描接线 3）。
+
+**副作用确认**：MutationObserver 只观察 `childList` / `subtree` / `characterData`
+（**不观察 attributes**）⇒ CSS 注入与属性写入**不会自激重扫**。
+
+**未覆盖（照抄原版，不凭空补）**：`root-translation-theme` 属性写入
+（原版仅 `toggleTranslationMask` 路径）、`immediatelyInjectedCss`
+（原版 `initPage` @110681，本项目 schema 无此字段）。

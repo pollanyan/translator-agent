@@ -224,9 +224,21 @@ const unfilteredCandidates = [...fieldReads.entries()].filter(
 const maskedCount = unfilteredCandidates.length - missingFields.length
 
 // —— B. schema 声明但源码零消费 ——
-const declared = new Set(
-  [...schemaText.matchAll(/^\s{2}([A-Za-z_$][A-Za-z0-9_$]*)\s*:\s*z\./gm)].map((m) => m[1]),
-)
+//
+// ⚠️ 声明集合的识别必须容忍**字段声明换行**（`name: z\n  .record(...)`）。
+// 2026-11-16（F-048）踩过：把 `initialGlobalAttributes` 的声明改成多行后，
+// 旧正则 `^\s{2}(name)\s*:\s*z\.` 匹配不到 ⇒ 「声明数」从 85 掉到 84，
+// 报告里凭空多出一个字段 —— 是**脚本误报**，不是代码问题。
+// 现在改为：`name:` 后**跨行**找到第一个 `z.` 即视为声明。
+const declared = new Set()
+{
+  const re = /^\s{2}([A-Za-z_$][A-Za-z0-9_$]*)\s*:\s*z[\s.]/gm
+  for (const m of schemaText.matchAll(re)) declared.add(m[1])
+  // 兜底：`name: z` 后面换行再接 `.` 的写法
+  for (const m of schemaText.matchAll(/^\s{2}([A-Za-z_$][A-Za-z0-9_$]*)\s*:\s*z\s*$/gm)) {
+    declared.add(m[1])
+  }
+}
 const nonSchemaSrc = [...sources.entries()]
   .filter(([f]) => f !== schemaPath && f !== siteRulesPath)
   .map(([, text]) => text)

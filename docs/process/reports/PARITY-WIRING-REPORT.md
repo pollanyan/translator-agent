@@ -1,11 +1,11 @@
 # 代码保真度接线报告
 
-> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-16T02:24:44.732Z
+> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-16T07:41:28.111Z
 > 纯诊断：列出「有没有真参考原版」的可执行证据，不替代人工判定。
 
 ## A. 原版代码读取、本项目源码完全没出现的字段
 
-原版提取到 1144 个字段读取名；过滤排除子系统与低频后，候选 **100** 个。
+原版提取到 1144 个字段读取名；过滤排除子系统与低频后，候选 **99** 个。
 
 | 字段 | 原版读取次数 |
 |---|---|
@@ -74,7 +74,7 @@
 
 ## B. schema 声明但源码零消费（本项目零消费 ≠ 原版死配置）
 
-声明 85 个字段，本项目零消费 **35** 个。
+声明 110 个字段，本项目零消费 **32** 个。
 
 > ⚠️ **「本项目零消费」不等于「原版死配置」**（F-043，2026-11-16）：
 > 「原版读取」列为 **是** 的字段是**真实缺口**（原版确实用，本项目没接）；
@@ -85,26 +85,23 @@
 
 | 字段 | 原版读取 |
 |---|---|
-| `additionalInjectedCss` | **是** |
-| `asideMaxTextCount` | **是** |
-| `asideMaxTextCountPerParagraph` | **是** |
-| `asideMaxWordCount` | **是** |
-| `asideMaxWordCountPerParagraph` | **是** |
+| `additionalSelectors` | 否 |
 | `atomicBlockTags` | 否 |
 | `cacheCleanIntervalDay` | 否 |
 | `cacheMaxAgeDay` | **是** |
 | `cleanIntervalDay` | 否 |
+| `defaultTranslationServicesOrder` | **是** |
 | `detectTextBufferLength` | **是** |
 | `domCheckTimeout` | **是** |
 | `enableDynamicIgnore` | 否 |
 | `enableServerDetectLanguage` | **是** |
+| `excludeRegexps` | **是** |
 | `floatEffectParagraphNum` | 否 |
-| `globalStyles` | **是** |
 | `initTranslationServiceAsSoonAsPossible` | **是** |
-| `initialGlobalAttributes` | **是** |
 | `languageDetectMinTextCount` | 否 |
 | `likePreSelectors` | **是** |
 | `lineBreakMaxTextCount` | **是** |
+| `lineBreakRegexStr` | 否 |
 | `longBuildDomLength` | 否 |
 | `longBuildPageLength` | **是** |
 | `longHtmlTextLength` | **是** |
@@ -123,7 +120,7 @@
 
 ## C. 导出函数定义了但其它源码零调用（实现了没接线）
 
-导出函数 197 个；生产零调用 **2** 个，仅测试引用 **19** 个。
+导出函数 214 个；生产零调用 **2** 个，仅测试引用 **18** 个。
 
 | 函数 | 定义文件 |
 |---|---|
@@ -145,7 +142,6 @@
 | `isSameOrigin` | `src/shared/url.ts` | 11 |
 | `joinBySeparator` | `src/shared/text.ts` | 6 |
 | `matchesNoTranslate` | `src/shared/text.ts` | 6 |
-| `meetsParagraphThreshold` | `src/content/scanner.ts` | 6 |
 | `parseProviderCatalog` | `src/shared/schema/provider-catalog.ts` | 11 |
 | `parseServiceRegistry` | `src/shared/schema/service-definition.ts` | 13 |
 | `pathnameOf` | `src/shared/url.ts` | 8 |
@@ -161,8 +157,8 @@
 ## E. 排除白名单分母审计
 
 排除词 **60** 个，分属 **10** 组依据；
-未过滤候选 145 个，白名单遮住 **45** 个，
-过滤后候选 100 个。每个排除词都有登记依据，无依据即门禁报错。
+未过滤候选 144 个，白名单遮住 **45** 个，
+过滤后候选 99 个。每个排除词都有登记依据，无依据即门禁报错。
 
 | 依据 | 排除词数 |
 |---|---|

@@ -1,6 +1,14 @@
 # F-043 配置缺口总方案（28 个真缺口的分组与定夺清单）
 
-> 创建：2026-11-16 · 状态：**三组取证完成，待用户核对，未开工**
+> 创建：2026-11-16 · 状态：**批 1 ✅ / 批 2 ✅ 已落地；批 3～6 待开工**
+> ⚠️ **计数口径更正（2026-11-16，F-048 顺带发现）**：本文早期写的
+> 「B 类 35 个字段」是**门禁脚本漏统计**的结果 ——
+> `scripts/verify-code-parity.mjs` 的 schema 声明识别只认**单行**写法
+> （`^\s{2}(name)\s*:\s*z\.`），**26 个多行声明的字段根本没进统计**
+> （声明数虚报 85，实际 **110**）。已修复（改为容忍换行）⇒
+> **B 类真实基线 = 37**，其中原版也读取的 = **20 个真缺口**。
+> ⇒ 本文 §1.1/§1.2/§1.4/§1.5 的分类表需按新基线重核（批 2 已把
+> 5 个字段消掉：37 → 32）。
 > 触发来源：`verify:parity` B 类 35 个「本项目零消费」字段
 > ⇒ 逐字段检索原版后，**28 个原版确实消费**（真缺口），
 > **10 个是出厂死配置**（schema 保留仅为配置保真）。
@@ -41,6 +49,22 @@
 `initialGlobalAttributes`（`{}`）、`detectTextBufferLength`（`0`）、
 `lineBreakMaxTextCount`（`0`）、`skipEditableCheck`（false = 默认做检查，行为等价）。
 
+> ✅ **批 2 已消掉其中 4 个**：`additionalInjectedCss` / `globalStyles` /
+> `initialGlobalAttributes` / `injectedCss`（F-048）。
+
+### 1.2c 🆕 **门禁修复后新暴露的真缺口**（2026-11-16，F-048 顺带发现）
+
+旧脚本漏统计 26 个多行声明字段 ⇒ 这两个**此前根本没进过 B 类**，
+修好脚本后冒出来。**都是真缺口**（原版确实消费、本项目零消费）：
+
+| 字段 | 出厂值 | 原版消费点 | 影响 | 结论 |
+|---|---|---|---|---|
+| `excludeRegexps` | 3 条正则 | `mee(text, excludeRegexps, secretRegexpsV2, delimiters)`（`mK_2.js:10871`，由 `entry.js:23910` 调用） | 文本里的 HTML 标签 / 邮箱 / `<canvas>` 在**发请求前**被排除并占位 | ⚠️ **可能影响请求体** ⇒ 须与按行分片（F-041）一起核 |
+| `defaultTranslationServicesOrder` | 服务顺序数组 | `MG.js:284-291`（按顺序决定服务**可见性**）、`MG.js:391`、`mK_2.js:905` | popup / options 的服务列表**排序与显隐** | 低（UI 层，不影响翻译质量） |
+
+⇒ **不进批 3～6**，单列；`excludeRegexps` 归到「与 F-041 同批核」，
+`defaultTranslationServicesOrder` 归到「UI 保真」类。
+
 ⚠️ 「出厂默认无影响」≠「永远无影响」：站点规则可覆盖这些值
 ⇒ 属**配置保真度**问题（用户改了配置应有效果），优先级低于 1.1。
 
@@ -67,10 +91,13 @@
 
 `atomicBlockTags`、`cacheCleanIntervalDay`、`cleanIntervalDay`、
 `enableDynamicIgnore`、`floatEffectParagraphNum`、`languageDetectMinTextCount`、
-`longBuildDomLength`、`preWhitespaceDetectedTags`、`shadowRootSelectors`、
-`visibleDelay`。
+`lineBreakRegexStr`、`longBuildDomLength`、`preWhitespaceDetectedTags`、
+`shadowRootSelectors`、`visibleDelay`、`additionalSelectors`。
 ⇒ schema 保留默认值**只为配置保真**（与 `buildTimeout` / `consumeTimeout`
    同类口径，已在 `CODE-PARITY.md` 第二十五轮定案）。
+⚠️ **`additionalSelectors` 与 `lineBreakRegexStr` 是门禁修复后新归入的**
+（旧脚本漏统计 ⇒ 之前没进过这张表）。已逐条检索原版 content 侧：
+两者在原版 content 源码里**零出现** ⇒ 确属出厂死配置。
 
 ### 1.5 接了会成**空壳**⇒ **建议不接**
 
@@ -78,26 +105,53 @@
 `cacheMaxAgeDay` / `maxAgeDay`（本项目无段落缓存）。
 ⇒ 违反「不实现的绝不出现空壳」铁律。
 
+### 1.6 修正后的完整 B 类清单（37 个真基线 → 批 2 后 32 个）
+
+以 `scripts/verify-code-parity.mjs`（已修）为准：
+
+**真缺口 20 个**（原版读取 = 是）：
+`cacheMaxAgeDay`、`defaultTranslationServicesOrder`、`detectTextBufferLength`、
+`domCheckTimeout`、`enableServerDetectLanguage`、`excludeRegexps`、
+`initTranslationServiceAsSoonAsPossible`、`likePreSelectors`、
+`lineBreakMaxTextCount`、`longBuildPageLength`、`longHtmlTextLength`、
+`mainFrameMinTextCount`、`mainFrameMinWordCount`、`maxAgeDay`、
+`pageLangDetectWeight`、`sameLangTranslationTheme`、`skipEditableCheck`、
+`toastErrorMinTimes`、`urlChangeDelay`、`waitForSelectorsTimeout`
+
+**出厂死配置 12 个**（原版也零出现）：
+`additionalSelectors`、`atomicBlockTags`、`cacheCleanIntervalDay`、
+`cleanIntervalDay`、`enableDynamicIgnore`、`floatEffectParagraphNum`、
+`languageDetectMinTextCount`、`lineBreakRegexStr`、`longBuildDomLength`、
+`preWhitespaceDetectedTags`、`shadowRootSelectors`、`visibleDelay`
+
+⇒ 批 2 消掉的 5 个（`additionalInjectedCss` / `globalAttributes` /
+`globalStyles` / `initialGlobalAttributes` / `injectedCss`）**不在此表**
+（已不是零消费）。
+
 ## 2. 建议的执行顺序（每批独立可验证）
 
 | 批 | 内容 | 风险 | 预计改动面 |
 |---|---|---|---|
 | **批 1** ✅ 已落地（2026-11-16，F-047） | 侧栏阈值豁免（`Ree` + `bce` 两道判定） | 低（主体已实现，只补判定） | 小，~60 行 + 单测 |
-| **批 2** | `globalAttributes`（`Q3` 等价物） | 低（只在扫描中写属性） | 小，~40 行 + 单测 |
+| **批 2** ✅ 已落地（2026-11-16，F-048） | 样式与属性链路：`$h` 三层 CSS 注入 + `E9` / `Q3` / `Sce` + `imt-translation-dir` | 低（不触请求体；样式注入不改译文文本） | 中，新增 `style-inject.ts` ~530 行 + 32 单测 + 1 E2E |
 | **批 3** | 页面级语言投票（`Sge` 等价物） | 中（改源语言基线 ⇒ 措辞率变） | 中 |
 | **批 4** | `urlChangeDelay` + `domCheckTimeout` | 中（改时序） | 中 |
 | **批 5** | `mainFrameMin*`（推迟开翻） | 中高（改开翻流程） | 中 |
 | **批 6** | `injectedCss` 合并（需先比对静态 CSS） | 高（可能改坏现有样式） | 大 |
 | — | `waitForSelectorsTimeout` / 缓存类 | ⛔ 不接 | — |
 
-批 1 实现记录见 `ASIDE-THRESHOLD-REPLICA-PLAN.md` §6 与 ALIGNMENT F-047。
+批 1 实现记录见 `ASIDE-THRESHOLD-REPLICA-PLAN.md` §6 与 ALIGNMENT F-047；
+批 2 实现记录见 `CSS-GLOBAL-ATTR-REPLICA-PLAN.md` §6 与 ALIGNMENT F-048。
 ⚠️ **B7 口径更正**：`Cce()` 调用（entry.js:24768）在
 `translationArea === "main"` 块内 ⇒ **不需要拆调用点**（初版详案误判）；
 `body` 口径不打属性，采集快照矩阵不受批 1 影响。
 ⚠️ **批 3～6 会改可观察行为 ⇒ 每批之后必须 `FORCE=1` 全量重采 16 组并逐组核对**
 （措辞率不参与判定，但须观察是否恶化）。
 ⚠️ 批 1/2 合并一次重采（批 1 改动全在 main 门控内、采集口径是 body，
-由构造不影响矩阵；若批 2 也不影响 body 采集则同样合并，落点接线/按行分片落地后统一重采）。
+由构造不影响矩阵；批 2 注入 CSS **不改译文文本**（样式层）⇒ 同样不影响
+矩阵措辞维度）⇒ **与落点接线 / 按行分片落地后统一 `FORCE=1` 重采 16 组**。
+⚠️ 批 2 虽不改文本，但**译文外壳样式**变了（此前零样式）⇒ 重采时
+**额外核对译文外壳的 computed style**（wrapper / inner 的盒模型与颜色）。
 
 ## 3. 与其它两条主线的次序
 
@@ -109,8 +163,8 @@
 | 按行分片（F-041） | **请求体** | `batching.ts` / 服务层 |
 | 配置缺口（F-043） | 判定与时机 | 多处 |
 
-⇒ 建议次序：**批 1（侧栏阈值，改动最小、方向最明确）→ 批 2（属性）→
-落点接线 → 按行分片**（后两项要重采的次数多，越后做越省事）。
+⇒ 建议次序：**批 1 ✅ → 批 2 ✅ → 落点接线 → 按行分片**（后两项要重采的
+次数多，越后做越省事）。
 
 ## 4. 通用验收口径（每批通用）
 

@@ -53,6 +53,19 @@ const common = {
   },
 }
 
+/**
+ * 内置注入样式（层 ①）。
+ *
+ * 原版把 `styles/inject.css` 的**内容**打进 content.js（`getEnv()["inject.css"]`），
+ * 运行时由 `$h()` 用 `Xn()` 注入页面。本项目同样在构建期把 CSS 文本
+ * 内联进 content.js（避免 MV3 单文件约束下再去 fetch 资源），
+ * 运行时由 `src/content/style-inject.ts::injectRuleStyles()` 注入。
+ *
+ * ⚠️ 内联值通过 esbuild `define` 注入，源码侧用
+ * `__DEFAULT_INJECT_CSS__` 占位（见 `src/content/style-inject.ts`）。
+ */
+const DEFAULT_INJECT_CSS = join(root, 'src', 'styles', 'inject.css')
+
 /** 读取 manifest 并注入版本号。 */
 async function readManifest() {
   const raw = await readFile(join(root, 'public', 'manifest.json'), 'utf8')
@@ -148,12 +161,19 @@ async function run() {
   await rm(dist, { recursive: true, force: true })
   await mkdir(dist, { recursive: true })
 
+  // 层 ① 内置样式文本（构建期内联进 content.js）。
+  const defaultInjectCss = await readFile(DEFAULT_INJECT_CSS, 'utf8')
+
   for (const bundle of [...SINGLE_FILE_BUNDLES, ...UI_BUNDLES]) {
     const options = {
       ...common,
       entryPoints: [join(root, bundle.entry)],
       outfile: join(dist, bundle.out),
       platform: bundle.platform,
+      // 只有 content.js 需要内置样式；其它 bundle 不带该占位符。
+      ...(bundle.out === 'content.js'
+        ? { define: { ...common.define, __DEFAULT_INJECT_CSS__: JSON.stringify(defaultInjectCss) } }
+        : {}),
     }
     if (watch) {
       const ctx = await context(options)

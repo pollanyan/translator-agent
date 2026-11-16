@@ -568,12 +568,27 @@ export const generalRuleSchema = z.looseObject({
   visibleObserverScreens: z.array(z.number().int()).default([0, 0, 2, 0]),
 
   // —— 其它（loose 承载）——
+  /**
+   * 全局属性表（原版 `generalRule.globalAttributes`）。
+   *
+   * 选择器 → 属性名 → 属性值。属性值可为 `null` ⇒ 原版 `Q3()` /
+   * `Sce()` 会 `removeAttribute` 该属性。
+   * 出厂 `{"x-p": {"translate": "unset;"}}`。
+   */
   globalAttributes: z
-    .record(z.string(), z.record(z.string(), z.string()))
+    .record(z.string(), z.record(z.string(), z.string().nullable()))
     .default({ 'x-p': { translate: 'unset;' } }),
-  initialGlobalAttributes: z.record(z.string(), z.record(z.string(), z.string())).default({}),
+  /** 初始化批处理的全局属性表（原版 `generalRule.initialGlobalAttributes`）。 */
+  initialGlobalAttributes: z
+    .record(z.string(), z.record(z.string(), z.string().nullable()))
+    .default({}),
+  /**
+   * 动态注入的 CSS（原版 `generalRule.injectedCss`）。
+   *
+   * 数组按 `join("\n")` 拼串；字符串原样用（801 条站点规则里 4 条是字符串）。
+   */
   injectedCss: z
-    .array(z.string())
+    .union([z.array(z.string()), z.string()])
     .default([
       ".immersive-translate-target-wrapper[dir='rtl'] {text-align: right;display:block!important;}",
       "[dir='rtl'] .immersive-translate-target-wrapper:not([dir]) {text-align:left;direction:ltr;}",
@@ -585,8 +600,16 @@ export const generalRuleSchema = z.looseObject({
       '[data-imt-clamp-unlocked]::-webkit-scrollbar {display: none;}',
       'table [data-imt-split-divider] {display: none !important;}',
     ]),
-  additionalInjectedCss: z.array(z.string()).default([]),
-  globalStyles: z.record(z.string(), z.unknown()).default({}),
+  /**
+   * 追加在 `injectedCss` 之后的 CSS（原版 `generalRule.additionalInjectedCss`）。
+   * 拼接口径：`"\n" + 数组 join("\n")`（原版 `$h()` 的第 ③ 层）。
+   */
+  additionalInjectedCss: z.union([z.array(z.string()), z.string()]).default([]),
+  /**
+   * 全局样式表（原版 `generalRule.globalStyles`）：选择器 → cssText。
+   * 扫描遍历中对命中元素施加（原版 `E9()`）。
+   */
+  globalStyles: z.record(z.string(), z.string()).default({}),
   excludeRegexps: z
     .array(z.string())
     .default([

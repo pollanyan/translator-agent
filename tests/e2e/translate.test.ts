@@ -399,6 +399,99 @@ describeE2E('翻译链路 E2E', () => {
     await page.close()
   })
 
+  /**
+   * F-048：CSS 三层注入 + RTL 方向属性的真浏览器验证。
+   *
+   * 原版 `$h(document, e)`（entry.js:16027）在**引擎 bootstrap**（`u2()`，
+   * entry.js:24738）时注入三层 CSS，顺序与 data-id 固定：
+   *   ① `immersive-translate-default-injected-css`（内置样式）
+   *   ② `immersive-translate-user-custom-style`（主题 CSS）
+   *   ③ `immersive-translate-dynamic-injected-css`（`injectedCss` 拼串）
+   *
+   * 原版 `AO()`（entry.js:24925）同时在 `<html>` 写 `imt-translation-dir`。
+   */
+  it('CSS 三层注入落到页面且主题变量生效（F-048）', async () => {
+    assert.ok(browser)
+    const page: Page = await browser.newPage()
+    await interceptTranslations(browser)
+    await page.goto(`${server!.url}/article.html`, { waitUntil: 'domcontentloaded' })
+    await waitForContentScript(page)
+
+    const response = (await sendFromPopup(
+      browser,
+      'translate:page',
+      { to: 'zh-CN', from: 'en' },
+      await targetPageId(browser),
+    )) as { ok?: boolean; error?: { message: string } }
+    assert.ok(response?.ok, `触发翻译应成功：${JSON.stringify(response)}`)
+
+    // 等样式注入（bootstrap 与译文渲染同一趟，等译文出现即可）
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+
+    const snapshot = await page.evaluate(() => {
+      const pick = (id: string) =>
+        document.querySelector(`style[data-id="${id}"]`)?.textContent ?? null
+      const rootStyle = getComputedStyle(document.documentElement)
+      return {
+        defaultCss: pick('immersive-translate-default-injected-css'),
+        themeCss: pick('immersive-translate-user-custom-style'),
+        dynamicCss: pick('immersive-translate-dynamic-injected-css'),
+        dir: document.documentElement.getAttribute('imt-translation-dir'),
+        // 自定义属性在 computed style 上可读（Chrome 支持）
+        themeVar: rootStyle
+          .getPropertyValue('--immersive-translate-theme-dashedBorder-borderColor')
+          .trim(),
+        styleCount: document.querySelectorAll('style[data-id]').length,
+      }
+    })
+
+    // ① 层①：内置样式（构建期内联的 src/styles/inject.css）
+    assert.ok(
+      snapshot.defaultCss,
+      '应存在 style[data-id="immersive-translate-default-injected-css"]',
+    )
+    assert.ok(
+      snapshot.defaultCss!.includes('--immersive-translate-theme-dashedBorder-borderColor'),
+      '层① 内置样式应含 :root 主题变量',
+    )
+    // ② 层②：主题 CSS（`$ue()` 恒产出译文字体行 ⇒ 恒非空 ⇒ 恒注入）
+    assert.ok(snapshot.themeCss, '应存在 style[data-id="immersive-translate-user-custom-style"]')
+    assert.ok(snapshot.themeCss!.includes(':root {'), '层② 主题 CSS 应含 :root 变量块')
+    assert.ok(
+      snapshot.themeCss!.includes('.immersive-translate-target-inner { font-family:'),
+      '层② 主题 CSS 应含译文字体行',
+    )
+    // ③ 层③：动态注入 CSS（出厂 `injectedCss` 9 条 ⇒ 非空 ⇒ 注入）
+    assert.ok(
+      snapshot.dynamicCss,
+      '应存在 style[data-id="immersive-translate-dynamic-injected-css"]',
+    )
+    assert.ok(
+      snapshot.dynamicCss!.includes('[imt-translation-dir=rtl] [data-imt-translation-only]'),
+      '层③ 应含原版出厂 injectedCss 的 RTL 规则',
+    )
+
+    // 主题变量真实生效（computed style 读得到 ⇒ CSS 已解析并应用）
+    assert.equal(snapshot.themeVar, '#94a3b8', '主题变量默认值应生效')
+
+    // RTL 方向属性（`AO()`，entry.js:24925）
+    assert.equal(snapshot.dir, 'ltr', '目标语言 zh-CN ⇒ imt-translation-dir=ltr')
+
+    // 幂等：重复翻译不应留下重复的 style 节点（`Xn()` 按 data-id 替换）
+    const before = snapshot.styleCount
+    await sendFromPopup(
+      browser,
+      'translate:page',
+      { to: 'zh-CN', from: 'en' },
+      await targetPageId(browser),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    const after = await page.evaluate(() => document.querySelectorAll('style[data-id]').length)
+    assert.equal(after, before, '重复翻译不应累积 style 节点（data-id 幂等替换）')
+
+    await page.close()
+  })
+
   it('body 口径：不打标、导航短链接照译（M-011 对整页口径零回归）', async () => {
     assert.ok(browser)
     const page: Page = await browser.newPage()

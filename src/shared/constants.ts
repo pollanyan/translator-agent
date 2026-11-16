@@ -54,6 +54,18 @@ export const STATE_ATTR = 'imt-state'
 /** 译文插入位置属性，挂在 `<html>` 上。取值 `before` / `after`。 */
 export const POSITION_ATTR = 'imt-trans-position'
 
+/**
+ * 译文方向属性，挂在 `<html>` 上。取值 `rtl` / `ltr`。
+ *
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:24925
+ * `document.documentElement?.setAttribute("imt-translation-dir",
+ * yn(e.config.rtlLanguages, e.targetLanguage) ? "rtl" : "ltr")`（`AO()`，
+ * 与 `imt-state` / `imt-trans-position` 同点写入）。
+ * 出厂注入 CSS 规则 3（`[imt-translation-dir=rtl] [data-imt-translation-only]`）
+ * 依赖此属性；不写则该规则永不命中。
+ */
+export const TRANSLATION_DIR_ATTR = 'imt-translation-dir'
+
 /** 段落标记属性。原版常量 `$we`（Se.js:261）。 */
 export const PARAGRAPH_ATTR = `data-${CLASS_PREFIX}-paragraph`
 

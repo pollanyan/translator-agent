@@ -11,6 +11,7 @@ import {
   STATE_ATTR,
   TARGET_INNER,
   TARGET_WRAPPER,
+  TRANSLATION_DIR_ATTR,
   TRANSLATION_ONLY_ATTR,
   TRANSLATED_PARA_ATTR,
   OWN_MUTATION_ATTR,
@@ -65,6 +66,11 @@ import {
   type GlobalAttributeTable,
 } from './exclude-regexps.ts'
 import { buildMutationIgnoreSelectors } from './mutation-filter.ts'
+import {
+  applyBatchGlobalAttributes,
+  injectRuleStyles,
+  type GlobalStyleTable,
+} from './style-inject.ts'
 import { createDynamicRescan } from './dynamic-rescan.ts'
 import { clearPageStateAttributes, resetSessionState } from './cancel.ts'
 import { decideUrlChangeAction, isUrlChanged, urlChangeDebounceMs } from './url-rule-watch.ts'
@@ -376,6 +382,63 @@ async function loadSettings(url: string = window.location.href): Promise<UserSet
 function applyState(mode: 'dual' | 'translation', position: 'before' | 'after'): void {
   document.documentElement.setAttribute(STATE_ATTR, mode)
   document.documentElement.setAttribute(POSITION_ATTR, position)
+}
+
+/**
+ * 设置 `<html>` 上的译文方向属性。
+ *
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:24925
+ * （`AO()`）：
+ * ```js
+ * document.documentElement?.setAttribute("imt-translation-dir",
+ *   yn(e.config.rtlLanguages, e.targetLanguage) ? "rtl" : "ltr");
+ * ```
+ *
+ * `yn()`（mK_2.js:14320）= `(rtlLanguages || 默认表).includes(targetLanguage)`。
+ * 出厂注入 CSS 规则 3（`[imt-translation-dir=rtl] [data-imt-translation-only]`）
+ * 依赖此属性 —— 不写则该规则永不命中。
+ */
+function applyTranslationDir(targetLanguage: string, rtlLanguages?: readonly string[]): void {
+  const list = rtlLanguages && rtlLanguages.length > 0 ? rtlLanguages : DEFAULT_RTL_LANGUAGES
+  const dir = list.includes(targetLanguage) ? 'rtl' : 'ltr'
+  document.documentElement.setAttribute(TRANSLATION_DIR_ATTR, dir)
+}
+
+/** 出厂 RTL 语言表（原版 `yn()` 的兜底默认值，mK_2.js:14320）。 */
+const DEFAULT_RTL_LANGUAGES: readonly string[] = [
+  'ar',
+  'arc',
+  'az',
+  'dv',
+  'he',
+  'ckb',
+  'fa',
+  'ur',
+  'ug',
+]
+
+/**
+ * 注入本轮生效的样式与全局属性（原版 `$h()` + `Sce()`）。
+ *
+ * 证据：
+ * - `$h(document, e)`（entry.js:16027，调用点 24738）：三层注入
+ *   （内置样式 → 主题 CSS → `injectedCss` / `additionalInjectedCss`）。
+ * - `Sce(document.body, e.rule.initialGlobalAttributes)`（entry.js:110615）：
+ *   初始化阶段的**批量**属性写入（`querySelectorAll`）。
+ *
+ * ⚠️ 原版 `$h()` 在**引擎 bootstrap** 时注入（每次翻译启动都重注入，
+ * 靠 `data-id` 幂等替换）；`Sce()` 在 `initPage` 阶段一次性执行。
+ * 本项目对应：`translatePage()` 走 `$h()` 等价路径；页面启动走 `Sce()`。
+ */
+function injectRuleStylesForSettings(settings: UserSettings): void {
+  const rule = settings.generalRule
+  injectRuleStyles(document, {
+    translationTheme: rule.translationTheme,
+    translationThemePatterns: settings.translationThemePatterns,
+    selectTranslationFont: settings.selectTranslationFont,
+    injectedCss: rule.injectedCss,
+    additionalInjectedCss: rule.additionalInjectedCss,
+  })
 }
 
 /**
@@ -1162,6 +1225,12 @@ function buildScanOptions(
     inlineTags: rule.inlineTags,
     allBlockTags: rule.allBlockTags,
     paragraphFirstLetterFontSize: rule.paragraphFirstLetterFontSize,
+    // 全局样式 / 属性（原版 `Si()` 从 `e.rule` 取的 `globalStyles` /
+    // `globalAttributes`，entry.js:19128-19129）：扫描遍历里对元素施加。
+    // ⚠️ `body` 口径**不清空**这两个字段（`Si()` 只清 selectors /
+    // excludeSelectors / excludeSelectorsRegexes）。
+    globalStyles: rule.globalStyles as GlobalStyleTable | undefined,
+    globalAttributes: rule.globalAttributes as GlobalAttributeTable | undefined,
   }
 }
 
@@ -1236,6 +1305,12 @@ async function translatePage(payload: {
   }
   // 翻译范围：命令带的优先，否则用配置里的（默认 `"main"`，原版 `MG.js:71`）
   const translationArea = payload.area ?? settings.translationArea
+
+  // 原版 `$h(document, e)`（entry.js:24738，bootstrap 内、`DQe` **之前**）：
+  // 注入三层 CSS（内置样式 → 主题 CSS → 动态注入 CSS）。
+  // 每次翻译启动都重注入，靠 `data-id` 幂等替换旧节点。
+  injectRuleStylesForSettings(settings)
+
   // 原版 `DQe()` @2361719：扫描前给 header / footer / nav 打
   // `default-translate="no"` 等全局属性，**只在正文 `main` 口径**。
   // 它与 `excludeSelectors` 的 `[default-translate]`、正则表的
@@ -1259,6 +1334,10 @@ async function translatePage(payload: {
     )
   }
   applyState(settings.translationMode, settings.translationPosition)
+  // 原版 `AO()`（entry.js:24925）：`<html>` 上写 `imt-translation-dir`
+  // （rtl / ltr）—— 出厂注入 CSS 规则 3
+  // （`[imt-translation-dir=rtl] [data-imt-translation-only]`）依赖它。
+  applyTranslationDir(to, settings.rtlLanguages)
 
   // 翻译页面标题（原版 `SN()`）—— 独立的一次请求，不进段落批次。
   // 先还原上一次的标题（原版 `gce()`：取消翻译时 `document.title = W3`），
@@ -1966,6 +2045,14 @@ void (async () => {
   const settings = await loadSettings()
   if (settings) {
     applyState(settings.translationMode, settings.translationPosition)
+    // 原版 `Sce(document.body, e.rule.initialGlobalAttributes)`
+    // （entry.js:110615，`initPage` 阶段）：对 `document.body` 做一次
+    // **批量**属性写入（`querySelectorAll` + 逐属性 set）。
+    // 出厂 `{}` ⇒ 空操作；站点规则可覆盖（801 条里 2 条）。
+    applyBatchGlobalAttributes(
+      document.body,
+      settings.generalRule.initialGlobalAttributes as GlobalAttributeTable | undefined,
+    )
   }
   // 站点偏好：`always` ⇒ 页面加载即自动翻译（原版 popup 开关语义）。
   sitePreference = await ensureSitePreference()
