@@ -254,6 +254,31 @@
 >      的 `$h()` 三层 CSS 注入完成（层③整体注入出厂 9 条规则），
 >      `verify:parity` B 类已不含 `injectedCss` / `additionalInjectedCss`。
 >
+> ⑰ **F-055（2026-11-16）：More 抽屉 4 开关全量接线** ——
+>    用户定夺：划词/悬停**暂不实现**（保留按钮标注「开发中」），
+>    4 个开关 **B3/B4/B5/B6 全做**。此前 4 键是本项目自造且只存不用
+>    ⇒ 按复刻铁律属缺陷，现已全部改为原版键 + 真实运行时：
+>    - **B3** `forceAll` → `translationArea`（`body`/`main`）；
+>    - **B4** `navTranslate` → `generalRule.preTranslateLimiter["side.enableTranslate"]`
+>      （新增 `pre-translate-limiter.ts`，站点规则覆盖也生效）；
+>    - **B5** `cacheTranslate` → `cache.enabled` + `cacheMaxAgeDay`
+>      （新增 `translation-cache.ts`，内存 500 条 FIFO，**命中不发引擎**）；
+>      ⚠️ 只做内存层（不跨浏览器重启）⇒ `FORCE=1` 重采天然隔离无污染；
+>    - **B6** `editTranslation` → `enableEditTranslation`（消息 `edit:toggle`
+>      + content `contenteditable` 的渲染 / 同步 / 还原）。
+>    - 单测 +13（`pre-translate-limiter` 6 + `translation-cache` 7）；
+>      `npm run check` **1501/1501**；
+>      `verify:parity` **B 类 27 → 25**（真缺口 16 → 13），零新增；
+>      `build` / `test:ui`（16+12） / `test:e2e`（30/30）全绿。
+>    - 方案 / 取证 / 已知差异见
+>      `docs/process/MORE-DRAWER-REPLICA-PLAN.md` 与 `ALIGNMENT` F-055。
+>
+> 🔴 **当前重采（2026-11-16 晚）**：F-049+F-050 的 16 组已采完（19:51），
+>    但 **P4-C4 结构不可比（原版降级 F-034）**；
+>    已 build 全部改动（F-052/F-053/F-054/F-055），
+>    **正在跑下一次 16 组全量重采**（`FORCE=1`，采集期间禁止 build）。
+>    重采完按 `verify:snapshot` 结果决定是否需要单组补采 P4-C4。
+>
 > 🟢 **上一轮状态指针（2026-11-14 · v0.0.8 · 用户 7 张截图复核轮）**：
 > ① **目标**：按原插件 v1.34.4 代码逻辑完整复刻、翻译质量不低于原版。
 >    **快照矩阵 32/32 ✅**（`docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`，
