@@ -3072,6 +3072,76 @@ A 类候选立刻从 **100 → 99** —— 这是**注释造成的虚假改善**
   ③ `urlChangeDelay`（与本项目 `mutationChangeDelay` 语义相邻，
   可能在同处接线）；④ 其余（出厂默认无影响或仅旁路）。
 
+#### 补录（同日续）：第 2 组（语言检测 / 开翻时序）的逐字段取证
+
+| 字段 | 原版消费点 | 实际影响（Chrome/Edge） | 本项目现状 |
+|---|---|---|---|
+| `pageLangDetectWeight` | `Sge()` `entry.js:25988-26026` | **几乎无影响**：`html` 与 `body` 权重都是 1；只有 `isMonkey() \|\| isSafari()` 才改变**顺序**（`o = [r, i]`）⇒ Chrome/Edge 上权重相同 | ❌ 无页面级投票 |
+| `enableServerDetectLanguage` | `mK_2.js:7701` `VX()`、`24866`、`entry.js:2951` | `entry.js:2951` 在**源语言为 `auto`** 时才调服务端检测 ⇒ 影响「自动检测」路径 | ❌ 零消费（本项目用本地脚本判定 + background 模型检测） |
+| `detectTextBufferLength` | `s2()` `entry.js:24065-24066` | **出厂 0 ⇒ 不生效**（`> 0` 才把上一段拼进语言检测缓冲） | ❌ 零消费（无影响） |
+| `mainFrameMinTextCount` / `mainFrameMinWordCount` | `H9e()` `entry.js:112683-112710` | **有影响**：页面文本量不足时**推迟开翻**并派发 `init_page_daily` 重试 | ❌ **完全无此机制** |
+| `domCheckTimeout` | `entry.js:113496` | 与 `domready` 竞速的超时（默认 500） | ❌ 零消费 |
+| `waitForSelectorsTimeout` | `entry.js:110613` | `waitForSelectors` 的等待超时（默认 3000） | ❌ 零消费（本项目无 `waitForSelectors` 机制） |
+| `urlChangeDelay` | `entry.js:24921`、`25033`（塞进 context）、`25153`、`25359-25365` `ZQe()`、**`110609-110610` 开翻前 `await dn(urlChangeDelay)`** | **有影响**：换页后**延迟重翻**（`ZQe()` 的 `setTimeout`）+ **开翻前的初始等待** `dn(urlChangeDelay)`（默认 50ms） | ⚠️ 本项目有 `mutationChangeDelay`（默认 10ms）+ `scheduleUrlChangeRestart()`，语义相邻但**不是同一字段**（原版两个字段并存） |
+
+**页面级语言投票的机制差异（本项目确有缺口）**：
+原版 `Sge()` = 两路来源加权投票 ——
+① `QV()` = `documentElement.lang`（`jV.js:369`）；
+② `v9()` = **正文容器**（`bodyRule.bodySelector`）文本的 `Tt()` 检测（`entry.js:16072-16083`）；
+再按 `pageLangDetectWeight` 加权、`tYe()` 取最大值。
+本项目只有**逐段**投票（`language-vote.ts` 的 `voteDetectedLanguage` ≡ `tNe()`），
+页面级只取 `pageLanguage(document)`（`<html lang>`）⇒ **缺「正文容器语言」这一路**。
+⚠️ 影响面：影响「页面级源语言」判定，进而影响 `sameLangCheck` toast
+（`src/content/index.ts:1226-1234` 用 `pageLanguage`）与段落分组的主语言基线。
+
+#### 第 2 组复刻清单（若确认开工，逐项照抄）
+
+1. **页面级语言投票**：新增 `detectPageLanguage(rule)`，照抄 `Sge()`：
+   `QV()` 取 `<html lang>`；`v9()` 对 `bodyRule.bodySelector`（缺省 `body`）
+   的文本跑本项目既有的 `Tt()` 等价检测（`detectLocalLanguages`）；
+   按 `pageLangDetectWeight.html` / `.body` 加权；`tYe()` 取最大；
+   `isMonkey() || isSafari()` 的顺序分支照抄（Chrome/Edge 不触发，但**必须写**）。
+2. **`mainFrameMinTextCount` / `mainFrameMinWordCount`**：在开翻前按
+   `(mainFrame || document.body).innerText` 用 `F0()` 口径判定
+   （`F0` = 原版 `F0(e, t, n)`，本项目已有等价 `meetsParagraphThreshold`），
+   不足则按原版 `init_page_daily` 的方式**推迟并重试**
+   （原版用 `z9e()` + `domCheckTimeout` 竞速）。
+3. **`domCheckTimeout`**：与「domready」信号竞速（`Promise.race`），照抄。
+4. **`waitForSelectorsTimeout`**：⚠️ 本项目**没有** `waitForSelectors` 机制
+   ⇒ 单独接这个超时是**空壳**（违反「不实现的绝不出现空壳」）⇒
+   要么连 `waitForSelectors` 一起实现，要么**不接**（登记为有意差异）。
+   ⇒ 本组建议**先不接** `waitForSelectorsTimeout`。
+5. **`urlChangeDelay`**：⚠️ **更正首轮判断** —— 它与 `mutationChangeDelay`
+   在原版是**两个并存字段**（本项目只有后者）：
+   - `mutationChangeDelay` = 去抖值（`zC("updateRuleByUrlChange", mutationChangeDelay||50)`，
+     `entry.js:19115` 附近 / `url-rule-watch.ts:74-76`）—— 本项目**已等价实现**；
+   - `urlChangeDelay` = **换页重翻的延迟**（`ZQe()` 的 `setTimeout(..., urlChangeDelay)`，
+     `entry.js:25359-25365`）+ **开翻前的初始等待**
+     （`if (e.rule.urlChangeDelay) await dn(e.rule.urlChangeDelay)`，`entry.js:110609-110610`）
+     ⇒ 本项目**确无等价实现**，是真实缺口。
+   ⇒ 接线时两处都要接：`dn()` 初始等待 + `ZQe()` 换页延迟。
+
+6. **顺带发现（同源，接 CSS 组时一起处理）**：原版在 `documentElement` 上写
+   `imt-translation-dir`（`entry.js:24928`：`setAttribute("imt-translation-dir",
+   rtlLanguages ? "rtl" : "ltr")`），本项目**运行时从不写该属性**
+   ⇒ CSS 组方案里「出厂规则第 3 条（`[imt-translation-dir=rtl] [data-imt-translation-only]`）
+   当前无效」的判断需**更正为**：该属性本项目缺失 ⇒ 若要补第 3 条 CSS，
+   **必须同时补写 `imt-translation-dir`**（否则是无效 CSS）。
+
+#### 第 2 组取舍（待用户核对，**未开工**）
+
+- **收益**：`mainFrameMin*` 会改变**何时开翻**（对「正文还没加载完」的页面
+  更贴近原版）；页面级语言投票补上「正文容器语言」这一路，
+  影响同语言 toast 与段落分组基线。
+- **代价与风险**：① 页面级语言投票会改变**源语言基线** ⇒ 直接影响请求的
+  `from` 参数 ⇒ **措辞率会变**，须全量重采核对；
+  ② `mainFrameMin*` 引入「推迟开翻」⇒ 可能与现有开翻流程打架，
+  需处理超时兜底（原版失败时 `return true` 继续翻，见 `entry.js:112701-112706`）。
+- **优先级建议**：① 页面级语言投票（影响明确、范围可控）；
+  ② `mainFrameMin*`（改动开翻时序，风险更高）；
+  ③ `urlChangeDelay`（先核对是否已有等价实现）；
+  ④ `waitForSelectorsTimeout`（**建议不接**，会成空壳）。
+
 #### 补录（同日续）：本地抓包直接验证 + 剩余观测的方向
 
 **离线抓包证据**（`tests/comparison/results/network/`，**无需外网**）：

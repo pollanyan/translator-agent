@@ -112,11 +112,17 @@ F-043 把 35 个 B 类字段分成三类：28 个真缺口、10 个出厂死配�
      ⚠️ 另注：**运行时核实**（`src/content/` + `src/shared/constants.ts`）：
      - `imt-trans-position` = `POSITION_ATTR`（`constants.ts:55`）**真实写入** ⇒
        出厂规则第 6 条**有效、需要补**；
-     - `imt-translation-dir` 与 `dividingLine` **运行时从不写入**
-       （只在 schema / options 页文案里出现）⇒ 出厂规则第 3、5 条
-       **当前无效**，属「随功能一起补」而非「补 CSS 就能生效」。
+     - `imt-translation-dir` **本项目运行时从不写**
+       （只在 schema / options 页文案里出现）；但**原版确实写**
+       （`entry.js:24928`：`document.documentElement.setAttribute("imt-translation-dir",
+       rtlLanguages ? "rtl" : "ltr")`）
+       ⇒ 出厂规则第 3 条（`[imt-translation-dir=rtl] [data-imt-translation-only]`）
+       **要生效必须先补写该属性**，否则是无效 CSS；
+     - `dividingLine` 本项目运行时从不写 ⇒ 出厂规则第 5 条当前无效
+       （属「随功能一起补」而非「补 CSS 就能生效」）。
      ⇒ 真正需要补的出厂规则收敛为 **4 条**（第 1、2、4、6），
-       且第 1/4 条与本项目已有静态规则**部分重叠**（需合并而非并列）。
+       且第 1/4 条与本项目已有静态规则**部分重叠**（需合并而非并列）；
+       第 3 条**附带** `imt-translation-dir` 属性写入。
      ⚠️ 这是本组最大的风险点：**重复注入会让层叠顺序变化**，
      可能把现在正确的样式改坏。
    - `E9()` / `Q3()` 让扫描变成**带副作用**，与本项目「扫描只读」的现状不同
