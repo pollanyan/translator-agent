@@ -3142,6 +3142,84 @@ A 类候选立刻从 **100 → 99** —— 这是**注释造成的虚假改善**
   ③ `urlChangeDelay`（先核对是否已有等价实现）；
   ④ `waitForSelectorsTimeout`（**建议不接**，会成空壳）。
 
+#### 补录（同日续）：第 3 组（侧栏阈值 / 长文本 / 缓存）逐字段取证
+
+| 字段 | 原版消费点 | 实际影响 | 本项目现状 |
+|---|---|---|---|
+| `asideMaxTextCount` / `asideMaxWordCount` | `Cce()` `entry.js:16889-16916`、`Ree()` `mK_2.js:11575-11590` | **有影响**：元素整体文本量超阈值 ⇒ **豁免**打 `translate="no"` | ❌ 无豁免判定 |
+| `asideMaxTextCountPerParagraph` / `asideMaxWordCountPerParagraph` | `bce()` `entry.js:16744-16770` | **有影响**：元素内**任一文本节点**达阈值 ⇒ 豁免 | ❌ 无豁免判定 |
+| `initialSelectorGlobalAttributes` | `DQe()` `entry.js:24754-24770` | **有影响**（出厂非空：header/footer/nav 标记） | ✅ **已等价实现**（`exclude-regexps.ts` `applyInitialGlobalAttributes` + `index.ts:1242-1249`） |
+| `globalAttributes` | `Q3()` `entry.js:16868-16890` | **有影响**（出厂 `{x-p:{translate:"unset;"}}`） | ❌ 零消费 |
+| `globalStyles` | `E9()` `entry.js:16817-16837` | 出厂 `{}` ⇒ 默认无影响 | ❌ 零消费 |
+| `longHtmlTextLength` | `entry.js:21539`、`23035` | 默认 500000 ⇒ 超长页面才触发 | ❌ 零消费 |
+| `longBuildPageLength` | `entry.js:21876` | 默认 50（页高倍数） | ❌ 零消费 |
+| `cacheMaxAgeDay` / `maxAgeDay` | `mK_2.js:24976`、`23064` `gze()` | 段落缓存有效期 | ❌ 零消费（本项目无段落缓存） |
+| `toastErrorMinTimes` | `r1()` `entry.js:19166-19170` | 默认 20 ⇒ 错误 toast 频次 | ❌ 零消费 |
+| `initTranslationServiceAsSoonAsPossible` | `entry.js:110669` | 默认 true，且**仅 deepl 分支**触发 ⇒ 对本项目常用引擎（bing/google）**无影响** | ❌ 零消费 |
+| `domCheckTimeout` | `entry.js:113496` | 默认 500，与 `domready` 竞速 | ❌ 零消费 |
+
+**侧栏阈值的精确缺口边界（重要）**：本项目**已经实现了 `Cce()` 的主体**
+（`applyInitialGlobalAttributes()`：按选择器写属性、支持 `selectAll`、
+值相同跳过、`null` 移除），**只缺两道豁免判定**：
+
+```js
+// 原版 Cce() 里 f === "translate" && h === "no" 时：
+if (!y.trim()
+    || bce(p, asideMaxTextCountPerParagraph, asideMaxWordCountPerParagraph, a)  // ← 缺 ①
+    || !Ree(y, asideMaxTextCount, asideMaxWordCount)) {                              // ← 缺 ②
+    continue;   // 文本量太大 ⇒ 不打 translate="no"（即：仍翻译）
+}
+```
+
+- ① `bce()`：用 TreeWalker 遍历元素子树，**任一文本节点**满足
+  `F0(text, asideMaxTextCountPerParagraph, asideMaxWordCountPerParagraph)`
+  ⇒ 豁免（`F0` = 本项目已有的 `meetsParagraphThreshold` 等价物）；
+  含 `Copyright` 的文本节点跳过；TreeWalker 的过滤器用 `M9()`
+  （excludeSelectors / selectors / excludeSelectorsRegexes / stayOriginalSelectors）。
+- ② `Ree()`：元素整体 `innerText` 满足
+  `length <= asideMaxTextCount`（或纯 ASCII 时 `词数 <= asideMaxWordCount`）
+  ⇒ 豁免。
+⇒ **语义**：侧栏（header/footer/nav）这类短文本元素会被标 `translate="no"`
+  （不译），但**长文本的侧栏元素不豁免**（仍译）—— 这正是
+  `asideMaxTextCount = 1000` 的用途。缺了它 ⇒ 本项目把**所有** header/footer/nav
+  一律不译 ⇒ **少译**方向的可观察差异。
+
+#### 第 3 组复刻清单（若确认开工，逐项照抄）
+
+1. **`Ree()` 等价物**：`textExceedsAsideLimit(text, maxTextCount, maxWordCount)`，
+   逐字照抄 `Ree()`（`trim` → `length <= maxTextCount` → 纯 ASCII 时
+   `split(" ").length <= maxWordCount`；非 ASCII 时 `length <= maxWordCount`）。
+2. **`bce()` 等价物**：`elementExceedsAsideLimit(el, maxTextCountPerParagraph,
+   maxWordCountPerParagraph, filterRule)`，照抄 `bce()`：TreeWalker
+   （`SHOW_TEXT | SHOW_ELEMENT`）+ `M9()` 过滤 + `Copyright` 跳过 +
+   `F0()` 判定（复用本项目 `meetsParagraphThreshold`）。
+   ✅ **依赖已就位**：`F0()` 等价物 = `scanner.ts` 的
+   `meetsParagraphThreshold()`（`scanner.ts:265+`，注释里已抄录原版
+   `F0(e, t, n)` 源码）；`M9()` 需要的四个字段
+   （`excludeSelectors` / `selectors` / `excludeSelectorsRegexes` /
+   `stayOriginalSelectors`）在本项目 `ScanOptions` 里**已全部存在**
+   （`scanner.ts:481-490`）⇒ **无需新造判定器**。
+3. **接到 `applyInitialGlobalAttributes()`**：在 `f === "translate" && h === "no"`
+   的分支里加两道豁免判定（**顺序与原版一致**：trim 空 → `bce` → `!Ree`）。
+4. **`toastErrorMinTimes`**：本项目错误 toast 频次机制核对后再定（可能已有等价）。
+5. **`cacheMaxAgeDay` / `maxAgeDay`**：⚠️ 本项目**没有段落缓存** ⇒ 接超时是空壳
+   ⇒ **建议不接**（与 `waitForSelectorsTimeout` 同理）。
+6. **`initTranslationServiceAsSoonAsPossible`**：仅 deepl 分支 ⇒
+   本项目若无 deepl 专用初始化路径 ⇒ **建议不接**。
+7. **`longHtmlTextLength` / `longBuildPageLength`**：默认阈值极高
+   （500000 字符 / 页高 50 倍）⇒ 常态不触发 ⇒ **建议先不接**，
+   除非实采能触发。
+
+#### 第 3 组取舍（待用户核对，**未开工**）
+
+- **收益**：侧栏阈值豁免是**少译方向的真实差异**（长侧栏元素我们不译、原版译），
+  且本项目主体已实现 ⇒ **补两道判定即可**，改动面小、收益明确。
+- **代价与风险**：会让部分 header/footer/nav 元素**开始被翻译** ⇒
+  可能引入「多译」方向的差异 ⇒ 须全量重采核对五维。
+- **优先级建议**：① 侧栏阈值（`Ree` + `bce`，改动最小、方向明确）；
+  ② `toastErrorMinTimes`（先核对现有 toast 机制）；③ 其余建议不接
+  （空壳风险或默认不触发）。
+
 #### 补录（同日续）：本地抓包直接验证 + 剩余观测的方向
 
 **离线抓包证据**（`tests/comparison/results/network/`，**无需外网**）：
