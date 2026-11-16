@@ -39,7 +39,7 @@
           原版 16 项，按 SPEC §3.2 排除下列分区：
             AI Write（#writing）、视频字幕（#subtitle）、漫画/图片（#manga）、
             输入框翻译（#input）、悬浮球（#floating）
-          保留 11 项，其中「联系我们」（#contact）原版仅非中文界面插入 ⇒ 略。
+          保留 10 项，其中「联系我们」（#contact）原版仅非中文界面插入 ⇒ 略。
         -->
         <a class="nav-item active" href="#general" data-nav="general"
           ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
@@ -166,6 +166,9 @@
             <div class="row">
               <label for="s-ai-translated" data-i18n="ui_8a3dce9e">跳过 AI 译文</label>
               <input type="checkbox" id="s-ai-translated" class="inline" />
+              <!-- 2026-11-16：原版靠「识别页面里已有的 AI 译文」弹提示，本项目无 AI 译文
+                   识别机制 ⇒ 仅保留配置保真，运行时零消费 ⇒ 显式标注，不冒充已实现。 -->
+              <span class="dev-badge" data-i18n="ui_3b696d0a">开发中</span>
               <div class="hint" data-i18n="ui_252cf462">已是 AI 译文的段落不再翻译</div>
             </div>
 
@@ -646,6 +649,9 @@
             <div class="row">
               <label for="p-terms-self" data-i18n="ui_72f4f410">术语域含自身</label>
               <input type="checkbox" id="p-terms-self" class="inline" />
+              <!-- 2026-11-16：原版需术语域 + 术语元数据（domain / tl），本项目 glossary
+                   模型不含这些字段 ⇒ 仅配置保真，运行时零消费 ⇒ 显式标注。 -->
+              <span class="dev-badge" data-i18n="ui_3b696d0a">开发中</span>
               <div class="hint" data-i18n="ui_6b32fd82">原版 termsDomainWithSelf</div>
             </div>
 
@@ -667,6 +673,10 @@
 
             <div class="row" style="margin-top: 16px">
               <label for="p-pairs" data-i18n="ui_12dc9a87">语言对</label>
+              <!-- 2026-11-16：原版用于简繁互通（zh-CN↔zh-TW 视为同语言），本项目
+                   已有 ignoreZhCNandZhTW 独立开关覆盖该语义 ⇒ 此字段仅配置保真，
+                   运行时零消费 ⇒ 显式标注，避免误导。 -->
+              <span class="dev-badge" data-i18n="ui_3b696d0a">开发中</span>
               <div class="field"><textarea id="p-pairs" style="min-height: 60px"></textarea></div>
             </div>
             <div class="hint">

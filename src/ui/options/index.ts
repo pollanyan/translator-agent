@@ -947,16 +947,44 @@ async function saveCustomAiSettings(): Promise<void> {
 let currentAiInterval = 1250
 let currentAiBatch: AiCommonSettings['aiBatch'] | null = null
 
-async function restoreAiDefaults(): Promise<void> {
-  if (!aiDefaults) return
-  currentAiInterval = aiDefaults.interval
-  currentAiBatch = aiDefaults.aiBatch
-  fillAiForm(aFields, aiDefaults)
+/**
+ * 恢复某套 AI 设置为出厂默认（**服务级**，与 `saveAiSettingsFor()` 对偶）。
+ *
+ * ⚠️ 2026-11-16 修正：此前两处 bug ——
+ * ① 自定义模型 Tab 的 `cai-restore` 按钮**没有任何事件绑定**（空壳）；
+ * ② 内置模型 Tab 的 `a-restore` 写的是**全局** `ai-settings:set`，
+ *    而保存走服务级 `service-ai-settings:set` ⇒ 恢复的和保存的不是同一份。
+ * ⇒ 统一改为按服务写入，与保存路径对称。
+ */
+async function restoreAiDefaultsFor(
+  fields: AiFields,
+  serviceId: string,
+  statusEl: HTMLElement,
+): Promise<void> {
+  if (!serviceId) {
+    statusEl.textContent = t('ui_c018e24b')
+    return
+  }
+  const defaults = aiDefaults
+  if (!defaults) return
+  currentAiInterval = defaults.interval
+  currentAiBatch = defaults.aiBatch
+  fillAiForm(fields, defaults)
   const response = await send({
-    type: 'ai-settings:set',
-    payload: { patch: aiDefaults },
+    type: 'service-ai-settings:set',
+    payload: { serviceId, patch: defaults },
   })
-  aStatus.textContent = response.ok ? t('ui_4c82d899') : response.error.message
+  statusEl.textContent = response.ok ? t('ui_4c82d899') : response.error.message
+}
+
+/** 恢复内置模型 AI 设置为出厂默认。 */
+async function restoreAiDefaults(): Promise<void> {
+  await restoreAiDefaultsFor(aFields, bProvider.value, aStatus)
+}
+
+/** 恢复自定义模型 AI 设置为出厂默认。 */
+async function restoreCustomAiDefaults(): Promise<void> {
+  await restoreAiDefaultsFor(cAiFields, cId.value.trim(), cAiStatus)
 }
 
 // —— 通用设置 ——
@@ -1597,6 +1625,11 @@ function bindEvents(): void {
   el<HTMLButtonElement>('a-restore').addEventListener('click', () => void restoreAiDefaults())
   // AI 翻译通用设置（2026-11-14 服务级）：随模型配置保存。
   el<HTMLButtonElement>('cai-save').addEventListener('click', () => void saveCustomAiSettings())
+  // 自定义模型 Tab 的「恢复默认」：2026-11-16 补绑（此前是空壳按钮）。
+  el<HTMLButtonElement>('cai-restore').addEventListener(
+    'click',
+    () => void restoreCustomAiDefaults(),
+  )
   el<HTMLButtonElement>('save').addEventListener('click', () => void saveGeneral())
   el<HTMLButtonElement>('ad-save').addEventListener('click', () => void saveAdvanced())
   el<HTMLButtonElement>('ie-export').addEventListener('click', () => void exportConfig())
@@ -1705,10 +1738,12 @@ function runConfigSearch(): void {
   // 否则用户「搜到了 2 项」却看不到内容。
   if (hits > 0 && firstHit) {
     const panel = firstHit.closest<HTMLElement>('.section')
-    if (panel?.dataset.panel && !panel.classList.contains('active')) {
-      const link = document.querySelector<HTMLElement>(
-        `.nav-item[data-nav="${panel.dataset.panel}"]`,
-      )
+    // ⚠️ 2026-11-16 修正：section 的分区键是 `data-section`（见 options.html），
+    // 此前误读 `dataset.panel`（那是 AI 设置 Tab 的键）⇒ 跨分区定位分支
+    // **永远不触发**。改为读 `dataset.section`，命中后切侧栏高亮 + 滚动。
+    const sectionId = panel?.dataset.section
+    if (sectionId && !panel?.classList.contains('active')) {
+      const link = document.querySelector<HTMLElement>(`.nav-item[data-nav="${sectionId}"]`)
       link?.click()
     }
   }

@@ -800,10 +800,6 @@
     "message": "源语言与目标语言相同时跳过翻译",
     "description": "源语言与目标语言相同时跳过翻译"
   },
-  "ui_b47deaf0": {
-    "message": "切换双语 / 仅译文（Alt+D）",
-    "description": "切换双语 / 仅译文（Alt+D）"
-  },
   "ui_b61ef356": {
     "message": "自定义服务",
     "description": "自定义服务"
@@ -1079,5 +1075,9 @@
   "ui_ff1a65b9": {
     "message": "语言、显示模式与翻译范围",
     "description": "语言、显示模式与翻译范围"
+  },
+  "ui_010203a1": {
+    "message": "切换双语 / 仅译文",
+    "description": "切换双语 / 仅译文"
   }
 }

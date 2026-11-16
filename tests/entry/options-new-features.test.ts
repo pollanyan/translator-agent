@@ -97,6 +97,20 @@ describe('① 配置全盘搜索', () => {
     assert.ok(label, '应有与搜索框关联的 label')
     assert.ok(input.closest('search'), '搜索框应放在 <search> 元素内')
   })
+
+  it('命中别的分区时自动切换侧栏高亮（data-section，不是 data-panel）', async () => {
+    // 「重置设置」只在 import_export 分区。此前搜索分支误读 dataset.panel
+    // （那是 AI Tab 的键）⇒ 高亮永远不切。先清空避免上一个用例的状态干扰。
+    const input = byId('config-search-input') as HTMLInputElement
+    input.value = ''
+    input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    await flush(2)
+    input.value = '重置设置'
+    input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    await flush(3)
+    const importLink = document.querySelector<HTMLElement>('.nav-item[data-nav="import_export"]')!
+    assert.ok(importLink.classList.contains('active'), '命中项在 import_export ⇒ 应切换高亮')
+  })
 })
 
 describe('② 译文显示样式', () => {

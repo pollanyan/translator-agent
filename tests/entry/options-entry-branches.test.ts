@@ -311,10 +311,13 @@ describe('常规设置与偏好设置的失败分支', () => {
     assert.match(byId('a-status').textContent ?? '', /AI 设置保存失败/)
   })
 
-  it('restoreAiDefaults 失败 → 显示错误', async () => {
-    responses['ai-settings:set'] = { ok: false, error: { code: 'x', message: '恢复默认失败' } }
+  it('restoreAiDefaults 失败 → 显示错误（服务级消息）', async () => {
+    responses['service-ai-settings:set'] = {
+      ok: false,
+      error: { code: 'x', message: '恢复默认失败' },
+    }
     await clickAndFlush('a-restore')
-    delete responses['ai-settings:set']
+    delete responses['service-ai-settings:set']
     assert.match(byId('a-status').textContent ?? '', /恢复默认失败/)
   })
 

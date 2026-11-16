@@ -755,10 +755,6 @@
     "zh": "源语言与目标语言相同时跳过翻译",
     "en": "Skip translation when source and target languages match"
   },
-  "ui_b47deaf0": {
-    "zh": "切换双语 / 仅译文（Alt+D）",
-    "en": "Switch bilingual / translation only (Alt+D)"
-  },
   "ui_b61ef356": {
     "zh": "自定义服务",
     "en": "Custom services"
@@ -1034,5 +1030,9 @@
   "ui_ff1a65b9": {
     "zh": "语言、显示模式与翻译范围",
     "en": "Languages, Display Mode & Translation Scope"
+  },
+  "ui_010203a1": {
+    "zh": "切换双语 / 仅译文",
+    "en": "Switch bilingual / translation only"
   }
 }

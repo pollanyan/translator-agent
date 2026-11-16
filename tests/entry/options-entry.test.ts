@@ -231,10 +231,18 @@ describe('AI 设置 / 常规设置 / 偏好设置', () => {
     assert.ok(sent.some((m) => m.type === 'service-ai-settings:set'))
   })
 
-  it('恢复 AI 默认值并重新回填', async () => {
+  it('恢复 AI 默认值并重新回填（服务级，与保存对称）', async () => {
     sent.length = 0
     await clickAndFlush('a-restore')
-    assert.ok(sent.some((m) => m.type === 'ai-settings:set'))
+    assert.ok(sent.some((m) => m.type === 'service-ai-settings:set'))
+  })
+
+  it('自定义模型 Tab 的「恢复默认」已接线（不再是空壳按钮）', async () => {
+    // 服务级消息需要非空 serviceId ⇒ 先给自定义模型 id 赋值。
+    ;(byId('c-id') as HTMLInputElement).value = 'acme'
+    sent.length = 0
+    await clickAndFlush('cai-restore')
+    assert.ok(sent.some((m) => m.type === 'service-ai-settings:set'))
   })
 
   it('保存常规设置携带 translationMode 等字段', async () => {

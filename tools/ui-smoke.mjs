@@ -307,8 +307,8 @@ try {
       ])
       assertions.push(['More 抽屉动作按钮 >= 3', shape.drawerActions >= 3])
       assertions.push([
-        'More 抽屉 4 个开关逐项标注「开发中」',
-        shape.devSwitches === 4 && shape.devBadges === 4 && shape.devBadgeText.length > 0,
+        'More 抽屉 4 个开关已接线（不再标「开发中」，ALIGNMENT F-055）',
+        shape.devSwitches === 4 && shape.devBadges === 0,
       ])
       assertions.push(['共享 CSS 已加载', shape.cssLoaded])
       assertions.push(['弹窗宽度合理', shape.bodyWidth >= 280 && shape.bodyWidth <= 400])

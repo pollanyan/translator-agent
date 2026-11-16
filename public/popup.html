@@ -118,8 +118,8 @@
           type="button"
           class="mode-switch"
           id="toggle-mode"
-          title="切换双语 / 仅译文（Alt+D）"
-          data-i18n-title="ui_b47deaf0"
+          title="切换双语 / 仅译文"
+          data-i18n-title="ui_010203a1"
           aria-label="切换翻译模式"
         >
           <span class="mode-glyph" aria-hidden="true">[A]</span>
@@ -198,38 +198,34 @@
           </svg>
         </button>
       </div>
-      <!-- 4 个开关按用户 2026-11-14 决策 #2：「先摆开关（存配置，逻辑后续补），
-           UI 标注『开发中』」。取值确实经 config:set + looseObject 持久化，
-           但运行时暂无消费点 ⇒ 必须显式标注，不能冒充已实现功能。
-           开关文案取自原版 Fm() popup.js:93980-94030 的
-           forceTranslateAll / enableNavTranslate / localCache / tempEditTranslation；
+      <!-- 4 个开关对应原版 Fm() popup.js:93980-94030 的
+           forceTranslateAll / enableNavTranslate / localCache / tempEditTranslation，
+           2026-11-16 已全量接线（ALIGNMENT F-055）：
+           translationArea / preTranslateLimiter / cache.enabled / enableEditTranslation
+           ⇒ 移除「开发中」徽标（此前只存不用的旧状态已不成立）。
            原版同段的 enableFloatBall 与 Side Panel 属 SPEC §3.2 排除项，不出现。 -->
       <div class="drawer-body">
         <label class="drawer-item">
           <span class="drawer-item-text">
             <span data-i18n="ui_9bacea61">强制翻译所有内容</span>
-            <span class="dev-badge" data-i18n="ui_3b696d0a">开发中</span>
           </span>
           <input type="checkbox" id="force-all" role="switch" />
         </label>
         <label class="drawer-item">
           <span class="drawer-item-text">
             <span data-i18n="ui_c17907cf">直接翻译网页侧边导航</span>
-            <span class="dev-badge" data-i18n="ui_3b696d0a">开发中</span>
           </span>
           <input type="checkbox" id="nav-translate" role="switch" />
         </label>
         <label class="drawer-item">
           <span class="drawer-item-text">
             <span data-i18n="ui_15ff689f">翻译缓存</span>
-            <span class="dev-badge" data-i18n="ui_3b696d0a">开发中</span>
           </span>
           <input type="checkbox" id="cache-translate" role="switch" />
         </label>
         <label class="drawer-item">
           <span class="drawer-item-text">
             <span data-i18n="ui_58b22e0f">临时译文编辑</span>
-            <span class="dev-badge" data-i18n="ui_3b696d0a">开发中</span>
           </span>
           <input type="checkbox" id="edit-translation" role="switch" />
         </label>

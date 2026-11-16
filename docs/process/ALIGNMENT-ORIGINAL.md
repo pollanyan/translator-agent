@@ -4364,3 +4364,58 @@ html 形态里**天然带换行** ⇒ `_Ne()` 才拆得出多片。
   用户配置都不会取 0；照抄原版 `maxAgeDay` 比较语义。
 - **划词 / 悬停暂不实现**（用户定夺）：保留按钮 + 「开发中」标注，
   见 `docs/process/SECOND-PRIORITY-REPLICA-PLAN.md` §5。
+
+### F-056 UI 差距审计与修复：配置页 4 个真 bug + 假开关标注（2026-11-16）
+
+**性质**：按用户指示「重点搞 UI（配置、Popup、菜单），补齐漏掉的翻译逻辑即可」
+做的 **UI 专项审计 + 修复**。审计由只读子代理对照 DESIGN §13/§16、
+7 截图验收口径与原版源码完成，产出按严重度排序的差距清单；
+本条落地其中的**确定项**，翻译逻辑只在 UI 接线需要时补。
+
+#### 1. 修复的 4 个真 UI bug（配置页）
+
+| # | 文件 | 原状态 | 修复 |
+|---|---|---|---|
+| 1 | `public/options.html:393` + `src/ui/options/index.ts` | 自定义模型 Tab 的 `cai-restore`「恢复默认」按钮**无任何事件绑定**（空壳） | 新增 `restoreCustomAiDefaults()` 并绑定 |
+| 2 | `src/ui/options/index.ts` 的 `restoreAiDefaults()` | `a-restore` 写**全局** `ai-settings:set`，而保存走服务级 `service-ai-settings:set` ⇒ 恢复/保存不是同一份 | 统一为服务级 `restoreAiDefaultsFor(fields, serviceId, statusEl)`，与保存对称 |
+| 3 | `src/ui/options/index.ts` 的搜索分支 | 命中别的分区时用 `dataset.panel`（AI Tab 的键）判断 ⇒ 跨分区定位**永远不触发**；HTML 实际用 `data-section` | 改读 `dataset.section`，命中后切侧栏高亮 |
+| 4 | `src/ui/options/index.ts` 的 `preTranslateLimiter` schema | 出厂默认藏在 `generalRule["preTranslateLimiter.add_v.[1.12.1]"]`，本项目未接 ⇒ `keys`/`selectors` 全空 ⇒ popup 的 B4 开关**点了没效果** | 按合并后的形态声明出厂默认（`keys:['side','header']` + 两组 selectors/enable），让开关与站点规则覆盖都有落脚点 |
+
+#### 2. 假开关诚实标注（不冒充已实现）
+
+3 个字段 `aiTranslatedCheck` / `termsDomainWithSelf` / `translationLanguagePairs`
+经全仓核实**运行时零消费**（仅 UI + schema），但 DESIGN §4 登记为「支持」。
+按用户铁律「不实现的绝不出现空壳」，**不删字段**（配置保真）、
+**不深挖翻译逻辑**（用户指示）⇒ 在 UI 的对应行加「开发中」徽标
+（复用 `dev-badge` 样式与 `ui_3b696d0a` 文案），显式告知用户。
+
+#### 3. More 抽屉徽标状态同步
+
+F-055 已把 4 个开关全量接线，但 `public/popup.html` 仍标「开发中」⇒
+状态不一致、误导用户 ⇒ **移除 4 个过时的「开发中」徽标**，
+更新注释为「已接线（ALIGNMENT F-055）」。
+
+#### 4. 快捷键标注不硬编码（§16.7）
+
+`[A]` 模式键的 title 此前在 i18n 文案里硬编码「Alt+D」⇒
+改为 `shortcutLabel('toggleOnlyTransation')` 从 manifest 动态读
+（与主按钮 `toggleTranslatePage` 同口径）；i18n 键拆成基础文案
+`ui_010203a1` + 动态后缀，删去旧键 `ui_b47deaf0`。
+
+#### 5. 验证
+
+- 更新既有单测并检查契约：`options-entry.test.ts`（恢复默认改服务级 + `cai-restore` 接线）、
+  `options-entry-branches.test.ts`（失败分支改服务级消息）、
+  `options-new-features.test.ts`（搜索跨分区高亮）、
+  `popup-new-features.test.ts`（主按钮 / `[A]` 键快捷键从 manifest 动态读）。
+- `npm run check` **1503/1503** · `test:ui` **16+12** · `test:e2e` **30/30** ·
+  lint / format / build 全绿。
+
+#### 6. 审计中确认「无差异 / 属文档措辞」的项（不改）
+
+- **右键菜单 4 条**（id / 标题 / 动态语言 / 翻转 / 显隐）与验收口径**完全一致**，
+  仅 DESIGN §16.7「page 菜单」措辞与实现的 `page/frame/selection` contexts 有出入，
+  实现与原版 `qm` 一致 ⇒ 属文档措辞，不改实现。
+- **hover/selection 功能按钮**：按用户定夺暂不实现，点击显示「开发中」，
+  无「开发中」徽标但状态提示已覆盖 ⇒ 保持。
+- **`importConfig` 文件解析**：审计指测试缺口，非 UI bug ⇒ 本轮不扩测试范围。

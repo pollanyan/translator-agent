@@ -137,20 +137,29 @@ export function formatShortcut(shortcut: string): string {
     .join('+')
 }
 
-/** 主按钮上的快捷键标注（取 manifest 的 `toggleTranslatePage` 默认键）。 */
-function shortcutLabel(): string {
+/**
+ * 从 manifest 读某个 command 的快捷键标注（§16.7：快捷键标注不硬编码）。
+ *
+ * @param commandId manifest.commands 里的键；缺省为翻译主按钮。
+ */
+function shortcutLabel(commandId = 'toggleTranslatePage'): string {
   try {
     const manifest = chrome.runtime.getManifest()
     const commands = (manifest.commands ?? {}) as Record<
       string,
       { suggested_key?: { default?: string } }
     >
-    const shortcut = commands.toggleTranslatePage?.suggested_key?.default
+    const shortcut = commands[commandId]?.suggested_key?.default
     if (!shortcut) return ''
     return ` (${formatShortcut(shortcut)})`
   } catch {
     return ''
   }
+}
+
+/** `[A]` 模式键的 title：基础文案（i18n）+ manifest 里的 `toggleOnlyTransation` 快捷键。 */
+function updateModeButtonTitle(): void {
+  toggleModeBtn.title = `${t('ui_010203a1')}${shortcutLabel('toggleOnlyTransation')}`
 }
 
 /**
@@ -555,6 +564,8 @@ async function init(): Promise<void> {
   populateLanguages()
   renderAssistantOptions()
   renderPopupVersion()
+  // `[A]` 模式键 title 的快捷键标注从 manifest 动态读（§16.7，不硬编码）。
+  updateModeButtonTitle()
   await resolveTab()
   // 必须先填充服务列表再回填配置，否则重建 <option> 会丢掉当前值
   await populateServices()
