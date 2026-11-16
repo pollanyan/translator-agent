@@ -1,6 +1,6 @@
 # 代码保真度接线报告
 
-> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-16T00:13:08.390Z
+> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-16T00:15:28.872Z
 > 纯诊断：列出「有没有真参考原版」的可执行证据，不替代人工判定。
 
 ## A. 原版代码读取、本项目源码完全没出现的字段
@@ -72,47 +72,54 @@
 
 > 候选不等于缺口：排除依据见 E 节，主链路候选仍需逐个人工确认（禁止改归一化/比较器刷数）。
 
-## B. schema 声明但源码零消费（死配置）
+## B. schema 声明但源码零消费（本项目零消费 ≠ 原版死配置）
 
-声明 85 个字段，零消费 **35** 个。
+声明 85 个字段，本项目零消费 **35** 个。
 
-| 字段 |
-|---|
-| `additionalInjectedCss` |
-| `asideMaxTextCount` |
-| `asideMaxTextCountPerParagraph` |
-| `asideMaxWordCount` |
-| `asideMaxWordCountPerParagraph` |
-| `atomicBlockTags` |
-| `cacheCleanIntervalDay` |
-| `cacheMaxAgeDay` |
-| `cleanIntervalDay` |
-| `detectTextBufferLength` |
-| `domCheckTimeout` |
-| `enableDynamicIgnore` |
-| `enableServerDetectLanguage` |
-| `floatEffectParagraphNum` |
-| `globalStyles` |
-| `initTranslationServiceAsSoonAsPossible` |
-| `initialGlobalAttributes` |
-| `languageDetectMinTextCount` |
-| `likePreSelectors` |
-| `lineBreakMaxTextCount` |
-| `longBuildDomLength` |
-| `longBuildPageLength` |
-| `longHtmlTextLength` |
-| `mainFrameMinTextCount` |
-| `mainFrameMinWordCount` |
-| `maxAgeDay` |
-| `pageLangDetectWeight` |
-| `preWhitespaceDetectedTags` |
-| `sameLangTranslationTheme` |
-| `shadowRootSelectors` |
-| `skipEditableCheck` |
-| `toastErrorMinTimes` |
-| `urlChangeDelay` |
-| `visibleDelay` |
-| `waitForSelectorsTimeout` |
+> ⚠️ **「本项目零消费」不等于「原版死配置」**（F-043，2026-11-16）：
+> 「原版读取」列为 **是** 的字段是**真实缺口**（原版确实用，本项目没接）；
+> 两列都是「否」才是**出厂死配置**（schema 保留默认值只为配置保真，
+> 与 `buildTimeout` / `consumeTimeout` 同类）。
+> 逐字段取证与分组方案见 `docs/process/ALIGNMENT-ORIGINAL.md` F-043；
+> **未擅自开工**。
+
+| 字段 | 原版读取 |
+|---|---|
+| `additionalInjectedCss` | **是** |
+| `asideMaxTextCount` | **是** |
+| `asideMaxTextCountPerParagraph` | **是** |
+| `asideMaxWordCount` | **是** |
+| `asideMaxWordCountPerParagraph` | **是** |
+| `atomicBlockTags` | 否 |
+| `cacheCleanIntervalDay` | 否 |
+| `cacheMaxAgeDay` | **是** |
+| `cleanIntervalDay` | 否 |
+| `detectTextBufferLength` | **是** |
+| `domCheckTimeout` | **是** |
+| `enableDynamicIgnore` | 否 |
+| `enableServerDetectLanguage` | **是** |
+| `floatEffectParagraphNum` | 否 |
+| `globalStyles` | **是** |
+| `initTranslationServiceAsSoonAsPossible` | **是** |
+| `initialGlobalAttributes` | **是** |
+| `languageDetectMinTextCount` | 否 |
+| `likePreSelectors` | **是** |
+| `lineBreakMaxTextCount` | **是** |
+| `longBuildDomLength` | 否 |
+| `longBuildPageLength` | **是** |
+| `longHtmlTextLength` | **是** |
+| `mainFrameMinTextCount` | **是** |
+| `mainFrameMinWordCount` | **是** |
+| `maxAgeDay` | **是** |
+| `pageLangDetectWeight` | **是** |
+| `preWhitespaceDetectedTags` | 否 |
+| `sameLangTranslationTheme` | **是** |
+| `shadowRootSelectors` | 否 |
+| `skipEditableCheck` | **是** |
+| `toastErrorMinTimes` | **是** |
+| `urlChangeDelay` | **是** |
+| `visibleDelay` | 否 |
+| `waitForSelectorsTimeout` | **是** |
 
 ## C. 导出函数定义了但其它源码零调用（实现了没接线）
 

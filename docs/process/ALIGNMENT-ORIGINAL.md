@@ -2990,6 +2990,88 @@ A 类候选立刻从 **100 → 99** —— 这是**注释造成的虚假改善**
 ③ 当前产物上的实测（快照 / 单测）。
 本轮 D-021 就是「三者不一致」才暴露出的账本过时。
 
+### F-043 `verify:parity` B 类 35 个「零消费字段」复核：**28 个原版确实消费**（2026-11-16）
+
+**性质**：原版源码逐字段检索 + 出厂默认值对账 + 本项目等价实现检索；
+**未改任何产品行为**。`verify:parity` 报告把 B 类统一标为
+「schema 声明但源码零消费（死配置）」，**这个结论对多数字段是错的**。
+
+#### 复核方法
+
+1. 对 35 个字段逐个在 `recovery-v1.34.4-unpack/wakaru-unpack/content_main/*.js`
+   全文检索（标识符边界匹配）；
+2. 对「代码零出现」的字段，再全 `recovery-v1.34.4-*/` 目录检索
+   （区分「只在配置 JSON 里」与「代码也读」）；
+3. 逐个读本项目 `src/`，确认是否已有**换名**的等价实现
+   （F-042 的教训：不能只看字段名）。
+
+#### 结论一：28 个字段原版**确实消费** ⇒ 不是死配置，是真缺口
+
+| 字段 | 出厂值 | 原版消费点（文件:行） | 影响 |
+|---|---|---|---|
+| `injectedCss` / `additionalInjectedCss` | 非空数组 / `[]` | `entry.js:16035-16042` | 译文 CSS 注入（`additionalInjectedCss` 出厂空 ⇒ 只缺 `injectedCss`） |
+| `globalStyles` | `{}` | `entry.js:16817-16819` `E9()` | 按选择器给元素加样式（出厂空 ⇒ 默认无影响） |
+| `initialGlobalAttributes` | `{}` | `entry.js:16838-16842` `Sce()` | 批量给元素加属性（出厂空 ⇒ 默认无影响） |
+| `globalAttributes` | `{x-p:{translate:unset;}}` | `entry.js:17188` 解构 | **非空** ⇒ 影响默认行为 |
+| `asideMaxTextCount` / `asideMaxWordCount` | 1000 / 200 | `entry.js:16889` `Cce()`、24768 | 侧栏（aside）跳过阈值 |
+| `asideMaxTextCountPerParagraph` / `asideMaxWordCountPerParagraph` | 67 / 12 | `entry.js:16744` `bce()` | 同上 |
+| `detectTextBufferLength` | 0 | `entry.js:24065-24066` `s2()` | 语言检测缓冲区（出厂 0 ⇒ 默认无影响） |
+| `domCheckTimeout` | 500 | `entry.js:113496` | DOM 就绪超时 |
+| `enableServerDetectLanguage` | **true** | `mK_2.js:7701` `VX()`、`24866`、`entry.js:2951` | **非空** ⇒ 影响默认行为 |
+| `initTranslationServiceAsSoonAsPossible` | **true** | `entry.js:110669` | **非空** ⇒ 影响默认行为（仅 deepl 分支） |
+| `likePreSelectors` | `["pre"]` | `entry.js:17314` | pre 标签换行转换判定 |
+| `lineBreakMaxTextCount` | 0 | `entry.js:17083-17087`、`17188` | DOM 层 `Ice()` 触发阈值（出厂 0 ⇒ 默认不触发） |
+| `longBuildPageLength` | 50 | `entry.js:21876` | 长页面容器判定 |
+| `longHtmlTextLength` | 500000 | `entry.js:21539`、`23035` | 超长 HTML 的特殊路径 |
+| `mainFrameMinTextCount` / `mainFrameMinWordCount` | 50 / 5 | `entry.js:112683-112690` `H9e()` | 主框架文本量门槛（**非空**） |
+| `pageLangDetectWeight` | `{html:1,body:1,tab:1}` | `entry.js:25990-25996` `Sge()` | 页面语言检测权重（**非空**） |
+| `skipEditableCheck` | false | `entry.js:17188`、`17219`、`17229` | 可编辑元素检查开关（出厂 false ⇒ 默认开启检查） |
+| `toastErrorMinTimes` | 20 | `entry.js:19166-19170` `r1()` | 错误 toast 频次 |
+| `urlChangeDelay` | 50 | `entry.js:24921`、`25033` | 换页重翻延迟（**非空**） |
+| `waitForSelectorsTimeout` | 3000 | `entry.js:110613` | 等待选择器超时（**非空**） |
+| `cacheMaxAgeDay` / `maxAgeDay` | 不在 generalRule | `mK_2.js:24976`、`23064` | 段落缓存有效期 |
+
+⇒ **默认行为会受影响**（出厂值非空且本项目零消费）的至少 7 项：
+`globalAttributes`、`enableServerDetectLanguage`、
+`initTranslationServiceAsSoonAsPossible`、`mainFrameMinTextCount/WordCount`、
+`pageLangDetectWeight`、`urlChangeDelay`、`waitForSelectorsTimeout`、
+`skipEditableCheck`（出厂 false = 默认做检查）。
+
+#### 结论二：7 个字段是**真死配置**（代码零读取，只存在于配置 JSON）
+
+`atomicBlockTags`、`cacheCleanIntervalDay`（仅 background 侧出现，content 不读）、
+`cleanIntervalDay`（全 recovery 目录零出现）、`enableDynamicIgnore`、
+`floatEffectParagraphNum`、`languageDetectMinTextCount`、`longBuildDomLength`、
+`preWhitespaceDetectedTags`、`shadowRootSelectors`、`visibleDelay`
+⇒ **schema 保留默认值只为配置保真**（与 `buildTimeout` / `consumeTimeout`
+   同类，已在 `CODE-PARITY.md` 第二十五轮定案过同类口径）。
+
+#### 结论三：本项目**连机制本身都没有**（不是「换名实现」）
+
+`injectedCss` / `globalStyles` / `initialGlobalAttributes` / `globalAttributes`
+在本项目 `src/` 除 schema 声明外**零出现**（检索 `injectCss` / `insertCSS` /
+`appendCss` / `styleSheet` 均 0 命中）⇒ 本项目**没有 CSS 注入链路**。
+`asideMaxTextCount` 等 4 项、其余 20 余项同样零出现。
+
+#### 取舍（**不擅自开工**，按铁律先出方案）
+
+- 本条**只更正台账事实**：`verify:parity` 报告的 B 类标题
+  「schema 声明但源码零消费（死配置）」对多数字段**不准确**，
+  应改为「本项目零消费（≠ 原版死配置）」。
+  ⚠️ **报告生成器** `scripts/verify-code-parity.mjs` 的 B 类标题
+  也需要同样更正（否则门禁报告会持续误导）——属**报告口径**修正，
+  不改判定逻辑、不改分母，本轮一并更正。
+- **不逐个补实现**：28 项跨 CSS 注入、全局属性、侧栏阈值、语言检测、
+  换页时序等 6+ 个子系统，且会改可观察行为（尤其 `globalAttributes`
+  与 `injectedCss` 直接影响译文 DOM 与样式）⇒ 必须按子系统分组、
+  逐组出「依据 + 复刻清单 + 取舍」给用户核对，**不得一次性铺开**。
+- **优先级建议**（供用户定夺，非决定）：
+  ① `injectedCss` + `globalAttributes`（直接影响译文外观 / DOM）；
+  ② `mainFrameMinTextCount/WordCount` + `waitForSelectorsTimeout`
+  （影响是否开翻、何时开翻）；
+  ③ `urlChangeDelay`（与本项目 `mutationChangeDelay` 语义相邻，
+  可能在同处接线）；④ 其余（出厂默认无影响或仅旁路）。
+
 #### 补录（同日续）：本地抓包直接验证 + 剩余观测的方向
 
 **离线抓包证据**（`tests/comparison/results/network/`，**无需外网**）：

@@ -9,7 +9,8 @@
  *
  * 检查项：
  *   A. 原版 bundle 里明确读取的配置字段（>=3 次），本项目源码完全没出现 → 候选缺口
- *   B. generalRuleSchema / userSettingsSchema 声明的字段，除声明处外零消费 → 死配置
+ *   B. generalRuleSchema / userSettingsSchema 声明的字段，除声明处外零消费
+ *      → **本项目零消费**；报告另列「原版读取」列，区分真缺口与出厂死配置（F-043）
  *   C. `export function` 定义了但在其它源码文件零调用 → 实现了没接线
  *   D. 站点规则 CONSUMED_RULE_FIELDS 与实际字段读取点的交集统计
  *
@@ -232,6 +233,32 @@ const nonSchemaSrc = [...sources.entries()]
   .join('\n')
 const deadConfig = [...declared].filter((k) => countIdentifier(nonSchemaSrc, k) === 0).sort()
 
+/**
+ * 原版源码里这些字段**是否也被读取**（F-043，2026-11-16）。
+ *
+ * 「本项目零消费」≠「原版死配置」。35 个 B 类字段里有 28 个原版**确实消费**
+ * ⇒ 它们是真实缺口，只是本项目没接。反过来只有「原版也零出现」才是死配置。
+ *
+ * 只读 `recovery-v1.34.4-unpack/wakaru-unpack/content_main/*.js`（content 侧）
+ * 与 `background/entry.js`；缺失时返回 null（不判失败，只是不展示该列）。
+ */
+const ORIGINAL_CONTENT_DIR = join(root, 'recovery-v1.34.4-unpack', 'wakaru-unpack', 'content_main')
+let originalSourceText = null
+try {
+  const files = (await readdir(ORIGINAL_CONTENT_DIR)).filter((f) => f.endsWith('.js'))
+  const parts = []
+  for (const f of files) parts.push(await readFile(join(ORIGINAL_CONTENT_DIR, f), 'utf8'))
+  originalSourceText = parts.join('\n')
+} catch {
+  originalSourceText = null
+}
+
+/** 字段在原版 content 侧是否被读取（标识符边界匹配）。 */
+function originalReads(field) {
+  if (originalSourceText === null) return null
+  return countIdentifier(originalSourceText, field) > 0
+}
+
 // —— C. 导出函数零调用（排除自身定义与测试文件） ——
 const exported = new Map()
 for (const [f, text] of sources) {
@@ -278,12 +305,26 @@ const lines = [
   '',
   `> 候选不等于缺口：排除依据见 E 节，主链路候选仍需逐个人工确认（禁止改归一化/比较器刷数）。`,
   '',
-  '## B. schema 声明但源码零消费（死配置）',
+  '## B. schema 声明但源码零消费（本项目零消费 ≠ 原版死配置）',
   '',
-  `声明 ${declared.size} 个字段，零消费 **${deadConfig.length}** 个。`,
+  `声明 ${declared.size} 个字段，本项目零消费 **${deadConfig.length}** 个。`,
+  '',
+  '> ⚠️ **「本项目零消费」不等于「原版死配置」**（F-043，2026-11-16）：',
+  '> 「原版读取」列为 **是** 的字段是**真实缺口**（原版确实用，本项目没接）；',
+  '> 两列都是「否」才是**出厂死配置**（schema 保留默认值只为配置保真，',
+  '> 与 `buildTimeout` / `consumeTimeout` 同类）。',
+  '> 逐字段取证与分组方案见 `docs/process/ALIGNMENT-ORIGINAL.md` F-043；',
+  '> **未擅自开工**。',
   '',
   ...(deadConfig.length
-    ? ['| 字段 |', '|---|', ...deadConfig.map((k) => `| \`${k}\` |`)]
+    ? [
+        '| 字段 | 原版读取 |',
+        '|---|---|',
+        ...deadConfig.map((k) => {
+          const read = originalReads(k)
+          return `| \`${k}\` | ${read === null ? '（无原版源码）' : read ? '**是**' : '否'} |`
+        }),
+      ]
     : ['（无）']),
   '',
   '## C. 导出函数定义了但其它源码零调用（实现了没接线）',
@@ -350,7 +391,7 @@ await writeFile(join(reportDir, 'PARITY-WIRING-REPORT.md'), lines.join('\n') + '
 
 console.log(`[verify:parity] A 原版读取但本项目零出现: ${missingFields.length} 个候选`)
 console.log(
-  `[verify:parity] B schema 声明但零消费: ${deadConfig.length} 个 ${deadConfig.length ? '→ ' + deadConfig.slice(0, 10).join(', ') : ''}`,
+  `[verify:parity] B 本项目零消费: ${deadConfig.length} 个（其中原版也读取的 = ${deadConfig.filter((k) => originalReads(k) === true).length} 个真缺口，见 F-043）${deadConfig.length ? '→ ' + deadConfig.slice(0, 10).join(', ') : ''}`,
 )
 console.log(
   `[verify:parity] C 生产零调用: ${unwired.length} 个 ${
