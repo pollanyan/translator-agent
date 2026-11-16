@@ -1135,11 +1135,9 @@ popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4*
   此前找错了层。本项目 `src/shared/batching.ts` 只复刻了
   `Y$()` 的分组 + 贪心分批，**漏了 `_Ne()`** ⇒ 这才是真实复刻偏差。
   复刻清单 / 取舍 / 待核对项见 `ALIGNMENT` F-041。
-  ⚠️ 仍留 1 个观测未解释：同段落**后面**那个也含 4 个换行的文本节点
-  没被拆。**2026-11-15 F-041 补录给出候选方向**：`t1()` 的文本节点用
-  `_N()`（`entry.js:18148`）把 `\s+` 折叠成空格，只有
-  `isPreWhitespace` / 非 PRE 分支才保留换行 ⇒ 可能后者已被折叠。
-  须逐样本复算部件数组与抓包 item 对照才能定案，**不预设结论**。
+  ✅ **2026-11-16 F-046：最后 1 个观测也已解释（全部闭合）** ——
+  见本节末尾 F-046；该文本节点的 4 个换行在 `t1()` 的
+  `Xd(_N())` 阶段已被折叠成空格 ⇒ `_Ne()` 看不到换行 ⇒ 不拆。
 
 ### D-018 仅译文模式的 in-place 成功率仍低于原版（**现象仍在、影响已降级为次要项**）
 
@@ -3642,3 +3640,45 @@ SPEC §8 DoD 要求「原版 `default_config.json` 中我们支持的每个字�
 > 早已实现并纳入 `npm run verify:config` 门禁，实测覆盖 **801 条**站点规则、
 > 提示词逐字比对、占位符全集与 schema 可解析性。第十六轮 SPEC §8 也已按
 > 「✅ 配置保真度」记录，只有本表没同步。现按实测更正，不再挂虚假待办。
+
+### F-046 D-023 最后一个观测闭合：`_Ne()` 拆的是**折叠后**的换行（2026-11-16）
+
+**未解释的观测**（F-041 登记）：
+D-023 里 `<p id="index-0">` 拆成了 3 个请求 item，但**后面那个文本节点
+（`, and extend to the end …`，源 HTML 里也有 4 个换行）没有被拆**。
+
+**本轮用真实抓包闭合**（`tests/comparison/results/network/original-bing-offline-p1snapshot.json`）：
+
+原版该段实际发出的 3 个 item（逐字）：
+
+```
+'Many of the examples in this manual, even those entered at the interactive'           len=74
+'prompt, include comments.  Comments in Python start with the hash character,'          len=76
+'<c0><c1>#</c1></c0>, and extend to the end of the physical line. A comment may …'      len=356
+```
+
+⇒ **只有前两个分界是换行**；第三个 item 内部再无换行。
+
+**根因**：快照 `P1.html` 里那 4 个换行是 **HTML 源码的元素间排版换行**
+（`<code>#</code>, and extend to the end …\nstart of a line …\n…`），
+不是文本节点内的字面 `\n`。它们在 `t1()` 的部件组装阶段被
+`Xd(_N(h))`（`entry.js:18148`，`replace(/\s+/g, " ")`）**折叠成空格**
+⇒ `t1()` 产出的 `text` 字段里已没有这些换行
+⇒ 批次层 `_Ne()` 的 `text.split(/\r?\n/)` 看不到它们 ⇒ **不拆**。
+
+**与 F-045 的关系**：这正是 F-045 公式「文本部件 `f += v.text`
+（已折叠为纯文本，标签不计入）」的直接体现 ——
+**`_Ne()` 永远只拆 `t1()` 折叠后残余的换行**。
+
+**验证对照**：
+
+| | 源 HTML 换行 | 进入 `_Ne()` 的换行 | 结果 |
+|---|---|---|---|
+| 前两个 item 之间 | 1 个（文本节点内字面 `\n`） | ✅ 保留 | 拆成 2 item |
+| 第三个 item 内部 | 4 个（元素间排版换行） | ❌ 被 `_N()` 折叠 | 不拆 |
+
+⇒ **D-023 全部观测已解释**，机制链闭合：
+`t1()` 折叠（`_N`）→ `_Ne()` 按残余 `\n` 拆行 → 译文按 `partIndex` 合并。
+
+⚠️ **仍未改实现**（F-041 方案 `LINE-SPLIT-REPLICA-PLAN.md` 待核对）
+⇒ **D-023 不销账**（机制闭合但复刻未落地）。
