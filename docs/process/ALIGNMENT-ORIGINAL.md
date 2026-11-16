@@ -4252,3 +4252,63 @@ html 形态里**天然带换行** ⇒ `_Ne()` 才拆得出多片。
   ⇒ 恒用 `?? 3000`（本项目照此实现，**不新增声明字段**）。
 - **`buildTimeout` / `consumeTimeout`**：原版零消费 ⇒ 死配置；
   合并进来无害，**不实现**其语义。
+
+### F-054 批 3：页面级语言投票（`Sge()` 等价物）落地（2026-11-16）
+
+**性质**：按原版源码逐字复刻（F-043 总方案 §2 的批 3）· 单测验证。
+本条把 `pageLangDetectWeight` 这个真缺口接线落地，并修正
+**逐段 `Tt()` 第三候选 / 同语言 toast / 标题翻译**三处此前用错的输入。
+
+#### 1. 原版逐项取证
+
+| # | 原版事实 | 出处 |
+|---|---|---|
+| 1 | 页面级语言 `mZ` = `Sge(e)` 的结果（`pZ(a)` 写入） | `entry.js:25988-26026`、`mK_2.js:2863-2864` |
+| 2 | `Sge()`：① `r = QV()` = `<html lang>` 经 `We()` 归一；② `i = await v9(rule)` = 正文容器文本的 `Tt()` 检测；**`i == "auto"` ⇒ 整体返回 `auto`** | `entry.js:25988-25998`、`jV.js:369-371` |
+| 3 | 加权：`if (weight.html) t[r] += weight.html`；`if (weight.body) t[i] += weight.body`；出厂权重 `{html:1, body:1, tab:1}` | `entry.js:25999-26004`、`original-default-config.json` |
+| 4 | 顺序 `o = [i, r]`（**body 在前**）；`isMonkey() \|\| isSafari()` 时按 `[lang]` 的开头语言决定要不要翻成 `[r, i]` | `entry.js:26005-26015` |
+| 5 | `tYe(t, o)`：先给 `o` 里非 auto 的候选**各加 1 优先级**；默认结果 `n = o[0]`；**严格大于**才替换；最后再遍历权重表的所有 key | `entry.js:26030-26049` |
+| 6 | ⚠️ 出厂权重 html=1 / body=1 ⇒ 两边同分（各 2）⇒ **body 语言胜出**（严格大于语义下的第一个候选） | 第 3/4/5 条推导 |
+| 7 | `v9(rule)`：`document.querySelector(rule.bodyRule?.bodySelector \|\| "body")`，取 `Oee(n)` = `(innerText \|\| textContent \|\| "").trim()`，非空则 `await Tt({text: r})` | `entry.js:16071-16083`、`mK_2.js:11635` |
+| 8 | `Tt()` 的候选含 `xr()`（第三候选，原版 `a.push(xr())`）⇒ **页面级 `mZ` 会回流进逐段投票** | `mK_2.js:8067` |
+| 9 | `xr()` = `_S !== "auto" ? _S : mZ`；用户没指定源语言时 `_S` 保持 `auto`（`$5e()` 的短路）⇒ 第三候选 = `mZ` | `mK_2.js:2869-2875`、`entry.js:110426-110431` |
+| 10 | 同语言 toast 用 `let r = xr()` 作 `pageLanguage`；标题翻译的 `guessLanguage()` 兜底同样吃 `xr()` | `entry.js:24948`、`2943-2956` |
+| 11 | `We()` 归一：中文变体（zh-hans/hk/hant/tw/yue）、`iw→he`、`jv→jw`、地区码取主语言、**未识别（如 gpe）⇒ auto** | `jV.js:326-364` |
+
+#### 2. 实施
+
+- **新增** `src/content/page-language.ts`：
+  `normalizeLangCode()`（`We()`）/ `votePageLanguage()`（`tYe()`）/
+  `detectBodyLanguage()`（`v9()`）/ `detectPageLanguage()`（`Sge()`）。
+- `src/content/index.ts`：
+  - 新增**带缓存的 `mZ`**（按 `state.ruleIds` 变化重算，规则没变则复用）；
+  - 用户显式指定源语言时直接用它（等价 `_S !== "auto"` 的短路）；
+  - `translatePage()` 三处输入统一改用 `mZ`：
+    **同语言 toast** / **逐段检测第三候选** / **标题翻译兜底**。
+- ⚠️ **`isMonkey() || isSafari()` 分支照写但不伪造环境**：两者是构建期
+  环境变量（`$H.js:65/80`），本项目是 Chromium 扩展 ⇒ 恒 false ⇒
+  分支不可达；保留语义，不制造一个「永远 true」的宿主。
+
+#### 3. 验证
+
+- 新增 `tests/content/page-language.test.ts`：**15 条**
+  （`We()` 全部分支、`tYe()` 的优先级与严格大于、`v9()` 的正文取值、
+  `Sge()` 的 auto 短路 / 权重 / 缺失权重）。
+- `npm run check` 全绿；**1486/1486**；
+  `verify:parity` **B 类 28 → 27**（真缺口 **16 → 15**），零新增。
+
+#### 4. 对指标的影响（须由重采确认）
+
+- ⚠️ 在 `<html lang>` 与正文语言**一致**的页面（本项目的 P1～P4 测试页
+  基本都如此），新旧第三候选相同 ⇒ **预期措辞率不变**；
+- ⚠️ 在 mixed-language 页面，`mZ` 换成正文检测语言 ⇒ **源语言基线变化**
+  ⇒ 措辞率 / 同语言跳过判定都可能变 ⇒
+  **必须 `FORCE=1` 全量重采 16 组逐组核对**（与批 4/5 合并一次重采）。
+
+#### 5. 未覆盖 / 已知差异
+
+- **递归时的 `mZ`**：原版 `Sge()` 返回后立刻 `pZ(a)` 写入 `mZ`；
+  本项目用「首次 `fallbackPageLang = 'auto'`」近似（逐段投票时 `mZ`
+  已定，不会递归调用）⇒ **行为等价**。
+- **`pageLangDetectWeight.tab`**：原版 `Sge()` **不读** `tab`
+  （只在 `tYe()` 的候选里间接出现）⇒ 本项目照抄，不单独接线。

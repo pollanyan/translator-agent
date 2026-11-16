@@ -67,7 +67,8 @@ import {
   restoreRichTags,
   restoreRichVariables,
 } from './rich-text.ts'
-import { detectLocalLanguages, guessLanguage, pageLanguage } from './source-language.ts'
+import { detectLocalLanguages, guessLanguage } from './source-language.ts'
+import { detectPageLanguage } from './page-language.ts'
 import { delay, mainFrameText, waitForDomReady, waitForMainFrameText } from './page-init-gate.ts'
 import { clearAllLoading, clearLoadingByIds, LOADING_ATTR, showLoadingFor } from './loading.ts'
 import {
@@ -932,13 +933,14 @@ function buildPageContext(): { titlePrompt: string; summaryPrompt: string } {
  * - 单独发一次请求（原版是独立的一次翻译，force: true）；
  * - 结果写成「译文 --- 原文」（原版 `EGe()` entry.js:16321）。
  */
-async function translateTitle(to: string): Promise<void> {
+async function translateTitle(to: string, pageLang: string): Promise<void> {
   const original = document.title
   if (!original || original.includes(TITLE_DELIMITER)) return
   const settings = state.settings
   if (!settings) return
   state.originalTitle = original
-  const from = guessLanguage(original, pageLanguage(document))
+  // 原版标题走 `Tt()` 的第三候选 `xr()` = mZ（页面级语言），不是 `<html lang>`。
+  const from = guessLanguage(original, pageLang)
   const translations = await requestTranslation([original], from, to)
   const translated = translations?.[0]
   if (translated && translated.trim() && translated !== original) {
@@ -1355,6 +1357,36 @@ function buildScanOptions(
   }
 }
 
+/**
+ * 原版 `mZ`：页面级语言（`Sge()` 的结果，由 `pZ()` 写入）。
+ *
+ * `xr()` = `_S !== "auto" ? _S : mZ`（`mK_2.js:2869`）：
+ * - 用户显式指定源语言（原版 `_S !== "auto`）⇒ 第三候选用用户设置，
+ *   **不需要**页面级检测（原版 `$5e()` 此时也不写 `mZ`）；
+ * - 否则 ⇒ 用 `Sge()` 的投票结果（缓存，规则变化时重算）。
+ */
+let cachedPageLevelRuleKey = ''
+let cachedPageLevelPromise: Promise<string> | null = null
+
+async function resolvePageLevelLanguage(settings: UserSettings): Promise<string> {
+  if (settings.sourceLanguage && settings.sourceLanguage !== 'auto') {
+    return settings.sourceLanguage
+  }
+  const ruleKey = state.ruleIds.join('|')
+  if (cachedPageLevelPromise && cachedPageLevelRuleKey === ruleKey) {
+    return cachedPageLevelPromise
+  }
+  cachedPageLevelRuleKey = ruleKey
+  cachedPageLevelPromise = detectPageLanguage({
+    rule: settings.generalRule,
+    settings,
+    doc: document,
+    // 首次调用时原版 `mZ` 尚未设定（初始值 "auto"，mK_2.js:28446）
+    fallbackPageLang: 'auto',
+  })
+  return cachedPageLevelPromise
+}
+
 async function translatePage(payload: {
   to?: string
   from?: string
@@ -1411,11 +1443,14 @@ async function translatePage(payload: {
   // 页面仍按旧配置走 bing。服务是「本次请求」的参数，必须随请求传下去。
   const service = payload.service ?? settings.translationService ?? 'bing'
   state.activeService = service
+  // 原版 `xr()` = `_S !== "auto" ? _S : mZ` —— 页面级语言（Sge 投票结果）。
+  // 此前误用 `<html lang>`（`pageLanguage(document)`）⇒ mixed-language 页面
+  // 的第三候选 / 同语言 toast 都与原版不同（批 3 / F-054）。
+  const pageLang = await resolvePageLevelLanguage(settings)
   // 原版 `onSameLanguage`：页面级「源语言==目标语言」检测，弹「同语言不译」
   // toast（`sameLangCheck` 配置开关，默认开；`showToast type=sameLang`）。
   // 文案复刻原版 `locales.json` 的 `sameLangNoTranslate`。
   if (settings.sameLangCheck !== false) {
-    const pageLang = pageLanguage(document)
     if (
       isSameTargetLang(pageLang, to, {
         ignoreZhCNandZhTW: settings.generalRule.ignoreZhCNandZhTW === true,
@@ -1465,7 +1500,7 @@ async function translatePage(payload: {
   // 否则标题里已经有分隔符 → 会被当成「已翻译」而跳过。
   if (settings.generalRule.isTranslateTitle !== false) {
     restoreTitle()
-    void translateTitle(to)
+    void translateTitle(to, pageLang)
   }
 
   // 扫描段落
@@ -1589,7 +1624,7 @@ async function translatePage(payload: {
     const localLangs = await detectLocalLanguages(
       prepared.map((item) => item.text),
       settings,
-      pageLanguage(document),
+      pageLang, // 原版 `xr()` 的 mZ 部分：Sge() 投票结果（批 3 / F-054）
     )
     const detected = localLangs
 

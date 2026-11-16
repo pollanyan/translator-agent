@@ -234,6 +234,24 @@
 >    - ⚠️ 批 4/5 只改**时序**，不改请求体 ⇒ 措辞维度不受影响；
 >      但**开翻时刻**变了 ⇒ 重采时注意首屏段落的覆盖时机。
 >
+> ⑯ **F-054（2026-11-16）：批 3 已落地** ——
+>    **页面级语言投票**（`Sge()` 等价物）接线落地，`pageLangDetectWeight` 销账。
+>    - 新增 `src/content/page-language.ts`：
+>      `normalizeLangCode()`（`We()`）/ `votePageLanguage()`（`tYe()`）/
+>      `detectBodyLanguage()`（`v9()`）/ `detectPageLanguage()`（`Sge()`）。
+>    - 原版 `mZ = Sge()` = **`<html lang>` 与正文检测语言**加权投票
+>      （出厂权重 body=html=1，**严格大于**语义 ⇒ body 语言胜出）。
+>    - `xr()` = `_S !== "auto" ? _S : mZ` ⇒ **三处此前用错 `<html lang>` 的输入**
+>      统一改为 `mZ`：同语言 toast / 逐段检测第三候选 / 标题翻译兜底。
+>    - `mZ` 带缓存（按 `state.ruleIds` 变化重算）；用户显式指定源语言时
+>      直接用它（等价 `_S !== "auto"` 短路）。
+>    - 单测 `tests/content/page-language.test.ts` **15 条**；
+>      `npm run check` **1486/1486**；
+>      `verify:parity` **B 类 28 → 27**（真缺口 16 → 15），零新增。
+>    - ⚠️ **F-043 只剩批 6（`injectedCss` 合并，风险最高，建议最后）**。
+>    - ⚠️ `isMonkey() || isSafari()` 分支照写但不伪造环境
+>      （Chromium 扩展恒 false ⇒ 不可达）。
+>
 > 🟢 **上一轮状态指针（2026-11-14 · v0.0.8 · 用户 7 张截图复核轮）**：
 > ① **目标**：按原插件 v1.34.4 代码逻辑完整复刻、翻译质量不低于原版。
 >    **快照矩阵 32/32 ✅**（`docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`，

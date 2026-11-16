@@ -144,7 +144,7 @@ describe('mergeRule', () => {
       },
     )
     assert.equal(result.mutationConfig.paragraphStableWindow, false)
-    assert.equal(result.mutationConfig.enableUrlChange, true)
+    assert.equal((result.mutationConfig as Record<string, unknown>).enableUrlChange, true)
     // 未被覆盖的字段保持原值
     assert.equal(result.mutationConfig.consumeTimeout, 100)
     assert.equal(result.mutationConfig.enableObserver, true)
