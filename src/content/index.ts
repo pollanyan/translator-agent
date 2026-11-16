@@ -70,6 +70,7 @@ import {
 import { detectLocalLanguages, guessLanguage } from './source-language.ts'
 import { detectPageLanguage } from './page-language.ts'
 import { delay, mainFrameText, waitForDomReady, waitForMainFrameText } from './page-init-gate.ts'
+import { applyPreTranslateLimiter } from './pre-translate-limiter.ts'
 import { clearAllLoading, clearLoadingByIds, LOADING_ATTR, showLoadingFor } from './loading.ts'
 import {
   applyInitialGlobalAttributes,
@@ -324,6 +325,8 @@ interface PageState {
   currentUrl: string
   /** 原版 `n.rule.id`：本次会话生效的站点规则 id 序列（规则指纹）。 */
   ruleIds: string[]
+  /** 原版 `config.enableEditTranslation`（More 抽屉 B6）：译文容器可编辑。 */
+  editTranslation: boolean
 }
 
 const state: PageState = {
@@ -342,6 +345,7 @@ const state: PageState = {
   originalTitle: null,
   currentUrl: '',
   ruleIds: [],
+  editTranslation: false,
 }
 
 /**
@@ -531,6 +535,8 @@ function restoreParagraph(render: ParagraphRender): void {
   // 「已译段落」标记与译文 wrapper 成对增删（与原版 `data-imt-p` 语义一致）：
   // 还原后容器不再算「已译」⇒ 动态重扫才会重新处理它。
   render.paragraph.container?.removeAttribute(TRANSLATED_PARA_ATTR)
+  // 原版 B6：还原段落时撤掉译文容器的可编辑态。
+  render.paragraph.container?.removeAttribute('contenteditable')
   // `state.renders.delete()` 由调用方（`restoreContainer` / 模式切换）负责，
   // 两处成对 ⇒ 该段回到「未翻」，可被动态重扫重新翻译。
   render.wrapper = null
@@ -601,6 +607,8 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   // 而不是当成新内容再翻一遍 ⇒ 没有它就会多译。
   if (paragraph.container) {
     paragraph.container.setAttribute(TRANSLATED_PARA_ATTR, '1')
+    // 原版 B6（entry.js:23988-23991）：开关打开时给译文容器设可编辑态。
+    if (state.editTranslation) paragraph.container.setAttribute('contenteditable', 'true')
   }
 
   const rule = settings.generalRule
@@ -1290,6 +1298,15 @@ function buildScanOptions(
   translationArea: 'body' | 'main',
   extra: { idOffset?: number; skipOwnTranslations?: boolean } = {},
 ) {
+  // 原版 `preTranslateLimiter`（entry.js:19095-19106）：仅 `"main"` 口径生效。
+  const limited =
+    translationArea === 'main'
+      ? applyPreTranslateLimiter(
+          rule as unknown as Record<string, unknown>,
+          [...rule.selectors],
+          [...rule.excludeSelectors],
+        )
+      : { selectors: [] as string[], excludeSelectors: [] as string[] }
   return {
     root,
     ...extra,
@@ -1311,7 +1328,7 @@ function buildScanOptions(
     // `"body"`（整页）才清空白名单与站点规则的排除项 ——
     // 页头 / 页脚 / 导航都照译；默认的 `"main"` 保留它们
     // （原版 `entry.js:19090`，ALIGNMENT D-019）。
-    selectors: translationArea === 'body' ? [] : rule.selectors,
+    selectors: limited.selectors,
     // **整页口径清空正则排除表**（原版 `Si()` @2269350）：
     // `translationArea === "body" ? (selectors=[], excludeSelectors=[], excludeSelectorsRegexes={})`。
     // `body` 口径下若保留它，`[default-translate] a` 之类会把页头/导航短链接
@@ -1320,7 +1337,7 @@ function buildScanOptions(
       ? {}
       : (rule.excludeSelectorsRegexes as ExcludeRegexpTable | undefined)) as ExcludeRegexpTable,
     excludeSelectors: [
-      ...(translationArea === 'body' ? [] : rule.excludeSelectors),
+      ...(translationArea === 'body' ? [] : limited.excludeSelectors),
       // 原版 @1655295：整页口径移除 `.btn` 排除项（按钮照译）
       ...additionalExcludeSelectorsForArea(rule.additionalExcludeSelectors, translationArea),
     ],
@@ -2241,6 +2258,17 @@ chrome.runtime.onMessage.addListener((raw) => {
         if (state.settings) {
           switchMode(mode)
         }
+      }
+      return false
+    }
+    // 原版 `toggleEnableEditTranslation` / `getEnableEditTranslationState`
+    // （entry.js:26402-26407，More 抽屉 B6）。同步给页面上**已有**的译文容器。
+    case 'edit:state-changed': {
+      const enabled = message.payload?.enabled === true
+      state.editTranslation = enabled
+      for (const element of document.querySelectorAll(`[${TRANSLATED_PARA_ATTR}]`)) {
+        if (enabled) element.setAttribute('contenteditable', 'true')
+        else element.removeAttribute('contenteditable')
       }
       return false
     }

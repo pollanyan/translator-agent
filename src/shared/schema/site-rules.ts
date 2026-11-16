@@ -121,7 +121,13 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   // - 2 条加 `enableUrlChange: true`（**原版消费**，`Tge()` entry.js:25372）；
   // - 5 条加 `buildTimeout` / `consumeTimeout`（原版零消费 ⇒ 死配置，无害）。
   // ⇒ 不进清单 ⇒ 这些**站点级覆盖整个被丢掉**（批 4 补入）。
+  // 站点规则用 `mutationConfig.add` 追加字段（paragraphStableWindow /
+  // enableUrlChange 等，见 F-053）。
   'mutationConfig',
+  // 站点规则用 `preTranslateLimiter.add` 追加 `side.selectors` / `header.enableTranslate`
+  // 等键（如 graphpad / radix-ui / vercel）。不在白名单 ⇒ 这些站点级 translator
+  // 范围收敛规则被整个丢掉（More 抽屉 B4）。
+  'preTranslateLimiter',
 ])
 
 /** 是否是普通对象（用于 `.add` 的对象语义）。 */

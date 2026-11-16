@@ -10,9 +10,14 @@
  */
 
 import assert from 'node:assert/strict'
-import { after, before, describe, it } from 'node:test'
+import { after, before, beforeEach, describe, it } from 'node:test'
 
 import { flush, installChromeMock, installDom, type Installed, type MockState } from './mock-env.ts'
+import { clearTranslationCache } from '../../src/background/translation-cache.ts'
+
+// B5：缓存默认开启，同进程内相同文本会命中缓存 ⇒ 每条用例前清空，
+// 保证「配置 → 实际请求」的断言真的走到 fetch 桩。
+beforeEach(() => clearTranslationCache())
 
 interface Reply {
   ok: boolean

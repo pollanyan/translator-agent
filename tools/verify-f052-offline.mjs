@@ -38,7 +38,9 @@ function findItemArray(capture) {
 }
 
 function plain(s) {
-  return String(s).replace(/<[^>]*>/g, '').trim()
+  return String(s)
+    .replace(/<[^>]*>/g, '')
+    .trim()
 }
 
 const originalItems = findItemArray(readEngine('original'))
@@ -64,7 +66,9 @@ console.log('我方接线后分片数:', oursNew.length, '(期望 3)')
 let ok = originalOk && oursNew.length === 3
 for (let i = 0; i < Math.min(originalLines.length, oursNew.length); i += 1) {
   const match = originalLines[i] === oursNew[i]
-  console.log(`  行 ${i}: ${match ? '✅' : '❌'} 原版(${originalLines[i].length}字) ${originalLines[i].slice(0, 45)}…`)
+  console.log(
+    `  行 ${i}: ${match ? '✅' : '❌'} 原版(${originalLines[i].length}字) ${originalLines[i].slice(0, 45)}…`,
+  )
   if (!match) {
     console.log(`    我方(${oursNew[i].length}字) ${oursNew[i].slice(0, 45)}…`)
     ok = false

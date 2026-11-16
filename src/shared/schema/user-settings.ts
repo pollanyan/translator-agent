@@ -759,6 +759,19 @@ export const generalRuleSchema = z.looseObject({
       paragraphStableWindow: z.boolean().default(true),
     })
     .prefault({}),
+  /**
+   * 原版 `generalRule.preTranslateLimiter`（More 抽屉 B4，出厂**不存在**）。
+   *
+   * 键表结构（证据：`entry.js:19095-19106`、`original-default-config.json`）：
+   * - `keys`            : string[] —— 列出有哪些 key（如 `side` / `header`）；
+   * - `[key].selectors` : string[] —— 该 key 的选择器；
+   * - `[key].enableTranslate` : boolean —— 是否把选择器并入翻译范围。
+   *
+   * 只在**正文口径**（`translationArea: "main"`）生效；整页口径清空。
+   * 站点规则用 `preTranslateLimiter.add` 追加（如 `graphpad` / `radix-ui` /
+   * `vercel`），popup 开关写 `["side.enableTranslate"]`。
+   */
+  preTranslateLimiter: z.looseObject({}).optional(),
 })
 
 export type GeneralRule = z.infer<typeof generalRuleSchema>
@@ -827,8 +840,13 @@ export const userSettingsSchema = z.looseObject({
   sourceLanguage: z.string().default('auto'),
   /** 段落判定与 DOM 行为。 */
   generalRule: generalRuleSchema.prefault({}),
-  /** 缓存策略。 */
+  /** 缓存策略。原版顶层 `config.cache` 是布尔；本项目用 `cache.enabled` 承载同一语义。 */
   cache: cacheSettingsSchema.prefault({}),
+  /**
+   * 原版 `config.enableEditTranslation`（More 抽屉 B6，出厂 false）。
+   * 开启后给译文容器设 `contenteditable="true"`（entry.js:23989-23991）。
+   */
+  enableEditTranslation: z.boolean().default(false),
   /** 用户术语库（原版顶层无此字段；术语内容存 `generalRule.glossaries` 与用户自定义项）。 */
   glossaries: z.array(z.object({ k: z.string(), v: z.string() })).default([]),
   /** 原版顶层 `enableRenderHtmlTag`（出厂 false）：为 true 时译文保留 HTML 标签。 */

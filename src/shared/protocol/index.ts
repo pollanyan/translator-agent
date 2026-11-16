@@ -229,6 +229,11 @@ export const serviceAiSettingsSetPayloadSchema = z.object({
 export const messageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('translate:page'), payload: translatePagePayloadSchema }),
   z.object({ type: z.literal('translate:cancel'), payload: cancelPayloadSchema }),
+  // 原版 `toggleEnableEditTranslation`（More 抽屉 B6）：持久化 + 转发 content。
+  z.object({
+    type: z.literal('edit:toggle'),
+    payload: z.object({ enabled: z.boolean(), tabId: z.number().optional() }),
+  }),
   z.object({ type: z.literal('status:query'), payload: statusQueryPayloadSchema }),
   z.object({ type: z.literal('status:changed'), payload: pageStatusSchema }),
   z.object({ type: z.literal('config:get'), payload: configGetPayloadSchema }),

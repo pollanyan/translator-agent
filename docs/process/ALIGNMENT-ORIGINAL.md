@@ -2526,7 +2526,7 @@ popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4*
 | E-002 服务端规则集接入 | **不接入** | 本机 `recovery-v1.34.4-unpack/original-server-config-2026-11-04.json` 有 **805** 条（内置 801，4 个新 id、285 条内容差异），但 **E-002 记录的前提「原版运行时到底用哪份规则」仍未证实**（原版规则不落盘）。F-030 已定案不重采矩阵 ⇒ 接入后**无法验证是否真的收敛多译**；且会破坏 `verify:config` 的 801 条保真度校验。改造期允许优化，但「接一份来源未经证实、又无法验证效果的数据」不是优化。 |
 | F-029 两侧真实请求体 + **外网**引擎响应抓包 | **离线抓包已做，外网抓包未做** | 第十八/十九轮已把 `tools/capture-original-network.mjs` 改造成支持 macOS 原版路径、`--offline` 结构化探针、`NO_SANDBOX`，并新增 `tools/compare-request-bodies.mjs`。同一探针页、同一 Bing 下**双侧请求体 33/33 逐字符一致**（含 see-also / breadcrumbs / nav / 裸 URL 变体）。**真实 P4 + 外网引擎响应**仍未抓（F-035 只证明空格来自引擎返回，未取得原始响应）。 |
 | 对比矩阵达标率（Chrome/Edge 各 5/16） | **未改判** | 第十八/十九轮**只重采了 P4-C1**（多次采样 + 额外等待取证），没有全量重采 32 组；没有降阈值、改归一化或删报告行 ⇒ 报告仍如实是各 5/16。F-034 已证明当前数据不可比，**达标率本身不能作为质量结论**，需先做采集端页面稳定化。 |
-| D-021 / D-025 / D-023 / D-018 | **D-021 已销账**（早已修复，账本过时，F-042）；D-025 **部分定位**、D-023 **主机制已定位**（F-040 / F-041）；D-018 现象仍在但**影响已降级为次要项** | **2026-11-16 复核（F-042）**：D-021 的修复早在 2026-11-08 落地（`tests/content/d021-headerlink.test.ts` 5/5、最新快照 P1-C2 实测 `Numbers¶` → `数字¶`），旧抓包（11-01/11-07）早于修复、不能当现状 ⇒ **从欠账清单移除**。D-025 两个输入均与 F-039 同源（未逐样本验证）；D-023 已定位到批次层按行分片漏复刻（本地抓包实证），复刻清单待用户核对后开工。D-018：最新快照段落数我方 11/15 vs 原版 142/52 ⇒ 现象仍在，但「并存」非我方锅 ⇒ 次要项。三者**均未改实现**。U-007 已由第十八轮 M-008 修复，移出本表。 |
+| D-021 / D-025 / D-023 / D-018 | **D-021 已销账**（F-042）；**D-023 主机制已接线**（F-052）、**D-025 判据输入已回原版口径**（F-049/F-050）—— 两者**待真实浏览器重采确认销账**；D-018 影响已降级为次要项 | **2026-11-16 复核（F-042）**：D-021 的修复早在 2026-11-08 落地（`tests/content/d021-headerlink.test.ts` 5/5、最新快照 P1-C2 实测 `Numbers¶` → `数字¶`），旧抓包（11-01/11-07）早于修复 ⇒ 从欠账清单移除。**2026-11-16 同日续**：D-023 的批次层按行分片已落地（F-052，离线抓包逐行文本与原版逐字相同，24 单测）；D-025 的形态判据两个输入（`e.text` / `e.display`）已回原版口径（F-049/F-050，5 单测）⇒ 两者机制闭合，**只差 FORCE=1 全量重采的真实浏览器证据**，届时据结果销账。D-018：现象仍在，「并存」非我方锅 ⇒ 次要项。U-007 已修复移出本表。 |
 | 分批组成（M-010） | **✅ 两层视口机制已实现（第二十七轮）** | `yge()` px 口径 + `W9()` 延迟显示均已落地（`viewport-margin.ts` / `deferred-render.ts`）；但实测 P3 4.5% / P4 15.9% 多译未改善 ⇒ 多译真因不在视口，见 `CHANGELOG.md` 第二十七轮 §5 |
 
 > **红线**：改造期虽不受 §3.3 复刻期约束，但仍不改 `docs/delivery/DESIGN.md` §8.3
@@ -4312,3 +4312,55 @@ html 形态里**天然带换行** ⇒ `_Ne()` 才拆得出多片。
   已定，不会递归调用）⇒ **行为等价**。
 - **`pageLangDetectWeight.tab`**：原版 `Sge()` **不读** `tab`
   （只在 `tYe()` 的候选里间接出现）⇒ 本项目照抄，不单独接线。
+
+### F-055 More 抽屉 4 开关全量接线（B3/B4/B5/B6 · 2026-11-16）
+
+**性质**：按用户定夺（划词/悬停暂不实现，4 开关全做）逐项复刻原版配置键与运行时。
+此前 4 开关的键名是**本项目自造**且 `src/` 里**只存不用**
+⇒ 按复刻铁律属缺陷。本条全部改为原版键 + 真实运行时。
+
+#### 1. 原版逐项取证（`popup.js` / `entry.js` / `background/entry.js`）
+
+| 开关 | 原版键 | 原版运行时 | 出处 |
+|---|---|---|---|
+| B3 全文翻译 | `translationArea: body\|main` | `body` 清空白名单/排除项；`main` 保留并套 `preTranslateLimiter` | `popup.js:93736-93751`、`entry.js:19090-19106` |
+| B4 侧栏翻译 | `generalRule.preTranslateLimiter["side.enableTranslate"]` | 键表：`[key].selectors` 在 enable 时并入白名单（**仅白名单非空时**）、disable 时推入排除并从白名单移除 | `popup.js:93767-93780`、`entry.js:19095-19106` |
+| B5 本地缓存 | `config.cache`（出厂 true）+ `cacheMaxAgeDay`（出厂 30） | 内存 `Hf` 500 条 FIFO（`E9` key：长文本首尾截断+长度）+ 持久化 IndexedDB 层；读缓存门控 `h7()` | `popup.js:93786-93796`、`background/entry.js:42735-42748`、`45360-45410`、`45663-45685` |
+| B6 编辑译文 | `config.enableEditTranslation`（出厂 false） | 消息 `toggleEnableEditTranslation` ⇒ 遍历 `[data-imt-p]` 设/删 `contenteditable`；渲染时新容器同样设置 | `popup.js:93681`、`entry.js:110735-110753`、`23988-23991`、`26402-26407` |
+
+#### 2. 实施
+
+- **popup**（`src/ui/popup/index.ts`）：4 开关读回 / 写入统一改用原版键；
+  B4 写完后 100 ms 发 `translate:page` 重翻（原版同）；
+  B6 写完后发 `edit:toggle` 同步已有译文容器。
+- **B4**：新增 `src/content/pre-translate-limiter.ts`（纯函数，逐字复刻键表语义）；
+  `buildScanOptions()` 在 `"main"` 口径调用它；
+  schema 加 `preTranslateLimiter`（loose）+ `CONSUMED_RULE_FIELDS` 补入
+  ⇒ 站点规则的 `preTranslateLimiter.add` 不再被丢弃。
+- **B5**：新增 `src/background/translation-cache.ts`（内存 500 条 FIFO +
+  `E9` key + `cacheMaxAgeDay` TTL）；`translate:with-service` 在请求前查缓存、
+  命中则不发引擎、未命中的译文写回缓存。
+- **B6**：消息协议加 `edit:toggle`；background 持久化 + 转发 `edit:state-changed`；
+  content 在渲染期给译文容器设 `contenteditable`，在收到消息时同步全部已有容器，
+  还原时清除。
+- **schema**：`preTranslateLimiter` / `enableEditTranslation` 新增声明。
+
+#### 3. 验证
+
+- 新增 `tests/content/pre-translate-limiter.test.ts`（6 条）、
+  `tests/background/translation-cache.test.ts`（7 条）；
+  `npm run check` **1501/1501** 全绿；
+- `verify:parity` **B 类 27 → 25**（真缺口 16 → 13），零新增；
+- `npm run build` / `test:ui`（16+12）/ `test:e2e`（30/30）全绿。
+
+#### 4. 已知差异（照抄原版 / 有意取舍）
+
+- **B5 只做内存层，不做持久化 IndexedDB 层**：
+  - ✅ 内存层**真实生效**（同会话内重复文本命中缓存），不是空壳；
+  - ⚠️ 缓存不跨浏览器重启。理由：对比采集每组合起**全新浏览器实例**
+    ⇒ 内存层天然隔离，不会读到上一轮旧译文污染矩阵（F-038/F-039）；
+    若做持久化层，`FORCE=1` 重采必须绕过缓存，而采集器不能改（F-029 红线）。
+- **`cacheMaxAgeDay = 0` 视为「不过期」**：schema 约束 `min(1)` ⇒ 出厂与
+  用户配置都不会取 0；照抄原版 `maxAgeDay` 比较语义。
+- **划词 / 悬停暂不实现**（用户定夺）：保留按钮 + 「开发中」标注，
+  见 `docs/process/SECOND-PRIORITY-REPLICA-PLAN.md` §5。

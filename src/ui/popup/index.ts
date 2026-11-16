@@ -34,13 +34,61 @@ const assistantSelect = el<HTMLSelectElement>('assistant')
 const popupVersion = el<HTMLSpanElement>('popup-version')
 const moreDrawer = el<HTMLDivElement>('more-drawer')
 
-/** More 抽屉里的开关（2026-11-14 用户要求：先摆开关，逻辑后续补）。 */
+/**
+ * More 抽屉里的开关（原版常驻 4 项；2026-11-16 全量接线）。
+ *
+ * 此前 4 个键是**本项目自造**（`forceAll` / `navTranslate` /
+ * `cacheTranslate` / `editTranslation`），只存不用 ⇒ 按复刻铁律属缺陷。
+ * 现在统一读写原版键：
+ * - `force-all`      → `translationArea` (`body` / `main`)
+ * - `nav-translate`  → `generalRule.preTranslateLimiter["side.enableTranslate"]`
+ * - `cache-translate`→ `cache.enabled`
+ * - `edit-translation`→ `enableEditTranslation`
+ *
+ * 证据：`docs/process/MORE-DRAWER-REPLICA-PLAN.md` §1。
+ */
 const drawerToggles = {
   forceAll: el<HTMLInputElement>('force-all'),
   navTranslate: el<HTMLInputElement>('nav-translate'),
   cacheTranslate: el<HTMLInputElement>('cache-translate'),
   editTranslation: el<HTMLInputElement>('edit-translation'),
 } as const
+
+/** 最近一次读回的配置（开关 patch 需要带上完整的嵌套对象，见 config-store 的浅合并）。 */
+let drawerSettings: Record<string, unknown> = {}
+
+/** 由开关的语义键与勾选态生成 config:set 的 patch（原版键名）。 */
+function drawerPatch(key: keyof typeof drawerToggles, checked: boolean): Record<string, unknown> {
+  const rule = (drawerSettings.generalRule ?? {}) as Record<string, unknown>
+  switch (key) {
+    // B3：原版 `translationArea: he ? "body" : "main"`（popup.js:93736-93751）
+    case 'forceAll':
+      return { translationArea: checked ? 'body' : 'main' }
+    // B4：原版 `generalRule["preTranslateLimiter.add"]["side.enableTranslate"]`
+    // （popup.js:93767-93780）。本项目 background 是浅合并 ⇒ 直接构造完整键。
+    case 'navTranslate': {
+      const limiter = (rule.preTranslateLimiter ?? {}) as Record<string, unknown>
+      return {
+        generalRule: {
+          ...rule,
+          preTranslateLimiter: {
+            ...limiter,
+            'side.enableTranslate': checked,
+          },
+        },
+      }
+    }
+    // B5：原版 `{cache: bool}`（popup.js:93786-93796）；本项目 schema 用
+    // `cache.enabled` 布尔字段承载同一语义。
+    case 'cacheTranslate': {
+      const cache = (drawerSettings.cache ?? {}) as Record<string, unknown>
+      return { cache: { ...cache, enabled: checked } }
+    }
+    // B6：原版 `config.enableEditTranslation`（popup.js:93681）
+    case 'editTranslation':
+      return { enableEditTranslation: checked }
+  }
+}
 
 /**
  * More 抽屉里的**动作按钮**。
@@ -254,6 +302,7 @@ async function loadFromConfig(): Promise<void> {
     return
   }
   const settings = response.data.value
+  drawerSettings = settings
   targetSelect.value = String(settings.targetLanguage ?? 'zh-CN')
   sourceSelect.value = String(settings.sourceLanguage ?? 'auto')
   modeSelect.value = String(settings.translationMode ?? 'dual')
@@ -261,11 +310,14 @@ async function loadFromConfig(): Promise<void> {
   // AI 专家（原版 popup 的 `field.assistant`）：只存/透传 id
   // （原版 21 个预设的提示词正文由服务端下发，本地没有）。
   assistantSelect.value = String(settings.assistantId ?? 'common')
-  // More 抽屉的开关（用户 2026-11-14：先摆开关，逻辑后续补）
-  drawerToggles.forceAll.checked = settings.forceAll === true
-  drawerToggles.navTranslate.checked = settings.navTranslate === true
-  drawerToggles.cacheTranslate.checked = settings.cacheTranslate === true
-  drawerToggles.editTranslation.checked = settings.editTranslation === true
+  // More 抽屉的开关读回：统一用原版键（详见 drawerPatch 的注释）。
+  const rule = (settings.generalRule ?? {}) as Record<string, unknown>
+  const limiter = (rule.preTranslateLimiter ?? {}) as Record<string, unknown>
+  const cache = (settings.cache ?? {}) as Record<string, unknown>
+  drawerToggles.forceAll.checked = settings.translationArea === 'body'
+  drawerToggles.navTranslate.checked = limiter['side.enableTranslate'] === true
+  drawerToggles.cacheTranslate.checked = cache.enabled !== false
+  drawerToggles.editTranslation.checked = settings.enableEditTranslation === true
 }
 
 /** 保存下拉框改动。 */
@@ -548,17 +600,45 @@ async function init(): Promise<void> {
   el<HTMLButtonElement>('more-close').addEventListener('click', () => {
     moreDrawer.hidden = true
   })
-  // 抽屉开关：先存配置，翻译逻辑后续补（用户 2026-11-14 指示）
+  // 抽屉开关：按原版键写入配置（B3～B6，详见 drawerPatch）。
   for (const [key, input] of Object.entries(drawerToggles)) {
     input.addEventListener('change', () => {
       void (async () => {
         const response = await send({
           type: 'config:set',
-          payload: { patch: { [key]: input.checked } },
+          payload: { patch: drawerPatch(key as keyof typeof drawerToggles, input.checked) },
         })
         if (!response.ok) {
           input.checked = !input.checked
           setStatus(response.error.message, true)
+        } else {
+          // 更新缓存的 settings，避免下一次开关 patch 丢掉上一次的嵌套改动。
+          const value = (response as { data?: { value?: Record<string, unknown> } }).data?.value
+          if (value) drawerSettings = value
+          // 原版 B4：`setTimeout(() => sendMessageToContent("translatePage"), 100)`
+          // —— 侧栏翻译范围变了 ⇒ 100 ms 后重翻一次让改动生效。
+          if (key === 'navTranslate' && currentTabId !== null) {
+            setTimeout(() => {
+              void send({
+                type: 'translate:page',
+                payload: {
+                  to: targetSelect.value,
+                  from: sourceSelect.value,
+                  service: serviceSelect.value,
+                  tabId: currentTabId,
+                  area: drawerSettings.translationArea === 'main' ? 'main' : undefined,
+                },
+              })
+            }, 100)
+          }
+          // 原版 B6：`sendMessageToContent("toggleEnableEditTranslation", false, he)`
+          // —— 立即把 contenteditable 状态同步给当前页已有的译文容器。
+          if (key === 'editTranslation' && currentTabId !== null) {
+            void send({
+              type: 'edit:toggle',
+              payload: { enabled: input.checked, tabId: currentTabId },
+            })
+          }
         }
       })()
     })

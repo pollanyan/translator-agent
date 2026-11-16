@@ -28,6 +28,7 @@ import type { ServiceConfig } from './services/base.ts'
 import { fetchProviderModels } from './provider-models.ts'
 import { aiCommonSettingsSchema } from '../shared/schema/ai-common-settings.ts'
 import { normalizeDetectedLanguage } from '../content/language-detect.ts'
+import { cacheKey, getCachedTranslation, setCachedTranslation } from './translation-cache.ts'
 
 const store = new ConfigStore()
 
@@ -595,6 +596,25 @@ async function handleMessage(
       return ok({ results })
     }
 
+    // 原版 `toggleEnableEditTranslation`（content_main/entry.js:26402，More 抽屉 B6）：
+    // 持久化开关 + 转发给当前标签页的 content（立即同步已有译文容器的可编辑态）。
+    case 'edit:toggle': {
+      const enabled = message.payload?.enabled === true
+      await store.setSettings({ enableEditTranslation: enabled })
+      const tabId = await resolveTabId(message.payload, sender)
+      if (tabId !== undefined) {
+        try {
+          await chrome.tabs.sendMessage(tabId, {
+            type: 'edit:state-changed',
+            payload: { enabled },
+          })
+        } catch {
+          // 页面未加载：忽略
+        }
+      }
+      return ok({ enabled })
+    }
+
     case 'toggle:mode': {
       const { settings } = await store.getSettings()
       await store.setSettings({ translationMode: message.payload.mode })
@@ -718,18 +738,52 @@ async function handleMessage(
       const texts: string[] = []
       const serviceIds: string[] = []
       let lastError: unknown
+      // 原版 B5：相同（服务 / 语言对 / 文本）的译文直接复用缓存，不再发引擎。
+      // 出厂 `cache.enabled = true`、`cacheMaxAgeDay = 30`。
+      const cacheEnabled = settings.cache?.enabled !== false
+      const maxAgeDay = settings.cacheMaxAgeDay ?? 30
       for (const batch of batches) {
         try {
-          const outcome = await translateWithFallback(chain, serviceConfigs, {
-            text: batch,
-            from,
-            to,
-            rich: richConfig?.htmlForm ?? undefined,
-          })
-          texts.push(...outcome.result.text)
-          serviceIds.push(
-            outcome.serviceId === resolved.factory ? SERVICE_ID_BACK : outcome.serviceId,
+          /** 缓存命中：按 batch 原下标放置译文；未命中为 null。 */
+          const cached: (string | null)[] = batch.map((text) =>
+            cacheEnabled
+              ? getCachedTranslation(cacheKey(text, from, to, SERVICE_ID_BACK), maxAgeDay)
+              : null,
           )
+          const missIndex = batch.map((_, index) => index).filter((index) => cached[index] === null)
+          if (missIndex.length === 0) {
+            // 全部命中 ⇒ 不请求引擎（原版同）。
+            texts.push(...(cached as string[]))
+            serviceIds.push(...batch.map(() => SERVICE_ID_BACK))
+          } else {
+            const outcome = await translateWithFallback(chain, serviceConfigs, {
+              text: missIndex.map((index) => batch[index]),
+              from,
+              to,
+              rich: richConfig?.htmlForm ?? undefined,
+            })
+            // 写回缓存（原版 k9）：只缓存非空的译文。
+            if (cacheEnabled) {
+              missIndex.forEach((batchIndex, i) => {
+                const translated = outcome.result.text[i]
+                if (translated) {
+                  setCachedTranslation(
+                    cacheKey(batch[batchIndex], from, to, SERVICE_ID_BACK),
+                    translated,
+                  )
+                }
+              })
+            }
+            // 按原 batch 顺序组装：命中用缓存、未命中用新译文。
+            const full: string[] = new Array(batch.length)
+            const outcomeService =
+              outcome.serviceId === resolved.factory ? SERVICE_ID_BACK : outcome.serviceId
+            cached.forEach((value, index) => {
+              full[index] = value ?? outcome.result.text[missIndex.indexOf(index)] ?? ''
+            })
+            texts.push(...full)
+            serviceIds.push(...batch.map(() => outcomeService))
+          }
         } catch (error) {
           lastError = error
           // ⚠️ **必须记日志**：整批失败时这一批的段落**一个都不会被翻译**

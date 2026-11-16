@@ -1,11 +1,11 @@
 # 代码保真度接线报告
 
-> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-16T11:12:47.807Z
+> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-16T11:57:14.093Z
 > 纯诊断：列出「有没有真参考原版」的可执行证据，不替代人工判定。
 
 ## A. 原版代码读取、本项目源码完全没出现的字段
 
-原版提取到 1144 个字段读取名；过滤排除子系统与低频后，候选 **96** 个。
+原版提取到 1144 个字段读取名；过滤排除子系统与低频后，候选 **95** 个。
 
 | 字段 | 原版读取次数 |
 |---|---|
@@ -17,7 +17,6 @@
 | `translatedText` | 6 |
 | `enableSelfServiceReport` | 5 |
 | `debug` | 5 |
-| `enableEditTranslation` | 5 |
 | `pageSessionEpoch` | 5 |
 | `onFinish` | 5 |
 | `retryAction` | 5 |
@@ -69,12 +68,13 @@
 | `siteParagraphCacheFallback` | 3 |
 | `enableSilentTranslation` | 3 |
 | `advanceTransformPreTagNewLine` | 3 |
+| `preTranslation` | 3 |
 
 > 候选不等于缺口：排除依据见 E 节，主链路候选仍需逐个人工确认（禁止改归一化/比较器刷数）。
 
 ## B. schema 声明但源码零消费（本项目零消费 ≠ 原版死配置）
 
-声明 110 个字段，本项目零消费 **27** 个。
+声明 112 个字段，本项目零消费 **25** 个。
 
 > ⚠️ **「本项目零消费」不等于「原版死配置」**（F-043，2026-11-16）：
 > 「原版读取」列为 **是** 的字段是**真实缺口**（原版确实用，本项目没接）；
@@ -88,7 +88,6 @@
 | `additionalSelectors` | 否 |
 | `atomicBlockTags` | 否 |
 | `cacheCleanIntervalDay` | 否 |
-| `cacheMaxAgeDay` | **是** |
 | `cleanIntervalDay` | 否 |
 | `defaultTranslationServicesOrder` | **是** |
 | `detectTextBufferLength` | **是** |
@@ -104,7 +103,6 @@
 | `longBuildDomLength` | 否 |
 | `longBuildPageLength` | **是** |
 | `longHtmlTextLength` | **是** |
-| `maxAgeDay` | **是** |
 | `preWhitespaceDetectedTags` | 否 |
 | `sameLangTranslationTheme` | **是** |
 | `shadowRootSelectors` | 否 |
@@ -115,7 +113,7 @@
 
 ## C. 导出函数定义了但其它源码零调用（实现了没接线）
 
-导出函数 234 个；生产零调用 **2** 个，仅测试引用 **19** 个。
+导出函数 240 个；生产零调用 **2** 个，仅测试引用 **21** 个。
 
 | 函数 | 定义文件 |
 |---|---|
@@ -127,6 +125,7 @@
 | 函数 | 定义文件 | 测试引用数 |
 |---|---|---|
 | `assembleTranslatedSentence` | `src/shared/batching.ts` | 5 |
+| `clearTranslationCache` | `src/background/translation-cache.ts` | 9 |
 | `collapseWhitespace` | `src/shared/text.ts` | 6 |
 | `deriveCredentialName` | `src/shared/schema/custom-provider.ts` | 5 |
 | `findCommonAncestor` | `src/content/scanner.ts` | 6 |
@@ -145,16 +144,17 @@
 | `resolveLang` | `src/shared/lang.ts` | 16 |
 | `shouldTranslate` | `src/shared/text.ts` | 6 |
 | `splitBySeparator` | `src/shared/text.ts` | 7 |
+| `translationCacheSize` | `src/background/translation-cache.ts` | 3 |
 
 ## D. CONSUMED_RULE_FIELDS
 
-站点规则可覆盖字段白名单 **50** 个。
+站点规则可覆盖字段白名单 **51** 个。
 
 ## E. 排除白名单分母审计
 
 排除词 **60** 个，分属 **10** 组依据；
-未过滤候选 141 个，白名单遮住 **45** 个，
-过滤后候选 96 个。每个排除词都有登记依据，无依据即门禁报错。
+未过滤候选 139 个，白名单遮住 **44** 个，
+过滤后候选 95 个。每个排除词都有登记依据，无依据即门禁报错。
 
 | 依据 | 排除词数 |
 |---|---|
