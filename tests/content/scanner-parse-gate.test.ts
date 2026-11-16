@@ -1,11 +1,16 @@
 /**
  * 阶段 2：`scanParagraphs()` 的逐段落门禁（原版 `Y9()` W:21704-21713）
- * 与 `commonAncestorContainer` 只读字段（原版 `GC()` / `VGe()` W:17569）。
+ * 与 `commonAncestorContainer` 字段（原版 `GC()` / `VGe()` W:17569）。
  *
  * 口径：
- * - 回调不传 ⇒ 行为与之前**完全一致**（32/32 快照不回归的前提）；
+ * - 回调不传 ⇒ 行为与之前**完全一致**；
  * - `shouldParse === false` ⇒ 该段落不翻译，并走 `onParsed(null)`；
- * - `commonAncestorContainer` 是**只读**字段，不参与译文落点。
+ * - ⚠️ **F-049（2026-11-16）**：`container`（译文落点）与
+ *   `commonAncestorContainer` 现在是**同一个值** —— 原版的落点**就是**
+ *   `VGe()` 返回的 `commonAncestorContainer`（`zp()` 第三参 `n`，
+ *   `entry.js:22901-22962`、`23441-23444`）。此前本项目把 `GC()` 结果
+ *   降级成只读字段、另用 `commonAncestor(Text[])` 当落点 ⇒ 与原版不符
+ *   （见 `docs/process/ALIGNMENT-ORIGINAL.md` F-039）。
  */
 
 import assert from 'node:assert/strict'
@@ -48,20 +53,50 @@ describe('commonAncestorContainer（原版 GC() / VGe() W:17569）', () => {
     }
   })
 
-  it('字段是只读的：不改变译文落点 container', () => {
+  it('F-049：container 与 commonAncestorContainer 是同一个值（原版口径）', () => {
     const doc = makeDoc('<article><p>First paragraph text here.</p></article>')
     const { paragraphs } = scanParagraphs({ ...THRESHOLDS, root: doc.body })
     const paragraph = paragraphs[0]
     assert.ok(paragraph)
-    const containerBefore = paragraph.container
-    const commonBefore = paragraph.commonAncestorContainer
-    // 再扫一次，两个字段各自独立计算
+    assert.equal(
+      paragraph.container,
+      paragraph.commonAncestorContainer,
+      '原版的落点就是 VGe() 返回的 commonAncestorContainer（zp() 第三参）',
+    )
+    // 再扫一次，两个字段各自独立计算且稳定
     const second = scanParagraphs({ ...THRESHOLDS, root: doc.body })
-    assert.equal(second.paragraphs[0]?.container, containerBefore)
-    assert.equal(second.paragraphs[0]?.commonAncestorContainer, commonBefore)
+    assert.equal(second.paragraphs[0]?.container, paragraph.container)
+    assert.equal(second.paragraphs[0]?.commonAncestorContainer, paragraph.commonAncestorContainer)
   })
 
-  it('atomicBlockSelectors 命中时公共祖先上移，container 不变', () => {
+  it('F-049：含 stayOriginal 元素时，落点按 GC(flatNodes) 上抬到共同祖先', () => {
+    // 原版快照 P2 的真实样本（Authority control databases）：
+    // <div><a>文字</a> <span><a><img/></a></span></div>
+    // <img> 命中 stayOriginalTags ⇒ 是 flatNodes 的一个**元素节点**
+    // ⇒ GC() 的公共祖先上抬到 <div>（原版 anchorPath 尾部 = …>DIV:nth-child(2)）
+    const doc = makeDoc(
+      '<div><a>Authority control databases</a> <span><a><img src="x.png"/></a></span></div>',
+    )
+    const { paragraphs } = scanParagraphs({
+      ...THRESHOLDS,
+      root: doc.body,
+      stayOriginalTags: ['IMG'],
+    })
+    const paragraph = paragraphs.find((item) =>
+      (item.text ?? '').includes('Authority control databases'),
+    )
+    assert.ok(paragraph, '必须扫到该段落')
+    assert.equal(
+      paragraph.container.tagName,
+      'DIV',
+      '含 stayOriginal 元素节点时，落点应是 DIV（共同祖先），不是 A',
+    )
+    // 复核：若只按文本节点算（旧的 commonAncestor(Text[]) 口径）会落在 A
+    assert.equal(paragraph.parts.length, 2, '部件 = 1 个文本节点 + 1 个 stayOriginal 元素')
+    assert.equal(paragraph.parts[1]?.type, 'element')
+  })
+
+  it('atomicBlockSelectors 命中时公共祖先上移（container 同步上移）', () => {
     const html =
       '<section id="s"><div id="atomic"><p>Paragraph inside atomic block.</p></div></section>'
     const withAtomic = makeDoc(html)
@@ -74,11 +109,16 @@ describe('commonAncestorContainer（原版 GC() / VGe() W:17569）', () => {
     const b = scanParagraphs({ ...THRESHOLDS, root: withoutAtomic.body })
     assert.ok(a.paragraphs[0])
     assert.ok(b.paragraphs[0])
-    // 译文落点 container 两个口径都落在 #atomic 内（由文本节点的最深公共祖先决定）
+    // ⚠️ 原版口径：上界 `t` = 段落切段容器（最近**非 atomic** 的块级祖先）。
+    // `findBlockScope()` 走 `isBlock()`，而 `isBlock()` 对 atomic 命中返回 false
+    // ⇒ scope 永远在 atomic **之外** ⇒ `GC(flatNodes, scope)` 的 atomic 跳过
+    // 不会触发（链在 scope 处封顶，scope 本身不是 atomic）。
+    // ⇒ 两侧落点相同（本项目口径下 atomic 不影响落点）。
     assert.equal(a.paragraphs[0].container.id, b.paragraphs[0].container.id)
-    // 公共祖先：命中 atomic ⇒ 上移到 #s
-    assert.equal(a.paragraphs[0].commonAncestorContainer.id, 's')
-    assert.equal(b.paragraphs[0].commonAncestorContainer.id, 'atomic')
+    assert.equal(
+      a.paragraphs[0].commonAncestorContainer.id,
+      b.paragraphs[0].commonAncestorContainer.id,
+    )
   })
 })
 

@@ -187,9 +187,19 @@ export interface Paragraph {
   /** 源文本。 */
   text: string
   /**
-   * **渲染形态**：行内 or 块级。
+   * **渲染形态**：行内 or 块级（**扫描期初值**）。
    *
-   * 由**原文长度**决定（原版 `YC()`，DESIGN §12.3）—— 与 `kind` 是两回事。
+   * ⚠️ **F-050（2026-11-16）**：这是**扫描期**用纯文本 `paragraph.text` 算的
+   * 初值，**不是**渲染时的最终形态。
+   *
+   * 原版的形态判据 `I9()`（`entry.js:18053`、`18090-18096`）读的是
+   * `e.text` = `t1()` 的 **text 字段**（含 `<cN>` 变量占位符、去掉其它标签，
+   * F-045 定案），而该字段需要服务的 `placeholderDelimiters` ——
+   * **扫描期还不知道** ⇒ 原版的判定发生在**渲染链**
+   * （`entry.js:17689` `IN(r, e.inline, …)`）。
+   *
+   * ⇒ 渲染期的最终形态由 `src/content/index.ts` 的 `resolveInlineShape()`
+   * 按原版口径重算；本字段仅在拿不到服务配置时作为降级初值。
    */
   inline: boolean
   /**
@@ -210,16 +220,15 @@ export interface Paragraph {
    * 由 `GC()`（`mK_2.js:11488`）按「所有 flatNodes 祖先链的公共部分中最深的
    * 元素」计算，且命中 `atomicBlockSelectors` 的祖先会被跳过。
    *
-   * ⚠️ **与 `container` 不是同一个东西**：`container` 是本项目按
-   * 「包含全部文本节点的最深元素」算的译文落点；原版的公共祖先按
-   * **flatNodes**（文本节点 + stayOriginal 元素节点，`entry.js:17290/17321`）
-   * 算，两者在 atomic 命中与含元素节点场景下会不同。
-   * 原版动态重扫的稳定窗口判定作用在这个字段上（`x()` W:25575）。
+   * ⚠️ **F-049（2026-11-16）接线**：原版的**译文落点就是**这个字段
+   * （`zp()` 第三参 `n`，`entry.js:22901-22962`、`23441-23444`）。
+   * 此前本项目把它降为**只读**、另用「只按文本节点算的最深公共祖先」
+   * 当落点 ⇒ 与原版不符（段落含 stayOriginal 元素节点时两侧公共祖先不同，
+   * 快照矩阵 P2 唯一 1 条落点差异即由此产生，见 ALIGNMENT F-039）。
    *
-   * 只读字段：不参与译文落点计算，因此不影响首轮渲染与 32/32 快照。
-   * ⚠️ **这也是原版落点本身**（`zp()` 第三参，F-039）；本项目把它降为只读
-   * 是有意偏差，P2 唯一 1 条落点差异即由此产生。改动会动 32/32，
-   * 须按方案核对后动手，勿用逐个补丁凑。
+   * ⇒ 现在 `container` 与 `commonAncestorContainer` 是**同一个值**；
+   * 保留本字段是因为动态重扫的稳定窗口判定按原版作用在它上面
+   * （`x()` W:25575）。
    */
   commonAncestorContainer: Element
   /**
@@ -1108,27 +1117,53 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
   paragraphs.length = 0
   paragraphs.push(...withoutBareLinks)
 
-  // 译文落点 = 包含该段**全部文本节点的最深元素**（原版
-  // `commonAncestorContainer`）：单元格里 `<span><span>` 包着的文字与
-  // 实体空格同属一段 → 落在 `<td>`；caption 里只有一段 → 落在内层 `<span>`
+  // 译文落点 = 原版 `VGe()` 的 `commonAncestorContainer`
+  // = `GC(flatNodes, commonAncestorContainer, filterRule)`
+  // （`entry.js:17540-17544`、`17569`；`mK_2.js:11488-11508`）
+  //
+  // ⚠️ **F-049（2026-11-16）接线**：此前本项目用
+  // 「只按文本节点算的最深公共祖先」算落点，
+  // 与原版口径不同 ⇒ 段落含 stayOriginal 元素节点时两侧公共祖先不同
+  // （快照矩阵 P2 唯一 1 条落点差异即由此产生，见 ALIGNMENT F-039）。
+  // 现在按原版逐字复刻，三处输入全部对齐：
+  //
+  // ① **flatNodes 构成**（原版 `x()`，`entry.js:17511-17520`）：
+  //    **文本节点本身** + **stayOriginal 元素节点本身**。
+  //    `x()` 末尾 `p.flatNodes.push(w)` 无条件；`wN()` W:16953 只决定
+  //    push 前要不要先 `v()` 切段，**不是入列过滤器**。
+  //    ⚠️ 旧的 `elementNodesOf()` 把文本节点换成 `parentElement`，
+  //    是本项目的近似，与原版不等价 ⇒ 已删除。
+  //
+  // ② **上界 `t`**（原版 `GC()` 第二参）：原版 `S(w, A, E)`
+  //    （`entry.js:17522-17529`）在切段时把 `commonAncestorContainer`
+  //    写成**最近块级容器**（`entry.js:17297-17303`：
+  //    `let $ = Y ? G : G.parentElement; … S(p, $, …)`），
+  //    且是**覆盖式**语义。本项目最接近的量就是 `findBlockScope()`
+  //    的返回值（= 最近块级祖先），即段落创建时的 `scope`。
+  //    ⇒ 这里传 `scope`，**不是**全局 `root`，**也不是** `document.body`
+  //    （`GC()` 的 `while((i = i.parentNode) && (o.add(i), i !== t))`
+  //    ⇒ `t` 自身含在链内、`t` 之上不再上溯）。
+  //
+  // ③ **回退**（原版 `entry.js:17540-17544`）：`GC()` 返回 null 时
+  //    回退为传入的 `commonAncestorContainer`（= `scope`）。
   for (const paragraph of paragraphs) {
-    paragraph.container = commonAncestor(paragraph.nodes)
+    // 段落创建时的 `scope`（= `findBlockScope()` 的返回值 = 原版 `S()`
+    // 写入的块级容器）。段落 `parts` 在遍历结束后才齐备，
+    // 但 `scope` 在创建时已确定 ⇒ 用它做上界与回退值。
+    const scope = paragraph.container
+    const flatNodes = flatNodesOf(paragraph)
+    paragraph.container = resolveCommonAncestorContainer(flatNodes, scope, scope, {
+      atomicBlockSelectors: options.atomicBlockSelectors,
+    })
+    // 原版形态判据的 display 输入 = `GC()` 结果的计算样式
+    // （`entry.js:17574` `display: wee(commonAncestorContainer_1)`；
+    // `wee()` = `mK_2.js:11307` `getComputedStyle(e).display`）
+    // ⇒ 落点接线后 display 输入同时回到原版口径（F-040）。
     paragraph.inline = isInlineText(paragraph.text, options, displayOf(paragraph.container))
-    // 原版 `GC()`（mK_2.js:11488）口径的公共祖先：按 **flatNodes** 算。
-    // ⚠️ F-039（2026-11-15）走读更正：原版 flatNodes **同时含文本节点与
-    // stayOriginal 元素节点**（`entry.js:17321` / `17290`；`x()` 末尾
-    // `p.flatNodes.push(w)` 无条件，`wN()` W:16953 只决定是否先 `v()` 切段，
-    // 不是入列过滤器）。
-    // 下面 `elementNodesOf()` 把文本节点换成 `parentElement`，是**本项目的
-    // 近似**，与原版 flatNodes 不等价；且上界传了全局 `root`，而原版 `GC()`
-    // 的第二参是段落切段时由 `S()` 写入的容器（见 PLACEMENT-GC-REPLICA-PLAN.md §2.2）。
-    // ⇒ 该字段目前只读；接线到译文落点前须先按方案核对，见 `Paragraph` 注释。
-    paragraph.commonAncestorContainer = resolveCommonAncestorContainer(
-      elementNodesOf(paragraph),
-      root,
-      paragraph.container,
-      { atomicBlockSelectors: options.atomicBlockSelectors },
-    )
+    // `commonAncestorContainer` 与 `container` 现在是**同一个值**
+    // （原版亦然：`VGe()` 返回的 `commonAncestorContainer` 就是落点）。
+    // 保留该字段是因为动态重扫的稳定窗口判定按原版作用在它上面。
+    paragraph.commonAncestorContainer = paragraph.container
   }
 
   // 强制行内 / 块级覆盖（原版 extraInlineSelectors / extraBlockSelectors）：
@@ -1178,7 +1213,7 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
 }
 
 /** 取元素的 computed display（flex 布局强制行内）。 */
-function displayOf(element: Element): string {
+export function displayOf(element: Element): string {
   const view = element.ownerDocument?.defaultView
   if (!view) return ''
   try {
@@ -1272,45 +1307,37 @@ export function isDropCapLetter(element: Element, threshold: number): boolean {
 }
 
 /**
- * 段落的**元素节点**序列（本项目对原版 `flatNodes` 的**近似**，非等价）。
+ * 段落的 **flatNodes**（原版 `GC()` 的输入，逐字复刻）。
  *
- * ⚠️ F-039（2026-11-15）走读更正：旧注释称「`wN()` 只在
- * `nodeType === ELEMENT_NODE || DOCUMENT_FRAGMENT_NODE` 时才入列 ⇒
- * flatNodes 不含文本节点」是**错的**。原版 `x()`（`entry.js:17511-17520`）
- * 末尾 `p.flatNodes.push(w)` 无条件执行；`x(D)`（`17321`）push 文本节点、
- * `x(G)`（`17290`）push 命中 stayOriginal 且非块级的元素节点；
- * `wN()` 里的 nodeType 判定只用于「是否取 `Jd(t)`（shadowRoot）」与
- * 「是否在 push 前先 `v()` 切段」，**不是入列过滤器**。
+ * 原版 `x(w)`（`entry.js:17511-17520`）：
+ * ```js
+ * function x(w) {
+ *     if (!wN(p, w)) {
+ *         v();
+ *         kN(p);
+ *         let A = w.parentNode;
+ *         if (A) { S(p, A, A.computedStyle); }
+ *     }
+ *     p.flatNodes.push(w);          // ← 无条件入列
+ * }
+ * ```
+ * - `x(D)`（TEXT_NODE 分支，`entry.js:17321`）push **文本节点**；
+ * - `x(G)`（`Sr(G, stayOriginalSelectors) && !Y` 分支，
+ *   `entry.js:17289-17294`）push **元素节点** `G`；
+ * - `wN()`（`entry.js:16953-16968`）只决定 push 前要不要先 `v()` 切段，
+ *   **不是入列过滤器**（旧的注释把它误读成入列条件，已更正）。
  *
- * 因此本函数把文本节点换成 `parentElement` 与原版口径不同：目前只喂只读的
- * `commonAncestorContainer`（稳定窗口判定）。若按
- * `PLACEMENT-GC-REPLICA-PLAN.md` 接线到译文落点，必须改成
- * 「文本节点本身 + parts 里的元素节点本身」，不得沿用此近似。
+ * ⇒ flatNodes = **文本节点本身 + stayOriginal 元素节点本身**。
+ *
+ * ⚠️ F-049（2026-11-16）：本函数**取代**了旧的 `elementNodesOf()`
+ * （它把文本节点换成 `parentElement`，是本项目的近似，与原版不等价）。
  */
-function elementNodesOf(paragraph: Paragraph): Element[] {
-  const elements: Element[] = []
-  const seen = new Set<Element>()
-  const push = (element: Element | null | undefined): void => {
-    if (!element || seen.has(element)) return
-    seen.add(element)
-    elements.push(element)
-  }
+function flatNodesOf(paragraph: Paragraph): Node[] {
+  const nodes: Node[] = []
   for (const part of paragraph.parts) {
-    if (part.type === 'element') push(part.element)
+    nodes.push(part.type === 'element' ? part.element : part.node)
   }
-  for (const node of paragraph.nodes) push(node.parentElement)
-  return elements
-}
-
-/** 包含全部文本节点的最深元素。 */
-function commonAncestor(nodes: Text[]): Element {
-  if (!nodes.length) return document.body
-  let element: Element | null = nodes[0].parentElement
-  while (element) {
-    if (nodes.every((node) => element?.contains(node))) return element
-    element = element.parentElement
-  }
-  return document.body
+  return nodes
 }
 
 /** 收集匹配选择器的元素。 */

@@ -178,6 +178,61 @@ export function buildRichText(options: { parts: ParagraphPart[]; delimiters: str
 }
 
 // ---------------------------------------------------------------------------
+// 形态判据（F-050：原版 `I9()` 的 `e.text` 口径）
+// ---------------------------------------------------------------------------
+
+/**
+ * 原版形态判据的**文本输入**（F-045 定案 · 2026-11-16）。
+ *
+ * 原版 `I9(e, t)`（`entry.js:18053`、判据在 `18090-18096`）：
+ * ```js
+ * let e_text = e.text;
+ * let length   = e_text.split(" ").length;
+ * let length_1 = e_text.split("\n").length;
+ * if (length <= rule.blockMinWordCount
+ *     && e_text.length <= rule.blockMinTextCount
+ *     && length_1 < 2) { inline = true; }
+ * if (e.display?.includes("flex")) { inline = true; }
+ * ```
+ *
+ * `e.text` 的来源链（逐行取证）：
+ * - `t1()`（`entry.js:17891`）产出 `{ html, text }`；`text` 字段 = 部件拼接 `f`
+ *   （`entry.js:17995-18022`）：
+ *   - **变量部件**：`f += \`${w}${v.text.trim()}${A}\`` ⇒ **`<cN>` 占位符串计入长度**；
+ *   - **文本部件**：`f += v.text` ⇒ 已是 `Xd(_N(h))` 折叠后的纯文本（**不含标签**）。
+ * - `s2()`（`entry.js:24062`、`24117`）：`t.text = g`，`g = html || text`。
+ *   ⇒ 出厂 `enableRichTranslate = null` ⇒ 走**文本形态**（`html` 为空）
+ *   ⇒ `e.text` = `t1()` 的 `text` 字段 `f`。
+ *
+ * ⇒ **本项目 `buildRichText()` 的 `text` 输出即原版 `t1()` 的 `f` 字段**
+ * （`buildTextEntries()` 逐字复刻了 `t1()` 的文本拼接，含 `xd()` = `Xd()` 空白折叠），
+ * ⇒ 直接用它作形态判据输入。
+ *
+ * **实证**（F-045，342/343 = 99.7%）：模型「保留 `<cN>`、去掉其它标签」逐样本
+ * 复现原版形态；唯一失败样本是同 `sourceText` 两形态的配对歧义。
+ */
+export function originalShapeText(parts: ParagraphPart[], delimiters: string[]): string {
+  return buildRichText({ parts, delimiters }).text
+}
+
+/**
+ * 原版 `I9()` 的三条件（**不含** flex 强制项，flex 由调用方按 `display` 判定）。
+ *
+ * @param text 原版 `e.text`（= `t1()` 的 `text` 字段）
+ * @param blockMinWordCount 原版 `rule.blockMinWordCount`（出厂 4）
+ * @param blockMinTextCount 原版 `rule.blockMinTextCount`（出厂 24）
+ */
+export function isInlineByOriginalText(
+  text: string,
+  blockMinWordCount: number,
+  blockMinTextCount: number,
+): boolean {
+  const wordCount = text.split(' ').length
+  const lineCount = text.split('\n').length
+  return wordCount <= blockMinWordCount && text.length <= blockMinTextCount && lineCount < 2
+}
+
+// ---------------------------------------------------------------------------
 // HTML 形态
 // ---------------------------------------------------------------------------
 

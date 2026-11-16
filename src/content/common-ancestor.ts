@@ -46,34 +46,33 @@
  * 3. 遍历**第一个**节点的祖先链（插入顺序 = 由近及远），取第一个
  *    「在**所有**节点的祖先链里都存在」的祖先 ⇒ 即公共祖先中**最深**的那个。
  * 4. 命中 `atomicBlockSelectors` 的祖先**跳过继续向上找**（`continue`），
- *    不是直接返回 —— 这一条与本项目 `commonAncestor()` 不同。
+ *    不是直接返回。
  * 5. 找不到返回 `null`，调用方回退到传入的 `commonAncestorContainer`。
  *
  * 原版 `commonAncestorContainer` 的**初值** = 元素节点的 `parentNode`
  * （`entry.js:17519` `S(p, A, A.computedStyle)` → `w.commonAncestorContainer = A`），
  * 这也是 `VGe()` W:17542-17544 的回退值来源。
  *
- * ⚠️ **与本项目 `scanner.ts` 的 `commonAncestor(nodes)` 不等价**（取证结论）：
- * | | 原版 `GC()` | 本项目 `commonAncestor()` |
- * | --- | --- | --- |
- * | 输入 | flatNodes（**文本节点 + stayOriginal 元素节点**） | 仅 `Text[]` |
- * | 公共祖先 | 所有节点祖先链的公共部分 | 包含**全部**文本节点的最深元素 |
- * | atomic | 命中 `atomicBlockSelectors` 的祖先跳过 | 无此跳过 |
- * | 边界 | 上界 `t` 含在链内，t 之上不再上溯 | 无上界（找不到回 `document.body`） |
- *
- * 因此阶段 2 的稳定窗口判定**不能**复用 `paragraph.container`，
- * 必须另算一个只读字段，且**不得**改 `paragraph.container`
- * （它决定译文落点，改动会动 32/32 快照）。
- *
  * ⚠️ **2026-11-15 定案（F-039）**：原版的译文落点**就是**
  * `VGe()` 返回的 `commonAncestorContainer`（`zp()` 第三参 `n`，
  * `entry.js:22901-22962`），即 `GC(flatNodes, …)` 的结果。
- * 本项目把 `GC()` 结果放进了只读的 `commonAncestorContainer` 字段，
- * 却仍用 `commonAncestor(Text[])` 当落点 ⇒ 当段落含 stayOriginal
+ * 本项目此前把 `GC()` 结果放进了只读的 `commonAncestorContainer` 字段，
+ * 却仍用「只按文本节点算的最深公共祖先」当落点 ⇒ 当段落含 stayOriginal
  * 元素节点时，两侧公共祖先不同。快照矩阵 P2 唯一 1 条落点差异
  * （`Authority control databases`）就是这个偏差，详见
- * `ALIGNMENT-ORIGINAL.md` F-039。**改落点会动 32/32，须按方案核对后动手，
- * 不得用补丁逐个凑。** 此处只更正取证事实，不改行为。
+ * `ALIGNMENT-ORIGINAL.md` F-039。
+ *
+ * ✅ **2026-11-16 已接线（F-049）**：本模块的 `GC()` 等价物
+ * **直接成为译文落点** —— `paragraph.container` 与
+ * `paragraph.commonAncestorContainer` 现在是**同一个值**
+ * （`scanner.ts` 的段落收尾循环）。
+ * ⇒ 「两套口径」的设计债已消除；
+ * 「只按文本节点算的最深公共祖先」的旧实现已**删除**（无调用方）。
+ *
+ * ⚠️ **仍未复刻的两处**（如实登记，**不凭空补**）：
+ * - **长行细分**用的是原版的「句法切分器」（`jV.js:694` 起），
+ *   本项目未复刻 ⇒ 见 F-041 / F-051（该分支出厂不触发）。
+ * - **atomic 跳过分支**在本项目口径下不触发（`scope` 永不在 atomic 之内）。
  */
 
 /** 原版 `GC()` 需要的最小上下文（`n.atomicBlockSelectors`）。 */

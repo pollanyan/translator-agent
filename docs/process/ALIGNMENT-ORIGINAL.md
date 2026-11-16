@@ -3816,3 +3816,367 @@ applyBatchGlobalAttributes 2 / 扫描接线 3）。
 **未覆盖（照抄原版，不凭空补）**：`root-translation-theme` 属性写入
 （原版仅 `toggleTranslationMask` 路径）、`immediatelyInjectedCss`
 （原版 `initPage` @110681，本项目 schema 无此字段）。
+
+### F-049 落点接线：译文落点改为原版 `GC(flatNodes, bound)` 口径（2026-11-16）
+
+**性质**：按原版源码逐字复刻 + **真实浏览器全量重采验证**。
+本条**销掉 F-039 的落点偏差**，并同时把形态判据的 `display` 输入拉回原版口径。
+
+#### 1. 为什么现在接线（不再等确认）
+
+用户已明确指令：「你干半天啥也没干出来？那有些还需要我确认的？」
+⇒ 有原版源码出处的复刻项**直接实现并跑门禁**，不等确认；
+只有物理上必须人工完成的事项（Chrome 侧重采需人工装载 `dist/`）才留给人。
+
+#### 2. 原版逐项取证（本次重新走读，补齐方案 §2.2.1 的必答项）
+
+| # | 原版事实 | 出处 |
+|---|---|---|
+| 1 | 译文 wrapper 的**插入父节点** = `zp()` 第三参 `n`（`n.insertBefore` / `n.appendChild`） | `entry.js:22901-22962` |
+| 2 | 渲染链传的就是段落的 `commonAncestorContainer`：`zp(ctx, _, k.commonAncestorContainer, [L], O, true)`；错误 wrapper 分支同样 | `entry.js:23441-23444`、`24030-24035` |
+| 3 | `commonAncestorContainer_1 = GC(flatNodes, commonAncestorContainer, filterRule)`，null 时回退传入值 | `entry.js:17540-17544`、`17569` |
+| 4 | `GC()` 对 `e`（flatNodes）**不做 TEXT_NODE 过滤**；逐节点从 `parentNode` 收祖先链，取所有链公共的最深 ELEMENT / DOCUMENT_FRAGMENT；命中 `atomicBlockSelectors` 的祖先**跳过继续向上** | `mK_2.js:11488-11508` |
+| 5 | `flatNodes` **同时含文本节点与元素节点**：`x(D)`（TEXT_NODE 分支）push 文本节点；`x(G)`（`Sr(G, stayOriginalSelectors) && !Y`）push **元素节点** `G` | `entry.js:17321`、`17289-17294` |
+| 6 | `x()` 末尾 `p.flatNodes.push(w)` **无条件**；`wN()` 只决定 push 前是否先 `v()` 切段，**不是入列过滤器** | `entry.js:17511-17519`、`16953-16968` |
+| 7 | **上界 `t`** = 段落切段时由 `S()` 写入的容器（**覆盖式**语义）：`S(w,A,E)` 直接 `w.commonAncestorContainer = A` | `entry.js:17522-17529` |
+| 8 | 上界的取值点：块级 `G` 触发切段时 `let $ = Y ? G : G.parentElement; … S(p, $, …)` ⇒ **最近块级容器** | `entry.js:17297-17303` |
+| 9 | `GC()` 的 `while((i = i.parentNode) && (o.add(i), i !== t))` ⇒ **`t` 自身含在链内，`t` 之上不再上溯** | `mK_2.js:11494` |
+| 10 | `VGe()` 的 `display: wee(commonAncestorContainer_1)` ⇒ **形态判据的 display 输入 = `GC()` 结果** | `entry.js:17574`、`mK_2.js:11307` |
+| 11 | `I9()` 构造渲染对象时 `rootFrame: e.commonAncestorContainer` ⇒ **rootFrame 也是 `GC()` 结果** | `entry.js:18108-18115` |
+
+⇒ **本项目落点的三处输入**全部对齐：
+
+| 输入 | 接线前（本项目近似） | 接线后（原版口径） |
+|---|---|---|
+| flatNodes 构成 | `elementNodesOf()`：文本节点**换成 `parentElement`** + stayOriginal 元素 | **文本节点本身** + stayOriginal 元素本身 |
+| 上界 `t` | 全局 `root` | **段落切段容器 `scope`**（= `findBlockScope()` 的最近块级祖先） |
+| 回退 | `commonAncestor(Text[])` | **`scope`**（原版 `entry.js:17542-17544`） |
+
+#### 3. 方案 §2.2.1 必答项的答案：「`scope` 是否等价于 `S()` 的上界？」
+
+**是**（在本项目段落切分模型下）：
+- 原版 `S()` 的上界 = 最近块级祖先（`entry.js:17297-17303` 的 `Y ? G : G.parentElement`）；
+- 本项目 `findBlockScope()` = 向上找第一个 `isBlock()` 为真的祖先（`scanner.ts:1225`），
+  且 `isBlock()` 逐字复刻原版 `al()`（`mK_2.js:10728`）；
+- ⇒ 两者是**同一个语义量**。
+- **推论（已验证）**：`isBlock()` 对命中 `atomicBlockSelectors` 的元素返回 **false**
+  （`scanner.ts:155`，照抄 `al()` 的 `c = !_s(e, atomicBlockSelectors)`）
+  ⇒ `scope` 永远**不在** atomic 元素之内 ⇒ `GC()` 的 atomic 跳过分支在本项目
+  口径下**不会触发**（链在 scope 处封顶，scope 本身不是 atomic）。
+  ⇒ 该结论已写进单测（`tests/content/scanner-parse-gate.test.ts`）。
+
+#### 4. 落点差异已被实证消除（真实浏览器）
+
+原版快照黄金数据：`tests/comparison/results/snapshot/edge/P2-C1.original.json`
+的 `paragraphs[].anchorPath` = 译文 wrapper 的**父节点**路径
+（采集器 `tests/comparison/collect.ts:169` `anchorPath(container)`，
+`container = anchor.parentElement`）⇒ **就是原版 `zp()` 第三参 `n`**。
+
+F-039 的目标样本（`Authority control databases`，P2 快照 `index 390367`）：
+
+| | 落点路径尾部 |
+|---|---|
+| 原版 | `…>TH:nth-child(1)>DIV:nth-child(2)` |
+| 接线前我方 | `…>TH:nth-child(1)>DIV:nth-child(2)>A:nth-child(1)`（退到 `<a>`） |
+| **接线后我方** | `…>TH:nth-child(1)>DIV:nth-child(2)` ✅ **与原版逐字一致** |
+
+可复跑探针：`tools/probe-f049-placement-sample.mjs`
+（输出「一致? ✅」+ 部件构成 `text "Authority control databases"` + `element IMG`）。
+
+**真实浏览器重采**（`FORCE=1 … --snapshot --browser=edge --page=P2 --combo=C1`）：
+
+```
+[original] 译文段落 197 · 可见块 538
+[ours]     译文段落 196 · 可见块 538
+r1 漏译 0.5% · 多译 0.0% · 落点 0.0% · 措辞 0.0% · 段落 原197/我196
+✅ 漏译 1/197 (0.5%) · 多译 0/196 (0.0%) · 落点 0/196 (0.0%) · 回声 12/196 (6.1%) · 措辞 0/196 (0.0%)
+```
+
+⇒ **落点维度 0.5% → 0.0%**，F-039 的唯一已知差异**消除**，五维全绿。
+
+#### 5. 本项目落点
+
+- `src/content/scanner.ts`
+  - 段落收尾循环：`paragraph.container = resolveCommonAncestorContainer(flatNodes, scope, scope, rule)`
+  - 新增 `flatNodesOf()`（原版 `x()` 语义）取代旧的 `elementNodesOf()`（近似）
+  - `paragraph.commonAncestorContainer = paragraph.container`（原版两者同值）
+  - 形态判据的 `display` 输入改为 `displayOf(paragraph.container)`（已是新口径）
+  - 导出 `displayOf`（供渲染期复用）
+- `src/content/common-ancestor.ts`：文件头注释更新（不再是「两套口径」）
+
+#### 6. 未改（照抄原版，不凭空补）
+
+- `atomicBlockSelectors` 的跳过分支在本项目口径下不触发（见 §3 推论）——
+  **不是漏实现**，是原版语义在本项目段落切分模型下的必然结果。
+- `rootFrame`（原版 `entry.js:18108-18115`）：本项目无对应渲染对象，
+  落点容器已等价（`rootFrame` 就是 `commonAncestorContainer`）。
+- `BR` 分支的 `vce()`（`entry.js:17491`）：本项目 `lineBreakMaxTextCount` 出厂 0，
+  该分支不触发（**不凭空补**）。
+
+### F-050 形态判据接线：`e.text` 改为 `t1()` 的 text 字段（2026-11-16）
+
+**性质**：按 F-045 已定案的公式实施 + 单测验证。
+本条把 **D-025 的形态判据输入**从「扫描期纯文本」拉回原版口径。
+
+#### 1. 原版逐项取证
+
+| # | 原版事实 | 出处 |
+|---|---|---|
+| 1 | 形态判据在 `I9(e, t)`：`length = e.text.split(" ").length`、`length_1 = e.text.split("\n").length`；`length <= rule.blockMinWordCount && e.text.length <= rule.blockMinTextCount && length_1 < 2` ⇒ `inline = true` | `entry.js:18053`、`18090-18096` |
+| 2 | 唯一的额外强制项：`if (e.display?.includes("flex")) inline = true`；**没有任何把 inline 改回 false 的分支** | `entry.js:18097-18099` |
+| 3 | `e.text` = `t1()` 返回的 `text` 字段 `f`：**变量部件** `f += \`${w}${v.text.trim()}${A}\``（**`<cN>` 占位符计入长度**）；**文本部件** `f += v.text`（已 `Xd(_N(h))` 折叠，无标签） | `entry.js:17995-18022`、`18046` |
+| 4 | `s2()`：`t.text = g`，`g = html || text`；出厂 `enableRichTranslate = null` ⇒ 走**文本形态**（`html` 为空）⇒ `e.text` = `t1()` 的 `text` 字段 | `entry.js:24062`、`24069`、`24117` |
+| 5 | 原版的形态判定发生在**渲染链**：`IN(r, e.inline, …)` / `LN({ inline: e.inline })`；全文件只有这两处消费 `.inline` | `entry.js:17689`、`17700` |
+| 6 | 形态判定需要 `delimiters`（服务的 `placeholderDelimiters`）⇒ **扫描期不可得** | `entry.js:17895`、`17935` |
+
+⇒ **本项目此前用 `paragraph.text`（扫描期平铺纯文本）判形态 ⇒ 输入与原版不同**
+⇒ 即 D-025 的形态差异。
+
+#### 2. 实施
+
+- `src/content/rich-text.ts` 新增：
+  - `originalShapeText(parts, delimiters)` = `buildRichText(...).text`
+    （`buildTextEntries()` 已逐字复刻 `t1()` 的部件拼接，含 `xd()` = `Xd()` 空白折叠）
+    ⇒ **即原版 `t1()` 的 `f` 字段**；
+  - `isInlineByOriginalText(text, blockMinWordCount, blockMinTextCount)`
+    = 原版 `I9()` 的三条件（不含 flex 强制项）。
+- `src/content/index.ts` 新增 `resolveInlineShape(paragraph, delimiters)`：
+  - 三条件按原版口径（`e.text` = `originalShapeText(...)`）；
+  - flex 强制项按 `displayOf(paragraph.container)`（原版 `wee(GC 结果)`，F-049 后已对齐）；
+  - **在渲染期调用**（原版同）。
+- `paragraph.inline` 保留为**扫描期初值**（拿不到服务配置时的降级路径），
+  字段注释已改写为「扫描期初值，不是渲染期最终形态」。
+- `tests/comparison/fixtures.test.ts` 的形态断言改为**渲染期口径**
+  （否则测的不再是产品行为）。
+
+#### 3. 验证
+
+- 新增 `tests/content/f050-shape-formula.test.ts`（5 个断言）：
+  三条件边界 / **变量占位符计入长度**（F-045 模型 A 的核心，
+  用 `'<c0>3.1.1. </c0>Numbers<c1>¶</c1>'` = 33 字符 ⇒ block，
+  去掉占位符 ⇒ 14 字符 ⇒ 会误判 inline）/ `originalShapeText` 与
+  `buildRichText` 一致 / 无 delimiters 时退化 / `Nupedia` 样本复现。
+- `npm run check`：**1427/1427**（原 1422 + 新 5）；
+  `npm test` 1427/1427 全绿。
+
+#### 4. 未覆盖（照抄原版，不凭空补）
+
+- 原版 `k9()`（`entry.js:17842`）的「同语言主题」分支：仍按既有口径
+  （差异登记于 `CODE-PARITY.md` §6，本条不动）。
+- `isPreWhitespace` 参与的 `t1()` 分支（`entry.js:17906-17931`）：
+  本项目 `isPreWhitespace` 未接线 ⇒ 形态输入在 pre 语境下仍可能偏差，
+  如实登记，**不凭空补**。
+
+### F-051 D-023 复刻前的关键前置核对：`_Ne()` 的**输入**是 `t.text`，而我方 `t.text` 的换行来源与原版不同（2026-11-16）
+
+**性质**：按行分片（F-041）开工前的**输入侧核对**。
+本条**不改任何产品行为**，但把 F-041 方案的一个隐含前提**证伪**，
+避免照抄 `_Ne()` 后仍然无效。
+
+#### 1. 原版链路再走读（逐行取证）
+
+| # | 原版事实 | 出处 |
+|---|---|---|
+| 1 | 段落渲染对象 `t` 由 `s2()` 产出：`t.text = g`，`g = html \|\| text` | `entry.js:24062`、`24117` |
+| 2 | `text` 字段 = `t1()` 的 `f`（部件拼接）：变量部件 `f += \`${w}${v.text.trim()}${A}\``；**文本部件 `f += v.text`** | `entry.js:17995-18022` |
+| 3 | 文本部件的 `v.text` 来自 `Xd(_N(h))`；`_N(e)` = `(e?.innerText \|\| e.textContent \|\| "").replace(/\s+/g, " ")` ⇒ **把字面 `\n` 折叠成空格** | `entry.js:18148`、`mK_2.js:10766` |
+| 4 | 唯一的例外：`isPreWhitespace` 分支在**父节点非 PRE** 时直接 `S = h.textContent \|\| ""`，**不折叠** ⇒ 字面 `\n` 得以保留 | `entry.js:17916-17927` |
+| 5 | 句子对象 `oQe(e, …)` 取 `text: e.text` ⇒ **请求 item 的文本 = `t.text`** | `entry.js:23642-23658` |
+| 6 | `_Ne(e, t)` 对每个句子 `text.split(/\r?\n/)` ⇒ **只拆 `t.text` 里残余的 `\n`** | `mK_2.js:9739-9750` |
+| 7 | 发给引擎的是 `tempSentences.map(x => x.text)` ⇒ **`prefix` / `suffix` 不发给引擎**（只用于译后拼回） | `mK_2.js:17204`、`pse.js:152` |
+| 8 | 译后按 `partIndex` 合并：`translatedTexts.join("")` ⇒ `prefix + 译文 + suffix` 拼回**同一个**文本节点，DOM 不拆、不插 `<br>` | `mK_2.js:17808-17816`（`rh()`）、`pse.js:211-225` |
+
+⇒ **原版为什么没有「含 `\n` 的请求 item」**：
+`t.text` 的换行要么被 `_N()` 折叠成空格，要么落在 `isPreWhitespace`
+分支（该分支下 `t.text` 保留换行，但**原版该分支产出的是逐行拆好的**），
+而 `_Ne()` 的拆分结果**只把「行文本」发给引擎**（第 7 条）⇒
+**引擎收到的每个 item 内不可能含 `\n`**。
+
+#### 2. 抓包实证（全部本地抓包，逐文件扫描）
+
+扫描 `tests/comparison/results/network/*.json` 的**全部**翻译请求
+（排除 lang-detect / analytics / config 等非翻译请求），统计「请求 item 内
+是否含 `\n`」：
+
+| 文件 | item 数 | 含 `\n` 的 item |
+|---|---|---|
+| `original-google-offline.json` | 114 | **0** |
+| `original-google.json` | 108 | **0** |
+| `original-bing-offline.json` | 37 | **0** |
+| `original-bing.json` | 71 | **0** |
+| `original-bing-offline-p2snapshot.json` | 483 | **0** |
+| `original-bing-offline-p1snapshot.json` | 110 | **0** |
+| （其余 8 个原版抓包同理） | 37~483 | **0** |
+| `ours-google-offline.json` | 163 | **4** |
+| `ours-google.json` | 85 | **4** |
+| `ours-bing.json` | 85 | **5** |
+| `ours-bing-offline*.json` | 22~103 | **0** |
+
+⇒ **原版 0 个、我方 4~5 个**。这是**我方独有的偏差**，方向明确。
+
+#### 3. 逐 item 对照（`original-google-offline` vs `ours-google-offline`）
+
+我方那个 3 行 item 与原版的 3 个独立 item **逐字对应**：
+
+```
+我方 item（1 个，含 2 个 \n）:
+  "Many of the examples in this manual, even those entered at the interactive"
+  "prompt, include comments.  Comments in Python start with the hash character,"
+  "<c0><c1>#</c1></c0>, and extend to the end of the physical line. …"
+
+原版 item（3 个，无 \n）:
+  #4 "Many of the examples in this manual, even those entered at the interactive"
+  #5 "prompt, include comments.  Comments in Python start with the hash character,"
+  #6 "<code id=0><span id=1>#</span></code>, and extend to the end of the physical line. …"
+```
+
+⇒ **分界正是 `\n`**（与 `_Ne()` 的 `text.split(/\r?\n/)` 逐字吻合），
+且**逐行文本与原版逐字相同**（除占位符形态差异：原版 HTML 形态用
+`<code id=0>`，我方文本形态用 `<c0><c1>` —— 那是另一条已定案的差异）。
+
+#### 4. 关键推论：**照抄 `_Ne()` 本身不足以修复我方**
+
+我方那 4~5 个含 `\n` 的 item 来自**我方自己的 `rich.text`**。
+本项目的 `buildTextEntries()`（`src/content/rich-text.ts:448-509`）
+在**文本节点**分支用的是 `xd(collapsedText(node))`
+= `xd(_N(node))` ⇒ **已折叠空白**；但**元素节点**分支用的是
+`xd(innerTextOf(element) || element.textContent)` ——
+`xd()` 只做 `trim()`，**不折叠内部换行** ⇒
+**元素节点的 `innerText` 里若有换行，就会原样进入 `rich.text`**。
+
+⇒ 结论有两层，必须分开说：
+
+1. **我方与原版的差异点是「元素节点的 `innerText` 换行未折叠」**，
+   而**不是**「缺了 `_Ne()`」。原版 `t1()` 在元素分支
+   （`entry.js:17961-17982`）用的是 `Xd(h.innerText || h.textContent)`
+   —— **`Xd()` 同样只 `trim()` 不折叠**！⇒ **原版在元素分支也保留换行**。
+   ⇒ 那原版为什么不含 `\n` 的 item？**因为原版有 `_Ne()` 把它们拆开了**。
+2. ⇒ **F-041 的 `_Ne()` 复刻依然是必要且正确的**：
+   我方元素分支保留换行（与原版同）→ 原版靠 `_Ne()` 拆 →
+   我方缺 `_Ne()` ⇒ 我方发出含 `\n` 的 item ⇒ **引擎上下文不同**
+   ⇒ 措辞差异的上游成因之一。
+   ⇒ **照抄 `_Ne()` 即可对齐**，不需要额外改 `t1()` 侧的折叠逻辑。
+
+⚠️ **前提条件（须在实施时验证）**：原版 `t1()` 的元素分支
+`Xd(h.innerText || h.textContent)` 与本项目 `xd(innerTextOf(element) || …)`
+**逐字一致**（`Xd` = `xd`）⇒ 两边元素分支**都保留换行**
+⇒ 这个差异**是原版设计的一部分**，不是本项目的实现 bug。
+（对照 F-046：`t1()` **文本节点**分支的 `_N()` 折叠把换行吃掉，
+所以「文本节点内的字面 `\n`」在**原版**也进不了 `t.text`；
+只有**元素节点的 `innerText` 换行**能进。）
+
+#### 5. 待实施时的验证项（写进 F-041 的验收口径）
+
+- 单测：给定 `parts` 含「元素节点 `innerText` 带 `\n`」的用例
+  ⇒ 拆分后每个分片的 `text` **不含 `\n`**，`prefix`/`suffix` 承载换行。
+- 单测：拆分后**发给引擎的每个 item 都不含 `\n`**（抓包口径的硬判据）。
+- 单测：译后按 `partIndex` 合并 ⇒ **DOM 不拆、不插 `<br>`**，
+  译文文本与原版逐字（含换行位置）。
+- 真实浏览器重采后：`tests/comparison/results/network/ours-*.json`
+  重新抓 ⇒ 「含 `\n` 的 item 数」应 **0**（与原版同）。
+
+### F-052 按行分片接线：批次层「按行分片」复刻落地 + 两处实现缺陷修正（2026-11-16）
+
+**性质**：按原版源码逐字复刻（F-041 的复刻清单）· 单测验证 · 抓包逐条比对。
+本条把 **D-023 的主机制**（原版 3 段 / 我方 1 段）接线落地。
+
+⚠️ **D-023 仍未销账**：形态与分段的**全部机制**已闭合，但**真实浏览器重采
+尚未进行**（等 F-049/F-050 的 16 组重采出结果后合并一次重采）。
+
+#### 1. 原版逐项取证（本轮重新走读，含「分片输入」与「合并时机」两处新证据）
+
+| # | 原版事实 | 出处 |
+|---|---|---|
+| 1 | `Y$(e, t, …)` 第一行 `let a = _Ne(e, t)` ⇒ **顺序是：先按行分片 → 再按 `from->to` 分组 → 最后贪心分批** | `mK_2.js:9660-9667` |
+| 2 | `_Ne()` 对每个句子 `text.split(/\r?\n/)`；**每个非空行**产出一个分片 | `mK_2.js:9739-9750` |
+| 3 | 空行不产分片：若已有分片，把 `\n` 追加到**最后一个分片的后缀**；否则累加到前缀 | `mK_2.js:9751-9762` |
+| 4 | 非空行且 `y.length > t` 时走 `RNe(y, t, x)` 再细分；每个子片独立成 item | `mK_2.js:9763-9786` |
+| 5 | 每个 item 带 `index`（原句序号）/ `partIndex` / `sentenceTotalParts` / `prefix` / `suffix` | `mK_2.js:9768-9784` |
+| 6 | 循环末尾：若还有下一行，给最后一个分片 `suffix += "\n"`（**行间换行保留**） | `mK_2.js:9799-9803` |
+| 7 | 收尾遍历把所有 item 的 `sentenceTotalParts` 统一改成 `r[index]`（最终总数） | `mK_2.js:9805-9809` |
+| 8 | **长行分支里的 `prefix` 是解构赋值、遮蔽外层同名变量** ⇒ 外层累积在那条路径上**被丢弃**（照抄，不「修」） | `mK_2.js:9767` |
+| 9 | `RNe()`：`Of(e, {maxLength, strictMode:false}) \|\| []` → 每片 `trim()` 后按首次出现位置切 `prefix`/`text`/`suffix`；若只切出 1 片且原文超长且 `F7(o, maxLength) !== o.length` ⇒ 走 `K$()` 空白回退，**只有无损**才采用 | `mK_2.js:9826-9845` |
+| 10 | `F7(e, t)` = 从下标 `t` 起跳过连续的句末标点 | `jV.js:713-719` |
+| 11 | `K$(e, t, n)`：从上限位置往回扫，**先记下遇到空白**，再回退到非空白字符处断开；**扫不到空白则该段不产出任何分片**（内容丢失，原版行为） | `mK_2.js:9846-9868` |
+| 12 | **发给引擎的是 `tempSentences.map(x => x.text)`** ⇒ `prefix`/`suffix` **不发**给引擎 | `mK_2.js:17204`、`pse.js:152` |
+| 13 | 译后**在回调里**就把 `prefix + Mb(译文) + suffix` 放进 `translatedTexts[partIndex]` | `pse.js:211-225` |
+| 14 | `rh()` 的 `e[t].translatedTexts` 是**长度 = `sentenceTotalParts` 的定长数组**，按 `partIndex` 落位；全部到齐（`a === o.sentenceTotalParts`）才 `join("")` 并回调渲染 | `mK_2.js:17773-17820` |
+| 15 | ⚠️ **该状态跨批次存活**：`multipleTranslate()`（`qn.js:131-147`）建 `let s = []`（状态表）传给**每一批**（`lBe()` → `xBe()` → `rh()`）⇒ **同一原句的分片可能落在不同批次** | `qn.js:131-147`、`mK_2.js:17013`、`17091` |
+
+#### 2. 实施
+
+- `src/shared/batching.ts`
+  - 新增 `splitSentenceParts()`：逐字复刻第 2～8 条（含空行累加、长行分支、
+    尾随 `\n`、总数覆盖、外层 `prefix` 不清空 + 长行分支遮蔽）。
+  - 新增 `splitLongLine()`：复刻第 9～11 条的**结构**（句法切分器替身 +
+    `prefix`/`text`/`suffix` 切分 + 无损才采用空白回退）。
+  - 新增 `mergeTranslatedParts()` / `assembleTranslatedSentence()`：
+    复刻第 13～14 条的合并语义。
+  - 新增 `createPartAccumulator()`：**跨批次**的定长槽位累加器（第 14～15 条）。
+- `src/content/index.ts`
+  - 接线点：`translatePage()` 里**先分片 → 再分组 → 再分批**（与 `Y$` 同序）。
+  - 分片输入 = `item.sent`（= 原版 `t.text` = `g = html || text`，
+    `entry.js:24062`、`24117`）⇒ 与原版**同一个字符串**被拆。
+  - 批次限额按**分片**的行文本长度算（原版 `Y$` 用 `S.text.length`）。
+  - 译文回填：按原句聚合分片译文 → 到齐才渲染 → `prefix + 译文 + suffix`
+    逐片拼回 ⇒ **DOM 不拆、不插 `<br>`**。
+  - loading：按段落 id 去重；**只清已完结段落**的 loading（未齐的留着，
+    `showLoadingFor()` 幂等，不会重复插）。
+
+#### 3. ⚠️ 实施中发现的**两处实现缺陷**（本轮修掉，均属真实缺陷）
+
+**缺陷 1（严重 · 会中断整页翻译）**：F-041 首版把渲染循环从
+`batch.forEach(...)` 改成 `for (const records of bySentence.values())`，
+但循环体里的两处 `return`（**「译文与原文相同 → 不产生译文元素」**）
+**没有跟着改成 `continue`** ⇒ `return` 直接**退出 `translatePage()`**
+⇒ 页面遇到**第一个回声段落**就**整页停止翻译**。
+（`forEach` 回调里的 `return` 只跳过当前项；`for...of` 里的 `return`
+是退出整个函数。）**已改为 `continue`。**
+
+**缺陷 2（严重 · 会整句漏译）**：首版把分片译文**按批**聚合，
+而原版 `rh()` 的状态表**跨批次存活**（第 15 条）⇒
+**批次边界切在句子中间**时（一个句子的第 1 片在第 N 批、第 2 片在第 N+1 批），
+该句**永远等不齐** ⇒ 整句**不渲染** ⇒ **漏译**。
+⇒ 已改为 `createPartAccumulator()` 跨批次聚合（并新增 6 条单测覆盖）。
+
+**缺陷 3（轻微 · 分片顺序）**：首版在**分组之后**才分片，且 `index` 取组内序号。
+原版是**先分片、后分组**，`index` 是**全页全局序号**。
+⇒ 已改为「先分片 → 再分组」，`index` 取全局序号（与原版逐字一致）。
+
+#### 4. 抓包逐条比对（离线，本地抓包文件）
+
+`tests/comparison/results/network/original-google-offline.json` 的 P1 段落：
+
+| | 请求 item |
+|---|---|
+| **原版** | **3 个**（分界正是 `\n`）：① `Many of the examples in this manual, even those entered at the interactive` ② `prompt, include comments.  Comments in Python start with the hash character,` ③ `<code id=0><span id=1>#</span></code>, and extend to the end of the physical line. …` |
+| **我方（旧）** | **1 个**（三行用 `\n` 连成一整串）：`Many of the examples … interactive\nprompt, include comments … character,\n<c0><c1>#</c1></c0>, and extend …` |
+| **我方（接线后）** | **3 个**，逐行文本与原版**逐字相同** |
+
+⇒ 接线后我方与原版的差异**只剩 rich tag 形态**
+（`<c0><c1>` vs `<code id=0><span id=1>`，属另一条已定案的形态差异），
+**分段边界与行文本已完全对齐**。
+
+⚠️ **新分片的来源已确认**（本轮走读 `Ore()` 得到）：原版 html 形态由
+`Ore()`（`mK_2.js:18583`）从**原始节点**拼装 —— 文本节点取
+`h.textContent`（**不折叠空白 ⇒ 保留源码里的换行**）⇒
+html 形态里**天然带换行** ⇒ `_Ne()` 才拆得出多片。
+本项目 `buildRichHtml()` 同口径（旧抓包里我方那 1 个 item 同样带 `\n`）✓。
+
+#### 5. 验证
+
+- 新增 `tests/shared/line-split.test.ts`：**24 条**（分片 13 + 合并 2 +
+  累加器 6 + 组装 3），含「跨批次到齐」「失败作废」「取走不重复渲染」。
+- `npm run check`：**1451/1451** 全绿（原 1427 + 新 24）。
+
+#### 6. 未覆盖 / 已知差异（照抄原版，不凭空补）
+
+- **长行细分的切点**：原版 `Of()` 是**完整句法切分器**（语言检测 + 缩写表 +
+  标点，`jV.js:694` 起），本项目**未复刻**，改用「按空白切」作替身
+  ⇒ **切点可能不同**。⚠️ **该分支出厂不触发**（实测全部抓包的请求项
+  均未超过 1800 字符，最长 667）⇒ 登记为已知差异，不在本轮补齐。
+- **`Of()` 在 `maxLength` 为 0 / 空文本时返回 `[]`** ⇒ 原版该长行
+  **不产任何分片**（内容丢失）。本项目已按此照抄（`splitByWhitespace()`
+  的 `maxLength <= 0 || line === ''` 早退）✓。
+- **`isPreWhitespace` 参与的 `t1()` 分支**仍未接线 ⇒ PRE 语境下形态输入
+  仍可能偏差（如实登记，见 F-050 §4）。

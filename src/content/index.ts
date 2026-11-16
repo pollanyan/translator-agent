@@ -42,18 +42,28 @@ import {
 } from './in-place.ts'
 import { isRtl, isSameTargetLang } from '../shared/lang.ts'
 import { additionalExcludeSelectorsForArea, excludeTagsForArea } from './scan-rule.ts'
-import { createBlockJudge, findRuleBodyNode, scanParagraphs, type Paragraph } from './scanner.ts'
+import {
+  createBlockJudge,
+  displayOf,
+  findRuleBodyNode,
+  scanParagraphs,
+  type Paragraph,
+} from './scanner.ts'
 import { decideParagraphPrefilter } from './paragraph-prefilter.ts'
 import {
+  createPartAccumulator,
   DEFAULT_BATCH_LIMITS,
   groupByKey,
   splitItemsByLimits,
+  splitSentenceParts,
   type BatchLimits,
 } from '../shared/batching.ts'
 import {
   buildRichHtml,
   buildRichText,
   escapePlainTranslation,
+  isInlineByOriginalText,
+  originalShapeText,
   restoreRichTags,
   restoreRichVariables,
 } from './rich-text.ts'
@@ -225,6 +235,24 @@ let currentTranslateRound: ((round: Paragraph[]) => Promise<void>) | null = null
  */
 function normalizeSourceText(text: string): string {
   return text.replace(/\s+/g, '').trim()
+}
+
+/**
+ * 按段落 id 去重并保持顺序。
+ *
+ * 按行分片后（F-041）**同一段落可能在一个批次里出现多次**
+ * （一个段落拆成多个请求分片）⇒ loading 指示器、延迟登记等
+ * **按段落**操作的地方必须先去重，否则同一段落会插多个 loading。
+ */
+function dedupeById<T extends { id: number }>(paragraphs: T[]): T[] {
+  const seen = new Set<number>()
+  const out: T[] = []
+  for (const paragraph of paragraphs) {
+    if (seen.has(paragraph.id)) continue
+    seen.add(paragraph.id)
+    out.push(paragraph)
+  }
+  return out
 }
 
 /**
@@ -504,6 +532,47 @@ function restoreParagraph(render: ParagraphRender): void {
 }
 
 /**
+ * 原版形态判据（**F-050**：渲染期按原版口径重算 `inline`）。
+ *
+ * 原版 `I9(e, t)`（`entry.js:18053`、判据 `18090-18096`）：
+ * ```js
+ * let e_text = e.text;                    // = t1() 的 text 字段（含 <cN> 占位符）
+ * let length   = e_text.split(" ").length;
+ * let length_1 = e_text.split("\n").length;
+ * if (length <= rule.blockMinWordCount
+ *     && e_text.length <= rule.blockMinTextCount
+ *     && length_1 < 2) { inline = true; }
+ * if (e.display?.includes("flex")) { inline = true; }
+ * ```
+ *
+ * 两个输入：
+ * - `e.text` = `t1()` 的 text 字段 ⇒ 本项目用 `buildRichText()` 的输出
+ *   （`buildTextEntries()` 逐字复刻了 `t1()` 的部件拼接）；
+ * - `e.display` = `GC()` 结果容器的计算样式（原版 `entry.js:17574`
+ *   `display: wee(commonAncestorContainer_1)`）⇒ 本项目用落点容器
+ *   （F-049 接线后已是原版 `GC()` 口径）。
+ *
+ * ⚠️ **原版的形态判定发生在渲染链**（`entry.js:17689` `IN(r, e.inline, …)`），
+ * 因为它需要服务的 `placeholderDelimiters` —— 扫描期还不知道。
+ * 本函数因此在渲染期调用，扫描期的 `paragraph.inline` 只是初值（供
+ * 未拿到服务配置的降级路径使用）。
+ */
+function resolveInlineShape(paragraph: Paragraph, delimiters: string[]): boolean {
+  const settings = state.settings
+  const rule = settings?.generalRule
+  const blockMinWordCount = rule?.blockMinWordCount ?? 4
+  const blockMinTextCount = rule?.blockMinTextCount ?? 24
+  // 原版 `e.text`：文本形态下 = `t1()` 的 text 字段。
+  // ⚠️ 没有占位符配置时 `buildRichText()` 返回纯文本拼接（原版同样：
+  // `t1()` 的变量分支只在 `delimiters` 非空时才有 token）。
+  const text = originalShapeText(paragraph.parts, delimiters)
+  if (isInlineByOriginalText(text, blockMinWordCount, blockMinTextCount)) return true
+  // 原版唯一的额外强制项：`e.display?.includes("flex")` ⇒ inline。
+  // ⚠️ 原版**没有**把 inline 改回 false 的分支。
+  return displayOf(paragraph.container).includes('flex')
+}
+
+/**
  * 渲染一个段落的译文。
  *
  * **仅译文模式**走原版的 in-place 路径（`ode()`）：译文写回原文的文本节点，
@@ -527,6 +596,23 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   }
 
   const rule = settings.generalRule
+  // ⚠️ **F-050（2026-11-16）形态判据接线**：原版形态判据 `I9()`
+  // （`entry.js:18053`、`18090-18096`）读的是 `e.text`，
+  // 而 `e.text` = `t1()` 的 **text 字段**（`entry.js:17995-18022`）——
+  // **含 `<cN>` 变量占位符、去掉其它标签**（F-045 定案，实证 342/343 = 99.7%）。
+  //
+  // 本项目此前用 `paragraph.text`（扫描期平铺的**纯文本**）判形态 ⇒
+  // 输入与原版不同 ⇒ 形态差异（D-025）。
+  // 现在按原版口径在**渲染期**重算：
+  // - 原版的形态判定发生在渲染链（`entry.js:17689` `IN(r, e.inline, …)`），
+  //   需要 `delimiters`（服务的 `placeholderDelimiters`）—— 扫描期还不知道；
+  // - `buildRichText()` 的输出即原版 `t1()` 的 `f` 字段（`buildTextEntries()`
+  //   逐字复刻了 `t1()` 的部件拼接，含 `xd()` = `Xd()` 空白折叠）。
+  //
+  // `display` 输入 = `GC()` 结果容器的计算样式（原版 `entry.js:17574`
+  // `display: wee(commonAncestorContainer_1)`；`wee()` = `mK_2.js:11307`）
+  // ⇒ F-049 落点接线后已自动对齐。
+  const inline = resolveInlineShape(paragraph, state.rich?.placeholderDelimiters ?? [])
   // 原版 `t1()` @2254868：块级译文的样式串 =
   //   `t.rule.translationBlockStyle`
   //   + `e.hasFloatElement && "display:inline"`
@@ -536,7 +622,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   // `buildTranslationHtml` 的 `translationBlockStyle` 从未传值。
   let blockStyle = rule.translationBlockStyle ?? ''
   if (paragraph.hasFloatElement) blockStyle += 'display:inline;'
-  if (!paragraph.inline) {
+  if (!inline) {
     // 原版 `k9()` 还会按段落语言与「同语言主题」选 key；本项目段落未带
     // 语言检测结果，出厂 `translationThemePatterns={}` 时两者取值相同 ⇒
     // 默认零差异，差异登记于 CODE-PARITY §6。
@@ -552,7 +638,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   // 主题类必须与原版一致（默认 `none`）：
   // 原版译文类名形如 `immersive-translate-target-translation-theme-none`
   const wrapper = buildWrapperClassList({
-    inline: paragraph.inline,
+    inline,
     theme: rule.translationTheme,
     translationClasses: rule.translationClasses,
   })
@@ -564,7 +650,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
     classList: wrapper,
     innerClassList: inner,
     html: translation,
-    inline: paragraph.inline,
+    inline,
     wrapperPrefix: rule.wrapperPrefix,
     wrapperSuffix: rule.wrapperSuffix,
     translationPosition: settings.translationPosition,
@@ -1554,25 +1640,70 @@ async function translatePage(payload: {
           }),
       )
 
-    // 按**请求用的 `from`** 分组（原版 `Y$` mK_2.js:260475：按 `${from}->${to}` 分组，
+    // **按行分片**（原版 `_Ne()` mK_2.js:9739-9809 · F-041 / F-051）。
+    //
+    // 原版批次层的**顺序**是：**先按行分片 → 再按 `from->to` 分组 →
+    // 最后贪心分批**（`Y$()` 的第一行就是 `_Ne()`，mK_2.js:9665-9667）
+    // ⇒ 本项目照抄该顺序。
+    //
+    // 分片语义：把每个句子按换行拆成「每行一个分片」，换行存进分片的
+    // **前缀 / 后缀**；**发给引擎的只有行文本**（不含换行）⇒
+    // 引擎看到的上下文与原版一致。
+    //
+    // ⚠️ **为什么必须做**：原版抓包（`original-google-offline.json`）
+    // 114 个请求 item **无一含 `\n`**；我方旧抓包有 4~5 个 item 含 `\n`
+    // （三行用 `\n` 连成一整串）⇒ 引擎收到的上下文不同 ⇒ 措辞差异来源之一。
+    // 实证：同一段原文，原版拆成 **3 个独立 item**，
+    // 我方是 **1 个含 2 个 `\n` 的 item**（逐行文本逐字相同）。
+    //
+    // ⚠️ **分片后一个段落对应多个请求 item** ⇒ 译文回来要按分片序号
+    // 合并（**DOM 不拆、不插 `<br>`**，换行位置与原文一致）。
+    //
+    // 分片的 `index` = **原句在整页里的全局序号**（原版 `_Ne()` 的 `i`），
+    // 用于跨批次聚合同一原句的分片译文。
+    const indexed = usable.map((item, index) => ({ item, text: item.sent, index }))
+    const parts = splitSentenceParts(indexed, limits.maxTextLength)
+    /** 分片 → 原句的归属（分片按原句顺序产出，顺序稳定）。 */
+    const partOwner = parts.map((part) => ({
+      item: indexed[part.index].item,
+      part,
+    }))
+    /**
+     * 分片译文的**跨批次累加器**（原版 `rh()` mK_2.js:17773-17820）。
+     *
+     * 原版 `e[t].translatedTexts` 是**长度 = `sentenceTotalParts` 的定长数组**，
+     * 按 `partIndex` 落位；全部到齐才 `join("")` 并回调渲染。
+     *
+     * ⚠️ **该状态跨批次存活**：原版 `multipleTranslate()`（qn.js:131-147）
+     * 建的 `let s = []` 传给**每一批**（`lBe()` → `xBe()` → `rh()`）⇒
+     * 同一原句的分片**可能落在不同批次**（批次边界切在句子中间）
+     * ⇒ 必须跨批次聚合，否则该句永远等不齐 ⇒ **漏译**。
+     */
+    const partAccumulator = createPartAccumulator()
+
+    // 按**请求用的 `from`** 分组（原版 `Y$` mK_2.js:9666-9675：
+    // 按 `${from}->${to}` 分组，分组对象是**分片**；
     // 这里的 `from` 是 `languageByClient`，**不是**逐段检测的语言）
-    const groups = groupByKey(usable, (item) => item.requestFrom)
+    const groups = groupByKey(partOwner, (entry) => entry.item.requestFrom)
 
     for (const group of groups) {
       // 组内按限额切批（证据：`Y$` mK_2.js:9660 + 抓包实测 1800 字符 / ≤50 段）。
       // **批次组成必须与原版一致** —— 同一引擎在两种上下文里措辞不同。
-      const batches = splitItemsByLimits(group, (item) => item.text.length, limits)
+      // ⚠️ 限额按**分片**的行文本长度算（原版 `Y$` 用 `S.text.length`，
+      // `S` 就是分片）⇒ 分片后批次的段数上限也按分片算。
+      const batches = splitItemsByLimits(group, (entry) => entry.part.text.length, limits)
       for (const batch of batches) {
         if (controller.signal.aborted) return
-        const texts = batch.map((item) => item.sent)
-        const from = batch[0].requestFrom
+        const texts = batch.map((entry) => entry.part.text)
+        const from = batch[0].item.requestFrom
 
         // D-027：翻译进行中渲染 loading 指示器（原版 `Qm()` @1366080），
         // 采集器的「翻译完成」判据依赖它归零。插在段落容器的下一个兄弟，
         // 不进容器内部，避免污染 in-place 映射。
-        const loadingIds = batch.map((item) => String(item.paragraph.id))
+        // ⚠️ 分片后**同一段落可能出现多次** ⇒ 按段落 id 去重。
+        const batchParagraphs = dedupeById(batch.map((entry) => entry.item.paragraph))
         const insertedLoading = showLoadingFor(
-          batch.map((item) => item.paragraph),
+          batchParagraphs,
           to,
           // 2026-11-13：loading 主题（原版顶层 `loadingTheme`）。
           settings.loadingTheme === 'text' || settings.loadingTheme === 'none'
@@ -1584,28 +1715,67 @@ async function translatePage(payload: {
         const deferredConfig = deferredViewportConfig(settings)
         for (const element of insertedLoading) {
           const id = element.getAttribute(LOADING_ATTR) ?? ''
-          const item = batch.find((entry) => String(entry.paragraph.id) === id)
-          if (!item) continue
+          const entry = batch.find((one) => String(one.item.paragraph.id) === id)
+          if (!entry) continue
           deferredRender.register(
-            paragraphForDeferredRender(item.paragraph),
+            paragraphForDeferredRender(entry.item.paragraph),
             element,
             deferredConfig,
           )
         }
+        /**
+         * 本批**已完结**的段落（译文已渲染 / 已失败）⇒ 可以撤掉 loading。
+         *
+         * ⚠️ **只清已完结的**：分片跨批次时该句还没渲染完 ⇒ loading 必须留着
+         * （`showLoadingFor()` 幂等，下一批不会重复插；会话结束时
+         * `clearAllLoading()` 兜底全清）。
+         */
+        const resolvedIds = new Set<string>()
         try {
           const translations = await requestTranslation(texts, from, to, undefined, pageContext)
           if (!translations) {
+            // 整批失败 ⇒ 该批涉及的原句全部作废（原版 `rh()` 的错误分支：
+            // `hasError = true` ⇒ 不渲染，且后续分片的回调被忽略）。
             state.errorCount += batch.length
-            continue
-          }
-          batch.forEach((item, index) => {
-            const translation = translations[index]
-            if (typeof translation === 'string' && translation) {
+            for (const entry of batch) {
+              partAccumulator.fail(entry.part.index)
+              resolvedIds.add(String(entry.item.paragraph.id))
+            }
+          } else {
+            // 落位（原版 `e[t].translatedTexts[n.partIndex] = i`）
+            batch.forEach((entry, index) => {
+              const translation = translations[index]
+              if (typeof translation !== 'string') {
+                // 该分片失败 ⇒ 整句作废（原版 `rh()` 的错误分支）
+                partAccumulator.fail(entry.part.index)
+                state.errorCount += 1
+                return
+              }
+              partAccumulator.accept(entry.part, translation)
+            })
+
+            // 到齐判定 + 渲染（原版 `rh()` 的 `a === o.sentenceTotalParts`）
+            for (const entry of batch) {
+              const sentenceIndex = entry.part.index
+              if (partAccumulator.failed(sentenceIndex)) {
+                resolvedIds.add(String(entry.item.paragraph.id))
+                continue
+              }
+              // ⚠️ **未齐 ⇒ 等下一批**（该句的分片可能落在不同批次）
+              if (!partAccumulator.complete(sentenceIndex)) continue
+              // 前缀 + 译文 + 后缀逐片拼回（换行位置与原文一致，DOM 不拆）。
+              const assembled = partAccumulator.take(sentenceIndex)
+              if (assembled === null || assembled === '') {
+                state.errorCount += 1
+                resolvedIds.add(String(entry.item.paragraph.id))
+                continue
+              }
+              const item = entry.item
               // 原版 `I9()` @2253641：纯文本段落（无变量/标签、未开 HTML 标签渲染）
               // 在还原前把 < > 转义，否则 template.innerHTML 会把 `<` 当标签吞掉。
               const hasRichContent =
                 item.useHtml || item.variables.length > 0 || item.tags.length > 0
-              const incoming = escapePlainTranslation(translation, {
+              const incoming = escapePlainTranslation(assembled, {
                 encodeHtmlTag: rule.encodeHtmlTag === true,
                 enableRenderHtmlTag: settings.enableRenderHtmlTag === true,
                 hasRichContent,
@@ -1621,9 +1791,14 @@ async function translatePage(payload: {
                   richIdName: state.rich?.richIdName,
                 })
                 const plain = restored.replace(/<[^>]*>/g, '')
-                if (plain.trim() === item.paragraph.text.trim()) return
+                // **译文与原文相同 → 不产生译文元素**（原版行为）。
+                if (plain.trim() === item.paragraph.text.trim()) {
+                  resolvedIds.add(String(item.paragraph.id))
+                  continue
+                }
                 renderParagraph(item.paragraph, restored)
-                return
+                resolvedIds.add(String(item.paragraph.id))
+                continue
               }
               // **译文与原文相同 → 不产生译文元素**（原版行为）。
               //
@@ -1631,17 +1806,19 @@ async function translatePage(payload: {
               // 原文 "GitHub" / "Python 3" / "北京" / "JavaScript" / "ABCD" / "123" ……
               // 引擎返回的译文与原文相同，原版**不插入译文元素**（页面保持原样）。
               // 这也是对比测试「回声」指标（我方译文 == 原文）的来源。
-              if (html.trim() === item.text.trim()) return
+              if (html.trim() === item.text.trim()) {
+                resolvedIds.add(String(item.paragraph.id))
+                continue
+              }
               renderParagraph(item.paragraph, html)
-            } else {
-              state.errorCount += 1
+              resolvedIds.add(String(item.paragraph.id))
             }
-          })
+          }
           await reportStatus()
         } finally {
-          // 无论成功 / 失败 / 取消，都要把这一批的 loading 清掉，
+          // 无论成功 / 失败 / 取消，都要把这一批**已完结**段落的 loading 清掉，
           // 否则采集器会一直认为「翻译没结束」（原版 `mc(p,id)?.remove()`）。
-          clearLoadingByIds(loadingIds)
+          clearLoadingByIds([...resolvedIds])
         }
       }
     }

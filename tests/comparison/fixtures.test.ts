@@ -26,6 +26,7 @@ import { JSDOM } from 'jsdom'
 
 import { scanParagraphs, type Paragraph } from '../../src/content/scanner.ts'
 import { buildInnerClassList, buildWrapperClassList } from '../../src/content/renderer.ts'
+import { isInlineByOriginalText, originalShapeText } from '../../src/content/rich-text.ts'
 import { userSettingsSchema } from '../../src/shared/schema/user-settings.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -142,6 +143,14 @@ for (const fixture of ['edge-cases.html', 'rich.html']) {
       for (const item of golden.夹具[fixture].items) {
         const paragraph = ours.get(item.anchorPath)
         assert.ok(paragraph, `缺少落点 ${item.anchorPath}`)
+        // ⚠️ **F-050（2026-11-16）**：形态判据的输入是原版 `t1()` 的 text 字段
+        // （含 `<cN>` 变量占位符），不是扫描期的纯文本 ⇒ 这里按**渲染期口径**算。
+        // 原版 `I9()`（`entry.js:18090-18096`）+ `buildRichText()` 的输出。
+        const inline = isInlineByOriginalText(
+          originalShapeText(paragraph.parts, []),
+          rule.blockMinWordCount,
+          rule.blockMinTextCount,
+        )
         // 最外层 wrapper
         assert.equal(
           'notranslate immersive-translate-target-wrapper',
@@ -151,7 +160,7 @@ for (const fixture of ['edge-cases.html', 'rich.html']) {
         // 块级 / 行内容器
         assert.equal(
           buildWrapperClassList({
-            inline: paragraph.inline,
+            inline,
             theme: rule.translationTheme,
             translationClasses: rule.translationClasses,
           }).join(' '),
@@ -165,7 +174,7 @@ for (const fixture of ['edge-cases.html', 'rich.html']) {
           `${item.anchorPath} 的译文正文容器类名`,
         )
         // 行内 / 块级判定
-        assert.equal(paragraph.inline ? 'inline' : 'block', item.kind, `${item.anchorPath} 的形态`)
+        assert.equal(inline ? 'inline' : 'block', item.kind, `${item.anchorPath} 的形态`)
       }
     })
 

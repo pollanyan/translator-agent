@@ -149,6 +149,66 @@
 >    重采时**额外核对译文外壳 computed style**。
 >    详见 `ALIGNMENT` F-048 与 `CSS-GLOBAL-ATTR-REPLICA-PLAN.md` §6。
 >
+> ⑬ **F-049 + F-050（2026-11-16）：落点接线与形态判据接线已落地** ——
+>    **P2 那条唯一落点差异已消除**（0.5% → **0.0%**）。
+>    - **F-049 落点**：译文落点改为原版 `GC(flatNodes, bound)` 口径。
+>      原版 `zp()` 第三参吃 `GC(flatNodes)`（**文本节点 + stayOriginal 元素节点**），
+>      本项目此前用 `commonAncestor(Text[])` ⇒ 含 `<img>` 的段落公共祖先
+>      退到内层 `<a>`。已按原版逐字接线：
+>      `scanner.ts` 新增 `flatNodesOf()`（原版 `x()` 语义），
+>      `paragraph.container = resolveCommonAncestorContainer(flatNodes, scope, scope, rule)`，
+>      `paragraph.commonAncestorContainer = paragraph.container`（原版同值）。
+>      **上界定案**：`scope`（`findBlockScope()`）**就是**原版 `S()` 的上界
+>      （最近块级容器，`entry.js:17297-17303` 的 `Y ? G : G.parentElement`）；
+>      且 `isBlock()` 对 atomic 返回 false ⇒ `GC()` 的 atomic 跳过分支
+>      在本项目口径下不触发（**不是漏实现**）。
+>      **实证**：探针 `tools/probe-f049-placement-sample.mjs` 复现 F-039 目标样本
+>      （`Authority control databases`）⇒ 落点从 `<a>` 上抬到 `<div>`，
+>      **与原版 `anchorPath` 逐字一致**；真实浏览器重采 P2-C1
+>      **落点 0/196 (0.0%)**，五维全绿。
+>    - **F-050 形态判据**：`e.text` 改为原版 `t1()` 的 `text` 字段
+>      （**保留 `<cN>` 变量占位符、去掉其它标签**），并在**渲染期**计算
+>      （原版 `I9()`/`IN()`/`LN()` 就在渲染链）。
+>      新增 `originalShapeText()` / `isInlineByOriginalText()`；
+>      `resolveInlineShape()` 在 `index.ts` 渲染期求值；
+>      `paragraph.inline` 降级为扫描期初值。
+>      单测 `tests/content/f050-shape-formula.test.ts` 5/5；
+>      `check` **1427/1427**。
+>    - **方案收口**：`PLACEMENT-GC-REPLICA-PLAN.md` §2 复刻清单全打勾、
+>      §3 取舍定案（**否决**「登记为有意差异」的替代口径）、
+>      §5 四个待确认问题全部定案、新增实施结果。
+>    - ⚠️ **D-025 未销账**：形态输入已回原版口径，但 F-044 指出
+>      「我方没有原版 `Ore()` 的分组等价物」仍是剩余偏差的根因；
+>      且 `isPreWhitespace` 参与的 `t1()` 分支仍未接线 ⇒ **如实登记**。
+>    - ⚠️ **全量 16 组重采正在跑**（F-049+F-050 合并一次，避免分两次各 ~2h）；
+>      重采期间**禁止 build**。Chrome 侧 16 组仍需人工装载 `dist/`。
+>
+> ⑭ **F-052（2026-11-16）：按行分片（F-041）已接线** ——
+>    **D-023 的主机制**（原版 3 段 / 我方 1 段）已按原版逐字复刻落地。
+>    - **接线点**：`src/content/index.ts` 的 `translatePage()` ——
+>      **先分片 → 再分组 → 再分批**（与原版 `Y$()` 同序，`mK_2.js:9665-9667`）。
+>      拆分输入 = `item.sent`（= 原版 `t.text` = `g = html || text`）⇒
+>      **两边拆的是同一个字符串**。
+>    - `src/shared/batching.ts` 新增 `splitSentenceParts()` /
+>      `splitLongLine()` / `mergeTranslatedParts()` /
+>      `assembleTranslatedSentence()` / `createPartAccumulator()`。
+>    - **抓包逐条比对**：我方从「1 个含 `\n` 的 item」变成「3 个分片」，
+>      **逐行文本与原版逐字相同**（差异只剩 rich tag 形态，另一条已定案项）。
+>    - ⚠️ **实施中修掉两处真实缺陷**（详见 `ALIGNMENT` F-052 §3）：
+>      ① **严重** —— 首版把渲染循环从 `forEach` 改成 `for...of` 后，
+>      两处「译文与原文相同 → 不产生译文元素」的 `return` **没改成 `continue`**
+>      ⇒ **页面遇到第一个回声段落就整页停止翻译**；
+>      ② **严重** —— 分片译文**按批**聚合，而原版 `rh()` 的状态表
+>      **跨批次存活** ⇒ **批次边界切在句子中间**时该句永远等不齐
+>      ⇒ **整句漏译**。已改为 `createPartAccumulator()` 跨批次聚合。
+>    - 单测 `tests/shared/line-split.test.ts` **24/24**；
+>      `npm run check` **1451/1451**（原 1427 + 新 24）。
+>    - ⚠️ **D-023 仍不销账**：机制已全部闭合，**只差真实浏览器重采证据**
+>      （与 F-049/F-050 合并一次重采）。
+>    - ⚠️ **长行细分的切点**是已知差异：原版 `Of()` 是完整句法切分器，
+>      本项目用「按空白切」替身 ⇒ **该分支出厂不触发**
+>      （实测请求项最长 667 字符 ≪ 1800）。
+>
 > 🟢 **上一轮状态指针（2026-11-14 · v0.0.8 · 用户 7 张截图复核轮）**：
 > ① **目标**：按原插件 v1.34.4 代码逻辑完整复刻、翻译质量不低于原版。
 >    **快照矩阵 32/32 ✅**（`docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`，
