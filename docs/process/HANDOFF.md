@@ -248,9 +248,11 @@
 >    - 单测 `tests/content/page-language.test.ts` **15 条**；
 >      `npm run check` **1486/1486**；
 >      `verify:parity` **B 类 28 → 27**（真缺口 16 → 15），零新增。
->    - ⚠️ **F-043 只剩批 6（`injectedCss` 合并，风险最高，建议最后）**。
->    - ⚠️ `isMonkey() || isSafari()` 分支照写但不伪造环境
+>    - ⚠️ **`isMonkey() || isSafari()` 分支照写但不伪造环境**
 >      （Chromium 扩展恒 false ⇒ 不可达）。
+>    - ✅ **F-043 六批全部落地**：批 6（`injectedCss`）实际已随 F-048
+>      的 `$h()` 三层 CSS 注入完成（层③整体注入出厂 9 条规则），
+>      `verify:parity` B 类已不含 `injectedCss` / `additionalInjectedCss`。
 >
 > 🟢 **上一轮状态指针（2026-11-14 · v0.0.8 · 用户 7 张截图复核轮）**：
 > ① **目标**：按原插件 v1.34.4 代码逻辑完整复刻、翻译质量不低于原版。
