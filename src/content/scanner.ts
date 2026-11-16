@@ -7,7 +7,13 @@
  * 参见 docs/delivery/DESIGN.md §12.3、§12.4。
  */
 
-import { countLines, countWords, NO_TRANSLATE_REGEXPS } from '../shared/text.ts'
+import {
+  countLines,
+  countWords,
+  isAscii,
+  meetsParagraphThreshold,
+  NO_TRANSLATE_REGEXPS,
+} from '../shared/text.ts'
 import { safeTest } from '../shared/safe-regex.ts'
 import { AGENT_MARK_ATTR, TRANSLATION_ONLY_ATTR } from '../shared/constants.ts'
 import { matchesExcludeRegexps, type ExcludeRegexpTable } from './exclude-regexps.ts'
@@ -259,39 +265,19 @@ export function isInlineText(
 /**
  * 判断一段文本是否达到段落门槛。
  *
+ * 原版 `F0`（mK_2.js:11568）逐字复刻已上移到 `shared/text.ts`
+ * （`bce()` 侧栏豁免也要用，见 exclude-regexps.ts）。此处再导出，
+ * 保持既有测试与调用点的 import 路径不变。
+ *
  * 原版 `minTextCount: n.force ? 3 : e.rule.paragraphMinTextCount`
  * （chunk_YZe_2.js:70、chunk_zce.js:130）——强制翻译时门槛提高到 3。
+ *
+ * ⚠️ 不能额外加「词数 ≥ minWordCount」的条件 ——
+ * 维基规则的 `paragraphMinWordCount` = 2 会把
+ * "Search" / "Donate" / "Contents" / "Appearance" 这类
+ * **一个词的 UI 标签**全部误杀（原版照译，实采有 60+ 段）。
  */
-export function meetsParagraphThreshold(
-  text: string,
-  thresholds: Pick<ParagraphThresholds, 'paragraphMinTextCount' | 'paragraphMinWordCount'>,
-  force = false,
-): boolean {
-  const minTextCount = force ? 3 : thresholds.paragraphMinTextCount
-  const minWordCount = thresholds.paragraphMinWordCount
-  const trimmed = text.trim()
-  if (!trimmed) return false
-  // 原版 `F0`（mK_2.js:11568）：
-  // ```js
-  // function F0(e, t, n) {          // e = 文本, t = minTextCount, n = minWordCount
-  //   if (!e) return false;
-  //   let r = e.trim();
-  //   return !Nee(r) && r.length >= n || r.length >= t;
-  // }
-  // ```
-  // `Nee` = 全部字符 ≤ 127（纯 ASCII）。
-  //
-  // 即：**ASCII 文本只看长度**（`minTextCount`），
-  // **含非 ASCII 字符的文本**才用 `minWordCount` 当长度下限。
-  //
-  // ⚠️ 不能额外加「词数 ≥ minWordCount」的条件 ——
-  // 维基规则的 `paragraphMinWordCount` = 2 会把
-  // "Search" / "Donate" / "Contents" / "Appearance" 这类
-  // **一个词的 UI 标签**全部误杀（原版照译，实采有 60+ 段）。
-  const ascii = isAscii(trimmed)
-  if (!ascii && trimmed.length >= minWordCount) return true
-  return trimmed.length >= minTextCount
-}
+export { meetsParagraphThreshold }
 
 /**
  * 元素是否隐藏（`display: none` / `opacity: 0`）。
@@ -403,13 +389,8 @@ function isPreScope(scope: Element): boolean {
   }
 }
 
-/** 是否全是 ASCII（字符码 ≤ 127）。原版 `Nee()`（mK_2.js:11589）。 */
-function isAscii(text: string): boolean {
-  for (let i = 0; i < text.length; i += 1) {
-    if (text.charCodeAt(i) > 127) return false
-  }
-  return true
-}
+/** 是否全是 ASCII（字符码 ≤ 127）。原版 `Nee()`（mK_2.js:11589）。已上移到 `shared/text.ts`。 */
+export { isAscii }
 
 /** 扫描选项。 */
 /**

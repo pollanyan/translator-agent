@@ -60,6 +60,7 @@ import { detectLocalLanguages, guessLanguage, pageLanguage } from './source-lang
 import { clearAllLoading, clearLoadingByIds, LOADING_ATTR, showLoadingFor } from './loading.ts'
 import {
   applyInitialGlobalAttributes,
+  buildAsideFilterRule,
   type ExcludeRegexpTable,
   type GlobalAttributeTable,
 } from './exclude-regexps.ts'
@@ -1239,10 +1240,22 @@ async function translatePage(payload: {
   // `default-translate="no"` 等全局属性，**只在正文 `main` 口径**。
   // 它与 `excludeSelectors` 的 `[default-translate]`、正则表的
   // `[default-translate] a` 配套工作；整页 `body` 口径三者一起失效。
+  //
+  // ⚠️ 顺带接上 `Cce()` 的侧栏豁免（entry.js:16904-16908）：字面
+  // `translate="no"` 只给「短侧栏」打；长侧栏照译。4 个 `asideMax*`
+  // 阈值与 `Si(e)` 过滤规则从 generalRule 取（出厂 1000/200/67/12）。
   if (translationArea === 'main') {
+    const g = settings.generalRule
     applyInitialGlobalAttributes(
       document.body,
-      settings.generalRule.initialSelectorGlobalAttributes as GlobalAttributeTable | undefined,
+      g.initialSelectorGlobalAttributes as GlobalAttributeTable | undefined,
+      {
+        asideMaxTextCount: g.asideMaxTextCount,
+        asideMaxWordCount: g.asideMaxWordCount,
+        asideMaxTextCountPerParagraph: g.asideMaxTextCountPerParagraph,
+        asideMaxWordCountPerParagraph: g.asideMaxWordCountPerParagraph,
+        filterRule: buildAsideFilterRule(g),
+      },
     )
   }
   applyState(settings.translationMode, settings.translationPosition)

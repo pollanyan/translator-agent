@@ -3682,3 +3682,48 @@ D-023 里 `<p id="index-0">` 拆成了 3 个请求 item，但**后面那个文�
 
 ⚠️ **仍未改实现**（F-041 方案 `LINE-SPLIT-REPLICA-PLAN.md` 待核对）
 ⇒ **D-023 不销账**（机制闭合但复刻未落地）。
+
+### F-047 批 1 侧栏阈值豁免落地：`Cce()` 的 `translate="no"` 两道豁免补齐（2026-11-16）
+
+**缺口**（F-043 批 1，详案 `docs/process/ASIDE-THRESHOLD-REPLICA-PLAN.md`）：
+原版 `Cce()`（entry.js:16889）给元素打 `translate="no"` 前有两道豁免
+（entry.js:16904-16908）：
+
+```js
+if (f === "translate" && h === "no") {
+    let y = p.innerText || p.textContent || "";
+    if (!y.trim() || bce(p, tPer, wPer, a) || !Ree(y, t, w)) continue;  // 不打标
+}
+```
+
+即「**短侧栏不译、长侧栏照译**」：空文本 / 元素内含超单段阈值段落（`bce`
+→ `F0`）/ 总量不够短（`Ree`）⇒ 不写 `translate="no"`。我方此前
+`applyInitialGlobalAttributes()` 无豁免 ⇒ 长侧栏也被标 `translate="no"`
+⇒ 少译方向差异。
+
+**已实现**（本轮，逐字复刻）：
+- `shared/text.ts`：`isAscii()`（=`Nee`）、`meetsParagraphThreshold()`（=`F0`）
+  从 scanner 上移共享（bce 与扫描共用，避免 content 内循环依赖）。
+- `exclude-regexps.ts`：`textWithinAsideLimit()`（=`Ree`，mK_2.js:11575）、
+  `elementExceedsAsideLimit()`（=`bce`，entry.js:16744，TreeWalker +
+  `M9` FILTER_REJECT + Copyright 跳过 + F0）、`isExcludedByM9()`（=`M9`，
+  entry.js:16700，顺序：正则表 → excludeSelectors 含白名单/保留原文豁免）、
+  `buildAsideFilterRule()`（=`Si()` tags 折入，entry.js:19121/19126）。
+- `index.ts` 调用点传 `asideMax*` 4 阈值 + `buildAsideFilterRule(generalRule)`。
+
+**B7 口径定案（修正方案文档初版错误）**：brace 分析证明 `Cce()` 调用
+（entry.js:24768）在 `if (e.state.translationArea === "main" && t)` 块**内**
+⇒ 原版 Cce 本就只在 main 口径执行，**无需拆调用点**；现有
+`if (translationArea === 'main')` 门控正确。初版方案「Cce 无条件执行、
+需拆出 body 口径」是未做 brace 分析的误判，已在详案 §1.3 就地更正。
+
+**影响面**：豁免只对字面 `translate="no"` 生效 —— 出厂
+`initialSelectorGlobalAttributes` 用 `default-translate`（不触发）；
+仅服务端规则 216 theatlantic / 217 dw / 218 sentry 的 `translate: "no"`
+受影响。`body`（整页）口径不打任何属性（Cce 不执行）⇒ **快照矩阵不受影响**
+（采集口径 = body，D-019）。
+
+**门禁（全绿）**：`npm run check`（1389/1389）、`test:e2e` 29/29、
+`test:ui` 16/16+12/12、`verify:snapshot` 16 组 0 不可比、lint/format/build。
+`verify:parity` B 类零消费 35 → 31（asideMax 4 字段已消费）。
+测试新增 6 组 describe（Ree/bce/M9/buildAsideFilterRule/Cce 集成）。

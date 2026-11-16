@@ -109,8 +109,8 @@ function rFe(container, node) {
  * 原版 `nFe(e, t)`：最后一个节点是文本、其父元素恰有一个紧邻的兄弟元素
  * 且被容器包含 ⇒ 返回 true（`Ore()` 整段退回纯文本）。
  */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- 对照原版 `nFe` 的参考实现，供取证比对
 function nFe(container, last) {
-  // eslint-disable-line @typescript-eslint/no-unused-vars
   if (!last || last.nodeType !== 3) return false
   const parent = last.parentElement
   const next = parent?.nextElementSibling
@@ -195,8 +195,8 @@ function upgradeTextNode(node) {
  *   + **全部元素节点**（元素节点只在 stayOriginal 时才进 flatNodes，
  *   这里多算了 ⇒ 只会让分组更细、长度偏大，**偏保守**）。
  */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- 对照原版 flatNodes 的参考实现，供取证比对
 function collectFlatNodes(container, textNode) {
-  // eslint-disable-line @typescript-eslint/no-unused-vars
   const upgraded = upgradeTextNode(textNode)
   const target = upgraded.nodeType === 1 ? upgraded : (upgraded.parentElement ?? upgraded)
   const childRoot = rFe(container, target) ?? container

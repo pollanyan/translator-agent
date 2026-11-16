@@ -111,3 +111,45 @@ export function splitBySeparator(text: string, separator = '%%'): string[] {
 export function joinBySeparator(parts: readonly string[], separator = '%%'): string {
   return parts.join(separator)
 }
+
+/** 是否全是 ASCII（字符码 ≤ 127）。原版 `Nee()`（mK_2.js:11589）。 */
+export function isAscii(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charCodeAt(i) > 127) return false
+  }
+  return true
+}
+
+/**
+ * 判断一段文本是否达到段落门槛（原版 `F0()`，mK_2.js:11568）。
+ *
+ * ```js
+ * export function F0(e, t, n) {   // e = 文本, t = minTextCount, n = minWordCount
+ *   if (!e) return false;
+ *   let r = e.trim();
+ *   return !Nee(r) && r.length >= n || r.length >= t;
+ * }
+ * ```
+ *
+ * 即：**纯 ASCII 文本只看长度**（`minTextCount`）；
+ * **含非 ASCII 字符的文本**用 `minWordCount` 当长度下限
+ * （⚠️ 不是「词数」—— 原版就是 `r.length`）。
+ *
+ * 两处复用：
+ * - 扫描段落门槛（`scanner.ts` 的 `meetsParagraphThreshold`，`force` 时门槛抬到 3）；
+ * - 侧栏豁免的 `bce()` 单段阈值判定（`exclude-regexps.ts` 的
+ *   `elementExceedsAsideLimit`，传 `asideMax*PerParagraph`）。
+ */
+export function meetsParagraphThreshold(
+  text: string,
+  thresholds: { paragraphMinTextCount: number; paragraphMinWordCount: number },
+  force = false,
+): boolean {
+  const minTextCount = force ? 3 : thresholds.paragraphMinTextCount
+  const minWordCount = thresholds.paragraphMinWordCount
+  const trimmed = text.trim()
+  if (!trimmed) return false
+  const ascii = isAscii(trimmed)
+  if (!ascii && trimmed.length >= minWordCount) return true
+  return trimmed.length >= minTextCount
+}

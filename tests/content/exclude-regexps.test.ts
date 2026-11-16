@@ -13,8 +13,12 @@ import { describe, it } from 'node:test'
 import { JSDOM } from 'jsdom'
 import {
   applyInitialGlobalAttributes,
+  buildAsideFilterRule,
+  elementExceedsAsideLimit,
+  isExcludedByM9,
   matchesExcludeRegexps,
   parseExcludePattern,
+  textWithinAsideLimit,
   type ExcludeRegexpTable,
 } from '../../src/content/exclude-regexps.ts'
 import { scanParagraphs } from '../../src/content/scanner.ts'
@@ -158,6 +162,247 @@ describe('applyInitialGlobalAttributes（原版 Cce）', () => {
       d.window.document.querySelector('header')!.hasAttribute('default-translate'),
       false,
     )
+  })
+})
+
+describe('textWithinAsideLimit（原版 Ree）', () => {
+  // 出厂阈值：asideMaxTextCount=1000 / asideMaxWordCount=200
+  const T = 1000
+  const W = 200
+
+  it('空串 / 空白 → trim 后长度 0 ≤ maxTextCount → 豁免', () => {
+    assert.equal(textWithinAsideLimit('', T, W), true)
+    assert.equal(textWithinAsideLimit('   ', T, W), true)
+  })
+
+  it('短文本（length ≤ maxTextCount）→ 豁免', () => {
+    assert.equal(textWithinAsideLimit('Documentation', T, W), true)
+    assert.equal(textWithinAsideLimit('x'.repeat(T), T, W), true)
+  })
+
+  it('超长但纯 ASCII 且词数少 → 豁免（看 split(" ").length）', () => {
+    // 1 个词、1200 字符（> 1000，进词数分支）
+    assert.equal(textWithinAsideLimit('x'.repeat(1200), T, W), true)
+    // 200 个词、每词 5 字符 = 1199 > 1000，split(" ") = 200 ≤ 200 → 豁免
+    const atLimit = Array.from({ length: 200 }, () => 'wwwww').join(' ')
+    assert.equal(textWithinAsideLimit(atLimit, T, W), true)
+  })
+
+  it('超长 ASCII 且词数超限 → 不豁免', () => {
+    // 201 词、每词 4 字符 = 1004 > 1000，split(" ") = 201 > 200
+    const text = Array.from({ length: 201 }, () => 'wwww').join(' ')
+    assert.equal(textWithinAsideLimit(text, T, W), false)
+  })
+
+  it('超长非 ASCII → 退化为长度 ≤ maxWordCount 判定', () => {
+    // 非 ASCII 1200 字符 > 200 → 不豁免
+    assert.equal(textWithinAsideLimit('中'.repeat(1200), T, W), false)
+    // 150 字符 ≤ 1000 → 走第一个分支直接豁免
+    assert.equal(textWithinAsideLimit('中'.repeat(150), T, W), true)
+    // 非 ASCII 的 `length ≤ maxWordCount` 分支：需 t < n 才可达
+    assert.equal(textWithinAsideLimit('中'.repeat(80), 50, 100), true)
+    assert.equal(textWithinAsideLimit('中'.repeat(80), 50, 70), false)
+  })
+
+  it('⚠️ 与 F0 方向相反：同一段长 ASCII 文本 F0 为真、Ree 为假', () => {
+    // 300 词、每词 3 字符 = 1199 > 1000，词数 300 > 200 ⇒ Ree false
+    const text = Array.from({ length: 300 }, () => 'www').join(' ')
+    assert.equal(textWithinAsideLimit(text, T, W), false) // Ree：不够短
+    assert.equal(
+      elementExceedsAsideLimit(
+        (() => {
+          const d = dom(`<p>${text}</p>`)
+          return d.window.document.querySelector('p')!
+        })(),
+        67,
+        12,
+      ),
+      true, // bce/F0：够长该译
+    )
+  })
+})
+
+describe('isExcludedByM9（原版 M9）', () => {
+  const rule = {
+    excludeSelectors: ['nav', '.skip'],
+    selectors: ['.keep'],
+    stayOriginalSelectors: ['kbd'],
+    excludeSelectorsRegexes: { 'nav a': ['/^.{0,5}$/'] } as ExcludeRegexpTable,
+  }
+
+  it('正则表命中 → 排除（优先级最高，不受白名单豁免）', () => {
+    const d = dom('<nav><a>Home</a><a class="keep">Keep</a></nav>')
+    const a = d.window.document.querySelector('a')!
+    const aKeep = d.window.document.querySelector('a.keep')!
+    assert.equal(isExcludedByM9(a, rule), true)
+    // 白名单也不能豁免正则表（原版 M9 第一行直接 return true）
+    assert.equal(isExcludedByM9(aKeep, rule), true)
+  })
+
+  it('excludeSelectors 命中 + selectors 白名单命中 → 不排除', () => {
+    const d = dom('<nav class="keep">text</nav>')
+    assert.equal(isExcludedByM9(d.window.document.querySelector('nav')!, rule), false)
+  })
+
+  it('excludeSelectors 命中 + stayOriginalSelectors 命中 → 不排除（保留原文）', () => {
+    const d = dom('<nav><kbd>Ctrl</kbd></nav>')
+    // kbd 自身不在 excludeSelectors 里 → 不排除（走最后一行 false）
+    assert.equal(isExcludedByM9(d.window.document.querySelector('kbd')!, rule), false)
+  })
+
+  it('excludeSelectors 命中、无豁免 → 排除', () => {
+    const d = dom('<nav>links</nav><div class="skip">s</div>')
+    assert.equal(isExcludedByM9(d.window.document.querySelector('nav')!, rule), true)
+    assert.equal(isExcludedByM9(d.window.document.querySelector('div')!, rule), true)
+  })
+
+  it('未命中 → 不排除', () => {
+    const d = dom('<p>ordinary prose</p>')
+    assert.equal(isExcludedByM9(d.window.document.querySelector('p')!, rule), false)
+  })
+})
+
+describe('elementExceedsAsideLimit（原版 bce）', () => {
+  it('无文本节点 → false', () => {
+    const d = dom('<div><img src="x.png" alt=""></div>')
+    assert.equal(elementExceedsAsideLimit(d.window.document.querySelector('div')!, 67, 12), false)
+  })
+
+  it('单个文本节点超 asideMaxTextCountPerParagraph（67）→ true', () => {
+    const d = dom(`<p>${'x'.repeat(68)}</p>`)
+    assert.equal(elementExceedsAsideLimit(d.window.document.querySelector('p')!, 67, 12), true)
+  })
+
+  it('文本未超单段阈值 → false', () => {
+    const d = dom('<p>short text</p>')
+    assert.equal(elementExceedsAsideLimit(d.window.document.querySelector('p')!, 67, 12), false)
+  })
+
+  it('非 ASCII 文本 ≥ asideMaxWordCountPerParagraph（12）长度 → true', () => {
+    const d = dom(`<p>${'中'.repeat(13)}</p>`)
+    assert.equal(elementExceedsAsideLimit(d.window.document.querySelector('p')!, 67, 12), true)
+  })
+
+  it('含 Copyright 的文本节点整条跳过', () => {
+    const d = dom(`<p>Copyright ${'x'.repeat(200)}</p>`)
+    assert.equal(elementExceedsAsideLimit(d.window.document.querySelector('p')!, 67, 12), false)
+  })
+
+  it('M9 命中的子树被 FILTER_REJECT：长文本不计入', () => {
+    // ⚠️ TreeWalker 不过滤**根节点本身**（DOM 规范）—— 原版 `bce(p, …)`
+    // 的 `p` 是被判定的元素，M9 滤的是 `p` **内部**的排除子树。
+    // 所以正确的测法是「根 = aside，内部 nav 子树含长文本」。
+    const d = dom(`<aside><nav>${'x'.repeat(200)}</nav>tail</aside><p>ok</p>`)
+    const asideEl = d.window.document.querySelector('aside')!
+    assert.equal(elementExceedsAsideLimit(asideEl, 67, 12, { excludeSelectors: ['nav'] }), false)
+    // 不传过滤规则时照算（对照）—— 200 字符文本节点 ≥ 67
+    assert.equal(elementExceedsAsideLimit(asideEl, 67, 12), true)
+  })
+})
+
+describe('buildAsideFilterRule（原版 Si 的 tags 折入）', () => {
+  it('excludeTags 小写化、滤掉 code/img，拼接 excludeSelectors + additional', () => {
+    const rule = buildAsideFilterRule({
+      excludeTags: ['NAV', 'CODE', 'IMG', 'ASIDE'],
+      excludeSelectors: ['.x'],
+      additionalExcludeSelectors: ['.y'],
+    })
+    assert.deepEqual(rule.excludeSelectors, ['nav', 'aside', '.x', '.y'])
+  })
+
+  it('stayOriginalTags 小写化后拼 stayOriginalSelectors + additional', () => {
+    const rule = buildAsideFilterRule({
+      stayOriginalTags: ['KBD', 'SUP'],
+      stayOriginalSelectors: ['.keep'],
+      additionalStayOriginalSelectors: ['.keep2'],
+    })
+    assert.deepEqual(rule.stayOriginalSelectors, ['kbd', 'sup', '.keep', '.keep2'])
+  })
+})
+
+describe('applyInitialGlobalAttributes 的 translate="no" 侧栏豁免（原版 Cce）', () => {
+  const aside = {
+    asideMaxTextCount: 1000,
+    asideMaxWordCount: 200,
+    asideMaxTextCountPerParagraph: 67,
+    asideMaxWordCountPerParagraph: 12,
+    filterRule: {},
+  }
+
+  it('短侧栏 → 打 translate="no"（不译）', () => {
+    const d = dom('<aside>Short sidebar</aside>')
+    const written = applyInitialGlobalAttributes(
+      d.window.document.body,
+      { aside: { translate: 'no' } },
+      aside,
+    )
+    assert.equal(written, 1)
+    assert.equal(d.window.document.querySelector('aside')!.getAttribute('translate'), 'no')
+  })
+
+  it('长侧栏（含超单段阈值段落）→ 不打标（照译）', () => {
+    const d = dom(`<aside>${'x'.repeat(200)}</aside>`)
+    const written = applyInitialGlobalAttributes(
+      d.window.document.body,
+      { aside: { translate: 'no' } },
+      aside,
+    )
+    assert.equal(written, 0)
+    assert.equal(d.window.document.querySelector('aside')!.hasAttribute('translate'), false)
+  })
+
+  it('Ree 判否（总量超长、词数超限）→ 不打标，且 bce 不触发（每段 < 67）', () => {
+    // 45 个 <span>，每个 5 词 × 4 字符 = 24 字符 < 67 ⇒ bce false
+    // span 之间留空格，保证 textContent 的词数不粘连：45×5 = 225 词、1124 字符 ⇒ Ree false
+    const spans = Array.from({ length: 45 }, () => '<span>wwww wwww wwww wwww wwww</span>').join(
+      ' ',
+    )
+    const d = dom(`<aside>${spans}</aside>`)
+    assert.equal(
+      applyInitialGlobalAttributes(d.window.document.body, { aside: { translate: 'no' } }, aside),
+      0,
+    )
+  })
+
+  it('Ree 通过且 bce 不触发（段落都短、总量短）→ 打标', () => {
+    // 3 个 <span> × 30 字符（< 67）⇒ bce false；总长 92 < 1000 ⇒ Ree true ⇒ 打标
+    const spans = Array.from({ length: 3 }, () => `<span>${'x'.repeat(30)}</span>`).join(' ')
+    const d = dom(`<aside>${spans}</aside>`)
+    assert.equal(
+      applyInitialGlobalAttributes(d.window.document.body, { aside: { translate: 'no' } }, aside),
+      1,
+    )
+  })
+
+  it('空文本元素 → 不打标（原版 !y.trim() 直接 continue）', () => {
+    const d = dom('<aside>   </aside>')
+    assert.equal(
+      applyInitialGlobalAttributes(d.window.document.body, { aside: { translate: 'no' } }, aside),
+      0,
+    )
+  })
+
+  it('出厂表用 default-translate → 不走豁免（与旧测试一致，不回归）', () => {
+    const d = dom(`<header>${'x'.repeat(200)}</header>`)
+    const rules = generalRuleSchema.parse({}).initialSelectorGlobalAttributes
+    applyInitialGlobalAttributes(d.window.document.body, rules, aside)
+    // 长 header 也照打 default-translate（豁免只对字面 translate 生效）
+    assert.equal(d.window.document.querySelector('header')!.getAttribute('default-translate'), 'no')
+  })
+
+  it('M9 过滤规则生效：被排除子树里的长文本不触发 bce', () => {
+    const d = dom(`<aside><nav>${'x'.repeat(200)}</nav>short tail</aside>`)
+    const written = applyInitialGlobalAttributes(
+      d.window.document.body,
+      { aside: { translate: 'no' } },
+      {
+        ...aside,
+        filterRule: buildAsideFilterRule({ excludeTags: ['NAV'] }),
+      },
+    )
+    // nav 子树被 FILTER_REJECT ⇒ 只剩 "short tail" ⇒ bce false、Ree true ⇒ 打标
+    assert.equal(written, 1)
+    assert.equal(d.window.document.querySelector('aside')!.getAttribute('translate'), 'no')
   })
 })
 
