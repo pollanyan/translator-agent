@@ -500,7 +500,10 @@ async function init(): Promise<void> {
   populateLanguages()
   renderAssistantOptions()
   renderPopupVersion()
-  // `[A]` 模式键 title 的快捷键标注从 manifest 动态读（§16.7，不硬编码）。
+  // 快捷键标注与页面状态无关：init 时同步设置一次，不能依赖 loadPageStatus()
+  // （它在 currentTabId=null 时会 early return ⇒ 主按钮标注永不出）。
+  // 与 updateModeButtonTitle() 并列，对齐原版 oie() 主按钮「翻译 (⌥+A)」。
+  updateTranslateButton(false)
   updateModeButtonTitle()
   await resolveTab()
   // 必须先填充服务列表再回填配置，否则重建 <option> 会丢掉当前值

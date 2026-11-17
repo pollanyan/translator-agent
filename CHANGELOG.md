@@ -4,6 +4,15 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-17 版本 0.0.21（popup 主按钮快捷键标注修复 · 只递增最后一位）**：
+> 覆盖测试发现真 bug：主按钮快捷键标注此前只在 renderPageStatus 里写入，而
+> loadPageStatus() 在 currentTabId=null（popup 独立页/无网页标签）时 early return
+> ⇒ 主按钮标注永不出（截图「翻译」无后缀）。原版 oie() 主按钮「翻译 (⌥+A)」
+> 标注与状态无关。改为 init 同步调用 updateTranslateButton(false)，与主按钮
+> 状态解耦。回归护栏：popup-new-features 新增用例（运行+源码双层）。
+> 回归：单测 1523/1523、e2e 30/30、ui 19+12、lint/format/build 全绿；
+> 真浏览器确认主按钮「翻译 (⌥+⇧+T)」。
+>
 > **2026-11-17 版本 0.0.20（popup AI 专家去内部 id · 只递增最后一位）**：
 > 覆盖测试逐件对齐：AI 专家下拉「通用（common）」→「通用」（原版 aiAssistant.common
 > =通用），去掉内部 id 后缀。开发中徽标属规格（assistantId 零消费显式标注），保留。

@@ -13,6 +13,7 @@
  */
 
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { after, before, describe, it } from 'node:test'
 
 import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
@@ -103,6 +104,25 @@ describe('popup：主按钮双态（原版无独立「显示原文」按钮）',
     dom.window.dispatchEvent(new dom.window.Event('focus'))
     await flush(6)
   }
+
+  it('快捷键标注不依赖状态查询：init 同步设置（v0.0.21 回归）', () => {
+    // 真 bug 回归：此前 updateTranslateButton 只在 renderPageStatus 里调用，
+    // 而 loadPageStatus() 在 currentTabId=null（popup 作为独立页/无网页标签）时
+    // early return ⇒ 主按钮标注永不出。现 init 同步调用一次，与状态无关。
+    // 运行层面：init 后按钮已带快捷键后缀（无需 refresh）。
+    assert.match(
+      byId('translate').textContent ?? '',
+      /\([^)]+\)/,
+      'init 后主按钮应已带快捷键标注，不依赖 status:query',
+    )
+    // 源码层面：updateTranslateButton(false) 在 init 的同步段、loadPageStatus 之前
+    const src = readFileSync(new URL('../../src/ui/popup/index.ts', import.meta.url), 'utf8')
+    const initBody = src.slice(src.indexOf('async function init()'))
+    assert.ok(
+      initBody.indexOf('updateTranslateButton(false)') < initBody.indexOf('await loadPageStatus()'),
+      'updateTranslateButton 应在 loadPageStatus 之前同步调用',
+    )
+  })
 
   it('主按钮 / [A] 模式键的快捷键标注从 manifest 动态读（§16.7 不硬编码）', async () => {
     await refresh() // 主按钮文案在状态刷新时才写入
