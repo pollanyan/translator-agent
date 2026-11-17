@@ -81,6 +81,11 @@
 - 判断字段是否生效，必须追踪打包产物里的**解构别名 / 短变量**到使用点，不能数字面量次数。
 - **禁止改归一化 / 比较器 / 阈值去「刷」矩阵达标**（F-029）；不得用「已结案」粉饰未达标结果。
 - 能自己做的（打包、校验、部署、查文档、改配置）别推给用户。
+- **浏览器原生 UI 可以自己截图验证**：macOS 屏幕录制权限已开启（用户 2026-11-17
+  确认）。原生右键菜单浮层、popup / options 真实渲染等**非 DOM** 内容，用
+  headed 浏览器（Puppeteer `headless:false`）+ CDP `Input.dispatchMouseEvent`
+  触发后，系统 `screencapture -x <path>` 截屏即可自查，不再需要用户人工确认。
+  （Puppeteer 的 `page.screenshot()` 只能拍网页 DOM，拍不到浏览器外壳的原生菜单。）
 - **每一轮改完代码，交付前必须做「版本三件套」**（SPEC §5.1 / §4.5，血泪教训 2026-11-17）：
   ① 按 patch **只递增最后一位**升版本 —— `package.json` / `public/manifest.json`
   两处源文件先改，`package-lock.json` 同步；② **`npm run build`** 让 `dist/manifest.json`
