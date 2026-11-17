@@ -4,6 +4,14 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-17 版本 0.0.9（UI 专项轮 · 只递增最后一位）**：
+> `package.json` / `public/manifest.json` / `dist/manifest.json` 三处
+> `0.0.8 → 0.0.9`（`package-lock.json` 同步），已重新 `npm run build` 确认产物
+> 版本一致。本版内容 = F-049～F-056 全部落地（落点/形态/按行分片/F-043 六批/
+> More 抽屉 4 开关/UI 审计修复），门禁 `check` 1504/1504、
+> `test:ui` 16+12、`test:e2e` 30/30、lint/format/build 全绿。
+> 详见 `docs/process/ALIGNMENT-ORIGINAL.md` F-049～F-056 与 `HANDOFF.md` 顶部指针。
+
 > **最新状态指针（2026-11-11）**：下方章节是**按轮次留存的流水**，最新章节停在
 > 第三十七轮且标「进行中」，**不代表当前结论**。第三十八～四十轮的收尾状态
 > （复刻完成、快照矩阵 31/32、`npm run check` 618/618、Edge P4-C4 定案为原版

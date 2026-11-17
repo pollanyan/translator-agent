@@ -81,6 +81,13 @@
 - 判断字段是否生效，必须追踪打包产物里的**解构别名 / 短变量**到使用点，不能数字面量次数。
 - **禁止改归一化 / 比较器 / 阈值去「刷」矩阵达标**（F-029）；不得用「已结案」粉饰未达标结果。
 - 能自己做的（打包、校验、部署、查文档、改配置）别推给用户。
+- **每一轮改完代码，交付前必须做「版本三件套」**（SPEC §5.1 / §4.5，血泪教训 2026-11-17）：
+  ① 按 patch **只递增最后一位**升版本 —— `package.json` / `public/manifest.json`
+  两处源文件先改，`package-lock.json` 同步；② **`npm run build`** 让 `dist/manifest.json`
+  跟着更新（build 只从 public 拷贝，不自动升号 —— 只 build 不改源文件 = 版本不变）；
+  ③ 在 `CHANGELOG.md` 顶部补版本记录。**提交前核对四处版本号一致**
+  （`grep '"version"' package.json public/manifest.json dist/manifest.json package-lock.json`）。
+  ⚠️ 不要等用户提醒版本号才补 —— 这是交付的一部分，不是可选项。
 
 ## 命令
 
