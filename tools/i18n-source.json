@@ -978,5 +978,9 @@
   "ui_c3d4e5f6": {
     "zh": "更多翻译服务",
     "en": "More translation services"
+  },
+  "ui_d5e6f7a8": {
+    "zh": "指定您希望将内容翻译成的语言",
+    "en": "Choose the language to translate content into"
   }
 }

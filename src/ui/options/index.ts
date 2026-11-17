@@ -25,6 +25,7 @@ import {
 } from '../../shared/providers/model-catalog.ts'
 import { fail, type Response } from '../../shared/protocol/response.ts'
 import { STORAGE_KEYS } from '../../shared/constants.ts'
+import { LANGUAGES } from '../../shared/languages.ts'
 import type { AiCommonSettings } from '../../shared/schema/ai-common-settings.ts'
 import type { CustomProvider } from '../../shared/schema/custom-provider.ts'
 import { applyI18n, t } from '../i18n.ts'
@@ -1009,7 +1010,7 @@ async function restoreCustomAiDefaults(): Promise<void> {
 
 // —— 通用设置 ——
 
-const sTarget = el<HTMLInputElement>('s-target')
+const sTarget = el<HTMLSelectElement>('s-target')
 const sSource = el<HTMLInputElement>('s-source')
 const sService = el<HTMLSelectElement>('s-service')
 const sMode = el<HTMLSelectElement>('s-mode')
@@ -1108,6 +1109,27 @@ function onServiceSelectChange(): void {
   }
 }
 
+/**
+ * 填充目标语言下拉（原版 defaultCase entry.js:36985：显示友好名、值为语言代码）。
+ * 若配置里的代码不在预设列表（历史/自定义值），补一个选项保住原值，不丢配置。
+ */
+function fillTargetLanguages(current: string): void {
+  sTarget.textContent = ''
+  for (const lang of LANGUAGES) {
+    const option = document.createElement('option')
+    option.value = lang.code
+    option.textContent = lang.zh
+    sTarget.appendChild(option)
+  }
+  if (current && !LANGUAGES.some((l) => l.code === current)) {
+    const extra = document.createElement('option')
+    extra.value = current
+    extra.textContent = current
+    sTarget.appendChild(extra)
+  }
+  sTarget.value = current || 'zh-CN'
+}
+
 async function loadGeneral(): Promise<void> {
   const response = await send<{ value: Record<string, unknown> }>({
     type: 'config:get',
@@ -1118,7 +1140,7 @@ async function loadGeneral(): Promise<void> {
     return
   }
   const settings = response.data.value
-  sTarget.value = String(settings.targetLanguage ?? 'zh-CN')
+  fillTargetLanguages(String(settings.targetLanguage ?? 'zh-CN'))
   sSource.value = String(settings.sourceLanguage ?? 'auto')
   sMode.value = String(settings.translationMode ?? 'dual')
   sPosition.value = String(settings.translationPosition ?? 'after')

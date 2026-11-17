@@ -78,6 +78,16 @@ describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
     )
   })
 
+  it('目标语言是下拉且显示友好名（原版 defaultCase · v0.0.18）', () => {
+    // 原版 y = v.find(T=>T.value===targetLanguage)?.label，显示「简体中文」而非代码。
+    assert.ok(
+      /<select id="s-target"/.test(HTML),
+      '目标语言应是下拉（select），不是显示 zh-CN 的输入框',
+    )
+    const opts = readFileSync(new URL('../../src/ui/options/index.ts', import.meta.url), 'utf8')
+    assert.ok(opts.includes('LANGUAGES'), '目标语言下拉应基于共享语言列表（含友好名）')
+  })
+
   it('分区标题用醒目蓝色 var(--section-title)（用户明确要求 · v0.0.17）', () => {
     const css = readFileSync(new URL('../../src/styles/common.css', import.meta.url), 'utf8')
     assert.ok(css.includes('--section-title:'), '应有分区标题色变量')

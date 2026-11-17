@@ -127,7 +127,10 @@
           <div class="card-body">
             <div class="row">
               <label for="s-target" data-i18n="ui_e686eb75">目标语言</label>
-              <div class="field"><input type="text" id="s-target" value="zh-CN" /></div>
+              <!-- 原版 defaultCase(entry.js:36985)：语言下拉，显示友好名（如「简体中文」），
+                   值是语言代码（zh-CN）。原用文本输入直接显示 zh-CN 代码，非原版形态。 -->
+              <div class="field"><select id="s-target"></select></div>
+              <div class="hint" data-i18n="ui_d5e6f7a8">指定您希望将内容翻译成的语言</div>
             </div>
             <div class="row">
               <label for="s-source" data-i18n="ui_15e3a2ea">源语言</label>
