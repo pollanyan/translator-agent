@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title data-i18n="ui_ee2b31a3">网页翻译 — 设置</title>
     <link rel="stylesheet" href="styles/common.css" />
+    <!-- 主题预览需要 inject.css 里的 immersive-translate-*-theme-*-inner 样式类 -->
+    <link rel="stylesheet" href="styles/inject.css" />
   </head>
   <body>
     <!-- 顶部搜索条（2026-11-14 用户反馈：搜索框必须放顶部）。
@@ -205,7 +207,9 @@
               <div class="field"><select id="p-theme"></select></div>
               <div class="hint" data-i18n="ui_eb1bafa0">类名取自 src/styles/inject.css</div>
             </div>
-            <div class="theme-preview" aria-live="polite">
+            <!-- 原版主题 CSS 类带 [imt-state='dual'] 祖先前缀；预览容器必须带该属性，
+                 否则 updateThemePreview() 加的 theme-*-inner 类名不会命中样式（用户反馈「预览不变化」）。 -->
+            <div class="theme-preview" imt-state="dual" aria-live="polite">
               <span class="theme-preview-label" data-i18n="ui_de61aa8e">预览</span>
               <span class="theme-preview-text" id="p-theme-preview"
                 >The quick brown fox jumps over the lazy dog.</span
@@ -284,10 +288,26 @@
             </button>
             <div class="empty" id="svc-empty" data-i18n="ui_ef5076b6">尚未配置翻译服务</div>
 
-            <!-- 编辑态（DeepSeek 第二步）：默认隐藏，点「添加模型提供商」或某行的
-                 「编辑」才展开。 -->
-            <div class="svc-editor" id="svc-editor" hidden>
-              <h3 data-i18n="ui_804f3593">编辑模型</h3>
+            <!-- 编辑态（DeepSeek 第二步）：弹出式 dialog（用户反馈「当前混在同一个
+                 界面中，分不清上下边界」）。点「添加模型提供商」或某行「编辑」时 showModal。
+                 原生 dialog 提供焦点管理/Esc 关闭/top-layer；closedby=any 支持点外部关闭。 -->
+            <dialog
+              class="svc-editor"
+              id="svc-editor"
+              closedby="any"
+              aria-labelledby="svc-editor-title"
+            >
+              <div class="svc-editor-head">
+                <h3 id="svc-editor-title" data-i18n="ui_804f3593">编辑模型</h3>
+                <button
+                  type="button"
+                  class="svc-editor-close"
+                  id="svc-editor-close"
+                  aria-label="关闭"
+                >
+                  ×
+                </button>
+              </div>
               <div
                 class="tabs"
                 role="tablist"
@@ -640,7 +660,7 @@
                 </table>
                 <div class="empty" id="c-empty" data-i18n="ui_1f42458b">尚未创建自定义提供商</div>
               </div>
-            </div>
+            </dialog>
           </div>
         </section>
         <hr class="section-divider" />

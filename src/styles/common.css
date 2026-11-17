@@ -648,13 +648,70 @@ button.link:hover:not(:disabled) {
 }
 
 /* 编辑态容器（点「添加模型提供商」或某行「编辑」后展开） */
-.svc-editor {
-  margin-top: 22px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border);
+/* 模型配置弹窗（2026-11-18 由内嵌面板改为原生 dialog）。
+   modern-web-guidance dialog：不设 display（否则覆盖 closed 状态），只在 [open] 时布局；
+   overscroll-behavior: contain 防止滚动传导到背后的设置页。 */
+dialog.svc-editor {
+  width: min(680px, calc(100vw - 32px));
+  max-height: min(84vh, 760px);
+  padding: 0 22px 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 45%);
+  overflow-y: auto;
 }
 
-.svc-editor[hidden] {
+dialog.svc-editor:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.svc-editor::backdrop {
+  background: rgb(0 0 0 / 55%);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.svc-editor-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 0 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.svc-editor-head h3 {
+  margin: 0;
+}
+
+.svc-editor-close {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.svc-editor-close:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* AI 专家通用文案键（关闭按钮 aria-label） */
+/* 关闭按钮的中文文案直接内置（避免新建未引用键）。 */
+dialog.svc-editor[hidden] {
   display: none;
 }
 

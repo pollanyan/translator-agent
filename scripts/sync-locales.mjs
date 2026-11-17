@@ -136,6 +136,11 @@ for (const file of uiFiles) {
   for (const match of text.matchAll(/data-i18n(?:-[a-z-]+)?="(ui_[0-9a-f]{8})"/g)) {
     referenced.add(match[1])
   }
+  // 映射表里的动态 t(key) 调用（如主题名 THEME_LABEL_KEYS）：
+  // 键以字符串字面量出现在 TS 里，由 t(key) 间接使用，静态 t('ui_...') 正则扫不到。
+  for (const match of text.matchAll(/["'](ui_[0-9a-f]{8})["']/g)) {
+    referenced.add(match[1])
+  }
 }
 const deadRefs = [...referenced].filter((key) => !(key in source))
 if (deadRefs.length) fail(`代码/HTML 引用了不存在的文案键：${deadRefs.join(', ')}`)

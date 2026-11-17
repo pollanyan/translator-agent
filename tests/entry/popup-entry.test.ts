@@ -208,10 +208,14 @@ describe('五个翻译动作与后台消息等价', () => {
     delete overrides['status:query']
   })
 
-  it('打开设置按钮调用 chrome.runtime.openOptionsPage', async () => {
+  it('打开设置按钮带 #general 打开（v0.0.25：修复自动定位到翻译服务）', async () => {
+    state.createdTabs.length = 0
     state.openOptionsPageCalls = 0
     await clickAndFlush('open-options')
-    assert.equal(state.openOptionsPageCalls, 1)
+    // 改为 tabs.create(options.html#general)，保证落到基本设置而非上次的 #services
+    const opened = state.createdTabs.find((t) => (t.url ?? '').includes('options.html'))
+    assert.ok(opened, '应通过 tabs.create 打开 options')
+    assert.ok(opened.url?.includes('#general'), `应带 #general：${opened.url}`)
   })
 })
 

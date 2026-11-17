@@ -467,8 +467,25 @@ interface ServiceRow {
   configured: boolean
 }
 
-/** 收集**用户配置过的**服务（未配置的不列）。 */
+/**
+ * 收集服务列表行。
+ *
+ * 2026-11-18 修复（用户反馈「配置了服务但配置页没列出来」）：此前只看
+ * BUILTIN_PROVIDER_CATALOG + customProviders，漏掉免费引擎（google/bing），
+ * 且 loadGeneral() 先于 loadCustomProviders() 跑 ⇒ 列表常空。
+ * 改为优先用 services:list 缓存（与 #general 下拉**同一份**已配置服务，
+ * 含免费引擎），保证「下拉能选到的，配置页也列得出」。缓存为空时回退旧逻辑。
+ */
 function collectServiceRows(): ServiceRow[] {
+  if (configuredServices.length > 0) {
+    const isCustom = (id: string) => customProviders.some((p) => p.providerId === id)
+    return configuredServices.map((s) => ({
+      id: s.id,
+      name: s.name || s.id,
+      kind: (isCustom(s.id) || s.group === 'custom' ? 'custom' : 'builtin') as 'builtin' | 'custom',
+      configured: true,
+    }))
+  }
   const rows: ServiceRow[] = []
   for (const entry of BUILTIN_PROVIDER_CATALOG) {
     const configured = credentialIds.includes(entry.id) || Boolean(builtinOverrides[entry.id])
@@ -588,7 +605,15 @@ function renderServiceList(currentService: string): void {
 }
 
 const svcStatus = el<HTMLSpanElement>('svc-status')
-const svcEditor = el<HTMLDivElement>('svc-editor')
+/** 模型配置弹窗（原生 dialog，2026-11-18 由内嵌面板改为弹窗）。 */
+const svcEditor = el<HTMLDialogElement>('svc-editor')
+/** 打开模型配置弹窗（幂等）。
+ *  原生 dialog 提供焦点管理/Esc 关闭/top-layer；showModal 而非 show。 */
+function openServiceDialog(): void {
+  // jsdom 等环境的 dialog 桩没有 showModal/open ⇒ 安全退化（仅真浏览器生效弹窗）。
+  if (typeof svcEditor.showModal !== 'function') return
+  if (!svcEditor.open) svcEditor.showModal()
+}
 const svcAddButton = el<HTMLButtonElement>('svc-add')
 
 /**
@@ -598,7 +623,7 @@ const svcAddButton = el<HTMLButtonElement>('svc-add')
  * 自定义提供商 ⇒ 切到「自定义模型 API」Tab 并载入该提供商。
  */
 function openServiceEditor(row: ServiceRow): void {
-  svcEditor.hidden = false
+  openServiceDialog()
   if (row.kind === 'custom') {
     const provider = customProviders.find((p) => p.providerId === row.id)
     activateTab('pane-custom')
@@ -615,7 +640,7 @@ function openServiceEditor(row: ServiceRow): void {
     // 内置目录提供商的 AI 通用设置（服务级）
     void loadAiSettingsFor(aFields, row.id)
   }
-  svcEditor.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  // dialog 在 top-layer，无需滚动定位（原内嵌面板才需要 scrollIntoView）。
 }
 
 /** 把某个服务设为默认（写入 `settings.translationService`）。 */
@@ -726,7 +751,7 @@ async function deleteCustom(providerId: string): Promise<void> {
   credentialIds = credentialIds.filter((id) => id !== providerId)
   if (editingId === providerId) resetCustomForm()
   renderCustomList()
-  renderServiceList(currentTranslationService)
+  await refreshServiceList() // 删除后刷新服务列表，移除已删服务
   cStatus.textContent = t('ui_7aa1097c', providerId)
 }
 
@@ -757,7 +782,8 @@ async function submitCustom(): Promise<boolean> {
   // 规格允许目录为空（SPEC §4.2），这里直接用实际收集到的 models。
   const provider: CustomProvider = {
     providerId,
-    displayName: cName.value.trim() || undefined,
+    // 用户反馈：新增模型时显示名称不要留空 —— 默认与模型 ID 一致。
+    displayName: cName.value.trim() || providerId,
     apiUrl,
     apiProtocol: cProtocol.value as ApiProtocol,
     models,
@@ -789,7 +815,7 @@ async function submitCustom(): Promise<boolean> {
   cKey.placeholder = ''
   resetCustomForm()
   renderCustomList()
-  renderServiceList(currentTranslationService)
+  await refreshServiceList() // 新建/编辑后刷新服务列表（含新服务的显示名）
   cStatus.textContent = isEdit ? t('ui_b05cbba3', providerId) : t('ui_08f4f39e', providerId)
   return true
 }
@@ -1038,10 +1064,30 @@ function appendMoreOption(): void {
   sService.appendChild(more)
 }
 
+/** services:list 的缓存（与下拉、配置页服务列表共用同一份「已配置服务」）。 */
+let configuredServices: { id: string; name: string; group?: 'free' | 'pro' | 'custom' }[] = []
+
+/**
+ * 刷新服务列表缓存并重渲染（创建/删除服务后调用）。
+ * 此前只在 init 拉一次 ⇒ 新建的服务配置了却不在列表显示（用户反馈 #1）。
+ */
+async function refreshServiceList(): Promise<void> {
+  const response = await send<{
+    services: { id: string; name: string; group?: 'free' | 'pro' | 'custom' }[]
+  }>({ type: 'services:list', payload: { includeHidden: true } })
+  if (response.ok && Array.isArray(response.data.services)) {
+    configuredServices = response.data.services
+  }
+  renderServiceList(currentTranslationService)
+}
+
 async function fillServiceSelect(current: string): Promise<void> {
   const response = await send<{
     services: { id: string; name: string; group?: 'free' | 'pro' | 'custom' }[]
   }>({ type: 'services:list', payload: { includeHidden: true } })
+  if (response.ok && Array.isArray(response.data.services)) {
+    configuredServices = response.data.services
+  }
   if (!response.ok || !response.data.services?.length) {
     // 无服务时至少保留当前值，避免下拉空白导致保存时丢失配置
     sService.textContent = ''
@@ -1149,9 +1195,10 @@ async function loadGeneral(): Promise<void> {
   fillAdvanced(settings)
   // 翻译服务列表（原版「服务列表」页口径）：当前默认服务来自配置。
   currentTranslationService = String(settings.translationService ?? 'bing')
-  renderServiceList(currentTranslationService)
-  // #general 的翻译服务下拉（§1.4）引用同一份已配置服务，与列表的「设为默认」等价。
+  // 先拉 services:list 缓存（同时填下拉与列表），再渲染列表 —— 此前顺序颠倒，
+  // renderServiceList 在缓存填充前跑 ⇒ 配置过的服务列表为空（用户反馈 #1）。
   await fillServiceSelect(currentTranslationService)
+  renderServiceList(currentTranslationService)
   // 内置提供商覆盖配置同在该对象里（userSettings 为 looseObject，保留未知键）
   const overrides = settings.builtinProviderOverrides
   builtinOverrides =
@@ -1462,10 +1509,41 @@ interface GlossaryEntry {
   v: string
 }
 
-/** 主题 id（camelCase）→ 友好显示名（2026-11-17：不再向用户暴露 dashedBorder 等内部类名）。 */
+/**
+ * 主题 id → 显示名（原版 translationTheme.* 文案，中文环境显示中文名）。
+ * 此前用 camelCase→英文（"Dashed Border"）是自造的、非原版 —— 用户反馈
+ 「译文主题列表为啥搞成英文了」，改用原版随包 locales.json 的对应文案键。
+ */
+const THEME_LABEL_KEYS: Record<string, string> = {
+  none: 'ui_51a6d415',
+  grey: 'ui_7e321f5c',
+  dashed: 'ui_c246b95a',
+  dotted: 'ui_9b6a7dd1',
+  dashedBorder: 'ui_2b6ce945',
+  solidBorder: 'ui_6fca265a',
+  underline: 'ui_7ca9154c',
+  mask: 'ui_0fcafbcf',
+  opacity: 'ui_a4466018',
+  paper: 'ui_02052f8a',
+  dividingLine: 'ui_9660e40e',
+  highlight: 'ui_7bfd9f4f',
+  marker: 'ui_1c1e51c4',
+  marker2: 'ui_e9a68835',
+  blockquote: 'ui_db72d9ab',
+  weakening: 'ui_365abc05',
+  italic: 'ui_edf62772',
+  bold: 'ui_d2a0f121',
+  thinDashed: 'ui_487f0e15',
+  nativeDashed: 'ui_81846752',
+  nativeDotted: 'ui_71f2315f',
+  nativeUnderline: 'ui_423d3f2e',
+  wavy: 'ui_afa64490',
+  background: 'ui_941ba416',
+}
+
 function themeLabel(theme: string): string {
-  if (theme === 'none') return t('ui_c9b78b5c')
-  return theme.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^[a-z]/, (c) => c.toUpperCase())
+  const key = THEME_LABEL_KEYS[theme]
+  return key ? t(key) : theme
 }
 
 function renderThemeOptions(): void {
@@ -1673,7 +1751,7 @@ function activateTab(panelId: string, focusTab = false): void {
   }
   // 切到模型编辑 Tab ⇒ 加载该模型的 AI 通用设置（服务级，2026-11-14）。
   // ⚠️ 只在**编辑态可见**时加载（否则会在页面初始化时无谓回填）。
-  if (!svcEditor.hidden) {
+  if (svcEditor.open === true) {
     if (panelId === 'pane-catalog') {
       void loadAiSettingsFor(aFields, el<HTMLSelectElement>('b-provider').value)
     } else if (panelId === 'pane-custom') {
@@ -1720,6 +1798,8 @@ async function loadCustomProviders(): Promise<void> {
 }
 
 function bindEvents(): void {
+  // 新增模型显示名称不留空：在 submitCustom 里用 `cName.value.trim() || providerId` 兜底
+  // （不在 c-id 的 input 里自动填 —— 那会干扰用户随后手填名称，导致 "acmeAcme 网关" 拼接）。
   // #general 翻译服务下拉：更多翻译服务 → 平级跳 #services
   sService.addEventListener('change', onServiceSelectChange)
   // 清除缓存（原版 general 顶部操作）：清同会话内存译文缓存。
@@ -1782,7 +1862,12 @@ function bindEvents(): void {
         apiKey: cKey.value.trim() || undefined,
       }),
   )
-  cSubmit.addEventListener('click', () => void submitCustom())
+  cSubmit.addEventListener('click', () => {
+    void submitCustom().then((ok) => {
+      // 保存成功后关闭弹窗；jsdom 等无 dialog 的环境安全退化（测试桩无 close）。
+      if (ok && typeof svcEditor.close === 'function') svcEditor.close()
+    })
+  })
   el<HTMLButtonElement>('c-cancel').addEventListener('click', () => resetCustomForm())
 
   el<HTMLButtonElement>('a-save').addEventListener('click', () => void saveAiSettings())
@@ -1805,13 +1890,29 @@ function bindEvents(): void {
 
   // 「+ 添加模型提供商」：展开编辑表单（新建走「自定义模型 API」这条路径）
   svcAddButton.addEventListener('click', () => {
-    svcEditor.hidden = false
+    openServiceDialog()
     activateTab('pane-custom')
     resetCustomForm()
     // 新建 ⇒ 以**全局**设置为起点（此时还没有服务 id）
     void loadAiSettingsFor(cAiFields, '')
-    svcEditor.scrollIntoView({ behavior: 'smooth', block: 'start' })
   })
+  // 关闭按钮 + 点 backdrop 关闭（closedby=any 在支持的浏览器自动处理；
+  // 这里给关闭按钮兜底，并在不支持 closedby 时补 light-dismiss）。
+  el<HTMLButtonElement>('svc-editor-close').addEventListener('click', () => {
+    if (typeof svcEditor.close === 'function') svcEditor.close()
+  })
+  if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
+    svcEditor.addEventListener('click', (event) => {
+      if (event.target !== svcEditor) return
+      const rect = svcEditor.getBoundingClientRect()
+      const inside =
+        rect.top <= event.clientY &&
+        event.clientY <= rect.bottom &&
+        rect.left <= event.clientX &&
+        event.clientX <= rect.right
+      if (!inside) svcEditor.close()
+    })
+  }
 
   el<HTMLButtonElement>('p-terms-add').addEventListener('click', () => addTermRow())
   el<HTMLButtonElement>('p-save').addEventListener('click', () => void savePreferences())

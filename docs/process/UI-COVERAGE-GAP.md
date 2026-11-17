@@ -27,6 +27,17 @@
 | 0.0.23 | general 补「清除缓存」操作 | 原版 general entry.js:36403 cleanCache；规格未排除 | ✅ |
 | 0.0.24 | 显示模式补原版说明文案 | 原版 translationModePreferDesc | ✅ |
 
+## 用户 4 大阻塞点（2026-11-18 · v0.0.25 修复）
+
+> 用户反馈「配置项没对齐、动态表现差距大」。按 diagnosing-bugs 建红→绿复现脚本
+> `tools/repro-options-4bugs.mjs`（6/6），modern-web-guidance native dialog。逐件：
+> 1. 服务配置了但配置页没列 + 显示名称空 → 统一 services:list 数据源 + 创建/删除后刷新；
+>    cName 空兜底为 ID（去掉 input 自动填避免拼接 bug）。✅
+> 2. 新增模型改原生 `<dialog>` 弹窗（showModal + closedby=any + ::backdrop + Esc/关闭按钮）。✅
+> 3. popup 设置入口带 #general 打开，落基本设置。✅
+> 4. 主题中文名（原版 translationTheme.* 24 项）+ 预览生效（imt-state=dual + 引入 inject.css）
+>    + 翻译时生效（真浏览器验证译文 inner 带 theme 类）。✅
+
 ## 待处理（按优先级，逐件）
 
 | # | 界面 | 差距 | 性质 | 备注 |

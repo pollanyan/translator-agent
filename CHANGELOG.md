@@ -4,6 +4,22 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-18 版本 0.0.25（Options/Popup 4 大手工测试阻塞点 · 只递增最后一位）**：
+> 用户指出 4 个严重影响手工测试的问题，按 diagnosing-bugs（建红→绿复现脚本
+> tools/repro-options-4bugs.mjs）+ modern-web-guidance（原生 dialog）系统性修复：
+> ① **服务列表空**：renderServiceList 在 loadCustomProviders 前跑、且漏免费引擎 ⇒
+>    统一用 services:list 缓存，创建/删除后刷新（下拉能选到的，配置页也列出）。
+> ② **显示名称空**：新增模型 cName 空时兜底为 providerId；去掉 c-id input 自动填
+>    （避免与手填拼接成 acmeAcme 网关）。
+> ③ **默认定位翻译服务**：popup 设置入口改 tabs.create(options.html#general)，落基本设置。
+> ④ **主题英文/预览不生效/翻译不生效**：用原版 translationTheme.* 中文文案（24 主题）；
+>    预览容器加 imt-state=dual + options 引入 inject.css（主题类所在）；真浏览器验证
+>    译文 inner 带 theme 类、imt-state=dual。
+> ⑤ **新增模型弹窗化**：svc-editor 由内嵌 div 改为原生 <dialog> showModal，
+>    closedby=any + ::backdrop + overscroll + 关闭按钮/Esc/无 closedby 兜底。
+> 回归：复现脚本 6/6、单测 1524/1524、e2e 30/30、ui 19+12、lint/format/build 全绿；
+> 真浏览器逐项验证弹窗开关/主题中文/预览生效/服务列表/显示名。
+>
 > **2026-11-17 版本 0.0.24（显示模式补原版说明 · 只递增最后一位）**：
 > 覆盖测试逐件对齐：general「显示模式」（对应原版「译文偏好」）补原版说明文案
 > translationModePreferDesc「选择翻译后的显示方式：双语对照或仅显示译文」。

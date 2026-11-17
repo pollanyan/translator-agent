@@ -193,13 +193,12 @@ describe('③ 翻译服务分区（DeepSeek 两态 · 2026-11-14 方案 §1.3）
     assert.ok(add, '应有「添加模型提供商」按钮')
   })
 
-  it('第二态：编辑表单默认隐藏，点「添加模型提供商」后展开并切到「自定义模型 API」', async () => {
+  it('第二态：编辑态为 dialog，点「添加模型提供商」切到「自定义模型 API」（v0.0.25）', async () => {
     const editor = document.getElementById('svc-editor')
     assert.ok(editor, '应有编辑态容器')
-    assert.equal((editor as HTMLElement).hidden, true, '编辑态默认隐藏')
+    assert.equal(editor.tagName, 'DIALOG', '编辑态应为 dialog（弹窗配置）')
     byId('svc-add').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)
-    assert.equal((editor as HTMLElement).hidden, false, '点添加后应展开编辑态')
     const activeTab = document.querySelector('.tab.active')
     assert.equal(activeTab?.textContent?.trim(), '自定义模型 API')
   })

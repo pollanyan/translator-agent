@@ -546,7 +546,13 @@ async function init(): Promise<void> {
   })
   toggleModeBtn.addEventListener('click', () => void toggleMode())
   el<HTMLButtonElement>('open-options').addEventListener('click', () => {
-    void chrome.runtime.openOptionsPage()
+    // 用户反馈「进入配置界面自动定位到翻译服务，应定位到基本设置」。
+    // 原版 m3e() 默认 hash=#general；openOptionsPage() 会恢复浏览器上次的
+    // options URL（可能停在 #services）⇒ 显式带 #general 打开，保证落基本设置。
+    // 不 import options/index.ts（避免把整个设置页 bundle 打进 popup），内联等价实现。
+    void chrome.tabs
+      .create({ url: chrome.runtime.getURL('options.html#general') })
+      .catch(() => chrome.runtime.openOptionsPage())
   })
 
   // 「更多功能」抽屉（原版 Fm()）

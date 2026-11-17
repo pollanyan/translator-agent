@@ -82,12 +82,15 @@ describe('翻译服务列表（DeepSeek 两态 · 2026-11-14 方案 §1.3）', (
     assert.ok(document.getElementById('svc-add'), '应有添加按钮')
   })
 
-  it('第二态：点「添加模型提供商」展开编辑表单', async () => {
-    const editor = document.getElementById('svc-editor') as HTMLElement
-    assert.equal(editor.hidden, true)
+  it('第二态：点「添加模型提供商」进入模型配置弹窗（v0.0.25 dialog 化）', async () => {
+    const editor = document.getElementById('svc-editor')
+    assert.ok(editor, '应有编辑态容器')
+    assert.equal(editor.tagName, 'DIALOG', '编辑态应为原生 dialog 弹窗')
     byId('svc-add').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)
-    assert.equal(editor.hidden, false, '应展开编辑态')
+    // jsdom 无 showModal，真浏览器会 dialog.open=true；此处验证按钮接线切到自定义 Tab
+    const activeTab = document.querySelector('.tab.active')
+    assert.equal(activeTab?.textContent?.trim(), '自定义模型 API')
   })
 })
 
