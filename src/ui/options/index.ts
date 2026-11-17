@@ -1011,7 +1011,6 @@ async function restoreCustomAiDefaults(): Promise<void> {
 // —— 通用设置 ——
 
 const sTarget = el<HTMLSelectElement>('s-target')
-const sSource = el<HTMLInputElement>('s-source')
 const sService = el<HTMLSelectElement>('s-service')
 const sMode = el<HTMLSelectElement>('s-mode')
 const sPosition = el<HTMLSelectElement>('s-position')
@@ -1141,7 +1140,6 @@ async function loadGeneral(): Promise<void> {
   }
   const settings = response.data.value
   fillTargetLanguages(String(settings.targetLanguage ?? 'zh-CN'))
-  sSource.value = String(settings.sourceLanguage ?? 'auto')
   sMode.value = String(settings.translationMode ?? 'dual')
   sPosition.value = String(settings.translationPosition ?? 'after')
   sArea.value = String(settings.translationArea ?? 'body')
@@ -1166,7 +1164,8 @@ async function saveGeneral(): Promise<void> {
     payload: {
       patch: {
         targetLanguage: sTarget.value.trim() || 'zh-CN',
-        sourceLanguage: sSource.value.trim() || 'auto',
+        // 源语言在原版 general 无此字段、规格 §1.4 未列 ⇒ 已删；
+        // sourceLanguage 配置入口在 popup 的「自动检测」下拉，此处不再写、不覆盖。
         // §1.4 翻译服务下拉：引用 §1.3 配置的服务，写入默认服务（与「设为默认」等价）。
         translationService: sService.value || 'bing',
         translationMode: sMode.value,

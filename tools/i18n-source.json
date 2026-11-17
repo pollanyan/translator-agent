@@ -55,10 +55,6 @@
     "zh": "已启用本地翻译缓存（会话内复用译文）；设置仅保存在本机",
     "en": "Local translation cache is active (translations reused within the session); settings are stored on this device only"
   },
-  "ui_15e3a2ea": {
-    "zh": "源语言",
-    "en": "Source Language"
-  },
   "ui_15ff689f": {
     "zh": "翻译缓存",
     "en": "Translation cache"
@@ -474,10 +470,6 @@
   "ui_78ea07f0": {
     "zh": "AI 专家",
     "en": "AI Expert"
-  },
-  "ui_7980271c": {
-    "zh": "auto = 自动检测",
-    "en": "auto = detect automatically"
   },
   "ui_7aa1097c": {
     "zh": "已删除 $1",

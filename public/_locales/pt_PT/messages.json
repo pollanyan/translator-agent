@@ -100,10 +100,6 @@
     "message": "Local translation cache is active (translations reused within the session); settings are stored on this device only",
     "description": "已启用本地翻译缓存（会话内复用译文）；设置仅保存在本机"
   },
-  "ui_15e3a2ea": {
-    "message": "Source Language",
-    "description": "源语言"
-  },
   "ui_15ff689f": {
     "message": "Translation cache",
     "description": "翻译缓存"
@@ -519,10 +515,6 @@
   "ui_78ea07f0": {
     "message": "AI Expert",
     "description": "AI 专家"
-  },
-  "ui_7980271c": {
-    "message": "auto = detect automatically",
-    "description": "auto = 自动检测"
   },
   "ui_7aa1097c": {
     "message": "Deleted {1}",

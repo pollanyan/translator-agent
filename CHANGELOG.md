@@ -4,6 +4,12 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-17 版本 0.0.22（general 删多余源语言字段 · 只递增最后一位）**：
+> 覆盖测试逐件对齐：删除 general 分区的「源语言」字段 —— 原版 general 无此字段、
+> 规格 §1.4 字段表未列；sourceLanguage 配置入口在 popup「自动检测」下拉，删后不丢功能。
+> 清理 sSource 常量/引用 + 2 个失效文案键；saveGeneral 不再写 sourceLanguage（不覆盖 popup 配置）。
+> 回归：单测 1523/1523、e2e 30/30、ui 19+12、lint/format/build 全绿；真浏览器确认字段已删、其余正常。
+>
 > **2026-11-17 版本 0.0.21（popup 主按钮快捷键标注修复 · 只递增最后一位）**：
 > 覆盖测试发现真 bug：主按钮快捷键标注此前只在 renderPageStatus 里写入，而
 > loadPageStatus() 在 currentTabId=null（popup 独立页/无网页标签）时 early return

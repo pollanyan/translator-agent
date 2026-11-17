@@ -100,10 +100,6 @@
     "message": "已启用本地翻译缓存（会话内复用译文）；设置仅保存在本机",
     "description": "已启用本地翻译缓存（会话内复用译文）；设置仅保存在本机"
   },
-  "ui_15e3a2ea": {
-    "message": "源语言",
-    "description": "源语言"
-  },
   "ui_15ff689f": {
     "message": "翻译缓存",
     "description": "翻译缓存"
@@ -519,10 +515,6 @@
   "ui_78ea07f0": {
     "message": "AI 专家",
     "description": "AI 专家"
-  },
-  "ui_7980271c": {
-    "message": "auto = 自动检测",
-    "description": "auto = 自动检测"
   },
   "ui_7aa1097c": {
     "message": "已删除 {1}",
