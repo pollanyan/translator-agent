@@ -31,6 +31,12 @@ const uiFiles = [
   'src/ui/options/index.ts',
 ]
 
+/**
+ * 测试专用 key：产品 UI 不引用，但 i18n 单测用它们验证占位符替换 / HTML 文案
+ * （`tests/ui/i18n.test.ts`）。不计入「残留」告警，也不要求出现在产品 UI 里。
+ */
+const TEST_FIXTURE_KEYS = new Set(['ui_361bb39a', 'ui_028d3d3d'])
+
 const mode = process.argv.includes('--write') ? 'write' : 'check'
 const source = JSON.parse(readFileSync(sourcePath, 'utf8'))
 
@@ -133,7 +139,9 @@ for (const file of uiFiles) {
 }
 const deadRefs = [...referenced].filter((key) => !(key in source))
 if (deadRefs.length) fail(`代码/HTML 引用了不存在的文案键：${deadRefs.join(', ')}`)
-const unused = Object.keys(source).filter((key) => !referenced.has(key))
+const unused = Object.keys(source).filter(
+  (key) => !referenced.has(key) && !TEST_FIXTURE_KEYS.has(key),
+)
 if (unused.length)
   fail(`文案源有 ${unused.length} 个键未被引用（疑似残留）：${unused.slice(0, 8).join(', ')}`)
 

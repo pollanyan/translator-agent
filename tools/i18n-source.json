@@ -7,10 +7,6 @@
     "zh": "已保存密钥，留空则保持不变",
     "en": "API key saved; leave blank to keep it unchanged"
   },
-  "ui_028d3d3d": {
-    "zh": "<b>已翻译</b>",
-    "en": "<b>Translated</b>"
-  },
   "ui_0345c3ee": {
     "zh": "填写本机已安装的字体名",
     "en": "Enter a font installed on this machine"
@@ -30,10 +26,6 @@
   "ui_070730ec": {
     "zh": "默认地址：$1；端点路径：$2",
     "en": "Default URL: $1; endpoint path: $2"
-  },
-  "ui_0735ecec": {
-    "zh": "<b>翻译中…</b>",
-    "en": "<b>Translating…</b>"
   },
   "ui_0782760e": {
     "zh": "段落切分、换行与右键菜单",
@@ -64,8 +56,8 @@
     "en": "Language Pair"
   },
   "ui_15309ed6": {
-    "zh": "本版未实现本地翻译缓存；配置仅保存在本机",
-    "en": "Local translation cache is not implemented in this build; settings are stored on this device only"
+    "zh": "已启用本地翻译缓存（会话内复用译文）；设置仅保存在本机",
+    "en": "Local translation cache is active (translations reused within the session); settings are stored on this device only"
   },
   "ui_15e3a2ea": {
     "zh": "源语言",
@@ -206,10 +198,6 @@
   "ui_3603b2c6": {
     "zh": "翻译偏好",
     "en": "Translation Preferences"
-  },
-  "ui_361bb39a": {
-    "zh": "已译 <b>$1</b> 段",
-    "en": "<b>$1</b> translated"
   },
   "ui_36d926f3": {
     "zh": "翻译前分析文章主题与写作风格",
@@ -499,10 +487,6 @@
     "zh": "auto = 自动检测",
     "en": "auto = detect automatically"
   },
-  "ui_7a0b199e": {
-    "zh": "正在读取页面状态…",
-    "en": "Reading page status…"
-  },
   "ui_7aa1097c": {
     "zh": "已删除 $1",
     "en": "Deleted $1"
@@ -538,18 +522,6 @@
   "ui_83e68c46": {
     "zh": "Provider ID 必须以小写字母开头。",
     "en": "Provider ID must start with a lowercase letter."
-  },
-  "ui_843ea59f": {
-    "zh": "本站翻译",
-    "en": "This site"
-  },
-  "ui_844adab9": {
-    "zh": "无法获取当前页面网址",
-    "en": "Cannot determine the current page URL"
-  },
-  "ui_8582b791": {
-    "zh": "始终翻译本站",
-    "en": "Always translate this site"
   },
   "ui_86471f54": {
     "zh": "第三方模型提供商",
@@ -682,10 +654,6 @@
   "ui_a5f1fc06": {
     "zh": "包含术语库",
     "en": "Include the glossary"
-  },
-  "ui_a742181e": {
-    "zh": "默认（每次手动）",
-    "en": "Default (manual each time)"
   },
   "ui_a7836c9c": {
     "zh": "AI 服务",
@@ -822,10 +790,6 @@
   "ui_cdfab96f": {
     "zh": "已保存",
     "en": "Saved"
-  },
-  "ui_cff9b104": {
-    "zh": "错误 $1",
-    "en": "Errors: $1"
   },
   "ui_d24e6a6b": {
     "zh": "配置备份与迁移",
@@ -975,10 +939,6 @@
     "zh": "当前没有可查询的页面",
     "en": "No page available to query"
   },
-  "ui_f6ff0af1": {
-    "zh": "从不翻译本站",
-    "en": "Never translate this site"
-  },
   "ui_f7534646": {
     "zh": "已获取 $1 个模型，新增 $2 个（已保留原有目录）",
     "en": "Fetched $1 models, added $2 (existing catalog preserved)"
@@ -1006,5 +966,13 @@
   "ui_010203a1": {
     "zh": "切换双语 / 仅译文",
     "en": "Switch bilingual / translation only"
+  },
+  "ui_361bb39a": {
+    "zh": "已译 <b>$1</b> 段",
+    "en": "<b>$1</b> translated"
+  },
+  "ui_028d3d3d": {
+    "zh": "<b>已翻译</b>",
+    "en": "<b>Translated</b>"
   }
 }

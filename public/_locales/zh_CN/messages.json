@@ -52,10 +52,6 @@
     "message": "已保存密钥，留空则保持不变",
     "description": "已保存密钥，留空则保持不变"
   },
-  "ui_028d3d3d": {
-    "message": "<b>已翻译</b>",
-    "description": "<b>已翻译</b>"
-  },
   "ui_0345c3ee": {
     "message": "填写本机已安装的字体名",
     "description": "填写本机已安装的字体名"
@@ -75,10 +71,6 @@
   "ui_070730ec": {
     "message": "默认地址：{1}；端点路径：{2}",
     "description": "默认地址：$1；端点路径：$2"
-  },
-  "ui_0735ecec": {
-    "message": "<b>翻译中…</b>",
-    "description": "<b>翻译中…</b>"
   },
   "ui_0782760e": {
     "message": "段落切分、换行与右键菜单",
@@ -109,8 +101,8 @@
     "description": "语言对"
   },
   "ui_15309ed6": {
-    "message": "本版未实现本地翻译缓存；配置仅保存在本机",
-    "description": "本版未实现本地翻译缓存；配置仅保存在本机"
+    "message": "已启用本地翻译缓存（会话内复用译文）；设置仅保存在本机",
+    "description": "已启用本地翻译缓存（会话内复用译文）；设置仅保存在本机"
   },
   "ui_15e3a2ea": {
     "message": "源语言",
@@ -251,10 +243,6 @@
   "ui_3603b2c6": {
     "message": "翻译偏好",
     "description": "翻译偏好"
-  },
-  "ui_361bb39a": {
-    "message": "已译 <b>{1}</b> 段",
-    "description": "已译 <b>$1</b> 段"
   },
   "ui_36d926f3": {
     "message": "翻译前分析文章主题与写作风格",
@@ -544,10 +532,6 @@
     "message": "auto = 自动检测",
     "description": "auto = 自动检测"
   },
-  "ui_7a0b199e": {
-    "message": "正在读取页面状态…",
-    "description": "正在读取页面状态…"
-  },
   "ui_7aa1097c": {
     "message": "已删除 {1}",
     "description": "已删除 $1"
@@ -583,18 +567,6 @@
   "ui_83e68c46": {
     "message": "Provider ID 必须以小写字母开头。",
     "description": "Provider ID 必须以小写字母开头。"
-  },
-  "ui_843ea59f": {
-    "message": "本站翻译",
-    "description": "本站翻译"
-  },
-  "ui_844adab9": {
-    "message": "无法获取当前页面网址",
-    "description": "无法获取当前页面网址"
-  },
-  "ui_8582b791": {
-    "message": "始终翻译本站",
-    "description": "始终翻译本站"
   },
   "ui_86471f54": {
     "message": "第三方模型提供商",
@@ -727,10 +699,6 @@
   "ui_a5f1fc06": {
     "message": "包含术语库",
     "description": "包含术语库"
-  },
-  "ui_a742181e": {
-    "message": "默认（每次手动）",
-    "description": "默认（每次手动）"
   },
   "ui_a7836c9c": {
     "message": "AI 服务",
@@ -867,10 +835,6 @@
   "ui_cdfab96f": {
     "message": "已保存",
     "description": "已保存"
-  },
-  "ui_cff9b104": {
-    "message": "错误 {1}",
-    "description": "错误 $1"
   },
   "ui_d24e6a6b": {
     "message": "配置备份与迁移",
@@ -1020,10 +984,6 @@
     "message": "当前没有可查询的页面",
     "description": "当前没有可查询的页面"
   },
-  "ui_f6ff0af1": {
-    "message": "从不翻译本站",
-    "description": "从不翻译本站"
-  },
   "ui_f7534646": {
     "message": "已获取 {1} 个模型，新增 {2} 个（已保留原有目录）",
     "description": "已获取 $1 个模型，新增 $2 个（已保留原有目录）"
@@ -1051,5 +1011,13 @@
   "ui_010203a1": {
     "message": "切换双语 / 仅译文",
     "description": "切换双语 / 仅译文"
+  },
+  "ui_361bb39a": {
+    "message": "已译 <b>{1}</b> 段",
+    "description": "已译 <b>$1</b> 段"
+  },
+  "ui_028d3d3d": {
+    "message": "<b>已翻译</b>",
+    "description": "<b>已翻译</b>"
   }
 }

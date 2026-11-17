@@ -28,7 +28,7 @@
            · 顶部品牌行（纯展示，不做登录态/简洁模式 —— SPEC §3.2 排除会员）
            · 语言对：去掉「原文语言/目标语言」文字标签，靠下拉值自解释
            · 去掉「更多翻译服务」「译文偏好」「本站翻译」三行冗余
-             （本站翻译移到 More 抽屉，对齐原版 hB() 在 Fm() 里的位置）
+             （本站翻译删除：原版 hB() 仅在 legacy 布局调用，现代布局与 Fm() 均无此控件）
            · 状态条移到底部（主按钮下方），不再占据顶部
            · AI 精翻：保留开关，说明小字移到 ⓘ 点击后才显示 -->
       <div
@@ -77,14 +77,15 @@
       <!-- 翻译服务 + AI 专家（原版 km() R6()：label"：" + 带自定义箭头的下拉） -->
       <div class="service-block">
         <div class="service-line">
-          <label for="service" data-i18n="ui_0e785211">翻译服务</label>
+          <!-- 原版 R6() 的 label 子节点是 [label, "："]（全角冒号），逐字对齐 -->
+          <label for="service"><span data-i18n="ui_0e785211">翻译服务</span>：</label>
           <select id="service">
             <option value="bing">Bing</option>
             <option value="google">Google</option>
           </select>
         </div>
         <div class="service-line">
-          <label for="assistant" data-i18n="ui_78ea07f0">AI 专家</label>
+          <label for="assistant"><span data-i18n="ui_78ea07f0">AI 专家</span>：</label>
           <select id="assistant"></select>
           <!-- 2026-11-17：原版 AI 专家的提示词预设由服务端下发（aiAssistantIds），
                本项目不搬服务端素材（SPEC §A.5）⇒ assistantId 仅配置保真、运行时零消费
@@ -242,16 +243,9 @@
           </span>
           <input type="checkbox" id="edit-translation" role="switch" />
         </label>
-        <!-- 本站翻译（2026-11-17 从主界面移入抽屉，对齐原版 hB() 在 Fm() 里的位置）：
-             默认（每次手动）/ 始终翻译本站 / 从不翻译本站 -->
-        <div class="drawer-item drawer-item-select">
-          <span class="drawer-item-text" data-i18n="ui_843ea59f">本站翻译</span>
-          <select id="site-mode">
-            <option value="default" data-i18n="ui_a742181e">默认（每次手动）</option>
-            <option value="always" data-i18n="ui_8582b791">始终翻译本站</option>
-            <option value="never" data-i18n="ui_f6ff0af1">从不翻译本站</option>
-          </select>
-        </div>
+        <!-- 2026-11-17：删除「本站翻译」——原版 popup.js 的 hB() 从未被调用（死代码），
+             Fm() 抽屉里没有此控件。此前误判 hB() 有效而加入，现按原版删除。
+             站点偏好能力仍可由站点规则（ALWAYS/NEVER）配置，不丢功能。 -->
         <!-- 「立即翻译到页面底部」：原版 More 抽屉里的**动作按钮**
              （popup.js:94051-94054），不是开关。 -->
         <button type="button" class="drawer-action" id="to-page-end" data-i18n="ui_40acfe5f">

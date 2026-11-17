@@ -251,7 +251,7 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     // 2026-11-14 按用户验收截图重做：主按钮 + 独立 [A] 模式按钮 +
     // 功能按钮只剩「鼠标悬停 / 划词翻译」（文档/文本翻译属 SPEC §3.2 排除）。
     // 2026-11-17 Popup 精修：删除「翻译正文/取消翻译/更多翻译服务」，
-    // 「本站翻译」移入抽屉；新增纯展示品牌行（.brand-mark）。
+    // 「本站翻译」控件已删除（对齐原版）；新增纯展示品牌行（.brand-mark）。
     for (const id of [
       '#translate',
       '#toggle-mode',
@@ -260,7 +260,6 @@ describeE2E('配置界面 E2E（options / popup）', () => {
       '#to-page-end',
       '#open-options',
       '#open-more',
-      '#site-mode', // 现在在 More 抽屉里，仍在 DOM 中
       '#ai-context',
       '#ai-context-info',
       '#popup-version',

@@ -114,3 +114,23 @@
 
 验证：check 1502/1502、e2e 30/30、ui 16+12、lint/format/build 全绿；
 真浏览器截图确认：所有下拉有箭头 + label + ⓘ 紧贴文字 + footer 精简状态。
+
+### 第三轮（2026-11-17 · 全面对照 + 抽屉留白）
+
+用户指出抽屉留白 + 多出「本站翻译」。完整源码审计（读 Fm() 93430-94063 /
+hB() / R6() / 规格 §2.3）后确认：
+- **本站翻译**：规格 §2.3 明确「抽屉只保留 4 开关 + 立即翻译到页面底部，其余全部
+  去掉」；`hB()` 仅在 legacy 布局（popup.js:98776）调用，现代布局与 Fm() 均无
+  ⇒ **删除**（更正此前「hB 是死代码」的不准确表述：它在 legacy 有调用点了）。
+  删 `#site-mode` + loadSitePreference/saveSitePreference/currentHostname/currentTabUrl
+  + 相关测试；站点偏好能力仍由站点规则配置，不丢功能。
+- **抽屉留白**：根因是 `.drawer { inset:0 }` 撑满 popup。规格原版机制是**底部抽屉**
+  （bottom:0 + 内容自适应高度）⇒ 改为 `bottom:0` + `max-height:100%`，实测抽屉
+  高度 297px 贴视口底、下方无空白、不透明盖住主界面。
+- **label 全角冒号**：原版 R6() label 子节点 `[label, "："]`，补「翻译服务：」「AI 专家：」。
+- **过时注释/文案**：修 popup.html 顶部「本站翻译移到抽屉」矛盾注释；修 options「关于」
+  页「本版未实现缓存」错误文案（缓存已由 F-055 实现）；清 10 个失效 i18n 键，
+  并给 sync-locales 加 TEST_FIXTURE_KEYS 白名单（i18n 单测的占位符 fixture key）。
+
+验证：check 1499/1499、e2e 29/29、ui 16+12、lint/format/build 全绿；
+真浏览器截图：抽屉从底部弹出、内容自适应、无留白；下拉 label 带冒号。

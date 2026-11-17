@@ -1771,14 +1771,22 @@ body.popup {
   opacity: 0.7;
 }
 
-/* 「更多功能」抽屉（原版 Fm()） */
+/* 「更多功能」抽屉（原版 Fm() · 底部浮层）
+   规格 UI-REPLICA-PLAN §2.3：只保留 4 开关 + 立即翻译到页面底部，共 5 项。
+   原版 Drawer 组件：bottom:0 + max-height:80vh + 内容自适应高度 ⇒ 内容少时
+   抽屉就那么高，下面不留空。本项目用 bottom:0 + height:auto（不撑满）实现同一
+   效果；背景 var(--surface) 不透明，盖住下层主界面，不露出透叠。 */
 .drawer {
   position: absolute;
-  inset: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
   z-index: 30;
   display: flex;
   flex-direction: column;
+  max-height: 100%;
   background: var(--surface);
+  box-shadow: 0 -6px 20px rgb(0 0 0 / 40%);
 }
 
 .drawer[hidden] {

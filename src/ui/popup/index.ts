@@ -32,7 +32,6 @@ const sourceSelect = el<HTMLSelectElement>('source-lang')
 // 通过 toggle:mode 维护，这里用一个变量跟踪当前值，避免依赖已删除的 DOM。
 let currentMode: 'dual' | 'translation' = 'dual'
 const aiContextToggle = el<HTMLInputElement>('ai-context')
-const siteModeSelect = el<HTMLSelectElement>('site-mode')
 const assistantSelect = el<HTMLSelectElement>('assistant')
 const popupVersion = el<HTMLSpanElement>('popup-version')
 const moreDrawer = el<HTMLDivElement>('more-drawer')
@@ -202,7 +201,7 @@ const toggleModeBtn = el<HTMLButtonElement>('toggle-mode')
 /** 当前标签页 id（popup 自己是 active tab，必须显式传给后台）。 */
 let currentTabId: number | null = null
 /** 当前标签页 URL（站点翻译偏好按 hostname 存）。 */
-let currentTabUrl = ''
+
 /** 当前页面翻译状态（主按钮双态用；原版 popup 的 pageStatus）。 */
 let pageStatus: PageStatus = { translated: false, mode: 'dual', translatedCount: 0 }
 
@@ -299,7 +298,6 @@ async function populateServices(): Promise<void> {
 async function resolveTab(): Promise<void> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
   currentTabId = tab?.id ?? null
-  currentTabUrl = tab?.url ?? ''
 }
 
 /** 读取配置并回填 UI。 */
@@ -487,53 +485,8 @@ async function loadAiContext(): Promise<void> {
   aiContextToggle.checked = response.ok && response.data.enableAiContext === true
 }
 
-/**
- * 站点翻译偏好（原版 popup 的「始终翻译本站 / 从不翻译本站」）。
- *
- * 原版是一个下拉（始终 / 从不）+ 一个开关，写 URL 规则；
- * 本项目简化为一个三态下拉（默认 / 始终 / 从不），写独立存储。
- */
-async function loadSitePreference(): Promise<void> {
-  const response = await send<{ current?: 'always' | 'never' | null }>({
-    type: 'site-preference:get',
-    payload: { hostname: currentHostname() },
-  })
-  siteModeSelect.value = response.ok ? (response.data.current ?? 'default') : 'default'
-}
-
-/** 当前标签页的 hostname（取不到时用空串）。 */
-function currentHostname(): string {
-  const url = currentTabUrl
-  if (!url) return ''
-  try {
-    return new URL(url).hostname
-  } catch {
-    return ''
-  }
-}
-
-/** 写入站点翻译偏好。 */
-async function saveSitePreference(): Promise<void> {
-  const hostname = currentHostname()
-  if (!hostname) {
-    setStatus(t('ui_844adab9'), true)
-    return
-  }
-  const mode = siteModeSelect.value as 'always' | 'never' | 'default'
-  const response = await send({
-    type: 'site-preference:set',
-    payload: { hostname, mode },
-  })
-  if (!response.ok) {
-    setStatus(response.error.message, true)
-    return
-  }
-  setStatus(t('ui_cdfab96f'))
-  // `always` ⇒ 立即翻译当前页（原版：勾选后本页即翻译）
-  if (mode === 'always') {
-    await startTranslation({ area: 'body', label: t('ui_5985a1ee') })
-  }
-}
+// 2026-11-17：删除「本站翻译」控件（原版 hB() 是死代码、Fm() 无此控件）。
+// 站点偏好能力仍由站点规则（ALWAYS/NEVER）配置，不因删除 UI 而丢失。
 
 async function init(): Promise<void> {
   populateLanguages()
@@ -546,7 +499,6 @@ async function init(): Promise<void> {
   await populateServices()
   await loadFromConfig()
   await loadAiContext()
-  await loadSitePreference()
   await loadPageStatus()
 
   // 「启用 AI 精翻」说明：点 ⓘ 展开/收起（2026-11-17 用户建议，小字不再常驻）。
@@ -685,8 +637,6 @@ async function init(): Promise<void> {
   // AI 专家（原版 popup 的 `field.assistant` 下拉）：
   // 原版 21 个预设的**提示词正文**由服务端下发，本地只有 id ⇒ 只存/透传 id。
   assistantSelect.addEventListener('change', () => void saveSettings())
-  // 站点翻译偏好（原版「始终翻译本站 / 从不翻译本站」）
-  siteModeSelect.addEventListener('change', () => void saveSitePreference())
 
   // popup 打开期间持续刷新状态（关闭即随页面销毁）
   window.setInterval(() => void loadPageStatus(), 2000)

@@ -5,7 +5,7 @@
  *  ① 主按钮双态：已翻译时翻转「显示原文」→ `translate:cancel`；
  *  ② 主按钮 / [A] 模式键的快捷键标注从 manifest 动态读；
  *  ③ AI 精翻开关 → `service-ai-settings:set`；失败时回滚开关状态并显示错误；
- *  ④ 站点偏好 / 服务分组 / footer 设置入口。
+ *  ④ 服务分组 / footer 设置入口。
  *  （2026-11-17：原独立「显示原文/取消翻译」按钮与「更多翻译服务」深链按钮
  *   已按原版删除，相关断言改为验证新结构。）
  *
@@ -24,7 +24,6 @@ const byId = (id: string) => document.getElementById(id) as HTMLElement
 const sentTypes: string[] = []
 const sentPatches: Record<string, unknown>[] = []
 let aiSetFails = false
-let sitePreference: 'always' | 'never' | null = null
 let statusPayload: Record<string, unknown> = {
   translated: false,
   mode: 'dual',
@@ -65,13 +64,6 @@ before(async () => {
               ?.enableAiContext,
           })
           return { ok: true, data: {} }
-        case 'site-preference:get':
-          return { ok: true, data: { current: sitePreference, preferences: {} } }
-        case 'site-preference:set':
-          sitePreference =
-            msg.payload?.mode === 'default' ? null : (msg.payload?.mode as 'always' | 'never')
-          sentPatches.push({ hostname: msg.payload?.hostname, mode: msg.payload?.mode })
-          return { ok: true, data: { preferences: {} } }
         case 'ai-settings:set':
           if (aiSetFails) return { ok: false, error: { code: 'x', message: '保存失败' } }
           sentPatches.push((msg.payload?.patch ?? {}) as Record<string, unknown>)
@@ -184,38 +176,6 @@ describe('popup：AI 精翻开关', () => {
     assert.equal(toggle.checked, false, '失败应回滚开关状态')
     assert.match(byId('status').textContent ?? '', /保存失败/)
     aiSetFails = false
-  })
-})
-
-describe('popup：站点翻译偏好（原版「始终翻译本站 / 从不翻译本站」）', () => {
-  it('下拉有三种模式：默认 / 始终 / 从不', () => {
-    const select = byId('site-mode') as HTMLSelectElement
-    assert.deepEqual(
-      Array.from(select.options).map((o) => o.value),
-      ['default', 'always', 'never'],
-    )
-  })
-
-  it('选择「始终翻译本站」→ 写入 hostname 偏好并立即翻译本页', async () => {
-    sentPatches.length = 0
-    sentTypes.length = 0
-    const select = byId('site-mode') as HTMLSelectElement
-    select.value = 'always'
-    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
-    await flush(10)
-    const patch = sentPatches.find((p) => p.mode === 'always')
-    assert.ok(patch, `应写入站点偏好：${JSON.stringify(sentPatches)}`)
-    assert.ok(String(patch!.hostname).length > 0, '应带上 hostname')
-    assert.ok(sentTypes.includes('translate:page'), '「始终翻译」应立即翻译本页')
-  })
-
-  it('选择「从不翻译本站」→ 写入 never 偏好', async () => {
-    sentPatches.length = 0
-    const select = byId('site-mode') as HTMLSelectElement
-    select.value = 'never'
-    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
-    await flush(10)
-    assert.ok(sentPatches.some((p) => p.mode === 'never'))
   })
 })
 

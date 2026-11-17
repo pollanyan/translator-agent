@@ -301,34 +301,4 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     assert.ok(await page.$('#open-options'), 'footer 设置入口应保留')
     await page.close()
   })
-
-  it('⑦ 「始终翻译本站」：设置后重新打开该页自动翻译（原版 popup 语义）', async () => {
-    const page = await openExtensionPage('popup.html', '#site-mode')
-    await page.select('#site-mode', 'always')
-
-    // 后台存储里应已按 hostname 记录偏好
-    const sw = browser!
-      .targets()
-      .find((t) => t.type() === 'service_worker' && t.url().includes('background.js'))!
-    const worker = await sw.worker()
-    // ⚠️ 用轮询而不是固定等待：popup → background 的写入是异步的，
-    // 固定 900ms 在机器负载高时会偶发失败（2026-11-15 实测一次）。
-    let stored = '{}'
-    for (let attempt = 0; attempt < 30; attempt += 1) {
-      stored = String(
-        await worker!.evaluate(() =>
-          chrome.storage.local
-            .get('immersiveTranslateSitePreferences')
-            .then((o: any) => JSON.stringify(o.immersiveTranslateSitePreferences ?? {})),
-        ),
-      )
-      const values = Object.values(JSON.parse(stored) as Record<string, string>)
-      if (values.includes('always')) break
-      await new Promise((r) => setTimeout(r, 200))
-    }
-    const prefs = JSON.parse(stored) as Record<string, string>
-    const values = Object.values(prefs)
-    assert.ok(values.includes('always'), `应记录 always 偏好：${stored}`)
-    await page.close()
-  })
 })
