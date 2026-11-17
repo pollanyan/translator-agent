@@ -21,7 +21,6 @@ import {
   buildTermsPrompt,
   createService,
 } from './services/registry.ts'
-import { languageName } from '../shared/languages.ts'
 import { resolveAiSettings } from './services/ai-settings.ts'
 import { listConfiguredServices, resolveService } from './services/resolver.ts'
 import type { ServiceConfig } from './services/base.ts'
@@ -322,15 +321,11 @@ async function handleMessage(
 
     case 'config:set': {
       const settings = await store.setSettings(message.payload.patch)
-      // 右键菜单标题含目标语言（原版「翻译为{语言}」）⇒ 改了目标语言要更新菜单。
-      if (settings.targetLanguage !== menuTargetLanguage) {
-        menuTargetLanguage = settings.targetLanguage
-        updateMenuTitles()
-        void chrome.contextMenus?.update(MENU_TOGGLE_ID, { title: menuTitleTranslate() })
-      }
       // 「进阶设置 → 启用右键菜单项」（原版 `isShowContextMenu`，
-      // background/entry.js:48320-48338）。关掉时把 4 条菜单全部隐藏，
+      // background/entry.js:48320-48338）。关掉时把唯一的菜单项隐藏，
       // 而不是留着点了没反应的入口。
+      // ⚠️ 2026-11-17：菜单标题「翻译当前网页」不含目标语言（原版服务端文案），
+      // 不再随 targetLanguage 变化 ⇒ 删去此前多余的标题刷新。
       const menuVisible = (settings as Record<string, unknown>).isShowContextMenu
       if (typeof menuVisible === 'boolean') {
         applyMenuVisibility(menuVisible)
@@ -340,9 +335,6 @@ async function handleMessage(
 
     case 'config:reset': {
       const settings = await store.resetSettings()
-      menuTargetLanguage = settings.targetLanguage
-      updateMenuTitles()
-      void chrome.contextMenus?.update(MENU_TOGGLE_ID, { title: menuTitleTranslate() })
       return ok({ value: settings })
     }
 
@@ -897,55 +889,35 @@ chrome.commands?.onCommand.addListener((command) => {
 })
 
 /**
- * 右键菜单（第三十六轮 · 按 SPEC §3.1 复刻网页翻译入口）。
+ * 右键菜单（2026-11-17 · 按**原版 v1.34.4 源码 + 用户三张验收截图**重构）。
  *
- * 与 popup / 快捷键走**同一条** `handleMessage()`，保证三条入口行为等价。
- * 菜单项只覆盖 SPEC §3.1 保留的网页翻译动作，不含 §3.2 排除项
- * （划词、输入框、字幕、漫画、PDF、Side Panel）。
+ * 原版 `background/entry.js:16045-16066` 的 `const qm` 数组里，**页面右键
+ * （contexts 含 page/frame/selection）只有 `toggleTranslatePage` 一项**；
+ * 另 3 项是 image（`ea`）与 action（`Vp` / `Wp`）上下文，不会出现在页面右键。
+ * ⇒ 页面右键**只有 1 条**，随状态翻转：
+ *   - 未翻译态（`Q("browser.toggleTranslatePage", {targetLanguage})`）：「翻译当前网页」；
+ *   - 已翻译 / 在途态（`Q("show-original")`，见 `jc()` entry.js:16265）：「显示原文」。
+ * 标题末尾追加快捷键（原版 `R3(n.shortcuts.toggleTranslatePage)` + `a += (${i})`）。
+ * 用户图1/图2（未翻译「翻译当前网页」/ 翻译中「显示原文」）逐字印证。
  *
- * ⚠️ MV3 Service Worker 每次唤醒都会重跑顶层代码，直接 create 同一 id 会抛
- * `Cannot create item with duplicate id` ⇒ 先 removeAll 再重建。旧实现既漏了
- * 这步、又只有 1 个菜单项，是右键菜单偶发不出现 / 能力单薄的根因。
+ * ⚠️ **有意差异（SPEC 例外，登记于 ALIGNMENT）**：
+ * ① **快捷键**：原版 `Alt+A` 会与本机原版扩展**全局冲突**，本项目改用
+ *    `Alt+Shift+T`（T=Translate），标题动态读 manifest ⇒ 显示 `⌥+⇧+T`。
+ * ② **菜单 ID**：原版 id `toggleTranslatePage` 与本机原版扩展同名，为避免
+ *    Chrome 扩展间潜在的注册冲突，本项目用带前缀的 `imt-agent-toggle-page`。
+ * 除这两项工程例外外，菜单结构 / 文案 / 状态翻转 / 显隐全部照抄原版。
+ *
+ * 与 popup / 快捷键走**同一条** `handleMessage()`，保证三入口行为等价。
+ * ⚠️ MV3 Service Worker 每次唤醒都会重跑顶层代码 ⇒ 先 removeAll 再重建。
  */
-/**
- * 右键菜单（2026-11-14 按**用户验收截图 + DESIGN §16.7** 定案）。
- *
- * 用户给的 7 张对比截图里，参考侧页面右键是固定的 4 条（逐字）：
- *   翻译为简体中文 (⌥+⇧+A) / 立即翻译到页面底部 (⌥+E) /
- *   切换双语/仅译文模式 (⌥+D) / 打开设置页
- * 文案取自原版 `locales.json` zh-CN 的 `browser.*`；快捷键取自本项目
- * `public/manifest.json` 的 `commands.*.suggested_key.default`。
- *
- * ⚠️ **有意差异（登记于 docs/process/ALIGNMENT-ORIGINAL.md）**：
- * 本机 v1.34.4 源码 `background/entry.js:16056-16070` 的 `const qm` 数组
- * 只有 `toggleTranslatePage`(page/frame/selection)、`translateMangaMenuId`
- * (image)、`openOptionsPage`(action)、`translateLocalPdfFile`(action) 四项，
- * 即 **v1.34.4 页面右键只有 1 条**；「立即翻译到页面底部」「切换双语/仅译文
- * 模式」在该版本 `qm` 中不存在，仅存于 manifest commands 与快捷键设置页。
- * 但用户多轮明确要求右键菜单按参考截图对齐（反复强调「还是做成不一样」），
- * 且 DESIGN §16.7 也定案 4 条 ⇒ **以用户验收口径为准**，保留 4 条并把
- * 版本差异如实登记，不再用源码结论反复推翻用户已确认的界面。
- * 上一轮曾按 `qm` 删除两条 ⇒ 本轮恢复；该反复属取证口径错误，已纠正。
- *
- * 与 popup / 快捷键走**同一条** `handleMessage()`，保证三条入口行为等价。
- * ⚠️ MV3 Service Worker 每次唤醒都会重跑顶层代码，直接 create 同一 id 会抛
- * `Cannot create item with duplicate id` ⇒ 先 removeAll 再重建。
- */
-
-const MENU_TOGGLE_ID = 'toggle-translate'
-const MENU_TO_END_ID = 'toggle-translate-to-end'
-const MENU_MODE_ID = 'toggle-only-translation'
-const MENU_OPTIONS_ID = 'open-options'
-const MENU_IDS = [MENU_TOGGLE_ID, MENU_TO_END_ID, MENU_MODE_ID, MENU_OPTIONS_ID] as const
+const MENU_TOGGLE_ID = 'imt-agent-toggle-page'
 
 /**
  * 「启用右键菜单项」开关（原版 `isShowContextMenu`，options/entry.js:48320-48338）。
- * 出厂 true；关闭时 4 条菜单全部 `visible: false`。
+ * 出厂 true；关闭时唯一的菜单项 `visible: false`。
  */
 function applyMenuVisibility(visible: boolean): void {
-  for (const id of MENU_IDS) {
-    void chrome.contextMenus?.update(id, { visible })
-  }
+  void chrome.contextMenus?.update(MENU_TOGGLE_ID, { visible })
 }
 
 // Service Worker 冷启动后按已保存配置恢复菜单可见性（默认 true）。
@@ -1000,16 +972,16 @@ function withShortcut(title: string, commandId: string): string {
   return shortcut ? `${title} (${shortcut})` : title
 }
 
-/** 当前目标语言（菜单标题用「翻译为{语言}」）。 */
-let menuTargetLanguage = 'zh-CN'
-
-/** 未翻译态：原版 `browser.toggleTranslatePage` = 「翻译为{targetLanguage}」。 */
+/**
+ * 未翻译态：原版 `Q("browser.toggleTranslatePage", {targetLanguage})`。
+ * 用户图1（原版未翻译）显示「翻译当前网页」——这是服务端下发的文案
+ * （本项目 i18n 不搬原版素材，直接以用户验收截图字面值为准）。
+ */
 function menuTitleTranslate(): string {
-  const lang = languageName(menuTargetLanguage)
-  return withShortcut(`翻译为${lang}`, 'toggleTranslatePage')
+  return withShortcut('翻译当前网页', 'toggleTranslatePage')
 }
 
-/** 已翻译 / 在途态：原版显示「显示原文」。 */
+/** 已翻译 / 在途态：原版 `Q("show-original")` = 「显示原文」（用户图2）。 */
 function menuTitleRestore(): string {
   return withShortcut('显示原文', 'toggleTranslatePage')
 }
@@ -1021,37 +993,11 @@ function updateMenuTitle(tabId: number): void {
   void chrome.contextMenus?.update(MENU_TOGGLE_ID, { title })
 }
 
-/** 更新「立即翻译到页面底部」与「切换双语/仅译文」两条的标题。 */
-function updateMenuTitles(): void {
-  void chrome.contextMenus?.update(MENU_TO_END_ID, {
-    title: withShortcut('立即翻译到页面底部', 'toggleTranslateToThePageEndImmediately'),
-  })
-  void chrome.contextMenus?.update(MENU_MODE_ID, {
-    title: withShortcut('切换双语/仅译文模式', 'toggleOnlyTransation'),
-  })
-  void chrome.contextMenus?.update(MENU_OPTIONS_ID, { title: '打开设置页' })
-}
-
 chrome.contextMenus?.removeAll(() => {
-  // 主条目：翻译 / 显示原文（动态目标语言 + 快捷键）
+  // 原版 qm 的 page/frame/selection 只有 toggleTranslatePage 一项 ⇒ 页面右键 1 条。
   chrome.contextMenus.create({
     id: MENU_TOGGLE_ID,
     title: menuTitleTranslate(),
-    contexts: ['page', 'frame', 'selection'],
-  })
-  chrome.contextMenus.create({
-    id: MENU_TO_END_ID,
-    title: withShortcut('立即翻译到页面底部', 'toggleTranslateToThePageEndImmediately'),
-    contexts: ['page', 'frame', 'selection'],
-  })
-  chrome.contextMenus.create({
-    id: MENU_MODE_ID,
-    title: withShortcut('切换双语/仅译文模式', 'toggleOnlyTransation'),
-    contexts: ['page', 'frame', 'selection'],
-  })
-  chrome.contextMenus.create({
-    id: MENU_OPTIONS_ID,
-    title: '打开设置页',
     contexts: ['page', 'frame', 'selection'],
   })
 })
@@ -1062,24 +1008,6 @@ chrome.contextMenus?.onClicked.addListener((info) => {
     if (!tab?.id) return
     const sender = { tab } as chrome.runtime.MessageSender
 
-    if (String(info.menuItemId) === MENU_OPTIONS_ID) {
-      await chrome.runtime.openOptionsPage()
-      return
-    }
-    if (String(info.menuItemId) === MENU_MODE_ID) {
-      // 「切换双语/仅译文」：读当前模式，传相反值（协议要求显式 mode）。
-      const { settings } = await store.getSettings()
-      const next = settings.translationMode === 'dual' ? 'translation' : 'dual'
-      await handleMessage({ type: 'toggle:mode', payload: { mode: next, tabId: tab.id } }, sender)
-      return
-    }
-    if (String(info.menuItemId) === MENU_TO_END_ID) {
-      await handleMessage(
-        { type: 'translate:page', payload: { tabId: tab.id, toPageEnd: true } },
-        sender,
-      )
-      return
-    }
     if (String(info.menuItemId) !== MENU_TOGGLE_ID) return
 
     const status = sessions.get(tab.id)?.status

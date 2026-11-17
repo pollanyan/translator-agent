@@ -4,13 +4,15 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
-> **2026-11-17 版本 0.0.9（UI 专项轮 · 只递增最后一位）**：
-> `package.json` / `public/manifest.json` / `dist/manifest.json` 三处
-> `0.0.8 → 0.0.9`（`package-lock.json` 同步），已重新 `npm run build` 确认产物
-> 版本一致。本版内容 = F-049～F-056 全部落地（落点/形态/按行分片/F-043 六批/
-> More 抽屉 4 开关/UI 审计修复），门禁 `check` 1504/1504、
-> `test:ui` 16+12、`test:e2e` 30/30、lint/format/build 全绿。
-> 详见 `docs/process/ALIGNMENT-ORIGINAL.md` F-049～F-056 与 `HANDOFF.md` 顶部指针。
+> **2026-11-17 版本 0.0.10（右键菜单重构 · 只递增最后一位）**：
+> `0.0.8 → 0.0.9`（UI 专项：F-049～F-056）→ **0.0.10**（右键菜单重构）。
+> 三处权威文件 + package-lock 一致，已 `npm run build` 确认 dist 产物版本。
+> 本版核心修正：**右键菜单从「2 级菜单 4 条」重构为原版口径的「页面右键 1 条，
+> 随状态翻转「翻译当前网页 / 显示原文」」**——此前把两个扩展菜单拼一张图误读成
+> 4 条，经用户三张验收图 + `qm` 源码 + 真浏览器 `contextMenus.create` 探针交叉验证
+> 后推翻旧定案。工程例外：快捷键 `Alt+A`→`Alt+Shift+T`（避免与原扩展全局冲突）、
+> 菜单 ID 加前缀 `imt-agent-toggle-page`。同步更正 DESIGN §16.7 / UI-REPLICA-PLAN
+> §3+§7 / ALIGNMENT D-028 / HANDOFF。门禁 `check` 1504/1504、lint/format/build 全绿。
 
 > **最新状态指针（2026-11-11）**：下方章节是**按轮次留存的流水**，最新章节停在
 > 第三十七轮且标「进行中」，**不代表当前结论**。第三十八～四十轮的收尾状态

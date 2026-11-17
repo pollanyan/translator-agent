@@ -2622,38 +2622,31 @@ getMessage 返回空串时跳过替换。动态文案用 `t(key, ...args)`，`$1
 - **边界**：`never` 优先于一切触发（含快捷键与右键菜单）——
   这与原版 `isNeverTranslateDomain` 的语义一致。
 
-### 16.7 右键菜单（2026-11-14 按用户验收截图定案）
+### 16.7 右键菜单（2026-11-17 按原版源码 + 用户三张验收图最终定案）
 
-> ⚠️ **口径冲突与定案（必须按本节执行，勿再按源码数组条数来回推翻）**：
-> v1.34.4 源码 `recovery-v1.34.4-unpack/wakaru-unpack/background/entry.js:16056-16070`
-> 的 `const qm = [...]` 里，**页面右键只有 1 条** `toggleTranslatePage`
-> （另 3 条分别是 `image` 上下文的漫画翻译、以及 2 个 `action` 上下文项）。
-> 但 `DESIGN` 本节原有 4 条表、**用户 2026-11-14 提供的右键菜单验收截图**（左半参考侧
-> 明确 4 条）与用户反复强调的验收口径一致。
-> ⇒ **最终以用户验收截图为准实现 4 条 Chrome 原生 `page` 菜单**，
-> 并在 `ALIGNMENT-ORIGINAL.md` §2 登记为**有意差异**（来源：用户验收口径，
-> 非 v1.34.4 源码逐字复刻）。`§16.4` 的旧「单条」表述已同步更正。
+> ⚠️ **本节推翻 2026-11-14 的「4 条」旧定案**。旧版把两个扩展的菜单拼在一张图里，
+> 未读源码就误判成 4 条。用户随后给出三张**分开的**验收图（图1 原版未翻译、
+> 图2 原版翻译中、图3 我们的 2 级菜单），并用 `qm` 数组 + 真浏览器
+> `contextMenus.create` 探针交叉验证：**原版页面右键只有 1 条**。以本节为准，
+> 勿再回退到 4 条。
 
-标题文案取自原版 `locales.json` zh-CN 的 `browser.*`：
+原版 `background/entry.js:16045-16066` 的 `const qm = [...]` 共 4 项，但**页面右键
+（contexts 含 page/frame/selection）只有 `toggleTranslatePage` 一项**；另 3 项是
+`image`（漫画，SPEC §3.2 排除）与 2 个 `action` 上下文项，不出现在网页右键。
 
-| 我们的 id                 | 原版语义                                         | 标题（未翻译态）             |
-| ------------------------- | ------------------------------------------------ | ---------------------------- |
-| `toggle-translate`        | `browser.toggleTranslatePage`                    | **翻译为{目标语言} (⌥+⇧+A)** |
-| `toggle-translate-to-end` | `browser.toggleTranslateToThePageEndImmediately` | 立即翻译到页面底部 (⌥+E)     |
-| `toggle-only-translation` | `browser.toggleOnlyTransation`                   | 切换双语/仅译文模式 (⌥+D)    |
-| `open-options`            | `browser.openOptionsPage`                        | 打开设置页                   |
+| 项                  | 定案                                                     | 依据                                                                     |
+| ------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------ |
+| 页面右键条目数      | **1 条**                                                 | 原版 `qm` page context 仅 `toggleTranslatePage`                          |
+| 未翻译态标题        | **翻译当前网页 (⌥+⇧+T)**                                 | 用户图1；`Q("browser.toggleTranslatePage")`（服务端下发文案）            |
+| 已翻译 / 在途态标题 | **显示原文 (⌥+⇧+T)**                                     | 用户图2；`Q("show-original")`（`jc()` entry.js:16265）                   |
+| 状态翻转            | `updateMenuTitle()` 按 `sessions.get(tabId).status`      | 原版 `jc()`                                                              |
+| 菜单 ID             | `imt-agent-toggle-page`                                  | ⚠️ 工程例外：带前缀避免与原插件注册冲突                                  |
+| 快捷键              | manifest `toggleTranslatePage = Alt+Shift+T` ⇒ `⌥+⇧+T`   | ⚠️ 工程例外：原版 `Alt+A` 与本机原版扩展**全局冲突**，改用 `Alt+Shift+T` |
+| 显隐控制            | `isShowContextMenu` → `contextMenus.update({ visible })` | 原版 `isShowContextMenu`                                                 |
 
-- **翻译后**：主条目翻转为 **「显示原文 (⌥+⇧+A)」**（原版口径）。
-- **动态目标语言**：目标语言改了 ⇒ 菜单标题同步更新（原版
-  `browser.toggleTranslatePage` = 「翻译为{targetLanguage}」）。
-- **快捷键标注**：从 manifest 的 `commands` 读默认键，按原版 `Hn()` 的符号映射
-  格式化（Alt→⌥、Command→⌘、Ctrl→⌃、Shift→⇧；非 Mac 把 Command 改写 Ctrl）。
-- 语言名映射在 `src/shared/languages.ts`（popup 与 Service Worker 共用，避免两套文案）。
-- 原版另有 `toggleTranslateTheWholePage`（翻译页面全部区域）命令，与「翻译网页」
-  语义重合 ⇒ **不单列菜单项**；`image` 上下文的漫画翻译与 2 个 `action` 项属
-  SPEC §3.2 排除范围，不出现。
-- **显隐控制**：设置页「进阶设置 → 启用右键菜单项」写 `isShowContextMenu`；
-  `config:set` 与冷启动读配置后对 4 个 id 统一 `contextMenus.update({ visible })`。
-- **快捷键标注**：从 manifest `commands` 读 `suggested_key`（当前
-  `toggleTranslatePage = Alt+Shift+A` ⇒ `⌥+⇧+A`；页尾 `Alt+E` ⇒ `⌥+E`；
-  仅译文 `Alt+D` ⇒ `⌥+D`），不是硬编码字符串。
+- 「立即翻译到页面底部」「切换双语仅译文」「打开设置页」**不再进页面右键**
+  ——仍保留在 popup More 抽屉（动作按钮 / 快捷键 command）两种入口。
+- 快捷键标注从 manifest `commands` 读 `suggested_key`，按 `Hn()` 符号映射格式化
+  （Alt→⌥、Shift→⇧...），不是硬编码。
+- 原版另有 `toggleTranslateTheWholePage` 等命令，与「翻译网页」语义重合 ⇒ 不单列菜单项。
+- 验证：单测 `tests/entry/background-entry*.test.ts` + 真浏览器探针（见 `UI-REPLICA-PLAN.md` §7）。

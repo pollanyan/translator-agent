@@ -280,9 +280,10 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     }
     assert.equal(await page.$$eval('.widget-item', (els) => els.length), 2)
     assert.equal(await page.$$eval('.drawer-action', (els) => els.length), 3)
-    // 版本号由 manifest 注入（patch 递增到 0.0.8）
+    // 版本号由 manifest 注入（patch 只递增最后一位，断言「vX.Y.Z」格式且非空，
+    // 不硬编码具体值 —— 否则每次升版本都要改测试）。
     const version = await page.$eval('#popup-version', (el) => el.textContent ?? '')
-    assert.match(version, /0\.0\.8/)
+    assert.match(version, /^V\s?\d+\.\d+\.\d+$/, `popup 版本号应形如 V X.Y.Z：${version}`)
     const sourceOptions = await page.$$eval('#source-lang option', (els) => els.length)
     assert.ok(sourceOptions >= 10, '源语言下拉应完整')
     await page.waitForFunction(

@@ -49,7 +49,7 @@ popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4*
 
 | # | 差异 | 原版证据 | 本项目 | 依据 |
 |---|---|---|---|---|
-| 1 | **页面右键菜单 4 条**（不是 1 条） | `recovery-v1.34.4-unpack/wakaru-unpack/background/entry.js:16056-16070` 的 `const qm`：页面上下文只有 `toggleTranslatePage` 1 条；另 3 条是 `image`（漫画）与 2 个 `action` 项。标题拼接 `MQ()`@16217-16248、动态刷新 `jc()`@16249-16277 | 4 条 `page/frame/selection` 菜单：`toggle-translate` / `toggle-translate-to-end` / `toggle-only-translation` / `open-options`；文案与快捷键取自原版 `locales.json` 的 `browser.*` + manifest `commands` | **用户 2026-11-14 右键菜单验收截图（参考侧明确 4 条）+ `DESIGN §16.7` 4 条表**。⚠️ 曾按 `qm` 改成单条、又按截图改回 4 条，**本条为最终定案，不再按源码数组条数来回推翻**。`DESIGN §16.4` 旧「单条」表述已更正 |
+| 1 | **页面右键菜单 1 条**（随状态翻转「翻译当前网页 / 显示原文」）+ 2 项工程例外 | `background/entry.js:16045-16066` 的 `const qm`：页面上下文（page/frame/selection）**只有 `toggleTranslatePage` 1 条**，另 3 项是 image / action 上下文不在页面右键。标题 `Q("browser.toggleTranslatePage")`@16235、状态翻转 `jc()` `Q("show-original")`@16265 | 页面右键只注册 1 条 `page/frame/selection` 菜单，未翻译「翻译当前网页 (⌥+⇧+T)」/ 已翻译「显示原文 (⌥+⇧+T)」随状态翻转 | **用户 2026-11-17 三张验收图（原版图1未翻译单条 / 图2翻译中单条 / 图3我们的 2 级菜单）+ 源码 `qm` 交叉验证**。⚠️ **推翻 2026-11-14 的「4 条」旧定案**（那次把两扩展菜单拼一张图误读）。工程例外：① 快捷键原版 `Alt+A` 与本机原版扩展全局冲突 ⇒ 改 `Alt+Shift+T`（显示 ⌥+⇧+T）；② 菜单 ID 加前缀 `imt-agent-toggle-page` 避免与原插件注册冲突。除这两项外照抄原版。详见 `DESIGN §16.7`、`UI-REPLICA-PLAN.md §7` |
 | 2 | popup **功能按钮 2 项**（不是 4 项） | `wakaru-unpack/popup/popup.js:92699-92826` `WR()`：文档翻译 / 文本翻译 / 鼠标悬停 / 划词翻译 | 只保留「鼠标悬停」「划词翻译」 | 前两项点开 PDF·ePub 文档翻译 / 文本工作台，属 **SPEC §3.2「PDF 翻译」与文档工作台排除项**；用户明确指出「怎么还冒出了不要求实现的文档翻译与文本翻译」 |
 | 3 | popup footer 中栏**只留版本号** | `popup.js:93034-93159` `ZR()`：中栏为「🛡 隐私持续保护中」+ 版本 | 「设置 / V 0.0.8 / 更多功能」三栏，中栏无盾牌与隐私文案；i18n 键 `ui_793f9514` 已删 | **SPEC §3.2「隐私持续保护中」排除项** |
 | 4 | More 抽屉 4 个开关**标注「开发中」且只存配置** | `popup.js:93430-94063` `Fm()`：`forceTranslateAll` / `enableNavTranslate` / `localCache` / `tempEditTranslation` 均有真实逻辑 | 4 个开关经 `config:set` + `z.looseObject` 持久化，但**运行时无消费点**；每项带 `.dev-badge`「开发中」 | **用户 2026-11-14 决策 #2**：「先摆开关（存配置，逻辑后续补），UI 标注『开发中』」。⚠️ 不做「改了没用却不标注」的空壳；逻辑属第二优先级，见 `HANDOFF.md` |
@@ -4411,11 +4411,13 @@ F-055 已把 4 个开关全量接线，但 `public/popup.html` 仍标「开发�
 - `npm run check` **1503/1503** · `test:ui` **16+12** · `test:e2e` **30/30** ·
   lint / format / build 全绿。
 
-#### 6. 审计中确认「无差异 / 属文档措辞」的项（不改）
+#### 6. 审计中确认的项
 
-- **右键菜单 4 条**（id / 标题 / 动态语言 / 翻转 / 显隐）与验收口径**完全一致**，
-  仅 DESIGN §16.7「page 菜单」措辞与实现的 `page/frame/selection` contexts 有出入，
-  实现与原版 `qm` 一致 ⇒ 属文档措辞，不改实现。
+- ~~**右键菜单 4 条与验收口径完全一致**~~ —— **此结论已被推翻（2026-11-17）**。
+  那次审计把两个扩展的菜单拼在一张图里误读，未读源码。经用户三张分开的验收图 +
+  `qm` 源码 + 真浏览器探针交叉验证，原版页面右键**只有 1 条**，我们却是 2 级菜单 4 条
+  ⇒ 差异巨大。已重构为单条翻转（见 D-028 / DESIGN §16.7 / UI-REPLICA-PLAN.md §7），
+  是本次修复的核心项，**不是**「无差异」。
 - **hover/selection 功能按钮**：按用户定夺暂不实现，点击显示「开发中」，
   无「开发中」徽标但状态提示已覆盖 ⇒ 保持。
 - **`importConfig` 文件解析**：审计指测试缺口，非 UI bug ⇒ 本轮不扩测试范围。

@@ -300,12 +300,13 @@
 >      （鼠标悬停 / 划词翻译，删掉 `文档翻译`/`文本翻译`，SPEC §3.2 PDF 排除）；
 >      footer 三栏「设置 / V 0.0.8 / 更多功能」（删「隐私持续保护中」）；
 >      More 抽屉 4 个第二优先级开关逐项标注「开发中」。
->    - **右键菜单最终 4 条**：`toggle-translate` / `toggle-translate-to-end` /
->      `toggle-only-translation` / `open-options`，动态目标语言 + manifest 快捷键
->      标注 + 翻译后翻转 + `isShowContextMenu` 显隐。
->      ⚠️ v1.34.4 `background/entry.js:16056-16070` 的 `qm` 页面上下文**只有 1 条**，
->      与用户验收截图冲突 ⇒ **以用户截图为准**，登记 `ALIGNMENT §2 D-028`；
->      `DESIGN §16.4 / §16.7` 已统一，**不再按源码数组条数来回推翻**。
+>    - **右键菜单（2026-11-17 最终定案，推翻本段旧「4 条」）**：页面右键**只 1 条**
+>      `imt-agent-toggle-page`，未翻译「翻译当前网页 (⌥+⇧+T)」/ 已翻译「显示原文 (⌥+⇧+T)」
+>      随状态翻转 + `isShowContextMenu` 显隐。依据原版 `qm` page context 仅 1 条 +
+>      用户三张验收图交叉验证。旧「4 条」定案系把两扩展菜单拼一张图误读，已作废；
+>      `DESIGN §16.7` / `UI-REPLICA-PLAN.md §7` / `ALIGNMENT D-028` 已同步更正。
+>      ⚠️ 工程例外：快捷键原版 `Alt+A` 与本机原版扩展全局冲突 ⇒ 改 `Alt+Shift+T`；
+>      菜单 ID 加前缀避免与原插件注册冲突。
 >    - **设置页**：左导航 4 → **10 项**（原版 `pit()` 16 项按 §3.2 过滤）+ 顶部搜索；
 >      修重复 id `a-assistant`；清除无运行时消费点的假开关（4 个分区改 `.scope-note`）；
 >      进阶设置接真实配置键；快捷键 manifest 只读回填；导入/导出/重置真实动作；

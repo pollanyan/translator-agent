@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
-  "version": "0.0.9",
+  "version": "0.0.10",
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
 
@@ -46,7 +46,7 @@
   "commands": {
     "toggleTranslatePage": {
       "description": "__MSG_cmdToggleTranslatePage__",
-      "suggested_key": { "default": "Alt+Shift+A" }
+      "suggested_key": { "default": "Alt+Shift+T" }
     },
     "toggleTranslateTheWholePage": {
       "description": "__MSG_cmdToggleTranslateWholePage__",

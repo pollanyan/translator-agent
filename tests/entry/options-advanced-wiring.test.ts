@@ -126,7 +126,7 @@ describe('进阶设置：回填与保存（真实配置键）', () => {
 describe('快捷键 / 关于：只展示真实数据', () => {
   it('5 条快捷键只读，值取自 manifest.commands 的 suggested_key', () => {
     const pairs: [string, string][] = [
-      ['k-toggle-page', 'Alt+Shift+A'],
+      ['k-toggle-page', 'Alt+Shift+T'],
       ['k-toggle-only', 'Alt+D'],
       ['k-to-page-end', 'Alt+E'],
     ]
@@ -141,8 +141,8 @@ describe('快捷键 / 关于：只展示真实数据', () => {
 
   it('关于页显示 manifest 版本与真实内置规则数', async () => {
     await flush(4)
-    assert.equal(byId('ab-version').textContent, 'v0.0.8')
-    assert.equal(byId('app-version').textContent, 'v0.0.8')
+    assert.equal(byId('ab-version').textContent, 'v0.0.10')
+    assert.equal(byId('app-version').textContent, 'v0.0.10')
     assert.match(byId('ab-rule-version').textContent ?? '', /801/)
   })
 

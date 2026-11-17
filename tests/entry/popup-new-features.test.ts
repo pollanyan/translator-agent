@@ -116,7 +116,7 @@ describe('popup：主按钮双态（原版无独立「显示原文」按钮）',
     await refresh() // 主按钮文案在状态刷新时才写入
     const translateBtn = byId('translate')
     const modeBtn = byId('toggle-mode')
-    // manifest 桩：toggleTranslatePage=Alt+Shift+A、toggleOnlyTransation=Alt+D。
+    // manifest 桩：toggleTranslatePage=Alt+Shift+T、toggleOnlyTransation=Alt+D。
     // 快捷键按平台格式化（macOS 显示 ⌥⇧A / ⌥D），故只断言「带括号的快捷键后缀」
     // 且来自 manifest 的两个不同 command（两处标注不相等）。
     assert.match(translateBtn.textContent ?? '', /\([^)]+\)/, '主按钮带快捷键后缀')

@@ -78,19 +78,15 @@ describe('Service Worker 启动与注册', () => {
     assert.equal(state.menuClickedListeners.length, 1)
   })
 
-  it('right-click 菜单先 removeAll 再建 4 条（原版口径：动态标题 + 快捷键）', () => {
-    // 2026-11-14：按原插件 v1.34.4 的 `qm` 数组对齐：
-    //   toggle-translate（翻译为{目标语言}）/ toggle-translate-to-end /
-    //   toggle-only-translation / open-options
-    assert.equal(state.createdMenus.length, 4)
-    assert.deepEqual(
-      state.createdMenus.map((item) => item.id),
-      ['toggle-translate', 'toggle-translate-to-end', 'toggle-only-translation', 'open-options'],
-    )
-    // 主条目标题含**目标语言**与**快捷键标注**（原版 browser.toggleTranslatePage）
+  it('页面右键只建 1 条（原版 qm：page 上下文仅 toggleTranslatePage）', () => {
+    // 2026-11-17：按原版 v1.34.4 `qm` 数组 + 用户三张验收图重构 ——
+    // 页面右键只有 1 条（id 带项目前缀避免与原插件冲突），随状态翻转文案。
+    assert.equal(state.createdMenus.length, 1)
+    assert.equal(state.createdMenus[0]?.id, 'imt-agent-toggle-page')
+    // 未翻译态文案 = 用户图1「翻译当前网页」+ 快捷键标注（Alt+Shift+T → ⌥+⇧+T）
     const title = String(state.createdMenus[0]?.title ?? '')
-    assert.match(title, /^翻译为.+ /, `主条目应是「翻译为{语言} (快捷键)」：${title}`)
-    assert.match(title, /简体中文/, `应含目标语言名：${title}`)
+    assert.match(title, /^翻译当前网页 /, `主条目应是「翻译当前网页 (快捷键)」：${title}`)
+    assert.match(title, /⇧\+T/, `快捷键应来自 manifest 的 Alt+Shift+T：${title}`)
   })
 
   it('非法消息直接回 invalid_message，且不进入 handleMessage', async () => {
@@ -462,7 +458,8 @@ describe('快捷键与右键菜单和 popup 等价', () => {
     state.tabs = [{ id: 99, url: 'https://example.com/page' }]
     const before = state.tabMessages.length
     // 未翻译态 ⇒ translate:page
-    for (const listener of state.menuClickedListeners) listener({ menuItemId: 'toggle-translate' })
+    for (const listener of state.menuClickedListeners)
+      listener({ menuItemId: 'imt-agent-toggle-page' })
     await flush()
     const start = state.tabMessages
       .slice(before)
@@ -474,7 +471,8 @@ describe('快捷键与右键菜单和 popup 等价', () => {
       type: 'status:changed',
       payload: { tabId: 99, translated: true, translatedCount: 3 },
     })
-    for (const listener of state.menuClickedListeners) listener({ menuItemId: 'toggle-translate' })
+    for (const listener of state.menuClickedListeners)
+      listener({ menuItemId: 'imt-agent-toggle-page' })
     await flush()
     const cancel = state.tabMessages
       .slice(before2)
@@ -490,7 +488,7 @@ describe('快捷键与右键菜单和 popup 等价', () => {
 })
 
 describe('进阶设置接线：右键菜单开关与恢复出厂设置', () => {
-  it('isShowContextMenu=false 时把 4 条菜单全部隐藏（不留点了没反应的入口）', async () => {
+  it('isShowContextMenu=false 时隐藏唯一菜单项（不留点了没反应的入口）', async () => {
     const reply = await dispatch({
       type: 'config:set',
       payload: { patch: { isShowContextMenu: false } },
@@ -500,14 +498,10 @@ describe('进阶设置接线：右键菜单开关与恢复出厂设置', () => {
     const hidden = state.menuUpdates
       .filter((u) => (u.props as { visible?: boolean }).visible === false)
       .map((u) => String(u.id))
-    for (const id of [
-      'toggle-translate',
-      'toggle-translate-to-end',
-      'toggle-only-translation',
-      'open-options',
-    ]) {
-      assert.ok(hidden.includes(id), `${id} 应被隐藏：${JSON.stringify(hidden)}`)
-    }
+    assert.ok(
+      hidden.includes('imt-agent-toggle-page'),
+      `唯一的菜单项应被隐藏：${JSON.stringify(hidden)}`,
+    )
   })
 
   it('config:reset 用 schema 默认值覆盖，清掉用户自定义键', async () => {

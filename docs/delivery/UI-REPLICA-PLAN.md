@@ -262,32 +262,50 @@
 
 ## 3. 右键菜单（照原版）
 
-原版菜单定义（`background/entry.js` 的 `const qm = [...]`）：
+> ⚠️ **2026-11-17 重大修订（旧版此节已被误读，整节重写）**：
+> 旧版把「原版 qm 数组 4 项」误当成「页面右键要 4 条」，还把两个扩展的
+> 菜单拼在一张图里张冠李戴，遂定案成 4 条。用户其后给出三张**分开的**验收图
+>
+> - 源码交叉验证，证明原版**页面右键只有 1 条**。以最新验收图为准，
+>   推翻旧定案。
+
+原版菜单定义（`background/entry.js:16045-16066` 的 `const qm = [...]`）：
 
 ```js
 const qm = [
-  { id: 'toggleTranslatePage', contexts: ['page', 'frame', 'selection', ...contexts] },
-  { id: ea, contexts: ['image'] }, // 图片翻译（§3.2 排除）
-  { id: Vp, contexts },
-  { id: Wp, contexts },
+  { id: 'toggleTranslatePage', contexts: ['page', 'frame', 'selection', ...contexts] }, // ← 页面右键唯一一条
+  { id: ea, contexts: ['image'] }, // 图片翻译（§3.2 排除，不在页面右键）
+  { id: Vp, contexts }, // 仅 action（工具栏右键），不在页面右键
+  { id: Wp, contexts }, // 仅 action（工具栏右键），不在页面右键
 ]
 ```
 
-标题 i18n（原版 `locales.json` zh-CN 的 `browser.*`）：
+⇒ `qm` 虽 4 项，但**页面右键（page context）只有 `toggleTranslatePage` 一项**；
+另 3 项分属 image / action 上下文，不出现在网页右键。
 
-| 键                                               | 文案                                   | 我们的取舍                                                  |
-| ------------------------------------------------ | -------------------------------------- | ----------------------------------------------------------- |
-| `browser.toggleTranslatePage`                    | **翻译为{targetLanguage}**             | ✅ **动态目标语言**（用户截图 4：「翻译为简体中文 (⌥+A)」） |
-| `browser.toggleTranslatePageOfficialPage`        | 翻译网页/显示原文                      | ❌ 不用（用户要动态语言版）                                 |
-| `browser.toggleTranslateToThePageEndImmediately` | 立即翻译到页面底部/显示原文            | ✅                                                          |
-| `browser.toggleOnlyTransation`                   | 切换双语/仅译文模式                    | ✅                                                          |
-| `browser.openOptionsPage`                        | 打开设置页                             | ✅                                                          |
-| `browser.toggleMouseHoverTranslateDirectly`      | 在页面上临时启用或关闭鼠标悬停直接翻译 | ⏳ 第二优先级                                               |
-| ❌ 图片翻译 / PDF / 侧边栏 / AI Write / 字幕     |                                        | §3.2 排除                                                   |
+标题（`Wm()` / `jc()`，entry.js:16235 / 16265）：
 
-- **翻译前**：标题 `翻译为简体中文 (⌥+A)`；**翻译后**：标题 `显示原文 (⌥+A)`（用户截图 5）
-- 菜单项数：原版 4 项（含图片翻译）⇒ 我们 **3 项**（页面翻译 / 立即翻译到页面底部 / 切换双语仅译文）+ 打开设置页
+- 未翻译态：`Q("browser.toggleTranslatePage", {targetLanguage})` → 用户图1
+  「**翻译当前网页**」+ 快捷键 `R3(n.shortcuts.toggleTranslatePage)`；
+- 已翻译 / 在途态：`Q("show-original")` → 用户图2「**显示原文**」+ 快捷键。
+
+**我们的实现（照抄原版结构 + 2 项工程例外）**：
+
+| 项             | 原版                  | 我们                    | 说明                                                               |
+| -------------- | --------------------- | ----------------------- | ------------------------------------------------------------------ |
+| 页面右键条目数 | 1 条                  | **1 条**                | ✅ 照抄 qm                                                         |
+| 未翻译文案     | 翻译当前网页          | 翻译当前网页            | ✅ 照抄（用户图1）                                                 |
+| 已翻译文案     | 显示原文              | 显示原文                | ✅ 照抄（用户图2）                                                 |
+| 状态翻转       | 有                    | 有                      | ✅ `updateMenuTitle()`                                             |
+| 快捷键标注     | 动态读 + `⌥+A`        | 动态读 + `⌥+⇧+T`        | ⚠️ 例外：原版 `Alt+A` 与本机原版扩展**全局冲突**，改 `Alt+Shift+T` |
+| 菜单 ID        | `toggleTranslatePage` | `imt-agent-toggle-page` | ⚠️ 例外：带前缀避免与原插件注册冲突                                |
+| 显隐           | `isShowContextMenu`   | 同                      | ✅ 照抄                                                            |
+
+- **翻译前**：「翻译当前网页 (⌥+⇧+T)」；**翻译中/已翻译**：「显示原文 (⌥+⇧+T)」
+- 「立即翻译到页面底部」/「切换双语仅译文」/「打开设置页」**不再进页面右键**
+  （仍保留 popup 按钮 + 快捷键 command 两种入口）
 - 快捷键标注复用 §2.4 的格式化函数
+- 真浏览器验证：`chrome.contextMenus.create` 仅 1 次调用，标题 `翻译当前网页 (⌥+⇧+T)`
 
 ---
 
@@ -344,3 +362,25 @@ const qm = [
 `npm run verify:snapshot` 16 组全部可比、快照矩阵 32/32、真浏览器全页截图
 `/tmp/ui-shots/popup.png` 与 `/tmp/ui-shots/options.png` 对照 7 张用户截图。
 原生右键菜单浮层外观仍需用户装载 `dist/` 人工验收。
+
+---
+
+## 7. 右键菜单最终定案（2026-11-17 · 推翻 §6 的「4 条」）
+
+> **本节优先于 §3 旧表述与 §6 表格里的右键菜单行**。此前把两个扩展的菜单
+> 拼在一张图里，未读源码就误判成「4 条」，导致 §3/§6 与 D-028 都写错。
+> 用户随后给出三张**分开的**验收图（图1 原版未翻译、图2 原版翻译中、图3 我们的 2 级菜单），
+> 并用 `qm` 数组 + 真浏览器 `contextMenus.create` 探针交叉验证后，最终定案如下。
+
+| 项             | 定案                                                                                                      |
+| -------------- | --------------------------------------------------------------------------------------------------------- |
+| 页面右键条目数 | **1 条**（`qm` 的 page/frame/selection 仅 `toggleTranslatePage`；其余 3 项属 image/action，不在页面右键） |
+| 文案           | 未翻译「**翻译当前网页**」/ 已翻译或在途「**显示原文**」（用户图1/图2，随状态翻转）                       |
+| 快捷键标注     | 动态读 manifest，`⌥+⇧+T`（工程例外：原版 `Alt+A` 与本机原版扩展全局冲突，改用 `Alt+Shift+T`）             |
+| 菜单 ID        | `imt-agent-toggle-page`（工程例外：带前缀避免与原插件注册冲突）                                           |
+| 显隐           | `isShowContextMenu` 控制唯一一条                                                                          |
+| 移除项         | 「立即翻译到页面底部 / 切换双语仅译文 / 打开设置页」不再进页面右键（popup 按钮 + 快捷键 command 仍保留）  |
+
+验证：`node --test tests/entry/background-entry*.test.ts` + 真浏览器探针
+（`chrome.contextMenus.create` 仅 1 次，标题 `翻译当前网页 (⌥+⇧+T)`）。
+`ALIGNMENT §2 D-028` 已同步更正。
