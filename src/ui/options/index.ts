@@ -1026,6 +1026,18 @@ const sAiTranslated = el<HTMLInputElement>('s-ai-translated')
  * 这样 #general 的下拉只负责「引用/选择用哪个服务」，配置入口在 §1.3，
  * 二者分工明确；选中值写入 settings.translationService，与「设为默认」等价。
  */
+/**
+ * 追加「更多翻译服务」选项（对齐原版 Zd() entry.js:35268 的 `more`：
+ * 文案 t_1("moreTranslationServices")="更多翻译服务"，选中跳 #services）。
+ * 这是**平级跳转**到「翻译服务」菜单项，不是上下级配置关系。
+ */
+function appendMoreOption(): void {
+  const more = document.createElement('option')
+  more.value = '__more__'
+  more.textContent = t('ui_c3d4e5f6')
+  sService.appendChild(more)
+}
+
 async function fillServiceSelect(current: string): Promise<void> {
   const response = await send<{
     services: { id: string; name: string; group?: 'free' | 'pro' | 'custom' }[]
@@ -1037,6 +1049,7 @@ async function fillServiceSelect(current: string): Promise<void> {
     fallback.value = current || 'bing'
     fallback.textContent = current || 'bing'
     sService.appendChild(fallback)
+    appendMoreOption()
     return
   }
   sService.textContent = ''
@@ -1074,6 +1087,24 @@ async function fillServiceSelect(current: string): Promise<void> {
     extra.textContent = current
     sService.insertBefore(extra, sService.firstChild)
     sService.value = current
+  }
+  appendMoreOption()
+}
+
+/**
+ * 下拉 change：选中「更多翻译服务」⇒ 平级跳转到 #services（对齐原版
+ * `location.href.replace(/#.+/,"#services")`，本项目用导航点击复用滚动+高亮）。
+ * 关键：无论走哪条路径，都必须先把下拉从哨兵值恢复回当前服务 —— 否则
+ * 用户随后点「保存通用设置」会把 '__more__' 写进 translationService（曾犯此错）。
+ */
+function onServiceSelectChange(): void {
+  if (sService.value !== '__more__') return
+  sService.value = currentTranslationService || 'bing'
+  const nav = document.querySelector<HTMLElement>('.nav-item[data-nav="services"]')
+  if (nav) {
+    nav.click()
+  } else if (typeof location !== 'undefined') {
+    location.hash = '#services'
   }
 }
 
@@ -1668,6 +1699,8 @@ async function loadCustomProviders(): Promise<void> {
 }
 
 function bindEvents(): void {
+  // #general 翻译服务下拉：更多翻译服务 → 平级跳 #services
+  sService.addEventListener('change', onServiceSelectChange)
   bProvider.addEventListener('change', () => loadBuiltinPanel())
   bProtocol.addEventListener('change', () => updateFetchAvailability())
   el<HTMLButtonElement>('b-restore').addEventListener('click', () => {

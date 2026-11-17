@@ -33,6 +33,9 @@
   --brand-hover: #414cc0;
   --brand-soft: #eef0ff;
   --brand-contrast: #ffffff;
+  /* 分区标题醒目色（用户明确要求，覆盖原版无颜色）：亮色主题深蓝，
+     对 #fff 约 6.3:1（WCAG AA）。 */
+  --section-title: #1d4ed8;
 
   --ok: #16794a;
   --ok-soft: #e7f6ee;
@@ -70,6 +73,8 @@
     --brand-hover: #929bf5;
     --brand-soft: #262d52;
     --brand-contrast: #10141f;
+    /* 深色主题分区标题：亮蓝，对 #263348 约 6:1。 */
+    --section-title: #7cb0ff;
 
     --ok: #69d6a0;
     --ok-soft: #193a2c;
@@ -853,8 +858,16 @@ button.link:hover:not(:disabled) {
 
 .card-head h2 {
   font-size: 15px;
-  font-weight: 650;
+  font-weight: 680;
   letter-spacing: 0.1px;
+  /* 用户明确要求：分区标题蓝色，清楚标记各分区开始（覆盖原版无颜色）。 */
+  color: var(--section-title, #1d4ed8);
+}
+
+@media (forced-colors: active) {
+  .card-head h2 {
+    color: CanvasText;
+  }
 }
 
 .card-head .card-note {

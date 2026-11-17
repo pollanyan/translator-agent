@@ -51,6 +51,44 @@ describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
     assert.ok(!HTML.includes('id="panel-title"'), '页头不应再有可联动的 panel-title')
   })
 
+  it('general 分区标题与左侧导航同键：都是「基本设置」（原版 general 键 · v0.0.17）', () => {
+    // 原版 locales.json zh-CN: general="基本设置"，左侧 pit()(L123844) 与
+    // 右侧 defaultCase(L36389) 用同一个 t_1("general") ⇒ 两处文案必须一致。
+    const source = JSON.parse(
+      readFileSync(new URL('../../tools/i18n-source.json', import.meta.url), 'utf8'),
+    )
+    assert.equal(source['ui_1a0fdce8']?.zh, '基本设置', 'general 卡头文案应为基本设置')
+  })
+
+  it('翻译服务下拉描述为纯选择指令 + 有「更多翻译服务」选项（原版 Zd() · v0.0.17）', () => {
+    const source = JSON.parse(
+      readFileSync(new URL('../../tools/i18n-source.json', import.meta.url), 'utf8'),
+    )
+    // 原版默认 description = t_1("select translation service") = "选择一项翻译服务"
+    assert.equal(source['ui_d4e5f6a7']?.zh, '选择一项翻译服务')
+    assert.ok(!HTML.includes('服务在「翻译服务」分区配置'), '不应有上下级措辞')
+    assert.equal(source['ui_c3d4e5f6']?.zh, '更多翻译服务')
+    const opts = readFileSync(new URL('../../src/ui/options/index.ts', import.meta.url), 'utf8')
+    assert.ok(opts.includes("'__more__'"), '下拉应有 more 哨兵选项')
+    assert.ok(opts.includes('#services'), 'more 应跳转到 services')
+    // bug 护栏：选中 more 后必须先恢复值再跳转，不能留哨兵给保存流程
+    assert.ok(
+      opts.indexOf('sService.value = currentTranslationService') < opts.indexOf('nav.click()'),
+      '选中 more 后应先恢复下拉值，避免把 __more__ 写进 translationService',
+    )
+  })
+
+  it('分区标题用醒目蓝色 var(--section-title)（用户明确要求 · v0.0.17）', () => {
+    const css = readFileSync(new URL('../../src/styles/common.css', import.meta.url), 'utf8')
+    assert.ok(css.includes('--section-title:'), '应有分区标题色变量')
+    const block = css.slice(
+      css.indexOf('.card-head h2 {'),
+      css.indexOf('}', css.indexOf('.card-head h2 {')),
+    )
+    assert.ok(block.includes('var(--section-title'), 'card-head h2 应使用分区标题色')
+    assert.ok(css.includes('forced-colors: active'), '应有强制颜色模式回退')
+  })
+
   it('分区间有分隔线（9 条 = section 数 - 1）', () => {
     const dividers = [...HTML.matchAll(/class="section-divider"/g)].length
     assert.equal(dividers, 9, `应有 9 条区间分隔线，实际 ${dividers}`)

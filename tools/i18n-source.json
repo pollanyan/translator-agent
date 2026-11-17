@@ -80,7 +80,7 @@
     "en": "Restore Default Models"
   },
   "ui_1a0fdce8": {
-    "zh": "通用",
+    "zh": "基本设置",
     "en": "General"
   },
   "ui_1b5d4f4d": {
@@ -972,7 +972,11 @@
     "en": "Keyboard Shortcuts"
   },
   "ui_d4e5f6a7": {
-    "zh": "在此选择要使用的翻译服务；服务在「翻译服务」分区配置",
-    "en": "Choose the translation service to use; configure services in the Translation Services section"
+    "zh": "选择一项翻译服务",
+    "en": "Select a translation service"
+  },
+  "ui_c3d4e5f6": {
+    "zh": "更多翻译服务",
+    "en": "More translation services"
   }
 }
