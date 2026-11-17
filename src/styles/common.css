@@ -880,6 +880,12 @@ button.link:hover:not(:disabled) {
   font-size: 11px;
 }
 
+/* 卡头右侧操作（清除缓存）：与 card-note 之间留间距 */
+.card-head .head-action {
+  margin-left: 12px;
+  white-space: nowrap;
+}
+
 .card-body {
   padding: 20px 22px 24px;
 }

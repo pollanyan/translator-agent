@@ -27,7 +27,12 @@ import type { ServiceConfig } from './services/base.ts'
 import { fetchProviderModels } from './provider-models.ts'
 import { aiCommonSettingsSchema } from '../shared/schema/ai-common-settings.ts'
 import { normalizeDetectedLanguage } from '../content/language-detect.ts'
-import { cacheKey, getCachedTranslation, setCachedTranslation } from './translation-cache.ts'
+import {
+  cacheKey,
+  clearTranslationCache,
+  getCachedTranslation,
+  setCachedTranslation,
+} from './translation-cache.ts'
 
 const store = new ConfigStore()
 
@@ -375,6 +380,12 @@ async function handleMessage(
     case 'config:reset': {
       const settings = await store.resetSettings()
       return ok({ value: settings })
+    }
+
+    // 清除翻译缓存（原版 general「清除缓存」→ cleanSuccess）。
+    case 'cache:clear': {
+      clearTranslationCache()
+      return ok({ cleared: true })
     }
 
     case 'services:list': {

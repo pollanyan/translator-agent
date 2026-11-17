@@ -1015,5 +1015,13 @@
   "ui_d5e6f7a8": {
     "message": "Choose the language to translate content into",
     "description": "指定您希望将内容翻译成的语言"
+  },
+  "ui_f0a1b2c3": {
+    "message": "Clear cache",
+    "description": "清除缓存"
+  },
+  "ui_a1b2c3f0": {
+    "message": "Cache cleared",
+    "description": "清理缓存成功"
   }
 }

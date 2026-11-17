@@ -1015,5 +1015,13 @@
   "ui_d5e6f7a8": {
     "message": "指定您希望将内容翻译成的语言",
     "description": "指定您希望将内容翻译成的语言"
+  },
+  "ui_f0a1b2c3": {
+    "message": "清除缓存",
+    "description": "清除缓存"
+  },
+  "ui_a1b2c3f0": {
+    "message": "清理缓存成功",
+    "description": "清理缓存成功"
   }
 }

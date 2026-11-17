@@ -4,6 +4,14 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-17 版本 0.0.23（general 补清除缓存 · 只递增最后一位）**：
+> 覆盖测试逐件对齐：general 卡头补「清除缓存」操作（原版 entry.js:36403
+> cleanCache → cleanSuccess「清理缓存成功」；规格未排除）。新增 cache:clear
+> 协议（schema + background clearTranslationCache）+ UI 按钮 + 2 文案键。
+> 重置设置按规格 §1.3 在导入/导出分区，不在此重复。
+> 回归：单测 1524/1524（options-entry +1）、e2e 30/30、ui 19+12、lint/format/build
+> 全绿；真浏览器点击后显示「清理缓存成功」、无报错。
+>
 > **2026-11-17 版本 0.0.22（general 删多余源语言字段 · 只递增最后一位）**：
 > 覆盖测试逐件对齐：删除 general 分区的「源语言」字段 —— 原版 general 无此字段、
 > 规格 §1.4 字段表未列；sourceLanguage 配置入口在 popup「自动检测」下拉，删后不丢功能。

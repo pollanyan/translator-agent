@@ -263,6 +263,17 @@ describe('AI 设置 / 常规设置 / 偏好设置', () => {
     assert.ok(sent.some((m) => m.type === 'config:set'))
   })
 
+  it('清除缓存按钮发送 cache:clear 并显示成功（原版 general 操作 · v0.0.23）', async () => {
+    const src = readFileSync(new URL('../../src/ui/options/index.ts', import.meta.url), 'utf8')
+    const html = readFileSync(new URL('../../public/options.html', import.meta.url), 'utf8')
+    assert.ok(html.includes('id="cache-clear"'), 'general 卡头应有清除缓存按钮')
+    assert.ok(src.includes("type: 'cache:clear'"), '应发送 cache:clear 消息')
+    sent.length = 0
+    await clickAndFlush('cache-clear')
+    assert.ok(sent.some((m) => m.type === 'cache:clear'))
+    assert.match(byId('save-status').textContent ?? '', /清理缓存成功/)
+  })
+
   describe('翻译服务下拉（§1.4 引用 §1.3 配置的服务 · v0.0.16 回归）', () => {
     it('#general 的翻译服务下拉被 services:list 结果填充（含分组）', () => {
       const sel = byId('s-service') as HTMLSelectElement

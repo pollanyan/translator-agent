@@ -1722,6 +1722,13 @@ async function loadCustomProviders(): Promise<void> {
 function bindEvents(): void {
   // #general 翻译服务下拉：更多翻译服务 → 平级跳 #services
   sService.addEventListener('change', onServiceSelectChange)
+  // 清除缓存（原版 general 顶部操作）：清同会话内存译文缓存。
+  el<HTMLButtonElement>('cache-clear').addEventListener('click', () => {
+    void (async () => {
+      const response = await send({ type: 'cache:clear', payload: {} })
+      statusEl.textContent = response.ok ? t('ui_a1b2c3f0') : response.error.message
+    })()
+  })
   bProvider.addEventListener('change', () => loadBuiltinPanel())
   bProtocol.addEventListener('change', () => updateFetchAvailability())
   el<HTMLButtonElement>('b-restore').addEventListener('click', () => {

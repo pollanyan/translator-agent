@@ -970,5 +970,13 @@
   "ui_d5e6f7a8": {
     "zh": "指定您希望将内容翻译成的语言",
     "en": "Choose the language to translate content into"
+  },
+  "ui_f0a1b2c3": {
+    "zh": "清除缓存",
+    "en": "Clear cache"
+  },
+  "ui_a1b2c3f0": {
+    "zh": "清理缓存成功",
+    "en": "Cache cleared"
   }
 }
