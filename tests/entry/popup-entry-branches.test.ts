@@ -84,46 +84,51 @@ describe('服务列表与配置回填的空值分支', () => {
 })
 
 describe('页面状态渲染的各个形态', () => {
-  it('status.query 返回 running → 显示「翻译中」', async () => {
+  it('status.query 返回 running → 精简条显示段数、播报「开始翻译」', async () => {
     responses['status:query'] = {
       ok: true,
       data: { translated: false, mode: 'dual', translatedCount: 2, running: true },
     }
     await clickAndFlush('translate')
     delete responses['status:query']
-    assert.match(byId('page-status').innerHTML, /翻译中/)
+    // 2026-11-17：可见状态只有「已译 N 段」，running 语义转移到 sr-only 播报区
+    assert.match(byId('page-status-compact').textContent ?? '', /已译 2 段/)
+    assert.match(byId('page-status-announcer').textContent ?? '', /开始翻译/)
   })
 
-  it('status.query 返回 translated → 显示「已翻译」', async () => {
+  it('status.query 返回 translated → 精简条显示段数、播报完成', async () => {
     responses['status:query'] = {
       ok: true,
       data: { translated: true, mode: 'translation', translatedCount: 7, running: false },
     }
     await clickAndFlush('translate')
     delete responses['status:query']
-    assert.match(byId('page-status').innerHTML, /已翻译/)
-    assert.match(byId('page-status').innerHTML, /仅译文/)
+    // 2026-11-17：可见状态只显示段数；mode（仅译文）已不在状态条体现，
+    // 完成态由 sr-only 播报区（ui_42609aaf）承载
+    assert.match(byId('page-status-compact').textContent ?? '', /已译 7 段/)
+    assert.match(byId('page-status-announcer').textContent ?? '', /翻译完成，共 7 段/)
   })
 
-  it('status.query 返回 errorCount > 0 → 追加错误数并单独播报', async () => {
+  it('status.query 返回 errorCount > 0 → 错误数单独播报', async () => {
     responses['status:query'] = {
       ok: true,
       data: { translated: true, mode: 'dual', translatedCount: 4, running: false, errorCount: 3 },
     }
     await clickAndFlush('translate')
     delete responses['status:query']
-    assert.match(byId('page-status').innerHTML, /错误 3/)
-    assert.match(byId('page-status-announcer').textContent ?? '', /错误/)
+    // 2026-11-17：可见条不显示错误数，错误数只在播报区（ui_1d16ed84）
+    assert.match(byId('page-status-compact').textContent ?? '', /已译 4 段/)
+    assert.match(byId('page-status-announcer').textContent ?? '', /出现 3 个错误/)
   })
 
-  it('status.query 返回 running=false 且未翻译 → 显示「尚未翻译」', async () => {
+  it('status.query 返回 running=false 且未翻译 → 精简条显示「已译 0 段」', async () => {
     responses['status:query'] = {
       ok: true,
       data: { translated: false, mode: 'dual', translatedCount: 0, running: false },
     }
     await clickAndFlush('translate')
     delete responses['status:query']
-    assert.match(byId('page-status').innerHTML, /尚未翻译/)
+    assert.match(byId('page-status-compact').textContent ?? '', /已译 0 段/)
   })
 })
 
@@ -132,7 +137,7 @@ describe('后台无响应的回退', () => {
     responses['status:query'] = undefined
     await clickAndFlush('translate')
     delete responses['status:query']
-    assert.match(byId('page-status').textContent ?? '', /不可翻译/)
+    assert.match(byId('page-status-compact').textContent ?? '', /不可翻译/)
   })
 
   it('toggle:mode 返回 undefined → 回退 no_response（2026-11-17：无模式下拉，靠状态文案）', async () => {

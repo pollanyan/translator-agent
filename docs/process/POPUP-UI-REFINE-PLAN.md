@@ -99,9 +99,18 @@
   抽屉内 site-mode 选择器、状态条底部轻量样式。
   ⚠️ Chrome/Edge 不支持原生 `<input switch>`（Safari 17.4+ only）⇒ 保留 checkbox+role=switch。
 
-### 验证
+### 第二轮微调（2026-11-17 · 用户二次截图标注）
 
-- 真浏览器截图 `/tmp/ui-shots/popup.png`：外观对齐图1（品牌行 + 紧凑胶囊 + 服务卡片
-  + 精致 switch + 粉红主按钮 + 2 功能按钮 + 底部状态条 + footer）；
-- ui-smoke 断言更新（品牌行存在、无会员入口、抽屉动作 >=1）；
-- popup 单测适配新结构（4 下拉→3、删取消/正文/深链用例的旧控件引用）。
+用户对比后指出仍有多处不符，按原版 `pm()`/`km()`/`R6()`/`toe()` 源码逐行取证
+（不再凭标注猜）二次修正：
+- **下拉箭头通病**：`.lang-cell select` / `.service-line select` 用 `background`
+  简写覆盖了全局的箭头 background-image ⇒ 改用 `background-color`，补回所有下拉箭头；
+- **服务/AI专家补 label**：对齐原版 `R6()` 的 `label + "："` 结构（翻译服务/AI 专家）；
+- **ⓘ 移入 label**：对齐原版 `toe()` —— 问号在 label 内紧跟文字，switch 为兄弟节点；
+- **删独立状态条**：footer 中栏改精简「已译 N 段」，版本号弱化小字保留
+  （`#page-status` → `#page-status-compact`，状态丰富文案只在 sr-only 播报区）；
+- 源语言 auto 显示「自动检测」而非原版括号形态（需页面语言信息，本轮不做，
+  标注「缺下拉箭头」已通过 CSS 修复）。
+
+验证：check 1502/1502、e2e 30/30、ui 16+12、lint/format/build 全绿；
+真浏览器截图确认：所有下拉有箭头 + label + ⓘ 紧贴文字 + footer 精简状态。

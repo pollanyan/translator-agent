@@ -140,7 +140,8 @@ describe('popup 初始化', () => {
   })
 
   it('初始页面状态写入可见区，且首次不打断式播报', () => {
-    assert.match(byId('page-status').textContent ?? '', /尚未翻译/)
+    // 2026-11-17：精简状态条只显示「已译 N 段」，初始为 0 段
+    assert.match(byId('page-status-compact').textContent ?? '', /已译 0 段/)
     assert.equal(byId('page-status-announcer').textContent, '')
   })
 })
@@ -259,14 +260,15 @@ describe('配置持久化与状态播报', () => {
       { translated: true, mode: 'dual', translatedCount: 4, running: false, errorCount: 2 },
     ]
     await clickAndFlush('translate')
+    // 2026-11-17：可见精简条不显示错误数，错误数只在 sr-only 播报区（ui_1d16ed84）
     assert.match(byId('page-status-announcer').textContent ?? '', /出现 2 个错误/)
-    assert.match(byId('page-status').innerHTML ?? '', /错误 2/)
   })
 
   it('页面不可翻译 → renderPageStatus(null) 且播报一次', async () => {
     statusQueue = [null]
     await clickAndFlush('translate')
-    assert.match(byId('page-status').textContent ?? '', /不可翻译/)
+    // 2026-11-17：不可翻译时精简条显示 ui_31cb29a4（含「不可翻译」）
+    assert.match(byId('page-status-compact').textContent ?? '', /不可翻译/)
     assert.equal(byId('page-status-announcer').textContent, '当前页面不可翻译')
   })
 
@@ -276,11 +278,12 @@ describe('配置持久化与状态播报', () => {
       { translated: true, mode: 'dual', translatedCount: 2, running: false },
     ]
     await clickAndFlush('translate')
-    const html = byId('page-status').innerHTML
+    // 2026-11-17：精简条是 span，用 textContent 比较（语义不变：未变化时不重写 DOM）
+    const text = byId('page-status-compact').textContent
     // 第二次渲染时 translatedCount 变了，必然重写；这里验证状态机不重复播报
     const announced = byId('page-status-announcer').textContent
     await clickAndFlush('to-page-end')
-    assert.notEqual(byId('page-status').innerHTML, html)
+    assert.notEqual(byId('page-status-compact').textContent, text)
     assert.equal(byId('page-status-announcer').textContent, announced)
   })
 

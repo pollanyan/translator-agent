@@ -74,16 +74,18 @@
         </div>
       </div>
 
-      <!-- 翻译服务 + AI 专家（原版 km()：服务下拉在上，AI 专家下拉在下） -->
+      <!-- 翻译服务 + AI 专家（原版 km() R6()：label"：" + 带自定义箭头的下拉） -->
       <div class="service-block">
         <div class="service-line">
-          <select id="service" aria-label="翻译服务">
+          <label for="service" data-i18n="ui_0e785211">翻译服务</label>
+          <select id="service">
             <option value="bing">Bing</option>
             <option value="google">Google</option>
           </select>
         </div>
         <div class="service-line">
-          <select id="assistant" aria-label="AI 专家"></select>
+          <label for="assistant" data-i18n="ui_78ea07f0">AI 专家</label>
+          <select id="assistant"></select>
           <!-- 2026-11-17：原版 AI 专家的提示词预设由服务端下发（aiAssistantIds），
                本项目不搬服务端素材（SPEC §A.5）⇒ assistantId 仅配置保真、运行时零消费
                ⇒ 按「不实现的绝不出现空壳」显式标注，不冒充已实现。 -->
@@ -94,18 +96,22 @@
       <!-- 启用 AI 精翻（原版 popup.enableAIContext + tooltip；
            开关写的是**当前服务**的 AI 设置，服务级，见 DESIGN §16.2。
            2026-11-17：说明小字移到 ⓘ 点击后才显示，不再常驻。 -->
+      <!-- 2026-11-17：对齐原版 toe() —— ⓘ 在 label 内紧跟文字后，switch 是兄弟节点。
+           用户图2标注「移到这里」= 问号贴着「启用 AI 精翻」文字。 -->
       <div class="row switch-row">
-        <label for="ai-context" data-i18n="ui_6dc14a1a">启用 AI 精翻</label>
-        <span
-          class="info-dot"
-          id="ai-context-info"
-          role="button"
-          tabindex="0"
-          aria-label="说明"
-          aria-expanded="false"
-          aria-controls="ai-context-hint"
-          >?</span
-        >
+        <label for="ai-context">
+          <span data-i18n="ui_6dc14a1a">启用 AI 精翻</span>
+          <span
+            class="info-dot"
+            id="ai-context-info"
+            role="button"
+            tabindex="0"
+            aria-label="说明"
+            aria-expanded="false"
+            aria-controls="ai-context-hint"
+            >?</span
+          >
+        </label>
         <input type="checkbox" id="ai-context" class="inline" role="switch" />
       </div>
       <!-- 说明小字：2026-11-17 按用户建议从常驻改为「点 ⓘ 才显示」 -->
@@ -167,11 +173,10 @@
         </button>
       </div>
 
-      <!-- 状态条（原版 popup 无此条；2026-11-17 按用户建议从顶部移到底部） -->
-      <div id="page-status" data-i18n="ui_7a0b199e">正在读取页面状态…</div>
-
       <!-- 操作反馈区（翻译中 / 成功 / 失败提示） -->
       <div id="status" role="status" aria-live="polite"></div>
+      <!-- 2026-11-17：删除独立状态条（用户标注「空白行，建议删除」），
+           状态精简后移到 footer 中栏（见下方 #page-status-compact）。 -->
     </div>
 
     <!-- Footer（原版 popup.js:93034-93159 ZR()：左「⚙ 设置」/ 中版本号 / 右「更多功能」）
@@ -186,6 +191,9 @@
         <span data-i18n="ui_7debf9cb">设置</span>
       </button>
       <div class="footer-center">
+        <!-- 2026-11-17：中栏从版本号改为精简状态「已译 N 段」（用户验收口径）。
+             版本号保留为弱化小字（不占主视觉），仍满足「patch 可见」要求。 -->
+        <span class="footer-status" id="page-status-compact">已译 0 段</span>
         <span class="footer-version" id="popup-version">—</span>
       </div>
       <button type="button" class="footer-link" id="open-more" data-i18n="ui_2dd28152">

@@ -21,7 +21,8 @@ function el<T extends HTMLElement>(id: string): T {
   return node as T
 }
 
-const pageStatusEl = el<HTMLDivElement>('page-status')
+// 2026-11-17：状态从独立条目精简为 footer 中栏「已译 N 段」
+const pageStatusCompact = el<HTMLSpanElement>('page-status-compact')
 const pageStatusAnnouncerEl = el<HTMLDivElement>('page-status-announcer')
 const statusEl = el<HTMLDivElement>('status')
 const serviceSelect = el<HTMLSelectElement>('service')
@@ -349,7 +350,7 @@ async function saveSettings(): Promise<void> {
 /**
  * 渲染页面状态。
  *
- * 2026-11-12 无障碍整改：`#page-status` 由 2s 轮询刷新，原先带 `aria-live="polite"`，
+ * 2026-11-12 无障碍整改：状态（现为 `#page-status-compact`）由 2s 轮询刷新，原先带 `aria-live="polite"`，
  * 会让读屏软件每 2 秒重播一次「已译 N 段」。现在可见区不设 live，且内容未变化时
  * 不写 DOM；只有「开始翻译 / 翻译完成 / 出现错误」这类**状态跃迁**才写入 sr-only
  * 播报区（WCAG 4.1.3 状态消息，且不刷屏）。
@@ -358,22 +359,13 @@ let lastStatusHtml = ''
 let lastAnnouncedState = ''
 
 function renderPageStatus(status: PageStatus | null): void {
-  let html: string
-  if (!status) {
-    html = t('ui_31cb29a4')
-  } else {
-    const parts = [
-      status.running ? t('ui_0735ecec') : status.translated ? t('ui_028d3d3d') : t('ui_0494f3dc'),
-      t('ui_361bb39a', status.translatedCount),
-      status.mode === 'dual' ? t('ui_7dc23478') : t('ui_ed3e914b'),
-    ]
-    if ((status.errorCount ?? 0) > 0) parts.push(t('ui_cff9b104', status.errorCount))
-    html = parts.join(' · ')
-  }
+  // 2026-11-17：原版 popup 无状态条，用户要求 footer 只显示精简「已译 N 段」。
+  const count = status?.translatedCount ?? 0
+  const html = status ? `已译 ${count} 段` : t('ui_31cb29a4')
 
-  // 避免 2s 轮询造成的无意义 DOM 写入（也避免读屏误判内容变化）
+  // 避免 2s 轮询造成的无意义 DOM 写入
   if (html !== lastStatusHtml) {
-    pageStatusEl.innerHTML = html
+    pageStatusCompact.textContent = html
     lastStatusHtml = html
   }
 

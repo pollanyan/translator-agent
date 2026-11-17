@@ -290,12 +290,15 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     assert.match(version, /^V\s?\d+\.\d+\.\d+$/, `popup 版本号应形如 V X.Y.Z：${version}`)
     const sourceOptions = await page.$$eval('#source-lang option', (els) => els.length)
     assert.ok(sourceOptions >= 10, '源语言下拉应完整')
+    // 2026-11-17：独立状态条精简为 footer 中栏的「已译 N 段」
     await page.waitForFunction(
       () =>
-        (document.getElementById('page-status') as HTMLElement | null)?.textContent?.includes('段'),
+        (
+          document.getElementById('page-status-compact') as HTMLElement | null
+        )?.textContent?.includes('段'),
       { timeout: 10_000 },
     )
-    const status = await page.$eval('#page-status', (el) => el.textContent ?? '')
+    const status = await page.$eval('#page-status-compact', (el) => el.textContent ?? '')
     assert.match(status, /已译/, '应显示页面翻译状态')
     await page.close()
   })

@@ -64,7 +64,8 @@ describe('popup 无活动标签页 / 后台失败的降级行为', () => {
 
   it('currentTabId 为 null 时跳过状态查询，页面状态保持初始文案', () => {
     assert.equal(sentTypes.includes('status:query'), false)
-    assert.match(byId('page-status').textContent ?? '', /正在读取页面状态/)
+    // 2026-11-17：精简条初始文案为「已译 0 段」（popup.html 初始值，无 tabId 时不渲染）
+    assert.match(byId('page-status-compact').textContent ?? '', /已译 0 段/)
     assert.equal(byId('page-status-announcer').textContent, '')
   })
 
