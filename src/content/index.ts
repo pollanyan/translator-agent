@@ -99,6 +99,20 @@ import { readFrameGuardContext, shouldSkipInvisibleFrame } from './content-guard
 import { showSameLangToast } from './same-lang-toast.ts'
 
 /**
+ * 2026-11-17 按需注入的防重复哨兵。
+ * background 在 content 不可达时会 `scripting.executeScript` 注入 content.js；
+ * 若 ping 只是瞬时失败（content 实际已注入），二次注入会注册第二个 onMessage
+ * 监听器 ⇒ 同一次 translate:start 被处理两遍 ⇒ 页面出现双份译文。
+ * 用一个模块级全局标记（executeScript 与 manifest 注入共享同一 isolated world）
+ * 确保只注册一次监听器 / 只跑一次 init。
+ */
+const CONTENT_LOADED_FLAG = '__imtAgentContentLoaded'
+const contentAlreadyLoaded = (globalThis as Record<string, unknown>)[CONTENT_LOADED_FLAG] === true
+;(globalThis as Record<string, unknown>)[CONTENT_LOADED_FLAG] = true
+/** 仅首次注入的实例注册监听器 / 跑 init；按需注入的重复副本直接跳过。 */
+const isPrimaryContentInstance = !contentAlreadyLoaded
+
+/**
  * 段落入队观察器的 rootMargin 由 `generalRule.visibleObserverScreens` 推导。
  *
  * 证据：`content_main.js` @2371183 `yge()`：
@@ -2218,8 +2232,15 @@ function cancelPageTranslation(): void {
 
 /** 消息监听（来自 background 的指令）。 */
 chrome.runtime.onMessage.addListener((raw) => {
+  if (!isPrimaryContentInstance) return false
   const message = raw as { type?: string; payload?: Record<string, unknown> }
   switch (message.type) {
+    // 2026-11-17：后台翻译前的可达性探测（content 已注入 ⇒ 此监听器存在）。
+    // ⚠️ 不能用 `return true`（那表示「稍后异步 sendResponse」，不调用会让消息
+    // 通道挂起直到关闭 ⇒ 报 "message channel closed before a response was received"）。
+    case 'content:ping': {
+      return false // 同步无回复 => sendMessage 立即 resolve，通道正常关闭
+    }
     case 'translate:start': {
       // ⚠️ background 的命令分支（`src/background/index.ts` 的
       // `toggleTranslateTheWholePage` / `toggleTranslateTheMainPage`）会随消息
@@ -2315,63 +2336,64 @@ function ensureSitePreference(): Promise<'always' | 'never' | null> {
   return sitePreferencePromise
 }
 
-/** 初始化。 */
-void (async () => {
-  const settings = await loadSettings()
-  const rule = settings?.generalRule
+/** 初始化（仅首次注入的实例执行；按需注入的重复副本跳过）。 */
+if (isPrimaryContentInstance)
+  void (async () => {
+    const settings = await loadSettings()
+    const rule = settings?.generalRule
 
-  // ⚠️ **批 4 / 批 5（2026-11-16）**：原版的页面初始化有**三道时序门**，
-  // 本项目此前一道都没有 ⇒ 补齐（逐条出处见 `page-init-gate.ts` 的文件头）。
-  //
-  // ① **domready 竞速**（原版 `init_page_daily`，`entry.js:113494-113498`）：
-  //    `Promise.race([domready, timeout(domCheckTimeout || 100)])`。
-  //    ⚠️ 竞速的结果被丢弃 ⇒ 它只是「**最多等到 domready**」的时序门。
-  //    本项目内容脚本是 `document_start`（与原版一致）⇒ 这道门**真的会等**。
-  await waitForDomReady(document, rule?.domCheckTimeout ?? 100)
+    // ⚠️ **批 4 / 批 5（2026-11-16）**：原版的页面初始化有**三道时序门**，
+    // 本项目此前一道都没有 ⇒ 补齐（逐条出处见 `page-init-gate.ts` 的文件头）。
+    //
+    // ① **domready 竞速**（原版 `init_page_daily`，`entry.js:113494-113498`）：
+    //    `Promise.race([domready, timeout(domCheckTimeout || 100)])`。
+    //    ⚠️ 竞速的结果被丢弃 ⇒ 它只是「**最多等到 domready**」的时序门。
+    //    本项目内容脚本是 `document_start`（与原版一致）⇒ 这道门**真的会等**。
+    await waitForDomReady(document, rule?.domCheckTimeout ?? 100)
 
-  // ② **主框架文本门槛**（原版 `H9e()`，`entry.js:112683-112710`）：
-  //    正文文本不足 `mainFrameMinTextCount` / `mainFrameMinWordCount`
-  //    ⇒ **推迟开翻**（原版用重试执行器每 100 ms 试一次，
-  //    超过 `config.domReadyDetectTimeout ?? 3000` 后**继续翻**）。
-  //    iframe 里超时 ⇒ 原版抛错 ⇒ 该 frame **不翻**。
-  if (rule) {
-    const canTranslate = await waitForMainFrameText({
-      thresholds: {
-        mainFrameMinTextCount: rule.mainFrameMinTextCount,
-        mainFrameMinWordCount: rule.mainFrameMinWordCount,
-      },
-      // 原版 `e.config.domReadyDetectTimeout`：**原版配置里没有这个字段**
-      // （全仓只在读取点出现一次）⇒ 恒为 undefined ⇒ 走 `?? 3000`。
-      timeout: 3000,
-      // 原版 `(e.mainFrame || document.body)?.innerText || ""`
-      readText: () => mainFrameText(document),
-      // 原版 `Xe()`：iframe 内失败时**不继续翻**。
-      isFrame: window.top !== window.self,
-    })
-    if (!canTranslate) {
-      console.log('[content] iframe 正文文本不足，跳过翻译（原版 H9e 抛错）')
-      return
+    // ② **主框架文本门槛**（原版 `H9e()`，`entry.js:112683-112710`）：
+    //    正文文本不足 `mainFrameMinTextCount` / `mainFrameMinWordCount`
+    //    ⇒ **推迟开翻**（原版用重试执行器每 100 ms 试一次，
+    //    超过 `config.domReadyDetectTimeout ?? 3000` 后**继续翻**）。
+    //    iframe 里超时 ⇒ 原版抛错 ⇒ 该 frame **不翻**。
+    if (rule) {
+      const canTranslate = await waitForMainFrameText({
+        thresholds: {
+          mainFrameMinTextCount: rule.mainFrameMinTextCount,
+          mainFrameMinWordCount: rule.mainFrameMinWordCount,
+        },
+        // 原版 `e.config.domReadyDetectTimeout`：**原版配置里没有这个字段**
+        // （全仓只在读取点出现一次）⇒ 恒为 undefined ⇒ 走 `?? 3000`。
+        timeout: 3000,
+        // 原版 `(e.mainFrame || document.body)?.innerText || ""`
+        readText: () => mainFrameText(document),
+        // 原版 `Xe()`：iframe 内失败时**不继续翻**。
+        isFrame: window.top !== window.self,
+      })
+      if (!canTranslate) {
+        console.log('[content] iframe 正文文本不足，跳过翻译（原版 H9e 抛错）')
+        return
+      }
     }
-  }
 
-  if (settings) {
-    applyState(settings.translationMode, settings.translationPosition)
-    // ③ **开翻前的初始等待**（原版 `initPage()`，`entry.js:110609-110610`）：
-    //    `if (e.rule.urlChangeDelay) await dn(e.rule.urlChangeDelay)`。
-    //    ⚠️ 出厂 50 ms ⇒ 只影响**开始翻译的时刻**，不改请求体。
-    if (rule?.urlChangeDelay) await delay(rule.urlChangeDelay)
-    // 原版 `Sce(document.body, e.rule.initialGlobalAttributes)`
-    // （entry.js:110615，`initPage` 阶段）：对 `document.body` 做一次
-    // **批量**属性写入（`querySelectorAll` + 逐属性 set）。
-    // 出厂 `{}` ⇒ 空操作；站点规则可覆盖（801 条里 2 条）。
-    applyBatchGlobalAttributes(
-      document.body,
-      settings.generalRule.initialGlobalAttributes as GlobalAttributeTable | undefined,
-    )
-  }
-  // 站点偏好：`always` ⇒ 页面加载即自动翻译（原版 popup 开关语义）。
-  sitePreference = await ensureSitePreference()
-  if (sitePreference === 'always' && settings) {
-    await translatePage({ area: settings.translationArea, toPageEnd: true })
-  }
-})()
+    if (settings) {
+      applyState(settings.translationMode, settings.translationPosition)
+      // ③ **开翻前的初始等待**（原版 `initPage()`，`entry.js:110609-110610`）：
+      //    `if (e.rule.urlChangeDelay) await dn(e.rule.urlChangeDelay)`。
+      //    ⚠️ 出厂 50 ms ⇒ 只影响**开始翻译的时刻**，不改请求体。
+      if (rule?.urlChangeDelay) await delay(rule.urlChangeDelay)
+      // 原版 `Sce(document.body, e.rule.initialGlobalAttributes)`
+      // （entry.js:110615，`initPage` 阶段）：对 `document.body` 做一次
+      // **批量**属性写入（`querySelectorAll` + 逐属性 set）。
+      // 出厂 `{}` ⇒ 空操作；站点规则可覆盖（801 条里 2 条）。
+      applyBatchGlobalAttributes(
+        document.body,
+        settings.generalRule.initialGlobalAttributes as GlobalAttributeTable | undefined,
+      )
+    }
+    // 站点偏好：`always` ⇒ 页面加载即自动翻译（原版 popup 开关语义）。
+    sitePreference = await ensureSitePreference()
+    if (sitePreference === 'always' && settings) {
+      await translatePage({ area: settings.translationArea, toPageEnd: true })
+    }
+  })()

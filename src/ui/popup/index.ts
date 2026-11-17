@@ -296,8 +296,16 @@ async function populateServices(): Promise<void> {
 }
 
 async function resolveTab(): Promise<void> {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
-  currentTabId = tab?.id ?? null
+  // ⚠️ 2026-11-17 回归修复：扩展页面自身不能当翻译目标。
+  // 当 popup 作为独立页面打开（或某些 headless/多窗口场景），active tab 查询
+  // 可能返回 chrome-extension:// 页面 ⇒ 给它发 translate:start 会报
+  // "Could not establish connection. Receiving end does not exist."（content 未注入）。
+  // 过滤扩展页 + 无网址页，只保留真正可注入 content script 的网页标签。
+  const tabs = await chrome.tabs.query({ active: true, currentWindow: true })
+  const target = tabs.find(
+    (t) => t.id !== undefined && t.url && !t.url.startsWith('chrome-extension://'),
+  )
+  currentTabId = target?.id ?? null
 }
 
 /** 读取配置并回填 UI。 */

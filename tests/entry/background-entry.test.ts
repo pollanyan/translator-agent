@@ -114,10 +114,12 @@ describe('translate:page / cancel / status', () => {
     })
     assert.equal(reply.ok, true)
     assert.deepEqual(reply.data, { started: true })
-    const start = state.tabMessages.find((entry) => entry.tabId === 7)?.message as Record<
-      string,
-      unknown
-    >
+    // 2026-11-17：翻译前会先发 content:ping 探测可达性，故按 type 找
+    // translate:start，而不是取第一条 tab 消息。
+    const start = state.tabMessages.find(
+      (entry) =>
+        entry.tabId === 7 && (entry.message as Record<string, unknown>)?.type === 'translate:start',
+    )?.message as Record<string, unknown> | undefined
     assert.equal(start?.type, 'translate:start')
     assert.deepEqual((start?.payload as Record<string, unknown>)?.area, 'main')
     assert.equal((start?.payload as Record<string, unknown>)?.toPageEnd, true)

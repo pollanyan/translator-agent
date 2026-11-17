@@ -163,6 +163,10 @@ export function installChromeMock(options: MockOptions = {}): Installed {
     storage: { local: storageArea, sync: storageArea },
     tabs: {
       query: async () => state.tabs.slice(),
+      // 2026-11-17：background 的 resolveTabId 加固会用 tabs.get 校验显式
+      // tabId 是否为扩展页（chrome-extension://），mock 必须提供，否则走
+      // 异常兜底路径，测不到真实分支。
+      get: async (tabId: number) => state.tabs.find((tab) => tab.id === tabId),
       sendMessage: (tabId: number, message: unknown) => {
         state.tabMessages.push({ tabId, message })
         return options.tabsSendMessage?.(tabId, message)

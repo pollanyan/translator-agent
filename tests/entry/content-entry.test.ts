@@ -110,6 +110,18 @@ describe('内容脚本初始化', () => {
 })
 
 describe('翻译主链路', () => {
+  it('content:ping 同步返回 false —— 消息通道正常关闭，不挂起（v0.0.14 回归）', () => {
+    // 背景翻译前用 content:ping 探测 content 是否注入。监听器若 `return true`
+    // 却之不调用 sendResponse，会让 sendMessage 报
+    // "A listener indicated an asynchronous response ... channel closed before
+    //  a response was received"，导致可达性探测误判为「不可达」→ 触发错误注入
+    // 兜底 / 误报 content_unreachable。必须是同步 false。
+    sent.length = 0
+    const result = dispatch({ type: 'content:ping', payload: {} })
+    assert.equal(result, false, 'content:ping 必须同步返回 false（无异步回复）')
+    assert.equal(sent.length, 0, 'content:ping 不应触发任何后台调用')
+  })
+
   it('translate:start 触发扫描、分批请求译文并上报状态', async () => {
     sent.length = 0
     translateCalls = 0

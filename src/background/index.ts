@@ -138,8 +138,22 @@ async function resolveTabId(
   payload: { tabId?: number },
   sender: chrome.runtime.MessageSender,
 ): Promise<number | undefined> {
-  if (typeof payload.tabId === 'number') return payload.tabId
-  if (typeof sender.tab?.id === 'number') return sender.tab.id
+  // 2026-11-17 回归加固：显式 tabId 也可能是扩展页自身（popup 在独立页/多窗口时
+  // 误把它当 active tab 传进来）。给扩展页发 translate:start 没有 content 接收端。
+  // 若是扩展页 ⇒ 忽略该 tabId，回退到下面的「活动网页标签」查找。
+  if (typeof payload.tabId === 'number') {
+    try {
+      const tab = await chrome.tabs.get(payload.tabId)
+      if (tab?.id !== undefined && !tab.url?.startsWith('chrome-extension://')) {
+        return payload.tabId
+      }
+    } catch {
+      // tab 不存在 ⇒ 落到下面的活动标签查找
+    }
+  }
+  if (typeof sender.tab?.id === 'number' && !sender.tab.url?.startsWith('chrome-extension://')) {
+    return sender.tab.id
+  }
 
   // popup / options 发来的消息：查当前活动标签页
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
@@ -187,20 +201,45 @@ async function handleMessage(
       }
       sessions.set(tabId, session)
 
-      // 通知 content script 开始翻译
+      // 通知 content script 开始翻译。
+      // 2026-11-17 回归加固：更新扩展后，用户**已打开的旧标签页**不会重新注入
+      // content script ⇒ sendMessage 报 "Receiving end does not exist"。
+      // 兜底：先探测，失败则按需 executeScript 注入 content.js 后重试一次。
+      const startPayload = {
+        to: target,
+        from: source,
+        // 2026-11-13：**本次请求的服务**。popup / 命令没指定时用配置里的
+        // 服务（而不是 undefined），否则内容脚本会退回硬编码的 bing。
+        service: message.payload.service ?? settings.translationService,
+        ...(area ? { area } : {}),
+        ...(message.payload.toPageEnd ? { toPageEnd: true } : {}),
+      }
+      const ping = (): Promise<unknown> =>
+        chrome.tabs.sendMessage(tabId, { type: 'content:ping', payload: {} })
+      let reachable = true
       try {
-        await chrome.tabs.sendMessage(tabId, {
-          type: 'translate:start',
-          payload: {
-            to: target,
-            from: source,
-            // 2026-11-13：**本次请求的服务**。popup / 命令没指定时用配置里的
-            // 服务（而不是 undefined），否则内容脚本会退回硬编码的 bing。
-            service: message.payload.service ?? settings.translationService,
-            ...(area ? { area } : {}),
-            ...(message.payload.toPageEnd ? { toPageEnd: true } : {}),
-          },
-        })
+        await ping()
+      } catch {
+        reachable = false
+      }
+      if (!reachable) {
+        try {
+          await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] })
+          await ping()
+          reachable = true
+        } catch {
+          reachable = false
+        }
+      }
+      if (!reachable) {
+        sessions.delete(tabId)
+        return fail(
+          'content_unreachable',
+          '内容脚本未响应：该页面无法注入（浏览器内部页或权限受限）',
+        )
+      }
+      try {
+        await chrome.tabs.sendMessage(tabId, { type: 'translate:start', payload: startPayload })
       } catch (error) {
         sessions.delete(tabId)
         return fail('content_unreachable', `内容脚本未响应：${String(error)}`)

@@ -1,17 +1,15 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
-  "version": "0.0.13",
+  "version": "0.0.14",
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
-
   "icons": {
     "16": "icons/16.png",
     "32": "icons/32.png",
     "48": "icons/48.png",
     "128": "icons/128.png"
   },
-
   "action": {
     "default_popup": "popup.html",
     "default_title": "__MSG_extensionShortName__",
@@ -22,17 +20,12 @@
       "128": "icons/128.png"
     }
   },
-
   "background": {
     "service_worker": "background.js"
   },
-
   "options_page": "options.html",
-
   "permissions": ["storage", "activeTab", "scripting", "contextMenus", "commands"],
-
   "host_permissions": ["<all_urls>"],
-
   "content_scripts": [
     {
       "matches": ["<all_urls>", "file:///*", "*://*/*"],
@@ -42,29 +35,35 @@
       "match_about_blank": true
     }
   ],
-
   "commands": {
     "toggleTranslatePage": {
       "description": "__MSG_cmdToggleTranslatePage__",
-      "suggested_key": { "default": "Alt+Shift+T" }
+      "suggested_key": {
+        "default": "Alt+Shift+T"
+      }
     },
     "toggleTranslateTheWholePage": {
       "description": "__MSG_cmdToggleTranslateWholePage__",
-      "suggested_key": { "default": "Alt+Shift+W" }
+      "suggested_key": {
+        "default": "Alt+Shift+W"
+      }
     },
     "toggleOnlyTransation": {
       "description": "__MSG_cmdToggleOnlyTranslation__",
-      "suggested_key": { "default": "Alt+D" }
+      "suggested_key": {
+        "default": "Alt+D"
+      }
     },
     "toggleTranslateToThePageEndImmediately": {
       "description": "__MSG_cmdToggleTranslateToPageEnd__",
-      "suggested_key": { "default": "Alt+E" }
+      "suggested_key": {
+        "default": "Alt+E"
+      }
     },
     "toggleTranslateTheMainPage": {
       "description": "__MSG_cmdToggleTranslateMainPage__"
     }
   },
-
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'"
   }

@@ -3,7 +3,26 @@
 > 新会话先读本文件，再读 `docs/delivery/SPEC.md`（要求与验收）与 `docs/delivery/DESIGN.md`（具体规格）。
 > 本文件只讲：**现在到哪了、怎么验证、还差什么、下一步做什么**。
 >
-> 🔴 **最新状态指针（2026-11-15 · 阶段 4 收口；优先于下方所有指针）**：
+> 🔴 **最新状态指针（2026-11-17 · v0.0.14 翻译回归修复；优先于下方所有指针）**：
+> **用户强制要求：每一轮 UI 改动都必须做三类回归测试**（用户原话「除了做对比测试
+> 比对差异性，每一轮一定要做一下回归测试，包括单元测试、集成测试（界面与翻译联动）
+> 与用户测试（模仿用户使用场景，做一下实测）」）。v0.0.13 只做了 UI 对照与 response.ok
+> 断言，漏了「点按钮 → 真出译文」的用户场景，结果翻译回归未发现。
+> - **回归根因**：popup 作为独立页/多窗口时 active tab 查询返回扩展页自身，
+>   `resolveTab()` 未过滤 ⇒ 对 chrome-extension:// 页发 translate:start 没有 content
+>   接收端 ⇒ 用户看到「内容脚本未响应：Could not establish connection」。
+> - **修复**：三处加固见 `CHANGELOG.md` v0.0.14；新增 content 防重复注入哨兵。
+> - **回归测试（已落地，每轮必跑）**：
+>   ① 单测 `npm test`：**1506/1506**（新增 7 条：content:ping 同步返回、popup
+>      resolveTab 过滤扩展页、background 显式 tabId/sender.tab 扩展页回退、
+>      content 不可达时按需注入与失败兜底）；
+>   ② 集成（界面↔翻译）`tests/entry/popup-entry.test.ts`：点主按钮发 translate:page；
+>   ③ 用户场景 E2E `tests/e2e/user-translation-regression.test.ts`（`npm run test:e2e`
+>      **30/30**）：**点击真实 popup 按钮** → 断言页面 DOM 出现译文 wrapper，
+>     不再只验 response.ok；用 SW fetch patch 打假译文，页面置前台触发观察器。
+> - **gate**：check 1506/1506、e2e 30/30、ui 16+12、lint/format/build 全绿。
+>
+> 🔴 **历史状态指针（2026-11-15 · 阶段 4 收口）**：
 > ① **目标**：按原插件 v1.34.4 代码逻辑完整复刻、翻译质量不低于原版。
 >    **gate 全绿**：`check` 1363/1363、`test:e2e` 29/29、
 >    `test:ui` options 16/16 + popup 12/12、`verify:snapshot` 16 组可比、

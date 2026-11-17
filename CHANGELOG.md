@@ -4,6 +4,20 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-17 版本 0.0.14（翻译功能回归修复 + 三类回归测试 · 只递增最后一位）**：
+> 用户反馈「点 popup 翻译报『内容脚本未响应：Could not establish connection』」——
+> 根因：popup 作为独立页/多窗口时 active tab 查询返回扩展页自身，`resolveTab()`
+> 未过滤 ⇒ 对扩展页发 translate:start 没有 content 接收端。三处加固：
+> ① popup `resolveTab()` 过滤 chrome-extension:// 页；
+> ② background `resolveTabId()` 用 tabs.get 校验显式 tabId / sender.tab，扩展页一律回退
+>    到活动网页标签；
+> ③ translate:page 发 translate:start 前先 content:ping 探测，不可达则 scripting
+>    按需注入 content.js 重试（content:ping 同步返回 false，不挂起消息通道）；
+>    加防重复注入哨兵，避免二次注入导致双译文。
+> **回归测试（用户强制要求，每轮必做）**：单测 1506/1506（新增 7 条覆盖 ping/resolveTab/
+> 显式 tabId 加固/按需注入）；E2E 30/30（新增「点 popup 按钮 → DOM 译文」真实用户场景，
+> 不再只验 response.ok）；ui 16+12、lint/format/build 全绿。
+>
 > **2026-11-17 版本 0.0.13（抽屉留白修复 + 删本站翻译 · 只递增最后一位）**：
 > 按规格 §2.3 确认抽屉只保留 4 开关 + 立即翻译到页面底部：删除多出的「本站翻译」
 > （hB() 仅 legacy 布局调用，现代布局与 Fm() 均无）；抽屉从 `inset:0` 撑满改为

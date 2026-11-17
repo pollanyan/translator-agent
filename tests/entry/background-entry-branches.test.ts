@@ -141,6 +141,108 @@ describe('目标标签页解析', () => {
     assert.equal(reply.ok, false)
     assert.equal(reply.error?.code, 'no_tab')
   })
+
+  it('显式 tabId 指向扩展页 → 忽略并回退到活动网页标签（v0.0.14 回归）', async () => {
+    // popup 作为独立页打开时，active tab 查询可能返回扩展页自身并作为显式
+    // tabId 传来 ⇒ 给它发 translate:start 没有 content 接收端。加固后应
+    // 通过 tabs.get 识别扩展页、回退到真正的网页标签。
+    const previous = state.tabs
+    // mock 的 tabs.query 返回全部标签、代码取第一个当 active tab（真实 Chrome
+    // 的 query({active:true}) 只返回一个），故把网页标签放首位模拟活动标签。
+    state.tabs = [
+      { id: 7, url: 'https://example.com/page' }, // 活动网页标签（query 首位）
+      { id: 9, url: 'chrome-extension://test/popup.html' }, // 显式 tabId（扩展页）
+    ]
+    let sentTo: number | undefined
+    patchTabsSendMessage((tabId, message) => {
+      if (message === undefined || (message as { type?: string }).type === 'translate:start') {
+        sentTo = tabId
+      }
+      return { ok: true }
+    })
+    const reply = await dispatch({ type: 'translate:page', payload: { tabId: 9, to: 'zh-CN' } }, {})
+    state.tabs = previous
+    assert.equal(reply.ok, true, `应回退到网页标签：${JSON.stringify(reply)}`)
+    assert.equal(sentTo, 7, 'translate:start 应发往网页标签 7，而非扩展页 9')
+  })
+
+  it('sender.tab 是扩展页（无显式 tabId）→ 不采用，回退到活动网页标签（v0.0.14 回归）', async () => {
+    const previous = state.tabs
+    state.tabs = [{ id: 7, url: 'https://example.com/page' }]
+    let sentTo: number | undefined
+    patchTabsSendMessage((tabId, message) => {
+      if (message === undefined || (message as { type?: string }).type === 'translate:start') {
+        sentTo = tabId
+      }
+      return { ok: true }
+    })
+    const reply = await dispatch(
+      { type: 'translate:page', payload: { to: 'zh-CN' } },
+      { tab: { id: 9, url: 'chrome-extension://test/popup.html' } },
+    )
+    state.tabs = previous
+    assert.equal(reply.ok, true)
+    assert.equal(sentTo, 7, '不应采用扩展页 sender.tab，应回退到网页标签 7')
+  })
+})
+
+describe('内容脚本按需注入兜底（v0.0.14 回归）', () => {
+  it('content:ping 失败 → executeScript 注入后重试成功 → translate:start 正常发送', async () => {
+    const previous = state.tabs
+    state.tabs = [{ id: 7, url: 'https://example.com/page' }]
+    let pingCount = 0
+    let startedTo: number | undefined
+    patchTabsSendMessage((tabId, message) => {
+      const type = (message as { type?: string } | undefined)?.type
+      if (type === 'content:ping') {
+        pingCount++
+        if (pingCount === 1) throw new Error('Receiving end does not exist')
+        return { ok: true }
+      }
+      if (type === 'translate:start') startedTo = tabId
+      return { ok: true }
+    })
+    let injected = 0
+    const chromeMock = (
+      globalThis as unknown as {
+        chrome: { scripting: { executeScript: unknown } }
+      }
+    ).chrome
+    const original = chromeMock.scripting.executeScript
+    chromeMock.scripting.executeScript = async () => {
+      injected++
+      return []
+    }
+    const reply = await dispatch({ type: 'translate:page', payload: { tabId: 7, to: 'zh-CN' } })
+    chromeMock.scripting.executeScript = original
+    state.tabs = previous
+    assert.equal(reply.ok, true, `注入后应翻译成功：${JSON.stringify(reply)}`)
+    assert.equal(injected, 1, '应尝试注入 content.js 一次')
+    assert.equal(pingCount, 2, '应 ping 两次（首次失败 + 注入后重试）')
+    assert.equal(startedTo, 7)
+  })
+
+  it('ping 持续失败且注入也失败 → content_unreachable', async () => {
+    const previous = state.tabs
+    state.tabs = [{ id: 7, url: 'https://example.com/page' }]
+    patchTabsSendMessage(() => {
+      throw new Error('Receiving end does not exist')
+    })
+    const chromeMock = (
+      globalThis as unknown as {
+        chrome: { scripting: { executeScript: unknown } }
+      }
+    ).chrome
+    const original = chromeMock.scripting.executeScript
+    chromeMock.scripting.executeScript = async () => {
+      throw new Error('Cannot access contents of the page')
+    }
+    const reply = await dispatch({ type: 'translate:page', payload: { tabId: 7, to: 'zh-CN' } })
+    chromeMock.scripting.executeScript = original
+    state.tabs = previous
+    assert.equal(reply.ok, false)
+    assert.equal(reply.error?.code, 'content_unreachable')
+  })
 })
 
 describe('语言检测的降级', () => {
