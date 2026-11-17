@@ -581,8 +581,8 @@
     "description": "（无 matches 字段）"
   },
   "ui_8c44ee6a": {
-    "message": "通用（common）",
-    "description": "通用（common）"
+    "message": "通用",
+    "description": "通用"
   },
   "ui_8c7a73e4": {
     "message": "直接翻译页面前多少个字符",
