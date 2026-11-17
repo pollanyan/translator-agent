@@ -945,8 +945,8 @@
     "description": "按所选主题显示译文字体"
   },
   "ui_eb3f7e30": {
-    "message": "测试服务",
-    "description": "测试服务"
+    "message": "检测连通",
+    "description": "检测连通"
   },
   "ui_ed3e914b": {
     "message": "仅译文",
@@ -1015,5 +1015,9 @@
   "ui_e5f6a7b8": {
     "message": "快捷键",
     "description": "快捷键"
+  },
+  "ui_d4e5f6a7": {
+    "message": "在此选择要使用的翻译服务；服务在「翻译服务」分区配置",
+    "description": "在此选择要使用的翻译服务；服务在「翻译服务」分区配置"
   }
 }

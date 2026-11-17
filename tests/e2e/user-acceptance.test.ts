@@ -5,7 +5,7 @@
  * 要求做打通 UI 与翻译逻辑的集成/验收测试）：
  *
  *   ① options 里按原插件「添加模型提供商」方式配置一个自定义 AI 服务；
- *   ② 点「测试服务」按钮立即验证可用性；
+ *   ② 点「检测连通」按钮立即验证可用性；
  *   ③ 打开 popup：服务下拉出现配置好的服务 + 免费的微软/谷歌；
  *   ④ 选中该服务，对一个真实网页点「翻译此页」；
  *   ⑤ 译文渲染进页面，且 mock 服务收到的请求**带鉴权头**
@@ -127,7 +127,7 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     await page.close()
   })
 
-  it('② 「测试服务」按钮立即验证可用性（凭据注入正确 ⇒ 成功）', async () => {
+  it('② 「检测连通」按钮立即验证可用性（凭据注入正确 ⇒ 成功）', async () => {
     assert.ok(provider)
     const page = await openExtensionPage('options.html', '#svc-add')
     await page.click('#svc-add')
@@ -140,12 +140,12 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
       bs.map((b) => ({ text: b.textContent?.trim() ?? '', aria: b.getAttribute('aria-label') })),
     )
     assert.ok(
-      buttons.some((b) => b.text.includes('测试服务')),
-      `服务行应有「测试服务」按钮：${JSON.stringify(buttons)}`,
+      buttons.some((b) => b.text.includes('检测连通')),
+      `服务行应有「检测连通」按钮：${JSON.stringify(buttons)}`,
     )
     // 点它 → 用**已存凭据**发一条真实翻译请求
     await page.$$eval('#c-rows tr button', (bs) => {
-      const target = bs.find((b) => b.textContent?.includes('测试服务'))
+      const target = bs.find((b) => b.textContent?.includes('检测连通'))
       ;(target as HTMLButtonElement | undefined)?.click()
     })
     await page.waitForFunction(

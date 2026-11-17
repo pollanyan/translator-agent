@@ -163,8 +163,11 @@ describeE2E('配置界面 E2E（options / popup）', () => {
       { timeout: 10_000 },
     )
 
-    // 删除
-    await page.click('#c-rows tr button.danger')
+    // 删除（2026-11-17：入口已移到「翻译服务」服务行，自定义表格不再重复）
+    await page.$$eval('#svc-list button.danger', (bs) => {
+      const target = bs.find((b) => (b.getAttribute('aria-label') ?? '').includes('删除此提供商'))
+      ;(target as HTMLButtonElement | undefined)?.click()
+    })
     await page.waitForFunction(() => document.querySelectorAll('#c-rows tr').length === 0, {
       timeout: 10_000,
     })

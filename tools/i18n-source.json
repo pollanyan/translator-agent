@@ -900,8 +900,8 @@
     "en": "Font applied to the selected theme"
   },
   "ui_eb3f7e30": {
-    "zh": "测试服务",
-    "en": "Test Service"
+    "zh": "检测连通",
+    "en": "Check Connection"
   },
   "ui_ed3e914b": {
     "zh": "仅译文",
@@ -970,5 +970,9 @@
   "ui_e5f6a7b8": {
     "zh": "快捷键",
     "en": "Keyboard Shortcuts"
+  },
+  "ui_d4e5f6a7": {
+    "zh": "在此选择要使用的翻译服务；服务在「翻译服务」分区配置",
+    "en": "Choose the translation service to use; configure services in the Translation Services section"
   }
 }

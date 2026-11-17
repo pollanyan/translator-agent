@@ -563,6 +563,19 @@ function renderServiceList(currentService: string): void {
       edit.textContent = t('ui_a7f814c0')
       edit.addEventListener('click', () => openServiceEditor(row))
 
+      // 删除（规格 §4.0 / §1.3.1：自定义服务行含「删除」；内置目录服务不可删除）。
+      // 用户 2026-11-17 明确：删除入口**只在服务行**，不再在「自定义模型 API」
+      // 表格里重复提供 —— 单一入口，避免两处维护同一动作。
+      if (row.kind === 'custom') {
+        const remove = document.createElement('button')
+        remove.type = 'button'
+        remove.className = 'link danger'
+        remove.setAttribute('aria-label', t('ui_208885bd'))
+        remove.textContent = t('ui_3755f56f')
+        remove.addEventListener('click', () => void deleteCustom(row.id))
+        actions.appendChild(remove)
+      }
+
       actions.append(test, edit)
       item.appendChild(actions)
       groupList.appendChild(item)
@@ -654,14 +667,9 @@ function renderCustomList(): void {
     test.textContent = t('ui_eb3f7e30')
     test.addEventListener('click', () => void testService(provider.providerId, cStatus))
 
-    const remove = document.createElement('button')
-    remove.type = 'button'
-    remove.className = 'danger small'
-    remove.setAttribute('aria-label', t('ui_208885bd'))
-    remove.textContent = t('ui_3755f56f')
-    remove.addEventListener('click', () => void deleteCustom(provider.providerId))
-
-    actionTd.append(edit, document.createTextNode(' '), test, document.createTextNode(' '), remove)
+    // 2026-11-17：删除按钮已移到「翻译服务」分区的服务行（规格 §4.0 /
+    // 用户明确单一入口），此表格不再重复提供删除，避免两处维护同一动作。
+    actionTd.append(edit, document.createTextNode(' '), test)
     tr.appendChild(actionTd)
     cRows.appendChild(tr)
   }
@@ -1003,11 +1011,71 @@ async function restoreCustomAiDefaults(): Promise<void> {
 
 const sTarget = el<HTMLInputElement>('s-target')
 const sSource = el<HTMLInputElement>('s-source')
+const sService = el<HTMLSelectElement>('s-service')
 const sMode = el<HTMLSelectElement>('s-mode')
 const sPosition = el<HTMLSelectElement>('s-position')
 const sArea = el<HTMLSelectElement>('s-area')
 const sSameLang = el<HTMLInputElement>('s-same-lang')
 const sAiTranslated = el<HTMLInputElement>('s-ai-translated')
+
+/**
+ * 填充 #general 的「翻译服务」下拉（规格 §1.4，原版 entry.js:35152-35362）。
+ *
+ * 数据源是 services:list —— 与 popup 服务下拉、§1.3 服务列表**同一份**
+ * 「已配置的服务」（免费引擎 + 内置目录/AI 服务 + 自定义提供商）。
+ * 这样 #general 的下拉只负责「引用/选择用哪个服务」，配置入口在 §1.3，
+ * 二者分工明确；选中值写入 settings.translationService，与「设为默认」等价。
+ */
+async function fillServiceSelect(current: string): Promise<void> {
+  const response = await send<{
+    services: { id: string; name: string; group?: 'free' | 'pro' | 'custom' }[]
+  }>({ type: 'services:list', payload: { includeHidden: true } })
+  if (!response.ok || !response.data.services?.length) {
+    // 无服务时至少保留当前值，避免下拉空白导致保存时丢失配置
+    sService.textContent = ''
+    const fallback = document.createElement('option')
+    fallback.value = current || 'bing'
+    fallback.textContent = current || 'bing'
+    sService.appendChild(fallback)
+    return
+  }
+  sService.textContent = ''
+  const groups: { key: string; label: string }[] = [
+    { key: 'free', label: t('ui_e767c73a') },
+    { key: 'pro', label: t('ui_a7836c9c') },
+    { key: 'custom', label: t('ui_b61ef356') },
+  ]
+  const byGroup = new Map<string, { id: string; name: string }[]>()
+  for (const service of response.data.services) {
+    const key = service.group ?? 'free'
+    const list = byGroup.get(key) ?? []
+    list.push(service)
+    byGroup.set(key, list)
+  }
+  for (const group of groups) {
+    const list = byGroup.get(group.key)
+    if (!list?.length) continue
+    const optgroup = document.createElement('optgroup')
+    optgroup.label = group.label
+    for (const service of list) {
+      const option = document.createElement('option')
+      option.value = service.id
+      option.textContent = service.name || service.id
+      optgroup.appendChild(option)
+    }
+    sService.appendChild(optgroup)
+  }
+  // 回选当前默认服务；若它已不在列表（如凭据被删）则保留当前值作为首项
+  if (response.data.services.some((s) => s.id === current)) {
+    sService.value = current
+  } else if (current) {
+    const extra = document.createElement('option')
+    extra.value = current
+    extra.textContent = current
+    sService.insertBefore(extra, sService.firstChild)
+    sService.value = current
+  }
+}
 
 async function loadGeneral(): Promise<void> {
   const response = await send<{ value: Record<string, unknown> }>({
@@ -1031,6 +1099,8 @@ async function loadGeneral(): Promise<void> {
   // 翻译服务列表（原版「服务列表」页口径）：当前默认服务来自配置。
   currentTranslationService = String(settings.translationService ?? 'bing')
   renderServiceList(currentTranslationService)
+  // #general 的翻译服务下拉（§1.4）引用同一份已配置服务，与列表的「设为默认」等价。
+  await fillServiceSelect(currentTranslationService)
   // 内置提供商覆盖配置同在该对象里（userSettings 为 looseObject，保留未知键）
   const overrides = settings.builtinProviderOverrides
   builtinOverrides =
@@ -1044,6 +1114,8 @@ async function saveGeneral(): Promise<void> {
       patch: {
         targetLanguage: sTarget.value.trim() || 'zh-CN',
         sourceLanguage: sSource.value.trim() || 'auto',
+        // §1.4 翻译服务下拉：引用 §1.3 配置的服务，写入默认服务（与「设为默认」等价）。
+        translationService: sService.value || 'bing',
         translationMode: sMode.value,
         translationPosition: sPosition.value,
         translationArea: sArea.value,
@@ -1061,6 +1133,11 @@ async function saveGeneral(): Promise<void> {
     },
   })
   statusEl.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+  if (response.ok) {
+    // 下拉改了默认服务 ⇒ 同步服务列表的「当前默认」标记（两个入口同一份状态）。
+    currentTranslationService = sService.value || 'bing'
+    renderServiceList(currentTranslationService)
+  }
 }
 
 // —— 进阶设置（原版 options/entry.js:47938 `U_()`）——

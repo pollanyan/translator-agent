@@ -61,6 +61,23 @@ describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
     assert.equal(cardHeads, 10, `应有 10 个统一卡头，实际 ${cardHeads}`)
   })
 
+  it('#general 含翻译服务下拉，且引用 services:list（§1.4）', () => {
+    assert.ok(HTML.includes('id="s-service"'), '#general 应有翻译服务下拉')
+    // 下拉数据源是 services:list（与 popup / §1.3 服务列表同一份已配置服务）
+    const opts = readFileSync(new URL('../../src/ui/options/index.ts', import.meta.url), 'utf8')
+    assert.ok(opts.includes("type: 'services:list'"), '下拉应基于 services:list 填充')
+  })
+
+  it('删除入口只在服务行（自定义表格不再重复）', () => {
+    const opts = readFileSync(new URL('../../src/ui/options/index.ts', import.meta.url), 'utf8')
+    // renderServiceList 的服务行加删除；renderCustomList 的 cRows 不再有 remove
+    const customTable = opts.slice(
+      opts.indexOf('function renderCustomList'),
+      opts.indexOf('async function deleteCustom'),
+    )
+    assert.ok(!customTable.includes('deleteCustom('), '自定义表格不应再有删除按钮')
+  })
+
   it('卡头文案 data-i18n 与 fallback 对齐（terms/shortcuts 旧错配键已修）', () => {
     // 回归：此前 terms 卡头 key=ui_3603b2c6("翻译偏好")、shortcuts key=
     // ui_0bb645ae("全部设置")，真浏览器下显示错文案。

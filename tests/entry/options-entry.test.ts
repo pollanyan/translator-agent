@@ -7,6 +7,7 @@
  */
 
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { after, before, describe, it } from 'node:test'
 
 import { aiCommonSettingsSchema } from '../../src/shared/schema/ai-common-settings.ts'
@@ -31,6 +32,17 @@ function respond(message: unknown): unknown {
   switch (msg.type) {
     case 'config:get':
       return { ok: true, data: { value: parseUserSettings({}).settings } }
+    case 'services:list':
+      return {
+        ok: true,
+        data: {
+          services: [
+            { id: 'google', name: '谷歌翻译', group: 'free' },
+            { id: 'bing', name: '微软翻译', group: 'free' },
+            { id: 'deepseek', name: 'DeepSeek', group: 'pro' },
+          ],
+        },
+      }
     case 'provider:list':
       return {
         ok: true,
@@ -249,6 +261,39 @@ describe('AI 设置 / 常规设置 / 偏好设置', () => {
     sent.length = 0
     await clickAndFlush('save')
     assert.ok(sent.some((m) => m.type === 'config:set'))
+  })
+
+  describe('翻译服务下拉（§1.4 引用 §1.3 配置的服务 · v0.0.16 回归）', () => {
+    it('#general 的翻译服务下拉被 services:list 结果填充（含分组）', () => {
+      const sel = byId('s-service') as HTMLSelectElement
+      const ids = [...sel.querySelectorAll('option')].map((o) => (o as HTMLOptionElement).value)
+      assert.ok(ids.includes('google') && ids.includes('bing'), '应含免费引擎')
+      assert.ok(ids.includes('deepseek'), '应含已配置的服务')
+      assert.ok(sel.querySelectorAll('optgroup').length >= 2, '应按 free/pro/custom 分组')
+    })
+
+    it('保存常规设置把下拉选择写入 translationService', async () => {
+      const sel = byId('s-service') as HTMLSelectElement
+      sel.value = 'deepseek'
+      sent.length = 0
+      await clickAndFlush('save')
+      const set = sent.find((m) => m.type === 'config:set')
+      assert.equal(
+        (set?.payload as Record<string, unknown>)?.patch &&
+          (set?.payload as { patch: Record<string, unknown> }).patch.translationService,
+        'deepseek',
+        '下拉选择应写入 translationService（与「设为默认」等价）',
+      )
+    })
+
+    it('服务行有「检测连通」按钮文案（测试服务→检测连通已统一）', () => {
+      // ui_eb3f7e30 文案已统一为「检测连通」，HTML fallback 与各语言包同步。
+      const source = JSON.parse(
+        readFileSync(new URL('../../tools/i18n-source.json', import.meta.url), 'utf8'),
+      )
+      assert.equal(source['ui_eb3f7e30'].zh, '检测连通')
+      assert.equal(source['ui_eb3f7e30'].en, 'Check Connection')
+    })
   })
 
   it('添加术语行并保存偏好', async () => {

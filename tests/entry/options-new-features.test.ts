@@ -208,7 +208,7 @@ describe('③ 翻译服务分区（DeepSeek 两态 · 2026-11-14 方案 §1.3）
     for (const id of ['c-id', 'c-name', 'c-url', 'c-protocol', 'c-key']) {
       assert.ok(document.getElementById(id), `应有字段 ${id}`)
     }
-    // 有「测试服务」按钮（方案 §1.3.3）
-    assert.ok(document.getElementById('c-test'), '应有「测试服务」按钮')
+    // 有「检测连通」按钮（方案 §1.3.3；2026-11-17 由「测试服务」统一措辞）
+    assert.ok(document.getElementById('c-test'), '应有「检测连通」按钮')
   })
 })

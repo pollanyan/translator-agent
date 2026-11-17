@@ -248,8 +248,10 @@ describe('自定义提供商列表的编辑与删除', () => {
     assert.match(byId('c-status').textContent ?? '', /已保存/)
   })
 
-  it('点击删除 → provider:delete 并显示提示', async () => {
-    const remove = rowButton('c-rows', '删除此提供商')
+  it('点击删除 → provider:delete 并显示提示（入口已移到服务行，v0.0.16）', async () => {
+    // 2026-11-17：删除入口从「自定义模型 API」表格移到「翻译服务」服务行
+    // （规格 §4.0 / 用户裁决单一入口）。从 svc-list 找删除按钮。
+    const remove = rowButton('svc-list', '删除此提供商')
     sentTypes.length = 0
     remove.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)
@@ -269,7 +271,7 @@ describe('自定义提供商列表的编辑与删除', () => {
     await clickAndFlush('c-submit')
     delete responses['provider:create']
 
-    const remove = rowButton('c-rows', '删除此提供商')
+    const remove = rowButton('svc-list', '删除此提供商')
     remove.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)
     delete responses['provider:delete']
