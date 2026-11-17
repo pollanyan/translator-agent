@@ -84,10 +84,6 @@
     "message": "Created {1}",
     "description": "已创建 $1"
   },
-  "ui_0bb645ae": {
-    "message": "All Settings",
-    "description": "全部设置"
-  },
   "ui_0e785211": {
     "message": "Translation Service",
     "description": "翻译服务"
@@ -239,10 +235,6 @@
   "ui_344d1863": {
     "message": "Mouse hover: this build only provides the popup entry button; the translation pipeline is not implemented",
     "description": "鼠标悬停本版仅提供 popup 入口按钮，翻译链路未实现"
-  },
-  "ui_3603b2c6": {
-    "message": "Translation Preferences",
-    "description": "翻译偏好"
   },
   "ui_36d926f3": {
     "message": "Analyze article topic and writing style before translating",
@@ -772,10 +764,6 @@
     "message": "Custom API Model Catalog",
     "description": "自定义 API 模型清单"
   },
-  "ui_bb8527de": {
-    "message": "Webpage Translator Settings",
-    "description": "网页翻译设置"
-  },
   "ui_be576341": {
     "message": "Reset settings",
     "description": "重置设置"
@@ -1019,5 +1007,13 @@
   "ui_028d3d3d": {
     "message": "<b>Translated</b>",
     "description": "<b>已翻译</b>"
+  },
+  "ui_a1b2c3d4": {
+    "message": "AI Glossary",
+    "description": "AI 术语库"
+  },
+  "ui_e5f6a7b8": {
+    "message": "Keyboard Shortcuts",
+    "description": "快捷键"
   }
 }

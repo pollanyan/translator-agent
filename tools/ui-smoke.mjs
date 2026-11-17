@@ -157,6 +157,11 @@ try {
       sidebar: !!document.querySelector('.sidebar'),
       cards: document.querySelectorAll('.card').length,
       navItems: document.querySelectorAll('.nav-item').length,
+      // 2026-11-17 v0.0.15：分区顺序 / 区间分隔 / 静态页头护栏
+      navOrder: [...document.querySelectorAll('.nav-item')].map((n) => n.dataset.nav),
+      sectionOrder: [...document.querySelectorAll('.card.section')].map((s) => s.dataset.section),
+      sectionDividers: document.querySelectorAll('.section-divider').length,
+      hasPanelTitle: !!document.getElementById('panel-title'),
       // 2026-11-14 重做：顶部搜索条 + 模型两态 + 随模型展示的 AI 设置
       topSearch: !!document.querySelector('.app-searchbar #config-search-input'),
       svcAdd: !!document.querySelector('#svc-add'),
@@ -273,6 +278,12 @@ try {
       // 2026-11-14：左侧导航按原版 pit() 逐项过滤（16 项 − SPEC §3.2 排除项）= 10 项。
       assertions.push(['卡片 >= 10', shape.cards >= 10])
       assertions.push(['导航项 >= 10', shape.navItems >= 10])
+      assertions.push([
+        'DOM 分区顺序 === 导航顺序（点菜单不跳跃）',
+        JSON.stringify(shape.sectionOrder) === JSON.stringify(shape.navOrder),
+      ])
+      assertions.push(['分区间有分隔线（9 条）', shape.sectionDividers === 9])
+      assertions.push(['页头为静态标题（无 panel-title 联动）', shape.hasPanelTitle === false])
       assertions.push(['顶部搜索条存在', shape.topSearch])
       assertions.push(['模型两态：添加按钮 + 编辑表单容器', shape.svcAdd && shape.svcEditor])
       assertions.push(['AI 设置随模型展示', shape.aiSettingsBlocks >= 2])

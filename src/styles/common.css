@@ -419,6 +419,16 @@ button.link:hover:not(:disabled) {
   scroll-margin-top: 76px;
 }
 
+/* 通览模式下各分区之间的分隔线（2026-11-17 用户新需求）。
+   原版是 hash 单分区聚焦、无「区间之间」概念；用户选定整页通览后，
+   各卡同色边框+小间距难以分辨边界 ⇒ 在 section 间插 <hr> 明确分隔。 */
+.section-divider {
+  max-width: 940px;
+  margin: 6px auto 18px;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
 /* Tab 面板（编辑态里「第三方模型提供商」/「自定义模型 API」互斥切换） */
 .panel {
   display: none;

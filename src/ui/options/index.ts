@@ -518,6 +518,14 @@ function renderServiceList(currentService: string): void {
       item.dataset.configed = 'true'
       if (row.id === currentService) item.dataset.selected = 'true'
 
+      // 状态点（2026-11-17：规格 §4.0 / UI-REPLICA §1.3.1 明文要求；
+      // CSS 的 .svc-dot* 此前是死代码）。状态同时有文字（当前项/操作），
+      // 不只靠颜色 —— WCAG 1.4.1。
+      const dot = document.createElement('span')
+      dot.className = `svc-dot ${row.id === currentService ? 'svc-dot-on' : 'svc-dot-off'}`
+      dot.setAttribute('aria-hidden', 'true')
+      item.appendChild(dot)
+
       // 服务名
       const name = document.createElement('span')
       name.className = 'svc-item-name'
@@ -1787,8 +1795,18 @@ export const OPTION_SECTIONS = {
   ai: 'ai',
   /** AI 术语库。 */
   terms: 'terms',
+  /** 划词翻译。 */
+  selection_translation: 'selection_translation',
+  /** 鼠标悬停。 */
+  mouse_hover: 'mouse_hover',
   /** 快捷键。 */
   shortcuts: 'shortcuts',
+  /** 进阶设置。 */
+  advanced: 'advanced',
+  /** 导入 / 导出。 */
+  import_export: 'import_export',
+  /** 关于。 */
+  about: 'about',
 } as const
 
 export type OptionSection = keyof typeof OPTION_SECTIONS
@@ -1854,17 +1872,14 @@ function setupNav(): void {
   const links = Array.from(document.querySelectorAll<HTMLElement>('.nav-item'))
   if (links.length === 0) return
 
-  /** 高亮某个分区。 */
-  // 2026-11-17：顶部内容标题随当前分区联动（此前 panel-title 写死「基本设置」）。
-  const setPanelTitle = (id: string): void => {
-    const title = document.getElementById('panel-title')
-    const link = links.find((l) => l.dataset.nav === id)
-    if (title && link) title.textContent = link.textContent?.trim() || title.textContent
-  }
+  // 2026-11-17：深链/点击定位后的短暂抑制期，避免 observer 覆盖刚定位的高亮。
+  // 声明提到函数顶部 —— 点击处理器闭包会引用它，若声明在 `IO undefined` 的
+  // 提前 return 之后，无 IO 环境下点击会抛 ReferenceError（TDZ）。
+  let suppressUntil = 0
 
+  /** 高亮某个分区（页头为静态页面标题，不再随分区联动 —— 消除两套头部）。 */
   const setActive = (id: string): void => {
     for (const link of links) link.classList.toggle('active', link.dataset.nav === id)
-    setPanelTitle(id)
   }
 
   for (const link of links) {
@@ -1888,8 +1903,7 @@ function setupNav(): void {
   // 滚动联动：高亮当前视口内的分区
   if (typeof IntersectionObserver === 'undefined') return
   // 深链/点击定位后的短暂抑制期：避免 observer 把「刚定位到的高亮」覆盖掉
-  // （原版的 hash 路由没有这个竞态；我们通览模式才有）。
-  let suppressUntil = 0
+  // （原版的 hash 路由没有这个竞态；我们通览模式才有）。声明见函数顶部。
   const observer = new IntersectionObserver(
     (entries) => {
       if (Date.now() < suppressUntil) return

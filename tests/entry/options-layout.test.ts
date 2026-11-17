@@ -1,0 +1,79 @@
+/**
+ * Options 布局回归（v0.0.15）。
+ *
+ * 用户反馈两类问题，本测试把它们固化为护栏：
+ *  1. 「左边菜单顺序与右边内容顺序不一致，点菜单右边跳跃」——
+ *     DOM section 顺序必须与导航 nav-item 顺序逐项一致。
+ *  2. 「风格不一致：基本设置是大标题(图1)、翻译服务是卡片(图2)」——
+ *     页头必须是静态页面标题（无 id=panel-title、不随导航联动），
+ *     10 个分区统一 .card-head，卡头文案正确，分区间有分隔线。
+ */
+
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+
+import { readFileSync } from 'node:fs'
+
+/** 直接从 HTML 源码解析，不依赖 chrome/JS 运行时（纯结构护栏）。 */
+const HTML = readFileSync(new URL('../../public/options.html', import.meta.url), 'utf8')
+
+const navOrder = [...HTML.matchAll(/data-nav="([a-z_]+)"/g)].map((m) => m[1])
+const sectionOrder = [...HTML.matchAll(/data-section="([a-z_]+)"/g)].map((m) => m[1])
+
+describe('Options 分区顺序与导航一致（v0.0.15 回归）', () => {
+  it('导航项与 DOM section 数量一致（各 10 项）', () => {
+    assert.equal(navOrder.length, 10, `导航应有 10 项，实际 ${navOrder.length}`)
+    assert.equal(sectionOrder.length, 10, `section 应有 10 项，实际 ${sectionOrder.length}`)
+  })
+
+  it('DOM section 顺序 === 导航顺序（点菜单不跳跃）', () => {
+    assert.deepEqual(sectionOrder, navOrder)
+  })
+
+  it('顺序与规格 §1.2 一致', () => {
+    assert.deepEqual(navOrder, [
+      'general',
+      'services',
+      'ai',
+      'terms',
+      'selection_translation',
+      'mouse_hover',
+      'shortcuts',
+      'advanced',
+      'import_export',
+      'about',
+    ])
+  })
+})
+
+describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
+  it('页头为静态标题：无 panel-title（不再随导航联动）', () => {
+    assert.ok(!HTML.includes('id="panel-title"'), '页头不应再有可联动的 panel-title')
+  })
+
+  it('分区间有分隔线（9 条 = section 数 - 1）', () => {
+    const dividers = [...HTML.matchAll(/class="section-divider"/g)].length
+    assert.equal(dividers, 9, `应有 9 条区间分隔线，实际 ${dividers}`)
+  })
+
+  it('全部 10 个分区统一用 .card-head（无第二套头部）', () => {
+    const cardHeads = [...HTML.matchAll(/class="card-head"/g)].length
+    assert.equal(cardHeads, 10, `应有 10 个统一卡头，实际 ${cardHeads}`)
+  })
+
+  it('卡头文案 data-i18n 与 fallback 对齐（terms/shortcuts 旧错配键已修）', () => {
+    // 回归：此前 terms 卡头 key=ui_3603b2c6("翻译偏好")、shortcuts key=
+    // ui_0bb645ae("全部设置")，真浏览器下显示错文案。
+    const termsMatch = HTML.match(/data-i18n="([a-z0-9_]+)">AI 术语库<\/h2>/)
+    const shortcutsMatch = HTML.match(/data-i18n="([a-z0-9_]+)">快捷键<\/h2>/)
+    assert.ok(termsMatch, 'terms 卡头应存在')
+    assert.ok(shortcutsMatch, 'shortcuts 卡头应存在')
+    assert.notEqual(termsMatch[1], 'ui_3603b2c6')
+    assert.notEqual(shortcutsMatch[1], 'ui_0bb645ae')
+    const source = JSON.parse(
+      readFileSync(new URL('../../tools/i18n-source.json', import.meta.url), 'utf8'),
+    )
+    assert.equal(source[termsMatch[1]]?.zh, 'AI 术语库')
+    assert.equal(source[shortcutsMatch[1]]?.zh, '快捷键')
+  })
+})

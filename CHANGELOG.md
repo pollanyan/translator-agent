@@ -4,6 +4,25 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-17 版本 0.0.15（Options 顺序/风格/分隔线 · 只递增最后一位）**：
+> 用户反馈 Options 两点 + 一个新需求，按方法论先读规格 §1 + 原版 `pit()` 源码 +
+> 只读全面审计，确认根因后一次性修：
+> ① **顺序错位**：DOM section 顺序 `general,services,terms,shortcuts,ai,...` 与
+>    导航/规格 §1.2 `general,services,ai,terms,...,shortcuts,...` 不一致（ai/shortcuts
+>    两处错位）⇒ 点菜单右边跳跃。重排 DOM 与导航逐项一致，实测点 shortcuts 滚动
+>    目标 top=76（无跳跃）。
+> ② **两套头部**：`.topbar` 的 h1 随导航 `setPanelTitle()` 联动 ⇒「基本设置」既是
+>    大标题（图1）又是卡片头（图2）、而其它分区只有卡片头。去掉联动，页头改为静态
+>    「设置」，10 分区统一 `.card-head`。顺带修 terms/shortcuts 卡头**重排前就存在**
+>    的 i18n 错配（曾显示「翻译偏好/全部设置」而非「AI 术语库/快捷键」）。
+> ③ **新需求·区间分隔**：section 间插 9 条 `<hr class="section-divider">` + CSS，
+>    通览模式下各区间边界清晰。
+> 另修：hash 深链覆盖从 5/10 补全到 10/10；`suppressUntil` TDZ；服务列表状态点
+>    （规格 §4.0 明文要求，CSS 原是死代码）；清 3 个失效 i18n 键 + 新增 2 个卡头键。
+> **回归测试**：单测 1513/1513（新增 options-layout 7 条：顺序/静态页头/分隔线/
+> 卡头文案）；ui-smoke options 19/19（+3 条顺序/分隔线/页头断言）；e2e 30/30；
+> lint/format/build 全绿。真浏览器截图确认顺序一致、风格统一、分隔线清晰。
+>
 > **2026-11-17 版本 0.0.14（翻译功能回归修复 + 三类回归测试 · 只递增最后一位）**：
 > 用户反馈「点 popup 翻译报『内容脚本未响应：Could not establish connection』」——
 > 根因：popup 作为独立页/多窗口时 active tab 查询返回扩展页自身，`resolveTab()`

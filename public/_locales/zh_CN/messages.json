@@ -84,10 +84,6 @@
     "message": "已创建 {1}",
     "description": "已创建 $1"
   },
-  "ui_0bb645ae": {
-    "message": "全部设置",
-    "description": "全部设置"
-  },
   "ui_0e785211": {
     "message": "翻译服务",
     "description": "翻译服务"
@@ -239,10 +235,6 @@
   "ui_344d1863": {
     "message": "鼠标悬停本版仅提供 popup 入口按钮，翻译链路未实现",
     "description": "鼠标悬停本版仅提供 popup 入口按钮，翻译链路未实现"
-  },
-  "ui_3603b2c6": {
-    "message": "翻译偏好",
-    "description": "翻译偏好"
   },
   "ui_36d926f3": {
     "message": "翻译前分析文章主题与写作风格",
@@ -772,10 +764,6 @@
     "message": "自定义 API 模型清单",
     "description": "自定义 API 模型清单"
   },
-  "ui_bb8527de": {
-    "message": "网页翻译设置",
-    "description": "网页翻译设置"
-  },
   "ui_be576341": {
     "message": "重置设置",
     "description": "重置设置"
@@ -1019,5 +1007,13 @@
   "ui_028d3d3d": {
     "message": "<b>已翻译</b>",
     "description": "<b>已翻译</b>"
+  },
+  "ui_a1b2c3d4": {
+    "message": "AI 术语库",
+    "description": "AI 术语库"
+  },
+  "ui_e5f6a7b8": {
+    "message": "快捷键",
+    "description": "快捷键"
   }
 }
