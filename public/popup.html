@@ -79,6 +79,10 @@
         </div>
         <div class="service-line">
           <label for="assistant" data-i18n="ui_78ea07f0">AI 专家</label>
+          <!-- 2026-11-17：原版 AI 专家的提示词预设由服务端下发（aiAssistantIds），
+               本项目不搬服务端素材（SPEC §A.5）⇒ assistantId 仅配置保真、运行时零消费
+               ⇒ 按「不实现的绝不出现空壳」显式标注，不冒充已实现。 -->
+          <span class="dev-badge" data-i18n="ui_3b696d0a">开发中</span>
           <select id="assistant"></select>
         </div>
         <div class="service-line">
