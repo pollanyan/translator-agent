@@ -56,9 +56,10 @@ describe('popup 无活动标签页 / 后台失败的降级行为', () => {
     assert.equal(byId('status').classList.contains('error'), true)
   })
 
-  it('config:get 失败时不覆盖下拉的出厂值', () => {
-    assert.equal((byId('mode') as HTMLSelectElement).value, 'dual')
+  it('config:get 失败时不覆盖下拉的出厂值（2026-11-17：译文偏好已移到设置页）', () => {
+    assert.equal((byId('target-lang') as HTMLSelectElement).value, 'zh-CN')
     assert.equal((byId('source-lang') as HTMLSelectElement).value, 'auto')
+    assert.equal((byId('service') as HTMLSelectElement).value, 'bing')
   })
 
   it('currentTabId 为 null 时跳过状态查询，页面状态保持初始文案', () => {
@@ -75,9 +76,12 @@ describe('popup 无活动标签页 / 后台失败的降级行为', () => {
     assert.match(byId('status').textContent ?? '', /无法确定目标标签页/)
   })
 
-  it('取消按钮在无 tabId 时仍可发消息，且不抛未处理异常', async () => {
+  it('取消/还原在无 tabId 时仍可发 translate:cancel，且不抛未处理异常（2026-11-17：取消由主按钮「显示原文」态触发）', async () => {
     sentTypes.length = 0
-    byId('cancel').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    // 取消已无独立按钮：把主按钮置于「显示原文」态（dataset.state=restore）后点击，
+    // 走 restoreOriginal → translate:cancel（payload 的 tabId 为 undefined 也不抛错）。
+    ;(byId('translate') as HTMLButtonElement).dataset.state = 'restore'
+    byId('translate').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(6)
     assert.ok(sentTypes.includes('translate:cancel'))
   })

@@ -937,36 +937,57 @@ button.link:hover:not(:disabled) {
  */
 .popup .row.switch-row {
   display: grid;
-  grid-template-columns: 1fr auto;
-  grid-template-areas:
-    'label toggle'
-    'hint hint';
+  grid-template-columns: 1fr auto auto;
   align-items: center;
-  gap: 4px 10px;
+  gap: 8px;
 }
 
 .popup .row.switch-row > label {
-  grid-area: label;
   flex: none;
   width: auto;
 }
 
 .popup .row.switch-row > input[type='checkbox'] {
-  grid-area: toggle;
   justify-self: end;
   margin: 0;
 }
 
-/*
- * 说明文字：**按出现顺序逐行排**（`grid-auto-flow: row` + `grid-row: auto`），
- * 不能让两个 `.hint` 落进同一个 `hint` 区域 —— 那会重叠成一行。
- */
-.popup .row.switch-row > .hint {
-  grid-column: 1 / -1;
-  grid-row: auto;
-  flex: none;
-  width: auto;
-  line-height: 1.45;
+/* 说明小字移到 ⓘ 点击后才显示（2026-11-17），独立于 switch-row 之外 */
+.popup .ai-context-hint {
+  margin: -2px 0 2px;
+  line-height: 1.5;
+}
+
+.popup .ai-context-hint[hidden] {
+  display: none;
+}
+
+/* ⓘ 说明按钮：圆形描边 + 品牌色悬停，18px 点击区（WCAG 2.5.8 目标尺寸） */
+.info-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--text-3, #888);
+  border-radius: 50%;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+}
+
+.info-dot:hover,
+.info-dot[aria-expanded='true'] {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.info-dot:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .actions {
@@ -1154,7 +1175,131 @@ body.popup {
 }
 
 .popup .popup-body {
-  padding: 14px 16px 12px;
+  padding: 12px 14px 10px;
+}
+
+/* ── 顶部品牌行（2026-11-17 图1对齐：图标 + 名称 + AI 标）────────────── */
+.brand-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--primary);
+}
+.brand-mark svg {
+  width: 22px;
+  height: 22px;
+}
+.brand-name {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text-1);
+}
+.brand-tag {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--primary);
+  border: 1px solid var(--primary);
+  border-radius: 4px;
+  padding: 1px 4px;
+  line-height: 1.2;
+}
+
+/* ── 精致圆角 switch（brand-consistent-forms / switch 指南）────────────
+   Chrome/Edge 不支持原生 <input switch>（Safari 17.4+ only）⇒ 保留 checkbox
+   + role=switch，用 appearance:none 画轨道 + 滑块；accent-color 兜底；
+   :focus-visible 保证 ≥3:1 非文本对比（WCAG 1.4.11）。                  ── */
+.popup input[type='checkbox'][role='switch'],
+.drawer input[type='checkbox'][role='switch'] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 34px;
+  height: 20px;
+  flex: none;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--surface-3, #4a4a55);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+  accent-color: var(--primary);
+}
+.popup input[type='checkbox'][role='switch']::after,
+.drawer input[type='checkbox'][role='switch']::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 30%);
+  transition: transform 160ms ease;
+}
+.popup input[type='checkbox'][role='switch']:checked,
+.drawer input[type='checkbox'][role='switch']:checked {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.popup input[type='checkbox'][role='switch']:checked::after,
+.drawer input[type='checkbox'][role='switch']:checked::after {
+  transform: translateX(14px);
+}
+.popup input[type='checkbox'][role='switch']:focus-visible,
+.drawer input[type='checkbox'][role='switch']:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* ⚠️ Forced Colors 模式：系统色兜底，保留开关可辨识（color 指南） */
+@media (forced-colors: active) {
+  .popup input[type='checkbox'][role='switch'],
+  .drawer input[type='checkbox'][role='switch'] {
+    border: 1px solid ButtonText;
+  }
+  .popup input[type='checkbox'][role='switch']:checked,
+  .drawer input[type='checkbox'][role='switch']:checked {
+    background: Highlight;
+  }
+}
+
+/* 本站翻译下拉：抽屉内的一行选择器 */
+.drawer-item-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.drawer-item-select select {
+  flex: 1;
+  max-width: 180px;
+  min-height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-1);
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+/* 状态条移到底部（2026-11-17）：轻量单行，不再占顶部 */
+#page-status {
+  margin-top: 10px;
+  margin-bottom: 0;
 }
 
 #page-status {

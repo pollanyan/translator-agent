@@ -24,8 +24,13 @@
         文本翻译工作台），属排除范围 ⇒ 本版**不出现**这两个按钮。
     -->
     <div class="popup-body">
-      <!-- 状态条（原版 popup 无此条；本项目保留为翻译进度反馈） -->
-      <div id="page-status" data-i18n="ui_7a0b199e">正在读取页面状态…</div>
+      <!-- 2026-11-17 Popup 精修（对齐图1原插件、去掉图2冗余）：
+           · 顶部品牌行（纯展示，不做登录态/简洁模式 —— SPEC §3.2 排除会员）
+           · 语言对：去掉「原文语言/目标语言」文字标签，靠下拉值自解释
+           · 去掉「更多翻译服务」「译文偏好」「本站翻译」三行冗余
+             （本站翻译移到 More 抽屉，对齐原版 hB() 在 Fm() 里的位置）
+           · 状态条移到底部（主按钮下方），不再占据顶部
+           · AI 精翻：保留开关，说明小字移到 ⓘ 点击后才显示 -->
       <div
         id="page-status-announcer"
         class="sr-only"
@@ -34,11 +39,21 @@
         aria-atomic="true"
       ></div>
 
-      <!-- 语言对（原版 pm()：原文语言 → 目标语言，两个下拉并排 + 中间箭头） -->
+      <!-- 顶部品牌行（图1：头像 + 已登录 + 简洁模式；本项目纯展示品牌，无会员） -->
+      <div class="brand-head">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M12 2 4 6v6c0 5 3.4 8.7 8 10 4.6-1.3 8-5 8-10V6l-8-4Z" fill="currentColor" />
+          </svg>
+        </span>
+        <span class="brand-name" data-i18n="ui_122ee526">网页翻译</span>
+        <span class="brand-tag">AI</span>
+      </div>
+
+      <!-- 语言对（原版 pm()：两个下拉并排 + 箭头，无文字标签） -->
       <div class="lang-pair">
         <div class="lang-cell">
-          <label for="source-lang" data-i18n="ui_ca7e4519">原文语言</label>
-          <select id="source-lang">
+          <select id="source-lang" aria-label="原文语言">
             <option value="auto" data-i18n="ui_00ab1b88">自动检测</option>
             <option value="en">English</option>
             <option value="zh-CN" data-i18n="ui_93659150">简体中文</option>
@@ -55,64 +70,47 @@
           <path d="M4 12h14M13 7l5 5-5 5" />
         </svg>
         <div class="lang-cell">
-          <label for="target-lang" data-i18n="ui_e686eb75">目标语言</label>
-          <select id="target-lang"></select>
+          <select id="target-lang" aria-label="目标语言"></select>
         </div>
       </div>
 
       <!-- 翻译服务 + AI 专家（原版 km()：服务下拉在上，AI 专家下拉在下） -->
       <div class="service-block">
         <div class="service-line">
-          <label for="service" data-i18n="ui_0e785211">翻译服务</label>
-          <select id="service">
+          <select id="service" aria-label="翻译服务">
             <option value="bing">Bing</option>
             <option value="google">Google</option>
           </select>
         </div>
-        <!-- 「更多翻译服务」：原版 moreTranslationServices（popup.js:91656），
-             点击直达设置页 #services 分区 -->
         <div class="service-line">
-          <span class="service-spacer" aria-hidden="true"></span>
-          <button type="button" class="link-btn" id="open-services" data-i18n="ui_8e091d1f">
-            更多翻译服务
-          </button>
-        </div>
-        <div class="service-line">
-          <label for="assistant" data-i18n="ui_78ea07f0">AI 专家</label>
+          <select id="assistant" aria-label="AI 专家"></select>
           <!-- 2026-11-17：原版 AI 专家的提示词预设由服务端下发（aiAssistantIds），
                本项目不搬服务端素材（SPEC §A.5）⇒ assistantId 仅配置保真、运行时零消费
                ⇒ 按「不实现的绝不出现空壳」显式标注，不冒充已实现。 -->
           <span class="dev-badge" data-i18n="ui_3b696d0a">开发中</span>
-          <select id="assistant"></select>
-        </div>
-        <div class="service-line">
-          <label for="mode" data-i18n="ui_ed0eea8f">译文偏好</label>
-          <select id="mode">
-            <option value="dual" data-i18n="ui_7dc23478">双语对照</option>
-            <option value="translation" data-i18n="ui_ed3e914b">仅译文</option>
-          </select>
         </div>
       </div>
 
       <!-- 启用 AI 精翻（原版 popup.enableAIContext + tooltip；
-           开关写的是**当前服务**的 AI 设置，服务级，见 DESIGN §16.2） -->
+           开关写的是**当前服务**的 AI 设置，服务级，见 DESIGN §16.2。
+           2026-11-17：说明小字移到 ⓘ 点击后才显示，不再常驻。 -->
       <div class="row switch-row">
         <label for="ai-context" data-i18n="ui_6dc14a1a">启用 AI 精翻</label>
+        <span
+          class="info-dot"
+          id="ai-context-info"
+          role="button"
+          tabindex="0"
+          aria-label="说明"
+          aria-expanded="false"
+          aria-controls="ai-context-hint"
+          >?</span
+        >
         <input type="checkbox" id="ai-context" class="inline" role="switch" />
-        <div class="hint" data-i18n="ui_fd114692">
-          开启后，翻译时 AI 会自动关联上下文，深度理解当前语境，翻译质量更优。
-        </div>
       </div>
-
-      <!-- 本站翻译（2026-11-14 用户明确要的能力 · F-037）：
-           默认（每次手动）/ 始终翻译本站 / 从不翻译本站 -->
-      <div class="row">
-        <label for="site-mode" data-i18n="ui_843ea59f">本站翻译</label>
-        <select id="site-mode">
-          <option value="default" data-i18n="ui_a742181e">默认（每次手动）</option>
-          <option value="always" data-i18n="ui_8582b791">始终翻译本站</option>
-          <option value="never" data-i18n="ui_f6ff0af1">从不翻译本站</option>
-        </select>
+      <!-- 说明小字：2026-11-17 按用户建议从常驻改为「点 ⓘ 才显示」 -->
+      <div class="hint ai-context-hint" id="ai-context-hint" data-i18n="ui_fd114692" hidden>
+        开启后，翻译时 AI 会自动关联上下文，深度理解当前语境，翻译质量更优。
       </div>
 
       <!-- 主按钮行（原版 nie() + oie()：
@@ -168,6 +166,9 @@
           <span data-i18n="ui_2d1828de">划词翻译</span>
         </button>
       </div>
+
+      <!-- 状态条（原版 popup 无此条；2026-11-17 按用户建议从顶部移到底部） -->
+      <div id="page-status" data-i18n="ui_7a0b199e">正在读取页面状态…</div>
 
       <!-- 操作反馈区（翻译中 / 成功 / 失败提示） -->
       <div id="status" role="status" aria-live="polite"></div>
@@ -233,22 +234,24 @@
           </span>
           <input type="checkbox" id="edit-translation" role="switch" />
         </label>
+        <!-- 本站翻译（2026-11-17 从主界面移入抽屉，对齐原版 hB() 在 Fm() 里的位置）：
+             默认（每次手动）/ 始终翻译本站 / 从不翻译本站 -->
+        <div class="drawer-item drawer-item-select">
+          <span class="drawer-item-text" data-i18n="ui_843ea59f">本站翻译</span>
+          <select id="site-mode">
+            <option value="default" data-i18n="ui_a742181e">默认（每次手动）</option>
+            <option value="always" data-i18n="ui_8582b791">始终翻译本站</option>
+            <option value="never" data-i18n="ui_f6ff0af1">从不翻译本站</option>
+          </select>
+        </div>
         <!-- 「立即翻译到页面底部」：原版 More 抽屉里的**动作按钮**
-             （popup.js:94051-94054 → sendMessageToContent("translateToThePageEndImmediately")），
-             不是开关。 -->
+             （popup.js:94051-94054），不是开关。 -->
         <button type="button" class="drawer-action" id="to-page-end" data-i18n="ui_40acfe5f">
           立即翻译到页面底部
         </button>
-        <!-- 「翻译正文」：原版 manifest 的 toggleTranslateTheMainPage 在 v1.34.4 已标
-             【已废弃】，popup 无此按钮；本项目保留后台 area=main 能力，放抽屉里。 -->
-        <button type="button" class="drawer-action" id="main-only" data-i18n="ui_21c2d746">
-          翻译正文
-        </button>
-        <!-- 取消在途翻译：原版 popup 无独立按钮（取消在 More 抽屉的动作项里），
-             本项目保留后台 `translate:cancel` 能力，放在抽屉底部。 -->
-        <button type="button" class="drawer-action" id="cancel" data-i18n="ui_ff12d423">
-          取消翻译
-        </button>
+        <!-- ⚠️ 2026-11-17：删除「翻译正文」「取消翻译」两按钮。
+             原版 popup 无此二者：正文口径由 translationArea 配置控制，
+             取消由主按钮翻译中翻转「显示原文」实现（oie() 的 t==="Translating" → show-original）。 -->
       </div>
     </div>
 

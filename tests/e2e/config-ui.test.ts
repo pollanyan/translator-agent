@@ -250,36 +250,40 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     const page = await openExtensionPage('popup.html', '#translate')
     // 2026-11-14 按用户验收截图重做：主按钮 + 独立 [A] 模式按钮 +
     // 功能按钮只剩「鼠标悬停 / 划词翻译」（文档/文本翻译属 SPEC §3.2 排除）。
+    // 2026-11-17 Popup 精修：删除「翻译正文/取消翻译/更多翻译服务」，
+    // 「本站翻译」移入抽屉；新增纯展示品牌行（.brand-mark）。
     for (const id of [
       '#translate',
       '#toggle-mode',
       '#hover-translate',
       '#selection-translate',
       '#to-page-end',
-      '#main-only',
-      '#cancel',
       '#open-options',
-      '#open-services',
       '#open-more',
-      '#site-mode',
+      '#site-mode', // 现在在 More 抽屉里，仍在 DOM 中
       '#ai-context',
+      '#ai-context-info',
       '#popup-version',
+      '.brand-mark',
     ]) {
       assert.equal((await page.$(id)) !== null, true, `应存在控件 ${id}`)
     }
-    // 明确排除项不得出现在 UI 里（用户 2026-11-14 逐条点名）
+    // 明确排除项不得出现在 UI 里（用户 2026-11-14 逐条点名 + 11-17 删除的冗余）
     for (const selector of [
       '#doc-translate',
       '#text-translate',
       '.popup-head',
-      '.brand-mark',
       '.footer-privacy',
       '#restore',
+      '#main-only',
+      '#cancel',
+      '#open-services',
+      '#mode', // 译文偏好已移到设置页
     ]) {
       assert.equal((await page.$(selector)) === null, true, `不应出现 ${selector}`)
     }
     assert.equal(await page.$$eval('.widget-item', (els) => els.length), 2)
-    assert.equal(await page.$$eval('.drawer-action', (els) => els.length), 3)
+    assert.equal(await page.$$eval('.drawer-action', (els) => els.length), 1) // 仅「立即翻译到页面底部」
     // 版本号由 manifest 注入（patch 只递增最后一位，断言「vX.Y.Z」格式且非空，
     // 不硬编码具体值 —— 否则每次升版本都要改测试）。
     const version = await page.$eval('#popup-version', (el) => el.textContent ?? '')

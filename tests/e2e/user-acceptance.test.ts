@@ -294,20 +294,11 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     assert.equal(stored, true, `AI 精翻开关应写入服务 ${serviceId} 的 AI 设置`)
   })
 
-  it('⑥ popup 的「翻译服务设置」按钮直达配置的翻译服务分区', async () => {
-    const page = await openExtensionPage('popup.html', '#open-services')
-    await page.click('#open-services')
-    await new Promise((r) => setTimeout(r, 800))
-    // 找到**新打开**的设置页（URL 带 #services 的那个）
-    const pages = await browser!.pages()
-    const optionsPage = pages.find((p) => p.url().includes('options.html#services'))
-    assert.ok(optionsPage, `应打开设置页并带深链：${pages.map((p) => p.url()).join(' | ')}`)
-    // 深链应定位到「翻译服务」分区（导航高亮 + 滚动到位）
-    await optionsPage!.waitForFunction(
-      () => document.querySelector('.nav-item.active')?.textContent?.trim() === '翻译服务',
-      { timeout: 10_000 },
-    )
-    await optionsPage!.close()
+  it('⑥ 2026-11-17：popup 已移除冗余的「翻译服务设置」按钮，设置入口在 footer', async () => {
+    const page = await openExtensionPage('popup.html', '#translate')
+    // 冗余按钮已删（用户标注「完全冗余」），服务配置统一从 footer「设置」进入
+    assert.equal(await page.$('#open-services'), null)
+    assert.ok(await page.$('#open-options'), 'footer 设置入口应保留')
     await page.close()
   })
 

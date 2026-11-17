@@ -2,10 +2,12 @@
  * popup 新增能力的分支覆盖（2026-11-13）。
  *
  * 覆盖：
- *  ① 「显示原文」按钮 → `translate:cancel`（已翻译态的还原动作）；
- *  ② 「显示原文」按钮在未翻译时**禁用**（不该误导用户）；
- *  ③ AI 精翻开关 → `ai-settings:set`；失败时**回滚开关状态**并显示错误；
- *  ④ 「翻译服务设置」→ 打开 `options.html#services` 深链。
+ *  ① 主按钮双态：已翻译时翻转「显示原文」→ `translate:cancel`；
+ *  ② 主按钮 / [A] 模式键的快捷键标注从 manifest 动态读；
+ *  ③ AI 精翻开关 → `service-ai-settings:set`；失败时回滚开关状态并显示错误；
+ *  ④ 站点偏好 / 服务分组 / footer 设置入口。
+ *  （2026-11-17：原独立「显示原文/取消翻译」按钮与「更多翻译服务」深链按钮
+ *   已按原版删除，相关断言改为验证新结构。）
  *
  * 入口模块只加载一次，故本文件只放「同一入口 + 不同操作序列」的场景。
  */
@@ -13,10 +15,9 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 
-import { flush, installChromeMock, installDom, type Installed, type MockState } from './mock-env.ts'
+import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
 
 let installed: Installed
-let state: MockState
 let dom: ReturnType<typeof installDom>
 
 const byId = (id: string) => document.getElementById(id) as HTMLElement
@@ -81,7 +82,6 @@ before(async () => {
     },
     tabsSendMessage: async () => undefined,
   })
-  state = installed.state
   dom = installDom('popup.html')
   await import('../../src/ui/popup/index.ts')
   await flush(10)
@@ -233,11 +233,11 @@ describe('popup：翻译服务下拉分组', () => {
   })
 })
 
-describe('popup：翻译服务设置深链', () => {
-  it('点击打开 options.html#services 深链', async () => {
-    await click('open-services')
-    const created = state.createdTabs.at(-1)
-    assert.ok(created, '应调用 tabs.create')
-    assert.match(created!.url ?? '', /options\.html#services$/)
+describe('popup：翻译服务入口（2026-11-17 精简）', () => {
+  it('「更多翻译服务」按钮已移除，配置入口在设置页', async () => {
+    // 原图2的「更多翻译服务」链接属冗余（用户标注删除）；服务配置统一在 options。
+    assert.equal(document.getElementById('open-services'), null)
+    // footer 的「设置」仍在（进入 options 的入口）
+    assert.ok(document.getElementById('open-options'))
   })
 })

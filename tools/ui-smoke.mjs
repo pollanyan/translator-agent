@@ -173,9 +173,11 @@ try {
       visibleInputs: document.querySelectorAll('input,select,textarea,button').length,
     }),
     popup: () => ({
-      // 2026-11-14 按原版 popup.js 结构重做：去掉品牌顶栏 / 登录态 / 简洁模式，
-      // 去掉「文档翻译 / 文本翻译」（SPEC §3.2 排除 PDF）与「隐私持续保护中」。
-      noBrandHead: !document.querySelector('.popup-head') && !document.querySelector('.brand-mark'),
+      // 2026-11-17：按用户确认加「纯展示品牌行」（图标+名称，无登录态/简洁模式）。
+      // 旧断言「无品牌顶栏」作废 —— 现要求品牌行存在，且无会员入口。
+      hasBrandHead: !!document.querySelector('.brand-mark'),
+      noMembershipEntry:
+        !document.getElementById('login') && !document.querySelector('.popup-head'),
       langPair: !!document.querySelector('.lang-pair'),
       serviceBlock: !!document.querySelector('.service-block'),
       modeSwitch: !!document.getElementById('toggle-mode'),
@@ -288,7 +290,10 @@ try {
         ])
       }
     } else {
-      assertions.push(['无品牌顶栏（登录/简洁模式属排除项）', shape.noBrandHead])
+      assertions.push([
+        '纯展示品牌行存在、无登录/会员入口',
+        shape.hasBrandHead && shape.noMembershipEntry,
+      ])
       assertions.push([
         '语言对 + 服务块 + 独立 [A] 模式按钮',
         shape.langPair && shape.serviceBlock && shape.modeSwitch,
@@ -305,7 +310,8 @@ try {
         'footer 无「隐私持续保护中」、保留版本号',
         shape.noPrivacyEntry && shape.footerVersion,
       ])
-      assertions.push(['More 抽屉动作按钮 >= 3', shape.drawerActions >= 3])
+      // 2026-11-17：删「翻译正文/取消翻译」（原版无），只剩「立即翻译到页面底部」。
+      assertions.push(['More 抽屉动作按钮 >= 1（立即翻译到页面底部）', shape.drawerActions >= 1])
       assertions.push([
         'More 抽屉 4 个开关已接线（不再标「开发中」，ALIGNMENT F-055）',
         shape.devSwitches === 4 && shape.devBadges === 0,

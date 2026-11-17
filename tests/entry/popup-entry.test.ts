@@ -133,17 +133,15 @@ describe('popup 初始化', () => {
     assert.equal(select.value, 'bing')
   })
 
-  it('配置回填到 4 个下拉框', () => {
+  it('配置回填到 3 个下拉框（2026-11-17：译文偏好下拉移到设置页）', () => {
     assert.equal((byId('target-lang') as HTMLSelectElement).value, 'zh-CN')
     assert.equal((byId('source-lang') as HTMLSelectElement).value, 'auto')
-    assert.equal((byId('mode') as HTMLSelectElement).value, 'dual')
     assert.equal((byId('service') as HTMLSelectElement).value, 'bing')
   })
 
   it('初始页面状态写入可见区，且首次不打断式播报', () => {
     assert.match(byId('page-status').textContent ?? '', /尚未翻译/)
     assert.equal(byId('page-status-announcer').textContent, '')
-    assert.equal((byId('cancel') as HTMLButtonElement).disabled, true)
   })
 })
 
@@ -167,48 +165,32 @@ describe('五个翻译动作与后台消息等价', () => {
     assert.match(byId('status').textContent ?? '', /立即翻译到页面底部/)
   })
 
-  it('翻译正文 → translate:page 带 area=main', async () => {
-    sentTypes.length = 0
-    await clickAndFlush('main-only')
-    assert.ok(sentTypes.includes('translate:page'))
-    assert.match(byId('status').textContent ?? '', /翻译正文/)
+  it('2026-11-17：popup 不再有「翻译正文」「取消翻译」独立按钮（对齐原版）', () => {
+    assert.equal(document.getElementById('main-only'), null)
+    assert.equal(document.getElementById('cancel'), null)
+    assert.equal(document.getElementById('open-services'), null)
   })
 
-  it('切换模式 → toggle:mode，并更新下拉与状态文案', async () => {
+  it('切换模式 → toggle:mode，并更新状态文案（2026-11-17：无下拉，靠 [A] 按钮）', async () => {
     overrides['toggle:mode'] = { ok: true, data: { mode: 'translation' } }
     sentTypes.length = 0
     await clickAndFlush('toggle-mode')
     assert.ok(sentTypes.includes('toggle:mode'))
-    assert.equal((byId('mode') as HTMLSelectElement).value, 'translation')
     assert.match(byId('status').textContent ?? '', /仅译文/)
     delete overrides['toggle:mode']
   })
 
-  it('切换模式失败 → 错误状态且不改下拉', async () => {
+  it('切换模式失败 → 错误状态', async () => {
     overrides['toggle:mode'] = { ok: false, error: { code: 'x', message: '切换失败' } }
-    const before = (byId('mode') as HTMLSelectElement).value
     await clickAndFlush('toggle-mode')
-    assert.equal((byId('mode') as HTMLSelectElement).value, before)
     assert.match(byId('status').textContent ?? '', /切换失败/)
     assert.equal(byId('status').classList.contains('error'), true)
     delete overrides['toggle:mode']
   })
 
-  it('取消翻译 → translate:cancel，成功与「无在途翻译」两种文案', async () => {
-    await clickAndFlush('cancel')
-    assert.match(byId('status').textContent ?? '', /已取消翻译/)
-    overrides['translate:cancel'] = { ok: true, data: { cancelled: false } }
-    await clickAndFlush('cancel')
-    assert.match(byId('status').textContent ?? '', /没有在途翻译/)
-    delete overrides['translate:cancel']
-  })
-
-  it('取消失败 → 显示后台错误信息', async () => {
-    overrides['translate:cancel'] = { ok: false, error: { code: 'x', message: '取消失败' } }
-    await clickAndFlush('cancel')
-    assert.match(byId('status').textContent ?? '', /取消失败/)
-    delete overrides['translate:cancel']
-  })
+  // 2026-11-17：删除独立「取消翻译」按钮（原版 popup 无）——
+  // 取消由主按钮在翻译中翻转「显示原文」实现（见下方主按钮双态用例），
+  // translate:cancel 后台逻辑由 tests/entry/background-entry.test.ts 覆盖。
 
   it('翻译请求失败 → 状态显示错误、按钮恢复可用', async () => {
     overrides['translate:page'] = { ok: false, error: { code: 'x', message: '引擎不可用' } }
@@ -244,7 +226,7 @@ describe('配置持久化与状态播报', () => {
 
   it('config:set 失败 → 状态显示错误', async () => {
     overrides['config:set'] = { ok: false, error: { code: 'x', message: '保存失败' } }
-    const select = byId('mode') as HTMLSelectElement
+    const select = byId('target-lang') as HTMLSelectElement
     select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(6)
     assert.match(byId('status').textContent ?? '', /保存失败/)
@@ -263,7 +245,7 @@ describe('配置持久化与状态播报', () => {
     await clickAndFlush('translate')
     await clickAndFlush('to-page-end')
     const first = byId('page-status-announcer').textContent
-    await clickAndFlush('main-only')
+    await clickAndFlush('translate')
     const second = byId('page-status-announcer').textContent
     await clickAndFlush('translate')
     const third = byId('page-status-announcer').textContent
@@ -286,7 +268,6 @@ describe('配置持久化与状态播报', () => {
     await clickAndFlush('translate')
     assert.match(byId('page-status').textContent ?? '', /不可翻译/)
     assert.equal(byId('page-status-announcer').textContent, '当前页面不可翻译')
-    assert.equal((byId('cancel') as HTMLButtonElement).disabled, true)
   })
 
   it('状态 HTML 未变化时不重写 DOM（避免 2s 轮询刷屏）', async () => {

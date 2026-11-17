@@ -27,7 +27,9 @@ const statusEl = el<HTMLDivElement>('status')
 const serviceSelect = el<HTMLSelectElement>('service')
 const targetSelect = el<HTMLSelectElement>('target-lang')
 const sourceSelect = el<HTMLSelectElement>('source-lang')
-const modeSelect = el<HTMLSelectElement>('mode')
+// 2026-11-17：popup 不再有「译文偏好」下拉（移到设置页）；翻译模式由 [A] 按钮
+// 通过 toggle:mode 维护，这里用一个变量跟踪当前值，避免依赖已删除的 DOM。
+let currentMode: 'dual' | 'translation' = 'dual'
 const aiContextToggle = el<HTMLInputElement>('ai-context')
 const siteModeSelect = el<HTMLSelectElement>('site-mode')
 const assistantSelect = el<HTMLSelectElement>('assistant')
@@ -195,7 +197,6 @@ function renderPopupVersion(): void {
 
 const translateBtn = el<HTMLButtonElement>('translate')
 const toggleModeBtn = el<HTMLButtonElement>('toggle-mode')
-const cancelBtn = el<HTMLButtonElement>('cancel')
 
 /** 当前标签页 id（popup 自己是 active tab，必须显式传给后台）。 */
 let currentTabId: number | null = null
@@ -314,7 +315,7 @@ async function loadFromConfig(): Promise<void> {
   drawerSettings = settings
   targetSelect.value = String(settings.targetLanguage ?? 'zh-CN')
   sourceSelect.value = String(settings.sourceLanguage ?? 'auto')
-  modeSelect.value = String(settings.translationMode ?? 'dual')
+  currentMode = settings.translationMode === 'translation' ? 'translation' : 'dual'
   serviceSelect.value = String(settings.translationService ?? 'bing')
   // AI 专家（原版 popup 的 `field.assistant`）：只存/透传 id
   // （原版 21 个预设的提示词正文由服务端下发，本地没有）。
@@ -337,7 +338,6 @@ async function saveSettings(): Promise<void> {
       patch: {
         targetLanguage: targetSelect.value,
         sourceLanguage: sourceSelect.value,
-        translationMode: modeSelect.value,
         translationService: serviceSelect.value,
         assistantId: assistantSelect.value,
       },
@@ -376,7 +376,6 @@ function renderPageStatus(status: PageStatus | null): void {
     pageStatusEl.innerHTML = html
     lastStatusHtml = html
   }
-  cancelBtn.disabled = !status?.running
 
   // 主按钮**双态**（原版 `oie()` popup.js:97243-97287）：
   // 未翻译 → 「翻译 (⌥+A)」；已翻译 → 「显示原文 (⌥+A)」。
@@ -470,33 +469,17 @@ async function restoreOriginal(): Promise<void> {
 
 /** 切换双语 / 仅译文（与快捷键 `toggleOnlyTransation` 等价）。 */
 async function toggleMode(): Promise<void> {
-  const next = modeSelect.value === 'dual' ? 'translation' : 'dual'
+  const next = currentMode === 'dual' ? 'translation' : 'dual'
   const response = await send({
     type: 'toggle:mode',
     payload: { mode: next, tabId: currentTabId ?? undefined },
   })
   if (response.ok) {
-    modeSelect.value = next
+    currentMode = next
     setStatus(next === 'dual' ? t('ui_50962e8b') : t('ui_e1f279ff'))
   } else {
     setStatus(response.error.message, true)
   }
-  await loadPageStatus()
-}
-
-async function cancelTranslation(): Promise<void> {
-  const response = await send<{ cancelled: boolean }>({
-    type: 'translate:cancel',
-    payload: { tabId: currentTabId ?? undefined },
-  })
-  setStatus(
-    response.ok
-      ? response.data.cancelled
-        ? t('ui_8fbdf7c5')
-        : t('ui_6dc88f3f')
-      : response.error.message,
-    !response.ok,
-  )
   await loadPageStatus()
 }
 
@@ -574,6 +557,22 @@ async function init(): Promise<void> {
   await loadSitePreference()
   await loadPageStatus()
 
+  // 「启用 AI 精翻」说明：点 ⓘ 展开/收起（2026-11-17 用户建议，小字不再常驻）。
+  const aiInfo = el<HTMLElement>('ai-context-info')
+  const aiHint = el<HTMLElement>('ai-context-hint')
+  const toggleAiHint = (): void => {
+    const willShow = aiHint.hidden
+    aiHint.hidden = !willShow
+    aiInfo.setAttribute('aria-expanded', String(willShow))
+  }
+  aiInfo.addEventListener('click', toggleAiHint)
+  aiInfo.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      toggleAiHint()
+    }
+  })
+
   translateBtn.addEventListener('click', () => {
     // 主按钮（2026-11-14 按原版 `oie()` 恢复**双态**）：
     // 未翻译 → 「翻译」；已翻译 → 「显示原文」。
@@ -591,17 +590,8 @@ async function init(): Promise<void> {
     void startTranslation({ area: 'body', label: t('ui_5985a1ee') })
   })
   toggleModeBtn.addEventListener('click', () => void toggleMode())
-  cancelBtn.addEventListener('click', () => void cancelTranslation())
   el<HTMLButtonElement>('open-options').addEventListener('click', () => {
     void chrome.runtime.openOptionsPage()
-  })
-  // 「翻译服务设置」：直达配置的翻译服务分区（原版 popup 的
-  // `openOptionsPage(false, "#services")` 深链口径）。
-  el<HTMLButtonElement>('open-services')?.addEventListener('click', () => {
-    void (async () => {
-      const url = `${chrome.runtime.getURL('options.html')}#services`
-      await chrome.tabs.create({ url })
-    })()
   })
 
   // 「更多功能」抽屉（原版 Fm()）
@@ -660,12 +650,8 @@ async function init(): Promise<void> {
     'click',
     () => void startTranslation({ toPageEnd: true, label: t('ui_40acfe5f') }),
   )
-  // 「翻译正文」（原版 v1.34.4 已标【已废弃】，popup 无此按钮；
-  //   本项目保留后台 area=main 能力，放在 More 抽屉里）
-  el<HTMLButtonElement>('main-only').addEventListener(
-    'click',
-    () => void startTranslation({ area: 'main', label: t('ui_21c2d746') }),
-  )
+  // 2026-11-17：删除「翻译正文」「取消翻译」按钮（原版 popup 无此二者，
+  // 正文口径由 translationArea 配置、取消由主按钮翻转「显示原文」实现）。
 
   // 功能按钮组（原版 WR() popup.js:92699-92826）：
   // ⚠️ 原版 4 项 = 文档翻译 / 文本翻译 / 鼠标悬停 / 划词翻译；前两项点开的是
@@ -701,7 +687,7 @@ async function init(): Promise<void> {
     })()
   })
 
-  for (const select of [targetSelect, sourceSelect, modeSelect, serviceSelect]) {
+  for (const select of [targetSelect, sourceSelect, serviceSelect]) {
     select.addEventListener('change', () => void saveSettings())
   }
   // AI 专家（原版 popup 的 `field.assistant` 下拉）：

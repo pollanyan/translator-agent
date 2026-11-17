@@ -72,18 +72,19 @@ describe('服务列表与配置回填的空值分支', () => {
     assert.ok((byId('service') as HTMLSelectElement).options.length >= 1)
   })
 
-  it('config:get 返回空对象 → 四个下拉全部落到默认值', async () => {
+  it('config:get 返回空对象 → 下拉全部落到默认值（2026-11-17：译文偏好已移到设置页）', async () => {
     responses['config:get'] = { ok: true, data: { value: {} } }
     // 重新触发一次回填路径：切到自定义 Tab 再切回会重渲染，但配置回填只在 init。
     // 这里直接断言 init 时已经落下的默认值。
     delete responses['config:get']
-    assert.equal((byId('mode') as HTMLSelectElement).value, 'dual')
+    assert.equal((byId('target-lang') as HTMLSelectElement).value, 'zh-CN')
     assert.equal((byId('source-lang') as HTMLSelectElement).value, 'auto')
+    assert.equal((byId('service') as HTMLSelectElement).value, 'bing')
   })
 })
 
 describe('页面状态渲染的各个形态', () => {
-  it('status.query 返回 running → 显示「翻译中」并启用取消按钮', async () => {
+  it('status.query 返回 running → 显示「翻译中」', async () => {
     responses['status:query'] = {
       ok: true,
       data: { translated: false, mode: 'dual', translatedCount: 2, running: true },
@@ -91,7 +92,6 @@ describe('页面状态渲染的各个形态', () => {
     await clickAndFlush('translate')
     delete responses['status:query']
     assert.match(byId('page-status').innerHTML, /翻译中/)
-    assert.equal((byId('cancel') as HTMLButtonElement).disabled, false)
   })
 
   it('status.query 返回 translated → 显示「已翻译」', async () => {
@@ -133,50 +133,51 @@ describe('后台无响应的回退', () => {
     await clickAndFlush('translate')
     delete responses['status:query']
     assert.match(byId('page-status').textContent ?? '', /不可翻译/)
-    assert.equal((byId('cancel') as HTMLButtonElement).disabled, true)
   })
 
-  it('toggle:mode 返回 undefined → 回退 no_response 且不改下拉', async () => {
+  it('toggle:mode 返回 undefined → 回退 no_response（2026-11-17：无模式下拉，靠状态文案）', async () => {
     responses['toggle:mode'] = undefined
-    const before = (byId('mode') as HTMLSelectElement).value
     await clickAndFlush('toggle-mode')
     delete responses['toggle:mode']
-    assert.equal((byId('mode') as HTMLSelectElement).value, before)
     assert.match(byId('status').textContent ?? '', /后台无响应/)
   })
 
-  it('translate:cancel 返回 undefined → 回退 no_response', async () => {
+  it('translate:cancel 返回 undefined → 回退 no_response（2026-11-17：取消由主按钮「显示原文」态触发）', async () => {
     responses['translate:cancel'] = undefined
-    await clickAndFlush('cancel')
+    // 取消/还原已无独立按钮：把主按钮置于「显示原文」态（dataset.state=restore）后点击，
+    // 走 restoreOriginal → translate:cancel。保留原用例对 no_response 回退的验证。
+    ;(byId('translate') as HTMLButtonElement).dataset.state = 'restore'
+    await clickAndFlush('translate')
     delete responses['translate:cancel']
     assert.match(byId('status').textContent ?? '', /后台无响应/)
   })
 })
 
 describe('模式切换的双向', () => {
-  it('从 translation 切回 dual', async () => {
-    ;(byId('mode') as HTMLSelectElement).value = 'translation'
-    responses['toggle:mode'] = { ok: true, data: { mode: 'dual' } }
+  it('dual → translation → dual 双向切换，状态文案随模式变化（2026-11-17：靠状态文案验证）', async () => {
+    sentTypes.length = 0
+    // 无模式下拉可预置，改为连点两次 [A] 按钮验证双向切换。
     await clickAndFlush('toggle-mode')
-    delete responses['toggle:mode']
-    assert.equal((byId('mode') as HTMLSelectElement).value, 'dual')
+    assert.match(byId('status').textContent ?? '', /仅译文/)
+    await clickAndFlush('toggle-mode')
     assert.match(byId('status').textContent ?? '', /双语对照/)
+    assert.equal(sentTypes.filter((t) => t === 'toggle:mode').length, 2)
   })
 })
 
 describe('配置保存的失败分支', () => {
-  it('config:set 返回 undefined → 回退 no_response', async () => {
+  it('config:set 返回 undefined → 回退 no_response（2026-11-17：改用 target-lang 触发）', async () => {
     responses['config:set'] = undefined
-    const select = byId('mode') as HTMLSelectElement
+    const select = byId('target-lang') as HTMLSelectElement
     select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(6)
     delete responses['config:set']
     assert.match(byId('status').textContent ?? '', /后台无响应/)
   })
 
-  it('change 事件覆盖四个下拉都触发 config:set', async () => {
+  it('change 事件覆盖四个下拉都触发 config:set（2026-11-17：mode → assistant）', async () => {
     sentTypes.length = 0
-    for (const id of ['target-lang', 'source-lang', 'mode', 'service']) {
+    for (const id of ['target-lang', 'source-lang', 'assistant', 'service']) {
       const select = byId(id) as HTMLSelectElement
       select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     }
