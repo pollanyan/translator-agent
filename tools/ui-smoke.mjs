@@ -162,6 +162,7 @@ try {
       sectionOrder: [...document.querySelectorAll('.card.section')].map((s) => s.dataset.section),
       sectionDividers: document.querySelectorAll('.section-divider').length,
       hasPanelTitle: !!document.getElementById('panel-title'),
+      hasTopbar: !!document.querySelector('.topbar'),
       // 2026-11-14 重做：顶部搜索条 + 模型两态 + 随模型展示的 AI 设置
       topSearch: !!document.querySelector('.app-searchbar #config-search-input'),
       svcAdd: !!document.querySelector('#svc-add'),
@@ -283,7 +284,10 @@ try {
         JSON.stringify(shape.sectionOrder) === JSON.stringify(shape.navOrder),
       ])
       assertions.push(['分区间有分隔线（9 条）', shape.sectionDividers === 9])
-      assertions.push(['页头为静态标题（无 panel-title 联动）', shape.hasPanelTitle === false])
+      assertions.push([
+        '无「设置」统领页头（原版无此、规格顶栏不做）',
+        shape.hasPanelTitle === false && shape.hasTopbar === false,
+      ])
       assertions.push(['顶部搜索条存在', shape.topSearch])
       assertions.push(['模型两态：添加按钮 + 编辑表单容器', shape.svcAdd && shape.svcEditor])
       assertions.push(['AI 设置随模型展示', shape.aiSettingsBlocks >= 2])

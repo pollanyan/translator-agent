@@ -528,10 +528,6 @@
     "message": "已删除 {1}",
     "description": "已删除 $1"
   },
-  "ui_7b1aadc3": {
-    "message": "翻译偏好、服务与界面设置，全部保存在本机",
-    "description": "翻译偏好、服务与界面设置，全部保存在本机"
-  },
   "ui_7dc23478": {
     "message": "双语对照",
     "description": "双语对照"

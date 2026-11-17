@@ -539,6 +539,10 @@ button.link:hover:not(:disabled) {
   color: var(--text-3);
   font-size: 11px;
   line-height: 1.6;
+  /* 版本号 + 本机提示各占一行（版本号 chip 从已删除的 topbar 移来） */
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 /* 配置全盘搜索（2026-11-13）：侧栏顶部的 <search> 区域 */

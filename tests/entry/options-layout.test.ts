@@ -47,8 +47,10 @@ describe('Options 分区顺序与导航一致（v0.0.15 回归）', () => {
 })
 
 describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
-  it('页头为静态标题：无 panel-title（不再随导航联动）', () => {
-    assert.ok(!HTML.includes('id="panel-title"'), '页头不应再有可联动的 panel-title')
+  it('无统领页头：原版顶栏是品牌名(规格 §1.1 不做)、无「设置」统领（v0.0.19）', () => {
+    assert.ok(!HTML.includes('id="panel-title"'), '不应有可联动的 panel-title')
+    assert.ok(!HTML.includes('class="topbar"'), '不应有自造的「设置」统领页头')
+    assert.ok(HTML.includes('id="app-version"'), '版本号仍须可见（移入 sidebar-foot）')
   })
 
   it('general 分区标题与左侧导航同键：都是「基本设置」（原版 general 键 · v0.0.17）', () => {

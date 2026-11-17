@@ -96,22 +96,16 @@
           >关于</a
         >
         <div class="sidebar-foot">
+          <span id="app-version" data-i18n="ui_38806a3f">与扩展行为一致</span>
           <span data-i18n="ui_8fca5776">所有设置保存在本机</span>
         </div>
       </aside>
       <main class="content">
-        <!-- 页面级静态页头（2026-11-17 修复「两套头部」）：
-             此前 h1 带 id=panel-title 且随导航联动 setPanelTitle()，导致
-             「基本设置」既是大标题（图1）又是卡片头（图2），而「翻译服务」等分区
-             只有卡片头 —— 风格不一致的根源。原版无此全局页头、所有分区统一标题。
-             现改为静态页头，10 个分区统一 .card-head（图标+标题+说明）。 -->
-        <header class="topbar">
-          <div>
-            <h1 data-i18n="ui_7debf9cb">设置</h1>
-            <p class="sub" data-i18n="ui_7b1aadc3">翻译偏好、服务与界面设置，全部保存在本机</p>
-          </div>
-          <span class="version-chip" id="app-version" data-i18n="ui_38806a3f">与扩展行为一致</span>
-        </header>
+        <!-- 2026-11-18：删除「设置」统领页头。取证：原版 header-navbar(XF L120006)
+             是品牌名「沉浸式翻译」(规格 §1.1 明确不做顶栏)，并无「设置」统领标题；
+             v0.0.15 自造的静态页头造成「设置统领基本设置」错觉，故删除。
+             10 个分区统一 .card-head（左侧导航项与右侧标题严格对应）。
+             版本号 chip 移入 sidebar-foot，保证「版本可见」需求不丢。 -->
         <section class="card section" id="general" data-section="general">
           <div class="card-head">
             <span class="card-icon"

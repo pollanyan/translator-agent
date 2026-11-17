@@ -483,10 +483,6 @@
     "zh": "已删除 $1",
     "en": "Deleted $1"
   },
-  "ui_7b1aadc3": {
-    "zh": "翻译偏好、服务与界面设置，全部保存在本机",
-    "en": "Translation, service, and appearance settings — stored locally"
-  },
   "ui_7dc23478": {
     "zh": "双语对照",
     "en": "Bilingual"
