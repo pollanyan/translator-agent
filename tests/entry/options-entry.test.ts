@@ -307,6 +307,32 @@ describe('AI 设置 / 常规设置 / 偏好设置', () => {
     })
   })
 
+  it('主题预览加全部 4 类主题类名（v0.0.26 回归：引用样式等 wrapper 类才生效）', () => {
+    const src = readFileSync(new URL('../../src/ui/options/index.ts', import.meta.url), 'utf8')
+    assert.ok(
+      src.includes('translation-block-wrapper-theme-'),
+      '预览须加 block-wrapper-theme 类，否则引用样式/分割线等主题预览无效',
+    )
+    assert.ok(src.includes('translation-inline-wrapper-theme-'), '预览须加 inline-wrapper-theme 类')
+    assert.ok(
+      src.includes('translation-theme-') && src.includes('-inner'),
+      '预览须加 theme-inner 类',
+    )
+  })
+
+  it('点击分区导航不写 hash（v0.0.26 回归：刷新须回基本设置）', () => {
+    const src = readFileSync(new URL('../../src/ui/options/index.ts', import.meta.url), 'utf8')
+    // 点击处理器里不应再有 replaceState(#...)；深链 hash 仅外部传入
+    const clickBlock = src.slice(
+      src.indexOf('function setupNav'),
+      src.indexOf('function renderAppVersion'),
+    )
+    assert.ok(
+      !clickBlock.includes('replaceState'),
+      '导航点击不应写 hash（否则刷新后残留 #services，进入即落翻译服务）',
+    )
+  })
+
   it('添加术语行并保存偏好', async () => {
     await clickAndFlush('p-terms-add')
     sent.length = 0

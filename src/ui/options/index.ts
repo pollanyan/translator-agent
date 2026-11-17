@@ -1566,9 +1566,19 @@ function renderThemeOptions(): void {
  */
 function updateThemePreview(): void {
   const theme = pTheme.value
+  // 复刻真实译文 DOM 的主题类名（content/renderer.ts 的 4 个形态）：
+  // 原版主题 CSS 分散在 -translation-theme-X / -block-wrapper-theme-X /
+  // -inline-wrapper-theme-X / -translation-theme-X-inner 四类选择器上。
+  // 此前只加了 -translation-theme-X-inner ⇒ blockquote 等 wrapper 类主题
+  // （用户截图「引用样式」）预览无样式变化（假阳性：class 名有、样式没生效）。
   pThemePreview.className = 'theme-preview-text'
   if (pThemeEnable.checked && theme && theme !== 'none') {
-    pThemePreview.classList.add(`immersive-translate-target-translation-theme-${theme}-inner`)
+    pThemePreview.classList.add(
+      'immersive-translate-target-translation-theme-' + theme,
+      'immersive-translate-target-translation-block-wrapper-theme-' + theme,
+      'immersive-translate-target-translation-inline-wrapper-theme-' + theme,
+      'immersive-translate-target-translation-theme-' + theme + '-inner',
+    )
   }
   // 字体预览：跟随用户填写的字体名
   pThemePreview.style.fontFamily = pFont.value.trim() || ''
@@ -2132,10 +2142,10 @@ function setupNav(): void {
       const offset = 76
       const top = target.getBoundingClientRect().top + window.scrollY - offset
       window.scrollTo({ top, behavior: 'smooth' })
-      // 同步 hash（可分享 / 刷新后定位）
-      if (typeof history !== 'undefined' && history.replaceState) {
-        history.replaceState(null, '', `#${link.dataset.nav ?? ''}`)
-      }
+      // 2026-11-18：点击导航**不再写 hash**。此前 replaceState(#services) 会在
+      // 刷新后残留 ⇒ 用户重新进入配置界面直接落到翻译服务（用户反馈）。
+      // 分区 hash 只保留给外部明确深链（popup 设置入口带 #general、原版深链行为），
+      // 内部滚动切换不污染地址栏 ⇒ 刷新回到基本设置。
     })
   }
 
@@ -2167,6 +2177,23 @@ function setupNav(): void {
   // 并抑制 observer 一小段时间，避免它把刚定位到的高亮覆盖掉。
   if (applyHashRoute()) {
     suppressUntil = Date.now() + 1200
+  } else {
+    // 无明确分区 hash ⇒ 强制定位基本设置（第一个分区）。
+    // 用户反馈「进入配置界面第一个菜单应是基本设置，不该是翻译服务」：
+    // 浏览器会恢复上次的 options 滚动位置（停在 #services），且 applyHashRoute
+    // 在无 hash 时什么都不做 ⇒ 进入后视口停在翻译服务。禁用滚动恢复并回顶部。
+    if (typeof history !== 'undefined' && 'scrollRestoration' in history) {
+      history.scrollRestoration = 'manual'
+    }
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      try {
+        window.scrollTo(0, 0)
+      } catch {
+        // jsdom 等环境的 scrollTo 桩可能抛 not-implemented，安全退化
+      }
+    }
+    // 高亮第一个导航项（general），避免 observer 短暂把翻译服务高亮
+    setActive(links[0].dataset.nav ?? 'general')
   }
 }
 

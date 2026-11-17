@@ -27,6 +27,13 @@
 | 0.0.23 | general 补「清除缓存」操作 | 原版 general entry.js:36403 cleanCache；规格未排除 | ✅ |
 | 0.0.24 | 显示模式补原版说明文案 | 原版 translationModePreferDesc | ✅ |
 
+## v0.0.26 假阳性修复（用户实测指出）
+
+| 问题 | 假阳性根因 | 真修复 |
+|------|-----------|--------|
+| 进入配置落翻译服务 | 点击导航写 hash(#services) 刷新残留；v0.0.25 只改 popup 入口 | 点击不写 hash + 无 hash 时 scrollTo(0,0) + 高亮 general。真浏览器验证重进 y:0/active:general |
+| 主题预览无变化 | 只加 theme-X-inner 类，blockquote 等样式在 block-wrapper-theme-X 上 | 加全部 4 类主题类名（复刻 renderer.ts）。computed style 实测引用样式左边框/highlight 黄底/dashed 纹理 |
+
 ## 用户 4 大阻塞点（2026-11-18 · v0.0.25 修复）
 
 > 用户反馈「配置项没对齐、动态表现差距大」。按 diagnosing-bugs 建红→绿复现脚本

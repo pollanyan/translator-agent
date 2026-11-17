@@ -4,6 +4,18 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-18 版本 0.0.26（主题预览真生效 + 默认落基本设置 · 只递增最后一位）**：
+> 用户实测指出 v0.0.25 两处假阳性（class 名有、效果无）：
+> ① **默认定位**：点击导航写 hash(#services) 刷新后残留 ⇒ 进入落翻译服务。
+>    去掉点击写 hash（深链 hash 仅外部传入），无 hash 时 scrollTo(0,0)+禁用滚动恢复
+>    +高亮第一项。真浏览器验证：滚到 services 后重进 → y:0/active:general。
+> ② **主题预览**：原只加 -translation-theme-X-inner 一个类，而 blockquote 等
+>    wrapper 类主题样式在 -block-wrapper-theme-X 上 ⇒ 预览无变化。改为加全部 4 类
+>    主题类名（复刻 renderer.ts）。真浏览器 computed style 实测：引用样式左边框
+>    4px 红、highlight 黄底、dashed 背景纹理，截图确认。
+> 回归护栏：options-entry +2（预览类名/不写 hash）；单测 1526、e2e 30/30、ui 19+12、
+> 复现脚本 6/6、lint/format/build 全绿。
+>
 > **2026-11-18 版本 0.0.25（Options/Popup 4 大手工测试阻塞点 · 只递增最后一位）**：
 > 用户指出 4 个严重影响手工测试的问题，按 diagnosing-bugs（建红→绿复现脚本
 > tools/repro-options-4bugs.mjs）+ modern-web-guidance（原生 dialog）系统性修复：
