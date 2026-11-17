@@ -833,12 +833,16 @@ function fromRate(rate: number, interval: number): number {
 }
 
 function renderAssistantOptions(): void {
-  aFields.assistant.textContent = ''
-  for (const id of AI_ASSISTANT_IDS) {
-    const option = document.createElement('option')
-    option.value = id
-    option.textContent = id === 'common' ? t('ui_8c44ee6a') : id
-    aFields.assistant.appendChild(option)
+  // 2026-11-17：两个 Tab 的 AI 专家下拉都要填充（此前只填 a-assistant，
+  // cai-assistant 永远是空下拉 —— 用户看到空白控件）。
+  for (const select of [aFields.assistant, cAiFields.assistant]) {
+    select.textContent = ''
+    for (const id of AI_ASSISTANT_IDS) {
+      const option = document.createElement('option')
+      option.value = id
+      option.textContent = id === 'common' ? t('ui_8c44ee6a') : id
+      select.appendChild(option)
+    }
   }
 }
 
@@ -1037,6 +1041,14 @@ async function saveGeneral(): Promise<void> {
         translationArea: sArea.value,
         sameLangCheck: sSameLang.checked,
         aiTranslatedCheck: sAiTranslated.checked,
+        // 2026-11-17：主题/字体/启用主题控件**在本卡（#general）**，
+        // 但此前由术语库卡的「保存翻译偏好」才落盘 ⇒ 用户点本卡「保存通用设置」
+        // 改了主题却不生效。现一并写入，本卡保存即生效（术语卡保存仍幂等写入）。
+        generalRule: {
+          ...currentGeneralRule,
+          translationTheme: pThemeEnable.checked ? pTheme.value : 'none',
+        },
+        selectTranslationFont: pFont.value.trim(),
       },
     },
   })
@@ -1313,12 +1325,18 @@ interface GlossaryEntry {
   v: string
 }
 
+/** 主题 id（camelCase）→ 友好显示名（2026-11-17：不再向用户暴露 dashedBorder 等内部类名）。 */
+function themeLabel(theme: string): string {
+  if (theme === 'none') return t('ui_c9b78b5c')
+  return theme.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^[a-z]/, (c) => c.toUpperCase())
+}
+
 function renderThemeOptions(): void {
   pTheme.textContent = ''
   for (const theme of TRANSLATION_THEMES) {
     const option = document.createElement('option')
     option.value = theme
-    option.textContent = theme === 'none' ? t('ui_c9b78b5c') : theme
+    option.textContent = themeLabel(theme)
     pTheme.appendChild(option)
   }
   updateThemePreview()
@@ -1837,8 +1855,16 @@ function setupNav(): void {
   if (links.length === 0) return
 
   /** 高亮某个分区。 */
+  // 2026-11-17：顶部内容标题随当前分区联动（此前 panel-title 写死「基本设置」）。
+  const setPanelTitle = (id: string): void => {
+    const title = document.getElementById('panel-title')
+    const link = links.find((l) => l.dataset.nav === id)
+    if (title && link) title.textContent = link.textContent?.trim() || title.textContent
+  }
+
   const setActive = (id: string): void => {
     for (const link of links) link.classList.toggle('active', link.dataset.nav === id)
+    setPanelTitle(id)
   }
 
   for (const link of links) {

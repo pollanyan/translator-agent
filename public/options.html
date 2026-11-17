@@ -96,18 +96,16 @@
           >关于</a
         >
         <div class="sidebar-foot">
-          <span data-i18n="ui_8fca5776">按原插件 v1.34.4 字段对齐</span>
+          <span data-i18n="ui_8fca5776">所有设置保存在本机</span>
         </div>
       </aside>
       <main class="content">
         <header class="topbar">
           <div>
             <h1 id="panel-title" data-i18n="ui_bb8527de">基本设置</h1>
-            <p class="sub" data-i18n="ui_7b1aadc3">
-              translator-agent · 配置按原插件 v1.34.4 字段对齐，全部保存在本机
-            </p>
+            <p class="sub" data-i18n="ui_7b1aadc3">翻译偏好、服务与界面设置，全部保存在本机</p>
           </div>
-          <span class="version-chip" id="app-version" data-i18n="ui_38806a3f">v1.34.4 对齐</span>
+          <span class="version-chip" id="app-version" data-i18n="ui_38806a3f">与扩展行为一致</span>
         </header>
         <section class="card section" id="general" data-section="general">
           <div class="card-head">
@@ -160,12 +158,12 @@
             </div>
             <div class="row">
               <label for="s-same-lang" data-i18n="ui_296e81bb">同语言检查</label>
-              <input type="checkbox" id="s-same-lang" class="inline" />
+              <input type="checkbox" id="s-same-lang" class="inline" role="switch" />
               <div class="hint" data-i18n="ui_b3edd6c6">源语言与目标语言相同时跳过翻译</div>
             </div>
             <div class="row">
               <label for="s-ai-translated" data-i18n="ui_8a3dce9e">跳过 AI 译文</label>
-              <input type="checkbox" id="s-ai-translated" class="inline" />
+              <input type="checkbox" id="s-ai-translated" class="inline" role="switch" />
               <!-- 2026-11-16：原版靠「识别页面里已有的 AI 译文」弹提示，本项目无 AI 译文
                    识别机制 ⇒ 仅保留配置保真，运行时零消费 ⇒ 显式标注，不冒充已实现。 -->
               <span class="dev-badge" data-i18n="ui_3b696d0a">开发中</span>
@@ -211,7 +209,7 @@
             </div>
             <div class="row">
               <label for="p-theme-enable" data-i18n="ui_60e2b9ef">启用译文主题</label>
-              <input type="checkbox" id="p-theme-enable" class="inline" />
+              <input type="checkbox" id="p-theme-enable" class="inline" role="switch" />
               <div class="hint" data-i18n="ui_3c61fa57">关闭则按网页原样显示译文</div>
             </div>
 
@@ -346,6 +344,9 @@
                   </div>
                   <div class="row" id="b-region-row">
                     <label for="b-region" data-i18n="ui_99415045">站点区域</label>
+                    <!-- 2026-11-17：region 仅配置保真，resolver 解析内置提供商时不读
+                         （apiUrl 已决定站点）⇒ 运行时零消费 ⇒ 标注开发中，不冒充已实现。 -->
+                    <span class="dev-badge" data-i18n="ui_3b696d0a">开发中</span>
                     <div class="field">
                       <select id="b-region">
                         <option value="global" data-i18n="ui_bed9ef21">全球站</option>
@@ -389,15 +390,8 @@
                 <details class="ai-settings-block" open>
                   <summary data-i18n="ui_804f3593">AI 翻译通用设置</summary>
                   <div class="ai-settings-body">
-                    <div class="actions">
-                      <button type="button" class="primary" id="cai-save" data-i18n="ui_cdfab96f">
-                        保存 AI 设置
-                      </button>
-                      <button type="button" class="ghost" id="cai-restore" data-i18n="ui_a191935b">
-                        恢复默认
-                      </button>
-                      <span class="hint" id="cai-status" role="status" aria-live="polite"></span>
-                    </div>
+                    <!-- 2026-11-17：a-* 按钮属第三方模型 Tab（本 Tab），cai-* 已移到
+                         自定义模型 Tab 的 ai-settings-body 内（与它操作的字段同处）。 -->
                     <div class="actions">
                       <button type="button" class="primary" id="a-save" data-i18n="ui_cdfab96f">
                         保存 AI 设置
@@ -409,7 +403,7 @@
                     </div>
                     <div class="row">
                       <label for="a-context" data-i18n="ui_425c2797">启用 AI 智能上下文</label>
-                      <input type="checkbox" id="a-context" class="inline" />
+                      <input type="checkbox" id="a-context" class="inline" role="switch" />
                       <div class="hint" data-i18n="ui_36d926f3">翻译前分析文章主题与写作风格</div>
                     </div>
                     <div class="row">
@@ -430,7 +424,7 @@
                     </div>
                     <div class="row">
                       <label for="a-rich" data-i18n="ui_8d7675fb">启用富文本翻译</label>
-                      <input type="checkbox" id="a-rich" class="inline" />
+                      <input type="checkbox" id="a-rich" class="inline" role="switch" />
                       <div class="hint" data-i18n="ui_dd2d724b">保留原文链接与样式</div>
                     </div>
                     <div class="row">
@@ -539,9 +533,20 @@
                 <details class="ai-settings-block" open>
                   <summary data-i18n="ui_804f3593">AI 翻译通用设置</summary>
                   <div class="ai-settings-body">
+                    <!-- 2026-11-17：cai-* 按钮从第三方 Tab 移来此处（原放错 Tab，导致
+                         自定义模型 Tab 无保存入口、第三方 Tab 出现两组相同按钮）。 -->
+                    <div class="actions">
+                      <button type="button" class="primary" id="cai-save" data-i18n="ui_cdfab96f">
+                        保存 AI 设置
+                      </button>
+                      <button type="button" class="ghost" id="cai-restore" data-i18n="ui_a191935b">
+                        恢复默认
+                      </button>
+                      <span class="hint" id="cai-status" role="status" aria-live="polite"></span>
+                    </div>
                     <div class="row">
                       <label for="cai-context" data-i18n="ui_425c2797">启用 AI 智能上下文</label>
-                      <input type="checkbox" id="cai-context" class="inline" />
+                      <input type="checkbox" id="cai-context" class="inline" role="switch" />
                       <div class="hint" data-i18n="ui_36d926f3">翻译前分析文章主题与写作风格</div>
                     </div>
                     <div class="row">
@@ -562,7 +567,7 @@
                     </div>
                     <div class="row">
                       <label for="cai-rich" data-i18n="ui_8d7675fb">启用富文本翻译</label>
-                      <input type="checkbox" id="cai-rich" class="inline" />
+                      <input type="checkbox" id="cai-rich" class="inline" role="switch" />
                       <div class="hint" data-i18n="ui_dd2d724b">保留原文链接与样式</div>
                     </div>
                     <div class="row">
@@ -647,14 +652,14 @@
             -->
             <div class="row">
               <label for="p-terms-enable" data-i18n="ui_6e6d4c49">启用术语库</label>
-              <input type="checkbox" id="p-terms-enable" class="inline" />
+              <input type="checkbox" id="p-terms-enable" class="inline" role="switch" />
               <div class="hint" data-i18n="ui_db82bbd5">
                 把术语对照注入 AI 提示词的 {{terms_prompt}}
               </div>
             </div>
             <div class="row">
               <label for="p-terms-self" data-i18n="ui_72f4f410">术语域含自身</label>
-              <input type="checkbox" id="p-terms-self" class="inline" />
+              <input type="checkbox" id="p-terms-self" class="inline" role="switch" />
               <!-- 2026-11-16：原版需术语域 + 术语元数据（domain / tl），本项目 glossary
                    模型不含这些字段 ⇒ 仅配置保真，运行时零消费 ⇒ 显式标注。 -->
               <span class="dev-badge" data-i18n="ui_3b696d0a">开发中</span>
@@ -896,17 +901,17 @@
             </div>
             <div class="row">
               <label for="ad-translate-title" data-i18n="ui_96ac6039">开启翻译网页标题</label>
-              <input type="checkbox" id="ad-translate-title" class="inline" />
+              <input type="checkbox" id="ad-translate-title" class="inline" role="switch" />
             </div>
             <div class="row">
               <label for="ad-same-lang" data-i18n="ui_296e81bb"
                 >检测页面语言与目标语言是否相同</label
               >
-              <input type="checkbox" id="ad-same-lang" class="inline" />
+              <input type="checkbox" id="ad-same-lang" class="inline" role="switch" />
             </div>
             <div class="row">
               <label for="ad-context-menu" data-i18n="ui_c8c7743f">启用右键菜单项</label>
-              <input type="checkbox" id="ad-context-menu" class="inline" />
+              <input type="checkbox" id="ad-context-menu" class="inline" role="switch" />
               <div class="hint" data-i18n="ui_b35df723">
                 开启后，将在网页、文本选中等场景中为右键添加菜单项
               </div>
@@ -924,7 +929,7 @@
             </div>
             <div class="row">
               <label for="ad-site-auto" data-i18n="ui_e092fb0a">站内页面自动翻译</label>
-              <input type="checkbox" id="ad-site-auto" class="inline" />
+              <input type="checkbox" id="ad-site-auto" class="inline" role="switch" />
               <div class="hint" data-i18n="ui_e6134fa9">
                 开启后，翻译当前页面时，跳转到其他站内页面也会自动翻译
               </div>
@@ -963,7 +968,7 @@
           <div class="card-body">
             <div class="row">
               <label for="ie-export-terms" data-i18n="ui_a5f1fc06">包含术语库</label>
-              <input type="checkbox" id="ie-export-terms" class="inline" />
+              <input type="checkbox" id="ie-export-terms" class="inline" role="switch" />
             </div>
             <div class="row">
               <label for="ie-file" data-i18n="ui_af56d18c">导出到文件</label>

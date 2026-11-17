@@ -127,25 +127,21 @@
     "zh": "提供商",
     "en": "Provider"
   },
-  "ui_21c2d746": {
-    "zh": "翻译正文",
-    "en": "Translate main content"
-  },
   "ui_21e1c05a": {
-    "zh": "原版 browser.toggleOnlyTransation",
-    "en": "Original browser.toggleOnlyTransation"
+    "zh": "切换双语 / 仅译文模式",
+    "en": "Toggle bilingual / translation-only mode"
   },
   "ui_230947ab": {
-    "zh": "原版基类 { limit: 7, interval: 1250 } ≈ 5.6 次/秒",
-    "en": "Original base { limit: 7, interval: 1250 } ≈ 5.6 req/s"
+    "zh": "数值越小请求越频繁，过高可能被限流",
+    "en": "Lower values mean more frequent requests; too high may be rate-limited"
   },
   "ui_23141370": {
     "zh": "翻译",
     "en": "Translate"
   },
   "ui_23f0ed43": {
-    "zh": "原版 browser.toggleTranslateTheWholePage",
-    "en": "Original browser.toggleTranslateTheWholePage"
+    "zh": "翻译整页（另一入口）",
+    "en": "Translate whole page (alternate)"
   },
   "ui_24722e05": {
     "zh": "仅「增强」模式生效；「自定义」取服务级配置（AI 服务为 4）",
@@ -176,8 +172,8 @@
     "en": "Model ID"
   },
   "ui_2c381567": {
-    "zh": "AI 专家原版依赖账号与云端专家库；本版按服务级 AI 设置配置（见「翻译服务」）",
-    "en": "The original AI Expert page needs an account and a cloud expert library; this build configures AI per service (see Translation Services)"
+    "zh": "AI 专家需账号与云端专家库；本版按服务级 AI 设置配置（见「翻译服务」）",
+    "en": "AI experts require an account and cloud library; this build uses per-service AI settings"
   },
   "ui_2d1828de": {
     "zh": "划词翻译",
@@ -188,8 +184,8 @@
     "en": "More features"
   },
   "ui_2ee35af7": {
-    "zh": "原版 browser.toggleTranslateToThePageEndImmediately",
-    "en": "Original browser.toggleTranslateToThePageEndImmediately"
+    "zh": "立即翻译到页面底部",
+    "en": "Translate to the end of the page"
   },
   "ui_31cb29a4": {
     "zh": "当前页面不可翻译（浏览器内部页面）",
@@ -224,8 +220,8 @@
     "en": "Delete"
   },
   "ui_38806a3f": {
-    "zh": "v1.34.4 对齐",
-    "en": "Aligned with v1.34.4"
+    "zh": "与扩展行为一致",
+    "en": "Consistent with extension behavior"
   },
   "ui_3b696d0a": {
     "zh": "开发中",
@@ -348,8 +344,8 @@
     "en": "Switched to Bilingual"
   },
   "ui_5291be8f": {
-    "zh": "原版 browser.toggleTranslatePage",
-    "en": "Original browser.toggleTranslatePage"
+    "zh": "翻译当前网页 / 显示原文",
+    "en": "Translate this page / Show original"
   },
   "ui_532a64e1": {
     "zh": "添加模型",
@@ -452,8 +448,8 @@
     "en": "Glossary Pairs"
   },
   "ui_6b32fd82": {
-    "zh": "原版 termsDomainWithSelf",
-    "en": "Original termsDomainWithSelf"
+    "zh": "术语域包含当前站点自身",
+    "en": "Include the current site in the term domain"
   },
   "ui_6beba5a3": {
     "zh": "删除此模型行",
@@ -462,10 +458,6 @@
   "ui_6dc14a1a": {
     "zh": "启用 AI 精翻",
     "en": "Enable AI Refinement"
-  },
-  "ui_6dc88f3f": {
-    "zh": "当前没有在途翻译",
-    "en": "No translation in progress"
   },
   "ui_6e6d4c49": {
     "zh": "启用术语库",
@@ -516,8 +508,8 @@
     "en": "Deleted $1"
   },
   "ui_7b1aadc3": {
-    "zh": "translator-agent · 配置按原插件 v1.34.4 字段对齐，全部保存在本机",
-    "en": "translator-agent · Fields aligned with original v1.34.4, all stored locally"
+    "zh": "翻译偏好、服务与界面设置，全部保存在本机",
+    "en": "Translation, service, and appearance settings — stored locally"
   },
   "ui_7dc23478": {
     "zh": "双语对照",
@@ -532,8 +524,8 @@
     "en": "{1} matching settings found"
   },
   "ui_7edb5abf": {
-    "zh": "原版 browser.toggleTranslateTheMainPage",
-    "en": "Original browser.toggleTranslateTheMainPage"
+    "zh": "翻译正文区域",
+    "en": "Translate main content"
   },
   "ui_804f3593": {
     "zh": "AI 翻译通用设置",
@@ -599,10 +591,6 @@
     "zh": "启用富文本翻译",
     "en": "Enable Rich Text Translation"
   },
-  "ui_8e091d1f": {
-    "zh": "更多翻译服务",
-    "en": "More translation services"
-  },
   "ui_8e755ef4": {
     "zh": "已恢复默认模型（记得点保存）",
     "en": "Default models restored (remember to save)"
@@ -611,13 +599,9 @@
     "zh": "显示名称（可选）",
     "en": "Display name (optional)"
   },
-  "ui_8fbdf7c5": {
-    "zh": "已取消翻译",
-    "en": "Translation cancelled"
-  },
   "ui_8fca5776": {
-    "zh": "按原插件 v1.34.4 字段对齐",
-    "en": "Fields aligned with original v1.34.4"
+    "zh": "所有设置保存在本机",
+    "en": "All settings are stored locally"
   },
   "ui_92b98c54": {
     "zh": "翻译功能",
@@ -835,10 +819,6 @@
     "zh": "无（默认）",
     "en": "None (default)"
   },
-  "ui_ca7e4519": {
-    "zh": "原文语言",
-    "en": "Source language"
-  },
   "ui_cdfab96f": {
     "zh": "已保存",
     "en": "Saved"
@@ -964,16 +944,12 @@
     "en": "Text"
   },
   "ui_eb1bafa0": {
-    "zh": "类名取自 src/styles/inject.css",
-    "en": "Class names from src/styles/inject.css"
+    "zh": "按所选主题显示译文字体",
+    "en": "Font applied to the selected theme"
   },
   "ui_eb3f7e30": {
     "zh": "测试服务",
     "en": "Test Service"
-  },
-  "ui_ed0eea8f": {
-    "zh": "译文偏好",
-    "en": "Translation preference"
   },
   "ui_ed3e914b": {
     "zh": "仅译文",
@@ -1022,10 +998,6 @@
   "ui_fd114692": {
     "zh": "开启后，翻译时 AI 会自动关联上下文，深度理解当前语境，翻译质量更优。",
     "en": "When enabled, AI automatically associates context during translation, understanding the current context for better quality."
-  },
-  "ui_ff12d423": {
-    "zh": "取消翻译",
-    "en": "Cancel Translation"
   },
   "ui_ff1a65b9": {
     "zh": "语言、显示模式与翻译范围",

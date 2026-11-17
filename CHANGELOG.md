@@ -4,6 +4,14 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-17 版本 0.0.11（Popup + Options UI 精修 · 只递增最后一位）**：
+> `0.0.10 → 0.0.11`。Popup 按用户三图重构（删冗余控件 + 品牌行 + 精致 switch +
+> AI 精翻小字移入 ⓘ + 本站翻译入 More 抽屉）；Options 按源码审计精修（AI 保存
+> 按钮移回正确 Tab / cai-assistant 空下拉填充 / 主题保存归位 / 站点区域标注 /
+> 圆角 switch + 舒展布局 / 清 11 处开发文案 / 主题友好名 / 标题联动）。
+> 门禁 check 1502/1502、e2e 30/30、ui 16+12、lint/format/build 全绿。
+> 详见 `POPUP-UI-REFINE-PLAN.md` / `OPTIONS-UI-REFINE-PLAN.md`。
+>
 > **2026-11-17 版本 0.0.10（右键菜单重构 · 只递增最后一位）**：
 > `0.0.8 → 0.0.9`（UI 专项：F-049～F-056）→ **0.0.10**（右键菜单重构）。
 > 三处权威文件 + package-lock 一致，已 `npm run build` 确认 dist 产物版本。

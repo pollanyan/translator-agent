@@ -172,25 +172,21 @@
     "message": "Provider",
     "description": "提供商"
   },
-  "ui_21c2d746": {
-    "message": "Translate main content",
-    "description": "翻译正文"
-  },
   "ui_21e1c05a": {
-    "message": "Original browser.toggleOnlyTransation",
-    "description": "原版 browser.toggleOnlyTransation"
+    "message": "Toggle bilingual / translation-only mode",
+    "description": "切换双语 / 仅译文模式"
   },
   "ui_230947ab": {
-    "message": "Original base { limit: 7, interval: 1250 } ≈ 5.6 req/s",
-    "description": "原版基类 { limit: 7, interval: 1250 } ≈ 5.6 次/秒"
+    "message": "Lower values mean more frequent requests; too high may be rate-limited",
+    "description": "数值越小请求越频繁，过高可能被限流"
   },
   "ui_23141370": {
     "message": "Translate",
     "description": "翻译"
   },
   "ui_23f0ed43": {
-    "message": "Original browser.toggleTranslateTheWholePage",
-    "description": "原版 browser.toggleTranslateTheWholePage"
+    "message": "Translate whole page (alternate)",
+    "description": "翻译整页（另一入口）"
   },
   "ui_24722e05": {
     "message": "Only active in Enhanced mode; Custom uses the service-level setting (4 for AI services)",
@@ -221,8 +217,8 @@
     "description": "模型 ID"
   },
   "ui_2c381567": {
-    "message": "The original AI Expert page needs an account and a cloud expert library; this build configures AI per service (see Translation Services)",
-    "description": "AI 专家原版依赖账号与云端专家库；本版按服务级 AI 设置配置（见「翻译服务」）"
+    "message": "AI experts require an account and cloud library; this build uses per-service AI settings",
+    "description": "AI 专家需账号与云端专家库；本版按服务级 AI 设置配置（见「翻译服务」）"
   },
   "ui_2d1828de": {
     "message": "Selection translation",
@@ -233,8 +229,8 @@
     "description": "更多功能"
   },
   "ui_2ee35af7": {
-    "message": "Original browser.toggleTranslateToThePageEndImmediately",
-    "description": "原版 browser.toggleTranslateToThePageEndImmediately"
+    "message": "Translate to the end of the page",
+    "description": "立即翻译到页面底部"
   },
   "ui_31cb29a4": {
     "message": "This page cannot be translated (browser internal page)",
@@ -269,8 +265,8 @@
     "description": "删除"
   },
   "ui_38806a3f": {
-    "message": "Aligned with v1.34.4",
-    "description": "v1.34.4 对齐"
+    "message": "Consistent with extension behavior",
+    "description": "与扩展行为一致"
   },
   "ui_3b696d0a": {
     "message": "In development",
@@ -393,8 +389,8 @@
     "description": "已切换为双语对照"
   },
   "ui_5291be8f": {
-    "message": "Original browser.toggleTranslatePage",
-    "description": "原版 browser.toggleTranslatePage"
+    "message": "Translate this page / Show original",
+    "description": "翻译当前网页 / 显示原文"
   },
   "ui_532a64e1": {
     "message": "Add Model",
@@ -497,8 +493,8 @@
     "description": "术语对照表"
   },
   "ui_6b32fd82": {
-    "message": "Original termsDomainWithSelf",
-    "description": "原版 termsDomainWithSelf"
+    "message": "Include the current site in the term domain",
+    "description": "术语域包含当前站点自身"
   },
   "ui_6beba5a3": {
     "message": "Delete this model row",
@@ -507,10 +503,6 @@
   "ui_6dc14a1a": {
     "message": "Enable AI Refinement",
     "description": "启用 AI 精翻"
-  },
-  "ui_6dc88f3f": {
-    "message": "No translation in progress",
-    "description": "当前没有在途翻译"
   },
   "ui_6e6d4c49": {
     "message": "Enable Glossary",
@@ -561,8 +553,8 @@
     "description": "已删除 $1"
   },
   "ui_7b1aadc3": {
-    "message": "translator-agent · Fields aligned with original v1.34.4, all stored locally",
-    "description": "translator-agent · 配置按原插件 v1.34.4 字段对齐，全部保存在本机"
+    "message": "Translation, service, and appearance settings — stored locally",
+    "description": "翻译偏好、服务与界面设置，全部保存在本机"
   },
   "ui_7dc23478": {
     "message": "Bilingual",
@@ -577,8 +569,8 @@
     "description": "找到 {1} 项匹配配置"
   },
   "ui_7edb5abf": {
-    "message": "Original browser.toggleTranslateTheMainPage",
-    "description": "原版 browser.toggleTranslateTheMainPage"
+    "message": "Translate main content",
+    "description": "翻译正文区域"
   },
   "ui_804f3593": {
     "message": "AI translation settings",
@@ -644,10 +636,6 @@
     "message": "Enable Rich Text Translation",
     "description": "启用富文本翻译"
   },
-  "ui_8e091d1f": {
-    "message": "More translation services",
-    "description": "更多翻译服务"
-  },
   "ui_8e755ef4": {
     "message": "Default models restored (remember to save)",
     "description": "已恢复默认模型（记得点保存）"
@@ -656,13 +644,9 @@
     "message": "Display name (optional)",
     "description": "显示名称（可选）"
   },
-  "ui_8fbdf7c5": {
-    "message": "Translation cancelled",
-    "description": "已取消翻译"
-  },
   "ui_8fca5776": {
-    "message": "Fields aligned with original v1.34.4",
-    "description": "按原插件 v1.34.4 字段对齐"
+    "message": "All settings are stored locally",
+    "description": "所有设置保存在本机"
   },
   "ui_92b98c54": {
     "message": "Translation features",
@@ -880,10 +864,6 @@
     "message": "None (default)",
     "description": "无（默认）"
   },
-  "ui_ca7e4519": {
-    "message": "Source language",
-    "description": "原文语言"
-  },
   "ui_cdfab96f": {
     "message": "Saved",
     "description": "已保存"
@@ -1009,16 +989,12 @@
     "description": "文字提示"
   },
   "ui_eb1bafa0": {
-    "message": "Class names from src/styles/inject.css",
-    "description": "类名取自 src/styles/inject.css"
+    "message": "Font applied to the selected theme",
+    "description": "按所选主题显示译文字体"
   },
   "ui_eb3f7e30": {
     "message": "Test Service",
     "description": "测试服务"
-  },
-  "ui_ed0eea8f": {
-    "message": "Translation preference",
-    "description": "译文偏好"
   },
   "ui_ed3e914b": {
     "message": "Translation Only",
@@ -1067,10 +1043,6 @@
   "ui_fd114692": {
     "message": "When enabled, AI automatically associates context during translation, understanding the current context for better quality.",
     "description": "开启后，翻译时 AI 会自动关联上下文，深度理解当前语境，翻译质量更优。"
-  },
-  "ui_ff12d423": {
-    "message": "Cancel Translation",
-    "description": "取消翻译"
   },
   "ui_ff1a65b9": {
     "message": "Languages, Display Mode & Translation Scope",

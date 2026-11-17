@@ -890,6 +890,55 @@ button.link:hover:not(:disabled) {
   border-bottom: none;
 }
 
+/* ── Options 卡片内的表单行（2026-11-17 对齐原版 .nav 布局）────────────
+   原版 styles/options.css:223-228,248-257：`.nav` padding:1rem 0、无逐行分隔线，
+   `.nav-left` 包 title+description、`.nav-right` 单独放控件。
+   本项目 HTML 用 label/.hint/.field 三兄弟 ⇒ 用 flex order 把说明与标题
+   归到同一列、控件靠右，并去掉密集横线、加大纵向留白（不再「后台表格」）。 */
+.section .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 20px;
+  min-height: 44px;
+  padding: 14px 0;
+  margin-bottom: 0;
+  border-bottom: none;
+}
+.section .row > label {
+  flex: 1 1 60%;
+  order: 1;
+}
+.section .row > .hint {
+  flex: 1 1 100%;
+  order: 3;
+  margin-top: 2px;
+  line-height: 1.5;
+}
+.section .row > .field,
+.section .row > select,
+.section .row > input[type='text'],
+.section .row > input[type='password'],
+.section .row > input[type='number'] {
+  order: 2;
+  flex: 0 0 auto;
+  width: min(280px, 40%);
+  max-width: 320px;
+  margin-left: 0;
+}
+.section .row > input[type='checkbox'],
+.section .row > input[type='radio'] {
+  order: 2;
+  flex: none;
+  margin-left: 0;
+}
+/* 多控件行（label + dev-badge + field）：badge 跟 label 同列 */
+.section .row > .dev-badge {
+  order: 1;
+  margin-left: 6px;
+}
+
 /* 左列：标题 + 说明 */
 .row > label {
   flex: 1 1 auto;
@@ -1220,7 +1269,8 @@ body.popup {
    + role=switch，用 appearance:none 画轨道 + 滑块；accent-color 兜底；
    :focus-visible 保证 ≥3:1 非文本对比（WCAG 1.4.11）。                  ── */
 .popup input[type='checkbox'][role='switch'],
-.drawer input[type='checkbox'][role='switch'] {
+.drawer input[type='checkbox'][role='switch'],
+.section input[type='checkbox'][role='switch'] {
   appearance: none;
   -webkit-appearance: none;
   position: relative;
@@ -1238,7 +1288,8 @@ body.popup {
   accent-color: var(--primary);
 }
 .popup input[type='checkbox'][role='switch']::after,
-.drawer input[type='checkbox'][role='switch']::after {
+.drawer input[type='checkbox'][role='switch']::after,
+.section input[type='checkbox'][role='switch']::after {
   content: '';
   position: absolute;
   top: 2px;
@@ -1251,16 +1302,19 @@ body.popup {
   transition: transform 160ms ease;
 }
 .popup input[type='checkbox'][role='switch']:checked,
-.drawer input[type='checkbox'][role='switch']:checked {
+.drawer input[type='checkbox'][role='switch']:checked,
+.section input[type='checkbox'][role='switch']:checked {
   background: var(--primary);
   border-color: var(--primary);
 }
 .popup input[type='checkbox'][role='switch']:checked::after,
-.drawer input[type='checkbox'][role='switch']:checked::after {
+.drawer input[type='checkbox'][role='switch']:checked::after,
+.section input[type='checkbox'][role='switch']:checked::after {
   transform: translateX(14px);
 }
 .popup input[type='checkbox'][role='switch']:focus-visible,
-.drawer input[type='checkbox'][role='switch']:focus-visible {
+.drawer input[type='checkbox'][role='switch']:focus-visible,
+.section input[type='checkbox'][role='switch']:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
@@ -1268,11 +1322,13 @@ body.popup {
 /* ⚠️ Forced Colors 模式：系统色兜底，保留开关可辨识（color 指南） */
 @media (forced-colors: active) {
   .popup input[type='checkbox'][role='switch'],
-  .drawer input[type='checkbox'][role='switch'] {
+  .drawer input[type='checkbox'][role='switch'],
+  .section input[type='checkbox'][role='switch'] {
     border: 1px solid ButtonText;
   }
   .popup input[type='checkbox'][role='switch']:checked,
-  .drawer input[type='checkbox'][role='switch']:checked {
+  .drawer input[type='checkbox'][role='switch']:checked,
+  .section input[type='checkbox'][role='switch']:checked {
     background: Highlight;
   }
 }
