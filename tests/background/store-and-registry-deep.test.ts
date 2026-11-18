@@ -254,6 +254,16 @@ describe('registry · getServiceRichConfig / getServiceBatchLimits / 降级链',
     assert.equal(outcome.serviceId, 'google')
   })
 
+  it('FallbackExhaustedError.message 含真实失败原因（HTTP 状态），非仅 code（v0.0.28）', () => {
+    // 用户反馈：翻译失败只显示「claude(httpError)」，看不出是 401/404/429。
+    // 真实原因在 errors[].message（如 "claude HTTP 401"），必须并入 message。
+    const err = new FallbackExhaustedError(
+      ['claude'],
+      [{ serviceId: 'claude', code: 'httpError', message: 'claude HTTP 401' }],
+    )
+    assert.match(err.message, /401/, '错误信息应含 HTTP 状态码，便于用户判断是密钥/地址/限流')
+  })
+
   it('translateWithFallback 普通 Error（非 TranslationError）→ code=unknown', async () => {
     mockFetch(
       async () =>

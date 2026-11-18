@@ -4,6 +4,14 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-18 版本 0.0.28（翻译失败错误信息可观测性 · 只递增最后一位）**：
+> 用户反馈翻译失败只显示「claude(httpError)」，看不出真实原因（401 密钥 / 404 地址 /
+> 429 限流）。FallbackExhaustedError.message 此前只拼 service(code)，真实原因在
+> errors[].message 却只打到 console（普通用户看不到）。改为把 message 并入展示：
+> 「claude(httpError: claude HTTP 401)」。取证确认引擎代码无 bug（401/404/429 的
+> retryable 判断有完整单测）、配置保存不丢键、最近 UI 改动未碰 services/。
+> 回归：单测 1527/1527（+1 错误信息护栏）、e2e 30/30、ui 19+12 全绿。
+>
 > **2026-11-18 版本 0.0.27（主动探测：弹窗审美 + 标题错配 · 只递增最后一位）**：
 > 按用户「主动跑、主动发现问题」要求，新建 3 个覆盖测试探针并实跑：
 > tools/ui-probe.mjs（逐控件交互+computed style+截图）、ui-interaction-probe.mjs

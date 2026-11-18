@@ -92,7 +92,11 @@ export class AiTranslationService extends BaseTranslationService {
     return this.aiConfig.baseUrlApiPath ?? '/chat/completions'
   }
 
-  /** 完整端点。 */
+  /** 完整端点。对齐原版 Ks()（entry.js:9927）：baseUrl（去尾斜杠）+ apiPath。
+   * ⚠️ 原版不做「apiUrl 已含 apiPath」去重：apiUrl=/v1 + path=/v1/messages
+   * ⇒ /v1/v1/messages 是原版行为（见 ai-translate.test.ts 的 claude 用例），
+   * 用户配置时应填不含重复的 apiUrl。
+   */
   getEndpoint(): string {
     return `${this.getBaseUrl()}${this.getApiPath()}`
   }

@@ -450,7 +450,10 @@ export class FallbackExhaustedError extends Error {
   constructor(attempted: string[], errors: { serviceId: string; code: string; message: string }[]) {
     super(
       `所有翻译引擎均失败（尝试 ${attempted.length} 个）：${errors
-        .map((e) => `${e.serviceId}(${e.code})`)
+        // 用户反馈：只显示 service(code)（如 claude(httpError)）看不出真实原因。
+        // 把 errors[].message（含 HTTP 状态码、限流提示等）一并带上，用户可据此
+        // 判断是密钥失效(401)、地址错误(404) 还是限流(429)。
+        .map((e) => `${e.serviceId}(${e.code}: ${e.message})`)
         .join(', ')}`,
     )
     this.name = 'FallbackExhaustedError'

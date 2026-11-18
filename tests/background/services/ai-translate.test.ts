@@ -343,6 +343,8 @@ describe('ClaudeTranslationService（Anthropic Messages）', () => {
       headerConfigs: { 'x-api-key': 'K' },
       bodyConfigs: { top_k: 5 },
     })
+    // 对齐原版 Ks()（entry.js:9927）：apiUrl=/v1 + baseUrlApiPath=/v1/messages
+    // 不视为重复 ⇒ 拼成 /v1/v1/messages（原版同样如此，用户应填不含 /v1 的 apiUrl）。
     assert.equal(service.getEndpoint(), 'https://anthropic.example.com/v1/v1/messages')
     await service.translateList(BASE_REQ)
     assert.equal(captured[0].url, 'https://anthropic.example.com/v1/v1/messages')
