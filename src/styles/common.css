@@ -457,6 +457,11 @@ button.link:hover:not(:disabled) {
   flex-direction: column;
   gap: 4px;
   height: 100vh;
+  /* 2026-11-18（v0.0.30）：较矮视口下 10 项导航 + foot 超过 100vh，
+     无 overflow 会导致顶部「基本设置」被裁掉（用户截图：左侧第一个变成翻译服务）。
+     允许侧栏内部滚动，保证导航顶部始终可达；首次定位在 JS 里滚到顶。 */
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 24px 16px;
   border-right: 1px solid var(--border);
   background: var(--surface);

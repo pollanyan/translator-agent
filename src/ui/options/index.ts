@@ -30,6 +30,18 @@ import type { AiCommonSettings } from '../../shared/schema/ai-common-settings.ts
 import type { CustomProvider } from '../../shared/schema/custom-provider.ts'
 import { applyI18n, t } from '../i18n.ts'
 
+// 2026-11-18（v0.0.30）：在模块加载的最早时机禁用浏览器滚动恢复。
+// 否则刷新 options 时 Chrome 会在 load 阶段恢复上次滚动位置（常停在翻译服务），
+// 与 applyHashRoute 的定位竞态 ⇒ 用户看到「带 #general 却停在翻译服务」。
+// 放在顶层（早于 DOMContentLoaded / init），保证 disable 早于 Chrome 恢复。
+if (typeof history !== 'undefined' && 'scrollRestoration' in history) {
+  try {
+    history.scrollRestoration = 'manual'
+  } catch {
+    /* 忽略只读环境 */
+  }
+}
+
 // 静态 HTML 文案按当前浏览器语言替换（保留中文 fallback，见 i18n.ts）。
 applyI18n()
 
@@ -2071,18 +2083,64 @@ export async function openOptionsAt(section?: OptionSection): Promise<void> {
 }
 
 /** options 侧：按 hash 滚动到对应分区并高亮。 */
+/**
+ * 初始定位到 hash 指定的分区（默认 general）。
+ * 2026-11-18 修复（用户截图：带 #general 进入却停在翻译服务）：
+ *  - 先禁用浏览器滚动恢复，否则刷新时 Chrome 先恢复上次位置，与滚动竞态；
+ *  - 用精确 scrollTo(top - offset) 而非 smooth scrollIntoView：后者在配置异步
+ *    回填改变 DOM 高度后落点会偏，且 block:'start' 会把标题顶到 sticky 搜索条下被遮挡；
+ *  - 无论有无 hash 都定位（无 hash / 无效 hash 一律回 general，即第一个菜单）。
+ */
 function applyHashRoute(): boolean {
-  if (typeof location.hash !== 'string' || location.hash.length < 2) return false
-  const key = location.hash.slice(1) as OptionSection
-  const targetId = OPTION_SECTIONS[key]
-  if (!targetId) return false
+  // 禁用滚动恢复（所有进入路径都做，避免刷新恢复旧位置）
+  if (typeof history !== 'undefined' && 'scrollRestoration' in history) {
+    try {
+      history.scrollRestoration = 'manual'
+    } catch {
+      /* 老浏览器只读，忽略 */
+    }
+  }
+
+  const key =
+    typeof location.hash === 'string' && location.hash.length >= 2
+      ? (location.hash.slice(1) as OptionSection)
+      : 'general'
+  const targetId = OPTION_SECTIONS[key] ?? 'general'
   const target = document.getElementById(targetId)
   if (!target) return false
-  if (typeof target.scrollIntoView === 'function') {
-    target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+
+  const scrollToTop = (top: number): void => {
+    if (typeof window === 'undefined' || typeof window.scrollTo !== 'function') return
+    try {
+      window.scrollTo({ top: Math.max(0, top), behavior: 'instant' })
+    } catch {
+      try {
+        window.scrollTo(0, Math.max(0, top))
+      } catch {
+        /* jsdom 桩忽略 */
+      }
+    }
   }
+  // 顶部搜索条 sticky 高约 56px，留 offset 避免遮挡分区标题
+  const offset = 76
+  scrollToTop(target.getBoundingClientRect().top + window.scrollY - offset)
+
+  // 侧栏自身在较矮视口下可滚动（overflow-y:auto）：强制滚到顶，确保第一项
+  // 「基本设置」可见（用户截图：刷新后侧栏停在「翻译服务」）。
+  const sidebar = document.querySelector<HTMLElement>('.sidebar')
+  if (sidebar && typeof sidebar.scrollTo === 'function') {
+    try {
+      sidebar.scrollTo({ top: 0, behavior: 'instant' })
+    } catch {
+      try {
+        sidebar.scrollTop = 0
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
   target.classList.add('config-hit')
-  // 侧栏导航同步高亮
   for (const link of Array.from(document.querySelectorAll<HTMLElement>('.nav-item'))) {
     link.classList.toggle('active', link.dataset.nav === targetId)
   }
@@ -2176,24 +2234,12 @@ function setupNav(): void {
   // 深链定位（`options.html#services` 等）：先按 hash 滚动并高亮，
   // 并抑制 observer 一小段时间，避免它把刚定位到的高亮覆盖掉。
   if (applyHashRoute()) {
-    suppressUntil = Date.now() + 1200
+    // 抑制 observer 到配置异步加载完（load 会改 DOM 高度触发 observer），
+    // 避免把刚定位好的高亮/滚动位置覆盖掉。
+    suppressUntil = Date.now() + 1500
   } else {
-    // 无明确分区 hash ⇒ 强制定位基本设置（第一个分区）。
-    // 用户反馈「进入配置界面第一个菜单应是基本设置，不该是翻译服务」：
-    // 浏览器会恢复上次的 options 滚动位置（停在 #services），且 applyHashRoute
-    // 在无 hash 时什么都不做 ⇒ 进入后视口停在翻译服务。禁用滚动恢复并回顶部。
-    if (typeof history !== 'undefined' && 'scrollRestoration' in history) {
-      history.scrollRestoration = 'manual'
-    }
-    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-      try {
-        window.scrollTo(0, 0)
-      } catch {
-        // jsdom 等环境的 scrollTo 桩可能抛 not-implemented，安全退化
-      }
-    }
-    // 高亮第一个导航项（general），避免 observer 短暂把翻译服务高亮
-    setActive(links[0].dataset.nav ?? 'general')
+    // 分区元素尚不存在（异常路径）⇒ 高亮第一项兜底
+    setActive(links[0]?.dataset.nav ?? 'general')
   }
 }
 

@@ -53,6 +53,31 @@ describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
     assert.ok(HTML.includes('id="app-version"'), '版本号仍须可见（移入 sidebar-foot）')
   })
 
+  it('首次/刷新定位落基本设置：禁用滚动恢复 + 无效 hash 回退 general（v0.0.30）', () => {
+    const src = readFileSync(new URL('../../src/ui/options/index.ts', import.meta.url), 'utf8')
+    const fn = src.slice(
+      src.indexOf('function applyHashRoute'),
+      src.indexOf('function renderAppVersion'),
+    )
+    assert.ok(fn.includes("scrollRestoration = 'manual'"), '必须禁用浏览器滚动恢复')
+    assert.ok(
+      fn.includes("?? 'general'") || fn.includes(": 'general'"),
+      '无 hash / 无效 hash 应回退 general（第一个菜单），不是停在上次的翻译服务',
+    )
+    assert.ok(fn.includes('window.scrollTo'), '用精确 scrollTo 定位，不用 smooth scrollIntoView')
+    assert.ok(!fn.includes('scrollIntoView'), '不应再用 smooth scrollIntoView（配置回填后落点偏）')
+    assert.ok(
+      fn.includes('sidebar.scrollTo') || fn.includes('sidebar.scrollTop'),
+      '侧栏也须回顶（第一项基本设置可见）',
+    )
+  })
+
+  it('侧栏可滚动且默认从顶部显示（v0.0.30：矮视口基本设置被裁）', () => {
+    const css = readFileSync(new URL('../../src/styles/common.css', import.meta.url), 'utf8')
+    const block = css.slice(css.indexOf('.sidebar {'), css.indexOf('}', css.indexOf('.sidebar {')))
+    assert.ok(block.includes('overflow-y: auto'), '侧栏须 overflow-y:auto 以支持矮视口滚动')
+  })
+
   it('general 分区标题与左侧导航同键：都是「基本设置」（原版 general 键 · v0.0.17）', () => {
     // 原版 locales.json zh-CN: general="基本设置"，左侧 pit()(L123844) 与
     // 右侧 defaultCase(L36389) 用同一个 t_1("general") ⇒ 两处文案必须一致。
