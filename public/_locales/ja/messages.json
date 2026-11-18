@@ -1119,5 +1119,9 @@
   "ui_941ba416": {
     "message": "Background",
     "description": "背景色"
+  },
+  "ui_b4c5d6e7": {
+    "message": "Edit model",
+    "description": "编辑模型"
   }
 }

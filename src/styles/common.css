@@ -715,6 +715,51 @@ dialog.svc-editor[hidden] {
   display: none;
 }
 
+/* 弹窗内表单（2026-11-18 审美对齐原插件）：
+   原版「添加模型」是**舒展的全宽输入框 + 标签在上**，而基础 .row 是
+   「label 左 / 160px 控件右」的紧凑两列 —— 显得小家子气、组件挤左边。
+   这里让 dialog 内字段竖排：标签独占一行，控件占满整行宽度（原版风格）。 */
+dialog.svc-editor .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: stretch;
+  padding: 10px 0;
+}
+
+dialog.svc-editor .row > label {
+  flex: 1 1 100%;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+dialog.svc-editor .row > .field,
+dialog.svc-editor .row > select,
+dialog.svc-editor .row > input[type='text'],
+dialog.svc-editor .row > input[type='password'],
+dialog.svc-editor .row > input[type='number'],
+dialog.svc-editor .row > textarea {
+  flex: 1 1 100%;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0;
+  margin-left: 0 !important;
+  min-height: 38px;
+  font-size: 14px;
+}
+
+dialog.svc-editor .row > .hint {
+  flex: 1 1 100%;
+  margin-top: 0;
+}
+
+/* 弹窗里的「模型目录」表格也占满宽度 */
+dialog.svc-editor table {
+  width: 100%;
+  table-layout: fixed;
+}
+
 /* 翻译服务列表（2026-11-14 按原版 `translation-service-list` 复刻）：
    分组标题 + 行卡片（服务名在左，状态/操作链接在右）。 */
 .svc-list {
