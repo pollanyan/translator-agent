@@ -335,9 +335,29 @@ async function handleMessage(
           )
       // 批次限额（DESIGN §2.7）：内容脚本按它切批，保证**双方发给引擎的
       // 段落集合一致**（措辞差异指标的直接成因）。
-      const batch = resolved
-        ? batchLimitsFor(resolved.factory, resolved.config)
-        : getServiceBatchLimits(merged.translationService)
+      // 2026-11-18 修复（用户反馈 MiniMax 奇慢，对照原插件）：用**合并了
+      // 用户 AI 设置（aiBatch.mode / maxTextGroupLengthPerRequest）后的 config**
+      // 计算 batch。此前用未合并的 resolved.config（每批固定 4），而引擎侧
+      // translate:with-service 拿到的是合并后配置（推荐模式可 16 段/批）
+      // ⇒ 内容脚本按 4 段切成大量小批、逐批串行请求 ⇒ 慢到不可用。
+      // 原插件 custom/recommended 模式都用用户配置值（qn.js iZ + aiBatch），
+      // 规格 §4.5.3 曾称不复刻 recommended，但那会让新插件效率低于原版 ⇒ 按 CLAUDE.md
+      // 铁律 #8 以原版为准并刷新规格。
+      let batchConfig = resolved?.config
+      if (resolved && resolved.config.extends === 'ai') {
+        const { settings: globalAiForBatch } = await store.getAiSettings()
+        const aiCommonForBatch = resolveAiSettings(
+          merged.translationService,
+          globalAiForBatch,
+          ctx.customProviders,
+          ctx.builtinOverrides,
+        )
+        batchConfig = applyAiCommonSettings(resolved.config, aiCommonForBatch)
+      }
+      const batch =
+        resolved && batchConfig
+          ? batchLimitsFor(resolved.factory, batchConfig)
+          : getServiceBatchLimits(merged.translationService)
       // 规则指纹：内容脚本在 SPA URL 变化时用它决定要不要重建翻译会话
       // （原版 `rYe()` 比较 `n.rule.id != r?.id`）。
       const ruleIds = await matchSiteRuleIds(url)
@@ -774,7 +794,11 @@ async function handleMessage(
       const to = message.payload.to
       // 批次限额（DESIGN §2.7）：内容脚本已按同一限额切批，
       // 这里再切一次是**幂等**兜底（防止调用方送整页）。
-      const limits = batchLimitsFor(resolved.factory, resolved.config)
+      // 2026-11-18（v0.0.32）：必须用**合并了 aiBatch 的服务配置**算限额 ——
+      // 用未合并的 resolved.config 会把内容脚本送来的 16 段大批再切成 4 段小批，
+      // 抵消前端切批优化 ⇒ 请求数翻 4 倍、MiniMax 奇慢（用户实测、对照原插件）。
+      const effectiveConfig = serviceConfigs[resolved.factory] ?? resolved.config
+      const limits = batchLimitsFor(resolved.factory, effectiveConfig)
       const batches = splitByLimits(message.payload.texts, limits)
 
       const texts: string[] = []

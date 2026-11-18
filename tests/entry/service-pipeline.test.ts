@@ -186,4 +186,58 @@ describe('服务配置 → 翻译执行打通（集成）', () => {
     assert.deepEqual(reply.data.rich.placeholderDelimiters, ['{', '}'])
     assert.equal(typeof reply.data.batch.maxTextGroupLength, 'number')
   })
+
+  it('translate:with-service 用合并后的批大小，16 段一批只发 1 请求（v0.0.32）', async () => {
+    // 用户把服务设为增强模式（16 段/批），content 送 16 段过来。
+    // 修复前 background 用未合并 config（4 段）二次切批 ⇒ 4 个 HTTP 请求 ⇒ 慢。
+    // 修复后用 serviceConfigs 里合并后的 config（16 段）⇒ 1 个请求。
+    const raw = installed.state.storageData
+    const prev = raw.immersiveTranslateAiCommonSettings
+    raw.immersiveTranslateAiCommonSettings = {
+      aiBatch: {
+        mode: 'recommended',
+        itemsPerRequest: 16,
+        itemsPerRequestLimit: 32,
+        itemsPerRequestForSubtitle: 12,
+        textLengthPerItem: 200,
+      },
+      maxTextGroupLengthPerRequest: 16,
+    }
+    const sixteen = Array.from({ length: 16 }, (_, i) => `Short ${i}`)
+    const before = state.fetchCalls.length
+    const reply = await dispatch({
+      type: 'translate:with-service',
+      payload: { service: 'deepseek-test', texts: sixteen, from: 'en', to: 'zh-CN' },
+    })
+    const used = state.fetchCalls.length - before
+    raw.immersiveTranslateAiCommonSettings = prev
+    assert.ok(reply.ok)
+    assert.equal(used, 1, `16 段应合并为 1 个请求（增强模式），实际 ${used} 个`)
+  })
+
+  it('config:get 的 batch 反映 AI 服务的增强(recommended)批大小（v0.0.32 修复慢翻译）', async () => {
+    // 用户配置 deepseek-test 为增强模式 + 每批 16；此前 config:get 用未合并
+    // aiBatch 的 config（固定 4 段/批），内容脚本按 4 段切大量小批串行 ⇒ 奇慢。
+    // 修复后应用合并后的 aiBatch 计算 batch，内容侧按 16 段切批 ⇒ 请求数减 4 倍。
+    const raw = installed.state.storageData
+    const prev = raw.immersiveTranslateAiCommonSettings
+    raw.immersiveTranslateAiCommonSettings = {
+      aiBatch: {
+        mode: 'recommended',
+        itemsPerRequest: 16,
+        itemsPerRequestLimit: 32,
+        itemsPerRequestForSubtitle: 12,
+        textLengthPerItem: 200,
+      },
+      maxTextGroupLengthPerRequest: 16,
+    }
+    const reply = await dispatch({ type: 'config:get', payload: { url: SENDER.tab.url } })
+    raw.immersiveTranslateAiCommonSettings = prev
+    assert.ok(reply.ok)
+    assert.equal(
+      reply.data.batch.maxTextGroupLength,
+      16,
+      '增强模式批大小应反映用户配置（16），不再固定 4',
+    )
+  })
 })

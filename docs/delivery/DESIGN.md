@@ -807,6 +807,14 @@ text
 **证据**：`default_config.json` → `translationServices.ai.aiBatch.mode = "custom"`；
 `gK_2.js` 的 `eBe()`（决定每批段数）与 `qn.js` 的 `getTextLengthLimits()`（决定单请求上限）。
 
+> **2026-11-18 澄清（v0.0.32，用户铁律：新插件效率不得低于原版）**：
+> "不复刻 AB 灰度"指**不把 recommended 自动注入为出厂默认**，出厂仍是 custom。
+> 但**用户在 Options 主动把某服务切成「增强(recommended)」模式时，必须真正生效** ——
+> 包括内容脚本切批（config:get 返回的 `batch.maxTextGroupLength`）也要用合并后的
+> aiBatch 计算，否则会出现「引擎按 16 段、内容按 4 段切批」的错配，导致大量小批
+> 串行请求、翻译奇慢（MiniMax 用户实测）。旧实现 config:get 用未合并 aiBatch 的
+> 原始 config（固定 4）是 bug，已修。原插件对用户选择的模式全程一致生效。
+
 **两种模式的实际行为差异**（`eBe` + `getTextLengthLimits`）：
 
 | 项                             | `custom`（**出厂默认**）                                            | `recommended`（AB 灰度注入）                                         |
