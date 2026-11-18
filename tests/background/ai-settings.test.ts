@@ -9,6 +9,7 @@ import {
   aiCommonSettingsSchema,
   AI_SYSTEM_PROMPT,
   AI_PROMPT,
+  DEFAULT_IGNORE_RES_REGEXS,
 } from '../../src/shared/schema/ai-common-settings.ts'
 import { messageSchema } from '../../src/shared/protocol/index.ts'
 
@@ -61,10 +62,14 @@ describe('applyAiCommonSettings', () => {
     assert.equal(merged.interval, 1250)
   })
 
-  it('未设置拒答正则时保留服务级配置', () => {
+  it('拒答正则默认用原版出厂 13 条，用户显式空数组时回退服务级配置', () => {
+    // v0.0.33：schema default 从 [] 改为原版 13 条 ⇒ 默认用这 13 条（对齐原版 openai）。
     const config = { extends: 'ai', ignoreResRegexs: ['^原版'] }
     const merged = applyAiCommonSettings(config, defaults)
-    assert.deepEqual(merged.ignoreResRegexs, ['^原版'])
+    assert.deepEqual(merged.ignoreResRegexs, DEFAULT_IGNORE_RES_REGEXS)
+    // 用户显式给空数组（意图清空）时，applyAiCommonSettings 回退到服务级配置
+    const emptied = aiCommonSettingsSchema.parse({ ignoreResRegexs: [] })
+    assert.deepEqual(applyAiCommonSettings(config, emptied).ignoreResRegexs, ['^原版'])
   })
 })
 

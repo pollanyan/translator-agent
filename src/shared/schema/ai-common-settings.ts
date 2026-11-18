@@ -123,17 +123,23 @@ export const AI_SUBTITLE_PROMPT = 'Translate to {{to}}:\n\n{{text}}'
 /**
  * AI 批量翻译通用设置。
  *
- * 对应原版 `translationServices.ai.aiBatch`（mode 出厂为 `custom`，
- * `recommended` 由 AB 灰度注入——见 ALIGNMENT-ORIGINAL D-002）。
+ * 对应原版 `translationServices.ai.aiBatch`。
+ *
+ * 2026-11-18（v0.0.33，默认值全面对齐原插件）：原版 default_config.json 里
+ * raw mode=custom，但**运行时有效默认是 recommended**——SDK `Ic(e)=pn(e)??"recommended"`
+ * （entry.js:10954），且灰度 `versionNumber>13301 && abTagNumber<10` 覆盖约 90% 用户
+ * 注入 recommended（original-default-config.json advanceMergeConfig）。原插件实际
+ * 截图即「增强模式」。本项目此前 schema default='custom' 导致每批 4 段、翻译明显
+ * 慢于原版（用户 MiniMax 实测）⇒ 改为 recommended，与原版有效默认一致。
  */
 export const aiBatchSettingsSchema = z.looseObject({
   /**
-   * 批量模式。
+   * 批量模式。默认 recommended（对齐原版运行时有效默认）。
+   * - `recommended`：取 `itemsPerRequest`（原版 8），上限 `itemsPerRequestLimit`=32，
+   *   单请求上限 = 批段数 × `textLengthPerItem`；走 list 协议 + 术语校验
    * - `custom`：每批段数取服务级 `maxTextGroupLengthPerRequest`（AI 服务为 4）
-   * - `recommended`：取 `itemsPerRequest`，上限 `itemsPerRequestLimit`=32，
-   *   单请求上限 = 批段数 × `textLengthPerItem`
    */
-  mode: z.enum(['custom', 'recommended']).default('custom'),
+  mode: z.enum(['custom', 'recommended']).default('recommended'),
   /** 每批条数（仅 recommended 生效）。原版出厂 8。 */
   itemsPerRequest: z.number().int().min(1).max(32).default(8),
   /** 字幕每批条数（仅 recommended 生效）。原版出厂 8。 */
@@ -155,6 +161,27 @@ export type AiBatchSettings = z.infer<typeof aiBatchSettingsSchema>
  *
  * 对应 SPEC §4.5 的「原插件翻译服务补充项」。
  */
+/**
+ * 原版 `openai.ignoreResRegexs` 样例（拒答过滤）。
+ *
+ * 证据：default_config.json → translationServices.openai.ignoreResRegexs
+ */
+export const DEFAULT_IGNORE_RES_REGEXS: readonly string[] = Object.freeze([
+  '^抱歉.*要求',
+  '^抱歉.*请求',
+  '^抱歉.*翻译',
+  '^很抱歉.*翻译',
+  '^我很抱歉.*翻译',
+  '^对不起，我无法直接翻译',
+  '^抱歉.*我无法',
+  "^I'm sorry, but I cannot",
+  "^I'm sorry, but I cannot provide",
+  "^I'm sorry, I can't assist with that.",
+  '^这句话的内容不适合在此平台上讨论',
+  '^这句话不适合在公共场合讨论',
+  '地道的翻译引擎，你只返回译文，不含任何解释',
+])
+
 export const aiCommonSettingsSchema = z.looseObject({
   /** 是否启用 AI 智能上下文（原版 `enableAIContext`，会员功能，本项目不设门槛）。 */
   enableAiContext: z.boolean().default(false),
@@ -180,26 +207,10 @@ export const aiCommonSettingsSchema = z.looseObject({
   subtitlePrompt: z.string().default(AI_SUBTITLE_PROMPT),
   /** 每批最大段落数（UI 上限 1–32，默认 8；仅 recommended 模式生效）。 */
   maxTextGroupLengthPerRequest: z.number().int().min(1).max(32).default(8),
-  /** 拒答过滤正则（原版 `ignoreResRegexs`）。 */
-  ignoreResRegexs: z.array(z.string()).default([]),
+  /** 拒答过滤正则（原版 `ignoreResRegexs`）。
+   *  2026-11-18（v0.0.33）：此前默认 [] 且 DEFAULT_IGNORE_RES_REGEXS 是死代码 ⇒
+   *  模型拒答被当译文显示、不降级。对齐原版 openai 出厂 13 条拒答正则。 */
+  ignoreResRegexs: z.array(z.string()).default([...DEFAULT_IGNORE_RES_REGEXS]),
 })
 
 export type AiCommonSettings = z.infer<typeof aiCommonSettingsSchema>
-
-/**
- * 原版 `openai.ignoreResRegexs` 样例（拒答过滤）。
- *
- * 证据：default_config.json → translationServices.openai.ignoreResRegexs
- */
-export const DEFAULT_IGNORE_RES_REGEXS: readonly string[] = Object.freeze([
-  '^抱歉.*要求',
-  '^抱歉.*请求',
-  '^抱歉.*翻译',
-  '^很抱歉.*翻译',
-  '^我很抱歉.*翻译',
-  '^对不起，我无法直接翻译',
-  '^抱歉.*我无法',
-  "^I'm sorry, but I cannot",
-  "^I'm sorry, but I cannot provide",
-  "^I'm sorry, I can't assist with that.",
-])

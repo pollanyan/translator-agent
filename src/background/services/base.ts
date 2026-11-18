@@ -302,7 +302,8 @@ export abstract class BaseTranslationService {
   /** AI 批量模式。 */
   getAiBatchMode(): 'custom' | 'recommended' {
     const mode = this.serviceConfig.aiBatch?.mode
-    return mode === 'recommended' ? 'recommended' : 'custom'
+    // 对齐原版 SDK Ic()=pn??recommended：未设/无效值默认 recommended（entry.js:10954）。
+    return mode === 'custom' ? 'custom' : 'recommended'
   }
 
   /**

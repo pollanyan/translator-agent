@@ -316,9 +316,9 @@ describe('src/background/services/registry.ts · 纯函数与全部工厂', () =
     assert.equal(merged.enableRichTranslate, ai.enableRichTranslate)
     assert.equal(merged.aiBatch?.itemsPerRequest, ai.maxTextGroupLengthPerRequest)
 
-    // ignoreResRegexs 为空数组时保留服务级配置
+    // v0.0.33：schema 默认 13 条拒答正则（对齐原版）⇒ 默认用这 13 条
     const withIgnored = { ...aiCfg, ignoreResRegexs: ['^keep$'] }
-    assert.deepEqual(applyAiCommonSettings(withIgnored, ai).ignoreResRegexs, ['^keep$'])
+    assert.ok((applyAiCommonSettings(withIgnored, ai).ignoreResRegexs ?? []).length >= 13)
     // 非空时以用户设置为准
     const customAi = aiCommonSettingsSchema.parse({ ignoreResRegexs: ['^sorry'] })
     assert.deepEqual(applyAiCommonSettings(withIgnored, customAi).ignoreResRegexs, ['^sorry'])

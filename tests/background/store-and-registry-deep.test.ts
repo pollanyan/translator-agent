@@ -345,8 +345,13 @@ describe('base · 超时/取消/重试/AI 批量', () => {
     assert.equal(isRetryableError('oops'), false)
   })
 
-  it('isAI 服务走 AI 批量段数（custom / recommended）', () => {
-    const custom = new AiService({})
+  it('isAI 服务走 AI 批量段数（默认 recommended / custom）', () => {
+    // v0.0.33：对齐原版 SDK 有效默认 Ic()=pn??recommended——未设 mode 默认 recommended。
+    const defaultMode = new AiService({})
+    assert.equal(defaultMode.getAiBatchMode(), 'recommended')
+    assert.equal(defaultMode.getTextLengthLimits().maxTextGroupLength, 16)
+
+    const custom = new AiService({ aiBatch: { mode: 'custom' } })
     assert.equal(custom.getAiBatchMode(), 'custom')
     assert.equal(custom.getTextLengthLimits().maxTextGroupLength, 4)
 
@@ -359,7 +364,12 @@ describe('base · 超时/取消/重试/AI 批量', () => {
     })
     assert.equal(capped.getTextLengthLimits().maxTextGroupLength, 20)
 
-    const overridden = new AiService({ maxTextGroupLengthPerRequest: 9 })
+    // recommended 用 itemsPerRequest（服务级 maxTextGroup 不适用）；
+    // custom 模式才取 maxTextGroupLengthPerRequest。
+    const overridden = new AiService({
+      aiBatch: { mode: 'custom' },
+      maxTextGroupLengthPerRequest: 9,
+    })
     assert.equal(overridden.getTextLengthLimits().maxTextGroupLength, 9)
   })
 })

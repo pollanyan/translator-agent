@@ -906,7 +906,8 @@ function fillAiForm(fields: AiFields, settings: AiCommonSettings): void {
   fields.assistant.value = settings.assistantId
   fields.rate.value = String(toRate(settings))
   fields.rich.checked = settings.enableRichTranslate
-  fields.batchMode.value = settings.aiBatch?.mode ?? 'custom'
+  // 对齐原版有效默认：未显式选模式时显示「增强」（recommended）
+  fields.batchMode.value = settings.aiBatch?.mode ?? 'recommended'
   fields.batchSize.value = String(settings.maxTextGroupLengthPerRequest)
   fields.system.value = settings.systemPrompt
   fields.user.value = settings.userPrompt

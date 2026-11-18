@@ -95,7 +95,8 @@ describe('ConfigStore · AI 通用设置（SPEC §4.5）', () => {
     assert.equal(settings.interval, 1250)
     assert.equal(settings.enableAiContext, false)
     assert.equal(settings.assistantId, 'common')
-    assert.equal(settings.aiBatch.mode, 'custom')
+    // v0.0.33：对齐原版 SDK 有效默认 recommended（Ic=pn??recommended）
+    assert.equal(settings.aiBatch.mode, 'recommended')
     assert.deepEqual(diagnostics, [])
   })
 

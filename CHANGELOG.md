@@ -4,6 +4,21 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-18 版本 0.0.33（配置默认值全面对齐原插件 · 只递增最后一位）**：
+> 用户要求「所有配置默认值改为与原插件一致，别再折腾」。做了全面默认值审计
+> （原版 default_config.json + SDK 有效默认 vs 本项目 schema/UI），修真正导致
+> 「新插件比原版差」的两项（按 CLAUDE.md 铁律 #8 以原版为准）：
+> ① **aiBatch.mode 默认 recommended**：原版 SDK `Ic=pn??recommended`（未配置即增强），
+>    灰度覆盖约 90% 用户，原插件截图即「增强模式」；本项目 schema/UI/base 全是
+>    custom（每批 4 段）⇒ 慢 2×。改为 recommended（每批 8 段）+ UI 默认增强置顶。
+> ② **ignoreResRegexs 默认原版 13 条拒答正则**：此前是空数组且常量是死代码 ⇒
+>    模型拒答被当译文显示、不降级；补全 13 条并设为 schema 默认。
+> 有意差异保留（经逐项分析不违反铁律 #8）：translationArea=body（采集对齐 D-019，
+>    且翻得更全不让质量差）、快捷键改键（避免与原插件冲突）、limit/interval（限流器
+>    本就是死代码、无实际影响）。
+> 真浏览器验证 UI 默认「增强模式」与原插件截图一致；单测 1533/1533、e2e 30/30、
+> ui 19+12、lint/format/build 全绿。
+>
 > **2026-11-18 版本 0.0.32（修复 AI 增强模式不生效导致 MiniMax 奇慢 · 只递增最后一位）**：
 > 用户实测 MiniMax 翻译奇慢、原版正常。逐层对照源码（qn.js iZ / getTextLengthLimits）
 > 找到根因：用户在 Options 把服务设为「增强(recommended, 16段/批)」后，

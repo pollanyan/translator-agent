@@ -807,13 +807,18 @@ text
 **证据**：`default_config.json` → `translationServices.ai.aiBatch.mode = "custom"`；
 `gK_2.js` 的 `eBe()`（决定每批段数）与 `qn.js` 的 `getTextLengthLimits()`（决定单请求上限）。
 
-> **2026-11-18 澄清（v0.0.32，用户铁律：新插件效率不得低于原版）**：
-> "不复刻 AB 灰度"指**不把 recommended 自动注入为出厂默认**，出厂仍是 custom。
-> 但**用户在 Options 主动把某服务切成「增强(recommended)」模式时，必须真正生效** ——
-> 包括内容脚本切批（config:get 返回的 `batch.maxTextGroupLength`）也要用合并后的
-> aiBatch 计算，否则会出现「引擎按 16 段、内容按 4 段切批」的错配，导致大量小批
-> 串行请求、翻译奇慢（MiniMax 用户实测）。旧实现 config:get 用未合并 aiBatch 的
-> 原始 config（固定 4）是 bug，已修。原插件对用户选择的模式全程一致生效。
+> **2026-11-18 修订（v0.0.32 / v0.0.33，用户铁律：新插件效率不得低于原版）**：
+> **出厂默认 = recommended（增强）**，与原插件**运行时有效默认**一致 ——
+> 原版 SDK `Ic(e)=pn(e)??"recommended"`（entry.js:10954，未配置即增强），且灰度
+> `versionNumber>13301 && abTagNumber<10` 覆盖约 90% 用户注入 recommended；
+> 原插件实际截图即「增强模式」。default_config.json 里的 raw `mode:custom` 会被
+> SDK/灰度覆盖，不是有效默认（旧文档 D-002 把它误当有效默认，是错的）。
+> 本项目 v0.0.33 起 schema/UI/base 三处默认全部改为 recommended（每批 8 段）。
+>
+> **切批全链路必须用合并后的 aiBatch**：config:get 返回的 `batch.maxTextGroupLength`
+> 与 translate:with-service 的二次切批都要用合并了 aiBatch 的服务配置，否则出现
+> 「引擎按 8/16 段、内容按 4 段切批」错配 ⇒ 大量小批串行、翻译奇慢（MiniMax 实测）。
+> 旧实现用未合并的原始 config（固定 4）是 bug，v0.0.32 已修。
 
 **两种模式的实际行为差异**（`eBe` + `getTextLengthLimits`）：
 
