@@ -72,6 +72,15 @@ describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
     )
   })
 
+  it('搜索框置顶侧栏（VS Code 风格），无顶部 sticky 横条（v0.0.31）', () => {
+    // 搜索框在 .sidebar 内、侧栏最顶部；内容区不再有 sticky 遮挡 ⇒ 首次加载定位稳。
+    const sidebarStart = HTML.indexOf('<aside class="sidebar">')
+    const searchPos = HTML.indexOf('id="config-search-input"')
+    const asideEnd = HTML.indexOf('</aside>')
+    assert.ok(searchPos > sidebarStart && searchPos < asideEnd, '搜索框须在侧栏内')
+    assert.ok(!HTML.includes('class="app-searchbar"'), '不应再有顶部 sticky 搜索横条')
+  })
+
   it('侧栏可滚动且默认从顶部显示（v0.0.30：矮视口基本设置被裁）', () => {
     const css = readFileSync(new URL('../../src/styles/common.css', import.meta.url), 'utf8')
     const block = css.slice(css.indexOf('.sidebar {'), css.indexOf('}', css.indexOf('.sidebar {')))

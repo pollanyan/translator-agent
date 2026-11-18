@@ -348,24 +348,22 @@ button.link:hover:not(:disabled) {
    用户反馈「搜索框在侧栏底部是反人类设计」⇒ 搜索条移到顶栏。
    ══════════════════════════════════════════════════════════════ */
 
-.app-searchbar {
+/* 侧栏顶部搜索框（VS Code 风格 · 2026-11-18） */
+.sidebar-search {
   position: sticky;
   top: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  height: 56px;
-  padding: 0 clamp(16px, 3vw, 32px);
-  border-bottom: 1px solid var(--border);
+  z-index: 5;
+  flex: none;
+  margin-bottom: 12px;
+  padding-top: 2px;
   background: var(--surface);
 }
 
-.app-searchbar .app-search {
-  flex: 0 1 420px;
+.sidebar-search input[type='search'] {
+  height: 34px;
+  font-size: 12px;
 }
 
-/* 顶部全局搜索条 */
 .app-search {
   position: relative;
   display: flex;

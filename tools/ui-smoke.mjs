@@ -164,7 +164,8 @@ try {
       hasPanelTitle: !!document.getElementById('panel-title'),
       hasTopbar: !!document.querySelector('.topbar'),
       // 2026-11-14 重做：顶部搜索条 + 模型两态 + 随模型展示的 AI 设置
-      topSearch: !!document.querySelector('.app-searchbar #config-search-input'),
+      // 搜索框已移入侧栏顶部（VS Code 风格）
+      topSearch: !!document.querySelector('.sidebar-search #config-search-input'),
       svcAdd: !!document.querySelector('#svc-add'),
       svcEditor: !!document.querySelector('#svc-editor'),
       aiSettingsBlocks: document.querySelectorAll('.ai-settings-block').length,

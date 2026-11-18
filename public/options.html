@@ -9,31 +9,28 @@
     <link rel="stylesheet" href="styles/inject.css" />
   </head>
   <body>
-    <!-- 顶部搜索条（2026-11-14 用户反馈：搜索框必须放顶部）。
-         ⚠️ 品牌栏 / 版本号 / 右侧入口**按用户要求不做**（只留搜索条）。 -->
-    <div class="app-searchbar">
-      <search class="app-search">
-        <label class="sr-only" for="config-search-input" data-i18n="ui_9e70b952">搜索配置</label>
-        <svg class="app-search-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-          <circle cx="11" cy="11" r="6" />
-          <path d="m20 20-3.5-3.5" />
-        </svg>
-        <input
-          type="search"
-          id="config-search-input"
-          name="config-search"
-          autocomplete="off"
-          aria-describedby="config-search-status"
-          placeholder="搜索设置…"
-          data-i18n-placeholder="ui_58dcb896"
-        />
-        <p class="sr-only" id="config-search-status" role="status" aria-live="polite"></p>
-      </search>
-      <span class="hint" data-i18n="ui_3b78b223">设置仅保存在本机 · 不上传</span>
-    </div>
-
     <div class="app-shell">
       <aside class="sidebar">
+        <!-- 搜索框置顶侧栏（2026-11-18 用户要求：仿 VS Code 风格，放左侧菜单栏最上面）。
+             此前是顶部 sticky 横条，会遮挡分区标题、并让首次加载的滚动 offset 估算失准；
+             移入侧栏后主内容区不再有 sticky 遮挡，定位更稳。 -->
+        <search class="app-search sidebar-search">
+          <label class="sr-only" for="config-search-input" data-i18n="ui_9e70b952">搜索配置</label>
+          <svg class="app-search-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="6" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input
+            type="search"
+            id="config-search-input"
+            name="config-search"
+            autocomplete="off"
+            aria-describedby="config-search-status"
+            placeholder="搜索设置…"
+            data-i18n-placeholder="ui_58dcb896"
+          />
+          <p class="sr-only" id="config-search-status" role="status" aria-live="polite"></p>
+        </search>
         <!--
           左侧导航按原插件 v1.34.4 **源码**对齐：
             recovery-v1.34.4-unpack/wakaru-unpack/options/entry.js:123842-123957

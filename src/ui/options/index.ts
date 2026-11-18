@@ -2121,8 +2121,9 @@ function applyHashRoute(): boolean {
       }
     }
   }
-  // 顶部搜索条 sticky 高约 56px，留 offset 避免遮挡分区标题
-  const offset = 76
+  // 搜索框已移入侧栏（VS Code 风格），主内容区无 sticky 遮挡，
+  // 只需留 12px 顶部间距让分区标题不从视口最顶端贴边。
+  const offset = 12
   scrollToTop(target.getBoundingClientRect().top + window.scrollY - offset)
 
   // 侧栏自身在较矮视口下可滚动（overflow-y:auto）：强制滚到顶，确保第一项
