@@ -32,9 +32,37 @@ import {
   clearTranslationCache,
   getCachedTranslation,
   setCachedTranslation,
+  translationCacheBytes,
+  translationCacheSize,
 } from './translation-cache.ts'
 
 const store = new ConfigStore()
+
+/**
+ * 带并发上限的 map（2026-11-18 v0.0.34，对齐原版 lZ 的 Promise.allSettled 并发）。
+ *
+ * 原版把每个翻译批次作为任务 push 进数组后 `await Promise.allSettled(h)` 并发执行，
+ * 用 getConcurrencyLimit 控制同时在途数 —— 这就是用户看到「很多圈圈在转」的原因。
+ * 本项目此前 `for (const batch of batches) await ...` 严格串行，N 批耗时 N× 单请求
+ * ⇒ 翻译奇慢（MiniMax 实测）。改为并发后按 index 归位，保证译文顺序不变。
+ */
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length)
+  let next = 0
+  const concurrency = Math.max(1, Math.min(limit, items.length))
+  const runners = Array.from({ length: concurrency }, async () => {
+    while (next < items.length) {
+      const index = next++
+      results[index] = await worker(items[index], index)
+    }
+  })
+  await Promise.all(runners)
+  return results
+}
 
 /** 各标签页的翻译会话。 */
 interface TranslationSession {
@@ -406,6 +434,11 @@ async function handleMessage(
     case 'cache:clear': {
       clearTranslationCache()
       return ok({ cleared: true })
+    }
+
+    // 查询缓存条目数（原版 More 抽屉「翻译缓存 (N Byte)」）。
+    case 'cache:size': {
+      return ok({ size: translationCacheSize(), bytes: translationCacheBytes() })
     }
 
     case 'services:list': {
@@ -808,7 +841,18 @@ async function handleMessage(
       // 出厂 `cache.enabled = true`、`cacheMaxAgeDay = 30`。
       const cacheEnabled = settings.cache?.enabled !== false
       const maxAgeDay = settings.cacheMaxAgeDay ?? 30
-      for (const batch of batches) {
+      // 并发翻译各批（对齐原版 lZ 的 Promise.allSettled）：按 batch index 归位，
+      // 保证 texts 顺序与输入一致（内容脚本按 index 回填）。并发上限取服务配置
+      // 的 concurrencyLimit（原版 google/bing=50），未配时用保守默认 6。
+      const configuredConcurrency = Number(
+        (effectiveConfig as Record<string, unknown>).concurrencyLimit,
+      )
+      const concurrency =
+        Number.isFinite(configuredConcurrency) && configuredConcurrency > 0
+          ? Math.min(configuredConcurrency, 50)
+          : 6
+
+      const batchResults = await mapWithConcurrency(batches, concurrency, async (batch) => {
         try {
           /** 缓存命中：按 batch 原下标放置译文；未命中为 null。 */
           const cached: (string | null)[] = batch.map((text) =>
@@ -818,47 +862,42 @@ async function handleMessage(
           )
           const missIndex = batch.map((_, index) => index).filter((index) => cached[index] === null)
           if (missIndex.length === 0) {
-            // 全部命中 ⇒ 不请求引擎（原版同）。
-            texts.push(...(cached as string[]))
-            serviceIds.push(...batch.map(() => SERVICE_ID_BACK))
-          } else {
-            const outcome = await translateWithFallback(chain, serviceConfigs, {
-              text: missIndex.map((index) => batch[index]),
-              from,
-              to,
-              rich: richConfig?.htmlForm ?? undefined,
-            })
-            // 写回缓存（原版 k9）：只缓存非空的译文。
-            if (cacheEnabled) {
-              missIndex.forEach((batchIndex, i) => {
-                const translated = outcome.result.text[i]
-                if (translated) {
-                  setCachedTranslation(
-                    cacheKey(batch[batchIndex], from, to, SERVICE_ID_BACK),
-                    translated,
-                  )
-                }
-              })
+            return {
+              full: cached as string[],
+              serviceId: SERVICE_ID_BACK,
             }
-            // 按原 batch 顺序组装：命中用缓存、未命中用新译文。
-            const full: string[] = new Array(batch.length)
-            const outcomeService =
-              outcome.serviceId === resolved.factory ? SERVICE_ID_BACK : outcome.serviceId
-            cached.forEach((value, index) => {
-              full[index] = value ?? outcome.result.text[missIndex.indexOf(index)] ?? ''
-            })
-            texts.push(...full)
-            serviceIds.push(...batch.map(() => outcomeService))
           }
+          const outcome = await translateWithFallback(chain, serviceConfigs, {
+            text: missIndex.map((index) => batch[index]),
+            from,
+            to,
+            rich: richConfig?.htmlForm ?? undefined,
+          })
+          // 写回缓存（原版 k9）：只缓存非空的译文。
+          if (cacheEnabled) {
+            missIndex.forEach((batchIndex, i) => {
+              const translated = outcome.result.text[i]
+              if (translated) {
+                setCachedTranslation(
+                  cacheKey(batch[batchIndex], from, to, SERVICE_ID_BACK),
+                  translated,
+                )
+              }
+            })
+          }
+          // 按原 batch 顺序组装：命中用缓存、未命中用新译文。
+          const full: string[] = new Array(batch.length)
+          const outcomeService =
+            outcome.serviceId === resolved.factory ? SERVICE_ID_BACK : outcome.serviceId
+          cached.forEach((value, index) => {
+            full[index] = value ?? outcome.result.text[missIndex.indexOf(index)] ?? ''
+          })
+          return { full, serviceId: outcomeService }
         } catch (error) {
           lastError = error
           // ⚠️ **必须记日志**：整批失败时这一批的段落**一个都不会被翻译**
           // （占位空串 = 未翻译），页面上表现为「整段漏译」，
           // 而页面侧（content script）看不到任何错误 ⇒ 极难定位。
-          // 现象：2026-11-04 Chrome P3-C1 实采，MDN 的第 6～8 节整段没译。
-          // 两个候选原因（本日志 + 内容脚本的「条数不符」告警一起区分）：
-          //   ① 整批请求失败（引擎 4xx/5xx、限流）；
-          //   ② 请求成功但**返回条数少于请求条数**。
           console.error(
             '[background] 翻译批次失败：',
             error instanceof Error ? error.message : String(error),
@@ -867,8 +906,6 @@ async function handleMessage(
             '首段：',
             JSON.stringify(batch[0] ?? '').slice(0, 120),
           )
-          // `FallbackExhaustedError` 的摘要里只有 `serviceId(code)`，
-          // **真正的 HTTP 状态码在 `errors[].message` 里** ⇒ 一并打出来。
           const details = (
             error as { errors?: { serviceId: string; code: string; message: string }[] }
           ).errors
@@ -883,8 +920,13 @@ async function handleMessage(
             }
           }
           // 单批失败不影响其它批：占位空串保持下标对齐（内容脚本按空串计错）
-          texts.push(...batch.map(() => ''))
+          return { full: batch.map(() => ''), serviceId: SERVICE_ID_BACK }
         }
+      })
+      // 按批次顺序展平（并发归位）
+      for (const result of batchResults) {
+        texts.push(...result.full)
+        serviceIds.push(...result.full.map(() => result.serviceId))
       }
       if (texts.length === 0) {
         if (lastError instanceof FallbackExhaustedError) {

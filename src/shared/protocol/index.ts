@@ -92,6 +92,9 @@ export const configResetPayloadSchema = z.object({})
 /** 清除翻译缓存（原版 general「清除缓存」；payload 空对象便于扩展）。 */
 export const cacheClearPayloadSchema = z.object({})
 
+/** 查询翻译缓存条目数（原版 More 抽屉显示「翻译缓存 (N)」）。 */
+export const cacheSizePayloadSchema = z.object({})
+
 /** 引擎列表。 */
 export const servicesListPayloadSchema = z.object({
   includeHidden: z.boolean().optional(),
@@ -243,6 +246,7 @@ export const messageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('config:set'), payload: configSetPayloadSchema }),
   z.object({ type: z.literal('config:reset'), payload: configResetPayloadSchema }),
   z.object({ type: z.literal('cache:clear'), payload: cacheClearPayloadSchema }),
+  z.object({ type: z.literal('cache:size'), payload: cacheSizePayloadSchema }),
   z.object({ type: z.literal('services:list'), payload: servicesListPayloadSchema }),
   z.object({
     type: z.literal('service:test'),

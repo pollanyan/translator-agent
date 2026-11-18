@@ -496,6 +496,26 @@ async function loadAiContext(): Promise<void> {
 // 2026-11-17：删除「本站翻译」控件（原版 hB() 是死代码、Fm() 无此控件）。
 // 站点偏好能力仍由站点规则（ALWAYS/NEVER）配置，不因删除 UI 而丢失。
 
+/**
+ * 刷新 More 抽屉里显示的缓存大小（对齐原版「翻译缓存 (N Byte)」）。
+ * 缓存实际存在 SW 内存，popup 通过 cache:size 查询。
+ */
+async function refreshCacheSize(): Promise<void> {
+  const sizeEl = document.getElementById('cache-size')
+  if (!sizeEl) return
+  try {
+    const response = await send<{ bytes: number; size: number }>({
+      type: 'cache:size',
+      payload: {},
+    })
+    if (response.ok && response.data) {
+      sizeEl.textContent = `(${response.data.bytes} Byte)`
+    }
+  } catch {
+    // 查询失败不阻塞抽屉
+  }
+}
+
 async function init(): Promise<void> {
   populateLanguages()
   renderAssistantOptions()
@@ -558,9 +578,19 @@ async function init(): Promise<void> {
   // 「更多功能」抽屉（原版 Fm()）
   el<HTMLButtonElement>('open-more').addEventListener('click', () => {
     moreDrawer.hidden = false
+    void refreshCacheSize()
   })
   el<HTMLButtonElement>('more-close').addEventListener('click', () => {
     moreDrawer.hidden = true
+  })
+  // 清除缓存链接（对齐原版 More 抽屉「翻译缓存 (N) 清除缓存」）。
+  el<HTMLAnchorElement>('cache-clean').addEventListener('click', (event) => {
+    event.preventDefault()
+    void (async () => {
+      const response = await send({ type: 'cache:clear', payload: {} })
+      setStatus(response.ok ? t('ui_cdfab96f') : response.error.message, !response.ok)
+      if (response.ok) await refreshCacheSize()
+    })()
   })
   // 抽屉开关：按原版键写入配置（B3～B6，详见 drawerPatch）。
   for (const [key, input] of Object.entries(drawerToggles)) {

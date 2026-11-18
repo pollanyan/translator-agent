@@ -231,12 +231,18 @@
           </span>
           <input type="checkbox" id="nav-translate" role="switch" />
         </label>
-        <label class="drawer-item">
+        <!-- 对齐原版 Fm() popup.js:94008-94041：翻译缓存行 = 标签 + (大小) + 清除缓存链接 + 开关。
+             此前缺「清除缓存」入口（用户反馈），现补上；大小来自 SW 的 cache:size。 -->
+        <div class="drawer-item">
           <span class="drawer-item-text">
             <span data-i18n="ui_15ff689f">翻译缓存</span>
+            <span class="cache-size" id="cache-size" title="缓存中的译文条数"></span>
+            <a href="#" class="cache-clean-link" id="cache-clean" data-i18n="ui_f0a1b2c3"
+              >清除缓存</a
+            >
           </span>
           <input type="checkbox" id="cache-translate" role="switch" />
-        </label>
+        </div>
         <label class="drawer-item">
           <span class="drawer-item-text">
             <span data-i18n="ui_58b22e0f">临时译文编辑</span>

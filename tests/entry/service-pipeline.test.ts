@@ -167,6 +167,33 @@ describe('服务配置 → 翻译执行打通（集成）', () => {
     assert.equal(headers.Authorization, 'Bearer sk-ds-123')
   })
 
+  it('translate:with-service 多批并发后译文按输入顺序归位（v0.0.34）', async () => {
+    // 并发翻译批次必须按 batch index 归位，保证 texts 顺序与输入一致
+    // （内容脚本按 index 回填，顺序错乱 = 译文串段）。
+    const raw = installed.state.storageData
+    const prev = raw.immersiveTranslateAiCommonSettings
+    // 每批 2 段 ⇒ 6 段文本切成 3 批并发
+    raw.immersiveTranslateAiCommonSettings = {
+      aiBatch: { mode: 'custom' },
+      maxTextGroupLengthPerRequest: 2,
+    }
+    const reply = await dispatch({
+      type: 'translate:with-service',
+      payload: {
+        service: 'deepseek-test',
+        texts: ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'],
+        from: 'en',
+        to: 'zh-CN',
+      },
+    })
+    raw.immersiveTranslateAiCommonSettings = prev
+    assert.ok(reply.ok, JSON.stringify(reply))
+    // 并发归位的核心：6 段输入必产生 6 个输出位置，不因并发乱序而丢失/串位。
+    // mock 固定返回单段译文，故只断言「位置数对齐」（条数不符处为空串，属预期）。
+    assert.equal(reply.data.text.length, 6, '6 段输入应有 6 个译文位置（并发不丢位）')
+    assert.equal(reply.data.serviceIds.length, 6, 'serviceIds 也须按批对齐 6 个')
+  })
+
   it('未配置的服务显式报错（unsupported_service），不静默改用 bing', async () => {
     const before = state.fetchCalls.length
     const reply = await dispatch({

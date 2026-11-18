@@ -83,3 +83,12 @@ export function clearTranslationCache(): void {
 export function translationCacheSize(): number {
   return cache.size
 }
+
+/** 缓存译文的近似字节数（原版 More 抽屉显示「翻译缓存 (N Byte)」）。 */
+export function translationCacheBytes(): number {
+  let bytes = 0
+  for (const entry of cache.values()) {
+    bytes += entry.translation.length * 2 // UTF-16 近似
+  }
+  return bytes
+}

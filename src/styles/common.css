@@ -2015,6 +2015,24 @@ body.popup {
   min-width: 0;
 }
 
+/* 翻译缓存行：大小 + 清除缓存链接（对齐原版 More 抽屉） */
+.cache-size {
+  color: var(--text-3);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.cache-clean-link {
+  color: var(--brand);
+  font-size: 11px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.cache-clean-link:hover {
+  text-decoration: underline;
+}
+
 .dev-badge {
   flex: none;
   padding: 1px 6px;
