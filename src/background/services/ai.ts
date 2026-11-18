@@ -20,6 +20,21 @@ import {
   parseOpenAiResponse,
 } from '../../shared/schema/translate-response.ts'
 import { PARAGRAPH_SEPARATOR } from '../../shared/constants.ts'
+
+/**
+ * 把 AI 服务返回的译文按 %% 切回多段（OpenAI / Anthropic 两分支共用）。
+ *
+ * 2026-11-18（v0.0.29）对齐原版 normalize（entry.js:38662）：国产模型常返回
+ * 「译A\n%%\n译B」或「译A%%译B」，%% 前后换行数不固定，先归一化成标准 SEP
+ * 再切，避免整批合并成 1 段导致译文错位/漏译。
+ */
+function splitTranslatedParts(content: string): string[] {
+  const normalized = content.replace(/\s*%%\s*/g, `\n\n${PARAGRAPH_SEPARATOR}\n\n`)
+  return normalized
+    .split(`\n\n${PARAGRAPH_SEPARATOR}\n\n`)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0)
+}
 import {
   BaseTranslationService,
   TranslationError,
@@ -205,12 +220,7 @@ export class AiTranslationService extends BaseTranslationService {
       throw new TranslationError('parseResponseError', 'AI 服务响应解析失败')
     }
 
-    // 按 %% 切回多段
-    const parts = content
-      .split(`\n\n${PARAGRAPH_SEPARATOR}\n\n`)
-      .map((p) => p.trim())
-      .filter((p) => p.length > 0)
-
+    const parts = splitTranslatedParts(content)
     return { text: parts.length > 0 ? parts : [content], from, to }
   }
 }
@@ -296,11 +306,7 @@ export class ClaudeTranslationService extends AiTranslationService {
       throw new TranslationError('parseResponseError', 'claude 响应解析失败')
     }
 
-    const parts = content
-      .split(`\n\n${PARAGRAPH_SEPARATOR}\n\n`)
-      .map((p) => p.trim())
-      .filter((p) => p.length > 0)
-
+    const parts = splitTranslatedParts(content)
     return { text: parts.length > 0 ? parts : [content], from, to }
   }
 }

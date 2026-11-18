@@ -193,6 +193,22 @@ describe('AiTranslationService（OpenAI 兼容）', () => {
     assert.deepEqual(result.text, ['译A', '译B'])
   })
 
+  it('多段切分容忍「%% 前后换行数不一」（国产模型常见，对齐原版归一化）· v0.0.29', async () => {
+    // 原版 entry.js:38662 用 replace(/(\n)?\n%%\n\n/g, ...) 把 1~2 个换行的 %%
+    // 归一化成标准 \n\n%%\n\n 再切。本项目此前只认严格 \n\n%%\n\n，导致国产模型
+    // （如 MiniMax）返回「译A\n%%\n译B」时整批合并成 1 段 ⇒ 译文错位/漏译。
+    mockJson(aiContent('译A\n%%\n译B'))
+    const result = await makeAi().translateList({ ...BASE_REQ, text: ['A', 'B'] })
+    assert.deepEqual(result.text, ['译A', '译B'], '单换行 %% 也应切成两段')
+
+    mockJson(aiContent('译A%%译B'))
+    assert.deepEqual(
+      (await makeAi().translateList({ ...BASE_REQ, text: ['A', 'B'] })).text,
+      ['译A', '译B'],
+      '无换行 %% 也应切成两段',
+    )
+  })
+
   it('响应切回时 trim 并过滤空段；全空白响应回退为 [content]', async () => {
     mockJson(aiContent(` 译A ${SEP}   ${SEP} 译B `))
     assert.deepEqual((await makeAi().translateList(BASE_REQ)).text, ['译A', '译B'])
