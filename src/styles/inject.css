@@ -373,9 +373,12 @@
   font-size: 0.75em;
 }
 
-/* —— 翻译中的 loading 指示器（ALIGNMENT D-027，原版 `Qm()` @1366080）——
-   原版样式见 content_main.js @121041；这里按同一契约实现最小版：
-   10×10 的旋转圈，跟随系统深色模式。 */
+/* —— 翻译中的 loading 指示器（ALIGNMENT D-027）——
+   逐字对齐原版 content_main/T.js:5017-5045 的 inject.css：
+   固定深色边框 rgba(0,0,0,0.375)，**任何背景（含白底网页）都可见**。
+   2026-11-19 修：此前自作主张加了 prefers-color-scheme:dark 变白分支
+   （border 变 rgba(255,255,255,0.85)）⇒ 系统深色+白底网页时圈圈全白、完全
+   看不见（用户「看不到转圈圈」）。原版根本没有该分支，已删除。 */
 .immersive-translate-loading-spinner {
   vertical-align: middle !important;
   width: 10px !important;
@@ -383,23 +386,29 @@
   display: inline-block !important;
   margin: 0 4px !important;
   border: 2px rgba(221, 244, 255, 0.6) solid !important;
-  border-top-color: rgba(0, 0, 0, 0.375) !important;
-  border-left-color: rgba(0, 0, 0, 0.375) !important;
+  border-top: 2px rgba(0, 0, 0, 0.375) solid !important;
+  border-left: 2px rgba(0, 0, 0, 0.375) solid !important;
   border-radius: 50% !important;
-  animation: immersive-translate-spin 0.8s linear infinite !important;
+  padding: 0 !important;
+  -webkit-animation: immersive-translate-loading-animation 0.6s infinite linear !important;
+  animation: immersive-translate-loading-animation 0.6s infinite linear !important;
 }
 
-@keyframes immersive-translate-spin {
+@-webkit-keyframes immersive-translate-loading-animation {
+  from {
+    -webkit-transform: rotate(0deg);
+  }
   to {
-    transform: rotate(360deg);
+    -webkit-transform: rotate(359deg);
   }
 }
 
-@media only screen and (prefers-color-scheme: dark) {
-  .immersive-translate-loading-spinner {
-    border-color: rgba(255, 255, 255, 0.25) !important;
-    border-top-color: rgba(255, 255, 255, 0.85) !important;
-    border-left-color: rgba(255, 255, 255, 0.85) !important;
+@keyframes immersive-translate-loading-animation {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(359deg);
   }
 }
 
@@ -413,9 +422,5 @@
   margin-bottom: var(--immersive-translate-translation-spacing, 8px) !important;
 }
 
-/* 尊重系统「减少动态效果」偏好；只作用于扩展自己的 loading spinner。 */
-@media (prefers-reduced-motion: reduce) {
-  .immersive-translate-loading-spinner {
-    animation: none !important;
-  }
-}
+/* 注：原版 content_main/T.js 的 spinner CSS 无 prefers-reduced-motion 分支，
+   为完全对齐原版，本项目也不额外添加（勿再自行加入变白/停动画等分支）。 */

@@ -4,6 +4,21 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-19 版本 0.0.37（修复「看不到转圈圈」· spinner CSS 逐字对齐原版）**：
+> 用户反馈翻译慢且看不到转圈圈。用真实 key + 国内站 `api.minimaxi.com` +
+> `MiniMax-M3.1-Flash` 实测：并发正常（25 请求 65ms 内发出）、无 429，速度受
+> 服务端波动影响；用户查明慢是配了两个模型（Flash + 非 Flash M3.1）自动选中慢的，
+> 删除后延时正常——非代码问题，不改。
+> 「看不到圈圈」按铁律 #0 读原版：`content_main/T.js:5017-5045` 的 spinner CSS
+> **固定深色边框 `rgba(0,0,0,0.375)`，无 prefers-color-scheme:dark 变白分支**。
+> 本项目自作主张加了 dark 分支把边框变白 `rgba(255,255,255,0.85)` ⇒ 系统深色+
+> 白底网页时圈圈全白隐形（真浏览器实测 borderTopColor 曾是白色，现为深色）。
+> 修复：逐字照抄原版 CSS（删变白分支、删原版没有的 reduced-motion 分支、
+> 动画名/时长/关键帧对齐 `immersive-translate-loading-animation 0.6s`）。
+> 真浏览器验证：spinner 188 个、darkScheme=true 下边框为 `rgba(0,0,0,0.376)`、
+> display/visibility 正常可见。三类回归：单测1534/1534、e2e30/30、ui12+smoke、
+> lint/format/build 全绿。版本 0.0.36→0.0.37（只递增 patch，四处一致）。
+>
 > **2026-11-19 版本 0.0.36（并发上限对齐原版 200，解决慢一个数量级 · 只递增最后一位）**：
 > 用户给出确切场景 gpe.wikipedia + MiniMax，仍慢一个数量级。按新增的最高铁律 #0
 > 「每个问题都从原插件找答案」，读原版 getConcurrencyLimit()（entry.js:26679-26691）：
