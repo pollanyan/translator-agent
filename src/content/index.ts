@@ -195,6 +195,35 @@ const BATCH_MAX_WAIT_MS = 1500
 const BATCH_MIN_ITEMS = 6
 
 /**
+ * 翻译批次的并发上限（2026-11-19 v0.0.35，对齐原版「很多圈圈转」）。
+ *
+ * 原版 content 把整页段落一次性交给 background，由引擎层并发请求；
+ * 本项目因对比采集对齐，切批放在 content 侧。此前 `for await batch` 串行
+ * ⇒ 批次数 × 往返延迟，MiniMax 慢引擎放大到不可用。改为并发发批（上限
+ * 默认 6，避免打爆 API），partAccumulator 按 index 落位天然支持乱序返回。
+ */
+const BATCH_CONCURRENCY = 6
+
+/** 带上限的并发 map（结果按输入 index 归位）。 */
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length)
+  let next = 0
+  const concurrency = Math.max(1, Math.min(limit, items.length))
+  const runners = Array.from({ length: concurrency }, async () => {
+    while (next < items.length) {
+      const index = next++
+      results[index] = await worker(items[index], index)
+    }
+  })
+  await Promise.all(runners)
+  return results
+}
+
+/**
  * 译文与原文标题之间的分隔符（原版 `titleDelimiters` = `" --- "`）。
  *
  * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main/Se.js（`U4`）、
@@ -1793,7 +1822,7 @@ async function translatePage(payload: {
       // ⚠️ 限额按**分片**的行文本长度算（原版 `Y$` 用 `S.text.length`，
       // `S` 就是分片）⇒ 分片后批次的段数上限也按分片算。
       const batches = splitItemsByLimits(group, (entry) => entry.part.text.length, limits)
-      for (const batch of batches) {
+      await mapWithConcurrency(batches, BATCH_CONCURRENCY, async (batch) => {
         if (controller.signal.aborted) return
         const texts = batch.map((entry) => entry.part.text)
         const from = batch[0].item.requestFrom
@@ -1921,7 +1950,7 @@ async function translatePage(payload: {
           // 否则采集器会一直认为「翻译没结束」（原版 `mc(p,id)?.remove()`）。
           clearLoadingByIds([...resolvedIds])
         }
-      }
+      })
     }
   }
   // 动态重扫复用同一套流程（准备 → 分组 → 请求 → 渲染）
