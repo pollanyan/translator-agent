@@ -2033,23 +2033,28 @@ async function translatePage(payload: {
   /** 当前批次的第一段入队时刻（原版 `startedAt`，`XWe` 的 `o`）。 */
   let batchStartedAt = 0
   let flushTimer: ReturnType<typeof setTimeout> | null = null
-  let running = false
+  /** 正在执行的那一轮 flush（并发重入时用它等待，见下方 2026-11-19 修）。 */
+  let activeFlush: Promise<void> | null = null
 
   const flush = async (): Promise<void> => {
     if (flushTimer !== null) {
       clearTimeout(flushTimer)
       flushTimer = null
     }
-    if (running) {
-      // ⚠️ 正在发送时又来了一批 → **不能直接丢**（旧实现就是在这里丢的：
-      // 定时器被清掉、又没人重新安排 → 剩下的段落永远发不出去，
-      // 页面只翻译了首屏那几段）。重新排一次，等这轮发完再发。
-      scheduleFlush()
-      return
+    if (activeFlush) {
+      // ⚠️ 正在发送时又来了一批 → 重新排一次，并**等待本轮结束**。
+      // 2026-11-19（v0.0.39）修「圈圈开头闪一下就没了」：
+      // 旧实现在这里直接 `return` ⇒ `translatePage()` 里的 `await flush()`
+      // 其实没等翻译就返回 ⇒ 紧接着的 `clearAllLoading()` 在请求还在飞的
+      // 时候把圈圈全清掉（真机实测：圈圈 518ms 出现、~1.3s 全清，而请求
+      // 跑到 8.5s、译文 3.3s 才渲染）。原版把所有批次放进 Promise.allSettled，
+      // 整页翻译要等所有批次结束才算完。`await activeFlush` 才是对等语义。
+      await activeFlush
+      // activeFlush 的 finally 已把它置空；若等待期间又进了新段落，接着发。
+      return flush()
     }
     if (waiting.length === 0) return
-    running = true
-    try {
+    const doFlush = async (): Promise<void> => {
       while (waiting.length > 0) {
         const round = waiting.splice(0, waiting.length)
         for (const item of round) state.pending.delete(item.id)
@@ -2073,8 +2078,12 @@ async function translatePage(payload: {
           state.inFlight -= 1
         }
       }
+    }
+    activeFlush = doFlush()
+    try {
+      await activeFlush
     } finally {
-      running = false
+      activeFlush = null
     }
   }
 
