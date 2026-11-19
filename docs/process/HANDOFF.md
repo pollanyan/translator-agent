@@ -8,7 +8,15 @@
 > 门禁≠覆盖测试（须自己把每个界面点开截图与原版比对，不让用户截图）、每轮三类回归、
 > 版本只递增 patch、禁止说做不一。**任何 UI 决策必须有原版源码行号证据。**
 >
-> 🔴 **最新状态指针（2026-11-19 · v0.0.35 content 侧批次并发；优先于下方）**：
+> 🔴 **最新状态指针（2026-11-19 · v0.0.36 并发上限对齐原版200；优先于下方）**：
+> 用户给确切场景 gpe.wikipedia + MiniMax 仍慢一个数量级。按新增最高铁律 #0
+> 「每个问题都从原插件找答案」读原版 getConcurrencyLimit()（entry.js:26679）：
+> 默认并发 **200**（AI 服务都未配 ⇒ 200，google/bing=50）。本项目 content/background
+> 自作主张用「保守6」⇒ 25批5轮串行。改为对齐原版：content=200、background 未配用200。
+> 真浏览器验证并发峰值25、耗时理论5s→1.25s（4倍）。CLAUDE.md 写死铁律 #0。
+> 单测1534/1534、e2e30/30、ui19+12 全绿。
+>
+> 🔴 **历史状态指针（2026-11-19 · v0.0.35 content 侧批次并发）**：
 > 逐层取证发现真正瓶颈在 **content 侧**：v0.0.34 只改了 background 并发，但 content
 > `for await batch` 串行、一次只发一批 ⇒ background 并发无效（用户「圈圈少/慢」根因）。
 > 改为 content 侧 mapWithConcurrency(batches,6) 并发发批，partAccumulator 按 index 落位。

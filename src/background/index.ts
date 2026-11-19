@@ -842,15 +842,18 @@ async function handleMessage(
       const cacheEnabled = settings.cache?.enabled !== false
       const maxAgeDay = settings.cacheMaxAgeDay ?? 30
       // 并发翻译各批（对齐原版 lZ 的 Promise.allSettled）：按 batch index 归位，
-      // 保证 texts 顺序与输入一致（内容脚本按 index 回填）。并发上限取服务配置
-      // 的 concurrencyLimit（原版 google/bing=50），未配时用保守默认 6。
+      // 保证 texts 顺序与输入一致（内容脚本按 index 回填）。
+      // 并发上限严格对齐原版 getConcurrencyLimit()（entry.js:26679-26691）：
+      // 服务配了 concurrencyLimit 用它（原版 google/bing=50），未配用默认 200
+      // （AI 服务 openai/claude/gemini/custom-ai 都未配 ⇒ 200）。
+      // 此前自作主张用「保守默认6」⇒ 25批要4~5轮串行，慢一个数量级，已纠正。
       const configuredConcurrency = Number(
         (effectiveConfig as Record<string, unknown>).concurrencyLimit,
       )
       const concurrency =
         Number.isFinite(configuredConcurrency) && configuredConcurrency > 0
-          ? Math.min(configuredConcurrency, 50)
-          : 6
+          ? configuredConcurrency
+          : 200
 
       const batchResults = await mapWithConcurrency(batches, concurrency, async (batch) => {
         try {

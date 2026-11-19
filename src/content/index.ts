@@ -195,14 +195,17 @@ const BATCH_MAX_WAIT_MS = 1500
 const BATCH_MIN_ITEMS = 6
 
 /**
- * 翻译批次的并发上限（2026-11-19 v0.0.35，对齐原版「很多圈圈转」）。
+ * 翻译批次的并发上限（对齐原版 getDefaultConcurrencyLimit()=200，
+ * background/entry.js:26679-26681）。
  *
- * 原版 content 把整页段落一次性交给 background，由引擎层并发请求；
- * 本项目因对比采集对齐，切批放在 content 侧。此前 `for await batch` 串行
- * ⇒ 批次数 × 往返延迟，MiniMax 慢引擎放大到不可用。改为并发发批（上限
- * 默认 6，避免打爆 API），partAccumulator 按 index 落位天然支持乱序返回。
+ * 原版把所有批次作为任务 push 数组后 Promise.allSettled 并发，默认并发
+ * 200（几乎不限）⇒ 长页几十批一轮全部发出，这就是「很多圈圈在转」。
+ * 本项目因对比采集对齐切批在 content 侧；此前默认并发 6（我自作主张的
+ * 保守值）⇒ 25 批要 4~5 轮串行，慢一个数量级（用户 gpe.wikipedia +
+ * MiniMax 实测）。按 CLAUDE.md 铁律以原版为准：默认 200，服务配置的
+ * concurrencyLimit 可覆盖；partAccumulator 按 index 落位支持乱序返回。
  */
-const BATCH_CONCURRENCY = 6
+const BATCH_CONCURRENCY = 200
 
 /** 带上限的并发 map（结果按输入 index 归位）。 */
 async function mapWithConcurrency<T, R>(

@@ -4,6 +4,17 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-19 版本 0.0.36（并发上限对齐原版 200，解决慢一个数量级 · 只递增最后一位）**：
+> 用户给出确切场景 gpe.wikipedia + MiniMax，仍慢一个数量级。按新增的最高铁律 #0
+> 「每个问题都从原插件找答案」，读原版 getConcurrencyLimit()（entry.js:26679-26691）：
+> **默认并发 200**（AI 服务 openai/claude/gemini/custom-ai 均未配 concurrencyLimit
+> ⇒ 走默认 200；google/bing 配 50）。本项目 content/background 都自作主张用「保守
+> 默认6」⇒ 25 批要 5 轮串行。改为对齐原版：content BATCH_CONCURRENCY=200、
+> background 未配 concurrencyLimit 时用 200（配了用配置值，不再 Math.min 到 50）。
+> 真浏览器 gpe.wikipedia + 慢引擎1s 验证：并发峰值 25（25批全并发）、耗时从
+> 理论5秒降到1.25秒（约4倍），全部完成。CLAUDE.md 新增最高铁律 #0 写死此工作方法。
+> 单测1534/1534、e2e30/30、ui19+12、lint/format/build 全绿。
+>
 > **2026-11-19 版本 0.0.35（content 侧批次并发 · 真正解决圈圈少/慢）**：
 > v0.0.34 只改了 background 并发，但逐层取证发现**真正瓶颈在 content**：
 > content 侧 `for await batch` 串行、一次只发一批给 background ⇒ background 每次
