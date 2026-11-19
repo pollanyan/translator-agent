@@ -203,10 +203,6 @@
     "zh": "开发中",
     "en": "In development"
   },
-  "ui_3b78b223": {
-    "zh": "设置仅保存在本机 · 不上传",
-    "en": "Settings stored locally only · never uploaded"
-  },
   "ui_3c61fa57": {
     "zh": "关闭则按网页原样显示译文",
     "en": "Off shows translations in plain page style"

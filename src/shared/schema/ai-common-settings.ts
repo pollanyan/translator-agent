@@ -131,19 +131,29 @@ export const AI_SUBTITLE_PROMPT = 'Translate to {{to}}:\n\n{{text}}'
  * 注入 recommended（original-default-config.json advanceMergeConfig）。原插件实际
  * 截图即「增强模式」。本项目此前 schema default='custom' 导致每批 4 段、翻译明显
  * 慢于原版（用户 MiniMax 实测）⇒ 改为 recommended，与原版有效默认一致。
+ *
+ * 2026-11-19（v0.0.38，每批条数 8→16）：**用户自建自定义 AI 服务**在原版里
+ * 是「最小配置」——options `onAddCustomService`（entry.js:1159878）只写
+ * `{type, extends, group, name}`，**不含 `aiBatch`** ⇒ 原版运行时的每批条数
+ * 走 `iZ()` 的兜底：`li(a?.itemsPerRequest) ?? 16`（background/entry.js:781900）
+ * / `iBe()` 同值（content_main/mK_2.js:562018）。`default_config.json` 里的
+ * `aiBatch.itemsPerRequest=8` 只适用于**内置 ai 服务**，不是用户自建服务。
+ * 本项目此前对所有 AI 服务一律套 8 ⇒ 请求数翻倍（用户 MiniMax 实测 20s→35s）。
+ * ⇒ 出厂默认改为 16，与原版自建服务有效默认一致。
  */
 export const aiBatchSettingsSchema = z.looseObject({
   /**
    * 批量模式。默认 recommended（对齐原版运行时有效默认）。
-   * - `recommended`：取 `itemsPerRequest`（原版 8），上限 `itemsPerRequestLimit`=32，
-   *   单请求上限 = 批段数 × `textLengthPerItem`；走 list 协议 + 术语校验
+   * - `recommended`：取 `itemsPerRequest`（原版自建服务有效默认 16），上限
+   *   `itemsPerRequestLimit`=32，单请求上限 = 批段数 × `textLengthPerItem`；
+   *   走 list 协议 + 术语校验
    * - `custom`：每批段数取服务级 `maxTextGroupLengthPerRequest`（AI 服务为 4）
    */
   mode: z.enum(['custom', 'recommended']).default('recommended'),
-  /** 每批条数（仅 recommended 生效）。原版出厂 8。 */
-  itemsPerRequest: z.number().int().min(1).max(32).default(8),
-  /** 字幕每批条数（仅 recommended 生效）。原版出厂 8。 */
-  itemsPerRequestForSubtitle: z.number().int().min(1).max(32).default(8),
+  /** 每批条数（仅 recommended 生效）。原版自建服务 `iZ()` 兜底 16。 */
+  itemsPerRequest: z.number().int().min(1).max(32).default(16),
+  /** 字幕每批条数（仅 recommended 生效）。原版 `iZ()` 兜底 12（非字幕 16）。 */
+  itemsPerRequestForSubtitle: z.number().int().min(1).max(32).default(12),
   /** 每批条数上限（仅 recommended 生效）。原版 32。 */
   itemsPerRequestLimit: z.number().int().min(1).max(32).default(32),
   /** 单条文本长度（仅 recommended 用于算单请求上限）。原版 200。 */
@@ -205,8 +215,12 @@ export const aiCommonSettingsSchema = z.looseObject({
   multipleUserPrompt: z.string().default(AI_MULTIPLE_PROMPT),
   /** 字幕提示词。 */
   subtitlePrompt: z.string().default(AI_SUBTITLE_PROMPT),
-  /** 每批最大段落数（UI 上限 1–32，默认 8；仅 recommended 模式生效）。 */
-  maxTextGroupLengthPerRequest: z.number().int().min(1).max(32).default(8),
+  /**
+   * 每批最大段落数（UI 上限 1–32；仅 recommended 模式生效）。
+   * 出厂 16 —— `applyAiCommonSettings()` 把它映射成 `aiBatch.itemsPerRequest`，
+   * 对齐原版自建服务 `iZ()` 兜底 16（见文件头 2026-11-19 注释）。
+   */
+  maxTextGroupLengthPerRequest: z.number().int().min(1).max(32).default(16),
   /** 拒答过滤正则（原版 `ignoreResRegexs`）。
    *  2026-11-18（v0.0.33）：此前默认 [] 且 DEFAULT_IGNORE_RES_REGEXS 是死代码 ⇒
    *  模型拒答被当译文显示、不降级。对齐原版 openai 出厂 13 条拒答正则。 */

@@ -264,10 +264,21 @@ export abstract class BaseTranslationService {
       maxTextLength = Number(this.serviceConfig.maxTextLengthPerRequest)
     }
     let maxTextGroupLength: number
-    const maxGroupTextLength = maxTextLength
+    let maxGroupTextLength = maxTextLength
 
     if (this.isAI) {
       maxTextGroupLength = this.getAiBatchGroupLength()
+      if (this.getAiBatchMode() === 'recommended') {
+        // 原版 entry.js:787110（AI recommended 分支）：
+        //   let u = li(s?.textLengthPerItem) ?? 200;
+        //   maxTextLength = maxTextGroupLength * u;
+        //   maxGroupTextLength = maxTextLength;
+        // 自建服务 16 段 × 200 ⇒ 单请求上限 3200 字符。此前本项目固定 1800
+        // ⇒ 16 段在常见段落长度下仍被切成 ≤12 段，抵消批量收益。
+        const perItem = Number(this.serviceConfig.aiBatch?.textLengthPerItem ?? 200)
+        maxTextLength = maxTextGroupLength * perItem
+        maxGroupTextLength = maxTextLength
+      }
     } else {
       maxTextGroupLength = Number(
         this.serviceConfig.maxTextGroupLengthPerRequest ?? this.maxTextGroupLength,

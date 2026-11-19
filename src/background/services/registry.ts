@@ -205,7 +205,8 @@ export function buildTermsPrompt(settings: UserSettings): string {
  *  - `limit` / `interval` → 限流（原版 ai 基类 `{limit:7, interval:1250}`）
  *  - `enableRichTranslate` / `ignoreResRegexs` → 富文本与拒答过滤
  *  - `aiBatch`：`custom` 取服务级 `maxTextGroupLengthPerRequest`（AI 服务为 4）；
- *    `recommended` 才用 UI 的 `maxTextGroupLengthPerRequest`（默认 8，上限 32）
+ *    `recommended` 才用 UI 的 `maxTextGroupLengthPerRequest`（默认 16，上限 32；
+ *    对齐原版自建服务 `iZ()` 兜底 `itemsPerRequest ?? 16`）
  */
 export function applyAiCommonSettings(config: ServiceConfig, ai: AiCommonSettings): ServiceConfig {
   if (config.extends !== 'ai') return config

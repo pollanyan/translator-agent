@@ -248,10 +248,6 @@
     "message": "In development",
     "description": "开发中"
   },
-  "ui_3b78b223": {
-    "message": "Settings stored locally only · never uploaded",
-    "description": "设置仅保存在本机 · 不上传"
-  },
   "ui_3c61fa57": {
     "message": "Off shows translations in plain page style",
     "description": "关闭则按网页原样显示译文"

@@ -4,6 +4,23 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-19 版本 0.0.38（修复单模型下仍慢 50% · 每批条数 8→16 对齐原版自建服务）**：
+> 用户删掉多余模型后单 `MiniMax-M3.1-Flash` 实测仍是原版 20s / 新插件 35s（慢 50%），
+> 且「圈圈」仍看不到。按铁律 #0 回原版源码找答案，定位到**真正的批大小差异**：
+> ① options `entry.js:1159878` `onAddCustomService` 证实**用户自建 AI 服务是最小配置**
+>    `{type, extends, group, name}`，**不含 `aiBatch`**；
+> ② background `entry.js:781900` `iZ()` / content_main `mK_2.js:562018` `iBe()` 的
+>    recommended 分支兜底 `li(a?.itemsPerRequest) ?? 16` ⇒ 原版自建服务**每批 16 段**、
+>    单请求字符上限 `16 × 200 = 3200`（entry.js:787110）；
+> ③ `default_config.json` 里 `aiBatch.itemsPerRequest=8` 只适用于**内置 ai 服务**，
+>    不是用户自建服务——v0.0.33 把 8 当全局出厂值是误读。
+> 本项目对所有 AI 服务一律套 8 ⇒ 25 个请求 vs 原版 ~13 个，请求数翻倍 ⇒ 慢 50%，
+> 与 20s→35s 的实测比例（1.75×）吻合。修复：出厂默认 8→16（schema 两处 +
+> options 表单兜底），并补上 `maxTextLength = 批段数 × textLengthPerItem` 的原版算法。
+> 加回归测试 `ai-batch-size-16.test.ts`：16 段短文本由 2 批变 1 批、限额 16×200=3200。
+> 三类回归：单测 1539/1539、e2e 30/30、ui 19/19+12/12、build 全绿（verify:config/parity 绿）。
+> 版本 0.0.37→0.0.38（只递增 patch，四处一致）。
+>
 > **2026-11-19 版本 0.0.37（修复「看不到转圈圈」· spinner CSS 逐字对齐原版）**：
 > 用户反馈翻译慢且看不到转圈圈。用真实 key + 国内站 `api.minimaxi.com` +
 > `MiniMax-M3.1-Flash` 实测：并发正常（25 请求 65ms 内发出）、无 429，速度受

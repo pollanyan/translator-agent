@@ -9,7 +9,6 @@
  * 不打真网络：只测 UI 结构/文案/交互，不触发翻译。
  */
 import puppeteer from 'puppeteer-core'
-import { existsSync } from 'node:fs'
 
 const which = process.argv[2] ?? 'dist'
 const dist = '/Users/yanbl/work/translator-agent/dist'

@@ -10,7 +10,7 @@
  * 一律看 computed style 与实际 DOM 变化，不只看 class/测试数字。
  */
 import puppeteer from 'puppeteer-core'
-import { existsSync, mkdirSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 
 const which = process.argv[2] ?? 'ours'
 const dir =
