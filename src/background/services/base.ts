@@ -273,8 +273,7 @@ export abstract class BaseTranslationService {
         //   let u = li(s?.textLengthPerItem) ?? 200;
         //   maxTextLength = maxTextGroupLength * u;
         //   maxGroupTextLength = maxTextLength;
-        // 自建服务 16 段 × 200 ⇒ 单请求上限 3200 字符。此前本项目固定 1800
-        // ⇒ 16 段在常见段落长度下仍被切成 ≤12 段，抵消批量收益。
+        // 原版出厂 8 段 × 200 ⇒ 单请求上限 1600 字符（v0.0.40 定稿）。
         const perItem = Number(this.serviceConfig.aiBatch?.textLengthPerItem ?? 200)
         maxTextLength = maxTextGroupLength * perItem
         maxGroupTextLength = maxTextLength

@@ -1,16 +1,13 @@
 /**
- * v0.0.38：自定义 AI 服务每批条数出厂默认 8 → 16。
+ * v0.0.40：自定义 AI 服务每批条数定稿 = 8（撤销 v0.0.38 的 16）。
  *
- * 原版证据（用户 MiniMax 实测 20s vs 35s，请求数翻倍的根因）：
- * - `options/entry.js:1159878` `onAddCustomService`：自建服务只写
- *   `{type, extends, group, name}`，**不含 `aiBatch`**。
- * - `background/entry.js:781900` `iZ()`：recommended 分支
- *   `li(a?.itemsPerRequest) ?? 16` —— 无 `aiBatch` 时兜底 16。
- * - `content_main/mK_2.js:562018` `iBe()` 同值。
- * - `default_config.json` 里 `aiBatch.itemsPerRequest=8` 只适用于**内置 ai 服务**，
- *   不是用户自建服务。
- *
- * 本项目此前对所有 AI 服务一律套 8 ⇒ 请求数翻倍、翻译慢 ~50%。
+ * 原版证据：
+ * - `default_config.json` → `translationServices.ai.aiBatch.itemsPerRequest = 8`（出厂值）
+ * - 用户实测原插件每批 8。
+ * - v0.0.38 曾据 `iZ()` 兜底 `?? 16` 推断自建服务有效值是 16——真浏览器
+ *   （gpe.wikipedia + MiniMax-M3.1-Flash）证明 16 段/批会让请求体膨胀到 ~3200
+ *   字符、MiniMax 偶发单请求 hang（101s 超时）⇒ 整页翻译被 Promise.all 拖死。
+ *   回退到 8 后同一 URL 连续复测 19/19 请求全完成、108 段全部译出。
  */
 
 import assert from 'node:assert/strict'
@@ -24,41 +21,41 @@ import {
   applyAiCommonSettings,
   getServiceConfig,
   batchLimitsFor,
+  createService,
 } from '../../src/background/services/registry.ts'
-import { createService } from '../../src/background/services/registry.ts'
 
 const defaults = aiCommonSettingsSchema.parse({})
 
-describe('自定义 AI 服务每批条数出厂默认 = 16（对齐原版自建服务）', () => {
-  it('schema 出厂默认：每批 16、字幕 12、上限 32', () => {
+describe('自定义 AI 服务每批条数出厂默认 = 8（对齐原版出厂值）', () => {
+  it('schema 出厂默认：每批 8、字幕 8、上限 32', () => {
     const aiBatch = aiBatchSettingsSchema.parse({})
-    assert.equal(aiBatch.itemsPerRequest, 16)
-    assert.equal(aiBatch.itemsPerRequestForSubtitle, 12)
+    assert.equal(aiBatch.itemsPerRequest, 8)
+    assert.equal(aiBatch.itemsPerRequestForSubtitle, 8)
     assert.equal(aiBatch.itemsPerRequestLimit, 32)
-    assert.equal(defaults.maxTextGroupLengthPerRequest, 16)
+    assert.equal(defaults.maxTextGroupLengthPerRequest, 8)
   })
 
-  it('applyAiCommonSettings 把出厂默认映射成 aiBatch.itemsPerRequest = 16', () => {
+  it('applyAiCommonSettings 把出厂默认映射成 aiBatch.itemsPerRequest = 8', () => {
     const config = getServiceConfig('openai')
     assert.ok(config)
     const merged = applyAiCommonSettings(config, defaults)
     assert.equal(merged.aiBatch?.mode, 'recommended')
-    assert.equal(merged.aiBatch?.itemsPerRequest, 16)
+    assert.equal(merged.aiBatch?.itemsPerRequest, 8)
   })
 
-  it('AI 服务的批次限额：16 段 × 200 字符 = 3200（原版 entry.js:787110）', () => {
+  it('AI 服务批次限额：8 段 × 200 字符 = 1600（原版 entry.js:787110）', () => {
     const config = getServiceConfig('openai')
     assert.ok(config)
     const merged = applyAiCommonSettings(config, defaults)
     const limits = batchLimitsFor('openai', merged)
-    assert.equal(limits.maxTextGroupLength, 16)
-    assert.equal(limits.maxTextLength, 3200)
+    assert.equal(limits.maxTextGroupLength, 8)
+    assert.equal(limits.maxTextLength, 1600)
     const service = createService('openai', merged)
     assert.ok(service)
-    assert.equal(service.getTextLengthLimits().maxGroupTextLength, 3200)
+    assert.equal(service.getTextLengthLimits().maxGroupTextLength, 1600)
   })
 
-  it('16 段短文本应打成 1 批；旧默认 8 会打成 2 批', () => {
+  it('16 段短文本按 8/批打成 2 批（避免大批 hang）', () => {
     const config = getServiceConfig('openai')
     assert.ok(config)
     const merged = applyAiCommonSettings(config, defaults)
@@ -66,8 +63,8 @@ describe('自定义 AI 服务每批条数出厂默认 = 16（对齐原版自建�
     assert.ok(service)
     const texts = Array.from({ length: 16 }, (_, i) => `short paragraph ${i}`)
     const batches = service.splitIntoBatches(texts)
-    assert.equal(batches.length, 1)
-    assert.equal(batches[0].length, 16)
+    assert.equal(batches.length, 2)
+    assert.equal(batches[0].length, 8)
   })
 
   it('用户显式设置的每批条数仍生效（不被出厂默认覆盖）', () => {

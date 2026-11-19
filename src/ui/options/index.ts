@@ -984,8 +984,8 @@ async function saveAiSettingsFor(
         limit: fromRate(Number(fields.rate.value) || 5.6, currentAiInterval),
         enableRichTranslate: fields.rich.checked,
         aiBatch: { ...(currentAiBatch ?? {}), mode: fields.batchMode.value },
-        // 原版自建 AI 服务的每批条数兜底 16（background/entry.js:781900 `?? 16`）
-        maxTextGroupLengthPerRequest: Number(fields.batchSize.value) || 16,
+        // 原版出厂每批条数 8
+        maxTextGroupLengthPerRequest: Number(fields.batchSize.value) || 8,
         systemPrompt: fields.system.value,
         userPrompt: fields.user.value,
       },
