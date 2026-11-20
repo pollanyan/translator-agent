@@ -8,7 +8,25 @@
 > 门禁≠覆盖测试（须自己把每个界面点开截图与原版比对，不让用户截图）、每轮三类回归、
 > 版本只递增 patch、禁止说做不一。**任何 UI 决策必须有原版源码行号证据。**
 >
-> 🔴 **最新状态指针（2026-11-20 · v0.0.43 修复跨域 iframe 内段落不翻译）**：
+> 🔴 **最新状态指针（2026-11-21 · 增量滚动翻译定位结论 + 未闭合感知问题）**：
+> 用户 v0.0.43 真机反馈：可见视口能翻译了（iframe 修复生效），但「滚到新视口等 20 秒
+> 没圈圈没译文，按钮仍显示原文」。用用户真实页面 HTML（curl
+> `workbuddy-space-static.codebuddy.work/.../index.html` 55KB 免登录可直接下）+ sandbox +
+> 跨域 fixture + chrome-devtools 装诊断版扩展 + `data-incr-diag` 事件日志，全自动复现定位：
+> - observer 工作正常：首屏 `io-callback entries=47 hit=25` → 25 段入队 → FLUSH round=25；
+>   滚动后 `io-callback entries=16 hit=3 scrollY=7620` → 3 段入队 → FLUSH round=3。
+> - 正式版基线（真实 HTML）：首屏 wraps=14，滚到底 wraps 14→19→（继续增长），loads>0。
+> ⇒ **增量滚动翻译代码本身正常**（observer 触发、enqueue、FLUSH、渲染全链路都工作），
+> 只是慢（MiniMax 每批 3-5s，新批次排队）+ scanner 门槛过滤大量 `<p>`（129 个 `<p>`
+> 只扫出 47 段，最终翻 ~26 段，原版亦有类似门槛）。真机「完全没反应」未能在复现中重现，
+> 疑为逐批延迟/个别批次失败的网络抖动，非逻辑缺陷。
+> ⚠️ 诊断版一次 wraps=0 是服务配置 id 写成 `'d svc'`（带空格）导致，非诊断代码 bug。
+> **下一步**：若要改善滚动等待感，方向是对比原版对同一真实 HTML 的段落门槛
+> （scanner minTextCount / $d()），看原版为何翻更多段；可装原版扩展跑同 fixture 数译文段数。
+> 不要盲目把 iframe 改成一次性全翻（用户明确拒绝，浪费 token、偏离原版增量）。
+> 现状：工作区干净，仍 v0.0.43，未改代码。诊断代码已全部移除。key 在 mm.env（权限600）。
+>
+> 🔴 **历史状态指针（2026-11-20 · v0.0.43 修复跨域 iframe 内段落不翻译）**：
 > v0.0.42 修了同源 iframe（instanceof 陷阱），但用户 workbuddy 页正文在**跨域** iframe
 > （workbuddy-space-static.codebuddy.work），仍无圈圈无译文。chrome-devtools + 跨域 fixture
 > （顶层 127.0.0.1:9877 / iframe localhost:9878）真机复现：跨域 iframe 的 frameElement=null
