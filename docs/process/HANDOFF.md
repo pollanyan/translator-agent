@@ -8,7 +8,18 @@
 > 门禁≠覆盖测试（须自己把每个界面点开截图与原版比对，不让用户截图）、每轮三类回归、
 > 版本只递增 patch、禁止说做不一。**任何 UI 决策必须有原版源码行号证据。**
 >
-> 🔴 **最新状态指针（2026-11-20 · v0.0.41 修复多语页面整页拒绝翻译）**：
+> 🔴 **最新状态指针（2026-11-20 · v0.0.42 修复 iframe 内段落不翻译）**：
+> 用户三语页（workbuddy 分享页）正文在 iframe，新版 iframe 整块无圈圈无译文。
+> 用 chrome-devtools 装扩展 + 本地 iframe fixture 真机复现 + DOM 诊断锁定：
+> `content-guard.ts` 的 `frame instanceof HTMLIFrameElement` 在 isolated world 恒 false
+> ⇒ 尺寸 0 ⇒ 可见 iframe 被误判隐藏 ⇒ 整个 iframe 跳过翻译（dbgStarted 有、dbgGuard 无
+> 为铁证）。修复：`readIframeSize()` 用 nodeType/tagName 判定。真机：wraps 0→5。
+> ⚠️ 验证方法教训：此前用 Alt+W 做"真机验证"是错的（Alt+W 是原版快捷键，
+> 新插件是 Alt+Shift+T/W），看到的"成功"全是原版翻译 ⇒ 张冠李戴。正确自主验证：
+> chrome-devtools start --categoryExtensions → install_extension dist → new_page fixture
+> → SW evaluate 发 translate:start → 读 DOM。门禁全绿。版本 0.0.41→0.0.42。
+>
+> 🔴 **历史状态指针（2026-11-20 · v0.0.41 修复多语页面整页拒绝翻译）**：
 > 用户中/英/阿三语页（workbuddy 分享页）实测 + 借出真浏览器复现确认：原版「原文语言」
 > 取值不影响翻译，新版因 `usable` 逐段 `detected==to` 过滤导致整页无译文（标题翻了、
 > 正文 wraps=0）。修复：去掉逐段同语言提前过滤，全部发引擎，由「译文==原文不渲染」兜底。

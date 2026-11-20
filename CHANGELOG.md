@@ -4,6 +4,21 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-20 版本 0.0.42（修复 iframe 内段落不翻译——圈圈/译文都不出）**：
+> 用户三语对照页（workbuddy 分享页）正文在 iframe 里，原版每个列表项都有圈圈、
+> 译文正常；新版 iframe 内整块不翻译。用 chrome-devtools 装扩展 + 本地 iframe
+> fixture 真机复现 + DOM 诊断锁定根因：
+> `content-guard.ts` 的 `frame instanceof HTMLIFrameElement` 在 content script 的
+> **isolated world** 里恒 false（构造器与主世界 DOM 不是同一个对象）⇒
+> frameClientWidth/Height 保持 0 ⇒ shouldSkipInvisibleFrame 判为隐藏 ⇒
+> 整个可见 iframe 被跳过翻译（dbgStarted 有、dbgGuard 无，铁证）。原版
+> `content_guard.js` 直接读 `g.clientWidth`，不走 instanceof。
+> 修复：抽出 `readIframeSize()` 纯函数，改用 nodeType===1 && tagName==='IFRAME'
+> 判定（不依赖构造器，与项目 isConnectedElement 一致）。真机验证：修复前 iframe
+> wraps=0，修复后 wraps=5（英/阿段译成中文、中文段不渲染）。
+> 回归：`readIframeSize` isolated-world 用例 + 更新旧 instanceof 测试。
+> 门禁全绿（单测1543/e2e31/ui19+12/lint/format/build/check）。版本 0.0.41→0.0.42。
+>
 > **2026-11-20 版本 0.0.41（修复多语页面因「原文语言==目标语言」整页拒绝翻译）**：
 > 用户在中/英/阿三语对照页（workbuddy 分享页）实测：原版「原文语言」下拉框取值
 > **不影响翻译结果**（英/阿段正常译成中文），新版选 auto 弹「检测到 zh-CN 与目标

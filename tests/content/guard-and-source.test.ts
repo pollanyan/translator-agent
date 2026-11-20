@@ -77,31 +77,25 @@ describe('content-guard · readFrameGuardContext 的异常/跨域分支', () => 
     assert.equal(shouldSkipInvisibleFrame(ctx), true)
   })
 
-  it('iframe 且 frameElement 是 HTMLIFrameElement 实例 → 读取真实尺寸', () => {
+  it('iframe 且 frameElement 有 IFRAME 形状（nodeType/tagName）→ 读取真实尺寸（v0.0.42）', () => {
     saveGlobals()
     const globals = globalThis as Record<string, unknown>
     globals.self = {}
     globals.top = {}
-    class FakeIFrame {
-      clientWidth = 320
-      clientHeight = 200
-    }
-    globals.HTMLIFrameElement = FakeIFrame
-    globals.frameElement = new FakeIFrame()
+    // 不依赖 HTMLIFrameElement 构造器（isolated world 里 instanceof 会失败）
+    globals.frameElement = { nodeType: 1, tagName: 'IFRAME', clientWidth: 320, clientHeight: 200 }
 
     const ctx = readFrameGuardContext()
     assert.deepEqual(ctx, { isIframe: true, frameClientWidth: 320, frameClientHeight: 200 })
     assert.equal(shouldSkipInvisibleFrame(ctx), false)
   })
 
-  it('iframe 但 frameElement 不是 iframe 元素 → instanceof 为假，尺寸保持 0', () => {
+  it('iframe 但 frameElement 不是 iframe 元素（非 IFRAME tag）→ 尺寸保持 0', () => {
     saveGlobals()
     const globals = globalThis as Record<string, unknown>
     globals.self = {}
     globals.top = {}
-    class FakeIFrame {}
-    globals.HTMLIFrameElement = FakeIFrame
-    globals.frameElement = {}
+    globals.frameElement = { nodeType: 1, tagName: 'DIV', clientWidth: 320, clientHeight: 200 }
 
     const ctx = readFrameGuardContext()
     assert.equal(ctx.isIframe, true)
@@ -109,13 +103,26 @@ describe('content-guard · readFrameGuardContext 的异常/跨域分支', () => 
     assert.equal(ctx.frameClientHeight, 0)
   })
 
-  it('HTMLIFrameElement 未定义时 instanceof 抛 ReferenceError → catch 兜底', () => {
+  it('frameElement 跨域读取尺寸抛错 → catch 兜底尺寸 0', () => {
     saveGlobals()
     const globals = globalThis as Record<string, unknown>
     globals.self = {}
     globals.top = {}
-    delete globals.HTMLIFrameElement
-    globals.frameElement = {}
+    Object.defineProperty(globals, 'frameElement', {
+      configurable: true,
+      get() {
+        return {
+          nodeType: 1,
+          tagName: 'IFRAME',
+          get clientWidth() {
+            throw new Error('cross-origin')
+          },
+          get clientHeight() {
+            throw new Error('cross-origin')
+          },
+        }
+      },
+    })
 
     const ctx = readFrameGuardContext()
     assert.deepEqual(ctx, { isIframe: true, frameClientWidth: 0, frameClientHeight: 0 })

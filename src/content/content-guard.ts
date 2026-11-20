@@ -51,6 +51,30 @@ export interface FrameGuardContext {
  * 顶层 frame：`isIframe=false`（`self === top`），或跨域访问 `top` 抛错时
  * 视为 iframe（原版 `X()` 的 `catch { return true }`）。
  */
+/**
+ * 读取 iframe 元素的客户区尺寸（原版 `content_guard.js` 的 `g.clientWidth/f`）。
+ *
+ * 2026-11-20（v0.0.42）从 `readFrameGuardContext` 抽出为纯函数，便于单测覆盖
+ * isolated world 的构造器陷阱：内容脚本的 `HTMLIFrameElement` 与主世界 DOM 不是
+ * 同一个构造器 ⇒ 旧代码 `frame instanceof HTMLIFrameElement` 恒 false ⇒ 尺寸 0 ⇒
+ * 可见 iframe 被误判为隐藏、整个 iframe 不翻译。改用 nodeType + tagName 判定，
+ * 与项目 isConnectedElement 等处一致，不依赖构造器。
+ */
+export function readIframeSize(frame: unknown): { width: number; height: number } {
+  if (
+    frame &&
+    typeof frame === 'object' &&
+    (frame as Node).nodeType === 1 &&
+    (frame as Element).tagName === 'IFRAME'
+  ) {
+    return {
+      width: (frame as HTMLElement).clientWidth,
+      height: (frame as HTMLElement).clientHeight,
+    }
+  }
+  return { width: 0, height: 0 }
+}
+
 export function readFrameGuardContext(): FrameGuardContext {
   let isIframe = false
   try {
@@ -64,10 +88,9 @@ export function readFrameGuardContext(): FrameGuardContext {
   if (isIframe) {
     try {
       const frame = globalThis.frameElement
-      if (frame instanceof HTMLIFrameElement) {
-        frameClientWidth = frame.clientWidth
-        frameClientHeight = frame.clientHeight
-      }
+      const size = readIframeSize(frame)
+      frameClientWidth = size.width
+      frameClientHeight = size.height
     } catch {
       // 跨域 frameElement 访问被阻断 → 尺寸保持 0（不可判定，放行）
     }
