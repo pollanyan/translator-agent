@@ -72,9 +72,14 @@ describe('content-guard · readFrameGuardContext 的异常/跨域分支', () => 
     delete globals.HTMLIFrameElement
 
     const ctx = readFrameGuardContext()
-    assert.deepEqual(ctx, { isIframe: true, frameClientWidth: 0, frameClientHeight: 0 })
-    // 尺寸不可判定（0x0）→ 按保守方向跳过隐藏 iframe
-    assert.equal(shouldSkipInvisibleFrame(ctx), true)
+    assert.deepEqual(ctx, {
+      isIframe: true,
+      frameClientWidth: 0,
+      frameClientHeight: 0,
+      sizeKnown: false,
+    })
+    // 跨域尺寸不可判定 → 放行（原版走 postMessage 协商确认可见），不跳过
+    assert.equal(shouldSkipInvisibleFrame(ctx), false)
   })
 
   it('iframe 且 frameElement 有 IFRAME 形状（nodeType/tagName）→ 读取真实尺寸（v0.0.42）', () => {
@@ -86,7 +91,12 @@ describe('content-guard · readFrameGuardContext 的异常/跨域分支', () => 
     globals.frameElement = { nodeType: 1, tagName: 'IFRAME', clientWidth: 320, clientHeight: 200 }
 
     const ctx = readFrameGuardContext()
-    assert.deepEqual(ctx, { isIframe: true, frameClientWidth: 320, frameClientHeight: 200 })
+    assert.deepEqual(ctx, {
+      isIframe: true,
+      frameClientWidth: 320,
+      frameClientHeight: 200,
+      sizeKnown: true,
+    })
     assert.equal(shouldSkipInvisibleFrame(ctx), false)
   })
 
@@ -101,6 +111,7 @@ describe('content-guard · readFrameGuardContext 的异常/跨域分支', () => 
     assert.equal(ctx.isIframe, true)
     assert.equal(ctx.frameClientWidth, 0)
     assert.equal(ctx.frameClientHeight, 0)
+    assert.equal(ctx.sizeKnown, false)
   })
 
   it('frameElement 跨域读取尺寸抛错 → catch 兜底尺寸 0', () => {
@@ -125,7 +136,14 @@ describe('content-guard · readFrameGuardContext 的异常/跨域分支', () => 
     })
 
     const ctx = readFrameGuardContext()
-    assert.deepEqual(ctx, { isIframe: true, frameClientWidth: 0, frameClientHeight: 0 })
+    // 读尺寸抛错 → catch 兜底，sizeKnown 保持 false（放行）
+    assert.deepEqual(ctx, {
+      isIframe: true,
+      frameClientWidth: 0,
+      frameClientHeight: 0,
+      sizeKnown: false,
+    })
+    assert.equal(shouldSkipInvisibleFrame(ctx), false)
   })
 })
 

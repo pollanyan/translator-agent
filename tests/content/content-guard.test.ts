@@ -9,32 +9,72 @@ import {
 
 describe('content-guard：隐藏 iframe 守卫判定', () => {
   it('顶层 frame 永不跳过（isIframe=false）', () => {
-    const ctx: FrameGuardContext = { isIframe: false, frameClientWidth: 0, frameClientHeight: 0 }
+    const ctx: FrameGuardContext = {
+      isIframe: false,
+      frameClientWidth: 0,
+      frameClientHeight: 0,
+      sizeKnown: false,
+    }
     assert.equal(shouldSkipInvisibleFrame(ctx), false)
   })
 
   it('可见 iframe（尺寸 > 1）不跳过', () => {
-    const ctx: FrameGuardContext = { isIframe: true, frameClientWidth: 300, frameClientHeight: 150 }
+    const ctx: FrameGuardContext = {
+      isIframe: true,
+      frameClientWidth: 300,
+      frameClientHeight: 150,
+      sizeKnown: true,
+    }
     assert.equal(shouldSkipInvisibleFrame(ctx), false)
   })
 
   it('隐藏 iframe（width <= 1）跳过', () => {
-    const ctx: FrameGuardContext = { isIframe: true, frameClientWidth: 1, frameClientHeight: 150 }
+    const ctx: FrameGuardContext = {
+      isIframe: true,
+      frameClientWidth: 1,
+      frameClientHeight: 150,
+      sizeKnown: true,
+    }
     assert.equal(shouldSkipInvisibleFrame(ctx), true)
   })
 
   it('隐藏 iframe（height <= 1）跳过', () => {
-    const ctx: FrameGuardContext = { isIframe: true, frameClientWidth: 300, frameClientHeight: 0 }
+    const ctx: FrameGuardContext = {
+      isIframe: true,
+      frameClientWidth: 300,
+      frameClientHeight: 0,
+      sizeKnown: true,
+    }
     assert.equal(shouldSkipInvisibleFrame(ctx), true)
   })
 
   it('零尺寸 iframe（0x0）跳过', () => {
-    const ctx: FrameGuardContext = { isIframe: true, frameClientWidth: 0, frameClientHeight: 0 }
+    const ctx: FrameGuardContext = {
+      isIframe: true,
+      frameClientWidth: 0,
+      frameClientHeight: 0,
+      sizeKnown: true,
+    }
     assert.equal(shouldSkipInvisibleFrame(ctx), true)
   })
 
   it('边界：恰好 2x2 的 iframe 不跳过', () => {
-    const ctx: FrameGuardContext = { isIframe: true, frameClientWidth: 2, frameClientHeight: 2 }
+    const ctx: FrameGuardContext = {
+      isIframe: true,
+      frameClientWidth: 2,
+      frameClientHeight: 2,
+      sizeKnown: true,
+    }
+    assert.equal(shouldSkipInvisibleFrame(ctx), false)
+  })
+
+  it('跨域 iframe 尺寸未知（sizeKnown=false）→ 放行不跳过（v0.0.43）', () => {
+    const ctx: FrameGuardContext = {
+      isIframe: true,
+      frameClientWidth: 0,
+      frameClientHeight: 0,
+      sizeKnown: false,
+    }
     assert.equal(shouldSkipInvisibleFrame(ctx), false)
   })
 
@@ -56,6 +96,7 @@ describe('content-guard：隐藏 iframe 守卫判定', () => {
         isIframe: true,
         frameClientWidth: size.width,
         frameClientHeight: size.height,
+        sizeKnown: true,
       }),
       false,
     )

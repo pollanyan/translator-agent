@@ -8,7 +8,18 @@
 > 门禁≠覆盖测试（须自己把每个界面点开截图与原版比对，不让用户截图）、每轮三类回归、
 > 版本只递增 patch、禁止说做不一。**任何 UI 决策必须有原版源码行号证据。**
 >
-> 🔴 **最新状态指针（2026-11-20 · v0.0.42 修复 iframe 内段落不翻译）**：
+> 🔴 **最新状态指针（2026-11-20 · v0.0.43 修复跨域 iframe 内段落不翻译）**：
+> v0.0.42 修了同源 iframe（instanceof 陷阱），但用户 workbuddy 页正文在**跨域** iframe
+> （workbuddy-space-static.codebuddy.work），仍无圈圈无译文。chrome-devtools + 跨域 fixture
+> （顶层 127.0.0.1:9877 / iframe localhost:9878）真机复现：跨域 iframe 的 frameElement=null
+> ⇒ 尺寸 0 ⇒ 仍被跳过。原版 content_guard.js 对跨域不跳过（走 postMessage 协商确认可见注入）。
+> 修复：FrameGuardContext 加 sizeKnown，跨域尺寸未知时 shouldSkipInvisibleFrame 放行。
+> 真机验证：跨域 iframe wraps 0→6。sizeKnown=false 的用例已加测试。门禁全绿。
+> 验证手法：chrome-devtools evaluate_script + chrome.scripting.executeScript(allFrames)
+> 读每个 frame 的 wraps/loads（跨域 contentDocument 从父页读不到，须注入到 frame）。
+> 版本 0.0.42→0.0.43。
+>
+> 🔴 **历史状态指针（2026-11-20 · v0.0.42 修复 iframe 内段落不翻译）**：
 > 用户三语页（workbuddy 分享页）正文在 iframe，新版 iframe 整块无圈圈无译文。
 > 用 chrome-devtools 装扩展 + 本地 iframe fixture 真机复现 + DOM 诊断锁定：
 > `content-guard.ts` 的 `frame instanceof HTMLIFrameElement` 在 isolated world 恒 false

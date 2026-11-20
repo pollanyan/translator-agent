@@ -4,6 +4,17 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-20 版本 0.0.43（修复跨域 iframe 内段落不翻译——v0.0.42 未覆盖的场景）**：
+> v0.0.42 修了同源 iframe（instanceof 陷阱），但用户 workbuddy 页面正文在**跨域**
+> iframe（`workbuddy-space-static.codebuddy.work`），仍不翻译。用 chrome-devtools +
+> 跨域 fixture（顶层 127.0.0.1:9877 / iframe localhost:9878）真机复现定位：
+> 跨域 iframe 里 `globalThis.frameElement` 为 null ⇒ readIframeSize 得 {0,0} ⇒
+> 旧逻辑仍判隐藏跳过。原版 `content_guard.js` 对跨域 frameElement 读不到时**不跳过**，
+> 而是走 postMessage 协商确认可见后注入。
+> 修复：FrameGuardContext 加 `sizeKnown` 字段；跨域尺寸未知时 shouldSkipInvisibleFrame
+> **放行**（对齐原版"协商后注入"，等价于不跳过）。真机验证：跨域 iframe wraps 0→6。
+> 门禁全绿（单测1543/e2e31/ui19+12/lint/format/build/check）。版本 0.0.42→0.0.43。
+>
 > **2026-11-20 版本 0.0.42（修复 iframe 内段落不翻译——圈圈/译文都不出）**：
 > 用户三语对照页（workbuddy 分享页）正文在 iframe 里，原版每个列表项都有圈圈、
 > 译文正常；新版 iframe 内整块不翻译。用 chrome-devtools 装扩展 + 本地 iframe

@@ -43,6 +43,12 @@ export interface FrameGuardContext {
   frameClientWidth: number
   /** iframe 元素的 clientHeight（非 iframe 时为 0）。 */
   frameClientHeight: number
+  /**
+   * 是否成功读到了 iframe 尺寸（同源 iframe 能读到；跨域 iframe 的 frameElement
+   * 为 null/不可读 ⇒ false）。跨域时尺寸未知，不能据此判「隐藏」——原版
+   * content_guard.js 走 postMessage 协商确认可见后注入，等价于放行。
+   */
+  sizeKnown: boolean
 }
 
 /**
@@ -85,17 +91,22 @@ export function readFrameGuardContext(): FrameGuardContext {
   }
   let frameClientWidth = 0
   let frameClientHeight = 0
+  let sizeKnown = false
   if (isIframe) {
     try {
       const frame = globalThis.frameElement
-      const size = readIframeSize(frame)
-      frameClientWidth = size.width
-      frameClientHeight = size.height
+      // 跨域 iframe 里 frameElement 为 null（或访问抛错）⇒ 尺寸未知。
+      if (frame && (frame as Node).nodeType === 1 && (frame as Element).tagName === 'IFRAME') {
+        const size = readIframeSize(frame)
+        frameClientWidth = size.width
+        frameClientHeight = size.height
+        sizeKnown = true
+      }
     } catch {
-      // 跨域 frameElement 访问被阻断 → 尺寸保持 0（不可判定，放行）
+      // 跨域 frameElement 访问被阻断 → sizeKnown 保持 false（放行）
     }
   }
-  return { isIframe, frameClientWidth, frameClientHeight }
+  return { isIframe, frameClientWidth, frameClientHeight, sizeKnown }
 }
 
 /**
@@ -106,10 +117,10 @@ export function readFrameGuardContext(): FrameGuardContext {
  */
 export function shouldSkipInvisibleFrame(ctx: FrameGuardContext): boolean {
   if (!ctx.isIframe) return false
-  // 原版 q(C,f)：clientWidth 或 clientHeight 任一 <= 1 即判隐藏。
-  // 注意：frameElement 跨域访问失败时 clientWidth/Height 都为 0 ⇒ 会判跳过；
-  // 这与原版「跨域走 postMessage 确认」不同，但跨域隐藏 iframe 本就不该翻译，
-  // 放行会引入无效扫描。此处按保守方向（跳过）处理，与「隐藏 iframe 不翻译」
-  // 的可观察目标一致。
+  // 跨域 iframe 读不到 frameElement（sizeKnown=false）⇒ 不能据 0 尺寸判隐藏。
+  // 原版 content_guard.js 对此走 postMessage 协商确认可见后注入 ⇒ 等价于放行；
+  // 这里直接放行，让跨域 iframe 正常翻译（用户三语页正文正是这种跨域 iframe）。
+  if (!ctx.sizeKnown) return false
+  // 原版 q(C,f)：同源 iframe 的 clientWidth 或 clientHeight 任一 <= 1 即判隐藏。
   return ctx.frameClientWidth <= 1 || ctx.frameClientHeight <= 1
 }
