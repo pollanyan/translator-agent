@@ -8,7 +8,37 @@
 > 门禁≠覆盖测试（须自己把每个界面点开截图与原版比对，不让用户截图）、每轮三类回归、
 > 版本只递增 patch、禁止说做不一。**任何 UI 决策必须有原版源码行号证据。**
 >
-> 🔴 **最新状态指针（2026-11-19 · v0.0.40 撤销 batch 16→8，修复翻译卡死；优先于下方）**：
+> 🔴 **最新状态指针（2026-11-20 · v0.0.41 修复多语页面整页拒绝翻译）**：
+> 用户中/英/阿三语页（workbuddy 分享页）实测 + 借出真浏览器复现确认：原版「原文语言」
+> 取值不影响翻译，新版因 `usable` 逐段 `detected==to` 过滤导致整页无译文（标题翻了、
+> 正文 wraps=0）。修复：去掉逐段同语言提前过滤，全部发引擎，由「译文==原文不渲染」兜底。
+> 三语 fixture 验证英/阿段全译成中文、中文段不渲染；单语中文页行为不变。测试
+> `multilingual-translate.test.ts`。门禁全绿。版本 0.0.40→0.0.41。
+>
+> 🔴 **（历史）未闭合 BUG（2026-11-20 · 用户报告「同一列表部分段落无圈圈/无译文」）**：
+> 用户确切场景 `https://gpe.wikipedia.org/wiki/Wikipedia#cite_note-auto1-2`（Chrome+Edge 一致、
+> 都用 MiniMax、速度已对齐）。对比图证实：原版每个 reference 列表项都有圈圈，新版
+> cite_note-3 / cite_note-4 无圈圈无译文，1/2/5 正常。用户的 `querySelector` 在 cite_note-3
+> 返回 null；`JSON.stringify(所有loading的{id,parent,near})` 显示 near 只有 0/1/4（=引用1/2/5），
+> 引用3/4 的 loading id 完全缺失 ⇒ **这两段从没进翻译流程**。
+> **根因链（已用真实 key + 扩展 SW 实测确认）**：
+> - `chrome.i18n.detectLanguage` 对 cite3 短引文返回 `no`（挪威语）、cite4 返回 `af`（南非荷兰语），
+>   其他段落返回 en。原版 CLD 也返回 no/af（已 A/B 原版确认），差异在投票第三候选。
+> - 逐段投票 `tNe([cld, 中文检测, pageLang], false, clean)`：`singleCandidate && len>20` 时返回
+>   冷门码。用 node 复刻确认：`pageLang=auto` → cite3 得 `no`、cite4 得 `af`；
+>   `pageLang=en` → 得 `auto`（正常）。⇒ **pageLang 是否=en 决定这两段能否翻译**。
+> - `detectPageLanguage` 对 gpe 页的 bodyLang（#content 文本 5071 字）实测=en，`We('gpe')=auto`，
+>   权重 html/body/tab 各 1 ⇒ 应返回 en。我的 headless 插桩实测 pageLang=en、cite3/4 from=auto
+>   ⇒ **我的环境正常、复现不出**（这就是先前多轮误判的根源）。
+> - 用户环境异常极可能是 `resolvePageLevelLanguage` 的**缓存 bug**（index.ts line 1431-1451）：
+>   缓存 key 只有 `state.ruleIds.join('|')`，不含页面 URL/语言；translateTitle(line1566) 首次调用
+>   可能在 ruleIds 未就绪/复用旧缓存时算出非 en 的 pageLang 并缓存 ⇒ 逐段检测保留 no/af。
+> **待办**：① 等用户用一个「多国语言页面」验证自动检测行为（担心无脑 auto→en 会误译多语页）；
+> ② 根治方向：让逐段冷门 CLD 码在页面主语言明确时被中和（补 google-model 等价的第二意见，
+>    或修复 pageLang 缓存），不能简单把 sourceLanguage=auto 固定成 en。③ 修复后加测试、bump patch。
+> 现状：工作区干净，仍 v0.0.40，未提交任何改动。key 在临时 mm.env（权限600）。
+>
+> 🔴 **历史状态指针（2026-11-19 · v0.0.40 撤销 batch 16→8，修复翻译卡死）**：
 > 用户升级 v0.0.39 后反馈「一闪而过、没翻译、按钮翻转」，给出确切场景
 > **gpe.wikipedia + MiniMax-M3.1-Flash**（让用户记住，勿再问 URL）。
 > 真浏览器对照实验：batch=16 → 请求体 ~3200 字符、MiniMax 偶发单请求 hang

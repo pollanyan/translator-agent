@@ -1758,20 +1758,22 @@ async function translatePage(payload: {
     // 若出现回归需二次拆分定位，不能当成只改了一个变量。
     const froms = requestFrom !== 'auto' ? prepared.map(() => requestFrom) : localLangs
 
-    // **同语言段落不翻译**（原版 `s2()` entry.js:24036 → `Yr()` mK_2.js:9815）：
-    // 源语言与目标语言相同 → 直接跳过。
-    // 例：`developer.chrome.google.cn` 是中文站，原版只译那 18 段非中文内容；
-    // 我们此前照译整页 → 「多译」71%。
-    // ⚠️ 判「同语言」用的是**逐段检测**的语言（`languageByLocal`），
-    // 不是请求的 `from` —— 原版如此。
-    const usable = prepared
-      .map((item, index) => ({ ...item, from: detected[index], requestFrom: froms[index] }))
-      .filter(
-        (item) =>
-          !isSameTargetLang(item.from, to, {
-            ignoreZhCNandZhTW: rule.ignoreZhCNandZhTW === true,
-          }),
-      )
+    // **同语言段落过滤**（原版 `s2()` entry.js:24036 → `Yr()` mK_2.js:9815）。
+    //
+    // 2026-11-20（v0.0.41）修「多语页面拒绝翻译」：原版里「原文语言」下拉框的
+    // 取值**不影响翻译结果**——逐段 `languageByLocal` 只用于提示/分组，真正决定
+    // 「是否渲染译文」的是引擎返回的文本与原文是否相同（`译文==原文 ⇒ 不插入元素`）。
+    // 此前本项目把 `detected==to` 的段落**直接过滤掉**（不发给引擎）⇒
+    // 多语页面（如中/英/阿三语对照页）里被 CLD 误判为 zh-CN 的非中文段落也被跳过，
+    // 表现为「检测到 zh-CN 与目标一致 ⇒ 整页拒绝翻译」。用户实证据此报错。
+    // ⇒ 不再按 detected 提前过滤段落，全部发给引擎，由「译文==原文不渲染」兜底：
+    //   - 单语中文页：引擎原样返回 ⇒ 不渲染（结果不变，仅多几次无害请求）；
+    //   - 多语页：英/阿段正常译出，中文段原样返回不渲染（与原版一致）。
+    const usable = prepared.map((item, index) => ({
+      ...item,
+      from: detected[index],
+      requestFrom: froms[index],
+    }))
 
     // **按行分片**（原版 `_Ne()` mK_2.js:9739-9809 · F-041 / F-051）。
     //
