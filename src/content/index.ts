@@ -323,13 +323,15 @@ function dedupeById<T extends { id: number }>(paragraphs: T[]): T[] {
 const translatedTexts = new Set<string>()
 
 /**
- * **同一段**（同容器 + 同源文本）是否已经排过队。
+ * **已排过队**的「容器 + 源文本」（只登记，不在入队处拦截）。
  *
- * ⚠️ **不能用「源文本」单独去重**（2026-11-21 修正）：
- * 页面上**不同容器**里出现**相同文字**是常态（维基侧栏的重复链接、
- * 表格里的重复表头）⇒ 按文本去重会把它们**误杀** ⇒ 漏译。
- * 原版靠 mark 管理器（`$n.isMarked`，**按元素**）避免重复 ⇒ 本项目按
- * **容器 + 源文本**去重，与原版口径一致。
+ * 用途：隐藏元素变可见后的**重新处理**要跳过已经排过队的段
+ * （否则同一段会被「视口观察器」与「重新处理」两条路各发一次）。
+ *
+ * ⚠️ **不能在入队处拦截**（2026-11-21 实测踩坑）：动态重扫的 dirty root
+ * 可能是 body 级 ⇒ 它会把**首轮扫描已排过队**的段再收一遍；若在入队处
+ * 拦截，首轮那些段就永远发不出去 ⇒ 快照矩阵 P2-C1 段落数 197→186、
+ * 漏译 0.5%→4.6%（实测）。
  */
 const queuedContainerTexts = new Map<Element, Set<string>>()
 
@@ -1254,11 +1256,17 @@ function setupDynamicRescan(
       }),
     onRevealed: (element) => {
       // 原版 `jp(t, e)`：重新走一遍该元素的段落（**立即翻译**，不走视口门禁）。
-      void parseRoot(element, {
-        shouldParseParagraph: () => ({ shouldParse: true }),
-        onParsed: () => {},
-        shouldContinue: () => !controller.signal.aborted,
-      })
+      void parseRoot(
+        element,
+        {
+          shouldParseParagraph: () => ({ shouldParse: true }),
+          onParsed: () => {},
+          shouldContinue: () => !controller.signal.aborted,
+        },
+        // 跳过「已经排过队」的段 + 登记本路径翻过的段
+        // ⇒ 同一段不会被「视口观察器 / 动态重扫 / 本路径」各发一次。
+        'skipAndMark',
+      )
     },
   })
   controller.signal.addEventListener('abort', () => ignoredWatcher.dispose())
@@ -1285,6 +1293,19 @@ function setupDynamicRescan(
       onParsed: (paragraph: unknown) => void
       shouldContinue: () => boolean
     },
+    /**
+     * 「已排过队」（同容器 + 同源文本）的段的处理方式。
+     *
+     * - `skip`  ：跳过（不再翻译）。
+     * - `skipAndMark`：跳过**并登记**（本路径刚翻过，别处别再翻）。
+     * - `none`  ：不处理（照旧）。
+     *
+     * ⚠️ **登记（mark）只能由「隐藏元素重新处理」那条路做**（2026-11-21
+     * 实测踩坑）：动态队列的 dirty root 可能是 body 级 ⇒ 它会把**首轮扫描
+     * 已排过队**的段再收一遍；若它也登记，首轮那些段就永远发不出去
+     * ⇒ 快照矩阵 P2-C1 段落数 197→186、漏译 0.5%→4.6%（实测）。
+     */
+    queuedMode: 'none' | 'skip' | 'skipAndMark' = 'none',
   ): Promise<void> => {
     const round = currentTranslateRound
     if (!round || !state.controller || state.controller.signal.aborted) return
@@ -1335,19 +1356,13 @@ function setupDynamicRescan(
     const fresh = paragraphs.filter((paragraph) => {
       if (!paragraph.container) return true
       if (translatedByContainer.get(paragraph.container)?.has(paragraph.text)) return false
-      // ⚠️ **已入队但尚未渲染**的段也要跳过（2026-11-21）。
-      // 场景：扫描期被跳过（`opacity: 0` 的滚动渐显区块）的段落，在元素变可见后
-      // 会被**两条路**同时捡起来：① 视口观察器（首轮扫描已登记）② 隐藏元素
-      // 变可见后的重新处理（动态重扫，**新的段落 id**）⇒ 同一段被发两次。
-      // 原版靠 mark 管理器（`$n.isMarked`，按元素）避免；本项目用
-      // 「**同容器 + 同源文本**已入队」判定（**不能**只按文本，见 `markQueued`）。
-      if (isAlreadyQueued(paragraph)) return false
+      if (queuedMode !== 'none' && isAlreadyQueued(paragraph)) return false
       return true
     })
     if (fresh.length === 0) return
-    // 登记「已入队」的段 ⇒ 视口观察器不会把同一段再排一次。
-    for (const paragraph of fresh) {
-      markQueued(paragraph)
+    if (queuedMode === 'skipAndMark') {
+      // 本路径刚翻过这些段 ⇒ 登记，避免动态队列再翻一遍。
+      for (const paragraph of fresh) markQueued(paragraph)
     }
     await round(fresh)
   }
@@ -1362,6 +1377,8 @@ function setupDynamicRescan(
     },
     ignoreSelectors,
     isBlock,
+    // 动态队列路径：照旧（不跳过已排队的段）——
+    // 跳过会误杀「首轮扫描已排队、但观察器没捡到」的段（快照矩阵 P2-C1 回归，实测）。
     parseRoot,
     checkUrlChange: () => checkUrlChange(settings, translationArea),
     isCancelled: () => controller.signal.aborted,
@@ -2223,12 +2240,8 @@ async function translatePage(payload: {
   /** 把一段登记进「待发」队列（观察器回调与 skipIgnore 两条路共用）。 */
   const enqueueParagraph = (paragraph: Paragraph): void => {
     if (queued.has(paragraph.id)) return
-    // ⚠️ **同一段只排一次**（2026-11-21）。
-    // 场景：扫描期被跳过（`opacity: 0` 的滚动渐显区块）的段落，变可见后会被
-    // 两条路捡起来（视口观察器 / 隐藏元素重新处理）⇒ 同一段发两次。
-    // ⚠️ 判据是「**同容器 + 同源文本**」而不是「同源文本」——
-    // 不同容器里的相同文字必须照译（维基侧栏的重复链接）。
-    if (isAlreadyQueued(paragraph)) return
+    // 登记「已排过队」（供隐藏元素重新处理时去重；**不在此处拦截**，
+    // 理由见 `queuedContainerTexts` 的注释）。
     markQueued(paragraph)
     queued.add(paragraph.id)
     // **登记进「待发」集合** —— `running` 状态靠它

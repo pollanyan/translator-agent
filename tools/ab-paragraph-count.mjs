@@ -259,6 +259,10 @@ async function runSide(side) {
             inPlace: document.querySelectorAll('[data-imt-translation-only]').length,
             p: document.querySelectorAll('p').length,
             zh: (document.body.innerText.match(/[一-鿿]/g) || []).length,
+            // 译文 wrapper 的文本（用于查重复）
+            t: [...document.querySelectorAll('.immersive-translate-target-wrapper')]
+              .map((el) => (el.textContent || '').replace(/\s+/g, ' ').trim())
+              .filter(Boolean),
             scrollY: Math.round(window.scrollY),
             height: document.documentElement.scrollHeight,
           })),
@@ -290,6 +294,13 @@ async function runSide(side) {
     { wraps: 0, inner: 0, loads: 0 },
   )
   const scrollSum = (f, k) => f.frames.reduce((a, x) => a + (x?.[k] ?? 0), 0)
+  const dupWraps = {}
+  for (const f of afterScroll.frames) {
+    for (const t of f?.t ?? []) dupWraps[t] = (dupWraps[t] ?? 0) + 1
+  }
+  const dups = Object.entries(dupWraps).filter(([, n]) => n > 1)
+  console.log(`[${side}] 重复译文 wrapper：${dups.length} 组`)
+  for (const [t, n] of dups.slice(0, 8)) console.log(`    x${n} ${t.slice(0, 70)}`)
   const out = {
     side,
     max,

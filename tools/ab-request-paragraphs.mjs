@@ -221,6 +221,13 @@ async function runSide(side) {
     }
   }
   const uniq = [...new Set(texts)]
+  const seen = new Map()
+  for (const t of texts) seen.set(t, (seen.get(t) ?? 0) + 1)
+  const dups = [...seen.entries()].filter(([, n]) => n > 1)
+  if (dups.length) {
+    console.log(`  ⚠️ 重复段落 ${dups.length} 组：`)
+    for (const [t, n] of dups) console.log(`    ×${n} ${t.slice(0, 80)}`)
+  }
   console.log(
     `\n[${side}] 翻译请求 ${reqDump.length} 个，段落 ${texts.length} 条（去重 ${uniq.length}）`,
   )
