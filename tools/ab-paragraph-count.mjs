@@ -233,6 +233,43 @@ async function runSide(side) {
     await sleep(POLL)
   }
 
+  // —— 滚动阶段：真实用户动作（滚到 iframe 底部）→ 观察增量翻译 ——
+  const inner = page.frames().find((f) => f.url().includes('9878'))
+  const beforeScroll = series[series.length - 1]
+  let afterScroll = beforeScroll
+  if (inner) {
+    for (const y of [4000, 9000]) {
+      try {
+        await inner.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), y)
+      } catch {
+        /* ignore */
+      }
+      await sleep(1500)
+    }
+    await sleep(8000)
+    const frames2 = []
+    for (const frame of page.frames()) {
+      try {
+        frames2.push(
+          await frame.evaluate(() => ({
+            href: location.href.slice(0, 60),
+            wraps: document.querySelectorAll('.immersive-translate-target-wrapper').length,
+            inner: document.querySelectorAll('.immersive-translate-target-inner').length,
+            loads: document.querySelectorAll('[data-immersive-translate-loading-id]').length,
+            inPlace: document.querySelectorAll('[data-imt-translation-only]').length,
+            p: document.querySelectorAll('p').length,
+            zh: (document.body.innerText.match(/[一-鿿]/g) || []).length,
+            scrollY: Math.round(window.scrollY),
+            height: document.documentElement.scrollHeight,
+          })),
+        )
+      } catch {
+        /* ignore */
+      }
+    }
+    afterScroll = { t: DURATION, frames: frames2 }
+  }
+
   const summary = series.map((s) => ({
     t: s.t,
     wraps: s.frames.reduce((a, f) => a + (f?.wraps || 0), 0),
@@ -252,7 +289,24 @@ async function runSide(side) {
     }),
     { wraps: 0, inner: 0, loads: 0 },
   )
-  const out = { side, max, last, series: summary }
+  const scrollSum = (f, k) => f.frames.reduce((a, x) => a + (x?.[k] ?? 0), 0)
+  const out = {
+    side,
+    max,
+    last,
+    series: summary,
+    scroll: {
+      beforeWraps: scrollSum(beforeScroll, 'wraps'),
+      afterWraps: scrollSum(afterScroll, 'wraps'),
+      afterLoads: scrollSum(afterScroll, 'loads'),
+      scrollY: afterScroll.frames.map((f) => f?.scrollY),
+      height: afterScroll.frames.map((f) => f?.height),
+    },
+  }
+  console.log(
+    `[${side}] 滚动：wraps ${out.scroll.beforeWraps} → ${out.scroll.afterWraps}` +
+      `  scrollY=${JSON.stringify(out.scroll.scrollY)} height=${JSON.stringify(out.scroll.height)}`,
+  )
   console.log(`\n[${side}] RESULT ${JSON.stringify({ max, last })}\n`)
   await browser.close()
   return out

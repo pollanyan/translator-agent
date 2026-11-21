@@ -574,6 +574,18 @@ export interface ScanOptions extends ParagraphThresholds {
   onParsed?: (paragraph: Paragraph | null) => void
   /** 原版 `Y9()` 的 `shouldContinue` 回调（W:21705）。 */
   shouldContinue?: () => boolean
+  /**
+   * **扫描时命中「隐藏」的元素**（原版 `onIgnoreElement`，content_main.js
+   * @2312480）。
+   *
+   * 原版对这类元素做三件事：登记进 `ignoredElements`、挂 `ResizeObserver`、
+   * 挂 `style`/`class` 属性观察器 ⇒ **元素变可见后重新处理**（`jp()`）。
+   *
+   * ⚠️ 没有这一步，「滚动渐显」页面（区块初始 `opacity: 0`，进视口才加
+   * `.in` 类）的整棵子树会被**永久跳过** ⇒ 滚到那里也不翻译
+   * （本项目 v0.0.44 之前的真实缺陷）。
+   */
+  onIgnoreElement?: (element: Element) => void
 }
 
 /** 扫描结果。 */
@@ -990,6 +1002,18 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     // 取证：`tools/probe-select-options.mjs`、ALIGNMENT F-024。
     // ⇒ 隐藏容器里只放行 `<select>` 子树，其它隐藏内容仍整块跳过。
     if (isHiddenElement(element)) {
+      // 原版 `onIgnoreElement`（content_main.js @2312480）：隐藏元素登记，
+      // 等它变可见后**重新处理**（见 `src/content/ignored-elements.ts`）。
+      options.onIgnoreElement?.(element)
+      // ⚠️ **隐藏元素整棵子树都跳过**（原版 `F(j)` 的 TreeWalker FILTER_REJECT
+      // 语义：拒绝节点即跳过其子树）。
+      // ⇒ 「滚动渐显」区块（`.reveal { opacity: 0 }`）里的段落**首轮不收集**，
+      // 等它变可见后由**隐藏元素重新处理**那条路补上（原版 `bge()` → `jp()`）。
+      //
+      // ⚠️ **不能改成「只跳过自身、继续走子元素」**（2026-11-21 实测否决）：
+      // 那样会把维基的 `.vector-dropdown-content`（`opacity: 0` 的下拉菜单）
+      // 里的「Donate / Create account / Log in」也收进来 ⇒ **多译**
+      // （原版不译它们 ⇒ 快照矩阵的多译指标会回归）。
       for (const select of element.querySelectorAll('select')) {
         if (walkedHiddenSelects.has(select)) continue
         walkedHiddenSelects.add(select)

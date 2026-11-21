@@ -46,6 +46,7 @@ import {
   createBlockJudge,
   displayOf,
   findRuleBodyNode,
+  isHiddenElement,
   scanParagraphs,
   type Paragraph,
 } from './scanner.ts'
@@ -95,6 +96,7 @@ import {
 } from './url-rule-watch.ts'
 import { visibleRootMargin as viewportRootMargin, type ViewportConfig } from './viewport-margin.ts'
 import { deferredRender, paragraphForDeferredRender } from './deferred-render.ts'
+import { createIgnoredElementWatcher } from './ignored-elements.ts'
 import { readFrameGuardContext, shouldSkipInvisibleFrame } from './content-guard.ts'
 import { showSameLangToast } from './same-lang-toast.ts'
 
@@ -1159,13 +1161,13 @@ function setupDynamicRescan(
   settings: UserSettings,
   translationArea: 'body' | 'main',
   controller: AbortController,
-): void {
+): { observeIgnoredElement: (element: Element) => void } | null {
   // 原版 `tw()` @2361102 / `AO()` @2366559：`mutationConfig.enableObserver === false`
   // ⇒ 不挂动态容器观察器（页面此后新增内容不补翻）。此前本项目无条件挂观察器，
   // 用户在 options 里关掉该配置也完全无效 —— 2026-11-08 代码审查补接线。
   if (settings.generalRule.mutationConfig?.enableObserver === false) {
     console.log('[content] 动态重扫已按 mutationConfig.enableObserver=false 关闭')
-    return
+    return null
   }
   const rule = settings.generalRule
   // 原版 @2374143：除自有译文元素外，命中 `mutationExcludeSelectors` 或
@@ -1188,6 +1190,49 @@ function setupDynamicRescan(
     extraInlineSelectors: [...rule.extraInlineSelectors, ...rule.additionalInlineSelectors],
     atomicBlockSelectors: rule.atomicBlockSelectors,
   })
+
+  /**
+   * **隐藏元素变可见后重新处理**（原版 `GQe` + `qQe` + `bge` + `jp`）。
+   *
+   * 见 `src/content/ignored-elements.ts` 的逐字取证。
+   */
+  const ignoredWatcher = createIgnoredElementWatcher({
+    isStillHidden: (element) => isHiddenElement(element),
+    // 「页面改了 class/style 之后」的判据：**只看有没有布局**。
+    // ⚠️ 不能用 `opacity === "0"`：滚动渐显页面在加 `.in` 类的那一刻，
+    // 计算样式仍是 `opacity: "0"`（CSS 过渡下一帧才开始）⇒ 严格判据会
+    // 永远判成「仍隐藏」⇒ 永远译不到（用户「滚到新视口不翻译」的真因）。
+    // 而维基的 `.vector-dropdown-content`（`opacity: 0` 的下拉菜单）页面
+    // 从不改它 ⇒ 不会被重新处理 ⇒ 不会多译（原版也不译它们）。
+    isRevealedAfterChange: (element) => {
+      const view = element.ownerDocument?.defaultView
+      if (!view) return false
+      try {
+        if (view.getComputedStyle(element).display === 'none') return false
+        const rect = element.getBoundingClientRect()
+        return rect.width > 0 || rect.height > 0
+      } catch {
+        return false
+      }
+    },
+    // 原版 `containerVisibleObserver`（`QQe()` @2372066）：rootMargin 用
+    // 视口观察器那套（`yge(config)`）。这是「滚动渐显」页面能真正生效的
+    // 关键 —— IntersectionObserver 的回调在帧末跑，此时 CSS 过渡已开始。
+    createIntersectionObserver: (callback) =>
+      new IntersectionObserver(callback as IntersectionObserverCallback, {
+        rootMargin: viewportRootMargin(rule),
+        threshold: 0,
+      }),
+    onRevealed: (element) => {
+      // 原版 `jp(t, e)`：重新走一遍该元素的段落（**立即翻译**，不走视口门禁）。
+      void parseRoot(element, {
+        shouldParseParagraph: () => ({ shouldParse: true }),
+        onParsed: () => {},
+        shouldContinue: () => !controller.signal.aborted,
+      })
+    },
+  })
+  controller.signal.addEventListener('abort', () => ignoredWatcher.dispose())
 
   /**
    * 原版 `Y9(e, E, opts, "dynamic")`（W:21690-21729）的等价执行体：
@@ -1226,6 +1271,9 @@ function setupDynamicRescan(
         idOffset: nextParagraphIdOffset(),
         skipOwnTranslations: true,
       }),
+      // 动态重扫里命中的隐藏元素同样要登记（原版 `onIgnoreElement`），
+      // 否则它们变可见后仍不会被翻译。
+      onIgnoreElement: (element) => ignoredWatcher?.observe(element),
       shouldParseParagraph: (paragraph) => gate.shouldParseParagraph(paragraph),
       onParsed: (paragraph) => gate.onParsed(paragraph),
       shouldContinue: gate.shouldContinue,
@@ -1257,9 +1305,20 @@ function setupDynamicRescan(
     }
     const fresh = paragraphs.filter((paragraph) => {
       if (!paragraph.container) return true
-      return !translatedByContainer.get(paragraph.container)?.has(paragraph.text)
+      if (translatedByContainer.get(paragraph.container)?.has(paragraph.text)) return false
+      // ⚠️ **已入队但尚未渲染**的段也要跳过（2026-11-21）。
+      // 场景：扫描期被跳过（`opacity: 0` 的滚动渐显区块）的段落，在元素变可见后
+      // 会被**两条路**同时捡起来：① 视口观察器（首轮扫描已登记）② 隐藏元素
+      // 变可见后的重新处理（动态重扫，**新的段落 id**）⇒ 同一段被发两次。
+      // 原版靠 mark 管理器（`$n.isMarked`）避免；本项目用「已入队的源文本」判定。
+      if (translatedTexts.has(normalizeSourceText(paragraph.text))) return false
+      return true
     })
     if (fresh.length === 0) return
+    // 登记「已入队」的源文本 ⇒ 视口观察器不会把同一段再排一次。
+    for (const paragraph of fresh) {
+      translatedTexts.add(normalizeSourceText(paragraph.text))
+    }
     await round(fresh)
   }
 
@@ -1310,9 +1369,15 @@ function setupDynamicRescan(
     () => {
       observer.disconnect()
       queue.cancel()
+      ignoredWatcher.dispose()
     },
     { once: true },
   )
+
+  return {
+    /** 登记一个「扫描时隐藏」的元素（原版 `onIgnoreElement`）。 */
+    observeIgnoredElement: (element: Element) => ignoredWatcher.observe(element),
+  }
 }
 
 /**
@@ -1574,9 +1639,14 @@ async function translatePage(payload: {
   // 站点规则没给容器时回退整页 —— 启发式 `findTranslationRoot()` 实测
   // 在 MDN 上少译 40 段，第二步照原版 `uqe()` 重做前不启用。
   // 动态重扫走同一个 `resolveScanRoot()`，保证两轮范围一致。
-  const { paragraphs } = scanParagraphs(
-    buildScanOptions(resolveScanRoot(rule, translationArea), rule, translationArea),
-  )
+  /** 扫描时命中隐藏的元素（待登记，变可见后重新处理）。 */
+  const ignoredElements: Element[] = []
+  const { paragraphs } = scanParagraphs({
+    ...buildScanOptions(resolveScanRoot(rule, translationArea), rule, translationArea),
+    // 原版 `onIgnoreElement`（content_main.js @2312480）：扫描时命中隐藏的
+    // 元素登记下来 ⇒ 它们**变可见后重新处理**（滚动渐显页面的关键）。
+    onIgnoreElement: (element) => ignoredElements.push(element),
+  })
   state.paragraphs = paragraphs
 
   if (paragraphs.length === 0) {
@@ -2122,6 +2192,10 @@ async function translatePage(payload: {
   /** 把一段登记进「待发」队列（观察器回调与 skipIgnore 两条路共用）。 */
   const enqueueParagraph = (paragraph: Paragraph): void => {
     if (queued.has(paragraph.id)) return
+    // ⚠️ **同一段源文本只排一次**（2026-11-21）。
+    // 场景：扫描期被跳过（`opacity: 0` 的滚动渐显区块）的段落，变可见后会被
+    // 两条路捡起来（视口观察器 / 隐藏元素重新处理）⇒ 同一段发两次。
+    if (translatedTexts.has(normalizeSourceText(paragraph.text))) return
     queued.add(paragraph.id)
     // **登记进「待发」集合** —— `running` 状态靠它
     // （`state.pending` 以前从没被写入过 ⇒ `running` 恒为 false
@@ -2213,7 +2287,12 @@ async function translatePage(payload: {
   await reportStatus()
 
   // **动态重扫**：页面内容变化后补翻新出现的段落（原版有，见 ALIGNMENT D-024）。
-  setupDynamicRescan(settings, translationArea, controller)
+  const rescan = setupDynamicRescan(settings, translationArea, controller)
+  // **登记扫描时命中的隐藏元素**（原版 `onIgnoreElement`）：它们变可见后
+  // 会被重新处理（滚动渐显页面的关键 —— 否则滚到那里也不翻译）。
+  if (rescan) {
+    for (const element of ignoredElements) rescan.observeIgnoredElement(element)
+  }
 }
 
 /**

@@ -192,13 +192,29 @@ async function runSide(side) {
 
   await sleep(WAIT * 1000)
 
+  // —— 滚动阶段：真实用户动作 ——
+  const inner = page.frames().find((f) => f.url().includes('9878'))
+  const beforeTexts = requests.length
+  if (inner) {
+    for (const y of [4000, 9000]) {
+      try {
+        await inner.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), y)
+      } catch {
+        /* ignore */
+      }
+      await sleep(1500)
+    }
+    await sleep(10000)
+  }
+  console.log(`\n[${side}] 滚动前 ${beforeTexts} 个请求；滚动后累计 ${requests.length} 个`)
+
   // —— 汇总 ——
   const texts = []
   const reqDump = []
   for (const r of requests) {
     const segs = parseSegments(r.body)
     if (!segs.length) continue
-    reqDump.push({ url: r.url.slice(0, 90), n: segs.length })
+    reqDump.push({ url: r.url.slice(0, 90), n: segs.length, texts: segs.map((x) => normalize(x)) })
     for (const s of segs) {
       const n = normalize(s)
       if (n) texts.push(n)
@@ -208,7 +224,10 @@ async function runSide(side) {
   console.log(
     `\n[${side}] 翻译请求 ${reqDump.length} 个，段落 ${texts.length} 条（去重 ${uniq.length}）`,
   )
-  for (const d of reqDump) console.log(`   ${d.n} 段  ${d.url}`)
+  for (const [i, d] of reqDump.entries()) {
+    console.log(`   #${i} ${d.n} 段  ${d.url}`)
+    for (const t of d.texts) console.log(`      - ${t.slice(0, 200)}`)
+  }
 
   await browser.close()
   return { side, texts, uniq, reqDump }
