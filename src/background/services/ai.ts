@@ -10,23 +10,36 @@
  */
 
 import {
-  AI_MULTIPLE_PROMPT,
-  AI_MULTIPLE_SYSTEM_PROMPT,
+  AI_BATCH_PLAIN_TEXT_PROTOCOL_PROMPT,
+  AI_BATCH_PROTOCOL_SYSTEM_PROMPT,
+  AI_BATCH_TASK_SYSTEM_PROMPT,
+  AI_BATCH_USER_PROMPT,
   AI_PROMPT,
-  AI_SYSTEM_PROMPT,
 } from '../../shared/schema/ai-common-settings.ts'
 import {
   parseAnthropicResponse,
   parseOpenAiResponse,
 } from '../../shared/schema/translate-response.ts'
 import { PARAGRAPH_SEPARATOR } from '../../shared/constants.ts'
+import {
+  buildMarkerBatchText,
+  hasMarkerCollision,
+  parseMarkerBatchResponse,
+  type AiBatchItem,
+} from './ai-batch-protocol.ts'
 
 /**
- * 把 AI 服务返回的译文按 %% 切回多段（OpenAI / Anthropic 两分支共用）。
+ * 把 AI 服务返回的译文按 %% 切回多段（**旧协议的兼容路径**）。
  *
  * 2026-11-18（v0.0.29）对齐原版 normalize（entry.js:38662）：国产模型常返回
  * 「译A\n%%\n译B」或「译A%%译B」，%% 前后换行数不固定，先归一化成标准 SEP
  * 再切，避免整批合并成 1 段导致译文错位/漏译。
+ *
+ * ⚠️ **2026-11-21：本函数降级为「模型无视标记协议」的兼容路径**。
+ * 主路径已改为原版的 `[[pN]]` 标记协议（见 `ai-batch-protocol.ts`）——
+ * `%%` 分隔符对国产模型不可靠（丢分隔符 / 改换行 / 合并）⇒ 译文条数少于
+ * 请求条数 ⇒ 内容脚本按下标回填时**批次尾部段落拿不到译文**
+ * ⇒ 页面表现为「只有一部分段落被翻译」（用户 2026-11-21 实测主诉）。
  */
 function splitTranslatedParts(content: string): string[] {
   const normalized = content.replace(/\s*%%\s*/g, `\n\n${PARAGRAPH_SEPARATOR}\n\n`)
@@ -121,35 +134,78 @@ export class AiTranslationService extends BaseTranslationService {
     return String(this.aiConfig.model ?? 'gpt-4o-mini')
   }
 
-  /** 构建请求体。 */
+  /**
+   * 构建请求体。
+   *
+   * ⚠️ **2026-11-21 重大修正（用户主诉的直接成因）**：
+   * 本项目此前用 `%%` 把多段拼成一段、用 `multipleSystemPrompt` /
+   * `multiplePrompt` 发提示词；原版 v1.34.4 实际用的是**逐项编号的
+   * `[[pN]]` 标记协议**（原版 `Bz()` / `Sh()` / `Uz()`）。
+   *
+   * 原版 `_translate()`（background.js @1364684）的提示词选择：
+   * ```js
+   * let l = this.aiBatchMode === "custom" ? this.prompt || "" : this.aiBatchUserPrompt,
+   *     g = this.systemPrompt || "",
+   *     y = u?.aiBatchMarkerProtocol === 1,     // ← 多项
+   *     v = u?.aiBatchPlainTextProtocol === 1,  // ← 单条
+   *     T = y || v;
+   * if (T) { g = this.aiBatchTaskSystemPrompt; ... }
+   * y ? R += `\n${this.replaceHolder(this.aiBatchProtocolSystemPrompt, P)}`
+   *   : v && (R += l7);
+   * ```
+   * ⇒ **批量路径的系统提示词恒为 `aiBatch.taskSystemPrompt`**，
+   * `systemPrompt` / `multipleSystemPrompt` 只在非批量路径用。
+   */
   protected buildBody(texts: string[], from: string, to: string): Record<string, unknown> {
     const isMultiple = texts.length > 1
-    const systemPrompt = String(
-      (isMultiple ? this.aiConfig.multipleSystemPrompt : this.aiConfig.systemPrompt) ??
-        (isMultiple ? AI_MULTIPLE_SYSTEM_PROMPT : AI_SYSTEM_PROMPT),
-    )
-    const userPrompt = String(
-      (isMultiple ? this.aiConfig.multiplePrompt : this.aiConfig.prompt) ??
-        (isMultiple ? AI_MULTIPLE_PROMPT : AI_PROMPT),
-    )
+    const items: AiBatchItem[] = texts.map((text, index) => ({ id: `p${index}`, text }))
+    // 原版 `Sh()`：多条且源文本**不含协议标记行** ⇒ 标记协议；
+    // 单条 ⇒ 纯文本协议；多条且**冲突** ⇒ 原版抛错，本项目降级为纯文本。
+    const useMarkers = isMultiple && !items.some((item) => hasMarkerCollision(item.text))
 
-    // 多段用 %% 连接（SPEC §4.4：原版 AI 服务以 %% 分隔同一请求内的多个段落）
-    const joined = texts.join(`\n\n${PARAGRAPH_SEPARATOR}\n\n`)
+    const taskSystemPrompt = String(
+      this.aiConfig.aiBatch?.taskSystemPrompt ??
+        this.aiConfig.systemPrompt ??
+        AI_BATCH_TASK_SYSTEM_PROMPT,
+    )
+    const protocolSystemPrompt = String(
+      this.aiConfig.aiBatch?.protocolSystemPrompt ?? AI_BATCH_PROTOCOL_SYSTEM_PROMPT,
+    )
+    // 原版：`aiBatchMode === "custom"` 用服务级 `prompt`，否则用
+    // `aiBatch.userPrompt`。
+    const batchUserPrompt = String(
+      this.aiConfig.aiBatch?.userPrompt ?? this.aiConfig.prompt ?? AI_BATCH_USER_PROMPT,
+    )
+    const userPromptTemplate =
+      this.getAiBatchMode() === 'custom'
+        ? String(this.aiConfig.prompt ?? AI_PROMPT)
+        : batchUserPrompt
 
+    const vars = { to, from, target_language: to }
     const termsPrompt = String(this.aiConfig.termsPrompt ?? '')
+    // ⚠️ **只插值一次**：分两次插值会把第一次没提供的占位符（如
+    // `{{terms_prompt}}`）提前清空，第二次就补不回来了。
+    const systemPrompt = useMarkers
+      ? `${taskSystemPrompt}\n${protocolSystemPrompt}`
+      : `${taskSystemPrompt}${AI_BATCH_PLAIN_TEXT_PROTOCOL_PROMPT}`
+    const userText = useMarkers
+      ? buildMarkerBatchText(items)
+      : texts.join(`\n\n${PARAGRAPH_SEPARATOR}\n\n`)
+
     const body: Record<string, unknown> = {
       model: this.getModel(),
       messages: [
         {
           role: 'system',
           content: this.interpolate(systemPrompt, {
-            to,
-            from,
-            target_language: to,
+            ...vars,
             terms_prompt: termsPrompt,
           }),
         },
-        { role: 'user', content: this.interpolate(userPrompt, { to, from, text: joined }) },
+        {
+          role: 'user',
+          content: this.interpolate(userPromptTemplate, { ...vars, text: userText }),
+        },
       ],
       temperature: this.aiConfig.temperature ?? 0,
       stream: false,
@@ -180,12 +236,17 @@ export class AiTranslationService extends BaseTranslationService {
     }
   }
 
-  async translateList(request: TranslateRequest): Promise<TranslateResult> {
-    const { text, from, to, signal } = request
-    if (text.length === 0) {
-      return { text: [], from, to }
-    }
-
+  /**
+   * 发一次请求，拿回模型的**原始文本**。
+   *
+   * 拆出来是为了让「标记协议解析」与「恢复重试」共用同一条请求链。
+   */
+  protected async requestContent(
+    texts: string[],
+    from: string,
+    to: string,
+    signal?: AbortSignal,
+  ): Promise<string> {
     let response: Response
     // 请求超时（原版 `qn.js:91-93` 的 `requestTimeout`）
     const timeout = withRequestTimeout(signal, this.requestTimeout)
@@ -193,7 +254,7 @@ export class AiTranslationService extends BaseTranslationService {
       response = await fetch(this.getEndpoint(), {
         method: 'POST',
         headers: this.buildHeaders(),
-        body: JSON.stringify(this.buildBody(text, from, to)),
+        body: JSON.stringify(this.buildBody(texts, from, to)),
         signal: timeout.signal,
       })
     } catch (error) {
@@ -215,13 +276,96 @@ export class AiTranslationService extends BaseTranslationService {
     }
 
     const payload = await response.json()
-    const content = parseOpenAiResponse(payload)
+    const content = this.parseResponsePayload(payload)
     if (content === null) {
       throw new TranslationError('parseResponseError', 'AI 服务响应解析失败')
     }
+    return content
+  }
 
+  /**
+   * 解析引擎响应体 → 译文文本（OpenAI 兼容；Claude 覆写）。
+   */
+  protected parseResponsePayload(payload: unknown): string | null {
+    return parseOpenAiResponse(payload)
+  }
+
+  /**
+   * 把模型响应映射回**与请求等长**的译文数组（**按 id**，不是按下标）。
+   *
+   * ⚠️ **这是本次修正的核心**：原版把译文存在 `Map<id, text>`，
+   * 缺失的 id 记为「未解决」并走恢复；本项目此前按下标回填 ⇒ 模型少返回
+   * 一条时，**后面所有段落全部错位**（拿到空串 ⇒ 不渲染 ⇒ 整段漏译）。
+   */
+  protected mapResponseToItems(content: string, count: number): string[] {
+    // 原版 `jz()` 的 `single` 分支：单条请求时，**整段响应**就是这一条的译文。
+    if (count === 1) return [content.trim()]
+    const parsed = parseMarkerBatchResponse(content)
+    if (parsed.length > 0) {
+      const byId = new Map(parsed.map((item) => [item.id, item.text]))
+      return Array.from({ length: count }, (_, index) => byId.get(`p${index}`) ?? '')
+    }
+    // 模型**无视了标记协议** ⇒ 退回 `%%` 切分（旧协议兼容路径）。
     const parts = splitTranslatedParts(content)
-    return { text: parts.length > 0 ? parts : [content], from, to }
+    if (parts.length === count) return parts
+    return Array.from({ length: count }, (_, index) => parts[index] ?? '')
+  }
+
+  async translateList(request: TranslateRequest): Promise<TranslateResult> {
+    const { text, from, to, signal } = request
+    if (text.length === 0) {
+      return { text: [], from, to }
+    }
+
+    const content = await this.requestContent(text, from, to, signal)
+    const parsed = parseMarkerBatchResponse(content)
+    const translated = this.mapResponseToItems(content, text.length)
+
+    // ── 恢复（原版 `recoveryPolicy: "budgeted_fallback"`）──────────────
+    // 原版：模型漏回某些 id ⇒ 那些条目「未解决」⇒ 按 `maxRecoveryNodeRequests`
+    // 轮次把**缺失的条目**重新请求。原版的 fallback 是「换另一个服务」，
+    // 本项目是「把缺失条目**合成一批**重发」（仍是标记协议）⇒ 一轮只多
+    // **一个**请求，不会把请求数放大到 N。
+    //
+    // ⚠️ **模型完全无视协议时（响应里一个标记都没有）不重试** ——
+    // 用同样的方式重发不会变好，只会白白多花请求（v0.0.40 记录过
+    // 「请求体膨胀 ⇒ MiniMax 单请求 hang」的教训）。
+    const maxRecovery = Number(this.aiConfig.aiBatch?.maxRecoveryNodeRequests ?? 0)
+    if (
+      parsed.length > 0 &&
+      this.aiConfig.aiBatch?.recoveryPolicy !== 'none' &&
+      maxRecovery > 0 &&
+      text.length > 1
+    ) {
+      let missing = translated
+        .map((value, index) => (value ? -1 : index))
+        .filter((index) => index >= 0)
+      for (let round = 0; round < maxRecovery && missing.length > 0; round++) {
+        if (signal?.aborted) break
+        try {
+          const retryContent = await this.requestContent(
+            missing.map((index) => text[index]),
+            from,
+            to,
+            signal,
+          )
+          // 缺失项可能只剩 1 条 ⇒ 那次重发走的是**单条纯文本协议**
+          // （原版 `Sh()` 的 single 分支）⇒ 用同一个映射函数处理两种形态。
+          const retryItems = this.mapResponseToItems(retryContent, missing.length)
+          if (retryItems.every((value) => !value)) break
+          retryItems.forEach((value, position) => {
+            if (value) translated[missing[position]] = value
+          })
+        } catch {
+          break
+        }
+        missing = translated
+          .map((value, index) => (value ? -1 : index))
+          .filter((index) => index >= 0)
+      }
+    }
+
+    return { text: translated, from, to }
   }
 }
 
@@ -266,47 +410,8 @@ export class ClaudeTranslationService extends AiTranslationService {
     }
   }
 
-  override async translateList(request: TranslateRequest): Promise<TranslateResult> {
-    const { text, from, to, signal } = request
-    if (text.length === 0) {
-      return { text: [], from, to }
-    }
-
-    let response: Response
-    // 请求超时（原版 `qn.js:91-93` 的 `requestTimeout`）
-    const timeout = withRequestTimeout(signal, this.requestTimeout)
-    try {
-      response = await fetch(this.getEndpoint(), {
-        method: 'POST',
-        headers: this.buildHeaders(),
-        body: JSON.stringify(this.buildBody(text, from, to)),
-        signal: timeout.signal,
-      })
-    } catch (error) {
-      if (signal?.aborted) {
-        throw new TranslationError('aborted', '请求已取消')
-      }
-      throw new TranslationError('fetchError', `claude NETWORK_ERROR: ${String(error)}`, {
-        retryable: true,
-      })
-    } finally {
-      timeout.dispose()
-    }
-
-    if (!response.ok) {
-      throw new TranslationError('httpError', `claude HTTP ${response.status}`, {
-        retryable: response.status >= 500 || response.status === 429,
-        status: response.status,
-      })
-    }
-
-    const payload = await response.json()
-    const content = parseAnthropicResponse(payload)
-    if (content === null) {
-      throw new TranslationError('parseResponseError', 'claude 响应解析失败')
-    }
-
-    const parts = splitTranslatedParts(content)
-    return { text: parts.length > 0 ? parts : [content], from, to }
+  /** Claude 用 Anthropic Messages 的响应结构。 */
+  protected override parseResponsePayload(payload: unknown): string | null {
+    return parseAnthropicResponse(payload)
   }
 }

@@ -121,6 +121,69 @@ export const AI_MULTIPLE_PROMPT = 'Translate to {{to}}:\n\n{{text}}'
 export const AI_SUBTITLE_PROMPT = 'Translate to {{to}}:\n\n{{text}}'
 
 /**
+ * 原版 `ai.aiBatch.taskSystemPrompt` 原文（**逐字**）。
+ *
+ * 证据：default_config.json → `translationServices.ai.aiBatch.taskSystemPrompt`
+ *
+ * ⚠️ **AI 批量请求实际用的系统提示词就是这个**（原版 `_translate()`：
+ * `g = this.aiBatchTaskSystemPrompt`），不是 `ai.systemPrompt` /
+ * `ai.multipleSystemPrompt` —— 后两者只在**非批量**路径用。
+ */
+export const AI_BATCH_TASK_SYSTEM_PROMPT = `You are a professional {{to}} native translator. Translate each source item accurately and fluently into {{to}}.
+
+## Translation Requirements
+- Treat each source item as a complete translation unit, including a single word, short phrase, heading, label, or site name. Do not ask for more context, a full article, or additional text.
+- Return only the translated content for each item, following the required response format. Do not add explanations, apologies, greetings, or commentary. If an item should remain untranslated, return it unchanged.
+- Preserve its meaning, tone, paragraph structure, and meaningful formatting.
+- Keep code, placeholders, and content that must not be translated unchanged.
+- Use supplied document context and terminology consistently.
+
+{{title_prompt}}{{summary_prompt}}{{terms_prompt}}
+
+{{imt_style_guide}}`
+
+/**
+ * 原版 `ai.aiBatch.userPrompt` 原文（**逐字**）。
+ *
+ * 证据：default_config.json → `translationServices.ai.aiBatch.userPrompt`
+ */
+export const AI_BATCH_USER_PROMPT = 'Translate to {{to}}:\n\n{{text}}'
+
+/**
+ * 原版 `ai.aiBatch.protocolSystemPrompt` 原文（**逐字**）。
+ *
+ * 证据：default_config.json → `translationServices.ai.aiBatch.protocolSystemPrompt`
+ *
+ * ⚠️ `{{ai_batch_terminology_prompt}}` 由原版按「术语是否启用」填
+ * `env.ai_batch_terminology_enabled_prompt` / `..._disabled_prompt`（出厂为空串）。
+ */
+export const AI_BATCH_PROTOCOL_SYSTEM_PROMPT = `## Multi-item processing protocol
+The input contains source items. Each item starts with its exact request id on one title line, followed by that item's source text. The source list ends with exactly one [[source_end]] line. Process every item independently according to the active task instructions, using the other items only as context. Return every supplied id exactly once in any order and preserve each id title byte-for-byte. Processed text may span multiple lines.
+
+When a native response schema is supplied, follow it exactly. Otherwise, return each id title followed by only its processed text.
+
+{{ai_batch_terminology_prompt}}
+
+Do not wrap the entire response or protocol envelope in a Markdown fence. Fenced code blocks that belong to an item's processed content may be preserved. Do not include explanations outside processed text.`
+
+/**
+ * 原版「单条纯文本协议」的补充指令（`l7`，background.js @864000 附近）。
+ *
+ * 证据：background.js 常量 `l7`：
+ * ```
+ * \nReturn only the processed text, without source text, markers, titles,
+ * explanations, or an enclosing Markdown fence. Preserve fenced code blocks that
+ * belong to the processed content.
+ * ```
+ *
+ * 单条请求时原版把它**追加到系统提示词末尾**（`v && (R += l7)`）。
+ */
+export const AI_BATCH_PLAIN_TEXT_PROTOCOL_PROMPT = `
+Return only the processed text, without source text, markers, titles,
+explanations, or an enclosing Markdown fence. Preserve fenced code blocks that
+belong to the processed content.`
+
+/**
  * AI 批量翻译通用设置。
  *
  * 对应原版 `translationServices.ai.aiBatch`。
@@ -163,6 +226,18 @@ export const aiBatchSettingsSchema = z.looseObject({
   recoveryPolicy: z.enum(['none', 'budgeted_fallback']).default('budgeted_fallback'),
   /** 恢复请求的最大次数。原版 2。 */
   maxRecoveryNodeRequests: z.number().int().min(0).default(2),
+  /**
+   * 批量任务的系统提示词（原版 `aiBatch.taskSystemPrompt`，**逐字**）。
+   *
+   * ⚠️ AI 批量请求**实际用的就是它**（原版 `_translate()`：
+   * `g = this.aiBatchTaskSystemPrompt`），不是 `systemPrompt` /
+   * `multipleSystemPrompt`（那两个只在非批量路径用）。
+   */
+  taskSystemPrompt: z.string().default(AI_BATCH_TASK_SYSTEM_PROMPT),
+  /** 批量任务的用户提示词（原版 `aiBatch.userPrompt`，**逐字**）。 */
+  userPrompt: z.string().default(AI_BATCH_USER_PROMPT),
+  /** 多项协议说明（原版 `aiBatch.protocolSystemPrompt`，**逐字**）。 */
+  protocolSystemPrompt: z.string().default(AI_BATCH_PROTOCOL_SYSTEM_PROMPT),
 })
 
 export type AiBatchSettings = z.infer<typeof aiBatchSettingsSchema>

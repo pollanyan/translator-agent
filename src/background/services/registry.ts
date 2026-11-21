@@ -11,7 +11,11 @@ import { DeeplTranslationService } from './deepl.ts'
 import { GeminiTranslationService } from './gemini.ts'
 import { GoogleTranslationService } from './google.ts'
 import { safeTest } from '../../shared/safe-regex.ts'
-import type { AiCommonSettings } from '../../shared/schema/ai-common-settings.ts'
+import {
+  AI_PROMPT,
+  AI_SYSTEM_PROMPT,
+  type AiCommonSettings,
+} from '../../shared/schema/ai-common-settings.ts'
 import type { UserSettings } from '../../shared/schema/user-settings.ts'
 import { DEFAULT_BATCH_LIMITS, type BatchLimits } from '../../shared/batching.ts'
 import {
@@ -229,6 +233,18 @@ export function applyAiCommonSettings(config: ServiceConfig, ai: AiCommonSetting
       textLengthPerItem: ai.aiBatch.textLengthPerItem,
       recoveryPolicy: ai.aiBatch.recoveryPolicy,
       maxRecoveryNodeRequests: ai.aiBatch.maxRecoveryNodeRequests,
+      // 原版 `_translate()`（background.js @1364684）：批量请求的系统提示词
+      // 取 `aiBatch.taskSystemPrompt`，**不是** `systemPrompt` /
+      // `multipleSystemPrompt`（那两个只在非批量路径用）。
+      //
+      // ⚠️ **用户改过服务级提示词时以用户为准**：原版 options 同时提供
+      // `systemPrompt`（旧）与 `aiBatch.taskSystemPrompt`（新，实际生效）
+      // 两个字段；本项目沿用同一口径 —— 用户显式改过服务级字段就沿用它，
+      // 否则用 `aiBatch` 的出厂值（与原版一致）。
+      taskSystemPrompt:
+        ai.systemPrompt !== AI_SYSTEM_PROMPT ? ai.systemPrompt : ai.aiBatch.taskSystemPrompt,
+      userPrompt: ai.userPrompt !== AI_PROMPT ? ai.userPrompt : ai.aiBatch.userPrompt,
+      protocolSystemPrompt: ai.aiBatch.protocolSystemPrompt,
     },
   }
 }

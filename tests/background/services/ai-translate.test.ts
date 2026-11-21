@@ -184,37 +184,80 @@ describe('AiTranslationService（OpenAI 兼容）', () => {
     assert.equal(result.to, 'zh-CN')
   })
 
-  it('多段成功：请求体用 SEP 拼接，响应按 SEP 切回', async () => {
-    mockJson(aiContent(`译A${SEP}译B`))
+  it('多段成功：请求体用 `[[pN]]` 标记协议（原版 `Bz()`），响应按 id 切回', async () => {
+    // 2026-11-21：原版 v1.34.4 多段 AI 请求用**逐项编号**的标记协议
+    // （`Bz()` @840414），不是 `%%` 拼接。响应按 id 回填 ⇒ 不会错位。
+    mockJson(aiContent(['[[p0]]', '译A', '[[p1]]', '译B', '[[end]]'].join('\n')))
     const result = await makeAi().translateList({ ...BASE_REQ, text: ['A', 'B'] })
     const messages = parsedBody().messages as { role: string; content: string }[]
-    assert.match(messages[1].content, /A[\s\S]*B/)
-    assert.equal(messages[1].content.includes(SEP), true)
+    assert.match(messages[1].content, /\[\[p0\]\]\nA\n\[\[p1\]\]\nB\n\[\[source_end\]\]/)
+    assert.equal(messages[1].content.includes(SEP), false, '不再用 %% 拼接')
+    assert.match(messages[0].content, /Multi-item processing protocol/)
     assert.deepEqual(result.text, ['译A', '译B'])
   })
 
-  it('多段切分容忍「%% 前后换行数不一」（国产模型常见，对齐原版归一化）· v0.0.29', async () => {
+  it('模型漏回某个 id ⇒ 该段拿空串（**不把别的段的译文错位给它**）', async () => {
+    // 这是用户主诉「只有一部分段落翻译」的根因修复点：
+    // 旧实现按下标回填 ⇒ 模型少回一条时，后面所有段全部错位成空。
+    mockJson(aiContent(['[[p0]]', '译A', '[[end]]'].join('\n')))
+    const service = makeAi({ aiBatch: { maxRecoveryNodeRequests: 0 } })
+    const result = await service.translateList({ ...BASE_REQ, text: ['A', 'B'] })
+    assert.deepEqual(result.text, ['译A', ''])
+  })
+
+  it('模型漏回某个 id ⇒ 按原版 `recoveryPolicy` 把缺失项合成一批重发补齐', async () => {
+    // 原版 `recoveryPolicy: "budgeted_fallback"`：未解决的条目重新请求。
+    // 本项目把缺失项**合成一批**重发（一轮只多一个请求）。
+    let call = 0
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      captured.push(record(url, init))
+      call += 1
+      const payload =
+        call === 1 ? aiContent(['[[p0]]', '译A', '[[end]]'].join('\n')) : aiContent('译B')
+      return new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch
+    const service = makeAi({ aiBatch: { maxRecoveryNodeRequests: 2 } })
+    const result = await service.translateList({ ...BASE_REQ, text: ['A', 'B'] })
+    assert.deepEqual(result.text, ['译A', '译B'])
+    assert.equal(captured.length, 2, '缺失项应被合成一批重发一次')
+    // 只剩 1 条缺失 ⇒ 重发走**单条纯文本协议**（原版 `Sh()` 的 single 分支）
+    const retryBody = parsedBody(1).messages as { role: string; content: string }[]
+    assert.match(retryBody[1].content, /\nB$/)
+  })
+
+  it('多段兼容路径：模型无视标记协议 ⇒ 退回 `%%` 切分（v0.0.29 的归一化仍生效）', async () => {
     // 原版 entry.js:38662 用 replace(/(\n)?\n%%\n\n/g, ...) 把 1~2 个换行的 %%
-    // 归一化成标准 \n\n%%\n\n 再切。本项目此前只认严格 \n\n%%\n\n，导致国产模型
-    // （如 MiniMax）返回「译A\n%%\n译B」时整批合并成 1 段 ⇒ 译文错位/漏译。
+    // 归一化成标准 \n\n%%\n\n 再切。
     mockJson(aiContent('译A\n%%\n译B'))
-    const result = await makeAi().translateList({ ...BASE_REQ, text: ['A', 'B'] })
+    const result = await makeAi({ aiBatch: { maxRecoveryNodeRequests: 0 } }).translateList({
+      ...BASE_REQ,
+      text: ['A', 'B'],
+    })
     assert.deepEqual(result.text, ['译A', '译B'], '单换行 %% 也应切成两段')
 
     mockJson(aiContent('译A%%译B'))
     assert.deepEqual(
-      (await makeAi().translateList({ ...BASE_REQ, text: ['A', 'B'] })).text,
+      (
+        await makeAi({ aiBatch: { maxRecoveryNodeRequests: 0 } }).translateList({
+          ...BASE_REQ,
+          text: ['A', 'B'],
+        })
+      ).text,
       ['译A', '译B'],
       '无换行 %% 也应切成两段',
     )
   })
 
-  it('响应切回时 trim 并过滤空段；全空白响应回退为 [content]', async () => {
-    mockJson(aiContent(` 译A ${SEP}   ${SEP} 译B `))
-    assert.deepEqual((await makeAi().translateList(BASE_REQ)).text, ['译A', '译B'])
+  it('单条响应：整段就是这一条的译文（原版 `jz()` 的 single 分支）', async () => {
+    // 原版：单条请求时响应**不再按 %% 切分**（标记协议只用于多条）。
+    mockJson(aiContent(` 译A ${SEP} 译B `))
+    assert.deepEqual((await makeAi().translateList(BASE_REQ)).text, [`译A ${SEP} 译B`])
 
     mockJson(aiContent('   '))
-    assert.deepEqual((await makeAi().translateList(BASE_REQ)).text, ['   '])
+    assert.deepEqual((await makeAi().translateList(BASE_REQ)).text, [''])
   })
 
   it('apiUrl 去尾部斜杠 + baseUrlApiPath 覆盖 + 自定义 model', async () => {
@@ -238,20 +281,39 @@ describe('AiTranslationService（OpenAI 兼容）', () => {
       termsPrompt: 'T',
     }).translateList(BASE_REQ)
     const messages = parsedBody().messages as { role: string; content: string }[]
-    assert.equal(messages[0].content, 'SYS zh-CN/en/zh-CN/T/')
+    // 系统提示词末尾会追加原版的「单条纯文本协议」补充指令（`l7`）。
+    assert.ok(messages[0].content.startsWith('SYS zh-CN/en/zh-CN/T/'))
+    assert.match(messages[0].content, /Return only the processed text/)
     assert.equal(messages[1].content, 'USR [Hello] zh-CN')
   })
 
-  it('多段走 multipleSystemPrompt/multiplePrompt 分支', async () => {
+  it('多段走**标记协议**分支：系统提示词 = aiBatch.taskSystemPrompt + 协议说明', async () => {
+    // 原版 `_translate()`：批量路径的系统提示词恒为 `aiBatch.taskSystemPrompt`
+    // （**不是** `systemPrompt` / `multipleSystemPrompt`）。
     mockJson(aiContent('X'))
     await makeAi({
-      multipleSystemPrompt: 'MSYS {{to}} {{terms_prompt}} {{leftover}}',
-      multiplePrompt: 'MUSR {{text}} {{to}}',
+      aiBatch: { taskSystemPrompt: 'TASK {{to}}' },
+      systemPrompt: 'SINGLE {{to}}',
+      multipleSystemPrompt: 'MULTI {{to}}',
       termsPrompt: 'TERMS',
     }).translateList({ ...BASE_REQ, text: ['a', 'b'] })
     const messages = parsedBody().messages as { role: string; content: string }[]
-    assert.equal(messages[0].content, 'MSYS zh-CN TERMS ')
-    assert.equal(messages[1].content, `MUSR a${SEP}b zh-CN`)
+    assert.ok(messages[0].content.startsWith('TASK zh-CN'))
+    assert.match(messages[0].content, /Multi-item processing protocol/)
+    assert.equal(messages[0].content.includes('MULTI'), false)
+    assert.match(messages[1].content, /\[\[p0\]\]\na\n\[\[p1\]\]\nb\n\[\[source_end\]\]/)
+  })
+
+  it('单段走纯文本协议分支：系统提示词 = taskSystemPrompt + 纯文本补充指令', async () => {
+    mockJson(aiContent('X'))
+    await makeAi({
+      aiBatch: { taskSystemPrompt: 'TASK {{to}}' },
+      prompt: 'USR {{text}}',
+    }).translateList(BASE_REQ)
+    const messages = parsedBody().messages as { role: string; content: string }[]
+    assert.ok(messages[0].content.startsWith('TASK zh-CN'))
+    assert.match(messages[0].content, /Return only the processed text/)
+    assert.equal(messages[1].content, 'USR Hello')
   })
 
   it('temperature/max_tokens/headerConfigs/bodyConfigs 合并', async () => {
@@ -330,7 +392,8 @@ describe('ClaudeTranslationService（Anthropic Messages）', () => {
     assert.equal(request.headers['anthropic-version'], '2023-06-01')
     assert.equal(request.headers['anthropic-dangerous-direct-browser-access'], 'true')
     const body = parsedBody()
-    assert.equal(body.system, 'SYS zh-CN')
+    assert.ok(String(body.system).startsWith('SYS zh-CN'))
+    assert.match(String(body.system), /Return only the processed text/)
     assert.deepEqual(body.messages, [{ role: 'user', content: 'USR Hello' }])
     assert.equal('temperature' in body, false)
     assert.equal(body.max_tokens, 4096)
@@ -339,13 +402,15 @@ describe('ClaudeTranslationService（Anthropic Messages）', () => {
     assert.deepEqual(result.text, ['你好'])
   })
 
-  it('多段：user 内容用 SEP 拼接，响应按 SEP 切回', async () => {
-    mockJson(claudeContent(`译A${SEP}译B`))
-    const result = await makeClaude({ multiplePrompt: 'MUSR {{text}}' }).translateList({
+  it('多段：user 内容用 `[[pN]]` 标记协议，响应按 id 切回', async () => {
+    mockJson(claudeContent(['[[p0]]', '译A', '[[p1]]', '译B', '[[end]]'].join('\n')))
+    const result = await makeClaude().translateList({
       ...BASE_REQ,
       text: ['A', 'B'],
     })
-    assert.deepEqual(parsedBody().messages, [{ role: 'user', content: `MUSR A${SEP}B` }])
+    const messages = parsedBody().messages as { role: string; content: string }[]
+    assert.match(messages[0].content, /\[\[p0\]\]\nA\n\[\[p1\]\]\nB\n\[\[source_end\]\]/)
+    assert.match(String(parsedBody().system), /Multi-item processing protocol/)
     assert.deepEqual(result.text, ['译A', '译B'])
   })
 
@@ -400,12 +465,12 @@ describe('ClaudeTranslationService（Anthropic Messages）', () => {
     await expectError(() => makeClaude().translateList(BASE_REQ), 'parseResponseError', false)
   })
 
-  it('响应切回 trim/过滤空段；全空白回退 [content]', async () => {
-    mockJson(claudeContent(` 译A ${SEP}   ${SEP} 译B `))
-    assert.deepEqual((await makeClaude().translateList(BASE_REQ)).text, ['译A', '译B'])
+  it('单条响应：整段就是这一条的译文（原版 `jz()` 的 single 分支）', async () => {
+    mockJson(claudeContent(` 译A ${SEP} 译B `))
+    assert.deepEqual((await makeClaude().translateList(BASE_REQ)).text, [`译A ${SEP} 译B`])
 
     mockJson(claudeContent('   '))
-    assert.deepEqual((await makeClaude().translateList(BASE_REQ)).text, ['   '])
+    assert.deepEqual((await makeClaude().translateList(BASE_REQ)).text, [''])
   })
 
   it('fetch 抛错 → fetchError 且可重试', async () => {
@@ -582,32 +647,38 @@ describe('GeminiTranslationService', () => {
     }).translateList(BASE_REQ)
     assert.equal(captured[0].headers['x-goog-api-key'], 'KEY')
     const body = parsedBody()
-    assert.deepEqual(body.systemInstruction, { parts: [{ text: 'SYS zh-CN/en/{{ghost}}' }] })
+    assert.deepEqual(body.systemInstruction, {
+      parts: [
+        {
+          text: 'SYS zh-CN/en/{{ghost}}\nReturn only the processed text, without source text, markers, titles,\nexplanations, or an enclosing Markdown fence. Preserve fenced code blocks that\nbelong to the processed content.',
+        },
+      ],
+    })
     assert.deepEqual(body.contents, [{ role: 'user', parts: [{ text: 'USR Hello zh-CN' }] }])
     assert.deepEqual(body.generationConfig, { temperature: 0 })
     assert.equal(body.maxOutputTokens, 100)
   })
 
-  it('多段默认提示词走 multiple 分支，响应按 SEP 切回', async () => {
-    mockJson(geminiContent(`译A${SEP}译B`))
+  it('多段走 `[[pN]]` 标记协议（原版 gemini `extends: "ai"` ⇒ 同一套协议）', async () => {
+    mockJson(geminiContent(['[[p0]]', '译A', '[[p1]]', '译B', '[[end]]'].join('\n')))
     const result = await makeGemini().translateList({ ...BASE_REQ, text: ['A', 'B'] })
     const body = parsedBody()
     assert.ok(body.systemInstruction)
     assert.ok(body.contents)
+    const instruction = (body.systemInstruction as { parts: { text: string }[] }).parts[0].text
+    assert.match(instruction, /Multi-item processing protocol/)
+    const user = (body.contents as { parts: { text: string }[] }[])[0].parts[0].text
+    assert.match(user, /\[\[p0\]\]\nA\n\[\[p1\]\]\nB\n\[\[source_end\]\]/)
     assert.deepEqual(result.text, ['译A', '译B'])
   })
 
-  it('多段：multiplePrompt/multipleSystemPrompt + 自定义 model 端点', async () => {
-    mockJson(geminiContent(`译A${SEP}译B`))
-    const result = await makeGemini({
-      multipleSystemPrompt: 'MSYS {{to}}',
-      multiplePrompt: 'MUSR {{text}}',
-      model: 'gemini-custom',
-    }).translateList({ ...BASE_REQ, text: ['A', 'B'] })
+  it('多段：自定义 model 端点 + 标记协议', async () => {
+    mockJson(geminiContent(['[[p0]]', '译A', '[[p1]]', '译B', '[[end]]'].join('\n')))
+    const result = await makeGemini({ model: 'gemini-custom' }).translateList({
+      ...BASE_REQ,
+      text: ['A', 'B'],
+    })
     assert.equal(captured[0].url, `${GEMINI_API_URL}/gemini-custom:generateContent`)
-    const body = parsedBody()
-    assert.deepEqual(body.systemInstruction, { parts: [{ text: 'MSYS zh-CN' }] })
-    assert.deepEqual(body.contents, [{ role: 'user', parts: [{ text: `MUSR A${SEP}B` }] }])
     assert.deepEqual(result.text, ['译A', '译B'])
   })
 

@@ -909,8 +909,14 @@ function fillAiForm(fields: AiFields, settings: AiCommonSettings): void {
   // 对齐原版有效默认：未显式选模式时显示「增强」（recommended）
   fields.batchMode.value = settings.aiBatch?.mode ?? 'recommended'
   fields.batchSize.value = String(settings.maxTextGroupLengthPerRequest)
-  fields.system.value = settings.systemPrompt
-  fields.user.value = settings.userPrompt
+  // ⚠️ 原版 options 的「系统提示词」字段就是 `aiBatch.taskSystemPrompt`
+  // （原版 options.js 的 `Ez = { name: "aiBatch.taskSystemPrompt", labelKey:
+  // "field.systemPrompt" }`），「批量用户提示词」就是 `aiBatch.userPrompt`
+  // —— AI 批量请求实际用的也是这两个（原版 `_translate()`：
+  // `g = this.aiBatchTaskSystemPrompt`）。
+  // ⇒ 显示与保存都走 `aiBatch.*`；服务级 `systemPrompt` / `userPrompt` 仅作兼容回退。
+  fields.system.value = settings.aiBatch?.taskSystemPrompt ?? settings.systemPrompt
+  fields.user.value = settings.aiBatch?.userPrompt ?? settings.userPrompt
 }
 
 /**
@@ -983,7 +989,14 @@ async function saveAiSettingsFor(
         // interval 沿用原值，只把「每秒请求数」换算回 limit
         limit: fromRate(Number(fields.rate.value) || 5.6, currentAiInterval),
         enableRichTranslate: fields.rich.checked,
-        aiBatch: { ...(currentAiBatch ?? {}), mode: fields.batchMode.value },
+        aiBatch: {
+          ...(currentAiBatch ?? {}),
+          mode: fields.batchMode.value,
+          // 原版「系统提示词」= `aiBatch.taskSystemPrompt`、「用户提示词」=
+          // `aiBatch.userPrompt`（这两个才是批量请求实际使用的字段）。
+          taskSystemPrompt: fields.system.value,
+          userPrompt: fields.user.value,
+        },
         // 原版出厂每批条数 8
         maxTextGroupLengthPerRequest: Number(fields.batchSize.value) || 8,
         systemPrompt: fields.system.value,

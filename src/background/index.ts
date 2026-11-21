@@ -802,6 +802,11 @@ async function handleMessage(
           resolved.config.extends === 'ai' && termsPrompt ? { ...merged, termsPrompt } : merged
       }
       // AI 上下文注入提示词（仅 AI 服务；`{{title_prompt}}` / `{{summary_prompt}}`）
+      //
+      // ⚠️ **2026-11-21**：批量请求实际用的系统提示词是
+      // `aiBatch.taskSystemPrompt`（原版 `_translate()`）⇒ 上下文必须注到
+      // **它**上面，否则页面标题 / 摘要进不了请求（单测
+      // `tests/entry/display-style.test.ts` 抓到了这个回归）。
       if (contextPrompt) {
         for (const [key, config] of Object.entries(serviceConfigs)) {
           if (config.extends !== 'ai') continue
@@ -815,6 +820,17 @@ async function handleMessage(
               typeof config.multipleSystemPrompt === 'string' ? config.multipleSystemPrompt : '',
               contextPrompt,
             ),
+            aiBatch: config.aiBatch
+              ? {
+                  ...config.aiBatch,
+                  taskSystemPrompt: appendContext(
+                    typeof config.aiBatch.taskSystemPrompt === 'string'
+                      ? config.aiBatch.taskSystemPrompt
+                      : '',
+                    contextPrompt,
+                  ),
+                }
+              : config.aiBatch,
           }
         }
       }

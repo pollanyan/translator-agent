@@ -752,6 +752,48 @@ text
 | 每批段数    | `maxTextGroupLengthPerRequest`（各服务不同：OpenAI/Claude/Gemini = 4） |
 | 单段长度    | `aiBatch.textLengthPerItem` = 200                                      |
 
+**多段协议（2026-11-21 按原版 `background.js` 逐字取证并修正）**
+
+⚠️ 上表的「分隔符 `%%`」**只适用于单条请求与兼容路径**。原版 v1.34.4 的 AI
+**批量**路径（`translateList()` → `mJ()` → `Sh()` → `_translate()`）
+**不是**用 `%%` 拼接，而是用**逐项编号的标记协议**：
+
+```text
+# 请求正文（user 消息里的 {{text}}）
+[[p0]]
+第一段原文
+[[p1]]
+第二段原文
+[[source_end]]
+
+# 期望的响应
+[[p0]]
+第一段译文
+[[p1]]
+第二段译文
+[[end]]
+```
+
+| 原版函数（`background.js` 字符偏移） | 作用                                                                                |
+| ------------------------------------ | ----------------------------------------------------------------------------------- |
+| `Bz()` @840414                       | 构造标记文本（`[[id]]` + 正文 + `[[source_end]]`）                                  |
+| `Sh()` @840650                       | 选协议：**多条** ⇒ 标记；**单条** ⇒ 纯文本；源文本含协议标记（冲突）⇒ 抛错          |
+| `g7()` @840337                       | 冲突检测（源文本里出现协议标记行）                                                  |
+| `Uz()` @841900 / `jz()` @841988      | 解析响应（按 id；容忍缺 `[[end]]`；截断 `[[terms]]`；剥尾部 `[[source_end]]`）      |
+| `_translate()` @1364684              | 选提示词：系统 = `aiBatch.taskSystemPrompt` + 协议说明；用户 = `aiBatch.userPrompt` |
+
+⚠️ **为什么必须按 id 而不是按下标**：原版把译文存 `Map<id, text>`，
+缺失的 id 记为「未解决」并走恢复（`recoveryPolicy: "budgeted_fallback"`）。
+本项目此前按**下标**回填 ⇒ 模型少回一条时，后面所有段落**全部错位**成空 ⇒
+页面上表现为「只有一部分段落被翻译」（用户 2026-11-21 主诉）。
+⇒ **必须按 id 回填**；未解决的 id 按原版走「缺失条目合成一批重发」的恢复。
+
+⚠️ `%%` 仍保留在两处：
+
+1. **单条纯文本协议**（原版 `l7`：「Return only the processed text, without source text,
+   markers, titles, …」）——单条请求时响应**不切分**，整段就是这一条的译文；
+2. **兼容路径**：模型完全无视协议（响应里一个 `[[pN]]` 都没有）⇒ 退回 `%%` 切分。
+
 **Claude 必需请求头**（原版 `headerConfigs`，SPEC §4.4 要求保留）：
 
 ```json
@@ -774,13 +816,23 @@ text
 
 | 字段           | 原版键                                      | 说明                                                              |
 | -------------- | ------------------------------------------- | ----------------------------------------------------------------- |
-| 系统提示词     | `systemPrompt`                              | 单段输入用                                                        |
-| 多段系统提示词 | `multipleSystemPrompt`                      | 多段输入用（`%%` 分隔）                                           |
+| 系统提示词     | `systemPrompt`                              | 单段输入用（**批量路径不用**，见下）                              |
+| 多段系统提示词 | `multipleSystemPrompt`                      | 多段输入用（**批量路径不用**，见下）                              |
 | 用户提示词     | `prompt` / `multiplePrompt`                 | 默认 `Translate to {{to}} (output translation only):\n\n{{text}}` |
 | 字幕提示词     | `subtitlePrompt`                            | `Translate to {{to}}:\n\n{{text}}`                                |
 | 选择翻译提示词 | `selectionSystemPrompt` / `selectionPrompt` | 划词翻译                                                          |
-| 批量任务提示词 | `aiBatch.taskSystemPrompt`                  | 批量模式的任务指令                                                |
-| 批量协议提示词 | `aiBatch.protocolSystemPrompt`              | 批量模式的输出协议                                                |
+| 批量任务提示词 | `aiBatch.taskSystemPrompt`                  | **批量路径实际使用的系统提示词**                                  |
+| 批量协议提示词 | `aiBatch.protocolSystemPrompt`              | 批量模式的输出协议（追加到系统提示词末尾）                        |
+| 批量用户提示词 | `aiBatch.userPrompt`                        | **批量路径实际使用的用户提示词**（recommended 模式）              |
+
+> **批量路径的提示词选择**（原版 `_translate()` @1364684）：
+> 批量请求恒用 `aiBatch.taskSystemPrompt` 作系统提示词（**不是** `systemPrompt` /
+> `multipleSystemPrompt`）；`custom` 模式用服务级 `prompt` 作用户提示词，
+> `recommended` 模式用 `aiBatch.userPrompt`。
+> 原版 options 里「系统提示词」字段就是 `aiBatch.taskSystemPrompt`
+> （`Ez = { name: "aiBatch.taskSystemPrompt", labelKey: "field.systemPrompt" }`），
+> 「批量用户提示词」就是 `aiBatch.userPrompt` ⇒ 本项目 options 的同名两个字段
+> **读写 `aiBatch.*` 这两个键**（服务级 `systemPrompt` / `prompt` 仅作兼容回退）。
 
 **占位符全集**（原版实际出现，SPEC §4.5 已列，此处补齐 1.34.3 新增）：
 

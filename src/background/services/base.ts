@@ -60,6 +60,16 @@ export interface ServiceConfig {
     recoveryPolicy?: 'none' | 'budgeted_fallback' | null
     /** 恢复请求的最大次数（原版 2）。 */
     maxRecoveryNodeRequests?: number | null
+    /**
+     * 批量任务的系统提示词（原版 `aiBatch.taskSystemPrompt`）。
+     * ⚠️ AI 批量请求**实际用的就是它**（原版 `_translate()`），不是
+     * `systemPrompt` / `multipleSystemPrompt`。
+     */
+    taskSystemPrompt?: string | null
+    /** 批量任务的用户提示词（原版 `aiBatch.userPrompt`）。 */
+    userPrompt?: string | null
+    /** 多项协议说明（原版 `aiBatch.protocolSystemPrompt`）。 */
+    protocolSystemPrompt?: string | null
   } | null
   [key: string]: unknown
 }

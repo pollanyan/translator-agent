@@ -4421,3 +4421,103 @@ F-055 已把 4 个开关全量接线，但 `public/popup.html` 仍标「开发�
 - **hover/selection 功能按钮**：按用户定夺暂不实现，点击显示「开发中」，
   无「开发中」徽标但状态提示已覆盖 ⇒ 保持。
 - **`importConfig` 文件解析**：审计指测试缺口，非 UI bug ⇒ 本轮不扩测试范围。
+
+---
+
+### F-057 AI 多段请求协议：原版用 `[[pN]]` **标记协议 + 按 id 回填**，本项目此前是 `%%` 拼接 + 按下标回填（2026-11-21 定案并修复）
+
+> **用户主诉**（2026-11-21）：「配置同一个 MiniMax 后，原插件一切正常，新插件基本不能用」
+> 「原版每个段落都有转圈圈、全部翻译；新版只有一部分段落翻译」。
+> HANDOFF 当时的头号怀疑是「原版 scanner 段落门槛更宽、翻的段更多」——
+> **本轮用真实 fixture 双侧 A/B 证伪了那个假设**（见下），真因在 **AI 响应回填**。
+
+#### 1. 先证伪「段落门槛」假设（真实页面双侧 A/B）
+
+用**用户真实页面 HTML**（`workbuddy-space-static.codebuddy.work` 的静态页，
+55KB 免登录可直接 curl）+ 跨域 sandbox iframe fixture，两侧**同一个 Google 免费引擎**
+跑同一页，统计译文段数与请求体段落集合：
+
+| 侧别 | 译文段数（英文模式） | 请求体段落数（去重） |
+| ---- | ------------------- | ------------------- |
+| 原版 | 15                   | 17                   |
+| 本项目（修复前） | **15**             | 19                   |
+
+⇒ **两侧的段落选择口径一致**（本项目还多 2 段：父页导航，原版 `main` 口径不译）。
+⇒ 「原版翻的段落远多于新版」**不成立**；差异只可能在 **AI 引擎路径**。
+
+（工具：`tools/ab-paragraph-count.mjs` / `tools/ab-request-paragraphs.mjs`，
+2026-11-21 新增，可复跑。）
+
+#### 2. 真因：原版 v1.34.4 的 AI 批量路径用**标记协议 + 按 id 回填**
+
+证据（`~/translator-agent-original-plugin/background.js`，字符偏移）：
+
+| 原版函数 | 偏移 | 作用 |
+| -------- | ---- | ---- |
+| `Bz()`  | @840414 | 构造请求正文：`[[p0]]\n段0\n[[p1]]\n段1\n[[source_end]]` |
+| `Sh()`  | @840650 | 选协议：**多条** ⇒ 标记；**单条** ⇒ 纯文本；源文本含协议标记 ⇒ 抛错 |
+| `g7()`  | @840337 | 冲突检测 |
+| `Uz()`  | @841900 | 按 `[[pN]]` 切块解析 |
+| `jz()`  | @841988 | 完整解析（`[[end]]` / `[[terms]]` / 尾部 `[[source_end]]`） |
+| `_translate()` | @1364684 | 选提示词：系统 = `aiBatch.taskSystemPrompt` + 协议说明；用户 = `aiBatch.userPrompt` / 服务级 `prompt` |
+
+**原版把译文存 `Map<id, text>`**（`jz()` / `mJ()` 的 `translations`），
+缺失的 id 记为「未解决」并走 `recoveryPolicy: "budgeted_fallback"` 的恢复。
+
+**本项目修复前的行为**（`src/background/services/ai.ts`）：
+用 `\n\n%%\n\n` 拼接多段 + `multipleSystemPrompt` / `multiplePrompt`，
+响应按 `%%` 切分后**按下标**回填（`translations[index]`）。
+
+⇒ 国产模型（MiniMax 等）常丢 `%%` / 改换行 / 合并 ⇒ 译文条数 < 请求条数
+⇒ 内容脚本按下标回填时**批次尾部段落全部拿到空串** ⇒ **整段不渲染**
+⇒ 页面上表现为「**只有一部分段落被翻译**」，且**没有任何报错**
+（内容脚本只打一条 warn）。
+
+#### 3. 修复（v0.0.44）
+
+- 新增 `src/background/services/ai-batch-protocol.ts`：逐字复刻
+  `Bz()` / `Sh()` / `g7()` / `Uz()` / `jz()` 的纯函数
+  （`buildMarkerBatchText` / `hasMarkerCollision` / `parseMarkerBatchResponse`）。
+- `AiTranslationService` / `GeminiTranslationService`：
+  - **多条** ⇒ 请求正文用 `[[pN]]` 标记协议；**单条** ⇒ 纯文本协议（原版 `l7`）；
+  - 响应**按 id 回填**（`p0`/`p1`/…），缺失的 id 记为空串（**不把别的段的译文错位给它**）；
+  - 恢复：模型用了协议但漏回某些 id ⇒ 把**缺失条目合成一批**重发
+    （原版 `recoveryPolicy: "budgeted_fallback"`；一轮只多**一个**请求）；
+  - 模型**完全无视协议**（响应里一个标记都没有）⇒ 不重试（重发不会变好，
+    只白白多花请求 —— v0.0.40 记录过「请求体膨胀 ⇒ MiniMax 单请求 hang」）。
+- 提示词口径按原版修正：批量路径的系统提示词 = `aiBatch.taskSystemPrompt`，
+  用户提示词 = `aiBatch.userPrompt`（recommended）/ 服务级 `prompt`（custom）。
+  原版 options 的「系统提示词 / 批量用户提示词」字段就是 `aiBatch.*` 这两个键
+  ⇒ 本项目 options 页改为**读写 `aiBatch.taskSystemPrompt` / `aiBatch.userPrompt`**
+  （服务级 `systemPrompt` / `prompt` 仅作兼容回退）。
+- 原版的三段提示词**逐字**入库（`AI_BATCH_TASK_SYSTEM_PROMPT` /
+  `AI_BATCH_USER_PROMPT` / `AI_BATCH_PROTOCOL_SYSTEM_PROMPT`），
+  外加单条纯文本协议指令 `AI_BATCH_PLAIN_TEXT_PROTOCOL_PROMPT`（原版 `l7`）。
+
+#### 4. 验证（红→绿，真浏览器 + 真扩展 + 真实页面 fixture）
+
+`tools/verify-ai-marker-protocol.mjs`：本地 OpenAI 兼容 mock 服务
+（带标记 ⇒ 按协议逐项回；不带标记 ⇒ **合并成一段**回，模拟 MiniMax 的常见行为），
+在**真实 workbuddy fixture**（跨域 sandbox iframe）上跑：
+
+| 侧别 | 协议 | mock 收到的请求 | **译文条目** |
+| ---- | ---- | --------------- | ----------- |
+| 修复前（`%%` + 下标） | 旧 | 7 个（全部旧协议） | **4** |
+| 修复后（`[[pN]]` + 按 id） | 标记 | 7 个（4 标记 + 3 单条） | **17** |
+
+⇒ 同一个模型行为下，**旧实现只译出 4 段、新实现译出 17 段**（全部入队段落）。
+这就是用户「原版每个段落都有圈圈、全部翻译；新版只有一部分段落翻译」的机制。
+
+**单测**：新增 `tests/background/services/ai-batch-protocol.test.ts` **23 条**
+（协议常量 / 构造 / 冲突检测 / 响应解析 / 提示词逐字），
+并改写 `tests/background/services/ai-translate.test.ts` 的多段用例
+（标记协议、漏 id 不错位、缺失项合成一批重发、单条整段即译文）。
+
+#### 5. 有意差异（登记）
+
+| 项 | 原版 | 本项目 | 理由 |
+| -- | ---- | ------ | ---- |
+| 源文本含协议标记行（冲突） | 原版**抛错**（整批作废） | 退回**纯文本形态**，不丢段 | 原版行为会让整批段落不翻译；本项目更健壮。**仅在源文本真的含 `[[pN]]` 行时触发**（现实中罕见） |
+| 缺 `[[end]]` | 原版判 `missing_end`（整批作废） | 宽松：继续按标记解析 | 模型偶尔漏 `[[end]]`；原版会整批丢弃，本项目保留已能解析的条目 |
+| `[[terms]]` 术语区 | 原版解析术语并入库 | **截断丢弃**（本项目未实现 AI 术语协议） | SPEC §3.2 不做远端子系统；本地术语库仍走 `{{terms_prompt}}` |
+| 恢复的 fallback | 换**另一个服务**（`recoveryFallbackService`） | **同服务重发缺失条目** | 不引入额外服务依赖；效果等价（把漏掉的段补齐） |

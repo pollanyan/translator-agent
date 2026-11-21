@@ -9,12 +9,19 @@
  */
 
 import {
-  AI_MULTIPLE_PROMPT,
-  AI_MULTIPLE_SYSTEM_PROMPT,
+  AI_BATCH_PLAIN_TEXT_PROTOCOL_PROMPT,
+  AI_BATCH_PROTOCOL_SYSTEM_PROMPT,
+  AI_BATCH_TASK_SYSTEM_PROMPT,
+  AI_BATCH_USER_PROMPT,
   AI_PROMPT,
-  AI_SYSTEM_PROMPT,
 } from '../../shared/schema/ai-common-settings.ts'
 import { PARAGRAPH_SEPARATOR } from '../../shared/constants.ts'
+import {
+  buildMarkerBatchText,
+  hasMarkerCollision,
+  parseMarkerBatchResponse,
+  type AiBatchItem,
+} from './ai-batch-protocol.ts'
 import {
   BaseTranslationService,
   TranslationError,
@@ -62,20 +69,35 @@ export class GeminiTranslationService extends BaseTranslationService {
     }
 
     const isMultiple = text.length > 1
-    const systemPrompt = String(
-      (isMultiple ? this.serviceConfig.multipleSystemPrompt : this.serviceConfig.systemPrompt) ??
-        (isMultiple ? AI_MULTIPLE_SYSTEM_PROMPT : AI_SYSTEM_PROMPT),
+    // ⚠️ **2026-11-21**：原版 `gemini` 服务 `extends: "ai"` ⇒ 走**同一套**
+    // `[[pN]]` 标记协议（原版 `_translate()` / `Sh()` / `Uz()`），
+    // 不是 `%%` 分隔符。详见 `ai-batch-protocol.ts`。
+    const items: AiBatchItem[] = text.map((value, index) => ({ id: `p${index}`, text: value }))
+    const useMarkers = isMultiple && !items.some((item) => hasMarkerCollision(item.text))
+    const taskSystemPrompt = String(
+      this.serviceConfig.aiBatch?.taskSystemPrompt ??
+        this.serviceConfig.systemPrompt ??
+        AI_BATCH_TASK_SYSTEM_PROMPT,
     )
-    const userPrompt = String(
-      (isMultiple ? this.serviceConfig.multiplePrompt : this.serviceConfig.prompt) ??
-        (isMultiple ? AI_MULTIPLE_PROMPT : AI_PROMPT),
+    const protocolSystemPrompt = String(
+      this.serviceConfig.aiBatch?.protocolSystemPrompt ?? AI_BATCH_PROTOCOL_SYSTEM_PROMPT,
     )
+    const batchUserPrompt = String(
+      this.serviceConfig.aiBatch?.userPrompt ?? this.serviceConfig.prompt ?? AI_BATCH_USER_PROMPT,
+    )
+    const userPrompt = useMarkers ? batchUserPrompt : String(this.serviceConfig.prompt ?? AI_PROMPT)
+    const systemPrompt = useMarkers
+      ? `${taskSystemPrompt}\n${protocolSystemPrompt}`
+      : `${taskSystemPrompt}${AI_BATCH_PLAIN_TEXT_PROTOCOL_PROMPT}`
+    const userText = useMarkers
+      ? buildMarkerBatchText(items)
+      : text.join(`\n\n${PARAGRAPH_SEPARATOR}\n\n`)
 
     const interpolate = (template: string): string =>
       template
         .replaceAll('{{to}}', to)
         .replaceAll('{{from}}', from)
-        .replaceAll('{{text}}', text.join(`\n\n${PARAGRAPH_SEPARATOR}\n\n`))
+        .replaceAll('{{text}}', userText)
 
     const body = {
       systemInstruction: { parts: [{ text: interpolate(systemPrompt) }] },
@@ -124,6 +146,15 @@ export class GeminiTranslationService extends BaseTranslationService {
       throw new TranslationError('parseResponseError', 'gemini 响应解析失败')
     }
 
+    const parsed = parseMarkerBatchResponse(content)
+    if (parsed.length > 0) {
+      const byId = new Map(parsed.map((item) => [item.id, item.text]))
+      return {
+        text: Array.from({ length: text.length }, (_, index) => byId.get(`p${index}`) ?? ''),
+        from,
+        to,
+      }
+    }
     const parts = content
       .split(`\n\n${PARAGRAPH_SEPARATOR}\n\n`)
       .map((p) => p.trim())
