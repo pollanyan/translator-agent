@@ -323,6 +323,35 @@ function dedupeById<T extends { id: number }>(paragraphs: T[]): T[] {
 const translatedTexts = new Set<string>()
 
 /**
+ * **同一段**（同容器 + 同源文本）是否已经排过队。
+ *
+ * ⚠️ **不能用「源文本」单独去重**（2026-11-21 修正）：
+ * 页面上**不同容器**里出现**相同文字**是常态（维基侧栏的重复链接、
+ * 表格里的重复表头）⇒ 按文本去重会把它们**误杀** ⇒ 漏译。
+ * 原版靠 mark 管理器（`$n.isMarked`，**按元素**）避免重复 ⇒ 本项目按
+ * **容器 + 源文本**去重，与原版口径一致。
+ */
+const queuedContainerTexts = new Map<Element, Set<string>>()
+
+/** 该「容器 + 源文本」是否已排过队。 */
+function isAlreadyQueued(paragraph: Paragraph): boolean {
+  if (!paragraph.container) return false
+  const texts = queuedContainerTexts.get(paragraph.container)
+  return texts ? texts.has(normalizeSourceText(paragraph.text)) : false
+}
+
+/** 登记「容器 + 源文本」已排过队。 */
+function markQueued(paragraph: Paragraph): void {
+  if (!paragraph.container) return
+  let texts = queuedContainerTexts.get(paragraph.container)
+  if (!texts) {
+    texts = new Set<string>()
+    queuedContainerTexts.set(paragraph.container, texts)
+  }
+  texts.add(normalizeSourceText(paragraph.text))
+}
+
+/**
  * 把**新出现**的段落交给可见性观察器（动态重扫用）。
  *
  * ⚠️ **不能直接翻**：首轮只翻「视口 + 2 屏」内的内容（原版的延迟渲染），
@@ -1310,14 +1339,15 @@ function setupDynamicRescan(
       // 场景：扫描期被跳过（`opacity: 0` 的滚动渐显区块）的段落，在元素变可见后
       // 会被**两条路**同时捡起来：① 视口观察器（首轮扫描已登记）② 隐藏元素
       // 变可见后的重新处理（动态重扫，**新的段落 id**）⇒ 同一段被发两次。
-      // 原版靠 mark 管理器（`$n.isMarked`）避免；本项目用「已入队的源文本」判定。
-      if (translatedTexts.has(normalizeSourceText(paragraph.text))) return false
+      // 原版靠 mark 管理器（`$n.isMarked`，按元素）避免；本项目用
+      // 「**同容器 + 同源文本**已入队」判定（**不能**只按文本，见 `markQueued`）。
+      if (isAlreadyQueued(paragraph)) return false
       return true
     })
     if (fresh.length === 0) return
-    // 登记「已入队」的源文本 ⇒ 视口观察器不会把同一段再排一次。
+    // 登记「已入队」的段 ⇒ 视口观察器不会把同一段再排一次。
     for (const paragraph of fresh) {
-      translatedTexts.add(normalizeSourceText(paragraph.text))
+      markQueued(paragraph)
     }
     await round(fresh)
   }
@@ -1557,6 +1587,7 @@ async function translatePage(payload: {
   state.inFlight = 0
   state.translated.clear()
   translatedTexts.clear()
+  queuedContainerTexts.clear()
   state.errorCount = 0
 
   // 还原上一轮的渲染（in-place 改写的原文必须还原，否则二次翻译会译到译文上）
@@ -2192,10 +2223,13 @@ async function translatePage(payload: {
   /** 把一段登记进「待发」队列（观察器回调与 skipIgnore 两条路共用）。 */
   const enqueueParagraph = (paragraph: Paragraph): void => {
     if (queued.has(paragraph.id)) return
-    // ⚠️ **同一段源文本只排一次**（2026-11-21）。
+    // ⚠️ **同一段只排一次**（2026-11-21）。
     // 场景：扫描期被跳过（`opacity: 0` 的滚动渐显区块）的段落，变可见后会被
     // 两条路捡起来（视口观察器 / 隐藏元素重新处理）⇒ 同一段发两次。
-    if (translatedTexts.has(normalizeSourceText(paragraph.text))) return
+    // ⚠️ 判据是「**同容器 + 同源文本**」而不是「同源文本」——
+    // 不同容器里的相同文字必须照译（维基侧栏的重复链接）。
+    if (isAlreadyQueued(paragraph)) return
+    markQueued(paragraph)
     queued.add(paragraph.id)
     // **登记进「待发」集合** —— `running` 状态靠它
     // （`state.pending` 以前从没被写入过 ⇒ `running` 恒为 false
@@ -2344,6 +2378,7 @@ function cancelPageTranslation(): void {
     },
     clearDedup: () => {
       translatedTexts.clear()
+      queuedContainerTexts.clear()
       // WeakSet 没有 clear()：取消后必须换一个新的，否则「取消→重译」
       // 之后动态重扫仍认定旧容器已翻过，新出现的段落会被跳过。
       translatedContainers = new WeakSet<Element>()
