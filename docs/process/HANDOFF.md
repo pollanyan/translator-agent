@@ -3,6 +3,70 @@
 > 新会话先读本文件，再读 `docs/delivery/SPEC.md`（要求与验收）与 `docs/delivery/DESIGN.md`（具体规格）。
 > 本文件只讲：**现在到哪了、怎么验证、还差什么、下一步做什么**。
 >
+> ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+> ## 🛑 换 Agent 接手必读（2026-11-21）—— 先读这段，别再原地打转
+>
+> **用户最终判断（原话精神）**：配置同一个 MiniMax 后，**原插件一切正常，新插件基本不能用**。
+> 用户对当前 Agent 的评估是「原地打转、基本没进展」，因此换 Agent。你的任务是打破这个循环。
+>
+> ### 1. 用户的核心场景（唯一真实测试场）
+> URL：`https://www.workbuddy.cn/space/d/UpyyRYvDkGg3Lxi24OZ0RI?shareId=467d511a-176b-4d58-a97e-af55cc21f11d&activity_share_code=ae23609a03a2cf0654b287b91c186bd3`
+> - 这是**中/英/阿三语对照**的 APEC 文档，正文在**跨域 iframe**：
+>   `https://workbuddy-space-static.codebuddy.work/page/.../index.html`（**sandbox 属性**）。
+> - 用用户给的 MiniMax key（env `MM_API_KEY`/`MM_ENDPOINT`/`MM_MODEL`，存于临时 `mm.env`，权限600，别打印别入库）。
+> - 关键对比：**原版每个段落都有转圈圈、全部翻译；新版只有一部分段落翻译**。
+>
+> ### 2. 已经修好的（用户已确认生效，别回退）
+> - v0.0.40 每批 8（撤销错误的 16）→ 速度对齐 ~20s。
+> - v0.0.41 去掉逐段 `detected==to` 提前过滤 → 不再整页拒绝翻译。
+> - v0.0.42/43 iframe 守卫修复（`instanceof` 陷阱 + 跨域 sizeKnown 放行）→
+>   **用户确认「可见视口翻译了」**。这三版都是真实进展，门禁全绿。
+>
+> ### 3. ⚠️ 走过的弯路（换 Agent 千万别重复）
+> - ❌ **用 Alt+W 做真机验证**：那是**原版**快捷键！新插件是 Alt+Shift+T/W。之前多次"验证成功"
+>   其实触发的是原版翻译，纯属自欺，浪费大量轮次。
+> - ❌ **手写简化 fixture**：和真实页面差异太大，测不出真问题。真实 HTML 可 `curl` 直接拿：
+>   `curl <上面的 codebuddy.work 静态 URL> -o inner.html`（55KB，免登录，HTTP 200）。
+> - ❌ **怀疑语言检测/提示词/缓存**：cite_note 那套 no/af 冷门码分析是 gpe.wikipedia 的**另一个**
+>   页面/另一个问题，和 workbuddy 主诉混在一起过，已证伪为主因（用户手动切英文后原版仍正常）。
+> - ❌ **把 iframe 改成一次性全翻**：用户明确拒绝（浪费 token、偏离原版增量），别提。
+> - ❌ **反复让用户手动操作**：用户已极度不耐烦。下面的自主验证法不需要用户。
+>
+> ### 4. ✅ 可完全自主的验证方法（无需用户，已验证可用）
+> ```bash
+> export PATH="/Users/yanbl/.nvm/versions/node/v26.13.0/bin:$PATH"
+> cd /Users/yanbl/work/translator-agent
+> # 真实 HTML 做 fixture：curl 下来的 inner.html + 跨域父页 + sandbox
+> # 本地 server：127.0.0.1:9877(index) / localhost:9878(inner)，用 nohup 防止超时被杀
+> chrome-devtools start --categoryExtensions --no-headless   # 带扩展支持
+> chrome-devtools install_extension "$PWD/dist"
+> chrome-devtools new_page "http://127.0.0.1:9877/"
+> # 在 SW 里配置 key+服务，发 translate:start；用 chrome.scripting.executeScript(allFrames)
+> # 读每个 frame 的 wraps/loads（跨域 iframe 从父页读不到 contentDocument，必须注入到 frame）
+> ```
+> 详见下方「验证手法」条目和 `tools/compare-original-network.mjs` 等现成脚本。
+>
+> ### 5. 当前未闭合问题（你的真正任务）
+> **滚动到新视口后，新版不翻译/无圈圈**（等 20s 也没有）；原版正常。
+> 已定位的事实：增量翻译的 observer→enqueue→FLUSH→渲染链路在复现里**本身正常**
+> （首屏 wraps=14 → 滚动后 19→继续增长；observer 回调、入队、FLUSH 事件都抓到过）。
+> 但真机现象未复现。**不要再推翻已确认的东西，要找复现与真机的差异**：
+> - 头号怀疑：**原版对同一真实 HTML 翻的段落远多于新版**（用户说原版"每个段落都有圈圈"，
+>   新版 129 个 `<p>` 只扫出 47 段、最终翻 ~26 段）。重点查 **scanner 段落门槛**
+>   （`paragraphMinTextCount`/`paragraphMinWordCount`/`$d()` 预过滤/`buildRichText`）——
+>   为什么原版能翻更多。**装原版扩展跑同一真实 HTML fixture，数两边译文段数**，这是确定性突破口。
+> - 次要怀疑：增量批次慢（MiniMax 每批 3-5s 排队）+ 个别批次失败；真机是否有 sitescript 干扰滚动容器。
+>
+> ### 6. 规矩（必须遵守）
+> - 代码是一切源头：改任何东西前先读原版 bundle（`/Users/yanbl/translator-agent-original-plugin/content_main.js`
+>   和 background entry.js）对应函数的逐字实现，带偏移行号。
+> - 每轮三类回归（单测+e2e+真实浏览器场景）；门禁 `npm run check`+`test:e2e`+`test:ui` 全绿。
+> - 版本只递增 patch；四处同步（package.json/public+dist manifest/package-lock）。
+> - key 只走 env，禁止打印/入库。
+>
+> 现状：工作区干净，版本 v0.0.43，诊断代码已移除，无 key 泄漏。
+> ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+>
 > 🔴🔴 **用户强制规约已写入根目录 `CLAUDE.md` 顶部（2026-11-17，每会话第一必读）**：
 > 完整复刻原版 UI（除非规格另有说明/明确删除）、有歧义才问、一次一件做完即验、
 > 门禁≠覆盖测试（须自己把每个界面点开截图与原版比对，不让用户截图）、每轮三类回归、

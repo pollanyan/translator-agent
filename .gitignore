@@ -43,3 +43,4 @@ recovery-v1.34.4-functions/trigram/
 
 # WorkBuddy 工作区记忆/项目数据（本机私有，不入库）
 .workbuddy/
+tools/.fixture/
