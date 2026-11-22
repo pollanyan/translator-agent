@@ -4,6 +4,21 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-22 版本 0.0.46（AI 服务的分语言提示词：对齐原版 `langOverrides`）**：
+> 让**原版插件**也用上用户的真实 MiniMax（拦截原版拉取出厂配置的请求并改写
+> `deepseek.apiUrl`/`APIKEY`/`model`，再用原版自己的 `setUserConfig` 消息选中该服务），
+> 抓到原版的**线上请求体** ⇒ 发现原版发给 MiniMax 的用户提示词是 **「翻译为简体中文：」**
+> （原版按 `${源语言}2${目标语言}` 逐对换提示词，`auto2zh-CN` 那条），
+> 而本项目恒用通用提示词「Translate to {{to}}:」。
+> 修复：原版那张 12 条的 `langOverrides` 表用**脚本从原版配置生成**
+> （`scripts/gen-ai-lang-overrides.mjs` → `src/shared/schema/ai-lang-overrides-data.ts`，
+> 逐字不手抄），并按原版 `F3()` 的匹配 / 合并语义实现
+> （`src/shared/schema/ai-lang-overrides.ts`）；background 在**注入 AI 上下文之前**套用
+> （原版顺序相同），上下文同时进 `aiBatch.taskSystemPrompt` 与 `aiBatch.userPrompt`。
+> 验证（同页双侧 · 同一真实 MiniMax）：用户提示词与批量正文形态**与原版逐字一致**；
+> 首屏 15 段（与原版相同），滚后 30 段 vs 原版 22 段（增量更多）。
+> 新增单测 9 条。登记见 ALIGNMENT F-059。
+>
 > **2026-11-22 · v0.0.45 在用户提供的真实 MiniMax 上复测**（key 只走环境变量，
 > 不入库、不打印）：旧版滚动后**一段都没多**（15→15，复现用户主诉），
 > 新版滚动后 **15→36 段（增量 +21）**；请求体也从 `%%` 拼接变成 **`[[pN]]` 标记协议**

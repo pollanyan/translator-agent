@@ -4615,3 +4615,78 @@ fixture 的滚动渐显样式：
 
 新增单测 `tests/content/ignored-elements.test.ts` **10 条**
 （祖先链 / 三种观察器 / 宽松判据 / 严格判据 / 脱离文档 / 延后复查 / `onIgnoreElement`）。
+
+---
+
+### F-059 AI 服务的**分语言提示词**（原版 `langOverrides`）—— 补上最后一个请求体差异（2026-11-22）
+
+> **发现方式**：2026-11-22 让**原版插件**也用上用户的真实 MiniMax
+> （`tools/ab-original-vs-ours-minimax.mjs`：拦截原版拉取出厂配置的请求并改写
+> `deepseek.apiUrl` / `APIKEY` / `model`，再用原版自己的 `setUserConfig` 消息选中该服务），
+> 抓到原版的**线上请求体** ⇒ 发现原版发给 MiniMax 的用户提示词是
+> **「翻译为简体中文：」**，而本项目恒用通用提示词「Translate to {{to}}:」。
+
+#### 1. 原版机制（`background.js` 逐字取证）
+
+```js
+function F3(e, t, r) {          // e = 服务配置, t = langOverrides, r = 语言上下文
+  let n = { ...e },
+      a = s => {                 // 合并一条覆盖项
+        let u = n.aiBatch;
+        n = { ...n, ...s };
+        if (isObject(u) && isObject(s.aiBatch)) n.aiBatch = { ...u, ...s.aiBatch };
+      },
+      i = new Map();
+  (t || []).forEach(s => i.set(s.id, s));
+  for (let s of i.keys()) {
+    let [u, c] = s.split("2");   // id = `${源语言}2${目标语言}`
+    if (["auto", r.sourceLanguage].includes(u) && ["auto", r.targetLanguage].includes(c)) {
+      let l = i.get(s);
+      if (!l) continue;
+      if (l.extends) { let g = i.get(l.extends); g && a(g) }   // 先合 extends
+      a(l);                                                    // 再合自身
+    }
+  }
+  ...
+  return n;
+}
+```
+
+⇒ 覆盖项 id 形如 `auto2zh-CN` / `en2zh-CN`，`auto` 匹配任意语言；
+命中多条时按表内顺序依次合并（后者覆盖前者）。
+
+#### 2. 覆盖项表（原版 `translationServices.ai.langOverrides.add_v.[1.17.2]`，**12 条**）
+
+`auto2zh-CN` / `auto2zh-TW` / `auto2en` / `auto2ja` / `auto2ko` / `auto2ru` /
+`auto2fr` / `auto2es` / `auto2pt` / `auto2zh-CN-NE` / `wyw2zh-CN` / `auto2wyw`。
+
+每条含 `systemPrompt` / `multipleSystemPrompt` / `prompt` / `multiplePrompt` /
+`subtitlePrompt` + `aiBatch.taskSystemPrompt` / `aiBatch.userPrompt`。
+
+#### 3. 修复（v0.0.46）
+
+- 新增 `scripts/gen-ai-lang-overrides.mjs`：**从原版配置生成**
+  `src/shared/schema/ai-lang-overrides-data.ts`（逐字，不手抄；生成器提交进仓库）。
+- 新增 `src/shared/schema/ai-lang-overrides.ts`：`resolveAiLangPrompts()`（匹配）
+  与 `applyLangOverrides()`（套进服务配置，原版 `F3()` 的浅合并语义）。
+- `src/background/index.ts`：`translate:with-service` 里**先**套 langOverride、
+  **再**注入 AI 上下文（标题 / 摘要）—— 原版顺序相同（`F3()` 在拼 `env` 之前）。
+  上下文同时注入 `aiBatch.taskSystemPrompt` 与 `aiBatch.userPrompt`
+  （批量路径实际用的两个提示词）。
+
+#### 4. 验证（同页双侧 · 同一真实 MiniMax）
+
+| 项 | 原版 | 新版（修复后） |
+| -- | ---- | -------------- |
+| 用户提示词 | 「翻译为简体中文：」 | **「翻译为简体中文：」** ✓ 逐字一致 |
+| 批量正文 | `[[p0]]…[[source_end]]` | **同** ✓ |
+| 首屏译文 | 15 段 | 15 段 |
+| 滚后译文 | 22 段（增量 7） | **30 段（增量 15）** |
+
+⇒ 请求体形态与原版**一致**；滚动增量比原版多（v0.0.45 的修复）。
+
+#### 5. 与原版一致的后果（**有意差异 ⇒ 无**）
+
+命中覆盖项时，**用户在 options 里改的「系统提示词 / 用户提示词」会被覆盖**
+（原版同样如此：它的 options 显示的是服务级通用提示词，实际生效的是覆盖项那条）。
+⇒ 只有**没有覆盖项的目标语言**（如 de / 无匹配）才用用户/出厂的提示词。

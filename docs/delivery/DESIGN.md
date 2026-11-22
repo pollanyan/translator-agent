@@ -825,6 +825,19 @@ text
 | 批量协议提示词 | `aiBatch.protocolSystemPrompt`              | 批量模式的输出协议（追加到系统提示词末尾）                        |
 | 批量用户提示词 | `aiBatch.userPrompt`                        | **批量路径实际使用的用户提示词**（recommended 模式）              |
 
+> **分语言提示词（`langOverrides`，2026-11-22 按原版源码 + 真实抓包补齐）**：
+> 原版按 `${源语言}2${目标语言}` **逐对**换提示词（`auto2zh-CN` ⇒「翻译为简体中文：」），
+> 覆盖项表 = `translationServices.ai.langOverrides.add_v.[1.17.2]`（**12 条**，逐字）。
+> 匹配 / 合并语义见原版 `F3()`：`auto` 匹配任意语言；命中多条时按表内顺序依次合并，
+> `extends` 指向的**先**合、自身**后**合；`aiBatch` 是**浅合并** ⇒ 覆盖项的
+> `aiBatch.taskSystemPrompt` / `userPrompt` **覆盖**服务级的。
+> 本项目：`scripts/gen-ai-lang-overrides.mjs` 从原版配置**生成**
+> `src/shared/schema/ai-lang-overrides-data.ts`（不手抄），
+> `src/shared/schema/ai-lang-overrides.ts` 实现匹配与套用，
+> background 在**注入 AI 上下文之前**套用（原版顺序相同）。
+> ⚠️ **与原版一致的后果**：命中覆盖项时，用户在 options 改的「系统提示词 /
+> 用户提示词」会被覆盖（原版同样如此）；只有无覆盖项的目标语言才用用户/出厂提示词。
+>
 > **批量路径的提示词选择**（原版 `_translate()` @1364684）：
 > 批量请求恒用 `aiBatch.taskSystemPrompt` 作系统提示词（**不是** `systemPrompt` /
 > `multipleSystemPrompt`）；`custom` 模式用服务级 `prompt` 作用户提示词，

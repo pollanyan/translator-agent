@@ -22,6 +22,7 @@ import {
   createService,
 } from './services/registry.ts'
 import { resolveAiSettings } from './services/ai-settings.ts'
+import { applyLangOverrides } from '../shared/schema/ai-lang-overrides.ts'
 import { listConfiguredServices, resolveService } from './services/resolver.ts'
 import type { ServiceConfig } from './services/base.ts'
 import { fetchProviderModels } from './provider-models.ts'
@@ -801,6 +802,26 @@ async function handleMessage(
         serviceConfigs[resolved.factory] =
           resolved.config.extends === 'ai' && termsPrompt ? { ...merged, termsPrompt } : merged
       }
+      // ⚠️ **源语言必须归一**（2026-11-03 修）：
+      // 逐段语言检测可能返回 `und`（undetermined）——
+      // 原样发给引擎 → Bing `?from=und` → **400** → 那一批段落一个都没译
+      // （实测 Chrome P4：104 个请求里 9 个 400，全是 `from=und`）。
+      // `normalizeLangCode` 把 `und` / 未知码统一归到 `auto`（引擎自测）。
+      const from = normalizeLangCode(message.payload.from ?? settings.sourceLanguage)
+      const to = message.payload.to
+
+      // ⚠️ **分语言提示词**（原版 `F3()`，2026-11-22 真实 MiniMax 抓包取证）：
+      // 原版按 `${源语言}2${目标语言}` 逐对换提示词（`auto2zh-CN` ⇒
+      // 「翻译为简体中文：」）⇒ 请求体与通用提示词不同。
+      // 必须在**注入上下文之前**套（原版 `F3()` 在拼 `env` 之前）。
+      for (const [key, config] of Object.entries(serviceConfigs)) {
+        if (config.extends !== 'ai') continue
+        serviceConfigs[key] = applyLangOverrides(config, {
+          sourceLanguage: from,
+          targetLanguage: to,
+        })
+      }
+
       // AI 上下文注入提示词（仅 AI 服务；`{{title_prompt}}` / `{{summary_prompt}}`）
       //
       // ⚠️ **2026-11-21**：批量请求实际用的系统提示词是
@@ -829,18 +850,17 @@ async function handleMessage(
                       : '',
                     contextPrompt,
                   ),
+                  // 批量路径的**用户**提示词也要带上下文
+                  // （原版把标题 / 摘要放进 `{{title_prompt}}` 占位符）。
+                  userPrompt: appendContext(
+                    typeof config.aiBatch.userPrompt === 'string' ? config.aiBatch.userPrompt : '',
+                    contextPrompt,
+                  ),
                 }
               : config.aiBatch,
           }
         }
       }
-      // ⚠️ **源语言必须归一**（2026-11-03 修）：
-      // 逐段语言检测可能返回 `und`（undetermined）——
-      // 原样发给引擎 → Bing `?from=und` → **400** → 那一批段落一个都没译
-      // （实测 Chrome P4：104 个请求里 9 个 400，全是 `from=und`）。
-      // `normalizeLangCode` 把 `und` / 未知码统一归到 `auto`（引擎自测）。
-      const from = normalizeLangCode(message.payload.from ?? settings.sourceLanguage)
-      const to = message.payload.to
       // 批次限额（DESIGN §2.7）：内容脚本已按同一限额切批，
       // 这里再切一次是**幂等**兜底（防止调用方送整页）。
       // 2026-11-18（v0.0.32）：必须用**合并了 aiBatch 的服务配置**算限额 ——
