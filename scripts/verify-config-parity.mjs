@@ -38,6 +38,9 @@ const {
   AI_MULTIPLE_PROMPT,
   AI_SUBTITLE_PROMPT,
 } = await import(join(root, 'src', 'shared', 'schema', 'ai-common-settings.ts'))
+const { AI_LANG_OVERRIDES } = await import(
+  join(root, 'src', 'shared', 'schema', 'ai-lang-overrides-data.ts')
+)
 
 /** 读取原版配置（1.34.3 逆向证据）。 */
 const original = JSON.parse(
@@ -300,6 +303,55 @@ for (const [field, actual] of Object.entries(PROMPT_FIELDS)) {
       `字节级一致（原版 ${expected.length} 字节）`,
       `不一致（实现 ${actual.length} 字节）`,
     )
+  }
+}
+
+// —— 5.1 分语言提示词覆盖表（`langOverrides`，逐字，2026-11-22）——
+//
+// 原版 `translationServices.ai.langOverrides.add_v.[1.17.2]`（12 条）。
+// 本项目的表由 `scripts/gen-ai-lang-overrides.mjs` 从原版配置生成 ⇒ 逐字比对，
+// 保证「生成器 + 产物」不会与原版漂移。
+const originalLangKey = Object.keys(originalAi).find((k) => k.startsWith('langOverrides'))
+const originalLangOverrides = originalLangKey ? originalAi[originalLangKey] : undefined
+if (!Array.isArray(originalLangOverrides)) {
+  report('langOverrides', '<原版存在>', '<原版无此覆盖表>')
+} else if (originalLangOverrides.length !== AI_LANG_OVERRIDES.length) {
+  report(
+    'langOverrides 条目数',
+    `${originalLangOverrides.length} 条`,
+    `${AI_LANG_OVERRIDES.length} 条`,
+  )
+} else {
+  for (const [index, expectedEntry] of originalLangOverrides.entries()) {
+    const actualEntry = AI_LANG_OVERRIDES[index]
+    if (!actualEntry || actualEntry.id !== expectedEntry.id) {
+      report(`langOverrides[${index}].id`, expectedEntry.id, actualEntry?.id ?? '<缺失>')
+      continue
+    }
+    // 逐字比对本项目采用的字段（覆盖项里其余字段本项目未消费）
+    for (const [field, pick] of [
+      ['aiBatch.taskSystemPrompt', (e) => e.aiBatch?.taskSystemPrompt],
+      ['aiBatch.userPrompt', (e) => e.aiBatch?.userPrompt],
+      ['systemPrompt', (e) => e.systemPrompt],
+      ['prompt', (e) => e.prompt],
+    ]) {
+      const expected = pick(expectedEntry)
+      if (typeof expected !== 'string') continue
+      const actual = field.startsWith('aiBatch.')
+        ? field === 'aiBatch.taskSystemPrompt'
+          ? actualEntry.taskSystemPrompt
+          : actualEntry.userPrompt
+        : field === 'systemPrompt'
+          ? actualEntry.systemPrompt
+          : actualEntry.prompt
+      if (actual !== expected) {
+        report(
+          `langOverrides[${expectedEntry.id}].${field}`,
+          `字节级一致（原版 ${expected.length} 字节）`,
+          actual === undefined ? '<未声明>' : `不一致（实现 ${String(actual).length} 字节）`,
+        )
+      }
+    }
   }
 }
 
