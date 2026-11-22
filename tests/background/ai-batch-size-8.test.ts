@@ -55,6 +55,37 @@ describe('自定义 AI 服务每批条数出厂默认 = 8（对齐原版出厂�
     assert.equal(service.getTextLengthLimits().maxGroupTextLength, 1600)
   })
 
+  it('AI 服务的单请求上限基线 = 1200（原版 AI 基类 `cd`），recommended 模式仍按 批段数×200', () => {
+    // 2026-11-22 对齐：原版 AI 基类 `maxTextLength=1200; maxTextGroupLength=1`
+    // （基类 `De` 是 1800/50 ⇒ 只 AI 服务覆写）。
+    const config = getServiceConfig('openai')
+    assert.ok(config)
+    const merged = applyAiCommonSettings(config, defaults)
+    const service = createService('openai', merged)
+    assert.ok(service)
+    const limits = service.getTextLengthLimits()
+    // recommended：8 段 × 200 = 1600（不取 1200）
+    assert.equal(limits.maxTextLength, 1600)
+    assert.equal(limits.maxTextGroupLength, 8)
+
+    // custom（自定义）模式：单请求上限就是基类默认 1200
+    const customConfig = applyAiCommonSettings(config, {
+      ...defaults,
+      aiBatch: { ...defaults.aiBatch, mode: 'custom' },
+    })
+    const customService = createService('openai', customConfig)
+    assert.ok(customService)
+    const customLimits = customService.getTextLengthLimits()
+    assert.equal(customLimits.maxTextLength, 1200, 'custom 模式单请求上限 = 1200（原版）')
+    assert.equal(customLimits.maxTextGroupLength, 4, 'custom 模式每批段数 = 服务级 4')
+  })
+
+  it('免费引擎不受 AI 基类 1200 影响（基类仍 1800）', () => {
+    const google = createService('google', getServiceConfig('google')!)
+    assert.ok(google)
+    assert.equal(google.getTextLengthLimits().maxTextLength, 1800)
+  })
+
   it('16 段短文本按 8/批打成 2 批（避免大批 hang）', () => {
     const config = getServiceConfig('openai')
     assert.ok(config)

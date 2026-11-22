@@ -171,10 +171,19 @@ export function withRequestTimeout(
 export abstract class BaseTranslationService {
   readonly serviceConfig: ServiceConfig
 
-  /** 默认单请求文本上限。证据：qn.js:69。 */
-  readonly maxTextLength = 1800
-  /** 默认每批段数上限。证据：qn.js:70。 */
-  readonly maxTextGroupLength = 50
+  /**
+   * 默认单请求文本上限。证据：qn.js:69（原版基类 `De`：`maxTextLength=1800`）。
+   *
+   * ⚠️ **AI 服务基类是 1200，不是 1800**（原版 `cd` 类：`maxTextLength=1200;
+   * maxTextGroupLength=1`）⇒ AI 子类覆写本字段（见 `ai.ts`）。
+   */
+  readonly maxTextLength: number = 1800
+  /**
+   * 默认每批段数上限。证据：qn.js:70（原版基类 `De`：`maxTextGroupLength=50`）。
+   *
+   * ⚠️ 同上：原版 **AI 基类是 1** ⇒ AI 子类覆写。
+   */
+  readonly maxTextGroupLength: number = 50
   /** 默认请求超时（ms）。证据：qn.js:71。 */
   readonly defaultRequestTimeout = 30_000
   /** 默认重试次数。证据：qn.js:72。 */

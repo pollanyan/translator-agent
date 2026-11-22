@@ -453,6 +453,38 @@ if (!ONLY || ONLY === 'ours') {
 }
 
 console.log('\n════════ A/B 汇总（同一真实 MiniMax · 同一 fixture）════════')
+
+// —— 配置一致性断言：两侧必须用**同样的配置**，差异才说明是产品差异 ——
+//
+// 抓包得到的「实际每批条数」= 该侧所有多段请求里的最大 items 数；
+// 「协议」= 该侧多段请求是否用 `[[pN]]` 标记；「提示词」= 用户提示词的前缀。
+function profile(r) {
+  const multi = r.requests.filter((x) => x.items > 0)
+  const items = multi.length ? Math.max(...multi.map((x) => x.items)) : 0
+  const marker = multi.length > 0 && multi.every((x) => x.marker)
+  // ⚠️ 比较的是**提示词模板**（`{{text}}` 之前的部分），
+  // 不是首个请求的全文 —— 两侧的首个段落本来就可能不同
+  // （原版先译标题，我们先译父页导航 ⇒ D-019 的正文口径差异）。
+  const raw = r.requests.find((x) => x.items === 0)?.head ?? ''
+  const template = raw.split('\n\n')[0]
+  return { items, marker, userPrompt: template.slice(0, 24) }
+}
+const profiles = results.map((r) => ({ side: r.side, ...profile(r) }))
+for (const p of profiles) {
+  console.log(
+    `[${p.side}] 每批最大条数=${p.items} 标记协议=${p.marker} 用户提示词前缀=${JSON.stringify(p.userPrompt)}`,
+  )
+}
+if (profiles.length === 2) {
+  const [a, b] = profiles
+  const sameItems = a.items === b.items
+  const sameProtocol = a.marker === b.marker
+  const samePrompt = a.userPrompt === b.userPrompt
+  console.log(
+    `   ⇒ 配置一致性：每批条数 ${sameItems ? '✅ 相同' : '❌ 不同'} / 协议 ${sameProtocol ? '✅ 相同' : '❌ 不同'} / 提示词 ${samePrompt ? '✅ 相同' : '❌ 不同'}`,
+  )
+}
+
 for (const r of results) {
   const marker = r.requests.filter((x) => x.marker)
   const plain = r.requests.filter((x) => !x.marker)

@@ -102,6 +102,23 @@ export class AiTranslationService extends BaseTranslationService {
   /** AI 服务标记（影响批次计算逻辑）。 */
   override readonly isAI = true
 
+  /**
+   * ⚠️ **AI 基类的单请求上限是 1200，不是基类的 1800**（原版 `cd` 类：
+   * `maxTextLength=1200; maxTextGroupLength=1`）。
+   *
+   * - **recommended（增强）模式**：单请求上限 = 批段数 × `textLengthPerItem`
+   *   （8 × 200 = 1600）⇒ 本默认值不参与；
+   * - **custom（自定义）模式**：单请求上限就是本值 ⇒ 原版 1200 / 我们此前 1800
+   *   ⇒ **2026-11-22 对齐为 1200**（用户要求「默认值对齐」）。
+   *
+   * ⚠️ **只改 AI 服务**：原版的 google 类是 `maxTextLength=1200;
+   * maxTextGroupLength=25`、bing 是服务配置里的 1800 —— 二者与 AI 基类无关，
+   * 本轮**不动**（动 google 会移动快照矩阵基线，需单独一轮重采）。
+   */
+  override readonly maxTextLength = 1200
+  /** 原版 AI 基类 `cd`：`maxTextGroupLength=1`（AI 路径实际用服务级配置值）。 */
+  override readonly maxTextGroupLength = 1
+
   protected readonly aiConfig: AiServiceConfig
 
   constructor(serviceConfig: ServiceConfig) {
