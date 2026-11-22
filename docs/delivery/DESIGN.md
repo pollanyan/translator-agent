@@ -812,6 +812,45 @@ text
 `modelsOverrides` 可按模型名覆盖 `apiUrl` / `temperature` / `bodyConfigs`
 （如 Claude 的 `thinking: { type: "disabled" }`）。
 
+#### 4.5.1.1 各服务的单请求上限 / 每批段数（2026-11-22 按原版**逐类扫描**对齐）
+
+原版的服务基类默认值（`background.js` 逐个类扫出）：
+
+| 原版类             | `maxTextLength` | `maxTextGroupLength` | 对应服务                                |
+| ------------------ | --------------- | -------------------- | --------------------------------------- |
+| 基类 `De`          | 1800            | 50                   | 通用兜底                                |
+| **AI 基类 `cd`**   | **1200**        | **1**                | openai / claude / gemini / 自定义提供商 |
+| **google 类 `jy`** | **1200**        | **25**               | google                                  |
+| `ci` / `wu` / `g9` | 1800 / 800      | 50 / 3               | 本项目未实现的服务                      |
+
+⚠️ **类默认值 ≠ 有效值**：原版 `getTextLengthLimits()` 里
+**服务配置的 `maxTextLengthPerRequest` / `maxTextGroupLengthPerRequest` 优先**：
+
+```js
+let r = this.maxTextLength;                                       // 类默认
+if (this.serviceConfig?.maxTextLengthPerRequest) r = this.serviceConfig.maxTextLengthPerRequest;
+...
+a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLength;
+```
+
+⇒ 本项目已实现的 6 类服务的**有效值**（对齐后）：
+
+| 服务                  | 单请求字符                              | 每批段数                      | 来源                      |
+| --------------------- | --------------------------------------- | ----------------------------- | ------------------------- |
+| google                | **1200**                                | 50                            | 类默认 1200 + 服务配置 50 |
+| bing                  | 1800                                    | 50                            | 服务配置                  |
+| deepl                 | 1800                                    | 50                            | 服务配置                  |
+| claude                | 2000                                    | 4（custom）/ 8（recommended） | 服务配置                  |
+| gemini                | 3000                                    | 4 / 8                         | 服务配置                  |
+| openai / 自定义提供商 | **1200**（custom）/ 1600（recommended） | 4 / 8                         | AI 基类 + AI 通用设置     |
+
+⚠️ **AI 服务在 recommended 模式下，服务级的 `maxTextLengthPerRequest` 不参与计算**
+（原版 recommended 分支算 `批段数 × textLengthPerItem`）⇒ 生产路径必须先
+`applyAiCommonSettings()`（默认 `itemsPerRequest = 8`）⇒ **8 段 × 200 = 1600 字符**。
+⚠️ **未合并 AI 通用设置时会落到原版代码兜底 `itemsPerRequest ?? 16`**
+⇒ 16 段 × 200 = **3200 字符** —— 这正是 v0.0.38 踩到的 **MiniMax 单请求 hang** 配置
+（v0.0.40 据此把出厂默认定成 8）。两条口径都有单测钉住。
+
 #### 4.5.2 提示词（**逐字保留**，SPEC §4.5）
 
 | 字段           | 原版键                                      | 说明                                                              |

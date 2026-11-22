@@ -80,10 +80,73 @@ describe('自定义 AI 服务每批条数出厂默认 = 8（对齐原版出厂�
     assert.equal(customLimits.maxTextGroupLength, 4, 'custom 模式每批段数 = 服务级 4')
   })
 
-  it('免费引擎不受 AI 基类 1200 影响（基类仍 1800）', () => {
+  it('**本项目已实现的 6 类服务**：单请求上限 / 每批段数与原版逐项一致（2026-11-22）', () => {
+    // 原版逐类扫描（background.js）+ 服务配置覆盖规则：
+    //   基类 De = 1800/50；AI 基类 cd = 1200/1；google 类 jy = 1200/25
+    //   （google 服务配置声明 maxTextGroupLengthPerRequest=50 ⇒ 覆盖 25）。
+    //
+    // ⚠️ **AI 服务在 recommended 模式下，服务级的 `maxTextLengthPerRequest`
+    // 会被覆盖**（原版 `getTextLengthLimits()`：recommended 分支算
+    // `批段数 × textLengthPerItem`）⇒ 生产路径必须**带上 AI 通用设置**
+    // （`applyAiCommonSettings`）才是有效值。
+    const nonAi: Record<string, { len: number; group: number }> = {
+      google: { len: 1200, group: 50 },
+      bing: { len: 1800, group: 50 },
+      deepl: { len: 1800, group: 50 },
+    }
+    for (const [id, want] of Object.entries(nonAi)) {
+      const config = getServiceConfig(id)
+      assert.ok(config, `${id} 应有内置配置`)
+      const service = createService(id, config)
+      assert.ok(service, `${id} 应能构造服务`)
+      const limits = service.getTextLengthLimits()
+      assert.equal(limits.maxTextLength, want.len, `${id} 单请求上限`)
+      assert.equal(limits.maxTextGroupLength, want.group, `${id} 每批段数`)
+    }
+
+    // AI 服务（生产路径 = 合并了 AI 通用设置）：recommended ⇒ 8 段 × 200 = 1600
+    for (const id of ['openai', 'claude', 'gemini']) {
+      const config = getServiceConfig(id)
+      assert.ok(config)
+      const service = createService(id, applyAiCommonSettings(config, defaults))
+      assert.ok(service)
+      const limits = service.getTextLengthLimits()
+      assert.equal(limits.maxTextLength, 1600, `${id} recommended 单请求上限`)
+      assert.equal(limits.maxTextGroupLength, 8, `${id} recommended 每批段数`)
+    }
+  })
+
+  it('⚠️ **未合并 AI 通用设置时**，AI 服务会落到原版代码兜底 16 段/批（= 3200 字符）', () => {
+    // 原版 `iZ()`：recommended 分支 `itemsPerRequest ?? 16` ⇒ 16。
+    // ⚠️ **3200 字符正是 v0.0.38 踩到的 MiniMax 单请求 hang 配置**
+    // （v0.0.40 据此把出厂默认定成 8）。⇒ 生产路径必须始终带上
+    // `applyAiCommonSettings`（默认 itemsPerRequest=8）⇒ 这里把风险显式钉住。
+    const config = getServiceConfig('openai')
+    assert.ok(config)
+    const raw = createService('openai', config)
+    assert.ok(raw)
+    assert.equal(raw.getTextLengthLimits().maxTextGroupLength, 16, '裸配置的兜底 = 16（原版同）')
+    assert.equal(raw.getTextLengthLimits().maxTextLength, 3200, '16 × 200 = 3200 字符')
+
+    const merged = createService('openai', applyAiCommonSettings(config, defaults))
+    assert.ok(merged)
+    assert.equal(merged.getTextLengthLimits().maxTextGroupLength, 8, '生产路径 = 8')
+    assert.equal(merged.getTextLengthLimits().maxTextLength, 1600, '8 × 200 = 1600 字符')
+  })
+
+  it('免费引擎的单请求上限：google = 1200（原版 google 类 `jy`）、bing = 1800', () => {
+    // 2026-11-22 对齐：原版 google 类 `jy` 的类默认 `maxTextLength=1200`
+    // （服务配置未声明 `maxTextLengthPerRequest`）；bing 的服务配置声明 1800。
     const google = createService('google', getServiceConfig('google')!)
     assert.ok(google)
-    assert.equal(google.getTextLengthLimits().maxTextLength, 1800)
+    const googleLimits = google.getTextLengthLimits()
+    assert.equal(googleLimits.maxTextLength, 1200)
+    // 每批段数取服务配置的 `maxTextGroupLengthPerRequest=50`（覆盖类默认 25）
+    assert.equal(googleLimits.maxTextGroupLength, 50)
+
+    const bing = createService('bing', getServiceConfig('bing')!)
+    assert.ok(bing)
+    assert.equal(bing.getTextLengthLimits().maxTextLength, 1800)
   })
 
   it('16 段短文本按 8/批打成 2 批（避免大批 hang）', () => {

@@ -4756,3 +4756,107 @@ function F3(e, t, r) {          // e = 服务配置, t = langOverrides, r = 语�
 ```
 
 ⇒ 之后的每一次对比，**配置差异会当场暴露**，不会把配置差当成产品差。
+
+---
+
+### F-061 google 服务的单请求上限 1800 → **1200** + 「各服务类默认值」一次性对齐（2026-11-22）
+
+> 用户要求：「`maxTextLength` 默认值 1800 → 1200，默认值对齐」；
+> v0.0.47 只对齐了 **AI 服务**（AI 基类 `cd` = 1200/1），
+> **google 仍是基类的 1800** ⇒ 本轮补齐，并把**所有服务**的默认值一次性核完。
+
+#### 1. 原版各服务类的默认值（`background.js` 逐个类扫出来）
+
+| 原版类 | `maxTextLength` | `maxTextGroupLength` | 对应服务 |
+| ------ | --------------- | -------------------- | -------- |
+| 基类 `De` | 1800 | 50 | 通用兜底 |
+| **AI 基类 `cd`** | **1200** | **1** | openai / claude / gemini / 自定义 |
+| **google 类 `jy`** | **1200** | **25** | google |
+| `ci` | 1800 | （继承 50） | yandex 等（本项目未实现） |
+| `wu` / `g9` | 800 | 3 / 50 | 其它服务（本项目未实现） |
+
+⚠️ **类默认值 ≠ 有效值**：原版 `getTextLengthLimits()` 里
+**服务配置的 `maxTextLengthPerRequest` 优先于类默认**，
+`maxTextGroupLengthPerRequest` 同理：
+
+```js
+let r = this.maxTextLength;                                  // 类默认
+if (this.serviceConfig?.maxTextLengthPerRequest) r = this.serviceConfig.maxTextLengthPerRequest;
+...
+a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLength;
+```
+
+⇒ google 的服务配置声明了 `maxTextGroupLengthPerRequest: 50`（**覆盖**类默认 25），
+但**没声明** `maxTextLengthPerRequest` ⇒ 单请求上限取类默认 **1200**。
+
+#### 2. 对齐后的有效值总表（全部服务）
+
+| 服务 | 原版有效值（字符/段数） | 本项目（对齐后） | 状态 |
+| ---- | ---------------------- | --------------- | ---- |
+| google | **1200 / 50** | 1200 / 50 | ✅ 本轮 |
+| bing | 1800 / （服务配置） | 1800 | ✅ 原本就对 |
+| deepl | 1800 | 1800 | ✅ 原本就对 |
+| claude | 2000（服务配置） | 2000 | ✅ 原本就对 |
+| gemini | 3000（服务配置） | 3000 | ✅ 原本就对 |
+| openai / 自定义提供商 | **1200**（AI 基类） | **1200** | ✅ v0.0.47 |
+| 基类兜底 | 1800 / 50 | 1800 / 50 | ✅ 原本就对 |
+
+⇒ **本项目已实现的 6 类服务，有效值与原版逐项一致**。
+
+#### 2.1 顺带查清一个**隐藏的 3200 字符口径**（recommended 模式会覆盖服务级上限）
+
+原版 `getTextLengthLimits()` 的 recommended 分支：
+
+```js
+if (this.isAI) {
+  let o = qn(this.serviceConfig);              // aiBatch.mode
+  if ((a = iZ(this.serviceConfig, n)), o === "recommended") {
+    let s = this.serviceConfig.aiBatch;
+    let u = li(s?.textLengthPerItem) ?? 200;
+    r = a * u;                                  // ← **覆盖** 服务级的 maxTextLengthPerRequest
+    i = r;
+  }
+}
+```
+
+⇒ **AI 服务在 recommended 模式下，服务配置里的 `maxTextLengthPerRequest`
+（claude 2000 / gemini 3000）不参与计算**；单请求上限 = `批段数 × 200`。
+
+⇒ 而 `iZ()` 的兜底是 `itemsPerRequest ?? 16` ⇒ **裸配置**（没合并 AI 通用设置）
+会落到 **16 段/批 × 200 = 3200 字符** —— **这正是 v0.0.38 踩到的 MiniMax
+单请求 hang 配置**（v0.0.40 据此把出厂默认定成 8）。
+
+⇒ 本项目的生产路径**始终**先 `applyAiCommonSettings()`（默认
+`itemsPerRequest = 8`）⇒ 有效值 **8 段 × 200 = 1600 字符** ✓。
+已用单测把两条口径都钉住（`tests/background/ai-batch-size-8.test.ts`）：
+「裸配置 = 16 段/3200 字符」与「生产路径 = 8 段/1600 字符」。
+
+#### 3. 影响与验证
+
+- google 的单请求上限 1800 → 1200 ⇒ **批次变小、请求变多** ⇒
+  快照矩阵的**采样数据必须重采**（否则数据与产物不同源）⇒ 本轮全量重采 16 组。
+- 指标口径不变（阈值 / 归一化 / 比较器一律未动，F-029）。
+
+**重采结果（edge · 快照口径 `--snapshot`）**：**16/16 全 ✅**
+
+| 页 | C1 双语×Google | C2 双语×Bing | C3 仅译文×Google | C4 仅译文×Bing |
+| -- | -------------- | ------------ | --------------- | -------------- |
+| P1 | ✅ 0.0/0.0/0.0 | ✅ 0.0/0.0/0.0 | ✅ 0.0/0.0/0.0 | ✅ 0.0/0.0/0.0 |
+| P2 | ✅ 0.5/0.0/0.0 | ✅ 0.5/0.0/0.0 | ✅ 0.0/0.0/0.0 | ✅ 0.0/0.0/0.0 |
+| P3 | ✅ 0.5/0.5/0.0 | ✅ 0.0/0.5/0.0 | ✅ 0.0/0.0/0.0 | ✅ 0.0/0.0/0.0 |
+| P4 | ✅ 0.0/1.6/0.0 | ✅ 0.0/1.0/0.0 | ✅ 0.0/0.0/0.0 | ✅ 0.0/0.0/0.0 |
+
+（格式：漏译 / 多译 / 落点，百分比）
+⇒ **32/32 验收基线保持**；且 32 个结果文件 `capturedAt` **同为 2026-11-22**（同源，
+比旧基线「chrome 节跨天、不可计入分母」更干净）⇒ **edge 16 组可计入达标分母**。
+
+⚠️ **另外记录一次口径澄清**（避免下一轮重复踩）：
+本轮先跑的是**实时页面**口径（`--browser=edge`，不�� `--snapshot`），
+P3-C2 / P4-C3 / P4-C4 出现 ❌（带工具自己的「页面 DOM 不对称」告警）。
+查证结论：**不是本次改动引入的回归** ——
+① 用 v0.0.43 之前的旧构建（`/tmp/legacy-repo/dist`）在 MDN 上复测，
+   页脚同样是「首屏 0 段 / 滚到底 23 段」⇒ 与新构建一致；
+② 差异来源是**页面 DOM 随时间变化**（MDN 的页脚是懒加载的）
+   + **实时页面口径**两侧 DOM 不同源；
+③ **验收门禁是快照口径**（`--snapshot`，冻结 DOM）⇒ 本轮按快照口径重采 ⇒ 16/16 全绿。
+⇒ **实时页面口径的结果只作参考，不计入达标分母**（F-038 / F-039 的既有口径）。

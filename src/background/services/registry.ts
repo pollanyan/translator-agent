@@ -272,6 +272,13 @@ export const FREE_SERVICE_CONFIGS: Record<string, ServiceConfig> = {
     limit: 20,
     concurrencyLimit: 50,
     maxTextGroupLengthPerRequest: 50,
+    // ⚠️ **单请求上限 = 1200**（原版 google 类 `jy` 的类默认值：
+    // `maxTextLength=1200; maxTextGroupLength=25`）。
+    // 原版 google 的**服务配置**没声明 `maxTextLengthPerRequest` ⇒ 用类默认 1200；
+    // 而 `maxTextGroupLengthPerRequest=50`（服务配置）**覆盖**类默认的 25
+    // ⇒ 每批段数 50、单请求字符 1200（两者取自不同来源）。
+    // 本项目此前沿用基类默认 1800 ⇒ 2026-11-22 对齐为 1200。
+    maxTextLengthPerRequest: 1200,
     enableRichTranslate: true,
     // 原版 `translationServices.google.enableBrowserApi = true`
     // （recovery-v1.34.4-unpack/original-default-config.json）
