@@ -4860,3 +4860,218 @@ P3-C2 / P4-C3 / P4-C4 出现 ❌（带工具自己的「页面 DOM 不对称」�
    + **实时页面口径**两侧 DOM 不同源；
 ③ **验收门禁是快照口径**（`--snapshot`，冻结 DOM）⇒ 本轮按快照口径重采 ⇒ 16/16 全绿。
 ⇒ **实时页面口径的结果只作参考，不计入达标分母**（F-038 / F-039 的既有口径）。
+
+---
+
+### F-062 恢复原版的**逐段同语言过滤**（中文被「翻译」成中文 + 仅译文模式剧烈闪动）（2026-11-23 定案并修复）
+
+> **用户实报（2026-11-23，三张截图 + 文字描述）**：
+> 1. 首页出现**中文翻译成中文**：`2026 年 APEC「中国年」` 被翻成
+>    `2026 年 APEC"中国年"`（**只是引号变了**）；
+> 2. 后续页面同样有中文翻译成中文，但**有的地方又正常**；
+> 3. 上面两条是**双语对照**；切到**仅译文**看着正常，只是**页面会剧烈闪动，然后回归正常**。
+
+#### 1. 真因：v0.0.41 把原版的逐段同语言过滤**整体删掉**了
+
+原版 `Yr()`（mK_2.js:9815，被 `s2()` entry.js:24036 调用）：
+
+```js
+function Yr(e, t, n) {
+  let { ignoreZhCNandZhTW: r } = n,
+      i = We(e), o = We(t), a = i === o;
+  return a ? !0 : (r === !0 && (a = i.startsWith("zh") && o.startsWith("zh")), a);
+}
+```
+
+⇒ 原版在**请求级**跳过同语言段落（同语言段落**根本不发给引擎**）。
+
+**v0.0.41（2026-11-20）**因「多语页面整页拒绝翻译」把这一步删掉，改成
+「全部发给引擎 + 渲染期『译文==原文 ⇒ 不插入元素』兜底」。
+
+⇒ ⇒ **那条兜底不成立**：模型会把中文原文「翻译」成**引号不同**的中文
+⇒ 「译文 != 原文」⇒ **中文译文被插进页面** ⇒ 用户截图 1/2。
+
+#### 2. 「有的地方正常」的原因：逐段判定是**投票**出来的
+
+原版 `Tt()`（@1322324）+ `tNe()` 投票：候选 = `[CLD 结果, 本地中文检测, 页面语言]`。
+实测三语页（`tools/` 探针）：中文段 → `zh-CN`（判同语言）、英文段 → `auto`、
+阿语段 → `ar` ⇒ **只有真正的中文段会被判同语言** ⇒ 「有的地方正常」。
+
+#### 3. 「剧烈闪动」的机制
+
+仅译文模式下，译文**就地替换**原文。修复前：中文段也被「翻译」⇒ 译文元素
+被插入 → 随后又因「译文==原文」不成立/内容变化而被**移除或替换**
+⇒ 实测（整页中文的 fixture）：
+
+| 构建 | 首屏译文元素 | 滚动后 | 「中文→中文」 |
+| ---- | ----------- | ------ | ----------- |
+| 修复前 | 19 | **13**（↓ 6 个被移除/替换 ⇒ **闪动**） | 有 |
+| **修复后** | **3** | **3**（稳定 ⇒ **不闪动**） | **0** ✅ |
+
+#### 3.1 「剧烈闪动」的**量化证据**（`tools/verify-translation-only-stability.mjs`）
+
+仅译文模式（整页中文的 fixture，Google 引擎）：
+
+| 构建 | DOM 变更速率 | 就地替换元素数取值 | 判定 |
+| ---- | ----------- | ----------------- | ---- |
+| 修复前（不过滤同语言） | **~3,500 次/秒**（累计 0→29,249） | 0, 9, 1, 8, 7（**抖动**） | ❌ 剧烈闪动 |
+| **修复后** | **0.0 次/秒**（累计冻结在 23） | 恒定 | ✅ 稳定 |
+
+⇒ 闪动的直接成因就是「中文段落被反复『翻译』成略有差异的中文」⇒
+译文元素被**插入 → 移除 → 再插入**。
+
+#### 4. 修复（v0.0.49）
+
+`src/content/index.ts`：**恢复**请求级过滤（同语言段落不发引擎）：
+
+```ts
+const usable = prepared
+  .map((item, index) => ({ item, index }))
+  .filter(({ index }) => !isSameTargetLang(detected[index], to, {
+    ignoreZhCNandZhTW: rule.ignoreZhCNandZhTW === true,
+  }))
+  .map(({ item, index }) => ({ ...item, from: detected[index], requestFrom: froms[index] }))
+```
+
+⇒ **为什么现在能恢复**（v0.0.41 当初删掉它是对的）：
+当时逐段检测**不可靠**（CLD 把英文段误判成 zh-CN）⇒ 多语页被整页误杀。
+现已按原版 `Tt()` + `tNe()` 投票复刻（v0.0.21），实测三语页判定正确
+⇒ 过滤**只**命中真正的同语言段落。
+
+⚠️ **教训**：过滤本身没错，错的是**当时的检测质量**。
+修复检测后必须把过滤恢复，并放在**请求级**（不能只靠渲染期兜底）。
+
+#### 5. 顺带查清：MiniMax 的 `insufficient_balance_error (1008)`
+
+复测时发现用户给的 MiniMax key 返回 **HTTP 402 `insufficient_balance_error`**
+⇒ 所有 AI 请求被拒 ⇒ 页面一条译文都没有。
+⇒ **这是账户余额问题，不是代码问题**（用户需充值或换 key）。
+
+### F-063 「隐藏元素变可见」与「动态重扫」撞车 ⇒ **同一段渲染两次**（页面上叠两个一模一样的译文 wrapper）（2026-11-23 定案并修复）
+
+> **发现路径**：F-062 修复同语言过滤后，`tools/probe-cn2cn.mjs` 仍报「1 个中文→中文」。
+> 复查发现**探针口径本身有误**（它把译文 wrapper 的前一个兄弟节点当「原文」），
+> 真正的现象是：**同一段的译文 wrapper 在页面上出现了两次**。
+
+#### 1. 现象
+
+workbuddy 三语 fixture（`tools/probe-workbuddy-fixture.mjs --serve` ⇒ 9877 父页 / 9878 inner.html），
+`translationMode=dual` + bing + `auto → zh-CN`，滚动 4000 / 9000 后：
+
+| 段落 | 原文 | 页面上译文 wrapper 数 |
+| ---- | ---- | -------------------- |
+| `H2.section-title` | `Theme and Three Priorities` | **2** |
+| `H2.section-title` | `المحور والأولويات الثلاث` | **2** |
+| `H2.section-intro` | `2026 年 APEC「中国年」…` | 0（同语言被过滤，正确） |
+
+⇒ 叠加的 wrapper 内容**完全相同**（同一条译文被插入两次）。
+
+#### 2. 真因：两条收集路径**撞车**，而「已译」判据**只覆盖渲染之后**
+
+本项目判「这段翻过了」只有两个依据：
+
+- `state.renders`（容器 + 源文本）—— **渲染完成后**才写入；
+- `queuedContainerTexts`（容器 + 归一化源文本）—— 「已排队」标记。
+
+⇒ **本轮已接手、但还没渲染完**的段落，两个判据都命不中。
+
+DIAG 实录（`parseRoot` 临时日志，`/tmp/dup2.log`）：
+
+```
+[7] parseRoot mode=skipAndMark root=SECTION.section reveal in scanned=34 fresh=34
+    detail=[{"id":2002,"c":"H2.section-title","t":"Theme and Three Priorities",…},
+            {"id":2003,"c":"H2.section-title","t":"المحور والأولويات الثلاث",…}, …]
+[8] parseRoot mode=none root=DIV.v v-en scanned=1 fresh=1
+    detail=[{"id":3000,"c":"H2.section-title","t":"Theme and Three Priorities","hit":false,"fresh":true}]
+[9] render id=2002 container=H2.section-title text="Theme and Three Priorities"
+[20] render id=3000 container=H2.section-title text="Theme and Three Priorities"   ← 同一段渲染两次
+```
+
+⇒ 「隐藏元素变可见」路（`parseRoot` 的 `queuedMode='skipAndMark'`，v0.0.45 引入）一次性收了 34 段；
+紧接着**动态重扫**路（`queuedMode='none'`，`src/content/dynamic-rescan.ts:325`）把**还在途**的段**再收一遍**
+（`hit:false` ⇒ 尚未进 `state.renders`）⇒ 第二次发请求、第二次渲染 ⇒ 两个 wrapper。
+
+⚠️ **已渲染的段不会重复**（日志里 `hit:true` 的 detail 全部 `fresh:false`）⇒
+问题**只**发生在「本轮在途」这个窗口。
+
+#### 3. 原版怎么避免
+
+原版有**两层**去重，本项目都缺：
+
+1. **容器级段落登记**（`bO()` @10196 / `oce()` @9292）：
+
+   ```js
+   function oce(e,t){return e.paragraphs=e.paragraphs?.filter(n=>!G3(n)),
+     e.paragraphs?.find(n=>n.rootNodes.some(r=>r===t.rootNodes[0]))}
+   // bO()：let l=oce(s,t); if(l)return l; s.paragraphs=s.paragraphs||[],s.paragraphs.push(t), …
+   ```
+
+   ⇒ **登记发生在「解析登记」那一刻**（`s.paragraphs.push(t)`），**早于** `await s2(...)` 发请求
+   ⇒ 原版的「已解析」状态天然覆盖**在途窗口**；失败/放弃/同语言时 `S9(s,t)` 注销以便重试。
+   ⇒ 每次 `traverseContent` 到的段落都过 `bO()`（`Y9()` @10037 的 `onParagraph`）⇒ 跨遍历持久生效。
+
+2. **mark 管理器**（`$n.hasMark`，entry.js:16590-16680 的 `$n`）：
+   `jp()` @10043 建容器时逐元素 `mark`；动态重扫 `vge().x()` @10466 `clearMark(E,!1)`
+   后 `Y9(...,"dynamic")`；`S(E)` @10499 用 `hasMark(L) || L.hasAttribute("data-imt-p")`
+   跳过「已处理过」的段。
+
+⇒ **结论**：原版是「**登记即去重**」，本项目是「**渲染完才去重**」⇒ 少了在途窗口这一环。
+
+#### 4. 修复（v0.0.49）
+
+`src/content/index.ts`：
+
+- 新增**在途登记**（与 `queuedContainerTexts` 并列、但语义不同）：
+
+  ```ts
+  const inFlightContainerTexts = new Map<Element, Map<string, number>>()
+  function isInFlight(paragraph: Paragraph): boolean
+  function markInFlight(paragraph: Paragraph): void   // 计数 +1
+  function unmarkInFlight(paragraph: Paragraph): void // 计数 -1，≤1 时删除
+  ```
+
+  键 = `normalizeSourceText(paragraph.text)`，与 queued registry 同口径。
+
+- `translateRound` 拆成**内层 + 包装层**，包装层在**准备前**登记、**轮次结束（finally）**注销：
+
+  ```ts
+  const translateRound = async (round: Paragraph[]): Promise<void> => {
+    for (const paragraph of round) markInFlight(paragraph)
+    try { await translateRoundInner(round) }
+    finally { for (const paragraph of round) unmarkInFlight(paragraph) }
+  }
+  ```
+
+  ⇒ 登记覆盖「准备 → 检测 → 请求 → 渲染」全程；
+  成功/失败/取消都在 `finally` 注销 ⇒ **失败的段仍可被重扫重试**（对齐原版 `S9()` 的注销语义）。
+
+- `parseRoot` 的 fresh 过滤加一条**在途**判据（对 `queuedMode='none'` 也生效）：
+
+  ```ts
+  if (isInFlight(paragraph)) return false
+  ```
+
+⚠️ **为什么不能用 `isAlreadyQueued` 做这件事**（v0.0.45 → v0.0.45b 的回退教训）：
+「已排队」≠「一定会翻」——首轮排队的段要靠视口观察器才发得出去，
+而动态重扫的 dirty root 可能是 **body 级** ⇒ 它若也跳过/登记，首轮那些段**永远发不出去**
+⇒ 快照矩阵 P2-C1 **段落数 197→186、漏译 0.5%→4.6%**。
+⇒ **在途窗口比「已排队」窄得多**（本轮接手 ⇒ 必然处理完 ⇒ 轮次结束即注销）⇒ 不引入该回归。
+
+#### 5. 验证
+
+临时探针（`tools/.dupcheck.mjs`，Edge headless + `dist` 扩展，
+9877 父页 + 9878 inner.html，bing / `auto → zh-CN` / dual，滚动 4000 / 9000），
+统计每个父容器下 `.immersive-translate-target-wrapper` 的**同文本重复数**：
+
+| 构建 | 父页 wrapper | inner 页 wrapper | **同文本重复** |
+| ---- | ----------- | --------------- | -------------- |
+| 修复前 | 0 | 54 | **4**（英/阿标题各 2） |
+| **修复后** | 0 | **52** | **0** ✅ |
+
+⇒ 「重复译文 wrapper」清零；wrapper 总数 54→52 正是去掉的 2 个重复项。
+
+⚠️ **教训**：
+① 「已译」判据要覆盖**在途窗口**（原版是「登记即去重」，不是「渲染完才去重」）；
+② 动态重扫与「隐藏元素变可见」两条收集路径**会撞车** —— 收集期必须有「本轮在途」这层保险；
+③ 探针的「原文」取法要小心：本轮初版探针把译文 wrapper 的前一个兄弟节点当原文 ⇒ 报出假的「中文→中文」。
+

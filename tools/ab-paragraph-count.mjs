@@ -43,7 +43,7 @@ const POLL = Number(arg('poll', '700'))
 const TARGET = arg('target', 'zh-CN')
 const SERVICE = arg('service', 'google')
 const ORIGINAL_PATH = arg('original', '/Users/yanbl/translator-agent-original-plugin')
-const OURS_PATH = arg('ours', '/Users/yanbl/work/translator-agent/dist')
+const OURS_PATH = arg('ext', arg('ours', '/Users/yanbl/work/translator-agent/dist'))
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -259,6 +259,15 @@ async function runSide(side) {
             inPlace: document.querySelectorAll('[data-imt-translation-only]').length,
             p: document.querySelectorAll('p').length,
             zh: (document.body.innerText.match(/[一-鿿]/g) || []).length,
+            // 「中文→中文」检测：译文 wrapper 的上一个兄弟是中文原文，且译文也是中文
+            cn2cn: [...document.querySelectorAll('.immersive-translate-target-wrapper')].filter(
+              (w) => {
+                const CJK = /[\u4e00-\u9fff]/
+                const src = w.previousElementSibling?.textContent ?? ''
+                const tr = w.textContent ?? ''
+                return CJK.test(src) && CJK.test(tr)
+              },
+            ).length,
             // 译文 wrapper 的文本（用于查重复）
             t: [...document.querySelectorAll('.immersive-translate-target-wrapper')]
               .map((el) => (el.textContent || '').replace(/\s+/g, ' ').trim())
@@ -294,6 +303,9 @@ async function runSide(side) {
     { wraps: 0, inner: 0, loads: 0 },
   )
   const scrollSum = (f, k) => f.frames.reduce((a, x) => a + (x?.[k] ?? 0), 0)
+  let cn2cn = 0
+  for (const f of afterScroll.frames) cn2cn += f?.cn2cn ?? 0
+  console.log(`[${side}] 「中文→中文」译文元素：${cn2cn} 个`)
   const dupWraps = {}
   for (const f of afterScroll.frames) {
     for (const t of f?.t ?? []) dupWraps[t] = (dupWraps[t] ?? 0) + 1

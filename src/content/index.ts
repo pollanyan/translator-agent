@@ -354,6 +354,60 @@ function markQueued(paragraph: Paragraph): void {
 }
 
 /**
+ * **「在途」段落登记**（容器 + 源文本 → 计数）。
+ *
+ * ⚠️ **为什么需要它**（2026-11-23 实测踩坑，workbuddy 三语页）：
+ * 「隐藏元素变可见后重新处理」那条路（`onRevealed` → `parseRoot(..., 'skipAndMark')`）
+ * 正在翻一批段时，**动态重扫**（MutationObserver）会把这批段**再收一遍**：
+ * 此时它们**还没渲染** ⇒ `state.renders` 里没有记录 ⇒
+ * 「已译段落」判据（容器 + 源文本）命不中 ⇒ **同一段被翻两次**、
+ * **页面上叠两个一模一样的译文 wrapper**（实测英文/阿语标题各多一个）。
+ *
+ * 原版不会这样：原版的 mark 管理器（`$n.hasMark`，W:25623）在**排队时**就
+ * 记下「这个元素处理过」⇒ 后续任何扫描都跳过。
+ *
+ * ⚠️ **与 `queuedContainerTexts`（已排队）的区别**：
+ * - queued = 「进了队列」——可能还在等视口门禁、**永远发不出去**
+ *   ⇒ 不能当「已处理」（v0.0.45b 实测：拿它拦截会让首轮段落永远发不出去 ⇒
+ *   快照矩阵 P2-C1 段落数 197→186、漏译 0.5%→4.6%）。
+ * - in-flight = 「**本轮已经接手**（准备 → 检测 → 请求 → 渲染）」——
+ *   期间任何再次扫描都应跳过，轮次结束即解除 ⇒ 失败/取消的段仍可被重扫重试。
+ */
+const inFlightContainerTexts = new Map<Element, Map<string, number>>()
+
+/** 该「容器 + 源文本」是否正在处理中。 */
+function isInFlight(paragraph: Paragraph): boolean {
+  if (!paragraph.container) return false
+  const counts = inFlightContainerTexts.get(paragraph.container)
+  if (!counts) return false
+  return (counts.get(normalizeSourceText(paragraph.text)) ?? 0) > 0
+}
+
+/** 登记「容器 + 源文本」正在处理中（计数 +1）。 */
+function markInFlight(paragraph: Paragraph): void {
+  if (!paragraph.container) return
+  let counts = inFlightContainerTexts.get(paragraph.container)
+  if (!counts) {
+    counts = new Map<string, number>()
+    inFlightContainerTexts.set(paragraph.container, counts)
+  }
+  const key = normalizeSourceText(paragraph.text)
+  counts.set(key, (counts.get(key) ?? 0) + 1)
+}
+
+/** 解除「容器 + 源文本」的处理中登记（计数 -1）。 */
+function unmarkInFlight(paragraph: Paragraph): void {
+  if (!paragraph.container) return
+  const counts = inFlightContainerTexts.get(paragraph.container)
+  if (!counts) return
+  const key = normalizeSourceText(paragraph.text)
+  const value = counts.get(key) ?? 0
+  if (value <= 1) counts.delete(key)
+  else counts.set(key, value - 1)
+  if (counts.size === 0) inFlightContainerTexts.delete(paragraph.container)
+}
+
+/**
  * 把**新出现**的段落交给可见性观察器（动态重扫用）。
  *
  * ⚠️ **不能直接翻**：首轮只翻「视口 + 2 屏」内的内容（原版的延迟渲染），
@@ -767,7 +821,19 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   // 块级 + smart 前缀时是 `<br/><font outer><font inner>…</font></font>`
   // （`<br/>` 在 wrapper 之前，与原版 `kN` 的 `p.join("")` 行为一致）。
   // 因此必须插入 template 的**全部子节点**，只取 firstElementChild 会丢掉 wrapper。
+  //
+  // ⚠️ 与原版同构，原版插入点**也不净化**：
+  //   原版 `o.innerHTML = Ri?.createHTML(i) || i`（content_main/entry.js:22108、22141），
+  //   而 `Ri` 是 Trusted Types 的**恒等**策略（content_main/ml.js:16-20
+  //   `trustedTypes.createPolicy("sanitizer", { createHTML: (e)=>e, createScript: (e)=>e })`）
+  //   ⇒ `createHTML` 原样返回，插入点不做标签净化。
+  //   净化在**译前**完成：原版 `I9()` 的 `Jt.sanitize(Wre(e.targetText), {ADD_TAGS: rule.domPurifyAddTags})`
+  //   （content_main/entry.js:9524 附近）≈ 本项目 `escapePlainTranslation()`
+  //   （src/content/rich-text.ts:899，纯文本分支转义 + `sanitizeRichHtml`）。
+  //   这里的 `html` 由本项目 `buildTranslationHtml()` + `buildTargetWrapper()` 自建，
+  //   标签集有限（`font` / `br` / `span` + class/style），不含用户可控脚本入口。
   const template = document.createElement('template')
+  // pi-lens-ignore: no-inner-html, ts-xss-dom-sink -- 原版同构（恒等 Trusted Types 策略），净化在译前完成
   template.innerHTML = html
   const nodes = Array.from(template.content.childNodes)
   if (nodes.length === 0) return
@@ -1356,6 +1422,16 @@ function setupDynamicRescan(
     const fresh = paragraphs.filter((paragraph) => {
       if (!paragraph.container) return true
       if (translatedByContainer.get(paragraph.container)?.has(paragraph.text)) return false
+      // **在途**（本轮已接手、还没渲染）⇒ 跳过。
+      //
+      // 原版等价物：`bO()` 解析时 `s.paragraphs.push(t)` + `oce()` 查重
+      // （`all-functions.js:10196` / `:9292`）⇒ 已登记的段不再翻第二遍。
+      //
+      // ⚠️ **不能用「已排队」（`isAlreadyQueued`）来做这件事**：
+      // 「已排队」= 进了队列但可能**永远发不出去**（等视口门禁）
+      // ⇒ 拿它拦截会让首轮那些段永远翻不了（快照矩阵 P2-C1 段落数 197→186、
+      // 漏译 0.5%→4.6%，实测；v0.0.45 → v0.0.45b 的回退原因）。
+      if (isInFlight(paragraph)) return false
       if (queuedMode !== 'none' && isAlreadyQueued(paragraph)) return false
       return true
     })
@@ -1457,13 +1533,13 @@ function buildScanOptions(
   extra: { idOffset?: number; skipOwnTranslations?: boolean } = {},
 ) {
   // 原版 `preTranslateLimiter`（entry.js:19095-19106）：仅 `"main"` 口径生效。
+  //
+  // `rule` 是 zod `looseObject` 推断出的 `GeneralRule`（带索引签名），
+  // 直接满足 `applyPreTranslateLimiter` 的 `Record<string, unknown>` 约束，
+  // 无需 `as unknown as` 断言。
   const limited =
     translationArea === 'main'
-      ? applyPreTranslateLimiter(
-          rule as unknown as Record<string, unknown>,
-          [...rule.selectors],
-          [...rule.excludeSelectors],
-        )
+      ? applyPreTranslateLimiter(rule, [...rule.selectors], [...rule.excludeSelectors])
       : { selectors: [] as string[], excludeSelectors: [] as string[] }
   return {
     root,
@@ -1728,7 +1804,7 @@ async function translatePage(payload: {
    *   3. 组内按限额切批；
    *   4. 逐批发给引擎，译文按 DESIGN §12 渲染。
    */
-  const translateRound = async (round: Paragraph[]): Promise<void> => {
+  const translateRoundInner = async (round: Paragraph[]): Promise<void> => {
     const prepared = round.flatMap((paragraph) => {
       const rich = buildRichText({ parts: paragraph.parts, delimiters })
       // **HTML 形态**（原版 `t1()` 的 `s.html`，DESIGN §4.4.1）：
@@ -1878,20 +1954,33 @@ async function translatePage(payload: {
 
     // **同语言段落过滤**（原版 `s2()` entry.js:24036 → `Yr()` mK_2.js:9815）。
     //
-    // 2026-11-20（v0.0.41）修「多语页面拒绝翻译」：原版里「原文语言」下拉框的
-    // 取值**不影响翻译结果**——逐段 `languageByLocal` 只用于提示/分组，真正决定
-    // 「是否渲染译文」的是引擎返回的文本与原文是否相同（`译文==原文 ⇒ 不插入元素`）。
-    // 此前本项目把 `detected==to` 的段落**直接过滤掉**（不发给引擎）⇒
-    // 多语页面（如中/英/阿三语对照页）里被 CLD 误判为 zh-CN 的非中文段落也被跳过，
-    // 表现为「检测到 zh-CN 与目标一致 ⇒ 整页拒绝翻译」。用户实证据此报错。
-    // ⇒ 不再按 detected 提前过滤段落，全部发给引擎，由「译文==原文不渲染」兜底：
-    //   - 单语中文页：引擎原样返回 ⇒ 不渲染（结果不变，仅多几次无害请求）；
-    //   - 多语页：英/阿段正常译出，中文段原样返回不渲染（与原版一致）。
-    const usable = prepared.map((item, index) => ({
-      ...item,
-      from: detected[index],
-      requestFrom: froms[index],
-    }))
+    // ⚠️ **2026-11-22 恢复这一步**（v0.0.44 之后的用户实报）：
+    // v0.0.41 曾把「按 detected 提前过滤」**整体删掉**，只靠渲染期
+    // 「译文==原文 ⇒ 不插入元素」兜底。实测那条兜底**不够**：
+    // MiniMax 把中文原文「翻译」成**引号不同**的中文
+    // （`2026 年 APEC「中国年」` → `2026 年 APEC"中国年"`）
+    // ⇒ 「译文!=原文」⇒ **中文译文被插进页面**（用户截图 1/2）。
+    // ⇒ 必须恢复原版的**请求级**过滤：同语言段落**根本不发给引擎**。
+    //
+    // ⚠️ **为什么 v0.0.41 删掉它是对的、现在能恢复**：
+    // 当时逐段检测**不可靠**（CLD 把英文段误判成 zh-CN）⇒ 多语页被整页误杀。
+    // 现已按原版 `Tt()` + `tNe()` 投票复刻（v0.0.21），实测三语页：
+    //   中文段 → `zh-CN`（判同语言 ⇒ 跳过）、
+    //   英文段 → `auto`、阿语段 → `ar`（⇒ 照译）
+    // ⇒ 过滤**只**命中真正的同语言段落，多语页不再被整页误杀。
+    const usable = prepared
+      .map((item, index) => ({ item, index }))
+      .filter(
+        ({ index }) =>
+          !isSameTargetLang(detected[index], to, {
+            ignoreZhCNandZhTW: rule.ignoreZhCNandZhTW === true,
+          }),
+      )
+      .map(({ item, index }) => ({
+        ...item,
+        from: detected[index],
+        requestFrom: froms[index],
+      }))
 
     // **按行分片**（原版 `_Ne()` mK_2.js:9739-9809 · F-041 / F-051）。
     //
@@ -2074,6 +2163,34 @@ async function translatePage(payload: {
           clearLoadingByIds([...resolvedIds])
         }
       })
+    }
+  }
+
+  /**
+   * 翻译一轮（**在途登记包裹**）。
+   *
+   * ⚠️ **为什么要在这一层登记「在途」**（2026-11-23 实测踩坑）：
+   * 「隐藏元素变可见后重新处理」那条路（`onRevealed` → `parseRoot(..., 'skipAndMark')`）
+   * 正在翻一批段时，**动态重扫**（MutationObserver）会把这批段**再收一遍**：
+   * 此时它们**还没渲染** ⇒ `state.renders` 里没有记录 ⇒
+   * 「已译段落」判据（容器 + 源文本）命不中 ⇒ **同一段被翻两次**、
+   * **页面上叠两个一模一样的译文 wrapper**（实测英文 / 阿语标题各多一个）。
+   *
+   * 原版不会这样：原版 `bO()`（`all-functions.js:10196`）在**解析登记**那一刻
+   * 就 `s.paragraphs.push(t)`（容器级 `paragraphs` 数组 + `oce()` 按
+   * `rootNodes[0]` 同一性查重）⇒ 后续任何一次遍历（`Y9()` → `bO()`）
+   * 都会 `oce()` 命中 ⇒ **直接 return，不再翻译**。
+   *
+   * ⇒ 本项目的等价物 = 「本轮已接手」窗口（在途）：准备 → 检测 → 请求 → 渲染
+   * 全程登记，轮次结束（成功 / 失败 / 取消）即解除 ⇒ 失败的段仍可被重扫重试
+   * （原版失败时 `S9(s,t)` 从 `s.paragraphs` 里注销，语义一致）。
+   */
+  const translateRound = async (round: Paragraph[]): Promise<void> => {
+    for (const paragraph of round) markInFlight(paragraph)
+    try {
+      await translateRoundInner(round)
+    } finally {
+      for (const paragraph of round) unmarkInFlight(paragraph)
     }
   }
   // 动态重扫复用同一套流程（准备 → 分组 → 请求 → 渲染）
