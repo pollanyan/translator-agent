@@ -9,6 +9,8 @@
  * 参见 docs/delivery/DESIGN.md §3、§4.2。
  */
 
+import { STANDARD_LANGUAGE_CODES } from './languages.ts'
+
 /** 自动检测。 */
 export const AUTO_LANG = 'auto'
 
@@ -300,10 +302,15 @@ export function isSameLang(a: string, b: string): boolean {
  *
  * `zh` / `zh-Hans*` / `zh-*` → `zh-CN`；`zh-HK*` → `zh-HK`；
  * `zh-Hant*` / `zh-TW*` / `yue*` → `zh-TW`；`iw` → `he`；`jv` → `jw`；
- * 其余在引擎语言表里查标准码，查不到就去掉 `-` 后再查，
+ * 其余在**原版标准语言码表**（`ni`，128 个码）里查，查不到就去掉 `-` 后再查，
  * 仍查不到 → `auto`。
+ *
+ * ⚠️ 标准码表用的是原版 `ni`（`recovery-v1.34.4-unpack/wakaru-unpack/content_main/Qi.js`），
+ * **不是**引擎语言表 `GOOGLE_LANG_MAP`（70 项）：原版 `We()` 查的就是 `ni`，
+ * 早前误用 70 项表 ⇒ 原版 128 个码里 58 个被折叠成 `auto`
+ * ⇒ 同语言判定 `Yr()` 对这些码产生假阳性（源/目标都变 `auto`）。
  */
-export function normalizeLangCode(lang: string): string {
+export function normalizeLangCode(lang: string | null | undefined): string {
   if (typeof lang !== 'string') return 'auto'
   const text = lang.toLowerCase()
   if (text === 'und') return 'auto'
@@ -315,7 +322,7 @@ export function normalizeLangCode(lang: string): string {
   if (text.startsWith('zh-')) return 'zh-CN'
   if (text === 'iw') return 'he'
   if (text === 'jv') return 'jw'
-  const standard = Object.keys(GOOGLE_LANG_MAP)
+  const standard = STANDARD_LANGUAGE_CODES
   const lower = standard.map((code) => code.toLowerCase())
   const at = lower.indexOf(text)
   if (at >= 0) return standard[at]

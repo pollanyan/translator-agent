@@ -44,13 +44,21 @@
   "menuTranslateToEnd": {
     "message": "Anında sayfanın altına çevirin/Orijinal metni görüntüleyin"
   },
-  "ui_00ab1b88": {
-    "message": "Auto Detect",
-    "description": "自动检测"
+  "ui_010203a1": {
+    "message": "Switch bilingual / translation only",
+    "description": "切换双语 / 仅译文"
   },
   "ui_010f69ea": {
     "message": "API key saved; leave blank to keep it unchanged",
     "description": "已保存密钥，留空则保持不变"
+  },
+  "ui_02052f8a": {
+    "message": "White paper shadow effect",
+    "description": "白纸阴影效果"
+  },
+  "ui_028d3d3d": {
+    "message": "<b>Translated</b>",
+    "description": "<b>已翻译</b>"
   },
   "ui_0345c3ee": {
     "message": "Enter a font installed on this machine",
@@ -80,6 +88,10 @@
     "message": "This provider has no model-list endpoint; add models manually",
     "description": "该提供商未提供模型列表端点，请手动添加模型"
   },
+  "ui_0825b4b0": {
+    "message": "Auto translate",
+    "description": "自动翻译"
+  },
   "ui_08f4f39e": {
     "message": "Created {1}",
     "description": "已创建 $1"
@@ -87,6 +99,10 @@
   "ui_0e785211": {
     "message": "Translation Service",
     "description": "翻译服务"
+  },
+  "ui_0fcafbcf": {
+    "message": "Blur effect (learning mode)",
+    "description": "模糊效果（学习模式）"
   },
   "ui_122ee526": {
     "message": "Webpage Translator",
@@ -128,6 +144,14 @@
     "message": "Enhanced (auto validation & adjustment)",
     "description": "增强（自动校验与调整）"
   },
+  "ui_1c14a0a4": {
+    "message": "AI Terms Settings",
+    "description": "AI 术语库设置"
+  },
+  "ui_1c1e51c4": {
+    "message": "Marker",
+    "description": "马克笔"
+  },
   "ui_1d16ed84": {
     "message": "Translation complete with {1} errors",
     "description": "翻译完成，出现 $1 个错误"
@@ -143,10 +167,6 @@
   "ui_1f42458b": {
     "message": "No custom providers yet",
     "description": "尚未创建自定义提供商"
-  },
-  "ui_1f7e4a4c": {
-    "message": "Traditional Chinese",
-    "description": "繁體中文"
   },
   "ui_208885bd": {
     "message": "Delete this provider",
@@ -180,6 +200,10 @@
     "message": "Skip paragraphs already translated by AI",
     "description": "已是 AI 译文的段落不再翻译"
   },
+  "ui_2678ab6c": {
+    "message": "Current site translation settings",
+    "description": "当前网站翻译设置"
+  },
   "ui_26df80d9": {
     "message": "China",
     "description": "中国站"
@@ -195,6 +219,10 @@
   "ui_296e81bb": {
     "message": "Same-language Check",
     "description": "同语言检查"
+  },
+  "ui_2b6ce945": {
+    "message": "Dotted Border",
+    "description": "虚线边框"
   },
   "ui_2b7c96b2": {
     "message": "Model ID",
@@ -232,6 +260,14 @@
     "message": "Mouse hover: this build only provides the popup entry button; the translation pipeline is not implemented",
     "description": "鼠标悬停本版仅提供 popup 入口按钮，翻译链路未实现"
   },
+  "ui_361bb39a": {
+    "message": "<b>{1}</b> translated",
+    "description": "已译 <b>$1</b> 段"
+  },
+  "ui_365abc05": {
+    "message": "Weaken",
+    "description": "弱化"
+  },
   "ui_36d926f3": {
     "message": "Analyze article topic and writing style before translating",
     "description": "翻译前分析文章主题与写作风格"
@@ -268,6 +304,10 @@
     "message": "Spinner",
     "description": "旋转指示器"
   },
+  "ui_405dfd8d": {
+    "message": "Follow global",
+    "description": "跟随全局"
+  },
   "ui_40acfe5f": {
     "message": "Translate to the page bottom immediately",
     "description": "立即翻译到页面底部"
@@ -275,6 +315,10 @@
   "ui_41aab056": {
     "message": "This provider's API key is stored locally; leave blank to keep it.",
     "description": "已在本机保存该提供商的 API 密钥；留空不修改。"
+  },
+  "ui_423d3f2e": {
+    "message": "System built-in straight lines",
+    "description": "系统自带直线下划线"
   },
   "ui_425516b3": {
     "message": "Configuration imported",
@@ -307,6 +351,10 @@
   "ui_483bf344": {
     "message": "Translate selected text",
     "description": "选中文字后翻译"
+  },
+  "ui_487f0e15": {
+    "message": "Thin dotted lines",
+    "description": "细虚线下划线"
   },
   "ui_49562bf1": {
     "message": "Testing…",
@@ -359,6 +407,10 @@
   "ui_50962e8b": {
     "message": "Switched to Bilingual",
     "description": "已切换为双语对照"
+  },
+  "ui_51a6d415": {
+    "message": "None",
+    "description": "无"
   },
   "ui_5291be8f": {
     "message": "Translate this page / Show original",
@@ -488,6 +540,14 @@
     "message": "The Anthropic Messages protocol has no model-list endpoint. Pick from the built-in catalog or add models manually.",
     "description": "Anthropic Messages 协议不提供模型列表端点，请从内置清单选择或手动添加模型。"
   },
+  "ui_6fca265a": {
+    "message": "Solid Border",
+    "description": "实线边框"
+  },
+  "ui_71f2315f": {
+    "message": "System built-in dotted lines",
+    "description": "系统自带点状下划线"
+  },
   "ui_72f4f410": {
     "message": "Glossary domain includes self",
     "description": "术语域含自身"
@@ -516,6 +576,14 @@
     "message": "Deleted {1}",
     "description": "已删除 $1"
   },
+  "ui_7bfd9f4f": {
+    "message": "Highlight",
+    "description": "高亮"
+  },
+  "ui_7ca9154c": {
+    "message": "Straight line",
+    "description": "直线下划线"
+  },
   "ui_7dc23478": {
     "message": "Bilingual",
     "description": "双语对照"
@@ -523,6 +591,10 @@
   "ui_7debf9cb": {
     "message": "Settings",
     "description": "设置"
+  },
+  "ui_7e321f5c": {
+    "message": "Black Gray",
+    "description": "黑灰色"
   },
   "ui_7eae5177": {
     "message": "{1} matching settings found",
@@ -535,6 +607,10 @@
   "ui_804f3593": {
     "message": "AI translation settings",
     "description": "AI 翻译通用设置"
+  },
+  "ui_81846752": {
+    "message": "System built-in dotted lines",
+    "description": "系统自带虚线下划线"
   },
   "ui_8311c7af": {
     "message": "Service works. Sample translation: {1}",
@@ -600,17 +676,21 @@
     "message": "Translation features",
     "description": "翻译功能"
   },
-  "ui_93659150": {
-    "message": "Simplified Chinese",
-    "description": "简体中文"
-  },
   "ui_93fb48ec": {
     "message": "Hover + shortcut to translate a paragraph",
     "description": "悬停 + 快捷键翻译段落"
   },
+  "ui_941ba416": {
+    "message": "Background",
+    "description": "背景色"
+  },
   "ui_94cf2dfc": {
     "message": "This page cannot be translated",
     "description": "当前页面不可翻译"
+  },
+  "ui_9660e40e": {
+    "message": "Dividing line",
+    "description": "分割线"
   },
   "ui_96ac6039": {
     "message": "Translate the page title",
@@ -631,6 +711,10 @@
   "ui_99415045": {
     "message": "Site Region",
     "description": "站点区域"
+  },
+  "ui_9b6a7dd1": {
+    "message": "Dotted lines",
+    "description": "点状下划线"
   },
   "ui_9bacea61": {
     "message": "Force translate all content",
@@ -664,9 +748,21 @@
     "message": "Restore defaults",
     "description": "恢复默认"
   },
+  "ui_a1b2c3d4": {
+    "message": "AI Glossary",
+    "description": "AI 术语库"
+  },
+  "ui_a1b2c3f0": {
+    "message": "Cache cleared",
+    "description": "清理缓存成功"
+  },
   "ui_a351bdf3": {
     "message": "Current default",
     "description": "当前默认"
+  },
+  "ui_a4466018": {
+    "message": "Transparency effect",
+    "description": "透明效果"
   },
   "ui_a5cb641e": {
     "message": "After original",
@@ -708,6 +804,10 @@
     "message": "Export to file",
     "description": "导出到文件"
   },
+  "ui_afa64490": {
+    "message": "wavy lines",
+    "description": "波浪线"
+  },
   "ui_b05cbba3": {
     "message": "Saved {1}",
     "description": "已保存 $1"
@@ -715,6 +815,10 @@
   "ui_b0c43167": {
     "message": "Protocol",
     "description": "协议"
+  },
+  "ui_b2c3d4e5": {
+    "message": "Choose how translations are displayed: bilingual or translation only",
+    "description": "选择翻译后的显示方式：双语对照或仅显示译文"
   },
   "ui_b2c46432": {
     "message": "Site Rules",
@@ -727,6 +831,10 @@
   "ui_b3edd6c6": {
     "message": "Skip translation when source and target languages match",
     "description": "源语言与目标语言相同时跳过翻译"
+  },
+  "ui_b4c5d6e7": {
+    "message": "Edit model",
+    "description": "编辑模型"
   },
   "ui_b61ef356": {
     "message": "Custom services",
@@ -772,10 +880,6 @@
     "message": "Please select a service first",
     "description": "请先选择服务"
   },
-  "ui_c12140a0": {
-    "message": "Japanese",
-    "description": "日本語"
-  },
   "ui_c17907cf": {
     "message": "Translate side navigation directly",
     "description": "直接翻译网页侧边导航"
@@ -784,6 +888,10 @@
     "message": "Translation started",
     "description": "开始翻译"
   },
+  "ui_c246b95a": {
+    "message": "Dotted lines",
+    "description": "虚线下划线"
+  },
   "ui_c315f6a0": {
     "message": "No matching settings found",
     "description": "未找到匹配的配置项"
@@ -791,6 +899,10 @@
   "ui_c379af4e": {
     "message": "Third-party Provider Model Catalog",
     "description": "第三方提供商模型清单"
+  },
+  "ui_c3d4e5f6": {
+    "message": "More translation services",
+    "description": "更多翻译服务"
   },
   "ui_c893536c": {
     "message": "Configuration exported",
@@ -808,9 +920,17 @@
     "message": "Back up and migrate settings",
     "description": "配置备份与迁移"
   },
+  "ui_d2a0f121": {
+    "message": "Bold",
+    "description": "加粗"
+  },
   "ui_d41662c1": {
     "message": "Call the provider's /models endpoint to fetch available models",
     "description": "调用提供商 /models 接口拉取可用模型"
+  },
+  "ui_d4e5f6a7": {
+    "message": "Select a translation service",
+    "description": "选择一项翻译服务"
   },
   "ui_d515d40f": {
     "message": "AI Batch Translation Mode",
@@ -824,6 +944,10 @@
     "message": "Custom (fixed batch size)",
     "description": "自定义（固定批大小）"
   },
+  "ui_d5e6f7a8": {
+    "message": "Choose the language to translate content into",
+    "description": "指定您希望将内容翻译成的语言"
+  },
   "ui_d6059e76": {
     "message": "Note: this counts characters, e.g. \"hello\" is 5 characters",
     "description": "注意，这里指的字符长度，比如: hello 是 5 个字符"
@@ -832,6 +956,10 @@
     "message": "User Prompt",
     "description": "用户提示词"
   },
+  "ui_d68d7522": {
+    "message": "Do not auto translate",
+    "description": "不自动翻译"
+  },
   "ui_d7e8330a": {
     "message": "Custom Model API",
     "description": "自定义模型 API"
@@ -839,6 +967,10 @@
   "ui_d8baca08": {
     "message": "Glossary translated term",
     "description": "术语译文"
+  },
+  "ui_db72d9ab": {
+    "message": "quote style",
+    "description": "引用样式"
   },
   "ui_db82bbd5": {
     "message": "Inject glossary pairs into {{terms_prompt}} of the AI prompt",
@@ -892,6 +1024,10 @@
     "message": "Translation Scope",
     "description": "翻译范围"
   },
+  "ui_e5f6a7b8": {
+    "message": "Keyboard Shortcuts",
+    "description": "快捷键"
+  },
   "ui_e6134fa9": {
     "message": "Navigating to other pages on the same site will also auto-translate",
     "description": "开启后，翻译当前页面时，跳转到其他站内页面也会自动翻译"
@@ -911,6 +1047,10 @@
   "ui_e909082a": {
     "message": "Empty = follow page font",
     "description": "留空 = 跟随网页字体"
+  },
+  "ui_e9a68835": {
+    "message": "Marker 2",
+    "description": "马克笔2"
   },
   "ui_ea8269c8": {
     "message": "Model Catalog",
@@ -932,6 +1072,10 @@
     "message": "Translation Only",
     "description": "仅译文"
   },
+  "ui_edf62772": {
+    "message": "Italic",
+    "description": "斜体"
+  },
   "ui_ee2b31a3": {
     "message": "Webpage Translator — Settings",
     "description": "网页翻译 — 设置"
@@ -939,6 +1083,10 @@
   "ui_ef5076b6": {
     "message": "No translation service configured yet",
     "description": "尚未配置翻译服务"
+  },
+  "ui_f0a1b2c3": {
+    "message": "Clear cache",
+    "description": "清除缓存"
   },
   "ui_f2e63922": {
     "message": "Reset all settings? This action cannot be undone",
@@ -976,148 +1124,12 @@
     "message": "Languages, Display Mode & Translation Scope",
     "description": "语言、显示模式与翻译范围"
   },
-  "ui_010203a1": {
-    "message": "Switch bilingual / translation only",
-    "description": "切换双语 / 仅译文"
+  "ui_443fea0a": {
+    "message": "Translation preference",
+    "description": "译文偏好"
   },
-  "ui_361bb39a": {
-    "message": "<b>{1}</b> translated",
-    "description": "已译 <b>$1</b> 段"
-  },
-  "ui_028d3d3d": {
-    "message": "<b>Translated</b>",
-    "description": "<b>已翻译</b>"
-  },
-  "ui_a1b2c3d4": {
-    "message": "AI Glossary",
-    "description": "AI 术语库"
-  },
-  "ui_e5f6a7b8": {
-    "message": "Keyboard Shortcuts",
-    "description": "快捷键"
-  },
-  "ui_d4e5f6a7": {
-    "message": "Select a translation service",
-    "description": "选择一项翻译服务"
-  },
-  "ui_c3d4e5f6": {
-    "message": "More translation services",
-    "description": "更多翻译服务"
-  },
-  "ui_d5e6f7a8": {
-    "message": "Choose the language to translate content into",
-    "description": "指定您希望将内容翻译成的语言"
-  },
-  "ui_f0a1b2c3": {
-    "message": "Clear cache",
-    "description": "清除缓存"
-  },
-  "ui_a1b2c3f0": {
-    "message": "Cache cleared",
-    "description": "清理缓存成功"
-  },
-  "ui_b2c3d4e5": {
-    "message": "Choose how translations are displayed: bilingual or translation only",
-    "description": "选择翻译后的显示方式：双语对照或仅显示译文"
-  },
-  "ui_51a6d415": {
-    "message": "None",
-    "description": "无"
-  },
-  "ui_7e321f5c": {
-    "message": "Black Gray",
-    "description": "黑灰色"
-  },
-  "ui_c246b95a": {
-    "message": "Dotted lines",
-    "description": "虚线下划线"
-  },
-  "ui_9b6a7dd1": {
-    "message": "Dotted lines",
-    "description": "点状下划线"
-  },
-  "ui_2b6ce945": {
-    "message": "Dotted Border",
-    "description": "虚线边框"
-  },
-  "ui_6fca265a": {
-    "message": "Solid Border",
-    "description": "实线边框"
-  },
-  "ui_7ca9154c": {
-    "message": "Straight line",
-    "description": "直线下划线"
-  },
-  "ui_0fcafbcf": {
-    "message": "Blur effect (learning mode)",
-    "description": "模糊效果（学习模式）"
-  },
-  "ui_a4466018": {
-    "message": "Transparency effect",
-    "description": "透明效果"
-  },
-  "ui_02052f8a": {
-    "message": "White paper shadow effect",
-    "description": "白纸阴影效果"
-  },
-  "ui_9660e40e": {
-    "message": "Dividing line",
-    "description": "分割线"
-  },
-  "ui_7bfd9f4f": {
-    "message": "Highlight",
-    "description": "高亮"
-  },
-  "ui_1c1e51c4": {
-    "message": "Marker",
-    "description": "马克笔"
-  },
-  "ui_e9a68835": {
-    "message": "Marker 2",
-    "description": "马克笔2"
-  },
-  "ui_db72d9ab": {
-    "message": "quote style",
-    "description": "引用样式"
-  },
-  "ui_365abc05": {
-    "message": "Weaken",
-    "description": "弱化"
-  },
-  "ui_edf62772": {
-    "message": "Italic",
-    "description": "斜体"
-  },
-  "ui_d2a0f121": {
-    "message": "Bold",
-    "description": "加粗"
-  },
-  "ui_487f0e15": {
-    "message": "Thin dotted lines",
-    "description": "细虚线下划线"
-  },
-  "ui_81846752": {
-    "message": "System built-in dotted lines",
-    "description": "系统自带虚线下划线"
-  },
-  "ui_71f2315f": {
-    "message": "System built-in dotted lines",
-    "description": "系统自带点状下划线"
-  },
-  "ui_423d3f2e": {
-    "message": "System built-in straight lines",
-    "description": "系统自带直线下划线"
-  },
-  "ui_afa64490": {
-    "message": "wavy lines",
-    "description": "波浪线"
-  },
-  "ui_941ba416": {
-    "message": "Background",
-    "description": "背景色"
-  },
-  "ui_b4c5d6e7": {
-    "message": "Edit model",
-    "description": "编辑模型"
+  "ui_0e61bb6e": {
+    "message": "Always translate {1} pages",
+    "description": "总是翻译$1页面"
   }
 }

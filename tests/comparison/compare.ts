@@ -662,6 +662,28 @@ export function isOriginalDegraded(ours: CollectResult, theirs: CollectResult): 
 }
 
 /**
+ * **我们侧降级** → 该组数据不可用于达标判定（2026-11-23 实测的假达标）。
+ *
+ * 现象：2026-11-23 04:46 那轮矩阵的 ours 侧 P1-C4 **几乎没翻**
+ * （未译块 115/186 = 61.8%），同组原版只有 45/186 = 24.2%。
+ * 但比较器只把「原版侧降级」当无效（`isOriginalDegraded`），
+ * 我方降级照样判 ✅（报告写「漏译 0/186、措辞 15.6%、达标」）⇒ 假达标。
+ *
+ * 采集侧已有「我方降级就重采」的质量门（`run.ts::runCombo`），
+ * 但重采仍可能连续落在降级态 ⇒ **比较侧必须再判一次**，否则假达标能进基线。
+ *
+ * 判据与 `isOriginalDegraded` **完全对称**（只加严，不改归一化 / 比较器 / 阈值）：
+ * 仅译文模式下我方未译块数明显多于原版侧（差 ≥ max(5, 3%)）⇒ 样本无效。
+ */
+export function isOursDegraded(ours: CollectResult, theirs: CollectResult): boolean {
+  if (ours.mode !== 'translation') return false
+  const ourUntranslated = countUntranslatedBlocks(ours)
+  const theirUntranslated = countUntranslatedBlocks(theirs)
+  const total = Math.max(1, theirs.visible.length)
+  return ourUntranslated > theirUntranslated + Math.max(5, total * 0.03)
+}
+
+/**
  * **两侧都没翻译** → 该组数据无效（2026-11-05 实测的假达标）。
  *
  * 现象：P2-C3 重采时原版侧限流 + 我们侧只采到 8 段译文，

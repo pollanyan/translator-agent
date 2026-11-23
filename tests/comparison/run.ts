@@ -25,6 +25,7 @@ import {
   countUntranslatedBlocks,
   isBothSidesUntranslated,
   isOriginalDegraded,
+  isOursDegraded,
   judge,
   rates,
   reportRow,
@@ -434,12 +435,15 @@ async function compareCombo(
     }
     firstMetrics ??= metrics
     const degraded = isOriginalDegraded(ours, theirs)
+    // 2026-11-23：我方降级也必须判无效（假达标：11-23 04:46 那轮 ours 侧
+    // P1-C4 未译块 115/186 vs 原版 45/186，报告仍写「漏译 0/186、达标」）。
+    const oursDegraded = isOursDegraded(ours, theirs)
     const bothBlank = isBothSidesUntranslated(ours, theirs)
     samples.push({
       rates: rates(metrics),
       ourTotal: metrics.ourTotal,
       theirTotal: metrics.theirTotal,
-      valid: !degraded && !bothBlank,
+      valid: !degraded && !oursDegraded && !bothBlank,
     })
     const actual = rates(metrics)
     console.log(
@@ -447,7 +451,9 @@ async function compareCombo(
         ` 漏译 ${(actual.miss * 100).toFixed(1)}% · 多译 ${(actual.extra * 100).toFixed(1)}%` +
         ` · 落点 ${(actual.placement * 100).toFixed(1)}% · 措辞 ${(actual.wording * 100).toFixed(1)}%` +
         ` · 段落 原${metrics.theirTotal}/我${metrics.ourTotal}` +
-        `${degraded ? ' ⚠️原版降级' : ''}${bothBlank ? ' ⚠️两侧都没翻' : ''}`,
+        `${degraded ? ' ⚠️原版降级' : ''}${oursDegraded ? ' ⚠️我方降级' : ''}${
+          bothBlank ? ' ⚠️两侧都没翻' : ''
+        }`,
     )
   }
   if (!firstMetrics) return null

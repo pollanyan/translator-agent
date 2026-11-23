@@ -24,37 +24,23 @@
  * 实施记录见 `docs/process/ALIGNMENT-ORIGINAL.md` F-054。
  */
 
-import { GOOGLE_LANG_MAP } from '../shared/lang.ts'
+import { normalizeLangCode } from '../shared/lang.ts'
 import { detectLocalLanguages } from './source-language.ts'
 
 /**
  * 原版 `We()`（`jV.js:326-364`）：语言码归一。
  *
- * ⚠️ 与本项目 `pageLanguage()` 的差别：
+ * ⚠️ 2026-11-23（F-066 补齐）：本文件原先**自己实现**一份归一，
+ * 用的是引擎语言表 `GOOGLE_LANG_MAP`（70 项）⇒ 原版 128 个标准码里
+ * **58 个被折叠成 `auto`**（页面级投票的候选被误判为「检测不出语言」）。
+ * 现改为**直接复用** `src/shared/lang.ts` 的 `normalizeLangCode`
+ * （标准码表 = 原版 `ni` 128 项）⇒ 单一事实来源。
+ *
+ * 与 `pageLanguage()` 的差别：
  * - 原版会查**支持语言表**（`ni`）⇒ 未识别的码（如 `gpe` 根西语）返回
  *   `auto`，而 `pageLanguage()` 返回 `gpe`（靠 `guessLanguage()` 再兜底）；
  * - 原版把 `iw` → `he`、`jv` → `jw`、`zh-hk` → `zh-HK` 等特例显式列出。
  */
-export function normalizeLangCode(lang: string | null | undefined): string {
-  if (typeof lang !== 'string') return 'auto'
-  const lower = lang.toLowerCase()
-  if (lower === 'und') return 'auto'
-  if (lower === 'zh' || lower.startsWith('zh-hans')) return 'zh-CN'
-  if (lower.startsWith('zh-hk')) return 'zh-HK'
-  if (lower.startsWith('zh-hant') || lower.startsWith('zh-tw') || lower.startsWith('yue')) {
-    return 'zh-TW'
-  }
-  if (lower.startsWith('zh-')) return 'zh-CN'
-  if (lower === 'iw') return 'he'
-  if (lower === 'jv') return 'jw'
-  // 原版查 `ni`（支持语言表）⇒ 本项目用 `GOOGLE_LANG_MAP`（同一份清单）。
-  if (GOOGLE_LANG_MAP[lower]) return GOOGLE_LANG_MAP[lower]
-  if (lower.includes('-')) {
-    const primary = lower.split('-')[0]
-    return GOOGLE_LANG_MAP[primary] ?? 'auto'
-  }
-  return 'auto'
-}
 
 /**
  * 原版 `tYe()`（`entry.js:26030-26049`）：按权重 + 优先级投票。

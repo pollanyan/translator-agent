@@ -855,6 +855,30 @@ export const userSettingsSchema = z.looseObject({
   translationArea: z.enum(['body', 'main']).default('body'),
   /** 同语言检查。原版默认 true。 */
   sameLangCheck: z.boolean().default(true),
+  /**
+   * 「总是翻译 / 从不翻译」**语言**模式（原版顶层 `translationLanguagePattern`）。
+   *
+   * - `matches`：这些**页面语言**总是自动翻译（原版 `Ahe()`，
+   *   `content_main/entry.js:46930-46950`；命中时 `mpt()` @111705-111710
+   *   强制自动翻译 —— 前提是页面语言 ≠ 目标语言）。
+   * - `excludeMatches`：这些语言**永不翻译**（原版 `s2()` @10277 的
+   *   `h.some(S=>Yr(y,S,{ignoreZhCNandZhTW}))` ⇒ 命中即跳过该段；
+   *   `h` 来自 `bO()` @10196 的 `excludeLanguages`）。
+   *
+   * 原版出厂默认：`{"matches": [], "excludeMatches": []}`
+   * （`recovery-v1.34.4-functions/original-default-config.content.json`）
+   * ⇒ **默认不生效**，不改变任何翻译行为。
+   *
+   * ⚠️ 与原版顶层 `translationUrlPattern`（按 **URL/域名** 的总是/从不翻译）
+   * 是**两个独立字段**：本项目用 hostname 级站点偏好存储承载后者
+   * （`site-preference:get/set`），不新增顶层字段。
+   */
+  translationLanguagePattern: z
+    .object({
+      matches: z.array(z.string()).default([]),
+      excludeMatches: z.array(z.string()).default([]),
+    })
+    .default({ matches: [], excludeMatches: [] }),
   /** 已是 AI 译文的段落不再翻译。原版默认 true。 */
   aiTranslatedCheck: z.boolean().default(true),
   /** 目标语言。 */

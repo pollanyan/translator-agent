@@ -25,7 +25,7 @@ import {
 } from '../../shared/providers/model-catalog.ts'
 import { fail, type Response } from '../../shared/protocol/response.ts'
 import { STORAGE_KEYS } from '../../shared/constants.ts'
-import { LANGUAGES } from '../../shared/languages.ts'
+import { LANGUAGES, languageLabel, orderLanguages } from '../../shared/languages.ts'
 import type { AiCommonSettings } from '../../shared/schema/ai-common-settings.ts'
 import type { CustomProvider } from '../../shared/schema/custom-provider.ts'
 import { applyI18n, t } from '../i18n.ts'
@@ -1182,15 +1182,38 @@ function onServiceSelectChange(): void {
 }
 
 /**
- * 填充目标语言下拉（原版 defaultCase entry.js:36985：显示友好名、值为语言代码）。
+ * 界面语言（原版 `interfaceLanguage`：未配置时取浏览器界面语言，
+ * `content_main/mK_2.js:226-229` `getBrowserInterfaceLanguage()`）。
+ */
+function optionsInterfaceLanguage(): string {
+  try {
+    return chrome.i18n.getUILanguage() || 'zh-CN'
+  } catch {
+    return 'zh-CN'
+  }
+}
+
+/**
+ * 填充目标语言下拉（原版 defaultCase entry.js:36985：显示友好名、值为语言代码；
+ * 排序复刻 `Xl()`，`options/entry.js:36977`：当前目标语言 + 界面语言优先，
+ * 其余按本地化名排序）。
  * 若配置里的代码不在预设列表（历史/自定义值），补一个选项保住原值，不丢配置。
  */
 function fillTargetLanguages(current: string): void {
   sTarget.textContent = ''
-  for (const lang of LANGUAGES) {
+  const uiLanguage = optionsInterfaceLanguage()
+  const codes = orderLanguages(
+    LANGUAGES.map((lang) => lang.code),
+    uiLanguage,
+    {
+      headCount: 15,
+      priorityLanguages: [current, uiLanguage],
+    },
+  )
+  for (const code of codes) {
     const option = document.createElement('option')
-    option.value = lang.code
-    option.textContent = lang.zh
+    option.value = code
+    option.textContent = languageLabel(code, uiLanguage)
     sTarget.appendChild(option)
   }
   if (current && !LANGUAGES.some((l) => l.code === current)) {

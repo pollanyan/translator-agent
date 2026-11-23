@@ -41,6 +41,8 @@ const {
 const { AI_LANG_OVERRIDES } = await import(
   join(root, 'src', 'shared', 'schema', 'ai-lang-overrides-data.ts')
 )
+const { LANGUAGE_NAME_DATA } = await import(join(root, 'src', 'shared', 'languages-data.ts'))
+const { buildLanguageData } = await import(join(root, 'scripts', 'gen-languages-data.mjs'))
 
 /** 读取原版配置（1.34.3 逆向证据）。 */
 const original = JSON.parse(
@@ -355,6 +357,42 @@ if (!Array.isArray(originalLangOverrides)) {
   }
 }
 
+// —— 5.2 语言码表与语言名（逐字，2026-11-23）——
+//
+// 原版标准语言码表 `ni`（`content_main/Qi.js`，128 个码）与 6 套语言名
+// （`options/Zi.js` 的 `Xj`/`v1`/`T1`/`x1`/`S1`/`C1`）。
+// 本项目的表由 `scripts/gen-languages-data.mjs` 从原版文件生成 ⇒ 逐字比对，
+// 保证「生成器 + 产物」不会与原版漂移（与站点规则 / langOverrides 同一思路）。
+{
+  const expectedLanguages = buildLanguageData()
+  if (expectedLanguages.length !== LANGUAGE_NAME_DATA.length) {
+    report(
+      '语言码表条目数',
+      `${expectedLanguages.length} 条（原版 ni）`,
+      `${LANGUAGE_NAME_DATA.length} 条`,
+    )
+  } else {
+    for (const [index, expectedEntry] of expectedLanguages.entries()) {
+      const actualEntry = LANGUAGE_NAME_DATA[index]
+      if (!actualEntry || actualEntry.code !== expectedEntry.code) {
+        report(`语言码表[${index}].code`, expectedEntry.code, actualEntry?.code ?? '<缺失>')
+        continue
+      }
+      for (const field of ['native', 'en', 'zhCN', 'zhTW', 'ja', 'ko']) {
+        if (actualEntry[field] !== expectedEntry[field]) {
+          report(
+            `语言码表[${expectedEntry.code}].${field}`,
+            `字节级一致（原版 ${expectedEntry[field].length} 字节）`,
+            actualEntry[field] === undefined
+              ? '<未声明>'
+              : `不一致（实现 ${String(actualEntry[field]).length} 字节）`,
+          )
+        }
+      }
+    }
+  }
+}
+
 // —— 6. 占位符全集 ——
 //
 // 说明：实现里出现的占位符必须是原版占位符的子集。
@@ -576,8 +614,6 @@ const FIELD_WAIVERS = {
     '语言对→翻译模式映射（See() @content_main.js）；出厂两个数组均为空 ⇒ 不生效，本项目用 translationMode 固定值',
   '顶层.sentryCaptureConfig':
     'Sentry 遥测开关，出厂 enable:false 且在 1.34.4 bundle 中字面量零出现；SPEC 未纳入',
-  '顶层.translationLanguagePattern':
-    '自动翻译语言 pattern，出厂 matches / excludeMatches 均为空数组 ⇒ 不生效；本项目按用户显式触发翻译',
   '顶层.advanceMergeConfig': '同 generalRule；顶层是配置合并钩子，非运行时规则',
   '顶层.enabled': '服务端配置块开关',
   '顶层.showOpenaiOnSafari': 'Safari 平台差异，非 Chrome 扩展范围',

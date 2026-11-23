@@ -118,10 +118,27 @@ describe('popup 初始化', () => {
     assert.ok(sentTypes.includes('status:query'))
   })
 
-  it('目标语言下拉被 12 种语言填满', () => {
+  it('目标语言下拉被原版 128 种语言填满（2026-11-23：原版 `Kr`，popup.js:10005）', () => {
     const select = byId('target-lang') as HTMLSelectElement
-    assert.equal(select.options.length, 12)
+    // 目标语言下拉去掉「自动检测」（原版 `Uee()`，popup.js:83553）⇒ 128 - 1
+    assert.equal(select.options.length, 127)
     assert.equal(select.options[0]?.value, 'zh-CN')
+    assert.equal(
+      Array.from(select.options).some((o) => o.value === 'auto'),
+      false,
+    )
+  })
+
+  it('源语言下拉含「自动检测」且按原版优先序（auto, en）', () => {
+    const select = byId('source-lang') as HTMLSelectElement
+    assert.equal(select.options.length, 128)
+    assert.equal(select.options[0]?.value, 'auto')
+    assert.equal(select.options[1]?.value, 'en')
+    // 标签用原版 `Ht()` 规则（界面语言 zh-CN ⇒ 本地名 + 原生名）
+    assert.equal(
+      Array.from(select.options).find((o) => o.value === 'de')?.textContent,
+      '德语 (Deutsch)',
+    )
   })
 
   it('引擎下拉由后台服务列表重建，且保留当前选中值', () => {

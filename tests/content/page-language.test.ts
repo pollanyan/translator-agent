@@ -11,9 +11,12 @@ import {
   detectBodyLanguage,
   detectPageLanguage,
   isMonkeyOrSafari,
-  normalizeLangCode,
   votePageLanguage,
 } from '../../src/content/page-language.ts'
+// ⚠️ 2026-11-23（F-066 补齐）：`normalizeLangCode` 已从 `page-language.ts` 移除，
+// 改为复用 `src/shared/lang.ts` 的实现（标准码表 = 原版 `ni` 128 项，
+// 此前本文件自带的副本用 70 项引擎表 ⇒ 58 个码被折叠成 `auto`）。
+import { normalizeLangCode } from '../../src/shared/lang.ts'
 
 /** 最小 Document 桩（够 `page-language.ts` 用）。 */
 function fakeDoc(lang: string, bodyText: string, selectorText = bodyText): Document {
@@ -53,6 +56,16 @@ describe('normalizeLangCode（原版 We）', () => {
     assert.equal(normalizeLangCode('en-US'), 'en')
     assert.equal(normalizeLangCode('FR-ca'), 'fr')
     assert.equal(normalizeLangCode('gpe'), 'auto') // 原版查支持语言表 ⇒ auto
+  })
+
+  it('标准码表（`ni` 128 项）里的码不被折叠成 auto（F-066 补齐）', () => {
+    // 此前本文件自带的副本用引擎表 `GOOGLE_LANG_MAP`（70 项）⇒ 这些码全变 auto。
+    assert.equal(normalizeLangCode('sw'), 'sw')
+    assert.equal(normalizeLangCode('he'), 'he')
+    assert.equal(normalizeLangCode('jw'), 'jw')
+    assert.equal(normalizeLangCode('pt-br'), 'pt-br')
+    assert.equal(normalizeLangCode('ur-roman'), 'ur-roman')
+    assert.equal(normalizeLangCode('xh'), 'xh')
   })
 })
 

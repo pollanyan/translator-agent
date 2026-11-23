@@ -11,6 +11,7 @@
 import { fail, type Response } from '../../shared/protocol/response.ts'
 import { applyI18n, t } from '../i18n.ts'
 import { AI_ASSISTANT_IDS } from '../../shared/providers/catalog-data.ts'
+import { LANGUAGES, languageLabel, orderLanguages } from '../../shared/languages.ts'
 
 // 静态 HTML 文案按当前浏览器语言替换（保留中文 fallback，见 i18n.ts）。
 applyI18n()
@@ -200,6 +201,8 @@ const toggleModeBtn = el<HTMLButtonElement>('toggle-mode')
 
 /** 当前标签页 id（popup 自己是 active tab，必须显式传给后台）。 */
 let currentTabId: number | null = null
+/** 当前标签页 URL（原版 popup 的 `currentUrl`；站点偏好按 hostname 存）。 */
+let currentTabUrl: string | null = null
 /** 当前标签页 URL（站点翻译偏好按 hostname 存）。 */
 
 /** 当前页面翻译状态（主按钮双态用；原版 popup 的 pageStatus）。 */
@@ -215,20 +218,18 @@ interface PageStatus {
   targetLanguage?: string
 }
 
-const LANGUAGES: [string, string][] = [
-  ['zh-CN', t('ui_93659150')],
-  ['zh-TW', t('ui_1f7e4a4c')],
-  ['en', 'English'],
-  ['ja', t('ui_c12140a0')],
-  ['ko', '한국어'],
-  ['fr', 'Français'],
-  ['de', 'Deutsch'],
-  ['es', 'Español'],
-  ['ru', 'Русский'],
-  ['pt', 'Português'],
-  ['it', 'Italiano'],
-  ['ar', 'العربية'],
-]
+/**
+ * 界面语言（原版 `interfaceLanguage`：未配置时取浏览器界面语言，
+ * `content_main/mK_2.js:226-229` `getBrowserInterfaceLanguage()`）。
+ * 语言名按它选本地化变体（原版 `Ht()`，`options/nn.js:28-58`）。
+ */
+function interfaceLanguage(): string {
+  try {
+    return chrome.i18n.getUILanguage() || 'zh-CN'
+  } catch {
+    return 'zh-CN'
+  }
+}
 
 /** 向 background 发消息。 */
 async function send<T>(message: unknown): Promise<Response<T>> {
@@ -245,12 +246,40 @@ function setStatus(text: string, isError = false): void {
   statusEl.classList.toggle('error', isError)
 }
 
+/**
+ * 填充源/目标语言下拉（原版 `Kr`，`popup/popup.js:10005`，128 个语言码；
+ * 标签用 `Ht()` 同款规则 —— 见 `src/shared/languages.ts`）。
+ *
+ * 排序与内容对齐原版：
+ * - 源语言下拉：`priorityLanguages: ["auto","en"]`（`popup.js:83907`），
+ *   含「自动检测」；
+ * - 目标语言下拉：默认分支（界面语言 + 英语优先），且 `Uee()` 会
+ *   **去掉 `auto`**（`popup.js:83553`）⇒ 目标语言里没有「自动检测」。
+ *
+ * 原版两处下拉都是**自定义**组件（带搜索框，`popup.js:83680` 的
+ * `imt-search-languages-css`），本项目用原生 `<select>` ⇒ 已登记偏差
+ * （见 ALIGNMENT-ORIGINAL D-0xx）。
+ */
 function populateLanguages(): void {
-  for (const [code, label] of LANGUAGES) {
+  const uiLanguage = interfaceLanguage()
+  const codes = LANGUAGES.map((lang) => lang.code)
+  const sourceCodes = orderLanguages(codes, uiLanguage, {
+    priorityLanguages: ['auto', 'en'],
+  })
+  const targetCodes = orderLanguages(codes, uiLanguage).filter((code) => code !== 'auto')
+  targetSelect.textContent = ''
+  sourceSelect.textContent = ''
+  for (const code of targetCodes) {
     const option = document.createElement('option')
     option.value = code
-    option.textContent = label
+    option.textContent = languageLabel(code, uiLanguage)
     targetSelect.appendChild(option)
+  }
+  for (const code of sourceCodes) {
+    const option = document.createElement('option')
+    option.value = code
+    option.textContent = languageLabel(code, uiLanguage)
+    sourceSelect.appendChild(option)
   }
 }
 
@@ -306,6 +335,247 @@ async function resolveTab(): Promise<void> {
     (t) => t.id !== undefined && t.url && !t.url.startsWith('chrome-extension://'),
   )
   currentTabId = target?.id ?? null
+  currentTabUrl = target?.url ?? null
+}
+
+/**
+ * 当前 URL 是否可翻译（原版 `yi()`，popup.js:93263-93275）。
+ *
+ * 原版口径：
+ * - 协议必须是 http/https/file/data 之一（`woe` 集合，popup.js:93228）；
+ * - 不能是 PDF（`x0()`：pathname 以 .pdf 结尾，或 data:application/pdf）；
+ * - 不能是 Edge 扩展商店 / Chrome 网上应用店 / Firefox 的 mozilla.org 页面。
+ * 原版对「扩展自身页面」返回 true（`O6()`），本项目扩展页已被 resolveTab 过滤。
+ */
+function isTranslatableUrl(url: string | null): boolean {
+  if (!url) return false
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return false
+  }
+  if (!['http:', 'https:', 'file:', 'data:'].includes(parsed.protocol)) return false
+  // PDF：路径以 .pdf 结尾，或 data:application/pdf
+  if (parsed.protocol === 'data:') {
+    const head = (parsed.pathname.split(',')[0] ?? '').toLowerCase().split(';')[0]
+    return head !== 'application/pdf'
+  }
+  if (parsed.pathname.toLowerCase().endsWith('.pdf')) return false
+  // 扩展商店页（Edge / Chrome）
+  if (url.startsWith('https://microsoftedge.microsoft.com/addons/')) return false
+  if (url.startsWith('https://chromewebstore.google.com/')) return false
+  return true
+}
+
+/**
+ * 「当前网站翻译设置」三态（跟随全局 / 自动翻译 / 不自动翻译）。
+ *
+ * 原版 `Fm()` 抽屉第一行（popup.js:93946-93958）用 `na()` 分段选择器，
+ * 状态来自 `translationUrlPattern.matches/excludeMatches`，
+ * 写入走 `H(he)`（popup.js:93829-93869）：
+ * - always  ⇒ 移除当前 URL 的排除项 + 把 hostname 加进 matches；
+ * - never   ⇒ 移除当前 URL 的匹配项 + 把 hostname 加进 excludeMatches；
+ * - nothing ⇒ 两边都移除当前 URL。
+ * 本项目用独立的站点偏好存储（hostname → always/never/default）承载同一语义
+ * （见 `src/background/config-store.ts::setSitePreference`）。
+ *
+ * 原版联动（popup.js:93866-93877）：
+ * - always + 页面未翻译 ⇒ 100 ms 后翻整页；
+ * - never  + 页面已翻译 ⇒ 100 ms 后还原（显示原文）。
+ */
+const siteTranslateSection = el<HTMLDivElement>('site-translate-setting')
+const siteTranslateOptions = el<HTMLDivElement>('site-translate-options')
+type SiteMode = 'nothing' | 'always' | 'never'
+
+/**
+ * 「译文偏好」（原版 More 抽屉**第二行**，`popup/popup.js:93959-93980`）。
+ *
+ * 原版行序（`Fm()`）：
+ * `currentSiteTranslateSetting` → `translationPreference` → `alwaysTranslateSomeLanguage`
+ * → `autoEnableSubtitle` → `forceTranslateAll` → `enableFloatBall` → `enableNavTranslate`
+ * → 缓存行 → `tempEditTranslation` → Side Panel → `translateToThePageEndImmediately`
+ * → `aiTermsSetting`。
+ *
+ * 本行 = 双语对照 / 仅译文 两个选项（原版 `x`：`{name:"dual",icon:xu}` /
+ * `{name:"translation",icon:vu}`，标签取 `translationMode.dual` / `translationMode.translation`）。
+ * 点选行为原版 `ge(he)`（popup.js:93965）：写 `translationMode` 配置 +
+ * 给内容脚本发 `switchTranslationMode` —— 本项目走同一条 `toggle:mode` 消息
+ * （后台 `toggle:mode` 同样写 `translationMode` 并广播 `mode:changed`）。
+ *
+ * ⚠️ 原版两个选项**带 24×24 SVG 图标**，但项目禁区不允许搬运原插件图标
+ * ⇒ 本项目用纯文字标签（主区的 `[A]` 模式按钮同样是自有字形）。
+ */
+const translationPreferenceOptions = el<HTMLDivElement>('translation-preference-options')
+type TranslationMode = 'dual' | 'translation'
+
+/**
+ * 「总是翻译 {语言} 页面」（原版 More 抽屉**第三行**，`popup/popup.js:93982-93988`）。
+ *
+ * 原版逻辑（popup.js:93946-93988 的 `Ae` / `P` / `O`）：
+ * - 整行**仅在「当前页语言 ≠ auto」时出现**（`Ae = currentLang && currentLang !== "auto"`）；
+ * - 勾选状态 = `translationLanguagePattern.matches.includes(currentLang)`（`P`）；
+ * - 标签 = `t_1("alwaysTranslateSomeLanguage", {language})`，其中 `language` 取
+ *   `Xi(currentLang, ctx.config.interfaceLanguage, false, true)` = **本地化语言名**（不带原生名后缀）；
+ * - 勾上（`O` 的 true 分支）：`matches` 加该语言（`ca` 去重追加）+ `excludeMatches` 删该语言（`da`）；
+ * - 取消（`O` 的 false 分支）：`matches` 与 `excludeMatches` **都**删该语言。
+ *
+ * 本项目对应字段 = 顶层 `translationLanguagePattern`（原版同名，出厂两个数组都是空的
+ * ⇒ 默认不生效）；内容脚本侧已接线：
+ * - 页面级：命中 `matches` 且页面语言 ≠ 目标语言 ⇒ 自动翻译（`mpt()` @111705-111710 + `Ahe()` @46930）；
+ * - 段落级：段落语言命中 `excludeMatches` ⇒ 该段不翻译（`s2()` @10277 的 `h.some(...)`）。
+ */
+const alwaysTranslateLangRow = el<HTMLDivElement>('always-translate-lang-row')
+const alwaysTranslateLangText = el<HTMLSpanElement>('always-translate-lang-text')
+const alwaysTranslateLangToggle = el<HTMLInputElement>('always-translate-lang')
+
+function renderAlwaysTranslateLang(): void {
+  const lang = pageStatus?.sourceLanguage ?? ''
+  const visible = !!lang && lang !== 'auto'
+  alwaysTranslateLangRow.hidden = !visible
+  if (!visible) return
+  const pattern = (drawerSettings?.translationLanguagePattern ?? {}) as {
+    matches?: string[]
+    excludeMatches?: string[]
+  }
+  alwaysTranslateLangToggle.checked = (pattern.matches ?? []).includes(lang)
+  alwaysTranslateLangText.textContent = t(
+    'ui_0e61bb6e',
+    languageLabel(lang, interfaceLanguage(), true),
+  )
+}
+
+async function applyAlwaysTranslateLang(enabled: boolean): Promise<void> {
+  const lang = pageStatus?.sourceLanguage ?? ''
+  if (!lang || lang === 'auto') return
+  const pattern = (drawerSettings?.translationLanguagePattern ?? {}) as {
+    matches?: string[]
+    excludeMatches?: string[]
+  }
+  const matches = new Set(pattern.matches ?? [])
+  const excludeMatches = new Set(pattern.excludeMatches ?? [])
+  if (enabled) {
+    matches.add(lang)
+    excludeMatches.delete(lang)
+  } else {
+    matches.delete(lang)
+    excludeMatches.delete(lang)
+  }
+  const response = await send({
+    type: 'config:set',
+    payload: {
+      patch: {
+        translationLanguagePattern: {
+          matches: [...matches],
+          excludeMatches: [...excludeMatches],
+        },
+      },
+    },
+  })
+  if (!response.ok) {
+    setStatus(response.error.message, true)
+    return
+  }
+  drawerSettings.translationLanguagePattern = {
+    matches: [...matches],
+    excludeMatches: [...excludeMatches],
+  }
+  renderAlwaysTranslateLang()
+}
+
+function renderTranslationPreference(mode: TranslationMode): void {
+  for (const option of translationPreferenceOptions.querySelectorAll<HTMLElement>(
+    '.popup-drawer-trigger-option',
+  )) {
+    const selected = option.dataset.translationMode === mode
+    option.classList.toggle('popup-drawer-trigger-option-selected', selected)
+    option.setAttribute('aria-checked', String(selected))
+  }
+}
+
+async function applyTranslationPreference(mode: TranslationMode): Promise<void> {
+  const response = await send({
+    type: 'toggle:mode',
+    payload: { mode, tabId: currentTabId ?? undefined },
+  })
+  if (!response.ok) {
+    setStatus(response.error.message, true)
+    return
+  }
+  currentMode = mode
+  renderTranslationPreference(mode)
+  setStatus(mode === 'dual' ? t('ui_50962e8b') : t('ui_e1f279ff'))
+  await loadPageStatus()
+}
+
+function renderSiteMode(mode: SiteMode): void {
+  for (const option of siteTranslateOptions.querySelectorAll<HTMLElement>(
+    '.popup-drawer-trigger-option',
+  )) {
+    const selected = option.dataset.siteMode === mode
+    option.classList.toggle('popup-drawer-trigger-option-selected', selected)
+    option.setAttribute('aria-checked', String(selected))
+  }
+}
+
+async function loadSitePreference(): Promise<void> {
+  // 原版整行只在「当前 URL 可翻译」时出现（`De = currentUrl && yi(currentUrl)`，
+  // popup.js:93947）。
+  const translatable = isTranslatableUrl(currentTabUrl)
+  siteTranslateSection.hidden = !translatable
+  if (!translatable) return
+  let hostname = ''
+  try {
+    hostname = new URL(currentTabUrl ?? '').hostname
+  } catch {
+    hostname = ''
+  }
+  if (!hostname) {
+    siteTranslateSection.hidden = true
+    return
+  }
+  const response = await send<{ current: 'always' | 'never' | null }>({
+    type: 'site-preference:get',
+    payload: { hostname },
+  })
+  if (!response.ok) return
+  renderSiteMode(
+    response.data.current === 'always'
+      ? 'always'
+      : response.data.current === 'never'
+        ? 'never'
+        : 'nothing',
+  )
+}
+
+async function applySitePreference(mode: SiteMode): Promise<void> {
+  if (!currentTabUrl) return
+  let hostname = ''
+  try {
+    hostname = new URL(currentTabUrl).hostname
+  } catch {
+    return
+  }
+  if (!hostname) return
+  const response = await send({
+    type: 'site-preference:set',
+    payload: { hostname, mode: mode === 'nothing' ? 'default' : mode },
+  })
+  if (!response.ok) {
+    setStatus(response.error.message, true)
+    return
+  }
+  renderSiteMode(mode)
+  // 原版联动（popup.js:93866-93877）
+  if (mode === 'always' && !pageStatus?.translated) {
+    setTimeout(() => {
+      void startTranslation({ label: t('ui_5985a1ee') })
+    }, 100)
+  } else if (mode === 'never' && pageStatus?.translated) {
+    setTimeout(() => {
+      void restoreOriginal()
+    }, 100)
+  }
 }
 
 /** 读取配置并回填 UI。 */
@@ -323,6 +593,7 @@ async function loadFromConfig(): Promise<void> {
   targetSelect.value = String(settings.targetLanguage ?? 'zh-CN')
   sourceSelect.value = String(settings.sourceLanguage ?? 'auto')
   currentMode = settings.translationMode === 'translation' ? 'translation' : 'dual'
+  renderTranslationPreference(currentMode)
   serviceSelect.value = String(settings.translationService ?? 'bing')
   // AI 专家（原版 popup 的 `field.assistant`）：只存/透传 id
   // （原版 21 个预设的提示词正文由服务端下发，本地没有）。
@@ -335,6 +606,8 @@ async function loadFromConfig(): Promise<void> {
   drawerToggles.navTranslate.checked = limiter['side.enableTranslate'] === true
   drawerToggles.cacheTranslate.checked = cache.enabled !== false
   drawerToggles.editTranslation.checked = settings.enableEditTranslation === true
+  // 「总是翻译 {语言} 页面」的勾选态依赖 `translationLanguagePattern.matches`（原版 `P`）。
+  renderAlwaysTranslateLang()
 }
 
 /** 保存下拉框改动。 */
@@ -381,6 +654,8 @@ function renderPageStatus(status: PageStatus | null): void {
   pageStatus = status ?? { translated: false, mode: 'dual', translatedCount: 0 }
   updateTranslateButton(pageStatus.translated)
   translateBtn.dataset.state = pageStatus.translated ? 'restore' : 'translate'
+  // 「总是翻译 {语言} 页面」整行的可见性/勾选态依赖页面语言（原版 `Ae` / `P`）。
+  renderAlwaysTranslateLang()
 
   // 只在语义状态跃迁时播报，忽略 translatedCount 的持续增长
   const state = status
@@ -579,6 +854,8 @@ async function init(): Promise<void> {
   el<HTMLButtonElement>('open-more').addEventListener('click', () => {
     moreDrawer.hidden = false
     void refreshCacheSize()
+    // 原版抽屉打开时读取当前站点偏好（`re` = 当前三态）。
+    void loadSitePreference()
   })
   el<HTMLButtonElement>('more-close').addEventListener('click', () => {
     moreDrawer.hidden = true
@@ -641,6 +918,38 @@ async function init(): Promise<void> {
     'click',
     () => void startTranslation({ toPageEnd: true, label: t('ui_40acfe5f') }),
   )
+  // 「当前网站翻译设置」三态（原版 Fm() 抽屉第一行，popup.js:93946-93958）
+  for (const option of siteTranslateOptions.querySelectorAll<HTMLElement>(
+    '.popup-drawer-trigger-option',
+  )) {
+    option.addEventListener('click', () => {
+      const mode = (option.dataset.siteMode ?? 'nothing') as SiteMode
+      void applySitePreference(mode)
+    })
+  }
+  // 「译文偏好」双语 / 仅译文（原版 Fm() 抽屉第二行，popup.js:93959-93980）
+  for (const option of translationPreferenceOptions.querySelectorAll<HTMLElement>(
+    '.popup-drawer-trigger-option',
+  )) {
+    option.addEventListener('click', () => {
+      const mode = (option.dataset.translationMode ?? 'dual') as TranslationMode
+      void applyTranslationPreference(mode)
+    })
+  }
+  // 「总是翻译 {语言} 页面」（原版 Fm() 抽屉第三行，popup.js:93982-93988）：
+  // 勾上 ⇒ `matches` 加该语言、`excludeMatches` 删该语言；
+  // 取消 ⇒ 两个列表都删该语言（原版 `O()`）。
+  alwaysTranslateLangToggle.addEventListener('change', () => {
+    void applyAlwaysTranslateLang(alwaysTranslateLangToggle.checked)
+  })
+  // 「AI 术语库设置」（原版 More 抽屉最后一个动作项，popup.js:93753-93760：
+  // `openOptionsPage(undefined, "#terms")` + 关闭抽屉）。
+  el<HTMLButtonElement>('ai-terms-setting').addEventListener('click', () => {
+    moreDrawer.hidden = true
+    void chrome.tabs
+      .create({ url: chrome.runtime.getURL('options.html#terms') })
+      .catch(() => chrome.runtime.openOptionsPage())
+  })
   // 2026-11-17：删除「翻译正文」「取消翻译」按钮（原版 popup 无此二者，
   // 正文口径由 translationArea 配置、取消由主按钮翻转「显示原文」实现）。
 

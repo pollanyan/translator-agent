@@ -4,6 +4,76 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-23 版本 0.0.52（补上原版 More 抽屉的「总是翻译 {语言} 页面」行 + 接上顶层 `translationLanguagePattern`）**：
+> 走读原版 popup 时发现：**原版 More 抽屉第三行是 `alwaysTranslateSomeLanguage`**（总是翻译 {语言} 页面），
+> 本项目补完 F-064（第一行）、F-067（第二行）后仍缺；更关键的是**整个顶层配置
+> `translationLanguagePattern` 从未实现**（此前在 `verify:config` 里登记成「豁免」、
+> 在 `verify-code-parity` 里列为「显式不消费字段」）⇒ 用户无法表达
+> 「这个语言的页面总是翻译 / 这个语言永不翻译」。
+> 原版证据：抽屉行 `popup.js:93982-93988`（`Ae` 整行仅在当前页语言 ≠ auto 时出现、
+> `P` 勾选态 = `matches.includes(currentLang)`、`language` 取 `Xi(..., false, true)` = 本地化名不带原生名后缀、
+> `O()` 关闭 ⇒ 两个列表都删、打开 ⇒ 加 `matches` 删 `excludeMatches`）；
+> 内容侧页面级 `Ahe()`（`content_main/entry.js:46930-46950`）+ `mpt()`（`:111701-111724`）
+> ⇒ 页面语言命中 `matches` 且 ≠ 目标语言 ⇒ 打开页面即自动翻译；
+> 段落级 `s2()`（`all-functions.js:10277` 的 `h.some(...)`）⇒ 段落语言命中 `excludeMatches` ⇒ 该段不翻译。
+> 出厂两个数组都是空的 ⇒ 默认不生效（不改变任何既有行为）。
+> 修复：新增顶层字段 `translationLanguagePattern`（`src/shared/schema/user-settings.ts`）+
+> `matchLanguagePattern()`（`src/shared/languages.ts`，复刻 `Ahe()` 的 `<all>` / `*` 匹配；
+> ⚠️ 非法正则 try/catch 跳过 = 与原版的安全偏离）；
+> 内容脚本接上**段落级排除**与**页面级自动翻译**判定；`reportStatus()` 追加 `sourceLanguage`
+> （页面级语言）供 popup 取当前页语言（原版靠内容脚本的 `getCurrentPageLanguage` 消息）；
+> popup 抽屉新增第三行开关；`npm run verify:config` 把该字段从「豁免」改为**逐字比对**
+> （已声明并比对项 128 → **130**）；i18n 新增 `ui_0e61bb6e`（总是翻译$1页面）并重派生 22 份 locales。
+> 单测新增 9 条（popup 5 + 内容侧 4）。
+> 残留待补（已登记）：原版 `translationParagraphLanguagePattern`（29 个域名强制逐段检测）、
+> 原版 options 页的两个语言多选器。
+> 详见 ALIGNMENT F-068。
+>
+> **2026-11-23 版本 0.0.51（补齐原版的 128 种语言集合：58 个语言码曾被静默折叠成 `auto`）**：
+> 自审 UI 覆盖时发现：popup 与设置页的语言下拉**只有 12 种语言**，而原版是 **128 个语言码**；
+> 更严重的是本项目的 `normalizeLangCode()`（原版 `We()` 的实现）拿 **70 项的引擎语言表**
+> 当「标准码表」⇒ 原版 128 个码里 **58 个被折叠成 `auto`** ⇒
+> 同语言判定（`Yr()`）对这些码产生**假阳性**（源/目标都成 `auto` ⇒ 误判同语言 ⇒ 段落不翻译）。
+> 修复：`scripts/gen-languages-data.mjs` 从原版 `Qi.js`（`ni`，128 码）与 `Zi.js`（6 套语言名）
+> **生成** `src/shared/languages-data.ts`；`src/shared/languages.ts` 重写为共享事实来源
+> （`LANGUAGES` / `STANDARD_LANGUAGE_CODES` / `languageLabel()` 复刻 `Ht()` /
+> `orderLanguages()` 复刻 `RE()`）；`normalizeLangCode()` 改用原版 `ni`；
+> popup 与设置页的下拉改用共享列表（目标 127 项无「自动检测」/ 源 128 项且 `auto,en` 优先，
+> 标签按浏览器界面语言合成）；i18n 移除 4 个只为语言标签存在的键并重派生 22 份 locales；
+> `npm run verify:config` 新增「语言码表与语言名（逐字）」比对。
+> 残留偏差已登记 D-028：原版是**可搜索的自定义下拉**且按服务支持语言过滤，我们是原生 `<select>`。
+> 同版本第三处修复（F-067）：补上原版 More 抽屉的**「译文偏好」**行（双语对照 / 仅译文，
+> 原版 `Fm()` 抽屉第二行 popup.js:93959-93980，点选走 `ge()` 写 `translationMode`），
+> 并把抽屉分段项的**选中态改成原版品牌粉**（此前误用了设置页主题色 `--brand` 靛蓝）。
+> 详见 ALIGNMENT F-066 / F-067 / D-028。
+>
+> **2026-11-23 版本 0.0.50（复刻原版 popup More 抽屉的「当前网站翻译设置」三态 + 修正 `never` 的语义）**：
+> 走读原版 popup 时发现两处偏差：
+> ① 原版 More 抽屉的**第一行**是「当前网站翻译设置」（跟随全局 / 自动翻译 / 不自动翻译），
+>    本项目抽屉里没有 ⇒ 后台的站点偏好接口（2026-11-14 就有了）**一直没有 UI**，用户根本设不了；
+> ② 本项目把 `never` 实现成「本页完全不翻译」，**比原版更严** ——
+>    原版的 `translationUrlPattern.excludeMatches` 只在**自动翻译判定**里生效
+>    （`mpt()` content_main/entry.js:111717-111721），
+>    「不自动翻译」= 打开站点不自动翻，**点翻译按钮照翻**。
+> 修复：popup 抽屉新增三态分段选择器（原版 `na()` 组件结构 + CSS）、
+> 「AI 术语库设置」动作行（打开 `options.html#terms`）、
+> 不可翻译 URL（PDF / 扩展商店）整行隐藏（原版 `yi()` 口径）、
+> 点选后的原版联动（always+未翻译 ⇒ 100 ms 后翻整页；never+已翻译 ⇒ 100 ms 后还原）；
+> 内容脚本删掉 `never` 的早退 ⇒ 只关自动翻译。
+> ⚠️ 顺带更正本项目旧注释的错误结论：「原版 `hB()` 是死代码 ⇒ 抽屉里没有此控件」——
+> 死代码的是 `hB()`，但 `currentSiteTranslateSetting` **确实在 `Fm()` 抽屉里**（popup.js:93947）。
+> 载体差异（有意）：原版存 `translationUrlPattern.matches/excludeMatches`，
+> 本项目沿用既有的 hostname 级站点偏好存储，承载同一语义，不新增顶层配置字段。
+> 另修一处**比较器盲区**（F-065）：自查矩阵基线时发现 2026-11-23 凌晨那轮
+> 「v0.0.48 全量重采」的**我方侧 P1-C4 是降级的**（未译块 115/186 = 61.8%，
+> 原版只有 45/186 = 24.2%），但报告仍写「漏译 0/186、措辞 15.6%、达标 ✅」——
+> 根因是降级判据只有 `isOriginalDegraded`（抓原版侧）与 `isBothSidesUntranslated`
+> （抓两侧都没翻），**缺对称的「我方降级」判据**。
+> 修复：新增 `isOursDegraded()`（与原版侧判据完全对称）并并入样本有效性
+> ⇒ 降级样本被排除出中位数聚合，全部无效时判不达标。
+> **只加严，不改归一化 / 比较器 / 阈值**（F-029）。
+> 详见 ALIGNMENT F-064 / F-065。
+>
 > **2026-11-23 版本 0.0.49（恢复原版逐段同语言过滤：修「中文被翻译成中文」+ 仅译文模式闪动）**：
 > 用户实报三张截图：① 首页 `2026 年 APEC「中国年」` 被翻成 `2026 年 APEC"中国年"`
 > （**只是引号变了**）；② 后续页面同样有中文翻译成中文；③ 双语对照切仅译文看着正常，

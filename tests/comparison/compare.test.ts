@@ -13,6 +13,7 @@ import {
   countUntranslatedBlocks,
   isBothSidesUntranslated,
   isOriginalDegraded,
+  isOursDegraded,
   judge,
   judgeRates,
   median,
@@ -317,6 +318,35 @@ describe('原版侧数据降级检测（端点限流 → 那批没译）', () =>
     ours.mode = 'dual'
     theirs.mode = 'dual'
     assert.equal(isOriginalDegraded(ours, theirs), false)
+  })
+
+  it('我方侧未译块明显偏多 → 判为降级（2026-11-23 假达标修复）', () => {
+    // 实测 2026-11-23 04:46：ours 115/186 没翻，原版只有 45/186
+    // ⇒ 旧口径只判原版侧降级 ⇒ 报告写「漏译 0/186、达标」⇒ 假达标。
+    const ours = translationResult('ours', 115, 71)
+    const theirs = translationResult('original', 45, 141)
+    assert.equal(isOursDegraded(ours, theirs), true)
+    assert.equal(isOriginalDegraded(ours, theirs), false, '原版侧不降级')
+  })
+
+  it('两侧未译块相当 → 不判我方降级', () => {
+    const ours = translationResult('ours', 20, 40)
+    const theirs = translationResult('original', 20, 40)
+    assert.equal(isOursDegraded(ours, theirs), false)
+  })
+
+  it('我方译得更多 → 不判我方降级', () => {
+    const ours = translationResult('ours', 10, 50)
+    const theirs = translationResult('original', 30, 30)
+    assert.equal(isOursDegraded(ours, theirs), false)
+  })
+
+  it('双语模式不判我方降级', () => {
+    const ours = translationResult('ours', 115, 71)
+    const theirs = translationResult('original', 45, 141)
+    ours.mode = 'dual'
+    theirs.mode = 'dual'
+    assert.equal(isOursDegraded(ours, theirs), false)
   })
 
   it('两侧都没翻（可见块几乎全英文）→ 判为无效组', () => {

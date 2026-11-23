@@ -53,18 +53,9 @@
       <!-- 语言对（原版 pm()：两个下拉并排 + 箭头，无文字标签） -->
       <div class="lang-pair">
         <div class="lang-cell">
-          <select id="source-lang" aria-label="原文语言">
-            <option value="auto" data-i18n="ui_00ab1b88">自动检测</option>
-            <option value="en">English</option>
-            <option value="zh-CN" data-i18n="ui_93659150">简体中文</option>
-            <option value="zh-TW" data-i18n="ui_1f7e4a4c">繁體中文</option>
-            <option value="ja" data-i18n="ui_c12140a0">日本語</option>
-            <option value="ko">한국어</option>
-            <option value="fr">Français</option>
-            <option value="de">Deutsch</option>
-            <option value="es">Español</option>
-            <option value="ru">Русский</option>
-          </select>
+          <!-- 原版 popup 的源/目标语言都是自定义下拉（带搜索框），
+               选项由 JS 按原版码表（128 个语言码）渲染，见 popup/index.ts::populateLanguages -->
+          <select id="source-lang" aria-label="原文语言"></select>
         </div>
         <svg class="lang-arrow" aria-hidden="true" focusable="false" viewBox="0 0 24 24">
           <path d="M4 12h14M13 7l5 5-5 5" />
@@ -219,6 +210,118 @@
            ⇒ 移除「开发中」徽标（此前只存不用的旧状态已不成立）。
            原版同段的 enableFloatBall 与 Side Panel 属 SPEC §3.2 排除项，不出现。 -->
       <div class="drawer-body">
+        <!-- 「当前网站翻译设置」（原版 Fm() 抽屉**第一行**，popup.js:93946-93958）：
+             三态分段选择器 = 跟随全局 / 自动翻译 / 不自动翻译（popup.js:93506-93521）。
+             原版把它写进 `translationUrlPattern.matches` / `excludeMatches`
+             （popup.js:93829-93869 的 `H(he)`）；本项目用独立的站点偏好存储
+             （hostname → always/never，见 `src/background/config-store.ts`），
+             语义等价（见 ALIGNMENT-ORIGINAL F-064）。
+             原版整行仅在「当前 URL 可翻译」时出现（`yi()`，popup.js:93263），
+             这里同样按 URL 判定隐藏。 -->
+        <div class="more-settings-section" id="site-translate-setting" hidden>
+          <div class="popup-drawer-trigger">
+            <div
+              class="popup-drawer-trigger-label"
+              id="site-translate-setting-label"
+              data-i18n="ui_2678ab6c"
+            >
+              当前网站翻译设置
+            </div>
+            <div
+              class="popup-drawer-trigger-options"
+              id="site-translate-options"
+              role="radiogroup"
+              aria-labelledby="site-translate-setting-label"
+            >
+              <button
+                type="button"
+                class="popup-drawer-trigger-option"
+                role="radio"
+                aria-checked="false"
+                data-site-mode="nothing"
+                data-i18n="ui_405dfd8d"
+              >
+                跟随全局
+              </button>
+              <button
+                type="button"
+                class="popup-drawer-trigger-option"
+                role="radio"
+                aria-checked="false"
+                data-site-mode="always"
+                data-i18n="ui_0825b4b0"
+              >
+                自动翻译
+              </button>
+              <button
+                type="button"
+                class="popup-drawer-trigger-option"
+                role="radio"
+                aria-checked="false"
+                data-site-mode="never"
+                data-i18n="ui_d68d7522"
+              >
+                不自动翻译
+              </button>
+            </div>
+          </div>
+        </div>
+        <!-- 「译文偏好」（原版 More 抽屉**第二行**，popup.js:93959-93980）：
+             双语对照 / 仅译文 两个选项（原版 `x`：dual + translation，
+             标签取 `translationMode.dual` / `translationMode.translation`）。
+             点选写 `translationMode` 配置并通知内容脚本（原版 `ge()`），
+             本项目走 `toggle:mode` 消息（同一条路径）。
+             ⚠️ 原版两个选项带 24×24 SVG 图标，但禁区不允许搬运原插件图标
+             ⇒ 这里用纯文字标签。 -->
+        <div class="more-settings-section" id="translation-preference">
+          <div class="popup-drawer-trigger">
+            <div
+              class="popup-drawer-trigger-label"
+              id="translation-preference-label"
+              data-i18n="ui_443fea0a"
+            >
+              译文偏好
+            </div>
+            <div
+              class="popup-drawer-trigger-options"
+              id="translation-preference-options"
+              role="radiogroup"
+              aria-labelledby="translation-preference-label"
+            >
+              <button
+                type="button"
+                class="popup-drawer-trigger-option"
+                role="radio"
+                aria-checked="false"
+                data-translation-mode="dual"
+                data-i18n="ui_7dc23478"
+              >
+                双语对照
+              </button>
+              <button
+                type="button"
+                class="popup-drawer-trigger-option"
+                role="radio"
+                aria-checked="false"
+                data-translation-mode="translation"
+                data-i18n="ui_ed3e914b"
+              >
+                仅译文
+              </button>
+            </div>
+          </div>
+        </div>
+        <!-- 「总是翻译 {语言} 页面」（原版 More 抽屉**第三行**，popup.js:93982-93988）：
+             标签 = `t_1("alwaysTranslateSomeLanguage", {language})`（原版用
+             `Xi(currentLang, interfaceLanguage, false, true)` = 本地化语言名，不带原生名后缀）；
+             勾选状态 = `translationLanguagePattern.matches.includes(currentLang)`；
+             勾上 = matches 加该语言 + excludeMatches 删该语言；
+             取消 = 两个列表都删该语言（原版 `O()` popup.js:93977-93988）。
+             原版整行仅在「当前页语言 ≠ auto」时出现（`Ae`，popup.js:93922）。 -->
+        <label class="drawer-item" id="always-translate-lang-row" hidden>
+          <span class="drawer-item-text" id="always-translate-lang-text"></span>
+          <input type="checkbox" id="always-translate-lang" role="switch" />
+        </label>
         <label class="drawer-item">
           <span class="drawer-item-text">
             <span data-i18n="ui_9bacea61">强制翻译所有内容</span>
@@ -249,13 +352,20 @@
           </span>
           <input type="checkbox" id="edit-translation" role="switch" />
         </label>
-        <!-- 2026-11-17：删除「本站翻译」——原版 popup.js 的 hB() 从未被调用（死代码），
-             Fm() 抽屉里没有此控件。此前误判 hB() 有效而加入，现按原版删除。
-             站点偏好能力仍可由站点规则（ALWAYS/NEVER）配置，不丢功能。 -->
+        <!-- 2026-11-23：此前删除的「本站翻译」**恢复为原版的正确形态** ——
+             原版死代码是 popup.js 的 `hB()`（从未被调用），但 `Fm()` 抽屉
+             **第一行**确实是「当前网站翻译设置」（popup.js:93946-93958），
+             见本文件上方 `#site-translate-setting`。 -->
         <!-- 「立即翻译到页面底部」：原版 More 抽屉里的**动作按钮**
              （popup.js:94051-94054），不是开关。 -->
         <button type="button" class="drawer-action" id="to-page-end" data-i18n="ui_40acfe5f">
           立即翻译到页面底部
+        </button>
+        <!-- 「AI 术语库设置」：原版 More 抽屉最后一个动作项
+             （popup.js:94055-94059 → `oe()` popup.js:93753-93760：
+             `openOptionsPage(undefined, "#terms")` + 关闭抽屉）。 -->
+        <button type="button" class="drawer-action" id="ai-terms-setting" data-i18n="ui_1c14a0a4">
+          AI 术语库设置
         </button>
         <!-- ⚠️ 2026-11-17：删除「翻译正文」「取消翻译」两按钮。
              原版 popup 无此二者：正文口径由 translationArea 配置控制，

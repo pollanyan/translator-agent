@@ -41,6 +41,7 @@ import {
   type RemovedRootNode,
 } from './in-place.ts'
 import { isRtl, isSameTargetLang } from '../shared/lang.ts'
+import { matchLanguagePattern } from '../shared/languages.ts'
 import { additionalExcludeSelectorsForArea, excludeTagsForArea } from './scan-rule.ts'
 import {
   createBlockJudge,
@@ -995,6 +996,13 @@ function markOwnMutation(node: Element): void {
 /** 通知 background 状态变化。 */
 async function reportStatus(): Promise<void> {
   try {
+    // 页面语言（原版 `xr()` = `_S !== "auto" ? _S : mZ`）：
+    // popup 的「总是翻译 {语言} 页面」开关靠它拿到当前页语言
+    // （原版 `getCurrentPageLanguage`，`content_main/entry.js:26794-26799`）。
+    let sourceLanguage: string | undefined
+    if (state.settings) {
+      sourceLanguage = await resolvePageLevelLanguage(state.settings).catch(() => undefined)
+    }
     await chrome.runtime.sendMessage({
       type: 'status:changed',
       payload: {
@@ -1003,6 +1011,7 @@ async function reportStatus(): Promise<void> {
         translatedCount: state.translated.size,
         running: state.pending.size > 0 || state.inFlight > 0,
         errorCount: state.errorCount,
+        ...(sourceLanguage ? { sourceLanguage } : {}),
       },
     })
   } catch {
@@ -1656,13 +1665,13 @@ async function translatePage(payload: {
     console.log('[content] 隐藏 iframe，跳过翻译（content_guard 守卫）')
     return
   }
-  // 站点偏好 `never`（原版「从不翻译本站」）⇒ 本页不翻译。
-  // ⚠️ 必须**先等偏好就绪**（否则用户立刻点翻译时会绕过 `never`）。
+  // 站点偏好：原版「不自动翻译」只关掉**打开页面时的自动翻译**
+  // （原版 `mpt()`，content_main/entry.js:111717-111721：
+  //  `if (r && gt(e.url, e.config.translationUrlPattern.excludeMatches)) r = false;`），
+  // **不阻止手动翻译** ⇒ 本函数（手动 / 命令触发）不再检查 `never`；
+  // 自动翻译判定在页面启动处（见 init 里的 `sitePreference === 'always'`）。
+  // ⚠️ 必须**先等偏好就绪**（否则启动时的自动翻译判定拿不到偏好）。
   sitePreference = await ensureSitePreference()
-  if (sitePreference === 'never') {
-    console.log('[content] 该站点被设为「从不翻译」，跳过')
-    return
-  }
   // 手动 / 命令触发的翻译优先于尚未落地的 SPA 换页重建（避免重复翻译）。
   cancelPendingUrlChangeRestart()
   // 每次都重新取配置 —— 切换「整页 / 正文」后配置会变（原版每次都重读）
@@ -1968,13 +1977,27 @@ async function translatePage(payload: {
     //   中文段 → `zh-CN`（判同语言 ⇒ 跳过）、
     //   英文段 → `auto`、阿语段 → `ar`（⇒ 照译）
     // ⇒ 过滤**只**命中真正的同语言段落，多语页不再被整页误杀。
+    // 「从不翻译的语言」（原版 `translationLanguagePattern.excludeMatches`）：
+    // 原版 `s2()`（`all-functions.js:10277`）在**同语言判定之后**还有一段
+    // ```js
+    // h = r.excludeLanguages || []      // ← 来自 bO() @10196 的 excludeMatches
+    // Yr(y, f, {...}) || (h.length > 0 && h.some(S => Yr(y, S, {...})))
+    // ```
+    // ⇒ 段落的语言命中 `excludeMatches` ⇒ **该段不翻译**（与目标语言无关）。
+    // 出厂 `excludeMatches` 为空 ⇒ 默认不生效（不改变任何行为）。
+    const excludedLanguages = settings.translationLanguagePattern?.excludeMatches ?? []
     const usable = prepared
       .map((item, index) => ({ item, index }))
       .filter(
         ({ index }) =>
           !isSameTargetLang(detected[index], to, {
             ignoreZhCNandZhTW: rule.ignoreZhCNandZhTW === true,
-          }),
+          }) &&
+          !excludedLanguages.some((lang) =>
+            isSameTargetLang(detected[index], lang, {
+              ignoreZhCNandZhTW: rule.ignoreZhCNandZhTW === true,
+            }),
+          ),
       )
       .map(({ item, index }) => ({
         ...item,
@@ -2589,10 +2612,17 @@ chrome.runtime.onMessage.addListener((raw) => {
  * 站点翻译偏好（原版 popup 的「始终翻译本站 / 从不翻译本站」）。
  *
  * - `always`：该域名的页面**打开即自动翻译**；
- * - `never`：该域名的页面**不翻译**（用户手动点击也不翻译）。
+ * - `never`：该域名的页面**不自动翻译**（用户手动点击仍可翻译）。
  *
  * 原版把这条偏好写成 URL 规则（`handleTranslationUrlPatternSelected`）；
  * 本项目用独立存储（`immersiveTranslateSitePreferences`），语义等价。
+ *
+ * ⚠️ 2026-11-23 语义修正（ALIGNMENT F-064）：原版的「不自动翻译」= 写入
+ * `translationUrlPattern.excludeMatches`，而该列表**只在自动翻译判定里生效**
+ * （原版 `mpt()`，content_main/entry.js:111717-111721：
+ * `if (r && gt(e.url, e.config.translationUrlPattern.excludeMatches)) r = false;`
+ * —— 只把「自动翻译」这个决定关掉，**不阻止手动翻译**）。
+ * 本项目此前把 `never` 理解成「本页完全不翻译」，比原版更严 ⇒ 已改回原版口径。
  */
 let sitePreference: 'always' | 'never' | null = null
 
@@ -2614,7 +2644,7 @@ async function loadSitePreference(): Promise<'always' | 'never' | null> {
  * 确保站点偏好已加载（幂等）。
  *
  * ⚠️ 竞态：用户可能**立刻**点右键菜单 / 快捷键，而偏好是异步读的 ——
- * 若此时 `sitePreference` 仍是 null，`never` 就拦不住那次翻译。
+ * 若此时 `sitePreference` 仍是 null，自动翻译判定拿不到偏好。
  * 这里用同一个 Promise 保证「只读一次、但任何翻译前都已就绪」。
  */
 let sitePreferencePromise: Promise<'always' | 'never' | null> | null = null
@@ -2680,7 +2710,25 @@ if (isPrimaryContentInstance)
     }
     // 站点偏好：`always` ⇒ 页面加载即自动翻译（原版 popup 开关语义）。
     sitePreference = await ensureSitePreference()
-    if (sitePreference === 'always' && settings) {
-      await translatePage({ area: settings.translationArea, toPageEnd: true })
+    if (settings) {
+      // 「总是翻译 {语言} 页面」（原版顶层 `translationLanguagePattern.matches`）：
+      // 原版 `mpt()`（`content_main/entry.js:111701-111724`）里
+      // ```js
+      // if (!r && t != "auto" && !Yr(t, e.targetLanguage, {ignoreZhCNandZhTW: e.rule.ignoreZhCNandZhTW})
+      //     && Ahe(t, e.config.translationLanguagePattern)) r = true;
+      // ```
+      // ⇒ 页面语言命中 `matches` 且**不等于目标语言** ⇒ 自动翻译。
+      // `Ahe()`（`entry.js:46930-46950`）里 `excludeMatches` 优先（命中则不自动翻译）。
+      // 出厂两个数组都是空的 ⇒ 默认不生效（不改变任何行为）。
+      const pattern = settings.translationLanguagePattern
+      const pageLang = await resolvePageLevelLanguage(settings)
+      const excluded = matchLanguagePattern(pageLang, pattern?.excludeMatches ?? [])
+      const matched = !excluded && matchLanguagePattern(pageLang, pattern?.matches ?? [])
+      const sameAsTarget = isSameTargetLang(pageLang, settings.targetLanguage, {
+        ignoreZhCNandZhTW: settings.generalRule.ignoreZhCNandZhTW === true,
+      })
+      if (sitePreference === 'always' || (matched && !sameAsTarget)) {
+        await translatePage({ area: settings.translationArea, toPageEnd: true })
+      }
     }
   })()

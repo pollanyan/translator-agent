@@ -2067,3 +2067,84 @@ body.popup {
   color: var(--text-3);
   cursor: default;
 }
+
+/* 「当前网站翻译设置」三态分段选择器。
+   结构与尺寸逐字对齐原版 More 抽屉的 `na()` 组件
+   （原版 popup.js:91807-91830；CSS 原版 popup.js:2810-2884）：
+     div.popup-drawer-trigger > .popup-drawer-trigger-label
+                            + .popup-drawer-trigger-options
+                              > .popup-drawer-trigger-option[.-selected]
+   颜色用本项目主题变量承载（原版是硬编码 #ffffff/#333333/#ea4c89）。 */
+.more-settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 6px;
+}
+
+.popup-drawer-trigger {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.popup-drawer-trigger-label {
+  padding-left: 4px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.popup-drawer-trigger-options {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.popup-drawer-trigger-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.popup-drawer-trigger-option:not(.popup-drawer-trigger-option-selected):hover {
+  border-color: var(--border-strong);
+}
+
+/* 选中态用**原版品牌粉**（原版 popup 内联 common.css：
+   `.popup-drawer-trigger-option-selected` = border .5px #ea4c89 / bg #fdedf3 /
+   shadow 0 4px 12px rgba(255,166,201,.5)；
+   原版深色主题 = bg rgba(233,76,137,.2) / border-color #ea4c89 /
+   shadow 0 4px 12px 0 rgba(255,166,201,.3)）。
+   本项目 popup 的 `--primary` 就是原版品牌色（common.css:1646）。 */
+.popup-drawer-trigger-option-selected {
+  border: 1px solid var(--primary, #ea4c89);
+  background: #fdedf3;
+  box-shadow: 0 4px 12px rgb(255 166 201 / 50%);
+}
+
+@media (prefers-color-scheme: dark) {
+  .popup-drawer-trigger-option-selected {
+    background: rgb(233 76 137 / 20%);
+    box-shadow: 0 4px 12px rgb(255 166 201 / 30%);
+  }
+}
+
+.popup-drawer-trigger-option:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
