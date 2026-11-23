@@ -126,7 +126,9 @@ export function buildLanguageData() {
 export function renderModule(entries) {
   const lines = []
   lines.push('/**')
-  lines.push(' * **语言名数据表**（原版 128 个语言码 × 6 套本地化名 + `<all>`，**自动生成，勿手改**）。')
+  lines.push(
+    ' * **语言名数据表**（原版 128 个语言码 × 6 套本地化名 + `<all>`，**自动生成，勿手改**）。',
+  )
   lines.push(' *')
   lines.push(' * 生成命令：`node scripts/gen-languages-data.mjs`')
   lines.push(' *')

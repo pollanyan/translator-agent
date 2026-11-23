@@ -96,6 +96,10 @@
     "message": "Created {1}",
     "description": "已创建 $1"
   },
+  "ui_0e61bb6e": {
+    "message": "Always translate {1} pages",
+    "description": "总是翻译$1页面"
+  },
   "ui_0e785211": {
     "message": "Translation Service",
     "description": "翻译服务"
@@ -332,6 +336,10 @@
     "message": "Translation complete, {1} paragraphs",
     "description": "翻译完成，共 $1 段"
   },
+  "ui_42e29e84": {
+    "message": "When the page language is one of the following, it will be automatically translated into the target language. Note: if the site rule conflicts with this setting, the site rule takes precedence.",
+    "description": "当页面语言为下列语言时，会自动翻译为目标语言。注意：如果「不自动翻译的网址」与此设置冲突，将优先按网址规则执行。"
+  },
   "ui_432be91b": {
     "message": "Create Provider",
     "description": "创建提供商"
@@ -339,6 +347,10 @@
   "ui_443a5259": {
     "message": "Fetch Available Models",
     "description": "获取可用模型"
+  },
+  "ui_443fea0a": {
+    "message": "Translation preference",
+    "description": "译文偏好"
   },
   "ui_46f34c6b": {
     "message": "Max requests per second",
@@ -512,6 +524,10 @@
     "message": "Missing element #{1}",
     "description": "缺少元素 #$1"
   },
+  "ui_69610a31": {
+    "message": "More advanced settings",
+    "description": "更多进阶设置"
+  },
   "ui_6acd606a": {
     "message": "Glossary Pairs",
     "description": "术语对照表"
@@ -523,6 +539,10 @@
   "ui_6beba5a3": {
     "message": "Delete this model row",
     "description": "删除此模型行"
+  },
+  "ui_6c14bd7f": {
+    "message": "Close",
+    "description": "关闭"
   },
   "ui_6dc14a1a": {
     "message": "Enable AI Refinement",
@@ -555,6 +575,10 @@
   "ui_75ae6a8a": {
     "message": "Display Name",
     "description": "显示名称"
+  },
+  "ui_77cebd8c": {
+    "message": "Always translate the following languages",
+    "description": "总是翻译的语言"
   },
   "ui_7826e023": {
     "message": "Import / Export",
@@ -720,6 +744,10 @@
     "message": "Force translate all content",
     "description": "强制翻译所有内容"
   },
+  "ui_9c40281e": {
+    "message": "Search languages",
+    "description": "搜索语言"
+  },
   "ui_9ded41ac": {
     "message": "Translation Position",
     "description": "译文位置"
@@ -852,6 +880,10 @@
     "message": "Translate whole page (secondary)",
     "description": "翻译整页（另一入口）"
   },
+  "ui_ba1854b7": {
+    "message": "Never translate the following languages",
+    "description": "永不翻译的语言"
+  },
   "ui_bb2f0265": {
     "message": "Custom API Model Catalog",
     "description": "自定义 API 模型清单"
@@ -875,6 +907,10 @@
   "ui_bed9ef21": {
     "message": "Global",
     "description": "全球站"
+  },
+  "ui_bf83e390": {
+    "message": "When a paragraph on the page is in one of the following languages, it will be skipped.",
+    "description": "当页面中某一段落的语言为下列语言时，将跳过翻译"
   },
   "ui_c018e24b": {
     "message": "Please select a service first",
@@ -1100,6 +1136,10 @@
     "message": "No page available to query",
     "description": "当前没有可查询的页面"
   },
+  "ui_f58e7356": {
+    "message": "Custom site settings",
+    "description": "自定义网站设置"
+  },
   "ui_f7534646": {
     "message": "Fetched {1} models, added {2} (existing catalog preserved)",
     "description": "已获取 $1 个模型，新增 $2 个（已保留原有目录）"
@@ -1123,13 +1163,5 @@
   "ui_ff1a65b9": {
     "message": "Languages, Display Mode & Translation Scope",
     "description": "语言、显示模式与翻译范围"
-  },
-  "ui_443fea0a": {
-    "message": "Translation preference",
-    "description": "译文偏好"
-  },
-  "ui_0e61bb6e": {
-    "message": "Always translate {1} pages",
-    "description": "总是翻译$1页面"
   }
 }

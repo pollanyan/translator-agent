@@ -5423,3 +5423,82 @@ F-067（第二行）后**仍缺**；更关键的是**整个顶层配置 `transla
   （`src/` 中该字段零命中）⇒ 登记为待补项。
 - 原版 options 页另有两个语言多选器（「总是翻译的语言」/「从不翻译的语言」，
   `options/entry.js:37048` / `:37065`），本项目只有 popup 开关 ⇒ 登记为待补项。
+
+---
+
+## F-069 · 设置页「更多进阶设置」语言列表块 + popup 抽屉 footer（v0.0.53）
+
+**背景**：
+- F-068 落地时留了一条待补项：原版 options 页在**基本设置**卡里有「更多进阶设置」折叠面板，
+  面板内有 5 个列表块，其中两个是**语言**块（「总是翻译的语言」/「永不翻译的语言」），
+  本项目当时只有 popup 抽屉里的单语言开关 ⇒ 批量配置语言（原版支持多选）无入口。
+- 原版 popup 的 More 抽屉底部还有一行 footer（「问题反馈」+「自定义网站设置」），
+  本项目抽屉没有 footer ⇒ 少了「跳到设置页做站点/语言配置」的入口。
+
+**原版证据**（`recovery-v1.34.4-unpack/wakaru-unpack/options/entry.js`）：
+- `BNe()`（:37083）= `<details class="general-advanced-settings border-none">`
+  + `<summary class="general-advanced-settings-summary">{t("moreAdvancedSettings")}</summary>`，
+  面板内依次 5 个块：`FNe`(:37121 禁用的网站) / `UNe`(:37171 总是翻译的网站) /
+  `jNe`(:37263 从不翻译的网站) / `ONe`(:37067 永不翻译的语言) / `NNe`(:37051 总是翻译的语言)。
+- 语言块组件 `N4()`（:33060-33112）：`div.nav`（`Ze` 标题+描述 + `Soe` 下拉）+ `div.langs-list`；
+  每个已选语言 = `div.lang-card`（`Ht(code, interfaceLanguage)` 显示名 + `a.close` 关闭按钮，
+  `aria-label={t("close")}`，点击 `onChange(false, code)`）。
+- 候选语言 = `languages.concat("<all>")` ⇒ **含 `<all>`**（`<all>` 不在标准码表里，
+  但 6 套语言名表都有：`Xj["<all>"]="All Languages"`、`T1["<all>"]="所有语言"`、
+  `x1`="所有語言"、`S1`="すべての言語"、`C1`="모든 언어"）。
+- 写入语义 `Aae()`（:37332-37366）：
+  - chip 的 ✕（`which` 为空）⇒ **两个列表都删**；
+  - `which='matches'` ⇒ 加 `matches`(`br`) + 从 `excludeMatches`(`Wn`) 删；
+  - `which='excludeMatches'` ⇒ 加 `excludeMatches` + 从 `matches` 删。
+- popup 抽屉 footer（`recovery-v1.34.4-unpack/wakaru-unpack/popup/popup.js:93919-93936`）：
+  `div.drawer-footer-actions` 里两个 `span.drawer-footer-text` = 「问题反馈」（`feedback`）
+  + 「自定义网站设置」（`moreCustomSiteSettings` ⇒ `openOptionsPage(undefined, "")` + 关抽屉）。
+  ⚠️ 「问题反馈 / 咨询客服」属 SPEC §3.2 明确排除项 ⇒ 只做第二项。
+
+**实现**：
+- 新增 `src/ui/options/language-pattern-editor.ts`：独立编辑器组件
+  （`createLanguagePatternEditor()`），负责卡片渲染 + 候选弹出层（搜索框 + 多选列表）+ 增删语义。
+  - 卡片标签用 `languageLabel(code, uiLanguage)` —— 复刻原版 `Ht()`：**本地化名 + 原生名后缀**
+    （如「英语 (English)」），与原版 `N4()` 一致；
+  - 候选 = 标准码表 128 项 + `<all>`（原版 `languages.concat("<all>")`）；
+  - 弹出层贴着「编辑」按钮下沿，并**夹在视口内**（编辑按钮在卡片最右侧，直接贴左会溢出屏幕）。
+- `src/shared/languages.ts`：新增 `ALL_LANGUAGES_CODE = '<all>'`；
+  `scripts/gen-languages-data.mjs` 生成器在 128 个码之后**追加 `<all>`** 条目
+  （6 套名表都有它）⇒ `src/shared/languages-data.ts` 现 129 条；
+  `LANGUAGES` / `STANDARD_LANGUAGE_CODES` 仍**排除** `<all>`（语言下拉里不该出现「所有语言」，
+  原版下拉也没有；它只出现在多选器候选里）。
+- `public/options.html`：基本设置卡末尾新增
+  `<details class="general-advanced-settings" id="lang-pattern-details">`，内含两个块
+  （标题 + 描述 + 「编辑」按钮 + `div.langs-list`），结构按原版 `N4()`。
+- `src/ui/options/index.ts`：`fillLangPatterns(settings)` 回填 + 变更即
+  `config:set`（写 `translationLanguagePattern`，与 popup 抽屉同一份配置）。
+- `src/styles/common.css`：`.general-advanced-settings` / `.lang-pattern-block` /
+  `.lang-card` / `.lang-picker` 等样式；popup 抽屉 footer 样式
+  （`.drawer-footer-actions` / `.drawer-footer-text`）。
+- `public/popup.html` + `src/ui/popup/index.ts`：抽屉 footer 新增「自定义网站设置」
+  ⇒ 打开设置页（`options.html`）+ 关抽屉（同原版 `openOptionsPage(undefined, "")`）。
+- i18n：新增 7 键（`ui_69610a31` 更多进阶设置 / `ui_77cebd8c` 总是翻译的语言 /
+  `ui_42e29e84` 描述 / `ui_ba1854b7` 永不翻译的语言 / `ui_bf83e390` 描述 /
+  `ui_6c14bd7f` 关闭 / `ui_9c40281e` 搜索语言）+ `ui_f58e7356` 自定义网站设置，
+  22 份 locales 重新派生（280 键）。
+
+**单测**：
+- `tests/entry/options-lang-pattern.test.ts`（6 条）：两块与「编辑」按钮存在、
+  按配置回填成卡片（本地化名 + 原生名）、勾选写入 `matches`、
+  在「永不翻译」里勾同一语言 ⇒ 从 `matches` 移除（跨列表互斥）、
+  卡片 ✕ ⇒ 两个列表都删、候选含「所有语言」。
+
+**自检截图**（CLAUDE.md 第 4 条：AI 必须自己看图）：
+- `tools/ui-options-shot.mjs`（新增工具，仿 `tools/ui-drawer-shot.mjs`）：
+  装扩展 → 打开 `options.html` → 展开 `#lang-pattern-details` → 可选展开「编辑」弹出层 → 截图。
+  实测 `/tmp/ui-shots-v53/options-lang2.png`（两个块渲染正确）与
+  `/tmp/ui-shots-v53/options-picker2.png`（弹出层在视口内、标签为「英语 (English)」等）。
+- `tools/ui-drawer-shot.mjs` 实测 `/tmp/ui-shots-v53/popup-drawer.png`：
+  抽屉底部出现 footer「自定义网站设置」。
+
+**残留偏差（有意）**：
+- 原版该折叠面板里还有**三个网址类**列表块（禁用的网站 / 总是翻译的网站 / 从不翻译的网站，
+  走 `userBlockUrls` + `translationUrlPattern.matches/excludeMatches`），
+  本项目用 popup 抽屉的 hostname 级站点偏好承载同一语义（F-064 已登记载体差异）⇒ 不重复实现。
+- 原版「编辑」是 `Soe()` 下拉 + `Ot` 弹出层（支持多选、空列表回落），
+  本项目是自绘弹出层（搜索框 + 复选列表）⇒ 交互形态接近但非同一组件，记为待补项。

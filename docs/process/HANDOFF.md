@@ -244,6 +244,38 @@
 > 原版 options 页的两个语言多选器。
 > 详见 ALIGNMENT F-068。
 >
+> 🔴 **最新状态指针（2026-11-23 夜 · v0.0.53 设置页「更多进阶设置」语言列表块 + 抽屉 footer）**：
+> 补 F-068 留下的待补项：原版 options 页在**基本设置**卡里有「更多进阶设置」折叠面板
+> （`BNe()`，options/entry.js:37083），面板内 5 个列表块中有两个是**语言**块
+> ——「总是翻译的语言」/「永不翻译的语言」（`NNe()` :37051 / `ONe()` :37067，
+> 组件 `N4()` :33060：`div.langs-list` + `div.lang-card` = 本地化名 + 原生名后缀 + ✕；
+> 候选 = 码表 + `<all>`）⇒ 本项目此前只有 popup 抽屉里的**单语言**开关，批量配置语言无入口。
+> 原版写入语义 `Aae()`（:37332）：chip 的 ✕ ⇒ 两个列表都删；勾选 ⇒ 加本列表、删另一列表。
+> 同时补上原版 popup More 抽屉底部的 footer（popup.js:93919-93936
+> `div.drawer-footer-actions` = 「问题反馈」+「自定义网站设置」）——
+> 「问题反馈 / 咨询客服」属 SPEC §3.2 排除项，只做「自定义网站设置」。
+>
+> **修复**：
+> - 新增 `src/ui/options/language-pattern-editor.ts`（`createLanguagePatternEditor()`）：
+>   卡片渲染 + 搜索候选弹出层 + 增删语义；标签用 `languageLabel()`（复刻原版 `Ht()`：本地化名 + 原生名后缀）；
+> - `public/options.html`：基本设置卡末尾新增 `<details id="lang-pattern-details">` 与两个块；
+> - `src/ui/options/index.ts`：`fillLangPatterns()` 回填 + 变更即 `config:set`；
+> - `src/shared/languages.ts` 新增 `ALL_LANGUAGES_CODE = '<all>'`；
+>   `scripts/gen-languages-data.mjs` 在 128 码后追加 `<all>` 条目（数据表 129 条，
+>   但 `LANGUAGES` / `STANDARD_LANGUAGE_CODES` 仍**排除**它 —— 语言下拉里不该出现「所有语言」）；
+> - `src/styles/common.css`：语言块 + 候选弹出层 + 抽屉 footer 样式；
+> - `public/popup.html` + `src/ui/popup/index.ts`：抽屉 footer「自定义网站设置」
+>   ⇒ 打开 `options.html` + 关抽屉（同原版 `openOptionsPage(undefined, "")`）；
+> - i18n 新增 8 键 ⇒ 重派生 22 份 locales（280 键，0 死键 / 0 残留）。
+>
+> **单测**：新增 6 条（`tests/entry/options-lang-pattern.test.ts`）。
+> **自检截图**（新增工具 `tools/ui-options-shot.mjs`，仿 `tools/ui-drawer-shot.mjs`）：
+> `/tmp/ui-shots-v53/options-lang2.png`（两个块）、`/tmp/ui-shots-v53/options-picker2.png`
+> （候选弹出层在视口内、标签「英语 (English)」）、`/tmp/ui-shots-v53/popup-drawer.png`（抽屉 footer）。
+> **残留待补**（已登记）：原版该面板的三个**网址类**列表块（由 popup 抽屉站点偏好承载，F-064）、
+> 原版「编辑」下拉的 `Soe()`/`Ot` 组件（我们自绘弹出层）。
+> 详见 ALIGNMENT F-069。
+>
 > 🔴 **历史状态指针（2026-11-22 晚 · v0.0.48 收口：服务默认值全对齐 + 快照矩阵重采 16/16 全绿）**：
 > **v0.0.44～v0.0.48 的全部改动已用快照口径（`--snapshot`，冻结 DOM）重采矩阵：
 > edge 16/16 全 ✅**（漏译 0.0～0.5%、多译 0.0～1.6%、落点全 0.0%），

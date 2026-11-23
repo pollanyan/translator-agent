@@ -20,15 +20,12 @@
  * 退出码：0 = 截图成功；1 = 浏览器/扩展不可用。
  */
 
-import { createRequire } from 'node:module'
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-
-const require = createRequire(import.meta.url)
-const puppeteer = require('puppeteer-core')
+import puppeteer from 'puppeteer-core'
 
 const EDGE = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
 const CFT157 =

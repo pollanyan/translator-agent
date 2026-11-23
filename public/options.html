@@ -243,6 +243,52 @@
               <span class="hint" id="p-rule-info" role="status" aria-live="polite"></span>
             </div>
             <div id="p-rule-list" class="hint" role="status" aria-live="polite"></div>
+
+            <!--
+              「更多进阶设置」折叠面板 + 两个**语言**列表块。
+
+              原版证据（recovery-v1.34.4-unpack/wakaru-unpack/options/entry.js）：
+              - `BNe()`（:37083）= `<details class="general-advanced-settings border-none">`
+                + `<summary class="general-advanced-settings-summary">{t("moreAdvancedSettings")}</summary>`；
+                面板内依次 5 个列表块：禁用的网站 / 总是翻译的网站 / 从不翻译的网站（网址类）
+                + 总是翻译的语言 / 永不翻译的语言（语言类）。
+              - 语言块组件 `N4()`（:33060）：标题 + 描述 + 「编辑」下拉 + `div.langs-list`；
+                每个已选语言是 `div.lang-card`（本地化名 + 原生名后缀 + `a.close` 关闭按钮）。
+              - 我们只实现**语言类**两块；网址类三块由 popup 抽屉「当前网站翻译设置」承载
+                （hostname 级站点偏好，ALIGNMENT F-064 已登记载体差异）。
+              - 写入语义 `Aae()`（:37332）：chip 的 ✕ ⇒ 两个列表都删；勾选 ⇒ 加本列表、删另一列表。
+            -->
+            <details class="general-advanced-settings" id="lang-pattern-details">
+              <summary data-i18n="ui_69610a31">更多进阶设置</summary>
+              <div class="lang-pattern-block">
+                <div class="lang-pattern-head">
+                  <div class="lang-pattern-text">
+                    <div class="lang-pattern-title" data-i18n="ui_77cebd8c">总是翻译的语言</div>
+                    <div class="hint" data-i18n="ui_42e29e84">
+                      当页面语言为下列语言时，会自动翻译为目标语言。注意：如果「不自动翻译的网址」与此设置冲突，将优先按网址规则执行。
+                    </div>
+                  </div>
+                  <button type="button" class="link" id="always-lang-edit" data-i18n="ui_a7f814c0">
+                    编辑
+                  </button>
+                </div>
+                <div class="langs-list" id="always-lang-list"></div>
+              </div>
+              <div class="lang-pattern-block">
+                <div class="lang-pattern-head">
+                  <div class="lang-pattern-text">
+                    <div class="lang-pattern-title" data-i18n="ui_ba1854b7">永不翻译的语言</div>
+                    <div class="hint" data-i18n="ui_bf83e390">
+                      当页面中某一段落的语言为下列语言时，将跳过翻译
+                    </div>
+                  </div>
+                  <button type="button" class="link" id="never-lang-edit" data-i18n="ui_a7f814c0">
+                    编辑
+                  </button>
+                </div>
+                <div class="langs-list" id="never-lang-list"></div>
+              </div>
+            </details>
           </div>
         </section>
         <hr class="section-divider" />

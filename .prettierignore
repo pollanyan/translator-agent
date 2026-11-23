@@ -18,6 +18,9 @@ docs/process/
 CHANGELOG.md
 LICENSE
 
+# 生成器产物：语言名数据表（由 scripts/gen-languages-data.mjs 生成，勿手改）
+src/shared/languages-data.ts
+
 # 原版 i18n、二进制资源与会话记忆
 public/_locales/
 public/icons/

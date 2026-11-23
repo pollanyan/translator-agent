@@ -4,6 +4,30 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-23 版本 0.0.53（设置页「更多进阶设置」语言列表块 + popup 抽屉 footer）**：
+> 补 F-068 留下的待补项：原版 options 页在**基本设置**卡里有「更多进阶设置」折叠面板
+> （`BNe()`，options/entry.js:37083），面板内 5 个列表块中有两个是**语言**块 ——
+> 「总是翻译的语言」/「永不翻译的语言」（`NNe()` :37051 / `ONe()` :37067，
+> 组件 `N4()` :33060：`div.langs-list` + `div.lang-card`（本地化名 + 原生名后缀 + ✕），
+> 候选 = 码表 + `<all>`）。本项目此前只有 popup 抽屉里的**单语言**开关 ⇒ 批量配置语言无入口。
+> 原版写入语义 `Aae()`（:37332）：chip 的 ✕ ⇒ 两个列表都删；勾选 ⇒ 加本列表、删另一列表。
+> 同时补上原版 popup More 抽屉底部的 footer（popup.js:93919-93936
+> `div.drawer-footer-actions`：「问题反馈」+「自定义网站设置」）——
+> 「问题反馈 / 咨询客服」属 SPEC §3.2 排除项，只做「自定义网站设置」（打开设置页 + 关抽屉）。
+> 修复：新增 `src/ui/options/language-pattern-editor.ts`（卡片渲染 + 搜索候选弹出层 + 增删语义）；
+> `public/options.html` 基本设置卡末尾新增 `<details id="lang-pattern-details">` 与两个块；
+> `src/ui/options/index.ts` 加 `fillLangPatterns()` 回填 + 变更即 `config:set`；
+> `src/shared/languages.ts` 加 `ALL_LANGUAGES_CODE`，生成器
+> `scripts/gen-languages-data.mjs` 在 128 码后追加 `<all>` 条目（数据表 129 条，
+> 但 `LANGUAGES` / `STANDARD_LANGUAGE_CODES` 仍排除它 —— 语言下拉里不该出现「所有语言」）；
+> `src/styles/common.css` 加语言块与抽屉 footer 样式；i18n 新增 8 键并重派生 22 份 locales（280 键）。
+> 单测新增 6 条（`tests/entry/options-lang-pattern.test.ts`）。
+> 自检截图：`tools/ui-options-shot.mjs`（新增工具）亲眼确认两个块与候选弹出层
+> （标签为「英语 (English)」等，与原版 `Ht()` 同款）；抽屉 footer 亦已看图确认。
+> 残留待补（已登记）：原版该面板的三个**网址类**列表块（由 popup 抽屉站点偏好承载，F-064）、
+> 原版「编辑」下拉的 `Soe()`/`Ot` 组件（我们自绘弹出层）。
+> 详见 ALIGNMENT F-069。
+
 > **2026-11-23 版本 0.0.52（补上原版 More 抽屉的「总是翻译 {语言} 页面」行 + 接上顶层 `translationLanguagePattern`）**：
 > 走读原版 popup 时发现：**原版 More 抽屉第三行是 `alwaysTranslateSomeLanguage`**（总是翻译 {语言} 页面），
 > 本项目补完 F-064（第一行）、F-067（第二行）后仍缺；更关键的是**整个顶层配置

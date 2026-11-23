@@ -26,6 +26,7 @@ import {
 import { fail, type Response } from '../../shared/protocol/response.ts'
 import { STORAGE_KEYS } from '../../shared/constants.ts'
 import { LANGUAGES, languageLabel, orderLanguages } from '../../shared/languages.ts'
+import { createLanguagePatternEditor, type LanguagePattern } from './language-pattern-editor.ts'
 import type { AiCommonSettings } from '../../shared/schema/ai-common-settings.ts'
 import type { CustomProvider } from '../../shared/schema/custom-provider.ts'
 import { applyI18n, t } from '../i18n.ts'
@@ -1194,6 +1195,56 @@ function optionsInterfaceLanguage(): string {
 }
 
 /**
+ * 「总是翻译的语言 / 永不翻译的语言」两块编辑器（v0.0.53）。
+ *
+ * 原版：`N4()`（options/entry.js:33060）+ 写入语义 `Aae()`（:37332）。
+ * 见 `src/ui/options/language-pattern-editor.ts` 的取证注释。
+ */
+const langPatternEditor = createLanguagePatternEditor({
+  matchesList: el<HTMLDivElement>('always-lang-list'),
+  excludeList: el<HTMLDivElement>('never-lang-list'),
+  matchesButton: el<HTMLButtonElement>('always-lang-edit'),
+  excludeButton: el<HTMLButtonElement>('never-lang-edit'),
+  interfaceLanguage: optionsInterfaceLanguage,
+  closeLabel: t('ui_6c14bd7f'),
+  searchPlaceholder: t('ui_9c40281e'),
+  onChange: (pattern) => {
+    void (async () => {
+      const response = await send({
+        type: 'config:set',
+        payload: {
+          patch: {
+            translationLanguagePattern: {
+              matches: pattern.matches,
+              excludeMatches: pattern.excludeMatches,
+            },
+          },
+        },
+      })
+      statusEl.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+    })()
+  },
+})
+
+/** 从配置回填两个语言列表（出厂两个数组都是空 ⇒ 不显示任何 chip）。 */
+function fillLangPatterns(settings: Record<string, unknown>): void {
+  const raw = settings.translationLanguagePattern
+  const pattern: LanguagePattern = { matches: [], excludeMatches: [] }
+  if (raw && typeof raw === 'object') {
+    const record = raw as Record<string, unknown>
+    if (Array.isArray(record.matches)) {
+      pattern.matches = record.matches.filter((item): item is string => typeof item === 'string')
+    }
+    if (Array.isArray(record.excludeMatches)) {
+      pattern.excludeMatches = record.excludeMatches.filter(
+        (item): item is string => typeof item === 'string',
+      )
+    }
+  }
+  langPatternEditor.setValue(pattern)
+}
+
+/**
  * 填充目标语言下拉（原版 defaultCase entry.js:36985：显示友好名、值为语言代码；
  * 排序复刻 `Xl()`，`options/entry.js:36977`：当前目标语言 + 界面语言优先，
  * 其余按本地化名排序）。
@@ -1243,6 +1294,7 @@ async function loadGeneral(): Promise<void> {
   sAiTranslated.checked = settings.aiTranslatedCheck !== false
   fillPreferences(settings)
   fillAdvanced(settings)
+  fillLangPatterns(settings)
   // 翻译服务列表（原版「服务列表」页口径）：当前默认服务来自配置。
   currentTranslationService = String(settings.translationService ?? 'bing')
   // 先拉 services:list 缓存（同时填下拉与列表），再渲染列表 —— 此前顺序颠倒，

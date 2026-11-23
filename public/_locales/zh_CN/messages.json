@@ -96,6 +96,10 @@
     "message": "已创建 {1}",
     "description": "已创建 $1"
   },
+  "ui_0e61bb6e": {
+    "message": "总是翻译{1}页面",
+    "description": "总是翻译$1页面"
+  },
   "ui_0e785211": {
     "message": "翻译服务",
     "description": "翻译服务"
@@ -332,6 +336,10 @@
     "message": "翻译完成，共 {1} 段",
     "description": "翻译完成，共 $1 段"
   },
+  "ui_42e29e84": {
+    "message": "当页面语言为下列语言时，会自动翻译为目标语言。注意：如果「不自动翻译的网址」与此设置冲突，将优先按网址规则执行。",
+    "description": "当页面语言为下列语言时，会自动翻译为目标语言。注意：如果「不自动翻译的网址」与此设置冲突，将优先按网址规则执行。"
+  },
   "ui_432be91b": {
     "message": "创建提供商",
     "description": "创建提供商"
@@ -339,6 +347,10 @@
   "ui_443a5259": {
     "message": "获取可用模型",
     "description": "获取可用模型"
+  },
+  "ui_443fea0a": {
+    "message": "译文偏好",
+    "description": "译文偏好"
   },
   "ui_46f34c6b": {
     "message": "每秒最大请求数",
@@ -512,6 +524,10 @@
     "message": "缺少元素 #{1}",
     "description": "缺少元素 #$1"
   },
+  "ui_69610a31": {
+    "message": "更多进阶设置",
+    "description": "更多进阶设置"
+  },
   "ui_6acd606a": {
     "message": "术语对照表",
     "description": "术语对照表"
@@ -523,6 +539,10 @@
   "ui_6beba5a3": {
     "message": "删除此模型行",
     "description": "删除此模型行"
+  },
+  "ui_6c14bd7f": {
+    "message": "关闭",
+    "description": "关闭"
   },
   "ui_6dc14a1a": {
     "message": "启用 AI 精翻",
@@ -555,6 +575,10 @@
   "ui_75ae6a8a": {
     "message": "显示名称",
     "description": "显示名称"
+  },
+  "ui_77cebd8c": {
+    "message": "总是翻译的语言",
+    "description": "总是翻译的语言"
   },
   "ui_7826e023": {
     "message": "导入/导出",
@@ -720,6 +744,10 @@
     "message": "强制翻译所有内容",
     "description": "强制翻译所有内容"
   },
+  "ui_9c40281e": {
+    "message": "搜索语言",
+    "description": "搜索语言"
+  },
   "ui_9ded41ac": {
     "message": "译文位置",
     "description": "译文位置"
@@ -852,6 +880,10 @@
     "message": "翻译整页（另一入口）",
     "description": "翻译整页（另一入口）"
   },
+  "ui_ba1854b7": {
+    "message": "永不翻译的语言",
+    "description": "永不翻译的语言"
+  },
   "ui_bb2f0265": {
     "message": "自定义 API 模型清单",
     "description": "自定义 API 模型清单"
@@ -875,6 +907,10 @@
   "ui_bed9ef21": {
     "message": "全球站",
     "description": "全球站"
+  },
+  "ui_bf83e390": {
+    "message": "当页面中某一段落的语言为下列语言时，将跳过翻译",
+    "description": "当页面中某一段落的语言为下列语言时，将跳过翻译"
   },
   "ui_c018e24b": {
     "message": "请先选择服务",
@@ -1100,6 +1136,10 @@
     "message": "当前没有可查询的页面",
     "description": "当前没有可查询的页面"
   },
+  "ui_f58e7356": {
+    "message": "自定义网站设置",
+    "description": "自定义网站设置"
+  },
   "ui_f7534646": {
     "message": "已获取 {1} 个模型，新增 {2} 个（已保留原有目录）",
     "description": "已获取 $1 个模型，新增 $2 个（已保留原有目录）"
@@ -1123,13 +1163,5 @@
   "ui_ff1a65b9": {
     "message": "语言、显示模式与翻译范围",
     "description": "语言、显示模式与翻译范围"
-  },
-  "ui_443fea0a": {
-    "message": "译文偏好",
-    "description": "译文偏好"
-  },
-  "ui_0e61bb6e": {
-    "message": "总是翻译{1}页面",
-    "description": "总是翻译$1页面"
   }
 }

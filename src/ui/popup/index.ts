@@ -950,6 +950,15 @@ async function init(): Promise<void> {
       .create({ url: chrome.runtime.getURL('options.html#terms') })
       .catch(() => chrome.runtime.openOptionsPage())
   })
+  // 抽屉 footer「自定义网站设置」（原版 popup.js:93919-93936 `div.drawer-footer-actions`
+  // 的第二项 `moreCustomSiteSettings`）：打开设置页（`openOptionsPage(undefined, "")`）
+  // + 关闭抽屉。第一项「问题反馈」属 SPEC §3.2 排除项，不做。
+  el<HTMLButtonElement>('custom-site-settings').addEventListener('click', () => {
+    moreDrawer.hidden = true
+    void chrome.tabs
+      .create({ url: chrome.runtime.getURL('options.html') })
+      .catch(() => chrome.runtime.openOptionsPage())
+  })
   // 2026-11-17：删除「翻译正文」「取消翻译」按钮（原版 popup 无此二者，
   // 正文口径由 translationArea 配置、取消由主按钮翻转「显示原文」实现）。
 
