@@ -3,7 +3,8 @@
  *
  * 证据：
  *   - Google 语言映射表（客户端码 → Google 码）：
- *     recovery-v1.34.4-unpack/wakaru-unpack/content_main/DP.js 中 `langMap`（70 条）
+ *     recovery-v1.34.4-unpack/wakaru-unpack/content_main/DP.js:19 的 `lre` 数组
+ *     （113 条；`DP.js:474` `static langMap = new Map(lre)`）
  *   - RTL 语言列表：recovery-v1.34.4-unpack/original-default-config.json → `rtlLanguages`
  *   - 语言别名：recovery-v1.34.4-unpack/original-default-config.json → `inputLanguageCodeAlias`
  * 参见 docs/delivery/DESIGN.md §3、§4.2。
@@ -17,8 +18,13 @@ export const AUTO_LANG = 'auto'
 /**
  * 客户端语言码 → Google Translate 语言码。
  *
- * 证据：EP.js 的 `sre` 数组（`langMap`）。注意 `zh-HK` 与 `zh-TW` 都映射到 `zh-TW`，
- * `pt-br` → `pt`，而 `pt` → `pt-PT`。
+ * 证据：原版 `content_main/DP.js:19` 的 `lre` 数组（`DP.js:474` 的 `langMap`）。
+ * 注意 `zh-HK` 与 `zh-TW` 都映射到 `zh-TW`，`pt-br` → `pt`，`pt` → `pt-PT`，
+ * `fil` → `tl`（Google 的塔加洛语码）。
+ *
+ * ⚠️ 2026-11-24 对齐：此前这张表是 110 条（v1.34.3 的 `sre`），
+ * 与 v1.34.4 的 `lre`（113 条）差 5 个码（`fil`/`sa`/`sm`/`sq`/`ug`）、
+ * 多 2 个码（`ti`/`zh-SG`）⇒ 源语言命中这 5 个码时我们发 `auto`、原版发明确语言码。
  */
 export const GOOGLE_LANG_MAP: Readonly<Record<string, string>> = Object.freeze({
   auto: 'auto',
@@ -105,14 +111,16 @@ export const GOOGLE_LANG_MAP: Readonly<Record<string, string>> = Object.freeze({
   pt: 'pt-PT',
   ro: 'ro',
   ru: 'ru',
-  'zh-SG': 'zh-CN',
-  sr: 'sr',
-  sn: 'sn',
   sd: 'sd',
+  sa: 'sa',
   si: 'si',
   sk: 'sk',
   sl: 'sl',
+  sm: 'sm',
+  sn: 'sn',
   so: 'so',
+  sq: 'sq',
+  sr: 'sr',
   st: 'st',
   su: 'su',
   sv: 'sv',
@@ -121,8 +129,9 @@ export const GOOGLE_LANG_MAP: Readonly<Record<string, string>> = Object.freeze({
   te: 'te',
   tg: 'tg',
   th: 'th',
-  ti: 'ti',
+  fil: 'tl',
   tr: 'tr',
+  ug: 'ug',
   uk: 'uk',
   ur: 'ur',
   uz: 'uz',
@@ -272,8 +281,29 @@ export function toBingLang(lang: string): string {
   return BING_LANG_MAP[lang] ?? lang
 }
 
+/**
+ * Bing **源**语言码（原版 `I6.js:396` `HP.get(from) ?? ""`）。
+ *
+ * 未登记 ⇒ 空串 ⇒ 原版 `if (o && o !== "auto")` 不写 `from` 参数（= 自动检测）。
+ * ⚠️ 不能用 `toBingLang()`：它的兜底是「原样透传」，会把未登记码原样发出去。
+ */
+export function toBingSourceLang(lang: string): string {
+  return BING_LANG_MAP[lang] ?? ''
+}
+
 export function toGoogleLang(lang: string): string {
   return GOOGLE_LANG_MAP[lang] ?? lang
+}
+
+/**
+ * Google **源**语言码（原版 `DP.js:505` `e.langMap.get(from) || "auto"`）。
+ *
+ * 未登记 ⇒ `auto`（自动检测）。
+ * ⚠️ 不能用 `toGoogleLang()`：它的兜底是「原样透传」（那是**目标**语言的口径，
+ * 原版 `DP.js:506` `e.langMap.get(to) || to`）。
+ */
+export function toGoogleSourceLang(lang: string): string {
+  return GOOGLE_LANG_MAP[lang] ?? 'auto'
 }
 
 /**
@@ -306,8 +336,8 @@ export function isSameLang(a: string, b: string): boolean {
  * 仍查不到 → `auto`。
  *
  * ⚠️ 标准码表用的是原版 `ni`（`recovery-v1.34.4-unpack/wakaru-unpack/content_main/Qi.js`），
- * **不是**引擎语言表 `GOOGLE_LANG_MAP`（70 项）：原版 `We()` 查的就是 `ni`，
- * 早前误用 70 项表 ⇒ 原版 128 个码里 58 个被折叠成 `auto`
+ * **不是**引擎语言表 `GOOGLE_LANG_MAP`（113 项）：原版 `We()` 查的就是 `ni`，
+ * 早前误用引擎语言表 ⇒ 原版 128 个码里有 20 个被折叠成 `auto`
  * ⇒ 同语言判定 `Yr()` 对这些码产生假阳性（源/目标都变 `auto`）。
  */
 export function normalizeLangCode(lang: string | null | undefined): string {

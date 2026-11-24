@@ -1,11 +1,11 @@
 # 代码保真度接线报告
 
-> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-22T21:19:31.984Z
+> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-24T09:51:01.424Z
 > 纯诊断：列出「有没有真参考原版」的可执行证据，不替代人工判定。
 
 ## A. 原版代码读取、本项目源码完全没出现的字段
 
-原版提取到 1144 个字段读取名；过滤排除子系统与低频后，候选 **95** 个。
+原版提取到 1144 个字段读取名；过滤排除子系统与低频后，候选 **91** 个。
 
 | 字段 | 原版读取次数 |
 |---|---|
@@ -16,7 +16,6 @@
 | `ignoreReportEmailRegex` | 6 |
 | `translatedText` | 6 |
 | `enableSelfServiceReport` | 5 |
-| `debug` | 5 |
 | `pageSessionEpoch` | 5 |
 | `onFinish` | 5 |
 | `retryAction` | 5 |
@@ -35,7 +34,6 @@
 | `richMoreWordPercent` | 4 |
 | `popupMode` | 4 |
 | `simpleModeDisabledFeatures` | 4 |
-| `translationUrlPattern` | 4 |
 | `popupConfig` | 4 |
 | `downloadAppUrl` | 4 |
 | `downloadAppQrCode` | 4 |
@@ -46,7 +44,6 @@
 | `maxTimeout` | 4 |
 | `remote` | 4 |
 | `styleGuide` | 4 |
-| `trigger` | 4 |
 | `scenes` | 4 |
 | `saveState` | 4 |
 | `selectedText` | 4 |
@@ -69,12 +66,15 @@
 | `enableSilentTranslation` | 3 |
 | `advanceTransformPreTagNewLine` | 3 |
 | `preTranslation` | 3 |
+| `multiSetting` | 3 |
+| `tagsVersion` | 3 |
+| `dynamicI18nVersion` | 3 |
 
 > 候选不等于缺口：排除依据见 E 节，主链路候选仍需逐个人工确认（禁止改归一化/比较器刷数）。
 
 ## B. schema 声明但源码零消费（本项目零消费 ≠ 原版死配置）
 
-声明 112 个字段，本项目零消费 **24** 个。
+声明 114 个字段，本项目零消费 **24** 个。
 
 > ⚠️ **「本项目零消费」不等于「原版死配置」**（F-043，2026-11-16）：
 > 「原版读取」列为 **是** 的字段是**真实缺口**（原版确实用，本项目没接）；
@@ -112,11 +112,10 @@
 
 ## C. 导出函数定义了但其它源码零调用（实现了没接线）
 
-导出函数 250 个；生产零调用 **3** 个，仅测试引用 **19** 个。
+导出函数 270 个；生产零调用 **2** 个，仅测试引用 **21** 个。
 
 | 函数 | 定义文件 |
 |---|---|
-| `languageName` | `src/shared/languages.ts` |
 | `openOptionsAt` | `src/ui/options/index.ts` |
 | `xa` | `src/content/index.ts` |
 
@@ -135,12 +134,14 @@
 | `isSameLang` | `src/shared/lang.ts` | 9 |
 | `isSameOrigin` | `src/shared/url.ts` | 11 |
 | `joinBySeparator` | `src/shared/text.ts` | 6 |
+| `languageName` | `src/shared/languages.ts` | 5 |
 | `matchesNoTranslate` | `src/shared/text.ts` | 6 |
 | `parseProviderCatalog` | `src/shared/schema/provider-catalog.ts` | 11 |
 | `parseServiceRegistry` | `src/shared/schema/service-definition.ts` | 13 |
 | `pathnameOf` | `src/shared/url.ts` | 8 |
 | `replacePlaceholder` | `src/content/rich-text.ts` | 5 |
 | `resolveLang` | `src/shared/lang.ts` | 16 |
+| `serviceSupportsLanguage` | `src/shared/service-langs.ts` | 10 |
 | `shouldTranslate` | `src/shared/text.ts` | 6 |
 | `splitBySeparator` | `src/shared/text.ts` | 7 |
 
@@ -151,8 +152,8 @@
 ## E. 排除白名单分母审计
 
 排除词 **60** 个，分属 **10** 组依据；
-未过滤候选 139 个，白名单遮住 **44** 个，
-过滤后候选 95 个。每个排除词都有登记依据，无依据即门禁报错。
+未过滤候选 133 个，白名单遮住 **42** 个，
+过滤后候选 91 个。每个排除词都有登记依据，无依据即门禁报错。
 
 | 依据 | 排除词数 |
 |---|---|

@@ -14,6 +14,7 @@
 
 import { GOOGLE_LANG_MAP } from '../shared/lang.ts'
 import { detectLocalLanguages as combineLocalLanguages } from './language-detect.ts'
+import { stripDetectionLinks } from './language-vote.ts'
 
 /**
  * 页面声明的语言（`<html lang>`）。原版 `xr()`。
@@ -163,7 +164,7 @@ export async function detectParagraphLanguages(
  */
 export async function detectLocalLanguages(
   texts: string[],
-  settings: { sourceLanguage?: string | null },
+  settings: { sourceLanguage?: string | null; translationService?: string | null },
   pageLang: string,
 ): Promise<string[]> {
   // `xr()`：用户显式指定源语言优先，否则用页面语言。默认流程（auto/undefined）
@@ -172,11 +173,15 @@ export async function detectLocalLanguages(
     settings.sourceLanguage && settings.sourceLanguage !== 'auto'
       ? settings.sourceLanguage
       : pageLang
+  // 原版 `Tt()` @8045 把 `eNe()` 处理后的文本 `r` 送给 `yb("background")`
+  // （`i = { ...e, text: r, minLength: 2 }`）⇒ 送 SW 做 CLD 的是**去链接后的文本**，
+  // 不是原始文本（URL / markdown 链接会干扰语言检测）。
+  const cleanedTexts = texts.map((text) => stripDetectionLinks(text))
   let cldLangs: string[] = texts.map(() => 'auto')
   try {
     const response = (await chrome.runtime.sendMessage({
       type: 'detect:language',
-      payload: { texts },
+      payload: { texts: cleanedTexts },
     })) as {
       ok?: boolean
       data?: { results?: { text: string; lang: string }[] }
@@ -188,5 +193,7 @@ export async function detectLocalLanguages(
   } catch {
     // background 未就绪 → c[0] 全 auto，组合器仍按 m0/pageLang 投票。
   }
-  return combineLocalLanguages(texts, thirdCandidate, cldLangs)
+  return combineLocalLanguages(texts, thirdCandidate, cldLangs, {
+    translateService: settings.translationService ?? null,
+  })
 }

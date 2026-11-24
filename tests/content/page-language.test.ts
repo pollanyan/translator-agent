@@ -15,7 +15,7 @@ import {
 } from '../../src/content/page-language.ts'
 // ⚠️ 2026-11-23（F-066 补齐）：`normalizeLangCode` 已从 `page-language.ts` 移除，
 // 改为复用 `src/shared/lang.ts` 的实现（标准码表 = 原版 `ni` 128 项，
-// 此前本文件自带的副本用 70 项引擎表 ⇒ 58 个码被折叠成 `auto`）。
+// 此前本文件自带的副本用引擎语言表 ⇒ 20 个码被折叠成 `auto`）。
 import { normalizeLangCode } from '../../src/shared/lang.ts'
 
 /** 最小 Document 桩（够 `page-language.ts` 用）。 */
@@ -59,7 +59,7 @@ describe('normalizeLangCode（原版 We）', () => {
   })
 
   it('标准码表（`ni` 128 项）里的码不被折叠成 auto（F-066 补齐）', () => {
-    // 此前本文件自带的副本用引擎表 `GOOGLE_LANG_MAP`（70 项）⇒ 这些码全变 auto。
+    // 此前本文件自带的副本用引擎表 `GOOGLE_LANG_MAP` ⇒ 这些码全变 auto。
     assert.equal(normalizeLangCode('sw'), 'sw')
     assert.equal(normalizeLangCode('he'), 'he')
     assert.equal(normalizeLangCode('jw'), 'jw')

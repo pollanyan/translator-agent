@@ -1,0 +1,218 @@
+/**
+ * 译文 / loading 元素的**插入锚点**计算与插入。
+ *
+ * 证据：recovery-v1.34.4-unpack/wakaru-unpack/content_main-entry-auto/entry.js
+ *
+ * - `u1()` @22873-22881 —— 算出插入锚点：
+ *   ```js
+ *   function u1(e, t, n) {
+ *     if (t) {
+ *       if ((n || e.config.translationPosition) == "before") return t[0];
+ *       return t[t.length - 1].nextSibling;
+ *     }
+ *     return null;
+ *   }
+ *   ```
+ *   `t` = 段落的 rootNodes（源文本节点的顶层元素）。
+ *   - `before` ⇒ 锚点 = **第一个** rootNode；
+ *   - `after`  ⇒ 锚点 = **最后一个 rootNode 的 nextSibling**。
+ *
+ * - `zp()` @22901-22964 —— 按锚点插入（唯一的 DOM 插入函数）：
+ *   ```js
+ *   function zp(e, sibling, n, r, i, o) {
+ *     let translationPosition = i || e.config.translationPosition;
+ *     if (!n) return false;
+ *     if (o && sibling) {
+ *       let s = du(sibling, -1);
+ *       if (H9(s)) { I.warn("[imt-insert-skip] duplicate wrapper detected", {...}); return false; }
+ *     }
+ *     if (translationPosition == "before" && !sibling && n.childNodes.length) {
+ *       let firstChild = n.childNodes[0];
+ *       if (o) {
+ *         let l = du(firstChild, 1);
+ *         if (H9(l)) { I.warn("[imt-insert-skip] duplicate wrapper detected", {...}); return false; }
+ *       }
+ *       r.forEach((l) => { Et("dom_insert_count"); n.insertBefore(l, firstChild); });
+ *       return true;
+ *     }
+ *     if (sibling) { r.forEach((s) => { sibling.parentNode?.insertBefore(s, sibling); }); }
+ *     else {
+ *       if (o) {
+ *         let s = du(n.lastChild, -1);
+ *         if (H9(s)) { I.warn("[imt-insert-skip] duplicate wrapper detected", {...}); return false; }
+ *       }
+ *       r.forEach((s) => { n.appendChild(s); });
+ *     }
+ *     return true;
+ *   }
+ *   ```
+ *   ⇒ 第 6 参 `o` = 「重复译文 wrapper 检测」开关，共**三处**探针：
+ *   ① `sibling` 存在 ⇒ `du(sibling, -1)`；
+ *   ② `before` 分支内 ⇒ `du(firstChild, 1)`；
+ *   ③ `else`（append）分支 ⇒ `du(n.lastChild, -1)`。
+ *
+ * - `du()` @22842-22855 —— 沿指定方向找第一个「有意义的」相邻节点
+ *   （跳过纯空白文本节点）：
+ *   ```js
+ *   function du(e, t) {
+ *     let n = e;
+ *     while (n) {
+ *       if (n.nodeType === Node.TEXT_NODE) { if ((n.textContent || "").trim()) return n; }
+ *       else if (n.nodeType === Node.ELEMENT_NODE && !KWe(n)) return n;
+ *       n = t === -1 ? n.previousSibling : n.nextSibling;
+ *     }
+ *     return null;
+ *   }
+ *   ```
+ *   ⚠️ 原版的元素分支还要求 `!KWe(n)`（`KWe()` = 带 `DATA_LONG_BREAK_BR/HR`
+ *   属性的长换行元素）。那两个常量在原版 `Se.js` 里没有字面定义、只以别名导入，
+ *   **本项目也不产生长换行标记** ⇒ 该条件在本项目恒为真（元素直接返回）。
+ *
+ * - `H9()` @22829-22834 —— 「是不是译文 wrapper」：
+ *   ```js
+ *   function H9(e) { if (!e || !eg(e)) return false; return e.classList.contains(Rt); }
+ *   ```
+ *   `Rt` = `immersive-translate-target-wrapper` = 本项目 `TARGET_WRAPPER`。
+ *
+ * ⚠️ **与旧实现的差别（v0.0.56 / F-072，2026-11-24）**：
+ * 旧实现把 loading 插到**段落容器外面**（容器的下一个兄弟）、
+ * 把译文 wrapper 直接 `appendChild` 到容器末尾 ⇒ 与原版「紧邻 rootNodes」
+ * 不一致。后果（实测，对比矩阵 P2-C1）：
+ * loading 插入引起的 MutationObserver 变更，其 target 落在**段落容器之外**
+ * ⇒ 原版 `vge()` 的 dirty-root 折算（`closest('[data-imt-p="1"]')`）命中**更大的祖先**
+ * ⇒ `c2()` 把那一大片容器的译文全部清掉（实测 307 个 wrapper）
+ * ⇒ **视口外的段落永久丢译文**（「漏译 7/197」）。
+ * 原版 loading 与译文都插在**容器内部**（`zp` 的 `n` = `commonAncestorContainer`），
+ * 且 loading 走 `o=true`（重复 wrapper 检测）。
+ */
+
+import { TARGET_WRAPPER } from '../shared/constants.ts'
+
+/**
+ * 插入锚点。
+ *
+ * - `before` = 插到 `node` 之前；
+ * - `append` = 追加到容器末尾。
+ *
+ * `duplicateProbeDirection` 记录原版 `zp()` 在这条分支上用于
+ * 「重复译文 wrapper 检测」的 `du()` 方向（`-1` = previousSibling / `1` = nextSibling）。
+ */
+export type InsertAnchor =
+  | { kind: 'before'; node: Node; duplicateProbeDirection: -1 | 1 }
+  | { kind: 'append'; duplicateProbeDirection: -1 | 1 }
+
+/** 原版 `H9()`：元素且带译文 wrapper 类（`Rt`）。 */
+function isTargetWrapper(node: Node | null): boolean {
+  return !!node && node.nodeType === 1 && (node as Element).classList.contains(TARGET_WRAPPER)
+}
+
+/**
+ * 原版 `du()`：从 `node` 起沿指定方向找第一个「有意义的」相邻节点。
+ * 纯空白文本节点跳过；元素节点直接命中（原版还要排除长换行元素，本项目无此标记）。
+ */
+function meaningfulSibling(node: Node | null, direction: -1 | 1): Node | null {
+  let current = node
+  while (current) {
+    if (current.nodeType === 3) {
+      if ((current.textContent ?? '').trim()) return current
+    } else if (current.nodeType === 1) {
+      return current
+    }
+    current = direction === -1 ? current.previousSibling : current.nextSibling
+  }
+  return null
+}
+
+/**
+ * 原版 `u1()` + `zp()` 的锚点判定。
+ *
+ * @param container 段落公共祖先容器（原版 `commonAncestorContainer`）
+ * @param rootNodes 段落的 rootNodes（原版 `paragraph.rootNodes`）
+ * @param position  `translationPosition`：`before` / `after`
+ */
+export function resolveInsertAnchor(
+  container: Element,
+  rootNodes: readonly Node[],
+  position: 'before' | 'after',
+): InsertAnchor {
+  const first = rootNodes.length > 0 ? rootNodes[0] : undefined
+  const last = rootNodes.length > 0 ? rootNodes[rootNodes.length - 1] : undefined
+  let sibling: Node | null = null
+  if (position === 'before') {
+    sibling = first ?? null
+  } else if (last) {
+    sibling = last.nextSibling
+  }
+  // 原版 `zp()` 第一分支：`before` 且没有 sibling ⇒ 插到容器第一个子节点之前；
+  // 重复检测探针 = `du(firstChild, 1)`。
+  const firstChild = container.childNodes.length > 0 ? container.childNodes[0] : undefined
+  if (position === 'before' && !sibling && firstChild) {
+    return { kind: 'before', node: firstChild, duplicateProbeDirection: 1 }
+  }
+  // 原版 `zp()` 的 `sibling` 分支 ⇒ 插到 sibling 之前；
+  // 重复检测探针 = `du(sibling, -1)`。
+  if (sibling) {
+    return { kind: 'before', node: sibling, duplicateProbeDirection: -1 }
+  }
+  // 原版 `zp()` 的 `else`（append）分支 ⇒ 追加到容器末尾；
+  // 重复检测探针 = `du(n.lastChild, -1)`。
+  return { kind: 'append', duplicateProbeDirection: -1 }
+}
+
+/** 原版 `zp()` 第 6 参 `o` 的等价开关。 */
+export interface InsertOptions {
+  /**
+   * 原版 `zp()` 的 `o`：**开启「重复译文 wrapper」检测**。
+   * 命中即跳过插入（原版 `I.warn("[imt-insert-skip] duplicate wrapper detected")`）。
+   */
+  checkDuplicate?: boolean
+}
+
+/**
+ * 原版 `zp()` 的「重复译文 wrapper」检测（`du()` + `H9()`）。
+ *
+ * 探针基准：append 分支取容器最后一个子节点，其余分支取锚点节点本身；
+ * 再按 `duplicateProbeDirection` 沿兄弟链找第一个有意义的节点，
+ * 命中译文 wrapper 类 ⇒ 判定为重复。
+ */
+function hasDuplicateWrapper(container: Element, anchor: InsertAnchor): boolean {
+  const base = anchor.kind === 'append' ? container.lastChild : anchor.node
+  const probe = meaningfulSibling(base, anchor.duplicateProbeDirection)
+  return isTargetWrapper(probe)
+}
+
+/**
+ * 原版 `zp()` 的插入动作：按锚点把节点插进去（保持传入顺序）。
+ *
+ * 原版 `zp()` 是 `sibling.parentNode.insertBefore(s, sibling)` ——
+ * 锚点的父节点才是真正的落点（rootNodes 都是容器的直接子节点 ⇒ 父节点即容器）。
+ *
+ * @returns 是否真的插入了（`false` = 被重复检测拦下或没有节点可插）。
+ */
+export function insertAtAnchor(
+  container: Element,
+  anchor: InsertAnchor,
+  nodes: Node | Node[],
+  options: InsertOptions = {},
+): boolean {
+  const list = Array.isArray(nodes) ? nodes : [nodes]
+  if (list.length === 0) return false
+  if (options.checkDuplicate && hasDuplicateWrapper(container, anchor)) {
+    console.warn('[imt-insert-skip] duplicate wrapper detected', {
+      anchor: anchor.kind,
+      probeDirection: anchor.duplicateProbeDirection,
+    })
+    return false
+  }
+  if (anchor.kind === 'before') {
+    const parent = anchor.node.parentNode
+    if (!parent) {
+      container.append(...list)
+      return true
+    }
+    for (const node of list) parent.insertBefore(node, anchor.node)
+    return true
+  }
+  container.append(...list)
+  return true
+}

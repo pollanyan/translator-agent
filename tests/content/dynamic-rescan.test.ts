@@ -16,6 +16,7 @@ import {
   cleanRoot,
   cleanTranslatedParagraph,
   clearSkipMark,
+  createFoldRecord,
   DYNAMIC_SKIP_ATTR,
   setSkipMark,
   splitRoot,
@@ -191,5 +192,92 @@ describe('splitRoot（原版 S()，W:25607-25662）', () => {
 
   it('已译段落选择器与原版一致', () => {
     assert.equal(TRANSLATED_PARAGRAPH_SELECTOR, '[data-imt-p="1"]')
+  })
+})
+
+/**
+ * 原版 `vge().g()` 的 record 折算（`XQe()` + `closest()` + `m()`）。
+ *
+ * F-072（2026-11-24）：`checkSelfUpdate && eYe(e)` 这道闸门此前**没接线**，
+ * 而 loading 又被插在段落容器**外** ⇒ mutation 落在容器外 ⇒
+ * `closest('[data-imt-p="1"]')` 命中更大的祖先 ⇒ `c2()` 把那一大片译文清掉
+ * （实测 307 个 wrapper）⇒ 视口外段落永久丢译文。
+ */
+describe('createFoldRecord（原版 XQe() + g()，W:25393-25482）', () => {
+  /** 造一份最小 deps。 */
+  function deps(overrides: Partial<Parameters<typeof createFoldRecord>[0]> = {}) {
+    const base = {
+      rule: {},
+      ignoreSelectors: [] as string[],
+      isBlock: () => true,
+      parseRoot: async () => {},
+      checkUrlChange: async () => false,
+      isCancelled: () => false,
+      restoreContainer: () => {},
+      isOwnTranslation: () => false,
+      ...overrides,
+    }
+    return createFoldRecord(base as Parameters<typeof createFoldRecord>[0])
+  }
+
+  /** 造一条 childList mutation record。 */
+  function record(target: Node, added: Node[] = [], removed: Node[] = []): MutationRecord {
+    return {
+      type: 'childList',
+      target,
+      addedNodes: added,
+      removedNodes: removed,
+    } as unknown as MutationRecord
+  }
+
+  it('增删节点全是自有节点 ⇒ 整条忽略（原版 eYe）', () => {
+    const doc = setup('<div id="p"><span>原文</span></div>')
+    const p = doc.querySelector('#p') as Element
+    const own = doc.createElement('font')
+    own.className = TARGET_WRAPPER
+    const fold = deps({ isOwnTranslation: (node) => node === own })
+    const result = fold(record(p, [own]), null, { mutationConfig: { checkSelfUpdate: true } })
+    assert.equal(result.ignored, true)
+  })
+
+  it('checkSelfUpdate 关闭 ⇒ 不走 eYe 闸门（按原版开关语义）', () => {
+    const doc = setup('<div id="p"><span>原文</span></div>')
+    const p = doc.querySelector('#p') as Element
+    const own = doc.createElement('font')
+    own.className = TARGET_WRAPPER
+    const fold = deps({ isOwnTranslation: (node) => node === own })
+    const result = fold(record(p, [own]), null, { mutationConfig: { checkSelfUpdate: false } })
+    assert.equal(result.ignored, false)
+  })
+
+  it('出厂（未配 mutationConfig）也走 eYe 闸门（原版 checkSelfUpdate 出厂 true）', () => {
+    const doc = setup('<div id="p"><span>原文</span></div>')
+    const p = doc.querySelector('#p') as Element
+    const own = doc.createElement('font')
+    own.className = TARGET_WRAPPER
+    const fold = deps({ isOwnTranslation: (node) => node === own })
+    const result = fold(record(p, [own]), null, {})
+    assert.equal(result.ignored, true)
+  })
+
+  it('外部新增节点 ⇒ 归入待解析队列（pending）', () => {
+    const doc = setup('<div id="root"><div id="p"><span>原文</span></div></div>')
+    const p = doc.querySelector('#p') as Element
+    const added = doc.createElement('em')
+    const fold = deps()
+    const result = fold(record(p, [added]), null, {})
+    assert.equal(result.ignored, false)
+    assert.ok(result.pending, '外部新增内容 ⇒ 走重扫队列')
+  })
+
+  it('落在已译容器里的 mutation ⇒ 归入已译队列（translated）', () => {
+    const doc = setup('<div id="root"><div id="p"><span>原文</span></div></div>')
+    const p = doc.querySelector('#p') as Element
+    p.setAttribute('data-imt-p', '1')
+    const added = doc.createElement('em')
+    const fold = deps()
+    const result = fold(record(p, [added]), null, {})
+    assert.equal(result.ignored, false)
+    assert.equal(result.translated, p)
   })
 })

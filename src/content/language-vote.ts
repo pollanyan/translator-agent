@@ -1,5 +1,5 @@
 /**
- * 原版 v1.34.4 `Tt()` 逐段语言判定的两个内核（**逐字复刻，尚未接线**）。
+ * 原版 v1.34.4 `Tt()` 逐段语言判定的两个内核（逐字复刻）。
  *
  * 源码：`content_main.js`
  *   - `eNe()` @1322028：检测前把 markdown 链接 / 尖括号 URL / 裸 URL /
@@ -22,10 +22,12 @@
  * **`xG()` trigram 只属 `js-lib` 备用分支**，离线采集未触发
  * （`recovery-v1.34.4-functions/trigram/REPORT.md` §5.3 已证伪旧假设）。
  *
- * ⚠️ 只复刻内核，未接线：第三十五轮的逐段 `from` A/B 因
- * `guessLanguage()` 把短段兜底成 `en` 而回归并回退。重新接线前必须
- * ① 本文件的 golden 差分通过；② CLD 探针验证 `c[0]` 逐条一致率；
- * ③ 独立产物真浏览器 A/B 无回归。三者缺一不接。
+ * ✅ **已接线**（2026-11-24）：`language-final.ts` 的 `decideTtLanguage()` 调用本文件的
+ * `voteDetectedLanguage()` 走完 `Tt()` 的最终判定链；
+ * `language-detect.ts` 的组合器是主链入口（`content/index.ts` → `source-language.ts`）。
+ * 接线前的三道门槛均已满足：① `tests/content/language-detect.test.ts` 的 519 条
+ * golden 差分（`tNe` 重算一致率 ≥99%、分布逐码对齐）；② CLD 探针验证 `c[0]`
+ * 逐条一致率 518/519 = 99.81%；③ 真浏览器 A/B 由快照矩阵（edge 16 组）复核。
  */
 
 /** `eNe()`：检测文本预处理，逐字复刻 6 个 replace + trim。 */

@@ -261,6 +261,7 @@ describeE2E('配置界面 E2E（options / popup）', () => {
       '#hover-translate',
       '#selection-translate',
       '#to-page-end',
+      '#ai-terms-setting',
       '#open-options',
       '#open-more',
       '#ai-context',
@@ -285,7 +286,12 @@ describeE2E('配置界面 E2E（options / popup）', () => {
       assert.equal((await page.$(selector)) === null, true, `不应出现 ${selector}`)
     }
     assert.equal(await page.$$eval('.widget-item', (els) => els.length), 2)
-    assert.equal(await page.$$eval('.drawer-action', (els) => els.length), 1) // 仅「立即翻译到页面底部」
+    // 2026-11-24 修正陈旧断言：More 抽屉里有**两个**动作按钮 ——
+    // 「立即翻译到页面底部」（原版 popup.js:94051-94054）与
+    // 「AI 术语库设置」（原版 popup.js:94055-94059 → `oe()` popup.js:93753-93760）。
+    // 「AI 术语库设置」是 v0.0.50~v0.0.52（commit d7a744e）按原版补上的，
+    // 但这条断言还停在只有一个动作按钮的旧版本 ⇒ 一直失败（e2e 不在 `npm test` 里）。
+    assert.equal(await page.$$eval('.drawer-action', (els) => els.length), 2)
     // 版本号由 manifest 注入（patch 只递增最后一位，断言「vX.Y.Z」格式且非空，
     // 不硬编码具体值 —— 否则每次升版本都要改测试）。
     const version = await page.$eval('#popup-version', (el) => el.textContent ?? '')

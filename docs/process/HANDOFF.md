@@ -276,6 +276,233 @@
 > 原版「编辑」下拉的 `Soe()`/`Ot` 组件（我们自绘弹出层）。
 > 详见 ALIGNMENT F-069。
 >
+> 🔴 **最新状态指针（2026-11-23 夜 · v0.0.54 逐段同语言判定补上 client 语言特判）**：
+> 原版 `s2()`（`recovery-v1.34.4-functions/deobfuscated/content_main/all-functions.js:10277`）
+> 的同语言判定**不只用检测结果**：
+> ```js
+> let b = RS();                                    // b = 用户指定源语言（client）
+> if (r.isDetectParagraphLanguage) b = "auto";
+> let p = await o({ text: c, minLength: 15, ... }); // p = 逐段检测到的语言
+> let y = p;
+> b !== "auto" && (y = p.startsWith("zh") ? p : b);  // ← client 语言特判
+> ```
+> ⇒ 用户**显式指定**源语言且该段**不是中文**时，比较用的语言改用 **client 语言**；
+> 中文段仍用检测结果。我们 v0.0.49 恢复的请求级过滤一直只用 `detected`
+> ⇒ 源语言 = 目标语言时，检测不出来的段落仍会被白送去翻译一次。
+>
+> **修复**：
+> - 新增 `src/content/same-lang-filter.ts`：
+>   `resolveSameLangCheckLang(detected, requestFrom)` 逐字复刻 `y` 的求法；
+>   `shouldSkipSegment({detected, requestFrom, targetLanguage, ignoreZhCNandZhTW, excludedLanguages})`
+>   合并原版两个判据（同语言跳过 + 排除语言跳过）；
+> - `src/content/index.ts` 的 `usable` 过滤改调 `shouldSkipSegment(...)`。
+> - ⚠️ 默认（源语言 `auto`）行为不变 ⇒ 快照矩阵口径（`sourceLanguage=auto`）不受影响。
+>
+> **单测**：新增 6 条（`tests/content/same-lang-filter.test.ts`）；全量 1640 pass / 0 fail。
+> **教训**：同语言判定里「用哪个语言比较」与「怎么比较」是**同级语义** ——
+> 早期只抄了「怎么比较」（`Yr()`），漏了「用哪个比较」（client 特判）。
+> 详见 ALIGNMENT F-070。
+>
+> 🔴 **最新状态指针（2026-11-23 夜 · v0.0.55 补上原版 `translationParagraphLanguagePattern`）**：
+> 原版还有一个顶层配置我们此前**完全没实现**：`translationParagraphLanguagePattern`
+> （出厂 **29 个域名 + 1 个选择器**：reddit / twitter / x / medium / github / youtube /
+> mail.google.com / discord / instagram / telegram / whatsapp / slack / indeed / bsky / steam …）。
+> ⇒ 原版在这些站点**默认逐段做语言检测**（混排页面按段落分别判源语言）。
+>
+> **原版判定链**：
+> - `dh(e, t)`（`all-functions.js:6290`）= URL 模式（`gt` → `dy`）+ 选择器模式判定：
+>   `excludeMatches` 优先 ⇒ false；`matches` 命中 ⇒ true；再看选择器。
+> - `Lr()`（`mK_2.js:18343-18370`）用 `dh(url, translationParagraphLanguagePattern)`
+>   得 `isDetectParagraphLanguage`；
+> - `entry.js:23185`：`isDetectParagraphLanguage: rule.detectParagraphLanguage || ctx.state.isDetectParagraphLanguage`
+> - `s2()`（`all-functions.js:10277`）：`if (r.isDetectParagraphLanguage) b = "auto";`
+>   ⇒ 请求的 `from` 用**逐段检测结果**，而不是用户指定的源语言。
+>
+> **修复**：
+> - 新增 `src/shared/url-pattern.ts`：
+>   `findMatchingUrlPattern()`（逐字复刻原版 `dy()`，`all-functions.js:673` /
+>   可读副本 `options/cG.js:655-740`）、`matchUrlPattern()`、
+>   `hasSelectorMatch()`、`matchUrlAndSelectorPattern()`（= 原版 `dh()`）。
+>   ⚠️ 原版 `*.` 前缀 = `[^/]*?` + 字面量 `.` ⇒ **`*.twitter.com` 不匹配裸 `twitter.com`**
+>   （原版出厂列表把 `x.com` 与 `*.x.com` 并列即印证）。
+> - `src/shared/schema/user-settings.ts`：新增顶层字段 `translationParagraphLanguagePattern`
+>   （matches / excludeMatches / selectorMatches / selectorExcludeMatches），
+>   默认值 = 原版出厂值**逐字**。
+> - `src/content/index.ts`：
+>   `requestFrom = rule.detectParagraphLanguage === true || detectParagraphByUrl ? 'auto' : userFrom`，
+>   `detectParagraphByUrl = matchUrlAndSelectorPattern(location.href, settings.translationParagraphLanguagePattern)`。
+> - `scripts/verify-config-parity.mjs`：删除该字段的显式豁免 ⇒ 改为**逐字比对**
+>   （「已声明并比对 134 项」）。
+>
+> **单测**：新增 14 条 —— `tests/shared/url-pattern.test.ts`（12）
+> + `tests/entry/content-paragraph-lang-pattern-detect.test.ts` /
+> `content-paragraph-lang-pattern-off.test.ts`（对照组，各 1）。
+> **教训**：原版的「站点规则」不止 `rules[]` 一套 —— 还有**按 URL 生效的顶层 pattern**
+> （`translationParagraphLanguagePattern` / `translationUrlPattern`）；
+> 读原版配置时只盯着 `rules[]` 会漏掉它们。
+> 详见 ALIGNMENT F-071.
+>
+> 🔴 **最新状态指针（2026-11-24 午 · v0.0.56 修 F-072：译文/loading 插入落点错位 + 缺 `eYe()` 闸门）**：
+> 复验 edge 矩阵时 `P2-C1` ours 侧出现**漏译 7/197**（原 197 段 / 我 190 段）：
+> 页面下半部分（约视口外）的段落译文被**整片抹掉**且不再补回，一次清掉 307 个译文 wrapper。
+>
+> **根因（原版 v1.34.4 逐字取证，`content_main-entry-auto/entry.js`）**：
+> - 原版 loading 与译文 wrapper **都插在段落容器内部**，锚点由 `u1(ctx, rootNodes, position)`
+>   给出（`:22873`：before ⇒ `rootNodes[0]`；after ⇒ `rootNodes[last].nextSibling`）；
+>   译文走 `o1()`（`:21954-21961`），loading 走
+>   `zp(ctx, _, commonAncestorContainer, [L], O, true)`（`:23433-23448`）。
+> - 原版 MutationObserver 回调 `g()`（`:25426-25482`）用 `U.closest('[data-imt-p="1"]')`
+>   判「已译容器」⇒ 命中就走 `c2()` 清译文；靠 `XQe()`（`:25393-25402`）的**三重自更新闸门**兜底：
+>   DOM 标记（`AN()` 打 `immersive`/`formatHtml`，`setTimeout(0)` 清除 ⇒ `X9()` 命中）、
+>   自更新序号（`Sg()`/`xN()`）、以及 **`checkSelfUpdate && eYe(e)`**（`:25905-25914`：
+>   整条 mutation 的全部增删节点都是自有节点 ⇒ 整条忽略）。
+> - 原版 `data-imt-p` 在**解析期**打标（`:23193`，`bO()` 内）。
+>
+> **我们 v0.0.55 的失配**：loading 插在**容器外**（`container.nextSibling`）⇒ mutation target
+> 落在容器外 ⇒ `closest()` 命中**更大的祖先** ⇒ 成片误清；且**无 `eYe()` 等价物**
+> （`mutationConfig.checkSelfUpdate` 出厂 `true` 却从未被消费，schema 注释还谎称「已近似覆盖」）。
+>
+> **修复**：
+> - 新增 `src/content/dom-insert.ts`：`resolveInsertAnchor()`（逐字复刻 `u1()`）、
+>   `insertAtAnchor()`（复刻 `zp()` 的 `o=true` 三处重复 wrapper 探针 + `du()` 语义
+>   —— **起点含自身**、文本节点需 `trim()` 非空）。
+> - `src/content/mutation-filter.ts` 新增 `isSelfUpdateMutation()`（逐字复刻 `eYe()`）。
+> - `src/content/dynamic-{queue,rescan}.ts` 补 `checkSelfUpdate` 并抽出可单测的
+>   `createFoldRecord()`（判定顺序对齐原版 `XQe()`）。
+> - `src/content/loading.ts` 改为**插在段落容器内部**（锚点 = `resolveInsertAnchor()`，开重复检测）。
+> - `src/content/index.ts`：译文插入改用 `resolveInsertAnchor()` + `insertAtAnchor()`；
+>   `data-imt-p` 改为**解析期**打标。
+>
+> **验证**：`npm run check` ⇒ tests **1681 / pass 1681 / fail 0**，lint / format 全绿；
+> 真浏览器 Edge 快照口径 `P2-C1` ours **197/197 段、漏译 0/197**（修复前 190/197、漏译 7/197）。
+> **教训**：「插在哪」与「插什么」同等重要 —— 插入锚点与容器的关系决定了下一次 MutationObserver
+> 事件的 `target` 与 `closest()` 命中范围；原版的自更新闸门是**三重**的，只抄一层等于没有。
+>
+> 🔴 **最新状态指针（2026-11-24 晚 · v0.0.57 补 F-073：逐段语言判定缺原版 `Tt()` 最终判定链）**：
+> 逐段源语言判定（`languageByLocal`）此前只做了「候选数组 + `tNe()` 投票」，
+> **没有**原版 `Tt()` 投票之后的全部判定，也没有投票之前的**中文二次加权**。
+>
+> **根因（原版 v1.34.4 逐字取证，`content_main-entry-auto/mK_2.js:8045-8122`）**：
+> - 候选构造：`r = eNe(e.text)` ⇒ `if (!r) return "auto"` ⇒ `i = { ...e, text: r, minLength: 2 }`
+>   ⇒ `o = yb("locale-chinese", i)`（`m0(r)`）⇒ `a = [o]` ⇒（未 `ignorePageLang`）`a.push(xr())`
+>   ⇒ `s = yb("google-model", i)` ⇒ `s == "auto"` 时 `a.unshift(yb("background", i))`
+>   （**送 SW 的是去链接后的 `r`**，SW handler `background-entry-auto/entry.js:17787-17801` 读 `data.text`）
+>   ⇒ **`if (a[0]?.startsWith("zh") && o?.startsWith("zh")) a.unshift(o)`（中文二次加权，`o` 计两票）**。
+> - 最终判定链：`l = tNe(a, strictCheck||false, r)` ⇒ §1 `l==="auto" && serverDetect` ⇒ 服务端兜底
+>   ⇒ §2 `l=="auto" && s!="auto"` ⇒ 返回 `s` ⇒ §3 `l.startsWith("zh") && !o.startsWith("zh")` ⇒ `"auto"`
+>   ⇒ §4 `l=="auto"` ⇒ `chineseFirst` 分支 / `!translateService || !rG.includes(...)` ⇒ `"auto"`
+>   / 否则返回候选首项（`rG` = `["caiyun","cai"]`，`content_main/yd.js:30`）⇒ 末尾 `return l`。
+> - 主链调用点 `content_main-entry-auto/entry.js:24102-24108`（`s2()`）**未传**
+>   `strictCheck`/`chineseFirst`/`serverDetect`/`ignorePageLang`/`addJsLangDetect` ⇒ 主链这四项恒「关」。
+>
+> **我们 v0.0.56 的失配**：① 无中文二次加权（`zh-CN`/`zh-TW` 混排段因平票被打成 `auto`）；
+> ② 无中文守卫（`detected` 会停在 `zh-CN`/`zh-TW`）；③ **送 SW 做 CLD 的是原始文本**，
+> 而原版送的是 `eNe()` 去链接后的 `r`；④ `settings.translationService` 未透传（`rG` 分支拿不到）。
+>
+> **修复**：
+> - 新增 `src/content/language-final.ts`：`AUTO_FALLBACK_SERVICES`（= `rG`）、
+>   `buildTtCandidates()`（复刻中文二次加权）、`decideTtLanguage()`（复刻 §1~§4，纯函数、不碰 chrome）。
+> - `src/content/language-detect.ts::detectLocalLanguages()` 走完判定链
+>   + 补「去链接后为空 ⇒ auto」早退 + 透传 `translateService`。
+> - `src/content/source-language.ts::detectLocalLanguages()` 改送 `stripDetectionLinks()` 后的文本给 SW。
+>
+> **验证**：`npm run typecheck` 通过；`tests/content/*.test.ts` ⇒ **769 / pass 769 / fail 0**；
+> golden 差分 `local===resultRecalc` **519/519 = 100%**、`tnereal102` **102/102**、
+> `expectedResult` 518/519 = 99.81% ⇒ 判定链未改变原版已记录的逐段结果。
+> **外部通道差异（非行为差异）**：`google-model`（`LanguageDetector`）本机无模型 ⇒ 原版同样恒 `'auto'`；
+> `D0()` 服务端兜底依赖原厂服务器 ⇒ 不可实现（链中保留注入点）；`rG` 两个引擎本项目没有
+> ⇒ `l == "auto"` 恒 `"auto"`（与原版对其它引擎一致）。
+> **教训**：投票函数（`tNe()`）只是整条判定链的**一环**；只看投票结果会漏掉
+> 「候选怎么构造」（加权、早退、送给外部检测器的文本）这三处真正的行为差异。
+> 详见 ALIGNMENT F-073。
+
+> 🔴 **最新状态指针（2026-11-24 夜 · v0.0.58 修 F-074：引擎语言表用旧版 + 源语言未登记时的兜底口径错位）**：
+> ① 我们的 `GOOGLE_LANG_MAP` 只有 **110 条**（v1.34.3 的 `sre`），
+> 原版 v1.34.4 的 Google 语言表（`content_main/DP.js:19` 的 `lre`）是 **113 条**
+> ⇒ 5 个码（`fil`/`sa`/`sm`/`sq`/`ug`）原版能翻、我们发 `auto`；
+> 2 个码（`ti`/`zh-SG`）原版已删、我们还留着 ⇒ 多翻。
+> ② **源语言**未登记时的兜底口径两端都错：原版 Google `DP.js:505`
+> `let o = e.langMap.get(from) || "auto";` ⇒ 发 `auto`；原版 Bing `I6.js:396`
+> `let o = HP.get(from) ?? "";` + `:399` `if (o && o !== "auto") s.searchParams.set("from", o);`
+> ⇒ **不写 `from` 参数**；我们此前用**目标语言**口径的 `toGoogleLang()` / `toBingLang()`
+> 去管**源**语言（未命中就原样透传）。
+>
+> **修复**：
+> - `src/shared/lang.ts`：`GOOGLE_LANG_MAP` 整体换成 v1.34.4 `lre` 的 113 条；
+>   新增**源语言口径**的 `toGoogleSourceLang()`（未登记 ⇒ `'auto'`）与
+>   `toBingSourceLang()`（未登记 ⇒ `''`）；`toGoogleLang()` / `toBingLang()` 保持不变
+>   （那是目标语言口径，对应原版 `DP.js:506` / `I6.js:397` 的「未登记 ⇒ 原样透传」）。
+> - `src/background/services/google.ts` / `bing.ts`：源语言改用新函数；
+>   Bing 侧空串 / `auto` ⇒ 不写 `from`。
+>
+> **验证**：`tests/background/services/protocol.test.ts` 新增 7 条；
+> `tests/shared/response-and-lang.test.ts` 新增 2 组 describe（113 条 + 5 增 2 减 + 两个新映射）；
+> `npm run check` ⇒ tests **1717 / pass 1717 / fail 0**；`npm run lint`、`npm run format:check` 全绿。
+> **教训**：**「源语言」与「目标语言」的兜底口径不同** —— 原版 Google 源语言未登记 ⇒ `auto`，
+> 目标语言未登记 ⇒ 原样透传；我们早期用同一个函数管两端 ⇒ 两端都错。
+> 语言表要跟版本走：110 条（1.34.3 `sre`）与 113 条（1.34.4 `lre`）差 5 增 2 减，
+> 只看「有没有这个语言」发现不了 ⇒ 必须逐条比对数组。
+> 详见 ALIGNMENT F-074。
+>
+> 🔴 **最新状态指针（2026-11-24 深夜 · v0.0.59 对齐 D-019：翻译范围出厂默认值 `translationArea` 改为原版的 `"main"`）**：
+> 原版的**默认状态**是 `translationArea = "main"`
+> （`recovery-v1.34.4-unpack/wakaru-unpack/content_main/MG.js:71`；
+> 出厂 `default_config.content.json` 里没有这个字段 ⇒ 运行时默认值就来自这行），
+> popup 的「翻译全部」开关也是同语义（`popup.js:93736-93751`
+> `translationArea: he ? "body" : "main"` ⇒ 默认**不勾选**）。
+> 我们此前出厂默认是 `"body"` ⇒ 新装用户直接跑整页口径（页头/页脚/导航照译），
+> 且 popup 开关默认是勾上的 ⇒ 与原版相反（D-019 一直挂着「未对齐」）。
+>
+> **修复（只改默认值，两条路径的实现都没动）**：
+> - `src/shared/schema/user-settings.ts`：`translationArea` 默认 `'body'` ⇒ `'main'`（+ 证据注释重写）。
+> - `src/ui/options/index.ts`：设置页回填的兜底 `'body'` ⇒ `'main'`。
+> - `tests/comparison/collect.ts`：**显式带 `area: 'body'`** ⇒ 采集两侧都跑**整页**命令
+>   （原版侧发 SW 指令 `translateTheWholePage`，原版 `yH()` @4229848 显式
+>   `Kt(Un(),{translationArea:"body"})`）⇒ **矩阵口径不再依赖默认值**，两侧仍可比。
+>   `COLLECT_OURS_AREA` 仍可覆盖成其它口径做 A/B 取证。
+> - `tests/shared/schema/user-settings-defaults.test.ts`：3 条回归（默认 `'main'` / 显式 `'body'` / 非法值回退）。
+>
+> **验证**：`npm run check` ⇒ tests **1720 / pass 1720 / fail 0**；
+> edge 快照矩阵（`/tmp/dist-f074`）复核 16 组，**逐位与 v0.0.57 跑出的 F-072 结果相同**
+> ⇒ 默认值改动对矩阵零影响（因为采集器显式指定了口径）。
+> **仍未做**：D-019 的**正文范围收敛**（原版 `Vce()` @2266036 的 Readability 路径）依旧未做 ——
+> 我们的 `"main"` = 站点规则 `bodyRule` 容器 + 保留排除项，没有规则时仍是整页。
+> **教训**：默认值也是「可观察行为」的一部分；之前为了让采集口径一致而把默认值改成
+> `"body"`，代价是**默认状态与原版相反** —— 正确做法是让**采集器显式指定口径**，
+> 把默认值还给原版。
+>
+> 🔴 **最新状态指针（2026-11-24 深夜 · v0.0.60 对齐 D-028 的一半：目标语言下拉按当前服务支持的语言过滤）**：
+> 原版目标语言下拉按**当前服务**的语言支持表过滤：
+> `kP()`（`popup-entry-auto/popup.js:77652-77663`）→ `W9()`/`EP()`
+> （`popup.js:77635-77650`）查**服务类的 `static langMap`**；
+> 服务没有语言表（原版 **openai**：`Ky`@`background/entry.js:34033`、
+> `Qy`@33862 都没有 `langMap`）⇒ 一律放行；原版出厂 44 个服务**都没有**
+> `unsupportedLanguages`、也没有 `type` ⇒ 过滤只依赖 `langMap`。
+>
+> **本轮改动**：
+> - 新增 `src/shared/service-langs.ts`：DeepL 91 键（`entry.js:30089` `ld = new Map(aI)`；
+>   原表 93 条里 `ja`/`pl` 各重复一次 ⇒ Map 取先出现者）、Claude / Gemini 116 键
+>   （`entry.js:39168` `rD = new Map(gs)`、`entry.js:38863` `eD = new Map(gs)`，
+>   `gs` @`background/Ra.js:976`）；Google 113 键、Bing 82 键沿用 `src/shared/lang.ts`。
+> - `serviceSupportsLanguage()`（复刻 `W9()`/`EP()`）、
+>   `filterTargetLanguagesForService()`（复刻 `kP()`）：当前目标语言不被该服务支持时，
+>   原版在首位 `unshift("placeholder")`（`popup.js:77660`），原生 `<select>` 存不了
+>   `"placeholder"` ⇒ 改为在首位插入**当前语言码本身**（语义等价：这一项对本服务无效），
+>   保证选中值不丢。
+> - popup（`populateLanguages()`）与设置页（`fillTargetLanguages()`）都接上；
+>   切换服务时重新过滤。
+>
+> **效果**：bing 服务下目标语言下拉从 127 项收敛到 **81 项**（82 码 langMap 去掉「自动检测」）
+> ⇒ **用户不再能选到该服务不支持的语言**（原版同样选不到）。
+>
+> **验证**：`npm run check` ⇒ tests **1724 / pass 1724 / fail 0**；
+> 新增 `tests/shared/service-langs.test.ts`（4 条）；
+> `tests/entry/popup-entry.test.ts` 的目标语言断言改为「按服务过滤后的 81 项」。
+>
+> **⚠️ 仍未对齐**（D-028 剩余部分）：**可搜索的自定义下拉组件**、
+> **「最近使用」分组**（原版 `RE()` `popup.js:55281` + `local` 键 `_E(service)`
+> + `recentLanguageLimit` 配置项）。
+>
 > 🔴 **历史状态指针（2026-11-22 晚 · v0.0.48 收口：服务默认值全对齐 + 快照矩阵重采 16/16 全绿）**：
 > **v0.0.44～v0.0.48 的全部改动已用快照口径（`--snapshot`，冻结 DOM）重采矩阵：
 > edge 16/16 全 ✅**（漏译 0.0～0.5%、多译 0.0～1.6%、落点全 0.0%），

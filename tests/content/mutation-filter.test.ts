@@ -12,6 +12,7 @@ import {
   buildMutationIgnoreSelectors,
   isMutationIgnoredByRule,
   isMutationRootExcludedByContains,
+  isSelfUpdateMutation,
 } from '../../src/content/mutation-filter.ts'
 import { generalRuleSchema } from '../../src/shared/schema/user-settings.ts'
 
@@ -204,6 +205,33 @@ describe('isMutationRootExcludedByContains（原版 ece @2223499）', () => {
       '<div class="new-comment"><p><rw-highlight>x</rw-highlight></p></div>',
     )
     assert.equal(isMutationRootExcludedByContains(target, contains), true)
+  })
+})
+
+describe('isSelfUpdateMutation（原版 eYe，F-072）', () => {
+  const own = (node: Node): boolean =>
+    node.nodeType === 1 && (node as Element).classList.contains('own-translation')
+
+  it('增删节点全部是自有节点 ⇒ 整条忽略', () => {
+    const { dom } = element('<div id="host"></div>')
+    const a = dom.window.document.createElement('span')
+    a.classList.add('own-translation')
+    const b = dom.window.document.createElement('span')
+    b.classList.add('own-translation')
+    assert.equal(isSelfUpdateMutation({ addedNodes: [a], removedNodes: [b] }, own), true)
+  })
+
+  it('混入一个非自有节点 ⇒ 不忽略', () => {
+    const { dom } = element('<div id="host"></div>')
+    const a = dom.window.document.createElement('span')
+    a.classList.add('own-translation')
+    const b = dom.window.document.createElement('span')
+    assert.equal(isSelfUpdateMutation({ addedNodes: [a], removedNodes: [b] }, own), false)
+    void dom
+  })
+
+  it('没有增删节点 ⇒ 不忽略（原版 eYe 首个分支）', () => {
+    assert.equal(isSelfUpdateMutation({ addedNodes: [], removedNodes: [] }, own), false)
   })
 })
 

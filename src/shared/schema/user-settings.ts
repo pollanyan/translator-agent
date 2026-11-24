@@ -730,7 +730,11 @@ export const generalRuleSchema = z.looseObject({
    * - `buildTimeout` / `consumeTimeout` = 100：动态批处理的构建/消费节流。
    *
    * ⚠️ 本项目已接线 `enableObserver`（关闭时不挂观察器）；
-   * `checkSelfUpdate` 由 `isOwnNode`/`every(isUnchanged)` 近似覆盖；
+   * `checkSelfUpdate` 已于 **F-072（2026-11-24）** 接线：
+   * `src/content/mutation-filter.ts` 的 `isSelfUpdateMutation()` 逐字复刻
+   * 原版 `eYe()`（added+removed 节点**全部**是自有节点 ⇒ 整条忽略），
+   * 由 `src/content/dynamic-rescan.ts` 的 `foldRecord()` 在原版 `XQe()` 的
+   * 同一判定位消费（`rule.mutationConfig?.checkSelfUpdate !== false` 时启用）。
    * `paragraphStableWindow` 的判定内核已逐字复刻在
    * `src/content/paragraph-stability.ts`（17 条单测），但**接线**需要
    * 原版 `vge()` 的 dirty-root 批处理队列（`r/i/o/Vp/w/A` + `Z9` 清理），
@@ -841,18 +845,27 @@ export const userSettingsSchema = z.looseObject({
    * （`generalRule.bodyRule`：站点规则的 `bodySelector`，
    * 否则用「像文章的容器」启发式，见 `findTranslationRoot()`）。
    *
-   * ⚠️ **我们的默认值是 `"body"`，与原版的默认状态（`"main"`）不同** ——
-   * 理由：对比采集发 SW 指令 **`translateTheWholePage`**，原版
-   * `yH()` @4229848 显式 `Kt(Un(),{translationArea:"body"})`，原版侧跑的
-   * 就是**整页**口径；两侧口径必须一致才可比（ALIGNMENT D-019）。
+   * ✅ **2026-11-24 起默认值与原版一致 = `"main"`**（ALIGNMENT D-019 定案）。
+   *
+   * 证据：原版 `content_main/MG.js:71` 的默认配置显式写
+   * `translationArea: "main"`（出厂 `default_config.content.json` 里**没有**
+   * 这个字段 ⇒ 运行时默认值就来自 `MG.js` 的这行覆盖）。
+   * 原版 popup 的「翻译全部」开关也是这个语义的镜像：
+   * `popup.js:93736-93751` `translationArea: he ? "body" : "main"`
+   * ⇒ 默认 `he=false` ⇒ `"main"`，开关默认**不勾选**。
+   *
+   * ⚠️ **对比采集的口径靠采集器显式指定，不再靠默认值**：
+   * 采集器两侧都跑**整页**命令 —— 原版侧发 SW 指令 `translateTheWholePage`
+   * （原版 `yH()` @4229848 显式 `Kt(Un(),{translationArea:"body"})`），
+   * 我们侧在 `tests/comparison/collect.ts` 里**显式带 `area: 'body'`**
+   * （与原版同一条命令）⇒ 两侧口径仍然一致、可比。
    * （第二十六轮更正：早期注释写「采集靠 Alt+W = toggleTranslateTheWholePage」，
-   *  但无头环境下 Alt+W 不响应，采集器早已改走 SW 指令；**结论不变**，
-   *  不要因为工具变了就误判成「默认值抄错」而去改它。）
+   *  但无头环境下 Alt+W 不响应，采集器早已改走 SW 指令。）
    * 另：原版运行时用**服务端下发的规则**（E-002），它的 `additionalExcludeSelectors`
    * 在整页口径下仍生效 —— 这解释了「原版在 en.wikipedia 上不译页头、
    * 在 gpe.wikipedia 上却译了页头 UI」这个看似矛盾的现象。
    */
-  translationArea: z.enum(['body', 'main']).default('body'),
+  translationArea: z.enum(['body', 'main']).default('main'),
   /** 同语言检查。原版默认 true。 */
   sameLangCheck: z.boolean().default(true),
   /**
@@ -879,6 +892,96 @@ export const userSettingsSchema = z.looseObject({
       excludeMatches: z.array(z.string()).default([]),
     })
     .default({ matches: [], excludeMatches: [] }),
+  /**
+   * 「逐段语言检测」的 URL / 选择器模式（原版顶层 `translationParagraphLanguagePattern`）。
+   *
+   * - 命中 `matches`（或 `selectorMatches`）的页面 ⇒ **强制逐段语言检测**
+   *   （原版 `dh()` `all-functions.js:6290` → `Lr()` `mK_2.js:18343-18370`
+   *   → `ctx.state.isDetectParagraphLanguage` → `entry.js:23185`
+   *   `isDetectParagraphLanguage: rule.detectParagraphLanguage || ctx.state.isDetectParagraphLanguage`
+   *   → `s2()` `all-functions.js:10277` 里 `b = "auto"` ⇒ 请求的 `from` 用逐段检测结果）。
+   * - 命中 `excludeMatches`（或 `selectorExcludeMatches`）⇒ 不强制（优先级更高）。
+   *
+   * ⚠️ 出厂值是原版的 29 个域名 + 1 个选择器（reddit / twitter / x / medium /
+   * github / youtube / mail.google.com …）—— 这些站点原版默认**逐段检测**。
+   */
+  translationParagraphLanguagePattern: z
+    .object({
+      matches: z
+        .array(z.string())
+        .default([
+          'onboarding.immersivetranslate.*',
+          'www.reddit.com',
+          'old.reddit.com',
+          'twitter.com',
+          'x.com',
+          'www.tumblr.com',
+          '*.twitter.com',
+          '*.x.com',
+          'medium.com',
+          '*.medium.com',
+          'github.com',
+          'gist.github.com',
+          'www.facebook.com',
+          'www.youtube.com',
+          'm.youtube.com',
+          'read.readwise.io',
+          'www.inoreader.com',
+          'mail.google.com',
+          'google.com',
+          'discord.com',
+          '*.instagram.com',
+          'instagram.com',
+          'web.telegram.org',
+          'web.whatsapp.com',
+          '*.slack.com',
+          '*.indeed.com',
+          'outlook.live.com',
+          'https://bsky.app',
+          'store.steampowered.com',
+        ]),
+      excludeMatches: z.array(z.string()).default([]),
+      selectorMatches: z
+        .array(z.string())
+        .default(["meta[property='al:ios:url'][content^='medium://']"]),
+      selectorExcludeMatches: z.array(z.string()).default([]),
+    })
+    .default({
+      matches: [
+        'onboarding.immersivetranslate.*',
+        'www.reddit.com',
+        'old.reddit.com',
+        'twitter.com',
+        'x.com',
+        'www.tumblr.com',
+        '*.twitter.com',
+        '*.x.com',
+        'medium.com',
+        '*.medium.com',
+        'github.com',
+        'gist.github.com',
+        'www.facebook.com',
+        'www.youtube.com',
+        'm.youtube.com',
+        'read.readwise.io',
+        'www.inoreader.com',
+        'mail.google.com',
+        'google.com',
+        'discord.com',
+        '*.instagram.com',
+        'instagram.com',
+        'web.telegram.org',
+        'web.whatsapp.com',
+        '*.slack.com',
+        '*.indeed.com',
+        'outlook.live.com',
+        'https://bsky.app',
+        'store.steampowered.com',
+      ],
+      excludeMatches: [],
+      selectorMatches: ["meta[property='al:ios:url'][content^='medium://']"],
+      selectorExcludeMatches: [],
+    }),
   /** 已是 AI 译文的段落不再翻译。原版默认 true。 */
   aiTranslatedCheck: z.boolean().default(true),
   /** 目标语言。 */

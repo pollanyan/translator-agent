@@ -45,7 +45,9 @@ import {
   normalizeLangCode,
   resolveLang,
   toBingLang,
+  toBingSourceLang,
   toGoogleLang,
+  toGoogleSourceLang,
 } from '../../src/shared/lang.ts'
 
 describe('protocol/response.ts · ok / fail', () => {
@@ -220,6 +222,43 @@ describe('lang.ts · toBingLang / toGoogleLang', () => {
     assert.equal(toGoogleLang('zh-HK'), 'zh-TW')
     assert.equal(toGoogleLang('pt-br'), 'pt')
     assert.equal(toGoogleLang('unknown-xyz'), 'unknown-xyz')
+  })
+})
+
+describe('lang.ts · GOOGLE_LANG_MAP 与 v1.34.4 的 lre 逐条一致（2026-11-24 对齐）', () => {
+  it('共 113 条（原版 content_main/DP.js:19 的 lre 数组）', () => {
+    assert.equal(Object.keys(GOOGLE_LANG_MAP).length, 113)
+  })
+
+  it('v1.34.4 新增的 5 个码都在表里', () => {
+    // 此前用的是 v1.34.3 的 sre（110 条），缺这 5 个 ⇒ 源语言命中时我们发 auto
+    assert.equal(GOOGLE_LANG_MAP['fil'], 'tl')
+    assert.equal(GOOGLE_LANG_MAP['sa'], 'sa')
+    assert.equal(GOOGLE_LANG_MAP['sm'], 'sm')
+    assert.equal(GOOGLE_LANG_MAP['sq'], 'sq')
+    assert.equal(GOOGLE_LANG_MAP['ug'], 'ug')
+  })
+
+  it('v1.34.4 删掉的 2 个码不再出现（原版查不到 ⇒ 源语言发 auto）', () => {
+    assert.equal('ti' in GOOGLE_LANG_MAP, false)
+    assert.equal('zh-SG' in GOOGLE_LANG_MAP, false)
+  })
+})
+
+describe('lang.ts · 源语言映射口径（原版 DP.js:505 / I6.js:396）', () => {
+  it('toGoogleSourceLang：未登记 ⇒ auto，登记 ⇒ 映射值', () => {
+    assert.equal(toGoogleSourceLang('en'), 'en')
+    assert.equal(toGoogleSourceLang('zh-HK'), 'zh-TW')
+    assert.equal(toGoogleSourceLang('fil'), 'tl')
+    assert.equal(toGoogleSourceLang('zh-SG'), 'auto')
+    assert.equal(toGoogleSourceLang('unknown-xyz'), 'auto')
+  })
+
+  it('toBingSourceLang：未登记 ⇒ 空串，登记 ⇒ 映射值', () => {
+    assert.equal(toBingSourceLang('en'), 'en')
+    assert.equal(toBingSourceLang('zh-HK'), 'zh-Hant')
+    assert.equal(toBingSourceLang('auto'), '')
+    assert.equal(toBingSourceLang('unknown-xyz'), '')
   })
 })
 

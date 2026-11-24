@@ -458,11 +458,17 @@ async function triggerTranslation(
     //
     // 内容脚本监听的就是 `translate:start`（src/content/index.ts），
     // 从我们自己的 SW 发 → 权限齐全、不需要任何 UI。
-    // `COLLECT_OURS_AREA` 是 A/B 取证开关（默认不传 ⇒ 用产品配置的默认口径）：
+    // ⚠️ **口径必须显式指定，不能靠产品默认值**（2026-11-24 起）：
+    // 产品默认值已对齐原版 = `"main"`（`content_main/MG.js:71`），
+    // 但**采集两侧跑的是同一条命令 ——「整页翻译」**：
+    // 原版侧发 SW 指令 `translateTheWholePage`
+    // （原版 `yH()` @4229848 显式 `Kt(Un(),{translationArea:"body"})`），
+    // 我们侧显式带 `area: 'body'` ⇒ 两侧口径一致、可比。
     // 原版 `DQe()` 只在 `translationArea === "main"` 时打 `default-translate`，
-    // `Si()` 在 `"body"` 时清空白名单/排除项。用它验证「原版实际跑哪一口径」，
-    // 不改变产品默认值，也不改变比较器、归一化与阈值。
-    const areaOverride = process.env.COLLECT_OURS_AREA
+    // `Si()` 在 `"body"` 时清空白名单/排除项。
+    // `COLLECT_OURS_AREA` 仍是 A/B 取证开关（可覆盖成 `main` 等其它口径），
+    // 不改变比较器、归一化与阈值。
+    const areaOverride = process.env.COLLECT_OURS_AREA ?? 'body'
     const sent = await worker.evaluate(
       async ({ id, area }: { id: number; area?: string }) => {
         try {

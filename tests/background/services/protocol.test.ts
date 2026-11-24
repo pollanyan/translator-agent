@@ -209,3 +209,65 @@ describe('翻译请求超时（原版 qn.js:91-93 的 requestTimeout）', () => 
     assert.deepEqual(result.text, ['你好'])
   })
 })
+
+/**
+ * 源语言码的映射口径。
+ *
+ * 证据：
+ * - Google：`recovery-v1.34.4-unpack/wakaru-unpack/content_main/DP.js:505`
+ *   `let o = e.langMap.get(from) || "auto";`（源语言未登记 ⇒ `auto`）
+ *   与 `:506` `let a = e.langMap.get(to) || to;`（**目标**语言未登记 ⇒ 原样透传）。
+ * - Bing：`recovery-v1.34.4-unpack/wakaru-unpack/content_main/I6.js:396`
+ *   `let o = HP.get(from) ?? "";` + `:399` `if (o && o !== "auto") s.searchParams.set("from", o);`
+ *   （源语言未登记 ⇒ 空串 ⇒ **不写 `from` 参数**）。
+ */
+describe('源语言码的映射口径（DP.js:505 / I6.js:396）', () => {
+  it('Google：源语言未登记 ⇒ auto（原版 `langMap.get(from) || "auto"`）', async () => {
+    mockFetch([['你好']])
+    const service = new GoogleTranslationService({ enableBrowserApi: true })
+    await service.translateList({ text: ['Hello'], from: 'zh-SG', to: 'zh-CN' })
+    assert.deepEqual(JSON.parse(captured[0].body), [[['Hello'], 'auto', 'zh-CN'], 'te_lib'])
+  })
+
+  it('Google：源语言按语言表映射（zh-HK ⇒ zh-TW）', async () => {
+    mockFetch([['你好']])
+    const service = new GoogleTranslationService({ enableBrowserApi: true })
+    await service.translateList({ text: ['Hello'], from: 'zh-HK', to: 'en' })
+    assert.deepEqual(JSON.parse(captured[0].body), [[['Hello'], 'zh-TW', 'en'], 'te_lib'])
+  })
+
+  it('Google：fil ⇒ tl（v1.34.4 `lre` 补齐项，原版 DP.js:19）', async () => {
+    mockFetch([['你好']])
+    const service = new GoogleTranslationService({ enableBrowserApi: true })
+    await service.translateList({ text: ['Kumusta'], from: 'fil', to: 'zh-CN' })
+    assert.deepEqual(JSON.parse(captured[0].body), [[['Kumusta'], 'tl', 'zh-CN'], 'te_lib'])
+  })
+
+  it('Google：目标语言未登记 ⇒ 原样透传（原版 `langMap.get(to) || to`）', async () => {
+    mockFetch([['你好']])
+    const service = new GoogleTranslationService({ enableBrowserApi: true })
+    await service.translateList({ text: ['Hello'], from: 'en', to: 'xx-YY' })
+    assert.deepEqual(JSON.parse(captured[0].body), [[['Hello'], 'en', 'xx-YY'], 'te_lib'])
+  })
+
+  it('Bing：源语言未登记 ⇒ 不写 from 参数（原版 `HP.get(from) ?? ""`）', async () => {
+    mockFetch([{ translations: [{ text: '你好' }] }])
+    const service = new BingTranslationService({})
+    await service.translateList({ text: ['Hello world'], from: 'xx-YY', to: 'zh-CN' })
+    assert.doesNotMatch(captured[0].url, /[?&]from=/)
+  })
+
+  it('Bing：源语言为 auto ⇒ 不写 from 参数（原版 `o !== "auto"`）', async () => {
+    mockFetch([{ translations: [{ text: '你好' }] }])
+    const service = new BingTranslationService({})
+    await service.translateList({ text: ['Hello world'], from: 'auto', to: 'zh-CN' })
+    assert.doesNotMatch(captured[0].url, /[?&]from=/)
+  })
+
+  it('Bing：源语言登记 ⇒ 写 from 参数（原版 `s.searchParams.set("from", o)`）', async () => {
+    mockFetch([{ translations: [{ text: '你好' }] }])
+    const service = new BingTranslationService({})
+    await service.translateList({ text: ['Hello world'], from: 'zh-HK', to: 'zh-CN' })
+    assert.match(captured[0].url, /from=zh-Hant/)
+  })
+})

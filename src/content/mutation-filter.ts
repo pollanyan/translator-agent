@@ -75,6 +75,50 @@ export function isMutationIgnoredByRule(node: Node, selectors: readonly string[]
 }
 
 /**
+ * 原版 `eYe()`：这条 mutation 的**全部**新增 / 移除节点都是「我们自己插入的」
+ * ⇒ 整条 mutation 忽略（不触发动态重扫）。
+ *
+ * ```js
+ * function eYe(e) {
+ *   let t = [...e.addedNodes, ...e.removedNodes];
+ *   if (t.length === 0) return false;
+ *   return t.every((n) => X9(n));
+ * }
+ * ```
+ *
+ * 消费点：原版 `XQe()`（entry.js @25393-25404）的
+ * `rule.mutationConfig.checkSelfUpdate && eYe(e)` 一项 ——
+ * `checkSelfUpdate` 出厂为 `true`（`original-default-config.json` 的
+ * `/generalRule/mutationConfig`）。
+ *
+ * `X9()` = 节点自身或（≤20 层）祖先链命中 `immersive` / `formatHtml` /
+ * 译文 wrapper 类（`Rt`）。本项目的等价物由调用方注入
+ * （`isInsideOwnTranslation()`：查 `OWN_MUTATION_ATTR` / `AGENT_MARK_ATTR` /
+ * `TRANSLATION_ONLY_ATTR` / `LOADING_ATTR` / `TARGET_WRAPPER` 类）。
+ *
+ * ⚠️ 为什么必须接线：loading 指示器是**我们自己插进段落容器**的元素，
+ * 它的插入必然产生一条 mutation。若没有这道闸门，观察者会把它当成
+ * 「页面新增了内容」⇒ 触发重扫 ⇒ `c2()` 清掉刚翻好的译文
+ * （F-072 实测：一次清掉 307 个 wrapper）。
+ */
+export function isSelfUpdateMutation(
+  mutation: { addedNodes: ArrayLike<Node>; removedNodes: ArrayLike<Node> },
+  isOwnNode: (node: Node) => boolean,
+): boolean {
+  const nodes: Node[] = []
+  for (let i = 0; i < mutation.addedNodes.length; i++) {
+    const node = mutation.addedNodes[i]
+    if (node) nodes.push(node)
+  }
+  for (let i = 0; i < mutation.removedNodes.length; i++) {
+    const node = mutation.removedNodes[i]
+    if (node) nodes.push(node)
+  }
+  if (nodes.length === 0) return false
+  return nodes.every((node) => isOwnNode(node))
+}
+
+/**
  * 原版 `ece()` @2223499 / `vge()` @2378730：动态 root 自身或**后代**命中
  * `mutationExcludeContainsSelectors` ⇒ 丢弃整个 root，不重扫。
  *

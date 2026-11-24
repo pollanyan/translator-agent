@@ -1,9 +1,11 @@
 /**
  * 原版 v1.34.4 `Tt()` 逐段语言判定的「本地两路」+ 组合器（复刻主线接线）。
  *
- * 与 `language-vote.ts`（`eNe()`/`tNe()` 内核）拼起来就是完整的 `Tt()`：
- *   - `Tt()` @1322324：`r = eNe(e.text)`；`c = [yb("background"), m0(r), xr()]`
- *     = `[CLD 归一化结果, 本地中文检测, 页面语言]`；`return tNe(c, strict, r)`。
+ * 与 `language-vote.ts`（`eNe()`/`tNe()` 内核）、`language-final.ts`
+ * （`Tt()` 的最终判定链）拼起来就是完整的 `Tt()`：
+ *   - `Tt()` @8045（`mK_2.js`）：`r = eNe(e.text)`；`a = [yb("background"), m0(r), xr()]`
+ *     = `[CLD 归一化结果, 本地中文检测, 页面语言]`；中文二次加权后
+ *     `l = tNe(a, strict, r)`；再走 `language-final.ts` 的最终判定链。
  *   - `yb("background")` = SW `background.js` @1110560 的 `detectLanguage` handler：
  *     `chrome.i18n.detectLanguage(text)` → top1 → `wr()` → 空 `languages`/异常 → `"auto"`。
  *   - `m0()` = `content_main.js` @1210202 的「按 CJK 脚本占比」本地检测。
@@ -27,7 +29,8 @@
  * `tNe` 重算对 102 段 `langTrace.local` 100%）。A/B 接线见 `content/index.ts`。
  */
 
-import { stripDetectionLinks, voteDetectedLanguage } from './language-vote.ts'
+import { buildTtCandidates, decideTtLanguage } from './language-final.ts'
+import { stripDetectionLinks } from './language-vote.ts'
 
 // ---------------------------------------------------------------------------
 // 1. `wr()` @45032 —— CLD 语言码归一化（逐字复刻）
@@ -293,16 +296,32 @@ export function detectChineseLocally(text: string): string {
  * @param texts   原始段落文本（内部自行 `eNe()`）
  * @param pageLang 第三候选 `xr()`：用户显式源语言优先，否则页面语言（`mZ` 近似）
  * @param cldLangs 每段 SW CLD handler 归一化后的结果（`yb("background")`）
+ * @param options `translateService` = 原版 `Tt()` 的 `e.translateService`
+ *                （`l == "auto"` 时决定是否允许返回候选首项，见 `rG`）
  * @returns 逐段 `local`（`languageByLocal`）
  */
 export function detectLocalLanguages(
   texts: readonly string[],
   pageLang: string,
   cldLangs: readonly (string | undefined | null)[],
+  options: { translateService?: string | null } = {},
 ): string[] {
   return texts.map((text, index) => {
     const clean = stripDetectionLinks(text)
-    const candidates = [cldLangs[index] ?? 'auto', detectChineseLocally(clean), pageLang]
-    return voteDetectedLanguage(candidates, false, clean)
+    // 原版 `Tt()`：`if (!r) { n("移除超链接后检测文本为空，返回 auto"); return "auto"; }`
+    if (!clean) return 'auto'
+    // 原版候选数组：`a = [background, o(m0), 页面语言]`（`Tt()` 里 `a.unshift(u)`
+    // 把 background 放到最前），再按中文二次加权规则调整。
+    const localeChinese = detectChineseLocally(clean)
+    const candidates = buildTtCandidates(
+      [cldLangs[index] ?? 'auto', localeChinese, pageLang],
+      localeChinese,
+    )
+    return decideTtLanguage({
+      cleanText: clean,
+      candidates,
+      localeChinese,
+      translateService: options.translateService ?? null,
+    })
   })
 }

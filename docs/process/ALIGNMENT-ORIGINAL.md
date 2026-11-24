@@ -652,7 +652,20 @@ popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4*
 - **回归保护**：`tests/content/in-place.test.ts`、
   `tests/content/scanner.test.ts`（共 4 条新用例）
 
-### D-019 整页翻译范围（`translationArea`）的默认值与原版相反（**未对齐**）
+### D-019 整页翻译范围（`translationArea`）的默认值与原版相反（**2026-11-24 已对齐：默认值改为 `"main"`**）
+
+> ✅ **2026-11-24 定案并修复（v0.0.59）**：**出厂默认值**已从 `"body"` 改成
+> 原版的 `"main"`（`content_main/MG.js:71`），popup「翻译全部」开关因此**默认不勾选**
+> （`popup.js:93736-93751` `translationArea: he ? "body" : "main"`）。
+> - 改的是**默认值**，不是口径实现：`"body"` / `"main"` 两条路径的行为都没动。
+> - **对比矩阵的口径不再依赖默认值**：采集器两侧都跑**整页**命令 ——
+>   原版侧发 SW 指令 `translateTheWholePage`（原版 `yH()` @4229848 显式
+>   `Kt(Un(),{translationArea:"body"})`），我们侧在 `tests/comparison/collect.ts`
+>   **显式带 `area: 'body'`** ⇒ 两侧口径一致、可比（矩阵结果与改动前逐位相同）。
+> - 改动文件：`src/shared/schema/user-settings.ts`（默认值 + 注释）、
+>   `src/ui/options/index.ts`（设置页回填的兜底）、`tests/comparison/collect.ts`、
+>   `tests/shared/schema/user-settings-defaults.test.ts`（3 条回归）。
+> - 下方「仍未做」的**正文范围收敛**（Readability）依旧未做，结论不变。
 
 - **原行为**：原版的**默认状态是 `translationArea = "main"`**
   （证据：`recovery-v1.34.4-unpack/wakaru-unpack/content_main/MG.js:71` → `translationArea: "main"`；
@@ -1007,16 +1020,37 @@ popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4*
   （`RE()` `popup.js:55281` 的第二步）。**我们用的是原生 `<select>`**，
   128 个语言码一次性铺开（目标 127 / 源 128），**没有搜索、没有按服务过滤、没有最近使用分组**。
 - **已对齐的部分**（F-066）：语言**集合**（128 码）、**标签合成**（`Ht()`）、
-  **排序优先级**（界面语言 / 英语优先，其余按本地化名）都已复刻；
-  仅「控件形态 + 按服务过滤 + 最近使用分组」三项未复刻。
+  **排序优先级**（界面语言 / 英语优先，其余按本地化名）都已复刻。
+- **✅ 2026-11-24 已对齐「按服务过滤」这一项**（v0.0.60）：
+  ① 新增 `src/shared/service-langs.ts`：按原版服务类的 `static langMap`
+  抽出 **DeepL 91 键**（`background/entry.js:30089` `ld = new Map(aI)`，原表 93 条里
+  `ja`/`pl` 各重复一次 ⇒ Map 取先出现者）、**Claude / Gemini 116 键**
+  （`entry.js:39168` `rD = new Map(gs)`、`entry.js:38863` `eD = new Map(gs)`，
+  `gs` @`background/Ra.js:976`）；Google 113 键与 Bing 82 键沿用
+  `src/shared/lang.ts`（同一份原版数据）。
+  ② `serviceSupportsLanguage()` 复刻原版 `W9()`/`EP()`（`popup.js:77635-77650`）：
+  服务没有语言表（原版 **openai** `Ky`@34033 / `Qy`@33862 都没有 `langMap`）⇒ 一律放行；
+  否则按 `langMap` 判定（原版出厂 44 个服务**都没有** `unsupportedLanguages`、也没有 `type`）。
+  ③ `filterTargetLanguagesForService()` 复刻原版 `kP()`（`popup.js:77652-77663`）：
+  目标语言下拉只列该服务支持的语言；当前目标语言不被支持时，原版在首位
+  `unshift("placeholder")`（`popup.js:77660`），本项目用原生 `<select>` 存不了
+  `"placeholder"` ⇒ 改为在首位插入**当前语言码本身**（语义等价：这一项对本服务无效），
+  保证选中值不丢。
+  ④ popup（`src/ui/popup/index.ts::populateLanguages()`）与设置页
+  （`src/ui/options/index.ts::fillTargetLanguages()`）都接上了；
+  切换服务时重新过滤（popup 的 `serviceSelect` change 监听、设置页的
+  `onServiceSelectChange()`）。
+  ⇒ 效果：bing 服务下目标语言下拉从 127 项收敛到 81 项（82 码 langMap 去掉「自动检测」），
+  **用户不再能选到该服务不支持的语言**（原版同样选不到）。
+- **⚠️ 仍未对齐**：**可搜索的自定义下拉组件**与**「最近使用」分组**
+  （原版 `RE()` `popup.js:55281` 的第二步 + `local` 存储 `_E(service)` 键 +
+  `recentLanguageLimit` 配置项）。
 - **影响**：
-  ① 功能性 —— 用户能选到的语言**不比原版少**（我们全量 128）；
-     但在「服务不支持某语言」时，原版**不显示**该语言，我们仍显示 ⇒
-     选到不支持的语言会得到服务报错（原版直接不让你选）。
+  ① ~~功能性 —— 用户能选到的语言**不比原版少**（我们全量 128）~~ 
+     ⇒ **已修正**（2026-11-24）：按服务过滤后与原版一致。
   ② 观感 / 操作 —— 128 项的长列表在原生下拉里滚动体验明显差于原版的搜索面板。
 - **待办**：复刻原版的可搜索下拉组件（popup 与设置页共 2+2 处），
-  并接上 `W9()` 的服务语言过滤与最近使用记录（配置项 `recentLanguageLimit` 等）。
-  在复刻前，**至少**应把「服务不支持的语言」在选项里标灰或隐藏，避免用户选到。
+  并接上最近使用记录（配置项 `recentLanguageLimit` 等）。
 
 ### D-026 维基的**引用标记 `[N]` 前**原版有空格、我们没有（**未对齐**；机制已由 F-035 定案：空格来自引擎返回，非译后处理）
 
@@ -5502,3 +5536,450 @@ F-067（第二行）后**仍缺**；更关键的是**整个顶层配置 `transla
   本项目用 popup 抽屉的 hostname 级站点偏好承载同一语义（F-064 已登记载体差异）⇒ 不重复实现。
 - 原版「编辑」是 `Soe()` 下拉 + `Ot` 弹出层（支持多选、空列表回落），
   本项目是自绘弹出层（搜索框 + 复选列表）⇒ 交互形态接近但非同一组件，记为待补项。
+
+### F-070 逐段同语言判定缺**client 语言特判**（用户显式指定源语言时用 client 语言比较）（2026-11-23 定案并修复）
+
+**现象 / 取证**：
+原版 `s2()`（`recovery-v1.34.4-functions/deobfuscated/content_main/all-functions.js:10277`）逐字：
+
+```js
+let h = r.excludeLanguages || [], b = RS();          // b = 用户指定源语言（client）
+if (r.isDetectParagraphLanguage) b = "auto";
+let p = await o({ text: c, minLength: 15, ... });     // p = 逐段检测到的语言
+let y = p;
+b !== "auto" && (y = p.startsWith("zh") ? p : b);      // ← client 语言特判
+Yr(y, f, { ignoreZhCNandZhTW: r.ignoreZhCNandZhTW }) ||
+  (h.length > 0 && h.some(S => Yr(y, S, { ignoreZhCNandZhTW: r.ignoreZhCNandZhTW })))
+  ? (complete(m, t, ""), null)                        // 命中 ⇒ 该段不翻译
+  : (complete(m, t, u || s || ""), t)
+```
+
+⇒ 比较用的语言 `y` **不一定是检测结果**：
+用户**显式指定**源语言（`b !== "auto"`）且该段**不是中文**时，`y = b`（client 语言）；
+中文段（`p.startsWith("zh")`）仍用检测结果。
+
+**我们 v0.0.49~0.0.53 的实现**（`src/content/index.ts` 的 `usable` 过滤）：
+始终用 `detected[index]` 比较 ⇒ **缺 client 特判**。
+⇒ 典型偏差：用户把源语言与目标语言设成同一个（例如 en→en），
+检测不出来（`'auto'`）的段落仍会被送去翻译（一次无意义的请求 + 译文插入）。
+
+**修复**：
+- 新增 `src/content/same-lang-filter.ts`：
+  - `resolveSameLangCheckLang(detected, requestFrom)` —— 逐字复刻 `y` 的求法；
+  - `shouldSkipSegment({detected, requestFrom, targetLanguage, ignoreZhCNandZhTW, excludedLanguages})`
+    —— 合并原版的两个判据（同语言跳过 + 排除语言跳过）。
+- `src/content/index.ts` 的 `usable` 过滤改调 `shouldSkipSegment(...)`（语义等价 + 补上 client 特判）。
+- ⚠️ **默认行为不变**：源语言为 `'auto'`（默认）时 `y === p` ⇒ 与 v0.0.49 完全一致
+  ⇒ 快照矩阵口径（`sourceLanguage=auto`）不受影响。
+
+**单测**（`tests/content/same-lang-filter.test.ts`，6 条）：
+默认用检测结果；client 特判（`'auto'`+en ⇒ en；en+fr ⇒ fr；zh-CN+en ⇒ zh-CN）；
+源=目标时未识别段落跳过（并附「不带特判会白跑一次」对照）；
+排除语言命中即跳过；排除语言判定同样走 client 特判；`ignoreZhCNandZhTW` 语义不变。
+
+**教训**：
+- **同语言判定里「用哪个语言比较」是与「怎么比较」同级的语义**：原版把
+  「检测语言」与「client 语言」按中文/非中文分流，我们早期只抄了「怎么比较」，
+  漏了「用哪个比较」⇒ 又是一次「读了片段没读全链路」。
+
+### F-071 缺 `translationParagraphLanguagePattern`（原版默认在这些站点强制逐段语言检测）（2026-11-23 定案并修复）
+
+**现象 / 取证**：
+原版顶层配置 `translationParagraphLanguagePattern`（出厂值见
+`recovery-v1.34.4-unpack/original-default-config.json` 与
+`recovery-v1.34.4-functions/original-default-config.content.json`，**两份逐字一致**）：
+
+```json
+{
+  "matches": ["onboarding.immersivetranslate.*", "www.reddit.com", "old.reddit.com",
+    "twitter.com", "x.com", "www.tumblr.com", "*.twitter.com", "*.x.com",
+    "medium.com", "*.medium.com", "github.com", "gist.github.com",
+    "www.facebook.com", "www.youtube.com", "m.youtube.com", "read.readwise.io",
+    "www.inoreader.com", "mail.google.com", "google.com", "discord.com",
+    "*.instagram.com", "instagram.com", "web.telegram.org", "web.whatsapp.com",
+    "*.slack.com", "*.indeed.com", "outlook.live.com", "https://bsky.app",
+    "store.steampowered.com"],
+  "excludeMatches": [],
+  "selectorMatches": ["meta[property='al:ios:url'][content^='medium://']"],
+  "selectorExcludeMatches": []
+}
+```
+
+⇒ 原版在 **reddit / twitter / x / medium / github / youtube / mail.google.com / discord …**
+这些站点**默认逐段做语言检测**（混排页面按段落分别判定源语言）。
+
+**原版判定链**：
+- `dh(e, t)`（`all-functions.js:6290`）= URL 模式（`gt` → `dy`）+ 选择器模式（`QC`）判定：
+  ```js
+  function dh(e, t) {
+    if (!t) return !1;
+    let { matches: n, excludeMatches: r, selectorMatches: i, excludeSelectorMatches: o } = t;
+    return r && r.length > 0 && gt(e, r) ? !1
+      : n && n.length > 0 && gt(e, n) ? !0
+      : o && o.length > 0 && QC(o) ? !1
+      : !!(i && i.length > 0 && QC(i));
+  }
+  ```
+  ⇒ `excludeMatches` 优先 ⇒ false；`matches` 命中 ⇒ true；再看选择器。
+- `Lr()`（`mK_2.js:18343-18370`）用 `dh(url, translationParagraphLanguagePattern)`
+  得 `isDetectParagraphLanguage`；
+- `entry.js:23185`：`isDetectParagraphLanguage: rule.detectParagraphLanguage || ctx.state.isDetectParagraphLanguage`
+- `s2()`（`all-functions.js:10277`）：`if (r.isDetectParagraphLanguage) b = "auto";`
+  ⇒ 请求的 `from` 用**逐段检测结果**，而不是用户指定的源语言。
+
+**我们 v0.0.50~0.0.54 的状态**：
+`src/` 中 `translationParagraphLanguagePattern` **零命中** ⇒ 该顶层字段**完全未实现**
+（`scripts/verify-config-parity.mjs` 此前登记为豁免：「本项目用 detectParagraphLanguage + 本地检测」）
+⇒ 在 reddit 等混排站点上，用户指定源语言时会整页按同一个源语言发请求，
+与原版的「逐段检测」不一致。
+
+**修复**：
+- 新增 `src/shared/url-pattern.ts`：
+  - `findMatchingUrlPattern(url, patterns)` —— 逐字复刻原版 `dy()`（`all-functions.js:673`，
+    可读副本 `options/cG.js:655-740`）：精确主机名 / 带 scheme 整站 / 通配 `*`；
+    `*.` 前缀 = `[^/]*?` + 字面量 `.` ⇒ **`*.twitter.com` 不匹配裸 `twitter.com`**
+    （原版出厂列表把 `x.com` 与 `*.x.com` 并列即印证）。
+  - `matchUrlPattern(url, patterns)`、`hasSelectorMatch(selectors, doc?)`、
+    `matchUrlAndSelectorPattern(url, pattern, doc?)`（= 原版 `dh()`）。
+- `src/shared/schema/user-settings.ts`：新增顶层字段
+  `translationParagraphLanguagePattern`（matches / excludeMatches / selectorMatches /
+  selectorExcludeMatches），默认值 = 原版出厂值**逐字**。
+- `src/content/index.ts`：
+  ```ts
+  const detectParagraphByUrl = matchUrlAndSelectorPattern(
+    location.href,
+    settings.translationParagraphLanguagePattern,
+  )
+  const requestFrom =
+    rule.detectParagraphLanguage === true || detectParagraphByUrl ? 'auto' : userFrom
+  ```
+  ⇒ 与原版 `rule.detectParagraphLanguage || ctx.state.isDetectParagraphLanguage` 等价。
+- `scripts/verify-config-parity.mjs`：删除该字段的显式豁免 ⇒ 改为**逐字比对**
+  （「已声明并比对 134 项」）。
+
+**单测**：
+- `tests/shared/url-pattern.test.ts`（12 条）：精确主机名 / `*.` 前缀通配 / 尾部通配
+  （`onboarding.immersivetranslate.*`）/ 带 scheme 整站 / 三种全匹配模式 /
+  返回命中的模式 / 空与非法输入 / `dh()` 的四种组合。
+- `tests/entry/content-paragraph-lang-pattern-detect.test.ts` + `...-off.test.ts`
+  （对照组）：URL 命中 `www.reddit.com` ⇒ 段落请求的 `from` = 逐段检测结果（`'auto'`）；
+  URL 不命中 ⇒ `from` = 用户指定的源语言（`'en'`）。
+  ⚠️ 页面**标题**走独立路径（原版 `SN()`，`entry.js:16327`）⇒ 标题请求仍用用户指定的源语言，
+  与原版一致 ⇒ 断言只针对段落文本。
+
+**残留 / 待办**：
+- 原版 `translationUrlPattern`（页面级「总是翻译 / 从不翻译这个网站」的 URL 模式）
+  与 `userBlockUrls`（禁用的网站）仍未实现 —— 我们用 popup 抽屉的 hostname 级站点偏好
+  承载同一语义（见 F-064 的载体差异登记）。
+- 原版「总是翻译的语言 / 永不翻译的语言」两块已在 F-069 实现（设置页 `translationLanguagePattern`）。
+
+**教训**：
+- **原版的「站点规则」不止 `rules[]` 一套**：还有按 URL 生效的顶层 pattern
+  （`translationParagraphLanguagePattern` / `translationUrlPattern`）。
+  读原版配置时只盯着 `rules[]` 会漏掉它们。
+
+### F-072 译文/loading 插入落点错位 + 缺 `eYe()` 自更新闸门 ⇒ 动态重扫成片清除译文（P2-C1 漏译 7/197）（2026-11-24 定案并修复）
+
+**现象**：
+2026-11-24 复验 edge 矩阵时，`P2-C1`（双语 × Google）ours 侧出现
+**漏译 7/197**（原 197 段 / 我 190 段）：页面下半部分（约视口外）的段落
+在首屏之后**译文被整片抹掉**且不再补回，页面持续观察 DOM 中可见 307 个
+译文 wrapper 一次性消失。
+
+**取证（原版 v1.34.4 逐字）**：
+
+1. 原版 loading 插入（`recovery-v1.34.4-unpack/wakaru-unpack/content_main-entry-auto/entry.js:23433-23448`）：
+
+   ```js
+   let O = ctx.config.translationPosition;
+   let _ = u1(ctx, k.rootNodes, O);
+   zp(ctx, _, k.commonAncestorContainer, [L], O, true);   // ← n = commonAncestorContainer，o = true
+   ```
+
+   ⇒ **loading 插在「段落容器内部」、锚点由 `u1(ctx, rootNodes, position)` 给出**。
+
+2. 原版译文 wrapper 插入（`entry.js:21954-21961` `o1()`）：
+
+   ```js
+   let o = u1(ctx, paragraph.rootNodes);
+   zp(ctx, o, rootNode, paragraph.targetNodes || []);
+   ```
+
+   ⇒ 同样插在容器内部，`u1()` 的语义（`entry.js:22873`）：
+   **before ⇒ `rootNodes[0]`；after ⇒ `rootNodes[last].nextSibling`**。
+
+3. 原版动态重扫的 MutationObserver 回调（`entry.js:25426-25482` `g()`）：
+
+   ```js
+   let U = _.nodeType === Node.ELEMENT_NODE ? _ : _.parentElement;
+   if (!U || XQe(O, U, rule, n)) { continue; }
+   let P = U.closest('[data-imt-p="1"]');
+   if (P) { L.add(P); continue; }          // ← 命中已译容器 ⇒ 进「已译」队列 ⇒ c2() 清译文
+   ```
+
+   ⇒ 原版之所以不会被自家插入的译文/loading 误伤，靠 `XQe()`（`entry.js:25393-25402`）
+   里的**三重自更新闸门**：
+
+   - `AN()`（`entry.js:16998-17018`）给容器打 `immersive` / `formatHtml`，
+     `setTimeout(0)` 清除 ⇒ 被 `X9()`（`entry.js:25871-25904`，查自身 + ≤20 层祖先）命中；
+   - `Sg()` / `xN()`（`entry.js:16258-16293`）自更新序号 ⇒ `XQe()` 第三项命中；
+   - **`rule.mutationConfig.checkSelfUpdate && eYe(e)`**（`entry.js:25905-25914`）：
+     `eYe()` = 该 mutation 的 **全部** `addedNodes + removedNodes` 都是自有节点 ⇒ 整条忽略。
+
+4. 原版 `data-imt-p` 打标时机 = **解析期**（`entry.js:23193`，`bO()` 内，
+   段落解析成功后、翻译渲染之前）。
+
+**我们 v0.0.55 的实现（失配点）**：
+- `src/content/loading.ts` 的 `showLoadingFor()` 把 loading 插在
+  **`paragraph.container.parentNode` 的 `container.nextSibling` 之后（容器外）**，
+  文件头注释写「不塞进容器内部，避免污染 in-place 映射」；
+- 译文插入（`src/content/index.ts` 的 `insertTranslation()`）落点是
+  `container.firstChild` / `container.appendChild()`，**不按 `rootNodes` 定位**；
+- `src/content/mutation-filter.ts` **无 `eYe()` 等价物**，
+  `src/shared/schema/user-settings.ts` 的 `mutationConfig.checkSelfUpdate`
+  出厂 `true` 却从未被消费（注释还写着「由 `isOwnNode`/`every(isUnchanged)` 近似覆盖」= **失信**）；
+- `data-imt-p` 在**渲染期**才打（原版是解析期）。
+
+**根因链**：
+loading 插在容器外 ⇒ 该 mutation 的 `target` 落在容器外 ⇒
+`closest('[data-imt-p="1"]')` 命中**更大的祖先** ⇒ 进「已译」队列 ⇒
+`c2()` 把那一片译文**整片清除**（实测 307 个 wrapper）⇒ 视口外段落永久丢译文。
+原版有 `eYe()` + `checkSelfUpdate` 兜底忽略「自己造成的整条 mutation」，
+我们既没接线 `eYe()`、又把 loading 插到容器外 ⇒ **双重失配**。
+
+**修复（v0.0.56）**：
+- 新增 `src/content/dom-insert.ts`：
+  - `resolveInsertAnchor(container, rootNodes, position)` —— 逐字复刻原版 `u1()`
+    （before ⇒ `rootNodes[0]`；after ⇒ 最后一个 rootNode 的 `nextSibling`）；
+  - `insertAtAnchor(container, anchor, nodes, { checkDuplicate })` —— 复刻原版 `zp()`
+    的 `o=true` 分支（三处重复 wrapper 探针：`du(sibling,-1)` /
+    `du(firstChild,1)` / `du(n.lastChild,-1)`），命中即
+    `console.warn('[imt-insert-skip] duplicate wrapper detected', …)` 并**不插入**；
+  - `du()` 等价物 `meaningfulSibling()`：**起点含自身**、文本节点需 `trim()` 非空、
+    元素节点直接命中、`-1`=previousSibling / `1`=nextSibling。
+- `src/content/mutation-filter.ts` 新增 `isSelfUpdateMutation(mutation, isOwnNode)`
+  —— 逐字复刻原版 `eYe()`。
+- `src/content/dynamic-queue.ts` / `src/content/dynamic-rescan.ts`：
+  `mutationConfig` 补 `checkSelfUpdate?: boolean`；抽出可单测的
+  `createFoldRecord(deps)`，判定顺序**对齐原版 `XQe()`**（COMMENT target ⇒
+  `checkSelfUpdate && eYe()` ⇒ `isOwnTranslation` ⇒ 排除选择器 ⇒ 已译容器 ⇒
+  新增节点非空 ⇒ 脏 root）。
+- `src/content/loading.ts`：`showLoadingFor()` 改为**插在段落容器内部**，
+  锚点 = `resolveInsertAnchor(container, rootNodes, position)`，
+  并开 `checkDuplicate`；入参新增 `rootNodes` 与 `position`。
+- `src/content/index.ts`：`insertTranslation()` 改用 `resolveInsertAnchor()` +
+  `insertAtAnchor()`（对齐原版 `o1()` 落点）；`data-imt-p` 改为**解析期**打标
+  （`parseRoot()` 与首轮扫描的 `onParsed` 回调），渲染期保留补打
+  （还原路径 `restoreParagraph()` 会摘标记）。
+- `src/shared/schema/user-settings.ts`：更正 `checkSelfUpdate` 的失实注释。
+
+**验证**：
+- 单测：`tests/content/dom-insert.test.ts`（16 条，新增）、
+  `tests/content/mutation-filter.test.ts`（+3）、`tests/content/dynamic-rescan.test.ts`
+  （+5，`createFoldRecord` 逐条对齐原版 `XQe()`/`g()`）、
+  `tests/content/loading.test.ts`（改写 4 条：容器内部 / before 位置 / 两处重复检测）。
+- `npm run check` ⇒ **tests 1681 / pass 1681 / fail 0**；`npm run lint`、
+  `npm run format:check` 全绿。
+- 真浏览器（Edge，快照口径）：`P2-C1` ours **197/197 段、漏译 0/197**
+  （修复前 190/197、漏译 7/197）。
+
+**教训**：
+- **「插在哪」和「插什么」同等重要**：译文/loading 的插入锚点与容器关系，
+  决定了下一次 MutationObserver 事件的 `target` 与 `closest()` 命中范围；
+  落点错位会让自研的「已译容器」判定命中更大的祖先 ⇒ 成片误清。
+- **原版的自更新闸门是三重的**（DOM 标记 + 序号 + `eYe()` 全量节点判定），
+  只抄其中一层（甚至一层都不抄）就等于没有闸门。
+
+### F-073 逐段语言判定缺原版 `Tt()` 的**最终判定链**与**中文二次加权**（2026-11-24 定案并修复）
+
+**现象**：
+逐段源语言判定（`languageByLocal`）此前只做了「候选数组 + `tNe()` 投票」，
+**没有**原版 `Tt()` 投票之后的全部判定，也没有投票之前的**中文二次加权**。
+后果有三处：
+
+1. **中文守卫缺失**：原版 `if (l.startsWith("zh") && !o.startsWith("zh")) return "auto"`
+   —— 投票说中文、但本地中文检测（`m0()`）不认 ⇒ 回 `auto`。
+   我们没有这道闸门，`detected` 会停留在 `zh-CN` / `zh-TW`。
+2. **中文权重缺失**：原版 `if (a[0]?.startsWith("zh") && o?.startsWith("zh")) a.unshift(o)`
+   —— `o`（本地中文检测）在「首候选也是中文」时被**计两票**。
+   我们只按 `[background, o, 页面语言]` 各一票投票，
+   在 `zh-CN` / `zh-TW` 混排段会因平票被打成 `auto`（原版不会）。
+3. **送 SW 的检测文本未去链接**：原版 `Tt()` 先 `r = eNe(e.text)`，
+   再 `i = { ...e, text: r, minLength: 2 }` 交给 `yb("background", i)`，
+   ⇒ 送进 `chrome.i18n.detectLanguage` 的是**去链接后的文本**；
+   我们送的是**原始文本**（URL / markdown 链接会干扰语言检测）。
+
+**取证（原版 v1.34.4 逐字）**：
+
+1. `Tt()` 本体（`recovery-v1.34.4-unpack/wakaru-unpack/content_main-entry-auto/mK_2.js:8045-8122`）：
+
+   ```js
+   let r = eNe(e.text);
+   if (!r) { return "auto"; }                       // 去链接后为空 ⇒ 直接 auto
+   let i = { ...e, text: r, minLength: 2 };
+   let o = await yb("locale-chinese", i);           // o = m0(r)
+   let a = [o];
+   if (!e.ignorePageLang) { a.push(xr()); }         // a = [o, 页面语言]
+   let s = await yb("google-model", i);              // s = LanguageDetector 通道
+   if (s == "auto") {
+     if (!Qe() && !ln()) {
+       let u = await yb("background", i);           // u = chrome.i18n.detectLanguage
+       a.unshift(u);                                // a = [background, o, 页面语言]
+       if (e.addJsLangDetect) { let c = await yb("js-lib", i); a.push(c); }
+     } else { let u = await yb("js-lib", i); a.unshift(u); }
+   } else { a.unshift(s); }
+   if (a[0]?.startsWith("zh") && o?.startsWith("zh")) { a.unshift(o); }   // ← 中文二次加权
+   let l = tNe(a, e.strictCheck || false, r);
+   if (l === "auto" && e.serverDetect) {
+     let c = (await D0([r], true))?.[0]?.lang || "auto";
+     if (c !== "auto") { return c; }               // §1 服务端兜底
+   }
+   if (l == "auto" && s != "auto") { return s; }   // §2 google-model 通道
+   if (l.startsWith("zh") && !o.startsWith("zh")) { return "auto"; }      // §3 中文守卫
+   if (l == "auto") {
+     if (e.chineseFirst && o.startsWith("zh")) { return o; }
+     if (!e.translateService || !rG.includes(e.translateService)) { return "auto"; }
+     return a[0];                                  // §4
+   }
+   return l;
+   ```
+
+2. `yb()`（同文件 `mK_2.js:8017-8043`）：
+   `"background"` 分支 = `await Ee("background", { method: "detectLanguage", data: t })`，
+   `t` 即 `Tt()` 里的 `i` ⇒ **`data.text` 是去链接后的 `r`**。
+
+3. SW 侧 handler（`recovery-v1.34.4-unpack/wakaru-unpack/background-entry-auto/entry.js:17787-17801`）：
+
+   ```js
+   if (method === "detectLanguage") {
+       let { text } = data;
+       if (Y.i18n?.detectLanguage) {
+           let i = await hK(Y.i18n.detectLanguage(text), 1500, { isReliable: false, languages: [] });
+           if (i.languages.length > 0) { return wr(i.languages[0].language); }
+           return "auto";
+       }
+       return "auto";
+   }
+   ```
+
+   ⇒ 确实读 `data.text`（= 去链接后的文本）。
+
+4. `rG`（`recovery-v1.34.4-unpack/wakaru-unpack/content_main/yd.js:30`）= `["caiyun", "cai"]`。
+
+5. 主链调用点（`content_main-entry-auto/entry.js:24102-24108`，`s2()` 内）：
+   `Tt({ text: c, minLength: 15, translateService: e.translationService, logPrefix })`
+   ⇒ 主链**未传** `strictCheck` / `chineseFirst` / `serverDetect` / `ignorePageLang` / `addJsLangDetect`；
+   `strictCheck` 恒 false、`chineseFirst` 恒 false、`serverDetect` 恒 false、`ignorePageLang` 恒 false。
+
+**我们 v0.0.56 的实现（失配点）**：
+- `src/content/language-detect.ts::detectLocalLanguages()` 只做
+  `candidates = [cld, m0(clean), pageLang]` + `voteDetectedLanguage(candidates, false, clean)`；
+- 没有中文二次加权，没有 §1~§4 判定链，没有「去链接后为空 ⇒ auto」的早退；
+- `src/content/source-language.ts::detectLocalLanguages()` 把**原始文本**送给 SW；
+- `settings.translationService` 没有透传到判定链（`rG` 分支拿不到）。
+
+**修复（v0.0.57）**：
+- 新增 `src/content/language-final.ts`：
+  - `AUTO_FALLBACK_SERVICES` = `['caiyun', 'cai']`（原版 `rG`）；
+  - `buildTtCandidates(base, localeChinese)` —— 复刻中文二次加权；
+  - `decideTtLanguage(input)` —— 复刻 §1~§4 的最终判定链（纯函数、不碰 chrome、可单测）。
+- `src/content/language-detect.ts::detectLocalLanguages()`：
+  - 候选数组走 `buildTtCandidates()`；
+  - 结果走 `decideTtLanguage()`；
+  - 补「去链接后为空 ⇒ `auto`」早退（原版 `if (!r) return "auto"`）；
+  - 新增可选入参 `translateService`（原版 `e.translateService`）。
+- `src/content/source-language.ts::detectLocalLanguages()`：
+  - 送 SW 的文本改为 `stripDetectionLinks(text)`（对齐原版 `i.text = r`）；
+  - 透传 `settings.translationService` 给组合器。
+
+**外部通道差异（**不是**行为差异，是原版依赖的外部通道本项目没有）**：
+- `yb("google-model")`（`PX()`，浏览器 `LanguageDetector` API）：内容脚本隔离世界构造不了
+  （Edge 155 实测 `Illegal constructor`），原版在本机同样恒 `'auto'`（`PX()` catch ⇒ `'auto'`
+  且 `cC` 恒 false ⇒ 仍走 `background` 分支）⇒ 两侧 `s` 都是 `'auto'`。
+  参数保留在判定链里，位置与顺序照抄。
+- `D0()` 服务端兜底（§1）：依赖原厂服务器（`mK_2.js:7638` 的 `zX()` POST 到 `YRe()`），
+  本项目无该服务 ⇒ 链中保留分支与注入点（`serverDetected`），**主链不启用**
+  （原版主链 `s2()` 也没传 `serverDetect`）。
+- `rG` 里的 `caiyun` / `cai` 两个引擎本项目没有 ⇒ `l == "auto"` 时恒返回 `"auto"`
+  （与原版对其它引擎的行为一致）。
+
+**验证**：
+- 新增 `tests/content/language-final.test.ts`（24 条）：`rG` 白名单、中文二次加权
+  （含「不加权 → `auto`，加权 → `zh-TW`」的行为对照）、§1 服务端兜底、§2 google-model、
+  §3 中文守卫、§4 `chineseFirst` / `rG` / 候选首项，以及经组合器的端到端 6 条。
+- golden 差分（`tests/content/language-detect.test.ts`，`recovery-v1.34.4-functions/trigram/cld-probe.json`）：
+  `local===resultRecalc` **519/519 = 100%**、`tnereal102` 逐段一致 **102/102**、
+  `local===expectedResult` 518/519 = 99.81% —— 判定链未改变原版已记录的逐段结果。
+- `npm run check` ⇒ tests 1705 / pass 1705 / fail 0；`npm run lint`、`npm run format:check` 全绿。
+- 真浏览器（Edge，快照口径）：16 组全量矩阵复核（见
+  `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`）。
+
+**教训**：
+- **「内核复刻」不等于「函数复刻」**：`eNe()` / `tNe()` / `m0()` 三个内核都逐字复刻了，
+  但 `Tt()` 里**投票之前**的候选构造与**投票之后**的判定链没抄，
+  结果在中文段落上的行为与原版不同。
+- **送进检测器的文本也是行为的一部分**：原版把去链接后的文本送进 SW，
+  我们送原文 ⇒ URL / markdown 链接多的页面（维基类）检测结果会分叉。
+
+### F-074 引擎语言表用旧版（110 条）+ **源语言**未登记时的兜底口径错位（2026-11-24 定案并修复）
+
+**现象**：
+- 我们 `GOOGLE_LANG_MAP` 只有 **110 条**，原版 v1.34.4 的 Google 语言表
+  （`content_main/DP.js:19` 的 `lre`）有 **113 条** ⇒ 5 个语言码
+  （`fil`/`sa`/`sm`/`sq`/`ug`）在原版能翻，我们发 `auto`；
+  另有 2 个码（`ti`/`zh-SG`）原版**已删除**，我们还留着 ⇒ 多翻。
+- 源语言未登记时，我们和原版的兜底**不一样**：
+  - Google：原版 `DP.js:505` `let o = e.langMap.get(from) || "auto";`
+    ⇒ 源语言未登记 ⇒ 发 `auto`；我们发**原样透传的源语言码**
+    （`toGoogleLang()` 是「目标语言」口径，未命中就原样返回）。
+  - Bing：原版 `I6.js:396` `let o = HP.get(from) ?? "";` + `:399`
+    `if (o && o !== "auto") s.searchParams.set("from", o);`
+    ⇒ 源语言未登记 ⇒ **不写 `from` 参数**（交给服务端自动检测）；
+    我们写了一个服务端不认识的 `from` 码。
+
+**原版逐字取证**：
+- Google（`recovery-v1.34.4-unpack/wakaru-unpack/content_main/DP.js`）：
+  - `:19` `const lre = [["auto","auto"],["zh-CN","zh-CN"],["zh-HK","zh-TW"],["zh-TW","zh-TW"],["yue","yue"],["en","en"],["af","af"],["am","am"],["ar","ar"],["az","az"],["be","be"],["ber-Latn","ber-Latn"],["ber-Tfng","ber-Tfng"],["bg","bg"],["bn","bn"],["bs","bs"],["ca","ca"],["ceb","ceb"],["co","co"],["cs","cs"],["cy","cy"],["da","da"],["de","de"],["el","el"],["eo","eo"],["es","es"],["et","et"],["eu","eu"],["fa","fa"],["fi","fi"],["fr","fr"],["fy","fy"],["ga","ga"],["gd","gd"],["gl","gl"],["gu","gu"],["ha","ha"],["haw","haw"],["he","he"],["hi","hi"],["hmn","hmn"],["hr","hr"],["ht","ht"],["hu","hu"],["hy","hy"],["id","id"],["ig","ig"],["is","is"],["it","it"],["ja","ja"],["jw","jw"],["ka","ka"],["kk","kk"],["km","km"],["kn","kn"],["ko","ko"],["ku","ku"],["ckb","ckb"],["ky","ky"],["la","la"],["lb","lb"],["lo","lo"],["lt","lt"],["lv","lv"],["mg","mg"],["mi","mi"],["mk","mk"],["ml","ml"],["mn","mn"],["mr","mr"],["ms","ms"],["mt","mt"],["my","my"],["ne","ne"],["nl","nl"],["no","no"],["ny","ny"],["pa","pa"],["pl","pl"],["ps","ps"],["pt-br","pt"],["pt","pt-PT"],["ro","ro"],["ru","ru"],["sd","sd"],["sa","sa"],["si","si"],["sk","sk"],["sl","sl"],["sm","sm"],["sn","sn"],["so","so"],["sq","sq"],["sr","sr"],["st","st"],["su","su"],["sv","sv"],["sw","sw"],["ta","ta"],["te","te"],["tg","tg"],["th","th"],["fil","tl"],["tr","tr"],["ug","ug"],["uk","uk"],["ur","ur"],["uz","uz"],["vi","vi"],["xh","xh"],["yi","yi"],["yo","yo"],["zu","zu"]];`
+    ⇒ **113 条**（脚本 `tools/` 复刻时按数组顺序落表）。
+  - `:474` `static langMap = new Map(lre);`
+  - `:505` `let o = e.langMap.get(from) || "auto";`（**源**语言兜底 = `auto`）
+  - `:506` `let a = e.langMap.get(to) || to;`（**目标**语言兜底 = 原样透传）
+- Bing（`content_main/I6.js`）：
+  - `:357` `static langMap = HP;`（`HP` = `zZ`，**82 条**，与我们 `BING_LANG_MAP` 逐条一致 ✅）
+  - `:396` `let o = HP.get(from) ?? "";`
+  - `:397` `let a = HP.get(to) || to;`
+  - `:399` `if (o && o !== "auto") s.searchParams.set("from", o);`
+
+**v0.0.57 失配点**：
+- `src/shared/lang.ts`：`GOOGLE_LANG_MAP` 是 v1.34.3 的 `sre`（110 条）。
+- `src/shared/lang.ts`：`toGoogleLang()` / `toBingLang()` 都是「未命中 ⇒ 原样透传」，
+  被 Google / Bing 两个服务**同时**用于**源**语言 ⇒ 兜底口径与原版相反。
+- `src/background/services/bing.ts`：源语言未登记时仍写 `from` 参数。
+
+**修复（v0.0.58）**：
+- `src/shared/lang.ts`：`GOOGLE_LANG_MAP` 整体替换为 v1.34.4 `lre` 的 **113 条**
+  （补 `fil`→`tl`、`sa`、`sm`、`sq`、`ug`；删 `ti`、`zh-SG`；顺序照原版）。
+- `src/shared/lang.ts`：新增**源语言口径**的两个映射函数
+  - `toGoogleSourceLang(lang)`：`GOOGLE_LANG_MAP[lang] ?? 'auto'`（原版 `DP.js:505`）
+  - `toBingSourceLang(lang)`：`BING_LANG_MAP[lang] ?? ''`（原版 `I6.js:396`）
+  `toGoogleLang()` / `toBingLang()` **保持不变**（那是目标语言口径，原版 `DP.js:506` / `I6.js:397`）。
+- `src/background/services/google.ts`：源语言改用 `toGoogleSourceLang(from)`。
+- `src/background/services/bing.ts`：源语言改用 `toBingSourceLang(from)`，
+  空串 / `auto` ⇒ **不写 `from` 参数**（与原版 `I6.js:399` 一致）。
+
+**验证**：
+- 新增 `tests/background/services/protocol.test.ts` 的 describe「源语言码的映射口径
+  （DP.js:505 / I6.js:396）」7 条：Google 源未登记⇒`auto`（`zh-SG`）、`zh-HK`⇒`zh-TW`、
+  `fil`⇒`tl`、目标未登记⇒原样透传；Bing 源未登记⇒不写 `from`、`auto`⇒不写 `from`、
+  登记⇒写 `from`（`zh-HK`⇒`zh-Hant`）。
+- 新增 `tests/shared/response-and-lang.test.ts` 的两条 describe：语言表 **113 条**、
+  5 个补齐码在表、2 个删除码不在表；`toGoogleSourceLang` / `toBingSourceLang` 逐条。
+- `npm run check` ⇒ tests 1717 / pass 1717 / fail 0；`npm run lint`、`npm run format:check` 全绿。
+- 真浏览器（Edge，快照口径）：16 组全量矩阵复核（见
+  `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`）。
+
+**教训**：
+- **「源语言」与「目标语言」的兜底口径不同**：原版 Google 源语言未登记 ⇒ `auto`，
+  目标语言未登记 ⇒ 原样透传；我们早期用同一个函数管两端 ⇒ 两端都错。
+- **语言表要跟版本走**：110 条（1.34.3 `sre`）与 113 条（1.34.4 `lre`）差 5 增 2 减，
+  只看「有没有这个语言」发现不了 ⇒ 必须逐条比对数组。

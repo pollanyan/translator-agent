@@ -40,7 +40,11 @@ import {
   toParagraphRuntimeStats,
   type ParagraphLengthStats,
 } from './paragraph-stability.ts'
-import { isMutationIgnoredByRule, isMutationRootExcludedByContains } from './mutation-filter.ts'
+import {
+  isMutationIgnoredByRule,
+  isMutationRootExcludedByContains,
+  isSelfUpdateMutation,
+} from './mutation-filter.ts'
 import { TARGET_WRAPPER, TRANSLATED_PARA_ATTR } from '../shared/constants.ts'
 
 /** 原版 `ige(e, t)` 写的属性（W:24275）。 */
@@ -58,7 +62,11 @@ export interface DynamicRescanDeps {
     excludeSelectors?: string[]
     mutationExcludeSelectors?: string[]
     mutationExcludeContainsSelectors?: string[]
-    mutationConfig?: { paragraphStableWindow?: boolean; enableObserver?: boolean }
+    mutationConfig?: {
+      paragraphStableWindow?: boolean
+      enableObserver?: boolean
+      checkSelfUpdate?: boolean
+    }
   }
   /** 动态重扫的忽略选择器（`buildMutationIgnoreSelectors()` 的产物）。 */
   ignoreSelectors: string[]
@@ -256,6 +264,61 @@ export function splitRoot(root: Element): { reusedRoots: Element[]; pendingRoots
 }
 
 /**
+ * 原版 `vge().g()` 里 `XQe()` + `closest()` + `m()` 三段判定的**可单测出口**。
+ *
+ * 判定顺序逐字对齐原版 `entry.js:25393-25404`（`XQe()`）与
+ * `entry.js:25426-25482`（`g()`）：
+ * 1. target 是注释节点 ⇒ 忽略（`XQe` 首项）；
+ * 2. `rule.mutationConfig.checkSelfUpdate && eYe(e)` ⇒ 忽略（自更新）；
+ * 3. `X9(t)` / `X9(e.target)` ⇒ 忽略（自己插入的节点）；
+ * 4. `mutationExcludeSelectors` / `excludeSelectors` ⇒ 忽略；
+ * 5. `U.closest('[data-imt-p="1"]')` 命中 ⇒ 归入**已译队列**；
+ * 6. 否则「有新增节点且 target 是元素/文档片段」⇒ 归入**待解析队列**，
+ *    扫描根 = `m(U)`（向上找第一个块级元素）。
+ */
+export function createFoldRecord(
+  deps: DynamicRescanDeps,
+): (record: MutationRecord, si: unknown, rule: VgeRule) => FoldedRecord<Element> {
+  return (record, _si, rule): FoldedRecord<Element> => {
+    const mutation = record as MutationRecord
+    const target = mutation.target
+    const element =
+      target.nodeType === Node.ELEMENT_NODE ? (target as Element) : target.parentElement
+    if (!element) return { ignored: true }
+    // 原版 `XQe()` 首项：target 是注释节点 ⇒ 忽略这条 record。
+    if (target.nodeType === Node.COMMENT_NODE) return { ignored: true }
+    // 原版 `XQe()` 的 `rule.mutationConfig.checkSelfUpdate && eYe(e)`：
+    // 这条 mutation 的**全部**增删节点都是我们自己插入的（译文 wrapper /
+    // loading 指示器）⇒ 整条忽略。
+    // ⚠️ F-072（2026-11-24）：loading 插进段落容器必然产生一条 mutation，
+    // 没有这道闸门就会触发重扫 ⇒ `c2()` 把刚翻好的译文整片清掉。
+    if (
+      rule.mutationConfig?.checkSelfUpdate !== false &&
+      isSelfUpdateMutation(mutation, deps.isOwnTranslation)
+    ) {
+      return { ignored: true }
+    }
+    // 原版 `X9()`（W:25871-25904）：自己插入的译文 / loading 指示器里的变化
+    // **不触发重扫** —— 否则每插一次译文就会再扫一轮（多译暴涨）。
+    if (deps.isOwnTranslation(target)) return { ignored: true }
+    // 原版 `XQe(O, U, rule, n)`：命中忽略选择器 ⇒ 跳过这条 record
+    if (isMutationIgnoredByRule(element, deps.ignoreSelectors)) return { ignored: true }
+    // 原版 W:25445 `let P = U.closest('[data-imt-p="1"]')` ⇒ 已译段落
+    const translated = element.closest(TRANSLATED_PARAGRAPH_SELECTOR)
+    if (translated) return { ignored: false, translated }
+    // 原版 W:25451-25455：只处理「有新增节点且 target 是元素/文档片段」的 record
+    if (mutation.addedNodes.length === 0) return { ignored: true }
+    if (target.nodeType !== Node.ELEMENT_NODE && target.nodeType !== Node.DOCUMENT_FRAGMENT_NODE) {
+      return { ignored: true }
+    }
+    // 原版 `m(U)`：向上找第一个块级元素
+    const root = findDirtyRoot(element, deps.isBlock)
+    void rule
+    return { ignored: false, pending: root }
+  }
+}
+
+/**
  * 装配原版 `vge()` 队列（阶段 3 接线入口）。
  *
  * @returns 队列对象；调用方负责 `observer` 的生命周期与 `cancel()`。
@@ -280,33 +343,7 @@ export function createDynamicRescan(deps: DynamicRescanDeps): DynamicQueue<Eleme
       console.warn('[content] 动态重扫异常：', error)
     },
     Tge: async () => deps.checkUrlChange(),
-    foldRecord: (record, _si, rule): FoldedRecord<Element> => {
-      const mutation = record as MutationRecord
-      const target = mutation.target
-      const element =
-        target.nodeType === Node.ELEMENT_NODE ? (target as Element) : target.parentElement
-      if (!element) return { ignored: true }
-      // 原版 `X9()`（W:25871-25904）：自己插入的译文 / loading 指示器里的变化
-      // **不触发重扫** —— 否则每插一次译文就会再扫一轮（多译暴涨）。
-      if (deps.isOwnTranslation(target)) return { ignored: true }
-      // 原版 `XQe(O, U, rule, n)`：命中忽略选择器 ⇒ 跳过这条 record
-      if (isMutationIgnoredByRule(element, deps.ignoreSelectors)) return { ignored: true }
-      // 原版 W:25445 `let P = U.closest('[data-imt-p="1"]')` ⇒ 已译段落
-      const translated = element.closest(TRANSLATED_PARAGRAPH_SELECTOR)
-      if (translated) return { ignored: false, translated }
-      // 原版 W:25451-25455：只处理「有新增节点且 target 是元素/文档片段」的 record
-      if (mutation.addedNodes.length === 0) return { ignored: true }
-      if (
-        target.nodeType !== Node.ELEMENT_NODE &&
-        target.nodeType !== Node.DOCUMENT_FRAGMENT_NODE
-      ) {
-        return { ignored: true }
-      }
-      // 原版 `m(U)`：向上找第一个块级元素
-      const root = findDirtyRoot(element, deps.isBlock)
-      void rule
-      return { ignored: false, pending: root }
-    },
+    foldRecord: createFoldRecord(deps),
     vO: (root) => {
       const length = root.textContent?.length ?? 0
       paragraphStats.set(root, recordParagraphLength(statsOf(root), length, Date.now()))

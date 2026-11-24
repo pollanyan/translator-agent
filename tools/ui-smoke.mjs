@@ -202,9 +202,14 @@ try {
       noPrivacyEntry: !document.querySelector('.footer-privacy'),
       footerVersion: !!document.getElementById('popup-version'),
       drawerActions: document.querySelectorAll('.drawer-action').length,
-      // 用户 2026-11-14 决策 #2：4 个第二优先级开关必须逐项标注「开发中」
+      // 2026-11-24 修正：陈旧计数把 v0.0.52 新增的「总是翻译 {语言} 页面」行
+      // （#always-translate-lang-row，默认 hidden，v0.0.52 commit d7a744e）也数进去了
+      // ⇒ 实际 5 个 checkbox，而断言写的是 4 个。
+      // 这里数「4 个真开关」：强制翻译所有内容 / 直接翻译侧边导航 / 翻译缓存 / 临时译文编辑。
       devBadges: document.querySelectorAll('.drawer-item .dev-badge').length,
-      devSwitches: document.querySelectorAll('.drawer-item input[type="checkbox"]').length,
+      devSwitches: document.querySelectorAll(
+        '.drawer-item input[type="checkbox"]:not(#always-translate-lang)',
+      ).length,
       devBadgeText: document.querySelector('.dev-badge')?.textContent?.trim() ?? '',
       cssLoaded: getComputedStyle(document.body).fontFamily.includes('system-ui'),
       bodyWidth: document.body.getBoundingClientRect().width,

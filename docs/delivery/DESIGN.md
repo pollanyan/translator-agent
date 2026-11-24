@@ -1613,6 +1613,7 @@ UI 降级为「从内置清单选择」（§7.4 末）。
 | `shortcuts`                                                                                              | **支持**         | 见 §13                                                                                            |
 | `translationLanguagePairs`                                                                               | **支持**         | 默认 `["zh-CN:zh-TW","zh-TW:zh-CN"]`                                                              |
 | `translationLanguagePattern`                                                                             | **支持**         | 「总是翻译 / 从不翻译」的**语言**模式（v0.0.52 · ALIGNMENT F-068）；出厂两个数组为空 ⇒ 默认不生效 |
+| `translationParagraphLanguagePattern`                                                                    | **支持**         | 命中 ⇒ 强制逐段语言检测（v0.0.55 · F-071）                                                        |
 | `rtlLanguages`                                                                                           | **支持**         | `["ar","arc","az","dv","he","ckb","fa","ur","ug"]`                                                |
 | `inputLanguageCodeAlias`                                                                                 | **支持**         | 语言别名                                                                                          |
 | `translationThemePatterns`                                                                               | **支持**         | 主题样式表                                                                                        |
@@ -2064,6 +2065,161 @@ export function al(
 > 段落**聚合边界**（哪些文本节点聚成一段）按 §12.3.1 的块级判定，
 > 自下而上找第一个块级祖先。
 
+### 12.4.0b 译文 / loading 的插入锚点与「自更新闸门」（v0.0.56 · ALIGNMENT F-072）
+
+> **证据**：`content_main-entry-auto/entry.js`
+> `u1()` @22873、`zp()` @22901、`o1()` @21954、`g()` @25426、`XQe()` @25393、
+> `eYe()` @25905、`X9()` @25871、`AN()` @16998、`Sg()`/`xN()` @16258。
+
+**插入锚点**（原版 `u1()`，逐字语义）：
+
+| `translationPosition` | 锚点                                       | 落点                                       |
+| --------------------- | ------------------------------------------ | ------------------------------------------ |
+| `before`              | `rootNodes[0]`（**第一个 rootNode 本身**） | 插到第一个 rootNode **之前**               |
+| `after`               | `rootNodes[last].nextSibling`              | 插到最后一个 rootNode **之后**（无则追加） |
+
+**译文与 loading 都插在 `commonAncestorContainer` 内部**（原版 `o1()` @21954 /
+loading @23433 的 `zp(ctx, _, k.commonAncestorContainer, [L], O, true)`）。
+
+> ⚠️ 早期实现把 loading 插在**容器外**（`container.nextSibling`）⇒ 该次 mutation 的
+> `target` 落在容器外 ⇒ 原版 `g()` 的 `U.closest('[data-imt-p="1"]')` 命中**更大的祖先**
+> ⇒ 走 `c2()` 把那一大片译文**成片清除**（实测 307 个 wrapper）⇒ 视口外段落永久丢译文。
+
+**重复 wrapper 检测**（原版 `zp()` 的 `o=true` 分支，三处探针）：
+`du(sibling, -1)` / `du(firstChild, 1)` / `du(n.lastChild, -1)`，
+其中 `du()` 的语义是「**起点含自身**、文本节点需 `trim()` 非空、元素节点直接命中、
+`-1`=previousSibling / `1`=nextSibling」；命中 `.immersive-translate-target-wrapper`
+即 `warn("[imt-insert-skip] duplicate wrapper detected")` 并**不插入**。
+
+**自更新闸门**（原版 `XQe()` 的判定顺序，逐条对应）：
+
+| 顺序 | 原版判据                                  | 我方实现                                                           |
+| ---- | ----------------------------------------- | ------------------------------------------------------------------ |
+| 1    | `target` 是 COMMENT / DOCUMENT_FRAGMENT   | `foldRecord()` 首项 `ignored`                                      |
+| 2    | `checkSelfUpdate && eYe(e)`               | `isSelfUpdateMutation()`（逐字复刻 `eYe()`）                       |
+| 3    | `isOwnTranslation(target)`                | `isInsideOwnTranslation()`                                         |
+| 4    | 排除选择器（祖先链 / 后代）               | `isMutationIgnoredByRule()` / `isMutationRootExcludedByContains()` |
+| 5    | `closest('[data-imt-p="1"]')` ⇒ 已译容器  | `element.closest(TRANSLATED_PARAGRAPH_SELECTOR)`                   |
+| 6    | `addedNodes.length === 0` ⇒ 忽略          | 同                                                                 |
+| 7    | `findDirtyRoot()`（向上找第一个块级元素） | `findDirtyRoot()`                                                  |
+
+`mutationConfig.checkSelfUpdate` 出厂 `true`（原版出厂配置逐字）⇒ **必须被消费**。
+
+**`data-imt-p` 打标时机 = 解析期**（原版 `bO()` @23193，段落解析成功后、渲染之前）；
+渲染期保留补打（还原路径会摘标记）。
+
+### 12.4.0c 逐段语言判定：`Tt()` 的候选构造与最终判定链（v0.0.57 · ALIGNMENT F-073）
+
+> **证据**：`content_main-entry-auto/mK_2.js`
+> `Tt()` @8045-8122、`yb()` @8017-8043、`eNe()` @8041、`tNe()` @8124、
+> `content_main/yd.js:30`（`rG`）、`background-entry-auto/entry.js:17787-17801`（SW handler）。
+
+**候选数组的构造**（原版 `Tt()`，逐字顺序）：
+
+| 步骤 | 原版代码                                                         | 我方实现                                  |
+| ---- | ---------------------------------------------------------------- | ----------------------------------------- |
+| 0    | `r = eNe(e.text)`；`if (!r) return "auto"`                       | `stripDetectionLinks()` + 空文本早退      |
+| 1    | `o = yb("locale-chinese", i)` = `m0(r)`                          | `detectChineseLocally(clean)`             |
+| 2    | `a = [o]`                                                        | —                                         |
+| 3    | `!e.ignorePageLang` ⇒ `a.push(xr())`（页面语言）                 | `pageLang`（用户显式源语言优先）          |
+| 4    | `s = yb("google-model", i)`（`LanguageDetector`）                | 本机无模型 ⇒ 恒 `'auto'`（原版同样）      |
+| 5    | `s == "auto"` ⇒ `a.unshift(yb("background", i))`                 | `a.unshift(cldLangs[i])`                  |
+| 6    | `a[0]?.startsWith("zh") && o?.startsWith("zh")` ⇒ `a.unshift(o)` | `buildTtCandidates()`（**中文二次加权**） |
+
+⇒ 最终候选数组 = `[background, o, 页面语言]`，中文加权后 = `[o, background, o, 页面语言]`
+（`o` 因此**计两票**，会改变 `tNe()` 的平票结果）。
+
+**送 SW 的检测文本**：`yb("background", i)` 送的是 `i.text` = **`eNe()` 去链接后的 `r`**
+（SW handler 读 `data.text`）⇒ 不是原始文本。
+
+**最终判定链**（`l = tNe(a, strict, r)` 之后，逐字顺序）：
+
+| 顺序 | 原版判据                                                   | 语义                               | 我方实现                                 |
+| ---- | ---------------------------------------------------------- | ---------------------------------- | ---------------------------------------- |
+| §1   | `l === "auto" && e.serverDetect` ⇒ `D0([r], true)`         | 服务端兜底（原厂服务器，本项目无） | `serverDetect` + `serverDetected` 注入点 |
+| §2   | `l == "auto" && s != "auto"` ⇒ `return s`                  | google-model 通道                  | `googleModel`（本机恒 `'auto'`）         |
+| §3   | `l.startsWith("zh") && !o.startsWith("zh")` ⇒ `"auto"`     | **中文守卫**                       | 同                                       |
+| §4a  | `l == "auto"` ⇒ `chineseFirst && o.startsWith("zh")` ⇒ `o` | 中文优先（`chineseFirst` 是入参）  | `chineseFirst`（主链恒 `false`）         |
+| §4b  | `!e.translateService \|\| !rG.includes(...)` ⇒ `"auto"`    | `rG` = `["caiyun","cai"]`          | `AUTO_FALLBACK_SERVICES`                 |
+| §4c  | 否则 `return a[0]`                                         | 候选首项                           | 同                                       |
+
+主链调用点（原版 `s2()` @24102）**未传** `strictCheck` / `chineseFirst` / `serverDetect` /
+`ignorePageLang` / `addJsLangDetect` ⇒ 主链这四项恒为「关」。
+
+**落点**：`src/content/language-final.ts`（`AUTO_FALLBACK_SERVICES` / `buildTtCandidates()` /
+`decideTtLanguage()`）→ `src/content/language-detect.ts::detectLocalLanguages()`（组合器）
+→ `src/content/source-language.ts::detectLocalLanguages()`（薄封装：送 SW 的是去链接后的文本、
+透传 `settings.translationService`）。
+
+### 12.4.0d 引擎语言表与「源语言未登记」的兜底口径（v0.0.58 · ALIGNMENT F-074）
+
+> **证据**：`content_main/DP.js:19`（Google 的 `lre`，**113 条**）、`:474`（`static langMap = new Map(lre)`）、
+> `:505`（源语言兜底）、`:506`（目标语言兜底）；
+> `content_main/I6.js:357`（`static langMap = HP`）、`:396`（源语言兜底）、`:397`（目标语言兜底）、`:399`（写 `from` 的条件）。
+
+**引擎语言表**（我们只实现了 Google / Bing 两张）：
+
+| 引擎   | 原版表                        | 条数 | 我们                                      | 差异               |
+| ------ | ----------------------------- | ---- | ----------------------------------------- | ------------------ |
+| Google | `content_main/DP.js:19` `lre` | 113  | `GOOGLE_LANG_MAP`（v0.0.58 起同源同条数） | 5 增 2 减已对齐 ✅ |
+| Bing   | `content_main/I6.js` `zZ`     | 82   | `BING_LANG_MAP`（逐条一致）               | ✅                 |
+
+- v1.34.3 的 `sre`（110 条）→ v1.34.4 的 `lre`（113 条）：**新增** `fil`→`tl`、`sa`、`sm`、`sq`、`ug`；
+  **删除** `ti`、`zh-SG`。
+- 目标语言未登记时，原版**原样透传**（`DP.js:506` `e.langMap.get(to) || to`）。
+
+**源语言未登记时的兜底口径**（源与目标**不同**，这是 v0.0.58 修的核心）：
+
+| 引擎   | 原版代码                                                           | 兜底值   | 请求行为                               |
+| ------ | ------------------------------------------------------------------ | -------- | -------------------------------------- |
+| Google | `DP.js:505` `e.langMap.get(from) \|\| "auto"`                      | `"auto"` | 请求体 `sl=auto`（服务端自动检测）     |
+| Bing   | `I6.js:396` `HP.get(from) ?? ""` + `:399` `if (o && o !== "auto")` | `""`     | **不写 `from` 参数**（服务端自动检测） |
+
+⇒ 我方实现（`src/shared/lang.ts`）：
+
+- `toGoogleSourceLang(lang)` = `GOOGLE_LANG_MAP[lang] ?? 'auto'`（Google 源语言）
+- `toBingSourceLang(lang)` = `BING_LANG_MAP[lang] ?? ''`（Bing 源语言）
+- `toGoogleLang(lang)` / `toBingLang(lang)` = **未命中则原样透传**（**目标**语言口径，保持不变）
+
+**落点**：`src/background/services/google.ts`（源语言走 `toGoogleSourceLang()`）、
+`src/background/services/bing.ts`（源语言走 `toBingSourceLang()`，空串 / `auto` ⇒ 不写 `from`）。
+
+### 12.4.0e 目标语言下拉按**当前服务**过滤（v0.0.60 · ALIGNMENT D-028 部分对齐）
+
+> **证据**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+> `popup-entry-auto/popup.js:77652-77663`（`kP()`）、`:77635-77650`（`W9()`/`EP()`）、
+> `:83845-83855`（目标/源下拉分别用哪个列表）；
+> 服务类语言表：`background/entry.js:28548`（google `Wo`→`JM` 113）、
+> `:29551`（bing `ci`→`Ry`→`zZ` 82）、`:30089`（deepl `Ly`→`ld`→`aI` 93⇒91 键）、
+> `:38863`（gemini `m9`→`eD`→`gs` 116）、`:39168`（claude `f9`→`rD`→`gs` 116）；
+> `background/Ra.js:976`（`gs`）；openai `Ky`@`:34033` / `Qy`@`:33862` **无 langMap**。
+
+**原版规则**：
+
+| 环节           | 原版行为                                                                       |
+| -------------- | ------------------------------------------------------------------------------ |
+| 服务没有语言表 | `EP()`：全部允许（openai / 自定义服务）                                        |
+| 服务有语言表   | `EP()`：`!!langMap.get(code)`                                                  |
+| 目标语言下拉   | `kP()` 的过滤结果（**去掉 `auto`**）—— 始终按服务过滤                          |
+| 源语言下拉     | 仅当过滤结果 **≤30 条** 时才收窄，否则显示全部 128 码（`popup.js:83848`）      |
+| 当前语言不支持 | `kP()` 在首位 `unshift("placeholder")`（`:77660`），下拉显示占位、翻译按钮禁用 |
+
+**我方实现**（`src/shared/service-langs.ts`）：
+
+- `SERVICE_LANG_MAPS`：google / bing / deepl / claude / gemini 五张表（openai 无表 ⇒ 放行）。
+- `serviceSupportsLanguage(serviceId, code)` = 原版 `W9()`/`EP()`。
+- `filterTargetLanguagesForService(serviceId, all, current)` = 原版 `kP()`：
+  无表 ⇒ 不过滤；有表 ⇒ 只留支持的；**当前语言不支持时在首位插入当前语言码本身**
+  （原生 `<select>` 存不了 `"placeholder"` ⇒ 用当前码占位，语义等价：该项对本服务无效）。
+- 落点：`src/ui/popup/index.ts::populateLanguages()`、
+  `src/ui/options/index.ts::fillTargetLanguages()`；切换服务时重新过滤。
+
+**效果**：bing 服务下目标语言下拉 127 项 ⇒ **81 项**（82 码 langMap 去掉「自动检测」）。
+
+**⚠️ 仍未对齐**：原版的**可搜索自定义下拉**（`popup.js:83680` 的
+`imt-search-languages-css`）与**「最近使用」分组**（`RE()` `popup.js:55281`，
+`local` 键 `_E(service)`，配置项 `recentLanguageLimit`）。
+
 ### 12.4.0 扫描时隐藏的元素：**变可见后重新处理**（2026-11-21 按原版源码补齐）
 
 > 用户主诉：「滚到新视口后，新版不翻译 / 无圈圈；原版正常。」
@@ -2146,7 +2302,16 @@ if (e.state.translationArea === 'body') {
 
 原版「整页翻译」时页头 / 页脚 / 导航**都照译**
 （`additionalExcludeSelectors` 与 `excludeTags` 仍生效）。
-本项目新增 `translationArea`（默认 `body`）承载这个口径。
+本项目新增 `translationArea` 承载这个口径。
+
+> ✅ **出厂默认值 = `"main"`**（2026-11-24，ALIGNMENT D-019 定案）。
+> 原版默认状态：`recovery-v1.34.4-unpack/wakaru-unpack/content_main/MG.js:71`
+> → `translationArea: "main"`（出厂 `default_config.content.json` 里没有这个字段，
+> 运行时默认值就来自这行覆盖）；popup 的「翻译全部」开关同语义
+> （`popup.js:93736-93751` `translationArea: he ? "body" : "main"` ⇒ 默认**不勾选**）。
+> **对比采集不依赖默认值**：`tests/comparison/collect.ts` 两侧都跑**整页**命令 ——
+> 原版侧发 SW 指令 `translateTheWholePage`（原版 `yH()` @4229848 显式
+> `Kt(Un(),{translationArea:"body"})`），我们侧显式带 `area: 'body'`。
 
 #### (3) 隐藏元素与「又扁又窄」的元素不译
 

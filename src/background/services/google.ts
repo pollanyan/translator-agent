@@ -13,7 +13,7 @@
  */
 
 import { decodeGoogleEntities } from '../../shared/text.ts'
-import { toGoogleLang } from '../../shared/lang.ts'
+import { toGoogleLang, toGoogleSourceLang } from '../../shared/lang.ts'
 import { parseGoogleResponse } from '../../shared/schema/translate-response.ts'
 import {
   BaseTranslationService,
@@ -60,7 +60,10 @@ export class GoogleTranslationService extends BaseTranslationService {
       return { text: [], from, to }
     }
 
-    const sourceLang = toGoogleLang(from)
+    // 源语言走「未登记 ⇒ auto」的口径（原版 `DP.js:505`
+    // `e.langMap.get(from) || "auto"`）；目标语言走「未登记 ⇒ 原样透传」
+    // （原版 `DP.js:506` `e.langMap.get(to) || to`）。
+    const sourceLang = toGoogleSourceLang(from)
     const targetLang = toGoogleLang(to)
 
     // 请求形态逐条对齐原版 `EP.js` 的 `fetchWithoutToken`：

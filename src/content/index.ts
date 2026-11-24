@@ -41,6 +41,8 @@ import {
   type RemovedRootNode,
 } from './in-place.ts'
 import { isRtl, isSameTargetLang } from '../shared/lang.ts'
+import { matchUrlAndSelectorPattern } from '../shared/url-pattern.ts'
+import { shouldSkipSegment } from './same-lang-filter.ts'
 import { matchLanguagePattern } from '../shared/languages.ts'
 import { additionalExcludeSelectorsForArea, excludeTagsForArea } from './scan-rule.ts'
 import {
@@ -81,6 +83,7 @@ import {
   type GlobalAttributeTable,
 } from './exclude-regexps.ts'
 import { buildMutationIgnoreSelectors } from './mutation-filter.ts'
+import { insertAtAnchor, resolveInsertAnchor } from './dom-insert.ts'
 import {
   applyBatchGlobalAttributes,
   injectRuleStyles,
@@ -739,6 +742,12 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   // 动态重扫队列靠它把「译文插入位置」的 mutation 折算成**段落 dirty root**
   // （`vge().g()` W:25445 `U.closest('[data-imt-p="1"]')`），
   // 而不是当成新内容再翻一遍 ⇒ 没有它就会多译。
+  //
+  // ⚠️ **原版的打标时机 = 解析期**（`bO()` 由 `Y9()` 的 `onParagraph` 调用，
+  // `entry.js:21712`）⇒ 本项目已在**解析期**打（`markParsedParagraph()`，
+  // 挂在 `scanParagraphs()` 的 `onParsed` 回调上）。
+  // 这里保留渲染期的补打：还原（`restoreParagraph()`）会把标记摘掉，
+  // 重渲时必须补回，否则该段会被当成新内容重扫。
   if (paragraph.container) {
     paragraph.container.setAttribute(TRANSLATED_PARA_ATTR, '1')
     // 原版 B6（entry.js:23988-23991）：开关打开时给译文容器设可编辑态。
@@ -908,7 +917,12 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
     const insertNodes = Array.from(template.content.childNodes)
     // 按原版顺序：先插译文，再摘原文，最后注册延迟渲染（原版 `W9()`）。
     const rootNodes = collectRootNodes(paragraph.parts, container)
-    const inserted = insertTranslation(container, insertNodes, settings.translationPosition)
+    const inserted = insertTranslation(
+      container,
+      insertNodes,
+      settings.translationPosition,
+      rootNodes,
+    )
     const removed = removeRootNodes(rootNodes)
     registerDeferredWrapper(paragraph, inserted, settings)
     state.renders.set(paragraph.id, {
@@ -923,7 +937,9 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
     return
   }
 
-  const inserted = insertTranslation(container, nodes, settings.translationPosition)
+  // 原版 `o1()`（`entry.js:21954-21961`）：锚点来自 `paragraph.rootNodes`。
+  const dualRootNodes = collectRootNodes(paragraph.parts, container)
+  const inserted = insertTranslation(container, nodes, settings.translationPosition, dualRootNodes)
   registerDeferredWrapper(paragraph, inserted, settings)
   state.renders.set(paragraph.id, {
     paragraph,
@@ -936,11 +952,22 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   state.translated.add(paragraph.id)
 }
 
-/** 把译文节点插入公共祖先容器，返回插入的第一个节点。 */
+/**
+ * 把译文节点插入公共祖先容器，返回插入的第一个节点。
+ *
+ * 落点对齐原版 `o1()`（`entry.js:21954-21961`）：
+ * ```js
+ * let o = u1(ctx, paragraph.rootNodes);
+ * zp(ctx, o, rootNode, paragraph.targetNodes || []);
+ * ```
+ * ⇒ 锚点 = `u1(ctx, rootNodes)`（`before` ⇒ 第一个 rootNode；
+ * `after` ⇒ 最后一个 rootNode 的 nextSibling），落点 = 公共祖先容器。
+ */
 function insertTranslation(
   container: Element,
   nodes: Node[],
   position: 'before' | 'after',
+  rootNodes: readonly Node[],
 ): Node | null {
   if (nodes.length === 0) return null
   // ⚠️ **幂等插入**（2026-11-15 真实 P2 页实测回归的兜底修复）：
@@ -964,14 +991,9 @@ function insertTranslation(
   // **忽略这批由我们自己造成的 mutation** ⇒ 不会出现
   // 「插译文 → 触发重扫 → 删译文 → 再插」的循环（实测首轮 10 段译文被清成 0）。
   markOwnMutation(container)
-  if (position === 'before') {
-    // before 模式：原版 `p.reverse().join("")` + `f(html)`，
-    // 即 wrapper 在最外层、`<br/>` 在其内 —— 由 buildTranslationHtml 已保证顺序，
-    // 这里只需整体插到容器开头。
-    container.insertBefore(fragment, container.firstChild)
-  } else {
-    container.appendChild(fragment)
-  }
+  // 原版 `o1()`：**不传** `zp()` 的 `o`（不做重复 wrapper 检测）⇒ 译文插入不走重复闸门。
+  const anchor = resolveInsertAnchor(container, rootNodes, position)
+  insertAtAnchor(container, anchor, fragment)
   return first
 }
 
@@ -991,6 +1013,43 @@ function markOwnMutation(node: Element): void {
   setTimeout(() => {
     node.removeAttribute(OWN_MUTATION_ATTR)
   }, 0)
+}
+
+/**
+ * 原版 `bO()`（`entry.js:23142-23226`）在**解析期**给段落的公共祖先容器
+ * 打「已译段落」标记 `data-imt-p="1"`：
+ *
+ * ```js
+ * if (h) {
+ *     t_commonAncestorContainer.setAttribute("data-imt-p", "1");
+ *     I.debug(`[parse-paragraph] "${h.text}"`);
+ *     …
+ * }
+ * ```
+ *
+ * ⚠️ **打标时机 = 解析期，不是渲染期**：
+ * `bO()` 由 `Y9()` 的 `onParagraph` 回调调用（`entry.js:21712`
+ * `await bO(e, o, false, false, r, undefined, n?.shouldContinue)`），
+ * 发生在**译文请求发出之前** ⇒ 原版从「段落解析成功」那一刻起，
+ * 该容器就算「已译段落」。
+ *
+ * 该标记是动态重扫的**核心判据**：
+ * - `vge().g()`（`entry.js:25445`）`U.closest('[data-imt-p="1"]')`
+ *   ⇒ 把落在已译容器里的 mutation 归入「已译队列」（走 `c2()` 清理）
+ *   而不是「新内容队列」（走 `p()` 重扫）；
+ * - `S()`（`entry.js:25607`，dirty root 分解）与
+ *   `$n.hasMark` 并列作为「这块已处理」的判据。
+ *
+ * ⇒ 打标晚一步（渲染期）会让「已解析但还没翻」的段落被当成新内容重扫。
+ */
+function markParsedParagraph(paragraph: unknown): void {
+  if (!paragraph || typeof paragraph !== 'object') return
+  const parsed = paragraph as { commonAncestorContainer?: Element; container?: Element }
+  // 原版打标对象是 `t.commonAncestorContainer`；本项目两者同值，
+  // 但仍按原版字段优先取值。
+  const target = parsed.commonAncestorContainer ?? parsed.container
+  if (!target) return
+  target.setAttribute(TRANSLATED_PARA_ATTR, '1')
 }
 
 /** 通知 background 状态变化。 */
@@ -1400,7 +1459,14 @@ function setupDynamicRescan(
       // 否则它们变可见后仍不会被翻译。
       onIgnoreElement: (element) => ignoredWatcher?.observe(element),
       shouldParseParagraph: (paragraph) => gate.shouldParseParagraph(paragraph),
-      onParsed: (paragraph) => gate.onParsed(paragraph),
+      onParsed: (paragraph) => {
+        // 原版 `bO()`（`entry.js:23193`）在**解析期**给公共祖先容器打
+        // 「已译段落」标记 —— 打标发生在 `Y9()` 的 `onParagraph` 里
+        // （`entry.js:21712` `await bO(e, o, …)`），**早于**译文渲染。
+        // ⇒ 本项目的「解析期」等价物就是 `scanParagraphs()` 的 `onParsed` 回调。
+        markParsedParagraph(paragraph)
+        gate.onParsed(paragraph)
+      },
       shouldContinue: gate.shouldContinue,
     })
     if (paragraphs.length === 0) return
@@ -1779,6 +1845,9 @@ async function translatePage(payload: {
     // 原版 `onIgnoreElement`（content_main.js @2312480）：扫描时命中隐藏的
     // 元素登记下来 ⇒ 它们**变可见后重新处理**（滚动渐显页面的关键）。
     onIgnoreElement: (element) => ignoredElements.push(element),
+    // 原版 `bO()`（`entry.js:23193`）在**解析期**打「已译段落」标记；
+    // 首轮扫描的「解析期」等价物同样是 `onParsed` 回调。
+    onParsed: (paragraph) => markParsedParagraph(paragraph),
   })
   state.paragraphs = paragraphs
 
@@ -1927,7 +1996,15 @@ async function translatePage(payload: {
     // 「同语言不译」的判定用 `detected`（= 统一的 `languageByLocal`，原版如此）；
     // 请求的 `from`（`froms`）在 client=auto 时与它同源，client≠auto 时为用户指定值。
     const userFrom = payload.from ?? settings.sourceLanguage ?? 'auto'
-    const requestFrom = rule.detectParagraphLanguage === true ? 'auto' : userFrom
+    // 原版 `entry.js:23185`：`isDetectParagraphLanguage: rule.detectParagraphLanguage || ctx.state.isDetectParagraphLanguage`
+    // ⇒ 站点规则开关 **或** 当前 URL 命中 `translationParagraphLanguagePattern`（原版 `dh()` @all-functions.js:6290）
+    // ⇒ 都强制「逐段语言检测」（请求的 from 用逐段检测结果，而不是用户指定的源语言）。
+    const detectParagraphByUrl = matchUrlAndSelectorPattern(
+      location.href,
+      settings.translationParagraphLanguagePattern,
+    )
+    const requestFrom =
+      rule.detectParagraphLanguage === true || detectParagraphByUrl ? 'auto' : userFrom
     // **原版 `oQe()` @2345751（v1.34.4 bundle，第三十四轮插桩定案）**：
     // ```js
     // let r = e.languageByLocal || "auto";
@@ -1986,18 +2063,26 @@ async function translatePage(payload: {
     // ⇒ 段落的语言命中 `excludeMatches` ⇒ **该段不翻译**（与目标语言无关）。
     // 出厂 `excludeMatches` 为空 ⇒ 默认不生效（不改变任何行为）。
     const excludedLanguages = settings.translationLanguagePattern?.excludeMatches ?? []
+    // **client 语言特判**（原版 `s2()` `all-functions.js:10277` 逐字）：
+    // ```js
+    // let y = p;                                            // p = 逐段检测到的语言
+    // b !== "auto" && (y = p.startsWith("zh") ? p : b);      // b = 用户指定源语言（client）
+    // ```
+    // ⇒ 用户**显式指定**源语言（`requestFrom !== 'auto'`）且该段**不是中文**时，
+    // 同语言判定改用 **client 语言**（用户指定的源语言），而不是检测结果。
+    // 短段检测不出来（`p === 'auto'`）时也走这条路 —— 与原版一致。
+    // ⚠️ 只在 `requestFrom !== 'auto'` 时生效；默认（源语言 auto）行为不变。
     const usable = prepared
       .map((item, index) => ({ item, index }))
       .filter(
         ({ index }) =>
-          !isSameTargetLang(detected[index], to, {
+          !shouldSkipSegment({
+            detected: detected[index],
+            requestFrom,
+            targetLanguage: to,
             ignoreZhCNandZhTW: rule.ignoreZhCNandZhTW === true,
-          }) &&
-          !excludedLanguages.some((lang) =>
-            isSameTargetLang(detected[index], lang, {
-              ignoreZhCNandZhTW: rule.ignoreZhCNandZhTW === true,
-            }),
-          ),
+            excludedLanguages,
+          }),
       )
       .map(({ item, index }) => ({
         ...item,
@@ -2063,17 +2148,25 @@ async function translatePage(payload: {
         const from = batch[0].item.requestFrom
 
         // D-027：翻译进行中渲染 loading 指示器（原版 `Qm()` @1366080），
-        // 采集器的「翻译完成」判据依赖它归零。插在段落容器的下一个兄弟，
-        // 不进容器内部，避免污染 in-place 映射。
+        // 采集器的「翻译完成」判据依赖它归零。
+        // ⚠️ F-072（2026-11-24）：原版把 loading 插在**段落容器内部**、紧邻
+        // rootNodes（`entry.js:23433-23448`），旧实现插在容器外 ⇒ 触发的
+        // MutationObserver 变更 target 落在容器外 ⇒ `c2()` 整片清译文
+        // （实测 307 个 wrapper ⇒ P2-C1 漏译 7/197）。
         // ⚠️ 分片后**同一段落可能出现多次** ⇒ 按段落 id 去重。
         const batchParagraphs = dedupeById(batch.map((entry) => entry.item.paragraph))
         const insertedLoading = showLoadingFor(
-          batchParagraphs,
+          batchParagraphs.map((paragraph) => ({
+            id: paragraph.id,
+            container: paragraph.container,
+            rootNodes: collectRootNodes(paragraph.parts, paragraph.container),
+          })),
           to,
           // 2026-11-13：loading 主题（原版顶层 `loadingTheme`）。
           settings.loadingTheme === 'text' || settings.loadingTheme === 'none'
             ? settings.loadingTheme
             : 'spinner',
+          settings.translationPosition,
         )
         // 原版 @2342002 `a && W9(t,k,L)`：loading 与译文 wrapper 走同一套
         // 延迟显示登记（视口外不显示，进 35% 视口才恢复）。

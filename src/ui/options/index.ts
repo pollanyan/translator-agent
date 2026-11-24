@@ -26,6 +26,7 @@ import {
 import { fail, type Response } from '../../shared/protocol/response.ts'
 import { STORAGE_KEYS } from '../../shared/constants.ts'
 import { LANGUAGES, languageLabel, orderLanguages } from '../../shared/languages.ts'
+import { filterTargetLanguagesForService } from '../../shared/service-langs.ts'
 import { createLanguagePatternEditor, type LanguagePattern } from './language-pattern-editor.ts'
 import type { AiCommonSettings } from '../../shared/schema/ai-common-settings.ts'
 import type { CustomProvider } from '../../shared/schema/custom-provider.ts'
@@ -1172,14 +1173,18 @@ async function fillServiceSelect(current: string): Promise<void> {
  * 用户随后点「保存通用设置」会把 '__more__' 写进 translationService（曾犯此错）。
  */
 function onServiceSelectChange(): void {
-  if (sService.value !== '__more__') return
-  sService.value = currentTranslationService || 'bing'
-  const nav = document.querySelector<HTMLElement>('.nav-item[data-nav="services"]')
-  if (nav) {
-    nav.click()
-  } else if (typeof location !== 'undefined') {
-    location.hash = '#services'
+  if (sService.value === '__more__') {
+    sService.value = currentTranslationService || 'bing'
+    const nav = document.querySelector<HTMLElement>('.nav-item[data-nav="services"]')
+    if (nav) {
+      nav.click()
+    } else if (typeof location !== 'undefined') {
+      location.hash = '#services'
+    }
+    return
   }
+  // 2026-11-24（D-028 部分对齐）：换服务后目标语言下拉要按新服务重新过滤。
+  fillTargetLanguages(sTarget.value, sService.value)
 }
 
 /**
@@ -1250,7 +1255,7 @@ function fillLangPatterns(settings: Record<string, unknown>): void {
  * 其余按本地化名排序）。
  * 若配置里的代码不在预设列表（历史/自定义值），补一个选项保住原值，不丢配置。
  */
-function fillTargetLanguages(current: string): void {
+function fillTargetLanguages(current: string, serviceId = sService.value): void {
   sTarget.textContent = ''
   const uiLanguage = optionsInterfaceLanguage()
   const codes = orderLanguages(
@@ -1261,7 +1266,11 @@ function fillTargetLanguages(current: string): void {
       priorityLanguages: [current, uiLanguage],
     },
   )
-  for (const code of codes) {
+  // 2026-11-24（ALIGNMENT D-028 部分对齐）：原版设置页的目标语言下拉同样按
+  // **当前服务支持的语言**过滤（`options/entry.js:17554/17570` 的 `W9()`/`EP()`，
+  // 与 popup 的 `kP()` 同一条链）。
+  const filtered = filterTargetLanguagesForService(serviceId, codes, current)
+  for (const code of filtered) {
     const option = document.createElement('option')
     option.value = code
     option.textContent = languageLabel(code, uiLanguage)
@@ -1289,7 +1298,7 @@ async function loadGeneral(): Promise<void> {
   fillTargetLanguages(String(settings.targetLanguage ?? 'zh-CN'))
   sMode.value = String(settings.translationMode ?? 'dual')
   sPosition.value = String(settings.translationPosition ?? 'after')
-  sArea.value = String(settings.translationArea ?? 'body')
+  sArea.value = String(settings.translationArea ?? 'main')
   sSameLang.checked = settings.sameLangCheck !== false
   sAiTranslated.checked = settings.aiTranslatedCheck !== false
   fillPreferences(settings)
@@ -1300,6 +1309,8 @@ async function loadGeneral(): Promise<void> {
   // 先拉 services:list 缓存（同时填下拉与列表），再渲染列表 —— 此前顺序颠倒，
   // renderServiceList 在缓存填充前跑 ⇒ 配置过的服务列表为空（用户反馈 #1）。
   await fillServiceSelect(currentTranslationService)
+  // 2026-11-24（D-028 部分对齐）：服务确定后按该服务重新过滤目标语言下拉。
+  fillTargetLanguages(String(settings.targetLanguage ?? 'zh-CN'), currentTranslationService)
   renderServiceList(currentTranslationService)
   // 内置提供商覆盖配置同在该对象里（userSettings 为 looseObject，保留未知键）
   const overrides = settings.builtinProviderOverrides

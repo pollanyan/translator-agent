@@ -29,7 +29,13 @@ export type TimerHandle = unknown
 export interface VgeRule {
   repeatTranslateNum?: number
   mutationExcludeContainsSelectors?: readonly string[]
-  mutationConfig?: { paragraphStableWindow?: boolean }
+  /**
+   * 原版 `generalRule.mutationConfig`（出厂 5 个字段，见
+   * `recovery-v1.34.4-unpack/.../original-default-config.json`）：
+   * `consumeTimeout` / `buildTimeout` / `checkSelfUpdate` /
+   * `enableObserver` / `paragraphStableWindow`。
+   */
+  mutationConfig?: { paragraphStableWindow?: boolean; checkSelfUpdate?: boolean }
 }
 
 export interface VgeSession {

@@ -118,10 +118,11 @@ describe('popup 初始化', () => {
     assert.ok(sentTypes.includes('status:query'))
   })
 
-  it('目标语言下拉被原版 128 种语言填满（2026-11-23：原版 `Kr`，popup.js:10005）', () => {
+  it('目标语言下拉按**当前服务支持的语言**过滤（2026-11-24 D-028 部分对齐：原版 `kP()`，popup.js:77652）', () => {
     const select = byId('target-lang') as HTMLSelectElement
-    // 目标语言下拉去掉「自动检测」（原版 `Uee()`，popup.js:83553）⇒ 128 - 1
-    assert.equal(select.options.length, 127)
+    // 当前服务 = bing（原版 bing 的 langMap 82 条，含「自动检测」）
+    // ⇒ 目标语言下拉去掉「自动检测」（原版 `Uee()`，popup.js:83553）⇒ 82 - 1 = 81
+    assert.equal(select.options.length, 81)
     assert.equal(select.options[0]?.value, 'zh-CN')
     assert.equal(
       Array.from(select.options).some((o) => o.value === 'auto'),

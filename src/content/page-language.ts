@@ -31,8 +31,8 @@ import { detectLocalLanguages } from './source-language.ts'
  * 原版 `We()`（`jV.js:326-364`）：语言码归一。
  *
  * ⚠️ 2026-11-23（F-066 补齐）：本文件原先**自己实现**一份归一，
- * 用的是引擎语言表 `GOOGLE_LANG_MAP`（70 项）⇒ 原版 128 个标准码里
- * **58 个被折叠成 `auto`**（页面级投票的候选被误判为「检测不出语言」）。
+ * 用的是引擎语言表 `GOOGLE_LANG_MAP` ⇒ 原版 128 个标准码里
+ * **20 个被折叠成 `auto`**（页面级投票的候选被误判为「检测不出语言」）。
  * 现改为**直接复用** `src/shared/lang.ts` 的 `normalizeLangCode`
  * （标准码表 = 原版 `ni` 128 项）⇒ 单一事实来源。
  *

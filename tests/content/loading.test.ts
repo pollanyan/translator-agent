@@ -27,16 +27,18 @@ beforeEach(() => {
   ;(globalThis as Record<string, unknown>).Element = dom.window.Element
 })
 
-/** 造 N 个段落容器。 */
-function makeParagraphs(count: number): { id: number; container: Element }[] {
+/** 造 N 个段落容器（`rootNodes` = 容器里的子节点，对应原版 `paragraph.rootNodes`）。 */
+function makeParagraphs(count: number): { id: number; container: Element; rootNodes: Node[] }[] {
   const root = dom.window.document.getElementById('root')!
-  root.innerHTML = Array.from({ length: count }, (_, i) => `<p id="p${i}">paragraph ${i}</p>`).join(
-    '',
-  )
-  return Array.from({ length: count }, (_, i) => ({
-    id: i,
-    container: dom.window.document.getElementById(`p${i}`)!,
-  }))
+  const paragraphs: { id: number; container: Element; rootNodes: Node[] }[] = []
+  for (let i = 0; i < count; i += 1) {
+    const container = dom.window.document.createElement('p')
+    container.id = `p${i}`
+    container.textContent = `paragraph ${i}`
+    root.appendChild(container)
+    paragraphs.push({ id: i, container, rootNodes: Array.from(container.childNodes) })
+  }
+  return paragraphs
 }
 
 const loadingCount = (): number => dom.window.document.querySelectorAll(`[${LOADING_ATTR}]`).length
@@ -70,14 +72,78 @@ describe('createLoadingElement：原版 Qm() 的 DOM 契约', () => {
 })
 
 describe('showLoadingFor / clearLoadingByIds / clearAllLoading', () => {
-  it('插在段落容器的下一个兄弟，不进容器内部', () => {
+  it('插在段落容器内部（原版 u1 + zp），不再插到容器外', () => {
     const paragraphs = makeParagraphs(2)
     showLoadingFor(paragraphs, 'zh-CN')
     assert.equal(loadingCount(), 2)
     const container = paragraphs[0]!.container
+    assert.equal(
+      container.querySelectorAll(`[${LOADING_ATTR}]`).length,
+      1,
+      'loading 落在段落容器内部（原版 commonAncestorContainer）',
+    )
+    // 原版 `u1()`：`after` ⇒ 锚点 = 最后一个 rootNode 的 nextSibling（此处为 null）
+    // ⇒ `zp()` 的 else 分支 ⇒ 追加到容器末尾。
+    assert.equal(container.lastElementChild?.getAttribute(LOADING_ATTR), '0')
+    // 不再插到容器的下一个兄弟（原版是插进 commonAncestorContainer 内部）。
+    const loading = container.querySelector(`[${LOADING_ATTR}]`)
+    assert.equal(loading?.parentElement, container, 'loading 的父节点就是段落容器')
+    assert.equal(
+      dom.window.document.getElementById('root')?.querySelectorAll(`:scope > [${LOADING_ATTR}]`)
+        .length ?? 0,
+      0,
+      '容器的父节点下没有直接挂载的 loading',
+    )
+  })
+
+  it('before 位置：插到第一个 rootNode 之前（原版 u1）', () => {
+    const paragraphs = makeParagraphs(1)
+    showLoadingFor(paragraphs, 'zh-CN', 'spinner', 'before')
+    const container = paragraphs[0]!.container
+    // 原版 `u1()`：`before` ⇒ 锚点 = 第一个 rootNode 本身 ⇒ `zp()` 插到它之前。
+    assert.equal(container.firstElementChild?.getAttribute(LOADING_ATTR), '0')
+    assert.equal(container.children.length, 1, 'loading 是容器里唯一的元素节点')
+    assert.equal(
+      container.firstChild,
+      container.firstElementChild,
+      'loading 排在第一个 rootNode 之前',
+    )
+  })
+
+  it('容器末尾已有译文 wrapper 时跳过插入（原版 zp 的 o=true）', () => {
+    const paragraphs = makeParagraphs(1)
+    const container = paragraphs[0]!.container
+    const wrapper = dom.window.document.createElement('font')
+    wrapper.classList.add(TARGET_WRAPPER_CLASS)
+    wrapper.textContent = '已有译文'
+    container.appendChild(wrapper)
+    const inserted = showLoadingFor(paragraphs, 'zh-CN')
+    assert.equal(inserted.length, 0)
     assert.equal(container.querySelectorAll(`[${LOADING_ATTR}]`).length, 0)
-    assert.equal(container.nextElementSibling?.getAttribute(LOADING_ATTR), '0')
-    assert.equal(container.textContent, 'paragraph 0', '不应改变段落内部文本')
+  })
+
+  it('锚点前已有译文 wrapper 时跳过插入（原版 zp 的 o=true）', () => {
+    // 原版 `du(e, t)` **起点含 e 自身**：文本节点只要 `trim()` 非空就直接命中，
+    // 所以「探针」只有在锚点是**纯空白**文本节点时才会沿兄弟链走到相邻节点。
+    // 这里按原版真实语义构造：wrapper + 纯空白文本节点。
+    const root = dom.window.document.getElementById('root')!
+    const container = dom.window.document.createElement('p')
+    const wrapper = dom.window.document.createElement('font')
+    wrapper.classList.add(TARGET_WRAPPER_CLASS)
+    wrapper.textContent = '已有译文'
+    container.appendChild(wrapper)
+    const blank = dom.window.document.createTextNode('  \n ')
+    container.appendChild(blank)
+    root.appendChild(container)
+
+    const inserted = showLoadingFor(
+      [{ id: 0, container, rootNodes: [blank] }],
+      'zh-CN',
+      'spinner',
+      'before',
+    )
+    assert.equal(inserted.length, 0)
+    assert.equal(container.querySelectorAll(`[${LOADING_ATTR}]`).length, 0)
   })
 
   it('幂等：同 id 重复调用不重复插', () => {

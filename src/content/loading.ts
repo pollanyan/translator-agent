@@ -22,11 +22,18 @@
  * 归零。此前本项目完全没有 loading 元素 ⇒ 判据在「等下一批」的间隙里
  * 会误判收工（D-027 记录的假漏译竞态）。
  *
- * ⚠️ 插入位置选**段落容器的下一个兄弟**，不塞进容器内部 ——
- * 否则 `renderParagraph()` 的 in-place 映射会把 loading 节点算进源文本节点。
+ * ⚠️ **插入位置**：原版把 loading 插在**段落容器内部**、紧邻 rootNodes
+ * （`entry.js:23433-23448`：`zp(ctx, u1(ctx, k.rootNodes, O), k.commonAncestorContainer, [L], O, true)`）。
+ * 旧实现（本文件 v0.0.55 及以前）插在**段落容器的下一个兄弟**（容器外）⇒
+ * 该插入产生的 MutationObserver 变更，其 target 落在容器之外
+ * ⇒ 原版 `vge()` 的 dirty-root 折算命中**更大的祖先**
+ * ⇒ `c2()` 把那一大片容器的译文全部清掉（实测 307 个 wrapper）
+ * ⇒ 视口外的段落永久丢译文（F-072，对比矩阵 P2-C1「漏译 7/197」）。
+ * 现在按原版插进容器内部，并开启 `zp()` 的 `o=true`（重复 wrapper 检测）。
  */
 
 import { deferredRender } from './deferred-render.ts'
+import { insertAtAnchor, resolveInsertAnchor } from './dom-insert.ts'
 
 /** 原版 `Mv`：`data-${V}-loading-id`。 */
 export const LOADING_ATTR = 'data-immersive-translate-loading-id'
@@ -78,25 +85,44 @@ export function createLoadingElement(
   return element
 }
 
+/** 待插 loading 的段落（原版 `k`）。 */
+export interface LoadingTarget {
+  /** 段落 id（loading 元素的 `LOADING_ATTR` 值）。 */
+  id: number
+  /** 段落公共祖先容器（原版 `k.commonAncestorContainer`）—— loading 的落点。 */
+  container: Element
+  /**
+   * 段落的 rootNodes（原版 `k.rootNodes`）—— 决定 loading 的插入锚点
+   * （`u1(ctx, rootNodes, position)`）。
+   */
+  rootNodes?: readonly Node[]
+}
+
 /**
  * 为一批待译段落插入 loading（原版在批次开始处 `Qm()` + 逐段 clone）。
  * 幂等：同 id 已有 loading 时不重复插。
  *
+ * 落点对齐原版 `zp(ctx, u1(ctx, k.rootNodes, O), k.commonAncestorContainer, [L], O, true)`：
+ * **插进段落容器内部**、紧邻 rootNodes，并开启重复译文 wrapper 检测。
+ *
  * 返回**本次新建**的元素，供调用方按原版 `W9(t,k,L)` 登记延迟显示。
  */
 export function showLoadingFor(
-  paragraphs: { id: number; container: Element }[],
+  paragraphs: readonly LoadingTarget[],
   targetLanguage: string,
   theme: LoadingTheme = 'spinner',
+  position: 'before' | 'after' = 'after',
 ): HTMLElement[] {
   const inserted: HTMLElement[] = []
   for (const paragraph of paragraphs) {
     const id = String(paragraph.id)
     if (document.getElementById(`${ID_PREFIX}${id}`)) continue
-    const parent = paragraph.container.parentNode
-    if (!parent) continue
+    const container = paragraph.container
+    if (!container.parentNode) continue
     const element = createLoadingElement(id, targetLanguage, theme)
-    parent.insertBefore(element, paragraph.container.nextSibling)
+    const anchor = resolveInsertAnchor(container, paragraph.rootNodes ?? [], position)
+    // 原版 `zp()` 的 `o=true`：命中已有译文 wrapper ⇒ 跳过插入。
+    if (!insertAtAnchor(container, anchor, element, { checkDuplicate: true })) continue
     inserted.push(element)
   }
   return inserted

@@ -12,6 +12,7 @@ import { fail, type Response } from '../../shared/protocol/response.ts'
 import { applyI18n, t } from '../i18n.ts'
 import { AI_ASSISTANT_IDS } from '../../shared/providers/catalog-data.ts'
 import { LANGUAGES, languageLabel, orderLanguages } from '../../shared/languages.ts'
+import { filterTargetLanguagesForService } from '../../shared/service-langs.ts'
 
 // 静态 HTML 文案按当前浏览器语言替换（保留中文 fallback，见 i18n.ts）。
 applyI18n()
@@ -260,16 +261,23 @@ function setStatus(text: string, isError = false): void {
  * `imt-search-languages-css`），本项目用原生 `<select>` ⇒ 已登记偏差
  * （见 ALIGNMENT-ORIGINAL D-0xx）。
  */
-function populateLanguages(): void {
+function populateLanguages(serviceId = serviceSelect.value): void {
   const uiLanguage = interfaceLanguage()
   const codes = LANGUAGES.map((lang) => lang.code)
+  // 当前目标语言（重填选项时不能丢）
+  const currentTarget = targetSelect.value
   const sourceCodes = orderLanguages(codes, uiLanguage, {
     priorityLanguages: ['auto', 'en'],
   })
   const targetCodes = orderLanguages(codes, uiLanguage).filter((code) => code !== 'auto')
+  // 2026-11-24（ALIGNMENT D-028 部分对齐）：原版目标语言下拉按**当前服务支持的
+  // 语言**过滤 —— `kP()`（popup.js:77652）→ `W9()`/`EP()`（popup.js:77635-77650）
+  // 查服务类的 `static langMap`（`src/shared/service-langs.ts`）。
+  // 服务没有语言表（原版 openai）⇒ 不过滤。
+  const filteredTargets = filterTargetLanguagesForService(serviceId, targetCodes, currentTarget)
   targetSelect.textContent = ''
   sourceSelect.textContent = ''
-  for (const code of targetCodes) {
+  for (const code of filteredTargets) {
     const option = document.createElement('option')
     option.value = code
     option.textContent = languageLabel(code, uiLanguage)
@@ -281,6 +289,7 @@ function populateLanguages(): void {
     option.textContent = languageLabel(code, uiLanguage)
     sourceSelect.appendChild(option)
   }
+  if (currentTarget) targetSelect.value = currentTarget
 }
 
 /** 用后台支持的服务列表填充「翻译服务」下拉（失败时保留 HTML 里的 google/bing）。 */
@@ -590,11 +599,15 @@ async function loadFromConfig(): Promise<void> {
   }
   const settings = response.data.value
   drawerSettings = settings
+  const serviceId = String(settings.translationService ?? 'bing')
+  serviceSelect.value = serviceId
   targetSelect.value = String(settings.targetLanguage ?? 'zh-CN')
   sourceSelect.value = String(settings.sourceLanguage ?? 'auto')
+  // 2026-11-24（D-028 部分对齐）：目标语言下拉按当前服务过滤，
+  // 必须在**设好选中值之后**重填，否则当前语言会从选项里消失。
+  populateLanguages(serviceId)
   currentMode = settings.translationMode === 'translation' ? 'translation' : 'dual'
   renderTranslationPreference(currentMode)
-  serviceSelect.value = String(settings.translationService ?? 'bing')
   // AI 专家（原版 popup 的 `field.assistant`）：只存/透传 id
   // （原版 21 个预设的提示词正文由服务端下发，本地没有）。
   assistantSelect.value = String(settings.assistantId ?? 'common')
@@ -996,9 +1009,14 @@ async function init(): Promise<void> {
     })()
   })
 
-  for (const select of [targetSelect, sourceSelect, serviceSelect]) {
+  for (const select of [targetSelect, sourceSelect]) {
     select.addEventListener('change', () => void saveSettings())
   }
+  // 2026-11-24（D-028 部分对齐）：切换服务后目标语言下拉要按新服务重新过滤。
+  serviceSelect.addEventListener('change', () => {
+    populateLanguages(serviceSelect.value)
+    void saveSettings()
+  })
   // AI 专家（原版 popup 的 `field.assistant` 下拉）：
   // 原版 21 个预设的**提示词正文**由服务端下发，本地只有 id ⇒ 只存/透传 id。
   assistantSelect.addEventListener('change', () => void saveSettings())
