@@ -144,6 +144,10 @@
     "message": "General",
     "description": "基本设置"
   },
+  "ui_1a7f3d28": {
+    "message": "These sites will be translated automatically",
+    "description": "这些网站会自动翻译"
+  },
   "ui_1b5d4f4d": {
     "message": "Enhanced (auto validation & adjustment)",
     "description": "增强（自动校验与调整）"
@@ -236,6 +240,10 @@
     "message": "AI experts require an account and cloud library; this build uses per-service AI settings",
     "description": "AI 专家需账号与云端专家库；本版按服务级 AI 设置配置（见「翻译服务」）"
   },
+  "ui_2c8e5b06": {
+    "message": "Always translate these sites",
+    "description": "总是翻译的网站"
+  },
   "ui_2d1828de": {
     "message": "Selection translation",
     "description": "划词翻译"
@@ -307,6 +315,10 @@
   "ui_3efe40d6": {
     "message": "Spinner",
     "description": "旋转指示器"
+  },
+  "ui_3f6d2a84": {
+    "message": "These sites will not be translated automatically",
+    "description": "这些网站不会自动翻译"
   },
   "ui_405dfd8d": {
     "message": "Follow global",
@@ -468,6 +480,10 @@
     "message": "Custom Settings",
     "description": "自定义设置"
   },
+  "ui_5b2f0e41": {
+    "message": "Disabled sites",
+    "description": "禁用的网站"
+  },
   "ui_5c23be05": {
     "message": "None",
     "description": "不显示"
@@ -543,6 +559,10 @@
   "ui_6c14bd7f": {
     "message": "Close",
     "description": "关闭"
+  },
+  "ui_6c1a7d53": {
+    "message": "These sites will not be translated",
+    "description": "这些网站不会被翻译"
   },
   "ui_6dc14a1a": {
     "message": "Enable AI Refinement",
@@ -628,6 +648,10 @@
     "message": "Translate main content",
     "description": "翻译正文区域"
   },
+  "ui_7f3ab915": {
+    "message": "Add",
+    "description": "添加"
+  },
   "ui_804f3593": {
     "message": "AI translation settings",
     "description": "AI 翻译通用设置"
@@ -683,6 +707,10 @@
   "ui_8d7675fb": {
     "message": "Enable Rich Text Translation",
     "description": "启用富文本翻译"
+  },
+  "ui_8e4b3c17": {
+    "message": "Never translate these sites",
+    "description": "从不翻译的网站"
   },
   "ui_8e755ef4": {
     "message": "Default models restored (remember to save)",
@@ -747,6 +775,10 @@
   "ui_9c40281e": {
     "message": "Search languages",
     "description": "搜索语言"
+  },
+  "ui_9d4e0c72": {
+    "message": "example.com",
+    "description": "example.com"
   },
   "ui_9ded41ac": {
     "message": "Translation Position",

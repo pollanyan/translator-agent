@@ -883,8 +883,10 @@ export const userSettingsSchema = z.looseObject({
    * ⇒ **默认不生效**，不改变任何翻译行为。
    *
    * ⚠️ 与原版顶层 `translationUrlPattern`（按 **URL/域名** 的总是/从不翻译）
-   * 是**两个独立字段**：本项目用 hostname 级站点偏好存储承载后者
-   * （`site-preference:get/set`），不新增顶层字段。
+   * 是**两个独立字段**：前者按**页面语言**，后者按**网址**。
+   * 2026-11-25 起 `translationUrlPattern` 也已落地（见下方声明），
+   * popup 抽屉的「当前网站翻译设置」三态改为**写这个字段**（原版机制），
+   * 旧的 hostname 级站点偏好存储随之退役。
    */
   translationLanguagePattern: z
     .object({
@@ -892,6 +894,110 @@ export const userSettingsSchema = z.looseObject({
       excludeMatches: z.array(z.string()).default([]),
     })
     .default({ matches: [], excludeMatches: [] }),
+  /**
+   * 「总是翻译 / 从不翻译」的**网址**模式（原版顶层 `translationUrlPattern`）。
+   *
+   * 出厂运行时默认：`{"matches": [], "excludeMatches": []}`
+   * （`recovery-v1.34.4-unpack/wakaru-unpack/content_main/MG.js:71-74`
+   * 的 `translationUrlPattern`）⇒ **默认不生效**，不改变任何翻译行为。
+   *
+   * - `matches`：命中 ⇒ 页面加载即**自动翻译**
+   *   （原版 `mpt()` `content_main/entry.js:111701-111724`：
+   *   `if (!r && gt(e.url, e.config.translationUrlPattern.matches)) r = true;`）。
+   * - `excludeMatches`：命中 ⇒ **不自动翻译**
+   *   （原版 `mpt()` 首行：`if (r && gt(e.url, e.config.translationUrlPattern.excludeMatches)) r = false;`
+   *   —— 只关掉「自动翻译」这个决定，**不阻止手动翻译**）。
+   *
+   * 写入方：popup 抽屉「当前网站翻译设置」三态（原版 `popup.js:93829-93869`
+   * 的 `H(he)`：always ⇒ hostname 进 `matches`；never ⇒ hostname 进 `excludeMatches`；
+   * 跟随全局 ⇒ 两边都删）。
+   */
+  translationUrlPattern: z
+    .object({
+      matches: z.array(z.string()).default([]),
+      excludeMatches: z.array(z.string()).default([]),
+    })
+    .default({ matches: [], excludeMatches: [] }),
+  /**
+   * 「禁用的网站」（原版顶层 `userBlockUrls`）—— 命中 ⇒ **整页不翻**。
+   *
+   * 原版证据：`content_guard/entry.js:766-773` 的 `We()` ⇒ `kt(e, n?.userBlockUrls)`
+   * （`kt()` @719-728 → `G()` @702-704 → `Mt()` @575-660 = 与 `dy()` 同算法的
+   * 通配符匹配器，见 `src/shared/url-pattern.ts`）。
+   * 出厂 `[]`（`original-default-config.content.json`）。
+   */
+  userBlockUrls: z.array(z.string()).default([]),
+  /**
+   * 内置屏蔽网址（原版顶层 `blockUrls`）—— 命中 ⇒ **整页不翻**。
+   *
+   * 原版证据：`XP(url, t)`（`content_main/mK_2.js:18084-18089`）=
+   * `gt(url, [...NV, ...t])`，`NV`（`content_main/je.js:495-512`）= 15 条内置
+   * （原版自己的页面 + DeepL / Google 翻译页 + 本机开发页）。
+   * 出厂 **57 条**，逐条与
+   * `recovery-v1.34.4-functions/original-default-config.content.json` 的
+   * `blockUrls` 一致（`verify:config` 逐项比对）。
+   */
+  blockUrls: z
+    .array(z.string())
+    .default([
+      'https://hci.joywise.net/',
+      'https://dash.immersivetranslate.*/auth-done/',
+      'http://localhost:8000/dist/userscript/options/',
+      'http://localhost:8000/auth-done/',
+      'http://192.168.50.9:8000/dist/userscript/options/',
+      'http://192.168.31.183:8000/dist/userscript/options/',
+      'https://www.deepl.com/translator',
+      'translate.google.com',
+      'http://localhost:8000/options/',
+      'http://192.168.50.9:8000/options/',
+      'https://silverbullet.md/',
+      'https://steamloopback.host/index.html*',
+      'googleads.g.doubleclick.net',
+      's1.hdslb.com',
+      'oapi.dingtalk.com',
+      'login.dingtalk.com',
+      'imasdk.googleapis.com',
+      'acdn.adnxs.com',
+      'pos.baidu.com',
+      'js-sec.indexww.com',
+      'g.alicdn.com',
+      'ads.pubmatic.com',
+      'challenges.cloudflare.com',
+      'accounts.google.com',
+      'images-na.ssl-images-amazon.com',
+      'tpc.googlesyndication.com',
+      'js.stripe.com',
+      'acdn.adnxs-simple.com',
+      's.union.360.cn',
+      's.amazon-adsystem.com',
+      'www.recaptcha.net',
+      's7.addthis.com',
+      'z.moatads.com',
+      'https://www.marketwatch.com/static_html/daa-min.html',
+      'tr.snapchat.com',
+      'ct.pinterest.com',
+      '*.moatads.com',
+      'secure-us.imrworldwide.com',
+      'static.noeyeon.click',
+      'widgets.outbrain.com',
+      'www.dianomi.com/smartads.epl',
+      'secure-assets.rubiconproject.com',
+      'eus.rubiconproject.com',
+      'i.liadm.com',
+      'eb2.3lift.com',
+      'googleads.g.doubleclick.net',
+      'www.google.com/recaptcha/*',
+      '*.safeframe.googlesyndication.com',
+      'ad.doubanio.com',
+      'datawrapper.dwcdn.net',
+      '*://*/*\\.svg',
+      '*://*/*/sitemap.xml',
+      '*://*/*/feed.xml',
+      '*://*/*/rss.xml',
+      '*://*/*/atom.xml',
+      'file://*/*\\.xml',
+      'file://*/*\\.svg',
+    ]),
   /**
    * 「逐段语言检测」的 URL / 选择器模式（原版顶层 `translationParagraphLanguagePattern`）。
    *

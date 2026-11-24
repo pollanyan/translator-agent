@@ -260,6 +260,78 @@
             -->
             <details class="general-advanced-settings" id="lang-pattern-details">
               <summary data-i18n="ui_69610a31">更多进阶设置</summary>
+              <!-- 网址类三块（2026-11-25 落地，原版 `FNe()` / `UNe()` / `jNe()`，
+                   options/entry.js:37121 / :37171 / :37263）：
+                   禁用的网站（userBlockUrls）/ 总是翻译的网站（translationUrlPattern.matches）
+                   / 从不翻译的网站（translationUrlPattern.excludeMatches）。 -->
+              <div class="lang-pattern-block">
+                <div class="lang-pattern-head">
+                  <div class="lang-pattern-text">
+                    <div class="lang-pattern-title" data-i18n="ui_5b2f0e41">禁用的网站</div>
+                    <div class="hint" data-i18n="ui_6c1a7d53">这些网站不会被翻译</div>
+                  </div>
+                </div>
+                <div class="url-list-add">
+                  <input
+                    type="text"
+                    class="url-list-input"
+                    id="disabled-sites-input"
+                    data-i18n-placeholder="ui_9d4e0c72"
+                    placeholder="example.com"
+                  />
+                  <button
+                    type="button"
+                    class="link"
+                    id="disabled-sites-add"
+                    data-i18n="ui_7f3ab915"
+                  >
+                    添加
+                  </button>
+                </div>
+                <div class="langs-list" id="disabled-sites-list"></div>
+              </div>
+              <div class="lang-pattern-block">
+                <div class="lang-pattern-head">
+                  <div class="lang-pattern-text">
+                    <div class="lang-pattern-title" data-i18n="ui_2c8e5b06">总是翻译的网站</div>
+                    <div class="hint" data-i18n="ui_1a7f3d28">这些网站会自动翻译</div>
+                  </div>
+                </div>
+                <div class="url-list-add">
+                  <input
+                    type="text"
+                    class="url-list-input"
+                    id="always-sites-input"
+                    data-i18n-placeholder="ui_9d4e0c72"
+                    placeholder="example.com"
+                  />
+                  <button type="button" class="link" id="always-sites-add" data-i18n="ui_7f3ab915">
+                    添加
+                  </button>
+                </div>
+                <div class="langs-list" id="always-sites-list"></div>
+              </div>
+              <div class="lang-pattern-block">
+                <div class="lang-pattern-head">
+                  <div class="lang-pattern-text">
+                    <div class="lang-pattern-title" data-i18n="ui_8e4b3c17">从不翻译的网站</div>
+                    <div class="hint" data-i18n="ui_3f6d2a84">这些网站不会自动翻译</div>
+                  </div>
+                </div>
+                <div class="url-list-add">
+                  <input
+                    type="text"
+                    class="url-list-input"
+                    id="never-sites-input"
+                    data-i18n-placeholder="ui_9d4e0c72"
+                    placeholder="example.com"
+                  />
+                  <button type="button" class="link" id="never-sites-add" data-i18n="ui_7f3ab915">
+                    添加
+                  </button>
+                </div>
+                <div class="langs-list" id="never-sites-list"></div>
+              </div>
               <div class="lang-pattern-block">
                 <div class="lang-pattern-head">
                   <div class="lang-pattern-text">

@@ -99,6 +99,10 @@
     "zh": "基本设置",
     "en": "General"
   },
+  "ui_1a7f3d28": {
+    "zh": "这些网站会自动翻译",
+    "en": "These sites will be translated automatically"
+  },
   "ui_1b5d4f4d": {
     "zh": "增强（自动校验与调整）",
     "en": "Enhanced (auto validation & adjustment)"
@@ -191,6 +195,10 @@
     "zh": "AI 专家需账号与云端专家库；本版按服务级 AI 设置配置（见「翻译服务」）",
     "en": "AI experts require an account and cloud library; this build uses per-service AI settings"
   },
+  "ui_2c8e5b06": {
+    "zh": "总是翻译的网站",
+    "en": "Always translate these sites"
+  },
   "ui_2d1828de": {
     "zh": "划词翻译",
     "en": "Selection translation"
@@ -262,6 +270,10 @@
   "ui_3efe40d6": {
     "zh": "旋转指示器",
     "en": "Spinner"
+  },
+  "ui_3f6d2a84": {
+    "zh": "这些网站不会自动翻译",
+    "en": "These sites will not be translated automatically"
   },
   "ui_405dfd8d": {
     "zh": "跟随全局",
@@ -423,6 +435,10 @@
     "zh": "自定义设置",
     "en": "Custom Settings"
   },
+  "ui_5b2f0e41": {
+    "zh": "禁用的网站",
+    "en": "Disabled sites"
+  },
   "ui_5c23be05": {
     "zh": "不显示",
     "en": "None"
@@ -498,6 +514,10 @@
   "ui_6c14bd7f": {
     "zh": "关闭",
     "en": "Close"
+  },
+  "ui_6c1a7d53": {
+    "zh": "这些网站不会被翻译",
+    "en": "These sites will not be translated"
   },
   "ui_6dc14a1a": {
     "zh": "启用 AI 精翻",
@@ -583,6 +603,10 @@
     "zh": "翻译正文区域",
     "en": "Translate main content"
   },
+  "ui_7f3ab915": {
+    "zh": "添加",
+    "en": "Add"
+  },
   "ui_804f3593": {
     "zh": "AI 翻译通用设置",
     "en": "AI translation settings"
@@ -638,6 +662,10 @@
   "ui_8d7675fb": {
     "zh": "启用富文本翻译",
     "en": "Enable Rich Text Translation"
+  },
+  "ui_8e4b3c17": {
+    "zh": "从不翻译的网站",
+    "en": "Never translate these sites"
   },
   "ui_8e755ef4": {
     "zh": "已恢复默认模型（记得点保存）",
@@ -702,6 +730,10 @@
   "ui_9c40281e": {
     "zh": "搜索语言",
     "en": "Search languages"
+  },
+  "ui_9d4e0c72": {
+    "zh": "example.com",
+    "en": "example.com"
   },
   "ui_9ded41ac": {
     "zh": "译文位置",

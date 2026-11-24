@@ -349,6 +349,8 @@ async function handleMessage(
       // 站点规则的 `enableRichTranslate` 参与判定（原版 `wc()` 的 `a`，
       // mK_2.js:18904）—— 例：github 规则把它设成 `false` 再用
       // `.add_v.[1.12.1]` 加回 `true`（合并后是数组 `[true]`，真值）。
+      // SAFETY: `generalRule` 经 zod `looseObject` 解析，字段类型未收窄
+      // （`enableRichTranslate` 可能是 boolean | undefined）⇒ 显式断言为记录后取值。
       const ruleEnableRichTranslate = (merged.generalRule as unknown as Record<string, unknown>)
         .enableRichTranslate
       // 2026-11-13：先走动态服务解析（自定义提供商 / 目录提供商），
@@ -663,23 +665,6 @@ async function handleMessage(
       return ok({ serviceId, aiSettings: next })
     }
 
-    case 'site-preference:get': {
-      const preferences = await store.getSitePreferences()
-      const hostname = message.payload.hostname
-      return ok({
-        preferences,
-        current: hostname ? (preferences[hostname] ?? null) : null,
-      })
-    }
-
-    case 'site-preference:set': {
-      const preferences = await store.setSitePreference(
-        message.payload.hostname,
-        message.payload.mode,
-      )
-      return ok({ preferences })
-    }
-
     case 'detect:language': {
       // 逐段源语言检测（DESIGN §3.5）。在 **Service Worker 内**逐条跑 CLD，
       // 协议不变：`{ results: [{ text, lang }] }`，`lang` 已过 `wr()` 归一化。
@@ -763,6 +748,7 @@ async function handleMessage(
       // `config:get` 已经用同一套 `applySiteRules` 给 content 算过，
       // 这里保持一致，保证「请求体形态」与「译文后处理」用同一个标志。
       const mergedForRich = await applySiteRules(settings, sender.tab?.url)
+      // SAFETY: 同上：`generalRule` 字段类型未收窄 ⇒ 显式断言为记录后取值。
       const ruleEnableRich = (mergedForRich.generalRule as unknown as Record<string, unknown>)
         .enableRichTranslate
       const richConfig = computeRichConfig(

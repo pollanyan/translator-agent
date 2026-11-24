@@ -30,6 +30,7 @@ import { normalizeLangCode } from '../../shared/lang.ts'
 import { filterTargetLanguagesForService } from '../../shared/service-langs.ts'
 import { readRecentLanguages, rememberRecentLanguage } from '../../shared/recent-languages.ts'
 import { createLanguagePatternEditor, type LanguagePattern } from './language-pattern-editor.ts'
+import { createUrlListEditor } from './url-list-editor.ts'
 import type { AiCommonSettings } from '../../shared/schema/ai-common-settings.ts'
 import type { CustomProvider } from '../../shared/schema/custom-provider.ts'
 import { applyI18n, t } from '../i18n.ts'
@@ -1260,6 +1261,83 @@ function fillLangPatterns(settings: Record<string, unknown>): void {
 }
 
 /**
+ * 网址类三块（v0.0.62）：禁用的网站 / 总是翻译的网站 / 从不翻译的网站。
+ *
+ * 原版：`FNe()`（options/entry.js:37121，写 `userBlockUrls`）、
+ * `UNe()`（:37171，写 `translationUrlPattern.matches`）、
+ * `jNe()`（:37263，写 `translationUrlPattern.excludeMatches`）。
+ * 写入语义：加进「总是翻译」时把**同一条**从「从不翻译」剔除，反之亦然
+ * （原版 `br()` / `Wn()`）。
+ */
+let urlPatternLists: { matches: string[]; excludeMatches: string[] } = {
+  matches: [],
+  excludeMatches: [],
+}
+
+function toStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((item): item is string => typeof item === 'string')
+}
+
+async function patchConfig(patch: Record<string, unknown>): Promise<void> {
+  const response = await send({ type: 'config:set', payload: { patch } })
+  statusEl.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+}
+
+const disabledSitesEditor = createUrlListEditor({
+  list: el<HTMLDivElement>('disabled-sites-list'),
+  input: el<HTMLInputElement>('disabled-sites-input'),
+  addButton: el<HTMLButtonElement>('disabled-sites-add'),
+  closeLabel: t('ui_6c14bd7f'),
+  onChange: (urls) => {
+    void patchConfig({ userBlockUrls: urls })
+  },
+})
+
+const alwaysSitesEditor = createUrlListEditor({
+  list: el<HTMLDivElement>('always-sites-list'),
+  input: el<HTMLInputElement>('always-sites-input'),
+  addButton: el<HTMLButtonElement>('always-sites-add'),
+  closeLabel: t('ui_6c14bd7f'),
+  onChange: (urls) => {
+    // 原版 `UNe()`：加进 `matches` 的同时从 `excludeMatches` 剔除同一条。
+    urlPatternLists = {
+      matches: urls,
+      excludeMatches: urlPatternLists.excludeMatches.filter((url) => !urls.includes(url)),
+    }
+    void patchConfig({ translationUrlPattern: urlPatternLists })
+  },
+})
+
+const neverSitesEditor = createUrlListEditor({
+  list: el<HTMLDivElement>('never-sites-list'),
+  input: el<HTMLInputElement>('never-sites-input'),
+  addButton: el<HTMLButtonElement>('never-sites-add'),
+  closeLabel: t('ui_6c14bd7f'),
+  onChange: (urls) => {
+    // 原版 `jNe()`：加进 `excludeMatches` 的同时从 `matches` 剔除同一条。
+    urlPatternLists = {
+      matches: urlPatternLists.matches.filter((url) => !urls.includes(url)),
+      excludeMatches: urls,
+    }
+    void patchConfig({ translationUrlPattern: urlPatternLists })
+  },
+})
+
+/** 从配置回填网址类三块。 */
+function fillUrlLists(settings: Record<string, unknown>): void {
+  const raw = settings.translationUrlPattern
+  const record = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  urlPatternLists = {
+    matches: toStringList(record.matches),
+    excludeMatches: toStringList(record.excludeMatches),
+  }
+  alwaysSitesEditor.setValue(urlPatternLists.matches)
+  neverSitesEditor.setValue(urlPatternLists.excludeMatches)
+  disabledSitesEditor.setValue(toStringList(settings.userBlockUrls))
+}
+
+/**
  * 填充目标语言下拉（原版 defaultCase entry.js:36985：显示友好名、值为语言代码；
  * 排序复刻 `Xl()`，`options/entry.js:36977`：当前目标语言 + 界面语言优先，
  * 其余按本地化名排序）。
@@ -1323,6 +1401,7 @@ async function loadGeneral(): Promise<void> {
   fillPreferences(settings)
   fillAdvanced(settings)
   fillLangPatterns(settings)
+  fillUrlLists(settings)
   // 翻译服务列表（原版「服务列表」页口径）：当前默认服务来自配置。
   currentTranslationService = String(settings.translationService ?? 'bing')
   // 先拉 services:list 缓存（同时填下拉与列表），再渲染列表 —— 此前顺序颠倒，
@@ -1491,7 +1570,6 @@ async function exportConfig(): Promise<void> {
     STORAGE_KEYS.config,
     STORAGE_KEYS.customProviders,
     STORAGE_KEYS.aiCommonSettings,
-    STORAGE_KEYS.sitePreferences,
   ])
   const config = { ...((stored[STORAGE_KEYS.config] as Record<string, unknown>) ?? {}) }
   if (!ieExportTerms.checked) {
@@ -1507,7 +1585,6 @@ async function exportConfig(): Promise<void> {
     config,
     customProviders: stored[STORAGE_KEYS.customProviders] ?? [],
     aiCommonSettings: stored[STORAGE_KEYS.aiCommonSettings] ?? {},
-    sitePreferences: stored[STORAGE_KEYS.sitePreferences] ?? {},
   }
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
@@ -1551,7 +1628,6 @@ async function importConfig(file: File): Promise<void> {
   const extras: Record<string, unknown> = {}
   if (payload.customProviders) extras[STORAGE_KEYS.customProviders] = payload.customProviders
   if (payload.aiCommonSettings) extras[STORAGE_KEYS.aiCommonSettings] = payload.aiCommonSettings
-  if (payload.sitePreferences) extras[STORAGE_KEYS.sitePreferences] = payload.sitePreferences
   if (Object.keys(extras).length > 0) await chrome.storage.local.set(extras)
   ieStatus.textContent = t('ui_425516b3')
   await loadGeneral()

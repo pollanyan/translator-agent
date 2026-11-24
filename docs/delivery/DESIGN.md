@@ -2260,6 +2260,38 @@ loading @23433 的 `zp(ctx, _, k.commonAncestorContainer, [L], O, true)`）。
 我们是原生 `<select>`；原版选中项位置由 `aKe()` 控制
 （源语言下拉把选中项追加到末尾、目标下拉不追加、源语言为 `auto` 时列表里不出现 `auto`）。
 
+### 12.4.0g 「按网址生效」的配置族（v0.0.62 · ALIGNMENT F-075）
+
+原版把「哪些网站自动翻译 / 哪些网站禁用」写在**顶层配置**里，设置页「更多进阶设置」
+可直接编辑；本轮起我们用同一批顶层字段承载，不再用自造的站点偏好存储。
+
+| 字段                                   | 语义                              | 出厂默认                | 原版证据                                                                                                     |
+| -------------------------------------- | --------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `translationUrlPattern.matches`        | 命中 ⇒ **页面加载即自动翻译**     | `[]`                    | `content_main/MG.js:71-74`、`ppt()` `content_main/entry.js:111725-111744`                                    |
+| `translationUrlPattern.excludeMatches` | 命中 ⇒ **只关自动翻译，手动照翻** | `[]`                    | `mpt()` `content_main/entry.js:111721-111724`                                                                |
+| `userBlockUrls`                        | 命中 ⇒ **整页不翻**（手动也挡）   | `[]`                    | content_guard `We()` `content_guard-entry-auto/entry.js:766-773`                                             |
+| `blockUrls`                            | 命中 ⇒ **整页不翻**               | **57 条**（逐条抄原版） | `XP()` `content_main/mK_2.js:18084-18089`、`recovery-v1.34.4-functions/original-default-config.content.json` |
+
+判定与写入：
+
+- `isAlwaysTranslateUrl(url, pattern)` ≡ 原版 `hk()`（`popup-entry-auto/popup.js:82142-82147`）
+  与 `u1e()`（`content_main/entry.js:48792-48797`）：非 http(s) ⇒ false；
+  `matches` 命中且 `excludeMatches` 未命中 ⇒ true。
+- `isNeverTranslateUrl(url, pattern)` ≡ 原版 `Dot()`（`content_main/entry.js:64377-64378`）。
+- `applySiteUrlPatternMode(current, url, mode)` ≡ 原版 `H(he)`（`popup.js:93829-93869`）：
+  always ⇒ 从 `excludeMatches` 剔当前网址 + 把 hostname 追加进 `matches`；
+  never ⇒ 反之；默认 ⇒ 两边都剔当前网址。
+- 通配符匹配沿用 `src/shared/url-pattern.ts` 的 `matchUrlPattern()`（原版 content_guard 的
+  `Mt()` 与 options 的 `dy()` 是同一算法）。
+
+落点：
+
+- `src/content/index.ts`：`isBlockedByUrl(settings)` 在 `init()` 与 `translatePage()` 两处挡下；
+  自动翻译判定 = `isAlwaysTranslateUrl()` ⇒ 自动翻译，再用 `isNeverTranslateUrl()` 关掉自动翻译。
+- `src/ui/popup/index.ts`：抽屉三态读写顶层配置（`config:get` + `config:set`）。
+- `src/ui/options/index.ts` + `public/options.html`：三个网址列表块（禁用的网站 /
+  总是翻译的网站 / 从不翻译的网站），加进一侧时从另一侧剔除同一条。
+
 ### 12.4.0 扫描时隐藏的元素：**变可见后重新处理**（2026-11-21 按原版源码补齐）
 
 > 用户主诉：「滚到新视口后，新版不翻译 / 无圈圈；原版正常。」

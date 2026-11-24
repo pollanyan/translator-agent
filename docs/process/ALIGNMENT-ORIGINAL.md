@@ -5227,11 +5227,12 @@ DIAG 实录（`parseRoot` 临时日志，`/tmp/dup2.log`）：
 | `src/content/index.ts` | **删掉** `translatePage()` 里的 `if (sitePreference === 'never') return` 早退 ⇒ `never` 只关自动翻译（自动翻译仍只认 `always`），手动 / 命令触发照常翻译 |
 | `tools/i18n-source.json` + 22 份 `_locales` | 新增 5 条文案（当前网站翻译设置 / 跟随全局 / 自动翻译 / 不自动翻译 / AI 术语库设置） |
 
-⚠️ **载体差异（有意，不搬运原版配置结构）**：原版把三态存在
+⚠️ **载体差异（2026-11-25 已消除，见 F-075）**：原版把三态存在
 `translationUrlPattern.matches/excludeMatches`（URL 粒度），
-本项目用独立的站点偏好存储（`hostname → always/never/default`，
+本项目当时用独立的站点偏好存储（`hostname → always/never/default`，
 `src/background/config-store.ts::setSitePreference`）承载**同一语义** ⇒
-不新增顶层配置字段，也不动 `verify:config` 的字段清单。
+**F-075 已改回原版载体**（顶层配置 `translationUrlPattern`），
+独立站点偏好存储与 `site-preference:*` 消息已退役。
 
 #### 4. 验证
 
@@ -6016,3 +6017,94 @@ loading 插在容器外 ⇒ 该 mutation 的 `target` 落在容器外 ⇒
   目标语言未登记 ⇒ 原样透传；我们早期用同一个函数管两端 ⇒ 两端都错。
 - **语言表要跟版本走**：110 条（1.34.3 `sre`）与 113 条（1.34.4 `lre`）差 5 增 2 减，
   只看「有没有这个语言」发现不了 ⇒ 必须逐条比对数组。
+
+### F-075 「按网址生效」的配置族缺原版顶层字段（`translationUrlPattern` / `userBlockUrls` / `blockUrls`）+ popup 三态用自造载体（2026-11-25 定案并修复）
+
+**现象**：
+- 原版把「总是翻译此网站 / 从不翻译此网站」写在**顶层配置**
+  `translationUrlPattern.matches/excludeMatches`，设置页可直接编辑；
+  我们**没有这个字段**，popup 抽屉三态改用**自造的独立存储**
+  `immersiveTranslateSitePreferences`（hostname → always/never/default）
+  ⇒ 设置页看不到、编辑不了，与原版不互通（载体差异，原 F-064 登记）。
+- 原版「禁用的网站」= 顶层 `userBlockUrls`（整页不翻）⇒ 我们**零实现**。
+- 原版顶层 `blockUrls` 出厂 **57 条**（广告域名、`*://*/*\\.svg`、feed/rss/atom 等）
+  ⇒ 我们**一条都没挡**；而且我们当时把内置的 `NV` 15 条**凭印象写错**
+  （写成 immersive-translate 各域名，实际是 owenyoung / dash / 本机开发页）。
+
+**原版逐字取证**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+- 默认值：`content_main/MG.js:71-74`
+  `translationUrlPattern:{matches:[],excludeMatches:[]}`；
+  出厂 `blockUrls` / `userBlockUrls` / `defaultAlwaysTranslatedUrls` 等取
+  `recovery-v1.34.4-functions/original-default-config.content.json`。
+- **整页不翻**：
+  - `XP(url, t)`（`content_main/mK_2.js:18084-18089`）= `gt(url, [...NV, ...t])`，
+    `NV`（`content_main/je.js:495-512`）= 15 条内置；
+  - 判定点 `R9e()`（`content_main/entry.js:112403`）：`if (!e.isBlockByUrl) { … initPage(); }`
+    ⇒ 屏蔽页**连页面初始化都不跑**（手动翻译也被 content_guard 挡下）。
+  - `userBlockUrls`：content_guard 的 `We()`（`content_guard-entry-auto/entry.js:766-773`）
+    ⇒ `kt(e, n?.userBlockUrls)`（`Mt()` @575-660，与 `dy()` **同算法**的通配符匹配器
+    ⇒ 本项目 `src/shared/url-pattern.ts` 的 `matchUrlPattern()` 即可覆盖）。
+- **只关自动翻译**（与「整页不翻」是两种语义）：
+  - `mpt()`（`content_main/entry.js:111701-111724`）末行
+    `if (r && gt(e.url, e.config.translationUrlPattern.excludeMatches)) r = false;`
+    ⇒ 命中 `excludeMatches` ⇒ **只关自动翻译，不拦手动**；
+  - `ppt()`（:111725-111744）末项 `e.isTranslateUrl` = `dh(url, translationUrlPattern)`
+    （`content_main/mK_2.js:18516-18531`）⇒ 命中 `matches` 且未命中 `excludeMatches`
+    ⇒ **页面加载即自动翻译**。
+- **读写**：
+  - 判定：popup `hk()`（`popup-entry-auto/popup.js:82142-82147`）、
+    内容脚本 `u1e()`（`content_main/entry.js:48792-48797`）、
+    `Dot()`（:64377-64378，`isNeverTranslateDomain`）。
+  - 写入：popup `H(he)`（popup.js:93829-93869）
+    always ⇒ `excludeMatches = Bm(currentUrl, excludeMatches)` +
+    `matches = ca(hostname, matches)`；never ⇒ 反之；跟随全局 ⇒ 两边都 `Bm()`。
+    `Bm()`（:94096-94105）= **按当前网址**删；`ca()`（:8390-8400）= 去重追加 hostname。
+- **设置页 UI**：`options/entry.js` 的 `BNe()`（:37083-37113）「更多进阶设置」面板内
+  `FNe()`（:37121，禁用的网站 ⇒ `userBlockUrls`）、`UNe()`（:37171，总是翻译的网站
+  ⇒ `translationUrlPattern.matches`）、`jNe()`（:37263，从不翻译的网站
+  ⇒ `translationUrlPattern.excludeMatches`）；组件 `pu()`（:33362-33470）
+  = nav 行 + `div.url-list` + `div.url-list-item`，添加走弹窗 `ao()`；
+  加进一侧时从另一侧剔除同一条（`br()` / `Wn()`）。
+
+**v0.0.61 失配点**：
+- `src/shared/schema/user-settings.ts`：缺 `translationUrlPattern` / `userBlockUrls` / `blockUrls`。
+- `src/background/config-store.ts` + `src/background/index.ts` + `src/shared/protocol/index.ts`：
+  自造的 `site-preference:get/set` 消息与独立存储。
+- `src/content/index.ts`：自动翻译判定只看自造的 `sitePreference === 'always'`；
+  无「整页不翻」判定；内置屏蔽列表（`isBlockedByUrl` 里的 15 条）**是凭印象写错的**。
+- `public/options.html`：网址类三块**没有 UI**（只有两个语言块）。
+
+**修复（v0.0.62）**：
+- **schema**：新增 `translationUrlPattern`（默认 `{matches:[],excludeMatches:[]}`）、
+  `userBlockUrls`（默认 `[]`）、`blockUrls`（默认**逐条抄原版 57 条**）。
+- **新模块 `src/shared/site-url-pattern.ts`**：`normalizeUrlPatternLists()` /
+  `isAlwaysTranslateUrl()`（原版 `hk()`/`u1e()`）/ `isNeverTranslateUrl()`（原版 `Dot()`）/
+  `applySiteUrlPatternMode()`（原版 `H(he)`：按当前网址剔除 + 追加 hostname）。
+- **内容脚本**：新增「整页不翻」判定 `isBlockedByUrl()`（内置 `NV` 15 条**按 `je.js:495-512` 逐条改正**
+  + `blockUrls` + `userBlockUrls`），在 `init()` 与 `translatePage()` 两处挡下；
+  自动翻译判定改为「`isAlwaysTranslateUrl()` ⇒ 自动翻译」，再用 `isNeverTranslateUrl()`
+  关掉自动翻译（**只关自动，手动照翻**，原版 `mpt()` 口径）。
+- **popup**：三态改读写**顶层配置** `translationUrlPattern`（`config:get` + `config:set`），
+  联动（always + 未译 ⇒ 翻整页；never + 已译 ⇒ 还原）保持不变。
+- **退役**：`site-preference:get/set` 消息、独立存储 `immersiveTranslateSitePreferences`、
+  `STORAGE_KEYS.sitePreferences`、options 导入导出里的 `sitePreferences` 全部删除。
+- **设置页 UI**：新增 `src/ui/options/url-list-editor.ts`（行内输入框 + chip 列表），
+  `public/options.html` 的「更多进阶设置」内补三块（禁用的网站 / 总是翻译的网站 / 从不翻译的网站），
+  写入语义复刻 `br()`/`Wn()`（加进一侧时从另一侧剔除同一条）；新增 8 条 i18n 文案。
+
+**验证**：
+- 新增 `tests/shared/site-url-pattern.test.ts`（8 条：三态判定 + 写入语义）、
+  `tests/entry/content-blocked-url.test.ts`（2 条：命中 `userBlockUrls` ⇒ 启动不翻 + 手动也不翻）、
+  `tests/background/site-preference-retired.test.ts`（3 条：旧消息被协议拒绝 + 新载体走 `config:set/get`）。
+- 改写 `tests/entry/popup-site-preference.test.ts`（三态读写改为 `translationUrlPattern`）、
+  `tests/entry/content-site-preference.test.ts`（`excludeMatches` 口径）。
+- `npm run check` ⇒ tests 1740 / pass 1740 / fail 0；`verify:config` 136 项逐条比对、
+  **未登记 0 项 / 差异 0 项**；`npm run lint`、`npm run format:check` 全绿。
+
+**教训**：
+- **自造载体 ≠ 对齐原版**：原版把这类偏好写在顶层配置里（设置页可编辑、可导出导入），
+  我们用独立存储承载「同一语义」⇒ 用户看不到、也导不出 ⇒ 载体必须一起对齐。
+- **出厂列表必须逐条抄**：我第一次只抄了 `blockUrls` 的前 10 条、内置 `NV` 还凭印象写错
+  ⇒ 是 `verify:config` 的逐项比对把它抓出来的（不是测试跑出来的）。
+- **两种「不翻译」语义不能混**：`excludeMatches` = **只关自动翻译**（手动照翻）；
+  `userBlockUrls`/`blockUrls` = **整页不翻**（手动也挡）⇒ 差一个 `mpt()` 末行。

@@ -1312,6 +1312,33 @@ summary {
   color: var(--text);
 }
 
+/*
+ * 网址类列表块（v0.0.62）：原版 `pu()`（options/entry.js:33362-33470）
+ * = nav 行（标题 + 描述 + 「添加」按钮）+ `div.url-list` + `div.url-list-item`。
+ * 原版添加走弹窗 `ao()`，我们用行内输入框（功能等价，UI 差异已登记）。
+ */
+.url-list-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.url-list-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.url-list-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 /* 候选语言弹出层（原版 `Soe()` + `Ot`：可搜索、多选、空列表回落到编辑按钮）。 */
 .lang-picker {
   position: absolute;

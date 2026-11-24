@@ -539,6 +539,49 @@
 > **教训**：原版的「排序」不是一次性动作，而是**过滤 → 排序 → 截断**的固定流水线；
 > 顺序错了，同样的集合也会排出不一样的列表（我们先前就踩了）。
 >
+> 🔴 **最新状态指针（2026-11-25 · v0.0.62 补 F-075：落地原版顶层「按网址生效」配置族 + popup 三态改回原版载体）**：
+> 原版把「总是翻译此网站 / 从不翻译此网站」写在**顶层配置**
+> `translationUrlPattern.matches/excludeMatches`，设置页「更多进阶设置」里可编辑；
+> 我们此前**没有这个字段**，popup 抽屉三态用**自造的独立存储**
+> （hostname → always/never/default）⇒ 用户在设置页看不到、也导不出（载体差异，F-064 登记过）。
+> 本轮**改回原版载体**，并补齐原版另外两个网址字段。
+>
+> **两种「不翻译」语义必须分清**（本轮最大的坑）：
+> - `excludeMatches` 命中 ⇒ **只关自动翻译，手动照翻**
+>   （原版 `mpt()` `content_main/entry.js:111721-111724`）；
+> - `userBlockUrls` / `blockUrls` 命中 ⇒ **整页不翻**（手动也挡；
+>   原版 `R9e()` `content_main/entry.js:112403` 连页面初始化都不跑）。
+>
+> **本轮改动**：
+> - **schema**（`src/shared/schema/user-settings.ts`）：新增 `translationUrlPattern`
+>   （默认 `{matches:[],excludeMatches:[]}`，证据 `content_main/MG.js:71-74`）、
+>   `userBlockUrls`（默认 `[]`）、`blockUrls`（**逐条抄原版出厂 57 条**，
+>   证据 `recovery-v1.34.4-functions/original-default-config.content.json`）。
+> - **新增模块** `src/shared/site-url-pattern.ts`：`isAlwaysTranslateUrl()`（原版 `hk()`/`u1e()`）、
+>   `isNeverTranslateUrl()`（原版 `Dot()`）、
+>   `applySiteUrlPatternMode()`（原版 `H(he)`：按当前网址剔除 + 追加 hostname）。
+> - **内容脚本**：新增「整页不翻」判定（内置 15 条**按 `je.js:495-512` 逐条改正**
+>   + `blockUrls` + `userBlockUrls`），init 与 `translatePage()` 两处挡下；
+>   自动翻译改为「`isAlwaysTranslateUrl()` ⇒ 自动翻译」，再用 `isNeverTranslateUrl()`
+>   关掉自动翻译（**只关自动，手动照翻**）。
+> - **popup 三态**改读写顶层配置（`config:get` + `config:set`），原版联动保留。
+> - **退役自造载体**：`site-preference:get/set` 消息、独立存储
+>   `immersiveTranslateSitePreferences`、`STORAGE_KEYS.sitePreferences`、
+>   options 导入导出里的 `sitePreferences` 全部删除。
+> - **设置页 UI**：新增 `src/ui/options/url-list-editor.ts`，「更多进阶设置」内补三块
+>   （禁用的网站 / 总是翻译的网站 / 从不翻译的网站），互斥语义复刻原版 `br()`/`Wn()`；
+>   新增 8 条 i18n 文案（22 语言 × 288 键）。
+>
+> **验证**：新增 `tests/shared/site-url-pattern.test.ts`（8 条）、
+> `tests/entry/content-blocked-url.test.ts`（2 条）、
+> `tests/background/site-preference-retired.test.ts`（3 条），改写 popup / content 两个
+> site-preference 测试；`npm run check` ⇒ tests **1740 / pass 1740 / fail 0**，
+> `verify:config` 136 项逐条比对**未登记 0 项 / 差异 0 项**，lint 与 format 全绿。
+> **教训**：① 自造载体 ≠ 对齐原版 —— 载体必须一起对齐，否则用户在设置页根本看不到；
+> ② 出厂列表必须**逐条抄** —— 我第一次只抄了 `blockUrls` 前 10 条、内置 15 条还凭印象写错，
+> 是 `verify:config` 的逐项比对抓出来的（不是单测抓的）；
+> ③ 差一行原版代码就是两种语义（`mpt()` 末行区分「只关自动」与「整页不翻」）。
+>
 > 🔴 **历史状态指针（2026-11-22 晚 · v0.0.48 收口：服务默认值全对齐 + 快照矩阵重采 16/16 全绿）**：
 > **v0.0.44～v0.0.48 的全部改动已用快照口径（`--snapshot`，冻结 DOM）重采矩阵：
 > edge 16/16 全 ✅**（漏译 0.0～0.5%、多译 0.0～1.6%、落点全 0.0%），

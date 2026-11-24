@@ -1,0 +1,85 @@
+/**
+ * 「总是翻译此网站 / 从不翻译此网站」的网址模式语义
+ * （原版顶层配置 `translationUrlPattern`）。
+ *
+ * 原版证据见 `src/shared/site-url-pattern.ts` 头部逐字引用。
+ */
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import {
+  applySiteUrlPatternMode,
+  isAlwaysTranslateUrl,
+  isNeverTranslateUrl,
+  normalizeUrlPatternLists,
+} from '../../src/shared/site-url-pattern.ts'
+
+test('normalizeUrlPatternLists：规整任意形状（对齐原版配置读取）', () => {
+  assert.deepEqual(normalizeUrlPatternLists(undefined), { matches: [], excludeMatches: [] })
+  assert.deepEqual(normalizeUrlPatternLists({ matches: ['a.com'], excludeMatches: 'b.com' }), {
+    matches: ['a.com'],
+    excludeMatches: ['b.com'],
+  })
+  assert.deepEqual(normalizeUrlPatternLists({ matches: [1, 'a.com', ''] }), {
+    matches: ['a.com'],
+    excludeMatches: [],
+  })
+})
+
+test('isAlwaysTranslateUrl：命中 matches 且未命中 excludeMatches 才为真（原版 hk()）', () => {
+  const pattern = { matches: ['example.com'], excludeMatches: [] }
+  assert.equal(isAlwaysTranslateUrl('https://example.com/article', pattern), true)
+  assert.equal(isAlwaysTranslateUrl('https://other.com/article', pattern), false)
+  assert.equal(
+    isAlwaysTranslateUrl('https://example.com/article', {
+      matches: ['example.com'],
+      excludeMatches: ['example.com'],
+    }),
+    false,
+  )
+})
+
+test('isAlwaysTranslateUrl：非 http(s) 网址一律为假', () => {
+  assert.equal(isAlwaysTranslateUrl('about:blank', { matches: ['*'] }), false)
+  assert.equal(isAlwaysTranslateUrl('', { matches: ['*'] }), false)
+})
+
+test('isNeverTranslateUrl：命中 excludeMatches 即为真（原版 Dot()）', () => {
+  assert.equal(
+    isNeverTranslateUrl('https://example.com/x', { excludeMatches: ['example.com'] }),
+    true,
+  )
+  assert.equal(
+    isNeverTranslateUrl('https://other.com/x', { excludeMatches: ['example.com'] }),
+    false,
+  )
+  assert.equal(isNeverTranslateUrl('https://example.com/x', { excludeMatches: [] }), false)
+})
+
+test('applySiteUrlPatternMode：always 把 hostname 加进 matches 并清掉 excludeMatches 命中项', () => {
+  const current = { matches: ['other.com'], excludeMatches: ['example.com'] }
+  const next = applySiteUrlPatternMode(current, 'https://example.com/a', 'always')
+  assert.deepEqual(next.matches, ['other.com', 'example.com'])
+  assert.deepEqual(next.excludeMatches, [])
+})
+
+test('applySiteUrlPatternMode：never 把 hostname 加进 excludeMatches 并清掉 matches 命中项', () => {
+  const current = { matches: ['example.com'], excludeMatches: ['other.com'] }
+  const next = applySiteUrlPatternMode(current, 'https://example.com/a', 'never')
+  assert.deepEqual(next.matches, [])
+  assert.deepEqual(next.excludeMatches, ['other.com', 'example.com'])
+})
+
+test('applySiteUrlPatternMode：跟随全局只清命中项、不追加 hostname', () => {
+  const current = { matches: ['example.com'], excludeMatches: ['example.com'] }
+  const next = applySiteUrlPatternMode(current, 'https://example.com/a', 'default')
+  assert.deepEqual(next.matches, [])
+  assert.deepEqual(next.excludeMatches, [])
+})
+
+test('applySiteUrlPatternMode：追加去重（hostname 已在列表里不重复）', () => {
+  const current = { matches: ['example.com'], excludeMatches: [] }
+  const next = applySiteUrlPatternMode(current, 'https://example.com/a', 'always')
+  assert.deepEqual(next.matches, ['example.com'])
+})

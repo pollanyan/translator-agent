@@ -4,6 +4,44 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-25 版本 0.0.62（补 F-075：落地原版顶层「按网址生效」配置族——`translationUrlPattern` / `userBlockUrls` / `blockUrls`，popup 三态改回原版载体）**：
+> 原版把「总是翻译此网站 / 从不翻译此网站」写在**顶层配置**
+> `translationUrlPattern.matches/excludeMatches`，设置页「更多进阶设置」里可编辑；
+> 我们此前**没有这个字段**，popup 抽屉三态改用**自造的独立存储**
+> （hostname → always/never/default）⇒ 用户在设置页看不到、也导不出。
+> 本轮改回原版载体，并补齐原版另外两个网址字段：
+> - **新增顶层字段**（`src/shared/schema/user-settings.ts`）：
+>   `translationUrlPattern`（默认 `{matches:[],excludeMatches:[]}`，证据
+>   `content_main/MG.js:71-74`）、`userBlockUrls`（默认 `[]`）、
+>   `blockUrls`（**逐条抄原版出厂 57 条**，证据
+>   `recovery-v1.34.4-functions/original-default-config.content.json`）。
+> - **两种「不翻译」语义分清**（原版口径）：
+>   `excludeMatches` 命中 ⇒ **只关自动翻译，手动照翻**
+>   （`mpt()` `content_main/entry.js:111721-111724`）；
+>   `userBlockUrls`/`blockUrls` 命中 ⇒ **整页不翻**（手动也挡，
+>   `R9e()` `content_main/entry.js:112403` 连页面初始化都不跑）。
+>   我们此前把内置的 15 条屏蔽列表**凭印象写错**（写成 immersive-translate 各域名，
+>   实际是 `je.js:495-512` 的 owenyoung / dash / 本机开发页）⇒ 本轮逐条改正。
+> - **新增模块** `src/shared/site-url-pattern.ts`：`isAlwaysTranslateUrl()`（原版 `hk()`/`u1e()`）、
+>   `isNeverTranslateUrl()`（原版 `Dot()`）、
+>   `applySiteUrlPatternMode()`（原版 `H(he)`：按当前网址剔除 + 追加 hostname）。
+> - **popup 三态**改读写顶层配置（`config:get` + `config:set`），原版联动保留
+>   （always + 未译 ⇒ 翻整页；never + 已译 ⇒ 还原）。
+> - **退役自造载体**：`site-preference:get/set` 消息、独立存储
+>   `immersiveTranslateSitePreferences`、`STORAGE_KEYS.sitePreferences`、
+>   options 导入导出里的 `sitePreferences` 全部删除。
+> - **设置页 UI**：新增 `src/ui/options/url-list-editor.ts`，「更多进阶设置」内补三块
+>   （禁用的网站 / 总是翻译的网站 / 从不翻译的网站），互斥语义复刻原版 `br()`/`Wn()`；
+>   新增 8 条 i18n 文案（22 语言 × 288 键）。
+> - **验证**：新增 `tests/shared/site-url-pattern.test.ts`（8 条）、
+>   `tests/entry/content-blocked-url.test.ts`（2 条）、
+>   `tests/background/site-preference-retired.test.ts`（3 条），
+>   改写 popup / content 两个 site-preference 测试；
+>   `npm run check` ⇒ tests **1740 / pass 1740 / fail 0**，
+>   `verify:config` 136 项逐条比对**未登记 0 项 / 差异 0 项**，
+>   lint 与 format 全绿。
+> - 详见 `docs/process/ALIGNMENT-ORIGINAL.md` 的 **F-075** 条目。
+
 > **2026-11-24 版本 0.0.61（对齐 D-028 的另一半：语言下拉的「最近使用」与排序细节）**：
 > 原版的语言下拉带「最近使用」并有明确的**三步排序顺序**：
 > ① `vY()`/`Y7e()`（`popup-entry-auto/popup.js:55262`、`options-entry-auto/entry.js:9890`）

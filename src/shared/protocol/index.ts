@@ -190,23 +190,12 @@ export const aiSettingsSetPayloadSchema = z.object({
   patch: z.record(z.string(), z.unknown()),
 })
 
-/**
- * 站点翻译偏好（原版 popup 的「始终翻译本站 / 从不翻译本站」）。
- *
- * `mode`：
- * - `always`：该域名**自动翻译**；
- * - `never`：该域名**不翻译**；
- * - `default`：清除该域名的偏好（回到默认行为）。
- */
-export const sitePreferenceSetPayloadSchema = z.object({
-  hostname: z.string().min(1),
-  mode: z.enum(['always', 'never', 'default']),
-})
-
-/** 读取站点翻译偏好。 */
-export const sitePreferenceGetPayloadSchema = z.object({
-  hostname: z.string().optional(),
-})
+// ⚠️ 2026-11-25：「站点翻译偏好」消息（`site-preference:get/set`）已**退役**。
+// 原版 popup 的「始终翻译本站 / 从不翻译本站」写的是**顶层配置**
+// `translationUrlPattern`（`matches` / `excludeMatches`），
+// 本项目现在完全对齐该机制 ⇒ 不再需要独立的站点偏好存储与消息。
+// 证据：`popup-entry-auto/popup.js:93838-93852`（`H(he)`）、
+// `src/shared/site-url-pattern.ts`（判定 + 写入语义）。
 
 /**
  * 读取**服务级** AI 通用设置（2026-11-14 服务级改造）。
@@ -278,8 +267,6 @@ export const messageSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('ai-settings:get'), payload: aiSettingsGetPayloadSchema }),
   z.object({ type: z.literal('ai-settings:set'), payload: aiSettingsSetPayloadSchema }),
-  z.object({ type: z.literal('site-preference:set'), payload: sitePreferenceSetPayloadSchema }),
-  z.object({ type: z.literal('site-preference:get'), payload: sitePreferenceGetPayloadSchema }),
   z.object({
     type: z.literal('service-ai-settings:get'),
     payload: serviceAiSettingsGetPayloadSchema,

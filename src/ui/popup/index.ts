@@ -15,6 +15,11 @@ import { LANGUAGES, languageLabel, orderLanguages } from '../../shared/languages
 import { normalizeLangCode } from '../../shared/lang.ts'
 import { filterTargetLanguagesForService } from '../../shared/service-langs.ts'
 import { readRecentLanguages, rememberRecentLanguage } from '../../shared/recent-languages.ts'
+import {
+  applySiteUrlPatternMode,
+  isAlwaysTranslateUrl,
+  isNeverTranslateUrl,
+} from '../../shared/site-url-pattern.ts'
 
 // 静态 HTML 文案按当前浏览器语言替换（保留中文 fallback，见 i18n.ts）。
 applyI18n()
@@ -556,15 +561,31 @@ function renderSiteMode(mode: SiteMode): void {
   }
 }
 
+/**
+ * 「当前网站翻译设置」三态（always / never / nothing）。
+ *
+ * 2026-11-25：载体从**独立的站点偏好存储**改为**顶层配置**
+ * `translationUrlPattern`（原版机制）。
+ *
+ * 原版逐字证据（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+ * - 判定：`hk()`（`popup-entry-auto/popup.js:82142-82147`）
+ *   ⇒ `st(currentUrl, matches) && !st(currentUrl, excludeMatches)`；
+ *   「从不翻译」判定见内容脚本 `Dot()`（`content_main/entry.js:64378`）。
+ * - 写入：`H(he)`（`popup-entry-auto/popup.js:93838-93852`）
+ *   always ⇒ hostname 进 `matches`、并剔除命中当前网址的 `excludeMatches` 项；
+ *   never  ⇒ hostname 进 `excludeMatches`、并剔除命中当前网址的 `matches` 项；
+ *   跟随全局 ⇒ 两边都剔除。
+ */
 async function loadSitePreference(): Promise<void> {
   // 原版整行只在「当前 URL 可翻译」时出现（`De = currentUrl && yi(currentUrl)`，
   // popup.js:93947）。
   const translatable = isTranslatableUrl(currentTabUrl)
   siteTranslateSection.hidden = !translatable
   if (!translatable) return
+  const url = currentTabUrl ?? ''
   let hostname = ''
   try {
-    hostname = new URL(currentTabUrl ?? '').hostname
+    hostname = new URL(url).hostname
   } catch {
     hostname = ''
   }
@@ -572,15 +593,16 @@ async function loadSitePreference(): Promise<void> {
     siteTranslateSection.hidden = true
     return
   }
-  const response = await send<{ current: 'always' | 'never' | null }>({
-    type: 'site-preference:get',
-    payload: { hostname },
+  const response = await send<{ value: Record<string, unknown> }>({
+    type: 'config:get',
+    payload: {},
   })
   if (!response.ok) return
+  const pattern = (response.data.value as { translationUrlPattern?: unknown }).translationUrlPattern
   renderSiteMode(
-    response.data.current === 'always'
+    isAlwaysTranslateUrl(url, pattern)
       ? 'always'
-      : response.data.current === 'never'
+      : isNeverTranslateUrl(url, pattern)
         ? 'never'
         : 'nothing',
   )
@@ -595,9 +617,23 @@ async function applySitePreference(mode: SiteMode): Promise<void> {
     return
   }
   if (!hostname) return
+  const current = await send<{ value: Record<string, unknown> }>({
+    type: 'config:get',
+    payload: {},
+  })
+  if (!current.ok) {
+    setStatus(current.error.message, true)
+    return
+  }
+  const pattern = (current.data.value as { translationUrlPattern?: unknown }).translationUrlPattern
+  const next = applySiteUrlPatternMode(
+    pattern,
+    currentTabUrl,
+    mode === 'nothing' ? 'default' : mode,
+  )
   const response = await send({
-    type: 'site-preference:set',
-    payload: { hostname, mode: mode === 'nothing' ? 'default' : mode },
+    type: 'config:set',
+    payload: { patch: { translationUrlPattern: next } },
   })
   if (!response.ok) {
     setStatus(response.error.message, true)

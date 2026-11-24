@@ -145,15 +145,9 @@ export const STORAGE_KEYS = {
   diagnostics: `${STORAGE_PREFIX}Diagnostics`,
   customProviders: `${STORAGE_PREFIX}CustomProviders`,
   aiCommonSettings: `${STORAGE_PREFIX}AiCommonSettings`,
-  /**
-   * 站点翻译偏好（原版 popup 的「始终翻译本站 / 从不翻译本站」）。
-   *
-   * 形如 `{ "example.com": "always" | "never" }`：
-   * - `always`：该域名的页面**自动翻译**；
-   * - `never`：该域名的页面**不翻译**。
-   *
-   * 原版用 `handleTranslationUrlPatternSelected(pattern, hostname)` 写 URL 规则；
-   * 本项目改用独立存储（更简单、可读），但**语义等价**。
-   */
-  sitePreferences: `${STORAGE_PREFIX}SitePreferences`,
+  // ⚠️ 2026-11-25：站点翻译偏好的独立存储键已**退役**。
+  // 原版 popup 的「始终翻译本站 / 从不翻译本站」写的是**顶层配置**
+  // `translationUrlPattern`（`matches` / `excludeMatches`），
+  // 本项目现在完全对齐该机制 ⇒ 不再有独立的站点偏好存储。
+  // 证据：`popup-entry-auto/popup.js:93838-93852`（`H(he)`）。
 } as const

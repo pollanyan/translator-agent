@@ -144,6 +144,10 @@
     "message": "基本设置",
     "description": "基本设置"
   },
+  "ui_1a7f3d28": {
+    "message": "这些网站会自动翻译",
+    "description": "这些网站会自动翻译"
+  },
   "ui_1b5d4f4d": {
     "message": "增强（自动校验与调整）",
     "description": "增强（自动校验与调整）"
@@ -236,6 +240,10 @@
     "message": "AI 专家需账号与云端专家库；本版按服务级 AI 设置配置（见「翻译服务」）",
     "description": "AI 专家需账号与云端专家库；本版按服务级 AI 设置配置（见「翻译服务」）"
   },
+  "ui_2c8e5b06": {
+    "message": "总是翻译的网站",
+    "description": "总是翻译的网站"
+  },
   "ui_2d1828de": {
     "message": "划词翻译",
     "description": "划词翻译"
@@ -307,6 +315,10 @@
   "ui_3efe40d6": {
     "message": "旋转指示器",
     "description": "旋转指示器"
+  },
+  "ui_3f6d2a84": {
+    "message": "这些网站不会自动翻译",
+    "description": "这些网站不会自动翻译"
   },
   "ui_405dfd8d": {
     "message": "跟随全局",
@@ -468,6 +480,10 @@
     "message": "自定义设置",
     "description": "自定义设置"
   },
+  "ui_5b2f0e41": {
+    "message": "禁用的网站",
+    "description": "禁用的网站"
+  },
   "ui_5c23be05": {
     "message": "不显示",
     "description": "不显示"
@@ -543,6 +559,10 @@
   "ui_6c14bd7f": {
     "message": "关闭",
     "description": "关闭"
+  },
+  "ui_6c1a7d53": {
+    "message": "这些网站不会被翻译",
+    "description": "这些网站不会被翻译"
   },
   "ui_6dc14a1a": {
     "message": "启用 AI 精翻",
@@ -628,6 +648,10 @@
     "message": "翻译正文区域",
     "description": "翻译正文区域"
   },
+  "ui_7f3ab915": {
+    "message": "添加",
+    "description": "添加"
+  },
   "ui_804f3593": {
     "message": "AI 翻译通用设置",
     "description": "AI 翻译通用设置"
@@ -683,6 +707,10 @@
   "ui_8d7675fb": {
     "message": "启用富文本翻译",
     "description": "启用富文本翻译"
+  },
+  "ui_8e4b3c17": {
+    "message": "从不翻译的网站",
+    "description": "从不翻译的网站"
   },
   "ui_8e755ef4": {
     "message": "已恢复默认模型（记得点保存）",
@@ -747,6 +775,10 @@
   "ui_9c40281e": {
     "message": "搜索语言",
     "description": "搜索语言"
+  },
+  "ui_9d4e0c72": {
+    "message": "example.com",
+    "description": "example.com"
   },
   "ui_9ded41ac": {
     "message": "译文位置",

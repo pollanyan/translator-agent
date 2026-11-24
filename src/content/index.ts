@@ -41,7 +41,8 @@ import {
   type RemovedRootNode,
 } from './in-place.ts'
 import { isRtl, isSameTargetLang } from '../shared/lang.ts'
-import { matchUrlAndSelectorPattern } from '../shared/url-pattern.ts'
+import { matchUrlAndSelectorPattern, matchUrlPattern } from '../shared/url-pattern.ts'
+import { isAlwaysTranslateUrl, isNeverTranslateUrl } from '../shared/site-url-pattern.ts'
 import { shouldSkipSegment } from './same-lang-filter.ts'
 import { matchLanguagePattern } from '../shared/languages.ts'
 import { additionalExcludeSelectorsForArea, excludeTagsForArea } from './scan-rule.ts'
@@ -1731,13 +1732,19 @@ async function translatePage(payload: {
     console.log('[content] 隐藏 iframe，跳过翻译（content_guard 守卫）')
     return
   }
-  // 站点偏好：原版「不自动翻译」只关掉**打开页面时的自动翻译**
-  // （原版 `mpt()`，content_main/entry.js:111717-111721：
+  // 「不自动翻译」（原版 `translationUrlPattern.excludeMatches`）只关掉**打开页面时的
+  // 自动翻译**（原版 `mpt()`，content_main/entry.js:111721-111724：
   //  `if (r && gt(e.url, e.config.translationUrlPattern.excludeMatches)) r = false;`），
-  // **不阻止手动翻译** ⇒ 本函数（手动 / 命令触发）不再检查 `never`；
-  // 自动翻译判定在页面启动处（见 init 里的 `sitePreference === 'always'`）。
-  // ⚠️ 必须**先等偏好就绪**（否则启动时的自动翻译判定拿不到偏好）。
-  sitePreference = await ensureSitePreference()
+  // **不阻止手动翻译** ⇒ 本函数（手动 / 命令触发）不再检查「从不翻译」；
+  // 自动翻译判定在页面启动处（见 init 里的 `isAlwaysTranslateUrl()`）。
+  //
+  // 但「禁用的网站」（`blockUrls` + `userBlockUrls`）是**整页不翻**
+  // （原版 content_guard 的 `We()` + `R9e()`）⇒ 手动翻译也要挡住。
+  const currentSettings = (await loadSettings()) ?? state.settings
+  if (currentSettings && isBlockedByUrl(currentSettings)) {
+    console.log('[content] 网址在屏蔽列表里，整页不翻（原版 R9e / isBlockByUrl）')
+    return
+  }
   // 手动 / 命令触发的翻译优先于尚未落地的 SPA 换页重建（避免重复翻译）。
   cancelPendingUrlChangeRestart()
   // 每次都重新取配置 —— 切换「整页 / 正文」后配置会变（原版每次都重读）
@@ -2702,48 +2709,45 @@ chrome.runtime.onMessage.addListener((raw) => {
 })
 
 /**
- * 站点翻译偏好（原版 popup 的「始终翻译本站 / 从不翻译本站」）。
+ * 「禁用的网站」判定（整页不翻）。
  *
- * - `always`：该域名的页面**打开即自动翻译**；
- * - `never`：该域名的页面**不自动翻译**（用户手动点击仍可翻译）。
- *
- * 原版把这条偏好写成 URL 规则（`handleTranslationUrlPatternSelected`）；
- * 本项目用独立存储（`immersiveTranslateSitePreferences`），语义等价。
- *
- * ⚠️ 2026-11-23 语义修正（ALIGNMENT F-064）：原版的「不自动翻译」= 写入
- * `translationUrlPattern.excludeMatches`，而该列表**只在自动翻译判定里生效**
- * （原版 `mpt()`，content_main/entry.js:111717-111721：
- * `if (r && gt(e.url, e.config.translationUrlPattern.excludeMatches)) r = false;`
- * —— 只把「自动翻译」这个决定关掉，**不阻止手动翻译**）。
- * 本项目此前把 `never` 理解成「本页完全不翻译」，比原版更严 ⇒ 已改回原版口径。
+ * 原版逐字：
+ * - `blockUrls`：`XP(url, t)`（`content_main/mK_2.js:18084-18089`）
+ *   = `gt(url, [...NV, ...t])`，`NV`（`content_main/je.js:495-512`）= 15 条内置
+ *   （原版自己的页面 + DeepL / Google 翻译页 + 本机开发页）；
+ *   命中 ⇒ **整页不翻**（原版 `R9e()`，`content_main/entry.js:112403`：
+ *   `if (!e.isBlockByUrl) { … initPage(); }`）。
+ * - `userBlockUrls`：content_guard 的 `We()`（`content_guard-entry-auto/entry.js:766-773`）
+ *   ⇒ `kt(e, n?.userBlockUrls)`（`Mt()` @575-660，与 `dy()` 同算法的通配符匹配器
+ *   ⇒ 本项目 `src/shared/url-pattern.ts` 的 `matchUrlPattern()` 即可覆盖）。
  */
-let sitePreference: 'always' | 'never' | null = null
-
-/** 读取当前域名的站点翻译偏好。 */
-async function loadSitePreference(): Promise<'always' | 'never' | null> {
-  try {
-    const response = (await chrome.runtime.sendMessage({
-      type: 'site-preference:get',
-      payload: { hostname: window.location.hostname },
-    })) as { ok?: boolean; data?: { current?: 'always' | 'never' | null } }
-    if (response?.ok === true) return response.data?.current ?? null
-  } catch {
-    // 后台不可达 ⇒ 退回默认行为（不自动翻译、也不阻止手动翻译）
-  }
-  return null
-}
-
-/**
- * 确保站点偏好已加载（幂等）。
- *
- * ⚠️ 竞态：用户可能**立刻**点右键菜单 / 快捷键，而偏好是异步读的 ——
- * 若此时 `sitePreference` 仍是 null，自动翻译判定拿不到偏好。
- * 这里用同一个 Promise 保证「只读一次、但任何翻译前都已就绪」。
- */
-let sitePreferencePromise: Promise<'always' | 'never' | null> | null = null
-function ensureSitePreference(): Promise<'always' | 'never' | null> {
-  sitePreferencePromise ??= loadSitePreference()
-  return sitePreferencePromise
+const BUILTIN_BLOCK_URLS: readonly string[] = [
+  // 原版 `NV`（`content_main/je.js:495-512`）逐条。
+  // `W.DASH_BASE_URL` 在原版是构建期模板 `"https://{{env}}dash.{{DASH_HOST_NAME}}/"`，
+  // 生产环境解析为 `https://dash.immersivetranslate.com/`
+  // （证据：`default_config.content.json` 的 `blockUrls` 里对应
+  // `https://dash.immersivetranslate.*/auth-done/`）。
+  'https://immersive-translate.owenyoung.com/options/',
+  'https://immersive-translate.owenyoung.com/auth-done/',
+  'https://dash.immersivetranslate.com/',
+  'https://dash.immersivetranslate.com/auth-done/',
+  'http://localhost:8000/dist/userscript/options/',
+  'http://localhost:8000/auth-done/',
+  'http://192.168.50.9:8000/dist/userscript/options/',
+  'http://192.168.31.51:8000/dist/userscript/options/',
+  'http://192.168.1.72:8000/dist/userscript/options/',
+  'https://www.deepl.com/translator',
+  'translate.google.com',
+  'http://localhost:8000/options/',
+  'http://192.168.50.9:8000/options/',
+  'http://192.168.31.51:8000/options/',
+  'http://192.168.1.72:8000/options/',
+]
+function isBlockedByUrl(settings: UserSettings): boolean {
+  const url = window.location.href
+  const blocked = [...BUILTIN_BLOCK_URLS, ...(settings.blockUrls ?? [])]
+  if (matchUrlPattern(url, blocked)) return true
+  return matchUrlPattern(url, settings.userBlockUrls ?? [])
 }
 
 /** 初始化（仅首次注入的实例执行；按需注入的重复副本跳过）。 */
@@ -2751,6 +2755,15 @@ if (isPrimaryContentInstance)
   void (async () => {
     const settings = await loadSettings()
     const rule = settings?.generalRule
+
+    // 「禁用的网站」⇒ **整页不翻**（原版 `R9e()`，`content_main/entry.js:112403`：
+    // `if (!e.isBlockByUrl) { … initPage(); }` ⇒ 屏蔽页连 `initPage()` 都不跑）。
+    // ⚠️ 这一道门在原版里位于 `initPage()` **之前**，所以也不能只挡「自动翻译」——
+    // 手动翻译同样被 content_guard 拦下（原版 content_guard 的 `We()`）。
+    if (settings && isBlockedByUrl(settings)) {
+      console.log('[content] 网址在屏蔽列表里，整页不翻（原版 R9e / isBlockByUrl）')
+      return
+    }
 
     // ⚠️ **批 4 / 批 5（2026-11-16）**：原版的页面初始化有**三道时序门**，
     // 本项目此前一道都没有 ⇒ 补齐（逐条出处见 `page-init-gate.ts` 的文件头）。
@@ -2801,8 +2814,6 @@ if (isPrimaryContentInstance)
         settings.generalRule.initialGlobalAttributes as GlobalAttributeTable | undefined,
       )
     }
-    // 站点偏好：`always` ⇒ 页面加载即自动翻译（原版 popup 开关语义）。
-    sitePreference = await ensureSitePreference()
     if (settings) {
       // 「总是翻译 {语言} 页面」（原版顶层 `translationLanguagePattern.matches`）：
       // 原版 `mpt()`（`content_main/entry.js:111701-111724`）里
@@ -2820,7 +2831,24 @@ if (isPrimaryContentInstance)
       const sameAsTarget = isSameTargetLang(pageLang, settings.targetLanguage, {
         ignoreZhCNandZhTW: settings.generalRule.ignoreZhCNandZhTW === true,
       })
-      if (sitePreference === 'always' || (matched && !sameAsTarget)) {
+      // 「总是翻译此网站」⇒ 页面加载即自动翻译。
+      // 原版 `ppt()`（`content_main/entry.js:111725-111744`）末项
+      // `e.isTranslateUrl` = `dh(url, translationUrlPattern)`
+      // （`content_main/mK_2.js:18516-18531`）
+      // ⇒ 命中 `matches` 且未命中 `excludeMatches`。
+      const alwaysTranslate = isAlwaysTranslateUrl(
+        window.location.href,
+        settings.translationUrlPattern,
+      )
+      let autoTranslate = alwaysTranslate || (matched && !sameAsTarget)
+      // 原版 `mpt()`（`content_main/entry.js:111721-111724`）末行：
+      // `if (r && gt(e.url, e.config.translationUrlPattern.excludeMatches)) r = false;`
+      // ⇒ 命中「从不翻译」的网址 ⇒ **关掉自动翻译**（只关自动，**不拦手动翻译**）。
+      if (isNeverTranslateUrl(window.location.href, settings.translationUrlPattern)) {
+        console.log('[content] 命中「从不翻译」的网址，关掉自动翻译（原版 mpt）')
+        autoTranslate = false
+      }
+      if (autoTranslate) {
         await translatePage({ area: settings.translationArea, toPageEnd: true })
       }
     }

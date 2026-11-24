@@ -1,15 +1,16 @@
 /**
- * 内容脚本：站点偏好 `never` 的语义（v0.0.50 · ALIGNMENT F-064）。
+ * 内容脚本：「从不翻译此网站」的语义（v0.0.50 · ALIGNMENT F-064；
+ * 2026-11-25 载体改为顶层配置 `translationUrlPattern`，ALIGNMENT F-075）。
  *
  * 原版口径：More 抽屉的「不自动翻译」= 把 hostname 写进
  * `translationUrlPattern.excludeMatches`，而该列表**只在自动翻译判定里生效**
- * （原版 `mpt()`，content_main/entry.js:111717-111721：
+ * （原版 `mpt()`，content_main/entry.js:111721-111724：
  * `if (r && gt(e.url, e.config.translationUrlPattern.excludeMatches)) r = false;`）
  * ⇒ 只关掉「打开页面即自动翻译」，**手动点「翻译」照常翻译**。
  *
  * 本项目此前把 `never` 当成「本页完全不翻译」（比原版更严）⇒ 本测试固定原版口径：
- * ① `never` + 手动触发 ⇒ 仍会翻译；
- * ② `never` + 页面启动 ⇒ 不自动翻译（自动翻译只认 `always`）。
+ * ① 命中 `excludeMatches` + 手动触发 ⇒ 仍会翻译；
+ * ② 命中 `excludeMatches` + 页面启动 ⇒ 不自动翻译。
  */
 
 import assert from 'node:assert/strict'
@@ -40,14 +41,15 @@ function respond(message: unknown): unknown {
   const msg = message as { type: string; payload?: Record<string, unknown> }
   switch (msg.type) {
     case 'config:get': {
-      const { settings } = parseUserSettings({ targetLanguage: 'zh-CN' })
+      const { settings } = parseUserSettings({
+        targetLanguage: 'zh-CN',
+        translationUrlPattern: { matches: [], excludeMatches: ['example.com'] },
+      })
       return {
         ok: true,
         data: { value: settings, rich: null, batch: DEFAULT_BATCH_LIMITS, ruleIds: [] },
       }
     }
-    case 'site-preference:get':
-      return { ok: true, data: { current: 'never' } }
     case 'translate:with-service': {
       translateCalls++
       const texts = (msg.payload?.texts as string[]) ?? []
@@ -84,12 +86,12 @@ function dispatch(message: unknown): boolean | void {
   return listener(message, {}, () => {})
 }
 
-describe('内容脚本：站点偏好 never 只关自动翻译', () => {
-  it('页面启动时（偏好=never）不自动翻译', () => {
-    assert.equal(translateCalls, 0, '自动翻译只认 always，never 不触发翻译请求')
+describe('内容脚本：「从不翻译此网站」只关自动翻译', () => {
+  it('页面启动时（命中 excludeMatches）不自动翻译', () => {
+    assert.equal(translateCalls, 0, '命中 excludeMatches 不触发自动翻译请求')
   })
 
-  it('手动触发翻译时不被 never 拦下（原版口径）', async () => {
+  it('手动触发翻译时不被 excludeMatches 拦下（原版口径）', async () => {
     translateCalls = 0
     dispatch({
       type: 'translate:start',
