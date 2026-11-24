@@ -4,6 +4,38 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-24 版本 0.0.61（对齐 D-028 的另一半：语言下拉的「最近使用」与排序细节）**：
+> 原版的语言下拉带「最近使用」并有明确的**三步排序顺序**：
+> ① `vY()`/`Y7e()`（`popup-entry-auto/popup.js:55262`、`options-entry-auto/entry.js:9890`）
+> 把新语言置顶、去重、截断 10（`auto`/`placeholder` 不动）；
+> ② `Z3()`/`ml()`（读）与 `J3()`/`Es()`（写）用原版原样的存储键
+> `recentUsedLanguages` / `recentUsedSourceLanguages` / `recentUsedTargetLanguages` /
+> `recentUsedInterfaceLanguages`（`options/nn.js:19-23`，popup 与设置页共用）；
+> ③ 排序 `RE()`/`Xl()` 的顺序是「优先段 → 最近使用段 → 前 12/15 个候选 → 其余按本地化名」。
+> 本轮补齐：
+> - 新增 `src/shared/recent-languages.ts`（`promoteRecentLanguage()` / `readRecentLanguages()` /
+>   `rememberRecentLanguage()`），popup 与设置页都接上：打开时读一次
+>   （`Z3(scope)` `popup.js:83612`）、选中语言时写一次
+>   （`J3(a[0],"source")` `:83920`；目标语言 `saveRecentLanguage(value,"target")` `:83806`；
+>   设置页 `Es(T,"target")` `options/entry.js:36966`）。
+> - **三步顺序**对齐原版（此前是「先在 128 码上排序、再按服务过滤」，与原版相反）：
+>   popup 目标语言下拉 = 按服务过滤（`kP()`）→ 去掉 `auto` → 排序
+>   （`priorityLanguages: [界面语言]`、`recentLanguageLimit: 5`，
+>   `popup.js:83845-83858` + `:83927-83952`）；
+>   设置页目标语言下拉 = `vl()` 过滤 → `Xl(h, 15, …)` 排序（`headCount` = **15**）→
+>   排序后去掉 `auto`（`options/entry.js:36974-36985`）；
+>   popup 源语言下拉 = `priorityLanguages: ["auto","en"]`、最近使用**不限条数**
+>   （`zee()` `popup.js:83893-83921`）。
+> - 「界面语言」优先段：原版用配置项 `ctx.config.interfaceLanguage`（出厂 `"en"`），
+>   我们没有该配置项 ⇒ 取浏览器界面语言并归一到码表（`normalizeLangCode`）。
+> - 实测（Edge 真浏览器）：选 `ja` 后目标下拉变为 `zh-CN,ja,zh-TW,zh-HK,en,ko…`
+>   （最近使用插到优先段之后），源语言选 `fr` 后 `auto,en,fr,zh-CN,…`，
+>   重开 popup 后仍然保持 ⇒ 持久化生效。
+> - 新增 `tests/shared/recent-languages.test.ts`（8 条）。
+> **仍未对齐**：原版下拉是**自绘的可搜索面板**（`popup.js:83680` 的
+> `imt-search-languages-css`）+ 选中项位置细节（`aKe()` `options/entry.js:88254`），
+> 我们仍是原生 `<select>`（D-028 剩余项）。
+
 > **2026-11-24 版本 0.0.60（对齐 D-028 的一半：目标语言下拉按**当前服务支持的语言**过滤）**：
 > 原版的目标语言下拉按当前服务的语言支持表过滤：
 > `kP()`（`popup-entry-auto/popup.js:77652-77663`）→ `W9()`/`EP()`

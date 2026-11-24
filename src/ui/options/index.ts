@@ -26,7 +26,9 @@ import {
 import { fail, type Response } from '../../shared/protocol/response.ts'
 import { STORAGE_KEYS } from '../../shared/constants.ts'
 import { LANGUAGES, languageLabel, orderLanguages } from '../../shared/languages.ts'
+import { normalizeLangCode } from '../../shared/lang.ts'
 import { filterTargetLanguagesForService } from '../../shared/service-langs.ts'
+import { readRecentLanguages, rememberRecentLanguage } from '../../shared/recent-languages.ts'
 import { createLanguagePatternEditor, type LanguagePattern } from './language-pattern-editor.ts'
 import type { AiCommonSettings } from '../../shared/schema/ai-common-settings.ts'
 import type { CustomProvider } from '../../shared/schema/custom-provider.ts'
@@ -1066,6 +1068,14 @@ async function restoreCustomAiDefaults(): Promise<void> {
 // —— 通用设置 ——
 
 const sTarget = el<HTMLSelectElement>('s-target')
+/**
+ * 「最近使用的语言」（原版 `RE()`/`Xl()` 的 `d` 段 —— 见
+ * `src/shared/languages.ts::orderLanguages`）。
+ *
+ * 原版设置页读一次（`ml("target")`，`options/entry.js:36953`），选中目标语言时
+ * 写一次（`Es(T, "target")`，`:36966`）。存储键见 `src/shared/recent-languages.ts`。
+ */
+const recentLanguages: { target: string[] } = { target: [] }
 const sService = el<HTMLSelectElement>('s-service')
 const sMode = el<HTMLSelectElement>('s-mode')
 const sPosition = el<HTMLSelectElement>('s-position')
@@ -1254,22 +1264,31 @@ function fillLangPatterns(settings: Record<string, unknown>): void {
  * 排序复刻 `Xl()`，`options/entry.js:36977`：当前目标语言 + 界面语言优先，
  * 其余按本地化名排序）。
  * 若配置里的代码不在预设列表（历史/自定义值），补一个选项保住原值，不丢配置。
+ *
+ * 2026-11-24（D-028）：对齐原版的**三步顺序** ——
+ * ① `vl()`（`options/entry.js:36974`）先按当前服务支持的语言过滤；
+ * ② `Xl(h, 15, 界面语言, 最近使用, { priorityLanguages: [当前目标语言, 界面语言],
+ *    recentLanguageLimit: 5 })` 排序（`headCount` = 15，不是 12）；
+ * ③ 排序后去掉 `auto`（原版 `.filter((T) => T !== "auto")`）。
  */
 function fillTargetLanguages(current: string, serviceId = sService.value): void {
   sTarget.textContent = ''
   const uiLanguage = optionsInterfaceLanguage()
-  const codes = orderLanguages(
+  // 原版的优先段用**界面语言**（`config.interfaceLanguage`，
+  // `options/entry.js:36982`），我们没有这个配置项 ⇒ 取浏览器界面语言并归一到码表。
+  const uiLanguageCode = normalizeLangCode(uiLanguage)
+  const supported = filterTargetLanguagesForService(
+    serviceId,
     LANGUAGES.map((lang) => lang.code),
-    uiLanguage,
-    {
-      headCount: 15,
-      priorityLanguages: [current, uiLanguage],
-    },
+    current,
   )
-  // 2026-11-24（ALIGNMENT D-028 部分对齐）：原版设置页的目标语言下拉同样按
-  // **当前服务支持的语言**过滤（`options/entry.js:17554/17570` 的 `W9()`/`EP()`，
-  // 与 popup 的 `kP()` 同一条链）。
-  const filtered = filterTargetLanguagesForService(serviceId, codes, current)
+  const codes = orderLanguages(supported, uiLanguage, {
+    headCount: 15,
+    priorityLanguages: [current, uiLanguageCode],
+    recentLanguages: recentLanguages.target,
+    recentLimit: 5,
+  }).filter((code) => code !== 'auto')
+  const filtered = codes
   for (const code of filtered) {
     const option = document.createElement('option')
     option.value = code
@@ -1319,6 +1338,12 @@ async function loadGeneral(): Promise<void> {
 }
 
 async function saveGeneral(): Promise<void> {
+  // 2026-11-24（D-028）：保存即视为「选中目标语言」⇒ 记入最近使用
+  // （原版 `Es(T, "target")`，`options/entry.js:36966`）。
+  void (async () => {
+    recentLanguages.target = await rememberRecentLanguage('target', sTarget.value)
+    fillTargetLanguages(sTarget.value, sService.value)
+  })()
   const response = await send({
     type: 'config:set',
     payload: {
@@ -2346,6 +2371,9 @@ function setupNav(): void {
 }
 
 async function init(): Promise<void> {
+  // 2026-11-24（D-028）：先读「最近使用的语言」（原版 `ml("target")`，
+  // `options/entry.js:36953`）⇒ 下拉排序里带最近使用段。
+  recentLanguages.target = await readRecentLanguages('target')
   renderProviderOptions()
   renderAssistantOptions()
   renderThemeOptions()

@@ -1042,15 +1042,48 @@ popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4*
   `onServiceSelectChange()`）。
   ⇒ 效果：bing 服务下目标语言下拉从 127 项收敛到 81 项（82 码 langMap 去掉「自动检测」），
   **用户不再能选到该服务不支持的语言**（原版同样选不到）。
-- **⚠️ 仍未对齐**：**可搜索的自定义下拉组件**与**「最近使用」分组**
-  （原版 `RE()` `popup.js:55281` 的第二步 + `local` 存储 `_E(service)` 键 +
-  `recentLanguageLimit` 配置项）。
+- **✅ 2026-11-24 已对齐「最近使用」与排序细节**（v0.0.61）：
+  ① 新增 `src/shared/recent-languages.ts`：逐字复刻原版两处 UI 各自的副本 ——
+     `vY()`/`Y7e()`（置顶 + 去重 + 截断 10，`auto`/`placeholder` 不动）、
+     `Z3()`/`ml()`（读）、`J3()`/`Es()`（写）；存储键用原版原样的
+     `recentUsedLanguages` / `recentUsedSourceLanguages` /
+     `recentUsedTargetLanguages` / `recentUsedInterfaceLanguages`
+     （`options/nn.js:19-23`，popup 与设置页共用同一套）。
+  ② 排序接线：popup 打开时读一次（`Z3(scope)`，`popup.js:83612`），
+     选中语言时写一次（`J3(a[0],"source")`，`:83920`；目标语言由 `jee()` 写
+     `saveRecentLanguage(value,"target")`，`:83806`）；设置页同理
+     （`ml("target")` `options/entry.js:36953`、`Es(T,"target")` `:36966`）。
+  ③ **三步顺序**对齐原版（此前我们是「先在 128 码上排序、再过滤」，与原版相反）：
+     - popup 目标语言下拉（`pm()` `popup.js:83845-83858` + `Hee()` `:83927-83952`）：
+       先按服务过滤（`kP()`）→ 去掉 `auto`（`i = o.filter(c => c !== "auto")`）→
+       再按 `RE()` 排序（`priorityLanguages: [界面语言]`、`recentLanguageLimit: 5`）。
+     - 设置页目标语言下拉（`options/entry.js:36974-36985`）：`vl()` 过滤 →
+       `Xl(h, 15, 界面语言, 最近使用, { priorityLanguages: [当前目标语言, 界面语言],
+       recentLanguageLimit: 5 })` → 排序后去掉 `auto`（`headCount` = **15**，不是 12）。
+     - popup 源语言下拉（`zee()` `popup.js:83893-83921`）：`priorityLanguages:
+       ["auto","en"]`、`recentLanguageScope: "source"`、**不传**
+       `recentLanguageLimit` ⇒ 最近使用不限条数（存储本身封顶 10）。
+  ④ 「界面语言」取值：原版用 `ctx.config.interfaceLanguage`（配置项，出厂 `"en"`）；
+     我们没有该配置项 ⇒ 取浏览器界面语言并归一到码表
+     （`normalizeLangCode`：en-US → en、zh-CN → zh-CN……），
+     排序 locale 与标签语言仍用浏览器界面语言。⚠️ 这是一处**有意偏差**（见下）。
+  ⇒ 实测（Edge 真浏览器，脚本 `/tmp/shot-recent2.mjs`）：初始目标下拉
+    `zh-CN,zh-TW,zh-HK,en,ja,ko…`；选 `ja` 后变为 `zh-CN,ja,zh-TW,zh-HK,en,ko…`
+    （最近使用插到优先段之后）；源语言选 `fr` 后 `auto,en,fr,zh-CN,…`；
+    重开 popup 后仍然保持 ⇒ 持久化生效。
+- **⚠️ 仍未对齐**：
+  - **可搜索的自定义下拉组件**（原版自绘面板 + 搜索框，
+    `popup.js:83680` 的 `imt-search-languages-css`）—— 我们仍是原生 `<select>`；
+  - 原版下拉里「当前选中项的位置」细节（`aKe()`，`options/entry.js:88254`）：
+    源语言下拉 `pinCheckedLanguages: false` ⇒ 选中项**追加到末尾**；
+    目标语言下拉 `strictSupportedLanguages: true` ⇒ 不追加；
+    源语言为 `auto` 时列表里**不出现** `auto`（只在按钮上显示检测到的语言）。
 - **影响**：
   ① ~~功能性 —— 用户能选到的语言**不比原版少**（我们全量 128）~~ 
      ⇒ **已修正**（2026-11-24）：按服务过滤后与原版一致。
   ② 观感 / 操作 —— 128 项的长列表在原生下拉里滚动体验明显差于原版的搜索面板。
 - **待办**：复刻原版的可搜索下拉组件（popup 与设置页共 2+2 处），
-  并接上最近使用记录（配置项 `recentLanguageLimit` 等）。
+  含搜索框、分组与 `pinCheckedLanguages` 的选中项位置细节。
 
 ### D-026 维基的**引用标记 `[N]` 前**原版有空格、我们没有（**未对齐**；机制已由 F-035 定案：空格来自引擎返回，非译后处理）
 

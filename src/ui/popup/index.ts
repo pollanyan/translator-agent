@@ -12,7 +12,9 @@ import { fail, type Response } from '../../shared/protocol/response.ts'
 import { applyI18n, t } from '../i18n.ts'
 import { AI_ASSISTANT_IDS } from '../../shared/providers/catalog-data.ts'
 import { LANGUAGES, languageLabel, orderLanguages } from '../../shared/languages.ts'
+import { normalizeLangCode } from '../../shared/lang.ts'
 import { filterTargetLanguagesForService } from '../../shared/service-langs.ts'
+import { readRecentLanguages, rememberRecentLanguage } from '../../shared/recent-languages.ts'
 
 // 静态 HTML 文案按当前浏览器语言替换（保留中文 fallback，见 i18n.ts）。
 applyI18n()
@@ -57,6 +59,16 @@ const drawerToggles = {
   cacheTranslate: el<HTMLInputElement>('cache-translate'),
   editTranslation: el<HTMLInputElement>('edit-translation'),
 } as const
+
+/**
+ * 「最近使用的语言」（原版 `RE()` 的 `d` 段 —— 见
+ * `src/shared/languages.ts::orderLanguages`）。
+ *
+ * 原版 popup 打开时读一次（`Z3()`，`popup.js:83612`），选中语言时写一次
+ * （`J3(a[0], "source")`，`:83920`；目标语言由 `jee()` 写 `saveRecentLanguage(value,
+ * "target")`，`:83806`）。存储键见 `src/shared/recent-languages.ts`。
+ */
+const recentLanguages: { source: string[]; target: string[] } = { source: [], target: [] }
 
 /** 最近一次读回的配置（开关 patch 需要带上完整的嵌套对象，见 config-store 的浅合并）。 */
 let drawerSettings: Record<string, unknown> = {}
@@ -252,29 +264,46 @@ function setStatus(text: string, isError = false): void {
  * 标签用 `Ht()` 同款规则 —— 见 `src/shared/languages.ts`）。
  *
  * 排序与内容对齐原版：
- * - 源语言下拉：`priorityLanguages: ["auto","en"]`（`popup.js:83907`），
- *   含「自动检测」；
- * - 目标语言下拉：默认分支（界面语言 + 英语优先），且 `Uee()` 会
- *   **去掉 `auto`**（`popup.js:83553`）⇒ 目标语言里没有「自动检测」。
+ * - 源语言下拉：原版 `zee()`（`popup.js:83893-83921`）——
+ *   `priorityLanguages: ["auto","en"]`、`recentLanguageScope: "source"`、
+ *   **不传** `recentLanguageLimit` ⇒ 最近使用不限条数（存储本身封顶 10），
+ *   且含「自动检测」；
+ * - 目标语言下拉：原版 `pm()`（`popup.js:83845-83858`）+ `Hee()`（`:83927-83952`）——
+ *   ① 先按**当前服务支持的语言**过滤（`kP()` → `W9()`/`EP()`，
+ *   `popup.js:77652` / `:77635-77650`，查服务类的 `static langMap`
+ *   ⇒ `src/shared/service-langs.ts`；服务没有语言表（原版 openai）⇒ 不过滤）；
+ *   ② 再**去掉 `auto`**（原版 `i = o.filter((c) => c !== "auto")`）；
+ *   ③ 最后按 `RE()` 排序：`priorityLanguages: [界面语言]`、`recentLanguageLimit: 5`。
  *
  * 原版两处下拉都是**自定义**组件（带搜索框，`popup.js:83680` 的
  * `imt-search-languages-css`），本项目用原生 `<select>` ⇒ 已登记偏差
- * （见 ALIGNMENT-ORIGINAL D-0xx）。
+ * （见 ALIGNMENT-ORIGINAL D-028）。
  */
 function populateLanguages(serviceId = serviceSelect.value): void {
   const uiLanguage = interfaceLanguage()
+  // 原版的优先段用**界面语言**（`ctx.config.interfaceLanguage`，
+  // `popup.js:83946`），我们没有这个配置项 ⇒ 取浏览器界面语言并归一到码表
+  // （`normalizeLangCode`：en-US → en、zh-CN → zh-CN……）。
+  const uiLanguageCode = normalizeLangCode(uiLanguage)
   const codes = LANGUAGES.map((lang) => lang.code)
   // 当前目标语言（重填选项时不能丢）
   const currentTarget = targetSelect.value
   const sourceCodes = orderLanguages(codes, uiLanguage, {
     priorityLanguages: ['auto', 'en'],
+    recentLanguages: recentLanguages.source,
+    recentLimit: 10,
   })
-  const targetCodes = orderLanguages(codes, uiLanguage).filter((code) => code !== 'auto')
-  // 2026-11-24（ALIGNMENT D-028 部分对齐）：原版目标语言下拉按**当前服务支持的
-  // 语言**过滤 —— `kP()`（popup.js:77652）→ `W9()`/`EP()`（popup.js:77635-77650）
-  // 查服务类的 `static langMap`（`src/shared/service-langs.ts`）。
-  // 服务没有语言表（原版 openai）⇒ 不过滤。
-  const filteredTargets = filterTargetLanguagesForService(serviceId, targetCodes, currentTarget)
+  const supportedTargets = filterTargetLanguagesForService(serviceId, codes, currentTarget)
+  const targetCodes = orderLanguages(
+    supportedTargets.filter((code) => code !== 'auto'),
+    uiLanguage,
+    {
+      priorityLanguages: [uiLanguageCode],
+      recentLanguages: recentLanguages.target,
+      recentLimit: 5,
+    },
+  )
+  const filteredTargets = targetCodes
   targetSelect.textContent = ''
   sourceSelect.textContent = ''
   for (const code of filteredTargets) {
@@ -805,6 +834,14 @@ async function refreshCacheSize(): Promise<void> {
 }
 
 async function init(): Promise<void> {
+  // 2026-11-24（D-028）：先读「最近使用的语言」（原版 `Z3(recentLanguageScope)`，
+  // `popup.js:83612`），再填充下拉 ⇒ 排序里带最近使用段。
+  const [recentSource, recentTarget] = await Promise.all([
+    readRecentLanguages('source'),
+    readRecentLanguages('target'),
+  ])
+  recentLanguages.source = recentSource
+  recentLanguages.target = recentTarget
   populateLanguages()
   renderAssistantOptions()
   renderPopupVersion()
@@ -1012,6 +1049,21 @@ async function init(): Promise<void> {
   for (const select of [targetSelect, sourceSelect]) {
     select.addEventListener('change', () => void saveSettings())
   }
+  // 2026-11-24（D-028）：选中语言要记进「最近使用」（原版 `J3(a[0], "source")`，
+  // `popup.js:83920`；目标语言由 `jee()` 写 `saveRecentLanguage(value, "target")`，
+  // `:83806`）⇒ 记录后重排下拉（原版组件在 recent 列表变化时重算排序）。
+  sourceSelect.addEventListener('change', () => {
+    void (async () => {
+      recentLanguages.source = await rememberRecentLanguage('source', sourceSelect.value)
+      populateLanguages(serviceSelect.value)
+    })()
+  })
+  targetSelect.addEventListener('change', () => {
+    void (async () => {
+      recentLanguages.target = await rememberRecentLanguage('target', targetSelect.value)
+      populateLanguages(serviceSelect.value)
+    })()
+  })
   // 2026-11-24（D-028 部分对齐）：切换服务后目标语言下拉要按新服务重新过滤。
   serviceSelect.addEventListener('change', () => {
     populateLanguages(serviceSelect.value)

@@ -500,8 +500,44 @@
 > `tests/entry/popup-entry.test.ts` 的目标语言断言改为「按服务过滤后的 81 项」。
 >
 > **⚠️ 仍未对齐**（D-028 剩余部分）：**可搜索的自定义下拉组件**、
-> **「最近使用」分组**（原版 `RE()` `popup.js:55281` + `local` 键 `_E(service)`
-> + `recentLanguageLimit` 配置项）。
+> **选中项位置细节**（原版 `aKe()` `options/entry.js:88254`：源语言下拉把选中项**追加到末尾**、
+> 目标语言下拉 `strictSupportedLanguages: true` 不追加；源语言为 `auto` 时列表里**不出现** `auto`）。
+>
+> 🔴 **最新状态指针（2026-11-24 深夜 · v0.0.61 对齐 D-028 的另一半：语言下拉的「最近使用」与排序三步顺序）**：
+> 原版语言下拉带「最近使用」且**排序顺序固定三步**：
+> ① `vY()`/`Y7e()`（`popup-entry-auto/popup.js:55262`、`options-entry-auto/entry.js:9890`）
+> 把新语言**置顶**、去重、截断 10（`auto`/`placeholder` 不动）；
+> ② `Z3()`/`ml()`（读）与 `J3()`/`Es()`（写）用原版原样的存储键
+> `recentUsedLanguages` / `recentUsedSourceLanguages` / `recentUsedTargetLanguages` /
+> `recentUsedInterfaceLanguages`（`options/nn.js:19-23`，popup 与设置页**共用**同一套）；
+> ③ `RE()`/`Xl()`（`popup.js:55281`、`options/entry.js:36977`）的顺序 =
+> **优先段 → 最近使用段 → 前 12/15 个候选 → 其余按本地化名**。
+>
+> **本轮改动**：
+> - 新增 `src/shared/recent-languages.ts`：`promoteRecentLanguage()`（复刻 `vY()`）、
+>   `readRecentLanguages()`（复刻 `Z3()`）、`rememberRecentLanguage()`（复刻 `J3()`），
+>   存储键与原版逐字一致。
+> - popup：打开时读一次（`Z3(scope)` `popup.js:83612`）、选中语言时写一次
+>   （`J3(a[0],"source")` `:83920`；目标语言 `saveRecentLanguage(value,"target")` `:83806`）；
+>   设置页同理（`ml("target")` `options/entry.js:36953`、`Es(T,"target")` `:36966`）。
+> - **三步顺序改正**（此前是「先在 128 码上排序、再按服务过滤」，与原版相反）：
+>   popup 目标下拉 = 按服务过滤（`kP()`）→ 去掉 `auto` → 排序
+>   （`priorityLanguages: [界面语言]`、`recentLanguageLimit: 5`，`popup.js:83845-83858` + `:83927-83952`）；
+>   设置页目标下拉 = `vl()` 过滤 → `Xl(h, 15, …)` 排序（`headCount` = **15**）→ 排序后去 `auto`
+>   （`options/entry.js:36974-36985`）；
+>   popup 源下拉 = `priorityLanguages: ["auto","en"]`、最近使用**不限条数**
+>   （存储封顶 10）（`zee()` `popup.js:83893-83921`）。
+> - 「界面语言」优先段：原版用配置项 `ctx.config.interfaceLanguage`（出厂 `"en"`），
+>   我们没有该配置项 ⇒ 取浏览器界面语言并归一到码表（`normalizeLangCode`）——
+>   ⚠️ 这是一处**有意偏差**（已登记在 ALIGNMENT D-028）。
+>
+> **验证**：新增 `tests/shared/recent-languages.test.ts`（8 条）；
+> Edge 真浏览器实测（`/tmp/shot-recent2.mjs`）：初始目标下拉 `zh-CN,zh-TW,zh-HK,en,ja,ko`；
+> 选 `ja` 后变 `zh-CN,ja,zh-TW,zh-HK,en,ko`（最近使用插在优先段之后）；
+> 源语言选 `fr` 后 `auto,en,fr,zh-CN,…`；**重开 popup 仍保持** ⇒ 持久化生效。
+> 本轮**只改 popup/options UI + 新 shared 模块，不触碰内容脚本** ⇒ 不需要重跑全量矩阵。
+> **教训**：原版的「排序」不是一次性动作，而是**过滤 → 排序 → 截断**的固定流水线；
+> 顺序错了，同样的集合也会排出不一样的列表（我们先前就踩了）。
 >
 > 🔴 **历史状态指针（2026-11-22 晚 · v0.0.48 收口：服务默认值全对齐 + 快照矩阵重采 16/16 全绿）**：
 > **v0.0.44～v0.0.48 的全部改动已用快照口径（`--snapshot`，冻结 DOM）重采矩阵：

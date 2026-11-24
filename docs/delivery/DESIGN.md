@@ -2217,8 +2217,48 @@ loading @23433 的 `zp(ctx, _, k.commonAncestorContainer, [L], O, true)`）。
 **效果**：bing 服务下目标语言下拉 127 项 ⇒ **81 项**（82 码 langMap 去掉「自动检测」）。
 
 **⚠️ 仍未对齐**：原版的**可搜索自定义下拉**（`popup.js:83680` 的
-`imt-search-languages-css`）与**「最近使用」分组**（`RE()` `popup.js:55281`，
-`local` 键 `_E(service)`，配置项 `recentLanguageLimit`）。
+`imt-search-languages-css`）与**选中项位置细节**（`aKe()` `options/entry.js:88254`）。
+
+### 12.4.0f 语言下拉的「最近使用」与排序三步顺序（v0.0.61 · ALIGNMENT D-028 部分对齐）
+
+> **证据**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+> `popup-entry-auto/popup.js:55262`（`vY()` 置顶/去重/截断 10）、
+> `:55272`（`Z3()` 读）、`:55275`（`J3()` 写）、`:55198`（`_E()`）、
+> `:55329-55330`（`AY` / `CY` 四个存储键）、`:55234`（`PE()`）、
+> `:55281-55320`（`RE()` 排序）、`:83612`（打开时读）、`:83920`（源语言写）、
+> `:83806`（目标语言写）、`:83845-83858`（目标/源下拉的列表来源）、
+> `:83893-83921`（`zee()` 源下拉参数）、`:83927-83952`（`Hee()` 目标下拉参数）；
+> `options-entry-auto/entry.js:9890`（`Y7e()`）、`:9900`（`ml()`）、`:9903`（`Es()`）、
+> `:36953`/`:36966`（设置页读/写）、`:36974-36985`（设置页目标下拉）、
+> `:36424-36454`（界面语言选择器）、`:88254-88281`（`aKe()` 选中项位置）；
+> `options/nn.js:19-23`（四个存储键，popup 与设置页共用）。
+
+**原版规则**：
+
+| 环节     | 原版行为                                                                           |
+| -------- | ---------------------------------------------------------------------------------- |
+| 最近使用 | `vY()`：新语言**置顶**、去重、截断 **10**；`auto` / `placeholder` 不动             |
+| 存储     | `local` 四个键：`recentUsedLanguages` / `…Source…` / `…Target…` / `…Interface…`    |
+| 排序     | 优先段 → 最近使用段 → 前 **12**（popup）/ **15**（设置页）个候选 → 其余按本地化名  |
+| 目标下拉 | **先按服务过滤**（`kP()`）→ 去 `auto` → 再按 `RE()` 排（`recentLanguageLimit: 5`） |
+| 源下拉   | `priorityLanguages: ["auto","en"]`、最近使用**不限条数**（存储封顶 10）            |
+| 界面语言 | 优先段用配置项 `ctx.config.interfaceLanguage`（出厂 `"en"`）                       |
+
+**我方实现**（`src/shared/recent-languages.ts`）：
+
+- `promoteRecentLanguage()` = 原版 `vY()`；`readRecentLanguages(scope)` = `Z3()`；
+  `rememberRecentLanguage(scope, code)` = `J3()`；存储键与原版逐字一致。
+- 接线：popup `init()` 读（`source` / `target`）、`sourceSelect` / `targetSelect`
+  的 change 写；设置页 `init()` 读 `target`、`saveGeneral()` 写 `target`。
+- 排序：复用 `src/shared/languages.ts::orderLanguages()`（已复刻 `RE()`），
+  popup 目标下拉改为「**过滤 → 去 `auto` → 排序**」（此前顺序相反），
+  设置页目标下拉 `headCount: 15`。
+- ⚠️ **有意偏差**：原版「界面语言」来自配置项 `interfaceLanguage`（出厂 `"en"`），
+  我们没有该配置项 ⇒ 取浏览器界面语言并用 `normalizeLangCode()` 归一到码表。
+
+**仍未对齐**：原版是**自绘的可搜索下拉面板**（`popup.js:83680`），
+我们是原生 `<select>`；原版选中项位置由 `aKe()` 控制
+（源语言下拉把选中项追加到末尾、目标下拉不追加、源语言为 `auto` 时列表里不出现 `auto`）。
 
 ### 12.4.0 扫描时隐藏的元素：**变可见后重新处理**（2026-11-21 按原版源码补齐）
 
