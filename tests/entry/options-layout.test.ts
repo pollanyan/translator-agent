@@ -116,9 +116,12 @@ describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
 
   it('目标语言是下拉且显示友好名（原版 defaultCase · v0.0.18）', () => {
     // 原版 y = v.find(T=>T.value===targetLanguage)?.label，显示「简体中文」而非代码。
+    // 2026-11-25（D-028）：原版其实是**可搜索自定义下拉**（`RNe()`，
+    // `options-entry-auto/entry.js:36945`）⇒ 断言挂载点存在（组件由
+    // `src/ui/components/language-picker.ts` 渲染），不再是原生 `<select>`。
     assert.ok(
-      /<select id="s-target"/.test(HTML),
-      '目标语言应是下拉（select），不是显示 zh-CN 的输入框',
+      /<div id="s-target"><\/div>/.test(HTML),
+      '目标语言应是语言下拉的挂载点（由 language-picker 渲染）',
     )
     const opts = readFileSync(new URL('../../src/ui/options/index.ts', import.meta.url), 'utf8')
     assert.ok(opts.includes('LANGUAGES'), '目标语言下拉应基于共享语言列表（含友好名）')

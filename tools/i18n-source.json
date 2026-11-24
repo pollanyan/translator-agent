@@ -119,6 +119,10 @@
     "zh": "翻译完成，出现 $1 个错误",
     "en": "Translation complete with $1 errors"
   },
+  "ui_1d3f8a52": {
+    "zh": "目标语言",
+    "en": "Target"
+  },
   "ui_1ecb4d10": {
     "zh": "显示原文",
     "en": "Show Original Text"
@@ -354,6 +358,10 @@
   "ui_4b72312a": {
     "zh": "翻译服务配置方式",
     "en": "Translation service configuration"
+  },
+  "ui_4b7e91c3": {
+    "zh": "搜索",
+    "en": "Search"
   },
   "ui_4c82d899": {
     "zh": "已恢复默认",
@@ -602,6 +610,10 @@
   "ui_7edb5abf": {
     "zh": "翻译正文区域",
     "en": "Translate main content"
+  },
+  "ui_7f3a91c2": {
+    "zh": "原文语言",
+    "en": "Source Language"
   },
   "ui_7f3ab915": {
     "zh": "添加",

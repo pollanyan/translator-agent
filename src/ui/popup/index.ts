@@ -16,6 +16,11 @@ import { normalizeLangCode } from '../../shared/lang.ts'
 import { filterTargetLanguagesForService } from '../../shared/service-langs.ts'
 import { readRecentLanguages, rememberRecentLanguage } from '../../shared/recent-languages.ts'
 import {
+  mountLanguagePicker,
+  type LanguagePickerHandle,
+  type LanguagePickerItem,
+} from '../components/language-picker.ts'
+import {
   applySiteUrlPatternMode,
   isAlwaysTranslateUrl,
   isNeverTranslateUrl,
@@ -35,8 +40,67 @@ const pageStatusCompact = el<HTMLSpanElement>('page-status-compact')
 const pageStatusAnnouncerEl = el<HTMLDivElement>('page-status-announcer')
 const statusEl = el<HTMLDivElement>('status')
 const serviceSelect = el<HTMLSelectElement>('service')
-const targetSelect = el<HTMLSelectElement>('target-lang')
-const sourceSelect = el<HTMLSelectElement>('source-lang')
+// 2026-11-25（D-028）：原版 popup 的源/目标语言是**自定义可搜索下拉**
+// （`Y9()` popup.js:83576 + `gm()` :82972，底部抽屉形态），不是原生 `<select>`。
+// 2026-11-25（D-028）：原版 popup 的源/目标语言是**自定义可搜索下拉**
+// （`Y9()` popup.js:83576 + `gm()` :82972，底部抽屉形态），不是原生 `<select>`。
+// DOM 逐字对齐原版 `h(jP, {...})`（`popup-entry-auto/popup.js:3111350`）：
+// `div.translate-language-row > [源选择器, img.translate-language-arrow, 目标选择器]`
+// ⇒ 两个选择器直接挂在语言行上（中间是箭头），不裹额外容器。
+const langPair = el<HTMLDivElement>('lang-pair')
+const langArrow = langPair.querySelector('.lang-arrow')
+
+/**
+ * 源/目标语言选择器（原版 popup `Y9()`，`popup.js:83576`）。
+ *
+ * - 源语言：原版 `zee()`（`:83893`）—— 列表 = 完整码表 `Kr`（含 auto），
+ *   `priorityLanguages: ['auto','en']`、`recentLanguageScope: 'source'`、
+ *   `pinCheckedLanguages: false`、抽屉标题 = 「源语言」；
+ * - 目标语言：原版 `Hee()`（`:83927`）—— 列表 = **当前服务支持的语言去掉 auto**，
+ *   `strictSupportedLanguages: true`、`priorityLanguages: [界面语言]`、
+ *   `recentLanguageLimit: 5`、抽屉标题 = 「目标语言」。
+ *
+ * ⚠️ 原版 `pm()`（`:83845`）的怪癖：若目标语言支持列表 ≤ 30 条，
+ * **源语言列表也收敛成同一份**（`a = o.indexOf('auto') >= 0 ? o : ['auto', ...o]`）。
+ */
+const sourcePicker: LanguagePickerHandle = mountLanguagePicker(
+  langPair,
+  {
+    id: 'source-lang-cell',
+    variant: 'popup',
+    className: 'popup-source-language',
+    items: [],
+    value: 'auto',
+    searchPlaceholder: t('ui_4b7e91c3'),
+    drawerTitle: t('ui_7f3a91c2'),
+    ariaLabel: t('ui_7f3a91c2'),
+    onChange: (value) => {
+      void (async () => {
+        recentLanguages.source = await rememberRecentLanguage('source', value)
+        populateLanguages(serviceSelect.value)
+        await saveSettings()
+      })()
+    },
+  },
+  langArrow,
+)
+const targetPicker: LanguagePickerHandle = mountLanguagePicker(langPair, {
+  id: 'target-lang-cell',
+  variant: 'popup',
+  className: 'popup-target-language',
+  items: [],
+  value: 'zh-CN',
+  searchPlaceholder: t('ui_4b7e91c3'),
+  drawerTitle: t('ui_1d3f8a52'),
+  ariaLabel: t('ui_1d3f8a52'),
+  onChange: (value) => {
+    void (async () => {
+      recentLanguages.target = await rememberRecentLanguage('target', value)
+      populateLanguages(serviceSelect.value)
+      await saveSettings()
+    })()
+  },
+})
 // 2026-11-17：popup 不再有「译文偏好」下拉（移到设置页）；翻译模式由 [A] 按钮
 // 通过 toggle:mode 维护，这里用一个变量跟踪当前值，避免依赖已删除的 DOM。
 let currentMode: 'dual' | 'translation' = 'dual'
@@ -281,8 +345,8 @@ function setStatus(text: string, isError = false): void {
  *   ③ 最后按 `RE()` 排序：`priorityLanguages: [界面语言]`、`recentLanguageLimit: 5`。
  *
  * 原版两处下拉都是**自定义**组件（带搜索框，`popup.js:83680` 的
- * `imt-search-languages-css`），本项目用原生 `<select>` ⇒ 已登记偏差
- * （见 ALIGNMENT-ORIGINAL D-028）。
+ * `imt-search-languages-css`）⇒ 2026-11-25 起由
+ * `src/ui/components/language-picker.ts` 渲染（D-028 收尾）。
  */
 function populateLanguages(serviceId = serviceSelect.value): void {
   const uiLanguage = interfaceLanguage()
@@ -292,13 +356,21 @@ function populateLanguages(serviceId = serviceSelect.value): void {
   const uiLanguageCode = normalizeLangCode(uiLanguage)
   const codes = LANGUAGES.map((lang) => lang.code)
   // 当前目标语言（重填选项时不能丢）
-  const currentTarget = targetSelect.value
-  const sourceCodes = orderLanguages(codes, uiLanguage, {
+  const currentTarget = targetPicker.getValue()
+  const supportedTargets = filterTargetLanguagesForService(serviceId, codes, currentTarget)
+  // 原版 `pm()`（`popup.js:83845`）的怪癖：目标语言支持列表 ≤ 30 条时，
+  // **源语言列表也收敛成同一份**（`a = o.indexOf('auto') >= 0 ? o : ['auto', ...o]`）。
+  const sourceScope =
+    supportedTargets.length <= 30
+      ? supportedTargets.includes('auto')
+        ? supportedTargets
+        : ['auto', ...supportedTargets]
+      : codes
+  const sourceCodes = orderLanguages(sourceScope, uiLanguage, {
     priorityLanguages: ['auto', 'en'],
     recentLanguages: recentLanguages.source,
     recentLimit: 10,
   })
-  const supportedTargets = filterTargetLanguagesForService(serviceId, codes, currentTarget)
   const targetCodes = orderLanguages(
     supportedTargets.filter((code) => code !== 'auto'),
     uiLanguage,
@@ -308,22 +380,31 @@ function populateLanguages(serviceId = serviceSelect.value): void {
       recentLimit: 5,
     },
   )
-  const filteredTargets = targetCodes
-  targetSelect.textContent = ''
-  sourceSelect.textContent = ''
-  for (const code of filteredTargets) {
-    const option = document.createElement('option')
-    option.value = code
-    option.textContent = languageLabel(code, uiLanguage)
-    targetSelect.appendChild(option)
+  const toItems = (list: readonly string[]): LanguagePickerItem[] =>
+    list.map((code) => ({ value: code, label: sourceItemLabel(code, uiLanguage) }))
+  sourcePicker.setItems(toItems(sourceCodes))
+  targetPicker.setItems(toItems(targetCodes))
+  if (currentTarget) targetPicker.setValue(currentTarget)
+}
+
+/**
+ * 源语言列表项的显示名（原版 `Y9()` 的 `W` 变量，`popup.js:83590-83600`）：
+ * - 普通语言码：`Xi(code, interfaceLanguage)`（本地化名 + 原生名后缀）；
+ * - 选中「自动检测」且已知页面语言：**`${页面语言名} (${t("languages.auto")})`**
+ *   （原版 `autoDetectDisplayStyle: "parentheses"`，`popup.js:83903`）。
+ *
+ * 原版 `languages.auto`：zh-CN =「自动检测」/ en =「Auto」
+ * （`~/translator-agent-original-plugin/locales.json`）。
+ */
+/** 上一次渲染时已知的页面语言（避免 2s 轮询重复重建语言列表）。 */
+let lastDetectedSourceLanguage = ''
+
+function sourceItemLabel(code: string, uiLanguage: string): string {
+  const detected = pageStatus?.sourceLanguage ?? ''
+  if (code === 'auto' && detected && detected !== 'auto') {
+    return `${languageLabel(detected, uiLanguage)} (${languageLabel('auto', uiLanguage)})`
   }
-  for (const code of sourceCodes) {
-    const option = document.createElement('option')
-    option.value = code
-    option.textContent = languageLabel(code, uiLanguage)
-    sourceSelect.appendChild(option)
-  }
-  if (currentTarget) targetSelect.value = currentTarget
+  return languageLabel(code, uiLanguage)
 }
 
 /** 用后台支持的服务列表填充「翻译服务」下拉（失败时保留 HTML 里的 google/bing）。 */
@@ -666,8 +747,8 @@ async function loadFromConfig(): Promise<void> {
   drawerSettings = settings
   const serviceId = String(settings.translationService ?? 'bing')
   serviceSelect.value = serviceId
-  targetSelect.value = String(settings.targetLanguage ?? 'zh-CN')
-  sourceSelect.value = String(settings.sourceLanguage ?? 'auto')
+  targetPicker.setValue(String(settings.targetLanguage ?? 'zh-CN'))
+  sourcePicker.setValue(String(settings.sourceLanguage ?? 'auto'))
   // 2026-11-24（D-028 部分对齐）：目标语言下拉按当前服务过滤，
   // 必须在**设好选中值之后**重填，否则当前语言会从选项里消失。
   populateLanguages(serviceId)
@@ -694,8 +775,8 @@ async function saveSettings(): Promise<void> {
     type: 'config:set',
     payload: {
       patch: {
-        targetLanguage: targetSelect.value,
-        sourceLanguage: sourceSelect.value,
+        targetLanguage: targetPicker.getValue(),
+        sourceLanguage: sourcePicker.getValue(),
         translationService: serviceSelect.value,
         assistantId: assistantSelect.value,
       },
@@ -734,6 +815,14 @@ function renderPageStatus(status: PageStatus | null): void {
   translateBtn.dataset.state = pageStatus.translated ? 'restore' : 'translate'
   // 「总是翻译 {语言} 页面」整行的可见性/勾选态依赖页面语言（原版 `Ae` / `P`）。
   renderAlwaysTranslateLang()
+  // 原版 popup 的源语言触发器在「自动检测」时显示 `页面语言 (自动检测)`
+  // （`Y9()` 的 `W`，`popup.js:83590-83600`）⇒ 页面语言到位后要刷新源语言列表标签。
+  // 只在**页面语言变化**时重填（状态是 2s 轮询，不能每次都重建列表）。
+  const detected = pageStatus?.sourceLanguage ?? ''
+  if (detected !== lastDetectedSourceLanguage) {
+    lastDetectedSourceLanguage = detected
+    populateLanguages()
+  }
 
   // 只在语义状态跃迁时播报，忽略 translatedCount 的持续增长
   const state = status
@@ -795,8 +884,8 @@ async function startTranslation(options: {
   const response = await send({
     type: 'translate:page',
     payload: {
-      to: targetSelect.value,
-      from: sourceSelect.value,
+      to: targetPicker.getValue(),
+      from: sourcePicker.getValue(),
       service: serviceSelect.value,
       tabId: currentTabId,
       ...(options.area ? { area: options.area } : {}),
@@ -977,8 +1066,8 @@ async function init(): Promise<void> {
               void send({
                 type: 'translate:page',
                 payload: {
-                  to: targetSelect.value,
-                  from: sourceSelect.value,
+                  to: targetPicker.getValue(),
+                  from: sourcePicker.getValue(),
                   service: serviceSelect.value,
                   tabId: currentTabId,
                   area: drawerSettings.translationArea === 'main' ? 'main' : undefined,
@@ -1082,24 +1171,10 @@ async function init(): Promise<void> {
     })()
   })
 
-  for (const select of [targetSelect, sourceSelect]) {
-    select.addEventListener('change', () => void saveSettings())
-  }
-  // 2026-11-24（D-028）：选中语言要记进「最近使用」（原版 `J3(a[0], "source")`，
+  // 2026-11-25（D-028）：语言选择器已在组件内部处理「选中即回调」，
+  // 「最近使用」记录与重排由 `onChange` 完成（原版 `J3(a[0], "source")`，
   // `popup.js:83920`；目标语言由 `jee()` 写 `saveRecentLanguage(value, "target")`，
-  // `:83806`）⇒ 记录后重排下拉（原版组件在 recent 列表变化时重算排序）。
-  sourceSelect.addEventListener('change', () => {
-    void (async () => {
-      recentLanguages.source = await rememberRecentLanguage('source', sourceSelect.value)
-      populateLanguages(serviceSelect.value)
-    })()
-  })
-  targetSelect.addEventListener('change', () => {
-    void (async () => {
-      recentLanguages.target = await rememberRecentLanguage('target', targetSelect.value)
-      populateLanguages(serviceSelect.value)
-    })()
-  })
+  // `:83806`）⇒ 这里不再监听原生 `<select>` 的 change。
   // 2026-11-24（D-028 部分对齐）：切换服务后目标语言下拉要按新服务重新过滤。
   serviceSelect.addEventListener('change', () => {
     populateLanguages(serviceSelect.value)

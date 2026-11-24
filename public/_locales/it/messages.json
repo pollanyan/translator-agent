@@ -164,6 +164,10 @@
     "message": "Translation complete with {1} errors",
     "description": "翻译完成，出现 $1 个错误"
   },
+  "ui_1d3f8a52": {
+    "message": "Target",
+    "description": "目标语言"
+  },
   "ui_1ecb4d10": {
     "message": "Show Original Text",
     "description": "显示原文"
@@ -399,6 +403,10 @@
   "ui_4b72312a": {
     "message": "Translation service configuration",
     "description": "翻译服务配置方式"
+  },
+  "ui_4b7e91c3": {
+    "message": "Search",
+    "description": "搜索"
   },
   "ui_4c82d899": {
     "message": "Restored defaults",
@@ -647,6 +655,10 @@
   "ui_7edb5abf": {
     "message": "Translate main content",
     "description": "翻译正文区域"
+  },
+  "ui_7f3a91c2": {
+    "message": "Source Language",
+    "description": "原文语言"
   },
   "ui_7f3ab915": {
     "message": "Add",

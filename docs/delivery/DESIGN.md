@@ -2256,9 +2256,10 @@ loading @23433 的 `zp(ctx, _, k.commonAncestorContainer, [L], O, true)`）。
 - ⚠️ **有意偏差**：原版「界面语言」来自配置项 `interfaceLanguage`（出厂 `"en"`），
   我们没有该配置项 ⇒ 取浏览器界面语言并用 `normalizeLangCode()` 归一到码表。
 
-**仍未对齐**：原版是**自绘的可搜索下拉面板**（`popup.js:83680`），
-我们是原生 `<select>`；原版选中项位置由 `aKe()` 控制
-（源语言下拉把选中项追加到末尾、目标下拉不追加、源语言为 `auto` 时列表里不出现 `auto`）。
+**仍未对齐**：~~原版是**自绘的可搜索下拉面板**（`popup.js:83680`），我们是原生 `<select>`~~
+⇒ **v0.0.64 已对齐**（见 §12.4.0i）；原版选中项位置由 `aKe()` 控制
+（源语言下拉把选中项追加到末尾、目标下拉不追加、源语言为 `auto` 时列表里不出现 `auto`）
+⇒ 同样已在 §12.4.0i 复刻。
 
 ### 12.4.0g 「按网址生效」的配置族（v0.0.62 · ALIGNMENT F-075）
 
@@ -2317,6 +2318,35 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
   （原版 `entry.js:24791` 的「不注册 dynamicContainerObserver」）。
 - 逐段语言检测：`src/content/source-language.ts` 的 `detectLocalLanguages()` 新增
   `forcedSourceLanguage` 参数，网址强制的语言**取代**第三候选（优先于用户设置与页面语言）。
+
+### 12.4.0i 语言选择器：原版「可搜索自绘下拉」的完整形态（v0.0.64 · ALIGNMENT D-028 收尾）
+
+> **证据**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+> `popup-entry-auto/popup.js:83576`（`Y9()` 组件）、`:82972`（`gm()` 面板 + 搜索框）、
+> `:83548`（`Uee()` 列表整形）、`:83845`（`pm()` 目标/源列表来源）、
+> `:83891`（`zee()` 源语言）、`:83928`（`Hee()` 目标语言）、`:83903`
+> （`autoDetectDisplayStyle: "parentheses"`）、`:78256`（`Tr()` 抽屉）、
+> `:83428`（`FP` 样式）、`:82572`（`_P` 下拉样式）、`:54888`（`xp()` 箭头）、
+> `:54560`（`dE()` 搜索镜）、`:96874-97124`（现代 popup 布局）；
+> `options-entry-auto/entry.js:36945`（`RNe()` 设置页目标语言）、`:30844`（`Ot()` 面板）、
+> `:30691`（设置页样式）、`:88254`（`aKe()`）、`:88282`（`l9()`）；
+> `options/nn.js:19-23`（存储键）。
+
+| 环节       | 原版行为                                                                      | 我方实现                                                     |
+| ---------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| 控件形态   | 自绘按钮 + 面板（**不是**原生 `<select>`）                                    | `src/ui/components/language-picker.ts`                       |
+| 搜索过滤   | `label.includes(q) \|\| value.includes(q)`                                    | 同                                                           |
+| 键盘       | ArrowUp/Down 移动、Home/End 首尾、Enter/Space 选中、Escape 关闭               | 同                                                           |
+| popup 面板 | **底部抽屉**（`.select-drawer-panel` + `.select-drawer-body`）                | `variant: 'popup'`                                           |
+| 设置页面板 | 锚定下拉（`.options-language-dropdown` + `options-lang-select-trigger` 按钮） | `variant: 'options'`                                         |
+| 列表整形   | `Uee()`/`aKe()`：源语言追加选中项到末尾、目标语言不追加、源列表无 `auto`      | 同                                                           |
+| 自动检测   | `W = q ? `${q} (${t("languages.auto")})` : j`（已知页面语言时）               | `sourceItemLabel()`；**仅页面语言变化时**重建列表（2s 轮询） |
+| 列表高度   | `max(innerHeight - rect.bottom - 20 - 48, 100)`，再 `min(…, 550)`             | `open()` 时夹取                                              |
+| 配色       | 原版 `base.css` 调色板（`--c-22/33/99/cc/e6/f5/ff`、`--p-main/--p-weak` 等）  | 以 CSS 变量落在 `src/styles/common.css`（亮/暗两套）         |
+
+接线：`public/popup.html` 的 `#source-lang-cell` / `#target-lang-cell`、
+`public/options.html` 的 `#s-target` ⇒ 都挂 `mountLanguagePicker()`。
+自绘控件取代原生 `<select>` 后，选中值通过 `data-lang-value` 暴露给测试与 e2e。
 
 ### 12.4.0 扫描时隐藏的元素：**变可见后重新处理**（2026-11-21 按原版源码补齐）
 

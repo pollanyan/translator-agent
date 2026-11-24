@@ -13,6 +13,7 @@ import { after, before, describe, it } from 'node:test'
 import { aiCommonSettingsSchema } from '../../src/shared/schema/ai-common-settings.ts'
 import { parseUserSettings } from '../../src/shared/schema/user-settings.ts'
 import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
+import { pickerValue } from './picker-helpers.ts'
 
 let installed: Installed
 let dom: ReturnType<typeof installDom>
@@ -116,7 +117,8 @@ describe('设置页初始化', () => {
   })
 
   it('常规设置回填到表单', () => {
-    assert.equal((byId('s-target') as HTMLInputElement).value.length > 0, true)
+    // 2026-11-25（D-028）：目标语言改为可搜索自定义下拉 ⇒ 断言组件根节点的值钩子。
+    assert.ok(pickerValue('s-target').length > 0)
     assert.ok(['dual', 'translation'].includes((byId('s-mode') as HTMLSelectElement).value))
   })
 

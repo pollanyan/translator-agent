@@ -1814,47 +1814,24 @@ body.popup {
   --primary-hover: #f5508f;
 }
 
-/* 语言对并排（原文语言 → 目标语言，原版 popup 的 pm()） */
+/* 语言对并排（原文语言 → 目标语言，原版 popup 的 `h(jP, {...})`，
+   `popup-entry-auto/popup.js:3111350`）。
+   原版类名 `translate-language-row` + tailwind `flex items-center`，
+   间距 `gap: 4px`（原版 CSS `.translate-language-row { gap: 4px }`），
+   两个语言选择器是 flex 行的**直接**子节点（中间是 24×24 的箭头）。 */
 .lang-pair {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: end;
-  gap: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 16px;
   margin-bottom: 14px;
 }
 
-.lang-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.lang-cell label {
-  color: var(--text-3);
-  font-size: 11px;
-}
-
-.lang-cell select {
-  width: 100%;
-  height: 32px;
-  padding: 0 32px 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  /* ⚠️ 2026-11-17：用 background-color（不是 background 简写），
-     否则会覆盖全局 select 的下拉箭头 background-image —— 用户标注「缺下拉箭头，
-     属于通病」。箭头由全局 select 规则提供，这里只改底色。 */
-  background-color: var(--surface-2);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  text-overflow: ellipsis;
-}
-
 .lang-arrow {
-  width: 16px;
-  height: 16px;
-  margin-bottom: 8px;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  flex-shrink: 0;
   fill: none;
   stroke: var(--text-3);
   stroke-linecap: round;
@@ -2339,4 +2316,395 @@ body.popup {
 .popup-drawer-trigger-option:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 1px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * 可搜索语言下拉（原版 Immersive Translate v1.34.4）
+ *
+ * 取证：
+ * - popup 触发器 + 面板：`Y9()`（`popup-entry-auto/popup.js:83576`）——
+ *   `div.select-languages`（variant=popup ⇒ `select-languages--popup`）
+ *   → `div.select-languages-box` → `div.select-languages-text` + 箭头 `xp()`；
+ * - 下拉面板与搜索框：`gm()`（同文件 `:82972`）+ CSS `_P`（`:82572`）；
+ * - 抽屉：`Tr()`（`:78256`）+ CSS（`:2145`）；
+ * - 设置页目标语言：`RNe()`（`options-entry-auto/entry.js:36945`）
+ *   + CSS（`:30691`）；
+ * - 主题变量：`popup.js:1049-1059`（亮）/ `:1077-1087`（暗）。
+ *
+ * ⚠️ 类名与本项目既有的「更多」抽屉（`.drawer` / `.drawer-head` / `.drawer-body`）
+ * 同名但不同结构 ⇒ 本块一律用 `select-drawer-*` 作用域限定，不污染既有样式。
+ * ───────────────────────────────────────────────────────────────────── */
+
+.popup {
+  /* 原版 popup 主题变量（亮色，`popup.js:1049-1059`） */
+  --translate-language-background-color: #f3f5f6;
+  --translate-language-text-color: #222222;
+  --popup-item-hover-background-color: #eaeced;
+  --popup-content-background-color: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  .popup {
+    /* 原版 popup 主题变量（暗色，`popup.js:1077-1087`） */
+    --translate-language-background-color: #2d2e2f;
+    --translate-language-text-color: #b3b3b3;
+    --popup-item-hover-background-color: #333333;
+    --popup-content-background-color: #191919;
+  }
+}
+
+/* 原版调色板（`popup-entry-auto/popup.js` 内嵌 `base.css` 的 `:root` 块，
+   亮色 `:1049-1065` / 暗色 `:1077-1093`）—— 下拉面板、搜索框、抽屉共用。
+   变量名与值逐条抄原版，避免自造色值。 */
+:root {
+  --c-22: #222222;
+  --c-33: #333333;
+  --c-99: #999999;
+  --c-cc: #cccccc;
+  --c-e6: #e6e6e6;
+  --c-f5: #f5f5f5;
+  --c-ff: #ffffff;
+  --p-main: #ea4c89;
+  --p-weak: #fdedf3;
+  --s-1: #f3f5f6;
+  --s-1-hover: #f6f8f9;
+  --s-1-weak: #fafbfb;
+  --input-bg-base: #fafbfc;
+  --input-border: #ecf0f7;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --c-22: #dbdbdb;
+    --c-33: #dbdbdb;
+    --c-99: #707070;
+    --c-cc: #5c5c5c;
+    --c-e6: #3b3b3b;
+    --c-f5: #262626;
+    --c-ff: #222222;
+    --p-main: #e23c7c;
+    --p-weak: #26171d;
+    --s-1: #2d2e2f;
+    --s-1-hover: #323434;
+    --s-1-weak: #262627;
+    --input-bg-base: #2b2d30;
+    --input-border: #3e434b;
+  }
+}
+
+.select-languages {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  margin-right: 24px;
+  color: #222;
+  font-family: 'Noto Sans SC';
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.select-languages .arrow-down {
+  color: #999;
+}
+
+.arrow-down {
+  flex-shrink: 0;
+  margin-left: 4px;
+}
+
+.select-languages-box {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  cursor: pointer;
+}
+
+.select-languages-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-languages.select-languages--popup {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  margin-right: 0;
+}
+
+.select-languages--popup .select-languages-box {
+  justify-content: space-between;
+  height: 48px;
+  padding: 0 10px 0 12px;
+  border-radius: 12px;
+  background-color: var(--translate-language-background-color);
+}
+
+.select-languages--popup .select-languages-box:hover {
+  background-color: var(--popup-item-hover-background-color);
+}
+
+.select-languages--popup .select-languages-text {
+  flex: 1 1 auto;
+  color: var(--translate-language-text-color);
+}
+
+.select-languages--popup .arrow-down {
+  color: #999;
+}
+
+.select-languages--popup .imt-dropdown {
+  width: 230px;
+}
+
+/* 下拉面板（`gm()` / `Ot()`） */
+.imt-dropdown {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  position: absolute;
+  top: 100%;
+  box-sizing: border-box;
+  max-width: calc(100vw - 12px);
+  padding: 12px 8px;
+  border: 1px solid var(--s-1-weak, #fafbfb);
+  border-radius: 12px;
+  background-color: var(--c-ff, #fff);
+  color: var(--c-33, inherit);
+  box-shadow: 0 4px 20px 0 rgb(0 0 0 / 8%);
+}
+
+.imt-dropdown ul {
+  width: 100%;
+  min-height: 0;
+  max-height: 550px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  text-align: start;
+}
+
+.imt-dropdown li {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  margin: 2px 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+  list-style: none;
+  text-align: start;
+  cursor: pointer;
+}
+
+.imt-dropdown li:hover,
+.imt-dropdown li.active {
+  background-color: var(--service-select-selected-background-color, var(--surface-2));
+}
+
+.imt-dropdown--drawer {
+  position: static;
+  inset: auto;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  align-items: stretch;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.imt-dropdown--drawer .imt-search-box {
+  flex-shrink: 0;
+  margin-bottom: 8px;
+}
+
+.imt-dropdown--drawer ul {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+}
+
+.imt-dropdown--drawer li {
+  min-height: 38px;
+  margin: 0;
+  padding: 6px 12px;
+}
+
+.imt-dropdown--drawer li.active {
+  color: var(--p-main, #ea4c89);
+  background-color: var(--p-weak, #fdedf3);
+}
+
+.imt-dropdown li:focus-visible {
+  outline: 2px solid var(--p-main, #ea4c89);
+  outline-offset: -2px;
+}
+
+.imt-dropdown--drawer li:focus-visible {
+  outline: 2px solid var(--p-main, #ea4c89);
+  outline-offset: -2px;
+}
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  cursor: pointer;
+  user-select: none;
+}
+
+.imt-dropdown-option-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 搜索框（`gm()` 的 `.imt-search-box`） */
+.imt-search-box {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--input-border, #ecf0f7);
+  border-radius: 8px;
+  background-color: var(--input-bg-base, #fafbfc);
+}
+
+.imt-search-box input {
+  flex: 1;
+  border: none;
+  background-color: unset;
+  color: var(--c-33, inherit);
+  font-size: 14px;
+}
+
+/* 语言抽屉（原版 `Tr()` 的 `.drawer-overlay` / `.drawer-panel`） */
+.select-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgb(0 0 0 / 50%);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.25s,
+    visibility 0.25s;
+}
+
+.select-drawer-overlay.drawer-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+.select-drawer-panel {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 101;
+  display: flex;
+  flex-direction: column;
+  max-height: 90%;
+  border-radius: 12px 12px 0 0;
+  background: var(--popup-content-background-color, var(--c-ff, #fff));
+  transform: translateY(100%);
+  transition: transform 0.3s;
+}
+
+.select-drawer-overlay.drawer-visible .select-drawer-panel {
+  transform: translateY(0);
+}
+
+.select-drawer-panel .drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 16px 12px;
+}
+
+.select-drawer-panel .drawer-title {
+  color: var(--c-22, #222);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.select-drawer-panel .drawer-close {
+  width: 20px;
+  height: 20px;
+  color: var(--c-99, #999);
+}
+
+.select-drawer-panel .drawer-close svg {
+  width: 20px;
+  height: 20px;
+  stroke: var(--c-99, #999999);
+  stroke-width: 1.5;
+}
+
+.select-drawer-body {
+  display: flex;
+  min-height: 0;
+  padding: 0 12px 12px;
+  overflow: hidden;
+}
+
+/* 设置页目标语言（原版 `RNe()` 的按钮触发器 + `Ot()` 下拉） */
+.options-lang-select-container {
+  position: relative;
+  width: 100%;
+}
+
+.options-lang-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background-color: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.options-lang-select-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.imt-dropdown.options-language-dropdown {
+  width: max-content;
+  min-width: 100%;
+  max-width: min(520px, calc(100vw - 12px));
+}
+
+.imt-dropdown.options-language-dropdown .imt-search-box {
+  padding: 4px 8px;
+}
+
+.options-lang-dropdown-option {
+  width: max-content;
+  white-space: nowrap;
 }

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 
 import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
+import { pickerValue } from './picker-helpers.ts'
 
 let installed: Installed
 let dom: ReturnType<typeof installDom>
@@ -57,8 +58,8 @@ describe('popup 无活动标签页 / 后台失败的降级行为', () => {
   })
 
   it('config:get 失败时不覆盖下拉的出厂值（2026-11-17：译文偏好已移到设置页）', () => {
-    assert.equal((byId('target-lang') as HTMLSelectElement).value, 'zh-CN')
-    assert.equal((byId('source-lang') as HTMLSelectElement).value, 'auto')
+    assert.equal(pickerValue('target-lang-cell'), 'zh-CN')
+    assert.equal(pickerValue('source-lang-cell'), 'auto')
     assert.equal((byId('service') as HTMLSelectElement).value, 'bing')
   })
 

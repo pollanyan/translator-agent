@@ -51,18 +51,21 @@
       </div>
 
       <!-- 语言对（原版 pm()：两个下拉并排 + 箭头，无文字标签） -->
-      <div class="lang-pair">
-        <div class="lang-cell">
-          <!-- 原版 popup 的源/目标语言都是自定义下拉（带搜索框），
-               选项由 JS 按原版码表（128 个语言码）渲染，见 popup/index.ts::populateLanguages -->
-          <select id="source-lang" aria-label="原文语言"></select>
-        </div>
-        <svg class="lang-arrow" aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <!-- 2026-11-25（D-028）：原版 popup 的源/目标语言都是**自定义可搜索下拉**
+           （`Y9()` popup.js:83576 + `gm()` :82972，底部抽屉形态），不是原生 `<select>`。
+           DOM 逐字对齐原版 `h(jP, {...})`（`popup-entry-auto/popup.js:3111350`）：
+           `div.translate-language-row > [源选择器, img.translate-language-arrow, 目标选择器]`
+           ⇒ 两个选择器直接是 flex 行的子节点，由
+           `src/ui/components/language-picker.ts` 渲染并各自承担 id。 -->
+      <div class="lang-pair translate-language-row" id="lang-pair">
+        <svg
+          class="lang-arrow translate-language-arrow"
+          aria-hidden="true"
+          focusable="false"
+          viewBox="0 0 24 24"
+        >
           <path d="M4 12h14M13 7l5 5-5 5" />
         </svg>
-        <div class="lang-cell">
-          <select id="target-lang" aria-label="目标语言"></select>
-        </div>
       </div>
 
       <!-- 翻译服务 + AI 专家（原版 km() R6()：label"：" + 带自定义箭头的下拉） -->

@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 
 import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
+import { pickLanguage, pickerValue } from './picker-helpers.ts'
 
 let installed: Installed
 let dom: ReturnType<typeof installDom>
@@ -77,8 +78,8 @@ describe('服务列表与配置回填的空值分支', () => {
     // 重新触发一次回填路径：切到自定义 Tab 再切回会重渲染，但配置回填只在 init。
     // 这里直接断言 init 时已经落下的默认值。
     delete responses['config:get']
-    assert.equal((byId('target-lang') as HTMLSelectElement).value, 'zh-CN')
-    assert.equal((byId('source-lang') as HTMLSelectElement).value, 'auto')
+    assert.equal(pickerValue('target-lang-cell'), 'zh-CN')
+    assert.equal(pickerValue('source-lang-cell'), 'auto')
     assert.equal((byId('service') as HTMLSelectElement).value, 'bing')
   })
 })
@@ -173,8 +174,7 @@ describe('模式切换的双向', () => {
 describe('配置保存的失败分支', () => {
   it('config:set 返回 undefined → 回退 no_response（2026-11-17：改用 target-lang 触发）', async () => {
     responses['config:set'] = undefined
-    const select = byId('target-lang') as HTMLSelectElement
-    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    pickLanguage('target-lang-cell', 'ja')
     await flush(6)
     delete responses['config:set']
     assert.match(byId('status').textContent ?? '', /后台无响应/)
@@ -182,7 +182,10 @@ describe('配置保存的失败分支', () => {
 
   it('change 事件覆盖四个下拉都触发 config:set（2026-11-17：mode → assistant）', async () => {
     sentTypes.length = 0
-    for (const id of ['target-lang', 'source-lang', 'assistant', 'service']) {
+    // 2026-11-25（D-028）：源/目标语言改为可搜索自定义下拉 ⇒ 用真实点选流程。
+    pickLanguage('target-lang-cell', 'ja')
+    pickLanguage('source-lang-cell', 'en')
+    for (const id of ['assistant', 'service']) {
       const select = byId(id) as HTMLSelectElement
       select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     }

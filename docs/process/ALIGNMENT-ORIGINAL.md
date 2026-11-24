@@ -1071,19 +1071,57 @@ popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4*
     `zh-CN,zh-TW,zh-HK,en,ja,ko…`；选 `ja` 后变为 `zh-CN,ja,zh-TW,zh-HK,en,ko…`
     （最近使用插到优先段之后）；源语言选 `fr` 后 `auto,en,fr,zh-CN,…`；
     重开 popup 后仍然保持 ⇒ 持久化生效。
+- **✅ 2026-11-24 已对齐「可搜索的自定义下拉」形态**（v0.0.64）：
+  ① 新增 `src/ui/components/language-picker.ts`（无框架原生 TS）：自绘面板 +
+     搜索框 + 键盘导航（ArrowUp/Down、Home/End、Enter/Space、Escape）+ 点外部关闭；
+     面板结构逐条抄原版 `Y9()`/`gm()`（`popup.js:83576` / `:82972`）：
+     `div.select-languages > div.select-languages-box > div.select-languages-text`
+     + `svg.arrow-down`；popup 变体 = **底部抽屉**
+     （`.select-drawer-overlay > .select-drawer-panel > .drawer-header(.drawer-title/
+     .drawer-close) > .drawer-body.select-drawer-body > .imt-dropdown.imt-dropdown--drawer`，
+     复刻原版 `Tr()` `popup.js:78256`）；设置页变体 = 锚定下拉
+     （`<button class="select options-lang-select-trigger">` +
+     `<span class="options-lang-select-text">` + `.imt-dropdown.options-language-dropdown`，
+     复刻原版 `RNe()` `options/entry.js:36945`）。
+  ② 搜索过滤逐字复刻 `gm()`：`label.includes(q) || value.includes(q)`。
+  ③ 选中项位置语义按原版 `Uee()`（`popup.js:83548`）/ `aKe()`（`options/entry.js:88254`）：
+     popup 源语言 `pinCheckedLanguages: false` ⇒ 选中项**追加到末尾**；
+     popup 目标语言 `strictSupportedLanguages: true` ⇒ 不追加；源语言列表**不含** `auto`。
+  ④ 「自动检测」标签复刻 `Y9()` 的 `W = q ? `${q} (${t("languages.auto")})` : j`
+     （`popup.js:83590`、`autoDetectDisplayStyle="parentheses"` @`:83903`）⇒ 已知页面语言时
+     显示「英语 (English) (自动检测)」；且**仅在页面语言变化时**重建列表（popup 状态是 2s 轮询）。
+  ⑤ 样式：原版 `base.css` 调色板以 CSS 变量落进 `src/styles/common.css`
+     （`--c-22/33/99/cc/e6/f5/ff`、`--p-main/--p-weak`、`--s-1/--s-1-weak`、
+     `--input-bg-base/--input-border`，亮/暗两套）；抽屉一律用 `select-drawer-*` 作用域，
+     避免污染我们自己的「更多」抽屉（`.drawer*`）。
+  ⑥ popup 与设置页都改为挂载该组件（`public/popup.html` 的 `#source-lang-cell` /
+     `#target-lang-cell`、`public/options.html` 的 `#s-target`）；原版 popup 的
+     `div.translate-language-row` 布局（两个选择器 + 中间 24×24 箭头）一并复刻。
+  ⑦ 列表项选中态：原版 `.imt-dropdown--drawer li.active{color:var(--p-main);
+     background:var(--p-weak)}`；设置页下拉沿用原版 `options-language-dropdown` 的
+     `max-width: min(520px, calc(100vw - 12px))` 与 `maxListHeight` 夹取
+     （`max(innerHeight - rect.bottom - 20 - 48, 100)`）。
+  ⇒ 实测（headed Edge + puppeteer，`/tmp/shot-picker.cjs`、`/tmp/shot-options2.cjs`）：
+     popup 抽屉（标题 + 叉 + 搜索框 + 128 项 + auto 行暗粉选中态）、
+     搜索「德」过滤生效、设置页下拉 81 项且暗色主题跟随。
 - **⚠️ 仍未对齐**：
-  - **可搜索的自定义下拉组件**（原版自绘面板 + 搜索框，
-    `popup.js:83680` 的 `imt-search-languages-css`）—— 我们仍是原生 `<select>`；
-  - 原版下拉里「当前选中项的位置」细节（`aKe()`，`options/entry.js:88254`）：
-    源语言下拉 `pinCheckedLanguages: false` ⇒ 选中项**追加到末尾**；
-    目标语言下拉 `strictSupportedLanguages: true` ⇒ 不追加；
-    源语言为 `auto` 时列表里**不出现** `auto`（只在按钮上显示检测到的语言）。
+  - 原版 popup 的 **legacy 布局**（`.legacy-popup-root` 那套：`::after` 文字标签
+    「原文语言 / 目标语言」、`padding: 8px 28px 24px 16px`、`height: 55px`）——
+    本项目复刻的是**现代布局**（`popup.js:96874-97124` 的 modern 路径），
+    且 2026-11-17 用户明确要求**去掉「原文语言/目标语言」文字标签** ⇒ 有意不复刻 legacy。
+  - 原版 popup 目标语言下拉的 `pm()` 怪癖（`popup.js:83845`）：
+    目标支持语言 **≤ 30 条时，源语言列表也收敛成同一份**（我们已复刻，
+    见 `src/ui/popup/index.ts::populateLanguages()`）。
+  - 「当前选中项的位置」细节：原版 `aKe()` 里选中项**追加到末尾**的规则，
+    我们在 popup 源语言已复刻；目标语言（`strictSupportedLanguages: true`）不追加，
+    与原版一致。
 - **影响**：
-  ① ~~功能性 —— 用户能选到的语言**不比原版少**（我们全量 128）~~ 
+  ① ~~功能性 —— 用户能选到的语言**不比原版少**（我们全量 128）~~
      ⇒ **已修正**（2026-11-24）：按服务过滤后与原版一致。
-  ② 观感 / 操作 —— 128 项的长列表在原生下拉里滚动体验明显差于原版的搜索面板。
-- **待办**：复刻原版的可搜索下拉组件（popup 与设置页共 2+2 处），
-  含搜索框、分组与 `pinCheckedLanguages` 的选中项位置细节。
+  ② ~~观感 / 操作 —— 128 项的长列表在原生下拉里滚动体验明显差于原版的搜索面板~~
+     ⇒ **已修正**（v0.0.64）：改为原版的可搜索自绘面板。
+- **待办**（剩余）：设置页「输入翻译（粘贴文本）」面板的两处 `l9()` 语言选择器
+  —— 本项目**无该子系统**（原版 `options/entry.js:94474`/`:94502`），不实现。
 
 ### D-026 维基的**引用标记 `[N]` 前**原版有空格、我们没有（**未对齐**；机制已由 F-035 定案：空格来自引擎返回，非译后处理）
 

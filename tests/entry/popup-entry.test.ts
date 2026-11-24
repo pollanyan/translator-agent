@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 
 import { flush, installChromeMock, installDom, type Installed, type MockState } from './mock-env.ts'
+import { pickLanguage, pickerItems, pickerValue } from './picker-helpers.ts'
 
 interface PageStatus {
   translated: boolean
@@ -119,27 +120,24 @@ describe('popup 初始化', () => {
   })
 
   it('目标语言下拉按**当前服务支持的语言**过滤（2026-11-24 D-028 部分对齐：原版 `kP()`，popup.js:77652）', () => {
-    const select = byId('target-lang') as HTMLSelectElement
     // 当前服务 = bing（原版 bing 的 langMap 82 条，含「自动检测」）
     // ⇒ 目标语言下拉去掉「自动检测」（原版 `Uee()`，popup.js:83553）⇒ 82 - 1 = 81
-    assert.equal(select.options.length, 81)
-    assert.equal(select.options[0]?.value, 'zh-CN')
+    const items = pickerItems('target-lang-cell')
+    assert.equal(items.length, 81)
+    assert.equal(items[0]?.value, 'zh-CN')
     assert.equal(
-      Array.from(select.options).some((o) => o.value === 'auto'),
+      items.some((item) => item.value === 'auto'),
       false,
     )
   })
 
   it('源语言下拉含「自动检测」且按原版优先序（auto, en）', () => {
-    const select = byId('source-lang') as HTMLSelectElement
-    assert.equal(select.options.length, 128)
-    assert.equal(select.options[0]?.value, 'auto')
-    assert.equal(select.options[1]?.value, 'en')
+    const items = pickerItems('source-lang-cell')
+    assert.equal(items.length, 128)
+    assert.equal(items[0]?.value, 'auto')
+    assert.equal(items[1]?.value, 'en')
     // 标签用原版 `Ht()` 规则（界面语言 zh-CN ⇒ 本地名 + 原生名）
-    assert.equal(
-      Array.from(select.options).find((o) => o.value === 'de')?.textContent,
-      '德语 (Deutsch)',
-    )
+    assert.equal(items.find((item) => item.value === 'de')?.label, '德语 (Deutsch)')
   })
 
   it('引擎下拉由后台服务列表重建，且保留当前选中值', () => {
@@ -152,8 +150,8 @@ describe('popup 初始化', () => {
   })
 
   it('配置回填到 3 个下拉框（2026-11-17：译文偏好下拉移到设置页）', () => {
-    assert.equal((byId('target-lang') as HTMLSelectElement).value, 'zh-CN')
-    assert.equal((byId('source-lang') as HTMLSelectElement).value, 'auto')
+    assert.equal(pickerValue('target-lang-cell'), 'zh-CN')
+    assert.equal(pickerValue('source-lang-cell'), 'auto')
     assert.equal((byId('service') as HTMLSelectElement).value, 'bing')
   })
 
@@ -161,6 +159,25 @@ describe('popup 初始化', () => {
     // 2026-11-17：精简状态条只显示「已译 N 段」，初始为 0 段
     assert.match(byId('page-status-compact').textContent ?? '', /已译 0 段/)
     assert.equal(byId('page-status-announcer').textContent, '')
+  })
+
+  it('源语言「自动检测」在已知页面语言时显示「页面语言 (自动检测)」（原版 Y9() 的 W，popup.js:83590）', async () => {
+    // 原版 `Y9()`：`q = Xi(autoDetectLang, interfaceLanguage)`，
+    // `W = q ? `${q} (${t("languages.auto")})` : j`（autoDetectDisplayStyle=parentheses）
+    overrides['status:query'] = {
+      ok: true,
+      data: {
+        translated: false,
+        mode: 'dual',
+        translatedCount: 0,
+        sourceLanguage: 'en',
+      },
+    }
+    // popup 监听 window focus 触发 `loadPageStatus()`（`src/ui/popup/index.ts`）
+    dom.window.dispatchEvent(new dom.window.Event('focus'))
+    await flush(6)
+    const items = pickerItems('source-lang-cell')
+    assert.equal(items.find((item) => item.value === 'auto')?.label, '英语 (English) (自动检测)')
   })
 })
 
@@ -240,17 +257,15 @@ describe('五个翻译动作与后台消息等价', () => {
 describe('配置持久化与状态播报', () => {
   it('下拉 change → config:set 携带 4 个字段', async () => {
     sentTypes.length = 0
-    const select = byId('target-lang') as HTMLSelectElement
-    select.value = 'ja'
-    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    // 2026-11-25（D-028）：目标语言改为可搜索自定义下拉 ⇒ 用真实点选流程。
+    pickLanguage('target-lang-cell', 'ja')
     await flush(6)
     assert.ok(sentTypes.includes('config:set'))
   })
 
   it('config:set 失败 → 状态显示错误', async () => {
     overrides['config:set'] = { ok: false, error: { code: 'x', message: '保存失败' } }
-    const select = byId('target-lang') as HTMLSelectElement
-    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    pickLanguage('target-lang-cell', 'ja')
     await flush(6)
     assert.match(byId('status').textContent ?? '', /保存失败/)
     delete overrides['config:set']

@@ -628,6 +628,40 @@
 > （观察器在翻译时才挂）⇒ 改成「先派发翻译、再断言 observe 记录」，
 > 并用「去掉配置 ⇒ 应 observe 到 body」做反向对照，断言才有意义。
 >
+> 🔴 **最新状态指针（2026-11-25 · v0.0.64 补 D-028 收尾：语言选择器改成原版的「可搜索自绘下拉」）**：
+> 0.0.60～0.0.63 已把语言下拉的**集合、标签、排序、按服务过滤、最近使用**全部对齐，
+> 但**控件形态**仍是原生 `<select>`（128 项一次铺开、无搜索）⇒ 本轮复刻原版组件。
+> **新组件** `src/ui/components/language-picker.ts`（无框架原生 TS）：
+> - 逐字复刻原版 `Y9()`（`popup-entry-auto/popup.js:83576`）+ `gm()`（`:82972`）：
+>   过滤规则 `label.includes(q) || value.includes(q)`；
+>   键盘 ArrowUp/Down、Home/End、Enter/Space、Escape；点外部关闭。
+> - **两种形态**：popup 源/目标语言 = **底部抽屉**（复刻 `Tr()` `:78256`）；
+>   设置页「目标语言」= **锚定下拉**（复刻 `RNe()` `options-entry-auto/entry.js:36945`）。
+> - 列表整形按 `Uee()`（`:83548`）/ `aKe()`（`options/entry.js:88254`）：
+>   popup 源语言选中项**追加到末尾**、目标语言不追加、源语言列表**不含** `auto`。
+> - 「自动检测」标签复刻 `W = q ? `${q} (${t("languages.auto")})` : j`（`:83590`）
+>   ⇒ 已知页面语言时显示「英语 (English) (自动检测)」；
+>   且**仅在页面语言变化时**重建列表（popup 状态 2s 轮询）。
+> - 样式：原版 `base.css` 调色板以 CSS 变量落进 `src/styles/common.css`（亮/暗两套）；
+>   抽屉一律用 `select-drawer-*` 作用域，不污染我们自己的「更多」抽屉（`.drawer*`）。
+> **顺带修正**：`orderLanguages()` 未去重（原版 `Q$()`/`PE()` 内部用 `Set`）
+> ⇒ 设置页目标语言在「当前目标 = 界面语言」时出现**两项重复**；现已去重。
+> **验证**：新增 `tests/ui/language-picker.test.ts`（7 条）、`tests/entry/picker-helpers.ts`；
+> 改 `tests/entry/popup-entry*.test.ts`、`tests/entry/options-*.test.ts`、
+> `tests/e2e/config-ui.test.ts`、`tools/ui-smoke.mjs`；
+> `tests/shared/languages.test.ts` 增 1 条（去重语义）；
+> `npm run check` ⇒ tests **1756 / pass 1756 / fail 0**；
+> headed Edge 真浏览器截图自检（popup 抽屉 + 设置页下拉 + 搜索过滤 + 暗色主题）。
+> **有意不复刻**：原版 popup 的 **legacy 布局**（`.legacy-popup-root` 的 `::after`
+> 「原文语言/目标语言」文字标签、`height: 55px`）—— 本项目复刻**现代布局**，
+> 且 2026-11-17 用户明确要求去掉那两个字。
+> **教训**：① 自绘控件**必须自己截图看** —— 门禁全绿也发现不了
+> 「面板 `display:none` 没被覆盖」「文字被 `width:0` 吃掉」这类问题；
+> ② 组件要把**当前值**暴露成可读属性（`data-lang-value` / `data-lang-items`），
+> 否则 e2e 只能靠 DOM 结构猜，原生 `<select>` 的 `options` 语义丢失后测试会跟着失效；
+> ③ 复刻原版列表顺序时注意原版**内部用 `Set` 去重**（`Q$()`/`PE()`）——
+> 我们漏了这一步，设置页就多出一项重复语言。
+>
 > 🔴 **历史状态指针（2026-11-22 晚 · v0.0.48 收口：服务默认值全对齐 + 快照矩阵重采 16/16 全绿）**：
 > **v0.0.44～v0.0.48 的全部改动已用快照口径（`--snapshot`，冻结 DOM）重采矩阵：
 > edge 16/16 全 ✅**（漏译 0.0～0.5%、多译 0.0～1.6%、落点全 0.0%），

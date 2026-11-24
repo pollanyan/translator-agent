@@ -296,7 +296,12 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     // 不硬编码具体值 —— 否则每次升版本都要改测试）。
     const version = await page.$eval('#popup-version', (el) => el.textContent ?? '')
     assert.match(version, /^V\s?\d+\.\d+\.\d+$/, `popup 版本号应形如 V X.Y.Z：${version}`)
-    const sourceOptions = await page.$$eval('#source-lang option', (els) => els.length)
+    // 2026-11-25（D-028）：源语言改为可搜索自定义下拉（不再是原生 <select>）⇒
+    // 改读组件的列表钩子 `data-lang-items`（组件根节点自己就是 #source-lang-cell）。
+    const sourceOptions = await page.$eval(
+      '#source-lang-cell[data-lang-items]',
+      (el) => (JSON.parse(el.getAttribute('data-lang-items') ?? '[]') as unknown[]).length,
+    )
     assert.ok(sourceOptions >= 10, '源语言下拉应完整')
     // 2026-11-17：独立状态条精简为 footer 中栏的「已译 N 段」
     await page.waitForFunction(

@@ -175,7 +175,8 @@ try {
         return card ? getComputedStyle(card).borderRadius : '0px'
       })(),
       // 关键配置控件不能被重排弄丢
-      sTarget: !!document.getElementById('s-target'),
+      // 2026-11-25（D-028）：目标语言改为可搜索自定义下拉 ⇒ 断言组件已挂载。
+      sTarget: !!document.querySelector('#s-target [data-lang-items]'),
       pSave: !!document.getElementById('p-save'),
       visibleInputs: document.querySelectorAll('input,select,textarea,button').length,
     }),

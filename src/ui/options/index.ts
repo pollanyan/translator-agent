@@ -29,6 +29,7 @@ import { LANGUAGES, languageLabel, orderLanguages } from '../../shared/languages
 import { normalizeLangCode } from '../../shared/lang.ts'
 import { filterTargetLanguagesForService } from '../../shared/service-langs.ts'
 import { readRecentLanguages, rememberRecentLanguage } from '../../shared/recent-languages.ts'
+import { mountLanguagePicker, type LanguagePickerItem } from '../components/language-picker.ts'
 import { createLanguagePatternEditor, type LanguagePattern } from './language-pattern-editor.ts'
 import { createUrlListEditor } from './url-list-editor.ts'
 import type { AiCommonSettings } from '../../shared/schema/ai-common-settings.ts'
@@ -1068,7 +1069,7 @@ async function restoreCustomAiDefaults(): Promise<void> {
 
 // —— 通用设置 ——
 
-const sTarget = el<HTMLSelectElement>('s-target')
+const sTarget = el<HTMLDivElement>('s-target')
 /**
  * 「最近使用的语言」（原版 `RE()`/`Xl()` 的 `d` 段 —— 见
  * `src/shared/languages.ts::orderLanguages`）。
@@ -1077,6 +1078,29 @@ const sTarget = el<HTMLSelectElement>('s-target')
  * 写一次（`Es(T, "target")`，`:36966`）。存储键见 `src/shared/recent-languages.ts`。
  */
 const recentLanguages: { target: string[] } = { target: [] }
+/**
+ * 目标语言选择器（原版 `RNe()`，`options-entry-auto/entry.js:36945`）——
+ * **可搜索自定义下拉**（不是原生 `<select>`）：
+ * 触发器 `<button class="select options-lang-select-trigger">` 内含
+ * `<span class="options-lang-select-text">`，面板 `.options-language-dropdown`。
+ *
+ * 原版选中即写配置（`f(T[0])`，`:36966` 同段）⇒ 这里选中后重填列表（最近使用排序）
+ * 并落盘。
+ */
+const targetPicker = mountLanguagePicker(sTarget, {
+  variant: 'options',
+  items: [],
+  value: 'zh-CN',
+  searchPlaceholder: t('ui_4b7e91c3'),
+  ariaLabel: t('ui_e686eb75'),
+  onChange: (value) => {
+    void (async () => {
+      recentLanguages.target = await rememberRecentLanguage('target', value)
+      fillTargetLanguages(value, sService.value)
+      await saveGeneral()
+    })()
+  },
+})
 const sService = el<HTMLSelectElement>('s-service')
 const sMode = el<HTMLSelectElement>('s-mode')
 const sPosition = el<HTMLSelectElement>('s-position')
@@ -1195,7 +1219,7 @@ function onServiceSelectChange(): void {
     return
   }
   // 2026-11-24（D-028 部分对齐）：换服务后目标语言下拉要按新服务重新过滤。
-  fillTargetLanguages(sTarget.value, sService.value)
+  fillTargetLanguages(targetPicker.getValue(), sService.value)
 }
 
 /**
@@ -1338,9 +1362,12 @@ function fillUrlLists(settings: Record<string, unknown>): void {
 }
 
 /**
- * 填充目标语言下拉（原版 defaultCase entry.js:36985：显示友好名、值为语言代码；
+ * 填充目标语言下拉（原版 defaultCase entry.js:36945：`RNe()` —— **可搜索自定义下拉**，
+ * 触发器 `<button class="select options-lang-select-trigger">` + 下拉
+ * `.options-language-dropdown`，选项内容 `div.options-lang-dropdown-option`）。
+ *
  * 排序复刻 `Xl()`，`options/entry.js:36977`：当前目标语言 + 界面语言优先，
- * 其余按本地化名排序）。
+ * 其余按本地化名排序。
  * 若配置里的代码不在预设列表（历史/自定义值），补一个选项保住原值，不丢配置。
  *
  * 2026-11-24（D-028）：对齐原版的**三步顺序** ——
@@ -1350,7 +1377,6 @@ function fillUrlLists(settings: Record<string, unknown>): void {
  * ③ 排序后去掉 `auto`（原版 `.filter((T) => T !== "auto")`）。
  */
 function fillTargetLanguages(current: string, serviceId = sService.value): void {
-  sTarget.textContent = ''
   const uiLanguage = optionsInterfaceLanguage()
   // 原版的优先段用**界面语言**（`config.interfaceLanguage`，
   // `options/entry.js:36982`），我们没有这个配置项 ⇒ 取浏览器界面语言并归一到码表。
@@ -1366,20 +1392,17 @@ function fillTargetLanguages(current: string, serviceId = sService.value): void 
     recentLanguages: recentLanguages.target,
     recentLimit: 5,
   }).filter((code) => code !== 'auto')
-  const filtered = codes
-  for (const code of filtered) {
-    const option = document.createElement('option')
-    option.value = code
-    option.textContent = languageLabel(code, uiLanguage)
-    sTarget.appendChild(option)
-  }
+  const items: LanguagePickerItem[] = codes.map((code) => ({
+    value: code,
+    label: languageLabel(code, uiLanguage),
+  }))
   if (current && !LANGUAGES.some((l) => l.code === current)) {
-    const extra = document.createElement('option')
-    extra.value = current
-    extra.textContent = current
-    sTarget.appendChild(extra)
+    // 原版 `vl()` → `kP()`：当前目标语言不受服务支持时，`unshift("placeholder")`
+    // 把它保留在列表里（我们直接用代码本身）。
+    items.push({ value: current, label: current })
   }
-  sTarget.value = current || 'zh-CN'
+  targetPicker.setItems(items)
+  targetPicker.setValue(current || 'zh-CN')
 }
 
 async function loadGeneral(): Promise<void> {
@@ -1420,14 +1443,14 @@ async function saveGeneral(): Promise<void> {
   // 2026-11-24（D-028）：保存即视为「选中目标语言」⇒ 记入最近使用
   // （原版 `Es(T, "target")`，`options/entry.js:36966`）。
   void (async () => {
-    recentLanguages.target = await rememberRecentLanguage('target', sTarget.value)
-    fillTargetLanguages(sTarget.value, sService.value)
+    recentLanguages.target = await rememberRecentLanguage('target', targetPicker.getValue())
+    fillTargetLanguages(targetPicker.getValue(), sService.value)
   })()
   const response = await send({
     type: 'config:set',
     payload: {
       patch: {
-        targetLanguage: sTarget.value.trim() || 'zh-CN',
+        targetLanguage: targetPicker.getValue().trim() || 'zh-CN',
         // 源语言在原版 general 无此字段、规格 §1.4 未列 ⇒ 已删；
         // sourceLanguage 配置入口在 popup 的「自动检测」下拉，此处不再写、不覆盖。
         // §1.4 翻译服务下拉：引用 §1.3 配置的服务，写入默认服务（与「设为默认」等价）。

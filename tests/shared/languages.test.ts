@@ -114,3 +114,23 @@ test('orderLanguages 复刻 RE()：界面语言 / 英语优先，其余按本地
   assert.equal(new Set(ordered).size, ordered.length)
   assert.equal(ordered.length, codes.length)
 })
+
+test('orderLanguages 复刻 Q$()：优先语言重复时只保留一份', () => {
+  // 原版 `Q$()`（`options/entry.js:250477`）内部用 `Set` 记录已取过的值
+  // ⇒ `priorityLanguages: [targetLanguage, interfaceLanguage]` 两者相同时不重复。
+  const codes = STANDARD_LANGUAGE_CODES
+  const dup = orderLanguages(codes, 'zh-CN', {
+    headCount: 15,
+    priorityLanguages: ['zh-CN', 'zh-CN'],
+  })
+  assert.equal(dup.filter((code) => code === 'zh-CN').length, 1)
+  assert.equal(dup.length, codes.length)
+  assert.equal(new Set(dup).size, dup.length)
+  // 最近使用列表同样去重（原版 `PE()`）
+  const dupRecent = orderLanguages(codes, 'zh-CN', {
+    priorityLanguages: ['en'],
+    recentLanguages: ['de', 'de'],
+    recentLimit: 5,
+  })
+  assert.equal(dupRecent.filter((code) => code === 'de').length, 1)
+})

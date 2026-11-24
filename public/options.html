@@ -126,9 +126,11 @@
           <div class="card-body">
             <div class="row">
               <label for="s-target" data-i18n="ui_e686eb75">目标语言</label>
-              <!-- 原版 defaultCase(entry.js:36985)：语言下拉，显示友好名（如「简体中文」），
-                   值是语言代码（zh-CN）。原用文本输入直接显示 zh-CN 代码，非原版形态。 -->
-              <div class="field"><select id="s-target"></select></div>
+              <!-- 原版 defaultCase(entry.js:36945)：目标语言是**可搜索自定义下拉**
+                   （<button class="select options-lang-select-trigger"> +
+                   .options-language-dropdown），不是原生 <select>。
+                   2026-11-25（D-028 收尾）改用 src/ui/components/language-picker.ts。 -->
+              <div class="field"><div id="s-target"></div></div>
               <div class="hint" data-i18n="ui_d5e6f7a8">指定您希望将内容翻译成的语言</div>
             </div>
             <!-- 翻译服务下拉（规格 §1.4；原版 entry.js:35152-35362）：

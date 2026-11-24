@@ -55,6 +55,20 @@ export const STANDARD_LANGUAGE_CODES: readonly string[] = Object.freeze(
 const NAME_BY_CODE = new Map(LANGUAGE_NAME_DATA.map((entry) => [entry.code, entry]))
 
 /**
+ * 保序去重（原版 `Q$()` / `PE()` 的内部行为：`Set` 记录已取过的值）。
+ */
+function dedupe(codes: readonly string[]): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const code of codes) {
+    if (seen.has(code)) continue
+    seen.add(code)
+    out.push(code)
+  }
+  return out
+}
+
+/**
  * 语言下拉排序（复刻原版 `RE()`，`popup/popup.js:55281`；
  * 设置页用同名副本 `Xl()`，`options/entry.js:36977`）。
  *
@@ -84,7 +98,9 @@ export function orderLanguages(
   let priority: string[]
   let excluded: Set<string>
   if (options.priorityLanguages) {
-    priority = options.priorityLanguages.filter(
+    // 原版 `Q$()`（`options/entry.js:250477`）/ `PE()`：**去重**后再按谓词过滤
+    // （内部用 `Set` 记录已取过的值）⇒ 优先语言重复时只保留一份。
+    priority = dedupe(options.priorityLanguages).filter(
       (code) => present.has(code) && code !== 'placeholder',
     )
     excluded = new Set(priority)
@@ -93,7 +109,7 @@ export function orderLanguages(
     priority = head.filter((code) => seeds.includes(code))
     excluded = new Set(seeds.filter((code) => present.has(code)))
   }
-  const recent = (options.recentLanguages ?? []).filter(
+  const recent = dedupe(options.recentLanguages ?? []).filter(
     (code) => present.has(code) && code !== 'auto' && code !== 'placeholder' && !excluded.has(code),
   )
   const recentLimit = options.recentLimit ?? 5

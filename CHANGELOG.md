@@ -4,6 +4,44 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-25 版本 0.0.64（补 D-028 收尾：把语言选择器改成原版的「可搜索自绘下拉」—— popup 底部抽屉 + 设置页锚定下拉）**：
+> 0.0.60～0.0.63 已把语言下拉的**集合、标签、排序、按服务过滤、最近使用**全部对齐，
+> 但**控件形态**仍是原生 `<select>`（128 项一次铺开、无搜索）⇒ 本轮复刻原版组件。
+> - **新组件** `src/ui/components/language-picker.ts`（无框架原生 TS）：
+>   逐字复刻原版 `Y9()`（`popup-entry-auto/popup.js:83576`）+
+>   `gm()`（`:82972`，搜索框 + `ul[role=listbox]` + `li[role=option]`）：
+>   过滤规则 `label.includes(q) || value.includes(q)`；
+>   键盘 ArrowUp/Down、Home/End、Enter/Space、Escape；点外部关闭。
+> - **两种形态**：
+>   - popup 源/目标语言 = **底部抽屉**（复刻 `Tr()` `:78256`：
+>     `.select-drawer-overlay > .select-drawer-panel > .drawer-header(.drawer-title/
+>     .drawer-close) > .drawer-body.select-drawer-body > .imt-dropdown.imt-dropdown--drawer`）；
+>   - 设置页「目标语言」= **锚定下拉**（复刻 `RNe()` `options-entry-auto/entry.js:36945`：
+>     `<button class="select options-lang-select-trigger">` +
+>     `<span class="options-lang-select-text">` + `.imt-dropdown.options-language-dropdown`）。
+> - **列表整形**按原版 `Uee()`（`:83548`）/ `aKe()`（`options/entry.js:88254`）：
+>   popup 源语言 `pinCheckedLanguages: false` ⇒ 选中项**追加到末尾**、
+>   目标语言 `strictSupportedLanguages: true` ⇒ 不追加、源语言列表**不含** `auto`。
+> - **「自动检测」标签**复刻 `Y9()` 的
+>   `W = q ? `${q} (${t("languages.auto")})` : j`（`:83590`）⇒ 已知页面语言时显示
+>   「英语 (English) (自动检测)」；且**仅在页面语言变化时**重建列表（popup 状态 2s 轮询）。
+> - **样式**：原版 `base.css` 调色板以 CSS 变量落进 `src/styles/common.css`
+>   （`--c-22/33/99/cc/e6/f5/ff`、`--p-main/--p-weak`、`--s-1/--s-1-weak`、
+>   `--input-bg-base/--input-border`，亮/暗两套）；
+>   抽屉一律用 `select-drawer-*` 作用域，不污染我们自己的「更多」抽屉（`.drawer*`）。
+> - **顺带修正**：`orderLanguages()` 未去重（原版 `Q$()`/`PE()` 内部用 `Set`）⇒
+>   设置页目标语言在「当前目标 = 界面语言」时出现**两项重复**；现已去重。
+> - **验证**：新增 `tests/ui/language-picker.test.ts`（7 条）、
+>   `tests/entry/picker-helpers.ts`；改 `tests/entry/popup-entry*.test.ts`、
+>   `tests/entry/options-*.test.ts`、`tests/e2e/config-ui.test.ts`、`tools/ui-smoke.mjs`；
+>   `tests/shared/languages.test.ts` 增 1 条（去重语义）；
+>   `npm run check` ⇒ tests **1754 / pass 1754 / fail 0**；
+>   headed Edge 真浏览器截图自检（popup 抽屉 + 设置页下拉 + 搜索过滤 + 暗色主题）。
+> - **有意不复刻**：原版 popup 的 **legacy 布局**（`.legacy-popup-root` 那套
+>   `::after` 文字标签「原文语言/目标语言」、`height: 55px`）—— 本项目复刻**现代布局**，
+>   且 2026-11-17 用户明确要求去掉「原文语言/目标语言」文字标签。
+> - 详见 `docs/process/ALIGNMENT-ORIGINAL.md` 的 **D-028** 条目与 `docs/delivery/DESIGN.md` §12.4.0i。
+
 > **2026-11-25 版本 0.0.63（补 F-076：把原版「按网址生效」的配置族一次取齐 —— 强制源语言 / 覆写翻译模式 / 禁止动态重扫）**：
 > F-075（0.0.62）只取了原版网址族里「最容易想到的三个」顶层字段
 > （`translationUrlPattern` / `userBlockUrls` / `blockUrls`），
