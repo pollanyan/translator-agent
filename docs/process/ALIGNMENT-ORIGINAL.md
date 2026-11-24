@@ -6108,3 +6108,113 @@ loading 插在容器外 ⇒ 该 mutation 的 `target` 落在容器外 ⇒
   ⇒ 是 `verify:config` 的逐项比对把它抓出来的（不是测试跑出来的）。
 - **两种「不翻译」语义不能混**：`excludeMatches` = **只关自动翻译**（手动照翻）；
   `userBlockUrls`/`blockUrls` = **整页不翻**（手动也挡）⇒ 差一个 `mpt()` 末行。
+
+### F-076 「按网址生效」的配置族只落了第 1 部分：缺 `sourceLanguageUrlPattern` / `translationModeUrlPattern` / `mutationBlockUrls`（2026-11-25 定案并修复）
+
+**现象**：
+- F-075（v0.0.62）只落地了原版网址族里的
+  `translationUrlPattern` / `userBlockUrls` / `blockUrls` 三个顶层字段，
+  其余**有运行时消费点**的网址字段我们**一个都没有**：
+  - 按网址**强制源语言**（`sourceLanguageUrlPattern`）⇒ 我们零实现：
+    用户在某个站点配了「这个站按日语读」，原版会强制按日语翻，我们没有这个能力；
+  - 按网址**覆写翻译模式**（`translationModeUrlPattern`）⇒ 我们零实现：
+    原版对 `app.immersivetranslate.*/pdf/` 这类页面强制**仅译文**（`translationMatches`）
+    或**双语**（`dualMatches`），我们一律按用户设定的模式渲染；
+  - 按网址**禁止动态重扫**（`mutationBlockUrls`）⇒ 我们零实现：
+    原版对 `*.larkoffice.com` / `*.larksuite.com` **不注册动态容器观察器**
+    （页面此后新增内容不补翻），我们照翻。
+
+**原版逐字取证**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+- **强制源语言**：`Lr()`（`content_main/mK_2.js:18377-18394`）：
+  ```js
+  let L = Object.keys(sourceLanguageUrlPattern);
+  let O = {};
+  for (let re of L) {
+      let le = sourceLanguageUrlPattern[re];
+      if (le && le.matches) { for (let ge of le.matches) { O[ge] = re; } }
+  }
+  let U = dy(url, Object.keys(O));
+  if (U) { o = O[U] ?? "auto"; }
+  ```
+  ⇒ 形状 = `{ [语言码]: { matches: string[] } }`；命中 ⇒ 页面级源语言**直接取该语言码**，
+  **不再走页面语言检测**（`entry.js:110641-110644`：
+  `e_sourceLanguage = e.sourceLanguage; if (e_sourceLanguage === "auto") { e_sourceLanguage = await detectCurrentPageLanguage(); }`）。
+  出厂 `{}`（`recovery-v1.34.4-functions/original-default-config.content.json`）。
+- **覆写翻译模式**：`See()`（`content_main/mK_2.js:11253-11271`）：
+  ```js
+  let o = e.config.translationModeUrlPattern?.dualMatches?.find((s) => gt(e.url, s));
+  if (e.config.translationModeUrlPattern?.translationMatches?.find((s) => gt(e.url, s))) {
+      return "translation";
+  }
+  if (o) { return "dual"; }
+  ```
+  ⇒ **`translationMatches` 优先于 `dualMatches`**；都没命中 ⇒ 保留用户设定。
+  调用点 `content_main/entry.js:110646-110651`：命中 ⇒ 用 `translationMode: r`
+  **重建全局上下文**（覆写用户设定的模式）。
+  出厂：`dualMatches` 为空、`translationMatches` 有一条指向原厂 PDF 页的通配符。
+- **禁止动态重扫**：`Lr()`（`content_main/mK_2.js:18376`）：
+  `let isMutationTranslationExcludeUrl = gt(url, config.mutationBlockUrls);`
+  消费点：`content_main/entry.js:24727`（mutation 观察器早退）、`:24791`
+  （**不注册 dynamicContainerObserver**）、`:25159/25170/25200`、`:25957/25966`。
+  出厂 `["*.larkoffice.com", "*.larksuite.com"]`。
+
+**v0.0.62 失配点**：
+- `src/shared/schema/user-settings.ts`：无 `sourceLanguageUrlPattern` /
+  `translationModeUrlPattern` / `mutationBlockUrls`；
+  `scripts/verify-config-parity.mjs` 里这三个键都在**前缀豁免表**里
+  （`/^mutationBlockUrls$/` 等）⇒ 门禁不会报，但功能确实缺。
+- `src/shared/site-url-pattern.ts`：只有 `isAlwaysTranslateUrl()` / `isNeverTranslateUrl()` /
+  `applySiteUrlPatternMode()` 三个判定，没有「按网址改源语言 / 改模式 / 禁重扫」。
+- `src/content/index.ts`：源语言只来自用户设置（`settings.sourceLanguage`）与页面语言检测；
+  翻译模式只来自 `settings.translationMode`；动态重扫只看
+  `mutationConfig.enableObserver`，不看网址。
+
+**修复（v0.0.63）**：
+- **schema**（`src/shared/schema/user-settings.ts`）：新增三个顶层字段
+  `sourceLanguageUrlPattern`（默认 `{}`）、
+  `translationModeUrlPattern`（默认 `{dualMatches: [], translationMatches: ['https://app.immersivetranslate.*/pdf/']}`）、
+  `mutationBlockUrls`（默认 `['*.larkoffice.com', '*.larksuite.com']`），各自带原版逐字注释。
+- **判定**（`src/shared/site-url-pattern.ts`）：新增
+  `resolveSourceLanguageForUrl(url, pattern)`（复刻 `Lr()` 的 `O` 汇总 + `dy()` 命中）、
+  `resolveTranslationModeForUrl(url, pattern, current)`（复刻 `See()`，`translationMatches` 优先）。
+- **内容脚本**（`src/content/index.ts`）：
+  - `effectiveSourceLanguage(settings)`：网址强制 > 用户设置 > `'auto'`；
+    命中网址强制时**不再走页面语言检测**（与 `entry.js:110641-110644` 一致）；
+  - `effectiveTranslationMode(settings)`：网址命中 ⇒ 覆写用户模式，否则用用户模式；
+    渲染、状态上报（`applyState`）统一走它；
+  - `setupDynamicRescan()`：命中 `mutationBlockUrls` ⇒ **直接不挂动态重扫**
+    （原版 `entry.js:24791` 的「不注册 dynamicContainerObserver」）。
+- **逐段语言检测**（`src/content/source-language.ts`）：网址强制的源语言作为
+  逐段检测的**首选候选**（原版 `Lr()` 把 `o` 直接写进请求的 `from`）。
+
+**验证**：
+- 新增 `tests/entry/content-url-source-language.test.ts`（1 条：命中网址 ⇒ 请求 `from` 为该语言码）、
+  `tests/entry/content-url-translation-mode.test.ts`（1 条：命中 `translationMatches` ⇒ 段落按仅译文渲染）、
+  `tests/entry/content-url-mutation-block.test.ts`（2 条：命中 ⇒ **不注册 MutationObserver** +
+  新增段落不补翻）；`tests/shared/site-url-pattern.test.ts` 扩 3 条（新判定）。
+- `npm run check` ⇒ tests 1747 / pass 1747 / fail 0；`verify:config`
+  「已声明并比对 **139** 项；显式豁免 38 项 + 113 项；**未登记 0 项**」；
+  `npm run lint`、`npm run format:check` 全绿。
+
+**仍登记为未实现（本项目无对应子系统，不属缺陷）**：
+- `inputTranslationBlockUrls`：原版用于「输入翻译」排除，本项目**没有输入翻译**；
+- `immediateTranslationPattern` + `translationStartMode`（dynamic/immediate）：
+  原版用于「页面加载即翻译」，本项目只有 `translationUrlPattern.matches` 这一条路径；
+- `defaultAlwaysTranslatedUrls` + `enableDefaultAlwaysTranslatedUrls`：
+  原版是**配置迁移**（`content_main/mK_2.js:985-1030`，把默认 7 条并进用户的
+  `translationUrlPattern.matches` 并持久化），不是运行时判定 ⇒ 我们不做这层迁移；
+- `translationModeLanguagePattern` / `translationLanguagePairs`：
+  原版按「语言对」覆写模式，本项目无此概念；
+- `generalRule.selectionTranslation.urlPattern` / `generalRule.aiWriting.urlPattern`：
+  原版用于划词翻译 / AI 写作排除，本项目**没有这两个功能**。
+
+**教训**：
+- **同一族配置要一次取齐**：F-075 只取了网址族里「最容易想到的三个」，
+  剩下三个有明确消费点的（强制源语言 / 覆写模式 / 禁重扫）被漏掉 ⇒
+  判据应当是「原版有没有运行时消费点」，而不是「这个字段好不好理解」。
+- **出厂值里带非空默认的字段优先**：`translationModeUrlPattern.translationMatches`
+  出厂就有一条指向原厂 PDF 页 ⇒ 说明原版**默认就在用它** ⇒ 漏实现等于默认行为就不一样。
+- **测「不做什么」要有区分度**：本轮「命中 `mutationBlockUrls` ⇒ 不注册观察器」
+  的断言最初是**空转**的（去掉配置后同样通过）—— 排查后确认是断言时机早于
+  `translate:start`（观察器在翻译时才挂）⇒ 改成「先派发翻译、再断言 observe 记录」，
+  并用「去掉 `mutationBlockUrls` ⇒ 应 observe 到 body」做反向对照 ⇒ 断言才有意义。

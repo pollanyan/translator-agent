@@ -2292,6 +2292,32 @@ loading @23433 的 `zp(ctx, _, k.commonAncestorContainer, [L], O, true)`）。
 - `src/ui/options/index.ts` + `public/options.html`：三个网址列表块（禁用的网站 /
   总是翻译的网站 / 从不翻译的网站），加进一侧时从另一侧剔除同一条。
 
+### 12.4.0h 按网址**强制源语言 / 覆写翻译模式 / 禁止动态重扫**（v0.0.63 · ALIGNMENT F-076）
+
+F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下三个**有运行时消费点**的字段。
+
+| 字段                        | 语义                                      | 出厂默认                                                                           | 原版证据                                                                          |
+| --------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `sourceLanguageUrlPattern`  | 命中 ⇒ **强制源语言**，不再走页面语言检测 | `{}`                                                                               | `Lr()` `content_main/mK_2.js:18377-18394`、`content_main/entry.js:110641-110644`  |
+| `translationModeUrlPattern` | 命中 ⇒ **覆写用户设定的翻译模式**         | `{dualMatches: [], translationMatches: ['https://app.immersivetranslate.*/pdf/']}` | `See()` `content_main/mK_2.js:11253-11271`、`content_main/entry.js:110646-110651` |
+| `mutationBlockUrls`         | 命中 ⇒ **不注册动态容器观察器**（不补翻） | `['*.larkoffice.com', '*.larksuite.com']`                                          | `Lr()` `content_main/mK_2.js:18376`、`content_main/entry.js:24727`、`:24791`      |
+
+判定与落点：
+
+- `resolveSourceLanguageForUrl(url, pattern)` ≡ 原版 `Lr()`：把各语言的 `matches`
+  汇总成「模式 → 语言码」映射，取**第一个命中的模式**；未命中 ⇒ `"auto"`。
+  命中时原版调 `xa(O[U])` ⇒ `_S`（强制语言）被改写 ⇒ `xr()`（页面语言候选）也被取代
+  ⇒ 本项目 `effectiveSourceLanguage()` 的优先级 = **网址强制 > 用户设置 > auto**。
+- `resolveTranslationModeForUrl(url, pattern, current)` ≡ 原版 `See()`：
+  **`translationMatches` 优先于 `dualMatches`**；都没命中 ⇒ 保留用户设定的模式。
+  落点：`renderParagraph()` 的渲染分支、`applyState()`、状态上报 `mode` 三处统一走
+  `effectiveTranslationMode()`。
+- `mutationBlockUrls` 命中 ⇒ `setupDynamicRescan()` 直接返回 `null`
+  ⇒ 既不注册 `document.body` 的 MutationObserver，也不做 mutation 重扫
+  （原版 `entry.js:24791` 的「不注册 dynamicContainerObserver」）。
+- 逐段语言检测：`src/content/source-language.ts` 的 `detectLocalLanguages()` 新增
+  `forcedSourceLanguage` 参数，网址强制的语言**取代**第三候选（优先于用户设置与页面语言）。
+
 ### 12.4.0 扫描时隐藏的元素：**变可见后重新处理**（2026-11-21 按原版源码补齐）
 
 > 用户主诉：「滚到新视口后，新版不翻译 / 无圈圈；原版正常。」
@@ -2970,7 +2996,7 @@ getMessage 返回空串时跳过替换。动态文案用 `t(key, ...args)`，`$1
 | popup 功能按钮 | `WR()` 4 项：文档翻译 / 文本翻译 / 鼠标悬停 / 划词翻译                                        | **仅 2 项**（鼠标悬停 / 划词翻译）；前两项点开 PDF/文档工作台，SPEC §3.2 排除                                                                                                                                                                                                                                 |
 | popup footer   | `ZR()`：左设置 / 中「隐私持续保护中」+ 版本 / 右更多功能                                      | 三栏保留；**中栏只留版本号**（隐私保护属 SPEC §3.2 排除）                                                                                                                                                                                                                                                     |
 | popup 其它     | `always-translate-this-site` / AI 精翻开关 / More 抽屉                                        | AI 精翻开关（原版 pro 门控 ⇒ 本项目**不设门槛**）；「翻译服务设置」深链；More 抽屉 4 开关已全量接线（F-055，**无**「开发中」徽标）；AI 专家下拉标注「开发中」（提示词由服务端下发，本项目不搬）；**抽屉首行补上原版「当前网站翻译设置」三态**（跟随全局/自动翻译/不自动翻译，F-064）+ 「AI 术语库设置」动作行 |
-| popup 语言下拉 | 原版是**可搜索的自定义下拉**，128 码，按服务支持语言过滤（`kP()` popup.js:77652），带最近使用 | 语言**集合与标签与排序**已对齐（128 码 / `Ht()` / `RE()`，F-066）；**控件形态仍是原生 `<select>`**、无搜索、无按服务过滤（D-028）                                                                                                                                                                             |
+| popup 语言下拉 | 原版是**可搜索的自定义下拉**，128 码，按服务支持语言过滤（`kP()` popup.js:77652），带最近使用 | **v0.0.64 起控件形态已对齐**（自绘可搜索面板 + 抽屉 + 键盘导航，§12.4.0i）；语言**集合/标签/排序/按服务过滤/最近使用**也已对齐（F-066 / D-028）                                                                                                                                                               |
 | options 服务页 | 服务列表（每行：状态 / 设为默认 / 验证 / 编辑 / 删除）                                        | §4.0 翻译服务列表（`设为默认` / `测试服务` / `编辑` / `删除`）                                                                                                                                                                                                                                                |
 | options 主题   | 24 个译文主题 + 实时预览 + 字体 + loading 主题                                                | 主题全集 24 项（按原版 `vAe` 枚举）+ 预览 + `selectTranslationFont` + `loadingTheme`                                                                                                                                                                                                                          |
 | options 导航   | 单页分区（`pit()` 16 项动态导航）                                                             | 左侧导航 **10 项**（按 SPEC §3.2 过滤后）+ 右侧可滚动通览（用户认可）+ **顶部全盘搜索**                                                                                                                                                                                                                       |

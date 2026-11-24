@@ -582,6 +582,52 @@
 > 是 `verify:config` 的逐项比对抓出来的（不是单测抓的）；
 > ③ 差一行原版代码就是两种语义（`mpt()` 末行区分「只关自动」与「整页不翻」）。
 >
+> 🔴 **最新状态指针（2026-11-25 · v0.0.63 补 F-076：把原版「按网址生效」的配置族一次取齐 —— 强制源语言 / 覆写翻译模式 / 禁止动态重扫）**：
+> F-075（v0.0.62）只取了原版网址族里「最容易想到的三个」顶层字段，
+> 剩下三个**有明确运行时消费点**的字段我们一个都没有 ⇒ 本轮补齐。
+>
+> **本轮新增的三个顶层字段**（`src/shared/schema/user-settings.ts`，各自带原版逐字注释）：
+> - `sourceLanguageUrlPattern`（默认 `{}`）：形状 `{ [语言码]: { matches: string[] } }`。
+>   原版 `Lr()`（`content_main/mK_2.js:18377-18394`）把各语言的 `matches` 汇总成
+>   「模式 → 语言码」映射，取**第一个命中的模式** ⇒ 命中 ⇒ **直接取该语言码**、
+>   **不再走页面语言检测**（`content_main/entry.js:110641-110644`）。
+> - `translationModeUrlPattern`（默认 `{dualMatches: [], translationMatches: ['https://app.immersivetranslate.*/pdf/']}`）。
+>   原版 `See()`（`content_main/mK_2.js:11253-11271`）⇒ **`translationMatches` 优先于 `dualMatches`**，
+>   命中 ⇒ **覆写用户设定的模式**（调用点 `content_main/entry.js:110646-110651`）。
+> - `mutationBlockUrls`（默认 `['*.larkoffice.com', '*.larksuite.com']`）。
+>   原版 `Lr()`（`mK_2.js:18376`）+ 消费点 `content_main/entry.js:24727`、`:24791`
+>   ⇒ 命中 ⇒ **不注册 dynamicContainerObserver**（页面此后新增内容不补翻）。
+>
+> **落点**：
+> - 新判定 `src/shared/site-url-pattern.ts`：`resolveSourceLanguageForUrl()`、
+>   `resolveTranslationModeForUrl()`（沿用 `matchUrlPattern()` = 原版 `dy()`/`Mt()` 算法）。
+> - 内容脚本 `src/content/index.ts`：`effectiveSourceLanguage()`（网址强制 > 用户设置 > auto）、
+>   `effectiveTranslationMode()`（渲染 / `applyState` / 状态上报三处统一走它）、
+>   `setupDynamicRescan()`（命中 `mutationBlockUrls` ⇒ 直接返回 `null`）。
+> - 逐段语言检测 `src/content/source-language.ts`：`detectLocalLanguages()` 新增
+>   `forcedSourceLanguage` 参数 ⇒ 网址强制的语言**取代**第三候选。
+>
+> **验证**：新增 `tests/entry/content-url-source-language.test.ts`（1 条）、
+> `tests/entry/content-url-translation-mode.test.ts`（1 条）、
+> `tests/entry/content-url-mutation-block.test.ts`（2 条），
+> `tests/shared/site-url-pattern.test.ts` 扩 3 条；`npm run check` ⇒ tests
+> **1747 / pass 1747 / fail 0**，`verify:config` **139** 项逐条比对**未登记 0 项**，
+> lint 与 format 全绿。
+> **仍登记为未实现**（本项目无对应子系统，已在 ALIGNMENT F-076 落账）：
+> `inputTranslationBlockUrls`（无输入翻译）、`immediateTranslationPattern` +
+> `translationStartMode`（原版「加载即翻译」另一条路径）、`defaultAlwaysTranslatedUrls`
+> （原版是**配置迁移**不是运行时判定）、`translationModeLanguagePattern` /
+> `translationLanguagePairs`、`selectionTranslation.urlPattern` / `aiWriting.urlPattern`
+> （无划词翻译 / AI 写作）。
+> **教训**：① 同一族配置要**一次取齐** —— 判据应当是「原版有没有运行时消费点」，
+> 而不是「这个字段好不好理解」；
+> ② 出厂值里**带非空默认**的字段优先 —— `translationModeUrlPattern.translationMatches`
+> 出厂就有一条 ⇒ 说明原版默认就在用它 ⇒ 漏实现等于默认行为就不一样；
+> ③ 测「不做什么」要有**区分度** —— 本轮「命中 `mutationBlockUrls` ⇒ 不注册观察器」的断言
+> 最初**空转**（去掉配置后同样通过），排查后确认是断言时机早于 `translate:start`
+> （观察器在翻译时才挂）⇒ 改成「先派发翻译、再断言 observe 记录」，
+> 并用「去掉配置 ⇒ 应 observe 到 body」做反向对照，断言才有意义。
+>
 > 🔴 **历史状态指针（2026-11-22 晚 · v0.0.48 收口：服务默认值全对齐 + 快照矩阵重采 16/16 全绿）**：
 > **v0.0.44～v0.0.48 的全部改动已用快照口径（`--snapshot`，冻结 DOM）重采矩阵：
 > edge 16/16 全 ✅**（漏译 0.0～0.5%、多译 0.0～1.6%、落点全 0.0%），

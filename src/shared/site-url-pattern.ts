@@ -31,7 +31,7 @@
  *   - `ca()`（`popup.js:8390-8400`）= `Array.from(new Set([...list, hostname]))`。
  */
 
-import { matchUrlPattern } from './url-pattern.ts'
+import { findMatchingUrlPattern, matchUrlPattern } from './url-pattern.ts'
 
 /** `translationUrlPattern` 的两个列表（去重、字符串化）。 */
 export interface UrlPatternLists {
@@ -124,4 +124,84 @@ export function applySiteUrlPatternMode(
     matches: removeMatching(lists.matches),
     excludeMatches: removeMatching(lists.excludeMatches),
   }
+}
+
+/**
+ * 按网址覆写**源语言**的配置形状（原版顶层 `sourceLanguageUrlPattern`）：
+ * `{ [语言码]: { matches: string[] } }`。
+ */
+export interface SourceLanguageUrlPattern {
+  readonly [language: string]: { readonly matches?: readonly string[] } | undefined
+}
+
+/**
+ * 当前网址命中的**强制源语言**（原版 `Lr()`，`content_main/mK_2.js:18377-18394`）。
+ *
+ * 原版逐字：
+ * ```js
+ * let L = Object.keys(sourceLanguageUrlPattern);
+ * let O = {};
+ * for (let re of L) {
+ *     let le = sourceLanguageUrlPattern[re];
+ *     if (le && le.matches) {
+ *         for (let ge of le.matches) { O[ge] = re; }
+ *     }
+ * }
+ * let _ = Object.keys(O);
+ * let U = dy(url, _);
+ * if (U) { o = O[U] ?? "auto"; }
+ * ```
+ * ⇒ 把各语言的 `matches` 汇总成「模式 → 语言码」映射，再取**第一个命中的模式**。
+ * 未命中 ⇒ `"auto"`（表示「不强制」，由页面语言检测决定）。
+ */
+export function resolveSourceLanguageForUrl(
+  url: string,
+  pattern: SourceLanguageUrlPattern | undefined,
+): string {
+  if (!url || !/^https?:/.test(url)) return 'auto'
+  const map = new Map<string, string>()
+  for (const [language, entry] of Object.entries(pattern ?? {})) {
+    const matches = entry?.matches
+    if (!Array.isArray(matches)) continue
+    for (const item of matches) {
+      if (typeof item === 'string' && item) map.set(item, language)
+    }
+  }
+  if (map.size === 0) return 'auto'
+  const hit = findMatchingUrlPattern(url, [...map.keys()])
+  return hit ? (map.get(hit) ?? 'auto') : 'auto'
+}
+
+/**
+ * 按网址覆写**翻译模式**（原版顶层 `translationModeUrlPattern`）。
+ *
+ * 原版 `See()`（`content_main/mK_2.js:11253-11271`）：
+ * ```js
+ * let o = e.config.translationModeUrlPattern?.dualMatches?.find((s) => gt(e.url, s));
+ * if (e.config.translationModeUrlPattern?.translationMatches?.find((s) => gt(e.url, s))) {
+ *     return "translation";
+ * }
+ * if (o) { return "dual"; }
+ * ```
+ * ⇒ **`translationMatches` 优先于 `dualMatches`**；都没命中 ⇒ 返回 `null`
+ * （调用方保留用户设定的模式）。
+ */
+export function resolveTranslationModeForUrl(
+  url: string,
+  pattern:
+    | {
+        readonly dualMatches?: readonly string[]
+        readonly translationMatches?: readonly string[]
+      }
+    | undefined,
+  current: 'dual' | 'translation',
+): 'dual' | 'translation' {
+  if (!url || !/^https?:/.test(url)) return current
+  const translation = (pattern?.translationMatches ?? []).some((entry) =>
+    matchUrlPattern(url, [entry]),
+  )
+  if (translation) return 'translation'
+  const dual = (pattern?.dualMatches ?? []).some((entry) => matchUrlPattern(url, [entry]))
+  if (dual) return 'dual'
+  return current
 }

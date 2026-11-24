@@ -999,6 +999,69 @@ export const userSettingsSchema = z.looseObject({
       'file://*/*\\.svg',
     ]),
   /**
+   * 按网址**强制源语言**（原版顶层 `sourceLanguageUrlPattern`）。
+   *
+   * 形状：`{ [语言码]: { matches: string[] } }`。
+   *
+   * 原版逐字（`content_main/mK_2.js:18377-18394` `Lr()`）：
+   * ```js
+   * let L = Object.keys(sourceLanguageUrlPattern);
+   * let O = {};
+   * for (let re of L) {
+   *     let le = sourceLanguageUrlPattern[re];
+   *     if (le && le.matches) { for (let ge of le.matches) { O[ge] = re; } }
+   * }
+   * let U = dy(url, Object.keys(O));
+   * if (U) { o = O[U] ?? "auto"; }
+   * ```
+   * ⇒ 命中 ⇒ 页面级源语言直接取该语言码（**不再走页面语言检测**，
+   * 见 `entry.js:110641-110644`：`e_sourceLanguage = e.sourceLanguage;
+   * if (e_sourceLanguage === "auto") { e_sourceLanguage = await detectCurrentPageLanguage(); }`）。
+   *
+   * 出厂 `{}`（`original-default-config.content.json`）⇒ 默认不生效。
+   */
+  sourceLanguageUrlPattern: z
+    .record(z.string(), z.object({ matches: z.array(z.string()).default([]) }))
+    .default({}),
+  /**
+   * 按网址覆写**翻译模式**（原版顶层 `translationModeUrlPattern`）。
+   *
+   * 原版逐字（`content_main/mK_2.js:11253-11271` `See()`）：
+   * ```js
+   * let o = e.config.translationModeUrlPattern?.dualMatches?.find((s) => gt(e.url, s));
+   * if (e.config.translationModeUrlPattern?.translationMatches?.find((s) => gt(e.url, s))) {
+   *     return "translation";
+   * }
+   * if (o) { return "dual"; }
+   * ```
+   * ⇒ **`translationMatches` 优先于 `dualMatches`**；都没命中 ⇒ 保留用户设定。
+   * 调用点 `content_main/entry.js:110646-110651`：命中 ⇒ 用 `translationMode: r`
+   * 重建全局上下文（**覆写**用户设定的模式）。
+   *
+   * 出厂：`dualMatches` 为空、`translationMatches` 有一条指向原厂 PDF 页的
+   * 通配符（见下方默认值；`original-default-config.content.json`）。
+   */
+  translationModeUrlPattern: z
+    .object({
+      dualMatches: z.array(z.string()).default([]),
+      translationMatches: z.array(z.string()).default([]),
+    })
+    .default({ dualMatches: [], translationMatches: ['https://app.immersivetranslate.*/pdf/'] }),
+  /**
+   * 禁止**动态重扫**的网址（原版顶层 `mutationBlockUrls`）——
+   * 命中 ⇒ 不注册动态容器观察器、不处理 mutation。
+   *
+   * 原版逐字（`content_main/mK_2.js:18376` `Lr()`）：
+   * `let isMutationTranslationExcludeUrl = gt(url, config.mutationBlockUrls);`
+   * 消费点：`content_main/entry.js:24727`（mutation 观察器早退）、
+   * `:24791`（**不注册 dynamicContainerObserver**）、`:25159/25170/25200`、
+   * `:25957/25966`。
+   *
+   * 出厂 `["*.larkoffice.com", "*.larksuite.com"]`
+   * （`original-default-config.content.json`）。
+   */
+  mutationBlockUrls: z.array(z.string()).default(['*.larkoffice.com', '*.larksuite.com']),
+  /**
    * 「逐段语言检测」的 URL / 选择器模式（原版顶层 `translationParagraphLanguagePattern`）。
    *
    * - 命中 `matches`（或 `selectorMatches`）的页面 ⇒ **强制逐段语言检测**

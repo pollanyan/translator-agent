@@ -13,6 +13,8 @@ import {
   isAlwaysTranslateUrl,
   isNeverTranslateUrl,
   normalizeUrlPatternLists,
+  resolveSourceLanguageForUrl,
+  resolveTranslationModeForUrl,
 } from '../../src/shared/site-url-pattern.ts'
 
 test('normalizeUrlPatternLists：规整任意形状（对齐原版配置读取）', () => {
@@ -82,4 +84,52 @@ test('applySiteUrlPatternMode：追加去重（hostname 已在列表里不重复
   const current = { matches: ['example.com'], excludeMatches: [] }
   const next = applySiteUrlPatternMode(current, 'https://example.com/a', 'always')
   assert.deepEqual(next.matches, ['example.com'])
+})
+
+test('resolveSourceLanguageForUrl：命中网址模式 ⇒ 取该语言码（原版 Lr()）', () => {
+  const pattern = {
+    'zh-CN': { matches: ['zh.example.com'] },
+    en: { matches: ['en.example.com', '*.en.example.org'] },
+  }
+  assert.equal(resolveSourceLanguageForUrl('https://zh.example.com/a', pattern), 'zh-CN')
+  assert.equal(resolveSourceLanguageForUrl('https://en.example.com/a', pattern), 'en')
+  assert.equal(resolveSourceLanguageForUrl('https://sub.en.example.org/a', pattern), 'en')
+  assert.equal(resolveSourceLanguageForUrl('https://other.example.com/a', pattern), 'auto')
+  assert.equal(resolveSourceLanguageForUrl('https://other.example.com/a', undefined), 'auto')
+  assert.equal(resolveSourceLanguageForUrl('about:blank', pattern), 'auto')
+})
+
+test('resolveSourceLanguageForUrl：多个语言命中同一个网址 ⇒ 取模式归属的那个语言', () => {
+  const pattern = {
+    'zh-CN': { matches: ['example.com'] },
+    ja: { matches: ['example.com'] },
+  }
+  // 原版 `O[ge] = re` ⇒ 后写入的同名模式覆盖先写入的
+  assert.equal(resolveSourceLanguageForUrl('https://example.com/', pattern), 'ja')
+})
+
+test('resolveTranslationModeForUrl：translationMatches 优先于 dualMatches（原版 See()）', () => {
+  const pattern = {
+    dualMatches: ['dual.example.com'],
+    translationMatches: ['only.example.com'],
+  }
+  assert.equal(
+    resolveTranslationModeForUrl('https://only.example.com/', pattern, 'dual'),
+    'translation',
+  )
+  assert.equal(
+    resolveTranslationModeForUrl('https://dual.example.com/', pattern, 'translation'),
+    'dual',
+  )
+  // 都没命中 ⇒ 保留当前模式
+  assert.equal(resolveTranslationModeForUrl('https://other.example.com/', pattern, 'dual'), 'dual')
+  assert.equal(
+    resolveTranslationModeForUrl('https://other.example.com/', pattern, 'translation'),
+    'translation',
+  )
+  assert.equal(
+    resolveTranslationModeForUrl('https://other.example.com/', undefined, 'dual'),
+    'dual',
+  )
+  assert.equal(resolveTranslationModeForUrl('about:blank', pattern, 'dual'), 'dual')
 })

@@ -4,6 +4,42 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-25 版本 0.0.63（补 F-076：把原版「按网址生效」的配置族一次取齐 —— 强制源语言 / 覆写翻译模式 / 禁止动态重扫）**：
+> F-075（0.0.62）只取了原版网址族里「最容易想到的三个」顶层字段
+> （`translationUrlPattern` / `userBlockUrls` / `blockUrls`），
+> 剩下三个**有明确运行时消费点**的字段我们一个都没有 ⇒ 本轮补齐。
+> - **新增顶层字段**（`src/shared/schema/user-settings.ts`，各自带原版逐字注释）：
+>   - `sourceLanguageUrlPattern`（默认 `{}`）：形状 `{ [语言码]: { matches: string[] } }`；
+>     证据 `Lr()` `content_main/mK_2.js:18377-18394`
+>     （汇总「模式 → 语言码」→ `dy()` 命中 ⇒ **直接取该语言码**）。
+>     命中后**不再走页面语言检测**（`content_main/entry.js:110641-110644`）。
+>   - `translationModeUrlPattern`（默认 `{dualMatches: [], translationMatches: ['https://app.immersivetranslate.*/pdf/']}`）：
+>     证据 `See()` `content_main/mK_2.js:11253-11271`
+>     ⇒ **`translationMatches` 优先于 `dualMatches`**，命中 ⇒ 覆写用户设定的模式
+>     （调用点 `content_main/entry.js:110646-110651`）。
+>   - `mutationBlockUrls`（默认 `['*.larkoffice.com', '*.larksuite.com']`）：
+>     证据 `Lr()` `content_main/mK_2.js:18376`
+>     + 消费点 `content_main/entry.js:24727`、`:24791`（**不注册 dynamicContainerObserver**）。
+> - **新判定**（`src/shared/site-url-pattern.ts`）：`resolveSourceLanguageForUrl()`、
+>   `resolveTranslationModeForUrl()`（沿用 `matchUrlPattern()` = 原版 `dy()`/`Mt()` 算法）。
+> - **内容脚本**（`src/content/index.ts`）：`effectiveSourceLanguage()`（网址强制 > 用户设置 > auto）、
+>   `effectiveTranslationMode()`（网址命中 ⇒ 覆写模式；渲染 / `applyState` / 状态上报统一走它）、
+>   `setupDynamicRescan()`（命中 `mutationBlockUrls` ⇒ **整个动态重扫不挂**）。
+> - **逐段语言检测**（`src/content/source-language.ts`）：网址强制的源语言作为
+>   **第三候选的替代**（原版 `xa(O[U])` ⇒ `_S` 被改写），优先级高于用户设置与页面语言。
+> - **验证**：新增 `tests/entry/content-url-source-language.test.ts`（1 条）、
+>   `tests/entry/content-url-translation-mode.test.ts`（1 条）、
+>   `tests/entry/content-url-mutation-block.test.ts`（2 条），
+>   `tests/shared/site-url-pattern.test.ts` 扩 3 条；
+>   `npm run check` ⇒ tests **1747 / pass 1747 / fail 0**，
+>   `verify:config` **139** 项逐条比对**未登记 0 项**，lint 与 format 全绿。
+> - **仍登记为未实现**（本项目无对应子系统）：`inputTranslationBlockUrls`（无输入翻译）、
+>   `immediateTranslationPattern` + `translationStartMode`（原版「加载即翻译」另一条路径）、
+>   `defaultAlwaysTranslatedUrls`（原版是**配置迁移**不是运行时判定）、
+>   `translationModeLanguagePattern` / `translationLanguagePairs`、
+>   `selectionTranslation.urlPattern` / `aiWriting.urlPattern`（无划词翻译 / AI 写作）。
+> - 详见 `docs/process/ALIGNMENT-ORIGINAL.md` 的 **F-076** 条目。
+
 > **2026-11-25 版本 0.0.62（补 F-075：落地原版顶层「按网址生效」配置族——`translationUrlPattern` / `userBlockUrls` / `blockUrls`，popup 三态改回原版载体）**：
 > 原版把「总是翻译此网站 / 从不翻译此网站」写在**顶层配置**
 > `translationUrlPattern.matches/excludeMatches`，设置页「更多进阶设置」里可编辑；

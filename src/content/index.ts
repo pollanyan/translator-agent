@@ -42,7 +42,12 @@ import {
 } from './in-place.ts'
 import { isRtl, isSameTargetLang } from '../shared/lang.ts'
 import { matchUrlAndSelectorPattern, matchUrlPattern } from '../shared/url-pattern.ts'
-import { isAlwaysTranslateUrl, isNeverTranslateUrl } from '../shared/site-url-pattern.ts'
+import {
+  isAlwaysTranslateUrl,
+  isNeverTranslateUrl,
+  resolveSourceLanguageForUrl,
+  resolveTranslationModeForUrl,
+} from '../shared/site-url-pattern.ts'
 import { shouldSkipSegment } from './same-lang-filter.ts'
 import { matchLanguagePattern } from '../shared/languages.ts'
 import { additionalExcludeSelectorsForArea, excludeTagsForArea } from './scan-rule.ts'
@@ -556,6 +561,43 @@ async function loadSettings(url: string = window.location.href): Promise<UserSet
   return null
 }
 
+/**
+ * 生效的**用户指定源语言**。
+ *
+ * 原版 `Lr()`（`content_main/mK_2.js:18377-18394`）里，网址命中
+ * `sourceLanguageUrlPattern` 时会调 `xa(O[U])`（`mK_2.js:2866-2868`）
+ * ⇒ **`_S = 强制语言`** ⇒ `RS()`（请求的 `from`）与 `xr()`（页面语言候选）
+ * 都被它取代。
+ *
+ * ⇒ 本项目等价物：网址强制的语言**优先于**用户设置。
+ */
+function effectiveSourceLanguage(settings: UserSettings): string {
+  const forced = resolveSourceLanguageForUrl(location.href, settings.sourceLanguageUrlPattern)
+  if (forced !== 'auto') return forced
+  return settings.sourceLanguage ?? 'auto'
+}
+
+/**
+ * 生效的翻译模式（双语 / 仅译文）。
+ *
+ * 原版 `See()`（`content_main/mK_2.js:11253-11271`）按**网址**覆写翻译模式，
+ * 调用点 `content_main/entry.js:110646-110651`：
+ * ```js
+ * let r = See(e, e_sourceLanguage);
+ * if (r) { e = await getGlobalContext(Un(), { translationMode: r }); }
+ * ```
+ * ⇒ 命中 `translationModeUrlPattern.translationMatches` ⇒ `"translation"`；
+ * 命中 `dualMatches` ⇒ `"dual"`（`translationMatches` 优先）；
+ * 都没命中 ⇒ 保留用户设定的模式。
+ */
+function effectiveTranslationMode(settings: UserSettings): 'dual' | 'translation' {
+  return resolveTranslationModeForUrl(
+    location.href,
+    settings.translationModeUrlPattern,
+    settings.translationMode,
+  )
+}
+
 /** 设置 `<html>` 上的状态属性。证据：DESIGN §12.6、§12.7。 */
 function applyState(mode: 'dual' | 'translation', position: 'before' | 'after'): void {
   document.documentElement.setAttribute(STATE_ATTR, mode)
@@ -733,6 +775,11 @@ function resolveInlineShape(paragraph: Paragraph, delimiters: string[]): boolean
 function renderParagraph(paragraph: Paragraph, translation: string): void {
   const settings = state.settings
   if (!settings) return
+  // 原版 `See()`（`content_main/mK_2.js:11253-11271`）按网址覆写翻译模式，
+  // 调用点 `content_main/entry.js:110646-110651`：
+  // `let r = See(e, e_sourceLanguage); if (r) { e = await getGlobalContext(Un(), { translationMode: r }); }`
+  // ⇒ **网址命中时覆写用户设定的模式**（`translationMatches` 优先于 `dualMatches`）。
+  const translationMode = effectiveTranslationMode(settings)
 
   // 标记「这一段已经翻过了」（动态重扫的精确判据直接读 `state.renders`，
   // 见上方 `translatedContainers` 说明；这里仍保留容器级标记供首轮使用）。
@@ -814,7 +861,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
     wrapperPrefix: rule.wrapperPrefix,
     wrapperSuffix: rule.wrapperSuffix,
     translationPosition: settings.translationPosition,
-    translationMode: settings.translationMode,
+    translationMode,
     translationBlockStyle: blockStyle,
   })
 
@@ -851,7 +898,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
 
   const container = paragraph.container
 
-  if (settings.translationMode === 'translation') {
+  if (translationMode === 'translation') {
     // in-place：译文写回原文文本节点（证据：entry.js:21968 的 `rO()` / 19768 的 `ode()`）
     const targetNodes = collectTextNodes(template.content)
     // 源节点按原版 `nde(rootNodes)`（entry.js:19590）的口径收集：
@@ -1067,7 +1114,7 @@ async function reportStatus(): Promise<void> {
       type: 'status:changed',
       payload: {
         translated: state.translated.size > 0,
-        mode: state.settings?.translationMode ?? 'dual',
+        mode: state.settings ? effectiveTranslationMode(state.settings) : 'dual',
         translatedCount: state.translated.size,
         running: state.pending.size > 0 || state.inFlight > 0,
         errorCount: state.errorCount,
@@ -1333,6 +1380,15 @@ function setupDynamicRescan(
   // 用户在 options 里关掉该配置也完全无效 —— 2026-11-08 代码审查补接线。
   if (settings.generalRule.mutationConfig?.enableObserver === false) {
     console.log('[content] 动态重扫已按 mutationConfig.enableObserver=false 关闭')
+    return null
+  }
+  // 原版 `Lr()`（`content_main/mK_2.js:18376`）：
+  // `let isMutationTranslationExcludeUrl = gt(url, config.mutationBlockUrls);`
+  // 消费点 `content_main/entry.js:24727`（mutation 观察器早退）与
+  // `:24791`（**不注册 dynamicContainerObserver**）
+  // ⇒ 网址命中 `mutationBlockUrls` ⇒ **整个动态重扫不挂**。
+  if (matchUrlPattern(location.href, settings.mutationBlockUrls ?? [])) {
+    console.log('[content] 动态重扫已按 mutationBlockUrls 关闭')
     return null
   }
   const rule = settings.generalRule
@@ -1696,6 +1752,13 @@ let cachedPageLevelRuleKey = ''
 let cachedPageLevelPromise: Promise<string> | null = null
 
 async function resolvePageLevelLanguage(settings: UserSettings): Promise<string> {
+  // 原版 `Lr()`（`content_main/mK_2.js:18377-18394`）：网址命中
+  // `sourceLanguageUrlPattern` ⇒ 页面级源语言**直接**取该语言码，
+  // 且**不再走页面语言检测**（`entry.js:110641-110644`：
+  // `e_sourceLanguage = e.sourceLanguage;
+  // if (e_sourceLanguage === "auto") { e_sourceLanguage = await detectCurrentPageLanguage(); }`）。
+  const forced = resolveSourceLanguageForUrl(location.href, settings.sourceLanguageUrlPattern)
+  if (forced !== 'auto') return forced
   if (settings.sourceLanguage && settings.sourceLanguage !== 'auto') {
     return settings.sourceLanguage
   }
@@ -1823,7 +1886,7 @@ async function translatePage(payload: {
       },
     )
   }
-  applyState(settings.translationMode, settings.translationPosition)
+  applyState(effectiveTranslationMode(settings), settings.translationPosition)
   // 原版 `AO()`（entry.js:24925）：`<html>` 上写 `imt-translation-dir`
   // （rtl / ltr）—— 出厂注入 CSS 规则 3
   // （`[imt-translation-dir=rtl] [data-imt-translation-only]`）依赖它。
@@ -1967,6 +2030,8 @@ async function translatePage(payload: {
       prepared.map((item) => item.text),
       settings,
       pageLang, // 原版 `xr()` 的 mZ 部分：Sge() 投票结果（批 3 / F-054）
+      // 网址强制的源语言（原版 `xa(O[U])` ⇒ `_S` 被改写）；无强制时就是用户设置。
+      effectiveSourceLanguage(settings),
     )
     const detected = localLangs
 
@@ -2002,7 +2067,7 @@ async function translatePage(payload: {
     //
     // 「同语言不译」的判定用 `detected`（= 统一的 `languageByLocal`，原版如此）；
     // 请求的 `from`（`froms`）在 client=auto 时与它同源，client≠auto 时为用户指定值。
-    const userFrom = payload.from ?? settings.sourceLanguage ?? 'auto'
+    const userFrom = payload.from ?? effectiveSourceLanguage(settings)
     // 原版 `entry.js:23185`：`isDetectParagraphLanguage: rule.detectParagraphLanguage || ctx.state.isDetectParagraphLanguage`
     // ⇒ 站点规则开关 **或** 当前 URL 命中 `translationParagraphLanguagePattern`（原版 `dh()` @all-functions.js:6290）
     // ⇒ 都强制「逐段语言检测」（请求的 from 用逐段检测结果，而不是用户指定的源语言）。
@@ -2800,7 +2865,7 @@ if (isPrimaryContentInstance)
     }
 
     if (settings) {
-      applyState(settings.translationMode, settings.translationPosition)
+      applyState(effectiveTranslationMode(settings), settings.translationPosition)
       // ③ **开翻前的初始等待**（原版 `initPage()`，`entry.js:110609-110610`）：
       //    `if (e.rule.urlChangeDelay) await dn(e.rule.urlChangeDelay)`。
       //    ⚠️ 出厂 50 ms ⇒ 只影响**开始翻译的时刻**，不改请求体。

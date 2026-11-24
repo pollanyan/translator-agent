@@ -166,13 +166,23 @@ export async function detectLocalLanguages(
   texts: string[],
   settings: { sourceLanguage?: string | null; translationService?: string | null },
   pageLang: string,
+  /**
+   * 网址强制的源语言（原版顶层 `sourceLanguageUrlPattern`）。
+   *
+   * 原版 `Lr()`（`content_main/mK_2.js:18377-18394`）命中时调用
+   * `xa(O[U])`（`mK_2.js:2866-2868`）⇒ **`_S = 强制语言`**
+   * ⇒ `xr()`（`mK_2.js:2869-2874`）返回强制语言
+   * ⇒ 它就是第三候选（优先于用户设置与页面语言）。
+   */
+  forcedSourceLanguage?: string | null,
 ): Promise<string[]> {
-  // `xr()`：用户显式指定源语言优先，否则用页面语言。默认流程（auto/undefined）
-  // 下仍是 pageLang，与改动前逐字等价；仅用户指定非 auto 源语言时第三候选变化。
+  // `xr()`：网址强制的源语言优先，其次用户显式指定，最后页面语言。
   const thirdCandidate =
-    settings.sourceLanguage && settings.sourceLanguage !== 'auto'
-      ? settings.sourceLanguage
-      : pageLang
+    forcedSourceLanguage && forcedSourceLanguage !== 'auto'
+      ? forcedSourceLanguage
+      : settings.sourceLanguage && settings.sourceLanguage !== 'auto'
+        ? settings.sourceLanguage
+        : pageLang
   // 原版 `Tt()` @8045 把 `eNe()` 处理后的文本 `r` 送给 `yb("background")`
   // （`i = { ...e, text: r, minLength: 2 }`）⇒ 送 SW 做 CLD 的是**去链接后的文本**，
   // 不是原始文本（URL / markdown 链接会干扰语言检测）。
