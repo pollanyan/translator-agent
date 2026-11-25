@@ -46,16 +46,23 @@
 > ```
 > 详见下方「验证手法」条目和 `tools/compare-original-network.mjs` 等现成脚本。
 >
-> ### 5. 当前未闭合问题（你的真正任务）
-> **滚动到新视口后，新版不翻译/无圈圈**（等 20s 也没有）；原版正常。
-> 已定位的事实：增量翻译的 observer→enqueue→FLUSH→渲染链路在复现里**本身正常**
-> （首屏 wraps=14 → 滚动后 19→继续增长；observer 回调、入队、FLUSH 事件都抓到过）。
-> 但真机现象未复现。**不要再推翻已确认的东西，要找复现与真机的差异**：
-> - 头号怀疑：**原版对同一真实 HTML 翻的段落远多于新版**（用户说原版"每个段落都有圈圈"，
->   新版 129 个 `<p>` 只扫出 47 段、最终翻 ~26 段）。重点查 **scanner 段落门槛**
->   （`paragraphMinTextCount`/`paragraphMinWordCount`/`$d()` 预过滤/`buildRichText`）——
->   为什么原版能翻更多。**装原版扩展跑同一真实 HTML fixture，数两边译文段数**，这是确定性突破口。
-> - 次要怀疑：增量批次慢（MiniMax 每批 3-5s 排队）+ 个别批次失败；真机是否有 sitescript 干扰滚动容器。
+> ### 5. 用户主诉（滚动不翻译 / 只翻一部分）——✅ 已闭合（2026-11-25 v0.0.71 复验）
+> **历史状态（v0.0.43，已作废）**：曾把"段落门槛导致原版翻得更多"列为头号怀疑。
+> 该怀疑已被 F-057/F-058 的双侧 A/B 证伪并修复（见 `ALIGNMENT-ORIGINAL.md:4609-4802`），
+> 不要再把它当当前缺口重做。
+>
+> **2026-11-25 端到端复验（本次，证据）**：真实 workbuddy fixture（跨域 sandbox iframe，
+> 69 个 `<p>`）+ 本地 mock AI（听话的 `[[pN]]` 标记协议）+ 真实 dist 扩展（headless Edge）：
+> - 首屏（不滚动）：3 段进标记批次 + 2 段单段直译 ⇒ wraps=3。**这与"只翻一部分"观感一致**。
+> - 逐屏滚动到底后：**wraps 54 / 69 段（78%）**，mock 收到 13 个请求
+>   （10 个标记协议批次 + 3 个单段）—— observer→enqueue→FLUSH→渲染**增量链路完整工作**。
+> - 复现命令：`node tools/probe-workbuddy-fixture.mjs --serve &` 然后
+>   `node tools/verify-ai-marker-protocol.mjs --side=new --duration=35`。
+>
+> **结论**：核心翻译功能在当前版本正常；"滚动无译文"在受控复现里不成立。
+> **唯一真正受阻项**：真实 MiniMax key 端到端验证——用户给的 key 曾返回
+> `insufficient_balance_error(1008)`，且临时 key 文件（`mm.env`）已被环境清理 ⇒
+> 需用户提供有效 key / 充值后才能做真实服务侧的最终确认。这**不阻塞**功能修复本身。
 >
 > ### 6. 规矩（必须遵守）
 > - 代码是一切源头：改任何东西前先读原版 bundle（`/Users/yanbl/translator-agent-original-plugin/content_main.js`
@@ -64,7 +71,7 @@
 > - 版本只递增 patch；四处同步（package.json/public+dist manifest/package-lock）。
 > - key 只走 env，禁止打印/入库。
 >
-> 现状：工作区干净，版本 v0.0.43，诊断代码已移除，无 key 泄漏。
+> 现状：工作区干净，版本 v0.0.71（F-082/F-083 已提交），诊断代码已移除，无 key 泄漏。
 > ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 >
 > 🔴🔴 **用户强制规约已写入根目录 `CLAUDE.md` 顶部（2026-11-17，每会话第一必读）**：
