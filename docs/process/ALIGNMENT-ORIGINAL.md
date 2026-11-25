@@ -6462,3 +6462,84 @@ loading 插在容器外 ⇒ 该 mutation 的 `target` 落在容器外 ⇒
 **教训**：
 - **「界面语言 ≠ 目标语言」是两个独立维度**；只按目标语言推导 UI 语言 ⇒ 必然缺一维。
 - UI 缺口不要只靠「读规格」发现：`tools/ui-field-diff.mjs` 的**字段差分**（原版 vs 我们）是比逐页比对更快的缺口探测器。
+
+### F-079 设置页缺原版「译文显示样式」里的「自定义颜色和大小」变量编辑器（2026-11-25 定案并修复）
+
+**现象**：
+- 原版设置页「译文显示样式」分区（`DNe({config})`，`options/entry.js:36540`）= 主题下拉（`PNe`，:36782）+ 译文预览 + **「自定义颜色和大小」折叠块**（:36654，可编辑 5 个公共变量 + 各主题自己的额外变量）+ **「设置字体」折叠块**（:37778）+ 「预览全部样式」折叠块（:36786）。
+- 我们项目只有「译文主题」下拉 + 预览 + 一个**手填字体名**的输入框（`selectTranslationFont`），**没有变量编辑器** ⇒ 用户无法调译文文字颜色 / 缩放 / 粗细 / 斜体 / 间距 / 边框色 / 背景色 / 透明度。
+- 渲染链路其实**早就支持**这些变量：`src/content/style-inject.ts` 已按 `translationThemePatterns` 生成 `textColor`（含暗色对比度修正）/ `zoom` / `weight` / `italics` / `spacingScale` 的 CSS，`src/content/index.ts:836` 已消费 `spacingScale` ⇒ **缺的只是设置页的编辑器**。
+
+**原版逐字取证**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+- 变量描述符 `VNe(e)`（`options/entry.js:37714`）= 公共 5 项：
+  `textColor`(color) / `zoom`(number, default 100) / `spacingScale`(number, default 1, min .5, max 10, step .1) / `weight`(number, default 400) / `italics`(boolean, default false)。
+- 各主题额外变量 `m1`（`options/de.js:327`）= 17 个主题：
+  `underline / nativeUnderline / nativeDashed / nativeDotted / dotted / dividingLine / dashed / blockquote / thinDashed / wavy` ⇒ `borderColor`；
+  `highlight / marker / marker2` ⇒ `backgroundColor`；
+  `dashedBorder / solidBorder` ⇒ `borderRadius`（默认值是**字符串** `"0"`）+ `borderColor`；
+  `opacity` ⇒ `opacity`（默认 10）；`background` ⇒ `backgroundColor` + `backgroundOpacity`（默认 12）。
+- 取值顺序（`options/entry.js:36661`）：
+  ```js
+  let w = (d || {})[T.name] || oX(`theme-${l}-${T.name}`) || T.default || undefined;
+  ```
+  ⇒ **用户值 → CSS 默认值 → 描述符默认值**。
+- `oX(e, t)`（`options/entry.js:29694-29709`）：
+  ```js
+  function oX(e, t) {
+      let n = t;
+      if (!n) { n = dn()["inject.css"] || ""; }
+      let i = `${`--${H}-${e}`}: (.+?);`;
+      let o = new RegExp(i);
+      let a = n.match(o);
+      if (a) { return a[1]; }
+      return "";
+  }
+  ```
+  ⇒ 默认值取自**内置 CSS 源码文本**（`dn()["inject.css"]`），`H` = `immersive-translate-theme`。
+- 字段形态 `Ur(e)`（`options/entry.js:32481`）：color = 文本框 + `<input type="color">`（并按不透明度设置 `style.opacity`）；number = `Om`（宽度 196，`spacingScale` 走 `Fb(w) ?? 1` 规整）；boolean = 标签 + 开关。
+- 保存（`options/entry.js:36690` 附近）：`fo(..., 400)` 400 ms 防抖 ⇒ 写 `config.translationThemePatterns[theme]`（`i(S => ({...S, translationTheme: x, translationThemePatterns: {...C, [x]: T}}))`）；预览同刻重渲染（`rh(document, l, {[l]: d}, config.selectTranslationFont, true)`）。
+- 「恢复为默认颜色」（`options/entry.js:36725`）：保留 `zoom` / `spacingScale`，其余颜色变量清空，`matches` / `excludeMatches` 置空数组。
+- 暗色提示（`options/entry.js:36684`）：`textColor` 在暗色模式下被对比度修正时，标签旁挂 `t("colorAdaptedTip")` 提示。
+- locale 文案（`~/translator-agent-original-plugin/locales.json`）：`customTheme`=自定义颜色和大小/Customize colors and sizes；`resetToDefaultColor`=恢复为默认颜色/Reset to default colors；`customThemeLabel.{textColor,zoom,spacingScale,weight,italics,borderColor,borderRadius,backgroundColor,backgroundOpacity,opacity}`；`colorAdaptedTip`=在暗色模式下，过深的颜色会自动提亮以保证可读性。
+
+**v0.0.67 失配点**：
+- `public/options.html` 的「译文显示样式」分区只有主题下拉 + 预览 + 字体输入框，**没有**「自定义颜色和大小」块；
+- `src/shared/schema/user-settings.ts:1196` 的 `translationThemePatterns` 虽在配置里，但**设置页没有任何入口**能改它 ⇒ 用户永远拿不到默认值。
+
+**修复（v0.0.68）**：
+- **新建** `src/shared/theme-variables.ts`：`THEME_COMMON_VARIABLES`（公共 5 项照抄 `VNe`）、`THEME_EXTRA_VARIABLES`（m1 全量）、`THEME_OPTION_NAMES`、`themeVariables(theme)`、`normalizeSpacingScale()`。
+- **新建** `src/shared/theme-css.ts`：把 `src/content/style-inject.ts` 里的纯字符串 CSS 生成逻辑（`parseHexColor` / `clampChannel` / `parseRgbStrict` / `rgbToHex` / `linearizeChannel` / `relativeLuminance` / `contrastRatio` / `mixColors` / `ensureContrast` / `buildThemeParts` / `buildThemeCss`）下沉为**无 DOM 依赖**的共享模块（内容脚本与设置页共用），并新增 `themeCssDefaultFromText()`（照抄原版 `oX()` 的正则口径）。
+- **新建** `src/shared/default-inject-css.ts`：层 ① 内置样式文本的构建期内联占位符（原版是 `dn()["inject.css"]` 的构建期内联，语义一致）；`src/content/style-inject.ts` 改为从这里取并再导出（保持旧导出路径不变）。
+- `scripts/build.mjs`：esbuild `define` 的 `__DEFAULT_INJECT_CSS__` 现在同时注入 **content.js 与 options.js**（设置页也要读同一段 CSS 文本）。
+- `public/options.html`：在译文预览之后、译文字体行之前插入 `<details id="p-theme-vars-details">`（摘要「自定义颜色和大小」）+ 变量容器 `#p-theme-vars` + 「恢复为默认颜色」链接 `#p-theme-vars-reset`。
+- `src/ui/options/index.ts`：新增 `themePatterns` 状态、`renderThemeVariableFields()` / `renderThemeVariableField()`（color / number / boolean 三形态，含暗色对比度提示）、`setThemeVariable()`、`scheduleThemePatternSave()`（400 ms 防抖）、`saveThemePatterns()`、`applyThemePreviewCss()`（注入 `style[data-id="immersive-translate-user-custom-style"]`）、`resetThemeVariables()`（保留 zoom / spacingScale，其余清空）；`saveGeneral()` / `savePreferences()` 两个 patch 都带上 `translationThemePatterns`。
+- i18n 新增 13 个自有文案键（`ui_fe8bed36` 自定义颜色和大小、`ui_1bcf63e1` 恢复为默认颜色、10 个变量名、`ui_7fe2d7c6` 暗色提亮提示）⇒ `tools/i18n-source.json` 共 **306 键**，22 份 `messages.json` 已同步。
+
+**验证**：
+- `tests/shared/theme-variables.test.ts`（新建，6 例）：公共 5 项表、m1 的 17 主题表（含 `borderRadius` 默认值是**字符串** `'0'`）、`themeVariables` 顺序、`normalizeSpacingScale`、`themeCssDefaultFromText`（从 CSS 源码文本取值 / 未登记返回空串）。
+- `tests/entry/options-theme-variables.test.ts`（新建，4 例）：折叠块与重置链接存在、默认主题只有公共 5 项而 `underline` 多出 `borderColor`、改颜色 400 ms 防抖后写入 `config.translationThemePatterns`、「恢复为默认颜色」清掉颜色但保留 zoom / spacingScale。
+- `npm run check` 全绿；`npm test` ⇒ **1780 / pass 1780 / fail 0**；`verify:config` 139 项 0 未登记；`verify:i18n` 22 语言 × 306 键 0 死键。
+
+**视觉自检（headed 浏览器逐项对照原版截图）**：
+- 原版证据截图：`~/translator-agent-original-plugin/styles/options.css` 给出的三条硬指标 —— 文本框 `input.border-color-text { width: 8rem }`、取色器 `input[type="color"] { width: 5rem }`、数字输入 `Om({ width: 196 })`；原版 `Ur()` 的颜色分支（`options/entry.js:32838`）**值为空时文本框占位 `#FFFFFF`、取色器也用 `#FFFFFF`**；数字字段的 label 末尾带**全角冒号「：」**（`Om`，:31980 附近）；布尔字段走开关组件 `R4`（药丸形）。
+- 第一版截图发现三个差距（已修）：
+  ① 输入框被本项目 `input[type='text'] { width: 100% }`（`src/styles/common.css:149`）拉满 ⇒ 修法 = 变量样式选择器带 `.theme-vars` 前缀（提高特异性）+ `flex: 0 0 auto`；
+  ② 数字字段 label 缺全角冒号 ⇒ 补「：」；
+  ③ 布尔字段是方框 checkbox ⇒ 改为 `class="inline" role="switch"`（复用本项目已有的药丸开关样式）。
+- 修完后我们截图（`/tmp/shot-f079/theme-vars-open.png`）与原版截图结构一致：边框颜色 `#72ece9`（我们的 inject.css 默认值与原版 CSS 23 条变量**逐条 diff 一致**）、文字颜色占位 `#FFFFFF` + 白色取色器、字体缩放比例 (%)：100、译文间距倍数：1、字体粗细：400、设置为斜体药丸开关、「恢复为默认颜色」右对齐小字、摘要右对齐带箭头。
+
+**踩坑与修复（同一轮内）**：
+- 最初 `themeCssDefault()` 用 `getComputedStyle(document.documentElement).getPropertyValue('--immersive-translate-theme-<主题>-<变量>')` 取默认值 ⇒ **自反馈环**：预览 CSS 把用户值写回同名变量，于是「恢复为默认颜色」清掉配置后，输入框仍显示旧的用户值（实测 reset 后 patch 已是 `{underline:{matches:[],excludeMatches:[]}}`，但输入框仍是 `'#123456'`）。
+- 原版**读 CSS 源码文本**（`dn()["inject.css"]`）而不是 computed style ⇒ 天然无此环。修复 = 照抄原版：`themeCssDefaultFromText(defaultInjectCss(), theme, name)`；构建期把 CSS 文本同时内联进 options.js。
+
+**有意差异**：
+- 原版变量编辑器的「颜色」形态是**文本框 + 取色器**且取色器按不透明度调 `style.opacity`；我们照抄了这套形态，但**不额外引入**原版没做的取色器透明度联动。
+- 原版「设置字体」是**下拉 + 79 项出厂字体清单 + 自定义输入**（清单来自出厂顶层 `translationFonts`）；我们保持「手填字体名」（`selectTranslationFont`）⇒ 列为有意差异（第三方字体清单不搬运）。
+
+**仍登记为未实现（不在本轮范围）**：
+- 原版「设置字体」下拉的 **79 项字体清单**（`original-default-config.json` 顶层 `translationFonts`）与 `jm()` 字体支持性判定（不支持时弹 `translationFont.notSupportErrorMessage`）。
+- 原版「预览全部样式」折叠块（`LNe`，`options/entry.js:36786`）。
+
+**教训**：
+- **默认值要读「源」而不是读「当前生效值」**：设置页的预览 CSS 会写回与默认值同名的 CSS 变量，任何「读 computed style 当默认值」的实现都会自反馈。
+- 复刻「读 CSS 源码文本」这类构建期内联机制时，**构建脚本也要一起改**（`define` 只注入了 content.js，设置页拿不到同一段文本）⇒ 改完要用「同页两个入口读同一份源」来验证。

@@ -870,6 +870,98 @@ dialog.svc-editor table {
   line-height: 1.6;
 }
 
+/* 「自定义颜色和大小」（原版 options/entry.js:36654 `y()`：
+   `details.pt-2.border-none` > `summary.text-sm`（text-align:right）
+   > `div.flex.flex-col.items-end`（字段右对齐纵排 + 末尾的「恢复为默认颜色」链接）。 */
+.theme-vars {
+  margin: 0;
+  padding: 8px 0 0;
+  border: none;
+  background: none;
+}
+
+.theme-vars-summary {
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1rem;
+  text-align: right;
+  color: var(--text-2);
+}
+
+.theme-vars-summary::marker {
+  color: var(--text-3);
+}
+
+.theme-vars-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* 字段容器占满一行（行内标签 + 控件整体右对齐），链接单独右对齐。 */
+.theme-vars-body > div {
+  width: 100%;
+}
+
+.theme-var-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+
+.theme-var-label {
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.theme-var-tip {
+  margin-left: 4px;
+  color: var(--text-3);
+  cursor: help;
+}
+
+/* 原版 `input.border-color-text { width: 8rem }`（styles/options.css）。
+   ⚠️ 选择器要带 `.theme-vars` 前缀：本项目的 `input[type='text'] { width:100% }`
+   （common.css:149）特异性更高，会把输入框拉满。 */
+.theme-vars .theme-var-text {
+  width: 8rem;
+  flex: 0 0 auto;
+}
+
+/* 原版 `input[type="color"] { width: 5rem }`（styles/options.css）。 */
+.theme-vars .theme-var-color {
+  width: 5rem;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  flex: 0 0 auto;
+}
+
+.theme-vars .theme-var-color::-webkit-color-swatch {
+  border: 0;
+  border-radius: 4px;
+}
+
+/* 原版 `Om({ width: 196 })`（options/entry.js:32771）。 */
+.theme-vars .theme-var-number {
+  width: 196px;
+  flex: 0 0 auto;
+}
+
+.theme-vars-reset {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
 /* 翻译服务列表的状态点（2026-11-13：原版服务卡片用状态标记表达配置情况；
    状态同时有文字，不只靠颜色 —— WCAG 1.4.1） */
 .svc-dot {

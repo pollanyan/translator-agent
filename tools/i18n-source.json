@@ -39,6 +39,10 @@
     "zh": "段落切分、换行与右键菜单",
     "en": "Paragraph splitting, line breaks and context menu"
   },
+  "ui_07f568da": {
+    "zh": "文字颜色",
+    "en": "Text color"
+  },
   "ui_0812df83": {
     "zh": "该提供商未提供模型列表端点，请手动添加模型",
     "en": "This provider has no model-list endpoint; add models manually"
@@ -58,6 +62,10 @@
   "ui_0e785211": {
     "zh": "翻译服务",
     "en": "Translation Service"
+  },
+  "ui_0e9a2a82": {
+    "zh": "字体粗细",
+    "en": "Font weight"
   },
   "ui_0fcafbcf": {
     "zh": "模糊效果（学习模式）",
@@ -106,6 +114,10 @@
   "ui_1b5d4f4d": {
     "zh": "增强（自动校验与调整）",
     "en": "Enhanced (auto validation & adjustment)"
+  },
+  "ui_1bcf63e1": {
+    "zh": "恢复为默认颜色",
+    "en": "Reset to default colors"
   },
   "ui_1c14a0a4": {
     "zh": "AI 术语库设置",
@@ -351,6 +363,10 @@
     "zh": "版本与运行状态",
     "en": "Version and runtime status"
   },
+  "ui_4a2d8a28": {
+    "zh": "背景颜色",
+    "en": "Background color"
+  },
   "ui_4a8bb8ab": {
     "zh": "显示模式",
     "en": "Display Mode"
@@ -495,6 +511,10 @@
     "zh": "切换仅译文",
     "en": "Toggle translation-only"
   },
+  "ui_653dba26": {
+    "zh": "设置为斜体",
+    "en": "Set to italic"
+  },
   "ui_65fe1092": {
     "zh": "• $1 — $2",
     "en": "• $1 — $2"
@@ -627,6 +647,10 @@
     "zh": "添加",
     "en": "Add"
   },
+  "ui_7fe2d7c6": {
+    "zh": "在暗色模式下，过深的颜色会自动提亮以保证可读性",
+    "en": "In dark mode, colors that are too dark will be automatically brightened to ensure readability"
+  },
   "ui_804f3593": {
     "zh": "AI 翻译通用设置",
     "en": "AI translation settings"
@@ -634,6 +658,14 @@
   "ui_81846752": {
     "zh": "系统自带虚线下划线",
     "en": "System built-in dotted lines"
+  },
+  "ui_8248b783": {
+    "zh": "译文间距倍数",
+    "en": "Translation spacing multiplier"
+  },
+  "ui_8270d33e": {
+    "zh": "文字不透明度 (%)",
+    "en": "Text opacity (%)"
   },
   "ui_8311c7af": {
     "zh": "服务可用，译文示例：{1}",
@@ -643,6 +675,10 @@
     "zh": "Provider ID 必须以小写字母开头。",
     "en": "Provider ID must start with a lowercase letter."
   },
+  "ui_84b640c8": {
+    "zh": "边框颜色",
+    "en": "Border color"
+  },
   "ui_86471f54": {
     "zh": "第三方模型提供商",
     "en": "Third-party Model Providers"
@@ -650,6 +686,10 @@
   "ui_8729a063": {
     "zh": "$1：已开始",
     "en": "$1: started"
+  },
+  "ui_8772229a": {
+    "zh": "背景颜色不透明度 (%)",
+    "en": "Background color opacity (%)"
   },
   "ui_87dd8fd0": {
     "zh": "译文在先，原文随后",
@@ -983,6 +1023,10 @@
     "zh": "API 协议",
     "en": "API Protocol"
   },
+  "ui_d5697984": {
+    "zh": "字体缩放比例 (%)",
+    "en": "Font scale (%)"
+  },
   "ui_d573a8d7": {
     "zh": "自定义（固定批大小）",
     "en": "Custom (fixed batch size)"
@@ -1135,6 +1179,10 @@
     "zh": "确定重置全部设置吗？此操作不可撤销",
     "en": "Reset all settings? This action cannot be undone"
   },
+  "ui_f3486e92": {
+    "zh": "边框圆角",
+    "en": "Border Round Corner"
+  },
   "ui_f3ea6d34": {
     "zh": "操作",
     "en": "Actions"
@@ -1166,6 +1214,10 @@
   "ui_fd114692": {
     "zh": "开启后，翻译时 AI 会自动关联上下文，深度理解当前语境，翻译质量更优。",
     "en": "When enabled, AI automatically associates context during translation, understanding the current context for better quality."
+  },
+  "ui_fe8bed36": {
+    "zh": "自定义颜色和大小",
+    "en": "Customize colors and sizes"
   },
   "ui_ff1a65b9": {
     "zh": "语言、显示模式与翻译范围",

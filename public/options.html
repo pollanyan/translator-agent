@@ -226,6 +226,23 @@
                 >The quick brown fox jumps over the lazy dog.</span
               >
             </div>
+            <!--
+              「自定义颜色和大小」：原版 options/entry.js:36654 `y()` 渲染在译文预览之后、
+              「设置字体」之前（`DNe` 组件 :36540）。
+              字段按所选主题动态生成（变量表 = 原版 `VNe()` + `m1`，
+              见 src/shared/theme-variables.ts）；取值顺序
+              `pattern[name] || oX('theme-<主题>-<name>') || descriptor.default`。
+            -->
+            <details class="theme-vars" id="p-theme-vars-details">
+              <summary class="theme-vars-summary" data-i18n="ui_fe8bed36">自定义颜色和大小</summary>
+              <!-- 原版：details > summary + div.flex.flex-col.items-end（字段 + 「恢复为默认颜色」链接）。 -->
+              <div class="theme-vars-body">
+                <div id="p-theme-vars"></div>
+                <a href="#" class="theme-vars-reset" id="p-theme-vars-reset" data-i18n="ui_1bcf63e1"
+                  >恢复为默认颜色</a
+                >
+              </div>
+            </details>
             <div class="row">
               <label for="p-font" data-i18n="ui_3e72cdfe">译文字体</label>
               <div class="field">

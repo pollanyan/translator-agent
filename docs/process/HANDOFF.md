@@ -662,6 +662,34 @@
 > ③ 复刻原版列表顺序时注意原版**内部用 `Set` 去重**（`Q$()`/`PE()`）——
 > 我们漏了这一步，设置页就多出一项重复语言。
 >
+> 🔴 **最新状态指针（2026-11-25 · v0.0.68 F-079：设置页补上原版「译文显示样式」里的「自定义颜色和大小」变量编辑器）**：
+> **原版逐字证据**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+> 设置页分区 `DNe({config})` `options/entry.js:36540`（主题下拉 `PNe` :36782 + 预览 +
+> 「自定义颜色和大小」:36654 + 「设置字体」:37778）；
+> 变量描述符 `VNe(e)` `options/entry.js:37714`（公共 5 项：textColor / zoom / spacingScale / weight / italics）；
+> 各主题额外变量 `m1` `options/de.js:327`（17 个主题）；
+> 取值顺序 `options/entry.js:36661`（用户值 → CSS 默认 → 描述符默认）；
+> 默认值来源 `oX(e,t)` `options/entry.js:29694-29709`（**读内置 CSS 源码文本** `dn()["inject.css"]`）；
+> 字段形态 `Ur(e)` `options/entry.js:32481`；400 ms 防抖保存 :36690 附近；
+> 重置 :36725（保留 zoom / spacingScale）；暗色对比度提示 :36684。
+> **失配**：我们只有主题下拉 + 预览 + 手填字体名，**没有任何变量编辑器** ⇒
+> `config.translationThemePatterns` 用户永远改不了（渲染链路其实早已支持这些变量）。
+> **改动**：**新建** `src/shared/theme-variables.ts`（变量表 + `themeVariables()` + `normalizeSpacingScale()`）；
+> **新建** `src/shared/theme-css.ts`（CSS 生成/解析下沉为无 DOM 依赖的共享模块 +
+> `themeCssDefaultFromText()`）；**新建** `src/shared/default-inject-css.ts`
+> （构建期内联的内置样式文本，`scripts/build.mjs` 的 `__DEFAULT_INJECT_CSS__` 现同时注入 content.js 与 options.js）；
+> `public/options.html` 新增「自定义颜色和大小」折叠块 + 「恢复为默认颜色」链接；
+> `src/ui/options/index.ts` 新增变量字段渲染（color / number / boolean）+ 400 ms 防抖保存 +
+> 预览 CSS 注入 + 重置；i18n 新增 13 个自有文案键（共 306 键 / 22 份同步）。
+> **回归守卫**：新建 `tests/shared/theme-variables.test.ts`（6 例）、
+> `tests/entry/options-theme-variables.test.ts`（4 例）。
+> **验证**：`npm run check` 全绿；`npm test` ⇒ tests **1780 / pass 1780 / fail 0**；
+> `verify:config` 139 项 0 未登记；`verify:i18n` 22 语言 × 306 键 0 死键。
+> **踩坑（已修）**：最初用 `getComputedStyle` 取默认值 ⇒ **自反馈环**（预览 CSS 把用户值写回同名变量，
+> 「恢复为默认颜色」清不掉）；原版读 CSS **源码文本** ⇒ 照抄后修复。
+> **有意差异**：原版「设置字体」是下拉 + 79 项出厂字体清单 + 自定义输入；我们保持手填字体名。
+> **教训**：① **默认值要读「源」而不是读「当前生效值」**——预览 CSS 会写回与默认值同名的变量；
+> ② 复刻「构建期内联 CSS 文本」这类机制时**构建脚本也要一起改**（`define` 原先只注入了 content.js）。
 > 🔴 **最新状态指针（2026-11-25 · v0.0.67 F-078：设置页补上原版的「界面语言」——面板语言与目标语言解耦）**：
 > **原版逐字证据**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
 > 配置字段 = 顶层 `config.interfaceLanguage`（运行时字段，不在 `original-default-config.json`）；

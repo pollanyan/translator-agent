@@ -2442,6 +2442,50 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
 `tests/entry/options-interface-language.test.ts`（控件存在 / 选项 / 写配置 / 回填）、
 `tests/ui/i18n.test.ts`（覆盖表优先级 / 失败保持 / 清空回退）。
 
+### 12.4.0m 译文显示样式：「自定义颜色和大小」变量编辑器（v0.0.68 · ALIGNMENT F-079）
+
+> **证据**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+> 设置页分区 `DNe({config})` `options/entry.js:36540`（主题下拉 `PNe` :36782 + 预览 + 「自定义颜色和大小」:36654 + 「设置字体」:37778）、
+> 变量描述符 `VNe(e)` `options/entry.js:37714`（公共 5 项）、
+> 各主题额外变量 `m1` `options/de.js:327`（17 个主题）、
+> 取值顺序 `options/entry.js:36661`（`pattern[name] || oX(...) || descriptor.default`）、
+> 默认值来源 `oX(e,t)` `options/entry.js:29694-29709`（**读内置 CSS 源码文本** `dn()["inject.css"]`）、
+> 字段形态 `Ur(e)` `options/entry.js:32481`（color / number / boolean）、
+> 防抖保存 :36690 附近（400 ms 写 `config.translationThemePatterns[theme]`）、
+> 重置 :36725（保留 zoom / spacingScale）、暗色提示 :36684。
+
+| 维度         | 原版行为                                                | 本项目                                |
+| ------------ | ------------------------------------------------------- | ------------------------------------- |
+| 公共变量     | 5 项（`VNe`）                                           | 同（`src/shared/theme-variables.ts`） |
+| 主题额外变量 | 17 个主题（`m1`）                                       | 同                                    |
+| 取值顺序     | 用户值 → CSS 默认 → 描述符默认                          | 同                                    |
+| 默认值来源   | **内置 CSS 源码文本**（非 computed style）              | 同（`themeCssDefaultFromText`）       |
+| 字段形态     | color（文本框 + 取色器）/ number / boolean              | 同                                    |
+| 字段细节     | 空值占位 `#FFFFFF`；数字 label 带「：」；布尔走药丸开关 | 同（视觉自检后补齐）                  |
+| 尺寸         | 文本框 8rem / 取色器 5rem / 数字框 196px                | 同                                    |
+| 保存         | 400 ms 防抖写 `translationThemePatterns`                | 同                                    |
+| 重置         | 保留 zoom / spacingScale，其余清空                      | 同                                    |
+
+**实现要点**：
+
+- `src/shared/theme-css.ts` 抽出**无 DOM 依赖**的 CSS 生成与解析（内容脚本与设置页共用）；
+  `src/shared/default-inject-css.ts` 提供构建期内联的 CSS 文本（`scripts/build.mjs` 的
+  `__DEFAULT_INJECT_CSS__` 现在同时注入 content.js 与 options.js）。
+- 设置页新增 `renderThemeVariableFields()` / `setThemeVariable()` / `saveThemePatterns()`
+  （400 ms 防抖）/ `applyThemePreviewCss()` / `resetThemeVariables()`。
+- **视觉自检后补齐的三处**（原版 `Ur()` :32838 / `Om` :31980 附近 / `R4` :32245）：
+  颜色字段空值时文本框占位 `#FFFFFF` 且取色器用 `#FFFFFF`；数字字段 label 末尾加全角「：」；
+  布尔字段改用 `class="inline" role="switch"` 的药丸开关。
+  ⚠️ 变量样式选择器必须带 `.theme-vars` 前缀，否则本项目
+  `input[type='text'] { width: 100% }`（`src/styles/common.css:149`）会把输入框拉满。
+
+**有意差异**：原版「设置字体」是下拉 + 79 项出厂字体清单 + 自定义输入；我们保持手填字体名
+（第三方字体清单不搬运）。
+
+**回归守卫**：`tests/shared/theme-variables.test.ts`（变量表 / `themeCssDefaultFromText`）、
+`tests/entry/options-theme-variables.test.ts`（折叠块 / 字段集 / 空值占位 `#FFFFFF` /
+防抖保存 / 重置）。
+
 ### 12.4.0 扫描时隐藏的元素：**变可见后重新处理**（2026-11-21 按原版源码补齐）
 
 > 用户主诉：「滚到新视口后，新版不翻译 / 无圈圈；原版正常。」

@@ -227,7 +227,8 @@ describe('界面语言覆盖表（loadUiLocale）', () => {
 
   it('载入失败时保持原覆盖表不变（不退回浏览器语言）', async () => {
     setLocale('en')
-    globalThis.fetch = (async () => ({ ok: false, json: async () => ({}) }) as unknown as Response) as unknown as typeof fetch
+    globalThis.fetch = (async () =>
+      ({ ok: false, json: async () => ({}) }) as unknown as Response) as unknown as typeof fetch
     const ok = await loadUiLocale('ja')
     assert.equal(ok, false)
     // 上一次成功载入的覆盖表仍在（失败不应清空已生效的语言）

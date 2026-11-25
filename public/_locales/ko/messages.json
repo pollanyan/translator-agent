@@ -84,6 +84,10 @@
     "message": "Paragraph splitting, line breaks and context menu",
     "description": "段落切分、换行与右键菜单"
   },
+  "ui_07f568da": {
+    "message": "Text color",
+    "description": "文字颜色"
+  },
   "ui_0812df83": {
     "message": "This provider has no model-list endpoint; add models manually",
     "description": "该提供商未提供模型列表端点，请手动添加模型"
@@ -103,6 +107,10 @@
   "ui_0e785211": {
     "message": "Translation Service",
     "description": "翻译服务"
+  },
+  "ui_0e9a2a82": {
+    "message": "Font weight",
+    "description": "字体粗细"
   },
   "ui_0fcafbcf": {
     "message": "Blur effect (learning mode)",
@@ -151,6 +159,10 @@
   "ui_1b5d4f4d": {
     "message": "Enhanced (auto validation & adjustment)",
     "description": "增强（自动校验与调整）"
+  },
+  "ui_1bcf63e1": {
+    "message": "Reset to default colors",
+    "description": "恢复为默认颜色"
   },
   "ui_1c14a0a4": {
     "message": "AI Terms Settings",
@@ -396,6 +408,10 @@
     "message": "Version and runtime status",
     "description": "版本与运行状态"
   },
+  "ui_4a2d8a28": {
+    "message": "Background color",
+    "description": "背景颜色"
+  },
   "ui_4a8bb8ab": {
     "message": "Display Mode",
     "description": "显示模式"
@@ -540,6 +556,10 @@
     "message": "Toggle translation-only",
     "description": "切换仅译文"
   },
+  "ui_653dba26": {
+    "message": "Set to italic",
+    "description": "设置为斜体"
+  },
   "ui_65fe1092": {
     "message": "• {1} — {2}",
     "description": "• $1 — $2"
@@ -672,6 +692,10 @@
     "message": "Add",
     "description": "添加"
   },
+  "ui_7fe2d7c6": {
+    "message": "In dark mode, colors that are too dark will be automatically brightened to ensure readability",
+    "description": "在暗色模式下，过深的颜色会自动提亮以保证可读性"
+  },
   "ui_804f3593": {
     "message": "AI translation settings",
     "description": "AI 翻译通用设置"
@@ -679,6 +703,14 @@
   "ui_81846752": {
     "message": "System built-in dotted lines",
     "description": "系统自带虚线下划线"
+  },
+  "ui_8248b783": {
+    "message": "Translation spacing multiplier",
+    "description": "译文间距倍数"
+  },
+  "ui_8270d33e": {
+    "message": "Text opacity (%)",
+    "description": "文字不透明度 (%)"
   },
   "ui_8311c7af": {
     "message": "Service works. Sample translation: {1}",
@@ -688,6 +720,10 @@
     "message": "Provider ID must start with a lowercase letter.",
     "description": "Provider ID 必须以小写字母开头。"
   },
+  "ui_84b640c8": {
+    "message": "Border color",
+    "description": "边框颜色"
+  },
   "ui_86471f54": {
     "message": "Third-party Model Providers",
     "description": "第三方模型提供商"
@@ -695,6 +731,10 @@
   "ui_8729a063": {
     "message": "{1}: started",
     "description": "$1：已开始"
+  },
+  "ui_8772229a": {
+    "message": "Background color opacity (%)",
+    "description": "背景颜色不透明度 (%)"
   },
   "ui_87dd8fd0": {
     "message": "Translation first, then the original",
@@ -1028,6 +1068,10 @@
     "message": "API Protocol",
     "description": "API 协议"
   },
+  "ui_d5697984": {
+    "message": "Font scale (%)",
+    "description": "字体缩放比例 (%)"
+  },
   "ui_d573a8d7": {
     "message": "Custom (fixed batch size)",
     "description": "自定义（固定批大小）"
@@ -1180,6 +1224,10 @@
     "message": "Reset all settings? This action cannot be undone",
     "description": "确定重置全部设置吗？此操作不可撤销"
   },
+  "ui_f3486e92": {
+    "message": "Border Round Corner",
+    "description": "边框圆角"
+  },
   "ui_f3ea6d34": {
     "message": "Actions",
     "description": "操作"
@@ -1211,6 +1259,10 @@
   "ui_fd114692": {
     "message": "When enabled, AI automatically associates context during translation, understanding the current context for better quality.",
     "description": "开启后，翻译时 AI 会自动关联上下文，深度理解当前语境，翻译质量更优。"
+  },
+  "ui_fe8bed36": {
+    "message": "Customize colors and sizes",
+    "description": "自定义颜色和大小"
   },
   "ui_ff1a65b9": {
     "message": "Languages, Display Mode & Translation Scope",

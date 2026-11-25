@@ -31,6 +31,13 @@ import { normalizeLangCode } from '../../shared/lang.ts'
 import { filterTargetLanguagesForService } from '../../shared/service-langs.ts'
 import { readRecentLanguages, rememberRecentLanguage } from '../../shared/recent-languages.ts'
 import {
+  normalizeSpacingScale,
+  themeVariables,
+  type ThemeVariableDescriptor,
+} from '../../shared/theme-variables.ts'
+import { buildThemeCss, ensureContrast, themeCssDefaultFromText } from '../../shared/theme-css.ts'
+import { defaultInjectCss } from '../../shared/default-inject-css.ts'
+import {
   mountLanguagePicker,
   type LanguagePickerHandle,
   type LanguagePickerItem,
@@ -1509,9 +1516,7 @@ async function loadGeneral(): Promise<void> {
   }
   const settings = response.data.value
   fillTargetLanguages(String(settings.targetLanguage ?? 'zh-CN'))
-  fillInterfaceLanguages(
-    String(settings.interfaceLanguage ?? '') || optionsInterfaceLanguage(),
-  )
+  fillInterfaceLanguages(String(settings.interfaceLanguage ?? '') || optionsInterfaceLanguage())
   sMode.value = String(settings.translationMode ?? 'dual')
   sPosition.value = String(settings.translationPosition ?? 'after')
   sArea.value = String(settings.translationArea ?? 'main')
@@ -1570,6 +1575,9 @@ async function saveGeneral(): Promise<void> {
           translationTheme: pThemeEnable.checked ? pTheme.value : 'none',
         },
         selectTranslationFont: pFont.value.trim(),
+        // 2026-11-25（F-079）：「自定义颜色和大小」的主题变量表（原版顶层
+        // `translationThemePatterns`）。
+        translationThemePatterns: themePatterns,
       },
     },
   })
@@ -1828,6 +1836,8 @@ const TRANSLATION_THEMES: readonly string[] = Object.freeze([
 const pTheme = el<HTMLSelectElement>('p-theme')
 const pThemePreview = el<HTMLSpanElement>('p-theme-preview')
 const pFont = el<HTMLInputElement>('p-font')
+const pThemeVars = el<HTMLDivElement>('p-theme-vars')
+const pThemeVarsReset = el<HTMLAnchorElement>('p-theme-vars-reset')
 const pLoading = el<HTMLSelectElement>('p-loading')
 const pThemeEnable = el<HTMLInputElement>('p-theme-enable')
 /** 用户是否主动点过「启用译文主题」开关（回填时不覆盖用户选择）。 */
@@ -1921,6 +1931,230 @@ function updateThemePreview(): void {
   }
   // 字体预览：跟随用户填写的字体名
   pThemePreview.style.fontFamily = pFont.value.trim() || ''
+  // 主题变量（「自定义颜色和大小」）生成的 CSS 与实际译文同源（原版 `rh()`）。
+  applyThemePreviewCss()
+}
+
+// ---------------------------------------------------------------------------
+// 「自定义颜色和大小」（原版 `options/entry.js:36654` `y()`，父组件 `DNe` :36540）
+// ---------------------------------------------------------------------------
+
+/** `config.translationThemePatterns`（顶层设置，原版同名）的当前值。 */
+let themePatterns: Record<string, Record<string, unknown>> = {}
+
+/** 变量名 → i18n 键（原版 `customThemeLabel.<name>`）。 */
+const THEME_VARIABLE_LABEL_KEYS: Record<string, string> = {
+  textColor: 'ui_07f568da',
+  zoom: 'ui_d5697984',
+  spacingScale: 'ui_8248b783',
+  weight: 'ui_0e9a2a82',
+  italics: 'ui_653dba26',
+  borderColor: 'ui_84b640c8',
+  borderRadius: 'ui_f3486e92',
+  backgroundColor: 'ui_4a2d8a28',
+  backgroundOpacity: 'ui_8772229a',
+  opacity: 'ui_8270d33e',
+}
+
+/**
+ * 原版 `oX('theme-<主题>-<name>')`（`options/entry.js:29696`）：从内置主题 CSS
+ * 的 `:root` 变量里取默认值（正则 `--immersive-translate-theme-<主题>-<属性>`）。
+ * 本项目用 `getComputedStyle` 读同一批变量（options 页已加载 styles/inject.css）。
+ */
+function themeCssDefault(theme: string, name: string): string {
+  return themeCssDefaultFromText(defaultInjectCss(), theme, name)
+}
+
+/** 页面是否处于暗色主题（原版 options 页的 `He` 主题上下文）。 */
+function isDarkMode(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia('(prefers-color-scheme: dark)').matches
+}
+
+/** 原版 `hRe()`：把颜色值拆成 hex + 不透明度（供 `<input type="color">` 使用）。 */
+function parseThemeColor(value: string): { hex: string; opacity: number } {
+  const text = value.trim()
+  const short = /^#?([0-9a-f]{3})$/i.exec(text)
+  if (short) {
+    const hex = short[1]
+    const expanded = `${hex[0]}${hex[0]}${hex[1]}${hex[1]}${hex[2]}${hex[2]}`
+    return { hex: `#${expanded}`.toLowerCase(), opacity: 1 }
+  }
+  const long = /^#?([0-9a-f]{6})$/i.exec(text)
+  if (long) return { hex: `#${long[1]}`.toLowerCase(), opacity: 1 }
+  const rgba = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(text)
+  if (rgba) {
+    const hex = [rgba[1], rgba[2], rgba[3]]
+      .map((part) => Number(part).toString(16).padStart(2, '0'))
+      .join('')
+    return { hex: `#${hex}`, opacity: rgba[4] === undefined ? 1 : Number(rgba[4]) }
+  }
+  return { hex: '#000000', opacity: 1 }
+}
+
+/** 渲染「自定义颜色和大小」的字段组（按当前主题的变量表）。 */
+function renderThemeVariableFields(): void {
+  const theme = pTheme.value
+  const pattern = themePatterns[theme] ?? {}
+  pThemeVars.textContent = ''
+  for (const descriptor of themeVariables(theme)) {
+    pThemeVars.appendChild(renderThemeVariableField(theme, descriptor, pattern))
+  }
+}
+
+/** 渲染单个变量字段（原版 `Ur()` 的 color / number / boolean 三种形态）。 */
+function renderThemeVariableField(
+  theme: string,
+  descriptor: ThemeVariableDescriptor,
+  pattern: Record<string, unknown>,
+): HTMLElement {
+  const row = document.createElement('div')
+  row.className = 'theme-var-row'
+  const label = document.createElement('label')
+  label.className = 'theme-var-label'
+  label.textContent = t(THEME_VARIABLE_LABEL_KEYS[descriptor.name] ?? descriptor.name)
+  row.appendChild(label)
+
+  // 取值顺序（原版 :36680）：pattern → CSS 默认 → 描述符默认。
+  const stored = pattern[descriptor.name]
+  const value =
+    (stored !== undefined && stored !== null && stored !== ''
+      ? stored
+      : themeCssDefault(theme, descriptor.name)) ||
+    descriptor.default ||
+    ''
+
+  if (descriptor.type === 'color') {
+    // 原版 :36684：暗色主题下文字色对比度不足时，标签旁挂一个「已提亮」提示。
+    if (descriptor.name === 'textColor' && isDarkMode() && typeof value === 'string') {
+      const corrected = ensureContrast(value, { minContrastRatio: 4.5 })
+      if (corrected.toLowerCase() !== value.toLowerCase()) {
+        const tip = document.createElement('span')
+        tip.className = 'theme-var-tip'
+        tip.title = t('ui_7fe2d7c6')
+        tip.setAttribute('aria-label', t('ui_7fe2d7c6'))
+        tip.textContent = 'ⓘ'
+        label.appendChild(tip)
+      }
+    }
+    const text = document.createElement('input')
+    text.type = 'text'
+    text.className = 'theme-var-text'
+    text.value = String(value ?? '')
+    // 原版 :32838：值为空时文本框占位 `#FFFFFF`，取色器也用 `#FFFFFF`。
+    if (!text.value) text.placeholder = '#FFFFFF'
+    text.addEventListener('input', () => setThemeVariable(theme, descriptor.name, text.value))
+    const picker = document.createElement('input')
+    picker.type = 'color'
+    picker.className = 'theme-var-color'
+    const parsed = parseThemeColor(String(value ?? '') || '#FFFFFF')
+    picker.value = parsed.hex
+    picker.style.opacity = String(parsed.opacity)
+    picker.addEventListener('input', () => setThemeVariable(theme, descriptor.name, picker.value))
+    row.append(text, picker)
+    return row
+  }
+
+  if (descriptor.type === 'number') {
+    // 原版 `Om()` 的标签末尾带全角冒号（options/entry.js:31980 附近）。
+    label.textContent = `${label.textContent}：`
+    const input = document.createElement('input')
+    input.type = 'number'
+    input.className = 'theme-var-number'
+    if (descriptor.min !== undefined) input.min = String(descriptor.min)
+    if (descriptor.max !== undefined) input.max = String(descriptor.max)
+    if (descriptor.step !== undefined) input.step = String(descriptor.step)
+    input.value = String(value ?? '')
+    input.addEventListener('input', () => {
+      const next =
+        descriptor.name === 'spacingScale'
+          ? normalizeSpacingScale(input.value)
+          : input.value === ''
+            ? ''
+            : Number(input.value)
+      setThemeVariable(theme, descriptor.name, next)
+    })
+    row.appendChild(input)
+    return row
+  }
+
+  const input = document.createElement('input')
+  input.type = 'checkbox'
+  input.className = 'inline'
+  input.setAttribute('role', 'switch')
+  input.checked = value === true || value === 'true'
+  input.addEventListener('change', () => setThemeVariable(theme, descriptor.name, input.checked))
+  row.appendChild(input)
+  return row
+}
+
+/** 写入一个主题变量（原版 `h()`）并触发预览 + 延时保存。 */
+function setThemeVariable(theme: string, name: string, value: unknown): void {
+  const pattern = { ...(themePatterns[theme] ?? {}) }
+  if (value === '' || value === undefined || value === null) delete pattern[name]
+  else pattern[name] = value
+  themePatterns = { ...themePatterns, [theme]: pattern }
+  applyThemePreviewCss()
+  scheduleThemePatternSave()
+}
+
+/** 原版 `fo(..., 400)`：400ms 防抖后自动保存（不必点「保存」）。 */
+let themePatternSaveTimer: ReturnType<typeof setTimeout> | null = null
+
+function scheduleThemePatternSave(): void {
+  if (themePatternSaveTimer) clearTimeout(themePatternSaveTimer)
+  themePatternSaveTimer = setTimeout(() => {
+    themePatternSaveTimer = null
+    void saveThemePatterns()
+  }, 400)
+}
+
+async function saveThemePatterns(): Promise<void> {
+  const response = await send({
+    type: 'config:set',
+    payload: { patch: { translationThemePatterns: themePatterns } },
+  })
+  if (response.ok) pStatus.textContent = t('ui_cdfab96f')
+}
+
+/**
+ * 把主题变量的 CSS 注入到设置页文档（原版 `rh(document, l, {[l]: d}, font, true)`，
+ * `options/entry.js:29017`）：样式 id = `immersive-translate-user-custom-style`。
+ *
+ * 用的是与内容脚本**同一份** `buildThemeCss()`（原版同一套 `$ue()` / `W$()`），
+ * 保证预览与页面实际译文完全一致。
+ */
+function applyThemePreviewCss(): void {
+  const styleId = 'immersive-translate-user-custom-style'
+  const old = document.querySelector(`style[data-id="${styleId}"]`)
+  if (old) old.remove()
+  const css = buildThemeCss(pTheme.value, themePatterns, pFont.value.trim())
+  if (!css) return
+  const style = document.createElement('style')
+  style.dataset.id = styleId
+  style.textContent = css
+  document.head.appendChild(style)
+}
+
+/**
+ * 「恢复为默认颜色」（原版 :36725 的重置链接）。
+ *
+ * 原版保留 `zoom` / `spacingScale`，其余（颜色类）变量清空；
+ * 另外把 `matches` / `excludeMatches` 置空数组（本项目无这两个字段，
+ * 仍按原版写入，属无消费者的空键）。
+ */
+function resetThemeVariables(): void {
+  const theme = pTheme.value
+  const pattern = themePatterns[theme] ?? {}
+  const next: Record<string, unknown> = {}
+  if (pattern.zoom) next.zoom = pattern.zoom
+  if (pattern.spacingScale) next.spacingScale = pattern.spacingScale
+  next.matches = []
+  next.excludeMatches = []
+  themePatterns = { ...themePatterns, [theme]: next }
+  renderThemeVariableFields()
+  applyThemePreviewCss()
+  scheduleThemePatternSave()
 }
 
 function renderTermRows(entries: readonly GlossaryEntry[]): void {
@@ -2009,6 +2243,13 @@ function fillPreferences(settings: Record<string, unknown>): void {
   if (!themeEnableUserSet) pThemeEnable.checked = true
   pFont.value = String(settings.selectTranslationFont ?? '')
   pLoading.value = String(settings.loadingTheme ?? 'spinner')
+  // 「自定义颜色和大小」：顶层 `translationThemePatterns`（原版同名）。
+  const patterns = settings.translationThemePatterns
+  themePatterns =
+    patterns && typeof patterns === 'object'
+      ? { ...(patterns as Record<string, Record<string, unknown>>) }
+      : {}
+  renderThemeVariableFields()
   updateThemePreview()
   pTermsEnable.checked = settings.enableMachineTranslateTerms === true
   pTermsSelf.checked = settings.termsDomainWithSelf === true
@@ -2041,6 +2282,7 @@ async function savePreferences(): Promise<void> {
         },
         glossaries: terms,
         selectTranslationFont: pFont.value.trim(),
+        translationThemePatterns: themePatterns,
         loadingTheme: pLoading.value,
         enableMachineTranslateTerms: pTermsEnable.checked,
         termsDomainWithSelf: pTermsSelf.checked,
@@ -2267,7 +2509,15 @@ function bindEvents(): void {
   el<HTMLButtonElement>('p-save').addEventListener('click', () => void savePreferences())
   el<HTMLButtonElement>('p-rule-query').addEventListener('click', () => void querySiteRules())
   // 译文显示样式：主题 / 字体 / 加载动画（2026-11-13）
-  pTheme.addEventListener('change', () => updateThemePreview())
+  pTheme.addEventListener('change', () => {
+    renderThemeVariableFields()
+    updateThemePreview()
+  })
+  // 「自定义颜色和大小」的重置链接（原版 options/entry.js:36725）。
+  pThemeVarsReset.addEventListener('click', (event) => {
+    event.preventDefault()
+    resetThemeVariables()
+  })
   pThemeEnable.addEventListener('change', () => {
     themeEnableUserSet = true
     updateThemePreview()

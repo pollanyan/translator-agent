@@ -170,8 +170,9 @@ async function run() {
       entryPoints: [join(root, bundle.entry)],
       outfile: join(dist, bundle.out),
       platform: bundle.platform,
-      // 只有 content.js 需要内置样式；其它 bundle 不带该占位符。
-      ...(bundle.out === 'content.js'
+      // 只有 content.js 与 options.js 需要内置样式（options 页读同一段 CSS
+      // 文本取主题变量默认值，原版 `oX()` 读 `dn()["inject.css"]`）。
+      ...(bundle.out === 'content.js' || bundle.out === 'options.js'
         ? { define: { ...common.define, __DEFAULT_INJECT_CSS__: JSON.stringify(defaultInjectCss) } }
         : {}),
     }
