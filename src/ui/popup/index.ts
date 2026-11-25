@@ -9,7 +9,8 @@
  */
 
 import { fail, type Response } from '../../shared/protocol/response.ts'
-import { applyI18n, t } from '../i18n.ts'
+import { applyI18n, loadUiLocale, t } from '../i18n.ts'
+import { isInterfaceLanguage } from '../../shared/interface-languages.ts'
 import { AI_ASSISTANT_IDS } from '../../shared/providers/catalog-data.ts'
 import { LANGUAGES, languageLabel, orderLanguages } from '../../shared/languages.ts'
 import { normalizeLangCode } from '../../shared/lang.ts'
@@ -42,8 +43,6 @@ const statusEl = el<HTMLDivElement>('status')
 const serviceSelect = el<HTMLSelectElement>('service')
 // 2026-11-25（D-028）：原版 popup 的源/目标语言是**自定义可搜索下拉**
 // （`Y9()` popup.js:83576 + `gm()` :82972，底部抽屉形态），不是原生 `<select>`。
-// 2026-11-25（D-028）：原版 popup 的源/目标语言是**自定义可搜索下拉**
-// （`Y9()` popup.js:83576 + `gm()` :82972，底部抽屉形态），不是原生 `<select>`。
 // DOM 逐字对齐原版 `h(jP, {...})`（`popup-entry-auto/popup.js:3111350`）：
 // `div.translate-language-row > [源选择器, img.translate-language-arrow, 目标选择器]`
 // ⇒ 两个选择器直接挂在语言行上（中间是箭头），不裹额外容器。
@@ -63,44 +62,57 @@ const langArrow = langPair.querySelector('.lang-arrow')
  * ⚠️ 原版 `pm()`（`:83845`）的怪癖：若目标语言支持列表 ≤ 30 条，
  * **源语言列表也收敛成同一份**（`a = o.indexOf('auto') >= 0 ? o : ['auto', ...o]`）。
  */
-const sourcePicker: LanguagePickerHandle = mountLanguagePicker(
-  langPair,
-  {
-    id: 'source-lang-cell',
+/**
+ * 源/目标语言选择器句柄。
+ *
+ * 2026-11-25（F-078）：**不在模块顶层创建**，改由 `setupLanguagePickers()` 在
+ * `init()` 里创建 —— 面板文案语言由 `config.interfaceLanguage` 决定
+ * （原版 `background/KC.js:1692-1698` + `options/entry.js:204076`），
+ * 必须先载入 locale 覆盖表再建，否则搜索框 placeholder / aria-label 会是旧语言。
+ */
+let sourcePicker: LanguagePickerHandle
+let targetPicker: LanguagePickerHandle
+
+function setupLanguagePickers(): void {
+  sourcePicker = mountLanguagePicker(
+    langPair,
+    {
+      id: 'source-lang-cell',
+      variant: 'popup',
+      className: 'popup-source-language',
+      items: [],
+      value: 'auto',
+      searchPlaceholder: t('ui_4b7e91c3'),
+      drawerTitle: t('ui_7f3a91c2'),
+      ariaLabel: t('ui_7f3a91c2'),
+      onChange: (value) => {
+        void (async () => {
+          recentLanguages.source = await rememberRecentLanguage('source', value)
+          populateLanguages(serviceSelect.value)
+          await saveSettings()
+        })()
+      },
+    },
+    langArrow,
+  )
+  targetPicker = mountLanguagePicker(langPair, {
+    id: 'target-lang-cell',
     variant: 'popup',
-    className: 'popup-source-language',
+    className: 'popup-target-language',
     items: [],
-    value: 'auto',
+    value: 'zh-CN',
     searchPlaceholder: t('ui_4b7e91c3'),
-    drawerTitle: t('ui_7f3a91c2'),
-    ariaLabel: t('ui_7f3a91c2'),
+    drawerTitle: t('ui_1d3f8a52'),
+    ariaLabel: t('ui_1d3f8a52'),
     onChange: (value) => {
       void (async () => {
-        recentLanguages.source = await rememberRecentLanguage('source', value)
+        recentLanguages.target = await rememberRecentLanguage('target', value)
         populateLanguages(serviceSelect.value)
         await saveSettings()
       })()
     },
-  },
-  langArrow,
-)
-const targetPicker: LanguagePickerHandle = mountLanguagePicker(langPair, {
-  id: 'target-lang-cell',
-  variant: 'popup',
-  className: 'popup-target-language',
-  items: [],
-  value: 'zh-CN',
-  searchPlaceholder: t('ui_4b7e91c3'),
-  drawerTitle: t('ui_1d3f8a52'),
-  ariaLabel: t('ui_1d3f8a52'),
-  onChange: (value) => {
-    void (async () => {
-      recentLanguages.target = await rememberRecentLanguage('target', value)
-      populateLanguages(serviceSelect.value)
-      await saveSettings()
-    })()
-  },
-})
+  })
+}
 // 2026-11-17：popup 不再有「译文偏好」下拉（移到设置页）；翻译模式由 [A] 按钮
 // 通过 toggle:mode 维护，这里用一个变量跟踪当前值，避免依赖已删除的 DOM。
 let currentMode: 'dual' | 'translation' = 'dual'
@@ -326,6 +338,29 @@ async function send<T>(message: unknown): Promise<Response<T>> {
 function setStatus(text: string, isError = false): void {
   statusEl.textContent = text
   statusEl.classList.toggle('error', isError)
+}
+
+/**
+ * 按配置里的 `interfaceLanguage` 载入面板文案（原版等价物）。
+ *
+ * 原版证据：
+ * - `background/KC.js:1692-1698` —— 未配置 `interfaceLanguage` 时取**浏览器界面语言**；
+ * - `options/entry.js:204076` 附近 —— 面板文案语言由 `config.interfaceLanguage` 决定
+ *   （原版拉自己的 `locales.json`；我们用 `_locales/<dir>/messages.json` 做同一件事）。
+ *
+ * ⚠️ 有意差异：manifest 级文案（扩展名称、右键菜单）由浏览器决定，改不了。
+ */
+async function applyConfiguredInterfaceLocale(): Promise<void> {
+  const response = await send<{ value: Record<string, unknown> }>({
+    type: 'config:get',
+    payload: {},
+  })
+  if (!response.ok) return
+  const locale = String(response.data.value.interfaceLanguage ?? '').trim()
+  if (!locale || !isInterfaceLanguage(locale)) return
+  const browser = chrome.i18n.getUILanguage()
+  if (locale === browser) return
+  if (await loadUiLocale(locale)) applyI18n(document)
 }
 
 /**
@@ -959,6 +994,10 @@ async function refreshCacheSize(): Promise<void> {
 }
 
 async function init(): Promise<void> {
+  // 2026-11-25（F-078）：先按配置里的 `interfaceLanguage` 载入面板文案，
+  // 再建语言选择器（placeholder / aria-label 都要用新语言）。
+  await applyConfiguredInterfaceLocale()
+  setupLanguagePickers()
   // 2026-11-24（D-028）：先读「最近使用的语言」（原版 `Z3(recentLanguageScope)`，
   // `popup.js:83612`），再填充下拉 ⇒ 排序里带最近使用段。
   const [recentSource, recentTarget] = await Promise.all([

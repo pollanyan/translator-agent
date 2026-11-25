@@ -447,6 +447,10 @@
     "zh": "禁用的网站",
     "en": "Disabled sites"
   },
+  "ui_5b8c7d21": {
+    "zh": "界面语言",
+    "en": "Interface Language"
+  },
   "ui_5c23be05": {
     "zh": "不显示",
     "en": "None"
@@ -506,6 +510,10 @@
   "ui_69610a31": {
     "zh": "更多进阶设置",
     "en": "More advanced settings"
+  },
+  "ui_6a9d4e32": {
+    "zh": "界面语言设置影响扩展面板的显示语言，与翻译的目标语言无关",
+    "en": "The interface language setting affects the display language of the extension panels and is unrelated to the target language of the translation"
   },
   "ui_6acd606a": {
     "zh": "术语对照表",

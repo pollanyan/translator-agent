@@ -2403,6 +2403,45 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
 **回归守卫**：`tests/content/exclude-text.test.ts`（10 例）+
 `tests/entry/content-exclude-regexps.test.ts`（2 例，集成）。
 
+### 12.4.0l 「界面语言」（interface language）：面板语言与目标语言是两个独立维度（v0.0.67 · ALIGNMENT F-078）
+
+> **证据**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+> 配置字段 = 顶层 `config.interfaceLanguage`（运行时字段，不在 `original-default-config.json`）、
+> 缺省回退 `background/KC.js:1692-1698`（未配置 ⇒ 取浏览器界面语言）、
+> 设置页控件 `INe({config})` `options/entry.js:36425-36500`（`button.select.options-lang-select-trigger`
+>
+> - `.options-language-dropdown`，选项 = `Xl(wv, 3, …, {priorityLanguages:['en', current], recentLanguageLimit:5})`）、
+>   22 项列表 `wv` `options/OM.js`、
+>   切换机制 `options/entry.js:204076` 附近 `q9e()`（按 `interfaceLanguage` 取词条、**与目标语言无关**）、
+>   请求头消费 `background/Le.js:565/593/621`（`Accept-Language`）。
+
+| 维度           | 原版行为                                          | 本项目                                      |
+| -------------- | ------------------------------------------------- | ------------------------------------------- |
+| 配置字段       | 顶层 `interfaceLanguage`（不在 `generalRule` 内） | 同（`src/shared/schema/user-settings.ts`）  |
+| 缺省值         | 未配置 ⇒ 浏览器界面语言                           | 同（`optionsInterfaceLanguage()`）          |
+| 可选语言       | **22 项**固定列表                                 | 同（`src/shared/interface-languages.ts`）   |
+| 控件形态       | 自绘下拉（`options-lang-select-trigger`）         | 同（复用 v0.0.64 的 `mountLanguagePicker`） |
+| 排序           | 优先段（`en` + 当前）→ 最近使用段（限 5）→ 其余   | 同（`orderLanguages`，headCount 3）         |
+| 与目标语言关系 | **完全独立**（目标语言只影响译文语言）            | 同                                          |
+| 文案来源       | 自带 `locales.json`（4.18 MB，22 语言）           | 扩展标准 `_locales/<locale>/messages.json`  |
+
+**实现要点**：
+
+- `src/ui/i18n.ts` 增加**文案覆盖表**（`loadUiLocale()` / `setUiMessageOverride()`），
+  `t()` 先查覆盖表、再查 `chrome.i18n.getMessage`；载入失败保留上一次成功的覆盖表。
+- 设置页 / popup 在 `init()` 开头先 `applyConfiguredInterfaceLocale()`（读配置 ⇒ 校验 ⇒ 载入 ⇒ `applyI18n()`），
+  再建语言选择器（保证 placeholder / aria-label 用的是新语言）。
+
+**有意差异**：
+
+- 原版切换语言是**原地重渲染**；我们是**整页重载**（页面有 80+ 处动态 `t('ui_…')`，重载保证一致性，终态相同）。
+- 19 个非中英 locale 的 291 条**自有** UI 文案目前落到**英文**（`scripts/sync-locales.mjs`
+  只维护中/英两套；原版词条按 SPEC §A.1/§A.5 不搬运）⇒ **翻译债**，已登记。
+
+**回归守卫**：`tests/shared/interface-languages.test.ts`（列表 / 映射 / locale 目录）、
+`tests/entry/options-interface-language.test.ts`（控件存在 / 选项 / 写配置 / 回填）、
+`tests/ui/i18n.test.ts`（覆盖表优先级 / 失败保持 / 清空回退）。
+
 ### 12.4.0 扫描时隐藏的元素：**变可见后重新处理**（2026-11-21 按原版源码补齐）
 
 > 用户主诉：「滚到新视口后，新版不翻译 / 无圈圈；原版正常。」

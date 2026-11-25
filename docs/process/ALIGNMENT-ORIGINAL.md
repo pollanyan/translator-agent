@@ -6396,3 +6396,69 @@ loading 插在容器外 ⇒ 该 mutation 的 `target` 落在容器外 ⇒
   就留在豁免表里；`excludeRegexps` 出厂非空、且原版有明确消费点 ⇒ 是真缺口。
 - **复刻要连「形状」一起抄**：出厂前两条正则是 **HTML 实体形态**（`&lt;`/`&gt;`），
   直觉上会写成裸标签正则 —— 那样就与原版不等价（裸 `<div>` 反而不会被保护）。
+
+### F-078 设置页缺原版的「界面语言（interface language）」设置项（2026-11-25 定案并修复）
+
+**现象**：
+- 原版设置页「基本设置」分区有 **「界面语言」** 一行（标题 + 说明「界面语言设置影响控制面板的显示语言，和翻译的目标语言无关」），用户可从 22 种界面语言里选一种，**面板文案（设置页 / popup）随之切换**。
+- 我们项目**完全没有这个设置项**：`src/ui/options/index.ts` 里甚至留着一句注释「我们没有这个配置项」；`tools/ui-field-diff.mjs` 的字段差分也把「界面语言」列成原版独有项。
+- 连带后果：原版是「面板语言 ≠ 目标语言」的独立维度；我们只能跟随**浏览器界面语言**（`chrome.i18n.getUILanguage()`），用户无法改成别的语言。
+
+**原版逐字取证**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+- 配置字段 = **顶层** `config.interfaceLanguage`（不在 `original-default-config.json` 里 ⇒ 运行时字段，不是 `generalRule` 成员）。
+- `background/KC.js:1692-1698`：
+  ```js
+  if (!g.interfaceLanguage) { g.interfaceLanguage = await getBrowserInterfaceLanguage(); }
+  ...
+  a.interfaceLanguage = g.interfaceLanguage ?? a.interfaceLanguage;
+  ```
+  ⇒ **未配置时取浏览器界面语言**（与我们的 `optionsInterfaceLanguage()` 同义）。
+- 设置页控件 `INe({ config })`（`options/entry.js:36425-36500`）：
+  - 标题 `t("interface language")`、说明 `t("desc.interfaceLanguage")`；
+  - 控件结构 = `div.options-lang-select-container` > `button.select.options-lang-select-trigger`（内含 `span.options-lang-select-text` + 箭头图标）+ 下拉面板 `.options-language-dropdown` ⇒ **与设置页「目标语言」是同一套控件**（不是原生 `<select>`）。
+  - 选项来源：
+    ```js
+    let v = Xl(wv, 3, config.interfaceLanguage, recentInterfaceLangs,
+               { priorityLanguages: ["en", config.interfaceLanguage], recentLanguageLimit: 5 })
+             .map((S) => ({ label: Ht(S, config.interfaceLanguage), value: S }));
+    let y = v.find((S) => S.value === config.interfaceLanguage)?.label || "";
+    ```
+    ⇒ 列表 = **22 项**（`wv`，`options/OM.js`）：`zh-CN / zh-TW / zh-HK / en / ja / ar / de / es / fa / fr / he / hi / hu / it / ru / ko / pt-PT / pt-BR / tr / id / th / vi`；排序 = 「优先段（`en` + 当前）→ 最近使用段（限 5）→ 其余」，与原版 `Xl()` 规则一致。
+  - 选中回调 `x(interfaceLanguage)` ⇒ `Es(interfaceLanguage, "interface")`（记最近使用）+ `Mae({ interfaceLanguage })`（写配置）。
+- 原版切换面板语言的方式（`options/entry.js:204076` 附近 `q9e()`）：`fetch(runtime.getURL("locales.json"))` ⇒ 取 `interfaceLanguage` 对应的词条 ⇒ 原地重渲染面板 ⇒ **与目标语言无关**（目标语言只影响译文语言）。
+- 其它消费点：`background/Le.js:565/593/621` 把 `interfaceLanguage` 放进请求头 `Accept-Language`；`options/entry.js:6976` `optionInterfaceLang: s.interfaceLanguage`；`:8035` `interfaceLanguage: e || t.interfaceLanguage`；`:33075`/`:36076` 用它做语言标签与卸载 URL 参数 `interface_language`。
+
+**v0.0.66 失配点**：
+- `src/shared/schema/user-settings.ts` 无 `interfaceLanguage` 字段；
+- `src/ui/options/index.ts` / `public/options.html` 无「界面语言」行；
+- `src/ui/i18n.ts` 的 `t()` 只读 `chrome.i18n.getMessage`（= 浏览器界面语言），**没有「按配置换一套文案」的能力**。
+
+**修复（v0.0.67）**：
+- `src/shared/schema/user-settings.ts`：新增顶层 `interfaceLanguage: z.string().optional()`（未配置 ⇒ 跟随浏览器界面语言，与原版 `KC.js:1692` 一致）。
+- **新建** `src/shared/interface-languages.ts`：`INTERFACE_LANGUAGES`（22 项逐字照抄 `wv`）、`interfaceLocaleDir()`（`zh-CN` → `zh_CN`，即 `replace(/-/g,'_')`）、`isInterfaceLanguage()`。
+- `src/ui/i18n.ts`：新增**文案覆盖表** —— `setUiMessageOverride()` / `loadUiLocale(locale)`（`fetch(chrome.runtime.getURL('_locales/<dir>/messages.json'))` ⇒ 解析 `{key:{message}}`）；`rawMessage()` 改为「先查覆盖表、再查 `chrome.i18n.getMessage`」。载入失败**不改动**已有覆盖表（保留上一次成功的语言）。
+- `public/options.html`：「基本设置」分区在**翻译服务**行之后、**显示模式**行之前插入「界面语言」行（顺序与原版一致：目标语言 → 翻译服务 → **界面语言** → 显示模式）。
+- `src/ui/options/index.ts` + `src/ui/popup/index.ts`：
+  - init 时先 `applyConfiguredInterfaceLocale()`（读配置 ⇒ 校验 ⇒ `loadUiLocale()` ⇒ `applyI18n(document)`），再建语言选择器（保证 placeholder / aria-label 用的是新语言）；
+  - 设置页新增 `interfacePicker`（复用 v0.0.64 的 `mountLanguagePicker`，`variant:'options'`），列表 = `orderLanguages(INTERFACE_LANGUAGES, uiLanguage, { headCount: 3, priorityLanguages: ['en', current], recentLanguages: recentLanguages.interface, recentLimit: 5 })`（对齐原版 `Xl(wv, 3, …)`）；选中 ⇒ 记最近使用 → 重填 → 写配置 → `loadUiLocale()` ⇒ 重载页面。
+- i18n 新增 2 个自有文案键（`ui_5b8c7d21` 界面语言 / `ui_6a9d4e32` 说明）⇒ `tools/i18n-source.json` 共 293 键，`scripts/sync-locales.mjs --write` 同步 22 份。
+
+**验证**：
+- `tests/shared/interface-languages.test.ts`（新建）：22 项顺序逐字一致、`isInterfaceLanguage`、`interfaceLocaleDir` 映射、22 个语言都有对应 `_locales` 目录。
+- `tests/entry/options-interface-language.test.ts`（新建）：容器存在且**不是**原生 `<select>`、hint 文案、选项 22 项且 `en` 排最前、选中 `ja` ⇒ `config:set` 带 `interfaceLanguage:'ja'`、配置里已有 `interfaceLanguage:'zh-TW'` 时正确回填。
+- `tests/ui/i18n.test.ts`：新增「界面语言覆盖表（loadUiLocale）」3 例（覆盖表优先 / 载入失败保持不变 / 清空后回到浏览器语言）。
+- `npm run check` 全绿；`npm test` ⇒ **1770 / pass 1770 / fail 0**；`npm run verify:parity` C 类「生产零调用」由 3 降到 **1**（`openOptionsAt`）。
+- 真浏览器自检（headed Edge + CDP 装载扩展）：「界面语言」行出现在「翻译服务」与「显示模式」之间 ✓；下拉展开显示 22 项（英语 (English) 最前 → 简体中文（当前）→ 繁体中文-台湾/香港 → …，tail 按界面语言本地化名排序）✓；选中「日语 (日本語)」后整页重载 ⇒ **面板文案切成英文**（General / Target Language / Interface Language …）✓。
+
+**有意差异**：
+- 原版切换界面语言是**原地重渲染**面板；我们是**整页重载**（页面里有 80+ 处动态 `t('ui_…')`，重载可保证一致性；终态与原版相同）。
+- 原版用**自带的 `locales.json`**（4.18 MB，含 22 语言）切面板语言；我们用浏览器扩展标准的 `_locales/<locale>/messages.json`（按 SPEC §A.1/§A.5 **不搬运**原版词条）。
+- 由此带来的**翻译债**：`_locales` 的 291 条**自有** UI 文案目前只有**中文 + 英文**两套（`scripts/sync-locales.mjs` 的既有口径），其余 19 个 locale 落到**英文** ⇒ 选日语/法语等界面语言时，面板显示英文（manifest 级 14 键各语言自带真实译文）。**这不是功能缺陷，但确实是内容缺口**，已登记为待办。
+
+**仍登记为未实现（不在本轮范围）**：
+- 原版把 `interfaceLanguage` 放进翻译请求头 `Accept-Language`（`background/Le.js:565/593/621`）⇒ 我们的翻译请求**不带**该头（原版该头的具体作用依赖原厂后端）。
+- `options/entry.js:33075/36076` 的「语言标签 / 卸载 URL 参数 `interface_language`」。
+
+**教训**：
+- **「界面语言 ≠ 目标语言」是两个独立维度**；只按目标语言推导 UI 语言 ⇒ 必然缺一维。
+- UI 缺口不要只靠「读规格」发现：`tools/ui-field-diff.mjs` 的**字段差分**（原版 vs 我们）是比逐页比对更快的缺口探测器。

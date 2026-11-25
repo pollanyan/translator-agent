@@ -13,7 +13,7 @@ import { after, before, describe, it } from 'node:test'
 
 import { JSDOM } from 'jsdom'
 
-import { applyI18n, t } from '../../src/ui/i18n.ts'
+import { applyI18n, loadUiLocale, setUiMessageOverride, t } from '../../src/ui/i18n.ts'
 import { installChromeMock, installDom, type Installed } from '../entry/mock-env.ts'
 
 type Messages = Record<string, { message: string }>
@@ -41,6 +41,7 @@ before(() => {
 })
 
 after(() => {
+  setUiMessageOverride(null)
   dom.restore()
   installed.restore()
 })
@@ -189,5 +190,55 @@ describe('messages.json 占位符不能是 $N（Chrome 会消费）', () => {
     assert.equal(t('ui_dedb95fc', 801), '内置规则共 801 条')
     setLocale('en')
     assert.equal(t('ui_dedb95fc', 801), '801 built-in rules')
+  })
+})
+
+/**
+ * 2026-11-25（F-078）：界面语言覆盖表（原版 `config.interfaceLanguage` 的等价物）。
+ *
+ * 原版：`background/KC.js:1692-1698`（未配置 ⇒ 浏览器界面语言）+
+ * `options/entry.js:204076` 附近（面板文案语言由配置决定）。
+ */
+describe('界面语言覆盖表（loadUiLocale）', () => {
+  const originalFetch = globalThis.fetch
+
+  after(() => {
+    globalThis.fetch = originalFetch
+    setUiMessageOverride(null)
+  })
+
+  it('载入指定 locale 的 messages.json 后 t() 优先取覆盖表', async () => {
+    setLocale('en')
+    assert.equal(t('ui_e686eb75'), 'Target Language')
+    let requested = ''
+    globalThis.fetch = (async (url: string) => {
+      requested = String(url)
+      return {
+        ok: true,
+        json: async () => ({ ui_e686eb75: { message: '目标语言（覆盖）' } }),
+      } as unknown as Response
+    }) as unknown as typeof fetch
+    const ok = await loadUiLocale('zh-CN')
+    assert.equal(ok, true)
+    // 目录名用下划线（Chrome 要求 `zh_CN` 这种形式）
+    assert.match(requested, /_locales\/zh_CN\/messages\.json$/)
+    assert.equal(t('ui_e686eb75'), '目标语言（覆盖）')
+  })
+
+  it('载入失败时保持原覆盖表不变（不退回浏览器语言）', async () => {
+    setLocale('en')
+    globalThis.fetch = (async () => ({ ok: false, json: async () => ({}) }) as unknown as Response) as unknown as typeof fetch
+    const ok = await loadUiLocale('ja')
+    assert.equal(ok, false)
+    // 上一次成功载入的覆盖表仍在（失败不应清空已生效的语言）
+    assert.equal(t('ui_e686eb75'), '目标语言（覆盖）')
+  })
+
+  it('setUiMessageOverride(null) 清空覆盖表 ⇒ 回到浏览器界面语言', () => {
+    setLocale('en')
+    setUiMessageOverride(new Map([['ui_e686eb75', '覆盖值']]))
+    assert.equal(t('ui_e686eb75'), '覆盖值')
+    setUiMessageOverride(null)
+    assert.equal(t('ui_e686eb75'), 'Target Language')
   })
 })

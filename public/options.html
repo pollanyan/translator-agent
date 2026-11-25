@@ -142,6 +142,18 @@
               <div class="field"><select id="s-service"></select></div>
               <div class="hint" data-i18n="ui_d4e5f6a7">选择一项翻译服务</div>
             </div>
+            <!-- 界面语言（原版 INe({config})，options/entry.js:36425-36500）：
+                 控件是 div.options-lang-select-container > button.select.options-lang-select-trigger
+                 + .options-language-dropdown（**可搜索自绘下拉**，不是原生 <select>）。
+                 原版顺序：目标语言 → 翻译服务 → 界面语言 → 译文偏好。
+                 选项表 = 原版 wv（options/OM.js，22 项），见 src/shared/interface-languages.ts。 -->
+            <div class="row">
+              <label for="s-interface-language" data-i18n="ui_5b8c7d21">界面语言</label>
+              <div class="field"><div id="s-interface-language"></div></div>
+              <div class="hint" data-i18n="ui_6a9d4e32">
+                界面语言设置影响扩展面板的显示语言，与翻译的目标语言无关
+              </div>
+            </div>
             <div class="row">
               <label for="s-mode" data-i18n="ui_4a8bb8ab">显示模式</label>
               <div class="field">

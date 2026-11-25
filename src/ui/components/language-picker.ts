@@ -404,7 +404,10 @@ export function mountLanguagePicker(
       //   `maxListHeight = max(innerHeight - rect.bottom - 20 - 48, 100)`
       //   （`Ot()` 内部再用 `min(..., maxListHeight, 550)` 夹住列表高度）
       const rect = box.getBoundingClientRect()
-      const maxListHeight = Math.max(window.innerHeight - rect.bottom - 20 - 48, 100)
+      // `window` 在只注入 `globalThis.document` 的单测环境里未定义 ⇒ 用
+      // `typeof window !== 'undefined'` 兜底（否则 ReferenceError）。
+      const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 0
+      const maxListHeight = Math.max(viewportHeight - rect.bottom - 20 - 48, 100)
       listEl.style.maxHeight = `${Math.min(maxListHeight, 550)}px`
     }
   }

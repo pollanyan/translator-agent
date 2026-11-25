@@ -492,6 +492,10 @@
     "message": "禁用的网站",
     "description": "禁用的网站"
   },
+  "ui_5b8c7d21": {
+    "message": "界面语言",
+    "description": "界面语言"
+  },
   "ui_5c23be05": {
     "message": "不显示",
     "description": "不显示"
@@ -551,6 +555,10 @@
   "ui_69610a31": {
     "message": "更多进阶设置",
     "description": "更多进阶设置"
+  },
+  "ui_6a9d4e32": {
+    "message": "界面语言设置影响扩展面板的显示语言，与翻译的目标语言无关",
+    "description": "界面语言设置影响扩展面板的显示语言，与翻译的目标语言无关"
   },
   "ui_6acd606a": {
     "message": "术语对照表",

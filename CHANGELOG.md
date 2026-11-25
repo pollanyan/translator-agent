@@ -4,6 +4,39 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-25 版本 0.0.67（补 F-078：设置页补上原版的「界面语言」——面板语言与目标语言彻底解耦）**：
+> - **原版逐字证据**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+>   配置字段 = 顶层 `config.interfaceLanguage`（运行时字段，不在 `original-default-config.json`）；
+>   缺省回退 `background/KC.js:1692-1698`（未配置 ⇒ 取浏览器界面语言）；
+>   设置页控件 `INe({config})` `options/entry.js:36425-36500`
+>   （`button.select.options-lang-select-trigger` + `.options-language-dropdown`，
+>   选项 = `Xl(wv, 3, …, { priorityLanguages: ['en', current], recentLanguageLimit: 5 })`）；
+>   22 项列表 `wv` `options/OM.js`；
+>   切换机制 `options/entry.js:204076` 附近 `q9e()`（按 `interfaceLanguage` 取词条，
+>   **与目标语言无关**）；请求头消费 `background/Le.js:565/593/621`（`Accept-Language`）。
+> - **失配**：我们**完全没有**这个设置项（`src/ui/options/index.ts` 里还留着
+>   「我们没有这个配置项」的注释）；`tools/ui-field-diff.mjs` 的字段差分把它列为原版独有项。
+> - **改动**：
+>   - `src/shared/schema/user-settings.ts`：新增顶层 `interfaceLanguage`（optional）；
+>   - **新建** `src/shared/interface-languages.ts`：22 项列表 + `interfaceLocaleDir()` +
+>     `isInterfaceLanguage()`；
+>   - `src/ui/i18n.ts`：新增**文案覆盖表**（`loadUiLocale()` / `setUiMessageOverride()`），
+>     `t()` 先查覆盖表再查 `chrome.i18n.getMessage`；载入失败保留上一次成功的覆盖表；
+>   - `public/options.html`：「基本设置」分区在**翻译服务**之后、**显示模式**之前
+>     插入「界面语言」行（顺序与原版一致）；
+>   - `src/ui/options/index.ts` + `src/ui/popup/index.ts`：init 时先
+>     `applyConfiguredInterfaceLocale()` 再建语言选择器；设置页新增 `interfacePicker`
+>     （复用 v0.0.64 的 `mountLanguagePicker`），选中 ⇒ 记最近使用 → 写配置 → 载入 locale。
+>   - i18n 新增 2 个自有文案键（`tools/i18n-source.json` 共 293 键，22 份 messages.json 同步）。
+> - **回归守卫**：新建 `tests/shared/interface-languages.test.ts`、
+>   `tests/entry/options-interface-language.test.ts`；`tests/ui/i18n.test.ts` 新增 3 例。
+> - **验证**：`npm run check` 全绿（tests **1770 / pass 1770 / fail 0**）；
+>   `npm run verify:parity` C 类「生产零调用」由 3 降到 1（`openOptionsAt`）；
+>   `npm run test:ui` ⇒ options 19/19（控件 122）+ popup 12/12；
+>   真浏览器（headed Edge + CDP 装载扩展）自检：「界面语言」行位置正确 ✓、
+>   下拉 22 项且按原版排序 ✓、选中日语后整页重载且**面板文案切成英文** ✓。
+> - **有意差异 / 翻译债**：原版原地重渲染、我们整页重载（终态相同）；
+>   19 个非中英 locale 的 291 条自有 UI 文案目前落到英文（原版词条按 SPEC 不搬运）⇒ 已登记待办。
 > **2026-11-25 版本 0.0.66（补 F-077：纯文本形态的「正则保护」——正文里的标签字面量 / 邮箱 / `<canvas>` 不再被翻译）**：
 > - **原版逐字证据**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
 >   `mee()` `content_main/mK_2.js:10871-10915` —— 发请求前先用

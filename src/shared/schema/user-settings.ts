@@ -1157,6 +1157,22 @@ export const userSettingsSchema = z.looseObject({
   targetLanguage: z.string().default('zh-CN'),
   /** 源语言，`auto` 表示自动检测。 */
   sourceLanguage: z.string().default('auto'),
+  /**
+   * 界面语言（原版顶层 `config.interfaceLanguage`）。
+   *
+   * 原版逐字证据：
+   * - `background/KC.js:1692-1698`：未配置时取**浏览器界面语言**
+   *   （`getBrowserInterfaceLanguage()`）；`:1698` 写回 `a.interfaceLanguage`。
+   * - `options/entry.js:36463-36466`（设置页「基本设置」）：标题 `interface language`、
+   *   说明 `desc.interfaceLanguage`；控件是 `options-lang-select-trigger` 下拉
+   *   （列表 = `options/OM.js` 的 `wv`，22 项）；选中后
+   *   `Es(code, "interface")`（记最近使用）+ `Mae({ interfaceLanguage })`（存配置）。
+   * - 原版用它切**扩展面板自己的文案**（`options/entry.js:204076` 附近
+   *   `locales.json` 加载 + `tb = o.interfaceLanguage`），**与目标语言无关**。
+   *
+   * 未配置（`undefined`）⇒ 跟随浏览器界面语言（原版同口径）。
+   */
+  interfaceLanguage: z.string().optional(),
   /** 段落判定与 DOM 行为。 */
   generalRule: generalRuleSchema.prefault({}),
   /** 缓存策略。原版顶层 `config.cache` 是布尔；本项目用 `cache.enabled` 承载同一语义。 */

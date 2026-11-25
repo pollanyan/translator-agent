@@ -662,6 +662,39 @@
 > ③ 复刻原版列表顺序时注意原版**内部用 `Set` 去重**（`Q$()`/`PE()`）——
 > 我们漏了这一步，设置页就多出一项重复语言。
 >
+> 🔴 **最新状态指针（2026-11-25 · v0.0.67 F-078：设置页补上原版的「界面语言」——面板语言与目标语言解耦）**：
+> **原版逐字证据**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+> 配置字段 = 顶层 `config.interfaceLanguage`（运行时字段，不在 `original-default-config.json`）；
+> 缺省回退 `background/KC.js:1692-1698`（未配置 ⇒ 浏览器界面语言）；
+> 设置页控件 `INe({config})` `options/entry.js:36425-36500`
+> （`button.select.options-lang-select-trigger` + `.options-language-dropdown`，
+> 选项 = `Xl(wv, 3, …, { priorityLanguages: ['en', current], recentLanguageLimit: 5 })`）；
+> 22 项列表 `wv` `options/OM.js`；
+> 切换机制 `options/entry.js:204076` 附近 `q9e()`（按 `interfaceLanguage` 取词条，
+> **与目标语言无关**）；请求头消费 `background/Le.js:565/593/621`。
+> **失配**：我们**完全没有**这个设置项（`src/ui/options/index.ts` 还留着「我们没有这个配置项」的注释）；
+> `tools/ui-field-diff.mjs` 的字段差分把它列为原版独有项。
+> **改动**：`src/shared/schema/user-settings.ts` 新增顶层 `interfaceLanguage`（optional）；
+> **新建** `src/shared/interface-languages.ts`（22 项列表 + `interfaceLocaleDir()` + `isInterfaceLanguage()`）；
+> `src/ui/i18n.ts` 新增**文案覆盖表**（`loadUiLocale()` / `setUiMessageOverride()`，
+> `t()` 先查覆盖表再查 `chrome.i18n.getMessage`，载入失败保留上一次成功的覆盖表）；
+> `public/options.html` 在「翻译服务」与「显示模式」之间插入「界面语言」行；
+> `src/ui/options/index.ts` + `src/ui/popup/index.ts` 的 `init()` 先
+> `applyConfiguredInterfaceLocale()` 再建语言选择器；设置页新增 `interfacePicker`
+> （复用 v0.0.64 的 `mountLanguagePicker`）；i18n 新增 2 个自有文案键（共 293 键 / 22 份同步）。
+> **回归守卫**：新建 `tests/shared/interface-languages.test.ts`、
+> `tests/entry/options-interface-language.test.ts`；`tests/ui/i18n.test.ts` 新增 3 例。
+> **验证**：`npm run check` ⇒ tests **1770 / pass 1770 / fail 0**；
+> `verify:config` 139 项 0 未登记；`verify:i18n` 293 键 0 死键；
+> `verify:parity` C 类「生产零调用」3 → **1**（`openOptionsAt`）；
+> `npm run test:ui` ⇒ options 19/19（控件 122）+ popup 12/12；
+> 真浏览器（headed Edge + CDP 装载扩展）自检：行位置 ✓、下拉 22 项按原版排序 ✓、
+> 选中日语后整页重载且**面板文案切成英文** ✓。
+> **有意差异 / 翻译债**：原版原地重渲染、我们整页重载（终态相同）；
+> 19 个非中英 locale 的 291 条自有 UI 文案目前落到英文（原版词条按 SPEC 不搬运）⇒ 已登记待办。
+> **教训**：① 「界面语言 ≠ 目标语言」是两个独立维度，只按目标语言推导 UI 语言必然缺一维；
+> ② UI 缺口用 `tools/ui-field-diff.mjs` 的**字段差分**探测，比逐页比对快得多；
+> ③ 自绘控件的「当前值」必须同时写进配置**和**运行时（覆盖表），否则刷新后回退。
 > 🔴 **最新状态指针（2026-11-25 · v0.0.66 F-077：纯文本形态的「正则保护」——邮箱 / 标签字面量不再被翻译）**：
 > **原版逐字证据**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
 > `mee()` `content_main/mK_2.js:10871-10915`（占位符 id 从 **1001** 起、变量值经

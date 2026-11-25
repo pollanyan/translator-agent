@@ -19,9 +19,56 @@
  */
 
 import { getMessage } from '../shared/i18n.ts'
+import { interfaceLocaleDir } from '../shared/interface-languages.ts'
+
+/**
+ * 运行时文案覆盖表（原版 `config.interfaceLanguage` 的等价物）。
+ *
+ * 原版证据：`options/entry.js:204076` 附近 —— 原版把自带 `locales.json` 拉下来，
+ * 用 `tb = o.interfaceLanguage` 决定面板文案语言 ⇒ 面板语言**由配置决定**，
+ * 与浏览器界面语言无关（未配置时才回落到浏览器界面语言，
+ * `background/KC.js:1692-1698`）。
+ *
+ * 我们用 Chrome 的 `_locales/<dir>/messages.json` 做同一件事：
+ * 覆盖表非空时 `t()` / `applyI18n()` 优先取覆盖表里的文案。
+ *
+ * ⚠️ **有意差异**：manifest 级文案（扩展名称、右键菜单标题）由浏览器决定，
+ * Chrome 不允许运行时改 ⇒ 覆盖只影响**扩展页面内**的自有文案。
+ */
+let overrideMessages: Map<string, string> | null = null
+
+/** 设置（或清空）运行时文案覆盖表。传 `null` ⇒ 回到浏览器界面语言。 */
+export function setUiMessageOverride(messages: Map<string, string> | null): void {
+  overrideMessages = messages
+}
+
+/**
+ * 载入指定语言的 `_locales/<dir>/messages.json` 作为覆盖表。
+ *
+ * @param locale 语言码（如 `zh-CN` / `pt-BR`）⇒ 目录名走 `interfaceLocaleDir()`。
+ * @returns 是否载入成功（失败时保持原覆盖表不变）。
+ */
+export async function loadUiLocale(locale: string): Promise<boolean> {
+  try {
+    const url = chrome.runtime.getURL(`_locales/${interfaceLocaleDir(locale)}/messages.json`)
+    const response = await fetch(url)
+    if (!response.ok) return false
+    const raw = (await response.json()) as Record<string, { message?: unknown }>
+    const messages = new Map<string, string>()
+    for (const [key, value] of Object.entries(raw)) {
+      if (value && typeof value.message === 'string') messages.set(key, value.message)
+    }
+    overrideMessages = messages
+    return true
+  } catch {
+    return false
+  }
+}
 
 /** 空串表示当前 locale 没这条文案（此时保留 HTML 中文 fallback / 返回键名）。 */
 function rawMessage(key: string): string {
+  const override = overrideMessages?.get(key)
+  if (override !== undefined) return override
   return getMessage(key, '')
 }
 

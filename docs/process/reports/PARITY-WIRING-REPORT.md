@@ -1,6 +1,6 @@
 # 代码保真度接线报告
 
-> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-25T00:27:18.690Z
+> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-25T00:48:46.357Z
 > 纯诊断：列出「有没有真参考原版」的可执行证据，不替代人工判定。
 
 ## A. 原版代码读取、本项目源码完全没出现的字段
@@ -74,7 +74,7 @@
 
 ## B. schema 声明但源码零消费（本项目零消费 ≠ 原版死配置）
 
-声明 120 个字段，本项目零消费 **23** 个。
+声明 121 个字段，本项目零消费 **23** 个。
 
 > ⚠️ **「本项目零消费」不等于「原版死配置」**（F-043，2026-11-16）：
 > 「原版读取」列为 **是** 的字段是**真实缺口**（原版确实用，本项目没接）；
@@ -111,7 +111,7 @@
 
 ## C. 导出函数定义了但其它源码零调用（实现了没接线）
 
-导出函数 282 个；生产零调用 **1** 个，仅测试引用 **21** 个。
+导出函数 286 个；生产零调用 **1** 个，仅测试引用 **22** 个。
 
 | 函数 | 定义文件 |
 |---|---|
@@ -140,6 +140,7 @@
 | `replacePlaceholder` | `src/content/rich-text.ts` | 5 |
 | `resolveLang` | `src/shared/lang.ts` | 16 |
 | `serviceSupportsLanguage` | `src/shared/service-langs.ts` | 10 |
+| `setUiMessageOverride` | `src/ui/i18n.ts` | 6 |
 | `shouldTranslate` | `src/shared/text.ts` | 6 |
 | `splitBySeparator` | `src/shared/text.ts` | 7 |
 

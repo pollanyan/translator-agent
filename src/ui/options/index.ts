@@ -26,15 +26,20 @@ import {
 import { fail, type Response } from '../../shared/protocol/response.ts'
 import { STORAGE_KEYS } from '../../shared/constants.ts'
 import { LANGUAGES, languageLabel, orderLanguages } from '../../shared/languages.ts'
+import { INTERFACE_LANGUAGES, isInterfaceLanguage } from '../../shared/interface-languages.ts'
 import { normalizeLangCode } from '../../shared/lang.ts'
 import { filterTargetLanguagesForService } from '../../shared/service-langs.ts'
 import { readRecentLanguages, rememberRecentLanguage } from '../../shared/recent-languages.ts'
-import { mountLanguagePicker, type LanguagePickerItem } from '../components/language-picker.ts'
+import {
+  mountLanguagePicker,
+  type LanguagePickerHandle,
+  type LanguagePickerItem,
+} from '../components/language-picker.ts'
 import { createLanguagePatternEditor, type LanguagePattern } from './language-pattern-editor.ts'
 import { createUrlListEditor } from './url-list-editor.ts'
 import type { AiCommonSettings } from '../../shared/schema/ai-common-settings.ts'
 import type { CustomProvider } from '../../shared/schema/custom-provider.ts'
-import { applyI18n, t } from '../i18n.ts'
+import { applyI18n, loadUiLocale, t } from '../i18n.ts'
 
 // 2026-11-18（v0.0.30）：在模块加载的最早时机禁用浏览器滚动恢复。
 // 否则刷新 options 时 Chrome 会在 load 阶段恢复上次滚动位置（常停在翻译服务），
@@ -66,6 +71,28 @@ async function send<T>(message: unknown): Promise<Response<T>> {
   } catch (error) {
     return fail('send_failed', error instanceof Error ? error.message : String(error))
   }
+}
+
+/**
+ * 按配置里的 `interfaceLanguage` 载入面板文案（原版等价物）。
+ *
+ * 原版证据：
+ * - `background/KC.js:1692-1698` —— 未配置 `interfaceLanguage` 时取**浏览器界面语言**；
+ * - `options/entry.js:204076` 附近 —— 面板文案语言由 `config.interfaceLanguage` 决定
+ *   （原版拉自己的 `locales.json`；我们用 `_locales/<dir>/messages.json` 做同一件事）。
+ *
+ * ⚠️ 有意差异：manifest 级文案（扩展名称、右键菜单）由浏览器决定，改不了。
+ */
+async function applyConfiguredInterfaceLocale(): Promise<void> {
+  const response = await send<{ value: Record<string, unknown> }>({
+    type: 'config:get',
+    payload: {},
+  })
+  if (!response.ok) return
+  const locale = String(response.data.value.interfaceLanguage ?? '').trim()
+  if (!locale || !isInterfaceLanguage(locale)) return
+  if (locale === optionsInterfaceLanguage()) return
+  if (await loadUiLocale(locale)) applyI18n(document)
 }
 
 /** 模型目录行。 */
@@ -1071,13 +1098,20 @@ async function restoreCustomAiDefaults(): Promise<void> {
 
 const sTarget = el<HTMLDivElement>('s-target')
 /**
+ * 界面语言选择器挂载点（原版 `INe({config})`，`options/entry.js:36425-36500`：
+ * `div.options-lang-select-container > button.select.options-lang-select-trigger`
+ * + `.options-language-dropdown`）。
+ */
+const sInterfaceLanguage = el<HTMLDivElement>('s-interface-language')
+/**
  * 「最近使用的语言」（原版 `RE()`/`Xl()` 的 `d` 段 —— 见
  * `src/shared/languages.ts::orderLanguages`）。
  *
  * 原版设置页读一次（`ml("target")`，`options/entry.js:36953`），选中目标语言时
  * 写一次（`Es(T, "target")`，`:36966`）。存储键见 `src/shared/recent-languages.ts`。
+ * 界面语言同理（`Es(interfaceLanguage, "interface")`）。
  */
-const recentLanguages: { target: string[] } = { target: [] }
+const recentLanguages: { target: string[]; interface: string[] } = { target: [], interface: [] }
 /**
  * 目标语言选择器（原版 `RNe()`，`options-entry-auto/entry.js:36945`）——
  * **可搜索自定义下拉**（不是原生 `<select>`）：
@@ -1086,21 +1120,57 @@ const recentLanguages: { target: string[] } = { target: [] }
  *
  * 原版选中即写配置（`f(T[0])`，`:36966` 同段）⇒ 这里选中后重填列表（最近使用排序）
  * 并落盘。
+ *
+ * 2026-11-25（F-078）：改由 `setupLanguagePickers()` 在 `init()` 里创建 ——
+ * 面板文案语言由 `config.interfaceLanguage` 决定（原版 `background/KC.js:1692-1698`），
+ * 必须先载入 locale 覆盖表再建，否则 placeholder / aria-label 会是旧语言。
  */
-const targetPicker = mountLanguagePicker(sTarget, {
-  variant: 'options',
-  items: [],
-  value: 'zh-CN',
-  searchPlaceholder: t('ui_4b7e91c3'),
-  ariaLabel: t('ui_e686eb75'),
-  onChange: (value) => {
-    void (async () => {
-      recentLanguages.target = await rememberRecentLanguage('target', value)
-      fillTargetLanguages(value, sService.value)
-      await saveGeneral()
-    })()
-  },
-})
+let targetPicker: LanguagePickerHandle
+/**
+ * 界面语言选择器（原版 `INe({config})`，`options/entry.js:36425-36500`）。
+ * 选项表 = 原版 `wv`（`options/OM.js`，22 项）；排序 = 原版
+ * `Xl(wv, 3, config.interfaceLanguage, recent, { priorityLanguages: ["en", interfaceLanguage], recentLanguageLimit: 5 })`。
+ */
+let interfacePicker: LanguagePickerHandle
+
+function setupLanguagePickers(): void {
+  targetPicker = mountLanguagePicker(sTarget, {
+    variant: 'options',
+    items: [],
+    value: 'zh-CN',
+    searchPlaceholder: t('ui_4b7e91c3'),
+    ariaLabel: t('ui_e686eb75'),
+    onChange: (value) => {
+      void (async () => {
+        recentLanguages.target = await rememberRecentLanguage('target', value)
+        fillTargetLanguages(value, sService.value)
+        await saveGeneral()
+      })()
+    },
+  })
+  interfacePicker = mountLanguagePicker(sInterfaceLanguage, {
+    variant: 'options',
+    items: [],
+    value: optionsInterfaceLanguage(),
+    searchPlaceholder: t('ui_4b7e91c3'),
+    ariaLabel: t('ui_5b8c7d21'),
+    onChange: (value) => {
+      void (async () => {
+        recentLanguages.interface = await rememberRecentLanguage('interface', value)
+        fillInterfaceLanguages(value)
+        await saveGeneral()
+        // 2026-11-25（F-078）：切换界面语言 ⇒ 载入新 locale 的文案并整页重载。
+        // 原版是原地重渲染整个面板（`options/entry.js:204076` 附近重新取
+        // `locales.json` 再渲染）；我们页面里还有 80+ 处动态 `t('ui_…')`，
+        // 整页重载可保证全部文案一致（终态与原版一致）。
+        if (await loadUiLocale(value)) {
+          applyI18n(document)
+          if (typeof location !== 'undefined') location.reload()
+        }
+      })()
+    },
+  })
+}
 const sService = el<HTMLSelectElement>('s-service')
 const sMode = el<HTMLSelectElement>('s-mode')
 const sPosition = el<HTMLSelectElement>('s-position')
@@ -1377,9 +1447,9 @@ function fillUrlLists(settings: Record<string, unknown>): void {
  * ③ 排序后去掉 `auto`（原版 `.filter((T) => T !== "auto")`）。
  */
 function fillTargetLanguages(current: string, serviceId = sService.value): void {
-  const uiLanguage = optionsInterfaceLanguage()
   // 原版的优先段用**界面语言**（`config.interfaceLanguage`，
-  // `options/entry.js:36982`），我们没有这个配置项 ⇒ 取浏览器界面语言并归一到码表。
+  // `options/entry.js:36982`），未配置时取浏览器界面语言并归一到码表。
+  const uiLanguage = optionsInterfaceLanguage()
   const uiLanguageCode = normalizeLangCode(uiLanguage)
   const supported = filterTargetLanguagesForService(
     serviceId,
@@ -1405,6 +1475,29 @@ function fillTargetLanguages(current: string, serviceId = sService.value): void 
   targetPicker.setValue(current || 'zh-CN')
 }
 
+/**
+ * 填充「界面语言」下拉（原版 `INe({config})`，`options/entry.js:36425-36500`）。
+ *
+ * 原版选项来源：`Xl(wv, 3, config.interfaceLanguage, recentInterfaceLangs,
+ * { priorityLanguages: ["en", config.interfaceLanguage], recentLanguageLimit: 5 })`
+ * ⇒ 选项表 = `wv`（22 项，`options/OM.js`）、`headCount` = 3、优先段 = ['en', 当前界面语言]。
+ */
+function fillInterfaceLanguages(current: string): void {
+  const uiLanguage = optionsInterfaceLanguage()
+  const codes = orderLanguages(INTERFACE_LANGUAGES, uiLanguage, {
+    headCount: 3,
+    priorityLanguages: ['en', current],
+    recentLanguages: recentLanguages.interface,
+    recentLimit: 5,
+  })
+  const items: LanguagePickerItem[] = codes.map((code) => ({
+    value: code,
+    label: languageLabel(code, uiLanguage),
+  }))
+  interfacePicker.setItems(items)
+  interfacePicker.setValue(current || optionsInterfaceLanguage())
+}
+
 async function loadGeneral(): Promise<void> {
   const response = await send<{ value: Record<string, unknown> }>({
     type: 'config:get',
@@ -1416,6 +1509,9 @@ async function loadGeneral(): Promise<void> {
   }
   const settings = response.data.value
   fillTargetLanguages(String(settings.targetLanguage ?? 'zh-CN'))
+  fillInterfaceLanguages(
+    String(settings.interfaceLanguage ?? '') || optionsInterfaceLanguage(),
+  )
   sMode.value = String(settings.translationMode ?? 'dual')
   sPosition.value = String(settings.translationPosition ?? 'after')
   sArea.value = String(settings.translationArea ?? 'main')
@@ -1451,6 +1547,12 @@ async function saveGeneral(): Promise<void> {
     payload: {
       patch: {
         targetLanguage: targetPicker.getValue().trim() || 'zh-CN',
+        // 2026-11-25（F-078）：界面语言（原版 `config.interfaceLanguage`，
+        // `options/entry.js:36425-36500`）—— 未配置时跟随浏览器界面语言
+        // （原版 `background/KC.js:1692-1698`）⇒ 这里只在用户选过时写。
+        ...(interfacePicker.getValue()
+          ? { interfaceLanguage: interfacePicker.getValue().trim() }
+          : {}),
         // 源语言在原版 general 无此字段、规格 §1.4 未列 ⇒ 已删；
         // sourceLanguage 配置入口在 popup 的「自动检测」下拉，此处不再写、不覆盖。
         // §1.4 翻译服务下拉：引用 §1.3 配置的服务，写入默认服务（与「设为默认」等价）。
@@ -2470,9 +2572,14 @@ function setupNav(): void {
 }
 
 async function init(): Promise<void> {
+  // 2026-11-25（F-078）：先按配置里的 `interfaceLanguage` 载入面板文案，
+  // 再建语言选择器（placeholder / aria-label 都要用新语言）。
+  await applyConfiguredInterfaceLocale()
+  setupLanguagePickers()
   // 2026-11-24（D-028）：先读「最近使用的语言」（原版 `ml("target")`，
   // `options/entry.js:36953`）⇒ 下拉排序里带最近使用段。
   recentLanguages.target = await readRecentLanguages('target')
+  recentLanguages.interface = await readRecentLanguages('interface')
   renderProviderOptions()
   renderAssistantOptions()
   renderThemeOptions()
