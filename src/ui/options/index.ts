@@ -1597,12 +1597,26 @@ async function saveGeneral(): Promise<void> {
 // （`generalRule.paragraphMinTextCount` → content/scanner.ts；
 //   `immediateTranslationTextCount` → content/viewport-margin.ts；
 //   `generalRule.isTranslateTitle` / `enableSiteAutoTranslate` → content/index.ts；
+//   `generalRule.lineBreakMaxTextCount` → content/scanner.ts（长段落自动换行，v0.0.71 F-082）；
 //   `loadingTheme` → content/loading.ts；`isShowContextMenu` → background/index.ts）。
-// 原版另有「长段落自动换行 / 换行最大字数 / 侧边栏翻译」等，本项目链路未消费
-// ⇒ **不摆空壳开关**（见 docs/process/ALIGNMENT-ORIGINAL.md）。
+// 原版另有「侧边栏翻译」等，本项目链路未消费 ⇒ **不摆空壳开关**
+// （见 docs/process/ALIGNMENT-ORIGINAL.md）。
 
 const adMinCount = el<HTMLInputElement>('ad-min-count')
 const adBeforeChars = el<HTMLInputElement>('ad-before-chars')
+/**
+ * 「开启长段落自动换行」（原版 `WBe()`，options/entry.js:48175-48209）。
+ *
+ * 原版开关写 `generalRule.lineBreakMaxTextCount`：**开 = 280 / 关 = 0**。
+ */
+const adLineBreak = el<HTMLInputElement>('ad-line-break')
+/**
+ * 「换行后，每句话允许的最大字符数量」（原版 `QBe()`，options/entry.js:48211-48249）。
+ *
+ * 原版**只在开关打开时**（`ctx.rule.lineBreakMaxTextCount > 0`）才渲染这个数字框。
+ */
+const adLineBreakCount = el<HTMLInputElement>('ad-line-break-count')
+const adLineBreakCountRow = el<HTMLDivElement>('ad-line-break-count-row')
 const adPosition = el<HTMLSelectElement>('ad-position')
 const adTranslateTitle = el<HTMLInputElement>('ad-translate-title')
 const adSameLang = el<HTMLInputElement>('ad-same-lang')
@@ -1617,11 +1631,29 @@ function fillAdvanced(settings: Record<string, unknown>): void {
       : {}
   adMinCount.value = String(rule.paragraphMinTextCount ?? 2)
   adBeforeChars.value = String(settings.immediateTranslationTextCount ?? 4999)
+  // 原版 `WBe()`：`checked: ctx.rule.lineBreakMaxTextCount > 0`
+  const lineBreakCount = Number(rule.lineBreakMaxTextCount ?? 0)
+  adLineBreak.checked = lineBreakCount > 0
+  // 原版 `QBe()`：数字框只在开关打开时出现（值 = 当前的 lineBreakMaxTextCount）
+  adLineBreakCount.value = String(lineBreakCount > 0 ? lineBreakCount : 280)
+  syncLineBreakCountRow()
   adPosition.value = String(settings.translationPosition ?? 'after')
   adTranslateTitle.checked = rule.isTranslateTitle !== false
   adSameLang.checked = settings.sameLangCheck !== false
   adContextMenu.checked = settings.isShowContextMenu !== false
   adSiteAuto.checked = rule.enableSiteAutoTranslate !== false
+}
+
+/**
+ * 原版 `QBe()` 的显示条件：`ctx.rule.lineBreakMaxTextCount > 0` 才渲染数字框。
+ * 开关打开时数字框的默认值 = 280（原版 `WBe()` 的 onChange 写 280）。
+ */
+function syncLineBreakCountRow(): void {
+  const visible = adLineBreak.checked
+  adLineBreakCountRow.hidden = !visible
+  if (visible && (!adLineBreakCount.value || Number(adLineBreakCount.value) <= 0)) {
+    adLineBreakCount.value = '280'
+  }
 }
 
 async function saveAdvanced(): Promise<void> {
@@ -1630,6 +1662,9 @@ async function saveAdvanced(): Promise<void> {
     paragraphMinTextCount: Number(adMinCount.value) || 0,
     isTranslateTitle: adTranslateTitle.checked,
     enableSiteAutoTranslate: adSiteAuto.checked,
+    // 原版 `WBe()`：开 = 280 / 关 = 0（entry.js:48193）；
+    // 数字框（`QBe()`）可改具体值 ⇒ 开时取数字框的值。
+    lineBreakMaxTextCount: adLineBreak.checked ? Number(adLineBreakCount.value) || 280 : 0,
   }
   const response = await send({
     type: 'config:set',
@@ -1943,6 +1978,15 @@ function updateThemePreview(): void {
     : 'theme-preview-inner'
   // 字体预览：跟随用户选择的字体（原版 `rh()` 会把字体一并应用到译文）
   pThemePreviewInner.style.fontFamily = currentFont()
+  // 原版 `v()`：设置页处于**深色模式**且当前主题有用户自定义 `textColor` 时，
+  // 预览里的译文用 `Lb(textColor, {minContrastRatio: 4.5})` 提亮后展示
+  // （原版 `options-entry-auto/entry.js:36619-36625`）。
+  // 否则不写内联 color（让主题 CSS 的默认色生效）。
+  const previewPattern = themePatterns[theme]
+  const userTextColor =
+    typeof previewPattern?.textColor === 'string' ? previewPattern.textColor.trim() : ''
+  pThemePreviewInner.style.color =
+    isDarkMode() && userTextColor ? ensureContrast(userTextColor, { minContrastRatio: 4.5 }) : ''
   // 主题变量（「自定义颜色和大小」）生成的 CSS 与实际译文同源（原版 `rh()`）。
   applyThemePreviewCss()
   // 「预览全部样式」里的选中项要跟着当前主题走（原版 `LNe()` 的 radio 绑定）。
@@ -2666,6 +2710,8 @@ function bindEvents(): void {
   )
   el<HTMLButtonElement>('save').addEventListener('click', () => void saveGeneral())
   el<HTMLButtonElement>('ad-save').addEventListener('click', () => void saveAdvanced())
+  // 原版 `WBe()` 的开关：打开时数字框（`QBe()`）出现、默认值 280；关闭时数字框隐藏。
+  adLineBreak.addEventListener('change', () => syncLineBreakCountRow())
   el<HTMLButtonElement>('ie-export').addEventListener('click', () => void exportConfig())
   el<HTMLButtonElement>('ie-reset').addEventListener('click', () => void resetConfig())
   ieImportFile.addEventListener('change', () => {

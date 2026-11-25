@@ -26,3 +26,6 @@ public/_locales/
 public/icons/
 .workbuddy/
 *.png
+
+# 会话工具的本地工作区数据
+.deltabox/

@@ -4,6 +4,52 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-25 版本 0.0.71（补 F-082：设置页补上原版「开启长段落自动换行」+ F-083：`<br>` 是段落边界）**：
+> - **原版逐字证据**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+>   - 设置页开关 `WBe({ ctx })` `options/entry.js:48175-48209`
+>     （`title: t("enableLineBreak")` + `description: t("enableLineBreakDescription")`，
+>     `onChange` 写 `generalRule.lineBreakMaxTextCount = checked ? 280 : 0`，
+>     `checked: ctx.rule.lineBreakMaxTextCount > 0`）；
+>   - 条件数字框 `QBe({ ctx })` `options/entry.js:48211-48249`
+>     （`if (ctx.rule.lineBreakMaxTextCount <= 0) return null;` ⇒ **只在开关打开时出现**，
+>     `onChange` 写 `generalRule.lineBreakMaxTextCount = parseInt(value)`）；
+>   - 内容脚本切分 `Ice(e, maxLength, customAbbreviations)` `content_main/entry.js:17097-17125`
+>     （`e.textContent = i[0]` + 段间插 `<br setAttribute(DATA_LONG_BREAK_BR,"1")>` +
+>     块级容器前后插 `<hr setAttribute(DATA_LONG_BREAK_HR,"1")>`；
+>     `DATA_LONG_BREAK_BR = "data-imt-split-line"`、`DATA_LONG_BREAK_HR = "data-imt-split-divider"`）；
+>   - 切分算法 `Of()` `content_main/jV.js:694-711` + `aG/hMe/yMe/bMe/SMe/CMe/AMe/MMe/F7`（`jV.js:712-1046`）、
+>     内置缩写表 `fMe` `content_main/nx.js:15-21`；
+>   - 触发点 `F(j)` `content_main/entry.js:17400-17402`
+>     （`lineBreakMaxTextCount > 0 && z.length >= lineBreakMaxTextCount` ⇒ `Ice()`）；
+>   - **`<br>` 是段落边界**：`al()` `content_main/mK_2.js:10728-10762`
+>     （`["br","input"].includes(e.nodeName.toLowerCase())` ⇒ 判为块级）
+>     + 主循环 `entry.js:17292-17296`（遇块级元素即 `v(G)` 落段）。
+> - **失配**：
+>   ① 我们没有「开启长段落自动换行」开关，也没有随之出现的「每句话最大字符数」数字框；
+>      内容脚本不消费 `generalRule.lineBreakMaxTextCount` ⇒ 原版的 DOM 层切分完全没有；
+>   ② 我们把 `<br>` 两边的文本**并成一段**（`<p>Hello<br>world</p>` ⇒ 一段 "Helloworld"），
+>      原版是**两段 / 两次翻译 / 两个译文元素**。
+> - **改动**：
+>   - 新增 `src/content/long-break.ts`（`Of()`/`Ice()` 逐字复刻：标点集判定、缩写表、
+>     strictMode 分批、收尾符号跳过、`<br>`/`<hr>` 插入）；
+>   - 新增 `src/content/own-nodes.ts`（等价原版 `immersive` 属性 ⇒ 自有节点 `WeakSet`），
+>     `src/content/index.ts` 的 `isInsideOwnTranslation()` 接上「节点自身是自有节点」判据；
+>   - `src/content/dom-insert.ts`：`du()` 接上 `KWe()` 判据（长换行元素不算相邻内容节点）；
+>   - `src/content/scanner.ts`：`ScanOptions` 增 `lineBreakMaxTextCount` / `customAbbreviations`，
+>     文本节点命中阈值时调 `applyLongBreak()`，**每段各自成段**（`<br>` = 段落边界）；
+>     元素分支补「`<br>` 落段」与「无子节点元素不参与 `hce()` 薄元素判定」；
+>   - `src/content/index.ts`：`buildScanOptions()` 把 `generalRule.lineBreakMaxTextCount` /
+>     `customAbbreviations` 传给扫描器；
+>   - `public/options.html` + `src/ui/options/index.ts`：进阶设置新增开关 + **条件数字框**
+>     （开 ⇒ 数字框出现、默认 280；数字框可改具体值）；
+>   - `src/shared/constants.ts`：新增 `DATA_LONG_BREAK_BR` / `DATA_LONG_BREAK_HR`；
+>   - i18n 新增 1 个自有文案键（共 313 键 / 22 份同步）。
+> - **验证**：`npm run check` 全绿（**1823 / pass 1823 / fail 0**）；
+>   **真浏览器双侧对照**（`tools/probe-br-split.mjs`，Edge headless + 原版 v1.34.4 vs 本项目 dist）：
+>   同一张夹具页（`<p>Hello<br>world</p>` + 一段长英文），`lineBreakMaxTextCount=20`：
+>   两侧的**源 DOM 结构、`<br data-imt-split-line>` / `<hr data-imt-split-divider>` 位置、
+>   译文元素个数与文案逐项一致**（4 段 ⇒ 4 个译文元素：「这是第一句话。/ 第二句话接着说！/ 第三个？/ 还有第四个。」）。
+
 > **2026-11-25 版本 0.0.70（补 F-081：设置页补上原版「预览全部样式」折叠块，预览结构改成原版的两层 <font>）**：
 > - **原版逐字证据**（`recovery-v1.34.4-unpack/wakaru-unpack/options-entry-auto/`）：
 >   分区结构 `DNe({config})` `options/entry.js:36540`（主题下拉 → 源文示例 → 译文预览 `v()` →

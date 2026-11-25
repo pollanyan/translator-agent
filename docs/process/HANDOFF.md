@@ -865,6 +865,38 @@
 > ③ 删代码前先确认「这条逻辑是不是原版行为」—— `findRuleBodyNode()` 实现了
 > 与原版相悖的「收窄扫描根」，它活了很久是因为**从没在 main 口径下被测过**。
 >
+> 🔴 **最新状态指针（2026-11-25 晚 · v0.0.71 补 F-082 长段落自动换行 + F-083 `<br>` 是段落边界）**：
+> **F-082（设置页缺原版「开启长段落自动换行」+ 内容脚本不消费 `generalRule.lineBreakMaxTextCount`）**：
+> 原版 `WBe()` `options/entry.js:48175-48209`（开关：开 = 280 / 关 = 0）
+> + **`QBe()` `:48211-48249`（条件数字框：只在开关打开时出现，可改具体值）**
+> + 内容脚本 `Ice()` `content_main/entry.js:17097-17125`（`<br data-imt-split-line="1">`
+> 与 `<hr data-imt-split-divider="1">`）+ 切分算法 `Of()` `content_main/jV.js:694-1046`
+> + 内置缩写表 `fMe` `content_main/nx.js:15-21`。
+> **实施**：新增 `src/content/long-break.ts`（`Of()`/`Ice()` 逐字复刻）、
+> `src/content/own-nodes.ts`（等价原版 `immersive` 属性的 `WeakSet`）、
+> `src/content/scanner.ts` 接 `lineBreakMaxTextCount` / `customAbbreviations`、
+> `src/content/dom-insert.ts` 接 `KWe()`、设置页开关 + 条件数字框。
+> 出厂 `lineBreakMaxTextCount = 0` ⇒ **默认行为零变化**。
+>
+> **F-083（`<br>` 不是段落边界）—— 本轮最重要的发现**：
+> 原版 `al()` `content_main/mK_2.js:10728-10762` 把 **`br` / `input` 显式判为块级**
+> ⇒ 主循环 `entry.js:17292-17296` 遇块级元素即 `v(G)` **落段**
+> ⇒ `<p>Hello<br>world</p>` 在原版是 **2 段 / 2 次翻译 / 2 个译文元素**。
+> 我们此前按「同一范围内聚成一段」把两边文本并成一段（"Helloworld"）⇒ 段落数 / 落点 /
+> 发给引擎的文本全不同。**已修**（扫描器元素分支：`<br>` ⇒ 关闭当前打开的段落）。
+>
+> **验证（真浏览器双侧对照，新工具 `tools/probe-br-split.mjs`）**：
+> Edge headless + 原版 v1.34.4 vs 本项目 `dist`，同一张夹具页、`lineBreakMaxTextCount=20`：
+> **源 DOM 结构、`<br>`/`<hr>` 位置、译文元素个数与文案逐项一致**
+> （4 段 ⇒ 4 个译文元素：「这是第一句话。/ 第二句话接着说！/ 第三个？/ 还有第四个。」）；
+> 唯一差异 = 原版自带的登录弹窗 `DIV`（原版自有 UI，非译文）。
+> `npm run check` 全绿 ⇒ **1823 / pass 1823 / fail 0**。
+>
+> **教训**：**「原版把 `<br>` 当块级」这类判据必须回到 `al()` 看，不能靠直觉**
+> —— 本项目的段落模型是「按 scope 聚合」，与原版的「全局 flatNodes + 遇块级落段」
+> 长得像但不等价；差异只在 `<br>` 这种**无子节点的块级元素**上暴露出来。
+> 另外：**别用「同一段文字被并成一段」当无害**——它直接决定请求条数与落点。
+
 > 🔴 **历史状态指针（2026-11-22 晚 · v0.0.48 收口：服务默认值全对齐 + 快照矩阵重采 16/16 全绿）**：
 > **v0.0.44～v0.0.48 的全部改动已用快照口径（`--snapshot`，冻结 DOM）重采矩阵：
 > edge 16/16 全 ✅**（漏译 0.0～0.5%、多译 0.0～1.6%、落点全 0.0%），

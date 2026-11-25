@@ -44,3 +44,6 @@ recovery-v1.34.4-functions/trigram/
 # WorkBuddy 工作区记忆/项目数据（本机私有，不入库）
 .workbuddy/
 tools/.fixture/
+
+# 会话工具的本地工作区数据（不入库、不格式化）
+.deltabox/

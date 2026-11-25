@@ -6739,3 +6739,98 @@ loading 插在容器外 ⇒ 该 mutation 的 `target` 落在容器外 ⇒
   缺了它，用户只能一个一个切换主题去试 ⇒ 属于原版可观察行为的一部分。
 - 「示例文本」这类**本地化内容**不能硬编码：原版的源文/译文示例在 zh 与 en 下是**互换**的
   （源文永远是另一门语言）⇒ 只能走 i18n，不能写死一句英文。
+
+---
+
+## F-082 · 设置页缺原版「开启长段落自动换行」+ 内容脚本不消费 `generalRule.lineBreakMaxTextCount`（v0.0.71 定案并修复）
+
+**性质**：原版可观察行为缺失（设置页控件 + DOM 层切分）⇒ 补齐。
+
+### 1. 原版逐项取证
+
+| # | 原版事实 | 出处 |
+|---|---|---|
+| 1 | 设置页开关 `WBe({ ctx })`：`title: t("enableLineBreak")` + `description: t("enableLineBreakDescription")`；`onChange` 写 `generalRule.lineBreakMaxTextCount = checked ? 280 : 0`；`checked: ctx.rule.lineBreakMaxTextCount > 0` | `options/entry.js:48175-48209` |
+| 2 | 条件数字框 `QBe({ ctx })`：`if (ctx.rule.lineBreakMaxTextCount <= 0) return null;` ⇒ **只在开关打开时渲染**；`onChange` 写 `generalRule.lineBreakMaxTextCount = parseInt(value)` | `options/entry.js:48211-48249` |
+| 3 | 进阶设置分区的行序：`GBe`（最少字符数）→ `qBe`（直接翻译前多少字符）→ `VBe`（永不翻译的文本）→ **`WBe`（开关）→ `QBe`（数字框）** → `YBe`（翻到页面底部）→ `ZBe`（译文位置）→ `KBe`（右键菜单）→ `JBe`（翻译所有区域）→ `$Be`（翻译标题） | `options/entry.js:47970-48010` |
+| 4 | 内容脚本切分 `Ice(e, maxLength, customAbbreviations)`：`e.textContent = i[0]`；段间插 `<br immersive>` + `setAttribute(DATA_LONG_BREAK_BR,"1")`；块级容器前后插 `<hr immersive>` + `setAttribute(DATA_LONG_BREAK_HR,"1")` | `content_main/entry.js:17097-17125` |
+| 5 | 切分算法 `Of()`：`n = e.replace(/\s+$/,"")`；`!n || !t.maxLength` ⇒ `[]`；`aG`（标点集）→ `bMe`（候选）→ `SMe`（缩写表）→ `CMe`（丢缩写窗口内的切点）→ `AMe`（排序）→ `MMe`（strictMode 分批） | `content_main/jV.js:694-711`、`:712-1046` |
+| 6 | 内置缩写表 `fMe`（5 条正则） | `content_main/nx.js:15-21` |
+| 7 | 触发点：`if (lineBreakMaxTextCount > 0 && !filterRule.advanceTransformPreTagNewLine && z.length >= lineBreakMaxTextCount) Ice(j, …)`（`z` = 文本节点的 `trim()` 结果） | `content_main/entry.js:17400-17402` |
+| 8 | 标记常量：`DATA_LONG_BREAK_BR = "data-imt-split-line"`、`DATA_LONG_BREAK_HR = "data-imt-split-divider"` | `content_main/Se.js`（`dm` / `gd`） |
+| 9 | 自有节点标记：`e.immersive = true`（被切开的文本节点、插入的 `<br>` / 文本节点 / `<hr>`）；判定 `X9()` 允许**文本节点自身**带该标记 | `content_main/entry.js:17105-17125`、`:25871-25905` |
+| 10 | `KWe()`：`getAttribute(DATA_LONG_BREAK_BR) === "1" \|\| getAttribute(DATA_LONG_BREAK_HR) === "1"` ⇒ 长换行元素**不算**「相邻内容节点」（`du()`） | `content_main/entry.js:22835-22842` |
+
+### 2. 失配
+
+- 我们没有「开启长段落自动换行」开关，也没有随之出现的「每句话最大字符数」数字框；
+  内容脚本**不消费** `generalRule.lineBreakMaxTextCount` ⇒ 原版的 DOM 层切分（`<br>` / `<hr>`）完全没有。
+- 出厂 `lineBreakMaxTextCount = 0` ⇒ 原版默认也不触发 ⇒ 补齐**不改变默认行为**。
+
+### 3. 实施
+
+- 新增 `src/content/long-break.ts`：`Of()` / `Ice()` 逐字复刻（标点集按语言码 / 按文本占比、
+  内置缩写表 + 用户自定义（`|` 分隔）、strictMode 分批、收尾符号跳过 `F7()`）。
+- 新增 `src/content/own-nodes.ts`：`WeakSet` 表达原版 `immersive` 属性语义
+  （**不写进 DOM** ⇒ 页面脚本看不到，也不会被 `stripDisallowedAttributes()` 误伤）。
+- `src/content/dom-insert.ts`：`du()` 接上 `KWe()` 判据。
+- `src/content/scanner.ts`：`ScanOptions` 增 `lineBreakMaxTextCount` / `customAbbreviations`；
+  文本节点命中阈值时调 `applyLongBreak()`，**每段各自成段**（见 F-083：`<br>` = 段落边界）。
+- `src/content/index.ts`：`buildScanOptions()` 传 `generalRule.lineBreakMaxTextCount` /
+  `customAbbreviations`（原版 `Si()` @19115-19116 放进 filterRule，`F(j)` @17400 消费）。
+- `public/options.html` + `src/ui/options/index.ts`：进阶设置新增开关 + **条件数字框**
+  （开 ⇒ 数字框出现、默认 280；数字框可改具体值；关 ⇒ 写 0）。
+- `src/shared/constants.ts`：新增 `DATA_LONG_BREAK_BR` / `DATA_LONG_BREAK_HR`。
+
+### 4. 验证
+
+- `tests/content/long-break.test.ts`（新建，9 例）：`splitLongText` / `applyLongBreak` 行为。
+- `tests/content/long-break-scan.test.ts`：扫描阶段切分（**每段各自成段**）。
+- `tests/entry/options-line-break.test.ts`：开关 + 条件数字框（7 例）。
+- `npm run check` 全绿；`npm test` ⇒ **1823 / pass 1823 / fail 0**。
+- **真浏览器双侧对照**（`tools/probe-br-split.mjs`，Edge headless + 原版 v1.34.4 vs 本项目 `dist`）：
+  同一张夹具页、`lineBreakMaxTextCount=20` ⇒
+  源 DOM 结构（`#text` / `FONT` / `BR[split-line]` 序列）、`<hr data-imt-split-divider="1">` 的位置、
+  译文元素个数与文案**逐项一致**（4 段 ⇒ 4 个译文元素）。
+  唯一差异 = 原版自带的登录弹窗 `DIV[data-modal-id=login_ai_quota_gift_login]`（原版自有 UI，非译文）。
+
+---
+
+## F-083 · `<br>` 不是段落边界（原版 `al()` 把 `br` 显式判为块级 ⇒ 在 `<br>` 处落段）（v0.0.71 定案并修复）
+
+**性质**：真实复刻偏差（段落集合 / 落点 / 请求文本全不同）⇒ 修复。
+
+### 1. 原版逐项取证
+
+| # | 原版事实 | 出处 |
+|---|---|---|
+| 1 | `al(e, …)`：`if (_s(e, extraBlockSelectors) \|\| ["br","input"].includes(e.nodeName.toLowerCase())) return true;` ⇒ **`<br>` 判为块级** | `content_main/mK_2.js:10728-10762` |
+| 2 | 主循环：`let Y = G.immersiveTranslateIsBlock ?? al(G, …)`；`if (!wN(p, G) \|\| Y) { v(G); … }` ⇒ **遇块级元素即落段** | `content_main/entry.js:17284-17296` |
+| 3 | `v(w)` 的 `BR` 分支：`if (w && w.nodeName === "BR") { … p.commonAncestorContainer = vce(w, filterRule); … }` ⇒ `<br>` 是**已知的段落边界** | `content_main/entry.js:17489-17500` |
+| 4 | 过滤器：`if (!j.childNodes \|\| j.childNodes.length === 0) return NodeFilter.FILTER_ACCEPT;` ⇒ **无子节点的元素不参与 `hce()` 薄元素判定** | `content_main/entry.js:17383-17387` |
+
+### 2. 失配（实测）
+
+本项目此前按「同一范围内聚成一段」处理 ⇒ `<p>Hello<br>world</p>` = **1 段**（"Helloworld"、1 次翻译）。
+
+**原版实测**（v1.34.4 · Edge headless · 双语模式 · Google，`tools/probe-br-split.mjs`）：
+
+```
+源 DOM = #text("Hello") + <font>译文</font> + <br> + #text("world") + <font>译文</font>
+译文元素 = 2 个（"你好" / "世界"）
+```
+
+⇒ 原版是 **2 段 / 2 次翻译 / 2 个译文元素**；我们此前是 1 段 ⇒ 段落数、落点、发给引擎的文本全不同。
+
+### 3. 实施
+
+- `src/content/scanner.ts` 元素分支：`<br>` ⇒ 关闭该范围内**当前打开的段落**
+  （`lastByScope.delete(scope)`；`scope` = 最近的块级祖先，与文本节点的 scope 同口径）。
+- 同分支补：元素**无子节点**时不参与 `rejectsThinElement()`（对齐原版 `FILTER_ACCEPT` 早退）。
+
+### 4. 验证
+
+- `tests/content/br-boundary.test.ts`（新建，4 例）：`<p>a<br>b</p>` 两段 / 多个 `<br>` 三段 /
+  行内容器里的 `<br>` 也切段 / 无 `<br>` 不受影响。
+- `tests/content/long-break-scan.test.ts`：长段落切分后**每段各自成段**（与原版一致）。
+- 真浏览器双侧对照（`tools/probe-br-split.mjs`）：`<p>Hello<br>world</p>` 两侧译文元素个数与文案一致。

@@ -96,6 +96,10 @@
     "message": "已创建 {1}",
     "description": "已创建 $1"
   },
+  "ui_0ae1f4b3": {
+    "message": "换行后，每句话允许的最大字符数量",
+    "description": "换行后，每句话允许的最大字符数量"
+  },
   "ui_0e61bb6e": {
     "message": "总是翻译{1}页面",
     "description": "总是翻译$1页面"
@@ -123,6 +127,10 @@
   "ui_12dc9a87": {
     "message": "语言对",
     "description": "语言对"
+  },
+  "ui_12e89e27": {
+    "message": "开启长段落自动换行",
+    "description": "开启长段落自动换行"
   },
   "ui_15309ed6": {
     "message": "已启用本地翻译缓存（会话内复用译文）；设置仅保存在本机",
@@ -271,6 +279,10 @@
   "ui_2ee35af7": {
     "message": "立即翻译到页面底部",
     "description": "立即翻译到页面底部"
+  },
+  "ui_2f4e17da": {
+    "message": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。",
+    "description": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。"
   },
   "ui_31cb29a4": {
     "message": "当前页面不可翻译（浏览器内部页面）",
@@ -628,6 +640,10 @@
     "message": "显示名称",
     "description": "显示名称"
   },
+  "ui_775ea1f2": {
+    "message": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post.",
+    "description": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post."
+  },
   "ui_77cebd8c": {
     "message": "总是翻译的语言",
     "description": "总是翻译的语言"
@@ -639,6 +655,10 @@
   "ui_788f9edc": {
     "message": "每行一条：原文 → 译文",
     "description": "每行一条：原文 → 译文"
+  },
+  "ui_78c91c9e": {
+    "message": "预览全部样式",
+    "description": "预览全部样式"
   },
   "ui_78d242ee": {
     "message": "主题、术语库与站点规则",
@@ -1080,6 +1100,10 @@
     "message": "指定您希望将内容翻译成的语言",
     "description": "指定您希望将内容翻译成的语言"
   },
+  "ui_d5ff8475": {
+    "message": "开启后，将会在长段落中每句话结束插入换行符，以便于阅读",
+    "description": "开启后，将会在长段落中每句话结束插入换行符，以便于阅读"
+  },
   "ui_d6059e76": {
     "message": "注意，这里指的字符长度，比如: hello 是 5 个字符",
     "description": "注意，这里指的字符长度，比如: hello 是 5 个字符"
@@ -1271,17 +1295,5 @@
   "ui_ff1a65b9": {
     "message": "语言、显示模式与翻译范围",
     "description": "语言、显示模式与翻译范围"
-  },
-  "ui_78c91c9e": {
-    "message": "预览全部样式",
-    "description": "预览全部样式"
-  },
-  "ui_775ea1f2": {
-    "message": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post.",
-    "description": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post."
-  },
-  "ui_2f4e17da": {
-    "message": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。",
-    "description": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。"
   }
 }

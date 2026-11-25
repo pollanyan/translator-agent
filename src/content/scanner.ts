@@ -22,6 +22,7 @@ import {
   type GlobalAttributeTable,
 } from './exclude-regexps.ts'
 import { applyGlobalAttributes, applyGlobalStyles, type GlobalStyleTable } from './style-inject.ts'
+import { applyLongBreak } from './long-break.ts'
 import { resolveCommonAncestorContainer } from './common-ancestor.ts'
 
 /**
@@ -455,6 +456,26 @@ export interface ScanOptions extends ParagraphThresholds {
    */
   floatBlockEffectParagraphs?: number
   /**
+   * 长段落自动换行的切分阈值（原版 `generalRule.lineBreakMaxTextCount`）。
+   *
+   * 原版证据：`recovery-v1.34.4-unpack/wakaru-unpack/content_main-entry-auto/entry.js:17400-17402`
+   * ```js
+   * if (lineBreakMaxTextCount > 0 && !filterRule.advanceTransformPreTagNewLine && z.length >= lineBreakMaxTextCount) {
+   *     Ice(j, lineBreakMaxTextCount, filterRule.customAbbreviations);
+   * }
+   * ```
+   * - `0` = 关闭（原版出厂值）；设置页开关打开时写入 `280`。
+   * - `Ice()` 把长文本按句末标点切开，段间插 `<br>`，块级容器前后插 `<hr>`。
+   */
+  lineBreakMaxTextCount?: number
+  /**
+   * 用户自定义缩写（原版 `generalRule.customAbbreviations`）。
+   *
+   * 原版 `Si()` @19116 把它放进 filterRule，`Ice()` 传给 `Of()`；
+   * 出厂配置**没有**该字段 ⇒ 只有内置缩写表（`fMe`）。
+   */
+  customAbbreviations?: readonly string[]
+  /**
    * 原版 `filterRule.isModifyImage`（`Np()` @2240359 解构成 `g`）：
    * 扫描时把 IMG 的**布局计算宽高**写进 `width` / `height` 属性。
    *
@@ -731,6 +752,7 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     paragraphFirstLetterFontSize = 0,
     noTranslateRegexp = NO_TRANSLATE_REGEXPS,
     floatBlockEffectParagraphs = 4,
+    lineBreakMaxTextCount = 0,
   } = options
 
   const paragraphs: Paragraph[] = []
@@ -828,10 +850,59 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     }
   }
 
+  /**
+   * 把一个文本节点并入当前段落（同一范围内聚合）。
+   *
+   * 原版等价：TreeWalker 收集到的文本节点按顺序并入同一段落
+   * （原版 `S(p, ...)` / `v()`，content_main.js @2246012）。
+   */
+  const appendTextToParagraph = (scope: Element, textNode: Text, value: string): void => {
+    const last = lastByScope.get(scope)
+    if (last) {
+      // 先并入该范围里此前遇到的「保留原文」行内元素（文档顺序在前）
+      const pending = pendingByScope.get(scope)
+      if (pending && pending.length) {
+        last.parts.push(...pending)
+        pending.length = 0
+      }
+      last.text += value
+      last.nodes.push(textNode)
+      last.parts.push({ type: 'text', node: textNode })
+      return
+    }
+    const pending = pendingByScope.get(scope) ?? []
+    pendingByScope.set(scope, pending)
+    const paragraph: Paragraph = {
+      id: paragraphId++,
+      text: value,
+      // 渲染形态按原文长度判定（原版 `YC()`）—— 段落聚合完成后会重算
+      inline: false,
+      kind: guessKind(scope, isBlock),
+      nodes: [textNode],
+      parts: [...pending, { type: 'text', node: textNode }],
+      container: scope,
+      // 原版 `commonAncestorContainer`：遍历结束后按 `GC()` 口径重算
+      // （见下方 for 循环）。这里先给 `scope` 占位，避免未初始化。
+      commonAncestorContainer: scope,
+    }
+    // ⚠️ 待并入的「保留原文」元素已经**拷进**段落 —— 必须清空 pending，
+    // 否则后面再来文本节点时又会被并入一次（同一个元素出现两次），
+    // 富文本形态就会多发一个 token（实测：P3 的 `pnpm run build` 段落
+    // 发成 `{0} … {1} {2} …`，译文里多出一段原文）。
+    pending.length = 0
+    // 原版 v()：EN>0 时 EN-- 且给该段落打 hasFloatElement
+    if (floatParagraphsLeft > 0) {
+      floatParagraphsLeft -= 1
+      paragraph.hasFloatElement = true
+    }
+    paragraphs.push(paragraph)
+    lastByScope.set(scope, paragraph)
+  }
+
   const walk = (node: Node): void => {
     if (node.nodeType === Node.TEXT_NODE) {
       const textNode = node as Text
-      const text = textNode.nodeValue ?? ''
+      let text = textNode.nodeValue ?? ''
 
       const parent = textNode.parentElement
       if (!parent) return
@@ -887,46 +958,44 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
       // 导致发给引擎的 HTML 少分隔符、译文也就少分隔符。
       // 这里先聚段，段落门槛在遍历结束后统一判定（见下方）。
 
-      // 同一范围内的文本聚成一段
-      if (last) {
-        // 先并入该范围里此前遇到的「保留原文」行内元素（文档顺序在前）
-        const pending = pendingByScope.get(scope)
-        if (pending && pending.length) {
-          last.parts.push(...pending)
-          pending.length = 0
+      // 原版 `F(j)`（entry.js:17400-17402）：长文本 ⇒ **自动换行**。
+      // ```js
+      // if (lineBreakMaxTextCount > 0 && !filterRule.advanceTransformPreTagNewLine && z.length >= lineBreakMaxTextCount) {
+      //     Ice(j, lineBreakMaxTextCount, filterRule.customAbbreviations);
+      // }
+      // ```
+      // ⚠️ 原版在**过滤器**里切分，切完 TreeWalker 会继续访问新插入的 `<br>` 与文本节点；
+      //   本项目的遍历是快照式 `Array.from(node.childNodes)` ⇒ 新节点捡不到
+      //   ⇒ 必须显式把切出来的每一段并入段落（与原版的「依次访问」等价）。
+      //
+      // ⚠️ **每一段各自成段**（原版 `<br>` 是块级 ⇒ 在 `<br>` 处落段）：
+      // 实测（原版 v1.34.4 · Edge headless · 双语模式 · Google · lineBreakMaxTextCount=20）：
+      //   源 DOM = #text("First sentence here.") + <font>译文</font>
+      //         + <br data-imt-split-line="1"> + #text(" Second sentence follows!") + <font>译文</font>
+      //         + <br data-imt-split-line="1"> + …（共 4 段 / 4 个译文元素）
+      if (lineBreakMaxTextCount > 0 && trimmed.length >= lineBreakMaxTextCount) {
+        const segments = applyLongBreak(
+          textNode,
+          lineBreakMaxTextCount,
+          options.customAbbreviations,
+        )
+        if (segments.length > 1) {
+          for (let i = 0; i < segments.length; i++) {
+            const segment = segments[i]
+            appendTextToParagraph(scope, segment, segment.nodeValue ?? '')
+            // 段间的 `<br>` = 段落边界 ⇒ 关闭当前段（最后一段后面不关，
+            // 原版的最后一段要等到下一个块级元素才落段）。
+            if (i < segments.length - 1) lastByScope.delete(scope)
+          }
+          return
         }
-        last.text += text
-        last.nodes.push(textNode)
-        last.parts.push({ type: 'text', node: textNode })
-      } else {
-        const pending = pendingByScope.get(scope) ?? []
-        pendingByScope.set(scope, pending)
-        const paragraph: Paragraph = {
-          id: paragraphId++,
-          text,
-          // 渲染形态按原文长度判定（原版 `YC()`）—— 段落聚合完成后会重算
-          inline: false,
-          kind: guessKind(scope, isBlock),
-          nodes: [textNode],
-          parts: [...pending, { type: 'text', node: textNode }],
-          container: scope,
-          // 原版 `commonAncestorContainer`：遍历结束后按 `GC()` 口径重算
-          // （见下方 for 循环）。这里先给 `scope` 占位，避免未初始化。
-          commonAncestorContainer: scope,
-        }
-        // ⚠️ 待并入的「保留原文」元素已经**拷进**段落 —— 必须清空 pending，
-        // 否则后面再来文本节点时又会被并入一次（同一个元素出现两次），
-        // 富文本形态就会多发一个 token（实测：P3 的 `pnpm run build` 段落
-        // 发成 `{0} … {1} {2} …`，译文里多出一段原文）。
-        pending.length = 0
-        // 原版 v()：EN>0 时 EN-- 且给该段落打 hasFloatElement
-        if (floatParagraphsLeft > 0) {
-          floatParagraphsLeft -= 1
-          paragraph.hasFloatElement = true
-        }
-        paragraphs.push(paragraph)
-        lastByScope.set(scope, paragraph)
+        // 只切出一段（没有句末标点）⇒ 原版同样只改写节点内容
+        // （`e.textContent = i[0]`，尾部空白被去掉）⇒ 继续按普通文本处理
+        text = textNode.nodeValue ?? ''
       }
+
+      // 同一范围内的文本聚成一段
+      appendTextToParagraph(scope, textNode, text)
       return
     }
 
@@ -1030,7 +1099,15 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     }
     // 又扁又窄且没有实质文字的元素整块跳过（原版 `hce()` @2233109）。
     // ⚠️ 必须带「纯标点」与「pre 语境」两个例外，见 rejectsThinElement 注释。
-    if (rejectsThinElement(element)) return rejectElement(element)
+    //
+    // ⚠️ **无子节点的元素不参与该判定**（原版 `F(j)`，entry.js:17383-17387）：
+    // ```js
+    // if (!j.childNodes || j.childNodes.length === 0) return NodeFilter.FILTER_ACCEPT;
+    // ```
+    // ⇒ `<br>` / `<img>` / `<input>` 等空元素直接通过（`hce()` 只管**有子节点**的元素）。
+    if (element.childNodes.length > 0 && rejectsThinElement(element)) {
+      return rejectElement(element)
+    }
 
     // 保留原文的元素（原版 `stayOriginalSelectors` = stayOriginalTags + 用户选择器）：
     //  - **行内**元素 → 作为段落部件保留（发往引擎时变成占位符，译后原地还原）；
@@ -1042,6 +1119,31 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     // 先于主循环的 E9/Q3 ⇒ 块级保留原文元素**不**施加全局样式，
     // 这里必须在 E9/Q3 之前 return 才与原版一致。
     if (stayOriginal && isBlock(element)) return
+
+    // `<br>` 是**段落边界**（原版 `al()` 把 `br` 显式判为块级）。
+    //
+    // 原版证据：
+    // ```js
+    // // al()（mK_2.js:10728-10762）
+    // if (_s(e, extraBlockSelectors) || ["br","input"].includes(e.nodeName.toLowerCase())) return true;
+    // // 主循环（entry.js:17292-17296）：遇块级元素即落段
+    // if (!wN(p, G) || Y) { v(G); ... }
+    // ```
+    // ⇒ `<p>Hello<br>world</p>` 在原版是 **2 个段落、2 次翻译、2 个译文元素**。
+    //
+    // ⚠️ 本项目此前按「同一范围内聚成一段」把 `<br>` 两边的文本**并成一段**
+    // （"Helloworld"）⇒ 段落数、落点、发给引擎的文本全不同。
+    //
+    // 实测（原版 v1.34.4 · Edge headless · 双语模式 · Google）：
+    //   源 DOM = #text("Hello") + <font>译文</font> + <br> + #text("world") + <font>译文</font>
+    //   译文元素 = 2 个（"你好" / "世界"）
+    //
+    // 落段 = 关闭该范围内**当前打开的段落**（`lastByScope`），
+    // 下一个文本节点另起一段（「保留原文」行内元素仍留在 pending 里跟着下一段走）。
+    if (element.tagName === 'BR') {
+      const brScope = findBlockScope(element, isBlock, paragraphFirstLetterFontSize)
+      lastByScope.delete(brScope)
+    }
 
     // —— 主循环等价（原版 entry.js:17272-17278）：对每个**通过过滤**的
     // 元素先 E9 后 Q3。Q3 在上面的过滤器分支已执行过一次，此处幂等重放

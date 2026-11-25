@@ -67,7 +67,7 @@
 | `Y$()` @1349397 | 按限额分批 | `splitItemsByLimits` | ✅ 对齐；分批**轮次**差异另见 M-010（`enableDeferredRender`） |
 | `Qm()`/`RL()`/`NL()`/`mc()` @1366xxx | 翻译中 loading 指示器 | `content/loading.ts` | ✅ 第十七轮补齐 |
 | `E9()` @2235335 / `Q3()` @2235776 | globalStyles / globalAttributes 注入 | schema 声明，扫描器未消费 | ⚠️ 默认 `globalStyles={}`、`globalAttributes={"x-p":...}` ⇒ 常规页面不生效 |
-| `Ice()` @2239003 | 长文本按 `lineBreakMaxTextCount` 与缩写切分 | — | ⚠️ 默认 `lineBreakMaxTextCount=0` ⇒ 不生效 |
+| `Ice()` @2239003 | 长文本按 `lineBreakMaxTextCount` 与缩写切分 | `content/long-break.ts` | ✅ **v0.0.71 补齐**（F-082）：`Of()` / `Ice()` 逐字复刻 + 设置页开关 + 条件数字框；出厂 `lineBreakMaxTextCount=0` ⇒ 默认仍不触发 |
 | `C()` @2246005（`isPreWhitespace`） | pre 语境判定 | `isPreScope` | ✅ 对齐 |
 | 动态重扫 mutation 过滤 @2374143 | `mutationExcludeSelectors` + `excludeSelectors`（去两条内容级）忽略命中节点 | `mutation-filter.ts` | 🔧 本轮修复，见 §4.5 |
 | `mergeRule` 消费白名单 | 决定站点规则哪些字段能覆盖生效 | `CONSUMED_RULE_FIELDS` | 🔧 本轮补齐 9 个字段，见 §4.4 / §7 |

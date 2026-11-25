@@ -103,6 +103,31 @@ export const TRANSLATED_PARA_ATTR = 'data-imt-p'
  */
 export const OWN_MUTATION_ATTR = 'data-imt-own-mutation'
 
+/**
+ * 长段落自动换行插入的 `<br>` 标记（原版 `DATA_LONG_BREAK_BR`）。
+ *
+ * 原版取值证据：`recovery-v1.34.4-unpack/wakaru-unpack/content_main-entry-auto/Se.js`
+ * 里 `dm = "data-imt-split-line"`（`kV.js` 以 `dm as DATA_LONG_BREAK_BR` 再导出）。
+ *
+ * 消费点（原版 `KWe()` `entry.js:22835-22842`）：
+ * ```js
+ * function KWe(e) {
+ *   if (!e || e.nodeType !== Node.ELEMENT_NODE) return false;
+ *   let t = e;
+ *   return t.getAttribute(DATA_LONG_BREAK_BR) === "1" || t.getAttribute(DATA_LONG_BREAK_HR) === "1";
+ * }
+ * ```
+ * ⇒ `du()` 的元素分支要求 `!KWe(n)` ⇒ **长换行元素不算「相邻内容节点」**。
+ */
+export const DATA_LONG_BREAK_BR = 'data-imt-split-line'
+
+/**
+ * 长段落自动换行插入的 `<hr>` 分割线标记（原版 `DATA_LONG_BREAK_HR`）。
+ *
+ * 原版取值证据：同文件 `gd = "data-imt-split-divider"`。
+ */
+export const DATA_LONG_BREAK_HR = 'data-imt-split-divider'
+
 /** 已遍历标记属性。原版常量 `Xwe`（Se.js:260）。 */
 export const WALKED_ATTR = `data-${CLASS_PREFIX}-walked`
 

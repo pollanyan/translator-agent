@@ -51,6 +51,10 @@
     "zh": "已创建 $1",
     "en": "Created $1"
   },
+  "ui_0ae1f4b3": {
+    "zh": "换行后，每句话允许的最大字符数量",
+    "en": "Maximum number of characters allowed per sentence after line breaks"
+  },
   "ui_0e61bb6e": {
     "zh": "总是翻译$1页面",
     "en": "Always translate $1 pages"
@@ -78,6 +82,10 @@
   "ui_12dc9a87": {
     "zh": "语言对",
     "en": "Language Pair"
+  },
+  "ui_12e89e27": {
+    "zh": "开启长段落自动换行",
+    "en": "Enable automatic line breaks in long paragraphs"
   },
   "ui_15309ed6": {
     "zh": "已启用本地翻译缓存（会话内复用译文）；设置仅保存在本机",
@@ -226,6 +234,10 @@
   "ui_2ee35af7": {
     "zh": "立即翻译到页面底部",
     "en": "Translate to the end of the page"
+  },
+  "ui_2f4e17da": {
+    "zh": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。",
+    "en": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post."
   },
   "ui_31cb29a4": {
     "zh": "当前页面不可翻译（浏览器内部页面）",
@@ -583,6 +595,10 @@
     "zh": "显示名称",
     "en": "Display Name"
   },
+  "ui_775ea1f2": {
+    "zh": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post.",
+    "en": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。"
+  },
   "ui_77cebd8c": {
     "zh": "总是翻译的语言",
     "en": "Always translate the following languages"
@@ -594,6 +610,10 @@
   "ui_788f9edc": {
     "zh": "每行一条：原文 → 译文",
     "en": "One pair per line: source → translation"
+  },
+  "ui_78c91c9e": {
+    "zh": "预览全部样式",
+    "en": "Preview all themes"
   },
   "ui_78d242ee": {
     "zh": "主题、术语库与站点规则",
@@ -1035,6 +1055,10 @@
     "zh": "指定您希望将内容翻译成的语言",
     "en": "Choose the language to translate content into"
   },
+  "ui_d5ff8475": {
+    "zh": "开启后，将会在长段落中每句话结束插入换行符，以便于阅读",
+    "en": "When enabled, a line break is inserted at the end of each sentence in long paragraphs for easier reading"
+  },
   "ui_d6059e76": {
     "zh": "注意，这里指的字符长度，比如: hello 是 5 个字符",
     "en": "Note: this counts characters, e.g. \"hello\" is 5 characters"
@@ -1226,17 +1250,5 @@
   "ui_ff1a65b9": {
     "zh": "语言、显示模式与翻译范围",
     "en": "Languages, Display Mode & Translation Scope"
-  },
-  "ui_78c91c9e": {
-    "zh": "预览全部样式",
-    "en": "Preview all themes"
-  },
-  "ui_775ea1f2": {
-    "zh": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post.",
-    "en": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。"
-  },
-  "ui_2f4e17da": {
-    "zh": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。",
-    "en": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post."
   }
 }

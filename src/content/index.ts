@@ -82,6 +82,7 @@ import { detectPageLanguage } from './page-language.ts'
 import { delay, mainFrameText, waitForDomReady, waitForMainFrameText } from './page-init-gate.ts'
 import { applyPreTranslateLimiter } from './pre-translate-limiter.ts'
 import { clearAllLoading, clearLoadingByIds, LOADING_ATTR, showLoadingFor } from './loading.ts'
+import { isOwnNode } from './own-nodes.ts'
 import {
   applyInitialGlobalAttributes,
   buildAsideFilterRule,
@@ -1243,9 +1244,13 @@ function restoreTitle(): void {
  * - `TARGET_WRAPPER` class：译文 wrapper 本身（原版 `Rt`）。
  */
 function isInsideOwnTranslation(node: Node | null): boolean {
+  // 原版 `X9()`（entry.js:25871-25905）：**节点自身**标了 `immersive` 就算自有
+  // （长段落自动换行就是这种：被切开的文本节点与新插入的文本节点）。
+  if (isOwnNode(node)) return true
   let element: Element | null = node instanceof Element ? node : (node?.parentElement ?? null)
   while (element) {
     if (
+      isOwnNode(element) ||
       element.hasAttribute(OWN_MUTATION_ATTR) ||
       element.hasAttribute(AGENT_MARK_ATTR) ||
       element.hasAttribute(TRANSLATION_ONLY_ATTR) ||
@@ -1758,6 +1763,16 @@ function buildScanOptions(
     // excludeSelectors / excludeSelectorsRegexes）。
     globalStyles: rule.globalStyles as GlobalStyleTable | undefined,
     globalAttributes: rule.globalAttributes as GlobalAttributeTable | undefined,
+    // 长段落自动换行（原版 `Si()` @19115 放进 filterRule 的
+    // `lineBreakMaxTextCount` / `customAbbreviations`，
+    // 消费点 `F(j)` @17400-17402 ⇒ `Ice()`）。
+    // ⚠️ 出厂 `lineBreakMaxTextCount = 0` ⇒ 默认关闭；
+    // 设置页开关打开时写入 `280`（原版 `WBe()` @48176-48203）。
+    lineBreakMaxTextCount: rule.lineBreakMaxTextCount,
+    // ⚠️ `customAbbreviations` **不在原版出厂配置里**（`original-default-config.json`
+    // 无此键）⇒ 运行时恒为 `undefined` ⇒ 只有内置缩写表（`fMe`）。
+    // 原版 `Si()` @19116 照样读它（规则是 looseObject，用户配置里可带）。
+    customAbbreviations: rule.customAbbreviations as readonly string[] | undefined,
   }
 }
 

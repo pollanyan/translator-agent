@@ -1124,6 +1124,57 @@
               <div class="field"><input type="number" id="ad-before-chars" min="0" /></div>
               <div class="hint" data-i18n="ui_abe3680b">而无需等待滚动到可视区域</div>
             </div>
+            <!--
+              开启长段落自动换行（原版 options/entry.js:48175 WBe()）
+
+              原版逐字：
+              ```js
+              function WBe({ ctx }) {
+                  ...
+                  c(Ze, { title: t("enableLineBreak"), description: t("enableLineBreakDescription") }),
+                  c("label", { for: "switch", children: c("input", {
+                      type: "checkbox",
+                      onChange: (s)=>{ let checked = s.target.checked; r((u)=>({ ...u, generalRule: { ...d, lineBreakMaxTextCount: checked ? 280 : 0 } })) },
+                      checked: ctx.rule.lineBreakMaxTextCount > 0,
+                      id: "switch", name: "switch", role: "switch"
+                  }) })
+              }
+              ```
+              ⇒ 开关写 `generalRule.lineBreakMaxTextCount`：**开 = 280 / 关 = 0**；
+              位置在「直接翻译页面前多少个字符」之后（进阶设置分区的第 4 项，
+              前 3 项是 paragraphMinTextCountField / beforeCharacters / glossaries）。
+            -->
+            <div class="row">
+              <label for="ad-line-break" data-i18n="ui_12e89e27">开启长段落自动换行</label>
+              <input type="checkbox" id="ad-line-break" class="inline" role="switch" />
+              <div class="hint" data-i18n="ui_d5ff8475">
+                开启后，将会在长段落中每句话结束插入换行符，以便于阅读
+              </div>
+            </div>
+            <!--
+              「换行后，每句话允许的最大字符数量」（原版 options/entry.js:48211 `QBe()`）
+
+              原版逐字：
+              ```js
+              function QBe({ ctx }) {
+                  ...
+                  if (ctx.rule.lineBreakMaxTextCount <= 0) { return null; }   // ← 只在开关打开时出现
+                  c(Ze, { title: t("lineBreakMaxTextCount") }),
+                  c("label", { for: "count", children: c("input", {
+                      type: "number", id: "count",
+                      onChange: (s)=>{ let value = s.target.value; r((u)=>({ ...u, generalRule: { ...d, lineBreakMaxTextCount: parseInt(value) } }) },
+                      value: ctx.rule.lineBreakMaxTextCount, placeholder: t("textLength"), required: true
+                  }) })
+              }
+              ```
+              ⇒ **开关打开时才出现**这个数字框；数字框写 `generalRule.lineBreakMaxTextCount`。
+            -->
+            <div class="row" id="ad-line-break-count-row" hidden>
+              <label for="ad-line-break-count" data-i18n="ui_0ae1f4b3"
+                >换行后，每句话允许的最大字符数量</label
+              >
+              <div class="field"><input type="number" id="ad-line-break-count" min="0" /></div>
+            </div>
             <div class="row">
               <label for="ad-position" data-i18n="ui_9ded41ac">译文位置</label>
               <div class="field">

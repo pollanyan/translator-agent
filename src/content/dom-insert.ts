@@ -66,7 +66,9 @@
  *   ```
  *   ⚠️ 原版的元素分支还要求 `!KWe(n)`（`KWe()` = 带 `DATA_LONG_BREAK_BR/HR`
  *   属性的长换行元素）。那两个常量在原版 `Se.js` 里没有字面定义、只以别名导入，
- *   **本项目也不产生长换行标记** ⇒ 该条件在本项目恒为真（元素直接返回）。
+ *   **v0.0.70 之前本项目不产生长换行标记** ⇒ 该条件恒为真；
+ *   **v0.0.71（补 F-082 长段落自动换行）之后本项目也会产生这两个标记**
+ *   ⇒ 这里接上等价判定。
  *
  * - `H9()` @22829-22834 —— 「是不是译文 wrapper」：
  *   ```js
@@ -86,7 +88,7 @@
  * 且 loading 走 `o=true`（重复 wrapper 检测）。
  */
 
-import { TARGET_WRAPPER } from '../shared/constants.ts'
+import { DATA_LONG_BREAK_BR, DATA_LONG_BREAK_HR, TARGET_WRAPPER } from '../shared/constants.ts'
 
 /**
  * 插入锚点。
@@ -107,8 +109,28 @@ function isTargetWrapper(node: Node | null): boolean {
 }
 
 /**
+ * 原版 `KWe()`（entry.js:22835-22842）：元素带长换行标记（`<br>` / `<hr>`）。
+ *
+ * ```js
+ * function KWe(e) {
+ *   if (!e || e.nodeType !== Node.ELEMENT_NODE) return false;
+ *   let t = e;
+ *   return t.getAttribute(DATA_LONG_BREAK_BR) === "1" || t.getAttribute(DATA_LONG_BREAK_HR) === "1";
+ * }
+ * ```
+ */
+function isLongBreakElement(node: Node): boolean {
+  if (node.nodeType !== 1) return false
+  const element = node as Element
+  return (
+    element.getAttribute(DATA_LONG_BREAK_BR) === '1' ||
+    element.getAttribute(DATA_LONG_BREAK_HR) === '1'
+  )
+}
+
+/**
  * 原版 `du()`：从 `node` 起沿指定方向找第一个「有意义的」相邻节点。
- * 纯空白文本节点跳过；元素节点直接命中（原版还要排除长换行元素，本项目无此标记）。
+ * 纯空白文本节点跳过；**长换行元素跳过**（原版 `!KWe(n)`）；其它元素直接命中。
  */
 function meaningfulSibling(node: Node | null, direction: -1 | 1): Node | null {
   let current = node
@@ -116,7 +138,7 @@ function meaningfulSibling(node: Node | null, direction: -1 | 1): Node | null {
     if (current.nodeType === 3) {
       if ((current.textContent ?? '').trim()) return current
     } else if (current.nodeType === 1) {
-      return current
+      if (!isLongBreakElement(current)) return current
     }
     current = direction === -1 ? current.previousSibling : current.nextSibling
   }

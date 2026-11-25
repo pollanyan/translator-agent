@@ -1,11 +1,11 @@
 # 代码保真度接线报告
 
-> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-25T01:57:00.532Z
+> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-25T15:07:42.158Z
 > 纯诊断：列出「有没有真参考原版」的可执行证据，不替代人工判定。
 
 ## A. 原版代码读取、本项目源码完全没出现的字段
 
-原版提取到 1144 个字段读取名；过滤排除子系统与低频后，候选 **88** 个。
+原版提取到 1144 个字段读取名；过滤排除子系统与低频后，候选 **87** 个。
 
 | 字段 | 原版读取次数 |
 |---|---|
@@ -63,18 +63,18 @@
 | `withAITitleBlockUrls` | 3 |
 | `siteParagraphCacheFallback` | 3 |
 | `enableSilentTranslation` | 3 |
-| `advanceTransformPreTagNewLine` | 3 |
 | `preTranslation` | 3 |
 | `multiSetting` | 3 |
 | `tagsVersion` | 3 |
 | `dynamicI18nVersion` | 3 |
 | `exports` | 3 |
+| `contentWindow` | 3 |
 
 > 候选不等于缺口：排除依据见 E 节，主链路候选仍需逐个人工确认（禁止改归一化/比较器刷数）。
 
 ## B. schema 声明但源码零消费（本项目零消费 ≠ 原版死配置）
 
-声明 122 个字段，本项目零消费 **23** 个。
+声明 122 个字段，本项目零消费 **22** 个。
 
 > ⚠️ **「本项目零消费」不等于「原版死配置」**（F-043，2026-11-16）：
 > 「原版读取」列为 **是** 的字段是**真实缺口**（原版确实用，本项目没接）；
@@ -97,7 +97,6 @@
 | `initTranslationServiceAsSoonAsPossible` | **是** |
 | `languageDetectMinTextCount` | 否 |
 | `likePreSelectors` | **是** |
-| `lineBreakMaxTextCount` | **是** |
 | `lineBreakRegexStr` | 否 |
 | `longBuildDomLength` | 否 |
 | `longBuildPageLength` | **是** |
@@ -111,7 +110,7 @@
 
 ## C. 导出函数定义了但其它源码零调用（实现了没接线）
 
-导出函数 292 个；生产零调用 **1** 个，仅测试引用 **22** 个。
+导出函数 296 个；生产零调用 **1** 个，仅测试引用 **22** 个。
 
 | 函数 | 定义文件 |
 |---|---|
@@ -151,8 +150,8 @@
 ## E. 排除白名单分母审计
 
 排除词 **60** 个，分属 **10** 组依据；
-未过滤候选 129 个，白名单遮住 **41** 个，
-过滤后候选 88 个。每个排除词都有登记依据，无依据即门禁报错。
+未过滤候选 128 个，白名单遮住 **41** 个，
+过滤后候选 87 个。每个排除词都有登记依据，无依据即门禁报错。
 
 | 依据 | 排除词数 |
 |---|---|
