@@ -2501,15 +2501,15 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
 > 选项文案回退 `options/entry.js:37828` 附近（`t('font.<name>')` 取不到 ⇒ 用字体名本身）、
 > 原版 `locales.json` zh-CN 的 `font.*` 共 **31 条**（含 `font.none` = 「无」）。
 
-| 维度         | 原版行为                                             | 本项目                                |
-| ------------ | ---------------------------------------------------- | ------------------------------------- |
-| 字体清单     | 出厂配置顶层 79 项（**系统字体名称**，非第三方素材） | 同（`src/shared/translation-fonts.ts`） |
-| 是否安装     | canvas 像素比对（`jm` / `tae`）                     | 同（`src/shared/font-support.ts`）    |
-| 「无」选项   | 清单非空时置顶（值 = 空串 = 跟随网页字体）          | 同                                    |
-| 勾选框初值   | 当前值不在清单里 ⇒ 直接进自定义形态                 | 同                                    |
-| 下拉形态     | `Ot` 的 `hideSearch: true` ⇒ **无搜索框**           | 同                                    |
-| 文案         | 中文用 `font.*` 译名，取不到 ⇒ 字体名本身           | 同（30 条译名 + `none` 单独处理）     |
-| 不受支持     | 弹 toast 提示，**字体仍然生效**                    | 状态行提示，字体仍然生效（无 toast 组件） |
+| 维度       | 原版行为                                             | 本项目                                    |
+| ---------- | ---------------------------------------------------- | ----------------------------------------- |
+| 字体清单   | 出厂配置顶层 79 项（**系统字体名称**，非第三方素材） | 同（`src/shared/translation-fonts.ts`）   |
+| 是否安装   | canvas 像素比对（`jm` / `tae`）                      | 同（`src/shared/font-support.ts`）        |
+| 「无」选项 | 清单非空时置顶（值 = 空串 = 跟随网页字体）           | 同                                        |
+| 勾选框初值 | 当前值不在清单里 ⇒ 直接进自定义形态                  | 同                                        |
+| 下拉形态   | `Ot` 的 `hideSearch: true` ⇒ **无搜索框**            | 同                                        |
+| 文案       | 中文用 `font.*` 译名，取不到 ⇒ 字体名本身            | 同（30 条译名 + `none` 单独处理）         |
+| 不受支持   | 弹 toast 提示，**字体仍然生效**                      | 状态行提示，字体仍然生效（无 toast 组件） |
 
 **实现要点**：
 
@@ -2527,6 +2527,43 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
 **回归守卫**：`tests/shared/translation-fonts.test.ts`（清单与原版出厂配置逐项一致）、
 `tests/shared/font-support.test.ts`（canvas 像素比对的四种情形）、
 `tests/entry/options-font-picker.test.ts`（折叠块 / 勾选框 / 默认自定义形态 / 写配置 / 切回下拉）。
+
+### 12.4.0o 译文显示样式：「预览全部样式」折叠块（v0.0.70 · ALIGNMENT F-081）
+
+> **证据**（`recovery-v1.34.4-unpack/wakaru-unpack/options-entry-auto/`）：
+> 分区结构 `DNe({config})` `options/entry.js:36540`（主题下拉 → 源文示例 → 译文预览 `v()` →
+> 「自定义颜色和大小」`y()` → 「设置字体」`qNe()` → 「预览全部样式」`LNe()`）、
+> `LNe({selectedTheme, translationThemes, selectDisplay})` `options/entry.js:36733-36772`
+> （`<details>` + `summary`「预览全部样式」+ 每主题一行：radio[name=theme] + 主题名 + 预览文本）、
+> 预览类名 `ih(e,t,n,r)` `:30289` / `oh(e)` `:30315` / `jb(e)` `:30327`、
+> 类名常量 `options/de.js:290-300`（`cj`/`dj`/`pj`/`H`）、
+> 单主题预览 `v()` `:36600`（两层 `<font>`）、locale 文案 `previewAllThemes` / `sampleSourceText` / `sampleTargetText`。
+
+| 维度         | 原版行为                                          | 本项目                      |
+| ------------ | ------------------------------------------------- | --------------------------- |
+| 折叠块       | 「预览全部样式」+ 24 个主题逐行                   | 同                          |
+| 每行         | radio（切主题）+ 主题名 + 带主题类名的示例文本    | 同                          |
+| 预览类名     | 外层 `ih()` / 内层 `oh()`（两层 `<font>`）        | 同                          |
+| 示例文本     | `t("sampleTargetText")`（本地化，zh/en 互换）     | 同（i18n 键 `ui_2f4e17da`） |
+| 单主题预览   | 源文示例 + 译文示例（两层 `<font>`）              | 同                          |
+| 主题样式生效 | 预览容器带 `imt-state="dual"` ⇒ `inject.css` 命中 | 同                          |
+
+**实现要点**：
+
+- 预览容器必须带 `imt-state="dual"`：主题样式类在 `styles/inject.css` 里都带
+  `[imt-state='dual']` 前缀（原版 `DNe` 的外层 `div.pt-2.text-sm` 就带这个属性）。
+- 示例文本单独放一个带 `data-i18n` 的子元素：`applyI18n()` 写 `textContent`，
+  会抹掉嵌套的两层 `<font>`。
+- 预览外层类名取「块级 + 行级 wrapper」的并集：原版 `ih(theme, false, [], false)` 只加块级，
+  但 `dashedBorder` / `solidBorder` / `dividingLine` 的样式只挂在行级 wrapper 类上
+  ⇒ 只加块级会让这三个主题的预览「看不出变化」。
+
+**有意差异 / 待补**：原版 `v()` 在暗色主题下对用户自定义 `textColor` 做对比度提亮
+（`Lb(color, {minContrastRatio: 4.5})`）；我们的单主题预览未做这步提亮
+（`src/shared/theme-css.ts` 的 `ensureContrast` 是同一算法，待接入预览）⇒ 登记为待补。
+
+**回归守卫**：`tests/entry/options-theme-all.test.ts`（折叠块 / 24 行 / radio 选中态 /
+点 radio 切主题 / 两层 `<font>`）。
 
 ### 12.4.0 扫描时隐藏的元素：**变可见后重新处理**（2026-11-21 按原版源码补齐）
 

@@ -6643,3 +6643,99 @@ loading 插在容器外 ⇒ 该 mutation 的 `target` 落在容器外 ⇒
 - 复刻「本机能力探测」类功能（字体是否安装）时，**要连同判定算法一起抄**
   （原版是 canvas 像素比对，不是 `document.fonts.check`）⇒ 无 canvas 环境（jsdom）
   的表现也与原版一致（清单为空）。
+
+### F-081 设置页缺原版「预览全部样式」折叠块（且单个主题预览结构与原版不一致）（2026-11-25 定案并修复）
+
+**现象**：
+- 原版设置页「译文显示样式」分区最后一个折叠块是「预览全部样式」
+  （`LNe({selectedTheme, translationThemes, selectDisplay})`，`options/entry.js:36786`）：
+  列出**全部主题**，每行一个 radio（切主题）+ 主题名 + 一段带主题类名的示例文本。
+- 我们此前**没有这个折叠块** ⇒ 用户看不到各主题的实际效果；
+- 且我们的单个主题预览是**一层元素 + 4 个类名**，原版是**两层 `<font>`**
+  （外层 `ih(theme,false,[],false)`、内层 `oh(theme)`），
+  且原版预览**同时显示源文示例与译文示例**（`t("sampleSourceText")` + `t("sampleTargetText")`），
+  我们只显示了一句硬编码英文。
+
+**原版逐字取证**（`recovery-v1.34.4-unpack/wakaru-unpack/options-entry-auto/`）：
+- `options/entry.js:36540` `DNe({config})` 的结构（原文顺序）：
+  `PNe`（主题下拉）→ `div.pt-2.text-sm[imt-state=dual]` > `p` >
+  `t("sampleSourceText")` → `div.pt-2` → `v()`（译文预览）→ `y()`（自定义颜色和大小）→
+  `qNe({config})`（设置字体）→ `LNe({translationThemes, selectedTheme, selectDisplay})`（预览全部样式）。
+- `options/entry.js:36733-36772` `LNe()`：
+  ```js
+  c("details", { class: "pt-2 border-none", children: [
+      c("summary", { class: "text-sm", style: { textAlign: "right", lineHeight: "1rem" },
+                      children: t_1("previewAllThemes") }),
+      translationThemes.map((i, o) => c("div", { class: "pt-2 transition", children:
+          c("label", { children: [
+              c("div", { class: "flex justify-between", children:
+                  c("div", { children: [
+                      c("input", { type: "radio", name: "theme", value: i,
+                                   checked: i === selectedTheme,
+                                   onChange: (a) => { selectDisplay(a.target.value); } }),
+                      t_1(`translationTheme.${i}`) ] }) }),
+              c("p", { children: c("font", { class: ih(i, false, [], false).join(" "), children:
+                  c("font", { class: `${oh(i).join(" ")} transition-all`,
+                              children: t_1("sampleTargetText") }) }) }) ] }) },
+          `theme-index-${o}`))
+  ] })
+  ```
+- `options/entry.js:30289` `ih(e,t,n=[],r)` / `:30315` `oh(e)` / `:30327` `jb(e)`：
+  类名常量见 `options/de.js:290-300`（`cj` = `immersive-translate-target-inner`、
+  `dj` = `immersive-translate-target-translation-block-wrapper`、
+  `pj` = `immersive-translate-target-translation-inline-wrapper`、
+  `H` = `immersive-translate`）。
+- `options/entry.js:36600` `v()`（单个主题预览）：`<font class={ih(l,false,[],false)}>` >
+  `<font style={{color}} class={oh(l)}>` > `t("sampleTargetText")`；暗色主题且用户设了
+  `textColor` 时用 `Lb(color, {minContrastRatio: 4.5})` 提亮。
+- locale 文案（`~/translator-agent-original-plugin/locales.json`）：
+  `previewAllThemes` = 预览全部样式 / Preview all themes；
+  `sampleSourceText`（zh-CN）= 「Night gathers, and now my watch begins. …」（英文原文），
+  `sampleTargetText`（zh-CN）= 「长夜将至，我从今开始守望，…」（中文译文）
+  ⇒ **en locale 里两者互换**（源文中文、译文英文）。
+
+**v0.0.69 失配点**：
+- 无「预览全部样式」折叠块；
+- 单个主题预览只有一层元素 + 一句硬编码英文（`The quick brown fox jumps over the lazy dog.`），
+  没有源文示例，也没有原版的两层 `<font>` 结构。
+
+**修复（v0.0.70）**：
+- `public/options.html`：
+  - 预览区改为「源文示例 + 译文示例（两层 `<font>`）」；
+    示例文本单独放 `#p-theme-preview-text`（带 `data-i18n`）——
+    否则 `applyI18n()` 写 `textContent` 会抹掉嵌套结构；
+  - 新增「预览全部样式」折叠块 `#p-theme-all-details`（容器带 `imt-state="dual"`
+    ⇒ 页头已引入的 `styles/inject.css` 里的主题样式类能命中）。
+- `src/ui/options/index.ts`：
+  - `themeOuterClasses()` / `themeInnerClasses()`（照抄 `ih` / `oh`）；
+  - `updateThemePreview()` 改成设置两层 `<font>` 的类名（并同步「预览全部样式」的 radio）；
+  - 新增 `renderAllThemePreviews()` / `syncThemeAllRadios()`（24 个主题逐行渲染，
+    radio 选中 ⇒ 切主题，与原版 `selectDisplay` 同口径）。
+- i18n：新增 3 个自有文案键（`ui_78c91c9e` 预览全部样式、`ui_775ea1f2` 源文示例、
+  `ui_2f4e17da` 译文示例）⇒ 共 **313 键**（zh/en 两套；en locale 按原版把源文/译文互换）。
+- `src/styles/common.css`：新增 `.theme-preview-source` / `.theme-all-*` 规则。
+
+**验证**：
+- `tests/entry/options-theme-all.test.ts`（新建，5 例）：折叠块存在、24 行主题
+  （radio `name=theme` + 主题名 + 带主题类名的示例文本）、当前主题 radio 选中、
+  点 radio ⇒ 切换主题下拉、单个预览是两层 `<font>`。
+- 改 `tests/entry/options-new-features.test.ts`：预览类名断言改到
+  `#p-theme-preview-outer` / `#p-theme-preview-inner`（原版结构）。
+- `npm run check` 全绿；`npm test` ⇒ **1800 / pass 1800 / fail 0**。
+- **真浏览器自检**（headed Edge，扩展目录 `/tmp/dist-f081`）：展开「预览全部样式」⇒
+  24 行，每个主题的样式**实际生效**（虚线下划线 / 直线下划线 / 虚线边框 / 实线边框 /
+  模糊 / 透明 / 点状下划线 / 分割线 / 高亮 / 马克笔 / 马克笔2 / 引用样式 …），
+  radio 选中态跟随当前主题。
+
+**有意差异**：
+- 原版 `v()` 在暗色主题下会把用户自定义的 `textColor` 做对比度提亮（`Lb(color, {minContrastRatio: 4.5})`）；
+  我们的单主题预览直接用主题 CSS（不含用户变量）⇒ 「预览全部样式」里的示例是**各主题默认样式**，
+  与原版一致（原版也只给当前主题注入用户变量）；单主题预览的用户变量由
+  `applyThemePreviewCss()` 单独注入（v0.0.68 已实现），未做暗色提亮 ⇒
+  登记为**待补**（原版 `Lb` 与我们的 `ensureContrast` 是同一算法，`src/shared/theme-css.ts` 已有）。
+
+**教训**：
+- **复刻 UI 要连「预览」这种辅助视图一起复刻**：原版把 24 个主题的效果直接铺在设置页里，
+  缺了它，用户只能一个一个切换主题去试 ⇒ 属于原版可观察行为的一部分。
+- 「示例文本」这类**本地化内容**不能硬编码：原版的源文/译文示例在 zh 与 en 下是**互换**的
+  （源文永远是另一门语言）⇒ 只能走 i18n，不能写死一句英文。

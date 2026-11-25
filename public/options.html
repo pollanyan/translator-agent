@@ -219,12 +219,27 @@
               <div class="hint" data-i18n="ui_eb1bafa0">按所选主题显示译文字体</div>
             </div>
             <!-- 原版主题 CSS 类带 [imt-state='dual'] 祖先前缀；预览容器必须带该属性，
-                 否则 updateThemePreview() 加的 theme-*-inner 类名不会命中样式（用户反馈「预览不变化」）。 -->
+                 否则 updateThemePreview() 加的 theme-*-inner 类名不会命中样式（用户反馈「预览不变化」）。
+                 原版 DNe()（options/entry.js:36540）的预览结构是：
+                 源文示例文本 →（空行）→ 译文示例文本（带主题类名）→「自定义颜色和大小」→「设置字体」→「预览全部样式」。 -->
             <div class="theme-preview" imt-state="dual" aria-live="polite">
               <span class="theme-preview-label" data-i18n="ui_de61aa8e">预览</span>
-              <span class="theme-preview-text" id="p-theme-preview"
-                >The quick brown fox jumps over the lazy dog.</span
+              <span class="theme-preview-source" id="p-theme-preview-source" data-i18n="ui_775ea1f2"
+                >Night gathers, and now my watch begins. It shall not end until my death. I shall
+                take no wife, hold no lands, father no children. I shall wear no crowns and win no
+                glory. I shall live and die at my post.</span
               >
+              <!-- 原版预览是两层 <font>：外层 `ih(theme,false,[],false)`、内层 `oh(theme)`（options/entry.js:36600）。
+                   示例文本单独放一个 span（带 data-i18n）—— 否则 applyI18n() 写 textContent 会抹掉嵌套结构。 -->
+              <span class="theme-preview-text" id="p-theme-preview">
+                <font class="theme-preview-outer" id="p-theme-preview-outer">
+                  <font class="theme-preview-inner" id="p-theme-preview-inner">
+                    <span id="p-theme-preview-text" data-i18n="ui_2f4e17da"
+                      >长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。</span
+                    >
+                  </font>
+                </font>
+              </span>
             </div>
             <!--
               「自定义颜色和大小」：原版 options/entry.js:36654 `y()` 渲染在译文预览之后、
@@ -270,6 +285,18 @@
                     />
                   </div>
                 </div>
+              </div>
+            </details>
+            <!--
+              「预览全部样式」：原版 options/entry.js:36786 `LNe({selectedTheme, translationThemes, selectDisplay})`
+              = details > summary(`t("previewAllThemes")`) + 每个主题一行
+              （radio[name=theme] + 主题名 + 带主题类名的示例文本）。
+              预览样式直接用 `styles/inject.css` 里的主题样式类（已在页头引入）。
+            -->
+            <details class="theme-vars" id="p-theme-all-details">
+              <summary class="theme-vars-summary" data-i18n="ui_78c91c9e">预览全部样式</summary>
+              <div class="theme-vars-body theme-all-body" imt-state="dual">
+                <div id="p-theme-all"></div>
               </div>
             </details>
             <div class="row">

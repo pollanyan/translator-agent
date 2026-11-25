@@ -150,13 +150,20 @@ describe('② 译文显示样式', () => {
 
   it('选主题后预览元素带上同名类名（实时预览）', async () => {
     const select = byId('p-theme') as HTMLSelectElement
-    const preview = byId('p-theme-preview')
+    // 原版预览是两层 <font>（options/entry.js:36600 `v()`）：
+    // 外层 `ih(theme,false,[],false)`、内层 `oh(theme)`。
+    const outer = byId('p-theme-preview-outer')
+    const inner = byId('p-theme-preview-inner')
     select.value = 'highlight'
     select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(2)
     assert.ok(
-      preview.className.includes('immersive-translate-target-translation-theme-highlight-inner'),
-      `预览类名应含主题：${preview.className}`,
+      inner.className.includes('immersive-translate-target-translation-theme-highlight-inner'),
+      `预览内层类名应含主题：${inner.className}`,
+    )
+    assert.ok(
+      outer.className.includes('immersive-translate-target-translation-theme-highlight'),
+      `预览外层类名应含主题：${outer.className}`,
     )
   })
 
@@ -165,7 +172,7 @@ describe('② 译文显示样式', () => {
     font.value = 'Songti SC'
     font.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
     await flush(2)
-    assert.match(byId('p-theme-preview').style.fontFamily, /Songti SC/)
+    assert.match(byId('p-theme-preview-inner').style.fontFamily, /Songti SC/)
   })
 
   it('加载动画主题可选（spinner / text / none）', () => {

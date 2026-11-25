@@ -1836,12 +1836,15 @@ const TRANSLATION_THEMES: readonly string[] = Object.freeze([
 ])
 
 const pTheme = el<HTMLSelectElement>('p-theme')
-const pThemePreview = el<HTMLSpanElement>('p-theme-preview')
+const pThemePreviewOuter = el<HTMLFontElement>('p-theme-preview-outer')
+const pThemePreviewInner = el<HTMLFontElement>('p-theme-preview-inner')
+const pThemePreviewText = el<HTMLSpanElement>('p-theme-preview-text')
 const pFont = el<HTMLInputElement>('p-font')
 const pFontCustom = el<HTMLInputElement>('p-font-custom')
 const pFontSelect = el<HTMLDivElement>('p-font-select')
 const pThemeVars = el<HTMLDivElement>('p-theme-vars')
 const pThemeVarsReset = el<HTMLAnchorElement>('p-theme-vars-reset')
+const pThemeAll = el<HTMLDivElement>('p-theme-all')
 const pLoading = el<HTMLSelectElement>('p-loading')
 const pThemeEnable = el<HTMLInputElement>('p-theme-enable')
 /** 用户是否主动点过「启用译文主题」开关（回填时不覆盖用户选择）。 */
@@ -1916,6 +1919,13 @@ function renderThemeOptions(): void {
  * 原版 options 的主题选择器带**实时预览**（`sampleSourceText` /
  * `sampleTargetText` + 主题网格），用户选主题时能立刻看到效果。
  * 这里用同一套类名约定在预览元素上渲染，等价且零依赖。
+ *
+ * 2026-11-25（F-081）：改成原版的**两层 `<font>`** 结构 ——
+ * 外层 `ih(theme, false, [], false)`、内层 `oh(theme)`
+ * （`options/entry.js:36600` 的 `v()`；类名常量见 `options/de.js:290-300`：
+ * `cj` = `immersive-translate-target-inner`、
+ * `dj` = `immersive-translate-target-translation-block-wrapper`、
+ * `H` = `immersive-translate`）。
  */
 function updateThemePreview(): void {
   const theme = pTheme.value
@@ -1924,19 +1934,104 @@ function updateThemePreview(): void {
   // -inline-wrapper-theme-X / -translation-theme-X-inner 四类选择器上。
   // 此前只加了 -translation-theme-X-inner ⇒ blockquote 等 wrapper 类主题
   // （用户截图「引用样式」）预览无样式变化（假阳性：class 名有、样式没生效）。
-  pThemePreview.className = 'theme-preview-text'
-  if (pThemeEnable.checked && theme && theme !== 'none') {
-    pThemePreview.classList.add(
-      'immersive-translate-target-translation-theme-' + theme,
-      'immersive-translate-target-translation-block-wrapper-theme-' + theme,
-      'immersive-translate-target-translation-inline-wrapper-theme-' + theme,
-      'immersive-translate-target-translation-theme-' + theme + '-inner',
-    )
-  }
+  const enabled = pThemeEnable.checked && theme && theme !== 'none'
+  pThemePreviewOuter.className = enabled
+    ? themeOuterClasses(theme).join(' ')
+    : 'theme-preview-outer'
+  pThemePreviewInner.className = enabled
+    ? themeInnerClasses(theme).join(' ')
+    : 'theme-preview-inner'
   // 字体预览：跟随用户选择的字体（原版 `rh()` 会把字体一并应用到译文）
-  pThemePreview.style.fontFamily = currentFont()
+  pThemePreviewInner.style.fontFamily = currentFont()
   // 主题变量（「自定义颜色和大小」）生成的 CSS 与实际译文同源（原版 `rh()`）。
   applyThemePreviewCss()
+  // 「预览全部样式」里的选中项要跟着当前主题走（原版 `LNe()` 的 radio 绑定）。
+  syncThemeAllRadios()
+}
+
+/** 外层 `<font>` 的类名（原版 `ih(theme, false, [], false)`）。
+ *
+ * ⚠️ 原版的预览只加**块级** wrapper 类（`ih` 的第 2 参 `t=false` ⇒
+ * `themeInnerBlockWrapper` + `dj`）。但 `dashedBorder` / `solidBorder` /
+ * `dividingLine` 三个主题的样式只挂在**行内** wrapper 类上
+ * （`styles/inject.css` 与原版 `inject.css` 一致）⇒ 只加块级类会让这三个主题的
+ * 预览「看不出变化」（v0.0.26 用户反馈过这个问题）。
+ * ⇒ 这里取「块级 + 行级」的并集：与原版预览的**可观察效果**一致
+ * （原文的行内样式能显示出来），类名仍是原版那 4 个。 */
+function themeOuterClasses(theme: string): string[] {
+  return [
+    'notranslate',
+    `immersive-translate-target-translation-theme-${theme}`,
+    `immersive-translate-target-translation-block-wrapper-theme-${theme}`,
+    `immersive-translate-target-translation-inline-wrapper-theme-${theme}`,
+    'immersive-translate-target-translation-block-wrapper',
+  ]
+}
+
+/** 内层 `<font>` 的类名（原版 `oh(theme)`）。 */
+function themeInnerClasses(theme: string): string[] {
+  return [
+    'notranslate',
+    'immersive-translate-target-inner',
+    `immersive-translate-target-translation-theme-${theme}-inner`,
+  ]
+}
+
+/**
+ * 「预览全部样式」（原版 `LNe({selectedTheme, translationThemes, selectDisplay})`，
+ * `options/entry.js:36786-36772`）。
+ *
+ * 原版结构：`<details>` > `summary`（`t("previewAllThemes")`）+ 每个主题一行：
+ * `label` > `input[type=radio][name=theme][value=<主题>]` + 主题名，
+ * 下面跟一段带主题类名的示例文本（`ih(theme)` / `oh(theme)`）。
+ * 选中 radio ⇒ `selectDisplay(theme)`（切主题）。
+ *
+ * 预览样式直接来自页头已引入的 `styles/inject.css`（主题样式类都在里面）。
+ */
+function renderAllThemePreviews(): void {
+  pThemeAll.textContent = ''
+  const sample = pThemePreviewText.textContent?.trim() ?? ''
+  for (const theme of TRANSLATION_THEMES) {
+    const row = document.createElement('div')
+    row.className = 'theme-all-row'
+
+    const label = document.createElement('label')
+    label.className = 'theme-all-label'
+    const radio = document.createElement('input')
+    radio.type = 'radio'
+    radio.name = 'theme'
+    radio.value = theme
+    radio.checked = theme === pTheme.value
+    radio.dataset.theme = theme
+    radio.addEventListener('change', () => {
+      if (!radio.checked) return
+      pTheme.value = theme
+      pTheme.dispatchEvent(new Event('change'))
+    })
+    const name = document.createElement('span')
+    name.className = 'theme-all-name'
+    name.textContent = themeLabel(theme)
+    label.append(radio, name)
+
+    const preview = document.createElement('p')
+    preview.className = 'theme-all-preview'
+    const outer = document.createElement('font')
+    outer.className = themeOuterClasses(theme).join(' ')
+    const inner = document.createElement('font')
+    inner.className = themeInnerClasses(theme).join(' ')
+    inner.textContent = sample
+    outer.append(inner)
+    preview.append(outer)
+
+    row.append(label, preview)
+    pThemeAll.append(row)
+  }
+}
+
+/** 让「预览全部样式」里的 radio 与当前主题保持一致。 */
+function syncThemeAllRadios(): void {
+  const radios = pThemeAll.querySelectorAll<HTMLInputElement>('input[type="radio"][name="theme"]')
+  for (const radio of radios) radio.checked = radio.value === pTheme.value
 }
 
 // ---------------------------------------------------------------------------
@@ -2940,6 +3035,7 @@ async function init(): Promise<void> {
   renderProviderOptions()
   renderAssistantOptions()
   renderThemeOptions()
+  renderAllThemePreviews()
   setupTabs()
   setupNav()
   renderAppVersion()

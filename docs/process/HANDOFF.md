@@ -692,6 +692,37 @@
 > **教训**：① **默认值要读「源」而不是读「当前生效值」**——预览 CSS 会写回与默认值同名的变量；
 > ② 复刻「构建期内联 CSS 文本」这类机制时**构建脚本也要一起改**（`define` 原先只注入了 content.js）。
 >
+> 🔴 **最新状态指针（2026-11-25 · v0.0.70 F-081：设置页补上原版「预览全部样式」折叠块）**：
+> **原版逐字证据**（`recovery-v1.34.4-unpack/wakaru-unpack/options-entry-auto/`）：
+> 分区结构 `DNe({config})` `options/entry.js:36540`（主题下拉 → 源文示例 → 译文预览 `v()` →
+> 「自定义颜色和大小」`y()` → 「设置字体」`qNe()` → 「预览全部样式」`LNe()`）；
+> `LNe({selectedTheme, translationThemes, selectDisplay})` `:36733-36772`
+> （`<details>` + `summary`「预览全部样式」+ 每主题一行：radio[name=theme] + 主题名 + 预览文本）；
+> 预览类名 `ih(e,t,n,r)` `:30289` / `oh(e)` `:30315` / `jb(e)` `:30327`；
+> 类名常量 `options/de.js:290-300`；单主题预览 `v()` `:36600`（两层 `<font>`）；
+> locale 文案 `previewAllThemes` / `sampleSourceText` / `sampleTargetText`（zh 与 en 下源文/译文互换）。
+> **失配**：我们没有「预览全部样式」折叠块；单个主题预览只有一层元素 + 一句硬编码英文，
+> 没有源文示例，也不是原版的两层 `<font>` 结构。
+> **改动**：`public/options.html` 预览区改成「源文示例 + 译文示例（两层 `<font>`）」
+> （示例文本单独放带 `data-i18n` 的子元素，否则 `applyI18n()` 写 `textContent` 会抹掉嵌套结构）+
+> 新增「预览全部样式」折叠块（容器带 `imt-state="dual"`，主题样式类才能命中）；
+> `src/ui/options/index.ts` 新增 `themeOuterClasses()` / `themeInnerClasses()` /
+> `renderAllThemePreviews()` / `syncThemeAllRadios()`；
+> `src/styles/common.css` 新增 `.theme-preview-source` / `.theme-all-*`；
+> i18n 新增 3 个自有文案键（共 313 键 / 22 份同步）。
+> **回归守卫**：新建 `tests/entry/options-theme-all.test.ts`（5 例）；
+> 改 `tests/entry/options-new-features.test.ts`（预览类名断言改到两层 `<font>`）。
+> **验证**：`npm run check` 全绿；`npm test` ⇒ tests **1800 / pass 1800 / fail 0**；
+> 真浏览器（headed Edge）自检：展开「预览全部样式」⇒ 24 行，各主题样式**实际生效**
+> （虚线下划线 / 直线下划线 / 虚线边框 / 实线边框 / 模糊 / 透明 / 点状下划线 / 分割线 /
+> 高亮 / 马克笔 / 马克笔2 / 引用样式 …），radio 选中态跟随当前主题。
+> **待补**：原版 `v()` 在暗色主题下对用户自定义 `textColor` 做对比度提亮
+> （`Lb(color, {minContrastRatio: 4.5})`）—— 我们的单主题预览未做这步（已登记在 F-081）。
+> **教训**：① **复刻 UI 要连「预览」这种辅助视图一起复刻**——原版把 24 个主题的效果直接
+> 铺在设置页里，缺了它用户只能逐个切换主题去试；
+> ② 「示例文本」这类**本地化内容**不能硬编码：原版的源文/译文示例在 zh 与 en 下是**互换**的
+> （源文永远是另一门语言）⇒ 只能走 i18n。
+>
 > 🔴 **最新状态指针（2026-11-25 · v0.0.69 F-080：设置页补上原版「设置字体」的字体清单下拉）**：
 > **原版逐字证据**（`recovery-v1.34.4-unpack/` + `~/translator-agent-original-plugin/`）：
 > 出厂配置顶层 `translationFonts`（**79 项**）与 `selectTranslationFont`（出厂空串 = 跟随网页字体）；

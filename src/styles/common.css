@@ -865,8 +865,51 @@ dialog.svc-editor table {
   font-weight: 600;
 }
 
+/* 原版预览结构：源文示例文本 →（空行）→ 译文示例文本（两层 <font>）。
+   见 options/entry.js:36600 `v()` 与 :36608 的 `t("sampleSourceText")`。 */
+.theme-preview-source {
+  flex: 1;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 .theme-preview-text {
+  flex: 1;
   font-size: 14px;
+  line-height: 1.6;
+}
+
+/* 「预览全部样式」（原版 options/entry.js:36786 `LNe()`：
+   每行 = radio + 主题名 + 带主题类名的示例文本）。 */
+.theme-all-body {
+  align-items: stretch;
+}
+
+.theme-all-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.theme-all-row:last-child {
+  border-bottom: none;
+}
+
+.theme-all-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.theme-all-preview {
+  margin: 0;
+  padding-left: 22px;
+  font-size: 13px;
   line-height: 1.6;
 }
 
