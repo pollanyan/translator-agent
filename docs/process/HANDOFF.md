@@ -662,6 +662,37 @@
 > ③ 复刻原版列表顺序时注意原版**内部用 `Set` 去重**（`Q$()`/`PE()`）——
 > 我们漏了这一步，设置页就多出一项重复语言。
 >
+> 🔴 **最新状态指针（2026-11-25 · v0.0.66 F-077：纯文本形态的「正则保护」——邮箱 / 标签字面量不再被翻译）**：
+> **原版逐字证据**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+> `mee()` `content_main/mK_2.js:10871-10915`（占位符 id 从 **1001** 起、变量值经
+> `HV()` `content_main/jV.js:39-41` 转 `&lt;`/`&gt;` 实体、`isOnlyPlaceholder` 判定）、
+> 调用点 `content_main/mK_2.js:23910`（**只作用于纯文本形态**）、
+> 还原 `RC()` `content_main/mK_2.js:24079`、
+> `isOnlyPlaceholder` ⇒ **不发请求** `content_main/mK_2.js:24060`、
+> 内置秘密正则 `NC` `content_main/PL_2.js:11-27`（3 条**整串**匹配）。
+> **失配**：`generalRule.excludeRegexps`（`src/shared/schema/user-settings.ts:613-619`）
+> 声明了但**零消费** ⇒ 正文里的 `user@example.com` 照常发给引擎并被翻译；
+> `npm run verify:parity` 把它列进 B 类「本项目零消费」（真缺口 12 个之一）。
+> **改动**：新增 `src/shared/safe-regex.ts`（`safeReplaceWithFlags` / `safeTestWithFlags`）；
+> `src/content/rich-text.ts` 新增 `applyExcludeRegexps()` + 内置 `DEFAULT_SECRET_REGEXPS`；
+> `src/content/index.ts::translateRoundInner` 仅纯文本形态（`!useHtml`）且服务有分隔符时
+> 先保护再发请求，返回项新增 `onlyPlaceholder` 并在 `usable` 过滤链**首部**剔除；
+> 语言检测仍用**未保护**的原文（原版 `mee()` 在语言检测之后）。
+> **出厂正则照抄**（`original-default-config.json`）：
+> `["(&lt;\\/?[a-zA-Z0-9]+(?:[^&gt;]*?)&gt;)", "(^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})", "(<canvas>)"]`
+> ⇒ 前两条是 **HTML 实体形态**（直觉会写成裸标签正则，那就与原版不等价）。
+> **回归守卫**：新建 `tests/content/exclude-text.test.ts`（10 例）+
+> `tests/entry/content-exclude-regexps.test.ts`（2 例集成；
+> 反向验证：保护分支改 `if (false)` ⇒ 第 ① 例 fail、第 ② 例仍过 ⇒ 守卫有效）。
+> **验证**：`npm run check` ⇒ tests **1759 / pass 1759 / fail 0**；
+> `verify:config` 139 项 0 未登记；`verify:i18n` 291 键 0 死键；
+> `verify:parity` B 类 24 → **23**（真缺口 12 → **11**）。
+> **有意差异**：原版 `mee()` 无条件替换；我们加「文本超 10 000 字符不替换」上限
+> （避免超长正则在长页面拖慢扫描）；出厂三条正则都很短，正常页面不受影响。
+> **教训**：① 「声明了但零消费」的字段要逐个查原版消费点，不能因为「看起来无关」就留在豁免表里；
+> ② 复刻要连**形状**一起抄（出厂前两条是实体形态）；
+> ③ B 类真缺口要**按「翻译质量类 / 可观察」排序**再动手，别按字段名顺序。
+>
 > 🔴 **最新状态指针（2026-11-25 · v0.0.65 D-019 第二步：`main` 口径不再收窄扫描根）**：
 > **原版逐字证据**（`recovery-v1.34.4-unpack/wakaru-unpack/content_main-entry-auto/entry.js:24784-24827`，`mge()`）：
 > 先 `jp(bodyNode)` 建容器，**除非 `bodyIsRoot`（出厂 `false`）仍 `jp(document.body)`**

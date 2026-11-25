@@ -6313,3 +6313,86 @@ loading 插在容器外 ⇒ 该 mutation 的 `target` 落在容器外 ⇒
   的断言最初是**空转**的（去掉配置后同样通过）—— 排查后确认是断言时机早于
   `translate:start`（观察器在翻译时才挂）⇒ 改成「先派发翻译、再断言 observe 记录」，
   并用「去掉 `mutationBlockUrls` ⇒ 应 observe 到 body」做反向对照 ⇒ 断言才有意义。
+
+### F-077 文本形态缺原版 `mee()` 的「正则保护」⇒ 正文里的标签字面量 / 邮箱 / `<canvas>` 被翻译（2026-11-25 定案并修复）
+
+**现象**：
+- 原版在**纯文本形态**发请求前，会先用 `generalRule.excludeRegexps` + 内置「秘密正则」
+  把正文里的 **HTML 标签字面量**、**邮箱地址**、**`<canvas>`** 换成占位符，
+  译文回来后再还原 ⇒ 这类内容**原样保留、不被翻译**。
+- 我们项目 `generalRule.excludeRegexps` 在 schema 里**声明了但零消费**
+  （`src/shared/schema/user-settings.ts:613-619`），正文里的 `user@example.com`
+  会**照常发给引擎并被翻译**（邮箱域名被拆成普通词），与原版**可观察行为不同**。
+
+**原版逐字取证**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+- `mee(text, excludeRegexps, secretRegexpsV2, delimiters)`（`content_main/mK_2.js:10871-10915`）：
+  ```js
+  let i = {}; let o = text; let counter = 1001;
+  let s = (c)=>{ if (delimiters.length > 2) { return `<${delimiters[2]}${c}></${delimiters[2]}${c}>`; }
+                 return `${delimiters[0]}${c}${delimiters[1]}`; };
+  let l = (c, g)=>{ let m = counter++; let p = s(m); i[`${m}`] = HV(g); return c.replace(g, p); };
+  excludeRegexps.forEach((c)=>{ let g = new RegExp(c, "gi"); o = o.replace(g, l); });
+  (secretRegexpsV2 || NC).forEach(({ include, exclude })=>{
+      let m = typeof include === "string" ? new RegExp(include, "gi") : include;
+      let p = typeof exclude === "string" ? new RegExp(exclude, "gi") : exclude;
+      o = o.replace(m, (f, h)=>{ if (p?.test(f.trim())) { return f; } return l(f, h); }); });
+  ```
+  ⇒ **占位符 id 从 1001 起**（避开富文本变量 id）；变量值经 `HV()`（`content_main/jV.js:39-41`）
+  把 `<`/`>` 转成实体（`&lt;`/`&gt;`）⇒ 还原后是**字面量**，不会变成真标签。
+- 调用点（`content_main/mK_2.js:23910`）：
+  `let { text, variables, counter, isOnlyPlaceholder, originalText } = mee(fe.text, t.rule.excludeRegexps, t.rule.secretRegexpsV2, delimiters);`
+  ⇒ **只作用于纯文本形态**（HTML 形态发的是没过 `mee()` 的 `s.html`）。
+- 还原（`content_main/mK_2.js:24079`）：`RC({ text: Ae.translatedText, delimiters, variables: ue.variables })`。
+- `isOnlyPlaceholder`（去掉全部 token 后 `trim() === ""`）⇒ `content_main/mK_2.js:24060`
+  **直接返回纯文本、不发请求**。
+- 内置「秘密正则」`NC`（`content_main/PL_2.js:11-27`）= 3 条**整串**匹配：
+  `/(^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$)/ig`、`/(^\d{11,}$)/ig`、
+  `/(^\d{1,3}(,\d{3})*(\.\d+)?$)/ig`。
+- 出厂 `generalRule.excludeRegexps`
+  （`recovery-v1.34.4-unpack/original-default-config.json`）：
+  `["(&lt;\\/?[a-zA-Z0-9]+(?:[^&gt;]*?)&gt;)", "(^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})", "(<canvas>)"]`
+  ⇒ **前两条是 HTML 实体形态**（`&lt;`/`&gt;`），照抄即可（我们 schema 已逐字一致 ✓）。
+
+**v0.0.65 失配点**：
+- `src/content/rich-text.ts`：只做富文本占位符（`buildRichText`），**不做正则保护**；
+  `src/content/index.ts::translateRoundInner` 直接把 `rich.text` 发给引擎；
+  `generalRule.excludeRegexps` 零消费 ⇒ `npm run verify:parity` 把它列进
+  B 类「本项目零消费」（真缺口 12 个之一）。
+
+**修复（v0.0.66）**：
+- 新增 `src/shared/safe-regex.ts::safeReplaceWithFlags()` / `safeTestWithFlags()`：
+  模式长度上限 + 编译缓存 + 语法兜底 + **文本超 10 000 字符时原样返回不替换**
+  （截断替换会丢正文，原版无此上限但我们的上限更保守，见「有意差异」）。
+- `src/content/rich-text.ts` 新增 `applyExcludeRegexps()`：复刻 `mee()`（id 从 1001 起、
+  变量值转实体、`onlyPlaceholder` 判定、内置 3 条秘密正则）。
+- `src/content/index.ts::translateRoundInner`：**仅纯文本形态**（`!useHtml`）且
+  服务有分隔符时，先 `applyExcludeRegexps()` 再发请求；返回项新增 `onlyPlaceholder`，
+  并在 `usable` 过滤链**首部**剔除 `onlyPlaceholder` 的段落（原版不发请求）。
+  语言检测仍用**未保护**的原文（原版 `mee()` 发生在语言检测之后）。
+
+**验证**：
+- `tests/content/exclude-text.test.ts`（10 例）：段首邮箱 → `{1001}` + 变量存原文；
+  id 从 1001 起；变量值 `&lt;canvas&gt;`；出厂标签正则只匹配实体形态（裸 `<div>` 不命中，
+  忠实原版）；内置秘密正则整串命中 / 非整串不命中；`onlyPlaceholder` 真假；
+  `restoreRichVariables` 能还原；Bing 标签形态分隔符；内置条数 = 3。
+- `tests/entry/content-exclude-regexps.test.ts`（2 例）：段首邮箱**不发给引擎**（请求里是
+  `{1001}`）且译文还原出邮箱；整段邮箱的段落**不发请求**、无译文元素。
+  **区分度反向验证**：把保护分支改成 `if (false)` ⇒ 第 ① 例 fail、第 ② 例仍过 ⇒ 守卫有效。
+- `npm run check` 全绿；`npm test` ⇒ **1759 / pass 1759 / fail 0**；
+  `npm run verify:parity` B 类由 24 降至 23（`excludeRegexps` 已接线，真缺口 12 → 11）。
+
+**有意差异**：
+- 原版 `mee()` **无条件**对整段文本做正则替换；我们加了「文本超 10 000 字符不替换」
+  的上限（避免超长正则在长页面上拖慢扫描）。出厂三条正则本身都很短，
+  正常页面不受影响。
+
+**仍登记为未实现（不在本轮范围）**：
+- `secretRegexpsV2`（用户自定义的秘密正则）：原版是配置项，我们只实现了内置 `NC` 三条；
+- `likePreSelectors`（`<pre>` 的换行变换）、`toastErrorMinTimes`（错误 toast）、
+  `longBuildPageLength`（原版 pageHeight 容器启发式）—— 见 `verify:parity` B 类剩余条目。
+
+**教训**：
+- **「声明了但零消费」的字段要逐个查原版消费点**，不能因为「默认值为 0 / 看起来无关」
+  就留在豁免表里；`excludeRegexps` 出厂非空、且原版有明确消费点 ⇒ 是真缺口。
+- **复刻要连「形状」一起抄**：出厂前两条正则是 **HTML 实体形态**（`&lt;`/`&gt;`），
+  直觉上会写成裸标签正则 —— 那样就与原版不等价（裸 `<div>` 反而不会被保护）。

@@ -68,6 +68,7 @@ import {
   type BatchLimits,
 } from '../shared/batching.ts'
 import {
+  applyExcludeRegexps,
   buildRichHtml,
   buildRichText,
   escapePlainTranslation,
@@ -2028,15 +2029,43 @@ async function translatePage(payload: {
       // ⇒ 接线**只采用 `$d()` 的 reject 结果**，发送形态仍由
       // `htmlForm.html` 决定；降级链的发送语义待差分探针单独定案。
       const useHtml = htmlForm.html !== ''
+      // 原版 `mee()`（`content_main/mK_2.js:10871-10915`，调用点 `:23910`）：
+      // 把「不该被翻译」的片段换成占位符，译文回来后还原：
+      //   ① `generalRule.excludeRegexps` 命中的片段
+      //      （出厂：HTML 标签字面量、段首邮箱、`<canvas>`）；
+      //   ② 内置「秘密正则」（原版 `NC`）命中的**整串**
+      //      （邮箱 / 11 位以上纯数字 / 千分位数字）。
+      //
+      // ⚠️ **只作用于文本形态**：原版 `mee()` 改的是 `fe.text`（纯文本），
+      // 而 HTML 形态发的是 `s.html`（没过 `mee()`）⇒ HTML 形态不做保护。
+      // ⚠️ 占位符 id 从 1001 起（避开富文本变量的 0…n）⇒ 两套变量可共存。
+      const excludeRegexps = rule.excludeRegexps ?? []
+      let sentText = rich.text
+      let sentVariables = rich.variables
+      let onlyPlaceholder = false
+      if (!useHtml && delimiters.length > 0) {
+        const excluded = applyExcludeRegexps({
+          text: rich.text,
+          excludeRegexps,
+          delimiters,
+        })
+        sentText = excluded.text
+        sentVariables = [...rich.variables, ...excluded.variables]
+        onlyPlaceholder = excluded.onlyPlaceholder
+      }
       return [
         {
           paragraph,
           text: rich.text,
           // 发给引擎的内容
-          sent: useHtml ? htmlForm.html : rich.text,
-          variables: useHtml ? htmlForm.variables : rich.variables,
+          sent: useHtml ? htmlForm.html : sentText,
+          variables: useHtml ? htmlForm.variables : sentVariables,
           tags: useHtml ? htmlForm.tags : [],
           useHtml,
+          // 原版 `isOnlyPlaceholder`：整段都是「不该翻译」的内容
+          // ⇒ 原版**不发请求**，直接把原文当译文（渲染时被「译文==原文」规则拦下）
+          // ⇒ 本项目直接不进批次。
+          onlyPlaceholder,
         },
       ]
     })
@@ -2170,6 +2199,7 @@ async function translatePage(payload: {
     // ⚠️ 只在 `requestFrom !== 'auto'` 时生效；默认（源语言 auto）行为不变。
     const usable = prepared
       .map((item, index) => ({ item, index }))
+      .filter(({ item }) => !item.onlyPlaceholder)
       .filter(
         ({ index }) =>
           !shouldSkipSegment({

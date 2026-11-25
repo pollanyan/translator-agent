@@ -2374,6 +2374,35 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
 
 回归守卫：`tests/entry/content-main-area-scan-root.test.ts`（旧代码下必失败）。
 
+### 12.4.0k 纯文本形态的「正则保护」：`excludeRegexps` + 内置秘密正则（v0.0.66 · ALIGNMENT F-077）
+
+> **证据**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+> `mee()` `content_main/mK_2.js:10871-10915`（占位符 id 从 **1001** 起、变量值经
+> `HV()` `content_main/jV.js:39-41` 转实体、`isOnlyPlaceholder` 判定）、
+> 调用点 `content_main/mK_2.js:23910`（**只作用于纯文本形态**）、
+> 还原 `content_main/mK_2.js:24079`（`RC()`）、
+> `isOnlyPlaceholder` ⇒ **不发请求** `content_main/mK_2.js:24060`、
+> 内置秘密正则 `NC` `content_main/PL_2.js:11-27`（3 条**整串**匹配）。
+
+| 维度             | 原版行为                                                    | 本项目                           |
+| ---------------- | ----------------------------------------------------------- | -------------------------------- |
+| 保护范围         | **纯文本形态**（HTML 形态发的是没过 `mee()` 的 `s.html`）   | 同（`!useHtml` 才保护）          |
+| 保护来源         | `generalRule.excludeRegexps` + `secretRegexpsV2 ?? 内置 NC` | `excludeRegexps` + 内置 3 条常量 |
+| 占位符 id        | 从 **1001** 起（避开富文本变量 id）                         | 同                               |
+| 变量值           | `<`/`>` 转实体（还原后是字面量，不会变成真标签）            | 同                               |
+| 整段都是保护内容 | `isOnlyPlaceholder` ⇒ **不发请求**、直接返回纯文本          | 同（`usable` 过滤链首部剔除）    |
+| 语言检测用的文本 | `mee()` 发生在语言检测**之后** ⇒ 检测用原文                 | 同（检测仍用未保护的原文）       |
+
+出厂 `generalRule.excludeRegexps` =
+`["(&lt;\\/?[a-zA-Z0-9]+(?:[^&gt;]*?)&gt;)", "(^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})", "(<canvas>)"]`
+⇒ 前两条是 **HTML 实体形态**（照抄，不改成裸标签正则）。
+
+**有意差异**：原版 `mee()` 无条件对整段文本做正则替换；我们加了「文本超 10 000 字符
+不替换」的上限（避免超长正则在长页面拖慢扫描）；出厂三条正则都很短，正常页面不受影响。
+
+**回归守卫**：`tests/content/exclude-text.test.ts`（10 例）+
+`tests/entry/content-exclude-regexps.test.ts`（2 例，集成）。
+
 ### 12.4.0 扫描时隐藏的元素：**变可见后重新处理**（2026-11-21 按原版源码补齐）
 
 > 用户主诉：「滚到新视口后，新版不翻译 / 无圈圈；原版正常。」

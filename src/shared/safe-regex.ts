@@ -99,6 +99,51 @@ export function safeTestWithFlags(pattern: string, flags: string, text: string):
 }
 
 /**
+ * 带 flags 的安全正则**替换**。
+ *
+ * 原版 `mee()`（content_main/mK_2.js:10887）把配置里的动态正则直接
+ * `text.replace(new RegExp(pattern, "gi"), ...)`。本项目走受控编译路径：
+ * 模式长度上限 + 编译缓存 + 语法兜底。
+ *
+ * ⚠️ **被替换文本超长时不做替换**（原样返回）—— 与 `safeTestWithFlags()`
+ * 的「截断后再匹配」不同：替换若截断会**丢掉正文**，宁可放弃保护。
+ *
+ * @param pattern 正则源
+ * @param flags 正则标志（由调用方从受限集合给出）
+ * @param text 待替换文本
+ * @param replacer 替换回调（收到命中的原文，返回替换文本）
+ */
+export function safeReplaceWithFlags(
+  pattern: string,
+  flags: string,
+  text: string,
+  replacer: (matched: string) => string,
+): string {
+  if (pattern.length > MAX_PATTERN_LENGTH) return text
+  if (text.length > MAX_TEST_TEXT_LENGTH) return text
+  const key = `${pattern}\u0000${flags}`
+  let compiled = cache.get(key)
+  if (!cache.has(key)) {
+    try {
+      // 模式长度已限；flags 由调用方从受限集合给出。
+      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
+      compiled = new RegExp(pattern, flags)
+    } catch {
+      compiled = null
+    }
+    cache.set(key, compiled)
+  }
+  if (!compiled) return text
+  try {
+    // 带 `g` 的正则会改 lastIndex；`String.replace` 内部会重置，这里再兜一次。
+    compiled.lastIndex = 0
+    return text.replace(compiled, replacer)
+  } catch {
+    return text
+  }
+}
+
+/**
  * 把带 `*` 通配的模式安全地转成匹配用的正则。
  *
  * 只允许 `*` 作为通配符（站点规则的域名/URL 匹配语义，DESIGN §5.3），

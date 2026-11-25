@@ -4,6 +4,38 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-25 版本 0.0.66（补 F-077：纯文本形态的「正则保护」——正文里的标签字面量 / 邮箱 / `<canvas>` 不再被翻译）**：
+> - **原版逐字证据**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+>   `mee()` `content_main/mK_2.js:10871-10915` —— 发请求前先用
+>   `generalRule.excludeRegexps` + 内置「秘密正则」`NC`（`content_main/PL_2.js:11-27`）
+>   把命中内容换成占位符（**id 从 1001 起**，变量值经 `HV()` `content_main/jV.js:39-41`
+>   转成 `&lt;`/`&gt;` 实体），译文回来后用 `RC()`（`content_main/mK_2.js:24079`）还原；
+>   调用点 `content_main/mK_2.js:23910` ⇒ **只作用于纯文本形态**；
+>   `isOnlyPlaceholder`（整段都是保护内容）⇒ `content_main/mK_2.js:24060`
+>   **不发请求**、直接返回纯文本。
+> - **失配**：`generalRule.excludeRegexps` 在 schema 里声明但**零消费**
+>   ⇒ 正文里的 `user@example.com` 照常发给引擎并被翻译（与原版可观察行为不同）；
+>   `npm run verify:parity` 把它列进 B 类「本项目零消费」（真缺口 12 个之一）。
+> - **改动**：
+>   - 新增 `src/shared/safe-regex.ts::safeReplaceWithFlags()` / `safeTestWithFlags()`
+>     （模式长度上限 + 编译缓存 + 语法兜底 + 文本超 10 000 字符不替换）；
+>   - `src/content/rich-text.ts` 新增 `applyExcludeRegexps()`（复刻 `mee()`）
+>     与内置 `DEFAULT_SECRET_REGEXPS`（3 条整串匹配）；
+>   - `src/content/index.ts::translateRoundInner`：**仅纯文本形态**且服务有分隔符时
+>     先做保护再发请求，返回项新增 `onlyPlaceholder`，并在 `usable` 过滤链**首部**剔除；
+>     语言检测仍用**未保护**的原文（原版 `mee()` 发生在语言检测之后）。
+> - **出厂正则照抄**（`original-default-config.json`）：
+>   `["(&lt;\\/?[a-zA-Z0-9]+(?:[^&gt;]*?)&gt;)", "(^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})", "(<canvas>)"]`
+>   ⇒ 前两条是 **HTML 实体形态**（直觉上会写成裸标签正则，那样就与原版不等价）。
+> - **回归守卫**：新建 `tests/content/exclude-text.test.ts`（10 例）+
+>   `tests/entry/content-exclude-regexps.test.ts`（2 例，集成；
+>   **反向验证**：把保护分支改成 `if (false)` ⇒ 第 ① 例 fail、第 ② 例仍过 ⇒ 守卫有效）。
+> - **验证**：`npm run check` ⇒ tests **1759 / pass 1759 / fail 0**；
+>   `verify:config` 139 项 0 未登记；`verify:i18n` 291 键 0 死键；
+>   `verify:parity` B 类由 24 降至 **23**（真缺口 12 → **11**）。
+> - **有意差异**：原版 `mee()` 无条件替换；我们加「文本超 10 000 字符不替换」的上限
+>   （避免超长正则在长页面拖慢扫描）；出厂三条正则都很短，正常页面不受影响。
+
 > **2026-11-25 版本 0.0.65（D-019 第二步：`main` 口径不再收窄扫描根，按原版 `mge()` 恒扫整页）**：
 > - **原版逐字证据**（`recovery-v1.34.4-unpack/wakaru-unpack/content_main-entry-auto/entry.js:24784-24827`，`mge()`）：
 >   先 `jp(bodyNode)` 建容器，**除非 `bodyIsRoot`（出厂 `false`）仍 `jp(document.body)`**

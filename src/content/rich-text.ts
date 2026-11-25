@@ -20,6 +20,7 @@
  *   （`buildRichHtml`）—— 原版在服务 `enableRichTranslate` 为真时走这条。
  */
 
+import { safeReplaceWithFlags, safeTestWithFlags } from '../shared/safe-regex.ts'
 import { sanitizeRichHtml, stripDisallowedAttributes } from './html-sanitize.ts'
 import type { ParagraphPart } from './scanner.ts'
 
@@ -100,6 +101,129 @@ export function replacePlaceholder(
     index = result.indexOf(token, index + replacement.length)
   }
   return result
+}
+
+/**
+ * `excludeRegexps` / 内置「秘密正则」的处理结果（原版 `mee()`）。
+ */
+export interface ExcludeRegexpsResult {
+  /** 处理后的文本（含占位符 token）。 */
+  text: string
+  /** 变量表（id → 被排除内容的**实体转义**形态）。 */
+  variables: RichVariable[]
+  /** 去掉全部占位符后是否只剩空白（原版 `isOnlyPlaceholder`）。 */
+  onlyPlaceholder: boolean
+}
+
+/**
+ * 内置「秘密正则」（原版 `NC`，content_main-entry-auto/PL_2.js:11-27）。
+ *
+ * 逐字抄原版的三条（**整串匹配**形态）：
+ * ```js
+ * NC = [
+ *   { include: /(^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$)/ig, name: "email" },
+ *   { include: /(^\d{11,}$)/ig, name: "phone" },
+ *   { include: /(^\d{1,3}(,\d{3})*(\.\d+)?$)/ig, name: "thousandSeparator" }
+ * ];
+ * ```
+ * ⇒ 整段文本**就是**一个邮箱 / 11 位以上纯数字 / 千分位数字时，整段被保护。
+ */
+export const DEFAULT_SECRET_REGEXPS: readonly { include: string; exclude?: string }[] = [
+  { include: '(^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$)' },
+  { include: '(^\\d{11,}$)' },
+  { include: '(^\\d{1,3}(,\\d{3})*(\\.\\d+)?$)' },
+]
+
+/**
+ * 把「不该被翻译」的片段换成占位符（原版 `mee()`）。
+ *
+ * 原版逐字（`content_main/mK_2.js:10871-10915`）：
+ * ```js
+ * function mee(text, excludeRegexps, secretRegexpsV2, delimiters) {
+ *   let i = {}; let o = text; let counter = 1001;
+ *   let s = (c)=> delimiters.length > 2
+ *     ? `<${delimiters[2]}${c}></${delimiters[2]}${c}>`
+ *     : `${delimiters[0]}${c}${delimiters[1]}`;
+ *   let l = (c, g)=>{ let m = counter++; let p = s(m); i[`${m}`] = HV(g); return c.replace(g, p); };
+ *   excludeRegexps.forEach((c)=>{ let g = new RegExp(c, "gi"); o = o.replace(g, l); });
+ *   (secretRegexpsV2 || NC).forEach(({ include, exclude })=>{
+ *     let m = typeof include === "string" ? new RegExp(include, "gi") : include;
+ *     let p = typeof exclude === "string" ? new RegExp(exclude, "gi") : exclude;
+ *     o = o.replace(m, (f, h)=>{ if (p?.test(f.trim())) return f; return l(f, h); });
+ *   });
+ *   let isOnlyPlaceholder = false;
+ *   if (Object.keys(i).length) {
+ *     let c = o; let g = Object.keys(i);
+ *     for (let m of g){ let p = s(Number(m)); c = c.replace(new RegExp(B0(p), "gi"), ""); }
+ *     isOnlyPlaceholder = c.trim() === "";
+ *   }
+ *   return { originalText: text, text: o, variables: i, counter, isOnlyPlaceholder };
+ * }
+ * ```
+ *
+ * 要点：
+ * - 占位符 id 从 **1001** 起（避开富文本变量的 0…n）；
+ * - 变量值经 `HV()` 转义（`<` → `&lt;`、`>` → `&gt;`）⇒ 还原后是**字面量**，
+ *   不会在页面上变成真标签；
+ * - `isOnlyPlaceholder` = 去掉全部占位符后只剩空白 ⇒ 该句**整个都是**
+ *   不该翻译的内容（原版据此**不发请求**，直接把原文当译文）。
+ *
+ * ⚠️ **动态正则**：模式来自配置（`generalRule.excludeRegexps`）⇒ 走
+ * `safeReplaceWithFlags()` 的受控编译路径（模式长度上限 + 缓存 + 语法兜底）。
+ */
+export function applyExcludeRegexps(options: {
+  /** 待处理文本（原版的 `fe.text`，已含富文本占位符）。 */
+  text: string
+  /** 原版 `generalRule.excludeRegexps`。 */
+  excludeRegexps: readonly string[]
+  /** 原版 `secretRegexpsV2`；不传则用内置 `DEFAULT_SECRET_REGEXPS`。 */
+  secretRegexps?: readonly { include: string; exclude?: string }[]
+  /** 服务的 `placeholderDelimiters`。 */
+  delimiters: string[]
+  /** 占位符 id 起点（原版 1001）。 */
+  startId?: number
+}): ExcludeRegexpsResult {
+  const { text, excludeRegexps, delimiters } = options
+  const secretRegexps = options.secretRegexps ?? DEFAULT_SECRET_REGEXPS
+  const variables: RichVariable[] = []
+  let counter = options.startId ?? 1001
+  let out = text
+
+  const protect = (matched: string): string => {
+    const id = counter
+    counter += 1
+    // 原版 `HV()`（content_main-entry-auto/jV.js:39-41）：`<`/`>` 转实体。
+    variables.push({
+      id,
+      html: matched.replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+    })
+    return formatPlaceholder(delimiters, id)
+  }
+
+  for (const pattern of excludeRegexps) {
+    if (!pattern) continue
+    out = safeReplaceWithFlags(pattern, 'gi', out, protect)
+  }
+  for (const entry of secretRegexps) {
+    const include = entry?.include
+    if (!include) continue
+    out = safeReplaceWithFlags(include, 'gi', out, (matched) => {
+      if (entry.exclude && safeTestWithFlags(entry.exclude, 'gi', matched.trim())) return matched
+      return protect(matched)
+    })
+  }
+
+  // 原版 `isOnlyPlaceholder`：把全部占位符删掉后是否只剩空白。
+  let onlyPlaceholder = false
+  if (variables.length > 0) {
+    let stripped = out
+    for (const variable of variables) {
+      stripped = stripped.split(formatPlaceholder(delimiters, variable.id)).join('')
+    }
+    onlyPlaceholder = stripped.trim() === ''
+  }
+
+  return { text: out, variables, onlyPlaceholder }
 }
 
 /**
