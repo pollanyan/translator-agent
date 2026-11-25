@@ -54,7 +54,6 @@ import { additionalExcludeSelectorsForArea, excludeTagsForArea } from './scan-ru
 import {
   createBlockJudge,
   displayOf,
-  findRuleBodyNode,
   isHiddenElement,
   scanParagraphs,
   type Paragraph,
@@ -1636,21 +1635,42 @@ function setupDynamicRescan(
 }
 
 /**
- * 扫描根：站点规则指定的正文容器（**仅 `"main"` 口径**）。
+ * 扫描根：**两个口径都扫整页**（`document.body`）。
  *
- * D-019 第一步 / F-004：原版 `translateTheMainPage()` 把 `translationArea`
- * 设为 `main` 后，按 `generalRule.bodyRule` 的 `articleSelector`（维基是
- * `#bodyContent`）只译正文；我们此前无论哪个口径都固定扫 `document.body`
- * （`findTranslationRoot()` 写好了却从未接入）。
+ * D-019 第二步（2026-11-25 定案）：原版 `mge()`
+ * （`recovery-v1.34.4-unpack/wakaru-unpack/content_main-entry-auto/entry.js:24784`）
+ * 在 `"main"` 口径下的流程是：
+ * ```js
+ * let { bodyIsRoot, bodyNode, articleNode, preElements } = await hp("body_filter_ms", () => pge(e, Si(e.ctx)));
+ * if (bodyNode && articleNode) { ...preElements...; await hp("build_container_ms", () => jp(bodyNode, e)); }
+ * if (bodyIsRoot) { return; }                       // ← 只有 bodyIsRoot 才提前结束
+ * let l = rule.mainFrameSelector ? [...document.querySelectorAll(rule.mainFrameSelector || "")] : [];
+ * if (l.length <= 0) { l = [document.body]; }
+ * for (let u of l) { await hp("build_container_ms", () => jp(u, e)); }
+ * ```
+ * ⇒ **`bodyNode` / `articleNode` 不收窄扫描根**：先 `jp(bodyNode)` 建容器，
+ * 之后（除非 `bodyIsRoot`，出厂 `false`）仍然 `jp(document.body)` 扫整页。
+ * `bodyNode` 只用于 ① 容器构建顺序 ② AI 术语上下文分组（`a2()` 的
+ * `inArticleContext`）③ 长页复用（`oqe()`）。
  *
- * `"body"`（整页）口径**不收敛** —— 实采证据见 ALIGNMENT D-019：
- * 整页口径下原版也译 `[edit]` 链接与页头 UI，收敛会造成漏译。
- * 站点规则没给容器时同样回退整页（启发式实测在 MDN 少译 40 段）。
+ * 实测证据（2026-11-25，edge 快照 P4-C1，main 口径两侧对照）：
+ * - 原版 main 口径译文段落 **421**，body 口径 **424**，两者只差 3 段
+ *   （`References` 标题 + 2 条参考书目）⇒ 原版 main ≈ body，**不是**「只译正文」；
+ * - 原版 main 口径**译了** TOC 侧栏与外观设置侧栏的 `<NAV>` 内容
+ *   （"hide" / "(Top)" / "Bibliography" / "Appearance" / "Small" / "Dark" 等 12 段），
+ *   而这些节点在维基的 `#bodyContent` **之外** ⇒ 原版 main 口径确实扫整页；
+ * - 我们此前在 main 口径按 `articleSelector`（`#bodyContent`）收窄扫描根
+ *   ⇒ 这 12 段全漏，官方比较器判定 **漏译 12/421 (2.9%) > 2.0% 门限**。
  *
- * 证据与完整口径见 `src/content/scanner.ts` 的 `findRuleBodyNode()`。
+ * ⇒ 口径改为：**扫描根恒为 `document.body`**；`main` 与 `body` 的差别只剩
+ * **排除项**（`Si()`：`main` 保留 `selectors` / `excludeSelectors` /
+ * `excludeSelectorsRegexes` 并施加 `DQe()` 的 `default-translate="no"` 标记；
+ * `body` 三者清空）—— 见 `buildScanOptions()`。
  */
 function resolveScanRoot(rule: GeneralRule, translationArea: 'body' | 'main'): Element {
-  return findRuleBodyNode(document, rule.bodyRule, translationArea) ?? document.body
+  void rule
+  void translationArea
+  return document.body
 }
 
 /**
@@ -1902,11 +1922,15 @@ async function translatePage(payload: {
 
   // 扫描段落
   const rule = settings.generalRule
-  // **D-019 第一步 / F-004**：`"main"` 口径按站点规则的
-  // `articleSelector` / `bodySelector` 收敛扫描根（维基 → `#bodyContent`）；
-  // `"body"` 口径仍扫整页（实采：原版整页口径也译页头 UI 与 `[edit]`）。
-  // 站点规则没给容器时回退整页 —— 启发式 `findTranslationRoot()` 实测
-  // 在 MDN 上少译 40 段，第二步照原版 `uqe()` 重做前不启用。
+  // **D-019 第二步（2026-11-25）**：扫描根**恒为 `document.body`**。
+  // 原版 `mge()`（`content_main-entry-auto/entry.js:24784-24827`）在
+  // `"main"` 口径下先 `jp(bodyNode)`，之后（除非 `bodyIsRoot`，出厂 false）
+  // **仍然 `jp(document.body)`** ⇒ `bodyNode` / `articleSelector` 不收窄扫描根。
+  // 实测（edge 快照 P4-C1，main 口径两侧对照）：原版 main 译文 421 段、
+  // body 424 段（只差 3 段），且原版照译 `#bodyContent` 之外的 TOC /
+  // 外观设置侧栏 `<NAV>`（12 段）⇒ 我们此前按 `articleSelector` 收敛
+  // ⇒ 漏译 12/421 (2.9%) > 2.0% 门限。
+  // `main` 与 `body` 的差别只剩**排除项**（见 `buildScanOptions()`）。
   // 动态重扫走同一个 `resolveScanRoot()`，保证两轮范围一致。
   /** 扫描时命中隐藏的元素（待登记，变可见后重新处理）。 */
   const ignoredElements: Element[] = []

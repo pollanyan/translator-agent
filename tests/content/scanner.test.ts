@@ -9,7 +9,6 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { JSDOM } from 'jsdom'
 import {
-  findRuleBodyNode,
   isDropCapLetter,
   isInlineText,
   isBareLinkParagraph,
@@ -497,16 +496,22 @@ describe('动态重扫：跳过我们自己的译文', () => {
     assert.equal(paragraphs[0].id, 1000)
   })
 })
-
 /**
- * D-019 第一步 / F-004：`main` 口径的扫描根按站点规则收敛。
+ * D-019 第二步（2026-11-25）：`main` 口径的**扫描根不收窄**。
  *
- * 证据：recovery-v1.34.4-unpack/original-default-config.json → rules[].bodyRule.add
- * （维基 `bodySelector: "#content"` / `articleSelector: "#bodyContent"`）。
- * 整页口径（`body`）**不收敛** —— 实采证据（ALIGNMENT D-019）：
- * 整页口径下原版也译 `[edit]` 链接与 `Donate` / `Search` / `Log in`。
+ * 原版 `mge()`（`recovery-v1.34.4-unpack/wakaru-unpack/content_main-entry-auto/entry.js:24784-24827`）：
+ * 先 `jp(bodyNode)` 建容器，之后（除非 `bodyIsRoot`，出厂 `false`）**仍然
+ * `jp(document.body)`** ⇒ `bodyNode` / `articleSelector` 不收窄扫描根；
+ * `main` 与 `body` 的差别只在**排除项**（`Si()`）。
+ *
+ * 实测（edge 快照 P4-C1，main 口径两侧对照）：原版 main 译文 421 段、
+ * body 424 段（只差 3 段），且原版照译 `#bodyContent` 之外的 `<NAV>` 12 段
+ * ⇒ 我们此前按 `articleSelector` 收敛 ⇒ 漏译 12/421 (2.9%) > 2.0% 门限。
+ *
+ * 站点规则的 `bodyRule.add` 仍然**合并进** `generalRule.bodyRule`
+ * （原版 `Fr()`，`content_main/MG.js:672`），只是不再用于选扫描根。
  */
-describe('站点规则正文容器（D-019 第一步 / F-004）', () => {
+describe('站点规则正文容器（D-019 第二步：扫描根不收窄）', () => {
   const HTML =
     '<!doctype html><body>' +
     '<header id="siteHeader"><a>Donate</a><a>Search</a><a>Log in</a></header>' +
@@ -528,59 +533,32 @@ describe('站点规则正文容器（D-019 第一步 / F-004）', () => {
     return dom
   }
 
-  const WIKI: BodyRule = {
-    enable: true,
-    bodySelector: '#content',
-    articleSelector: '#bodyContent',
-  }
+  const scan = (root: Element) =>
+    scanParagraphs({
+      root,
+      ...THRESHOLDS,
+      inlineTags: ['A', 'B', 'SPAN', 'EM', 'STRONG'],
+      allBlockTags: ['P', 'DIV', 'LI', 'TD', 'H1', 'H2', 'HEADER', 'FOOTER', 'NAV'],
+    })
+      .paragraphs.map((p) => p.text)
+      .join(' ')
 
-  it('main 口径优先 articleSelector（维基 → #bodyContent）', () => {
+  it('main 口径的扫描根仍是整页（含正文容器之外的导航与页脚）', () => {
     const doc = setup().window.document
-    assert.equal(findRuleBodyNode(doc, WIKI, 'main')?.id, 'bodyContent')
+    const mainText = scan(doc.body)
+    assert.match(mainText, /article lead paragraph/)
+    assert.match(mainText, /Contents menu here/, '导航不在正文容器内，但原版 main 口径照译')
+    assert.match(mainText, /Help improve MDN/, '页脚不在正文容器内，但原版 main 口径照扫')
   })
 
-  it('只给 bodySelector 时回退到它', () => {
+  it('body 口径同样扫整页（原版整页口径也译页头 UI）', () => {
     const doc = setup().window.document
-    assert.equal(
-      findRuleBodyNode(doc, { enable: true, bodySelector: '#content' }, 'main')?.id,
-      'content',
-    )
+    const bodyText = scan(doc.body)
+    assert.match(bodyText, /Help improve MDN/, '整页口径仍扫页脚')
+    assert.match(bodyText, /Donate/, '整页口径仍扫页头 UI')
   })
 
-  it('articleSelector 没匹配到（或非法）时回退 bodySelector', () => {
-    const doc = setup().window.document
-    assert.equal(
-      findRuleBodyNode(doc, { ...WIKI, articleSelector: '#missing' }, 'main')?.id,
-      'content',
-    )
-    assert.equal(
-      findRuleBodyNode(doc, { ...WIKI, articleSelector: '###' }, 'main')?.id,
-      'content',
-      '非法选择器不能让整条解析失败',
-    )
-  })
-
-  it('body 口径保持整页（原版整页口径也译页头 UI）', () => {
-    const doc = setup().window.document
-    assert.equal(findRuleBodyNode(doc, WIKI, 'body'), null)
-  })
-
-  it('enable:false / 无规则 / 两个选择器都不命中 → 回退整页', () => {
-    const doc = setup().window.document
-    assert.equal(findRuleBodyNode(doc, { ...WIKI, enable: false }, 'main'), null)
-    assert.equal(findRuleBodyNode(doc, undefined, 'main'), null)
-    assert.equal(
-      findRuleBodyNode(
-        doc,
-        { ...WIKI, articleSelector: '#missing', bodySelector: '#missing' },
-        'main',
-      ),
-      null,
-    )
-  })
-
-  it('真实维基规则经 mergeRule 合并后能定位正文容器', () => {
-    const doc = setup().window.document
+  it('真实维基规则经 mergeRule 合并后仍写入 bodyRule（供 AI 术语上下文等用途）', () => {
     const base: Record<string, unknown> = {
       bodyRule: {
         enable: true,
@@ -598,31 +576,8 @@ describe('站点规则正文容器（D-019 第一步 / F-004）', () => {
     const merged = mergeRule(base, wikiRule)
     const bodyRule = merged.bodyRule as BodyRule
     assert.equal(bodyRule.bodySelector, '#content')
-    assert.equal(findRuleBodyNode(doc, bodyRule, 'main')?.id, 'bodyContent')
-    assert.equal(findRuleBodyNode(doc, bodyRule, 'body'), null)
-  })
-
-  it('收敛后的扫描根只产出正文容器内的段落；整页口径仍含页脚', () => {
-    const doc = setup().window.document
-    const scan = (root: Element) =>
-      scanParagraphs({
-        root,
-        ...THRESHOLDS,
-        inlineTags: ['A', 'B', 'SPAN', 'EM', 'STRONG'],
-        allBlockTags: ['P', 'DIV', 'LI', 'TD', 'H1', 'H2', 'HEADER', 'FOOTER', 'NAV'],
-      })
-        .paragraphs.map((p) => p.text)
-        .join(' ')
-
-    const mainText = scan(findRuleBodyNode(doc, WIKI, 'main') ?? doc.body)
-    assert.match(mainText, /article lead paragraph/)
-    assert.doesNotMatch(mainText, /Help improve MDN/, '页脚不在正文容器内')
-    assert.doesNotMatch(mainText, /Donate/, '页头不在正文容器内')
-    assert.doesNotMatch(mainText, /Contents menu here/, '导航不在 articleSelector 内')
-
-    const bodyText = scan(findRuleBodyNode(doc, WIKI, 'body') ?? doc.body)
-    assert.match(bodyText, /Help improve MDN/, '整页口径仍扫页脚')
-    assert.match(bodyText, /Donate/, '整页口径仍扫页头 UI')
+    assert.equal(bodyRule.articleSelector, '#bodyContent')
+    assert.equal(bodyRule.enable, true)
   })
 })
 

@@ -631,7 +631,23 @@ async function triggerTranslation(
       console.log('[collect] 原版页面状态：', await getOriginalPageStatus(swTarget, originalTabId))
       // 翻译指令可能被别的扩展抢答 → **换几个 method 都试**，
       // 每次都只看 DOM 效果（响应不可信）
-      const methods = ['translateTheWholePage', 'toggleTranslatePage', 'translatePage']
+      //
+      // ⚠️ **口径必须两侧一致**（2026-11-24 D-019 第二步）：
+      // 默认 `body`（整页）：原版 `translateTheWholePage`
+      // （`Kt(Un(),{translationArea:"body"})`）vs 我们 `area:'body'`。
+      // `COLLECT_ORIGINAL_AREA=main` 时原版走 `translateTheMainPage`
+      // （`Kt(Un(),{translationArea:"main"})`，原版 `entry.js:111120`），
+      // 与我们 `COLLECT_OURS_AREA=main` 配对 ⇒ 两侧同为「正文」口径。
+      const originalArea = process.env.COLLECT_ORIGINAL_AREA ?? 'body'
+      const methods =
+        originalArea === 'main'
+          ? [
+              'translateTheMainPage',
+              'translateTheWholePage',
+              'toggleTranslatePage',
+              'translatePage',
+            ]
+          : ['translateTheWholePage', 'toggleTranslatePage', 'translatePage']
       for (const method of methods) {
         for (let attempt = 1; attempt <= 2; attempt += 1) {
           const sent = await triggerOriginalViaServiceWorker(swTarget, originalTabId, method)

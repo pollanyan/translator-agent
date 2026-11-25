@@ -4,7 +4,6 @@
  * 已有 `tests/content/scanner.test.ts` 覆盖了主干扫描；这里补：
  *   - `findTranslationRoot()`：这是**导出但运行链路未接入**的启发式
  *     （ALIGNMENT D-019），此前完全未被任何测试加载；
- *   - `findRuleBodyNode()` 的「非法选择器 → 回退下一个」分支；
  *   - `findCommonAncestor()` 的 BODY / HTML / 无父元素三条分支。
  *
  * ⚠️ 不要用 `?variant=N` 造多个模块实例：Node 原生覆盖率对**不同 URL 的
@@ -16,11 +15,7 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import { JSDOM } from 'jsdom'
 
-import {
-  findCommonAncestor,
-  findRuleBodyNode,
-  findTranslationRoot,
-} from '../../src/content/scanner.ts'
+import { findCommonAncestor, findTranslationRoot } from '../../src/content/scanner.ts'
 
 const savedGlobals: Record<string, unknown> = {}
 for (const key of ['document', 'Node', 'Element', 'HTMLElement']) {
@@ -62,7 +57,7 @@ describe('findTranslationRoot · 站点规则分支', () => {
     assert.equal(root.id, 'content')
   })
 
-  it('bodySelector 优先于 articleSelector（注意与 findRuleBodyNode 顺序相反）', () => {
+  it('bodySelector 优先于 articleSelector', () => {
     const doc = dom('<div id="b">b</div><article id="a">a</article>')
     const root = findTranslationRoot(doc, { bodySelector: '#b', articleSelector: '#a' })
     assert.equal(root.id, 'b')
@@ -126,40 +121,6 @@ describe('findTranslationRoot · 启发式分支', () => {
       minTextLength: 10,
     })
     assert.equal(root.className, 'wrap')
-  })
-})
-
-describe('findRuleBodyNode · 站点规则正文容器', () => {
-  it('area=body → 不返回站点规则容器（走整页口径）', () => {
-    const doc = dom('<div id="c">x</div>')
-    assert.equal(findRuleBodyNode(doc, { bodySelector: '#c' }, 'body'), null)
-  })
-
-  it('bodyRule.enable=false → null', () => {
-    const doc = dom('<div id="c">x</div>')
-    assert.equal(findRuleBodyNode(doc, { enable: false, bodySelector: '#c' }, 'main'), null)
-  })
-
-  it('articleSelector 优先于 bodySelector', () => {
-    const doc = dom('<div id="b">b</div><article id="a">a</article>')
-    const node = findRuleBodyNode(doc, { bodySelector: '#b', articleSelector: '#a' }, 'main')
-    assert.equal(node?.id, 'a')
-  })
-
-  it('非法选择器 → 回退到下一个合法选择器', () => {
-    const doc = dom('<div id="b">b</div>')
-    const node = findRuleBodyNode(doc, { articleSelector: '###', bodySelector: '#b' }, 'main')
-    assert.equal(node?.id, 'b')
-  })
-
-  it('两个选择器都不命中 → null（回退整页）', () => {
-    const doc = dom('<div id="b">b</div>')
-    assert.equal(findRuleBodyNode(doc, { bodySelector: '#nope' }, 'main'), null)
-  })
-
-  it('没有 bodyRule → null', () => {
-    const doc = dom('<div>b</div>')
-    assert.equal(findRuleBodyNode(doc, undefined, 'main'), null)
   })
 })
 

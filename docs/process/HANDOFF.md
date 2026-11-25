@@ -662,6 +662,44 @@
 > ③ 复刻原版列表顺序时注意原版**内部用 `Set` 去重**（`Q$()`/`PE()`）——
 > 我们漏了这一步，设置页就多出一项重复语言。
 >
+> 🔴 **最新状态指针（2026-11-25 · v0.0.65 D-019 第二步：`main` 口径不再收窄扫描根）**：
+> **原版逐字证据**（`recovery-v1.34.4-unpack/wakaru-unpack/content_main-entry-auto/entry.js:24784-24827`，`mge()`）：
+> 先 `jp(bodyNode)` 建容器，**除非 `bodyIsRoot`（出厂 `false`）仍 `jp(document.body)`**
+> ⇒ `bodyNode` / `articleSelector` **不圈定翻译范围**；
+> `main` 与 `body` 的差别只在**排除项**（`Si()` `:19069-19152` 清空
+> `selectors` / `excludeSelectors` / `excludeSelectorsRegexes`）+ `DQe()` 只在 `main` 执行。
+> **实测**（edge 快照 P4-C1，**main 口径两侧对照**，采集器新增
+> `COLLECT_OURS_AREA=main` / `COLLECT_ORIGINAL_AREA=main`）：
+> 原版 main 译文 **421** 段、body 口径 **424** 段（只差 3 段）⇒ 原版 `main ≈ body`；
+> 原版**照译** `#bodyContent` 之外的 `<NAV>`（TOC / 外观设置侧栏 12 段）。
+> 我们此前按 `articleSelector` 收窄 ⇒ 官方比较器判定
+> **漏译 12/421 (2.9%) > 2.0% 门限**、多译 0/427。
+> **改动**：删 `src/content/scanner.ts::findRuleBodyNode()`；
+> `src/content/index.ts::resolveScanRoot()` 恒返回 `document.body`。
+> **回归守卫**：新建 `tests/entry/content-main-area-scan-root.test.ts`
+> （旧代码下实测 fail → 新代码 pass 的双向验证）；
+> 改写 `tests/content/scanner.test.ts` / `tests/content/scanner-branches.test.ts`。
+> **复测**：main 口径 P4-C1 ⇒ **漏译 0/421 (0.0%) · 多译 0/425 · 落点 0/420 · 回声 0** ✅
+> （此前 2.9% 超门限）。
+> **澄清旧疑点**：原版 body 口径**确实排除** `.mw-editsection`（body 口径原版段落里有
+> `"Etymology[edit]"` 这类合并段）⇒ 与 `Si()` 的 body 分支清空 `excludeSelectors`
+> **不矛盾**：维基站点规则的裸键 `excludeSelectors`（6 条）**替换**了 general 的
+> `["[default-translate]"]`（原版 `Fr()` `content_main/MG.js:672`；裸键 = 替换）
+> ⇒ `[default-translate]` 合并后不存在 ⇒ `DQe()` 给 `nav` 打的
+> `default-translate="no"` **无排除效果** ⇒ 原版照译 `<nav>` ✓。
+> **仍未做**：原版 `uqe()` / `dqe()` 的 Readability 正文识别（`bodyNode` 的**来源**）——
+> 但它**只影响 AI 术语上下文与容器构建顺序**，不再影响翻译范围。
+> **验证**：`npm run check` ⇒ tests **1747 / pass 1747 / fail 0**；
+> `verify:config` 139 项 0 未登记；`verify:i18n` 291 键 0 死键；
+> `npm run test:ui` ⇒ options 19/19 + popup 12/12；
+> e2e **31/31**；`npm run lint` / `format:check` 全绿。
+> **教训**：① 「原版 main ≈ body」这件事**只有把两侧都切到 main 口径实测**才看得出来 ——
+> 之前一直在 body 口径对比，main 的行为差异被默认值掩盖；
+> ② 自写 diff 脚本（按 sourceText 匹配）会给出**错误差集**（miss 29 / extra 35），
+> **必须用官方比较器** `tests/comparison/compare.ts`（missed 12 / extra 0）；
+> ③ 删代码前先确认「这条逻辑是不是原版行为」—— `findRuleBodyNode()` 实现了
+> 与原版相悖的「收窄扫描根」，它活了很久是因为**从没在 main 口径下被测过**。
+>
 > 🔴 **历史状态指针（2026-11-22 晚 · v0.0.48 收口：服务默认值全对齐 + 快照矩阵重采 16/16 全绿）**：
 > **v0.0.44～v0.0.48 的全部改动已用快照口径（`--snapshot`，冻结 DOM）重采矩阵：
 > edge 16/16 全 ✅**（漏译 0.0～0.5%、多译 0.0～1.6%、落点全 0.0%），

@@ -619,47 +619,37 @@ export interface BodyRule {
 }
 
 /**
- * 站点规则指定的正文容器（**D-019 第一步 / F-004**）。
+ * ⚠️ **本项目不用 `bodyRule` 收窄扫描根**（D-019 第二步 · 2026-11-25 定案）。
  *
- * 证据：
- * - `recovery-v1.34.4-unpack/original-default-config.json` → `rules[].bodyRule.add`
- *   （20 条；`*.wikipedia.org` → `bodySelector: "#content"` /
- *   `articleSelector: "#bodyContent"`；`www.bbc.*` → `#main-content` / `article`）
- * - `recovery-v1.34.4-unpack/wakaru-unpack/content_main/entry.js:18849`（`Vce()` 算 `bodyNode`）、
- *   `entry.js:18863-18941`（`jce()` 第一分支：规则给了选择器就直接用）
- * - `entry.js:111119`（`translateTheMainPage()` → `translationArea = "main"`）、
- *   `entry.js:18921`（`bodyIsRoot`）；见 `docs/process/ALIGNMENT-ORIGINAL.md` F-004
+ * 原版 `mge()`
+ * （`recovery-v1.34.4-unpack/wakaru-unpack/content_main-entry-auto/entry.js:24784-24827`）
+ * 在 `"main"` 口径下的流程是：
+ * ```js
+ * let { bodyIsRoot, bodyNode, articleNode, preElements } = await hp("body_filter_ms", () => pge(e, Si(e.ctx)));
+ * if (bodyNode && articleNode) { ...preElements...; await hp("build_container_ms", () => jp(bodyNode, e)); }
+ * if (bodyIsRoot) { return; }                       // ← 只有 bodyIsRoot 才提前结束
+ * let l = rule.mainFrameSelector ? [...document.querySelectorAll(rule.mainFrameSelector || "")] : [];
+ * if (l.length <= 0) { l = [document.body]; }
+ * for (let u of l) { await hp("build_container_ms", () => jp(u, e)); }
+ * ```
+ * ⇒ `bodyNode` / `articleNode` **不收窄扫描根**：先 `jp(bodyNode)` 建容器，
+ * 之后（除非 `bodyIsRoot`，出厂 `false`）仍然 `jp(document.body)` 扫整页。
+ * `bodyNode` 只用于 ① 容器构建顺序 ② AI 术语上下文分组（`a2()` 的
+ * `inArticleContext`）③ 长页复用（`oqe()`）。
  *
- * 口径（**只走站点规则，不启用启发式**）：
- * - `"main"`（正文）口径：`articleSelector` 优先（更窄的正文容器，
- *   F-004 明确点名维基的 `#bodyContent`），回退 `bodySelector`；
- * - `"body"`（整页）口径：**保持整页**。实采证据（ALIGNMENT D-019
- *   「两侧口径是否一致」）：整页口径下原版**也译** `[edit]` 链接与
- *   `Donate` / `Search` / `Log in` 等页头 UI ⇒ 收敛到 `#content` 会直接造成漏译；
- * - `bodyRule.enable === false`（站点规则显式关闭）→ 整页；
- * - 没给规则 / 选择器非法 / 没匹配到 → 整页。
+ * 实测（2026-11-25，edge 快照 P4-C1，main 口径两侧对照）：
+ * - 原版 main 口径译文段落 **421**、body 口径 **424**，只差 3 段 ⇒ 原版 main ≈ body；
+ * - 原版 main 口径**照译** `#bodyContent` 之外的 TOC / 外观设置侧栏 `<NAV>`
+ *   （12 段：`hide` / `(Top)` / `Bibliography` / `Appearance` / `Dark` …）；
+ * - 我们此前按 `articleSelector`（维基 = `#bodyContent`）收窄 ⇒ 这 12 段全漏，
+ *   官方比较器判定 **漏译 12/421 (2.9%) > 2.0% 门限**。
  *
- * ⚠️ **不调用 `findTranslationRoot()` 的启发式**：那条近似算法在 MDN 上
- * 实测少译 40 段（ALIGNMENT D-019、HANDOFF §5.2.1）。没有站点规则时
- * （python 文档 / MDN）宁可整页扫描，等第二步把原版 `uqe()` 做出来。
+ * ⇒ 站点规则的 `bodySelector` / `articleSelector` **不再用于选扫描根**；
+ * `bodyRule` 其余字段（`minTextLength` / `bodyIsRoot` / `maxBodyScreenLength` …）
+ * 仍用于 AI 术语上下文与长页复用，待后续按原版 `uqe()` 实现。
+ * 详见 `docs/process/ALIGNMENT-ORIGINAL.md` D-019 与 `src/content/index.ts`
+ * 的 `resolveScanRoot()`。
  */
-export function findRuleBodyNode(
-  doc: Document,
-  bodyRule: BodyRule | undefined,
-  area: 'body' | 'main',
-): Element | null {
-  if (area !== 'main' || bodyRule?.enable === false) return null
-  for (const selector of [bodyRule?.articleSelector, bodyRule?.bodySelector]) {
-    if (!selector) continue
-    try {
-      const element = doc.querySelector(selector)
-      if (element) return element
-    } catch {
-      // 非法选择器：与 findTranslationRoot() 一致，忽略后回退下一个
-    }
-  }
-  return null
-}
 
 /**
  * 正文区域发现（**启发式，暂不接入运行链路**）。

@@ -4,6 +4,35 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-25 版本 0.0.65（D-019 第二步：`main` 口径不再收窄扫描根，按原版 `mge()` 恒扫整页）**：
+> - **原版逐字证据**（`recovery-v1.34.4-unpack/wakaru-unpack/content_main-entry-auto/entry.js:24784-24827`，`mge()`）：
+>   先 `jp(bodyNode)` 建容器，**除非 `bodyIsRoot`（出厂 `false`）仍 `jp(document.body)`**
+>   ⇒ `bodyNode` / `articleSelector` **不圈定翻译范围**；
+>   `main` 与 `body` 的差别只在**排除项**（`Si()` 清空 `selectors` /
+>   `excludeSelectors` / `excludeSelectorsRegexes`）+ `DQe()` 只在 `main` 执行。
+> - **实测**（edge 快照 P4-C1，main 口径两侧对照，采集器新增
+>   `COLLECT_OURS_AREA=main` / `COLLECT_ORIGINAL_AREA=main`）：
+>   原版 main 译文 **421** 段、body 口径 **424** 段（只差 3 段）⇒ 原版 `main ≈ body`；
+>   原版**照译** `#bodyContent` 之外的 `<NAV>`（TOC / 外观设置侧栏 12 段）。
+>   我们此前按 `articleSelector` 收窄 ⇒ 官方比较器判定
+>   **漏译 12/421 (2.9%) > 2.0% 门限**。
+> - **改动**：删除 `src/content/scanner.ts::findRuleBodyNode()`；
+>   `src/content/index.ts::resolveScanRoot()` 改为**恒返回 `document.body`**；
+>   `src/content/scanner.ts` 补「为何不用 `bodyRule` 收窄」的证据注释。
+> - **回归守卫**：新建 `tests/entry/content-main-area-scan-root.test.ts`
+>   （`main` 口径下正文容器之外的 `<nav>` 段落照样翻译；**旧代码下实测必失败**）；
+>   同步改写 `tests/content/scanner.test.ts` / `tests/content/scanner-branches.test.ts`。
+> - **澄清旧疑点**：原版 body 口径**确实排除** `.mw-editsection`
+>   （body 口径原版段落里有 `"Etymology[edit]"` 这类合并段）⇒ 与 `Si()` 的 body
+>   分支清空 `excludeSelectors` **不矛盾**：维基站点规则的裸键 `excludeSelectors`
+>   **替换**了 general 的 `["[default-translate]"]`（原版 `Fr()`，
+>   `content_main/MG.js:672`；裸键 = 替换）⇒ `[default-translate]` 在合并后不存在
+>   ⇒ `DQe()` 给 `nav` 打的 `default-translate="no"` **无排除效果** ⇒ 原版照译 `<nav>` ✓。
+> - **仍未做**：原版 `uqe()` / `dqe()` 的 Readability 正文识别（`bodyNode` 的**来源**）——
+>   但它**只影响 AI 术语上下文与容器构建顺序**，不再影响翻译范围。
+> - **验证**：`npm run check` ⇒ tests **1747 / pass 1747 / fail 0**；
+>   `verify:config` 139 项 0 未登记；`verify:i18n` 291 键 0 死键。
+
 > **2026-11-25 版本 0.0.64（补 D-028 收尾：把语言选择器改成原版的「可搜索自绘下拉」—— popup 底部抽屉 + 设置页锚定下拉）**：
 > 0.0.60～0.0.63 已把语言下拉的**集合、标签、排序、按服务过滤、最近使用**全部对齐，
 > 但**控件形态**仍是原生 `<select>`（128 项一次铺开、无搜索）⇒ 本轮复刻原版组件。

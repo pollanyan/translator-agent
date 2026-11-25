@@ -2348,6 +2348,32 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
 `public/options.html` 的 `#s-target` ⇒ 都挂 `mountLanguagePicker()`。
 自绘控件取代原生 `<select>` 后，选中值通过 `data-lang-value` 暴露给测试与 e2e。
 
+### 12.4.0j `translationArea` 两个口径的**扫描根恒为整页**（v0.0.65 · ALIGNMENT D-019 第二步）
+
+> **证据**（`recovery-v1.34.4-unpack/wakaru-unpack/content_main-entry-auto/entry.js`）：
+> `mge()` `:24784-24827`（先 `jp(bodyNode)`，**除非 `bodyIsRoot` 仍 `jp(document.body)`**）、
+> `pge()` `:24830-24870`、`Vce()` `:18849-18945`、`Si()` `:19069-19152`
+> （`body` 口径清空 `selectors` / `excludeSelectors` / `excludeSelectorsRegexes`）、
+> `DQe()` `:24750-24767` + `Cce()` `:16889`（**仅 `main` 口径**给
+> `header` / `footer:last-of-type` / `nav:last-of-type` / `nav` 打
+> `default-translate="no"`）、`a2()` `:23266-23290`（`inArticleContext`）。
+
+| 维度             | 原版行为                                                             | 本项目                                                        |
+| ---------------- | -------------------------------------------------------------------- | ------------------------------------------------------------- |
+| 扫描根           | **恒为 `document.body`**（`bodyNode` 只决定容器顺序）                | `resolveScanRoot()` → `document.body`（v0.0.65）              |
+| `bodyNode` 用途  | 容器构建顺序 / AI 术语上下文分组 / 长页复用                          | 未实现（只影响 AI 术语上下文，不影响翻译范围）                |
+| `main` vs `body` | 只差**排除项**（`Si()` 清空三项）+ `DQe()` 只在 `main` 执行          | 同（`buildScanOptions()` + `applyInitialGlobalAttributes()`） |
+| `bodyRule.add`   | 合并进 `generalRule.bodyRule`（裸键替换 / `.add` 并集，原版 `Fr()`） | 同（`mergeRule()`）                                           |
+
+**实测**（2026-11-25，edge 快照 P4-C1，main 口径两侧对照，采集器
+`COLLECT_OURS_AREA=main` / `COLLECT_ORIGINAL_AREA=main`）：原版 main 译文
+**421** 段、body 口径 **424** 段（只差 3 段）⇒ 原版 `main ≈ body`；
+原版**照译** `#bodyContent` 之外的 `<NAV>`（TOC / 外观设置侧栏 12 段）。
+我们此前按 `articleSelector` 收窄 ⇒ 官方比较器判定**漏译 12/421 (2.9%) >
+2.0% 门限** ⇒ 收窄扫描根被删除。
+
+回归守卫：`tests/entry/content-main-area-scan-root.test.ts`（旧代码下必失败）。
+
 ### 12.4.0 扫描时隐藏的元素：**变可见后重新处理**（2026-11-21 按原版源码补齐）
 
 > 用户主诉：「滚到新视口后，新版不翻译 / 无圈圈；原版正常。」

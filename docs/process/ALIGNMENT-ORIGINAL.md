@@ -815,6 +815,63 @@ popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4*
   `src/shared/schema/site-rules.ts`（消费清单）、
   `src/content/scanner.ts`（`findRuleBodyNode`）、`src/content/index.ts`（扫描根）
 
+- **⚠️ 2026-11-25 · D-019 第二步定案：原版 `main` 口径**不收窄扫描根**
+  （**覆盖上文「仍未做：正文范围收敛（扫描根 = `bodyNode`）」的结论**）：
+
+  - **原版逐字证据**（`recovery-v1.34.4-unpack/wakaru-unpack/content_main-entry-auto/entry.js:24784-24827`，`mge()`）：
+    ```js
+    let { bodyIsRoot, bodyNode, articleNode, preElements } = await hp("body_filter_ms", () => pge(e, Si(e.ctx)));
+    if (bodyNode && articleNode) {
+        if (preElements) { for (let u of preElements || []) { await hp("build_container_ms", () => jp(u, e)); } }
+        await hp("build_container_ms", () => jp(bodyNode, e));
+    }
+    if (bodyIsRoot) { return; }            // ← 只有 bodyIsRoot 才提前结束（出厂 false）
+    let l = [];
+    if (rule.mainFrameSelector) { l = [...document.querySelectorAll(rule.mainFrameSelector || "")]; }
+    if (l.length <= 0) { l = [document.body]; }
+    for (let u of l) { await hp("build_container_ms", () => jp(u, e)); }
+    ```
+    ⇒ `bodyNode` / `articleNode` **不圈定扫描范围**：先 `jp(bodyNode)` 建容器，
+    之后**仍然 `jp(document.body)`** 扫整页。`bodyNode` 只用于三处：
+    ① 容器构建顺序；② AI 术语上下文分组（`a2()` 的 `inArticleContext`）；
+    ③ 长页复用（`oqe()`）。
+    `main` 与 `body` 的差别只在**排除项**（`Si()`：`body` 清空 `selectors` /
+    `excludeSelectors` / `excludeSelectorsRegexes`；`main` 保留并叠加
+    `DQe()` 的 `default-translate="no"` 标记）—— 这部分我们早已实现。
+  - **实测证据**（2026-11-25，edge 快照 P4-C1，**main 口径两侧对照**，
+    采集器新增 `COLLECT_OURS_AREA=main` / `COLLECT_ORIGINAL_AREA=main`）：
+    - 原版 main 口径译文段落 **421**、body 口径 **424**（只差 3 段：
+      `References` 标题 + 2 条参考书目）⇒ **原版 main ≈ body**，不存在「只译正文」；
+    - 原版 main 口径**照译** `#bodyContent` 之外的 TOC / 外观设置侧栏 `<NAV>`
+      （12 段：`hide` / `(Top)` / `Bibliography` / `Further reading` /
+      `Appearance` / `Small` / `Width` / `Wide` / `Color` / `Automatic` / `Dark`）；
+    - 我们此前在 main 口径按 `articleSelector`（维基 = `#bodyContent`）
+      **收窄扫描根** ⇒ 这 12 段全漏 ⇒ 官方比较器（`tests/comparison/compare.ts`）
+      判定 **漏译 12/421 (2.9%) > 2.0% 门限**、多译 0/427 (0.0%)。
+  - **本轮落地（v0.0.65）**：
+    ① 删除 `src/content/scanner.ts::findRuleBodyNode()`（它实现的正是与原版
+       相悖的「收窄扫描根」）；
+    ② `src/content/index.ts::resolveScanRoot()` 改为**恒返回 `document.body`**
+       （两个口径一致；注释里写清原版 `mge()` 逐字证据）；
+    ③ 回归守卫：新建 `tests/entry/content-main-area-scan-root.test.ts`
+       （`main` 口径下正文容器之外的 `<nav>` 段落照样翻译；**旧代码下必失败**，
+       已实测 fail → pass 的双向验证）；同步改写
+       `tests/content/scanner.test.ts` / `tests/content/scanner-branches.test.ts`
+       中依赖 `findRuleBodyNode()` 的用例。
+  - **同时澄清一个旧疑点**：原版 body 口径**确实排除** `.mw-editsection`
+    （body 口径原版段落里有 `"Etymology[edit]"` 这类「标题 + [edit]」合并段）
+    ⇒ 与 `Si()` 的 body 分支清空 `excludeSelectors` **不矛盾**：维基站点规则的
+    裸键 `excludeSelectors`（6 条）**替换**了 general 的 `["[default-translate]"]`
+    （原版 `Fr()`，`content_main/MG.js:672`；裸键 = 替换，`.add` / `additional*` = 并集）
+    ⇒ `[default-translate]` 在合并后不存在 ⇒ `DQe()` 给 `nav` / `header` 打的
+    `default-translate="no"` **没有排除效果** ⇒ 原版照译 `<nav>` ✓
+    （我们侧的 `mergeRule()` 语义与之一致，`verify:config` 逐项对账通过）。
+  - **仍未做（剩余项）**：原版 `uqe()` / `dqe()` 的 **Readability 正文识别**
+    （`bodyNode` 的**来源**）—— 但它**只影响 AI 术语上下文与容器构建顺序**，
+    **不再影响翻译范围** ⇒ 对齐它属于「锦上添花」，不是漏译来源。
+    另：`bodyRule` 其余字段（`maxBodyScreenLength` 长页复用、`matchNodeRule`）
+    同样只服务于 `bodyNode` 的确定。
+
 ### ~~D-020~~ Bing 的**双语模式**走文本形态 —— **已撤回（结论错误）**
 
 - **原结论（错）**：2026-10-31 抓包「原版」侧的 Bing 请求体是
