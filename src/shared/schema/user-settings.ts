@@ -7,6 +7,8 @@
 
 import { z } from 'zod'
 
+import { TRANSLATION_FONTS } from '../translation-fonts.ts'
+
 /** 翻译展示模式。原版 `translationMode`：`dual`（双语）/ `translation`（仅译文）。 */
 export const translationModeSchema = z.enum(['dual', 'translation'])
 
@@ -1204,8 +1206,22 @@ export const userSettingsSchema = z.looseObject({
    *
    * 2026-11-13：原版有 79 项字体清单可下拉选择，本项目支持**手填字体名**
    * （不内置第三方字体清单，避免搬运原版素材）。
+   *
+   * 2026-11-25（F-080）：原版字体清单是**出厂配置里的字段**（顶层 `translationFonts`，
+   * `recovery-v1.34.4-unpack/original-default-config.json`），
+   * 只是 79 个系统字体**名称**（与 `src/shared/languages.ts` 的语言名同性质，
+   * 不含任何第三方素材）⇒ 按「配置复刻 = 逐字段对齐」的要求补齐，
+   * 并接上原版的字体支持性判定（`src/shared/font-support.ts` 的 `jm()` 口径）。
    */
   selectTranslationFont: z.string().default(''),
+  /**
+   * 可选译文字体清单（原版顶层 `translationFonts`，出厂 **79 项**）。
+   *
+   * 原版消费点：`options-entry-auto/entry.js:37785` `WNe({config, isOpen})` ——
+   * 只列出**本机实际安装**的字体（`jm()` 逐个判定），列表非空时把「无」
+   * （= 空串 = 跟随网页字体）插到最前。
+   */
+  translationFonts: z.array(z.string()).default([...TRANSLATION_FONTS]),
   /**
    * 加载动画主题（原版顶层 `loadingTheme`：spinner / text / none，出厂 spinner）。
    */

@@ -687,9 +687,51 @@
 > `verify:config` 139 项 0 未登记；`verify:i18n` 22 语言 × 306 键 0 死键。
 > **踩坑（已修）**：最初用 `getComputedStyle` 取默认值 ⇒ **自反馈环**（预览 CSS 把用户值写回同名变量，
 > 「恢复为默认颜色」清不掉）；原版读 CSS **源码文本** ⇒ 照抄后修复。
-> **有意差异**：原版「设置字体」是下拉 + 79 项出厂字体清单 + 自定义输入；我们保持手填字体名。
+> **有意差异**：原版「设置字体」的字体清单与「本机是否安装」的判定已在下一轮（F-080，v0.0.69）
+> 按原版补齐。
 > **教训**：① **默认值要读「源」而不是读「当前生效值」**——预览 CSS 会写回与默认值同名的变量；
 > ② 复刻「构建期内联 CSS 文本」这类机制时**构建脚本也要一起改**（`define` 原先只注入了 content.js）。
+>
+> 🔴 **最新状态指针（2026-11-25 · v0.0.69 F-080：设置页补上原版「设置字体」的字体清单下拉）**：
+> **原版逐字证据**（`recovery-v1.34.4-unpack/` + `~/translator-agent-original-plugin/`）：
+> 出厂配置顶层 `translationFonts`（**79 项**）与 `selectTranslationFont`（出厂空串 = 跟随网页字体）；
+> 设置页折叠块 `qNe({config})` `options/entry.js:37778`；
+> 字体清单组件 `WNe({config, isOpen})` `options/entry.js:37785`
+> （只列本机装了的 `jm()`，非空时 `unshift("none")`，懒加载）；
+> 字体支持性判定 `jm(e,t)` / `tae(e,t)` `options/entry.js:34000`
+> （canvas 2D 分别以 `Arial` 与目标字体渲染样本文字、比对**非零像素**；`Arial` 特判；无 canvas ⇒ false）；
+> 组合框 `bw(...)` `options/entry.js:36109`（勾选框 + `Ot` 的 `hideSearch: true` 下拉，或自定义文本输入；
+> 勾选初值 = `!values.some(v => v.value === value)`）；
+> 不受支持时的提示 `options/entry.js:37802` 附近（**字体仍然生效**）；
+> 选项文案回退 `options/entry.js:37828` 附近（`t('font.<name>')` 取不到 ⇒ 用字体名本身）；
+> 原版 zh-CN 的 `font.*` 共 31 条（含 `font.none` = 「无」）。
+> **失配**：我们只有一个手填字体名的输入框；而且此前把「79 项字体清单」误判成
+> 「不搬运的第三方素材」⇒ 它其实只是**系统字体名称**（与语言名、站点规则同性质），
+> 应按「配置复刻 = 逐字段对齐」补齐。
+> **改动**：**新建** `src/shared/translation-fonts.ts`（79 项清单 + 30 条中文译名 + `fontDisplayName()`）；
+> **新建** `src/shared/font-support.ts`（`jm()` / `tae()` 的 canvas 像素比对）；
+> `src/shared/schema/user-settings.ts` 新增顶层 `translationFonts` 字段；
+> `public/options.html` 把「译文字体」行换成原版折叠块 + 「输入自定义字体」勾选框 + 下拉 / 自定义输入两态；
+> `src/ui/options/index.ts` 新增 `buildFontItems()` / `applyFontMode()` / `onFontChanged()` / `setupFontPicker()`；
+> `src/ui/components/language-picker.ts` 新增 `hideSearch`（原版 `Ot` 同名选项）；
+> `src/styles/common.css` 新增 `.font-combo*`，并给 `.imt-dropdown` 补 `z-index: 35`；
+> i18n 新增 4 个自有文案键、移除 3 个随旧输入框下线的键（共 307 键 / 22 份同步）。
+> **回归守卫**：新建 `tests/shared/translation-fonts.test.ts`（5 例）、
+> `tests/shared/font-support.test.ts`（4 例）、`tests/entry/options-font-picker.test.ts`（5 例）。
+> **验证**：`npm run check` 全绿；`npm test` ⇒ tests **1795 / pass 1795 / fail 0**；
+> `verify:config` 139 项 0 未登记；`verify:i18n` 22 语言 × 307 键 0 死键；
+> `npm run test:ui` ⇒ options 19/19（控件 130）+ popup 12/12；
+> 真浏览器（headed Edge）自检：展开「设置字体」⇒ 左侧勾选框 + 右侧**无搜索框**的下拉 ⇒
+> 26 项（本机 25 个字体 + 「无」），中文名正确（苹方 / 华文楷体 / 华文宋体 / 冬青黑体 / 兰亭黑 …）。
+> **踩坑（已修）**：① 用 `hidden` 属性隐藏搜索框无效（`.imt-search-box { display: flex }`
+> 特异性高于 UA 的 `[hidden]`）⇒ 改走行内 `style.display`；
+> ② `.imt-dropdown` 不设 z-index 时会被下方行的药丸开关盖住 ⇒ 补 `z-index: 35`。
+> **有意差异**：原版「不受支持的字体」弹 toast；我们用设置页状态行提示
+> （本项目无 toast 组件）⇒ 文案与「仍然生效」的语义一致，呈现形态不同。
+> **仍登记未实现**：原版「预览全部样式」折叠块（`LNe`，`options/entry.js:36786`）。
+> **教训**：**「不搬运第三方素材」的判断要落到具体内容上**——79 个系统字体**名称**不是素材，
+> 与语言名、站点规则同性质 ⇒ 不能因为「原版有清单」就整块放弃对齐；
+> 复刻「本机能力探测」类功能时要连判定算法一起抄（canvas 像素比对，不是 `document.fonts.check`）。
 > 🔴 **最新状态指针（2026-11-25 · v0.0.67 F-078：设置页补上原版的「界面语言」——面板语言与目标语言解耦）**：
 > **原版逐字证据**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
 > 配置字段 = 顶层 `config.interfaceLanguage`（运行时字段，不在 `original-default-config.json`）；

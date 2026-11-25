@@ -962,6 +962,42 @@ dialog.svc-editor table {
   color: var(--text-3);
 }
 
+/* 「设置字体」（原版 options/entry.js:36109 `bw()`）：
+   左侧「输入自定义字体」勾选框 + 右侧下拉（或自定义输入框）。 */
+.font-combo {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  width: 100%;
+}
+
+.font-combo-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.font-combo-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.font-combo-select {
+  min-width: 196px;
+}
+
+/* ⚠️ 要带 `.font-combo` 前缀，否则 `input[type='text'] { width: 100% }`
+   （common.css:149）会把输入框拉满。 */
+.font-combo .font-combo-input {
+  width: 196px;
+}
+
 /* 翻译服务列表的状态点（2026-11-13：原版服务卡片用状态标记表达配置情况；
    状态同时有文字，不只靠颜色 —— WCAG 1.4.1） */
 .svc-dot {
@@ -2560,6 +2596,9 @@ body.popup {
   align-items: center;
   position: absolute;
   top: 100%;
+  /* 原版面板浮在页面内容之上；我们同口径（不设 z-index 时会被下方行的
+     药丸开关盖住 —— 开关是 position:relative）。 */
+  z-index: 35;
   box-sizing: border-box;
   max-width: calc(100vw - 12px);
   padding: 12px 8px;

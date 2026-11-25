@@ -60,10 +60,6 @@
     "message": "<b>已翻译</b>",
     "description": "<b>已翻译</b>"
   },
-  "ui_0345c3ee": {
-    "message": "填写本机已安装的字体名",
-    "description": "填写本机已安装的字体名"
-  },
   "ui_03f28cda": {
     "message": "编辑此提供商",
     "description": "编辑此提供商"
@@ -111,6 +107,10 @@
   "ui_0e9a2a82": {
     "message": "字体粗细",
     "description": "字体粗细"
+  },
+  "ui_0fae8ca5": {
+    "message": "设置字体",
+    "description": "设置字体"
   },
   "ui_0fcafbcf": {
     "message": "模糊效果（学习模式）",
@@ -323,10 +323,6 @@
   "ui_3d813453": {
     "message": "重置",
     "description": "重置"
-  },
-  "ui_3e72cdfe": {
-    "message": "译文字体",
-    "description": "译文字体"
   },
   "ui_3efe40d6": {
     "message": "旋转指示器",
@@ -956,6 +952,10 @@
     "message": "编辑模型",
     "description": "编辑模型"
   },
+  "ui_b50d4d83": {
+    "message": "字体",
+    "description": "字体"
+  },
   "ui_b61ef356": {
     "message": "自定义服务",
     "description": "自定义服务"
@@ -1148,6 +1148,10 @@
     "message": "已切换为仅译文",
     "description": "已切换为仅译文"
   },
+  "ui_e3d17c6c": {
+    "message": "请检查您输入的字体名称是否正确，或确认该字体已在您的设备上安装。",
+    "description": "请检查您输入的字体名称是否正确，或确认该字体已在您的设备上安装。"
+  },
   "ui_e4913889": {
     "message": "添加术语",
     "description": "添加术语"
@@ -1176,10 +1180,6 @@
     "message": "免费服务",
     "description": "免费服务"
   },
-  "ui_e909082a": {
-    "message": "留空 = 跟随网页字体",
-    "description": "留空 = 跟随网页字体"
-  },
   "ui_e9a68835": {
     "message": "马克笔2",
     "description": "马克笔2"
@@ -1199,6 +1199,10 @@
   "ui_eb3f7e30": {
     "message": "检测连通",
     "description": "检测连通"
+  },
+  "ui_ebeaf11f": {
+    "message": "输入自定义字体",
+    "description": "输入自定义字体"
   },
   "ui_ed3e914b": {
     "message": "仅译文",

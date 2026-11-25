@@ -2479,12 +2479,54 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
   ⚠️ 变量样式选择器必须带 `.theme-vars` 前缀，否则本项目
   `input[type='text'] { width: 100% }`（`src/styles/common.css:149`）会把输入框拉满。
 
-**有意差异**：原版「设置字体」是下拉 + 79 项出厂字体清单 + 自定义输入；我们保持手填字体名
-（第三方字体清单不搬运）。
+**有意差异**：原版「设置字体」的字体清单与「本机是否安装」的判定已在本轮（F-080，v0.0.69）
+按原版补齐，见 §12.4.0n。
 
 **回归守卫**：`tests/shared/theme-variables.test.ts`（变量表 / `themeCssDefaultFromText`）、
 `tests/entry/options-theme-variables.test.ts`（折叠块 / 字段集 / 空值占位 `#FFFFFF` /
 防抖保存 / 重置）。
+
+### 12.4.0n 译文显示样式：「设置字体」的字体清单下拉（v0.0.69 · ALIGNMENT F-080）
+
+> **证据**（`recovery-v1.34.4-unpack/` + `~/translator-agent-original-plugin/`）：
+> 出厂配置顶层 `translationFonts`（**79 项**）与 `selectTranslationFont`（出厂空串 = 跟随网页字体）、
+> 设置页折叠块 `qNe({config})` `options/entry.js:37778`、
+> 字体清单组件 `WNe({config, isOpen})` `options/entry.js:37785`
+> （`config.translationFonts.filter(p => jm(p, sample))`，非空时 `unshift("none")`，懒加载）、
+> 字体支持性判定 `jm(e, t)` / `tae(e, t)` `options/entry.js:34000`
+> （canvas 2D 分别以 `Arial` 与目标字体渲染样本文字、比对**非零像素**）、
+> 组合框 `bw({values, value, defaultValue, onChange, label, placeholder, forId})` `options/entry.js:36109`
+> （勾选框 + 下拉 `Ot` 的 `hideSearch: true`，或自定义文本输入；勾选初值 = `!values.some(v => v.value === value)`）、
+> 不受支持时的提示 `options/entry.js:37802` 附近（**仍然生效**）、
+> 选项文案回退 `options/entry.js:37828` 附近（`t('font.<name>')` 取不到 ⇒ 用字体名本身）、
+> 原版 `locales.json` zh-CN 的 `font.*` 共 **31 条**（含 `font.none` = 「无」）。
+
+| 维度         | 原版行为                                             | 本项目                                |
+| ------------ | ---------------------------------------------------- | ------------------------------------- |
+| 字体清单     | 出厂配置顶层 79 项（**系统字体名称**，非第三方素材） | 同（`src/shared/translation-fonts.ts`） |
+| 是否安装     | canvas 像素比对（`jm` / `tae`）                     | 同（`src/shared/font-support.ts`）    |
+| 「无」选项   | 清单非空时置顶（值 = 空串 = 跟随网页字体）          | 同                                    |
+| 勾选框初值   | 当前值不在清单里 ⇒ 直接进自定义形态                 | 同                                    |
+| 下拉形态     | `Ot` 的 `hideSearch: true` ⇒ **无搜索框**           | 同                                    |
+| 文案         | 中文用 `font.*` 译名，取不到 ⇒ 字体名本身           | 同（30 条译名 + `none` 单独处理）     |
+| 不受支持     | 弹 toast 提示，**字体仍然生效**                    | 状态行提示，字体仍然生效（无 toast 组件） |
+
+**实现要点**：
+
+- `src/shared/translation-fonts.ts`：79 项清单 + `FONT_LABELS_ZH`（30 条）+ `fontDisplayName()`；
+- `src/shared/font-support.ts`：`isFontSupported(font, sample)`（无 canvas ⇒ false；`Arial` 特判）；
+- `src/ui/components/language-picker.ts` 新增 `hideSearch` 选项
+  ⚠️ 隐藏搜索框必须走行内 `style.display = 'none'`：`.imt-search-box { display: flex }`
+  的特异性高于 UA 的 `[hidden] { display: none }`；
+- `src/styles/common.css`：`.imt-dropdown` 补 `z-index: 35`（否则下拉会被下方行的药丸开关盖住）。
+
+**有意差异**：原版「不受支持的字体」弹 **toast**；本项目用设置页**状态行**提示
+（本项目无 toast 组件）⇒ 文案与「仍然生效」的语义一致，呈现形态不同。
+原版清单懒加载（展开折叠块才算）；我们载入配置时一次算好 ⇒ 可观察结果相同。
+
+**回归守卫**：`tests/shared/translation-fonts.test.ts`（清单与原版出厂配置逐项一致）、
+`tests/shared/font-support.test.ts`（canvas 像素比对的四种情形）、
+`tests/entry/options-font-picker.test.ts`（折叠块 / 勾选框 / 默认自定义形态 / 写配置 / 切回下拉）。
 
 ### 12.4.0 扫描时隐藏的元素：**变可见后重新处理**（2026-11-21 按原版源码补齐）
 

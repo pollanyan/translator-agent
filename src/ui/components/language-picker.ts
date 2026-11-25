@@ -50,6 +50,11 @@ export interface LanguagePickerConfig {
   value: string
   /** 搜索框 placeholder */
   searchPlaceholder: string
+  /**
+   * 不显示搜索框（原版 `Ot`（popup.js:82972）的 `hideSearch` 选项 ——
+   * 字体下拉 `bw()` 就是这种形态）。
+   */
+  hideSearch?: boolean
   /** 抽屉标题（仅 `variant='popup'` 用） */
   drawerTitle?: string
   /** 触发器的无障碍标签 */
@@ -310,6 +315,10 @@ export function mountLanguagePicker(
     input.placeholder = config.searchPlaceholder
     input.setAttribute('aria-label', config.searchPlaceholder)
     searchBox.append(searchIcon(), input)
+    // 原版 `Ot`（popup.js:82972）有 `hideSearch` 选项（字体下拉就是这种）。
+    // ⚠️ 不能用 `hidden` 属性：`.imt-search-box { display: flex }` 的特异性高于
+    // UA 的 `[hidden] { display: none }` ⇒ 必须走行内样式。
+    if (config.hideSearch) searchBox.style.display = 'none'
 
     const list = document.createElement('ul')
     list.setAttribute('role', 'listbox')

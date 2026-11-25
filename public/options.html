@@ -243,18 +243,35 @@
                 >
               </div>
             </details>
-            <div class="row">
-              <label for="p-font" data-i18n="ui_3e72cdfe">译文字体</label>
-              <div class="field">
-                <input
-                  type="text"
-                  id="p-font"
-                  placeholder="留空 = 跟随网页字体"
-                  data-i18n-placeholder="ui_e909082a"
-                />
+            <!--
+              「设置字体」（原版 options/entry.js:37778 `qNe({config})`）：
+              `details.pt-2.border-none` > `summary.text-sm`（右对齐，文本 = translationFont）
+              > `WNe()`（:37785）= 字体下拉 + 「输入自定义字体」勾选框。
+              我们把字体清单收进 `translationFonts`（出厂 79 项），
+              并用 `jm()` 口径（src/shared/font-support.ts）只列本机装了的字体。
+            -->
+            <details class="theme-vars" id="p-font-details">
+              <summary class="theme-vars-summary" data-i18n="ui_0fae8ca5">设置字体</summary>
+              <div class="theme-vars-body">
+                <div class="font-combo">
+                  <label class="font-combo-label" for="p-font-custom">
+                    <input type="checkbox" id="p-font-custom" class="mr-1" />
+                    <span data-i18n="ui_ebeaf11f">输入自定义字体</span>
+                  </label>
+                  <div class="font-combo-control">
+                    <div id="p-font-select" class="font-combo-select"></div>
+                    <input
+                      type="text"
+                      id="p-font"
+                      class="font-combo-input"
+                      placeholder="字体"
+                      data-i18n-placeholder="ui_b50d4d83"
+                      hidden
+                    />
+                  </div>
+                </div>
               </div>
-              <div class="hint" data-i18n="ui_0345c3ee">填写本机已安装的字体名</div>
-            </div>
+            </details>
             <div class="row">
               <label for="p-theme-enable" data-i18n="ui_60e2b9ef">启用译文主题</label>
               <input type="checkbox" id="p-theme-enable" class="inline" role="switch" />

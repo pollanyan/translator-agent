@@ -15,10 +15,6 @@
     "zh": "<b>已翻译</b>",
     "en": "<b>Translated</b>"
   },
-  "ui_0345c3ee": {
-    "zh": "填写本机已安装的字体名",
-    "en": "Enter a font installed on this machine"
-  },
   "ui_03f28cda": {
     "zh": "编辑此提供商",
     "en": "Edit this provider"
@@ -66,6 +62,10 @@
   "ui_0e9a2a82": {
     "zh": "字体粗细",
     "en": "Font weight"
+  },
+  "ui_0fae8ca5": {
+    "zh": "设置字体",
+    "en": "Set Translation Font"
   },
   "ui_0fcafbcf": {
     "zh": "模糊效果（学习模式）",
@@ -278,10 +278,6 @@
   "ui_3d813453": {
     "zh": "重置",
     "en": "Reset"
-  },
-  "ui_3e72cdfe": {
-    "zh": "译文字体",
-    "en": "Translation Font"
   },
   "ui_3efe40d6": {
     "zh": "旋转指示器",
@@ -911,6 +907,10 @@
     "zh": "编辑模型",
     "en": "Edit model"
   },
+  "ui_b50d4d83": {
+    "zh": "字体",
+    "en": "Font"
+  },
   "ui_b61ef356": {
     "zh": "自定义服务",
     "en": "Custom services"
@@ -1103,6 +1103,10 @@
     "zh": "已切换为仅译文",
     "en": "Switched to Translation Only"
   },
+  "ui_e3d17c6c": {
+    "zh": "请检查您输入的字体名称是否正确，或确认该字体已在您的设备上安装。",
+    "en": "Please check that the font name you entered is correct, or make sure the font is installed on your device."
+  },
   "ui_e4913889": {
     "zh": "添加术语",
     "en": "Add Term"
@@ -1131,10 +1135,6 @@
     "zh": "免费服务",
     "en": "Free services"
   },
-  "ui_e909082a": {
-    "zh": "留空 = 跟随网页字体",
-    "en": "Empty = follow page font"
-  },
   "ui_e9a68835": {
     "zh": "马克笔2",
     "en": "Marker 2"
@@ -1154,6 +1154,10 @@
   "ui_eb3f7e30": {
     "zh": "检测连通",
     "en": "Check Connection"
+  },
+  "ui_ebeaf11f": {
+    "zh": "输入自定义字体",
+    "en": "Enter Custom Font"
   },
   "ui_ed3e914b": {
     "zh": "仅译文",

@@ -37,6 +37,8 @@ import {
 } from '../../shared/theme-variables.ts'
 import { buildThemeCss, ensureContrast, themeCssDefaultFromText } from '../../shared/theme-css.ts'
 import { defaultInjectCss } from '../../shared/default-inject-css.ts'
+import { isFontSupported } from '../../shared/font-support.ts'
+import { fontDisplayName } from '../../shared/translation-fonts.ts'
 import {
   mountLanguagePicker,
   type LanguagePickerHandle,
@@ -1574,7 +1576,7 @@ async function saveGeneral(): Promise<void> {
           ...currentGeneralRule,
           translationTheme: pThemeEnable.checked ? pTheme.value : 'none',
         },
-        selectTranslationFont: pFont.value.trim(),
+        selectTranslationFont: currentFont(),
         // 2026-11-25（F-079）：「自定义颜色和大小」的主题变量表（原版顶层
         // `translationThemePatterns`）。
         translationThemePatterns: themePatterns,
@@ -1836,6 +1838,8 @@ const TRANSLATION_THEMES: readonly string[] = Object.freeze([
 const pTheme = el<HTMLSelectElement>('p-theme')
 const pThemePreview = el<HTMLSpanElement>('p-theme-preview')
 const pFont = el<HTMLInputElement>('p-font')
+const pFontCustom = el<HTMLInputElement>('p-font-custom')
+const pFontSelect = el<HTMLDivElement>('p-font-select')
 const pThemeVars = el<HTMLDivElement>('p-theme-vars')
 const pThemeVarsReset = el<HTMLAnchorElement>('p-theme-vars-reset')
 const pLoading = el<HTMLSelectElement>('p-loading')
@@ -1929,10 +1933,99 @@ function updateThemePreview(): void {
       'immersive-translate-target-translation-theme-' + theme + '-inner',
     )
   }
-  // 字体预览：跟随用户填写的字体名
-  pThemePreview.style.fontFamily = pFont.value.trim() || ''
+  // 字体预览：跟随用户选择的字体（原版 `rh()` 会把字体一并应用到译文）
+  pThemePreview.style.fontFamily = currentFont()
   // 主题变量（「自定义颜色和大小」）生成的 CSS 与实际译文同源（原版 `rh()`）。
   applyThemePreviewCss()
+}
+
+// ---------------------------------------------------------------------------
+// 「设置字体」（原版 `options/entry.js:37778` `qNe({config})` + `:37785` `WNe({config,isOpen})`）
+// ---------------------------------------------------------------------------
+
+/** 原版字体支持性判定的样本文字：`t("sampleTargetText").charAt(0) + "a"`（:37789）。 */
+const FONT_SAMPLE = '长a'
+
+/** 字体下拉（`language-picker` 的 options 形态，无搜索框 —— 原版 `Ot` 的 `hideSearch`）。 */
+let fontPicker: LanguagePickerHandle | null = null
+
+/** 当前字体清单（已按本机安装情况过滤）。 */
+let fontItems: LanguagePickerItem[] = []
+
+/** 当前生效的字体名（自定义输入优先；空串 = 跟随网页字体）。 */
+function currentFont(): string {
+  if (pFontCustom.checked) return pFont.value.trim()
+  return (fontPicker?.getValue() ?? '').trim()
+}
+
+/**
+ * 按本机安装情况生成字体选项。
+ *
+ * 原版 `options/entry.js:37789`：
+ * ```js
+ * let g = config.translationFonts.filter((p)=>jm(p, `${t("sampleTargetText").charAt(0)}a`));
+ * if (g.length) { g.unshift("none"); }
+ * ```
+ * ⇒ 只列出**本机装了的**字体；列表非空时把「无」（= 空串 = 跟随网页字体）置顶。
+ */
+function buildFontItems(fonts: readonly string[]): LanguagePickerItem[] {
+  const ui = optionsInterfaceLanguage()
+  const supported = fonts.filter((font) => isFontSupported(font, FONT_SAMPLE))
+  const items: LanguagePickerItem[] = supported.map((font) => ({
+    value: font,
+    label: fontDisplayName(font, ui),
+  }))
+  if (supported.length) items.unshift({ value: '', label: fontDisplayName('none', ui) })
+  return items
+}
+
+/** 切换「字体下拉 / 自定义输入」两种形态（原版 `bw()` 的 checkbox）。 */
+function applyFontMode(): void {
+  const custom = pFontCustom.checked
+  pFontSelect.hidden = custom
+  pFont.hidden = !custom
+}
+
+/**
+ * 字体变更（原版 `WNe()` 的 `d(selectTranslationFont)`）。
+ *
+ * 原版：字体不受支持时弹 `translationFont.notSupportErrorMessage` 提示，
+ * **但仍然生效**（`jm()` 只提示不阻断）⇒ 我们用状态行提示（无 toast 组件）。
+ */
+function onFontChanged(font: string): void {
+  if (font !== '' && !isFontSupported(font, FONT_SAMPLE)) {
+    pStatus.textContent = t('ui_e3d17c6c')
+  }
+  updateThemePreview()
+  void saveGeneral()
+}
+
+/** 构建 / 回填字体下拉（设置页载入时调用）。 */
+function setupFontPicker(settings: {
+  translationFonts?: string[]
+  selectTranslationFont?: string
+}): void {
+  const fonts = Array.isArray(settings.translationFonts) ? settings.translationFonts : []
+  fontItems = buildFontItems(fonts)
+  const current = String(settings.selectTranslationFont ?? '').trim()
+  if (!fontPicker) {
+    fontPicker = mountLanguagePicker(pFontSelect, {
+      variant: 'options',
+      items: fontItems,
+      value: '',
+      searchPlaceholder: t('ui_4b7e91c3'),
+      hideSearch: true,
+      ariaLabel: t('ui_0fae8ca5'),
+      onChange: (value) => onFontChanged(value),
+    })
+  } else {
+    fontPicker.setItems(fontItems)
+  }
+  fontPicker.setValue(fontItems.some((item) => item.value === current) ? current : '')
+  pFont.value = current
+  // 原版 `bw()`：当前值不在清单里 ⇒ 默认进「自定义输入」形态。
+  pFontCustom.checked = !fontItems.some((item) => item.value === current)
+  applyFontMode()
 }
 
 // ---------------------------------------------------------------------------
@@ -2128,7 +2221,7 @@ function applyThemePreviewCss(): void {
   const styleId = 'immersive-translate-user-custom-style'
   const old = document.querySelector(`style[data-id="${styleId}"]`)
   if (old) old.remove()
-  const css = buildThemeCss(pTheme.value, themePatterns, pFont.value.trim())
+  const css = buildThemeCss(pTheme.value, themePatterns, currentFont())
   if (!css) return
   const style = document.createElement('style')
   style.dataset.id = styleId
@@ -2241,7 +2334,13 @@ function fillPreferences(settings: Record<string, unknown>): void {
   // 用户刚选的主题被静默丢弃（2026-11-13 E2E 实测复现）。
   // 只有用户**主动**点过开关，才以用户的选择为准。
   if (!themeEnableUserSet) pThemeEnable.checked = true
-  pFont.value = String(settings.selectTranslationFont ?? '')
+  setupFontPicker({
+    translationFonts: Array.isArray(settings.translationFonts)
+      ? (settings.translationFonts as string[])
+      : [],
+    selectTranslationFont:
+      typeof settings.selectTranslationFont === 'string' ? settings.selectTranslationFont : '',
+  })
   pLoading.value = String(settings.loadingTheme ?? 'spinner')
   // 「自定义颜色和大小」：顶层 `translationThemePatterns`（原版同名）。
   const patterns = settings.translationThemePatterns
@@ -2281,7 +2380,7 @@ async function savePreferences(): Promise<void> {
           glossaries: terms,
         },
         glossaries: terms,
-        selectTranslationFont: pFont.value.trim(),
+        selectTranslationFont: currentFont(),
         translationThemePatterns: themePatterns,
         loadingTheme: pLoading.value,
         enableMachineTranslateTerms: pTermsEnable.checked,
@@ -2523,6 +2622,14 @@ function bindEvents(): void {
     updateThemePreview()
   })
   pFont.addEventListener('input', () => updateThemePreview())
+  // 自定义字体输入（原版 `bw()` 的文本输入：失焦即生效）。
+  pFont.addEventListener('change', () => onFontChanged(pFont.value.trim()))
+  // 「输入自定义字体」勾选框（原版 `bw()` 的 checkbox）：切换两种形态。
+  pFontCustom.addEventListener('change', () => {
+    applyFontMode()
+    if (!pFontCustom.checked) onFontChanged(fontPicker?.getValue() ?? '')
+    else updateThemePreview()
+  })
 }
 
 /**

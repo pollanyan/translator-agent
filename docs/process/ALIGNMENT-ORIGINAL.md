@@ -6543,3 +6543,103 @@ loading 插在容器外 ⇒ 该 mutation 的 `target` 落在容器外 ⇒
 **教训**：
 - **默认值要读「源」而不是读「当前生效值」**：设置页的预览 CSS 会写回与默认值同名的 CSS 变量，任何「读 computed style 当默认值」的实现都会自反馈。
 - 复刻「读 CSS 源码文本」这类构建期内联机制时，**构建脚本也要一起改**（`define` 只注入了 content.js，设置页拿不到同一段文本）⇒ 改完要用「同页两个入口读同一份源」来验证。
+
+### F-080 设置页缺原版「设置字体」的字体清单下拉（原版出厂 79 项 + 本机安装判定）（2026-11-25 定案并修复）
+
+**现象**：
+- 原版设置页「译文显示样式」分区（`DNe({config})`，`options/entry.js:36540`）里，
+  「设置字体」是**折叠块 + 组合框**（`qNe({config})` :37778 → `WNe({config, isOpen})` :37785 → `bw(...)` :36109）：
+  左侧「输入自定义字体」勾选框，右侧是**本机已安装字体**的下拉（或自定义字体输入框）。
+- 我们项目此前只有**一个手填字体名的输入框**（`selectTranslationFont`），并且在
+  `src/shared/schema/user-settings.ts` 的注释里把「79 项字体清单」当成**不搬运的第三方素材**。
+- ⇒ 该注释的判断有误：原版这 79 项是**出厂配置里的字段**（顶层 `translationFonts`，
+  `recovery-v1.34.4-unpack/original-default-config.json`），内容是**系统字体名称**
+  （与 `src/shared/languages.ts` 的语言名同性质，不含任何第三方素材）⇒ 按
+  「配置复刻 = 我们支持的字段逐字段对齐」的要求补齐。
+
+**原版逐字取证**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
+- 出厂配置：顶层 `translationFonts`（**79 项**，首项 `Microsoft YaHei`、末项 `Source Code Pro`）、
+  `selectTranslationFont`（出厂空串 = 跟随网页字体）。
+- `options/entry.js:37785` `WNe({config, isOpen})`：
+  ```js
+  $(()=>{
+      if (!isOpen || r.length) { return; }
+      let g = config.translationFonts.filter((p)=>jm(p, `${t_1("sampleTargetText").charAt(0)}a`));
+      if (g.length) { g.unshift("none"); }
+      i(g);
+  }, [config.translationFonts, isOpen, r, i]);
+  ```
+  ⇒ **只列出本机实际安装的字体**；列表非空时把「无」（`none` ⇒ 值 = `defaultValue` = 空串
+  = 跟随网页字体）插到最前；列表**懒加载**（折叠块展开时才算）。
+- `options/entry.js:34000` `jm(e, t = "at")` + `tae(e, t)`（字体支持性判定）：
+  用 canvas 2D 分别以 `Arial`（`QP`）与目标字体渲染样本文字，比对**非零像素**是否相同
+  ⇒ 相同即该字体不存在（被兜底替代）；`Arial` 本身恒为 true；无 canvas 2D 上下文 ⇒ false。
+- `options/entry.js:36109` `bw({values, value, defaultValue, onChange, label, placeholder, forId})`：
+  勾选框（label = `t("translationFont.custom")`）+ 下拉按钮（`Ot` 的 `hideSearch: true` ⇒ **无搜索框**）
+  或自定义文本输入（placeholder = `t("translationFont.customPlaceholder")`）；
+  勾选框初值 = `!values.some(v => v.value === value)`（当前值不在清单里 ⇒ 直接进自定义形态）。
+- `options/entry.js:37802` 附近：选中**不受支持**的字体时提示
+  `t("translationFont.notSupportErrorMessage")`，**但字体仍然生效**（`jm()` 只提示不阻断）。
+- `options/entry.js:37828` 附近：选项文案 = `t('font.<name>')`，若该键不存在（返回值仍以
+  `font.` 开头）⇒ **回退成字体名本身**；原版 `locales.json` 的 zh-CN 有 31 条 `font.*`
+  （含 `font.none` = 「无」），其余 locale 大多没有 ⇒ 英文等界面显示字体名本身。
+- locale 文案：`translationFont` = 设置字体、`translationFont.custom` = 输入自定义字体、
+  `translationFont.customPlaceholder` = 字体、
+  `translationFont.notSupportErrorMessage` = 请检查您输入的字体名称是否正确，或确认该字体已在您的设备上安装。
+
+**v0.0.68 失配点**：
+- `public/options.html` 只有「译文字体」文本输入框（无下拉、无「设置字体」折叠块、无勾选框）；
+- 配置里**没有** `translationFonts` 字段 ⇒ 用户拿不到原版的字体清单；
+- 没有 `jm()` 等价物 ⇒ 即便有清单也不知道本机装了哪些。
+
+**修复（v0.0.69）**：
+- **新建** `src/shared/translation-fonts.ts`：出厂 79 项清单（逐条照抄）+ 30 条中文译名
+  （原版 zh-CN 的 31 条去掉单独的 `font.none`）+ `fontDisplayName()`（中文用译名，
+  其余沿用原版 fallback = 字体名本身；`none` ⇒ 「无」/「None」）。
+- **新建** `src/shared/font-support.ts`：照抄 `jm()` / `tae()` 的 canvas 像素比对判定。
+- `src/shared/schema/user-settings.ts`：新增顶层 `translationFonts`（默认 = 79 项）；
+  `selectTranslationFont` 的注释改为「原版字体清单是出厂配置字段（只是系统字体名称）⇒ 补齐」。
+- `public/options.html`：把「译文字体」行换成原版的折叠块结构
+  `<details id="p-font-details">` > `summary`（设置字体）> `.theme-vars-body` >
+  `.font-combo`（左侧「输入自定义字体」勾选框 + 右侧下拉容器 `#p-font-select` 与自定义输入 `#p-font`）。
+- `src/ui/options/index.ts`：新增 `buildFontItems()`（按 `jm()` 过滤 + 「无」置顶）、
+  `applyFontMode()`（下拉 / 自定义输入两种形态）、`onFontChanged()`（不受支持 ⇒ 状态行提示，
+  **仍然生效**）、`setupFontPicker()`（载入时回填；当前值不在清单 ⇒ 默认自定义形态）、
+  `currentFont()`（统一取值口径，供预览与保存共用）。
+- `src/ui/components/language-picker.ts`：新增 `hideSearch` 选项（原版 `Ot` 的同名选项），
+  字体下拉用它隐藏搜索框。
+- `src/styles/common.css`：新增 `.font-combo*` 规则（左侧勾选 + 右侧控件，控件宽 196px）；
+  `.imt-dropdown` 补 `z-index: 35`（否则下拉会被下方行的药丸开关盖住）。
+- i18n：新增 4 个自有文案键（`ui_0fae8ca5` 设置字体、`ui_ebeaf11f` 输入自定义字体、
+  `ui_b50d4d83` 字体、`ui_e3d17c6c` 字体不支持提示），移除 3 个随旧输入框一起下线的键
+  ⇒ `tools/i18n-source.json` 共 **307 键**，22 份 `messages.json` 已同步。
+
+**验证**：
+- `tests/shared/translation-fonts.test.ts`（新建，5 例）：79 项与原版出厂配置**逐项一致**、
+  首末项、中文译名表 30 条 + `none` 单独处理、英文界面用字体名本身。
+- `tests/shared/font-support.test.ts`（新建，4 例）：无 canvas ⇒ false、Arial 特判、
+  像素不同 ⇒ true、像素相同 ⇒ false（用假 canvas 驱动）。
+- `tests/entry/options-font-picker.test.ts`（新建，5 例）：折叠块 / 勾选框 / 输入框存在、
+  下拉组件已挂载、无 canvas ⇒ 清单为空 ⇒ 默认自定义形态、自定义字体写 `config.selectTranslationFont`、
+  取消勾选切回下拉形态。
+- `npm run check` 全绿；`npm test` ⇒ **1795 / pass 1795 / fail 0**；`npm run lint` /
+  `format:check` 全绿；`npm run test:ui` ⇒ options 19/19（控件 130）+ popup 12/12。
+- **真浏览器自检**（headed Edge，扩展目录 `/tmp/dist-f080`）：「设置字体」折叠块展开后，
+  左侧「输入自定义字体」勾选框 + 右侧下拉（**无搜索框**）⇒ 26 项（= 本机装的 25 个字体 + 「无」），
+  中文名显示正确（苹方 / 华文楷体 / 华文宋体 / 冬青黑体 / 兰亭黑 / 汉仪翩翩体 …）；
+  下拉面板不再被下方行的药丸开关盖住。
+
+**有意差异**：
+- 原版选中**不受支持**的字体时弹 **toast**（`St(...)`）；我们用设置页的**状态行**提示
+  （本项目无 toast 组件）⇒ 文案与「仍然生效」的语义一致，呈现形态不同。
+- 原版字体清单懒加载（展开折叠块才计算）；我们在载入配置时一次算好 ⇒ 可观察结果相同。
+
+**仍登记为未实现（不在本轮范围）**：
+- 原版「预览全部样式」折叠块（`LNe`，`options/entry.js:36786`）。
+
+**教训**：
+- **「不搬运第三方素材」的判断要落到具体内容上**：79 个系统字体**名称**不是素材，
+  与语言名、站点规则同性质 ⇒ 不能因为「原版有清单」就整块放弃对齐。
+- 复刻「本机能力探测」类功能（字体是否安装）时，**要连同判定算法一起抄**
+  （原版是 canvas 像素比对，不是 `document.fonts.check`）⇒ 无 canvas 环境（jsdom）
+  的表现也与原版一致（清单为空）。

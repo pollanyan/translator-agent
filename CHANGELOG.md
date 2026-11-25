@@ -4,6 +4,39 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-11-25 版本 0.0.69（补 F-080：设置页补上原版「设置字体」的字体清单下拉）**：
+> - **原版逐字证据**（`recovery-v1.34.4-unpack/` + `~/translator-agent-original-plugin/`）：
+>   出厂配置顶层 `translationFonts`（**79 项**）与 `selectTranslationFont`（出厂空串）；
+>   设置页折叠块 `qNe({config})` `options/entry.js:37778`；
+>   字体清单组件 `WNe({config, isOpen})` `options/entry.js:37785`
+>   （只列本机装了的 `jm()`，非空时 `unshift("none")`，懒加载）；
+>   字体支持性判定 `jm(e,t)` / `tae(e,t)` `options/entry.js:34000`
+>   （canvas 2D 分别以 `Arial` 与目标字体渲染样本文字、比对非零像素）；
+>   组合框 `bw(...)` `options/entry.js:36109`（勾选框 + `Ot` 的 `hideSearch: true` 下拉，
+>   或自定义文本输入；勾选初值 = 当前值不在清单里）；
+>   不受支持时的提示 `options/entry.js:37802` 附近（**仍然生效**）；
+>   选项文案回退 `options/entry.js:37828` 附近（`t('font.<name>')` 取不到 ⇒ 用字体名本身）；
+>   原版 zh-CN 的 `font.*` 共 31 条（含 `font.none` = 「无」）。
+> - **失配**：我们只有一个手填字体名的输入框，且此前把「79 项字体清单」误判成
+>   「不搬运的第三方素材」⇒ 它其实只是**系统字体名称**（与语言名、站点规则同性质），
+>   应按「配置复刻 = 逐字段对齐」补齐。
+> - **改动**：
+>   新建 `src/shared/translation-fonts.ts`（79 项清单 + 30 条中文译名 + `fontDisplayName()`）
+>   与 `src/shared/font-support.ts`（`jm()` / `tae()` 的 canvas 像素比对）；
+>   `src/shared/schema/user-settings.ts` 新增顶层 `translationFonts` 字段；
+>   `public/options.html` 把「译文字体」行换成原版的折叠块 + 「输入自定义字体」勾选框 +
+>   下拉 / 自定义输入两态；`src/ui/options/index.ts` 新增 `buildFontItems()` /
+>   `applyFontMode()` / `onFontChanged()` / `setupFontPicker()`；
+>   `src/ui/components/language-picker.ts` 新增 `hideSearch`（原版 `Ot` 同名选项）；
+>   `src/styles/common.css` 新增 `.font-combo*`，并给 `.imt-dropdown` 补 `z-index: 35`。
+> - **验证**：`npm run check` 全绿，`npm test` ⇒ **1795 / pass 1799 / fail 0**；
+>   `npm run test:ui` ⇒ options 19/19（控件 130）+ popup 12/12；
+>   真浏览器（headed Edge）自检：展开「设置字体」⇒ 左侧勾选框 + 右侧**无搜索框**的下拉
+>   ⇒ 26 项（本机 25 个字体 + 「无」），中文名正确（苹方 / 华文楷体 / 华文宋体 / 冬青黑体 …）。
+> - **有意差异**：原版「不受支持的字体」弹 toast；我们用设置页状态行提示
+>   （本项目无 toast 组件）⇒ 文案与「仍然生效」的语义一致，呈现形态不同。
+> - **仍登记未实现**：原版「预览全部样式」折叠块（`LNe`，`options/entry.js:36786`）。
+
 > **2026-11-25 版本 0.0.68（补 F-079：设置页补上原版「译文显示样式」里的「自定义颜色和大小」变量编辑器）**：
 > - **原版逐字证据**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
 >   设置页分区 `DNe({config})` `options/entry.js:36540`（主题下拉 + 预览 +
