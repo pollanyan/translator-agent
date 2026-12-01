@@ -7,7 +7,7 @@ import prettier from 'eslint-config-prettier'
  * ESLint 9 flat config。
  *
  * 两条项目特定的边界（改动前请先读 docs/delivery/SPEC.md 附录 A）：
- * 1. recovery-v1.34.4-* 是逆向取证副本，内部含原插件业务字符串，一律不 lint、不格式化；
+ * 1. recovery-v1.34.4-* 与 recovery-v1.35.4-* 是逆向取证副本，内部含原插件业务字符串，一律不 lint、不格式化；
  * 2. tests/comparison/{snapshots,fixtures} 是逐字节比对的固定 DOM 输入，不可改写。
  *
  * 规则集刻意不做类型感知（type-checked）：项目用 Node 原生类型剥离 + 双 tsconfig，
@@ -21,6 +21,8 @@ export default tseslint.config(
       'coverage/**',
       'recovery-v1.34.4-unpack/**',
       'recovery-v1.34.4-functions/**',
+      'recovery-v1.35.4-unpack/**',
+      'recovery-v1.35.4-functions/**',
       'tests/comparison/results/**',
       'tests/comparison/snapshots/**',
       'tests/comparison/fixtures/**',

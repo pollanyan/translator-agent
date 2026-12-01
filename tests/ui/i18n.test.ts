@@ -99,7 +99,7 @@ describe('applyI18n() 静态文案替换', () => {
   const markup = `<div id="r">
     <span id="text" data-i18n="ui_cdfab96f">已保存</span>
     <span id="html" data-i18n-html="ui_028d3d3d"><b>已翻译</b></span>
-    <button id="btn" title="立即翻译到页面底部" data-i18n-title="ui_40acfe5f" aria-label="模型 ID" data-i18n-aria-label="ui_2b7c96b2">按钮</button>
+    <button id="btn" title="翻译到页面底部" data-i18n-title="ui_40acfe5f" aria-label="模型 ID" data-i18n-aria-label="ui_2b7c96b2">按钮</button>
     <input id="input" placeholder="模型 ID（必填）" data-i18n-placeholder="ui_986874ac" />
     <span id="untouched">不参与替换</span>
   </div>`
@@ -117,7 +117,7 @@ describe('applyI18n() 静态文案替换', () => {
     assert.equal(document.getElementById('html')?.innerHTML, '<b>Translated</b>')
     assert.equal(
       document.getElementById('btn')?.getAttribute('title'),
-      'Translate to the page bottom immediately',
+      'Translate to the page bottom',
     )
     assert.equal(document.getElementById('btn')?.getAttribute('aria-label'), 'Model ID')
     assert.equal(
@@ -132,7 +132,7 @@ describe('applyI18n() 静态文案替换', () => {
     const document = render()
     applyI18n(document)
     assert.equal(document.getElementById('text')?.textContent, '已保存')
-    assert.equal(document.getElementById('btn')?.getAttribute('title'), '立即翻译到页面底部')
+    assert.equal(document.getElementById('btn')?.getAttribute('title'), '翻译到页面底部')
   })
 
   it('getMessage 返回空串时跳过，保留 HTML 里的中文 fallback', () => {
@@ -141,7 +141,7 @@ describe('applyI18n() 静态文案替换', () => {
     const count = applyI18n(document)
     assert.equal(count, 0)
     assert.equal(document.getElementById('text')?.textContent, '已保存')
-    assert.equal(document.getElementById('btn')?.getAttribute('title'), '立即翻译到页面底部')
+    assert.equal(document.getElementById('btn')?.getAttribute('title'), '翻译到页面底部')
   })
 
   it('幂等：连续替换两次结果一致', () => {
@@ -209,7 +209,7 @@ describe('界面语言覆盖表（loadUiLocale）', () => {
 
   it('载入指定 locale 的 messages.json 后 t() 优先取覆盖表', async () => {
     setLocale('en')
-    assert.equal(t('ui_e686eb75'), 'Target Language')
+    assert.equal(t('ui_e686eb75'), 'Default target language')
     let requested = ''
     globalThis.fetch = (async (url: string) => {
       requested = String(url)
@@ -240,6 +240,6 @@ describe('界面语言覆盖表（loadUiLocale）', () => {
     setUiMessageOverride(new Map([['ui_e686eb75', '覆盖值']]))
     assert.equal(t('ui_e686eb75'), '覆盖值')
     setUiMessageOverride(null)
-    assert.equal(t('ui_e686eb75'), 'Target Language')
+    assert.equal(t('ui_e686eb75'), 'Default target language')
   })
 })

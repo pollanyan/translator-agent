@@ -63,6 +63,14 @@ export const pageStatusSchema = z.object({
   running: z.boolean().optional(),
   /** 累计错误数。 */
   errorCount: z.number().int().nonnegative().optional(),
+  /**
+   * content script 是否已在本页就绪（原版 `isContentReady`）。
+   *
+   * 原版 popup 用它决定**主按钮是否可用**：
+   * `M = T && !!e.isContentReady && !e.isExtensionPage`（popup.js:102973）
+   * ⇒ 没注入 content（扩展刚装、页面没刷新）时按钮是**禁用**的。
+   */
+  contentReady: z.boolean().optional(),
 })
 
 /** 配置读取。 */
@@ -132,6 +140,61 @@ export const translateWithServicePayloadSchema = z.object({
       summaryPrompt: z.string().optional(),
     })
     .optional(),
+})
+
+/**
+ * 划词翻译请求（v0.0.82）。
+ *
+ * 原版证据：划词翻译的请求由 **content script** 直接发起
+ * （`recovery-v1.35.4-unpack/wakaru-unpack/content_main/entry.js:43125`
+ * 的 `translator.sendMessageStream({ systemPrompt, userPrompt, from, to,
+ * selectionText, contextText, responseMode: "dictionary_or_translation" })`），
+ * 请求体是 `messages: [system, user]` 形状（`content_main/rc.js:1376-1436`）。
+ *
+ * 本项目的分层约束（content 不直接发网络请求）⇒ 由 background 代发，
+ * 但**提示词原样透传**（`promptOverride`），保持请求体与原版同构。
+ */
+export const translateSelectionPayloadSchema = z.object({
+  /** 选中的原文。 */
+  text: z.string().min(1),
+  /** 上下文窗口（前一段 + 本段 + 后一段）。 */
+  contextText: z.string().default(''),
+  /** 源语言（由 contextText 检测得到）。 */
+  from: z.string().default('auto'),
+  /** 目标语言。 */
+  to: z.string().min(1),
+  /** 本次使用的服务 id。 */
+  service: z.string().min(1),
+  /**
+   * 自定义提示词（划词的词典式提示词）。
+   * 缺省 ⇒ 走普通翻译（单词判定为「非单词」时原版也走普通翻译）。
+   */
+  promptOverride: z
+    .object({
+      systemPrompt: z.string(),
+      userPrompt: z.string(),
+    })
+    .optional(),
+})
+
+/**
+ * 交互式翻译的转发指令（v0.0.82：鼠标悬停 / 划词翻译）。
+ *
+ * 原版证据：
+ * - 悬停开关：`content_main/entry.js:27800-27813` —— content 侧收到
+ *   `method === "toggleMouseHoverTranslateDirectly"` 后
+ *   `document.dispatchEvent(new CustomEvent(documentMessageTypeToggleMouseHoverTranslateDirectly, { detail: data }))`；
+ *   popup 侧命令名见 `popup/popup.js:7172`。
+ * - 划词：原版 popup 的「划词翻译」按钮走 `selectionTranslate`（content 侧处理，
+ *   `content_main/entry.js:117025-117045`）。
+ *
+ * 本项目用一条消息承载两种动作（都是「转发给 content 脚本」）。
+ */
+export const interactivePayloadSchema = z.object({
+  /** 动作：`toggle-mouse-hover` / `selection-translate`。 */
+  action: z.enum(['toggle-mouse-hover', 'selection-translate']),
+  /** 目标标签页；省略时用当前活动标签页。 */
+  tabId: z.number().optional(),
 })
 
 /** 切换显示模式。 */
@@ -229,6 +292,12 @@ export const messageSchema = z.discriminatedUnion('type', [
     type: z.literal('edit:toggle'),
     payload: z.object({ enabled: z.boolean(), tabId: z.number().optional() }),
   }),
+  // 图标徽标（原版 `vb(text)` ⇒ `Ee("background",{method:"setBadge",data:{text}})`
+  // ⇒ `fK(tabId, text)`：`text` 非空 ⇒ 换成 `badge-icons/*`，空 ⇒ 换回 `icons/*`。
+  z.object({
+    type: z.literal('badge:set'),
+    payload: z.object({ text: z.string(), tabId: z.number().optional() }),
+  }),
   z.object({ type: z.literal('status:query'), payload: statusQueryPayloadSchema }),
   z.object({ type: z.literal('status:changed'), payload: pageStatusSchema }),
   z.object({ type: z.literal('config:get'), payload: configGetPayloadSchema }),
@@ -255,6 +324,11 @@ export const messageSchema = z.discriminatedUnion('type', [
     type: z.literal('translate:with-service'),
     payload: translateWithServicePayloadSchema,
   }),
+  z.object({
+    type: z.literal('translate:selection'),
+    payload: translateSelectionPayloadSchema,
+  }),
+  z.object({ type: z.literal('interactive:action'), payload: interactivePayloadSchema }),
   z.object({ type: z.literal('toggle:mode'), payload: toggleModePayloadSchema }),
   z.object({ type: z.literal('rule:match'), payload: ruleMatchPayloadSchema }),
   z.object({ type: z.literal('provider:list'), payload: providerListPayloadSchema }),

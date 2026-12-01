@@ -13,14 +13,32 @@
 
 | 项 | 值 |
 | --- | --- |
-| 复刻基线 | **Immersive Translate v1.34.4** |
-| 定基线日期 | 2026-10-27（Edge 自动升级后重基线） |
-| 主证据层 | `recovery-v1.34.4-unpack/`（wakaru ESM 模块树 + 801 条站点规则 + 103 服务索引） |
-| 函数级副本 | `recovery-v1.34.4-functions/`（6929 函数、出厂配置真值、trigram golden） |
-| 原插件安装目录 | `~/translator-agent-original-plugin/`（本机副本，8 个 bundle 齐全） |
+| 复刻基线 | **Immersive Translate v1.35.4**（2026-11-26 升级；此前口误"3.5.4"） |
+| 定基线日期 | 2026-11-26（商店 CRX 解包 + wakaru 重解包） |
+| 主证据层 | `recovery-v1.35.4-unpack/`（wakaru 7 bundle + **808 条站点规则** + CRX 解包 163 文件） |
+| 函数级副本 | `recovery-v1.35.4-functions/`（出厂配置真值）；历史 `recovery-v1.34.4-functions/`（6929 函数、trigram golden）仍有效 |
+| 原插件安装目录 | `~/translator-agent-original-plugin/` 仍是 **v1.34.4 历史副本**；当前基线取自商店 CRX 解包 `recovery-v1.35.4-unpack/original-1354/` |
 
 ⚠️ **前两版基线（1.33.3 / 1.34.3）的插件安装目录已被 Edge 自动升级覆盖删除**，
 其解包层只存在于 `~/translator-agent-recovery-archive/originals/`，物理上不可重建。
+
+---
+
+### 1.1 v1.34.4 → v1.35.4（2026-11-26 重基线）
+
+- **获取**：Chrome Web Store CRX 解包（id `bpoadfkcbjbfhfodiogcnhhhpibjhbnh`，manifest `version=1.35.4`），
+  163 文件；再 `wakaru --unpack=strict` 解包 7 个 bundle（含 `options_v2.js`，340 模块）。
+  Edge 安装目录也有 1.35.4，但 macOS TCC 阻止读取 ⇒ 走 CRX 路线。
+- **配置**：新增 16 / 变更 12 / 删除 0。关键出厂值变化：`sameLangCheck` true→**false**、
+  `google.retry` 1→2、`defaultTranslationServicesOrder` 22→**23**（插入 `browser-translator`）、
+  新增 `settingsPageVariant`/`paragraphGroupingRules` 等。
+- **站点规则**：801 → **808**（新增 7 / 变更 49）；新增字段 `paragraphGroupingRules`（2 条规则用）。
+- **代码**：bundle 体积 +7~15%、函数 6929→7424；混淆器重命名函数（按**代码内容**定位，
+  不能按函数名 diff）。翻译主链路按语义锚点核对为**纯重命名**，核心逻辑未变；实质新增为
+  `paragraphGroupingRules` 段落二次切分。
+- **UI**：新增 modern 设置页布局（默认，独立 `options_v2.js` + CSS）、popup 简洁模式。
+  本项目按用户裁决完整复刻 modern、删除 legacy，未实现功能的菜单不出现。
+- **逐项差异与决策**：`docs/process/V1354-ALIGNMENT-PLAN.md`；实现记录 ALIGNMENT F-084~F-088。
 
 ---
 

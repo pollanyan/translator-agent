@@ -17,29 +17,45 @@ import { readFileSync } from 'node:fs'
 /** 直接从 HTML 源码解析，不依赖 chrome/JS 运行时（纯结构护栏）。 */
 const HTML = readFileSync(new URL('../../public/options.html', import.meta.url), 'utf8')
 
-const navOrder = [...HTML.matchAll(/data-nav="([a-z_]+)"/g)].map((m) => m[1])
-const sectionOrder = [...HTML.matchAll(/data-section="([a-z_]+)"/g)].map((m) => m[1])
+// ⚠️ 原版 v1.35.4 的导航哈希/路由里有**连字符**（`selection-translation` /
+// `translation-rules`），不是下划线 ⇒ 字符类必须含 `-`，否则这些分区整体
+// 从统计里消失，断言会读成「只有 8 项」。
+const navOrder = [...HTML.matchAll(/data-nav="([a-z_-]+)"/g)].map((m) => m[1])
+const sectionOrder = [...HTML.matchAll(/data-section="([a-z_-]+)"/g)].map((m) => m[1])
 
 describe('Options 分区顺序与导航一致（v0.0.15 回归）', () => {
   it('导航项与 DOM section 数量一致（各 10 项）', () => {
+    // ⚠️ 2026-11-28（F-098）：「进阶设置」不再是独立分区（原版 v2 无此路由，
+    // 进阶项并入「基本设置」），同时新增「翻译规则」分区 ⇒ 数量仍是 10。
     assert.equal(navOrder.length, 10, `导航应有 10 项，实际 ${navOrder.length}`)
     assert.equal(sectionOrder.length, 10, `section 应有 10 项，实际 ${sectionOrder.length}`)
   })
 
   it('DOM section 顺序 === 导航顺序（点菜单不跳跃）', () => {
-    assert.deepEqual(sectionOrder, navOrder)
+    // ⚠️ 导航用**原版哈希**（连字符），分区键仍是内部标识（下划线）⇒ 比较前
+    //   统一成同一个命名空间（把连字符转成下划线）。
+    // 两个命名空间并非一一对应：分区键 `rules` 的原版哈希是 `translation-rules`
+    // （原版 `Fc` 导航项 `#translation-rules` 指向规则页）。
+    const NAV_TO_SECTION: Record<string, string> = { 'translation-rules': 'rules' }
+    const normalize = (id: string): string => NAV_TO_SECTION[id] ?? id.replace(/-/g, '_')
+    assert.deepEqual(sectionOrder, navOrder.map(normalize))
   })
 
   it('顺序与规格 §1.2 一致', () => {
+    // ⚠️ 2026-12-01（F-125）：导航哈希改用**原版 v1.35.4 的字面量**
+    //   （`options_v2.js` 的 `Fc` 导航定义：`#selection-translation` /
+    //   `#translation-rules`），此前用的是下划线 `#selection_translation`
+    //   与自造短名 `#rules` ⇒ `na(e)` 生成的跳转哈希与原版不一致。
+    //   分区键（`data-section`）保持不变，仍是 `selection_translation` / `rules`。
     assert.deepEqual(navOrder, [
       'general',
       'services',
       'ai',
       'terms',
-      'selection_translation',
+      'selection-translation',
       'mouse_hover',
+      'translation-rules',
       'shortcuts',
-      'advanced',
       'import_export',
       'about',
     ])
@@ -107,9 +123,18 @@ describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
     const opts = readFileSync(new URL('../../src/ui/options/index.ts', import.meta.url), 'utf8')
     assert.ok(opts.includes("'__more__'"), '下拉应有 more 哨兵选项')
     assert.ok(opts.includes('#services'), 'more 应跳转到 services')
-    // bug 护栏：选中 more 后必须先恢复值再跳转，不能留哨兵给保存流程
+    // bug 护栏：选中 more 后必须先恢复值再跳转，不能留哨兵给保存流程。
+    // ⚠️ 2026-11-28：原断言用 `indexOf` 在**整个文件**里找两处字符串的先后 ——
+    // 别的分区（AI 专家的「添加」按钮）也有 `nav.click()` ⇒ 位置比较会误判。
+    // ⇒ 改为**只在 `onServiceSelectChange` 函数体内**比较。
+    const handler = opts.slice(
+      opts.indexOf('function onServiceSelectChange'),
+      opts.indexOf('function onServiceSelectChange') + 600,
+    )
+    assert.ok(handler.includes('sService.value = currentTranslationService'))
     assert.ok(
-      opts.indexOf('sService.value = currentTranslationService') < opts.indexOf('nav.click()'),
+      handler.indexOf('sService.value = currentTranslationService') <
+        handler.indexOf('nav.click()'),
       '选中 more 后应先恢复下拉值，避免把 __more__ 写进 translationService',
     )
   })

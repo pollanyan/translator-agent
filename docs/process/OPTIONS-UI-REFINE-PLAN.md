@@ -18,6 +18,10 @@ Options 当前"小而密、横线多"，像后台管理表格；且可见开发�
 |---|---|---|
 | 1 | `cai-save`/`cai-restore`（操作自定义模型字段）却在 `pane-catalog`（第三方 Tab）；`pane-custom` 反而无 AI 按钮 | 把这组按钮移到 `pane-custom` 的 AI 块内 |
 | 2 | `cai-assistant` 下拉永远为空（只填充了 `a-assistant`） | `renderAssistantOptions()` 同时填充 `cAiFields.assistant` |
+> ⚠️ **现状（v0.0.101 起）**：第 3 项的「站点区域」下拉已**整体删除**（不再加徽标）——
+> 区域体现在提供商名称与 API 地址里，另一站地址由 `alternateBaseUrl` 提示。
+> 见 `ALIGNMENT-ORIGINAL.md` F-111。以下保留为当时的方案流水。
+
 | 3 | 「站点区域」下拉零消费（resolver 不读 region） | 按铁律加「开发中」徽标 |
 | 4 | 主题/字体在基本设置卡，保存却在术语库卡 | `saveGeneral()` 一并写 `translationTheme`/`selectTranslationFont`/`enableTranslationTheme` |
 

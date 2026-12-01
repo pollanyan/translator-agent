@@ -37,9 +37,13 @@ const PROTOCOL_PATHS: Record<ApiProtocol, string> = {
 
 /** 内置目录提供商的用户覆盖（options 页「保存」写入 settings）。 */
 export interface BuiltinProviderOverride {
+  /** 默认模型（用于翻译）。用户 2026-11-29 要求 9；未设置回退到目录首项。 */
+  model?: string
   apiUrl?: string
   apiProtocol?: ApiProtocol
   models?: { modelId: string; displayName?: string }[]
+  /** 服务显示名称（用户 2026-11-30 要求 3）；留空回退目录名称。 */
+  displayName?: string
   region?: string
   /**
    * **该提供商自己的** AI 通用设置（2026-11-14 服务级改造）。
@@ -117,8 +121,12 @@ export function resolveService(serviceId: string, ctx: ResolveContext): Resolved
     const factory = PROTOCOL_FACTORIES[apiProtocol]
     if (!factory) return null
     const models = override?.models ?? entry.defaultModels.map((modelId) => ({ modelId }))
-    const firstModel = models[0]?.modelId
-    if (!firstModel) return null
+    // 默认模型优先（用户 2026-11-29 要求 9：只有「设为默认」的模型参与翻译）；
+    // 未设置或不在目录里 ⇒ 回退到目录首项（原版 `models[0]` 的既有语义）。
+    const picked = override?.model
+    const defaultModel =
+      picked && models.some((m) => m.modelId === picked) ? picked : models[0]?.modelId
+    if (!defaultModel) return null
     const config: ServiceConfig = {
       // AI 服务默认批参数（对齐 registry 里 openai/claude 的配置）
       extends: 'ai',
@@ -131,7 +139,7 @@ export function resolveService(serviceId: string, ctx: ResolveContext): Resolved
         apiProtocol === 'anthropic-messages' ? ['{{', '}}', 'code'] : ['{', '}'],
       apiUrl: override?.apiUrl ?? entry.baseUrl,
       baseUrlApiPath: entry.endpointPath ?? PROTOCOL_PATHS[apiProtocol],
-      model: firstModel,
+      model: defaultModel,
       ...(apiProtocol === 'anthropic-messages'
         ? {
             headerConfigs: {
@@ -146,7 +154,7 @@ export function resolveService(serviceId: string, ctx: ResolveContext): Resolved
     return {
       factory,
       config,
-      label: entry.name,
+      label: ctx.builtinOverrides[serviceId]?.displayName?.trim() || entry.name,
       requiresCredential: true,
     }
   }
@@ -156,7 +164,12 @@ export function resolveService(serviceId: string, ctx: ResolveContext): Resolved
   if (custom) {
     const factory = PROTOCOL_FACTORIES[custom.apiProtocol]
     if (!factory) return null
-    const firstModel = custom.models?.[0]?.modelId
+    // 默认模型优先（同上）；未设置或不在目录里 ⇒ 目录首项。
+    const pickedCustom = custom.model
+    const firstModel =
+      pickedCustom && custom.models?.some((m) => m.modelId === pickedCustom)
+        ? pickedCustom
+        : custom.models?.[0]?.modelId
     const config: ServiceConfig = {
       extends: 'ai',
       requestTimeout: 101_000,
@@ -198,6 +211,8 @@ export function listConfiguredServices(ctx: ResolveContext): {
   requiresCredential: boolean
   /** 分组（原版 popup 按 free / pro / custom 分组渲染）。 */
   group: 'free' | 'pro' | 'custom'
+  /** 实际用于翻译的模型（用户 2026-11-29 要求 9：服务行要能判断能否删除）。 */
+  model?: string
 }[] {
   const out: {
     id: string
@@ -216,8 +231,22 @@ export function listConfiguredServices(ctx: ResolveContext): {
   // 内置目录提供商：有凭据（或已有覆盖配置）才出现 —— 原版语义「填入密钥即可使用」。
   for (const entry of BUILTIN_PROVIDER_CATALOG) {
     const hasCredential = Boolean(ctx.credentials[entry.id]?.apiKey)
-    if (hasCredential || ctx.builtinOverrides[entry.id]) {
-      out.push({ id: entry.id, name: entry.name, requiresCredential: true, group: 'pro' })
+    const override = ctx.builtinOverrides[entry.id]
+    if (hasCredential || override) {
+      const models = override?.models ?? entry.defaultModels.map((modelId) => ({ modelId }))
+      const picked = override?.model
+      out.push({
+        id: entry.id,
+        // 用户 2026-11-30 要求 3：显示名称可自定义，列表以它列出
+        name: override?.displayName?.trim() || entry.name,
+        requiresCredential: true,
+        group: 'pro',
+        ...(picked && models.some((m) => m.modelId === picked)
+          ? { model: picked }
+          : models[0]?.modelId
+            ? { model: models[0].modelId }
+            : {}),
+      })
     }
   }
   // 内置 AI 服务定义（openai / claude / gemini / deepl）：有凭据才出现。
@@ -228,11 +257,18 @@ export function listConfiguredServices(ctx: ResolveContext): {
   }
   // 自定义提供商：一律出现（没有密钥也能测试连通性，无鉴权网关同样合法）。
   for (const provider of ctx.customProviders) {
+    const models = provider.models ?? []
+    const picked = provider.model
     out.push({
       id: provider.providerId,
       name: provider.displayName ?? provider.providerId,
       requiresCredential: true,
       group: 'custom',
+      ...(picked && models.some((m) => m.modelId === picked)
+        ? { model: picked }
+        : models[0]?.modelId
+          ? { model: models[0].modelId }
+          : {}),
     })
   }
   return out

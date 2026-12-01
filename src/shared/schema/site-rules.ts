@@ -76,7 +76,13 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   // 「无需翻译」的正则（原版 `generalRule.noTranslateRegexp`，`$d()` mK_2.js:10919）
   'noTranslateRegexp',
   'paragraphMinTextCount',
-  'paragraphMinWordCount',
+  // v1.35.4：导航/表格行二次切分（出厂空，站点规则可开启）
+  'paragraphGroupingRules',
+  // 站点**建议**的翻译模式（原版 popup `ctx.rule.translationMode`，
+  // popup.js:103232 `let translationMode = ctx.rule.translationMode;`）。
+  // 出厂 808 条规则里只有 2 条设它（`pdf` / `mfacebook` → `translation`）。
+  // 消费点：popup「双语/仅译文」按钮的 tooltip 文案（三选一，见 updateModeButtonTitle）。
+  'translationMode',
   'blockMinTextCount',
   'blockMinWordCount',
   'mainFrameMinTextCount',

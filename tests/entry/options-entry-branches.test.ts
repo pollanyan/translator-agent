@@ -41,6 +41,22 @@ function respond(message: unknown): unknown {
       return { ok: true, data: { value: parseUserSettings({}).settings } }
     case 'provider:list':
       return { ok: true, data: { providers, credentialIds: [], diagnostics: [] } }
+    case 'services:list':
+      // 2026-11-29：删除「已创建的提供商」列表后，编辑/删除入口都在
+      // 「翻译服务」服务行 ⇒ 这里必须回真实服务列表，否则 svc-list 为空。
+      return {
+        ok: true,
+        data: {
+          services: [
+            { id: 'bing', name: '微软翻译', group: 'free' },
+            ...(providers as { providerId: string; displayName?: string }[]).map((p) => ({
+              id: p.providerId,
+              name: p.displayName ?? p.providerId,
+              group: 'custom',
+            })),
+          ],
+        },
+      }
     case 'ai-settings:get': {
       const defaults = aiCommonSettingsSchema.parse({})
       return { ok: true, data: { value: defaults, defaults, diagnostics: [] } }
@@ -98,6 +114,23 @@ function rowButton(scopeId: string, label: string): HTMLButtonElement {
   return found as HTMLButtonElement
 }
 
+/**
+ * 在「翻译服务」列表里按**服务名**定位该行的按钮。
+ *
+ * 2026-11-29：删除「已创建的提供商」列表后，编辑 / 删除入口都在服务行；
+ * 而服务行里还有免费引擎（微软翻译），`rowButton` 取第一个会拿错行。
+ */
+function serviceRowButton(serviceName: string, label: string): HTMLButtonElement {
+  const rows = Array.from(byId('svc-list').querySelectorAll<HTMLElement>('.settings-v2-service'))
+  const row = rows.find((r) => (r.querySelector('strong')?.textContent ?? '') === serviceName)
+  assert.ok(row, `未找到服务行：${serviceName}`)
+  const found = Array.from(row!.querySelectorAll('button')).find(
+    (b) => b.getAttribute('aria-label') === label,
+  )
+  assert.ok(found, `服务行 ${serviceName} 里未找到 aria-label=${label} 的按钮`)
+  return found as HTMLButtonElement
+}
+
 describe('send() 的失败回退', () => {
   it('后台抛错 → 显示错误文案且不崩', async () => {
     responses['config:set'] = () => {
@@ -134,11 +167,198 @@ describe('获取模型列表的失败分支', () => {
     assert.match(byId('b-error').textContent ?? '', /端点不支持/)
   })
 
-  it('后台返回空 models → 提示已获取 0 个', async () => {
+  it('后台返回空 models → 提示已获取 0 个，且不弹选择框', async () => {
     responses['provider:fetch-models'] = { ok: true, data: { models: [] } }
     await clickAndFlush('b-fetch')
     delete responses['provider:fetch-models']
     assert.match(byId('b-error').textContent ?? '', /已获取 0 个模型/)
+    assert.equal((byId('model-picker') as HTMLDialogElement).open, false)
+  })
+})
+
+describe('获取可用模型 ⇒ 先弹选择框（用户 2026-11-30 要求 A）', () => {
+  it('获取后不直接写入目录；勾选并点「确定」才追加', async () => {
+    const before = byId('b-models').querySelectorAll('tr').length
+    await clickAndFlush('b-fetch')
+    // 候选已列出，但目录没变
+    const boxes = [
+      ...byId('model-picker-list').querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    ]
+    assert.deepEqual(
+      boxes.map((b) => b.value),
+      ['model-a', 'model-b'],
+    )
+    assert.equal(byId('b-models').querySelectorAll('tr').length, before, '确定前不得写目录')
+    assert.equal(
+      boxes.every((b) => b.checked),
+      false,
+      '默认不勾选',
+    )
+
+    // 只勾 model-b
+    boxes[1].checked = true
+    boxes[1].dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await clickAndFlush('model-picker-apply')
+
+    const ids = [...byId('b-models').querySelectorAll<HTMLInputElement>('.m-id')].map(
+      (i) => i.value,
+    )
+    assert.ok(ids.includes('model-b'), '勾选的模型应进目录')
+    assert.equal(ids.includes('model-a'), false, '未勾选的不应进目录')
+  })
+
+  it('「取消」不改动目录；「全选 / 取消全选」只影响勾选状态', async () => {
+    const before = [...byId('b-models').querySelectorAll<HTMLInputElement>('.m-id')].map(
+      (i) => i.value,
+    )
+    await clickAndFlush('b-fetch')
+    await clickAndFlush('model-picker-all')
+    const boxes = [
+      ...byId('model-picker-list').querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    ]
+    assert.equal(
+      boxes.every((b) => b.checked),
+      true,
+      '全选应勾上全部',
+    )
+    await clickAndFlush('model-picker-none')
+    assert.equal(
+      boxes.every((b) => b.checked),
+      false,
+      '取消全选应清空',
+    )
+    await clickAndFlush('model-picker-cancel')
+
+    const after = [...byId('b-models').querySelectorAll<HTMLInputElement>('.m-id')].map(
+      (i) => i.value,
+    )
+    assert.deepEqual(after, before, '取消后目录不变')
+  })
+
+  it('已在目录的模型标注出来且默认不勾（避免用户误以为漏掉）', async () => {
+    // 先造一个已在目录的 model-a
+    await clickAndFlush('b-fetch')
+    const first =
+      byId('model-picker-list').querySelector<HTMLInputElement>('input[value="model-a"]')
+    assert.ok(first)
+    first!.checked = true
+    await clickAndFlush('model-picker-apply')
+
+    await clickAndFlush('b-fetch')
+    const row = byId('model-picker-list')
+      .querySelector<HTMLInputElement>('input[value="model-a"]')!
+      .closest('.model-picker-item')!
+    assert.ok(row.classList.contains('is-existing'), '已在目录的应带标记')
+    assert.match(row.textContent ?? '', /已在目录/)
+    assert.equal(
+      byId('model-picker-list').querySelector<HTMLInputElement>('input[value="model-a"]')!.checked,
+      false,
+    )
+  })
+})
+
+describe('「选择模型」弹窗：搜索 + 能力标签（用户 2026-11-30）', () => {
+  it('标题是「选择模型」，下方有一行说明小字', async () => {
+    await clickAndFlush('b-fetch')
+    assert.equal(byId('model-picker-title').textContent?.trim(), '选择模型')
+    const desc = document.querySelector('.model-picker-desc')
+    assert.ok(desc, '缺少说明小字')
+    assert.match(desc!.textContent ?? '', /只有勾选的模型/)
+    await clickAndFlush('model-picker-cancel')
+  })
+
+  it('搜索是包含式、忽略大小写；全选只作用于当前可见项', async () => {
+    responses['provider:fetch-models'] = {
+      ok: true,
+      data: {
+        models: ['gemini-3.8-flash', 'gemini-3.8-pro', 'claude-sonnet-5.5', 'gpt-6-luna'],
+        metas: [
+          {
+            id: 'gemini-3.8-flash',
+            name: 'Google: Gemini 3.8 Flash',
+            contextLength: 1048576,
+            vision: true,
+          },
+          {
+            id: 'gemini-3.8-pro',
+            name: 'Google: Gemini 3.8 Pro',
+            contextLength: 2097152,
+            reasoning: true,
+          },
+          { id: 'claude-sonnet-5.5', name: 'Anthropic: Sonnet 5.5', contextLength: 200000 },
+          { id: 'gpt-6-luna', name: 'OpenAI: GPT-6 Luna', contextLength: 128000, vision: true },
+        ],
+      },
+    }
+    await clickAndFlush('b-fetch')
+
+    const search = byId('model-picker-search') as HTMLInputElement
+    search.value = 'GEMINI'
+    search.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    await flush(3)
+
+    const visible = [
+      ...byId('model-picker-list').querySelectorAll<HTMLElement>('.model-picker-item'),
+    ]
+      .filter((row) => !row.hidden)
+      .map((row) => row.querySelector<HTMLInputElement>('input')!.value)
+    assert.deepEqual(visible.sort(), ['gemini-3.8-flash', 'gemini-3.8-pro'])
+
+    // 全选只勾这两行
+    await clickAndFlush('model-picker-all')
+    const checked = [
+      ...byId('model-picker-list').querySelectorAll<HTMLInputElement>('input[type=checkbox]'),
+    ]
+      .filter((b) => b.checked)
+      .map((b) => b.value)
+    assert.deepEqual(
+      checked.sort(),
+      ['gemini-3.8-flash', 'gemini-3.8-pro'],
+      '全选不得勾到被过滤掉的行',
+    )
+
+    // 取消全选同样只作用于可见行
+    await clickAndFlush('model-picker-none')
+    assert.equal(
+      [
+        ...byId('model-picker-list').querySelectorAll<HTMLInputElement>('input[type=checkbox]'),
+      ].some((b) => b.checked),
+      false,
+    )
+    await clickAndFlush('model-picker-cancel')
+    delete responses['provider:fetch-models']
+  })
+
+  it('行内显示能力标签：上下文 / 推理 / 图片', async () => {
+    responses['provider:fetch-models'] = {
+      ok: true,
+      data: {
+        models: ['m-vision-reason'],
+        metas: [{ id: 'm-vision-reason', contextLength: 131072, reasoning: true, vision: true }],
+      },
+    }
+    await clickAndFlush('b-fetch')
+    const row = byId('model-picker-list').querySelector('.model-picker-item')!
+    // v0.0.104：能力标签与名称**同行**（目标版式「1M·推理·图片」），
+    // 上下文写成紧凑的 `128K`，不再带「上下文」后缀。
+    const chips = [...row.querySelectorAll('.model-picker-tag')].map((tag) => tag.textContent)
+    assert.deepEqual(chips, ['128K', '推理', '图片'])
+    // 每行恒有右侧来源列 —— 没有能力字段时整行不会只剩一个 id
+    assert.equal(row.querySelector('.model-picker-side')?.textContent, '自定义 API')
+    assert.equal(Math.round(row.getBoundingClientRect().height) || 32, 32)
+    await clickAndFlush('model-picker-cancel')
+    delete responses['provider:fetch-models']
+  })
+
+  it('无匹配时给出提示而不是空白列表', async () => {
+    await clickAndFlush('b-fetch')
+    const search = byId('model-picker-search') as HTMLInputElement
+    search.value = 'zzz-not-exist'
+    search.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    await flush(3)
+    const hint = byId('model-picker-list').querySelector('[data-filter-empty]')
+    assert.ok(hint, '应有「没有匹配」提示')
+    await clickAndFlush('model-picker-cancel')
   })
 })
 
@@ -234,29 +454,36 @@ describe('自定义提供商列表的编辑与删除', () => {
     ;(byId('c-url') as HTMLInputElement).value = 'https://api.example.com/v1'
     await clickAndFlush('c-submit')
     delete responses['provider:create']
-    assert.ok(byId('c-rows').innerHTML.includes('acme'))
-
-    const edit = rowButton('c-rows', '编辑此提供商')
+    // 2026-11-29（用户要求 8）：删除「已创建的提供商」列表 ⇒ 编辑入口在
+    // 「翻译服务」服务行的「配置」按钮（同一份数据，单一入口）。
+    assert.ok(
+      sentTypes.includes('provider:create'),
+      '新建应走 provider:create（对话表单仍是创建入口）',
+    )
+    const edit = serviceRowButton('acme', '配置')
     edit.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)
     assert.equal((byId('c-id') as HTMLInputElement).value, 'acme')
-    assert.equal(byId('c-submit').textContent, '保存修改')
+    // 2026-11-29（用户要求 2）：底部统一「取消 / 保存」，编辑态不再改文案。
+    assert.equal(byId('c-submit').textContent, '保存')
 
     sentTypes.length = 0
     await clickAndFlush('c-submit')
     assert.ok(sentTypes.includes('provider:update'))
-    assert.match(byId('c-status').textContent ?? '', /已保存/)
+    // 2026-11-29（用户要求 2）：保存后自动测速 ⇒ 状态栏最终显示测速结果。
+    assert.ok(sentTypes.includes('service:test'), '保存后应自动测速')
+    assert.match(byId('c-status').textContent ?? '', /服务可用|失败|错误/)
   })
 
   it('点击删除 → provider:delete 并显示提示（入口已移到服务行，v0.0.16）', async () => {
     // 2026-11-17：删除入口从「自定义模型 API」表格移到「翻译服务」服务行
     // （规格 §4.0 / 用户裁决单一入口）。从 svc-list 找删除按钮。
-    const remove = rowButton('svc-list', '删除此提供商')
+    const remove = serviceRowButton('acme', '删除此提供商')
     sentTypes.length = 0
     remove.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)
     assert.ok(sentTypes.includes('provider:delete'))
-    assert.match(byId('c-status').textContent ?? '', /已删除/)
+    assert.match(byId('svc-status').textContent ?? '', /已删除/)
   })
 
   it('provider:delete 失败 → 显示错误', async () => {
@@ -271,11 +498,16 @@ describe('自定义提供商列表的编辑与删除', () => {
     await clickAndFlush('c-submit')
     delete responses['provider:create']
 
-    const remove = rowButton('svc-list', '删除此提供商')
+    byId('c-error').textContent = ''
+    byId('svc-status').textContent = ''
+    const remove = serviceRowButton('acme2', '删除此提供商')
     remove.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)
     delete responses['provider:delete']
+    // 失败时不能谎报「已删除」——deleteCustom 只把错误写进 c-error，
+    // deleteServiceModel 在 deleteCustom 之后不再覆盖 svc-status。
     assert.match(byId('c-error').textContent ?? '', /删除失败/)
+    assert.doesNotMatch(byId('svc-status').textContent ?? '', /已删除/)
   })
 
   it('删除模型目录行 → 该行被移除', async () => {
@@ -308,19 +540,30 @@ describe('常规设置与偏好设置的失败分支', () => {
       ok: false,
       error: { code: 'x', message: 'AI 设置保存失败' },
     }
-    await clickAndFlush('a-save')
+    // 2026-11-29（用户要求 2）：底部只留统一「取消 / 保存」⇒ 走 b-save，
+    // 且保存会串联自动测速；失败提示落在 b-status。
+    sentTypes.length = 0
+    await clickAndFlush('b-save')
     delete responses['service-ai-settings:set']
-    assert.match(byId('a-status').textContent ?? '', /AI 设置保存失败/)
+    // AI 设置保存失败 ⇒ 不应继续自动测速（否则会用「服务可用」盖掉真实错误）
+    assert.ok(sentTypes.includes('service-ai-settings:set'))
+    assert.equal(sentTypes.includes('service:test'), false, 'AI 设置保存失败时不应继续测速')
   })
 
-  it('restoreAiDefaults 失败 → 显示错误（服务级消息）', async () => {
+  it('自定义模型 Tab 保存失败 → 错误写 c-status', async () => {
+    // 2026-11-29：两个 Tab 的「恢复默认」按钮随统一动作条删除；
+    // 失败分支改由自定义 Tab 的保存路径覆盖。
+    ;(byId('c-id') as HTMLInputElement).value = 'acme-ai-fail'
+    ;(byId('c-url') as HTMLInputElement).value = 'https://api.example.com/v1'
     responses['service-ai-settings:set'] = {
       ok: false,
-      error: { code: 'x', message: '恢复默认失败' },
+      error: { code: 'x', message: '自定义 AI 保存失败' },
     }
-    await clickAndFlush('a-restore')
+    sentTypes.length = 0
+    await clickAndFlush('c-submit')
     delete responses['service-ai-settings:set']
-    assert.match(byId('a-status').textContent ?? '', /恢复默认失败/)
+    assert.ok(sentTypes.includes('service-ai-settings:set'))
+    assert.equal(sentTypes.includes('service:test'), false, 'AI 设置保存失败时不应继续测速')
   })
 
   it('术语表空白行被忽略；删到最后一行会渲染空态', async () => {

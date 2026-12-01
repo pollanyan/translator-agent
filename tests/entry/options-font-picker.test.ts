@@ -67,11 +67,17 @@ after(() => {
 })
 
 describe('设置页 · 设置字体', () => {
-  it('存在「设置字体」折叠块、「输入自定义字体」勾选框与自定义输入框', () => {
-    const details = document.querySelector('#p-font-details')
-    assert.ok(details, '缺少 #p-font-details')
-    assert.equal(details.tagName.toLowerCase(), 'details')
-    assert.ok(details.querySelector('summary')?.textContent?.includes('设置字体'))
+  it('存在「字体」弹出层、「输入自定义字体」勾选框与自定义输入框', () => {
+    // ⚠️ 2026-11-29（D-033）：原先是 `<details>` 折叠块，
+    // 原版 v1.35.4 modern 页是**底部按钮 + 弹出层**
+    // （`options_v2/entry.js:134025-134060` 的 `mv` popover）⇒ 改成弹出层。
+    const panel = document.querySelector('#p-font-details')
+    assert.ok(panel, '缺少 #p-font-details')
+    assert.equal(panel.tagName.toLowerCase(), 'div')
+    assert.ok(panel.classList.contains('settings-v2-style-popover'))
+    assert.ok(
+      panel.querySelector('.settings-v2-style-popover-title')?.textContent?.includes('字体'),
+    )
     assert.ok(byId('p-font-custom'))
     assert.ok(byId('p-font'))
     assert.equal(byId<HTMLInputElement>('p-font').placeholder, '字体')

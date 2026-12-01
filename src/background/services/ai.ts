@@ -52,6 +52,7 @@ import {
   BaseTranslationService,
   TranslationError,
   withRequestTimeout,
+  type RateLimit,
   type ServiceConfig,
   type TranslateRequest,
   type TranslateResult,
@@ -119,6 +120,17 @@ export class AiTranslationService extends BaseTranslationService {
   /** 原版 AI 基类 `cd`：`maxTextGroupLength=1`（AI 路径实际用服务级配置值）。 */
   override readonly maxTextGroupLength = 1
 
+  /**
+   * AI 服务的默认限流 = `{ limit: 10, interval: 1300 }`。
+   *
+   * 证据：原版 AI 基类 `Dg.getDefaultRateLimit()`
+   * （`background/entry.js:26334-26339`）—— 与基类 `Re` 的 7/1250 不同。
+   * 服务配置的 `limit` / `interval` 仍可覆盖（设置页「每秒最大请求数」）。
+   */
+  protected override getDefaultRateLimit(): RateLimit {
+    return { limit: 10, interval: 1300 }
+  }
+
   protected readonly aiConfig: AiServiceConfig
 
   constructor(serviceConfig: ServiceConfig) {
@@ -173,7 +185,36 @@ export class AiTranslationService extends BaseTranslationService {
    * ⇒ **批量路径的系统提示词恒为 `aiBatch.taskSystemPrompt`**，
    * `systemPrompt` / `multipleSystemPrompt` 只在非批量路径用。
    */
-  protected buildBody(texts: string[], from: string, to: string): Record<string, unknown> {
+  protected buildBody(
+    texts: string[],
+    from: string,
+    to: string,
+    promptOverride?: { systemPrompt: string; userPrompt: string },
+  ): Record<string, unknown> {
+    const vars = { to, from, target_language: to }
+    const termsPrompt = String(this.aiConfig.termsPrompt ?? '')
+
+    // ⚠️ **自定义提示词路径**（划词翻译，原版 `content_main/rc.js:1376-1436`）：
+    // 原版划词请求体是 `messages: [system, user]`，**原样使用**提示词，
+    // 不套批量标记协议、不追加纯文本协议（那是网页翻译的协议）。
+    if (promptOverride) {
+      const body: Record<string, unknown> = {
+        model: this.getModel(),
+        messages: [
+          { role: 'system', content: promptOverride.systemPrompt },
+          { role: 'user', content: promptOverride.userPrompt },
+        ],
+        temperature: this.aiConfig.temperature ?? 0,
+        stream: false,
+      }
+      const maxTokens = this.aiConfig.max_tokens
+      if (typeof maxTokens === 'number') body.max_tokens = maxTokens
+      for (const [key, value] of Object.entries(this.aiConfig.bodyConfigs ?? {})) {
+        body[key] = value
+      }
+      return body
+    }
+
     const isMultiple = texts.length > 1
     const items: AiBatchItem[] = texts.map((text, index) => ({ id: `p${index}`, text }))
     // 原版 `Sh()`：多条且源文本**不含协议标记行** ⇒ 标记协议；
@@ -198,8 +239,6 @@ export class AiTranslationService extends BaseTranslationService {
         ? String(this.aiConfig.prompt ?? AI_PROMPT)
         : batchUserPrompt
 
-    const vars = { to, from, target_language: to }
-    const termsPrompt = String(this.aiConfig.termsPrompt ?? '')
     // ⚠️ **只插值一次**：分两次插值会把第一次没提供的占位符（如
     // `{{terms_prompt}}`）提前清空，第二次就补不回来了。
     const systemPrompt = useMarkers
@@ -263,6 +302,7 @@ export class AiTranslationService extends BaseTranslationService {
     from: string,
     to: string,
     signal?: AbortSignal,
+    promptOverride?: { systemPrompt: string; userPrompt: string },
   ): Promise<string> {
     let response: Response
     // 请求超时（原版 `qn.js:91-93` 的 `requestTimeout`）
@@ -271,7 +311,7 @@ export class AiTranslationService extends BaseTranslationService {
       response = await fetch(this.getEndpoint(), {
         method: 'POST',
         headers: this.buildHeaders(),
-        body: JSON.stringify(this.buildBody(texts, from, to)),
+        body: JSON.stringify(this.buildBody(texts, from, to, promptOverride)),
         signal: timeout.signal,
       })
     } catch (error) {
@@ -286,7 +326,39 @@ export class AiTranslationService extends BaseTranslationService {
     }
 
     if (!response.ok) {
-      throw new TranslationError('httpError', `AI 服务 HTTP ${response.status}`, {
+      // ⚠️ **必须把提供商返回的错误正文带出来**（2026-11-30 用户主诉：
+      // 「获取可用模型能成功，但点测速始终不过，API Key / baseURL 都是对的」）。
+      //
+      // 证据：原版非 2xx 分支（`background.js` 的
+      // `}else{…let h;try{h=await f.text()}catch…;let b="";h&&(b=h.slice(0,500));
+      //  …throw new F("fetchError", y)…}`）—— message 就是**响应体前 500 字**，
+      // 不是 `HTTP 404` 这种壳文案。原版因此能把
+      // `{"error":{"message":"No endpoints found for …"}}` 直接呈现给用户。
+      let detail = ''
+      try {
+        detail = (await response.text()).slice(0, 500)
+      } catch {
+        // 响应体读不出来（连接中断等）⇒ 退回状态码文案
+      }
+      // 响应体常是 `{"error":{"message":"…"}}`：抽出 message 给用户看，
+      // 抽不出来就整段截断（与原版一致）。
+      let shown = detail.trim()
+      try {
+        const parsed = JSON.parse(shown) as {
+          error?: { message?: unknown } | string
+          message?: unknown
+        }
+        const message =
+          (typeof parsed.error === 'object' &&
+          parsed.error &&
+          typeof parsed.error.message === 'string'
+            ? parsed.error.message
+            : undefined) ?? (typeof parsed.message === 'string' ? parsed.message : undefined)
+        if (message) shown = message
+      } catch {
+        // 不是 JSON（HTML 网关错误页等）⇒ 保留原文
+      }
+      throw new TranslationError('httpError', shown || `AI 服务 HTTP ${response.status}`, {
         retryable: response.status >= 500 || response.status === 429,
         status: response.status,
       })
@@ -329,12 +401,12 @@ export class AiTranslationService extends BaseTranslationService {
   }
 
   async translateList(request: TranslateRequest): Promise<TranslateResult> {
-    const { text, from, to, signal } = request
+    const { text, from, to, signal, promptOverride } = request
     if (text.length === 0) {
       return { text: [], from, to }
     }
 
-    const content = await this.requestContent(text, from, to, signal)
+    const content = await this.requestContent(text, from, to, signal, promptOverride)
     const parsed = parseMarkerBatchResponse(content)
     const translated = this.mapResponseToItems(content, text.length)
 

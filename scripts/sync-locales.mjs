@@ -29,6 +29,8 @@ const uiFiles = [
   'public/options.html',
   'src/ui/popup/index.ts',
   'src/ui/options/index.ts',
+  // options-modern 外壳（设置页搜索弹层等）也持有 UI 文案。
+  'src/ui/options-modern/index.ts',
 ]
 
 /**

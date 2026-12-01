@@ -31,6 +31,10 @@ const RULES = [
   { id: 'docs', matches: 'example.com/docs/*', excludeMatches: 'example.com/docs/private*' },
   { id: 'multi', matches: ['a.example.org', 'b.example.org'] },
   { matches: 'noid.example.net' },
+  // 站点**建议**的翻译模式（原版 `pdf` / `mfacebook` 两条规则的做法）。
+  { id: 'pdf', matches: 'pdf.example.com/*', translationMode: 'translation' },
+  // 后命中的规则覆盖前一条（mergeRule 裸键语义）。
+  { id: 'dual-force', matches: 'pdf.example.com/*', translationMode: 'dual' },
 ]
 
 const settings = { generalRule: { selectors: ['original'] } } as unknown as UserSettings
@@ -68,8 +72,9 @@ describe('site-rules.ts · 成功加载并缓存 + 全部导出分支', () => {
     // 后续全部命中缓存，不再 fetch
     assert.deepEqual(await matchSiteRuleIds(wikiUrl), ['wiki'])
     assert.deepEqual(await matchSiteRules(wikiUrl), {
-      total: 4,
+      total: 6,
       matched: [{ id: 'wiki', matches: [] }], // matches 为字符串 → []
+      translationMode: null,
     })
 
     // applySiteRules：url 为空 / 无匹配 / 被 excludeMatches 排除 → 原样返回同一对象
@@ -86,27 +91,48 @@ describe('site-rules.ts · 成功加载并缓存 + 全部导出分支', () => {
     // 数组 matches → map(String) 分支；docs 命中（字符串 matches → []）
     assert.deepEqual(await matchSiteRuleIds('https://a.example.org/page'), ['multi'])
     assert.deepEqual(await matchSiteRules('https://a.example.org/page'), {
-      total: 4,
+      total: 6,
       matched: [{ id: 'multi', matches: ['a.example.org', 'b.example.org'] }],
+      translationMode: null,
     })
     assert.deepEqual(await matchSiteRuleIds('https://example.com/docs/getting-started'), ['docs'])
     assert.deepEqual(await matchSiteRules('https://example.com/docs/getting-started'), {
-      total: 4,
+      total: 6,
       matched: [{ id: 'docs', matches: [] }],
+      translationMode: null,
     })
 
     // 无 id 规则 → String(rule.id ?? '') 的兜底分支
     assert.deepEqual(await matchSiteRuleIds('https://noid.example.net/anything'), [''])
     assert.deepEqual(await matchSiteRules('https://noid.example.net/anything'), {
-      total: 4,
+      total: 6,
       matched: [{ id: '', matches: [] }],
+      translationMode: null,
     })
 
     // matchSiteRules：url 为空 → total=rules.length, matched=[]
-    assert.deepEqual(await matchSiteRules(undefined), { total: 4, matched: [] })
+    assert.deepEqual(await matchSiteRules(undefined), {
+      total: 6,
+      matched: [],
+      translationMode: null,
+    })
 
     // 关键断言：只读一次，getURL 也只调一次
     assert.equal(fetchCalls.n, 1)
     assert.equal(getUrlCalls.n, 1)
+  })
+})
+
+describe('site-rules.ts · 站点建议的翻译模式（translationMode）', () => {
+  it('命中规则时返回合并后的 translationMode（后者覆盖前者）', async () => {
+    g.chrome = { runtime: { getURL: (path: string) => `chrome-extension://test/${path}` } }
+    globalThis.fetch = (async () => new Response(JSON.stringify(RULES))) as typeof fetch
+
+    const reply = await matchSiteRules('https://pdf.example.com/a')
+    assert.equal(reply.translationMode, 'dual', '后命中的规则应覆盖前一条')
+    assert.deepEqual(
+      reply.matched.map((r) => r.id),
+      ['pdf', 'dual-force'],
+    )
   })
 })

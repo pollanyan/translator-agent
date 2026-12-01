@@ -170,6 +170,32 @@ export const STORAGE_KEYS = {
   diagnostics: `${STORAGE_PREFIX}Diagnostics`,
   customProviders: `${STORAGE_PREFIX}CustomProviders`,
   aiCommonSettings: `${STORAGE_PREFIX}AiCommonSettings`,
+  /**
+   * **各翻译服务的测速结果**（2026-11-27）。
+   *
+   * ⚠️ 用户要求：「点击测速，如果正常，那个绿圆点**一直保持**，除非下次测试发生异常，
+   * 反之依然」⇒ 光存在内存里不够 —— **页面一刷新就没了** ⇒ 必须落盘。
+   *
+   * 放在**独立键**（不混进 `config`）⇒ ① 不会污染配置导出（`exportConfig()`
+   * 只读 config / customProviders / aiCommonSettings 三个键）；
+   * ② 测速是**运行时状态**（不是用户配置），不该跟着「导入/导出」走。
+   *
+   * 原版对照：原版把测速状态放在内存 `overlay`
+   * （`options_v2/entry.js:121950`）⇒ 原版刷新就没了；
+   * 本项目按用户要求**加强**为持久化（登记为有意差异）。
+   */
+  serviceTestStates: `${STORAGE_PREFIX}ServiceTestStates`,
+  /**
+   * **「插件外观」偏好的跨 bundle 传递键**（`localStorage`，不是 `chrome.storage`）。
+   *
+   * 原版证据：`options_v2/entry.js:41290-41322` —— 「插件外观」三选一
+   * （跟随系统 / 浅色 / 深色）写 `localStorage["side-panel-theme"]`，
+   * **不是**配置字段（原版因此不进配置导出）。
+   *
+   * ⚠️ 我们的设置页是两个 bundle（`options.js` 读配置 + `options-modern-shell.js`
+   * 建外壳）⇒ 外壳拿不到配置 ⇒ 用 `localStorage` 传递（与原版的存储位置一致）。
+   */
+  settingsPageTheme: 'immersiveTranslateSettingsPageTheme',
   // ⚠️ 2026-11-25：站点翻译偏好的独立存储键已**退役**。
   // 原版 popup 的「始终翻译本站 / 从不翻译本站」写的是**顶层配置**
   // `translationUrlPattern`（`matches` / `excludeMatches`），

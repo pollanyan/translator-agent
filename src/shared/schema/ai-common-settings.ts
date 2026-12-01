@@ -273,12 +273,43 @@ export const aiCommonSettingsSchema = z.looseObject({
   enableAiContext: z.boolean().default(false),
   /** AI 专家（提示词预设）id。原版 `assistantId`，出厂 `common`。 */
   assistantId: z.string().default('common'),
-  /** 每秒最大请求数。原版 `limit`；基类默认 `{limit:7, interval:1250}`。 */
-  limit: z.number().positive().default(7),
-  /** 限流间隔（毫秒）。原版 `interval`。 */
-  interval: z.number().int().positive().default(1250),
-  /** 是否启用富文本翻译。原版 `enableRichTranslate`。 */
-  enableRichTranslate: z.boolean().default(false),
+  /**
+   * 每秒最大请求数。原版 `limit`。
+   *
+   * ⚠️ **AI 服务的默认限流不是基类的 7/1250**：AI 基类 `Dg` 覆写了
+   * `getDefaultRateLimit()` ⇒ `{ limit: 10, interval: 1300 }`
+   * （`background/entry.js:26334-26339`；基类 `Re` 的 7/1250 在 `:18233-18237`）。
+   * 设置页展示的是 AI 服务，故出厂值与 `Dg` 一致（2026-11-30 用户要求 5：
+   * 「翻译通用设置，请参考原插件默认值」）。
+   */
+  limit: z.number().positive().default(10),
+  /** 限流间隔（毫秒）。原版 `interval`；AI 基类 `Dg` 为 1300。 */
+  interval: z.number().int().positive().default(1300),
+  /**
+   * 并发数。原版 `concurrencyLimit`（服务配置项 `JDe`
+   * `options_v2/entry.js:125365-125372`：`min:1, step:1`，留空用服务默认）。
+   *
+   * 原版取默认值：`getDefaultConcurrencyLimit()` = **200**
+   * （`background/entry.js:18239`，基类 `Re`）。
+   *
+   * ⚠️ **AI 基类 `Dg`（`:25051-26912`）没有覆写这个方法** ⇒ AI 服务同样继承
+   * 200。`background/entry.js:21237` 的 `4` 与 `options_v2/$U.js:988` 的 `4`
+   * 都属于**浏览器翻译服务**（`Mg` / `ux extends Vt`），与本项目实现的 AI
+   * 服务无关（2026-11-30 复核纠正了此前误引）。
+   *
+   * `null` = 未设置（沿用服务默认），与「填数值」区分开；设置页占位符显示
+   * 服务类实际默认值（`Jh[type].prototype.getDefaultConcurrencyLimit()`，
+   * `options_v2/entry.js:125526`）。
+   */
+  concurrencyLimit: z.number().int().min(1).nullable().default(null),
+  /**
+   * 是否启用富文本翻译。原版 `enableRichTranslate`。
+   *
+   * 出厂默认 **true**：`translationServices.ai` 本身未声明该键（继承
+   * `Dg.r$ = { type: "boolean", default: true, optional: true }`，
+   * `options_v2/jl.js:43-51`），而绝大多数 AI 服务也显式写 `true`。
+   */
+  enableRichTranslate: z.boolean().default(true),
   /** AI 批量翻译模式。 */
   aiBatch: aiBatchSettingsSchema.prefault({}),
   /** 系统提示词（逐字保留原版原文）。 */

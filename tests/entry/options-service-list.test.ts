@@ -72,7 +72,7 @@ after(() => {
 
 describe('翻译服务列表（DeepSeek 两态 · 2026-11-14 方案 §1.3）', () => {
   it('第一态：未配置服务时列表为空，不预置任何内置提供商', () => {
-    const rows = Array.from(document.querySelectorAll<HTMLElement>('.svc-item'))
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('.settings-v2-service'))
     assert.equal(rows.length, 0, '不应预置未配置的服务')
     const empty = document.getElementById('svc-empty')
     assert.notEqual(getComputedStyle(empty!).display, 'none', '空态应可见')
@@ -94,26 +94,24 @@ describe('翻译服务列表（DeepSeek 两态 · 2026-11-14 方案 §1.3）', (
   })
 })
 
-describe('「启用译文主题」开关', () => {
-  it('用户主动关闭后，保存写入 translationTheme=none', async () => {
+describe('译文显示样式（主题下拉）', () => {
+  // ⚠️ 2026-11-29（D-033）：原先这里测的是「启用译文主题」开关
+  // （原版 v1.35.4 modern 页**没有**这个开关）⇒ 删掉开关后，
+  // 主题关闭靠下拉选「无」（`translationTheme.none`），开启靠选具体主题。
+  it('下拉选「无」时保存写入 translationTheme=none', async () => {
     sentPatches.length = 0
-    const toggle = byId('p-theme-enable') as HTMLInputElement
-    assert.equal(toggle.checked, true, '默认应勾选')
-    toggle.checked = false
-    toggle.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    const theme = byId('p-theme') as HTMLSelectElement
+    theme.value = 'none'
     await flush(4)
     byId('p-save').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)
     const patch = sentPatches.at(-1)
     const rule = patch?.generalRule as Record<string, unknown> | undefined
-    assert.equal(rule?.translationTheme, 'none', `关闭开关应写入 none：${JSON.stringify(patch)}`)
+    assert.equal(rule?.translationTheme, 'none', `选「无」应写入 none：${JSON.stringify(patch)}`)
   })
 
-  it('开启时保存写入所选主题', async () => {
+  it('下拉选具体主题时保存写入该主题', async () => {
     sentPatches.length = 0
-    const toggle = byId('p-theme-enable') as HTMLInputElement
-    toggle.checked = true
-    toggle.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     const theme = byId('p-theme') as HTMLSelectElement
     theme.value = 'highlight'
     await flush(4)

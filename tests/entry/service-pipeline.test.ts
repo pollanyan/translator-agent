@@ -142,6 +142,37 @@ describe('服务配置 → 翻译执行打通（集成）', () => {
     assert.equal(body.model, 'deepseek-chat')
   })
 
+  // 2026-11-30 用户主诉：「能获取到模型列表，但点测速始终不过」。
+  // 目录为空时**沿用原版兜底模型**（`this.model = t.model || "gpt-3.5-turbo-1106"`），
+  // 但失败消息必须补一句可操作提示 —— 否则用户只看到「模型不存在」
+  // 这种与自己配置无关的文案。断言：请求仍发出（对齐原版），消息带提示。
+  it('service:test 在服务没有任何模型时，失败消息补「先获取可用模型」提示', async () => {
+    const before = state.fetchCalls.length
+    await dispatch({
+      type: 'provider:create',
+      payload: {
+        provider: {
+          providerId: 'empty-models',
+          displayName: '空目录',
+          apiUrl: 'https://empty.example/v1',
+          apiProtocol: 'openai-chat-completions',
+          models: [],
+        },
+      },
+    })
+    await dispatch({
+      type: 'credential:set',
+      payload: { providerId: 'empty-models', apiKey: 'sk-empty' },
+    })
+    const reply = await dispatch({ type: 'service:test', payload: { serviceId: 'empty-models' } })
+    assert.equal(reply.ok, false)
+    assert.equal(reply.error?.code, 'service_test_failed')
+    assert.match(reply.error?.message ?? '', /获取可用模型/)
+    // 对齐原版：兜底模型仍会发出去（这里 mock 回 200 空数组 ⇒ 解析失败），
+    // 关键是把「缺模型」这件事说清楚。
+    assert.ok(state.fetchCalls.length > before, '兜底模型请求仍应发出（原版口径）')
+  })
+
   it('service:test 对 Anthropic 协议注入 x-api-key（而非 Authorization）', async () => {
     const before = state.fetchCalls.length
     const reply = await dispatch({ type: 'service:test', payload: { serviceId: 'claude-gw' } })

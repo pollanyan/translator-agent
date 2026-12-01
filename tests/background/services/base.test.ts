@@ -15,6 +15,8 @@ import {
   type TranslateRequest,
   type TranslateResult,
 } from '../../../src/background/services/base.ts'
+import { AiTranslationService } from '../../../src/background/services/ai.ts'
+import { aiCommonSettingsSchema } from '../../../src/shared/schema/ai-common-settings.ts'
 
 /** 测试用的最小服务实现。 */
 class TestService extends BaseTranslationService {
@@ -80,6 +82,12 @@ describe('getConcurrencyLimit', () => {
   it('非法值（<= 0）回退默认', () => {
     assert.equal(new TestService({ concurrencyLimit: 0 }).getConcurrencyLimit(), 200)
     assert.equal(new TestService({ concurrencyLimit: -1 }).getConcurrencyLimit(), 200)
+  })
+
+  it('AI 服务并发默认 200（Dg 未覆写 getDefaultConcurrencyLimit，继承 Re :18239）', () => {
+    assert.equal(new AiTranslationService({}).getConcurrencyLimit(), 200)
+    // 服务配置仍可覆盖（设置页「并发数」）
+    assert.equal(new AiTranslationService({ concurrencyLimit: 12 }).getConcurrencyLimit(), 12)
   })
 })
 
@@ -149,5 +157,24 @@ describe('RateLimiter', () => {
     await limiter.wait()
     await limiter.wait()
     assert.ok(Date.now() - start >= 40, '第二次应至少等待一个间隔')
+  })
+})
+
+describe('AI 服务出厂默认值对齐原版（2026-11-30 用户要求 5）', () => {
+  it('限流取 AI 基类 Dg 的 { limit: 10, interval: 1300 }（background/entry.js:26334）', () => {
+    assert.deepEqual(new AiTranslationService({}).getRateLimit(), { limit: 10, interval: 1300 })
+  })
+
+  it('服务配置的 limit / interval 仍可覆盖（设置页「每秒最大请求数」）', () => {
+    const service = new AiTranslationService({ limit: 3, interval: 2000 })
+    assert.deepEqual(service.getRateLimit(), { limit: 3, interval: 2000 })
+  })
+
+  it('schema 出厂值同样取 Dg（10 / 1300），不再沿用基类 Re 的 7 / 1250', () => {
+    const defaults = aiCommonSettingsSchema.parse({})
+    assert.equal(defaults.limit, 10)
+    assert.equal(defaults.interval, 1300)
+    assert.equal(defaults.enableRichTranslate, true)
+    assert.equal(defaults.concurrencyLimit, null)
   })
 })

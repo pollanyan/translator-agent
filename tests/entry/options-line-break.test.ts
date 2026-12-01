@@ -64,15 +64,21 @@ after(() => {
   installed.restore()
 })
 
-describe('设置页 · 开启长段落自动换行', () => {
-  it('进阶设置里有这个开关，且说明文案是原版的', () => {
+describe('设置页 · 长段落自动换行', () => {
+  it('「段落与加载」卡里有这个开关，且说明文案是原版 modern 页的', () => {
     const input = document.querySelector<HTMLInputElement>('#ad-line-break')
     assert.ok(input, '缺少 #ad-line-break')
     assert.equal(input.type, 'checkbox')
     assert.equal(input.getAttribute('role'), 'switch')
     const row = input.closest('.row')
-    assert.ok(row?.querySelector('label')?.textContent?.includes('开启长段落自动换行'))
-    assert.ok(row?.querySelector('.hint')?.textContent?.includes('每句话结束插入换行符'))
+    // ⚠️ 2026-11-29（D-033）：改用原版 **v2 modern 页**的词条
+    // （`settingsV2.webpage.enableLineBreak` = 「长段落自动换行」，
+    //  描述 `settingsV2.webpage.enableLineBreakDescription`
+    //  = 「在句末插入换行，提升长篇内容的阅读节奏」）
+    // —— 我们此前用的是 legacy 页的 `enableLineBreak`
+    // =「开启长段落自动换行」+ legacy 描述。
+    assert.ok(row?.querySelector('label')?.textContent?.includes('长段落自动换行'))
+    assert.ok(row?.querySelector('.hint')?.textContent?.includes('在句末插入换行'))
   })
 
   it('默认关闭（出厂 lineBreakMaxTextCount = 0）', () => {
@@ -87,7 +93,8 @@ describe('设置页 · 开启长段落自动换行', () => {
     input.dispatchEvent(new dom.window.Event('change'))
     await flush(4)
 
-    document.querySelector<HTMLButtonElement>('#ad-save')?.click()
+    // ⚠️ F-095：进阶项并入「基本设置」⇒ 共用同一个保存按钮。
+    document.querySelector<HTMLButtonElement>('#save')?.click()
     await flush(4)
 
     const set = sent.find((msg) => msg.type === 'config:set')
@@ -103,7 +110,8 @@ describe('设置页 · 开启长段落自动换行', () => {
     input.dispatchEvent(new dom.window.Event('change'))
     await flush(4)
 
-    document.querySelector<HTMLButtonElement>('#ad-save')?.click()
+    // ⚠️ F-095：进阶项并入「基本设置」⇒ 共用同一个保存按钮。
+    document.querySelector<HTMLButtonElement>('#save')?.click()
     await flush(4)
 
     const set = sent.find((msg) => msg.type === 'config:set')
@@ -152,7 +160,8 @@ describe('设置页 · 换行后每句话的最大字符数（原版 QBe）', ()
     count.dispatchEvent(new dom.window.Event('change'))
     await flush(4)
 
-    document.querySelector<HTMLButtonElement>('#ad-save')?.click()
+    // ⚠️ F-095：进阶项并入「基本设置」⇒ 共用同一个保存按钮。
+    document.querySelector<HTMLButtonElement>('#save')?.click()
     await flush(4)
 
     const set = sent.find((msg) => msg.type === 'config:set')

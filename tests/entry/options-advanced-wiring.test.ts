@@ -61,7 +61,7 @@ before(async () => {
         case 'config:get':
           return { ok: true, data: { value: CONFIG } }
         case 'rule:match':
-          return { ok: true, data: { ruleIds: [], total: 801, matched: [] } }
+          return { ok: true, data: { ruleIds: [], total: 808, matched: [] } }
         case 'ai-settings:get':
           return { ok: true, data: { settings: { enableAiContext: false } } }
         case 'service-ai-settings:get':
@@ -84,12 +84,16 @@ after(() => {
 })
 
 describe('进阶设置：回填与保存（真实配置键）', () => {
+  // ⚠️ **2026-11-28（F-095）**：进阶项已并入「基本设置」页（原版 v2 没有独立的
+  // 「进阶设置」路由 —— 全部 `advanced.*` 项的 `route` 都是 `"general"`，
+  // `options_v2/entry.js:39586-39690`）⇒ 进阶项与基本项**共用一个保存按钮**。
   it('从 config:get 回填段落阈值 / 标题 / 站内自动翻译 / 右键菜单', () => {
     assert.equal((byId('ad-min-count') as HTMLInputElement).value, '7')
     assert.equal((byId('ad-before-chars') as HTMLInputElement).value, '8000')
-    assert.equal((byId('ad-position') as HTMLSelectElement).value, 'before')
+    // 「译文位置」/「同语言检查」在原版 v2 只有一处 ⇒ 合并到基本设置的控件。
+    assert.equal((byId('s-position') as HTMLSelectElement).value, 'before')
     assert.equal((byId('ad-translate-title') as HTMLInputElement).checked, false)
-    assert.equal((byId('ad-same-lang') as HTMLInputElement).checked, false)
+    assert.equal((byId('s-same-lang') as HTMLInputElement).checked, false)
     assert.equal((byId('ad-context-menu') as HTMLInputElement).checked, false)
     assert.equal((byId('ad-site-auto') as HTMLInputElement).checked, false)
     assert.equal((byId('p-loading') as HTMLSelectElement).value, 'text')
@@ -101,7 +105,9 @@ describe('进阶设置：回填与保存（真实配置键）', () => {
     ;(byId('ad-before-chars') as HTMLInputElement).value = '10000'
     ;(byId('ad-translate-title') as HTMLInputElement).checked = true
     ;(byId('ad-context-menu') as HTMLInputElement).checked = true
-    byId('ad-save').dispatchEvent(new dom.window.Event('click', { bubbles: true }))
+    // ⚠️ F-095：进阶项并入「基本设置」⇒ 由**同一个**保存按钮落盘
+    // （原版 v2 是逐项即时保存；我们合并成一个 patch）。
+    byId('save').dispatchEvent(new dom.window.Event('click', { bubbles: true }))
     await flush(6)
 
     const set = sent.find((m) => m.type === 'config:set')
@@ -119,7 +125,8 @@ describe('进阶设置：回填与保存（真实配置键）', () => {
     // 死配置不得作为「复刻」塞进保存载荷
     assert.equal('enableLineBreak' in patch, false)
     assert.equal('navHeadEnableTranslate' in patch, false)
-    assert.match(byId('ad-status').textContent ?? '', /已保存/)
+    // ⚠️ F-095：进阶项并入「基本设置」⇒ 状态提示也合并到 `save-status`。
+    assert.match(byId('save-status').textContent ?? '', /已保存/)
   })
 })
 
@@ -143,17 +150,27 @@ describe('快捷键 / 关于：只展示真实数据', () => {
     await flush(4)
     assert.equal(byId('ab-version').textContent, 'v0.0.10')
     assert.equal(byId('app-version').textContent, 'v0.0.10')
-    assert.match(byId('ab-rule-version').textContent ?? '', /801/)
+    assert.match(byId('ab-rule-version').textContent ?? '', /808/)
   })
 
   it('被排除的分区只有范围说明，没有假开关', () => {
     for (const id of ['st-enable', 'mh-mode', 'a-only-translation', 'ab-cache', 'ab-enabled']) {
       assert.equal(document.getElementById(id), null, `${id} 不应作为空壳存在`)
     }
-    for (const id of ['ai', 'selection_translation', 'mouse_hover', 'about']) {
+    // v0.0.82：划词翻译 / 鼠标悬停翻译的链路**已实现**（ALIGNMENT F-090），
+    // 这两个分区现在是**真实的配置界面**，不再是「只有范围说明」。
+    for (const id of ['ai', 'about']) {
       const section = document.getElementById(id)
       assert.ok(section?.querySelector('.scope-note'), `${id} 应明确写出范围说明`)
     }
+    assert.ok(
+      document.getElementById('selection_translation')?.querySelector('#sel-enable'),
+      '划词翻译分区应有真实的启用开关',
+    )
+    assert.ok(
+      document.getElementById('mouse_hover')?.querySelector('#mh-trigger'),
+      '鼠标悬停分区应有真实的触发键选择',
+    )
   })
 })
 

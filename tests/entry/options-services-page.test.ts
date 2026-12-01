@@ -1,0 +1,287 @@
+/**
+ * 翻译服务页改造（2026-11-27 · 按原版 v1.35.4 现代设置页复刻）的**行为覆盖**。
+ *
+ * 覆盖三条新增能力：
+ *  ① **场景服务分配**：网页翻译 / 划词翻译 / 鼠标悬停三个场景各一个下拉，
+ *     选中后写入对应配置字段（`translationService` /
+ *     `selectionTranslationService` / `mouseHoverTranslationService`）；
+ *  ② **响应时间列**：点「测速」后该行显示 `N ms`，且服务名后的状态点转绿；
+ *     失败时转红并在响应时间列显示错误信息；
+ *  ③ **服务可见性**：关闭某服务的可见性开关 ⇒ 写入 `hiddenServices`，
+ *     且**当前默认服务**的开关被禁用（不能直接关闭）。
+ *
+ * 原版证据：
+ * - 场景面板 `recovery-v1.35.4-unpack/wakaru-unpack/options_v2/entry.js:121770-121911`；
+ * - 响应时间 `entry.js:121731`（`Math.round(performance.now() - 起测点)` ⇒ `${ms} ms`）；
+ * - 可见性开关 `entry.js:121624`（写 `translationServices.<id>.visible`）。
+ */
+
+import assert from 'node:assert/strict'
+import { after, before, describe, it } from 'node:test'
+
+import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
+import { STORAGE_KEYS } from '../../src/shared/constants.ts'
+
+let installed: Installed
+let dom: ReturnType<typeof installDom>
+
+/** 每次 `config:set` 的 payload。 */
+const sentPatches: Record<string, unknown>[] = []
+/** `service:test` 的模拟结果（可切换成功/失败）。 */
+let testResult: { ok: boolean; data?: unknown; error?: { code: string; message: string } } = {
+  ok: true,
+  data: { sample: '示例译文', latencyMs: 1234 },
+}
+/** `services:list` 返回的服务清单。 */
+const serviceList = [
+  { id: 'google', name: '谷歌翻译', group: 'free' },
+  { id: 'bing', name: '微软翻译', group: 'free' },
+]
+
+before(async () => {
+  installed = installChromeMock({
+    sendMessage: (message: unknown) => {
+      const msg = message as { type: string; payload?: Record<string, unknown> }
+      switch (msg.type) {
+        case 'config:get':
+          return {
+            ok: true,
+            data: {
+              value: {
+                generalRule: { translationTheme: 'none' },
+                glossaries: [],
+                translationLanguagePairs: [],
+                translationService: 'bing',
+                selectionTranslationService: 'inherit',
+                mouseHoverTranslationService: 'inherit',
+                hiddenServices: [],
+                selectTranslationFont: '',
+                loadingTheme: 'spinner',
+              },
+            },
+          }
+        case 'config:set':
+          // ⚠️ 必须按**真实协议**取 `payload.patch`（`configSetPayloadSchema`），
+          // 否则测试会用错误的 payload 形状通过，掩盖线上不写盘的问题。
+          sentPatches.push((msg.payload?.patch ?? {}) as Record<string, unknown>)
+          return { ok: true, data: { value: {} } }
+        case 'services:list':
+          return { ok: true, data: { services: serviceList } }
+        case 'service:test':
+          return testResult as never
+        case 'ai-settings:get':
+          return { ok: true, data: { settings: { enableAiContext: false } } }
+        case 'service-ai-settings:get':
+          return { ok: true, data: { enableAiContext: false, value: {}, defaults: {} } }
+        case 'service-ai-settings:set':
+          return { ok: true, data: { serviceId: msg.payload?.serviceId } }
+        default:
+          return { ok: true, data: {} }
+      }
+    },
+  })
+  dom = installDom('options.html')
+  await import('../../src/ui/options/index.ts')
+  await flush(10)
+})
+
+after(() => {
+  dom.restore()
+  installed.restore()
+})
+
+describe('场景服务分配（原版 options_v2/entry.js:121770-121911）', () => {
+  it('渲染三个场景行：网页翻译 / 划词翻译 / 鼠标悬停', () => {
+    const rows = Array.from(
+      document.querySelectorAll<HTMLElement>('.settings-v2-scene-service-row'),
+    )
+    assert.equal(rows.length, 3, '应有三个场景行')
+    assert.deepEqual(
+      rows.map((r) => r.dataset.settingsTarget),
+      ['services.webpage', 'services.selection-translation', 'services.mouse-hover'],
+    )
+  })
+
+  it('划词 / 悬停默认「跟随网页翻译」，网页翻译默认当前默认服务', () => {
+    const rows = Array.from(
+      document.querySelectorAll<HTMLElement>('.settings-v2-scene-service-row'),
+    )
+    assert.equal(rows[0].querySelector('select')?.value, 'bing', '网页翻译 = 当前默认服务')
+    assert.equal(rows[1].querySelector('select')?.value, 'inherit', '划词翻译应默认继承')
+    assert.equal(rows[2].querySelector('select')?.value, 'inherit', '鼠标悬停应默认继承')
+  })
+
+  it('选划词翻译的服务 ⇒ 写入 selectionTranslationService', async () => {
+    sentPatches.length = 0
+    const select = document.querySelector<HTMLSelectElement>(
+      '.settings-v2-scene-service-row[data-settings-target="services.selection-translation"] select',
+    )
+    assert.ok(select)
+    select.value = 'google'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(6)
+    assert.equal(
+      sentPatches.at(-1)?.selectionTranslationService,
+      'google',
+      '应写入划词翻译的场景服务',
+    )
+  })
+
+  it('选网页翻译的服务 ⇒ 写入 translationService', async () => {
+    sentPatches.length = 0
+    const select = document.querySelector<HTMLSelectElement>(
+      '.settings-v2-scene-service-row[data-settings-target="services.webpage"] select',
+    )
+    assert.ok(select)
+    select.value = 'google'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(6)
+    assert.equal(sentPatches.at(-1)?.translationService, 'google')
+  })
+})
+
+describe('响应时间列与状态点（用户 2026-11-27 要求）', () => {
+  it('点「测速」⇒ 响应时间列显示 N ms，状态点转绿', async () => {
+    testResult = { ok: true, data: { sample: '示例译文', latencyMs: 1234 } }
+    const row = document.querySelector<HTMLElement>('.settings-v2-service')
+    assert.ok(row, '应有服务行')
+    const test = Array.from(row.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === '测速',
+    )
+    assert.ok(test, '应有「测速」按钮')
+    test.click()
+    await flush(8)
+    const latency = row.querySelector<HTMLElement>('.settings-v2-service-latency')
+    assert.equal(latency?.dataset.state, 'success')
+    assert.equal(latency?.textContent?.trim(), '1234 ms')
+    const dot = row.querySelector<HTMLElement>('.settings-v2-service-identity .svc-dot')
+    assert.equal(dot?.dataset.state, 'ok', '成功后状态点应为绿（ok）')
+  })
+
+  it('测速失败 ⇒ 状态点转红，响应时间列显示错误信息', async () => {
+    testResult = { ok: false, error: { code: 'service_test_failed', message: '连接失败' } }
+    const row = document.querySelector<HTMLElement>('.settings-v2-service')
+    assert.ok(row)
+    const test = Array.from(row.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === '测速',
+    )
+    assert.ok(test)
+    test.click()
+    await flush(8)
+    const latency = row.querySelector<HTMLElement>('.settings-v2-service-latency')
+    assert.equal(latency?.dataset.state, 'error')
+    assert.match(latency?.textContent ?? '', /连接失败/, '错误信息应出现在响应时间列')
+    const dot = row.querySelector<HTMLElement>('.settings-v2-service-identity .svc-dot')
+    assert.equal(dot?.dataset.state, 'error', '失败后状态点应为红（error）')
+  })
+})
+
+describe('服务可见性（原版 translationServices.<id>.visible）', () => {
+  /** 找到「当前默认」那一行（列表里用 .settings-v2-service-default 标记）。 */
+  const defaultRow = (): HTMLElement | undefined =>
+    Array.from(document.querySelectorAll<HTMLElement>('.settings-v2-service')).find((r) =>
+      r.querySelector('.settings-v2-service-default'),
+    )
+
+  it('关闭非默认服务的可见性 ⇒ 写入 hiddenServices', async () => {
+    sentPatches.length = 0
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('.settings-v2-service'))
+    const isDefault = defaultRow()
+    const target = rows.find((r) => r !== isDefault)
+    assert.ok(target, '应至少有一个非默认服务行')
+    const toggle = target.querySelector<HTMLInputElement>('.settings-v2-service-visibility input')
+    assert.ok(toggle)
+    assert.equal(toggle.checked, true, '默认应可见')
+    assert.equal(toggle.disabled, false, '非默认服务可以关闭')
+    toggle.checked = false
+    toggle.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(6)
+    const hidden = sentPatches.at(-1)?.hiddenServices as string[] | undefined
+    assert.ok(Array.isArray(hidden), '应写入 hiddenServices')
+    assert.equal(hidden.length, 1, '应只隐藏一个服务')
+  })
+
+  it('当前默认服务的可见性开关被禁用（不能直接关闭）', () => {
+    const row = defaultRow()
+    assert.ok(row, '应有当前默认服务行')
+    const toggle = row.querySelector<HTMLInputElement>('.settings-v2-service-visibility input')
+    assert.ok(toggle)
+    assert.equal(toggle.disabled, true, '当前默认服务的开关应禁用')
+  })
+})
+
+describe('服务分组（用户 2026-11-27 裁决：免费 / 大模型）', () => {
+  it('分组名是「免费」与「大模型」', () => {
+    const groups = Array.from(
+      document.querySelectorAll<HTMLElement>('.settings-v2-service-group > summary'),
+    ).map((s) => s.textContent?.trim())
+    assert.ok(groups.includes('免费'), `应有「免费」组：${JSON.stringify(groups)}`)
+    // 「大模型」组在没有大模型时不出现（空组不占位）。
+    for (const name of groups) {
+      assert.notEqual(name, '免费服务', '旧名「免费服务」应已改为「免费」')
+      assert.notEqual(name, '自定义服务', '旧名「自定义服务」应已改为「大模型」')
+    }
+  })
+
+  it('只有免费引擎（谷歌 / 微软）在「免费」组', () => {
+    const groups = new Map<string, string[]>()
+    for (const section of document.querySelectorAll<HTMLElement>('.settings-v2-service-group')) {
+      const label = section.querySelector('summary')?.textContent?.trim() ?? ''
+      const names = Array.from(section.querySelectorAll<HTMLElement>('.settings-v2-service')).map(
+        (r) => r.querySelector('strong')?.textContent ?? '',
+      )
+      groups.set(label, names)
+    }
+    // 顺序按 `defaultTranslationServicesOrder`（原版口径），不比顺序。
+    // ⚠️ `Array.sort()` 对中文按**码点**排 ⇒ 「微」U+5FAE < 「谷」U+8C37。
+    assert.deepEqual([...(groups.get('免费') ?? [])].sort(), ['微软翻译', '谷歌翻译'])
+  })
+})
+
+describe('测速结果跨重绘存活（用户 2026-11-27：绿点一直保持）', () => {
+  it('测速成功后列表重绘 ⇒ 绿点与时延仍在', async () => {
+    testResult = { ok: true, data: { sample: '示例译文', latencyMs: 1234 } }
+    const row = document.querySelector<HTMLElement>('.settings-v2-service')
+    assert.ok(row)
+    const test = Array.from(row.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === '测速',
+    )
+    assert.ok(test)
+    test.click()
+    await flush(8)
+    const dotBefore = row.querySelector<HTMLElement>('.svc-dot')
+    assert.equal(dotBefore?.dataset.state, 'ok')
+
+    // 触发一次重绘（设置页重新读配置 ⇒ renderServiceList 重跑）。
+    const before = row.querySelector('.settings-v2-service-latency')?.textContent
+    assert.equal(before, '1234 ms')
+    // 重绘由 `loadGeneral()` 触发；这里直接调用公开的渲染入口不可行，
+    // 改用「切到别的分区再回来」等价触发。
+    const nav = document.querySelector<HTMLElement>('.nav-item[data-nav="general"]')
+    nav?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    await flush(6)
+    const back = document.querySelector<HTMLElement>('.nav-item[data-nav="services"]')
+    back?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    await flush(10)
+
+    const after = document.querySelector<HTMLElement>('.settings-v2-service')
+    assert.ok(after, '重绘后应仍有服务行')
+    const dot = after.querySelector<HTMLElement>('.svc-dot')
+    assert.equal(dot?.dataset.state, 'ok', '重绘后绿点应保持（用户 2026-11-27 要求）')
+    const latency = after.querySelector<HTMLElement>('.settings-v2-service-latency')
+    assert.equal(latency?.textContent, '1234 ms', '重绘后响应时间应保持')
+  })
+
+  it('测速结果**落盘** ⇒ 页面刷新后绿点仍在', async () => {
+    // v0.0.83：用户反馈「绿点保持，页面一刷新又没了」⇒ 必须写进
+    // `chrome.storage.local`（独立键 `STORAGE_KEYS.serviceTestStates`）。
+    const stored = await chrome.storage.local.get(STORAGE_KEYS.serviceTestStates)
+    const record = (
+      stored[STORAGE_KEYS.serviceTestStates] as Record<string, unknown> | undefined
+    )?.['google']
+    assert.ok(record, `测速结果应已落盘：${JSON.stringify(stored)}`)
+    const entry = record as { dotState?: string; latencyText?: string }
+    assert.equal(entry.dotState, 'ok')
+    assert.equal(entry.latencyText, '1234 ms')
+  })
+})

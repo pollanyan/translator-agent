@@ -104,7 +104,13 @@ describe('catalog-data.ts · BUILTIN_PROVIDER_CATALOG', () => {
       assert.equal(typeof entry.name, 'string')
       assert.equal(typeof entry.baseUrl, 'string')
       assert.ok(entry.baseUrl.startsWith('https://'))
-      assert.ok(entry.supportedProtocols.length >= 1, `${entry.id} 至少支持一种协议`)
+      // 2026-11-29（用户裁决）：第三方提供商逐家声明协议存在错配，
+      // 统一为三种（OpenAI Chat Completions / OpenAI Responses / Anthropic Messages）。
+      assert.deepEqual(
+        [...entry.supportedProtocols].sort(),
+        ['anthropic-messages', 'openai-chat-completions', 'openai-responses'],
+        `${entry.id} 应统一支持三种协议`,
+      )
       assert.ok(
         entry.supportedProtocols.includes(entry.defaultProtocol),
         `${entry.id} 默认协议须被支持`,

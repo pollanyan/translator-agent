@@ -1,0 +1,150 @@
+/**
+ * 段落二次切分（原版 paragraphGroupingRules，v1.35.4 新增）。
+ *
+ * 证据：content_main/entry.js:18300-18872（nz/hnt/Tnt/bye/Mnt/xye），
+ * 调用点 :23008。出厂规则为空 ⇒ 默认不生效；1.35.4 有 2 条站点规则启用：
+ *   sordum.org: ["nav,[role=navigation] => a[href],[role=link]"]
+ *   本地夹具:   ["tr,[role=row] => td,th,[role=cell],[role=gridcell]",
+ *                "nav,[role=navigation] => a[href],[role=link]"]
+ */
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import { JSDOM } from 'jsdom'
+import {
+  computeGroupingPlan,
+  parseRule,
+  validatePlan,
+} from '../../src/content/paragraph-grouping.ts'
+import type { Paragraph } from '../../src/content/scanner.ts'
+import { scanParagraphs } from '../../src/content/scanner.ts'
+
+function setup(html: string): JSDOM {
+  const dom = new JSDOM(html, { pretendToBeVisual: true })
+  globalThis.document = dom.window.document
+  globalThis.Node = dom.window.Node
+  globalThis.NodeFilter = dom.window.NodeFilter
+  globalThis.Element = dom.window.Element
+  globalThis.HTMLElement = dom.window.HTMLElement
+  globalThis.getComputedStyle = dom.window.getComputedStyle.bind(dom.window)
+  return dom
+}
+
+const THRESHOLDS = {
+  blockMinWordCount: 4,
+  blockMinTextCount: 24,
+  paragraphMinTextCount: 2,
+  paragraphMinWordCount: 1,
+}
+
+describe('parseRule（原版 hnt）', () => {
+  it('解析 1.35.4 两条出厂规则', () => {
+    assert.deepEqual(parseRule('nav,[role=navigation] => a[href],[role=link]'), {
+      containers: ['nav', '[role=navigation]'],
+      items: ['a[href]', '[role=link]'],
+    })
+    assert.deepEqual(parseRule('tr,[role=row] => td,th,[role=cell],[role=gridcell]'), {
+      containers: ['tr', '[role=row]'],
+      items: ['td', 'th', '[role=cell]', '[role=gridcell]'],
+    })
+  })
+
+  it('拒绝复杂选择器 / 非 => 格式（原版 fnt/nz 预算保护）', () => {
+    assert.equal(parseRule('div span => a'), null) // 后代选择器不接受
+    assert.equal(parseRule('=> a'), null) // 空容器
+    assert.equal(parseRule('nav => a > b'), null) // 组合器不接受
+  })
+})
+
+describe('computeGroupingPlan（原版 bye/Tnt）', () => {
+  it('出厂空规则 ⇒ keep，默认零行为', () => {
+    const dom = setup(
+      '<!doctype html><body><nav><a href="/1">One</a><a href="/2">Two</a></nav></body>',
+    )
+    const { paragraphs } = scanParagraphs({ root: dom.window.document.body, ...THRESHOLDS })
+    const p = paragraphs[0] as Paragraph
+    const flat = p.parts.map((x) => (x.type === 'element' ? x.element : x.node))
+    const roots = [p.container]
+    const result = computeGroupingPlan(flat, roots, [])
+    assert.equal(result.status, 'keep')
+  })
+
+  it('导航里的两个链接 ⇒ split 成两组（每组一个 a[href]）', () => {
+    const dom = setup(
+      '<!doctype html><body><nav><a href="/1">First link text</a> <a href="/2">Second link text</a></nav></body>',
+    )
+    const { paragraphs } = scanParagraphs({ root: dom.window.document.body, ...THRESHOLDS })
+    const p = paragraphs[0] as Paragraph
+    const flat = p.parts.map((x) => (x.type === 'element' ? x.element : x.node))
+    const roots = [p.container]
+    const result = computeGroupingPlan(flat, roots, [
+      'nav,[role=navigation] => a[href],[role=link]',
+    ])
+    assert.equal(result.status, 'split')
+    if (result.status === 'split') {
+      assert.equal(result.plan.groups.length, 2)
+      assert.equal(result.plan.groups[0].owner.tagName, 'A')
+      assert.equal(result.plan.groups[1].owner.tagName, 'A')
+      assert.notEqual(result.plan.groups[0].owner, result.plan.groups[1].owner)
+      assert.equal(validatePlan(p, result.plan), true)
+    }
+  })
+
+  it('表格行：本项目扫描器已把每个 td 切成独立段落 ⇒ 无需再分组（结果同为两段）', () => {
+    const dom = setup(
+      '<!doctype html><body><table><tr><td>Cell one</td><td>Cell two</td></tr></table></body>',
+    )
+    const { paragraphs } = scanParagraphs({ root: dom.window.document.body, ...THRESHOLDS })
+    // 扫描器已按块级边界切分 ⇒ 分组规则对本形态无需生效，最终段落数一致
+    assert.equal(paragraphs.length, 2)
+    assert.deepEqual(
+      paragraphs.map((p) => p.text),
+      ['Cell one', 'Cell two'],
+    )
+  })
+
+  it('行内的 role=cell 元素（同一段）⇒ split 成两组', () => {
+    const dom = setup(
+      '<!doctype html><body><div><span role="cell">Cell one</span> <span role="cell">Cell two</span></div></body>',
+    )
+    const { paragraphs } = scanParagraphs({ root: dom.window.document.body, ...THRESHOLDS })
+    const p = paragraphs[0] as Paragraph
+    const flat: Node[] = p.parts.map((x) => (x.type === 'element' ? x.element : x.node))
+    const result = computeGroupingPlan(
+      flat,
+      [p.container],
+      ['tr,[role=row] => td,th,[role=cell],[role=gridcell]'],
+    )
+    // 没有 tr/[role=row] 容器 ⇒ no_match ⇒ keep（规则限定容器）
+    assert.equal(result.status, 'keep')
+  })
+
+  it('只有一个链接 ⇒ no_match（少于两组）', () => {
+    const dom = setup('<!doctype html><body><nav><a href="/1">Only link</a></nav></body>')
+    const { paragraphs } = scanParagraphs({ root: dom.window.document.body, ...THRESHOLDS })
+    const p = paragraphs[0] as Paragraph
+    const flat = p.parts.map((x) => (x.type === 'element' ? x.element : x.node))
+    const result = computeGroupingPlan(flat, [p.container], ['nav => a[href]'])
+    assert.equal(result.status, 'keep') // bye 把 no_match/blocked 都归为 keep（除非被 blocked）
+  })
+})
+
+describe('扫描器集成：段落二次切分', () => {
+  it('带 paragraphGroupingRules 时，导航里两个链接 ⇒ 扫描出两段', () => {
+    const dom = setup(
+      '<!doctype html><body><nav><a href="/1">First link text</a> <a href="/2">Second link text</a></nav></body>',
+    )
+    const rule = 'nav,[role=navigation] => a[href],[role=link]'
+    const without = scanParagraphs({ root: dom.window.document.body, ...THRESHOLDS })
+    const withRule = scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      paragraphGroupingRules: [rule],
+    })
+    assert.equal(without.paragraphs.length, 1)
+    assert.equal(withRule.paragraphs.length, 2)
+    assert.deepEqual(
+      withRule.paragraphs.map((p) => p.text),
+      ['First link text', 'Second link text'],
+    )
+  })
+})

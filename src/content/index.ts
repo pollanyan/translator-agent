@@ -7,6 +7,7 @@
 
 import {
   AGENT_MARK_ATTR,
+  EFFECT_ATTR,
   POSITION_ATTR,
   STATE_ATTR,
   TARGET_INNER,
@@ -25,6 +26,7 @@ import {
   buildFontStyle,
   buildTranslationHtml,
   buildWrapperClassList,
+  themeClassNames,
 } from './renderer.ts'
 import {
   applyInPlaceOwnMarks,
@@ -41,12 +43,13 @@ import {
   type RemovedRootNode,
 } from './in-place.ts'
 import { isRtl, isSameTargetLang } from '../shared/lang.ts'
+import { resolveParagraphTheme } from '../shared/lang-family.ts'
 import { matchUrlAndSelectorPattern, matchUrlPattern } from '../shared/url-pattern.ts'
 import {
   isAlwaysTranslateUrl,
   isNeverTranslateUrl,
   resolveSourceLanguageForUrl,
-  resolveTranslationModeForUrl,
+  resolveTranslationMode,
 } from '../shared/site-url-pattern.ts'
 import { shouldSkipSegment } from './same-lang-filter.ts'
 import { matchLanguagePattern } from '../shared/languages.ts'
@@ -110,6 +113,18 @@ import { deferredRender, paragraphForDeferredRender } from './deferred-render.ts
 import { createIgnoredElementWatcher } from './ignored-elements.ts'
 import { readFrameGuardContext, shouldSkipInvisibleFrame } from './content-guard.ts'
 import { showSameLangToast } from './same-lang-toast.ts'
+import {
+  mountMouseHover,
+  toggleDirectOnHover,
+  unmountMouseHover,
+  type MouseHoverDeps,
+} from './mouse-hover/index.ts'
+import {
+  mountSelectionTranslation,
+  triggerSelectionTranslation,
+  unmountSelectionTranslation,
+  type SelectionDeps,
+} from './selection/index.ts'
 
 /**
  * 2026-11-17 按需注入的防重复哨兵。
@@ -261,6 +276,8 @@ interface ParagraphRender {
   removed: RemovedRootNode[]
   /** 是否给公共祖先加过「仅译文」标记与主题类（还原时要撤掉）。 */
   decorated: boolean
+  /** in-place 时给公共祖先加过的类名（原版 `Z3()` 的 classAdjustments，还原时撤掉）。 */
+  decoratedClasses: string[]
 }
 
 /**
@@ -471,6 +488,14 @@ interface PageState {
   ruleIds: string[]
   /** 原版 `config.enableEditTranslation`（More 抽屉 B6）：译文容器可编辑。 */
   editTranslation: boolean
+  /**
+   * 页面级**源语言**（原版 `e_sourceLanguage`，`content_main/entry.js:115798-115802`）。
+   *
+   * 用于「按语言覆写翻译模式」（原版 `Hoe()`，`Tte_2.js:8668-8685`）——
+   * 语言规则要拿它跟 `translationModeLanguagePattern` 比对。
+   * 空串 = 尚未解析（原版此值为 `"auto"` 时也走不到语言规则）。
+   */
+  pageSourceLanguage: string
 }
 
 const state: PageState = {
@@ -490,6 +515,7 @@ const state: PageState = {
   currentUrl: '',
   ruleIds: [],
   editTranslation: false,
+  pageSourceLanguage: '',
 }
 
 /**
@@ -590,13 +616,82 @@ function effectiveSourceLanguage(settings: UserSettings): string {
  * ⇒ 命中 `translationModeUrlPattern.translationMatches` ⇒ `"translation"`；
  * 命中 `dualMatches` ⇒ `"dual"`（`translationMatches` 优先）；
  * 都没命中 ⇒ 保留用户设定的模式。
+ *
+ * ⚠️ 2026-11-28（F-100）：原版 v1.35.4 的 `See()` 已扩展为 `Hoe()`
+ * （`content_main/Tte_2.js:8668-8685`）—— **网址规则之外还有语言规则**
+ * （`translationModeLanguagePattern`），且网址规则优先。
  */
 function effectiveTranslationMode(settings: UserSettings): 'dual' | 'translation' {
-  return resolveTranslationModeForUrl(
+  const override = resolveTranslationMode(
     location.href,
+    state.pageSourceLanguage,
     settings.translationModeUrlPattern,
-    settings.translationMode,
+    settings.translationModeLanguagePattern,
+    settings.translationLanguagePairs,
+    settings.targetLanguage,
   )
+  if (override) return override
+  return settings.translationMode
+}
+
+/**
+ * 生效的译文主题（按网址覆写）。
+ *
+ * 原版逐字（`content_main/ose.js:1466-1474`）：
+ * ```js
+ * let translationTheme_1 = translationTheme;
+ * let A = Object.keys(translationThemePatterns);
+ * for (let Me of A) {
+ *     let Se = translationThemePatterns[Me];
+ *     if (Se && F1(url, Se)) { translationTheme_1 = Me; break; }
+ * }
+ * ```
+ * `F1()`（`ose.js:1627-1643`）= 网址模式匹配（`excludeMatches` 优先于
+ * `matches`；再比 `selectorMatches`）。
+ *
+ * ⇒ 网址命中某主题的 `matches` ⇒ 该页用此主题（**按键的插入顺序**遍历，
+ * 首个命中者胜出）。
+ */
+function effectiveTranslationTheme(settings: UserSettings): string {
+  const base = settings.generalRule.translationTheme
+  const patterns = settings.translationThemePatterns
+  if (!patterns) return base
+  for (const [theme, pattern] of Object.entries(patterns)) {
+    if (!pattern) continue
+    const exclude = pattern.excludeMatches ?? []
+    if (exclude.length && matchUrlPattern(location.href, exclude)) continue
+    const matches = pattern.matches ?? []
+    if (matches.length && matchUrlPattern(location.href, matches)) return theme
+  }
+  return base
+}
+
+/**
+ * 生效的翻译范围（正文 / 整页）。
+ *
+ * 原版 `Mse()`（`content_main/ose.js:1379-1381`）：
+ * ```js
+ * function Mse(url, translationArea, translationBodyAreaPattern, r) {
+ *     return r || (st(url, translationBodyAreaPattern?.matches) ? "body" : translationArea);
+ * }
+ * ```
+ * 调用点 `content_main/ose.js:1452`：
+ * `let translationArea = Mse(url, config.translationArea, config.translationBodyAreaPattern, state?.translationArea);`
+ * ⇒ 网址命中 `translationBodyAreaPattern.matches` ⇒ 该页用**整页**口径，
+ * 否则用用户设定的口径。
+ *
+ * 整页口径下原版还调 `Ase()`（`ose.js:1382-1396`）：把 `bodyTranslateTags`
+ * 从 `excludeTags` 剔除、去掉 `.btn` 排除项 —— 我们已在
+ * `excludeTagsForArea()` / `additionalExcludeSelectorsForArea()` 里实现。
+ */
+function effectiveTranslationArea(settings: UserSettings): 'body' | 'main' {
+  if (settings.translationBodyAreaPattern?.matches?.length) {
+    const matched = settings.translationBodyAreaPattern.matches.some((entry) =>
+      matchUrlPattern(location.href, [entry]),
+    )
+    if (matched) return 'body'
+  }
+  return settings.translationArea
 }
 
 /** 设置 `<html>` 上的状态属性。证据：DESIGN §12.6、§12.7。 */
@@ -654,7 +749,9 @@ const DEFAULT_RTL_LANGUAGES: readonly string[] = [
 function injectRuleStylesForSettings(settings: UserSettings): void {
   const rule = settings.generalRule
   injectRuleStyles(document, {
-    translationTheme: rule.translationTheme,
+    // ⚠️ 2026-11-28（F-100）：原版按**网址**覆写主题
+    // （`content_main/ose.js:1466-1474`）⇒ 这里用生效主题，不是 `rule.translationTheme`。
+    translationTheme: effectiveTranslationTheme(settings),
     translationThemePatterns: settings.translationThemePatterns,
     selectTranslationFont: settings.selectTranslationFont,
     injectedCss: rule.injectedCss,
@@ -674,14 +771,21 @@ function injectRuleStylesForSettings(settings: UserSettings): void {
  *
  * in-place 模式下译文**没有自己的元素**，主题样式只能落在公共祖先上。
  */
-function applyInPlaceDecorations(container: Element, translationClasses: string[]): void {
+function applyInPlaceDecorations(
+  container: Element,
+  translationClasses: string[],
+  theme: string,
+  inline: boolean,
+): void {
   // 两个归属标记（含采集器用的 AGENT_MARK_ATTR）必须与
   // `restoreInPlaceOwnMarks()` 严格配对，见 in-place.ts 的说明。
   applyInPlaceOwnMarks(container)
   if (!container.classList.contains(TARGET_INNER)) {
     container.classList.add(TARGET_INNER)
   }
-  for (const className of translationClasses) {
+  // 原版 `wqe()`（entry.js:19851-19858）：主题类（含 `k9()` 选出的同语系
+  // background 主题）与 translationClasses 都落在公共祖先容器上。
+  for (const className of [...themeClassNames(theme, inline), ...translationClasses]) {
     if (!container.classList.contains(className)) container.classList.add(className)
   }
 }
@@ -712,6 +816,7 @@ function restoreParagraph(render: ParagraphRender): void {
     const container = render.paragraph.container
     restoreInPlaceOwnMarks(container)
     container.classList.remove(TARGET_INNER)
+    for (const className of render.decoratedClasses) container.classList.remove(className)
   }
   // 「已译段落」标记与译文 wrapper 成对增删（与原版 `data-imt-p` 语义一致）：
   // 还原后容器不再算「已译」⇒ 动态重扫才会重新处理它。
@@ -724,6 +829,7 @@ function restoreParagraph(render: ParagraphRender): void {
   render.items = []
   render.removed = []
   render.decorated = false
+  render.decoratedClasses = []
 }
 
 /**
@@ -821,6 +927,19 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   // `display: wee(commonAncestorContainer_1)`；`wee()` = `mK_2.js:11307`）
   // ⇒ F-049 落点接线后已自动对齐。
   const inline = resolveInlineShape(paragraph, state.rich?.placeholderDelimiters ?? [])
+  // 原版 `k9()`（entry.js:17842-17857）：主题为 none 且顶层
+  // `sameLangTranslationTheme != none` 时，若段落语言与目标语言同语系
+  // （latin/cjk/cyrillic/rtl/other），改用该主题（出厂 `background`）
+  // ⇒ 给相近语言（中日韩互译、英法德互译）的译文加背景色区分原文。
+  const theme = resolveParagraphTheme(
+    // ⚠️ 2026-11-28（F-100）：原版 `k9()` 读的是**生效主题**
+    // （`content_main/ose.js:1466-1474` 的按网址覆写结果）。
+    effectiveTranslationTheme(settings),
+    settings.sameLangTranslationTheme ?? 'background',
+    paragraph.languageByLocal,
+    paragraph.languageByClient,
+    settings.targetLanguage,
+  )
   // 原版 `t1()` @2254868：块级译文的样式串 =
   //   `t.rule.translationBlockStyle`
   //   + `e.hasFloatElement && "display:inline"`
@@ -831,10 +950,9 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   let blockStyle = rule.translationBlockStyle ?? ''
   if (paragraph.hasFloatElement) blockStyle += 'display:inline;'
   if (!inline) {
-    // 原版 `k9()` 还会按段落语言与「同语言主题」选 key；本项目段落未带
-    // 语言检测结果，出厂 `translationThemePatterns={}` 时两者取值相同 ⇒
-    // 默认零差异，差异登记于 CODE-PARITY §6。
-    const spacingScale = settings.translationThemePatterns?.[rule.translationTheme]?.spacingScale
+    // 原版 `Pce(f, translationThemePatterns[k9()].spacingScale)` —— key 用
+    // `k9()` 选出的主题（含同语系 background），而非固定的 rule.translationTheme。
+    const spacingScale = settings.translationThemePatterns?.[theme]?.spacingScale
     blockStyle = buildBlockStyle(blockStyle, spacingScale)
   }
   // 2026-11-13：译文字体（原版顶层 `selectTranslationFont`）→
@@ -847,10 +965,10 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   // 原版译文类名形如 `immersive-translate-target-translation-theme-none`
   const wrapper = buildWrapperClassList({
     inline,
-    theme: rule.translationTheme,
+    theme,
     translationClasses: rule.translationClasses,
   })
-  const inner = buildInnerClassList(rule.translationTheme)
+  const inner = buildInnerClassList(theme)
 
   // 内层三层（kN 的产出）
   const innerHtml = buildTranslationHtml({
@@ -914,7 +1032,8 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
       targetNodes,
     })
     if (result.ok) {
-      applyInPlaceDecorations(container, rule.translationClasses)
+      const decoratedClasses = [...themeClassNames(theme, inline), ...rule.translationClasses]
+      applyInPlaceDecorations(container, rule.translationClasses, theme, inline)
       state.renders.set(paragraph.id, {
         paragraph,
         translation,
@@ -922,6 +1041,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
         items: result.items,
         removed: [],
         decorated: true,
+        decoratedClasses,
       })
       state.translated.add(paragraph.id)
       return
@@ -981,6 +1101,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
       items: [],
       removed,
       decorated: false,
+      decoratedClasses: [],
     })
     state.translated.add(paragraph.id)
     return
@@ -997,6 +1118,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
     items: [],
     removed: [],
     decorated: false,
+    decoratedClasses: [],
   })
   state.translated.add(paragraph.id)
 }
@@ -1208,10 +1330,15 @@ async function translateTitle(to: string, pageLang: string): Promise<void> {
   if (!original || original.includes(TITLE_DELIMITER)) return
   const settings = state.settings
   if (!settings) return
-  state.originalTitle = original
   // 原版标题走 `Tt()` 的第三候选 `xr()` = mZ（页面级语言），不是 `<html lang>`。
   const from = guessLanguage(original, pageLang)
+  state.originalTitle = original
+  const round = state.controller
   const translations = await requestTranslation([original], from, to)
+  // 请求飞行中被取消（restoreTitle 把 originalTitle 清空 / 会话已 abort）
+  // ⇒ 不得再改写标题，否则「显示原文」后标题又变回译文。
+  if (state.originalTitle !== original) return
+  if (round?.signal.aborted) return
   const translated = translations?.[0]
   if (translated && translated.trim() && translated !== original) {
     document.title = `${translated}${TITLE_DELIMITER}${original}`
@@ -1707,6 +1834,8 @@ function buildScanOptions(
     blockMinTextCount: rule.blockMinTextCount,
     paragraphMinTextCount: rule.paragraphMinTextCount,
     paragraphMinWordCount: rule.paragraphMinWordCount,
+    // 原版 `paragraphGroupingRules`（v1.35.4）：导航/表格行二次切分。
+    paragraphGroupingRules: rule.paragraphGroupingRules,
     // 原版 F() 的浮动元素计数器（默认 4），渲染时给后续段落加 display:inline
     floatBlockEffectParagraphs: rule.floatBlockEffectParagraphs,
     // **整页翻译时不套用站点规则的白名单与排除项**（原版 entry.js:19090）：
@@ -1880,6 +2009,10 @@ async function translatePage(payload: {
   // 此前误用 `<html lang>`（`pageLanguage(document)`）⇒ mixed-language 页面
   // 的第三候选 / 同语言 toast 都与原版不同（批 3 / F-054）。
   const pageLang = await resolvePageLevelLanguage(settings)
+  // 原版 `e_sourceLanguage`（`content_main/entry.js:115798-115802`）：
+  // `if (e.sourceLanguage === "auto") { e_sourceLanguage = await detectCurrentPageLanguage(); }`
+  // ⇒ 页面级源语言；`Hoe()` 的语言规则拿它比对 ⇒ 记进 state。
+  state.pageSourceLanguage = pageLang
   // 原版 `onSameLanguage`：页面级「源语言==目标语言」检测，弹「同语言不译」
   // toast（`sameLangCheck` 配置开关，默认开；`showToast type=sameLang`）。
   // 文案复刻原版 `locales.json` 的 `sameLangNoTranslate`。
@@ -1893,7 +2026,9 @@ async function translatePage(payload: {
     }
   }
   // 翻译范围：命令带的优先，否则用配置里的（默认 `"main"`，原版 `MG.js:71`）
-  const translationArea = payload.area ?? settings.translationArea
+  // ⚠️ 2026-11-28（F-100）：原版 `Mse()`（`ose.js:1379-1381`）—— 网址命中
+  // `translationBodyAreaPattern.matches` ⇒ 该页强制**整页**口径。
+  const translationArea = payload.area ?? effectiveTranslationArea(settings)
 
   // 原版 `$h(document, e)`（entry.js:24738，bootstrap 内、`DQe` **之前**）：
   // 注入三层 CSS（内置样式 → 主题 CSS → 动态注入 CSS）。
@@ -1965,6 +2100,11 @@ async function translatePage(payload: {
     await reportStatus()
     return
   }
+
+  // 图标 ✅ 角标：原版在**翻译真正开始后**置 `"yes"`
+  // （`content_main.js:4229170` 的 `…ipt(a,g),gpt(y),vb("yes")`，在
+  // `pageType` 分支与 `Kle()/ipt()` 启动之后；扫描为空时根本走不到这里）。
+  void setIconBadge('yes')
 
   // AI 上下文（`enableAIContext`，原版会员功能、本项目不设门槛）：
   // 页面标题 + 首段摘要 → 注入 AI 提示词的 `{{title_prompt}}` /
@@ -2177,6 +2317,13 @@ async function translatePage(payload: {
     // ⇒ 本次 A/B **同时改变**「请求 `from` 分组」与「同语言不译判定」两处，
     // 若出现回归需二次拆分定位，不能当成只改了一个变量。
     const froms = requestFrom !== 'auto' ? prepared.map(() => requestFrom) : localLangs
+    // 原版 `s2()` 把 `languageByLocal` / `languageByClient` 写在段落对象上，
+    // 渲染期 `k9()` 据此选主题（同语系背景色）。本项目把逐段判定结果写回
+    // paragraph，供 `renderParagraph()` 使用（证据 entry.js:2111-2112）。
+    prepared.forEach((item, i) => {
+      item.paragraph.languageByLocal = localLangs[i]
+      item.paragraph.languageByClient = requestFrom
+    })
 
     // **同语言段落过滤**（原版 `s2()` entry.js:24036 → `Yr()` mK_2.js:9815）。
     //
@@ -2332,6 +2479,14 @@ async function translatePage(payload: {
         const resolvedIds = new Set<string>()
         try {
           const translations = await requestTranslation(texts, from, to, undefined, pageContext)
+          // ⚠️ **请求飞行中可能已被取消**（用户点「显示原文」/ 换页 / 重译）。
+          // 此前只在 `await` **之前**查一次 abort ⇒ 取消后仍会把译文
+          // `renderParagraph()` 插进页面（实测：cancel 后 600ms 凭空出现
+          // 29 个 wrapper，点「显示原文」等于没还原）。
+          // 原版 `rh()` 在渲染前还有 `shouldContinue()` 复查 ⇒ 这里等价补上。
+          // ⚠️ 不清 loading：`finally` 会按 `resolvedIds` 统一清，这里直接返回
+          // 让本批「未完结」的段保持原状（还原已由 cancel 负责）。
+          if (controller.signal.aborted) return
           if (!translations) {
             // 整批失败 ⇒ 该批涉及的原句全部作废（原版 `rh()` 的错误分支：
             // `hasError = true` ⇒ 不渲染，且后续分片的回调被忽略）。
@@ -2747,6 +2902,22 @@ function switchMode(mode: 'dual' | 'translation'): void {
  * 避免再出现「打了两个属性只删一个」那类残留（见 in-place-marks）。
  */
 function cancelPageTranslation(): void {
+  // 图标 ✅ 角标必须在**还原函数第一句**清掉 —— 原版规范：
+  // ```js
+  // async function _c(e=!1){ z5(), E3(""), document.dispatchEvent(new CustomEvent(Zr,
+  //   {detail:JSON.stringify({type:"restorePage",payload:{}})})); … }
+  // // E3(text) => ke("background",{method:"setBadge",data:{text}})
+  // ```
+  // （`content_main.js` @4540559）。`_c()` 在原版里有 **10 处**调用点
+  // （服务切换 / 翻译范围切换 / 启动模式切换 / URL 变化 / preparePreviousPage…），
+  // 清徽标因此在**每条还原路径**上都生效。
+  //
+  // ⚠️ 2026-12-01 用户第二次报告「点显示原文后 ✅ 还在，以为还在译文状态」：
+  // 此前 `setIconBadge('')` 只挂在 `translate:cancel` 消息分支里
+  // ⇒ 其它还原入口（`checkUrlChange` 的 `action==='reset'`、服务/范围切换）
+  // 都不清徽标，图标永久停在 `icons/badge/*`。
+  // 收敛到本函数首句 = 与原版 `_c()` 同构，一处改动覆盖全部调用点。
+  void setIconBadge('')
   resetSessionState(state, {
     restoreRender: (render) => restoreParagraph(render),
     restoreTitle: (title) => {
@@ -2762,6 +2933,12 @@ function cancelPageTranslation(): void {
       cancelPendingUrlChangeRestart()
       currentTranslateRound = null
       enqueueForVisibility = null
+      // v0.0.82：交互式翻译（悬停 / 划词）的临时 UI 也要收掉
+      // （原版 `z3e()` 卸载悬停监听 + `ep()` 清划词浮标）。
+      unmountMouseHover()
+      unmountSelectionTranslation()
+      // 重新挂载（配置未变 ⇒ 行为与取消前一致）。
+      mountInteractiveTranslation()
     },
     clearDedup: () => {
       translatedTexts.clear()
@@ -2775,6 +2952,38 @@ function cancelPageTranslation(): void {
 }
 
 /** 消息监听（来自 background 的指令）。 */
+/**
+ * 设置扩展图标的 ✅ 角标（原版 `vb(text)` @`content_main.js:1325280`）。
+ *
+ * 证据链：
+ *  - 翻译开始：`…ipt(a,g),gpt(y),vb("yes")`（`content_main.js:4229170`）
+ *    —— 页面 / 字幕 / 电子书三条路径都在成功后置 `"yes"`；
+ *  - 还原原文：`ku()` 开头 `g5(),vb("")`（`:4225751`）；
+ *  - 后台：`if(r==="setBadge"){let i=n?.text||""; a&&fK(a,i)}`（`background.js`）
+ *    ⇒ `fK` 非空换 `badge-icons/*`、空换回 `icons/*` —— ✅ 是**位图徽标**，
+ *    不是 `setBadgeText` 文字（原版全仓无该调用）。
+ *
+ * 失败静默：内容脚本可能运行在扩展刚重载的页面上，后台暂时不可达属正常。
+ */
+function setIconBadge(text: string): Promise<void> {
+  try {
+    // ⚠️ 不假设 `sendMessage` 一定返回 Promise：MV2 风格的桩 / 某些测试环境
+    // 走回调形态返回 `undefined`，直接 `.then()` 会抛
+    // 「chrome.runtime.sendMessage(...).then is not a function」。
+    const result = chrome.runtime.sendMessage({ type: 'badge:set', payload: { text } }) as
+      Promise<unknown> | undefined
+    if (result && typeof result.then === 'function') {
+      return result.then(
+        () => undefined,
+        () => undefined,
+      )
+    }
+  } catch {
+    // 后台不可达（扩展刚重载 / 页面已失联）：徽标失败不影响翻译
+  }
+  return Promise.resolve()
+}
+
 chrome.runtime.onMessage.addListener((raw) => {
   if (!isPrimaryContentInstance) return false
   const message = raw as { type?: string; payload?: Record<string, unknown> }
@@ -2811,9 +3020,30 @@ chrome.runtime.onMessage.addListener((raw) => {
       })
       return false
     }
+    case 'interactive:action': {
+      // v0.0.82：交互式翻译（鼠标悬停开关 / 划词翻译）。
+      //
+      // 原版证据：
+      // - 悬停开关：`content_main/entry.js:27800-27813` —— content 收到
+      //   `toggleMouseHoverTranslateDirectly` 后 dispatch 一个 document CustomEvent，
+      //   由 `k8()` 注册的监听器（`entry.js:38004`）切换「直接悬停翻译」状态；
+      // - 划词：`content_main/entry.js:117025-117045` 的 `selectionTranslate`。
+      const action = message.payload?.action
+      if (action === 'toggle-mouse-hover') {
+        toggleDirectOnHover()
+        return false
+      }
+      if (action === 'selection-translate') {
+        void triggerSelectionTranslation()
+        return false
+      }
+      return false
+    }
     case 'translate:cancel': {
       // background 的 `translate:cancel` 分支会转发同一条消息给内容脚本；
       // 此前这里没有分支 ⇒ 页面译文永不还原（详见 cancelPageTranslation）。
+      // ⚠️ 清徽标不在这里单独做：已收敛进 `cancelPageTranslation()` 首句
+      // （与原版 `_c()` 同构），否则其它还原入口又会漏。
       cancelPageTranslation()
       return false
     }
@@ -2884,6 +3114,175 @@ function isBlockedByUrl(settings: UserSettings): boolean {
   return matchUrlPattern(url, settings.userBlockUrls ?? [])
 }
 
+/**
+ * 翻译**单个段落容器**（鼠标悬停翻译用）。
+ *
+ * 原版证据：悬停翻译把定位到的容器子树**重新交给段落引擎**切分
+ * （`content_main/entry.js:38226-38234` 的 `Sh({ container: a, force: true, … })`），
+ * 译文 DOM 与网页翻译**完全同构**
+ * （`font.immersive-translate-target-wrapper.notranslate`，插在段落末/首）。
+ *
+ * ⚠️ 本项目复用现有的 `scanParagraphs()` + `renderParagraph()`，
+ * 不另起一套切分/渲染逻辑（保证与网页翻译的形态判定一致）。
+ *
+ * @param container 段落容器元素。
+ * @returns 译文；失败返回 null。
+ */
+async function translateHoverContainer(container: HTMLElement): Promise<string | null> {
+  const settings = state.settings
+  if (!settings) return null
+  // 用悬停专用的服务（原版 `ose.js:1518-1521`：
+  // `mouseHoverTranslationService` 非 `inherit` 时用它，否则用网页翻译服务）。
+  const configured = settings.mouseHoverTranslationService
+  const service =
+    configured && configured !== 'inherit' && configured !== 'auto'
+      ? configured
+      : settings.translationService
+
+  // 扫描容器子树里的段落（原版 `Sh()` 重新遍历容器子树切段）。
+  const rule = settings.generalRule
+  const scan = scanParagraphs({
+    root: container,
+    paragraphMinTextCount: rule.paragraphMinTextCount,
+    paragraphMinWordCount: rule.paragraphMinWordCount,
+    blockMinTextCount: rule.blockMinTextCount,
+    blockMinWordCount: rule.blockMinWordCount,
+    lineBreakMaxTextCount: rule.lineBreakMaxTextCount,
+    skipOwnTranslations: true,
+    idOffset: nextParagraphIdOffset(),
+  })
+  const paragraphs = scan.paragraphs
+  if (paragraphs.length === 0) return null
+
+  const to = settings.targetLanguage
+  const from = effectiveSourceLanguage(settings)
+  const texts = paragraphs.map((p) => p.text)
+  const translations = await requestTranslation(texts, from, to, service)
+  if (!translations) return null
+
+  let first = ''
+  paragraphs.forEach((paragraph, index) => {
+    const translation = translations[index]
+    if (!translation) return
+    if (!first) first = translation
+    renderParagraph(paragraph, translation)
+  })
+  return first
+}
+
+/** 悬停翻译的依赖（注入给 `mouse-hover` 模块）。 */
+const mouseHoverDeps: MouseHoverDeps = {
+  getSettings: () => {
+    const settings = state.settings
+    if (!settings) return null
+    return {
+      targetLanguage: settings.targetLanguage,
+      sourceLanguage: effectiveSourceLanguage(settings),
+      translationService: settings.translationService,
+      mouseHoverTranslationService: settings.mouseHoverTranslationService,
+      mouseModifierKeyPressTimeout: settings.mouseModifierKeyPressTimeout,
+      generalRule: {
+        mouseHoverHoldKey: settings.generalRule.mouseHoverHoldKey,
+        mouseHoverEffect: settings.generalRule.mouseHoverEffect,
+        mousePressHoldTranslateDelay: settings.generalRule.mousePressHoldTranslateDelay,
+        mouseHoverCustomKey: settings.generalRule.mouseHoverCustomKey,
+        mouseHoverExcludeSelectors: settings.generalRule.mouseHoverExcludeSelectors,
+      },
+    }
+  },
+  translateContainer: (container) => translateHoverContainer(container),
+  isTranslated: (container) => {
+    // 原版 `gV()`（`entry.js:38377-38379`）：
+    // ```js
+    // function gV(e) {
+    //   return !!(!(e.nodeType === Node.ELEMENT_NODE || e.nodeType === Node.TEXT_NODE)
+    //     || e.nodeType === Node.ELEMENT_NODE && kM(e, targetElementEffectAttributeNameForJs));
+    // }
+    // ```
+    // ⇒ 判据是「**这个节点自己**是不是译文元素」（带
+    // `data-immersive-translate-translation-element-mark="1"`），
+    // **不是**「里面有没有译文」。
+    //
+    // ⚠️ 这里**不能**用「容器内有 wrapper」当判据：那样已译的段落会被
+    // 永远跳过 ⇒ 第二次悬停无法「还原」（原版 translateRestore 语义）。
+    // 「已译」由 mouse-hover 模块自己的记忆集合 + 段落标记共同判定。
+    if (container.hasAttribute(EFFECT_ATTR)) return true
+    if (container.classList.contains('immersive-translate-target-wrapper')) return true
+    // 段落级标记：原文容器被标记为「已译段落」（原版 `cV()` 找 `[data-imt-p]`）。
+    return container.hasAttribute(TRANSLATED_PARA_ATTR)
+  },
+  restoreContainer: (container) => {
+    // 原版 `$v()`（`entry.js:27019-27051`）：移除译文 wrapper 并清状态。
+    for (const render of [...state.renders.values()]) {
+      if (render.paragraph.container === container) {
+        restoreParagraph(render)
+        state.renders.delete(render.paragraph.id)
+        state.translated.delete(render.paragraph.id)
+      }
+    }
+    container.querySelectorAll('font.immersive-translate-target-wrapper').forEach((node) => {
+      node.remove()
+    })
+    container.removeAttribute(TRANSLATED_PARA_ATTR)
+  },
+  getPageLanguage: () => document.documentElement.lang || '',
+}
+
+/** 划词翻译的依赖（注入给 `selection` 模块）。 */
+const selectionDeps: SelectionDeps = {
+  getSettings: () => {
+    const settings = state.settings
+    if (!settings) return null
+    return {
+      targetLanguage: settings.targetLanguage,
+      sourceLanguage: effectiveSourceLanguage(settings),
+      translationService: settings.translationService,
+      selectionTranslationService: settings.selectionTranslationService,
+      generalRule: {
+        selectionTranslation: {
+          enable: settings.generalRule.selectionTranslation?.enable,
+          urlPattern: settings.generalRule.selectionTranslation?.urlPattern,
+          enableWhenSameLanguage: settings.generalRule.selectionTranslation?.enableWhenSameLanguage,
+          triggerMode: settings.generalRule.selectionTranslation?.triggerMode,
+          triggerModeForIcon: settings.generalRule.selectionTranslation?.triggerModeForIcon,
+          iconStyle: settings.generalRule.selectionTranslation?.iconStyle,
+          enableAutoRead: settings.generalRule.selectionTranslation?.enableAutoRead,
+          prompts: settings.generalRule.selectionTranslation?.prompts,
+        },
+      },
+    }
+  },
+  getPageLanguage: () => document.documentElement.lang || '',
+  send: async <T>(message: { type: string; payload?: Record<string, unknown> }) =>
+    (await chrome.runtime.sendMessage(message)) as
+      { ok: true; data: T } | { ok: false; error: { code: string; message: string } },
+  t: (key: string) => key,
+}
+
+/**
+ * 挂载**鼠标悬停翻译**与**划词翻译**（v0.0.82）。
+ *
+ * 原版证据：
+ * - 悬停：`content_main/entry.js:37952-38112`（`Bx()` / `k8()`）；
+ * - 划词：`content_main/entry.js:47227-47248`（`Vx()` / `qct()`）。
+ *
+ * ⚠️ 两者都**默认关闭**（悬停 `mouseHoverHoldKey = "Off"`、
+ * 划词 `selectionTranslation.enable = false`）⇒ 默认不注册监听。
+ */
+function mountInteractiveTranslation(): void {
+  if (!isPrimaryContentInstance) return
+  try {
+    mountMouseHover(mouseHoverDeps)
+  } catch (error) {
+    console.warn('[content] 挂载鼠标悬停翻译失败：', error)
+  }
+  try {
+    mountSelectionTranslation(selectionDeps)
+  } catch (error) {
+    console.warn('[content] 挂载划词翻译失败：', error)
+  }
+}
+
 /** 初始化（仅首次注入的实例执行；按需注入的重复副本跳过）。 */
 if (isPrimaryContentInstance)
   void (async () => {
@@ -2935,6 +3334,10 @@ if (isPrimaryContentInstance)
 
     if (settings) {
       applyState(effectiveTranslationMode(settings), settings.translationPosition)
+      // v0.0.82：挂载**鼠标悬停翻译**与**划词翻译**。
+      // ⚠️ 两者默认关闭（悬停 `mouseHoverHoldKey="Off"`、划词 `enable=false`）
+      // ⇒ 默认不注册任何监听（原版 `Bx()` / `Vx()` 的出厂行为）。
+      mountInteractiveTranslation()
       // ③ **开翻前的初始等待**（原版 `initPage()`，`entry.js:110609-110610`）：
       //    `if (e.rule.urlChangeDelay) await dn(e.rule.urlChangeDelay)`。
       //    ⚠️ 出厂 50 ms ⇒ 只影响**开始翻译的时刻**，不改请求体。
@@ -2983,7 +3386,7 @@ if (isPrimaryContentInstance)
         autoTranslate = false
       }
       if (autoTranslate) {
-        await translatePage({ area: settings.translationArea, toPageEnd: true })
+        await translatePage({ area: effectiveTranslationArea(settings), toPageEnd: true })
       }
     }
   })()

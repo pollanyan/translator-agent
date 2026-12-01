@@ -120,6 +120,21 @@ describe('内容脚本不可达', () => {
     assert.equal(reply.ok, true)
   })
 
+  it('translate:cancel 时内容脚本不可达 → 后台仍把图标从 badge 换回 icons（用户 2026-12-01）', async () => {
+    // 原版清徽标靠 content `ku()` ⇒ `vb("")` ⇒ `fK(tabId,"")`；
+    // content 不可达时该链断裂，图标会永久停在 ✅ 位图。
+    // 后台必须兜底清一次，否则用户看到「点了显示原文，✅ 还在」。
+    patchTabsSendMessage(() => {
+      throw new Error('no receiver')
+    })
+    const before = state.iconCalls.length
+    const reply = await dispatch({ type: 'translate:cancel', payload: { tabId: 7 } })
+    assert.equal(reply.ok, true)
+    const calls = state.iconCalls.slice(before)
+    assert.ok(calls.length > 0, '应当调用 chrome.action.setIcon')
+    assert.equal(calls[calls.length - 1]?.path?.['32'], 'icons/32.png')
+  })
+
   it('toggle:mode 时 tabs.sendMessage 抛错 → 被忽略，仍写回设置', async () => {
     patchTabsSendMessage(() => {
       throw new Error('no receiver')

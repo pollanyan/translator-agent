@@ -91,6 +91,35 @@
 }
 
 /* —— 主题 —— */
+/*
+  学习模式（mask）：原文以**模糊**显示，鼠标悬停时恢复清晰 —— 便于对照记忆。
+  原版证据：recovery-v1.35.4-unpack/original-1354/styles/inject.css:338-356
+    ```css
+    [imt-state="dual"] .immersive-translate-target-translation-theme-mask-inner {
+      filter: blur(5px) !important;
+      transition: filter 0.3s ease !important;
+      border-radius: 10px;
+      display: inline-block;
+    }
+    [data-immersive-translate-root-translation-theme="mask"]
+      .immersive-translate-target-inner {
+      filter: blur(5px) !important; … }
+    [imt-state="dual"] .immersive-translate-target-translation-theme-mask-inner:hover {
+      filter: none !important; }
+    ```
+  ⇒ 双语模式下**原文**模糊、译文清晰；鼠标悬停原文时恢复。
+  ⚠️ 原版还有 `opacity` 主题（`filter: opacity(…)`），本项目未实现（登记为差异）。
+*/
+[imt-state='dual'] .immersive-translate-target-translation-theme-mask-inner {
+  filter: blur(5px) !important;
+  transition: filter 0.3s ease !important;
+  border-radius: 10px;
+  display: inline-block;
+}
+[imt-state='dual'] .immersive-translate-target-translation-theme-mask-inner:hover {
+  filter: none !important;
+}
+
 /* 灰色（弱化原文） */
 [imt-state='dual'] .immersive-translate-target-translation-theme-grey-inner,
 [imt-state='translation'] .immersive-translate-target-translation-theme-grey-inner,

@@ -1,20 +1,21 @@
-# 详细设计（translator-agent）
+# 详细设计（象译 · 翻页通事 - AI 双语网页翻译 / translator-agent）
 
 > **本文档是「具体规格」，对应 `docs/delivery/SPEC.md` 的要求。**
 >
 > **前提（三条，详见 SPEC 顶部）：**
 >
 > 1. SPEC = 要求与验收，本文件 = 具体规格；
-> 2. **实现依据 = 原插件 Immersive Translate v1.34.4 的逆向证据**
->    （`recovery-v1.34.4-unpack/` + 原插件安装目录），无证据不实现；
+> 2. **实现依据 = 原插件 Immersive Translate v1.35.4 的逆向证据**
+>    （`recovery-v1.35.4-unpack/` + 商店 CRX 解包副本），无证据不实现；
 > 3. backup2 不是实现依据，仅作背景了解，不复用其 `src/` 代码。
 >
-> **证据基线**：v1.34.4（`recovery-v1.34.4-unpack/`，2026-10-27 重跑解包）。
-> 版本基线沿革（1.33.3 → 1.34.3 → 1.34.4）见 `docs/process/BASELINE-HISTORY.md`。
+> **证据基线**：**v1.35.4**（2026-11-26 升级，商店 CRX 解包 + wakaru 解包 7 bundle，
+> `recovery-v1.35.4-unpack/`）。版本沿革（1.33.3 → 1.34.3 → 1.34.4 → **1.35.4**）见
+> `docs/process/BASELINE-HISTORY.md` 与 `docs/process/V1354-ALIGNMENT-PLAN.md`。
+> 历史 1.34.4 证据坐标仍有效（勿全文替换）；新增/变更项用 1.35.4 证据。
 >
-> **状态**：本文档为**定稿候选**。全部条目已用 1.34.4 证据填实，
-> 每节标注**证据指针**。评审通过后才进入实现阶段。
-> 实现时每个行为点必须在代码注释中回引本文档的证据指针。
+> **状态**：本文档为**定稿候选**。条目按 1.34.4 证据填实，新增/变更项按 1.35.4 补齐，
+> 每节标注**证据指针**。实现时每个行为点必须在代码注释中回引本文档的证据指针。
 
 ---
 
@@ -445,10 +446,10 @@ async function Rs({ text, ctx }) {
 
 ### 3.4 同语言判断
 
-| 项                  | 值                 | 证据                       |
-| ------------------- | ------------------ | -------------------------- |
-| `sameLangCheck`     | `true`（原版默认） | `default_config.json` 顶层 |
-| `aiTranslatedCheck` | `true`             | 同上                       |
+| 项                  | 值                                             | 证据                                                        |
+| ------------------- | ---------------------------------------------- | ----------------------------------------------------------- |
+| `sameLangCheck`     | `false`（**v1.35.4 出厂**；v1.34.4 为 `true`） | `recovery-v1.35.4-unpack/original-default-config.json` 顶层 |
+| `aiTranslatedCheck` | `true`                                         | 同上                                                        |
 
 **行为**：源语言 == 目标语言时**跳过翻译**（不发起请求），保留原文。
 `aiTranslatedCheck` 用于识别「已是 AI 译文」的段落，避免二次翻译。
@@ -1059,7 +1060,10 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 
 ## 5. 站点规则
 
-**证据**：`recovery-v1.34.4-unpack/original-default-config.json` → `rules`（**798 条**，数组长度 801，含 3 条重复 id）
+**历史证据（v1.34.4）**：`recovery-v1.34.4-unpack/original-default-config.json` → `rules`（798 唯一 id，数组 801 条，含 3 条重复 id）；下方字段分布为 1.34.4 统计。
+
+**当前基线（v1.35.4）**：`recovery-v1.35.4-unpack/original-default-config.json` → `rules` **808 条**（新增 7 / 变更 49，含 3 条重复 id），
+`scripts/build.mjs` 已改为从该文件生成 `dist/site-rules.json`；`verify:config` 按 808 条校验。
 
 ### 5.1 数据结构
 
@@ -1591,70 +1595,80 @@ UI 降级为「从内置清单选择」（§7.4 末）。
 
 #### 10.1.1 顶层配置（`default_config.json` 顶层 161 键）
 
-| 原版字段                                                                                                 | 我们的处理       | 备注                                                                                              |
-| -------------------------------------------------------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------- |
-| `translationService`                                                                                     | **支持**         | 默认服务；原版默认 `bing`                                                                         |
-| `translationMode`                                                                                        | **支持**         | `dual` / `translation`；原版默认 `dual`                                                           |
-| `translationPosition`                                                                                    | **支持**         | `before` / `after`；原版默认 `after`                                                              |
-| `sameLangCheck`                                                                                          | **支持**         | 同语言跳过，默认 `true`                                                                           |
-| `aiTranslatedCheck`                                                                                      | **支持**         | 默认 `true`                                                                                       |
-| `immediateTranslationTextCount`                                                                          | **忽略**         | 原版会员/推广位相关；本项目整页翻译                                                               |
-| `immediateTranslationScrollLimitScreens`                                                                 | **忽略**         | 同上                                                                                              |
-| `translationStartMode`                                                                                   | **忽略**         | 属 popup 交互                                                                                     |
-| `domReadyDetectTimeout`                                                                                  | **忽略**         | —                                                                                                 |
-| `translationServices`                                                                                    | **支持（部分）** | 6 类严格校验，其余 loose 承载并跳过（§5.3）                                                       |
-| `userTranslationServices`                                                                                | **支持**         | 用户自定义服务（含 §4.2 的自定义提供商）                                                          |
-| `mappedTranslationServices`                                                                              | **忽略**         | 映射表属会员服务                                                                                  |
-| `defaultTranslationServicesOrder`                                                                        | **支持**         | 服务排序；含新增的 `mimo`                                                                         |
-| `generalRule`                                                                                            | **支持（部分）** | 见 §10.1.2                                                                                        |
-| `rules`                                                                                                  | **支持（部分）** | 见 §10.1.3                                                                                        |
-| `translationGeneralConfig`                                                                               | **支持**         | 通用翻译配置                                                                                      |
-| `popupConfig`                                                                                            | **支持（部分）** | 只取与翻译相关的项                                                                                |
-| `shortcuts`                                                                                              | **支持**         | 见 §13                                                                                            |
-| `translationLanguagePairs`                                                                               | **支持**         | 默认 `["zh-CN:zh-TW","zh-TW:zh-CN"]`                                                              |
-| `translationLanguagePattern`                                                                             | **支持**         | 「总是翻译 / 从不翻译」的**语言**模式（v0.0.52 · ALIGNMENT F-068）；出厂两个数组为空 ⇒ 默认不生效 |
-| `translationParagraphLanguagePattern`                                                                    | **支持**         | 命中 ⇒ 强制逐段语言检测（v0.0.55 · F-071）                                                        |
-| `rtlLanguages`                                                                                           | **支持**         | `["ar","arc","az","dv","he","ckb","fa","ur","ug"]`                                                |
-| `inputLanguageCodeAlias`                                                                                 | **支持**         | 语言别名                                                                                          |
-| `translationThemePatterns`                                                                               | **支持**         | 主题样式表                                                                                        |
-| `sameLangTranslationTheme`                                                                               | **支持**         | —                                                                                                 |
-| `translationFonts` / `selectTranslationFont`                                                             | **支持**         | 字体设置                                                                                          |
-| `translationPosition`                                                                                    | **支持**         | 见上                                                                                              |
-| `cache` / `cacheCleanIntervalDay` / `cacheMaxAgeDay`                                                     | **支持**         | 缓存策略                                                                                          |
-| `enableMachineTranslateTerms` / `termsDomainWithSelf`                                                    | **支持**         | 术语库                                                                                            |
-| `generalRule.glossaries`                                                                                 | **支持**         | 内置术语                                                                                          |
-| `forceAutoTranslate`                                                                                     | **忽略**         | 属推广/自动翻译                                                                                   |
-| `enabled` / `minVersion`                                                                                 | **忽略**         | 商店上架元数据                                                                                    |
-| `isPreview` / `useOnlineOptions` / `canary` / `beta`                                                     | **忽略**         | —                                                                                                 |
-| `sentryCaptureConfig` / `telemetry`                                                                      | **忽略**         | **本项目不采集遥测**（SPEC §8）                                                                   |
-| `loginAiQuotaGift` / `powerUser` / `translationUsageLimit` / `messageCenter`                             | **忽略**         | 会员体系（SPEC §3.2）                                                                             |
-| `sidePanel` / `sidePanel.add_v.[1.24.2]`                                                                 | **忽略**         | Side Panel（SPEC §3.2）                                                                           |
-| `popupMode` / `showArticleTerminologyHighlights` / `popupVariant`                                        | **忽略**         | 1.34.3 新增，属排除项                                                                             |
-| `advanceMergeConfig`                                                                                     | **忽略**         | AB 灰度配置（DELTA §3）                                                                           |
-| `disableOpenUpgradePage` / `donateUrl` / `uninstallUrl` / `feedbackUrl` / `termsBaseUrl`                 | **忽略**         | 商业链接                                                                                          |
-| `storeGuide` / `joinJobs` / `downloadAppUrl` / `downloadAppQrCode`                                       | **忽略**         | 推广                                                                                              |
-| `performanceUrlPatternGroups` / `enablePerformanceReport` / `performanceBlockUrls` / `batchReportConfig` | **忽略**         | 上报与统计                                                                                        |
-| `sensitiveConfig` / `secretRegexps*`                                                                     | **忽略**         | 密钥检测（SPEC §3.2 无此需求）                                                                    |
-| `enableBatchPatternDetection` / `batchPatternMinCount` / `batchPatternConfidenceThreshold`               | **忽略**         | 批量模式检测（会员/实验特性）                                                                     |
-| `enableSelectionTranslationGuideExperiment`                                                              | **忽略**         | 划词翻译引导实验                                                                                  |
-| `enableFloatShare`                                                                                       | **忽略**         | 浮动分享                                                                                          |
-| `enableNewUserActivity`                                                                                  | **忽略**         | 新用户活动                                                                                        |
-| `enableCfChallengeDialog`                                                                                | **忽略**         | CF 挑战弹窗                                                                                       |
-| `managedHostStrategy`                                                                                    | **忽略**         | 托管主机加速策略                                                                                  |
-| `mouseModifierKeyPressTimeout`                                                                           | **忽略**         | 鼠标修饰键超时（属悬浮球体系）                                                                    |
-| `input*`（约 25 个 `inputTranslation*` / `inputConfig` / `inputTargetLanguage` 等）                      | **忽略**         | 输入框翻译（SPEC §3.2）                                                                           |
-| `video-subtitle` / `supportedVideoSubtitleSites` / `subtitleRule` / `ytAsrConfig`                        | **忽略**         | 视频字幕（SPEC §3.2）                                                                             |
-| `supportedMangaSites` / `imageRule` / `clientImageTranslationService`                                    | **忽略**         | 漫画/图片翻译（SPEC §3.2）                                                                        |
-| `pdf*` / `isPdf` / `pdfUrlExtractRule`                                                                   | **忽略**         | PDF 翻译（SPEC §3.2）                                                                             |
-| `mouseModifierKeyPressTimeout` / `mouseHover*` / `pcFloatBall` / `monkeyH5FloatBall` / `floatBall*`      | **忽略**         | 悬浮球                                                                                            |
-| `aiWriting` / `aiAssistantIds` / `enableAiAssistant` / `proOpenaiModels` / `enableProSecretAPIKey`       | **忽略**         | AI Write 与会员                                                                                   |
-| `enableRenderHtmlTag` / `enableEditTranslation` / `enableContextDiffPreview`                             | **忽略**         | 会员编辑能力                                                                                      |
-| `enableSearchEnhancement` / `searchEnhancementConfig` / `searchEnhancementSelector`                      | **忽略**         | 搜索增强                                                                                          |
-| `enableSelfServiceReport` / `enableTranslateLeaveReport` / `enablePerformanceReport`                     | **忽略**         | 上报                                                                                              |
-| `conflictOtherTranslator` / `useIframePostMessage` / `useOnlineOptions`                                  | **忽略**         | 冲突检测/iframe 通道                                                                              |
-| `verified*` / `dynamicI18nVersion` / `tagsVersion` / `spVersion`                                         | **忽略**         | 运营元数据                                                                                        |
-| `defaultAlwaysTranslatedUrls` / `blockUrls` / `userBlockUrls` / `mutationBlockUrls`                      | **忽略**         | 会员 URL 名单                                                                                     |
-| 其余未列出的顶层键                                                                                       | **待定**         | 实现阶段逐条登记，**默认忽略**                                                                    |
+| 原版字段                                                                                                 | 我们的处理       | 备注                                                                                                                                                                                                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `translationService`                                                                                     | **支持**         | 默认服务；原版默认 `bing`                                                                                                                                                                                                                                                                                                                     |
+| `translationMode`                                                                                        | **支持**         | `dual` / `translation`；原版默认 `dual`                                                                                                                                                                                                                                                                                                       |
+| `translationPosition`                                                                                    | **支持**         | `before` / `after`；原版默认 `after`                                                                                                                                                                                                                                                                                                          |
+| `sameLangCheck`                                                                                          | **支持**         | 同语言跳过，v1.35.4 默认 `false`（弹出提示关，跳过翻译仍独立生效）                                                                                                                                                                                                                                                                            |
+| `aiTranslatedCheck`                                                                                      | **支持**         | 默认 `true`                                                                                                                                                                                                                                                                                                                                   |
+| `immediateTranslationTextCount`                                                                          | **忽略**         | 原版会员/推广位相关；本项目整页翻译                                                                                                                                                                                                                                                                                                           |
+| `immediateTranslationScrollLimitScreens`                                                                 | **忽略**         | 同上                                                                                                                                                                                                                                                                                                                                          |
+| `translationStartMode`                                                                                   | **忽略**         | 属 popup 交互                                                                                                                                                                                                                                                                                                                                 |
+| `domReadyDetectTimeout`                                                                                  | **忽略**         | —                                                                                                                                                                                                                                                                                                                                             |
+| `translationServices`                                                                                    | **支持（部分）** | 6 类严格校验，其余 loose 承载并跳过（§5.3）                                                                                                                                                                                                                                                                                                   |
+| `userTranslationServices`                                                                                | **支持**         | 用户自定义服务（含 §4.2 的自定义提供商）                                                                                                                                                                                                                                                                                                      |
+| `mappedTranslationServices`                                                                              | **忽略**         | 映射表属会员服务                                                                                                                                                                                                                                                                                                                              |
+| `defaultTranslationServicesOrder`                                                                        | **支持**         | 服务下拉按此排序（v0.0.75）；v1.35.4 共 23 项，新增 `browser-translator`（其翻译 API 本身不实现）                                                                                                                                                                                                                                             |
+| `selectionTranslationService` / `mouseHoverTranslationService`                                           | **支持**         | **场景服务分配**（v0.0.81 · ALIGNMENT F-089）：划词 / 悬停场景用的服务 id，出厂 `inherit`（跟随网页翻译）；原版对应 `generalRule["selectionTranslation.add"].service` / `mouseHoverTranslationService`                                                                                                                                        |
+| `hiddenServices`                                                                                         | **支持**         | 服务可见性（v0.0.81 · F-089）：关闭后该服务不出现在 popup 服务下拉 / 功能选择器；原版写 `translationServices.<id>.visible`，本项目放用户设置（语义等价，落地位置不同）                                                                                                                                                                        |
+| `generalRule.mouseHover*`                                                                                | **支持**         | 鼠标悬停翻译（v0.0.82 · ALIGNMENT F-090）：`mouseHoverHoldKey`（`Off`/`Ctrl`/`Alt`/`Shift`/`Auto`/`MouseHoldKeyPressHold`，**出厂 `Off` ⇒ 默认不注册监听**）、`mouseHoverEffect`（`translateRestore`/`translateOnly`/`restoreOnly`）、`mousePressHoldTranslateDelay`（800）、`mouseHoverExcludeSelectors`（17 条）、`mouseHoverPreferenceKey` |
+| `generalRule.selectionTranslation`                                                                       | **支持**         | 划词翻译（v0.0.82 · F-090）：`enable`（出厂 `false`）、`triggerMode`（`direct`/`icon`/`mini`/`Ctrl`/`Alt`/`Shift`，出厂 `mini`）、`triggerModeForIcon`（`hover`/`click`）、`enableWhenSameLanguage`（出厂 `true` ⇒ 永远翻译）、`prompts`（原版逐字提示词 + 语对覆盖）                                                                         |
+| `mouseModifierKeyPressTimeout`                                                                           | **支持**         | 组合键判定窗口（v0.0.82 · F-090）：原版顶层键，出厂 `400`ms ——「单修饰键」与「修饰键 + 其它键」组合的区分                                                                                                                                                                                                                                     |
+| `tempTranslateDomainMinutes`                                                                             | **支持**         | 手动翻译后的站内自动翻译时长（v0.0.86 · F-093）：原版顶层键，下拉 0/5/10/15/30/60 分钟，出厂 `0`（不限时）                                                                                                                                                                                                                                    |
+| `translationStartMode`                                                                                   | **支持**         | 翻译启动方式（v0.0.86 · F-093）：原版顶层键，`dynamic`（按视口延迟渲染）/ `immediate`（立即翻到页尾），出厂 `dynamic`                                                                                                                                                                                                                         |
+| `settingsPageTheme`                                                                                      | **支持**         | 插件外观（v0.0.86 · F-093）：`auto`（跟随系统）/ `light` / `dark`，出厂 `auto`。⚠️ 原版存 `localStorage["side-panel-theme"]`，本项目放**用户设置**（便于同步与导入/导出）                                                                                                                                                                     |
+| `generalRule.mouseHoverEnable`                                                                           | **支持**         | 启用悬停翻译（v0.0.86 · F-093）：原版 `options_v2/entry.js:138470` 附近，与「触发按键」是**两个独立开关**                                                                                                                                                                                                                                     |
+| `generalRule.mouseHoverCustomKey`                                                                        | **支持**         | 自定义鼠标悬停快捷键（v0.0.86 · F-093）：原版 `:138479`，触发键 = `Other` 时显示                                                                                                                                                                                                                                                              |
+| `generalRule.selectionTranslation.iconStyle`                                                             | **支持**         | 划词图标样式（v0.0.86 · F-093）：`mini`（小圆点）/ `icon`（logo），出厂 `mini`                                                                                                                                                                                                                                                                |
+| `generalRule`                                                                                            | **支持（部分）** | 见 §10.1.2                                                                                                                                                                                                                                                                                                                                    |
+| `rules`                                                                                                  | **支持（部分）** | 见 §10.1.3                                                                                                                                                                                                                                                                                                                                    |
+| `translationGeneralConfig`                                                                               | **支持**         | 通用翻译配置                                                                                                                                                                                                                                                                                                                                  |
+| `popupConfig`                                                                                            | **支持（部分）** | 只取与翻译相关的项                                                                                                                                                                                                                                                                                                                            |
+| `shortcuts`                                                                                              | **支持**         | 见 §13                                                                                                                                                                                                                                                                                                                                        |
+| `translationLanguagePairs`                                                                               | **支持**         | 默认 `["zh-CN:zh-TW","zh-TW:zh-CN"]`                                                                                                                                                                                                                                                                                                          |
+| `translationLanguagePattern`                                                                             | **支持**         | 「总是翻译 / 从不翻译」的**语言**模式（v0.0.52 · ALIGNMENT F-068）；出厂两个数组为空 ⇒ 默认不生效                                                                                                                                                                                                                                             |
+| `translationParagraphLanguagePattern`                                                                    | **支持**         | 命中 ⇒ 强制逐段语言检测（v0.0.55 · F-071）                                                                                                                                                                                                                                                                                                    |
+| `rtlLanguages`                                                                                           | **支持**         | `["ar","arc","az","dv","he","ckb","fa","ur","ug"]`                                                                                                                                                                                                                                                                                            |
+| `inputLanguageCodeAlias`                                                                                 | **支持**         | 语言别名                                                                                                                                                                                                                                                                                                                                      |
+| `translationThemePatterns`                                                                               | **支持**         | 主题样式表                                                                                                                                                                                                                                                                                                                                    |
+| `sameLangTranslationTheme`                                                                               | **支持**         | —                                                                                                                                                                                                                                                                                                                                             |
+| `translationFonts` / `selectTranslationFont`                                                             | **支持**         | 字体设置                                                                                                                                                                                                                                                                                                                                      |
+| `translationPosition`                                                                                    | **支持**         | 见上                                                                                                                                                                                                                                                                                                                                          |
+| `cache` / `cacheCleanIntervalDay` / `cacheMaxAgeDay`                                                     | **支持**         | 缓存策略                                                                                                                                                                                                                                                                                                                                      |
+| `enableMachineTranslateTerms` / `termsDomainWithSelf`                                                    | **支持**         | 术语库                                                                                                                                                                                                                                                                                                                                        |
+| `generalRule.glossaries`                                                                                 | **支持**         | 内置术语                                                                                                                                                                                                                                                                                                                                      |
+| `forceAutoTranslate`                                                                                     | **忽略**         | 属推广/自动翻译                                                                                                                                                                                                                                                                                                                               |
+| `enabled` / `minVersion`                                                                                 | **忽略**         | 商店上架元数据                                                                                                                                                                                                                                                                                                                                |
+| `isPreview` / `useOnlineOptions` / `canary` / `beta`                                                     | **忽略**         | —                                                                                                                                                                                                                                                                                                                                             |
+| `sentryCaptureConfig` / `telemetry`                                                                      | **忽略**         | **本项目不采集遥测**（SPEC §8）                                                                                                                                                                                                                                                                                                               |
+| `loginAiQuotaGift` / `powerUser` / `translationUsageLimit` / `messageCenter`                             | **忽略**         | 会员体系（SPEC §3.2）                                                                                                                                                                                                                                                                                                                         |
+| `sidePanel` / `sidePanel.add_v.[1.24.2]`                                                                 | **忽略**         | Side Panel（SPEC §3.2）                                                                                                                                                                                                                                                                                                                       |
+| `popupMode` / `showArticleTerminologyHighlights` / `popupVariant`                                        | **忽略**         | 1.34.3 新增，属排除项                                                                                                                                                                                                                                                                                                                         |
+| `advanceMergeConfig`                                                                                     | **忽略**         | AB 灰度配置（DELTA §3）                                                                                                                                                                                                                                                                                                                       |
+| `disableOpenUpgradePage` / `donateUrl` / `uninstallUrl` / `feedbackUrl` / `termsBaseUrl`                 | **忽略**         | 商业链接                                                                                                                                                                                                                                                                                                                                      |
+| `storeGuide` / `joinJobs` / `downloadAppUrl` / `downloadAppQrCode`                                       | **忽略**         | 推广                                                                                                                                                                                                                                                                                                                                          |
+| `performanceUrlPatternGroups` / `enablePerformanceReport` / `performanceBlockUrls` / `batchReportConfig` | **忽略**         | 上报与统计                                                                                                                                                                                                                                                                                                                                    |
+| `sensitiveConfig` / `secretRegexps*`                                                                     | **忽略**         | 密钥检测（SPEC §3.2 无此需求）                                                                                                                                                                                                                                                                                                                |
+| `enableBatchPatternDetection` / `batchPatternMinCount` / `batchPatternConfidenceThreshold`               | **忽略**         | 批量模式检测（会员/实验特性）                                                                                                                                                                                                                                                                                                                 |
+| `enableSelectionTranslationGuideExperiment`                                                              | **忽略**         | 划词翻译引导实验                                                                                                                                                                                                                                                                                                                              |
+| `enableFloatShare`                                                                                       | **忽略**         | 浮动分享                                                                                                                                                                                                                                                                                                                                      |
+| `enableNewUserActivity`                                                                                  | **忽略**         | 新用户活动                                                                                                                                                                                                                                                                                                                                    |
+| `enableCfChallengeDialog`                                                                                | **忽略**         | CF 挑战弹窗                                                                                                                                                                                                                                                                                                                                   |
+| `managedHostStrategy`                                                                                    | **忽略**         | 托管主机加速策略                                                                                                                                                                                                                                                                                                                              |
+| `input*`（约 25 个 `inputTranslation*` / `inputConfig` / `inputTargetLanguage` 等）                      | **忽略**         | 输入框翻译（SPEC §3.2）                                                                                                                                                                                                                                                                                                                       |
+| `video-subtitle` / `supportedVideoSubtitleSites` / `subtitleRule` / `ytAsrConfig`                        | **忽略**         | 视频字幕（SPEC §3.2）                                                                                                                                                                                                                                                                                                                         |
+| `supportedMangaSites` / `imageRule` / `clientImageTranslationService`                                    | **忽略**         | 漫画/图片翻译（SPEC §3.2）                                                                                                                                                                                                                                                                                                                    |
+| `pdf*` / `isPdf` / `pdfUrlExtractRule`                                                                   | **忽略**         | PDF 翻译（SPEC §3.2）                                                                                                                                                                                                                                                                                                                         |
+| `pcFloatBall` / `monkeyH5FloatBall` / `floatBall*`                                                       | **忽略**         | 悬浮球（v0.0.82 已实现 `mouseHover*`，但**悬浮球本体**仍属 SPEC §3.2）                                                                                                                                                                                                                                                                        |
+| `aiWriting` / `aiAssistantIds` / `enableAiAssistant` / `proOpenaiModels` / `enableProSecretAPIKey`       | **忽略**         | AI Write 与会员                                                                                                                                                                                                                                                                                                                               |
+| `enableRenderHtmlTag` / `enableEditTranslation` / `enableContextDiffPreview`                             | **忽略**         | 会员编辑能力                                                                                                                                                                                                                                                                                                                                  |
+| `enableSearchEnhancement` / `searchEnhancementConfig` / `searchEnhancementSelector`                      | **忽略**         | 搜索增强                                                                                                                                                                                                                                                                                                                                      |
+| `enableSelfServiceReport` / `enableTranslateLeaveReport` / `enablePerformanceReport`                     | **忽略**         | 上报                                                                                                                                                                                                                                                                                                                                          |
+| `conflictOtherTranslator` / `useIframePostMessage` / `useOnlineOptions`                                  | **忽略**         | 冲突检测/iframe 通道                                                                                                                                                                                                                                                                                                                          |
+| `verified*` / `dynamicI18nVersion` / `tagsVersion` / `spVersion`                                         | **忽略**         | 运营元数据                                                                                                                                                                                                                                                                                                                                    |
+| `defaultAlwaysTranslatedUrls` / `blockUrls` / `userBlockUrls` / `mutationBlockUrls`                      | **忽略**         | 会员 URL 名单                                                                                                                                                                                                                                                                                                                                 |
+| 其余未列出的顶层键                                                                                       | **待定**         | 实现阶段逐条登记，**默认忽略**                                                                                                                                                                                                                                                                                                                |
 
 #### 10.1.2 `generalRule`（167 键）
 
@@ -2444,6 +2458,11 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
 
 ### 12.4.0m 译文显示样式：「自定义颜色和大小」变量编辑器（v0.0.68 · ALIGNMENT F-079）
 
+> ⚠️ **形态变更（v0.0.96 · D-033）**：本节描述的编辑器所在容器原来是
+> **竖排 `<details>` 折叠块**（标题「自定义颜色和大小」），现改为「译文样式」卡底部
+> **「颜色和字号」按钮触发的浮层**（原版 modern 页 `kLe()` 的 `actions` 之一）。
+> **字段集 / 变量表 / 保存与重置逻辑完全不变**；整体形态见 **§12.4.0p**。
+
 > **证据**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
 > 设置页分区 `DNe({config})` `options/entry.js:36540`（主题下拉 `PNe` :36782 + 预览 + 「自定义颜色和大小」:36654 + 「设置字体」:37778）、
 > 变量描述符 `VNe(e)` `options/entry.js:37714`（公共 5 项）、
@@ -2483,10 +2502,15 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
 按原版补齐，见 §12.4.0n。
 
 **回归守卫**：`tests/shared/theme-variables.test.ts`（变量表 / `themeCssDefaultFromText`）、
-`tests/entry/options-theme-variables.test.ts`（折叠块 / 字段集 / 空值占位 `#FFFFFF` /
-防抖保存 / 重置）。
+`tests/entry/options-theme-variables.test.ts`（**浮层**（v0.0.96 起；此前是折叠块）/
+字段集 / 空值占位 `#FFFFFF` / 防抖保存 / 重置）。
 
 ### 12.4.0n 译文显示样式：「设置字体」的字体清单下拉（v0.0.69 · ALIGNMENT F-080）
+
+> ⚠️ **形态变更（v0.0.96 · D-033）**：本节描述的字体编辑器所在容器原来是
+> **`<details>` 折叠块**（标题「设置字体」），现改为「译文样式」卡底部
+> **「字体」按钮触发的浮层**。字体清单与「本机是否安装」判定**不变**；
+> 整体形态见 **§12.4.0p**。
 
 > **证据**（`recovery-v1.34.4-unpack/` + `~/translator-agent-original-plugin/`）：
 > 出厂配置顶层 `translationFonts`（**79 项**）与 `selectTranslationFont`（出厂空串 = 跟随网页字体）、
@@ -2528,7 +2552,13 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
 `tests/shared/font-support.test.ts`（canvas 像素比对的四种情形）、
 `tests/entry/options-font-picker.test.ts`（折叠块 / 勾选框 / 默认自定义形态 / 写配置 / 切回下拉）。
 
-### 12.4.0o 译文显示样式：「预览全部样式」折叠块（v0.0.70 · ALIGNMENT F-081）
+### 12.4.0o 译文显示样式：「更多译文样式」浮层（v0.0.70 起 · ALIGNMENT F-081 · v0.0.96 改形态）
+
+> ⚠️ **v0.0.96 形态变更**（ALIGNMENT D-033）：原先这三块是 **legacy 页的竖排
+> `<details>` 折叠**；原版 **modern 页**（v1.35.4 `kLe()`，
+> `options_v2/entry.js:133929-134075`）是**三段式卡 + 底部横排按钮 + 浮层**
+> ⇒ 本节以下的 `<details>` 描述只适用于 **legacy 设置页**；
+> modern 页的形态见 **§12.4.0p**。
 
 > **证据**（`recovery-v1.34.4-unpack/wakaru-unpack/options-entry-auto/`）：
 > 分区结构 `DNe({config})` `options/entry.js:36540`（主题下拉 → 源文示例 → 译文预览 `v()` →
@@ -2564,6 +2594,528 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
 
 **回归守卫**：`tests/entry/options-theme-all.test.ts`（折叠块 / 24 行 / radio 选中态 /
 点 radio 切主题 / 两层 `<font>`）。
+
+### 12.4.0p 译文样式卡：三段式（modern 页 · v0.0.96 · ALIGNMENT D-033）
+
+> **证据**（`recovery-v1.35.4-unpack/`）：
+> `kLe()` `options_v2/entry.js:133929-134075`（卡片结构）、
+> `ELe()` `:133869-133884`（预览 iframe）、
+> `ext()` `:134075-134130`（颜色和字号浮层）/ `nL()` `:134025-134060`（字体浮层）/
+> `XSt()` `:133888-133930`（更多译文样式抽屉）；
+> CSS `original-1354/styles/options-v2-webpage.css:138-270` +
+> `original-1354/styles/options-v2.css:1563-1573`；
+> 文案 `original-1354/locales/zh-CN.json` 的 `settingsV2.webpage.*`。
+
+| 维度     | 原版行为                                                                    | 本项目                                   |
+| -------- | --------------------------------------------------------------------------- | ---------------------------------------- |
+| 卡结构   | 标题区 / 大预览区 / 底部按钮条（三段）                                      | 同                                       |
+| 标题区   | `strong`「译文显示样式」+ `small`「选择用于区分原文与译文的显示效果」+ 下拉 | 同                                       |
+| 预览区   | `min-height:224px` + `padding:32px 38px 0` + muted 底                       | 同                                       |
+| 底部按钮 | 颜色和字号 / 字体 / 更多译文样式›（`grid` 三等分，高 45px）                 | 同                                       |
+| 浮层     | `mv` popover × 2 + `XSt()` 抽屉                                             | 统一居中弹层（内容与控件 id 一致）       |
+| 主题关闭 | 下拉选「无」（`translationTheme.none`）                                     | 同（**删掉自创的「启用译文主题」开关**） |
+
+**实现要点**：
+
+- 译文样式卡**不走** `modernizeRow()`：原版标题区是 flex 行（标题+描述在左、下拉在右），
+  不是通用行形态 ⇒ 在 `public/options.html` 直接给出完整结构，
+  `general-layout.ts` 只负责把它搬进卡片容器 + 换自绘下拉 + 把浮层挂到内容列末尾。
+- 预览容器必须带 `imt-state="dual"`：主题样式类在 `styles/inject.css` 里都带
+  `[imt-state='dual']` 前缀。
+- 原版预览是 iframe，我们沿用 v0.0.70 起的 `imt-state="dual"` + 主题类名方案
+  （视觉一致，实现不同）⇒ 登记为有意差异。
+
+**回归守卫**：`tests/entry/options-style-card.test.ts`（三段式结构 / 无「启用译文主题」
+开关 / 浮层开合互斥 / 关闭按钮 / Esc）+ `tests/entry/options-theme-all.test.ts`
+（浮层 / 24 行 / radio 选中态 / 点 radio 切主题 / 两层 `<font>`）。
+
+### 12.4.0q popup：打开即判定「当前页面能不能翻」（v0.0.97 · ALIGNMENT D-034）
+
+> **证据**（`recovery-v1.35.4-unpack/wakaru-unpack/popup/popup.js`）：
+> 分类 `zF(url, ctx, config)` `:3859004`；判定时机 `gt()` `:3872120` 的 `ie(...)` 回调
+> （**content context 到达时**，不等点翻译）；渲染 `lge()` `:3831123`；
+> 依赖 `Wi()` `:3653990` / `rj()` `:3653842` / `n5()` `:3653583` / `tt()` `:300059`；
+> 文案 `original-1354/locales/zh-CN.json` 的 `noPermissionForThisPage`。
+
+| 分类                 | 触发条件                                                          | 提示文案                                                                                            |
+| -------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `local-file`         | `file:` 协议（`rj()`）                                            | `noPermissionForLocalFile`                                                                          |
+| `extension-page`     | hostname === 扩展页 hostname（`n5()`）                            | 无（静默禁用）                                                                                      |
+| `restricted-page`    | `Wi()` 为 false（协议非 http/https/file/data / PDF / 扩展商店页） | **`noPermissionForThisPage`** =「暂无权限翻译当前页面（可能的原因是：新标签页或浏览器特权页面等）」 |
+| `extension-disabled` | `config.enabled === false`                                        | `popup.extensionDisabled`                                                                           |
+| `site-disabled`      | 命中 `userBlockUrls`                                              | `popup.siteDisabled`                                                                                |
+| `reload-page`        | content script 未注入                                             | `reloadCurrentPage`                                                                                 |
+
+**渲染**（`lge()` `:105580`）：`errorMsg` 是**橙黄色 `#D0931D`** 文本；
+`!errorMsg &&` 才渲染操作按钮排；主按钮 `disableButton`。
+
+**实现**（`src/ui/popup/index.ts`）：
+
+- `queryActivePageUrl()` —— 取活动页 URL，**排除扩展自身页面**，回退 `currentTabUrl`
+  （调试 / headless 下 popup 自己可能是 active tab）。
+- `applyPageGate()` —— 照抄 `zF()` 分类顺序，在 `init()` 的 `resolveTab()` 之后调用。
+- `setPageGateActive()` —— 加 `.warn` 类、隐藏 `#widgets` 与 `.translate-row`。
+- `setStatus(text, isError, isWarn)` —— 第三参控制 `.warn`（`#d0931d` / 13px / 居中）。
+- ⚠️ **不**在 gate 里判 `reload-page`：由既有的 `renderPageStatus()`
+  （`contentReady === false` ⇒ 禁用主按钮，原版 `M = T && !!e.isContentReady`，
+  `popup.js:102973`）覆盖，重复判会让正常未翻译页误报。
+
+**回归守卫**：`tests/entry/popup-page-gate.test.ts`（受限页 → 提示 + 禁用 + 隐藏）
+
+- `tests/entry/popup-page-gate-ok.test.ts`（普通 https 页**不**误判）。
+
+### 12.4.0r popup 品牌行与两个圆形控件（v0.0.98 · ALIGNMENT F-108）
+
+| 元素            | 原版口径                                                                              | 本项目                                                               |
+| --------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `?`（ⓘ）        | `img.ml-2`（`popup.js:96405`）⇒ 左边距 **8px**                                        | `.info-dot { margin-inline-start: 8px; flex: 0 0 auto }`             |
+| 简洁模式开关    | brand row 右侧、不参与 flex 收缩（`pP()` `popup.js:87913-87934`）                     | `flex: 0 0 auto` + `white-space: nowrap`（去掉 `max-width: 52%`）    |
+| 简洁模式圆点    | 14×14 正圆                                                                            | `flex: 0 0 14px`（防 `flex-shrink` 压扁）                            |
+| AI 精翻开关滑块 | `width/height: calc(1.25em - 4px)` ⇒ **12.25×12.25**（`tailwind-compat.css:160-183`） | 同（此前 `height: calc(100% - 4px)` 双层扣减成 12.25×**8.25** 椭圆） |
+| 「AI」标记      | **原版没有**（本项目自有，标识 AI 能力）⇒ 位置按用户指定                              | 在 `.brand-name-row` 内与「象译」同排                                |
+
+**两个圆形控件变椭圆的两种成因**（修形状时的排查清单）：
+
+1. **伪元素 `calc(100% - Npx)` 在 border-box 下双层扣减** —— `100%` 是**已扣 border 的
+   content 尺寸**，再减一次就是双重扣。修法：宽高都用同一绝对值表达式 + `top/left: 0`。
+2. **flex 容器里固定尺寸子元素默认 `flex-shrink: 1`** —— 修法：显式 `flex: 0 0 <尺寸>`；
+   父级开关同理要 `flex: 0 0 auto`（而非 `0 1 auto` + `max-width`）。
+
+**回归守卫**：`tests/entry/popup-brand-ai-layout.test.ts`（5 条结构断言；
+几何本身用真浏览器量，jsdom 无布局引擎算不出）。
+
+### 12.4.0u 配置模型弹窗（v0.0.101 F-111 · v0.0.102 F-112）
+
+**入口**：「翻译服务」分组的某行点「配置」→ `<dialog id="svc-editor">`。
+两个 Tab（第三方模型提供商 / 自定义模型 API）**结构同构**，只差字段来源。
+
+**统一形态**
+
+```
+dialog.svc-editor
+  ├── .svc-editor-head            h3「配置模型」+ 关闭
+  ├── .tabs                       两个 tab（tablist）
+  ├── .panel#pane-catalog | #pane-custom
+  │     ├── 主字段（row）
+  │     ├── <details id="b-advanced">「自定义设置」         ← 第三方 Tab
+  │     │     或直接平铺（自定义 Tab 本身就是自定义）
+  │     ├── <details id="b-ai-settings"|"c-ai-settings">「翻译通用设置」
+  │     └── .actions.svc-editor-actions   取消 + 保存（唯一条）
+  └── …
+```
+
+- 两个 `<details>` 都**默认收起**，`summary` padding 16px，直接挂 `.panel`
+  （无缩进包裹层）；`▸` 由 `::before` 旋转 90° 表示展开。
+- 底部**只有一套**「取消 / 保存」；保存顺序 = 提供商配置 → 翻译通用设置 →
+  自动测速 → 关闭弹窗。**任一环节失败即停**（不测速、不关窗）。
+
+**字段与写入点**
+
+| 字段                         | DOM                                | 写入                                                       | 原版                              |
+| ---------------------------- | ---------------------------------- | ---------------------------------------------------------- | --------------------------------- |
+| API 密钥                     | `b-key` / `c-key`                  | `credential:set`                                           | —                                 |
+| 测速                         | 密钥行内 `b-test`/`c-test`         | `service:test`                                             | `settingsV2.services.batchVerify` |
+| API 协议                     | `b-protocol`/`c-protocol`          | `builtinProviderOverrides[id].apiProtocol`                 | —                                 |
+| 模型目录                     | `b-models`/`c-models`              | `models` + `model`（默认）                                 | `Dg.model` 单值                   |
+| AI 专家                      | `a-assistant`/`cai-assistant`      | `assistantId`（恒禁用）                                    | `$f` 无数据分支                   |
+| 每秒最大请求数               | `a-rate`/`cai-rate`                | `limit`（`interval` 保留）                                 | `field.limitPerSecond`            |
+| 并发数                       | `a-concurrency`/`cai-concurrency`  | `concurrencyLimit`（空⇒null）                              | `JDe`                             |
+| 富文本                       | `a-rich`/`cai-rich`                | `enableRichTranslate`                                      | —                                 |
+| 批量模式                     | `a-batch-mode`/`cai-batch-mode`    | `aiBatch.mode`                                             | `E7()`                            |
+| 系统提示词（增强）           | `a-system`/`cai-system`            | `aiBatch.taskSystemPrompt`                                 | `l$`                              |
+| 用户提示词（增强）           | `a-user`/`cai-user`                | `aiBatch.userPrompt`                                       | `BP`                              |
+| 每批最大段落数               | `a-batch-size`/`cai-batch-size`    | `aiBatch.itemsPerRequest` + `maxTextGroupLengthPerRequest` | `FP`                              |
+| 系统/单段/多段提示词（兼容） | `-legacy-system/-prompt/-multiple` | `systemPrompt` / `userPrompt` / `multipleUserPrompt`       | `E7()` custom 分支                |
+| 每次请求最大段落数（兼容）   | `-legacy-batch-size` ×2            | `maxTextGroupLengthPerRequest`                             | `u$` / `c$`                       |
+
+**批量模式统领提示词组**（原版 `E7()`）
+
+- `recommended` ⇒ 显示 `.ai-batch-group[data-batch-group="recommended"]`
+  （系统提示词 / 用户提示词 / 每批最大段落数）；
+- `custom` ⇒ 显示 `[data-batch-group="custom"]`
+  （系统 / 单段 / 多段提示词 + 每次请求最大段落数）；
+
+> **2026-11-30（F-112 用户要求 2）删除全部字幕项**：新插件不实现视频字幕
+> （SPEC §3.2），控件无消费方。`aiBatch.itemsPerRequestForSubtitle` 与
+> `subtitlePrompt` 在**存储层保留出厂值**，只是不再有界面控件。
+
+- 切换靠 `hidden` ⇒ **必须**有 `.ai-batch-group[hidden] { display: none }`
+  （`.row { display:flex }` 会盖掉 UA 规则，本项目同类坑第 4 处）。
+
+**并发数的默认值（易错）**
+
+`concurrencyLimit` 留空 ⇒ 不写该字段 ⇒ 走服务类的默认值：
+
+| 服务类              | 默认    | 证据                                          |
+| ------------------- | ------- | --------------------------------------------- |
+| 基类 `Re`           | 200     | `background/entry.js:18239`                   |
+| AI 基类 `Dg`        | **200** | 未覆写 `getDefaultConcurrencyLimit()` ⇒ 继承  |
+| 浏览器翻译服务 `Mg` | 4       | `background/entry.js:21245`（**与 AI 无关**） |
+
+> ⚠️ 2026-11-30 更正（F-112）：F-111 曾把 `:21237` / `content_main/Vde.js:92` 的
+> **4** 记为 AI 基类默认值 —— 实为浏览器翻译服务 `Mg` 的覆写。AI 服务继承 200。
+> `options_v2/entry.js:125526`（`Jh[type].prototype.getDefaultConcurrencyLimit()`）
+> 说明占位符按**服务类**动态取值 ⇒ 设置页占位符为 200。
+
+⇒ `BaseTranslationService.getDefaultConcurrencyLimit()`（子类覆盖）+
+`registry.resolveConcurrencyLimit()`；翻译链路（`background/index.ts`
+的 `translate:with-service`）用它，**不得**再硬编码 200。
+
+**AI 智能上下文只有一处开关**
+
+设置页不再提供（原版 `:125521-125522` 把它从服务详情 props 里 filter 掉）；
+唯一入口是 AI 精翻页 / popup「AI 精翻」，写
+`translationServices[id].enableAIContext`。
+
+**默认模型**
+
+- UI：模型目录每行「设为默认 / 当前默认」（单选，`aria-pressed`）；
+  删除默认行 ⇒ 顺位给第一行。
+- 存储：`CustomProvider.model` / `builtinProviderOverrides[id].model`。
+- 解析：`resolveService()` 优先用它，不在目录里则回退 `models[0]`。
+
+**服务行删除**
+
+「配置」之后是「删除」：自定义模型 ⇒ `provider:delete`（连凭据）；
+内置目录提供商 ⇒ 清覆盖 + 删凭据。**当前默认的模型禁用删除**
+（`title`「当前默认的模型不能删除」）。
+
+### 12.4.0v 获取模型改「先选后加」+ 选择框（v0.0.102 F-112 · v0.0.103 F-113 · v0.0.104 F-114）
+
+**「获取可用模型」不再直接写目录**
+
+`#b-fetch` / `#c-fetch` ⇒ `provider:fetch-models` ⇒ **先弹
+`<dialog id="model-picker">`**，勾选后点「应用」才写入。
+
+版式（v0.0.104 按目标版式重做，用户对比图左侧那版）：
+
+```
+dialog.model-picker                       width min(640px, 100vw-32px)
+  ├── .model-picker-head                  h3「选择模型」+ .model-picker-desc 说明小字 + 关闭
+  ├── .model-picker-toolbar               左：input#model-picker-search（搜索模型）
+  │                                       右：#model-picker-all 全选
+  │                                          #model-picker-none 全不选
+  │                                          #model-picker-only-selected 只看已选
+  ├── #model-picker-list                  每行 32px：复选框 · 名称 · 能力标签 · 来源列
+  ├── .error#model-picker-error
+  └── .model-picker-foot                  左：#model-picker-count「已选 N/共 M」
+                                          右：取消 + 应用
+```
+
+行为约定：
+
+- 标题「选择模型」+ 一行说明小字；
+- **搜索**：包含式、忽略大小写，过滤只切 `hidden` ⇒ 勾选状态不因输入丢失；
+  打开即聚焦搜索框；无匹配时给「没有匹配「xxx」的模型」；
+- **全选 / 全不选只作用于当前可见行**（搜完再批量选那几个）；
+- **「只看已选」是开关**（`aria-pressed`）：按下后只剩已勾选行，
+  方便核对「我到底选了哪些」；无勾选时置灰；
+- 每行单行布局：名称（`metas[].name`，缺省用 id）+ 能力标签 +
+  **来源列（恒有文字）**：
+  - 能力标签：`128K`（1024 进制）/ `推理` / `图片`，以 `·` 分隔；
+    只显示接口确实返回的字段（`parseModelMetas()`）；
+  - 来源列：`自定义 API` 或 `已在目录`（`ui_8d1f2a63` / `ui_4c7d9e12`）。
+    **这一列必须永远有文字** —— 网关只回 `{id}` 时它是整行唯一的额外信息，
+    否则整行只剩一个 id，看着像空行（v0.0.103 的实测缺陷）。
+- 默认 0 勾；无勾选时「应用」`disabled`；取消 / Esc / 点外部 ⇒ 目录一格不动；
+  列表为空 ⇒ 不弹窗，直接提示「已获取 0 个模型」。
+
+**测速（`service:test`）的两条硬约束**（v0.0.104 / F-114）：
+
+1. **非 2xx 必须带出提供商错误正文**：先取响应体前 500 字，抽
+   `error.message` / `message`，抽不到用原文。原版同口径
+   （`background.js` 的 `h.slice(0,500)` ⇒ `new F("fetchError", y)`）。
+   只报 `AI 服务 HTTP 404` 等于把「模型不存在」「Key 无效」等真实原因扔掉。
+2. **AI 服务没有模型时，失败消息要可操作**：`models` 为空 ⇒ `model` 缺失 ⇒
+   基类兜底 `gpt-4o-mini`（**原版同口径**：`this.model = t.model ||
+"gpt-3.5-turbo-1106"`）⇒ 请求必然失败。失败消息必须追加
+   「请先点「获取可用模型」勾选并保存，或在模型列表里「设为默认」」，
+   否则用户只看到与自己配置无关的「模型不存在」。
+
+**逐服务出厂默认值**
+
+`resolveAiSettings()` 在服务没有自己的 `aiSettings` 时回退全局，但原版每个 AI
+服务的 `limit` / `enableRichTranslate` 各不相同（`original-1354/default_config.json`
+的 `translationServices.<id>`）。设置页 `withServiceDefaults(serviceId, value)`
+在**用户没保存过该服务**时叠加目录项的 `defaultLimit` / `defaultEnableRichTranslate`：
+
+| 服务                                | `limit` | `enableRichTranslate` |
+| ----------------------------------- | ------- | --------------------- |
+| deepseek / glm / kimi               | 10      | false                 |
+| openrouter / opencode-zen / minimax | 5       | true                  |
+| mimo                                | 4       | true                  |
+
+切换 `#b-provider` 时**重新加载**该服务的 AI 设置。
+
+**popup 气泡误报「不支持在非 AI 翻译服务中使用」**
+
+AI 专家 tooltip 是原版 `hr` 的 **`clickOnly: true`**（`popup.js:97547`）⇒
+`attachTooltip({ clickOnly: true })` 不再注册 hover 监听。配套
+`.popup .assistant-tooltip select { pointer-events: none }`：禁用的 `<select>`
+会吞掉点击，行级 handler 收不到。
+
+### 12.4.0aa 「不可用」控件不摆空壳（v0.0.107 · ALIGNMENT F-117）
+
+原则：**功能没实现就不要摆一个能点但什么都不发生的控件**，也不要用
+「开发中」徽标掩盖。原版自己的做法就是两条：
+
+| 情形                   | 原版做法                            | 证据                                                                                                    |
+| ---------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 子系统整体不可用       | 只渲染标题 + 一行说明，**不摆控件** | `U7e()`：`c("p",{children:t("settingsV2.aiAssistant.unavailable")})` = 「当前版本未启用 AI 专家功能。」 |
+| 字段只在特定上下文生效 | 控件照常有真实消费者                | —                                                                                                       |
+
+**本项目据此修掉两处**：
+
+1. **语言对 `p-pairs`**：删掉过期的「开发中」徽标 —— F-100 已实现原版 `VGe()`
+   语义（`resolveTranslationModeForLanguage()` → `effectiveTranslationMode()`），
+   字段**真实生效**。
+2. **AI 专家 `a-assistant` / `cai-assistant`**：删除下拉，改为原版那行说明。
+   `assistantId` 仍原样带回（`currentAssistantId`），不因 UI 形态变化丢配置。
+
+**仍保留「开发中」的两处**（实测确认运行时零消费，标注正确）：
+
+- 「跳过 AI 译文」`s-ai-translated`：无 AI 译文识别机制；
+- 「术语域含自身」`p-terms-self`：glossary 无原版依赖的 domain 元数据。
+
+### 12.4.0y 自定义提供商请求头修正（v0.0.106 · ALIGNMENT F-116③）
+
+扩展内 `fetch()` 到第三方网关会带 `Origin: chrome-extension://<id>`，
+不少网关 WAF 直接回 **403**。原版用手写静态 DNR 规则删除/改写这些头
+（`~/translator-agent-original-plugin/request_modifier_rule.json` 的
+id 3/4/5 `remove`、id 315/316 `set`）。
+
+本项目按用户配置**动态生成**等价规则（`src/background/request-headers.ts`）：
+
+| 项              | 值                            | 理由                                                             |
+| --------------- | ----------------------------- | ---------------------------------------------------------------- |
+| 动作            | `remove` `origin` + `referer` | 通用第三方网关只需「不被识别成扩展」，不加伪造来源               |
+| `resourceTypes` | `['xmlhttprequest']`          | 同原版规则                                                       |
+| `urlFilter`     | `\|\|<host>:<port><path>*`    | ⚠️ 必须用 `url.host`（含端口），`hostname` 会让本地/自建端口失效 |
+| 规则 id         | 从 **1000** 起                | 原版静态段占 1–326；同步时只清理 `>= 1000` 的                    |
+
+**同步时机**：Service Worker 启动（每次唤醒）+ `provider:create` /
+`provider:update` / `provider:delete` 之后。幂等替换，不依赖上次状态。
+
+**为什么「获取可用模型」能成功而「测速」失败**（实测捕获，是用户困惑的根源）：
+
+| 请求                        | `Origin`               | 结果 |
+| --------------------------- | ---------------------- | ---- |
+| `GET /v1/models`            | 不带                   | 200  |
+| `POST /v1/chat/completions` | `chrome-extension://…` | 403  |
+
+### 12.4.0z 现代设置行里 `[hidden]` 与 flex basis 的两个陷阱（v0.0.106 · F-116①②）
+
+1. **`display` 盖掉 `[hidden]`**：任何给元素设了 `display` 的类，
+   都会让 `el.hidden = true` 失效（UA 规则同特异性但更早）。
+   本项目已踩 4 次：`button[hidden]`、`.row[hidden]`、`.drawer-item[hidden]`、
+   `.model-picker-item[hidden]`。**新增任何带 `display` 的列表项类，必须同时补
+   `[hidden]` 规则。**
+2. **`flex: 1` 的 basis 是 0**：`.settings-v2-general-copy` 用 `flex: 1 1 0%`
+   时，兄弟控件一旦吃掉整行（如全局 `input { width: 100% }`），文案列就被压成
+   **0 宽 ⇒ 每字一行 ⇒ 竖排长条**。必须给非零 basis（本项目取 `260px`），
+   并让行在窄屏换行。原版 `options-v2.css` 无全局 `input { width: 100% }`，
+   控件宽度都在 `.settings-v2-*` 作用域内显式声明。
+
+### 12.4.0x Popup「更多翻译服务」导航项（v0.0.105 · ALIGNMENT F-115）
+
+Popup「翻译服务」下拉的**最后一项**是导航项（不是服务）：
+
+```
+翻译服务  [ B 微软翻译        ▾ ]
+          ├ 谷歌翻译     (free)
+          ├ 微软翻译     (free)   ← 当前
+          └ 更多翻译服务  (导航)  ← 点击 ⇒ options.html#services
+```
+
+- **文案** `ui_c3d4e5f6` = 「更多翻译服务」（原版 `moreTranslationServices`）；
+- **图标**自绘（`renderMoreServicesIcon()`：虚线圆环 +「+」），
+  与真实服务的品牌圆底区分 —— 它是导航，不是服务。
+  原版 `Qa("more")` 是内置 PNG，按 SPEC §A.1 不搬运；
+- **点击行为**（原版 `popup.js` @1856098）：
+  `if (c.value == "more") { openOptionsPage(undefined, "#services"); return }`
+  ⇒ **不写配置、不改当前服务、不清空触发器**，只平级打开设置页；
+- **位置**：原版追加在最后一个分组（`custom`）末尾；本项目只有
+  「免费 / 大模型」两组 ⇒ 追加在整份列表末尾，语义等价。
+
+**组件约束（`src/ui/components/settings-select.ts`）**：
+
+| 机制                                    | 作用                                                                                                |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `SettingsSelectItem.synthetic`          | 合成项（原生 `<select>` 里没有）在 MutationObserver 重建 `items` 后**保留在末尾**                   |
+| `SettingsSelectConfig.isNavigationItem` | 导航项点击时**不** `setValue`、不写原生 `<select>` ⇒ 触发器不会显示成导航项名称，也不会退化成第一项 |
+
+### 12.4.0w 工具栏图标 ✅ 角标（v0.0.103 · ALIGNMENT F-113）
+
+翻译开始后，扩展图标右下角出现绿色 ✅；还原原文后消失（用户 2026-11-30 要求）。
+
+```
+content  ── badge:set {text:'yes'|''} ──▶  background
+                                          └─ chrome.action.setIcon({tabId, path})
+                                               非空 ⇒ icons/badge/{16..128}.png
+                                               空   ⇒ icons/{16..128}.png
+```
+
+- **原版是位图徽标，不是文字徽标**：全仓无 `setBadgeText` 调用；
+  `fK(tabId, text)` 在 `background.js` 里按 `text` 是否为空在
+  `ef("badge-icons", …)` / `ef("icons", …)` 之间切换。
+- **置位时机**：原版 `vb("yes")` 在 `ipt()/gpt()` 启动之后
+  （`content_main.js:4229170`）⇒ 本项目放在「扫描出段落、开始翻译」之后，
+  空页面 / 被屏蔽 / 无段落时不会误亮。
+- **清除时机**：`translate:cancel`（原版 `ku()` 开头的 `vb("")`）、
+  单段还原、页面卸载。
+- **素材**：原版 `badge-icons/*.png`（第三方品牌位图）按 SPEC §A.1 **不搬运**
+  ⇒ 自绘 `public/icons/badge.svg` + `badge/{16,32,48,64,128}.png`
+  （图标缩到 80%，右下角叠绿底白勾）。
+
+**回归守卫**：`tests/entry/options-editor-2026-11-29.test.ts`（26 条）、
+`tests/background/resolver-default-model.test.ts`（9 条）、
+`tests/background/services/base.test.ts` 的 AI 出厂默认断言、
+`tests/entry/options-entry-branches.test.ts` 的「选择模型」3 条。
+
+### 12.4.0t popup 功能抽屉 / AI 专家 / 简洁模式确认窗（v0.0.100 · ALIGNMENT F-110）
+
+**① AI 专家行（原版 `$f` `popup.js:97533-97558`）**
+
+原版**没有**「开发中」徽标。无可用专家时：
+
+```js
+if (!(u && s?.props?.length && c?.length)) {
+  let p = qB(currentTranslationService) // free-model ? …free-model : popup.useAiTranslationService
+  return f(hr, {
+    width: 300,
+    multiple: true,
+    text: t_1(p),
+    displayType: 'block',
+    enableMobile: true,
+    clickOnly: true,
+    children: f(J6, {
+      label: t_1('field.assistant'),
+      items: [{ label: t_1('aiAssistant.common'), value: 'common', selected: true }],
+      disabled: true,
+      ctx,
+    }),
+  })
+}
+```
+
+- 启用条件是 `qr(serviceConfig)` = `prompt?.trim().length > 0`（`:14844`）——
+  **当前翻译服务配置了自定义提示词**才展示真实专家列表。
+- 文案：`free-model` ⇒ 「此功能暂不支持在免费翻译服务中使用」；
+  其他 ⇒ 「此功能不支持在非 AI 翻译服务中使用」。
+- tooltip 是 `clickOnly: true`（**点击**才弹，不是 hover）。
+
+**② 功能按钮 → 配置抽屉**
+
+原版 `XB()` `:98821-98852` 的 onClick 只做 `l(埋点); d(true)` / `p(true)` ⇒ 开抽屉，
+**不执行翻译**。抽屉外壳 `jr()` `:83443`：
+
+```
+div.drawer-overlay[.drawer-visible]            position:absolute; inset:0; z-index:100;
+                                               rgba(0,0,0,.5); 淡入
+  └── div.drawer-panel                         bottom:0; 圆角 12/12/0/0; translateY 滑入; z-index:101
+        ├── .drawer-header > .drawer-title + .drawer-close
+        ├── .drawer-body.drawer-body-hover | .drawer-body-selection   overflow-y:auto
+        └── .drawer-footer > .drawer-footer-text（可选）
+```
+
+选择器 `wa()` `:97877`：
+
+```
+.popup-drawer-trigger
+  ├── .popup-drawer-trigger-label              12px / #999 / padding-left 4
+  └── .popup-drawer-trigger-options > .popup-drawer-trigger-option[.…-selected][.…-disabled]
+```
+
+两个抽屉的字段与写入点：
+
+| 抽屉 | 控件                                                    | 写入                                                        | 原版     |
+| ---- | ------------------------------------------------------- | ----------------------------------------------------------- | -------- |
+| 悬停 | 开关                                                    | `generalRule.mouseHoverHoldKey` = 偏好键 / `"Off"`          | `:97964` |
+| 悬停 | 触发方式（`ao` − `Off`；修饰键时 − `OtherCustom`）      | `mouseHoverPreferenceKey`（已启用同步 `mouseHoverHoldKey`） | `:97976` |
+| 悬停 | 触发效果（`h4`，`Auto` 时全禁用）                       | `mouseHoverEffect`                                          | `:97999` |
+| 悬停 | footer「自定义快捷键」                                  | 开设置页 `#shortcuts` + 关抽屉                              | `:98072` |
+| 划词 | 开关                                                    | `["selectionTranslation.add"].enable`                       | `:98424` |
+| 划词 | 触发方式（`direct`/`icon`/`mini`/`Ctrl`/`Alt`/`Shift`） | `["selectionTranslation.add"].triggerMode`                  | `:98496` |
+
+⚠️ **两个文案函数不要合并**：下拉选项 `x()` 返回 `+ Ctrl`；demo keycap `C()` 返回 `Ctrl`
+（`:98040-98071`）。划词 `k()` 对快捷键项返回 `` `+ ${键名}` ``（`:98519-98522`）。
+
+**③ 更多功能抽屉**
+
+- 条件行必须补 `[hidden]` 规则：`.drawer-item { display: flex }` 会盖掉 UA 的
+  `[hidden] { display: none }`（与 `.row[hidden]` 同坑）——原版是 React 条件渲染。
+- footer 单按钮时挂 `drawer-footer-actions-single`（`justify-content: center`）。
+- 「自定义网站设置」已删除（与主区「当前网站翻译设置」重复，用户要求）；
+  原版该按钮只是 `openOptionsPage(undefined, "")`。
+
+**④ 简洁模式确认窗（原版 `gP()` `:87710-87905`）**
+
+```
+div.simple-mode-overlay                       inset:0; z-index:11000; rgba(0,0,0,.46); align-items:flex-end
+  └── div.simple-mode-dialog[role=dialog][aria-modal]
+        ├── header.mode-manager-header  → h2#simple-mode-title + button.simple-mode-close
+        ├── #simple-mode-details
+        │     p.mode-manager-notice（webUnaffected）
+        │     p.mode-manager-description（enabledChoices）
+        │     .simple-mode-feature-choices > label.simple-mode-feature-choice × N
+        └── footer.simple-mode-dialog-actions
+              p.simple-mode-error[?] + button.simple-mode-confirm + p.simple-mode-reversible
+```
+
+- 开关「关」⇒ 直接 `changeMode("full")`；「开」⇒ 先 `openModeDialog()`；
+- 确认 ⇒ `fS()` 一次写 `popupMode: "simple"` + `simpleModeDisabledFeatures`（`:48322`）；
+- **本项目可选功能只有 `selection` / `hover`**（其余是 SPEC §3.2 排除项）；
+  出厂 `L2` 对应改为两项全禁用。
+- **隐藏范围**：只隐藏功能按钮排 `#widgets`（原版 `!b && f(Fs,{children:f(XB,…)})` `:103209`）
+  - 会员试用横幅（排除项）；语言对 / 服务 / AI 专家 / AI 精翻 / 主按钮 / 模式键全部保留。
+
+**回归守卫**：`tests/entry/popup-feature-drawers.test.ts`（12 条）、
+`tests/entry/popup-simple-mode.test.ts`（5 条）。
+
+### 12.4.0s popup 悬浮 tooltip（v0.0.99 · ALIGNMENT F-109）
+
+原版 `hr`（=`_ce`，`popup.js:96405`）是 popup 唯一自绘提示组件。**DOM 是两层**：
+
+```
+div.tooltip-container                       position:relative; pointerEvents:all; display:inline-block
+  ├── div                                   触发内容
+  └── div[style=H]                          定位层：position:absolute; whiteSpace:nowrap; zIndex:1000;
+    │                                       padding:10; bottom:100%; left:50%;
+    │                                       transform:translate(calc(-50% + 0px), 0px); marginBottom:0
+    └── div[role=tooltip][style=F]          气泡：padding:6px 20px; backgroundColor:#000000;
+                                             color:#ffffff; borderRadius:8px; fontSize:12px
+          └── span                          dangerouslySetInnerHTML 载体
+```
+
+| 规则             | 口径                                                                  | 证据           |
+| ---------------- | --------------------------------------------------------------------- | -------------- |
+| `multiple: true` | 气泡加 `maxWidth: 200px` + `whiteSpace: normal`；`width` 直接覆盖     | `:96475-96490` |
+| `tipStyle`       | 合并到**定位层**（`{...H, ...xe}`），`width` / `maxWidth` 被 `delete` | `:96502-96514` |
+| 触发             | `onMouseEnter` 显示 / `onMouseLeave` 隐藏（`clickOnly` 才走点击）     | `:96727`       |
+| 气泡出现         | 只在可见时渲染（`ee && f("div", …)`）⇒ 我们用 `hidden` 等价控制       | `:96711`       |
+
+**popup 里只有 3 处用它**（其余一律原生 `title`）：
+
+| 位置                            | 文案                                                                                     | 参数                                                                                                          |
+| ------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| AI 精翻 `?`                     | `popup.aiContextToolTip`                                                                 | `width: 300`, `multiple: true`（`Gce()` `:3575949`）                                                          |
+| 双语切换按钮                    | `translationModeDiffTooltip` / `SameTooltip` / `changeToOnlyTemp…` / `changeToDualTemp…` | `multiple: true`, `tipStyle:{left:-20, transform:"unset", fontSize:13, whiteSpace:"pre"}`（`:103265-103291`） |
+| 功能按钮（鼠标悬停 / 划词翻译） | —                                                                                        | **不用 tooltip**，只有 `title`（`u0e()` `:98905`）                                                            |
+
+**站点建议模式**：双语切换文案的「当前网站建议使用 X」来自 `ctx.rule.translationMode`
+（合并后的站点规则，`:103232`）。出厂 808 条规则里只有 `pdf` / `mfacebook` 设它
+（`translation`）⇒ 其余站点走「当前为双语对照 / 仅译文」分支。
+
+**两条实现约束**（实测踩过）：
+
+1. **`tipStyle.fontSize` 不改变气泡字号** —— 它作用在定位层，气泡自身 `fontSize: 12px`
+   优先。原版就是这样（双语切换的 13px 实际不生效），不要「顺手修正」。
+2. **纯 CSS 绝对定位会把气泡压成 min-content** —— 包含块是触发按钮自身（模式按钮仅
+   36px 宽）⇒ 逐字换行（实测 52×282px）。原版靠漂浮库 `Xf({autoAdjust})` 按整个 popup
+   的可用宽度摆放；我们用定位层 `width: max-content` 断开收缩，宽度仍受气泡
+   `max-width` 约束。⚠️ 不要给触发按钮再设 `title`，会叠加出第二个原生提示框。
+
+**回归守卫**：`tests/entry/popup-tooltip.test.ts`（12 条）。
 
 ### 12.4.0 扫描时隐藏的元素：**变可见后重新处理**（2026-11-21 按原版源码补齐）
 
@@ -3227,27 +3779,38 @@ getMessage 返回空串时跳过替换。动态文案用 `t(key, ...args)`，`$1
 `service:test`（新增消息）走**与整页翻译完全相同**的链路，发一条最小请求
 （`Hello, world` → `zh-CN`）验证连通性，返回译文示例或明确错误。
 
-### 16.4 UI 对齐原插件 v1.34.4（2026-11-13）
+### 16.4 UI 对齐原插件（v1.34.4 基线；v1.35.4 变更见本表 modern 行与 F-085~F-088）
 
 > **2026-11-14 更正**：本表原按「右键菜单单条、popup 主按钮恒为翻译此页 +
 > 独立显示原文按钮」描述，那是**上一轮的自创口径**，不是原版 `popup.js` 的 `oie()` /
 > `nie()` 结构，也不是用户验收截图口径。现按源码取证与用户截图更正如下；
 > 右键菜单的条数冲突见 §16.7 与 `ALIGNMENT-ORIGINAL.md` §2。
 
-| 项目           | 原插件口径                                                                                    | 本项目落地                                                                                                                                                                                                                                                                                                    |
-| -------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 右键菜单       | 页面右键项随状态翻转标题；原版 `qm` page context **1 条**                                     | **1 条**（见 §16.7）；`config:get`/`config:set` 的 `isShowContextMenu` 控制显隐（2026-11-17 推翻旧「4 条」）                                                                                                                                                                                                  |
-| popup 主按钮   | `oie()`：纯文本「翻译 / 显示原文」**双态** + 快捷键标注                                       | 主按钮 `dataset.state` 双态；`focus` / `visibilitychange` 立即刷新页面状态；**无独立显示原文按钮**                                                                                                                                                                                                            |
-| popup 模式按钮 | `nie()`：主按钮左侧独立 `[A]` 模式切换                                                        | `#toggle-mode` `[A]` 按钮，与主按钮并排                                                                                                                                                                                                                                                                       |
-| popup 服务选择 | 下拉含免费服务 + 已配置服务（分组）                                                           | `services:list` 合并免费引擎 + 已配置服务，显示友好名（微软翻译 / 谷歌翻译 / 服务显示名）                                                                                                                                                                                                                     |
-| popup 功能按钮 | `WR()` 4 项：文档翻译 / 文本翻译 / 鼠标悬停 / 划词翻译                                        | **仅 2 项**（鼠标悬停 / 划词翻译）；前两项点开 PDF/文档工作台，SPEC §3.2 排除                                                                                                                                                                                                                                 |
-| popup footer   | `ZR()`：左设置 / 中「隐私持续保护中」+ 版本 / 右更多功能                                      | 三栏保留；**中栏只留版本号**（隐私保护属 SPEC §3.2 排除）                                                                                                                                                                                                                                                     |
-| popup 其它     | `always-translate-this-site` / AI 精翻开关 / More 抽屉                                        | AI 精翻开关（原版 pro 门控 ⇒ 本项目**不设门槛**）；「翻译服务设置」深链；More 抽屉 4 开关已全量接线（F-055，**无**「开发中」徽标）；AI 专家下拉标注「开发中」（提示词由服务端下发，本项目不搬）；**抽屉首行补上原版「当前网站翻译设置」三态**（跟随全局/自动翻译/不自动翻译，F-064）+ 「AI 术语库设置」动作行 |
-| popup 语言下拉 | 原版是**可搜索的自定义下拉**，128 码，按服务支持语言过滤（`kP()` popup.js:77652），带最近使用 | **v0.0.64 起控件形态已对齐**（自绘可搜索面板 + 抽屉 + 键盘导航，§12.4.0i）；语言**集合/标签/排序/按服务过滤/最近使用**也已对齐（F-066 / D-028）                                                                                                                                                               |
-| options 服务页 | 服务列表（每行：状态 / 设为默认 / 验证 / 编辑 / 删除）                                        | §4.0 翻译服务列表（`设为默认` / `测试服务` / `编辑` / `删除`）                                                                                                                                                                                                                                                |
-| options 主题   | 24 个译文主题 + 实时预览 + 字体 + loading 主题                                                | 主题全集 24 项（按原版 `vAe` 枚举）+ 预览 + `selectTranslationFont` + `loadingTheme`                                                                                                                                                                                                                          |
-| options 导航   | 单页分区（`pit()` 16 项动态导航）                                                             | 左侧导航 **10 项**（按 SPEC §3.2 过滤后）+ 右侧可滚动通览（用户认可）+ **顶部全盘搜索**                                                                                                                                                                                                                       |
-| 深链           | `openOptionsPage(false, "#services" / "#terms")`                                              | `options.html#services` 等 hash 路由（滚动定位 + 侧栏高亮）                                                                                                                                                                                                                                                   |
+| 项目             | 原插件口径                                                                                                                                                                                                                                                              | 本项目落地                                                                                                                                                                                                                                                                                                                                    |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 右键菜单         | 页面右键项随状态翻转标题；原版 `qm` page context **1 条**                                                                                                                                                                                                               | **1 条**（见 §16.7）；`config:get`/`config:set` 的 `isShowContextMenu` 控制显隐（2026-11-17 推翻旧「4 条」）                                                                                                                                                                                                                                  |
+| popup 主按钮     | `oie()`：纯文本「翻译 / 显示原文」**双态** + 快捷键标注                                                                                                                                                                                                                 | 主按钮 `dataset.state` 双态；`focus` / `visibilitychange` 立即刷新页面状态；**无独立显示原文按钮**                                                                                                                                                                                                                                            |
+| popup 模式按钮   | `nie()`：主按钮左侧独立 `[A]` 模式切换                                                                                                                                                                                                                                  | `#toggle-mode` `[A]` 按钮，与主按钮并排                                                                                                                                                                                                                                                                                                       |
+| popup 服务选择   | 下拉含免费服务 + 已配置服务（分组）                                                                                                                                                                                                                                     | `services:list` 合并免费引擎 + 已配置服务，显示友好名（微软翻译 / 谷歌翻译 / 服务显示名）                                                                                                                                                                                                                                                     |
+| popup 功能按钮   | `WR()` 4 项：文档翻译 / 文本翻译 / 鼠标悬停 / 划词翻译                                                                                                                                                                                                                  | **仅 2 项**（鼠标悬停 / 划词翻译）；前两项点开 PDF/文档工作台，SPEC §3.2 排除                                                                                                                                                                                                                                                                 |
+| popup footer     | `ZR()`：左设置 / 中「隐私持续保护中」+ 版本 / 右更多功能                                                                                                                                                                                                                | 三栏保留；**中栏只留版本号**（隐私保护属 SPEC §3.2 排除）                                                                                                                                                                                                                                                                                     |
+| popup 其它       | `always-translate-this-site` / AI 精翻开关 / More 抽屉                                                                                                                                                                                                                  | AI 精翻开关（原版 pro 门控 ⇒ 本项目**不设门槛**）；「翻译服务设置」深链；More 抽屉 4 开关已全量接线（F-055，**无**「开发中」徽标）；AI 专家下拉标注「开发中」（提示词由服务端下发，本项目不搬）；**抽屉首行补上原版「当前网站翻译设置」三态**（跟随全局/自动翻译/不自动翻译，F-064）+ 「AI 术语库设置」动作行                                 |
+| popup 页级 gate  | 打开 popup 即按 `zF()` 分类当前页（local-file / extension-page / restricted-page / extension-disabled / site-disabled / reload-page），不能翻则显示**橙黄色 `#D0931D`** 提示 + 禁用主按钮，且不渲染操作按钮排（`lge()` popup.js:105580）                                | **v0.0.97 对齐**（D-034）：`applyPageGate()` 在 `init()` 里调用，文案「暂无权限翻译当前页面（可能的原因是：新标签页或浏览器特权页面等）」逐字与原版一致                                                                                                                                                                                       |
+| popup 品牌行     | 原版**没有** AI 标记（本项目自有，标识 AI 能力）；`?`（ⓘ）= `img.ml-2` 左边距 8px；简洁模式开关在 brand row 右侧、不参与 flex 收缩（`pP()` popup.js:87913-87934）                                                                                                       | **v0.0.98 对齐**（F-108）：AI 标记并入 `.brand-name-row` 与「象译」同排；`.info-dot { margin-inline-start: 8px }`；开关 `flex: 0 0 auto` + 圆点 `flex: 0 0 14px`；AI 开关滑块 12.25×12.25 正圆（修前 `calc(100% - 4px)` 双层扣减成 12.25×8.25 椭圆）                                                                                          |
+| 配置模型弹窗     | 两个 Tab 同构：主字段 + 「自定义设置」/「翻译通用设置」两个 details（默认收起）+ 底部单套取消/保存                                                                                                                                                                      | **v0.0.102 对齐**（F-112）：标题「配置模型」；删全部字幕项；第三方加「显示名称」；自定义 Tab 顺序 ID/名称/密钥/地址/协议；出厂默认对齐 AI 基类 10/1300/富文本开/并发 200；「获取可用模型」改为先弹选择框再「确定」                                                                                                                            |
+| 服务列表行       | 设为默认 / 配置 / 测速 / 可见开关                                                                                                                                                                                                                                       | **v0.0.101**（F-111）：「配置」后新增「删除」，**当前默认的模型禁用删除**（用户要求 9）                                                                                                                                                                                                                                                       |
+| 内置目录协议     | 逐家 `supportedProtocols`                                                                                                                                                                                                                                               | **v0.0.101**：统一为 `API_PROTOCOLS` 三个值（用户裁决，原逐家声明有错配）                                                                                                                                                                                                                                                                     |
+| popup 功能抽屉   | 功能按钮（悬停 / 划词）点击**开配置抽屉**，不是执行翻译；抽屉外壳 `jr()`、选择器 `wa()`                                                                                                                                                                                 | **v0.0.100 对齐**（F-110）：`src/ui/popup/feature-drawers.ts` 复刻 `QB()`（悬停：开关+触发方式+触发效果+footer）/ `r1()`（划词：开关+触发方式）；⚠️ 下拉 `+ Ctrl` vs keycap `Ctrl` 是两个函数                                                                                                                                                 |
+| popup AI 专家    | 无专家数据时 `disabled` + 单项「通用」+ `clickOnly` tooltip（`qr()` = `prompt.trim().length > 0`）                                                                                                                                                                      | **v0.0.100 对齐**（F-110）：删除自造「开发中」徽标；禁用行 + 单项 + 点击弹「此功能不支持在非 AI 翻译服务中使用」                                                                                                                                                                                                                              |
+| popup 简洁模式   | 开 ⇒ 先弹确认窗（选保留功能）⇒ 写 `popupMode`+`simpleModeDisabledFeatures`；只隐藏功能按钮排                                                                                                                                                                            | **v0.0.100 对齐**（F-110）：`src/ui/popup/simple-mode-dialog.ts`；可选功能按 SPEC 裁到 2 项；`body.popup-simple-mode #widgets { display:none }`                                                                                                                                                                                               |
+| popup tooltip    | `hr`（=`_ce` `popup.js:96405`）自绘气泡：黑底白字 / 8px 圆角 / 12px 字；**只有 3 处**用它（AI `?` / 双语切换按钮 / 主按钮的禁用提示 `M1`），功能按钮一律原生 `title`                                                                                                    | **v0.0.99 对齐**（F-109）：`src/ui/popup/tooltip.ts` 复刻两层 DOM；AI `?` 宽 300 + `multiple`；双语切换 4 种动态文案 + `tipStyle{left:-20,transform:unset,fontSize:13,whiteSpace:pre}`；⚠️ 模式按钮**不设 `title`**（原版没有）                                                                                                               |
+| popup 语言下拉   | 原版是**可搜索的自定义下拉**，128 码，按服务支持语言过滤（`kP()` popup.js:77652），带最近使用                                                                                                                                                                           | **v0.0.64 起控件形态已对齐**（自绘可搜索面板 + 抽屉 + 键盘导航，§12.4.0i）；语言**集合/标签/排序/按服务过滤/最近使用**也已对齐（F-066 / D-028）                                                                                                                                                                                               |
+| options 服务页   | v1.35.4 **表格**形态：`翻译服务 / 响应时间 / 操作` 三列 + 分组折叠；场景分配面板（`settingsV2.services.sceneAssignment`）                                                                                                                                               | **场景服务分配**（网页翻译 / 划词翻译 / 鼠标悬停 × 服务下拉，写 `translationService` / `selectionTranslationService` / `mouseHoverTranslationService`，出厂 `inherit`）+ **服务列表表格**（响应时间列测速显示 `N ms` + 服务名后绿/红状态点 / 操作列：设为默认 · 配置 · 测速 · 可见性开关，默认服务不可关闭）；证据见 ALIGNMENT F-089          |
+| options 主题     | 24 个译文主题 + 实时预览 + 字体 + loading 主题                                                                                                                                                                                                                          | 主题全集 24 项（按原版 `vAe` 枚举）+ 预览 + `selectTranslationFont` + `loadingTheme`                                                                                                                                                                                                                                                          |
+| options 视觉     | v1.35.4 现代页：**纯白背景** + 无卡片分区（只有底部分隔线）+ **粉色主色 `#ec4c8c`** + `.settings-v2-action` 按钮体系                                                                                                                                                    | v0.0.83 起逐条对齐（ALIGNMENT F-091）：分区去卡片化、主色改原版粉色、legacy 蓝灰 token 映射到 `--settings-*`、按钮改 `--compact` 变体（服务行 4 个控件一行放得下）                                                                                                                                                                            |
+| options 导航     | v1.35.4 默认 **modern** 布局（`options_v2.js` 的 `Xae`，21 项导航分组）                                                                                                                                                                                                 | **只保留 modern**（legacy 已删除，v0.0.80）；侧栏 5 组共 **9 项**（v0.0.87 删「进阶设置」—— 原版 v2 **无此路由**，全部 `advanced.*` 项的 `route` 都是 `"general"`，`options_v2/entry.js:39586-39690`）；只列本项目真正实现的分区；未实现功能（账户/字幕/漫画/悬浮球/圈选/输入框/AI Write/AI 精翻）不出现空壳菜单；搜索对话框（⌘K）+ hash 路由 |
+| options 基本设置 | v1.35.4 v2 的 `route: "general"` 由 **8 张 `<section>` 卡片**组成（`options_v2/entry.js:134474-135000`）：通用偏好 / 阅读方式 / 译文样式 / 段落与加载 / 翻译范围 / 连续翻译 / 规则与例外 / 高级选项；「阅读方式」「翻译范围」用**卡片单选**（`IK()`，`:134274-134299`） | **同结构复刻**（v0.0.87 · ALIGNMENT F-095）：`src/ui/options-modern/general-layout.ts` 按 `data-v2-card` 标记把 legacy 的 `general` + `advanced` 两 section 的行**原地重组**成 8 张卡片（控件只移动不重建）；⚠️ 翻译范围只有 **2 个**选项（原版第三个「主要内容与侧边栏」依赖站点规则的 `preTranslateLimiter` 机制，本项目没有 ⇒ 不摆假开关） |
+| 深链             | `openOptionsPage(false, "#services" / "#terms")`                                                                                                                                                                                                                        | `options.html#services` 等 hash 路由（滚动定位 + 侧栏高亮）                                                                                                                                                                                                                                                                                   |
 
 **配置全盘搜索**（用户明确要求）：侧栏 `<search>` + `<input type="search">`
 （按 modern-web-guidance `forms` 指南：搜索控件用 `<search>` 包裹、显式关联

@@ -77,6 +77,18 @@ async function openExtensionPage(file: string, readySelector: string): Promise<P
     timeout: 20_000,
   })
   await page.waitForSelector(readySelector, { timeout: 15_000 })
+  if (file === 'options.html') {
+    await page.evaluate((selector) => {
+      const sectionId = document
+        .querySelector(selector)
+        ?.closest('section.card.section')
+        ?.getAttribute('data-section')
+      if (!sectionId) return
+      document
+        .querySelector<HTMLElement>(`.settings-v2-nav-item[data-section-target="${sectionId}"]`)
+        ?.click()
+    }, readySelector)
+  }
   return page
 }
 
@@ -112,47 +124,59 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     await page.type('#c-key', ACCEPT_TOKEN.replace(/^Bearer /, ''))
     // 保存
     await page.click('#c-submit')
+    // 2026-11-29：保存后自动测速（对真实 mock 服务会成功，但不再断言具体文案）；
+    // 创建结果看「翻译服务」服务行（「已创建的提供商」列表已按用户要求删除）。
     await page.waitForFunction(
-      () => document.getElementById('c-status')?.textContent?.includes('acme'),
-      { timeout: 5000 },
+      () =>
+        [...document.querySelectorAll('#svc-list .settings-v2-service strong')].some(
+          (s) => s.textContent === 'Acme 网关',
+        ),
+      { timeout: 15_000 },
     )
     // 刷新后仍存在（持久化）
     await page.reload({ waitUntil: 'domcontentloaded' })
-    // 刷新后编辑态收起 ⇒ 先展开才能看到「已创建的提供商」列表
-    await page.waitForSelector('#svc-add', { timeout: 5000 })
-    await page.click('#svc-add')
-    await page.waitForSelector('#c-rows tr', { timeout: 5000 })
-    const rowText = await page.$eval('#c-rows tr', (tr) => tr.textContent ?? '')
-    assert.ok(rowText.includes('acme'), `刷新后应看到已保存提供商：${rowText}`)
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll('#svc-list .settings-v2-service strong')].some(
+          (s) => s.textContent === 'Acme 网关',
+        ),
+      { timeout: 15_000 },
+    )
     await page.close()
   })
 
-  it('② 「检测连通」按钮立即验证可用性（凭据注入正确 ⇒ 成功）', async () => {
+  it('② 服务行「测速」立即验证可用性（凭据注入正确 ⇒ 成功）', async () => {
     assert.ok(provider)
-    const page = await openExtensionPage('options.html', '#svc-add')
-    await page.click('#svc-add')
-    await page.waitForSelector('#pane-custom.active', { timeout: 5000 })
-    await page.waitForSelector('#c-rows tr', { timeout: 5000 })
-    // 原版口径：每个**已保存**的服务卡片带一个「验证服务」按钮。
-    const row = await page.$('#c-rows tr')
-    assert.ok(row, '应有已保存的提供商行')
-    const buttons = await row!.$$eval('button', (bs) =>
-      bs.map((b) => ({ text: b.textContent?.trim() ?? '', aria: b.getAttribute('aria-label') })),
-    )
-    assert.ok(
-      buttons.some((b) => b.text.includes('检测连通')),
-      `服务行应有「检测连通」按钮：${JSON.stringify(buttons)}`,
-    )
-    // 点它 → 用**已存凭据**发一条真实翻译请求
-    await page.$$eval('#c-rows tr button', (bs) => {
-      const target = bs.find((b) => b.textContent?.includes('检测连通'))
-      ;(target as HTMLButtonElement | undefined)?.click()
-    })
+    const page = await openExtensionPage('options.html', '#svc-list')
+    // 2026-11-29：删除「已创建的提供商」列表 + 「检测连通」改名「测速」；
+    // 已保存服务的测速入口在「翻译服务」服务行。
     await page.waitForFunction(
-      () => (document.getElementById('c-status')?.textContent ?? '').includes('服务可用'),
+      () =>
+        [...document.querySelectorAll('#svc-list .settings-v2-service strong')].some(
+          (s) => s.textContent === 'Acme 网关',
+        ),
       { timeout: 15_000 },
     )
-    const status = await page.$eval('#c-status', (el) => el.textContent ?? '')
+    const buttons = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('#svc-list .settings-v2-service')]
+      const row = rows.find((r) => r.querySelector('strong')?.textContent === 'Acme 网关')
+      return [...(row?.querySelectorAll('button') ?? [])].map((b) => (b.textContent ?? '').trim())
+    })
+    assert.ok(buttons.includes('测速'), `服务行应有「测速」按钮：${JSON.stringify(buttons)}`)
+    // 点它 → 用**已存凭据**发一条真实翻译请求
+    await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('#svc-list .settings-v2-service')]
+      const row = rows.find((r) => r.querySelector('strong')?.textContent === 'Acme 网关')
+      ;[...(row?.querySelectorAll('button') ?? [])]
+        .find((b) => (b.textContent ?? '').trim() === '测速')
+        ?.click()
+    })
+    // 服务行的测速结果落在该行的「响应时间」列与 #svc-status（不是弹窗内的 #c-status）。
+    await page.waitForFunction(
+      () => (document.getElementById('svc-status')?.textContent ?? '').includes('服务可用'),
+      { timeout: 15_000 },
+    )
+    const status = await page.$eval('#svc-status', (el) => el.textContent ?? '')
     // ⚠️ 译文会被中英空格后处理（`insertCjkSpacing`，既有行为）改成「验收译文 1」，
     // 断言只查关键片段，避免被空格规则影响。
     assert.ok(status.includes('验收译文'), `测试结果应含译文示例：${status}`)

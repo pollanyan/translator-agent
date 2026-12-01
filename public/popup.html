@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title data-i18n="ui_122ee526">网页翻译</title>
+    <title data-i18n="ui_9c4e7b28">象译 · 翻页通事 - AI 双语网页翻译</title>
     <link rel="stylesheet" href="styles/common.css" />
   </head>
   <body class="popup">
@@ -39,15 +39,82 @@
         aria-atomic="true"
       ></div>
 
-      <!-- 顶部品牌行（图1：头像 + 已登录 + 简洁模式；本项目纯展示品牌，无会员） -->
+      <!--
+        顶部品牌行（2026-11-27 品牌定稿）：
+        主名「象译」+ 副标题「翻页通事」+ Slogan「翻页有通事，四方皆可读。」
+        图形用本扩展自己的图标（竹简 + 翻页箭头），不再用原来的盾牌。
+      -->
       <div class="brand-head">
+        <!--
+          2026-11-29：图标加入 AI 元素 —— 右上角**一根仙女棒**
+          （MesloLGS NF `auto-fix.1` U+F0068 的真实矢量轮廓：斜杆 + 三颗四角星芒）。
+          ⚠️ U+F0068 在 Material Symbols / legacy Material Icons 里都不存在
+          ⇒ 之前那版「圆角方框 + X」是字体 fallback 假形，已弃用。
+          与 `public/icons/icon.svg` 逐条一致（popup 用 24px 简版，见 CSS）。
+        -->
         <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none">
-            <path d="M12 2 4 6v6c0 5 3.4 8.7 8 10 4.6-1.3 8-5 8-10V6l-8-4Z" fill="currentColor" />
+          <svg viewBox="0 0 512 512" fill="none">
+            <rect width="512" height="512" rx="96" fill="#ec4c8c" />
+            <g fill="#fff">
+              <rect x="52" y="180" width="42" height="152" rx="11" />
+              <rect x="114" y="180" width="42" height="152" rx="11" />
+              <rect x="176" y="180" width="42" height="152" rx="11" />
+            </g>
+            <g fill="#ec4c8c">
+              <rect x="43" y="226" width="185" height="18" rx="9" />
+              <rect x="43" y="269" width="185" height="18" rx="9" />
+              <rect x="63" y="253" width="20" height="8" rx="4" />
+              <rect x="125" y="253" width="20" height="8" rx="4" />
+              <rect x="187" y="253" width="20" height="8" rx="4" />
+              <rect x="63" y="296" width="20" height="8" rx="4" />
+              <rect x="125" y="296" width="20" height="8" rx="4" />
+              <rect x="187" y="296" width="20" height="8" rx="4" />
+            </g>
+            <!-- 仙女棒 󰁨：斜杆 + 棒头菱形 + 大星芒 + 两颗小星芒 -->
+            <g fill="#fff">
+              <path
+                d="M407.5 177.6 L427.6 157.5 Q430.6 155 430.6 151.3 Q430.6 147.6 427.6 144.7 L325.7 42.9 Q322.9 40 319.1 40 Q315.4 40 313 42.9 L292.9 63 Q290 65.4 290 69.1 Q290 72.9 292.9 75.7 L394.7 177.6 Q397.7 180.4 401.4 180.4 Q405 180.4 407.5 177.6 Z"
+              />
+              <path d="M398.4 129.5 L419.8 150.9 L400.9 169.8 L379.5 148.4 Z" />
+              <path
+                d="M347.1 192.8 L325.4 180.4 L337.7 202.2 L325.4 224 L347.1 211.7 L368.8 224 L356.5 202.2 L368.8 180.4 Z"
+              />
+              <path
+                d="M452.2 106.5 L474 118.8 L461.7 97 L474 75.4 L452.2 87.7 L430.6 75.4 L442.9 97 L430.6 118.8 Z"
+              />
+              <path
+                d="M474 224 L461.7 202.2 L474 180.4 L452.2 192.8 L430.6 180.4 L442.9 202.2 L430.6 224 L452.2 211.7 Z"
+              />
+            </g>
+            <path fill="#fff" d="M300 300 L300 372 L392 372 L392 336.8 Z" />
+            <path
+              fill="#fff"
+              d="M292 386 L342 386 L342 362 L442 405 L342 448 L342 424 L292 424 Z"
+            />
           </svg>
         </span>
-        <span class="brand-name" data-i18n="ui_122ee526">网页翻译</span>
-        <span class="brand-tag">AI</span>
+        <span class="brand-text">
+          <!--
+            ⚠️ 2026-11-29（用户要求）：「AI」标记移到**「象译」文字后面**（同一行），
+            不再挂在两行品牌文字组的右侧。
+            原版 popup 没有这个标记（是我们标识 AI 能力的自有元素）⇒ 位置由用户指定。
+          -->
+          <span class="brand-name-row">
+            <span class="brand-name" data-i18n="ui_2c5f9a71">象译</span>
+            <span class="brand-tag">AI</span>
+          </span>
+          <span class="brand-sub" data-i18n="ui_7b3e1d64">翻页通事</span>
+        </span>
+        <button
+          type="button"
+          class="simple-mode-toggle"
+          id="simple-mode-toggle"
+          role="switch"
+          aria-checked="false"
+        >
+          <span data-i18n="ui_5a3c1f2b">简洁模式</span>
+          <span class="simple-mode-toggle-track" aria-hidden="true"><span></span></span>
+        </button>
       </div>
 
       <!-- 语言对（原版 pm()：两个下拉并排 + 箭头，无文字标签） -->
@@ -68,7 +135,18 @@
         </svg>
       </div>
 
-      <!-- 翻译服务 + AI 专家（原版 km() R6()：label"：" + 带自定义箭头的下拉） -->
+      <!--
+        翻译服务 + AI 专家 + 启用 AI 精翻（**同一个大框**）。
+
+        ⚠️ 2026-11-29（用户截图对比）：原版三者在**同一个
+        `div.translation-service-container`** 里（Y_() popup.js:89679 ⇒
+        `.translation-service-container { background-color: var(--popup-item-background-color);
+        border-radius: 12px }`，popup.css:384-387），每行是
+        `div.min-select-container`（popup.css:416-424：`height: 44px;
+        padding-left: 16px; display: flex; justify-content: space-between`）。
+        ⇒ 原版截图里「翻译服务 / AI 专家 / 启用 AI 精翻」是**一块灰底圆角卡**，
+        我们此前把「启用 AI 精翻」拆成了独立的 `.row.switch-row`（在框外）⇒ 形态不符。
+      -->
       <div class="service-block">
         <div class="service-line">
           <!-- 原版 R6() 的 label 子节点是 [label, "："]（全角冒号），逐字对齐 -->
@@ -78,54 +156,113 @@
             <option value="google">Google</option>
           </select>
         </div>
-        <div class="service-line">
-          <label for="assistant"><span data-i18n="ui_78ea07f0">AI 专家</span>：</label>
-          <select id="assistant"></select>
-          <!-- 2026-11-17：原版 AI 专家的提示词预设由服务端下发（aiAssistantIds），
-               本项目不搬服务端素材（SPEC §A.5）⇒ assistantId 仅配置保真、运行时零消费
-               ⇒ 按「不实现的绝不出现空壳」显式标注，不冒充已实现。 -->
-          <span class="dev-badge" data-i18n="ui_3b696d0a">开发中</span>
-        </div>
-      </div>
+        <!--
+          AI 专家（原版 `Vce()` @popup.js:97561 + `$f` 里的 AI 专家分支 `:97533-97558`）。
 
-      <!-- 启用 AI 精翻（原版 popup.enableAIContext + tooltip；
-           开关写的是**当前服务**的 AI 设置，服务级，见 DESIGN §16.2。
-           2026-11-17：说明小字移到 ⓘ 点击后才显示，不再常驻。 -->
-      <!-- 2026-11-17：对齐原版 toe() —— ⓘ 在 label 内紧跟文字后，switch 是兄弟节点。
-           用户图2标注「移到这里」= 问号贴着「启用 AI 精翻」文字。 -->
-      <div class="row switch-row">
-        <label for="ai-context">
-          <span data-i18n="ui_6dc14a1a">启用 AI 精翻</span>
-          <span
-            class="info-dot"
-            id="ai-context-info"
-            role="button"
-            tabindex="0"
-            aria-label="说明"
-            aria-expanded="false"
-            aria-controls="ai-context-hint"
-            >?</span
-          >
-        </label>
-        <input type="checkbox" id="ai-context" class="inline" role="switch" />
-      </div>
-      <!-- 说明小字：2026-11-17 按用户建议从常驻改为「点 ⓘ 才显示」 -->
-      <div class="hint ai-context-hint" id="ai-context-hint" data-i18n="ui_fd114692" hidden>
-        开启后，翻译时 AI 会自动关联上下文，深度理解当前语境，翻译质量更优。
+          原版语义 —— **不是「开发中」，也没有徽标**：
+          ```js
+          if (!(u && s?.props?.length && c?.length)) {          // 没有可选专家
+            let p = qB(currentTranslationService);              // 文案键
+            return f(hr, { width:300, multiple:true, text:t_1(p),
+                           displayType:"block", enableMobile:true, clickOnly:true,
+                           children: f(J6, { label: t_1("field.assistant"),
+                                             items: [{label: t_1("aiAssistant.common"),
+                                                      value:"common", selected:true}],
+                                             disabled: true, ctx }) })
+          }
+          ```
+          - `qB()` @`:97797`：当前服务是 `"free-model"` ⇒ `popup.useAiTranslationService.free-model`
+            （「此功能暂不支持在免费翻译服务中使用」），否则 `popup.useAiTranslationService`
+            （「此功能不支持在非 AI 翻译服务中使用」）；
+          - 下拉**只有一项**「通用」且 `disabled: true`；
+          - tooltip 是 `clickOnly: true`（点击才弹，不是 hover）。
+          - `qr(serviceConfig)` @`:14844` = `prompt?.trim().length > 0`：
+            只有当前翻译服务配置了**自定义提示词**才启用真实专家列表。
+
+          ⇒ 本项目：没有「AI 专家提示词预设」子系统（服务端下发，SPEC §A.5 不搬）
+            ⇒ 恒为禁用态 + 一行「通用」选项，点击弹原版那句 tooltip。
+          ⚠️ 此前这里是自造的 `.dev-badge`「开发中」—— 原版根本没有这个徽标，
+            已按原版形态替换（见 ALIGNMENT F-110）。
+        -->
+        <div class="service-line min-select-container is-disabled" id="assistant-row">
+          <label for="assistant"><span data-i18n="ui_78ea07f0">AI 专家</span>：</label>
+          <select id="assistant" disabled>
+            <option value="common" data-i18n="ui_8c44ee6a">通用</option>
+          </select>
+        </div>
+        <!--
+          启用 AI 精翻（原版 `Gce()` @popup.js:3575949）：
+          - 标签 `label.popup-ai-context-label.text-label.text-gray-6`
+            （popup.css:439-447：`display:inline-flex; align-items:center; flex:1`）
+          - 「?」不是普通按钮，而是原版 **`hr` 组件**（tooltip）：
+            ```js
+            f(hr, {
+              width: 300, multiple: true,
+              text: `${t_1("popup.aiContextToolTip")} ${b ? t_1("contextDiffPreview", {1: b}) : ""}`,
+              enableMobile: true, disable: !!x,
+              children: f(Gk, { style: { marginLeft: 4, cursor: "pointer", verticalAlign: "text-top" } })
+            })
+            ```
+            ⇒ **鼠标悬停即弹 tooltip**（宽 300px / 黑底白字 / 8px 圆角 / 12px 字）。
+            ⚠️ 2026-11-29 用户报告：原版悬停弹框，我们此前只有点击展开一行小字
+            ⇒ 改为 hover tooltip（`src/ui/popup/tooltip.ts`）。
+          - 开关是兄弟节点 `input#toggle-ai-context.popup-ai-context-switch[role=switch]`
+        -->
+        <div class="service-line min-select-container">
+          <label class="popup-ai-context-label" for="ai-context">
+            <span data-i18n="ui_6dc14a1a">启用 AI 精翻</span>
+            <span class="info-dot" id="ai-context-info" role="button" tabindex="0" aria-label="说明"
+              >?</span
+            >
+          </label>
+          <input type="checkbox" id="ai-context" class="popup-ai-context-switch" role="switch" />
+        </div>
       </div>
 
       <!-- 主按钮行（原版 nie() + oie()：
            左侧独立的「[A]」翻译模式切换按钮，右侧品牌粉主按钮） -->
       <div class="translate-row">
-        <button
-          type="button"
-          class="mode-switch"
-          id="toggle-mode"
-          title="切换双语 / 仅译文"
-          data-i18n-title="ui_010203a1"
-          aria-label="切换翻译模式"
-        >
-          <span class="mode-glyph" aria-hidden="true">[A]</span>
+        <button type="button" class="mode-switch" id="toggle-mode" aria-label="切换翻译模式">
+          <!--
+            模式切换图标：**原版真实矢量轮廓**（Xu() popup.js:56352 = 双语对照 /
+            $u() popup.js:56420 = 仅译文，24×24，`fillColor` = #666666 / #B3B3B3）。
+            ⚠️ 此前用的是文字「[A]」⇒ 与原版不符。
+            暗色主题用 #B3B3B3（`ma() === "dark" ? "#B3B3B3" : "#666666"`，popup.js:102240）。
+          -->
+          <svg
+            class="mode-glyph"
+            aria-hidden="true"
+            focusable="false"
+            viewBox="0 0 24 24"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <g data-mode-icon="dual">
+              <path
+                d="M12.6154 4H5C4.44772 4 4 4.44772 4 5V15C4 15.5523 4.44772 16 5 16H9.52384C9.90883 16 10.2596 15.779 10.4258 15.4317L14.1895 7.56827C14.3558 7.22101 14.7066 7 15.0915 7H19C19.5523 7 20 7.44772 20 8V18C20 18.5523 19.5523 19 19 19H10.7692"
+                stroke="#666666"
+                stroke-width="1.4"
+              />
+              <path
+                d="M7.11453 10.5492L6.90563 11.3173C6.84619 11.5358 6.64775 11.6875 6.42125 11.6875C6.08601 11.6875 5.84498 11.3652 5.93974 11.0436L7.05435 7.26136C7.15463 6.9211 7.467 6.6875 7.82173 6.6875H7.98842C8.34378 6.6875 8.65654 6.92191 8.75627 7.26298L9.85802 11.0309C9.95398 11.3591 9.70787 11.6875 9.36592 11.6875C9.13369 11.6875 8.93047 11.5314 8.87057 11.307L8.66827 10.5492H7.11453ZM8.39307 9.51171L7.9344 7.78981H7.8656L7.39547 9.51171H8.39307Z"
+                fill="#666666"
+              />
+              <path
+                d="M17.9893 15.9063C17.8945 16.0966 17.6762 16.1922 17.4748 16.1243C16.8658 15.9191 16.3734 15.6851 15.9976 15.4221C15.7749 15.5779 15.5156 15.7224 15.2198 15.8555C15.018 15.9485 14.794 16.0393 14.5478 16.1277C14.3417 16.2018 14.1147 16.1082 14.0131 15.9143C13.8786 15.6578 14.0188 15.344 14.2951 15.2574C14.7177 15.125 15.0641 14.9834 15.3343 14.8328C15.1434 14.612 14.9796 14.3636 14.8428 14.0877C14.7092 13.8117 14.5946 13.4984 14.4992 13.1477H14.2709C14.0544 13.1477 13.8788 12.9722 13.8788 12.7557C13.8788 12.5392 14.0544 12.3636 14.2709 12.3636H15.592C15.5892 12.3465 15.5863 12.3292 15.5833 12.3118C15.5369 12.0407 15.7309 11.782 16.0057 11.7691C16.2354 11.7583 16.4347 11.9262 16.4631 12.1544L16.4891 12.3636H17.7148C17.9313 12.3636 18.1068 12.5392 18.1068 12.7557C18.1068 12.9722 17.9313 13.1477 17.7148 13.1477H17.4531C17.3545 13.5114 17.2399 13.8312 17.1095 14.1071C16.9791 14.3831 16.8232 14.6282 16.6418 14.8425C16.9389 15.012 17.2848 15.15 17.6794 15.2567C17.9613 15.3329 18.1195 15.645 17.9893 15.9063ZM15.3725 13.1477C15.4838 13.6153 15.689 14.0097 15.9881 14.3312C16.128 14.1818 16.2442 14.0114 16.3364 13.8198C16.4319 13.625 16.513 13.401 16.5798 13.1477H15.3725Z"
+                fill="#666666"
+              />
+            </g>
+            <g data-mode-icon="translation" hidden>
+              <path
+                d="M14 4.7998C14 5.24152 13.6419 5.59961 13.2002 5.59961H5C4.77909 5.59961 4.59961 5.77909 4.59961 6V18C4.59961 18.2209 4.77909 18.4004 5 18.4004H6.2002C6.64192 18.4004 7 18.7585 7 19.2002C7 19.6419 6.64192 20 6.2002 20H5L4.7959 19.9893C3.78722 19.887 3 19.0357 3 18V6C3 4.89543 3.89543 4 5 4H13.2002C13.6419 4 14 4.35808 14 4.7998ZM19 4C20.1046 4 21 4.89543 21 6V18C21 19.0357 20.2128 19.887 19.2041 19.9893L19 20H10.7998C10.3581 20 10 19.6419 10 19.2002C10 18.7585 10.3581 18.4004 10.7998 18.4004H19C19.2209 18.4004 19.4004 18.2209 19.4004 18V6C19.4004 5.77909 19.2209 5.59961 19 5.59961H17.7998C17.3581 5.59961 17 5.24152 17 4.7998C17 4.35808 17.3581 4 17.7998 4H19Z"
+                fill="#666666"
+              />
+              <path
+                d="M9.49261 15.9987C8.96837 15.9987 8.59583 15.4884 8.75553 14.989L10.8172 8.54302C10.9497 8.12877 11.3348 7.84766 11.7697 7.84766H12.2346C12.6695 7.84766 13.0545 8.12877 13.187 8.54302L15.2361 14.9496C15.402 15.4684 15.0149 15.9987 14.4702 15.9987C14.1074 15.9987 13.7895 15.7557 13.6943 15.4056L12.7006 11.7527C12.576 11.3273 12.455 10.8873 12.3376 10.4327C12.2276 9.97066 12.1103 9.52332 11.9856 9.09066H11.9416C11.839 9.53066 11.7253 9.97799 11.6006 10.4327C11.4833 10.8873 11.366 11.3273 11.2486 11.7527L10.2389 15.4297C10.1466 15.7657 9.84109 15.9987 9.49261 15.9987ZM10.0496 13.9087V12.6437H13.9216V13.9087H10.0496Z"
+                fill="#666666"
+              />
+            </g>
+          </svg>
         </button>
         <button type="button" class="primary main-button" id="translate" data-i18n="ui_23141370">
           翻译
@@ -133,11 +270,14 @@
       </div>
 
       <!-- 功能按钮组（原版 WR() popup.js:92699-92826）：
-           2×2 网格，图标在上、文字在下，配色为品牌粉 + 中性灰。
+           2 列网格（原版 `.widgets-container`，`repeat(2, minmax(0,1fr))`），
+           单个 widget 为**行内**布局（图标左、文字右）、透明底、圆角 12。
            ⚠️ 原版 4 项 = 文档翻译 / 文本翻译 / 鼠标悬停 / 划词翻译。
-           前两项点开独立页（PDF·ePub 文档翻译、文本翻译工作台）⇒ SPEC §3.2
-           明确排除 **PDF 翻译** ⇒ 本版只保留「鼠标悬停」「划词翻译」两项。 -->
-      <div class="grid grid-2" role="group" data-i18n-aria-label="ui_92b98c54">
+           前两项点开**原版官网的在线工具页**（`N.APP_TEXT_URL` /
+           `N.WEBAPP_DOCUMENT_URL`，popup.js:3636819 附近的 `b` / `x` 处理器）
+           ⇒ 属「官方服务对接」（SPEC §3.1 明确不做）+「PDF 翻译」（SPEC §3.2）
+           ⇒ 本版只保留「鼠标悬停」「划词翻译」两项。 -->
+      <div class="grid grid-2" id="widgets" role="group" data-i18n-aria-label="ui_92b98c54">
         <button type="button" id="hover-translate" class="widget-item" title="鼠标悬停">
           <!-- 原版 Tu() popup.js:54969-54986 -->
           <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none">
@@ -150,7 +290,7 @@
               fill="#666666"
             />
           </svg>
-          <span data-i18n="ui_33e9becc">鼠标悬停</span>
+          <span class="widget-icon-text" data-i18n="ui_33e9becc">鼠标悬停</span>
         </button>
         <button type="button" id="selection-translate" class="widget-item" title="划词翻译">
           <!-- 原版 Zi() popup.js:54988-55024 -->
@@ -164,7 +304,7 @@
               fill="#666666"
             />
           </svg>
-          <span data-i18n="ui_2d1828de">划词翻译</span>
+          <span class="widget-icon-text" data-i18n="ui_2d1828de">划词翻译</span>
         </button>
       </div>
 
@@ -178,10 +318,17 @@
          ⚠️ 原版中栏的「🛡 隐私持续保护中」是会员/商业化入口，SPEC §3.2 明确排除
          ⇒ 本版只保留版本号（用户 2026-11-14 要求按 patch 递增并可见）。 -->
     <footer class="popup-footer">
+      <!--
+        设置齿轮：原版 `Mm()` popup.js:56327 的**真实矢量轮廓**
+        （20×20 / viewBox 0 0 20 20 / fill currentColor / color #999999）。
+        ⚠️ 此前误用「太阳」图标（圆心 + 8 根射线），与原版不符。
+      -->
       <button type="button" class="footer-link" id="open-options" title="设置">
-        <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-          <circle cx="12" cy="12" r="3" />
-          <path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" />
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 20 20" fill="none">
+          <path
+            d="M12.1621 3C12.4862 3.00013 12.7491 3.26169 12.7492 3.58421V4.83174C13.2202 5.02881 13.6644 5.28449 14.071 5.59243L15.1588 4.96867C15.2936 4.8915 15.4536 4.87083 15.6038 4.91086C15.754 4.95093 15.8821 5.04847 15.96 5.18242L17.7214 8.21834C17.7991 8.35244 17.8204 8.5115 17.7803 8.66106C17.74 8.81064 17.642 8.93875 17.5073 9.0163L16.4202 9.64083C16.4839 10.1452 16.4839 10.6556 16.4202 11.1599L17.5073 11.7845C17.5741 11.8228 17.6324 11.8742 17.6793 11.9351C17.7263 11.9959 17.7603 12.0656 17.7803 12.1397C17.8002 12.2138 17.8056 12.2911 17.7955 12.3671C17.7854 12.4432 17.76 12.5168 17.7214 12.5832L15.96 15.6183C15.7981 15.8974 15.439 15.9932 15.1581 15.8321L14.071 15.2076C13.6645 15.5156 13.2202 15.7711 12.7492 15.9683V17.2158C12.7491 17.5383 12.4862 17.7999 12.1621 17.8H8.63935C8.31511 17.8 8.05159 17.5384 8.05147 17.2158V15.9683C7.58044 15.7712 7.13626 15.5155 6.72968 15.2076L5.64259 15.8313C5.50781 15.9087 5.34798 15.9299 5.19766 15.8899C5.04731 15.8499 4.91858 15.7524 4.84065 15.6183L3.07928 12.5824C3.00146 12.4482 2.98015 12.2886 3.02042 12.1389C3.0607 11.9893 3.15935 11.862 3.2941 11.7845L4.38119 11.1599C4.31749 10.6554 4.31749 10.1446 4.38119 9.64007L3.2941 9.01554C3.15935 8.93802 3.0607 8.81066 3.02042 8.66106C2.98015 8.51141 3.00146 8.35176 3.07928 8.21758L4.84065 5.18166C4.91858 5.04761 5.04731 4.95014 5.19766 4.91009C5.34798 4.87011 5.50781 4.89129 5.64259 4.96867L6.72968 5.59243C7.13619 5.28435 7.58047 5.02897 8.05147 4.83174V3.58421C8.05159 3.26161 8.31511 3 8.63935 3H12.1621ZM9.12862 4.07105V5.54375L8.46887 5.81912C8.07973 5.98202 7.71457 6.19326 7.38178 6.44517L6.81224 6.87724L5.52868 6.13937L4.25582 8.33168L5.53785 9.06803L5.44841 9.77395C5.39596 10.1897 5.39596 10.6103 5.44841 11.026L5.53785 11.732L4.25582 12.4683L5.52791 14.6606L6.81148 13.9228L7.38178 14.3548C7.7161 14.608 8.08157 14.8181 8.46887 14.9801L9.12862 15.2562V16.7289H11.6728V15.2562L12.3326 14.9809C12.7217 14.818 13.0869 14.6067 13.4197 14.3548L13.9884 13.9228L15.2728 14.6606L16.5448 12.4683L15.2628 11.732L15.3523 11.026C15.4047 10.6103 15.4047 10.1897 15.3523 9.77395L15.2628 9.06803L16.5448 8.33168L15.2728 6.13937L13.9892 6.87724L13.4189 6.44517C13.0865 6.19368 12.7219 5.98235 12.3318 5.81988L11.6728 5.54375V4.07105H9.12862ZM10.4007 7.67368C11.1274 7.67368 11.8241 7.96114 12.3379 8.47241C12.8517 8.98369 13.1406 9.67694 13.1406 10.4C13.1406 11.1231 12.8517 11.8163 12.3379 12.3276C11.8241 12.8389 11.1274 13.1263 10.4007 13.1263C9.67407 13.1263 8.97734 12.8389 8.46352 12.3276C7.94971 11.8163 7.66082 11.1231 7.66082 10.4C7.66082 9.67695 7.94971 8.98369 8.46352 8.47241C8.97734 7.96114 9.67407 7.6737 10.4007 7.67368ZM10.4007 8.74474C9.95951 8.74475 9.53616 8.91887 9.22418 9.2293C8.91221 9.53974 8.73721 9.96098 8.73721 10.4C8.73721 10.839 8.91221 11.2603 9.22418 11.5707C9.53616 11.8811 9.95951 12.0552 10.4007 12.0553C10.8419 12.0553 11.2653 11.8811 11.5773 11.5707C11.8892 11.2603 12.0642 10.839 12.0642 10.4C12.0642 9.96097 11.8892 9.53974 11.5773 9.2293C11.2653 8.91887 10.8419 8.74474 10.4007 8.74474Z"
+            fill="currentColor"
+          />
         </svg>
         <span data-i18n="ui_7debf9cb">设置</span>
       </button>
@@ -373,22 +520,6 @@
         <!-- ⚠️ 2026-11-17：删除「翻译正文」「取消翻译」两按钮。
              原版 popup 无此二者：正文口径由 translationArea 配置控制，
              取消由主按钮翻译中翻转「显示原文」实现（oie() 的 t==="Translating" → show-original）。 -->
-      </div>
-      <!--
-        抽屉 footer（原版 popup.js:93919-93936 `div.drawer-footer-actions`）：
-        两项「问题反馈」（feedback）+「自定义网站设置」（moreCustomSiteSettings）。
-        SPEC §3.2 明确不实现「问题反馈 / 咨询客服」⇒ 只做第二项，
-        行为同原版：打开设置页（`openOptionsPage(undefined, "")`）+ 关闭抽屉。
-      -->
-      <div class="drawer-footer-actions">
-        <button
-          type="button"
-          class="drawer-footer-text"
-          id="custom-site-settings"
-          data-i18n="ui_f58e7356"
-        >
-          自定义网站设置
-        </button>
       </div>
     </div>
 

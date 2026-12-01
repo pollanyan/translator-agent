@@ -39,6 +39,14 @@ export const customProviderSchema = z.looseObject({
   apiProtocol: apiProtocolSchema,
   /** 模型目录。 */
   models: z.array(modelCatalogEntrySchema).default([]),
+  /**
+   * 默认模型（用于翻译）。
+   *
+   * 2026-11-29（用户要求 9）：目录里的模型可「设为默认」，只有默认模型参与
+   * 翻译，其余仅列出。原版服务配置是单值 `model`（`Dg.model`），目录 `models`
+   * 只是候选 ⇒ 等价于在目录上再记一个选择。未设置时回退到 `models[0].modelId`。
+   */
+  model: z.string().min(1).optional(),
   /** 站点区域（双域名场景）。 */
   region: providerRegionSchema.optional(),
   /** 覆盖协议推导的端点路径。 */

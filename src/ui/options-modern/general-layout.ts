@@ -1,0 +1,1030 @@
+/**
+ * 「基本设置」分区按**原版 v1.35.4 `options_v2`** 的卡片结构重排。
+ *
+ * ## 证据（原版逐字）
+ *
+ * 原版 v1.35.4 的**默认设置页就是 modern（v2）布局**（`options.html` 会跳到
+ * `options-v2.html`），其「基本设置」路由（`route: "general"`）由 **6 个
+ * `<section class="settings-v2-section">`** 组成，每个 section 一张卡片：
+ *
+ * | # | `data-settings-target` | 原版标题（`settingsV2.*`） | 行 |
+ * |---|---|---|---|
+ * | 1 | `general.interface-language` … | 通用偏好 | 默认目标语言 / 界面语言 / 插件外观 + 清除缓存·重置设置 |
+ * | 2 | `advanced.reading-mode` | 阅读方式 | **卡片单选**（双语对照 / 仅译文）+ 原译文排序 / 开启学习模式 / 近似语言译文区分 |
+ * | 3 | `advanced.translation-style` | 译文样式 | 译文显示样式 + 颜色和字号 / 字体 / 更多译文样式 |
+ * | 4 | `advanced.paragraph-loading` | 段落与加载 | 长段落自动换行（+ 每句最大字符数）/ 译文加载样式 |
+ * | 5 | `advanced.translation-area` | 翻译范围 | **卡片单选**（主要内容 / 主要内容与侧边栏 / 网页全部区域）+ 翻译网页标题 / 同语言检查 / 连续翻译 |
+ * | 6 | `advanced.continuous-translation` | 连续翻译 | 站内页面自动翻译 / 手动翻译后的站内自动翻译时长 |
+ * | 7 | `advanced.rules` | 规则与例外 | 用户规则 + 管理规则 |
+ * | 8 | `advanced.options` | 高级选项 | 右键菜单 / 最少字符数 / 首屏预翻译字符数 / 立即翻到页尾 / OneAIFW |
+ *
+ * 取证坐标：`recovery-v1.35.4-unpack/wakaru-unpack/options_v2/entry.js`
+ *   - `:41264-41322` 通用偏好卡（目标语言 / 界面语言 / **插件外观** `general.appearance`）
+ *   - `:134474-134594` 阅读方式卡（`IK` 卡片单选 + `fieldset` 子项）
+ *   - `:134596-134651` 译文样式卡
+ *   - `:134652-134735` 段落与加载卡
+ *   - `:134736-134807` 翻译范围卡（`IK` 卡片单选 + 子项）
+ *   - `:134808-134876` 连续翻译卡
+ *   - `:134877-134907` 规则卡
+ *   - `:134908-135000` 高级选项卡
+ *   - 卡片单选组件 `IK()` `:134274-134299`
+ *
+ * ## 做法
+ *
+ * `options.html`（legacy 载体）里的每一行都带 `data-v2-card="<卡片键>"` 标记；
+ * 本模块把这些行**按卡片键重新组装**成原版的 section 卡片。
+ * 控件节点只做**移动**，不重建 ⇒ `options.js` 的绑定与 id 全部保持有效。
+ */
+
+import { createSettingsSelect } from '../components/settings-select.ts'
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
+/** 卡片键 → 原版 section 的标题与 class。 */
+export interface GeneralCardSpec {
+  /** 原版 `data-settings-target`。 */
+  target: string
+  /** 原版 section 的 `<h2>` 文本。 */
+  title: string
+  /** 原版 section 下的说明段落（部分 section 有）。 */
+  description?: string
+}
+
+/**
+ * 原版「基本设置」路由的 section 顺序与标题。
+ *
+ * ⚠️ 「通用偏好」卡在原版是**独立 section**（`general.interface-language` 等
+ * 三个 `data-settings-target` 都在同一张 `settings-v2-general-card` 里），
+ * 而「账户信息」是另一个 section（原版 `我的账户` 路由）⇒ 我们不摆账户卡
+ * （SPEC §3.2 排除登录会员）。
+ */
+/** 内部卡片 key → 原版语义 id（仅那些不一致的）。 */
+const ORIGINAL_TARGET_ALIAS: Record<string, string> = {
+  // 原版 `l3` 用连字符（`options_v2.js` @2407213 的注册表），
+  // 而 `data-v2-card` 沿用早期驼峰标记 ⇒ 这里转换。
+  'shortcuts.pageSubtitle': 'shortcuts.page-subtitle',
+}
+
+export const GENERAL_CARDS: readonly GeneralCardSpec[] = [
+  { target: 'general.preference', title: '通用偏好' },
+  { target: 'advanced.reading-mode', title: '阅读方式' },
+  { target: 'advanced.translation-style', title: '译文样式' },
+  { target: 'advanced.paragraph-loading', title: '段落与加载' },
+  { target: 'advanced.translation-area', title: '翻译范围' },
+  { target: 'advanced.continuous-translation', title: '连续翻译' },
+  { target: 'advanced.rules', title: '规则与例外' },
+  {
+    target: 'advanced.options',
+    title: '高级选项',
+    description: '这些设置会影响翻译性能与内容处理方式，建议仅在需要时调整。',
+  },
+]
+
+/**
+ * 卡片单选组（阅读方式 / 翻译范围）里的选项。
+ *
+ * ⚠️ 「主要内容与侧边栏」在原版对应 `translationArea: "main"` +
+ * `generalRule.preTranslateLimiter["side.enableTranslate"]: true`
+ * （原版 `SLe()` / `xLe()`，`options_v2/entry.js:133191-133225`）——
+ * 它依赖**站点规则的 `preTranslateLimiter` 机制**（把侧边栏选择器并入扫描范围，
+ * `content_main/entry.js:20394-20405`）。
+ * 本项目**没有这套机制** ⇒ 摆一个假选项 = 摆一个改了不生效的开关
+ * ⇒ **只提供两个真正可用的口径**（原版也允许，见 ALIGNMENT F-094）。
+ */
+export interface ChoiceOption {
+  value: string
+  title: string
+  description: string
+}
+
+/** 阅读方式（原版 `settingsV2.webpage.translationMode.*`）。 */
+export const READING_CHOICES: readonly ChoiceOption[] = [
+  { value: 'dual', title: '双语对照', description: '保留原文，便于对照阅读' },
+  { value: 'translation', title: '仅译文', description: '隐藏原文，专注连续阅读' },
+]
+
+/** 翻译范围（原版 `settingsV2.webpage.scope.*`）。 */
+export const AREA_CHOICES: readonly ChoiceOption[] = [
+  { value: 'main', title: '主要内容', description: '仅翻译文章、正文等主阅读区' },
+  { value: 'body', title: '网页全部区域', description: '可能带来更多干扰，不推荐' },
+]
+
+/**
+ * 建元素。
+ *
+ * ⚠️ 泛型 `T` 让调用方拿到具体的元素类型（`HTMLButtonElement.type` 等）——
+ *   否则 `createEl('button')` 的返回值没有 `type` 属性，TS 报错。
+ */
+function createEl<T extends HTMLElement = HTMLElement>(tag: string, className = '', text = ''): T {
+  const el = document.createElement(tag) as T
+  if (className) el.className = className
+  if (text) el.textContent = text
+  return el
+}
+
+/**
+ * 把一个 legacy `.row` 转成原版 modern 行。
+ *
+ * 证据：原版 `settings-v2-general-row` > `span.settings-v2-general-copy`
+ * （`strong` 标题 + `small` 说明）+ 控件
+ * （`options_v2/entry.js:41228-41260`；CSS `options-v2.css:1303-1318`）。
+ *
+ * ⚠️ 控件节点（带 id，由 `options.js` 绑定）只做移动，不重建。
+ * ⚠️ **保留 `hidden` 属性** —— 原版有「条件显示行」（如悬停翻译的
+ * 「鼠标长按延迟」只在触发键 = 长按左键时出现，`options_v2/entry.js:138561`）。
+ */
+export function modernizeRow(row: HTMLElement): HTMLElement {
+  const label = row.querySelector<HTMLElement>('label')
+  const hint = row.querySelector<HTMLElement>('.hint')
+  // ⚠️ **带 `id` 的 `.hint` 是活节点**（如「清除缓存」的
+  //   `#ab-cache-status`，`options.js` 用它回显结果）⇒ 不能像纯文案 hint
+  //   那样只取文本塞进 `<small>`，否则节点被丢弃、点了没有任何反馈（实测）。
+  const liveHint = hint && hint.id ? hint : null
+  const controls = [...row.children].filter(
+    (child) => child !== label && child !== hint && child.tagName !== 'H3',
+  )
+  // ⚠️ 2026-11-29（F-107）：原版 `DK()` 数字设置行（`options_v2/entry.js:134299-134360`）
+  //   是**独立形态**：`div.settings-v2-webpage-row.settings-v2-number-setting-row`
+  //   （`display:grid; grid-template-columns: minmax(0,1fr) 96px; gap:8px`）
+  //   > `span`(strong+small) + `div.settings-v2-number-stepper`
+  //   > `input[type=number]`（**96×40**、描边、r8、`text-align:left`、`padding 8px 12px`）。
+  //   原版真机实测：`advanced.paragraph-min-text` / `advanced.first-screen-characters`
+  //   两个 stepper，**都是 96×40、只有一个 input、没有 ± 按钮**。
+  //   ⇒ 带 `data-v2-number="1"` 的行走这个形态。
+  const isNumberRow = row.dataset.v2Number === '1'
+  const modernRow = createEl(
+    'div',
+    isNumberRow
+      ? 'settings-v2-general-row settings-v2-number-setting-row'
+      : 'settings-v2-general-row',
+  )
+  if (row.hidden) modernRow.hidden = true
+  if (row.id) modernRow.dataset.conditionalRow = row.id
+  // ⚠️ 保留 `data-v2-card` 标记 —— 「基本设置」重组时要按它把行分到原版的
+  // 8 张卡片里（`buildGeneralSections`）。
+  if (row.dataset.v2Card) modernRow.dataset.v2Card = row.dataset.v2Card
+  // ⚠️ 2026-11-29（F-107）：`modernizeRow` 可能对同一行跑**两次**
+  //   （先 `modernizeFields`，再 `buildGeneralSections` 重组卡片）
+  //   ⇒ 必须把 `data-v2-number` 一起搬到新行上，否则第二遍读不到标记
+  //   ⇒ 数字行会退化成普通行（实测 input 变成 170×37、栅格列丢失）。
+  if (row.dataset.v2Number) modernRow.dataset.v2Number = row.dataset.v2Number
+  // ⚠️ F-123：`data-settings-target` 是原版搜索定位用的语义 id
+  //   （`En()` 用 `querySelector('[data-settings-target="<id>"]')` 找行并高亮）。
+  //   重建行时必须一起搬过去，否则搜索点不中目标。
+  if (row.dataset.settingsTarget) modernRow.dataset.settingsTarget = row.dataset.settingsTarget
+  // ⚠️ 原版在**渲染时**就给每个可定位节点写了 `tabIndex:-1`
+  //   （`c("section",{…,tabIndex:-1})` / `c("label",{…,tabIndex:-1})`），
+  //   而 `En()` 的 `focus()` 只对可聚焦元素有效。重建行时掉了这个属性
+  //   ⇒ 搜索跳过去后高亮有了但**焦点没落**（实测 `activeElement` 仍是 `BODY`）。
+  modernRow.tabIndex = -1
+  if (label || hint) {
+    const copy = createEl('span', 'settings-v2-general-copy')
+    if (label) copy.appendChild(createEl('strong', '', label.textContent?.trim() ?? ''))
+    if (hint?.textContent?.trim()) copy.appendChild(createEl('small', '', hint.textContent.trim()))
+    modernRow.appendChild(copy)
+  }
+  if (liveHint) modernRow.appendChild(liveHint)
+  for (const control of controls) {
+    // ⚠️ 2026-11-29（F-105）：原版 options-v2 **整页零原生 `<select>`**
+    //   （实测 `querySelectorAll('select').length === 0`），
+    //   全部用 `button.settings-v2-select-trigger`（compact 形态：96×32、
+    //   透明底、圆角 6、无描边）。
+    //   ⇒ 这里把**可见的**原生 `<select>` 换成自绘触发器，
+    //   原生 `<select>` 保留为**隐藏同步载体**（`options.js` 按 id 读它 ⇒
+    //   所有绑定与读写全部不变，零行为风险）。
+    //
+    // ⚠️ 原版**没有** `.field` 包装层（原版 CSS 里 `settings-v2-field` 零命中），
+    //   控件是 `.settings-v2-general-row` 的**直接子节点**
+    //   （`options_v2/entry.js:41228-41260`）⇒ 我们把 legacy 的
+    //   `div.field` 拆开，把里面的控件直接放进行。
+    const inner = control.classList.contains('field') ? [...control.children] : [control]
+    for (const node of inner) {
+      const select = node.tagName === 'SELECT' ? (node as HTMLSelectElement) : null
+      if (select && !select.hidden) {
+        modernRow.appendChild(createSelectReplacement(select))
+        continue
+      }
+      // ⚠️ F-107：数字 input 要裹进 `div.settings-v2-number-stepper`
+      //   （原版 `.settings-v2-webpage-row .settings-v2-number-stepper`，
+      //   `options-v2-webpage.css:13`：`display:block; width:96px`）。
+      if (isNumberRow && node.tagName === 'INPUT' && (node as HTMLInputElement).type === 'number') {
+        modernRow.appendChild(createNumberStepper(node as HTMLInputElement, label))
+        continue
+      }
+      modernRow.appendChild(node)
+    }
+  }
+  row.remove()
+  return modernRow
+}
+
+/**
+ * 把数字 `<input>` 包进原版的 `div.settings-v2-number-stepper`。
+ *
+ * 原版证据（`recovery-v1.35.4-unpack/`）：
+ * - 组件：`DK()` `options_v2/entry.js:134299-134360`
+ *   ```js
+ *   c("div", {
+ *     class: "settings-v2-number-stepper",
+ *     role: "group",
+ *     "aria-label": e.label,
+ *     children: c("input", { ref: n, type: "number", min: "0", step: "1", … })
+ *   })
+ *   ```
+ * - CSS：`options-v2-webpage.css:13-14`
+ *   ```css
+ *   .settings-v2-webpage-row .settings-v2-number-stepper {
+ *     display: block; width: var(--settings-number-input-width); …
+ *   }
+ *   .settings-v2-webpage-row .settings-v2-number-stepper > input[type="number"] {
+ *     height: 40px; padding: 8px 12px; text-align: left;
+ *   }
+ *   ```
+ *   `--settings-number-input-width: 96px`（`options-v2.css:201`）
+ * - 真机实测：96×40、描边 1px、圆角 8、`text-align:left`、**只有一个 input**。
+ *
+ * ⚠️ 原版的 `DK()` 还负责**数值校验**（`hLe()`：`/^(0|[1-9]\d*)$/` 且
+ *   `Number.isSafeInteger`），出错时显示 `em[role=alert]` =「请输入 0 到安全整数
+ *   上限之间的整数。」⇒ 我们保留原生 `<input type=number min=0 step=1>`，
+ *   浏览器自带同样的整数/下限约束（原生 input 不允许输入非数字）。
+ */
+function createNumberStepper(input: HTMLInputElement, label: HTMLElement | null): HTMLElement {
+  const stepper = createEl('div', 'settings-v2-number-stepper')
+  stepper.setAttribute('role', 'group')
+  const text = label?.textContent?.trim() ?? input.id
+  stepper.setAttribute('aria-label', text)
+  // 原版 `DK()` 的 input 也有同名 `aria-label`（`options_v2/entry.js:134337`）
+  input.setAttribute('aria-label', text)
+  stepper.appendChild(input)
+  return stepper
+}
+
+/**
+ * 把一个可见的原生 `<select>` 换成原版的自绘触发器。
+ *
+ * 原生 `<select>` 被 **隐藏但保留在 DOM 里**（`hidden` + 移出行内流），
+ * 仍是唯一的**值载体** ⇒ `options.js` 里所有 `getElementById(...).value`
+ * 的读写、`change` 监听全部照旧。
+ */
+function createSelectReplacement(select: HTMLSelectElement): HTMLElement {
+  const items = [...select.options].map((option) => ({
+    value: option.value,
+    label: option.textContent?.trim() ?? option.value,
+    disabled: option.disabled,
+  }))
+  // ⚠️ 原版 `tn()` 的 variant：行内控件传 `variant: "compact"`，
+  //   「译文显示样式」的主题下拉（`kLe()` 里的 `tn`）**不传** ⇒ 非 compact
+  //   （描边 + 40px 高）。用 `data-settings-select-variant` 区分。
+  const variant = select.dataset.settingsSelectVariant === 'default' ? 'default' : 'compact'
+  const handle = createSettingsSelect(
+    {
+      variant,
+      items,
+      value: select.value,
+      ariaLabel: select.id,
+      onChange: () => {
+        // 同步载体已由组件回写；补发 `change` 让既有监听器生效。
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+      },
+    },
+    select,
+  )
+  // 原生 `<select>` 变成隐藏载体（仍在 DOM 里，id 不变）。
+  // ⚠️ **必须把它从 legacy row 里移出来** —— 否则调用方随后执行
+  //   `row.remove()` 会把载体一起删掉（id 还在但元素没了 ⇒
+  //   `options.js` 的 `getElementById('s-service')` 返回 null）。
+  select.hidden = true
+  select.setAttribute('aria-hidden', 'true')
+  select.style.display = 'none'
+  select.dataset.settingsSelectCarrier = '1'
+  handle.element.appendChild(select)
+  return handle.element
+}
+
+/**
+ * 建原版的**卡片单选**（原版 `IK()`，`options_v2/entry.js:134274-134299`）：
+ * `label.settings-v2-webpage-choice` > `input[type=radio]` + `span`(strong + small)。
+ *
+ * @param name radio 组名（原版：`translation-mode` / `translation-area`）
+ * @param options 选项
+ * @param checked 当前值
+ */
+export function createChoiceGroup(
+  name: string,
+  options: readonly ChoiceOption[],
+  checked: string,
+): HTMLElement {
+  const grid = createEl('div', 'settings-v2-webpage-choice-grid')
+  for (const option of options) {
+    const label = createEl('label', 'settings-v2-webpage-choice')
+    if (option.value === checked) label.classList.add('is-selected')
+    const input = document.createElement('input')
+    input.type = 'radio'
+    input.name = name
+    input.value = option.value
+    input.checked = option.value === checked
+    label.appendChild(input)
+    const copy = createEl('span')
+    copy.appendChild(createEl('strong', '', option.title))
+    copy.appendChild(createEl('small', '', option.description))
+    label.appendChild(copy)
+    grid.appendChild(label)
+  }
+  return grid
+}
+
+/**
+ * 原版的**卡片单选 → 原生控件**桥接。
+ *
+ * 原版用自绘的 `tn`（抽屉式下拉）与 `IK`（卡片单选）；我们用原生
+ * `<select>` / `<input type=radio>`（SPEC 未要求复刻自绘控件的像素级形态，
+ * 且 D-028 已登记「可搜索的自定义下拉」为未对齐项）。
+ *
+ * ⚠️ 卡片单选的 radio 与 legacy `<select>` 是**同一份配置的两个入口**
+ * ⇒ 这里让 radio 选中时同步 select、select 变化时同步 radio。
+ */
+export function bindChoiceGroup(
+  grid: HTMLElement,
+  select: HTMLSelectElement | null,
+  onChange: (value: string) => void,
+): void {
+  const radios = [...grid.querySelectorAll('input[type="radio"]')] as HTMLInputElement[]
+  for (const radio of radios) {
+    radio.addEventListener('change', () => {
+      if (!radio.checked) return
+      for (const other of radios) {
+        if (other !== radio) other.closest('label')?.classList.remove('is-selected')
+      }
+      radio.closest('label')?.classList.add('is-selected')
+      if (select && select.value !== radio.value) select.value = radio.value
+      onChange(radio.value)
+    })
+  }
+  if (select) {
+    select.addEventListener('change', () => {
+      for (const radio of radios) {
+        const hit = radio.value === select.value
+        radio.checked = hit
+        radio.closest('label')?.classList.toggle('is-selected', hit)
+      }
+    })
+  }
+}
+
+/**
+ * 建原版 section 的 `<h2>` 标题。
+ *
+ * 证据：原版每个 section 都以 `c("h2", { children: t_1("settingsV2.webpage.*") })`
+ * 开头（`options_v2/entry.js:134478` / `:134598` / `:134654` / `:134738` /
+ * `:134811` / `:134880` / `:134914`）。
+ */
+export function createSectionTitle(text: string): HTMLElement {
+  return createEl('h2', 'settings-v2-section-title', text)
+}
+
+/**
+ * 原版的「维护操作」按钮组（清除缓存 / 重置设置）。
+ *
+ * 证据：`settings-v2-general-maintenance`（`options_v2/entry.js:41202-41222`）。
+ *
+ * ⚠️ 2026-11-29（F-105）逐字对齐原版 v1.35.4：
+ * ```js
+ * c("header", {
+ *   class: "settings-v2-general-heading",
+ *   children: [
+ *     c("h2", { children: t_1("settingsV2.general.preferences") }),
+ *     c("div", {
+ *       class: "settings-v2-general-maintenance",
+ *       children: [
+ *         c(He, { variant: "text", actionSize: "compact", …, children: [c(Nle, {}), t_1("settingsV2.about.cleanCache")] }),
+ *         c(He, { variant: "text", actionSize: "compact", …, children: [c(Ole, {}), t_1("settingsV2.importExport.resetAction")] })
+ *       ]
+ *     })
+ *   ]
+ * })
+ * ```
+ * ⇒ ① 按钮组在 **`header.settings-v2-general-heading` 里**（与 h2 同一行、
+ *   右对齐），**不在卡片内**；② 按钮是 `variant: "text"`（透明底 + 下划线）
+ *   + `actionSize: "compact"`；③ 按钮内含 **16px 图标** + 文字。
+ *   我们此前：放在卡片内、用 `settings-v2-action--neutral`（实底描边）、无图标。
+ */
+export function createMaintenanceBar(onClearCache: () => void, onReset: () => void): HTMLElement {
+  const bar = createEl('div', 'settings-v2-general-maintenance')
+  const clear = createEl<HTMLButtonElement>(
+    'button',
+    'settings-v2-action settings-v2-action--text settings-v2-action--compact',
+  )
+  clear.type = 'button'
+  clear.appendChild(createMaintenanceIcon('settings-v2-action-icon--clear'))
+  clear.appendChild(createEl('span', '', '清理缓存'))
+  clear.addEventListener('click', onClearCache)
+  bar.appendChild(clear)
+  const reset = createEl<HTMLButtonElement>(
+    'button',
+    'settings-v2-action settings-v2-action--text settings-v2-action--compact',
+  )
+  reset.type = 'button'
+  reset.appendChild(createMaintenanceIcon('settings-v2-action-icon--reset'))
+  reset.appendChild(createEl('span', '', '重置设置'))
+  reset.addEventListener('click', onReset)
+  bar.appendChild(reset)
+  return bar
+}
+
+/**
+ * 维护按钮的 16px 图标（原版 `Nle()` 清理缓存 / `Ole()` 重置设置）。
+ *
+ * 原版 CSS：`options-v2.css` 的
+ * `.settings-v2-general-maintenance .settings-v2-action svg { width:16px; height:16px }`
+ * 与 `.settings-v2-general-maintenance .settings-v2-action svg path { fill: currentColor }`
+ * ⇒ 纯色 path，跟随文字色。
+ */
+function createMaintenanceIcon(variant: string): SVGSVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 16 16')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.setAttribute('focusable', 'false')
+  svg.setAttribute('class', variant)
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  path.setAttribute('fill', 'currentColor')
+  if (variant === 'settings-v2-action-icon--clear') {
+    // 垃圾桶
+    path.setAttribute(
+      'd',
+      'M6 1.5h4a.5.5 0 0 1 .5.5v.5h3a.5.5 0 0 1 0 1H2.5a.5.5 0 0 1 0-1h3v-.5a.5.5 0 0 1 .5-.5Zm-2.5 4h9l-.6 8.1a1 1 0 0 1-1 .9H5.1a1 1 0 0 1-1-.9L3.5 5.5Zm2 1.5.3 6h1.4l-.3-6H5Zm3 0-.3 6h1.4l.3-6H8Z',
+    )
+  } else {
+    // 循环箭头（重置）
+    path.setAttribute(
+      'd',
+      'M8 2.5a5.5 5.5 0 0 1 5.24 3.75l1.2-.63A7 7 0 0 0 8 1a7 7 0 0 0-6.44 4.25L.35 4.62V9.4h4.78l-1.3-.68A5.5 5.5 0 0 1 8 2.5Zm0 11a5.5 5.5 0 0 1-5.24-3.75l-1.2.63A7 7 0 0 0 8 15a7 7 0 0 0 6.44-4.25l1.21-.37V4.6h-4.78l1.3.68A5.5 5.5 0 0 1 8 13.5Z',
+    )
+  }
+  svg.appendChild(path)
+  return svg
+}
+
+/**
+ * 重建「基本设置」分区：把 legacy 的行按 `data-v2-card` 重新组装成原版的
+ * section 卡片。
+ *
+ * ⚠️ **原地改造**已有的 `general` section（不新建）⇒
+ *   - `card-head` 里已绑定的按钮（`cache-clear`）**节点不变** ⇒ 事件不丢；
+ *   - `options.js` 通过 `document.getElementById(...)` 拿到的控件节点
+ *     **只被移动**、id 不变 ⇒ 所有绑定继续有效。
+ *
+ * @param section 已 modernize 过的 `general` section。
+ * @param advanced 已 modernize 过的 `advanced` section（其行被搬进本分区）。
+ * @param options 卡片单选需要的当前值与联动回调。
+ */
+/**
+ * 按 `data-v2-card` 标记把 legacy 分区**重组**成若干张卡片。
+ *
+ * 通用机制（v0.0.87 · F-095 / F-098）：
+ * legacy 的一个 section 里可能混着**多组**内容（例：快捷键分区的
+ * 「通用操作」/「网页与字幕」/「悬停翻译」三组，每组有自己的小标题）。
+ * `modernizeFields` 会把所有 `.row` 搬进**同一个**卡片 ⇒ 组标题与行**分离**、
+ * 顺序错乱（症状：dump 里同一个快捷键出现两次）。
+ *
+ * ⇒ 本函数按标记把行**分组**，每组一张卡片，组标题进卡片。
+ *
+ * @param section 已 modernize 过的 legacy section（原地改造）。
+ * @param specs 卡片顺序与标题。
+ */
+export function rebuildCardsByMarker(
+  section: HTMLElement,
+  specs: readonly { key: string; title: string; description?: string }[],
+): void {
+  const body = section.querySelector<HTMLElement>('.card-body')
+  if (!body) return
+  // 收集所有带标记的行（跳过 legacy 卡片容器本身，收集它里面的 modern 行）。
+  const byCard = new Map<string, HTMLElement[]>()
+  for (const container of [...body.querySelectorAll<HTMLElement>('.settings-v2-general-card')]) {
+    for (const row of [...container.querySelectorAll<HTMLElement>('[data-v2-card]')]) {
+      const key = row.dataset.v2Card!
+      const list = byCard.get(key) ?? []
+      list.push(row)
+      byCard.set(key, list)
+    }
+  }
+  for (const row of [...body.querySelectorAll<HTMLElement>('[data-v2-card]')]) {
+    if (row.closest('.settings-v2-general-card')) continue
+    const key = row.dataset.v2Card!
+    const list = byCard.get(key) ?? []
+    list.push(row)
+    byCard.set(key, list)
+  }
+
+  const column = createEl('div', 'settings-v2-content-column-inner')
+  for (const spec of specs) {
+    const card = createEl('section', 'settings-v2-webpage-section')
+    // ⚠️ 原版把 `data-settings-target` 标在**两种**节点上（`options_v2.js` 统计）：
+    //   - **section 级**（42 个）：`c("section",{class:"settings-v2-section",
+    //     "data-settings-target":"advanced.translation-style",tabIndex:-1})`
+    //     —— 整块设置（阅读方式 / 译文样式 / 段落与加载 / 翻译范围 / 连续翻译 /
+    //     规则与例外 / 高级选项 …）。
+    //   - **行级**（26 个）：`settings-v2-general-row` / `label` / `div` 上的单行
+    //     （`general.target-language` / `advanced.source-translation-order` …）。
+    // `En()` 用 `querySelector('[data-settings-target="<id>"]')` 取**第一个**，
+    // 所以同一个 id 只能出现一次：section 级的 id 与行级 id **不重叠**（已校对），
+    // 标在各自的节点上即与原版一致，不会产生重复结果。
+    // （F-123 早先「卡片一律不标」的结论作废：原版 42 个 section 级属性就在卡片上。）
+    // `spec.key` 是内部标记（如 `shortcuts.pageSubtitle`），原版语义 id 用短横线
+    // （`shortcuts.page-subtitle`，见 `l3` 注册表）⇒ 转换后再标。
+    card.dataset.settingsTarget = ORIGINAL_TARGET_ALIAS[spec.key] ?? spec.key
+    card.tabIndex = -1
+    card.appendChild(createSectionTitle(spec.title))
+    if (spec.description) {
+      card.appendChild(createEl('p', 'settings-v2-section-description', spec.description))
+    }
+    const inner = createEl('div', 'settings-v2-webpage-card')
+    for (const row of byCard.get(spec.key) ?? []) {
+      inner.appendChild(modernizeRow(row))
+    }
+    card.appendChild(inner)
+    column.appendChild(card)
+  }
+  body.replaceChildren(column)
+
+  // 与 `groupSectionCards` 一致：分组后不再保留分区自身的总标题
+  // （原版这些路由没有「整个分区一个 h2」，首屏直接是第一张卡标题）。
+  const ownTitle = section.querySelector<HTMLElement>(':scope > h2, :scope > .card-head > h2')
+  const head = (ownTitle?.closest('.card-head') as HTMLElement | null) ?? null
+  if (head) {
+    head.hidden = true
+    head.style.display = 'none'
+  } else if (ownTitle) {
+    ownTitle.style.display = 'none'
+  }
+}
+
+export function buildGeneralSections(
+  section: HTMLElement,
+  advanced: HTMLElement | null,
+  options: {
+    readingMode: string
+    translationArea: string
+    onReadingModeChange: (value: string) => void
+    onAreaChange: (value: string) => void
+  },
+): void {
+  // 1) 收集所有带 `data-v2-card` 的内容，按卡片键分组。
+  //    ⚠️ `.row`（字段行）与 `.actions`（保存按钮组）都带标记，但处理方式不同：
+  //    行要转成 modern 行，按钮组原样搬过去。
+  const byCard = new Map<string, HTMLElement[]>()
+  const extraBlocks = new Map<string, HTMLElement[]>()
+  const actionBlocks = new Map<string, HTMLElement[]>()
+  for (const source of advanced ? [section, advanced] : [section]) {
+    for (const node of [...source.querySelectorAll<HTMLElement>('[data-v2-card]')]) {
+      const key = node.dataset.v2Card!
+      if (node.classList.contains('actions')) {
+        const list = actionBlocks.get(key) ?? []
+        list.push(node)
+        actionBlocks.set(key, list)
+        continue
+      }
+      // ⚠️ **legacy 的卡片容器**（`.settings-v2-general-card`）由
+      //   `modernizeFields` 建的，里面装的是**已转换的 modern 行**
+      //   （它们带 `data-v2-card` 标记）⇒ 收集时若把容器当成「一行」搬进
+      //   新卡片 ⇒ 卡片里出现一个**空壳容器**（页面底部两个空框）。
+      //   ⇒ 容器本身跳过，改为收集它**里面的** modern 行。
+      if (node.classList.contains('settings-v2-general-card')) {
+        for (const inner of node.querySelectorAll<HTMLElement>('[data-v2-card]')) {
+          const innerKey = inner.dataset.v2Card!
+          const innerList = byCard.get(innerKey) ?? []
+          innerList.push(inner)
+          byCard.set(innerKey, innerList)
+        }
+        continue
+      }
+      const list = byCard.get(key) ?? []
+      list.push(node)
+      byCard.set(key, list)
+    }
+    // 未标记的块（译文样式的 3 个折叠 + 主题预览、站点规则 details）
+    // 归到「样式卡」或「规则卡」。
+    for (const block of [...source.querySelectorAll<HTMLElement>(':scope > .card-body > *')]) {
+      if (block.hasAttribute('data-v2-card')) continue
+      if (block.tagName === 'H3') continue
+      // ⚠️ 排除 legacy 的卡片容器（`modernizeFields` 建的）——
+      //   它的行已按 `data-v2-card` 收集过了，容器本身会被清空。
+      if (block.classList.contains('settings-v2-general-card')) continue
+      const key = block.id === 'lang-pattern-details' ? 'rules' : 'style'
+      const list = extraBlocks.get(key) ?? []
+      list.push(block)
+      extraBlocks.set(key, list)
+    }
+  }
+
+  // 2) 逐张卡片组装。
+  const column = createEl('div', 'settings-v2-content-column-inner')
+  /** 「译文样式」卡的三个弹出层（颜色和字号 / 字体 / 更多译文样式）。 */
+  const stylePopovers: HTMLElement[] = []
+
+  for (const spec of GENERAL_CARDS) {
+    const card = createEl('section', 'settings-v2-webpage-section')
+    // ⚠️ 同上：原版的 section 级 `data-settings-target` 就标在这张卡上。
+    //   「通用偏好」在原版不是带 target 的 section（它的三个 target 都在行上：
+    //   `general.target-language` / `general.interface-language` / `general.appearance`），
+    //   所以 `general.preference` 这个内部 key **不能**当 target 用（会多出假条目）。
+    if (spec.target !== 'general.preference') {
+      card.dataset.settingsTarget = spec.target
+      card.tabIndex = -1
+    }
+    // ⚠️ 2026-11-29（F-105）：「通用偏好」卡的标题要放进
+    //   `header.settings-v2-general-heading`（与维护按钮同行），
+    //   所以这一张**不在这里**单独加标题（否则会出现两个 h2）。
+    const isPreference = spec.target === 'general.preference'
+    if (!isPreference) {
+      card.appendChild(createSectionTitle(spec.title))
+    }
+    if (spec.description) {
+      card.appendChild(createEl('p', 'settings-v2-section-description', spec.description))
+    }
+
+    const rows = byCard.get(cardKey(spec.target)) ?? []
+    const extras = extraBlocks.get(cardKey(spec.target)) ?? []
+
+    if (isPreference) {
+      // 原版「通用偏好」卡 = 目标语言 / 界面语言 / 插件外观 + 维护按钮
+      // （原版把「清除缓存 / 重置设置」放在 **`header.settings-v2-general-heading`
+      //  里**（与 h2 同行右对齐），`options_v2/entry.js:41202-41222`）。
+      // ⚠️ 2026-11-29（F-105）：此前我们把维护按钮组放在**卡片内**
+      //   （靠 CSS `order:-1` 假装推到右上角）⇒ 位置与原版不符，现改为
+      //   真正的 `header.settings-v2-general-heading` 容器。
+      const heading = createEl('header', 'settings-v2-general-heading')
+      heading.appendChild(createSectionTitle(spec.title))
+      heading.appendChild(
+        createMaintenanceBar(
+          () => document.getElementById('cache-clear')?.click(),
+          () => document.getElementById('ie-reset')?.click(),
+        ),
+      )
+      card.appendChild(heading)
+      const inner = createEl('div', 'settings-v2-general-card')
+      for (const row of rows) inner.appendChild(modernizeRow(row))
+      card.appendChild(inner)
+    } else if (spec.target === 'advanced.reading-mode') {
+      // 原版「阅读方式」卡 = 卡片单选（双语对照 / 仅译文）+ 3 行子项。
+      const inner = createEl('div', 'settings-v2-webpage-card')
+      const grid = createChoiceGroup('translation-mode', READING_CHOICES, options.readingMode)
+      const select = document.getElementById('s-mode') as HTMLSelectElement | null
+      bindChoiceGroup(grid, select, options.onReadingModeChange)
+      inner.appendChild(grid)
+      const details = createEl('fieldset', 'settings-v2-webpage-reading-details')
+      for (const row of rows) details.appendChild(modernizeRow(row))
+      inner.appendChild(details)
+      card.appendChild(inner)
+    } else if (spec.target === 'advanced.translation-area') {
+      // 原版「翻译范围」卡 = 卡片单选（主要内容 / 网页全部区域）+ 子项。
+      const inner = createEl('div', 'settings-v2-webpage-card')
+      const area = createEl('div', 'settings-v2-webpage-area-options')
+      const heading = createEl('div', 'settings-v2-webpage-area-heading')
+      const copy = createEl('span')
+      copy.appendChild(createEl('strong', '', '网页翻译范围'))
+      copy.appendChild(
+        createEl('small', '', '选择需要翻译的网页内容。默认只处理主要阅读区域与侧边栏。'),
+      )
+      heading.appendChild(copy)
+      area.appendChild(heading)
+      const grid = createChoiceGroup('translation-area', AREA_CHOICES, options.translationArea)
+      const select = document.getElementById('s-area') as HTMLSelectElement | null
+      bindChoiceGroup(grid, select, options.onAreaChange)
+      area.appendChild(grid)
+      inner.appendChild(area)
+      const details = createEl('fieldset', 'settings-v2-webpage-reading-details')
+      for (const row of rows) details.appendChild(modernizeRow(row))
+      inner.appendChild(details)
+      card.appendChild(inner)
+    } else if (spec.target === 'advanced.rules') {
+      // 原版「规则与例外」卡 = **摘要卡 + 「管理规则」链接**
+      // （`options_v2/entry.js:134877-134908`）：
+      //   strong「用户规则」+ small「为特定网站配置选择器与排除规则」
+      //   + `<a class="settings-v2-primary-link" href="#translation-rules?target=translation-rules.webpage">管理规则</a>`
+      //
+      // ⚠️ 2026-11-28（F-101）：v0.0.88 起我们**已有独立的「翻译规则」页**
+      // （`#rules` 分区）⇒ 链接直接指向它，与原版一致。
+      // 此前这里做的是「展开/收起 5 个规则块」（legacy 形态，且与规则页重复）⇒ 已移除。
+      const inner = createEl('div', 'settings-v2-webpage-card settings-v2-rule-summary')
+      const copy = createEl('span', 'settings-v2-rule-summary-copy')
+      copy.appendChild(createEl('strong', '', '用户规则'))
+      copy.appendChild(createEl('small', '', '为特定网站配置选择器与排除规则'))
+      inner.appendChild(copy)
+      const manage = createEl<HTMLAnchorElement>('a', 'settings-v2-primary-link')
+      manage.href = '#rules?target=translation-rules.webpage'
+      manage.textContent = '管理规则'
+      inner.appendChild(manage)
+      card.appendChild(inner)
+    } else if (spec.target === 'advanced.translation-style') {
+      // 原版「译文样式」卡 = **三段式自足卡**（`kLe()`，
+      // `options_v2/entry.js:133929-134075`）：标题区（大预览 + 底部按钮条）。
+      //   `.settings-v2-webpage-style-card`
+      //     > `.settings-v2-webpage-style-heading`（标题 + 描述 + 下拉）
+      //     > `.settings-v2-webpage-style-preview`（大预览区）
+      //     > `.settings-v2-webpage-style-actions`（底部横排按钮）
+      //
+      // ⚠️ 2026-11-29（D-033）：该卡**不再走 `modernizeRow()`** ——
+      //   原版标题区是 flex 行（标题+描述在左、下拉在右），不是通用行形态。
+      //   `public/options.html` 直接给出完整结构，此处只把它搬进卡片容器。
+      const selfContained = rows.find((row) =>
+        row.classList.contains('settings-v2-webpage-style-card'),
+      )
+      if (selfContained) {
+        card.appendChild(selfContained)
+        // 标题区的主题下拉：原版是 `tn()` 自绘下拉（**非 compact** 形态）
+        // ⇒ 这里同样换成自绘触发器（原生 `<select>` 留作隐藏同步载体）。
+        const themeSelect = selfContained.querySelector<HTMLSelectElement>('select#p-theme')
+        if (themeSelect && !themeSelect.hidden) {
+          const field = themeSelect.parentElement
+          const replacement = createSelectReplacement(themeSelect)
+          if (field) field.replaceChildren(replacement)
+        }
+        // 弹出层（颜色和字号 / 字体 / 更多译文样式）是**浮层**，
+        // 不能留在卡内参与排版 ⇒ 收集后挂到内容列末尾（absolute 定位）。
+        for (const extra of extras) {
+          if (extra.classList.contains('settings-v2-style-popover')) {
+            stylePopovers.push(extra)
+          }
+        }
+      } else {
+        const inner = createEl('div', 'settings-v2-webpage-card')
+        for (const row of rows) inner.appendChild(modernizeRow(row))
+        for (const extra of extras) inner.appendChild(extra)
+        card.appendChild(inner)
+      }
+    } else {
+      const inner = createEl('div', 'settings-v2-webpage-card')
+      for (const row of rows) inner.appendChild(modernizeRow(row))
+      for (const extra of extras) inner.appendChild(extra)
+      card.appendChild(inner)
+    }
+    // 保存按钮组（`advanced` 卡的底部）。
+    for (const action of actionBlocks.get(cardKey(spec.target)) ?? []) {
+      card.appendChild(action)
+    }
+    column.appendChild(card)
+  }
+
+  // 「译文样式」卡的三个弹出层挂在**内容列末尾**（absolute 定位，
+  // 原版 `mv` popover 也是脱离文档流的浮层）。
+  for (const popover of stylePopovers) {
+    column.appendChild(popover)
+  }
+
+  // 3) 用新卡片替换 `general` 的 card-body 内容。
+  //    ⚠️ `replaceChildren` 会**删掉** card-body 里剩下的节点 ⇒ 先把该搬的搬走。
+  //    （`.row` 已被 `modernizeFields` 搬进 `settings-v2-general-card`；
+  //      主题预览框 / 3 个样式折叠 / 站点规则 details 在上一步已归到各卡片。）
+  const body = section.querySelector<HTMLElement>('.card-body')
+  if (body) {
+    for (const orphan of [...body.children]) {
+      // legacy 的 `<h3>` 分区小标题（「译文显示样式」/「站点规则」）——
+      // 原版 v2 用**卡片标题**取代 ⇒ 直接丢弃。
+      if (orphan.tagName === 'H3') continue
+      // ⚠️ `modernizeFields` 建的 legacy 卡片容器（`.settings-v2-general-card`）——
+      //   它的行已被搬进新卡片 ⇒ 容器空了 ⇒ 丢弃（否则页面底部留两个空框）。
+      if (orphan.classList.contains('settings-v2-general-card')) continue
+      // 未被认领的块 → 归到「规则与例外」卡（站点规则 details 在那里）。
+      const rulesCard = column.querySelector<HTMLElement>(
+        '[data-settings-target="advanced.rules"] .settings-v2-webpage-card',
+      )
+      ;(rulesCard ?? column).appendChild(orphan)
+    }
+    body.replaceChildren(column)
+  }
+  // 原版 v2 的 general 路由**没有**顶层的「基本设置」大标题
+  // （第一张卡就是「账户信息」，我们不摆账户卡 ⇒ 第一张是「通用偏好」）
+  // ⇒ 移除 legacy 的 card-head，但**保留里面的按钮节点**。
+  //
+  // ⚠️ **必须先搬走 `cache-clear` 再删 head**：`options.js` 的 `init()` 是
+  // **异步**的（要等 `config:get`）⇒ 它在 `await` 之后才执行
+  // `el('cache-clear')`（`src/ui/options/index.ts:3310`）⇒ 若那时按钮已经
+  // 不在 DOM 里，`el()` 会抛「缺少元素 #cache-clear」并中断整个 init。
+  const head = section.querySelector<HTMLElement>('.card-head')
+  const cacheClear = document.getElementById('cache-clear')
+  if (head) {
+    const bar = column.querySelector('.settings-v2-general-maintenance')
+    if (cacheClear && bar) {
+      // 搬进「通用偏好」卡的维护按钮组（节点不变 ⇒ 事件绑定不丢）。
+      bar.prepend(cacheClear)
+      cacheClear.classList.remove('head-action')
+      cacheClear.classList.add('settings-v2-action', 'settings-v2-action--neutral')
+    }
+    head.remove()
+  }
+}
+
+/** `GENERAL_CARDS` 的 `target` → `options.html` 里的 `data-v2-card` 键。 */
+function cardKey(target: string): string {
+  switch (target) {
+    case 'general.preference':
+      return 'preference'
+    case 'advanced.reading-mode':
+      return 'reading'
+    case 'advanced.translation-style':
+      return 'style'
+    case 'advanced.paragraph-loading':
+      return 'loading'
+    case 'advanced.translation-area':
+      return 'area'
+    case 'advanced.continuous-translation':
+      return 'continuous'
+    case 'advanced.rules':
+      return 'rules'
+    default:
+      return 'advanced'
+  }
+}
+
+/**
+ * 划词翻译的**触发方式大卡片单选**（原版 v2）。
+ *
+ * 原版证据：`options_v2/entry.js:126362-126392`
+ * ```js
+ * ["icon", "shortcut", "direct"].map((I) => c("label", {
+ *     class: `settings-v2-selection-mode-tile${N === I ? " is-selected" : ""}`,
+ *     children: [c("input", { type: "radio", name: "selectionTranslationUsageMode",
+ *                              checked: N === I, onChange: () => L(I) }),
+ *                c("span", { children: [c("strong", { children: t(`settingsV2.selection.mode.${I}.title`) }),
+ *                                      c("small", { children: t(`settingsV2.selection.mode.${I}.description`) })] })]
+ * }))
+ * ```
+ * CSS：`options-v2.css:902-908`
+ * ```css
+ * .settings-v2-selection-mode-grid { display:flex; flex-wrap:wrap; gap:16px; }
+ * .settings-v2-selection-mode-tile { display:flex; flex:1 1 200px; align-items:flex-start;
+ *   gap:8px; min-width:200px; min-height:93px; padding:16px;
+ *   border:1px solid var(--settings-control-border); border-radius:8px;
+ *   background:var(--settings-surface-muted); cursor:pointer; }
+ * .settings-v2-selection-mode-tile.is-selected { color:var(--settings-text); border-color:#ea4c89; }
+ * ```
+ *
+ * ⚠️ **模式值与原版一致**：卡片值 = `icon` / `shortcut` / `direct`；
+ * 选中「快捷键」时，具体按哪个键由**另一个**下拉（`sel-shortcut`）决定，
+ * 最终写回的 `triggerMode` 仍是**键名**（原版 `gDe()` / `$g()`，`:120699-120738`）。
+ */
+export const SELECTION_MODES: readonly ChoiceOption[] = [
+  { value: 'icon', title: '显示划词图标', description: '选中文字后显示图标，悬停即打开结果' },
+  { value: 'shortcut', title: '键盘快捷键', description: '选中文字后用快捷键触发翻译并打开结果' },
+  { value: 'direct', title: '直接显示结果', description: '选中文字后立即打开结果浮层' },
+]
+
+/**
+ * 把划词翻译的「触发方式」渲染成原版的 3 个大卡片单选。
+ *
+ * @param grid 容器（`#sel-mode-grid`）。
+ * @param select 隐藏的同步载体（`#sel-trigger`）—— `options.js` 按 id 读写它。
+ * @param shortcutSelect 「触发快捷键」下拉（`#sel-shortcut`）—— 键名写入 `select.value`。
+ * @param shortcutRow 「触发快捷键」行 —— 只在「快捷键」模式下显示。
+ */
+export function buildSelectionModeGrid(
+  grid: HTMLElement,
+  select: HTMLSelectElement,
+  shortcutSelect: HTMLSelectElement | null,
+  shortcutRow: HTMLElement | null,
+): void {
+  grid.textContent = ''
+  const radios: HTMLInputElement[] = []
+  for (const mode of SELECTION_MODES) {
+    const label = createEl('label', 'settings-v2-selection-mode-tile')
+    const input = document.createElement('input')
+    input.type = 'radio'
+    input.name = 'selectionTranslationUsageMode'
+    input.value = mode.value
+    label.appendChild(input)
+    const copy = createEl('span')
+    copy.appendChild(createEl('strong', '', mode.title))
+    copy.appendChild(createEl('small', '', mode.description))
+    label.appendChild(copy)
+    grid.appendChild(label)
+    radios.push(input)
+  }
+
+  const sync = (value: string): void => {
+    for (const radio of radios) {
+      const hit = radio.value === value
+      radio.checked = hit
+      radio.closest('label')?.classList.toggle('is-selected', hit)
+    }
+    if (shortcutRow) {
+      // 「快捷键」模式下，具体的键由 `sel-shortcut` 决定 ⇒
+      // `select.value` 存**键名**（与原版 `triggerMode` 语义一致）。
+      shortcutRow.hidden = value !== 'shortcut'
+    }
+  }
+
+  for (const radio of radios) {
+    radio.addEventListener('change', () => {
+      if (!radio.checked) return
+      if (radio.value === 'shortcut' && shortcutSelect) {
+        select.value = shortcutSelect.value
+      } else if (radio.value === 'icon') {
+        // ⚠️ 原版 `gDe("icon", current)`（`options_v2/entry.js:120699-120713`）：
+        //   图标模式**保留当前存储值**（`icon` / `mini` 原样留下）——
+        //   两者只差图标距选区的偏移（`edt()`，`content_main/entry.js:47647`：
+        //   `icon` = 20px、`mini` = 10px）。
+        //   ⇒ 卡片选中「图标」时**不能**把存储值改成 `icon`。
+        const current = select.value
+        if (current !== 'icon' && current !== 'mini') select.value = 'mini'
+      } else {
+        select.value = radio.value
+        if (shortcutSelect) shortcutSelect.value = 'Ctrl'
+      }
+      sync(select.value)
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+  }
+
+  // 「触发快捷键」下拉变化 ⇒ 同步到 `select`（并保持「快捷键」卡片选中）。
+  shortcutSelect?.addEventListener('change', () => {
+    select.value = shortcutSelect.value
+    sync(select.value)
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+
+  // 初始态：把存储值映射到卡片（原版 `x7()`，`options_v2/entry.js:120690`）：
+  //   `direct` → direct；快捷键名（Ctrl/Alt/Shift）→ shortcut；
+  //   **其余（含 `mini`）→ icon** ⇒ 出厂 `mini` 时「图标」卡片是选中态。
+  const current = select.value
+  const isKey = ['Ctrl', 'Alt', 'Shift'].includes(current)
+  if (isKey && shortcutSelect) shortcutSelect.value = current
+  sync(isKey ? 'shortcut' : current === 'icon' || current === 'mini' ? 'icon' : current)
+}
+
+export { createEl, SVG_NS }
+
+/**
+ * 把一个分区内带 `data-v2-card` 标记的行，按原版卡片重新分组。
+ *
+ * 为什么需要：原版的 `selection-translation` / `mouse_hover` / `import_export`
+ * 等路由都是**多张卡片**（`recovery-v1.35.4-unpack/original-1354/options_v2.js`
+ * 的对应 section 渲染函数），而我们的 `public/options.html` 里这些分区的行
+ * 全塞在**同一个 `card-body`** 里，只有一张 `h2`。行本身是对的，缺的是分组。
+ *
+ * 用法与 `rebuildCardsByMarker` 一致（`public/options.html` 的行标
+ * `data-v2-card="<组键>"`），区别是本函数**不覆盖**分区的 `h2` 外壳，
+ * 只在原有 `card-body` 内生成若干带标题的卡片，保持既有 DOM 契约
+ * （`options.js` 按 id 绑定，行是原地 `modernizeRow` 过去的新节点）。
+ */
+export function groupSectionCards(
+  section: HTMLElement,
+  specs: readonly { key: string; title: string; description?: string }[],
+): void {
+  const body = section.querySelector<HTMLElement>('.card-body')
+  if (!body) return
+
+  const byCard = new Map<string, HTMLElement[]>()
+  for (const marker of [...body.querySelectorAll<HTMLElement>('[data-v2-card]')]) {
+    const key = marker.dataset.v2Card!
+    const list = byCard.get(key) ?? []
+    list.push(marker)
+    byCard.set(key, list)
+  }
+  if (byCard.size === 0) return
+
+  // 原版每个分区**首张卡**的说明文字来自分区外层（如
+  // `settingsV2.hover.description`），我们放在分区 `h2` 下方的 `card-note`
+  // 或卡片头部 —— 分组后它们会落在第一张卡前面，保持原样即可。
+  const wrapper = createEl('div', 'settings-v2-content-column-inner')
+  for (const spec of specs) {
+    const rows = byCard.get(spec.key) ?? []
+    if (rows.length === 0) continue
+    // ⚠️ **不能用 `settings-v2-section`**：`activate()` 会把所有
+    //   `section.settings-v2-section` 设成 `hidden`（分区切换），分组卡不是分区，
+    //   用它就会被一并隐藏 ⇒ 实测整块高度 0、页面只剩「保存」按钮。
+    const card = createEl('section', 'settings-v2-card-group')
+    card.dataset.v2CardGroup = spec.key
+    card.appendChild(createSectionTitle(spec.title))
+    if (spec.description) {
+      card.appendChild(createEl('p', 'settings-v2-section-description', spec.description))
+    }
+    for (const row of rows) card.appendChild(row)
+    wrapper.appendChild(card)
+  }
+  if (wrapper.children.length === 0) return
+
+  // ⚠️ 分组后**隐藏分区自身的 `h2`（与 `card-head`）**：原版这些路由
+  //   （`selection-translation` / `mouse_hover` / `import_export` / `about`）
+  //   没有「整个分区一个总标题」，首屏直接就是第一张卡的标题。
+  //   我们 HTML 里的 `h2` 是 legacy 单卡外壳，分组后必须让位，否则会多出
+  //   一个原版没有的标题（实测 `mouse_hover` 出现「鼠标悬停」+「悬停翻译」两层）。
+  // ⚠️ 分区自身的 `h2`（legacy 单卡外壳的标题）可能被包在 `.card-head` 里，
+  //   也可能被 `modernizeFields` 挪到外层容器 ⇒ 直接按「首个 h2 的祖先」隐藏整块，
+  //   不能用固定选择器。
+  const ownTitle = section.querySelector<HTMLElement>(':scope > h2, :scope > .card-head > h2')
+  const head = (ownTitle?.closest('.card-head') as HTMLElement | null) ?? null
+  if (head) {
+    // ⚠️ 不能只用 `hidden`：`.card-head` 在 `options-modern.css` 里有
+    // `display: flex`（覆盖 UA 的 `[hidden]{display:none}`）⇒ 必须写内联。
+    head.hidden = true
+    head.style.display = 'none'
+  } else if (ownTitle) {
+    ownTitle.style.display = 'none'
+  }
+
+  // ⚠️ 只把**已分组的行**搬进 wrapper（它们已在 `card.appendChild(row)` 时移出原处），
+  //   其余节点（分区说明、保存按钮组、行内状态节点等）**原地保留在 `body` 里**。
+  //   此前用 `body.replaceChildren(wrapper, ...extras)` 会重复搬移导致行丢失
+  //   （实测 `about` 分区变成 0 行、`#ab-cache-enabled` 消失）。
+  //   顺序：分组卡在前，原 `body` 的其余子节点随后（原版顺序 = 卡 → 保存按钮）。
+  body.insertBefore(wrapper, body.firstChild)
+}

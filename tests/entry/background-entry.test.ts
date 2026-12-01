@@ -81,8 +81,22 @@ describe('Service Worker 启动与注册', () => {
   it('页面右键只建 1 条（原版 qm：page 上下文仅 toggleTranslatePage）', () => {
     // 2026-11-17：按原版 v1.34.4 `qm` 数组 + 用户三张验收图重构 ——
     // 页面右键只有 1 条（id 带项目前缀避免与原插件冲突），随状态翻转文案。
-    assert.equal(state.createdMenus.length, 1)
+    // ⚠️ 2026-11-29（F-106）：原版 v1.35.4 的 `Mp`（background/entry.js:7373-7400）
+    //   还注册了 `openOptionsPage`（contexts = browser_action / page_action），
+    //   ⇒ 扩展按钮右键有第 2 条，但它**不出现在页面右键**里。
+    //   本项目共建 2 条菜单（另两条原版项是漫画/图片、PDF 翻译 = SPEC §3.2 排除项）。
+    assert.equal(state.createdMenus.length, 2)
     assert.equal(state.createdMenus[0]?.id, 'imt-agent-toggle-page')
+    // ⚠️ 2026-11-29（F-106）：原版 contexts 含 `...contexts`
+    //   （Chrome/Edge = browser_action / page_action）
+    //   ⇒ 扩展按钮右键里也有「翻译当前网页」。
+    assert.deepEqual(state.createdMenus[0]?.contexts, [
+      'page',
+      'frame',
+      'selection',
+      'browser_action',
+      'page_action',
+    ])
     // 未翻译态文案 = 用户图1「翻译当前网页」+ 快捷键标注（Alt+Shift+T → ⌥+⇧+T）
     const title = String(state.createdMenus[0]?.title ?? '')
     assert.match(title, /^翻译当前网页 /, `主条目应是「翻译当前网页 (快捷键)」：${title}`)
@@ -208,6 +222,9 @@ describe('translate:page / cancel / status', () => {
       translatedCount: 0,
       running: false,
       errorCount: 0,
+      // 2026-11-29：新增 `contentReady`（对齐原版 `isContentReady`），
+      // 由一次 `content:ping` 探活得出 —— 测试桩里 tab 999 探活成功 ⇒ true。
+      contentReady: true,
     })
   })
 })
@@ -500,9 +517,13 @@ describe('进阶设置接线：右键菜单开关与恢复出厂设置', () => {
     const hidden = state.menuUpdates
       .filter((u) => (u.props as { visible?: boolean }).visible === false)
       .map((u) => String(u.id))
+    assert.ok(hidden.includes('imt-agent-toggle-page'), `菜单项应被隐藏：${JSON.stringify(hidden)}`)
+    // ⚠️ 2026-11-29（F-106）：原版 `Kb(e, t)`（background/entry.js:7427-7432）
+    //   `if (!t.isShowContextMenu) return false;` ⇒ 开关关时
+    //   **所有**菜单项都隐藏（含扩展按钮右键的「打开设置页」）。
     assert.ok(
-      hidden.includes('imt-agent-toggle-page'),
-      `唯一的菜单项应被隐藏：${JSON.stringify(hidden)}`,
+      hidden.includes('imt-agent-open-options'),
+      `扩展按钮右键项也应被隐藏：${JSON.stringify(hidden)}`,
     )
   })
 
@@ -521,5 +542,62 @@ describe('进阶设置接线：右键菜单开关与恢复出厂设置', () => {
     const readBack = await dispatch({ type: 'config:get', payload: {} })
     assert.equal(readBack.ok, true)
     assert.equal(readBack.data.value.targetLanguage, 'zh-CN')
+  })
+})
+
+/**
+ * 图标 ✅ 角标（原版 `vb("yes")` ⇒ `setBadge {text}` ⇒ `fK(tabId,text)`）。
+ *
+ * 证据：`content_main.js:4229170`（翻译开始置 "yes"）、`:4225751`（还原置 ""）；
+ * `background.js` 的 `if(r==="setBadge"){…fK(a,i)…}`，
+ * `fK` 非空换 `badge-icons/*`、空换回 `icons/*`。
+ */
+describe('badge:set —— 图标角标', () => {
+  it('text 非空 ⇒ 换成 badge 版图标（按尺寸表）', async () => {
+    state.iconCalls.length = 0
+    const reply = await dispatch({ type: 'badge:set', payload: { text: 'yes' } }, SENDER)
+    assert.equal(reply.ok, true)
+    assert.equal(state.iconCalls.length, 1)
+    const call = state.iconCalls[0]
+    assert.equal(call.tabId, 7)
+    assert.equal(call.path?.['16'], 'icons/badge/16.png')
+    assert.equal(call.path?.['128'], 'icons/badge/128.png')
+  })
+
+  it('text 为空 ⇒ 换回普通图标', async () => {
+    state.iconCalls.length = 0
+    await dispatch({ type: 'badge:set', payload: { text: '' } }, SENDER)
+    assert.equal(state.iconCalls[0].path?.['32'], 'icons/32.png')
+  })
+
+  it('没有标签页上下文 ⇒ 返回 no_tab（不静默吞掉）', async () => {
+    const reply = await dispatch({ type: 'badge:set', payload: { text: 'yes' } }, {})
+    assert.equal(reply.ok, false)
+    assert.equal(reply.error?.code, 'no_tab')
+  })
+
+  it('路径表里**每个尺寸文件都真实存在**（缺一档 ⇒ setIcon 整次失败，图标停在 ✅）', async () => {
+    // 用户 2026-12-01 三次报告「点显示原文后工具栏图标还是 ✅」的真根因：
+    // 路径表写了 `64: icons/64.png`，而 `public/icons/` 里没有 64.png
+    // ⇒ `chrome.action.setIcon` 抛 `Failed to set icon 'icons/64.png': Failed to fetch`
+    // ⇒ **整个调用失败**，图标不会切回普通版。
+    // ⇒ 这条用例守住「表里的每一档都必须有对应文件」，两个目录都要查。
+    state.iconCalls.length = 0
+    await dispatch({ type: 'badge:set', payload: { text: 'yes' } }, SENDER)
+    await dispatch({ type: 'badge:set', payload: { text: '' } }, SENDER)
+    const { existsSync } = await import('node:fs')
+    const { fileURLToPath } = await import('node:url')
+    const iconsRoot = fileURLToPath(new URL('../../public/', import.meta.url))
+    const checked: string[] = []
+    for (const call of state.iconCalls) {
+      for (const [size, rel] of Object.entries(call.path ?? {})) {
+        assert.ok(
+          existsSync(`${iconsRoot}${rel}`),
+          `尺寸 ${size} 指向的文件不存在：${rel}（会让整次 setIcon 失败）`,
+        )
+        checked.push(rel)
+      }
+    }
+    assert.ok(checked.length >= 8, `两套目录合计应检查 ≥8 个文件，实际 ${checked.length}`)
   })
 })

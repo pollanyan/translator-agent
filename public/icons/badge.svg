@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <g transform="translate(0,0) scale(0.80)">
+    
+  <rect width="512" height="512" rx="96" fill="#ec4c8c" />
+
+  
+  <g fill="#fff">
+    <rect x="52" y="180" width="42" height="152" rx="11" />
+    <rect x="114" y="180" width="42" height="152" rx="11" />
+    <rect x="176" y="180" width="42" height="152" rx="11" />
+  </g>
+
+  
+  <g fill="#ec4c8c">
+    <rect x="43" y="226" width="185" height="18" rx="9" />
+    <rect x="43" y="269" width="185" height="18" rx="9" />
+  </g>
+
+  
+  <g fill="#ec4c8c">
+    <rect x="63" y="253" width="20" height="8" rx="4" />
+    <rect x="125" y="253" width="20" height="8" rx="4" />
+    <rect x="187" y="253" width="20" height="8" rx="4" />
+    <rect x="63" y="296" width="20" height="8" rx="4" />
+    <rect x="125" y="296" width="20" height="8" rx="4" />
+    <rect x="187" y="296" width="20" height="8" rx="4" />
+  </g>
+
+  
+  <g fill="#fff">
+    
+    <path
+      d="M407.5 177.6 L427.6 157.5 Q430.6 155 430.6 151.3 Q430.6 147.6 427.6 144.7 L325.7 42.9 Q322.9 40 319.1 40 Q315.4 40 313 42.9 L292.9 63 Q290 65.4 290 69.1 Q290 72.9 292.9 75.7 L394.7 177.6 Q397.7 180.4 401.4 180.4 Q405 180.4 407.5 177.6 Z"
+    />
+    
+    <path d="M398.4 129.5 L419.8 150.9 L400.9 169.8 L379.5 148.4 Z" />
+    
+    <path
+      d="M347.1 192.8 L325.4 180.4 L337.7 202.2 L325.4 224 L347.1 211.7 L368.8 224 L356.5 202.2 L368.8 180.4 Z"
+    />
+    
+    <path
+      d="M452.2 106.5 L474 118.8 L461.7 97 L474 75.4 L452.2 87.7 L430.6 75.4 L442.9 97 L430.6 118.8 Z"
+    />
+    
+    <path
+      d="M474 224 L461.7 202.2 L474 180.4 L452.2 192.8 L430.6 180.4 L442.9 202.2 L430.6 224 L452.2 211.7 Z"
+    />
+  </g>
+
+  
+  <path fill="#fff" d="M300 300 L300 372 L392 372 L392 336.8 Z" />
+
+  
+  <path fill="#fff" d="M292 386 L342 386 L342 362 L442 405 L342 448 L342 424 L292 424 Z" />
+
+  </g>
+  <g transform="translate(512,512)">
+    <circle cx="-96" cy="-96" r="132" fill="#ffffff" />
+    <circle cx="-96" cy="-96" r="114" fill="#1ba05a" />
+    <path d="M-152 -98 L-112 -58 L-38 -134" fill="none" stroke="#ffffff"
+          stroke-width="34" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+</svg>

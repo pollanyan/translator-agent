@@ -85,13 +85,18 @@ after(() => {
   installed.restore()
 })
 
-describe('设置页 · 自定义颜色和大小', () => {
-  it('存在「自定义颜色和大小」折叠块与「恢复为默认颜色」链接', () => {
-    const details = document.querySelector('#p-theme-vars-details')
-    assert.ok(details, '缺少 #p-theme-vars-details')
-    assert.equal(details.tagName.toLowerCase(), 'details')
-    const summary = details.querySelector('summary')
-    assert.ok(summary?.textContent?.includes('自定义颜色和大小'))
+describe('设置页 · 颜色和字号', () => {
+  it('存在「颜色和字号」弹出层与「恢复为默认颜色」链接', () => {
+    // ⚠️ 2026-11-29（D-033）：原先是 `<details>` 折叠块，
+    // 原版 v1.35.4 modern 页是**底部按钮 + 弹出层**
+    // （`options_v2/entry.js:134075-134130` 的 `ext()`）⇒ 改成弹出层。
+    const panel = document.querySelector('#p-theme-vars-details')
+    assert.ok(panel, '缺少 #p-theme-vars-details')
+    assert.equal(panel.tagName.toLowerCase(), 'div')
+    assert.ok(panel.classList.contains('settings-v2-style-popover'))
+    assert.ok(
+      panel.querySelector('.settings-v2-style-popover-title')?.textContent?.includes('颜色和字号'),
+    )
     const reset = document.querySelector('#p-theme-vars-reset')
     assert.ok(reset?.textContent?.includes('恢复为默认颜色'))
   })

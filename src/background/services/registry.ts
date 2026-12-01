@@ -218,6 +218,10 @@ export function applyAiCommonSettings(config: ServiceConfig, ai: AiCommonSetting
     ...config,
     limit: ai.limit,
     interval: ai.interval,
+    // 并发数（原版 `concurrencyLimit`）：界面上留空 ⇒ 不写 ⇒ 走基类默认
+    // （`background/entry.js:21237` 的 AI 基类 4）。`getConcurrencyLimit()`
+    // 是唯一消费点（`base.ts:276`）。
+    ...(typeof ai.concurrencyLimit === 'number' ? { concurrencyLimit: ai.concurrencyLimit } : {}),
     systemPrompt: ai.systemPrompt,
     multipleSystemPrompt: ai.multipleSystemPrompt,
     prompt: ai.userPrompt,
@@ -249,6 +253,30 @@ export function applyAiCommonSettings(config: ServiceConfig, ai: AiCommonSetting
   }
 }
 
+/**
+ * 解析某个服务的并发上限（原版 `BaseTranslationService.getConcurrencyLimit()`
+ * 的等价物）。
+ *
+ * 证据：
+ *  - 基类 `Re` 默认 200（`background/entry.js:18239`）；
+ *  - AI 基类 `Dg`（`:25051-26912`）**没有覆写** `getDefaultConcurrencyLimit()`
+ *    ⇒ AI 服务同样是 200。`background/entry.js:21237` / `options_v2/$U.js:988`
+ *    的 `4` 属于**浏览器翻译服务**（`Mg` / `ux extends Vt`），与本项目实现的
+ *    AI 服务无关（2026-11-30 复核纠正此前误引）；
+ *  - 服务配置 `concurrencyLimit` 覆盖默认值（`background/entry.js:18242-18252`）。
+ *
+ * 翻译链路（`background/index.ts` 的 `translate:with-service`）不能直接持有
+ * 实例（要按批拆分后再发），因此在这里用工厂 + 配置复现同一判定。
+ * 服务工厂缺失时退回配置里的值或 200。
+ */
+export function resolveConcurrencyLimit(serviceId: string, config: ServiceConfig): number {
+  const service = createService(serviceId, config)
+  if (service) return service.getConcurrencyLimit()
+  const configured = Number(config.concurrencyLimit)
+  if (Number.isFinite(configured) && configured > 0) return configured
+  return 200
+}
+
 /** 构造服务实例；不支持的服务返回 null。 */
 export function createService(
   serviceId: string,
@@ -268,7 +296,8 @@ export function createService(
 export const FREE_SERVICE_CONFIGS: Record<string, ServiceConfig> = {
   google: {
     requestTimeout: 15_000,
-    retry: 1,
+    // v1.35.4：原版 google.retry 1 → 2（default_config.content.json）。
+    retry: 2,
     limit: 20,
     concurrencyLimit: 50,
     maxTextGroupLengthPerRequest: 50,

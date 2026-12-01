@@ -1,0 +1,1283 @@
+/**
+ * options modern 布局外壳（原版 v1.35.4 `options-modern.html` / `options_v2.js`）。
+ *
+ * 证据：recovery-v1.35.4-unpack/wakaru-unpack/options_v2/entry.js
+ *   - 导航分组 `Xae` @16291-16521（basic / translation-entry / services-capabilities /
+ *     convenience / more）
+ *   - 外壳 `i3t()` @143566；侧边栏 DOM @143907-144049；内容列 @144050-144263
+ *   - legacy 切换 `Xb(ctx,"v2","legacy",...)` @143679
+ *   - CSS `styles/options-v2.css`（变量 @1-25；sidebar @202-219）
+ *
+ * 本文件只负责**外壳与导航**：各分区的设置内容仍由 `options.js`（本项目
+ * `src/ui/options/index.ts`）绑定，避免重复实现（SPEC §3.2 排除的功能不出现）。
+ */
+
+interface NavItem {
+  id: string
+  label: string
+  hash: string
+  /** 对应本项目 options.html 的 data-section */
+  section: string
+  icon: string
+}
+
+interface NavGroup {
+  id: string
+  title: string
+  items: NavItem[]
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
+// ⚠️ options-modern 的 shell **不能** import 含 zod 的模块（DESIGN §11.2），
+// 但 `shared/constants.ts` 是纯常量 ⇒ 可安全引入。
+import { STORAGE_KEYS } from '../../shared/constants.ts'
+import { t } from '../i18n.ts'
+import {
+  buildGeneralSections,
+  groupSectionCards,
+  buildSelectionModeGrid,
+  modernizeRow,
+  rebuildCardsByMarker,
+} from './general-layout.ts'
+import { searchEntries, type SearchEntry } from './search-index.ts'
+import { ORIGINAL_SEARCH_REGISTRY } from './search-registry.ts'
+
+/**
+ * 导航分组：只列本项目**真正实现**的分区。
+ * 原版有但 SPEC §3.2 排除 / 本项目未实现的功能（账户、字幕、漫画、悬浮球、
+ * 圈选/输入框翻译、AI Write、AI 精翻独立页）一律不出现空壳菜单。
+ * 证据：原版导航 `Xae` options_v2.js:16291-16521。
+ */
+const GROUPS: NavGroup[] = [
+  {
+    id: 'basic',
+    title: '基础功能',
+    items: [
+      { id: 'general', label: '基本设置', hash: '#general', section: 'general', icon: 'settings' },
+    ],
+  },
+  {
+    id: 'translation-entry',
+    title: '翻译入口',
+    items: [
+      {
+        id: 'mouse-hover',
+        label: '鼠标悬停',
+        hash: '#mouse_hover',
+        section: 'mouse_hover',
+        icon: 'hover',
+      },
+      {
+        id: 'selection-translation',
+        label: '划词翻译',
+        hash: '#selection-translation',
+        section: 'selection_translation',
+        icon: 'selection',
+      },
+    ],
+  },
+  {
+    id: 'services-capabilities',
+    title: '服务及能力',
+    items: [
+      {
+        id: 'services',
+        label: '翻译服务',
+        hash: '#services',
+        section: 'services',
+        icon: 'services',
+      },
+      { id: 'ai-assistant', label: 'AI 专家', hash: '#ai', section: 'ai', icon: 'ai' },
+      { id: 'terms', label: 'AI 术语库', hash: '#terms', section: 'terms', icon: 'terms' },
+    ],
+  },
+  {
+    id: 'convenience',
+    title: '便捷操作',
+    items: [
+      // ⚠️ **2026-11-28（F-095）**：原版 v2 的「便捷操作」组是
+      // 「翻译规则」+「快捷键」——**没有「进阶设置」**（原版全部
+      // `advanced.*` 项的 `route` 都是 `"general"`，即进阶项在「基本设置」页里，
+      // `options_v2/entry.js:39586-39690`）。
+      // ⇒ 我们的「进阶设置」独立路由已删除；进阶项并入「基本设置」。
+      {
+        id: 'translation-rules',
+        label: '翻译规则',
+        hash: '#translation-rules',
+        section: 'rules',
+        icon: 'rules',
+      },
+      {
+        id: 'shortcuts',
+        label: '快捷键',
+        hash: '#shortcuts',
+        section: 'shortcuts',
+        icon: 'shortcuts',
+      },
+    ],
+  },
+  {
+    id: 'more',
+    title: '更多',
+    items: [
+      {
+        id: 'import-export',
+        label: '导入/导出',
+        hash: '#import_export',
+        section: 'import_export',
+        icon: 'import',
+      },
+      { id: 'about', label: '关于', hash: '#about', section: 'about', icon: 'about' },
+    ],
+  },
+]
+
+const ALL_ITEMS = GROUPS.flatMap((g) => g.items)
+
+function icon(name: string, className = ''): SVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg')
+  if (className) svg.classList.add(className)
+  svg.setAttribute('viewBox', '0 0 16 16')
+  svg.setAttribute('width', '16')
+  svg.setAttribute('height', '16')
+  svg.setAttribute('fill', 'none')
+  svg.setAttribute('stroke', 'currentColor')
+  svg.setAttribute('stroke-width', '1.4')
+  const path = document.createElementNS(SVG_NS, 'path')
+  // 原版每项用不同的 16×16 图标；本项目禁区不搬运原插件图标 ⇒ 用通用几何符号
+  const d: Record<string, string> = {
+    account: 'M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-5 6a5 5 0 0 1 10 0',
+    settings:
+      'M8 2v2m0 8v2M2 8h2m8 0h2M4.2 4.2l1.4 1.4m4.8 4.8 1.4 1.4m0-7.6-1.4 1.4m-4.8 4.8-1.4 1.4M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z',
+    hover: 'M3 2l4 12 2-5 5-2L3 2Z',
+    selection: 'M2 3h5v2H2V3Zm7 8h5v2H9v-2ZM4 6h8M6 10h8',
+    services: 'M2 4h12M2 8h12M2 12h12',
+    ai: 'M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6L8 2Z',
+    terms: 'M3 3h10v10H3V3Zm2 3h6M5 9h6',
+    refined: 'M8 2l2 6 4 2-4 2-2 4-2-4-4-2 4-2 2-6Z',
+    rules: 'M2 4h12M2 8h8M2 12h5',
+    shortcuts: 'M2 4h12v8H2V4Zm2 2h2m2 0h2m2 0h2M4 9h8',
+    import: 'M8 2v8m0 0L5 7m3 3 3-3M2 12h12',
+    about: 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2Zm0 4v4m0 2v.5',
+    // 原版 `settings-v2-search-icon` 用的就是放大镜形状（`settings-v2-mobile/search.svg`）
+    search: 'M7 2a5 5 0 1 0 0 10A5 5 0 0 0 7 2Zm4 9.5 3 3',
+    close: 'M4 4l8 8M12 4l-8 8',
+    // 窄屏抽屉开关（原版 `settings-v2-mobile/menu.svg`，同 16×16 三条横线）
+    menu: 'M2 4h12M2 8h12M2 12h12',
+  }
+  path.setAttribute('d', d[name] ?? d.settings)
+  svg.appendChild(path)
+  return svg
+}
+
+function createEl<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag)
+  el.className = className
+  if (text !== undefined) el.textContent = text
+  return el
+}
+
+/**
+ * 品牌图标（2026-11-27 品牌定稿）：竹简 + 翻页箭头。
+ *
+ * 与 `public/icons/icon.svg` 同源（设置页侧栏不能直接引 PNG ⇒ 画一份内联 SVG，
+ * 两者的图形一致）。
+ */
+function brandMarkIcon(): SVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg')
+  svg.setAttribute('viewBox', '0 0 512 512')
+  svg.setAttribute('width', '22')
+  svg.setAttribute('height', '22')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.classList.add('settings-v2-brand-icon')
+
+  const rect = (
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    radius: number,
+    fill: string,
+  ): void => {
+    const node = document.createElementNS(SVG_NS, 'rect')
+    node.setAttribute('x', String(x))
+    node.setAttribute('y', String(y))
+    node.setAttribute('width', String(width))
+    node.setAttribute('height', String(height))
+    node.setAttribute('rx', String(radius))
+    node.setAttribute('fill', fill)
+    svg.appendChild(node)
+  }
+
+  // 圆角底 + 竹简 + 编绳 + 刻痕 + 󰁨 印章 + 翻页箭头（与 icon.svg 逐条一致）
+  rect(0, 0, 512, 512, 96, '#ec4c8c')
+  for (const x of [52, 114, 176]) rect(x, 180, 42, 152, 11, '#fff')
+  rect(43, 226, 185, 18, 9, '#ec4c8c')
+  rect(43, 269, 185, 18, 9, '#ec4c8c')
+  for (const x of [63, 125, 187]) {
+    rect(x, 253, 20, 8, 4, '#ec4c8c')
+    rect(x, 296, 20, 8, 4, '#ec4c8c')
+  }
+
+  // 仙女棒 󰁨（MesloLGS NF `auto-fix.1` U+F0068 的真实矢量轮廓，2026-11-29 用户定稿）：
+  // 斜杆自右上向左下 + 棒头菱形 + 棒尖的大四角星芒 + 两颗小四角星芒。
+  // ⚠️ U+F0068 在 Material Symbols（4410 字形）与 legacy Material Icons（2226 字形）
+  //   的 cmap 里都不存在 ⇒ 之前那版「圆角方框 + X」是字体 fallback 假形，已弃用。
+  //   详见 `public/icons/icon.svg` 的注释。
+  for (const d of [
+    // 斜杆：棒身（右上 → 左下）
+    'M407.5 177.6 L427.6 157.5 Q430.6 155 430.6 151.3 Q430.6 147.6 427.6 144.7 L325.7 42.9 Q322.9 40 319.1 40 Q315.4 40 313 42.9 L292.9 63 Q290 65.4 290 69.1 Q290 72.9 292.9 75.7 L394.7 177.6 Q397.7 180.4 401.4 180.4 Q405 180.4 407.5 177.6 Z',
+    // 棒头菱形
+    'M398.4 129.5 L419.8 150.9 L400.9 169.8 L379.5 148.4 Z',
+    // 大星芒：棒尖（右下）
+    'M347.1 192.8 L325.4 180.4 L337.7 202.2 L325.4 224 L347.1 211.7 L368.8 224 L356.5 202.2 L368.8 180.4 Z',
+    // 小星芒：右上
+    'M452.2 106.5 L474 118.8 L461.7 97 L474 75.4 L452.2 87.7 L430.6 75.4 L442.9 97 L430.6 118.8 Z',
+    // 小星芒：右下
+    'M474 224 L461.7 202.2 L474 180.4 L452.2 192.8 L430.6 180.4 L442.9 202.2 L430.6 224 L452.2 211.7 Z',
+  ]) {
+    const shape = document.createElementNS(SVG_NS, 'path')
+    shape.setAttribute('d', d)
+    shape.setAttribute('fill', '#fff')
+    svg.appendChild(shape)
+  }
+
+  const page = document.createElementNS(SVG_NS, 'path')
+  page.setAttribute('d', 'M300 300 L300 372 L392 372 L392 336.8 Z')
+  page.setAttribute('fill', '#fff')
+  svg.appendChild(page)
+
+  const arrow = document.createElementNS(SVG_NS, 'path')
+  arrow.setAttribute('d', 'M292 386 L342 386 L342 362 L442 405 L342 448 L342 424 L292 424 Z')
+  arrow.setAttribute('fill', '#fff')
+  svg.appendChild(arrow)
+
+  return svg
+}
+
+/**
+ * 把一个 legacy section 的字段布局改成原版 modern 形态：
+ * `.settings-v2-general-row` > `span.settings-v2-general-copy`(strong 标题 + small 说明) + 控件。
+ * 证据：options_v2.js:41228-41260；CSS options-v2.css:1303-1318。
+ * ⚠️ 控件节点（带 id，由 options.js 绑定）只做移动，不重建。
+ *
+ * ⚠️ **顺序 bug（2026-11-28 修）**：此前把转换后的卡片 `appendChild` 到
+ * `.card-body` **末尾** ⇒ 所有行被甩到该 section 的其它内容（如「更多进阶设置」
+ * 折叠）**之后**，视觉上像是被折叠框住了。
+ * ⇒ 改为**在第一个行之前插入**（`insertBefore`），保持 legacy 的原始行序。
+ */
+function modernizeFields(section: HTMLElement): void {
+  const card = createEl('div', 'settings-v2-general-card')
+  const rows = [...section.querySelectorAll<HTMLElement>(':scope > .card-body > .row')]
+  // ⚠️ **记下插入锚点** = card-body 里**最后一个非 `.row` 的子节点**
+  // （说明段 / 保存按钮组）—— 它们不会被转换移走 ⇒ 卡片插在它**之前**，
+  // 行们就在说明与保存按钮**之间**（原版顺序：说明 → 行们 → 保存按钮）。
+  //
+  // ⚠️ 不能用「第一个行」或「行的下一个兄弟」当锚点：循环里 `row.remove()`
+  //   会把它们脱离 DOM ⇒ `insertBefore` 抛 `NotFoundError` ⇒ 卡片被追加到
+  //   card-body 末尾 ⇒ 跑到「保存」按钮**之后**（与原版相反）。
+  const body = section.querySelector<HTMLElement>('.card-body')
+  const siblings = body ? [...body.children] : []
+  const anchor = siblings.filter((el) => !el.classList.contains('row')).at(-1) ?? null
+  for (const row of rows) {
+    const label = row.querySelector<HTMLElement>('label')
+    const hint = row.querySelector<HTMLElement>('.hint')
+    const controls = [...row.children].filter(
+      (child) => child !== label && child !== hint && child.tagName !== 'H3',
+    )
+    if (!label || controls.length === 0) continue
+    // ⚠️ **保留 `hidden` 属性** —— 原版有「条件显示行」（如悬停翻译的
+    // 「鼠标长按延迟」只在触发键 = 长按左键时出现，
+    // `options_v2/entry.js:138561`）。此前新建元素没带 `hidden`
+    // ⇒ 条件行**永远显示**。
+    //
+    // ⚠️ 而且 `options.js` 的 `init()` 是**异步**的（要等 config:get），
+    // 可能**晚于**本 shell 跑 ⇒ 转换时 `row.hidden` 还是 false。
+    // ⇒ 转换完成后**再查一次**当前触发键，把条件行状态补上。
+    const modernRow = modernizeRow(row)
+    card.appendChild(modernRow)
+  }
+  if (!body || card.childElementCount === 0) return
+  // 插在锚点（说明段 / 保存按钮组）**之前** ⇒ 行们在它们中间。
+  if (anchor && anchor.parentElement === body) body.insertBefore(card, anchor)
+  else body.appendChild(card)
+}
+/**
+ * 读「插件外观」偏好（`settingsPageTheme`：`auto` / `light` / `dark`）。
+ *
+ * ⚠️ options-modern 的 shell 与 options 页是**两个 bundle**（`options-modern-shell.js`
+ * 与 `options.js`）⇒ 读不到对方的内存态 ⇒ 这里用 `localStorage` 做**一次性传递**
+ * （options 页读到配置后写进来，shell 读走）。
+ * 原版把该偏好放 `localStorage["side-panel-theme"]`（`options_v2/entry.js:41290-41322`）
+ * ⇒ 本项目的做法与原版的**存储位置一致**，只是键名不同。
+ */
+function readSettingsPageTheme(): 'auto' | 'light' | 'dark' {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.settingsPageTheme)
+    return raw === 'light' || raw === 'dark' ? raw : 'auto'
+  } catch {
+    return 'auto'
+  }
+}
+
+/**
+ * 把「插件外观」落到 `html[data-settings-v2-theme]`。
+ *
+ * @param preference `auto`（跟随系统）/ `light` / `dark`。
+ */
+export function applySettingsPageTheme(preference: 'auto' | 'light' | 'dark'): void {
+  const dark =
+    preference === 'dark' ||
+    (preference !== 'light' &&
+      (window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false))
+  document.documentElement.dataset.settingsV2Theme = dark ? 'dark' : 'light'
+}
+
+function buildShell(): void {
+  // 原版 modern 主题由 `html[data-settings-v2-theme]` 决定（options-v2.css:1264-1284），
+  // 取值来自**用户设置的「插件外观」**（`settingsPageTheme`：`auto` / `light` / `dark`，
+  // 出厂 `auto`）—— 原版 `options_v2/entry.js:41290-41322` 的三选一。
+  // ⚠️ 原版把它存在 `localStorage`，本项目放**用户设置**（settingsPageTheme）⇒
+  // 由 options 页读到配置后写进 `localStorage` 传递（见 `readSettingsPageTheme()`）。
+  applySettingsPageTheme(readSettingsPageTheme())
+  const appShell = document.querySelector<HTMLElement>('.app-shell')
+  if (!appShell || document.querySelector('.settings-v2-shell')) return
+  const oldSidebar = appShell.querySelector('aside.sidebar')
+  const main = appShell.querySelector('main.content')
+  if (!oldSidebar || !main) return
+
+  // 外壳容器
+  const shell = createEl('div', 'settings-v2-shell')
+  const sidebar = createEl('aside', 'settings-v2-sidebar')
+  sidebar.id = 'settings-v2-navigation'
+  const sidebarContent = createEl('div', 'settings-v2-sidebar-content')
+
+  // 品牌行（2026-11-27 品牌定稿：主名「象译」+ 副标题「翻页通事」）
+  const brandRow = createEl('div', 'settings-v2-sidebar-brand-row')
+  const brand = createEl('span', 'settings-v2-brand')
+  // 用本扩展自己的图标（竹简 + 翻页箭头），不再用通用的齿轮。
+  const brandIcon = brandMarkIcon()
+  brand.appendChild(brandIcon)
+  const brandText = createEl('span', 'settings-v2-brand-copy')
+  brandText.appendChild(createEl('strong', '', '象译'))
+  brandText.appendChild(createEl('small', '', '翻页通事'))
+  brand.appendChild(brandText)
+  brandRow.appendChild(brand)
+  brandRow.appendChild(createEl('span', 'settings-v2-sidebar-version', `v${manifestVersion()}`))
+  sidebarContent.appendChild(brandRow)
+
+  // 搜索框（打开搜索对话框）。
+  //
+  // 原版证据（`recovery-v1.35.4-unpack/original-1354/options_v2.js:4565508`）：
+  // ```js
+  // c("button",{class:"settings-v2-search",type:"button","aria-keyshortcuts":U,
+  //   onClick:()=>{k(!0),vl(t,"extension_click","search:open")},
+  //   children:[
+  //     c("span",{class:"settings-v2-search-copy",
+  //       children:[c(H2,{class:"settings-v2-search-icon"}),c("span",{children:N})]}),
+  //     c("kbd",{class:"settings-v2-search-shortcut","aria-hidden":"true",children:L})]})
+  // ```
+  // 其中 `N = T("searchPlaceholder")` ⇒ 文案是「搜索」（两字），**不是**「搜索设置」；
+  // `L` = `Kl()?"⌘K":"Ctrl K"`（mac ⇒ ⌘K）；`U` = `Kl()?"Meta+K":"Control+K"`。
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+  const search = createEl('button', 'settings-v2-search')
+  search.type = 'button'
+  search.setAttribute('aria-keyshortcuts', isMac ? 'Meta+K' : 'Control+K')
+  const copy = createEl('span', 'settings-v2-search-copy')
+  copy.appendChild(icon('search', 'settings-v2-search-icon'))
+  copy.appendChild(createEl('span', '', t('ui_4b7e91c3')))
+  search.appendChild(copy)
+  const kbd = createEl('kbd', 'settings-v2-search-shortcut', isMac ? '⌘K' : 'Ctrl K')
+  kbd.setAttribute('aria-hidden', 'true')
+  search.appendChild(kbd)
+  search.addEventListener('click', () => openSearch())
+  sidebarContent.appendChild(search)
+
+  // 分组导航
+  const navWrap = createEl('div', 'settings-v2-sidebar-navigation')
+  const nav = createEl('nav', 'settings-v2-nav')
+  for (const group of GROUPS) {
+    const section = createEl('section', 'settings-v2-nav-group')
+    section.appendChild(createEl('h2', '', group.title))
+    for (const item of group.items) {
+      const link = createEl('a', 'settings-v2-nav-item')
+      link.setAttribute('href', item.hash)
+      link.setAttribute('data-nav-id', item.id)
+      link.setAttribute('data-section-target', item.section)
+      const iconEl = icon(item.icon)
+      iconEl.classList.add('settings-v2-nav-icon')
+      link.appendChild(iconEl)
+      link.appendChild(createEl('span', '', item.label))
+      link.addEventListener('click', (event) => {
+        event.preventDefault()
+        activate(item.section!, item.hash)
+      })
+      section.appendChild(link)
+    }
+    nav.appendChild(section)
+  }
+  navWrap.appendChild(nav)
+  sidebarContent.appendChild(navWrap)
+  sidebar.appendChild(sidebarContent)
+
+  /*
+   * 窄屏（≤640px）顶栏 + 抽屉遮罩（2026-12-01 · F-126）。
+   *
+   * 原版证据 `options_v2.js:4563400-4564800`（`UPe` 同层的 shell 渲染）：
+   * ```jsx
+   * c("header", {class:`settings-v2-mobile-header${ee?" is-directory":""}`}, [
+   *   c("a", {class:"settings-v2-mobile-brand", ...}, [logo, 品牌名, 版本号]),
+   *   c("div", {class:"settings-v2-mobile-actions"}, [
+   *     c("button", {class:"settings-v2-mobile-action", "aria-keyshortcuts":U,
+   *       onClick:()=>{k(!0)}}, [搜索图标]),
+   *     !P && c("button", {class:"settings-v2-mobile-action",
+   *       "aria-controls":"settings-v2-navigation","aria-expanded":w,
+   *       onClick:()=>A(re=>!re)}, [菜单图标])])])
+   * c("button", {class:"settings-v2-mobile-backdrop",
+   *   "aria-label":关闭, onClick:()=>A(!1)})
+   * ```
+   * 配套 CSS `options-v2.css`（`@media (max-width: 640px)` 块）：
+   *   `.settings-v2-shell { display: block }`
+   *   `.settings-v2-sidebar { position: fixed; z-index: 3; top: 56px; right: 0;
+   *     width: 240px; max-width: calc(100vw - 48px); height: calc(100dvh - 56px);
+   *     visibility: hidden; transform: translateX(100%);
+   *     transition: transform .2s ease, visibility 0s linear .2s; }`
+   *   `.settings-v2-shell.is-mobile-navigation-open .settings-v2-sidebar
+   *     { visibility: visible; transform: translateX(0) }`
+   *   `.settings-v2-mobile-header, .settings-v2-mobile-backdrop { display: none }`
+   *   `(max-width:640px)` 内改为 `display: flex` / `display: block`
+   *   `.settings-v2-sidebar .settings-v2-brand, .settings-v2-sidebar .settings-v2-search
+   *     { display: none }`  ← 窄屏隐藏侧栏里的品牌与搜索（改由顶栏提供）
+   *   `.settings-v2-main { display: block; padding: 18px 16px 24px }`
+   *
+   * ⚠️ 缺了这套规则时（v0.0.115 及以前）窄窗口下仍是「210px 栅格侧栏 + 内容」，
+   *   内容列被挤到 ~33px 宽 ⇒ 文字竖排、卡片高度剧烈变化（实测
+   *   `.theme-preview-text` 宽 33px / 高 694px，打开搜索改为 48px / 448px，
+   *   整页 3019→3901px 反复重排）= 用户报告的「移动鼠标屏幕抖动」，
+   *   侧栏压住内容 = 「菜单与配置页消失」。
+   */
+  const mobileHeader = createEl('header', 'settings-v2-mobile-header')
+  // 原版是 `c("a",{class:"settings-v2-mobile-brand", href: I ? X.BASE_SITE : void 0})`
+  // —— 仅会员态才带 href。本项目不搬运原插件站点地址 ⇒ 保持无 href 的 `<a>`（DOM 同构）。
+  const mobileBrand = createEl('a', 'settings-v2-mobile-brand')
+  mobileBrand.appendChild(brandMarkIcon())
+  mobileBrand.appendChild(createEl('span', '', '象译'))
+  mobileBrand.appendChild(createEl('span', 'settings-v2-sidebar-version', `v${manifestVersion()}`))
+  const mobileActions = createEl('div', 'settings-v2-mobile-actions')
+  const mobileSearch = createEl('button', 'settings-v2-mobile-action')
+  mobileSearch.type = 'button'
+  mobileSearch.setAttribute('aria-label', t('ui_4b7e91c3'))
+  mobileSearch.setAttribute('aria-keyshortcuts', isMac ? 'Meta+K' : 'Control+K')
+  mobileSearch.appendChild(icon('search'))
+  mobileSearch.addEventListener('click', () => openSearch())
+  const mobileMenu = createEl('button', 'settings-v2-mobile-action')
+  mobileMenu.type = 'button'
+  mobileMenu.setAttribute('aria-label', t('ui_138c9372'))
+  mobileMenu.setAttribute('aria-controls', 'settings-v2-navigation')
+  mobileMenu.setAttribute('aria-expanded', 'false')
+  mobileMenu.appendChild(icon('menu'))
+  mobileActions.appendChild(mobileSearch)
+  mobileActions.appendChild(mobileMenu)
+  mobileHeader.appendChild(mobileBrand)
+  mobileHeader.appendChild(mobileActions)
+  const mobileBackdrop = createEl('button', 'settings-v2-mobile-backdrop')
+  mobileBackdrop.type = 'button'
+  mobileBackdrop.setAttribute('aria-label', t('ui_6cf3978a'))
+  const setNavOpen = (open: boolean): void => {
+    shell.classList.toggle('is-mobile-navigation-open', open)
+    mobileMenu.setAttribute('aria-expanded', open ? 'true' : 'false')
+  }
+  mobileMenu.addEventListener('click', () => {
+    setNavOpen(!shell.classList.contains('is-mobile-navigation-open'))
+  })
+  mobileBackdrop.addEventListener('click', () => setNavOpen(false))
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && shell.classList.contains('is-mobile-navigation-open')) {
+      setNavOpen(false)
+    }
+  })
+  // 原版窄屏点导航后自动收起抽屉（`ie(()=>{…A(!1)},[路由])` 的等价行为）。
+  sidebar.addEventListener('click', (event) => {
+    if ((event.target as Element | null)?.closest('.settings-v2-nav-item')) setNavOpen(false)
+  })
+
+  shell.appendChild(mobileHeader)
+  shell.appendChild(mobileBackdrop)
+  shell.appendChild(sidebar)
+
+  // 内容列：把所有 section 卡片搬进来（保留 options.js 的绑定）
+  const mainEl = createEl('main', 'settings-v2-main')
+  const column = createEl('div', 'settings-v2-content-column')
+  const sections = [...main.querySelectorAll<HTMLElement>('section.card.section')]
+  for (const section of sections) {
+    section.classList.add('settings-v2-section')
+    section.hidden = true
+    modernizeFields(section)
+    column.appendChild(section)
+  }
+  // ⚠️ **先把 column 挂进 mainEl** —— 否则下面的 `buildGeneralSections`
+  // 里的 `document.getElementById('cache-clear')` 找不到（section 已被搬出
+  // 原 `main`，但 column 还没进 document ⇒ 整棵树脱离文档）。
+  mainEl.appendChild(column)
+
+  // ⚠️ **先把外壳挂进 document** —— 下面的 `buildGeneralSections` 要用
+  // `document.getElementById('cache-clear')` 找按钮节点（`options.js` 的
+  // `init()` 在 await 之后也要用它）。若此时外壳还挂在内存里 ⇒ 整棵树
+  // 脱离 document ⇒ `getElementById` 全部落空。
+  shell.appendChild(mainEl)
+  appShell.replaceChildren(shell)
+  oldSidebar.remove()
+  main.remove()
+
+  // ⚠️ **快捷键分区按原版拆成 3 张卡片**（v0.0.87 · F-098）。
+  // 原版 v1.35.4 的快捷键路由有 3 个 section（`options_v2/entry.js:116417-116570`）：
+  // 「通用操作」/「悬停翻译」/「网页与字幕」—— 每组一张卡片。
+  //
+  // ⚠️ `modernizeFields` 会把所有 `.row` 搬进**同一个**卡片 ⇒ 组标题与行分离、
+  //   顺序错乱（症状：同一个快捷键在页面上出现两次）⇒ 这里按 `data-v2-card`
+  //   标记**重建**成 3 张卡片。
+  const shortcutsSection = sections.find((s) => s.dataset.section === 'shortcuts')
+  if (shortcutsSection) {
+    // 卡片标题与说明逐字照抄原版（`locales/zh-CN.json`）：
+    //   `settingsV2.shortcuts.common` = 常用操作
+    //   `settingsV2.shortcuts.pageOrSubtitle` = 页面与字幕
+    //   `settingsV2.shortcuts.hover` = 悬停翻译
+    // ⚠️ 原版第 3、5 张卡是「圈选翻译」（图片/区域 ⇒ §3.2 排除）与
+    //   「指定翻译服务」（依赖原版按服务绑快捷键机制，本项目未实现）⇒ 不摆。
+    rebuildCardsByMarker(shortcutsSection, [
+      {
+        key: 'shortcuts.common',
+        title: '常用操作',
+        description: '设置网页、输入框和侧边栏的快捷操作',
+      },
+      {
+        key: 'shortcuts.pageSubtitle',
+        title: '页面与字幕',
+        description: '设置翻译显示、整页翻译与字幕的快捷键',
+      },
+      {
+        key: 'shortcuts.hover',
+        title: '悬停翻译',
+        description: '设置悬停翻译的按键与开关',
+      },
+    ])
+  }
+
+  // ⚠️ **划词翻译的「触发方式」改成原版的 3 张大卡片单选**
+  // （`options_v2/entry.js:126362-126392`；CSS `options-v2.css:902-908`）。
+  // 原生 `<select id="sel-trigger">` 降级为隐藏的同步载体。
+  const selModeGrid = document.getElementById('sel-mode-grid')
+  const selTrigger = document.getElementById('sel-trigger') as HTMLSelectElement | null
+  if (selModeGrid && selTrigger) {
+    buildSelectionModeGrid(
+      selModeGrid,
+      selTrigger,
+      document.getElementById('sel-shortcut') as HTMLSelectElement | null,
+      document.getElementById('sel-shortcut-row'),
+    )
+  }
+
+  // ⚠️ **「基本设置」按原版 v2 的卡片结构重组**（2026-11-28 · ALIGNMENT F-095）。
+  //
+  // 原版 v1.35.4 的默认设置页是 modern（v2）布局，其「基本设置」路由由
+  // **8 张 section 卡片**组成（通用偏好 / 阅读方式 / 译文样式 / 段落与加载 /
+  // 翻译范围 / 连续翻译 / 规则与例外 / 高级选项）——
+  // **原版没有独立的「进阶设置」路由**，进阶项就在基本设置页里
+  // （`options_v2/entry.js:134474-135000`；导航项清单 `:39586-39690`
+  // 里 `route: "general"` 覆盖了全部 `advanced.*` 项）。
+  //
+  // ⇒ 我们把 legacy 的 `general` + `advanced` 两个 section 的行，
+  //   按 `data-v2-card` 标记重新组装成原版的卡片；`advanced` 侧栏项删除。
+  const generalSection = sections.find((s) => s.dataset.section === 'general')
+  // ⚠️ v0.0.87（F-098）：进阶项的**行已直接搬进 general section**（HTML 层），
+  // 不再有独立的 `#advanced` section ⇒ 这里只需重组 general。
+  const advancedSection = sections.find((s) => s.dataset.section === 'advanced')
+  if (generalSection) {
+    buildGeneralSections(generalSection, advancedSection ?? null, {
+      readingMode: (document.getElementById('s-mode') as HTMLSelectElement | null)?.value ?? 'dual',
+      translationArea:
+        (document.getElementById('s-area') as HTMLSelectElement | null)?.value ?? 'main',
+      onReadingModeChange: (value) => {
+        const select = document.getElementById('s-mode') as HTMLSelectElement | null
+        if (!select) return
+        select.value = value
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+      },
+      onAreaChange: (value) => {
+        const select = document.getElementById('s-area') as HTMLSelectElement | null
+        if (!select) return
+        select.value = value
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+      },
+    })
+  }
+
+  /*
+   * 原版这些路由都是**多张卡片**，本项目 HTML 里行齐全但集中在单个 `card-body`
+   * （只有一张 `h2`）⇒ 按原版分组重建。卡片标题逐字照抄原版
+   * `options_v2.js` 对应 section（中文取自 `locales/zh-CN.json`）。
+   *
+   * ⚠️ **只列 SPEC 要求实现的卡片**（§3.2 排除项即便原版有也不出空壳）：
+   *   - 「账户信息」= 登录与会员 ⇒ 不做；
+   *   - 「账户同步」「Google Drive」= 登录/云同步 ⇒ 不做；
+   *   - 「帮助与反馈」「联系与社区」= 问题反馈/咨询客服 ⇒ 不做；
+   *   - 快捷键「圈选翻译」= 图片/区域翻译 ⇒ 不做；
+   *   - 「指定翻译服务」依赖原版按服务绑快捷键机制 ⇒ 不做。
+   */
+  const selectionSection = sections.find((s) => s.dataset.section === 'selection_translation')
+  if (selectionSection) {
+    groupSectionCards(selectionSection, [
+      {
+        key: 'selection-translation.title',
+        title: '划词翻译',
+        description: '选中文本后，以浮层即时显示译文，适用于单词、短句或段落片段的快速翻译。',
+      },
+      { key: 'selection-translation.service', title: '翻译服务' },
+      { key: 'selection-translation.usage', title: '使用方式' },
+      { key: 'selection-translation.rules', title: '规则与例外' },
+      { key: 'selection-translation.result', title: '结果行为' },
+    ])
+  }
+
+  const hoverSection = sections.find((s) => s.dataset.section === 'mouse_hover')
+  if (hoverSection) {
+    groupSectionCards(hoverSection, [
+      {
+        key: 'mouse_hover.title',
+        title: '悬停翻译',
+        description:
+          '按住指定按键并鼠标悬停段落，即可翻译当前段落。该功能默认未启用，可用于替代划词翻译，也可强制翻译未被自动识别的内容。',
+      },
+      { key: 'mouse_hover.service', title: '翻译服务' },
+      { key: 'mouse_hover.usage', title: '使用方式' },
+    ])
+  }
+
+  const importSection = sections.find((s) => s.dataset.section === 'import_export')
+  if (importSection) {
+    groupSectionCards(importSection, [
+      {
+        key: 'import-export.local',
+        title: '本地备份',
+        description: '将设置保存到本地文件，或从文件恢复',
+      },
+      { key: 'import-export.reset', title: '重置设置' },
+    ])
+  }
+
+  const aboutSection = sections.find((s) => s.dataset.section === 'about')
+  if (aboutSection) {
+    groupSectionCards(aboutSection, [
+      { key: 'about.brand', title: '品牌与版本' },
+      {
+        key: 'about.cache',
+        title: '缓存与隐私',
+        description: '本地翻译缓存用于减少重复请求。',
+      },
+    ])
+  }
+
+  // 分组完成后通知 `options.js` 重新同步「缓存与隐私」等后绑定控件
+  // （事件委托已覆盖点击/切换，这里只补初始勾选态）。
+  document.dispatchEvent(new CustomEvent('settings-v2-card-grouped'))
+
+  // 首屏：按 hash / 默认 basic-page（general）
+  const initial = ALL_ITEMS.find((i) => i.hash === location.hash && i.section)
+  activate(initial?.section ?? 'general', initial?.hash ?? '#general', false)
+  // ⚠️ `options.js` 的 `init()` 是异步的（要等 `config:get`）⇒ 它的
+  // 「条件显示行」状态可能**晚于**本次转换 ⇒ 这里再触发一次同步。
+  // （转换时若 `row.hidden` 已是 true，`modernizeFields` 已带过来。）
+  window.setTimeout(() => {
+    document.dispatchEvent(new CustomEvent('imt-refresh-conditional-rows'))
+  }, 0)
+  window.addEventListener('hashchange', () => {
+    // ⚠️ 用 `parseRouteTarget` 剥掉 `?target=` 再匹配，否则带 target 的 hash
+    //   全等匹配不上任何导航项 ⇒ 分区不切换（原版靠 React 重挂载，无此问题）。
+    const { route } = parseRouteTarget(location.hash)
+    const item = ALL_ITEMS.find((i) => i.hash === route && i.section)
+    if (!item?.section) return
+    // ⚠️ **只为「用户直接改地址栏 / 点侧栏链接」切换分区**。
+    //   若该分区**已经是**当前分区就**什么都不做** —— 否则 `navigateToTarget()`
+    //   先 `activate()` 再落地后，浏览器迟到的 `hashchange` 会再跑一次
+    //   `activate()`，把刚拿到的焦点冲掉（实测：高亮在、`activeElement` 回到
+    //   `BODY`）。原版 `hashchange` 只做 `C(globalThis.location.hash)` 这类
+    //   纯状态同步，不重挂载 DOM，因此没有这个副作用。
+    if (item.section === currentSection) return
+    activate(item.section, route, false)
+  })
+
+  // `#route?target=<id>` 的落地（原版 `En()`）：hash 变化或同-hash 重放事件时
+  // 展开祖先 <details> → 滚到行 → 聚焦 → 高亮 1.6s。
+  installTargetNavigation()
+  // 首屏若带 `?target=`（如从 popup 深链过来）也要落地一次。
+  applyRouteTarget(parseRouteTarget(location.hash).target)
+
+  // 快捷键 ⌘K / Ctrl+K 打开搜索
+  document.addEventListener('keydown', (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault()
+      openSearch()
+    }
+  })
+}
+
+function manifestVersion(): string {
+  try {
+    return chrome.runtime.getManifest().version
+  } catch {
+    return ''
+  }
+}
+
+/** 可路由的 section id 白名单 —— 对应原版 `dve()` 里的那一串判断。 */
+const ROUTE_SECTIONS = new Set([
+  'general',
+  'developer',
+  'advanced',
+  'rules',
+  'translation-rules',
+  'selection_translation',
+  'selection-translation',
+  'area-translation',
+  'mouse_hover',
+  'input',
+  'ai-writing',
+  'ai',
+  'terms',
+  'ai-refined',
+  'services',
+  'shortcuts',
+  'import_export',
+  'about',
+  'subtitle',
+  'manga',
+  'floating',
+])
+
+/**
+ * 解析 `#route?target=<id>`。
+ *
+ * 原版 `dve(e)` @4558897 附近：
+ * ```js
+ * function dve(e){
+ *   let[t,n=""]=e.slice(1).split("?");
+ *   if(t!=="general" && ... && t!=="floating") return null;
+ *   let r=new URLSearchParams(n), i=r.get("target") ?? ...;
+ *   let o=Dp(e);
+ *   return l3.find(a=>a.id===i && `#${a.route}`===o) || null;
+ * }
+ * ```
+ * 原版末尾会拿 `id` 回查 `l3` 注册表；我们没有该表，等价条件退化为
+ * 「`target` 非空即视为有效」，由调用方按 `data-settings-target` 找节点
+ * （找不到就什么也不做，与原版 `if (l) {...}` 的容错一致）。
+ */
+export function parseRouteTarget(hash: string): { route: string; target: string | null } {
+  const [rawRoute, rawQuery = ''] = hash.slice(1).split('?')
+  const route = `#${rawRoute}`
+  if (!ROUTE_SECTIONS.has(rawRoute)) return { route: hash, target: null }
+  const target = new URLSearchParams(rawQuery).get('target')
+  return { route, target }
+}
+
+/**
+ * 滚动到并高亮一个设置项。逐条对应原版 `En(e)` 里的 `o()`：
+ *
+ * ```js
+ * let l = document.querySelector(`[data-settings-target="${s.id}"]`);
+ * if (l) {
+ *   for (let u=l.parentElement; u; u=u.parentElement)
+ *     u instanceof HTMLDetailsElement && (u.open = !0);
+ *   l.scrollIntoView({behavior:"smooth", block:"center"});
+ *   l.focus({preventScroll:!0});
+ *   l.classList.remove("settings-v2-target-highlight");
+ *   l.offsetWidth;                       // 强制重排，让动画能重放
+ *   l.classList.add("settings-v2-target-highlight");
+ *   n = l;
+ *   r = setTimeout(i, 1600);             // 1600ms 后移除高亮
+ * }
+ * ```
+ */
+let highlightedTarget: HTMLElement | null = null
+let highlightTimer = 0
+
+function clearTargetHighlight(): void {
+  if (highlightTimer) window.clearTimeout(highlightTimer)
+  highlightTimer = 0
+  highlightedTarget?.classList.remove('settings-v2-target-highlight')
+  highlightedTarget = null
+}
+
+/** 原版 `hV` 事件名：同一 hash 重复定位时靠它重放滚动/高亮。 */
+const TARGET_EVENT = 'settings-v2-target'
+
+/**
+ * 切到某个导航页（不定位到具体行）。对应原版 `globalThis.location.hash = re.routeHash`。
+ */
+export function navigateToRoute(hash: string, section: string): void {
+  if (location.hash === hash) {
+    activate(section, hash, false)
+    return
+  }
+  // 原版直接赋 `location.hash`（会进历史栈）⇒ 这里同样用赋值，保持后退可用。
+  location.hash = hash
+}
+
+/**
+ * 定位到一个设置项。对应原版 `gve(e)` @2423482：
+ *
+ * ```js
+ * function na(e){ return `#${e.route}?target=${encodeURIComponent(e.id)}` }
+ * function gve(e){
+ *   let t = na(e);
+ *   if (globalThis.location.hash === t) { globalThis.dispatchEvent(new Event(hV)); return }
+ *   globalThis.location.hash = t
+ * }
+ * ```
+ */
+export function navigateToTarget(entry: SearchEntry): void {
+  const hash = `${entry.routeHash}?target=${encodeURIComponent(entry.id)}`
+  if (location.hash === hash) {
+    // 同 hash：只派发事件让 `En()` 重放滚动与高亮（原版行为）
+    window.dispatchEvent(new Event(TARGET_EVENT))
+    return
+  }
+  location.hash = hash
+  // ⚠️ **必须先切分区**：原版靠 React 重挂载，`En()` 只管滚/高亮，
+  //   而我们的分区切换是手写的（`activate`）。真实浏览器里 `hashchange`
+  //   处理器按 `ALL_ITEMS.find(i => i.hash === location.hash)` 全等匹配，
+  //   带 `?target=` 的 hash **永远匹配不上** ⇒ 分区不切 ⇒ 目标行所在分区
+  //   是隐藏的，滚过去也看不见。
+  const navItem = ALL_ITEMS.find((i) => i.hash === entry.routeHash)
+  if (navItem?.section) activate(navItem.section, hash, false)
+  // ⚠️ 注册项在 DOM 中不存在时**静默 no-op**（原版 `En()` 的 `querySelector`
+  //   取不到就 `return`，哈希照样变，但不滚动、不高亮）—— 见 `applyRouteTarget`。
+  // ⚠️ 原版依赖 `hashchange` 回调落地；实测 jsdom（单测）赋 hash 不派发该事件，
+  //   而真实浏览器是异步派发 ⇒ 这里**同步补一次**。重复执行是幂等的
+  //   （`applyRouteTarget` 先移除再加类，并重置 1.6s 计时器），与原版行为一致。
+  applyRouteTarget(entry.id)
+}
+
+/**
+ * 监听 hash 变化并把 `?target=` 落到具体行。对应原版 `En()` @2423482：
+ * `hashchange` 与 `settings-v2-target` 两个事件走同一处理。
+ */
+export function installTargetNavigation(): void {
+  const handle = (): void => {
+    const parsed = parseRouteTarget(location.hash)
+    if (!parsed.target) return
+    applyRouteTarget(parsed.target)
+  }
+  window.addEventListener('hashchange', handle)
+  window.addEventListener(TARGET_EVENT, handle)
+}
+
+export function applyRouteTarget(target: string | null): void {
+  if (!target) return
+  const node = document.querySelector<HTMLElement>(`[data-settings-target="${target}"]`)
+  if (!node) return
+  // ⚠️ 目标节点必须可编程聚焦。原版在**渲染时就**给每个可定位节点写了
+  //   `tabIndex:-1`（`c("section",{…,tabIndex:-1})`）；我们的 `data-settings-target`
+  //   有一部分是静态写在 HTML 上的，`modernizeRow()` 重建行时只搬运属性、
+  //   不带 `tabindex` ⇒ 运行时 `getAttribute('tabindex')` 是 `null`，
+  //   `focus()` 对非可聚焦元素直接无效（不报错，`activeElement` 仍是 `BODY`）。
+  //   这里补一次，保证与原版「渲染即带 tabIndex」等价。
+  if (node.tabIndex !== -1) node.tabIndex = -1
+  // ⚠️ `HTMLDetailsElement` 在 jsdom 里存在，但为稳妥仍做能力检测。
+  const DetailsCtor = (globalThis as { HTMLDetailsElement?: typeof HTMLDetailsElement })
+    .HTMLDetailsElement
+  if (DetailsCtor) {
+    for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+      if (parent instanceof DetailsCtor) parent.open = true
+    }
+  }
+  // ⚠️ **顺序是「瞬时入视口 → 聚焦 → 平滑滚动」**，不是原版字面的
+  //   `scrollIntoView ; focus`。原版是 React 重挂载后异步落地，不暴露这个问题；
+  //   我们实测（真实 Edge）：目标行在滚动容器里且当前**不在视口**时，
+  //   `node.focus()` 被 Chromium 直接忽略（不抛错，`activeElement` 仍是 `BODY`），
+  //   高亮正常但焦点丢失。
+  //   先用 `block:"center"` 的**瞬时**滚动把行放进视口（`behavior:"auto"`），
+  //   再 `focus()`，最后做原版的平滑滚动（视觉上与原版一致，因为起点已在中心附近）。
+  // ⚠️ jsdom（单测）没有 `scrollIntoView` ⇒ 能力检测，否则会抛错中断后面的高亮。
+  const canScroll = typeof node.scrollIntoView === 'function'
+  if (canScroll) node.scrollIntoView({ block: 'center' })
+  // ⚠️ 同样做能力检测：某些环境（jsdom）的 `focus` 不接受 options 参数。
+  try {
+    node.focus({ preventScroll: true })
+  } catch {
+    node.focus()
+  }
+  if (canScroll) node.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  clearTargetHighlight()
+  node.classList.remove('settings-v2-target-highlight')
+  // 强制重排，允许动画重放（原版同样写法）。jsdom 里该属性存在但为 0，不影响。
+  void node.offsetWidth
+  node.classList.add('settings-v2-target-highlight')
+  highlightedTarget = node
+  highlightTimer = window.setTimeout(clearTargetHighlight, 1600)
+  // ⚠️ **焦点要在下一帧再补一次**。同一 tick 里刚刚 `section.hidden = false`
+  //   （`activate()`）时，Chromium 还没为重排后的节点建立可聚焦状态 ⇒
+  //   紧接的 `focus()` 会被静默忽略（实测 `activeElement` 仍是 `BODY`，
+  //   等一帧后手动 `focus()` 则成功）。原版靠 React 重挂载天然隔了一帧。
+  window.requestAnimationFrame(() => {
+    if (highlightedTarget !== node) return // 已被下一次跳转取代
+    try {
+      node.focus({ preventScroll: true })
+    } catch {
+      node.focus()
+    }
+  })
+}
+
+/** 当前展示的分区 id（`activate()` 维护，供 `hashchange` 判断是否需要真的切换）。 */
+let currentSection = ''
+
+function activate(sectionId: string, hash: string, updateHash = true): void {
+  currentSection = sectionId
+  for (const section of document.querySelectorAll<HTMLElement>('section.settings-v2-section')) {
+    section.hidden = section.dataset.section !== sectionId
+  }
+  const parsed = parseRouteTarget(hash)
+  for (const link of document.querySelectorAll<HTMLElement>('.settings-v2-nav-item')) {
+    link.classList.toggle(
+      'is-active',
+      link.getAttribute('data-nav-id') ===
+        ALL_ITEMS.find((i) => i.section === sectionId && i.hash === parsed.route)?.id,
+    )
+  }
+  if (updateHash && location.hash !== hash) window.history.replaceState(null, '', hash)
+}
+
+/**
+ * 搜索结果的图标名。原版每条结果渲染 `D.iconPath`（该条目所属导航页的图标）；
+ * 本项目图标是内联 SVG ⇒ 按 `routeHash` 反查导航项并复用其 `icon`。
+ */
+function navIconName(entry: SearchEntry): string {
+  const item = ALL_ITEMS.find((i) => i.hash === entry.routeHash)
+  return item?.icon ?? 'settings'
+}
+
+/**
+ * 构建搜索条目表。逐行对应原版 `_Pe(e)`（`options_v2.js` @4547104）。
+ *
+ * 原版结构：
+ * ```js
+ * function _Pe(e){
+ *   let t=[], n=new Map;
+ *   for (let r of Fc) for (let i of r.items) {            // ① 导航页
+ *     if (i.gate&&!e.gates[i.gate] || i.target.kind!=="internal") continue;
+ *     let o=c5(i,e), a={label:o, iconPath:i.iconPath, routeHash:i.target.hash};
+ *     n.set(i.target.hash.slice(1), a);
+ *     t.push({id:`page:${i.id}`, kind:"page", label:o, pageLabel:o, ...})
+ *   }
+ *   for (let r of l3) {                                    // ② 设置项
+ *     if (e.itemAvailability?.[r.id]===!1 || r.gate&&!e.gates[r.gate]) continue;
+ *     let i=n.get(r.route); if (!i) continue;
+ *     let o=e.translate(r.labelKey, ...);
+ *     t.push({id:r.id, kind:"setting", label:o||r.labelKey, pageLabel:i.label, ...})
+ *   }
+ *   return t
+ * }
+ * ```
+ *
+ * ⚠️ **索引来自静态注册表，不从 DOM 反推**（`./search-registry.ts` = 原版 `l3`）。
+ * 原版 ② 遍历的是一张写死的 154 条表，粒度是设置项。测试与 `En()` 都依赖这张表：
+ * 某些注册项在本项目的 DOM 里不存在（SPEC §3.2 排除的功能），原版此时
+ * `En()` 的 `querySelector` 返回 `null` ⇒ **静默 no-op**（哈希照样变、但不滚不高亮）。
+ * 我们照此行为：条目照样出现在结果里，点击后 `applyRouteTarget` 找不到目标就返回。
+ *
+ * 与原版的两处必要差异（均为「本项目没有该项」导致，非算法差异）：
+ * 1. `gate` 机制：原版按 `gates` 过滤（会员/移动端等能力位），本项目无会员体系 ⇒ 无 gate。
+ * 2. `itemAvailability`：原版用它隐藏当前不可用的设置（如仅图标模式才有意义的项），
+ *    本项目的等价判据是**该注册项在当前 DOM 里有没有对应元素**；没有就保留条目
+ *    （与原版一致：条目在、点击 no-op），但若连**所属导航页**都没有（如
+ *    `subtitle` / `manga` / `floating` / `developer` / `input` / `account`），
+ *    则与原版 `if (!i) continue` 一致地跳过 —— 因为 `pageLabel` 无处可取。
+ */
+function buildSearchEntries(): SearchEntry[] {
+  const entries: SearchEntry[] = []
+  // ① 导航页条目（原版第一个循环）。`routeHash` 即导航项的哈希。
+  const pageLabels = new Map<string, { label: string; hash: string }>()
+  for (const item of ALL_ITEMS) {
+    const route = item.hash.slice(1)
+    pageLabels.set(route, { label: item.label, hash: item.hash })
+    entries.push({
+      id: `page:${item.id}`,
+      kind: 'page',
+      label: item.label,
+      pageLabel: item.label, // 原版：page 类条目 pageLabel = label
+      routeHash: item.hash,
+    })
+  }
+  // ② 设置项条目（原版第二个循环）：遍历静态注册表。
+  for (const record of ORIGINAL_SEARCH_REGISTRY) {
+    // 原版 `if (!i) continue`：所属导航页不存在 ⇒ 跳过（`pageLabel` 无处可取）。
+    const page = pageLabels.get(record.route)
+    if (!page) continue
+    const target = document.querySelector<HTMLElement>(`[data-settings-target="${record.id}"]`)
+    // 原版给可定位行补 `tabIndex=-1`（`focus()` 的前提）。目标不存在就跳过该步，
+    // 条目本身仍然保留（原版 `_Pe` 不做 DOM 探测）。
+    if (target) {
+      if (target.tabIndex !== -1) target.tabIndex = -1
+      if (target.hidden) continue
+    }
+    entries.push({
+      id: record.id,
+      kind: 'setting',
+      label: record.label,
+      pageLabel: page.label,
+      routeHash: page.hash,
+      target: target ?? undefined,
+    })
+  }
+  return entries
+}
+
+/**
+ * 打开搜索对话框。逐行对应原版 `UPe`（`options_v2.js` @4551714）。
+ *
+ * 原版行为清单（每条都在下面实现）：
+ * - 打开时：**记住**打开前的 `activeElement`、清空输入、`body.style.overflow="hidden"`；
+ *   关闭时恢复 `overflow` 并把焦点还给原元素。
+ * - `Escape` 关闭；`Tab` 在对话框内**循环**（首/尾互跳）。
+ * - `↑`/`↓` 移动高亮（`(l + n + len) % len` 环形），`Enter` 选中当前项。
+ * - 输入有 500ms 防抖后才上报 `onQuery`（埋点）。
+ * - 结果：`role="listbox"` + `role="option"` + `aria-selected`，
+ *   首项默认高亮（`is-active`），高亮项变化时 `scrollIntoView({block:"nearest"})`。
+ * - 空查询 ⇒ 显示 `hint`；有查询无结果 ⇒ 显示 `empty`。
+ * - 输入框是 `role="combobox"`，带 `aria-autocomplete/aria-controls/aria-expanded/aria-activedescendant`。
+ */
+function openSearch(): void {
+  if (document.querySelector('.settings-v2-search-dialog')) return
+  const dialog = createEl('div', 'settings-v2-search-dialog')
+
+  // 背景遮罩：原版是 `<button tabindex="-1" aria-label="关闭搜索">`
+  const backdrop = createEl('button', 'settings-v2-search-dialog-backdrop')
+  backdrop.type = 'button'
+  backdrop.tabIndex = -1
+  backdrop.setAttribute('aria-label', t('ui_6cf3978a')) // 关闭搜索
+  backdrop.addEventListener('click', () => closeSearch())
+
+  const panel = createEl('section', 'settings-v2-search-dialog-panel')
+  panel.setAttribute('role', 'dialog')
+  panel.setAttribute('aria-modal', 'true')
+  panel.setAttribute('aria-labelledby', 'settings-v2-search-title')
+
+  const header = createEl('header', 'settings-v2-search-dialog-header')
+  const title = createEl('h2', '', t('ui_c55c42d1')) // 搜索设置项
+  title.id = 'settings-v2-search-title'
+  header.appendChild(title)
+  const close = createEl('button', '')
+  close.type = 'button'
+  close.setAttribute('aria-label', t('ui_6cf3978a'))
+  // 原版用 24×24 的 X 图标（`settings-v2-search-close-icon`），不是文字 ×
+  close.appendChild(icon('close', 'settings-v2-search-close-icon'))
+  close.addEventListener('click', () => closeSearch())
+  header.appendChild(close)
+  panel.appendChild(header)
+
+  const inputWrap = createEl('label', 'settings-v2-search-dialog-input')
+  const input = createEl('input', '')
+  input.type = 'search'
+  input.setAttribute('role', 'combobox')
+  input.placeholder = t('ui_c55c42d1') // 搜索设置项
+  input.setAttribute('aria-label', t('ui_c55c42d1'))
+  input.setAttribute('aria-autocomplete', 'list')
+  input.setAttribute('aria-controls', 'settings-v2-search-results')
+  input.setAttribute('aria-expanded', 'false')
+  inputWrap.appendChild(input)
+  // 输入框右侧的放大镜（原版 `c("img",{src:"icons/settings-v2-mobile/search.svg",width:"18",height:"18"})`）
+  inputWrap.appendChild(icon('search', 'settings-v2-search-dialog-icon'))
+  panel.appendChild(inputWrap)
+
+  const resultsBox = createEl('div', 'settings-v2-search-results')
+  resultsBox.id = 'settings-v2-search-results'
+  resultsBox.setAttribute('aria-live', 'polite')
+  panel.appendChild(resultsBox)
+
+  dialog.appendChild(backdrop)
+  dialog.appendChild(panel)
+
+  // 状态（原版 `useState`：query / activeIndex / composing）
+  let matches: SearchEntry[] = []
+  let activeIndex = 0
+  let composing = false
+  let open = true
+
+  const allEntries = buildSearchEntries()
+
+  /** 关闭：恢复 `body` 滚动、把焦点还给打开前的元素（原版 cleanup）。 */
+  const closeSearch = (): void => {
+    if (!open) return
+    open = false
+    document.removeEventListener('keydown', onKeyDown)
+    document.body.style.overflow = ''
+    dialog.remove()
+    // ⚠️ **不恢复焦点到打开前的元素**。原版 `UPe` 的点击路径是
+    //   `A(!1)`（关闭弹层）→ `gve(re.target)`（改 hash / 派发事件）
+    //   —— 焦点由随后落地的 `En()` 交给**目标行**（`l.focus({preventScroll:true})`）。
+    //   我们先前自造了 `previousFocus?.focus()`，它会在 `navigateToTarget()` 之后
+    //   把焦点抢回搜索按钮（实测 `activeElement` 停在 `BODY`／按钮上），
+    //   导致「跳到了但没聚焦」。已删除。
+  }
+
+  /** 渲染结果区。原版：空查询 ⇒ hint，有查询无结果 ⇒ empty，否则 ul[role=listbox]。 */
+  const render = (): void => {
+    matches = searchEntries(allEntries, input.value)
+    activeIndex = 0
+    resultsBox.replaceChildren()
+    const trimmed = input.value.trim()
+    if (!trimmed) {
+      const hint = createEl('p', 'settings-v2-search-message', t('ui_db2aca52'))
+      resultsBox.appendChild(hint)
+    } else if (matches.length === 0) {
+      const empty = createEl('p', 'settings-v2-search-message', t('ui_452f3184'))
+      resultsBox.appendChild(empty)
+    } else {
+      const list = createEl('ul', '')
+      list.setAttribute('role', 'listbox')
+      matches.forEach((entry, index) => {
+        const li = createEl('li', '')
+        const button = createEl('button', index === activeIndex ? 'is-active' : '')
+        button.id = `settings-v2-search-result-${index}`
+        button.type = 'button'
+        button.setAttribute('role', 'option')
+        button.setAttribute('aria-selected', index === activeIndex ? 'true' : 'false')
+        button.appendChild(icon(navIconName(entry), 'settings-v2-search-result-icon'))
+        const span = createEl('span', '')
+        span.appendChild(createEl('strong', '', entry.label))
+        if (entry.kind === 'setting' && entry.pageLabel) {
+          span.appendChild(createEl('small', '', entry.pageLabel))
+        }
+        button.appendChild(span)
+        button.addEventListener('mouseenter', () => setActive(index))
+        button.addEventListener('click', () => select(entry))
+        li.appendChild(button)
+        list.appendChild(li)
+      })
+      resultsBox.appendChild(list)
+    }
+    input.setAttribute('aria-expanded', matches.length > 0 ? 'true' : 'false')
+    if (matches.length > 0) {
+      input.setAttribute('aria-activedescendant', `settings-v2-search-result-${activeIndex}`)
+    } else {
+      input.removeAttribute('aria-activedescendant')
+    }
+  }
+
+  /** 设置高亮项（原版 `u(n)`，并 `scrollIntoView({block:"nearest"})`）。 */
+  const setActive = (index: number): void => {
+    if (matches.length === 0) return
+    activeIndex = Math.min(index, Math.max(matches.length - 1, 0))
+    for (const [i, button] of Array.from(
+      resultsBox.querySelectorAll<HTMLButtonElement>('[id^="settings-v2-search-result-"]'),
+    ).entries()) {
+      const active = i === activeIndex
+      button.classList.toggle('is-active', active)
+      button.setAttribute('aria-selected', active ? 'true' : 'false')
+    }
+    input.setAttribute('aria-activedescendant', `settings-v2-search-result-${activeIndex}`)
+    document
+      .getElementById(`settings-v2-search-result-${activeIndex}`)
+      ?.scrollIntoView({ block: 'nearest' })
+  }
+
+  /**
+   * 选中一条。对应原版 `UPe` 的 `P(D)` + `Ee(onSelect)`：
+   *
+   * ```js
+   * let P = D => { v(); i(D, d.current); D.target && (w.current = null); r() }
+   * let Ee = (re, Q) => {
+   *   ...埋点...
+   *   A(!1)                                  // 关闭弹层
+   *   if (re.target) { ee && JK(na(re.target), C); gve(re.target); return }
+   *   if (ee) { JK(re.routeHash, C); return }
+   *   globalThis.location.hash = re.routeHash
+   * }
+   * ```
+   *
+   * - **设置项**（`kind:"setting"`）⇒ `gve(entry)`：把 hash 改成
+   *   `#<route>?target=<id>` 并派发 `settings-v2-target`（同一 hash 时只派发）
+   *   ⇒ 由 `En()` 展开 `<details>`、`scrollIntoView(center)`、`focus` 并高亮 1.6s。
+   * - **导航页**（`kind:"page"`）⇒ 只切 hash（`#<route>`），不定位到行。
+   */
+  const select = (entry: SearchEntry): void => {
+    closeSearch()
+    if (entry.kind === 'setting') {
+      navigateToTarget(entry)
+      return
+    }
+    const navItem = ALL_ITEMS.find((i) => i.hash === entry.routeHash)
+    if (navItem?.section) navigateToRoute(navItem.hash, navItem.section)
+  }
+
+  /** 键盘：Escape 关闭 / Tab 循环 / ↑↓ 移动 / Enter 选中（原版 `L` 与 `O`）。 */
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      closeSearch()
+      return
+    }
+    if (event.key === 'Tab') {
+      const focusables = Array.from(
+        panel.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])'),
+      )
+      if (focusables.length === 0) return
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      const current = document.activeElement
+      if (event.shiftKey && (current === first || !panel.contains(current))) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && (current === last || !panel.contains(current))) {
+        event.preventDefault()
+        first.focus()
+      }
+      return
+    }
+    // 原版：`if (D.isComposing || m.current || !A.length) return`
+    if (composing || matches.length === 0) return
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      setActive((activeIndex + step + matches.length) % matches.length)
+      return
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      const entry = matches[Math.min(activeIndex, Math.max(matches.length - 1, 0))]
+      if (entry) select(entry)
+    }
+  }
+
+  // 输入：原版 `onInput` 立即 setState；中文输入法组合期间不触发。
+  input.addEventListener('compositionstart', () => {
+    composing = true
+  })
+  input.addEventListener('compositionend', () => {
+    composing = false
+    render()
+  })
+  input.addEventListener('input', () => {
+    if (composing) return
+    render()
+  })
+
+  document.addEventListener('keydown', onKeyDown)
+  document.body.appendChild(dialog)
+  document.body.style.overflow = 'hidden'
+  render()
+  input.focus()
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', buildShell)
+} else {
+  buildShell()
+}
+
+export {}

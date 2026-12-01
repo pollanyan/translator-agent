@@ -8,6 +8,11 @@
 import { z } from 'zod'
 
 import { TRANSLATION_FONTS } from '../translation-fonts.ts'
+import {
+  SELECTION_LANG_OVERRIDES,
+  SELECTION_PROMPT,
+  SELECTION_SYSTEM_PROMPT,
+} from '../selection-prompts.ts'
 
 /** 翻译展示模式。原版 `translationMode`：`dual`（双语）/ `translation`（仅译文）。 */
 export const translationModeSchema = z.enum(['dual', 'translation'])
@@ -31,6 +36,8 @@ export const generalRuleSchema = z.looseObject({
   blockMinTextCount: z.number().int().min(0).default(24),
   /** 块级最小词数。原版 4。 */
   blockMinWordCount: z.number().int().min(0).default(4),
+  /** 段落二次切分规则（v1.35.4 新增，出厂 `[]`）。 */
+  paragraphGroupingRules: z.array(z.string()).default([]),
   /** 侧栏最大字符数。原版 1000。 */
   asideMaxTextCount: z.number().int().min(0).default(1000),
   /** 侧栏最大词数。原版 200。 */
@@ -801,6 +808,155 @@ export const generalRuleSchema = z.looseObject({
       'header.selectors': ['header', '.main-navbar'],
       'header.enableTranslate': false,
     }),
+
+  /**
+   * **鼠标悬停翻译**（原版 `generalRule.mouseHover*`，v0.0.82 落地）。
+   *
+   * 原版证据（`recovery-v1.35.4-unpack/wakaru-unpack/content_main/entry.js`）：
+   * - `mouseHoverHoldKey`（:37989）：`Off`（关闭，默认）/ `Ctrl` / `Shift` / `Alt` /
+   *   `Auto`（纯悬停自动翻译）/ `MouseHoldKeyPressHold`（按住左键）；
+   *   合法枚举见 `content_main/Ce.js:610-620`；
+   * - `mouseHoverPreferenceKey`（:38125）：用户偏好键，出厂 `Ctrl`；
+   * - `mouseHoverEffect`（:38160）：`translateRestore` / `translateOnly` / `restoreOnly`，
+   *   出厂（未配置时代码默认）`translateRestore`；
+   * - `mousePressHoldTranslateDelay`（:38434）：按住左键的延迟，出厂 `800`；
+   * - `mouseHoverExcludeSelectors`（:38210）：悬停时**额外**排除的选择器；
+   * - 组合键判定窗口 `mouseModifierKeyPressTimeout`（顶层，出厂 `400`）——
+   *   「单修饰键」与「组合键」的区分（:38031-38073）。
+   *
+   * ⚠️ **出厂默认关闭**（`mouseHoverHoldKey = "Off"`）⇒ 默认不注册任何监听，
+   * 这是保真度硬点（用户主动开启后才生效）。
+   */
+  mouseHoverHoldKey: z
+    .enum(['Off', 'Ctrl', 'Shift', 'Alt', 'Auto', 'MouseHoldKeyPressHold', 'OtherCustom', 'Other'])
+    .or(z.string())
+    .default('Off'),
+  mouseHoverPreferenceKey: z.string().default('Ctrl'),
+  mouseHoverEffect: z
+    .enum(['translateRestore', 'translateOnly', 'restoreOnly'])
+    .default('translateRestore'),
+  mousePressHoldTranslateDelay: z.number().int().min(0).default(800),
+  // ⚠️ **2026-11-28 撤销 `generalRule.mouseHoverEnable`**（v0.0.86 自造字段）。
+  // 取证：`grep -rn "mouseHoverEnable" recovery-v1.35.4-unpack/wakaru-unpack/`
+  // **零命中**；出厂配置里也没有 ⇒ 原版**没有**独立的「启用悬停翻译」开关。
+  // 原版用**触发键下拉里的「什么都不做」**（值 `"Off"`，文案
+  // `mouseHoldKeyOff` = "Do nothing"）表达禁用 ——
+  // 判定式 `k8e()`（`options_v2/entry.js:115773-115784`）：
+  // `enabled = (generalRule.mouseHoverHoldKey !== "Off")`。
+  /**
+   * **自定义鼠标悬停快捷键**（原版 `generalRule.mouseHoverCustomKey`）。
+   *
+   * 原版证据：`options_v2/entry.js:138479`（文案 `settingsV2.mouseHover.mouseHoverCustomKeyTitle`，
+   * 占位 `mouseHoverShortcutPlaceholder`）—— 触发键选 `Other`（自定义）时才显示。
+   */
+  mouseHoverCustomKey: z.string().default(''),
+  mouseHoverExcludeSelectors: z
+    .array(z.string())
+    .default([
+      '[contenteditable=true] *',
+      'rp',
+      'rt',
+      '.prism-code',
+      '.enlighter-code',
+      '.rc-CodeBlock',
+      '[role=code]',
+      'table.highlight',
+      'div[class^=codeBlockContent]',
+      'div[class^=codeBlockLines]',
+      '.material-icons',
+      'material-icon',
+      'i.fa',
+      'i[class^=fa-]',
+      '.google-symbols.notranslate',
+      '[aria-hidden=true]',
+      '.imt-fb-container *',
+    ]),
+
+  /**
+   * **划词翻译**（原版 `generalRule.selectionTranslation`，v0.0.82 落地）。
+   *
+   * 原版证据：
+   * - 出厂值：`recovery-v1.35.4-unpack/original-default-config.json`
+   *   → `generalRule.selectionTranslation`（11 个子键）；
+   * - 触发模式分发：`content_main/entry.js:47421-47470`，
+   *   合法值 `direct` / `icon` / `mini` / `Ctrl` / `Alt` / `Shift`
+   *   （UI 侧枚举见 `entry.js:67180-67197`，快捷键常量见 `Ce.js:643-647`）；
+   * - 图标触发方式 `triggerModeForIcon`：`hover` / `click`
+   *   （`entry.js:47175-47178` 的 `oxe()`）；
+   * - 同语言开关 `enableWhenSameLanguage`（`entry.js:47488-47500` 的 `jV()`）：
+   *   为 `true` 时**永远翻译**，为 `false` 时检测源语言，源==目标则跳过；
+   * - URL 屏蔽只看 `excludeMatches`（`content_main/ose.js:1643-1651` 的 `PO()`）。
+   */
+  selectionTranslation: z
+    .looseObject({
+      enable: z.boolean().default(false),
+      urlPattern: z
+        .looseObject({
+          matches: z.array(z.string()).default([]),
+          excludeMatches: z.array(z.string()).default([]),
+        })
+        .prefault({}),
+      enableAutoRead: z.boolean().default(false),
+      enableWhenSameLanguage: z.boolean().default(true),
+      /**
+       * 划词触发方式（原版 `generalRule.selectionTranslation.triggerMode`）。
+       *
+       * ⚠️ **2026-11-28（F-097）**：原版 v1.35.4 的设置页用 **3 张大卡片**
+       * （图标 / 快捷键 / 直接显示），`options_v2/entry.js:126362-126392`；
+       * 写回时 `triggerMode` 存的是**键名**（`Ctrl`/`Alt`/`Shift`）——
+       * 判定式 `gDe()`（`:120699-120713`）+ 写回 `$g()`（`:120726-120738`）。
+       * ⇒ 值域 = `icon` / `direct` / 键名；`mini` 是 v1.34.4 的旧值，
+       *   content 侧仍兼容（`ixe()`，`content_main/entry.js:47159-47169`）。
+       *
+       * ⚠️ **2026-11-29（D-033 附带修正）**：出厂默认**必须**是 `mini`
+       * （原版 v1.35.4 `default_config.json` 的
+       * `generalRule.selectionTranslation.triggerMode` = `"mini"`）。
+       * F-097 曾改成 `icon`，理由是「原版 v1.35.4 卡片默认值」—— **错了**：
+       * 原版 UI 把 `mini` 映射成「图标」卡片（`x7()`，`options_v2/entry.js:120690`，
+       * 末行 `return "icon"`）**只是显示层的归一**，存储层原值仍是 `mini`。
+       * 且 `mini` 与 `icon` **行为不同**：`edt()`（`content_main/entry.js:47647`）
+       * `let a = r === "icon" ? 20 : 10;` ⇒ 划词图标距选区的偏移
+       * `icon` = 20px、`mini` = 10px ⇒ 出厂用 `icon` 会让图标位置偏 10px。
+       * ⇒ 出厂默认改回 `mini`（`verify:config` 也会因此恢复全绿）。
+       */
+      triggerMode: z
+        .enum(['direct', 'icon', 'mini', 'Ctrl', 'Alt', 'Shift'])
+        .or(z.string())
+        .default('mini'),
+      triggerModeForIcon: z.enum(['hover', 'click']).default('hover'),
+      /**
+       * **划词图标样式**（原版 `selectionTranslation.iconStyle`）。
+       *
+       * 原版证据：`options_v2/entry.js:126421` 附近的「划词图标」下拉
+       * （文案 `settingsV2.selection.iconStyle`）—— 小圆点（mini）/ 划词图标（logo）。
+       * ⚠️ 本项目**只有 mini 样式**（`triggerMode === 'icon'` 时用 logo 按钮），
+       * 见 ALIGNMENT F-093（有意差异）。
+       */
+      iconStyle: z.enum(['mini', 'icon']).default('mini'),
+      /**
+       * 划词提示词（原版 `generalRule.selectionTranslation.prompts`）。
+       *
+       * 覆盖优先级（原版 `k2e()`，`entry.js:42017-42035`）：
+       * 服务+语对 → 语对 → 服务 → 全局默认。
+       * 本项目落地**全局默认 + 语对覆盖**两级（服务级覆盖留给后续扩展）。
+       */
+      prompts: z
+        .looseObject({
+          selectionSystemPrompt: z.string().default(SELECTION_SYSTEM_PROMPT),
+          selectionPrompt: z.string().default(SELECTION_PROMPT),
+          langOverrides: z
+            .array(
+              z.looseObject({
+                id: z.string(),
+                selectionSystemPrompt: z.string().optional(),
+                selectionPrompt: z.string().optional(),
+              }),
+            )
+            .default([...SELECTION_LANG_OVERRIDES]),
+        })
+        .prefault({}),
+    })
+    .prefault({}),
 })
 
 export type GeneralRule = z.infer<typeof generalRuleSchema>
@@ -868,8 +1024,12 @@ export const userSettingsSchema = z.looseObject({
    * 在 gpe.wikipedia 上却译了页头 UI」这个看似矛盾的现象。
    */
   translationArea: z.enum(['body', 'main']).default('main'),
-  /** 同语言检查。原版默认 true。 */
-  sameLangCheck: z.boolean().default(true),
+  /**
+   * 同语言检查（原版顶层 `sameLangCheck`）。
+   * v1.35.4 出厂改为 **false**（v1.34.4 为 true）⇒ 默认不再弹同语言 toast；
+   * 判定语义未变（`hbe()` entry.js:22322-22326 = 原 `Cde()`）。
+   */
+  sameLangCheck: z.boolean().default(false),
   /**
    * 「总是翻译 / 从不翻译」**语言**模式（原版顶层 `translationLanguagePattern`）。
    *
@@ -1050,6 +1210,68 @@ export const userSettingsSchema = z.looseObject({
     })
     .default({ dualMatches: [], translationMatches: ['https://app.immersivetranslate.*/pdf/'] }),
   /**
+   * 按**语言**覆写翻译模式（原版顶层 `translationModeLanguagePattern`）。
+   *
+   * 原版逐字（`content_main/Tte_2.js:8668-8685` `Hoe()`）：
+   * ```js
+   * let r = e.config.translationModeLanguagePattern?.dualMatches?.find((s) => s == n);
+   * let i = VGe(e).find((s) => s == n);              // 见下：translationMatches + 语言对
+   * let o = e.config.translationModeUrlPattern?.dualMatches?.find((s)=>st(e.url, s));
+   * if (e.config.translationModeUrlPattern?.translationMatches?.find((s)=>st(e.url, s))) return "translation";
+   * if (o) return "dual";
+   * if (i) return "translation";
+   * if (r) return "dual";
+   * return null;
+   * ```
+   * ⇒ **网址规则优先于语言规则**；网址的 `translation` 又优先于网址的 `dual`。
+   * `VGe()`（`:8687-8700`）把 `translationMatches` 与
+   * `translationLanguagePairs`（目标语言 = 当前页语言 ⇒ 取其源语言）合并。
+   *
+   * 出厂：`{"dualMatches": [], "translationMatches": []}`
+   * （`original-1354/default_config.content.json`）⇒ 默认不生效。
+   */
+  translationModeLanguagePattern: z
+    .object({
+      dualMatches: z.array(z.string()).default([]),
+      translationMatches: z.array(z.string()).default([]),
+    })
+    .default({ dualMatches: [], translationMatches: [] }),
+  /**
+   * 按网址覆写**翻译范围**（原版顶层 `translationBodyAreaPattern`）。
+   *
+   * 原版逐字（`content_main/ose.js:1379-1381` `Mse()`）：
+   * ```js
+   * function Mse(url, translationArea, translationBodyAreaPattern, r) {
+   *     return r || (st(url, translationBodyAreaPattern?.matches) ? "body" : translationArea);
+   * }
+   * ```
+   * 调用点 `content_main/ose.js:1452`：
+   * `let translationArea = Mse(url, config.translationArea, config.translationBodyAreaPattern, state?.translationArea);`
+   * ⇒ 网址命中 `matches` ⇒ 该页用**整页**口径（`"body"`），否则用用户设定的口径。
+   * 整页口径下原版还会调 `Ase()`（`ose.js:1382-1396`）：把 `bodyTranslateTags`
+   * 从 `excludeTags` 里剔除、去掉 `.btn` 排除项。
+   *
+   * 出厂（`content_main/gL.js:44-49`）：
+   * `{"matches": [], "excludeMatches": [], "selectorMatches": [], "excludeSelectorMatches": []}`
+   * ⇒ 默认不生效。
+   *
+   * 写入方：原版 v2 设置页「翻译范围网址」分区
+   * （`options_v2/entry.js:136644-136659` + `nxt()` `:135508-135552`）。
+   */
+  translationBodyAreaPattern: z
+    .object({
+      matches: z.array(z.string()).default([]),
+      excludeMatches: z.array(z.string()).default([]),
+      selectorMatches: z.array(z.string()).default([]),
+      excludeSelectorMatches: z.array(z.string()).default([]),
+    })
+    .default({
+      matches: [],
+      excludeMatches: [],
+      selectorMatches: [],
+      excludeSelectorMatches: [],
+    }),
+  /**
    * 禁止**动态重扫**的网址（原版顶层 `mutationBlockUrls`）——
    * 命中 ⇒ 不注册动态容器观察器、不处理 mutation。
    *
@@ -1197,9 +1419,32 @@ export const userSettingsSchema = z.looseObject({
   /**
    * 主题样式参数表（原版顶层 `translationThemePatterns`，出厂 `{}`）。
    * 每个主题可带 `spacingScale`，由 `Pce()` 转成 CSS 变量。
+   *
+   * 2026-11-28（F-100）：原版每个主题还可带 `matches`（**按网址覆写主题**）——
+   * 运行时消费 `content_main/ose.js:1467-1474`：
+   * ```js
+   * let A = Object.keys(translationThemePatterns);
+   * for (let Me of A) {
+   *     let Se = translationThemePatterns[Me];
+   *     if (Se && F1(url, Se)) { translationTheme_1 = Me; break; }
+   * }
+   * ```
+   * ⇒ 网址命中该主题的 `matches` ⇒ 该页用此主题。
+   * 写入方：原版 v2 设置页「译文样式网址」分区
+   * （`options_v2/entry.js:136705-136724` + `HLe()` `:135610-135629`）。
    */
   translationThemePatterns: z
-    .record(z.string(), z.looseObject({ spacingScale: z.number().optional() }))
+    .record(
+      z.string(),
+      z.looseObject({
+        spacingScale: z.number().optional(),
+        /** 命中这些网址 ⇒ 该页使用此主题（原版 `translationThemePatterns[theme].matches`）。 */
+        matches: z.array(z.string()).optional(),
+        excludeMatches: z.array(z.string()).optional(),
+        selectorMatches: z.array(z.string()).optional(),
+        excludeSelectorMatches: z.array(z.string()).optional(),
+      }),
+    )
     .default({}),
   /**
    * 译文字体（原版顶层 `selectTranslationFont`，出厂空串 = 跟随网页）。
@@ -1252,11 +1497,15 @@ export const userSettingsSchema = z.looseObject({
     ru: ['俄语', '俄文'],
     bo: ['藏语'],
   }),
-  /** 服务排序（原版 `defaultTranslationServicesOrder`）。 */
+  /**
+   * 服务排序（原版 `defaultTranslationServicesOrder`）。
+   * v1.35.4 在 `free-model` 之后新增 `browser-translator`（22 → 23 项）。
+   */
   defaultTranslationServicesOrder: z
     .array(z.string())
     .default([
       'free-model',
+      'browser-translator',
       'google-free',
       'bing-free',
       'siliconcloud-free',
@@ -1279,6 +1528,123 @@ export const userSettingsSchema = z.looseObject({
       'zhipu-max',
       'mimo',
     ]),
+  /**
+   * 设置页布局偏好（v1.35.4 新增，出厂 `legacy`；原版可经
+   * `?settings-version-switch=v2` 切到 `modern` 并持久化，见
+   * recovery-v1.35.4-unpack/wakaru-unpack/options/entry.js:16238-16266）。
+   * 本项目保持 legacy 通览式布局，字段仅作配置保真，不接空壳。
+   */
+  settingsPageVariant: z.enum(['legacy', 'modern']).default('legacy'),
+  /**
+   * 性能压力提示（v1.35.4 新增，出厂 `{enabled: false}`）。
+   * 本项目无 toast 通道 ⇒ 字段仅作配置保真，不实现提示行为。
+   */
+  runtimePressureToast: z
+    .object({ enabled: z.boolean().default(false) })
+    .default({ enabled: false }),
+  /**
+   * popup 模式（原版 `popupMode`，`simple` / `full`；出厂未配置 = full）。
+   * v1.35.4 `sP()`/`Nu()` popup.js:48312-48320、103041；简洁模式隐藏
+   * 登录横幅 / 功能按钮区，只留核心翻译控件。
+   */
+  popupMode: z.enum(['full', 'simple']).default('full'),
+  /**
+   * 简洁模式保留的功能（原版 `simpleModeDisabledFeatures`）。
+   * 原版出厂列表 = [selection, writing, hover, input, subtitle]（全禁用）；
+   * 本项目只实现 selection / hover，其余属 SPEC §3.2 排除。
+   */
+  simpleModeDisabledFeatures: z
+    .array(z.string())
+    .default(['selection', 'writing', 'hover', 'input', 'subtitle']),
+
+  /**
+   * **场景服务分配**（v1.35.4 新增的现代设置页「服务分配」面板）。
+   *
+   * 原版证据：
+   * - 面板标题 `settingsV2.services.sceneAssignment`、说明
+   *   `settingsV2.services.legacyDetails`，均在
+   *   `recovery-v1.35.4-unpack/wakaru-unpack/options_v2/entry.js:121777` 一带渲染；
+   * - 每个场景一个下拉，`target` 取值分别是 `services.webpage`（:121786）、
+   *   `services.selection-translation`（:121836）、`services.mouse-hover`（:121911）、
+   *   `services.input`（:121893）、`services.subtitle`（:121802）；
+   * - 写入走 `Li()`（`options_v2/$ee.js:4902`）：`state[serviceType] = serviceId`，
+   *   其中 `serviceType` 见 `options_v2/entry.js` 的 `serviceType:` 取值：
+   *   网页翻译 = `translationService`（:120957）、鼠标悬停 = `mouseHoverTranslationService`
+   *   （:115944）、输入框 = `inputTranslationService`（:120910）、
+   *   字幕 = `subtitleTranslateService`（:120628）；
+   * - 划词翻译另走 `generalRule["selectionTranslation.add"].service`
+   *   （`options_v2/entry.js:120648` 读、`C7` 写），取值 `auto` / `inherit` / 服务 id；
+   * - 出厂默认全部 `inherit`（`content_main/gL.js:52`
+   *   `mouseHoverTranslationService: "inherit"`、`inputTranslationService: "inherit"`；
+   *   顶层 `inputTranslationService` 出厂即 `"inherit"`）。
+   *
+   * 本项目实现网页翻译 / 划词翻译 / 鼠标悬停三个场景（用户 2026-11-27 指定）；
+   * 字幕与输入框翻译属 SPEC §3.2 排除范围，不出现空壳。
+   *
+   * `inherit` 语义 = 跟随网页翻译（`translationService`）。
+   */
+  mouseHoverTranslationService: z.string().default('inherit'),
+  selectionTranslationService: z.string().default('inherit'),
+
+  /**
+   * **手动翻译后的站内自动翻译时长**（原版顶层 `tempTranslateDomainMinutes`）。
+   *
+   * 原版证据：`recovery-v1.35.4-unpack/wakaru-unpack/options_v2/entry.js:134833-134875`
+   * —— 写 `tempTranslateDomainMinutes`，下拉可选 0 / 5 / 10 / 15 / 30 / 60 分钟，
+   * 出厂 `0`（= 不限时）。
+   * 语义：手动翻译当前页后的一段时间内，跳到同站其它页面也自动翻译。
+   */
+  tempTranslateDomainMinutes: z.number().int().min(0).default(0),
+
+  /**
+   * **翻译启动方式**（原版顶层 `translationStartMode`）。
+   *
+   * 原版证据：`options_v2/entry.js:134963-134978` —— 开关写
+   * `translationStartMode`（`immediate` / `dynamic`），出厂 **`dynamic`**
+   * （= 按视口延迟渲染）；勾选后立即翻译到页面底部。
+   *
+   * ⚠️ 本项目已有等价能力：`generalRule.translationStartMode` 之外，
+   * popup 的「翻译到页尾」动作（`translateToThePageEndImmediately`）
+   * 与本字段是**同一个功能**（原版也把快捷键 `toggleTranslateToThePageEndImmediately`
+   * 与该开关分开存在）。本字段是**默认行为**开关。
+   */
+  translationStartMode: z.enum(['dynamic', 'immediate']).default('dynamic'),
+
+  /**
+   * **插件外观**（跟随系统 / 浅色 / 深色）。
+   *
+   * 原版证据：`options_v2/entry.js:41290-41322` —— 写
+   * `localStorage["side-panel-theme"]`（**不是**配置字段），
+   * 取值 `auto` / `light` / `dark`，出厂 `auto`。
+   *
+   * ⚠️ 原版存在 `localStorage` 里 ⇒ 不进配置导出。
+   * 本项目把它放在**用户设置**里（`settingsPageTheme`），
+   * 便于跨设备同步与「导入/导出」带上它（有意差异，见 ALIGNMENT F-093）。
+   */
+  settingsPageTheme: z.enum(['auto', 'light', 'dark']).default('auto'),
+
+  /**
+   * **组合键判定窗口**（原版顶层 `mouseModifierKeyPressTimeout`，出厂 `400`）。
+   *
+   * 原版证据：`content_main/entry.js:37993`
+   * （`let a = n_config.mouseModifierKeyPressTimeout || 400;`）与
+   * `:38031-38073` 的修饰键状态机 —— 「单修饰键」与「修饰键 + 其它键」组合的区分：
+   * 单修饰键抬起后等这个窗口，若窗口内又按了别的键 ⇒ 视为组合键 ⇒ 不触发悬停翻译。
+   */
+  mouseModifierKeyPressTimeout: z.number().int().min(0).default(400),
+
+  /**
+   * **服务可见性**（原版 `translationServices.<id>.visible`）。
+   *
+   * 原版证据：`options_v2/entry.js:121624` 的 `K(ee, checked)` 写
+   * `saveSettings({ translationServices: { [id]: { visible: checked } } })`；
+   * 可见性开关的文案是 `settingsV2.services.visible`（"在服务列表中显示"）；
+   * popup 侧按 `defaultVisible` / `visible` 过滤（`popup/popup.js:51075`）。
+   *
+   * 本项目把它放在**用户设置**里（不混进服务定义），键 = 服务 id，
+   * 值 = 是否在「功能选择器 / popup 服务下拉」中显示。缺省 = 显示。
+   */
+  hiddenServices: z.array(z.string()).default([]),
 })
 
 export type UserSettings = z.infer<typeof userSettingsSchema>

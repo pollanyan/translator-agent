@@ -205,3 +205,102 @@ export function resolveTranslationModeForUrl(
   if (dual) return 'dual'
   return current
 }
+
+/**
+ * 按**语言**覆写翻译模式（原版顶层 `translationModeLanguagePattern`）。
+ *
+ * 原版逐字（`recovery-v1.35.4-unpack/wakaru-unpack/content_main/Tte_2.js:8668-8700`）：
+ * ```js
+ * export function Hoe(e, t) {
+ *     let n = t;                                             // t = 页面源语言
+ *     let r = e.config.translationModeLanguagePattern?.dualMatches?.find((s) => s == n);
+ *     let i = VGe(e).find((s) => s == n);                    // translationMatches + 语言对
+ *     let o = e.config.translationModeUrlPattern?.dualMatches?.find((s) => st(e.url, s));
+ *     if (e.config.translationModeUrlPattern?.translationMatches?.find((s) => st(e.url, s))) {
+ *         return "translation";
+ *     }
+ *     if (o) { return "dual"; }
+ *     if (i) { return "translation"; }
+ *     if (r) { return "dual"; }
+ *     return null;
+ * }
+ * function VGe(e) {
+ *     let { translationLanguagePairs, translationMatches } = e.config.translationModeLanguagePattern;
+ *     let { targetLanguage } = e;
+ *     let i = translationLanguagePairs
+ *         .map((o) => o.split(":"))
+ *         .filter(([o, a]) => targetLanguage == a)
+ *         .map(([o]) => o);
+ *     return [...new Set([...translationMatches, ...i])];
+ * }
+ * ```
+ * ⇒ **网址规则优先于语言规则**；网址的 `translation` 又优先于网址的 `dual`。
+ *
+ * `VGe()` 的语言对部分：`translationLanguagePairs` 形如 `"zh-CN:zh-TW"`，
+ * 当**目标语言**等于冒号右侧时，把左侧（源语言）也纳入「仅译文」名单。
+ */
+export function resolveTranslationModeForLanguage(
+  sourceLanguage: string,
+  pattern:
+    | {
+        readonly dualMatches?: readonly string[]
+        readonly translationMatches?: readonly string[]
+      }
+    | undefined,
+  languagePairs: readonly string[] | undefined,
+  targetLanguage: string,
+): 'dual' | 'translation' | null {
+  if (!sourceLanguage || sourceLanguage === 'auto') return null
+  const pairSources = (languagePairs ?? [])
+    .map((entry) => entry.split(':'))
+    .filter((pair) => pair.length === 2 && pair[1] === targetLanguage)
+    .map((pair) => pair[0])
+  const translationNames = new Set([...(pattern?.translationMatches ?? []), ...pairSources])
+  if (translationNames.has(sourceLanguage)) return 'translation'
+  if ((pattern?.dualMatches ?? []).includes(sourceLanguage)) return 'dual'
+  return null
+}
+
+/**
+ * 完整的翻译模式覆写判定（原版 `Hoe()`，`Tte_2.js:8668-8685`）。
+ *
+ * 优先级（与原版逐字一致）：
+ * 1. 网址 `translationMatches` ⇒ `"translation"`；
+ * 2. 网址 `dualMatches` ⇒ `"dual"`；
+ * 3. 语言 `translationMatches`（含语言对推导）⇒ `"translation"`；
+ * 4. 语言 `dualMatches` ⇒ `"dual"`；
+ * 5. 都没命中 ⇒ `null`（保留用户设定的模式）。
+ */
+export function resolveTranslationMode(
+  url: string,
+  sourceLanguage: string,
+  urlPattern:
+    | {
+        readonly dualMatches?: readonly string[]
+        readonly translationMatches?: readonly string[]
+      }
+    | undefined,
+  languagePattern:
+    | {
+        readonly dualMatches?: readonly string[]
+        readonly translationMatches?: readonly string[]
+      }
+    | undefined,
+  languagePairs: readonly string[] | undefined,
+  targetLanguage: string,
+): 'dual' | 'translation' | null {
+  if (url && /^https?:/.test(url)) {
+    const translation = (urlPattern?.translationMatches ?? []).some((entry) =>
+      matchUrlPattern(url, [entry]),
+    )
+    if (translation) return 'translation'
+    const dual = (urlPattern?.dualMatches ?? []).some((entry) => matchUrlPattern(url, [entry]))
+    if (dual) return 'dual'
+  }
+  return resolveTranslationModeForLanguage(
+    sourceLanguage,
+    languagePattern,
+    languagePairs,
+    targetLanguage,
+  )
+}

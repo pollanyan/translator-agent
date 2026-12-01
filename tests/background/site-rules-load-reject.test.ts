@@ -52,7 +52,11 @@ describe('site-rules.ts · fetch reject', () => {
       throw new Error('network down')
     }) as typeof fetch
 
-    assert.deepEqual(await matchSiteRules(undefined), { total: 0, matched: [] })
+    assert.deepEqual(await matchSiteRules(undefined), {
+      total: 0,
+      matched: [],
+      translationMode: null,
+    })
     // cached=[]（truthy）后，后续调用直接返回，不再 fetch / getURL
     assert.deepEqual(await matchSiteRuleIds('https://en.wikipedia.org/wiki/Foo'), [])
     assert.equal(await applySiteRules(settings, 'https://en.wikipedia.org/wiki/Foo'), settings)

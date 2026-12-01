@@ -40,7 +40,11 @@ describe('site-rules.ts · 响应不是数组', () => {
     }
     globalThis.fetch = (async () => new Response(JSON.stringify({ foo: 'bar' }))) as typeof fetch
 
-    assert.deepEqual(await matchSiteRules(undefined), { total: 0, matched: [] })
+    assert.deepEqual(await matchSiteRules(undefined), {
+      total: 0,
+      matched: [],
+      translationMode: null,
+    })
     assert.equal(getUrlCalls.n, 1)
   })
 })

@@ -14,6 +14,8 @@ import {
   isNeverTranslateUrl,
   normalizeUrlPatternLists,
   resolveSourceLanguageForUrl,
+  resolveTranslationMode,
+  resolveTranslationModeForLanguage,
   resolveTranslationModeForUrl,
 } from '../../src/shared/site-url-pattern.ts'
 
@@ -132,4 +134,100 @@ test('resolveTranslationModeForUrl：translationMatches 优先于 dualMatches（
     'dual',
   )
   assert.equal(resolveTranslationModeForUrl('about:blank', pattern, 'dual'), 'dual')
+})
+
+/**
+ * 按**语言**覆写翻译模式（原版顶层 `translationModeLanguagePattern`）。
+ *
+ * 原版逐字：`recovery-v1.35.4-unpack/wakaru-unpack/content_main/Tte_2.js:8668-8700`
+ * （`Hoe()` + `VGe()`）；`options_v2/$ee.js:7277-7291` 是同款 `xie()`。
+ */
+test('resolveTranslationModeForLanguage：translationMatches 与语言对推导（原版 Hoe/VGe）', () => {
+  const pattern = {
+    dualMatches: ['fr'],
+    translationMatches: ['de'],
+  }
+  // 用户配的「仅译文语言」
+  assert.equal(resolveTranslationModeForLanguage('de', pattern, [], 'zh-CN'), 'translation')
+  assert.equal(resolveTranslationModeForLanguage('fr', pattern, [], 'zh-CN'), 'dual')
+  // 语言对推导：`"zh-CN:zh-TW"` ⇒ 目标语言是 zh-TW 时，zh-CN 也算「仅译文」
+  assert.equal(
+    resolveTranslationModeForLanguage('zh-CN', pattern, ['zh-CN:zh-TW'], 'zh-TW'),
+    'translation',
+  )
+  // 目标语言不匹配 ⇒ 不推导
+  assert.equal(resolveTranslationModeForLanguage('zh-CN', pattern, ['zh-CN:zh-TW'], 'zh-CN'), null)
+  // 源语言未知 ⇒ 不判定
+  assert.equal(resolveTranslationModeForLanguage('auto', pattern, [], 'zh-CN'), null)
+  assert.equal(resolveTranslationModeForLanguage('', pattern, [], 'zh-CN'), null)
+})
+
+test('resolveTranslationMode：网址规则优先于语言规则（原版 Hoe() 的判定顺序）', () => {
+  const urlPattern = {
+    dualMatches: ['dual.example.com'],
+    translationMatches: ['only.example.com'],
+  }
+  const languagePattern = {
+    dualMatches: ['fr'],
+    translationMatches: ['de'],
+  }
+  // 网址 translationMatches ⇒ 仅译文
+  assert.equal(
+    resolveTranslationMode(
+      'https://only.example.com/',
+      'de',
+      urlPattern,
+      languagePattern,
+      [],
+      'zh-CN',
+    ),
+    'translation',
+  )
+  // 网址 dualMatches ⇒ 双语（**优先于**语言的 translation）
+  assert.equal(
+    resolveTranslationMode(
+      'https://dual.example.com/',
+      'de',
+      urlPattern,
+      languagePattern,
+      [],
+      'zh-CN',
+    ),
+    'dual',
+  )
+  // 网址没命中 ⇒ 看语言规则
+  assert.equal(
+    resolveTranslationMode(
+      'https://other.example.com/',
+      'de',
+      urlPattern,
+      languagePattern,
+      [],
+      'zh-CN',
+    ),
+    'translation',
+  )
+  assert.equal(
+    resolveTranslationMode(
+      'https://other.example.com/',
+      'fr',
+      urlPattern,
+      languagePattern,
+      [],
+      'zh-CN',
+    ),
+    'dual',
+  )
+  // 都没命中 ⇒ null（调用方保留用户设定的模式）
+  assert.equal(
+    resolveTranslationMode(
+      'https://other.example.com/',
+      'es',
+      urlPattern,
+      languagePattern,
+      [],
+      'zh-CN',
+    ),
+    null,
+  )
 })

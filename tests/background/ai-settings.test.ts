@@ -58,8 +58,9 @@ describe('applyAiCommonSettings', () => {
     const merged = applyAiCommonSettings(config, defaults)
     assert.equal(merged.systemPrompt, AI_SYSTEM_PROMPT)
     assert.equal(merged.prompt, AI_PROMPT)
-    assert.equal(merged.limit, 7)
-    assert.equal(merged.interval, 1250)
+    // AI 基类 `Dg.getDefaultRateLimit()` = 10/1300（background/entry.js:26334-26339）
+    assert.equal(merged.limit, 10)
+    assert.equal(merged.interval, 1300)
   })
 
   it('拒答正则默认用原版出厂 13 条，用户显式空数组时回退服务级配置', () => {

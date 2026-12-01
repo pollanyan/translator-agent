@@ -1,11 +1,11 @@
 # 代码保真度接线报告
 
-> 生成：`node scripts/verify-code-parity.mjs` · 2026-11-25T15:07:42.158Z
+> 生成：`node scripts/verify-code-parity.mjs` · 2026-12-01T16:57:06.454Z
 > 纯诊断：列出「有没有真参考原版」的可执行证据，不替代人工判定。
 
 ## A. 原版代码读取、本项目源码完全没出现的字段
 
-原版提取到 1144 个字段读取名；过滤排除子系统与低频后，候选 **87** 个。
+原版提取到 1144 个字段读取名；过滤排除子系统与低频后，候选 **79** 个。
 
 | 字段 | 原版读取次数 |
 |---|---|
@@ -24,7 +24,6 @@
 | `sourceFontFamily` | 5 |
 | `translationFontFamily` | 5 |
 | `enableDefaultAlwaysTranslatedUrls` | 4 |
-| `tempTranslateDomainMinutes` | 4 |
 | `accurateConfigs` | 4 |
 | `translationUsageLimit` | 4 |
 | `translationGeneralConfig` | 4 |
@@ -32,15 +31,12 @@
 | `aiBatchPolicy` | 4 |
 | `supportFeatures` | 4 |
 | `richMoreWordPercent` | 4 |
-| `popupMode` | 4 |
-| `simpleModeDisabledFeatures` | 4 |
 | `popupConfig` | 4 |
 | `downloadAppUrl` | 4 |
 | `downloadAppQrCode` | 4 |
 | `translationOnlyPattern` | 4 |
 | `generalSetting` | 4 |
 | `captionContainerSelector` | 4 |
-| `props` | 4 |
 | `maxTimeout` | 4 |
 | `remote` | 4 |
 | `styleGuide` | 4 |
@@ -63,18 +59,22 @@
 | `withAITitleBlockUrls` | 3 |
 | `siteParagraphCacheFallback` | 3 |
 | `enableSilentTranslation` | 3 |
-| `preTranslation` | 3 |
 | `multiSetting` | 3 |
 | `tagsVersion` | 3 |
 | `dynamicI18nVersion` | 3 |
 | `exports` | 3 |
 | `contentWindow` | 3 |
+| `minTimeout` | 3 |
+| `termId` | 3 |
+| `nextTarget` | 3 |
+| `lastIndexOf` | 3 |
+| `translationServiceProvenance` | 3 |
 
 > 候选不等于缺口：排除依据见 E 节，主链路候选仍需逐个人工确认（禁止改归一化/比较器刷数）。
 
 ## B. schema 声明但源码零消费（本项目零消费 ≠ 原版死配置）
 
-声明 122 个字段，本项目零消费 **22** 个。
+声明 143 个字段，本项目零消费 **22** 个。
 
 > ⚠️ **「本项目零消费」不等于「原版死配置」**（F-043，2026-11-16）：
 > 「原版读取」列为 **是** 的字段是**真实缺口**（原版确实用，本项目没接）；
@@ -89,7 +89,6 @@
 | `atomicBlockTags` | 否 |
 | `cacheCleanIntervalDay` | 否 |
 | `cleanIntervalDay` | 否 |
-| `defaultTranslationServicesOrder` | **是** |
 | `detectTextBufferLength` | **是** |
 | `enableDynamicIgnore` | 否 |
 | `enableServerDetectLanguage` | **是** |
@@ -102,7 +101,8 @@
 | `longBuildPageLength` | **是** |
 | `longHtmlTextLength` | **是** |
 | `preWhitespaceDetectedTags` | 否 |
-| `sameLangTranslationTheme` | **是** |
+| `runtimePressureToast` | **是** |
+| `settingsPageVariant` | 否 |
 | `shadowRootSelectors` | 否 |
 | `toastErrorMinTimes` | **是** |
 | `visibleDelay` | 否 |
@@ -110,11 +110,13 @@
 
 ## C. 导出函数定义了但其它源码零调用（实现了没接线）
 
-导出函数 296 个；生产零调用 **1** 个，仅测试引用 **22** 个。
+导出函数 367 个；生产零调用 **3** 个，仅测试引用 **22** 个。
 
 | 函数 | 定义文件 |
 |---|---|
-| `openOptionsAt` | `src/ui/options/index.ts` |
+| `isDirectOnHoverEnabled` | `src/content/mouse-hover/index.ts` |
+| `isMouseHoverEnabled` | `src/content/mouse-hover/index.ts` |
+| `resetSelectionTranslationState` | `src/content/selection/index.ts` |
 
 ### 仅测试引用（不算生产接线，但也不算完全死代码）
 
@@ -131,13 +133,13 @@
 | `isSameLang` | `src/shared/lang.ts` | 9 |
 | `isSameOrigin` | `src/shared/url.ts` | 11 |
 | `joinBySeparator` | `src/shared/text.ts` | 6 |
-| `languageName` | `src/shared/languages.ts` | 5 |
 | `matchesNoTranslate` | `src/shared/text.ts` | 6 |
 | `parseProviderCatalog` | `src/shared/schema/provider-catalog.ts` | 11 |
 | `parseServiceRegistry` | `src/shared/schema/service-definition.ts` | 13 |
 | `pathnameOf` | `src/shared/url.ts` | 8 |
 | `replacePlaceholder` | `src/content/rich-text.ts` | 5 |
 | `resolveLang` | `src/shared/lang.ts` | 16 |
+| `resolveTranslationModeForUrl` | `src/shared/site-url-pattern.ts` | 8 |
 | `serviceSupportsLanguage` | `src/shared/service-langs.ts` | 10 |
 | `setUiMessageOverride` | `src/ui/i18n.ts` | 6 |
 | `shouldTranslate` | `src/shared/text.ts` | 6 |
@@ -145,13 +147,13 @@
 
 ## D. CONSUMED_RULE_FIELDS
 
-站点规则可覆盖字段白名单 **51** 个。
+站点规则可覆盖字段白名单 **52** 个。
 
 ## E. 排除白名单分母审计
 
 排除词 **60** 个，分属 **10** 组依据；
-未过滤候选 128 个，白名单遮住 **41** 个，
-过滤后候选 87 个。每个排除词都有登记依据，无依据即门禁报错。
+未过滤候选 111 个，白名单遮住 **32** 个，
+过滤后候选 79 个。每个排除词都有登记依据，无依据即门禁报错。
 
 | 依据 | 排除词数 |
 |---|---|

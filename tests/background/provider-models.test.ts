@@ -8,6 +8,7 @@ import {
   classifyFetchError,
   fetchProviderModels,
   modelsEndpoint,
+  parseModelMetas,
   parseModelsResponse,
 } from '../../src/background/provider-models.ts'
 
@@ -154,5 +155,50 @@ describe('fetchProviderModels', () => {
     })
     assert.deepEqual(failed.models, [])
     assert.match(failed.error ?? '', /网络/)
+  })
+})
+
+describe('parseModelMetas（选择弹窗的能力标签）', () => {
+  it('抽出 OpenRouter 的 name / 上下文 / 推理 / 图片', () => {
+    const metas = parseModelMetas({
+      data: [
+        {
+          id: 'vendor/vision-reasoner',
+          name: 'Vendor: Vision Reasoner',
+          context_length: 131072,
+          architecture: { input_modalities: ['text', 'image'] },
+          reasoning: { mandatory: false },
+        },
+      ],
+    })
+    assert.deepEqual(metas[0], {
+      id: 'vendor/vision-reasoner',
+      name: 'Vendor: Vision Reasoner',
+      contextLength: 131072,
+      vision: true,
+      reasoning: true,
+    })
+  })
+
+  it('只有 {id} 的网关（DeepSeek 等）⇒ meta 只带 id，不瞎猜能力', () => {
+    assert.deepEqual(parseModelMetas({ data: [{ id: 'deepseek-chat' }] }), [
+      { id: 'deepseek-chat' },
+    ])
+  })
+
+  it('reasoning 也可由 supported_parameters 判定', () => {
+    const metas = parseModelMetas({ data: [{ id: 'x', supported_parameters: ['reasoning'] }] })
+    assert.equal(metas[0].reasoning, true)
+  })
+
+  it('context_length 回退 top_provider.context_length', () => {
+    const metas = parseModelMetas({ data: [{ id: 'y', top_provider: { context_length: 200000 } }] })
+    assert.equal(metas[0].contextLength, 200000)
+  })
+
+  it('字符串数组 / 空值 / null 都不炸', () => {
+    assert.deepEqual(parseModelMetas(['m1']), [{ id: 'm1' }])
+    assert.deepEqual(parseModelMetas({ data: [null, {}, { id: '  ' }] }), [])
+    assert.deepEqual(parseModelMetas(null), [])
   })
 })

@@ -70,12 +70,26 @@ export async function matchSiteRuleIds(url: string | undefined): Promise<string[
 export async function matchSiteRules(url: string | undefined): Promise<{
   total: number
   matched: { id: string; matches: string[] }[]
+  /** 命中规则合并后的**站点建议**翻译模式（原版 popup `ctx.rule.translationMode`）。 */
+  translationMode: 'dual' | 'translation' | null
 }> {
   const rules = await loadSiteRules()
-  if (!url) return { total: rules.length, matched: [] }
-  const matched = selectMatchingRules(rules, url).map((rule) => ({
+  if (!url) return { total: rules.length, matched: [], translationMode: null }
+  const selected = selectMatchingRules(rules, url)
+  const matched = selected.map((rule) => ({
     id: String(rule.id ?? ''),
     matches: Array.isArray(rule.matches) ? rule.matches.map(String) : [],
   }))
-  return { total: rules.length, matched }
+  // 原版按合并顺序取**最后一条**给 `translationMode` 的规则值
+  // （`mergeRule` 的裸键语义是「后覆盖前」，见 DESIGN §5.2）。
+  let mergedTranslationMode: string | undefined
+  for (const rule of selected) {
+    const value = (rule as Record<string, unknown>)['translationMode']
+    if (value !== undefined) mergedTranslationMode = String(value)
+  }
+  const translationMode =
+    mergedTranslationMode === 'translation' || mergedTranslationMode === 'dual'
+      ? mergedTranslationMode
+      : null
+  return { total: rules.length, matched, translationMode }
 }

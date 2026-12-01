@@ -365,6 +365,39 @@ describe('AiTranslationService（OpenAI 兼容）', () => {
     }
   })
 
+  // 2026-11-30 用户主诉：「获取可用模型能成功，但点测速始终不过」。
+  // 原版非 2xx 分支把**响应体前 500 字**当错误消息（`background.js`
+  // `h.slice(0,500)` ⇒ `new F("fetchError", y)`）⇒ 用户能看到网关真实原因
+  // （如「模型不存在」/「Key 无效」），而不是只有 `HTTP 404`。
+  it('非 2xx 把提供商错误正文带给用户（不是只有状态码）', async () => {
+    mockJson(
+      { error: { message: 'No endpoints found for model m1', type: 'invalid_request_error' } },
+      404,
+    )
+    const error = await makeAi()
+      .translateList(BASE_REQ)
+      .then(
+        () => undefined,
+        (e: unknown) => e,
+      )
+    assert.ok(error instanceof TranslationError)
+    assert.equal(error.code, 'httpError')
+    assert.equal(error.message, 'No endpoints found for model m1')
+  })
+
+  it('非 2xx 且响应体不是 JSON → 原样截断给出', async () => {
+    globalThis.fetch = (async () =>
+      new Response('<html>502 Bad Gateway</html>', { status: 502 })) as typeof fetch
+    const error = await makeAi()
+      .translateList(BASE_REQ)
+      .then(
+        () => undefined,
+        (e: unknown) => e,
+      )
+    assert.ok(error instanceof TranslationError)
+    assert.match(error.message, /502 Bad Gateway/)
+  })
+
   it('响应解析失败 → parseResponseError', async () => {
     mockJson({})
     await expectError(() => makeAi().translateList(BASE_REQ), 'parseResponseError', false)

@@ -67,7 +67,7 @@ function respond(message: unknown): unknown {
     case 'rule:match':
       return {
         ok: true,
-        data: { ruleIds: ruleMatched.map((r) => r.id), total: 801, matched: ruleMatched },
+        data: { ruleIds: ruleMatched.map((r) => r.id), total: 808, matched: ruleMatched },
       }
     case 'service-ai-settings:get':
       return { ok: true, data: { enableAiContext: false, value: {}, defaults: {} } }
@@ -110,10 +110,19 @@ describe('设置页初始化', () => {
     assert.ok(sent.some((m) => m.type === 'ai-settings:get'))
   })
 
-  it('渲染内置提供商、助手、主题三组下拉', () => {
+  it('渲染内置提供商、主题下拉；AI 专家改为原版不可用说明', () => {
     assert.ok((byId('b-provider') as HTMLSelectElement).options.length > 0)
-    assert.ok((byId('a-assistant') as HTMLSelectElement).options.length > 0)
     assert.ok((byId('p-theme') as HTMLSelectElement).options.length > 0)
+    // ⚠️ 2026-12-01：`#a-assistant` 已删除 —— 原版在 AI 专家不可用时
+    // （`options_v2/entry.js` 的 `U7e()`）只渲染一行说明，不摆下拉；
+    // 我们此前那个下拉的 `assistantId` 没有任何提示词切换消费者，
+    // 属于「能点但什么都不发生」的空控件。
+    assert.equal(document.getElementById('a-assistant'), null)
+    assert.equal(document.getElementById('cai-assistant'), null)
+    const hints = [...document.querySelectorAll('.hint')].filter((h) =>
+      h.textContent?.includes('未启用 AI 专家'),
+    )
+    assert.equal(hints.length, 2, '两个 AI 设置块各一行说明')
   })
 
   it('常规设置回填到表单', () => {
@@ -239,24 +248,48 @@ describe('自定义模型 API 表单', () => {
 })
 
 describe('AI 设置 / 常规设置 / 偏好设置', () => {
-  it('保存 AI 设置携带表单值（2026-11-14 服务级：走 service-ai-settings:set）', async () => {
+  it('保存内置模型：一次写入提供商 + 翻译通用设置，并自动测速', async () => {
+    // 2026-11-29（用户要求 2）：底部只有一套「取消 / 保存」，保存时自动测速。
     sent.length = 0
-    await clickAndFlush('a-save')
+    await clickAndFlush('b-save')
+    assert.ok(sent.some((m) => m.type === 'config:set'))
     assert.ok(sent.some((m) => m.type === 'service-ai-settings:set'))
+    assert.ok(
+      sent.some((m) => m.type === 'service:test'),
+      '保存后应自动测速',
+    )
   })
 
-  it('恢复 AI 默认值并重新回填（服务级，与保存对称）', async () => {
-    sent.length = 0
-    await clickAndFlush('a-restore')
-    assert.ok(sent.some((m) => m.type === 'service-ai-settings:set'))
-  })
-
-  it('自定义模型 Tab 的「恢复默认」已接线（不再是空壳按钮）', async () => {
-    // 服务级消息需要非空 serviceId ⇒ 先给自定义模型 id 赋值。
+  it('保存自定义模型：同样一次写入并自动测速', async () => {
     ;(byId('c-id') as HTMLInputElement).value = 'acme'
+    ;(byId('c-url') as HTMLInputElement).value = 'https://api.example.com/v1'
     sent.length = 0
-    await clickAndFlush('cai-restore')
+    await clickAndFlush('c-submit')
     assert.ok(sent.some((m) => m.type === 'service-ai-settings:set'))
+    assert.ok(
+      sent.some((m) => m.type === 'service:test'),
+      '保存后应自动测速',
+    )
+  })
+
+  it('并发数留空 ⇒ concurrencyLimit 为 null（沿用服务默认）', async () => {
+    ;(byId('a-concurrency') as HTMLInputElement).value = ''
+    sent.length = 0
+    await clickAndFlush('b-save')
+    const set = sent.find((m) => m.type === 'service-ai-settings:set')
+    assert.ok(set)
+    const patch = (set!.payload as { patch: Record<string, unknown> }).patch
+    assert.equal(patch.concurrencyLimit, null)
+  })
+
+  it('并发数填值 ⇒ concurrencyLimit 为整数', async () => {
+    ;(byId('a-concurrency') as HTMLInputElement).value = '7'
+    sent.length = 0
+    await clickAndFlush('b-save')
+    const set = sent.find((m) => m.type === 'service-ai-settings:set')
+    const patch = (set!.payload as { patch: Record<string, unknown> }).patch
+    assert.equal(patch.concurrencyLimit, 7)
+    ;(byId('a-concurrency') as HTMLInputElement).value = ''
   })
 
   it('保存常规设置携带 translationMode 等字段', async () => {
@@ -299,13 +332,12 @@ describe('AI 设置 / 常规设置 / 偏好设置', () => {
       )
     })
 
-    it('服务行有「检测连通」按钮文案（测试服务→检测连通已统一）', () => {
-      // ui_eb3f7e30 文案已统一为「检测连通」，HTML fallback 与各语言包同步。
+    it('服务行有「测速」按钮文案（2026-11-29：「检测连通」改名「测速」）', () => {
+      // ui_c4d8f7a3 = 测速（服务行 + 编辑框密钥右侧共用同一文案）。
       const source = JSON.parse(
         readFileSync(new URL('../../tools/i18n-source.json', import.meta.url), 'utf8'),
       )
-      assert.equal(source['ui_eb3f7e30'].zh, '检测连通')
-      assert.equal(source['ui_eb3f7e30'].en, 'Check Connection')
+      assert.equal(source['ui_c4d8f7a3'].zh, '测速')
     })
   })
 
@@ -343,16 +375,16 @@ describe('AI 设置 / 常规设置 / 偏好设置', () => {
   })
 
   it('站点规则查询：命中 / 未命中 / 后台失败三条分支', async () => {
-    await clickAndFlush('p-rule-query')
-    assert.match(byId('p-rule-info').textContent ?? '', /801/)
+    await clickAndFlush('p-rule-query-btn')
+    assert.match(byId('p-rule-info').textContent ?? '', /808/)
     assert.match(byId('p-rule-list').textContent ?? '', /example\.com/)
 
     ruleMatched = []
-    await clickAndFlush('p-rule-query')
+    await clickAndFlush('p-rule-query-btn')
     assert.match(byId('p-rule-list').textContent ?? '', /未命中/)
 
     overrides['rule:match'] = { ok: false, error: { code: 'x', message: '规则服务不可用' } }
-    await clickAndFlush('p-rule-query')
+    await clickAndFlush('p-rule-query-btn')
     assert.match(byId('p-rule-list').textContent ?? '', /规则服务不可用/)
     delete overrides['rule:match']
     ruleMatched = [{ id: 'example.com', matches: ['example.com'] }]
@@ -363,8 +395,8 @@ describe('后台消息降级', () => {
   it('ai-settings:get 失败时显示错误文案', async () => {
     overrides['ai-settings:get'] = { ok: false, error: { code: 'x', message: 'AI 设置读取失败' } }
     // 直接触发表单保存后的回填路径无法重跑 init，这里验证 send() 的错误封装不抛异常
-    await clickAndFlush('a-save')
-    assert.ok(byId('a-status').textContent !== undefined)
+    await clickAndFlush('b-save')
+    assert.ok(byId('b-status').textContent !== undefined)
     delete overrides['ai-settings:get']
   })
 })

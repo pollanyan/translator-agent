@@ -180,16 +180,16 @@ describe('配置保存的失败分支', () => {
     assert.match(byId('status').textContent ?? '', /后台无响应/)
   })
 
-  it('change 事件覆盖四个下拉都触发 config:set（2026-11-17：mode → assistant）', async () => {
+  it('change 事件覆盖三个可编辑下拉都触发 config:set（源 / 目标 / 服务）', async () => {
     sentTypes.length = 0
     // 2026-11-25（D-028）：源/目标语言改为可搜索自定义下拉 ⇒ 用真实点选流程。
     pickLanguage('target-lang-cell', 'ja')
     pickLanguage('source-lang-cell', 'en')
-    for (const id of ['assistant', 'service']) {
-      const select = byId(id) as HTMLSelectElement
-      select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
-    }
+    // ⚠️ 2026-11-29（F-110）：`#assistant` 改为原版的**禁用**形态（只有一项「通用」，
+    // 原版 `popup.js:97540-97547` 的 `disabled: true`）⇒ 它不再产生 config:set。
+    const service = byId('service') as HTMLSelectElement
+    service.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(8)
-    assert.ok(sentTypes.filter((t) => t === 'config:set').length >= 4)
+    assert.ok(sentTypes.filter((t) => t === 'config:set').length >= 3)
   })
 })

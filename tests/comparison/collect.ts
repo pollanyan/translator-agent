@@ -1280,6 +1280,22 @@ async function installExtension(
  * 用 command 名做判据不受影响。
  */
 /**
+ * 是不是**我们**（象译）？判据 = `toggleTranslateTheWholePage` 绑的键是 **Alt+Shift+W**。
+ *
+ * ⚠️ 2026-11-27 品牌改名后**不能用 name 判别**（原判据是「name 含 translator-agent」，
+ * 而 manifest 的 `name` 现在是 `__MSG_extensionName__` = 「象译 · 翻页通事」）。
+ * ⇒ 改用**按键值**：我们让出 `Alt+W`（原版用它做整页翻译），绑 `Alt+Shift+W`。
+ *
+ * 证据：public/manifest.json 的 `commands.toggleTranslateTheWholePage.suggested_key`
+ * = `{"default": "Alt+Shift+W"}`。
+ */
+function isOursTranslateCommand(commands: Record<string, unknown>): boolean {
+  const command = commands.toggleTranslateTheWholePage as
+    { suggested_key?: { default?: string } } | undefined
+  return command?.suggested_key?.default === 'Alt+Shift+W'
+}
+
+/**
  * 是不是原版（沉浸式翻译）？判据 = `toggleTranslateTheWholePage` 绑的键是 **Alt+W**。
  *
  * 原版 manifest：`"toggleTranslateTheWholePage": {"suggested_key": {"default": "Alt+W"}}`
@@ -1330,21 +1346,20 @@ async function findExtensionId(browser: Browser, side: Side): Promise<string | u
   // SW 休眠时 targets 里没有扩展 → 从扩展管理页补一份 id。
   for (const id of await extensionIdsFromWebUI(browser)) ids.add(id)
   for (const id of ids) {
-    let name = ''
     let commands: Record<string, unknown> = {}
     const page = await browser.newPage()
     try {
       await page.goto(`chrome-extension://${id}/manifest.json`, { waitUntil: 'domcontentloaded' })
       const raw = await page.evaluate(() => document.body?.innerText ?? '')
-      const manifest = JSON.parse(raw) as { name?: string; commands?: Record<string, unknown> }
-      name = manifest.name ?? ''
+      const manifest = JSON.parse(raw) as { commands?: Record<string, unknown> }
       commands = manifest.commands ?? {}
     } catch {
-      name = ''
+      commands = {}
     } finally {
       await page.close().catch(() => undefined)
     }
-    if (side === 'ours' && name.includes('translator-agent')) return id
+    // 2026-11-27 品牌改名：判据改用「只有我们才有的命令按键」（见 isOursTranslateCommand）。
+    if (side === 'ours' && isOursTranslateCommand(commands)) return id
     // 原版判据：`toggleTranslateTheWholePage` **绑的是 Alt+W**
     // （原版 manifest 实测：`"suggested_key": {"default": "Alt+W"}`）。
     // ⚠️ **必须比对按键值，不能只判「有没有绑键」**：
@@ -1414,19 +1429,17 @@ function findUnpackedExtensionIdByProfile(side: Side): string | undefined {
       if (!settings) continue
       for (const [id, value] of Object.entries(settings)) {
         if (!value.path) continue
-        let name = ''
         let commands: Record<string, unknown> = {}
         try {
           const manifest = JSON.parse(readFileSync(join(value.path, 'manifest.json'), 'utf-8')) as {
-            name?: string
             commands?: Record<string, unknown>
           }
-          name = manifest.name ?? ''
           commands = manifest.commands ?? {}
         } catch {
           continue
         }
-        if (side === 'ours' && name.includes('translator-agent')) return id
+        // 2026-11-27 品牌改名：判据改用「只有我们才有的命令按键」（见 isOursTranslateCommand）。
+        if (side === 'ours' && isOursTranslateCommand(commands)) return id
         if (side === 'original' && isOriginalTranslateCommand(commands)) return id
       }
     } catch {

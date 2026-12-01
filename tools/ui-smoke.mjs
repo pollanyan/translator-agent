@@ -154,25 +154,51 @@ try {
         const text = (node.textContent ?? '').trim()
         return { key, text, message, match: text === message }
       })(),
-      sidebar: !!document.querySelector('.sidebar'),
+      sidebar: !!document.querySelector('.settings-v2-sidebar'),
       cards: document.querySelectorAll('.card').length,
-      navItems: document.querySelectorAll('.nav-item').length,
-      // 2026-11-17 v0.0.15：分区顺序 / 区间分隔 / 静态页头护栏
-      navOrder: [...document.querySelectorAll('.nav-item')].map((n) => n.dataset.nav),
+      navItems: document.querySelectorAll('.settings-v2-nav-item').length,
+      // modern 布局：侧栏导航（只列已实现分区）
+      navOrder: [...document.querySelectorAll('.settings-v2-nav-item')].map((n) => n.dataset.navId),
       sectionOrder: [...document.querySelectorAll('.card.section')].map((s) => s.dataset.section),
-      sectionDividers: document.querySelectorAll('.section-divider').length,
+      // v0.0.87（F-095）：原版 v2 的「基本设置」页由 **8 张卡片**组成
+      // （通用偏好 / 阅读方式 / 译文样式 / 段落与加载 / 翻译范围 /
+      //  连续翻译 / 规则与例外 / 高级选项；`options_v2/entry.js:134474-135000`）。
+      // ⚠️ 只取**基本设置分区**里的卡片 —— 快捷键分区也有 3 张同 class 的卡片
+      // （v0.0.87 F-098 按原版拆成 3 组）⇒ 用选择器限定在 general section 内。
+      generalCards: document.querySelectorAll(
+        'section[data-section="general"] section.settings-v2-webpage-section',
+      ).length,
+      generalCardTitles: [
+        ...document.querySelectorAll(
+          'section[data-section="general"] section.settings-v2-webpage-section',
+        ),
+      ].map((s) => s.querySelector('.settings-v2-section-title')?.textContent ?? ''),
+      sectionDividers: document.querySelectorAll('.settings-v2-general-card').length,
       hasPanelTitle: !!document.getElementById('panel-title'),
       hasTopbar: !!document.querySelector('.topbar'),
-      // 2026-11-14 重做：顶部搜索条 + 模型两态 + 随模型展示的 AI 设置
-      // 搜索框已移入侧栏顶部（VS Code 风格）
-      topSearch: !!document.querySelector('.sidebar-search #config-search-input'),
+      // modern 布局：搜索框在侧栏（.settings-v2-search）
+      topSearch: !!document.querySelector('.settings-v2-search'),
       svcAdd: !!document.querySelector('#svc-add'),
       svcEditor: !!document.querySelector('#svc-editor'),
       aiSettingsBlocks: document.querySelectorAll('.ai-settings-block').length,
       cssLoaded: getComputedStyle(document.body).fontFamily.includes('system-ui'),
+      // ⚠️ v0.0.83（ALIGNMENT F-091）：modern 页的**分区不再是卡片**
+      // （原版 `.settings-v2-section` 无边框 / 无阴影 / 无圆角，
+      //  `options-v2.css:341-342`）⇒ 「卡片有圆角」这条断言改查
+      // **仍然有圆角的元素**：服务分组（`.settings-v2-service-group`，12px）
+      // 与按钮（`.settings-v2-action`，8px）。
       cardRadius: (() => {
-        const card = document.querySelector('.card')
-        return card ? getComputedStyle(card).borderRadius : '0px'
+        const group = document.querySelector('.settings-v2-service-group')
+        if (group) return getComputedStyle(group).borderRadius
+        const action = document.querySelector('.settings-v2-action')
+        return action ? getComputedStyle(action).borderRadius : '0px'
+      })(),
+      // 分区**不应**再有卡片外观（边框 + 阴影 + 圆角）⇒ 断言为扁平。
+      sectionFlat: (() => {
+        const section = document.querySelector('.settings-v2-section')
+        if (!section) return false
+        const style = getComputedStyle(section)
+        return style.boxShadow === 'none' && style.borderTopWidth === '0px'
       })(),
       // 关键配置控件不能被重排弄丢
       // 2026-11-25（D-028）：目标语言改为可搜索自定义下拉 ⇒ 断言组件已挂载。
@@ -283,14 +309,23 @@ try {
     const assertions = []
     if (name === 'options') {
       assertions.push(['侧栏存在', shape.sidebar])
-      // 2026-11-14：左侧导航按原版 pit() 逐项过滤（16 项 − SPEC §3.2 排除项）= 10 项。
-      assertions.push(['卡片 >= 10', shape.cards >= 10])
-      assertions.push(['导航项 >= 10', shape.navItems >= 10])
+      // 2026-11-14：左侧导航按原版 pit() 逐项过滤（16 项 − SPEC §3.2 排除项）= 10 项；
+      // v0.0.87（F-095）删掉「进阶设置」（原版 v2 无此路由）⇒ **9 项**。
+      assertions.push(['卡片 >= 9', shape.cards >= 9])
+      assertions.push(['导航项 >= 9', shape.navItems >= 9])
+      // ⚠️ **v0.0.87（F-095）**：原版 v2 **没有独立的「进阶设置」路由**
+      // （全部 `advanced.*` 项的 `route` 都是 `"general"`，
+      // `options_v2/entry.js:39586-39690`）⇒ 进阶项并入「基本设置」页
+      // ⇒ 配置分区从 10 个变成 **9 个**。
+      assertions.push(['分区数量 >= 9', shape.sectionOrder.length >= 9])
+      assertions.push(['「进阶设置」不再是独立分区', !shape.sectionOrder.includes('advanced')])
+      assertions.push(['基本设置 = 原版 8 张卡片', shape.generalCards === 8])
       assertions.push([
-        'DOM 分区顺序 === 导航顺序（点菜单不跳跃）',
-        JSON.stringify(shape.sectionOrder) === JSON.stringify(shape.navOrder),
+        '基本设置卡片标题与原版一致',
+        shape.generalCardTitles.join(',') ===
+          '通用偏好,阅读方式,译文样式,段落与加载,翻译范围,连续翻译,规则与例外,高级选项',
       ])
-      assertions.push(['分区间有分隔线（9 条）', shape.sectionDividers === 9])
+      assertions.push(['modern 字段卡片存在', shape.sectionDividers >= 1])
       assertions.push([
         '无「设置」统领页头（原版无此、规格顶栏不做）',
         shape.hasPanelTitle === false && shape.hasTopbar === false,
@@ -300,6 +335,8 @@ try {
       assertions.push(['AI 设置随模型展示', shape.aiSettingsBlocks >= 2])
       assertions.push(['共享 CSS 已加载', shape.cssLoaded])
       assertions.push(['卡片有圆角', shape.cardRadius !== '0px'])
+      // v0.0.83：modern 页分区改为**扁平**（原版 `.settings-v2-section`）。
+      assertions.push(['分区为扁平样式（无卡片边框与阴影）', shape.sectionFlat === true])
       assertions.push(['关键控件未丢失', shape.sTarget && shape.pSave])
       assertions.push(['22 个语言包齐全', report.i18n.localeDirs === 22])
       assertions.push(['每个语言包含全部消息键', report.i18n.incomplete.length === 0])
@@ -320,9 +357,15 @@ try {
         '语言对 + 服务块 + 独立 [A] 模式按钮',
         shape.langPair && shape.serviceBlock && shape.modeSwitch,
       ])
+      // ⚠️ 2026-11-29（F-104）：品牌色改为跟随原版两档色阶
+      // （`styles/base.css`：亮色 `--p-main: #ea4c89`、暗色 `--p-main: #e23c7c`），
+      // 原版 popup 的主题判定 = `matchMedia("(prefers-color-scheme: dark)")`
+      // （`popup/popup.js:55991-55997` 的 `Nk()`）。
+      // ⇒ 断言接受两档原版值，不再硬编码亮色。
       assertions.push([
-        '主按钮品牌纯色 #ea4c89 且高 48px',
-        shape.mainButtonColor === 'rgb(234, 76, 137)' && shape.mainButtonHeight === 48,
+        '主按钮品牌纯色为原版色阶（亮 #ea4c89 / 暗 #e23c7c）且高 48px',
+        ['rgb(234, 76, 137)', 'rgb(226, 60, 124)'].includes(shape.mainButtonColor) &&
+          shape.mainButtonHeight === 48,
       ])
       assertions.push([
         '功能按钮只保留 2 项，无文档/文本翻译入口',

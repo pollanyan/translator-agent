@@ -186,7 +186,7 @@ describe('② 译文显示样式', () => {
 
 describe('③ 翻译服务分区（DeepSeek 两态 · 2026-11-14 方案 §1.3）', () => {
   it('第一态：只列**用户配置过的**服务，未配置的不占位', () => {
-    const rows = Array.from(document.querySelectorAll<HTMLElement>('.svc-item'))
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('.settings-v2-service'))
     // 测试环境没有任何凭据 / 自定义提供商 ⇒ 列表为空（不是预置 7 家）
     assert.equal(rows.length, 0, '未配置服务时不应列出任何行')
     // 空态提示可见
@@ -214,7 +214,13 @@ describe('③ 翻译服务分区（DeepSeek 两态 · 2026-11-14 方案 §1.3）
     for (const id of ['c-id', 'c-name', 'c-url', 'c-protocol', 'c-key']) {
       assert.ok(document.getElementById(id), `应有字段 ${id}`)
     }
-    // 有「检测连通」按钮（方案 §1.3.3；2026-11-17 由「测试服务」统一措辞）
-    assert.ok(document.getElementById('c-test'), '应有「检测连通」按钮')
+    // 2026-11-29（用户要求 3）：「检测连通」改名「测速」，并移到 API 密钥右侧
+    const test = document.getElementById('c-test')
+    assert.ok(test, '应有「测速」按钮')
+    assert.equal(test!.textContent?.trim(), '测速')
+    assert.ok(
+      test!.closest('.field-with-action'),
+      '「测速」应在 API 密钥输入框右侧（同一 field 容器内）',
+    )
   })
 })

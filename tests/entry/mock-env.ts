@@ -24,6 +24,8 @@ export interface MockState {
   commandListeners: ((command: string) => void)[]
   menuClickedListeners: ((info: { menuItemId: string | number }) => void)[]
   createdMenus: Record<string, unknown>[]
+  /** `action.setIcon()` 调用记录（翻译态图标 / ✅ 角标）。 */
+  iconCalls: { tabId?: number; path?: Record<string, string> }[]
   /** `contextMenus.update()` 调用记录（菜单标题动态翻转）。 */
   menuUpdates: { id: string | number; props: Record<string, unknown> }[]
   tabMessages: { tabId: number; message: unknown }[]
@@ -104,6 +106,7 @@ export function installChromeMock(options: MockOptions = {}): Installed {
     commandListeners: [],
     menuClickedListeners: [],
     createdMenus: [],
+    iconCalls: [],
     menuUpdates: [],
     tabMessages: [],
     createdTabs: [],
@@ -209,6 +212,14 @@ export function installChromeMock(options: MockOptions = {}): Installed {
       },
     },
     scripting: { executeScript: async () => [] },
+    // 工具栏图标切换（`badge:set` ⇒ `chrome.action.setIcon`）。
+    // 原版 `fK(tabId, text)`：非空换 `badge-icons/*`、空换回 `icons/*`。
+    action: {
+      setIcon: async (details: { tabId?: number; path?: Record<string, string> }) => {
+        state.iconCalls.push(details)
+      },
+      setBadgeText: async () => undefined,
+    },
   }
 
   Object.assign(globalThis, { chrome: chromeMock })

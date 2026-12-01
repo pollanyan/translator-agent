@@ -25,10 +25,19 @@ after(() => installed.restore())
 describe('右键菜单 i18n 空串回退', () => {
   it('getMessage 返回空串时仍用内置中文默认标题（2026-11-17：单条 + 状态翻转）', () => {
     const menus = installed.state.createdMenus
-    // 2026-11-17：原版 qm 的 page 上下文只有 1 条；id 带项目前缀避免冲突。
-    assert.equal(menus.length, 1)
+    // ⚠️ 2026-11-29（F-106）：原版 `Mp`（background/entry.js:7373-7400）注册 4 条，
+    //   本项目做 2 条（另两条是漫画/图片、PDF 翻译 = SPEC §3.2 排除项）：
+    //   - `toggleTranslatePage`（contexts: page/frame/selection）⇒ **页面右键 1 条**
+    //   - `openOptionsPage`（contexts: browser_action/page_action）⇒ 扩展按钮右键
+    //   id 带项目前缀避免与本机原版扩展冲突。
+    assert.equal(menus.length, 2)
     assert.equal(menus[0]?.id, 'imt-agent-toggle-page')
     // 标题用**内置**字面文案（用户图1「翻译当前网页」，不依赖 chrome.i18n）
     assert.match(String(menus[0]?.title ?? ''), /^翻译当前网页/)
+    // 扩展按钮右键项：标题「打开设置页」，contexts 不含 page/frame/selection
+    //   （⇒ 不出现在页面右键里，与「页面右键 1 条」不冲突）。
+    assert.equal(menus[1]?.id, 'imt-agent-open-options')
+    assert.match(String(menus[1]?.title ?? ''), /^打开设置页/)
+    assert.deepEqual(menus[1]?.contexts, ['browser_action', 'page_action'])
   })
 })

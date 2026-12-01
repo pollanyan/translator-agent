@@ -1,3 +1,4 @@
+import { computeGroupingPlan, validatePlan } from './paragraph-grouping.ts'
 /**
  * DOM 扫描与段落切分。
  *
@@ -228,10 +229,16 @@ export interface Paragraph {
    * 快照矩阵 P2 唯一 1 条落点差异即由此产生，见 ALIGNMENT F-039）。
    *
    * ⇒ 现在 `container` 与 `commonAncestorContainer` 是**同一个值**；
-   * 保留本字段是因为动态重扫的稳定窗口判定按原版作用在它上面
    * （`x()` W:25575）。
    */
   commonAncestorContainer: Element
+  /**
+   * 原版 `languageByLocal`（逐段本地检测语言）与 `languageByClient`（用户指定源语言）。
+   * 由 `translateRound` 在逐段判定后写回，供渲染期 `resolveParagraphTheme()`
+   * （原版 `k9()`，entry.js:17842）选同语系背景主题使用。
+   */
+  languageByLocal?: string
+  languageByClient?: string
   /**
    * 紧随浮动元素（原版 `hasFloatElement`，F() @2243405 / v() @2246012）。
    * 渲染时给块级译文追加 `display:inline`（t1() @2254868）。
@@ -455,6 +462,11 @@ export interface ScanOptions extends ParagraphThresholds {
    * `hasFloatElement` 标记。
    */
   floatBlockEffectParagraphs?: number
+  /**
+   * 原版 `paragraphGroupingRules`（v1.35.4）：把含多个导航链接 / 表格单元格的
+   * 段落按规则二次切分。出厂空数组 ⇒ 默认不生效。
+   */
+  paragraphGroupingRules?: string[]
   /**
    * 长段落自动换行的切分阈值（原版 `generalRule.lineBreakMaxTextCount`）。
    *
@@ -1297,6 +1309,38 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     ) {
       paragraph.kind = 'block'
     }
+  }
+
+  // 原版 `paragraphGroupingRules`（v1.35.4，entry.js:23008）：把含多个
+  // 导航链接 / 表格单元格的段落按规则二次切分。出厂空 ⇒ 默认零差异。
+  if (options.paragraphGroupingRules?.length) {
+    const grouped: Paragraph[] = []
+    for (const paragraph of paragraphs) {
+      const flat: Node[] = paragraph.parts.map((p) => (p.type === 'element' ? p.element : p.node))
+      const plan = computeGroupingPlan(flat, [paragraph.container], options.paragraphGroupingRules)
+      if (plan.status !== 'split' || !validatePlan(paragraph, plan.plan)) {
+        grouped.push(paragraph)
+        continue
+      }
+      for (const group of plan.plan.groups) {
+        const parts: ParagraphPart[] = group.flatNodes.map((node) =>
+          node.nodeType === 1
+            ? { type: 'element' as const, element: node as Element }
+            : { type: 'text' as const, node: node as Text },
+        )
+        grouped.push({
+          ...paragraph,
+          id: grouped.length,
+          text: group.flatNodes.map((n) => n.textContent ?? '').join(''),
+          parts,
+          nodes: parts.flatMap((part) => (part.type === 'text' ? [part.node] : [])),
+          container: paragraph.container,
+          commonAncestorContainer: paragraph.container,
+        })
+      }
+    }
+    paragraphs.length = 0
+    paragraphs.push(...grouped)
   }
 
   // 原版 `Y9()` 的逐段落门禁（W:21707-21713）：

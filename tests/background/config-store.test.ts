@@ -87,12 +87,12 @@ describe('ConfigStore · 自定义提供商持久化（SPEC §4.2）', () => {
 })
 
 describe('ConfigStore · AI 通用设置（SPEC §4.5）', () => {
-  it('默认值逐字保留原版系统提示词、limit=7 / interval=1250', async () => {
+  it('默认值逐字保留原版系统提示词、limit=10 / interval=1300（AI 基类 Dg）', async () => {
     const { area } = makeArea()
     const { settings, diagnostics } = await new ConfigStore(area).getAiSettings()
     assert.equal(settings.systemPrompt, AI_SYSTEM_PROMPT)
-    assert.equal(settings.limit, 7)
-    assert.equal(settings.interval, 1250)
+    assert.equal(settings.limit, 10)
+    assert.equal(settings.interval, 1300)
     assert.equal(settings.enableAiContext, false)
     assert.equal(settings.assistantId, 'common')
     // v0.0.33：对齐原版 SDK 有效默认 recommended（Ic=pn??recommended）
@@ -128,14 +128,14 @@ describe('ConfigStore · AI 通用设置（SPEC §4.5）', () => {
     assert.equal(result.diagnostics[0].code, 'ai_settings_invalid')
     const reloaded = await new ConfigStore(area).getAiSettings()
     assert.equal(reloaded.settings.assistantId, 'tech')
-    assert.equal(reloaded.settings.limit, 7)
+    assert.equal(reloaded.settings.limit, 10)
   })
 
   it('损坏的已存值回退默认值并返回诊断', async () => {
     const { area, data } = makeArea()
     data.set(STORAGE_KEYS.aiCommonSettings, { limit: 'not-a-number' })
     const { settings, diagnostics } = await new ConfigStore(area).getAiSettings()
-    assert.equal(settings.limit, 7)
+    assert.equal(settings.limit, 10)
     assert.ok(diagnostics.length > 0)
   })
 })

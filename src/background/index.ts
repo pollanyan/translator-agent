@@ -20,12 +20,15 @@ import {
   applyAiCommonSettings,
   buildTermsPrompt,
   createService,
+  resolveConcurrencyLimit,
 } from './services/registry.ts'
 import { resolveAiSettings } from './services/ai-settings.ts'
 import { applyLangOverrides } from '../shared/schema/ai-lang-overrides.ts'
+import { sortServicesByOrder } from '../shared/service-order.ts'
 import { listConfiguredServices, resolveService } from './services/resolver.ts'
 import type { ServiceConfig } from './services/base.ts'
 import { fetchProviderModels } from './provider-models.ts'
+import { syncProviderHeaderRules } from './request-headers.ts'
 import { aiCommonSettingsSchema } from '../shared/schema/ai-common-settings.ts'
 import { normalizeDetectedLanguage } from '../content/language-detect.ts'
 import {
@@ -98,6 +101,32 @@ function appendContext(prompt: string | null | undefined, context: string): stri
  * 2026-11-13：此前自定义提供商只存不用 —— 「配置了 AI 服务却选不到、
  * 用不了」的直接根因就是翻译链路从来没有消费这些数据。
  */
+/**
+ * 按**当前配置的**自定义提供商刷新请求头规则（删掉扩展 `Origin`）。
+ *
+ * 为什么需要（用户 2026-12-01 主诉）：扩展内 `fetch` 到第三方网关会带
+ * `Origin: chrome-extension://<id>`，很多 WAF 直接回 403 —— 而
+ * 「获取可用模型」用的 `GET /models` 恰好不带这个头 ⇒ 表现为
+ * 「能拉到模型列表，但测速 403」，与原版行为一致（原版也是手写
+ * `request_modifier_rule.json` 删这些头，见 `request-headers.ts` 顶部证据）。
+ *
+ * 调用点：① 启动时（SW 每次唤醒都会重跑）；② 提供商增删改后。
+ */
+async function refreshProviderHeaderRules(): Promise<void> {
+  const { providers } = await store.getCustomProviders()
+  const urls = providers.map((p) => String(p.apiUrl ?? '')).filter(Boolean)
+  // 内置目录里被用户改过 apiUrl 的提供商也要覆盖
+  const { settings } = await store.getSettings()
+  const overrides = (settings as Record<string, unknown>).builtinProviderOverrides
+  if (overrides && typeof overrides === 'object') {
+    for (const value of Object.values(overrides as Record<string, { apiUrl?: string }>)) {
+      const url = value?.apiUrl
+      if (typeof url === 'string' && url) urls.push(url)
+    }
+  }
+  await syncProviderHeaderRules(urls)
+}
+
 async function collectResolveContext(): Promise<Parameters<typeof resolveService>[1]> {
   const { settings } = await store.getSettings()
   const { credentials } = await store.getCredentials()
@@ -302,22 +331,89 @@ async function handleMessage(
       } catch {
         // 非网页标签页 / 内容脚本未注入：忽略，交给 popup 提示
       }
+      // ⚠️ 2026-12-01 用户报告「点显示原文后图标还挂着 ✅」：
+      // 原版清徽标走 content 的 `ku()` ⇒ `vb("")` ⇒ 后台 `fK(tabId, "")`。
+      // content 一旦不可达（页面刚换 / 脚本被卸载 / 翻译已被别处取消），
+      // 这条链就断掉，图标永久停在 `badge-icons/*`。
+      // ⇒ **后台无条件再清一次**（幂等：已清则只是重复设同一张图）。
+      await setTabBadge(tabId, '')
       return ok({ cancelled: restored || session !== undefined })
+    }
+
+    case 'interactive:action': {
+      // v0.0.82：交互式翻译（鼠标悬停开关 / 划词翻译）的转发。
+      //
+      // 原版证据：悬停开关走 content 侧的 document CustomEvent
+      // （`content_main/entry.js:27800-27813`），划词走 content 侧的
+      // `selectionTranslate`（`content_main/entry.js:117025-117045`）⇒
+      // 两者都是「转发给内容脚本执行」。
+      let tabId = message.payload.tabId ?? sender.tab?.id
+      if (tabId === undefined) {
+        // popup 作为独立页面打开时拿不到 `sender.tab` ⇒ 回退到当前活动标签页。
+        const tabs = await chrome.tabs.query({ active: true, currentWindow: true })
+        const target = tabs.find(
+          (t) => t.id !== undefined && t.url && !t.url.startsWith('chrome-extension://'),
+        )
+        tabId = target?.id
+      }
+      if (tabId === undefined) return fail('no_tab', '无法确定目标标签页')
+      try {
+        await chrome.tabs.sendMessage(tabId, {
+          type: 'interactive:action',
+          payload: { action: message.payload.action },
+        })
+        return ok({ action: message.payload.action })
+      } catch {
+        return fail('content_unavailable', '内容脚本未就绪，无法在该页面执行此操作')
+      }
     }
 
     case 'status:query': {
       const tabId = message.payload.tabId ?? sender.tab?.id
       if (tabId === undefined) return fail('no_tab', '无法确定目标标签页')
       const session = sessions.get(tabId)
-      return ok(
-        session?.status ?? {
+      /*
+       * ⚠️ 2026-11-29（对齐原版 `isContentReady`）：
+       * 原版 popup 用 `isContentReady` 决定**主按钮是否可用**
+       * （popup.js:102973：`M = T && !!e.isContentReady && !e.isExtensionPage`）
+       * ⇒ content script 没注入时（扩展刚装 / 页面没刷新）按钮是**禁用**的。
+       *
+       * 这里用一次 `content:ping` 探活（与 `translate:page` 分支同一手法，
+       * popup.js:2528 的 `ping()`）⇒ 返回 `contentReady`。
+       * ⚠️ **不自动注入**：探活只回答「在不在」，
+       *   注入仍由 `translate:page` 分支负责（避免 popup 一打开就改页面）。
+       */
+      let contentReady = false
+      try {
+        await chrome.tabs.sendMessage(tabId, { type: 'content:ping', payload: {} })
+        contentReady = true
+      } catch {
+        contentReady = false
+      }
+      return ok({
+        ...(session?.status ?? {
           translated: false,
-          mode: 'dual',
+          mode: 'dual' as const,
           translatedCount: 0,
           running: false,
           errorCount: 0,
-        },
-      )
+        }),
+        contentReady,
+      })
+    }
+
+    case 'badge:set': {
+      // 图标角标（原版 `vb(text)` @`content_main.js:1325280` ⇒
+      // `Ee("background",{method:"setBadge",data:{text}})`
+      // ⇒ `handler` 里 `if(r==="setBadge"){…,fK(a,i),…}`。
+      //
+      // `fK(tabId, text)`：`text` 非空 ⇒ `action.setIcon({tabId, path:"badge-icons/*"})`，
+      // 空 ⇒ 换回 `icons/*`（`background.js` 的 `ef("badge-icons",r)` 分支）。
+      // 原版把 ✅ 画进图标位图（`badge-icons/32.png` 等），不是文字徽标。
+      const tabId = message.payload.tabId ?? sender.tab?.id
+      if (tabId === undefined) return fail('no_tab', '无法确定目标标签页')
+      await setTabBadge(tabId, message.payload.text)
+      return ok(null)
     }
 
     case 'status:changed': {
@@ -448,7 +544,19 @@ async function handleMessage(
       // 2026-11-13：免费引擎 + 已配置的服务（目录提供商 / 内置 AI 服务 / 自定义提供商）。
       // 此前只返回 FREE_SERVICE_CONFIGS ⇒ 配置好的服务在 popup 永远选不到。
       const ctx = await collectResolveContext()
-      return ok({ services: listConfiguredServices(ctx) })
+      const { settings } = await store.getSettings()
+      const order = settings.defaultTranslationServicesOrder ?? []
+      let services = sortServicesByOrder(listConfiguredServices(ctx), order)
+      // 2026-11-27：**服务可见性**过滤。原版 `translationServices.<id>.visible`
+      // 关闭后该服务不再出现在「功能选择器 / popup 服务下拉」
+      // （原版 `popup/popup.js:51075` 读 `defaultVisible`；
+      //  设置页开关文案 `settingsV2.services.visible`）。
+      // `includeHidden: true` ⇒ 调用方要看到**全部**服务（设置页列表用）。
+      if (!message.payload.includeHidden) {
+        const hidden = new Set(settings.hiddenServices ?? [])
+        services = services.filter((s) => !hidden.has(s.id))
+      }
+      return ok({ services })
     }
 
     case 'service:test': {
@@ -481,22 +589,102 @@ async function handleMessage(
       if (!service) {
         return fail('unsupported_service', `服务协议不支持：${resolved.factory}`)
       }
+      // 2026-11-30 用户主诉：「能获取到模型列表，但点测速始终不过」。
+      //
+      // 目录为空时**沿用原版兜底**（`this.model = t.model || "gpt-3.5-turbo-1106"`
+      // —— 原版没有「目录为空」这个状态），但把失败消息补一句可操作提示：
+      // 否则用户看到的是「The model `gpt-4o-mini` does not exist」这种
+      // 与自己配置无关的文案，无从下手。
+      const configuredModel = (config as { model?: string }).model
+      const missingModel = config.extends === 'ai' && !String(configuredModel ?? '').trim()
       try {
+        // 2026-11-27：测量**响应时间**（原版 `options_v2/entry.js:121731`：
+        // `let Te = performance.now(); await _0(...); let De = Math.max(1, Math.round(performance.now() - Te));`
+        // ⇒ 成功后显示 `${De} ms`）。原版在**发起请求前**取起点 ⇒ 含排队/限流等待。
+        const startedAt = performance.now()
         const outcome = await service.translateWithRetry({
           text: ['Hello, world'],
           from: 'en',
           to: 'zh-CN',
         })
+        const elapsed = Math.max(1, Math.round(performance.now() - startedAt))
         const sample = outcome.text[0] ?? ''
         if (!sample.trim()) {
           return fail('empty_response', '服务返回了空译文，请检查模型配置。')
         }
-        return ok({ serviceId: message.payload.serviceId, sample: sample.slice(0, 80) })
+        return ok({
+          serviceId: message.payload.serviceId,
+          sample: sample.slice(0, 80),
+          latencyMs: elapsed,
+        })
+      } catch (error) {
+        const details = (error as { errors?: { message: string }[] }).errors
+        const first = details?.[0]?.message
+        const reason = first ?? (error instanceof Error ? error.message : String(error))
+        return fail(
+          'service_test_failed',
+          missingModel
+            ? `${reason}（这个服务还没有配置模型：请先点「获取可用模型」勾选并保存，或在模型列表里「设为默认」）`
+            : reason,
+        )
+      }
+    }
+
+    case 'translate:selection': {
+      // 划词翻译（v0.0.82）。
+      //
+      // 原版证据：请求由 content script 直接发给引擎
+      // （`content_main/entry.js:43125` 的 `sendMessageStream`），
+      // 请求体是 `messages: [system, user]`（`content_main/rc.js:1376-1436`），
+      // **不带**批量标记协议 —— 这是划词与网页翻译的关键差别。
+      //
+      // 本项目 content 不直接发网络请求 ⇒ 由 background 代发，
+      // 但 `promptOverride` **原样透传** ⇒ 请求体与原版同构。
+      const ctx = await collectResolveContext()
+      const resolved = resolveService(message.payload.service, ctx)
+      if (!resolved) {
+        return fail(
+          'unsupported_service',
+          `服务不可用：${message.payload.service} 未配置或不存在。`,
+        )
+      }
+      const { settings: globalAi } = await store.getAiSettings()
+      const aiCommon = resolveAiSettings(
+        message.payload.service,
+        globalAi,
+        ctx.customProviders,
+        ctx.builtinOverrides,
+      )
+      const merged = applyAiCommonSettings(resolved.config, aiCommon)
+      const service = createService(resolved.factory, merged)
+      if (!service) {
+        return fail('unsupported_service', `服务协议不支持：${resolved.factory}`)
+      }
+      // ⚠️ **非 AI 服务没有「词典式」能力** —— 原版对 `bing-free` 明确走
+      // 普通翻译分支（`content_main/entry.js:43064`：
+      // `if (translator.translationOptions.translationService === "bing-free" || !K2e(...))`）。
+      // 免费引擎只回纯文本 ⇒ 用 `promptOverride` 请求会得到「加了提示词但没有 JSON」的响应。
+      // ⇒ 这里告诉调用方该服务是否支持 AI，由调用方决定走不走词典分支。
+      const isAI = service.isAI === true
+      try {
+        const outcome = await service.translateWithRetry({
+          text: [message.payload.text],
+          from: message.payload.from,
+          to: message.payload.to,
+          ...(message.payload.promptOverride && isAI
+            ? { promptOverride: message.payload.promptOverride }
+            : {}),
+        })
+        const result = outcome.text[0] ?? ''
+        if (!result.trim()) {
+          return fail('empty_response', '服务返回了空译文。')
+        }
+        return ok({ text: result, serviceId: message.payload.service, isAI })
       } catch (error) {
         const details = (error as { errors?: { message: string }[] }).errors
         const first = details?.[0]?.message
         return fail(
-          'service_test_failed',
+          'selection_translate_failed',
           first ?? (error instanceof Error ? error.message : String(error)),
         )
       }
@@ -530,6 +718,8 @@ async function handleMessage(
       if (result.diagnostics.length > 0) {
         return fail('invalid_provider', result.diagnostics.map((d) => d.message).join('；'))
       }
+      // 新提供商可能指向新域名 ⇒ 立刻补上请求头规则（否则首次测速仍带扩展 Origin）
+      await refreshProviderHeaderRules()
       return ok({ providers: result.providers })
     }
 
@@ -552,6 +742,8 @@ async function handleMessage(
       if (result.diagnostics.length > 0) {
         return fail('invalid_provider', result.diagnostics.map((d) => d.message).join('；'))
       }
+      // apiUrl 可能被改到新域名 ⇒ 重算规则
+      await refreshProviderHeaderRules()
       return ok({ providers: result.providers })
     }
 
@@ -562,6 +754,8 @@ async function handleMessage(
       )
       // 凭据随提供商一起删除（SPEC §4.7：凭据按 Provider ID 派生）
       await store.deleteCredential(message.payload.providerId)
+      // 删掉提供商 ⇒ 它的规则也要一起消失（否则残留规则无主）
+      await refreshProviderHeaderRules()
       return ok({ providers: result.providers })
     }
 
@@ -720,6 +914,9 @@ async function handleMessage(
         ruleIds: result.matched.map((rule) => rule.id),
         total: result.total,
         matched: result.matched,
+        // 站点建议的翻译模式（原版 `ctx.rule.translationMode`）：popup 的
+        // 「双语/仅译文」按钮 tooltip 用它区分「站点建议 vs 用户设置」。
+        translationMode: result.translationMode,
       })
     }
 
@@ -865,17 +1062,13 @@ async function handleMessage(
       const maxAgeDay = settings.cacheMaxAgeDay ?? 30
       // 并发翻译各批（对齐原版 lZ 的 Promise.allSettled）：按 batch index 归位，
       // 保证 texts 顺序与输入一致（内容脚本按 index 回填）。
-      // 并发上限严格对齐原版 getConcurrencyLimit()（entry.js:26679-26691）：
-      // 服务配了 concurrencyLimit 用它（原版 google/bing=50），未配用默认 200
-      // （AI 服务 openai/claude/gemini/custom-ai 都未配 ⇒ 200）。
-      // 此前自作主张用「保守默认6」⇒ 25批要4~5轮串行，慢一个数量级，已纠正。
-      const configuredConcurrency = Number(
-        (effectiveConfig as Record<string, unknown>).concurrencyLimit,
-      )
-      const concurrency =
-        Number.isFinite(configuredConcurrency) && configuredConcurrency > 0
-          ? configuredConcurrency
-          : 200
+      // 并发上限严格对齐原版 getConcurrencyLimit()（`background/entry.js:18242`）：
+      // 服务配了 `concurrencyLimit` 用它（原版 google/bing = 50），
+      // 未配则用**服务类自己的默认值** —— 基类 `Re` 是 200（`:18239`），
+      // AI 基类 `Dg`（`:25051-26912`）**未覆写** ⇒ 同为 200。
+      // ⚠️ 2026-11-30 复核：此前这里与 `ais.ts` 的注释把 `:21237` 的 4 当成
+      // AI 默认值，实际那是**浏览器翻译服务** `Mg`；AI 服务不该被压到 4。
+      const concurrency = resolveConcurrencyLimit(resolved.factory, effectiveConfig)
 
       const batchResults = await mapWithConcurrency(batches, concurrency, async (batch) => {
         try {
@@ -1030,35 +1223,67 @@ chrome.commands?.onCommand.addListener((command) => {
 })
 
 /**
- * 右键菜单（2026-11-17 · 按**原版 v1.34.4 源码 + 用户三张验收截图**重构）。
+ * 右键菜单（2026-11-17 · 按**原版 v1.34.4 源码 + 用户三张验收截图**重构；
+ *  2026-11-29 · F-106 按原版 v1.35.4 补齐扩展按钮右键项）。
  *
- * 原版 `background/entry.js:16045-16066` 的 `const qm` 数组里，**页面右键
- * （contexts 含 page/frame/selection）只有 `toggleTranslatePage` 一项**；
- * 另 3 项是 image（`ea`）与 action（`Vp` / `Wp`）上下文，不会出现在页面右键。
- * ⇒ 页面右键**只有 1 条**，随状态翻转：
- *   - 未翻译态（`Q("browser.toggleTranslatePage", {targetLanguage})`）：「翻译当前网页」；
- *   - 已翻译 / 在途态（`Q("show-original")`，见 `jc()` entry.js:16265）：「显示原文」。
- * 标题末尾追加快捷键（原版 `R3(n.shortcuts.toggleTranslatePage)` + `a += (${i})`）。
- * 用户图1/图2（未翻译「翻译当前网页」/ 翻译中「显示原文」）逐字印证。
+ * 原版 `background/entry.js:7373-7400` 的 `const Mp` 数组注册 **4 条**：
+ * ```js
+ * const Mp = [
+ *   { id: "toggleTranslatePage", contexts: ["page","frame","selection", ...contexts] },
+ *   { id: ra, contexts: ["image"] },   // ra = translateMangaMenuId
+ *   { id: v0, contexts },              // v0 = openOptionsPage
+ *   { id: w0, contexts }               // w0 = translateLocalPdfFile
+ * ];
+ * // contexts = k$() ? ["action"] : ["browser_action", "page_action"]
+ * //   （k$() = mn() && !isSafari()；Chrome/Edge 走 browser_action/page_action）
+ * ```
  *
- * ⚠️ **有意差异（SPEC 例外，登记于 ALIGNMENT）**：
+ * ⇒ **页面右键**（page/frame/selection）只有 `toggleTranslatePage` 一条，
+ *   随状态翻转「翻译当前网页」⇄「显示原文」；用户 2026-11-17 三张验收图印证。
+ * ⇒ **扩展按钮右键**（browser_action/page_action）另有 `openOptionsPage`
+ *   「打开设置页」（`W("browser.openOptionsPage")`，entry.js:7561-7568）。
+ *
+ * ⚠️ **不做**的两条（SPEC §3.2 排除项）：
+ * - `translateMangaMenuId`（contexts: image）⇒ 漫画/图片翻译；
+ * - `translateLocalPdfFile`（contexts: action）⇒ PDF 翻译。
+ *
+ * ⚠️ **有意差异（工程例外，登记于 ALIGNMENT D-028 第 1 条）**：
  * ① **快捷键**：原版 `Alt+A` 会与本机原版扩展**全局冲突**，本项目改用
  *    `Alt+Shift+T`（T=Translate），标题动态读 manifest ⇒ 显示 `⌥+⇧+T`。
  * ② **菜单 ID**：原版 id `toggleTranslatePage` 与本机原版扩展同名，为避免
  *    Chrome 扩展间潜在的注册冲突，本项目用带前缀的 `imt-agent-toggle-page`。
- * 除这两项工程例外外，菜单结构 / 文案 / 状态翻转 / 显隐全部照抄原版。
  *
  * 与 popup / 快捷键走**同一条** `handleMessage()`，保证三入口行为等价。
  * ⚠️ MV3 Service Worker 每次唤醒都会重跑顶层代码 ⇒ 先 removeAll 再重建。
  */
 const MENU_TOGGLE_ID = 'imt-agent-toggle-page'
+/** 原版 `v0` = `openOptionsPage`（`background/le.js:241`）。 */
+const MENU_OPEN_OPTIONS_ID = 'imt-agent-open-options'
 
 /**
  * 「启用右键菜单项」开关（原版 `isShowContextMenu`，options/entry.js:48320-48338）。
- * 出厂 true；关闭时唯一的菜单项 `visible: false`。
+ * 出厂 true；关闭时菜单项 `visible: false`。
+ *
+ * ⚠️ 2026-11-29（F-106）：原版 `Kb(e, t)`（`background/entry.js:7427-7432`）
+ * ```js
+ * async function Kb(e, t) {
+ *   if (!t.isShowContextMenu) return false;   // ← 开关关 ⇒ 全部菜单项都不可见
+ *   if (e !== ra) return true;                // ra = translateMangaMenuId（图片项另判）
+ *   …
+ * }
+ * ```
+ * ⇒ `isShowContextMenu = false` 时 `openOptionsPage` **也**要隐藏，
+ *   不只是 `toggleTranslatePage`。
  */
 function applyMenuVisibility(visible: boolean): void {
-  void chrome.contextMenus?.update(MENU_TOGGLE_ID, { visible })
+  // ⚠️ `chrome.contextMenus.update` 对不存在的 id 会抛错 —— 冷启动时
+  //   菜单可能还没建好 ⇒ 静默忽略。
+  //   ⚠️ 测试桩的 `update` 返回 `undefined`（不是 Promise）⇒ 不能直接
+  //   `.catch()`，用 `Promise.resolve(...)` 包一层。
+  void Promise.resolve(chrome.contextMenus?.update(MENU_TOGGLE_ID, { visible })).catch(() => {})
+  void Promise.resolve(chrome.contextMenus?.update(MENU_OPEN_OPTIONS_ID, { visible })).catch(
+    () => {},
+  )
 }
 
 // Service Worker 冷启动后按已保存配置恢复菜单可见性（默认 true）。
@@ -1127,24 +1352,86 @@ function menuTitleRestore(): string {
   return withShortcut('显示原文', 'toggleTranslatePage')
 }
 
+/**
+ * 给某个标签页换图标（原版 `fK(tabId, text)` @`background.js`）。
+ *
+ * 原版行为：`text` 非空 ⇒ `action.setIcon({tabId, path:"badge-icons/*"})`，
+ * 空串 ⇒ 换回 `icons/*`。也就是说 ✅ 是**画进图标位图**的，不是
+ * `setBadgeText` 的文字徽标（原版全仓无 `setBadgeText` 调用）。
+ *
+ * ⚠️ 2026-12-01 用户三次报告「点显示原文后工具栏图标还是 ✅」的真根因：
+ * 这里的路径表写了 `64: icons/64.png`，但当时 **`public/icons/` 里没有 64.png**
+ * （只有 16/32/48/128）⇒ `setIcon()` 整次调用抛
+ * `Failed to set icon 'icons/64.png': Failed to fetch`
+ * ⇒ 图标**停在徽标版**，看起来像「没清掉」。实测（真机 setIcon 返回值）：
+ * ```
+ * badge -> ok
+ * icons -> Error: Failed to set icon 'icons/64.png': Failed to fetch
+ * ```
+ * 原版 `Up()`（background.js）的路径表是 `32/48/64/128/256`，
+ * 且 `icons/` 与 `badge-icons/` **每一档都真实存在**。
+ * ⇒ 修法两步：① 补齐 `public/icons/64.png`（由 `icon.svg` 栅格化，
+ * 与既有 16/32/48/128 同一管线、逐像素校验一致）；② 路径表恢复含 64。
+ * 路径表**只列两套目录都有的档位**，避免再次出现「缺一档 ⇒ 整次失败」。
+ */
+async function setTabBadge(tabId: number, text: string): Promise<void> {
+  const base = text ? 'icons/badge' : 'icons'
+  // 只列 `public/icons/` 与 `public/icons/badge/` **同时存在**的尺寸
+  // （当前两套都是 16/32/48/64/128；原版为 32/48/64/128/256，我们无 256 资产）。
+  const sizes = [16, 32, 48, 64, 128] as const
+  const path: Record<string, string> = {}
+  for (const size of sizes) path[String(size)] = `${base}/${size}.png`
+  try {
+    await Promise.resolve(chrome.action?.setIcon({ tabId, path })).catch(() => {})
+  } catch {
+    // 标签页已关闭 / 非网页标签页：忽略（原版同样不报错）
+  }
+}
+
 /** 按当前标签页状态翻转菜单标题（菜单是全局的，跟随最近一次状态上报）。 */
 function updateMenuTitle(tabId: number): void {
   const status = sessions.get(tabId)?.status
   const title = status?.translated || status?.running ? menuTitleRestore() : menuTitleTranslate()
-  void chrome.contextMenus?.update(MENU_TOGGLE_ID, { title })
+  // ⚠️ 同 `applyMenuVisibility`：测试桩返回 `undefined` ⇒ 用 `Promise.resolve` 包一层。
+  void Promise.resolve(chrome.contextMenus?.update(MENU_TOGGLE_ID, { title })).catch(() => {})
 }
 
+// 启动即同步请求头规则：SW 每次唤醒都会重跑顶层代码 ⇒ 幂等替换。
+// 必须在任何翻译请求之前（这里就是最早的可执行点）。
+void refreshProviderHeaderRules()
+
 chrome.contextMenus?.removeAll(() => {
-  // 原版 qm 的 page/frame/selection 只有 toggleTranslatePage 一项 ⇒ 页面右键 1 条。
+  // 原版 Mp 的 page/frame/selection 只有 toggleTranslatePage 一项 ⇒ 页面右键 1 条。
+  // ⚠️ 2026-11-29（F-106）：原版的 contexts 还含 `...contexts`
+  //   （= `browser_action` / `page_action`，Chrome/Edge 口径；
+  //    `background/entry.js:7364-7369` 的 `const contexts = k$() ? ["action"] : ["browser_action","page_action"]`）
+  //   ⇒ **扩展按钮右键**里也有「翻译当前网页」这一条。
   chrome.contextMenus.create({
     id: MENU_TOGGLE_ID,
     title: menuTitleTranslate(),
-    contexts: ['page', 'frame', 'selection'],
+    contexts: ['page', 'frame', 'selection', 'browser_action', 'page_action'],
+  })
+  // ⚠️ 2026-11-29（F-106）：补上原版的**扩展按钮右键**项。
+  // 原版 `Mp` 的 `v0` = `openOptionsPage`，contexts = `browser_action` /
+  // `page_action`（Chrome/Edge 口径；Firefox 才是 `action`），
+  // 标题 `W("browser.openOptionsPage")` = 「打开设置页」。
+  // ⇒ 它**不出现在页面右键**里（contexts 不含 page/frame/selection），
+  //   与 D-028 第 1 条「页面右键 1 条」不冲突。
+  chrome.contextMenus.create({
+    id: MENU_OPEN_OPTIONS_ID,
+    title: '打开设置页',
+    contexts: ['browser_action', 'page_action'],
   })
 })
 
 chrome.contextMenus?.onClicked.addListener((info) => {
   void (async () => {
+    if (String(info.menuItemId) === MENU_OPEN_OPTIONS_ID) {
+      // 原版 `onclick()`：`e.menuItemId === v0` ⇒ `Q.runtime.openOptionsPage()`
+      // （background/entry.js:7606-7608）。
+      await chrome.runtime.openOptionsPage()
+      return
+    }
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
     if (!tab?.id) return
     const sender = { tab } as chrome.runtime.MessageSender

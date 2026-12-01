@@ -9,9 +9,16 @@
  */
 
 import { fail, type Response } from '../../shared/protocol/response.ts'
+import { createSettingsSelect, type SettingsSelectHandle } from '../components/settings-select.ts'
+import { attachTooltip } from './tooltip.ts'
+import { buildHoverDrawer, buildSelectionDrawer } from './feature-drawers.ts'
+import { buildSimpleModeDialog, DEFAULT_DISABLED_FEATURES } from './simple-mode-dialog.ts'
 import { applyI18n, loadUiLocale, t } from '../i18n.ts'
+import {
+  renderMoreServicesIcon,
+  renderServiceIconSvg,
+} from '../../shared/providers/service-icons.ts'
 import { isInterfaceLanguage } from '../../shared/interface-languages.ts'
-import { AI_ASSISTANT_IDS } from '../../shared/providers/catalog-data.ts'
 import { LANGUAGES, languageLabel, orderLanguages } from '../../shared/languages.ts'
 import { normalizeLangCode } from '../../shared/lang.ts'
 import { filterTargetLanguagesForService } from '../../shared/service-langs.ts'
@@ -26,6 +33,7 @@ import {
   isAlwaysTranslateUrl,
   isNeverTranslateUrl,
 } from '../../shared/site-url-pattern.ts'
+import { matchUrlPattern } from '../../shared/url-pattern.ts'
 
 // 静态 HTML 文案按当前浏览器语言替换（保留中文 fallback，见 i18n.ts）。
 applyI18n()
@@ -40,7 +48,18 @@ function el<T extends HTMLElement>(id: string): T {
 const pageStatusCompact = el<HTMLSpanElement>('page-status-compact')
 const pageStatusAnnouncerEl = el<HTMLDivElement>('page-status-announcer')
 const statusEl = el<HTMLDivElement>('status')
+const simpleModeToggle = el<HTMLButtonElement>('simple-mode-toggle')
 const serviceSelect = el<HTMLSelectElement>('service')
+/**
+ * 「翻译服务」下拉的**自绘替身**（2026-11-29）。
+ *
+ * 原版是**自定义下拉**（`Y6()` popup.js:96163-96208）：每个选项渲染
+ * `<img class="custom-select-item-img">`（24×24，`margin-right: 8px`，
+ * popup.js:1856-1860）+ 名称 ⇒ **原生 `<select>` 放不了图标**。
+ * ⇒ 沿用设置页的 `createSettingsSelect`（原生 `<select>` 作为同步载体），
+ * 视觉上换成原版的 `.custom-select` 形态。
+ */
+let serviceSelectHandle: SettingsSelectHandle | null = null
 // 2026-11-25（D-028）：原版 popup 的源/目标语言是**自定义可搜索下拉**
 // （`Y9()` popup.js:83576 + `gm()` :82972，底部抽屉形态），不是原生 `<select>`。
 // DOM 逐字对齐原版 `h(jP, {...})`（`popup-entry-auto/popup.js:3111350`）：
@@ -154,6 +173,69 @@ const recentLanguages: { source: string[]; target: string[] } = { source: [], ta
 /** 最近一次读回的配置（开关 patch 需要带上完整的嵌套对象，见 config-store 的浅合并）。 */
 let drawerSettings: Record<string, unknown> = {}
 
+/**
+ * 简洁模式确认弹窗（原版 `gP()` `popup.js:87710-87905`）。
+ *
+ * 原版流程：点开关 ⇒ `openModeDialog()` 弹窗（选要保留的功能）⇒ 点「开启简洁模式」
+ * ⇒ `changeMode("simple", disabledFeatures)` 写
+ * `popupMode: "simple"` + `simpleModeDisabledFeatures`，然后进入简洁模式。
+ */
+let simpleModeDialogEl: HTMLElement | null = null
+
+function openSimpleModeDialog(): void {
+  closeSimpleModeDialog()
+  const disabled = Array.isArray(drawerSettings.simpleModeDisabledFeatures)
+    ? (drawerSettings.simpleModeDisabledFeatures as string[])
+    : [...DEFAULT_DISABLED_FEATURES]
+  const { overlay, setSaving, setError } = buildSimpleModeDialog({
+    texts: {
+      title: t('ui_9b664371'),
+      webUnaffected: t('ui_dfafc25f'),
+      enabledChoices: t('ui_b509483d'),
+      confirm: t('ui_9b664371'),
+      saving: t('ui_383c3d39'),
+      turnOffAnytime: t('ui_1de55411'),
+      closeLabel: t('ui_abffe29b'),
+      featureLabel: (feature) => (feature === 'selection' ? t('ui_9b4f2d68') : t('ui_be6288e2')),
+    },
+    disabledFeatures: disabled,
+    onConfirm: (disabledFeatures) => {
+      setSaving(true)
+      setError('')
+      void (async () => {
+        const response = await send({
+          type: 'config:set',
+          payload: {
+            // 原版 `fS()`：两个键一起写（`popup.js:48322-48329`）。
+            patch: { popupMode: 'simple', simpleModeDisabledFeatures: disabledFeatures },
+          },
+        })
+        if (!response.ok) {
+          setSaving(false)
+          setError(response.error.message || t('ui_3cecc854'))
+          return
+        }
+        drawerSettings.popupMode = 'simple'
+        drawerSettings.simpleModeDisabledFeatures = disabledFeatures
+        closeSimpleModeDialog()
+        renderSimpleMode('simple')
+      })()
+    },
+    onClose: () => closeSimpleModeDialog(),
+  })
+  simpleModeDialogEl = overlay
+  document.querySelector('.popup-body')?.appendChild(overlay)
+}
+
+function closeSimpleModeDialog(): void {
+  simpleModeDialogEl?.remove()
+  simpleModeDialogEl = null
+}
+
+/** 悬停 / 划词设置抽屉（原版 `QB()` `popup.js:97935` / `r1()` `:98366`），懒创建。 */
+let hoverDrawerEl: HTMLElement | null = null
+let selectionDrawerEl: HTMLElement | null = null
+
 /** 由开关的语义键与勾选态生成 config:set 的 patch（原版键名）。 */
 function drawerPatch(key: keyof typeof drawerToggles, checked: boolean): Record<string, unknown> {
   const rule = (drawerSettings.generalRule ?? {}) as Record<string, unknown>
@@ -254,9 +336,98 @@ function shortcutLabel(commandId = 'toggleTranslatePage'): string {
   }
 }
 
-/** `[A]` 模式键的 title：基础文案（i18n）+ manifest 里的 `toggleOnlyTransation` 快捷键。 */
+/** 「双语 / 仅译文」按钮的 tooltip 句柄（原版 `hr`，`Wde()` 里的 `f(hr, {...})`）。 */
+let modeTooltip: ReturnType<typeof attachTooltip> | null = null
+/** 当前网站的**建议**模式（原版 `ctx.rule.translationMode`）；`null` = 无建议。 */
+let siteSuggestedMode: 'dual' | 'translation' | null = null
+
+/**
+ * `[A]` 模式键的 title / tooltip —— 照抄原版 `b()`（popup.js:103261-103275）：
+ *
+ * ```js
+ * function b() {
+ *     if (translationMode) {                                  // ctx.rule.translationMode = 站点建议
+ *         if (d !== translationMode) {                        // d = rawUserConfig.translationMode
+ *             return t_1("translationModeDiffTooltip", { translationMode: A(translationMode) });
+ *         }
+ *         return t_1("translationModeSameTooltip", { translationMode: A(translationMode) });
+ *     }
+ *     return t_1(a === "dual" ? "changeToOnlyTempTranslationMode" : "changeToDualTempTranslationMode");
+ * }
+ * ```
+ * 其中 `A(mode)` = 该模式的**本地化名**（`translationMode.dual` = 双语对照 /
+ * `translationMode.translation` = 仅译文）。
+ *
+ * ⚠️ 原版这里是 **hover tooltip**（`f(hr, { text: x, multiple: true, tipStyle: {
+ *   left: -20, transform: "unset", fontSize: 13, whiteSpace: "pre" } })`），
+ * 不是原生 `title` ⇒ 我们也用 tooltip。
+ * ⚠️ 文案含 `\n`（两行）⇒ 气泡必须 `white-space: pre`（原版 `tipStyle.whiteSpace`）。
+ */
 function updateModeButtonTitle(): void {
-  toggleModeBtn.title = `${t('ui_010203a1')}${shortcutLabel('toggleOnlyTransation')}`
+  const label = (mode: 'dual' | 'translation'): string =>
+    mode === 'dual' ? t('ui_7dc23478') : t('ui_ed3e914b')
+  let text: string
+  if (siteSuggestedMode) {
+    // `d !== translationMode`：用户显式设置的模式与站点建议**不同** ⇒ 提示「仍切换」。
+    const userMode = currentMode
+    if (userMode !== siteSuggestedMode) {
+      text = t('ui_336d520d').replace('{translationMode}', label(siteSuggestedMode))
+    } else {
+      text = t('ui_6a6c5f5c').replace('{translationMode}', label(siteSuggestedMode))
+    }
+  } else {
+    text = currentMode === 'dual' ? t('ui_b825d10f') : t('ui_f25f0edd')
+  }
+  if (modeTooltip) {
+    modeTooltip.setText(text)
+  } else {
+    // 首次：把按钮包进 tooltip（原版 tipStyle：left -20 / 取消 transform / 13px / 预格式）。
+    const btnParent = toggleModeBtn.parentElement
+    const btnNext = toggleModeBtn.nextSibling
+    modeTooltip = attachTooltip(toggleModeBtn, {
+      text,
+      multiple: true,
+      tipStyle: {
+        left: '-20px',
+        transform: 'unset',
+        fontSize: '13px',
+        whiteSpace: 'pre',
+      },
+    })
+    btnParent?.insertBefore(modeTooltip.root, btnNext)
+  }
+  // ⚠️ **不设 `title`**：原版这个按钮没有任何 `title` 属性（`Wde()` @popup.js:103283
+  // 只渲染 `f(hr, {…children: f("div", {class:"translate-mode", onClick})})`），
+  // 悬停提示**只**来自自绘气泡。设了 `title` 会在气泡下方再弹一个浏览器原生提示框，
+  // 与原版不符。无障碍名改由 `aria-label` 承载。
+  toggleModeBtn.setAttribute('aria-label', text.replace(/\n/g, ' '))
+}
+
+/**
+ * 读取**站点建议**的翻译模式（原版 popup 的 `ctx.rule.translationMode`）。
+ *
+ * 原版证据（`recovery-v1.35.4-unpack/wakaru-unpack/popup/popup.js:103232`）：
+ * ```js
+ * let d = ctx.config.rawUserConfig?.translationMode;   // 用户显式设置
+ * let translationMode = ctx.rule.translationMode;      // 站点规则建议（合并后）
+ * ```
+ * 出厂 808 条规则中只有 `pdf` 与 `mfacebook` 写了 `translationMode: "translation"`；
+ * 其余站点 ⇒ `undefined` ⇒ tooltip 走「当前为双语对照 / 仅译文」分支。
+ *
+ * 与本项目原来算的 `translationModeUrlPattern`（用户自己配的 URL 规则）**不是一回事**：
+ * 那是用户配置、在 content 侧生效；这里要的是**站点规则包**给出的建议。
+ */
+async function loadSiteSuggestedMode(): Promise<void> {
+  const url = currentTabUrl
+  if (!url) {
+    siteSuggestedMode = null
+    return
+  }
+  const response = await send<{ translationMode?: 'dual' | 'translation' | null }>({
+    type: 'rule:match',
+    payload: { url },
+  })
+  siteSuggestedMode = response.ok ? (response.data.translationMode ?? null) : null
 }
 
 /**
@@ -270,15 +441,277 @@ function updateTranslateButton(translated: boolean): void {
   translateBtn.textContent = `${base}${shortcutLabel()}`
 }
 
-/** 渲染 AI 专家下拉（原版 21 个预设；本地只有 id，正文由服务端下发）。 */
-function renderAssistantOptions(): void {
-  assistantSelect.textContent = ''
-  for (const id of AI_ASSISTANT_IDS) {
-    const option = document.createElement('option')
-    option.value = id
-    option.textContent = id === 'common' ? t('ui_8c44ee6a') : id
-    assistantSelect.appendChild(option)
+/**
+ * 悬停 / 划词设置抽屉（原版 `QB()` `popup.js:97935` / `r1()` `:98366`）。
+ *
+ * 原版这两个功能按钮点击后**弹出配置抽屉**，不是直接执行翻译
+ * （`XB()` `:98821-98852` 的 `d(true)` / `p(true)`）。
+ */
+
+/** 读 `generalRule` 的当前值（读回值优先，缺失时用 schema 出厂值）。 */
+function currentGeneralRule(): Record<string, unknown> {
+  return (drawerSettings.generalRule ?? {}) as Record<string, unknown>
+}
+
+/** 悬停抽屉的当前状态（原版 `QB()` 的 `i` / `s` / `c`，`:97937-97944`）。 */
+function readHoverState(): { enabled: boolean; trigger: string; effect: string } {
+  const rule = currentGeneralRule()
+  const holdKey = String(rule.mouseHoverHoldKey ?? 'Off')
+  const preferenceKey = String(rule.mouseHoverPreferenceKey ?? 'Ctrl')
+  // 原版：`mouseHoverHoldKey !== "Off"` 且与偏好键不同 ⇒ 用 `mouseHoverHoldKey`。
+  const trigger = holdKey !== 'Off' && preferenceKey !== holdKey ? holdKey : preferenceKey
+  return {
+    enabled: holdKey !== 'Off',
+    trigger,
+    effect: String(rule.mouseHoverEffect ?? 'translateRestore'),
   }
+}
+
+/** 划词抽屉的当前状态（原版 `r1()` 的 `g` / `p`，`:98369-98370`）。 */
+function readSelectionState(): { enabled: boolean; trigger: string } {
+  const rule = currentGeneralRule()
+  const selection = (rule.selectionTranslation ?? {}) as Record<string, unknown>
+  return {
+    enabled: selection.enable === true,
+    trigger: String(selection.triggerMode ?? 'icon'),
+  }
+}
+
+/**
+ * 悬停触发方式的显示文案 —— **两个函数，不能合并**（原版也是两个）：
+ *
+ * - 下拉选项用 `x()`（`popup.js:98040-98057`）：修饰键分支返回 `` `+ ${lr(name)}` ``（**带 `+`**）；
+ * - demo 区用 `C()`（`popup.js:98058-98071`）：修饰键分支返回 `lr(name)`（**不带 `+`**）。
+ *
+ * 2026-11-29 实测发现：keycap 用 `x()` 会显示成 `+ Ctrl`（原版 keycap 只有 `Ctrl`）。
+ */
+function hoverTriggerLabel(option: string, forOption = true): string {
+  switch (option) {
+    case 'hover':
+      return t('ui_64feb286')
+    case 'MouseHoldKeyPressHold':
+      return t('ui_3e7c2d89').replace(/^\+\s*/, '')
+    case 'Auto':
+      return t('ui_dcd0341e')
+    case 'OtherCustom':
+    case 'Other':
+      return t('ui_801de308')
+    case 'Off':
+      return t('ui_a4698723')
+    default:
+      return forOption ? `+ ${option}` : option
+  }
+}
+
+/** 悬停触发效果的显示文案（原版 `b()`，`popup.js:98041-98051`）。 */
+function hoverEffectLabel(option: string): string {
+  if (option === 'translateRestore') return t('ui_f1cf3786')
+  if (option === 'translateOnly') return t('ui_2e7d5c19')
+  if (option === 'restoreOnly') return t('ui_6a1f8e34')
+  return option
+}
+
+/**
+ * 划词触发方式的显示文案（原版 `k()`，`popup.js:98512-98523`）：
+ * 三个语义项各有专属文案；其余（`Ctrl`/`Alt`/`Shift`）返回 `` `+ ${lr(name)}` ``
+ * ⇒ **必须带上键名本身**（此前统一返回「划词快捷键」⇒ 三个选项显示成一样）。
+ */
+function selectionTriggerLabel(option: string): string {
+  if (option === 'direct') return t('ui_d69d8093')
+  if (option === 'icon') return t('ui_e105134d')
+  if (option === 'mini') return t('ui_875ce882')
+  return `+ ${option}`
+}
+
+function openHoverDrawer(): void {
+  if (!hoverDrawerEl) {
+    hoverDrawerEl = buildHoverDrawer({
+      texts: {
+        title: t('ui_6bf6d8b4'),
+        enableLabel: t('ui_8384ee7f'),
+        triggerModeLabel: t('ui_7b4e2f19'),
+        triggerEffectLabel: t('ui_7a2c9e38'),
+        footerText: t('ui_9f4c1d73'),
+        triggerLabel: hoverTriggerLabel,
+        effectLabel: hoverEffectLabel,
+      },
+      state: readHoverState(),
+      callbacks: {
+        onToggleEnabled: (enabled, fallbackKey) => void applyHoverEnabled(enabled, fallbackKey),
+        onSelectTrigger: (option) => void applyHoverTrigger(option),
+        onSelectEffect: (option) => void applyHoverEffect(option),
+        // 原版 `onFooterClick` / 选 `Other` ⇒ 打开设置页 `#shortcuts` 并关闭（`:97937`）。
+        onFooterClick: () => {
+          closeHoverDrawer()
+          void chrome.tabs
+            .create({ url: chrome.runtime.getURL('options.html#shortcuts') })
+            .catch(() => chrome.runtime.openOptionsPage())
+        },
+        onClose: () => closeHoverDrawer(),
+      },
+    })
+    document.querySelector('.popup-body')?.appendChild(hoverDrawerEl)
+  } else {
+    // 状态可能已变（页面切换 / 配置外部改动）⇒ 重建内容。
+    hoverDrawerEl.remove()
+    hoverDrawerEl = null
+    openHoverDrawer()
+    return
+  }
+  hoverDrawerEl.hidden = false
+  hoverDrawerEl.classList.add('drawer-visible')
+}
+
+function closeHoverDrawer(): void {
+  if (!hoverDrawerEl) return
+  hoverDrawerEl.hidden = true
+  hoverDrawerEl.classList.remove('drawer-visible')
+}
+
+function openSelectionDrawer(): void {
+  if (selectionDrawerEl) {
+    selectionDrawerEl.remove()
+    selectionDrawerEl = null
+  }
+  selectionDrawerEl = buildSelectionDrawer({
+    texts: {
+      title: t('ui_2d1828de'),
+      enableLabel: t('ui_5c1a7d34'),
+      triggerModeLabel: t('ui_7b4e2f19'),
+      triggerLabel: selectionTriggerLabel,
+      selectedContentLabel: t('ui_22666e2f'),
+    },
+    state: readSelectionState(),
+    callbacks: {
+      onToggleEnabled: (enabled, fallbackTrigger) =>
+        void applySelectionEnabled(enabled, fallbackTrigger),
+      onSelectTrigger: (option) => void applySelectionTrigger(option),
+      onClose: () => closeSelectionDrawer(),
+    },
+  })
+  document.querySelector('.popup-body')?.appendChild(selectionDrawerEl)
+  selectionDrawerEl.hidden = false
+  selectionDrawerEl.classList.add('drawer-visible')
+}
+
+function closeSelectionDrawer(): void {
+  if (!selectionDrawerEl) return
+  selectionDrawerEl.hidden = true
+  selectionDrawerEl.classList.remove('drawer-visible')
+}
+
+/** 写 `generalRule` 的若干键并刷新配置缓存（原版 `setSettings((w) => ({generalRule: ...}))`）。 */
+async function patchGeneralRule(patch: Record<string, unknown>): Promise<boolean> {
+  const response = await send({
+    type: 'config:set',
+    payload: { patch: { generalRule: { ...currentGeneralRule(), ...patch } } },
+  })
+  if (!response.ok) {
+    setStatus(response.error.message, true)
+    return false
+  }
+  drawerSettings.generalRule = { ...currentGeneralRule(), ...patch }
+  return true
+}
+
+/**
+ * 悬停开关（原版 `h()`，`popup.js:97958-97975`）：
+ * 勾上 ⇒ `mouseHoverHoldKey = 偏好键`；取消 ⇒ `"Off"`。
+ */
+async function applyHoverEnabled(enabled: boolean, fallbackKey: string): Promise<void> {
+  const rule = currentGeneralRule()
+  const preferenceKey = String(rule.mouseHoverPreferenceKey ?? fallbackKey ?? 'Ctrl')
+  if (await patchGeneralRule({ mouseHoverHoldKey: enabled ? preferenceKey : 'Off' })) {
+    reopenHoverDrawer()
+  }
+}
+
+/**
+ * 悬停触发方式（原版 `y()`，`popup.js:97976-97998`）：
+ * 写 `mouseHoverPreferenceKey`；**已启用**时同步 `mouseHoverHoldKey`。
+ * 选 `Other` ⇒ 打开设置页 `#shortcuts` 并关闭抽屉。
+ */
+async function applyHoverTrigger(option: string): Promise<void> {
+  if (option === 'Other') {
+    closeHoverDrawer()
+    void chrome.tabs
+      .create({ url: chrome.runtime.getURL('options.html#shortcuts') })
+      .catch(() => chrome.runtime.openOptionsPage())
+    return
+  }
+  if (option === 'OtherCustom') return
+  const rule = currentGeneralRule()
+  const patch: Record<string, unknown> = { mouseHoverPreferenceKey: option }
+  if (String(rule.mouseHoverHoldKey ?? 'Off') !== 'Off') patch.mouseHoverHoldKey = option
+  if (await patchGeneralRule(patch)) reopenHoverDrawer()
+}
+
+/** 悬停触发效果（原版 `A()`，`popup.js:97999-98011`）：`Auto` 时不可选。 */
+async function applyHoverEffect(option: string): Promise<void> {
+  if (readHoverState().trigger === 'Auto') return
+  if (await patchGeneralRule({ mouseHoverEffect: option })) reopenHoverDrawer()
+}
+
+/** 划词开关（原版 `M()`，`popup.js:98424-98438`）：写 `selectionTranslation.enable`。 */
+async function applySelectionEnabled(enabled: boolean, fallbackTrigger: string): Promise<void> {
+  const selection = (currentGeneralRule().selectionTranslation ?? {}) as Record<string, unknown>
+  const patch = {
+    selectionTranslation: {
+      ...selection,
+      enable: enabled,
+      triggerMode: String(selection.triggerMode ?? fallbackTrigger ?? 'icon'),
+    },
+  }
+  if (await patchGeneralRule(patch)) reopenSelectionDrawer()
+}
+
+/** 划词触发方式（原版 `D()`，`popup.js:98496-98509`）：写 `triggerMode`。 */
+async function applySelectionTrigger(option: string): Promise<void> {
+  const selection = (currentGeneralRule().selectionTranslation ?? {}) as Record<string, unknown>
+  if (await patchGeneralRule({ selectionTranslation: { ...selection, triggerMode: option } })) {
+    reopenSelectionDrawer()
+  }
+}
+
+function reopenHoverDrawer(): void {
+  closeHoverDrawer()
+  hoverDrawerEl?.remove()
+  hoverDrawerEl = null
+  openHoverDrawer()
+}
+
+function reopenSelectionDrawer(): void {
+  closeSelectionDrawer()
+  selectionDrawerEl?.remove()
+  selectionDrawerEl = null
+  openSelectionDrawer()
+}
+
+/**
+ * AI 专家禁用的原因文案（原版 `qB()` @`popup.js:97797-97802`）：
+ * 当前服务是 `"free-model"` ⇒ `popup.useAiTranslationService.free-model`，
+ * 否则 ⇒ `popup.useAiTranslationService`。
+ */
+function assistantDisabledReason(): string {
+  const serviceId = serviceSelect?.value ?? ''
+  return serviceId === 'free-model' ? t('ui_9b9e1416') : t('ui_1f036008')
+}
+
+/**
+ * 渲染 AI 专家下拉（原版 `$f` 的 AI 专家分支，`popup.js:97533-97558`）。
+ *
+ * 原版：没有可选专家时**只有一项**「通用」且 `disabled: true`，外面包一层
+ * `hr` tooltip（`clickOnly: true`）说明原因（`qB()` @`:97797`）。
+ *
+ * ⚠️ 2026-11-29：此前这里渲染 22 个 id（`AI_ASSISTANT_IDS`），提示词正文由服务端
+ * 下发、本项目并不实现（SPEC §A.5）⇒ 那是**空壳列表**，应还原成原版的禁用形态。
+ */
+function renderAssistantOptions(): void {
+  // 原版只有一项「通用」且禁用（`popup.js:97540-97547`）⇒ 静态 HTML 已给，
+  // 这里只确保选中值与 `settings.assistantId` 对齐（配置保真）。
+  assistantSelect.disabled = true
+  const option = assistantSelect.querySelector<HTMLOptionElement>('option[value="common"]')
+  if (option) option.textContent = t('ui_8c44ee6a')
 }
 
 /** 显示扩展版本号（footer 中间；原版 popup 的 `V {version}`）。 */
@@ -310,6 +743,8 @@ interface PageStatus {
   errorCount?: number
   sourceLanguage?: string
   targetLanguage?: string
+  /** content script 是否已在本页就绪（原版 `isContentReady`）。 */
+  contentReady?: boolean
 }
 
 /**
@@ -335,9 +770,11 @@ async function send<T>(message: unknown): Promise<Response<T>> {
   }
 }
 
-function setStatus(text: string, isError = false): void {
+function setStatus(text: string, isError = false, isWarn = false): void {
   statusEl.textContent = text
-  statusEl.classList.toggle('error', isError)
+  statusEl.classList.toggle('error', isError && !isWarn)
+  // 原版警告提示是橙黄色（`style: { color: "#D0931D" }`，`lge()` popup.js:105580）
+  statusEl.classList.toggle('warn', isWarn)
 }
 
 /**
@@ -446,19 +883,28 @@ function sourceItemLabel(code: string, uiLanguage: string): string {
 async function populateServices(): Promise<void> {
   const response = await send<{
     services: { id: string; name: string; group?: 'free' | 'pro' | 'custom' }[]
-  }>({ type: 'services:list', payload: { includeHidden: true } })
+  }>({ type: 'services:list', payload: { includeHidden: false } })
   if (!response.ok || !response.data.services?.length) return
   const current = serviceSelect.value
   serviceSelect.textContent = ''
-  // 原版按 free / pro / custom 分组渲染（<optgroup>）。
+  // 分组：与设置页「翻译服务列表」**一致**（v0.0.83 · 用户要求）。
+  //
+  // 原版 popup 按四组渲染（`popup/popup.js:51040-51060`）：
+  // 免费用户 / Pro 会员模型 / Max 会员模型 / 其他自定义
+  // （i18n `freeUser` / `proModel` / `maxModel` / `translationServicesGroup.custom`）。
+  // 我们无会员（SPEC §3.2）⇒ Pro / Max / 自定义合并为**「大模型」**，
+  // 只剩「免费」与「大模型」两组 —— 与设置页口径相同。
   const groups: { key: string; label: string }[] = [
-    { key: 'free', label: t('ui_e767c73a') },
-    { key: 'pro', label: t('ui_a7836c9c') },
-    { key: 'custom', label: t('ui_b61ef356') },
+    { key: 'free', label: t('ui_5c9d1e42') },
+    { key: 'model', label: t('ui_7e2f8b13') },
   ]
   const byGroup = new Map<string, { id: string; name: string }[]>()
+  // 免费引擎 id（`src/background/services/resolver.ts` 的 `listConfiguredServices`
+  // 里前两个：google / bing）—— 其余（内置目录提供商 MiniMax / DeepSeek…、
+  // 内置 AI 服务、用户自定义模型 API）一律进「大模型」组。
+  const FREE_ENGINE_IDS = new Set(['google', 'bing'])
   for (const service of response.data.services) {
-    const key = service.group ?? 'free'
+    const key = FREE_ENGINE_IDS.has(service.id) ? 'free' : 'model'
     const list = byGroup.get(key) ?? []
     list.push(service)
     byGroup.set(key, list)
@@ -481,6 +927,100 @@ async function populateServices(): Promise<void> {
   if (response.data.services.some((s) => s.id === current)) {
     serviceSelect.value = current
   }
+  syncServiceSelectVisual()
+}
+
+/**
+ * 把原生 `<select>` 的内容同步到**自绘下拉**（含服务图标）。
+ *
+ * 原版的「翻译服务」下拉是自定义组件 `Y6()`（popup.js:96163-96208），
+ * 选项 = `<img class="custom-select-item-img">`（24×24）+ 名称
+ * ⇒ 原生 `<select>` 无法表达图标，必须由自绘替身承担渲染。
+ *
+ * ⚠️ 图标是**自绘**的（`src/shared/providers/service-icons.ts`）——
+ *   原版用的是插件自带的第三方品牌 PNG（`VG` 表 popup.js:11266），
+ *   按 SPEC §A.1 / §A.5 与禁区规则**不搬运**。
+ */
+/**
+ * 「更多翻译服务」导航项的哨兵值（原版 `value:"more"`，`popup.js` @1856098）。
+ * 不是真实服务 id（`services:list` 不会返回它）。
+ */
+const MORE_SERVICES_VALUE = 'more'
+
+/** 打开设置页并定位到指定分区（原版 `openOptionsPage(undefined, hash)`）。 */
+function openOptionsAt(hash: string): void {
+  void chrome.tabs
+    .create({ url: chrome.runtime.getURL(`options.html${hash}`) })
+    .catch(() => chrome.runtime.openOptionsPage())
+}
+
+function setupServiceSelect(): void {
+  if (serviceSelectHandle) return
+  // 原生 `<select>` 降级为**隐藏的同步载体**（选项与值仍走它 ⇒ 零行为风险）。
+  serviceSelect.classList.add('visually-hidden-select')
+  serviceSelectHandle = createSettingsSelect(
+    {
+      variant: 'compact',
+      items: [],
+      value: serviceSelect.value,
+      ariaLabel: t('ui_0e785211'),
+      // ⚠️ 不能用 `imt-dropdown`：`common.css` 里它是 `display: none`
+      //   （语言下拉面板的默认隐藏态）⇒ 服务下拉面板会被强制隐藏。
+      panelClass: 'popup-service-select-options',
+      // 「更多翻译服务」是**导航项**：选中它不该改当前服务
+      // （原版 `aoe()` 的 `if (c.value == "more") { openOptionsPage(...); return }`
+      // 同样是"什么都没配置就跳走"）。
+      isNavigationItem: (value) => value === MORE_SERVICES_VALUE,
+      onChange: (value) => {
+        // 原版 `aoe()` 的 `u`（`popup.js` @1856098）：
+        // ```js
+        // if (c.value == "more") { d?.openOptionsPage(!1, "#services"); return }
+        // ```
+        // ⇒ 「更多翻译服务」不是真的服务，是一个**导航项**：不写配置、
+        //   不重绘服务名，直接平级打开设置页的「翻译服务」分区。
+        if (value === MORE_SERVICES_VALUE) {
+          openOptionsAt('#services')
+          // 组件已按 `isNavigationItem` 判定跳过 setValue ⇒ 触发器与
+          // 原生 select 都还是当前服务，什么都不用回滚。
+          return
+        }
+        serviceSelect.value = value
+        serviceSelect.dispatchEvent(new Event('change', { bubbles: true }))
+        void populateLanguages(value)
+      },
+    },
+    serviceSelect,
+  )
+  serviceSelect.parentElement?.insertBefore(serviceSelectHandle.element, serviceSelect.nextSibling)
+}
+
+function syncServiceSelectVisual(): void {
+  if (!serviceSelectHandle) return
+  const items: { value: string; label: string; icon: string; synthetic?: boolean }[] = []
+  for (const option of serviceSelect.options) {
+    if (!option.value) continue // optgroup 的占位 option
+    items.push({
+      value: option.value,
+      label: option.textContent?.trim() ?? option.value,
+      icon: renderServiceIconSvg(option.value),
+    })
+  }
+  // 原版 `aoe()` 在**最后一个分组**（`b.id === "custom"`）末尾追加：
+  // ```js
+  // b.id==="custom" && A.push({ label:a("moreTranslationServices"), value:"more",
+  //   selected:!1, isShowGoSetting:!1, isShowProOnly:!1, img:Qa("more") })
+  // ```
+  // 我们没有 custom 分组（免费 / 大模型 两组）⇒ 追加在整份列表末尾，
+  // 视觉与语义一致：常驻下拉最后一项，点击进设置页。
+  items.push({
+    value: MORE_SERVICES_VALUE,
+    label: t('ui_c3d4e5f6'),
+    icon: renderMoreServicesIcon(),
+    // 合成项：原生 <select> 里没有它，组件重建 items 时必须保留
+    synthetic: true,
+  })
+  serviceSelectHandle.setItems(items)
+  serviceSelectHandle.setValue(serviceSelect.value)
 }
 
 async function resolveTab(): Promise<void> {
@@ -498,13 +1038,15 @@ async function resolveTab(): Promise<void> {
 }
 
 /**
- * 当前 URL 是否可翻译（原版 `yi()`，popup.js:93263-93275）。
+ * 当前 URL 是否可翻译（原版 `Wi()`，popup.js:99335-99345）。
  *
  * 原版口径：
- * - 协议必须是 http/https/file/data 之一（`woe` 集合，popup.js:93228）；
- * - 不能是 PDF（`x0()`：pathname 以 .pdf 结尾，或 data:application/pdf）；
+ * - 协议必须是 http/https/file/data 之一（`g0e` 集合，popup.js:99300-99305）；
+ * - 不能是 PDF（`kd()`：pathname 以 .pdf 结尾，或 data:application/pdf）；
  * - 不能是 Edge 扩展商店 / Chrome 网上应用店 / Firefox 的 mozilla.org 页面。
- * 原版对「扩展自身页面」返回 true（`O6()`），本项目扩展页已被 resolveTab 过滤。
+ *
+ * ⚠️ 原版对「扩展自身页面」**返回 true**（`n5()` 单独判），本项目扩展页
+ * 已在 `resolveTab()` 里过滤 ⇒ 此处不需要重复判。
  */
 function isTranslatableUrl(url: string | null): boolean {
   if (!url) return false
@@ -525,6 +1067,55 @@ function isTranslatableUrl(url: string | null): boolean {
   if (url.startsWith('https://microsoftedge.microsoft.com/addons/')) return false
   if (url.startsWith('https://chromewebstore.google.com/')) return false
   return true
+}
+
+/**
+ * 「当前页面能不能翻译」的分类（原版 `zF()`，popup.js:105529-105545）。
+ *
+ * 原版在翻译失败时（`gt()` popup.js:105915-105956）按这个分类给出**各自的提示**
+ * 并**禁用主按钮**，而不是笼统报「网络错误」：
+ *
+ * | 分类 | 触发条件 | 原版提示文案 |
+ * | :- | :- | :- |
+ * | `local-file` | `file:` 协议 | `noPermissionForLocalFile` |
+ * | `extension-page` | 扩展自身页面（hostname === 扩展页 hostname） | 无文案（静默禁用） |
+ * | `restricted-page` | 协议不在 http/https/file/data，或是 PDF/商店页 | `noPermissionForThisPage` |
+ * | `extension-disabled` | 扩展被停用（`config.enabled === false`） | `popup.extensionDisabled` |
+ * | `site-disabled` | 当前网址命中 `userBlockUrls` | `popup.siteDisabled` |
+ * | `reload-page` | 以上都不是 ⇒ content script 没注入（需刷新） | `reloadCurrentPage` |
+ *
+ * 本项目缺这条链路（此前只在 `startTranslation()` 里报后端原始错误）⇒ 补齐。
+ */
+type TranslatableFailure =
+  | 'local-file'
+  | 'extension-page'
+  | 'restricted-page'
+  | 'extension-disabled'
+  | 'site-disabled'
+  | 'reload-page'
+
+/** 失败分类 → 提示文案（i18n 键见 `tools/i18n-source.json`）。 */
+const FAILURE_MESSAGE: Record<TranslatableFailure, string> = {
+  'local-file': 'ui_3b1f8a08',
+  'extension-page': 'ui_3b1f8a07',
+  'restricted-page': 'ui_3b1f8a07',
+  'extension-disabled': 'ui_3b1f8a04',
+  'site-disabled': 'ui_3b1f8a05',
+  'reload-page': 'ui_3b1f8a06',
+}
+
+/**
+ * 网址是否命中一条匹配规则（原版 `tt()`，popup.js:11046）。
+ *
+ * 原版的匹配语义是「域名/通配符」级（站点规则的 `matches` 用同一算法），
+ * 本项目复用 `src/shared/site-url-pattern.ts` 的 `matchUrlPattern()`。
+ */
+function urlMatchesPattern(url: string, pattern: string): boolean {
+  try {
+    return matchUrlPattern(url, pattern)
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -759,13 +1350,24 @@ async function applySitePreference(mode: SiteMode): Promise<void> {
   // 原版联动（popup.js:93866-93877）
   if (mode === 'always' && !pageStatus?.translated) {
     setTimeout(() => {
-      void startTranslation({ label: t('ui_5985a1ee') })
+      void startTranslation({ label: t('ui_2d8f6a43') })
     }, 100)
   } else if (mode === 'never' && pageStatus?.translated) {
     setTimeout(() => {
       void restoreOriginal()
     }, 100)
   }
+}
+
+/**
+ * 简洁模式（原版 `Nu()`/`BX()` popup.js:48312-48320、`pP()` :87913）。
+ * 开关状态存顶层 `popupMode`（full/simple）；开启时容器加 `popup-simple-mode`
+ * class，隐藏横幅 / 功能按钮 / 服务与精翻区，只留核心翻译控件。
+ */
+function renderSimpleMode(mode: string): void {
+  const simple = mode === 'simple'
+  simpleModeToggle.setAttribute('aria-checked', simple ? 'true' : 'false')
+  document.body.classList.toggle('popup-simple-mode', simple)
 }
 
 /** 读取配置并回填 UI。 */
@@ -782,6 +1384,13 @@ async function loadFromConfig(): Promise<void> {
   drawerSettings = settings
   const serviceId = String(settings.translationService ?? 'bing')
   serviceSelect.value = serviceId
+  // ⚠️ 2026-12-01 用户报告「popup 显示微软翻译，设置页当前默认是 opentoken」：
+  // 自绘下拉（`createSettingsSelect`）的值只在 `setValue()` 时渲染，
+  // 原生 `<select>` 的 `.value` 赋值**不会**回写组件（组件只监听 change 事件，
+  // 程序赋值不发 change）⇒ 必须显式同步一次，否则下拉文案永远停在上次
+  // `populateServices()` 时的旧值（HTML 初始的 bing）。
+  // 原版 `aoe()` 是直接从 `ctx.config` 取当前服务渲染 ⇒ 没有这层脱节。
+  if (serviceSelectHandle) serviceSelectHandle.setValue(serviceId)
   targetPicker.setValue(String(settings.targetLanguage ?? 'zh-CN'))
   sourcePicker.setValue(String(settings.sourceLanguage ?? 'auto'))
   // 2026-11-24（D-028 部分对齐）：目标语言下拉按当前服务过滤，
@@ -789,9 +1398,15 @@ async function loadFromConfig(): Promise<void> {
   populateLanguages(serviceId)
   currentMode = settings.translationMode === 'translation' ? 'translation' : 'dual'
   renderTranslationPreference(currentMode)
+  // 站点**建议**的翻译模式（原版 `ctx.rule.translationMode`，popup.js:103232）：
+  // 来自命中站点规则的合并结果，只有 `pdf` / `mfacebook` 两条出厂规则设置它。
+  // ⇒ 「双语/仅译文」按钮 tooltip 据此在同一条（Same）与不同（Diff / 仍切换）间切换。
+  await loadSiteSuggestedMode()
+  updateModeButtonTitle()
   // AI 专家（原版 popup 的 `field.assistant`）：只存/透传 id
   // （原版 21 个预设的提示词正文由服务端下发，本地没有）。
   assistantSelect.value = String(settings.assistantId ?? 'common')
+  renderSimpleMode(String(settings.popupMode ?? 'full'))
   // More 抽屉的开关读回：统一用原版键（详见 drawerPatch 的注释）。
   const rule = (settings.generalRule ?? {}) as Record<string, unknown>
   const limiter = (rule.preTranslateLimiter ?? {}) as Record<string, unknown>
@@ -848,6 +1463,26 @@ function renderPageStatus(status: PageStatus | null): void {
   pageStatus = status ?? { translated: false, mode: 'dual', translatedCount: 0 }
   updateTranslateButton(pageStatus.translated)
   translateBtn.dataset.state = pageStatus.translated ? 'restore' : 'translate'
+  /*
+   * ⚠️ 2026-11-29（对齐原版 popup.js:102973）：
+   * `M = T && !!e.isContentReady && !e.isExtensionPage`
+   * ⇒ content script 没注入时（原版 `isContentReady` 为 false），
+   *   **主按钮是禁用的**（`disabled: disabledButton || pageStatus === "Translating"`，
+   *   popup.js:103376，其中 `disabledButton` 含 `!e.isContentReady`）。
+   *
+   * ⚠️ 但**已翻译**时不能置灰 —— 那时要能点「显示原文」还原。
+   */
+  translateBtn.disabled = pageStatus.contentReady === false && !pageStatus.translated
+  // 功能按钮组同样跟随 contentReady（原版 `disabled: !ctx`）。
+  for (const btn of [
+    el<HTMLButtonElement>('hover-translate'),
+    el<HTMLButtonElement>('selection-translate'),
+  ]) {
+    const ready = pageStatus.contentReady !== false
+    btn.disabled = !ready
+    if (ready) btn.removeAttribute('aria-disabled')
+    else btn.setAttribute('aria-disabled', 'true')
+  }
   // 「总是翻译 {语言} 页面」整行的可见性/勾选态依赖页面语言（原版 `Ae` / `P`）。
   renderAlwaysTranslateLang()
   // 原版 popup 的源语言触发器在「自动检测」时显示 `页面语言 (自动检测)`
@@ -914,6 +1549,22 @@ async function startTranslation(options: {
     setStatus(t('ui_fb132ea5'), true)
     return
   }
+  /*
+   * ⚠️ 2026-11-29（对齐原版 `gt()` popup.js:105915-105956）：
+   * 原版在**翻译请求失败后**才分类「为什么不能翻」并给出**对应的提示**
+   * （`zF()` popup.js:105529-105545 的六个分类），而不是笼统报「网络错误」。
+   *
+   * 但有两类**不必等失败**就能判定（纯 URL 判断，零副作用）：
+   *   - local-file（`file:` 协议，原版 `rj()`）
+   *   - restricted-page（协议/扩展商店/PDF，原版 `Wi()` 为 false）
+   * ⇒ 先短路这两类，避免「明知不能翻还发一次请求」。
+   */
+  const urlFailure = classifyUrlOnlyFailure(currentTabUrl)
+  if (urlFailure) {
+    setStatus(t(FAILURE_MESSAGE[urlFailure]), true)
+    translateBtn.disabled = true
+    return
+  }
   translateBtn.disabled = true
   setStatus(`${options.label}…`)
   const response = await send({
@@ -928,8 +1579,161 @@ async function startTranslation(options: {
     },
   })
   translateBtn.disabled = false
-  setStatus(response.ok ? t('ui_8729a063', options.label) : response.error.message, !response.ok)
+  if (response.ok) {
+    setStatus(t('ui_8729a063', options.label))
+  } else {
+    // ⚠️ 失败时按原版分类给出对应提示（原版 `gt()` + `zF()`）。
+    const failure = await classifyTranslationFailure(response.error.message)
+    setStatus(failure ? t(FAILURE_MESSAGE[failure]) : response.error.message, true)
+  }
   await loadPageStatus()
+}
+
+/**
+ * 只看 URL 就能判定的两类失败（原版 `zF()` 的前两支，零副作用）。
+ *
+ * - `local-file`：`file:` 协议（原版 `rj()`，popup.js:105530）
+ * - `restricted-page`：协议不在 http/https/file/data，或是 PDF / 扩展商店页
+ *   （原版 `Wi()` 为 false，popup.js:105536）
+ */
+function classifyUrlOnlyFailure(url: string | null): TranslatableFailure | null {
+  if (!url) return 'restricted-page'
+  try {
+    if (new URL(url).protocol === 'file:') return 'local-file'
+  } catch {
+    /* 交给下面的判定 */
+  }
+  if (!isTranslatableUrl(url)) return 'restricted-page'
+  return null
+}
+
+/**
+ * 取当前活动标签页的 URL（**排除扩展自身页面**）。
+ *
+ * ⚠️ 2026-11-29：popup 有时会作为独立标签页打开（开发调试 / 某些 headless 场景），
+ * 此时 `chrome.tabs.query({active:true})` 返回的**就是 popup 自己** ⇒
+ * 必须先剔除扩展页，否则会把 popup 自己当成「当前页面」判定（原版也不会这样）。
+ */
+async function queryActivePageUrl(): Promise<string | null> {
+  const tabs = await chrome.tabs.query({ active: true, currentWindow: true })
+  const selfPrefix = chrome.runtime.getURL('')
+  const page = tabs.find((t) => t.url && !t.url.startsWith(selfPrefix))
+  // ⚠️ 调试 / headless 场景下 popup 自己可能就是 active tab ⇒ 上面的查找会返回 null。
+  //   回退到 `resolveTab()` 已解析出的 `currentTabUrl`（它同样排除了扩展页），
+  //   保证真实浏览器与调试环境行为一致。
+  return page?.url ?? currentTabUrl
+}
+
+/**
+ * 打开 popup 时**立即判定**「当前页面能不能翻」，不能翻就显示提示 + 禁用主按钮
+ * （原版 `gt()` popup.js:105915-105956 的 IE 回调 —— 在 content context 到达时
+ * 就跑 `zF()` 分类，而不是等用户点翻译）。
+ *
+ * 原版渲染（`lge()` popup.js:105560-105620）：
+ * ```jsx
+ * f("div", {
+ *   class: `text-sm text-gray-9 mt-4 ml-1 ${errorMsg ? "" : "display-none"}`,
+ *   style: { color: "#D0931D" },
+ *   dangerouslySetInnerHTML: { __html: errorMsg },
+ * }),
+ * // 且此时**不渲染**下面那排操作按钮：
+ * !errorMsg && f("div", { class: "flex flex-row mt-3 items-center", ... })
+ * ```
+ * ⇒ 提示是**橙黄色（`#D0931D`）**文本 + 主按钮 `disableButton`。
+ *
+ * @returns `true` = 页面不可翻译（已写提示并禁用按钮）
+ */
+async function applyPageGate(): Promise<boolean> {
+  // 原版 `zF()`（popup.js:105529-105545）的分类顺序：
+  //   local-file → extension-page → restricted-page → extension-disabled → site-disabled → reload-page
+  const pageUrl = await queryActivePageUrl()
+
+  // ① 没有可判定的真实页面（新标签页 / 特权页 / 只有 popup 自己）⇒ restricted-page。
+  if (!pageUrl) {
+    setStatus(t(FAILURE_MESSAGE['restricted-page']), true, /* warn */ true)
+    translateBtn.disabled = true
+    setPageGateActive(true)
+    return true
+  }
+  // ② 纯 URL 判定（local-file / restricted-page / 扩展商店 / PDF）。
+  const urlFailure = classifyUrlOnlyFailure(pageUrl)
+  if (urlFailure) {
+    setStatus(t(FAILURE_MESSAGE[urlFailure]), true, /* warn */ true)
+    translateBtn.disabled = true
+    setPageGateActive(true)
+    return true
+  }
+  // ③ 需要配置的判定（extension-disabled / site-disabled）。
+  const configResponse = await send<{ value?: Record<string, unknown> }>({
+    type: 'config:get',
+    payload: {},
+  })
+  const config = configResponse.ok
+    ? ((configResponse.data.value ?? {}) as { enabled?: boolean; userBlockUrls?: string[] })
+    : null
+  if (config?.enabled === false) {
+    setStatus(t(FAILURE_MESSAGE['extension-disabled']), true, /* warn */ true)
+    translateBtn.disabled = true
+    setPageGateActive(true)
+    return true
+  }
+  if (config?.userBlockUrls?.some((p) => urlMatchesPattern(pageUrl, p))) {
+    setStatus(t(FAILURE_MESSAGE['site-disabled']), true, /* warn */ true)
+    translateBtn.disabled = true
+    setPageGateActive(true)
+    return true
+  }
+  // ⚠️ 「content 未注入 ⇒ reload-page」**不在这里判**：
+  //   它由既有的 `renderPageStatus()`（`contentReady === false` ⇒ 禁用主按钮）
+  //   覆盖（原版 `M = T && !!e.isContentReady && !e.isExtensionPage`，
+  //   popup.js:102973）⇒ 这里重复判会让「刚打开的未翻译页面」误报。
+  setPageGateActive(false)
+  return false
+}
+
+/**
+ * 警告态开关（原版 `errorMsg ? "" : "display-none"` + `disableButton`）：
+ * 真 ⇒ 显示橙色提示行、隐藏主按钮、隐藏功能按钮组。
+ */
+function setPageGateActive(active: boolean): void {
+  statusEl.classList.toggle('warn', active)
+  translateBtn.classList.toggle('is-gated', active)
+  // 原版 `!errorMsg && f("div", { class: "flex flex-row mt-3 items-center", ... })`
+  // ⇒ 有 errorMsg 时整排操作按钮不渲染。
+  const widgets = document.getElementById('widgets')
+  if (widgets) widgets.hidden = active
+  const translateRow = document.querySelector<HTMLElement>('.translate-row')
+  // 只隐藏「模式切换」+ 主按钮那一行（原版 `dge` / `gge` 在 `!errorMsg` 时才渲染）。
+  if (translateRow) translateRow.hidden = active
+}
+
+/**
+ * 翻译请求失败后的分类（原版 `zF()` popup.js:105529-105545）。
+ *
+ * @param errorMessage 后台返回的原始错误信息
+ * @returns 失败分类；`null` = 不是「页面不能翻」类问题（照原样显示原始错误）。
+ */
+async function classifyTranslationFailure(
+  errorMessage: string,
+): Promise<TranslatableFailure | null> {
+  const configResponse = await send<{ value?: Record<string, unknown> }>({
+    type: 'config:get',
+    payload: {},
+  })
+  const config = configResponse.ok
+    ? ((configResponse.data.value ?? {}) as { enabled?: boolean; userBlockUrls?: string[] })
+    : null
+  // ⚠️ 后台在 content 不可达时报 `content_unreachable`
+  //   （background/index.ts 的 `fail('content_unreachable', …)`）⇒ 对应原版的
+  //   `reload-page`（content script 没注入，需要刷新页面）。
+  if (/content_unreachable|Receiving end does not exist|未响应/i.test(errorMessage)) {
+    return 'reload-page'
+  }
+  if (config?.enabled === false) return 'extension-disabled'
+  if (currentTabUrl && config?.userBlockUrls?.some((p) => urlMatchesPattern(currentTabUrl!, p))) {
+    return 'site-disabled'
+  }
+  return null
 }
 
 /** 还原页面（显示原文）—— 原版主按钮在已翻译态的等价动作。 */
@@ -951,11 +1755,30 @@ async function toggleMode(): Promise<void> {
   })
   if (response.ok) {
     currentMode = next
+    renderModeIcon(currentMode)
     setStatus(next === 'dual' ? t('ui_50962e8b') : t('ui_e1f279ff'))
   } else {
     setStatus(response.error.message, true)
   }
   await loadPageStatus()
+}
+
+/**
+ * 切换模式按钮的图标（原版 `Qde()` popup.js:103220-103300）。
+ *
+ * 原版按当前模式渲染**两个不同的 24×24 SVG**：
+ * - `dual`（双语对照）⇒ `Xu()` popup.js:56352；
+ * - `translation`（仅译文）⇒ `$u()` popup.js:56420。
+ *
+ * ⚠️ 此前我们用文字「[A]」占位 ⇒ 形态与原版不符（2026-11-29 用户截图对比）。
+ */
+function renderModeIcon(mode: 'dual' | 'translation'): void {
+  const svg = toggleModeBtn.querySelector('svg.mode-glyph')
+  if (!svg) return
+  for (const group of svg.querySelectorAll<SVGGElement>('[data-mode-icon]')) {
+    // SVG 元素没有 `hidden` 属性（HTMLElement 才有）⇒ 用 style.display。
+    group.style.display = group.dataset.modeIcon === mode ? '' : 'none'
+  }
 }
 
 /** 读取 AI 精翻开关状态（原版 popup 的 `toggle-ai-context`）。 */
@@ -998,6 +1821,7 @@ async function init(): Promise<void> {
   // 再建语言选择器（placeholder / aria-label 都要用新语言）。
   await applyConfiguredInterfaceLocale()
   setupLanguagePickers()
+  setupServiceSelect()
   // 2026-11-24（D-028）：先读「最近使用的语言」（原版 `Z3(recentLanguageScope)`，
   // `popup.js:83612`），再填充下拉 ⇒ 排序里带最近使用段。
   const [recentSource, recentTarget] = await Promise.all([
@@ -1014,28 +1838,45 @@ async function init(): Promise<void> {
   // 与 updateModeButtonTitle() 并列，对齐原版 oie() 主按钮「翻译 (⌥+A)」。
   updateTranslateButton(false)
   updateModeButtonTitle()
+  renderModeIcon(currentMode)
   await resolveTab()
+  // ⚠️ 2026-11-29（对齐原版 `gt()` popup.js:105915-105956）：
+  // **打开 popup 就判定**当前页面能不能翻；不能翻 ⇒ 立即显示橙色提示 + 禁用主按钮。
+  // 原版在 content context 到达时就跑 `zF()`，不等用户点翻译。
+  const gated = await applyPageGate()
   // 必须先填充服务列表再回填配置，否则重建 <option> 会丢掉当前值
   await populateServices()
   await loadFromConfig()
   await loadAiContext()
   await loadPageStatus()
-
-  // 「启用 AI 精翻」说明：点 ⓘ 展开/收起（2026-11-17 用户建议，小字不再常驻）。
-  const aiInfo = el<HTMLElement>('ai-context-info')
-  const aiHint = el<HTMLElement>('ai-context-hint')
-  const toggleAiHint = (): void => {
-    const willShow = aiHint.hidden
-    aiHint.hidden = !willShow
-    aiInfo.setAttribute('aria-expanded', String(willShow))
+  if (gated) {
+    // 警告态下主按钮与操作按钮组保持禁用 / 隐藏（loadFromConfig 会重置按钮文案）。
+    translateBtn.disabled = true
+    setPageGateActive(true)
   }
-  aiInfo.addEventListener('click', toggleAiHint)
-  aiInfo.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
-      toggleAiHint()
-    }
+
+  // 「启用 AI 精翻」的「?」= 原版 **`hr` tooltip**（`Gce()` @popup.js:3575949）：
+  //   ```js
+  //   f(hr, { width: 300, multiple: true,
+  //           text: t_1("popup.aiContextToolTip"),
+  //           enableMobile: true, disable: !!x,
+  //           children: f(Gk, { style: { marginLeft: 4, cursor: "pointer", verticalAlign: "text-top" } }) })
+  //   ```
+  // ⇒ **hover 即弹黑底白字气泡**（不是点击展开小字）。
+  //   ⚠️ 2026-11-29 用户报告「原插件鼠标停留在？上会弹框提示」⇒ 改为 hover tooltip。
+  const aiInfo = el<HTMLElement>('ai-context-info')
+  // ⚠️ 必须先记下原位置：`attachTooltip()` 会把 `aiInfo` 移进自己的容器。
+  const aiInfoParent = aiInfo.parentElement
+  const aiInfoNext = aiInfo.nextSibling
+  const aiTooltip = attachTooltip(aiInfo, {
+    text: t('ui_fd114692'),
+    multiple: true,
+    width: 300,
   })
+  aiInfoParent?.insertBefore(aiTooltip.root, aiInfoNext)
+  // 键盘可达：焦点进入时也显示（原版 `enableFocus`，这里用同等无障碍语义）。
+  aiInfo.addEventListener('focus', () => aiTooltip.root.dispatchEvent(new Event('mouseenter')))
+  aiInfo.addEventListener('blur', () => aiTooltip.root.dispatchEvent(new Event('mouseleave')))
 
   translateBtn.addEventListener('click', () => {
     // 主按钮（2026-11-14 按原版 `oie()` 恢复**双态**）：
@@ -1051,7 +1892,7 @@ async function init(): Promise<void> {
       void restoreOriginal()
       return
     }
-    void startTranslation({ area: 'body', label: t('ui_5985a1ee') })
+    void startTranslation({ area: 'body', label: t('ui_2d8f6a43') })
   })
   toggleModeBtn.addEventListener('click', () => void toggleMode())
   el<HTMLButtonElement>('open-options').addEventListener('click', () => {
@@ -1130,7 +1971,7 @@ async function init(): Promise<void> {
   // 「立即翻译到页面底部」（原版 More 抽屉动作项，popup.js:94051-94054）
   toPageEndBtn.addEventListener(
     'click',
-    () => void startTranslation({ toPageEnd: true, label: t('ui_40acfe5f') }),
+    () => void startTranslation({ toPageEnd: true, label: t('ui_3e7a5c91') }),
   )
   // 「当前网站翻译设置」三态（原版 Fm() 抽屉第一行，popup.js:93946-93958）
   for (const option of siteTranslateOptions.querySelectorAll<HTMLElement>(
@@ -1164,15 +2005,6 @@ async function init(): Promise<void> {
       .create({ url: chrome.runtime.getURL('options.html#terms') })
       .catch(() => chrome.runtime.openOptionsPage())
   })
-  // 抽屉 footer「自定义网站设置」（原版 popup.js:93919-93936 `div.drawer-footer-actions`
-  // 的第二项 `moreCustomSiteSettings`）：打开设置页（`openOptionsPage(undefined, "")`）
-  // + 关闭抽屉。第一项「问题反馈」属 SPEC §3.2 排除项，不做。
-  el<HTMLButtonElement>('custom-site-settings').addEventListener('click', () => {
-    moreDrawer.hidden = true
-    void chrome.tabs
-      .create({ url: chrome.runtime.getURL('options.html') })
-      .catch(() => chrome.runtime.openOptionsPage())
-  })
   // 2026-11-17：删除「翻译正文」「取消翻译」按钮（原版 popup 无此二者，
   // 正文口径由 translationArea 配置、取消由主按钮翻转「显示原文」实现）。
 
@@ -1180,14 +2012,40 @@ async function init(): Promise<void> {
   // ⚠️ 原版 4 项 = 文档翻译 / 文本翻译 / 鼠标悬停 / 划词翻译；前两项点开的是
   //    独立页（PDF·ePub 文档翻译、文本翻译工作台）⇒ SPEC §3.2 明确排除
   //    **PDF 翻译** ⇒ 本版只保留「鼠标悬停」「划词翻译」两项。
-  // ⚠️ 划词翻译与鼠标悬停的**翻译逻辑**是第二优先级（用户 2026-11-14），
-  //    这里先给按钮并给出明确反馈，不摆「点了没反应」的空壳。
-  el<HTMLButtonElement>('hover-translate').addEventListener('click', () => {
-    setStatus(t('ui_e70a0ef0'))
-  })
-  el<HTMLButtonElement>('selection-translate').addEventListener('click', () => {
-    setStatus(t('ui_e70a0ef0'))
-  })
+  //
+  // ⚠️ 2026-11-29（对齐原版 popup.js:98821 / 98846）：原版这两个按钮都带
+  //   `disabled: !ctx`（没有 content 上下文时**置灰不可点**）⇒ 本版照做：
+  //   content 没注入时，鼠标悬停 / 划词翻译都点不动。
+  //
+  // v0.0.82：两条链路的实现已落地（ALIGNMENT F-090）⇒ 按钮真正接线：
+  // - 「鼠标悬停」⇒ 切换「直接悬停翻译」模式（原版命令
+  //   `toggleMouseHoverTranslateDirectly`，`popup/popup.js:7172`）；
+  // - 「划词翻译」⇒ 翻译当前选区（原版 `selectionTranslate`，
+  //   `content_main/entry.js:117025-117045`）。
+  //
+  // ⚠️ 2026-11-29 修正（用户报告「原插件是再弹出做进一步配置，新插件直接就是执行功能了」）：
+  //   原版 `XB()` `popup.js:98821-98852` 里这两个按钮的 onClick 都是
+  //   **打开设置抽屉**（`d(true)` / `p(true)` ⇒ `f(QB,…)` / `f(r1,…)`），
+  //   **不是**直接执行翻译。⇒ 改为打开抽屉。
+  el<HTMLButtonElement>('hover-translate').addEventListener('click', () => openHoverDrawer())
+  el<HTMLButtonElement>('selection-translate').addEventListener('click', () =>
+    openSelectionDrawer(),
+  )
+
+  // ⚠️ 2026-11-29（对齐原版 popup.js:98821 / 98846）：
+  //   原版的「鼠标悬停」「划词翻译」在**没有 content 上下文**时是禁用态
+  //   （`disabled: !ctx`）⇒ 本版按 contentReady 置灰。
+  const hoverBtn = el<HTMLButtonElement>('hover-translate')
+  const selectionBtn = el<HTMLButtonElement>('selection-translate')
+  const applyWidgetReady = (): void => {
+    const ready = pageStatus.contentReady !== false
+    for (const btn of [hoverBtn, selectionBtn]) {
+      btn.disabled = !ready
+      if (ready) btn.removeAttribute('aria-disabled')
+      else btn.setAttribute('aria-disabled', 'true')
+    }
+  }
+  applyWidgetReady()
 
   // AI 精翻开关（原版 popup 的 `toggle-ai-context`；原版是会员功能，
   // 本项目不设门槛 —— 会员才可用的能力直接可用）。
@@ -1219,9 +2077,69 @@ async function init(): Promise<void> {
     populateLanguages(serviceSelect.value)
     void saveSettings()
   })
-  // AI 专家（原版 popup 的 `field.assistant` 下拉）：
-  // 原版 21 个预设的**提示词正文**由服务端下发，本地只有 id ⇒ 只存/透传 id。
-  assistantSelect.addEventListener('change', () => void saveSettings())
+  // AI 专家：禁用下拉 + 点击弹原版 tooltip（`popup.js:97533-97558` 的
+  //   `f(hr, { children: f(J6, {disabled: true}) })`，`hr` 的 `clickOnly: true`）。
+  // ⚠️ `attachTooltip` 会**移动**触发节点 ⇒ 这里显式指定包裹范围，避免
+  //   「先记 parent 再 insertBefore」在容器已是父节点时抛 HierarchyRequestError
+  //   （2026-11-29 实测：popup 初始化中断，整页只剩静态 HTML）。
+  const assistantRow = el<HTMLDivElement>('assistant-row')
+  const assistantTip = attachTooltip(el<HTMLElement>('assistant'), {
+    text: assistantDisabledReason(),
+    multiple: true,
+    width: 300,
+    containerClass: 'assistant-tooltip',
+    // 原版 `hr` 的 `clickOnly: true`（`popup.js:97547`）⇒ **点击**才弹。
+    // ⚠️ 2026-11-30 用户报告「鼠标停在翻译服务上却提示此功能不支持在非 AI 翻译
+    // 服务中使用」：hover 触发时气泡 `bottom:100%` 正好盖住上一行 ⇒ 看着像在报
+    // 翻译服务的错。改成点击触发后，这个误读消失（且与原版一致）。
+    clickOnly: true,
+  })
+  // 触发节点（`select`）被移进 tooltip 容器后，放回原来在行里的位置。
+  const tipHolder = assistantTip.root
+  const label = assistantRow.querySelector('label')
+  assistantRow.appendChild(tipHolder)
+  if (label) assistantRow.insertBefore(label, tipHolder)
+  // 原版 `hr` 的 `clickOnly: true`：点击才显示（不是 hover）。
+  // ⚠️ 监听挂在整个行上（`select` 被禁用后自身的 click 不一定触发），
+  //   且 `stopPropagation` 防止与文档级关闭逻辑互相干扰。
+  assistantRow.addEventListener('click', (event) => {
+    event.stopPropagation()
+    const anchor = tipHolder.querySelector<HTMLElement>('[role="tooltip"]')?.parentElement
+    if (anchor) anchor.hidden = !anchor.hidden
+  })
+  // 点击**行外**关闭（原版 tooltip 的常规行为）。
+  // ⚠️ 必须判 `contains`：行内点击的冒泡会被 `stopPropagation` 挡在行上，但
+  //   外层 document 监听仍会在**同一事件**的捕获路径里跑（EventTarget 自上而下）
+  //   —— 若不排除，点开气泡的同一次点击立刻又把它关掉（2026-11-30 实测）。
+  document.addEventListener('click', (event) => {
+    if (assistantRow.contains(event.target as Node)) return
+    const anchor = tipHolder.querySelector<HTMLElement>('[role="tooltip"]')?.parentElement
+    if (anchor && !anchor.hidden) anchor.hidden = true
+  })
+
+  // 简洁模式开关（原版 `pP()` onChange，`popup.js:103106-103115`）：
+  //   **开** ⇒ 先弹「开启简洁模式」确认窗（选择要保留的功能），确认后才切 simple；
+  //   **关** ⇒ 直接切回 full。
+  //
+  // 原版：`if (b) changeMode("full"); else { lockHeight(); openModeDialog() }`
+  // 弹窗确认：`onConfirm: (F, H) => void changeMode("simple", F, H)`
+  // ⇒ `fS("simple", setSettings, disabledFeatures)` 同时写
+  //    `popupMode: "simple"` + `simpleModeDisabledFeatures`（`:48322-48329`）。
+  simpleModeToggle.addEventListener('click', () => {
+    const isSimple = simpleModeToggle.getAttribute('aria-checked') === 'true'
+    if (isSimple) {
+      void (async () => {
+        const response = await send({
+          type: 'config:set',
+          payload: { patch: { popupMode: 'full' } },
+        })
+        if (response.ok) renderSimpleMode('full')
+        else setStatus(response.error.message, true)
+      })()
+      return
+    }
+    openSimpleModeDialog()
+  })
 
   // popup 打开期间持续刷新状态（关闭即随页面销毁）
   window.setInterval(() => void loadPageStatus(), 2000)

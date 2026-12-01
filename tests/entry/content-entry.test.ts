@@ -39,6 +39,11 @@ let targetLanguage = 'zh-CN'
 const sent: { type: string; payload?: Record<string, unknown> }[] = []
 let translateCalls = 0
 let statusChanges = 0
+/**
+ * 让 `translate:with-service` 先挂起，用来复现「请求飞行中被取消」。
+ * 非 null 时该分支返回它的 promise（测试里手动 resolve）。
+ */
+let translateGate: Promise<void> | null = null
 
 function respond(message: unknown): unknown {
   const msg = message as { type: string; payload?: Record<string, unknown> }
@@ -60,7 +65,12 @@ function respond(message: unknown): unknown {
       translateCalls++
       const texts = (msg.payload?.texts as string[]) ?? []
       // 与请求条数严格对齐，避免走「条数不符」告警分支之外的异常路径
-      return { ok: true, data: { text: texts.map((t) => `译:${t}`), serviceIds: ['bing'] } }
+      const respond = () => ({
+        ok: true,
+        data: { text: texts.map((t) => `译:${t}`), serviceIds: ['bing'] },
+      })
+      // 有闸门时先挂起，模拟「请求还没回来时用户点了显示原文」
+      return translateGate ? translateGate.then(respond) : respond()
     }
     case 'status:changed':
       statusChanges++
@@ -143,6 +153,37 @@ describe('翻译主链路', () => {
     assert.match(html, /notranslate/)
   })
 
+  it('请求飞行中取消 ⇒ 返回的译文不得渲染（用户 2026-12-01「显示原文后又冒出译文」）', async () => {
+    // 根因：`mapWithConcurrency` 里的 abort 检查在 `await requestTranslation`
+    // **之前**；请求返回后直接 `renderParagraph()` 插入译文 ⇒ 点「显示原文」
+    // 后 0.3~0.6 秒页面凭空冒出 29 个 wrapper，等于没还原。
+    // 原版 `rh()` 在渲染前有 `shouldContinue()` 复查 ⇒ 等价补上。
+    let releaseGate: () => void = () => {}
+    translateGate = new Promise<void>((r) => {
+      releaseGate = r
+    })
+    // 先清干净上一轮，再起一轮「挂起中」的翻译。
+    dispatch({ type: 'translate:cancel', payload: {} })
+    await flush(20)
+    const wrappersBefore = document.querySelectorAll('[class*="target-wrapper"]').length
+
+    dispatch({
+      type: 'translate:start',
+      payload: { to: 'zh-CN', from: 'en', area: 'body', toPageEnd: true },
+    })
+    await flush(10)
+    // 请求仍在飞：此时取消（等价点「显示原文」）
+    dispatch({ type: 'translate:cancel', payload: {} })
+    await flush(10)
+    // 释放迟到的响应
+    releaseGate()
+    await flush(40)
+    translateGate = null
+
+    const wrappersAfter = document.querySelectorAll('[class*="target-wrapper"]').length
+    assert.ok(wrappersAfter <= wrappersBefore, '取消后迟到的译文不得插入页面')
+  })
+
   it('页面标题也被翻译（原版 SN() 独立请求）', async () => {
     assert.match(document.title, /译:|Original page title/)
   })
@@ -173,6 +214,19 @@ describe('翻译主链路', () => {
     await flush(20)
     assert.match(document.body.innerHTML, /This is the first paragraph/)
     assert.equal((document.body.innerHTML.match(/译:/g) ?? []).length, 0)
+  })
+
+  it('translate:cancel 必须把图标徽标清掉（原版 `_c()` 首句 `z5(),E3("")`）', async () => {
+    // 用户 2026-12-01 第二次报告：「点显示原文，✅ 要消失呀，不然还以为在译文状态」。
+    // 原版 `_c()` 第一句就 `E3("")` ⇒ `setBadge { text: "" }` ⇒ 图标换回 `icons/*`。
+    // 我方此前只把清徽标挂在 `translate:cancel` 消息分支之外的地方会漏路径，
+    // 现在收敛进 `cancelPageTranslation()` 首句 ⇒ 任何还原都必须发出这条消息。
+    sent.length = 0
+    dispatch({ type: 'translate:cancel', payload: {} })
+    await flush(20)
+    const badge = sent.filter((m) => m.type === 'badge:set')
+    assert.ok(badge.length > 0, '还原时必须发出 badge:set')
+    assert.equal(badge.at(-1)?.payload?.text, '', '末次 badge:set 必须清空徽标')
   })
 })
 

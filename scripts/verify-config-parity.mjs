@@ -44,9 +44,12 @@ const { AI_LANG_OVERRIDES } = await import(
 const { LANGUAGE_NAME_DATA } = await import(join(root, 'src', 'shared', 'languages-data.ts'))
 const { buildLanguageData } = await import(join(root, 'scripts', 'gen-languages-data.mjs'))
 
-/** 读取原版配置（1.34.3 逆向证据）。 */
+/**
+ * 读取原版配置（v1.35.4 逆向证据；2026-11-26 基线升级）。
+ * v1.34.4 旧基线仍留在 `recovery-v1.34.4-unpack/` 供版本差异对照。
+ */
 const original = JSON.parse(
-  readFileSync(join(root, 'recovery-v1.34.4-unpack', 'original-default-config.json'), 'utf8'),
+  readFileSync(join(root, 'recovery-v1.35.4-unpack', 'original-default-config.json'), 'utf8'),
 )
 
 /** 差异列表。 */
@@ -276,7 +279,7 @@ for (const [serviceId, fields] of Object.entries(SUPPORTED_SERVICES)) {
 // —— 4. 站点规则条数 ——
 //
 // 说明：站点规则以 JSON 数据文件随扩展打包（DESIGN §5.4）。
-// 该文件由构建脚本从 recovery-v1.34.4-unpack/ 生成，此处校验源数据条数。
+// 该文件由构建脚本从 recovery-v1.35.4-unpack/ 生成，此处校验源数据条数。
 //
 // 注：原版 `rules` 数组存在 3 个**重复 id**（windhawk / common-vtt / toonily），
 // 但它们的 `matches` 与内容各不相同 —— 是不同站点的规则撞了同一个 id。
@@ -427,17 +430,18 @@ if (!parsedRegistry.success) {
 
 const json = process.argv.includes('--json')
 
-// —— 8. v1.34.4 真实出厂默认值「全量」对账 ——
+// —— 8. v1.35.4 真实出厂默认值「全量」对账 ——
 //
-// 背景：`recovery-v1.34.4-unpack/original-default-config.json` 是 v1.34.4 的逆向证据
-// （已与本机原插件 `default_config.json` 逐字节校验一致），
+// 背景：`recovery-v1.35.4-unpack/original-default-config.json` 是 v1.35.4 的逆向证据
+// （从 Chrome Web Store CRX 解包，manifest version=1.35.4），2026-11-26 基线升级；
+// v1.34.4 旧基线保留在 `recovery-v1.34.4-*` 供版本差异对照。
 // 原脚本只按 SUPPORTED_* 白名单逐字段比对 ⇒ 「字段声明了但默认值写成空数组」
 // 这类错误抓不到（2026-11-08 实测：`mutationExcludeSelectors`、
 // `mutationExcludeContainsSelectors`、`likePreSelectors` 三个字段出厂非空，
 // 实现侧却全写成 `[]`，整条动态重扫排除链出厂关闭）。
 //
-// 基线直接取原版插件自带的 `default_config.content.json`（v1.34.4），已复制到
-// `recovery-v1.34.4-functions/`。
+// 基线直接取原版自带的 `default_config.content.json`（v1.35.4），已复制到
+// `recovery-v1.35.4-functions/`。
 //
 // ⚠️ **2026-11-08 代码审查修正「自证清白」**：本节此前用
 // `if (!(key in actual)) continue` 静默跳过所有未声明字段，注释却断言
@@ -447,7 +451,7 @@ const json = process.argv.includes('--json')
 // `urlChangeUpdateRule` 等**翻译主链路字段** ⇒ 「117 项零差异」只证明了
 // 「已声明的抄对了」，没证明「该声明的都声明了」。
 // 现改为：**顶层字段未声明必须显式登记豁免**，新增的未登记字段直接报错。
-const factoryPath = join(root, 'recovery-v1.34.4-functions', 'original-default-config.content.json')
+const factoryPath = join(root, 'recovery-v1.35.4-functions', 'original-default-config.content.json')
 
 /**
  * SPEC §3.2 明确排除的子系统 / 服务端下发的运营配置块。
@@ -457,6 +461,9 @@ const EXCLUDED_PREFIXES = [
   // —— SPEC §3.2 明确不实现 ——
   /^imageRule(\.|$)/, // 漫画 / 图片翻译
   /^subtitleRule(\.|$)/, // 视频字幕
+  /^subtitleAutoAdapt(\.|$)/, // v1.35.4 字幕自动适配（SPEC §3.2 视频字幕排除）
+  /^subtitleAutoAdaptPromptBlockUrls$/, // 字幕自动适配的域名白名单，同上
+  /^enableSubtitleAutoAdapt(Check)?$/, // 同上：两个开关字段
   /^ytAsrConfig(\.|$)/, // YouTube ASR
   /^inputConfig(\.|$)/, // 输入框翻译
   /^selectionTranslation(\.|$)/, // 划词翻译
@@ -557,7 +564,6 @@ const EXCLUDED_PREFIXES = [
   /^clientImageTranslationService$/,
   /^mouseModifierKeyPressTimeout$/,
   /^domReadyDetectTimeout$/,
-  /^translationStartMode$/,
   /^immediateTranslationScrollLimitScreens$/,
   /^autoTranslateParams$/,
   /^inputConfig/,

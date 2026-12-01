@@ -62,7 +62,9 @@ function respond(message: unknown): unknown {
       if (statusQueue.length > 0) lastStatus = statusQueue.shift() ?? null
       return lastStatus === null
         ? { ok: false, error: { code: 'no_tab', message: '页面不可翻译' } }
-        : { ok: true, data: lastStatus }
+        : // ⚠️ 2026-11-29：`contentReady` = 原版 `isContentReady`
+          // （popup.js:102973 用来决定主按钮是否禁用）⇒ 桩里默认「已就绪」。
+          { ok: true, data: { ...lastStatus, contentReady: true } }
     }
     case 'translate:page':
       return { ok: true, data: { started: true } }
@@ -95,7 +97,14 @@ before(async () => {
 function setPageTranslated(translated: boolean): void {
   overrides['status:query'] = {
     ok: true,
-    data: { translated, mode: 'dual', translatedCount: translated ? 3 : 0, running: false },
+    data: {
+      translated,
+      mode: 'dual',
+      translatedCount: translated ? 3 : 0,
+      running: false,
+      // 2026-11-29：原版 `isContentReady` ⇒ content 已注入时主按钮才可用。
+      contentReady: true,
+    },
   }
 }
 
@@ -153,6 +162,28 @@ describe('popup 初始化', () => {
     assert.equal(pickerValue('target-lang-cell'), 'zh-CN')
     assert.equal(pickerValue('source-lang-cell'), 'auto')
     assert.equal((byId('service') as HTMLSelectElement).value, 'bing')
+  })
+
+  it('自绘服务下拉的**可见文案**跟随配置（用户 2026-12-01：显示微软翻译但配置是 opentoken）', async () => {
+    // 根因：原生 `<select>.value` 是**程序赋值**，不发 change 事件
+    // ⇒ `createSettingsSelect` 的 `hiddenSelect.addEventListener('change')`
+    // 收不到通知，可见文案会停在 `populateServices()` 时的旧值。
+    // ⇒ `loadFromConfig()` 必须在赋值后显式 `setValue(serviceId)`。
+    // 这里直接复现那条不变量：给原生 select 程序赋值（不派发事件）后，
+    // 组件文案**不应**自动变（证明组件确实只靠 setValue），
+    // 显式 setValue 后才变。
+    const shown = () =>
+      document.querySelector('.service-line .settings-v2-select-label')?.textContent?.trim()
+    // 桩里 `services:list` 不提供 `name` ⇒ 组件回退显示 id
+    assert.equal(shown(), 'bing')
+    const select = byId('service') as HTMLSelectElement
+    select.value = 'deepl' // 程序赋值，无 change 事件
+    await flush(2)
+    assert.equal(shown(), 'bing', '程序赋值不应改变可见文案（组件靠 setValue）')
+    // 走与服务行 onChange 等价的显式同步路径（即 loadFromConfig 的做法）
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(4)
+    assert.equal(shown(), 'deepl')
   })
 
   it('初始页面状态写入可见区，且首次不打断式播报', () => {
@@ -332,6 +363,58 @@ describe('配置持久化与状态播报', () => {
     overrides['translate:page'] = undefined
     await clickAndFlush('translate')
     assert.match(byId('status').textContent ?? '', /后台无响应|undefined|no_response/)
+    delete overrides['translate:page']
+  })
+})
+
+describe('「当前页面能不能翻译」的运行时分类（对齐原版 zF() / isContentReady）', () => {
+  /**
+   * ⚠️ 2026-11-29：原版在翻译失败时按**六个分类**给出**各自的提示**
+   * （`zF()` popup.js:105529-105545 + `gt()` popup.js:105915-105956），
+   * 并且用 `isContentReady`（popup.js:102973）决定主按钮 / 功能按钮是否可用。
+   */
+  it('content 未注入（contentReady=false）⇒ 主按钮与功能按钮置灰', async () => {
+    overrides['status:query'] = {
+      ok: true,
+      data: {
+        translated: false,
+        mode: 'dual',
+        translatedCount: 0,
+        running: false,
+        contentReady: false,
+      },
+    }
+    await clickAndFlush('translate')
+    assert.equal((byId('translate') as HTMLButtonElement).disabled, true)
+    assert.equal((byId('hover-translate') as HTMLButtonElement).disabled, true)
+    assert.equal((byId('selection-translate') as HTMLButtonElement).disabled, true)
+  })
+
+  it('content 未注入但页面已翻译 ⇒ 仍可点「显示原文」（不置灰）', async () => {
+    overrides['status:query'] = {
+      ok: true,
+      data: {
+        translated: true,
+        mode: 'dual',
+        translatedCount: 3,
+        running: false,
+        contentReady: false,
+      },
+    }
+    await clickAndFlush('translate')
+    assert.equal((byId('translate') as HTMLButtonElement).disabled, false)
+  })
+
+  it('翻译失败且 content 不可达 ⇒ 提示「请刷新页面」而不是原始错误', async () => {
+    // ⚠️ 主按钮是双态：必须先让页面回到「未翻译」，否则点的是「显示原文」。
+    setPageTranslated(false)
+    await clickAndFlush('translate')
+    overrides['translate:page'] = {
+      ok: false,
+      error: { code: 'content_unreachable', message: '内容脚本未响应：该页面无法注入' },
+    }
+    await clickAndFlush('translate')
+    assert.match(byId('status').textContent ?? '', /刷新页面/)
     delete overrides['translate:page']
   })
 })

@@ -1,0 +1,2487 @@
+:root {
+  --settings-sidebar-width: 270px;
+  --settings-text: #333;
+  --settings-secondary: #555;
+  --settings-muted: #838383;
+  --settings-readonly-text: #666;
+  --settings-nav-text: #666;
+  --settings-nav-link: #999;
+  --settings-surface: #fff;
+  --settings-surface-muted: #fafaf9;
+  --settings-button-surface: #fafafa;
+  --settings-border: #efeeee;
+  --settings-control-border: #dedddd;
+  --settings-hover: #f6f5f3;
+  --settings-target-highlight: #fdedf3;
+  --settings-active: #f1e8eb;
+  --settings-nav-active: #eeeeec;
+  --settings-error: #f53f3f;
+  --settings-warning: #ff7d00;
+  --settings-success: #21bb45;
+  --settings-focus: #c5276c;
+  color-scheme: light;
+  color: var(--settings-text);
+  background: var(--settings-surface);
+  font-family:
+    'Noto Sans SC',
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+}
+
+/* 原版：中文界面侧栏 210px（options-v2.css:27） */
+:root:lang(zh) {
+  --settings-sidebar-width: 210px;
+}
+
+/* 品牌标：原版是粉色方形 logo（禁区不搬运图标，用我们的 SVG 配粉底） */
+.settings-v2-brand .settings-v2-nav-icon {
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+  border-radius: 6px;
+  color: #fff;
+  background: #ea4c89;
+}
+
+:root[data-settings-v2-theme='dark'] {
+  --settings-text: #eeeef0;
+  --settings-secondary: #c1c1c9;
+  --settings-muted: #a2a2ad;
+  --settings-readonly-text: var(--settings-muted);
+  --settings-nav-text: #c1c1c9;
+  --settings-nav-link: #a2a2ad;
+  --settings-surface: #1d1d22;
+  --settings-surface-muted: #2b2b2b;
+  --settings-button-surface: #292929;
+  --settings-border: #333333;
+  --settings-control-border: #3b3b3b;
+  --settings-hover: #33333d;
+  --settings-target-highlight: #4a2d3b;
+  --settings-active: #4a2d3b;
+  --settings-nav-active: #404040;
+  --settings-error: #ff9b9b;
+  --settings-success: #7bd8a0;
+  --settings-focus: #ff91bf;
+  color-scheme: dark;
+}
+
+.settings-v2-shell {
+  --settings-number-input-width: 96px;
+  font-size: 14px;
+  line-height: 21px;
+  display: grid;
+  grid-template-columns: var(--settings-sidebar-width) minmax(0, 1fr);
+  min-height: 100vh;
+}
+.settings-v2-sidebar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  min-height: 0;
+  padding: 24px 16px 16px;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--settings-surface-muted);
+  border-right: 1px solid var(--settings-border);
+}
+.settings-v2-sidebar-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.settings-v2-sidebar-navigation {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.settings-v2-sidebar-footer {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+.settings-v2-install-app {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  color: var(--settings-text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  text-decoration: none;
+  border: 1px solid var(--settings-border);
+  border-radius: 8px;
+  background: var(--settings-surface);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+.settings-v2-install-app::after {
+  margin-left: auto;
+  color: var(--settings-muted);
+  content: '›';
+  font-size: 16px;
+  line-height: 1;
+}
+.settings-v2-install-app:hover {
+  border-color: var(--settings-control-border);
+  background: var(--settings-hover);
+}
+.settings-v2-brand {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 24px;
+  line-height: 24px;
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-decoration: none;
+}
+.settings-v2-brand > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/*
+  品牌文字组（2026-11-27 品牌定稿）：主名「象译」+ 副标题「翻页通事」。
+  与 popup 的 `.brand-text` 同结构 ⇒ 两处观感一致。
+*/
+.settings-v2-brand-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.settings-v2-brand-copy strong {
+  color: var(--settings-text);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 19px;
+}
+.settings-v2-brand-copy small {
+  color: var(--settings-muted);
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+}
+.settings-v2-brand-icon {
+  flex: 0 0 22px;
+  border-radius: 5px;
+}
+.settings-v2-brand-logo {
+  display: block;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+}
+.settings-v2-search {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  color: var(--settings-muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  background: transparent;
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.settings-v2-search:hover {
+  color: var(--settings-text);
+  background: var(--settings-hover);
+}
+.settings-v2-search-copy {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+.settings-v2-search-copy > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-v2-search-icon {
+  display: block;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+}
+.settings-v2-search-shortcut {
+  flex: 0 0 auto;
+  min-width: 24px;
+  padding: 1px 4px;
+  box-sizing: border-box;
+  color: var(--settings-muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-border);
+  border-radius: 4px;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+}
+.settings-v2-search-dialog {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: grid;
+  padding: 72px 24px 24px;
+  box-sizing: border-box;
+  place-items: start center;
+}
+.settings-v2-search-dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.3);
+  border: 0;
+  cursor: default;
+}
+.settings-v2-search-dialog-panel {
+  position: relative;
+  display: flex;
+  width: min(560px, 100%);
+  max-height: min(640px, calc(100dvh - 96px));
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.18);
+}
+.settings-v2-search-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 20px 12px;
+}
+.settings-v2-search-dialog-header h2 {
+  margin: 0;
+  color: var(--settings-text);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 27px;
+}
+.settings-v2-search-dialog-header button {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--settings-muted);
+  font: inherit;
+  font-size: 24px;
+  line-height: 1;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  place-items: center;
+}
+.settings-v2-search-dialog-input input::placeholder {
+  color: #999;
+  opacity: 1;
+}
+.settings-v2-search-dialog-header button:hover {
+  color: var(--settings-text);
+  background: var(--settings-hover);
+}
+.settings-v2-search-dialog-input {
+  position: relative;
+  display: flex;
+  margin: 0 20px 12px;
+}
+.settings-v2-search-dialog-input input {
+  width: 100%;
+  height: 44px;
+  padding: 10px 48px 10px 14px;
+  box-sizing: border-box;
+  color: var(--settings-text);
+  font: inherit;
+  font-size: 14px;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+}
+.settings-v2-search-dialog-input input::-webkit-search-cancel-button {
+  display: none;
+}
+.settings-v2-search-results {
+  min-height: 96px;
+  padding: 0 12px 12px;
+  overflow-y: auto;
+}
+.settings-v2-search-results li button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  color: var(--settings-text);
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.settings-v2-search-results li button:hover,
+.settings-v2-search-results li button.is-active {
+  background: var(--settings-hover);
+}
+/* 原版 `options-v2.css`：结果项内的图标 / 标题 / 所属页小字。 */
+.settings-v2-search-results li img,
+.settings-v2-search-results li .settings-v2-search-result-icon {
+  display: block;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+}
+.settings-v2-search-results li span {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.settings-v2-search-results li strong {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-v2-search-results li small {
+  overflow: hidden;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-v2-search-results ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.settings-v2-search-results li + li {
+  margin-top: 2px;
+}
+/* 原版 `options-v2.css`：搜索结果定位到某个设置项后，该项闪一次高亮。
+   keyframes 与 `--settings-target-highlight` 变量逐字照抄原版。 */
+.settings-v2-target-highlight {
+  animation: settings-v2-target-highlight 1.5s ease-out;
+}
+
+@keyframes settings-v2-target-highlight {
+  from {
+    background-color: var(--settings-target-highlight);
+    box-shadow: 0 0 0 8px var(--settings-target-highlight);
+  }
+}
+
+/* 原版给可定位行加 `tabIndex=-1`，跳转后 `focus({preventScroll:true})`，
+   因此不能有可见焦点框（原版整页 `:focus { outline: none }`，这里只针对目标行）。 */
+.settings-v2-general-row:focus,
+.settings-v2-general-row[data-settings-target]:focus {
+  outline: none;
+}
+
+.settings-v2-search-message {
+  margin: 24px 12px;
+  color: var(--settings-muted);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+}
+.settings-v2-search-dialog-input img,
+.settings-v2-search-dialog-input .settings-v2-search-dialog-icon {
+  position: absolute;
+  top: 13px;
+  right: 14px;
+  width: 18px;
+  height: 18px;
+  opacity: 0.65;
+  pointer-events: none;
+}
+.settings-v2-search-close-icon {
+  width: 24px;
+  height: 24px;
+}
+.settings-v2-nav {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 16px;
+}
+.settings-v2-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+}
+.settings-v2-nav-group h2 {
+  min-height: 24px;
+  overflow-wrap: anywhere;
+  margin: 0;
+  padding: 3px 12px;
+  box-sizing: border-box;
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.settings-v2-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 29px;
+  padding: 4px 12px;
+  box-sizing: border-box;
+  color: var(--settings-nav-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+  text-decoration: none;
+  border-radius: 8px;
+}
+.settings-v2-nav-item > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings-v2-nav-icon {
+  display: block;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+}
+.settings-v2-nav-item.is-active .settings-v2-nav-icon {
+  filter: brightness(0.389);
+}
+.settings-v2-nav-item:hover {
+  background: var(--settings-hover);
+}
+.settings-v2-nav-item.is-active,
+.settings-v2-nav-item[aria-current='page'] {
+  color: var(--settings-text);
+  background: var(--settings-nav-active);
+}
+.settings-v2-nav-item.is-disabled {
+  color: var(--settings-muted);
+  cursor: not-allowed;
+}
+.settings-v2-nav-item.is-disabled:hover {
+  background: transparent;
+}
+.settings-v2-main {
+  display: flex;
+  min-width: 0;
+  justify-content: center;
+  padding: 32px 48px;
+}
+.settings-v2-content-column {
+  width: min(732px, 100%);
+}
+.settings-v2-general-page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.settings-v2-general-section {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.settings-v2-general-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+.settings-v2-general-heading h2 {
+  margin: 0;
+}
+.settings-v2-general-card {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 16px;
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+  background: var(--settings-surface);
+}
+.settings-v2-general-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 40px;
+  padding: 0;
+  box-sizing: border-box;
+  color: var(--settings-text);
+  font-size: 14px;
+  outline: none;
+}
+/*
+  ⚠️ 与 legacy 的 `.row { display: flex }` 同一个坑：`display` 会**盖掉**
+  UA 的 `[hidden] { display: none }` ⇒ 用 `hidden` 属性隐藏「条件显示行」时
+  行仍然显示（原版有这类行，如悬停翻译的「鼠标长按延迟」只在触发键 =
+  长按左键时出现，`options_v2/entry.js:138561`）⇒ 显式补一条。
+*/
+.settings-v2-general-row[hidden] {
+  display: none;
+}
+.settings-v2-general-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: 500px;
+}
+/*
+ * ⚠️ **必须给自己的 `flex-basis`，否则被兄弟控件压成 0 宽 ⇒ 文字逐字竖排**
+ * （用户 2026-12-01：「触发方式等文字变成竖条了……有好几个界面都是这样」）。
+ *
+ * 根因：`common.css:158` 的全局
+ *   `input[type='text'], select, textarea { width: 100% }`
+ * 在 modern 行里没有被任何规则收窄 ⇒ 兄弟控件吃掉整行 698px，
+ * 而本元素的 `flex: 1 1 0%`（basis = 0）只能分到 0px，`min-width: 0` 又
+ * 允许它缩到 0 ⇒ 每个字符各自换行，高度涨到 84～308px 的竖条。
+ *
+ * 交叉验证原版：`options-v2.css` 里 **没有**任何全局 `input { width: 100% }`，
+ * 每条控件宽度都以 `.settings-v2-*` 作用域显式声明（如快捷键录制器固定
+ * `width: 140px`，`options-v2.css:874`）⇒ 原版不会出现这种挤压。
+ *
+ * 修法：给 copy 一个**非零 basis**（`flex: 1 1 260px`），浏览器先把 260px
+ * 分给它，剩下的才给控件 ⇒ 任何宽度失控的控件最多把行撑到换行，
+ * 不会再把文字压成竖条。
+ */
+.settings-v2-general-copy {
+  flex: 1 1 260px;
+}
+.settings-v2-general-copy strong {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+.settings-v2-general-copy small {
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+.settings-v2-general-row select,
+.settings-v2-general-row > .settings-v2-select {
+  /* ⚠️ 2026-11-28：此前 `max-width: 55%` 把原生 `<select>` 压得只剩
+     一两个字的宽度 ⇒ 选中的值（"跟随系统" / "双语对照"）被裁成
+     "跟" / "双"。原版用自绘的 `settings-v2-select-trigger`（文字
+     `text-overflow: ellipsis`，`options-v2.css:353`）⇒ 我们放宽上限，
+     让控件**完整显示**选中值。
+     ⚠️ 2026-11-29（F-105）：自绘触发器**自带** `text-overflow: ellipsis`
+     （原版 `.settings-v2-select-trigger > span`），不需要再靠 min-width
+     撑宽 ⇒ 去掉 `min-width: 120px`，让 compact 形态按内容自适应
+     （原版实测 96×32 / 68×32）。 */
+  max-width: 220px;
+  text-overflow: ellipsis;
+}
+.settings-v2-general-row > .settings-v2-select.is-compact {
+  min-width: 0;
+}
+
+/*
+ * 行内文本输入框（快捷键录制、导出文件名等）：**不占满行**。
+ *
+ * 原版快捷键录制器是**固定 140px**（`.shortcut-recorder`，
+ * `options-v2.css:874`：`width: 140px; height: 40px`），
+ * 而不是撑满整行 —— 撑满会把左侧标题挤成竖排（见 `.settings-v2-general-copy`
+ * 上方的长注释）。这里对齐原版的定宽口径，并给 `flex: 0 0 auto`
+ * 让它在窄屏也不参与拉伸。
+ */
+.settings-v2-general-row > input[type='text'],
+.settings-v2-general-row > input[type='password'],
+.settings-v2-general-row > input[type='number'],
+.settings-v2-general-row > textarea {
+  flex: 0 0 auto;
+  width: 140px;
+  min-width: 0;
+}
+
+/* 多行控件（术语「语言对」等）需要更宽的编辑区，但仍留有标题位 */
+.settings-v2-general-row > textarea {
+  width: min(100%, 420px);
+}
+
+/*
+ * 行内出现**多个**控件（label + 徽标 + 多行框，如术语「语言对」）时，
+ * 文案列必须优先拿够宽度 ⇒ 其余控件整体收窄到一行剩余空间。
+ *
+ * 实测 876px 窗口下「语言对」曾压到 24px 宽、63px 高（两字竖排）；
+ * `flex-wrap: wrap` 让它们在窄屏换行，而不是把文案挤扁。
+ */
+.settings-v2-general-row {
+  flex-wrap: wrap;
+}
+.settings-v2-general-row > .settings-v2-general-copy {
+  flex: 1 0 100%;
+}
+.settings-v2-general-row > :is(input, textarea, select, .settings-v2-select, button, .dev-badge) {
+  max-width: 100%;
+}
+@media (min-width: 640px) {
+  .settings-v2-general-row > .settings-v2-general-copy {
+    flex: 1 1 260px;
+  }
+}
+.settings-v2-general-row input[type='checkbox'] {
+  width: 30px;
+  height: 18px;
+  margin: 0;
+  accent-color: #ec4c8c;
+}
+
+/*
+ * ==========================================================================
+ * 数字设置行 `.settings-v2-number-setting-row`（F-107 · 2026-11-29）
+ *
+ * 原版证据：`recovery-v1.35.4-unpack/original-1354/styles/options-v2-webpage.css`
+ *   ```css
+ *   .settings-v2-webpage-row.settings-v2-number-setting-row {
+ *     display: grid;
+ *     grid-template-columns: minmax(0, 1fr) var(--settings-number-input-width);
+ *     align-items: center;
+ *     gap: 8px;
+ *   }
+ *   .settings-v2-webpage-row.settings-v2-number-setting-row > .settings-v2-number-stepper {
+ *     grid-column: 2; grid-row: 1; width: 100%; min-width: 0; max-width: none;
+ *   }
+ *   .settings-v2-webpage-row .settings-v2-number-stepper {
+ *     display: block; width: var(--settings-number-input-width);
+ *     min-width: 0; max-width: 100%;
+ *   }
+ *   .settings-v2-webpage-row .settings-v2-number-stepper > input[type="number"] {
+ *     height: 40px; padding: 8px 12px; text-align: left;
+ *   }
+ *   ```
+ *   `--settings-number-input-width: 96px`（`options-v2.css:201`）
+ *
+ * ⚠️ 原版 `.settings-v2-number-stepper` 的**基础**规则是 grid 三列
+ *   （`40px minmax(0,1fr) 40px`，`options-v2.css:1355`），那是给
+ *   **样式弹层里的 ± 按钮步进器**（`txt()`，`options_v2/entry.js:134217-134266`）
+ *   用的；在 webpage-row 上下文被**覆盖为 `display:block`**（只留一个 input）。
+ *   ⇒ 设置页里的数字行**没有 ± 按钮**（真机实测确认）。
+ */
+.settings-v2-number-setting-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--settings-number-input-width, 96px);
+  align-items: center;
+  gap: 8px;
+}
+.settings-v2-number-setting-row > .settings-v2-number-stepper {
+  grid-column: 2;
+  grid-row: 1;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+.settings-v2-number-setting-row > .settings-v2-general-copy {
+  max-width: none;
+  overflow-wrap: anywhere;
+}
+.settings-v2-number-setting-row .settings-v2-number-stepper {
+  display: block;
+  width: var(--settings-number-input-width, 96px);
+  min-width: 0;
+  max-width: 100%;
+}
+.settings-v2-number-setting-row .settings-v2-number-stepper > input[type='number'] {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: 40px;
+  padding: 8px 12px;
+  text-align: left;
+  border: 1px solid var(--settings-control-border, var(--settings-border));
+  border-radius: 8px;
+  background: var(--settings-surface);
+  color: var(--settings-text);
+  font: inherit;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.settings-v2-number-setting-row
+  .settings-v2-number-stepper
+  > input[type='number']::-webkit-inner-spin-button,
+.settings-v2-number-setting-row
+  .settings-v2-number-stepper
+  > input[type='number']::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+/*
+ * ==========================================================================
+ * 自绘下拉 `.settings-v2-select`（F-105 · 2026-11-29）
+ *
+ * 原版 options-v2 **整页零原生 `<select>`** ⇒ 我们把 6 处可见的原生
+ * `<select>` 换成这个自绘触发器（原生 `<select>` 保留为**隐藏同步载体**，
+ * `options.js` 的 id 绑定全部不变 ⇒ 零行为风险）。
+ *
+ * 证据：`recovery-v1.35.4-unpack/original-1354/styles/options-v2.css`
+ * （下列取值逐条照抄，只把原版的 `var(--settings-*)` 换成我们已有的同名变量）。
+ * ========================================================================== */
+.settings-v2-select {
+  position: relative;
+  min-width: 0;
+  color: var(--settings-text);
+}
+.settings-v2-select-trigger {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.settings-v2-select-trigger:hover {
+  background: var(--settings-hover);
+}
+.settings-v2-select-trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.settings-v2-select-trigger > span {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-v2-select-arrow {
+  display: block;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  color: var(--settings-muted);
+}
+
+/* 行内紧凑形态（原版 general / webpage 卡里的那一批：96×32、透明底、r6） */
+.settings-v2-select.is-compact {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 55%;
+}
+.settings-v2-select.is-compact .settings-v2-select-trigger {
+  justify-content: flex-end;
+  min-height: 32px;
+  padding: 5px 8px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+  text-align: right;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+}
+.settings-v2-select.is-compact .settings-v2-select-trigger:hover:not(:disabled) {
+  background: var(--settings-hover);
+}
+.settings-v2-select.is-compact .settings-v2-select-trigger[aria-expanded='true']:not(:disabled) {
+  background: var(--settings-hover);
+}
+
+/* 下拉面板 */
+.settings-v2-select-options {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  right: 0;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  color: var(--settings-text);
+  background: var(--settings-surface);
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 3px 7px rgb(0 0 0 / 8%);
+}
+.settings-v2-select-options.is-desktop {
+  width: max-content;
+  max-width: min(360px, calc(100vw - 12px));
+}
+.settings-v2-select-options li[role='option'] {
+  min-height: 40px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.settings-v2-select-options li[role='option'][aria-selected='true']:not([aria-disabled='true']) {
+  color: var(--settings-text);
+  background-color: var(--settings-hover);
+}
+.settings-v2-select-options li[role='option']:not([aria-disabled='true']):hover {
+  background-color: var(--settings-hover);
+}
+.settings-v2-select-options li[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 行内的紧凑下拉：原版 `.settings-v2-general-row > .settings-v2-select.is-compact`
+ * 的 `margin-inline-end: -8px` 与 `max-width: 55%`（options-v2.css） */
+.settings-v2-general-row > .settings-v2-select.is-compact {
+  margin-inline-end: -8px;
+}
+.settings-v2-general-row > .settings-v2-select.is-compact .settings-v2-select-trigger {
+  min-height: 32px;
+  padding: 5px 8px;
+  border-radius: 6px;
+}
+.settings-v2-sidebar-brand-row {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.settings-v2-sidebar-brand-row > .settings-v2-brand {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.settings-v2-sidebar-version {
+  flex: 0 0 auto;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+/* 本项目补充 */
+body.settings-v2-body .app-shell {
+  display: block;
+}
+body.settings-v2-body .settings-v2-shell {
+  width: 100%;
+}
+/*
+  主色对齐原版（2026-11-27）。
+  原版 v1.35.4 现代设置页的主色是**粉色 `#ec4c8c`**
+  （`original-1354/styles/options-v2.css:91` 的 `.settings-v2-action--primary`、
+  `:447` 的 `.settings-v2-service-default`、`:456` 的可见性开关），
+  而 legacy 的 `--brand` 是靛蓝 `#4f5bd5` ⇒ 设置页出现「蓝色主按钮 + 蓝色描边下拉」，
+  与原版整体观感不一致（用户反馈「没有原插件大气」）。
+  ⇒ 只在 modern 页面内把 `--brand*` 映射到原版的粉色系。
+*/
+body.settings-v2-body {
+  --brand: #ec4c8c;
+  --brand-hover: #ec5e95;
+  --brand-soft: #fdedf3;
+  --brand-contrast: #ffffff;
+  --focus-ring: var(--settings-focus);
+  /*
+    legacy 的 `--surface-2`（浅蓝灰）/ `--border-strong`（蓝灰描边）在 modern 页里
+    表现为「蓝 tinted 预览卡 + 蓝色下拉描边」，与原版的**中性灰白**观感不符。
+    ⇒ 把这两个 legacy token 映射到原版的 `--settings-surface-muted` /
+    `--settings-control-border`（随主题切换）。
+  */
+  --surface-2: var(--settings-surface-muted);
+  --surface-3: var(--settings-hover);
+  --border-strong: var(--settings-control-border);
+  --radius-sm: 8px;
+  --radius-lg: 12px;
+  /* legacy 的 `--bg` 是淡蓝灰（`#f4f6fb`），原版现代页背景是**纯白**
+   * （`options-v2.css:24` 的 `background: var(--settings-surface)`）⇒ 侧栏与内容区
+   * 在原版里靠 `--settings-surface-muted` 拉开层次，我们此前整页都偏蓝。 */
+  --bg: var(--settings-surface);
+  --text: var(--settings-text);
+}
+body.settings-v2-body .settings-v2-section[hidden] {
+  display: none !important;
+}
+body.settings-v2-body .settings-v2-section .card-head {
+  margin-bottom: 16px;
+}
+body.settings-v2-body .settings-v2-general-card {
+  gap: 18px;
+}
+
+/* ==========================================================================
+   分区外壳（2026-11-27 按原版 v1.35.4 现代设置页对齐）
+   证据：recovery-v1.35.4-unpack/original-1354/styles/options-v2.css:341-346
+   原版的分区**不是卡片**：无边框、无阴影，只有底部分隔线；
+   标题 18px/700，说明文字 12px 灰色。
+   我们此前沿用 legacy 的 `.card`（边框 + 阴影 + 940px 宽）⇒ 显得「小气」。
+   ========================================================================== */
+body.settings-v2-body .settings-v2-section {
+  max-width: none;
+  margin: 0 0 24px;
+  padding: 0 0 24px;
+  border: 0;
+  border-bottom: 1px solid var(--settings-border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+body.settings-v2-body .settings-v2-section:last-child {
+  border-bottom: 0;
+}
+body.settings-v2-body .settings-v2-section .card-head {
+  display: block;
+  margin-bottom: 12px;
+  padding: 0;
+  border-bottom: 0;
+  /* legacy 的 `.card-head` 有 `background: var(--surface-2)`（浅蓝灰）
+     ⇒ 标题栏变成一条蓝色横条，与原版「白底 + 黑标题」完全不同。 */
+  background: transparent;
+}
+body.settings-v2-body .settings-v2-section .card-head h2 {
+  margin: 0 0 4px;
+  color: var(--settings-text);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 27px;
+}
+body.settings-v2-body .settings-v2-section .card-head .card-icon {
+  display: none;
+}
+body.settings-v2-body .settings-v2-section .card-note {
+  display: block;
+  margin: 0;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+body.settings-v2-body .settings-v2-section .card-body {
+  padding: 0;
+}
+
+/* ==========================================================================
+   原版的**动作按钮**体系（2026-11-27 对齐）
+   证据：recovery-v1.35.4-unpack/original-1354/styles/options-v2.css:87-95
+   ```css
+   .settings-v2-action { display:inline-flex; align-items:center; justify-content:center;
+     gap:6px; width:auto; margin:0; box-sizing:border-box; color:var(--settings-text);
+     font:inherit; font-weight:400; text-align:center; text-decoration:none;
+     background:var(--settings-button-surface); border:1px solid var(--settings-control-border);
+     cursor:pointer; }
+   .settings-v2-action--regular { min-width:82px; min-height:40px; padding:8px 12px;
+     font-size:14px; line-height:21px; border-radius:8px; }
+   .settings-v2-action--compact { min-width:64px; min-height:32px; padding:5px 12px;
+     font-size:12px; line-height:20px; border-radius:6px; }
+   .settings-v2-action:hover:not(:disabled):not([aria-disabled="true"]) { background:var(--settings-hover); }
+   .settings-v2-action--primary { color:#fff; background:#ec4c8c; border-color:#ec4c8c; }
+   .settings-v2-action--danger { color:var(--settings-error); }
+   .settings-v2-action--text { min-width:0; min-height:0; padding:0; color:var(--settings-secondary);
+     text-decoration:underline; background:transparent; border-color:transparent; }
+   ```
+   ⇒ **每个控件都有 hover / press / focus 反馈**（natural-interactions 指南：
+   "Give every control hover, press, and focus feedback"）。
+   ========================================================================== */
+.settings-v2-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  margin: 0;
+  box-sizing: border-box;
+  color: var(--settings-text);
+  font: inherit;
+  font-weight: 400;
+  text-align: center;
+  text-decoration: none;
+  background: var(--settings-button-surface);
+  border: 1px solid var(--settings-control-border);
+  cursor: pointer;
+  transition:
+    background 150ms ease-out,
+    box-shadow 150ms ease-out,
+    scale 150ms ease-out;
+}
+.settings-v2-action--regular {
+  min-width: 82px;
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 14px;
+  line-height: 21px;
+  border-radius: 8px;
+}
+.settings-v2-action--compact {
+  min-width: 64px;
+  min-height: 32px;
+  padding: 5px 12px;
+  font-size: 12px;
+  line-height: 20px;
+  border-radius: 6px;
+}
+.settings-v2-action:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--settings-hover);
+}
+.settings-v2-action:active:not(:disabled):not([aria-disabled='true']) {
+  scale: 0.97;
+}
+.settings-v2-action:focus-visible {
+  outline: 2px solid var(--settings-focus);
+  outline-offset: 3px;
+}
+.settings-v2-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.settings-v2-action--primary {
+  color: #fff;
+  background: #ec4c8c;
+  border-color: #ec4c8c;
+}
+.settings-v2-action--primary:hover:not(:disabled):not([aria-disabled='true']) {
+  background: #ec5e95;
+  border-color: #ec5e95;
+}
+.settings-v2-action--danger {
+  color: var(--settings-error);
+}
+.settings-v2-action--text {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  color: var(--settings-secondary);
+  text-decoration: underline;
+  background: transparent;
+  border-color: transparent;
+}
+.settings-v2-action--text:hover:not(:disabled):not([aria-disabled='true']) {
+  color: var(--settings-text);
+  background: transparent;
+}
+
+/* ==========================================================================
+   翻译服务页（2026-11-27 按原版 v1.35.4 现代设置页复刻）
+   证据：recovery-v1.35.4-unpack/original-1354/styles/options-v2.css:398-460
+   （类名与取值逐条照抄，变量换成本项目已有的 --settings-* 变量）
+   ========================================================================== */
+
+/* 表头与分组是**连在一起**的（表头 `border-bottom: 0` + 分组上边框）
+   ⇒ 容器不能有 gap。 */
+body.settings-v2-body .svc-list {
+  gap: 0;
+}
+
+/* —— 场景服务分配 —— */
+.settings-v2-service-assignment {
+  overflow: visible;
+  margin-bottom: 32px;
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+  background: var(--settings-surface);
+}
+.settings-v2-service-assignment:not([open]) > summary {
+  border-bottom: 0;
+  border-radius: 16px;
+}
+.settings-v2-service-assignment > summary {
+  position: relative;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--settings-border);
+  border-radius: 16px 16px 0 0;
+  list-style: none;
+  cursor: pointer;
+}
+.settings-v2-service-assignment > summary::-webkit-details-marker {
+  display: none;
+}
+.settings-v2-service-assignment > summary::after {
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  width: 16px;
+  height: 16px;
+  content: '';
+  background: currentColor;
+  border-radius: 2px;
+  transform: translateY(-50%) rotate(-90deg);
+  /* 原版用 caret-down.svg；本项目不搬运原插件图标 ⇒ 画一个 V 形箭头 */
+  clip-path: polygon(20% 45%, 50% 75%, 80% 45%, 88% 55%, 50% 92%, 12% 55%);
+}
+.settings-v2-service-assignment[open] > summary::after {
+  transform: translateY(-50%);
+}
+.settings-v2-service-assignment h3 {
+  margin: 0 0 2px;
+  padding: 0;
+  border-bottom: 0;
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+.settings-v2-service-assignment p {
+  margin: 0;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+.settings-v2-service-assignment-list {
+  padding: 4px 24px;
+  background: var(--settings-surface-muted);
+  border-radius: 0 0 16px 16px;
+}
+.settings-v2-scene-service-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(220px, auto);
+  align-items: center;
+  min-height: 52px;
+  outline: none;
+}
+.settings-v2-scene-service-row h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border-bottom: 0;
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 500;
+}
+.settings-v2-scene-service-row h3 .settings-v2-nav-icon {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  color: var(--settings-muted);
+}
+.settings-v2-scene-service-row .settings-v2-service-select {
+  justify-self: end;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 5px 32px 5px 8px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+  text-align: right;
+  border: 0;
+  background-color: transparent;
+}
+.settings-v2-scene-service-row .settings-v2-service-select:hover {
+  background-color: var(--settings-hover);
+}
+
+/* —— 服务列表标题与表头 —— */
+.settings-v2-service-list-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+.settings-v2-service-list-heading h3 {
+  margin: 0 0 2px;
+  padding: 0;
+  border-bottom: 0;
+  color: var(--settings-text);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 27px;
+}
+.settings-v2-service-list-heading p {
+  margin: 0;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+.settings-v2-service-list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  max-width: 100%;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+/* 标题右侧的「+ 添加模型提供商」：原版是普通按钮（`He` type="button"），
+   不是整行虚线块 ⇒ 覆盖 legacy 的 .svc-add 宽度/边框样式。 */
+.settings-v2-service-list-actions .svc-add {
+  display: inline-flex;
+  width: auto;
+  margin-top: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--settings-border);
+  border-radius: 8px;
+  background: var(--settings-surface);
+  color: var(--settings-text);
+  font-size: 14px;
+  line-height: 21px;
+}
+.settings-v2-service-list-actions .svc-add:hover {
+  border-color: var(--settings-border);
+  background: var(--settings-hover);
+  color: var(--settings-text);
+}
+.settings-v2-service-table-header {
+  display: grid;
+  /* 与 `.settings-v2-service` 的列宽**完全一致**（否则表头与内容错位）。 */
+  grid-template-columns: minmax(0, 1fr) 110px minmax(250px, 45%);
+  gap: 16px;
+  min-height: 54px;
+  padding: 16px;
+  box-sizing: border-box;
+  color: var(--settings-text);
+  font-size: 14px;
+  line-height: 21px;
+  border: 1px solid var(--settings-border);
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+}
+.settings-v2-service-table-header span:last-child {
+  text-align: right;
+}
+
+/* —— 服务分组与行 —— */
+.settings-v2-service-group {
+  overflow: hidden;
+  margin: 0 0 -1px;
+  border: 1px solid var(--settings-border);
+  background: var(--settings-surface);
+}
+.settings-v2-service-group:last-of-type {
+  margin-bottom: 24px;
+  border-radius: 0 0 12px 12px;
+}
+.settings-v2-service-group > summary {
+  position: relative;
+  min-height: 36px;
+  padding: 9px 48px 9px 16px;
+  margin: 0;
+  box-sizing: border-box;
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  list-style: none;
+  cursor: pointer;
+  background: var(--settings-surface-muted);
+}
+.settings-v2-service-group > summary::-webkit-details-marker {
+  display: none;
+}
+.settings-v2-service-group > summary::after {
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  width: 16px;
+  height: 16px;
+  content: '';
+  background: currentColor;
+  transform: translateY(-50%) rotate(-90deg);
+  clip-path: polygon(20% 45%, 50% 75%, 80% 45%, 88% 55%, 50% 92%, 12% 55%);
+}
+.settings-v2-service-group[open] > summary::after {
+  transform: translateY(-50%);
+}
+.settings-v2-service {
+  display: grid;
+  /* 原版列宽：`minmax(0,1fr) | 110px | minmax(250px, 45%)`
+     （`options-v2.css:438`）⇒ 响应时间是紧贴服务名的窄列，
+     不会被「拉到中间」显得空旷。 */
+  grid-template-columns: minmax(0, 1fr) 110px minmax(250px, 45%);
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  padding: 10px 16px;
+  box-sizing: border-box;
+}
+.settings-v2-service + .settings-v2-service {
+  border-top: 0;
+}
+.settings-v2-service-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.settings-v2-service-identity strong {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-v2-service-latency {
+  overflow: hidden;
+  color: var(--settings-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-v2-service-latency[data-state='success'] {
+  color: var(--settings-success);
+}
+.settings-v2-service-latency[data-state='error'] {
+  color: var(--settings-error);
+}
+.settings-v2-service-actions {
+  display: flex;
+  /* ⚠️ **不换行**：原版 `.settings-v2-service-actions` 是 `flex-wrap: wrap`，
+     但它的列宽是 `minmax(250px, 45%)` 且按钮用 `--compact`（min-width 64px）⇒
+     4 个控件在 732px 列里放得下。我们此前用 `--regular`（min-width 82px）
+     且列更窄 ⇒ 操作按钮换行（用户反馈）。
+     这里改成 compact 尺寸 + 固定列宽，保证**一行放得下**。 */
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+.settings-v2-service-default {
+  display: grid;
+  min-width: 82px;
+  min-height: 40px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  color: #ec4c8c;
+  font-size: 14px;
+  text-align: center;
+  border: 1px solid #ec4c8c;
+  border-radius: 8px;
+  place-items: center;
+}
+/* 服务行内的操作按钮：复用原版的 `.settings-v2-action` 体系（见上方）。 */
+.settings-v2-service-actions .settings-v2-action {
+  flex: 0 0 auto;
+}
+/* 可见性开关（原版 `.settings-v2-service-visibility`：30×18 胶囊）
+   证据：recovery-v1.35.4-unpack/original-1354/styles/options-v2.css:449-460
+   ```css
+   .settings-v2-service-visibility { display:inline-grid; flex:0 0 30px;
+     width:30px; height:18px; cursor:pointer; }
+   .settings-v2-service-visibility input { appearance:none; width:30px; height:18px;
+     margin:0; background:#c9c9c9; border-radius:999px; … }
+   .settings-v2-service-visibility input::after { display:block; width:14px; height:14px;
+     margin:2px; content:""; background:white; border-radius:50%; … }
+   .settings-v2-service-visibility input:checked { background:#ec4c8c; }
+   .settings-v2-service-visibility input:checked::after { transform:translateX(12px); }
+   ```
+   ⚠️ **必须同时覆盖 `min-height`** —— legacy 的 `input[type='checkbox']`
+   （`src/styles/common.css`）设了 `height: 24px; min-height: 24px`，
+   只写 `height: 18px` 的话输入框仍是 24px 高 ⇒ 14px 的白色圆点被挤到一角
+   （用户实图反馈）。 */
+.settings-v2-service-visibility {
+  display: inline-grid;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 18px;
+  cursor: pointer;
+}
+.settings-v2-service-visibility input {
+  width: 30px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  background: #c9c9c9;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.settings-v2-service-visibility input::after {
+  display: block;
+  width: 14px;
+  height: 14px;
+  margin: 2px;
+  content: '';
+  background: #fff;
+  border-radius: 50%;
+  transition: transform 0.15s ease;
+}
+.settings-v2-service-visibility input:checked {
+  background: #ec4c8c;
+}
+.settings-v2-service-visibility input:checked::after {
+  transform: translateX(12px);
+}
+.settings-v2-service-visibility input:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.settings-v2-service-visibility span {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+/* 服务名后的状态点（2026-11-27 用户要求：测速后绿/红圆点） */
+.settings-v2-service-identity .svc-dot {
+  margin-right: 0;
+}
+.svc-dot[data-state='ok'] {
+  background: var(--settings-success);
+}
+.svc-dot[data-state='error'] {
+  background: var(--settings-error);
+}
+.svc-dot[data-state='idle'] {
+  background: var(--settings-border);
+}
+/* 状态区（原版 `.settings-v2-status`） */
+.settings-v2-status {
+  margin: 12px 0 0;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+.settings-v2-status.error {
+  color: var(--settings-error);
+}
+
+/* ==========================================================================
+   「基本设置」按原版 v1.35.4 的**卡片结构**重排（2026-11-28 · ALIGNMENT F-095）
+
+   证据：recovery-v1.35.4-unpack/original-1354/styles/options-v2-webpage.css:1-133
+   原版 v2 的「基本设置」路由由 8 张 section 卡片组成（`route: "general"`），
+   卡片内用 `settings-v2-webpage-card` + `settings-v2-webpage-choice`（大卡片
+   单选）+ `settings-v2-webpage-reading-details`（子项区）。
+
+   原版 CSS 逐字（我们照抄结构，值用本项目的 CSS 变量）：
+   ```css
+   .settings-v2-webpage-card { display:flex; flex-direction:column; gap:24px;
+     padding:16px; border-radius:16px; }
+   .settings-v2-webpage-choice-grid { display:grid; gap:16px; padding:16px;
+     grid-template-columns:repeat(2,minmax(0,1fr)); }
+   .settings-v2-webpage-choice { display:flex; align-items:flex-start; gap:8px;
+     padding:16px; border:1px solid var(--settings-control-border);
+     border-radius:8px; background:var(--settings-surface-muted); cursor:pointer; }
+   .settings-v2-webpage-choice.is-selected { border-color:#ea4c89; }
+   .settings-v2-webpage-reading-details { display:flex; flex-direction:column;
+     gap:24px; padding:16px 32px; border:0; border-top:1px solid var(--settings-border);
+     background:var(--settings-surface-muted); }
+   ```
+   ========================================================================== */
+body.settings-v2-body .settings-v2-content-column-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+body.settings-v2-body .settings-v2-webpage-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0 0 24px;
+  border: 0;
+  border-bottom: 1px solid var(--settings-border);
+}
+body.settings-v2-body .settings-v2-webpage-section:last-child {
+  border-bottom: 0;
+}
+body.settings-v2-body .settings-v2-section-title {
+  margin: 0;
+  color: var(--settings-text);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 27px;
+}
+body.settings-v2-body .settings-v2-section-description {
+  margin: -8px 0 0;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+body.settings-v2-body .settings-v2-webpage-card {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 16px;
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+  background: var(--settings-surface);
+}
+body.settings-v2-body .settings-v2-webpage-card .settings-v2-general-row {
+  min-height: 41px;
+}
+body.settings-v2-body .settings-v2-webpage-card .settings-v2-general-row select {
+  max-width: 55%;
+  min-width: 0;
+}
+/* 「阅读方式」卡：上 = 卡片单选，下 = 子项区（原版 settings-v2-webpage-reading-card） */
+body.settings-v2-body .settings-v2-webpage-card:has(> .settings-v2-webpage-choice-grid) {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+body.settings-v2-body .settings-v2-webpage-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 16px;
+}
+body.settings-v2-body .settings-v2-webpage-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px;
+  color: var(--settings-text);
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+  background: var(--settings-surface-muted);
+  cursor: pointer;
+}
+body.settings-v2-body .settings-v2-webpage-choice.is-selected {
+  border-color: #ea4c89;
+}
+body.settings-v2-body .settings-v2-webpage-choice input {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  appearance: none;
+  border: 1px solid var(--settings-control-border);
+  border-radius: 50%;
+  background: var(--settings-surface);
+}
+body.settings-v2-body .settings-v2-webpage-choice input:checked {
+  border-color: #ea4c89;
+  background: radial-gradient(circle, #ea4c89 0 4px, transparent 4.5px);
+}
+body.settings-v2-body .settings-v2-webpage-choice > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-webpage-choice strong {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-webpage-choice small {
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+/* 子项区（原版 settings-v2-webpage-reading-details） */
+body.settings-v2-body .settings-v2-webpage-reading-details {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  /* ⚠️ `fieldset` 的 UA 默认 `min-inline-size: min-content` 会把里面的
+     `<select>` 挤成 53px（只显示一个字）⇒ 显式放开。 */
+  min-inline-size: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 16px 32px;
+  border: 0;
+  border-top: 1px solid var(--settings-border);
+  background: var(--settings-surface-muted);
+}
+body.settings-v2-body .settings-v2-webpage-reading-details .settings-v2-general-row select {
+  max-width: none;
+  min-width: 120px;
+}
+/* 「翻译范围」卡：上 = 标题 + 3 列单选，下 = 子项区 */
+body.settings-v2-body .settings-v2-webpage-area-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-webpage-area-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-webpage-area-heading strong {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-webpage-area-heading small {
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+body.settings-v2-body
+  [data-settings-target='advanced.translation-area']
+  .settings-v2-webpage-choice-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0;
+}
+@media (max-width: 960px) {
+  body.settings-v2-body .settings-v2-webpage-choice-grid,
+  body.settings-v2-body
+    [data-settings-target='advanced.translation-area']
+    .settings-v2-webpage-choice-grid {
+    grid-template-columns: 1fr;
+  }
+}
+/*
+ * 「通用偏好」卡的维护按钮组（原版 `settings-v2-general-maintenance`）。
+ *
+ * ⚠️ 2026-11-29（F-105）：原版把按钮组放在 **`header.settings-v2-general-heading`**
+ *   里（与 h2 同行、右对齐），`options_v2/entry.js:41202-41222`
+ *   ⇒ 我们此前放在**卡片内**、靠 `order:-1` 假装推到右上角，
+ *   现已改为真正的 heading 容器 ⇒ `order` hack 删掉。
+ *
+ * 原版 CSS（`options-v2.css`）：
+ *   `.settings-v2-general-maintenance { display:flex; flex-wrap:wrap;
+ *     align-items:center; gap:12px; }`
+ *   `.settings-v2-general-maintenance .settings-v2-action { color: var(--settings-muted);
+ *     text-decoration:none; white-space:nowrap; }`
+ *   `.settings-v2-general-maintenance .settings-v2-action:hover:not(:disabled)
+ *     { color: var(--settings-text); }`
+ *   `.settings-v2-general-maintenance .settings-v2-action svg { width:16px; height:16px; }`
+ *   `.settings-v2-general-maintenance .settings-v2-action svg path { fill: currentColor; }`
+ */
+body.settings-v2-body .settings-v2-general-maintenance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+body.settings-v2-body .settings-v2-general-maintenance .settings-v2-action {
+  color: var(--settings-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+body.settings-v2-body .settings-v2-general-maintenance .settings-v2-action:hover:not(:disabled) {
+  color: var(--settings-text);
+}
+body.settings-v2-body .settings-v2-general-maintenance .settings-v2-action svg {
+  width: 16px;
+  height: 16px;
+}
+body.settings-v2-body .settings-v2-general-maintenance .settings-v2-action svg path {
+  fill: currentColor;
+}
+body.settings-v2-body .settings-v2-section > .actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* 「规则与例外」卡（原版 settings-v2-rule-summary，options-v2-webpage.css:15-17） */
+body.settings-v2-body .settings-v2-webpage-card.settings-v2-rule-summary {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+body.settings-v2-body .settings-v2-rule-summary-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-rule-summary-copy strong {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-rule-summary-copy small {
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+body.settings-v2-body .settings-v2-primary-link {
+  flex: 0 0 auto;
+  padding: 0;
+  color: var(--settings-text);
+  font: inherit;
+  font-size: 14px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+}
+body.settings-v2-body .settings-v2-rule-host {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+  background: var(--settings-surface);
+}
+body.settings-v2-body .settings-v2-rule-host[hidden] {
+  display: none;
+}
+
+/*
+  ⚠️ `<details>` 在 **flex 容器**里折叠失效（Chromium 的已知行为：
+  details 作为 flex item 时，其内容盒子不再被 `content-visibility` 裁剪）
+  ⇒ 折叠状态下内容仍然溢出可见（原版是「颜色和字号」等三个底部链接，
+  折叠时只显示 summary）。
+  ⇒ 显式在未 open 时隐藏内容。
+*/
+body.settings-v2-body .settings-v2-webpage-card details:not([open]) > *:not(summary) {
+  display: none;
+}
+
+/*
+  划词翻译的「触发方式」大卡片单选
+  （原版 `options-v2.css:902-908`；结构见 `options_v2/entry.js:126362-126392`）。
+*/
+body.settings-v2-body .settings-v2-selection-mode-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+body.settings-v2-body .settings-v2-selection-mode-tile {
+  display: flex;
+  flex: 1 1 200px;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 200px;
+  min-height: 93px;
+  padding: 16px;
+  box-sizing: border-box;
+  color: var(--settings-muted);
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+  background: var(--settings-surface-muted);
+  cursor: pointer;
+}
+body.settings-v2-body .settings-v2-selection-mode-tile.is-selected {
+  color: var(--settings-text);
+  border-color: #ea4c89;
+}
+body.settings-v2-body .settings-v2-selection-mode-tile input {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: #ea4c89;
+}
+body.settings-v2-body .settings-v2-selection-mode-tile > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-selection-mode-tile strong {
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-selection-mode-tile small {
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+/*
+  承载卡片组的行：原版这块是**独立卡片**（`settings-v2-selection-mode-card`），
+  没有行标题 ⇒ 我们的行标题隐藏、卡片独占一行。
+  ⚠️ 行本身仍保持 `display:flex`（行标题若隐藏则只剩卡片）⇒
+  必须显式让 `.field` 撑满，否则卡片被压成窄条。
+*/
+/*
+  ⚠️ 选择器用 `.settings-v2-general-row`（**不是** `.row`）——
+  `modernizeFields` 会把 legacy 的 `.row` 替换成 `.settings-v2-general-row`
+  ⇒ 用 `.row` 永远匹配不到。
+*/
+body.settings-v2-body
+  .settings-v2-general-row:has(> .field > .settings-v2-selection-mode-grid)
+  .settings-v2-general-copy,
+body.settings-v2-body
+  .settings-v2-general-row:has(> .field > .settings-v2-selection-mode-grid)
+  > .hint {
+  display: none;
+}
+body.settings-v2-body
+  .settings-v2-general-row:has(> .field > .settings-v2-selection-mode-grid)
+  > .field {
+  max-width: none;
+  width: 100%;
+}
+
+/*
+  「AI 专家」分区的目录卡（原版 `settings-v2-catalog-group` / `-catalog-item`，
+  `options_v2/entry.js:128222-128245` + `F7e()` `:129278-129307`；
+  CSS `options-v2.css` 的 `.settings-v2-catalog-*`）。
+*/
+body.settings-v2-body .settings-v2-catalog-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 24px;
+  padding: 16px;
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+  background: var(--settings-surface);
+}
+body.settings-v2-body .settings-v2-catalog-group > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+}
+body.settings-v2-body .settings-v2-catalog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+body.settings-v2-body .settings-v2-catalog-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--settings-border);
+  border-radius: 8px;
+  background: var(--settings-surface-muted);
+}
+body.settings-v2-body .settings-v2-catalog-item-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-catalog-item-copy strong {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-catalog-item-copy small {
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+body.settings-v2-body .settings-v2-catalog-item-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+/*
+  「翻译规则」分区的表格
+  （原版 `options_v2/entry.js:135966-136100` 的 `lw()` 表格组件 +
+   `:136520-136565` 的网址规则列；CSS `options-v2.css` 的
+  `.settings-v2-rules-toolbar` / `.settings-v2-rule-tabs` / `.settings-v2-rule-badge`）。
+*/
+body.settings-v2-body .settings-v2-rules-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 24px;
+}
+body.settings-v2-body .settings-v2-rules-block > h3 {
+  margin: 0;
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-rules-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+body.settings-v2-body .settings-v2-rule-tabs {
+  display: flex;
+  gap: 4px;
+}
+body.settings-v2-body .settings-v2-rule-tabs button {
+  padding: 6px 12px;
+  color: var(--settings-muted);
+  font: inherit;
+  font-size: 13px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+body.settings-v2-body .settings-v2-rule-tabs button.is-active {
+  color: var(--settings-text);
+  border-color: var(--settings-control-border);
+  background: var(--settings-surface-muted);
+}
+body.settings-v2-body .settings-v2-rules-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+body.settings-v2-body .settings-v2-rules-toolbar-actions input[type='search'] {
+  min-width: 200px;
+  height: 32px;
+  padding: 4px 10px;
+  box-sizing: border-box;
+  color: var(--settings-text);
+  font: inherit;
+  font-size: 13px;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+}
+body.settings-v2-body .settings-v2-rules-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+body.settings-v2-body .settings-v2-rules-table th {
+  padding: 8px 12px;
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  border-bottom: 1px solid var(--settings-border);
+}
+body.settings-v2-body .settings-v2-rules-table td {
+  padding: 8px 12px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--settings-border);
+}
+body.settings-v2-body .settings-v2-rule-row strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+body.settings-v2-body .settings-v2-rule-side-select {
+  height: 32px;
+  padding: 4px 8px;
+  color: var(--settings-text);
+  font: inherit;
+  font-size: 13px;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+}
+body.settings-v2-body .settings-v2-rules-priority {
+  margin: 0 0 24px;
+  padding: 16px;
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+  background: var(--settings-surface);
+}
+body.settings-v2-body .settings-v2-rules-priority > h3 {
+  margin: 0 0 12px;
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-rules-priority-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/*
+  规则优先级的**链式流程**卡（原版 `settings-v2-rule-priority-card`，
+  `options_v2/entry.js:136586-136630`）。
+*/
+body.settings-v2-body .settings-v2-rule-priority-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+body.settings-v2-body .settings-v2-rule-priority-card > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--settings-muted);
+  font-size: 13px;
+}
+body.settings-v2-body .settings-v2-rule-priority-card strong {
+  color: var(--settings-text);
+  font-weight: 500;
+}
+body.settings-v2-body .settings-v2-rule-priority-card i {
+  font-style: normal;
+  opacity: 0.6;
+}
+
+/*
+  「翻译规则」页末尾的迁移提示
+  （原版 `options-v2.css:1397-1399` 的 `.settings-v2-rules-migration`）。
+*/
+body.settings-v2-body .settings-v2-rules-migration {
+  margin: -12px 0 0;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+body.settings-v2-body .settings-v2-rules-migration a {
+  color: var(--settings-muted);
+  text-underline-offset: 2px;
+}
+body.settings-v2-body .settings-v2-rules-migration span {
+  display: inline-block;
+  margin-left: 2px;
+  text-decoration: none;
+}
+
+/* ==========================================================================
+   「译文样式」卡：三段式（标题区 / 大预览区 / 底部按钮条）
+
+   2026-11-29（D-033 · ALIGNMENT F-095 待补项收尾）
+
+   原版证据：recovery-v1.35.4-unpack/wakaru-unpack/options_v2/entry.js:133929-134075
+   （`kLe()`） + recovery-v1.35.4-unpack/original-1354/styles/options-v2-webpage.css:138-270
+
+   原版 CSS 逐字（值换成本项目的 CSS 变量）：
+   ```css
+   .settings-v2-webpage-style-card { padding:16px; border-color:var(--settings-border);
+     border-radius:16px; background:var(--settings-surface); }
+   .settings-v2-webpage-style-heading { display:flex; align-items:center;
+     justify-content:space-between; gap:24px; padding:0 0 12px; }
+   .settings-v2-webpage-style-heading > span { display:flex; flex-direction:column;
+     gap:2px; min-width:0; }
+   .settings-v2-webpage-style-heading strong { font-size:14px; line-height:21px; }
+   .settings-v2-webpage-style-heading small { color:var(--settings-muted);
+     font-size:12px; line-height:18px; }
+   .settings-v2-webpage-style-preview { box-sizing:border-box; min-height:224px;
+     padding:32px 38px 0; background:var(--settings-surface-muted);
+     border:1px solid var(--settings-control-border); border-bottom:0;
+     border-radius:8px 8px 0 0; }
+   .settings-v2-webpage-style-actions { margin:0; box-sizing:border-box;
+     border:1px solid var(--settings-control-border); border-radius:0 0 8px 8px; }
+   .settings-v2-webpage-style-actions > button { display:flex; align-items:center;
+     justify-content:center; gap:6px; min-width:0; padding:8px 12px;
+     color:var(--settings-secondary); font:inherit; font-size:14px; line-height:21px;
+     background:transparent; border:0; cursor:pointer; }
+   .settings-v2-webpage-style-actions > :not(:first-child) {
+     border-left:1px solid var(--settings-control-border); }
+   ```
+   ========================================================================== */
+body.settings-v2-body .settings-v2-webpage-style-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 16px;
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+  background: var(--settings-surface);
+}
+body.settings-v2-body .settings-v2-webpage-style-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 0 0 12px;
+}
+body.settings-v2-body .settings-v2-webpage-style-heading > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: 500px;
+}
+body.settings-v2-body .settings-v2-webpage-style-heading strong {
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-webpage-style-heading small {
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+body.settings-v2-body .settings-v2-webpage-style-heading > .field {
+  flex: 0 0 auto;
+  width: fit-content;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-webpage-style-heading > .field > .settings-v2-select {
+  width: fit-content;
+  min-width: 160px;
+}
+body.settings-v2-body .settings-v2-webpage-style-preview {
+  box-sizing: border-box;
+  min-height: 224px;
+  padding: 32px 38px 0;
+  overflow: hidden;
+  background: var(--settings-surface-muted);
+  border-radius: 8px 8px 0 0;
+}
+/* 原版 `.settings-v2-style-preview-card`
+   （options-v2.css:1563）：预览卡自带边框 + 圆角 + 白底。 */
+body.settings-v2-body .settings-v2-style-preview-card {
+  overflow: visible;
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+  background: var(--settings-surface);
+}
+body.settings-v2-body
+  .settings-v2-style-preview-card.has-header
+  .settings-v2-style-preview-card-preview {
+  border-radius: 0;
+}
+/* 预览内容本身：原版是 iframe（`.settings-v2-theme-preview-frame`，
+   min-height 191 / 实测高 207、圆角 12px 12px 0 0、阴影 0 3px 12px rgba(0,0,0,.08)），
+   `options-v2-webpage.css:222`。我们的预览是一段文字 ⇒ 用同样式做替身。 */
+body.settings-v2-body .settings-v2-webpage-style-preview .theme-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 207px;
+  margin: 0;
+  padding: 24px 28px;
+  border: 0;
+  border-radius: 12px 12px 0 0;
+  background: var(--settings-surface);
+  box-shadow: 0 3px 12px rgb(0 0 0 / 8%);
+}
+body.settings-v2-body .settings-v2-webpage-style-preview .theme-preview-source,
+body.settings-v2-body .settings-v2-webpage-style-preview .theme-preview-text {
+  flex: none;
+  width: 100%;
+}
+body.settings-v2-body .settings-v2-webpage-style-actions {
+  /* 原版 `.settings-v2-style-preview-card-actions`
+     （options-v2.css:1566）：`display:grid` + 三等分 + **高 45px**。 */
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  height: 45px;
+  margin: 0;
+  box-sizing: border-box;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-control-border);
+  border-top: 1px solid var(--settings-control-border);
+  border-radius: 0 0 8px 8px;
+}
+body.settings-v2-body .settings-v2-webpage-style-action,
+body.settings-v2-body .settings-v2-webpage-style-actions > button {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 12px;
+  box-sizing: border-box;
+  color: var(--settings-secondary);
+  font: inherit;
+  font-size: 14px;
+  line-height: 21px;
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+body.settings-v2-body .settings-v2-webpage-style-actions > :not(:first-child) {
+  border-left: 1px solid var(--settings-control-border);
+}
+body.settings-v2-body .settings-v2-webpage-style-actions > :first-child,
+body.settings-v2-body .settings-v2-webpage-style-actions > :last-child {
+  border-radius: 0 0 7px 7px;
+}
+body.settings-v2-body .settings-v2-webpage-style-action:hover {
+  color: var(--settings-text);
+  background: var(--settings-surface-muted);
+}
+
+/*
+  「译文样式」的三个弹出层（颜色和字号 / 字体 / 更多译文样式）。
+
+  原版 = `mv` popover（`options_v2/entry.js:133990-134070`）+ `XSt()` 抽屉；
+  我们用同一个浮层组件承载三种内容（控件 id 全部保留 ⇒ `options.js` 绑定不变）。
+*/
+body.settings-v2-body .settings-v2-style-popover {
+  position: absolute;
+  z-index: 40;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 48px));
+  max-height: 70vh;
+  overflow: auto;
+  padding: 12px 16px 16px;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-control-border);
+  border-radius: 12px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 12%);
+}
+body.settings-v2-body .settings-v2-style-popover[hidden] {
+  display: none;
+}
+body.settings-v2-body .settings-v2-style-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+body.settings-v2-body .settings-v2-style-popover-title {
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-style-popover-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--settings-muted);
+  font-size: 16px;
+  line-height: 1;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+body.settings-v2-body .settings-v2-style-popover-close:hover {
+  background: var(--settings-hover);
+}
+body.settings-v2-body .settings-v2-style-popover .theme-vars-body {
+  align-items: stretch;
+  padding: 0;
+}
+
+/*
+ * 窄屏（≤640px）：顶栏 + 抽屉侧栏 + 单列内容。
+ *
+ * 原版证据：`recovery-v1.35.4-unpack/original-1354/styles/options-v2.css`
+ * 的 `@media (max-width: 640px)` 块，逐条照抄：
+ *   .settings-v2-shell { display: block }
+ *   .settings-v2-mobile-header { position: sticky; z-index: 4; top: 0;
+ *     display: flex; align-items: center; justify-content: space-between;
+ *     height: 56px; padding: 8px 16px; box-sizing: border-box;
+ *     background: var(--settings-surface-muted); box-shadow: 0 0 4px rgba(0,0,0,.05) }
+ *   .settings-v2-mobile-brand { display: flex; align-items: center; gap: 8px;
+ *     min-width: 0; color: var(--settings-text); font-size: 14px; font-weight: 700;
+ *     text-decoration: none }
+ *   .settings-v2-mobile-actions { display: flex; align-items: center;
+ *     justify-content: flex-end; gap: 24px }
+ *   .settings-v2-mobile-action { display: grid; width: 24px; height: 24px;
+ *     padding: 0; color: var(--settings-text); background: transparent;
+ *     border: 0; cursor: pointer; place-items: center }
+ *   .settings-v2-mobile-backdrop { position: fixed; z-index: 2; inset: 56px 0 0;
+ *     display: block; padding: 0; opacity: 0; pointer-events: none;
+ *     background: rgba(0,0,0,.35); border: 0; transition: opacity .2s ease }
+ *   .settings-v2-shell.is-mobile-navigation-open .settings-v2-mobile-backdrop
+ *     { opacity: 1; pointer-events: auto }
+ *   .settings-v2-sidebar { position: fixed; z-index: 3; top: 56px; right: 0;
+ *     width: 240px; max-width: calc(100vw - 48px); height: calc(100dvh - 56px);
+ *     min-height: 0; padding: 12px 16px 16px; visibility: hidden;
+ *     background: var(--settings-surface); border-right: 0;
+ *     border-left: 1px solid var(--settings-border); transform: translateX(100%);
+ *     transition: transform .2s ease, visibility 0s linear .2s }
+ *   .settings-v2-shell.is-mobile-navigation-open .settings-v2-sidebar
+ *     { visibility: visible; transform: translateX(0); transition-delay: 0s }
+ *   .settings-v2-sidebar .settings-v2-brand,
+ *   .settings-v2-sidebar .settings-v2-search { display: none }
+ *   .settings-v2-sidebar-brand-row { display: none }
+ *   .settings-v2-main { display: block; padding: 18px 16px 24px }
+ *   .settings-v2-search-dialog { padding: 16px }
+ *   .settings-v2-search-dialog-panel { max-height: calc(100dvh - 32px) }
+ *   .settings-v2-search-dialog-input input { font-size: 16px }
+ *
+ * ⚠️ 桌面（>640px）时顶栏/遮罩必须完全不存在，原版是
+ *   `.settings-v2-mobile-header, .settings-v2-mobile-backdrop { display: none }`。
+ */
+.settings-v2-mobile-header,
+.settings-v2-mobile-backdrop {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .settings-v2-shell {
+    display: block;
+  }
+  .settings-v2-mobile-header {
+    position: sticky;
+    z-index: 4;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 56px;
+    padding: 8px 16px;
+    box-sizing: border-box;
+    background: var(--settings-surface-muted);
+    box-shadow: 0 0 4px rgba(0, 0, 0, 0.05);
+  }
+  .settings-v2-mobile-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    color: var(--settings-text);
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .settings-v2-mobile-brand .settings-v2-brand-icon {
+    display: block;
+    flex: 0 0 24px;
+    border-radius: 4px;
+  }
+  .settings-v2-mobile-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 24px;
+  }
+  .settings-v2-mobile-action {
+    display: grid;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    color: var(--settings-text);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    place-items: center;
+  }
+  .settings-v2-mobile-action svg {
+    width: 24px;
+    height: 24px;
+  }
+  .settings-v2-mobile-backdrop {
+    position: fixed;
+    z-index: 2;
+    inset: 56px 0 0;
+    display: block;
+    padding: 0;
+    opacity: 0;
+    pointer-events: none;
+    background: rgba(0, 0, 0, 0.35);
+    border: 0;
+    transition: opacity 0.2s ease;
+  }
+  .settings-v2-shell.is-mobile-navigation-open .settings-v2-mobile-backdrop {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .settings-v2-sidebar {
+    position: fixed;
+    z-index: 3;
+    top: 56px;
+    right: 0;
+    width: 240px;
+    max-width: calc(100vw - 48px);
+    height: calc(100dvh - 56px);
+    min-height: 0;
+    padding: 12px 16px 16px;
+    visibility: hidden;
+    background: var(--settings-surface);
+    border-right: 0;
+    border-left: 1px solid var(--settings-border);
+    transform: translateX(100%);
+    transition:
+      transform 0.2s ease,
+      visibility 0s linear 0.2s;
+  }
+  .settings-v2-shell.is-mobile-navigation-open .settings-v2-sidebar {
+    visibility: visible;
+    transform: translateX(0);
+    transition-delay: 0s;
+  }
+  .settings-v2-sidebar .settings-v2-brand,
+  .settings-v2-sidebar .settings-v2-search {
+    display: none;
+  }
+  .settings-v2-sidebar-brand-row {
+    display: none;
+  }
+  .settings-v2-main {
+    display: block;
+    padding: 18px 16px 24px;
+  }
+  .settings-v2-search-dialog {
+    padding: 16px;
+  }
+  .settings-v2-search-dialog-panel {
+    max-height: calc(100dvh - 32px);
+  }
+  .settings-v2-search-dialog-input input {
+    font-size: 16px;
+  }
+}
+
+/*
+ * 分区内的**分组卡片**（`groupSectionCards` 生成）。
+ *
+ * 与 `settings-v2-section`（分区本体，受 `activate()` 的 `hidden` 控制）
+ * 刻意用不同类名：分组卡不是分区，不能被分区切换隐藏。
+ * 原版这类卡片同样是一条分隔线 + 标题 + 内容（`options-v2.css` 的
+ * `.settings-v2-section` 基础形制），这里复用它内部的一部分观感。
+ */
+body.settings-v2-body .settings-v2-card-group {
+  display: block;
+  max-width: none;
+  margin: 0 0 24px;
+  padding: 0 0 24px;
+  border: 0;
+  border-bottom: 1px solid var(--settings-border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+body.settings-v2-body .settings-v2-card-group:last-child {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}

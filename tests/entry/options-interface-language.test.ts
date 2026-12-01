@@ -70,8 +70,10 @@ describe('设置页 · 界面语言', () => {
     assert.ok(row, '缺少 #s-interface-language 容器')
     assert.equal(document.querySelector('select#s-interface-language'), null)
     // 原版说明文案（中文 fallback）
+    // ⚠️ 2026-11-28（F-103）：文案对齐原版 v2
+    // （`settingsV2.general.interfaceLanguageDescription` = 插件面板和设置页的显示语言）。
     const hint = document.querySelector('[data-i18n="ui_6a9d4e32"]')
-    assert.ok(hint?.textContent?.includes('界面语言'))
+    assert.ok(hint?.textContent?.includes('插件面板和设置页的显示语言'))
   })
 
   it('选项 = 原版 wv 的 22 项，且「en」排在最前（优先段 priorityLanguages: ["en", 当前]）', () => {

@@ -38,6 +38,7 @@ const SINGLE_FILE_BUNDLES = [
 const UI_BUNDLES = [
   { entry: 'src/ui/popup/index.ts', out: 'popup.js', platform: 'browser' },
   { entry: 'src/ui/options/index.ts', out: 'options.js', platform: 'browser' },
+  { entry: 'src/ui/options-modern/index.ts', out: 'options-modern-shell.js', platform: 'browser' },
 ]
 
 /** esbuild 公共配置。 */
@@ -78,15 +79,16 @@ async function readManifest() {
 /**
  * 生成站点规则数据文件。
  *
- * 证据：recovery-v1.34.4-unpack/original-default-config.json → `rules`（801 条）
+ * 证据：recovery-v1.35.4-unpack/original-default-config.json → `rules`（808 条）
+ * 新增字段 `paragraphGroupingRules` 出厂空、仅 2 条规则用，无消费点 ⇒ 不进消费清单
  * 口径：docs/delivery/DESIGN.md §5.4 —— 全部迁入，不做筛选；作为 **JSON 数据文件**
  * 随扩展打包，不打进 JS 源码字符串（否则 bundle 会大 500KB+）。
  */
 async function writeSiteRules() {
-  const source = join(root, 'recovery-v1.34.4-unpack', 'original-default-config.json')
+  const source = join(root, 'recovery-v1.35.4-unpack', 'original-default-config.json')
   if (!existsSync(source)) {
     console.warn(
-      '[build] 缺少 recovery-v1.34.4-unpack/original-default-config.json，跳过站点规则生成',
+      '[build] 缺少 recovery-v1.35.4-unpack/original-default-config.json，跳过站点规则生成',
     )
     return
   }

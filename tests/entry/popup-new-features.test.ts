@@ -124,21 +124,22 @@ describe('popup：主按钮双态（原版无独立「显示原文」按钮）',
     )
   })
 
-  it('主按钮 / [A] 模式键的快捷键标注从 manifest 动态读（§16.7 不硬编码）', async () => {
+  it('主按钮的快捷键标注从 manifest 动态读（§16.7 不硬编码）', async () => {
     await refresh() // 主按钮文案在状态刷新时才写入
     const translateBtn = byId('translate')
-    const modeBtn = byId('toggle-mode')
-    // manifest 桩：toggleTranslatePage=Alt+Shift+T、toggleOnlyTransation=Alt+D。
-    // 快捷键按平台格式化（macOS 显示 ⌥⇧A / ⌥D），故只断言「带括号的快捷键后缀」
-    // 且来自 manifest 的两个不同 command（两处标注不相等）。
+    // manifest 桩：toggleTranslatePage=Alt+Shift+T。快捷键按平台格式化
+    // （macOS 显示 ⌥⇧T），故只断言「带括号的快捷键后缀」。
     assert.match(translateBtn.textContent ?? '', /\([^)]+\)/, '主按钮带快捷键后缀')
-    assert.match(modeBtn.title ?? '', /\([^)]+\)/, '[A] 模式键带快捷键后缀')
-    assert.match(modeBtn.title ?? '', /切换双语/, '[A] 模式键保留基础文案')
-    assert.notEqual(
-      (translateBtn.textContent ?? '').match(/\(([^)]+)\)/)?.[1],
-      (modeBtn.title ?? '').match(/\(([^)]+)\)/)?.[1],
-      '两个按钮读的是不同 command，快捷键标注应不同',
-    )
+  })
+
+  it('[A] 模式键没有 title / 快捷键后缀（原版只有自绘气泡）', async () => {
+    await refresh()
+    const modeBtn = byId('toggle-mode')
+    // ⚠️ 原版 `Wde()` @popup.js:103283 这个按钮只有 `f(hr, …)` 气泡，
+    // **没有** `title`，也不显示 `toggleOnlyTransation`（遗留快捷键只在
+    // background / content_guard 里响应，popup 从不展示）⇒ 我们也不加。
+    assert.equal(modeBtn.getAttribute('title'), null, '模式键不应有原生 title')
+    assert.doesNotMatch(modeBtn.getAttribute('aria-label') ?? '', /\([^)]+\)/)
   })
 
   it('未翻译时主按钮文案是「翻译」', async () => {

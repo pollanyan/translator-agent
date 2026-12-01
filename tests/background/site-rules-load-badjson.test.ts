@@ -40,7 +40,11 @@ describe('site-rules.ts · json() 抛错', () => {
     }
     globalThis.fetch = (async () => new Response('{invalid-json')) as typeof fetch
 
-    assert.deepEqual(await matchSiteRules(undefined), { total: 0, matched: [] })
+    assert.deepEqual(await matchSiteRules(undefined), {
+      total: 0,
+      matched: [],
+      translationMode: null,
+    })
     assert.equal(getUrlCalls.n, 1)
   })
 })

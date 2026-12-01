@@ -69,7 +69,33 @@ async function openExtensionPage(file: string, readySelector: string): Promise<P
     timeout: 20_000,
   })
   await page.waitForSelector(readySelector, { timeout: 15_000 })
+  // modern 布局：分区默认隐藏，先激活 readySelector 所在分区（原版行为：点导航切换）
+  if (file === 'options.html') {
+    await page.evaluate((selector) => {
+      const el = document.querySelector(selector)
+      const sectionId = el?.closest('section.card.section')?.getAttribute('data-section')
+      if (!sectionId) return
+      const nav = document.querySelector<HTMLElement>(
+        `.settings-v2-nav-item[data-section-target="${sectionId}"]`,
+      )
+      nav?.click()
+    }, readySelector)
+  }
   return page
+}
+
+/** 在 modern 布局里激活目标元素所在分区（跨分区操作时用）。 */
+async function activateSection(page: Page, selector: string): Promise<void> {
+  await page.evaluate((sel) => {
+    const sectionId = document
+      .querySelector(sel)
+      ?.closest('section.card.section')
+      ?.getAttribute('data-section')
+    if (!sectionId) return
+    document
+      .querySelector<HTMLElement>(`.settings-v2-nav-item[data-section-target="${sectionId}"]`)
+      ?.click()
+  }, selector)
 }
 
 describeE2E('配置界面 E2E（options / popup）', () => {
@@ -103,8 +129,16 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     assert.ok(modelRows > 0, '应渲染默认模型清单')
     const envHint = await page.$eval('#b-env-hint', (el) => el.textContent ?? '')
     assert.match(envHint, /环境变量|已在本机保存/, '应给出密钥/环境变量提示')
-    const assistantCount = await page.$$eval('#a-assistant option', (els) => els.length)
-    assert.ok(assistantCount >= 20, 'AI 专家下拉应含原版预设')
+    // ⚠️ 2026-12-01（F-117）：`#a-assistant` 已删除 —— 原版在 AI 专家不可用时
+    // （`options_v2/entry.js` 的 `U7e()`）只渲染一行说明，不摆下拉；
+    // 我们那个下拉的 `assistantId` 没有任何提示词切换消费者。
+    const assistantSelect = await page.$('#a-assistant')
+    assert.equal(assistantSelect, null, 'AI 专家不应再有空转下拉')
+    const unavailable = await page.$$eval(
+      '.hint',
+      (els) => els.filter((el) => (el.textContent ?? '').includes('未启用 AI 专家')).length,
+    )
+    assert.equal(unavailable, 2, '两个 AI 设置块各一行「未启用 AI 专家」说明')
     await page.close()
   })
 
@@ -114,27 +148,32 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     await page.click('#svc-add')
     await page.waitForSelector('#pane-custom.active')
 
-    await page.type('#c-id', 'acme-gateway')
-    await page.type('#c-name', 'Acme')
+    // 2026-11-29（用户要求 8）：删除「已创建的提供商」列表 ⇒ 创建结果显示在
+    // 「翻译服务」服务行里（单一入口）。Provider ID 由显示名称派生。
+    await page.type('#c-name', 'Acme Gateway')
     await page.type('#c-url', 'https://gateway.example/v1')
     await page.click('#c-submit')
 
-    // 等待列表出现（创建成功）
-    await page.waitForFunction(() => document.querySelectorAll('#c-rows tr').length === 1, {
-      timeout: 10_000,
-    })
+    // 等待服务行出现（创建成功）
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll('#svc-list .settings-v2-service strong')].some(
+          (s) => s.textContent === 'Acme Gateway',
+        ),
+      { timeout: 15_000 },
+    )
     const errorText = await page.$eval('#c-error', (el) => el.textContent ?? '')
     assert.equal(errorText.trim(), '', `不应报错：${errorText}`)
-    const createdId = await page.$eval('#c-rows tr td', (el) => el.textContent ?? '')
-    assert.equal(createdId, 'acme-gateway')
 
     // **关键**：刷新页面，验证配置确实落盘（旧实现只存内存）
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await page.waitForFunction(() => document.querySelectorAll('#c-rows tr').length === 1, {
-      timeout: 10_000,
-    })
-    const reloadedId = await page.$eval('#c-rows tr td', (el) => el.textContent ?? '')
-    assert.equal(reloadedId, 'acme-gateway', '刷新后自定义提供商应仍在')
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll('#svc-list .settings-v2-service strong')].some(
+          (s) => s.textContent === 'Acme Gateway',
+        ),
+      { timeout: 15_000 },
+    )
     await page.close()
   })
 
@@ -145,32 +184,43 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     await page.click('.tab[data-panel="pane-custom"]')
     await page.waitForSelector('#pane-custom.active')
 
-    // 编辑
-    await page.click('#c-rows tr button:not(.danger)')
-    await page.waitForFunction(
-      () =>
-        (document.getElementById('c-submit') as HTMLButtonElement | null)?.textContent ===
-        '保存修改',
-      { timeout: 5_000 },
-    )
+    // 编辑：2026-11-29 起在服务行点「配置」进入编辑（服务列表仍可见）。
+    // ⚠️ 必须按**服务名**定位 —— 服务行里还有免费引擎（谷歌翻译），
+    // 点它进的是「第三方模型提供商」Tab。
+    await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('#svc-list .settings-v2-service')]
+      const row = rows.find((r) => r.querySelector('strong')?.textContent === 'Acme Gateway')
+      ;[...(row?.querySelectorAll('button') ?? [])]
+        .find((b) => (b.textContent ?? '').trim() === '配置')
+        ?.click()
+    })
+    await page.waitForSelector('#pane-custom.active')
     await page.$eval('#c-name', (el) => ((el as HTMLInputElement).value = 'Acme V2'))
+    // 2026-11-29：保存后自动测速 ⇒ 不再等「已保存」，等弹窗关闭 + 服务行改名。
     await page.click('#c-submit')
     await page.waitForFunction(
       () =>
-        (document.getElementById('c-status') as HTMLElement | null)?.textContent?.includes(
-          '已保存',
+        [...document.querySelectorAll('#svc-list .settings-v2-service strong')].some(
+          (s) => s.textContent === 'Acme V2',
         ),
-      { timeout: 10_000 },
+      { timeout: 15_000 },
     )
 
-    // 删除（2026-11-17：入口已移到「翻译服务」服务行，自定义表格不再重复）
-    await page.$$eval('#svc-list button.danger', (bs) => {
-      const target = bs.find((b) => (b.getAttribute('aria-label') ?? '').includes('删除此提供商'))
-      ;(target as HTMLButtonElement | undefined)?.click()
+    // 删除：服务行「配置」后面的「删除」（2026-11-29 新增）。
+    await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('#svc-list .settings-v2-service')]
+      const row = rows.find((r) => r.querySelector('strong')?.textContent === 'Acme V2')
+      ;[...(row?.querySelectorAll('button') ?? [])]
+        .find((b) => (b.textContent ?? '').trim() === '删除')
+        ?.click()
     })
-    await page.waitForFunction(() => document.querySelectorAll('#c-rows tr').length === 0, {
-      timeout: 10_000,
-    })
+    await page.waitForFunction(
+      () =>
+        ![...document.querySelectorAll('#svc-list .settings-v2-service strong')].some(
+          (s) => s.textContent === 'Acme V2',
+        ),
+      { timeout: 15_000 },
+    )
     await page.close()
   })
 
@@ -180,19 +230,27 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     await page.click('#svc-add')
     await page.click('.tab[data-panel="pane-catalog"]')
     await page.waitForSelector('#pane-catalog.active')
+    // 2026-11-29（用户要求 1）：翻译通用设置默认收起 ⇒ 先展开。
+    await page.$eval('#b-ai-settings', (el) => ((el as HTMLDetailsElement).open = true))
+    // 2026-11-30（要求 5）：富文本出厂默认 = 开启（原版 ai 基类 default: true）
+    // ⇒ 不要再点击（那会关掉它），只断言默认态并显式置为开启。
+    const richDefault = await page.$eval('#a-rich', (el) => (el as HTMLInputElement).checked)
+    assert.equal(richDefault, true, '富文本翻译应默认开启（原版 ai 基类默认）')
     await page.$eval('#a-rate', (el) => ((el as HTMLInputElement).value = '3.2'))
-    await page.click('#a-rich')
+    await page.$eval('#a-concurrency', (el) => ((el as HTMLInputElement).value = '9'))
     await page.$eval('#a-batch-size', (el) => ((el as HTMLInputElement).value = '12'))
-    await page.click('#a-save')
+    // 2026-11-29（用户要求 2）：底部统一「保存」⇒ b-save（同时保存提供商配置）。
+    await page.click('#b-save')
     await page.waitForFunction(
-      () => (document.getElementById('a-status') as HTMLElement | null)?.textContent === '已保存',
-      { timeout: 10_000 },
+      () => (document.getElementById('svc-editor') as HTMLDialogElement | null)?.open === false,
+      { timeout: 15_000 },
     )
     await page.reload({ waitUntil: 'domcontentloaded' })
     // 刷新后编辑态收起 ⇒ 先展开再回读
     await page.waitForSelector('#svc-add', { timeout: 10_000 })
     await page.click('#svc-add')
     await page.click('.tab[data-panel="pane-catalog"]')
+    await page.$eval('#b-ai-settings', (el) => ((el as HTMLDetailsElement).open = true))
     await page.waitForFunction(
       () =>
         ((document.getElementById('a-system') as HTMLTextAreaElement | null)?.value.length ?? 0) >
@@ -202,9 +260,11 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     const rate = await page.$eval('#a-rate', (el) => (el as HTMLInputElement).value)
     const rich = await page.$eval('#a-rich', (el) => (el as HTMLInputElement).checked)
     const size = await page.$eval('#a-batch-size', (el) => (el as HTMLInputElement).value)
+    const concurrency = await page.$eval('#a-concurrency', (el) => (el as HTMLInputElement).value)
     assert.ok(Math.abs(Number(rate) - 3.2) < 0.2, `每秒请求数应回读 3.2，实际 ${rate}`)
     assert.equal(rich, true)
     assert.equal(size, '12')
+    assert.equal(concurrency, '9', '并发数应回读 9')
     await page.close()
   })
 
@@ -213,12 +273,15 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     const themeCount = await page.$$eval('#p-theme option', (els) => els.length)
     assert.ok(themeCount >= 12, '主题下拉应包含 inject.css 定义的全部主题')
 
+    await activateSection(page, '#p-theme')
     await page.select('#p-theme', 'underline')
+    await activateSection(page, '#p-terms-enable')
     await page.click('#p-terms-enable')
     await page.click('#p-terms-add')
     await page.type('.t-k', 'Transformer')
     await page.type('.t-v', '变换器')
     await page.$eval('#p-pairs', (el) => ((el as HTMLTextAreaElement).value = 'en:zh-CN'))
+    await activateSection(page, '#p-save')
     await page.click('#p-save')
     await page.waitForFunction(
       () => (document.getElementById('p-status') as HTMLElement | null)?.textContent === '已保存',
@@ -236,7 +299,8 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     assert.equal(pairs, 'en:zh-CN')
 
     // rule:match 不再是空数组 stub：应返回内置规则总数
-    await page.click('#p-rule-query')
+    await activateSection(page, '#p-rule-query-btn')
+    await page.click('#p-rule-query-btn')
     await page.waitForFunction(
       () =>
         (document.getElementById('p-rule-info') as HTMLElement | null)?.textContent?.includes(
@@ -245,7 +309,7 @@ describeE2E('配置界面 E2E（options / popup）', () => {
       { timeout: 10_000 },
     )
     const info = await page.$eval('#p-rule-info', (el) => el.textContent ?? '')
-    assert.match(info, /规则共 801 条/, `规则总数应为 801，实际：${info}`)
+    assert.match(info, /规则共 808 条/, `规则总数应为 808，实际：${info}`)
     await page.close()
   })
 

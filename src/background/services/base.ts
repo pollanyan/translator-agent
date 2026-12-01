@@ -94,6 +94,22 @@ export interface TranslateRequest {
    * 服务层的中英空格后处理 `Mb()` 用它选分支；缺省时回退裸服务配置。
    */
   rich?: boolean
+  /**
+   * **本次请求的自定义提示词**（划词翻译的「词典式」提示词）。
+   *
+   * 原版证据：划词翻译走**独立**的提示词
+   * （`generalRule.selectionTranslation.prompts.selectionSystemPrompt` /
+   * `selectionPrompt`，见 `recovery-v1.35.4-unpack/original-default-config.json`），
+   * 且请求体是 `messages: [system, user]` 形状、**不带**批量标记协议
+   * （原版 `content_main/rc.js:1376-1436` 的 `handleAiOptions`）。
+   *
+   * 提供这个字段时，服务层**原样使用**它构造请求体，不再套用
+   * `aiBatch.taskSystemPrompt` / `[[pN]]` 标记协议 / 纯文本协议。
+   */
+  promptOverride?: {
+    systemPrompt: string
+    userPrompt: string
+  }
   /** 取消信号。 */
   signal?: AbortSignal
 }
@@ -253,12 +269,24 @@ export abstract class BaseTranslationService {
   }
 
   /**
+   * 默认并发上限。
+   *
+   * 证据：`background/entry.js:18239`（基类 `Re`）⇒ 200。
+   * AI 基类 `Dg` 覆盖为 4（`background/entry.js:21237` /
+   * `content_main/Vde.js:92`）—— 见 `AiTranslationService`。
+   */
+  protected getDefaultConcurrencyLimit(): number {
+    return 200
+  }
+
+  /**
    * 并发上限。
    *
-   * 证据：qn.js:232-245 —— 默认 200，服务配置可覆盖（需 > 0 且有限）。
+   * 证据：qn.js:232-245 —— 默认取 `getDefaultConcurrencyLimit()`，
+   * 服务配置可覆盖（需 > 0 且有限）。
    */
   getConcurrencyLimit(): number {
-    const defaultLimit = 200
+    const defaultLimit = this.getDefaultConcurrencyLimit()
     const configured = this.serviceConfig.concurrencyLimit
     if (configured) {
       const n = Number(configured)

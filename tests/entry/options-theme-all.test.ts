@@ -62,12 +62,25 @@ after(() => {
   installed.restore()
 })
 
-describe('设置页 · 预览全部样式', () => {
-  it('存在「预览全部样式」折叠块', () => {
-    const details = document.querySelector('#p-theme-all-details')
-    assert.ok(details, '缺少 #p-theme-all-details')
-    assert.equal(details.tagName.toLowerCase(), 'details')
-    assert.ok(details.querySelector('summary')?.textContent?.includes('预览全部样式'))
+describe('设置页 · 更多译文样式', () => {
+  it('存在「更多译文样式」弹出层（由底部按钮触发）', () => {
+    // ⚠️ 2026-11-29（D-033）：原先是 `<details>` 折叠块，
+    // 原版 v1.35.4 modern 页是**底部按钮 + 抽屉/弹出层**
+    // （`options_v2/entry.js:133888-133930` 的 `XSt()`）⇒ 改成弹出层。
+    const panel = document.querySelector('#p-theme-all-details')
+    assert.ok(panel, '缺少 #p-theme-all-details')
+    assert.equal(panel.tagName.toLowerCase(), 'div')
+    assert.ok(panel.classList.contains('settings-v2-style-popover'))
+    // 抽屉标题用 modern 词条 `settingsV2.webpage.previewAllThemes` = 「更多译文样式」。
+    assert.ok(
+      panel
+        .querySelector('.settings-v2-style-popover-title')
+        ?.textContent?.includes('更多译文样式'),
+    )
+    // 触发按钮在「译文样式」卡的底部动作条里。
+    const trigger = document.querySelector('#p-theme-all-open')
+    assert.ok(trigger, '缺少 #p-theme-all-open')
+    assert.ok(trigger.closest('.settings-v2-webpage-style-actions'), '触发按钮应在底部动作条里')
   })
 
   it('每个主题一行：radio（name=theme）+ 主题名 + 带主题类名的示例文本', () => {

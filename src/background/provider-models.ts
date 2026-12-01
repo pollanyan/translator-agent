@@ -21,9 +21,25 @@ export interface FetchModelsParams {
   fetchImpl?: typeof fetch
 }
 
+/** 模型的附加能力信息（列表接口里能拿到的那部分，用于选择弹窗展示）。 */
+export interface ModelMeta {
+  id: string
+  /** 展示名（OpenRouter 的 `name`，如「DeepSeek: V4.1 Flash」）；缺省用 id。 */
+  name?: string
+  /** 上下文窗口（token）。OpenRouter `context_length` / `top_provider.context_length`。 */
+  contextLength?: number
+  /** 支持推理（OpenRouter `reasoning` 字段或 `supported_parameters` 含 `reasoning`）。 */
+  reasoning?: boolean
+  /** 支持图片输入（`architecture.input_modalities` 含 `image`）。 */
+  vision?: boolean
+}
+
 /** 拉取结果。 */
 export interface FetchModelsResult {
+  /** 模型 id 列表（原有字段，保持向后兼容）。 */
   models: string[]
+  /** 同长度/同顺序的附加信息；接口没给能力字段时为空数组。 */
+  metas?: ModelMeta[]
   /** 失败原因（已分类的中文提示）；成功时为空。 */
   error?: string
 }
@@ -47,6 +63,62 @@ export function parseModelsResponse(payload: unknown): string[] {
         const id = (item as Record<string, unknown>).id
         if (typeof id === 'string' && id.trim()) out.push(id.trim())
       }
+    }
+    return out
+  }
+  if (Array.isArray(payload)) return collect(payload)
+  if (payload && typeof payload === 'object') {
+    const record = payload as Record<string, unknown>
+    const data = collect(record.data)
+    if (data.length) return data
+    const models = collect(record.models)
+    if (models.length) return models
+  }
+  return []
+}
+
+/**
+ * 从同一份响应里提取**能力元数据**（选择弹窗展示用）。
+ *
+ * 只用接口**确实返回**的字段，缺了就不猜：
+ *  - `context_length` / `top_provider.context_length` ⇒ 上下文窗口；
+ *  - `architecture.input_modalities` 含 `image` ⇒ 支持图片；
+ *  - `reasoning` 对象 / `supported_parameters` 含 `reasoning` ⇒ 支持推理。
+ *
+ * 其它网关（DeepSeek 等）只给 `{id}` ⇒ 返回的 meta 只有 id，弹窗照常显示。
+ */
+export function parseModelMetas(payload: unknown): ModelMeta[] {
+  const collect = (input: unknown): ModelMeta[] => {
+    if (!Array.isArray(input)) return []
+    const out: ModelMeta[] = []
+    for (const item of input) {
+      if (typeof item === 'string') {
+        if (item.trim()) out.push({ id: item.trim() })
+        continue
+      }
+      if (!item || typeof item !== 'object') continue
+      const record = item as Record<string, unknown>
+      const id = typeof record.id === 'string' ? record.id.trim() : ''
+      if (!id) continue
+      const meta: ModelMeta = { id }
+      if (typeof record.name === 'string' && record.name.trim()) {
+        meta.name = record.name.trim()
+      }
+      const top = record.top_provider as Record<string, unknown> | undefined
+      const ctx = Number(record.context_length ?? top?.context_length)
+      if (Number.isFinite(ctx) && ctx > 0) meta.contextLength = ctx
+
+      const arch = record.architecture as Record<string, unknown> | undefined
+      const inputs = arch?.input_modalities
+      if (Array.isArray(inputs) && inputs.some((m) => String(m).toLowerCase() === 'image')) {
+        meta.vision = true
+      }
+      const params = record.supported_parameters
+      const reasoning =
+        (record.reasoning && typeof record.reasoning === 'object') ||
+        (Array.isArray(params) && params.some((p) => String(p) === 'reasoning'))
+      if (reasoning) meta.reasoning = true
+      out.push(meta)
     }
     return out
   }
@@ -134,8 +206,16 @@ export async function fetchProviderModels(params: FetchModelsParams): Promise<Fe
         error: '提供商返回了空的模型列表，请手动添加模型或使用内置清单。',
       }
     }
-    // 去重并保持原顺序
-    return { models: [...new Set(models)] }
+    // 去重并保持原顺序；metas 跟随同一去重结果
+    const metas = parseModelMetas(payload)
+    const seen = new Set<string>()
+    const uniqueMetas: ModelMeta[] = []
+    for (const meta of metas) {
+      if (seen.has(meta.id)) continue
+      seen.add(meta.id)
+      uniqueMetas.push(meta)
+    }
+    return { models: [...new Set(models)], ...(uniqueMetas.length ? { metas: uniqueMetas } : {}) }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     return { models: [], error: classifyFetchError(undefined, message) }
