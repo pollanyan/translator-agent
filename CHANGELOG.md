@@ -4,6 +4,25 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-03 版本 0.0.133（popup 逐元素审计）**:
+> 设置页骨架/控件/浮层/行级对齐后，用同一套探针审计 popup。
+> - **缺原版两层容器**：`.popup-container`（316 宽、`overflow:hidden`）>
+>   `.popup-content`（`padding:14px 16px`、`border-radius:0 0 12px 12px`，
+>   `popup.css:94-107`）。我方是单层 `body.popup > .popup-body` ⇒ 已补齐。
+>   ⚠️ **抽屉遮罩必须挂 `.popup-container`**（原版与 `.popup-content` 同级），
+>   挂在内容区里会被 padding 内缩 —— 改完 `popup-feature-drawers.test.ts` 12 例立刻红。
+> - **三个真实 bug**：① 主按钮 `padding:0 14px` → 原版 `padding:unset`
+>   （`popup.css:159-168`）+ `line-height:48px`；
+>   ② widget 图标 46×46 → 24×24（规则写作 `.grid-2 .widget-item svg`，
+>   容器改名后失效）；③ 容器类名 `.grid-2` → 原版 `.widgets-container`
+>   + `widgets-two-items`（`popup.js:104082`）。
+> - **有意差异**：广告横幅 / 顶部账号入口 / widget 4 项→2 项（SPEC 排除）；
+>   品牌块（象译·翻页通事·AI）**保留** —— 用户 2026-11-27 与 11-29 两次定稿，
+>   `branding.test.ts` 有全套契约。本轮我先误删，测试当场红，已完整恢复并按原版收成 28px 行高。
+> - `npm run check` **2071/2071**；真机并排 lang 284×48 / btn 240×48 padding 0 /
+>   item 138×44 r12 / footer 316×40 **逐字节相等**。
+> - 登记 `ALIGNMENT-ORIGINAL.md` **F-138**；版本四处一致 0.0.133。
+
 > **2026-12-03 版本 0.0.132（各页行级数值逐项对齐）**:
 > 延续 F-135/F-136，把**每一页的每一行**量完（19 页原版 / 10 页我方，差值为 §3.2 排除项）。
 > - **根因**：原版**每页用不同行类**，`modernizeRow()` 此前一律产出 `general-row`。

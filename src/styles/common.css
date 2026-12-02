@@ -2069,6 +2069,26 @@ body.popup {
   font-size: 10.5px;
 }
 
+.popup .popup-body,
+/* ⚠️ 2026-12-03：原版两层容器（`popup.css:94-107`）：
+   `.popup-container { width:316px; min-width:316px; position:relative; overflow:hidden;
+     background:var(--popup-footer-background-color) }`
+   `.popup-content { padding:14px 16px; border-radius:0 0 12px 12px;
+     background:var(--popup-content-background-color) }` */
+.popup .popup-container {
+  position: relative;
+  width: 316px;
+  min-width: 316px;
+  overflow: hidden;
+  background: var(--popup-footer-bg, var(--popup-content-bg, var(--surface)));
+}
+.popup .popup-content {
+  padding: 14px 16px;
+  border-radius: 0 0 12px 12px;
+  background: var(--popup-content-bg, var(--surface));
+  font-size: 13px;
+  line-height: 1.5;
+}
 .popup .popup-body {
   padding: 14px 16px;
   /*
@@ -2081,13 +2101,22 @@ body.popup {
 }
 
 /* ── 顶部品牌行（2026-11-17 图1对齐：图标 + 名称 + AI 标）────────────── */
+/* ⚠️ 2026-12-03（popup 逐元素取证）：原版顶部行是
+   `div.flex.items-center.justify-between.ml-1` + 内联 `height:28`
+   （`popup.js:104265-104269`）：左边账号入口（`a` + 28×28 头像 + 「未登录」），
+   右边 `.simple-mode-toggle`。账号属 SPEC §3.2 排除项 ⇒ 我方不摆。
+   **品牌块（象译 / 翻页通事 / AI 标）是用户 2026-11-27 与 11-29 两次明确定稿的**
+   （`tests/entry/branding.test.ts` 有全套契约）⇒ 保留，用它占左侧位置。
+   行高仍按原版 **28px**，无下边框。 */
 .brand-head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
+  min-height: 28px;
   margin-bottom: 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
+  padding: 0;
+  border: 0;
 }
 .brand-mark {
   display: inline-flex;
@@ -3100,7 +3129,11 @@ body.popup-simple-mode .main-button {
   min-height: 48px;
   height: 48px;
   margin-top: 0;
-  padding: 0 14px;
+  /* ⚠️ 2026-12-03：原版 `popup.css:159-168` 是 `padding: unset`（= 0）、
+     `line-height:48px`、`font-size:16px; font-weight:700`。实测原版 240×48。
+     我方此前 `padding:0 14px` ⇒ 内容盒宽度与原版不同。 */
+  padding: unset;
+  line-height: 48px;
   border: none;
   border-radius: 12px;
   background: var(--primary);
@@ -3143,6 +3176,7 @@ body.popup-simple-mode .main-button {
   margin-top: 14px;
 }
 
+.widgets-container .widget-item,
 .grid-2 .widget-item {
   display: flex;
   width: 100%;
@@ -3169,28 +3203,41 @@ body.popup-simple-mode .main-button {
 }
 
 /* 原版 `.widget-icon-text`（popup.css:597-606）：`color: var(--c-66, #666666)` */
+.widgets-container .widget-item,
+.widgets-container .widget-item > .widget-icon-text,
 .grid-2 .widget-item > .widget-icon-text {
   color: var(--popup-text, #666666);
 }
 
+.widgets-container .widget-item,
+.widgets-container .widget-item:hover,
 .grid-2 .widget-item:hover {
   background-color: color-mix(in srgb, var(--popup-hover-bg) 60%, transparent);
 }
 
 /* 原版图标尺寸 styles/popup.css:576-591 → 24×24 */
+.widgets-container .widget-item,
+.widgets-container .widget-item svg,
 .grid-2 .widget-item svg {
   width: 24px;
   height: 24px;
   flex: 0 0 24px;
 }
 
+.widgets-container .widget-item,
 .grid-2 .widget-item > svg,
+.widgets-container .widget-item,
+.widgets-container .widget-item > .widget-icon-text,
 .grid-2 .widget-item > .widget-icon-text {
   opacity: 0.8;
   transition: opacity 160ms ease-out;
 }
 
+.widgets-container .widget-item,
+.widgets-container .widget-item:hover,
 .grid-2 .widget-item:hover > svg,
+.widgets-container .widget-item,
+.widgets-container .widget-item:hover,
 .grid-2 .widget-item:hover > .widget-icon-text {
   opacity: 1;
 }
@@ -4521,4 +4568,49 @@ body.popup-dark .footer-link svg {
 .settings-v2-webpage-row input[type='checkbox'][role='switch']:checked::after,
 .settings-v2-form-row input[type='checkbox'][role='switch']:checked::after {
   transform: translateX(12px);
+}
+
+/* ⚠️ 2026-12-03（popup 逐元素取证）：原版 widget 容器类名是
+   `.widgets-container`（`popup.css:501-537`），不是 `.grid-2`：
+   ```css
+   .widgets-container { display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+     width:100%; gap:8px; margin-top:14px }
+   .widgets-container.widgets-two-items { grid-template-columns:repeat(2,minmax(0,1fr)) }
+   .widgets-container.widgets-two-items .widget-item { max-width:none }
+   ```
+   真机：原版 4 项容器 284×96；我方 2 项应为 284×44（一行两列）。 */
+.popup .widgets-container {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  gap: 8px;
+  margin-top: 14px;
+}
+.popup .widgets-container.widgets-single-item {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 12px;
+}
+.popup .widgets-container.widgets-two-items {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.popup .widgets-container.widgets-two-items .widget-item,
+.popup .widgets-container.widgets-single-item .widget-item {
+  max-width: none;
+}
+.popup .widgets-container .widget-item {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  background-color: transparent;
+  border: 1px solid #eef0f2;
+  box-sizing: border-box;
+  font-size: 14px;
+  border-radius: 12px;
+  cursor: pointer;
+  padding: 0 14px;
+  text-align: left;
+  gap: 6px;
 }

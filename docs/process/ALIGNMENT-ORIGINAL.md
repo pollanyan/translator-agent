@@ -11093,3 +11093,72 @@ OURS {"box":[211,431],"pad":"12px 8px","radius":"16px","border":"0px",
   selection: scene-card 732x55 | selection-enable-card 732x55 |
             selection-rules-card 732x75 | switch-row 30x18
   ```
+
+## F-138 · popup 与设置页同级的逐元素审计（v0.0.133）
+
+设置页骨架 / 控件 / 浮层 / 行级都已对齐后，用同一套探针审计 popup
+（`popup.html`，两侧各跑一次，`getBoundingClientRect` + `getComputedStyle`）。
+
+### 结构差异：缺原版两层容器
+
+原版（`popup.css:94-107`）：
+
+```css
+.popup-container { font-size:16px; width:316px; min-width:316px;
+  position:relative; overflow:hidden;
+  background:var(--popup-footer-background-color) }
+.popup-content { background:var(--popup-content-background-color);
+  border-radius:0px 0px 12px 12px; padding:14px 16px }
+```
+
+我方是单层 `body.popup > div.popup-body` ⇒ 缺类名与内容区圆角，
+整页高度也因此少一层。已补成 `div.popup-container > div.popup-content`。
+
+⚠️ **抽屉遮罩必须挂在 `.popup-container` 上**（原版真机：
+`div.drawer-overlay` 与 `.popup-content` **同级**）。挂在 `.popup-content`
+里会被它的 `padding:14px 16px` 内缩。改容器后 `popup-feature-drawers.test.ts`
+的 12 个用例立刻红，正是这条。
+
+### 逐项度量（原版 vs 修后）
+
+| 节点 | 原版 | 修后 |
+|---|---|---|
+| `.popup-container` | 316×556 | ✅ 316 宽 |
+| `.popup-content` | `padding:14px 16px` | ✅ 同 |
+| 顶部行 | 280×**28**（`height:28` 内联） | ✅ 28 |
+| `.translate-language-row` | 284×**48** | ✅ 284×48 |
+| `.service-block` | 284×**132**、r12 | ✅ 同 |
+| `.main-button` | 240×**48**、**`padding:unset`** | ✅ 同 |
+| `.widget-item` | 138×**44**、`padding:0 14px`、r12 | ✅ 同 |
+| `.popup-footer` | 316×**40** | ✅ 同 |
+
+### 三个被探针抓到的真实 bug
+
+**① 主按钮 `padding:0 14px` 应原版 `padding:unset`**（`popup.css:159-168`）。
+内容盒宽度因此与原版不同，已改回 `unset` 并补 `line-height:48px`。
+
+**② widget 图标 46×46，应 24×24。** 图标规则写作 `.grid-2 .widget-item svg`，
+容器改名后命中不了 ⇒ 回退到 svg 默认尺寸，把 44px 行撑成 48。已改用
+原版 `.widgets-container .widget-item svg`（`popup.css:573-577`）。
+
+**③ widget 容器类名**：原版 `div.widgets-container` + 按项数加
+`widgets-two-items` / `widgets-four-items`（`popup.js:104082`），我方是 `.grid-2`。
+
+### 有意差异（SPEC 排除 / 用户定稿）
+
+| 项 | 原版 | 我方 | 原因 |
+|---|---|---|---|
+| 广告横幅 `imt-ad-banner` | 284×77 | 无 | 广告 |
+| 顶部账号入口（28×28 头像 + 「未登录」） | 280×28 行内左侧 | 无 | SPEC §3.2 登录 |
+| widget 项数 | 4（文档翻译/文本翻译/划词/帮助中心） | 2（鼠标悬停/划词） | §3.1/§3.2 排除 |
+| 品牌块（象译 / 翻页通事 / AI 标） | 无 | 有 | **用户 2026-11-27 / 11-29 两次定稿** |
+
+⚠️ 本轮我先误判「品牌块属 §3.2 排除项」而删除，`tests/entry/branding.test.ts`
+（12 例）当场红 —— 该文件记录的是用户两次明确定稿的品牌契约，
+**不是可删的自造元素**。已完整恢复，并把行高按原版收成 28px。
+
+### 验证
+
+- `npm run check` **2071/2071**；`lint` / `format:check` 干净。
+- 真 Edge 并排：`lang 284×48 / btn 240×48 padding 0 / item 138×44 r12 /
+  footer 316×40` 全部与原版**逐字节相等**。

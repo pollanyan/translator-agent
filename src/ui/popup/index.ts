@@ -227,7 +227,10 @@ function openSimpleModeDialog(): void {
     onClose: () => closeSimpleModeDialog(),
   })
   simpleModeDialogEl = overlay
-  document.querySelector('.popup-body')?.appendChild(overlay)
+  // ⚠️ 2026-12-03：原版抽屉遮罩是 `.popup-container` 的直接子节点
+  //（真机 dump：`div.drawer-overlay` 与 `.popup-content` 同级）⇒ 挂到 container，
+  // 否则会被 `.popup-content` 的 `padding:14px 16px` 内缩。
+  document.querySelector('.popup-container')?.appendChild(overlay)
 }
 
 function closeSimpleModeDialog(): void {
@@ -553,7 +556,7 @@ function openHoverDrawer(): void {
         onClose: () => closeHoverDrawer(),
       },
     })
-    document.querySelector('.popup-body')?.appendChild(hoverDrawerEl)
+    document.querySelector('.popup-container')?.appendChild(hoverDrawerEl)
   } else {
     // 状态可能已变（页面切换 / 配置外部改动）⇒ 重建内容。
     hoverDrawerEl.remove()
@@ -592,7 +595,7 @@ function openSelectionDrawer(): void {
       onClose: () => closeSelectionDrawer(),
     },
   })
-  document.querySelector('.popup-body')?.appendChild(selectionDrawerEl)
+  document.querySelector('.popup-container')?.appendChild(selectionDrawerEl)
   selectionDrawerEl.hidden = false
   selectionDrawerEl.classList.add('drawer-visible')
 }
