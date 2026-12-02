@@ -44,6 +44,21 @@
   "menuTranslateToEnd": {
     "message": "Anında sayfanın altına çevirin/Orijinal metni görüntüleyin"
   },
+  "cmdTranslateInputBox": {
+    "message": "Translate the current input box text"
+  },
+  "cmdToggleSidePanel": {
+    "message": "Open the side panel"
+  },
+  "cmdToggleTranslationMask": {
+    "message": "Toggle blur effect (learning mode) for this page"
+  },
+  "cmdToggleMouseHoverTranslateDirectly": {
+    "message": "Temporarily toggle mouse-hover translation on this page"
+  },
+  "cmdOpenAiWritingModal": {
+    "message": "Open AI Write on the current page"
+  },
   "ui_010f69ea": {
     "message": "API key saved; leave blank to keep it unchanged",
     "description": "已保存密钥，留空则保持不变"
@@ -83,6 +98,10 @@
   "ui_08f4f39e": {
     "message": "Created {1}",
     "description": "已创建 $1"
+  },
+  "ui_08fd6352": {
+    "message": "Translate current page",
+    "description": "翻译当前网页"
   },
   "ui_0ae1f4b3": {
     "message": "Maximum number of characters allowed per sentence after line breaks",
@@ -152,6 +171,10 @@
     "message": "General",
     "description": "基本设置"
   },
+  "ui_1a51c51b": {
+    "message": "Translate main area / show original",
+    "description": "翻译页面主要区域/显示原文"
+  },
   "ui_1a7c3e58": {
     "message": "How selection translation is triggered",
     "description": "选择文字后的触发方式"
@@ -216,10 +239,6 @@
     "message": "Upper bound of paragraphs per batch for page translation; the actual count may be lower for short content.",
     "description": "网页翻译的每批段落上限；内容较少时实际数量可能低于该上限"
   },
-  "ui_21e1c05a": {
-    "message": "Original browser.toggleOnlyTransation",
-    "description": "原版 browser.toggleOnlyTransation"
-  },
   "ui_22666e2f": {
     "message": "Translate selected text",
     "description": "翻译选中内容"
@@ -231,10 +250,6 @@
   "ui_23141370": {
     "message": "Translate",
     "description": "翻译"
-  },
-  "ui_23f0ed43": {
-    "message": "Original browser.toggleTranslateTheWholePage",
-    "description": "原版 browser.toggleTranslateTheWholePage"
   },
   "ui_2678ab6c": {
     "message": "Current site translation settings",
@@ -328,10 +343,6 @@
     "message": "minutes",
     "description": "分钟"
   },
-  "ui_2ee35af7": {
-    "message": "Original browser.toggleTranslateToThePageEndImmediately",
-    "description": "原版 browser.toggleTranslateToThePageEndImmediately"
-  },
   "ui_2f4e17da": {
     "message": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post.",
     "description": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。"
@@ -391,6 +402,10 @@
   "ui_38806a3f": {
     "message": "Consistent with extension behavior",
     "description": "与扩展行为一致"
+  },
+  "ui_3951bb4e": {
+    "message": "Pre-translate video subtitles",
+    "description": "预翻译视频字幕"
   },
   "ui_396b8f78": {
     "message": "Single-item prompt",
@@ -560,6 +575,10 @@
     "message": "Translate selected text",
     "description": "选中文字后翻译"
   },
+  "ui_487d0d79": {
+    "message": "Temporarily toggle mouse-hover translation",
+    "description": "在页面上临时启用或关闭鼠标悬停直接翻译"
+  },
   "ui_487f0e15": {
     "message": "Thin dotted lines",
     "description": "细虚线下划线"
@@ -656,10 +675,6 @@
     "message": "Catalog is empty (model IDs outside it can still be sent)",
     "description": "目录为空（仍可直接发送目录外的模型 ID）"
   },
-  "ui_4e653f18": {
-    "message": "Translate main area / show original",
-    "description": "翻译页面主要区域/显示原文"
-  },
   "ui_4e9c2a71": {
     "message": "Auto-translation rule priority",
     "description": "自动翻译规则优先级"
@@ -679,10 +694,6 @@
   "ui_51a6d415": {
     "message": "Default style",
     "description": "默认样式"
-  },
-  "ui_5291be8f": {
-    "message": "Original browser.toggleTranslatePage",
-    "description": "原版 browser.toggleTranslatePage"
   },
   "ui_532a64e1": {
     "message": "Add Model",
@@ -708,10 +719,6 @@
     "message": "e.g. translation service, glossary, prompts",
     "description": "例如：翻译服务、术语库、提示词"
   },
-  "ui_5985a1ee": {
-    "message": "Translate current page",
-    "description": "翻译当前网页"
-  },
   "ui_59ddda3f": {
     "message": "Save Translation Preferences",
     "description": "保存翻译偏好"
@@ -731,10 +738,6 @@
   "ui_5a9b3c47": {
     "message": "Selected {1} / {2}",
     "description": "已选 $1/共 $2"
-  },
-  "ui_5a9c1e73": {
-    "message": "Common actions",
-    "description": "常用操作"
   },
   "ui_5a9c5336": {
     "message": "Custom Settings",
@@ -896,10 +899,6 @@
     "message": "Include the current site in the term domain",
     "description": "术语域包含当前站点自身"
   },
-  "ui_6b3f8a27": {
-    "message": "Webpage & subtitles",
-    "description": "网页与字幕"
-  },
   "ui_6b4e9c27": {
     "message": "Websites where the extension is disabled",
     "description": "不使用插件的网址"
@@ -1004,6 +1003,10 @@
     "message": "Display Name",
     "description": "显示名称"
   },
+  "ui_7718984a": {
+    "message": "Set shortcuts for display, full-page translation and subtitles",
+    "description": "设置译文显示、全文翻译和字幕预翻译快捷键"
+  },
   "ui_775ea1f2": {
     "message": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。",
     "description": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post."
@@ -1011,6 +1014,10 @@
   "ui_7826e023": {
     "message": "Import / Export",
     "description": "导入/导出"
+  },
+  "ui_7873cd68": {
+    "message": "Toggle blur effect (learning mode)",
+    "description": "切换当前页面译文为模糊效果（学习模式）"
   },
   "ui_788f9edc": {
     "message": "One pair per line: source → translation",
@@ -1075,10 +1082,6 @@
   "ui_7c2e5a93": {
     "message": "Apply",
     "description": "应用"
-  },
-  "ui_7c4e9b31": {
-    "message": "Hover translation",
-    "description": "悬停翻译"
   },
   "ui_7ca9154c": {
     "message": "Straight line",
@@ -1156,10 +1159,6 @@
     "message": "{1} matching settings found",
     "description": "找到 {1} 项匹配配置"
   },
-  "ui_7edb5abf": {
-    "message": "Original browser.toggleTranslateTheMainPage",
-    "description": "原版 browser.toggleTranslateTheMainPage"
-  },
   "ui_7f3a91c2": {
     "message": "Source Language",
     "description": "原文语言"
@@ -1231,6 +1230,10 @@
   "ui_87f9264e": {
     "message": "Minimum characters to translate a paragraph",
     "description": "翻译段落所需的最少字符数"
+  },
+  "ui_89c0ca2f": {
+    "message": "Change it on the browser extension shortcuts page",
+    "description": "需在浏览器扩展快捷键页面中修改"
   },
   "ui_8a3e5d19": {
     "message": "Websites where selection translation is disabled (matched ⇒ no selection translation popup)",
@@ -1308,10 +1311,6 @@
     "message": "Enable Rich Text Translation",
     "description": "启用富文本翻译"
   },
-  "ui_8e2d4f16": {
-    "message": "Set shortcuts for webpages, input fields, and the sidebar.",
-    "description": "设置网页、输入框和侧边栏的快捷键"
-  },
   "ui_8e2f5c61": {
     "message": "Configure",
     "description": "配置"
@@ -1339,10 +1338,6 @@
   "ui_8e759b92": {
     "message": "Display name (optional)",
     "description": "显示名称（可选）"
-  },
-  "ui_8f5a2c46": {
-    "message": "Set the key and behavior for hover translation (configured in the Mouse Hover section).",
-    "description": "设置悬停翻译的按键与行为（在「鼠标悬停」分区配置）"
   },
   "ui_8fca5776": {
     "message": "All settings are stored locally",
@@ -1448,10 +1443,6 @@
     "message": "No AI experts created yet",
     "description": "尚未创建 AI 专家"
   },
-  "ui_9d4c5e38": {
-    "message": "Set shortcuts for translation display, full-page translation, and subtitles.",
-    "description": "设置翻译显示、整页翻译与字幕的快捷键"
-  },
   "ui_9ded41ac": {
     "message": "Original and translation order",
     "description": "原译文排序"
@@ -1552,6 +1543,10 @@
     "message": "Saved {1}",
     "description": "已保存 $1"
   },
+  "ui_b3569787": {
+    "message": "Same as source text",
+    "description": "默认与原文相同"
+  },
   "ui_b35df723": {
     "message": "Add context menu items on pages and text selections",
     "description": "开启后，将在网页、文本选中等场景中为右键添加菜单项"
@@ -1636,6 +1631,10 @@
     "message": "Dotted lines",
     "description": "虚线下划线"
   },
+  "ui_c2f043a4": {
+    "message": "Press and hold to translate the paragraph under the cursor",
+    "description": "按住时翻译鼠标所在段落"
+  },
   "ui_c315f6a0": {
     "message": "No matching settings found",
     "description": "未找到匹配的配置项"
@@ -1672,6 +1671,10 @@
     "message": "Search settings",
     "description": "搜索设置项"
   },
+  "ui_c62b09c4": {
+    "message": "Set shortcuts for page, input box and side panel",
+    "description": "设置网页、输入框和侧边栏的快捷操作"
+  },
   "ui_c7b16ebe": {
     "message": "Font",
     "description": "字体"
@@ -1683,6 +1686,10 @@
   "ui_c8c7743f": {
     "message": "Enable context menu items",
     "description": "启用右键菜单项"
+  },
+  "ui_ca83af63": {
+    "message": "Translate input box text",
+    "description": "翻译当前输入框内容"
   },
   "ui_cd92a7a0": {
     "message": "Controls the temporary auto-translate state triggered by manual translation in the extension panel",

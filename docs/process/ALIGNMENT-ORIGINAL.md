@@ -10552,3 +10552,69 @@ CSS `.settings-v2-hover-block.is-disabled { opacity: .5 }`（`options-v2.css:884
 
 - `npm run check` **2067/2067**；`npm run typecheck` / `lint` / `format:check` 干净。
 - 真实 Edge 1400×1400 逐页 DOM tree dump 对比（原版 vs 我方）。
+
+## F-131 · 「颜色和字号」弹层与「快捷键」页按原版重做（v0.0.125）
+
+用户实测指出：**逐页对比只看了首层，没点开各界面**。点开「基本设置 → 译文样式 → 颜色与字号」
+后发现明显未复刻。本次按要求做一次全界面遍历，修掉下面两类。
+
+### 1. 「颜色和字号」弹层：结构、顺序、尺寸、占位符全错
+
+原版 `ext({theme, pattern, disabled, onChange, onReset})`
+（`options_v2/entry.js:134075-134188`）+ 行组件 `MLe`（`:134190-134215`），
+CSS `styles/options-v2-webpage.css:288-373`。
+
+| 维度 | 原版 | 我方（修前） |
+|---|---|---|
+| 行容器类名 | `label.settings-v2-style-popover-row` | 自造 `div.theme-var-row` |
+| 行布局 | `space-between` + `gap:16px` + `14px/21px` | `justify-content:flex-end` + `gap:8px` + `13px` |
+| 输入框 | `width:200px; height:40px; padding:8px 12px; radius:8px` | 文本 `8rem`、数字 `196px`、取色器 `5rem/34px` |
+| 颜色控件容器 | `span.settings-v2-style-color-control`（`flex` + `gap:8px`，取色器 `40×40`） | 无容器，直接并列 |
+| 字段顺序 | `textColor` → 主题专属 → `weight`/`spacingScale`/`zoom` → `italics` | `textColor` → `zoom`/`spacingScale`/`weight` → `italics` |
+| 数字标签 | 无冒号 | 末尾补全角「：」 |
+| textColor 占位符 | **「默认与原文相同」**（`settingsV2.webpage.sameAsSource`） | `#FFFFFF` |
+| textColor 取色器 fallback | `#333333` | 解析失败时 `#000000` |
+| 弹层宽度 | `375px`、`left:-1px`、`gap:16px` | `min(420px, …)` |
+
+全部按原版重写：类名、顺序、尺寸、`MLe` 的占位与 fallback 逻辑
+（`/^#[0-9a-f]{6}$/i.test(value) ? value : fallback`）。新增 i18n 键
+`ui_b3569787`（默认与原文相同）。
+
+### 2. 「快捷键」页：行里有自造调试文案、缺真实条目
+
+原版 `options_v2/entry.js:40017-40070` 共 5 个 section / 12 行。我方修前：
+- 每行额外渲染一句 **`原版 browser.toggleTranslatePage`** 之类的自造说明文字，
+  直接暴露在用户界面上（原版没有）；
+- 只有 5 行，缺 `toggleTranslateTheMainPage` / `toggleTranslationMask` /
+  `toggleVideoSubtitlePreTranslation` / `toggleMouseHoverTranslateDirectly` 等；
+- 各行没有原版的「需在浏览器扩展快捷键页面中修改」提示
+  （`settingsV2.shortcuts.shortcutBrowserManagedHint` + `openBrowserShortcuts` 按钮）；
+- 分组 key 写成 `shortcuts.pageSubtitle`（驼峰），而 target 是 `shortcuts.page-subtitle`
+  ⇒ `groupSectionCards()` 匹配不到，整组 6 行不渲染。
+
+已按原版补齐为 3 个分组（`shortcuts.common` / `shortcuts.page-subtitle` / `shortcuts.hover`）、
+9 行可用条目 + 每行提示行；`shortcuts.area`（圈选翻译）与 `shortcuts.services`
+（指定翻译服务）属 SPEC §3.2 排除，不摆空壳。
+
+同时补齐 manifest 命令（原版 `manifest.json` 有、我方缺）：
+`translateInputBox` / `toggleTranslationMask` / `toggleMouseHoverTranslateDirectly`。
+⚠️ **不能照抄原版的 `Alt+I` / `Alt+S` 默认键** —— 实测在 macOS 上会让整个扩展**加载失败**
+（`service_worker` target 不出现）。`toggleSidePanel` 也未加：本项目无 `sidePanel`
+权限与 `side_panel` 声明，属 SPEC §3.2 排除。
+
+### 3. 遍历发现的无害项（核对后确认一致）
+
+| 页面 | 结论 |
+|---|---|
+| 翻译服务 | 原版 7 个 target，我方 3 个；缺的 4 个（字幕/圈选/输入/AI Write）属 SPEC §3.2 排除 |
+| 翻译规则 | 原版 14 个 section，我方 9 个可用 target，缺的同为排除项 |
+| 导入/导出 | `export-file` → `import-file` → `include-terms` 顺序已对齐 |
+
+### 验证
+
+- `npm run check` **2067/2067**；`lint` / `format:check` 干净；`build` 808 条。
+- 真 Edge 1400×1600 逐页点开弹层，实测弹层宽 375px、行 `space-between`/`gap:16px`/
+  14px、输入框 `200×40`、占位「默认与原文相同」、取色器 `#333333`；快捷键页 9 行齐、
+  提示行正确渲染。
+- 更新 `tests/entry/options-theme-variables.test.ts`（原断言绑在自造类名 `.theme-var-row`
+  与补冒号的标签上，已按原版结构与顺序改写）。

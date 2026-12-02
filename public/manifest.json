@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
-  "version": "0.0.124",
+  "version": "0.0.125",
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
   "icons": {
@@ -71,6 +71,15 @@
     },
     "toggleTranslateTheMainPage": {
       "description": "__MSG_cmdToggleTranslateMainPage__"
+    },
+    "translateInputBox": {
+      "description": "__MSG_cmdTranslateInputBox__"
+    },
+    "toggleTranslationMask": {
+      "description": "__MSG_cmdToggleTranslationMask__"
+    },
+    "toggleMouseHoverTranslateDirectly": {
+      "description": "__MSG_cmdToggleMouseHoverTranslateDirectly__"
     }
   },
   "content_security_policy": {

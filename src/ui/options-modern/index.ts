@@ -556,9 +556,9 @@ function buildShell(): void {
         description: '设置网页、输入框和侧边栏的快捷操作',
       },
       {
-        key: 'shortcuts.pageSubtitle',
+        key: 'shortcuts.page-subtitle',
         title: '页面与字幕',
-        description: '设置翻译显示、整页翻译与字幕的快捷键',
+        description: '设置译文显示、全文翻译和字幕预翻译快捷键',
       },
       {
         key: 'shortcuts.hover',

@@ -3603,12 +3603,18 @@ function syncLineBreakCountRow(): void {
 // 点击跳 chrome://extensions/shortcuts，**不写配置**。MV3 也没有 `commands.update`
 // API，所以本版把 5 条显示成只读的 manifest 默认键，不提供「改了没用」的输入框。
 
+// 原版快捷键页 12 行（`options_v2/entry.js:40017-40070`）；其中
+// 圈选翻译 / 指定翻译服务两组属 SPEC §3.2 排除，未实现。
 const SHORTCUT_INPUTS: readonly [string, string][] = [
   ['k-toggle-page', 'toggleTranslatePage'],
+  ['k-input-box', 'translateInputBox'],
+  ['k-hover-direct', 'toggleMouseHoverTranslateDirectly'],
   ['k-toggle-whole', 'toggleTranslateTheWholePage'],
-  ['k-toggle-only', 'toggleOnlyTransation'],
-  ['k-to-page-end', 'toggleTranslateToThePageEndImmediately'],
   ['k-main-page', 'toggleTranslateTheMainPage'],
+  ['k-mask', 'toggleTranslationMask'],
+  ['k-to-page-end', 'toggleTranslateToThePageEndImmediately'],
+  ['k-toggle-only', 'toggleOnlyTransation'],
+  ['k-video-sub', 'toggleVideoSubtitlePreTranslation'],
 ]
 
 function fillShortcuts(): void {
@@ -4195,47 +4201,66 @@ function isDarkMode(): boolean {
   return window.matchMedia('(prefers-color-scheme: dark)').matches
 }
 
-/** 原版 `hRe()`：把颜色值拆成 hex + 不透明度（供 `<input type="color">` 使用）。 */
-function parseThemeColor(value: string): { hex: string; opacity: number } {
-  const text = value.trim()
-  const short = /^#?([0-9a-f]{3})$/i.exec(text)
-  if (short) {
-    const hex = short[1]
-    const expanded = `${hex[0]}${hex[0]}${hex[1]}${hex[1]}${hex[2]}${hex[2]}`
-    return { hex: `#${expanded}`.toLowerCase(), opacity: 1 }
-  }
-  const long = /^#?([0-9a-f]{6})$/i.exec(text)
-  if (long) return { hex: `#${long[1]}`.toLowerCase(), opacity: 1 }
-  const rgba = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(text)
-  if (rgba) {
-    const hex = [rgba[1], rgba[2], rgba[3]]
-      .map((part) => Number(part).toString(16).padStart(2, '0'))
-      .join('')
-    return { hex: `#${hex}`, opacity: rgba[4] === undefined ? 1 : Number(rgba[4]) }
-  }
-  return { hex: '#000000', opacity: 1 }
-}
-
-/** 渲染「自定义颜色和大小」的字段组（按当前主题的变量表）。 */
+/**
+ * 渲染「颜色和字号」的字段组。
+ *
+ * 原版 `ext({theme, pattern, disabled, onChange, onReset})`
+ * （`options_v2/entry.js:134075-134188`）的**确切顺序**是：
+ *   1. `textColor`（`MLe`，占位「默认与原文相同」、fallback `#333333`）
+ *   2. `(themeOptions[theme] || [])` 里当前主题的专属字段
+ *   3. `[['weight','400'], ['spacingScale','1'], ['zoom','100']]` 三项数字
+ *   4. `italics`（switch）
+ *   5. 重置链接（`settingsV2.subtitle.resetStyle`）
+ *
+ * 每行的类名是 `label.settings-v2-style-popover-row`，颜色类字段的控件包在
+ * `span.settings-v2-style-color-control`（CSS 见原版
+ * `styles/options-v2-webpage.css:297-373`：行 `space-between` + `gap:16px` +
+ * 14px/21px；`input` 宽 **200** 高 **40**；取色器 40×40 圆角 8）。
+ */
 function renderThemeVariableFields(): void {
   const theme = pTheme.value
   const pattern = themePatterns[theme] ?? {}
   pThemeVars.textContent = ''
+
+  // 1. 文字颜色（原版第一项，先于主题专属字段）
+  pThemeVars.appendChild(
+    renderThemeVariableField(theme, { name: 'textColor', type: 'color' }, pattern),
+  )
+
+  // 2. 主题专属字段
   for (const descriptor of themeVariables(theme)) {
+    if (descriptor.name === 'textColor' || descriptor.name === 'weight') continue
+    if (descriptor.name === 'spacingScale' || descriptor.name === 'zoom') continue
+    if (descriptor.name === 'italics') continue
     pThemeVars.appendChild(renderThemeVariableField(theme, descriptor, pattern))
   }
+
+  // 3. weight / spacingScale / zoom（原版写死的三项，顺序照抄）
+  for (const name of ['weight', 'spacingScale', 'zoom'] as const) {
+    const descriptor = themeVariables(theme).find((d) => d.name === name)
+    if (descriptor) pThemeVars.appendChild(renderThemeVariableField(theme, descriptor, pattern))
+  }
+
+  // 4. 设置为斜体（switch）
+  const italics = themeVariables(theme).find((d) => d.name === 'italics')
+  if (italics) pThemeVars.appendChild(renderThemeVariableField(theme, italics, pattern))
 }
 
-/** 渲染单个变量字段（原版 `Ur()` 的 color / number / boolean 三种形态）。 */
+/**
+ * 渲染单个变量字段（原版 `Ur()` 的 color / number / boolean 三种形态）。
+ *
+ * 三种形态的行结构完全一致：`label.settings-v2-style-popover-row` >
+ * `span`（标签）+ 控件。原版没有给 number 标签补冒号，也不是右对齐 ——
+ * 那是本项目的自造样式（`theme-var-row`），v0.0.125 起按原版对齐。
+ */
 function renderThemeVariableField(
   theme: string,
   descriptor: ThemeVariableDescriptor,
   pattern: Record<string, unknown>,
 ): HTMLElement {
-  const row = document.createElement('div')
-  row.className = 'theme-var-row'
-  const label = document.createElement('label')
-  label.className = 'theme-var-label'
+  const row = document.createElement('label')
+  row.className = 'settings-v2-style-popover-row'
+  const label = document.createElement('span')
   label.textContent = t(THEME_VARIABLE_LABEL_KEYS[descriptor.name] ?? descriptor.name)
   row.appendChild(label)
 
@@ -4261,33 +4286,45 @@ function renderThemeVariableField(
         label.appendChild(tip)
       }
     }
+    // 原版 `MLe`：`span.settings-v2-style-color-control` 内是 text + color 两个 input。
+    const control = document.createElement('span')
+    control.className = 'settings-v2-style-color-control'
+
     const text = document.createElement('input')
     text.type = 'text'
-    text.className = 'theme-var-text'
     text.value = String(value ?? '')
-    // 原版 :32838：值为空时文本框占位 `#FFFFFF`，取色器也用 `#FFFFFF`。
-    if (!text.value) text.placeholder = '#FFFFFF'
+    // 原版 `MLe`：`placeholder` 由调用方传入 —— textColor 是「默认与原文相同」，
+    // 主题专属颜色字段是 `#FFFFFF`（:134098 / :134110）。
+    text.placeholder = descriptor.name === 'textColor' ? t('ui_b3569787') : '#FFFFFF'
     text.addEventListener('input', () => setThemeVariable(theme, descriptor.name, text.value))
+
     const picker = document.createElement('input')
     picker.type = 'color'
-    picker.className = 'theme-var-color'
-    const parsed = parseThemeColor(String(value ?? '') || '#FFFFFF')
-    picker.value = parsed.hex
-    picker.style.opacity = String(parsed.opacity)
-    picker.addEventListener('input', () => setThemeVariable(theme, descriptor.name, picker.value))
-    row.append(text, picker)
+    picker.setAttribute('aria-label', label.textContent ?? '')
+    // 原版 `MLe`：`a = /^#[0-9a-f]{6}$/i.test(value) ? value : fallback`，
+    // textColor 的 fallback 是 `#333333`（:134095-134099）。
+    const fallback =
+      descriptor.name === 'textColor'
+        ? '#333333'
+        : themeCssDefault(theme, descriptor.name) || '#FFFFFF'
+    picker.value = /^#[0-9a-f]{6}$/i.test(String(value ?? '')) ? String(value) : fallback
+    picker.addEventListener('input', () =>
+      setThemeVariable(theme, descriptor.name, picker.value.toUpperCase()),
+    )
+
+    control.append(text, picker)
+    row.appendChild(control)
     return row
   }
 
   if (descriptor.type === 'number') {
-    // 原版 `Om()` 的标签末尾带全角冒号（options/entry.js:31980 附近）。
-    label.textContent = `${label.textContent}：`
     const input = document.createElement('input')
     input.type = 'number'
-    input.className = 'theme-var-number'
     if (descriptor.min !== undefined) input.min = String(descriptor.min)
     if (descriptor.max !== undefined) input.max = String(descriptor.max)
-    if (descriptor.step !== undefined) input.step = String(descriptor.step)
+    input.step = descriptor.name === 'spacingScale' ? '0.1' : '1'
+    // 原版：`String(pattern[s] ?? s.default ?? "")`，但 weight/spacingScale/zoom
+    // 走单独那组、用 `pattern[s] || "<出厂值>"`（:134076-134089）。
     input.value = String(value ?? '')
     input.addEventListener('input', () => {
       const next =
@@ -4304,7 +4341,6 @@ function renderThemeVariableField(
 
   const input = document.createElement('input')
   input.type = 'checkbox'
-  input.className = 'inline'
   input.setAttribute('role', 'switch')
   input.checked = value === true || value === 'true'
   input.addEventListener('change', () => setThemeVariable(theme, descriptor.name, input.checked))

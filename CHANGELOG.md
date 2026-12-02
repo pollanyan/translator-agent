@@ -4,6 +4,23 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-02 版本 0.0.125（颜色和字号弹层 + 快捷键页按原版重做）**:
+> 用户实测指出只对比了首层、没点开各界面。按要求做全界面遍历后修掉两类真实缺陷。
+> - **「颜色和字号」弹层几乎全错**：行容器是自造 `div.theme-var-row`（原版
+>   `label.settings-v2-style-popover-row`）、右对齐/gap 8px/13px（原版 space-between/
+>   16px/14px）、输入框 `8rem`·`196px`·`5rem/34px`（原版一律 `200×40`、取色器 40×40）、
+>   字段顺序与「冒号」都不同、textColor 占位写 `#FFFFFF`（原版「默认与原文相同」、
+>   fallback `#333333`）、弹层宽 `min(420px,…)`（原版 375px）。全部按
+>   `options_v2/entry.js:134075-134215` + `options-v2-webpage.css:288-373` 重写。
+> - **「快捷键」页暴露自造调试文案**：每行多渲染一句「原版 browser.toggleTranslatePage」，
+>   且只有 5 行、缺 4 条真实条目、没有原版「需在浏览器扩展快捷键页面中修改」提示。
+>   分组 key 写成驼峰 `shortcuts.pageSubtitle`，与 target `shortcuts.page-subtitle`
+>   不匹配 ⇒ 整组 6 行**不渲染**。已补为 3 组 9 行 + 逐行提示。
+> - **manifest 补 3 条原版命令**（输入框/模糊效果/悬停直译）。⚠️ 不能照抄原版
+>   `Alt+I`/`Alt+S` 默认键 —— 实测会让扩展**加载失败**（service_worker 不出现）。
+> - 登记 `ALIGNMENT-ORIGINAL.md` **F-131**；`options-theme-variables.test.ts` 断言按原版改写。
+> - 门禁：check **2067/2067**、lint/format 干净、build 808 条、版本四处一致 0.0.125。
+
 > **2026-12-02 版本 0.0.124（翻译规则 / 导入导出 / 关于 三页 target 与标题对齐）**:
 > - **「翻译规则」两卡标题错**：原版用 `websiteAutoTitle`/`languageAutoTitle` =
 >   「**按网址自动翻译**」「**语言自动翻译**」，我方取了导航短名

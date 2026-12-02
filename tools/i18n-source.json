@@ -39,6 +39,10 @@
     "en": "Created $1",
     "zh": "已创建 $1"
   },
+  "ui_08fd6352": {
+    "en": "Translate current page",
+    "zh": "翻译当前网页"
+  },
   "ui_0ae1f4b3": {
     "en": "Maximum number of characters allowed per sentence after line breaks",
     "zh": "换行后，每句话允许的最大字符数量"
@@ -107,6 +111,10 @@
     "en": "General",
     "zh": "基本设置"
   },
+  "ui_1a51c51b": {
+    "en": "Translate main area / show original",
+    "zh": "翻译页面主要区域/显示原文"
+  },
   "ui_1a7c3e58": {
     "en": "How selection translation is triggered",
     "zh": "选择文字后的触发方式"
@@ -171,10 +179,6 @@
     "en": "Upper bound of paragraphs per batch for page translation; the actual count may be lower for short content.",
     "zh": "网页翻译的每批段落上限；内容较少时实际数量可能低于该上限"
   },
-  "ui_21e1c05a": {
-    "en": "Original browser.toggleOnlyTransation",
-    "zh": "原版 browser.toggleOnlyTransation"
-  },
   "ui_22666e2f": {
     "en": "Translate selected text",
     "zh": "翻译选中内容"
@@ -186,10 +190,6 @@
   "ui_23141370": {
     "en": "Translate",
     "zh": "翻译"
-  },
-  "ui_23f0ed43": {
-    "en": "Original browser.toggleTranslateTheWholePage",
-    "zh": "原版 browser.toggleTranslateTheWholePage"
   },
   "ui_2678ab6c": {
     "en": "Current site translation settings",
@@ -283,10 +283,6 @@
     "en": "minutes",
     "zh": "分钟"
   },
-  "ui_2ee35af7": {
-    "en": "Original browser.toggleTranslateToThePageEndImmediately",
-    "zh": "原版 browser.toggleTranslateToThePageEndImmediately"
-  },
   "ui_2f4e17da": {
     "en": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post.",
     "zh": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。"
@@ -346,6 +342,10 @@
   "ui_38806a3f": {
     "en": "Consistent with extension behavior",
     "zh": "与扩展行为一致"
+  },
+  "ui_3951bb4e": {
+    "en": "Pre-translate video subtitles",
+    "zh": "预翻译视频字幕"
   },
   "ui_396b8f78": {
     "en": "Single-item prompt",
@@ -515,6 +515,10 @@
     "en": "Translate selected text",
     "zh": "选中文字后翻译"
   },
+  "ui_487d0d79": {
+    "en": "Temporarily toggle mouse-hover translation",
+    "zh": "在页面上临时启用或关闭鼠标悬停直接翻译"
+  },
   "ui_487f0e15": {
     "en": "Thin dotted lines",
     "zh": "细虚线下划线"
@@ -611,10 +615,6 @@
     "en": "Catalog is empty (model IDs outside it can still be sent)",
     "zh": "目录为空（仍可直接发送目录外的模型 ID）"
   },
-  "ui_4e653f18": {
-    "en": "Translate main area / show original",
-    "zh": "翻译页面主要区域/显示原文"
-  },
   "ui_4e9c2a71": {
     "en": "Auto-translation rule priority",
     "zh": "自动翻译规则优先级"
@@ -634,10 +634,6 @@
   "ui_51a6d415": {
     "en": "Default style",
     "zh": "默认样式"
-  },
-  "ui_5291be8f": {
-    "en": "Original browser.toggleTranslatePage",
-    "zh": "原版 browser.toggleTranslatePage"
   },
   "ui_532a64e1": {
     "en": "Add Model",
@@ -663,10 +659,6 @@
     "en": "e.g. translation service, glossary, prompts",
     "zh": "例如：翻译服务、术语库、提示词"
   },
-  "ui_5985a1ee": {
-    "en": "Translate current page",
-    "zh": "翻译当前网页"
-  },
   "ui_59ddda3f": {
     "en": "Save Translation Preferences",
     "zh": "保存翻译偏好"
@@ -686,10 +678,6 @@
   "ui_5a9b3c47": {
     "en": "Selected $1 / $2",
     "zh": "已选 $1/共 $2"
-  },
-  "ui_5a9c1e73": {
-    "en": "Common actions",
-    "zh": "常用操作"
   },
   "ui_5a9c5336": {
     "en": "Custom Settings",
@@ -851,10 +839,6 @@
     "en": "Include the current site in the term domain",
     "zh": "术语域包含当前站点自身"
   },
-  "ui_6b3f8a27": {
-    "en": "Webpage & subtitles",
-    "zh": "网页与字幕"
-  },
   "ui_6b4e9c27": {
     "en": "Websites where the extension is disabled",
     "zh": "不使用插件的网址"
@@ -959,6 +943,10 @@
     "en": "Display Name",
     "zh": "显示名称"
   },
+  "ui_7718984a": {
+    "en": "Set shortcuts for display, full-page translation and subtitles",
+    "zh": "设置译文显示、全文翻译和字幕预翻译快捷键"
+  },
   "ui_775ea1f2": {
     "en": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。",
     "zh": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post."
@@ -966,6 +954,10 @@
   "ui_7826e023": {
     "en": "Import / Export",
     "zh": "导入/导出"
+  },
+  "ui_7873cd68": {
+    "en": "Toggle blur effect (learning mode)",
+    "zh": "切换当前页面译文为模糊效果（学习模式）"
   },
   "ui_788f9edc": {
     "en": "One pair per line: source → translation",
@@ -1030,10 +1022,6 @@
   "ui_7c2e5a93": {
     "en": "Apply",
     "zh": "应用"
-  },
-  "ui_7c4e9b31": {
-    "en": "Hover translation",
-    "zh": "悬停翻译"
   },
   "ui_7ca9154c": {
     "en": "Straight line",
@@ -1111,10 +1099,6 @@
     "en": "{1} matching settings found",
     "zh": "找到 {1} 项匹配配置"
   },
-  "ui_7edb5abf": {
-    "en": "Original browser.toggleTranslateTheMainPage",
-    "zh": "原版 browser.toggleTranslateTheMainPage"
-  },
   "ui_7f3a91c2": {
     "en": "Source Language",
     "zh": "原文语言"
@@ -1186,6 +1170,10 @@
   "ui_87f9264e": {
     "en": "Minimum characters to translate a paragraph",
     "zh": "翻译段落所需的最少字符数"
+  },
+  "ui_89c0ca2f": {
+    "en": "Change it on the browser extension shortcuts page",
+    "zh": "需在浏览器扩展快捷键页面中修改"
   },
   "ui_8a3e5d19": {
     "en": "Websites where selection translation is disabled (matched ⇒ no selection translation popup)",
@@ -1263,10 +1251,6 @@
     "en": "Enable Rich Text Translation",
     "zh": "启用富文本翻译"
   },
-  "ui_8e2d4f16": {
-    "en": "Set shortcuts for webpages, input fields, and the sidebar.",
-    "zh": "设置网页、输入框和侧边栏的快捷键"
-  },
   "ui_8e2f5c61": {
     "en": "Configure",
     "zh": "配置"
@@ -1294,10 +1278,6 @@
   "ui_8e759b92": {
     "en": "Display name (optional)",
     "zh": "显示名称（可选）"
-  },
-  "ui_8f5a2c46": {
-    "en": "Set the key and behavior for hover translation (configured in the Mouse Hover section).",
-    "zh": "设置悬停翻译的按键与行为（在「鼠标悬停」分区配置）"
   },
   "ui_8fca5776": {
     "en": "All settings are stored locally",
@@ -1403,10 +1383,6 @@
     "en": "No AI experts created yet",
     "zh": "尚未创建 AI 专家"
   },
-  "ui_9d4c5e38": {
-    "en": "Set shortcuts for translation display, full-page translation, and subtitles.",
-    "zh": "设置翻译显示、整页翻译与字幕的快捷键"
-  },
   "ui_9ded41ac": {
     "en": "Original and translation order",
     "zh": "原译文排序"
@@ -1507,6 +1483,10 @@
     "en": "Saved $1",
     "zh": "已保存 $1"
   },
+  "ui_b3569787": {
+    "en": "Same as source text",
+    "zh": "默认与原文相同"
+  },
   "ui_b35df723": {
     "en": "Add context menu items on pages and text selections",
     "zh": "开启后，将在网页、文本选中等场景中为右键添加菜单项"
@@ -1591,6 +1571,10 @@
     "en": "Dotted lines",
     "zh": "虚线下划线"
   },
+  "ui_c2f043a4": {
+    "en": "Press and hold to translate the paragraph under the cursor",
+    "zh": "按住时翻译鼠标所在段落"
+  },
   "ui_c315f6a0": {
     "en": "No matching settings found",
     "zh": "未找到匹配的配置项"
@@ -1627,6 +1611,10 @@
     "en": "Search settings",
     "zh": "搜索设置项"
   },
+  "ui_c62b09c4": {
+    "en": "Set shortcuts for page, input box and side panel",
+    "zh": "设置网页、输入框和侧边栏的快捷操作"
+  },
   "ui_c7b16ebe": {
     "en": "Font",
     "zh": "字体"
@@ -1638,6 +1626,10 @@
   "ui_c8c7743f": {
     "en": "Enable context menu items",
     "zh": "启用右键菜单项"
+  },
+  "ui_ca83af63": {
+    "en": "Translate input box text",
+    "zh": "翻译当前输入框内容"
   },
   "ui_cd92a7a0": {
     "en": "Controls the temporary auto-translate state triggered by manual translation in the extension panel",

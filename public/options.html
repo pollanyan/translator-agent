@@ -2561,93 +2561,111 @@
             <p class="scope-note" data-i18n="ui_dba8ee16">
               快捷键由浏览器管理，在 chrome://extensions/shortcuts 中修改
             </p>
-            <!-- ① 通用操作（原版 `section.settings-v2-section[data-settings-target="shortcuts.common"]`） -->
-            <section
-              class="settings-v2-section"
-              data-settings-target="shortcuts.common"
-              tabindex="-1"
-            >
-              <h3 data-i18n="ui_5a9c1e73">常用操作</h3>
-              <div class="hint" data-i18n="ui_8e2d4f16">设置网页、输入框和侧边栏的快捷键</div>
+            <!-- 快捷键页：原版 `options_v2/entry.js:40017-40070` 的 5 个 section、12 行。
+               SPEC §3.2 排除 `shortcuts.area`（圈选翻译）与 `shortcuts.services`
+               （指定翻译服务）⇒ 本项目只实现 3 个 section，不摆空壳。 -->
+            <section class="settings-v2-card-group" data-v2-card-group="shortcuts.common">
+              <h2 class="settings-v2-section-title" data-i18n="ui_c62b09c4">常用操作</h2>
+              <p class="settings-v2-section-description" data-i18n="ui_c62b09c4">
+                设置网页、输入框和侧边栏的快捷操作
+              </p>
               <div
                 class="row"
                 data-settings-target="shortcuts.command.toggleTranslatePage"
                 data-v2-card="shortcuts.common"
               >
-                <label for="k-toggle-page" data-i18n="ui_5985a1ee">翻译当前网页</label>
+                <label for="k-toggle-page" data-i18n="ui_08fd6352">翻译当前网页</label>
                 <div class="field"><input type="text" id="k-toggle-page" readonly /></div>
-                <div class="hint" data-i18n="ui_5291be8f">原版 browser.toggleTranslatePage</div>
+                <div class="hint" data-i18n="ui_89c0ca2f">需在浏览器扩展快捷键页面中修改</div>
+              </div>
+
+              <div
+                class="row"
+                data-settings-target="shortcuts.command.translateInputBox"
+                data-v2-card="shortcuts.common"
+              >
+                <label for="k-input-box" data-i18n="ui_ca83af63">翻译当前输入框内容</label>
+                <div class="field"><input type="text" id="k-input-box" readonly /></div>
+                <div class="hint" data-i18n="ui_89c0ca2f">需在浏览器扩展快捷键页面中修改</div>
+              </div>
+
+              <div
+                class="row"
+                data-settings-target="shortcuts.command.toggleMouseHoverTranslateDirectly"
+                data-v2-card="shortcuts.hover"
+              >
+                <label for="k-hover-direct" data-i18n="ui_487d0d79"
+                  >临时启用/关闭悬停直接翻译</label
+                >
+                <div class="field"><input type="text" id="k-hover-direct" readonly /></div>
+                <div class="hint" data-i18n="ui_89c0ca2f">需在浏览器扩展快捷键页面中修改</div>
+                <p class="settings-v2-section-description" data-i18n="ui_c2f043a4">
+                  按住时翻译鼠标所在段落
+                </p>
               </div>
             </section>
-            <!-- ③ 网页与字幕（原版 `shortcuts.page-subtitle`） -->
-            <section
-              class="settings-v2-section"
-              data-settings-target="shortcuts.page-subtitle"
-              tabindex="-1"
-            >
-              <h3 data-i18n="ui_6b3f8a27">网页与字幕</h3>
-              <div class="hint" data-i18n="ui_9d4c5e38">设置翻译显示、整页翻译与字幕的快捷键</div>
+            <section class="settings-v2-card-group" data-v2-card-group="shortcuts.page-subtitle">
+              <h2 class="settings-v2-section-title" data-i18n="ui_7718984a">页面与字幕</h2>
+              <p class="settings-v2-section-description" data-i18n="ui_7718984a">
+                设置译文显示、全文翻译和字幕预翻译快捷键
+              </p>
               <div
                 class="row"
                 data-settings-target="shortcuts.command.toggleTranslateTheWholePage"
-                data-v2-card="shortcuts.pageSubtitle"
+                data-v2-card="shortcuts.page-subtitle"
               >
                 <label for="k-toggle-whole" data-i18n="ui_b86db563">显示 / 隐藏译文</label>
                 <div class="field"><input type="text" id="k-toggle-whole" readonly /></div>
-                <div class="hint" data-i18n="ui_23f0ed43">
-                  原版 browser.toggleTranslateTheWholePage
-                </div>
-              </div>
-              <div
-                class="row"
-                data-settings-target="shortcuts.command.toggleOnlyTransation"
-                data-v2-card="shortcuts.pageSubtitle"
-              >
-                <label for="k-toggle-only" data-i18n="ui_64f2707b">切换仅译文</label>
-                <div class="field"><input type="text" id="k-toggle-only" readonly /></div>
-                <div class="hint" data-i18n="ui_21e1c05a">原版 browser.toggleOnlyTransation</div>
-              </div>
-              <div
-                class="row"
-                data-settings-target="shortcuts.command.toggleTranslateToThePageEndImmediately"
-                data-v2-card="shortcuts.pageSubtitle"
-              >
-                <label for="k-to-page-end" data-i18n="ui_40acfe5f">翻译到页面底部</label>
-                <div class="field"><input type="text" id="k-to-page-end" readonly /></div>
-                <div class="hint" data-i18n="ui_2ee35af7">
-                  原版 browser.toggleTranslateToThePageEndImmediately
-                </div>
+                <div class="hint" data-i18n="ui_89c0ca2f">需在浏览器扩展快捷键页面中修改</div>
               </div>
               <div
                 class="row"
                 data-settings-target="shortcuts.command.toggleTranslateTheMainPage"
-                data-v2-card="shortcuts.pageSubtitle"
+                data-v2-card="shortcuts.page-subtitle"
               >
-                <label for="k-main-page" data-i18n="ui_4e653f18">翻译页面主要区域/显示原文</label>
+                <label for="k-main-page" data-i18n="ui_1a51c51b">翻译页面主要区域/显示原文</label>
                 <div class="field"><input type="text" id="k-main-page" readonly /></div>
-                <div class="hint" data-i18n="ui_7edb5abf">
-                  原版 browser.toggleTranslateTheMainPage
-                </div>
+                <div class="hint" data-i18n="ui_89c0ca2f">需在浏览器扩展快捷键页面中修改</div>
+              </div>
+              <div
+                class="row"
+                data-settings-target="shortcuts.command.toggleTranslationMask"
+                data-v2-card="shortcuts.page-subtitle"
+              >
+                <label for="k-mask" data-i18n="ui_7873cd68"
+                  >切换当前页面译文为模糊效果（学习模式）</label
+                >
+                <div class="field"><input type="text" id="k-mask" readonly /></div>
+                <div class="hint" data-i18n="ui_89c0ca2f">需在浏览器扩展快捷键页面中修改</div>
+              </div>
+              <div
+                class="row"
+                data-settings-target="shortcuts.command.toggleTranslateToThePageEndImmediately"
+                data-v2-card="shortcuts.page-subtitle"
+              >
+                <label for="k-to-page-end" data-i18n="ui_40acfe5f">翻译到页面底部</label>
+                <div class="field"><input type="text" id="k-to-page-end" readonly /></div>
+                <div class="hint" data-i18n="ui_89c0ca2f">需在浏览器扩展快捷键页面中修改</div>
+              </div>
+              <div
+                class="row"
+                data-settings-target="shortcuts.command.toggleOnlyTransation"
+                data-v2-card="shortcuts.page-subtitle"
+              >
+                <label for="k-toggle-only" data-i18n="ui_64f2707b">切换仅译文</label>
+                <div class="field"><input type="text" id="k-toggle-only" readonly /></div>
+                <div class="hint" data-i18n="ui_89c0ca2f">需在浏览器扩展快捷键页面中修改</div>
+              </div>
+              <div
+                class="row"
+                data-settings-target="shortcuts.command.toggleVideoSubtitlePreTranslation"
+                data-v2-card="shortcuts.page-subtitle"
+              >
+                <label for="k-video-sub" data-i18n="ui_3951bb4e">预翻译视频字幕</label>
+                <div class="field"><input type="text" id="k-video-sub" readonly /></div>
+                <div class="hint" data-i18n="ui_89c0ca2f">需在浏览器扩展快捷键页面中修改</div>
               </div>
             </section>
-            <!-- ② 悬停翻译（原版 `shortcuts.hover`） -->
-            <section
-              class="settings-v2-section"
-              data-settings-target="shortcuts.hover"
-              tabindex="-1"
-            >
-              <h3 data-i18n="ui_7c4e9b31">悬停翻译</h3>
-              <div class="hint" data-i18n="ui_8f5a2c46">
-                设置悬停翻译的按键与行为（在「鼠标悬停」分区配置）
-              </div>
-            </section>
-            <!--
-              ⚠️ 原版快捷键页还有两组：`shortcuts.area`（圈选翻译）与
-              `shortcuts.services`（指定翻译服务）。前者的能力（截图圈选翻译）
-              属 SPEC §3.2 排除范围，后者依赖原版「按服务绑定快捷键」机制
-              （本项目未实现）⇒ **两组都不摆空壳**。
-              搜索条目由静态注册表提供、点击 no-op —— 与原文「条目在、目标未渲染」一致。
-            -->
           </div>
         </section>
         <hr class="section-divider" />

@@ -2300,6 +2300,100 @@ body.settings-v2-body .settings-v2-style-popover .theme-vars-body {
 }
 
 /*
+ * 「颜色和字号」弹层的字段行 —— 逐条照抄原版
+ * `recovery-v1.35.4-unpack/original-1354/styles/options-v2-webpage.css:288-373`：
+ *   .settings-v2-style-appearance-popover { left:-1px; display:flex; width:375px;
+ *     flex-direction:column; gap:16px; box-sizing:border-box }
+ *   .settings-v2-style-popover-row { display:flex; align-items:center;
+ *     justify-content:space-between; gap:16px; font-size:14px; line-height:21px }
+ *   .settings-v2-style-popover-row > input { width:200px; height:40px;
+ *     padding:8px 12px; box-sizing:border-box; border:1px solid
+ *     var(--settings-control-border); border-radius:8px; background:
+ *     var(--settings-surface) }
+ *   .settings-v2-style-popover-row > input[role="switch"] { width:30px; height:18px;
+ *     accent-color:#ea4c89 }
+ *   .settings-v2-style-color-control { display:flex; width:200px; align-items:center;
+ *     gap:8px }
+ *   .settings-v2-style-color-control > input[type="text"] { min-width:0; flex:1;
+ *     padding:9px 16px }
+ *   .settings-v2-style-color-control > input[type="color"] { width:40px; height:40px;
+ *     flex:0 0 40px; padding:0; overflow:hidden; border:1px solid
+ *     var(--settings-control-border); border-radius:8px; background:transparent;
+ *     -webkit-appearance:none; appearance:none }
+ * 原版外观弹层没有「×」关闭按钮（点外部关闭），我们是自建浮层，
+ * 头部保留但字段区完全按原版尺寸。
+ */
+body.settings-v2-body #p-theme-vars-details {
+  left: -1px;
+  width: 375px;
+  max-width: calc(100vw - 32px);
+}
+body.settings-v2-body #p-theme-vars-details .theme-vars-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: stretch;
+}
+body.settings-v2-body .settings-v2-style-popover-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 14px;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-style-popover-row > input:not([type='checkbox']),
+body.settings-v2-body .settings-v2-style-color-control > input[type='text'] {
+  width: 200px;
+  height: 40px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  color: var(--settings-text);
+  font: inherit;
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+  background: var(--settings-surface);
+}
+body.settings-v2-body .settings-v2-style-popover-row > input[role='switch'] {
+  width: 30px;
+  height: 18px;
+  accent-color: #ea4c89;
+}
+body.settings-v2-body .settings-v2-style-color-control {
+  display: flex;
+  width: 200px;
+  align-items: center;
+  gap: 8px;
+}
+body.settings-v2-body .settings-v2-style-color-control > input[type='text'] {
+  min-width: 0;
+  flex: 1;
+  padding: 9px 16px;
+}
+body.settings-v2-body .settings-v2-style-color-control > input[type='color'] {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  box-sizing: border-box;
+  padding: 0;
+  overflow: hidden;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+  background: transparent;
+}
+body.settings-v2-body
+  .settings-v2-style-color-control
+  > input[type='color']::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+body.settings-v2-body .settings-v2-style-color-control > input[type='color']::-webkit-color-swatch {
+  border: 0;
+  border-radius: 7px;
+}
+
+/*
  * 窄屏（≤640px）：顶栏 + 抽屉侧栏 + 单列内容。
  *
  * 原版证据：`recovery-v1.35.4-unpack/original-1354/styles/options-v2.css`

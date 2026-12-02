@@ -54,17 +54,19 @@ async function waitDebounce(): Promise<void> {
   await flush(4)
 }
 
+// 原版 `ext()` 的每一行都是 `label.settings-v2-style-popover-row`
+// （`options_v2/entry.js:134104-134180`）；此前用的是自造类名
+// `.theme-var-row` + 右对齐 + 标签补冒号，v0.0.125 起按原版对齐。
 function themeVarRows(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>('#p-theme-vars .theme-var-row'))
+  return Array.from(
+    document.querySelectorAll<HTMLElement>('#p-theme-vars .settings-v2-style-popover-row'),
+  )
 }
 
 function rowByLabel(text: string): HTMLElement | undefined {
-  // 原版 `Om()` 的数字字段 label 末尾带全角冒号（options/entry.js:31980 附近），
-  // 所以按「去掉冒号后」的名字匹配。
-  return themeVarRows().find((row) => {
-    const label = row.querySelector('.theme-var-label')?.textContent?.trim() ?? ''
-    return label.replace(/：$/, '') === text
-  })
+  return themeVarRows().find(
+    (row) => (row.querySelector(':scope > span')?.textContent?.trim() ?? '') === text,
+  )
 }
 
 function selectTheme(theme: string): void {
@@ -103,18 +105,18 @@ describe('设置页 · 颜色和字号', () => {
 
   it('默认主题 none 只有公共 5 个字段；切到 underline 多出 borderColor', () => {
     assert.deepEqual(
-      themeVarRows().map((row) => row.querySelector('.theme-var-label')?.textContent?.trim()),
-      ['文字颜色', '字体缩放比例 (%)：', '译文间距倍数：', '字体粗细：', '设置为斜体'],
+      themeVarRows().map((row) => row.querySelector(':scope > span')?.textContent?.trim()),
+      ['文字颜色', '字体粗细', '译文间距倍数', '字体缩放比例 (%)', '设置为斜体'],
     )
     selectTheme('underline')
     assert.deepEqual(
-      themeVarRows().map((row) => row.querySelector('.theme-var-label')?.textContent?.trim()),
-      ['边框颜色', '文字颜色', '字体缩放比例 (%)：', '译文间距倍数：', '字体粗细：', '设置为斜体'],
+      themeVarRows().map((row) => row.querySelector(':scope > span')?.textContent?.trim()),
+      ['文字颜色', '边框颜色', '字体粗细', '译文间距倍数', '字体缩放比例 (%)', '设置为斜体'],
     )
     // 颜色字段 = 文本框 + 取色器（原版 Ur 的 color 分支）
     const colorRow = rowByLabel('边框颜色')!
-    assert.ok(colorRow.querySelector('input.theme-var-text'))
-    assert.ok(colorRow.querySelector('input.theme-var-color'))
+    assert.ok(colorRow.querySelector('input[type="text"]'))
+    assert.ok(colorRow.querySelector('input[type="color"]'))
     // 数字字段带 min/max/step（原版 VNe 的 spacingScale）
     const spacing = rowByLabel('译文间距倍数')!.querySelector<HTMLInputElement>('input')!
     assert.equal(spacing.type, 'number')
@@ -128,18 +130,20 @@ describe('设置页 · 颜色和字号', () => {
     assert.equal(boolInput.getAttribute('role'), 'switch')
   })
 
-  it('颜色字段为空时占位 #FFFFFF、取色器用 #FFFFFF（原版 :32838）', () => {
+  it('文字颜色的占位是「默认与原文相同」、取色器 fallback #333333', () => {
+    // 原版 `MLe`（`options_v2/entry.js:134190-134215`）：textColor 的
+    // `placeholder` 与 `fallback` 与主题专属颜色字段**不同** ——
+    // 前者是「默认与原文相同」/#333333，后者是 #FFFFFF。
     const colorRow = rowByLabel('文字颜色')!
-    const text = colorRow.querySelector<HTMLInputElement>('input.theme-var-text')!
-    const picker = colorRow.querySelector<HTMLInputElement>('input.theme-var-color')!
-    assert.equal(text.value, '')
-    assert.equal(text.placeholder, '#FFFFFF')
-    assert.equal(picker.value, '#ffffff')
+    const text = colorRow.querySelector<HTMLInputElement>('input[type="text"]')!
+    const picker = colorRow.querySelector<HTMLInputElement>('input[type="color"]')!
+    assert.equal(text.placeholder, '默认与原文相同')
+    assert.equal(picker.value, '#333333')
   })
 
   it('改一个颜色 ⇒ 400ms 防抖后写入 config.translationThemePatterns', async () => {
     sent.length = 0
-    const input = rowByLabel('边框颜色')!.querySelector<HTMLInputElement>('input.theme-var-text')!
+    const input = rowByLabel('边框颜色')!.querySelector<HTMLInputElement>('input[type="text"]')!
     input.value = '#123456'
     input.dispatchEvent(new dom.window.Event('input'))
     await waitDebounce()
@@ -167,7 +171,7 @@ describe('设置页 · 颜色和字号', () => {
     assert.equal(patterns?.underline?.zoom, 120)
     // 字段回到 CSS 默认值（underline 的 borderColor 默认 #72ece9）
     assert.equal(
-      rowByLabel('边框颜色')!.querySelector<HTMLInputElement>('input.theme-var-text')!.value,
+      rowByLabel('边框颜色')!.querySelector<HTMLInputElement>('input[type="text"]')!.value,
       '',
     )
   })
