@@ -34,7 +34,7 @@ const EXTRACT = () => {
       box &&
       box !== main &&
       !box.querySelector(
-        '.settings-v2-general-row, .settings-v2-webpage-row, .row, input, button, select',
+        '.settings-v2-general-row, .settings-v2-webpage-row, .settings-v2-switch-row, .settings-v2-scene-row, .row, input, button, select',
       )
     ) {
       box = box.parentElement
@@ -44,13 +44,13 @@ const EXTRACT = () => {
     if ([...box.querySelectorAll('h2')].filter(visible).length > 1) box = h.parentElement
     const rows = [
       ...box.querySelectorAll(
-        '.settings-v2-general-row, .settings-v2-webpage-row, .settings-v2-webpage-card, .settings-v2-reading-card, .row',
+        '.settings-v2-general-row, .settings-v2-webpage-row, .settings-v2-switch-row, .settings-v2-webpage-card, .settings-v2-reading-card, .settings-v2-scene-row, .row',
       ),
     ]
       .filter(visible)
       .map((r) => {
         const lab = r.querySelector(
-          ':scope > .settings-v2-general-copy > strong, :scope > strong, :scope > label',
+          ':scope > .settings-v2-general-copy > strong, :scope > span > strong, :scope > strong, :scope > label, :scope > .settings-v2-row-copy > strong',
         )
         const t = (
           lab?.textContent ??
@@ -58,11 +58,20 @@ const EXTRACT = () => {
           r.textContent ??
           ''
         ).trim()
+        // ⚠️ 取值顺序必须**优先用户可见的东西**：
+        //   本项目把 card-single-choice / 自绘下拉背后的原生 `<select>` 保留为
+        //   **隐藏的同步载体**（`hidden`），按 DOM 顺序先取到它会读到内部枚举
+        //   （`after` / `spinner`）而不是用户看到的文案 ⇒ 会误判成「值不一致」。
+        const vis = (el) => el && el.getBoundingClientRect().height > 2
         const v =
-          r.querySelector('select')?.value ??
-          r.querySelector('input[type=checkbox]')?.checked ??
+          (vis(r.querySelector('.settings-v2-select-trigger'))
+            ? r.querySelector('.settings-v2-select-trigger').textContent.trim()
+            : null) ??
+          (vis(r.querySelector('input[type=checkbox]'))
+            ? r.querySelector('input[type=checkbox]').checked
+            : null) ??
+          (vis(r.querySelector('select')) ? r.querySelector('select').value : null) ??
           r.querySelector('input[type=text],input[type=number]')?.value ??
-          r.querySelector('.settings-v2-select-trigger')?.textContent?.trim() ??
           null
         return { t: t.slice(0, 40), target: r.dataset.settingsTarget ?? null, v }
       })

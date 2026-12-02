@@ -4,6 +4,35 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-02 版本 0.0.123（逐页对比修 3 处真实 UI 缺陷 + 修对比工具误判）**:
+> - **「原译文排序」文案与原版语义相反**：原版 `options_v2/entry.js:134535`
+>   把存储值 `after` 映射到 `settingsV2.webpage.sourceFirst`「**原文在前**」，
+>   我方译作「原文之后 / 原文之前」，**词汇方向反了**。改为 `原文在前 / 译文在前`
+>   （`ui_a5cb641e` / `ui_5fded92f` + HTML 兜底文本）。存储语义未动。
+> - **「手动翻译后的站内自动翻译时长」三处偏差**：行上缺
+>   `data-settings-target="advanced.temp-domain-duration"`（对比工具/搜索都找不到）；
+>   值 0 写成「不限时」（原版是 `settingsV2.common.disabled`「禁用」）；
+>   选项缺「N 分钟」后缀、hint 错成「分钟」（应为描述句）。按原版
+>   `options_v2/entry.js:134833-134875` + `fLe=[0,5,10,15,30,60]`（`:133097`）修正。
+> - **鼠标悬停页缺卡片禁用态**：原版 `:138409` 按
+>   `enabled = mouseHoverHoldKey !== "Off"` 给「翻译服务」「使用方式」加
+>   `is-disabled` + `aria-disabled`（CSS `options-v2.css:884` `.is-disabled{opacity:.5}`）；
+>   我方三卡合并后完全没有禁用态 ⇒ 出厂 Off 时仍可点。已在 `syncMouseHoverRows()` 补上，
+>   实测两侧一致（Off 时 opacity 0.5 + 控件禁用；切 Ctrl 后恢复）。
+> - **划词翻译页禁用态**：原版 `:126274` 的 `D = m ? "" : " is-disabled"` **只用于**
+>   「使用方式」「规则与例外」两张卡；「翻译服务」用的是 `disabled: p`（含 isSaving）、
+>   「结果行为」有自己的 prop ⇒ 按此收窄范围，避免堵死「未启用时先配服务」的路径。
+> - **对比工具三处误判修正**（不是产品缺陷，但会误导后续轮次）：
+>   ① 取值改为**可见优先**（`select-trigger` > `checkbox` > `select`）——原顺序让隐藏的
+>     同步 `<select>` 抢占自绘下拉的显示值，把「原文在前」读成 `after`；
+>   ② 行选择器补 `.settings-v2-switch-row` / `.settings-v2-scene-row`（原版悬停/划词页用它们，
+>     原来整页读不到行）；
+>   ③ label 选择器补 `:scope > span > strong`（原版把标题包在 `span` 里）。
+> - 取证口径：所有结论都先跑 DOM tree dump 逐层核对，再改；「翻译范围多一行」
+>   「段落与加载值不同」等经 dump 确认为采集噪声，未改代码。
+> - 登记 `ALIGNMENT-ORIGINAL.md` **F-129**（含原版行号、修复前后实测数值、未对齐项定性）。
+> - 门禁：check **2067/2067**、lint / format 干净、build 808 条、版本四处一致 0.0.123。
+
 > **2026-12-02 版本 0.0.122（双轴复查：判定依据 SPEC/DESIGN 与发布产物里的失效引用）**:
 > - **`public/options.html`（随扩展发布）** 两处证据注释指向已归档路径：
 >   导航来源 `recovery-v1.34.4-unpack/.../options/entry.js:123842-123957` → 改为

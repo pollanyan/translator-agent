@@ -92,6 +92,10 @@
     "message": "Always translate {1} pages",
     "description": "总是翻译$1页面"
   },
+  "ui_0e785211": {
+    "message": "Translation Service",
+    "description": "翻译服务"
+  },
   "ui_0e9a2a82": {
     "message": "Font weight",
     "description": "字体粗细"
@@ -829,8 +833,8 @@
     "description": "翻译所有内容的网址"
   },
   "ui_5fded92f": {
-    "message": "Before original",
-    "description": "原文之前"
+    "message": "Translation first",
+    "description": "译文在前"
   },
   "ui_647e0016": {
     "message": "Translation",
@@ -1501,8 +1505,8 @@
     "description": "不做任何事情"
   },
   "ui_a5cb641e": {
-    "message": "After original",
-    "description": "原文之后"
+    "message": "Original first",
+    "description": "原文在前"
   },
   "ui_a5f1fc06": {
     "message": "Include the glossary",
@@ -1644,6 +1648,22 @@
     "message": "Test all",
     "description": "批量测速"
   },
+  "ui_c3d4e5f6": {
+    "message": "More translation services",
+    "description": "更多翻译服务"
+  },
+  "ui_c4a1b2e3": {
+    "message": "Enable local translation cache",
+    "description": "开启本地翻译缓存"
+  },
+  "ui_c4a1b2e4": {
+    "message": "Reduces repeated translation requests",
+    "description": "减少重复段落的翻译请求"
+  },
+  "ui_c4a1b2e5": {
+    "message": "Clear cache",
+    "description": "清除缓存"
+  },
   "ui_c4d8f7a3": {
     "message": "Speed test",
     "description": "测速"
@@ -1663,6 +1683,10 @@
   "ui_c8c7743f": {
     "message": "Enable context menu items",
     "description": "启用右键菜单项"
+  },
+  "ui_cd92a7a0": {
+    "message": "Controls the temporary auto-translate state triggered by manual translation in the extension panel",
+    "description": "控制插件面板中手动翻译带来的临时自动翻译状态"
   },
   "ui_cdfab96f": {
     "message": "Saved",
@@ -1899,25 +1923,5 @@
   "ui_ff1a65b9": {
     "message": "Languages, Display Mode & Translation Scope",
     "description": "语言、显示模式与翻译范围"
-  },
-  "ui_c4a1b2e3": {
-    "message": "Enable local translation cache",
-    "description": "开启本地翻译缓存"
-  },
-  "ui_c4a1b2e4": {
-    "message": "Reduces repeated translation requests",
-    "description": "减少重复段落的翻译请求"
-  },
-  "ui_c4a1b2e5": {
-    "message": "Clear cache",
-    "description": "清除缓存"
-  },
-  "ui_0e785211": {
-    "message": "Translation Service",
-    "description": "翻译服务"
-  },
-  "ui_c3d4e5f6": {
-    "message": "More translation services",
-    "description": "更多翻译服务"
   }
 }

@@ -10410,3 +10410,89 @@ minCount → "2"  beforeChars → "4999"
 ```
 
 门禁：`npm run check` **2067/2067**。
+
+## F-129 · 逐页对比修掉 3 处真实 UI 缺陷 + 修复对比工具误判（v0.0.123）
+
+本轮用 `tools/audit-options-vs-original.mjs` 全量 diff 8 个设置分区，先分离
+「采集器噪声」与「真实差异」，再修真实项。
+
+### 修复 1：「原译文排序」选项文案与语义相反
+
+原版 `options_v2/entry.js:134535-134556`：
+
+```js
+value: p.translationPosition === "before" ? "before" : "after",
+options: [
+  { value: "after",  label: t_1("settingsV2.webpage.sourceFirst") },      // 原文在前
+  { value: "before", label: t_1("settingsV2.webpage.translationFirst") }, // 译文在前
+]
+```
+
+-> 存储值 `after` 对应文案 **「原文在前」**；我方曾译作「原文之后 / 原文之前」
+（`ui_a5cb641e` / `ui_5fded92f`），**词汇方向与原版相反**，用户会理解成反的。
+- 文案改为 `原文在前 / 译文在前`（对齐 `sourceFirst` / `translationFirst`）。
+- HTML 兜底文本同步（`<option>` 内的中文不会随 i18n 自动更新）。
+- 存储值语义未变（`after` = 译文插在原文之后 = 原文在前），**不动业务逻辑**。
+
+### 修复 2：「手动翻译后的站内自动翻译时长」缺 target 绑定 + 选项文案错
+
+原版 `options_v2/entry.js:134833-134875`：`data-settings-target="advanced.temp-domain-duration"`，
+选项来自 `fLe = [0,5,10,15,30,60]`（`:133097`），值为 0 时显示
+`settingsV2.common.disabled`（**「禁用」**），其余显示 `settingsV2.webpage.xMinutes`
+（**「{count} 分钟」**），描述 `settingsV2.webpage.tempTranslateDomainDescription`。
+
+我方问题（三处）：
+1. 行上**没有 `data-settings-target`** -> 对比工具与搜索索引都找不到它；
+2. 值为 0 时写「不限时」（原版是「禁用」）；
+3. 选项没有「N 分钟」后缀，`hint` 错成「分钟」（应为描述句）。
+
+修复后实测：`target=advanced.temp-domain-duration`、`triggerText="禁用"`，
+与原版逐字一致。
+
+### 修复 3：鼠标悬停页缺卡片禁用态（`is-disabled`）
+
+原版 `options_v2/entry.js:138409`：`enabled` 决定
+`class="settings-v2-section settings-v2-hover-block${enabled ? "" : " is-disabled"}"`
+与 `aria-disabled`；判定 `k8e()`（:115773-115784）
+`enabled = generalRule.mouseHoverHoldKey !== "Off"`。
+CSS `.settings-v2-hover-block.is-disabled { opacity: .5 }`（`options-v2.css:884`）。
+
+我方三张卡合成一个分区后**完全没有禁用态** -> 出厂 `mouseHoverHoldKey = "Off"` 时，
+「翻译服务」「使用方式」仍可点、与「功能未启用」的事实矛盾。
+
+修复：`syncMouseHoverRows()` 里按触发键值给 `mouse_hover.service` /
+`mouse_hover.usage` 两张卡加 `is-disabled` + `aria-disabled`，并禁用其内部控件；
+新增 CSS 规则。实测两侧一致：
+
+```json
+// 原版（Edge，出厂 Off）
+[{"tgt":"mouse-hover.translation-service","cls":"… is-disabled …","aria":"true","opacity":"0.5"},
+ {"tgt":"mouse-hover.trigger","cls":"… is-disabled","aria":"true","opacity":"0.5"}]
+// 我方修复后：同上；切到 Ctrl 后 cls 去掉 is-disabled、opacity=1、控件恢复可用
+```
+
+### 修复 4：对比工具自身的三处误判（不是产品缺陷）
+
+工具原先把差异报得比实际多，逐条查证后修正，避免后续轮次重复误判：
+
+| 症状 | 真因 | 处理 |
+|---|---|---|
+| 「长段落自动换行」读到 `"spinner"` | 取值顺序 `select` 优先，抓到同容器相邻的自绘下拉 | 改为**可见优先**：`select-trigger` > `checkbox` > `select` |
+| 鼠标悬停 / 划词页「行全丢」 | 只认 `.settings-v2-general-row`，原版用 `.settings-v2-switch-row` / `.settings-v2-scene-card` | 扩选择器 |
+| 「翻译范围」多出一行「网页翻译范围」 | 卡片选项组标题被当成行 | 已确认为噪声（结构 dump 逐字一致） |
+
+### 验证
+
+- 真实 Edge 1400×1000，`npm run build` 后逐页采集两侧并 diff。
+- `npm run check` **2067/2067**；`npm run typecheck` / `lint` / `format:check` 干净。
+
+### 仍未对齐（已定性，非本轮遗漏）
+
+| 项 | 原因 |
+|---|---|
+| 「账户信息」卡 | SPEC §3.2 排除（登录与会员） |
+| 「OneAIFW（Beta）」行 | SPEC §3.2 排除（隐私持续保护 / 数据脱敏） |
+| 翻译服务页「视频字幕 / 圈选 / 输入框 / AI Write」卡 | SPEC §3.2 排除 |
+| 翻译规则页 4 张排除卡 | 同上 |
+| 快捷键「一卡一快捷键」 | 原版渲染形态差异，待单独评估 |
+| 「查询当前页面命中的规则」 | 本项目自有诊断工具（D-* 登记），保留 |

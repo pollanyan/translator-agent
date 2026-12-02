@@ -47,6 +47,10 @@
     "en": "Always translate $1 pages",
     "zh": "总是翻译$1页面"
   },
+  "ui_0e785211": {
+    "en": "Translation Service",
+    "zh": "翻译服务"
+  },
   "ui_0e9a2a82": {
     "en": "Font weight",
     "zh": "字体粗细"
@@ -784,8 +788,8 @@
     "zh": "翻译所有内容的网址"
   },
   "ui_5fded92f": {
-    "en": "Before original",
-    "zh": "原文之前"
+    "en": "Translation first",
+    "zh": "译文在前"
   },
   "ui_647e0016": {
     "en": "Translation",
@@ -1456,8 +1460,8 @@
     "zh": "不做任何事情"
   },
   "ui_a5cb641e": {
-    "en": "After original",
-    "zh": "原文之后"
+    "en": "Original first",
+    "zh": "原文在前"
   },
   "ui_a5f1fc06": {
     "en": "Include the glossary",
@@ -1599,6 +1603,22 @@
     "en": "Test all",
     "zh": "批量测速"
   },
+  "ui_c3d4e5f6": {
+    "en": "More translation services",
+    "zh": "更多翻译服务"
+  },
+  "ui_c4a1b2e3": {
+    "en": "Enable local translation cache",
+    "zh": "开启本地翻译缓存"
+  },
+  "ui_c4a1b2e4": {
+    "en": "Reduces repeated translation requests",
+    "zh": "减少重复段落的翻译请求"
+  },
+  "ui_c4a1b2e5": {
+    "en": "Clear cache",
+    "zh": "清除缓存"
+  },
   "ui_c4d8f7a3": {
     "en": "Speed test",
     "zh": "测速"
@@ -1618,6 +1638,10 @@
   "ui_c8c7743f": {
     "en": "Enable context menu items",
     "zh": "启用右键菜单项"
+  },
+  "ui_cd92a7a0": {
+    "en": "Controls the temporary auto-translate state triggered by manual translation in the extension panel",
+    "zh": "控制插件面板中手动翻译带来的临时自动翻译状态"
   },
   "ui_cdfab96f": {
     "en": "Saved",
@@ -1854,25 +1878,5 @@
   "ui_ff1a65b9": {
     "en": "Languages, Display Mode & Translation Scope",
     "zh": "语言、显示模式与翻译范围"
-  },
-  "ui_c4a1b2e3": {
-    "en": "Enable local translation cache",
-    "zh": "开启本地翻译缓存"
-  },
-  "ui_c4a1b2e4": {
-    "en": "Reduces repeated translation requests",
-    "zh": "减少重复段落的翻译请求"
-  },
-  "ui_c4a1b2e5": {
-    "en": "Clear cache",
-    "zh": "清除缓存"
-  },
-  "ui_0e785211": {
-    "en": "Translation Service",
-    "zh": "翻译服务"
-  },
-  "ui_c3d4e5f6": {
-    "en": "More translation services",
-    "zh": "更多翻译服务"
   }
 }

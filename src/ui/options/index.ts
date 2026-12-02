@@ -3019,6 +3019,25 @@ function syncSelectionTriggerRows(): void {
   if (shortcutRow) shortcutRow.hidden = !isShortcut
   const shortcut = document.getElementById('sel-shortcut') as HTMLSelectElement | null
   if (shortcut && isShortcut) shortcut.value = mode
+
+  // 划词翻译未启用 ⇒ 「使用方式」「规则与例外」两张卡变灰。
+  // 原版 `options_v2/entry.js:126274`：`let D = m ? "" : " is-disabled"`，
+  // 其中 `m = config.generalRule.selectionTranslation?.enable || false`（`:126238`）。
+  // ⚠️ **只有这两张卡用 `D`**（`:126350` trigger-mode、`:126497` rules）；
+  //   「翻译服务」卡用的是 `disabled: p`（`p = g || !m`，还含 `isReady/isSaving`，
+  //   见 `:126237` + `:126284`），「结果行为」用的是自己的 `disabled` prop
+  //   ⇒ 不能一并按 enable 态禁用，否则原版允许「未启用时先配服务」的路径被堵死。
+  const enabled = selEnable.checked
+  for (const key of ['selection-translation.usage', 'selection-translation.rules']) {
+    const card = document.querySelector<HTMLElement>(`[data-v2-card-group="${key}"]`)
+    if (!card) continue
+    card.classList.toggle('is-disabled', !enabled)
+    card.setAttribute('aria-disabled', String(!enabled))
+    for (const control of card.querySelectorAll<HTMLElement>('select, input, button')) {
+      // 「启用划词翻译」开关本身在标题卡里，不在这些卡内，无需排除。
+      control.toggleAttribute('disabled', !enabled)
+    }
+  }
 }
 
 /**
@@ -3139,6 +3158,23 @@ function syncMouseHoverRows(): void {
   const customRow = document.getElementById('mh-custom-row')
   if (delayRow) delayRow.hidden = mhTrigger.value !== 'MouseHoldKeyPressHold'
   if (customRow) customRow.hidden = mhTrigger.value !== 'Other' && mhTrigger.value !== 'OtherCustom'
+
+  // 悬停翻译未启用 ⇒ 「翻译服务」「使用方式」两张卡变灰且不可交互。
+  // 原版 `options_v2/entry.js:138409`：`enabled` 决定
+  //   `class="settings-v2-section settings-v2-hover-block${enabled ? "" : " is-disabled"}"`
+  // 与 `aria-disabled`；`k8e()`（:115773-115784）判定
+  //   `enabled = generalRule.mouseHoverHoldKey !== "Off"`。
+  // CSS：`.settings-v2-hover-block.is-disabled { opacity: .5 }`（options-v2.css:884）。
+  const enabled = mhTrigger.value !== 'Off'
+  for (const key of ['mouse_hover.service', 'mouse_hover.usage']) {
+    const card = document.querySelector<HTMLElement>(`[data-v2-card-group="${key}"]`)
+    if (!card) continue
+    card.classList.toggle('is-disabled', !enabled)
+    card.setAttribute('aria-disabled', String(!enabled))
+    for (const control of card.querySelectorAll<HTMLElement>('select, input, button')) {
+      control.toggleAttribute('disabled', !enabled)
+    }
+  }
 }
 
 /**
@@ -5014,10 +5050,15 @@ function bindEvents(): void {
   el<HTMLButtonElement>('sel-save').addEventListener('click', () => void saveSelectionSettings())
   el<HTMLButtonElement>('mh-save').addEventListener('click', () => void saveMouseHoverSettings())
   el<HTMLSelectElement>('sel-trigger').addEventListener('change', () => syncSelectionTriggerRows())
+  // 启用开关变了 ⇒ 四张后续卡的禁用态跟着变（原版 `:126273` 的 `is-disabled`）。
+  el<HTMLInputElement>('sel-enable').addEventListener('change', () => syncSelectionTriggerRows())
   // 悬停翻译的触发键变了 ⇒ 条件显示的行跟着变（原版 options_v2/entry.js:138479）。
   el<HTMLSelectElement>('mh-trigger').addEventListener('change', () => syncMouseHoverRows())
   // modern 外壳转换行后派发 ⇒ 重新同步条件显示行。
-  document.addEventListener('imt-refresh-conditional-rows', () => syncMouseHoverRows())
+  document.addEventListener('imt-refresh-conditional-rows', () => {
+    syncMouseHoverRows()
+    syncSelectionTriggerRows()
+  })
   el<HTMLButtonElement>('p-rule-query-btn').addEventListener('click', () => void querySiteRules())
   // 译文显示样式：主题 / 字体 / 加载动画（2026-11-13）
   pTheme.addEventListener('change', () => {

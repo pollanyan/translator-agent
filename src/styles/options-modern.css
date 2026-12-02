@@ -2485,3 +2485,8 @@ body.settings-v2-body .settings-v2-card-group:last-child {
   padding-bottom: 0;
   border-bottom: 0;
 }
+/* 卡片级禁用态（原版 options-v2.css:884 `.settings-v2-hover-block.is-disabled`）。
+   悬停翻译未启用（`mouseHoverHoldKey === "Off"`）时，「翻译服务」「使用方式」变灰。 */
+body.settings-v2-body .settings-v2-card-group.is-disabled {
+  opacity: 0.5;
+}

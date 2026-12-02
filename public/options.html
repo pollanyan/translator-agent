@@ -192,8 +192,8 @@
               <label for="s-position" data-i18n="ui_9ded41ac">原译文排序</label>
               <div class="field">
                 <select id="s-position">
-                  <option value="after" data-i18n="ui_a5cb641e">原文之后</option>
-                  <option value="before" data-i18n="ui_5fded92f">原文之前</option>
+                  <option value="after" data-i18n="ui_a5cb641e">原文在前</option>
+                  <option value="before" data-i18n="ui_5fded92f">译文在前</option>
                 </select>
               </div>
             </div>
@@ -751,24 +751,32 @@
             </div>
             <!--
               手动翻译后的站内自动翻译时长（原版 options_v2/entry.js:134833-134875）：
-              写顶层 `tempTranslateDomainMinutes`，下拉 0 / 5 / 10 / 15 / 30 / 60 分钟，
-              出厂 0（= 不限时）。
+              写顶层 `tempTranslateDomainMinutes`，选项 `fLe = [0,5,10,15,30,60]`
+              （`options_v2/entry.js:133097`）；出厂 **0**，原版对 0 显示
+              `settingsV2.common.disabled`「禁用」，其余显示
+              `settingsV2.webpage.xMinutes`「{count} 分钟」。
             -->
-            <div class="row" data-v2-card="continuous">
+            <div
+              class="row"
+              data-settings-target="advanced.temp-domain-duration"
+              data-v2-card="continuous"
+            >
               <label for="ad-temp-domain" data-i18n="ui_5c8a1f37"
                 >手动翻译后的站内自动翻译时长</label
               >
               <div class="field">
                 <select id="ad-temp-domain">
-                  <option value="0" data-i18n="ui_8b3c7f52">不限时</option>
-                  <option value="5">5</option>
-                  <option value="10">10</option>
-                  <option value="15">15</option>
-                  <option value="30">30</option>
-                  <option value="60">60</option>
+                  <option value="0" data-i18n="ui_8b3c7f52">禁用</option>
+                  <option value="5">5 分钟</option>
+                  <option value="10">10 分钟</option>
+                  <option value="15">15 分钟</option>
+                  <option value="30">30 分钟</option>
+                  <option value="60">60 分钟</option>
                 </select>
               </div>
-              <div class="hint" data-i18n="ui_2e9d4b16">分钟</div>
+              <div class="hint" data-i18n="ui_cd92a7a0">
+                控制插件面板中手动翻译带来的临时自动翻译状态
+              </div>
             </div>
             <!--
               进入网页后立即翻译到页面底部（原版 options_v2/entry.js:134963-134978）：
