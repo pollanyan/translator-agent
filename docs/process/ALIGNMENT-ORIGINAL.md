@@ -11237,3 +11237,68 @@ GC 都无关（三组对照实验逐一排除：挂到 `globalThis` 保活无效
 >
 > 已排除并记录的可能原因（供后续排查同类问题参考）：rootMargin 异常、
 > 观察器被 GC、目标节点不可见、`imt-state` / 注入 CSS / 译文 wrapper 的影响。
+
+## F-140 · 行级复验：文案真值 / 行类 / native 提示（v0.0.134）
+
+F-137 的行级审计把「我方独有的行」当成探针噪声（父容器与子元素同名重复）放过了。
+本轮改用「按行标题去重 + 对照原版同页行标题」的判据复验，抓到 **4 类真实缺陷**。
+
+### ① 导入/导出的行文案是自造的
+
+| 我方（修前） | 原版真值 | locale key |
+|---|---|---|
+| 导出到文件 | **导出设置文件** | `settingsV2.importExport.exportFile` |
+| 从文件导入 | **导入设置文件** | `…importFile` |
+| 包含术语库 | **导出时包含术语库** | `…exportIncludesTerms` |
+| 重置设置（行标题） | **恢复默认设置** | `…resetActionTitle` |
+| 重置（按钮） | **重置设置** | `…resetAction` |
+
+⚠️ 「重置设置」有两种身份：**行标题**是 `resetActionTitle`「恢复默认设置」，
+**按钮**才是 `resetAction`「重置设置」。修的时候要分开，否则搜索会对不上。
+顺带补上原版的 `resetWarning` 说明段（`entry.js:119636-119645`）。
+
+### ② 快捷键页的行类与内部结构不对
+
+原版是 `.settings-v2-shortcut-row`（`min-height:41; gap:24`，
+`options-v2.css:1411-1415`），内部是 **`h3` + `p`**，不是 `strong` + `small`。
+我方统一产出 `general-row` ⇒ 类名与标签都不对。
+
+⚠️ 两个陷阱：
+- legacy `.card-body h3 { margin:22px 0 10px; padding-bottom:7px; border-bottom }`
+  （`common.css:1668`）特异性压过新规则 ⇒ h3 高 29 而非 21，行高飙到 338~1511。
+  必须 `margin/padding:0 !important; border:0 !important`。
+- 快捷键行的 copy **没有 gap**（原版真机 `gap: normal`），
+  与其它页的 `form-copy`（`gap:2px`）不同；写 2px 会让换行行 57 → 59。
+
+### ③ 快捷键行的提示文案缺失
+
+原版 `V2t()`（`entry.js:116106-116128`）：
+`说明 + "此快捷键必须在" + button.settings-v2-shortcut-browser-link + "页面中更改。"`
+
+⚠️ **只有浏览器管理（`e.native`）的行才有这段**（`entry.js:116169`：
+`e.native ? V2t(...) : <p>{n}</p>`）。真机实测 12 行里只有
+`toggleTranslatePage`（+侧边栏，§3.2 排除）是 native。我方一度给 9 行全加上，
+长行因此 61 而非 57。
+
+链接按钮的几何：`inline-flex / height:22 / line-height:20 / border:1px /
+vertical-align:baseline` —— 它把 `<p>` 撑到 **22px**（不是 18），
+这才是原版 43 / 57 的来源。
+
+### ④ 导入/导出的行类与宽度
+
+- 行应为 `.settings-v2-form-row`（`min-height:41; gap:20`），我方用 `general-row`（40）。
+- 行内只读 `<input>` 应 `width:250px; max-width:45%`（`options-v2.css:1528`），
+  缺这条时输入拉满整行、copy 被压窄换行（行高 126）。
+- 快捷键页的 legacy `.card-body` 漏在 `:has()` 覆盖列表外 ⇒ 行宽 654（原版 698），
+  提示文案因此换行。补 `:has(.settings-v2-shortcut-section)`。
+
+### 验证
+
+- `npm run check` **2071/2071**；`lint` / `format:check`；`verify:i18n` 0 死键 0 残留。
+- 真 Edge 逐行并排：
+  ```
+  快捷键  ORIG: 43Y 43Y 41N 41N 57N 41N 41N 57N 41N 41N 41N 41N
+          OURS: 43Y 41N 57N 41N 57N 41N 41N 41N 41N     （差 3 行属 §3.2 排除）
+  导入/导出 ORIG: 41×10   OURS: 41|导出设置文件 41|导入设置文件 41|导出时包含术语库 41|恢复默认设置
+  ```
+  宽度、行高、`link=Y/N` 分布、文案全部与原版一致。

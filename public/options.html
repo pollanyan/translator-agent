@@ -2624,10 +2624,21 @@
                 class="row"
                 data-settings-target="shortcuts.command.toggleTranslatePage"
                 data-v2-card="shortcuts.common"
+                data-v2-managed-hint="1"
               >
                 <label for="k-toggle-page" data-i18n="ui_08fd6352">翻译当前网页</label>
                 <div class="field"><input type="text" id="k-toggle-page" readonly /></div>
-                <div class="hint" data-i18n="ui_89c0ca2f">需在浏览器扩展快捷键页面中修改</div>
+                <div class="hint" data-i18n="ui_23354503">
+                  开启或关闭网页翻译。<span data-i18n="ui_45108433">此快捷键必须在</span
+                  ><button
+                    type="button"
+                    class="settings-v2-shortcut-browser-link"
+                    data-shortcuts-link
+                    data-i18n="ui_bc2d64ac"
+                  >
+                    浏览器扩展快捷键</button
+                  ><span data-i18n="ui_7a6197dd">页面中更改。</span>
+                </div>
               </div>
 
               <div
@@ -2637,7 +2648,18 @@
               >
                 <label for="k-input-box" data-i18n="ui_ca83af63">翻译当前输入框内容</label>
                 <div class="field"><input type="text" id="k-input-box" readonly /></div>
-                <div class="hint" data-i18n="ui_89c0ca2f">需在浏览器扩展快捷键页面中修改</div>
+                <div class="hint" data-i18n="ui_fa5cbb3e">
+                  点击快捷键将输入框内容翻译为目标语言<span data-i18n="ui_45108433"
+                    >此快捷键必须在</span
+                  ><button
+                    type="button"
+                    class="settings-v2-shortcut-browser-link"
+                    data-shortcuts-link
+                    data-i18n="ui_bc2d64ac"
+                  >
+                    浏览器扩展快捷键</button
+                  ><span data-i18n="ui_7a6197dd">页面中更改。</span>
+                </div>
               </div>
 
               <div
@@ -2649,10 +2671,9 @@
                   >临时启用/关闭悬停直接翻译</label
                 >
                 <div class="field"><input type="text" id="k-hover-direct" readonly /></div>
-                <div class="hint" data-i18n="ui_89c0ca2f">需在浏览器扩展快捷键页面中修改</div>
-                <p class="settings-v2-section-description" data-i18n="ui_c2f043a4">
-                  按住时翻译鼠标所在段落
-                </p>
+                <div class="hint" data-i18n="ui_04446bb5">
+                  按下这个快捷键后，在页面上，只要鼠标指向任何一段文字，就会自动翻译这段文字。再按一次快捷键，就可以关闭这个自动翻译功能。
+                </div>
               </div>
             </section>
             <section
@@ -2673,7 +2694,7 @@
               >
                 <label for="k-toggle-whole" data-i18n="ui_b86db563">显示 / 隐藏译文</label>
                 <div class="field"><input type="text" id="k-toggle-whole" readonly /></div>
-                <div class="hint" data-i18n="ui_89c0ca2f">需在浏览器扩展快捷键页面中修改</div>
+                <div class="hint" data-i18n="ui_6ad1cff0">切换网页译文可见状态</div>
               </div>
               <div
                 class="row"
@@ -2682,7 +2703,9 @@
               >
                 <label for="k-main-page" data-i18n="ui_1a51c51b">翻译页面主要区域/显示原文</label>
                 <div class="field"><input type="text" id="k-main-page" readonly /></div>
-                <div class="hint" data-i18n="ui_89c0ca2f">需在浏览器扩展快捷键页面中修改</div>
+                <div class="hint" data-i18n="ui_7ea4533d">
+                  仅翻译页面主要区域，当你在进阶设置里启用了翻译页面全部区域后，你可以使用这个快捷键来专门翻译页面的主要区域
+                </div>
               </div>
               <div
                 class="row"
@@ -2693,7 +2716,9 @@
                   >切换当前页面译文为模糊效果（学习模式）</label
                 >
                 <div class="field"><input type="text" id="k-mask" readonly /></div>
-                <div class="hint" data-i18n="ui_89c0ca2f">需在浏览器扩展快捷键页面中修改</div>
+                <div class="hint" data-i18n="ui_a0ef2a63">
+                  翻译遮罩是指译文样式里的模糊效果（学习模式），开启后临时对译文使用模糊效果，方便学习
+                </div>
               </div>
               <div
                 class="row"
@@ -2702,7 +2727,7 @@
               >
                 <label for="k-to-page-end" data-i18n="ui_40acfe5f">翻译到页面底部</label>
                 <div class="field"><input type="text" id="k-to-page-end" readonly /></div>
-                <div class="hint" data-i18n="ui_89c0ca2f">需在浏览器扩展快捷键页面中修改</div>
+                <div class="hint" data-i18n="ui_b048825b">连续翻译当前页面剩余内容。</div>
               </div>
               <div
                 class="row"
@@ -2711,7 +2736,7 @@
               >
                 <label for="k-toggle-only" data-i18n="ui_64f2707b">切换仅译文</label>
                 <div class="field"><input type="text" id="k-toggle-only" readonly /></div>
-                <div class="hint" data-i18n="ui_89c0ca2f">需在浏览器扩展快捷键页面中修改</div>
+                <div class="hint" data-i18n="ui_58821a24">在双语与仅译文之间切换。</div>
               </div>
               <div
                 class="row"
@@ -2720,7 +2745,7 @@
               >
                 <label for="k-video-sub" data-i18n="ui_3951bb4e">预翻译视频字幕</label>
                 <div class="field"><input type="text" id="k-video-sub" readonly /></div>
-                <div class="hint" data-i18n="ui_89c0ca2f">需在浏览器扩展快捷键页面中修改</div>
+                <div class="hint" data-i18n="ui_2d4402bd">预先翻译当前视频的可用字幕。</div>
               </div>
             </section>
           </div>
@@ -2805,7 +2830,7 @@
               data-v2-card="import-export.local"
               data-settings-target="import-export.export-file"
             >
-              <label for="ie-file" data-i18n="ui_af56d18c">导出到文件</label>
+              <label for="ie-file" data-i18n="ui_be0db059">导出设置文件</label>
               <div class="field"><input type="text" id="ie-file" readonly /></div>
               <button type="button" id="ie-export" data-i18n="ui_18889679">导出</button>
             </div>
@@ -2814,7 +2839,7 @@
               data-v2-card="import-export.local"
               data-settings-target="import-export.import-file"
             >
-              <label for="ie-import-file" data-i18n="ui_58333db9">从文件导入</label>
+              <label for="ie-import-file" data-i18n="ui_cb760791">导入设置文件</label>
               <div class="field"><input type="file" id="ie-import-file" /></div>
             </div>
             <div
@@ -2822,7 +2847,7 @@
               data-v2-card="import-export.local"
               data-settings-target="import-export.include-terms"
             >
-              <label for="ie-export-terms" data-i18n="ui_a5f1fc06">包含术语库</label>
+              <label for="ie-export-terms" data-i18n="ui_7915d2a6">导出时包含术语库</label>
               <input type="checkbox" id="ie-export-terms" class="inline" role="switch" />
             </div>
             <div
@@ -2830,8 +2855,15 @@
               data-v2-card="import-export.reset"
               data-settings-target="import-export.reset"
             >
-              <label for="ie-reset" data-i18n="ui_be576341">重置设置</label>
-              <button type="button" id="ie-reset" data-i18n="ui_3d813453">重置</button>
+              <!-- 原版结构（`entry.js:119636-119645`）：
+                   `Xr` = title「恢复默认设置」(`settingsV2.importExport.resetActionTitle`)
+                   + description「重置会保存当前配置历史…」(`…resetWarning`)
+                   + 右侧按钮「重置设置」(`…resetAction`)。 -->
+              <label for="ie-reset" data-i18n="ui_1ee21ad2">恢复默认设置</label>
+              <button type="button" id="ie-reset" data-i18n="ui_be576341">重置设置</button>
+              <div class="hint" data-i18n="ui_4ca29063">
+                重置会保存当前配置历史、清理本地配置和翻译缓存，且可能覆盖账户云端配置。
+              </div>
               <span class="hint" id="ie-status" role="status" aria-live="polite"></span>
             </div>
           </div>

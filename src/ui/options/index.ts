@@ -5279,7 +5279,14 @@ function collectSearchableRows(): { row: HTMLElement; text: string }[] {
   for (const row of Array.from(document.querySelectorAll<HTMLElement>('.card .row'))) {
     const label = row.querySelector('label')?.textContent?.trim() ?? ''
     const hint = row.querySelector('.hint')?.textContent?.trim() ?? ''
-    rows.push({ row, text: `${label} ${hint}`.trim() })
+    // ⚠️ 2026-12-03：行的**动作按钮**文案也要可搜 —— 原版「恢复默认设置」行
+    // 右侧按钮是「重置设置」（`settingsV2.importExport.resetAction`），
+    // 用户按按钮上的字搜是很自然的；只搜 label/hint 会漏。
+    const action = [...row.querySelectorAll('button')]
+      .map((b) => b.textContent?.trim() ?? '')
+      .filter(Boolean)
+      .join(' ')
+    rows.push({ row, text: `${label} ${hint} ${action}`.replace(/\s+/g, ' ').trim() })
   }
   return rows
 }

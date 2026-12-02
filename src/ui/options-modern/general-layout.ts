@@ -193,6 +193,7 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
   //   ⇒ 必须把 `data-v2-number` 一起搬到新行上，否则第二遍读不到标记
   //   ⇒ 数字行会退化成普通行（实测 input 变成 170×37、栅格列丢失）。
   if (row.dataset.v2Number) modernRow.dataset.v2Number = row.dataset.v2Number
+  if (row.dataset.v2ManagedHint) modernRow.dataset.v2ManagedHint = row.dataset.v2ManagedHint
   // ⚠️ F-123：`data-settings-target` 是原版搜索定位用的语义 id
   //   （`En()` 用 `querySelector('[data-settings-target="<id>"]')` 找行并高亮）。
   //   重建行时必须一起搬过去，否则搜索点不中目标。
@@ -222,8 +223,55 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
       existingCopy?.querySelector('small')?.textContent ??
       ''
     ).trim()
-    if (title) copy.appendChild(createEl('strong', '', title))
-    if (desc) copy.appendChild(createEl('small', '', desc))
+    // ⚠️ 原版快捷键页的 copy 是 `<h3>` + `<p>`（`options-v2.css:1413-1415`：
+    //   `.settings-v2-shortcut-row h3` / `.settings-v2-shortcut-row p`），
+    //   其余页是 `strong` + `small`。
+    const isShortcut = rowClass?.includes('shortcut-row') ?? false
+    if (title) copy.appendChild(createEl(isShortcut ? 'h3' : 'strong', '', title))
+    if (desc) copy.appendChild(createEl(isShortcut ? 'p' : 'small', '', desc))
+    // ⚠️ 2026-12-03：快捷键行还要带上原版 `V2t()` 的尾巴
+    //   （`entry.js:116106-116128`）：说明 + 「此快捷键必须在」+
+    //   `button.settings-v2-shortcut-browser-link`（文案「浏览器扩展快捷键」）+
+    //   「页面中更改。」。这段被当纯文本塞进 `<small>` 会丢掉链接语义。
+    // ⚠️ 只有 **浏览器管理** 的快捷键（原版 `e.native`，`entry.js:116169`）
+    //   才显示「此快捷键必须在…页面中更改」这段；其余是录制型（recorder），
+    //   只显示说明。真机实测：12 行里只有 `toggleTranslatePage`（+ 侧边栏，§3.2 排除）
+    //   带这段提示，行高 43；其余 41 / 57。
+    // 首跑时原始 `<button.settings-v2-shortcut-browser-link>` 还在 row 里；
+    // 二跑（重组卡片）时它已在上一遍生成的结构里 —— 两种都要能命中。
+    // ⚠️ 链接按钮在**原始 `.hint` 内部**（`V2t()` 把它渲染进 `<p>`），
+    //   而 `.hint` 已被 `controls` 排除 ⇒ 首跑时 `row.querySelector` 命中，
+    //   但 `hint` 节点随后被丢弃；二跑改从已生成的结构里找。
+    // ⚠️ 首跑（`modernizeFields`）**没有传 rowClass** ⇒ `isShortcut` 为 false，
+    //   但该行确实带 `.settings-v2-shortcut-browser-link`（HTML 里就是快捷键行的标记）
+    //   ⇒ 用它作为「这是 native 快捷键行」的判据，与 rowClass 解耦。
+    // ⚠️ 首跑会把 `.hint` 拆进 `p/small`，**按钮随之丢失** ⇒ 首跑时把
+    //   「这行带 native 提示」记进 dataset，二跑（重组卡片）从 dataset 读回。
+    const hasManagedHint =
+      !!row.querySelector('.settings-v2-shortcut-browser-link') || row.dataset.v2ManagedHint === '1'
+    if (hasManagedHint) modernRow.dataset.v2ManagedHint = '1'
+    const managedHint = hasManagedHint ? true : null
+    if (hasManagedHint && desc) {
+      const para = copy.querySelector('p')
+      if (para) {
+        para.append(
+          document.createTextNode(' '),
+          createEl('span', '', '此快捷键必须在'),
+          (() => {
+            const btn = createEl<HTMLButtonElement>(
+              'button',
+              'settings-v2-shortcut-browser-link',
+              '浏览器扩展快捷键',
+            )
+            btn.type = 'button'
+            btn.dataset.shortcutsLink = ''
+            return btn
+          })(),
+          createEl('span', '', '页面中更改。'),
+        )
+      }
+    }
+    void managedHint // 首跑来源标记
     modernRow.appendChild(copy)
   }
   if (liveHint) modernRow.appendChild(liveHint)
@@ -593,7 +641,12 @@ export function rebuildCardsByMarker(
     card.appendChild(header)
     const inner = createEl('div', 'settings-v2-webpage-card')
     for (const row of byCard.get(spec.key) ?? []) {
-      inner.appendChild(modernizeRow(row))
+      // ⚠️ 2026-12-03（行级复验）：快捷键页的行是
+      //   `.settings-v2-shortcut-row`（`min-height:41; gap:24`，
+      //   `options-v2.css:1411-1415`），文案是 `h3`(标题) + `p`(说明)
+      //   而不是 `strong` + `small`。此前统一产出 `general-row`
+      //   ⇒ 类名与内部标签都不对（实测原版 12 行里 11 行是 shortcut-row）。
+      inner.appendChild(modernizeRow(row, 'settings-v2-shortcut-row'))
     }
     card.appendChild(inner)
     column.appendChild(card)
@@ -1181,6 +1234,9 @@ export function groupSectionCards(
     // ⚠️ **不能用 `settings-v2-section`**：`activate()` 会把所有
     //   `section.settings-v2-section` 设成 `hidden`（分区切换），分组卡不是分区，
     //   用它就会被一并隐藏 ⇒ 实测整块高度 0、页面只剩「保存」按钮。
+    // ⚠️ 2026-12-03（行级复验）：导入/导出 / 术语库的行是
+    //   `.settings-v2-form-row`（`min-height:41; gap:20`，`options-v2.css:1528`），
+    //   不是 `general-row`（`min-height:40`）。
     const isScene = mode === 'scene'
     // 场景页：`section.settings-v2-section` > `div.settings-v2-scene-card`
     //（原版真机：`.settings-v2-selection-enable-card` 732×55、padding 16、gap 16）。
@@ -1248,7 +1304,7 @@ export function groupSectionCards(
       if (spec.description) {
         card.appendChild(createEl('p', 'settings-v2-section-description', spec.description))
       }
-      for (const row of rows) card.appendChild(row)
+      for (const row of rows) card.appendChild(modernizeRow(row, 'settings-v2-form-row'))
     }
     wrapper.appendChild(card)
   }

@@ -499,10 +499,6 @@
     "message": "+ Shift to translate / restore this paragraph",
     "description": "+ Shift 翻译/还原该段"
   },
-  "ui_3d813453": {
-    "message": "Reset",
-    "description": "重置"
-  },
   "ui_3d9c6e24": {
     "message": "Always translate",
     "description": "总是翻译"
@@ -730,10 +726,6 @@
   "ui_5832a3ff": {
     "message": "Trigger effect",
     "description": "触发效果"
-  },
-  "ui_58333db9": {
-    "message": "Import from file",
-    "description": "从文件导入"
   },
   "ui_58b22e0f": {
     "message": "Temporary translation editing",
@@ -1251,10 +1243,6 @@
     "message": "Hover a paragraph and press the shortcut on the right to translate it",
     "description": "鼠标悬停段落时，按下右侧快捷键即可翻译该段落"
   },
-  "ui_89c0ca2f": {
-    "message": "Change it on the browser extension shortcuts page",
-    "description": "需在浏览器扩展快捷键页面中修改"
-  },
   "ui_8a3e5d19": {
     "message": "Websites where selection translation is disabled (matched ⇒ no selection translation popup)",
     "description": "禁用划词翻译的网址（命中 ⇒ 该网站不弹划词翻译）"
@@ -1511,10 +1499,6 @@
     "message": "Original first",
     "description": "原文在前"
   },
-  "ui_a5f1fc06": {
-    "message": "Include the glossary",
-    "description": "包含术语库"
-  },
   "ui_ab7f1478": {
     "message": "Translation display style",
     "description": "译文显示样式"
@@ -1546,10 +1530,6 @@
   "ui_ad9cc268": {
     "message": "Concurrency",
     "description": "并发数"
-  },
-  "ui_af56d18c": {
-    "message": "Export to file",
-    "description": "导出到文件"
   },
   "ui_afa64490": {
     "message": "wavy lines",
@@ -1619,10 +1599,6 @@
     "message": "Enhanced mode validates paragraph completeness, retries missing content locally, and adapts batch size to the text and model, which is more stable and suits most users.",
     "description": "增强模式会自动校验段落完整性、局部重试缺失内容，并根据文本和模型能力动态调整批次，翻译更稳定，适合大多数用户。"
   },
-  "ui_be576341": {
-    "message": "Reset settings",
-    "description": "重置设置"
-  },
   "ui_be6288e2": {
     "message": "Hover translation",
     "description": "鼠标悬停翻译"
@@ -1650,10 +1626,6 @@
   "ui_c246b95a": {
     "message": "Dotted lines",
     "description": "虚线下划线"
-  },
-  "ui_c2f043a4": {
-    "message": "Press and hold to translate the paragraph under the cursor",
-    "description": "按住时翻译鼠标所在段落"
   },
   "ui_c315f6a0": {
     "message": "No matching settings found",
@@ -1966,5 +1938,77 @@
   "ui_7cfa5c33": {
     "message": "Restore default style",
     "description": "恢复默认样式"
+  },
+  "ui_be0db059": {
+    "message": "Export settings file",
+    "description": "导出设置文件"
+  },
+  "ui_cb760791": {
+    "message": "Import settings file",
+    "description": "导入设置文件"
+  },
+  "ui_7915d2a6": {
+    "message": "Include glossary in exports",
+    "description": "导出时包含术语库"
+  },
+  "ui_1ee21ad2": {
+    "message": "Restore default settings",
+    "description": "恢复默认设置"
+  },
+  "ui_23354503": {
+    "message": "Turn webpage translation on or off.",
+    "description": "开启或关闭网页翻译。"
+  },
+  "ui_fa5cbb3e": {
+    "message": "Press the shortcut to translate the input box content into the target language.",
+    "description": "点击快捷键将输入框内容翻译为目标语言"
+  },
+  "ui_04446bb5": {
+    "message": "Press this shortcut to automatically translate any text under the mouse pointer on the page. Press again to turn off this auto-translation feature.",
+    "description": "按下这个快捷键后，在页面上，只要鼠标指向任何一段文字，就会自动翻译这段文字。再按一次快捷键，就可以关闭这个自动翻译功能。"
+  },
+  "ui_6ad1cff0": {
+    "message": "Translate the entire page area. By default, we translate the main area of the page, use this shortcut to specifically translate the entire area",
+    "description": "切换网页译文可见状态"
+  },
+  "ui_7ea4533d": {
+    "message": "Translate only the main area of the page. If you have enabled translating all areas in advanced settings, use this shortcut to specifically translate the main area",
+    "description": "仅翻译页面主要区域，当你在进阶设置里启用了翻译页面全部区域后，你可以使用这个快捷键来专门翻译页面的主要区域"
+  },
+  "ui_a0ef2a63": {
+    "message": "Translation mask refers to the blur effect in the translation style (learning mode). When activated, it temporarily applies a blur effect to the translated text, facilitating learning",
+    "description": "翻译遮罩是指译文样式里的模糊效果（学习模式），开启后临时对译文使用模糊效果，方便学习"
+  },
+  "ui_b048825b": {
+    "message": "Translate the rest of the current page continuously.",
+    "description": "连续翻译当前页面剩余内容。"
+  },
+  "ui_58821a24": {
+    "message": "\"Only translation mode\" refers to only displaying the translation. If the webpage has not been translated yet, it will switch modes and translate.",
+    "description": "在双语与仅译文之间切换。"
+  },
+  "ui_2d4402bd": {
+    "message": "Press once to prioritize Immersive Translate settings for bilingual subtitles; press again to prioritize the video's built-in machine-translated subtitles. This shortcut changes the global setting.",
+    "description": "预先翻译当前视频的可用字幕。"
+  },
+  "ui_be576341": {
+    "message": "Reset settings",
+    "description": "重置设置"
+  },
+  "ui_4ca29063": {
+    "message": "Resetting saves a snapshot of the current configuration, clears local settings and the translation cache, and may overwrite the account's cloud configuration.",
+    "description": "重置会保存当前配置历史、清理本地配置和翻译缓存，且可能覆盖账户云端配置。"
+  },
+  "ui_45108433": {
+    "message": "This shortcut must be changed on the",
+    "description": "此快捷键必须在"
+  },
+  "ui_bc2d64ac": {
+    "message": "Browser extension shortcuts",
+    "description": "浏览器扩展快捷键"
+  },
+  "ui_7a6197dd": {
+    "message": "page.",
+    "description": "页面中更改。"
   }
 }
