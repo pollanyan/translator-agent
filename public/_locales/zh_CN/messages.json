@@ -119,6 +119,10 @@
     "message": "字体粗细",
     "description": "字体粗细"
   },
+  "ui_0f4950fb": {
+    "message": "仅翻译",
+    "description": "仅翻译"
+  },
   "ui_0fae8ca5": {
     "message": "设置字体",
     "description": "设置字体"
@@ -130,6 +134,10 @@
   "ui_12dc9a87": {
     "message": "语言对",
     "description": "语言对"
+  },
+  "ui_1306e362": {
+    "message": "直接翻译该段",
+    "description": "直接翻译该段"
   },
   "ui_1348c8f8": {
     "message": "多段提示词",
@@ -178,6 +186,14 @@
   "ui_1a7c3e58": {
     "message": "选择文字后的触发方式",
     "description": "选择文字后的触发方式"
+  },
+  "ui_1ae592d0": {
+    "message": "设置悬停翻译时需要按住的按键",
+    "description": "设置悬停翻译时需要按住的按键"
+  },
+  "ui_1bcdb02d": {
+    "message": "翻译 / 还原",
+    "description": "翻译 / 还原"
   },
   "ui_1bcf63e1": {
     "message": "恢复为默认颜色",
@@ -251,6 +267,18 @@
     "message": "翻译",
     "description": "翻译"
   },
+  "ui_23202611": {
+    "message": "仅还原",
+    "description": "仅还原"
+  },
+  "ui_23e39917": {
+    "message": "+ Alt 翻译/还原该段",
+    "description": "+ Alt 翻译/还原该段"
+  },
+  "ui_2606e4c8": {
+    "message": "可为特定网站设置规则，禁止在该网站使用划词翻译。",
+    "description": "可为特定网站设置规则，禁止在该网站使用划词翻译。"
+  },
   "ui_2678ab6c": {
     "message": "当前网站翻译设置",
     "description": "当前网站翻译设置"
@@ -311,10 +339,6 @@
     "message": "翻译这些网址上的页面时，会忽略页面适配规则指定的翻译范围和排除选择器，尝试翻译更多内容。保存后，新打开或刷新的页面生效。",
     "description": "翻译这些网址上的页面时，会忽略页面适配规则指定的翻译范围和排除选择器，尝试翻译更多内容。保存后，新打开或刷新的页面生效。"
   },
-  "ui_2c9f6b35": {
-    "message": "可为特定网站设置规则，禁止在该网站使用划词翻译",
-    "description": "可为特定网站设置规则，禁止在该网站使用划词翻译"
-  },
   "ui_2d1828de": {
     "message": "划词翻译",
     "description": "划词翻译"
@@ -343,13 +367,13 @@
     "message": "分钟",
     "description": "分钟"
   },
+  "ui_2f205f7a": {
+    "message": "再次触发时对已翻译段落的行为",
+    "description": "再次触发时对已翻译段落的行为"
+  },
   "ui_2f4e17da": {
     "message": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。",
     "description": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。"
-  },
-  "ui_2f6a8d13": {
-    "message": "目标语言与原语言相同时",
-    "description": "目标语言与原语言相同时"
   },
   "ui_2f7b6c48": {
     "message": "划词翻译规则",
@@ -463,10 +487,6 @@
     "message": "中日韩、英法德等近似语言互译时，自动增强区分效果",
     "description": "中日韩、英法德等近似语言互译时，自动增强区分效果"
   },
-  "ui_3c7e2a15": {
-    "message": "点击图标",
-    "description": "点击图标"
-  },
   "ui_3c7f1a85": {
     "message": "深色",
     "description": "深色"
@@ -479,6 +499,10 @@
     "message": "保存失败，请重试",
     "description": "保存失败，请重试"
   },
+  "ui_3d774c6e": {
+    "message": "+ Shift 翻译/还原该段",
+    "description": "+ Shift 翻译/还原该段"
+  },
   "ui_3d813453": {
     "message": "重置",
     "description": "重置"
@@ -486,10 +510,6 @@
   "ui_3d9c6e24": {
     "message": "总是翻译",
     "description": "总是翻译"
-  },
-  "ui_3d9c7b46": {
-    "message": "再次触发时对已翻译段落的行为",
-    "description": "再次触发时对已翻译段落的行为"
   },
   "ui_3e7a5c91": {
     "message": "立即翻译到页面底部",
@@ -534,6 +554,10 @@
   "ui_40acfe5f": {
     "message": "翻译到页面底部",
     "description": "翻译到页面底部"
+  },
+  "ui_413cb386": {
+    "message": "原文与目标语言相同时仍翻译",
+    "description": "原文与目标语言相同时仍翻译"
   },
   "ui_41aab056": {
     "message": "已在本机保存该提供商的 API 密钥；留空不修改。",
@@ -606,10 +630,6 @@
   "ui_4a8c3e17": {
     "message": "跟随系统",
     "description": "跟随系统"
-  },
-  "ui_4a9d7e26": {
-    "message": "不做任何事情",
-    "description": "不做任何事情"
   },
   "ui_4b72312a": {
     "message": "翻译服务配置方式",
@@ -707,6 +727,10 @@
     "message": "配置格式错误",
     "description": "配置格式错误"
   },
+  "ui_5832a3ff": {
+    "message": "触发效果",
+    "description": "触发效果"
+  },
   "ui_58333db9": {
     "message": "从文件导入",
     "description": "从文件导入"
@@ -742,10 +766,6 @@
   "ui_5a9c5336": {
     "message": "自定义设置",
     "description": "自定义设置"
-  },
-  "ui_5b1f8c64": {
-    "message": "按住触发键并把鼠标移到文字上，即翻译该段落",
-    "description": "按住触发键并把鼠标移到文字上，即翻译该段落"
   },
   "ui_5b7e2c19": {
     "message": "选中文字后按该键触发翻译",
@@ -786,10 +806,6 @@
   "ui_5c8a1f37": {
     "message": "手动翻译后的站内自动翻译时长",
     "description": "手动翻译后的站内自动翻译时长"
-  },
-  "ui_5c8b2f19": {
-    "message": "可为特定网站设置规则，禁止在该网站使用划词翻译",
-    "description": "可为特定网站设置规则，禁止在该网站使用划词翻译"
   },
   "ui_5c9d1e42": {
     "message": "免费",
@@ -838,6 +854,10 @@
   "ui_5fded92f": {
     "message": "译文在前",
     "description": "译文在前"
+  },
+  "ui_605da8e7": {
+    "message": "适合需要改写或解释同语言内容的场景",
+    "description": "适合需要改写或解释同语言内容的场景"
   },
   "ui_647e0016": {
     "message": "译文",
@@ -923,10 +943,6 @@
     "message": "总是翻译的语言",
     "description": "总是翻译的语言"
   },
-  "ui_6c1e9b28": {
-    "message": "Shift",
-    "description": "Shift"
-  },
   "ui_6c9d2e47": {
     "message": "译文样式适用网址",
     "description": "译文样式适用网址"
@@ -942,10 +958,6 @@
   "ui_6d2f8a45": {
     "message": "象译 · 翻页通事 - AI 双语网页翻译 — 设置",
     "description": "象译 · 翻页通事 - AI 双语网页翻译 — 设置"
-  },
-  "ui_6d8f1b37": {
-    "message": "鼠标悬停图标时还是点击图标时翻译",
-    "description": "鼠标悬停图标时还是点击图标时翻译"
   },
   "ui_6d8f2a31": {
     "message": "当前实际使用：{1}",
@@ -1031,6 +1043,10 @@
     "message": "AI 专家",
     "description": "AI 专家"
   },
+  "ui_792c3c76": {
+    "message": "+ Ctrl 翻译/还原该段",
+    "description": "+ Ctrl 翻译/还原该段"
+  },
   "ui_7a2c5e83": {
     "message": "添加",
     "description": "添加"
@@ -1038,10 +1054,6 @@
   "ui_7a2c9e38": {
     "message": "触发效果",
     "description": "触发效果"
-  },
-  "ui_7a3c5f19": {
-    "message": "原版默认「仍然翻译」",
-    "description": "原版默认「仍然翻译」"
   },
   "ui_7aa1097c": {
     "message": "已删除 {1}",
@@ -1127,14 +1139,6 @@
     "message": "设置",
     "description": "设置"
   },
-  "ui_7e2b5c91": {
-    "message": "Ctrl",
-    "description": "Ctrl"
-  },
-  "ui_7e2c9b41": {
-    "message": "图标触发",
-    "description": "图标触发"
-  },
   "ui_7e2f8b13": {
     "message": "大模型",
     "description": "大模型"
@@ -1219,6 +1223,10 @@
     "message": "{1}：已开始",
     "description": "$1：已开始"
   },
+  "ui_874a41b3": {
+    "message": "使用方式",
+    "description": "使用方式"
+  },
   "ui_875ce882": {
     "message": "显示小圆点",
     "description": "显示小圆点"
@@ -1230,6 +1238,14 @@
   "ui_87f9264e": {
     "message": "翻译段落所需的最少字符数",
     "description": "翻译段落所需的最少字符数"
+  },
+  "ui_88c770f0": {
+    "message": "鼠标悬停触发",
+    "description": "鼠标悬停触发"
+  },
+  "ui_899cac8d": {
+    "message": "鼠标悬停段落时，按下右侧快捷键即可翻译该段落",
+    "description": "鼠标悬停段落时，按下右侧快捷键即可翻译该段落"
   },
   "ui_89c0ca2f": {
     "message": "需在浏览器扩展快捷键页面中修改",
@@ -1266,10 +1282,6 @@
   "ui_8c369e55": {
     "message": "（无 matches 字段）",
     "description": "（无 matches 字段）"
-  },
-  "ui_8c3e1b57": {
-    "message": "悬停翻译触发键",
-    "description": "悬停翻译触发键"
   },
   "ui_8c3f1b74": {
     "message": "全局默认",
@@ -1359,6 +1371,10 @@
     "message": "当前页面不可翻译",
     "description": "当前页面不可翻译"
   },
+  "ui_965b7d84": {
+    "message": "触发按键",
+    "description": "触发按键"
+  },
   "ui_9660e40e": {
     "message": "分割线",
     "description": "分割线"
@@ -1378,14 +1394,6 @@
   "ui_998318cf": {
     "message": "增强模式",
     "description": "增强模式"
-  },
-  "ui_9a4d7c15": {
-    "message": "立即翻译该段",
-    "description": "立即翻译该段"
-  },
-  "ui_9b1d5c82": {
-    "message": "悬停图标",
-    "description": "悬停图标"
   },
   "ui_9b3e7a15": {
     "message": "不自动翻译的网址",
@@ -1427,17 +1435,9 @@
     "message": "始终仅显示译文的网址",
     "description": "始终仅显示译文的网址"
   },
-  "ui_9c4e1b72": {
-    "message": "翻译 / 还原",
-    "description": "翻译 / 还原"
-  },
   "ui_9c4e7b28": {
     "message": "象译 · 翻页通事 - AI 双语网页翻译",
     "description": "象译 · 翻页通事 - AI 双语网页翻译"
-  },
-  "ui_9d3f8b20": {
-    "message": "选中文字后自动翻译（单词会给出词典式释义）",
-    "description": "选中文字后自动翻译（单词会给出词典式释义）"
   },
   "ui_9d4b6e72": {
     "message": "尚未创建 AI 专家",
@@ -1483,6 +1483,10 @@
     "message": "清理缓存成功",
     "description": "清理缓存成功"
   },
+  "ui_a2273ed2": {
+    "message": "点击触发",
+    "description": "点击触发"
+  },
   "ui_a351bdf3": {
     "message": "当前默认",
     "description": "当前默认"
@@ -1510,6 +1514,10 @@
   "ui_ab8be259": {
     "message": "后台无响应",
     "description": "后台无响应"
+  },
+  "ui_ab998da8": {
+    "message": "自定义快捷键(打开设置)",
+    "description": "自定义快捷键(打开设置)"
   },
   "ui_abc9c529": {
     "message": "当前页面未命中站点规则（{1}）",
@@ -1615,6 +1623,10 @@
     "message": "关于",
     "description": "关于"
   },
+  "ui_bf6447f6": {
+    "message": "选中文本后，以浮层即时显示译文，适用于单词、短句或段落片段的快速翻译。",
+    "description": "选中文本后，以浮层即时显示译文，适用于单词、短句或段落片段的快速翻译。"
+  },
   "ui_c018e24b": {
     "message": "请先选择服务",
     "description": "请先选择服务"
@@ -1686,6 +1698,10 @@
   "ui_c8c7743f": {
     "message": "启用右键菜单项",
     "description": "启用右键菜单项"
+  },
+  "ui_ca5639ee": {
+    "message": "屏蔽网站",
+    "description": "屏蔽网站"
   },
   "ui_ca83af63": {
     "message": "翻译当前输入框内容",
@@ -1927,8 +1943,16 @@
     "message": "开启后，翻译时 AI 会自动关联上下文，深度理解当前语境，翻译质量更优。",
     "description": "开启后，翻译时 AI 会自动关联上下文，深度理解当前语境，翻译质量更优。"
   },
+  "ui_fe659f21": {
+    "message": "图标触发结果方式",
+    "description": "图标触发结果方式"
+  },
   "ui_ff1a65b9": {
     "message": "语言、显示模式与翻译范围",
     "description": "语言、显示模式与翻译范围"
+  },
+  "ui_ffb2b1da": {
+    "message": "不做任何事情",
+    "description": "不做任何事情"
   }
 }

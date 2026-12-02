@@ -10618,3 +10618,77 @@ CSS `styles/options-v2-webpage.css:288-373`。
   提示行正确渲染。
 - 更新 `tests/entry/options-theme-variables.test.ts`（原断言绑在自造类名 `.theme-var-row`
   与补冒号的标签上，已按原版结构与顺序改写）。
+
+## F-132 · 鼠标悬停 / 划词翻译 / 翻译规则 三页逐个 target 对齐（v0.0.126）
+
+F-131 修完「颜色和字号」与「快捷键」后，按用户要求继续把**每一页**的 target 与文案逐个对完。
+
+### 1. 「鼠标悬停」缺「使用方式」分区，且触发键未禁用
+
+原版 `options_v2/entry.js:138409-138560`：
+`section.settings-v2-hover-block[data-settings-target="mouse-hover.trigger"]`
+= `h2`「使用方式」+ `p`「鼠标悬停段落时，按下右侧快捷键即可翻译该段落」，
+卡片内是「触发按键」(`mouse-hover.hold-key`) 与「触发效果」(`mouse-hover.trigger-effect`)；
+`is-disabled` / `fieldset[disabled]` 由 `enabled = mouseHoverHoldKey !== "Off"` 决定
+（`k8e()`，`:115773-115784`）。另有 target→可用性映射 `:142990`
+（`mouse-hover.hold-key` / `-trigger-effect` ← `mouseSupported`）。
+
+我方（修前）：**没有 `mouse-hover.trigger` 分区**（三个 target 平铺），
+且 `hold-key` / `trigger-effect` 未按 `Off` 禁用。已按原版重建该分区。
+
+同时修正触发键下拉文案（原版 `mobile.json`/`zh-CN.json` 的 `mouseHoldKey*`）：
+
+| 值 | 原版 | 我方（修前） |
+|---|---|---|
+| `Off` | 不做任何事情 | 不做任何事情 |
+| `Ctrl` | **+ Ctrl 翻译/还原该段** | Ctrl |
+| `Alt` | **+ Alt 翻译/还原该段** | Alt |
+| `Shift` | **+ Shift 翻译/还原该段** | Shift |
+| `Auto` | **直接翻译该段** | 立即翻译该段 |
+| `MouseHoldKeyPressHold` | + 长按鼠标左键 | + 长按鼠标左键 |
+| `Other` | **自定义快捷键(打开设置)** | 自定义快捷键 |
+
+### 2. 「划词翻译」文案与真值不符、缺说明
+
+原版 `settingsV2.selection.*`（`options_v2/entry.js:126279-126580`，9 个 target）。
+我方 target 集合已对，但**多条文案是自造的**：
+- 启用说明写「选中文字后自动翻译（单词会给出词典式释义）」，
+  原版 `selection.description` = 「选中文本后，以浮层即时显示译文，适用于单词、短句或段落片段的快速翻译。」
+- 语言相同时的标签写「目标语言与原语言相同时」，原版 `sameLanguage`
+  = 「原文与目标语言相同时仍翻译」；提示写「原版默认「仍然翻译」」（**直接把实现备注暴露在界面上**），
+  原版 `sameLanguageDescription` = 「适合需要改写或解释同语言内容的场景」。
+- 「图标触发结果方式」的选项写「悬停图标 / 点击图标」，
+  原版 `selectionTranslationTriggerModeDescriptionForHover` = 「鼠标悬停触发」、
+  `...ForClick` = 「点击触发」。
+
+已全部改回原版真值，并删掉界面上暴露实现备注的提示。
+
+### 3. 「翻译规则」两个 target 名不符
+
+| 位置 | 原版 | 我方（修前） |
+|---|---|---|
+| 「不使用插件的网址」 | **`general.disabled-websites`**（常量 `s3`，`:39520`） | `translation-rules.disabled-websites` |
+| 「其他显示模式与译文样式规则」 | **无 target**（原版这一节没有 `data-settings-target`） | 自造 `translation-rules.display-mode-other` |
+
+改后我方 9 个可用 target 与原版**顺序完全一致**
+（`priority` / `general.disabled-websites` / `translate-area-websites` / `websites` /
+`webpage` / `languages` / `display-mode` / `theme-websites` / `selection-translation`）；
+原版另有 `floating` / `input` / `ai-writing` / `image-tools-websites` 四个，属 SPEC §3.2 排除。
+
+### 4. 遍历确认无差异的页
+
+| 页面 | 结论 |
+|---|---|
+| 翻译服务 | 原版 7 个 target，我方 3 个；缺的 4 个（字幕/圈选/输入/AI Write）属 SPEC §3.2 排除 |
+| 导入/导出 | `export-file` → `import-file` → `include-terms` → `reset` 顺序一致 |
+| 关于 | `about.runtime` / `about.brand` / `about.privacy` 一致；help/community/legal 见 F-130 |
+
+### 5. 回归
+
+`data-settings-target` 唯一性用例（`options-modern-shell.test.ts:220`）在过程中抓到过一次
+真重复（新增 `icon-trigger-mode` 与既有同名行冲突），说明该用例有效。
+
+### 验证
+
+- `npm run check` **2067/2067**；`lint` / `format:check` 干净；`build` 808 条。
+- 真 Edge 1400×1600 逐页 dump target 列表与行文案，逐条与原版 `locales/zh-CN.json` 比对。

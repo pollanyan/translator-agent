@@ -1661,8 +1661,8 @@
             >
               <label for="sel-enable" data-i18n="ui_5c1a7d34">启用划词翻译</label>
               <input type="checkbox" id="sel-enable" />
-              <span class="hint" data-i18n="ui_9d3f8b20">
-                选中文字后自动翻译（单词会给出词典式释义）
+              <span class="hint" data-i18n="ui_bf6447f6">
+                选中文本后，以浮层即时显示译文，适用于单词、短句或段落片段的快速翻译。
               </span>
             </div>
             <!--
@@ -1728,12 +1728,11 @@
               id="sel-icon-mode-row"
               hidden
             >
-              <label for="sel-icon-mode" data-i18n="ui_7e2c9b41">图标触发</label>
+              <label for="sel-icon-mode" data-i18n="ui_fe659f21">图标触发结果方式</label>
               <select id="sel-icon-mode">
-                <option value="hover" data-i18n="ui_9b1d5c82">悬停图标</option>
-                <option value="click" data-i18n="ui_3c7e2a15">点击图标</option>
+                <option value="hover" data-i18n="ui_88c770f0">鼠标悬停触发</option>
+                <option value="click" data-i18n="ui_a2273ed2">点击触发</option>
               </select>
-              <span class="hint" data-i18n="ui_6d8f1b37">鼠标悬停图标时还是点击图标时翻译</span>
             </div>
             <!--
               划词图标样式（原版 options_v2/entry.js:126421 附近，
@@ -1751,6 +1750,7 @@
               </select>
               <span class="hint" data-i18n="ui_5e3a7c19">选择文字后显示的图标样式</span>
             </div>
+
             <!--
               自动朗读译文（原版 options_v2/entry.js:126495 附近，
               文案 settingsV2.selection.autoRead / autoReadDescription）。
@@ -1791,12 +1791,12 @@
               data-v2-card="selection-translation.result"
               data-settings-target="selection-translation.same-language"
             >
-              <label for="sel-same-lang" data-i18n="ui_2f6a8d13">目标语言与原语言相同时</label>
+              <label for="sel-same-lang" data-i18n="ui_413cb386">原文与目标语言相同时仍翻译</label>
               <select id="sel-same-lang">
                 <option value="always" data-i18n="ui_8c1b5e72">仍然翻译</option>
                 <option value="skip" data-i18n="ui_4d9e7a36">跳过不翻译</option>
               </select>
-              <span class="hint" data-i18n="ui_7a3c5f19">原版默认「仍然翻译」</span>
+              <span class="hint" data-i18n="ui_605da8e7">适合需要改写或解释同语言内容的场景</span>
             </div>
             <!--
               「规则与例外」（原版 `selection-translation.rules` 区块，
@@ -1820,8 +1820,8 @@
             >
               <div class="settings-v2-rule-summary">
                 <span class="settings-v2-rule-summary-copy">
-                  <strong data-i18n="ui_2c9f6b35">屏蔽网站</strong>
-                  <small data-i18n="ui_5c8b2f19">
+                  <strong data-i18n="ui_ca5639ee">屏蔽网站</strong>
+                  <small data-i18n="ui_2606e4c8">
                     可为特定网站设置规则，禁止在该网站使用划词翻译
                   </small>
                 </span>
@@ -1885,40 +1885,55 @@
               `enabled = (generalRule.mouseHoverHoldKey !== "Off")`。
               ⇒ v0.0.86 自造的 `generalRule.mouseHoverEnable` 已删除（v0.0.87）。
             -->
-            <div
-              class="row"
-              data-v2-card="mouse_hover.title"
-              data-settings-target="mouse-hover.hold-key"
+            <!-- 原版「使用方式」分区（`options_v2/entry.js:138409-138560`）：
+                 外层 `section.settings-v2-section.settings-v2-hover-block` +
+                 `data-settings-target="mouse-hover.trigger"`，含
+                 `h2`「使用方式」+ `p`「鼠标悬停段落时，按下右侧快捷键即可翻译该段落」，
+                 卡片里是「触发按键」(`mouse-hover.hold-key`) 与
+                 「触发效果」(`mouse-hover.trigger-effect`) 两项。
+                 `is-disabled` / `fieldset[disabled]` 由 `enabled` 决定。 -->
+            <section
+              class="settings-v2-hover-block"
+              data-settings-target="mouse-hover.trigger"
+              tabindex="-1"
             >
-              <label for="mh-trigger" data-i18n="ui_8c3e1b57">悬停翻译触发键</label>
-              <select id="mh-trigger">
-                <option value="Off" data-i18n="ui_4a9d7e26">不做任何事情</option>
-                <option value="Ctrl" data-i18n="ui_7e2b5c91">Ctrl</option>
-                <option value="Alt" data-i18n="ui_2d8f6a43">Alt</option>
-                <option value="Shift" data-i18n="ui_6c1e9b28">Shift</option>
-                <option value="Auto" data-i18n="ui_9a4d7c15">立即翻译该段</option>
-                <option value="MouseHoldKeyPressHold" data-i18n="ui_3e7c2d89">
-                  + 长按鼠标左键
-                </option>
-                <option value="Other" data-i18n="ui_9f4c1d73">自定义快捷键</option>
-              </select>
-              <span class="hint" data-i18n="ui_5b1f8c64">
-                按住触发键并把鼠标移到文字上，即翻译该段落
-              </span>
-            </div>
-            <div
-              class="row"
-              data-v2-card="mouse_hover.usage"
-              data-settings-target="mouse-hover.trigger-effect"
-            >
-              <label for="mh-effect" data-i18n="ui_7a2c9e38">触发效果</label>
-              <select id="mh-effect">
-                <option value="translateRestore" data-i18n="ui_9c4e1b72">翻译 / 还原</option>
-                <option value="translateOnly" data-i18n="ui_2e7d5c19">仅翻译</option>
-                <option value="restoreOnly" data-i18n="ui_6a1f8e34">仅还原</option>
-              </select>
-              <span class="hint" data-i18n="ui_3d9c7b46">再次触发时对已翻译段落的行为</span>
-            </div>
+              <div class="settings-v2-hover-heading">
+                <h2 data-i18n="ui_874a41b3">使用方式</h2>
+                <p data-i18n="ui_899cac8d">鼠标悬停段落时，按下右侧快捷键即可翻译该段落</p>
+              </div>
+              <fieldset class="settings-v2-hover-card">
+                <div
+                  class="row"
+                  data-v2-card="mouse_hover.usage"
+                  data-settings-target="mouse-hover.hold-key"
+                >
+                  <label for="mh-trigger" data-i18n="ui_965b7d84">触发按键</label>
+                  <select id="mh-trigger">
+                    <option value="Off" data-i18n="ui_ffb2b1da">不做任何事情</option>
+                    <option value="Ctrl" data-i18n="ui_792c3c76">+ Ctrl 翻译/还原该段</option>
+                    <option value="Alt" data-i18n="ui_23e39917">+ Alt 翻译/还原该段</option>
+                    <option value="Shift" data-i18n="ui_3d774c6e">+ Shift 翻译/还原该段</option>
+                    <option value="Auto" data-i18n="ui_1306e362">直接翻译该段</option>
+                    <option value="MouseHoldKeyPressHold">+ 长按鼠标左键</option>
+                    <option value="Other" data-i18n="ui_ab998da8">自定义快捷键(打开设置)</option>
+                  </select>
+                  <span class="hint" data-i18n="ui_1ae592d0">设置悬停翻译时需要按住的按键</span>
+                </div>
+                <div
+                  class="row"
+                  data-v2-card="mouse_hover.usage"
+                  data-settings-target="mouse-hover.trigger-effect"
+                >
+                  <label for="mh-effect" data-i18n="ui_5832a3ff">触发效果</label>
+                  <select id="mh-effect">
+                    <option value="translateRestore" data-i18n="ui_1bcdb02d">翻译 / 还原</option>
+                    <option value="translateOnly" data-i18n="ui_0f4950fb">仅翻译</option>
+                    <option value="restoreOnly" data-i18n="ui_23202611">仅还原</option>
+                  </select>
+                  <span class="hint" data-i18n="ui_2f205f7a">再次触发时对已翻译段落的行为</span>
+                </div>
+              </fieldset>
+            </section>
             <!--
               翻译服务（原版 `settingsV2.common.translationService`，
               `options_v2/entry.js:138441` 附近的 `mouse-hover.translation-service`）：
@@ -2054,7 +2069,7 @@
             -->
             <div
               class="settings-v2-rules-block"
-              data-settings-target="translation-rules.disabled-websites"
+              data-settings-target="general.disabled-websites"
               tabindex="-1"
             >
               <h3 data-i18n="ui_6b4e9c27">不使用插件的网址</h3>
@@ -2396,11 +2411,7 @@
               `translationModeLanguagePattern.dualMatches`（`ixt()` / `oxt()`）。
               ⚠️ 原版这一节**没有** `data-settings-target` ⇒ 它不属于十个命名 section。
             -->
-            <div
-              class="settings-v2-rules-block"
-              data-settings-target="translation-rules.display-mode-other"
-              tabindex="-1"
-            >
+            <div class="settings-v2-rules-block" tabindex="-1">
               <h3 data-i18n="ui_8e5c3a19">其他显示模式与译文样式规则</h3>
               <div class="settings-v2-rule-tabs" id="rules-dual-tabs">
                 <button type="button" class="is-active" data-mode="urls" data-i18n="ui_2a6f8c37">

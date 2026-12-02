@@ -4,6 +4,28 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-02 版本 0.0.126（鼠标悬停 / 划词翻译 / 翻译规则 三页逐个 target 对齐）**:
+> 把 F-131 之外的每一页也逐个 target 对完。
+> - **「鼠标悬停」缺「使用方式」分区**：原版是
+>   `section.settings-v2-hover-block[data-settings-target="mouse-hover.trigger"]`
+>   （`entry.js:138409-138560`），含 h2「使用方式」+ 说明，卡片内是「触发按键」
+>   (`mouse-hover.hold-key`) 与「触发效果」(`mouse-hover.trigger-effect`)，
+>   且按 `mouseHoverHoldKey !== "Off"` 加 `is-disabled` / `fieldset[disabled]`。
+>   我方三个 target 平铺、无分区、未禁用。已重建。
+>   同时触发键下拉文案改回原版（`+ Ctrl 翻译/还原该段`、`直接翻译该段`、
+>   `自定义快捷键(打开设置)`），此前写成了裸 `Ctrl`/`立即翻译该段`。
+> - **「划词翻译」多条文案是自造的**：启用说明、`sameLanguage` 标签与提示
+>   （提示原文竟是「原版默认「仍然翻译」」，把实现备注暴露在界面上）、
+>   图标触发选项（`悬停图标/点击图标` → `鼠标悬停触发/点击触发`）。全部改回
+>   `settingsV2.selection.*` 真值。
+> - **「翻译规则」两个 target 名不符**：「不使用插件的网址」应为原版常量
+>   `general.disabled-websites`（`:39520`），我方写成 `translation-rules.disabled-websites`；
+>   「其他显示模式与译文样式规则」原版**没有** target，我方自造了
+>   `translation-rules.display-mode-other`。改后 9 个可用 target 与原版顺序完全一致。
+> - 遍历确认「翻译服务」「导入/导出」「关于」三页无新差异（缺的 target 均为 SPEC §3.2 排除）。
+> - 登记 `ALIGNMENT-ORIGINAL.md` **F-132**。
+> - 门禁：check **2067/2067**、lint/format 干净、build 808 条、版本四处一致 0.0.126。
+
 > **2026-12-02 版本 0.0.125（颜色和字号弹层 + 快捷键页按原版重做）**:
 > 用户实测指出只对比了首层、没点开各界面。按要求做全界面遍历后修掉两类真实缺陷。
 > - **「颜色和字号」弹层几乎全错**：行容器是自造 `div.theme-var-row`（原版
