@@ -33,9 +33,9 @@
           <p class="sr-only" id="config-search-status" role="status" aria-live="polite"></p>
         </search>
         <!--
-          左侧导航按原插件 v1.34.4 **源码**对齐：
-            recovery-v1.34.4-unpack/wakaru-unpack/options/entry.js:123842-123957
-            （`pit()` 构造导航数组，逐项 { name: t_1(key), props: { href } }）
+          左侧导航按原插件 v1.35.4 **源码**对齐：
+            recovery-v1.35.4-unpack/wakaru-unpack/options_v2/entry.js:9408 起
+            （导航分组的 `items` 数组，逐项 { id, labelKey, iconPath, target }）
           原版 16 项，按 SPEC §3.2 排除下列分区：
             AI Write（#writing）、视频字幕（#subtitle）、漫画/图片（#manga）、
             输入框翻译（#input）、悬浮球（#floating）
@@ -284,8 +284,9 @@
 
             <!--
               译文显示样式：**属于 #general 基本设置**（原版 evidence：
-              recovery-v1.34.4-unpack/wakaru-unpack/options/entry.js:36794「译文显示样式」
-              / 36795 描述 / 36786 主题下拉 / 37778「设置字体」折叠）。
+              v1.35.4：`locales/zh-CN.json` 的 `settingsV2.theme.*` 文案段
+              + `recovery-v1.35.4-unpack/original-1354/options-modern.html` 的
+              「译文显示样式」卡片；v1.34.4 旧坐标 entry.js:36794-37778 已不再对应）。
               上一版把它错放在「AI 术语库」分区 ⇒ 2026-11-14 归位。
             -->
             <h3 data-i18n="ui_4fbb9dd5">译文显示样式</h3>

@@ -57,8 +57,12 @@
 | 出厂配置字段        | `// 出厂：default_config.json → <字段路径>`  | `// 出厂：default_config.json → rules` |
 | 本文档条目          | `// DESIGN §<节号>`                          | `// DESIGN §4.4.2`                     |
 
-**坐标口径**：偏移与模块坐标指向的是 `recovery-v1.34.4-*/` 里的**依据资产**，
-不是我方源码行号。模块名会随构建漂移，换版本后按代码内容重新定位，不得按文件名猜测。
+**坐标口径**：偏移与模块坐标指向 `recovery-v1.34.4-*/` 里的**历史依据资产**——
+该目录已于 2026-12-02 归档到 `~/translator-agent-recovery-archive/`，**不在工作区**。
+本表的 `content_main/*.js`、`mK_2.js`、`Se.js`、`gK_2.js` 等模块名**只对 v1.34.4 成立**；
+v1.35.4 已全部漂移，**不得据此在 `recovery-v1.35.4-unpack/` 里找代码**，
+应按代码内容重新定位。当前基线证据在 `recovery-v1.35.4-unpack/original-1354/`
+（出厂配置 / UI）与 `wakaru-unpack/`（模块树）。
 我方源码行号（`src/content/index.ts:1080` 等）同样被过程文档引用，属于另一套坐标，
 **拆分或移动源码时必须同步维护**，详见 `SPEC.md` 附录 A.3。
 
@@ -1194,7 +1198,8 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 - 回归保护：`tests/content/scanner.test.ts` 的「站点规则正文容器」用例组。
 
 > **实现口径**：站点规则以 **JSON 数据文件**形式随扩展打包
-> （`src/shared/data/site-rules.json`，由构建脚本从 `recovery-v1.34.4-unpack/` 生成），
+> （`dist/site-rules.json`，由 `scripts/build.mjs` 从
+> `recovery-v1.35.4-unpack/original-1354/default_config.json` 生成，808 条），
 > **不打进 JS 源码字符串**，避免 500KB+ 的 bundle。
 
 ---

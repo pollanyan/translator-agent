@@ -639,8 +639,8 @@ https://en.wikipedia.org/wiki/Translation
 > | Edge 加载 / manifest 权限   | ✅                | e2e 16/16；`manifest.json` 无 `webRequest` / `sidePanel` / `offscreen`                                                                                                                                                                                                       |
 > | 4 网址 × 4 组合完成整页翻译 | ✅ 采完           | `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md` 两节各 16 行；Chrome **16/16**、Edge **16/16** 达标（2026-11-13 复采）                                                                                                                                                  |
 > | 对比测试达到验收阈值        | ✅ **32/32 达标** | 详见下方「对比测试达标口径」。F-033 修好 P4-C3；Edge P4-C4 旧 ❌ 定案为**原版侧采集态波动**（F-034 降级态把 32 个标题元素从 DOM 摘掉，违反 DESIGN §8.1），按既有「不可比即重采」口径重采后全维度 0。阈值/归一化/比较器均未改（F-029）                                        |
-> | 配置保真度                  | ✅                | `npm run verify:config`（124 项声明、801 条规则、提示词逐字、占位符全集、schema 可解析；未登记 0）                                                                                                                                                                           |
-> | 单测与 E2E                  | ✅                | `npm run check` **1224/1224**、`npm run test:e2e` 真浏览器 **16/16**、`npm run test:performance` **4/4**、夹具 9/9，命令见 README                                                                                                                                            |
+> | 配置保真度                  | ✅                | `npm run verify:config`（163 项已声明比对、808 条规则、提示词逐字、占位符全集、schema 可解析；未登记 0）                                                                                                                                                                     |
+> | 单测与 E2E                  | ✅                | `npm run check` **2067/2067**、`npm run test:e2e` 真浏览器 **16/16**、`npm run test:performance` **4/4**、夹具 9/9，命令见 README                                                                                                                                            |
 > | Edge + Chrome 双浏览器      | ✅                | Edge 非接管全自动；Chrome 人工加载 + `--attach` 完成 16 组                                                                                                                                                                                                                   |
 > | 首屏翻译性能门槛            | ✅ 已实测         | ≤3 s（≤50 段）/ ≤30 s（1000 段）/ ≤500 ms（滚动），真浏览器 3 次取中位数 **214/322/259 ms** 全绿。详见 `docs/process/reports/PERFORMANCE-REPORT.md`                                                                                                                          |
 > | 无遥测 / 数据外发边界       | ✅                | `src/` 全量检索无 analytics / telemetry / sentry；密钥只存 `chrome.storage.local` 且不回显                                                                                                                                                                                   |
@@ -781,24 +781,34 @@ https://en.wikipedia.org/wiki/Translation
 `docs/process/BASELINE-HISTORY.md`，两份 DELTA 原文已移出仓库归档，按
 `docs/INDEX.md` §4 的映射解读。
 
-### A.2 依据资产（工作区只保留这一对）
+### A.2 依据资产（工作区只保留 v1.35.4）
 
-统一命名为 **`recovery-<版本>-<功能>/`**，二者互补、职责不可合并，且都被构建 / 门禁 / 单测硬引用：
+统一命名为 **`recovery-<版本>-<功能>/`**。**`recovery-*/` 下的任何文件都不入库**
+（第三方解包 / 反混淆副本，`.gitignore` 整体屏蔽），构建与门禁**直接读原版安装副本里的文件本身**：
 
-| 目录                          | 职责                                                                                             | 删了就坏                                                                |
-| ----------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| `recovery-v1.35.4-unpack/`    | **当前基线**：wakaru 解包 7 bundle、808 条站点规则、出厂配置真值、options_v2 模块树              | `scripts/build.mjs`（生成站点规则）、`scripts/verify-config-parity.mjs` |
-| `recovery-v1.35.4-functions/` | 1.35.4 `default_config.content.json` 真值（配置对账）                                            | `scripts/verify-config-parity.mjs` 的全量配置对账                       |
-| `recovery-v1.34.4-unpack/`    | **历史基线**（证据坐标仍有效）：ESM 模块树、801 条站点规则、103 服务索引、语义映射、出厂配置真值 | 历史证据坐标引用（勿删、勿替换）                                        |
-| `recovery-v1.34.4-functions/` | **历史基线**：`content_main.js` 的 6929 个函数切片、`chrome.i18n.detectLanguage` 插桩 golden     | `tests/content/language-detect.test.ts`                                 |
+| 目录                                     | 职责                                                                                                                                  | 谁在读                                                                                                                        |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `recovery-v1.35.4-unpack/original-1354/` | **当前基线**：v1.35.4 完整安装副本（`default_config{,.content}.json`、`options-modern.html`、`options_v2.js`、`styles/`、`locales/`） | `build.mjs`（808 条规则）、`verify-config-parity.mjs`、`gen-ai-lang-overrides.mjs`、`translation-fonts.test.ts`、全部 UI 取证 |
+| `recovery-v1.35.4-unpack/wakaru-unpack/` | v1.35.4 解包 ESM 模块树（7 bundle）                                                                                                   | `gen-languages-data.mjs`（`content_main/Yi.js` + `options/lo.js`）、`verify-code-parity.mjs`                                  |
+| `recovery-v1.35.4-functions/`            | content 侧出厂真值                                                                                                                    | `verify-config-parity.mjs` 的出厂默认值对账                                                                                   |
+| `.cache/trigram-golden/`                 | CLD 插桩 golden（**采集产物**，可重跑探针重建）                                                                                       | `tests/content/language-detect.test.ts`（缺失时该组 skip，其余断言照跑）                                                      |
 
-**勿删、勿合并**：合并会改变目录内部结构，导致 `docs/` 与代码注释里的深层坐标指针
-（`content_main/entry.js:18094` 之类）整体失效；只换前缀则文件内行号一个都不用动。
+**证据缺失 = 硬失败**：`build` / `verify:config` 在证据缺失时**直接抛错并打印恢复路径**
+（`~/translator-agent-recovery-archive/`），不提供「跳过比对」的降级 —— 静默降级会产出
+没有 808 条站点规则的残缺扩展。唯一例外是 `trigram-golden`：它是对照基线而非构建输入。
+
+**v1.34.4 已整体归档**（2026-12-02）：`recovery-v1.34.4-unpack/` 与
+`recovery-v1.34.4-functions/` 已移出工作区，备份于
+`~/translator-agent-recovery-archive/recovery-v1.34.4-{unpack,functions}.tar.gz`
+（已 `gzip -t` + 解包 `diff -r` 逐字节核对）。`docs/` 与源码注释里的
+`recovery-v1.34.4-*` 坐标是**历史基线、不是活路径**，恢复后仅供可追溯。
 
 其它约束：
 
-- 两个 `original-default-config*.json` 与本机 `~/translator-agent-original-plugin/default_config*.json`
-  逐字节一致，可重建；但 `trigram/` 的插桩取证需要真实浏览器扩展重跑，重建成本最高。
+- 原版出厂配置与 `~/translator-agent-original-plugin/default_config*.json` 逐字节一致，可重建；
+  但 `trigram/` 的插桩取证需要真实浏览器扩展重跑，重建成本最高（脚本随归档一同保存）。
+- 源码注释里的 v1.34.4 坐标（`content_main/entry.js:18094` 之类）**保留原样**：
+  v1.35.4 模块名已全部漂移，改写等于伪造证据。
 - 解包产物里的模块名每次构建都会漂移（1.34.3 的 `EP.js` 在 1.34.4 叫 `DP.js`），
   换版本后按**代码内容**而非文件名重新定位证据。
 - 历史基线 `recovery-v1.34.3/` / `recovery-v1.33.3/` 已整体移出工作区，归档于
@@ -818,9 +828,8 @@ node tools/walk-original-source.mjs --fn=NAME   # 在 v1.34.4 content_main.js �
 node tools/walk-original-source.mjs --map       # 重新生成 6929 函数的分类地图
 ```
 
-取证资产说明见 `recovery-v1.34.4-functions/deobfuscated/content_main/INDEX.md`；
-出厂配置真值在 `recovery-v1.35.4-functions/original-default-config.content.json`（当前基线）；
-历史坐标见 `recovery-v1.34.4-functions/`。
+出厂配置真值在 `recovery-v1.35.4-unpack/original-1354/default_config.content.json`（当前基线）；
+v1.34.4 历史坐标见归档（`~/translator-agent-recovery-archive/`）。
 门禁：`npm run verify:config`（144 项声明、**808 条规则**、提示词逐字、占位符全集）与
 `npm run verify:parity`（零出现 / 死配置 / 未接线 / 白名单分母审计）。
 

@@ -341,51 +341,28 @@ MV3 硬约束：content script 与 service worker 必须产出为**单文件、�
 tar -xzf ~/translator-agent-recovery-archive/recovery-v1.34.4-unpack.tar.gz -C .
 ```
 
-**为什么归档**：v1.35.4 已提供全部等价证据（语言码表 128/128、6 套语言名、出厂配置、
-函数走读可经 `walk-original-source.mjs --export` 从 `~/translator-agent-original-plugin/`
-重建），留着 v1.34.4 只会让证据源出现两个版本、易混淆。
+**为什么归档**：v1.35.4 已提供全部等价证据（语言码表 128/128、6 套语言名、出厂配置 808 条规则、
+函数走读可经 `walk-original-source.mjs --export` 从 `~/translator-agent-original-plugin/` 重建），
+留着 v1.34.4 只会让证据源出现两个版本、易混淆。
 
-**仍保留的历史说明**（解读归档前的旧文档）：
+**三件必须知道的事**：
 
-- 2026-11-11 由 `recovery/`（无版本号）+ `recovery-v1.34.4/`（带版本号）统一改名而来，
-  职责不同（模块树 vs 函数级切片），**刻意不合并**：合并会让历史报告里几百条
-  `content_main/entry.js:18094` 这类深层坐标指针整体失效，只换前缀可保留文件内行号。
-- **旧名解读（历史档案）**：`CHANGELOG.md`、`.workbuddy/memory/*.md` 与归档的
-  `DELTA-1.*.md` 保留当时写法，其中 `recovery/` 指 `recovery-v1.34.4-unpack/`，
-  `recovery-v1.34.4/` 指 `recovery-v1.34.4-functions/`；`docs/README.md` 指 `docs/INDEX.md`。
-  活跃文档、源码注释、脚本、`.gitignore` 已全量换成新名，映射表见 `docs/INDEX.md` §4。
-- `recovery-v1.34.4-unpack/wakaru-unpack/` 与 `recovery-v1.34.4-functions/{deobfuscated,trigram}/`
-  是**原插件源码副本**，内含业务字符串 `"recovery"`；批量替换目录名时必须排除，勿误改。
-  尤其 `trigram/xG.reference.mjs` 是取证原件，md5 不得变化。
-- 完整证据指针索引见 `recovery-v1.34.4-unpack/README.md`。主要资产：
-  `original-services-index.json`（103 服务注册表）、`original-default-config*.json`（含 801 条站点规则）、
-  `deobfuscated/content_main/`（关键服务模块可读副本）、`semantic-notes/`（符号 → 语义）、
-  `key-modules-scan.json`（关键字 → 模块文件反向索引）。
-- **历史基线已归档到仓库外**（2026-11-11）：`recovery-v1.34.3/`、`recovery-v1.33.3/`
-  移至 `~/translator-agent-recovery-archive/`，含已校验 `*.tar.gz` 快照（6749 / 3652 文件、
-  `gzip -t` 通过、全量逐文件 diff 零差异）与 `originals/` 原始目录双份，**全程只 `mv`、未删除**。
-  v1.33.3 的 `webpack-splits/` 与两个版本的 `wakaru-unpack/` 不入 git，且原插件安装目录已被
-  Edge 自动升级覆盖 ⇒ **物理上不可重建**，勿丢弃归档。历史文档里的旧路径一律指
-  `~/translator-agent-recovery-archive/originals/`；恢复示例：
-  `tar -xzf ~/translator-agent-recovery-archive/recovery-v1.34.3.tar.gz -C .`
-- 两份 DELTA 原文与远端口径旧矩阵归档在 `~/translator-agent-docs-archive/`（只 `mv`、未删除），
-  现行结论整合在 `docs/process/BASELINE-HISTORY.md`。
-- ⚠️ 归档与改名后 `git status` 会出现**一批 `D`**（历史精选证据层与旧路径仍被索引跟踪），
-  是预期结果、不是数据丢失，**别用 `git checkout --` 拉回**；要同步从版本库移除则
-  `git add -A recovery-v1.33.3 recovery-v1.34.3 docs` 后提交（git 会自动识别 rename）。
-- `recovery-v1.34.4-unpack/wakaru-unpack/<bundle>/` 是 strict 解包（ESM 模块树），
-  `-entry-auto/` 是 strict 遗留 `entry.js` 的再拆分。
+1. **源码注释里的 `recovery-v1.34.4-*` 坐标是历史基线、不是活路径**。v1.35.4 的模块名
+   （`mK_2.js` / `st.js` / `Se.js` / `Qi.js` 等）已全部漂移，行号也对不上；保留原坐标只为
+   可追溯。要查 v1.35.4 实现请用 `recovery-v1.35.4-unpack/`。
+2. **历史文档里的旧路径一律指归档**：`CHANGELOG.md`、`ALIGNMENT-ORIGINAL.md`、
+   `docs/process/` 下的大量 `recovery-v1.34.4-*` 指针是当时写下的取证记录，
+   恢复方式就是上面那条 `tar -xzf`，不要以为它们指向工作区。
+3. **旧名解读**：`recovery/`（无版本号）指 `recovery-v1.34.4-unpack/`，
+   `recovery-v1.34.4/`（带版本号）指 `recovery-v1.34.4-functions/`；
+   `docs/README.md` 指 `docs/INDEX.md`。映射表见 `docs/INDEX.md` §4。
 
-**关键证据定位**（实现时按此找证据）：
-DOM 类名常量 `content_main/Se.js:297-309`；服务基类 `content_main/qn.js:64-250`；
-Google 协议 `content_main/DP.js:487`；Bing 协议 `content_main/I6.js:21,369`；
-段落 inline/block 判定 `content_main/entry.js:18094`；
-译文 DOM 构造 `content_main/entry.js:17611`（类名表）、`17695`（容器构造）；
-仅译文 in-place mapping `content_main/entry.js:19768`（`ode`）、`19673`（`Cqe`）；
-富文本占位符 `content_main/entry.js:18046`（`Rce`）、`mK_2.js:18773`（`jre`）。
+更早的历史基线（v1.34.3 / v1.33.3）同样在 `~/translator-agent-recovery-archive/`，
+含已校验 `*.tar.gz` 快照（6749 / 3652 文件、`gzip -t` 通过、全量逐文件 diff 零差异）。
+两份 DELTA 原文与远端口径旧矩阵归档在 `~/translator-agent-docs-archive/`。
 
-> ⚠️ **产物里的模块名每次构建都会漂移**（1.34.3 的 `EP.js` 在 1.34.4 叫 `DP.js`）。
-> 换版本后不要按文件名找证据，要按**被引用的那行代码内容**重新定位。
+⚠️ **别对归档目录做 `git checkout --`**：它们已不在工作区，`git status` 里可能残留历史
+`D` 记录，那是预期结果、不是数据丢失；要同步从版本库移除就用 `git add -A` 后提交。
 
 ## 文档约定
 
