@@ -465,43 +465,70 @@
               我们把字体清单收进 `translationFonts`（出厂 79 项），
               并用 `jm()` 口径（src/shared/font-support.ts）只列本机装了的字体。
             -->
+            <!--
+              「字体」（原版 `nL()`，`options_v2/entry.js:133630-133720`）：
+              **不是下拉**，是一个 `role=listbox` 的**选项列表** + 底部
+              「+ 自定义字体」按钮。真机实测原版：
+              浮层 211×431、`padding:12px 8px`、radius 16、
+              `box-shadow: 0 3px 7px rgb(0 0 0 / 8%)`、
+              列表 max-height 360、每项 195×33（`padding:6px 12px`、radius 8）、
+              选中项 `background: var(--settings-hover)`。
+              CSS 证据：`options-v2-webpage.css:375-445`。
+            -->
             <div
-              class="settings-v2-style-popover"
+              class="settings-v2-style-popover settings-v2-style-font-popover"
               id="p-font-details"
               role="dialog"
               aria-label="字体"
               hidden
             >
-              <div class="settings-v2-style-popover-header">
-                <span class="settings-v2-style-popover-title" data-i18n="ui_c7b16ebe">字体</span>
+              <div class="settings-v2-style-font-list" id="p-font-list">
+                <div role="listbox" aria-label="字体" aria-busy="false"></div>
+              </div>
+              <div class="settings-v2-style-font-footer">
+                <div class="settings-v2-style-custom-font" id="p-font-custom-row" hidden>
+                  <input
+                    type="text"
+                    id="p-font-custom-input"
+                    placeholder="字体名称"
+                    data-i18n-placeholder="ui_b50d4d83"
+                    aria-label="字体名称"
+                  />
+                  <button
+                    type="button"
+                    class="settings-v2-action settings-v2-action--compact"
+                    id="p-font-add"
+                    data-i18n="ui_94191ce2"
+                  >
+                    添加
+                  </button>
+                </div>
                 <button
                   type="button"
-                  class="settings-v2-style-popover-close"
-                  data-settings-action="style-font-close"
-                  aria-label="关闭"
+                  class="settings-v2-action settings-v2-action--text settings-v2-style-font-add"
+                  id="p-font-add-trigger"
+                  data-i18n="ui_07fa7200"
                 >
-                  ×
+                  + 自定义字体
                 </button>
+                <div
+                  class="settings-v2-style-font-error"
+                  id="p-font-error"
+                  role="alert"
+                  hidden
+                ></div>
               </div>
-              <div class="theme-vars-body">
-                <div class="font-combo">
-                  <label class="font-combo-label" for="p-font-custom">
-                    <input type="checkbox" id="p-font-custom" class="mr-1" />
-                    <span data-i18n="ui_ebeaf11f">输入自定义字体</span>
-                  </label>
-                  <div class="font-combo-control">
-                    <div id="p-font-select" class="font-combo-select"></div>
-                    <input
-                      type="text"
-                      id="p-font"
-                      class="font-combo-input"
-                      placeholder="字体"
-                      data-i18n-placeholder="ui_b50d4d83"
-                      hidden
-                    />
-                  </div>
-                </div>
-              </div>
+              <!-- 隐藏的原生载体：options.js 仍按 id 读写，行为零变化。 -->
+              <div id="p-font-select" class="font-combo-select" hidden></div>
+              <input
+                type="text"
+                id="p-font"
+                class="font-combo-input"
+                placeholder="字体"
+                data-i18n-placeholder="ui_b50d4d83"
+                hidden
+              />
+              <input type="checkbox" id="p-font-custom" class="mr-1" hidden />
             </div>
             <!--
               「更多译文样式」（原版 `XSt()` 抽屉 + `LNe()` 的每主题一行，

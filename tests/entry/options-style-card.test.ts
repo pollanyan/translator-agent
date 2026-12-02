@@ -130,16 +130,22 @@ describe('设置页 · 译文样式卡的三个浮层', () => {
     assert.equal(byId('p-theme-vars-details').hidden, true, '开新的应关掉旧的')
   })
 
-  it('点关闭按钮 ⇒ 浮层关闭', () => {
+  it('字体浮层**没有**标题栏/关闭按钮（原版 `nL()` 无 header）', () => {
+    // ⚠️ 2026-12-02（用户实测「字体下拉选择差异巨大」）：原版字体浮层是
+    // `settings-v2-style-font-list` + 底部「+ 自定义字体」，**没有**标题栏，
+    // 靠点击外部 / Esc 关闭（`options-v2-webpage.css:375-445`，
+    // `options_v2/entry.js:133555-133730`）。
+    // 我方此前多了一整条 header + 关闭按钮 ⇒ 已删。
     resetPopovers()
     byId<HTMLButtonElement>('p-font-open').click()
     assert.equal(byId('p-font-details').hidden, false)
-    const close = byId('p-font-details').querySelector<HTMLButtonElement>(
-      '[data-settings-action="style-font-close"]',
+    const panel = byId('p-font-details')
+    assert.equal(panel.querySelector('.settings-v2-style-popover-header'), null, '不应有标题栏')
+    assert.equal(
+      panel.querySelector('[data-settings-action="style-font-close"]'),
+      null,
+      '不应有关闭按钮',
     )
-    assert.ok(close, '缺少关闭按钮')
-    close.click()
-    assert.equal(byId('p-font-details').hidden, true, '点关闭应收起浮层')
   })
 
   it('Esc ⇒ 关闭全部浮层', () => {

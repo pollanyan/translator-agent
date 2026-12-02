@@ -1,61 +1,50 @@
 /**
- * 设置页「设置字体」（2026-11-25，F-080）。
+ * 设置页 ·「设置字体」浮层（原版 `nL()`，`options_v2/entry.js:133555-133730`）。
  *
- * 原版逐字证据：
- * - `options/entry.js:37778` `qNe({config})` = `details.pt-2.border-none` >
- *   `summary.text-sm`（文本 = `t("translationFont")`）+ `WNe({config, isOpen})`。
- * - `options/entry.js:37785` `WNe()`：字体清单来自 `config.translationFonts`，
- *   只列本机装了的（`jm()`），非空时 `unshift("none")`。
- * - `options/entry.js:36109` `bw()` = 勾选框（label = `t("translationFont.custom")`）
- *   + 下拉按钮（或自定义文本输入，placeholder = `t("translationFont.customPlaceholder")`）。
- * - `options/entry.js:37802` 附近：选中不受支持的字体时提示
- *   `t("translationFont.notSupportErrorMessage")`，**但仍然生效**。
+ * ⚠️ 2026-12-02（用户实测「字体下拉选择差异巨大」）：原版**不是下拉**，
+ * 而是一个 211px 宽的 `role=listbox` **选项列表** + 底部「+ 自定义字体」。
+ * 真机实测：浮层 211×431、`padding:12px 8px`、radius 16、
+ * `box-shadow: 0 3px 7px rgb(0 0 0 / 8%)`、无边框、列表 max-height 360、
+ * 每项 195×33（`padding:6px 12px`、radius 8）、选中项 `--settings-hover`。
+ * CSS 证据：`options-v2-webpage.css:375-445`。
+ *
+ * 此前实现是「输入自定义字体」勾选框 + 自绘下拉（`font-combo-*`），
+ * 与原版形态完全不同 ⇒ 已整块替换。本文件按新契约重写。
  */
 
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 
-import { parseUserSettings } from '../../src/shared/schema/user-settings.ts'
 import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
 
 let installed: Installed
 let dom: ReturnType<typeof installDom>
-
-const sent: { type: string; payload?: Record<string, unknown> }[] = []
-
-function respond(message: unknown): unknown {
-  const msg = message as { type: string; payload?: Record<string, unknown> }
-  sent.push(msg)
-  switch (msg.type) {
-    case 'config:get': {
-      const settings = parseUserSettings({}).settings
-      return { ok: true, data: { value: settings } }
-    }
-    case 'config:set':
-      return { ok: true, data: { value: msg.payload?.patch } }
-    case 'services:list':
-      return { ok: true, data: { services: [{ id: 'bing', name: '微软翻译', group: 'free' }] } }
-    case 'provider:list':
-      return { ok: true, data: { providers: [], credentialIds: [], diagnostics: [] } }
-    case 'ai-settings:get':
-      return { ok: true, data: { value: {}, defaults: {}, diagnostics: [] } }
-    case 'service-ai-settings:get':
-      return { ok: true, data: { enableAiContext: false, value: {}, defaults: [] } }
-    case 'rule:match':
-      return { ok: true, data: { ruleIds: [], total: 801, matched: [] } }
-    default:
-      return { ok: true, data: {} }
-  }
-}
-
-function byId<T extends HTMLElement>(id: string): T {
-  const element = document.getElementById(id)
-  assert.ok(element, `缺少 #${id}`)
-  return element as T
-}
+const sent: Array<{ type: string; payload?: Record<string, unknown> }> = []
 
 before(async () => {
-  installed = installChromeMock({ sendMessage: respond })
+  installed = installChromeMock({
+    sendMessage: (message: unknown) => {
+      const msg = message as { type: string; payload?: Record<string, unknown> }
+      sent.push(msg)
+      switch (msg.type) {
+        case 'config:get':
+          return {
+            ok: true,
+            data: {
+              value: {
+                generalRule: {},
+                selectTranslationFont: '',
+                translationFonts: [],
+              },
+            },
+          }
+        case 'config:set':
+          return { ok: true, data: { value: {} } }
+        default:
+          return { ok: true, data: {} }
+      }
+    },
+  })
   dom = installDom('options.html')
   await import('../../src/ui/options/index.ts')
   await flush(10)
@@ -66,52 +55,73 @@ after(() => {
   installed.restore()
 })
 
-describe('设置页 · 设置字体', () => {
-  it('存在「字体」弹出层、「输入自定义字体」勾选框与自定义输入框', () => {
-    // ⚠️ 2026-11-29（D-033）：原先是 `<details>` 折叠块，
-    // 原版 v1.35.4 modern 页是**底部按钮 + 弹出层**
-    // （`options_v2/entry.js:134025-134060` 的 `mv` popover）⇒ 改成弹出层。
-    const panel = document.querySelector('#p-font-details')
-    assert.ok(panel, '缺少 #p-font-details')
+/** 按 id 取元素（断言存在）。 */
+function byId<T extends HTMLElement = HTMLElement>(id: string): T {
+  const node = document.getElementById(id)
+  assert.ok(node, `缺少 #${id}`)
+  return node as T
+}
+
+describe('设置页 · 设置字体（原版 nL() 列表形态）', () => {
+  it('字体浮层是原版形态：211px 宽的列表 + 无标题栏', () => {
+    const panel = byId('p-font-details')
     assert.equal(panel.tagName.toLowerCase(), 'div')
     assert.ok(panel.classList.contains('settings-v2-style-popover'))
+    // 原版专用类名（CSS `options-v2-webpage.css:375`）
     assert.ok(
-      panel.querySelector('.settings-v2-style-popover-title')?.textContent?.includes('字体'),
+      panel.classList.contains('settings-v2-style-font-popover'),
+      '缺 settings-v2-style-font-popover（决定 211px 宽 / 12px 8px 内边距）',
     )
-    assert.ok(byId('p-font-custom'))
-    assert.ok(byId('p-font'))
-    assert.equal(byId<HTMLInputElement>('p-font').placeholder, '字体')
+    // 原版**没有**标题栏（点外部关闭），我方此前多了一整条 header
+    assert.equal(panel.querySelector('.settings-v2-style-popover-header'), null)
   })
 
-  it('字体下拉组件已挂载（原版 `bw()` 的下拉按钮）', () => {
-    const host = byId('p-font-select')
-    assert.ok(host.querySelector('button'), '字体下拉没有渲染触发按钮')
+  it('列表容器与 listbox 角色（原版 `role=listbox`）', () => {
+    const list = byId('p-font-list')
+    assert.ok(list.classList.contains('settings-v2-style-font-list'))
+    assert.ok(list.querySelector('[role="listbox"]'), '缺 role=listbox')
   })
 
-  it('无 canvas 环境 ⇒ 字体清单为空 ⇒ 默认进「自定义输入」形态（原版 `bw()` 的初值逻辑）', () => {
-    // jsdom 没有 canvas 2D ⇒ `jm()` 恒 false ⇒ 清单为空 ⇒ 当前值不在清单里
-    // ⇒ 原版 `l` 初值 = `!values.some(v => v.value === value)` = true。
-    assert.equal(byId<HTMLInputElement>('p-font-custom').checked, true)
-    assert.equal(byId<HTMLInputElement>('p-font').hidden, false)
-    assert.equal(byId('p-font-select').hidden, true)
+  it('jsdom 无 canvas ⇒ 字体全部判定不支持 ⇒ 列表为空（原版 `if (o.length)` 口径）', () => {
+    // 原版 `options_v2/entry.js:90300-90303`：
+    // ```js
+    // let o = e.filter((a) => xC(a, `${t("sampleTargetText").charAt(0)}at`));
+    // if (o.length) { o.unshift("none"); }
+    // ```
+    // ⇒ 清单为空时**不插入**「默认字体」，列表就是空的。
+    // jsdom 没有 canvas 2D ⇒ `isFontSupported()` 恒 false ⇒ 这里必然为空。
+    const options = byId('p-font-list').querySelectorAll('button[role="option"]')
+    assert.equal(options.length, 0, 'jsdom 下应渲染 0 个字体项（与原版空清单行为一致）')
   })
 
-  it('自定义字体生效 ⇒ 写 config.selectTranslationFont', async () => {
+  it('底部是「+ 自定义字体」按钮，自定义输入行默认隐藏', () => {
+    const trigger = byId('p-font-add-trigger')
+    assert.ok(trigger.textContent?.includes('自定义字体'))
+    // 原版 footer 默认只有这一个按钮（`:133719-133726`）
+    assert.equal(byId('p-font-custom-row').hidden, true)
+  })
+
+  it('点「+ 自定义字体」展开输入行并收起触发按钮', () => {
+    byId('p-font-add-trigger').click()
+    assert.equal(byId('p-font-custom-row').hidden, false)
+    assert.equal(byId('p-font-add-trigger').hidden, true)
+  })
+
+  it('字体不受支持时「添加」报错且不写入配置（原版 `xC()` 失败即中止）', async () => {
+    // 原版 `:133600-133606`：
+    // ```js
+    // if (!xC(I, p)) { rn(t_1("translationFont.notSupportErrorMessage")); return; }
+    // ```
+    // ⇒ 不支持的字体**直接中止**，不写配置。
     sent.length = 0
-    const input = byId<HTMLInputElement>('p-font')
-    input.value = 'Songti SC'
-    input.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    byId<HTMLInputElement>('p-font-custom-input').value = 'NoSuchFont-XYZ'
+    byId('p-font-add').click()
     await flush(4)
-    const set = sent.filter((msg) => msg.type === 'config:set').pop()
-    const patch = set?.payload?.patch as Record<string, unknown> | undefined
-    assert.equal(patch?.selectTranslationFont, 'Songti SC')
-  })
 
-  it('取消勾选「输入自定义字体」⇒ 切回下拉形态', () => {
-    const checkbox = byId<HTMLInputElement>('p-font-custom')
-    checkbox.checked = false
-    checkbox.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
-    assert.equal(byId<HTMLInputElement>('p-font').hidden, true)
-    assert.equal(byId('p-font-select').hidden, false)
+    assert.equal(byId('p-font-error').hidden, false, '应显示错误提示')
+    const set = sent.filter((msg) => msg.type === 'config:set')
+    assert.equal(set.length, 0, '不应写入配置')
+    // 输入行保持展开，便于用户改正
+    assert.equal(byId('p-font-custom-row').hidden, false)
   })
 })

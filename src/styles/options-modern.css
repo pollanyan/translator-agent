@@ -2718,3 +2718,96 @@ body.settings-v2-body .settings-v2-card-group:last-child {
 body.settings-v2-body .settings-v2-card-group.is-disabled {
   opacity: 0.5;
 }
+
+/* ==========================================================================
+   字体浮层（原版 `nL()`，`options_v2/entry.js:133630-133730`）
+   2026-12-02 用户实测：「字体下拉选择差异巨大」。
+   原版**不是下拉**，是 211px 宽的**选项列表** + 底部「+ 自定义字体」。
+   真机实测：211×431、padding 12px 8px、radius 16、
+   shadow `0 3px 7px rgb(0 0 0 / 8%)`、列表 max-height 360、
+   每项 195×33（padding 6px 12px、radius 8）、选中即 `--settings-hover`。
+   CSS 证据：`options-v2-webpage.css:375-445`。
+   ========================================================================== */
+body.settings-v2-body .settings-v2-style-font-popover {
+  left: 50%;
+  width: 211px;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  padding: 12px 8px;
+  box-shadow: 0 3px 7px rgb(0 0 0 / 8%);
+  border: 0;
+  border-radius: 16px;
+  transform: translateX(-50%);
+}
+body.settings-v2-body .settings-v2-style-font-list {
+  display: flex;
+  flex-direction: column;
+  max-height: min(360px, 50vh);
+  overflow-y: auto;
+}
+body.settings-v2-body .settings-v2-style-font-list button[role='option'] {
+  width: 100%;
+  padding: 6px 12px;
+  color: var(--settings-text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 21px;
+  text-align: left;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.settings-v2-body .settings-v2-style-font-list button[role='option']:hover:not(:disabled),
+body.settings-v2-body .settings-v2-style-font-list button[role='option'].is-selected,
+body.settings-v2-body .settings-v2-style-font-list button[role='option'].is-selected:hover {
+  background: var(--settings-hover);
+}
+body.settings-v2-body .settings-v2-style-font-row {
+  position: relative;
+}
+/* ⚠️ `.settings-v2-style-custom-font` 是 `display:flex`，与 UA 的
+   `[hidden]{display:none}` 同特异性 —— 必须显式补一条，否则 `hidden`
+   的自定义字体行仍占位（表现为底部同时出现「添加」与「+ 自定义字体」）。 */
+body.settings-v2-body .settings-v2-style-custom-font[hidden] {
+  display: none;
+}
+body.settings-v2-body .settings-v2-style-custom-font {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+}
+body.settings-v2-body .settings-v2-style-custom-font > input[type='text'] {
+  width: auto;
+  min-width: 0;
+  height: 40px;
+  min-height: 40px;
+  flex: 1;
+  padding: 9px 12px;
+  font-size: 14px;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-style-font-footer {
+  margin-top: 12px;
+}
+body.settings-v2-body .settings-v2-style-font-add.settings-v2-action {
+  justify-content: flex-start;
+  width: 100%;
+  padding: 6px 12px;
+  font-size: 14px;
+  line-height: 21px;
+  text-decoration: none;
+}
+body.settings-v2-body .settings-v2-style-font-add.settings-v2-action:hover:not(:disabled) {
+  background: var(--settings-hover);
+}
+body.settings-v2-body .settings-v2-style-font-error {
+  padding: 8px 4px 0;
+  color: var(--settings-error);
+  font-size: 12px;
+  line-height: 18px;
+}

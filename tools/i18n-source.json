@@ -27,6 +27,10 @@
     "en": "Text color",
     "zh": "文字颜色"
   },
+  "ui_07fa7200": {
+    "en": "Custom font",
+    "zh": "自定义字体"
+  },
   "ui_0812df83": {
     "en": "This provider has no model-list endpoint; add models manually",
     "zh": "该提供商未提供模型列表端点，请手动添加模型"
@@ -62,10 +66,6 @@
   "ui_0f4950fb": {
     "en": "Translate only",
     "zh": "仅翻译"
-  },
-  "ui_0fae8ca5": {
-    "en": "Set Translation Font",
-    "zh": "设置字体"
   },
   "ui_0fcafbcf": {
     "en": "Blur effect (learning mode)",
@@ -803,6 +803,10 @@
     "en": "Useful when you need to rewrite or explain content in the same language",
     "zh": "适合需要改写或解释同语言内容的场景"
   },
+  "ui_622e51a5": {
+    "en": "Default font",
+    "zh": "默认字体"
+  },
   "ui_647e0016": {
     "en": "Translation",
     "zh": "译文"
@@ -1306,6 +1310,10 @@
   "ui_93fb48ec": {
     "en": "Hover + shortcut to translate a paragraph",
     "zh": "悬停 + 快捷键翻译段落"
+  },
+  "ui_94191ce2": {
+    "en": "Add",
+    "zh": "添加"
   },
   "ui_941ba416": {
     "en": "Background",
@@ -1818,10 +1826,6 @@
   "ui_ebb25a1a": {
     "en": "Color and Size",
     "zh": "颜色和字号"
-  },
-  "ui_ebeaf11f": {
-    "en": "Enter Custom Font",
-    "zh": "输入自定义字体"
   },
   "ui_ed3e914b": {
     "en": "Translation Only",

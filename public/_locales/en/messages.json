@@ -87,6 +87,10 @@
     "message": "Text color",
     "description": "文字颜色"
   },
+  "ui_07fa7200": {
+    "message": "Custom font",
+    "description": "自定义字体"
+  },
   "ui_0812df83": {
     "message": "This provider has no model-list endpoint; add models manually",
     "description": "该提供商未提供模型列表端点，请手动添加模型"
@@ -122,10 +126,6 @@
   "ui_0f4950fb": {
     "message": "Translate only",
     "description": "仅翻译"
-  },
-  "ui_0fae8ca5": {
-    "message": "Set Translation Font",
-    "description": "设置字体"
   },
   "ui_0fcafbcf": {
     "message": "Blur effect (learning mode)",
@@ -863,6 +863,10 @@
     "message": "Useful when you need to rewrite or explain content in the same language",
     "description": "适合需要改写或解释同语言内容的场景"
   },
+  "ui_622e51a5": {
+    "message": "Default font",
+    "description": "默认字体"
+  },
   "ui_647e0016": {
     "message": "Translation",
     "description": "译文"
@@ -1366,6 +1370,10 @@
   "ui_93fb48ec": {
     "message": "Hover + shortcut to translate a paragraph",
     "description": "悬停 + 快捷键翻译段落"
+  },
+  "ui_94191ce2": {
+    "message": "Add",
+    "description": "添加"
   },
   "ui_941ba416": {
     "message": "Background",
@@ -1878,10 +1886,6 @@
   "ui_ebb25a1a": {
     "message": "Color and Size",
     "description": "颜色和字号"
-  },
-  "ui_ebeaf11f": {
-    "message": "Enter Custom Font",
-    "description": "输入自定义字体"
   },
   "ui_ed3e914b": {
     "message": "Translation Only",

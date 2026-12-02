@@ -2266,24 +2266,39 @@ body.popup-simple-mode .main-button {
    Chrome/Edge 不支持原生 <input switch>（Safari 17.4+ only）⇒ 保留 checkbox
    + role=switch，用 appearance:none 画轨道 + 滑块；accent-color 兜底；
    :focus-visible 保证 ≥3:1 非文本对比（WCAG 1.4.11）。                  ── */
+/* ⚠️ 2026-12-02（用户实测：「新插件复选框太丑」）：**尺寸/颜色照抄原版**
+   `options-v2.css:374-377`：
+   ```css
+   .settings-v2-switch-row input { width:30px; height:18px; -webkit-appearance:none;
+     background:#ccc; border:0; border-radius:999px; }
+   .settings-v2-switch-row input::after { top:2px; left:2px; width:14px; height:14px;
+     background:#fff; border-radius:50%; box-shadow:0 1px 2px rgb(0 0 0/.18); }
+   .settings-v2-switch-row input:checked { background:#ea4c89; }
+   .settings-v2-switch-row input:checked::after { transform:translateX(12px); }
+   ```
+   我方此前是 34×20 + 1px 描边 + 深色底（`--surface-3`）⇒ 又大又厚重。
+   真机实测原版：轨道 **30×18、border 0、#ccc / #ea4c89**，滑块 14×14 @ (2,2)。 */
 .popup input[type='checkbox'][role='switch'],
 .drawer input[type='checkbox'][role='switch'],
 .section input[type='checkbox'][role='switch'] {
   appearance: none;
   -webkit-appearance: none;
   position: relative;
-  width: 34px;
-  height: 20px;
-  flex: none;
+  /* ⚠️ 必须显式写 `min-height` / `flex` 基线：
+     通用 `input[type='checkbox']`（common.css:207-215）有 `height:24px;
+     min-height:24px; flex:0 0 auto`，特异性低于本条但会通过 `min-height`
+     把开关撑到 24px（实测轨道变 30×24）。原版是 `flex:0 0 30px` + 无 min-height。 */
+  flex: 0 0 30px;
+  width: 30px;
+  height: 18px;
+  min-height: 0;
   margin: 0;
+  border: 0;
   border-radius: 999px;
-  background: var(--surface-3, #4a4a55);
-  border: 1px solid var(--border);
+  background: #ccc;
   cursor: pointer;
-  transition:
-    background-color 160ms ease,
-    border-color 160ms ease;
-  accent-color: var(--primary);
+  transition: background-color 160ms ease;
+  accent-color: #ea4c89;
 }
 .popup input[type='checkbox'][role='switch']::after,
 .drawer input[type='checkbox'][role='switch']::after,
@@ -2296,7 +2311,7 @@ body.popup-simple-mode .main-button {
   height: 14px;
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 30%);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 18%);
   transition: transform 160ms ease;
 }
 
@@ -2326,13 +2341,16 @@ body.popup-simple-mode .main-button {
 .popup input[type='checkbox'][role='switch']:checked,
 .drawer input[type='checkbox'][role='switch']:checked,
 .section input[type='checkbox'][role='switch']:checked {
-  background: var(--primary);
-  border-color: var(--primary);
+  /* 原版勾选色 `#ea4c89`（`options-v2.css:376`；`:631` 用 `#ec4c8c`，
+     两处差 1/255，取主开关的 `#ea4c89`）。 */
+  background: #ea4c89;
+  border-color: transparent;
 }
 .popup input[type='checkbox'][role='switch']:checked::after,
 .drawer input[type='checkbox'][role='switch']:checked::after,
 .section input[type='checkbox'][role='switch']:checked::after {
-  transform: translateX(14px);
+  /* 原版 `translateX(12px)`：轨道 30 − 滑块 14 − 左右各 2 = 12 */
+  transform: translateX(12px);
 }
 .popup input[type='checkbox'][role='switch']:focus-visible,
 .drawer input[type='checkbox'][role='switch']:focus-visible,

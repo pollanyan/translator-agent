@@ -10796,3 +10796,87 @@ div.settings-v2-panel.settings-v2-<page>-page          ← 页面容器（显隐
 - `lint` / `format:check` 干净；`build` 808 条。
 - 真 Edge 1400×1400 遍历 10 个导航页：全部正常渲染、无 `pageerror`；
   翻译规则 9 个子分区、快捷键 3 个、关于 3 个。
+
+## F-134 · 复选框开关与字体浮层按原版重做（v0.0.129）
+
+用户 2026-12-02 附截图指出两处「差异巨大」，并批评方法有问题：
+「先对齐方法，再行动，先对比源码，再实测，每个可操作元素都要点击进去看看是否有差异」。
+本轮改用**逐元素数值取证**（`getBoundingClientRect` + `getComputedStyle` +
+伪元素），不再靠肉眼抽查。
+
+### 1. 开关（用户：「新插件太丑了」）
+
+原版证据 `options-v2.css:373-378`：
+
+```css
+.settings-v2-switch-row input { width:30px; height:18px; -webkit-appearance:none;
+  background:#ccc; border:0; border-radius:999px; }
+.settings-v2-switch-row input::after { top:2px; left:2px; width:14px; height:14px;
+  background:#fff; box-shadow:0 1px 2px rgb(0 0 0/.18); }
+.settings-v2-switch-row input:checked { background:#ea4c89; }
+.settings-v2-switch-row input:checked::after { transform:translateX(12px); }
+```
+
+| 度量 | 原版（实测） | 我方（修前） | 修后 |
+|---|---|---|---|
+| 轨道 | **30×18** | 34×20（`flex:none`） | ✅ 30×18 |
+| 边框 | **0** | `1px var(--border)` | ✅ 0 |
+| 关闭态底色 | **`#ccc`** | `--surface-3`（深色） | ✅ `#ccc` |
+| 开启态底色 | **`#ea4c89`** | `var(--primary)` | ✅ `#ea4c89` |
+| 滑块阴影 | `0 1px 2px rgb(0 0 0/.18)` | `…/30%` | ✅ `.18` |
+| 位移 | **`translateX(12px)`** | 14px | ✅ 12px |
+
+⚠️ **`min-height` 陷阱**：通用 `input[type='checkbox']`（`common.css:207-215`）
+带 `height:24px; min-height:24px`，特异性虽低但 `min-height` 无法被 `height:18px` 覆盖
+⇒ 轨道被撑成 30×**24**。必须显式 `min-height:0` + `flex:0 0 30px`（原版就是这两个值）。
+
+### 2. 字体浮层（用户：「差异巨大」）
+
+原版证据 `options_v2/entry.js:133555-133730`（`nL()`）+ `options-v2-webpage.css:375-445`。
+**原版不是下拉**，是 `role=listbox` 的**选项列表** + 底部「+ 自定义字体」：
+
+```js
+c("div", { class: "settings-v2-style-font-list" }, [
+  c("div", { role: "listbox", "aria-label": label }),
+  L.map(I => c("div", { class: "settings-v2-style-font-row" }, [
+    c("button", { role: "option", "aria-selected": currentFont === I,
+                  class: currentFont === I ? "is-selected" : "" }, label) ]))
+]),
+c("div", { class: "settings-v2-style-font-footer" }, [ /* + 自定义字体 */ ])
+```
+
+| 度量 | 原版（实测） | 我方（修前） | 修后 |
+|---|---|---|---|
+| 宽度 | **211** | 420 | ✅ 211 |
+| 内边距 | `12px 8px` | `12px 16px 16px` | ✅ 同原版 |
+| 圆角 / 边框 | 16 / **0** | 12 / 1px | ✅ 16 / 0 |
+| 阴影 | `0 3px 7px rgb(0 0 0/.08)` | `0 6px 24px rgb(0 0 0/.12)` | ✅ 同原版 |
+| 标题栏 + 关闭按钮 | **无** | 有 | ✅ 已删 |
+| 列表 max-height | 360 | 无 | ✅ 360 |
+| 每项 | 195×33，`padding:6px 12px`，radius 8 | 自定义下拉 | ✅ 同原版 |
+| 首项文案 | **「默认字体」**（`settingsV2.webpage.defaultFont`） | 「无」 | ✅ 默认字体 |
+| 底部 | 「+ 自定义字体」 | 「输入自定义字体」复选框 | ✅ 同原版 |
+
+⚠️ 两处结构性坑：
+1. **CSS 顺序**：`.settings-v2-style-font-popover` 与通用 `.settings-v2-style-popover`
+   特异性相同 ⇒ 必须写在**后者之后**，否则 211px 宽被 420px 覆盖。
+2. **`[hidden]` 被 `display:flex` 盖掉**：自定义字体行是 `display:flex`，
+   `hidden` 不生效 ⇒ 底部同时出现「添加」与「+ 自定义字体」。补 `[hidden]` 规则。
+
+### 3. 联动修正的契约测试
+
+| 文件 | 旧断言（已作废） | 新契约 |
+|---|---|---|
+| `options-font-picker.test.ts` | 「输入自定义字体」勾选框切换两种形态 | 原版 listbox 列表 + `+ 自定义字体` 按钮 |
+| `options-style-card.test.ts` | 点关闭按钮收起浮层 | 原版**没有**关闭按钮（点外部 / Esc 关闭） |
+
+⚠️ 字体清单为空时（jsdom 无 canvas ⇒ `isFontSupported()` 恒 false）
+**不插入**「默认字体」—— 原版 `options_v2/entry.js:90300-90303` 是
+`if (o.length) { o.unshift("none") }`。测试按此断言 0 项，不要写成「至少一项」。
+
+### 验证
+
+- `npm run check` **2071/2071**；`lint` / `format:check` 干净。
+- 真 Edge 实测：开关 `30×18 / border 0 / #ccc / 滑块14×14@2,2`；
+  字体浮层 `211×431 / padding 12px 8px / radius 16 / border 0 /
+  shadow 0 3px 7px rgba(0,0,0,.08) / 26 项`。

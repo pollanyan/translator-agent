@@ -3862,8 +3862,12 @@ const pThemePreviewOuter = el<HTMLFontElement>('p-theme-preview-outer')
 const pThemePreviewInner = el<HTMLFontElement>('p-theme-preview-inner')
 const pThemePreviewText = el<HTMLSpanElement>('p-theme-preview-text')
 const pFont = el<HTMLInputElement>('p-font')
-const pFontCustom = el<HTMLInputElement>('p-font-custom')
-const pFontSelect = el<HTMLDivElement>('p-font-select')
+const pFontList = el<HTMLDivElement>('p-font-list')
+const pFontAddTrigger = el<HTMLButtonElement>('p-font-add-trigger')
+const pFontAdd = el<HTMLButtonElement>('p-font-add')
+const pFontCustomRow = el<HTMLDivElement>('p-font-custom-row')
+const pFontCustomInput = el<HTMLInputElement>('p-font-custom-input')
+const pFontError = el<HTMLDivElement>('p-font-error')
 const pThemeVars = el<HTMLDivElement>('p-theme-vars')
 const pThemeVarsReset = el<HTMLAnchorElement>('p-theme-vars-reset')
 const pThemeAll = el<HTMLDivElement>('p-theme-all')
@@ -4083,16 +4087,12 @@ function syncThemeAllRadios(): void {
 /** 原版字体支持性判定的样本文字：`t("sampleTargetText").charAt(0) + "a"`（:37789）。 */
 const FONT_SAMPLE = '长a'
 
-/** 字体下拉（`language-picker` 的 options 形态，无搜索框 —— 原版 `Ot` 的 `hideSearch`）。 */
-let fontPicker: LanguagePickerHandle | null = null
-
-/** 当前字体清单（已按本机安装情况过滤）。 */
+/** 当前字体清单（已按本机安装情况过滤；由 `renderFontList()` 渲染成原版列表）。 */
 let fontItems: LanguagePickerItem[] = []
 
-/** 当前生效的字体名（自定义输入优先；空串 = 跟随网页字体）。 */
+/** 当前生效的字体名（空串 = 跟随网页字体）。 */
 function currentFont(): string {
-  if (pFontCustom.checked) return pFont.value.trim()
-  return (fontPicker?.getValue() ?? '').trim()
+  return pFont.value.trim()
 }
 
 /**
@@ -4112,22 +4112,58 @@ function buildFontItems(fonts: readonly string[]): LanguagePickerItem[] {
     value: font,
     label: fontDisplayName(font, ui),
   }))
-  if (supported.length) items.unshift({ value: '', label: fontDisplayName('none', ui) })
+  // 原版 `defaultLabel: t_1("settingsV2.webpage.defaultFont")` = 「默认字体」
+  // （`options_v2/entry.js:134036`），不是 `translationTheme.none` 的「无」。
+  if (supported.length) items.unshift({ value: '', label: t('ui_622e51a5') })
   return items
 }
 
-/** 切换「字体下拉 / 自定义输入」两种形态（原版 `bw()` 的 checkbox）。 */
-function applyFontMode(): void {
-  const custom = pFontCustom.checked
-  pFontSelect.hidden = custom
-  pFont.hidden = !custom
+/**
+ * 渲染原版的字体**选项列表**（`nL()`，`options_v2/entry.js:133630-133690`）。
+ *
+ * ```js
+ * c("div", { class: "settings-v2-style-font-list", children: [
+ *   c("div", { role: "listbox", "aria-label": label, "aria-busy": T }),
+ *   L.map(... => c("div", { class: "settings-v2-style-font-row" }, [
+ *     c("button", { role: "option", "aria-selected": currentFont === I,
+ *                   class: currentFont === I ? "is-selected" : "" }, label),
+ *     …自定义字体还有删除按钮… ]))
+ * ]})
+ * ```
+ * 顺序：自定义字体（去掉默认值）→ 默认值 → 出厂清单（`:133608-133612`）。
+ */
+function renderFontList(): void {
+  const listbox = pFontList.querySelector<HTMLElement>('[role="listbox"]')
+  if (!listbox) return
+  const current = pFont.value.trim()
+  listbox.replaceChildren()
+  for (const item of fontItems) {
+    const row = document.createElement('div')
+    row.className = 'settings-v2-style-font-row'
+    row.setAttribute('role', 'presentation')
+    const option = document.createElement('button')
+    option.type = 'button'
+    option.setAttribute('role', 'option')
+    option.setAttribute('aria-selected', String(item.value === current))
+    if (item.value === current) option.classList.add('is-selected')
+    option.textContent = item.label
+    option.addEventListener('click', () => {
+      pFont.value = item.value
+      if (pStatus.textContent === t('ui_e3d17c6c')) pStatus.textContent = ''
+      updateThemePreview()
+      renderFontList()
+      void saveGeneral()
+    })
+    row.appendChild(option)
+    listbox.appendChild(row)
+  }
 }
 
 /**
  * 字体变更（原版 `WNe()` 的 `d(selectTranslationFont)`）。
  *
  * 原版：字体不受支持时弹 `translationFont.notSupportErrorMessage` 提示，
- * **但仍然生效**（`jm()` 只提示不阻断）⇒ 我们用状态行提示（无 toast 组件）。
+ * **但仍然生效**（`jm()` 只提示不阻断）⇒ 用状态行提示（无 toast 组件）。
  */
 function onFontChanged(font: string): void {
   if (font !== '' && !isFontSupported(font, FONT_SAMPLE)) {
@@ -4137,7 +4173,7 @@ function onFontChanged(font: string): void {
   void saveGeneral()
 }
 
-/** 构建 / 回填字体下拉（设置页载入时调用）。 */
+/** 构建 / 回填字体列表（设置页载入时调用）。 */
 function setupFontPicker(settings: {
   translationFonts?: string[]
   selectTranslationFont?: string
@@ -4145,24 +4181,44 @@ function setupFontPicker(settings: {
   const fonts = Array.isArray(settings.translationFonts) ? settings.translationFonts : []
   fontItems = buildFontItems(fonts)
   const current = String(settings.selectTranslationFont ?? '').trim()
-  if (!fontPicker) {
-    fontPicker = mountLanguagePicker(pFontSelect, {
-      variant: 'options',
-      items: fontItems,
-      value: '',
-      searchPlaceholder: t('ui_4b7e91c3'),
-      hideSearch: true,
-      ariaLabel: t('ui_0fae8ca5'),
-      onChange: (value) => onFontChanged(value),
-    })
-  } else {
-    fontPicker.setItems(fontItems)
-  }
-  fontPicker.setValue(fontItems.some((item) => item.value === current) ? current : '')
   pFont.value = current
-  // 原版 `bw()`：当前值不在清单里 ⇒ 默认进「自定义输入」形态。
-  pFontCustom.checked = !fontItems.some((item) => item.value === current)
-  applyFontMode()
+  renderFontList()
+}
+
+/** 「+ 自定义字体」/「添加」两个按钮（原版 `nL()` 的 footer，`:133680-133730`）。 */
+function bindFontFooter(): void {
+  pFontAddTrigger.addEventListener('click', () => {
+    pFontCustomRow.hidden = false
+    pFontAddTrigger.hidden = true
+    pFontCustomInput.value = ''
+    pFontCustomInput.focus()
+  })
+  const add = (): void => {
+    const name = pFontCustomInput.value.trim()
+    if (!name) return
+    if (!isFontSupported(name, FONT_SAMPLE)) {
+      // 原版 `xC(I, p)` 失败时 `rn(notSupportErrorMessage)` 并**中止**（`:133602-133606`）。
+      pFontError.hidden = false
+      pFontError.textContent = t('ui_e3d17c6c')
+      return
+    }
+    pFontError.hidden = true
+    if (!fontItems.some((item) => item.value === name)) {
+      fontItems.push({ value: name, label: fontDisplayName(name, optionsInterfaceLanguage()) })
+    }
+    pFont.value = name
+    pFontCustomRow.hidden = true
+    pFontAddTrigger.hidden = false
+    renderFontList()
+    void saveGeneral()
+  }
+  pFontAdd.addEventListener('click', add)
+  pFontCustomInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault()
+      add()
+    }
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -5109,15 +5165,10 @@ function bindEvents(): void {
     event.preventDefault()
     resetThemeVariables()
   })
+  // 字体（原版 `nL()`：列表 + 底部「+ 自定义字体」，`:133630-133730`）。
   pFont.addEventListener('input', () => updateThemePreview())
-  // 自定义字体输入（原版 `bw()` 的文本输入：失焦即生效）。
   pFont.addEventListener('change', () => onFontChanged(pFont.value.trim()))
-  // 「输入自定义字体」勾选框（原版 `bw()` 的 checkbox）：切换两种形态。
-  pFontCustom.addEventListener('change', () => {
-    applyFontMode()
-    if (!pFontCustom.checked) onFontChanged(fontPicker?.getValue() ?? '')
-    else updateThemePreview()
-  })
+  bindFontFooter()
   // 「译文样式」卡的三个弹出层（原版 `kLe()` 的 `actions` 三个按钮，
   // `options_v2/entry.js:133990-134070`）。
   bindStylePopovers()
