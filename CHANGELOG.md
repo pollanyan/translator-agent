@@ -4,6 +4,29 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-03 版本 0.0.132（各页行级数值逐项对齐）**:
+> 延续 F-135/F-136，把**每一页的每一行**量完（19 页原版 / 10 页我方，差值为 §3.2 排除项）。
+> - **根因**：原版**每页用不同行类**，`modernizeRow()` 此前一律产出 `general-row`。
+>   网页区是 **`<label>.settings-v2-webpage-row`**（gap 20 / min-height 41）、
+>   场景页是 `.settings-v2-scene-card` + `.settings-v2-switch-row`、
+>   导入导出/术语库是 `.settings-v2-form-row`、关于是 `.settings-v2-about-row`、
+>   快捷键是 `.settings-v2-shortcut-row`、翻译服务是 `.settings-v2-scene-service-row`。
+> - **修掉 13 项**（详见 `ALIGNMENT-ORIGINAL.md` F-137），关键的：
+>   ① 网页区行改 `label` 元素 + copy `gap:2px`（原版 `1351` 写 4px 是被覆盖的，
+>   实测 2px）⇒ 行高 43→**41**；
+>   ② 开关规则限定在 `.popup/.drawer/.section` 内，v2 结构不在其中 ⇒ 补原版
+>   `.settings-v2-switch-row input` 直接选择器，13×24→**30×18**；
+>   ③ `modernizeRow` 会被调用两次，旧 copy 被当控件搬走 ⇒ 类名永远停在
+>   `general-copy`，改为幂等；
+>   ④ 「网页翻译范围」698×**128**、「用户规则」732×**98**（链接 `margin:12px 0`，
+>   `options-v2.css:1362`）、数字行 `grid 594/96` 高 41 全部对上；
+>   ⑤ 场景页按原版重建成 `section` > `scene-card` 两级：启用卡**无行包装**
+>   （732×**55**）、规则卡 `rule-summary` 无 padding（732×**75**）。
+> - ⚠️ `data-settings-target` 只能出现一次：启用卡的 target 按原版
+>   （`entry.js:126313`）标在 **section** 上，行上的要摘掉，否则 `En()` 会命中两个。
+> - `npm run check` **2071/2071**；真机并排 **9/9 逐字节相等**。
+> - 版本四处一致 0.0.132。
+
 > **2026-12-02 版本 0.0.131（「译文样式」三个浮层内部逐项对齐）**:
 > 延续 F-135，把三个浮层的**每个内部元素**量完（两侧各跑一次探针对 JSON）。
 > - **颜色和字号**：外框 `padding 24`（原 12/16/16）、`radius 16`（原 12）、

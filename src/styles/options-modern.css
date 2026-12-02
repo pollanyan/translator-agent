@@ -1706,7 +1706,16 @@ body.settings-v2-body .settings-v2-webpage-area-options {
   gap: 12px;
   min-width: 0;
 }
+/* 原版 heading 内是 `<span>`(strong+small) 包一层（`entry.js:134748-134758`），
+   实测 41 高 = strong 21 + gap 2 + small 18。我方 heading 直接挂 strong/small
+   ⇒ 21 高（缺层级）。 */
 body.settings-v2-body .settings-v2-webpage-area-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-webpage-area-heading > span {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -2907,4 +2916,410 @@ body.settings-v2-body .settings-v2-theme-preview-frame {
   border-radius: 8px;
   background: transparent;
   pointer-events: none;
+}
+
+/*
+ * ═══ 场景页 / form 页 / 网页区的行级样式（逐行照抄原版）═══════════
+ *
+ * 证据：`recovery-v1.35.4-unpack/original-1354/styles/options-v2.css`
+ *   1306  .settings-v2-general-row  { flex; space-between; gap:24; min-height:40 }
+ *   1349  .settings-v2-webpage-row { flex; space-between; gap:20; min-height:60; padding:10px 0 }
+ *   1350  .settings-v2-webpage-row + .settings-v2-webpage-row { border-top:1px }
+ *   1351  .settings-v2-webpage-row > span { flex column; gap:4 }
+ *   1528  .settings-v2-form-row select/.settings-v2-select { width:250px; max-width:45% }
+ *   1529  .settings-v2-form-row .settings-v2-switch-row { flex:0 0 auto; margin:0 }
+ *   1612  .settings-v2-switch-setting > :first-child { flex:1; min-width:0; max-width:500 }
+ *   1917  .settings-v2-form-copy { overflow-wrap:anywhere }
+ *   1918  .settings-v2-form-row > :not(.settings-v2-form-copy) { flex-shrink:0 }
+ *   373   .settings-v2-switch-row { inline-flex; center; gap:8; font-size:14 }
+ *   385   .settings-v2-scene-card  { padding:16; border:1px; radius:16; background:surface }
+ *   812   .settings-v2-input-setting-row { flex; space-between; gap:24; min-height:40 }
+ *   903   .settings-v2-selection-mode-tile { flex:1 1 200px; min-width:200; min-height:93; padding:16; radius:8 }
+ *   1363  .settings-v2-rule-summary { flex; wrap; gap:16; padding 16px 0 }
+ * 实测（真机）：webpage-row 41 高（`min-height` 被移动端规则压到 41、gap 20、pad 0）、
+ *   form-row 41（gap 20）、scene-card hover-card 55（padding 16 / gap 16 / radius 16）。
+ */
+body.settings-v2-body .settings-v2-webpage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 41px;
+  padding: 0;
+}
+body.settings-v2-body .settings-v2-webpage-row > span {
+  display: flex;
+  flex-direction: column;
+  /* ⚠️ 原版 `options-v2.css:1351` 写的是 `gap:4px`，但真机实测是 **2px** ——
+     被更高优先级的 `.settings-v2-general-copy{gap:2px}` / 基础 span 规则覆盖。
+     以实测为准（行高 41 = 21 + 2 + 18）。 */
+  gap: 2px;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-webpage-row > span > strong {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-webpage-row > span > small {
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+body.settings-v2-body .settings-v2-form-row,
+body.settings-v2-body .settings-v2-input-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-width: 0;
+  min-height: 41px;
+  padding: 0;
+}
+body.settings-v2-body .settings-v2-form-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: 500px;
+  overflow-wrap: anywhere;
+}
+body.settings-v2-body .settings-v2-form-copy > strong {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-form-copy > small {
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+body.settings-v2-body .settings-v2-form-row > :not(.settings-v2-form-copy) {
+  flex-shrink: 0;
+}
+body.settings-v2-body .settings-v2-form-row > .settings-v2-select,
+body.settings-v2-body .settings-v2-form-row > select {
+  width: 250px;
+  max-width: 45%;
+  flex-shrink: 1;
+}
+body.settings-v2-body .settings-v2-form-row .settings-v2-switch-row {
+  flex: 0 0 auto;
+  margin: 0;
+}
+body.settings-v2-body .settings-v2-switch-setting > :first-child {
+  flex: 1;
+  min-width: 0;
+  max-width: 500px;
+}
+body.settings-v2-body .settings-v2-scene-card {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  padding: 16px;
+  margin: 0;
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+  background: var(--settings-surface);
+}
+body.settings-v2-body .settings-v2-shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 41px;
+  padding: 0;
+}
+body.settings-v2-body .settings-v2-about-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 41px;
+  padding: 0;
+}
+body.settings-v2-body .settings-v2-selection-result-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 21px;
+}
+body.settings-v2-body .settings-v2-rule-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+body.settings-v2-body .settings-v2-floating-rule-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 41px;
+}
+body.settings-v2-body .settings-v2-scene-service-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(220px, auto);
+  align-items: center;
+  min-height: 52px;
+  padding: 10px 16px;
+  box-sizing: border-box;
+}
+
+/* ⚠️ 原版「网页翻译范围」是两层：`div.settings-v2-webpage-area-options`
+   （`flex; column; gap:12px`，实测 128 高）包住 heading(41) + 单选网格。
+   我方只有 heading，容器缺失 ⇒ 实测 21 / gap 2。 */
+body.settings-v2-body .settings-v2-webpage-area-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+/* 原版 heading 内是 `<span>`(strong+small) 包一层（`entry.js:134748-134758`），
+   实测 41 高 = strong 21 + gap 2 + small 18。我方 heading 直接挂 strong/small
+   ⇒ 21 高（缺层级）。 */
+body.settings-v2-body .settings-v2-webpage-area-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-webpage-area-heading > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-webpage-area-heading strong {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-webpage-area-heading small {
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+/* 原版「用户规则」摘要卡：`.settings-v2-webpage-card.settings-v2-rule-summary`
+   （`options-v2-webpage.css:15/97`）是**横排** `flex-direction:row`、gap 24、
+   padding 16、虚线框内 98 高。我方是竖排 75。 */
+body.settings-v2-body .settings-v2-webpage-card.settings-v2-rule-summary {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 24px;
+  padding: 16px;
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+  background: var(--settings-surface);
+}
+body.settings-v2-body .settings-v2-rule-summary-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-rule-summary-copy strong {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-rule-summary-copy small {
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+/* 划词「屏蔽网站」是 `rule-summary` 形态（flex + gap 16 + padding 16/0），
+   实测 75 高；我方 73（缺 2px 的 copy gap）。 */
+body.settings-v2-body .settings-v2-selection-rules-card .settings-v2-rule-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+/* 翻译服务页的行：`.settings-v2-scene-service-row` 实测 64 高、`padding:10px 16px`、
+   `grid-template-columns:minmax(0,1fr) 110px minmax(250px,45%)`、
+   `.settings-v2-service` 是那层 64 高的容器（`options-v2.css:437-439`）。 */
+body.settings-v2-body .settings-v2-service {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px minmax(250px, 45%);
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  padding: 10px 16px;
+  box-sizing: border-box;
+}
+body.settings-v2-body .settings-v2-service-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 原版「管理规则」链接是 `settings-v2-action` 文字按钮（82×40、padding 8px 12px、
+   radius 8）。实测见 `_rule.mjs` 输出。 */
+body.settings-v2-body .settings-v2-rule-summary .settings-v2-primary-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  color: var(--settings-text);
+  font-size: 14px;
+  line-height: 21px;
+  text-decoration: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+body.settings-v2-body .settings-v2-rule-summary .settings-v2-primary-link:hover {
+  background: var(--settings-hover);
+}
+
+/* ⚠️ 原版 `options-v2.css:1362`：
+   `.settings-v2-webpage-card > a { display:inline-block; margin:12px 0;
+     color:var(--settings-secondary) }`
+   —— 摘要卡里的「管理规则」链接带着 12px 上下 margin，
+   卡片因此是 98（16 + 12 + 40 + 12 + 16 + 2 边框）；缺它就是 75。 */
+body.settings-v2-body .settings-v2-webpage-card > a {
+  display: inline-block;
+  margin: 12px 0;
+  color: var(--settings-secondary);
+}
+
+/* ⚠️ 原版 `options-v2.css:385`：
+   `.settings-v2-scene-card { box-sizing:border-box; min-width:0; width:100%;
+     padding:16px; margin:0; border:1px solid var(--settings-border);
+     border-radius:16px; background:var(--settings-surface) }`
+   真机：`.settings-v2-selection-enable-card` 732×55、padding 16、**display:flex**（不是 block）。 */
+body.settings-v2-body .settings-v2-scene-card {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  padding: 16px;
+  margin: 0;
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+  background: var(--settings-surface);
+}
+/* 启用类卡片：行内 = strong 标题 + 右侧开关（原版 55 高 = 16 + 21 + 16 + 2 边框）。 */
+body.settings-v2-body .settings-v2-selection-enable-card,
+body.settings-v2-body .settings-v2-hover-enable-card,
+body.settings-v2-body .settings-v2-area-enable-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+/* 场景页的 legacy `.card-body` 不能再留 20/22/24 内边距，否则卡宽 688（原版 732）。 */
+body.settings-v2-body .settings-v2-panel > .card.section > .card-body:has(.settings-v2-scene-card) {
+  padding: 0;
+}
+body.settings-v2-body .settings-v2-panel > .card.section > .card-body:has(.settings-v2-card-group) {
+  padding: 0;
+}
+body.settings-v2-body .settings-v2-panel > .card.section > .card-body:has(.settings-v2-form-card) {
+  padding: 0;
+}
+
+/* 原版数字行栅格（`options-v2-webpage.css:4`）：
+   `.settings-v2-webpage-row.settings-v2-number-setting-row {
+      display:grid; grid-template-columns: minmax(0,1fr) var(--settings-number-input-width);
+      align-items:center; gap:8px }`
+   真机实测两列 = 594px / 96px。 */
+body.settings-v2-body .settings-v2-webpage-row.settings-v2-number-setting-row,
+body.settings-v2-body .settings-v2-general-row.settings-v2-number-setting-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  align-items: center;
+  gap: 8px;
+  min-height: 41px;
+  padding: 0;
+}
+
+/* 原版「规则与例外」（场景页版）：`.settings-v2-scene-card.settings-v2-selection-rules-card`
+   是 **flex**（`display:flex; gap:16px`），实测 732×75 =
+   16 + 41(说明块) + 16 + 2 边框，链接浮在右侧（带 `margin:12px 0` ⇒ 40+24 被 flex 居中吃掉）。
+   我方是 block + 未拆分的 `div.row`（101）⇒ 多 60px。 */
+body.settings-v2-body .settings-v2-selection-rules-card,
+body.settings-v2-body .settings-v2-hover-card.settings-v2-hover-trigger-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+body.settings-v2-body .settings-v2-selection-rules-card > .row,
+body.settings-v2-body .settings-v2-selection-rules-card > div:not(.settings-v2-scene-card) {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 场景页里的 `.settings-v2-rule-summary` 是**卡片内层**（没有自己的边框/内边距），
+   原版实测 41 高（copy 21 + small 18 叠成 41 的 flex column）。
+   此前按「基本设置」那张独立摘要卡给了 `padding:16px 0` ⇒ 73 高。 */
+body.settings-v2-body .settings-v2-selection-rules-card .settings-v2-rule-summary {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 16px;
+  padding: 0;
+}
+
+/* ⚠️ 原版「翻译规则 › 自动翻译规则优先级」卡（`options-v2.css:1377-1381`）：
+   `.settings-v2-rule-priority-card { flex column; gap:24px; padding:16px;
+     border:1px solid; radius:16; background:surface }`
+   `.settings-v2-rule-priority-card > div { flex-wrap:wrap; align-items:center;
+     gap:4px; min-height:28px; color:text }`   ← 实测 28 高
+   `strong { flex:0 0 auto; min-width:min(70px,100%); font-size:14px; font-weight:500 }`
+   `span { padding:5px 8px; font-size:12px; line-height:18px; border-radius:4px;
+     background:surface-muted }`
+   我方此前是 gap 8 / 13px / min-height 0。 */
+body.settings-v2-body .settings-v2-rule-priority-card {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  padding: 16px;
+  box-sizing: border-box;
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+  background: var(--settings-surface);
+}
+body.settings-v2-body .settings-v2-rule-priority-card > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 28px;
+  color: var(--settings-text);
+}
+body.settings-v2-body .settings-v2-rule-priority-card strong {
+  flex: 0 0 auto;
+  min-width: min(70px, 100%);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-rule-priority-card span {
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  padding: 5px 8px;
+  color: var(--settings-text);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: normal;
+  border-radius: 4px;
+  background: var(--settings-surface-muted);
 }

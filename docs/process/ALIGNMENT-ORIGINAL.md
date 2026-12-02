@@ -11029,3 +11029,67 @@ OURS {"box":[211,431],"pad":"12px 8px","radius":"16px","border":"0px",
 - 真 Edge 实测：颜色和字号 `375×331/24px/16/0/0 3px 12px/16px flex/5 行`、
   字体 `211×431/12px 8px/16/0/0 3px 7px/26 项`、更多译文样式
   `545×2496/24px gap/24 项` —— 与原版逐项相等。
+
+## F-137 · 各页行级数值逐项对齐（v0.0.132）
+
+延续 F-135 / F-136，本轮把**每一页的每一行**量完（19 页原版 / 10 页我方，
+差值为 SPEC §3.2 排除项）。探针按「可见元素内恰有一个 strong 标题」识别行，
+对比 `高度 / padding / gap / min-height / 字号 / 字重`。
+
+### 根因：原版**每页用不同的行类**，我方一律 `general-row`
+
+`modernizeRow()` 此前固定产出 `div.settings-v2-general-row`。原版实际是：
+
+| 区域 | 原版类 | 关键度量（真机） |
+|---|---|---|
+| 基本设置 › 通用偏好 | `.settings-v2-general-row` | `gap:24; min-height:40` |
+| 基本设置 › 网页区 7 区 | `.settings-v2-webpage-row` | **`<label>`** 元素、`gap:20; min-height:41` |
+| 场景页（悬停/划词/圈选/输入框） | `.settings-v2-scene-card` > `.settings-v2-switch-row` | 卡 `padding:16; radius:16`；开关 30×18 |
+| 快捷键 | `.settings-v2-shortcut-row` | `gap:24; min-height:41` |
+| 导入导出 / 术语库 | `.settings-v2-form-row` | `gap:20; min-height:41; copy=form-copy` |
+| 关于 | `.settings-v2-about-row` | `gap:20; min-height:41` |
+| 翻译服务 | `.settings-v2-scene-service-row` / `.settings-v2-service` | `min-height:52/64`、`grid` |
+
+### 逐项修掉的差异
+
+| # | 问题 | 原版真值 | 修前 | 修后 |
+|---|---|---|---|---|
+| 1 | 网页区行类/元素 | `label.settings-v2-webpage-row` | `div...general-row` | ✅ 同原版 |
+| 2 | 网页区 copy 的 gap | **2px**（`1351` 写 4 但被更高优先级覆盖） | 4px ⇒ 行高 43 | ✅ 41 |
+| 3 | 开关未被命中 | `.settings-v2-switch-row input` 30×18 | 落在 `.popup/.drawer/.section` 作用域外 ⇒ 13×24 | ✅ 30×18 |
+| 4 | `modernizeRow` 二次调用 | 幂等（copy 类名应随行类） | 旧 copy 被当控件 ⇒ 类名永远停在 `general-copy` | ✅ 幂等 |
+| 5 | 「网页翻译范围」容器 | `.webpage-area-options` 698×**128** | 只有 heading 21 | ✅ 128 |
+| 6 | 「用户规则」摘要卡 | 732×**98**（链接带 `margin:12px 0`，`options-v2.css:1362`） | 75 | ✅ 98 |
+| 7 | 「管理规则」链接 | `.settings-v2-action` 82×40 | `.primary-link` 56×21 | ✅ 80×40 |
+| 8 | 数字设置行 | `webpage-row number-setting-row`、`grid 594/96` | `general-row`、copy 44 | ✅ 41 / 594+96 |
+| 9 | 场景页卡结构 | `section.settings-v2-section` > `div.settings-v2-scene-card` | `section.settings-v2-card-group` | ✅ scene 模式 |
+| 10 | 启用卡内层 | 直接 `strong` + `label.switch-row`（**无行包装**） | 套一层行 ⇒ 75 | ✅ 732×**55** |
+| 11 | 规则卡内层 | 直接 `div.rule-summary`（无行包装、无 padding） | 套行 ⇒ 135 | ✅ 732×**75** |
+| 12 | 规则优先级卡 | `flex-wrap; gap:4; min-height:28`、span `5px 8px` | gap 8 / 13px / 21 高 | ✅ 28 |
+| 13 | 场景页 legacy 内边距 | `.card-body` 归零（卡宽 732） | 688 | ✅ 732 |
+
+### 两处结构性坑
+
+**① `data-settings-target` 只能出现一次**（`En()` 用 `querySelector` 取第一个）。
+启用卡的 target 原本在**行**上，改造后又标到 **section** 上 ⇒ 重复 2 次。
+按原版（`entry.js:126313` 标在 section）从行上摘除。
+
+**② 删除开头的 `createSectionTitle` 调用会吃掉 strong**：重构时误删了
+`copy.appendChild(createEl('strong', ...))`，heading 掉到 18px（只剩 small）。
+用真机 41 vs 18 立刻定位。
+
+### 契约测试
+
+`options-modern-shell.test.ts` 的「`data-settings-target` 不得重复」当场抓到 #①
+真实重复（不是测试过时），修的是实现而非断言。
+
+### 验证
+
+- `npm run check` **2071/2071**；`lint` / `format:check` 干净。
+- 真 Edge 并排实测，**9/9 逐字节相等**：
+  ```
+  general:  webpage-row 666x41 | area-options 698x128 | rule-summary 732x98 |
+            general-row 698x41 | number-setting-row 698x41
+  selection: scene-card 732x55 | selection-enable-card 732x55 |
+            selection-rules-card 732x75 | switch-row 30x18
+  ```

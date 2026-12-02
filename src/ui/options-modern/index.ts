@@ -659,31 +659,39 @@ function buildShell(): void {
    */
   const selectionSection = pageRoot('selection_translation')
   if (selectionSection) {
-    groupSectionCards(selectionSection, [
-      {
-        key: 'selection-translation.title',
-        title: '划词翻译',
-        description: '选中文本后，以浮层即时显示译文，适用于单词、短句或段落片段的快速翻译。',
-      },
-      { key: 'selection-translation.service', title: '翻译服务' },
-      { key: 'selection-translation.usage', title: '使用方式' },
-      { key: 'selection-translation.rules', title: '规则与例外' },
-      { key: 'selection-translation.result', title: '结果行为' },
-    ])
+    groupSectionCards(
+      selectionSection,
+      [
+        {
+          key: 'selection-translation.title',
+          title: '划词翻译',
+          description: '选中文本后，以浮层即时显示译文，适用于单词、短句或段落片段的快速翻译。',
+        },
+        { key: 'selection-translation.service', title: '翻译服务' },
+        { key: 'selection-translation.usage', title: '使用方式' },
+        { key: 'selection-translation.rules', title: '规则与例外' },
+        { key: 'selection-translation.result', title: '结果行为' },
+      ],
+      'scene',
+    )
   }
 
   const hoverSection = pageRoot('mouse_hover')
   if (hoverSection) {
-    groupSectionCards(hoverSection, [
-      {
-        key: 'mouse_hover.title',
-        title: '悬停翻译',
-        description:
-          '按住指定按键并鼠标悬停段落，即可翻译当前段落。该功能默认未启用，可用于替代划词翻译，也可强制翻译未被自动识别的内容。',
-      },
-      { key: 'mouse_hover.service', title: '翻译服务' },
-      { key: 'mouse_hover.usage', title: '使用方式' },
-    ])
+    groupSectionCards(
+      hoverSection,
+      [
+        {
+          key: 'mouse_hover.title',
+          title: '悬停翻译',
+          description:
+            '按住指定按键并鼠标悬停段落，即可翻译当前段落。该功能默认未启用，可用于替代划词翻译，也可强制翻译未被自动识别的内容。',
+        },
+        { key: 'mouse_hover.service', title: '翻译服务' },
+        { key: 'mouse_hover.usage', title: '使用方式' },
+      ],
+      'scene',
+    )
   }
 
   const importSection = pageRoot('import_export')

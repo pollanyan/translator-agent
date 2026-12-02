@@ -132,15 +132,27 @@ function createEl<T extends HTMLElement = HTMLElement>(tag: string, className = 
  * ⚠️ **保留 `hidden` 属性** —— 原版有「条件显示行」（如悬停翻译的
  * 「鼠标长按延迟」只在触发键 = 长按左键时出现，`options_v2/entry.js:138561`）。
  */
-export function modernizeRow(row: HTMLElement): HTMLElement {
+export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
   const label = row.querySelector<HTMLElement>('label')
   const hint = row.querySelector<HTMLElement>('.hint')
   // ⚠️ **带 `id` 的 `.hint` 是活节点**（如「清除缓存」的
   //   `#ab-cache-status`，`options.js` 用它回显结果）⇒ 不能像纯文案 hint
   //   那样只取文本塞进 `<small>`，否则节点被丢弃、点了没有任何反馈（实测）。
   const liveHint = hint && hint.id ? hint : null
+  // ⚠️ 2026-12-02（行级取证）：本函数会对同一行跑**两次**
+  //   （先 `modernizeFields`、再 `buildGeneralSections` 重组卡片）。
+  //   第一遍已把文案塞进 `span.settings-v2-general-copy`，并移走了原始 `<label>`；
+  //   第二遍若不排除它，这个 span 会被当成「控件」原样搬过去，
+  //   于是 copy 的类名永远停在 `general-copy`（网页区应是裸 `<span>`，
+  //   form 页应是 `form-copy`），行高也因此多 2px。
+  const existingCopy = row.querySelector<HTMLElement>(
+    ':scope > .settings-v2-general-copy, :scope > .settings-v2-form-copy, :scope > span:not(.settings-v2-number-stepper)',
+  )
+  const isReentry = !label && !!existingCopy
+  const copySource = label ?? existingCopy
   const controls = [...row.children].filter(
-    (child) => child !== label && child !== hint && child.tagName !== 'H3',
+    (child) =>
+      child !== label && child !== hint && child !== existingCopy && child.tagName !== 'H3',
   )
   // ⚠️ 2026-11-29（F-107）：原版 `DK()` 数字设置行（`options_v2/entry.js:134299-134360`）
   //   是**独立形态**：`div.settings-v2-webpage-row.settings-v2-number-setting-row`
@@ -151,11 +163,25 @@ export function modernizeRow(row: HTMLElement): HTMLElement {
   //   两个 stepper，**都是 96×40、只有一个 input、没有 ± 按钮**。
   //   ⇒ 带 `data-v2-number="1"` 的行走这个形态。
   const isNumberRow = row.dataset.v2Number === '1'
+  // ⚠️ 2026-12-02（行级取证）：原版**每页用不同的行类**，不是统一的 general-row：
+  //   基本设置网页区 → `.settings-v2-webpage-row`（gap 20 / min-height 60 / padding 10px 0）
+  //   场景页（悬停/划词/圈选/输入框）→ `.settings-v2-scene-card` > `.settings-v2-switch-row`
+  //   快捷键 → `.settings-v2-shortcut-row`；导入导出/术语库 → `.settings-v2-form-row`
+  //   关于 → `.settings-v2-about-row`；翻译服务 → `.settings-v2-scene-service-row`
+  //   （证据 `options-v2.css:1306/1349/1363/1528/1612/373/385`，
+  //    `options-v2-webpage.css:1-120`）
+  // ⚠️ 元素类型也照着原版：网页区的行是 **`<label>`**（`options-v2.css:1306` 注释
+  //   与真机实测 tag 都是 `label`，带 `.settings-v2-switch-setting` 修饰），
+  //   用 `div` 会多出 2px 行高（41 → 43）。切行只对含开关的行成立，
+  //   其余（选择器行）原版同样是 `label`。
+  const isWebpageRow = rowClass?.includes('webpage-row') ?? false
   const modernRow = createEl(
-    'div',
+    isWebpageRow ? 'label' : 'div',
+    // 原版数字行 = `webpage-row number-setting-row`（`options-v2-webpage.css:4`），
+    // 不是 `general-row` —— copy 要用网页区的裸 `<span>`（gap 2，行高 41）。
     isNumberRow
-      ? 'settings-v2-general-row settings-v2-number-setting-row'
-      : 'settings-v2-general-row',
+      ? `${rowClass ?? 'settings-v2-general-row'} settings-v2-number-setting-row`
+      : (rowClass ?? 'settings-v2-general-row'),
   )
   if (row.hidden) modernRow.hidden = true
   if (row.id) modernRow.dataset.conditionalRow = row.id
@@ -176,10 +202,28 @@ export function modernizeRow(row: HTMLElement): HTMLElement {
   //   而 `En()` 的 `focus()` 只对可聚焦元素有效。重建行时掉了这个属性
   //   ⇒ 搜索跳过去后高亮有了但**焦点没落**（实测 `activeElement` 仍是 `BODY`）。
   modernRow.tabIndex = -1
-  if (label || hint) {
-    const copy = createEl('span', 'settings-v2-general-copy')
-    if (label) copy.appendChild(createEl('strong', '', label.textContent?.trim() ?? ''))
-    if (hint?.textContent?.trim()) copy.appendChild(createEl('small', '', hint.textContent.trim()))
+  if (copySource || hint || (isReentry && existingCopy)) {
+    // 原版 copy 类随行类走：`.settings-v2-form-copy`（form/场景页）、
+    // `.settings-v2-general-copy`（基本设置通用偏好）、网页区是裸 `<span>`。
+    const copyClass = rowClass?.includes('webpage-row')
+      ? ''
+      : rowClass
+        ? 'settings-v2-form-copy'
+        : 'settings-v2-general-copy'
+    const copy = createEl('span', copyClass)
+    // 文案来源：首跑取原 `<label>`；二跑取上一遍生成的 copy span。
+    const title = (
+      label?.textContent ??
+      existingCopy?.querySelector('strong')?.textContent ??
+      ''
+    ).trim()
+    const desc = (
+      hint?.textContent ??
+      existingCopy?.querySelector('small')?.textContent ??
+      ''
+    ).trim()
+    if (title) copy.appendChild(createEl('strong', '', title))
+    if (desc) copy.appendChild(createEl('small', '', desc))
     modernRow.appendChild(copy)
   }
   if (liveHint) modernRow.appendChild(liveHint)
@@ -750,7 +794,7 @@ export function buildGeneralSections(
       bindChoiceGroup(grid, select, options.onReadingModeChange)
       inner.appendChild(grid)
       const details = createEl('fieldset', 'settings-v2-webpage-reading-details')
-      for (const row of rows) details.appendChild(modernizeRow(row))
+      for (const row of rows) details.appendChild(modernizeRow(row, 'settings-v2-webpage-row'))
       inner.appendChild(details)
       card.appendChild(inner)
     } else if (spec.target === 'advanced.translation-area') {
@@ -758,6 +802,8 @@ export function buildGeneralSections(
       const inner = createEl('div', 'settings-v2-webpage-card')
       const area = createEl('div', 'settings-v2-webpage-area-options')
       const heading = createEl('div', 'settings-v2-webpage-area-heading')
+      // ⚠️ 原版 heading 里是 `<span>` 包住 strong+small（`entry.js:134748-134758`），
+      //   heading 本身只做 `flex column; gap:2px`，实测 41 高（strong 21 + small 18）。
       const copy = createEl('span')
       copy.appendChild(createEl('strong', '', '网页翻译范围'))
       copy.appendChild(
@@ -771,7 +817,7 @@ export function buildGeneralSections(
       area.appendChild(grid)
       inner.appendChild(area)
       const details = createEl('fieldset', 'settings-v2-webpage-reading-details')
-      for (const row of rows) details.appendChild(modernizeRow(row))
+      for (const row of rows) details.appendChild(modernizeRow(row, 'settings-v2-webpage-row'))
       inner.appendChild(details)
       card.appendChild(inner)
     } else if (spec.target === 'advanced.rules') {
@@ -788,7 +834,13 @@ export function buildGeneralSections(
       copy.appendChild(createEl('strong', '', '用户规则'))
       copy.appendChild(createEl('small', '', '为特定网站配置选择器与排除规则'))
       inner.appendChild(copy)
-      const manage = createEl<HTMLAnchorElement>('a', 'settings-v2-primary-link')
+      // ⚠️ 原版是 `<a class="settings-v2-action settings-v2-action--text ...">`
+      //   （`Dr` 组件 + `He` 文字变体），实测 82×40、`padding:8px 12px`。
+      //   我方用 `.settings-v2-primary-link` 只有 56×21 ⇒ 卡片矮 23px（75 vs 98）。
+      const manage = createEl<HTMLAnchorElement>(
+        'a',
+        'settings-v2-action settings-v2-action--text settings-v2-primary-link',
+      )
       manage.href = '#rules?target=translation-rules.webpage'
       manage.textContent = '管理规则'
       inner.appendChild(manage)
@@ -826,13 +878,13 @@ export function buildGeneralSections(
         }
       } else {
         const inner = createEl('div', 'settings-v2-webpage-card')
-        for (const row of rows) inner.appendChild(modernizeRow(row))
+        for (const row of rows) inner.appendChild(modernizeRow(row, 'settings-v2-webpage-row'))
         for (const extra of extras) inner.appendChild(extra)
         card.appendChild(inner)
       }
     } else {
       const inner = createEl('div', 'settings-v2-webpage-card')
-      for (const row of rows) inner.appendChild(modernizeRow(row))
+      for (const row of rows) inner.appendChild(modernizeRow(row, 'settings-v2-webpage-row'))
       for (const extra of extras) inner.appendChild(extra)
       // ⚠️ 诊断行（本项目自有，原版无）**只追加到「高级选项」卡末尾**，
       //   不打乱原版行序；放进别的卡会被误认为该卡的内容（实测落进「段落与加载」）。
@@ -1052,6 +1104,35 @@ export function buildSelectionModeGrid(
   sync(isKey ? 'shortcut' : current === 'icon' || current === 'mini' ? 'icon' : current)
 }
 
+/**
+ * `groupSectionCards` 的卡片键 → 原版场景卡修饰类。
+ *
+ * 证据（真机实测类名 + `options-v2.css:385` 的 `.settings-v2-scene-card`）：
+ *   `selection-translation.title`   → `settings-v2-selection-card settings-v2-selection-enable-card`
+ *   `selection-translation.usage`   → `settings-v2-selection-card settings-v2-selection-mode-card`
+ *   `selection-translation.rules`   → `settings-v2-selection-card settings-v2-selection-rules-card`
+ *   `selection-translation.result`  → `settings-v2-selection-card settings-v2-selection-result-card`
+ *   `mouse_hover.title`             → `settings-v2-hover-card settings-v2-hover-enable-card`
+ *   `mouse_hover.usage`             → `settings-v2-hover-card settings-v2-hover-trigger-card`
+ */
+/** 启用类场景卡的标题真值（原版 `settingsV2.<page>.enable*Title`）。 */
+const ENABLE_CARD_TITLES: Record<string, string> = {
+  'selection-translation.title': '启用划词翻译',
+  'mouse_hover.title': '启用悬停翻译',
+}
+
+function sceneCardClass(key: string): string {
+  const map: Record<string, string> = {
+    'selection-translation.title': 'settings-v2-selection-card settings-v2-selection-enable-card',
+    'selection-translation.usage': 'settings-v2-selection-card settings-v2-selection-mode-card',
+    'selection-translation.rules': 'settings-v2-selection-card settings-v2-selection-rules-card',
+    'selection-translation.result': 'settings-v2-selection-card settings-v2-selection-result-card',
+    'mouse_hover.title': 'settings-v2-hover-card settings-v2-hover-enable-card',
+    'mouse_hover.usage': 'settings-v2-hover-card settings-v2-hover-trigger-card',
+  }
+  return map[key] ?? ''
+}
+
 export { createEl, SVG_NS }
 
 /**
@@ -1070,6 +1151,13 @@ export { createEl, SVG_NS }
 export function groupSectionCards(
   section: HTMLElement,
   specs: readonly { key: string; title: string; description?: string }[],
+  /**
+   * `scene` = 场景页形态（悬停 / 划词 / 圈选 / 输入框）：原版每张卡是
+   * `section.settings-v2-section[data-settings-target]` > `div.settings-v2-scene-card`，
+   * 而不是 `section.settings-v2-card-group`（证据 `options-v2.css:384-386`，
+   * `entry.js:126311-126327` 的 `settings-v2-selection-block` / `settings-v2-selection-card`）。
+   */
+  mode: 'group' | 'scene' = 'group',
 ): void {
   const body = section.querySelector<HTMLElement>('.card-body')
   if (!body) return
@@ -1093,13 +1181,75 @@ export function groupSectionCards(
     // ⚠️ **不能用 `settings-v2-section`**：`activate()` 会把所有
     //   `section.settings-v2-section` 设成 `hidden`（分区切换），分组卡不是分区，
     //   用它就会被一并隐藏 ⇒ 实测整块高度 0、页面只剩「保存」按钮。
-    const card = createEl('section', 'settings-v2-card-group')
-    card.dataset.v2CardGroup = spec.key
-    card.appendChild(createSectionTitle(spec.title))
-    if (spec.description) {
-      card.appendChild(createEl('p', 'settings-v2-section-description', spec.description))
+    const isScene = mode === 'scene'
+    // 场景页：`section.settings-v2-section` > `div.settings-v2-scene-card`
+    //（原版真机：`.settings-v2-selection-enable-card` 732×55、padding 16、gap 16）。
+    const card = createEl('section', isScene ? 'settings-v2-section' : 'settings-v2-card-group')
+    if (isScene) {
+      // ⚠️ 只有**启用卡**带原版的 section 级 target
+      //（`data-settings-target="selection-translation.enabled"`，
+      //  `entry.js:126313`）；其余场景卡（服务/使用方式/规则/结果）原版**不标**，
+      //  标了就会和行级 target 撞车（`En()` 用 querySelector 取第一个）。
+      if (/enable-card$/.test(sceneCardClass(spec.key))) {
+        card.dataset.settingsTarget = 'selection-translation.enabled'
+        card.tabIndex = -1
+      }
+      card.appendChild(createSectionTitle(spec.title))
+      if (spec.description) {
+        card.appendChild(createEl('p', 'settings-v2-section-description', spec.description))
+      }
+      // 页级修饰类：原版每张场景卡都带 `<page>-card` + 具名修饰
+      //（`settings-v2-selection-card settings-v2-selection-enable-card` /
+      //  `settings-v2-selection-rules-card` / `settings-v2-hover-card settings-v2-hover-enable-card`…）
+      // ⇒ 由调用方通过 `spec.key` 推导，与 `groupSectionCards` 的键一致。
+      const scene = createEl('div', `settings-v2-scene-card ${sceneCardClass(spec.key)}`)
+      scene.dataset.v2CardGroup = spec.key
+      // ⚠️ 原版「启用 <功能>」卡**没有行包装**：直接是
+      //   `div.settings-v2-scene-card` > `strong`(标题) + `label.settings-v2-switch-row`
+      //   （`options_v2/entry.js:126327-126345`，实测卡 732×55 = 16+21+16+2）。
+      //   我方此前把整行搬进去 ⇒ 732×75（多 20px）。
+      const isEnableCard = /enable-card$/.test(sceneCardClass(spec.key))
+      // 「规则与例外」卡原版也没有行包装：`div.settings-v2-rule-summary`
+      // （含 copy + 链接）直接是 scene-card 的子节点（`entry.js:126496-126533`）。
+      const isRulesCard = /rules-card$/.test(sceneCardClass(spec.key))
+      for (const row of rows) {
+        if (isRulesCard) {
+          const inner = row.querySelector<HTMLElement>('.settings-v2-rule-summary')
+          if (inner) scene.appendChild(inner)
+          else scene.appendChild(row)
+          continue
+        }
+        if (!isEnableCard) {
+          scene.appendChild(row)
+          continue
+        }
+        // 标题取原版真值（`settingsV2.selection.enableSelectionTranslationTitle`
+        // = 「启用划词翻译」），不读旧行 —— 旧行的 `<label>` 在首跑已被搬空。
+        const title = createEl('strong', '', ENABLE_CARD_TITLES[spec.key] ?? spec.title)
+        const label = createEl('label', 'settings-v2-switch-row')
+        if (spec.key === 'selection-translation.title') {
+          label.classList.add('settings-v2-selection-switch')
+        }
+        const input = row.querySelector<HTMLInputElement>('input[type="checkbox"]')
+        if (input) {
+          input.setAttribute('role', 'switch')
+          // ⚠️ 原版把 `data-settings-target="selection-translation.enabled"` 标在
+          // **section** 上（`entry.js:126313`），行/开关上都没有 ⇒ 这里把它从
+          // 旧行上摘掉，避免 `En()` 的 `querySelector` 命中两个节点。
+          delete row.dataset.settingsTarget
+          label.appendChild(input)
+        }
+        scene.append(title, label)
+      }
+      card.appendChild(scene)
+    } else {
+      card.dataset.v2CardGroup = spec.key
+      card.appendChild(createSectionTitle(spec.title))
+      if (spec.description) {
+        card.appendChild(createEl('p', 'settings-v2-section-description', spec.description))
+      }
+      for (const row of rows) card.appendChild(row)
     }
-    for (const row of rows) card.appendChild(row)
     wrapper.appendChild(card)
   }
   if (wrapper.children.length === 0) return
