@@ -10247,3 +10247,96 @@ clear cache       #ab-cache-status = "清理缓存成功"
 | shortcuts | 常用操作, 页面与字幕, 悬停翻译 | 5 | 749 |
 
 门禁：`npm run check` **2068/2068**。
+
+---
+
+## F-128 · 逐页自动对比后修掉的 3 类差异（v0.0.118）
+
+### 起因（用户第三次指出「总是无法对齐」）
+
+用户给了三组截图对比，并明确要求「其他的你自己挖掘呀，与原插件对比看差异，
+不然我累死了」。⇒ 本轮不再靠人工报差异，先建**自动对比工具**。
+
+新增 `tools/audit-options-vs-original.mjs`：把原插件 `/tmp/o1354` 与本插件
+每个页面导出成「卡片标题 → 行(标题/顺序/控件值)」树，自动 diff 出
+卡缺失/多余、卡顺序、行缺失/多余、行顺序、控件值五类差异。
+
+### 例 1 · 基本设置多了「翻译服务」
+
+| | 原版 v1.35.4 | 修复前 |
+| :- | :- | :- |
+| `general` 的 `data-settings-target` | `target-language` → `interface-language` → `appearance` | 中间多一个 `translation-service` |
+
+原版服务的归属只有「翻译服务」页的场景分配（`services.webpage` /
+`services.selection-translation` / `services.mouse-hover` 等，实测 7 项）。
+基本设置里**没有**默认服务下拉。
+
+处置：删 `#s-service` 下拉、`__more__` 哨兵、`onServiceSelectChange()`、
+`appendMoreOption()`；`sService` 降级为内存代理（`{value}`），
+让保存路径与目标语言过滤照旧工作。
+
+### 例 2 · 行顺序
+
+原版实测（`section.settings-v2-section` 内 `data-settings-target` 文档顺序）：
+
+| 卡片 | 原版顺序 | 修复前 |
+| :- | :- | :- |
+| 阅读方式 | 原译文排序 → 开启学习模式 → 近似语言译文区分 | 学习模式 → 近似语言 → **原译文排序（在最后）** |
+| 翻译范围 | 翻译网页标题 → 检测页面语言 | **检测页面语言 → 翻译网页标题** |
+| 高级选项 | 启用右键菜单项 → 最少字符数 → 首屏字符数 → 翻译到页面底部 | **跳过 AI 译文 → 查询规则 → 最少字符数 …** |
+
+### 例 3 · 译文显示样式显示「无」
+
+24 项主题列表与顺序与原版**完全一致**（实测原版下拉展开的 24 个
+`[role=option]`），唯一差异是第一项文案：原版「默认样式」，我们「无」。
+
+处置：`ui_51a6d415` 由 `无/None` 改为 `默认样式/Default style`。
+
+### 高级选项：删掉自造行、诊断行改到末尾
+
+- 「跳过 AI 译文」原版 v2 **没有**这一行（`aiTranslatedCheck` 字段仍是
+  原版出厂 `true`，只是不提供 UI 入口）⇒ 删除。
+- 「查询当前页面命中的规则」是本项目自有诊断工具（原版零命中）
+  ⇒ 保留但排到「高级选项」卡**末尾**，不占原版行位。
+
+### 致命缺陷 · 设置页初始化中断
+
+`buildGeneralSections()` 只循环 `GENERAL_CARDS` 组装，**未在表里的
+`data-v2-card` 行会被丢弃**。
+
+⚠️ 本项目自有的诊断行标 `data-v2-card="advanced.diagnostic"`，
+既不在 `GENERAL_CARDS` 里、`cardKey()` 也没映射 ⇒ 节点被删 ⇒
+`options.js` 的 `el('p-rule-query-btn')` 抛 `缺少元素` ⇒
+**整个 `init()` 中断**。
+
+后果（此前一直存在、没人发现）：
+
+```json
+// 修复前
+{"ad-min-count": "", "ad-before-chars": "", "ad-line-break-count": ""}
+// 修复后
+{"ad-min-count": "2", "ad-before-chars": "4999", "ad-line-break-count": "280"}
+```
+
+修复：
+
+1. 收集侧归一化卡片键（`advanced.diagnostic` 单独成键，不再与 `advanced` 混淆）；
+2. 「高级选项」卡组装时把诊断行**追加到末尾**；
+3. `groupSectionCards()` 里未被任何 spec 收走的行**原样留在 `body`**，
+   不再 `marker.remove()` 后不插回。
+
+### 验证
+
+真实 Edge（`/Applications/Microsoft Edge.app`），1400×1100：
+
+```json
+{"generalHasService": false}
+阅读方式 → ["原译文排序","开启学习模式","近似语言译文区分"]
+翻译范围 → ["翻译网页标题","检测页面语言与目标语言是否相同"]
+高级选项 → ["启用右键菜单项","翻译段落所需的最少字符数","首屏预翻译字符数",
+            "进入网页后立即翻译到页面底部","查询当前页面命中的规则"]
+themeValue → "none"  themeText → "默认样式"
+minCount → "2"  beforeChars → "4999"
+```
+
+门禁：`npm run check` **2067/2067**。

@@ -170,19 +170,6 @@
               <div class="field"><div id="s-target"></div></div>
               <div class="hint" data-i18n="ui_d5e6f7a8">其他语言将优先翻译为该语言</div>
             </div>
-            <!-- 翻译服务下拉（规格 §1.4；原版 entry.js:35152-35362）：
-                 引用 §1.3「翻译服务」分区里配置好的服务（含免费引擎 + AI 大模型），
-                 与「翻译服务」分区的「设为默认」等价 —— 都写 settings.translationService。
-                 数据源 services:list（与 popup 下拉同一份，始终与已配置服务同步）。 -->
-            <div
-              class="row"
-              data-settings-target="general.translation-service"
-              data-v2-card="preference"
-            >
-              <label for="s-service" data-i18n="ui_0e785211">翻译服务</label>
-              <div class="field"><select id="s-service"></select></div>
-              <div class="hint" data-i18n="ui_d4e5f6a7">选择一项翻译服务</div>
-            </div>
             <!-- 界面语言（原版 INe({config})，options/entry.js:36425-36500）：
                  控件是 div.options-lang-select-container > button.select.options-lang-select-trigger
                  + .options-language-dropdown（**可搜索自绘下拉**，不是原生 <select>）。
@@ -196,6 +183,19 @@
               <label for="s-interface-language" data-i18n="ui_5b8c7d21">界面语言</label>
               <div class="field"><div id="s-interface-language"></div></div>
               <div class="hint" data-i18n="ui_6a9d4e32">插件面板和设置页的显示语言</div>
+            </div>
+            <div
+              class="row"
+              data-settings-target="advanced.source-translation-order"
+              data-v2-card="reading"
+            >
+              <label for="s-position" data-i18n="ui_9ded41ac">原译文排序</label>
+              <div class="field">
+                <select id="s-position">
+                  <option value="after" data-i18n="ui_a5cb641e">原文之后</option>
+                  <option value="before" data-i18n="ui_5fded92f">原文之前</option>
+                </select>
+              </div>
             </div>
             <!--
               学习模式（原版 options_v2/entry.js:134548-134566）：
@@ -273,40 +273,6 @@
               <div class="hint" data-i18n="ui_3c7d9e61">
                 中日韩、英法德等近似语言互译时，自动增强区分效果
               </div>
-            </div>
-            <div
-              class="row"
-              data-settings-target="advanced.source-translation-order"
-              data-v2-card="reading"
-            >
-              <label for="s-position" data-i18n="ui_9ded41ac">原译文排序</label>
-              <div class="field">
-                <select id="s-position">
-                  <option value="after" data-i18n="ui_a5cb641e">原文之后</option>
-                  <option value="before" data-i18n="ui_5fded92f">原文之前</option>
-                </select>
-              </div>
-            </div>
-            <div
-              class="row"
-              data-settings-target="advanced.same-language-check"
-              data-v2-card="area"
-            >
-              <label for="s-same-lang" data-i18n="ui_296e81bb"
-                >检测页面语言与目标语言是否相同</label
-              >
-              <input type="checkbox" id="s-same-lang" class="inline" role="switch" />
-              <div class="hint" data-i18n="ui_b3edd6c6">
-                启用后，若目标语言与页面原文语言相同，将提示无法进行翻译
-              </div>
-            </div>
-            <div class="row" data-v2-card="advanced">
-              <label for="s-ai-translated" data-i18n="ui_8a3dce9e">跳过 AI 译文</label>
-              <input type="checkbox" id="s-ai-translated" class="inline" role="switch" />
-              <!-- 2026-11-16：原版靠「识别页面里已有的 AI 译文」弹提示，本项目无 AI 译文
-                   识别机制 ⇒ 仅保留配置保真，运行时零消费 ⇒ 显式标注，不冒充已实现。 -->
-              <span class="dev-badge" data-i18n="ui_3b696d0a">开发中</span>
-              <div class="hint" data-i18n="ui_252cf462">已是 AI 译文的段落不再翻译</div>
             </div>
 
             <div class="actions" data-v2-card="advanced">
@@ -611,7 +577,7 @@
               它来自 legacy 设置页 `options/entry.js:37091` 的站点规则面板）。
               放在「高级选项」卡里并显式标注为诊断工具 —— 对用户排查站点规则有实际价值。
             -->
-            <div class="row" data-v2-card="advanced">
+            <div class="row" data-v2-card="advanced.diagnostic">
               <label data-i18n="ui_b6f2b7ce">查询当前页面命中的规则</label>
               <div class="toolbar">
                 <button type="button" id="p-rule-query-btn" data-i18n="ui_b6f2b7ce">
@@ -633,6 +599,13 @@
                  > `input[type=number]`（**96×40**、描边、r8、`text-align:left`）。
                  我们的 `data-v2-number="1"` 标记 ⇒ modern shell 把它改成同构形态。
                  原版 `advanced.paragraph-min-text`（`options_v2/entry.js:134932-134945`）。 -->
+            <div class="row" data-v2-card="advanced">
+              <label for="ad-context-menu" data-i18n="ui_c8c7743f">启用右键菜单项</label>
+              <input type="checkbox" id="ad-context-menu" class="inline" role="switch" />
+              <div class="hint" data-i18n="ui_b35df723">
+                开启后，将在网页、文本选中等场景中为右键添加菜单项
+              </div>
+            </div>
             <div
               class="row"
               data-settings-target="advanced.paragraph-min-text"
@@ -739,13 +712,20 @@
               <label for="ad-translate-title" data-i18n="ui_96ac6039">翻译网页标题</label>
               <input type="checkbox" id="ad-translate-title" class="inline" role="switch" />
             </div>
-            <div class="row" data-v2-card="advanced">
-              <label for="ad-context-menu" data-i18n="ui_c8c7743f">启用右键菜单项</label>
-              <input type="checkbox" id="ad-context-menu" class="inline" role="switch" />
-              <div class="hint" data-i18n="ui_b35df723">
-                开启后，将在网页、文本选中等场景中为右键添加菜单项
+            <div
+              class="row"
+              data-settings-target="advanced.same-language-check"
+              data-v2-card="area"
+            >
+              <label for="s-same-lang" data-i18n="ui_296e81bb"
+                >检测页面语言与目标语言是否相同</label
+              >
+              <input type="checkbox" id="s-same-lang" class="inline" role="switch" />
+              <div class="hint" data-i18n="ui_b3edd6c6">
+                启用后，若目标语言与页面原文语言相同，将提示无法进行翻译
               </div>
             </div>
+
             <div class="row" data-settings-target="advanced.loading-theme" data-v2-card="loading">
               <label for="p-loading" data-i18n="ui_1ee93134">译文加载样式</label>
               <div class="field">

@@ -152,7 +152,8 @@ describe('已对齐的项没被改坏', () => {
   it('基本设置的关键控件仍在', () => {
     for (const id of [
       's-target',
-      's-service',
+      // ⚠️ 原版 v1.35.4「基本设置」**没有**默认服务下拉（服务归属 = 翻译服务页
+      //   的场景分配，`services.webpage` 等）⇒ `#s-service` 已按原版删除。
       's-interface-language',
       's-mode',
       's-position',

@@ -112,31 +112,14 @@ describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
     assert.equal(source['ui_1a0fdce8']?.zh, '基本设置', 'general 卡头文案应为基本设置')
   })
 
-  it('翻译服务下拉描述为纯选择指令 + 有「更多翻译服务」选项（原版 Zd() · v0.0.17）', () => {
-    const source = JSON.parse(
-      readFileSync(new URL('../../tools/i18n-source.json', import.meta.url), 'utf8'),
-    )
-    // 原版默认 description = t_1("select translation service") = "选择一项翻译服务"
-    assert.equal(source['ui_d4e5f6a7']?.zh, '选择一项翻译服务')
-    assert.ok(!HTML.includes('服务在「翻译服务」分区配置'), '不应有上下级措辞')
-    assert.equal(source['ui_c3d4e5f6']?.zh, '更多翻译服务')
+  it('基本设置不摆默认服务下拉（v1.35.4 对齐 · 2026-12-02）', () => {
+    // ⚠️ 原版 v1.35.4「基本设置」的 `data-settings-target` 只有
+    //   `general.target-language` → `general.interface-language` → `general.appearance`。
+    //   用户指出「新插件比原插件多了翻译服务」⇒ 该下拉及其 more 哨兵已整组删除。
+    assert.ok(!HTML.includes('id="s-service"'), '原版基本设置无默认服务下拉')
     const opts = readFileSync(new URL('../../src/ui/options/index.ts', import.meta.url), 'utf8')
-    assert.ok(opts.includes("'__more__'"), '下拉应有 more 哨兵选项')
-    assert.ok(opts.includes('#services'), 'more 应跳转到 services')
-    // bug 护栏：选中 more 后必须先恢复值再跳转，不能留哨兵给保存流程。
-    // ⚠️ 2026-11-28：原断言用 `indexOf` 在**整个文件**里找两处字符串的先后 ——
-    // 别的分区（AI 专家的「添加」按钮）也有 `nav.click()` ⇒ 位置比较会误判。
-    // ⇒ 改为**只在 `onServiceSelectChange` 函数体内**比较。
-    const handler = opts.slice(
-      opts.indexOf('function onServiceSelectChange'),
-      opts.indexOf('function onServiceSelectChange') + 600,
-    )
-    assert.ok(handler.includes('sService.value = currentTranslationService'))
-    assert.ok(
-      handler.indexOf('sService.value = currentTranslationService') <
-        handler.indexOf('nav.click()'),
-      '选中 more 后应先恢复下拉值，避免把 __more__ 写进 translationService',
-    )
+    assert.ok(!opts.includes('__more__'), 'more 哨兵已随下拉删除，不应残留')
+    assert.ok(!opts.includes('function onServiceSelectChange'), '下拉处理器已删除')
   })
 
   it('目标语言是下拉且显示友好名（原版 defaultCase · v0.0.18）', () => {
@@ -173,11 +156,10 @@ describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
     assert.equal(cardHeads, 10, `应有 10 个统一卡头，实际 ${cardHeads}`)
   })
 
-  it('#general 含翻译服务下拉，且引用 services:list（§1.4）', () => {
-    assert.ok(HTML.includes('id="s-service"'), '#general 应有翻译服务下拉')
-    // 下拉数据源是 services:list（与 popup / §1.3 服务列表同一份已配置服务）
+  it('服务数据仍经 services:list 提供给场景分配（下拉已删，链路保留）', () => {
     const opts = readFileSync(new URL('../../src/ui/options/index.ts', import.meta.url), 'utf8')
-    assert.ok(opts.includes("type: 'services:list'"), '下拉应基于 services:list 填充')
+    assert.ok(opts.includes("type: 'services:list'"), '服务列表仍需来自 services:list')
+    assert.ok(opts.includes('function fillSceneServiceSelect'), '场景分配下拉应仍存在')
   })
 
   it('删除入口只在服务行（自定义表格不再重复）', () => {

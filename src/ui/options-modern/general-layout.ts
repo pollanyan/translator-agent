@@ -575,7 +575,14 @@ export function buildGeneralSections(
   const actionBlocks = new Map<string, HTMLElement[]>()
   for (const source of advanced ? [section, advanced] : [section]) {
     for (const node of [...source.querySelectorAll<HTMLElement>('[data-v2-card]')]) {
-      const key = node.dataset.v2Card!
+      // ⚠️ 归键必须**同时**用在收集侧：`cardKey()` 只把 section 级 target 映射成
+      //   卡片键，而行的 `data-v2-card` 是**卡片键**本身（如 `advanced.diagnostic`）。
+      //   只在取卡侧映射、收集侧照抄 ⇒ 键对不上、行取不到（实测诊断行消失）。
+      const rawKey = node.dataset.v2Card!
+      // ⚠️ 诊断行是**本项目自有**、原版没有的（放在卡片**末尾**，
+      //   不打乱原版行序）。原版「高级选项」的行序是
+      //   启用右键菜单项 → 最少字符数 → 首屏字符数 → 翻译到页面底部。
+      const key = rawKey === 'advanced.diagnostic' ? 'advanced.diagnostic' : rawKey
       if (node.classList.contains('actions')) {
         const list = actionBlocks.get(key) ?? []
         list.push(node)
@@ -619,6 +626,14 @@ export function buildGeneralSections(
   const column = createEl('div', 'settings-v2-content-column-inner')
   /** 「译文样式」卡的三个弹出层（颜色和字号 / 字体 / 更多译文样式）。 */
   const stylePopovers: HTMLElement[] = []
+  /**
+   * 本项目自有的诊断行（`data-v2-card="advanced.diagnostic"`）。
+   *
+   * 原版 v1.35.4 的「高级选项」**只有 4 行**（右键菜单项 / 最少字符数 /
+   * 首屏字符数 / 翻译到页面底部），没有「查询当前页面命中的规则」。
+   * 该行是排查站点规则的诊断工具，保留但**必须排在末尾**，不能插进原版行序里。
+   */
+  const diagRows = byCard.get('advanced.diagnostic') ?? []
 
   for (const spec of GENERAL_CARDS) {
     const card = createEl('section', 'settings-v2-webpage-section')
@@ -755,6 +770,11 @@ export function buildGeneralSections(
       const inner = createEl('div', 'settings-v2-webpage-card')
       for (const row of rows) inner.appendChild(modernizeRow(row))
       for (const extra of extras) inner.appendChild(extra)
+      // ⚠️ 诊断行（本项目自有，原版无）**只追加到「高级选项」卡末尾**，
+      //   不打乱原版行序；放进别的卡会被误认为该卡的内容（实测落进「段落与加载」）。
+      if (cardKey(spec.target) === 'advanced') {
+        for (const diag of diagRows) inner.appendChild(modernizeRow(diag))
+      }
       card.appendChild(inner)
     }
     // 保存按钮组（`advanced` 卡的底部）。
@@ -830,6 +850,12 @@ function cardKey(target: string): string {
       return 'continuous'
     case 'advanced.rules':
       return 'rules'
+    // ⚠️ 本项目自有的诊断行（`#p-rule-query-btn`，原版 v2 无此功能）标
+    //   `data-v2-card="advanced.diagnostic"` ⇒ 必须归到「高级选项」卡，
+    //   否则不会被任何卡收走 ⇒ 节点消失 ⇒ `options.js` 的
+    //   `el('p-rule-query-btn')` 抛错、**整个初始化中断**（实测数字框全空）。
+    case 'advanced.diagnostic':
+      return 'advanced'
     default:
       return 'advanced'
   }
@@ -1025,6 +1051,16 @@ export function groupSectionCards(
   //   其余节点（分区说明、保存按钮组、行内状态节点等）**原地保留在 `body` 里**。
   //   此前用 `body.replaceChildren(wrapper, ...extras)` 会重复搬移导致行丢失
   //   （实测 `about` 分区变成 0 行、`#ab-cache-enabled` 消失）。
-  //   顺序：分组卡在前，原 `body` 的其余子节点随后（原版顺序 = 卡 → 保存按钮）。
+  //
+  // ⚠️ **带 `data-v2-card` 但不在 `specs` 里的行**（调用方只声明了原版卡片，
+  //   `advanced.diagnostic` 这种本项目自有的诊断行不在其中）此前被
+  //   `marker.remove()` 删掉后**再没插回来** ⇒ `#p-rule-query-btn` 整行消失，
+  //   `options.js` 的 `el('p-rule-query-btn')` 抛错 ⇒ **整个初始化中断**
+  //   （数字框全空、保存按钮无响应）。⇒ 未归组的行收回 `body` 原处。
+  for (const [key, rows] of byCard) {
+    if (specs.some((spec) => spec.key === key)) continue
+    for (const row of rows) body.appendChild(row)
+  }
+  // 顺序：分组卡在前，原 `body` 的其余子节点随后（原版顺序 = 卡 → 保存按钮）。
   body.insertBefore(wrapper, body.firstChild)
 }

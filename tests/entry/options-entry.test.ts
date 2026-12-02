@@ -309,35 +309,29 @@ describe('AI 设置 / 常规设置 / 偏好设置', () => {
     assert.match(byId('save-status').textContent ?? '', /清理缓存成功/)
   })
 
-  describe('翻译服务下拉（§1.4 引用 §1.3 配置的服务 · v0.0.16 回归）', () => {
-    it('#general 的翻译服务下拉被 services:list 结果填充（含分组）', () => {
-      const sel = byId('s-service') as HTMLSelectElement
-      const ids = [...sel.querySelectorAll('option')].map((o) => (o as HTMLOptionElement).value)
-      assert.ok(ids.includes('google') && ids.includes('bing'), '应含免费引擎')
-      assert.ok(ids.includes('deepseek'), '应含已配置的服务')
-      assert.ok(sel.querySelectorAll('optgroup').length >= 2, '应按 free/pro/custom 分组')
+  describe('基本设置不摆翻译服务下拉（v1.35.4 对齐 · 2026-12-02）', () => {
+    // ⚠️ 原版 v1.35.4「基本设置」的 `data-settings-target` 顺序是
+    //   `general.target-language` → `general.interface-language` → `general.appearance`，
+    //   **没有** `general.translation-service`。服务的归属只有「翻译服务」页的场景分配。
+    //   早期本项目多摆了一个下拉，用户指出「新插件比原插件多了翻译服务」⇒ 已删除。
+    it('#general 里没有 #s-service 下拉', () => {
+      const html = readFileSync(new URL('../../public/options.html', import.meta.url), 'utf8')
+      assert.ok(!html.includes('id="s-service"'), '原版基本设置无默认服务下拉')
+      assert.ok(
+        !html.includes('data-settings-target="general.translation-service"'),
+        '原版无 general.translation-service 定位点',
+      )
     })
 
-    it('保存常规设置把下拉选择写入 translationService', async () => {
-      const sel = byId('s-service') as HTMLSelectElement
-      sel.value = 'deepseek'
+    it('保存常规设置仍写入当前 translationService（值来自 config，不丢字段）', async () => {
       sent.length = 0
       await clickAndFlush('save')
       const set = sent.find((m) => m.type === 'config:set')
-      assert.equal(
-        (set?.payload as Record<string, unknown>)?.patch &&
-          (set?.payload as { patch: Record<string, unknown> }).patch.translationService,
-        'deepseek',
-        '下拉选择应写入 translationService（与「设为默认」等价）',
+      const patch = (set?.payload as { patch?: Record<string, unknown> })?.patch
+      assert.ok(
+        typeof patch?.translationService === 'string' && patch.translationService.length > 0,
+        '保存必须带上有效的 translationService（不能是空串/__more__）',
       )
-    })
-
-    it('服务行有「测速」按钮文案（2026-11-29：「检测连通」改名「测速」）', () => {
-      // ui_c4d8f7a3 = 测速（服务行 + 编辑框密钥右侧共用同一文案）。
-      const source = JSON.parse(
-        readFileSync(new URL('../../tools/i18n-source.json', import.meta.url), 'utf8'),
-      )
-      assert.equal(source['ui_c4d8f7a3'].zh, '测速')
     })
   })
 

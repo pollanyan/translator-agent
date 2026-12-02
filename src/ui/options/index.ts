@@ -2196,7 +2196,17 @@ function setupLanguagePickers(): void {
     },
   })
 }
-const sService = el<HTMLSelectElement>('s-service')
+/**
+ * 「默认翻译服务」的取值代理。
+ *
+ * ⚠️ 原版 v1.35.4 的「基本设置」**没有**「翻译服务」行（实测 `data-settings-target`
+ * 顺序：`general.target-language` → `general.interface-language` → `general.appearance`）。
+ * 服务的归属只有一处：`翻译服务` 页的场景分配（`services.webpage` 等）。
+ * 本项目早期在基本设置里多摆了一个下拉，用户指出「新插件比原插件多了翻译服务」。
+ * ⇒ 该下拉已从 `options.html` 删除，这里保留一个**内存代理**，
+ * 让既有的读写路径（保存、目标语言过滤、渲染服务列表）全部照旧工作。
+ */
+const sService = { value: 'bing' } as { value: string }
 const sMode = el<HTMLSelectElement>('s-mode')
 /**
  * 「插件外观」三选一（原版 `options_v2/entry.js:41290-41322`，
@@ -2213,7 +2223,6 @@ const sArea = el<HTMLSelectElement>('s-area')
 const sSameLang = el<HTMLInputElement>('s-same-lang')
 const sSameLangTheme = el<HTMLInputElement>('same-language-family-translation-theme')
 const sameLangThemeRow = el<HTMLDivElement>('same-lang-theme-row')
-const sAiTranslated = el<HTMLInputElement>('s-ai-translated')
 
 /**
  * 填充 #general 的「翻译服务」下拉（规格 §1.4，原版 entry.js:35152-35362）。
@@ -2223,18 +2232,6 @@ const sAiTranslated = el<HTMLInputElement>('s-ai-translated')
  * 这样 #general 的下拉只负责「引用/选择用哪个服务」，配置入口在 §1.3，
  * 二者分工明确；选中值写入 settings.translationService，与「设为默认」等价。
  */
-/**
- * 追加「更多翻译服务」选项（对齐原版 Zd() entry.js:35268 的 `more`：
- * 文案 t_1("moreTranslationServices")="更多翻译服务"，选中跳 #services）。
- * 这是**平级跳转**到「翻译服务」菜单项，不是上下级配置关系。
- */
-function appendMoreOption(): void {
-  const more = document.createElement('option')
-  more.value = '__more__'
-  more.textContent = t('ui_c3d4e5f6')
-  sService.appendChild(more)
-}
-
 /** services:list 的缓存（与下拉、配置页服务列表共用同一份「已配置服务」）。 */
 let configuredServices: { id: string; name: string; group?: 'free' | 'pro' | 'custom' }[] = []
 
@@ -2259,57 +2256,10 @@ async function fillServiceSelect(current: string): Promise<void> {
   if (response.ok && Array.isArray(response.data.services)) {
     configuredServices = response.data.services
   }
-  if (!response.ok || !response.data.services?.length) {
-    // 无服务时至少保留当前值，避免下拉空白导致保存时丢失配置
-    sService.textContent = ''
-    const fallback = document.createElement('option')
-    fallback.value = current || 'bing'
-    fallback.textContent = current || 'bing'
-    sService.appendChild(fallback)
-    appendMoreOption()
-    return
-  }
-  sService.textContent = ''
-  // 分组：与「翻译服务列表」和 popup **一致**（免费 / 大模型，v0.0.83 用户要求）。
-  // 原版是四组（免费用户 / Pro 会员模型 / Max 会员模型 / 其他自定义），
-  // 我们无会员（SPEC §3.2）⇒ 合并为两组。
-  const groups: { key: string; label: string }[] = [
-    { key: 'free', label: t('ui_5c9d1e42') },
-    { key: 'model', label: t('ui_7e2f8b13') },
-  ]
-  const byGroup = new Map<string, { id: string; name: string }[]>()
-  // 免费引擎 id（google / bing）—— 其余一律进「大模型」组。
-  const FREE_ENGINE_IDS = new Set(['google', 'bing'])
-  for (const service of response.data.services) {
-    const key = FREE_ENGINE_IDS.has(service.id) ? 'free' : 'model'
-    const list = byGroup.get(key) ?? []
-    list.push(service)
-    byGroup.set(key, list)
-  }
-  for (const group of groups) {
-    const list = byGroup.get(group.key)
-    if (!list?.length) continue
-    const optgroup = document.createElement('optgroup')
-    optgroup.label = group.label
-    for (const service of list) {
-      const option = document.createElement('option')
-      option.value = service.id
-      option.textContent = service.name || service.id
-      optgroup.appendChild(option)
-    }
-    sService.appendChild(optgroup)
-  }
-  // 回选当前默认服务；若它已不在列表（如凭据被删）则保留当前值作为首项
-  if (response.data.services.some((s) => s.id === current)) {
-    sService.value = current
-  } else if (current) {
-    const extra = document.createElement('option')
-    extra.value = current
-    extra.textContent = current
-    sService.insertBefore(extra, sService.firstChild)
-    sService.value = current
-  }
-  appendMoreOption()
+  // 原版「基本设置」无默认服务下拉 ⇒ 这里只保证**内存值**始终有效：
+  // 已配置就用它，否则退回出厂 `bing`（与背景 `translationService` 出厂值一致）。
+  const ids = configuredServices.map((x) => x.id)
+  sService.value = ids.includes(current) ? current : current || 'bing'
 }
 
 /**
@@ -2336,27 +2286,6 @@ function fillSceneServiceSelect(select: HTMLSelectElement, current: string): voi
     select.appendChild(option)
   }
   select.value = configuredServices.some((s) => s.id === current) ? current : 'inherit'
-}
-
-/**
- * 下拉 change：选中「更多翻译服务」⇒ 平级跳转到 #services（对齐原版
- * `location.href.replace(/#.+/,"#services")`，本项目用导航点击复用滚动+高亮）。
- * 关键：无论走哪条路径，都必须先把下拉从哨兵值恢复回当前服务 —— 否则
- * 用户随后点「保存通用设置」会把 '__more__' 写进 translationService（曾犯此错）。
- */
-function onServiceSelectChange(): void {
-  if (sService.value === '__more__') {
-    sService.value = currentTranslationService || 'bing'
-    const nav = document.querySelector<HTMLElement>('.nav-item[data-nav="services"]')
-    if (nav) {
-      nav.click()
-    } else if (typeof location !== 'undefined') {
-      location.hash = '#services'
-    }
-    return
-  }
-  // 2026-11-24（D-028 部分对齐）：换服务后目标语言下拉要按新服务重新过滤。
-  fillTargetLanguages(targetPicker.getValue(), sService.value)
 }
 
 /**
@@ -3411,7 +3340,6 @@ async function saveGeneral(): Promise<void> {
         sameLangCheck: sSameLang.checked,
         // 原版 `YNe()`：同语系背景主题开关写顶层 `sameLangTranslationTheme`。
         sameLangTranslationTheme: sSameLangTheme.checked ? 'background' : 'none',
-        aiTranslatedCheck: sAiTranslated.checked,
         // 2026-11-17：主题/字体/启用主题控件**在本卡（#general）**，
         // 但此前由术语库卡的「保存翻译偏好」才落盘 ⇒ 用户点本卡「保存通用设置」
         // 改了主题却不生效。现一并写入，本卡保存即生效（术语卡保存仍幂等写入）。
@@ -4654,8 +4582,6 @@ async function loadCustomProviders(): Promise<void> {
 function bindEvents(): void {
   // 新增模型显示名称不留空：在 submitCustom 里用 `cName.value.trim() || providerId` 兜底
   // （不在 c-id 的 input 里自动填 —— 那会干扰用户随后手填名称，导致 "acmeAcme 网关" 拼接）。
-  // #general 翻译服务下拉：更多翻译服务 → 平级跳 #services
-  sService.addEventListener('change', onServiceSelectChange)
   // 清除缓存（原版 general 顶部操作）：清同会话内存译文缓存。
   el<HTMLButtonElement>('cache-clear').addEventListener('click', () => {
     void (async () => {

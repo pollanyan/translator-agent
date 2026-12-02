@@ -92,10 +92,6 @@
     "message": "Always translate {1} pages",
     "description": "总是翻译$1页面"
   },
-  "ui_0e785211": {
-    "message": "Translation Service",
-    "description": "翻译服务"
-  },
   "ui_0e9a2a82": {
     "message": "Font weight",
     "description": "字体粗细"
@@ -681,8 +677,8 @@
     "description": "已切换为双语对照"
   },
   "ui_51a6d415": {
-    "message": "None",
-    "description": "无"
+    "message": "Default style",
+    "description": "默认样式"
   },
   "ui_5291be8f": {
     "message": "Original browser.toggleTranslatePage",
@@ -1656,10 +1652,6 @@
     "message": "Test all",
     "description": "批量测速"
   },
-  "ui_c3d4e5f6": {
-    "message": "More translation services",
-    "description": "更多翻译服务"
-  },
   "ui_c4d8f7a3": {
     "message": "Speed test",
     "description": "测速"
@@ -1695,10 +1687,6 @@
   "ui_d41662c1": {
     "message": "Call the provider's /models endpoint to fetch available models",
     "description": "调用提供商 /models 接口拉取可用模型"
-  },
-  "ui_d4e5f6a7": {
-    "message": "Select a translation service",
-    "description": "选择一项翻译服务"
   },
   "ui_d515d40f": {
     "message": "AI Batch Translation Mode",
@@ -1931,5 +1919,13 @@
   "ui_c4a1b2e5": {
     "message": "Clear cache",
     "description": "清除缓存"
+  },
+  "ui_0e785211": {
+    "message": "Translation Service",
+    "description": "翻译服务"
+  },
+  "ui_c3d4e5f6": {
+    "message": "More translation services",
+    "description": "更多翻译服务"
   }
 }

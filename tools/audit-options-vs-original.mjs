@@ -1,0 +1,125 @@
+/**
+ * 全量逐页对比：原插件 v1.35.4 vs 本插件。
+ *
+ * 用「h2/h3 为界」把主内容区切成卡片，导出 `[卡标题 → 行(title, target, 值)]`，
+ * 再自动 diff 出**所有**差异（卡缺失/多余、卡顺序、行缺失/多余、行顺序、控件值）。
+ *
+ * 用法：node tools/audit-options-vs-original.mjs <original|ours> > /tmp/x.json
+ */
+import puppeteer from 'puppeteer-core'
+import { resolve } from 'node:path'
+
+const DIR = { original: '/tmp/o1354', ours: resolve('dist') }
+const NAV = [
+  '基本设置',
+  '鼠标悬停',
+  '划词翻译',
+  '翻译服务',
+  '翻译规则',
+  '快捷键',
+  '导入/导出',
+  '关于',
+]
+
+const EXTRACT = () => {
+  const main = document.querySelector('.settings-v2-main') || document.body
+  const visible = (e) => e.getBoundingClientRect().height > 2
+  // 所有标题（卡边界），按文档顺序
+  const heads = [...main.querySelectorAll('h2, h3, .settings-v2-card-title')].filter(visible)
+  const cards = []
+  for (const h of heads) {
+    // 卡片 = 标题所在的那一层容器；向上找到「只含这一段内容」的块
+    let box = h.parentElement
+    while (
+      box &&
+      box !== main &&
+      !box.querySelector(
+        '.settings-v2-general-row, .settings-v2-webpage-row, .row, input, button, select',
+      )
+    ) {
+      box = box.parentElement
+    }
+    if (!box || box === main) continue
+    // 同一 box 里若有多个 h2，说明 box 太大 ⇒ 退回到 h 的直接父级
+    if ([...box.querySelectorAll('h2')].filter(visible).length > 1) box = h.parentElement
+    const rows = [
+      ...box.querySelectorAll(
+        '.settings-v2-general-row, .settings-v2-webpage-row, .settings-v2-webpage-card, .settings-v2-reading-card, .row',
+      ),
+    ]
+      .filter(visible)
+      .map((r) => {
+        const lab = r.querySelector(
+          ':scope > .settings-v2-general-copy > strong, :scope > strong, :scope > label',
+        )
+        const t = (
+          lab?.textContent ??
+          r.querySelector('strong')?.textContent ??
+          r.textContent ??
+          ''
+        ).trim()
+        const v =
+          r.querySelector('select')?.value ??
+          r.querySelector('input[type=checkbox]')?.checked ??
+          r.querySelector('input[type=text],input[type=number]')?.value ??
+          r.querySelector('.settings-v2-select-trigger')?.textContent?.trim() ??
+          null
+        return { t: t.slice(0, 40), target: r.dataset.settingsTarget ?? null, v }
+      })
+      .filter((x) => x.t)
+    cards.push({
+      card: h.textContent.trim().slice(0, 40),
+      targets: [...box.querySelectorAll('[data-settings-target]')]
+        .filter(visible)
+        .map((e) => e.dataset.settingsTarget),
+      rows,
+    })
+  }
+  return cards
+}
+
+const kind = process.argv[2] ?? 'ours'
+const b = await puppeteer.launch({
+  executablePath: '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+  headless: false,
+  protocolTimeout: 120000,
+  args: [
+    '--no-sandbox',
+    '--window-size=1400,1000',
+    `--user-data-dir=/tmp/aud-${kind}-${Date.now()}`,
+    `--disable-extensions-except=${DIR[kind]}`,
+    `--load-extension=${DIR[kind]}`,
+    '--disable-features=OverlayScrollbar',
+  ],
+})
+const tg = await b.waitForTarget(
+  (x) => x.type() === 'service_worker' && x.url().startsWith('chrome-extension://'),
+  { timeout: 40000 },
+)
+const id = new URL(tg.url()).host
+const p = await b.newPage()
+await p.setViewport({ width: 1400, height: 1000 })
+await p.goto(`chrome-extension://${id}/options${kind === 'original' ? '-modern' : ''}.html`, {
+  waitUntil: 'domcontentloaded',
+})
+await p.waitForSelector('.settings-v2-shell', { timeout: 40000 }).catch(() => {})
+await new Promise((r) => setTimeout(r, 6000))
+const out = {}
+for (const nav of NAV) {
+  const ok = await p.evaluate((n) => {
+    const el = [...document.querySelectorAll('.settings-v2-nav-item, [data-nav-id]')].find(
+      (e) => e.textContent.trim() === n,
+    )
+    if (!el) return false
+    el.click()
+    return true
+  }, nav)
+  if (!ok) {
+    out[nav] = { missing: true }
+    continue
+  }
+  await new Promise((r) => setTimeout(r, 1800))
+  out[nav] = await p.evaluate(EXTRACT)
+}
+await b.close()
+console.log(JSON.stringify(out, null, 1))
