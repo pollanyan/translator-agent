@@ -1216,17 +1216,17 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 
 本项目按下表裁剪：
 
-| 权限                     | 是否申请 | 用途                                       | 理由                                                       |
-| ------------------------ | -------- | ------------------------------------------ | ---------------------------------------------------------- |
-| `storage`                | ✅       | 配置、凭据、段落缓存、诊断                 | 必需                                                       |
-| `activeTab`              | ✅       | 工具栏弹窗触发翻译当前页                   | 必需                                                       |
-| `scripting`              | ✅       | 动态注入内容脚本（`content_guard` 式守卫） | 必需                                                       |
-| `contextMenus`           | ✅       | 右键「翻译此页」                           | 必需                                                       |
-| `commands`               | ✅       | 快捷键                                     | 必需（§13）                                                |
-| `offscreen`              | ❌       | —                                          | 本项目不需要离屏 DOM 操作；译文渲染在 content 侧完成       |
-| `sidePanel`              | ❌       | —                                          | SPEC §3.2 明确去除                                         |
-| `webRequest`             | ❌       | —                                          | 原版用于请求改写；本项目直连服务，不改写请求               |
-| `declarativeNetRequest*` | ❌       | —                                          | 同上。原版 `request_modifier_rule.json` 仅存档对照，不使用 |
+| 权限                    | 是否申请 | 用途                                        | 理由                                                                                                                                                                                                                                                                                                             |
+| ----------------------- | -------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`               | ✅       | 配置、凭据、段落缓存、诊断                  | 必需                                                                                                                                                                                                                                                                                                             |
+| `activeTab`             | ✅       | 工具栏弹窗触发翻译当前页                    | 必需                                                                                                                                                                                                                                                                                                             |
+| `scripting`             | ✅       | 动态注入内容脚本（`content_guard` 式守卫）  | 必需                                                                                                                                                                                                                                                                                                             |
+| `contextMenus`          | ✅       | 右键「翻译此页」                            | 必需                                                                                                                                                                                                                                                                                                             |
+| `commands`              | ✅       | 快捷键                                      | 必需（§13）                                                                                                                                                                                                                                                                                                      |
+| `offscreen`             | ❌       | —                                           | 本项目不需要离屏 DOM 操作；译文渲染在 content 侧完成                                                                                                                                                                                                                                                             |
+| `sidePanel`             | ❌       | —                                           | SPEC §3.2 明确去除                                                                                                                                                                                                                                                                                               |
+| `webRequest`            | ❌       | —                                           | 原版用于请求改写；本项目直连服务，不改写请求                                                                                                                                                                                                                                                                     |
+| `declarativeNetRequest` | ✅       | 移除自定义 AI 提供商的 `Origin` / `Referer` | **2026-12-01 用户实测变更**：扩展内 `fetch()` 会带 `Origin: chrome-extension://…`，被网关 WAF 判 403（「opentoken 始终测试不成功」）。原版用 `request_modifier_rule.json` 做同一件事（32 条枚举）；本项目按用户配置**动态生成**同等规则（`src/background/request-headers.ts`），语义一致、覆盖面更准。取代 D-006 |
 
 **host 权限**：`<all_urls>`（内容脚本需在任意页面运行）。
 `content_scripts.matches` 沿用原版：`<all_urls>`、`file:///*`、`*://*/*`，
@@ -3603,9 +3603,16 @@ if (
 | `toggleOnlyTransation`                   | 切换「仅译文」模式   | `Alt+D`       | 原版未绑定                                                                       |
 | `toggleTranslateToThePageEndImmediately` | 立即翻译到页尾       | `Alt+E`       | 原版未绑定                                                                       |
 | `toggleTranslateTheMainPage`             | 翻译主框架内容       | —             | 原版未绑定                                                                       |
+| `translateInputBox`                      | 翻译当前输入框       | —             | 原版 `Alt+I` ⚠️ 同键 → 不绑默认键（2026-12-02）                                  |
+| `toggleTranslationMask`                  | 切换翻译蒙层         | —             | 原版未绑定                                                                       |
+| `toggleMouseHoverTranslateDirectly`      | 临时开关悬停直译     | —             | 原版未绑定                                                                       |
 
-> **保留 5 条**：3 条原版有绑定的（`Alt+A` / `Alt+W` / 无绑定）+ 2 条本项目补充的。
-> 其余 17 条全部移除（属排除项）。
+> **保留 8 条**（2026-12-02 由 5 条补到 8 条）：「快捷键」页按原版渲染 3 组 9 行，
+> 每行都要有对应的 command 名才能在浏览器快捷键页绑定/生效；缺 3 条时那几行点了没反应。
+> 其余 14 条全部移除（属排除项），`toggleSidePanel` 不保留（本项目无 sidePanel 权限）。
+>
+> ⚠️ `translateInputBox` 的原版默认键是 `Alt+I` —— **不绑**：实测与原版同键会让
+> 扩展加载失败（service_worker target 不出现），与 `Alt+A`/`Alt+W` 同理。
 >
 > ⚠️ **与原版同键的两个命令要「换键」，不能同键共存**（2026-11-02 改）：
 > 全局快捷键**一个键只能绑一个扩展**，同 profile 里同键会互相顶掉 ——

@@ -163,17 +163,30 @@ describeE2E('扩展 E2E', () => {
     for (const forbidden of ['webRequest', 'sidePanel', 'offscreen']) {
       assert.ok(!permissions.some((p) => p.startsWith(forbidden)), `不应申请 ${forbidden}`)
     }
-    for (const forbidden of ['declarativeNetRequest', 'declarativeNetRequestWithHostAccess']) {
+    // ⚠️ 2026-12-03：`declarativeNetRequest` **已改为必需**（DESIGN §6.1 / D-006 撤销）。
+    //   原因：扩展内 `fetch()` 会带 `Origin: chrome-extension://<id>` ⇒ 网关 WAF 回 403
+    //   （用户 2026-12-01 实测「opentoken 始终测试不成功」）。原版用
+    //   `request_modifier_rule.json` 做同一件事；本项目按配置动态生成同等规则
+    //   （`src/background/request-headers.ts`）。只允许基础权限，
+    //   `...WithHostAccess` / `...Feedback` 仍禁止（我们不需要读取匹配结果）。
+    for (const forbidden of [
+      'declarativeNetRequestWithHostAccess',
+      'declarativeNetRequestFeedback',
+    ]) {
       assert.ok(!permissions.includes(forbidden), `不应申请 ${forbidden}`)
     }
     // 应当申请的
     for (const required of ['storage', 'activeTab', 'scripting', 'contextMenus', 'commands']) {
       assert.ok(permissions.includes(required), `应申请 ${required}`)
     }
-    // 快捷键：**5 条**（DESIGN §13.1）
+    // 快捷键：**8 条**（DESIGN §13.1，2026-12-02 由 5 条补到 8 条）
+    // ⚠️ v0.0.125 补了 `translateInputBox` / `toggleTranslationMask` /
+    //    `toggleMouseHoverTranslateDirectly` —— 「快捷键」页按原版渲染 3 组 9 行时
+    //    需要这些 command 名与浏览器快捷键页一一对应（否则行点了无效果）。
+    //    `toggleSidePanel` 仍不保留：本项目无 sidePanel 权限（SPEC §3.2）。
     const commands = Object.keys(manifest.commands)
-    assert.equal(commands.length, 5, `应恰好 5 条命令，实际 ${commands.length}`)
-    for (const removed of ['toggleSidePanel', 'translateInputBox', 'openAiWritingModal']) {
+    assert.equal(commands.length, 8, `应恰好 8 条命令，实际 ${commands.length}`)
+    for (const removed of ['toggleSidePanel', 'openAiWritingModal', 'openRewardCenter']) {
       assert.ok(!commands.includes(removed), `不应保留 ${removed}`)
     }
     // ⚠️ 2026-11-02：**每个键都必须与原版的默认键不冲突** ——

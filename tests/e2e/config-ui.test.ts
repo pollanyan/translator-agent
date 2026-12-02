@@ -87,10 +87,13 @@ async function openExtensionPage(file: string, readySelector: string): Promise<P
 /** 在 modern 布局里激活目标元素所在分区（跨分区操作时用）。 */
 async function activateSection(page: Page, selector: string): Promise<void> {
   await page.evaluate((sel) => {
-    const sectionId = document
-      .querySelector(sel)
-      ?.closest('section.card.section')
-      ?.getAttribute('data-section')
+    // ⚠️ 2026-12-03：`data-section` 已上移到 `div.settings-v2-panel`
+    //（F-133/F-135 的两层化），legacy 的 `section.card.section` 包装
+    // 在「基本设置」里已被 `column.replaceWith` 顶替 ⇒ 不能再靠它找分区。
+    const el = document.querySelector(sel)
+    const sectionId =
+      el?.closest<HTMLElement>('.settings-v2-panel[data-section]')?.dataset.section ??
+      el?.closest<HTMLElement>('section.card.section')?.getAttribute('data-section')
     if (!sectionId) return
     document
       .querySelector<HTMLElement>(`.settings-v2-nav-item[data-section-target="${sectionId}"]`)

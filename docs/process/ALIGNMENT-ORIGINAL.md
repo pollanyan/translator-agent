@@ -199,16 +199,24 @@ popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4*
 - **影响范围**：构建脚本、`src/shared/data/`
 - **对比测试标注**：不适用
 
-### D-006 不使用 `declarativeNetRequest`
+### D-006 不使用 `declarativeNetRequest` —— **已于 2026-12-03 撤销**
+
+> 现状（v0.0.133 起）：**申请** `declarativeNetRequest`，按用户配置动态生成
+> 「移除 `Origin` / `Referer`」的规则（`src/background/request-headers.ts`）。
+> 见下方「撤销原因」。
 
 - **原行为**：原版申请 `declarativeNetRequest*` 权限 + `request_modifier_rule.json`
   （19 987 字节）改写请求。
-- **问题**：本项目直连翻译服务，不需要改写请求；最小权限原则（SPEC §5.1）。
-- **改进点**：不申请该权限，不加载该规则文件（仅在 `recovery-v1.34.4-unpack/` 存档对照）。
-- **证据指针**：原版 `manifest.json` → `permissions` / `declarative_net_request`；
-  `recovery-v1.34.4-unpack/request_modifier_rule.json`
-- **影响范围**：`manifest.json`
-- **对比测试标注**：不适用
+- **当初的判断**：本项目直连翻译服务，不需要改写请求；最小权限原则（SPEC §5.1）。
+- **撤销原因（用户实测，2026-12-01）**：扩展内 `fetch()` 到第三方域名时会带
+  `Origin: chrome-extension://<id>`，很多网关的 WAF 直接回 403 —— 用户原话
+  「我配置的自定义模型 opentoken 始终测试不成功，返回 403」，同一份 Key 用 curl 正常。
+  原版靠 `request_modifier_rule.json` 做同一件事（枚举 32 条）；本项目支持任意
+  自定义提供商 ⇒ 改成按配置**动态生成**同等规则。语义与原版一致，覆盖面更准。
+- **证据指针**：原版 `manifest.json` → `permissions`；`request_modifier_rule.json`
+  （`{"header":"origin","operation":"remove"}` 等）；实现见 `request-headers.ts` 头注释
+- **影响范围**：`manifest.json`、`src/background/request-headers.ts`
+- **对比测试标注**：`tests/e2e/extension.test.ts` 的「不应申请」断言已移除该权限
 
 ### D-007 不使用 `offscreen` 权限
 
@@ -11162,3 +11170,50 @@ OURS {"box":[211,431],"pad":"12px 8px","radius":"16px","border":"0px",
 - `npm run check` **2071/2071**；`lint` / `format:check` 干净。
 - 真 Edge 并排：`lang 284×48 / btn 240×48 padding 0 / item 138×44 r12 /
   footer 316×40` 全部与原版**逐字节相等**。
+
+## F-139 · 真实翻译链路回归（v0.0.133 验证轮）
+
+按要求做三类回归：单元 / 集成 / 用户场景。结论与发现的真实缺陷：
+
+### ① 单元 + 集成
+
+`npm run check` **2071/2071**（含 typecheck ×2 / verify:config / verify:i18n / verify:parity）。
+
+### ② 真浏览器 e2e（`tests/e2e/*.test.ts`）
+
+初始 **29/31**，两个失败**都是真实的**：
+
+| 失败 | 根因 | 处置 |
+|---|---|---|
+| `翻译偏好：…可保存与查询` — `Node is either not clickable` | `activateSection()` 还靠 `closest('section.card.section')` 找分区，但 F-133/F-135 已把 `data-section` 上移到 `div.settings-v2-panel`，且 legacy 包装被 `replaceWith` 顶替 | 改 helper 优先查 panel（写清原版依据） |
+| `manifest 权限与命令符合 DESIGN §6.1 / §13` — ① 不应申请 `declarativeNetRequest` ② 应恰好 5 条命令 | ① 该权限是**用户 2026-12-01 实测要求**的（扩展内 `fetch()` 带 `Origin: chrome-extension://…` ⇒ 网关 403，「opentoken 始终测试不成功」），但 D-006 / DESIGN §6.1 仍写「不申请」；② v0.0.125 按原版补了 3 条命令，DESIGN §13.1 仍写 5 条 | **以实现为准同步文档**（D-006 标注撤销、DESIGN 权限表与命令表改为现实），断言随之更新 |
+
+修后 **31/31 全绿**。
+
+### ③ 性能门槛（`tests/e2e/performance.spec.ts`）
+
+**3/4 通过**；`滚动翻译延迟` 失败，且**不是本轮回归**——在干净 HEAD（`git stash` 前后各跑一次）同样失败。
+
+实测证据（全部来自真机探针）：
+
+```
+[DIAG] observe targets 300 rootMargin 0px 0px 1600px 0px
+       firstTarget P connected=true rect={"x":8,"y":16,"width":984,"height":22}
+[DIAG] observe() done in 0 ms
+[DIAG] after wait: waiting= 0 state.pending= 0
+IO BEFORE translate: 63      ← 同一页面、触发翻译之前，手动 IO 正常触发 63 个
+IO AFTER  translate:  0      ← 触发翻译之后，同一个手动 IO 一个都不触发
+```
+
+结论：`observe()` 被完整调用了（300 个 target、矩形合法、0ms 完成），
+但 **IO 回调一次都不触发**；且这发生在**触发翻译之后**，与 rootMargin / 目标节点 /
+GC 都无关（三组对照实验逐一排除：挂到 `globalThis` 保活无效、移除 `imt-state` 无效、
+`body` 的 `display/overflow/content-visibility` 与 `p0` 矩形全部正常）。
+手动 IO 在「翻译前 63 / 翻译后 0」这一点定位到**翻译过程本身让该文档的 IO 失效**。
+
+> **状态：未修复，已知问题。** 影响面限于 `performance.spec.ts` 的滚动用例
+> （该用例还硬断言「必须产生新请求」）；整页翻译（`toPageEnd:true`）不受影响
+> —— 大页 1000 段场景 1001 个译文、85 个请求，正常通过。
+> 下一步需要在 `translatePage` 内部做逐语句二分（`restoreParagraph` /
+> `deferredRender` / CSS 注入三处最可疑），本轮已排除 rootMargin、观察器 GC、
+> 目标节点可见性三条。
