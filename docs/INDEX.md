@@ -129,3 +129,54 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 「格式化前旧行号」，换算表见 `docs/delivery/SPEC.md` §A.3.1。拆分 / 移动核心源码同样会破坏坐标，
 须同步更新映射；这也是三个 >1000 行文件（`collect.ts` / `content/index.ts` / `scanner.ts`）
 评估后**决定不拆**的主要原因。
+
+## 6. 版本库忽略清单（`.gitignore` 逐条，2026-12-02 核对）
+
+> ⚠️ **被忽略 ≠ 可删**。下表区分「可随时重建」与「本机唯一副本」，
+> 后者删了就**物理上无法重建**（原插件安装目录已被商店自动升级覆盖）。
+> 判据见 `docs/delivery/SPEC.md` §A.5（发布边界）与 §8（不采集遥测）。
+
+### 6.1 可重建 / 工具产物（删了跑命令即可恢复）
+
+| 路径                                    | 来源                      | 恢复方式                                                     |
+| :-------------------------------------- | :------------------------ | :----------------------------------------------------------- |
+| `node_modules/`                         | `npm i`                   | `npm i --registry=https://registry.npmmirror.com`            |
+| `dist/`                                 | `npm run build`           | `npm run build`（⚠️ build 先 `rm -r dist/`，失败会留空目录） |
+| `coverage/` / `*.log` / `*.tsbuildinfo` | 测试与 tsc                | 重跑对应命令                                                 |
+| `tests/comparison/results/`             | `npm run test:comparison` | 重采（每次实采都重生成）                                     |
+| `tools/.fixture/`                       | 夹具缓存                  | 重生成                                                       |
+| `.deltabox/` / `.workbuddy/`            | 本机会话工具数据          | 不需要                                                       |
+
+### 6.2 逆向证据（**本机唯一副本，不可重建**）
+
+| 路径                                                 | 内容                                    | 丢了会怎样                                                |
+| :--------------------------------------------------- | :-------------------------------------- | :-------------------------------------------------------- |
+| `recovery-v1.35.4-unpack/original-1354/`             | v1.35.4 完整安装副本（52M）             | **UI 取证全部失效**；`/tmp/o1354` 是临时副本，重启即失    |
+| `recovery-v1.35.4-unpack/wakaru-unpack/`             | v1.35.4 解包 ESM 树（83M）              | 深度调用链取证失效                                        |
+| `recovery-v1.34.4-unpack/wakaru-unpack/`             | v1.34.4 解包树                          | `gen-languages-data` 的语言码对照失效（门禁改跳过，不崩） |
+| `recovery-v1.34.4-unpack/`（除 §6.3 的 1 份真值）    | 语义笔记 / 关键字索引 / 其余取证文件    | 证据指针失效                                              |
+| `recovery-v1.34.4-functions/`（除 §6.3 的 1 份真值） | 6929 函数走读副本 + trigram 插桩 golden | `language-detect` 的 golden 缺失（该组测试自动 skip）     |
+
+历史基线（v1.34.3 / v1.33.3）已归档到 `~/translator-agent-recovery-archive/`（tar + originals 双份）。
+
+### 6.3 入库白名单（**只有这 5 个文件**）
+
+被忽略目录里只有下面 5 个是**构建 / 门禁的输入**，因此用 `!` 显式放行：
+
+| 文件                                                              | 谁在读                                                                         | 缺失后果                             |
+| :---------------------------------------------------------------- | :----------------------------------------------------------------------------- | :----------------------------------- |
+| `recovery-v1.35.4-unpack/original-default-config.json`            | `scripts/build.mjs`（生成 808 条站点规则）、`scripts/verify-config-parity.mjs` | **build 硬失败**（不会产出残缺扩展） |
+| `recovery-v1.35.4-unpack/original-default-config.content.json`    | 保真度对照                                                                     | 对照缺一路                           |
+| `recovery-v1.35.4-functions/original-default-config.content.json` | `scripts/verify-config-parity.mjs`                                             | 门禁比对缺一路                       |
+| `recovery-v1.34.4-unpack/original-default-config.json`            | `gen-ai-lang-overrides` 等生成器                                               | 生成器不可复跑                       |
+| `recovery-v1.34.4-functions/original-default-config.content.json` | `scripts/verify-config-parity.mjs`                                             | 门禁比对缺一路                       |
+
+**干净克隆后的门禁行为**（已实测）：
+
+- `npm run check` ✅ 通过 —— `verify-config-parity` 对缺失的 `wakaru-unpack/`
+  证据**跳过并打印「跳过 语言码表逐字比对（原版证据文件缺失，非失败）」**，
+  绝不判红（产物 `src/shared/languages-data.ts` 已入库）。
+- `npm run build` ✅ 通过 —— 3 个入库真值随仓库下发。
+- 需要原版证据的**重生成命令**（`gen-languages-data` / `gen-ai-lang-overrides` /
+  `walk-original-source` / `verify-code-parity` 的「原版读取」列）在干净克隆里
+  **不可用**，这是有意设计：它们只在持有取证副本的机器上运行。

@@ -63,12 +63,18 @@
 
 `translator-agent` —— Chromium 扩展形态的网页翻译插件（Manifest V3，Edge / Chrome）。
 
-**目标（唯一判定标准）**：按 Immersive Translate **v1.34.4** 的代码逻辑完整复刻
+**目标（唯一判定标准）**：按 Immersive Translate **v1.35.4** 的代码逻辑完整复刻
 可观察行为、代码逻辑与配置，除 SPEC 明确删减外，**翻译质量/效果不得低于原插件**。
+（v1.34.4 是历史基线，证据仍留在 `recovery-v1.34.4-*`；**判定与取证以 v1.35.4 为准**。）
 实现代码是全新重写，不搬运原插件的构建产物与源码文本。
 
-**当前状态（2026-11-13 深夜 · 32/32 达标 + UI 对齐原插件 + 服务链路打通，硬目标 #29 结案）**：`npm run check` **1288/1288**；
-快照矩阵 **Chrome 16/16 + Edge 16/16 = 32/32 ✅**，四维度漏译 / 多译 / 落点 / 回声全 0。
+**当前状态（2026-12-02）**：`npm run check` **2067/2067**；版本 **0.0.118**。
+翻译链路维持 2026-11-13 的 32/32 结论（Chrome 16/16 + Edge 16/16，四维度全 0），
+**该结论此后未再重跑**——UI 侧改动不走快照矩阵，别把 32/32 当成 UI 已达标的证据。
+
+当前工作重心已从「翻译链路」转到**设置页 UI 逐页复刻**：基线升级到 v1.35.4 后，
+用 `tools/audit-options-vs-original.mjs` 逐页导出「卡片 → 行(标题/顺序/值)」自动 diff，
+差异逐条归零或定性入账（见 `docs/process/ALIGNMENT-ORIGINAL.md` F-1xx）。
 
 - **F-033 已修**（唯一真实产品缺陷）：仅译文 `collectSourceTextNodes(parts, container)`
   遍历真实 root 子树，收进 editsection 行内包装文本；P4-C3 ✅、Chrome 8 组仅译文 ours 重采全 ✅。
@@ -116,7 +122,8 @@
 三条铁律：
 
 1. **SPEC = 要求与验收，DESIGN = 具体规格。** 具体规格不要写进 SPEC。
-2. **实现依据 = 原插件 v1.34.4 的逆向证据**（`recovery-v1.34.4-unpack/` + 本机原插件目录）。
+2. **实现依据 = 原插件 v1.35.4 的逆向证据**（`recovery-v1.35.4-unpack/`，当前基线；
+   v1.34.4 留在 `recovery-v1.34.4-*` 作版本差异对照）。
    无证据不实现；代码注释必须标注证据指针。
 3. **`translator-agent-backup2` 不是实现依据**，不得复用其 `src/` 实现代码。
 
@@ -160,7 +167,7 @@
 | ------------------------------------------------ | --------------------------------------------------------------------------------- |
 | `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`                                                            |
 | `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文 `tsc --noEmit`                                    |
-| `npm test`                                       | `node --test "tests/**/*.test.ts"`（1288 个单测，e2e 默认不跑）                   |
+| `npm test`                                       | `node --test "tests/**/*.test.ts"`（2067 个单测，e2e 默认不跑）                   |
 | `npm run verify:config`                          | 配置保真度校验（124 项声明、801 条规则、未登记 0）                                |
 | `npm run verify:parity`                          | 代码保真度诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）                       |
 | **`npm run check`**                              | **五步门禁**：typecheck + typecheck:worker + test + verify:config + verify:parity |
@@ -297,7 +304,23 @@ MV3 硬约束：content script 与 service worker 必须产出为**单文件、�
   且 `scripts/build.mjs:146` **先 `rm -r dist/` 再打包** ⇒ 构建失败会留下空 `dist/`；
   失败后立即重跑成功 build 恢复（已验证 36 文件 / 801 条规则）。
 
-## recovery-v1.34.4-* —— 逆向资产（v1.34.4）
+## recovery-v1.35.4-* —— 逆向资产（**当前基线**）
+
+| 目录                                                              | 内容                                                                                                         | 入库                    |
+| :---------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------- | :---------------------- |
+| `recovery-v1.35.4-unpack/original-1354/`                          | v1.35.4 完整安装副本（52M，`options-modern.html` / `options_v2.js` / `styles/options-v2*.css` / `locales/`） | ❌ 忽略                 |
+| `recovery-v1.35.4-unpack/wakaru-unpack/`                          | strict 解包 ESM 模块树（83M）                                                                                | ❌ 忽略                 |
+| `recovery-v1.35.4-unpack/original-default-config.json`            | 出厂配置（含 808 条站点规则）                                                                                | ✅ **入库**（构建输入） |
+| `recovery-v1.35.4-unpack/original-default-config.content.json`    | content 侧出厂真值                                                                                           | ✅ **入库**             |
+| `recovery-v1.35.4-functions/original-default-config.content.json` | 门禁比对真值                                                                                                 | ✅ **入库**             |
+
+- **UI 取证一律用 `original-1354/`**：`options-modern.html` 是目标页面，
+  `options_v2.js` 是它的渲染源，`styles/options-v2*.css` 是样式源，`locales/<lang>.json` 是文案真值。
+- 本机同一份副本在 **`/tmp/o1354`**（临时，重启即失）；仓库内那份才是长期依据。
+- ⚠️ **忽略的目录不影响 `npm run check`**：`verify-config-parity` 只在证据缺失时
+  **跳过并声明**，不判失败；`build.mjs` 对入库的 3 个真值缺失**硬失败**（防止产出残缺扩展）。
+
+## recovery-v1.34.4-* —— 逆向资产（历史基线，仅供版本差异对照）
 
 **命名规则：`recovery-<版本>-<功能>/`** —— 两个目录都带版本号、用功能区分，勿删：
 

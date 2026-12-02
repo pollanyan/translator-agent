@@ -14,7 +14,7 @@
  * 的 clean（≤220 字），两者在 `>20` 判断上一致，差分因此成立。
  */
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import {
   normalizeDetectedLanguage,
@@ -22,11 +22,18 @@ import {
   detectLocalLanguages,
 } from '../../src/content/language-detect.ts'
 
-const probe = JSON.parse(
-  readFileSync(
-    new URL('../../recovery-v1.34.4-functions/trigram/cld-probe.json', import.meta.url),
-    'utf8',
-  ),
+/**
+ * ⚠️ golden 在 **`.gitignore` 屏蔽目录**里（`recovery-v1.34.4-functions/trigram/`，
+ * 第三方取证副本不入库，SPEC §A.5）⇒ 干净克隆中不存在。
+ * 缺 golden 时**跳过**本文件（`skip: '原版 trigram 插桩 golden 缺失'`），
+ * 绝不判失败 —— 缺的是对照证据，不是被测代码。
+ */
+const GOLDEN = new URL('../../recovery-v1.34.4-functions/trigram/cld-probe.json', import.meta.url)
+const hasGolden = existsSync(GOLDEN)
+const probe = (
+  hasGolden
+    ? JSON.parse(readFileSync(GOLDEN, 'utf8'))
+    : { meta: { wrSanity: {} }, records: [], langTrace: { tnereal102: { text: '', local: '' } } }
 ) as {
   meta: { wrSanity: Record<string, string> }
   records: {
@@ -242,68 +249,72 @@ describe('m0() 本地中文检测（content_main.js @1210202 逐字复刻）', (
   })
 })
 
-describe('Tt() 组合器 detectLocalLanguages 对 519 条 CLD golden 差分', () => {
-  it('逐段 local 与探针 tNe 重算一致率 ≥ 99%，并如实写出具体数字', () => {
-    const records = probe.records
-    assert.equal(records.length, 519, 'golden 应为 519 条 tneTrace')
+describe(
+  'Tt() 组合器 detectLocalLanguages 对 519 条 CLD golden 差分',
+  { skip: hasGolden ? false : '原版 trigram 插桩 golden 缺失（未入库，SPEC §A.5）' },
+  () => {
+    it('逐段 local 与探针 tNe 重算一致率 ≥ 99%，并如实写出具体数字', () => {
+      const records = probe.records
+      assert.equal(records.length, 519, 'golden 应为 519 条 tneTrace')
 
-    const texts = records.map((r) => r.clean)
-    const cldLangs = records.map((r) => r.normalized)
-    // 探针重算固定 c[1]='auto'、c[2]='en'（离线下 locale-chinese 不可用、页面英文）；
-    // 这里用真实 pageLang='en'，与探针口径一致，m0() 对英文段落恒为 auto。
-    const locals = detectLocalLanguages(texts, 'en', cldLangs)
-    assert.equal(locals.length, records.length)
+      const texts = records.map((r) => r.clean)
+      const cldLangs = records.map((r) => r.normalized)
+      // 探针重算固定 c[1]='auto'、c[2]='en'（离线下 locale-chinese 不可用、页面英文）；
+      // 这里用真实 pageLang='en'，与探针口径一致，m0() 对英文段落恒为 auto。
+      const locals = detectLocalLanguages(texts, 'en', cldLangs)
+      assert.equal(locals.length, records.length)
 
-    // 差分 1：CLD handler 输出（c[0] 真值）质量 —— normalized vs expectedC0
-    const c0Match = records.filter((r) => r.normalized === r.expectedC0).length
-    // 差分 2：组合器逐段 local vs 探针 tNe 重算 resultRecalc
-    const recalcMatch = records.filter((r, i) => locals[i] === r.resultRecalc).length
-    // 差分 3：组合器逐段 local vs golden tneTrace.result（端到端参照）
-    const resultMatch = records.filter((r, i) => locals[i] === r.expectedResult).length
+      // 差分 1：CLD handler 输出（c[0] 真值）质量 —— normalized vs expectedC0
+      const c0Match = records.filter((r) => r.normalized === r.expectedC0).length
+      // 差分 2：组合器逐段 local vs 探针 tNe 重算 resultRecalc
+      const recalcMatch = records.filter((r, i) => locals[i] === r.resultRecalc).length
+      // 差分 3：组合器逐段 local vs golden tneTrace.result（端到端参照）
+      const resultMatch = records.filter((r, i) => locals[i] === r.expectedResult).length
 
-    const pct = (n: number) =>
-      `${n}/${records.length} = ${((100 * n) / records.length).toFixed(2)}%`
-    console.log(`  [language-detect] normalized===expectedC0 : ${pct(c0Match)}`)
-    console.log(`  [language-detect] local===resultRecalc    : ${pct(recalcMatch)}`)
-    console.log(`  [language-detect] local===expectedResult  : ${pct(resultMatch)}`)
+      const pct = (n: number) =>
+        `${n}/${records.length} = ${((100 * n) / records.length).toFixed(2)}%`
+      console.log(`  [language-detect] normalized===expectedC0 : ${pct(c0Match)}`)
+      console.log(`  [language-detect] local===resultRecalc    : ${pct(recalcMatch)}`)
+      console.log(`  [language-detect] local===expectedResult  : ${pct(resultMatch)}`)
 
-    assert.ok(c0Match / records.length >= 0.99, `CLD c[0] 一致率 ${pct(c0Match)} 低于 99%`)
-    assert.ok(
-      recalcMatch / records.length >= 0.99,
-      `组合器 vs tNe 重算一致率 ${pct(recalcMatch)} 低于 99%`,
-    )
-    assert.ok(
-      resultMatch / records.length >= 0.99,
-      `组合器 vs golden result 一致率 ${pct(resultMatch)} 低于 99%`,
-    )
+      assert.ok(c0Match / records.length >= 0.99, `CLD c[0] 一致率 ${pct(c0Match)} 低于 99%`)
+      assert.ok(
+        recalcMatch / records.length >= 0.99,
+        `组合器 vs tNe 重算一致率 ${pct(recalcMatch)} 低于 99%`,
+      )
+      assert.ok(
+        resultMatch / records.length >= 0.99,
+        `组合器 vs golden result 一致率 ${pct(resultMatch)} 低于 99%`,
+      )
 
-    // 分布也应逐码对齐（组合器没有把段落整体带偏）。
-    const dist = (vals: string[]) => {
-      const d: Record<string, number> = {}
-      for (const v of vals) d[v] = (d[v] ?? 0) + 1
-      return d
-    }
-    assert.deepEqual(dist(locals), dist(records.map((r) => r.resultRecalc)))
-  })
+      // 分布也应逐码对齐（组合器没有把段落整体带偏）。
+      const dist = (vals: string[]) => {
+        const d: Record<string, number> = {}
+        for (const v of vals) d[v] = (d[v] ?? 0) + 1
+        return d
+      }
+      assert.deepEqual(dist(locals), dist(records.map((r) => r.resultRecalc)))
+    })
 
-  it('对 langTrace.tnereal102 的 102 段原版 local 逐段一致（text 作 clean、textProbe.normalized 作 cld）', () => {
-    const rows = probe.langTrace.tnereal102
-    assert.equal(rows.length, 102, 'tnereal102 应为 102 段')
-    const texts = rows.map((r) => r.text)
-    const cldLangs = rows.map((r) => r.textProbe.normalized)
-    const locals = detectLocalLanguages(texts, 'en', cldLangs)
-    const match = rows.filter((r, i) => locals[i] === r.local).length
-    console.log(
-      `  [language-detect] tnereal102 local 一致: ${match}/102 = ${((100 * match) / rows.length).toFixed(2)}%`,
-    )
-    assert.ok(match / rows.length >= 0.99, `tnereal102 一致率 ${match}/102 低于 99%`)
-    // 关键：统一后的 `detected` 只会取投票后的 auto/en，不会出现 CLD 冷门码
-    // （如 zh-CN）被 `isSameTargetLang()` 误判为同语言而漏译。
-    const dist = (vals: string[]) => {
-      const d: Record<string, number> = {}
-      for (const v of vals) d[v] = (d[v] ?? 0) + 1
-      return d
-    }
-    assert.deepEqual(dist(locals), { auto: 70, en: 32 })
-  })
-})
+    it('对 langTrace.tnereal102 的 102 段原版 local 逐段一致（text 作 clean、textProbe.normalized 作 cld）', () => {
+      const rows = probe.langTrace.tnereal102
+      assert.equal(rows.length, 102, 'tnereal102 应为 102 段')
+      const texts = rows.map((r) => r.text)
+      const cldLangs = rows.map((r) => r.textProbe.normalized)
+      const locals = detectLocalLanguages(texts, 'en', cldLangs)
+      const match = rows.filter((r, i) => locals[i] === r.local).length
+      console.log(
+        `  [language-detect] tnereal102 local 一致: ${match}/102 = ${((100 * match) / rows.length).toFixed(2)}%`,
+      )
+      assert.ok(match / rows.length >= 0.99, `tnereal102 一致率 ${match}/102 低于 99%`)
+      // 关键：统一后的 `detected` 只会取投票后的 auto/en，不会出现 CLD 冷门码
+      // （如 zh-CN）被 `isSameTargetLang()` 误判为同语言而漏译。
+      const dist = (vals: string[]) => {
+        const d: Record<string, number> = {}
+        for (const v of vals) d[v] = (d[v] ?? 0) + 1
+        return d
+      }
+      assert.deepEqual(dist(locals), { auto: 70, en: 32 })
+    })
+  },
+)

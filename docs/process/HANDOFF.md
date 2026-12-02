@@ -2,6 +2,21 @@
 
 > 新会话先读本文件，再读 `docs/delivery/SPEC.md`（要求与验收）与 `docs/delivery/DESIGN.md`（具体规格）。
 > 本文件只讲：**现在到哪了、怎么验证、还差什么、下一步做什么**。
+
+> ## ⚑ 当前状态（2026-12-02 · 以本节为准，下面旧段落是历史记录）
+>
+> - 版本 **0.0.118**；`npm run check` **2067/2067**；基线 **v1.35.4**。
+> - **工作重心已转移**：翻译链路问题（下面「换 Agent 必读」那套 workbuddy / MiniMax
+>   排查）已在 v0.0.71 前后闭合；当前主线是**设置页 UI 逐页复刻原版 v1.35.4**。
+> - **UI 取证工具**：`node tools/audit-options-vs-original.mjs <original|ours>`，
+>   自动 diff 出卡缺失/卡顺序/行缺失/行顺序/控件值五类差异。原版副本在
+>   `/tmp/o1354`（临时）与 `recovery-v1.35.4-unpack/original-1354/`（仓库内）。
+> - **最近两轮**：0.0.117 补分区卡片分组 + 窄屏布局；0.0.118 修掉
+>   「基本设置多出翻译服务行」「阅读方式/翻译范围行序」「译文样式首项文案」
+>   及一个致命缺陷（节点重建丢弃诊断行 ⇒ `init()` 中断 ⇒ 数字框全空）。
+>   详见 `CHANGELOG.md` 顶部与 `ALIGNMENT-ORIGINAL.md` F-127 / F-128。
+> - **未尽事项**：SPEC §3.2 排除项（账户/字幕/悬浮球/AI Write/图片/输入框/反馈云同步）
+>   按规约不出空壳；其余原版卡片仍需逐页复核对齐。
 >
 > ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 > ## 🛑 换 Agent 接手必读（2026-11-21）—— 先读这段，别再原地打转
@@ -3340,7 +3355,7 @@ content 侧监听见 `content_main.js` 的 `GLe()`）。
 | 对比报告（常规远端口径，**非达标依据**） | `docs/process/reports/COMPARISON-REPORT.md`（旧数据已归档，脚本运行后在此重建） |
 | 版本基线沿革（1.33.3 → 1.34.3 → 1.34.4） | `docs/process/BASELINE-HISTORY.md`（两份 DELTA 原文归档于 `~/translator-agent-docs-archive/`） |
 | 文档索引（交付件 / 过程性 / 报告分类） | `docs/INDEX.md` |
-| 对比报告（**达标依据**，快照口径） | `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`（Chrome 16/16、Edge 15/16） |
+| 对比报告（**达标依据**，快照口径） | `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`（Chrome 16/16、Edge 16/16 = **32/32**） |
 | 段落扫描（白名单 / inline-block 判定 / 公共祖先 / 首字下沉 / noTranslate 过滤） | `src/content/scanner.ts` |
 | **正文容器 / 扫描根**（D-019 第一步：`bodySelector` / `articleSelector`） | `src/content/scanner.ts` 的 `findRuleBodyNode()`、`src/content/index.ts` 的 `resolveScanRoot()` |
 | **批次切分与分组**（§2.7） | `src/shared/batching.ts` |

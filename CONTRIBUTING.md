@@ -41,10 +41,14 @@ npm run build        # 产物写入 dist/
 > 构建脚本会**先清空 `dist/` 再打包**，失败后请立即重跑一次成功构建恢复产物。
 
 > **仓库里有哪些取证资产**：克隆后即可跑通 `npm run build` 与 `npm run check` ——
-> 门禁只依赖两个随仓库分发的「出厂配置真值」JSON（见 `SPEC.md` §A.5）。
-> `recovery-v1.34.4-*/` 下的其余第三方解包 / 反混淆副本被 `.gitignore` 屏蔽，
-> 属维护者本地的开发期资产；缺少它们时 `tools/walk-original-source.mjs` 等**源码走读工具**
-> 不可用，但构建、单测与保真度门禁不受影响。请勿把新增取证文件提交进仓库。
+> 门禁只依赖随仓库分发的 **5 个「出厂配置真值」JSON**（v1.35.4 三份 + v1.34.4 两份，
+> 见 `SPEC.md` §A.5 与 `docs/INDEX.md` §6.3）。
+> `recovery-v1.35.4-*/`、`recovery-v1.34.4-*/` 下的其余第三方解包 / 反混淆副本被
+> `.gitignore` 屏蔽，属维护者本地的开发期资产；缺少它们时
+> `tools/walk-original-source.mjs`、`scripts/gen-languages-data.mjs`、
+> `scripts/verify-code-parity.mjs` 的「原版读取」列**不可用**，
+> 但构建、单测与保真度门禁不受影响（`verify:config` 对缺失证据**跳过并声明**，
+> 不判失败）。请勿把新增取证文件提交进仓库。
 
 ## 代码约定
 
@@ -102,7 +106,7 @@ npm run lint && npm run format:check && npm run check && npm run build
 ```
 
 `npm run check` 是五步串联：`typecheck` → `typecheck:worker` → `test` →
-`verify:config` → `verify:parity`。请确认构建后 `dist/` 仍是 **36 个文件 / 801 条站点规则**。
+`verify:config` → `verify:parity`。请确认构建后 `dist/` 仍是 **12 个文件 / 808 条站点规则**。
 `docs/process/reports/` 下的报告是脚本生成的，重跑会整份覆盖，**不要手工编辑**；
 若门禁自动刷新了报告时间戳，提交前把时间戳差异还原，避免混入无关 diff。
 
@@ -112,10 +116,24 @@ npm run lint && npm run format:check && npm run check && npm run build
 2. 提交信息建议用 Conventional Commits（`feat:` / `fix:` / `docs:` / `test:` / `chore:`）。
 3. 描述里写清：**改了什么、为什么、怎么验证**（贴上门禁输出与必要的对比结果）。
 4. 确保上面的门禁全绿；若某项失败，说明原因，不要用跳过或白名单绕过。
-5. 涉及界面改动请附截图（可用 `npm run test:ui` 生成）。
+5. 涉及界面改动请附**数值证据**，不要只附截图：用面板尺寸 / 计算样式 /
+   `innerText` 这类可复核的量（本项目判定 UI 从不看「像不像」，只看是否与原版一致）。
+   设置页改动请先跑逐页对比：
+
+   ```sh
+   npm run build
+   node tools/audit-options-vs-original.mjs original > /tmp/o.json   # 需本机持有 v1.35.4 取证副本
+   node tools/audit-options-vs-original.mjs ours     > /tmp/u.json
+   ```
+
+   它按「卡片 → 行(标题/target/值)」自动 diff 出卡缺失 / 卡顺序 / 行缺失 /
+   行顺序 / 控件值五类差异。差异要么归零，要么在
+   `docs/process/ALIGNMENT-ORIGINAL.md` 里定性（写清原版依据）。
 
 > 本仓库当前尚未配置 git 远程与 CI。配置远程后本节会补充 CI 检查与模板；
 > 在此之前，问题与建议请记入 `docs/process/HANDOFF.md` 或项目 Issue。
+> **CI 落地时**：`npm run check` + `npm run build` 即可在干净克隆上跑通
+> （只依赖 5 个入库真值 JSON），无需取证副本。
 
 ## 行为准则
 

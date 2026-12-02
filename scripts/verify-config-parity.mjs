@@ -367,8 +367,13 @@ if (!Array.isArray(originalLangOverrides)) {
 // 本项目的表由 `scripts/gen-languages-data.mjs` 从原版文件生成 ⇒ 逐字比对，
 // 保证「生成器 + 产物」不会与原版漂移（与站点规则 / langOverrides 同一思路）。
 {
+  // ⚠️ 证据源（`recovery-*/wakaru-unpack/`）**不入库**（SPEC §A.5）⇒ 干净克隆里
+  //   `buildLanguageData()` 返回 `null`。此时**跳过**这一节并显式声明不可校验，
+  //   绝不判失败：产物 `languages-data.ts` 已入库，缺的只是对照证据。
   const expectedLanguages = buildLanguageData()
-  if (expectedLanguages.length !== LANGUAGE_NAME_DATA.length) {
+  if (!expectedLanguages) {
+    console.log('[verify:config] 跳过 语言码表逐字比对（原版证据文件缺失，非失败）')
+  } else if (expectedLanguages.length !== LANGUAGE_NAME_DATA.length) {
     report(
       '语言码表条目数',
       `${expectedLanguages.length} 条（原版 ni）`,

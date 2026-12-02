@@ -263,7 +263,8 @@ npm run lint && npm run format:check && npm run check && npm run build
 
 [**MIT**](LICENSE) © 2026 translator-agent contributors.
 
-`recovery-v1.34.4-*/` 下只保留两个出厂配置真值 JSON 作为构建 / 门禁输入
-（见 `docs/delivery/SPEC.md` §A.5），它们是第三方事实数据、不在 MIT 授权范围；
-其余第三方取证副本与 `tests/comparison/results/` 采集产物由 `.gitignore` 屏蔽、不入库。
-其余源码与文档均可按 MIT 使用。
+`recovery-v1.35.4-*/` 与 `recovery-v1.34.4-*/` 下只保留 5 个出厂配置真值 JSON 作为
+构建 / 门禁输入（v1.35.4 三份 + v1.34.4 两份，见 `docs/delivery/SPEC.md` §A.5），
+它们是第三方事实数据、不在 MIT 授权范围；其余第三方取证副本与
+`tests/comparison/results/` 采集产物由 `.gitignore` 屏蔽、不入库
+（逐条清单见 [`docs/INDEX.md` §6](docs/INDEX.md)）。其余源码与文档均可按 MIT 使用。

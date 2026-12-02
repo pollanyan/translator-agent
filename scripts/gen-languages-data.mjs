@@ -23,7 +23,7 @@
  *
  * 用法：node scripts/gen-languages-data.mjs
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -38,6 +38,13 @@ const OUT = join(root, 'src', 'shared', 'languages-data.ts')
  * 导出给 `scripts/verify-config-parity.mjs` 复用 ⇒ 生成器与门禁共用一份解析。
  */
 export function buildLanguageData() {
+  // ⚠️ 证据源**不入库**（SPEC §A.5：`recovery-*/wakaru-unpack/` 是第三方解包副本，
+  //   `.gitignore` 整体屏蔽）⇒ 干净克隆里这两个文件不存在。
+  //   门禁（`verify:config`）复用本函数做逐字比对，若直接 `readFileSync` 会抛
+  //   ENOENT ⇒ **整个 `npm run check` 崩溃**（缺的只是证据，不是产物）。
+  //   产物 `src/shared/languages-data.ts` 已入库 ⇒ 证据缺失时回退「无期望值」，
+  //   由调用方跳过这一节并显式记 notVerifiable，而不是失败。
+  if (!existsSync(QI) || !existsSync(ZI)) return null
   const qi = readFileSync(QI, 'utf8')
   const zi = readFileSync(ZI, 'utf8')
 

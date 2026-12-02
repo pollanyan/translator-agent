@@ -87,10 +87,14 @@ async function readManifest() {
 async function writeSiteRules() {
   const source = join(root, 'recovery-v1.35.4-unpack', 'original-default-config.json')
   if (!existsSync(source)) {
-    console.warn(
-      '[build] 缺少 recovery-v1.35.4-unpack/original-default-config.json，跳过站点规则生成',
+    // ⚠️ 该文件是 **git 白名单内的构建输入**（SPEC §A.5 的 3 个真值之一）⇒
+    //   正常情况下永远在。缺失只可能是「目录被误删 / 克隆不完整」——
+    //   静默跳过会产出**没有 808 条站点规则**的扩展（功能残缺但不报错），
+    //   属于最坏的失败形态 ⇒ 直接硬失败，让人立刻发现。
+    throw new Error(
+      '[build] 缺少构建输入 recovery-v1.35.4-unpack/original-default-config.json。' +
+        '该文件已入库，请检查工作区是否完整（git status / git checkout）。',
     )
-    return
   }
   const original = JSON.parse(await readFile(source, 'utf8'))
   const rules = Array.isArray(original.rules) ? original.rules : []
