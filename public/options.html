@@ -2087,12 +2087,12 @@
             >
               <header>
                 <h2 data-i18n="ui_6b4e9c27">不使用插件的网址</h2>
-                <p data-i18n="ui_2f8a6d14">
-                  在匹配的网址上，插件不会启动。页面和内嵌框架分别按各自的网址匹配。修改后请刷新相关页面。
-                </p>
               </header>
 
               <div class="settings-v2-rules-toolbar">
+                <p class="settings-v2-scene-description" data-i18n="ui_2f8a6d14">
+                  在匹配的网址上，插件不会启动。页面和内嵌框架分别按各自的网址匹配。修改后请刷新相关页面。
+                </p>
                 <div class="settings-v2-rules-toolbar-actions">
                   <input
                     type="search"
@@ -2111,15 +2111,25 @@
                   </button>
                 </div>
               </div>
-              <table class="settings-v2-rules-table">
-                <thead>
-                  <tr>
-                    <th scope="col" data-i18n="ui_7e9c2a34">网址</th>
-                    <th scope="col" data-i18n="ui_5c1e9a72">操作</th>
-                  </tr>
-                </thead>
-                <tbody id="rules-blocked-body"></tbody>
-              </table>
+              <div class="settings-v2-table settings-v2-rule-table has-actions" role="table">
+                <div class="settings-v2-table-header" role="row">
+                  <div
+                    role="columnheader"
+                    class="settings-v2-table-heading"
+                    data-i18n="ui_7e9c2a34"
+                  >
+                    网址
+                  </div>
+                  <div
+                    role="columnheader"
+                    class="settings-v2-table-heading settings-v2-table-operation"
+                    data-i18n="ui_5c1e9a72"
+                  >
+                    操作
+                  </div>
+                </div>
+                <div role="rowgroup" id="rules-blocked-body"></div>
+              </div>
             </section>
 
             <!--
@@ -2137,12 +2147,12 @@
             >
               <header>
                 <h2 data-i18n="ui_5e9c2a73">翻译所有内容的网址</h2>
-                <p data-i18n="ui_2c8f5a19">
-                  翻译这些网址上的页面时，会忽略页面适配规则指定的翻译范围和排除选择器，尝试翻译更多内容。保存后，新打开或刷新的页面生效。
-                </p>
               </header>
 
               <div class="settings-v2-rules-toolbar">
+                <p class="settings-v2-scene-description" data-i18n="ui_2c8f5a19">
+                  翻译这些网址上的页面时，会忽略页面适配规则指定的翻译范围和排除选择器，尝试翻译更多内容。保存后，新打开或刷新的页面生效。
+                </p>
                 <div class="settings-v2-rules-toolbar-actions">
                   <input
                     type="search"
@@ -2161,15 +2171,25 @@
                   </button>
                 </div>
               </div>
-              <table class="settings-v2-rules-table">
-                <thead>
-                  <tr>
-                    <th scope="col" data-i18n="ui_7e9c2a34">网址</th>
-                    <th scope="col" data-i18n="ui_5c1e9a72">操作</th>
-                  </tr>
-                </thead>
-                <tbody id="rules-area-body"></tbody>
-              </table>
+              <div class="settings-v2-table settings-v2-rule-table has-actions" role="table">
+                <div class="settings-v2-table-header" role="row">
+                  <div
+                    role="columnheader"
+                    class="settings-v2-table-heading"
+                    data-i18n="ui_7e9c2a34"
+                  >
+                    网址
+                  </div>
+                  <div
+                    role="columnheader"
+                    class="settings-v2-table-heading settings-v2-table-operation"
+                    data-i18n="ui_5c1e9a72"
+                  >
+                    操作
+                  </div>
+                </div>
+                <div role="rowgroup" id="rules-area-body"></div>
+              </div>
             </section>
 
             <!-- ③ 网址规则表（原版 `translation-rules.websites`） -->
@@ -2223,16 +2243,36 @@
                     </button>
                   </div>
                 </div>
-                <table class="settings-v2-rules-table">
-                  <thead>
-                    <tr>
-                      <th scope="col" data-i18n="ui_7e9c2a34">网址</th>
-                      <th scope="col" data-i18n="ui_2f8b6d19">自动翻译行为</th>
-                      <th scope="col" data-i18n="ui_5c1e9a72">操作</th>
-                    </tr>
-                  </thead>
-                  <tbody id="rules-web-body"></tbody>
-                </table>
+                <div
+                  class="settings-v2-table settings-v2-rule-table has-actions"
+                  role="table"
+                  style="--settings-table-columns: minmax(0, 1fr) 120px"
+                >
+                  <div class="settings-v2-table-header" role="row">
+                    <div
+                      role="columnheader"
+                      class="settings-v2-table-heading"
+                      data-i18n="ui_7e9c2a34"
+                    >
+                      网址
+                    </div>
+                    <div
+                      role="columnheader"
+                      class="settings-v2-table-heading"
+                      data-i18n="ui_2f8b6d19"
+                    >
+                      自动翻译行为
+                    </div>
+                    <div
+                      role="columnheader"
+                      class="settings-v2-table-heading settings-v2-table-operation"
+                      data-i18n="ui_5c1e9a72"
+                    >
+                      操作
+                    </div>
+                  </div>
+                  <div role="rowgroup" id="rules-web-body"></div>
+                </div>
               </div>
             </section>
 
@@ -2244,12 +2284,12 @@
             >
               <header>
                 <h2 data-i18n="ui_3a7e9c41">语言自动翻译</h2>
-                <p data-i18n="ui_8d2f4b63">
-                  直接控制特定语言是否自动翻译；同一语言只能属于一种状态
-                </p>
               </header>
 
               <div class="settings-v2-rules-toolbar">
+                <p class="settings-v2-scene-description" data-i18n="ui_8d2f4b63">
+                  直接控制特定语言是否自动翻译；同一语言只能属于一种状态
+                </p>
                 <div class="settings-v2-rule-tabs" id="rules-lang-tabs">
                   <button type="button" class="is-active" data-side="all" data-i18n="ui_5e7a3b18">
                     全部
@@ -2279,16 +2319,36 @@
                   </button>
                 </div>
               </div>
-              <table class="settings-v2-rules-table">
-                <thead>
-                  <tr>
-                    <th scope="col" data-i18n="ui_4d8c2f61">语言</th>
-                    <th scope="col" data-i18n="ui_6e3a9b27">自动翻译行为</th>
-                    <th scope="col" data-i18n="ui_5c1e9a72">操作</th>
-                  </tr>
-                </thead>
-                <tbody id="rules-lang-body"></tbody>
-              </table>
+              <div
+                class="settings-v2-table settings-v2-rule-table has-actions"
+                role="table"
+                style="--settings-table-columns: minmax(0, 1fr) 120px"
+              >
+                <div class="settings-v2-table-header" role="row">
+                  <div
+                    role="columnheader"
+                    class="settings-v2-table-heading"
+                    data-i18n="ui_4d8c2f61"
+                  >
+                    语言
+                  </div>
+                  <div
+                    role="columnheader"
+                    class="settings-v2-table-heading"
+                    data-i18n="ui_6e3a9b27"
+                  >
+                    自动翻译行为
+                  </div>
+                  <div
+                    role="columnheader"
+                    class="settings-v2-table-heading settings-v2-table-operation"
+                    data-i18n="ui_5c1e9a72"
+                  >
+                    操作
+                  </div>
+                </div>
+                <div role="rowgroup" id="rules-lang-body"></div>
+              </div>
             </section>
 
             <!--
@@ -2340,15 +2400,25 @@
                     </button>
                   </div>
                 </div>
-                <table class="settings-v2-rules-table">
-                  <thead>
-                    <tr>
-                      <th scope="col" data-i18n="ui_7e9c2a34">网址</th>
-                      <th scope="col" data-i18n="ui_5c1e9a72">操作</th>
-                    </tr>
-                  </thead>
-                  <tbody id="rules-mode-web-body"></tbody>
-                </table>
+                <div class="settings-v2-table settings-v2-rule-table has-actions" role="table">
+                  <div class="settings-v2-table-header" role="row">
+                    <div
+                      role="columnheader"
+                      class="settings-v2-table-heading"
+                      data-i18n="ui_7e9c2a34"
+                    >
+                      网址
+                    </div>
+                    <div
+                      role="columnheader"
+                      class="settings-v2-table-heading settings-v2-table-operation"
+                      data-i18n="ui_5c1e9a72"
+                    >
+                      操作
+                    </div>
+                  </div>
+                  <div role="rowgroup" id="rules-mode-web-body"></div>
+                </div>
               </div>
               <div id="rules-mode-languages" hidden>
                 <div class="settings-v2-rules-toolbar">
@@ -2370,15 +2440,25 @@
                     </button>
                   </div>
                 </div>
-                <table class="settings-v2-rules-table">
-                  <thead>
-                    <tr>
-                      <th scope="col" data-i18n="ui_4d8c2f61">语言</th>
-                      <th scope="col" data-i18n="ui_5c1e9a72">操作</th>
-                    </tr>
-                  </thead>
-                  <tbody id="rules-mode-lang-body"></tbody>
-                </table>
+                <div class="settings-v2-table settings-v2-rule-table has-actions" role="table">
+                  <div class="settings-v2-table-header" role="row">
+                    <div
+                      role="columnheader"
+                      class="settings-v2-table-heading"
+                      data-i18n="ui_4d8c2f61"
+                    >
+                      语言
+                    </div>
+                    <div
+                      role="columnheader"
+                      class="settings-v2-table-heading settings-v2-table-operation"
+                      data-i18n="ui_5c1e9a72"
+                    >
+                      操作
+                    </div>
+                  </div>
+                  <div role="rowgroup" id="rules-mode-lang-body"></div>
+                </div>
               </div>
             </section>
 
@@ -2397,12 +2477,16 @@
             >
               <header>
                 <h2 data-i18n="ui_6c9d2e47">译文样式适用网址</h2>
-                <p id="rules-theme-desc" data-i18n="ui_3f7b9c62">
-                  管理使用当前译文样式的网址。若多个样式同时匹配，将使用第一个匹配的样式。
-                </p>
               </header>
 
               <div class="settings-v2-rules-toolbar">
+                <p
+                  class="settings-v2-scene-description"
+                  id="rules-theme-desc"
+                  data-i18n="ui_3f7b9c62"
+                >
+                  管理使用当前译文样式的网址。若多个样式同时匹配，将使用第一个匹配的样式。
+                </p>
                 <div class="settings-v2-rules-toolbar-actions">
                   <input
                     type="search"
@@ -2421,15 +2505,25 @@
                   </button>
                 </div>
               </div>
-              <table class="settings-v2-rules-table">
-                <thead>
-                  <tr>
-                    <th scope="col" data-i18n="ui_7e9c2a34">网址</th>
-                    <th scope="col" data-i18n="ui_5c1e9a72">操作</th>
-                  </tr>
-                </thead>
-                <tbody id="rules-theme-body"></tbody>
-              </table>
+              <div class="settings-v2-table settings-v2-rule-table has-actions" role="table">
+                <div class="settings-v2-table-header" role="row">
+                  <div
+                    role="columnheader"
+                    class="settings-v2-table-heading"
+                    data-i18n="ui_7e9c2a34"
+                  >
+                    网址
+                  </div>
+                  <div
+                    role="columnheader"
+                    class="settings-v2-table-heading settings-v2-table-operation"
+                    data-i18n="ui_5c1e9a72"
+                  >
+                    操作
+                  </div>
+                </div>
+                <div role="rowgroup" id="rules-theme-body"></div>
+              </div>
             </section>
 
             <!--
@@ -2474,15 +2568,25 @@
                     </button>
                   </div>
                 </div>
-                <table class="settings-v2-rules-table">
-                  <thead>
-                    <tr>
-                      <th scope="col" data-i18n="ui_7e9c2a34">网址</th>
-                      <th scope="col" data-i18n="ui_5c1e9a72">操作</th>
-                    </tr>
-                  </thead>
-                  <tbody id="rules-dual-web-body"></tbody>
-                </table>
+                <div class="settings-v2-table settings-v2-rule-table has-actions" role="table">
+                  <div class="settings-v2-table-header" role="row">
+                    <div
+                      role="columnheader"
+                      class="settings-v2-table-heading"
+                      data-i18n="ui_7e9c2a34"
+                    >
+                      网址
+                    </div>
+                    <div
+                      role="columnheader"
+                      class="settings-v2-table-heading settings-v2-table-operation"
+                      data-i18n="ui_5c1e9a72"
+                    >
+                      操作
+                    </div>
+                  </div>
+                  <div role="rowgroup" id="rules-dual-web-body"></div>
+                </div>
               </div>
               <div id="rules-dual-languages" hidden>
                 <div class="settings-v2-rules-toolbar">
@@ -2504,15 +2608,25 @@
                     </button>
                   </div>
                 </div>
-                <table class="settings-v2-rules-table">
-                  <thead>
-                    <tr>
-                      <th scope="col" data-i18n="ui_4d8c2f61">语言</th>
-                      <th scope="col" data-i18n="ui_5c1e9a72">操作</th>
-                    </tr>
-                  </thead>
-                  <tbody id="rules-dual-lang-body"></tbody>
-                </table>
+                <div class="settings-v2-table settings-v2-rule-table has-actions" role="table">
+                  <div class="settings-v2-table-header" role="row">
+                    <div
+                      role="columnheader"
+                      class="settings-v2-table-heading"
+                      data-i18n="ui_4d8c2f61"
+                    >
+                      语言
+                    </div>
+                    <div
+                      role="columnheader"
+                      class="settings-v2-table-heading settings-v2-table-operation"
+                      data-i18n="ui_5c1e9a72"
+                    >
+                      操作
+                    </div>
+                  </div>
+                  <div role="rowgroup" id="rules-dual-lang-body"></div>
+                </div>
               </div>
             </section>
 
@@ -2524,10 +2638,12 @@
             >
               <header>
                 <h2 data-i18n="ui_2f7b6c48">划词翻译规则</h2>
-                <p data-i18n="ui_8a3e5d19">禁用划词翻译的网址（命中 ⇒ 该网站不弹划词翻译）</p>
               </header>
 
               <div class="settings-v2-rules-toolbar">
+                <p class="settings-v2-scene-description" data-i18n="ui_8a3e5d19">
+                  禁用划词翻译的网址（命中 ⇒ 该网站不弹划词翻译）
+                </p>
                 <div class="settings-v2-rules-toolbar-actions">
                   <input
                     type="search"
@@ -2546,15 +2662,25 @@
                   </button>
                 </div>
               </div>
-              <table class="settings-v2-rules-table">
-                <thead>
-                  <tr>
-                    <th scope="col" data-i18n="ui_7e9c2a34">网址</th>
-                    <th scope="col" data-i18n="ui_5c1e9a72">操作</th>
-                  </tr>
-                </thead>
-                <tbody id="rules-sel-body"></tbody>
-              </table>
+              <div class="settings-v2-table settings-v2-rule-table has-actions" role="table">
+                <div class="settings-v2-table-header" role="row">
+                  <div
+                    role="columnheader"
+                    class="settings-v2-table-heading"
+                    data-i18n="ui_7e9c2a34"
+                  >
+                    网址
+                  </div>
+                  <div
+                    role="columnheader"
+                    class="settings-v2-table-heading settings-v2-table-operation"
+                    data-i18n="ui_5c1e9a72"
+                  >
+                    操作
+                  </div>
+                </div>
+                <div role="rowgroup" id="rules-sel-body"></div>
+              </div>
             </section>
 
             <!--
@@ -2953,7 +3079,10 @@
                 <p data-i18n="ui_432ed43c">翻译缓存只保存在本机</p>
               </header>
               <div class="settings-v2-about-card">
-                <div class="settings-v2-about-row" data-v2-card="about.cache">
+                <div
+                  class="settings-v2-about-row settings-v2-switch-setting"
+                  data-v2-card="about.cache"
+                >
                   <span>
                     <strong data-i18n="ui_c4a1b2e3">开启本地翻译缓存</strong>
                     <small data-i18n="ui_c4a1b2e4">减少重复段落的翻译请求</small>

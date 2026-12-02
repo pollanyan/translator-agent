@@ -3483,3 +3483,103 @@ body.settings-v2-body .settings-v2-shortcut-row > :first-child {
 body.settings-v2-body .settings-v2-shortcut-browser-link:hover {
   color: #ea4c89;
 }
+
+/*
+ * ═══ 翻译规则页的表格（逐行照抄原版 `options-v2.css:1997-2003`）═══
+ * `.settings-v2-table { overflow:hidden; border:1px solid; radius:16;
+ *   color:text; background:surface; font-size:14px; line-height:21px }`
+ * `.settings-v2-table-header, .settings-v2-table-row {
+ *   display:grid; grid-template-columns:var(--settings-table-columns);
+ *   align-items:start; gap:12px; padding:12px 16px; box-sizing:border-box }`
+ * `.has-actions > header/row { grid-template-columns: var(--settings-table-columns) auto }`
+ * `.settings-v2-table-header { min-height:54px; align-items:center;
+ *   background:surface-muted; font-weight:500 }`
+ * 真机：`不使用插件的网址` 分区 = HEADER:27 + TOOLBAR:40 + TABLE:56（空表）。
+ */
+body.settings-v2-body .settings-v2-table {
+  overflow: hidden;
+  flex: 0 0 auto;
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+  color: var(--settings-text);
+  background: var(--settings-surface);
+  font-size: 14px;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-table-header,
+body.settings-v2-body .settings-v2-table-row {
+  display: grid;
+  grid-template-columns: var(--settings-table-columns, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+  padding: 12px 16px;
+  box-sizing: border-box;
+}
+body.settings-v2-body .settings-v2-table.has-actions > .settings-v2-table-header,
+body.settings-v2-body .settings-v2-table.has-actions > [role='rowgroup'] > .settings-v2-table-row {
+  grid-template-columns: var(--settings-table-columns, minmax(0, 1fr)) auto;
+}
+body.settings-v2-body .settings-v2-table-header {
+  min-height: 54px;
+  align-items: center;
+  background: var(--settings-surface-muted);
+  font-weight: 500;
+}
+body.settings-v2-body .settings-v2-table-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-table-operation {
+  justify-content: flex-end;
+}
+/* 原版规则分区 `padding: 0`（其余页的 section 通用规则是 `0 0 24px`）。 */
+body.settings-v2-body .settings-v2-rules-block {
+  padding: 0;
+  border-bottom: 0;
+  margin-bottom: 24px;
+}
+/* toolbar 的搜索框与按钮尺寸（`options-v2.css:1389-1390`）。 */
+body.settings-v2-body .settings-v2-rules-toolbar-actions > input[type='search'] {
+  width: 178px;
+  height: 40px;
+  padding: 9px 16px;
+  box-sizing: border-box;
+  color: var(--settings-text);
+  font-size: 12px;
+  line-height: 18px;
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+  background: var(--settings-surface);
+}
+
+/* 原版 toolbar 里的描述（`options-v2.css:1384`：
+   `.settings-v2-rules-toolbar > .settings-v2-scene-description { min-width:0;
+   overflow-wrap:anywhere }`）。 */
+/* 原版真机：toolbar 高 **40**，其中描述 **36×444**（两行）、
+   actions **40×272**。即描述允许两行但 toolbar 仍按 actions 的高度排
+   （`align-items:center` + 描述不撑高容器 ⇒ 用固定高度 + 自身溢出）。 */
+body.settings-v2-body .settings-v2-rules-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 40px;
+  height: 40px;
+  margin-bottom: 12px;
+}
+body.settings-v2-body .settings-v2-rules-toolbar > .settings-v2-scene-description {
+  min-width: 0;
+  max-width: 444px;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+/* 规则分区的 header 只剩 h2（原版 `HEADER:27`），描述移进 toolbar 后自然收起。 */
+body.settings-v2-body .settings-v2-rules-block > header h2 {
+  margin: 0;
+}
