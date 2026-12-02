@@ -80,11 +80,15 @@ describe('options modern 外壳', () => {
   it('默认显示基本设置，点翻译服务导航切换', () => {
     // 2026-12-02：显隐单位改为**页面容器**（原版 `div.settings-v2-panel`），
     // 页内 `section.settings-v2-section` 是分区、不再承担页面切换。
+    // ⚠️ 2026-12-02：原版 `#general` 是**两个 panel 并列**
+    //（`options_v2/entry.js:144232-144251` 的 `div.settings-v2-basic-page`：
+    //  `.settings-v2-general-page` + `.settings-v2-webpage-page`），
+    // 两者都带 `data-section="general"` ⇒ 这里会同时可见两个。
     const visible = () =>
       [...document.querySelectorAll<HTMLElement>('.settings-v2-panel[data-section]')]
         .filter((s) => !s.hidden)
         .map((s) => s.dataset.section)
-    assert.deepEqual(visible(), ['general'])
+    assert.deepEqual(visible(), ['general', 'general'])
     const services = document.querySelector<HTMLElement>(
       '.settings-v2-nav-item[data-nav-id="services"]',
     )!
@@ -93,7 +97,12 @@ describe('options modern 外壳', () => {
   })
 
   it('字段布局改成原版 modern 行式（strong+small+控件），控件 id 保留', () => {
-    const general = document.querySelector<HTMLElement>('section[data-section="general"]')!
+    // ⚠️ 2026-12-02：`#general` 已按原版拆成两个 panel，`data-section` 在 panel 上，
+    // 不在 `section` 上 ⇒ 这里从 panel 里找分区。
+    const generalPanel = document.querySelector<HTMLElement>(
+      '.settings-v2-panel[data-section="general"]',
+    )!
+    const general = generalPanel.querySelector<HTMLElement>('section.settings-v2-general-section')!
     const card = general.querySelector('.settings-v2-general-card')
     assert.ok(card, '缺少 modern 字段卡片')
     const rows = card.querySelectorAll('.settings-v2-general-row')
@@ -102,7 +111,11 @@ describe('options modern 外壳', () => {
     assert.ok(first.querySelector('.settings-v2-general-copy strong'))
     assert.ok(first.querySelector('.settings-v2-general-copy small'))
     assert.ok(general.querySelector('#s-target'), '目标语言控件丢失')
-    assert.ok(general.querySelector('#s-mode'), '显示模式控件丢失')
+    // ⚠️ 2026-12-02：`#s-mode`（显示模式）在原版属于 `settings-v2-webpage-page`
+    // 的「阅读方式」分区，**不在** general-page 的通用偏好卡里
+    //（`options_v2/entry.js:134474` 起）⇒ 改从整页找。
+    const basicPage = document.querySelector<HTMLElement>('.settings-v2-basic-page')!
+    assert.ok(basicPage.querySelector('#s-mode'), '显示模式控件丢失')
   })
 
   /**
@@ -211,12 +224,19 @@ describe('options modern 外壳', () => {
     // 焦点断言留给真实浏览器（jsdom 的 `focus()` 不改变 `activeElement`）；
     // 这里只校验可静态判定的部分：行有 `tabIndex=-1`（`focus()` 的前提）。
     assert.equal(row.tabIndex, -1, '目标行必须可编程聚焦（tabIndex=-1）')
-    // 分区切到了目标行所在分区：当前可见分区**唯一**且包含该行
+    // 分区切到了目标行所在分区：可见分区**全部同属该页**且其中之一包含该行
+    // ⚠️ 2026-12-02：`#general` 原版是**两个 panel 并列**
+    //（`options_v2/entry.js:144232-144251`），不能断言「唯一」。
     const visibleSections = [
       ...document.querySelectorAll<HTMLElement>('.settings-v2-panel[data-section]'),
     ].filter((s) => !s.hidden)
-    assert.equal(visibleSections.length, 1, '应只显示一个分区')
-    assert.ok(visibleSections[0].contains(row), '目标行应位于可见分区内')
+    assert.ok(visibleSections.length >= 1, '应至少显示一个分区')
+    const pages = new Set(visibleSections.map((s) => s.dataset.section))
+    assert.equal(pages.size, 1, `可见分区应同属一页，实际 ${[...pages].join(',')}`)
+    assert.ok(
+      visibleSections.some((s) => s.contains(row)),
+      '目标行应位于某个可见分区内',
+    )
   })
 
   it('data-settings-target 不得重复（原版 En() 用 querySelector 取第一个）', () => {

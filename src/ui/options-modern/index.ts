@@ -965,6 +965,10 @@ function activate(sectionId: string, hash: string, updateHash = true): void {
   // 不是页内分区（`section.settings-v2-section`）。原版一个页面可含多张分区，
   // 把它们一起隐藏会让整页空白。
   for (const panel of document.querySelectorAll<HTMLElement>('.settings-v2-panel[data-section]')) {
+    // ⚠️ 2026-12-02：原版 `#general` 是**两个 panel 并列**
+    //（`options_v2/entry.js:144232-144251` 的 `div.settings-v2-basic-page`：
+    //  `settings-v2-general-page` + `settings-v2-webpage-page`）。
+    // 两者都带 `data-section="general"` ⇒ 这里无需特判，天然同进同退。
     panel.hidden = panel.dataset.section !== sectionId
   }
   const parsed = parseRouteTarget(hash)

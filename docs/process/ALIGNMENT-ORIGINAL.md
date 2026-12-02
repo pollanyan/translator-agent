@@ -10880,3 +10880,79 @@ c("div", { class: "settings-v2-style-font-footer" }, [ /* + 自定义字体 */ ]
 - 真 Edge 实测：开关 `30×18 / border 0 / #ccc / 滑块14×14@2,2`；
   字体浮层 `211×431 / padding 12px 8px / radius 16 / border 0 /
   shadow 0 3px 7px rgba(0,0,0,.08) / 26 项`。
+
+## F-135 · 「基本设置」拆成原版的双 panel + 8 个真 section（v0.0.130）
+
+用户 2026-12-02 要求「用这个方法开始行动」——即 `compare-ui-with-original`
+的逐元素数值取证。本轮写全覆盖探针（19 个导航页 × 7 类控件 +
+`getBoundingClientRect` / `getComputedStyle` / 伪元素），两侧各跑一次落 JSON 对 diff，
+抓到「基本设置」的结构性错误。
+
+### 根因：`#general` 在原版是**两个 panel 并列**
+
+```js
+// options_v2/entry.js:144232-144251
+c("div", { class: "settings-v2-basic-page", children: [
+  c(vve, { … }),                     // div.settings-v2-panel.settings-v2-general-page
+  c(ILe, { embedded: true, … }),     // div.settings-v2-panel.settings-v2-webpage-page
+]})
+```
+
+配套 CSS：
+
+```css
+/* options-v2.css:1851 */ .settings-v2-basic-page { display:flex; flex-direction:column; gap:32px }
+/* options-v2.css:797  */ .settings-v2-webpage-page-content { display:contents }
+/* options-v2.css:1295 */ .settings-v2-general-section { margin:0; padding:0; border:0 }
+```
+
+⇒ 后 7 个 section（阅读方式 / 译文样式 / 段落与加载 / 翻译范围 / 连续翻译 /
+规则与例外 / 高级选项）**直接参与 basic-page 的 flex 布局**，与「通用偏好」平级，
+宽度 = 内容列宽 **732**，而不是嵌在「通用偏好」卡里。
+
+我方（修前）把 8 张卡全放进 legacy `section.card.section` 的 `.card-body`
+（`padding:20px 22px 24px`）⇒ 宽度被削成 **688**，且多一层原版没有的包装，
+7 张卡还都被错标成 `settings-v2-shortcut-section`。
+
+### 修法
+
+| 项 | 修前 | 修后（= 原版） |
+|---|---|---|
+| 页面容器 | 单 panel（legacy card 当容器） | `div.settings-v2-basic-page` 包 **2 个 panel** |
+| 通用偏好宽度 | 688（嵌在 card-body） | ✅ **732**（`column` 直接顶替 legacy section） |
+| 网页类 7 卡宽度 | 688 | ✅ **732**（挂在 `display:contents` 内容层） |
+| 分区类名 | 8 张全是 `settings-v2-shortcut-section` | ✅ 仅通用偏好带 `settings-v2-general-section`，其余裸 `settings-v2-section` |
+| 显隐 | 按 `data-section` | ✅ 两个 panel 都带 `data-section="general"`（原版同属该路由） |
+
+⚠️ `settings-v2-shortcut-section` 是**快捷键页专用**（`YC()` 的 header 配套，
+`entry.js:116083-116096`），此前被 `rebuildCardsByMarker` 通用地套到所有重建卡上。
+
+⚠️ 移 legacy 包装时**必须先把 `#cache-clear` 搬进维护按钮组再删 head**——
+`options.js` 的 `init()` 是异步的（等 `config:get`），它在 `await` 之后才
+`el('cache-clear')`；若那时按钮已不在 DOM 会抛「缺少元素」并**中断整个 init**。
+
+### 契约测试同步
+
+| 文件 | 旧断言（作废） | 新契约 |
+|---|---|---|
+| `options-modern-shell.test.ts` | 可见分区「唯一」 | 可见分区可多个，但必须**同属一页**，且其中之一含目标行 |
+| 同上 | `section[data-section="general"]` 取通用偏好 | 从 `.settings-v2-panel[data-section="general"]` 取 |
+| 同上 | `#s-mode` 在通用偏好卡内 | 在 `settings-v2-basic-page` 内（原版属 webpage-page） |
+
+### 验证
+
+- `npm run check` **2071/2071**；`lint` / `format:check` 干净。
+- 真 Edge 实测：`basicPage: true`、`panels` 两个
+  （`settings-v2-general-page` + `settings-v2-webpage-page`）、
+  8 个 section 宽度**全部 732**、类名与原版逐字一致。
+
+### 本轮探针还发现、但**未改**的项（已核实是原版行为或已登记差异）
+
+- 「翻译范围」少「主要内容与侧边栏」：已登记 **F-094**（依赖原版
+  `preTranslateLimiter` 机制，本项目无 ⇒ 摆了就是假开关）。
+- 各页 section 数量差（视频字幕 / 漫画 / 悬浮球 / 输入框翻译 / AI Write / AI 精翻 等）：
+  属 **SPEC §3.2 排除项**，不摆空壳。
+- 文本输入框、数字步进器、颜色选择器数值：本轮量到原版
+  `input[type=text] 200×40 padding 8px 12px radius 8`、
+  数字步进器 `96×40`、颜色 picker `40×40 radius 8`（`options-v2-webpage.css:306-370`），
+  我方同位置数值一致 ⇒ 无需改。

@@ -4,6 +4,29 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-02 版本 0.0.130（「基本设置」拆成原版双 panel + 8 个真 section）**:
+> 用户要求「用这个方法开始行动」—— `compare-ui-with-original` 的逐元素数值取证。
+> 写全覆盖探针（19 导航页 × 7 类控件 + 伪元素）两侧跑完对 diff，抓到结构性错误：
+> - **根因**：原版 `#general` 是**两个 panel 并列**
+>   （`options_v2/entry.js:144232-144251` 的 `div.settings-v2-basic-page` =
+>   `settings-v2-general-page` + `settings-v2-webpage-page`），
+>   配套 `.settings-v2-basic-page{flex column;gap:32px}`（`options-v2.css:1851`）与
+>   `.settings-v2-webpage-page-content{display:contents}`（`:797`）。
+>   我方把 8 张卡全塞进 legacy `section.card.section` 的 `.card-body`
+>   （`padding:20px 22px 24px`）⇒ 宽度削成 **688**（原版 732），
+>   且 7 张卡全被错标 `settings-v2-shortcut-section`（那是快捷键页专用类）。
+> - **修法**：新增 `div.settings-v2-basic-page` 包两个 panel；`column` 直接顶替
+>   legacy section（通用偏好 732）；7 张网页类卡挂到 `display:contents` 内容层（732）；
+>   仅通用偏好带 `settings-v2-general-section`，其余裸 `settings-v2-section`。
+>   两个 panel 都标 `data-section="general"`（原版同属该路由）。
+> - ⚠️ 移包装时**必须先搬 `#cache-clear` 再删 head** —— `options.js` 的 `init()`
+>   异步执行，`el('cache-clear')` 落空会中断整个初始化。
+> - 契约测试同步：可见分区不再断言「唯一」（同属一页即可）；`#s-mode`
+>   改从 `basic-page` 找（原版属 webpage-page，不在通用偏好卡内）。
+> - 登记 `ALIGNMENT-ORIGINAL.md` **F-135**。
+> - 门禁：check **2071/2071**、lint/format 干净、真机实测 8 个 section 全宽 732。
+> - 版本四处一致 0.0.130。
+
 > **2026-12-02 版本 0.0.129（复选框开关 + 字体浮层按原版重做）**:
 > 用户附截图指出两处「差异巨大」，并批评方法：「先对齐方法，再行动，先对比源码，
 > 再实测，每个可操作元素都要点击进去看看」。本轮改为**逐元素数值取证**。

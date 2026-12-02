@@ -518,6 +518,26 @@
   flex-direction: column;
   gap: 32px;
 }
+/* ⚠️ 2026-12-02：`#general` 的**双 panel 容器**。
+   原版 `options-v2.css:1851` `.settings-v2-basic-page{display:flex;flex-direction:column;gap:32px}`
+   —— 「基本设置」= general-page（通用偏好）+ webpage-page（阅读方式…高级选项）
+   两个 panel 并排（`options_v2/entry.js:144232-144251`）。 */
+.settings-v2-basic-page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+/* 原版 `options-v2.css:797`：`.settings-v2-webpage-page-content{display:contents}`
+   ⇒ 7 个 section 直接参与 basic-page 的 flex 布局（宽度 = 内容列宽）。 */
+.settings-v2-webpage-page-content {
+  display: contents;
+}
+/* legacy 外壳在「基本设置」里已退化为纯容器 ⇒ 去掉它 20/22/24 的内边距，
+   否则 7 张分区宽度被削成 688（原版 732）。 */
+.settings-v2-basic-page > .card.section,
+.settings-v2-basic-page > .card.section > .card-body {
+  padding: 0;
+}
 .settings-v2-general-section {
   margin: 0;
   padding: 0;

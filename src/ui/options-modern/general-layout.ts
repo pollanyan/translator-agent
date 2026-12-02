@@ -520,7 +520,12 @@ export function rebuildCardsByMarker(
     // `section.settings-v2-section[data-settings-target]`
     // （`options_v2/entry.js:116417/116438/116496`），标题由 `YC()` 渲染成
     // `header.settings-v2-shortcut-section-heading > div > h2 + p`（`:116083-116096`）。
-    const card = createEl('section', 'settings-v2-section settings-v2-shortcut-section')
+    // ⚠️ 卡的类名必须按**分区性质**给：原版「基本设置」这 7 张是
+    // `section.settings-v2-section`（无附加修饰类，`entry.js:134470` 起，
+    // 只有 `settings-v2-section` + `data-settings-target`）。
+    // `settings-v2-shortcut-section` 是**快捷键页**专用的（`YC()` 的 header 配套），
+    // 此前被通用地套到所有重建卡上 ⇒ 类名与原版不符。
+    const card = createEl('section', 'settings-v2-section')
     // ⚠️ 原版把 `data-settings-target` 标在**两种**节点上（`options_v2.js` 统计）：
     //   - **section 级**（42 个）：`c("section",{class:"settings-v2-section",
     //     "data-settings-target":"advanced.translation-style",tabIndex:-1})`
@@ -641,12 +646,61 @@ export function buildGeneralSections(
    */
   const diagRows = byCard.get('advanced.diagnostic') ?? []
 
+  // ⚠️ 2026-12-02（用户实测：「基本设置」下 7 张网页类分区宽度 688，原版 732）：
+  // 原版 `#general` 是**两个 panel 并列**（`options_v2/entry.js:144232-144251`）：
+  // ```js
+  // c("div", { class: "settings-v2-basic-page", children: [
+  //   c(vve, {…}),                    // div.settings-v2-panel.settings-v2-general-page
+  //   c(ILe, { embedded: true, … }),  // div.settings-v2-panel.settings-v2-webpage-page
+  // ]})
+  // ```
+  // 配套 CSS（`options-v2.css:1851` / `:797`）：
+  //   `.settings-v2-basic-page{display:flex;flex-direction:column;gap:32px}`
+  //   `.settings-v2-webpage-page-content{display:contents}`
+  // ⇒ 后 7 个 section 实际**直接参与 basic-page 的 flex 布局**、与「通用偏好」平级，
+  //   宽度 = 内容列宽（732），**不是**嵌在通用偏好卡内（688）。
+  // 我方此前把 8 张卡都放进 legacy `section.card.section` 的 `.card-body`
+  // （`padding:20px 22px 24px`）⇒ 宽度被削掉 44px，且多出一层原版没有的包装。
+  const webpageCardTargets = new Set(GENERAL_CARDS.slice(1).map((spec) => spec.target))
+  const webpagePage = createEl('div', 'settings-v2-panel settings-v2-webpage-page')
+  // ⚠️ 两个 panel 共用同一个页面 id：`activate()` 按 `data-section` 显隐，
+  //   原版它们同属 `#general` 路由 ⇒ 同进同退（缺这条会整页泄漏到别的页）。
+  webpagePage.dataset.section = 'general'
+  // 原版内层 `div.settings-v2-webpage-page-content` 是 `display:contents`
+  // ⇒ 只为对齐 DOM 语义，不产生盒子。
+  const webpageContent = createEl('div', 'settings-v2-webpage-page-content')
+  webpagePage.appendChild(webpageContent)
+  // 两张 panel 共同的外层：`div.settings-v2-basic-page{flex column; gap:32px}`。
+  // ⚠️ 它必须**包住两个 panel**（不是塞进 general-page 内）：
+  //   原版 `settings-v2-basic-page > [.settings-v2-general-page, .settings-v2-webpage-page]`。
+  const basicPage = createEl('div', 'settings-v2-basic-page')
+  const generalPanel = section.closest<HTMLElement>('.settings-v2-panel') ?? section.parentElement
+  if (generalPanel?.parentElement) {
+    generalPanel.parentElement.insertBefore(basicPage, generalPanel)
+    basicPage.appendChild(generalPanel)
+  } else {
+    basicPage.appendChild(section)
+  }
+  basicPage.appendChild(webpagePage)
+
   for (const spec of GENERAL_CARDS) {
     // ⚠️ 2026-12-02（用户要求「按原版 section 组织」）：原版快捷键页的每组是
     // `section.settings-v2-section[data-settings-target]`
     // （`options_v2/entry.js:116417/116438/116496`），标题由 `YC()` 渲染成
     // `header.settings-v2-shortcut-section-heading > div > h2 + p`（`:116083-116096`）。
-    const card = createEl('section', 'settings-v2-section settings-v2-shortcut-section')
+    // ⚠️ 卡的类名必须按**分区性质**给：原版「基本设置」这 7 张是
+    // `section.settings-v2-section`（无附加修饰类，`entry.js:134470` 起，
+    // 只有 `settings-v2-section` + `data-settings-target`）。
+    // `settings-v2-shortcut-section` 是**快捷键页**专用的（`YC()` 的 header 配套），
+    // 此前被通用地套到所有重建卡上 ⇒ 类名与原版不符。
+    // ⚠️ 「通用偏好」那张是 `section.settings-v2-section.settings-v2-general-section`
+    //（`options_v2/entry.js:41191-41192`；CSS `options-v2.css:1295` 归零边距/边框）。
+    const card = createEl(
+      'section',
+      spec.target === 'general.preference'
+        ? 'settings-v2-section settings-v2-general-section'
+        : 'settings-v2-section',
+    )
     // ⚠️ 同上：原版的 section 级 `data-settings-target` 就标在这张卡上。
     //   「通用偏好」在原版不是带 target 的 section（它的三个 target 都在行上：
     //   `general.target-language` / `general.interface-language` / `general.appearance`），
@@ -791,7 +845,11 @@ export function buildGeneralSections(
     for (const action of actionBlocks.get(cardKey(spec.target)) ?? []) {
       card.appendChild(action)
     }
-    column.appendChild(card)
+    // ⚠️ 「通用偏好」留在这个 `##general` 内的内容列；其余 7 张原版属于
+    // `settings-v2-webpage-page`（与 general-page **并列**的另一个 panel）
+    // ⇒ 直接挂到该 panel 的 `display:contents` 内容层，宽度才能是 732。
+    if (webpageCardTargets.has(spec.target)) webpageContent.appendChild(card)
+    else column.appendChild(card)
   }
 
   // 「译文样式」卡的三个弹出层挂在**内容列末尾**（absolute 定位，
@@ -841,6 +899,14 @@ export function buildGeneralSections(
     }
     head.remove()
   }
+
+  // ⚠️ 2026-12-02：把 `column` **顶替整个 legacy `section.card.section`**，
+  // 而不是塞进它的 `.card-body`。原版 general-page 的直接子节点就是
+  // `section.settings-v2-section.settings-v2-general-section`（宽 732）；
+  // 留在 `.card-body`（`padding:20px 22px 24px`）里会被削成 688，
+  // 且多出一层原版不存在的包装。
+  const legacy = section.closest('section.card.section') ?? section
+  legacy.replaceWith(column)
 }
 
 /** `GENERAL_CARDS` 的 `target` → `options.html` 里的 `data-v2-card` 键。 */
