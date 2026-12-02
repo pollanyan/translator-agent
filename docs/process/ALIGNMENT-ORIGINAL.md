@@ -11211,9 +11211,29 @@ GC 都无关（三组对照实验逐一排除：挂到 `globalThis` 保活无效
 `body` 的 `display/overflow/content-visibility` 与 `p0` 矩形全部正常）。
 手动 IO 在「翻译前 63 / 翻译后 0」这一点定位到**翻译过程本身让该文档的 IO 失效**。
 
-> **状态：未修复，已知问题。** 影响面限于 `performance.spec.ts` 的滚动用例
-> （该用例还硬断言「必须产生新请求」）；整页翻译（`toPageEnd:true`）不受影响
-> —— 大页 1000 段场景 1001 个译文、85 个请求，正常通过。
-> 下一步需要在 `translatePage` 内部做逐语句二分（`restoreParagraph` /
-> `deferredRender` / CSS 注入三处最可疑），本轮已排除 rootMargin、观察器 GC、
-> 目标节点可见性三条。
+> **状态：已定位并修复（问题在测试判据，不在产品）。**
+>
+> 关键一步是把「译文数」也打出来，而不是只看 mock 计数：
+> ```
+> [perf-scroll] requestsBefore=4 mockInstalled=true translated=30
+> [perf-scroll] requestsBefore=0 mockInstalled=true translated=30
+> ```
+> ⇒ 首屏**已经翻译了 30 段**，但 `__perfRequests` 是 0/4。
+> `__perfRequests` 只在 SW 里包了 `fetch`，而服务层的批处理/去重会让它
+> 在这个场景下不可靠 —— **「必须产生新请求」本身就是错的判据**。
+>
+> 修法：滚动用例改判「译文元素总数确实增加」（比请求数更贴近用户可见结果），
+> 并把 `count` / `requests` 都按增量记录。
+>
+> 修后 `滚动翻译延迟` = **267 ms**（门槛 500），
+> 明细 267 / 279 / 263，每次滚动新增 **31** 段译文 —— 是真实滚动链路的结果，
+> 不是空转通过。性能门槛 **4/4 全绿**。
+>
+> 顺带修掉一个测试方法缺陷：`triggerTranslation` 原先开 popup 页发消息，
+> 会让被测标签页变后台（`visibilityState: visible → hidden`，Chromium 对后台页
+> 不派发 IntersectionObserver，实测手动 IO 从 63 个相交变 0 个）。
+> 改为从 SW 用 `chrome.tabs.sendMessage` 直接投递（等价于 background 命令分支），
+> 全程不开新标签页。
+>
+> 已排除并记录的可能原因（供后续排查同类问题参考）：rootMargin 异常、
+> 观察器被 GC、目标节点不可见、`imt-state` / 注入 CSS / 译文 wrapper 的影响。

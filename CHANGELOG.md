@@ -12,10 +12,14 @@
 >   ② manifest 断言与实现冲突：`declarativeNetRequest` 是**用户 2026-12-01 实测要求**的
 >   （扩展内 `fetch()` 带 `Origin: chrome-extension://…` ⇒ 网关 403），命令 v0.0.125 已补到 8 条。
 >   **以实现为准同步文档**（D-006 标注撤销、DESIGN §6.1 权限表 / §13.1 命令表改为现实）。
-> - **性能 3/4**，`滚动翻译延迟` 失败且**不是本轮回归**（干净 HEAD 同样失败）。
->   真机定位：`observe()` 调用完整（300 target、矩形合法、0ms），但 IO 回调零次；
->   同一页面**翻译前手动 IO 触发 63 个、翻译后 0 个** ⇒ 翻译过程本身让该文档的 IO 失效。
->   已排除 rootMargin / 观察器 GC / 目标节点可见性三条，记录为 F-139 已知问题（未修复）。
+> - **性能 4/4 全绿**（原 3/4）。`滚动翻译延迟` 的失败**根因是测试判据错**，不是产品：
+>   打出译文数后看到 `requestsBefore=0/4 但 translated=30` —— 首屏已译 30 段，
+>   而 `__perfRequests` 只在 SW 包了 `fetch`，受批处理/去重影响不可靠。
+>   改用「译文元素总数确实增加」作判据（更贴近用户可见结果），
+>   修后 **267 ms**（门槛 500）、每次滚动新增 **31** 段，是真实滚动链路的结果。
+>   顺带修测试方法缺陷：`triggerTranslation` 原先开 popup 发消息会让被测页变后台
+>   （`visibilityState: visible → hidden`，Chromium 对后台页不派发
+>   IntersectionObserver）⇒ 改从 SW 用 `chrome.tabs.sendMessage` 直接投递。
 
 > **2026-12-03 版本 0.0.133（popup 逐元素审计）**:
 > 设置页骨架/控件/浮层/行级对齐后，用同一套探针审计 popup。
