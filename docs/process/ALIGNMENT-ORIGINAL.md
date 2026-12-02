@@ -10496,3 +10496,59 @@ CSS `.settings-v2-hover-block.is-disabled { opacity: .5 }`（`options-v2.css:884
 | 翻译规则页 4 张排除卡 | 同上 |
 | 快捷键「一卡一快捷键」 | 原版渲染形态差异，待单独评估 |
 | 「查询当前页面命中的规则」 | 本项目自有诊断工具（D-* 登记），保留 |
+
+## F-130 · 翻译规则 / 导入导出 / 关于 三页 target 与标题对齐（v0.0.124）
+
+继续逐页 DOM tree dump 对比，修掉三页的 target 命名与标题偏差。
+
+### 1. 「翻译规则」页两张卡标题不符
+
+原版 `options_v2/entry.js` 用 key `settingsV2.rules.websiteAutoTitle` /
+`languageAutoTitle`：
+
+| 位置 | 原版 | 我方（修前） |
+|---|---|---|
+| `translation-rules.websites` | **按网址自动翻译** | 网址规则 |
+| `translation-rules.languages` | **语言自动翻译** | 语言规则 |
+
+我方取了 `settingsV2.rules.websites` / `.languages`（那是**导航短名**），
+不是卡片标题。已改 `ui_3f6c8e47` / `ui_3a7e9c41` + HTML 兜底。
+
+> target 集合本身是**一致的**（9 个：priority / disabled-websites /
+> translate-area-websites / websites / languages / display-mode / theme-websites /
+> display-mode-other / selection-translation）。原版另有 floating / input /
+> ai-writing / image-tools 四个，属 SPEC §3.2 排除，未实现。
+
+### 2. 「导入/导出」缺 `import-export.include-terms` + 行序错
+
+原版 `options_v2/entry.js` 的本地备份 section 内 sub-target 顺序是
+`export-file` → `import-file` → `include-terms`。我方：
+- 「包含术语库」行**错标成 `import-export.local`**（与 section 同名，等于没有独立 target）；
+- 行序是 include-terms 在最前。
+
+已改 target 并重排为原版顺序。
+
+### 3. 「关于」页 target 用错（最实质）
+
+原版 `options_v2/entry.js:120219` 该 section 的 target 就是 **`about.privacy`**；
+我方自造了 `about.cache-enabled` / `about.cache-clear`。后果：
+- 搜索注册表里的 `about.privacy` 命中后**无处落点**（静默 no-op）；
+- 原版的其他页 → 关于页深链失效。
+
+已改为 `about.privacy`（section 级），删除自造的两个 target。
+连带更新 `tests/entry/options-modern-shell.test.ts` 的断言契约
+（原断言「本项目没有 about.privacy 对应的 DOM」已随事实改变，改为「存在且高亮」）。
+
+### 4. 定性为「规格空白，暂不实现」
+
+原版「关于」页 footer `about.legal`（用户协议 / 隐私政策 / 第三方许可）：
+- SPEC §3.2 排除的是「使用教程 / 更新日志 / 问题反馈 / 咨询客服」，**法律链接不在其中**；
+- 但原版该 footer 的文案含**原公司版权声明**（SPEC 禁区：不得搬运品牌名与运营文案），
+  且三个链接的目标 URL 属本项目尚未确定的法务内容。
+- ⇒ 规格未覆盖 + 需业务决策，**不由实现方自行发明**。登记为待定项；
+  实现时需先补 SPEC 章节与服务条款/隐私政策的实际地址。
+
+### 验证
+
+- `npm run check` **2067/2067**；`npm run typecheck` / `lint` / `format:check` 干净。
+- 真实 Edge 1400×1400 逐页 DOM tree dump 对比（原版 vs 我方）。

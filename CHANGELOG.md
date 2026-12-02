@@ -4,6 +4,28 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-02 版本 0.0.124（翻译规则 / 导入导出 / 关于 三页 target 与标题对齐）**:
+> - **「翻译规则」两卡标题错**：原版用 `websiteAutoTitle`/`languageAutoTitle` =
+>   「**按网址自动翻译**」「**语言自动翻译**」，我方取了导航短名
+>   `rules.websites`/`rules.languages` = 「网址规则」「语言规则」。已改
+>   `ui_3f6c8e47` / `ui_3a7e9c41` + HTML 兜底。
+>   target 集合本身一致（9 个），原版另 4 个属 SPEC §3.2 排除。
+> - **「导入/导出」缺 `import-export.include-terms`**：「包含术语库」行错标成
+>   `import-export.local`（与 section 同名 ⇒ 等于没有独立 target）；且行序是
+>   include-terms 在最前，原版是 `export-file` → `import-file` → `include-terms`。
+>   已改 target 并重排。
+> - **「关于」页 target 用错（最实质）**：原版 `entry.js:120219` 该 section 的
+>   target 就是 `about.privacy`；我方自造 `about.cache-enabled`/`about.cache-clear`
+>   ⇒ 搜索注册表里的 `about.privacy` 命中后**无处落点**（静默 no-op），
+>   其他页深链也失效。已改为 `about.privacy`。
+> - **连带更新测试契约**：`options-modern-shell.test.ts` 原断言「本项目没有
+>   `about.privacy` 对应的 DOM」已随事实改变，改为「存在且被高亮」。
+> - **规格空白、暂不实现**：原版 about 页 footer `about.legal`（用户协议/隐私政策/
+>   第三方许可）不在 SPEC §3.2 排除项内，但原版文案含原公司版权声明（SPEC 禁区），
+>   且链接目标属业务决策 ⇒ 不由实现方发明，登记待补 SPEC。
+> - 登记 `ALIGNMENT-ORIGINAL.md` **F-130**。
+> - 门禁：check **2067/2067**、lint / format 干净、build 808 条、版本四处一致 0.0.124。
+
 > **2026-12-02 版本 0.0.123（逐页对比修 3 处真实 UI 缺陷 + 修对比工具误判）**:
 > - **「原译文排序」文案与原版语义相反**：原版 `options_v2/entry.js:134535`
 >   把存储值 `after` 映射到 `settingsV2.webpage.sourceFirst`「**原文在前**」，

@@ -245,19 +245,21 @@ describe('options modern 外壳', () => {
     )
     assert.ok(labels.includes('缓存与隐私'), `应能搜到原版条目，实际 ${JSON.stringify(labels)}`)
 
-    // 点它：hash 变成 `#about?target=about.privacy`，但因为目标不存在 ⇒ 不高亮。
+    // 点它：hash 变成 `#about?target=about.privacy`，目标**存在** ⇒ 应被高亮。
+    // ⚠️ 2026-12-02（F-130）：原版该 target 就是「缓存与隐私」分区本身
+    //   （`options_v2/entry.js:120219`），本项目此前误用自造的
+    //   `about.cache-enabled` / `about.cache-clear` ⇒ 搜索命中后无处可落。
+    //   现已改为 `about.privacy`，本断言随之从「DOM 不存在」改为「存在且高亮」。
     const item = [
       ...dialog.querySelectorAll<HTMLButtonElement>('[id^="settings-v2-search-result-"]'),
     ].find((el) => el.querySelector('strong')?.textContent === '缓存与隐私')!
     item.click()
     await flush(4)
     assert.equal(dom.window.location.hash, '#about?target=about.privacy')
-    // ⚠️ 不能断言「全局没有高亮节点」：上一条用例的高亮由 1.6s 计时器清除，
-    //   在 jsdom 里可能还没触发 ⇒ 断言要落在**本次目标**上。
-    assert.equal(
+    assert.notEqual(
       document.querySelector('[data-settings-target="about.privacy"]'),
       null,
-      '本项目没有 about.privacy 对应的 DOM',
+      '现在应有 about.privacy 对应的 DOM',
     )
     const visible = [
       ...document.querySelectorAll<HTMLElement>('section.settings-v2-section'),

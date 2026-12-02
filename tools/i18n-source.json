@@ -352,8 +352,8 @@
     "zh": "单段提示词"
   },
   "ui_3a7e9c41": {
-    "en": "Language rules",
-    "zh": "语言规则"
+    "en": "Automatic translation by language",
+    "zh": "语言自动翻译"
   },
   "ui_3a8c4d19": {
     "en": "Translation Service List",
@@ -452,8 +452,8 @@
     "zh": "转圈动画"
   },
   "ui_3f6c8e47": {
-    "en": "Website rules",
-    "zh": "网址规则"
+    "en": "Automatic translation by website",
+    "zh": "按网址自动翻译"
   },
   "ui_3f7b9c62": {
     "en": "Manage the websites that use the current translation style. If multiple styles match, the first matching style is used.",

@@ -397,8 +397,8 @@
     "description": "单段提示词"
   },
   "ui_3a7e9c41": {
-    "message": "Language rules",
-    "description": "语言规则"
+    "message": "Automatic translation by language",
+    "description": "语言自动翻译"
   },
   "ui_3a8c4d19": {
     "message": "Translation Service List",
@@ -497,8 +497,8 @@
     "description": "转圈动画"
   },
   "ui_3f6c8e47": {
-    "message": "Website rules",
-    "description": "网址规则"
+    "message": "Automatic translation by website",
+    "description": "按网址自动翻译"
   },
   "ui_3f7b9c62": {
     "message": "Manage the websites that use the current translation style. If multiple styles match, the first matching style is used.",
