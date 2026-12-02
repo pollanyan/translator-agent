@@ -1,4 +1,7 @@
 /**
+ * 证据坐标说明：文件内 `recovery-v1.34.4-*` 指针是**历史基线坐标**；该取证目录
+ * 已归档到 `~/translator-agent-recovery-archive/`。v1.35.4 的模块名与行号
+ * 已全部漂移、无法直接对应，保留原坐标只为可追溯，勿据此在 v1.35.4 里找代码。
  * 逐段同语言判定（复刻原版 `s2()`，`recovery-v1.34.4-functions/deobfuscated/content_main/all-functions.js:10277`）。
  *
  * ## 原版逐字（节选）

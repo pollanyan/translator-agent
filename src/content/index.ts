@@ -1,4 +1,7 @@
 /**
+ * 证据坐标说明：文件内 `recovery-v1.34.4-*` 指针是**历史基线坐标**；该取证目录
+ * 已归档到 `~/translator-agent-recovery-archive/`。v1.35.4 的模块名与行号
+ * 已全部漂移、无法直接对应，保留原坐标只为可追溯，勿据此在 v1.35.4 里找代码。
  * 内容脚本入口。
  *
  * 证据：DESIGN §12 —— DOM 落点三层结构、inline/block 判定、状态属性。
@@ -3345,7 +3348,7 @@ if (isPrimaryContentInstance)
       // 原版 `Sce(document.body, e.rule.initialGlobalAttributes)`
       // （entry.js:110615，`initPage` 阶段）：对 `document.body` 做一次
       // **批量**属性写入（`querySelectorAll` + 逐属性 set）。
-      // 出厂 `{}` ⇒ 空操作；站点规则可覆盖（801 条里 2 条）。
+      // 出厂 `{}` ⇒ 空操作；站点规则可覆盖（v1.35.4 的 808 条里 2 条）。
       applyBatchGlobalAttributes(
         document.body,
         settings.generalRule.initialGlobalAttributes as GlobalAttributeTable | undefined,

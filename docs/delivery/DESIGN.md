@@ -638,7 +638,7 @@ return { text: result.map((c) => c.translations[0].text), from, to }
 > **服务端运行时配置与内置配置的服务定义部分逐字段相同**
 > （2026-11-01 实拉 `https://config.immersivetranslate.com/default_config.json` 比对：
 > google / bing / deepl / openai / claude / gemini 六个服务全字段一致）。
-> 差异只在**站点规则**（803 vs 内置 801 条）→ ALIGNMENT E-002 不涉及请求形态。
+> 差异只在**站点规则**（服务端下发版 vs 内置 808 条，条数随版本变化）→ ALIGNMENT E-002 不涉及请求形态。
 > ⇒ 直接用上表的**内置配置**即可，不要另设「运行时覆盖」。
 
 - **多段落分隔符固定为 `%%`**（SPEC §4.4，与原版一致）
@@ -1183,8 +1183,8 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 | `bodyRule.enable === false`（站点规则显式关闭）                      | `document.body`                                 |
 | `translationArea === "body"`（整页口径）                             | `document.body`，**不收敛**                     |
 
-- 证据：`recovery-v1.34.4-unpack/original-default-config.json` → `rules[].bodyRule.add`
-  （801 条里 20 条，含维基 / BBC / Reuters / CNN / ScienceDirect 等）；
+- 证据：`recovery-v1.35.4-unpack/original-1354/default_config.json` → `rules[].bodyRule.add`
+  （808 条里 20 条，含维基 / BBC / Reuters / CNN / ScienceDirect 等）；
   原版 `Vce()` `entry.js:18849`、`jce()` `entry.js:18863-18941`、
   `translateTheMainPage()` `entry.js:111119`、`bodyIsRoot` `entry.js:18921`。
 - **整页口径不收敛的依据**（ALIGNMENT D-019 实采）：整页口径下原版也译

@@ -37,19 +37,18 @@ import {
  * 其余 3 个断言（`wr()` 归一化 / `m0()` 中文检测）不依赖 golden，照常执行。
  */
 /**
- * golden 查找顺序（先档案、后过程副本）：
- * 1. `.cache/trigram-golden/` —— 本机档案副本（`.gitignore`，可长期保留）
- * 2. `recovery-v1.34.4-functions/trigram/` —— 过程副本（v1.34.4 取证目录，已归档）
+ * golden 是**采集过程产物**，不是证据源，因此不入库。唯一位置：
+ * `.cache/trigram-golden/cld-probe.json`（`.gitignore`，本机档案副本）。
+ *
+ * 由 `node recovery-v1.34.4-functions/trigram/cld-probe.mjs` 跑出来（该脚本与
+ * 归档的 v1.34.4 取证目录一并离线保存在 `~/translator-agent-recovery-archive/`）。
+ * 缺 golden ⇒ **整组 skip**，绝不 fail、也不用空记录假装通过。
  */
-const GOLDEN_CANDIDATES = [
-  new URL('../../.cache/trigram-golden/cld-probe.json', import.meta.url),
-  new URL('../../recovery-v1.34.4-functions/trigram/cld-probe.json', import.meta.url),
-]
-const GOLDEN = GOLDEN_CANDIDATES.find((url) => existsSync(url))
-const hasGolden = GOLDEN !== undefined
+const GOLDEN = new URL('../../.cache/trigram-golden/cld-probe.json', import.meta.url)
+const hasGolden = existsSync(GOLDEN)
 const probe = (
   hasGolden
-    ? JSON.parse(readFileSync(GOLDEN!, 'utf8'))
+    ? JSON.parse(readFileSync(GOLDEN, 'utf8'))
     : { meta: { wrSanity: {} }, records: [], langTrace: { tnereal102: { text: '', local: '' } } }
 ) as {
   meta: { wrSanity: Record<string, string> }

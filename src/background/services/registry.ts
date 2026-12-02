@@ -1,4 +1,7 @@
 /**
+ * 证据坐标说明：文件内 `recovery-v1.34.4-*` 指针是**历史基线坐标**；该取证目录
+ * 已归档到 `~/translator-agent-recovery-archive/`。v1.35.4 的模块名与行号
+ * 已全部漂移、无法直接对应，保留原坐标只为可追溯，勿据此在 v1.35.4 里找代码。
  * 服务工厂 + 降级链。
  *
  * 证据：DESIGN §4.6 —— 降级顺序取 `generalRule.detectionServiceOrder` 的同构；
@@ -152,7 +155,7 @@ export function computeRichConfig(
  * 覆盖内置配置，但**服务定义部分与我们内置的逐字段相同**
  * （2026-11-01 实拉比对：google / bing / deepl / openai / claude / gemini
  * 六个服务全字段一致；只有 `qwen-pro` 一项不同，我们不实现它）。
- * 真正不同的是**站点规则**（服务端 803 条 vs 内置 801 条，285 条有差异），
+ * 真正不同的是**站点规则**（服务端下发版 vs 内置 808 条，条数与差异数随版本变化），
  * 那是 E-002 登记的外部差异。
  *
  * ⚠️ **不要**据 2026-10-31 的一次抓包给 Bing 加 `dualEnableRichTranslate: false`

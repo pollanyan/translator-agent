@@ -4,6 +4,30 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-02 版本 0.0.121（清掉所有指向已归档 v1.34.4 的残留路径与过时数字）**:
+> - **`language-detect.test.ts` 的死回退路径删除**：golden 只从
+>   `.cache/trigram-golden/` 读，不再保留指向已归档 `recovery-v1.34.4-functions/trigram/`
+>   的候选（那是死路径，v1.34.4 目录已移出工作区）。
+> - **4 个 probe 工具切到 v1.35.4**：`probe-f049-placement-sample` /
+>   `probe-gc-bound-calibration` / `probe-gc-placement-calibration` /
+>   `probe-gc-placement-impact` 原读 `recovery-v1.34.4-functions/original-default-config.content.json`
+>   （文件已不存在 ⇒ 直接 MODULE_NOT_FOUND），改读
+>   `recovery-v1.35.4-unpack/original-1354/default_config.content.json`，实测可正常运行。
+> - **47 个 `src/` 文件的证据指针加归档说明**：文件内 `recovery-v1.34.4-*` 是历史基线坐标，
+>   v1.35.4 的模块名（`mK_2.js`/`st.js`/`Se.js` 等）与行号**已全部漂移、无法对应**，
+>   所以在文件头统一声明「保留原坐标只为可追溯，勿据此在 v1.35.4 里找代码」。
+> - **修正过时的规则数**：`801 条` → **808 条**（v1.35.4 实际）。
+>   涉及 `site-rules.ts`（两处）、`background/site-rules.ts`、`content/index.ts`、
+>   `DESIGN.md` 两处、`registry.ts`。
+>   同时按 v1.35.4 重数「39 处覆盖」→ **31 处**（`additionalStayOriginalSelectors`
+>   与 `initialSelectorGlobalAttributes` 由 8 降为 5，其余不变）；
+>   `mutationExcludeSelectors` 126 处（3 直写 + 123 `add`）与
+>   `mutationConfig.add` 9 条经实测确认无误，保留并补上拆分明细。
+> - **`ADD_TAGS` 出处注释改对**：3 个测试原写
+>   `recovery-v1.34.4-unpack/original-default-config.json`，实际字段是
+>   `generalRule.domPurifyAddTags`；改为指向 v1.35.4 原件并写明字段路径。
+> - 门禁：check **2067/2067**、lint / format 干净、build 808 条、版本四处一致 0.0.121。
+
 > **2026-12-02 版本 0.0.120（取证资产彻底出库 + 证据源统一到 v1.35.4）**:
 > - **`recovery-*/` 下文件一律不入库**：删除 `.gitignore` 的 5 条 `!` 白名单，
 >   `git rm --cached` 移除 5 个 `original-default-config*.json`。

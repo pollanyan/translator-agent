@@ -38,8 +38,9 @@ import { scanParagraphs } from '../src/content/scanner.ts'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DEFAULT_CONFIG = join(
   ROOT,
-  'recovery-v1.34.4-functions',
-  'original-default-config.content.json',
+  'recovery-v1.35.4-unpack',
+  'original-1354',
+  'default_config.content.json',
 )
 const SNAPSHOT_DIR = join(ROOT, 'tests/comparison/results/snapshot/edge')
 

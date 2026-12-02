@@ -1,7 +1,10 @@
 /**
+ * 证据坐标说明：文件内 `recovery-v1.34.4-*` 指针是**历史基线坐标**；该取证目录
+ * 已归档到 `~/translator-agent-recovery-archive/`。v1.35.4 的模块名与行号
+ * 已全部漂移、无法直接对应，保留原坐标只为可追溯，勿据此在 v1.35.4 里找代码。
  * 站点规则 schema 与合并语义。
  *
- * 证据：recovery-v1.34.4-unpack/original-default-config.json → `rules`（801 条）
+ * 证据：`recovery-v1.35.4-unpack/original-1354/default_config.json` → `rules`（808 条）
  * 参见 docs/delivery/DESIGN.md §5。
  *
  * **合并语义**（DESIGN §5.2）：
@@ -54,7 +57,7 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   // 整页 `body` 口径下由 content 侧按 `Si()` 清空。见 exclude-regexps.ts。
   'excludeSelectorsRegexes',
   // 跳过视口观察器、立即翻译的选择器（原版 `generalRule.skipIgnoreSelectors`
-  // 默认 ["select","option"]）。原版 801 条规则里有 3 条裸键覆盖它
+  // 默认 ["select","option"]）。v1.35.4 的 808 条规则里有 3 条裸键覆盖它
   // （pro-pdf-immersive / immersive-word / immersive → [".original-body"]），
   // 不进清单这些站点规则就失效。F-024。
   'skipIgnoreSelectors',
@@ -100,12 +103,13 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   'likePreSelectors',
   'isTransformPreTagNewLine',
   // —— 第二十轮：全量字段对账补入 ——
-  // 这些字段「schema 有、代码确已消费、801 条站点规则也会覆盖」，
+  // 这些字段「schema 有、代码确已消费、v1.35.4 的 808 条站点规则也会覆盖」，
   // 却因不在白名单里被 mergeRule 静默丢弃 ⇒ 站点规则在这些站点上失效。
-  // 证据：docs/process/CODE-PARITY.md §7（字段覆盖对账），原版 801 条规则里
-  // 合计 39 处覆盖（atomicBlockSelectors 15 / additionalStayOriginalSelectors 8 /
-  // initialSelectorGlobalAttributes 8 / additionalInlineSelectors 4 /
-  // targetWrapperTag 2 / translationClasses 1 / mutationChangeDelay 1）。
+  // 证据：docs/process/CODE-PARITY.md §7（字段覆盖对账）。v1.35.4 实测合计 31 处
+  // （atomicBlockSelectors 15 / additionalStayOriginalSelectors 5 /
+  // initialSelectorGlobalAttributes 5 / additionalInlineSelectors 4 /
+  // targetWrapperTag 2 / translationClasses 1 / mutationChangeDelay 1）；
+  // 含 `add` 增量形式。旧 v1.34.4 口径为 39 处，升级基线后已重数。
   'atomicBlockSelectors',
   'additionalStayOriginalSelectors',
   'additionalInlineSelectors',
@@ -113,7 +117,8 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   'targetWrapperTag',
   'translationClasses',
   'mutationChangeDelay',
-  // 动态重扫的 mutation 排除（原版 @2374143）。801 条规则里 126 处覆盖，
+  // 动态重扫的 mutation 排除（原版 @2374143）。v1.35.4 的 808 条里 126 处覆盖
+  // （3 条直写 + 123 条 `add` 增量），
   // 是站点适配里最高频的字段；不进白名单 ⇒ 被排除容器里的动态内容会被
   // 我们重扫并翻译，构成「多译」。见 src/content/mutation-filter.ts。
   'mutationExcludeSelectors',
@@ -122,7 +127,7 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   'domPurifyAddTags',
   'mutationExcludeContainsSelectors',
   // 动态重扫的 mutation 配置（原版 `generalRule.mutationConfig`）。
-  // 801 条规则里 **9 条**用 `mutationConfig.add` 追加字段：
+  // v1.35.4 的 808 条里 **9 条**用 `mutationConfig.add` 追加字段：
   // - 2 条加 `paragraphStableWindow: false`（**原版消费**，`vge()` W:25577）；
   // - 2 条加 `enableUrlChange: true`（**原版消费**，`Tge()` entry.js:25372）；
   // - 5 条加 `buildTimeout` / `consumeTimeout`（原版零消费 ⇒ 死配置，无害）。

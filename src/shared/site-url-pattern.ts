@@ -1,4 +1,7 @@
 /**
+ * 证据坐标说明：文件内 `recovery-v1.34.4-*` 指针是**历史基线坐标**；该取证目录
+ * 已归档到 `~/translator-agent-recovery-archive/`。v1.35.4 的模块名与行号
+ * 已全部漂移、无法直接对应，保留原坐标只为可追溯，勿据此在 v1.35.4 里找代码。
  * 「总是翻译此网站 / 从不翻译此网站」的**网址模式**语义
  * （原版顶层配置 `translationUrlPattern`，运行时默认见
  * `recovery-v1.34.4-unpack/wakaru-unpack/content_main/MG.js:57-60`：

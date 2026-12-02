@@ -27,7 +27,7 @@ const dom = new JSDOM('<!doctype html><html><body></body></html>')
 const document = dom.window.document
 ;(globalThis as Record<string, unknown>).document = document
 
-/** 原版 `recovery-v1.34.4-unpack/original-default-config.json` 的 16 项 ADD_TAGS。 */
+/** 原版 `generalRule.domPurifyAddTags` 的 16 项（`recovery-v1.35.4-unpack/original-1354/default_config.json`）。 */
 const ADD_TAGS: readonly string[] = [
   'iframe',
   'button',
