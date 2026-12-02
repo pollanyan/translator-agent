@@ -187,10 +187,6 @@
     "en": "Original browser.toggleTranslateTheWholePage",
     "zh": "原版 browser.toggleTranslateTheWholePage"
   },
-  "ui_252cf462": {
-    "en": "Skip paragraphs already translated by AI",
-    "zh": "已是 AI 译文的段落不再翻译"
-  },
   "ui_2678ab6c": {
     "en": "Current site translation settings",
     "zh": "当前网站翻译设置"
@@ -1186,10 +1182,6 @@
   "ui_87f9264e": {
     "en": "Minimum characters to translate a paragraph",
     "zh": "翻译段落所需的最少字符数"
-  },
-  "ui_8a3dce9e": {
-    "en": "Skip AI-translated text",
-    "zh": "跳过 AI 译文"
   },
   "ui_8a3e5d19": {
     "en": "Websites where selection translation is disabled (matched ⇒ no selection translation popup)",

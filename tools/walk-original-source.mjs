@@ -189,7 +189,9 @@ async function main() {
   if (args.export) {
     // **基于本机 v1.34.4 原插件重新生成可读源码副本**。
     // 与 v1.33.3 的 `recovery-v1.34.4-unpack/deobfuscated/` 无关，也不依赖 wakaru CLI。
-    const outDir = join(root, 'recovery-v1.34.4-functions', 'deobfuscated', 'content_main')
+    // v1.34.4 取证目录已归档到 ~/translator-agent-recovery-archive/ ⇒ 本机工作副本
+    //   写到被忽略的 `.cache/`，避免在仓库里复活一个大目录。
+    const outDir = join(root, '.cache', 'original-source-v1.34.4', 'content_main')
     await mkdir(outDir, { recursive: true })
     const header = [
       '/* eslint-disable */',

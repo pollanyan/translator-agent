@@ -3,11 +3,11 @@
  *
  * 生成命令：`node scripts/gen-languages-data.mjs`
  *
- * 数据源（原版 v1.34.4）：
- * - 语言码表 `ni`：`recovery-v1.34.4-unpack/wakaru-unpack/content_main/Qi.js`
- *   （与 `options/Zi.js` 的 `mi`、`popup/popup.js:10005` 的 `Kr` 逐项一致）
- * - 语言名：`options/Zi.js` 的 `Xj`（原生）/ `v1`（英文）/ `T1`（简体中文）
- *   / `x1`（繁体中文）/ `S1`（日文）/ `C1`（韩文）
+ * 数据源（原版 v1.35.4）：
+ * - 语言码表 `Jr`：`recovery-v1.35.4-unpack/wakaru-unpack/content_main/Yi.js`
+ *   （与 `options/lo.js` 的 `pi` 逐项一致）
+ * - 语言名：`options/lo.js` 的 `JY`（原生）/ `x4`（英文）/ `S4`（简体中文）
+ *   / `C4`（繁体中文）/ `w4`（日文）/ `M4`（韩文）
  *
  * 标签合成规则复刻原版 `Ht()`（`options/nn.js:28-58`）与 popup 的同名副本
  * `Xi()`（`popup/popup.js:55335`）：界面语言命中 6 种本地化时用该语言的名称，

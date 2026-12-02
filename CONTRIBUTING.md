@@ -40,15 +40,14 @@ npm run build        # 产物写入 dist/
 > 补装 `npm install --no-save --package-lock=false @esbuild/darwin-arm64@0.25.12` 即可。
 > 构建脚本会**先清空 `dist/` 再打包**，失败后请立即重跑一次成功构建恢复产物。
 
-> **仓库里有哪些取证资产**：克隆后即可跑通 `npm run build` 与 `npm run check` ——
-> 门禁只依赖随仓库分发的 **5 个「出厂配置真值」JSON**（v1.35.4 三份 + v1.34.4 两份，
-> 见 `SPEC.md` §A.5 与 `docs/INDEX.md` §6.3）。
-> `recovery-v1.35.4-*/`、`recovery-v1.34.4-*/` 下的其余第三方解包 / 反混淆副本被
-> `.gitignore` 屏蔽，属维护者本地的开发期资产；缺少它们时
-> `tools/walk-original-source.mjs`、`scripts/gen-languages-data.mjs`、
-> `scripts/verify-code-parity.mjs` 的「原版读取」列**不可用**，
-> 但构建、单测与保真度门禁不受影响（`verify:config` 对缺失证据**跳过并声明**，
-> 不判失败）。请勿把新增取证文件提交进仓库。
+> **仓库里没有任何取证资产**：`recovery-*/`、`.cache/` 全部由 `.gitignore` 屏蔽
+> （第三方解包 / 反混淆副本不入库，见 `SPEC.md` §A.5 与 `docs/INDEX.md` §6）。
+> 构建与保真度门禁**直接读原版安装副本里的文件本身**，因此维护者本机必须先有：
+> `recovery-v1.35.4-unpack/`（含 `original-1354/` 安装副本与 `wakaru-unpack/` 解包树）
+> 与 `recovery-v1.35.4-functions/`。缺失时 `npm run build` / `npm run check`
+> **会抛错并打印恢复路径**（`~/translator-agent-recovery-archive/`）——
+> 这是有意设计：静默降级会产出没有 808 条站点规则的残缺扩展。
+> 请勿把新增取证文件提交进仓库。
 
 ## 代码约定
 
@@ -132,8 +131,9 @@ npm run lint && npm run format:check && npm run check && npm run build
 
 > 本仓库当前尚未配置 git 远程与 CI。配置远程后本节会补充 CI 检查与模板；
 > 在此之前，问题与建议请记入 `docs/process/HANDOFF.md` 或项目 Issue。
-> **CI 落地时**：`npm run check` + `npm run build` 即可在干净克隆上跑通
-> （只依赖 5 个入库真值 JSON），无需取证副本。
+> **CI 落地时**：`npm run check` + `npm run build` 需要先恢复取证目录
+> （`recovery-v1.35.4-*`，见 `docs/INDEX.md` §6.2），或改用只跑
+> `npm run typecheck && npm test && npm run lint` 的子集。详见 `HANDOFF.md` 待办表。
 
 ## 行为准则
 

@@ -251,10 +251,10 @@ const deadConfig = [...declared].filter((k) => countIdentifier(nonSchemaSrc, k) 
  * 「本项目零消费」≠「原版死配置」。35 个 B 类字段里有 28 个原版**确实消费**
  * ⇒ 它们是真实缺口，只是本项目没接。反过来只有「原版也零出现」才是死配置。
  *
- * 只读 `recovery-v1.34.4-unpack/wakaru-unpack/content_main/*.js`（content 侧）
+ * 只读 `recovery-v1.35.4-unpack/wakaru-unpack/content_main/*.js`（content 侧）
  * 与 `background/entry.js`；缺失时返回 null（不判失败，只是不展示该列）。
  */
-const ORIGINAL_CONTENT_DIR = join(root, 'recovery-v1.34.4-unpack', 'wakaru-unpack', 'content_main')
+const ORIGINAL_CONTENT_DIR = join(root, 'recovery-v1.35.4-unpack', 'wakaru-unpack', 'content_main')
 let originalSourceText = null
 try {
   const files = (await readdir(ORIGINAL_CONTENT_DIR)).filter((f) => f.endsWith('.js'))

@@ -85,15 +85,16 @@ async function readManifest() {
  * 随扩展打包，不打进 JS 源码字符串（否则 bundle 会大 500KB+）。
  */
 async function writeSiteRules() {
-  const source = join(root, 'recovery-v1.35.4-unpack', 'original-default-config.json')
+  const source = join(root, 'recovery-v1.35.4-unpack', 'original-1354', 'default_config.json')
   if (!existsSync(source)) {
-    // ⚠️ 该文件是 **git 白名单内的构建输入**（SPEC §A.5 的 3 个真值之一）⇒
-    //   正常情况下永远在。缺失只可能是「目录被误删 / 克隆不完整」——
-    //   静默跳过会产出**没有 808 条站点规则**的扩展（功能残缺但不报错），
-    //   属于最坏的失败形态 ⇒ 直接硬失败，让人立刻发现。
+    // ⚠️ 该文件是原版安装副本里的出厂配置（`recovery-v1.35.4-unpack/` 不入库，
+    //   属本机必备取证资产，见 docs/INDEX.md §6.2）。缺失只可能是
+    //   「取证目录被删 / 备份未恢复」—— 静默跳过会产出**没有 808 条站点规则**
+    //   的扩展（功能残缺但不报错），属于最坏的失败形态 ⇒ 直接硬失败。
     throw new Error(
-      '[build] 缺少构建输入 recovery-v1.35.4-unpack/original-default-config.json。' +
-        '该文件已入库，请检查工作区是否完整（git status / git checkout）。',
+      `[build] 缺少构建输入 ${source}\n` +
+        '取证目录 recovery-v1.35.4-unpack/ 是本机必备资产（不入库），请从备份恢复：\n' +
+        '  ~/translator-agent-recovery-archive/',
     )
   }
   const original = JSON.parse(await readFile(source, 'utf8'))

@@ -33,8 +33,9 @@ tests/comparison/results/
 #    详见 docs/delivery/SPEC.md §A.5。新增任何取证文件都需显式加白名单，避免误传。
 recovery-v1.34.4-unpack/*
 recovery-v1.34.4-functions/*
-!recovery-v1.34.4-unpack/original-default-config.json
-!recovery-v1.34.4-functions/original-default-config.content.json
+
+# 本机档案副本（可从 ~/translator-agent-recovery-archive/ 恢复；不入库）
+.cache/
 # 解包的大体积产物层可由 tools/reverse/unpack.sh 从原插件安装目录重生成；
 # 函数走读产物可由 tools/walk-original-source.mjs 重建（下面两条保留作显式说明）。
 recovery-v1.34.4-unpack/wakaru-unpack/
@@ -44,9 +45,6 @@ recovery-v1.34.4-functions/trigram/
 # v1.35.4 逆向资产（与 v1.34.4 同规：解包层与函数走读层一律不入库，只放行构建必需的真值）
 recovery-v1.35.4-unpack/*
 recovery-v1.35.4-functions/*
-!recovery-v1.35.4-unpack/original-default-config.json
-!recovery-v1.35.4-unpack/original-default-config.content.json
-!recovery-v1.35.4-functions/original-default-config.content.json
 
 # WorkBuddy 工作区记忆/项目数据（本机私有，不入库）
 .workbuddy/

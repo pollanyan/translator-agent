@@ -65,7 +65,8 @@
 
 **目标（唯一判定标准）**：按 Immersive Translate **v1.35.4** 的代码逻辑完整复刻
 可观察行为、代码逻辑与配置，除 SPEC 明确删减外，**翻译质量/效果不得低于原插件**。
-（v1.34.4 是历史基线，证据仍留在 `recovery-v1.34.4-*`；**判定与取证以 v1.35.4 为准**。）
+（v1.34.4 是历史基线，取证目录已归档到 `~/translator-agent-recovery-archive/`；
+**判定与取证一律以 v1.35.4 为准**。）
 实现代码是全新重写，不搬运原插件的构建产物与源码文本。
 
 **当前状态（2026-12-02）**：`npm run check` **2067/2067**；版本 **0.0.118**。
@@ -123,7 +124,7 @@
 
 1. **SPEC = 要求与验收，DESIGN = 具体规格。** 具体规格不要写进 SPEC。
 2. **实现依据 = 原插件 v1.35.4 的逆向证据**（`recovery-v1.35.4-unpack/`，当前基线；
-   v1.34.4 留在 `recovery-v1.34.4-*` 作版本差异对照）。
+   v1.34.4 已归档到 `~/translator-agent-recovery-archive/`，不再在工作区）。
    无证据不实现；代码注释必须标注证据指针。
 3. **`translator-agent-backup2` 不是实现依据**，不得复用其 `src/` 实现代码。
 
@@ -215,7 +216,7 @@ npm i --registry=https://registry.npmmirror.com
 **代码风格与静态检查（2026-11-12 引入）**：ESLint 9 flat config（`eslint.config.js`）+ Prettier 3
 （`.prettierrc.json`：`singleQuote` / `semi: false` / `printWidth: 100` / `endOfLine: lf`）。
 提交前跑 `npm run lint && npm run format:check && npm run check && npm run build`。
-`.prettierignore` 与 `eslint.config.js` 的 `ignores` 排除了 `recovery-v1.34.4-*/`、
+`.prettierignore` 与 `eslint.config.js` 的 `ignores` 排除了 `recovery-*/`、`.cache/`、
 `tests/comparison/{results,snapshots,fixtures}/`、`docs/process/reports/` 等**逐字节取证资产与生成器产物**，
 不要把这些目录纳入格式化或 lint。CJK 组合字符 / NBSP / 全角空格 / 控制字符相关的正则属于复刻行为，
 已在 6 个文件上精确豁免 `no-control-regex` 等规则，**不要为过 lint 而改写这些正则**。
@@ -317,17 +318,34 @@ MV3 硬约束：content script 与 service worker 必须产出为**单文件、�
 - **UI 取证一律用 `original-1354/`**：`options-modern.html` 是目标页面，
   `options_v2.js` 是它的渲染源，`styles/options-v2*.css` 是样式源，`locales/<lang>.json` 是文案真值。
 - 本机同一份副本在 **`/tmp/o1354`**（临时，重启即失）；仓库内那份才是长期依据。
-- ⚠️ **忽略的目录不影响 `npm run check`**：`verify-config-parity` 只在证据缺失时
-  **跳过并声明**，不判失败；`build.mjs` 对入库的 3 个真值缺失**硬失败**（防止产出残缺扩展）。
+- ⚠️ **`recovery-*/` 下的文件一律不入库**（2026-12-02 定案）：构建与门禁**直接读
+  `original-1354/default_config*.json` 与 `wakaru-unpack/` 里的原版文件本身**。
+  取证目录缺失时 `build` / `verify:config` **直接抛错并打印恢复路径**
+  （`~/translator-agent-recovery-archive/`），不再「跳过比对」——静默降级会产出
+  没有 808 条站点规则的残缺扩展。唯一例外是 `language-detect` 的 CLD golden：
+  它是采集产物，缺失时整组 skip，其余断言照跑。
 
-## recovery-v1.34.4-* —— 逆向资产（历史基线，仅供版本差异对照）
+## recovery-v1.34.4-* —— **已归档，不在工作区**（2026-12-02）
 
-**命名规则：`recovery-<版本>-<功能>/`** —— 两个目录都带版本号、用功能区分，勿删：
+`recovery-v1.34.4-unpack/` 与 `recovery-v1.34.4-functions/` 已整体移出仓库，备份在：
 
-| 目录                          | 功能                          | 内容                                                                                                | 硬依赖（删了就坏）                                                                 |
-| ----------------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `recovery-v1.34.4-unpack/`    | `unpack` 解包层               | v1.34.4 完整 wakaru ESM 模块树 + 801 条站点规则、103 服务索引、语义笔记、关键字反向索引             | `scripts/build.mjs:73`（生成站点规则）、`scripts/verify-config-parity.mjs:44`      |
-| `recovery-v1.34.4-functions/` | `functions` 函数走读 / 取证层 | 6929 函数可读副本、出厂配置真值 `original-default-config.content.json`、trigram 语言检测插桩 golden | `scripts/verify-config-parity.mjs:359`、`tests/content/language-detect.test.ts:27` |
+```
+~/translator-agent-recovery-archive/recovery-v1.34.4-unpack.tar.gz     (14M)
+~/translator-agent-recovery-archive/recovery-v1.34.4-functions.tar.gz  (1.3M)
+~/translator-agent-recovery-archive/trigram-golden/                    (CLD golden 解包副本)
+```
+
+两份 tar 均经 `gzip -t` + 解包后 `diff -r` **逐字节核对**。需要 v1.34.4 对照时：
+
+```sh
+tar -xzf ~/translator-agent-recovery-archive/recovery-v1.34.4-unpack.tar.gz -C .
+```
+
+**为什么归档**：v1.35.4 已提供全部等价证据（语言码表 128/128、6 套语言名、出厂配置、
+函数走读可经 `walk-original-source.mjs --export` 从 `~/translator-agent-original-plugin/`
+重建），留着 v1.34.4 只会让证据源出现两个版本、易混淆。
+
+**仍保留的历史说明**（解读归档前的旧文档）：
 
 - 2026-11-11 由 `recovery/`（无版本号）+ `recovery-v1.34.4/`（带版本号）统一改名而来，
   职责不同（模块树 vs 函数级切片），**刻意不合并**：合并会让历史报告里几百条
@@ -388,6 +406,6 @@ Google 协议 `content_main/DP.js:487`；Bing 协议 `content_main/I6.js:21,369`
 - 差异必须登记到 `docs/process/ALIGNMENT-ORIGINAL.md`（有意差异 D-* / 原版 BUG 修复 F-* / 未对齐项），
   不允许只在代码里改、不落账
 - 项目以 **MIT** 开源（根目录 `LICENSE`；贡献流程见 `CONTRIBUTING.md`），
-  `package.json` 不再是 `private` / `UNLICENSED`。但 `recovery-v1.34.4-unpack/`、
-  `recovery-v1.34.4-functions/` 是第三方解包 / 反混淆取证副本，**不在 MIT 范围内、不作再分发**
+  `package.json` 不再是 `private` / `UNLICENSED`。但 `recovery-v1.35.4-unpack/`、
+  `recovery-v1.35.4-functions/` 是第三方解包 / 反混淆取证副本，**不在 MIT 范围内、不作再分发**
   （发布边界见 `docs/delivery/SPEC.md` 附录 A.5）；`tests/comparison/results/` 采集产物不入库

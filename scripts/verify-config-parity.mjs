@@ -45,12 +45,24 @@ const { LANGUAGE_NAME_DATA } = await import(join(root, 'src', 'shared', 'languag
 const { buildLanguageData } = await import(join(root, 'scripts', 'gen-languages-data.mjs'))
 
 /**
- * 读取原版配置（v1.35.4 逆向证据；2026-11-26 基线升级）。
- * v1.34.4 旧基线仍留在 `recovery-v1.34.4-unpack/` 供版本差异对照。
+ * 读取原版出厂配置（v1.35.4）。直接读**原版安装副本里的文件本身**
+ * （`original-1354/default_config.json`），不读任何手工转存的副本 ——
+ * 证据只有一份，避免“副本与原版不一致”却无人发现。
  */
-const original = JSON.parse(
-  readFileSync(join(root, 'recovery-v1.35.4-unpack', 'original-default-config.json'), 'utf8'),
+const originalConfigPath = join(
+  root,
+  'recovery-v1.35.4-unpack',
+  'original-1354',
+  'default_config.json',
 )
+if (!existsSync(originalConfigPath)) {
+  throw new Error(
+    `缺少原版出厂配置证据：${originalConfigPath}\n` +
+      '取证目录 recovery-v1.35.4-unpack/ 是本机必备资产（不入库），请从备份恢复：\n' +
+      '  ~/translator-agent-recovery-archive/',
+  )
+}
+const original = JSON.parse(readFileSync(originalConfigPath, 'utf8'))
 
 /** 差异列表。 */
 const diffs = []
@@ -367,13 +379,10 @@ if (!Array.isArray(originalLangOverrides)) {
 // 本项目的表由 `scripts/gen-languages-data.mjs` 从原版文件生成 ⇒ 逐字比对，
 // 保证「生成器 + 产物」不会与原版漂移（与站点规则 / langOverrides 同一思路）。
 {
-  // ⚠️ 证据源（`recovery-*/wakaru-unpack/`）**不入库**（SPEC §A.5）⇒ 干净克隆里
-  //   `buildLanguageData()` 返回 `null`。此时**跳过**这一节并显式声明不可校验，
-  //   绝不判失败：产物 `languages-data.ts` 已入库，缺的只是对照证据。
+  // 证据源（`recovery-v1.35.4-unpack/wakaru-unpack/`）不入库但**本机必有**
+  //   ⇒ `buildLanguageData()` 缺证据直接抛错（含恢复方法），绝不“跳过比对”。
   const expectedLanguages = buildLanguageData()
-  if (!expectedLanguages) {
-    console.log('[verify:config] 跳过 语言码表逐字比对（原版证据文件缺失，非失败）')
-  } else if (expectedLanguages.length !== LANGUAGE_NAME_DATA.length) {
+  if (expectedLanguages.length !== LANGUAGE_NAME_DATA.length) {
     report(
       '语言码表条目数',
       `${expectedLanguages.length} 条（原版 ni）`,
@@ -445,8 +454,7 @@ const json = process.argv.includes('--json')
 // `mutationExcludeContainsSelectors`、`likePreSelectors` 三个字段出厂非空，
 // 实现侧却全写成 `[]`，整条动态重扫排除链出厂关闭）。
 //
-// 基线直接取原版自带的 `default_config.content.json`（v1.35.4），已复制到
-// `recovery-v1.35.4-functions/`。
+// 基线直接取原版自带的 `default_config.content.json`（v1.35.4 安装副本内）。
 //
 // ⚠️ **2026-11-08 代码审查修正「自证清白」**：本节此前用
 // `if (!(key in actual)) continue` 静默跳过所有未声明字段，注释却断言
@@ -456,7 +464,12 @@ const json = process.argv.includes('--json')
 // `urlChangeUpdateRule` 等**翻译主链路字段** ⇒ 「117 项零差异」只证明了
 // 「已声明的抄对了」，没证明「该声明的都声明了」。
 // 现改为：**顶层字段未声明必须显式登记豁免**，新增的未登记字段直接报错。
-const factoryPath = join(root, 'recovery-v1.35.4-functions', 'original-default-config.content.json')
+const factoryPath = join(
+  root,
+  'recovery-v1.35.4-unpack',
+  'original-1354',
+  'default_config.content.json',
+)
 
 /**
  * SPEC §3.2 明确排除的子系统 / 服务端下发的运营配置块。
@@ -650,10 +663,10 @@ const FIELD_WAIVERS = {
 }
 
 if (!existsSync(factoryPath)) {
-  report(
-    '出厂默认值基线',
-    '<recovery-v1.34.4-functions/original-default-config.content.json>',
-    '<缺失>',
+  throw new Error(
+    `缺少原版出厂配置基线证据：${factoryPath}\n` +
+      '取证目录 recovery-v1.35.4-unpack/ 是本机必备资产（不入库），请从备份恢复：\n' +
+      '  ~/translator-agent-recovery-archive/',
   )
 } else {
   const factory = JSON.parse(readFileSync(factoryPath, 'utf8'))

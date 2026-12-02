@@ -5,10 +5,10 @@ coverage/
 package-lock.json
 
 # 逆向取证副本：逐字节资产，禁止格式化、改名或全文替换
-recovery-v1.34.4-unpack/
-recovery-v1.34.4-functions/
+#（v1.34.4 两份已于 2026-12-02 归档到 ~/translator-agent-recovery-archive/）
 recovery-v1.35.4-unpack/
 recovery-v1.35.4-functions/
+.cache/
 
 # 测试夹具（--snapshot 固定 DOM，两侧逐字节相同）与采集产物
 tests/comparison/snapshots/

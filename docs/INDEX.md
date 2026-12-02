@@ -149,34 +149,34 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 
 ### 6.2 逆向证据（**本机唯一副本，不可重建**）
 
-| 路径                                                 | 内容                                    | 丢了会怎样                                                |
-| :--------------------------------------------------- | :-------------------------------------- | :-------------------------------------------------------- |
-| `recovery-v1.35.4-unpack/original-1354/`             | v1.35.4 完整安装副本（52M）             | **UI 取证全部失效**；`/tmp/o1354` 是临时副本，重启即失    |
-| `recovery-v1.35.4-unpack/wakaru-unpack/`             | v1.35.4 解包 ESM 树（83M）              | 深度调用链取证失效                                        |
-| `recovery-v1.34.4-unpack/wakaru-unpack/`             | v1.34.4 解包树                          | `gen-languages-data` 的语言码对照失效（门禁改跳过，不崩） |
-| `recovery-v1.34.4-unpack/`（除 §6.3 的 1 份真值）    | 语义笔记 / 关键字索引 / 其余取证文件    | 证据指针失效                                              |
-| `recovery-v1.34.4-functions/`（除 §6.3 的 1 份真值） | 6929 函数走读副本 + trigram 插桩 golden | `language-detect` 的 golden 缺失（该组测试自动 skip）     |
+| 路径                                     | 内容                                    | 丢了会怎样                                            |
+| :--------------------------------------- | :-------------------------------------- | :---------------------------------------------------- |
+| `recovery-v1.35.4-unpack/original-1354/` | v1.35.4 完整安装副本（52M，含出厂配置） | **UI 取证 + 构建输入全部失效**；`/tmp/o1354` 重启即失 |
+| `recovery-v1.35.4-unpack/wakaru-unpack/` | v1.35.4 解包 ESM 树（83M）              | 深度调用链取证、语言码表对照失效（门禁硬失败）        |
+| `recovery-v1.35.4-functions/`            | content 侧出厂真值                      | 门禁「出厂默认值对账」失效（硬失败）                  |
+| `.cache/trigram-golden/`                 | CLD 插桩 golden（可重跑探针重建）       | `language-detect` 的 519 条差分组自动 skip（不判红）  |
 
-历史基线（v1.34.3 / v1.33.3）已归档到 `~/translator-agent-recovery-archive/`（tar + originals 双份）。
+**v1.34.4 取证目录已全部归档**（2026-12-02）：`recovery-v1.34.4-unpack/`、
+`recovery-v1.34.4-functions/` 已移出工作区，备份于
+`~/translator-agent-recovery-archive/`（`recovery-v1.34.4-{unpack,functions}.tar.gz`，
+逐字节校验通过）。历史基线 v1.34.3 / v1.33.3 同样在该目录。
 
-### 6.3 入库白名单（**只有这 5 个文件**）
+### 6.3 入库白名单：**空**
 
-被忽略目录里只有下面 5 个是**构建 / 门禁的输入**，因此用 `!` 显式放行：
+**`recovery-*/` 下任何文件都不入库。** 构建与门禁**直接读原版安装副本里的文件本身**：
 
-| 文件                                                              | 谁在读                                                                         | 缺失后果                             |
-| :---------------------------------------------------------------- | :----------------------------------------------------------------------------- | :----------------------------------- |
-| `recovery-v1.35.4-unpack/original-default-config.json`            | `scripts/build.mjs`（生成 808 条站点规则）、`scripts/verify-config-parity.mjs` | **build 硬失败**（不会产出残缺扩展） |
-| `recovery-v1.35.4-unpack/original-default-config.content.json`    | 保真度对照                                                                     | 对照缺一路                           |
-| `recovery-v1.35.4-functions/original-default-config.content.json` | `scripts/verify-config-parity.mjs`                                             | 门禁比对缺一路                       |
-| `recovery-v1.34.4-unpack/original-default-config.json`            | `gen-ai-lang-overrides` 等生成器                                               | 生成器不可复跑                       |
-| `recovery-v1.34.4-functions/original-default-config.content.json` | `scripts/verify-config-parity.mjs`                                             | 门禁比对缺一路                       |
+| 读取点                                                      | 实际读的文件                                                |
+| :---------------------------------------------------------- | :---------------------------------------------------------- |
+| `scripts/build.mjs`（808 条站点规则）                       | `recovery-v1.35.4-unpack/original-1354/default_config.json` |
+| `scripts/verify-config-parity.mjs`（出厂配置 / 出厂默认值） | 同上 + 同目录 `default_config.content.json`                 |
+| `scripts/gen-languages-data.mjs`（语言码表 + 6 套语言名）   | `wakaru-unpack/content_main/Yi.js` + `options/lo.js`        |
+| `scripts/gen-ai-lang-overrides.mjs`（langOverrides）        | `original-1354/default_config.json`                         |
+| `scripts/verify-code-parity.mjs`（原版读取列）              | `wakaru-unpack/content_main/*.js`                           |
 
-**干净克隆后的门禁行为**（已实测）：
+**取证目录缺失时的行为**：`build`、`verify:config` 直接**抛错并打印恢复路径**
+（`~/translator-agent-recovery-archive/`），不再「跳过比对」—— 缺证据说明工作区不完整，
+静默降级会产出残缺扩展。只有 `language-detect` 的 golden 组例外：它是**采集产物**，
+缺失时整组 skip（其余 3 组断言照常）。
 
-- `npm run check` ✅ 通过 —— `verify-config-parity` 对缺失的 `wakaru-unpack/`
-  证据**跳过并打印「跳过 语言码表逐字比对（原版证据文件缺失，非失败）」**，
-  绝不判红（产物 `src/shared/languages-data.ts` 已入库）。
-- `npm run build` ✅ 通过 —— 3 个入库真值随仓库下发。
-- 需要原版证据的**重生成命令**（`gen-languages-data` / `gen-ai-lang-overrides` /
-  `walk-original-source` / `verify-code-parity` 的「原版读取」列）在干净克隆里
-  **不可用**，这是有意设计：它们只在持有取证副本的机器上运行。
+**干净克隆**：`npm ci && npm run build` 需要先恢复取证目录（见上），
+否则 build 会明确报错——这是有意的，不提供「悄悄少 808 条规则」的降级路径。

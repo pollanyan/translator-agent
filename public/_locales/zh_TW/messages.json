@@ -232,10 +232,6 @@
     "message": "原版 browser.toggleTranslateTheWholePage",
     "description": "原版 browser.toggleTranslateTheWholePage"
   },
-  "ui_252cf462": {
-    "message": "已是 AI 译文的段落不再翻译",
-    "description": "已是 AI 译文的段落不再翻译"
-  },
   "ui_2678ab6c": {
     "message": "当前网站翻译设置",
     "description": "当前网站翻译设置"
@@ -1231,10 +1227,6 @@
   "ui_87f9264e": {
     "message": "翻译段落所需的最少字符数",
     "description": "翻译段落所需的最少字符数"
-  },
-  "ui_8a3dce9e": {
-    "message": "跳过 AI 译文",
-    "description": "跳过 AI 译文"
   },
   "ui_8a3e5d19": {
     "message": "禁用划词翻译的网址（命中 ⇒ 该网站不弹划词翻译）",

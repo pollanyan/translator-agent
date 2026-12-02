@@ -4,6 +4,45 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-02 版本 0.0.120（取证资产彻底出库 + 证据源统一到 v1.35.4）**:
+> - **`recovery-*/` 下文件一律不入库**：删除 `.gitignore` 的 5 条 `!` 白名单，
+>   `git rm --cached` 移除 5 个 `original-default-config*.json`。
+>   实测确认它们与 `original-1354/default_config*.json` **md5 完全相同**，
+>   本就是冗余转存副本；其中 2 个（`*.content.json` 两份）**从未被任何代码读取**。
+> - **构建/门禁改为直接读原版安装副本里的文件本身**：
+>   `build.mjs`、`verify-config-parity.mjs`、`gen-ai-lang-overrides.mjs`、
+>   `tests/shared/translation-fonts.test.ts` 统一切到
+>   `recovery-v1.35.4-unpack/original-1354/default_config{,.content}.json`。
+>   证据只有一份，不会再出现「副本与原版不一致却无人发现」。
+> - **删掉「证据缺失就跳过比对」的降级**（上一版引入，属错误设计）：
+>   `verify:config` 的语言码表比对与出厂默认值对账、`build.mjs` 的站点规则
+>   在证据缺失时**直接抛错并打印恢复路径**（`~/translator-agent-recovery-archive/`）。
+>   已实测：移走 `content_main/Yi.js` ⇒ 报「缺少v1.35.4 语言码表证据」；
+>   改错一个语言名 ⇒ 报 `❌ 语言码表[zh-CN].zhCN`。证明比对**真在跑**。
+> - **语言码表证据源 v1.34.4 → v1.35.4**：`content_main/Qi.js` 的 `ni`
+>   → `content_main/Yi.js` 的 `Jr`；`options/Zi.js` 的 `Xj/v1/T1/x1/S1/C1`
+>   → `options/lo.js` 的 `JY/x4/S4/C4/w4/M4`。
+>   实测两版 128 个码、6 套语言名**逐项相同**，产物 `languages-data.ts` 数据零变化
+>   （只有生成器的数据源注释更新）。
+> - **v1.34.4 取证目录整体归档并移出工作区**：
+>   `~/translator-agent-recovery-archive/recovery-v1.34.4-{unpack,functions}.tar.gz`
+>   （14M / 1.3M，已 `gzip -t` + 解包 `diff -r` 逐字节核对），
+>   另存 `trigram-golden/` 解包副本便于直接使用。
+> - **CLD golden 改为两级查找**：`.cache/trigram-golden/`（本机档案，已 gitignore）
+>   → `recovery-v1.34.4-functions/trigram/`（过程副本）。本机有 golden 时该组差分
+>   **真正执行**（519 条：normalized 99.81% / recalc 100% / result 99.81%、
+>   tnereal102 102/102）；缺 golden 才整组 skip，其余 3 组断言照跑。
+> - **清掉 2 个死 i18n 键**（`ui_252cf462` / `ui_8a3dce9e`，上一版删「跳过 AI 译文」
+>   行时遗留的文案），22 个语言包同步，`verify:i18n` 0 死键 / 0 残留。
+> - **`.prettierignore` / `eslint.config.js`** 的忽略项从 `recovery-v1.34.4-*`
+>   换成 `recovery-v1.35.4-*` + `.cache/`。
+> - **`docs/INDEX.md` §6** 重写：6.2 只剩 v1.35.4 三个目录 + `.cache/trigram-golden/`；
+>   6.3「入库白名单」改为**空**，并列出每个读取点实际读哪个文件。
+> - `CLAUDE.md` / `README.md` / `CONTRIBUTING.md` / `HANDOFF.md` 同步：
+>   「5 个入库真值」的说法全部删除；HANDOFF 新增**待办表**（CI 与 git hooks
+>   需有远端后落地）。
+> - 门禁：`check` **2067/2067**、lint / format 干净、build OK、版本四处一致 0.0.120。
+
 > **2026-12-02 版本 0.0.119（工程健壮性 + 文档与忽略清单对齐）**:
 > - **修掉「干净克隆上门禁必崩」**：`verify:config` 复用 `gen-languages-data.mjs` 的
 >   `buildLanguageData()`，它直接 `readFileSync` 已被 `.gitignore` 屏蔽的

@@ -23,16 +23,33 @@ import {
 } from '../../src/content/language-detect.ts'
 
 /**
- * ⚠️ golden 在 **`.gitignore` 屏蔽目录**里（`recovery-v1.34.4-functions/trigram/`，
- * 第三方取证副本不入库，SPEC §A.5）⇒ 干净克隆中不存在。
- * 缺 golden 时**跳过**本文件（`skip: '原版 trigram 插桩 golden 缺失'`），
- * 绝不判失败 —— 缺的是对照证据，不是被测代码。
+ * golden 是**采集过程产物**，不是证据源，因此不入库：
+ * `recovery-v1.34.4-functions/trigram/cld-probe.json` 由
+ * `recovery-v1.34.4-functions/trigram/cld-probe.mjs` 跑出来，输入是
+ * `tests/comparison/results/network/original-bing-offline-*.json`
+ * （该目录同样 `.gitignore`，因为它是 `npm run test:comparison` 的产物）。
+ *
+ * 重建方法（本机，需 Chrome for Testing + 先 `npm run build`）：
+ *   node recovery-v1.34.4-functions/trigram/cld-probe.mjs
+ *
+ * 缺 golden ⇒ **整组 skip**（不是 fail、也不是 skip 掉断言）：缺的是对照基线，
+ * 不是被测的 `detectLocalLanguages()`；用空记录去跑差分只会得到假绿。
+ * 其余 3 个断言（`wr()` 归一化 / `m0()` 中文检测）不依赖 golden，照常执行。
  */
-const GOLDEN = new URL('../../recovery-v1.34.4-functions/trigram/cld-probe.json', import.meta.url)
-const hasGolden = existsSync(GOLDEN)
+/**
+ * golden 查找顺序（先档案、后过程副本）：
+ * 1. `.cache/trigram-golden/` —— 本机档案副本（`.gitignore`，可长期保留）
+ * 2. `recovery-v1.34.4-functions/trigram/` —— 过程副本（v1.34.4 取证目录，已归档）
+ */
+const GOLDEN_CANDIDATES = [
+  new URL('../../.cache/trigram-golden/cld-probe.json', import.meta.url),
+  new URL('../../recovery-v1.34.4-functions/trigram/cld-probe.json', import.meta.url),
+]
+const GOLDEN = GOLDEN_CANDIDATES.find((url) => existsSync(url))
+const hasGolden = GOLDEN !== undefined
 const probe = (
   hasGolden
-    ? JSON.parse(readFileSync(GOLDEN, 'utf8'))
+    ? JSON.parse(readFileSync(GOLDEN!, 'utf8'))
     : { meta: { wrSanity: {} }, records: [], langTrace: { tnereal102: { text: '', local: '' } } }
 ) as {
   meta: { wrSanity: Record<string, string> }
