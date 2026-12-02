@@ -575,6 +575,10 @@
     "message": "翻译完成，共 {1} 段",
     "description": "翻译完成，共 $1 段"
   },
+  "ui_432ed43c": {
+    "message": "本地翻译缓存用于减少重复请求",
+    "description": "本地翻译缓存用于减少重复请求"
+  },
   "ui_443a5259": {
     "message": "获取可用模型",
     "description": "获取可用模型"
@@ -1650,6 +1654,10 @@
   "ui_c315f6a0": {
     "message": "未找到匹配的配置项",
     "description": "未找到匹配的配置项"
+  },
+  "ui_c361c336": {
+    "message": "缓存与隐私",
+    "description": "缓存与隐私"
   },
   "ui_c379af4e": {
     "message": "第三方提供商模型清单",

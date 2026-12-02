@@ -183,6 +183,8 @@ export function createSettingsSelect(
   let items = config.items.slice()
   let value = config.value
   let options: HTMLLIElement[] = []
+  /** 组件自身在写隐藏载体时置位，避免 `value` setter 回环。 */
+  let writingCarrier = false
 
   const labelOf = (v: string): string =>
     items.find((it) => it.value === v)?.label ?? items[0]?.label ?? ''
@@ -272,7 +274,14 @@ export function createSettingsSelect(
       if (li.dataset.value === next) li.setAttribute('aria-selected', 'true')
       else li.removeAttribute('aria-selected')
     }
-    if (hiddenSelect) hiddenSelect.value = next
+    if (hiddenSelect) {
+      writingCarrier = true
+      try {
+        hiddenSelect.value = next
+      } finally {
+        writingCarrier = false
+      }
+    }
   }
 
   trigger.addEventListener('click', () => {
@@ -297,6 +306,24 @@ export function createSettingsSelect(
     hiddenSelect.value = value
     // 原生 `<select>` 的变化也要反映到自绘触发器上（例如代码直接改 value）。
     hiddenSelect.addEventListener('change', () => setValue(hiddenSelect.value))
+    // ⚠️ 2026-12-02（用户实测）：**程序化写 `select.value` 不触发 `change`**，
+    //   而 `MutationObserver` 只看子节点 ⇒ 触发器文案停在旧值。
+    //   症状：重载设置页后下拉显示「默认样式」，但预览已是「引用样式」
+    //   （`options.js` 的 `fillPreferences()` 直接赋值 `pTheme.value = storedTheme`）。
+    //   ⇒ 劫持实例上的 `value` setter，让「代码直接写 value」也同步触发器。
+    //   组件内部回写用 `writing` 守卫，避免 `setValue` → setter 递归。
+    const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')
+    if (desc?.get && desc.set) {
+      Object.defineProperty(hiddenSelect, 'value', {
+        configurable: true,
+        get: () => desc.get!.call(hiddenSelect) as string,
+        set: (next: string) => {
+          desc.set!.call(hiddenSelect, next)
+          if (writingCarrier) return
+          setValue(hiddenSelect.value)
+        },
+      })
+    }
     // ⚠️ 选项是**异步填充**的（例：翻译服务下拉的数据来自 `services:list` 消息，
     //   `options.js` 在收到消息后才 append option）⇒ 组件创建时快照的选项
     //   可能是空的 ⇒ 用 MutationObserver 跟随原生 `<select>` 的选项变化。

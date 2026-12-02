@@ -4,6 +4,32 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-02 版本 0.0.128（页面/分区两层化 + 三页按原版 section 组织）**:
+> 用户要求「把三处结构差异也补上，按原版 section 组织」。
+> - **根问题：页面被当成了分区。** 原版是
+>   `div.settings-v2-panel.settings-v2-<page>-page` >（多张）
+>   `section.settings-v2-section[data-settings-target]`
+>   （`entry.js:41190/116420/136571/120096`）；我方 `activate()` 直接遍历
+>   `section.settings-v2-section` 切页 ⇒ 页内放不下原版分区。已两层化，
+>   显隐单位改为 panel。
+> - **补原版通用分区排版**（`options-v2.css:344-346`：`h2` 18px/700、`p` 12px）。
+>   缺这条时页内 `h2` 回退 UA 的 `1.5em`（14px → **21px**），
+>   实测「自动翻译规则优先级」标题就是这个症状。
+> - **翻译规则** 9 个 `div` → 9 个 `section.settings-v2-section` + `header > h2 + p`；
+>   **快捷键** 3 组 → 原版 `header.settings-v2-shortcut-section-heading > div > h2 + p`
+>   （`YC()` `:116083`）；**关于** 3 个平铺行 → 3 个 `section.settings-v2-about-section`
+>   （`options-v2.css:1469-1473`），并移除会多包一层的 `groupSectionCards`。
+> - **快捷键顺序坑**：注册表 `l3` 的条目序（area→page-subtitle→services）
+>   ≠ 页面渲染序（common→hover→area→page-subtitle→services），以渲染为准。
+> - **联动修复（用户报的 bug）**：「译文显示样式」显示「默认样式」但预览是
+>   「引用样式」。根因是 `pTheme.value = x` 程序赋值不发 `change`，自绘下拉的
+>   `MutationObserver` 只看子节点 ⇒ 触发器文案停在旧值。已在**组件层**劫持
+>   `value` setter 修复（`settings-select.ts`），不再依赖调用方逐个补 `setValue`。
+>   这推翻了 `popup-entry.test.ts` 里把该缺陷写成契约的旧断言。
+> - 新增 `tests/ui/settings-select-sync.test.ts`（3 例，已实测能抓住回归）。
+> - 登记 `ALIGNMENT-ORIGINAL.md` **F-133**。
+> - 门禁：check **2070/2070**、lint/format 干净、build 808 条、版本四处一致 0.0.128。
+
 > **2026-12-02 版本 0.0.127（规格刷新：`about.legal` 并入 SPEC §3.2 排除项）**:
 > 用户裁定：关于页的法律信息（用户协议 / 隐私政策 / 第三方许可）**不需要在新版实现**。
 > 此前 F-130 把它登记为「规格空白待定项」——现按用户决定写入规格，不再是待定。

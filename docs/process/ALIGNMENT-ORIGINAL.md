@@ -10703,3 +10703,96 @@ F-131 修完「颜色和字号」与「快捷键」后，按用户要求继续�
 
 - `npm run check` **2067/2067**；`lint` / `format:check` 干净；`build` 808 条。
 - 真 Edge 1400×1600 逐页 dump target 列表与行文案，逐条与原版 `locales/zh-CN.json` 比对。
+
+## F-133 · 页面/分区两层化：翻译规则 / 快捷键 / 关于 按原版 section 组织（v0.0.128）
+
+用户要求：「把三处结构差异也补上，按原版 section 组织」。
+
+### 根问题：页面被当成了分区
+
+原版每个设置页是**两层**结构：
+
+```
+div.settings-v2-panel.settings-v2-<page>-page          ← 页面容器（显隐单位）
+  section.settings-v2-section[data-settings-target]    ← 页内分区（一页可多张）
+```
+
+证据：`options_v2/entry.js:41190`（general）、`:116420`（shortcuts）、
+`:136571`（rules）、`:120096`（about）；CSS `options-v2.css:341-346`。
+
+我方此前把 legacy 的 `section.card.section` **既当页面又当分区**
+（`activate()` 就是遍历 `section.settings-v2-section` 来切页），
+⇒ 页内根本放不下原版那种分区（放进去会被整页隐藏逻辑一并吞掉）。
+
+### 改造
+
+1. **两层化**（`src/ui/options-modern/index.ts:513-542`）：
+   legacy `section.card.section` 外包一层 `div.settings-v2-panel`，
+   `data-section` 上移到 panel，并补原版页面类名
+   `settings-v2-<page>-page`；原 section 降为内层分区容器。
+2. **`activate()` 显隐单位改为 panel**（`:968`）。
+3. **原版通用分区排版**补进 CSS（`options-v2.css:344-346`）：
+   `.settings-v2-section h2 { 18px/700 }`、`.settings-v2-section p { 12px }`。
+   ⚠️ 缺这条时页内 `h2` 会回退 UA 的 `1.5em`（父级 14px ⇒ **21px**）——
+   实测「自动翻译规则优先级」标题就是这个症状，补后 18px 与原版一致。
+
+### 三页的具体结构
+
+| 页面 | 改前 | 改后（=原版） |
+|---|---|---|
+| 翻译规则 | 9 个 `div.settings-v2-rules-block` 平铺 | 9 个 `section.settings-v2-section`，各带 `header > h2 + p` |
+| 快捷键 | 2 个 HTML `section.settings-v2-card-group` + 1 个 JS 重建的 `settings-v2-webpage-section` | 3 个 `section.settings-v2-section`，标题为原版 `header.settings-v2-shortcut-section-heading > div > h2 + p`（`YC()`，`:116083-116096`） |
+| 关于 | 3 个 target 平铺在同一 `card-body` | 3 个 `section.settings-v2-about-section`，各带 `header > h2 + p`（CSS `options-v2.css:1469-1473`） |
+
+关于页同时**移除了 `groupSectionCards` 调用**：它会用
+`section.settings-v2-card-group` 再包一层 ⇒ 多出原版没有的标题层级。
+
+### 真机对照（Edge 1400，逐 target + 标题）
+
+```
+原版 rules: priority → general.disabled-websites → translate-area-websites → websites
+            → (webpage) → languages → display-mode → theme-websites
+            → floating/input/ai-writing → selection-translation → (image-tools)
+我方 rules: priority → general.disabled-websites → translate-area-websites → websites
+            → languages → display-mode → theme-websites → selection-translation
+```
+（去掉的四项属 SPEC §3.2；`webpage` / `image-tools` 在原版是 `header` 级 target，
+不是分区。）其余两页：
+
+```
+原版 shortcuts: common → hover → (area) → page-subtitle → (services)
+我方 shortcuts: common → hover → page-subtitle          ← 顺序完全一致
+原版 about:     brand → runtime → privacy → (help) → (community) → (legal)
+我方 about:     brand → runtime → privacy
+```
+
+⚠️ **快捷键顺序的坑**：搜索注册表 `l3` 的条目顺序是
+`area → page-subtitle → services`，**不等于页面渲染顺序**（实测渲染是
+`common → hover → area → page-subtitle → services`）。以渲染为准。
+
+### 联动修复：自绘下拉的可见文案不跟随程序赋值
+
+用户同时报告：**「基本设置」初始加载时「译文显示样式」显示「默认样式」，
+但预览是引用样式**。
+
+根因：`fillPreferences()` 用 `pTheme.value = storedTheme` **程序赋值**，
+原生 `<select>` 不发 `change`；而 `createSettingsSelect()` 的
+`MutationObserver` 只观察**子节点** ⇒ 自绘触发器的文案停在旧值，
+预览却已按新值渲染（`updateThemePreview()` 用的是 `pTheme.value`）。
+
+修法（`src/ui/components/settings-select.ts`）：组件在隐藏载体上劫持
+**实例级 `value` setter**，程序赋值同样刷新触发器；组件自身回写用
+`writingCarrier` 守卫防回环。这是**组件层**的一次性修复 —— 此前
+`loadFromConfig()` 靠逐个补 `setValue()`，设置页就漏了 `pTheme`。
+
+> ⚠️ 这推翻了 `tests/entry/popup-entry.test.ts` 里
+> 「程序赋值不应改变可见文案（组件靠 setValue）」的旧断言 ——
+> 该断言把**缺陷**写成了契约。新契约：程序赋值与派发 `change` 两条路径都必须同步。
+
+### 验证
+
+- `npm run check` **2070/2070**（新增 `tests/ui/settings-select-sync.test.ts` 3 例，
+  其中「程序赋值刷新文案」在移除修复后会失败，已实测确认能抓住回归）。
+- `lint` / `format:check` 干净；`build` 808 条。
+- 真 Edge 1400×1400 遍历 10 个导航页：全部正常渲染、无 `pageerror`；
+  翻译规则 9 个子分区、快捷键 3 个、关于 3 个。

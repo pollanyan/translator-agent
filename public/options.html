@@ -2031,13 +2031,15 @@
                 · 自动翻译：不自动翻译的网址 › 总是翻译的网址 › 总是翻译的语言
                 · 显示模式：网址规则 › 语言规则 › 全局默认
             -->
-            <div
-              class="settings-v2-rules-priority"
+            <section
+              class="settings-v2-section settings-v2-rules-priority-section"
               data-settings-target="translation-rules.priority"
               tabindex="-1"
             >
-              <h3 data-i18n="ui_4e9c2a71">自动翻译规则优先级</h3>
-              <p class="hint" data-i18n="ui_4c9e6f38">手动翻译始终可用，不受自动翻译规则限制</p>
+              <header>
+                <h2 data-i18n="ui_4e9c2a71">自动翻译规则优先级</h2>
+                <p data-i18n="ui_4c9e6f38">手动翻译始终可用，不受自动翻译规则限制</p>
+              </header>
               <div class="settings-v2-rule-priority-card">
                 <div>
                   <strong data-i18n="ui_8d5f3b24">自动翻译：</strong>
@@ -2056,7 +2058,7 @@
                   <span data-i18n="ui_8c3f1b74">全局默认</span>
                 </div>
               </div>
-            </div>
+            </section>
 
             <!--
               ①b 「禁用的网站」（原版 `general.disabled-websites`，`options_v2/entry.js:136634-136650`
@@ -2067,15 +2069,18 @@
               + 描述 `disabledWebsitesDescription` + 一张网址表（`NK()` `:135940-135964`）。
               写入 `userBlockUrls`（原版 `DLe()`）。
             -->
-            <div
-              class="settings-v2-rules-block"
+            <section
+              class="settings-v2-section settings-v2-rules-block"
               data-settings-target="general.disabled-websites"
               tabindex="-1"
             >
-              <h3 data-i18n="ui_6b4e9c27">不使用插件的网址</h3>
-              <p class="hint" data-i18n="ui_2f8a6d14">
-                在匹配的网址上，插件不会启动。页面和内嵌框架分别按各自的网址匹配。修改后请刷新相关页面。
-              </p>
+              <header>
+                <h2 data-i18n="ui_6b4e9c27">不使用插件的网址</h2>
+                <p data-i18n="ui_2f8a6d14">
+                  在匹配的网址上，插件不会启动。页面和内嵌框架分别按各自的网址匹配。修改后请刷新相关页面。
+                </p>
+              </header>
+
               <div class="settings-v2-rules-toolbar">
                 <div class="settings-v2-rules-toolbar-actions">
                   <input
@@ -2104,7 +2109,7 @@
                 </thead>
                 <tbody id="rules-blocked-body"></tbody>
               </table>
-            </div>
+            </section>
 
             <!--
               ② 翻译范围网址（原版 `translation-rules.translate-area-websites`，
@@ -2114,15 +2119,18 @@
               写入 `translationBodyAreaPattern.matches`（`nxt()` `:135508-135552`）。
               运行时：`Mse()`（`content_main/ose.js:1379-1381`）⇒ 命中即整页口径。
             -->
-            <div
-              class="settings-v2-rules-block"
+            <section
+              class="settings-v2-section settings-v2-rules-block"
               data-settings-target="translation-rules.translate-area-websites"
               tabindex="-1"
             >
-              <h3 data-i18n="ui_5e9c2a73">翻译所有内容的网址</h3>
-              <p class="hint" data-i18n="ui_2c8f5a19">
-                翻译这些网址上的页面时，会忽略页面适配规则指定的翻译范围和排除选择器，尝试翻译更多内容。保存后，新打开或刷新的页面生效。
-              </p>
+              <header>
+                <h2 data-i18n="ui_5e9c2a73">翻译所有内容的网址</h2>
+                <p data-i18n="ui_2c8f5a19">
+                  翻译这些网址上的页面时，会忽略页面适配规则指定的翻译范围和排除选择器，尝试翻译更多内容。保存后，新打开或刷新的页面生效。
+                </p>
+              </header>
+
               <div class="settings-v2-rules-toolbar">
                 <div class="settings-v2-rules-toolbar-actions">
                   <input
@@ -2151,14 +2159,20 @@
                 </thead>
                 <tbody id="rules-area-body"></tbody>
               </table>
-            </div>
+            </section>
 
             <!-- ③ 网址规则表（原版 `translation-rules.websites`） -->
-            <div
-              class="settings-v2-rules-block"
+            <section
+              class="settings-v2-section settings-v2-rules-block"
               data-settings-target="translation-rules.websites"
               tabindex="-1"
             >
+              <header>
+                <h2 data-i18n="ui_3f6c8e47">按网址自动翻译</h2>
+                <p data-i18n="ui_2b7d9e46">
+                  当网站为下列域名时，自动翻译行为由「自动翻译行为」列决定
+                </p>
+              </header>
               <!-- 原版内层卡 `Tu` 另带 target `translation-rules.webpage`
                    （`options_v2.js` @4450861：外层 section 是 `…websites`，
                    内层 `c(Tu,{target:"translation-rules.webpage"})`）。
@@ -2168,10 +2182,6 @@
                 data-settings-target="translation-rules.webpage"
                 tabindex="-1"
               >
-                <h3 data-i18n="ui_3f6c8e47">按网址自动翻译</h3>
-                <p class="hint" data-i18n="ui_2b7d9e46">
-                  当网站为下列域名时，自动翻译行为由「自动翻译行为」列决定
-                </p>
                 <div class="settings-v2-rules-toolbar">
                   <div class="settings-v2-rule-tabs" id="rules-web-tabs">
                     <button type="button" class="is-active" data-side="all" data-i18n="ui_5e7a3b18">
@@ -2213,18 +2223,21 @@
                   <tbody id="rules-web-body"></tbody>
                 </table>
               </div>
-            </div>
+            </section>
 
             <!-- ④ 语言规则表（原版 `translation-rules.languages`） -->
-            <div
-              class="settings-v2-rules-block"
+            <section
+              class="settings-v2-section settings-v2-rules-block"
               data-settings-target="translation-rules.languages"
               tabindex="-1"
             >
-              <h3 data-i18n="ui_3a7e9c41">语言自动翻译</h3>
-              <p class="hint" data-i18n="ui_8d2f4b63">
-                直接控制特定语言是否自动翻译；同一语言只能属于一种状态
-              </p>
+              <header>
+                <h2 data-i18n="ui_3a7e9c41">语言自动翻译</h2>
+                <p data-i18n="ui_8d2f4b63">
+                  直接控制特定语言是否自动翻译；同一语言只能属于一种状态
+                </p>
+              </header>
+
               <div class="settings-v2-rules-toolbar">
                 <div class="settings-v2-rule-tabs" id="rules-lang-tabs">
                   <button type="button" class="is-active" data-side="all" data-i18n="ui_5e7a3b18">
@@ -2265,7 +2278,7 @@
                 </thead>
                 <tbody id="rules-lang-body"></tbody>
               </table>
-            </div>
+            </section>
 
             <!--
               ⑤ 显示模式覆盖（原版 `translation-rules.display-mode`，
@@ -2276,15 +2289,18 @@
               写入 `translationModeUrlPattern` / `translationModeLanguagePattern`
               （`ixt()` `:135555-135587` / `oxt()` `:135588-135609`）。
             -->
-            <div
-              class="settings-v2-rules-block"
+            <section
+              class="settings-v2-section settings-v2-rules-block"
               data-settings-target="translation-rules.display-mode"
               tabindex="-1"
             >
-              <h3 data-i18n="ui_7d6e3a24">显示模式覆盖</h3>
-              <p class="hint" data-i18n="ui_3b8f6c27">
-                当前默认是双语对照，此处只管理仅译文例外。网址规则优先于语言规则。
-              </p>
+              <header>
+                <h2 data-i18n="ui_7d6e3a24">显示模式覆盖</h2>
+                <p data-i18n="ui_3b8f6c27">
+                  当前默认是双语对照，此处只管理仅译文例外。网址规则优先于语言规则。
+                </p>
+              </header>
+
               <div class="settings-v2-rule-tabs" id="rules-mode-tabs">
                 <button type="button" class="is-active" data-mode="urls" data-i18n="ui_9c4b7e51">
                   始终仅显示译文的网址
@@ -2353,7 +2369,7 @@
                   <tbody id="rules-mode-lang-body"></tbody>
                 </table>
               </div>
-            </div>
+            </section>
 
             <!--
               ⑥ 译文样式适用网址（原版 `translation-rules.theme-websites`，
@@ -2363,15 +2379,18 @@
               写入 `translationThemePatterns[theme].matches`（`HLe()` `:135610-135629`）。
               运行时：`content_main/ose.js:1466-1474` ⇒ 首个命中的主题生效。
             -->
-            <div
-              class="settings-v2-rules-block"
+            <section
+              class="settings-v2-section settings-v2-rules-block"
               data-settings-target="translation-rules.theme-websites"
               tabindex="-1"
             >
-              <h3 data-i18n="ui_6c9d2e47">译文样式适用网址</h3>
-              <p class="hint" id="rules-theme-desc" data-i18n="ui_3f7b9c62">
-                管理使用当前译文样式的网址。若多个样式同时匹配，将使用第一个匹配的样式。
-              </p>
+              <header>
+                <h2 data-i18n="ui_6c9d2e47">译文样式适用网址</h2>
+                <p id="rules-theme-desc" data-i18n="ui_3f7b9c62">
+                  管理使用当前译文样式的网址。若多个样式同时匹配，将使用第一个匹配的样式。
+                </p>
+              </header>
+
               <div class="settings-v2-rules-toolbar">
                 <div class="settings-v2-rules-toolbar-actions">
                   <input
@@ -2400,7 +2419,7 @@
                 </thead>
                 <tbody id="rules-theme-body"></tbody>
               </table>
-            </div>
+            </section>
 
             <!--
               ⑦ 其他显示模式与译文样式规则（原版 `settingsV2.rules.additionalDisplayRules`，
@@ -2411,8 +2430,11 @@
               `translationModeLanguagePattern.dualMatches`（`ixt()` / `oxt()`）。
               ⚠️ 原版这一节**没有** `data-settings-target` ⇒ 它不属于十个命名 section。
             -->
-            <div class="settings-v2-rules-block" tabindex="-1">
-              <h3 data-i18n="ui_8e5c3a19">其他显示模式与译文样式规则</h3>
+            <section class="settings-v2-section settings-v2-rules-block" tabindex="-1">
+              <header>
+                <h2 data-i18n="ui_8e5c3a19">其他显示模式与译文样式规则</h2>
+              </header>
+
               <div class="settings-v2-rule-tabs" id="rules-dual-tabs">
                 <button type="button" class="is-active" data-mode="urls" data-i18n="ui_2a6f8c37">
                   始终双语显示的网址
@@ -2481,18 +2503,19 @@
                   <tbody id="rules-dual-lang-body"></tbody>
                 </table>
               </div>
-            </div>
+            </section>
 
             <!-- ⑩ 划词翻译规则（原版 `translation-rules.selection-translation`） -->
-            <div
-              class="settings-v2-rules-block"
+            <section
+              class="settings-v2-section settings-v2-rules-block"
               data-settings-target="translation-rules.selection-translation"
               tabindex="-1"
             >
-              <h3 data-i18n="ui_2f7b6c48">划词翻译规则</h3>
-              <p class="hint" data-i18n="ui_8a3e5d19">
-                禁用划词翻译的网址（命中 ⇒ 该网站不弹划词翻译）
-              </p>
+              <header>
+                <h2 data-i18n="ui_2f7b6c48">划词翻译规则</h2>
+                <p data-i18n="ui_8a3e5d19">禁用划词翻译的网址（命中 ⇒ 该网站不弹划词翻译）</p>
+              </header>
+
               <div class="settings-v2-rules-toolbar">
                 <div class="settings-v2-rules-toolbar-actions">
                   <input
@@ -2521,7 +2544,7 @@
                 </thead>
                 <tbody id="rules-sel-body"></tbody>
               </table>
-            </div>
+            </section>
 
             <!--
               页面末尾的迁移提示（原版 `options_v2/entry.js:136839-136857`）：
@@ -2575,11 +2598,17 @@
             <!-- 快捷键页：原版 `options_v2/entry.js:40017-40070` 的 5 个 section、12 行。
                SPEC §3.2 排除 `shortcuts.area`（圈选翻译）与 `shortcuts.services`
                （指定翻译服务）⇒ 本项目只实现 3 个 section，不摆空壳。 -->
-            <section class="settings-v2-card-group" data-v2-card-group="shortcuts.common">
-              <h2 class="settings-v2-section-title" data-i18n="ui_c62b09c4">常用操作</h2>
-              <p class="settings-v2-section-description" data-i18n="ui_c62b09c4">
-                设置网页、输入框和侧边栏的快捷操作
-              </p>
+            <section
+              class="settings-v2-section settings-v2-shortcut-section"
+              data-settings-target="shortcuts.common"
+              tabindex="-1"
+            >
+              <header class="settings-v2-shortcut-section-heading">
+                <div>
+                  <h2 data-i18n="ui_c62b09c4">常用操作</h2>
+                  <p data-i18n="ui_c62b09c4">设置网页、输入框和侧边栏的快捷操作</p>
+                </div>
+              </header>
               <div
                 class="row"
                 data-settings-target="shortcuts.command.toggleTranslatePage"
@@ -2615,11 +2644,17 @@
                 </p>
               </div>
             </section>
-            <section class="settings-v2-card-group" data-v2-card-group="shortcuts.page-subtitle">
-              <h2 class="settings-v2-section-title" data-i18n="ui_7718984a">页面与字幕</h2>
-              <p class="settings-v2-section-description" data-i18n="ui_7718984a">
-                设置译文显示、全文翻译和字幕预翻译快捷键
-              </p>
+            <section
+              class="settings-v2-section settings-v2-shortcut-section"
+              data-settings-target="shortcuts.page-subtitle"
+              tabindex="-1"
+            >
+              <header class="settings-v2-shortcut-section-heading">
+                <div>
+                  <h2 data-i18n="ui_7718984a">页面与字幕</h2>
+                  <p data-i18n="ui_7718984a">设置译文显示、全文翻译和字幕预翻译快捷键</p>
+                </div>
+              </header>
               <div
                 class="row"
                 data-settings-target="shortcuts.command.toggleTranslateTheWholePage"
@@ -2814,19 +2849,50 @@
             <span class="card-note" data-i18n="ui_49965f42">版本与运行状态</span>
           </div>
           <div class="card-body">
-            <!-- 原版 F_() 的 enabled / cache / cleanCache 依赖账号与本地缓存子系统；
-                 本版无该子系统 ⇒ 不摆「改了没用」的开关，只显示真实运行状态。 -->
-            <p class="scope-note" data-i18n="ui_15309ed6">
-              本版未实现本地翻译缓存；配置仅保存在本机
-            </p>
-            <div class="row" data-v2-card="about.brand" data-settings-target="about.runtime">
-              <label for="ab-rule-version" data-i18n="ui_2968b5c0">当前规则版本</label>
-              <div class="field"><span id="ab-rule-version">—</span></div>
-            </div>
-            <div class="row" data-v2-card="about.brand" data-settings-target="about.brand">
-              <label for="ab-version" data-i18n="ui_1938bc68">插件版本</label>
-              <div class="field"><span id="ab-version">—</span></div>
-            </div>
+            <!-- ⚠️ 2026-12-02（用户要求「按原版 section 组织」）：
+                 原版「关于」页是 `div.settings-v2-about-page` 下**每项一张
+                 `section.settings-v2-about-section[data-settings-target]`**
+                 （`options_v2/entry.js:120096-120443`），每张自带
+                 `header > h2 + p`（CSS `options-v2.css:1469-1473`）。
+                 我们此前把 3 个 target 平铺在同一个 card-body 里。 -->
+            <section
+              class="settings-v2-section settings-v2-about-section"
+              data-settings-target="about.brand"
+              tabindex="-1"
+            >
+              <header>
+                <h2 data-i18n="ui_1938bc68">插件版本</h2>
+                <p data-i18n="ui_49965f42">版本与运行状态</p>
+              </header>
+              <div class="settings-v2-about-brand-card">
+                <div class="settings-v2-about-row" data-v2-card="about.brand">
+                  <span>
+                    <strong data-i18n="ui_1938bc68">插件版本</strong>
+                  </span>
+                  <div class="field"><span id="ab-version">—</span></div>
+                </div>
+              </div>
+            </section>
+            <section
+              class="settings-v2-section settings-v2-about-section"
+              data-settings-target="about.runtime"
+              tabindex="-1"
+            >
+              <header>
+                <h2 data-i18n="ui_2968b5c0">当前规则版本</h2>
+              </header>
+              <div class="settings-v2-about-card">
+                <div class="settings-v2-about-row" data-v2-card="about.brand">
+                  <span>
+                    <strong data-i18n="ui_2968b5c0">当前规则版本</strong>
+                  </span>
+                  <div class="field"><span id="ab-rule-version">—</span></div>
+                </div>
+                <p class="scope-note" data-i18n="ui_15309ed6">
+                  本版未实现本地翻译缓存；配置仅保存在本机
+                </p>
+              </div>
+            </section>
             <!--
               原版「缓存与隐私」卡（`settingsV2.about.cachePrivacy`）。
               本项目缓存后端**已实现**（`cache:clear` 消息 + `cache.enabled` 出厂 true，
@@ -2834,16 +2900,34 @@
               不是空壳。原版同卡里的「协助改善用户体验」= 匿名遥测，
               SPEC §8「不采集任何遥测」⇒ **不摆**。
             -->
-            <div class="row" data-v2-card="about.cache" data-settings-target="about.privacy">
-              <label for="ab-cache-enabled" data-i18n="ui_c4a1b2e3">开启本地翻译缓存</label>
-              <input type="checkbox" id="ab-cache-enabled" class="inline" role="switch" />
-              <span class="hint" data-i18n="ui_c4a1b2e4"> 减少重复段落的翻译请求 </span>
-            </div>
-            <div class="row" data-v2-card="about.cache">
-              <label data-i18n="ui_c4a1b2e5">清除缓存</label>
-              <button type="button" id="ab-cache-clear" data-i18n="ui_f0a1b2c3">清除缓存</button>
-              <span class="hint" id="ab-cache-status" role="status" aria-live="polite"></span>
-            </div>
+            <section
+              class="settings-v2-section settings-v2-about-section"
+              data-settings-target="about.privacy"
+              tabindex="-1"
+            >
+              <header>
+                <h2 data-i18n="ui_c361c336">缓存与隐私</h2>
+                <p data-i18n="ui_432ed43c">翻译缓存只保存在本机</p>
+              </header>
+              <div class="settings-v2-about-card">
+                <div class="settings-v2-about-row" data-v2-card="about.cache">
+                  <span>
+                    <strong data-i18n="ui_c4a1b2e3">开启本地翻译缓存</strong>
+                    <small data-i18n="ui_c4a1b2e4">减少重复段落的翻译请求</small>
+                  </span>
+                  <input type="checkbox" id="ab-cache-enabled" class="inline" role="switch" />
+                </div>
+                <div class="settings-v2-about-row" data-v2-card="about.cache">
+                  <span>
+                    <strong data-i18n="ui_c4a1b2e5">清除缓存</strong>
+                  </span>
+                  <button type="button" id="ab-cache-clear" data-i18n="ui_f0a1b2c3">
+                    清除缓存
+                  </button>
+                  <span class="hint" id="ab-cache-status" role="status" aria-live="polite"></span>
+                </div>
+              </div>
+            </section>
             <!--
               原版「关于」页有 4 个独立分区（`options_v2.js`，都是
               `section.settings-v2-about-section[data-settings-target=…]`）：

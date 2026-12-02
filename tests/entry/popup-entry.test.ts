@@ -166,12 +166,15 @@ describe('popup 初始化', () => {
 
   it('自绘服务下拉的**可见文案**跟随配置（用户 2026-12-01：显示微软翻译但配置是 opentoken）', async () => {
     // 根因：原生 `<select>.value` 是**程序赋值**，不发 change 事件
-    // ⇒ `createSettingsSelect` 的 `hiddenSelect.addEventListener('change')`
-    // 收不到通知，可见文案会停在 `populateServices()` 时的旧值。
-    // ⇒ `loadFromConfig()` 必须在赋值后显式 `setValue(serviceId)`。
-    // 这里直接复现那条不变量：给原生 select 程序赋值（不派发事件）后，
-    // 组件文案**不应**自动变（证明组件确实只靠 setValue），
-    // 显式 setValue 后才变。
+    // ⇒ 可见文案会停在 `populateServices()` 时的旧值。
+    //
+    // ⚠️ 2026-12-02（用户实测「译文显示样式 vs 预览不一致」后于组件层修复）：
+    // 原结论「组件只靠 setValue、程序赋值不应影响文案」**已被推翻** ——
+    // 调用方（`loadFromConfig()` / `fillPreferences()`）会**直接赋值**，
+    // 逐个补 `setValue()` 既易漏又易忘（设置页就漏了 `pTheme`）。
+    // ⇒ `createSettingsSelect()` 现在劫持隐藏载体的实例级 `value` setter，
+    // 程序赋值**同样**刷新文案（`settings-select.ts`，附 `writingCarrier` 防回环）。
+    // 本用例保留：验证两条路径（程序赋值 / 派发 change）都能同步。
     const shown = () =>
       document.querySelector('.service-line .settings-v2-select-label')?.textContent?.trim()
     // 桩里 `services:list` 不提供 `name` ⇒ 组件回退显示 id
@@ -179,11 +182,13 @@ describe('popup 初始化', () => {
     const select = byId('service') as HTMLSelectElement
     select.value = 'deepl' // 程序赋值，无 change 事件
     await flush(2)
-    assert.equal(shown(), 'bing', '程序赋值不应改变可见文案（组件靠 setValue）')
-    // 走与服务行 onChange 等价的显式同步路径（即 loadFromConfig 的做法）
+    assert.equal(shown(), 'deepl', '程序赋值也要同步可见文案（组件层已修，见上）')
+    // 派发 change 的路径同样必须同步（两条都不能漏）。
+    select.value = 'bing'
+    await flush(2)
     select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(4)
-    assert.equal(shown(), 'deepl')
+    assert.equal(shown(), 'bing')
   })
 
   it('初始页面状态写入可见区，且首次不打断式播报', () => {

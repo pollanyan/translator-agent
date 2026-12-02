@@ -515,6 +515,10 @@
     "en": "Translation complete, $1 paragraphs",
     "zh": "翻译完成，共 $1 段"
   },
+  "ui_432ed43c": {
+    "en": "The local translation cache reduces repeated requests",
+    "zh": "本地翻译缓存用于减少重复请求"
+  },
   "ui_443a5259": {
     "en": "Fetch Available Models",
     "zh": "获取可用模型"
@@ -1590,6 +1594,10 @@
   "ui_c315f6a0": {
     "en": "No matching settings found",
     "zh": "未找到匹配的配置项"
+  },
+  "ui_c361c336": {
+    "en": "Cache & privacy",
+    "zh": "缓存与隐私"
   },
   "ui_c379af4e": {
     "en": "Third-party Provider Model Catalog",

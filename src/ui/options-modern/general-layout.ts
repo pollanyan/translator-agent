@@ -516,7 +516,11 @@ export function rebuildCardsByMarker(
 
   const column = createEl('div', 'settings-v2-content-column-inner')
   for (const spec of specs) {
-    const card = createEl('section', 'settings-v2-webpage-section')
+    // ⚠️ 2026-12-02（用户要求「按原版 section 组织」）：原版快捷键页的每组是
+    // `section.settings-v2-section[data-settings-target]`
+    // （`options_v2/entry.js:116417/116438/116496`），标题由 `YC()` 渲染成
+    // `header.settings-v2-shortcut-section-heading > div > h2 + p`（`:116083-116096`）。
+    const card = createEl('section', 'settings-v2-section settings-v2-shortcut-section')
     // ⚠️ 原版把 `data-settings-target` 标在**两种**节点上（`options_v2.js` 统计）：
     //   - **section 级**（42 个）：`c("section",{class:"settings-v2-section",
     //     "data-settings-target":"advanced.translation-style",tabIndex:-1})`
@@ -532,10 +536,12 @@ export function rebuildCardsByMarker(
     // （`shortcuts.page-subtitle`，见 `l3` 注册表）⇒ 转换后再标。
     card.dataset.settingsTarget = ORIGINAL_TARGET_ALIAS[spec.key] ?? spec.key
     card.tabIndex = -1
-    card.appendChild(createSectionTitle(spec.title))
-    if (spec.description) {
-      card.appendChild(createEl('p', 'settings-v2-section-description', spec.description))
-    }
+    const header = createEl('header', 'settings-v2-shortcut-section-heading')
+    const headerCopy = createEl('div')
+    headerCopy.appendChild(createEl('h2', '', spec.title))
+    if (spec.description) headerCopy.appendChild(createEl('p', '', spec.description))
+    header.appendChild(headerCopy)
+    card.appendChild(header)
     const inner = createEl('div', 'settings-v2-webpage-card')
     for (const row of byCard.get(spec.key) ?? []) {
       inner.appendChild(modernizeRow(row))
@@ -636,7 +642,11 @@ export function buildGeneralSections(
   const diagRows = byCard.get('advanced.diagnostic') ?? []
 
   for (const spec of GENERAL_CARDS) {
-    const card = createEl('section', 'settings-v2-webpage-section')
+    // ⚠️ 2026-12-02（用户要求「按原版 section 组织」）：原版快捷键页的每组是
+    // `section.settings-v2-section[data-settings-target]`
+    // （`options_v2/entry.js:116417/116438/116496`），标题由 `YC()` 渲染成
+    // `header.settings-v2-shortcut-section-heading > div > h2 + p`（`:116083-116096`）。
+    const card = createEl('section', 'settings-v2-section settings-v2-shortcut-section')
     // ⚠️ 同上：原版的 section 级 `data-settings-target` 就标在这张卡上。
     //   「通用偏好」在原版不是带 target 的 section（它的三个 target 都在行上：
     //   `general.target-language` / `general.interface-language` / `general.appearance`），

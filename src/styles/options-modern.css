@@ -938,8 +938,36 @@ body.settings-v2-body {
   --bg: var(--settings-surface);
   --text: var(--settings-text);
 }
-body.settings-v2-body .settings-v2-section[hidden] {
+body.settings-v2-body .settings-v2-section[hidden],
+body.settings-v2-body .settings-v2-panel[hidden] {
   display: none !important;
+}
+
+/* ==========================================================================
+   页面 ≠ 分区（2026-12-02 · 用户要求「按原版 section 组织」）
+   原版：`div.settings-v2-panel.settings-v2-<page>-page`
+       > `section.settings-v2-section[data-settings-target]`（可多张）
+   证据：`options_v2/entry.js:116420` / `136571` / `120096` / `41190`。
+   页面容器只负责显隐，**不带**分区那条底部分隔线；分隔线由页内分区承担。
+   ========================================================================== */
+body.settings-v2-body .settings-v2-panel[data-section] {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+body.settings-v2-body .settings-v2-panel[data-section] > .card.section {
+  /* legacy 的 `section.card.section` 现在是**分区容器**（不再是页面）：
+     去掉卡片外观（边框/阴影/底色），只做语义分组。 */
+  display: block;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 body.settings-v2-body .settings-v2-section .card-head {
   margin-bottom: 16px;
@@ -967,6 +995,29 @@ body.settings-v2-body .settings-v2-section {
 }
 body.settings-v2-body .settings-v2-section:last-child {
   border-bottom: 0;
+}
+/* ⚠️ 2026-12-02：原版分区标题的**通用**规则
+   （`options-v2.css:344-346`）：
+   ```css
+   .settings-v2-section h2 { margin:0 0 12px; color:var(--settings-text);
+     font-size:18px; font-weight:700; line-height:27px; }
+   .settings-v2-section p { margin:0 0 12px; color:var(--settings-muted);
+     font-size:12px; line-height:18px; }
+   ```
+   缺了它时页内 `h2` 会回退到 UA 的 `1.5em`（父级 14px ⇒ **21px**），
+   与原版 18px 不符 —— 实测「自动翻译规则优先级」标题就吃到了这个回退。 */
+body.settings-v2-body .settings-v2-section h2 {
+  margin: 0 0 12px;
+  color: var(--settings-text);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 27px;
+}
+body.settings-v2-body .settings-v2-section p {
+  margin: 0 0 12px;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
 }
 body.settings-v2-body .settings-v2-section .card-head {
   display: block;
@@ -1918,14 +1969,110 @@ body.settings-v2-body .settings-v2-rules-block {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin: 0 0 24px;
-}
-body.settings-v2-body .settings-v2-rules-block > h3 {
+  /* ⚠️ 2026-12-02：rules-block 现在是**页内分区**（`section.settings-v2-section`），
+     底部分隔线/间距由 `.settings-v2-section` 统一管（原版 `options-v2.css:341`）
+     ⇒ 这里不再自己加 24px 下边距，否则与 section 的 24px 叠加成 48px。 */
   margin: 0;
+}
+/* 分区标题用原版 `header > h2 + p`（`options-v2.css:342-346`：
+   h2 18px/700、p 12px 灰）。此前是行内 `h3` 14px/500。 */
+body.settings-v2-body .settings-v2-rules-block > header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 12px;
+}
+body.settings-v2-body .settings-v2-rules-block > header h2 {
+  margin: 0;
+  color: var(--settings-text);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 27px;
+}
+body.settings-v2-body .settings-v2-rules-block > header p {
+  margin: 0;
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+/* 原版快捷键分区标题（`YC()`，`options_v2/entry.js:116083-116096`）
+   = `header.settings-v2-shortcut-section-heading > div > h2 + p`。 */
+body.settings-v2-body .settings-v2-shortcut-section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+body.settings-v2-body .settings-v2-shortcut-section-heading h2 {
+  margin: 0 0 4px;
+  color: var(--settings-text);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 27px;
+}
+body.settings-v2-body .settings-v2-shortcut-section-heading p {
+  margin: 0;
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+/* 原版「关于」页分区（`options-v2.css:1469-1473`）。 */
+body.settings-v2-body .settings-v2-about-section {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+body.settings-v2-body .settings-v2-about-section > header {
+  margin: 0 0 12px;
+}
+body.settings-v2-body .settings-v2-about-section > header h2 {
+  margin: 0 0 4px;
+  color: var(--settings-text);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 27px;
+}
+body.settings-v2-body .settings-v2-about-section > header p {
+  margin: 0;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+body.settings-v2-body .settings-v2-about-card,
+body.settings-v2-body .settings-v2-about-brand-card {
+  padding: 16px;
+  box-sizing: border-box;
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+  background: var(--settings-surface);
+}
+body.settings-v2-body .settings-v2-about-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 41px;
   color: var(--settings-text);
   font-size: 14px;
   font-weight: 500;
   line-height: 21px;
+}
+body.settings-v2-body .settings-v2-about-row > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: 500px;
+}
+body.settings-v2-body .settings-v2-about-row small {
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
 }
 body.settings-v2-body .settings-v2-rules-toolbar {
   display: flex;
@@ -2001,20 +2148,7 @@ body.settings-v2-body .settings-v2-rule-side-select {
   border: 1px solid var(--settings-control-border);
   border-radius: 8px;
 }
-body.settings-v2-body .settings-v2-rules-priority {
-  margin: 0 0 24px;
-  padding: 16px;
-  border: 1px solid var(--settings-border);
-  border-radius: 16px;
-  background: var(--settings-surface);
-}
-body.settings-v2-body .settings-v2-rules-priority > h3 {
-  margin: 0 0 12px;
-  color: var(--settings-text);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 21px;
-}
+
 body.settings-v2-body .settings-v2-rules-priority-list {
   display: flex;
   flex-direction: column;

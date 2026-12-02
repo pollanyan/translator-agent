@@ -510,15 +510,35 @@ function buildShell(): void {
   shell.appendChild(mobileBackdrop)
   shell.appendChild(sidebar)
 
-  // 内容列：把所有 section 卡片搬进来（保留 options.js 的绑定）
+  // 内容列：把所有页面搬进来（保留 options.js 的绑定）。
+  //
+  // ⚠️ 2026-12-02（用户要求「按原版 section 组织」）：**页面 ≠ 分区**。
+  // 原版一个页面的结构是两层：
+  //   `div.settings-v2-panel.settings-v2-<page>-page`        ← 页面容器
+  //     `section.settings-v2-section[data-settings-target]`  ← 页内分区（可多张）
+  // 证据：`options_v2/entry.js:116420`（shortcuts）`136571`（rules）
+  //      `120096`（about）`41190`（general）。
+  // 我们此前把 legacy 的 `section.card.section` **既当页面又当分区**，
+  // 导致页内无法再放原版那种 `section.settings-v2-section`
+  // （`activate()` 会把所有 `section.settings-v2-section` 当成页面来隐藏）。
+  // ⇒ 这里分成两层：外层 `div.settings-v2-panel`（承载 `data-section`，
+  //   由 `activate()` 控制显隐），原 `section.card.section` 变成内层分区容器。
   const mainEl = createEl('main', 'settings-v2-main')
   const column = createEl('div', 'settings-v2-content-column')
-  const sections = [...main.querySelectorAll<HTMLElement>('section.card.section')]
-  for (const section of sections) {
-    section.classList.add('settings-v2-section')
-    section.hidden = true
-    modernizeFields(section)
-    column.appendChild(section)
+  const pages = [...main.querySelectorAll<HTMLElement>('section.card.section')]
+  for (const page of pages) {
+    const panel = createEl('div', 'settings-v2-panel')
+    panel.dataset.section = page.dataset.section ?? ''
+    panel.hidden = true
+    // 原版页面类名：`settings-v2-<page>-page`（rules / about / shortcuts …）。
+    const sectionId = page.dataset.section ?? ''
+    if (sectionId) panel.classList.add(`settings-v2-${sectionId.replace(/_/g, '-')}-page`)
+    // 页面级标题（`card-head`）在原版**不存在** —— 原版页面容器里直接是分区，
+    // 标题由每个分区的 `header > h2` 提供。这里保留 `card-head` 但只在
+    // 「页面没有页内分区」时显示（见 `promotePageHead`）。
+    modernizeFields(page)
+    panel.appendChild(page)
+    column.appendChild(panel)
   }
   // ⚠️ **先把 column 挂进 mainEl** —— 否则下面的 `buildGeneralSections`
   // 里的 `document.getElementById('cache-clear')` 找不到（section 已被搬出
@@ -541,7 +561,11 @@ function buildShell(): void {
   // ⚠️ `modernizeFields` 会把所有 `.row` 搬进**同一个**卡片 ⇒ 组标题与行分离、
   //   顺序错乱（症状：同一个快捷键在页面上出现两次）⇒ 这里按 `data-v2-card`
   //   标记**重建**成 3 张卡片。
-  const shortcutsSection = sections.find((s) => s.dataset.section === 'shortcuts')
+  /** 按页面 id 取该页面内部的 legacy 分区根（`data-section` 已上移到页面容器）。 */
+  const pageRoot = (id: string): HTMLElement | undefined =>
+    column.querySelector<HTMLElement>(`.settings-v2-panel[data-section="${id}"] > .card.section`) ??
+    undefined
+  const shortcutsSection = pageRoot('shortcuts')
   if (shortcutsSection) {
     // 卡片标题与说明逐字照抄原版（`locales/zh-CN.json`）：
     //   `settingsV2.shortcuts.common` = 常用操作
@@ -549,6 +573,10 @@ function buildShell(): void {
     //   `settingsV2.shortcuts.hover` = 悬停翻译
     // ⚠️ 原版第 3、5 张卡是「圈选翻译」（图片/区域 ⇒ §3.2 排除）与
     //   「指定翻译服务」（依赖原版按服务绑快捷键机制，本项目未实现）⇒ 不摆。
+    // ⚠️ 2026-12-02：**顺序照原版真实渲染顺序**（真机实测 `section.settings-v2-section`
+    // 文档顺序）：common → hover → (area) → page-subtitle → (services)。
+    // 搜索注册表 `l3` 里的顺序（area → page-subtitle → services）是**条目表顺序**，
+    // 不等于页面渲染顺序 —— 以渲染为准。括起的两个属 SPEC §3.2 排除。
     rebuildCardsByMarker(shortcutsSection, [
       {
         key: 'shortcuts.common',
@@ -556,14 +584,14 @@ function buildShell(): void {
         description: '设置网页、输入框和侧边栏的快捷操作',
       },
       {
-        key: 'shortcuts.page-subtitle',
-        title: '页面与字幕',
-        description: '设置译文显示、全文翻译和字幕预翻译快捷键',
-      },
-      {
         key: 'shortcuts.hover',
         title: '悬停翻译',
         description: '设置悬停翻译的按键与开关',
+      },
+      {
+        key: 'shortcuts.page-subtitle',
+        title: '页面与字幕',
+        description: '设置译文显示、全文翻译和字幕预翻译快捷键',
       },
     ])
   }
@@ -593,10 +621,10 @@ function buildShell(): void {
   //
   // ⇒ 我们把 legacy 的 `general` + `advanced` 两个 section 的行，
   //   按 `data-v2-card` 标记重新组装成原版的卡片；`advanced` 侧栏项删除。
-  const generalSection = sections.find((s) => s.dataset.section === 'general')
+  const generalSection = pageRoot('general')
   // ⚠️ v0.0.87（F-098）：进阶项的**行已直接搬进 general section**（HTML 层），
   // 不再有独立的 `#advanced` section ⇒ 这里只需重组 general。
-  const advancedSection = sections.find((s) => s.dataset.section === 'advanced')
+  const advancedSection = pageRoot('advanced')
   if (generalSection) {
     buildGeneralSections(generalSection, advancedSection ?? null, {
       readingMode: (document.getElementById('s-mode') as HTMLSelectElement | null)?.value ?? 'dual',
@@ -629,7 +657,7 @@ function buildShell(): void {
    *   - 快捷键「圈选翻译」= 图片/区域翻译 ⇒ 不做；
    *   - 「指定翻译服务」依赖原版按服务绑快捷键机制 ⇒ 不做。
    */
-  const selectionSection = sections.find((s) => s.dataset.section === 'selection_translation')
+  const selectionSection = pageRoot('selection_translation')
   if (selectionSection) {
     groupSectionCards(selectionSection, [
       {
@@ -644,7 +672,7 @@ function buildShell(): void {
     ])
   }
 
-  const hoverSection = sections.find((s) => s.dataset.section === 'mouse_hover')
+  const hoverSection = pageRoot('mouse_hover')
   if (hoverSection) {
     groupSectionCards(hoverSection, [
       {
@@ -658,7 +686,7 @@ function buildShell(): void {
     ])
   }
 
-  const importSection = sections.find((s) => s.dataset.section === 'import_export')
+  const importSection = pageRoot('import_export')
   if (importSection) {
     groupSectionCards(importSection, [
       {
@@ -670,17 +698,12 @@ function buildShell(): void {
     ])
   }
 
-  const aboutSection = sections.find((s) => s.dataset.section === 'about')
-  if (aboutSection) {
-    groupSectionCards(aboutSection, [
-      { key: 'about.brand', title: '品牌与版本' },
-      {
-        key: 'about.cache',
-        title: '缓存与隐私',
-        description: '本地翻译缓存用于减少重复请求。',
-      },
-    ])
-  }
+  // ⚠️ 2026-12-02：**「关于」页不再走 `groupSectionCards`**。
+  // 原版该页是 `div.settings-v2-about-page` 下 3 张自带 header 的
+  // `section.settings-v2-about-section`（`options_v2/entry.js:120096-120443`），
+  // HTML 里已按此结构摆好（brand / runtime / privacy）。
+  // 若再交给 `groupSectionCards`，它会用 `section.settings-v2-card-group`
+  // 重新包一层 ⇒ 多出原版没有的标题层级。
 
   // 分组完成后通知 `options.js` 重新同步「缓存与隐私」等后绑定控件
   // （事件委托已覆盖点击/切换，这里只补初始勾选态）。
@@ -938,8 +961,11 @@ let currentSection = ''
 
 function activate(sectionId: string, hash: string, updateHash = true): void {
   currentSection = sectionId
-  for (const section of document.querySelectorAll<HTMLElement>('section.settings-v2-section')) {
-    section.hidden = section.dataset.section !== sectionId
+  // ⚠️ 2026-12-02：显隐单位是**页面容器**（原版 `div.settings-v2-panel`），
+  // 不是页内分区（`section.settings-v2-section`）。原版一个页面可含多张分区，
+  // 把它们一起隐藏会让整页空白。
+  for (const panel of document.querySelectorAll<HTMLElement>('.settings-v2-panel[data-section]')) {
+    panel.hidden = panel.dataset.section !== sectionId
   }
   const parsed = parseRouteTarget(hash)
   for (const link of document.querySelectorAll<HTMLElement>('.settings-v2-nav-item')) {

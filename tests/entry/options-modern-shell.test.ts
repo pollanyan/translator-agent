@@ -78,8 +78,10 @@ describe('options modern 外壳', () => {
   })
 
   it('默认显示基本设置，点翻译服务导航切换', () => {
+    // 2026-12-02：显隐单位改为**页面容器**（原版 `div.settings-v2-panel`），
+    // 页内 `section.settings-v2-section` 是分区、不再承担页面切换。
     const visible = () =>
-      [...document.querySelectorAll<HTMLElement>('section.settings-v2-section')]
+      [...document.querySelectorAll<HTMLElement>('.settings-v2-panel[data-section]')]
         .filter((s) => !s.hidden)
         .map((s) => s.dataset.section)
     assert.deepEqual(visible(), ['general'])
@@ -211,7 +213,7 @@ describe('options modern 外壳', () => {
     assert.equal(row.tabIndex, -1, '目标行必须可编程聚焦（tabIndex=-1）')
     // 分区切到了目标行所在分区：当前可见分区**唯一**且包含该行
     const visibleSections = [
-      ...document.querySelectorAll<HTMLElement>('section.settings-v2-section'),
+      ...document.querySelectorAll<HTMLElement>('.settings-v2-panel[data-section]'),
     ].filter((s) => !s.hidden)
     assert.equal(visibleSections.length, 1, '应只显示一个分区')
     assert.ok(visibleSections[0].contains(row), '目标行应位于可见分区内')
@@ -262,7 +264,7 @@ describe('options modern 外壳', () => {
       '现在应有 about.privacy 对应的 DOM',
     )
     const visible = [
-      ...document.querySelectorAll<HTMLElement>('section.settings-v2-section'),
+      ...document.querySelectorAll<HTMLElement>('.settings-v2-panel[data-section]'),
     ].filter((s) => !s.hidden)
     assert.deepEqual(
       visible.map((s) => s.dataset.section),
