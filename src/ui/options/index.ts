@@ -3869,7 +3869,7 @@ const pFontCustomRow = el<HTMLDivElement>('p-font-custom-row')
 const pFontCustomInput = el<HTMLInputElement>('p-font-custom-input')
 const pFontError = el<HTMLDivElement>('p-font-error')
 const pThemeVars = el<HTMLDivElement>('p-theme-vars')
-const pThemeVarsReset = el<HTMLAnchorElement>('p-theme-vars-reset')
+const pThemeVarsReset = el<HTMLButtonElement>('p-theme-vars-reset')
 const pThemeAll = el<HTMLDivElement>('p-theme-all')
 const pLoading = el<HTMLSelectElement>('p-loading')
 /**
@@ -4037,15 +4037,27 @@ function themeInnerClasses(theme: string): string[] {
 function renderAllThemePreviews(): void {
   pThemeAll.textContent = ''
   const sample = pThemePreviewText.textContent?.trim() ?? ''
+  // ⚠️ 2026-12-02：结构逐项照抄原版 `XSt()`（`options_v2/entry.js:133891-133940`）+ `ELe(compact)`：
+  //   fieldset.settings-v2-translation-style-list      （flex column; gap:24px）
+  //     label.settings-v2-translation-style-option[.is-selected]   （display:block）
+  //       span.settings-v2-translation-style-option-heading          （flex; gap:10px）
+  //         input[type=radio][name=translation-theme-drawer]         （16×16; accent #ea4c89）
+  //         strong                                                   （14px/21px; 500）
+  //       例文本块（原版是 iframe.settings-v2-theme-preview-frame.is-compact，
+  //                见 `options-v2.css:681`：display:block; width:100%; min-height:60px，实测 544×81）
+  // CSS 见 `options-v2-webpage.css:445-491`。
+  const list = document.createElement('fieldset')
+  list.className = 'settings-v2-translation-style-list'
   for (const theme of TRANSLATION_THEMES) {
-    const row = document.createElement('div')
-    row.className = 'theme-all-row'
+    const row = document.createElement('label')
+    row.className = 'settings-v2-translation-style-option'
+    if (theme === pTheme.value) row.classList.add('is-selected')
 
-    const label = document.createElement('label')
-    label.className = 'theme-all-label'
+    const heading = document.createElement('span')
+    heading.className = 'settings-v2-translation-style-option-heading'
     const radio = document.createElement('input')
     radio.type = 'radio'
-    radio.name = 'theme'
+    radio.name = 'translation-theme-drawer'
     radio.value = theme
     radio.checked = theme === pTheme.value
     radio.dataset.theme = theme
@@ -4054,13 +4066,15 @@ function renderAllThemePreviews(): void {
       pTheme.value = theme
       pTheme.dispatchEvent(new Event('change'))
     })
-    const name = document.createElement('span')
-    name.className = 'theme-all-name'
+    const name = document.createElement('strong')
     name.textContent = themeLabel(theme)
-    label.append(radio, name)
+    heading.append(radio, name)
 
-    const preview = document.createElement('p')
-    preview.className = 'theme-all-preview'
+    // 示例文本：原版用 iframe 隔离样式，我方直接借 `inject.css` 的主题类
+    // （等价的可观察结果，且避免 24 个 iframe 的开销）。
+    const preview = document.createElement('div')
+    preview.className = 'settings-v2-theme-preview-frame is-compact'
+    preview.dataset.preview = 'themes-compact'
     const outer = document.createElement('font')
     outer.className = themeOuterClasses(theme).join(' ')
     const inner = document.createElement('font')
@@ -4069,15 +4083,23 @@ function renderAllThemePreviews(): void {
     outer.append(inner)
     preview.append(outer)
 
-    row.append(label, preview)
-    pThemeAll.append(row)
+    row.append(heading, preview)
+    list.append(row)
   }
+  pThemeAll.append(list)
 }
 
 /** 让「预览全部样式」里的 radio 与当前主题保持一致。 */
 function syncThemeAllRadios(): void {
-  const radios = pThemeAll.querySelectorAll<HTMLInputElement>('input[type="radio"][name="theme"]')
-  for (const radio of radios) radio.checked = radio.value === pTheme.value
+  const radios = pThemeAll.querySelectorAll<HTMLInputElement>(
+    'input[type="radio"][name="translation-theme-drawer"]',
+  )
+  for (const radio of radios) {
+    radio.checked = radio.value === pTheme.value
+    radio
+      .closest('.settings-v2-translation-style-option')
+      ?.classList.toggle('is-selected', radio.checked)
+  }
 }
 
 // ---------------------------------------------------------------------------

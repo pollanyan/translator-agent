@@ -2399,54 +2399,30 @@ body.settings-v2-body .settings-v2-webpage-style-action:hover {
   原版 = `mv` popover（`options_v2/entry.js:133990-134070`）+ `XSt()` 抽屉；
   我们用同一个浮层组件承载三种内容（控件 id 全部保留 ⇒ `options.js` 绑定不变）。
 */
+/* ⚠️ 2026-12-02：外框逐项照抄原版 `options-v2-webpage.css:277-286`：
+   `.settings-v2-style-popover { position:absolute; z-index:20; top:calc(100%+16px);
+     padding:24px; color:var(--settings-text); border-radius:16px;
+     background:var(--settings-surface); box-shadow:0 3px 12px rgb(0 0 0/12%) }`
+   —— 原版**没有边框**、padding 是 24px 全向、圆角 16、阴影 `0 3px 12px`。
+   此前我方是 `padding:12px 16px 16px` + 1px 边框 + 圆角 12 + `0 6px 24px`。 */
 body.settings-v2-body .settings-v2-style-popover {
   position: absolute;
   z-index: 40;
-  top: 0;
+  top: calc(100% + 16px);
   left: 0;
   box-sizing: border-box;
-  width: min(420px, calc(100vw - 48px));
+  width: min(420px, 100vw - 32px);
   max-height: 70vh;
   overflow: auto;
-  padding: 12px 16px 16px;
+  padding: 24px;
+  color: var(--settings-text);
   background: var(--settings-surface);
-  border: 1px solid var(--settings-control-border);
-  border-radius: 12px;
-  box-shadow: 0 6px 24px rgb(0 0 0 / 12%);
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 3px 12px rgb(0 0 0 / 12%);
 }
 body.settings-v2-body .settings-v2-style-popover[hidden] {
   display: none;
-}
-body.settings-v2-body .settings-v2-style-popover-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-body.settings-v2-body .settings-v2-style-popover-title {
-  color: var(--settings-text);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 21px;
-}
-body.settings-v2-body .settings-v2-style-popover-close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  color: var(--settings-muted);
-  font-size: 16px;
-  line-height: 1;
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-  cursor: pointer;
-}
-body.settings-v2-body .settings-v2-style-popover-close:hover {
-  background: var(--settings-hover);
 }
 body.settings-v2-body .settings-v2-style-popover .theme-vars-body {
   align-items: stretch;
@@ -2482,11 +2458,42 @@ body.settings-v2-body #p-theme-vars-details {
   width: 375px;
   max-width: calc(100vw - 32px);
 }
-body.settings-v2-body #p-theme-vars-details .theme-vars-body {
+/* 原版 `options-v2-webpage.css:372`：`.settings-v2-style-reset{align-self:flex-start}`；
+   按钮实测 74×22（`font-size:12px; line-height:20px; border-radius:6px`）。 */
+body.settings-v2-body .settings-v2-style-reset {
+  align-self: flex-start;
+  width: auto;
+  min-height: 0;
+  height: 22px;
+  padding: 0 4px;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 20px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+body.settings-v2-body .settings-v2-style-reset:hover {
+  color: var(--settings-text);
+  background: var(--settings-hover);
+}
+/* ⚠️ 2026-12-02：原版外观弹层**没有中间层** —— `ext()` 直接
+   `c(Ae, [], [字段行…, 恢复按钮])`（`options_v2/entry.js:134075-134190`），
+   行与按钮都是 `.settings-v2-style-appearance-popover`（`display:flex;
+   flex-direction:column; gap:16px`，`options-v2-webpage.css:288-296`）的**直接子节点**。
+   我方多了 `.theme-vars-body > #p-theme-vars` 两层 ⇒ 高度 277 对原版 331（差 48）。
+   用 `display:contents` 让它们不产生盒子，`#p-theme-vars` 的 id 与 JS 绑定全保留。 */
+body.settings-v2-body #p-theme-vars-details,
+body.settings-v2-body #p-theme-vars-details .theme-vars-body,
+body.settings-v2-body #p-theme-vars-details #p-theme-vars {
   display: flex;
   flex-direction: column;
   gap: 16px;
   align-items: stretch;
+}
+body.settings-v2-body #p-theme-vars-details .theme-vars-body,
+body.settings-v2-body #p-theme-vars-details #p-theme-vars {
+  display: contents;
 }
 body.settings-v2-body .settings-v2-style-popover-row {
   display: flex;
@@ -2511,6 +2518,8 @@ body.settings-v2-body .settings-v2-style-color-control > input[type='text'] {
 body.settings-v2-body .settings-v2-style-popover-row > input[role='switch'] {
   width: 30px;
   height: 18px;
+  min-height: 0;
+  flex: 0 0 30px;
   accent-color: #ea4c89;
 }
 body.settings-v2-body .settings-v2-style-color-control {
@@ -2830,4 +2839,72 @@ body.settings-v2-body .settings-v2-style-font-error {
   color: var(--settings-error);
   font-size: 12px;
   line-height: 18px;
+}
+
+/*
+ * 「更多译文样式」抽屉 —— 逐条照抄原版
+ * `recovery-v1.35.4-unpack/original-1354/styles/options-v2-webpage.css:445-491/681`
+ * 与 `options-v2.css:681`：
+ *   .settings-v2-translation-style-drawer .settings-v2-drawer-panel { width:min(609px,100vw) }
+ *   .settings-v2-translation-style-list  { display:flex; flex-direction:column; gap:24px }
+ *   .settings-v2-translation-style-option { display:block; color:var(--settings-text) }
+ *   .settings-v2-translation-style-option-heading { display:flex; align-items:center; gap:10px }
+ *   ...-heading input { width:16px; height:16px; margin:0; accent-color:#ea4c89 }
+ *   ...-heading strong { font-size:14px; font-weight:500; line-height:21px }
+ *   .settings-v2-theme-preview-frame { display:block; width:100%; min-height:60px;
+ *     border:0; background:transparent; pointer-events:none }   ← 实测 544×81
+ * 实测（原版）：抽屉面板 544 宽、列表 gap 24、每项 81 高（heading 21 + 预览 60）。
+ */
+body.settings-v2-body #p-theme-all-details {
+  width: min(609px, 100vw - 32px);
+  max-height: 90vh;
+  padding: 24px 32px 32px;
+}
+body.settings-v2-body #p-theme-all-details .settings-v2-translation-style-list {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+body.settings-v2-body .settings-v2-translation-style-option {
+  display: block;
+  color: var(--settings-text);
+  cursor: pointer;
+}
+body.settings-v2-body .settings-v2-translation-style-option-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+body.settings-v2-body .settings-v2-translation-style-option-heading input {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  flex: 0 0 16px;
+  accent-color: #ea4c89;
+}
+body.settings-v2-body .settings-v2-translation-style-option-heading strong {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-theme-preview-frame {
+  /* 原版 `options-v2.css:681`：`width:100%; min-height:60px; border:0;
+     background:transparent`，实测每项 544×81（heading 21 + 预览 60）。
+     这里保留 60px 高度预算、去掉额外 padding（原版 iframe 内部自带 padding）。 */
+  display: block;
+  width: 100%;
+  min-height: 60px;
+  height: 60px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  pointer-events: none;
 }

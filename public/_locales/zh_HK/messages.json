@@ -195,10 +195,6 @@
     "message": "翻译 / 还原",
     "description": "翻译 / 还原"
   },
-  "ui_1bcf63e1": {
-    "message": "恢复为默认颜色",
-    "description": "恢复为默认颜色"
-  },
   "ui_1c14a0a4": {
     "message": "AI 术语库设置",
     "description": "AI 术语库设置"
@@ -1966,5 +1962,9 @@
   "ui_ffb2b1da": {
     "message": "不做任何事情",
     "description": "不做任何事情"
+  },
+  "ui_7cfa5c33": {
+    "message": "恢复默认样式",
+    "description": "恢复默认样式"
   }
 }

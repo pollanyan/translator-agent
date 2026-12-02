@@ -88,7 +88,7 @@ after(() => {
 })
 
 describe('设置页 · 颜色和字号', () => {
-  it('存在「颜色和字号」弹出层与「恢复为默认颜色」链接', () => {
+  it('存在「颜色和字号」弹出层与「恢复默认样式」按钮', () => {
     // ⚠️ 2026-11-29（D-033）：原先是 `<details>` 折叠块，
     // 原版 v1.35.4 modern 页是**底部按钮 + 弹出层**
     // （`options_v2/entry.js:134075-134130` 的 `ext()`）⇒ 改成弹出层。
@@ -96,11 +96,17 @@ describe('设置页 · 颜色和字号', () => {
     assert.ok(panel, '缺少 #p-theme-vars-details')
     assert.equal(panel.tagName.toLowerCase(), 'div')
     assert.ok(panel.classList.contains('settings-v2-style-popover'))
-    assert.ok(
-      panel.querySelector('.settings-v2-style-popover-title')?.textContent?.includes('颜色和字号'),
-    )
+    // ⚠️ 2026-12-02：原版外观弹层**没有标题栏、没有关闭按钮**
+    // （`ext()` 直接 `c(Ae, [], [字段行…, 恢复按钮])`，`entry.js:134075-134190`），
+    // 外框类名是 `settings-v2-style-appearance-popover`
+    // （`options-v2-webpage.css:288`，375px / padding 24 / radius 16）。
+    assert.ok(panel.classList.contains('settings-v2-style-appearance-popover'))
+    assert.equal(panel.querySelector('.settings-v2-style-popover-header'), null, '原版无标题栏')
+    assert.equal(panel.querySelector('.settings-v2-style-popover-close'), null, '原版无关闭按钮')
+    // 末尾按钮是 `settings-v2-style-reset`「恢复默认样式」
+    //（`settingsV2.subtitle.resetStyle`，`entry.js:134178-134185`）
     const reset = document.querySelector('#p-theme-vars-reset')
-    assert.ok(reset?.textContent?.includes('恢复为默认颜色'))
+    assert.ok(reset?.textContent?.includes('恢复默认样式'))
   })
 
   it('默认主题 none 只有公共 5 个字段；切到 underline 多出 borderColor', () => {
@@ -154,7 +160,7 @@ describe('设置页 · 颜色和字号', () => {
     assert.equal(patterns?.underline?.borderColor, '#123456')
   })
 
-  it('「恢复为默认颜色」清掉颜色但保留 zoom / spacingScale（原版 :36725）', async () => {
+  it('「恢复默认样式」清掉颜色但保留 zoom / spacingScale（原版 :36725）', async () => {
     // 先写 zoom / spacingScale
     sent.length = 0
     const zoom = rowByLabel('字体缩放比例 (%)')!.querySelector<HTMLInputElement>('input')!

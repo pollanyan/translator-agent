@@ -10956,3 +10956,76 @@ c("div", { class: "settings-v2-basic-page", children: [
   `input[type=text] 200×40 padding 8px 12px radius 8`、
   数字步进器 `96×40`、颜色 picker `40×40 radius 8`（`options-v2-webpage.css:306-370`），
   我方同位置数值一致 ⇒ 无需改。
+
+## F-136 · 「译文样式」三个浮层内部逐项对齐（v0.0.131）
+
+延续 F-135 的逐元素取证，本轮把**浮层每一个内部元素**量完
+（`getBoundingClientRect` + `getComputedStyle`，两侧各跑一次对 JSON）。
+三个浮层里有两个逐项完全相等，第三个结构与尺寸全对齐。
+
+### ① 「颜色和字号」（原版 `ext()`，`entry.js:134075-134190`）
+
+| 度量 | 原版 | 我方修前 | 修后 |
+|---|---|---|---|
+| 外框 | 375×**331** | 375×283 | ✅ 375×**331** |
+| padding | **24px** | `12px 16px 16px` | ✅ 24px |
+| radius | **16** | 12 | ✅ 16 |
+| border | **0** | 1px | ✅ 0 |
+| shadow | `0 3px 12px/.12` | `0 6px 24px/.12` | ✅ 同原版 |
+| 布局 | `flex; column; gap:16px` | `normal`（0） | ✅ flex/gap 16px |
+| 标题栏 + 关闭键 | **无** | 有 | ✅ 已删 |
+| 末尾按钮 | 「**恢复默认样式**」74×22 | 「恢复为默认颜色」链接 | ✅ 按钮 74×22 |
+
+⚠️ 高度差 48 的根因：我方多了 `.theme-vars-body > #p-theme-vars` **两层**包装，
+5 行被包在 181 高的 div 里，`gap` 不生效。原版**没有中间层** —— `ext()` 直接
+`c(Ae, [], [字段行…, 恢复按钮])`，行与按钮都是浮层的直接子节点。
+⇒ 用 `display:contents` 让两层不产生盒子（`#p-theme-vars` 的 id 与 JS 绑定全保留）。
+
+⚠️ 文案真值是 `settingsV2.subtitle.resetStyle` =「**恢复默认样式**」
+（`zh-CN.json`），不是「恢复为默认颜色」。i18n 键随之改名 `ui_1bcf63e1` → `ui_7cfa5c33`。
+
+### ② 「字体」（原版 `nL()`，`entry.js:133555-133730`）
+
+F-134 已对齐。本轮复测：
+
+```
+ORIG {"box":[211,431],"pad":"12px 8px","radius":"16px","border":"0px",
+      "shadow":"rgba(0,0,0,.08) 0 3px 7px","rows":26}
+OURS {"box":[211,431],"pad":"12px 8px","radius":"16px","border":"0px",
+      "shadow":"rgba(0,0,0,.08) 0 3px 7px","rows":26}
+```
+**逐项完全相等。**
+
+### ③ 「更多译文样式」（原版 `XSt()` + `Kn` 抽屉，`entry.js:133891-133940/37626`）
+
+原版是**右侧抽屉**，不是浮层。我方是 420 宽的 popover，结构命名全不对。
+
+| 度量 | 原版 | 我方修前 | 修后 |
+|---|---|---|---|
+| 容器 | `fieldset.settings-v2-translation-style-list` | `div#p-theme-all` | ✅ 同原版 |
+| 宽度 | 544 | 420 | ✅ 545 |
+| gap | **24px** | 0 | ✅ 24px |
+| 行容器 | `label.settings-v2-translation-style-option[.is-selected]` | `div.theme-all-row` | ✅ 同原版 |
+| 行内结构 | `span.-option-heading`(radio+strong) + 预览块 | `label` + `p` | ✅ 同原版 |
+| radio | 16×16、`name=translation-theme-drawer` | 16×16、`name=theme` | ✅ 同原版 |
+| 主题名 | `strong` 14px/500 | `span.theme-all-name` | ✅ 同原版 |
+| 预览块 | `.settings-v2-theme-preview-frame.is-compact` 60 高 | `p.theme-all-preview` 114 高 | ✅ 60 高 |
+| 列表总高 | **2496**（24×81 + 23×24） | 2828 | ✅ **2496** |
+
+⚠️ 原版预览用 `iframe`（隔离样式）；我方用 `inject.css` 的主题类直接渲染 ——
+**等价的可观察结果**、且省掉 24 个 iframe 的开销。这是有意差异（D-034）。
+
+### 契约测试同步
+
+| 文件 | 旧断言（作废） | 新契约 |
+|---|---|---|
+| `options-theme-all.test.ts` | `radio[name=theme]` / `.theme-all-row` / popover 标题栏 | `radio[name=translation-theme-drawer]` / `.settings-v2-translation-style-option` / `fieldset` 列表 |
+| 同上 | 无 | 选中项带 `is-selected`（原版 ``…option${s===currentTheme?" is-selected":""}``） |
+| `options-theme-variables.test.ts` | 「恢复为默认颜色」链接 + 标题栏 | 「恢复默认样式」按钮 + **无** header/close |
+
+### 验证
+
+- `npm run check` **2071/2071**；`lint` / `format:check`；`verify:i18n` 0 死键 0 残留。
+- 真 Edge 实测：颜色和字号 `375×331/24px/16/0/0 3px 12px/16px flex/5 行`、
+  字体 `211×431/12px 8px/16/0/0 3px 7px/26 项`、更多译文样式
+  `545×2496/24px gap/24 项` —— 与原版逐项相等。

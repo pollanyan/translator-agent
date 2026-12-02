@@ -4,6 +4,29 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-02 版本 0.0.131（「译文样式」三个浮层内部逐项对齐）**:
+> 延续 F-135，把三个浮层的**每个内部元素**量完（两侧各跑一次探针对 JSON）。
+> - **颜色和字号**：外框 `padding 24`（原 12/16/16）、`radius 16`（原 12）、
+>   **无边框**（原有 1px）、`shadow 0 3px 12px/.12`（原 0 6px 24px）；
+>   **删掉自造标题栏 + 关闭按钮**（原版 `ext()` 是 `c(Ae, [], [行…, 按钮])`，
+>   `entry.js:134075-134190`）；末尾「恢复为默认颜色」链接改成原版的
+>   「**恢复默认样式**」按钮 74×22（`settingsV2.subtitle.resetStyle`，
+>   `entry.js:134178-134185`）。高度 283→**331**，与原版相等。
+>   ⚠️ 差 48 的根因是多包了 `.theme-vars-body > #p-theme-vars` 两层，
+>   `gap:16px` 不生效 ⇒ 用 `display:contents` 拍平（id 与 JS 绑定保留）。
+> - **字体**：F-134 已对齐，本轮复测 `211×431/12px 8px/26 项` **逐项相等**。
+> - **更多译文样式**：原版是**右侧抽屉**不是浮层。改成原版结构
+>   `fieldset.settings-v2-translation-style-list`（gap 24）>
+>   `label.settings-v2-translation-style-option[.is-selected]` >
+>   `span.-option-heading`(radio 16×16 `name=translation-theme-drawer` + strong)
+>   + `.settings-v2-theme-preview-frame.is-compact`（60 高）。
+>   宽度 420→**545**、列表总高 2828→**2496**（原版 544×2496）。
+> - i18n：`ui_1bcf63e1`→`ui_7cfa5c33`（文案改为原版真值「恢复默认样式」）。
+> - 契约测试同步 3 处（radio name / 行结构 / 恢复按钮 + 无 header）。
+> - 登记 `ALIGNMENT-ORIGINAL.md` **F-136**，有意差异 **D-034**（预览用 CSS 类代替 iframe）。
+> - 门禁：check **2071/2071**、lint/format 干净、verify:i18n 0 死键。
+> - 版本四处一致 0.0.131。
+
 > **2026-12-02 版本 0.0.130（「基本设置」拆成原版双 panel + 8 个真 section）**:
 > 用户要求「用这个方法开始行动」—— `compare-ui-with-original` 的逐元素数值取证。
 > 写全覆盖探针（19 导航页 × 7 类控件 + 伪元素）两侧跑完对 diff，抓到结构性错误：

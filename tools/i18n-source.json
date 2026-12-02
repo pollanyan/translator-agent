@@ -135,10 +135,6 @@
     "en": "Translate / restore",
     "zh": "翻译 / 还原"
   },
-  "ui_1bcf63e1": {
-    "en": "Reset to default colors",
-    "zh": "恢复为默认颜色"
-  },
   "ui_1c14a0a4": {
     "en": "AI Terms Settings",
     "zh": "AI 术语库设置"
@@ -1906,5 +1902,9 @@
   "ui_ffb2b1da": {
     "en": "Do nothing",
     "zh": "不做任何事情"
+  },
+  "ui_7cfa5c33": {
+    "en": "Restore default style",
+    "zh": "恢复默认样式"
   }
 }

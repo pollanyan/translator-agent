@@ -433,30 +433,27 @@
               `pattern[name] || oX('theme-<主题>-<name>') || descriptor.default`。
             -->
             <div
-              class="settings-v2-style-popover"
+              class="settings-v2-style-popover settings-v2-style-appearance-popover"
               id="p-theme-vars-details"
               role="dialog"
               aria-label="颜色和字号"
               hidden
             >
-              <div class="settings-v2-style-popover-header">
-                <span class="settings-v2-style-popover-title" data-i18n="ui_ebb25a1a"
-                  >颜色和字号</span
-                >
-                <button
-                  type="button"
-                  class="settings-v2-style-popover-close"
-                  data-settings-action="style-appearance-close"
-                  aria-label="关闭"
-                >
-                  ×
-                </button>
-              </div>
+              <!-- 原版 `ext()` 末尾是 `He`（text 变体）按钮，class
+                   `settings-v2-style-reset`，文案 `settingsV2.subtitle.resetStyle`
+                   =「恢复默认样式」，尺寸 74×22（12px/20px、radius 6）
+                   —— `options_v2/entry.js:134178-134185`；
+                   CSS `options-v2-webpage.css:372`（`align-self:flex-start`）。 -->
               <div class="theme-vars-body">
                 <div id="p-theme-vars"></div>
-                <a href="#" class="theme-vars-reset" id="p-theme-vars-reset" data-i18n="ui_1bcf63e1"
-                  >恢复为默认颜色</a
+                <button
+                  type="button"
+                  class="settings-v2-action settings-v2-action--text settings-v2-style-reset theme-vars-reset"
+                  id="p-theme-vars-reset"
+                  data-i18n="ui_7cfa5c33"
                 >
+                  恢复默认样式
+                </button>
               </div>
             </div>
             <!--
@@ -543,19 +540,6 @@
               aria-label="更多译文样式"
               hidden
             >
-              <div class="settings-v2-style-popover-header">
-                <span class="settings-v2-style-popover-title" data-i18n="ui_7cc79e7a"
-                  >更多译文样式</span
-                >
-                <button
-                  type="button"
-                  class="settings-v2-style-popover-close"
-                  data-settings-action="style-all-close"
-                  aria-label="关闭"
-                >
-                  ×
-                </button>
-              </div>
               <div class="theme-vars-body theme-all-body" imt-state="dual">
                 <div id="p-theme-all"></div>
               </div>
