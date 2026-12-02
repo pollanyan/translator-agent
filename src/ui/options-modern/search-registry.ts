@@ -921,5 +921,7 @@ export const ORIGINAL_SEARCH_REGISTRY: readonly OriginalSearchEntry[] = [
     labelKey: 'settingsV2.about.community',
     label: '联系与社区',
   },
+  // SPEC §3.2（2026-12-02）：about.legal 不渲染 DOM，条目保留以对齐原版 `l3` 静态表；
+  // 点击后 `En()` 取不到目标 ⇒ 静默 no-op（与 about.help / about.community 一致）。
   { id: 'about.legal', route: 'about', labelKey: 'settingsV2.about.legal', label: '法律信息' },
 ] as const

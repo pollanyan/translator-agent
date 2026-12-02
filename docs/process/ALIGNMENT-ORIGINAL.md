@@ -103,6 +103,7 @@
 | 输入框翻译 | `generalRule.inputConfig`、`inputTranslation*` 顶层字段、命令 `translateInputBox` | 不实现；同上 |
 | 悬浮球 | `pcFloatBall`、`monkeyH5FloatBall`、`floatBall*` | 不实现 |
 | 价格 / 教程 / 更新日志 / 问题反馈 | `donateUrl`、`storeGuide`、`joinJobs`、`feedbackUrl`、`updateUrl` | 不实现 |
+| 关于页法律信息 | `options_v2/entry.js:120400-120443` 的 `about.legal` footer（`TERMS_URL` / `PRIVACY_URL` / 第三方许可 / `footerNoticeCn` 版权署名） | 不实现（SPEC §3.2，2026-12-02；搜索条目保留、点击 no-op） |
 | 隐私持续保护 | `generalRule.privacyProtocol*`、`sensitiveConfig` | 不实现 |
 | PDF 翻译 | `generalRule.isPdf`、`pdfUrlExtractRule`、`pdf/` 目录、`translatePdfWithNewTab` | 不实现；`immersive-translate-pdf-target-container` 等类名不落地 |
 | Side Panel | `sidePanel` 顶层字段、命令 `toggleSidePanel`、权限 `sidePanel`、`side-panel.html/js` | **整体去除**（SPEC §3.2） |
@@ -10257,6 +10258,7 @@ mouse out      {"textW":322,"docH":4112,"dlg":true}   // 不消失
 | about 运行提醒 | ✅ 补（仅真实数据） | — |
 | about 缓存与隐私 | ✅ 补（去掉「协助改善用户体验」） | §8 不采集任何遥测 |
 | about 帮助与反馈 / 联系与社区 | ❌ 不补 | §3.2 问题反馈/咨询客服 |
+| about 法律信息（用户协议/隐私政策/第三方许可） | ❌ 不补 | §3.2（2026-12-02 新增，见 F-130 §4） |
 | translation-rules 自动翻译规则优先级 / 不使用插件的网址 / 翻译所有内容的网址 / 按网址自动翻译 / 语言自动翻译 / 显示模式覆盖 / 译文样式适用网址 / 其他显示模式与译文样式规则 / 划词翻译规则 | ✅ 补 | 未排除 |
 | translation-rules 悬浮球规则 / 输入翻译规则 / AI Write 规则 / 禁用图片快捷翻译按钮的网址 | ❌ 不补 | §3.2 悬浮球/输入框/AI Write/图片 |
 
@@ -10539,14 +10541,23 @@ CSS `.settings-v2-hover-block.is-disabled { opacity: .5 }`（`options-v2.css:884
 连带更新 `tests/entry/options-modern-shell.test.ts` 的断言契约
 （原断言「本项目没有 about.privacy 对应的 DOM」已随事实改变，改为「存在且高亮」）。
 
-### 4. 定性为「规格空白，暂不实现」
+### 4. `about.legal` → 已并入 SPEC §3.2 排除项（2026-12-02 用户裁定，结案）
 
-原版「关于」页 footer `about.legal`（用户协议 / 隐私政策 / 第三方许可）：
-- SPEC §3.2 排除的是「使用教程 / 更新日志 / 问题反馈 / 咨询客服」，**法律链接不在其中**；
-- 但原版该 footer 的文案含**原公司版权声明**（SPEC 禁区：不得搬运品牌名与运营文案），
-  且三个链接的目标 URL 属本项目尚未确定的法务内容。
-- ⇒ 规格未覆盖 + 需业务决策，**不由实现方自行发明**。登记为待定项；
-  实现时需先补 SPEC 章节与服务条款/隐私政策的实际地址。
+原版「关于」页 footer `about.legal`（`options_v2/entry.js:120400-120443`），
+渲染 3 个链接 + 一行版权声明：
+
+| 原版内容 | 来源 | 本项目 |
+|---|---|---|
+| 用户协议 / 隐私政策 / 第三方许可（3 个 `<a>`） | `TERMS_URL` / `PRIVACY_URL` / `s.${S_HOST_NAME}/license/THIRD_PARTY_NOTICES_plugin.html` | **不复刻**：原项目法务资产，本项目无从属关系 |
+| 「版权所有 © 2023-{thisYear} 上海书同文网络科技有限公司 保留所有权利」 | `settingsV2.about.footerNoticeCn` | **不复刻**：原公司版权署名，SPEC 禁区禁止搬运品牌名与运营文案 |
+
+用户 2026-12-02 明确：「这些不需要在新版实现」⇒ 已写入 **SPEC §3.2**，
+不再是「规格空白待定项」。**不自行编写替代条款或地址**。
+
+搜索条目按原版保留（`search-registry.ts` 的 `about.legal` → 「法律信息」），
+点击后无对应 DOM ⇒ 静默 no-op，与 `about.help` / `about.community` /
+`translation-rules.floating` 等其它 §3.2 排除项的处理**完全一致**（已实测确认三者均为
+`registry:1 / dom:0`）。
 
 ### 验证
 

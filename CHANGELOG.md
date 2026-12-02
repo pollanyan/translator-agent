@@ -4,6 +4,23 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-02 版本 0.0.127（规格刷新：`about.legal` 并入 SPEC §3.2 排除项）**:
+> 用户裁定：关于页的法律信息（用户协议 / 隐私政策 / 第三方许可）**不需要在新版实现**。
+> 此前 F-130 把它登记为「规格空白待定项」——现按用户决定写入规格，不再是待定。
+> - **SPEC §3.2** 新增「关于页的法律信息（`about.legal`）」并附排除理由：原版该 footer
+>   （`options_v2/entry.js:120400-120443`）除三个链接外还渲染
+>   `settingsV2.about.footerNoticeCn`「版权所有 © 2023-{thisYear} 上海书同文网络科技有限公司
+>   保留所有权利」——原公司版权署名，属 SPEC 禁区；三个链接目标（`TERMS_URL` /
+>   `PRIVACY_URL` / 第三方许可托管路径）也是原项目法务资产。**不自行编造替代条款或地址。**
+> - **UI-REPLICA-PLAN** §0 铁律 2 与范围表同步新增该项。
+> - **ALIGNMENT-ORIGINAL** 排除登记表新增一行；F-130 §4 由「规格空白，暂不实现」改为
+>   「已并入 SPEC §3.2（结案）」，附原版 3 个链接与版权署名的逐项对照。
+> - 搜索条目按原版静态表保留（`settingsV2.about.legal` → 「法律信息」），
+>   点击后无 DOM ⇒ 静默 no-op，与 `about.help` / `about.community` /
+>   `translation-rules.floating` **行为一致**（真 Edge 实测：hash 变为
+>   `#about?target=about.legal`、切到 about 分区、无 `[role=alert]`、`targetEl:false`）。
+> - 门禁：check **2067/2067**、lint/format 干净、版本四处一致 0.0.127。
+
 > **2026-12-02 版本 0.0.126（鼠标悬停 / 划词翻译 / 翻译规则 三页逐个 target 对齐）**:
 > 把 F-131 之外的每一页也逐个 target 对完。
 > - **「鼠标悬停」缺「使用方式」分区**：原版是
