@@ -81,8 +81,7 @@ async function openExtensionPage(file: string, readySelector: string): Promise<P
     await page.evaluate((selector) => {
       const sectionId = document
         .querySelector(selector)
-        ?.closest('section.card.section')
-        ?.getAttribute('data-section')
+        ?.closest<HTMLElement>('.settings-v2-panel[data-section]')?.dataset.section
       if (!sectionId) return
       document
         .querySelector<HTMLElement>(`.settings-v2-nav-item[data-section-target="${sectionId}"]`)

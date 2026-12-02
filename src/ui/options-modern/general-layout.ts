@@ -1345,4 +1345,20 @@ export function groupSectionCards(
   }
   // 顺序：分组卡在前，原 `body` 的其余子节点随后（原版顺序 = 卡 → 保存按钮）。
   body.insertBefore(wrapper, body.firstChild)
+
+  // ⚠️ 2026-12-03（同 F-135）：把这些内容**顶替整个 legacy `section.card.section`**。
+  //   原版这些页的 panel 直接子节点就是 `section.settings-v2-section`
+  //   （宽 732）；留在 `.card-body`（`padding:20px 22px 24px`）里会被削成 688，
+  //   而且整页还多一层原版没有的 `section.card.section` 包装
+  //   （探针实测：翻译服务 732×817 / 划词 732×1342 的整块外壳）。
+  //   场景页/表单页此时的内容都已在 `body` 里 ⇒ 把 body 的子节点搬到 `section` 处。
+  const legacy = section.closest('section.card.section')
+  if (legacy) {
+    const frag = document.createDocumentFragment()
+    for (const child of [...body.children]) {
+      if (child === head || child.classList.contains('card-head')) continue
+      frag.appendChild(child)
+    }
+    legacy.replaceWith(frag)
+  }
 }

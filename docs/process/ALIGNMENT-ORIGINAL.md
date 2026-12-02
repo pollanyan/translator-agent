@@ -11350,3 +11350,29 @@ h2 全部一致（18px / 27px 行高）。差异在**列表容器**：
 剩余差异属**数据层**：原版出厂带 808 条站点规则，`按网址自动翻译` 因此
 624px（我方空表 179px）；`显示模式覆盖` 的 tabs 数为 5 vs 4。
 两者都不是布局偏差。
+
+
+## F-142 · 全部页面拆掉 legacy `section.card.section` 包装（v0.0.136）
+
+F-135 只处理了「基本设置」，其余 5 页（翻译服务 / AI 专家 / AI 术语库 /
+鼠标悬停 / 划词翻译）仍包着 legacy `section.card.section` 外壳 ——
+探针实测整块 732×817（翻译服务）/ 732×1342（划词）。
+
+原版每页的 panel 直接子节点就是 `section.settings-v2-section`（宽 732）。
+留在 `.card-body`（`padding:20px 22px 24px`）里会被削成 688。
+
+修法（两处，覆盖所有页）：
+- `groupSectionCards()` 收尾：把 `body` 的子节点搬到 `section` 位置后
+  `legacy.replaceWith(frag)`。
+- `index.ts` 的 shell 构建里补一段：遍历所有 `.settings-v2-panel[data-section]`，
+  把残留的 `:scope > section.card.section` 同样拆掉（翻译服务 / AI 专家 /
+  AI 术语库 / 关于等不走 `groupSectionCards` 的页）。
+
+⚠️ 拆除后两处 e2e helper 失效（它们靠 `closest('section.card.section')`
+找分区）：`config-ui.test.ts` 与 `user-acceptance.test.ts` 改为优先
+`closest('.settings-v2-panel[data-section]')`，找不到再回退旧选择器。
+
+### 验证
+
+- 真机并排（4 页）：`legacy=0`、`section 宽度=732`，与原版**完全一致**。
+- `npm run check` **2071/2071**；e2e **31/31**。

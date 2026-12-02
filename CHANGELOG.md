@@ -4,6 +4,20 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-03 版本 0.0.136（全部页面拆 legacy 包装）**:
+> F-135 只处理了「基本设置」，其余 5 页（翻译服务 / AI 专家 / AI 术语库 /
+> 鼠标悬停 / 划词翻译）仍包着 legacy `section.card.section` 外壳 ——
+> 探针实测整块 732×817（翻译服务）/ 732×1342（划词），而原版 panel 的直接
+> 子节点就是 `section.settings-v2-section`（732）。
+> - `groupSectionCards()` 收尾用 `legacy.replaceWith(frag)`；
+>   `index.ts` shell 里补一段处理不走分组的页（翻译服务 / AI 专家 / AI 术语库 / 关于）。
+> - ⚠️ 拆除后两处 e2e helper 失效（靠 `closest('section.card.section')` 找分区）：
+>   `config-ui.test.ts` / `user-acceptance.test.ts` 改为优先
+>   `closest('.settings-v2-panel[data-section]')`。
+> - 真机并排 4 页：`legacy=0`、section 宽度 **732**，与原版一致。
+> - `npm run check` **2071/2071**、e2e **31/31**；登记 **F-142**；
+>   版本四处一致 0.0.136。
+
 > **2026-12-03 版本 0.0.135（行级复验续：关于页 / 翻译规则页）**:
 > - **关于页**：4 个 `about-row` 全部 698×41（与原版一致）；补开关行的
 >   `.settings-v2-switch-setting` 修饰类。

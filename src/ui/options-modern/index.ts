@@ -706,6 +706,25 @@ function buildShell(): void {
     ])
   }
 
+  // ⚠️ 2026-12-03（同 F-135）：**把剩余页的 legacy `section.card.section` 包装也拆掉**。
+  //   原版每一页的 panel 直接子节点是 `section.settings-v2-section`（宽 732）；
+  //   留在 `.card-body`（`padding:20px 22px 24px`）里会被削成 688，
+  //   并且整页多一层原版没有的外壳（探针实测：翻译服务 732×817 的整块）。
+  //   `groupSectionCards` 已在自身收尾处理了它负责的页；这里补齐其余页
+  //   （翻译服务 / AI 专家 / AI 术语库 / 关于等）。
+  for (const panel of column.querySelectorAll<HTMLElement>('.settings-v2-panel[data-section]')) {
+    const legacy = panel.querySelector<HTMLElement>(':scope > section.card.section')
+    if (!legacy) continue
+    const body = legacy.querySelector<HTMLElement>('.card-body')
+    if (!body) continue
+    const frag = document.createDocumentFragment()
+    for (const child of [...body.children]) frag.appendChild(child)
+    // 若有分区级标题（card-head），原版没有 ⇒ 丢弃（但保留里面的活按钮）。
+    const head = legacy.querySelector<HTMLElement>('.card-head')
+    if (head) head.remove()
+    legacy.replaceWith(frag)
+  }
+
   // ⚠️ 2026-12-02：**「关于」页不再走 `groupSectionCards`**。
   // 原版该页是 `div.settings-v2-about-page` 下 3 张自带 header 的
   // `section.settings-v2-about-section`（`options_v2/entry.js:120096-120443`），
