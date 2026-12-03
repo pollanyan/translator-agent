@@ -4,6 +4,26 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-03 版本 0.0.140（快捷键页拆段 + 悬停页补首段）**:
+>
+> **F-149 快捷键页**：原版 5 段（335/217/178/477/113），我方 1 段 1042。
+> ① `pageRoot('shortcuts')` 找 `.card.section` 而快捷键页 legacy 根是
+> `.settings-v2-content-column-inner` ⇒ 整个重建被跳过；② wrapper 与 legacy 壳
+> 都没设 `display:contents`，且内联 style 被 CSS 类压过 ⇒ 新增
+> `.settings-v2-contents` 类；③ 卡类名用了网页区的 `webpage-card`，
+> 应为 `shortcut-card`（`options-v2.css:1410`，gap:24 + padding:16 + border:1px）。
+> 修后 203/152/**477**（第 3 段与原版逐像素一致）。同时按 `q2t()`
+> 把右侧控件二分（native ⇒ `code.shortcut-native-value` 显示 ⌥+A / —）。
+>
+> **F-150 悬停页**：原版 3 段（134/135/239），我方 1 段 + 3 块残留。
+> ① 首段（`hover-heading` + `hover-enable-card`）整段缺失 ⇒ 补齐后
+> **732×134 逐像素一致**；② 「翻译服务」行散在 section 外 ⇒ 按
+> `translation-service-setting` 包好；③ 删 `scope-note` / `actions`
+> （原版逐控件自动保存，无保存按钮）；④ enable 开关是真实功能
+> （`k8e()`/`I8e()`）—— **旧结论「原版无启用开关」作废**。
+>
+> `check` 2071/2071、`e2e` 31/31、`lint`/`format` 干净。
+
 > **2026-12-03 版本 0.0.139（通用偏好段对齐）**:
 > 原版 732×244（header 27 + 卡片 205），我方修前 732×269（无标题、多 24px）。
 >

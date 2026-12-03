@@ -118,9 +118,16 @@ describe('补齐的配置项：界面控件在场', () => {
   })
 
   it('鼠标悬停：触发键 / 触发效果 / 长按延迟 / 自定义快捷键 / 翻译服务', () => {
-    // ⚠️ 2026-11-28：删掉自造的「启用悬停翻译」开关（原版无），
-    // 补上原版的「翻译服务」（`mouse-hover.translation-service`）。
-    assert.equal(document.getElementById('mh-enable'), null, '原版没有独立启用开关')
+    // ⚠️ 2026-12-03（F-150）：旧结论「原版无启用开关」**作废** ——
+    //   原版悬停页首段就是 `hover-enable-card`：
+    //   `c(wo,{type:'checkbox',role:'switch',checked:enabled,onChange:M})`
+    //   （`entry.js:138434`），`M()` → `I8e()`（`:138404`）写
+    //   `mouseHoverHoldKey = on ? mouseHoverPreferenceKey : "Off"`。
+    //   ⇒ 开关与触发键是同一状态的两个视图。
+    assert.ok(
+      document.getElementById('mh-enable'),
+      '应有「启用悬停翻译」开关（原版 hover-enable-card）',
+    )
     assert.ok(document.getElementById('mh-trigger'), '应有悬停翻译触发键')
     assert.ok(document.getElementById('mh-effect'), '应有触发效果')
     assert.ok(document.getElementById('mh-delay'), '应有鼠标长按延迟')
@@ -244,8 +251,9 @@ describe('保存：写进正确的配置字段', () => {
     delay.value = '1200'
     const service = document.getElementById('mh-service') as HTMLSelectElement
     service.value = 'bing'
-    const save = document.getElementById('mh-save') as HTMLButtonElement
-    save.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    // F-150：原版悬停页逐控件自动保存，没有「保存」按钮 ⇒ 触发 change。
+    delay.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    service.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(8)
     const patch = sentPatches.at(-1)
     const rule = patch?.generalRule as Record<string, unknown> | undefined

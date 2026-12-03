@@ -75,9 +75,17 @@
     "message": "<b>Translated</b>",
     "description": "<b>已翻译</b>"
   },
+  "ui_04446bb5": {
+    "message": "Press this shortcut to automatically translate any text under the mouse pointer on the page. Press again to turn off this auto-translation feature.",
+    "description": "按下这个快捷键后，在页面上，只要鼠标指向任何一段文字，就会自动翻译这段文字。再按一次快捷键，就可以关闭这个自动翻译功能。"
+  },
   "ui_0494f3dc": {
     "message": "Not translated yet",
     "description": "尚未翻译"
+  },
+  "ui_0630d796": {
+    "message": "Enable XiangYi",
+    "description": "启用象译"
   },
   "ui_070730ec": {
     "message": "Default URL: {1}; endpoint path: {2}",
@@ -219,6 +227,10 @@
     "message": "Show Original Text",
     "description": "显示原文"
   },
+  "ui_1ee21ad2": {
+    "message": "Restore default settings",
+    "description": "恢复默认设置"
+  },
   "ui_1ee93134": {
     "message": "Translation loading style",
     "description": "译文加载样式"
@@ -263,6 +275,10 @@
     "message": "Restore only",
     "description": "仅还原"
   },
+  "ui_23354503": {
+    "message": "Turn webpage translation on or off.",
+    "description": "开启或关闭网页翻译。"
+  },
   "ui_23e39917": {
     "message": "+ Alt to translate / restore this paragraph",
     "description": "+ Alt 翻译/还原该段"
@@ -274,6 +290,14 @@
   "ui_2678ab6c": {
     "message": "Current site translation settings",
     "description": "当前网站翻译设置"
+  },
+  "ui_27119a21": {
+    "message": "Mouse Hover Translation",
+    "description": "悬停翻译"
+  },
+  "ui_291952a2": {
+    "message": "Clear cache",
+    "description": "清除缓存"
   },
   "ui_296e81bb": {
     "message": "Check whether the page language matches the target language",
@@ -294,6 +318,10 @@
   "ui_2a9e6b41": {
     "message": "Custom hover translation shortcut",
     "description": "自定义鼠标悬停快捷键"
+  },
+  "ui_2b659930": {
+    "message": "Cache size:",
+    "description": "缓存大小："
   },
   "ui_2b6ce945": {
     "message": "Dotted Border",
@@ -334,6 +362,10 @@
   "ui_2d3e4f50": {
     "message": "Unique id starting with a lowercase letter; auto-generated from the display name when left blank.",
     "description": "以小写字母开头的唯一标识；留空则按显示名称自动生成"
+  },
+  "ui_2d4402bd": {
+    "message": "Press once to prioritize Immersive Translate settings for bilingual subtitles; press again to prioritize the video's built-in machine-translated subtitles. This shortcut changes the global setting.",
+    "description": "预先翻译当前视频的可用字幕。"
   },
   "ui_2d6f8c14": {
     "message": "Always translate",
@@ -503,10 +535,6 @@
     "message": "+ Hold the left mouse button",
     "description": "+ 长按鼠标左键"
   },
-  "ui_3e8b2f47": {
-    "message": "Hover translation can use an independent service without affecting page translation",
-    "description": "悬停翻译可使用独立服务，不影响网页翻译"
-  },
   "ui_3e8c2d19": {
     "message": "Website rules",
     "description": "网址规则"
@@ -534,6 +562,10 @@
   "ui_405dfd8d": {
     "message": "Follow global",
     "description": "跟随全局"
+  },
+  "ui_40ab4a28": {
+    "message": "Calculating",
+    "description": "计算中"
   },
   "ui_40acfe5f": {
     "message": "Translate to the page bottom",
@@ -571,6 +603,10 @@
     "message": "Translation preference",
     "description": "译文偏好"
   },
+  "ui_45108433": {
+    "message": "This shortcut must be changed on the",
+    "description": "此快捷键必须在"
+  },
   "ui_452f3184": {
     "message": "No matching settings found",
     "description": "没有找到相关设置"
@@ -586,6 +622,10 @@
   "ui_483bf344": {
     "message": "Translate selected text",
     "description": "选中文字后翻译"
+  },
+  "ui_487c78fb": {
+    "message": "Controls whether the extension runs on web pages",
+    "description": "控制插件是否在网页中运行"
   },
   "ui_487d0d79": {
     "message": "Temporarily toggle mouse-hover translation",
@@ -635,9 +675,9 @@
     "message": "Currently in use: {1}",
     "description": "当前实际使用：{1}"
   },
-  "ui_4b8e2d73": {
-    "message": "Hover over a paragraph and press the shortcut to translate it",
-    "description": "鼠标悬停段落时，按下右侧快捷键即可翻译该段落"
+  "ui_4b81846f": {
+    "message": "Service",
+    "description": "服务"
   },
   "ui_4b9c2e58": {
     "message": "Selection translation can use an independent service without affecting page translation",
@@ -654,6 +694,10 @@
   "ui_4c9e6f38": {
     "message": "Manual translation is always available, unaffected by auto-translation rules",
     "description": "手动翻译始终可用，不受自动翻译规则限制"
+  },
+  "ui_4ca29063": {
+    "message": "Resetting saves a snapshot of the current configuration, clears local settings and the translation cache, and may overwrite the account's cloud configuration.",
+    "description": "重置会保存当前配置历史、清理本地配置和翻译缓存，且可能覆盖账户云端配置。"
   },
   "ui_4d0b4688": {
     "message": "Cancel",
@@ -711,6 +755,10 @@
     "message": "Set as default",
     "description": "设为默认"
   },
+  "ui_5406ce3e": {
+    "message": "Hold the specified key and hover over a paragraph to translate it. Disabled by default; can replace selection translation or force translation of undetected content. Rest the mouse on text to quickly view the translation.",
+    "description": "按住指定按键并鼠标悬停段落，即可翻译当前段落。该功能默认未启用，可用于替代划词翻译，也可强制翻译未被自动识别的内容。将鼠标停留在文本上，快速查看译文。"
+  },
   "ui_54418891": {
     "message": "Invalid configuration file",
     "description": "配置格式错误"
@@ -718,6 +766,10 @@
   "ui_5832a3ff": {
     "message": "Trigger effect",
     "description": "触发效果"
+  },
+  "ui_58821a24": {
+    "message": "\"Only translation mode\" refers to only displaying the translation. If the webpage has not been translated yet, it will switch modes and translate.",
+    "description": "在双语与仅译文之间切换。"
   },
   "ui_58b22e0f": {
     "message": "Temporary translation editing",
@@ -891,6 +943,10 @@
     "message": "Glossary Pairs",
     "description": "术语对照表"
   },
+  "ui_6ad1cff0": {
+    "message": "Translate the entire page area. By default, we translate the main area of the page, use this shortcut to specifically translate the entire area",
+    "description": "切换网页译文可见状态"
+  },
   "ui_6b1d8e52": {
     "message": "Follow the system to adapt to light and dark modes automatically",
     "description": "跟随系统可自动适配浅色和深色模式"
@@ -915,10 +971,6 @@
     "message": "Custom AI Experts",
     "description": "自定义 AI 专家"
   },
-  "ui_6b8e1d92": {
-    "message": "Translation service",
-    "description": "翻译服务"
-  },
   "ui_6beba5a3": {
     "message": "Delete this model row",
     "description": "删除此模型行"
@@ -934,6 +986,10 @@
   "ui_6c9d2e47": {
     "message": "Websites using the translation style",
     "description": "译文样式适用网址"
+  },
+  "ui_6cdba4aa": {
+    "message": "Cache",
+    "description": "缓存"
   },
   "ui_6cf3978a": {
     "message": "Close search",
@@ -1031,6 +1087,10 @@
     "message": "AI Expert",
     "description": "AI 专家"
   },
+  "ui_7915d2a6": {
+    "message": "Include glossary in exports",
+    "description": "导出时包含术语库"
+  },
   "ui_792c3c76": {
     "message": "+ Ctrl to translate / restore this paragraph",
     "description": "+ Ctrl 翻译/还原该段"
@@ -1042,6 +1102,10 @@
   "ui_7a2c9e38": {
     "message": "Trigger effect",
     "description": "触发效果"
+  },
+  "ui_7a6197dd": {
+    "message": "page.",
+    "description": "页面中更改。"
   },
   "ui_7aa1097c": {
     "message": "Deleted {1}",
@@ -1090,6 +1154,10 @@
   "ui_7cc79e7a": {
     "message": "More translation styles",
     "description": "更多译文样式"
+  },
+  "ui_7cfa5c33": {
+    "message": "Restore default style",
+    "description": "恢复默认样式"
   },
   "ui_7d3c5f29": {
     "message": "Enter manually, e.g. Alt+Z, Ctrl+E or Cmd",
@@ -1147,6 +1215,10 @@
     "message": "Website",
     "description": "网址"
   },
+  "ui_7ea4533d": {
+    "message": "Translate only the main area of the page. If you have enabled translating all areas in advanced settings, use this shortcut to specifically translate the main area",
+    "description": "仅翻译页面主要区域，当你在进阶设置里启用了翻译页面全部区域后，你可以使用这个快捷键来专门翻译页面的主要区域"
+  },
   "ui_7eae5177": {
     "message": "{1} matching settings found",
     "description": "找到 {1} 项匹配配置"
@@ -1202,6 +1274,10 @@
   "ui_84b640c8": {
     "message": "Border color",
     "description": "边框颜色"
+  },
+  "ui_85f190d8": {
+    "message": "Selection translation sends the selected text to an AI model, so only built-in model services are supported (not non-model or custom AI services).",
+    "description": "划词翻译会将选中的词句发送给 AI 大模型生成翻译结果，因此目前仅支持内置大模型服务，不支持非大模型翻译服务或自定义 AI 模型。"
   },
   "ui_86471f54": {
     "message": "Third-party Model Providers",
@@ -1335,6 +1411,10 @@
     "message": "Display name (optional)",
     "description": "显示名称（可选）"
   },
+  "ui_8eef9530": {
+    "message": "Manage the extension master switch, onboarding tips and product notifications.",
+    "description": "管理扩展总开关、操作引导和产品通知。"
+  },
   "ui_8fca5776": {
     "message": "All settings are stored locally",
     "description": "所有设置保存在本机"
@@ -1463,6 +1543,10 @@
     "message": "Save All Settings",
     "description": "一键保存全部配置"
   },
+  "ui_a0ef2a63": {
+    "message": "Translation mask refers to the blur effect in the translation style (learning mode). When activated, it temporarily applies a blur effect to the translated text, facilitating learning",
+    "description": "翻译遮罩是指译文样式里的模糊效果（学习模式），开启后临时对译文使用模糊效果，方便学习"
+  },
   "ui_a1b2c3d4": {
     "message": "AI Glossary",
     "description": "AI 术语库"
@@ -1527,6 +1611,10 @@
     "message": "wavy lines",
     "description": "波浪线"
   },
+  "ui_b048825b": {
+    "message": "Translate the rest of the current page continuously.",
+    "description": "连续翻译当前页面剩余内容。"
+  },
   "ui_b05cbba3": {
     "message": "Saved {1}",
     "description": "已保存 $1"
@@ -1583,13 +1671,25 @@
     "message": "Custom API Model Catalog",
     "description": "自定义 API 模型清单"
   },
+  "ui_bc2d64ac": {
+    "message": "Browser extension shortcuts",
+    "description": "浏览器扩展快捷键"
+  },
   "ui_bc39fa2c": {
     "message": "Process batch results with legacy prompts and delimiters, keeping the historical configuration.",
     "description": "使用传统提示词和分隔符处理批量结果，并保留历史配置。"
   },
+  "ui_be0db059": {
+    "message": "Export settings file",
+    "description": "导出设置文件"
+  },
   "ui_be3022e5": {
     "message": "Enhanced mode validates paragraph completeness, retries missing content locally, and adapts batch size to the text and model, which is more stable and suits most users.",
     "description": "增强模式会自动校验段落完整性、局部重试缺失内容，并根据文本和模型能力动态调整批次，翻译更稳定，适合大多数用户。"
+  },
+  "ui_be576341": {
+    "message": "Reset settings",
+    "description": "重置设置"
   },
   "ui_be6288e2": {
     "message": "Hover translation",
@@ -1667,6 +1767,14 @@
     "message": "Translate input box text",
     "description": "翻译当前输入框内容"
   },
+  "ui_cb760791": {
+    "message": "Import settings file",
+    "description": "导入设置文件"
+  },
+  "ui_cccdeedf": {
+    "message": "Enable local translation cache",
+    "description": "开启本地翻译缓存"
+  },
   "ui_cd92a7a0": {
     "message": "Controls the temporary auto-translate state triggered by manual translation in the extension panel",
     "description": "控制插件面板中手动翻译带来的临时自动翻译状态"
@@ -1674,6 +1782,10 @@
   "ui_cdfab96f": {
     "message": "Saved",
     "description": "已保存"
+  },
+  "ui_d0a105a3": {
+    "message": "Mouse hover translation can use its own service without affecting page translation",
+    "description": "悬停翻译可使用独立服务，不影响网页翻译"
   },
   "ui_d24e6a6b": {
     "message": "Back up and migrate settings",
@@ -1811,6 +1923,10 @@
     "message": "Default target language",
     "description": "默认目标语言"
   },
+  "ui_e84a5c6f": {
+    "message": "Runtime reminders",
+    "description": "运行提醒"
+  },
   "ui_e9a68835": {
     "message": "Marker 2",
     "description": "马克笔2"
@@ -1883,6 +1999,10 @@
     "message": "Max concurrent translation requests for this service. Leave blank to use the service default (200 for AI services).",
     "description": "此服务同时处理的翻译请求上限；留空用服务默认值（AI 服务为 200）"
   },
+  "ui_fa5cbb3e": {
+    "message": "Press the shortcut to translate the input box content into the target language.",
+    "description": "点击快捷键将输入框内容翻译为目标语言"
+  },
   "ui_fadf24db": {
     "message": "Save",
     "description": "保存"
@@ -1906,121 +2026,5 @@
   "ui_ffb2b1da": {
     "message": "Do nothing",
     "description": "不做任何事情"
-  },
-  "ui_7cfa5c33": {
-    "message": "Restore default style",
-    "description": "恢复默认样式"
-  },
-  "ui_be0db059": {
-    "message": "Export settings file",
-    "description": "导出设置文件"
-  },
-  "ui_cb760791": {
-    "message": "Import settings file",
-    "description": "导入设置文件"
-  },
-  "ui_7915d2a6": {
-    "message": "Include glossary in exports",
-    "description": "导出时包含术语库"
-  },
-  "ui_1ee21ad2": {
-    "message": "Restore default settings",
-    "description": "恢复默认设置"
-  },
-  "ui_23354503": {
-    "message": "Turn webpage translation on or off.",
-    "description": "开启或关闭网页翻译。"
-  },
-  "ui_fa5cbb3e": {
-    "message": "Press the shortcut to translate the input box content into the target language.",
-    "description": "点击快捷键将输入框内容翻译为目标语言"
-  },
-  "ui_04446bb5": {
-    "message": "Press this shortcut to automatically translate any text under the mouse pointer on the page. Press again to turn off this auto-translation feature.",
-    "description": "按下这个快捷键后，在页面上，只要鼠标指向任何一段文字，就会自动翻译这段文字。再按一次快捷键，就可以关闭这个自动翻译功能。"
-  },
-  "ui_6ad1cff0": {
-    "message": "Translate the entire page area. By default, we translate the main area of the page, use this shortcut to specifically translate the entire area",
-    "description": "切换网页译文可见状态"
-  },
-  "ui_7ea4533d": {
-    "message": "Translate only the main area of the page. If you have enabled translating all areas in advanced settings, use this shortcut to specifically translate the main area",
-    "description": "仅翻译页面主要区域，当你在进阶设置里启用了翻译页面全部区域后，你可以使用这个快捷键来专门翻译页面的主要区域"
-  },
-  "ui_a0ef2a63": {
-    "message": "Translation mask refers to the blur effect in the translation style (learning mode). When activated, it temporarily applies a blur effect to the translated text, facilitating learning",
-    "description": "翻译遮罩是指译文样式里的模糊效果（学习模式），开启后临时对译文使用模糊效果，方便学习"
-  },
-  "ui_b048825b": {
-    "message": "Translate the rest of the current page continuously.",
-    "description": "连续翻译当前页面剩余内容。"
-  },
-  "ui_58821a24": {
-    "message": "\"Only translation mode\" refers to only displaying the translation. If the webpage has not been translated yet, it will switch modes and translate.",
-    "description": "在双语与仅译文之间切换。"
-  },
-  "ui_2d4402bd": {
-    "message": "Press once to prioritize Immersive Translate settings for bilingual subtitles; press again to prioritize the video's built-in machine-translated subtitles. This shortcut changes the global setting.",
-    "description": "预先翻译当前视频的可用字幕。"
-  },
-  "ui_be576341": {
-    "message": "Reset settings",
-    "description": "重置设置"
-  },
-  "ui_4ca29063": {
-    "message": "Resetting saves a snapshot of the current configuration, clears local settings and the translation cache, and may overwrite the account's cloud configuration.",
-    "description": "重置会保存当前配置历史、清理本地配置和翻译缓存，且可能覆盖账户云端配置。"
-  },
-  "ui_45108433": {
-    "message": "This shortcut must be changed on the",
-    "description": "此快捷键必须在"
-  },
-  "ui_bc2d64ac": {
-    "message": "Browser extension shortcuts",
-    "description": "浏览器扩展快捷键"
-  },
-  "ui_7a6197dd": {
-    "message": "page.",
-    "description": "页面中更改。"
-  },
-  "ui_0630d796": {
-    "message": "Enable XiangYi",
-    "description": "启用象译"
-  },
-  "ui_487c78fb": {
-    "message": "Controls whether the extension runs on web pages",
-    "description": "控制插件是否在网页中运行"
-  },
-  "ui_6cdba4aa": {
-    "message": "Cache",
-    "description": "缓存"
-  },
-  "ui_2b659930": {
-    "message": "Cache size:",
-    "description": "缓存大小："
-  },
-  "ui_291952a2": {
-    "message": "Clear cache",
-    "description": "清除缓存"
-  },
-  "ui_40ab4a28": {
-    "message": "Calculating",
-    "description": "计算中"
-  },
-  "ui_e84a5c6f": {
-    "message": "Runtime reminders",
-    "description": "运行提醒"
-  },
-  "ui_8eef9530": {
-    "message": "Manage the extension master switch, onboarding tips and product notifications.",
-    "description": "管理扩展总开关、操作引导和产品通知。"
-  },
-  "ui_cccdeedf": {
-    "message": "Enable local translation cache",
-    "description": "开启本地翻译缓存"
-  },
-  "ui_85f190d8": {
-    "message": "Selection translation sends the selected text to an AI model, so only built-in model services are supported (not non-model or custom AI services).",
-    "description": "划词翻译会将选中的词句发送给 AI 大模型生成翻译结果，因此目前仅支持内置大模型服务，不支持非大模型翻译服务或自定义 AI 模型。"
   }
 }

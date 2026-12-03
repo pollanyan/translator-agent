@@ -3952,3 +3952,174 @@ body.settings-v2-body .settings-v2-general-section {
   padding: 0;
   border: 0;
 }
+
+/* ── F-149：快捷键页分段（v0.0.140 起） ────────────────────────────────
+ * 原版 `options-v2.css:1406-1414`：
+ *   `.settings-v2-shortcut-section-heading`  min-height:49; align-items:flex-end;
+ *     gap:48; > div{column; gap:4}; h2 18/700/27; p 12/18 nowrap ellipsis
+ *   `.settings-v2-shortcut-card`            flex; column; gap:24; padding:16;
+ *     border:1px; radius:16; surface
+ *   `.settings-v2-shortcut-row`             min-height:41; gap:24; space-between
+ *     > :first-child{min-width:0; max-width:500; flex:1}
+ *     h3 14/500/21 ; p 12/18
+ * 我方此前把卡塞进 `div.settings-v2-content-column-inner` 且误用网页区的
+ * `.settings-v2-webpage-card`（gap:24 但无 padding/border）⇒ panel 下只有
+ * 1 个 732x1042 的盒子、卡没有边框圆角。改后卡直接参与 panel 布局。
+ */
+body.settings-v2-body .settings-v2-shortcut-section-heading {
+  display: flex;
+  min-height: 49px;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 48px;
+  /* 原版 legacy 规则会给 header 加下边框/间距，这里归零。 */
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+body.settings-v2-body .settings-v2-shortcut-section-heading > div {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+body.settings-v2-body .settings-v2-shortcut-section-heading h2 {
+  margin: 0;
+  color: var(--settings-text);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 27px;
+}
+body.settings-v2-body .settings-v2-shortcut-section-heading p {
+  margin: 0;
+  overflow: hidden;
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.settings-v2-body .settings-v2-shortcut-card {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 24px;
+  padding: 16px;
+  box-sizing: border-box;
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+  background: var(--settings-surface);
+}
+body.settings-v2-body .settings-v2-shortcut-row,
+body.settings-v2-body .settings-v2-shortcut-setting,
+body.settings-v2-body .settings-v2-shortcut-add {
+  display: flex;
+  min-height: 41px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+body.settings-v2-body .settings-v2-shortcut-row > :first-child {
+  min-width: 0;
+  max-width: 500px;
+  flex: 1;
+}
+body.settings-v2-body .settings-v2-shortcut-row h3,
+body.settings-v2-body .settings-v2-shortcut-copy strong {
+  display: block;
+  margin: 0;
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-shortcut-row p,
+body.settings-v2-body .settings-v2-shortcut-copy small {
+  display: block;
+  margin: 0;
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+/* F-149：快捷键页的 wrapper 必须不生成盒子（panel 直接子节点 = 各 section）。
+ * 内联 `style.display='contents'` 会被上面 `.settings-v2-content-column-inner`
+ * 的 `display:flex` 压过（同类、后者在后）⇒ 用更高特异性的类。 */
+body.settings-v2-body .settings-v2-contents {
+  display: contents !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+}
+
+/* F-149：快捷键右侧控件（原版 `options-v2.css:1416-1417`） */
+body.settings-v2-body .settings-v2-shortcut-native-value {
+  display: flex;
+  width: 140px;
+  height: 40px;
+  flex: 0 0 140px;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 16px;
+  box-sizing: border-box;
+  overflow: hidden;
+  color: #999;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 21px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+  background: var(--settings-button-surface);
+}
+body.settings-v2-body .settings-v2-shortcuts-page .shortcut-recorder__input {
+  display: block;
+  width: 140px;
+  height: 40px;
+  margin: 0;
+  padding: 0 38px 0 16px;
+  box-sizing: border-box;
+  overflow: hidden;
+  color: var(--settings-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 21px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+  background: var(--settings-button-surface);
+  cursor: pointer;
+}
+
+/* F-149：快捷键页容器与分区排版（原版 `options-v2.css:1404-1405`）
+ *   `.settings-v2-shortcuts-page`          flex; column; gap:32; padding-bottom:32
+ *   `.settings-v2-shortcuts-page > .settings-v2-section`
+ *                                          flex; column; gap:12; padding:0; margin:0; border:0
+ * 缺后者时 section 继承 `.settings-v2-section` 的 padding/margin ⇒ 每段多 12px
+ * （实测我方 489 vs 原版 477）。 */
+body.settings-v2-body .settings-v2-shortcuts-page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  padding-bottom: 32px;
+}
+body.settings-v2-body .settings-v2-shortcuts-page .settings-v2-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+}

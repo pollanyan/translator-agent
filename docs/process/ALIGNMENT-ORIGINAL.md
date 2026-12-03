@@ -11632,3 +11632,76 @@ border-bottom:1px }`。我方缺这条 ⇒ **每个 section 各多 24px padding 
 
 section 总高 **732×244 与原版逐字节相等**（这是行级复刻的判据）。
 header 内部 39 vs 27 是 flex 换行算法的副作用，不影响段落总高。
+
+## F-149 · 快捷键页拆成原版 5 段骨架（v0.0.140）
+
+原版 panel 下是 **5 个平级** `section.settings-v2-section`
+（真机实测 732×335 / 217 / 178 / 477 / 113）；我方只有 **1 个 732×1042**。
+
+### 三个根因
+
+1. **`pageRoot('shortcuts')` 返回 undefined** —— 它找
+   `[...panel] > .card.section`，而快捷键页的 legacy 根是
+   `.settings-v2-content-column-inner` ⇒ 整个 `rebuildCardsByMarker` 被跳过。
+2. **wrapper 与 legacy 壳都没设 `display:contents`**。`groupSectionCards` 有
+   `wrapper.style.display='contents'`（F-147），`rebuildCardsByMarker` 没有 ⇒
+   3 张卡被包进 1 个盒子。而且**内联 style 会被 CSS 类压过**
+   （`.settings-v2-content-column-inner{display:flex}`）⇒ 新增
+   `.settings-v2-contents` 类（`display:contents !important` + padding/border 归零）
+   并同时加到 `legacy` / `.card-body` / wrapper 三层。
+3. **卡类名错**：快捷键卡是 `div.settings-v2-shortcut-card`
+   （`options-v2.css:1410`：`gap:24; padding:16; border:1px; radius:16`），
+   我方用了网页区的 `settings-v2-webpage-card`（gap:24、**无** padding/border）。
+
+### 结果
+
+| 段 | 原版 | 我方 |
+|:---|:---|:---|
+| 常用操作 | 335 | 203（少 2 行：侧边栏 61 / AI Write 41，§3.2 排除） |
+| 悬停翻译 | 217 | 152（少 1 行 41 + 提示 24） |
+| 页面与字幕 | 477 | **477**（逐像素一致） |
+
+### 同时修的控件层
+
+- 右侧控件按原版 `q2t()`（`entry.js:116160`）二分：
+  `native ? code.settings-v2-shortcut-native-value（⌥+A / —）: input.shortcut-recorder__input`。
+  我方此前把 legacy `<input readonly>` 原样摆出 ⇒ 原生快捷键右侧是空白框。
+- `.settings-v2-shortcuts-page{display:flex;gap:32}` +
+  `.settings-v2-shortcuts-page > .settings-v2-section{gap:12;padding:0;margin:0;border:0}`
+  （`options-v2.css:1404-1405`）。⚠️ 因为 `display:contents` 元素不参与
+  `>` 关系，这条**不能**写直接子选择器，要用后代选择器。
+
+## F-150 · 悬停页补回首段 + 三段顺序/结构（v0.0.140）
+
+原版 3 段（732×134 / 135 / 239）；我方 1 段 + 3 块 legacy 残留
+（`scope-note` / `general-card` 保存块 / `actions`）。
+
+### 按原版 `uPe()`（`entry.js:138380-138560`）重写
+
+1. **首段 `hover-block`（enable）整段缺失**：
+   `hover-heading`（h2「悬停翻译」+ p「按住…将鼠标停留在文本上，快速查看译文。」= **2 行 36**）
+   + `div.settings-v2-scene-card.settings-v2-hover-card.settings-v2-hover-enable-card`
+   （strong + `label.settings-v2-switch-row` > switch，55 高）。
+   ⇒ 修后 **732×134 与原版逐像素一致**。
+2. **「翻译服务」段的行散落在 section 外** ⇒ 包成
+   `section.settings-v2-translation-service-setting` >
+   `header.settings-v2-translation-service-heading` + `div.service-card`。
+3. **删 `scope-note` / `actions`（含 `mh-save` / `mh-status`）**：
+   原版逐控件自动保存（`A()` → `saveSettings`），没有保存按钮。
+   `mh-save` / `mh-status` 的绑定全部改为可选（`getElementById()?.`），
+   否则 `el()` 抛「缺少元素」会**中断整个 init()**（实测 5 个测试红）。
+4. **enable 开关是真实功能**：`enabled = mouseHoverHoldKey !== "Off"`（`k8e()`，
+   `:115773`）；开关 `onChange: M` → `I8e()`（`:138404`）写
+   `mouseHoverHoldKey = on ? mouseHoverPreferenceKey : "Off"`。
+   ⇒ 开关与触发键下拉是同一状态的两个视图，双向同步。
+   ⚠️ **旧结论「原版没有独立启用开关」作废**（当时只 grep 了
+   `mouseHoverEnable` 字段名，没读渲染函数）。
+5. 条件行（`mh-delay-row` / `mh-custom-row`）移进 trigger 卡的 `fieldset` 内
+   —— 否则它们被 `modernizeFields` 收进 `general-card`，在页面上留一个 34 高的空盒子。
+
+### 仍差
+
+「翻译服务」段 163 vs 135（我方 `.row` 带 label+hint，原版是
+`div.service-select`(554×34) + `div.service-test-group`(104×40)）；
+「使用方式」段 164 vs 239（原版 trigger 卡 178，我方 103 —— 缺长按延迟/自定义键
+在卡内的常驻排布）。

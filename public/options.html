@@ -1897,6 +1897,39 @@
           </div>
           <div class="card-body">
             <!--
+              ⚠️ F-150：原版悬停页是 **3 个平级** `section.settings-v2-section`
+              （真机实测 732x134 / 135 / 239）：
+                1. `hover-block`（enable）—— `hover-heading`(h2 悬停翻译 + p 说明)
+                2. `translation-service-setting` —— `translation-service-heading` + 服务卡
+                3. `hover-block`（trigger）—— `hover-heading`(h2 使用方式 + p) + 触发卡
+              我方此前只有第 3 段，第 1 段整段缺失、第 2 段的行散在外面。
+              证据：`options_v2/entry.js:138409-138560`（`uPe()`）+
+              `options-v2.css:882-887`（`.settings-v2-hover-page{gap:32}`、
+              `.settings-v2-hover-block{padding:0;margin:0;border:0}`）。
+            -->
+            <section
+              class="settings-v2-hover-block"
+              data-settings-target="mouse-hover.enable"
+              tabindex="-1"
+            >
+              <div class="settings-v2-hover-heading">
+                <h2 data-i18n="ui_27119a21">悬停翻译</h2>
+                <p data-i18n="ui_5406ce3e">
+                  按住指定按键并鼠标悬停段落，即可翻译当前段落。该功能默认未启用，可用于替代划词翻译，也可强制翻译未被自动识别的内容。将鼠标停留在文本上，快速查看译文。
+                </p>
+              </div>
+              <!-- 原版 `hover-enable-card`（`entry.js:138430` 附近）：strong + switch 行，
+                   高 55 = padding 16*2 + 开关 23。 -->
+              <div
+                class="settings-v2-scene-card settings-v2-hover-card settings-v2-hover-enable-card"
+              >
+                <strong data-i18n="ui_27119a21">悬停翻译</strong>
+                <label class="settings-v2-switch-row">
+                  <input type="checkbox" role="switch" id="mh-enable" aria-label="悬停翻译" />
+                </label>
+              </div>
+            </section>
+            <!--
               鼠标悬停翻译配置（v0.0.82 落地，v0.0.86 按原版补齐）。
               原版证据：recovery-v1.35.4-unpack/wakaru-unpack/options_v2/entry.js
                 - 启用悬停翻译（hoverTranslateEnableLabel）:138470 附近
@@ -1924,6 +1957,26 @@
                  「触发效果」(`mouse-hover.trigger-effect`) 两项。
                  `is-disabled` / `fieldset[disabled]` 由 `enabled` 决定。 -->
             <section
+              class="settings-v2-translation-service-setting"
+              data-settings-target="mouse-hover.translation-service"
+              tabindex="-1"
+            >
+              <header class="settings-v2-translation-service-heading">
+                <h2 data-i18n="ui_0e785211">翻译服务</h2>
+                <p data-i18n="ui_d0a105a3">悬停翻译可使用独立服务，不影响网页翻译。</p>
+              </header>
+              <div class="settings-v2-service-card settings-v2-translation-service-card">
+                <div class="row" data-v2-card="mouse_hover.service">
+                  <label for="mh-service" data-i18n="ui_4b81846f">服务</label>
+                  <div class="field">
+                    <select id="mh-service">
+                      <option value="inherit" data-i18n="ui_5a7c9e13">跟随网页翻译服务</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section
               class="settings-v2-hover-block"
               data-settings-target="mouse-hover.trigger"
               tabindex="-1"
@@ -1932,7 +1985,9 @@
                 <h2 data-i18n="ui_874a41b3">使用方式</h2>
                 <p data-i18n="ui_899cac8d">鼠标悬停段落时，按下右侧快捷键即可翻译该段落</p>
               </div>
-              <fieldset class="settings-v2-hover-card">
+              <fieldset
+                class="settings-v2-scene-card settings-v2-hover-card settings-v2-hover-trigger-card"
+              >
                 <div
                   class="row"
                   data-v2-card="mouse_hover.usage"
@@ -1963,6 +2018,37 @@
                   </select>
                   <span class="hint" data-i18n="ui_2f205f7a">再次触发时对已翻译段落的行为</span>
                 </div>
+                <!--
+              鼠标长按延迟：只在触发键 = 「+ 长按鼠标左键」时显示
+              （原版 options_v2/entry.js:138561 的显示条件）。
+            -->
+                <div class="row" id="mh-delay-row" hidden>
+                  <label for="mh-delay" data-i18n="ui_5c7f1d83">鼠标长按延迟（毫秒）</label>
+                  <div class="field"><input type="number" id="mh-delay" min="0" /></div>
+                  <div class="hint" data-i18n="ui_2e9d4b16">毫秒</div>
+                </div>
+                <!--
+              自定义鼠标悬停快捷键：只在触发键 = 自定义时显示
+              （原版 options_v2/entry.js:138479 的显示条件）。
+            -->
+                <div
+                  class="row"
+                  data-v2-card="mouse_hover.usage"
+                  data-settings-target="mouse-hover.custom-shortcut"
+                  id="mh-custom-row"
+                  hidden
+                >
+                  <label for="mh-custom-key" data-i18n="ui_2a9e6b41">自定义鼠标悬停快捷键</label>
+                  <div class="field">
+                    <input
+                      type="text"
+                      id="mh-custom-key"
+                      placeholder="Alt+Z"
+                      data-i18n-placeholder="ui_7d3c5f29"
+                    />
+                  </div>
+                  <div class="hint" data-i18n="ui_7d3c5f29">请手动输入</div>
+                </div>
               </fieldset>
             </section>
             <!--
@@ -1971,65 +2057,6 @@
               悬停翻译可**独立**于网页翻译使用别的服务。
               写顶层 `mouseHoverTranslationService`（`"inherit"` = 跟随网页翻译服务）。
             -->
-            <div
-              class="row"
-              data-v2-card="mouse_hover.service"
-              data-settings-target="mouse-hover.translation-service"
-            >
-              <label for="mh-service" data-i18n="ui_6b8e1d92">翻译服务</label>
-              <div class="field">
-                <select id="mh-service">
-                  <option value="inherit" data-i18n="ui_5a7c9e13">跟随网页翻译服务</option>
-                </select>
-              </div>
-              <span class="hint" data-i18n="ui_3e8b2f47">
-                悬停翻译可使用独立服务，不影响网页翻译
-              </span>
-            </div>
-            <!--
-              鼠标长按延迟：只在触发键 = 「+ 长按鼠标左键」时显示
-              （原版 options_v2/entry.js:138561 的显示条件）。
-            -->
-            <div class="row" id="mh-delay-row" hidden>
-              <label for="mh-delay" data-i18n="ui_5c7f1d83">鼠标长按延迟（毫秒）</label>
-              <div class="field"><input type="number" id="mh-delay" min="0" /></div>
-              <div class="hint" data-i18n="ui_2e9d4b16">毫秒</div>
-            </div>
-            <!--
-              自定义鼠标悬停快捷键：只在触发键 = 自定义时显示
-              （原版 options_v2/entry.js:138479 的显示条件）。
-            -->
-            <div
-              class="row"
-              data-v2-card="mouse_hover.usage"
-              data-settings-target="mouse-hover.custom-shortcut"
-              id="mh-custom-row"
-              hidden
-            >
-              <label for="mh-custom-key" data-i18n="ui_2a9e6b41">自定义鼠标悬停快捷键</label>
-              <div class="field">
-                <input
-                  type="text"
-                  id="mh-custom-key"
-                  placeholder="Alt+Z"
-                  data-i18n-placeholder="ui_7d3c5f29"
-                />
-              </div>
-              <div class="hint" data-i18n="ui_7d3c5f29">请手动输入</div>
-            </div>
-            <!--
-              使用方式（原版 settingsV2.mouseHover.usage / usageDescription）：
-              原版在悬停页顶部有一段说明，告诉用户「悬停段落 + 按快捷键」的操作方式。
-            -->
-            <p class="scope-note" data-i18n="ui_4b8e2d73">
-              鼠标悬停段落时，按下右侧快捷键即可翻译该段落
-            </p>
-            <div class="actions">
-              <button type="button" class="primary" id="mh-save" data-i18n="ui_59ddda3f">
-                保存悬停翻译设置
-              </button>
-              <span class="hint" id="mh-status" role="status" aria-live="polite"></span>
-            </div>
           </div>
         </section>
         <hr class="section-divider" />

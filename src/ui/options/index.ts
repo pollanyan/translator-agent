@@ -3166,6 +3166,12 @@ function syncMouseHoverRows(): void {
   //   `enabled = generalRule.mouseHoverHoldKey !== "Off"`。
   // CSS：`.settings-v2-hover-block.is-disabled { opacity: .5 }`（options-v2.css:884）。
   const enabled = mhTrigger.value !== 'Off'
+  // F-150：原版 enable 卡的开关（`entry.js:138434` 的 `c(wo,{checked:enabled})`）
+  //   就是「是否启用」，由 `I8e()`（`:138404`）写入 `mouseHoverHoldKey`：
+  //   开 ⇒ 上次按键（`mouseHoverPreferenceKey`，默认 Ctrl），关 ⇒ `"Off"`。
+  //   ⇒ 它和触发键下拉是同一状态的两个视图，这里保持同步。
+  const enableSwitch = document.getElementById('mh-enable') as HTMLInputElement | null
+  if (enableSwitch) enableSwitch.checked = enabled
   for (const key of ['mouse_hover.service', 'mouse_hover.usage']) {
     const card = document.querySelector<HTMLElement>(`[data-v2-card-group="${key}"]`)
     if (!card) continue
@@ -3201,6 +3207,7 @@ async function saveMouseHoverSettings(): Promise<void> {
       },
     },
   })
+  if (!mhStatus) return
   if (!response.ok) {
     mhStatus.textContent = response.error.message
     mhStatus.classList.add('error')
@@ -3499,7 +3506,8 @@ const selService = el<HTMLSelectElement>('sel-service')
  */
 const mhTrigger = el<HTMLSelectElement>('mh-trigger')
 const mhEffect = el<HTMLSelectElement>('mh-effect')
-const mhStatus = el<HTMLSpanElement>('mh-status')
+// ⚠️ F-150：原版悬停页**没有保存按钮/状态行**（逐项自动保存）⇒ 该节点已移除。
+const mhStatus = document.getElementById('mh-status') as HTMLSpanElement | null
 /** 「启用悬停翻译」开关（原版 `generalRule.mouseHoverEnable`）。 */
 /** 鼠标长按延迟（原版 `generalRule.mousePressHoldTranslateDelay`）。 */
 const mhDelay = el<HTMLInputElement>('mh-delay')
@@ -5204,12 +5212,36 @@ function bindEvents(): void {
   el<HTMLButtonElement>('p-save').addEventListener('click', () => void savePreferences())
   // v0.0.82：划词翻译 / 鼠标悬停翻译的配置保存。
   el<HTMLButtonElement>('sel-save').addEventListener('click', () => void saveSelectionSettings())
-  el<HTMLButtonElement>('mh-save').addEventListener('click', () => void saveMouseHoverSettings())
+  // ⚠️ F-150：原版悬停页**没有保存按钮**（`uPe()` 的 `A()` 逐项自动保存，
+  //   `entry.js:138420`）。该按钮已从 HTML 移除 ⇒ 绑定改为可选，
+  //   否则 `el()` 抛「缺少元素」会中断整个 init()。
+  // F-150：原版悬停页**逐控件自动保存**（`uPe()` 的 `A()` → `saveSettings`，
+  //   `entry.js:138415`；每个 `onChange` 都调它）⇒ 没有「保存」按钮。
+  //   这里把同样的行为挂到控件上（保留 `mh-save` 的历史接线以防万一）。
+  for (const id of ['mh-trigger', 'mh-effect', 'mh-delay', 'mh-custom-key', 'mh-service']) {
+    document.getElementById(id)?.addEventListener('change', () => void saveMouseHoverSettings())
+  }
+  document.getElementById('mh-save')?.addEventListener('click', () => void saveMouseHoverSettings())
   el<HTMLSelectElement>('sel-trigger').addEventListener('change', () => syncSelectionTriggerRows())
   // 启用开关变了 ⇒ 四张后续卡的禁用态跟着变（原版 `:126273` 的 `is-disabled`）。
   el<HTMLInputElement>('sel-enable').addEventListener('change', () => syncSelectionTriggerRows())
   // 悬停翻译的触发键变了 ⇒ 条件显示的行跟着变（原版 options_v2/entry.js:138479）。
   el<HTMLSelectElement>('mh-trigger').addEventListener('change', () => syncMouseHoverRows())
+  // F-150：enable 开关（原版 `entry.js:138434`）与触发键是同一状态的两种视图：
+  //   开 ⇒ 触发键设为「上次记住的键」（`mouseHoverPreferenceKey`，缺省 Ctrl），
+  //   关 ⇒ 触发键设 `"Off"`（原版 `I8e()`，`:138404`）。
+  document.getElementById('mh-enable')?.addEventListener('change', (event) => {
+    const on = (event.target as HTMLInputElement).checked
+    if (on) {
+      const remembered = mhTrigger.querySelector<HTMLOptionElement>(
+        'option[value="Ctrl"], option[value="Alt"]:not([disabled])',
+      )
+      mhTrigger.value = remembered?.value ?? 'Ctrl'
+    } else {
+      mhTrigger.value = 'Off'
+    }
+    syncMouseHoverRows()
+  })
   // modern 外壳转换行后派发 ⇒ 重新同步条件显示行。
   document.addEventListener('imt-refresh-conditional-rows', () => {
     syncMouseHoverRows()

@@ -203,6 +203,10 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
   //   而 `En()` 的 `focus()` 只对可聚焦元素有效。重建行时掉了这个属性
   //   ⇒ 搜索跳过去后高亮有了但**焦点没落**（实测 `activeElement` 仍是 `BODY`）。
   modernRow.tabIndex = -1
+  // F-149：快捷键行的两个判定要在 copy 块**之外**也可见（右侧控件分支要用）。
+  const isShortcut = rowClass?.includes('shortcut-row') ?? false
+  const hasManagedHint =
+    !!row.querySelector('.settings-v2-shortcut-browser-link') || row.dataset.v2ManagedHint === '1'
   if (copySource || hint || (isReentry && existingCopy)) {
     // 原版 copy 类随行类走：`.settings-v2-form-copy`（form/场景页）、
     // `.settings-v2-general-copy`（基本设置通用偏好）、网页区是裸 `<span>`。
@@ -226,7 +230,6 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
     // ⚠️ 原版快捷键页的 copy 是 `<h3>` + `<p>`（`options-v2.css:1413-1415`：
     //   `.settings-v2-shortcut-row h3` / `.settings-v2-shortcut-row p`），
     //   其余页是 `strong` + `small`。
-    const isShortcut = rowClass?.includes('shortcut-row') ?? false
     if (title) copy.appendChild(createEl(isShortcut ? 'h3' : 'strong', '', title))
     if (desc) copy.appendChild(createEl(isShortcut ? 'p' : 'small', '', desc))
     // ⚠️ 2026-12-03：快捷键行还要带上原版 `V2t()` 的尾巴
@@ -247,10 +250,7 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
     //   ⇒ 用它作为「这是 native 快捷键行」的判据，与 rowClass 解耦。
     // ⚠️ 首跑会把 `.hint` 拆进 `p/small`，**按钮随之丢失** ⇒ 首跑时把
     //   「这行带 native 提示」记进 dataset，二跑（重组卡片）从 dataset 读回。
-    const hasManagedHint =
-      !!row.querySelector('.settings-v2-shortcut-browser-link') || row.dataset.v2ManagedHint === '1'
     if (hasManagedHint) modernRow.dataset.v2ManagedHint = '1'
-    const managedHint = hasManagedHint ? true : null
     if (hasManagedHint && desc) {
       const para = copy.querySelector('p')
       if (para) {
@@ -271,7 +271,6 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
         )
       }
     }
-    void managedHint // 首跑来源标记
     modernRow.appendChild(copy)
   }
   if (liveHint) modernRow.appendChild(liveHint)
@@ -300,6 +299,27 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
       //   `options-v2-webpage.css:13`：`display:block; width:96px`）。
       if (isNumberRow && node.tagName === 'INPUT' && (node as HTMLInputElement).type === 'number') {
         modernRow.appendChild(createNumberStepper(node as HTMLInputElement, label))
+        continue
+      }
+      // ⚠️ F-149：快捷键行的右侧控件按原版 `q2t()`（`entry.js:116160-116188`）
+      //   分两种：
+      //     `e.native ? c("code",{class:"settings-v2-shortcut-native-value"}, 按键名||"—")
+      //              : c(ld /* 录制框 */)`
+      //   原生（浏览器管理）的快捷键**不可录制** ⇒ 显示只读 `code`（`⌥+A`/`—`），
+      //   不是空白 input。我方此前把 legacy `<input readonly>` 原样摆出 ⇒
+      //   右侧是空白框（值在 `value` 里但无样式/无按键名映射）。
+      if (isShortcut && node.tagName === 'INPUT' && (node as HTMLInputElement).type === 'text') {
+        const input = node as HTMLInputElement
+        if (hasManagedHint) {
+          // `settings-v2-shortcut-native-value`：140x40、居中、#999、1px 描边。
+          const code = createEl('code', 'settings-v2-shortcut-native-value')
+          code.textContent = input.value.trim() || '—'
+          modernRow.appendChild(code)
+        } else {
+          // 录制框：原版 `input.shortcut-recorder__input`（140x40、居中、16px）。
+          input.classList.add('shortcut-recorder__input')
+          modernRow.appendChild(input)
+        }
         continue
       }
       modernRow.appendChild(node)
@@ -663,7 +683,10 @@ export function rebuildCardsByMarker(
     if (spec.description) headerCopy.appendChild(createEl('p', '', spec.description))
     header.appendChild(headerCopy)
     card.appendChild(header)
-    const inner = createEl('div', 'settings-v2-webpage-card')
+    // ⚠️ 原版快捷键页的卡是 `.settings-v2-shortcut-card`（`options-v2.css:1410`：
+    //   `flex; column; gap:24; padding:16; border:1px; radius:16; surface`），
+    //   **不是**网页区的 `.settings-v2-webpage-card` —— 后者是 gap:24 无 padding。
+    const inner = createEl('div', 'settings-v2-shortcut-card')
     for (const row of byCard.get(spec.key) ?? []) {
       // ⚠️ 2026-12-03（行级复验）：快捷键页的行是
       //   `.settings-v2-shortcut-row`（`min-height:41; gap:24`，
@@ -675,6 +698,12 @@ export function rebuildCardsByMarker(
     card.appendChild(inner)
     column.appendChild(card)
   }
+  // ⚠️ F-149：原版快捷键 panel 的**直接子节点**就是 5 个平级
+  //   `section.settings-v2-section`（实测 732x335 / 217 / 178 / 477 / 113）。
+  //   我们此前把 3 张卡塞进 `div.settings-v2-content-column-inner` ⇒ panel 下
+  //   只有 1 个 732x1042 的盒子。`display:contents`（同 `groupSectionCards`
+  //   的 F-147 处置）让卡直接参与 panel 布局，wrapper 不生成盒子。
+  column.classList.add('settings-v2-contents')
   body.replaceChildren(column)
 
   // 与 `groupSectionCards` 一致：分组后不再保留分区自身的总标题
@@ -687,6 +716,17 @@ export function rebuildCardsByMarker(
   } else if (ownTitle) {
     ownTitle.style.display = 'none'
   }
+
+  // ⚠️ F-149：与 `groupSectionCards`（F-147）一致 —— 原版 panel 的**直接子节点**
+  //   就是各 `section.settings-v2-section`。legacy `section.card.section` 是我们
+  //   为保留 `id` / `data-section` 而留下的锚点（F-143），它若仍是 `display:block`
+  //   就会把 3 张卡包成一个大盒子（实测 panel 下只有 1 个 732x1042）。
+  const legacy = section.closest<HTMLElement>('section.card.section') ?? section
+  legacy.classList.remove('card', 'section')
+  legacy.classList.add('settings-v2-contents')
+  // `rebuildCardsByMarker` 的 column 是 `body`（`.card-body`）的子节点，
+  // body 的 `padding:20px 22px 24px` 会削窄卡片（732 → 688）且多一层盒子。
+  body.classList.add('settings-v2-contents')
 }
 
 export function buildGeneralSections(
@@ -1261,6 +1301,26 @@ export function groupSectionCards(
 ): void {
   const body = section.querySelector<HTMLElement>('.card-body')
   if (!body) return
+
+  // ⚠️ F-150：若 HTML 里**已经**按原版写好了 `section.settings-v2-<page>-block` /
+  //   `translation-service-setting` 结构（悬停页 v0.0.140 起），不要再走分组
+  //   —— 分组会把行搬进自造的 section、与原版段重复（实测变成 5 段）。
+  //   只把它外面那层 legacy 壳设成 `display:contents`，让原版段直接参与 panel 布局。
+  if (body.querySelector(':scope > section')) {
+    const legacy = section.closest<HTMLElement>('section.card.section') ?? section
+    legacy.classList.remove('card', 'section')
+    legacy.classList.add('settings-v2-contents')
+    body.classList.add('settings-v2-contents')
+    const ownTitle = section.querySelector<HTMLElement>(':scope > h2, :scope > .card-head > h2')
+    const head = (ownTitle?.closest('.card-head') as HTMLElement | null) ?? null
+    if (head) {
+      head.hidden = true
+      head.style.display = 'none'
+    } else if (ownTitle) {
+      ownTitle.style.display = 'none'
+    }
+    return
+  }
 
   const byCard = new Map<string, HTMLElement[]>()
   for (const marker of [...body.querySelectorAll<HTMLElement>('[data-v2-card]')]) {
