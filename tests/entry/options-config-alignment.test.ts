@@ -269,8 +269,9 @@ describe('保存：写进正确的配置字段', () => {
     style.value = 'icon'
     const read = document.getElementById('sel-auto-read') as HTMLInputElement
     read.checked = true
-    const save = document.getElementById('sel-save') as HTMLButtonElement
-    save.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    // F-151：原版划词页逐控件自动保存，没有「保存」按钮 ⇒ 触发 change。
+    style.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    read.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(8)
     const rule = sentPatches.at(-1)?.generalRule as
       { selectionTranslation?: Record<string, unknown> } | undefined
@@ -287,9 +288,8 @@ describe('保存：写进正确的配置字段', () => {
     sentPatches.length = 0
     const trigger = document.getElementById('sel-trigger') as HTMLSelectElement
     trigger.value = 'mini'
+    // F-151：原版划词页逐控件自动保存（触发键 change 即写回）。
     trigger.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
-    const save = document.getElementById('sel-save') as HTMLButtonElement
-    save.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)
     const rule = sentPatches.at(-1)?.generalRule as
       { selectionTranslation?: Record<string, unknown> } | undefined
@@ -300,9 +300,8 @@ describe('保存：写进正确的配置字段', () => {
     sentPatches.length = 0
     const trigger = document.getElementById('sel-trigger') as HTMLSelectElement
     trigger.value = 'direct'
+    // F-151：原版划词页逐控件自动保存（触发键 change 即写回）。
     trigger.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
-    const save = document.getElementById('sel-save') as HTMLButtonElement
-    save.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)
     const rule = sentPatches.at(-1)?.generalRule as
       { selectionTranslation?: Record<string, unknown> } | undefined

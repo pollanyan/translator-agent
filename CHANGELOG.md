@@ -4,6 +4,31 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-03 版本 0.0.142（划词页 5 段骨架 + 规则段逐像素）**:
+>
+> 原版 732×**116 / 135 / 281 / 114 / 159**；我方修前 116 / 129 / 260 / 102 / 143。
+> 修后 116 / 129 / 260 / **114** / 143 —— 首段与「规则与例外」两段**逐像素一致**。
+>
+> **① 「规则与例外」按原版重建**：`section.selection-block > h2 + div.scene-card
+> .selection-rules-card > div(strong + p) + a.action--regular`（`options-v2.css:913-916`）。
+> 我方此前只有一个 `div.rule-summary`、链接文案是「翻译规则」（原版「管理规则」）、
+> 链接类名是自造的 `--neutral`（原版无此类，尺寸来自 `--regular` 的 82×40）。
+> ⇒ 114 与原版完全一致。
+>
+> **② 混合态分组的判据修正**（`groupSectionCards` / `rebuildCardsByMarker`）：
+> 划词页部分段是原版 `section`、部分仍是 legacy `.row`。此前用
+> `closest('section')` 判断「已收编」会把所有行都算进去（legacy 外壳本身也是
+> `section.card.section`）⇒ 整页只剩 1 段。改为只认原版段类名
+> （`-selection-block` / `-hover-block` / `-translation-service-setting` /
+> `-shortcut-section`），并只在 `section[data-settings-target]` 已存在时跳过该段
+> （不能只比 target —— 行的 target 与 spec.key 同名，会误跳整段）。
+>
+> **③ 删划词页的 `sel-save` / `sel-status`**：原版逐控件自动保存
+> （`entry.js:126279`），没有保存按钮。绑定改可选 + 给触发键/服务/朗读/同语言
+> 四个控件挂 `change` 自动保存；两处测试契约同步改为触发 `change`。
+>
+> `check` 2071/2071、`lint` 干净、i18n 0 死键 0 残留。
+
 > **2026-12-03 版本 0.0.141（悬停页三段全对齐）**:
 >
 > 原版 732×**134 / 135 / 239**；我方修前 1 段 + 3 块残留，修后

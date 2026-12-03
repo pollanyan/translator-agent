@@ -1306,7 +1306,19 @@ export function groupSectionCards(
   //   `translation-service-setting` 结构（悬停页 v0.0.140 起），不要再走分组
   //   —— 分组会把行搬进自造的 section、与原版段重复（实测变成 5 段）。
   //   只把它外面那层 legacy 壳设成 `display:contents`，让原版段直接参与 panel 布局。
-  if (body.querySelector(':scope > section')) {
+  // ⚠️ 只在该页**所有**行都已被原版 section 收编时才整体跳过（悬停页 v0.0.140）；
+  //   划词页是混合态（部分行在 `<section>` 里、部分仍是 legacy 行）⇒ 不能跳，
+  //   只把已在 section 里的行排除出分组，其余照常分组。
+  // ⚠️ legacy 外壳本身也是 `section.card.section` ⇒ 不能用 `closest('section')`
+  //   判断（会把所有行都算成「已收编」）。只认**原版场景段**的类名。
+  const inScene = (el: Element): boolean =>
+    !!el.closest(
+      '.settings-v2-selection-block, .settings-v2-hover-block, .settings-v2-translation-service-setting, .settings-v2-shortcut-section',
+    )
+  const looseRows = [...body.querySelectorAll<HTMLElement>('[data-v2-card]')].filter(
+    (row) => !inScene(row),
+  )
+  if (looseRows.length === 0 && body.querySelector(':scope > section')) {
     const legacy = section.closest<HTMLElement>('section.card.section') ?? section
     legacy.classList.remove('card', 'section')
     legacy.classList.add('settings-v2-contents')
@@ -1356,6 +1368,18 @@ export function groupSectionCards(
       'section',
       isScene ? sceneSectionClass(spec.key) : 'settings-v2-card-group',
     )
+    // ⚠️ F-151：若 HTML 里**已经**有这一段的原版 `section`（带
+    //   `data-settings-target` 且在同页 panel 内），跳过 —— 否则同一段出两张卡
+    //   （实测划词「规则与例外」重复 114 + 27）。判据用 `data-settings-target`
+    //   与 spec key 的别名，而不是 `data-v2-card`（后者是**行**的标记）。
+    if (isScene) {
+      // ⚠️ 必须是**已构建好的原版段**（`section` 且类名含 `-block` / `-setting`），
+      //   **不能**是 legacy 的 `.row` —— 行的 `data-settings-target` 与 spec.key
+      //   同名（`selection-translation.service`），会把整段误跳过（实测服务段消失）。
+      const target = ORIGINAL_TARGET_ALIAS[spec.key] ?? spec.key
+      const existing = section.querySelector(`section[data-settings-target="${target}"]`)
+      if (existing) continue
+    }
     if (isScene) {
       // ⚠️ 只有**启用卡**带原版的 section 级 target
       //（`data-settings-target="selection-translation.enabled"`，

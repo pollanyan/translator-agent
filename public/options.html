@@ -1808,6 +1808,32 @@
                 划词翻译可使用独立服务，不影响网页翻译
               </span>
             </div>
+            <section
+              class="settings-v2-section settings-v2-selection-block"
+              data-settings-target="selection-translation.rules"
+              tabindex="-1"
+            >
+              <h2 data-i18n="ui_95676f2e">规则与例外</h2>
+              <div
+                class="settings-v2-scene-card settings-v2-selection-card settings-v2-selection-rules-card"
+                data-v2-selection-rules
+              >
+                <!-- 原版 `options-v2.css:913-916`：卡是 flex + space-between + gap:16，
+                   左侧 `div`(min-width:0) 含 strong + p(margin:2px 0 0)，
+                   右侧 `a.action--neutral`(82x40「管理规则」)。 -->
+                <div>
+                  <strong data-i18n="ui_ca5639ee">屏蔽网站</strong>
+                  <p data-i18n="ui_2606e4c8">可为特定网站设置规则，禁止在该网站使用划词翻译。</p>
+                </div>
+                <a
+                  class="settings-v2-action settings-v2-action--regular"
+                  id="sel-rules-link"
+                  href="#translation-rules?target=translation-rules.selection-translation"
+                  data-i18n="ui_7dcc4b78"
+                  >管理规则</a
+                >
+              </div>
+            </section>
             <div
               class="row"
               data-v2-card="selection-translation.result"
@@ -1843,34 +1869,6 @@
               写入 `generalRule.selectionTranslation.urlPattern.excludeMatches`
               （content 侧 `PO()` 只看 `excludeMatches`，`content_main/ose.js:1643-1651`）。
             -->
-            <div
-              class="row"
-              data-v2-card="selection-translation.rules"
-              data-settings-target="selection-translation.rules"
-              data-v2-selection-rules
-            >
-              <div class="settings-v2-rule-summary">
-                <span class="settings-v2-rule-summary-copy">
-                  <strong data-i18n="ui_ca5639ee">屏蔽网站</strong>
-                  <small data-i18n="ui_2606e4c8">
-                    可为特定网站设置规则，禁止在该网站使用划词翻译
-                  </small>
-                </span>
-                <a
-                  class="settings-v2-primary-link"
-                  id="sel-rules-link"
-                  href="#translation-rules?target=translation-rules.selection-translation"
-                  data-i18n="ui_7d3e1a58"
-                  >翻译规则</a
-                >
-              </div>
-            </div>
-            <div class="actions">
-              <button type="button" class="primary" id="sel-save" data-i18n="ui_59ddda3f">
-                保存划词翻译设置
-              </button>
-              <span class="hint" id="sel-status" role="status" aria-live="polite"></span>
-            </div>
           </div>
         </section>
         <hr class="section-divider" />

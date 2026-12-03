@@ -4215,3 +4215,23 @@ body.settings-v2-body .settings-v2-hover-trigger-select {
  * 显式给 column + gap 12（原版实测：97 = 41 + 12 + 32 + 12），
  * 由 `.hover-mouse-trigger` 的 gap:24 会被 summary 的 12px 顶替。
  * ⚠️ 实测原版 wrapper gap 是 24 → 但两行高 41/32 + 24 = 97 恰好吻合。 */
+
+/* F-151：划词「规则与例外」卡（原版 `options-v2.css:913-916`）
+ *   `.settings-v2-selection-rules-card`        flex; center; space-between; gap:16
+ *   `> div`                                   min-width:0
+ *   `p`                                       margin:2px 0 0
+ *   右侧 `a.action.action--regular`           82x40（`--regular` 形态）
+ * 我方漏了卡级 flex 与按钮的 `--regular` 尺寸 ⇒ 内层 div 51（原版 41）、
+ * 按钮 58x23（原版 82x40）。 */
+body.settings-v2-body .settings-v2-selection-rules-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+body.settings-v2-body .settings-v2-selection-rules-card > div {
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-selection-rules-card p {
+  margin: 2px 0 0;
+}

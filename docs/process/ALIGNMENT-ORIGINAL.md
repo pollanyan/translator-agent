@@ -11741,3 +11741,51 @@ header 内部 39 vs 27 是 flex 换行算法的副作用，不影响段落总高
 
 **仍差（已登记）**：`service-test-group`（「测试服务」按钮，104×40）会真实发请求
 验证服务可用性，属功能未实现 ⇒ 未摆空壳，按钮组整块不摆。
+
+## F-151 · 划词页 5 段骨架 + 「规则与例外」逐像素（v0.0.142）
+
+原版 732×**116 / 135 / 281 / 114 / 159**；修后 116 / 129 / 260 / **114** / 143。
+
+### 「规则与例外」按原版重建（`options-v2.css:913-916`）
+
+```js
+// entry.js:126420 附近
+c("section", { class: "settings-v2-section settings-v2-selection-block", … children: [
+  c("h2", { children: t("settingsV2.selection.rules") }),
+  c("div", { class: "settings-v2-scene-card settings-v2-selection-card settings-v2-selection-rules-card",
+    children: [
+      c("div", { children: [c("strong", …), c("p", …)] }),
+      c("a", { class: "action action--neutral", href: "#translation-rules?target=…" }),
+]})]})
+```
+
+我方此前：只有一个 `div.rule-summary`、链接文案「翻译规则」（原版「管理规则」）、
+链接类名自造 `--neutral`（原版没有这个类，82×40 尺寸来自 `.settings-v2-action--regular`）。
+补齐后 **732×114 与原版完全一致**（内层 div 41、按钮 82×40）。
+
+### 混合态分组的两个判据 bug（`groupSectionCards`）
+
+划词页是**混合态**：部分段已按原版写成 `section`、部分仍是 legacy `.row`。
+
+1. **`closest('section')` 不能判断「已收编」** —— legacy 外壳本身就是
+   `section.card.section`，所有行都会被算进去 ⇒ 整页只剩 1 段（实测 114）。
+   改为只认原版段类名：`-selection-block` / `-hover-block` /
+   `-translation-service-setting` / `-shortcut-section`。
+2. **不能只比 `data-settings-target`** —— 行的 target 与 spec.key 同名
+   （`selection-translation.service`），会把整段误跳过（实测服务段消失）。
+   必须是 `section[data-settings-target="…"]`。
+
+### 删划词页保存按钮
+
+原版 `entry.js:126279` 附近的每个 `onChange` 都调 `saveSettings`，
+**没有**「保存划词翻译设置」按钮。删 `sel-save` / `sel-status`
+（绑定全部改 `getElementById()?.`，否则 `el()` 抛错中断 init —— 实测 50 个测试红），
+给触发键 / 服务 / 自动朗读 / 同语言四个控件挂 `change` 自动保存。
+
+### 仍差
+
+| 段 | 原版 | 我方 | 原因 |
+|:---|:---|:---|:---|
+| 翻译服务 | 135 | 129 | `service-test-group`（测试按钮 104×40）功能未实现 |
+| 使用方式 | 281 | 260 | `fieldset.control-group` 242 vs 我方 `div.scene-card` 233 |
+| 结果行为 | 159 | 143 | 原版 `label.selection-result-row` 21/41，我方两条 `general-row` 41/41 |

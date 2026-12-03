@@ -1159,10 +1159,6 @@
     "message": "请手动输入，例如 Alt+Z、Ctrl+E 或 Cmd",
     "description": "请手动输入，例如 Alt+Z、Ctrl+E 或 Cmd"
   },
-  "ui_7d3e1a58": {
-    "message": "管理规则",
-    "description": "管理规则"
-  },
   "ui_7d3e9c16": {
     "message": "开启学习模式",
     "description": "开启学习模式"
@@ -1186,6 +1182,10 @@
   "ui_7dc23478": {
     "message": "双语对照",
     "description": "双语对照"
+  },
+  "ui_7dcc4b78": {
+    "message": "管理规则",
+    "description": "管理规则"
   },
   "ui_7debf9cb": {
     "message": "设置",
@@ -1434,6 +1434,10 @@
   "ui_94cf2dfc": {
     "message": "当前页面不可翻译",
     "description": "当前页面不可翻译"
+  },
+  "ui_95676f2e": {
+    "message": "规则与例外",
+    "description": "规则与例外"
   },
   "ui_965b7d84": {
     "message": "触发按键",

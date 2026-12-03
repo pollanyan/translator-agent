@@ -3113,10 +3113,12 @@ async function saveSelectionSettings(): Promise<void> {
     },
   })
   if (!response.ok) {
+    if (!selStatus) return
     selStatus.textContent = response.error.message
     selStatus.classList.add('error')
     return
   }
+  if (!selStatus) return
   selStatus.classList.remove('error')
   selStatus.textContent = t('ui_cdfab96f')
 }
@@ -3503,7 +3505,8 @@ const selTrigger = el<HTMLSelectElement>('sel-trigger')
 const selIconMode = el<HTMLSelectElement>('sel-icon-mode')
 const selIconModeRow = el<HTMLDivElement>('sel-icon-mode-row')
 const selSameLang = el<HTMLSelectElement>('sel-same-lang')
-const selStatus = el<HTMLSpanElement>('sel-status')
+// ⚠️ F-151：原版划词页同样逐控件自动保存，没有保存按钮/状态行 ⇒ 节点已移除。
+const selStatus = document.getElementById('sel-status') as HTMLSpanElement | null
 /** 划词图标样式（原版 `selectionTranslation.iconStyle`）。 */
 const selIconStyle = el<HTMLSelectElement>('sel-icon-style')
 /** 自动朗读译文（原版 `selectionTranslation.enableAutoRead`；本项目未实现 TTS）。 */
@@ -5223,7 +5226,12 @@ function bindEvents(): void {
   el<HTMLButtonElement>('p-terms-add').addEventListener('click', () => addTermRow())
   el<HTMLButtonElement>('p-save').addEventListener('click', () => void savePreferences())
   // v0.0.82：划词翻译 / 鼠标悬停翻译的配置保存。
-  el<HTMLButtonElement>('sel-save').addEventListener('click', () => void saveSelectionSettings())
+  // F-151：原版划词页逐控件自动保存（`entry.js:126279` 附近的 `saveSettings`），
+  //   没有保存按钮 ⇒ 与悬停页同处置：绑定改可选 + 给控件挂 change 自动保存。
+  for (const id of ['sel-trigger', 'sel-service', 'sel-auto-read', 'sel-same-lang']) {
+    document.getElementById(id)?.addEventListener('change', () => void saveSelectionSettings())
+  }
+  document.getElementById('sel-save')?.addEventListener('click', () => void saveSelectionSettings())
   // ⚠️ F-150：原版悬停页**没有保存按钮**（`uPe()` 的 `A()` 逐项自动保存，
   //   `entry.js:138420`）。该按钮已从 HTML 移除 ⇒ 绑定改为可选，
   //   否则 `el()` 抛「缺少元素」会中断整个 init()。
