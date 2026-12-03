@@ -187,10 +187,6 @@
     "message": "Translate main area / show original",
     "description": "翻译页面主要区域/显示原文"
   },
-  "ui_1a7c3e58": {
-    "message": "How selection translation is triggered",
-    "description": "选择文字后的触发方式"
-  },
   "ui_1bcdb02d": {
     "message": "Translate / restore",
     "description": "翻译 / 还原"
@@ -799,10 +795,6 @@
     "message": "Custom Settings",
     "description": "自定义设置"
   },
-  "ui_5b7e2c19": {
-    "message": "Press the key after selecting text to translate",
-    "description": "选中文字后按该键触发翻译"
-  },
   "ui_5b8c7d21": {
     "message": "Interface Language",
     "description": "界面语言"
@@ -866,10 +858,6 @@
   "ui_5e2a8c19": {
     "message": "Go to Import / Export",
     "description": "前往导入 / 导出"
-  },
-  "ui_5e3a7c19": {
-    "message": "Icon style shown after selecting text",
-    "description": "选择文字后显示的图标样式"
   },
   "ui_5e564276": {
     "message": "Leave blank to keep the saved key",

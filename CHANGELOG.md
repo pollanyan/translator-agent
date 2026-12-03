@@ -4,6 +4,28 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-03 版本 0.0.144（划词「使用方式」按原版重建）**:
+>
+> 原版 732×**281**，我方修前 260。修后 **285**（差 4）。
+>
+> 按原版 `entry.js:126400` 附近重建：`fieldset.settings-v2-control-group` >
+> `div.scene-card.selection-mode-card.has-details`（内含 `selection-mode-grid`）
+> + `div.selection-mode-details`（内含 `selection-setting-row`）。
+> 我方此前是一个 `div.scene-card` 里两条 legacy `general-row`。
+>
+> **三处 CSS**：① `control-group{min-width:0;margin:0;padding:0;border:0}`
+> （`options-v2.css:384`）—— 缺它时 fieldset 默认 padding 把宽度削成 703；
+> ② `selection-mode-details{flex;column;gap:24;padding:16px 32px;margin-top:-1px;
+> border:1px;radius:0 0 16px 16px;灰底}`（`:909`）+
+> `selection-setting-row{flex;center;space-between;gap:24}`（`:910`）；
+> ③ flex 子项的 `[hidden]` 仍占 gap ⇒ 必须 `display:none !important`，
+> 否则两行隐藏行把 details 从 116 撑到 193。
+>
+> **划词页最终 5 段**：116 / 129(原 135) / 285(原 281) / 114 / 160(原 159)
+> —— 三段逐像素、两段差 ≤ 6px。
+>
+> `check` 2071/2071、i18n 0 死键 0 残留。
+
 > **2026-12-03 版本 0.0.143（划词「结果行为」逐像素 + 服务段收尾）**:
 >
 > **① 「结果行为」按原版重建**（`entry.js:126470`、`options-v2.css:918-919`）：

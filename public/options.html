@@ -1709,78 +1709,80 @@
               （`$g(_, { triggerMode: I })`，`:120726-120738` + `gDe()` `:120699-120713`）
               ⇒ 我们的 `triggerMode` 语义与原版**一致**（直接存 `mini`/`icon`/`direct`/键名）。
             -->
-            <div
-              class="row"
-              data-v2-card="selection-translation.usage"
+            <section
+              class="settings-v2-section settings-v2-selection-block"
               data-settings-target="selection-translation.trigger-mode"
-              data-v2-selection-modes
+              tabindex="-1"
             >
-              <label for="sel-trigger" data-i18n="ui_7b4e2f19">触发方式</label>
-              <div class="field">
-                <div class="settings-v2-selection-mode-grid" id="sel-mode-grid"></div>
-              </div>
-              <span class="hint" data-i18n="ui_1a7c3e58">选择文字后的触发方式</span>
-            </div>
-            <!-- 隐藏的同步载体：卡片单选 ↔ 原生 select（`options.js` 按 id 读写）。 -->
-            <select id="sel-trigger" hidden>
-              <option value="icon">显示划词图标</option>
-              <option value="direct">直接显示结果</option>
-              <option value="Ctrl">Ctrl</option>
-              <option value="Alt">Alt</option>
-              <option value="Shift">Shift</option>
-              <option value="mini">小圆点</option>
-            </select>
-            <!--
+              <h2 data-i18n="ui_874a41b3">使用方式</h2>
+              <fieldset class="settings-v2-control-group">
+                <!-- 原版 `entry.js:126400` 附近：`fieldset.control-group` >
+                   `div.scene-card.selection-mode-card.has-details`（mode-grid）
+                   + `div.selection-mode-details`（setting-rows）。
+                   CSS：`options-v2.css:901-912`。 -->
+                <div
+                  class="settings-v2-scene-card settings-v2-selection-card settings-v2-selection-mode-card has-details"
+                  data-v2-selection-modes
+                >
+                  <div class="settings-v2-selection-mode-grid" id="sel-mode-grid"></div>
+                </div>
+                <div class="settings-v2-selection-mode-details">
+                  <!-- 隐藏的同步载体：卡片单选 ↔ 原生 select（`options.js` 按 id 读写）。 -->
+                  <select id="sel-trigger" hidden>
+                    <option value="icon">显示划词图标</option>
+                    <option value="direct">直接显示结果</option>
+                    <option value="Ctrl">Ctrl</option>
+                    <option value="Alt">Alt</option>
+                    <option value="Shift">Shift</option>
+                    <option value="mini">小圆点</option>
+                  </select>
+                  <!--
               「触发快捷键」：只在触发方式 = 快捷键时显示
               （原版 `selection-translation.shortcut`，`:126462-126495`）。
               写 `triggerMode`（键名）。
             -->
-            <div
-              class="row"
-              data-v2-card="selection-translation.usage"
-              data-settings-target="selection-translation.shortcut"
-              id="sel-shortcut-row"
-              hidden
-            >
-              <label for="sel-shortcut" data-i18n="ui_8c4e1b72">触发快捷键</label>
-              <div class="field">
-                <select id="sel-shortcut">
-                  <option value="Ctrl">Ctrl</option>
-                  <option value="Alt">Alt</option>
-                  <option value="Shift">Shift</option>
-                </select>
-              </div>
-              <span class="hint" data-i18n="ui_5b7e2c19">选中文字后按该键触发翻译</span>
-            </div>
-            <div
-              class="row"
-              data-v2-card="selection-translation.usage"
-              data-settings-target="selection-translation.icon-trigger-mode"
-              id="sel-icon-mode-row"
-              hidden
-            >
-              <label for="sel-icon-mode" data-i18n="ui_fe659f21">图标触发结果方式</label>
-              <select id="sel-icon-mode">
-                <option value="hover" data-i18n="ui_88c770f0">鼠标悬停触发</option>
-                <option value="click" data-i18n="ui_a2273ed2">点击触发</option>
-              </select>
-            </div>
-            <!--
+                  <div
+                    class="settings-v2-selection-setting-row"
+                    data-settings-target="selection-translation.shortcut"
+                    id="sel-shortcut-row"
+                    hidden
+                  >
+                    <span data-i18n="ui_8c4e1b72">触发快捷键</span>
+                    <select id="sel-shortcut">
+                      <option value="Ctrl">Ctrl</option>
+                      <option value="Alt">Alt</option>
+                      <option value="Shift">Shift</option>
+                    </select>
+                  </div>
+                  <div
+                    class="settings-v2-selection-setting-row"
+                    data-settings-target="selection-translation.icon-trigger-mode"
+                    id="sel-icon-mode-row"
+                    hidden
+                  >
+                    <span data-i18n="ui_fe659f21">图标触发结果方式</span>
+                    <select id="sel-icon-mode">
+                      <option value="hover" data-i18n="ui_88c770f0">鼠标悬停触发</option>
+                      <option value="click" data-i18n="ui_a2273ed2">点击触发</option>
+                    </select>
+                  </div>
+                  <!--
               划词图标样式（原版 options_v2/entry.js:126421 附近，
               文案 settingsV2.selection.iconStyle）：小圆点 / 划词图标（logo）。
             -->
-            <div
-              class="row"
-              data-v2-card="selection-translation.usage"
-              data-settings-target="selection-translation.icon-style"
-            >
-              <label for="sel-icon-style" data-i18n="ui_3c7a1e85">划词图标</label>
-              <select id="sel-icon-style">
-                <option value="mini" data-i18n="ui_9e2b6d41">小圆点</option>
-                <option value="icon" data-i18n="ui_5a8f3c72">划词图标（logo）</option>
-              </select>
-              <span class="hint" data-i18n="ui_5e3a7c19">选择文字后显示的图标样式</span>
-            </div>
+                  <div
+                    class="settings-v2-selection-setting-row"
+                    data-settings-target="selection-translation.icon-style"
+                  >
+                    <span data-i18n="ui_3c7a1e85">划词图标</span>
+                    <select id="sel-icon-style">
+                      <option value="mini" data-i18n="ui_9e2b6d41">小圆点</option>
+                      <option value="icon" data-i18n="ui_5a8f3c72">划词图标（logo）</option>
+                    </select>
+                  </div>
+                </div>
+              </fieldset>
+            </section>
 
             <!--
               自动朗读译文（原版 options_v2/entry.js:126495 附近，

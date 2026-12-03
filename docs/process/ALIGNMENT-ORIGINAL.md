@@ -11826,3 +11826,49 @@ c("section", { class: "settings-v2-section settings-v2-selection-block",
 `fieldset.settings-v2-control-group` > `div.scene-card.selection-mode-card(.has-details)`
 + `div.selection-mode-details`；我方是单个 `div.scene-card` 里两条 `general-row`
 （一条 158 包着 `selection-mode-grid`）。需逐个复刻 mode-card / details 两件套。
+
+### F-151 终 · 划词「使用方式」按原版重建（v0.0.144）
+
+| 段 | 原版 | 修前 | 修后 |
+|:---|:---|:---|:---|
+| 使用方式 | 281 | 260 | **285**（差 4） |
+
+原版结构（`entry.js:126400` 附近）：
+
+```js
+c("section", { class: "settings-v2-section settings-v2-selection-block",
+  "data-settings-target": "selection-translation.trigger-mode", children: [
+  c("h2", { children: t("settingsV2.selection.usage") }),
+  c("fieldset", { class: "settings-v2-control-group", children: [
+    c("div", { class: "settings-v2-scene-card settings-v2-selection-card settings-v2-selection-mode-card"
+               + (mode !== "direct" ? " has-details" : ""), children: [mode-grid…] }),
+    c("div", { class: "settings-v2-selection-mode-details", children: [
+      c("div", { class: "settings-v2-selection-setting-row", … }),  // icon-style
+      c("div", { class: "settings-v2-selection-setting-row", … }),  // icon-trigger-mode
+]})]})]})
+```
+
+三处 CSS 缺一不可：
+
+1. **`.settings-v2-control-group`**（`options-v2.css:384`）：
+   `min-width:0; margin:0; padding:0; border:0`。
+   缺它时 `fieldset` 的 UA padding 把内容宽度削成 703（原版 732）。
+2. **`.settings-v2-selection-mode-details`**（`:909`）：
+   `flex; column; gap:24; padding:16px 32px; margin-top:-1px; border:1px;
+   border-radius:0 0 16px 16px; background: var(--settings-surface-muted)`，
+   以及 `.settings-v2-selection-setting-row`（`:910`）`flex; center; space-between; gap:24`。
+3. **flex 子项的 `[hidden]` 仍占 gap** —— 必须
+   `display: none !important`。两行隐藏行会把 details 从 116 撑到 193。
+
+另外 setting-row 里的 select 是 compact 形态（`min-height:29; padding:4px 8px`，
+`:912`）⇒ 行高 29；我方的原生 select 默认 37 ⇒ 两行各多 8。
+
+### 划词页最终账（v0.0.144）
+
+| 段 | 原版 | 我方 | 差 |
+|:---|:---|:---|:---|
+| 划词翻译 | 116 | 116 | **0** |
+| 翻译服务 | 135 | 129 | 6（缺「测试服务」按钮组，功能未实现） |
+| 使用方式 | 281 | 285 | 4（`mode-grid` 的 tile 内文换行差异） |
+| 规则与例外 | 114 | 114 | **0** |
+| 结果行为 | 159 | 160 | 1（select 高度） |

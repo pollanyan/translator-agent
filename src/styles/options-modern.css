@@ -4257,3 +4257,73 @@ body.settings-v2-body .settings-v2-selection-result-row strong {
   font-weight: 500;
   line-height: 21px;
 }
+
+/* F-151 续：划词「使用方式」段（原版 `options-v2.css:384, 901-912`）
+ *   `.settings-v2-control-group`        min-width:0; margin:0; padding:0; border:0
+ *   `.settings-v2-selection-mode-card.has-details`  border-radius:16px 16px 0 0
+ *   `.settings-v2-selection-mode-details`           flex; column; gap:24;
+ *     padding:16px 32px; margin-top:-1px; border:1px; radius:0 0 16px 16px;
+ *     background: var(--settings-surface-muted)
+ *   `.settings-v2-selection-setting-row`           flex; center; space-between; gap:24
+ * 缺 control-group 的 reset 时 fieldset 默认 padding 把宽度削成 703（原版 732）。 */
+body.settings-v2-body .settings-v2-control-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+body.settings-v2-body .settings-v2-selection-mode-details {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  box-sizing: border-box;
+  padding: 16px 32px;
+  margin-top: -1px;
+  border: 1px solid var(--settings-border);
+  border-radius: 0 0 16px 16px;
+  background: var(--settings-surface-muted);
+}
+body.settings-v2-body .settings-v2-selection-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-selection-setting-row select,
+body.settings-v2-body .settings-v2-selection-setting-row > .settings-v2-select {
+  width: auto;
+  min-width: 0;
+}
+
+/* F-151 续：`selection-mode-details` 是 flex ⇒ 隐藏行必须 `display:none`
+ * （`[hidden]` 的 UA 规则被 `display:flex` 的子项保留，仍占 gap 位置）。
+ * 实测 3 行（两行 hidden）193，原版 2 行 116。 */
+body.settings-v2-body .settings-v2-selection-mode-details > [hidden] {
+  display: none !important;
+}
+
+/* F-151 续：原版 setting-row 里是 compact 自绘 select（`min-height:29; padding:4px 8px`，
+ * `options-v2.css:912`）⇒ 行高 29。我方的原生 select 默认 37 ⇒ 两行各多 8。 */
+body.settings-v2-body .settings-v2-selection-setting-row select {
+  min-height: 29px;
+  padding: 4px 8px;
+  font-size: 14px;
+  line-height: 21px;
+  border: 1px solid var(--settings-control-border);
+  border-radius: 6px;
+  background-color: transparent;
+}
+body.settings-v2-body
+  .settings-v2-selection-setting-row
+  > .settings-v2-select
+  .settings-v2-select-trigger {
+  min-height: 29px;
+  padding: 4px 8px;
+  text-align: right;
+  border: 0;
+  background-color: transparent;
+}

@@ -187,10 +187,6 @@
     "message": "翻译页面主要区域/显示原文",
     "description": "翻译页面主要区域/显示原文"
   },
-  "ui_1a7c3e58": {
-    "message": "选择文字后的触发方式",
-    "description": "选择文字后的触发方式"
-  },
   "ui_1bcdb02d": {
     "message": "翻译 / 还原",
     "description": "翻译 / 还原"
@@ -799,10 +795,6 @@
     "message": "自定义设置",
     "description": "自定义设置"
   },
-  "ui_5b7e2c19": {
-    "message": "选中文字后按该键触发翻译",
-    "description": "选中文字后按该键触发翻译"
-  },
   "ui_5b8c7d21": {
     "message": "界面语言",
     "description": "界面语言"
@@ -866,10 +858,6 @@
   "ui_5e2a8c19": {
     "message": "前往导入 / 导出",
     "description": "前往导入 / 导出"
-  },
-  "ui_5e3a7c19": {
-    "message": "选择文字后显示的图标样式",
-    "description": "选择文字后显示的图标样式"
   },
   "ui_5e564276": {
     "message": "留空则保持已保存的密钥不变",
