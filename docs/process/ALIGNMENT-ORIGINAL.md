@@ -11990,3 +11990,92 @@ c("div", { class: "settings-v2-import-export-page", children: [
 - **Google Drive 段**：需 Google OAuth 与 Drive API，SPEC §3.2 排除云端同步。
 - **术语库冲突记录行**（历史段第 3 行，65px）：需「术语库冲突快照」子系统
   （原版 `termHistoryReasonConflict` 等 20+ 键），本项目无此存储。
+
+### F-154 · 网页翻译范围三态 + 翻译逻辑接通（v0.0.147）
+
+**用户判定**（2026-12-03）：「基本设置·网页翻译范围未对齐，新插件不提供侧边栏，
+但这里是指待翻译网页侧边栏，你可能搞混了。对齐界面时，需要同步对齐翻译逻辑。」
+
+两件事都成立。
+
+#### 一、界面：2 选项下拉 → 3 选项卡片
+
+原版（`entry.js:134735-134800`，CSS `options-v2-webpage.css:31-100`）：
+
+| 节点 | 度量 |
+|:---|:---|
+| `section[data-settings-target="advanced.translation-area"]` | 732×**331** |
+| `div.settings-v2-webpage-area-options` | 698×128（`flex column; gap:12`） |
+| `div.settings-v2-webpage-area-heading` | 698×41（`strong` 14/500 lh21 + `small` 12/400 lh18） |
+| `div.settings-v2-webpage-choice-grid` | 698×75，**该卡专用 3 列**各 222 |
+| `label.settings-v2-webpage-choice` | 222×75，`padding:16; r8; flex; align-start; gap:8` |
+
+我方此前：2 选项 `<select>`（`main` / `body`），无 `area-options` 块，
+网格误用通用的 2 列。
+
+修后实测：section 732×**331**、grid 698×75（3×222）、heading 698×41、
+options 698×128 —— 全部逐像素一致。
+
+#### 二、翻译逻辑：复合状态从未接通
+
+原版三态**不是单个字段**（`entry.js:133190-133213`）：
+
+```js
+function SLe(cfg) {                                    // 配置 → UI
+  if (cfg.translationArea === "body") return "body";
+  if (cfg.generalRule.preTranslateLimiter?.["side.enableTranslate"]) return "main-side";
+  return "main";
+}
+function xLe(cfg, v) {                                 // UI → 配置
+  if (v === "body") return { ...cfg, translationArea: "body" };
+  return { ...cfg, translationArea: "main",
+    generalRule: { ...cfg.generalRule, preTranslateLimiter: {
+      ...cfg.generalRule.preTranslateLimiter, "side.enableTranslate": v === "main-side" } } };
+}
+```
+
+消费端（`content_main/entry.js:20389-20410`）：`translationArea:"body"` ⇒ 清空白名单与
+排除项；否则遍历 `preTranslateLimiter.keys`，某 key 的 `enableTranslate=false` 时
+把它的 `selectors` 并入 `excludeSelectors`（`side.selectors` = `nav, aside, #sidenav`）。
+
+**我方缺陷**：直接把 `s-area` 的值写进 `translationArea` ⇒ `"main-side"` 是**非法枚举值**，
+消费端 `=== "main"` 判断失败、`=== "body"` 也失败，静默落到默认行为
+⇒ **界面看着对，翻译范围错**（侧栏永远不译）。
+
+修复：新增 `resolveTranslationScope()` / `splitTranslationScope()` 照抄 `SLe`/`xLe`
+的分支顺序；`translationArea` 与 `preTranslateLimiter` 分别写入 patch 与其
+`generalRule` 合并。
+
+**三态打表实测**：
+
+| 选择 | `translationArea` | `side.enableTranslate` |
+|:---|:---|:---|
+| body | `body` | （保留旧值，不生效） |
+| main | `main` | **false** |
+| main-side | `main` | **true** |
+
+#### 三、消费端行为验证（决定性证据）
+
+造 `<main><article>…</article></main><aside id="sidenav">…</aside>` 页面，
+从 `popup.html` 发 `translate:page`，真翻译：
+
+| 范围 | 正文 | 侧栏 `<aside>` |
+|:---|:---|:---|
+| `main` | ✅ 译 | ❌ **不译**（保持原文） |
+| `main-side` | ✅ 译 | ✅ **译**（出现 `.immersive-translate-target-wrapper`） |
+
+#### 四、术语澄清（重要）
+
+| 说法 | 实际所指 | 处置 |
+|:---|:---|:---|
+| 「侧边栏翻译」/ `side.enableTranslate` / `scope.main-side` | **待翻译网页自身的 `<aside>`/`nav`/`#sidenav`** | **必须实现** |
+| Side Panel / 侧边栏入口 / `settingsV2.floating.sidePanel` | **扩展自己的浏览器侧边面板** | SPEC §3.2 排除 |
+
+此前把两者混淆导致 `main-side` 被当成排除项删掉。
+
+#### 五、附带修复
+
+卡片单选从隐藏 `<select>` 回填后**不高亮**：`bindChoiceGroup` 只在 `change` 上同步
+两个载体，而 `select.value = x` 程序赋值不发 `change` ⇒ 默认值为**非首项**
+（`main-side`）时卡片错误高亮首项。修：回填后补一次
+`select.dispatchEvent(new Event('change', { bubbles: true }))`。

@@ -1749,7 +1749,9 @@ body.settings-v2-body .settings-v2-webpage-area-heading small {
 body.settings-v2-body
   [data-settings-target='advanced.translation-area']
   .settings-v2-webpage-choice-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* ⚠️ 原版 `options-v2-webpage.css:45-47`：该卡的网格是 **3 列**
+     （三个选项 main / main-side / body），不是通用的 2 列。 */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   padding: 0;
 }
 @media (max-width: 960px) {

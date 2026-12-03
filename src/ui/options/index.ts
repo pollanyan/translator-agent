@@ -2221,6 +2221,49 @@ const sThemeMode = el<HTMLSelectElement>('s-theme-mode')
 const sLearningMode = el<HTMLInputElement>('s-learning-mode')
 const sPosition = el<HTMLSelectElement>('s-position')
 const sArea = el<HTMLSelectElement>('s-area')
+
+/**
+ * 「网页翻译范围」三态 ↔ 配置（原版 `SLe()` / `xLe()`，`entry.js:133190-133213`）。
+ *
+ * ```js
+ * function SLe(e) {                                   // 配置 → UI 三态
+ *   if (e.translationArea === "body") return "body";
+ *   if (e.generalRule.preTranslateLimiter?.["side.enableTranslate"]) return "main-side";
+ *   return "main";
+ * }
+ * function xLe(e, t) {                                // UI 三态 → 配置
+ *   if (t === "body") return { ...e, translationArea: "body" };
+ *   return { ...e, translationArea: "main", generalRule: { ...e.generalRule,
+ *     preTranslateLimiter: { ...e.generalRule.preTranslateLimiter,
+ *       "side.enableTranslate": t === "main-side" } } };
+ * }
+ * ```
+ *
+ * ⚠️ 这里的「侧边栏 / 侧边区域」= **待翻译网页自身的 `<aside>` / `nav` /
+ *   `#sidenav`**（出厂 `side.selectors`），由 content 侧的
+ *   `preTranslateLimiter` 决定翻译范围。
+ *   它与 SPEC §3.2 排除的「扩展 Side Panel 入口」是**两件事** —— 不要混同。
+ */
+function resolveTranslationScope(settings: {
+  translationArea?: unknown
+  generalRule?: Record<string, unknown>
+}): 'main' | 'main-side' | 'body' {
+  if (settings.translationArea === 'body') return 'body'
+  const limiter = (settings.generalRule?.preTranslateLimiter ?? {}) as Record<string, unknown>
+  return limiter['side.enableTranslate'] === true ? 'main-side' : 'main'
+}
+
+/** UI 三态 → 要写入配置的字段（`translationArea` + `preTranslateLimiter`）。 */
+function splitTranslationScope(scope: string): {
+  translationArea: 'main' | 'body'
+  preTranslateLimiter?: Record<string, unknown>
+} {
+  if (scope === 'body') return { translationArea: 'body' }
+  return {
+    translationArea: 'main',
+    preTranslateLimiter: { 'side.enableTranslate': scope === 'main-side' },
+  }
+}
 const sSameLang = el<HTMLInputElement>('s-same-lang')
 const sSameLangTheme = el<HTMLInputElement>('same-language-family-translation-theme')
 const sameLangThemeRow = el<HTMLDivElement>('same-lang-theme-row')
@@ -3313,7 +3356,18 @@ async function loadGeneral(): Promise<void> {
   fillInterfaceLanguages(String(settings.interfaceLanguage ?? '') || optionsInterfaceLanguage())
   sMode.value = String(settings.translationMode ?? 'dual')
   sPosition.value = String(settings.translationPosition ?? 'after')
-  sArea.value = String(settings.translationArea ?? 'main')
+  // 「网页翻译范围」是三态单选（原版 `entry.js:133190-133210` 的 `SLe()`）：
+  //   body                                     → body
+  //   main + side.enableTranslate === true      → main-side
+  //   main + side.enableTranslate === false     → main
+  // ⚠️ 这里的「侧边栏」是**网页自身的侧边区域**（aside/nav/#sidenav），
+  //   不是扩展自己的 Side Panel —— 后者才是 SPEC §3.2 排除项。
+  sArea.value = resolveTranslationScope(settings)
+  // ⚠️ 卡片单选是从 `s-area` 的值同步的，而 `bindChoiceGroup` 只在 `change`
+  // 事件上同步 ⇒ 程序赋值不会触发（组件级缺陷：`el.value = x` 不发 change）。
+  // modern 外壳的 `bindChoiceGroup` 已监听 `change`，这里补一次派发，
+  // 让「主要内容与侧边栏」这类**非首项**的默认值也能正确高亮。
+  sArea.dispatchEvent(new Event('change', { bubbles: true }))
   sSameLang.checked = settings.sameLangCheck !== false
   // 原版 `YNe()`（options/entry.js:37915-37950）：同语系背景主题开关
   // 只在译文主题为 none 时显示；出厂 `sameLangTranslationTheme=background`。
@@ -3371,6 +3425,8 @@ async function loadGeneral(): Promise<void> {
 }
 
 async function saveGeneral(): Promise<void> {
+  // 原版 `xLe()`：三态拆回 `translationArea` + `preTranslateLimiter`。
+  const scopeUpdate = splitTranslationScope(sArea.value)
   // 2026-11-24（D-028）：保存即视为「选中目标语言」⇒ 记入最近使用
   // （原版 `Es(T, "target")`，`options/entry.js:36966`）。
   void (async () => {
@@ -3394,7 +3450,11 @@ async function saveGeneral(): Promise<void> {
         translationService: sService.value || 'bing',
         translationMode: sMode.value,
         translationPosition: sPosition.value,
-        translationArea: sArea.value,
+        // 原版 `xLe()`（`entry.js:133198-133213`）：三态拆回两个字段
+        //   body      → { translationArea:"body" }
+        //   main-side → { translationArea:"main", preTranslateLimiter:{side.enableTranslate:true} }
+        //   main      → { translationArea:"main", preTranslateLimiter:{side.enableTranslate:false} }
+        translationArea: scopeUpdate.translationArea,
         sameLangCheck: sSameLang.checked,
         // 原版 `YNe()`：同语系背景主题开关写顶层 `sameLangTranslationTheme`。
         sameLangTranslationTheme: sSameLangTheme.checked ? 'background' : 'none',
@@ -3420,6 +3480,16 @@ async function saveGeneral(): Promise<void> {
           // 原版 `WBe()`：开 = 280 / 关 = 0（entry.js:48193）；
           // 数字框（`QBe()`）可改具体值 ⇒ 开时取数字框的值。
           lineBreakMaxTextCount: adLineBreak.checked ? Number(adLineBreakCount.value) || 280 : 0,
+          // 原版 `xLe()`：三态里的 `side.enableTranslate` 落在 `preTranslateLimiter`
+          // （其余键保持不变 —— 站点规则可能已追加过 `side.selectors`）。
+          ...(scopeUpdate.preTranslateLimiter
+            ? {
+                preTranslateLimiter: {
+                  ...((currentGeneralRule.preTranslateLimiter as Record<string, unknown>) ?? {}),
+                  ...scopeUpdate.preTranslateLimiter,
+                },
+              }
+            : {}),
         },
         selectTranslationFont: currentFont(),
         // 2026-11-25（F-079）：「自定义颜色和大小」的主题变量表（原版顶层
@@ -3457,6 +3527,15 @@ async function saveGeneral(): Promise<void> {
       enableSiteAutoTranslate: adSiteAuto.checked,
       lineBreakMaxTextCount: adLineBreak.checked ? Number(adLineBreakCount.value) || 280 : 0,
       translationTheme: sLearningMode.checked ? 'mask' : pTheme.value,
+      // 三态里的 side 开关也要留在缓存里，否则下一次保存会用旧值覆盖。
+      ...(scopeUpdate.preTranslateLimiter
+        ? {
+            preTranslateLimiter: {
+              ...((currentGeneralRule.preTranslateLimiter as Record<string, unknown>) ?? {}),
+              ...scopeUpdate.preTranslateLimiter,
+            },
+          }
+        : {}),
     }
     // 「插件外观」改完**立即生效**（不必刷新）：直接落
     // `html[data-settings-v2-theme]`（原版 `options_v2/entry.js:41290-41322`）。

@@ -103,8 +103,26 @@ export const READING_CHOICES: readonly ChoiceOption[] = [
 ]
 
 /** 翻译范围（原版 `settingsV2.webpage.scope.*`）。 */
+/**
+ * 「网页翻译范围」三选项（原版 `entry.js:134760-134775`：
+ * `["main", "main-side", "body"].map(...)`）。
+ *
+ * ⚠️ 顺序照原版：main → main-side → body。
+ * ⚠️ `main-side` 的语义**不是**扩展自己的 Side Panel，而是**网页自身的
+ *    侧边区域**（`<aside>` / `nav` / `#sidenav` 等）—— 原版用一个复合状态表示：
+ *    `translationArea:"main"` + `generalRule.preTranslateLimiter["side.enableTranslate"]=true`
+ *    （`entry.js:133190-133210` 的 `SLe()` / `xLe()`）。
+ *    出厂 UI 文案 `scopeDescription`「默认只处理主要阅读区域与侧边栏」。
+ *    这条对应待翻译页面的侧栏内容 —— 与 SPEC §3.2 排除的「扩展 Side Panel 入口」
+ *    是两件事，不要混为一谈。
+ */
 export const AREA_CHOICES: readonly ChoiceOption[] = [
   { value: 'main', title: '主要内容', description: '仅翻译文章、正文等主阅读区' },
+  {
+    value: 'main-side',
+    title: '主要内容与侧边栏',
+    description: '适合信息密度高的网站',
+  },
   { value: 'body', title: '网页全部区域', description: '可能带来更多干扰，不推荐' },
 ]
 

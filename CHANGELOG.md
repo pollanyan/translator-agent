@@ -4,6 +4,40 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-03 版本 0.0.147（网页翻译范围三态 + 翻译逻辑同步）**:
+>
+> 用户指出：「基本设置·网页翻译范围未对齐，新插件不提供侧边栏，但这里是指
+> 待翻译网页侧边栏，你可能搞混了。对齐界面时，需要同步对齐翻译逻辑。」
+>
+> **两件事都被确认**：
+> ① 界面缺一整个选项 + 形态错；② 翻译逻辑的复合状态映射从未接通。
+>
+> **界面**（原版 `entry.js:134735-134800`，CSS `options-v2-webpage.css:31-100`）：
+> - 我方是 2 选项原生 `<select>`，原版是**3 选项卡片单选**（main / main-side / body）；
+> - 缺 `webpage-area-options`（698×128 = heading 698×41 + choice-grid 698×75）；
+> - 该卡网格是**专用 3 列**（各 222），通用是 2 列 —— 我方写成 2 列。
+> 修后 section **331 = 原版 331**，grid/heading/options/3 张卡尺寸全对。
+>
+> **翻译逻辑**（原版 `SLe()` / `xLe()`，`entry.js:133190-133213`）：
+> 三态不是单个字段，是复合状态：
+> - `body`      → `translationArea:"body"`
+> - `main-side` → `translationArea:"main"` + `preTranslateLimiter["side.enableTranslate"]=true`
+> - `main`      → `translationArea:"main"` + `side.enableTranslate=false`
+>
+> 我方直接把 `s-area` 的值写进 `translationArea` ⇒ `"main-side"` 是非法值，
+> 消费端静默按 `main` 处理（**界面看着对、翻译范围错**）。
+> 修后三态打表正确：body→(body,_) / main→(main,false) / main-side→(main,true)。
+>
+> **真机消费端验证**（造 `<main>` + `<aside id="sidenav">` 页面，真翻译）：
+> `main` ⇒ 正文译、侧栏**不译**；`main-side` ⇒ 正文译、侧栏**也译**。
+>
+> ⚠️ 术语澄清：「侧边栏」在此指**待翻译网页自身的 `<aside>`/`nav`/`#sidenav`**，
+> 与 SPEC §3.2 排除的「扩展 Side Panel 入口」是两件事。
+>
+> 附带修复：卡片单选从隐藏 `<select>` 回填后不高亮（程序赋值不发 `change`）。
+>
+> `check` 2071/2071。
+
 > **2026-12-03 版本 0.0.146（导入/导出页按原版 5 段重建 + 真实配置历史）**:
 >
 > 原版页根 `div.settings-v2-import-export-page` 下 5 段
