@@ -1834,27 +1834,32 @@
                 >
               </div>
             </section>
-            <div
-              class="row"
-              data-v2-card="selection-translation.result"
+            <section
+              class="settings-v2-section settings-v2-selection-block"
               data-settings-target="selection-translation.auto-read"
+              tabindex="-1"
             >
-              <label for="sel-auto-read" data-i18n="ui_1f6d9b43">自动朗读译文</label>
-              <input type="checkbox" id="sel-auto-read" class="inline" role="switch" />
-              <span class="hint" data-i18n="ui_8b2c5e71">结果出现后自动播放译文语音</span>
-            </div>
-            <div
-              class="row"
-              data-v2-card="selection-translation.result"
-              data-settings-target="selection-translation.same-language"
-            >
-              <label for="sel-same-lang" data-i18n="ui_413cb386">原文与目标语言相同时仍翻译</label>
-              <select id="sel-same-lang">
-                <option value="always" data-i18n="ui_8c1b5e72">仍然翻译</option>
-                <option value="skip" data-i18n="ui_4d9e7a36">跳过不翻译</option>
-              </select>
-              <span class="hint" data-i18n="ui_605da8e7">适合需要改写或解释同语言内容的场景</span>
-            </div>
+              <h2 data-i18n="ui_4f428085">结果行为</h2>
+              <fieldset
+                class="settings-v2-scene-card settings-v2-selection-card settings-v2-selection-result-card"
+              >
+                <!-- 原版 `entry.js:126470` 附近：`label.selection-result-row`
+                     > span > strong + span.switch-row > switch。 -->
+                <label class="settings-v2-selection-result-row">
+                  <span><strong data-i18n="ui_1f6d9b43">自动朗读译文</strong></span>
+                  <span class="settings-v2-switch-row settings-v2-selection-switch">
+                    <input type="checkbox" id="sel-auto-read" role="switch" />
+                  </span>
+                </label>
+                <label class="settings-v2-selection-result-row">
+                  <span><strong data-i18n="ui_413cb386">原文与目标语言相同时仍翻译</strong></span>
+                  <select id="sel-same-lang">
+                    <option value="always" data-i18n="ui_8c1b5e72">仍然翻译</option>
+                    <option value="skip" data-i18n="ui_4d9e7a36">跳过不翻译</option>
+                  </select>
+                </label>
+              </fieldset>
+            </section>
             <!--
               「规则与例外」（原版 `selection-translation.rules` 区块，
               `options_v2/entry.js:126496-126533`）：

@@ -4235,3 +4235,25 @@ body.settings-v2-body .settings-v2-selection-rules-card > div {
 body.settings-v2-body .settings-v2-selection-rules-card p {
   margin: 2px 0 0;
 }
+
+/* F-151 续：划词「结果行为」卡（原版 `options-v2.css:918-919`）
+ *   `.settings-v2-selection-result-card`  flex; column; gap:24
+ *   `.settings-v2-selection-result-row`  flex; center; space-between; gap:24
+ * 缺 gap:24 时 fieldset 97（原版 120）。 */
+body.settings-v2-body .settings-v2-selection-result-card {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+body.settings-v2-body .settings-v2-selection-result-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+body.settings-v2-body .settings-v2-selection-result-row strong {
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}

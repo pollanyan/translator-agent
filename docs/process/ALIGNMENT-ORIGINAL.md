@@ -11789,3 +11789,40 @@ c("section", { class: "settings-v2-section settings-v2-selection-block", … chi
 | 翻译服务 | 135 | 129 | `service-test-group`（测试按钮 104×40）功能未实现 |
 | 使用方式 | 281 | 260 | `fieldset.control-group` 242 vs 我方 `div.scene-card` 233 |
 | 结果行为 | 159 | 143 | 原版 `label.selection-result-row` 21/41，我方两条 `general-row` 41/41 |
+
+### F-151 续 · 划词「结果行为」逐像素（v0.0.143）
+
+| 段 | 原版 | 修前 | 修后 |
+|:---|:---|:---|:---|
+| 结果行为 | 159 | 143 | **160**（差 1px） |
+
+原版结构（`entry.js:126470` 起 + `options-v2.css:918-919`）：
+
+```js
+c("section", { class: "settings-v2-section settings-v2-selection-block",
+  "data-settings-target": "selection-translation.auto-read", children: [
+  c("h2", { children: t("settingsV2.selection.result") }),
+  c("fieldset", { class: "settings-v2-scene-card settings-v2-selection-card settings-v2-selection-result-card",
+    children: [
+      c("label", { class: "settings-v2-selection-result-row", children: [
+        c("span", { children: c("strong", …) }),
+        c("span", { class: "settings-v2-switch-row settings-v2-selection-switch", … }),
+      ]}),
+      …第二条同上（同语言下拉）
+]})]})
+```
+
+```css
+.settings-v2-selection-result-card { display:flex; flex-direction:column; gap:24px }
+.settings-v2-selection-result-row  { display:flex; align-items:center; justify-content:space-between; gap:24px }
+```
+
+三处差距：① 我方是两条 legacy `.row`（各 41，无 gap）⇒ fieldset 97（原版 120）；
+② 行内是 `label + hint` 而不是 `span > strong`；③ 原版**没有** hint 文案
+（删掉「结果出现后自动播放译文语音」/「适合需要改写或解释同语言内容的场景」）。
+修后两行 21 / 42，fieldset 121，section **160**（原版 159，1px 来自 select 高度）。
+
+**仍差**：「使用方式」260 vs 281 —— 原版是
+`fieldset.settings-v2-control-group` > `div.scene-card.selection-mode-card(.has-details)`
++ `div.selection-mode-details`；我方是单个 `div.scene-card` 里两条 `general-row`
+（一条 158 包着 `selection-mode-grid`）。需逐个复刻 mode-card / details 两件套。

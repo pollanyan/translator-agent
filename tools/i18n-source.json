@@ -663,6 +663,10 @@
     "en": "Auto-translation rule priority",
     "zh": "自动翻译规则优先级"
   },
+  "ui_4f428085": {
+    "en": "Result behavior",
+    "zh": "结果行为"
+  },
   "ui_4f77c3b0": {
     "en": "Invalid API URL. It must start with http(s)://.",
     "zh": "API 地址不合法，请以 http(s):// 开头。"
@@ -822,10 +826,6 @@
   "ui_5fded92f": {
     "en": "Translation first",
     "zh": "译文在前"
-  },
-  "ui_605da8e7": {
-    "en": "Useful when you need to rewrite or explain content in the same language",
-    "zh": "适合需要改写或解释同语言内容的场景"
   },
   "ui_622e51a5": {
     "en": "Default font",
@@ -1250,10 +1250,6 @@
   "ui_8a3e5d19": {
     "en": "Websites where selection translation is disabled (matched ⇒ no selection translation popup)",
     "zh": "禁用划词翻译的网址（命中 ⇒ 该网站不弹划词翻译）"
-  },
-  "ui_8b2c5e71": {
-    "en": "Play the translation voice after the result appears",
-    "zh": "结果出现后自动播放译文语音"
   },
   "ui_8b2f1a4d": {
     "en": "Distinguish translations in similar languages",

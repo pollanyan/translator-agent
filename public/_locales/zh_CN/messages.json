@@ -723,6 +723,10 @@
     "message": "自动翻译规则优先级",
     "description": "自动翻译规则优先级"
   },
+  "ui_4f428085": {
+    "message": "结果行为",
+    "description": "结果行为"
+  },
   "ui_4f77c3b0": {
     "message": "API 地址不合法，请以 http(s):// 开头。",
     "description": "API 地址不合法，请以 http(s):// 开头。"
@@ -882,10 +886,6 @@
   "ui_5fded92f": {
     "message": "译文在前",
     "description": "译文在前"
-  },
-  "ui_605da8e7": {
-    "message": "适合需要改写或解释同语言内容的场景",
-    "description": "适合需要改写或解释同语言内容的场景"
   },
   "ui_622e51a5": {
     "message": "默认字体",
@@ -1310,10 +1310,6 @@
   "ui_8a3e5d19": {
     "message": "禁用划词翻译的网址（命中 ⇒ 该网站不弹划词翻译）",
     "description": "禁用划词翻译的网址（命中 ⇒ 该网站不弹划词翻译）"
-  },
-  "ui_8b2c5e71": {
-    "message": "结果出现后自动播放译文语音",
-    "description": "结果出现后自动播放译文语音"
   },
   "ui_8b2f1a4d": {
     "message": "近似语言译文区分",

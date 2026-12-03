@@ -4,6 +4,21 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-03 版本 0.0.143（划词「结果行为」逐像素 + 服务段收尾）**:
+>
+> **① 「结果行为」按原版重建**（`entry.js:126470`、`options-v2.css:918-919`）：
+> `section.selection-block > h2 + fieldset.scene-card.selection-result-card`
+> （`flex; column; gap:24`）> 两条 `label.selection-result-row`
+> （`flex; center; space-between; gap:24`）> `span > strong` + 控件。
+> 我方此前是两条 legacy `.row`（各 41）⇒ 143。修后 **732×160（原版 159）**，
+> 两行 21 / 42 与原版一致。
+>
+> **② 去掉原版没有的两条 hint 文案**（「结果出现后自动播放译文语音」/
+> 「适合需要改写或解释同语言内容的场景」）—— 原版 `selection-result-row`
+> 只有 `strong`，没有 `p`/`small`。
+>
+> `check` 2071/2071、i18n 0 死键 0 残留。
+
 > **2026-12-03 版本 0.0.142（划词页 5 段骨架 + 规则段逐像素）**:
 >
 > 原版 732×**116 / 135 / 281 / 114 / 159**；我方修前 116 / 129 / 260 / 102 / 143。
