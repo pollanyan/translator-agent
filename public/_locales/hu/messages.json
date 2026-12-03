@@ -147,10 +147,6 @@
     "message": "Menu",
     "description": "菜单"
   },
-  "ui_15309ed6": {
-    "message": "Local translation cache is active (translations reused within the session); settings are stored on this device only",
-    "description": "已启用本地翻译缓存（会话内复用译文）；设置仅保存在本机"
-  },
   "ui_15ff689f": {
     "message": "Translation cache",
     "description": "翻译缓存"
@@ -278,10 +274,6 @@
   "ui_2678ab6c": {
     "message": "Current site translation settings",
     "description": "当前网站翻译设置"
-  },
-  "ui_2968b5c0": {
-    "message": "Current rule version",
-    "description": "当前规则版本"
   },
   "ui_296e81bb": {
     "message": "Check whether the page language matches the target language",
@@ -1631,10 +1623,6 @@
     "message": "No matching settings found",
     "description": "未找到匹配的配置项"
   },
-  "ui_c361c336": {
-    "message": "Cache & privacy",
-    "description": "缓存与隐私"
-  },
   "ui_c379af4e": {
     "message": "Third-party Provider Model Catalog",
     "description": "第三方提供商模型清单"
@@ -1646,18 +1634,6 @@
   "ui_c3d4e5f6": {
     "message": "More translation services",
     "description": "更多翻译服务"
-  },
-  "ui_c4a1b2e3": {
-    "message": "Enable local translation cache",
-    "description": "开启本地翻译缓存"
-  },
-  "ui_c4a1b2e4": {
-    "message": "Reduces repeated translation requests",
-    "description": "减少重复段落的翻译请求"
-  },
-  "ui_c4a1b2e5": {
-    "message": "Clear cache",
-    "description": "清除缓存"
   },
   "ui_c4d8f7a3": {
     "message": "Speed test",
@@ -1867,10 +1843,6 @@
     "message": "No translation service configured yet",
     "description": "尚未配置翻译服务"
   },
-  "ui_f0a1b2c3": {
-    "message": "Clear cache",
-    "description": "清除缓存"
-  },
   "ui_f1cf3786": {
     "message": "Translate / restore",
     "description": "翻译/还原"
@@ -2010,5 +1982,41 @@
   "ui_7a6197dd": {
     "message": "page.",
     "description": "页面中更改。"
+  },
+  "ui_0630d796": {
+    "message": "Enable XiangYi",
+    "description": "启用象译"
+  },
+  "ui_487c78fb": {
+    "message": "Controls whether the extension runs on web pages",
+    "description": "控制插件是否在网页中运行"
+  },
+  "ui_6cdba4aa": {
+    "message": "Cache",
+    "description": "缓存"
+  },
+  "ui_2b659930": {
+    "message": "Cache size:",
+    "description": "缓存大小："
+  },
+  "ui_291952a2": {
+    "message": "Clear cache",
+    "description": "清除缓存"
+  },
+  "ui_40ab4a28": {
+    "message": "Calculating",
+    "description": "计算中"
+  },
+  "ui_e84a5c6f": {
+    "message": "Runtime reminders",
+    "description": "运行提醒"
+  },
+  "ui_8eef9530": {
+    "message": "Manage the extension master switch, onboarding tips and product notifications.",
+    "description": "管理扩展总开关、操作引导和产品通知。"
+  },
+  "ui_cccdeedf": {
+    "message": "Enable local translation cache",
+    "description": "开启本地翻译缓存"
   }
 }

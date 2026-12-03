@@ -1010,8 +1010,12 @@ export function buildGeneralSections(
   // `section.settings-v2-section.settings-v2-general-section`（宽 732）；
   // 留在 `.card-body`（`padding:20px 22px 24px`）里会被削成 688，
   // 且多出一层原版不存在的包装。
+  // ⚠️ F-143：同样**保留 legacy 节点**（它带 `id="general"` / `data-section`）。
+  //   `replaceWith(column)` 会让 `#general` 消失 ⇒ 深链 `options.html#general`
+  //   与 `nav-item[data-nav="general"]` 定位落空。
   const legacy = section.closest('section.card.section') ?? section
-  legacy.replaceWith(column)
+  legacy.replaceChildren(column)
+  legacy.classList.remove('card')
 }
 
 /** `GENERAL_CARDS` 的 `target` → `options.html` 里的 `data-v2-card` 键。 */
@@ -1346,19 +1350,27 @@ export function groupSectionCards(
   // 顺序：分组卡在前，原 `body` 的其余子节点随后（原版顺序 = 卡 → 保存按钮）。
   body.insertBefore(wrapper, body.firstChild)
 
-  // ⚠️ 2026-12-03（同 F-135）：把这些内容**顶替整个 legacy `section.card.section`**。
-  //   原版这些页的 panel 直接子节点就是 `section.settings-v2-section`
-  //   （宽 732）；留在 `.card-body`（`padding:20px 22px 24px`）里会被削成 688，
+  // ⚠️ 2026-12-03（同 F-135）：把这些内容**移出 legacy `.card-body`**。
+  //   原版这些页的 panel 直接子节点就是 `section.settings-v2-section`（宽 732）；
+  //   留在 `.card-body`（`padding:20px 22px 24px`）里会被削成 688，
   //   而且整页还多一层原版没有的 `section.card.section` 包装
   //   （探针实测：翻译服务 732×817 / 划词 732×1342 的整块外壳）。
-  //   场景页/表单页此时的内容都已在 `body` 里 ⇒ 把 body 的子节点搬到 `section` 处。
+  //
+  //   ⚠️ **不能 `legacy.replaceWith(frag)`**（F-143）：legacy 节点上挂着
+  //   `id="about"` / `data-section="about"`，是 `options.js` 与深链
+  //   （`options.html#about`）的锚点。整块换掉 ⇒ 10 个页面的 id 全丢
+  //   （实测 `document.getElementById('about') === null`，深链与
+  //   `nav-item[data-nav]` 定位全部落空）。改为**清空内容、保留节点**。
   const legacy = section.closest('section.card.section')
   if (legacy) {
-    const frag = document.createDocumentFragment()
+    const keep: Node[] = []
     for (const child of [...body.children]) {
       if (child === head || child.classList.contains('card-head')) continue
-      frag.appendChild(child)
+      keep.push(child)
     }
-    legacy.replaceWith(frag)
+    legacy.replaceChildren(...keep)
+    // `.card` 的 padding/边框/背景是 legacy 单卡外壳的装饰，原版 panel 下没有。
+    legacy.classList.remove('card', 'section')
+    legacy.removeAttribute('style')
   }
 }

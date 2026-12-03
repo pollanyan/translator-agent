@@ -2467,6 +2467,17 @@ body.settings-v2-body #p-theme-vars-details {
   width: 375px;
   max-width: calc(100vw - 32px);
 }
+/* ⚠️ F-145：`body.settings-v2-body #p-theme-vars-details{display:flex}`（特异性 1 id +
+   2 类）**压过** `.settings-v2-style-popover[hidden]{display:none}`（2 类 + 1 属性）
+   ⇒ 浮层 `hidden=true` 时 `display` 仍是 `flex`，视觉上永远关不掉
+   （实测：点同按钮 / 点外部 / 按 Esc，`hidden` 都在切换，`display` 恒为 `flex`）。
+   必须用同等或更高特异性补一条。这是「通用规则压过 [hidden]」的同一类陷阱。 */
+body.settings-v2-body #p-theme-vars-details[hidden],
+body.settings-v2-body #p-font-details[hidden],
+body.settings-v2-body #p-theme-all-details[hidden],
+body.settings-v2-body .settings-v2-style-popover[hidden] {
+  display: none;
+}
 /* 原版 `options-v2-webpage.css:372`：`.settings-v2-style-reset{align-self:flex-start}`；
    按钮实测 74×22（`font-size:12px; line-height:20px; border-radius:6px`）。 */
 body.settings-v2-body .settings-v2-style-reset {
@@ -2512,7 +2523,12 @@ body.settings-v2-body .settings-v2-style-popover-row {
   font-size: 14px;
   line-height: 21px;
 }
-body.settings-v2-body .settings-v2-style-popover-row > input:not([type='checkbox']),
+/* ⚠️ F-145：原版 `options-v2-webpage.css:306-313` 是 `.settings-v2-style-popover-row
+   > input`（**不加任何排除**）统一给 `width:200px;height:40px;padding:8px 12px`，
+   再由 `:325 .settings-v2-style-popover-row > input[role="switch"]` 覆盖宽高为
+   30×18（padding 继承 8px 12px）。此前我方写 `:not([type='checkbox'])` 把开关排除，
+   导致「设置为斜体」那行实测 padding 0 而非原版的 8px 12px。 */
+body.settings-v2-body .settings-v2-style-popover-row > input,
 body.settings-v2-body .settings-v2-style-color-control > input[type='text'] {
   width: 200px;
   height: 40px;
@@ -2798,6 +2814,11 @@ body.settings-v2-body .settings-v2-style-font-list button[role='option'] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* ⚠️ F-145：`common.css:235` 的全局 `button { min-height:34px }` 会把原版
+     33（= line-height 21 + padding 12）撑成 34 —— 这是「通用 min-height 压过
+     专用高度」的同一类陷阱（skill 陷阱①）。原版 `.settings-v2-style-font-list
+     button[role=option]`（`options-v2-webpage.css:412-424`）没有 min-height。 */
+  min-height: 0;
 }
 body.settings-v2-body .settings-v2-style-font-list button[role='option']:hover:not(:disabled),
 body.settings-v2-body .settings-v2-style-font-list button[role='option'].is-selected,
@@ -3582,4 +3603,122 @@ body.settings-v2-body .settings-v2-rules-toolbar > .settings-v2-scene-descriptio
 /* 规则分区的 header 只剩 h2（原版 `HEADER:27`），描述移进 toolbar 后自然收起。 */
 body.settings-v2-body .settings-v2-rules-block > header h2 {
   margin: 0;
+}
+
+/* ── 「关于」页（F-144）─────────────────────────────────────────────────────
+   数值逐条取自 `recovery-v1.35.4-unpack/original-1354/styles/options-v2.css`：
+   1469 `.settings-v2-about-page` / 1470-1473 section+header / 1475-1476
+   brand-card+card / 1477 brand-card 行 / 1478-1484 brand-copy/name/logo/h1/
+   version-copy/p / 1485-1486 actions / 1490-1501 row / 1492 cache-card /
+   1503 about-footer。真机实测（原版）：brand 732×110、runtime 732×266、
+   privacy 732×371；brand-card `padding:16;radius:16;min-height:110`。 */
+body.settings-v2-body .settings-v2-about-page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  padding-bottom: 32px;
+}
+body.settings-v2-body .settings-v2-about-brand-card,
+body.settings-v2-body .settings-v2-about-card {
+  box-sizing: border-box;
+  padding: 16px;
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+  background: var(--settings-surface);
+}
+body.settings-v2-body .settings-v2-about-brand-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 110px;
+}
+body.settings-v2-body .settings-v2-about-brand-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-about-brand-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+}
+body.settings-v2-body .settings-v2-about-logo {
+  display: block;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+}
+body.settings-v2-body .settings-v2-about-brand-card h1 {
+  margin: 0;
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-about-version-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+body.settings-v2-body .settings-v2-about-brand-card p {
+  margin: 0;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+body.settings-v2-body .settings-v2-about-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-left: auto;
+}
+/* 原版 1490：row 是 space-between + gap20 + min-height41 */
+body.settings-v2-body .settings-v2-about-row {
+  box-sizing: border-box;
+  min-height: 41px;
+  gap: 20px;
+  padding: 0;
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+/* 原版 1492：缓存卡与下方开关卡之间 12px */
+body.settings-v2-body .settings-v2-about-cache-card {
+  margin-bottom: 12px;
+}
+/* 原版 1489：`--stack` 卡片竖排 gap24 */
+body.settings-v2-body .settings-v2-about-card--stack {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+/* ⚠️ 原版 1495 `.settings-v2-about-row input { flex:0 0 auto; width:30px;
+   height:18px; margin:0; accent-color:#ec4c8c }` —— 是**原生 checkbox**，
+   不是自绘轨道。此前我方 `class="inline"` 命中 legacy 规则变成 13×24。 */
+body.settings-v2-body .settings-v2-about-row input[role='switch'] {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  accent-color: #ec4c8c;
+}
+/* 缓存大小那一行的文案是「缓存大小：」+ 小字数值，纵向排列（原版 1491
+   `> span { flex-direction:column; gap:2px }`）。 */
+body.settings-v2-body .settings-v2-about-cache-row > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-about-cache-hint > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }

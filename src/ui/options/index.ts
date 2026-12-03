@@ -3749,6 +3749,29 @@ function fillAbout(): void {
       el<HTMLSpanElement>('ab-rule-version').textContent = t('ui_dedb95fc', response.data.total)
     }
   })
+  // 原版 `settingsV2.about.cacheSize`「缓存大小：」+ 真实字节数
+  // （`entry.js:120197-120204`；数值来自 `FB()` 即缓存占用查询，
+  //  对应我方 `cache:size` 消息）。原版显示 `0 B` / `3.3 KB` 这种单位缩写。
+  const size = document.getElementById('ab-cache-size')
+  if (size) {
+    void send<{ bytes: number }>({ type: 'cache:size', payload: {} }).then((response) => {
+      size.textContent = response.ok ? formatBytes(response.data.bytes) : '—'
+    })
+  }
+}
+
+/** 字节数 → 原版那样的 `0 B` / `3.3 KB` / `1.2 MB`（十进制，非 1024 进制）。 */
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB']
+  let value = bytes
+  let unit = 0
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000
+    unit += 1
+  }
+  const text = unit === 0 ? String(Math.round(value)) : value.toFixed(1)
+  return `${text} ${units[unit]}`
 }
 
 /**
@@ -3765,6 +3788,23 @@ function bindAboutCache(): void {
   //   直接 `getElementById` 绑在旧节点上的监听随旧节点一起失效
   //   （实测：开关点了不持久化、清除按钮无回显）。
   let currentCache: Record<string, unknown> = {}
+  // 全局总开关（原版 `config.enabled`，`options_v2/entry.js:120098-120101` 在
+  // 「关于 › 运行提醒」第一行）。关掉后内容脚本不再初始化翻译
+  // （`entry.js:110770`），与「禁用的网站」同类但作用全站。
+  document.addEventListener('change', (event) => {
+    const target = event.target
+    if (!(target instanceof HTMLInputElement) || target.id !== 'ab-enabled') return
+    void (async () => {
+      const response = await send({
+        type: 'config:set',
+        payload: { patch: { enabled: target.checked } },
+      })
+      if (!response.ok && status) {
+        status.textContent = response.error.message
+        status.classList.add('error')
+      }
+    })()
+  })
   document.addEventListener('change', (event) => {
     const target = event.target
     if (!(target instanceof HTMLInputElement) || target.id !== 'ab-cache-enabled') return
@@ -3799,17 +3839,19 @@ function bindAboutCache(): void {
   })
   // 初始勾选状态：`config:get` 返回 `{ value: <settings> }`（不是 `{ config }`）。
   const syncToggle = (): void => {
+    const master = document.getElementById('ab-enabled') as HTMLInputElement | null
     const toggle = document.getElementById('ab-cache-enabled') as HTMLInputElement | null
-    if (!toggle) return
+    if (!master || !toggle) return
     // ⚠️ 消息**必须带 `payload`**：协议对 `config:get` 要求 payload 存在，
     //   缺了会返回 `invalid_message`（实测），开关就永远读不到真实状态。
-    void send<{ value?: { cache?: Record<string, unknown> } }>({
+    void send<{ value?: { cache?: Record<string, unknown>; enabled?: boolean } }>({
       type: 'config:get',
       payload: {},
     }).then((response) => {
       if (!response.ok) return
       currentCache = response.data?.value?.cache ?? {}
       toggle.checked = currentCache.enabled !== false
+      master.checked = response.data?.value?.enabled !== false
     })
   }
   syncToggle()

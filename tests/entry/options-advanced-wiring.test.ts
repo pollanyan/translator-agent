@@ -154,15 +154,22 @@ describe('快捷键 / 关于：只展示真实数据', () => {
   })
 
   it('被排除的分区只有范围说明，没有假开关', () => {
-    for (const id of ['st-enable', 'mh-mode', 'a-only-translation', 'ab-cache', 'ab-enabled']) {
+    // ⚠️ 2026-12-03（F-144）：`ab-cache` / `ab-enabled` 不再是排除项 ——
+    //   「关于 › 运行提醒」的全局开关（原版 `config.enabled`，
+    //   `options_v2/entry.js:120100`）与「缓存」的清除按钮都是**真实可用**的，
+    //   内容脚本按 `config.enabled === false` 停止翻译（`entry.js:110770`）。
+    for (const id of ['st-enable', 'mh-mode', 'a-only-translation']) {
       assert.equal(document.getElementById(id), null, `${id} 不应作为空壳存在`)
     }
+    // 关于页按原版重做后，真实控件必须在位
+    assert.ok(document.getElementById('ab-enabled'), '关于 › 运行提醒 应有全局开关')
+    assert.ok(document.getElementById('ab-cache-clear'), '关于 › 缓存 应有清除按钮')
+    assert.ok(document.getElementById('ab-cache-size'), '关于 › 缓存 应显示真实缓存大小')
     // v0.0.82：划词翻译 / 鼠标悬停翻译的链路**已实现**（ALIGNMENT F-090），
     // 这两个分区现在是**真实的配置界面**，不再是「只有范围说明」。
-    for (const id of ['ai', 'about']) {
-      const section = document.getElementById(id)
-      assert.ok(section?.querySelector('.scope-note'), `${id} 应明确写出范围说明`)
-    }
+    // 「关于」页不再只有范围说明：原版 `settings-v2-about-page` 的四段里
+    // brand / runtime / privacy 都是真实界面（F-144）。
+    assert.ok(document.getElementById('ai')?.querySelector('.scope-note'), 'ai 应明确写出范围说明')
     assert.ok(
       document.getElementById('selection_translation')?.querySelector('#sel-enable'),
       '划词翻译分区应有真实的启用开关',

@@ -11393,3 +11393,125 @@ F-135 只处理了「基本设置」，其余 5 页（翻译服务 / AI 专家 /
 | 关于 | 0 | 3 | 732 | 0（§3.2 排除 account 后自建） |
 
 **10/10 页 `legacy=0`、所有分区宽度 732**，与原版骨架一致。
+
+## F-143 · 拆除 legacy 包装时丢失页面 `id`（v0.0.137）
+
+F-142 用 `legacy.replaceWith(frag)` 把 `section.card.section` 整块换掉，
+**连带丢掉了它身上的 `id` 与 `data-section`** —— 10 个页面全部中招：
+
+```
+实测：document.getElementById('about') === null
+      （ai / terms / services / general / mouse_hover /
+        selection_translation / shortcuts 同样为 null）
+```
+
+影响：`options.js` 的 `getElementById` 取分区、地址栏深链
+（`options.html#about`、`options.html#services`——popup 的「打开设置」用它）、
+`nav-item[data-nav="…"]` 定位全部落空。
+
+**修法**：改为**保留 legacy 节点本身**，只清空内容并摘掉装饰类：
+
+```ts
+legacy.replaceChildren(...keep)        // 而不是 legacy.replaceWith(frag)
+legacy.classList.remove('card','section')
+```
+
+三处（`general-layout.ts` 的 `groupSectionCards` / `buildGeneralSections`、
+`index.ts` 的 shell 循环）全部同改。修后 8 个 id 全部回归（真机验证）。
+
+---
+
+## F-144 · 「关于」页按原版 4 段结构重做（v0.0.137）
+
+用户 2026-12-03 实测截图报 5 个问题，逐条对照原版源码
+（`recovery-v1.35.4-unpack/wakaru-unpack/options_v2/entry.js:120113-120460`）：
+
+| 问题 | 原版真值 | 我方旧状态 |
+|---|---|---|
+| 品牌块 | `about-brand-card` 内是 logo + h1「沉浸式翻译」+「版本 {v}」+ 版本类型 + 操作按钮，**732×110**，无 header | 自造「插件版本」header + 单行，732×136 |
+| 「当前规则版本」重复 | 原版**没有**这一节；规则条数是 `runtime` 段的说明 | header 与行标题重复 |
+| 开关样式 | `.settings-v2-about-row input { width:30px;height:18px;accent-color:#ec4c8c }`（`options-v2.css:1501`）—— **原生 checkbox** | `class="inline"` 命中 legacy 规则 → **13×24** |
+| 「缓存与隐私」标题 | 原版 `settingsV2.about.cachePrivacy` =「缓存与隐私」 | 用户裁定：本项目只有缓存没有隐私 ⇒ 标题改「缓存」 |
+| 两个「清除缓存」 | 原版是 `缓存大小：<small>3.3 KB</small>` + 右侧 `清除缓存` **按钮**，一个 label 一个 button | 我方 `strong` 行标题 + button + 另一个 button，**重复** |
+
+**重做后的结构**（`public/options.html#about`，全部与原版同名同类）：
+
+```
+section[data-settings-target=about.brand]   > div.about-brand-card（732×110）
+section[data-settings-target=about.runtime] > header(h2+p) + card--stack
+section[data-settings-target=about.privacy] > header(h2+p) + cache-card + card--stack
+```
+
+真机复验：brand **732×110**、runtime 1 行、privacy 缓存大小行 + 开关行，
+开关 **30×18 / accent rgb(236,76,140)**、缓存大小显示真实 `0 B`、清除按钮 82×40。
+
+**补齐的真实功能**（不是空壳）：
+- 全局总开关 `ab-enabled` → `config.enabled`。原版 `entry.js:110770`
+  `if (!(zi || !i.config.enabled || …)) { await initialize(i, e) }` ⇒
+  内容脚本在 `enabled === false` 时**完全不初始化翻译**。我方此前根本没这个字段，
+  已补进 `userSettingsSchema` 并在 `translatePage()` 里加同语义门禁。
+- 缓存大小：`cache:size` 消息 + 十进制单位格式化（`0 B` / `3.3 KB`），
+  对应原版 `settingsV2.about.cacheSize`。
+
+**有意未摆的两个开关**（避免空壳，§3.2）：
+- `isEnableGuideTips`（新功能引导）：消费点只有视频字幕
+  （`entry.js:93510-93541`），本项目 §3.2 已排除字幕。
+- `isEnableNotification`（产品通知）：消费点是通知/引导浮层
+  （`entry.js:65028`、`68723`），本项目未实现该 UI。
+
+---
+
+## F-145 · 译文样式浮层三个真实 BUG（v0.0.137）
+
+用户 2026-12-03：「这个颜色与字号点击展开之后就无法收回了」+
+「字体列表左对齐 vs 中间对齐」+「`+` 号丢失」。
+
+### ① 浮层关不掉 —— 通用 `display:flex` 压过 `[hidden]`
+
+```
+实测：popover.hidden = true 时 getComputedStyle(popover).display === 'flex'
+      ⇒ 点同按钮 / 点外部 / 按 Esc，hidden 都在切换，视觉上永远不关。
+```
+
+根因：`body.settings-v2-body #p-theme-vars-details { display:flex }`
+（1 id + 2 类）**压过** `.settings-v2-style-popover[hidden]{display:none}`
+（2 类 + 1 属性）。这正是「通用规则盖掉 `[hidden]`」的同类陷阱。
+
+修法：补同等特异性 `body.x #p-theme-vars-details[hidden]{display:none}`（含另外两个浮层）。
+
+修后真机：点同按钮 `[]`、点外部 `[]`、Esc `[]` —— 与原版完全一致。
+
+### ② 「设置为斜体」开关 padding 0 而非 8px 12px
+
+原版 `options-v2-webpage.css:306` 是 `.settings-v2-style-popover-row > input`
+（**不加排除**）统一给 `width:200px;height:40px;padding:8px 12px`，
+再由 `:325 > input[role="switch"]` 只覆盖宽高为 30×18。
+我方写成 `:not([type='checkbox'])` 把开关排除掉了。
+
+修后：开关 **30×18 / padding 8px 12px / accent rgb(234,76,137)*，与原版逐项相等。
+
+### ③ 字体列表每项 34 而非 33 + 「+」号丢失
+
+- **1px**：`common.css:235` 的全局 `button { min-height:34px }` 把
+  原版 33（line-height 21 + padding 12）撑成 34（陷阱①「通用 min-height 压过专用高度」）。
+  补 `min-height:0` 后 26 项全部 **195×33**。
+- **「+」号**：原版是 `c("span",{"aria-hidden":"true",children:"+"})` +
+  `t_1(…customLabel)`，**`+` 不在文案里**。我方把 `+` 写进了 i18n 文案，
+  且 `applyI18n` 会 `textContent = message` 冲掉任何内联 span。
+  修法：`<span aria-hidden>+</span><span data-i18n="…">自定义字体</span>`。
+
+真机复验（原版 vs 我方）：浮层 211×431 ✅、26 项 ✅、每项 195×33 ✅、
+`text-align:left` ✅、`add` 195×35 且 DOM 结构相同 ✅。
+
+### 关于页高度差的可比性说明（真机并排）
+
+| 段 | 原版 | 我方 | 差值原因 |
+|---|---|---|---|
+| `about.brand` | 732×110 | **732×110** | ✅ 完全一致 |
+| `about.runtime` | 732×266 | 732×136 | 原版 3 个开关（`enabled` / `isEnableGuideTips` / `isEnableNotification`，each 41 + gap 24×2）。后两个的消费点分别只在**视频字幕**（`entry.js:93510-93541`）与**通知浮层**（`entry.js:65028` / `68723`），本项目 §3.2 排除字幕、未实现通知 UI ⇒ 不摆空壳。 |
+| `about.privacy` | 732×371 | 732×247 | 原版 = 缓存卡 75 + stack 223（缓存开关 41 + **遥测开关 59** + **隐私说明链接 41**）。`SPEC §8` 明确「不采集任何遥测」⇒ 不摆遥测；隐私政策链接属 §3.2 法务资产 ⇒ 不摆。 |
+| `about.help` | 732×191 | — | §3.2 排除（教程 / 反馈 / 客服） |
+| `about.community` | 732×337 | — | §3.2 排除（微信 / Line / 邮箱） |
+
+浮层与字体列表两项**逐项相等**：`open=1/closed=0`（同按钮切换）、
+211×431 / 26 项 / 每项 195×33 / `text-align:left` / `+` span 存在。

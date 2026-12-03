@@ -87,10 +87,6 @@
     "en": "Menu",
     "zh": "菜单"
   },
-  "ui_15309ed6": {
-    "en": "Local translation cache is active (translations reused within the session); settings are stored on this device only",
-    "zh": "已启用本地翻译缓存（会话内复用译文）；设置仅保存在本机"
-  },
   "ui_15ff689f": {
     "en": "Translation cache",
     "zh": "翻译缓存"
@@ -218,10 +214,6 @@
   "ui_2678ab6c": {
     "en": "Current site translation settings",
     "zh": "当前网站翻译设置"
-  },
-  "ui_2968b5c0": {
-    "en": "Current rule version",
-    "zh": "当前规则版本"
   },
   "ui_296e81bb": {
     "en": "Check whether the page language matches the target language",
@@ -1571,10 +1563,6 @@
     "en": "No matching settings found",
     "zh": "未找到匹配的配置项"
   },
-  "ui_c361c336": {
-    "en": "Cache & privacy",
-    "zh": "缓存与隐私"
-  },
   "ui_c379af4e": {
     "en": "Third-party Provider Model Catalog",
     "zh": "第三方提供商模型清单"
@@ -1586,18 +1574,6 @@
   "ui_c3d4e5f6": {
     "en": "More translation services",
     "zh": "更多翻译服务"
-  },
-  "ui_c4a1b2e3": {
-    "en": "Enable local translation cache",
-    "zh": "开启本地翻译缓存"
-  },
-  "ui_c4a1b2e4": {
-    "en": "Reduces repeated translation requests",
-    "zh": "减少重复段落的翻译请求"
-  },
-  "ui_c4a1b2e5": {
-    "en": "Clear cache",
-    "zh": "清除缓存"
   },
   "ui_c4d8f7a3": {
     "en": "Speed test",
@@ -1807,10 +1783,6 @@
     "en": "No translation service configured yet",
     "zh": "尚未配置翻译服务"
   },
-  "ui_f0a1b2c3": {
-    "en": "Clear cache",
-    "zh": "清除缓存"
-  },
   "ui_f1cf3786": {
     "en": "Translate / restore",
     "zh": "翻译/还原"
@@ -1950,5 +1922,41 @@
   "ui_7a6197dd": {
     "en": "page.",
     "zh": "页面中更改。"
+  },
+  "ui_0630d796": {
+    "en": "Enable XiangYi",
+    "zh": "启用象译"
+  },
+  "ui_487c78fb": {
+    "en": "Controls whether the extension runs on web pages",
+    "zh": "控制插件是否在网页中运行"
+  },
+  "ui_6cdba4aa": {
+    "en": "Cache",
+    "zh": "缓存"
+  },
+  "ui_2b659930": {
+    "en": "Cache size:",
+    "zh": "缓存大小："
+  },
+  "ui_291952a2": {
+    "en": "Clear cache",
+    "zh": "清除缓存"
+  },
+  "ui_40ab4a28": {
+    "en": "Calculating",
+    "zh": "计算中"
+  },
+  "ui_e84a5c6f": {
+    "en": "Runtime reminders",
+    "zh": "运行提醒"
+  },
+  "ui_8eef9530": {
+    "en": "Manage the extension master switch, onboarding tips and product notifications.",
+    "zh": "管理扩展总开关、操作引导和产品通知。"
+  },
+  "ui_cccdeedf": {
+    "en": "Enable local translation cache",
+    "zh": "开启本地翻译缓存"
   }
 }

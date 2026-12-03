@@ -147,10 +147,6 @@
     "message": "菜单",
     "description": "菜单"
   },
-  "ui_15309ed6": {
-    "message": "已启用本地翻译缓存（会话内复用译文）；设置仅保存在本机",
-    "description": "已启用本地翻译缓存（会话内复用译文）；设置仅保存在本机"
-  },
   "ui_15ff689f": {
     "message": "翻译缓存",
     "description": "翻译缓存"
@@ -278,10 +274,6 @@
   "ui_2678ab6c": {
     "message": "当前网站翻译设置",
     "description": "当前网站翻译设置"
-  },
-  "ui_2968b5c0": {
-    "message": "当前规则版本",
-    "description": "当前规则版本"
   },
   "ui_296e81bb": {
     "message": "检测页面语言与目标语言是否相同",
@@ -1631,10 +1623,6 @@
     "message": "未找到匹配的配置项",
     "description": "未找到匹配的配置项"
   },
-  "ui_c361c336": {
-    "message": "缓存与隐私",
-    "description": "缓存与隐私"
-  },
   "ui_c379af4e": {
     "message": "第三方提供商模型清单",
     "description": "第三方提供商模型清单"
@@ -1646,18 +1634,6 @@
   "ui_c3d4e5f6": {
     "message": "更多翻译服务",
     "description": "更多翻译服务"
-  },
-  "ui_c4a1b2e3": {
-    "message": "开启本地翻译缓存",
-    "description": "开启本地翻译缓存"
-  },
-  "ui_c4a1b2e4": {
-    "message": "减少重复段落的翻译请求",
-    "description": "减少重复段落的翻译请求"
-  },
-  "ui_c4a1b2e5": {
-    "message": "清除缓存",
-    "description": "清除缓存"
   },
   "ui_c4d8f7a3": {
     "message": "测速",
@@ -1867,10 +1843,6 @@
     "message": "尚未配置翻译服务",
     "description": "尚未配置翻译服务"
   },
-  "ui_f0a1b2c3": {
-    "message": "清除缓存",
-    "description": "清除缓存"
-  },
   "ui_f1cf3786": {
     "message": "翻译/还原",
     "description": "翻译/还原"
@@ -2010,5 +1982,41 @@
   "ui_7a6197dd": {
     "message": "页面中更改。",
     "description": "页面中更改。"
+  },
+  "ui_0630d796": {
+    "message": "启用象译",
+    "description": "启用象译"
+  },
+  "ui_487c78fb": {
+    "message": "控制插件是否在网页中运行",
+    "description": "控制插件是否在网页中运行"
+  },
+  "ui_6cdba4aa": {
+    "message": "缓存",
+    "description": "缓存"
+  },
+  "ui_2b659930": {
+    "message": "缓存大小：",
+    "description": "缓存大小："
+  },
+  "ui_291952a2": {
+    "message": "清除缓存",
+    "description": "清除缓存"
+  },
+  "ui_40ab4a28": {
+    "message": "计算中",
+    "description": "计算中"
+  },
+  "ui_e84a5c6f": {
+    "message": "运行提醒",
+    "description": "运行提醒"
+  },
+  "ui_8eef9530": {
+    "message": "管理扩展总开关、操作引导和产品通知。",
+    "description": "管理扩展总开关、操作引导和产品通知。"
+  },
+  "ui_cccdeedf": {
+    "message": "开启本地翻译缓存",
+    "description": "开启本地翻译缓存"
   }
 }

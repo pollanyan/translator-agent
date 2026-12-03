@@ -1972,6 +1972,14 @@ async function translatePage(payload: {
   // 但「禁用的网站」（`blockUrls` + `userBlockUrls`）是**整页不翻**
   // （原版 content_guard 的 `We()` + `R9e()`）⇒ 手动翻译也要挡住。
   const currentSettings = (await loadSettings()) ?? state.settings
+  // 全局总开关（原版 `config.enabled`，`options_v2/entry.js:110770`）：
+  //   `if (!(zi || !i.config.enabled || i.isBlockByUrl …)) { await initialize(i, e) }`
+  //   ⇒ **关掉总开关后连手动翻译也不执行**，等价于「插件在该页停用」。
+  //   设置页把它摆在「关于 › 运行提醒」第一行（`entry.js:120100`）。
+  if (currentSettings && currentSettings.enabled === false) {
+    console.log('[content] 全局开关已关闭（原版 config.enabled=false），不翻译')
+    return
+  }
   if (currentSettings && isBlockedByUrl(currentSettings)) {
     console.log('[content] 网址在屏蔽列表里，整页不翻（原版 R9e / isBlockByUrl）')
     return

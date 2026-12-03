@@ -4,6 +4,39 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-03 版本 0.0.137（关于页重做 + 译文样式浮层三个 BUG）**:
+> 用户实测截图报 8 个问题，全部按原版源码逐条修正（F-143 / F-144 / F-145）。
+>
+> **① 拆 legacy 包装丢失页面 `id`（F-143，严重回归）**：F-142 的
+> `legacy.replaceWith(frag)` 把 `id` / `data-section` 一起换掉了 ⇒
+> 10 个页面 `getElementById('about')` 全为 `null`，深链
+> （`options.html#services`，popup 的「打开设置」用它）与
+> `nav-item[data-nav]` 定位全部落空。改为**保留节点**、只清空内容
+> （`legacy.replaceChildren(...)`），8 个 id 全部回归。
+>
+> **②「关于」页按原版 4 段重做（F-144）**：品牌块（logo + h1 + 版本 +
+> 版本类型 + 操作）732×110、`运行提醒`、`缓存`。开关改回**原生 checkbox**
+> 30×18 / `accent:#ec4c8c`（此前 `class="inline"` 命中 legacy 规则变 13×24）；
+> 去掉「当前规则版本」重复标题；缓存卡改为 `缓存大小：<small>0 B</small>` +
+> 单个「清除缓存」按钮（此前两个按钮重复）。
+> 补齐真实功能：全局总开关 `config.enabled`（原版 `entry.js:110770`
+> 在 `enabled === false` 时完全不初始化翻译，我方此前无此字段）+
+> `cache:size` 真实字节数。
+>
+> **③ 译文样式浮层三个 BUG（F-145）**：
+> - **浮层关不掉**：`body.x #p-theme-vars-details{display:flex}`（1 id + 2 类）
+>   压过 `.settings-v2-style-popover[hidden]{display:none}` ⇒ `hidden=true` 时
+>   `display` 仍是 `flex`。点同按钮 / 点外部 / Esc 全部无效。补同等特异性后
+>   三种关闭方式全部生效。
+> - **「设置为斜体」padding 0**：原版 `.settings-v2-style-popover-row > input`
+>   不加排除地给 `padding:8px 12px`，我方写 `:not([type=checkbox])` 排除了开关。
+> - **字体列表每项 34 vs 33 +「+」号丢失**：全局 `button{min-height:34px}`
+>   压过专用高度（补 `min-height:0` ⇒ 26 项全部 195×33）；`+` 应是独立
+>   `<span aria-hidden>`，写进 i18n 文案会被 `applyI18n` 的 `textContent` 冲掉。
+>
+> 真机并排：浮层 211×431 / 26 项 / 195×33 / left ✅，关于页 brand 732×110 ✅。
+> `check` **2071/2071**、`lint` 干净、`i18n` 0 死键 0 残留。
+
 > **2026-12-03 版本 0.0.136（全部页面拆 legacy 包装）**:
 > F-135 只处理了「基本设置」，其余 5 页（翻译服务 / AI 专家 / AI 术语库 /
 > 鼠标悬停 / 划词翻译）仍包着 legacy `section.card.section` 外壳 ——

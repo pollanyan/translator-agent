@@ -1402,6 +1402,16 @@ export const userSettingsSchema = z.looseObject({
   interfaceLanguage: z.string().optional(),
   /** 段落判定与 DOM 行为。 */
   generalRule: generalRuleSchema.prefault({}),
+  /**
+   * 全局开关（原版 `config.enabled`，出厂 `true`）。
+   *
+   * 证据：`recovery-v1.35.4-unpack/wakaru-unpack/options_v2/entry.js:110770`
+   * `if (!(zi || !i.config.enabled || …)) { wc(i); await initialize(i, e) }`
+   * —— 内容脚本在 **`config.enabled === false` 时完全不初始化翻译**；
+   * 设置页入口 `entry.js:120100` 把它摆在「关于 › 运行提醒」的第一行。
+   * 出厂值取自 `original-default-config.content.json`（`enabled: true`）。
+   */
+  enabled: z.boolean().default(true),
   /** 缓存策略。原版顶层 `config.cache` 是布尔；本项目用 `cache.enabled` 承载同一语义。 */
   cache: cacheSettingsSchema.prefault({}),
   /**

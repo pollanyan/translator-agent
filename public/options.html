@@ -150,7 +150,7 @@
               type="button"
               class="head-action link"
               id="cache-clear"
-              data-i18n="ui_f0a1b2c3"
+              data-i18n="ui_291952a2"
               hidden
             >
               清除缓存
@@ -500,13 +500,18 @@
                     添加
                   </button>
                 </div>
+                <!-- 原版 `nL()` 的 footer（`options_v2/entry.js:133707-133715`）：
+                     `c(He, { class:"settings-v2-style-font-add" }, [
+                        c("span", { "aria-hidden":"true", children:"+" }),
+                        t_1("settingsV2.webpage.translationFont.customLabel") ])`
+                     ⇒ `+` 是**独立 span**，文案里不带 `+`。此前把 `+` 写进文案，
+                     i18n 键也跟着错（实测与原版不一致）。 -->
                 <button
                   type="button"
                   class="settings-v2-action settings-v2-action--text settings-v2-style-font-add"
                   id="p-font-add-trigger"
-                  data-i18n="ui_07fa7200"
                 >
-                  + 自定义字体
+                  <span aria-hidden="true">+</span><span data-i18n="ui_07fa7200">自定义字体</span>
                 </button>
                 <div
                   class="settings-v2-style-font-error"
@@ -3015,105 +3020,113 @@
                 <path d="M12 11v5M12 8h.01" /></svg
             ></span>
             <h2 data-i18n="ui_bed172ef">关于</h2>
-            <span class="card-note" data-i18n="ui_49965f42">版本与运行状态</span>
           </div>
           <div class="card-body">
-            <!-- ⚠️ 2026-12-02（用户要求「按原版 section 组织」）：
-                 原版「关于」页是 `div.settings-v2-about-page` 下**每项一张
-                 `section.settings-v2-about-section[data-settings-target]`**
-                 （`options_v2/entry.js:120096-120443`），每张自带
-                 `header > h2 + p`（CSS `options-v2.css:1469-1473`）。
-                 我们此前把 3 个 target 平铺在同一个 card-body 里。 -->
+            <!-- ⚠️ 2026-12-03（F-144）：按原版 `settings-v2-about-page` 的
+                 4 个 section 结构重写。证据 `options_v2/entry.js:120113-120460`：
+                 brand / runtime / privacy / help（+ community / legal footer 属
+                 SPEC §3.2 排除）。此前我方自造了「插件版本 / 当前规则版本 /
+                 缓存与隐私」三张卡，与原版差异大且控件重复。 -->
             <section
-              class="settings-v2-section settings-v2-about-section"
+              class="settings-v2-about-section"
               data-settings-target="about.brand"
               tabindex="-1"
             >
-              <header>
-                <h2 data-i18n="ui_1938bc68">插件版本</h2>
-                <p data-i18n="ui_49965f42">版本与运行状态</p>
-              </header>
               <div class="settings-v2-about-brand-card">
-                <div class="settings-v2-about-row" data-v2-card="about.brand">
-                  <span>
-                    <strong data-i18n="ui_1938bc68">插件版本</strong>
-                  </span>
-                  <div class="field"><span id="ab-version">—</span></div>
+                <div class="settings-v2-about-brand-copy">
+                  <div class="settings-v2-about-brand-name">
+                    <svg
+                      class="settings-v2-about-logo"
+                      aria-hidden="true"
+                      focusable="false"
+                      viewBox="0 0 24 24"
+                    >
+                      <rect x="3" y="3" width="18" height="18" rx="5" />
+                      <path d="M8 12.5 11 15.5 16.5 8.5" />
+                    </svg>
+                    <h1 data-i18n="ui_2c5f9a71">象译</h1>
+                  </div>
+                  <div class="settings-v2-about-version-copy">
+                    <p>
+                      <span data-i18n="ui_1938bc68">插件版本</span> <span id="ab-version">—</span>
+                    </p>
+                    <p data-i18n="ui_49965f42">版本与运行状态</p>
+                  </div>
+                </div>
+                <div class="settings-v2-about-actions">
+                  <a
+                    class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
+                    id="ab-rule-version-link"
+                    role="status"
+                  >
+                    <span id="ab-rule-version">—</span>
+                  </a>
                 </div>
               </div>
             </section>
+
             <section
-              class="settings-v2-section settings-v2-about-section"
+              class="settings-v2-about-section"
               data-settings-target="about.runtime"
               tabindex="-1"
             >
               <header>
-                <h2 data-i18n="ui_2968b5c0">当前规则版本</h2>
+                <h2 data-i18n="ui_e84a5c6f">运行提醒</h2>
+                <p data-i18n="ui_8eef9530">管理扩展总开关、操作引导和产品通知。</p>
               </header>
-              <div class="settings-v2-about-card">
-                <div class="settings-v2-about-row" data-v2-card="about.brand">
+              <div class="settings-v2-about-card settings-v2-about-card--stack">
+                <label class="settings-v2-about-row settings-v2-switch-setting">
                   <span>
-                    <strong data-i18n="ui_2968b5c0">当前规则版本</strong>
+                    <strong data-i18n="ui_0630d796">启用象译</strong>
+                    <small data-i18n="ui_487c78fb">控制插件是否在网页中运行</small>
                   </span>
-                  <div class="field"><span id="ab-rule-version">—</span></div>
-                </div>
-                <p class="scope-note" data-i18n="ui_15309ed6">
-                  本版未实现本地翻译缓存；配置仅保存在本机
-                </p>
+                  <input type="checkbox" id="ab-enabled" role="switch" />
+                </label>
               </div>
             </section>
-            <!--
-              原版「缓存与隐私」卡（`settingsV2.about.cachePrivacy`）。
-              本项目缓存后端**已实现**（`cache:clear` 消息 + `cache.enabled` 出厂 true，
-              `src/background/index.ts:1060`）⇒ 这里摆真实可用的开关与清除按钮，
-              不是空壳。原版同卡里的「协助改善用户体验」= 匿名遥测，
-              SPEC §8「不采集任何遥测」⇒ **不摆**。
-            -->
+
             <section
-              class="settings-v2-section settings-v2-about-section"
+              class="settings-v2-about-section"
               data-settings-target="about.privacy"
               tabindex="-1"
             >
               <header>
-                <h2 data-i18n="ui_c361c336">缓存与隐私</h2>
-                <p data-i18n="ui_432ed43c">翻译缓存只保存在本机</p>
+                <h2 data-i18n="ui_6cdba4aa">缓存</h2>
+                <p data-i18n="ui_432ed43c">本地翻译缓存用于减少重复请求</p>
               </header>
-              <div class="settings-v2-about-card">
-                <div
-                  class="settings-v2-about-row settings-v2-switch-setting"
-                  data-v2-card="about.cache"
-                >
+              <div class="settings-v2-about-card settings-v2-about-cache-card">
+                <div class="settings-v2-about-row settings-v2-about-cache-row">
                   <span>
-                    <strong data-i18n="ui_c4a1b2e3">开启本地翻译缓存</strong>
-                    <small data-i18n="ui_c4a1b2e4">减少重复段落的翻译请求</small>
+                    <span data-i18n="ui_2b659930">缓存大小：</span>
+                    <small
+                      id="ab-cache-size"
+                      role="status"
+                      aria-live="polite"
+                      data-i18n="ui_40ab4a28"
+                      >计算中</small
+                    >
                   </span>
-                  <input type="checkbox" id="ab-cache-enabled" class="inline" role="switch" />
-                </div>
-                <div class="settings-v2-about-row" data-v2-card="about.cache">
-                  <span>
-                    <strong data-i18n="ui_c4a1b2e5">清除缓存</strong>
-                  </span>
-                  <button type="button" id="ab-cache-clear" data-i18n="ui_f0a1b2c3">
+                  <button
+                    type="button"
+                    id="ab-cache-clear"
+                    class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
+                    data-i18n="ui_291952a2"
+                  >
                     清除缓存
                   </button>
-                  <span class="hint" id="ab-cache-status" role="status" aria-live="polite"></span>
                 </div>
               </div>
+              <div class="settings-v2-about-card settings-v2-about-card--stack">
+                <label class="settings-v2-about-row settings-v2-switch-setting">
+                  <span data-i18n="ui_cccdeedf">开启本地翻译缓存</span>
+                  <input type="checkbox" id="ab-cache-enabled" role="switch" />
+                </label>
+                <span class="hint" id="ab-cache-status" role="status" aria-live="polite"></span>
+              </div>
             </section>
-            <!--
-              原版「关于」页有 4 个独立分区（`options_v2.js`，都是
-              `section.settings-v2-about-section[data-settings-target=…]`）：
-                · about.privacy   缓存与隐私（`settingsV2.about.cachePrivacy`）
-                · about.help      帮助与反馈（`helpFeedback`）
-                · about.community 联系与社区（`community`）
-                · about.legal     法律信息（`legal`）
-              其中 help / community / legal 三个 footer 分区均属 SPEC §3.2 排除
-              （教程·反馈·客服 ；法律信息于 2026-12-02 由用户裁定并入 §3.2：
-              原版 footer 同时渲染原公司版权署名，且三个链接是原项目法务资产）
-              ⇒ 这里**不摆空壳链接卡**。
-              但搜索条目照原版保留（注册表里有），点击后 `En()` 找不到目标即
-              **静默 no-op** —— 与原版「条目存在、目标未渲染」的行为一致。
-            -->
+
+            <!-- 原版另有 help / community / legal 三段（SPEC §3.2 排除：教程·反馈·
+                 客服 · 法务链接），不摆空壳。搜索条目仍按原版保留（注册表里）。 -->
           </div>
         </section>
       </main>

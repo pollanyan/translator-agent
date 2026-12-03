@@ -717,12 +717,15 @@ function buildShell(): void {
     if (!legacy) continue
     const body = legacy.querySelector<HTMLElement>('.card-body')
     if (!body) continue
-    const frag = document.createDocumentFragment()
-    for (const child of [...body.children]) frag.appendChild(child)
-    // 若有分区级标题（card-head），原版没有 ⇒ 丢弃（但保留里面的活按钮）。
-    const head = legacy.querySelector<HTMLElement>('.card-head')
-    if (head) head.remove()
-    legacy.replaceWith(frag)
+    // ⚠️ **保留 legacy 节点本身**（F-143）：它带 `id` / `data-section`，
+    //   是 `options.js` 的 `getElementById` 与地址栏深链（`#services`）的锚点。
+    //   此前 `legacy.replaceWith(frag)` 把 10 个页面的 id 全弄丢
+    //   （实测「关于」页 `#about` 消失 ⇒ 深链不再高亮）。
+    const keep = [...body.children]
+    // 分区级标题（card-head）原版没有 ⇒ 丢弃。
+    legacy.querySelector<HTMLElement>(':scope > .card-head')?.remove()
+    legacy.replaceChildren(...keep)
+    legacy.classList.remove('card')
   }
 
   // ⚠️ 2026-12-02：**「关于」页不再走 `groupSectionCards`**。
