@@ -2849,6 +2849,13 @@ body.settings-v2-body .settings-v2-style-font-list button[role='option'] {
   font: inherit;
   font-size: 14px;
   line-height: 21px;
+  /* ⚠️ 原版这条 button 是**原生 button**（无 `.settings-v2-action` 类），
+     靠原生 `inline-block` + `text-align:left` 左对齐。
+     我方 `common.css:230` 有全局 `button{display:inline-flex;justify-content:center}`
+     ⇒ 变 flex 容器后 `text-align` 失效，文字被居中。
+     原版 `options-v2-webpage.css:412-424` 只有 `text-align:left`；
+     flex 下必须补 `justify-content` 才等价。 */
+  justify-content: flex-start;
   text-align: left;
   border: 0;
   border-radius: 8px;
@@ -4326,4 +4333,22 @@ body.settings-v2-body
   text-align: right;
   border: 0;
   background-color: transparent;
+}
+
+/* 字体/颜色浮层的触发按钮带 caret（原版 `options-v2.css:1572-1573`）：
+ *   `.settings-v2-style-card-caret{display:block;flex:0 0 16px;width:16px;height:16px;
+ *     transition:transform .16s ease}`
+ *   `… > button[aria-expanded="true"] .settings-v2-style-card-caret{transform:rotate(180deg)}`
+ * 原版触发按钮 `jc=center` 且 caret 是第 2 个子节点 ⇒ 文字与箭头一起居中。 */
+body.settings-v2-body .settings-v2-style-card-caret {
+  display: block;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  transition: transform 0.16s ease;
+}
+body.settings-v2-body
+  .settings-v2-webpage-style-action[aria-expanded='true']
+  > .settings-v2-style-card-caret {
+  transform: rotate(180deg);
 }

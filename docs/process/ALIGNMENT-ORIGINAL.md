@@ -11872,3 +11872,58 @@ c("section", { class: "settings-v2-section settings-v2-selection-block",
 | 使用方式 | 281 | 285 | 4（`mode-grid` 的 tile 内文换行差异） |
 | 规则与例外 | 114 | 114 | **0** |
 | 结果行为 | 159 | 160 | 1（select 高度） |
+
+### F-152 · 字体浮层列表项居中对齐 + 浮层/caret 缺失（v0.0.145）
+
+**现象**（用户第 N 轮反馈，附图）：原版字体列表文字**左对齐**，我方**居中**。
+
+**根因**：`src/styles/common.css:230` 的全局
+
+```css
+button { display: inline-flex; align-items: center; justify-content: center; … }
+```
+
+原版字体项是**原生 `button`**（`options-v2-webpage.css:412-424` 只写
+`text-align: left`，没有 `display` 覆盖）⇒ 原生 `inline-block` 下 `text-align`
+对行内内容生效，文字左对齐。
+我方因为全局规则变成** flex 容器** ⇒ `text-align` 只影响 flex 容器的
+`inline-block` 子项，而文本是裸文本节点 ⇒ 由 `justify-content: center` 接管。
+
+> 教训：这是 skill「CSS 陷阱①」的变体（通用规则压过专用），但表现**不是高度而是
+> 对齐方式**。判据：`text-align` 只对「块容器里的行内内容」生效；一旦容器被改成
+> flex，就必须同时用 `justify-content` 表达同样的意图。
+
+**修复**：`.settings-v2-style-font-list button[role='option']` 补
+`justify-content: flex-start`。
+
+**真机取证**（两侧各跑一次）：
+
+| 量 | 原版 | 修前我方 | 修后我方 |
+|:---|:---|:---|:---|
+| `display` | `inline-block` | `inline-flex` | `inline-flex` |
+| `justify-content` | `normal` | `center` | **flow-start** |
+| 文字左起点（相对按钮） | **12** | 居中（≈83） | **12** |
+
+**连带缺陷**：三个浮层触发按钮里前两个缺少 caret 图标。
+
+| 按钮 | 原版 | 修前 | 修后 |
+|:---|:---|:---|:---|
+| 颜色和字号 | 232×43 + `svg 16×16` | 232×43 **无 svg** | **232×43 + svg** |
+| 字体 | 231×43 + `svg 16×16` | 232×43 **无 svg** | **231×43 + svg** |
+| 更多译文样式 | 232×43 无 svg（文字 `›`） | 232×43 无 svg | 一致 |
+
+原版 CSS（`options-v2.css:1572-1573`）：
+
+```css
+.settings-v2-style-card-caret { display:block; flex:0 0 16px; width:16px; height:16px;
+  transition: transform .16s ease; }
+.settings-v2-style-preview-card-actions > .settings-v2-dropdown-popover-root
+  > button[aria-expanded="true"] .settings-v2-style-card-caret { transform: rotate(180deg); }
+```
+
+已补：`public/options.html` 两个按钮各加 `svg.settings-v2-style-card-caret`
+（path 从原版真机 `outerHTML` 取），CSS 补基础样式 + 展开态旋转。
+
+**验证**（真机并排）：浮层 211×431、26 项、每项 195×33、padding `6px 12px`、
+底部「+ 自定义字体」195×35 `jc=flow-start`、展开态 caret `matrix(-1,0,0,-1,0,0)`
+—— 全部逐项一致。

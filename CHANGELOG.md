@@ -4,6 +4,29 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-03 版本 0.0.145（字体浮层列表左对齐 + 缺少 caret）**:
+>
+> 用户第 N 轮反馈「字体下拉列表原版左对齐、我方居中」+ 附图。
+>
+> **根因**（终于是真的根因）：`common.css:230` 的全局
+> `button { display: inline-flex; justify-content: center }`。
+> 原版字体项是**原生 button**（`display:inline-block`，只写 `text-align:left`，
+> `options-v2-webpage.css:412-424`）⇒ `text-align` 直接生效。
+> 我方被全局规则变成 flex 容器 ⇒ **`text-align` 对 flex 子项的文本节点无效**，
+> 由 `justify-content:center` 接管 ⇒ 文字居中。
+> 补 `justify-content: flex-start` 才等价。
+> 真机取证：原版 `disp=inline-block jc=normal` 文字左起点 12（= padding-left）；
+> 修后我方 `disp=inline-flex jc=flow-start` 文字左起点也是 12。
+>
+> **连带发现**：三个浮层触发按钮里，前两个（颜色和字号 / 字体）**缺少
+> 16×16 `settings-v2-style-card-caret` svg**。原版
+> `options-v2.css:1572-1573` 有该图标 + `aria-expanded="true"` 时
+> `rotate(180deg)`。已补齐，展开态实测 `matrix(-1,0,0,-1,0,0)` 一致。
+>
+> 实测对照（211×431 浮层 / 26 项 / 每项 195×33 / 触发按钮 232/231/232）逐项一致。
+>
+> `check` 2071/2071。
+
 > **2026-12-03 版本 0.0.144（划词「使用方式」按原版重建）**:
 >
 > 原版 732×**281**，我方修前 260。修后 **285**（差 4）。
