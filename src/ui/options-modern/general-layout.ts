@@ -37,6 +37,7 @@
  */
 
 import { createSettingsSelect } from '../components/settings-select.ts'
+import { t } from '../i18n.ts'
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
 /** 卡片键 → 原版 section 的标题与 class。 */
@@ -94,6 +95,15 @@ export interface ChoiceOption {
   value: string
   title: string
   description: string
+  /**
+   * 文案的 i18n 键（`ui_` + sha1(中文) 前 8 位）。
+   *
+   * 有它就用 `t(key)` 渲染，没有就退回 `title` / `description` 的中文字面量。
+   * `sync-locales.mjs` 只按裸字面量做引用扫描（`scripts/sync-locales.mjs:140`），
+   * 所以键必须留在数据表里，不能只在渲染处 `t('ui_…')`。
+   */
+  titleKey?: string
+  descriptionKey?: string
 }
 
 /** 阅读方式（原版 `settingsV2.webpage.translationMode.*`）。 */
@@ -395,7 +405,7 @@ function createNumberStepper(input: HTMLInputElement, label: HTMLElement | null)
  * 仍是唯一的**值载体** ⇒ `options.js` 里所有 `getElementById(...).value`
  * 的读写、`change` 监听全部照旧。
  */
-function createSelectReplacement(select: HTMLSelectElement): HTMLElement {
+export function createSelectReplacement(select: HTMLSelectElement): HTMLElement {
   const items = [...select.options].map((option) => ({
     value: option.value,
     label: option.textContent?.trim() ?? option.value,
@@ -1161,9 +1171,34 @@ function cardKey(target: string): string {
  * 最终写回的 `triggerMode` 仍是**键名**（原版 `gDe()` / `$g()`，`:120699-120738`）。
  */
 export const SELECTION_MODES: readonly ChoiceOption[] = [
-  { value: 'icon', title: '显示划词图标', description: '选中文字后显示图标，悬停即打开结果' },
-  { value: 'shortcut', title: '键盘快捷键', description: '选中文字后用快捷键触发翻译并打开结果' },
-  { value: 'direct', title: '直接显示结果', description: '选中文字后立即打开结果浮层' },
+  // 文案真值：`locales/zh-CN.json` 的 `settingsV2.selection.mode.<key>.title|description`
+  // （`entry.js:126375-126390` 用 `t_1()` 取，不是写死）。
+  // ⚠️ 此前是**自拟措辞**（「键盘快捷键」「悬停即打开结果」），与原版不一致
+  //   ⇒ i18n 源里那 6 条也被判为「未被引用」的残留。
+  // ⚠️ 键以**裸字面量**写在 `titleKey` / `descriptionKey` 里：`sync-locales.mjs`
+  //   的静态引用扫描按 `["'](ui_[0-9a-f]{8})["']` 匹配（`scripts/sync-locales.mjs:140`），
+  //   写成 `t('ui_x')` 会被 `t\(` 分支重复计入同一 key，但裸字面量最稳。
+  {
+    value: 'icon',
+    title: '显示划词图标',
+    description: '选择文字后显示图标，鼠标悬停后打开结果浮层',
+    titleKey: 'ui_3304900d',
+    descriptionKey: 'ui_93711751',
+  },
+  {
+    value: 'shortcut',
+    title: '快捷键',
+    description: '选中文字后使用快捷键立即翻译并打开浮层',
+    titleKey: 'ui_31e33107',
+    descriptionKey: 'ui_e2e3fd6b',
+  },
+  {
+    value: 'direct',
+    title: '直接显示结果',
+    description: '选中文字后立刻打开浮层',
+    titleKey: 'ui_3b2684ed',
+    descriptionKey: 'ui_db109045',
+  },
 ]
 
 /**
@@ -1190,8 +1225,12 @@ export function buildSelectionModeGrid(
     input.value = mode.value
     label.appendChild(input)
     const copy = createEl('span')
-    copy.appendChild(createEl('strong', '', mode.title))
-    copy.appendChild(createEl('small', '', mode.description))
+    // 原版 `entry.js:126380-126388` 用 `t_1()` 取文案 ⇒ 这里优先用 i18n 键，
+    // 键缺失时退回中文字面量（`t('')` 会返回空串，不能直接透传）。
+    copy.appendChild(createEl('strong', '', mode.titleKey ? t(mode.titleKey) : mode.title))
+    copy.appendChild(
+      createEl('small', '', mode.descriptionKey ? t(mode.descriptionKey) : mode.description),
+    )
     label.appendChild(copy)
     grid.appendChild(label)
     radios.push(input)
@@ -1481,14 +1520,33 @@ export function groupSectionCards(
           }
           if (select) wrap.appendChild(select)
           scene.appendChild(wrap)
-          // 说明文案 → `div.settings-v2-service-test-group > .settings-v2-service-verification`
-          // （原版实测 verification 宽 0、高 20，不占位）。
-          const small = row.querySelector<HTMLElement>('.settings-v2-general-copy small')
+          // 原版 `entry.js:121306`（`kd()` 的 card 变体）：
+          //   `div.settings-v2-service-test-group` = `div.settings-v2-service-verification`
+          //   （状态文本，`role=status aria-live=polite`）+ `button.settings-v2-service-verify-button`
+          //   （「测试服务」，`--regular` 形态 88×40）。实测整组 104×40、卡片 74 高。
+          // ⚠️ 说明文字是**卡头部**的 `p`，不进 verification（原版 verification 初始为空，
+          //   实测宽 0）。此前把说明塞进来 ⇒ 卡片 68 而非 74，且文案重复。
           const verify = createEl('div', 'settings-v2-service-verification')
-          verify.textContent = small?.textContent ?? ''
+          verify.setAttribute('role', 'status')
+          verify.setAttribute('aria-live', 'polite')
           const grp = createEl('div', 'settings-v2-service-test-group')
           grp.appendChild(verify)
+          const verifyBtn = createEl(
+            'button',
+            'settings-v2-action settings-v2-action--regular settings-v2-service-verify-button',
+          )
+          ;(verifyBtn as HTMLButtonElement).type = 'button'
+          verifyBtn.dataset.serviceVerify = scene.dataset.v2CardGroup ?? ''
+          verifyBtn.dataset.i18n = 'ui_eb3f7e30'
+          verifyBtn.textContent = '测试服务'
+          grp.appendChild(verifyBtn)
           scene.appendChild(grp)
+          // ⚠️ F-155：`isService` 分支只把 **copy 文本 + select** 搬进
+          //   `div.settings-v2-service-select`，源 `row` 节点**原地留下** ——
+          //   它的控件已被搬空，但空壳仍占一个 flex 项，且外层
+          //   `.settings-v2-general-card` 会因此一直可见（探针实测划词页多出
+          //   732×134 的空卡片，与原版 5 段不符）。必须显式移除。
+          row.remove()
         }
         card.appendChild(scene)
         wrapper.appendChild(card)
@@ -1522,6 +1580,10 @@ export function groupSectionCards(
           label.appendChild(input)
         }
         scene.append(title, label)
+        // ⚠️ F-155：同在 `isService` 分支里 —— 控件搬走后源行必须显式移除，
+        //   否则外层 `.settings-v2-general-card` 留一个空壳卡片
+        //   （探针实测划词页 732×134 的空卡，原版只有 5 段）。
+        row.remove()
       }
       card.appendChild(scene)
     } else {
@@ -1568,6 +1630,14 @@ export function groupSectionCards(
   }
   // 顺序：分组卡在前，原 `body` 的其余子节点随后（原版顺序 = 卡 → 保存按钮）。
   body.insertBefore(wrapper, body.firstChild)
+
+  // ⚠️ F-155：`modernizeFields` 建的 `.settings-v2-general-card` 是**中间载体** ——
+  //   行被分组逻辑搬走后它会变成空容器，但仍占 flex 空间（探针实测划词页
+  //   留了 732×34 的空卡；原版没有这个节点）。清空后连同它的 legacy 外壳一起移除。
+  for (const gc of [...body.querySelectorAll<HTMLElement>(':scope > .settings-v2-general-card')]) {
+    if (gc.querySelector('[data-v2-card], .row, [id]')) continue
+    gc.remove()
+  }
 
   // ⚠️ F-147：原版这些页的 panel **直接**就是若干 `section.settings-v2-section`
   //   （实测划词页：732x116 / 732x135 / 732x281 / 732x114 / 732x159 平级）。

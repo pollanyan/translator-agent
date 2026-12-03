@@ -3857,6 +3857,22 @@ body.settings-v2-body .settings-v2-hover-block {
   border: 0;
 }
 
+/* 翻译服务页的**页头大字**（原版 `options-v2.css:397`）：
+   `.settings-v2-services-page > h2 { margin:0 0 12px; font-size:18px;
+     font-weight:700; line-height:27px }`
+   ⚠️ 缺它时 h2 回退 UA 的 `1.5em` / 21px，且页头与内容之间没有 12px 间距。 */
+body.settings-v2-body .settings-v2-services-page > h2,
+/* ⚠️ h2 在 `card-body` 里，但该 `card-body` 在运行时被 `display:contents`
+   （F-147）⇒ DOM 上仍是 `.card-body > h2`。 */
+body.settings-v2-body .settings-v2-services-page > .card.section > .card-body > h2,
+body.settings-v2-body .settings-v2-services-page h2 {
+  margin: 0 0 12px;
+  color: var(--settings-text);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 27px;
+}
+
 /* ── 「翻译服务」段头部（F-147）─────────────────────────────────────────────
    原版 `options-v2.css:844-846`：
      .settings-v2-translation-service-heading { margin-bottom:12px }
@@ -3946,6 +3962,14 @@ body.settings-v2-body .settings-v2-service-test-group {
   align-items: center;
   gap: 16px;
   margin-left: auto;
+}
+/* 原版 `options-v2.css:859-860`：
+   `.settings-v2-service-test-group { display:flex; align-items:center; gap:16px;
+     margin-left:auto }` + `.settings-v2-service-verify-button { width:auto;
+     min-width:88px }` ⇒ 实测整组 104×40（verification 宽 0 + gap 16 + 按钮 88）。 */
+body.settings-v2-body .settings-v2-service-verify-button {
+  width: auto;
+  min-width: 88px;
 }
 
 /* ── 「通用偏好」段归零（F-148）──────────────────────────────────────────────
@@ -4193,7 +4217,10 @@ body.settings-v2-body .settings-v2-hover-trigger-select {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 34px;
+  /* 原版两行高度不同：第一行 41（strong 21 + gap 2 + small 18），
+     第二行 32（裸 span 21 + compact select 32）。`min-height` 会同时
+     抬高两行 ⇒ 这里是 0，由内容决定。 */
+  min-height: 0;
   color: var(--settings-text);
   font-size: 14px;
 }
@@ -4206,16 +4233,36 @@ body.settings-v2-body .settings-v2-hover-custom-trigger input {
   min-height: 34px;
 }
 body.settings-v2-body .settings-v2-hover-summary {
+  /* 原版 `options-v2.css:970`：`padding:16px 16px 16px 32px;
+     margin:12px -16px -16px !important` —— 实测 730×51
+     （16 + 21(单行) + 14? 由 `p` 的 21 行高 + 上下 16 减去卡内溢出）。 */
   padding: 16px 16px 16px 32px;
   margin: 12px -16px -16px !important;
   border-top: 1px solid var(--settings-border);
   border-radius: 0 0 16px 16px;
   background: var(--settings-surface-muted);
+  /* 原版实测：`font-size:12px; line-height:18px`（继承自通用 `p` 规则
+     `options-v2.css:344-346`）⇒ 单行 51 = 16 + 18 + 16 + 1(边框)。
+     我方继承 14/21 ⇒ 54。 */
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
 }
 
 /* F-150 续：wrapper 必须满宽（原版 698，否则被 select 撑成 shrink-to-fit 257）。 */
 body.settings-v2-body .settings-v2-hover-mouse-trigger {
   width: 100%;
+}
+/* ⚠️ F-155：`[hidden]` 的 UA 规则（`display:none`）会被**同特异性的
+   `display:flex` 类规则压过**吗？不会——但 `.settings-v2-hover-trigger-select`
+   的 `display:flex`（0,2,0 加 body 前缀）确实压过 UA 的 `[hidden]`（0,1,0）。
+   ⇒ 条件行（「鼠标长按延迟」/「自定义快捷键」）虽然 `hidden` 仍占一个
+   flex 项，被 gap:24 撑开：实测 wrapper 163，原版 97（多出的正是 2×24 + 18）。
+   原版 `options-v2.css` 没有这条，是因为它的条件行是**条件渲染**
+   （`displayedKey === 'MouseHoldKeyPressHold' && c(...)`，节点根本不存在）。 */
+body.settings-v2-body .settings-v2-hover-mouse-trigger > [hidden] {
+  display: none !important;
 }
 body.settings-v2-body .settings-v2-hover-trigger-select {
   width: 100%;
@@ -4224,6 +4271,54 @@ body.settings-v2-body .settings-v2-hover-trigger-select {
  * 显式给 column + gap 12（原版实测：97 = 41 + 12 + 32 + 12），
  * 由 `.hover-mouse-trigger` 的 gap:24 会被 summary 的 12px 顶替。
  * ⚠️ 实测原版 wrapper gap 是 24 → 但两行高 41/32 + 24 = 97 恰好吻合。 */
+/* 原版 `options-v2.css:958-960`：
+     `.settings-v2-hover-trigger-copy` = flex column; gap:2px; min-width:0; flex:1
+     `.settings-v2-hover-trigger-copy strong` = 14px/500 lh21  ⇒ 21 高
+     `.settings-v2-hover-trigger-copy small`  = 12px/400 lh18  ⇒ 18 高
+     `.settings-v2-hover-trigger-select > .settings-v2-select.is-compact { width:auto }`
+   真机：第一行 698×41（copy 525×41 = 21+2+18）、第二行 698×32（compact select）。
+   ⚠️ 缺 strong/small 的字号与 line-height 时，我方 copy 只有 22 高
+   （继承 `common.css` 的 `strong{13px/lh17}` 家族）⇒ 行 37、卡 248。
+   ⚠️ 也缺 compact 形态：原生 select 的 34px min-height 让第二行变成 37（原版 32）。 */
+body.settings-v2-body .settings-v2-hover-trigger-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-hover-trigger-copy strong {
+  display: block;
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-hover-trigger-copy small {
+  display: block;
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+body.settings-v2-body .settings-v2-hover-trigger-select > .settings-v2-select.is-compact {
+  width: auto;
+  /* 原版该组件根是 `div.select.is-compact`（高 32 = 内部 button 32）；
+     我方 `.settings-v2-select` 默认是 block 且继承 34 行高 ⇒ 多 2px。 */
+  min-height: 0;
+  line-height: normal;
+}
+body.settings-v2-body .settings-v2-hover-trigger-select select,
+body.settings-v2-body .settings-v2-hover-trigger-select .settings-v2-select-trigger,
+body.settings-v2-body .settings-v2-hover-trigger-select input[type='number'] {
+  min-height: 32px;
+  padding: 5px 8px;
+  font-size: 14px;
+  line-height: 21px;
+  border: 0;
+  border-radius: 6px;
+  background-color: transparent;
+}
 
 /* F-151：划词「规则与例外」卡（原版 `options-v2.css:913-916`）
  *   `.settings-v2-selection-rules-card`        flex; center; space-between; gap:16
@@ -4260,11 +4355,34 @@ body.settings-v2-body .settings-v2-selection-result-row {
   justify-content: space-between;
   gap: 24px;
 }
-body.settings-v2-body .settings-v2-selection-result-row strong {
+/* 原版 `options-v2.css:895`：
+   `.settings-v2-selection-enable-card strong, .settings-v2-selection-rules-card strong,
+    .settings-v2-selection-result-row strong { color:text; font-size:14px;
+    font-weight:500; line-height:21px }`
+   ⇒ strong **21px 高**（不是 17）、small **18px**（不是 13）。
+   ⚠️ 只写 strong 的 font-size 不够：`common.css` 有更靠前的
+   `strong { font-size: 13px; line-height: 17px }` 家族 ⇒ 必须显式给 line-height，
+   并给 small 单独声明（否则继承 14px/21，行高差 5px）。 */
+body.settings-v2-body .settings-v2-selection-result-row span:first-child strong {
+  display: block;
   color: var(--settings-text);
   font-size: 14px;
   font-weight: 500;
   line-height: 21px;
+}
+body.settings-v2-body .settings-v2-selection-result-row span:first-child small {
+  display: block;
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+body.settings-v2-body .settings-v2-selection-result-row > span:first-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 /* F-151 续：划词「使用方式」段（原版 `options-v2.css:384, 901-912`）

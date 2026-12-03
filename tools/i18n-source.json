@@ -131,6 +131,10 @@
     "en": "Translate main area / show original",
     "zh": "翻译页面主要区域/显示原文"
   },
+  "ui_1ae592d0": {
+    "en": "The key to hold while hovering a paragraph",
+    "zh": "设置悬停翻译时需要按住的按键"
+  },
   "ui_1bcdb02d": {
     "en": "Translate / restore",
     "zh": "翻译 / 还原"
@@ -178,10 +182,6 @@
   "ui_1f6b8a24": {
     "en": "Hide the translation and show it on hover",
     "zh": "隐藏译文，悬停时显示，按需查看翻译"
-  },
-  "ui_1f6d9b43": {
-    "en": "Auto-read the translation aloud",
-    "zh": "自动朗读译文"
   },
   "ui_208885bd": {
     "en": "Delete this provider",
@@ -259,10 +259,6 @@
     "en": "No models returned by this provider",
     "zh": "该提供商没有返回可用模型"
   },
-  "ui_2a9e6b41": {
-    "en": "Custom hover translation shortcut",
-    "zh": "自定义鼠标悬停快捷键"
-  },
   "ui_2b659930": {
     "en": "Cache size:",
     "zh": "缓存大小："
@@ -327,10 +323,6 @@
     "en": "Translate only",
     "zh": "仅翻译"
   },
-  "ui_2e9d4b16": {
-    "en": "minutes",
-    "zh": "分钟"
-  },
   "ui_2f4e17da": {
     "en": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post.",
     "zh": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。"
@@ -359,9 +351,17 @@
     "en": "This page cannot be translated (browser internal page)",
     "zh": "当前页面不可翻译（浏览器内部页面）"
   },
+  "ui_31e33107": {
+    "en": "Keyboard shortcut",
+    "zh": "快捷键"
+  },
   "ui_322ddbf5": {
     "en": "Restore this historical configuration? The current configuration is saved as a new history entry first.",
     "zh": "恢复这份历史配置？当前配置会先被保存为新的历史记录。"
+  },
+  "ui_3304900d": {
+    "en": "Show selection icon",
+    "zh": "显示划词图标"
   },
   "ui_336d520d": {
     "en": "This site recommends {translationMode}\nSwitch anyway",
@@ -403,6 +403,10 @@
     "en": "Single-item prompt",
     "zh": "单段提示词"
   },
+  "ui_39c70dda": {
+    "en": "Large models",
+    "zh": "大模型服务"
+  },
   "ui_3a7e9c41": {
     "en": "Automatic translation by language",
     "zh": "语言自动翻译"
@@ -434,6 +438,10 @@
   "ui_3b1f8a08": {
     "en": "The extension is not allowed to access local files on this browser",
     "zh": "插件无权访问当前浏览器本地文件"
+  },
+  "ui_3b2684ed": {
+    "en": "Show results directly",
+    "zh": "直接显示结果"
   },
   "ui_3b696d0a": {
     "en": "In development",
@@ -542,6 +550,10 @@
   "ui_432ed43c": {
     "en": "The local translation cache reduces repeated requests",
     "zh": "本地翻译缓存用于减少重复请求"
+  },
+  "ui_433d3e5e": {
+    "en": "Enable automatic word reading",
+    "zh": "启用单词自动朗读"
   },
   "ui_443a5259": {
     "en": "Fetch Available Models",
@@ -711,6 +723,10 @@
     "en": "Switched to Bilingual",
     "zh": "已切换为双语对照"
   },
+  "ui_51047424": {
+    "en": "Enable Hover Translation",
+    "zh": "启用悬停翻译"
+  },
   "ui_51a6d415": {
     "en": "Default style",
     "zh": "默认样式"
@@ -803,10 +819,6 @@
     "en": "None",
     "zh": "不显示"
   },
-  "ui_5c7f1d83": {
-    "en": "Mouse hold delay (ms)",
-    "zh": "鼠标长按延迟（毫秒）"
-  },
   "ui_5c82d16e": {
     "en": "An empty catalog still allows sending model IDs outside it",
     "zh": "目录为空时仍可直接发送目录外的模型 ID"
@@ -862,6 +874,10 @@
   "ui_5fded92f": {
     "en": "Translation first",
     "zh": "译文在前"
+  },
+  "ui_605da8e7": {
+    "en": "Useful for rewriting or explaining content in the same language",
+    "zh": "适合需要改写或解释同语言内容的场景"
   },
   "ui_622e51a5": {
     "en": "Default font",
@@ -1155,10 +1171,6 @@
     "en": "Bilingual",
     "zh": "双语对照"
   },
-  "ui_7dcc4b78": {
-    "en": "Manage rules",
-    "zh": "管理规则"
-  },
   "ui_7debf9cb": {
     "en": "Settings",
     "zh": "设置"
@@ -1190,6 +1202,10 @@
   "ui_7eae5177": {
     "en": "{1} matching settings found",
     "zh": "找到 {1} 项匹配配置"
+  },
+  "ui_7eccf2ff": {
+    "en": "Translation rules",
+    "zh": "翻译规则"
   },
   "ui_7f3a91c2": {
     "en": "Source Language",
@@ -1240,8 +1256,8 @@
     "zh": "文字不透明度 (%)"
   },
   "ui_8311c7af": {
-    "en": "Service works. Sample translation: {1}",
-    "zh": "服务可用，译文示例：{1}"
+    "en": "{1} is available. Sample translation: {2}",
+    "zh": "{1} 服务可用，译文示例：{2}"
   },
   "ui_8384ee7f": {
     "en": "Enable hover translation",
@@ -1314,6 +1330,10 @@
   "ui_8b9a52b3": {
     "en": "Set as the default model (used for translation)",
     "zh": "设为默认模型（用于翻译）"
+  },
+  "ui_8babab0e": {
+    "en": "You can customize a combination shortcut key for mouse hover, like: Alt+Z, Ctrl+E, Cmd+Alt+E or just Cmd. Please enter manually",
+    "zh": "你可以自定义一个鼠标悬停的组合快捷键，比如： Alt+Z, Ctrl+E, Cmd+Alt+E 或者直接 Cmd， 请手动输入"
   },
   "ui_8c1b5e72": {
     "en": "Translate anyway",
@@ -1402,6 +1422,10 @@
   "ui_92b98c54": {
     "en": "Translation features",
     "zh": "翻译功能"
+  },
+  "ui_93711751": {
+    "en": "Show an icon after selecting text, then hover to open the result pop-up",
+    "zh": "选择文字后显示图标，鼠标悬停后打开结果浮层"
   },
   "ui_93fb48ec": {
     "en": "Hover + shortcut to translate a paragraph",
@@ -1667,6 +1691,10 @@
     "en": "Show / hide translation",
     "zh": "显示 / 隐藏译文"
   },
+  "ui_bb2c230a": {
+    "en": "Mouse press-and-hold delay (ms)",
+    "zh": "鼠标长按延迟（毫秒）"
+  },
   "ui_bb2f0265": {
     "en": "Custom API Model Catalog",
     "zh": "自定义 API 模型清单"
@@ -1839,6 +1867,10 @@
     "en": "Trigger directly",
     "zh": "直接触发"
   },
+  "ui_d7bb4a31": {
+    "en": "Custom mouse hover shortcut",
+    "zh": "自定义鼠标悬停快捷键"
+  },
   "ui_d7e8330a": {
     "en": "Custom Model API",
     "zh": "自定义模型 API"
@@ -1846,6 +1878,10 @@
   "ui_d8baca08": {
     "en": "Glossary translated term",
     "zh": "术语译文"
+  },
+  "ui_db109045": {
+    "en": "Open the result pop-up immediately after selecting text",
+    "zh": "选中文字后立刻打开浮层"
   },
   "ui_db2aca52": {
     "en": "Type a keyword to jump to a setting",
@@ -1911,6 +1947,10 @@
     "en": "Switched to Translation Only",
     "zh": "已切换为仅译文"
   },
+  "ui_e2e3fd6b": {
+    "en": "Select text, then use a shortcut to translate and open the pop-up",
+    "zh": "选中文字后使用快捷键立即翻译并打开浮层"
+  },
   "ui_e3d17c6c": {
     "en": "Please check that the font name you entered is correct, or make sure the font is installed on your device.",
     "zh": "请检查您输入的字体名称是否正确，或确认该字体已在您的设备上安装。"
@@ -1930,6 +1970,10 @@
   "ui_e686eb75": {
     "en": "Default target language",
     "zh": "默认目标语言"
+  },
+  "ui_e767c73a": {
+    "en": "Free services",
+    "zh": "免费服务"
   },
   "ui_e77bbc0f": {
     "en": "Account sync",
@@ -1955,9 +1999,17 @@
     "en": "Choose the display effect used to distinguish the original from the translation",
     "zh": "选择用于区分原文与译文的显示效果"
   },
+  "ui_eb3f7e30": {
+    "en": "Test service",
+    "zh": "测试服务"
+  },
   "ui_ebb25a1a": {
     "en": "Color and Size",
     "zh": "颜色和字号"
+  },
+  "ui_ebfc2941": {
+    "en": "{1} is a built-in free engine; no configuration needed",
+    "zh": "{1} 是内置免费引擎，无需配置，可直接使用"
   },
   "ui_ed3e914b": {
     "en": "Translation Only",

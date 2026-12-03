@@ -870,6 +870,11 @@
             <h2 data-i18n="ui_0e785211">翻译服务</h2>
           </div>
           <div class="card-body">
+            <!-- 原版 `entry.js:121766`：`settings-v2-services-page` 的**首个子节点**
+                 就是 `<h2>翻译服务</h2>`（CSS `options-v2.css:397`：
+                 `margin:0 0 12px; font-size:18px; font-weight:700; line-height:27px`）。
+                 我方此前整页没有页头大字 ⇒ 用户 2026-12-04 指出「页头缺少翻译服务这几个大字」。 -->
+            <h2 data-i18n="ui_0e785211">翻译服务</h2>
             <!--
               场景服务分配（2026-11-27 按原版 v1.35.4 现代设置页复刻）。
               原版证据：recovery-v1.35.4-unpack/wakaru-unpack/options_v2/entry.js:121770-121775
@@ -1783,18 +1788,6 @@
                       <option value="Shift">Shift</option>
                     </select>
                   </div>
-                  <div
-                    class="settings-v2-selection-setting-row"
-                    data-settings-target="selection-translation.icon-trigger-mode"
-                    id="sel-icon-mode-row"
-                    hidden
-                  >
-                    <span data-i18n="ui_fe659f21">图标触发结果方式</span>
-                    <select id="sel-icon-mode">
-                      <option value="hover" data-i18n="ui_88c770f0">鼠标悬停触发</option>
-                      <option value="click" data-i18n="ui_a2273ed2">点击触发</option>
-                    </select>
-                  </div>
                   <!--
               划词图标样式（原版 options_v2/entry.js:126421 附近，
               文案 settingsV2.selection.iconStyle）：小圆点 / 划词图标（logo）。
@@ -1807,6 +1800,18 @@
                     <select id="sel-icon-style">
                       <option value="mini" data-i18n="ui_9e2b6d41">小圆点</option>
                       <option value="icon" data-i18n="ui_5a8f3c72">划词图标（logo）</option>
+                    </select>
+                  </div>
+                  <div
+                    class="settings-v2-selection-setting-row"
+                    data-settings-target="selection-translation.icon-trigger-mode"
+                    id="sel-icon-mode-row"
+                    hidden
+                  >
+                    <span data-i18n="ui_fe659f21">图标触发结果方式</span>
+                    <select id="sel-icon-mode">
+                      <option value="hover" data-i18n="ui_88c770f0">鼠标悬停触发</option>
+                      <option value="click" data-i18n="ui_a2273ed2">点击触发</option>
                     </select>
                   </div>
                 </div>
@@ -1856,12 +1861,14 @@
                   <strong data-i18n="ui_ca5639ee">屏蔽网站</strong>
                   <p data-i18n="ui_2606e4c8">可为特定网站设置规则，禁止在该网站使用划词翻译。</p>
                 </div>
+                <!-- 原版 `entry.js:126516-126531`：右侧是 `Dr`（`a.settings-v2-selection-action`），
+                     文案 `settingsV2.selection.manageRules` = 「翻译规则」（不是「管理规则」）。 -->
                 <a
                   class="settings-v2-action settings-v2-action--regular"
                   id="sel-rules-link"
                   href="#translation-rules?target=translation-rules.selection-translation"
-                  data-i18n="ui_7dcc4b78"
-                  >管理规则</a
+                  data-i18n="ui_7eccf2ff"
+                  >翻译规则</a
                 >
               </div>
             </section>
@@ -1874,20 +1881,34 @@
               <fieldset
                 class="settings-v2-scene-card settings-v2-selection-card settings-v2-selection-result-card"
               >
-                <!-- 原版 `entry.js:126470` 附近：`label.selection-result-row`
-                     > span > strong + span.switch-row > switch。 -->
+                <!-- 原版 `entry.js:126540-126600`：两个 `label.selection-result-row`，
+                     每个 `span:first-child`（flex column, gap:2）含 strong + 可选 small，
+                     右侧 `span.switch-row.selection-switch` > switch。
+                     ⇒ 第二行是**开关**（`enableWhenSameLanguage`），不是下拉。 -->
                 <label class="settings-v2-selection-result-row">
-                  <span><strong data-i18n="ui_1f6d9b43">自动朗读译文</strong></span>
+                  <span><strong data-i18n="ui_433d3e5e">启用单词自动朗读</strong></span>
                   <span class="settings-v2-switch-row settings-v2-selection-switch">
                     <input type="checkbox" id="sel-auto-read" role="switch" />
                   </span>
                 </label>
-                <label class="settings-v2-selection-result-row">
-                  <span><strong data-i18n="ui_413cb386">原文与目标语言相同时仍翻译</strong></span>
-                  <select id="sel-same-lang">
-                    <option value="always" data-i18n="ui_8c1b5e72">仍然翻译</option>
-                    <option value="skip" data-i18n="ui_4d9e7a36">跳过不翻译</option>
-                  </select>
+                <label
+                  class="settings-v2-selection-result-row"
+                  data-settings-target="selection-translation.same-language"
+                  tabindex="-1"
+                >
+                  <span>
+                    <strong data-i18n="ui_413cb386">原文与目标语言相同时仍翻译</strong>
+                    <small data-i18n="ui_605da8e7">适合需要改写或解释同语言内容的场景</small>
+                  </span>
+                  <span class="settings-v2-switch-row settings-v2-selection-switch">
+                    <!-- ⚠️ 载体仍是 `<select id="sel-same-lang">`（`options.js` 按 id
+                         读写 always/skip）⇒ 降级为隐藏载体，可见开关由脚本同步。 -->
+                    <select id="sel-same-lang" hidden>
+                      <option value="always" data-i18n="ui_8c1b5e72">仍然翻译</option>
+                      <option value="skip" data-i18n="ui_4d9e7a36">跳过不翻译</option>
+                    </select>
+                    <input type="checkbox" id="sel-same-lang-switch" role="switch" />
+                  </span>
                 </label>
               </fieldset>
             </section>
@@ -1957,9 +1978,18 @@
               <div
                 class="settings-v2-scene-card settings-v2-hover-card settings-v2-hover-enable-card"
               >
-                <strong data-i18n="ui_27119a21">悬停翻译</strong>
+                <!-- 原版 `entry.js:138431`：`strong` 取
+                     `settingsV2.mouseHover.hoverTranslateEnableLabel` = 「启用悬停翻译」
+                     （不是段标题的「悬停翻译」）。 -->
+                <strong data-i18n="ui_51047424">启用悬停翻译</strong>
                 <label class="settings-v2-switch-row">
-                  <input type="checkbox" role="switch" id="mh-enable" aria-label="悬停翻译" />
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    id="mh-enable"
+                    data-i18n-aria-label="ui_51047424"
+                    aria-label="启用悬停翻译"
+                  />
                 </label>
               </div>
             </section>
@@ -2004,11 +2034,30 @@
                      （span 标签 + 自绘 select，554x34）与 `div.service-test-group`
                      （「测试服务」按钮组 104x40）。测试按钮会真实发请求验证服务，
                      属功能未实现 ⇒ 只复刻选择器，按钮组登记为未对齐项。 -->
+                <!-- 原版 `entry.js:121306`（`kd()` 的 card 变体，悬停页 138445 调用）：
+                     `div.settings-v2-service-select`（span 标签 + 自绘 select 554x34）
+                     + `div.settings-v2-service-test-group`（verification + 测试按钮 88x40）。
+                     原版卡 732x74。 -->
                 <div class="settings-v2-service-select" data-v2-card="mouse_hover.service">
                   <span data-i18n="ui_4b81846f">服务</span>
                   <select id="mh-service">
                     <option value="inherit" data-i18n="ui_5a7c9e13">跟随网页翻译服务</option>
                   </select>
+                </div>
+                <div class="settings-v2-service-test-group">
+                  <div
+                    class="settings-v2-service-verification"
+                    role="status"
+                    aria-live="polite"
+                  ></div>
+                  <button
+                    type="button"
+                    class="settings-v2-action settings-v2-action--regular settings-v2-service-verify-button"
+                    data-service-verify="mouse_hover.service"
+                    data-i18n="ui_eb3f7e30"
+                  >
+                    测试服务
+                  </button>
                 </div>
               </div>
             </section>
@@ -2024,13 +2073,26 @@
               <fieldset
                 class="settings-v2-scene-card settings-v2-hover-card settings-v2-hover-trigger-card"
               >
+                <!--
+                  原版 `entry.js:138441-138530`（`uPe()` 的 `fieldset` 内容）：
+                  `div.hover-mouse-trigger`（flex column, gap:24）
+                    `div.hover-trigger-select`（flex; center; space-between; gap:16）
+                      `span.hover-trigger-copy`（flex column; gap:2）
+                        `strong`（触发按键）+ `small`（说明 12px/18）
+                      `div.select.is-compact`（157x32）
+                    `div.hover-trigger-select`（`span` 触发效果 + select）
+                  + `p.hover-summary`（底栏，`padding:16px 16px 16px 32px`）
+                -->
                 <div class="settings-v2-hover-mouse-trigger">
                   <div
                     class="settings-v2-hover-trigger-select"
                     data-settings-target="mouse-hover.hold-key"
                     tabindex="-1"
                   >
-                    <span data-i18n="ui_965b7d84">触发按键</span>
+                    <span class="settings-v2-hover-trigger-copy">
+                      <strong data-i18n="ui_965b7d84">触发按键</strong>
+                      <small data-i18n="ui_1ae592d0">设置悬停翻译时需要按住的按键</small>
+                    </span>
                     <select id="mh-trigger">
                       <option value="Off" data-i18n="ui_ffb2b1da">不做任何事情</option>
                       <option value="Ctrl" data-i18n="ui_792c3c76">+ Ctrl 翻译/还原该段</option>
@@ -2057,32 +2119,53 @@
               鼠标长按延迟：只在触发键 = 「+ 长按鼠标左键」时显示
               （原版 options_v2/entry.js:138561 的显示条件）。
             -->
-                  <div class="row" id="mh-delay-row" hidden>
-                    <label for="mh-delay" data-i18n="ui_5c7f1d83">鼠标长按延迟（毫秒）</label>
-                    <div class="field"><input type="number" id="mh-delay" min="0" /></div>
-                    <div class="hint" data-i18n="ui_2e9d4b16">毫秒</div>
+                  <!-- 原版 `entry.js:138556`：`displayedKey === "MouseHoldKeyPressHold"`
+                       时渲染 `<Cxt>` —— 一个 `div.hover-trigger-select` 行
+                       （`span` 标题 + 数字输入）。 -->
+                  <div
+                    class="settings-v2-hover-trigger-select"
+                    id="mh-delay-row"
+                    data-settings-target="mouse-hover.press-hold-delay"
+                    tabindex="-1"
+                    hidden
+                  >
+                    <span data-i18n="ui_bb2c230a">鼠标长按延迟（毫秒）</span>
+                    <input type="number" id="mh-delay" min="0" />
                   </div>
                   <!--
               自定义鼠标悬停快捷键：只在触发键 = 自定义时显示
               （原版 options_v2/entry.js:138479 的显示条件）。
             -->
+                  <!-- 原版 `entry.js:138470-138510`：`(b || h)` 时渲染
+                       `div.settings-v2-hover-custom-trigger`
+                       （label(span + input) + p 说明 + div.hover-custom-actions）。 -->
                   <div
-                    class="row"
-                    data-v2-card="mouse_hover.usage"
+                    class="settings-v2-hover-custom-trigger"
                     data-settings-target="mouse-hover.custom-shortcut"
                     id="mh-custom-row"
                     hidden
                   >
-                    <label for="mh-custom-key" data-i18n="ui_2a9e6b41">自定义鼠标悬停快捷键</label>
-                    <div class="field">
+                    <label>
+                      <span data-i18n="ui_d7bb4a31">自定义鼠标悬停快捷键</span>
                       <input
                         type="text"
                         id="mh-custom-key"
                         placeholder="Alt+Z"
                         data-i18n-placeholder="ui_7d3c5f29"
                       />
+                    </label>
+                    <p data-i18n="ui_8babab0e">
+                      你可以自定义一个鼠标悬停的组合快捷键，比如： Alt+Z, Ctrl+E, Cmd+Alt+E 或者直接
+                      Cmd， 请手动输入
+                    </p>
+                    <div class="settings-v2-hover-custom-actions">
+                      <button type="button" class="settings-v2-action settings-v2-action--regular">
+                        <span data-i18n="ui_fadf24db">保存</span>
+                      </button>
+                      <button type="button" class="settings-v2-action settings-v2-action--regular">
+                        <span data-i18n="ui_4d0b4688">取消</span>
+                      </button>
                     </div>
-                    <div class="hint" data-i18n="ui_7d3c5f29">请手动输入</div>
                   </div>
                 </div>
                 <p class="settings-v2-hover-summary" id="mh-summary" data-i18n="ui_73cd1ab0"></p>

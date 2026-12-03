@@ -191,6 +191,10 @@
     "message": "Translate main area / show original",
     "description": "翻译页面主要区域/显示原文"
   },
+  "ui_1ae592d0": {
+    "message": "The key to hold while hovering a paragraph",
+    "description": "设置悬停翻译时需要按住的按键"
+  },
   "ui_1bcdb02d": {
     "message": "Translate / restore",
     "description": "翻译 / 还原"
@@ -238,10 +242,6 @@
   "ui_1f6b8a24": {
     "message": "Hide the translation and show it on hover",
     "description": "隐藏译文，悬停时显示，按需查看翻译"
-  },
-  "ui_1f6d9b43": {
-    "message": "Auto-read the translation aloud",
-    "description": "自动朗读译文"
   },
   "ui_208885bd": {
     "message": "Delete this provider",
@@ -319,10 +319,6 @@
     "message": "No models returned by this provider",
     "description": "该提供商没有返回可用模型"
   },
-  "ui_2a9e6b41": {
-    "message": "Custom hover translation shortcut",
-    "description": "自定义鼠标悬停快捷键"
-  },
   "ui_2b659930": {
     "message": "Cache size:",
     "description": "缓存大小："
@@ -387,10 +383,6 @@
     "message": "Translate only",
     "description": "仅翻译"
   },
-  "ui_2e9d4b16": {
-    "message": "minutes",
-    "description": "分钟"
-  },
   "ui_2f4e17da": {
     "message": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post.",
     "description": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。"
@@ -419,9 +411,17 @@
     "message": "This page cannot be translated (browser internal page)",
     "description": "当前页面不可翻译（浏览器内部页面）"
   },
+  "ui_31e33107": {
+    "message": "Keyboard shortcut",
+    "description": "快捷键"
+  },
   "ui_322ddbf5": {
     "message": "Restore this historical configuration? The current configuration is saved as a new history entry first.",
     "description": "恢复这份历史配置？当前配置会先被保存为新的历史记录。"
+  },
+  "ui_3304900d": {
+    "message": "Show selection icon",
+    "description": "显示划词图标"
   },
   "ui_336d520d": {
     "message": "This site recommends {translationMode}\nSwitch anyway",
@@ -463,6 +463,10 @@
     "message": "Single-item prompt",
     "description": "单段提示词"
   },
+  "ui_39c70dda": {
+    "message": "Large models",
+    "description": "大模型服务"
+  },
   "ui_3a7e9c41": {
     "message": "Automatic translation by language",
     "description": "语言自动翻译"
@@ -494,6 +498,10 @@
   "ui_3b1f8a08": {
     "message": "The extension is not allowed to access local files on this browser",
     "description": "插件无权访问当前浏览器本地文件"
+  },
+  "ui_3b2684ed": {
+    "message": "Show results directly",
+    "description": "直接显示结果"
   },
   "ui_3b696d0a": {
     "message": "In development",
@@ -602,6 +610,10 @@
   "ui_432ed43c": {
     "message": "The local translation cache reduces repeated requests",
     "description": "本地翻译缓存用于减少重复请求"
+  },
+  "ui_433d3e5e": {
+    "message": "Enable automatic word reading",
+    "description": "启用单词自动朗读"
   },
   "ui_443a5259": {
     "message": "Fetch Available Models",
@@ -771,6 +783,10 @@
     "message": "Switched to Bilingual",
     "description": "已切换为双语对照"
   },
+  "ui_51047424": {
+    "message": "Enable Hover Translation",
+    "description": "启用悬停翻译"
+  },
   "ui_51a6d415": {
     "message": "Default style",
     "description": "默认样式"
@@ -863,10 +879,6 @@
     "message": "None",
     "description": "不显示"
   },
-  "ui_5c7f1d83": {
-    "message": "Mouse hold delay (ms)",
-    "description": "鼠标长按延迟（毫秒）"
-  },
   "ui_5c82d16e": {
     "message": "An empty catalog still allows sending model IDs outside it",
     "description": "目录为空时仍可直接发送目录外的模型 ID"
@@ -922,6 +934,10 @@
   "ui_5fded92f": {
     "message": "Translation first",
     "description": "译文在前"
+  },
+  "ui_605da8e7": {
+    "message": "Useful for rewriting or explaining content in the same language",
+    "description": "适合需要改写或解释同语言内容的场景"
   },
   "ui_622e51a5": {
     "message": "Default font",
@@ -1215,10 +1231,6 @@
     "message": "Bilingual",
     "description": "双语对照"
   },
-  "ui_7dcc4b78": {
-    "message": "Manage rules",
-    "description": "管理规则"
-  },
   "ui_7debf9cb": {
     "message": "Settings",
     "description": "设置"
@@ -1250,6 +1262,10 @@
   "ui_7eae5177": {
     "message": "{1} matching settings found",
     "description": "找到 {1} 项匹配配置"
+  },
+  "ui_7eccf2ff": {
+    "message": "Translation rules",
+    "description": "翻译规则"
   },
   "ui_7f3a91c2": {
     "message": "Source Language",
@@ -1300,8 +1316,8 @@
     "description": "文字不透明度 (%)"
   },
   "ui_8311c7af": {
-    "message": "Service works. Sample translation: {1}",
-    "description": "服务可用，译文示例：{1}"
+    "message": "{1} is available. Sample translation: {2}",
+    "description": "{1} 服务可用，译文示例：{2}"
   },
   "ui_8384ee7f": {
     "message": "Enable hover translation",
@@ -1374,6 +1390,10 @@
   "ui_8b9a52b3": {
     "message": "Set as the default model (used for translation)",
     "description": "设为默认模型（用于翻译）"
+  },
+  "ui_8babab0e": {
+    "message": "You can customize a combination shortcut key for mouse hover, like: Alt+Z, Ctrl+E, Cmd+Alt+E or just Cmd. Please enter manually",
+    "description": "你可以自定义一个鼠标悬停的组合快捷键，比如： Alt+Z, Ctrl+E, Cmd+Alt+E 或者直接 Cmd， 请手动输入"
   },
   "ui_8c1b5e72": {
     "message": "Translate anyway",
@@ -1462,6 +1482,10 @@
   "ui_92b98c54": {
     "message": "Translation features",
     "description": "翻译功能"
+  },
+  "ui_93711751": {
+    "message": "Show an icon after selecting text, then hover to open the result pop-up",
+    "description": "选择文字后显示图标，鼠标悬停后打开结果浮层"
   },
   "ui_93fb48ec": {
     "message": "Hover + shortcut to translate a paragraph",
@@ -1727,6 +1751,10 @@
     "message": "Show / hide translation",
     "description": "显示 / 隐藏译文"
   },
+  "ui_bb2c230a": {
+    "message": "Mouse press-and-hold delay (ms)",
+    "description": "鼠标长按延迟（毫秒）"
+  },
   "ui_bb2f0265": {
     "message": "Custom API Model Catalog",
     "description": "自定义 API 模型清单"
@@ -1899,6 +1927,10 @@
     "message": "Trigger directly",
     "description": "直接触发"
   },
+  "ui_d7bb4a31": {
+    "message": "Custom mouse hover shortcut",
+    "description": "自定义鼠标悬停快捷键"
+  },
   "ui_d7e8330a": {
     "message": "Custom Model API",
     "description": "自定义模型 API"
@@ -1906,6 +1938,10 @@
   "ui_d8baca08": {
     "message": "Glossary translated term",
     "description": "术语译文"
+  },
+  "ui_db109045": {
+    "message": "Open the result pop-up immediately after selecting text",
+    "description": "选中文字后立刻打开浮层"
   },
   "ui_db2aca52": {
     "message": "Type a keyword to jump to a setting",
@@ -1971,6 +2007,10 @@
     "message": "Switched to Translation Only",
     "description": "已切换为仅译文"
   },
+  "ui_e2e3fd6b": {
+    "message": "Select text, then use a shortcut to translate and open the pop-up",
+    "description": "选中文字后使用快捷键立即翻译并打开浮层"
+  },
   "ui_e3d17c6c": {
     "message": "Please check that the font name you entered is correct, or make sure the font is installed on your device.",
     "description": "请检查您输入的字体名称是否正确，或确认该字体已在您的设备上安装。"
@@ -1990,6 +2030,10 @@
   "ui_e686eb75": {
     "message": "Default target language",
     "description": "默认目标语言"
+  },
+  "ui_e767c73a": {
+    "message": "Free services",
+    "description": "免费服务"
   },
   "ui_e77bbc0f": {
     "message": "Account sync",
@@ -2015,9 +2059,17 @@
     "message": "Choose the display effect used to distinguish the original from the translation",
     "description": "选择用于区分原文与译文的显示效果"
   },
+  "ui_eb3f7e30": {
+    "message": "Test service",
+    "description": "测试服务"
+  },
   "ui_ebb25a1a": {
     "message": "Color and Size",
     "description": "颜色和字号"
+  },
+  "ui_ebfc2941": {
+    "message": "{1} is a built-in free engine; no configuration needed",
+    "description": "{1} 是内置免费引擎，无需配置，可直接使用"
   },
   "ui_ed3e914b": {
     "message": "Translation Only",

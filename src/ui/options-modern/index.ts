@@ -33,6 +33,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg'
 // 但 `shared/constants.ts` 是纯常量 ⇒ 可安全引入。
 import { STORAGE_KEYS } from '../../shared/constants.ts'
 import { t } from '../i18n.ts'
+import { createSettingsSelect } from '../components/settings-select.ts'
 import {
   buildGeneralSections,
   groupSectionCards,
@@ -609,6 +610,32 @@ function buildShell(): void {
       document.getElementById('sel-shortcut-row'),
     )
   }
+  // 原版 details 里的三个下拉都是**自绘 compact trigger**
+  // （`options-v2.css:912`：`min-height:29px; padding:4px 8px`，实测 82×29 / 124×29）。
+  // 我方 HTML 是原生 `<select>`（37 高）⇒ 换成组件，原生节点降级为隐藏载体。
+  for (const id of ['sel-icon-style', 'sel-icon-mode', 'sel-shortcut']) {
+    const select = document.getElementById(id) as HTMLSelectElement | null
+    if (!select || select.dataset.settingsSelectCarrier === '1') continue
+    const handle = createSettingsSelect(
+      {
+        variant: 'compact',
+        ariaLabel: id,
+        items: [...select.options].map((o) => ({
+          value: o.value,
+          label: o.textContent?.trim() ?? o.value,
+          disabled: o.disabled,
+        })),
+        value: select.value,
+        onChange: () => select.dispatchEvent(new Event('change', { bubbles: true })),
+      },
+      select,
+    )
+    select.hidden = true
+    select.setAttribute('aria-hidden', 'true')
+    select.style.display = 'none'
+    select.dataset.settingsSelectCarrier = '1'
+    select.parentElement?.insertBefore(handle.element, select)
+  }
 
   // ⚠️ **「基本设置」按原版 v2 的卡片结构重组**（2026-11-28 · ALIGNMENT F-095）。
   //
@@ -684,6 +711,42 @@ function buildShell(): void {
 
   const hoverSection = pageRoot('mouse_hover')
   if (hoverSection) {
+    // ⚠️ 必须在 `groupSectionCards` **之前**替换：分组会把行搬进新卡片节点，
+    //   搬动过程中 `document.getElementById` 仍能找到（节点仍在文档里），
+    //   但分组后的 `select` 已被 `modernizeRow` 重跑覆盖，替换会丢。
+    //   原版两个下拉都是自绘 trigger（`div.select.is-compact` >
+    //   `button.select-trigger`，`options-v2.css:961-962`；实测 157x32 / 100x32）。
+    // ⚠️ 用 `createSettingsSelect` 而非 `createSelectReplacement`：
+    //   后者会把原生 `<select>` **从原位置搬走**收进自己的根节点，
+    //   于是 `document.getElementById('mh-trigger')` 与 `options.js` 里
+    //   `el('mh-trigger').addEventListener(...)` 全部落空 —— 实测该元素
+    //   直接从文档里消失（`allSelects` 只剩 mh-effect），整页初始化中断。
+    //   `createSettingsSelect(config, select)` 只把 `select` 隐藏并留在原处。
+    for (const id of ['mh-trigger', 'mh-effect']) {
+      const select = document.getElementById(id) as HTMLSelectElement | null
+      if (!select || select.dataset.settingsSelectCarrier === '1') continue
+      const handle = createSettingsSelect(
+        {
+          variant: 'compact',
+          ariaLabel: id,
+          items: [...select.options].map((o) => ({
+            value: o.value,
+            label: o.textContent?.trim() ?? o.value,
+            disabled: o.disabled,
+          })),
+          value: select.value,
+          onChange: () => select.dispatchEvent(new Event('change', { bubbles: true })),
+        },
+        select,
+      )
+      // 原生 select 保留在文档里作同步载体（`options.js` 按 id 绑定），
+      // 但必须隐藏 —— `createSettingsSelect` 只负责读写同步，不隐藏。
+      select.hidden = true
+      select.setAttribute('aria-hidden', 'true')
+      select.style.display = 'none'
+      select.dataset.settingsSelectCarrier = '1'
+      select.parentElement?.insertBefore(handle.element, select)
+    }
     groupSectionCards(
       hoverSection,
       [
@@ -734,6 +797,12 @@ function buildShell(): void {
     legacy.querySelector<HTMLElement>(':scope > .card-head')?.remove()
     legacy.replaceChildren(...keep)
     legacy.classList.remove('card')
+    // ⚠️ F-155：原版这些页的 panel **直接子节点**就是各 section
+    //   （翻译服务页是 `<h2>` + `details` + `div` …，`entry.js:121766-122010`）。
+    //   留着 `section.section` 外壳会多一层盒子（实测该页整块 761 单段，
+    //   原版是 27/444/47/54/230/… 平级）。`display:contents` 让子树直接参与
+    //   panel 布局，节点本身保留以维持 `id` / `data-section` 锚点。
+    legacy.classList.add('settings-v2-contents')
   }
 
   // ⚠️ 2026-12-02：**「关于」页不再走 `groupSectionCards`**。

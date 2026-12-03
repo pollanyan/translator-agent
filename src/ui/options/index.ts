@@ -854,6 +854,36 @@ async function saveBuiltin(): Promise<boolean> {
  * ⇒ `${ms} ms`），并把服务名后的状态点置绿；失败则置红并显示错误信息。
  * 「响应时间」列与状态点不是只靠颜色区分（WCAG 1.4.1）：失败时列里显示错误文案。
  */
+/**
+ * 场景页（划词 / 悬停）的「测试服务」。
+ *
+ * 原版 `options_v2/entry.js:121260-121320` 的 `verification.onVerify`：
+ * 用当前场景服务发一条最小翻译请求，成功显示「服务可用，译文示例：…」+ 时延，
+ * 失败显示错误信息。`inherit` 表示跟随网页翻译 ⇒ 用当前默认服务测。
+ */
+async function verifySceneService(serviceId: string, status: HTMLElement | null): Promise<void> {
+  const target = serviceId === 'inherit' ? currentTranslationService : serviceId
+  if (status) {
+    status.dataset.state = 'busy'
+    status.textContent = t('ui_49562bf1')
+  }
+  const response = await send<{ sample: string; latencyMs?: number }>({
+    type: 'service:test',
+    payload: { serviceId: target },
+  })
+  if (!status) return
+  if (response.ok) {
+    status.dataset.state = 'success'
+    // 用户 2026-12-04 要求：「末尾的提示要提示具体的哪个服务名可用」
+    // ⇒ 文案改为「{服务名} 服务可用，译文示例：{译文}」。
+    const name = configuredServices.find((s) => s.id === target)?.name ?? target
+    status.textContent = t('ui_8311c7af', name, response.data.sample)
+  } else {
+    status.dataset.state = 'error'
+    status.textContent = response.error.message
+  }
+}
+
 async function testService(
   serviceId: string,
   status: HTMLElement,
@@ -871,7 +901,9 @@ async function testService(
     payload: { serviceId },
   })
   if (response.ok) {
-    status.textContent = t('ui_8311c7af', response.data.sample)
+    // 用户 2026-12-04 要求：提示里要写明是哪个服务可用。
+    const name = configuredServices.find((s) => s.id === serviceId)?.name ?? serviceId
+    status.textContent = t('ui_8311c7af', name, response.data.sample)
     const latencyText = `${response.data.latencyMs ?? 0} ms`
     if (latency) {
       latency.dataset.state = 'success'
@@ -1578,6 +1610,21 @@ const svcAddButton = el<HTMLButtonElement>('svc-add')
  * 自定义提供商 ⇒ 切到「自定义模型 API」Tab 并载入该提供商。
  */
 function openServiceEditor(row: ServiceRow): void {
+  // ⚠️ 用户 2026-12-04 主诉：「翻译服务列表中，谷歌翻译与微软翻译，点击配置按钮，
+  //   弹出大模型配置窗口，完全错乱了」。
+  //
+  // 根因：`google` / `bing` 是**内置免费引擎**（`resolver.ts:223` 的
+  // `for (const id of ['google','bing'])`），不在 `BUILTIN_PROVIDER_CATALOG` 里
+  // ⇒ 下面 `select.options` 找不到它们，浏览器把值停在首项（`openrouter`），
+  // 于是弹出的是**大模型配置窗**，完全牛头不对马嘴。
+  //
+  // 原版所有服务都跳 `#services/<id>` 详情页（`entry.js:122060`），
+  // 免费引擎的详情页只有「无需配置」的说明。本项目用 dialog ⇒
+  // 免费引擎给一个只读的说明弹窗，**不打开模型编辑表单**。
+  if (row.kind === 'free') {
+    openFreeEngineInfo(row)
+    return
+  }
   openServiceDialog()
   // ⚠️ 判据是「**是不是用户自建的模型 API**」，不是分组（v0.0.82 起
   // 分组只有「免费」/「大模型」，`kind` 不再区分目录提供商与自定义提供商）。
@@ -1588,6 +1635,11 @@ function openServiceEditor(row: ServiceRow): void {
     // 自定义提供商的 AI 通用设置（服务级）
     void loadAiSettingsFor(cAiFields, row.id)
   } else {
+    // 用户 2026-12-04 要求：「大模型列表中，点击配置按钮，打开的窗口
+    // 默认要切换到第三方模型提供商页签」。
+    // ⚠️ `activateTab` 只切高亮；如果上一次停在「自定义模型 API」，
+    // 且 `b-provider` 里没有该 id（目录提供商），面板会显示成上一个
+    // 提供商的表单 ⇒ 必须显式强制切到目录页签并重载面板。
     activateTab('pane-catalog')
     const select = el<HTMLSelectElement>('b-provider')
     if ([...select.options].some((o) => o.value === row.id)) {
@@ -1598,6 +1650,24 @@ function openServiceEditor(row: ServiceRow): void {
     void loadAiSettingsFor(aFields, row.id)
   }
   // dialog 在 top-layer，无需滚动定位（原内嵌面板才需要 scrollIntoView）。
+}
+
+/**
+ * 免费引擎（谷歌 / 微软）的「配置」弹窗。
+ *
+ * 原版这类服务**没有任何可配置项**（`resolver.ts:223` 的免费引擎只有
+ * `requiresCredential: false`），详情页只说明「内置免费引擎，无需配置」。
+ * 用户 2026-12-04 指出：点它们的「配置」弹出大模型配置窗 = 完全错乱。
+ */
+function openFreeEngineInfo(row: ServiceRow): void {
+  const dialog = document.getElementById('svc-editor') as HTMLDialogElement | null
+  if (!dialog) return
+  // 不打开编辑表单，改用状态行说明（保持在列表页，不切 Tab）。
+  const status = document.getElementById('svc-status')
+  if (status) {
+    status.classList.remove('error')
+    status.textContent = t('ui_ebfc2941', row.name)
+  }
 }
 
 /** 把某个服务设为默认（写入 `settings.translationService`）。 */
@@ -2323,11 +2393,33 @@ function fillSceneServiceSelect(select: HTMLSelectElement, current: string): voi
   inherit.value = 'inherit'
   inherit.textContent = t('ui_5a7c9e13')
   select.appendChild(inherit)
-  for (const service of configuredServices) {
-    const option = document.createElement('option')
-    option.value = service.id
-    option.textContent = service.name || service.id
-    select.appendChild(option)
+
+  // 用户 2026-12-04 要求：「网页翻译、划词翻译、悬停翻译，下拉选择没有对齐，
+  // 下拉列表要分类，谷歌翻译与微软翻译归在免费服务，大模型归在大模型」。
+  //
+  // 原版 `entry.js:121160-121185` 的 `optionGroups` 是
+  // `[free→freeUser, pro→proModel, max→maxModel, custom→translationServicesGroup.custom]`；
+  // 本项目无会员分级（SPEC §3.2）⇒ 按用户口径合并成两组：
+  //   「免费服务」= 免费引擎（google / bing），「大模型」= 其余（目录提供商 / 自定义）。
+  const FREE_ENGINE_IDS = new Set(['google', 'bing'])
+  const groups: { key: 'free' | 'model'; label: string }[] = [
+    { key: 'free', label: t('ui_e767c73a') },
+    { key: 'model', label: t('ui_39c70dda') },
+  ]
+  for (const group of groups) {
+    const list = configuredServices.filter((s) =>
+      group.key === 'free' ? FREE_ENGINE_IDS.has(s.id) : !FREE_ENGINE_IDS.has(s.id),
+    )
+    if (list.length === 0) continue
+    const optgroup = document.createElement('optgroup')
+    optgroup.label = group.label
+    for (const service of list) {
+      const option = document.createElement('option')
+      option.value = service.id
+      option.textContent = service.name || service.id
+      optgroup.appendChild(option)
+    }
+    select.appendChild(optgroup)
   }
   select.value = configuredServices.some((s) => s.id === current) ? current : 'inherit'
 }
@@ -3037,6 +3129,7 @@ function fillSelectionSettings(settings: Record<string, unknown>): void {
   selIconMode.value = String(selection.triggerModeForIcon ?? 'hover')
   // 原版 `enableWhenSameLanguage` 为 `true` ⇒ **永远翻译**；`false` ⇒ 同语言跳过。
   selSameLang.value = selection.enableWhenSameLanguage === false ? 'skip' : 'always'
+  if (selSameLangSwitch) selSameLangSwitch.checked = selSameLang.value === 'always'
   // 原版 `options_v2/entry.js:126421` 附近：划词图标样式（mini / logo）。
   selIconStyle.value = String(selection.iconStyle ?? 'mini')
   // 原版 `options_v2/entry.js:126495` 附近：自动朗读译文（本项目未实现 TTS）。
@@ -3585,6 +3678,10 @@ const selTrigger = el<HTMLSelectElement>('sel-trigger')
 const selIconMode = el<HTMLSelectElement>('sel-icon-mode')
 const selIconModeRow = el<HTMLDivElement>('sel-icon-mode-row')
 const selSameLang = el<HTMLSelectElement>('sel-same-lang')
+// ⚠️ F-155：原版「原文与目标语言相同时仍翻译」是**开关**（`entry.js:126567-126600`
+//   的 `c(wo,{type:'checkbox',role:'switch'})`），不是下拉。
+//   `#sel-same-lang` 降级为隐藏载体（配置读写不动）；可见开关写回它。
+const selSameLangSwitch = document.getElementById('sel-same-lang-switch') as HTMLInputElement | null
 // ⚠️ F-151：原版划词页同样逐控件自动保存，没有保存按钮/状态行 ⇒ 节点已移除。
 const selStatus = document.getElementById('sel-status') as HTMLSpanElement | null
 /** 划词图标样式（原版 `selectionTranslation.iconStyle`）。 */
@@ -5453,6 +5550,28 @@ function bindEvents(): void {
   //   没有保存按钮 ⇒ 与悬停页同处置：绑定改可选 + 给控件挂 change 自动保存。
   for (const id of ['sel-trigger', 'sel-service', 'sel-auto-read', 'sel-same-lang']) {
     document.getElementById(id)?.addEventListener('change', () => void saveSelectionSettings())
+  }
+  // ⚠️ F-155：可见开关是 `#sel-same-lang-switch`（原版是 switch 不是下拉），
+  //   它把值写回隐藏载体 `#sel-same-lang` 再走同一条自动保存。
+  selSameLangSwitch?.addEventListener('change', () => {
+    selSameLang.value = selSameLangSwitch.checked ? 'always' : 'skip'
+    void saveSelectionSettings()
+  })
+  // 原版场景页的「测试服务」按钮（`entry.js:121306` 的 `verifyButton`）：
+  // 用当前选中服务发一条最小翻译请求，把结果显示在同组的 `service-verification`。
+  // `service:test` 是**后台**消息（`src/background/index.ts` 的 `case 'service:test'`）。
+  for (const btn of Array.from(document.querySelectorAll<HTMLElement>('[data-service-verify]'))) {
+    btn.addEventListener('click', () => {
+      const scene = btn.dataset.serviceVerify ?? ''
+      const select = document.getElementById(
+        scene.includes('mouse_hover') ? 'mh-service' : 'sel-service',
+      ) as HTMLSelectElement | null
+      const status = btn
+        .closest('.settings-v2-service-test-group')
+        ?.querySelector<HTMLElement>('.settings-v2-service-verification')
+      const serviceId = select?.value ?? 'inherit'
+      void verifySceneService(serviceId, status ?? null)
+    })
   }
   document.getElementById('sel-save')?.addEventListener('click', () => void saveSelectionSettings())
   // ⚠️ F-150：原版悬停页**没有保存按钮**（`uPe()` 的 `A()` 逐项自动保存，

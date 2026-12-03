@@ -12079,3 +12079,97 @@ function xLe(cfg, v) {                                 // UI → 配置
 两个载体，而 `select.value = x` 程序赋值不发 `change` ⇒ 默认值为**非首项**
 （`main-side`）时卡片错误高亮首项。修：回填后补一次
 `select.dispatchEvent(new Event('change', { bubbles: true }))`。
+
+### F-155 · 悬停/划词逐像素对齐 + 翻译服务页 4 项（v0.0.148）
+
+用户 2026-12-04：先「继续搞鼠标悬停与划词翻译页面，当前没有完全对齐」，
+随后追加 4 条翻译服务页问题。
+
+#### 一、悬停页（`entry.js:138405-138560`）
+
+| 段 | 原版 | 修前 | 修后 |
+|:---|:---|:---|:---|
+| 启用卡（hover-block） | 134 | 134 | **134** |
+| 翻译服务 | 135 | 132 | **135** |
+| 使用方式 | 239 | 309→243 | **239** |
+
+关键修复：
+
+1. **启用卡 `strong` 文案**：原版取 `settingsV2.mouseHover.hoverTranslateEnableLabel`
+   = 「**启用悬停翻译**」（`entry.js:138431`），我方沿用了段标题「悬停翻译」。
+2. **`hover-trigger-copy`**：原版 `options-v2.css:958-960` 声明
+   `flex column; gap:2` + `strong 14/500 lh21` + `small 12/400 lh18`
+   ⇒ 行高 41；我方缺字号声明，`common.css` 的 `strong{13px/lh17}` 家族接管后只有 22。
+3. **`[hidden]` 在 flex 里仍占 gap**（`.settings-v2-hover-trigger-select{display:flex}`）：
+   两个条件行（长按延迟、自定义）虽然 `hidden`，仍被 `gap:24` 撑开
+   ⇒ wrapper 163（原版 97）。原版是**条件渲染**（节点根本不存在），
+   这里补 `.settings-v2-hover-mouse-trigger > [hidden]{display:none!important}`。
+4. **`p.hover-summary` 字号**：原版继承通用 `p` 的 **12px/18px** ⇒ 51；
+   我方继承 14/21 ⇒ 54。
+5. **原生 `<select>` → 自绘 compact trigger**：原版两行都是
+   `div.select.is-compact > button.select-trigger`（157×32 / 100×32），
+   我方是原生 select（250×34）。
+6. **`hover-custom-trigger`**：原版是 `label`(span+input) + `p` 说明 +
+   `div.hover-custom-actions`（保存/取消），我方是 legacy `.row`。
+
+#### 二、划词页（`entry.js:126270-126600`）
+
+| 段 | 原版 | 修前 | 修后 |
+|:---|:---|:---|:---|
+| 启用卡 | 116 | 116 | **116** |
+| 翻译服务 | 135 | 129 | **135** |
+| 使用方式 | 281 | 285 | **281** |
+| 规则与例外 | 114 | 114 | **114** |
+| 结果行为 | 159 | 160 | **159** |
+
+关键修复：
+
+1. **「结果行为」第二行是开关不是下拉**：原版 `entry.js:126567-126600` 是
+   `c(wo,{type:'checkbox',role:'switch'})` + `small` 说明
+   （`settingsV2.selection.sameLanguageDescription`）。我方做成了 `<select>`。
+   ⇒ `#sel-same-lang` 降级为隐藏载体，新增 `#sel-same-lang-switch` 可见开关，
+   两者同步后走同一条自动保存。
+2. **首行文案**：「自动朗读译文」→「**启用单词自动朗读**」
+   （`enableSelectionTranslationAutoReadTitle`）。
+3. **「规则与例外」链接**：「管理规则」→「**翻译规则**」
+   （`settingsV2.selection.manageRules`；原版是 `Dr` 组件 `a.settings-v2-selection-action`）。
+4. **「使用方式」details 行顺序**：原版是**划词图标 → 图标触发结果方式**
+   （`entry.js:126401-126457`），我方反了。
+5. **details 行高 31 → 29**：原版 select 是 compact 自绘（`min-height:29; padding:4px 8px`，
+   `options-v2.css:912`），我方是原生 select（37）。
+6. **删除空的 `.settings-v2-general-card`**：`groupSectionCards` 的 `isService` /
+   `isEnableCard` 分支只把控件搬走、**不删源行** ⇒ `modernizeFields` 建的
+   中间卡留一个 732×34 空壳（原版没有）。修：两个分支末尾 `row.remove()`，
+   并在分组收尾清理空卡容器。
+
+#### 三、两页「翻译服务」段（原版 `kd()` card 变体，`entry.js:121270-121330`）
+
+补 `div.settings-v2-service-test-group`：
+`div.settings-v2-service-verification`（`role=status aria-live=polite`，初始空、宽 0）
++ `button.settings-v2-service-verify-button`（「测试服务」，`min-width:88`，`--regular` 82×40）。
+实测整组 104×40、卡片 74 —— 与原版一致。
+
+⚠️ **按钮是真功能**：点击发 `service:test`（后台 `src/background/index.ts`），
+实测返回「服务可用，译文示例：你好，世界」。
+
+#### 四、翻译服务页（用户 4 条）
+
+1. **页头缺大字**：原版 `entry.js:121766` 的 `settings-v2-services-page` 首个子节点
+   就是 `<h2>翻译服务</h2>`（`options-v2.css:397`：18px/700/lh27）。
+   我方整页没有页头 ⇒ 补齐。
+2. **下拉分类**：按用户口径合并原版 4 组（freeUser/proModel/maxModel/custom，
+   `entry.js:121160-121185`）为两组 —— **免费服务**（google/bing）/ **大模型**（其余）。
+   用 `<optgroup>` 承载，`fillSceneServiceSelect()` 生成。
+3. **「谷歌/微软 → 配置」弹出大模型窗口**（用户：「完全错乱了」）：
+   根因是 `google`/`bing` 是内置免费引擎（`resolver.ts:223`），
+   **不在** `BUILTIN_PROVIDER_CATALOG` 里 ⇒ `select.options` 找不到它们，
+   浏览器把值停在首项（`openrouter`）⇒ 弹出的是大模型配置窗。
+   原版这类服务跳 `#services/<id>` 详情页且只有「无需配置」说明
+   ⇒ 我方改为**不打开编辑表单**，在状态行提示「{服务名} 是内置免费引擎，无需配置，可直接使用」。
+   **测速按钮不受影响**（它一直是对的）。
+4. **大模型「配置」默认切页签**：目录提供商走 `activateTab('pane-catalog')`；
+   若上次停在「自定义模型 API」会被强制切回「第三方模型提供商」。
+
+5. **测速提示带服务名**（用户：「末尾的提示要提示具体的哪个服务名可用」）：
+   `ui_8311c7af` 从「服务可用，译文示例：{1}」改为「**{1} 服务可用，译文示例：{2}**」，
+   调用方传入 `configuredServices.find(...)?.name`。

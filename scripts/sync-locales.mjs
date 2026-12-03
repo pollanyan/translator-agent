@@ -31,6 +31,8 @@ const uiFiles = [
   'src/ui/options/index.ts',
   // options-modern 外壳（设置页搜索弹层等）也持有 UI 文案。
   'src/ui/options-modern/index.ts',
+  // 卡片/场景页的行与选项文案（`SELECTION_MODES` 等映射表）。
+  'src/ui/options-modern/general-layout.ts',
 ]
 
 /**
