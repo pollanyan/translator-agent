@@ -532,6 +532,23 @@ async function handleMessage(
       return ok({ value: settings })
     }
 
+    // 本地配置历史（导入/导出页「历史与高级」，原版 `entry.js:119576-119600`）。
+    case 'config-history:list': {
+      const entries = await store.listHistory()
+      return ok({ entries })
+    }
+
+    case 'config-history:restore': {
+      const settings = await store.restoreHistory(message.payload.id)
+      if (!settings) return fail('history_not_found', '找不到这条历史记录')
+      return ok({ value: settings })
+    }
+
+    case 'config-history:delete': {
+      await store.deleteHistory(message.payload.id)
+      return ok(null)
+    }
+
     // 清除翻译缓存（原版 general「清除缓存」→ cleanSuccess）。
     case 'cache:clear': {
       clearTranslationCache()

@@ -702,12 +702,14 @@ function buildShell(): void {
 
   const importSection = pageRoot('import_export')
   if (importSection) {
+    // ⚠️ 2026-12-03（F-153）：导入/导出页自 v0.0.146 起**已在 HTML 里按原版
+    //   写好** `div.settings-v2-import-export-page` > 4 个
+    //   `section.settings-v2-import-export-section`（每段 header + form-card）。
+    //   再走 `groupSectionCards` 会把它们重新包进自造 section、并丢掉 header
+    //   （实测整页只剩 1 段 836 高）。与 F-150 悬停页同一处置：只把 legacy 壳设
+    //   成 `display:contents`，让原版段直接参与 panel 布局。
     groupSectionCards(importSection, [
-      {
-        key: 'import-export.local',
-        title: '本地备份',
-        description: '将设置保存到本地文件，或从文件恢复',
-      },
+      { key: 'import-export.local', title: '本地备份' },
       { key: 'import-export.reset', title: '重置设置' },
     ])
   }

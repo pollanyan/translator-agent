@@ -45,6 +45,7 @@ import {
 } from '../components/language-picker.ts'
 import type { AiCommonSettings } from '../../shared/schema/ai-common-settings.ts'
 import type { CustomProvider } from '../../shared/schema/custom-provider.ts'
+import type { ConfigHistoryEntry } from '../../shared/schema/config-history.ts'
 import { applyI18n, loadUiLocale, t } from '../i18n.ts'
 
 // 2026-11-18（v0.0.30）：在模块加载的最早时机禁用浏览器滚动恢复。
@@ -3663,7 +3664,17 @@ function fillShortcuts(): void {
 const ieExportTerms = el<HTMLInputElement>('ie-export-terms')
 const ieFile = el<HTMLInputElement>('ie-file')
 const ieImportFile = el<HTMLInputElement>('ie-import-file')
-const ieStatus = el<HTMLSpanElement>('ie-status')
+const ieStatus = el<HTMLParagraphElement>('ie-status')
+
+/**
+ * 写状态行。原版是**条件渲染**（`entry.js:119435-119445`）：只有状态文本非空
+ * 才渲染那个 `<p class="settings-v2-status">`，否则整行不存在 ⇒ 不多占一个 gap。
+ * 常驻节点用 `hidden` 表达同一效果。
+ */
+function setIeStatus(text: string): void {
+  ieStatus.textContent = text
+  ieStatus.hidden = text === ''
+}
 
 function configFileName(): string {
   const now = new Date()
@@ -3702,7 +3713,7 @@ async function exportConfig(): Promise<void> {
   anchor.click()
   URL.revokeObjectURL(url)
   ieFile.value = anchor.download
-  ieStatus.textContent = t('ui_c893536c')
+  setIeStatus(t('ui_c893536c'))
 }
 
 function readTextFile(file: File): Promise<string> {
@@ -3722,7 +3733,7 @@ async function importConfig(file: File): Promise<void> {
     payload = parsed as Record<string, unknown>
     if (!payload.config || typeof payload.config !== 'object') throw new Error('bad_format')
   } catch {
-    ieStatus.textContent = t('ui_54418891')
+    setIeStatus(t('ui_54418891'))
     return
   }
   const response = await send({
@@ -3730,22 +3741,146 @@ async function importConfig(file: File): Promise<void> {
     payload: { patch: payload.config as Record<string, unknown> },
   })
   if (!response.ok) {
-    ieStatus.textContent = response.error.message
+    setIeStatus(response.error.message)
     return
   }
   const extras: Record<string, unknown> = {}
   if (payload.customProviders) extras[STORAGE_KEYS.customProviders] = payload.customProviders
   if (payload.aiCommonSettings) extras[STORAGE_KEYS.aiCommonSettings] = payload.aiCommonSettings
   if (Object.keys(extras).length > 0) await chrome.storage.local.set(extras)
-  ieStatus.textContent = t('ui_425516b3')
+  setIeStatus(t('ui_425516b3'))
   await loadGeneral()
 }
 
 async function resetConfig(): Promise<void> {
   if (!window.confirm(t('ui_f2e63922'))) return
   const response = await send({ type: 'config:reset', payload: {} })
-  ieStatus.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+  setIeStatus(response.ok ? t('ui_cdfab96f') : response.error.message)
   if (response.ok) await loadGeneral()
+}
+
+// —— 导入/导出「历史与高级」（原版 `entry.js:119576-119600`）——
+//
+// 原版两个抽屉：`settings-v2-import-export-history-drawer`（本地配置历史）
+// 与 `settings-v2-import-export-preview-drawer`（当前配置预览）。
+//
+// 本项目 4 段里没有「术语库冲突记录」（需冲突快照子系统），
+// 也没有 Google Drive 段（需 OAuth）—— 均按「不摆空壳」不渲染。
+
+/** 打开/关闭一个抽屉（Esc 与遮罩都关）。 */
+function bindDrawer(openId: string, drawerId: string): void {
+  const open = document.getElementById(openId)
+  const drawer = document.getElementById(drawerId) as HTMLElement | null
+  if (!open || !drawer) return
+  const setOpen = (on: boolean): void => {
+    drawer.hidden = !on
+    open.setAttribute('aria-expanded', String(on))
+    if (on) {
+      drawer.querySelector<HTMLElement>('.settings-v2-drawer-close')?.focus()
+    }
+  }
+  open.addEventListener('click', () => setOpen(true))
+  for (const closer of drawer.querySelectorAll('[data-ie-close]')) {
+    closer.addEventListener('click', () => setOpen(false))
+  }
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !drawer.hidden) setOpen(false)
+  })
+}
+
+/** 渲染本地配置历史列表。 */
+async function renderHistoryList(): Promise<void> {
+  const box = document.getElementById('ie-history-list')
+  if (!box) return
+  const response = await send<{ entries: ConfigHistoryEntry[] }>({
+    type: 'config-history:list',
+    payload: {},
+  })
+  if (!response.ok) {
+    box.textContent = response.error.message
+    return
+  }
+  const entries = response.data.entries
+  box.replaceChildren()
+  if (entries.length === 0) {
+    const p = document.createElement('p')
+    p.className = 'settings-v2-import-export-note'
+    p.textContent = t('ui_bee8e32f')
+    box.appendChild(p)
+    return
+  }
+  for (const entry of entries) {
+    const row = document.createElement('div')
+    row.className = 'settings-v2-form-row'
+    const copy = document.createElement('span')
+    copy.className = 'settings-v2-form-copy'
+    const strong = document.createElement('strong')
+    strong.textContent = new Date(entry.createdAt).toLocaleString()
+    const small = document.createElement('small')
+    small.textContent = t(HISTORY_REASON_KEY[entry.reason])
+    copy.append(strong, small)
+    const restore = document.createElement('button')
+    restore.type = 'button'
+    restore.className = 'settings-v2-form-action'
+    restore.textContent = t('ui_79748ca1')
+    restore.addEventListener('click', () => {
+      if (!window.confirm(t('ui_322ddbf5'))) return
+      void (async () => {
+        const restored = await send({
+          type: 'config-history:restore',
+          payload: { id: entry.id },
+        })
+        setIeStatus(restored.ok ? t('ui_850c6f9f') : restored.error.message)
+        if (restored.ok) {
+          await loadGeneral()
+          await renderHistoryList()
+        }
+      })()
+    })
+    const del = document.createElement('button')
+    del.type = 'button'
+    del.className = 'settings-v2-form-action'
+    del.textContent = t('ui_3755f56f')
+    del.addEventListener('click', () => {
+      if (!window.confirm(t('ui_7ff71fd8'))) return
+      void (async () => {
+        await send({ type: 'config-history:delete', payload: { id: entry.id } })
+        await renderHistoryList()
+      })()
+    })
+    row.append(copy, restore, del)
+    box.appendChild(row)
+  }
+}
+
+/** 渲染「当前配置预览」：把合并后的实际配置直接读出来（脱敏）。 */
+async function renderConfigPreview(): Promise<void> {
+  const body = document.getElementById('ie-preview-body')
+  if (!body) return
+  const response = await send<{ value: unknown }>({ type: 'config:get', payload: {} })
+  body.textContent = response.ok
+    ? JSON.stringify(redactSecrets(response.data.value), null, 2)
+    : response.error.message
+}
+
+/** 去掉 API Key / Token / 密码等敏感字段（原版 `> secretsDefault` 文案）。 */
+function redactSecrets(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactSecrets)
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [key, inner] of Object.entries(value as Record<string, unknown>)) {
+      out[key] = SECRET_KEY_RE.test(key) ? '[已隐藏]' : redactSecrets(inner)
+    }
+    return out
+  }
+  return value
+}
+
+const SECRET_KEY_RE = /apikey|api_key|token|secret|password/i
+const HISTORY_REASON_KEY: Record<ConfigHistoryEntry['reason'], string> = {
+  reset: 'ui_5999aadf',
+  import: 'ui_4870aa96',
+  restore: 'ui_215b8cbe',
 }
 
 // —— 关于（原版 options/entry.js:47134 `F_()`）——
@@ -5190,12 +5325,21 @@ function bindEvents(): void {
   el<HTMLButtonElement>('save').addEventListener('click', () => void saveGeneral())
   // 原版 `WBe()` 的开关：打开时数字框（`QBe()`）出现、默认值 280；关闭时数字框隐藏。
   adLineBreak.addEventListener('change', () => syncLineBreakCountRow())
-  el<HTMLButtonElement>('ie-export').addEventListener('click', () => void exportConfig())
-  el<HTMLButtonElement>('ie-reset').addEventListener('click', () => void resetConfig())
+  document.getElementById('ie-export')?.addEventListener('click', () => void exportConfig())
+  document.getElementById('ie-reset')?.addEventListener('click', () => void resetConfig())
   ieImportFile.addEventListener('change', () => {
     const file = ieImportFile.files?.[0]
     if (file) void importConfig(file)
   })
+  // 原版「选择文件」是独立按钮（`chooseFileAction`），点它触发隐藏的
+  // `<input type=file>`（`entry.js:119481-119492` 的 `r.current?.click()`）。
+  document.getElementById('ie-import')?.addEventListener('click', () => ieImportFile.click())
+  bindDrawer('ie-history', 'ie-history-drawer')
+  bindDrawer('ie-preview', 'ie-preview-drawer')
+  document.getElementById('ie-history')?.addEventListener('click', () => {
+    void renderHistoryList()
+  })
+  document.getElementById('ie-preview')?.addEventListener('click', () => void renderConfigPreview())
 
   // 「+ 添加模型提供商」：展开编辑表单（新建走「自定义模型 API」这条路径）
   svcAddButton.addEventListener('click', () => {
@@ -5370,9 +5514,27 @@ const searchStatus = el<HTMLParagraphElement>('config-search-status')
 /** 收集可搜索的配置项（每行配置的标签文字 + 其说明）。 */
 function collectSearchableRows(): { row: HTMLElement; text: string }[] {
   const rows: { row: HTMLElement; text: string }[] = []
-  for (const row of Array.from(document.querySelectorAll<HTMLElement>('.card .row'))) {
-    const label = row.querySelector('label')?.textContent?.trim() ?? ''
-    const hint = row.querySelector('.hint')?.textContent?.trim() ?? ''
+  // ⚠️ 2026-12-03（F-153）：原版形态的行**不是** `.row`。
+  //   导入/导出页是 `div.settings-v2-form-row`（`options-v2.css:1520`），
+  //   快捷键页是 `.settings-v2-shortcut-row`，场景页是 `.settings-v2-switch-row`。
+  //   只收 `.card .row` 会让这些页的行**永远搜不到**（实测「重置设置」
+  //   在导入/导出页零命中 ⇒ 侧栏高亮不切换）。
+  const rowSelectors = [
+    '.card .row',
+    '.settings-v2-form-row',
+    '.settings-v2-shortcut-row',
+    '.settings-v2-switch-row',
+  ].join(', ')
+  for (const row of Array.from(document.querySelectorAll<HTMLElement>(rowSelectors))) {
+    // 说明文案有两种：legacy `.hint` 与原版 `.settings-v2-form-copy small`。
+    const label =
+      row.querySelector('label')?.textContent?.trim() ||
+      row.querySelector('.settings-v2-form-copy strong')?.textContent?.trim() ||
+      ''
+    const hint =
+      row.querySelector('.hint')?.textContent?.trim() ||
+      row.querySelector('.settings-v2-form-copy small')?.textContent?.trim() ||
+      ''
     // ⚠️ 2026-12-03：行的**动作按钮**文案也要可搜 —— 原版「恢复默认设置」行
     // 右侧按钮是「重置设置」（`settingsV2.importExport.resetAction`），
     // 用户按按钮上的字搜是很自然的；只搜 label/hint 会漏。

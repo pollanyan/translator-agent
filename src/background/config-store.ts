@@ -6,6 +6,7 @@
  */
 
 import { STORAGE_KEYS } from '../shared/constants.ts'
+import type { ConfigHistoryEntry, ConfigHistoryReason } from '../shared/schema/config-history.ts'
 import { parseUserSettings, type UserSettings } from '../shared/schema/user-settings.ts'
 import {
   parseCredentials,
@@ -66,12 +67,62 @@ export class ConfigStore {
   }
 
   /**
+   * 本地配置历史（导入/导出页「历史与高级」）。
+   *
+   * 行为对齐原版文案语义：
+   *   `resetWarning`「重置会保存当前配置历史」⇒ 重置前压入
+   *   `historyConfirm`「恢复这份历史配置？当前配置会先被保存为新的历史记录。」⇒ 恢复前压入
+   *
+   * 上限 20 条（只影响本地存储占用，不影响任何可见行为）。
+   */
+  async listHistory(): Promise<ConfigHistoryEntry[]> {
+    const raw = await this.area.get(STORAGE_KEYS.configHistory)
+    const list = raw[STORAGE_KEYS.configHistory]
+    return Array.isArray(list) ? (list as ConfigHistoryEntry[]) : []
+  }
+
+  /** 把当前配置压入历史（调用方负责在**修改前**调用）。 */
+  async pushHistory(reason: ConfigHistoryReason): Promise<void> {
+    const { settings } = await this.getSettings()
+    const list = await this.listHistory()
+    const entry: ConfigHistoryEntry = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      createdAt: Date.now(),
+      reason,
+      config: settings as unknown as Record<string, unknown>,
+    }
+    await this.area.set({ [STORAGE_KEYS.configHistory]: [entry, ...list].slice(0, 20) })
+  }
+
+  /** 恢复某条历史（先把当前配置压入历史，符合原版 `historyConfirm` 文案）。 */
+  async restoreHistory(id: string): Promise<UserSettings | null> {
+    const list = await this.listHistory()
+    const entry = list.find((item) => item.id === id)
+    if (!entry) return null
+    await this.pushHistory('restore')
+    const { settings } = parseUserSettings(entry.config)
+    await this.area.set({ [STORAGE_KEYS.config]: settings })
+    this.cached = settings
+    return settings
+  }
+
+  /** 删除某条历史。 */
+  async deleteHistory(id: string): Promise<void> {
+    const list = await this.listHistory()
+    await this.area.set({
+      [STORAGE_KEYS.configHistory]: list.filter((item) => item.id !== id),
+    })
+  }
+
+  /**
    * 恢复出厂设置（设置页「导入/导出 → 重置设置」）。
    *
    * ⚠️ 不能用 `setSettings(defaultPatch)`：它是**合并**语义，旧配置里
    * looseObject 保留的未知键会残留。这里全量覆盖并同步清掉内存缓存。
    */
   async resetSettings(): Promise<UserSettings> {
+    // 原版 `resetWarning`：「重置会保存当前配置历史」⇒ 修改前先压入。
+    await this.pushHistory('reset')
     const { settings } = parseUserSettings({})
     await this.area.set({ [STORAGE_KEYS.config]: settings })
     this.cached = settings

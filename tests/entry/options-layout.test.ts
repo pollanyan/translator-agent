@@ -151,9 +151,28 @@ describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
     assert.equal(dividers, 9, `应有 9 条区间分隔线，实际 ${dividers}`)
   })
 
-  it('全部 10 个分区统一用 .card-head（无第二套头部）', () => {
+  // ⚠️ v0.0.146：导入/导出页不再用 `.card-head`。
+  //   原版该页每个分区是 `section.settings-v2-import-export-section > header`
+  //   里放 `h2` + `p`（`options_v2/entry.js:118314-118325` 的 `aa()`），
+  //   页根 `div.settings-v2-import-export-page` 下 5 个这样的 section
+  //   （CSS 真值 `options-v2.css:1427-1432`）。
+  //   旧断言「10 个 card-head」是 legacy 实现的契约，原版没有这个形态。
+  it('除导入/导出外 9 个分区用 .card-head；导入/导出用原版 header>h2+p', () => {
     const cardHeads = [...HTML.matchAll(/class="card-head"/g)].length
-    assert.equal(cardHeads, 10, `应有 10 个统一卡头，实际 ${cardHeads}`)
+    assert.equal(cardHeads, 9, `应有 9 个 card-head，实际 ${cardHeads}`)
+    const ieBlock = HTML.slice(
+      HTML.indexOf('id="import_export"'),
+      HTML.indexOf('<hr class="section-divider" />', HTML.indexOf('id="import_export"')),
+    )
+    assert.ok(!ieBlock.includes('class="card-head"'), '导入/导出不应有 card-head')
+    const sections = [...ieBlock.matchAll(/class="settings-v2-import-export-section"/g)]
+    // 4 段：local / account / history / reset（drive 段需 OAuth，不渲染）
+    assert.equal(sections.length, 4, `应有 4 个原版 section，实际 ${sections.length}`)
+    assert.equal(
+      [...ieBlock.matchAll(/<header>\s*<h2 /g)].length,
+      4,
+      '每个 section 应是 header > h2',
+    )
   })
 
   it('服务数据仍经 services:list 提供给场景分配（下拉已删，链路保留）', () => {

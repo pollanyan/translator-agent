@@ -75,6 +75,10 @@
     "message": "<b>Translated</b>",
     "description": "<b>已翻译</b>"
   },
+  "ui_0354fca2": {
+    "message": "Current configuration preview",
+    "description": "当前配置预览"
+  },
   "ui_04446bb5": {
     "message": "Press this shortcut to automatically translate any text under the mouse pointer on the page. Press again to turn off this auto-translation feature.",
     "description": "按下这个快捷键后，在页面上，只要鼠标指向任何一段文字，就会自动翻译这段文字。再按一次快捷键，就可以关闭这个自动翻译功能。"
@@ -139,6 +143,10 @@
     "message": "Blur effect (learning mode)",
     "description": "模糊效果（学习模式）"
   },
+  "ui_0fd26055": {
+    "message": "Review the merged, effective configuration",
+    "description": "查看合并后的实际配置内容"
+  },
   "ui_12dc9a87": {
     "message": "Language Pair",
     "description": "语言对"
@@ -162,10 +170,6 @@
   "ui_1855fb69": {
     "message": "Max paragraphs per request in Compatible mode; 4 is the default and recommended value.",
     "description": "兼容模式每次请求的最大段落数，默认并建议使用 4"
-  },
-  "ui_18889679": {
-    "message": "Export",
-    "description": "导出"
   },
   "ui_1938bc68": {
     "message": "Extension version",
@@ -243,9 +247,17 @@
     "message": "Delete this provider",
     "description": "删除此提供商"
   },
+  "ui_215b8cbe": {
+    "message": "History source: restore",
+    "description": "历史记录来源：恢复历史"
+  },
   "ui_219c099b": {
     "message": "Provider",
     "description": "提供商"
+  },
+  "ui_21a6f5a8": {
+    "message": "Choose file",
+    "description": "选择文件"
   },
   "ui_21af4436": {
     "message": "Upper bound of paragraphs per batch for page translation; the actual count may be lower for short content.",
@@ -407,6 +419,10 @@
     "message": "This page cannot be translated (browser internal page)",
     "description": "当前页面不可翻译（浏览器内部页面）"
   },
+  "ui_322ddbf5": {
+    "message": "Restore this historical configuration? The current configuration is saved as a new history entry first.",
+    "description": "恢复这份历史配置？当前配置会先被保存为新的历史记录。"
+  },
   "ui_336d520d": {
     "message": "This site recommends {translationMode}\nSwitch anyway",
     "description": "当前网站建议使用{translationMode}\n仍切换"
@@ -414,6 +430,10 @@
   "ui_33e9becc": {
     "message": "Mouse hover",
     "description": "鼠标悬停"
+  },
+  "ui_35d8ddfd": {
+    "message": "恢复默认设置，并按当前账户同步策略处理远端配置。",
+    "description": "恢复默认设置，并按当前账户同步策略处理远端配置。"
   },
   "ui_361bb39a": {
     "message": "<b>{1}</b> translated",
@@ -611,6 +631,10 @@
     "message": "Translate selected text",
     "description": "选中文字后翻译"
   },
+  "ui_4870aa96": {
+    "message": "History source: import configuration",
+    "description": "历史记录来源：导入配置"
+  },
   "ui_487c78fb": {
     "message": "Controls whether the extension runs on web pages",
     "description": "控制插件是否在网页中运行"
@@ -623,6 +647,10 @@
     "message": "Thin dotted lines",
     "description": "细虚线下划线"
   },
+  "ui_4888178d": {
+    "message": "Review the redacted current configuration and manage local history in a drawer; restoring history goes through the same overwrite and conflict flow as file import.",
+    "description": "查看脱敏后的当前配置，并通过抽屉管理本地历史；恢复历史会走与文件导入相同的覆盖与冲突流程。"
+  },
   "ui_49562bf1": {
     "message": "Testing…",
     "description": "测试中…"
@@ -634,6 +662,10 @@
   "ui_49965f42": {
     "message": "Version and runtime status",
     "description": "版本与运行状态"
+  },
+  "ui_499a90c7": {
+    "message": "Sign in to sync configuration to your account; this page never starts a login or a remote request on its own.",
+    "description": "登录后可使用账户配置同步；本页不会自动发起登录或远端请求。"
   },
   "ui_4a1e8d63": {
     "message": "Translate to the bottom of the page immediately after entering",
@@ -727,6 +759,10 @@
     "message": "Invalid API URL. It must start with http(s)://.",
     "description": "API 地址不合法，请以 http(s):// 开头。"
   },
+  "ui_4f90bfb5": {
+    "message": "Validate the file before importing and overwrite the current configuration after confirmation",
+    "description": "导入前验证文件，并在确认后覆盖当前配置"
+  },
   "ui_4fbb9dd5": {
     "message": "Translation Display Style",
     "description": "译文显示样式"
@@ -738,6 +774,10 @@
   "ui_51a6d415": {
     "message": "Default style",
     "description": "默认样式"
+  },
+  "ui_52774956": {
+    "message": "将设置保存到本地文件，或从文件恢复",
+    "description": "将设置保存到本地文件，或从文件恢复"
   },
   "ui_532a64e1": {
     "message": "Add Model",
@@ -770,6 +810,10 @@
   "ui_58dcb896": {
     "message": "e.g. translation service, glossary, prompts",
     "description": "例如：翻译服务、术语库、提示词"
+  },
+  "ui_5999aadf": {
+    "message": "History source: reset settings",
+    "description": "历史记录来源：重置设置"
   },
   "ui_59ddda3f": {
     "message": "Save Translation Preferences",
@@ -866,6 +910,10 @@
   "ui_5e7a3b18": {
     "message": "All",
     "description": "全部"
+  },
+  "ui_5e9b6fbd": {
+    "message": "本地备份",
+    "description": "本地备份"
   },
   "ui_5e9c2a73": {
     "message": "Websites to translate fully",
@@ -1051,10 +1099,6 @@
     "message": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。",
     "description": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post."
   },
-  "ui_7826e023": {
-    "message": "Import / Export",
-    "description": "导入/导出"
-  },
   "ui_7873cd68": {
     "message": "Toggle blur effect (learning mode)",
     "description": "切换当前页面译文为模糊效果（学习模式）"
@@ -1071,13 +1115,13 @@
     "message": "AI Expert",
     "description": "AI 专家"
   },
-  "ui_7915d2a6": {
-    "message": "Include glossary in exports",
-    "description": "导出时包含术语库"
-  },
   "ui_792c3c76": {
     "message": "+ Ctrl to translate / restore this paragraph",
     "description": "+ Ctrl 翻译/还原该段"
+  },
+  "ui_79748ca1": {
+    "message": "Restore",
+    "description": "恢复"
   },
   "ui_7a2c5e83": {
     "message": "Add",
@@ -1219,13 +1263,25 @@
     "message": "Display mode:",
     "description": "显示模式："
   },
+  "ui_7f88ca35": {
+    "message": "View, restore, or delete configuration snapshots stored on this device.",
+    "description": "查看、恢复或删除保存在此设备上的配置快照。"
+  },
   "ui_7fe2d7c6": {
     "message": "In dark mode, colors that are too dark will be automatically brightened to ensure readability",
     "description": "在暗色模式下，过深的颜色会自动提亮以保证可读性"
   },
+  "ui_7ff71fd8": {
+    "message": "Delete this local history entry? This cannot be undone.",
+    "description": "删除这份本地历史记录？此操作无法撤销。"
+  },
   "ui_801de308": {
     "message": "Custom shortcut (opens settings)",
     "description": "自定义快捷键(打开设置)"
+  },
+  "ui_805f8e43": {
+    "message": "Glossaries can significantly increase file size",
+    "description": "术语库可能显著增加文件体积"
   },
   "ui_80dfa00c": {
     "message": "China site. For the international site, change the API URL to {1}",
@@ -1258,6 +1314,10 @@
   "ui_84b640c8": {
     "message": "Border color",
     "description": "边框颜色"
+  },
+  "ui_850c6f9f": {
+    "message": "Restored this historical configuration",
+    "description": "已恢复该历史配置"
   },
   "ui_85f190d8": {
     "message": "Selection translation sends the selected text to an AI model, so only built-in model services are supported (not non-model or custom AI services).",
@@ -1419,6 +1479,10 @@
     "message": "This page cannot be translated",
     "description": "当前页面不可翻译"
   },
+  "ui_94dcca4a": {
+    "message": "View history",
+    "description": "查看历史"
+  },
   "ui_95676f2e": {
     "message": "Rules & exceptions",
     "description": "规则与例外"
@@ -1474,6 +1538,10 @@
   "ui_9c1d5f2a": {
     "message": "Service assignments",
     "description": "场景服务分配"
+  },
+  "ui_9c20d27e": {
+    "message": "History & advanced",
+    "description": "历史与高级"
   },
   "ui_9c3e7b45": {
     "message": "Need to migrate or back up these rules?",
@@ -1559,6 +1627,10 @@
     "message": "Original first",
     "description": "原文在前"
   },
+  "ui_a5f1fc06": {
+    "message": "Include glossaries",
+    "description": "包含术语库"
+  },
   "ui_ab7f1478": {
     "message": "Translation display style",
     "description": "译文显示样式"
@@ -1602,6 +1674,10 @@
   "ui_b05cbba3": {
     "message": "Saved {1}",
     "description": "已保存 $1"
+  },
+  "ui_b2597e0a": {
+    "message": "Local configuration history",
+    "description": "本地配置历史"
   },
   "ui_b3569787": {
     "message": "Same as source text",
@@ -1683,6 +1759,10 @@
     "message": "About",
     "description": "关于"
   },
+  "ui_bee8e32f": {
+    "message": "No restorable local configuration history yet.",
+    "description": "当前没有可恢复的本地配置历史。"
+  },
   "ui_bf6447f6": {
     "message": "Shows translation in a popover right after you select text — handy for words, short phrases or paragraph fragments.",
     "description": "选中文本后，以浮层即时显示译文，适用于单词、短句或段落片段的快速翻译。"
@@ -1702,6 +1782,10 @@
   "ui_c246b95a": {
     "message": "Dotted lines",
     "description": "虚线下划线"
+  },
+  "ui_c2cd73be": {
+    "message": "Export file",
+    "description": "导出文件"
   },
   "ui_c315f6a0": {
     "message": "No matching settings found",
@@ -1743,6 +1827,10 @@
     "message": "Enable context menu items",
     "description": "启用右键菜单项"
   },
+  "ui_c8db1419": {
+    "message": "Sync configuration across devices automatically, last write wins.",
+    "description": "在不同的设备之间自动同步配置，以最后修改时间为准。"
+  },
   "ui_ca5639ee": {
     "message": "Blocked sites",
     "description": "屏蔽网站"
@@ -1770,10 +1858,6 @@
   "ui_d0a105a3": {
     "message": "Mouse hover translation can use its own service without affecting page translation",
     "description": "悬停翻译可使用独立服务，不影响网页翻译"
-  },
-  "ui_d24e6a6b": {
-    "message": "Back up and migrate settings",
-    "description": "配置备份与迁移"
   },
   "ui_d2a0f121": {
     "message": "Bold",
@@ -1907,6 +1991,10 @@
     "message": "Default target language",
     "description": "默认目标语言"
   },
+  "ui_e77bbc0f": {
+    "message": "Account sync",
+    "description": "账户同步"
+  },
   "ui_e84a5c6f": {
     "message": "Runtime reminders",
     "description": "运行提醒"
@@ -1982,6 +2070,10 @@
   "ui_f7d8ebe1": {
     "message": "Max concurrent translation requests for this service. Leave blank to use the service default (200 for AI services).",
     "description": "此服务同时处理的翻译请求上限；留空用服务默认值（AI 服务为 200）"
+  },
+  "ui_f93b4469": {
+    "message": "导出常规设置、网站规则，可选择包含术语库",
+    "description": "导出常规设置、网站规则，可选择包含术语库"
   },
   "ui_fa5cbb3e": {
     "message": "Press the shortcut to translate the input box content into the target language.",

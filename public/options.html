@@ -3023,57 +3023,257 @@
                 localConfigHistory「本地历史记录」（46311）
           ⚠️ 云端同步（syncToAccount 等）依赖原版账号体系 ⇒ SPEC §3.2 排除登录会员，不实现。
         -->
-        <section class="card section" id="import_export" data-section="import_export">
-          <div class="card-head">
-            <span class="card-icon"
-              ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-                <path d="M12 3v12M8 7l4-4 4 4" />
-                <path d="M4 15v4h16v-4" /></svg
-            ></span>
-            <h2 data-i18n="ui_7826e023">导入/导出</h2>
-            <span class="card-note" data-i18n="ui_d24e6a6b">配置备份与迁移</span>
-          </div>
-          <div class="card-body">
-            <div
-              class="row"
-              data-v2-card="import-export.local"
-              data-settings-target="import-export.export-file"
-            >
-              <label for="ie-file" data-i18n="ui_be0db059">导出设置文件</label>
-              <div class="field"><input type="text" id="ie-file" readonly /></div>
-              <button type="button" id="ie-export" data-i18n="ui_18889679">导出</button>
-            </div>
-            <div
-              class="row"
-              data-v2-card="import-export.local"
-              data-settings-target="import-export.import-file"
-            >
-              <label for="ie-import-file" data-i18n="ui_cb760791">导入设置文件</label>
-              <div class="field"><input type="file" id="ie-import-file" /></div>
-            </div>
-            <div
-              class="row"
-              data-v2-card="import-export.local"
-              data-settings-target="import-export.include-terms"
-            >
-              <label for="ie-export-terms" data-i18n="ui_7915d2a6">导出时包含术语库</label>
-              <input type="checkbox" id="ie-export-terms" class="inline" role="switch" />
-            </div>
-            <div
-              class="row"
-              data-v2-card="import-export.reset"
-              data-settings-target="import-export.reset"
-            >
-              <!-- 原版结构（`entry.js:119636-119645`）：
-                   `Xr` = title「恢复默认设置」(`settingsV2.importExport.resetActionTitle`)
-                   + description「重置会保存当前配置历史…」(`…resetWarning`)
-                   + 右侧按钮「重置设置」(`…resetAction`)。 -->
-              <label for="ie-reset" data-i18n="ui_1ee21ad2">恢复默认设置</label>
-              <button type="button" id="ie-reset" data-i18n="ui_be576341">重置设置</button>
-              <div class="hint" data-i18n="ui_4ca29063">
-                重置会保存当前配置历史、清理本地配置和翻译缓存，且可能覆盖账户云端配置。
+        <!-- 原版页根（`entry.js:119449`）：`div.settings-v2-import-export-page`。
+             保留 `id` / `data-section`（`options.js` 深链与侧栏高亮依赖它们），
+             但类名改成原版的 page 容器 ⇒ modern 层不再给它加 legacy 外壳。 -->
+        <section
+          class="card section settings-v2-import-export-page"
+          id="import_export"
+          data-section="import_export"
+        >
+          <!--
+            导入/导出（原版 `O_()`，`options_v2/entry.js:119449-119650`）。
+            原版页根是 `div.settings-v2-import-export-page`，下 5 个
+            `section.settings-v2-import-export-section`（每段 = header + form-card）：
+              1 local     本地备份      266   3 行（导出文件/选择文件/包含术语库）
+              2 account   账户同步      113   未登录态 = 一条 note
+              3 drive     Google Drive  266   ← 需 OAuth，本项目无 ⇒ 不渲染（§3.2）
+              4 history   历史与高级    266   3 行（本地历史/预览/术语库冲突）
+              5 reset     重置设置      136   1 行
+            CSS 真值 `options-v2.css:1427-1436`：
+              page    { flex; column; gap:32; padding-bottom:32 }
+              section { margin:0; padding:0; border:0 } > header{margin-bottom:12}
+              header h2 { 18px/700, lh 27, margin 0 0 4 }  p { 12px, lh 18 }
+              form-card.import-export-card { gap:24; padding:16; radius:16 }
+              form-row  { flex; center; space-between; gap:20; min-height:40 }
+              form-copy { strong 14px/500 lh21; small 12px lh18 muted }
+            术语库冲突记录需要「冲突快照」子系统（原版 `termHistory…`），
+            本项目没有该存储 ⇒ 该行不渲染（不摆空壳）。
+          -->
+          <section
+            class="settings-v2-import-export-section"
+            data-settings-target="import-export.local"
+            tabindex="-1"
+          >
+            <header>
+              <h2 data-i18n="ui_5e9b6fbd">本地备份</h2>
+              <p data-i18n="ui_52774956">将设置保存到本地文件，或从文件恢复</p>
+            </header>
+            <div class="settings-v2-form-card settings-v2-import-export-card">
+              <div
+                class="settings-v2-form-row"
+                data-v2-card="import-export.local"
+                data-settings-target="import-export.export-file"
+                tabindex="-1"
+              >
+                <span class="settings-v2-form-copy">
+                  <strong data-i18n="ui_be0db059">导出设置文件</strong>
+                  <small data-i18n="ui_f93b4469">导出常规设置、网站规则，可选择包含术语库</small>
+                </span>
+                <div class="field"><input type="text" id="ie-file" readonly /></div>
+                <button
+                  type="button"
+                  class="settings-v2-form-action"
+                  id="ie-export"
+                  data-i18n="ui_c2cd73be"
+                >
+                  导出文件
+                </button>
               </div>
-              <span class="hint" id="ie-status" role="status" aria-live="polite"></span>
+              <div
+                class="settings-v2-form-row"
+                data-v2-card="import-export.local"
+                data-settings-target="import-export.import-file"
+                tabindex="-1"
+              >
+                <span class="settings-v2-form-copy">
+                  <strong data-i18n="ui_cb760791">导入设置文件</strong>
+                  <small data-i18n="ui_4f90bfb5">导入前验证文件，并在确认后覆盖当前配置</small>
+                </span>
+                <div class="field"><input type="file" id="ie-import-file" /></div>
+                <button
+                  type="button"
+                  class="settings-v2-form-action"
+                  id="ie-import"
+                  data-i18n="ui_21a6f5a8"
+                >
+                  选择文件
+                </button>
+              </div>
+              <div
+                class="settings-v2-form-row"
+                data-v2-card="import-export.local"
+                data-settings-target="import-export.include-terms"
+                tabindex="-1"
+              >
+                <span class="settings-v2-form-copy">
+                  <strong data-i18n="ui_a5f1fc06">包含术语库</strong>
+                  <small data-i18n="ui_805f8e43">术语库可能显著增加文件体积</small>
+                </span>
+                <label class="settings-v2-switch-row">
+                  <input
+                    type="checkbox"
+                    id="ie-export-terms"
+                    role="switch"
+                    aria-label="包含术语库"
+                  />
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <section
+            class="settings-v2-import-export-section"
+            data-settings-target="import-export.account"
+            tabindex="-1"
+          >
+            <header>
+              <h2 data-i18n="ui_e77bbc0f">账户同步</h2>
+              <p data-i18n="ui_c8db1419">在不同的设备之间自动同步配置，以最后修改时间为准。</p>
+            </header>
+            <div class="settings-v2-form-card settings-v2-import-export-card">
+              <p class="settings-v2-import-export-note" data-i18n="ui_499a90c7">
+                登录后可使用账户配置同步；本页不会自动发起登录或远端请求。
+              </p>
+            </div>
+          </section>
+
+          <section
+            class="settings-v2-import-export-section"
+            data-settings-target="import-export.history"
+            tabindex="-1"
+          >
+            <header>
+              <h2 data-i18n="ui_9c20d27e">历史与高级</h2>
+              <p data-i18n="ui_4888178d">
+                查看脱敏后的当前配置，并通过抽屉管理本地历史；恢复历史会走与文件导入相同的覆盖与冲突流程。
+              </p>
+            </header>
+            <div
+              class="settings-v2-form-card settings-v2-import-export-card settings-v2-import-export-advanced-card"
+            >
+              <div class="settings-v2-form-row" tabindex="-1">
+                <span class="settings-v2-form-copy">
+                  <strong data-i18n="ui_b2597e0a">本地配置历史</strong>
+                  <small data-i18n="ui_7f88ca35">查看、恢复或删除保存在此设备上的配置快照。</small>
+                </span>
+                <button
+                  type="button"
+                  class="settings-v2-form-action"
+                  id="ie-history"
+                  aria-haspopup="dialog"
+                  aria-expanded="false"
+                  data-i18n="ui_94dcca4a"
+                >
+                  查看历史
+                </button>
+              </div>
+              <div class="settings-v2-form-row" tabindex="-1">
+                <span class="settings-v2-form-copy">
+                  <strong data-i18n="ui_0354fca2">当前配置预览</strong>
+                  <small data-i18n="ui_0fd26055">查看合并后的实际配置内容</small>
+                </span>
+                <button
+                  type="button"
+                  class="settings-v2-form-action"
+                  id="ie-preview"
+                  aria-haspopup="dialog"
+                  aria-expanded="false"
+                  data-i18n="ui_de61aa8e"
+                >
+                  预览
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section
+            class="settings-v2-import-export-section"
+            data-settings-target="import-export.reset"
+            tabindex="-1"
+          >
+            <header>
+              <h2 data-i18n="ui_be576341">重置设置</h2>
+              <p data-i18n="ui_35d8ddfd">恢复默认设置，并按当前账户同步策略处理远端配置。</p>
+            </header>
+            <div
+              class="settings-v2-form-card settings-v2-import-export-card settings-v2-import-export-reset"
+            >
+              <div class="settings-v2-form-row" data-v2-card="import-export.reset" tabindex="-1">
+                <span class="settings-v2-form-copy">
+                  <strong data-i18n="ui_1ee21ad2">恢复默认设置</strong>
+                  <small data-i18n="ui_4ca29063"
+                    >重置会保存当前配置历史、清理本地配置和翻译缓存，且可能覆盖账户云端配置。</small
+                  >
+                </span>
+                <button
+                  type="button"
+                  class="settings-v2-form-action"
+                  id="ie-reset"
+                  data-i18n="ui_be576341"
+                >
+                  重置设置
+                </button>
+              </div>
+              <!-- 原版状态行是**条件渲染**（`entry.js:119435-119445`：只有状态
+                   文本非空才 `c("p",{class:"settings-v2-status…"})`）。常驻空节点会
+                   多占 form-card 的一个 `gap:24`（实测 160 vs 136）。 -->
+              <p
+                class="settings-v2-status settings-v2-import-export-status"
+                id="ie-status"
+                role="status"
+                aria-live="polite"
+                hidden
+              ></p>
+            </div>
+          </section>
+
+          <!-- 「本地配置历史」抽屉（原版 `Kn` + `settings-v2-import-export-history-drawer`）：
+                 真实读取 `configHistory` 快照并可恢复/删除。 -->
+          <div
+            class="settings-v2-drawer settings-v2-import-export-history-drawer"
+            id="ie-history-drawer"
+            hidden
+          >
+            <div class="settings-v2-drawer-mask" data-ie-close></div>
+            <div class="settings-v2-drawer-panel" role="dialog" aria-label="本地配置历史">
+              <header class="settings-v2-drawer-header">
+                <h2 data-i18n="ui_b2597e0a">本地配置历史</h2>
+                <button
+                  type="button"
+                  class="settings-v2-drawer-close"
+                  data-ie-close
+                  aria-label="关闭"
+                >
+                  ×
+                </button>
+              </header>
+              <div class="settings-v2-drawer-body" id="ie-history-list"></div>
+            </div>
+          </div>
+
+          <!-- 「当前配置预览」抽屉：把合并后的实际配置直接读出来展示。 -->
+          <div
+            class="settings-v2-drawer settings-v2-import-export-preview-drawer"
+            id="ie-preview-drawer"
+            hidden
+          >
+            <div class="settings-v2-drawer-mask" data-ie-close></div>
+            <div class="settings-v2-drawer-panel" role="dialog" aria-label="当前配置预览">
+              <header class="settings-v2-drawer-header">
+                <h2 data-i18n="ui_0354fca2">当前配置预览</h2>
+                <button
+                  type="button"
+                  class="settings-v2-drawer-close"
+                  data-ie-close
+                  aria-label="关闭"
+                >
+                  ×
+                </button>
+              </header>
+              <div class="settings-v2-drawer-body">
+                <pre class="settings-v2-import-export-preview" id="ie-preview-body"></pre>
+              </div>
             </div>
           </div>
         </section>

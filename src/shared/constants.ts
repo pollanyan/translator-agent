@@ -199,6 +199,19 @@ export const STORAGE_KEYS = {
    * 建外壳）⇒ 外壳拿不到配置 ⇒ 用 `localStorage` 传递（与原版的存储位置一致）。
    */
   settingsPageTheme: 'immersiveTranslateSettingsPageTheme',
+  /**
+   * **本地配置历史快照**（导入/导出页「本地配置历史」）。
+   *
+   * 原版证据：`options_v2/entry.js:119576-119600` —— 原版该段有
+   * 「本地配置历史 / 查看、恢复或删除保存在此设备上的配置快照。」，
+   * 抽屉 `settings-v2-import-export-history-drawer`。
+   * 原版把快照存哪里在打包产物里不可直接读（`historyEntries` 零命中，
+   * 走的是它自己的 backup 子系统），本项目用**独立存储键**保存有限条数。
+   *
+   * 语义（与原版 `resetWarning` / `historyConfirm` 文案一致）：
+   * 「重置会保存当前配置历史」⇒ 重置与导入前先把旧配置压入历史。
+   */
+  configHistory: `${STORAGE_PREFIX}ConfigHistory`,
   // ⚠️ 2026-11-25：站点翻译偏好的独立存储键已**退役**。
   // 原版 popup 的「始终翻译本站 / 从不翻译本站」写的是**顶层配置**
   // `translationUrlPattern`（`matches` / `excludeMatches`），

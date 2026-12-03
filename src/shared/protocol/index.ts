@@ -100,6 +100,25 @@ export const configSetPayloadSchema = z.object({
  */
 export const configResetPayloadSchema = z.object({})
 
+/**
+ * 本地配置历史（导入/导出页「历史与高级 → 本地配置历史」）。
+ *
+ * 原版证据：`options_v2/entry.js:119576-119600` —— 该段有
+ * 「本地配置历史 / 查看、恢复或删除保存在此设备上的配置快照。」
+ * 与「恢复这份历史配置？当前配置会先被保存为新的历史记录。」
+ * （`settingsV2.importExport.historyConfirm`）。
+ *
+ * 原版快照走它自己的 backup 子系统（打包产物里 `historyEntries` 零命中），
+ * 本项目用 `STORAGE_KEYS.configHistory` 保存有限条数。
+ */
+export const configHistoryListPayloadSchema = z.object({})
+export const configHistoryRestorePayloadSchema = z.object({
+  id: z.string().min(1),
+})
+export const configHistoryDeletePayloadSchema = z.object({
+  id: z.string().min(1),
+})
+
 /** 清除翻译缓存（原版 general「清除缓存」；payload 空对象便于扩展）。 */
 export const cacheClearPayloadSchema = z.object({})
 
@@ -306,6 +325,18 @@ export const messageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('config:get'), payload: configGetPayloadSchema }),
   z.object({ type: z.literal('config:set'), payload: configSetPayloadSchema }),
   z.object({ type: z.literal('config:reset'), payload: configResetPayloadSchema }),
+  z.object({
+    type: z.literal('config-history:list'),
+    payload: configHistoryListPayloadSchema,
+  }),
+  z.object({
+    type: z.literal('config-history:restore'),
+    payload: configHistoryRestorePayloadSchema,
+  }),
+  z.object({
+    type: z.literal('config-history:delete'),
+    payload: configHistoryDeletePayloadSchema,
+  }),
   z.object({ type: z.literal('cache:clear'), payload: cacheClearPayloadSchema }),
   z.object({ type: z.literal('cache:size'), payload: cacheSizePayloadSchema }),
   z.object({ type: z.literal('services:list'), payload: servicesListPayloadSchema }),

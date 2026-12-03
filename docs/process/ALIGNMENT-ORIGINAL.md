@@ -11927,3 +11927,66 @@ button { display: inline-flex; align-items: center; justify-content: center; …
 **验证**（真机并排）：浮层 211×431、26 项、每项 195×33、padding `6px 12px`、
 底部「+ 自定义字体」195×35 `jc=flow-start`、展开态 caret `matrix(-1,0,0,-1,0,0)`
 —— 全部逐项一致。
+
+### F-153 · 导入/导出页按原版 5 段重建（v0.0.146）
+
+**原版结构**（`options_v2/entry.js:119449-119650`）：
+
+```js
+c("div", { class: "settings-v2-import-export-page", children: [
+  c(aa, { className:"settings-v2-import-export-section", target:"import-export.local",  … }), // 266
+  c(aa, { … target:"import-export.account" … }),                                             // 113
+  e.availability["import-export.drive"] && c(aa, { … }),                                     // 266
+  c("section", { "data-settings-target":"import-export.history", … }),                       // 266
+  c("section", { … target:"import-export.reset" … }),                                        // 136
+]})
+```
+
+`aa()`（`:118310`）= `section` > `header > h2 + p` + children；
+`$r()`（`:118337`）= `div.settings-v2-form-card`；
+`Xr()`（`:118378`）= `div.settings-v2-form-row` > `span.settings-v2-form-copy`(strong+small) + 右侧控件。
+
+**CSS 真值**（`options-v2.css`）：
+
+| 选择器 | 值 | 行 |
+|:---|:---|:---|
+| `.settings-v2-import-export-page` | `flex; column; gap:32; padding-bottom:32` | 1427 |
+| `.…-section` | `margin:0; padding:0; border:0` > header `margin-bottom:12` | 1428-1429 |
+| header h2 / p | `18px/700 lh27` / `12px lh18 muted` | 1430-1431 |
+| `.settings-v2-form-card.…-import-export-card` | `gap:24; padding:16; radius:16` | 1432 |
+| `.…-card > .settings-v2-form-row` | `min-height:41; padding:0; gap:24` | 1433 |
+| `.settings-v2-form-action` | **只有 `flex:0 0 auto`** | 1435 |
+| `.settings-v2-action--regular` | `min-width:82; min-height:40; padding:8px 12px` | 88 |
+
+**实测对照**：
+
+| 段 | 原版 | 修前 | 修后 |
+|:---|:---|:---|:---|
+| 本地备份 | 266 | （1 段 335） | **266** |
+| 账户同步 | 113 | — | **113** |
+| Google Drive | 266 | — | 不渲染 |
+| 历史与高级 | 266 | — | 201 |
+| 重置设置 | 136 | — | **136** |
+
+**四个「照抄了错的类」的教训**：
+
+1. **`form-action` 没有尺寸规则**。原版它只是个标记类，尺寸由
+   `He` 组件同时加的 `--regular` 提供。我按 `--compact`（5px 12px / 12px）
+   写 ⇒ 74×32；真机原版 82×40。**看到类名就去 CSS 找同名规则是错的** ——
+   要问「这个元素还带哪些类」。
+2. **状态行是条件渲染**（`entry.js:119435`）。常驻空 `<p>` 会多吃一个
+   flex `gap:24` ⇒ 重置段 160 而非 136。用 `hidden` + helper 等价实现。
+3. **搜索只收 `.card .row`** ⇒ 原版形态的行全部搜不到（F-153 附带修复，
+   `collectSearchableRows()` 加了 `-form-row` / `-shortcut-row` / `-switch-row`）。
+4. **页根类名决定 modern 层怎么处理**。给 `#import_export` 加
+   `settings-v2-import-export-page` 后它才被当成原版页容器，
+   不再被 `groupSectionCards` 重包（否则整页塌成 1 段 836）。
+
+**新增功能**（不是空壳）：`STORAGE_KEYS.configHistory` +
+`config-history:list/restore/delete` + 脱敏预览。真机验证：预览 28.9KB、
+重置后历史出现快照。
+
+**未对齐项（有意不实现）**：
+- **Google Drive 段**：需 Google OAuth 与 Drive API，SPEC §3.2 排除云端同步。
+- **术语库冲突记录行**（历史段第 3 行，65px）：需「术语库冲突快照」子系统
+  （原版 `termHistoryReasonConflict` 等 20+ 键），本项目无此存储。

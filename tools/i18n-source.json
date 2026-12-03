@@ -15,6 +15,10 @@
     "en": "<b>Translated</b>",
     "zh": "<b>已翻译</b>"
   },
+  "ui_0354fca2": {
+    "en": "Current configuration preview",
+    "zh": "当前配置预览"
+  },
   "ui_04446bb5": {
     "en": "Press this shortcut to automatically translate any text under the mouse pointer on the page. Press again to turn off this auto-translation feature.",
     "zh": "按下这个快捷键后，在页面上，只要鼠标指向任何一段文字，就会自动翻译这段文字。再按一次快捷键，就可以关闭这个自动翻译功能。"
@@ -79,6 +83,10 @@
     "en": "Blur effect (learning mode)",
     "zh": "模糊效果（学习模式）"
   },
+  "ui_0fd26055": {
+    "en": "Review the merged, effective configuration",
+    "zh": "查看合并后的实际配置内容"
+  },
   "ui_12dc9a87": {
     "en": "Language Pair",
     "zh": "语言对"
@@ -102,10 +110,6 @@
   "ui_1855fb69": {
     "en": "Max paragraphs per request in Compatible mode; 4 is the default and recommended value.",
     "zh": "兼容模式每次请求的最大段落数，默认并建议使用 4"
-  },
-  "ui_18889679": {
-    "en": "Export",
-    "zh": "导出"
   },
   "ui_1938bc68": {
     "en": "Extension version",
@@ -183,9 +187,17 @@
     "en": "Delete this provider",
     "zh": "删除此提供商"
   },
+  "ui_215b8cbe": {
+    "en": "History source: restore",
+    "zh": "历史记录来源：恢复历史"
+  },
   "ui_219c099b": {
     "en": "Provider",
     "zh": "提供商"
+  },
+  "ui_21a6f5a8": {
+    "en": "Choose file",
+    "zh": "选择文件"
   },
   "ui_21af4436": {
     "en": "Upper bound of paragraphs per batch for page translation; the actual count may be lower for short content.",
@@ -347,6 +359,10 @@
     "en": "This page cannot be translated (browser internal page)",
     "zh": "当前页面不可翻译（浏览器内部页面）"
   },
+  "ui_322ddbf5": {
+    "en": "Restore this historical configuration? The current configuration is saved as a new history entry first.",
+    "zh": "恢复这份历史配置？当前配置会先被保存为新的历史记录。"
+  },
   "ui_336d520d": {
     "en": "This site recommends {translationMode}\nSwitch anyway",
     "zh": "当前网站建议使用{translationMode}\n仍切换"
@@ -354,6 +370,10 @@
   "ui_33e9becc": {
     "en": "Mouse hover",
     "zh": "鼠标悬停"
+  },
+  "ui_35d8ddfd": {
+    "en": "恢复默认设置，并按当前账户同步策略处理远端配置。",
+    "zh": "恢复默认设置，并按当前账户同步策略处理远端配置。"
   },
   "ui_361bb39a": {
     "en": "<b>$1</b> translated",
@@ -551,6 +571,10 @@
     "en": "Translate selected text",
     "zh": "选中文字后翻译"
   },
+  "ui_4870aa96": {
+    "en": "History source: import configuration",
+    "zh": "历史记录来源：导入配置"
+  },
   "ui_487c78fb": {
     "en": "Controls whether the extension runs on web pages",
     "zh": "控制插件是否在网页中运行"
@@ -563,6 +587,10 @@
     "en": "Thin dotted lines",
     "zh": "细虚线下划线"
   },
+  "ui_4888178d": {
+    "en": "Review the redacted current configuration and manage local history in a drawer; restoring history goes through the same overwrite and conflict flow as file import.",
+    "zh": "查看脱敏后的当前配置，并通过抽屉管理本地历史；恢复历史会走与文件导入相同的覆盖与冲突流程。"
+  },
   "ui_49562bf1": {
     "en": "Testing…",
     "zh": "测试中…"
@@ -574,6 +602,10 @@
   "ui_49965f42": {
     "en": "Version and runtime status",
     "zh": "版本与运行状态"
+  },
+  "ui_499a90c7": {
+    "en": "Sign in to sync configuration to your account; this page never starts a login or a remote request on its own.",
+    "zh": "登录后可使用账户配置同步；本页不会自动发起登录或远端请求。"
   },
   "ui_4a1e8d63": {
     "en": "Translate to the bottom of the page immediately after entering",
@@ -667,6 +699,10 @@
     "en": "Invalid API URL. It must start with http(s)://.",
     "zh": "API 地址不合法，请以 http(s):// 开头。"
   },
+  "ui_4f90bfb5": {
+    "en": "Validate the file before importing and overwrite the current configuration after confirmation",
+    "zh": "导入前验证文件，并在确认后覆盖当前配置"
+  },
   "ui_4fbb9dd5": {
     "en": "Translation Display Style",
     "zh": "译文显示样式"
@@ -678,6 +714,10 @@
   "ui_51a6d415": {
     "en": "Default style",
     "zh": "默认样式"
+  },
+  "ui_52774956": {
+    "en": "将设置保存到本地文件，或从文件恢复",
+    "zh": "将设置保存到本地文件，或从文件恢复"
   },
   "ui_532a64e1": {
     "en": "Add Model",
@@ -710,6 +750,10 @@
   "ui_58dcb896": {
     "en": "e.g. translation service, glossary, prompts",
     "zh": "例如：翻译服务、术语库、提示词"
+  },
+  "ui_5999aadf": {
+    "en": "History source: reset settings",
+    "zh": "历史记录来源：重置设置"
   },
   "ui_59ddda3f": {
     "en": "Save Translation Preferences",
@@ -806,6 +850,10 @@
   "ui_5e7a3b18": {
     "en": "All",
     "zh": "全部"
+  },
+  "ui_5e9b6fbd": {
+    "en": "本地备份",
+    "zh": "本地备份"
   },
   "ui_5e9c2a73": {
     "en": "Websites to translate fully",
@@ -991,10 +1039,6 @@
     "en": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。",
     "zh": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post."
   },
-  "ui_7826e023": {
-    "en": "Import / Export",
-    "zh": "导入/导出"
-  },
   "ui_7873cd68": {
     "en": "Toggle blur effect (learning mode)",
     "zh": "切换当前页面译文为模糊效果（学习模式）"
@@ -1011,13 +1055,13 @@
     "en": "AI Expert",
     "zh": "AI 专家"
   },
-  "ui_7915d2a6": {
-    "en": "Include glossary in exports",
-    "zh": "导出时包含术语库"
-  },
   "ui_792c3c76": {
     "en": "+ Ctrl to translate / restore this paragraph",
     "zh": "+ Ctrl 翻译/还原该段"
+  },
+  "ui_79748ca1": {
+    "en": "Restore",
+    "zh": "恢复"
   },
   "ui_7a2c5e83": {
     "en": "Add",
@@ -1159,13 +1203,25 @@
     "en": "Display mode:",
     "zh": "显示模式："
   },
+  "ui_7f88ca35": {
+    "en": "View, restore, or delete configuration snapshots stored on this device.",
+    "zh": "查看、恢复或删除保存在此设备上的配置快照。"
+  },
   "ui_7fe2d7c6": {
     "en": "In dark mode, colors that are too dark will be automatically brightened to ensure readability",
     "zh": "在暗色模式下，过深的颜色会自动提亮以保证可读性"
   },
+  "ui_7ff71fd8": {
+    "en": "Delete this local history entry? This cannot be undone.",
+    "zh": "删除这份本地历史记录？此操作无法撤销。"
+  },
   "ui_801de308": {
     "en": "Custom shortcut (opens settings)",
     "zh": "自定义快捷键(打开设置)"
+  },
+  "ui_805f8e43": {
+    "en": "Glossaries can significantly increase file size",
+    "zh": "术语库可能显著增加文件体积"
   },
   "ui_80dfa00c": {
     "en": "China site. For the international site, change the API URL to $1",
@@ -1198,6 +1254,10 @@
   "ui_84b640c8": {
     "en": "Border color",
     "zh": "边框颜色"
+  },
+  "ui_850c6f9f": {
+    "en": "Restored this historical configuration",
+    "zh": "已恢复该历史配置"
   },
   "ui_85f190d8": {
     "en": "Selection translation sends the selected text to an AI model, so only built-in model services are supported (not non-model or custom AI services).",
@@ -1359,6 +1419,10 @@
     "en": "This page cannot be translated",
     "zh": "当前页面不可翻译"
   },
+  "ui_94dcca4a": {
+    "en": "View history",
+    "zh": "查看历史"
+  },
   "ui_95676f2e": {
     "en": "Rules & exceptions",
     "zh": "规则与例外"
@@ -1414,6 +1478,10 @@
   "ui_9c1d5f2a": {
     "en": "Service assignments",
     "zh": "场景服务分配"
+  },
+  "ui_9c20d27e": {
+    "en": "History & advanced",
+    "zh": "历史与高级"
   },
   "ui_9c3e7b45": {
     "en": "Need to migrate or back up these rules?",
@@ -1499,6 +1567,10 @@
     "en": "Original first",
     "zh": "原文在前"
   },
+  "ui_a5f1fc06": {
+    "en": "Include glossaries",
+    "zh": "包含术语库"
+  },
   "ui_ab7f1478": {
     "en": "Translation display style",
     "zh": "译文显示样式"
@@ -1542,6 +1614,10 @@
   "ui_b05cbba3": {
     "en": "Saved $1",
     "zh": "已保存 $1"
+  },
+  "ui_b2597e0a": {
+    "en": "Local configuration history",
+    "zh": "本地配置历史"
   },
   "ui_b3569787": {
     "en": "Same as source text",
@@ -1623,6 +1699,10 @@
     "en": "About",
     "zh": "关于"
   },
+  "ui_bee8e32f": {
+    "en": "No restorable local configuration history yet.",
+    "zh": "当前没有可恢复的本地配置历史。"
+  },
   "ui_bf6447f6": {
     "en": "Shows translation in a popover right after you select text — handy for words, short phrases or paragraph fragments.",
     "zh": "选中文本后，以浮层即时显示译文，适用于单词、短句或段落片段的快速翻译。"
@@ -1642,6 +1722,10 @@
   "ui_c246b95a": {
     "en": "Dotted lines",
     "zh": "虚线下划线"
+  },
+  "ui_c2cd73be": {
+    "en": "Export file",
+    "zh": "导出文件"
   },
   "ui_c315f6a0": {
     "en": "No matching settings found",
@@ -1683,6 +1767,10 @@
     "en": "Enable context menu items",
     "zh": "启用右键菜单项"
   },
+  "ui_c8db1419": {
+    "en": "Sync configuration across devices automatically, last write wins.",
+    "zh": "在不同的设备之间自动同步配置，以最后修改时间为准。"
+  },
   "ui_ca5639ee": {
     "en": "Blocked sites",
     "zh": "屏蔽网站"
@@ -1710,10 +1798,6 @@
   "ui_d0a105a3": {
     "en": "Mouse hover translation can use its own service without affecting page translation",
     "zh": "悬停翻译可使用独立服务，不影响网页翻译"
-  },
-  "ui_d24e6a6b": {
-    "en": "Back up and migrate settings",
-    "zh": "配置备份与迁移"
   },
   "ui_d2a0f121": {
     "en": "Bold",
@@ -1847,6 +1931,10 @@
     "en": "Default target language",
     "zh": "默认目标语言"
   },
+  "ui_e77bbc0f": {
+    "en": "Account sync",
+    "zh": "账户同步"
+  },
   "ui_e84a5c6f": {
     "en": "Runtime reminders",
     "zh": "运行提醒"
@@ -1922,6 +2010,10 @@
   "ui_f7d8ebe1": {
     "en": "Max concurrent translation requests for this service. Leave blank to use the service default (200 for AI services).",
     "zh": "此服务同时处理的翻译请求上限；留空用服务默认值（AI 服务为 200）"
+  },
+  "ui_f93b4469": {
+    "en": "导出常规设置、网站规则，可选择包含术语库",
+    "zh": "导出常规设置、网站规则，可选择包含术语库"
   },
   "ui_fa5cbb3e": {
     "en": "Press the shortcut to translate the input box content into the target language.",
