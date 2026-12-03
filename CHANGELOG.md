@@ -4,6 +4,32 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-03 版本 0.0.141（悬停页三段全对齐）**:
+>
+> 原版 732×**134 / 135 / 239**；我方修前 1 段 + 3 块残留，修后
+> **134 / 132 / 243**（差 3 / 4，来自 select 行高 37 vs 34、summary 54 vs 51）。
+>
+> **① 「翻译服务」卡改成原版组件形态**：`div.service-select`（span + select，
+> `flex:1; min-width:305; gap:8px 4px`）+ 卡级 `flex; align-items:center;
+> flex-wrap:wrap; gap:12px 40px`（`options-v2.css:847-852`）。缺这两条时
+> service-select 被拉成整行 698×66（原版 554×34）。
+>
+> **② 「使用方式」卡补 `hover-mouse-trigger` 与 `hover-summary`**：
+> 触发按键/触发效果改成原版 `div.hover-trigger-select`（span + select，
+> `space-between; gap:16; select 宽 min(250px,50%)`，`options-v2.css:961-962`）；
+> 卡底补摘要条 `.hover-summary`（`padding:16px 16px 16px 32px;
+> margin:12px -16px -16px; border-top:1px; radius:0 0 16 16; 灰底`，`:970`），
+> 文案是 `settingsV2.mouseHover.currentCombination`
+> 「当前组合：按住 {key} + 悬停文本」，key 按 `k8e()` 取
+> `enabled ? activeKey : preferenceKey`（未启用时显示 Ctrl 而非「不做任何事情」）。
+>
+> **③ 关键 CSS 误伤**：`.settings-v2-hover-trigger-card` 此前与
+> `.settings-v2-selection-rules-card` 共用 `display:flex; align-items:center`
+> ⇒ summary 被当 flex item、宽 243 而非 730，整段高度被吃掉。原版 trigger 卡是
+> **block**，已拆开。
+>
+> `check` 2071/2071、`lint` 干净、i18n 0 死键 0 残留。
+
 > **2026-12-03 版本 0.0.140（快捷键页拆段 + 悬停页补首段）**:
 >
 > **F-149 快捷键页**：原版 5 段（335/217/178/477/113），我方 1 段 1042。

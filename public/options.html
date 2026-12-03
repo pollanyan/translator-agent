@@ -1966,13 +1966,15 @@
                 <p data-i18n="ui_d0a105a3">悬停翻译可使用独立服务，不影响网页翻译。</p>
               </header>
               <div class="settings-v2-service-card settings-v2-translation-service-card">
-                <div class="row" data-v2-card="mouse_hover.service">
-                  <label for="mh-service" data-i18n="ui_4b81846f">服务</label>
-                  <div class="field">
-                    <select id="mh-service">
-                      <option value="inherit" data-i18n="ui_5a7c9e13">跟随网页翻译服务</option>
-                    </select>
-                  </div>
+                <!-- 原版 `bu`（`entry.js:138445` 附近）：卡内是 `div.service-select`
+                     （span 标签 + 自绘 select，554x34）与 `div.service-test-group`
+                     （「测试服务」按钮组 104x40）。测试按钮会真实发请求验证服务，
+                     属功能未实现 ⇒ 只复刻选择器，按钮组登记为未对齐项。 -->
+                <div class="settings-v2-service-select" data-v2-card="mouse_hover.service">
+                  <span data-i18n="ui_4b81846f">服务</span>
+                  <select id="mh-service">
+                    <option value="inherit" data-i18n="ui_5a7c9e13">跟随网页翻译服务</option>
+                  </select>
                 </div>
               </div>
             </section>
@@ -1988,67 +1990,68 @@
               <fieldset
                 class="settings-v2-scene-card settings-v2-hover-card settings-v2-hover-trigger-card"
               >
-                <div
-                  class="row"
-                  data-v2-card="mouse_hover.usage"
-                  data-settings-target="mouse-hover.hold-key"
-                >
-                  <label for="mh-trigger" data-i18n="ui_965b7d84">触发按键</label>
-                  <select id="mh-trigger">
-                    <option value="Off" data-i18n="ui_ffb2b1da">不做任何事情</option>
-                    <option value="Ctrl" data-i18n="ui_792c3c76">+ Ctrl 翻译/还原该段</option>
-                    <option value="Alt" data-i18n="ui_23e39917">+ Alt 翻译/还原该段</option>
-                    <option value="Shift" data-i18n="ui_3d774c6e">+ Shift 翻译/还原该段</option>
-                    <option value="Auto" data-i18n="ui_1306e362">直接翻译该段</option>
-                    <option value="MouseHoldKeyPressHold">+ 长按鼠标左键</option>
-                    <option value="Other" data-i18n="ui_ab998da8">自定义快捷键(打开设置)</option>
-                  </select>
-                  <span class="hint" data-i18n="ui_1ae592d0">设置悬停翻译时需要按住的按键</span>
-                </div>
-                <div
-                  class="row"
-                  data-v2-card="mouse_hover.usage"
-                  data-settings-target="mouse-hover.trigger-effect"
-                >
-                  <label for="mh-effect" data-i18n="ui_5832a3ff">触发效果</label>
-                  <select id="mh-effect">
-                    <option value="translateRestore" data-i18n="ui_1bcdb02d">翻译 / 还原</option>
-                    <option value="translateOnly" data-i18n="ui_0f4950fb">仅翻译</option>
-                    <option value="restoreOnly" data-i18n="ui_23202611">仅还原</option>
-                  </select>
-                  <span class="hint" data-i18n="ui_2f205f7a">再次触发时对已翻译段落的行为</span>
-                </div>
-                <!--
+                <div class="settings-v2-hover-mouse-trigger">
+                  <div
+                    class="settings-v2-hover-trigger-select"
+                    data-settings-target="mouse-hover.hold-key"
+                    tabindex="-1"
+                  >
+                    <span data-i18n="ui_965b7d84">触发按键</span>
+                    <select id="mh-trigger">
+                      <option value="Off" data-i18n="ui_ffb2b1da">不做任何事情</option>
+                      <option value="Ctrl" data-i18n="ui_792c3c76">+ Ctrl 翻译/还原该段</option>
+                      <option value="Alt" data-i18n="ui_23e39917">+ Alt 翻译/还原该段</option>
+                      <option value="Shift" data-i18n="ui_3d774c6e">+ Shift 翻译/还原该段</option>
+                      <option value="Auto" data-i18n="ui_1306e362">直接翻译该段</option>
+                      <option value="MouseHoldKeyPressHold">+ 长按鼠标左键</option>
+                      <option value="Other" data-i18n="ui_ab998da8">自定义快捷键(打开设置)</option>
+                    </select>
+                  </div>
+                  <div
+                    class="settings-v2-hover-trigger-select"
+                    data-settings-target="mouse-hover.trigger-effect"
+                    tabindex="-1"
+                  >
+                    <span data-i18n="ui_5832a3ff">触发效果</span>
+                    <select id="mh-effect">
+                      <option value="translateRestore" data-i18n="ui_1bcdb02d">翻译 / 还原</option>
+                      <option value="translateOnly" data-i18n="ui_0f4950fb">仅翻译</option>
+                      <option value="restoreOnly" data-i18n="ui_23202611">仅还原</option>
+                    </select>
+                  </div>
+                  <!--
               鼠标长按延迟：只在触发键 = 「+ 长按鼠标左键」时显示
               （原版 options_v2/entry.js:138561 的显示条件）。
             -->
-                <div class="row" id="mh-delay-row" hidden>
-                  <label for="mh-delay" data-i18n="ui_5c7f1d83">鼠标长按延迟（毫秒）</label>
-                  <div class="field"><input type="number" id="mh-delay" min="0" /></div>
-                  <div class="hint" data-i18n="ui_2e9d4b16">毫秒</div>
-                </div>
-                <!--
+                  <div class="row" id="mh-delay-row" hidden>
+                    <label for="mh-delay" data-i18n="ui_5c7f1d83">鼠标长按延迟（毫秒）</label>
+                    <div class="field"><input type="number" id="mh-delay" min="0" /></div>
+                    <div class="hint" data-i18n="ui_2e9d4b16">毫秒</div>
+                  </div>
+                  <!--
               自定义鼠标悬停快捷键：只在触发键 = 自定义时显示
               （原版 options_v2/entry.js:138479 的显示条件）。
             -->
-                <div
-                  class="row"
-                  data-v2-card="mouse_hover.usage"
-                  data-settings-target="mouse-hover.custom-shortcut"
-                  id="mh-custom-row"
-                  hidden
-                >
-                  <label for="mh-custom-key" data-i18n="ui_2a9e6b41">自定义鼠标悬停快捷键</label>
-                  <div class="field">
-                    <input
-                      type="text"
-                      id="mh-custom-key"
-                      placeholder="Alt+Z"
-                      data-i18n-placeholder="ui_7d3c5f29"
-                    />
+                  <div
+                    class="row"
+                    data-v2-card="mouse_hover.usage"
+                    data-settings-target="mouse-hover.custom-shortcut"
+                    id="mh-custom-row"
+                    hidden
+                  >
+                    <label for="mh-custom-key" data-i18n="ui_2a9e6b41">自定义鼠标悬停快捷键</label>
+                    <div class="field">
+                      <input
+                        type="text"
+                        id="mh-custom-key"
+                        placeholder="Alt+Z"
+                        data-i18n-placeholder="ui_7d3c5f29"
+                      />
+                    </div>
+                    <div class="hint" data-i18n="ui_7d3c5f29">请手动输入</div>
                   </div>
-                  <div class="hint" data-i18n="ui_7d3c5f29">请手动输入</div>
                 </div>
+                <p class="settings-v2-hover-summary" id="mh-summary" data-i18n="ui_73cd1ab0"></p>
               </fieldset>
             </section>
             <!--

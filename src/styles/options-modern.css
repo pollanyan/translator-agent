@@ -3384,8 +3384,7 @@ body.settings-v2-body .settings-v2-general-row.settings-v2-number-setting-row[hi
    是 **flex**（`display:flex; gap:16px`），实测 732×75 =
    16 + 41(说明块) + 16 + 2 边框，链接浮在右侧（带 `margin:12px 0` ⇒ 40+24 被 flex 居中吃掉）。
    我方是 block + 未拆分的 `div.row`（101）⇒ 多 60px。 */
-body.settings-v2-body .settings-v2-selection-rules-card,
-body.settings-v2-body .settings-v2-hover-card.settings-v2-hover-trigger-card {
+body.settings-v2-body .settings-v2-selection-rules-card {
   display: flex;
   align-items: center;
   gap: 16px;
@@ -4123,3 +4122,96 @@ body.settings-v2-body .settings-v2-shortcuts-page .settings-v2-section {
   margin: 0 !important;
   border: 0 !important;
 }
+
+/* F-150：悬停页「翻译服务」卡（原版 `options-v2.css:847-852`）
+ *   `.settings-v2-translation-service-card`  flex; align-items:center;
+ *     flex-wrap:wrap; gap:12px 40px
+ *   `> .settings-v2-service-select`         flex:1; flex-wrap:wrap; gap:8px 4px;
+ *     min-width:305px; > span{font-weight:500}
+ * 缺这两条时 service-select 被拉成整行 66 高（实测 698x66，原版 554x34）。 */
+body.settings-v2-body .settings-v2-translation-service-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+}
+body.settings-v2-body .settings-v2-translation-service-card > .settings-v2-service-select {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 4px;
+  min-width: 305px;
+}
+body.settings-v2-body .settings-v2-translation-service-card > .settings-v2-service-select > span {
+  font-weight: 500;
+}
+body.settings-v2-body .settings-v2-translation-service-card .settings-v2-select-trigger {
+  min-height: 34px;
+  justify-content: flex-end;
+  padding: 5px 8px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+  border: 0;
+}
+body.settings-v2-body .settings-v2-translation-service-card > .settings-v2-service-select select,
+body.settings-v2-body
+  .settings-v2-translation-service-card
+  > .settings-v2-service-select
+  > .settings-v2-select {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 100%;
+}
+
+/* F-150：悬停页「使用方式」卡（原版 `options-v2.css:956-970`）
+ *   `.settings-v2-hover-mouse-trigger`   flex; column; gap:24
+ *   `.settings-v2-hover-trigger-select` flex; center; space-between; gap:16;
+ *                                       14px 文字；select 宽 min(250px,50%)
+ *   `.settings-v2-hover-summary`        padding:16px 16px 16px 32px;
+ *                                       margin:12px -16px -16px;
+ *                                       border-top:1px; radius:0 0 16 16;
+ *                                       background: var(--settings-surface-muted)
+ * 缺这些时两项各 58 高（原版 34），且底部没有摘要条（原版 52）。 */
+body.settings-v2-body .settings-v2-hover-mouse-trigger {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+body.settings-v2-body .settings-v2-hover-trigger-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 34px;
+  color: var(--settings-text);
+  font-size: 14px;
+}
+body.settings-v2-body .settings-v2-hover-trigger-select select,
+body.settings-v2-body .settings-v2-hover-trigger-select > .settings-v2-select,
+body.settings-v2-body .settings-v2-hover-custom-trigger input {
+  width: min(250px, 50%);
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 34px;
+}
+body.settings-v2-body .settings-v2-hover-summary {
+  padding: 16px 16px 16px 32px;
+  margin: 12px -16px -16px !important;
+  border-top: 1px solid var(--settings-border);
+  border-radius: 0 0 16px 16px;
+  background: var(--settings-surface-muted);
+}
+
+/* F-150 续：wrapper 必须满宽（原版 698，否则被 select 撑成 shrink-to-fit 257）。 */
+body.settings-v2-body .settings-v2-hover-mouse-trigger {
+  width: 100%;
+}
+body.settings-v2-body .settings-v2-hover-trigger-select {
+  width: 100%;
+}
+/* 原版 trigger fieldset 是 `display:block` 的 fieldset，子项纵向堆叠；
+ * 显式给 column + gap 12（原版实测：97 = 41 + 12 + 32 + 12），
+ * 由 `.hover-mouse-trigger` 的 gap:24 会被 summary 的 12px 顶替。
+ * ⚠️ 实测原版 wrapper gap 是 24 → 但两行高 41/32 + 24 = 97 恰好吻合。 */

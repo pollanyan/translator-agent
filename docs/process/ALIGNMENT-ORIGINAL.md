@@ -11705,3 +11705,39 @@ header 内部 39 vs 27 是 flex 换行算法的副作用，不影响段落总高
 `div.service-select`(554×34) + `div.service-test-group`(104×40)）；
 「使用方式」段 164 vs 239（原版 trigger 卡 178，我方 103 —— 缺长按延迟/自定义键
 在卡内的常驻排布）。
+
+### F-150 续 · 悬停页卡内子结构（v0.0.141）
+
+修后三段 **732×134 / 132 / 243**（原版 134 / 135 / 239）。
+
+| 项 | 原版 | 我方 | 说明 |
+|:---|:---|:---|:---|
+| 首段 | 134 | **134** | 逐像素一致 |
+| 服务段 | 135 | 132 | `service-select` 37 vs 34；缺「测试服务」按钮组 |
+| 使用方式 | 239 | 243 | `select` 37 vs 34、`summary` 54 vs 51 |
+
+**三处结构修正**
+
+1. **服务卡**：`.settings-v2-translation-service-card` 必须是
+   `display:flex; align-items:center; flex-wrap:wrap; gap:12px 40px`（`options-v2.css:847`），
+   `> .settings-v2-service-select` 是 `flex:1; min-width:305px; gap:8px 4px`（`:848`）。
+   缺这两条时 `service-select` 被拉成 698×66（原版 554×34）。
+2. **使用方式卡**：触发项是原版 `div.settings-v2-hover-trigger-select`
+   （`space-between; gap:16; select 宽 min(250px,50%)`，`:961-962`），
+   不是 legacy `.row`（label + select + hint 三段，58 高）。
+   卡底还有 `.settings-v2-hover-summary`（`:970`：`padding:16px 16px 16px 32px;
+   margin:12px -16px -16px; border-top:1px; border-radius:0 0 16px 16px;
+   background: var(--settings-surface-muted)`），内容
+   `settingsV2.mouseHover.currentCombination`。
+3. **CSS 误伤**：`options-modern.css` 把 `.settings-v2-hover-trigger-card` 与
+   `.settings-v2-selection-rules-card` 并成一条 `display:flex; align-items:center`。
+   原版 trigger 卡是 **block**（内含 column wrapper + 满宽 summary）⇒
+   拆开后 summary 从 243 宽变 730、整段从 193 回到 243。
+
+**摘要条的 key 语义**（`k8e()`，`entry.js:115773`）：
+`displayedKey = enabled ? activeKey : preferenceKey`。
+未启用时显示「上次记住的键」（缺省 Ctrl），**不是**「不做任何事情」——
+后者是下拉里的值文案，直接拼进摘要会变成「按住 不做任何事情 + 悬停文本」。
+
+**仍差（已登记）**：`service-test-group`（「测试服务」按钮，104×40）会真实发请求
+验证服务可用性，属功能未实现 ⇒ 未摆空壳，按钮组整块不摆。

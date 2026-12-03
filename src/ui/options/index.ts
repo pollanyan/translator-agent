@@ -3172,6 +3172,18 @@ function syncMouseHoverRows(): void {
   //   ⇒ 它和触发键下拉是同一状态的两个视图，这里保持同步。
   const enableSwitch = document.getElementById('mh-enable') as HTMLInputElement | null
   if (enableSwitch) enableSwitch.checked = enabled
+  // F-150：原版卡底摘要条（`hover-summary`，`entry.js:138520` 的 `D`）：
+  //   `currentCombination` = 「当前组合：按住 {key} + 悬停文本」，key 取当前触发键文案。
+  const summary = document.getElementById('mh-summary')
+  if (summary) {
+    // 原版 `k8e()`（`entry.js:115773`）：`displayedKey = enabled ? activeKey : preferenceKey`
+    // ⇒ 未启用时显示「上次记住的键」（缺省 Ctrl），而不是「不做任何事情」。
+    const chosen = mhTrigger.selectedOptions[0]
+    const shown = enabled
+      ? (chosen?.textContent ?? '')
+      : (mhTrigger.querySelector<HTMLOptionElement>('option[value="Ctrl"]')?.textContent ?? '')
+    summary.textContent = t('ui_73cd1ab0').replace('{key}', shown.replace(/^\+\s*/, '').trim())
+  }
   for (const key of ['mouse_hover.service', 'mouse_hover.usage']) {
     const card = document.querySelector<HTMLElement>(`[data-v2-card-group="${key}"]`)
     if (!card) continue

@@ -191,10 +191,6 @@
     "message": "选择文字后的触发方式",
     "description": "选择文字后的触发方式"
   },
-  "ui_1ae592d0": {
-    "message": "设置悬停翻译时需要按住的按键",
-    "description": "设置悬停翻译时需要按住的按键"
-  },
   "ui_1bcdb02d": {
     "message": "翻译 / 还原",
     "description": "翻译 / 还原"
@@ -386,10 +382,6 @@
   "ui_2e9d4b16": {
     "message": "分钟",
     "description": "分钟"
-  },
-  "ui_2f205f7a": {
-    "message": "再次触发时对已翻译段落的行为",
-    "description": "再次触发时对已翻译段落的行为"
   },
   "ui_2f4e17da": {
     "message": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。",
@@ -1054,6 +1046,10 @@
   "ui_72f4f410": {
     "message": "术语域含自身",
     "description": "术语域含自身"
+  },
+  "ui_73cd1ab0": {
+    "message": "当前组合：按住 {key} + 悬停文本",
+    "description": "当前组合：按住 {key} + 悬停文本"
   },
   "ui_75ae6a8a": {
     "message": "显示名称",

@@ -191,10 +191,6 @@
     "message": "How selection translation is triggered",
     "description": "选择文字后的触发方式"
   },
-  "ui_1ae592d0": {
-    "message": "The key to hold for hover translation",
-    "description": "设置悬停翻译时需要按住的按键"
-  },
   "ui_1bcdb02d": {
     "message": "Translate / restore",
     "description": "翻译 / 还原"
@@ -386,10 +382,6 @@
   "ui_2e9d4b16": {
     "message": "minutes",
     "description": "分钟"
-  },
-  "ui_2f205f7a": {
-    "message": "What happens when triggered again on a translated paragraph",
-    "description": "再次触发时对已翻译段落的行为"
   },
   "ui_2f4e17da": {
     "message": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post.",
@@ -1054,6 +1046,10 @@
   "ui_72f4f410": {
     "message": "Glossary domain includes self",
     "description": "术语域含自身"
+  },
+  "ui_73cd1ab0": {
+    "message": "Current combination: hold {key} + hover text",
+    "description": "当前组合：按住 {key} + 悬停文本"
   },
   "ui_75ae6a8a": {
     "message": "Display Name",
