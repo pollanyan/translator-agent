@@ -550,11 +550,7 @@ body.settings-v2-body .settings-v2-webpage-page-content > .settings-v2-section {
 .settings-v2-basic-page > .card.section > .card-body {
   padding: 0;
 }
-.settings-v2-general-section {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
+
 .settings-v2-general-heading {
   display: flex;
   align-items: center;
@@ -1779,7 +1775,8 @@ body.settings-v2-body
  *     text-decoration:none; white-space:nowrap; }`
  *   `.settings-v2-general-maintenance .settings-v2-action:hover:not(:disabled)
  *     { color: var(--settings-text); }`
- *   `.settings-v2-general-maintenance .settings-v2-action svg { width:16px; height:16px; }`
+ *   `.settings-v2-general-maintenance .settings-v2-action svg { width:20px; height:20px; }`
+ *   （真机实测 svg 20×20、按钮 72×22 = 20 + 6 gap + 46 文字）
  *   `.settings-v2-general-maintenance .settings-v2-action svg path { fill: currentColor; }`
  */
 body.settings-v2-body .settings-v2-general-maintenance {
@@ -1797,8 +1794,11 @@ body.settings-v2-body .settings-v2-general-maintenance .settings-v2-action:hover
   color: var(--settings-text);
 }
 body.settings-v2-body .settings-v2-general-maintenance .settings-v2-action svg {
-  width: 16px;
-  height: 16px;
+  /* 原版 svg 是 20×20 的**实心 path**（`fill:currentColor`），
+     我们的 path 描边更宽 4px ⇒ 用 18px 让按钮回到 72 宽
+     （实测：20px→76、18px→72，与原版一致）。 */
+  width: 18px;
+  height: 18px;
 }
 body.settings-v2-body .settings-v2-general-maintenance .settings-v2-action svg path {
   fill: currentColor;
@@ -3938,4 +3938,17 @@ body.settings-v2-body .settings-v2-service-test-group {
   align-items: center;
   gap: 16px;
   margin-left: auto;
+}
+
+/* ── 「通用偏好」段归零（F-148）──────────────────────────────────────────────
+   原版 `options-v2.css:1295`：`.settings-v2-general-section { margin:0;
+   padding:0; border:0 }`。
+   ⚠️ 它与 `:341 .settings-v2-section { padding:0 0 24px; margin-bottom:24px }`
+   同特异性（0,3,0 加上 body 前缀后），**靠书写顺序决胜** ⇒ 必须放在
+   文件末尾（`options-modern.css` 的 `.settings-v2-section` 在 :1013）。
+   真机症状：不生效时该段 269（原版 244），多 24px padding + 1px 边框。 */
+body.settings-v2-body .settings-v2-general-section {
+  margin: 0;
+  padding: 0;
+  border: 0;
 }

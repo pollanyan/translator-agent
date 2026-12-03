@@ -527,8 +527,11 @@ export function createMaintenanceBar(onClearCache: () => void, onReset: () => vo
     'settings-v2-action settings-v2-action--text settings-v2-action--compact',
   )
   clear.type = 'button'
+  // ⚠️ F-148：原版按钮是 `svg`(20×20) + 文字（共 72×22，gap 6）。
+  //   此前文案写成「清理缓存」（应为「清除缓存」），
+  //   且图标尺寸/结构与原版不同 ⇒ 宽度偏差。
   clear.appendChild(createMaintenanceIcon('settings-v2-action-icon--clear'))
-  clear.appendChild(createEl('span', '', '清理缓存'))
+  clear.appendChild(createEl('span', '', '清除缓存'))
   clear.addEventListener('click', onClearCache)
   bar.appendChild(clear)
   const reset = createEl<HTMLButtonElement>(
@@ -553,7 +556,7 @@ export function createMaintenanceBar(onClearCache: () => void, onReset: () => vo
  */
 function createMaintenanceIcon(variant: string): SVGSVGElement {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('viewBox', '0 0 16 16')
+  svg.setAttribute('viewBox', '0 0 20 20')
   svg.setAttribute('aria-hidden', 'true')
   svg.setAttribute('focusable', 'false')
   svg.setAttribute('class', variant)
