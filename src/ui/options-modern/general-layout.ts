@@ -474,6 +474,27 @@ export function createSectionTitle(text: string): HTMLElement {
 }
 
 /**
+ * 分区标题 + 说明（原版「高级选项」等的真实形态）。
+ *
+ * 证据：真机实测原版「高级选项」的直接子节点是
+ * `header.settings-v2-webpage-section-heading`（732×49）里包 `h2`(27) + `p`(18)；
+ * 而**没有** description 的分区（阅读方式 / 段落与加载 …）是裸 `h2`。
+ * CSS：`options-v2-webpage.css` 的 `.settings-v2-webpage-section-heading { margin-bottom:12px }`
+ * ⇒ 49 + 12 = 61 的间隙，与裸 h2 的 27 + 12 = 39 不同。
+ *
+ * ⚠️ 此前把 h2 与 p 平铺成两个独立子节点 ⇒ 高度算法不同，
+ * 且 `:scope > header h2` 这类选择器取不到标题。
+ */
+export function createSectionHeading(title: string, description?: string): HTMLElement {
+  const h2 = createSectionTitle(title)
+  if (!description) return h2
+  const header = createEl('header', 'settings-v2-webpage-section-heading')
+  header.appendChild(h2)
+  header.appendChild(createEl('p', 'settings-v2-section-description', description))
+  return header
+}
+
+/**
  * 原版的「维护操作」按钮组（清除缓存 / 重置设置）。
  *
  * 证据：`settings-v2-general-maintenance`（`options_v2/entry.js:41202-41222`）。
@@ -811,10 +832,7 @@ export function buildGeneralSections(
     //   所以这一张**不在这里**单独加标题（否则会出现两个 h2）。
     const isPreference = spec.target === 'general.preference'
     if (!isPreference) {
-      card.appendChild(createSectionTitle(spec.title))
-    }
-    if (spec.description) {
-      card.appendChild(createEl('p', 'settings-v2-section-description', spec.description))
+      card.appendChild(createSectionHeading(spec.title, spec.description))
     }
 
     const rows = byCard.get(cardKey(spec.target)) ?? []
@@ -869,9 +887,13 @@ export function buildGeneralSections(
       bindChoiceGroup(grid, select, options.onAreaChange)
       area.appendChild(grid)
       inner.appendChild(area)
-      const details = createEl('fieldset', 'settings-v2-webpage-reading-details')
-      for (const row of rows) details.appendChild(modernizeRow(row, 'settings-v2-webpage-row'))
-      inner.appendChild(details)
+      // ⚠️ 2026-12-03（F-146）：原版「翻译范围」卡的后续行（翻译网页标题 /
+      //   检测页面语言…）是 `div.settings-v2-webpage-card` 的**直接子节点**，
+      //   与 `area-options` 平级（实测：card 390 → area-options 128 + gap 24 +
+      //   row 41 + gap 24 + row 41，共 292 + padding 32）。
+      //   我方把它们塞进 `fieldset.settings-v2-webpage-reading-details`
+      //   （那是「阅读方式」专用的容器）⇒ 卡高 429 而非 331。
+      for (const row of rows) inner.appendChild(modernizeRow(row, 'settings-v2-webpage-row'))
       card.appendChild(inner)
     } else if (spec.target === 'advanced.rules') {
       // 原版「规则与例外」卡 = **摘要卡 + 「管理规则」链接**
@@ -892,7 +914,11 @@ export function buildGeneralSections(
       //   我方用 `.settings-v2-primary-link` 只有 56×21 ⇒ 卡片矮 23px（75 vs 98）。
       const manage = createEl<HTMLAnchorElement>(
         'a',
-        'settings-v2-action settings-v2-action--text settings-v2-primary-link',
+        // ⚠️ 2026-12-03（F-146）：原版「管理规则」是 `settings-v2-action--neutral`
+        //   实测 82×40（`options-v2.css:93` `--neutral` 有 `min-width:82px;
+        //   min-height:40px` 与正常边框）。此前用 `--text`（`:94`：无边框、下划线、
+        //   padding:0）⇒ 80×40，宽度差 2px 且视觉是链接而非按钮。
+        'settings-v2-action settings-v2-action--neutral settings-v2-action--regular settings-v2-primary-link',
       )
       manage.href = '#rules?target=translation-rules.webpage'
       manage.textContent = '管理规则'
@@ -1178,6 +1204,20 @@ const ENABLE_CARD_TITLES: Record<string, string> = {
   'mouse_hover.title': '启用悬停翻译',
 }
 
+/**
+ * 场景页**分区**类名（原版 `section.settings-v2-selection-block` /
+ * `section.settings-v2-hover-block`，`options-v2.css:887` / `:1136`）。
+ *
+ * ⚠️ 不能复用 `settings-v2-section`：那条规则带 24px padding-bottom +
+ * 24px margin + 底部分隔线（`options-v2.css:341`），而场景页每个
+ * `*-block` 的边距都是 0，间距由场景容器的 `gap` 统一给。
+ */
+function sceneSectionClass(key: string): string {
+  if (key.startsWith('selection-translation.')) return 'settings-v2-selection-block'
+  if (key.startsWith('mouse_hover.')) return 'settings-v2-hover-block'
+  return 'settings-v2-section'
+}
+
 function sceneCardClass(key: string): string {
   const map: Record<string, string> = {
     'selection-translation.title': 'settings-v2-selection-card settings-v2-selection-enable-card',
@@ -1244,7 +1284,15 @@ export function groupSectionCards(
     const isScene = mode === 'scene'
     // 场景页：`section.settings-v2-section` > `div.settings-v2-scene-card`
     //（原版真机：`.settings-v2-selection-enable-card` 732×55、padding 16、gap 16）。
-    const card = createEl('section', isScene ? 'settings-v2-section' : 'settings-v2-card-group')
+    // ⚠️ F-147：场景页的 section 类名**不是** `settings-v2-section` ——
+    //   原版是 `section.settings-v2-selection-block`（划词）/ `…-hover-block`（悬停），
+    //   实测 `padding/margin/border` 全为 0、无底部分隔线；
+    //   而 `.settings-v2-section`（`options-v2.css:341`）带 `padding:0 0 24px;
+    //   margin-bottom:24px; border-bottom:1px` ⇒ 每段多 49px。
+    const card = createEl(
+      'section',
+      isScene ? sceneSectionClass(spec.key) : 'settings-v2-card-group',
+    )
     if (isScene) {
       // ⚠️ 只有**启用卡**带原版的 section 级 target
       //（`data-settings-target="selection-translation.enabled"`，
@@ -1254,15 +1302,46 @@ export function groupSectionCards(
         card.dataset.settingsTarget = 'selection-translation.enabled'
         card.tabIndex = -1
       }
-      card.appendChild(createSectionTitle(spec.title))
-      if (spec.description) {
-        card.appendChild(createEl('p', 'settings-v2-section-description', spec.description))
+      // ⚠️ F-147：原版**启用卡所在 section 没有 h2** —— 标题（含描述）
+      //   在 `div.settings-v2-selection-heading`（732×49 = 21 + 4 + 18 + 6）里，
+      //   是 `div.settings-v2-scene-card` 的**兄弟**、section 的直接子节点
+      //   （实测：section 732×116 = heading 49 + gap 12 + scene-card 55）。
+      //   我方在 section 上挂 `header > h2 + p`（732×49）再加 12px gap ⇒ 141，
+      //   多出 25px。启用卡改为「heading div + scene-card」的平铺结构。
+      const isEnable = /enable-card$/.test(sceneCardClass(spec.key))
+      // ⚠️ F-147：原版「翻译服务」段是 `section.settings-v2-translation-service-setting`
+      //   > `header.settings-v2-translation-service-heading`(h2 27 + 4 + p 18 = 49)
+      //   + `div.settings-v2-translation-service-card`(74)。
+      //   `options-v2.css:844-850`。
+      const isService = spec.key.endsWith('.service')
+      if (isEnable) {
+        const heading = createEl('div', 'settings-v2-selection-heading')
+        const h2 = createEl('h2', '', spec.title)
+        heading.appendChild(h2)
+        if (spec.description) heading.appendChild(createEl('p', '', spec.description))
+        card.appendChild(heading)
+      } else if (isService) {
+        const header = createEl('header', 'settings-v2-translation-service-heading')
+        header.appendChild(createEl('h2', '', spec.title))
+        header.appendChild(createEl('p', '', spec.description ?? ''))
+        card.appendChild(header)
+        card.classList.add('settings-v2-translation-service-setting')
+      } else {
+        card.appendChild(createSectionHeading(spec.title, spec.description))
       }
       // 页级修饰类：原版每张场景卡都带 `<page>-card` + 具名修饰
       //（`settings-v2-selection-card settings-v2-selection-enable-card` /
       //  `settings-v2-selection-rules-card` / `settings-v2-hover-card settings-v2-hover-enable-card`…）
       // ⇒ 由调用方通过 `spec.key` 推导，与 `groupSectionCards` 的键一致。
-      const scene = createEl('div', `settings-v2-scene-card ${sceneCardClass(spec.key)}`)
+      // ⚠️ F-147：「翻译服务」段的卡是 `div.settings-v2-translation-service-card`
+      //   （`options-v2.css:847`：`display:flex; align-items:center; flex-wrap:wrap;
+      //   gap:12px 40px`，实测 732×74），不是 `settings-v2-scene-card`。
+      const scene = createEl(
+        'div',
+        isService
+          ? 'settings-v2-scene-card settings-v2-translation-service-card'
+          : `settings-v2-scene-card ${sceneCardClass(spec.key)}`,
+      )
       scene.dataset.v2CardGroup = spec.key
       // ⚠️ 原版「启用 <功能>」卡**没有行包装**：直接是
       //   `div.settings-v2-scene-card` > `strong`(标题) + `label.settings-v2-switch-row`
@@ -1272,6 +1351,44 @@ export function groupSectionCards(
       // 「规则与例外」卡原版也没有行包装：`div.settings-v2-rule-summary`
       // （含 copy + 链接）直接是 scene-card 的子节点（`entry.js:126496-126533`）。
       const isRulesCard = /rules-card$/.test(sceneCardClass(spec.key))
+      // ⚠️ F-147：「翻译服务」段的卡内结构是原版专用形态
+      //   （`entry.js` 的 `VNe` 渲染）：
+      //   `div.settings-v2-service-select`（span 标签 + 下拉）+
+      //   `div.settings-v2-service-test-group`（verification + 测速按钮）。
+      //   实测原版卡 732×74 = 16 + 34(select) + 16 + 8 边界。
+      //   我方把 legacy `.general-row` 直接塞进去 ⇒ flex 下被拉伸成 131。
+      if (isService) {
+        for (const row of rows) {
+          // ⚠️ `modernizeRow` 已把 label → `span.settings-v2-general-copy`
+          //   （内含 strong 标题 + small 说明）、field → `.settings-v2-select`。
+          //   原版卡内是 `div.settings-v2-service-select` > `span`(标签) + 下拉。
+          const wrap = createEl('div', 'settings-v2-service-select')
+          const copy = row.querySelector<HTMLElement>('.settings-v2-general-copy')
+          const select = row.querySelector<HTMLElement>('.settings-v2-select')
+          if (copy) {
+            // 原版 `> span { font-weight:500 }` 只放标题，说明进 verification。
+            const strong = copy.querySelector('strong')
+            const span = createEl('span')
+            span.textContent = strong?.textContent ?? copy.textContent ?? ''
+            const key = strong?.getAttribute('data-i18n') ?? null
+            if (key) span.setAttribute('data-i18n', key)
+            wrap.appendChild(span)
+          }
+          if (select) wrap.appendChild(select)
+          scene.appendChild(wrap)
+          // 说明文案 → `div.settings-v2-service-test-group > .settings-v2-service-verification`
+          // （原版实测 verification 宽 0、高 20，不占位）。
+          const small = row.querySelector<HTMLElement>('.settings-v2-general-copy small')
+          const verify = createEl('div', 'settings-v2-service-verification')
+          verify.textContent = small?.textContent ?? ''
+          const grp = createEl('div', 'settings-v2-service-test-group')
+          grp.appendChild(verify)
+          scene.appendChild(grp)
+        }
+        card.appendChild(scene)
+        wrapper.appendChild(card)
+        continue
+      }
       for (const row of rows) {
         if (isRulesCard) {
           const inner = row.querySelector<HTMLElement>('.settings-v2-rule-summary')
@@ -1304,10 +1421,7 @@ export function groupSectionCards(
       card.appendChild(scene)
     } else {
       card.dataset.v2CardGroup = spec.key
-      card.appendChild(createSectionTitle(spec.title))
-      if (spec.description) {
-        card.appendChild(createEl('p', 'settings-v2-section-description', spec.description))
-      }
+      card.appendChild(createSectionHeading(spec.title, spec.description))
       for (const row of rows) card.appendChild(modernizeRow(row, 'settings-v2-form-row'))
     }
     wrapper.appendChild(card)
@@ -1350,6 +1464,14 @@ export function groupSectionCards(
   // 顺序：分组卡在前，原 `body` 的其余子节点随后（原版顺序 = 卡 → 保存按钮）。
   body.insertBefore(wrapper, body.firstChild)
 
+  // ⚠️ F-147：原版这些页的 panel **直接**就是若干 `section.settings-v2-section`
+  //   （实测划词页：732x116 / 732x135 / 732x281 / 732x114 / 732x159 平级）。
+  //   我们此前把卡塞进 `div.settings-v2-content-column-inner` ⇒ 多一层
+  //   包装（实测 panel 下只有一个 732x1340 的 SECTION，原版 5 个平级）。
+  //   `display:contents` 不为 wrapper 生成盒子，让卡直接参与 panel 的布局；
+  //   保留节点本身以维持 `body` 里的插入契约。
+  wrapper.style.display = 'contents'
+
   // ⚠️ 2026-12-03（同 F-135）：把这些内容**移出 legacy `.card-body`**。
   //   原版这些页的 panel 直接子节点就是 `section.settings-v2-section`（宽 732）；
   //   留在 `.card-body`（`padding:20px 22px 24px`）里会被削成 688，
@@ -1361,7 +1483,7 @@ export function groupSectionCards(
   //   （`options.html#about`）的锚点。整块换掉 ⇒ 10 个页面的 id 全丢
   //   （实测 `document.getElementById('about') === null`，深链与
   //   `nav-item[data-nav]` 定位全部落空）。改为**清空内容、保留节点**。
-  const legacy = section.closest('section.card.section')
+  const legacy = section.closest<HTMLElement>('section.card.section')
   if (legacy) {
     const keep: Node[] = []
     for (const child of [...body.children]) {
@@ -1369,8 +1491,13 @@ export function groupSectionCards(
       keep.push(child)
     }
     legacy.replaceChildren(...keep)
-    // `.card` 的 padding/边框/背景是 legacy 单卡外壳的装饰，原版 panel 下没有。
+    // ⚠️ F-147：原版 panel 的**直接子节点**就是各 `section.settings-v2-section`
+    //   （实测划词页 5 个平级）。legacy 节点是我们为保留 `id` / `data-section`
+    //   而留下的（F-143），它会给每个分区多包一层 ⇒ 用 `display:contents`
+    //   让它不生成盒子，子树直接参与 panel 布局（id 与锚点全部保留）。
+    // `.card` / `.section` 的 padding/边框/背景是 legacy 单卡外壳的装饰，
+    // 原版 panel 下没有。`display:contents` 让子树直接参与 panel 布局。
     legacy.classList.remove('card', 'section')
-    legacy.removeAttribute('style')
+    legacy.style.display = 'contents'
   }
 }

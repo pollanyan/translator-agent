@@ -331,91 +331,106 @@
 
               原版 CSS 证据：`recovery-v1.35.4-unpack/original-1354/styles/options-v2-webpage.css:138-270`。
             -->
-            <div
-              class="settings-v2-webpage-style-card settings-v2-style-preview-card"
-              data-v2-card="style"
-            >
-              <!-- 标题区：「译文显示样式」+ 描述 + 下拉（同一 flex 行）。 -->
-              <div class="settings-v2-webpage-style-heading">
-                <span class="settings-v2-general-copy">
-                  <strong data-i18n="ui_ab7f1478">译文显示样式</strong>
-                  <small data-i18n="ui_eb1bafa0">选择用于区分原文与译文的显示效果</small>
-                </span>
-                <!-- ⚠️ 2026-11-29（F-105）：原版「译文显示样式」的主题下拉用
+            <!-- ⚠️ 2026-12-03（F-146）：原版结构是
+                 `div.settings-v2-webpage-style-root` >
+                 `div.settings-v2-style-preview-card.has-header.settings-v2-webpage-style-card`
+                 （实测 732x356，`options-v2.css:1563` +
+                 `options-v2-webpage.css:134`）。此前缺 `style-root` 外层与
+                 `has-header` 修饰类 ⇒ 卡 371 vs 356。 -->
+            <div class="settings-v2-webpage-style-root">
+              <div
+                class="settings-v2-webpage-style-card settings-v2-style-preview-card has-header"
+                data-v2-card="style"
+              >
+                <!-- 标题区：「译文显示样式」+ 描述 + 下拉（同一 flex 行）。 -->
+                <div class="settings-v2-webpage-style-heading">
+                  <span class="settings-v2-general-copy">
+                    <strong data-i18n="ui_ab7f1478">译文显示样式</strong>
+                    <small data-i18n="ui_eb1bafa0">选择用于区分原文与译文的显示效果</small>
+                  </span>
+                  <!-- ⚠️ 2026-11-29（F-105）：原版「译文显示样式」的主题下拉用
      `tn()` 的**非 compact** 形态（`options_v2/entry.js:134619-134636`：
      `c(tn, { ariaLabel: t_1("settingsV2.webpage.display"), … })` —— **未传**
      `variant: "compact"`）⇒ 描边 + min-height 40px；
      行内控件才是 compact（透明底 + 32px）。 -->
-                <div class="field">
-                  <select id="p-theme" data-settings-select-variant="default"></select>
+                  <div class="field">
+                    <select id="p-theme" data-settings-select-variant="default"></select>
+                  </div>
                 </div>
-              </div>
-              <!-- 预览区：原版主题 CSS 类带 [imt-state='dual'] 祖先前缀；预览容器必须带该属性，
+                <!-- 预览区：原版主题 CSS 类带 [imt-state='dual'] 祖先前缀；预览容器必须带该属性，
                  否则 updateThemePreview() 加的 theme-*-inner 类名不会命中样式（用户反馈「预览不变化」）。
                  原版 ELe()（`options_v2/entry.js:133869-133884`）= iframe 预览
                  （`.settings-v2-theme-preview-frame`，height 60 / min-height 191）。 -->
-              <div
-                class="settings-v2-webpage-style-preview settings-v2-style-preview-card-preview"
-                imt-state="dual"
-                aria-live="polite"
-              >
-                <div class="theme-preview">
-                  <span class="theme-preview-label" data-i18n="ui_de61aa8e">预览</span>
-                  <span
-                    class="theme-preview-source"
-                    id="p-theme-preview-source"
-                    data-i18n="ui_775ea1f2"
-                    >Night gathers, and now my watch begins. It shall not end until my death. I
-                    shall take no wife, hold no lands, father no children. I shall wear no crowns
-                    and win no glory. I shall live and die at my post.</span
-                  >
-                  <!-- 原版预览是两层 <font>：外层 `ih(theme,false,[],false)`、内层 `oh(theme)`（options/entry.js:36600）。
+                <div
+                  class="settings-v2-webpage-style-preview settings-v2-style-preview-card-preview"
+                  imt-state="dual"
+                  aria-live="polite"
+                >
+                  <!-- ⚠️ F-146：原版预览层是
+                     `iframe.settings-v2-theme-preview-frame`（620x191、
+                     min-height:191、`options-v2-webpage.css:222` + `:681`）。
+                     我们用 div 承载同样尺寸与类名（不用 iframe：我们的预览是
+                     纯 CSS 类切换，跨文档反而要再同步一遍样式）。 -->
+                  <div class="settings-v2-theme-preview-frame theme-preview">
+                    <span class="theme-preview-label" data-i18n="ui_de61aa8e">预览</span>
+                    <span
+                      class="theme-preview-source"
+                      id="p-theme-preview-source"
+                      data-i18n="ui_775ea1f2"
+                      >Night gathers, and now my watch begins. It shall not end until my death. I
+                      shall take no wife, hold no lands, father no children. I shall wear no crowns
+                      and win no glory. I shall live and die at my post.</span
+                    >
+                    <!-- 原版预览是两层 <font>：外层 `ih(theme,false,[],false)`、内层 `oh(theme)`（options/entry.js:36600）。
                    示例文本单独放一个 span（带 data-i18n）—— 否则 applyI18n() 写 textContent 会抹掉嵌套结构。 -->
-                  <span class="theme-preview-text" id="p-theme-preview">
-                    <font class="theme-preview-outer" id="p-theme-preview-outer">
-                      <font class="theme-preview-inner" id="p-theme-preview-inner">
-                        <span id="p-theme-preview-text" data-i18n="ui_2f4e17da"
-                          >长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。</span
-                        >
+                    <span class="theme-preview-text" id="p-theme-preview">
+                      <font class="theme-preview-outer" id="p-theme-preview-outer">
+                        <font class="theme-preview-inner" id="p-theme-preview-inner">
+                          <span id="p-theme-preview-text" data-i18n="ui_2f4e17da"
+                            >长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。</span
+                          >
+                        </font>
                       </font>
-                    </font>
-                  </span>
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <!-- 底部横排按钮条（原版 `.settings-v2-webpage-style-actions`
+                <!-- 底部横排按钮条（原版 `.settings-v2-webpage-style-actions`
                    + `.settings-v2-style-preview-card-actions`）。 -->
-              <div class="settings-v2-webpage-style-actions settings-v2-style-preview-card-actions">
-                <button
-                  type="button"
-                  class="settings-v2-webpage-style-action"
-                  id="p-theme-vars-open"
-                  data-settings-action="style-appearance"
-                  aria-haspopup="dialog"
-                  aria-expanded="false"
+                <footer
+                  class="settings-v2-webpage-style-actions settings-v2-style-preview-card-actions"
                 >
-                  <span data-i18n="ui_ebb25a1a">颜色和字号</span>
-                </button>
-                <button
-                  type="button"
-                  class="settings-v2-webpage-style-action"
-                  id="p-font-open"
-                  data-settings-action="style-font"
-                  aria-haspopup="dialog"
-                  aria-expanded="false"
-                >
-                  <span data-i18n="ui_c7b16ebe">字体</span>
-                </button>
-                <button
-                  type="button"
-                  class="settings-v2-webpage-style-action"
-                  id="p-theme-all-open"
-                  data-settings-action="style-all"
-                  aria-haspopup="dialog"
-                  aria-expanded="false"
-                >
-                  <span data-i18n="ui_7cc79e7a">更多译文样式</span>
-                  <span aria-hidden="true">›</span>
-                </button>
+                  <button
+                    type="button"
+                    class="settings-v2-webpage-style-action"
+                    id="p-theme-vars-open"
+                    data-settings-action="style-appearance"
+                    aria-haspopup="dialog"
+                    aria-expanded="false"
+                  >
+                    <span data-i18n="ui_ebb25a1a">颜色和字号</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="settings-v2-webpage-style-action"
+                    id="p-font-open"
+                    data-settings-action="style-font"
+                    aria-haspopup="dialog"
+                    aria-expanded="false"
+                  >
+                    <span data-i18n="ui_c7b16ebe">字体</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="settings-v2-webpage-style-action"
+                    id="p-theme-all-open"
+                    data-settings-action="style-all"
+                    aria-haspopup="dialog"
+                    aria-expanded="false"
+                  >
+                    <span data-i18n="ui_7cc79e7a">更多译文样式</span>
+                    <span aria-hidden="true">›</span>
+                  </button>
+                </footer>
               </div>
             </div>
             <!--

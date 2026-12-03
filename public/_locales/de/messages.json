@@ -2018,5 +2018,9 @@
   "ui_cccdeedf": {
     "message": "Enable local translation cache",
     "description": "开启本地翻译缓存"
+  },
+  "ui_85f190d8": {
+    "message": "Selection translation sends the selected text to an AI model, so only built-in model services are supported (not non-model or custom AI services).",
+    "description": "划词翻译会将选中的词句发送给 AI 大模型生成翻译结果，因此目前仅支持内置大模型服务，不支持非大模型翻译服务或自定义 AI 模型。"
   }
 }

@@ -532,6 +532,18 @@
 .settings-v2-webpage-page-content {
   display: contents;
 }
+/* ⚠️ F-146：原版 `options-v2.css:799` 有一条
+   `.settings-v2-webpage-page-content > .settings-v2-section { padding: 0 }`
+   —— 它是「基本设置」7 个 section 的**实际生效**规则，压过了
+   `:341 .settings-v2-section { padding:0 0 24px; margin-bottom:24px }`。
+   我方缺这条 ⇒ 每个 section 各多 24px padding + 24px margin，
+   7 段累计多出 ~175px（实测：阅读方式 442 vs 352、高级选项 516 vs 486 …）。
+   注意 `display:contents` 不影响 padding，必须显式补这一条。 */
+body.settings-v2-body .settings-v2-webpage-page-content > .settings-v2-section {
+  padding: 0;
+  margin: 0;
+  border-bottom: 0;
+}
 /* legacy 外壳在「基本设置」里已退化为纯容器 ⇒ 去掉它 20/22/24 的内边距，
    否则 7 张分区宽度被削成 688（原版 732）。 */
 .settings-v2-basic-page > .card.section,
@@ -729,6 +741,13 @@
   grid-template-columns: minmax(0, 1fr) var(--settings-number-input-width, 96px);
   align-items: center;
   gap: 8px;
+}
+/* ⚠️ F-146：`display:grid` 会盖掉 UA 的 `[hidden]{display:none}`
+   （同特异性、更晚声明）⇒ 条件行（换行字符数）在 `hidden=true` 时仍占位。
+   这是 `common.css` 里 `.row[hidden]` / `[hidden]` 系列补丁漏掉的一处。
+   真机症状：段落与加载 269（原版 179），多出一行 41 + gap。 */
+.settings-v2-number-setting-row[hidden] {
+  display: none;
 }
 .settings-v2-number-setting-row > .settings-v2-number-stepper {
   grid-column: 2;
@@ -2314,12 +2333,30 @@ body.settings-v2-body .settings-v2-webpage-style-heading > .field > .settings-v2
   width: fit-content;
   min-width: 160px;
 }
+/* 原版 `options-v2-webpage.css:681`：
+   `.settings-v2-theme-preview-frame { display:block; width:100%;
+     min-height:60px; border:0; background:transparent }`；
+   在 `.settings-v2-webpage-style-preview` 内另有 `min-height:191px`
+   （`:222`）+ 620 宽的 iframe。我们用 div 承载，需要同样的高度。 */
+body.settings-v2-body .settings-v2-theme-preview-frame {
+  display: block;
+  width: 100%;
+  min-height: 191px;
+  border: 0;
+  background: transparent;
+}
 body.settings-v2-body .settings-v2-webpage-style-preview {
   box-sizing: border-box;
   min-height: 224px;
   padding: 32px 38px 0;
   overflow: hidden;
   background: var(--settings-surface-muted);
+  /* ⚠️ F-146：原版 `options-v2-webpage.css:210-217` 有
+     `border:1px solid var(--settings-control-border); border-bottom:0`。
+     缺它 ⇒ preview 高 239 而非 224（边框把内容盒推高 15px：
+     32 + 191 + 16 的行盒 + 2 边框 vs 32 + 191 + 1）。 */
+  border: 1px solid var(--settings-control-border);
+  border-bottom: 0;
   border-radius: 8px 8px 0 0;
 }
 /* 原版 `.settings-v2-style-preview-card`
@@ -2343,9 +2380,15 @@ body.settings-v2-body .settings-v2-webpage-style-preview .theme-preview {
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
-  min-height: 207px;
+  /* ⚠️ F-146：原版预览是 `iframe.settings-v2-theme-preview-frame`，
+     外层 `.settings-v2-webpage-style-preview` 给 `padding:32px 38px 0`
+     （`:213`），iframe 自身 620x191 且 **padding 为 0**。
+     我方曾在中间层 `.theme-preview` 上再写 `padding:24px 28px;
+     min-height:207px` ⇒ 高 207 而非 191、宽 620→564。
+     改为与原版一致的 191 / padding 0（外层已负责留白）。 */
+  min-height: 191px;
   margin: 0;
-  padding: 24px 28px;
+  padding: 0;
   border: 0;
   border-radius: 12px 12px 0 0;
   background: var(--settings-surface);
@@ -2960,6 +3003,12 @@ body.settings-v2-body .settings-v2-theme-preview-frame {
  * 实测（真机）：webpage-row 41 高（`min-height` 被移动端规则压到 41、gap 20、pad 0）、
  *   form-row 41（gap 20）、scene-card hover-card 55（padding 16 / gap 16 / radius 16）。
  */
+/* ⚠️ F-146：`display:flex`（0,2,0）压过 UA 的 `[hidden]{display:none}`（0,1,0）
+   ⇒ 任何带 `hidden` 的 legacy 行（如「阅读方式/翻译范围」被 choice-grid 取代的
+   旧下拉行）都会照常占位。实测「翻译范围」卡因此多出 41px 的隐藏行（357 vs 292）。 */
+body.settings-v2-body .settings-v2-webpage-row[hidden] {
+  display: none;
+}
 body.settings-v2-body .settings-v2-webpage-row {
   display: flex;
   align-items: center;
@@ -3322,6 +3371,13 @@ body.settings-v2-body .settings-v2-general-row.settings-v2-number-setting-row {
   gap: 8px;
   min-height: 41px;
   padding: 0;
+}
+/* ⚠️ F-146：上面这条（body + 2 类 = 特异性 0,3,0）压过
+   `.settings-v2-number-setting-row[hidden]`（0,2,0）⇒ 条件行（换行字符数）
+   在 `hidden` 时仍 `display:grid` 占 41px。必须用同等特异性补。 */
+body.settings-v2-body .settings-v2-webpage-row.settings-v2-number-setting-row[hidden],
+body.settings-v2-body .settings-v2-general-row.settings-v2-number-setting-row[hidden] {
+  display: none;
 }
 
 /* 原版「规则与例外」（场景页版）：`.settings-v2-scene-card.settings-v2-selection-rules-card`
@@ -3721,4 +3777,165 @@ body.settings-v2-body .settings-v2-about-cache-hint > span {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+}
+
+/* ── 分区标题头（F-146）──────────────────────────────────────────────────────
+   原版 `options-v2-webpage.css:514-524`：
+     .settings-v2-webpage-section-heading { margin-bottom: 12px }
+     .settings-v2-webpage-section-heading h2 { margin-bottom: 4px }
+     .settings-v2-webpage-section-heading p  { margin: 0 }
+   实测原版「高级选项」头部 732×49（h2 27 + 4 + p 18），
+   裸 h2 分区则是 27。此前我方把 h2/p 平铺 ⇒ 高度算法与原版不同。 */
+body.settings-v2-body .settings-v2-webpage-section-heading {
+  display: block;
+  margin: 0 0 12px;
+}
+body.settings-v2-body .settings-v2-webpage-section-heading h2 {
+  margin: 0 0 4px;
+  color: var(--settings-text);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 27px;
+}
+body.settings-v2-body .settings-v2-webpage-section-heading p {
+  margin: 0;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* ── 场景页启用卡的标题头（F-147）────────────────────────────────────────────
+   原版 `options-v2.css:889-892`：
+     .settings-v2-selection-block > h2, .settings-v2-selection-heading h2 { margin: 0 0 12px }
+     .settings-v2-selection-heading { margin-bottom: 12px }
+     .settings-v2-selection-heading h2 { margin-bottom: 4px }
+     .settings-v2-selection-heading p  { margin: 0 }
+   实测启用卡所在 section：732×116 = heading 49（h2 27 + 4 + p 18）+ 12 + scene-card 55。 */
+body.settings-v2-body .settings-v2-selection-heading,
+body.settings-v2-body .settings-v2-hover-heading {
+  margin: 0 0 12px;
+}
+body.settings-v2-body .settings-v2-selection-heading h2,
+body.settings-v2-body .settings-v2-hover-heading h2 {
+  margin: 0 0 4px;
+  color: var(--settings-text);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 27px;
+}
+body.settings-v2-body .settings-v2-selection-heading p,
+body.settings-v2-body .settings-v2-hover-heading p {
+  margin: 0;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* ── 场景页分区外壳（F-147）──────────────────────────────────────────────────
+   原版 `options-v2.css:883/887`：
+     .settings-v2-hover-block     { padding:0; margin:0; border:0; transition:opacity .2s }
+     .settings-v2-selection-block { transition: opacity .2s ease }
+   （`selection-block` 没有显式归零，因为它压根**不是** `.settings-v2-section`，
+    自然不继承那条 `padding:0 0 24px; margin-bottom:24px; border-bottom:1px`。）
+   ⇒ 必须显式归零，否则我们的段落间距会比原版多 49px。 */
+body.settings-v2-body .settings-v2-selection-block {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+body.settings-v2-body .settings-v2-hover-block {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* ── 「翻译服务」段头部（F-147）─────────────────────────────────────────────
+   原版 `options-v2.css:844-846`：
+     .settings-v2-translation-service-heading { margin-bottom:12px }
+     .settings-v2-translation-service-heading h2 { margin: 0 0 4px }
+     .settings-v2-translation-service-heading p  { margin: 0 }
+   ⚠️ 但 `h2` 的 27px/18px 与 `p` 的 **12px/18px** 来自更通用的 section 规则；
+   缺了 p 的字体声明 ⇒ 我方 p 继承 14px/21px、65 字换行成 2 行（42 vs 18），
+   整个头部 63 而非 49。 */
+body.settings-v2-body .settings-v2-translation-service-heading {
+  display: block;
+  margin: 0 0 12px;
+}
+body.settings-v2-body .settings-v2-translation-service-heading h2 {
+  margin: 0 0 4px;
+  color: var(--settings-text);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 27px;
+}
+body.settings-v2-body .settings-v2-translation-service-heading p {
+  margin: 0;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* ── 「翻译服务」段的服务卡（F-147）─────────────────────────────────────────
+   原版 `options-v2.css:847-860`：
+     .settings-v2-translation-service-card { display:flex; align-items:center;
+       flex-wrap:wrap; gap:12px 40px }
+     > .settings-v2-service-select { flex:1; flex-wrap:wrap; gap:8px 4px; min-width:305px }
+     > .settings-v2-service-select > span { font-weight:500 }
+     .settings-v2-service-test-group { display:flex; align-items:center; gap:16px;
+       margin-left:auto }
+   实测卡 732×74（16 + 34 内容 + 16 + 8 上下边界）。
+   ⚠️ 此前完全没有这些规则 ⇒ 卡是 `display:block`、高 75。 */
+body.settings-v2-body .settings-v2-translation-service-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  /* 原版卡 732×74 = 16(padding) + 34(内容) + 16 + 8 边界。
+     `options-v2.css:1561` 的 `.settings-v2-card` 提供 padding/边框，缺它只有 34。 */
+  box-sizing: border-box;
+  padding: 16px;
+  border: 1px solid var(--settings-border);
+  border-radius: 8px;
+  background: var(--settings-surface);
+}
+body.settings-v2-body .settings-v2-translation-service-card > .settings-v2-service-select {
+  /* 原版 `options-v2.css:848`：`flex:1; flex-wrap:wrap; gap:8px 4px;
+     min-width:305px` —— 注意它**没有**显式 `display:flex`，但父级是 flex
+     容器且自身也是 flex 项；原版实测内部 `span` 与 `select` 并排（554×34）。
+     必须显式补 `display:flex`，否则是 block、span/select 上下换行。 */
+  display: flex;
+  flex: 1;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 4px;
+  min-width: 305px;
+}
+/* 原版 `options-v2.css:853`：`.settings-v2-service-verification` 是
+   `inline-flex; min-height:20px`，实测宽 0（无文案时不占位）。 */
+body.settings-v2-body .settings-v2-service-verification {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 20px;
+  color: var(--settings-muted);
+  font-size: 12px;
+}
+body.settings-v2-body .settings-v2-translation-service-card > .settings-v2-service-select > span {
+  font-weight: 500;
+}
+body.settings-v2-body .settings-v2-translation-service-card .settings-v2-select-trigger {
+  min-height: 34px;
+  justify-content: flex-end;
+  padding: 5px 8px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+  border: 0;
+}
+body.settings-v2-body .settings-v2-service-test-group {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-left: auto;
 }

@@ -11515,3 +11515,93 @@ section[data-settings-target=about.privacy] > header(h2+p) + cache-card + card--
 
 浮层与字体列表两项**逐项相等**：`open=1/closed=0`（同按钮切换）、
 211×431 / 26 项 / 每项 195×33 / `text-align:left` / `+` span 存在。
+
+## F-146 · 「基本设置」7 个分区逐项对齐（v0.0.138）
+
+用户要求「把基本设置里其他页也按原版逐项核对一遍，别等我发现问题」。
+写全页探针（`tools/_dump.mjs` / `_d2.mjs`）两侧各跑一次，程序化 diff。
+
+### 根因：一条被漏掉的原版规则
+
+原版 `options-v2.css:799`：
+
+```css
+.settings-v2-webpage-page-content > .settings-v2-section { padding: 0 }
+```
+
+它压过 `:341 .settings-v2-section { padding:0 0 24px; margin-bottom:24px;
+border-bottom:1px }`。我方缺这条 ⇒ **每个 section 各多 24px padding +
+24px margin**，7 段累计多 ~175px。真机症状：
+
+| 分区 | 原版 | 修前 | 修后 |
+|---|---|---|---|
+| 阅读方式 | 352 | 442 | **352** ✅ |
+| 译文样式 | 395 | 435 | **395** ✅ |
+| 段落与加载 | 179 | 269 | **179** ✅ |
+| 翻译范围 | 331 | 454 | **331** ✅ |
+| 连续翻译 | 179 | 204 | **179** ✅ |
+| 规则与例外 | 137 | 162 | **137** ✅ |
+| 高级选项 | 486 | 516 | 484 (−2) |
+
+### 同类「`display` 压过 `[hidden]`」的 4 处
+
+这一轮又抓到 4 个同族缺陷（F-145 只修了浮层那一个）：
+
+| 选择器 | 特异性 | 症状 |
+|---|---|---|
+| `body.x .settings-v2-webpage-row` | 0,2,0 | 被 choice-grid 取代的旧下拉行（`s-area`）仍占 41px |
+| `body.x .settings-v2-webpage-row.settings-v2-number-setting-row` | 0,3,0 | 条件行「换行字符数」在开关关闭时仍占 41px |
+| `body.x #p-theme-vars-details` | 1 id | （F-145 已修）浮层关不掉 |
+| `.settings-v2-number-setting-row` | 0,1,0 | 同上，被 0,3,0 压过 |
+
+全部按「同等或更高特异性补 `[hidden]{display:none}`」修掉。
+
+### 结构类修正
+
+- **译文样式**：原版 `div.settings-v2-webpage-style-root` >
+  `div.settings-v2-style-preview-card.has-header` > heading / preview / **footer**。
+  我方缺 `style-root` 外层、`has-header` 类，actions 用 `div` 而非 `footer`；
+  预览层缺 `iframe.settings-v2-theme-preview-frame`（620×191）与
+  `padding:32px 38px 0` 的外层留白。修后卡 356 / 预览 191 / actions 45，**全等**。
+- **高级选项**：原版 title+description 包在 `header.settings-v2-webpage-section-heading`
+  （49 = h2 27 + 4 + p 18），我方平铺成两个节点。新增
+  `createSectionHeading()` 统一产出，并补 `options-v2-webpage.css:514-524` 的三条规则。
+- **规则与例外**「管理规则」：原版是 `--neutral` **+ `--regular`**（82×40），
+  我方只有 `--text`（80×40、无边框下划线）⇒ 差 2px 且视觉是链接不是按钮。
+
+### 仍未对齐（下一批）
+
+- 高级选项尾部：我方有自造「查询当前页面命中的规则」+ 保存按钮块（原版是
+  `OneAIFW（Beta）` 131 高 + 无保存按钮，自动保存）。
+- 「通用偏好」整段缺失（原版 732×244，3 行 select）：我方该段为 0。
+
+---
+
+## F-147 · 场景页按原版多 section 拆分（v0.0.138）
+
+原版「划词翻译」是 **5 个平级 `section.settings-v2-selection-block`**
+（116 / 135 / 281 / 114 / 159），「鼠标悬停」是 3 个 `hover-block`（134 / 135 / 239）。
+我方此前把它们合并进**一个** 1340 高的大 section。
+
+### 三处关键修正
+
+1. **`legacy` 外壳与 `wrapper` 都用 `display:contents`**
+   panel 的直接子节点必须是那些 section，而不是被 legacy 节点或
+   `div.settings-v2-content-column-inner` 包着。
+   ⚠️ 保留了 legacy 节点的 `id` / `data-section`（F-143 的成果），只是不生成盒子。
+2. **场景 section 的类名不是 `settings-v2-section`**
+   原版是 `section.settings-v2-selection-block` / `…-hover-block`
+   （`options-v2.css:883/887`），**不带** 24px padding/margin/底部分隔线。
+   误用 `settings-v2-section` ⇒ 每段多 49px。
+3. **每段的头部形态各不相同**（真机逐段取证）：
+   - 启用卡：`div.settings-v2-selection-heading`（h2+p，49）**是 section 直接子节点**，
+     section 本身没有 h2；
+   - 翻译服务：`header.settings-v2-translation-service-heading`（49）+ 
+     `div.settings-v2-translation-service-card`（74，flex + padding 16）；
+   - 其余：裸 `h2`（27）+ 卡。
+
+### 结果
+
+划词翻译首段 **732×116 与原版完全一致**；其余段仍有 6–21px 差
+（服务卡 129 vs 135、使用方式 260 vs 281、规则 102 vs 114、结果 143 vs 159），
+原因是卡内还有若干原版专用子结构未逐一复刻。已登记，下一批继续。

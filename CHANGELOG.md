@@ -4,6 +4,38 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> **2026-12-03 版本 0.0.138（基本设置逐项对齐 + 场景页拆分）**:
+> 按要求「把基本设置里其他页也按原版逐项核对」，用全页探针两侧各跑一次做程序化 diff。
+>
+> **① 一条漏掉的原版规则（F-146）**：
+> `options-v2.css:799` 的
+> `.settings-v2-webpage-page-content > .settings-v2-section { padding: 0 }`
+> 压过 `:341` 的 `padding:0 0 24px; margin-bottom:24px; border-bottom:1px`。
+> 缺它 ⇒ 每个 section 多 24+24px，7 段累计多 ~175px。
+> 修后 阅读方式 352 / 译文样式 395 / 段落与加载 179 / 翻译范围 331 /
+> 连续翻译 179 / 规则与例外 137 —— **全部与原版逐字节相等**。
+>
+> **② 同族「display 压过 [hidden]」又 4 处**：`.settings-v2-webpage-row`
+> （0,2,0）、`.settings-v2-webpage-row.settings-v2-number-setting-row`（0,3,0）
+> 等，导致被 choice-grid 取代的旧下拉行、条件行「换行字符数」照常占位。
+>
+> **③ 结构修正**：译文样式补 `style-root` / `has-header` /
+> `iframe.settings-v2-theme-preview-frame`（620×191）/ `footer` 语义 ⇒ 卡 356、
+> 预览 191、actions 45 全等；高级选项 title+description 包进
+> `header.settings-v2-webpage-section-heading`（49）；「管理规则」改
+> `--neutral + --regular`（82×40）。
+>
+> **④ 场景页按原版拆成多 section（F-147）**：原版「划词翻译」是 5 个平级
+> `section.settings-v2-selection-block`（116/135/281/114/159），我方合并成
+> 一个 1340 的大 section。三处修正：legacy 外壳与 wrapper 用
+> `display:contents`（保留 `id`，不生成盒子）；场景 section 类名是
+> `selection-block`/`hover-block` 而非 `settings-v2-section`（不带 24px 间距）；
+> 每段头部形态各异（启用卡是 `div.settings-v2-selection-heading`、
+> 服务段是 `header.translation-service-heading` + `translation-service-card`）。
+> 划词翻译首段 **732×116 与原版完全一致**。
+>
+> `check` **2071/2071**、`e2e` **31/31**、`lint` 干净、`i18n` 0 死键 0 残留。
+
 > **2026-12-03 版本 0.0.137（关于页重做 + 译文样式浮层三个 BUG）**:
 > 用户实测截图报 8 个问题，全部按原版源码逐条修正（F-143 / F-144 / F-145）。
 >

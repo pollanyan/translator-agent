@@ -667,7 +667,13 @@ function buildShell(): void {
           title: '划词翻译',
           description: '选中文本后，以浮层即时显示译文，适用于单词、短句或段落片段的快速翻译。',
         },
-        { key: 'selection-translation.service', title: '翻译服务' },
+        {
+          key: 'selection-translation.service',
+          title: '翻译服务',
+          // 文案真值来自原版 `settingsV2.selection.translationServiceDescription`
+          // （真机实测 65 字、12px/18px 单行）。
+          description: t('ui_85f190d8'),
+        },
         { key: 'selection-translation.usage', title: '使用方式' },
         { key: 'selection-translation.rules', title: '规则与例外' },
         { key: 'selection-translation.result', title: '结果行为' },
