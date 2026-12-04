@@ -3358,6 +3358,27 @@
                   预览
                 </button>
               </div>
+              <!-- 原版 `entry.js:119600-119610` 的第三行：`termHistoryTitle`
+                   「术语库冲突记录」+「查看历史」。原版该抽屉列的是
+                   `termHistory` 快照（云端术语库覆盖时产生）。
+                   ⚠️ 本项目没有术语库云端同步子系统（SPEC §3.2 不接官方服务）
+                   ⇒ 列表恒为空，如实显示原版既有空态文案 `noTermHistory`，
+                   不摆一个点了没反应的假按钮。 -->
+              <div class="settings-v2-form-row" tabindex="-1">
+                <span class="settings-v2-form-copy">
+                  <strong data-i18n="ui_a7ac0a03">术语库冲突记录</strong>
+                  <small data-i18n="ui_5969ecad">当前没有可恢复的术语库冲突快照。</small>
+                </span>
+                <button
+                  type="button"
+                  class="settings-v2-form-action"
+                  id="ie-term-history"
+                  disabled
+                  data-i18n="ui_94dcca4a"
+                >
+                  查看历史
+                </button>
+              </div>
             </div>
           </section>
 
@@ -3613,6 +3634,17 @@
                   <input type="checkbox" id="ab-telemetry" role="switch" />
                 </label>
                 <span class="hint" id="ab-cache-status" role="status" aria-live="polite"></span>
+                <!-- 原版 `entry.js:120285-120305` 的 `settings-v2-about-privacy-row`：
+                     `strong` 标题 + `small` 说明 + 「查看说明」链接。
+                     链接指向原项目 `PRIVACY_URL`（法务资产）⇒ 按 SPEC §3.2
+                     「不复刻该 footer，也不自行编造替代条款或地址」**不放链接**，
+                     但标题与说明是功能文案，照原版保留。 -->
+                <div class="settings-v2-about-row settings-v2-about-privacy-row">
+                  <span>
+                    <strong data-i18n="ui_4ca624a6">隐私说明</strong>
+                    <small data-i18n="ui_aeb332f4">了解我们如何处理和保护您的数据</small>
+                  </span>
+                </div>
               </div>
             </section>
 

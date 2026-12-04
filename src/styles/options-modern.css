@@ -4867,3 +4867,22 @@ body.settings-v2-body
   > section.section {
   display: contents !important;
 }
+
+/* ── 翻译规则：去掉 `settings-v2-rules-inner` 的盒子（v0.0.151）───────────────
+   原版「按网址自动翻译」段的子节点只有三层
+   （`entry.js:136664-136690` 的 `c(Tu,...)` + `Y("websites")`）：
+     `header(49)` + `div.settings-v2-rules-toolbar(40)` + `div.settings-v2-table(511)`
+   我方多包了一层 `div.settings-v2-rules-inner`（带 `data-settings-target`
+   锚点）⇒ 多出一层盒子、`gap`/间距被吃。锚点必须保留（深链依赖）
+   所以只让它不参与布局。 */
+body.settings-v2-body .settings-v2-rules-inner {
+  display: contents !important;
+}
+
+/* ── 关于页「缓存与隐私」的提示区不占 gap（v0.0.151）───────────────────────
+   `#ab-cache-status` 只在保存失败时显示一行错误；原版 `about-card--stack`
+   是 `gap:24` 的 flex 列，空 `<span>`（高 0）仍会多算 **一个 24px gap**
+   （实测我方 247 vs 原版 223）。非空态用 `display:none` 完全移出布局。 */
+body.settings-v2-body .settings-v2-about-card--stack > .hint:empty {
+  display: none !important;
+}

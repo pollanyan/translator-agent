@@ -2182,5 +2182,21 @@
   "ui_5454fea0": {
     "message": "免费翻译服务",
     "description": "免费翻译服务"
+  },
+  "ui_4ca624a6": {
+    "message": "隐私说明",
+    "description": "隐私说明"
+  },
+  "ui_aeb332f4": {
+    "message": "了解我们如何处理和保护您的数据",
+    "description": "了解我们如何处理和保护您的数据"
+  },
+  "ui_a7ac0a03": {
+    "message": "术语库冲突记录",
+    "description": "术语库冲突记录"
+  },
+  "ui_5969ecad": {
+    "message": "当前没有可恢复的术语库冲突快照。",
+    "description": "当前没有可恢复的术语库冲突快照。"
   }
 }

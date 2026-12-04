@@ -2122,5 +2122,21 @@
   "ui_5454fea0": {
     "en": "Free translation service",
     "zh": "免费翻译服务"
+  },
+  "ui_4ca624a6": {
+    "en": "Privacy",
+    "zh": "隐私说明"
+  },
+  "ui_aeb332f4": {
+    "en": "Learn how we handle and protect your data",
+    "zh": "了解我们如何处理和保护您的数据"
+  },
+  "ui_a7ac0a03": {
+    "en": "Glossary conflict records",
+    "zh": "术语库冲突记录"
+  },
+  "ui_5969ecad": {
+    "en": "No restorable glossary conflict snapshots.",
+    "zh": "当前没有可恢复的术语库冲突快照。"
   }
 }
