@@ -12430,3 +12430,59 @@ section.settings-v2-form-section.settings-v2-catalog-result
 本项目按 SPEC **去掉会员门槛语**，文案只占一行（59）。**有意差异，不补门槛文案。**
 
 页总计：原版 2949 / 我方 2972 → 调整后约 2940（「内置术语库」条目数是远端数据）。
+
+---
+
+## F-160 · 补「AI 精翻」页（原版导航第 14 项）（v0.0.153）
+
+**这是真正的漏项**，不是排除项。v0.0.80 曾按「本项目未实现」把它从侧栏移除，
+但 DESIGN §2772 明确：
+
+> AI 智能上下文的**唯一入口**是 AI 精翻页 / popup「AI 精翻」，写
+> `translationServices[id].enableAIContext`。
+
+SPEC §4.5 第 401 行也规定「原插件标注仅会员可用；本项目不实现会员（§3.2），
+故**不设会员门槛**」⇒ 必须实现。
+
+### 原版结构（`options_v2/entry.js:133041-133080` 的 `pLe()`）
+
+```
+div.settings-v2-panel.settings-v2-ai-refined-page
+  ├ div.settings-v2-ai-refined-title
+  │   h1「AI 精翻」+ img.settings-v2-service-badge「Pro」
+  └ div.settings-v2-form-card.settings-v2-ai-refined-card
+      └ div.settings-v2-form-row.settings-v2-switch-setting.settings-v2-ai-refined-enable-row
+          strong「启用 AI 精翻」+ small「启用后，系统将先理解全文内容与专业术语…」+ 开关
+  （保存失败时才渲染 `p.settings-v2-status[role=alert]`）
+```
+
+CSS 真值（`options-v2.css:783-789`）：
+`-title{display:flex;align-items:center;gap:8px}`、`h1{18/700/27}`、
+`-card{padding:0;overflow:visible;border-radius:16px}`、
+`-enable-row{min-height:60;padding:16}`。
+
+### 本项目实现
+
+- 导航项 `AI 精翻`（`#ai-refined`，section `ai_refined`），位置在「AI 术语库」之后
+  —— 与原版导航顺序一致（原版 19 项里它是第 14 项）。
+- 开关写 `translationServices[id].enableAIContext`：本项目服务级 AI 设置存
+  `customProviders[i].aiSettings` / `builtinOverrides[id].aiSettings`
+  （`src/background/services/ai-settings.ts` 是唯一解析入口）⇒ 走 `service-ai-settings:set`。
+- **Pro 徽标不渲染**（会员标识，SPEC §4.5 不设门槛）。
+
+### 实测
+
+| 层 | 原版 | 我方 |
+|---|---:|---:|
+| title | 27 | **27** |
+| card | 75 | 62 |
+| 页 | 114 | 101 |
+
+差 13 全在**开关行文案行数**：原版 `enableDescription` 在 732 宽度下排两行（行 73），
+本项目同一文案排一行（行 60）。**非结构性差异。**
+
+### 同步更新的护栏
+
+- `tests/entry/options-layout.test.ts`：导航/section 10 → **11**，
+  区间分隔线 9 → **10**，`.card-head` 9 → **10**，规格顺序表补 `ai-refined`。
+- `tests/entry/options-modern-shell.test.ts`：`ai-refined` 从「未实现菜单」列表移除。

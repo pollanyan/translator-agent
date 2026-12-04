@@ -51,7 +51,9 @@ describe('options modern 外壳', () => {
       'area-translation',
       'input',
       'ai-writing',
-      'ai-refined',
+      // ⚠️ v0.0.153：`ai-refined` 已**移出**此列表 —— 原版导航有「AI 精翻」页
+      // （`entry.js:133041`），且 DESIGN §2772 明确「AI 智能上下文唯一入口是
+      // AI 精翻页」，SPEC §4.5 规定「不设会员门槛」⇒ 本项目现已实现。
     ]) {
       assert.equal(
         document.querySelector(`.settings-v2-nav-item[data-nav-id="${id}"]`),

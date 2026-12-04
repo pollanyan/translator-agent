@@ -24,11 +24,12 @@ const navOrder = [...HTML.matchAll(/data-nav="([a-z_-]+)"/g)].map((m) => m[1])
 const sectionOrder = [...HTML.matchAll(/data-section="([a-z_-]+)"/g)].map((m) => m[1])
 
 describe('Options 分区顺序与导航一致（v0.0.15 回归）', () => {
-  it('导航项与 DOM section 数量一致（各 10 项）', () => {
+  it('导航项与 DOM section 数量一致（各 11 项）', () => {
     // ⚠️ 2026-11-28（F-098）：「进阶设置」不再是独立分区（原版 v2 无此路由，
     // 进阶项并入「基本设置」），同时新增「翻译规则」分区 ⇒ 数量仍是 10。
-    assert.equal(navOrder.length, 10, `导航应有 10 项，实际 ${navOrder.length}`)
-    assert.equal(sectionOrder.length, 10, `section 应有 10 项，实际 ${sectionOrder.length}`)
+    // v0.0.153：补「AI 精翻」（原版导航第 14 项，`entry.js:133041`）⇒ 10 → 11。
+    assert.equal(navOrder.length, 11, `导航应有 11 项，实际 ${navOrder.length}`)
+    assert.equal(sectionOrder.length, 11, `section 应有 11 项，实际 ${sectionOrder.length}`)
   })
 
   it('DOM section 顺序 === 导航顺序（点菜单不跳跃）', () => {
@@ -36,6 +37,8 @@ describe('Options 分区顺序与导航一致（v0.0.15 回归）', () => {
     //   统一成同一个命名空间（把连字符转成下划线）。
     // 两个命名空间并非一一对应：分区键 `rules` 的原版哈希是 `translation-rules`
     // （原版 `Fc` 导航项 `#translation-rules` 指向规则页）。
+    // v0.0.153：`ai-refined`（导航）→ `ai_refined`（分区键）连字符/下划线不同名，
+    // `id.replace(/-/g,'_')` 已能覆盖；这里保留规则页的特例映射。
     const NAV_TO_SECTION: Record<string, string> = { 'translation-rules': 'rules' }
     const normalize = (id: string): string => NAV_TO_SECTION[id] ?? id.replace(/-/g, '_')
     assert.deepEqual(sectionOrder, navOrder.map(normalize))
@@ -52,6 +55,8 @@ describe('Options 分区顺序与导航一致（v0.0.15 回归）', () => {
       'services',
       'ai',
       'terms',
+      // v0.0.153：补「AI 精翻」（原版导航第 14 项，`entry.js:133041`）。
+      'ai-refined',
       'selection-translation',
       'mouse_hover',
       'translation-rules',
@@ -146,9 +151,9 @@ describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
     assert.ok(css.includes('forced-colors: active'), '应有强制颜色模式回退')
   })
 
-  it('分区间有分隔线（9 条 = section 数 - 1）', () => {
+  it('分区间有分隔线（10 条 = section 数 - 1）', () => {
     const dividers = [...HTML.matchAll(/class="section-divider"/g)].length
-    assert.equal(dividers, 9, `应有 9 条区间分隔线，实际 ${dividers}`)
+    assert.equal(dividers, 10, `应有 10 条区间分隔线，实际 ${dividers}`)
   })
 
   // ⚠️ v0.0.146：导入/导出页不再用 `.card-head`。
@@ -157,9 +162,10 @@ describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
   //   页根 `div.settings-v2-import-export-page` 下 5 个这样的 section
   //   （CSS 真值 `options-v2.css:1427-1432`）。
   //   旧断言「10 个 card-head」是 legacy 实现的契约，原版没有这个形态。
-  it('除导入/导出外 9 个分区用 .card-head；导入/导出用原版 header>h2+p', () => {
+  it('除导入/导出外 10 个分区用 .card-head；导入/导出用原版 header>h2+p', () => {
+    // v0.0.153：补 AI 精翻页（也走 .card-head）⇒ 9 → 10。
     const cardHeads = [...HTML.matchAll(/class="card-head"/g)].length
-    assert.equal(cardHeads, 9, `应有 9 个 card-head，实际 ${cardHeads}`)
+    assert.equal(cardHeads, 10, `应有 10 个 card-head，实际 ${cardHeads}`)
     const ieBlock = HTML.slice(
       HTML.indexOf('id="import_export"'),
       HTML.indexOf('<hr class="section-divider" />', HTML.indexOf('id="import_export"')),

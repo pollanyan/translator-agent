@@ -4,6 +4,29 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.153 — 2026-12-04
+
+补「AI 精翻」页 —— **真正的漏项，不是排除项**（ALIGNMENT F-160）。
+
+v0.0.80 曾按「本项目未实现」把它从侧栏移除，但：
+- DESIGN §2772：AI 智能上下文的**唯一入口**是 AI 精翻页（写 `enableAIContext`）。
+- SPEC §4.5：原插件标注「仅会员可用」；本项目不实现会员 ⇒ **不设会员门槛**。
+
+**实现**
+- 导航项「AI 精翻」（`#ai-refined`），位置在「AI 术语库」之后 = 原版顺序。
+- 开关写服务级 `enableAIContext`，走 `service-ai-settings:set`
+  （存 `customProviders[i].aiSettings` / `builtinOverrides[id].aiSettings`）。
+- 结构与 CSS 照 `entry.js:133041-133080` + `options-v2.css:783-789`：
+  title 只有 `h1`（Pro 徽标不渲染），card `padding:0`，enable-row `min-height:60;padding:16`。
+
+**实测**：title **27 = 原版 27**、card 62 / 原版 75、页 101 / 原版 114。
+差 13 全在开关行文案行数（原版描述两行、本项目一行）。
+
+**护栏同步**：导航/section 10→**11**、分隔线 9→**10**、`.card-head` 9→**10**、
+`ai-refined` 移出「未实现菜单」列表。
+
+`check` 2071/2071、`e2e` 31/31、lint / format / i18n（546 键 0 死键 0 残留）。
+
 ## 0.0.152 — 2026-12-04
 
 AI 术语库补「智能提取术语」卡（ALIGNMENT F-159）。

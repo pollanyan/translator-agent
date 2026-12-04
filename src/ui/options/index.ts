@@ -5830,6 +5830,45 @@ function bindEvents(): void {
   })
   document.getElementById('ie-preview')?.addEventListener('click', () => void renderConfigPreview())
 
+  // ── AI 精翻（原版 `pLe()` `132975-133080`，写 `translationServices[id].enableAIContext`）──
+  // 本项目服务级 AI 设置存 `customProviders[i].aiSettings` / `builtinOverrides[id].aiSettings`
+  // （`src/background/services/ai-settings.ts` 是唯一解析入口）⇒ 走 `service-ai-settings:set`。
+  const airToggle = document.getElementById('air-enabled') as HTMLInputElement | null
+  const airStatus = document.getElementById('air-status')
+  const syncAiRefined = (): void => {
+    if (!airToggle) return
+    void send<{
+      value?: { customProviders?: CustomProvider[]; builtinProviderOverrides?: BuiltinOverrides }
+    }>({ type: 'config:get', payload: {} }).then((response) => {
+      if (!response.ok) return
+      const value = response.data?.value ?? {}
+      // 服务级优先，回退全局（同 `resolveAiSettings` 的语义）。
+      const own =
+        value.customProviders?.find((p) => p.providerId === currentTranslationService)
+          ?.aiSettings ?? value.builtinProviderOverrides?.[currentTranslationService]?.aiSettings
+      airToggle.checked =
+        (own as { enableAIContext?: boolean } | undefined)?.enableAIContext === true
+    })
+  }
+  airToggle?.addEventListener('change', () => {
+    void (async () => {
+      const response = await send({
+        type: 'service-ai-settings:set',
+        payload: {
+          serviceId: currentTranslationService,
+          patch: { enableAIContext: airToggle.checked },
+        },
+      })
+      if (airStatus) {
+        airStatus.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+        airStatus.classList.toggle('error', !response.ok)
+      }
+    })()
+  })
+  syncAiRefined()
+  document.addEventListener('imt-refresh-conditional-rows', syncAiRefined)
+  document.addEventListener('settings-v2-card-grouped', syncAiRefined)
+
   // 「+ 添加模型提供商」：展开编辑表单（新建走「自定义模型 API」这条路径）
   svcAddButton.addEventListener('click', () => {
     openServiceDialog()

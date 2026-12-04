@@ -964,7 +964,7 @@
     "zh": "当前实际使用：{1}"
   },
   "ui_6dc14a1a": {
-    "en": "Enable AI Refinement",
+    "en": "Enable AI Refine",
     "zh": "启用 AI 精翻"
   },
   "ui_6e2b7d41": {
@@ -2166,5 +2166,21 @@
   "ui_173b0dba": {
     "en": "Manage sites",
     "zh": "管理网站"
+  },
+  "ui_16434975": {
+    "en": "AI Refine",
+    "zh": "AI 精翻"
+  },
+  "ui_094cf402": {
+    "en": "AI Refine uses article context to improve coherence in long text; settings are saved per web translation service.",
+    "zh": "AI 精翻会结合文章上下文改进长文连贯性；设置按当前网页翻译服务分别保存。"
+  },
+  "ui_c32021f8": {
+    "en": "When enabled, the full text and its terminology are understood first, making translations more accurate and professional.",
+    "zh": "启用后，系统将先理解全文内容与专业术语，让翻译更专业准确。"
+  },
+  "ui_cfee71e1": {
+    "en": "Context-aware translation usually adds about 50% more token usage and may run article batches serially, reducing cache hits.",
+    "zh": "开启上下文翻译通常会增加约 50% 的 Token 用量，并可能让文章批次串行执行、减少缓存命中。"
   }
 }

@@ -91,6 +91,17 @@ const GROUPS: NavGroup[] = [
       },
       { id: 'ai-assistant', label: 'AI 专家', hash: '#ai', section: 'ai', icon: 'ai' },
       { id: 'terms', label: 'AI 术语库', hash: '#terms', section: 'terms', icon: 'terms' },
+      // 原版导航第 14 项「AI 精翻」（`entry.js:133041` 的
+      // `settings-v2-ai-refined-page`）。v0.0.80 曾按「本项目未实现」排除，
+      // 但 DESIGN §2772 明确「AI 智能上下文唯一入口是 AI 精翻页」
+      // 且 SPEC §4.5 规定「不设会员门槛」⇒ 必须实现。
+      {
+        id: 'ai-refined',
+        label: 'AI 精翻',
+        hash: '#ai-refined',
+        section: 'ai_refined',
+        icon: 'ai-refined',
+      },
     ],
   },
   {

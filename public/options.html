@@ -62,6 +62,11 @@
             <path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 0-4H12a2 2 0 0 1 0-4h6" /></svg
           >AI 术语库</a
         >
+        <a class="nav-item" href="#ai-refined" data-nav="ai-refined"
+          ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="M12 2l2 6 4 2-4 2-2 4-2-4-4-2 4-2 2-6Z" /></svg
+          >AI 精翻</a
+        >
         <a class="nav-item" href="#selection-translation" data-nav="selection-translation"
           ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
             <path d="M4 5h16v9H8l-4 4z" />
@@ -1814,6 +1819,52 @@
               <input type="checkbox" id="p-terms-enable" role="switch" />
               <textarea id="p-pairs"></textarea>
             </div>
+          </div>
+        </section>
+        <hr class="section-divider" />
+        <!-- AI 精翻（原版 `entry.js:133041` 的 `settings-v2-ai-refined-page`）。
+             结构照 `pLe()` `132975-133080`：
+               div.settings-v2-ai-refined-title > h1 + p（description）
+               div.settings-v2-ai-refined-card > 开关行 + 说明
+             ⚠️ 原版该开关标 Pro（`disabledTooltip: onlyProUseProTooltip`）；
+             按 SPEC §4.5 先例「不设会员门槛」⇒ 本项目直接可用。
+             写 `translationServices[id].enableAIContext`（DESIGN §2772「唯一入口」）。 -->
+        <section class="card section" id="ai-refined" data-section="ai_refined">
+          <div class="card-head">
+            <span class="card-icon"
+              ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <path d="M12 2l2.4 5.6L20 10l-5.6 2.4L12 18l-2.4-5.6L4 10l5.6-2.4z" /></svg
+            ></span>
+            <h2 data-i18n="ui_16434975">AI 精翻</h2>
+          </div>
+          <div class="card-body">
+            <!-- 原版 `entry.js:133043-133052`：title 只有 `h1` + Pro 徽标（无 p）。
+                 Pro 徽标属会员标识 ⇒ 按 SPEC §4.5「不设会员门槛」不渲染。 -->
+            <div class="settings-v2-ai-refined-title">
+              <h1 data-i18n="ui_16434975">AI 精翻</h1>
+            </div>
+            <div class="settings-v2-form-card settings-v2-ai-refined-card">
+              <div
+                class="settings-v2-form-row settings-v2-switch-setting settings-v2-ai-refined-enable-row"
+              >
+                <span>
+                  <strong data-i18n="ui_6dc14a1a">启用 AI 精翻</strong>
+                  <small data-i18n="ui_c32021f8"
+                    >启用后，系统将先理解全文内容与专业术语，让翻译更专业准确。</small
+                  >
+                </span>
+                <input type="checkbox" id="air-enabled" role="switch" />
+              </div>
+            </div>
+            <!-- 原版 `pLe()` 的 `s && c("p", {class:"settings-v2-status", role:"alert"})`
+                 只在保存失败时渲染 ⇒ 空态不占位（`display:none` 见下方 CSS）。 -->
+            <p
+              class="settings-v2-status"
+              id="air-status"
+              role="alert"
+              data-state="error"
+              hidden
+            ></p>
           </div>
         </section>
         <hr class="section-divider" />
