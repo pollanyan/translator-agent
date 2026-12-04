@@ -5448,6 +5448,17 @@ async function loadCustomProviders(): Promise<void> {
 }
 
 function bindEvents(): void {
+  // ── 三个 legacy `<select>` 的 change → 保存（v0.0.163）──
+  // ⚠️ 真 BUG：现代外壳的「阅读方式」「翻译范围」「原译文排序」是**自绘单选/触发器**，
+  //    它们的 onChange 只做「写回 `#s-mode` / `#s-area` 并派发 change」
+  //    （`options-modern/index.ts:683-694` 的 `onReadingModeChange` / `onAreaChange`）。
+  //    但 `#s-mode` / `#s-area` / `#s-position` **本身没有 change 监听**
+  //    ⇒ 真机点「网页全部区域」后 `translationArea` 仍是 `main`（实测）。
+  //    这三个 select 是 legacy 载体，但正是它们的 change 才是唯一的保存入口。
+  for (const id of ['s-mode', 's-area', 's-position']) {
+    document.getElementById(id)?.addEventListener('change', () => void saveGeneral())
+  }
+
   // 新增模型显示名称不留空：在 submitCustom 里用 `cName.value.trim() || providerId` 兜底
   // （不在 c-id 的 input 里自动填 —— 那会干扰用户随后手填名称，导致 "acmeAcme 网关" 拼接）。
   // 清除缓存（原版 general 顶部操作）：清同会话内存译文缓存。

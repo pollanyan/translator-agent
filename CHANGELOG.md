@@ -4,6 +4,33 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.163 — 2026-12-04
+
+**真 BUG**：三个 legacy `<select>` 没有 change 监听 ⇒ 现代单选点不动（ALIGNMENT F-170）。
+
+交互验证在「基本设置」页发现：真机点「翻译范围 › 网页全部区域」后，
+`config:get` 读到的仍是 `translationArea: "main"` —— 完全没变。
+「阅读方式」「原译文排序」同样。
+
+根因（链路断在最后一环）：
+- 现代外壳这三项是**自绘控件**，`bindChoiceGroup` 的 change 会走
+  `onAreaChange` / `onReadingModeChange`，把值写回 `#s-area` / `#s-mode` 并派发 change。
+- 但 `#s-mode` / `#s-area` / `#s-position` **本身没有 change 监听**。
+- `saveGeneral()` 是这三个字段的唯一写入点，只在字体/主题路径被调用。
+
+修法：`bindEvents()` 补三条 change → `saveGeneral()`。
+
+修复后实测全部生效：
+- 阅读方式 › 仅译文 → `translationMode` = **translation**
+- 翻译范围 › 网页全部区域 → `translationArea` = **body**
+- 翻译范围 › 主要内容与侧边栏 → `main` + `side.enableTranslate=true`（复合状态正确）
+- 原译文排序 › 译文在前 → `translationPosition` = **before**
+
+为什么之前没发现：段级高度只能证明「长什么样」；单测里 `bindChoiceGroup` 的
+`onChange` 被 mock 掉；e2e 只覆盖了主题下拉与术语库。
+
+`check` 2070/2070、lint / format 全绿。
+
 ## 0.0.162 — 2026-12-04
 
 交互验证（续）：数字输入三项全部通过「写入 + 消费」闭环（ALIGNMENT F-169）。

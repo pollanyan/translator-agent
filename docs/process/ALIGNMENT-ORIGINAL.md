@@ -12907,3 +12907,68 @@ F-168 验了 5 个开关，本轮补服务编辑表单里的 3 个数字输入�
 
 > 未验项中，多数已有单测覆盖（`npm run check` 2070 条），
 > 但「写入 → 消费端认可」的端到端闭环尚未逐项验证。
+
+---
+
+## F-170 · 真 BUG：三个 legacy `<select>` 没有 change 监听 ⇒ 现代单选点不动（v0.0.163）
+
+交互验证（F-168/F-169 的延续）在「基本设置」页发现一个**真 BUG**。
+
+### 现象
+
+真机点「翻译范围 › 网页全部区域」后，`config:get` 读到的仍是：
+
+```
+translationArea: "main"
+generalRule.preTranslateLimiter["side.enableTranslate"]: true
+```
+
+即完全没变。同理「阅读方式」「原译文排序」。
+
+### 根因（链路断在最后一环）
+
+现代外壳的这三项是**自绘控件**：
+
+```
+用户点自绘 radio
+  → bindChoiceGroup 的 change（general-layout.ts:512-528）
+  → options.onAreaChange / onReadingModeChange（options-modern/index.ts:683-694）
+  → 写回 #s-area / #s-mode 并 dispatchEvent('change')
+  → ❌ 没有监听者 ⇒ 到此为止
+```
+
+`#s-mode` / `#s-area` / `#s-position` 是 legacy 载体（`public/options.html:204-260`，
+外层 `.row` 带 `hidden`），现代实现把它们当成「只同步不保存」的中转站。
+但 `saveGeneral()`（`options/index.ts:3799`，`translationMode` / `translationArea` /
+`translationPosition` 的唯一写入点）只在字体/主题路径被调用。
+
+⇒ **这三个下拉的 change 才是唯一保存入口，而它没人监听。**
+
+### 修法
+
+`bindEvents()` 里补三条：
+
+```ts
+for (const id of ['s-mode', 's-area', 's-position']) {
+  document.getElementById(id)?.addEventListener('change', () => void saveGeneral())
+}
+```
+
+### 修复后实测
+
+| 控件 | 字段 | 修复前 | 修复后 |
+|---|---|---|---|
+| 阅读方式 › 仅译文 | `translationMode` | dual（不变） | **translation** ✓ |
+| 翻译范围 › 网页全部区域 | `translationArea` | main（不变） | **body** ✓ |
+| 翻译范围 › 主要内容与侧边栏 | `translationArea` + `side.enableTranslate` | main + true（不变） | **main + true** ✓（复合状态正确） |
+| 原译文排序 › 译文在前 | `translationPosition` | after（不变） | **before** ✓ |
+
+### 为什么之前的检查没发现
+
+- **段级高度比对**只能证明「长什么样」，证明不了「点了有用」；
+- **单测**里现代外壳与 `options.js` 是分别加载的，`bindChoiceGroup` 的
+  `onChange` 被 mock 掉了；
+- **e2e** 只测了主题下拉与术语库，没覆盖阅读方式 / 翻译范围 / 原译文排序。
+
+⇒ 这正是 skill 里「UI 对齐 = 界面 + **行为**」的必要性：三种假对齐里
+「③ 写了配置但消费端不认」是这次的形式，「② 渲染了但点了不写配置」才是本 BUG 的真身。
