@@ -2231,16 +2231,72 @@
     "message": "AI Refine",
     "description": "AI 精翻"
   },
-  "ui_094cf402": {
-    "message": "AI Refine uses article context to improve coherence in long text; settings are saved per web translation service.",
-    "description": "AI 精翻会结合文章上下文改进长文连贯性；设置按当前网页翻译服务分别保存。"
-  },
   "ui_c32021f8": {
     "message": "When enabled, the full text and its terminology are understood first, making translations more accurate and professional.",
     "description": "启用后，系统将先理解全文内容与专业术语，让翻译更专业准确。"
   },
-  "ui_cfee71e1": {
-    "message": "Context-aware translation usually adds about 50% more token usage and may run article batches serially, reducing cache hits.",
-    "description": "开启上下文翻译通常会增加约 50% 的 Token 用量，并可能让文章批次串行执行、减少缓存命中。"
+  "ui_2cdce3f3": {
+    "message": "Development & debugging",
+    "description": "开发与调试"
+  },
+  "ui_16ab0c5a": {
+    "message": "Developer mode",
+    "description": "开发者模式"
+  },
+  "ui_5324c0a0": {
+    "message": "For advanced users familiar with HTML/CSS/JSON. No setup needed for normal use.",
+    "description": "面向具备一定 HTML/CSS/JSON 基础的高级用户，普通使用无需设置"
+  },
+  "ui_4e3305a5": {
+    "message": "Debug log",
+    "description": "调试日志"
+  },
+  "ui_32b77060": {
+    "message": "Print request, page-detection, and error diagnostics to the console.",
+    "description": "在控制台打印请求、页面识别与错误诊断日志"
+  },
+  "ui_59e10ced": {
+    "message": "Beta features",
+    "description": "Beta 功能"
+  },
+  "ui_c1444ff1": {
+    "message": "Show experimental capabilities and allow editing custom AI assistants.",
+    "description": "显示实验能力，并允许编辑自定义 AI Assistant"
+  },
+  "ui_313fd2a9": {
+    "message": "User rules",
+    "description": "用户规则"
+  },
+  "ui_5971cbb4": {
+    "message": "Configure selectors and exclusion rules for specific sites.",
+    "description": "为特定网站配置选择器与排除规则"
+  },
+  "ui_e0835a4e": {
+    "message": "Inject CSS",
+    "description": "注入 CSS"
+  },
+  "ui_3af76a6f": {
+    "message": "Append page styles for special site adaptations.",
+    "description": "追加页面样式，用于特殊网站适配"
+  },
+  "ui_364792f3": {
+    "message": "Full user config",
+    "description": "完整用户配置"
+  },
+  "ui_5e8ab1fd": {
+    "message": "Edit the complete local config directly; validated before saving.",
+    "description": "直接编辑完整本地配置，保存前需校验"
+  },
+  "ui_93c76fd0": {
+    "message": "Runtime data",
+    "description": "运行时数据"
+  },
+  "ui_81ebd8c8": {
+    "message": "View final config",
+    "description": "查看最终配置"
+  },
+  "ui_a7f814c0": {
+    "message": "Edit",
+    "description": "编辑"
   }
 }

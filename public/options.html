@@ -104,6 +104,11 @@
             <path d="M4 15v4h16v-4" /></svg
           >导入/导出</a
         >
+        <a class="nav-item" href="#developer" data-nav="developer"
+          ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="M8 6 3 12l5 6M16 6l5 6-5 6M13 4l-2 16" /></svg
+          >开发与调试</a
+        >
         <a class="nav-item" href="#about" data-nav="about"
           ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
             <circle cx="12" cy="12" r="9" />
@@ -3578,6 +3583,148 @@
           ⚠️ 客服/微信/订阅/更新日志（feedback/changelog/subscribeEmail 等）
              属原版商业化入口 ⇒ 不实现。
         -->
+        <!-- 开发者设置（原版 `entry.js:40472-40660` 的
+             `settings-v2-panel.settings-v2-general-page.settings-v2-developer-page`）。
+             ⚠️ SPEC §3.2 **未**排除该页 ⇒ 必须实现。
+             结构与文案照原版：`section.settings-v2-section.settings-v2-general-section`
+             > `h2`（开发与调试）+ `details.settings-v2-general-card.settings-v2-general-developer`
+             （summary=开发者模式 + `settings-v2-general-developer-content` 内的选项行）。
+             开关写 `config.debug` / `config.beta`（原版 `f("debug"|"beta", …)`）。 -->
+        <section class="card section" id="developer" data-section="developer">
+          <div class="card-head">
+            <span class="card-icon"
+              ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                <path d="M8 6 3 12l5 6M16 6l5 6-5 6M13 4l-2 16" /></svg
+            ></span>
+            <h2 data-i18n="ui_2cdce3f3">开发与调试</h2>
+          </div>
+          <div class="card-body">
+            <section class="settings-v2-section settings-v2-general-section">
+              <h2 data-i18n="ui_2cdce3f3">开发与调试</h2>
+              <details
+                class="settings-v2-general-card settings-v2-general-developer"
+                data-settings-target="developer.mode"
+                tabindex="-1"
+                open
+              >
+                <summary>
+                  <span class="settings-v2-general-copy">
+                    <strong data-i18n="ui_16ab0c5a">开发者模式</strong>
+                    <small data-i18n="ui_5324c0a0"
+                      >面向具备一定 HTML/CSS/JSON 基础的高级用户，普通使用无需设置</small
+                    >
+                  </span>
+                </summary>
+                <div class="settings-v2-general-developer-content">
+                  <label
+                    class="settings-v2-general-row"
+                    data-settings-target="developer.debug"
+                    tabindex="-1"
+                  >
+                    <span class="settings-v2-general-copy">
+                      <strong data-i18n="ui_4e3305a5">调试日志</strong>
+                      <small data-i18n="ui_32b77060"
+                        >在控制台打印请求、页面识别与错误诊断日志</small
+                      >
+                    </span>
+                    <span class="settings-v2-switch-row">
+                      <input type="checkbox" id="dev-debug" role="switch" />
+                    </span>
+                  </label>
+                  <label
+                    class="settings-v2-general-row"
+                    data-settings-target="developer.beta"
+                    tabindex="-1"
+                  >
+                    <span class="settings-v2-general-copy">
+                      <strong data-i18n="ui_59e10ced">Beta 功能</strong>
+                      <small data-i18n="ui_c1444ff1"
+                        >显示实验能力，并允许编辑自定义 AI Assistant</small
+                      >
+                    </span>
+                    <span class="settings-v2-switch-row">
+                      <input type="checkbox" id="dev-beta" role="switch" />
+                    </span>
+                  </label>
+                  <div
+                    class="settings-v2-general-row"
+                    data-settings-target="developer.user-rules"
+                    tabindex="-1"
+                  >
+                    <span class="settings-v2-general-copy">
+                      <strong data-i18n="ui_313fd2a9">用户规则</strong>
+                      <small data-i18n="ui_5971cbb4">为特定网站配置选择器与排除规则</small>
+                    </span>
+                    <button
+                      type="button"
+                      class="settings-v2-form-action"
+                      id="dev-user-rules"
+                      data-i18n="ui_a7f814c0"
+                    >
+                      编辑
+                    </button>
+                  </div>
+                  <div
+                    class="settings-v2-general-row"
+                    data-settings-target="developer.css"
+                    tabindex="-1"
+                  >
+                    <span class="settings-v2-general-copy">
+                      <strong data-i18n="ui_e0835a4e">注入 CSS</strong>
+                      <small data-i18n="ui_3af76a6f">追加页面样式，用于特殊网站适配</small>
+                    </span>
+                    <button
+                      type="button"
+                      class="settings-v2-form-action"
+                      id="dev-css"
+                      data-i18n="ui_a7f814c0"
+                    >
+                      编辑
+                    </button>
+                  </div>
+                  <div
+                    class="settings-v2-general-row"
+                    data-settings-target="developer.full-config"
+                    tabindex="-1"
+                  >
+                    <span class="settings-v2-general-copy">
+                      <strong data-i18n="ui_364792f3">完整用户配置</strong>
+                      <small data-i18n="ui_5e8ab1fd">直接编辑完整本地配置，保存前需校验</small>
+                    </span>
+                    <button
+                      type="button"
+                      class="settings-v2-form-action"
+                      id="dev-full-config"
+                      data-i18n="ui_a7f814c0"
+                    >
+                      编辑
+                    </button>
+                  </div>
+                  <div
+                    class="settings-v2-general-row"
+                    data-settings-target="developer.runtime"
+                    tabindex="-1"
+                  >
+                    <span class="settings-v2-general-copy">
+                      <strong data-i18n="ui_93c76fd0">运行时数据</strong>
+                    </span>
+                    <button
+                      type="button"
+                      class="settings-v2-form-action"
+                      id="dev-runtime"
+                      data-i18n="ui_81ebd8c8"
+                    >
+                      查看最终配置
+                    </button>
+                  </div>
+                </div>
+              </details>
+            </section>
+            <p class="settings-v2-status" id="dev-status" role="status" aria-live="polite"></p>
+          </div>
+        </section>
+        <hr class="section-divider" />
+
         <section class="card section" id="about" data-section="about">
           <div class="card-head">
             <span class="card-icon"

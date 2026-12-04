@@ -2171,16 +2171,72 @@
     "en": "AI Refine",
     "zh": "AI 精翻"
   },
-  "ui_094cf402": {
-    "en": "AI Refine uses article context to improve coherence in long text; settings are saved per web translation service.",
-    "zh": "AI 精翻会结合文章上下文改进长文连贯性；设置按当前网页翻译服务分别保存。"
-  },
   "ui_c32021f8": {
     "en": "When enabled, the full text and its terminology are understood first, making translations more accurate and professional.",
     "zh": "启用后，系统将先理解全文内容与专业术语，让翻译更专业准确。"
   },
-  "ui_cfee71e1": {
-    "en": "Context-aware translation usually adds about 50% more token usage and may run article batches serially, reducing cache hits.",
-    "zh": "开启上下文翻译通常会增加约 50% 的 Token 用量，并可能让文章批次串行执行、减少缓存命中。"
+  "ui_2cdce3f3": {
+    "en": "Development & debugging",
+    "zh": "开发与调试"
+  },
+  "ui_16ab0c5a": {
+    "en": "Developer mode",
+    "zh": "开发者模式"
+  },
+  "ui_5324c0a0": {
+    "en": "For advanced users familiar with HTML/CSS/JSON. No setup needed for normal use.",
+    "zh": "面向具备一定 HTML/CSS/JSON 基础的高级用户，普通使用无需设置"
+  },
+  "ui_4e3305a5": {
+    "en": "Debug log",
+    "zh": "调试日志"
+  },
+  "ui_32b77060": {
+    "en": "Print request, page-detection, and error diagnostics to the console.",
+    "zh": "在控制台打印请求、页面识别与错误诊断日志"
+  },
+  "ui_59e10ced": {
+    "en": "Beta features",
+    "zh": "Beta 功能"
+  },
+  "ui_c1444ff1": {
+    "en": "Show experimental capabilities and allow editing custom AI assistants.",
+    "zh": "显示实验能力，并允许编辑自定义 AI Assistant"
+  },
+  "ui_313fd2a9": {
+    "en": "User rules",
+    "zh": "用户规则"
+  },
+  "ui_5971cbb4": {
+    "en": "Configure selectors and exclusion rules for specific sites.",
+    "zh": "为特定网站配置选择器与排除规则"
+  },
+  "ui_e0835a4e": {
+    "en": "Inject CSS",
+    "zh": "注入 CSS"
+  },
+  "ui_3af76a6f": {
+    "en": "Append page styles for special site adaptations.",
+    "zh": "追加页面样式，用于特殊网站适配"
+  },
+  "ui_364792f3": {
+    "en": "Full user config",
+    "zh": "完整用户配置"
+  },
+  "ui_5e8ab1fd": {
+    "en": "Edit the complete local config directly; validated before saving.",
+    "zh": "直接编辑完整本地配置，保存前需校验"
+  },
+  "ui_93c76fd0": {
+    "en": "Runtime data",
+    "zh": "运行时数据"
+  },
+  "ui_81ebd8c8": {
+    "en": "View final config",
+    "zh": "查看最终配置"
+  },
+  "ui_a7f814c0": {
+    "en": "Edit",
+    "zh": "编辑"
   }
 }

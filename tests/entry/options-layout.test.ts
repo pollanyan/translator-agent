@@ -24,12 +24,13 @@ const navOrder = [...HTML.matchAll(/data-nav="([a-z_-]+)"/g)].map((m) => m[1])
 const sectionOrder = [...HTML.matchAll(/data-section="([a-z_-]+)"/g)].map((m) => m[1])
 
 describe('Options 分区顺序与导航一致（v0.0.15 回归）', () => {
-  it('导航项与 DOM section 数量一致（各 11 项）', () => {
+  it('导航项与 DOM section 数量一致（各 12 项）', () => {
     // ⚠️ 2026-11-28（F-098）：「进阶设置」不再是独立分区（原版 v2 无此路由，
     // 进阶项并入「基本设置」），同时新增「翻译规则」分区 ⇒ 数量仍是 10。
     // v0.0.153：补「AI 精翻」（原版导航第 14 项，`entry.js:133041`）⇒ 10 → 11。
-    assert.equal(navOrder.length, 11, `导航应有 11 项，实际 ${navOrder.length}`)
-    assert.equal(sectionOrder.length, 11, `section 应有 11 项，实际 ${sectionOrder.length}`)
+    // v0.0.154：补「开发与调试」（原版导航最后一项，`entry.js:40472`）⇒ 11 → 12。
+    assert.equal(navOrder.length, 12, `导航应有 12 项，实际 ${navOrder.length}`)
+    assert.equal(sectionOrder.length, 12, `section 应有 12 项，实际 ${sectionOrder.length}`)
   })
 
   it('DOM section 顺序 === 导航顺序（点菜单不跳跃）', () => {
@@ -62,6 +63,8 @@ describe('Options 分区顺序与导航一致（v0.0.15 回归）', () => {
       'translation-rules',
       'shortcuts',
       'import_export',
+      // v0.0.154：原版导航最后一项「开发者设置」（`entry.js:40472`）。
+      'developer',
       'about',
     ])
   })
@@ -151,9 +154,9 @@ describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
     assert.ok(css.includes('forced-colors: active'), '应有强制颜色模式回退')
   })
 
-  it('分区间有分隔线（10 条 = section 数 - 1）', () => {
+  it('分区间有分隔线（11 条 = section 数 - 1）', () => {
     const dividers = [...HTML.matchAll(/class="section-divider"/g)].length
-    assert.equal(dividers, 10, `应有 10 条区间分隔线，实际 ${dividers}`)
+    assert.equal(dividers, 11, `应有 11 条区间分隔线，实际 ${dividers}`)
   })
 
   // ⚠️ v0.0.146：导入/导出页不再用 `.card-head`。
@@ -162,10 +165,11 @@ describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
   //   页根 `div.settings-v2-import-export-page` 下 5 个这样的 section
   //   （CSS 真值 `options-v2.css:1427-1432`）。
   //   旧断言「10 个 card-head」是 legacy 实现的契约，原版没有这个形态。
-  it('除导入/导出外 10 个分区用 .card-head；导入/导出用原版 header>h2+p', () => {
+  it('除导入/导出外 11 个分区用 .card-head；导入/导出用原版 header>h2+p', () => {
     // v0.0.153：补 AI 精翻页（也走 .card-head）⇒ 9 → 10。
+    // v0.0.154：补开发与调试页 ⇒ 10 → 11。
     const cardHeads = [...HTML.matchAll(/class="card-head"/g)].length
-    assert.equal(cardHeads, 10, `应有 10 个 card-head，实际 ${cardHeads}`)
+    assert.equal(cardHeads, 11, `应有 11 个 card-head，实际 ${cardHeads}`)
     const ieBlock = HTML.slice(
       HTML.indexOf('id="import_export"'),
       HTML.indexOf('<hr class="section-divider" />', HTML.indexOf('id="import_export"')),

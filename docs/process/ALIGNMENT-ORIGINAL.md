@@ -12486,3 +12486,61 @@ CSS 真值（`options-v2.css:783-789`）：
 - `tests/entry/options-layout.test.ts`：导航/section 10 → **11**，
   区间分隔线 9 → **10**，`.card-head` 9 → **10**，规格顺序表补 `ai-refined`。
 - `tests/entry/options-modern-shell.test.ts`：`ai-refined` 从「未实现菜单」列表移除。
+
+---
+
+## F-161 · 补「开发与调试」页 + 剩余导航项逐条复核（v0.0.154）
+
+### ① 剩余 8 个导航项的逐条复核（照 SPEC §3.2 / DESIGN §11.3 原文）
+
+原版导航 19 项，补完 AI 精翻（F-160）后我方 11 项，剩 8 项逐条核对：
+
+| 原版导航项 | 依据 | 结论 |
+|---|---|---|
+| 我的账户 | SPEC §3.2「登录与会员」 | ✅ 排除 |
+| 视频字幕 | SPEC §3.2「视频字幕」 | ✅ 排除 |
+| 漫画/图片 | SPEC §3.2「漫画/图片翻译」 | ✅ 排除 |
+| 悬浮球 | SPEC §3.2「悬浮球」 | ✅ 排除 |
+| 圈选翻译 | DESIGN §11.3 `selectionTranslate` 列「不实现」 | ✅ 排除 |
+| 输入框翻译 | SPEC §3.2「输入框翻译」 | ✅ 排除 |
+| AI Write | SPEC §3.2「AI Write」 | ✅ 排除 |
+| **开发者设置** | **§3.2 未列** | ✅ **本轮补齐** |
+
+### ② 「开发与调试」页（`options_v2/entry.js:40472-40660`）
+
+结构：
+
+```
+section.settings-v2-section.settings-v2-general-section
+  h2「开发与调试」
+  details.settings-v2-general-card.settings-v2-general-developer[open]
+    summary「开发者模式」+ 描述
+    div.settings-v2-general-developer-content
+      label[developer.debug]   调试日志        开关
+      label[developer.beta]    Beta 功能       开关
+      div[developer.user-rules]  用户规则      编辑
+      div[developer.css]        注入 CSS      编辑
+      div[developer.full-config] 完整用户配置   编辑
+      div[developer.runtime]    运行时数据     查看最终配置
+```
+
+配置字段：`config.debug`（出厂 `false`）、`config.beta`（出厂 `false`）
+（`entry.js:40512-40575` 的 `onChange: (b) => f("debug"|"beta", b)`）。
+
+真机实测：**6 行标题/顺序/高度逐项一致**
+（调试 41 / Beta 41 / 用户规则 / 注入 CSS 41 / 完整配置 41 / 运行时 40）。
+
+### ③ 原版该页第二段「国家地区切换」**不实现**
+
+`entry.js:40667` 的 `settings-v2-region-section` 渲染 `G4e`（`:38238`），
+其可见条件是 `if (i)` —— **`i` 来自登录用户信息**。文案原文：
+
+> `description.region` = 「为了遵守不同地区的法律法规，**登录账户数据存储在所选地区服务器上**…」
+
+⇒ 完全依赖账户体系，属 SPEC §3.2「登录与会员」排除。
+原版实测该段 93 高；我方无此段，**差额即由此而来**（642 vs 452）。
+
+### ④ 护栏同步
+
+导航/section 11 → **12**、分隔线 10 → **11**、`.card-head` 10 → **11**、
+规格顺序表补 `developer`（在 `about` 之前 = 原版最后一项的实际位置）。

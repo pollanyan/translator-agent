@@ -1474,6 +1474,20 @@ export const userSettingsSchema = z.looseObject({
    * 设置页同上区块的第三个开关。
    */
   showArticleTerminologyExtractionResults: z.boolean().default(true),
+  /**
+   * 调试日志（原版 `config.debug`，出厂 `false`）。
+   *
+   * 证据：设置页「开发与调试 › 调试日志」（`options_v2/entry.js:40512-40530` 的
+   * `data-settings-target="developer.debug"`，`onChange: (b) => f("debug", b)`）。
+   */
+  debug: z.boolean().default(false),
+  /**
+   * Beta 功能（原版 `config.beta`，出厂 `false`）。
+   *
+   * 证据：同上区块的 `data-settings-target="developer.beta"`
+   * （`entry.js:40560-40575`，`onChange: (b) => f("beta", b)`）。
+   */
+  beta: z.boolean().default(false),
   /** 是否启用术语库。原版 `enableMachineTranslateTerms`（出厂 false）。 */
   enableMachineTranslateTerms: z.boolean().default(false),
   /** 术语域是否含自身。原版 `termsDomainWithSelf`（出厂 false）。 */

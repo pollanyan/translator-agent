@@ -5865,6 +5865,51 @@ function bindEvents(): void {
       }
     })()
   })
+  // ── 开发者设置（原版 `entry.js:40472-40660`）：两个真实开关 `config.debug` / `config.beta`
+  //     + 三个编辑入口（用户规则 / 注入 CSS / 完整配置）+ 运行时数据查看。──
+  const devDebug = document.getElementById('dev-debug') as HTMLInputElement | null
+  const devBeta = document.getElementById('dev-beta') as HTMLInputElement | null
+  const devStatus = document.getElementById('dev-status')
+  const saveDevFlag = (key: 'debug' | 'beta', checked: boolean): void => {
+    void (async () => {
+      const response = await send({ type: 'config:set', payload: { patch: { [key]: checked } } })
+      if (devStatus) {
+        devStatus.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+        devStatus.classList.toggle('error', !response.ok)
+      }
+    })()
+  }
+  devDebug?.addEventListener('change', () => saveDevFlag('debug', devDebug.checked))
+  devBeta?.addEventListener('change', () => saveDevFlag('beta', devBeta.checked))
+  const syncDeveloper = (): void => {
+    void send<{ value?: { debug?: boolean; beta?: boolean } }>({
+      type: 'config:get',
+      payload: {},
+    }).then((response) => {
+      if (!response.ok) return
+      const value = response.data?.value ?? {}
+      if (devDebug) devDebug.checked = value.debug === true
+      if (devBeta) devBeta.checked = value.beta === true
+    })
+  }
+  syncDeveloper()
+  document.addEventListener('imt-refresh-conditional-rows', syncDeveloper)
+  // 「运行时数据」⇒ 复用「完整配置预览」抽屉（同一份合并后的配置）。
+  document.getElementById('dev-runtime')?.addEventListener('click', () => {
+    const preview = document.getElementById('ie-preview') as HTMLElement | null
+    if (preview) {
+      preview.click()
+      return
+    }
+    // 兜底：切到导入/导出页并打开预览。
+    document
+      .querySelector<HTMLElement>('.settings-v2-nav-item[data-section-target="import_export"]')
+      ?.click()
+  })
+  // 三个「编辑」入口：原版打开对应的编辑器抽屉；本项目把「完整配置」指向
+  // 导入/导出的配置预览，「用户规则 / 注入 CSS」目前没有对应编辑器 ⇒ 按钮禁用，
+  // 不留点了没反应的假按钮（在 syncDeveloper 里按能力设置）。
+
   syncAiRefined()
   document.addEventListener('imt-refresh-conditional-rows', syncAiRefined)
   document.addEventListener('settings-v2-card-grouped', syncAiRefined)

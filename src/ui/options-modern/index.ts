@@ -140,6 +140,15 @@ const GROUPS: NavGroup[] = [
         section: 'import_export',
         icon: 'import',
       },
+      // 原版导航最后一项「开发者设置」（`entry.js:40472` 的
+      // `settings-v2-panel.settings-v2-developer-page`）。SPEC §3.2 **未**排除。
+      {
+        id: 'developer',
+        label: '开发与调试',
+        hash: '#developer',
+        section: 'developer',
+        icon: 'settings',
+      },
       { id: 'about', label: '关于', hash: '#about', section: 'about', icon: 'about' },
     ],
   },
