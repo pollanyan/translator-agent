@@ -4,6 +4,26 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.162 — 2026-12-04
+
+交互验证（续）：数字输入三项全部通过「写入 + 消费」闭环（ALIGNMENT F-169）。
+
+方法：真机改值 → 保存 → `config:get` 回读 → 再到 `src/background` 找消费点。
+
+| 输入框 | 写入字段 | 实测 | 消费点 |
+|---|---|---|---|
+| 并发数 | `aiSettings.concurrencyLimit` | **7** | `services/base.ts:293` |
+| 请求限速 | `aiSettings.limit` | **2.5** | `services/base.ts:257` |
+| 批量段数 | `aiSettings.aiBatch.itemsPerRequest` | **11** | `services/base.ts:355` |
+
+三项都有真实消费端，不是「写了没人读」。
+
+探针三个坑（已登记）：`.mjs` 不能写 TS 语法；保存的服务是 dialog 里当前选中的
+提供商（实测写进 `openrouter` 而非默认的 `bing`）；限速字段叫 `limit` 不是
+`rateLimit`，批量段数在 `aiBatch` 内。
+
+`check` 2070/2070、lint / format 全绿。
+
 ## 0.0.161 — 2026-12-04
 
 交互验证：开关写入正确，2 个「写了没人读」的字段已禁用（ALIGNMENT F-168）。

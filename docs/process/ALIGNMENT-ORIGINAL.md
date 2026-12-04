@@ -12866,3 +12866,44 @@ r_controller.configurePreferences({
 去掉 `<!-- … -->` 后 **38/38 完全平衡**。
 
 **教训**：做标签平衡校验必须先剥注释，否则会被文档里的示例代码骗到。
+
+---
+
+## F-169 · 交互验证（续）：数字输入三项全部通过「写入 + 消费」闭环（v0.0.162）
+
+F-168 验了 5 个开关，本轮补服务编辑表单里的 3 个数字输入。
+**方法**：真机改值 → 保存 → `config:get` 回读 → 再到 `src/background` 找消费点。
+
+### 实测结果
+
+| 输入框 | 写入字段 | 实测值 | 消费点 |
+|---|---|---|---|
+| 并发数 `#a-concurrency` | `aiSettings.concurrencyLimit` | **7** | `services/base.ts:293` |
+| 请求限速 `#a-rate` | `aiSettings.limit` | **2.5** | `services/base.ts:257` |
+| 批量段数 `#a-batch-size` | `aiSettings.aiBatch.itemsPerRequest` | **11** | `services/base.ts:355` |
+
+三项全部正确写入，且**都有真实消费端**（不是写了没人读）。
+
+### 探针踩到的 3 个坑（写进 skill）
+
+1. **`.mjs` 探针里不能写 TS 语法**（`el as HTMLInputElement`）——
+   `node tools/x.mjs` 直接 `SyntaxError: Unexpected identifier 'as'`。
+2. **保存的服务不是当前默认服务**：服务编辑 dialog 里「保存」写的是
+   **dialog 中当前选中的提供商**，不是 `translationService` 字段。
+   实测 `builtinProviderOverrides` 只有 `openrouter` 一个键（默认为首项），
+   而 `translationService` 是 `bing` ⇒ 取值必须用「实际出现的 override 键」。
+3. **字段名与原版直觉不同**：限速字段叫 **`limit`**，不是 `rateLimit`；
+   批量段数在 **`aiBatch.itemsPerRequest`** 里，不在顶层。
+   （`collectAiPatch()` `src/ui/options/index.ts:2379-2400` 是唯一权威来源。）
+
+### 交互验证覆盖现状
+
+| 类别 | 已验 | 未验 |
+|---|---|---|
+| 开关（布尔） | 5 个（关于 ×3、AI 精翻、术语提取 ×1） | 约 25 个（场景卡开关、服务可见性等） |
+| 数字输入 | **3 个（含消费点核对）** | 0 |
+| 下拉/选择器 | 0 | 主题 / 语言 / 服务 / 批量模式 |
+| 规则增删改 | 0 | 翻译规则页 4 张表 |
+
+> 未验项中，多数已有单测覆盖（`npm run check` 2070 条），
+> 但「写入 → 消费端认可」的端到端闭环尚未逐项验证。
