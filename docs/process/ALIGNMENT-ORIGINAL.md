@@ -13012,3 +13012,46 @@ for (const id of ['sel-icon-style', 'sel-icon-mode', 'sel-shortcut']) { … }
 
 > 说明：`554×34` 的容器尺寸此前一直是对的（`settings-v2-scene-service-row` 相关
 > CSS 未变），本轮修的是**容器里那个裸露的原生 select**。
+
+---
+
+## F-172 · 全部 legacy `<select>` 包装审计：22 个全部正确（v0.0.165）
+
+F-170/F-171 连续两轮都栽在「现代外壳 ↔ legacy 载体的衔接」上，
+本轮把**全部** `<select>` 拉出来逐个审计，确认没有第三个漏网。
+
+### 审计方法
+
+1. `grep -o '<select id="[^"]*"' public/options.html` 得 22 个唯一 id。
+2. 真机逐页遍历 12 个导航项，对每个 id 检查：
+   `display` / 尺寸 / `settingsSelectCarrier` / 是否有自绘 trigger。
+3. 第一遍筛「可见的原生 select」→ **空集**。
+
+### 结果
+
+| id | 页 | 原生隐藏 | carrier | 自绘 trigger |
+|---|---|---|---|---|
+| `mh-trigger` | 悬停 | ✓ | ✓ | 132×32「不做任何事情」 |
+| `mh-effect` | 悬停 | ✓ | ✓ | 116×32「翻译 / 还原」 |
+| `mh-service` | 悬停 | ✓ | ✓ | 160×34「跟随网页翻译服务」 |
+| `sel-icon-style` | 划词 | ✓ | ✓ | 90×29「小圆点」 |
+| `sel-icon-mode` | 划词 | ✓ | ✓ | 132×29「鼠标悬停触发」 |
+| `sel-service` | 划词 | ✓ | ✓ | 160×34「跟随网页翻译服务」 |
+| `sel-shortcut` | 划词 | ✓ | ✓ | 0×0（条件行 `#sel-shortcut-row[hidden]`，原版亦为条件渲染） |
+| `sel-trigger` | 划词 | ✓ | ✓ | 0×0（隐藏载体，改用开关，F-155） |
+| `p-theme` / `p-loading` | 基本设置 | ✓ | ✓ | 160×40 / 104×32 |
+| `s-mode` / `s-area` / `s-position` / `s-theme-mode` | 基本设置 | ✓ | ✓ | 104×32 等 |
+| `a-batch-mode` 等 | AI 抽屉 | （抽屉关闭时不可见） | — | — |
+
+**结论：没有第三个漏网。**
+
+### 一个探针假阴性（记录以免后人误判）
+
+第一遍审计里 `mh-trigger` / `mh-effect` / `sel-icon-*` 显示 `hasTrigger: false`，
+看似又出问题。**实为探针只查了 `element.closest(...)` 的直接容器**，
+而这些 trigger 在分组重建后落在**更外层的兄弟/祖先**里。
+放宽到「向上 4 层找 `button.settings-v2-select-trigger`」后全部命中。
+
+**教训**：判断「控件是否被包装」不能用 `closest()` 找一个固定类名 ——
+`groupSectionCards` 会重排 DOM，trigger 与 carrier 的相对位置不稳定。
+正确做法是「在若干个祖先层里找 trigger」，或直接查「页面上可见的 trigger 总数」。

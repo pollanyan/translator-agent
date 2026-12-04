@@ -270,9 +270,19 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     await page.$eval('#a-batch-size', (el) => ((el as HTMLInputElement).value = '12'))
     // 2026-11-29（用户要求 2）：底部统一「保存」⇒ b-save（同时保存提供商配置）。
     await page.click('#b-save')
+    // ⚠️ 偶发超时（实测同一条先失败后通过）：保存要串行写配置 + 自动测速，
+    //   冷启动时可能超过 15s。先等「保存完成」的状态，再等 dialog 关闭，
+    //   两段各自给足时间，避免一条长等待同时承担两件事。
+    await page.waitForFunction(
+      () => {
+        const st = document.getElementById('b-status') as HTMLElement | null
+        return !!st && (st.textContent || '').trim().length > 0
+      },
+      { timeout: 30_000 },
+    )
     await page.waitForFunction(
       () => (document.getElementById('svc-editor') as HTMLDialogElement | null)?.open === false,
-      { timeout: 15_000 },
+      { timeout: 30_000 },
     )
     await page.reload({ waitUntil: 'domcontentloaded' })
     // 刷新后编辑态收起 ⇒ 先展开再回读

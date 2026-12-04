@@ -4,6 +4,29 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.165 — 2026-12-04
+
+全部 legacy `<select>` 包装审计：22 个全部正确（ALIGNMENT F-172）。
+
+F-170/F-171 连续两轮都栽在「现代外壳 ↔ legacy 载体衔接」上，本轮把**全部**
+`<select>` 拉出来逐个审计，确认没有第三个漏网。
+
+方法：`grep` 出 22 个唯一 `select id` → 真机遍历 12 个导航项，逐个检查
+`display` / 尺寸 / `settingsSelectCarrier` / 自绘 trigger。
+
+**结果：第一遍筛「可见的原生 select」得到空集。** 22 个全部已隐藏或已包装：
+- 悬停页：`mh-trigger` 132×32、`mh-effect` 116×32、`mh-service` 160×34
+- 划词页：`sel-icon-style` 90×29、`sel-icon-mode` 132×29、`sel-service` 160×34
+- 基本设置：`p-theme` 160×40、`p-loading` 104×32、四个 `s-*` 104×32
+- 条件行 `#sel-shortcut-row[hidden]` / 隐藏载体 `sel-trigger` 的 0×0 属预期
+
+另记一个探针假阴性：第一遍审计 `mh-trigger` / `sel-icon-*` 报
+`hasTrigger: false`，实为探针只查了 `closest()` 的直接容器，而
+`groupSectionCards` 会重排 DOM、trigger 落在更外层。放宽到「向上 4 层」后全部命中。
+教训：判断「是否被包装」不能用 `closest()` + 固定类名。
+
+`check` 2070/2070、lint / format 全绿。
+
 ## 0.0.164 — 2026-12-04
 
 场景服务选择器：原生 `<select>` 未隐藏（ALIGNMENT F-171）。
