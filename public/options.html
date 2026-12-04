@@ -2130,11 +2130,10 @@
               `options-v2.css:882-887`（`.settings-v2-hover-page{gap:32}`、
               `.settings-v2-hover-block{padding:0;margin:0;border:0}`）。
             -->
-            <section
-              class="settings-v2-hover-block"
-              data-settings-target="mouse-hover.enable"
-              tabindex="-1"
-            >
+            <!-- 原版该段的 `<section class="settings-v2-hover-block">` **没有**
+                 `data-settings-target`（`entry.js:138409-138425`）⇒ 不自行添加，
+                 否则搜索索引与深链会多出一个原版不存在的锚点。 -->
+            <section class="settings-v2-hover-block" tabindex="-1">
               <div class="settings-v2-hover-heading">
                 <h2 data-i18n="ui_27119a21">悬停翻译</h2>
                 <p data-i18n="ui_5406ce3e">
