@@ -1693,7 +1693,18 @@
                       30% 的 Token。</small
                     >
                   </span>
-                  <input type="checkbox" id="p-terms-extraction" role="switch" />
+                  <!-- ⚠️ v0.0.161：**禁用** —— 本仓没有「文章级术语提取」运行时子系统
+                       （原版 `content_main/entry.js:23970-23990` 的 `r_controller` /
+                       `configurePreferences`）。该开关写了配置但**无消费端**，
+                       属「假对齐」（skill 的第三种：写了配置但消费端不认）⇒
+                       与「免费引擎不弹假配置窗」同一处置：禁用 + 如实标注。 -->
+                  <input
+                    type="checkbox"
+                    id="p-terms-extraction"
+                    role="switch"
+                    disabled
+                    title="当前版本未实现文章级术语提取，此开关暂不可用"
+                  />
                 </div>
                 <div class="settings-v2-terms-extraction-options">
                   <div class="settings-v2-form-row settings-v2-switch-setting">
@@ -1704,7 +1715,13 @@
                         自动提取术语。此设置不影响术语提取、应用及侧边栏结果。</small
                       >
                     </span>
-                    <input type="checkbox" id="p-terms-extraction-results" role="switch" />
+                    <input
+                      type="checkbox"
+                      id="p-terms-extraction-results"
+                      role="switch"
+                      disabled
+                      title="当前版本未实现文章级术语提取，此开关暂不可用"
+                    />
                   </div>
                   <div class="settings-v2-form-row">
                     <span class="settings-v2-form-copy">

@@ -4,6 +4,30 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.161 — 2026-12-04
+
+交互验证：开关写入正确，2 个「写了没人读」的字段已禁用（ALIGNMENT F-168）。
+
+前几轮只验「界面像不像」，本轮补**第三种假对齐**检查（写了配置但消费端不认）。
+
+**五个开关的写入链路全部验证通过**（真机点击 + `config:get` 回读）：
+`isEnableGuideTips` / `isEnableNotification` / `telemetry` / `enableAIContext` /
+`enableArticleTerminology` 均正确写入。
+
+**但「智能提取术语」两个开关没有消费端**：`enableArticleTerminology` /
+`showArticleTerminologyExtractionResults` 在 `src/` 里**只有 UI 读写**，
+内容脚本站零命中。原版消费点是 `content_main/entry.js:23970-23990` 的
+`r_controller.configurePreferences()`（文章级术语提取运行时控制器），
+**本仓没有这个子系统** ⇒ 开关写了也没人读。
+
+处置：两个开关 `disabled` + `title` 说明「当前版本未实现文章级术语提取」。
+与「免费引擎不弹假配置窗」同一原则 —— 不摆点了没反应的假控件。
+
+另记一次假警报：`<section>` 计数 39/38 看似失衡，实为注释里的示例标签被正则计入；
+剥掉注释后 **38/38 完全平衡**。
+
+`check` 2070/2070、`e2e` 31/31、lint / format 全绿。
+
 ## 0.0.160 — 2026-12-04
 
 「导入/导出 / 开发者设置 / 关于」三页反向对照补做（ALIGNMENT F-167）。

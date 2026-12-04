@@ -12809,3 +12809,60 @@ F-166 发现这三页的探针因「原版页根没有 `.settings-v2-panel`」�
   按 label 点导航时必须用**导航文案**；我方若把页标题当 label，两侧就会错位。
 - 我方同一 `data-section` 可能有多个 panel，且**都** `display:contents`（高 0）
   ⇒ 必须按 `data-section` 精确取，再递归拍平（不能「取最高可见」）。
+
+---
+
+## F-168 · 交互验证：开关写入正确，但发现 2 个「写了没人读」的字段（v0.0.161）
+
+前几轮只验「界面像不像」，本轮补 skill 记录过的**第三种假对齐**检查
+（「写了配置，但消费端不认」）。
+
+### ① 五个开关的写入验证（全部通过）
+
+真机逐个点击并读 `config:get`，确认字段真的变了：
+
+| 开关 | 字段 | 结果 |
+|---|---|---|
+| 关于 › 新功能引导 | `isEnableGuideTips` | true → **false** ✓ |
+| 关于 › 产品通知 | `isEnableNotification` | true → **false** ✓ |
+| 关于 › 协助改善用户体验 | `telemetry` | true → **false** ✓ |
+| AI 精翻 › 启用 | `enableAIContext` | null → **true** ✓ |
+| AI 术语库 › 智能提取术语 | `enableArticleTerminology` | true → **false** ✓ |
+
+写入链路全部正常。
+
+### ② 但「智能提取术语」两个开关**没有消费端** —— 真·假对齐
+
+`grep -rn "enableArticleTerminology|showArticleTerminologyExtractionResults" src/` 结果：
+**只有 `src/ui/options/index.ts` 的读写，内容脚本站零命中。**
+
+原版的消费点是 `content_main/entry.js:23970-23990`：
+
+```js
+r_controller.configurePreferences({
+  values: {
+    smartExtraction:   ctx.config.rawUserConfig?.enableArticleTerminology !== false,
+    extractionResults: ctx.config.rawUserConfig?.showArticleTerminologyExtractionResults !== false,
+    ...
+```
+
+即「文章级术语提取」运行时控制器。**本仓没有这个子系统**
+（`grep -rn "termGlossary|articleTerm" src/ --include=*.ts | grep -v options/` 零命中）。
+
+⇒ 开关可点、配置也写进去了，但**没有任何代码读它**。这正是 skill 里写的
+「③ 写了配置，但消费端不认」。
+
+**处置**：两个开关 `disabled` + `title` 说明「当前版本未实现文章级术语提取，
+此开关暂不可用」。与「免费引擎不弹假配置窗」同一原则 —— **不摆点了没反应的假控件**。
+
+> 备选方案（未采用）：实现整个文章级术语子系统。那是独立的运行时能力
+> （提取 → 校验 → 应用 → 侧边栏展示），工作量远超本轮，且原版该能力标 Pro。
+> 按「不摆空壳」的既有口径，先如实禁用并登记。
+
+### ③ 一次假警报（记录以免后人重复）
+
+`<section>` 计数显示 39 开 / 38 闭，像是失衡。**实为注释里的
+`<section class="settings-v2-hover-block">` 文本被正则计入**。
+去掉 `<!-- … -->` 后 **38/38 完全平衡**。
+
+**教训**：做标签平衡校验必须先剥注释，否则会被文档里的示例代码骗到。
