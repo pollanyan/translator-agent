@@ -4,6 +4,31 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.167 — 2026-12-05
+
+语言规则链路闭合验证：UI → 写入 → 消费端（ALIGNMENT F-174）。
+
+F-173 修了「`window.prompt` 写出死规则」的**写入端**。本轮补齐验证：
+改完之后，写进去的合法语言码**消费端到底认不认**。
+
+三段逐一验证：
+1. **UI → 写入**：真机点「始终双语显示的语言 › 添加」→ 内联下拉选 `ja` → 保存
+   ⇒ `config:get` 读到 `translationModeLanguagePattern.dualMatches: ["ja"]`。
+2. **值是合法语言码**：`"ja"` 而非「日语」这类自由文本 ⇒ F-173 的死规则问题确实消除。
+3. **消费端存在且被调用**：`content/index.ts:625-641` 的 `effectiveTranslationMode()`
+   → `resolveTranslationMode()`（`shared/site-url-pattern.ts:280+`，
+   逐字对照原版 `Tte_2.js:8668-8685` 的 `Hoe()`）。
+
+消费端优先级与原版逐字一致：网址 translation > 网址 dual > 语言 translation
+（含语言对推导）> 语言 dual > 保持用户设定。
+
+单测 `tests/shared/site-url-pattern.test.ts` 13/13 通过。
+
+结论：这条链路**完整闭合**。F-173 的修复不是「改了个控件样子」，
+而是真正消除了死规则。
+
+`check` 2070/2070、`e2e` 31/31。
+
 ## 0.0.166 — 2026-12-05
 
 语言规则「添加」：`window.prompt` 改内联下拉（ALIGNMENT F-173）。

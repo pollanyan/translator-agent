@@ -13115,3 +13115,40 @@ c(He, { onClick: async () => { if (await a.current?.add()) r("") }, children: e.
 
 `rules-web-add` / `rules-dual-web-add` / `rules-scene-*-add` 收的是 **URL 模式**，
 本来就是自由文本（支持 `*.example.com` 这类通配），下拉无法枚举 ⇒ 保留 prompt 合理。
+
+---
+
+## F-174 · 语言规则链路闭合验证：UI → 写入 → 消费端（v0.0.167）
+
+F-173 修了「`window.prompt` 写出死规则」的**写入端**。本轮补齐验证：
+改完之后，写进去的合法语言码**消费端到底认不认**。
+
+### 三段链路逐一验证
+
+| 段 | 证据 |
+|---|---|
+| **① UI → 写入** | 真机点「始终双语显示的语言 › 添加」→ 内联下拉选 `ja` → 保存 ⇒ `config:get` 读到 `translationModeLanguagePattern.dualMatches: ["ja"]` |
+| **② 写入的值是合法语言码** | `"ja"`（**不是**「日语」这类自由文本）⇒ F-173 的死规则问题确实消除 |
+| **③ 消费端存在且被调用** | `src/content/index.ts:625-641` 的 `effectiveTranslationMode()` → `resolveTranslationMode(...)`（`src/shared/site-url-pattern.ts:280+`，逐字对照原版 `Tte_2.js:8668-8685` 的 `Hoe()`） |
+
+### 消费端优先级（与原版逐字一致，`site-url-pattern.ts:262-275`）
+
+1. 网址 `translationMatches` ⇒ `"translation"`
+2. 网址 `dualMatches` ⇒ `"dual"`
+3. 语言 `translationMatches`（含语言对推导）⇒ `"translation"`
+4. 语言 `dualMatches` ⇒ `"dual"`
+5. 都不命中 ⇒ `null`（保留用户设定）
+
+### 单测覆盖
+
+`tests/shared/site-url-pattern.test.ts` 13/13 通过，含
+`resolveTranslationModeForUrl` / `resolveTranslationModeForLanguage` /
+`resolveTranslationMode` 三个入口。
+
+### 结论
+
+语言规则这条链路**完整闭合**：内联下拉（合法码）→ 写配置 → 运行时按原版优先级覆写翻译模式。
+F-173 的修复不是「改了个控件样子」，而是真正消除了死规则。
+
+> 顺带说明：`rules-web-add` / `rules-dual-web-add` 等 **URL 模式**仍用 `window.prompt` ——
+> 那是自由文本（支持 `*.example.com` 通配），语义上正确，不属本缺陷。
