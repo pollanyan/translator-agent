@@ -376,18 +376,19 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     const pairs = await page.$eval('#p-pairs', (el) => (el as HTMLTextAreaElement).value)
     assert.equal(pairs, 'en:zh-CN')
 
-    // rule:match 不再是空数组 stub：应返回内置规则总数
-    await activateSection(page, '#p-rule-query-btn')
-    await page.click('#p-rule-query-btn')
-    await page.waitForFunction(
+    // rule:match 不再是空数组 stub：应返回内置规则总数。
+    // ⚠️ v0.0.158：原版 v2「高级选项」段**没有**「查询当前页面命中的规则」行
+    //（那是本项目自加的诊断工具）⇒ UI 已按「复刻原版」移除。
+    // 消息本身保留（翻译规则页在用）⇒ 直接断言 `rule:match` 的返回。
+    const ruleMatch = await page.evaluate(
       () =>
-        (document.getElementById('p-rule-info') as HTMLElement | null)?.textContent?.includes(
-          '规则共',
-        ) ?? false,
-      { timeout: 10_000 },
+        new Promise<{ total: number }>((resolve) => {
+          chrome.runtime.sendMessage({ type: 'rule:match', payload: { url: '' } }, (response) => {
+            resolve((response?.data ?? { total: 0 }) as { total: number })
+          })
+        }),
     )
-    const info = await page.$eval('#p-rule-info', (el) => el.textContent ?? '')
-    assert.match(info, /规则共 808 条/, `规则总数应为 808，实际：${info}`)
+    assert.equal(ruleMatch.total, 808, `规则总数应为 808，实际：${ruleMatch.total}`)
     await page.close()
   })
 

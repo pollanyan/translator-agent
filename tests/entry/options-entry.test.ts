@@ -21,7 +21,7 @@ let dom: ReturnType<typeof installDom>
 const sent: { type: string; payload?: Record<string, unknown> }[] = []
 const overrides: Record<string, unknown> = {}
 let customProviderRows: unknown[] = []
-let ruleMatched: { id: string; matches: string[] }[] = [
+const ruleMatched: { id: string; matches: string[] }[] = [
   { id: 'example.com', matches: ['example.com'] },
 ]
 
@@ -367,22 +367,6 @@ describe('AI 设置 / 常规设置 / 偏好设置', () => {
     sent.length = 0
     await clickAndFlush('p-terms-add')
     assert.ok(sent.some((m) => m.type === 'config:set'))
-  })
-
-  it('站点规则查询：命中 / 未命中 / 后台失败三条分支', async () => {
-    await clickAndFlush('p-rule-query-btn')
-    assert.match(byId('p-rule-info').textContent ?? '', /808/)
-    assert.match(byId('p-rule-list').textContent ?? '', /example\.com/)
-
-    ruleMatched = []
-    await clickAndFlush('p-rule-query-btn')
-    assert.match(byId('p-rule-list').textContent ?? '', /未命中/)
-
-    overrides['rule:match'] = { ok: false, error: { code: 'x', message: '规则服务不可用' } }
-    await clickAndFlush('p-rule-query-btn')
-    assert.match(byId('p-rule-list').textContent ?? '', /规则服务不可用/)
-    delete overrides['rule:match']
-    ruleMatched = [{ id: 'example.com', matches: ['example.com'] }]
   })
 })
 

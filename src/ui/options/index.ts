@@ -4582,8 +4582,12 @@ const pTermsEnable = el<HTMLInputElement>('p-terms-enable')
 const pTermsSelf = el<HTMLInputElement>('p-terms-self')
 const pTerms = el<HTMLTableSectionElement>('p-terms')
 const pPairs = el<HTMLTextAreaElement>('p-pairs')
-const pRuleInfo = el<HTMLSpanElement>('p-rule-info')
-const pRuleList = el<HTMLDivElement>('p-rule-list')
+// ⚠️ v0.0.158：原版 v2 的「高级选项」段**没有**「查询当前页面命中的规则」
+//（那是本项目自加的诊断工具，`grep -rn p-rule-query recovery-v1.35.4-unpack/` 零命中）
+// ⇒ 按「复刻原版，除非明确变更」移除该行。两个容器随之不存在，
+// 必须用 `getElementById`（`el()` 找不到会抛错并**中断整个 init**）。
+const pRuleInfo = document.getElementById('p-rule-info') as HTMLSpanElement | null
+const pRuleList = document.getElementById('p-rule-list') as HTMLDivElement | null
 // v0.0.149：原版术语库页没有「保存翻译偏好」条，`p-status` 也随之移除
 // ⇒ 必须用 `getElementById`（`el()` 找不到会抛错并中断整个 `init()`）。
 const pStatus = document.getElementById('p-status') as HTMLSpanElement | null
@@ -5356,6 +5360,7 @@ async function savePreferences(): Promise<void> {
 
 /** 查询当前活动页面命中的站点规则（与 config:get 的合并共用同一算法）。 */
 async function querySiteRules(): Promise<void> {
+  if (!pRuleList) return
   pRuleList.textContent = ''
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
   const url = tab?.url ?? ''
@@ -5369,7 +5374,7 @@ async function querySiteRules(): Promise<void> {
     return
   }
   const { total, matched } = response.data
-  pRuleInfo.textContent = t('ui_dedb95fc', total)
+  if (pRuleInfo) pRuleInfo.textContent = t('ui_dedb95fc', total)
   if (!url) {
     pRuleList.textContent = t('ui_f47e9b15')
     return
@@ -6056,7 +6061,11 @@ function bindEvents(): void {
     syncMouseHoverRows()
     syncSelectionTriggerRows()
   })
-  el<HTMLButtonElement>('p-rule-query-btn').addEventListener('click', () => void querySiteRules())
+  // v0.0.158：该行已按「复刻原版」移除（原版 v2 无此诊断工具）⇒ 绑定改可选，
+  // 否则 `el()` 抛「缺少元素」会中断整个 init（级联所有表单都读不到值）。
+  document
+    .getElementById('p-rule-query-btn')
+    ?.addEventListener('click', () => void querySiteRules())
   // 译文显示样式：主题 / 字体 / 加载动画（2026-11-13）
   pTheme.addEventListener('change', () => {
     renderThemeVariableFields()

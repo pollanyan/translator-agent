@@ -642,27 +642,7 @@
               与原版 `options_v2/entry.js:134877-134908` 同构：
               摘要卡（用户规则 + 说明）+ 「管理规则」链接（指向 `#rules` 分区）。
             -->
-            <!--
-              「查询当前页面命中的规则」—— **本项目自有的诊断工具**
-              （原版 v2 无此功能：`grep -rn "p-rule-query" recovery-v1.35.4-unpack/` 零命中；
-              它来自 legacy 设置页 `options/entry.js:37091` 的站点规则面板）。
-              放在「高级选项」卡里并显式标注为诊断工具 —— 对用户排查站点规则有实际价值。
-            -->
-            <div class="row" data-v2-card="advanced.diagnostic">
-              <label data-i18n="ui_b6f2b7ce">查询当前页面命中的规则</label>
-              <div class="toolbar">
-                <button type="button" id="p-rule-query-btn" data-i18n="ui_b6f2b7ce">
-                  查询当前页面命中的规则
-                </button>
-                <!--
-                  ⚠️ 这两个状态容器**不能**用 `class="hint"` ——
-                  `modernizeRow()` 用 `row.querySelector('.hint')` 取说明文字，
-                  命中它们会多建一个空的说明块（页面上出现一行空白标题）。
-                -->
-                <span id="p-rule-info" role="status" aria-live="polite"></span>
-              </div>
-              <div id="p-rule-list" role="status" aria-live="polite"></div>
-            </div>
+
             <!-- ⚠️ 2026-11-29（F-107）：原版 `DK()` 数字设置行
                  （`options_v2/entry.js:134299-134360`）是
                  `div.settings-v2-webpage-row.settings-v2-number-setting-row`
