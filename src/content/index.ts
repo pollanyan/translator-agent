@@ -57,6 +57,7 @@ import {
 import { shouldSkipSegment } from './same-lang-filter.ts'
 import { matchLanguagePattern } from '../shared/languages.ts'
 import { additionalExcludeSelectorsForArea, excludeTagsForArea } from './scan-rule.ts'
+import { transformPreTagNewLines } from './pre-newline.ts'
 import {
   createBlockJudge,
   displayOf,
@@ -1607,6 +1608,28 @@ function setupDynamicRescan(
    * 2. 带 `shouldParseParagraph` 门禁（稳定窗口判定）；
    * 3. 段落 id 用偏移，避免与首轮撞车。
    */
+  /**
+   * 对 root 子树内命中 `likePreSelectors` 的元素做 `<pre>` 空行压缩。
+   *
+   * 原版 `entry.js:25470` 在 `TreeWalker` 遍历里逐元素判定，本项目的
+   * `scanParagraphs()` 自己走 DOM ⇒ 这里在扫描前用 `querySelectorAll` 一次
+   * 命中所有候选（语义等价：原版也是「扫描到该元素时处理」）。
+   */
+  const applyPreNewlineTransform = (root: Element, selectors: readonly string[]): void => {
+    if (!selectors.length) return
+    const candidates = new Set<HTMLElement>()
+    for (const selector of selectors) {
+      if (!selector) continue
+      try {
+        if (root instanceof HTMLElement && root.matches(selector)) candidates.add(root)
+        for (const el of root.querySelectorAll<HTMLElement>(selector)) candidates.add(el)
+      } catch {
+        // 站点规则里的非法选择器 ⇒ 跳过该条，不影响其余。
+      }
+    }
+    for (const el of candidates) transformPreTagNewLines(el)
+  }
+
   const parseRoot = async (
     root: Element,
     gate: {
@@ -1638,6 +1661,13 @@ function setupDynamicRescan(
     // 原版 `w()` 开头 `if (!shouldContinue()) return` 的等价保护：
     // 文档已失效（页面卸载 / 测试 teardown）时不再扫描。
     if (typeof document === 'undefined' || !document.body) return
+    // 原版 `entry.js:25470`：遍历 DOM 时，命中 `likePreSelectors` 且
+    // `isTransformPreTagNewLine` 为真的元素，先做 `<pre>` 连续空行压缩。
+    // ⚠️ 出厂 `isTransformPreTagNewLine = false`，但 808 条站点规则里
+    // **30 条显式置 true**（`dist/site-rules.json` 实测）⇒ 不是死配置。
+    if (rule.isTransformPreTagNewLine) {
+      applyPreNewlineTransform(root, rule.likePreSelectors ?? [])
+    }
     const { paragraphs } = scanParagraphs({
       ...buildScanOptions(root, rule, translationArea, {
         // ⚠️ 段落 id 必须**单调递增**：原版用全局版本号 `CO`（W:24733 / W:25567）

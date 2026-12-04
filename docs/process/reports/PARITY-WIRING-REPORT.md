@@ -1,6 +1,6 @@
 # 代码保真度接线报告
 
-> 生成：`node scripts/verify-code-parity.mjs` · 2026-12-04T15:45:46.471Z
+> 生成：`node scripts/verify-code-parity.mjs` · 2026-12-04T16:53:38.244Z
 > 纯诊断：列出「有没有真参考原版」的可执行证据，不替代人工判定。
 
 ## A. 原版代码读取、本项目源码完全没出现的字段
@@ -74,7 +74,7 @@
 
 ## B. schema 声明但源码零消费（本项目零消费 ≠ 原版死配置）
 
-声明 150 个字段，本项目零消费 **23** 个。
+声明 150 个字段，本项目零消费 **22** 个。
 
 > ⚠️ **「本项目零消费」不等于「原版死配置」**（F-043，2026-11-16）：
 > 「原版读取」列为 **是** 的字段是**真实缺口**（原版确实用，本项目没接）；
@@ -96,7 +96,6 @@
 | `floatEffectParagraphNum` | 否 |
 | `initTranslationServiceAsSoonAsPossible` | **是** |
 | `languageDetectMinTextCount` | 否 |
-| `likePreSelectors` | **是** |
 | `lineBreakRegexStr` | 否 |
 | `longBuildDomLength` | 否 |
 | `longBuildPageLength` | **是** |
@@ -111,7 +110,7 @@
 
 ## C. 导出函数定义了但其它源码零调用（实现了没接线）
 
-导出函数 371 个；生产零调用 **3** 个，仅测试引用 **22** 个。
+导出函数 374 个；生产零调用 **3** 个，仅测试引用 **23** 个。
 
 | 函数 | 定义文件 |
 |---|---|
@@ -134,6 +133,7 @@
 | `isSameLang` | `src/shared/lang.ts` | 9 |
 | `isSameOrigin` | `src/shared/url.ts` | 11 |
 | `joinBySeparator` | `src/shared/text.ts` | 6 |
+| `matchesLikePreSelectors` | `src/content/pre-newline.ts` | 6 |
 | `matchesNoTranslate` | `src/shared/text.ts` | 6 |
 | `parseProviderCatalog` | `src/shared/schema/provider-catalog.ts` | 11 |
 | `parseServiceRegistry` | `src/shared/schema/service-definition.ts` | 13 |

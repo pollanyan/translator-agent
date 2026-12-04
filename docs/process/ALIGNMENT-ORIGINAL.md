@@ -13205,3 +13205,85 @@ F-173 的修复不是「改了个控件样子」，而是真正消除了死规�
 「文档说未实现」不等于「真的没实现」。这轮三处里有四处标着未实现/已移除，
 实际都已落地 —— 若只信文档就会重复劳动或误判差距。
 **判据永远是可执行证据（读代码 + 跑测试），不是台账文字。**
+
+---
+
+## F-176 · 接通 `likePreSelectors` + `isTransformPreTagNewLine`（`<pre>` 空行压缩）（v0.0.169）
+
+`verify:parity` 长期报「原版读取、本项目零消费」的字段是**真实功能缺口**
+（不是 UI 对齐问题）。F-043 曾逐字段取证并建议「按子系统分组，先出方案、不得一次性铺开」。
+本轮挑其中**影响面已明确**的一项落地。
+
+### 为什么这一项不是「死配置」
+
+`schema` 注释原本写「出厂 false ⇒ 默认零行为影响」，看似可以不管。
+但实测 `dist/site-rules.json`：
+
+```
+808 条站点规则中，30 条带 isTransformPreTagNewLine，其中 29 条为 true
+```
+
+⇒ 这不是默认无影响，而是**近 30 个站点的 `<pre>` 空行压缩缺失**。
+
+### 原版行为（`entry.js:25177-25220` 的 `aye()`）
+
+```js
+// 遍历 DOM 时（entry.js:25470）
+if (H.nodeType === NODE_ELEMENT && Yr(H, filterRule.likePreSelectors)
+    && isTransformPreTagNewLine) { Ep(H); aye(H, filterRule) }
+```
+
+`aye()` 把元素内**连续两个及以上换行**压成占位符：
+
+```js
+const Qz = "<br data-imt /><br data-imt/>"        // entry.js:25176
+r = innerHTML.replace(/\n\r? *\n\r?/g, Qz)
+            .replace(/\n\r?&nbsp;*\n\r?/g, Qz)
+```
+
+并先把原 HTML 存成**元素上的 JS 属性** `e.imtRawHtml` + `data-imt-pre="1"`
+（还原时 `delete e.imtRawHtml`，`entry.js:24828-24829`）。
+
+### 实现
+
+新增 `src/content/pre-newline.ts`：
+
+- `PRE_NEWLINE_PLACEHOLDER` —— 逐字取原版 `Qz`
+- `transformPreTagNewLines(el)` —— 两条正则 + `imtRawHtml` 保存
+- `matchesLikePreSelectors(el, selectors)` —— 命中判定，**非法选择器跳过不抛错**
+
+接入 `src/content/index.ts` 的 `parseRoot()`：扫描前若
+`rule.isTransformPreTagNewLine` 为真，对 root 子树内命中 `likePreSelectors`
+的元素统一处理（原版是遍历到就处理，语义等价）。
+
+### 一个易错点（原版正则的真实行为）
+
+`\n\r? *\n\r?` 每次只吃**两个**换行：
+
+| 输入 | 输出 |
+|---|---|
+| `a\n\nb` | 一个占位符 |
+| `a\n\n\nb` | 占位符 + 剩余 `\n` |
+| `a\n\n\n\nb` | 两个占位符 |
+
+测试初版按「压成一个」写错了，实测原版就是上表行为 → **照抄不改**，测试改正。
+
+### 结果
+
+| 指标 | 修复前 | 修复后 |
+|---|---|---|
+| `verify:parity` B 类零消费 | 23 | **22** |
+| 其中真缺口 | 11 | **10** |
+| 单测 | 2073 | **2079**（+6） |
+| `e2e` | 31/31 | 31/31 |
+
+### 剩余 10 个缺口的现状（继续按 F-043 的分组口径）
+
+`additionalSelectors` / `aiTranslatedCheck` / `atomicBlockTags` /
+`cacheCleanIntervalDay` / `cleanIntervalDay` / `detectTextBufferLength` /
+`enableDynamicIgnore` / `enableServerDetectLanguage` /
+`floatEffectParagraphNum` / `initTranslationServiceAsSoonAsPossible`
+
+多数依赖本项目不存在的子系统（toast 系统、服务端语言检测、AI 检测提示），
+或出厂值使默认无影响（`detectTextBufferLength = 0`）。**不逐个补**，
+继续遵守 F-043「按子系统分组、先出方案」的既有决定。
