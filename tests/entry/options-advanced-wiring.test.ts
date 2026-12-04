@@ -169,7 +169,12 @@ describe('快捷键 / 关于：只展示真实数据', () => {
     // 这两个分区现在是**真实的配置界面**，不再是「只有范围说明」。
     // 「关于」页不再只有范围说明：原版 `settings-v2-about-page` 的四段里
     // brand / runtime / privacy 都是真实界面（F-144）。
-    assert.ok(document.getElementById('ai')?.querySelector('.scope-note'), 'ai 应明确写出范围说明')
+    // v0.0.149：AI 专家页按原版重建为 `header.settings-v2-catalog-intro`
+    // （`options_v2/entry.js:128209-128221`），不再是自造的 `.scope-note`。
+    assert.ok(
+      document.getElementById('ai')?.querySelector('.settings-v2-catalog-intro'),
+      'ai 应有原版样式的页头（h1 + p 说明）',
+    )
     assert.ok(
       document.getElementById('selection_translation')?.querySelector('#sel-enable'),
       '划词翻译分区应有真实的启用开关',

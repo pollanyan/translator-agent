@@ -1412,6 +1412,37 @@ export const userSettingsSchema = z.looseObject({
    * 出厂值取自 `original-default-config.content.json`（`enabled: true`）。
    */
   enabled: z.boolean().default(true),
+  /**
+   * 新功能引导 / 操作提示（原版顶层 `config.isEnableGuideTips`，出厂 `true`）。
+   *
+   * 证据：`original-1354/default_config.json` → `isEnableGuideTips: true`；
+   * 设置页「关于 › 运行提醒」第二行（`options_v2/entry.js:120103-120107`
+   * `key: "isEnableGuideTips"`，文案 `settingsV2.about.guideTitle`）；
+   * 消费端 `wakaru-unpack/content_main/entry.js:31879`
+   * `… || !e.config.isEnableGuideTips) { return }`（输入框使用引导）
+   * 与 `:9063-9065`（AI 字幕提示）。
+   */
+  isEnableGuideTips: z.boolean().default(true),
+  /**
+   * 产品通知（原版顶层 `config.isEnableNotification`，出厂 `true`）。
+   *
+   * 证据：`original-1354/default_config.json` → `isEnableNotification: true`；
+   * 设置页「关于 › 运行提醒」第三行（`entry.js:120109-120113`，
+   * 文案 `settingsV2.about.notificationTitle`）；消费端 `entry.js:65028`
+   * `vq(e) => !!(e && e.isEnableNotification !== false && J3(e).enable)`
+   * 与 `:68723`（通知浮层 `isVisible`）。
+   */
+  isEnableNotification: z.boolean().default(true),
+  /**
+   * 体验改进数据上报（原版顶层 `config.telemetry`，出厂 `true`）。
+   *
+   * 证据：`original-1354/default_config.json` → `telemetry: true`；
+   * 设置页「关于 › 缓存与隐私」第三行（`entry.js:120159-120178`，
+   * 文案 `settingsV2.about.telemetryEnabled.label` / `.description`）。
+   * ⚠️ 本项目**不上报任何数据**；该字段仅作为用户可见开关与其配置状态保留，
+   * 消费端（`src/background`）不读它、也不发请求（见 ALIGNMENT D-*）。
+   */
+  telemetry: z.boolean().default(true),
   /** 缓存策略。原版顶层 `config.cache` 是布尔；本项目用 `cache.enabled` 承载同一语义。 */
   cache: cacheSettingsSchema.prefault({}),
   /**

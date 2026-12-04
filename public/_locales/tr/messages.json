@@ -147,10 +147,6 @@
     "message": "Review the merged, effective configuration",
     "description": "查看合并后的实际配置内容"
   },
-  "ui_12dc9a87": {
-    "message": "Language Pair",
-    "description": "语言对"
-  },
   "ui_1306e362": {
     "message": "Translate the paragraph directly",
     "description": "直接翻译该段"
@@ -503,10 +499,6 @@
     "message": "Show results directly",
     "description": "直接显示结果"
   },
-  "ui_3b696d0a": {
-    "message": "In development",
-    "description": "开发中"
-  },
   "ui_3b8f6c27": {
     "message": "The current default is bilingual. Only translation-only exceptions are managed here. Website rules take priority over language rules.",
     "description": "当前默认是双语对照，此处只管理仅译文例外。网址规则优先于语言规则。"
@@ -567,10 +559,6 @@
     "message": "Manage the websites that use the current translation style. If multiple styles match, the first matching style is used.",
     "description": "管理使用当前译文样式的网址。若多个样式同时匹配，将使用第一个匹配的样式。"
   },
-  "ui_3f8a2c19": {
-    "message": "Install translation strategies for different content, or create your own AI expert.",
-    "description": "安装适合不同内容的翻译策略，或创建自己的 AI 专家。"
-  },
   "ui_3fa745b8": {
     "message": "Only used for batch requests in Compatible mode. The system will not rewrite this prompt into a reliable ID protocol.",
     "description": "仅供兼容模式的批量请求使用。系统不会自动把此提示词改写为可靠 ID 协议。"
@@ -606,10 +594,6 @@
   "ui_42609aaf": {
     "message": "Translation complete, {1} paragraphs",
     "description": "翻译完成，共 $1 段"
-  },
-  "ui_432ed43c": {
-    "message": "The local translation cache reduces repeated requests",
-    "description": "本地翻译缓存用于减少重复请求"
   },
   "ui_433d3e5e": {
     "message": "Enable automatic word reading",
@@ -1003,10 +987,6 @@
     "message": "Add",
     "description": "添加"
   },
-  "ui_6b32fd82": {
-    "message": "Include the current site in the term domain",
-    "description": "术语域包含当前站点自身"
-  },
   "ui_6b4e9c27": {
     "message": "Websites where the extension is disabled",
     "description": "不使用插件的网址"
@@ -1030,10 +1010,6 @@
   "ui_6c9d2e47": {
     "message": "Websites using the translation style",
     "description": "译文样式适用网址"
-  },
-  "ui_6cdba4aa": {
-    "message": "Cache",
-    "description": "缓存"
   },
   "ui_6cf3978a": {
     "message": "Close search",
@@ -1067,10 +1043,6 @@
     "message": "Auto-translation behaviour",
     "description": "自动翻译行为"
   },
-  "ui_6e6d4c49": {
-    "message": "Enable Glossary",
-    "description": "启用术语库"
-  },
   "ui_6f200b47": {
     "message": "No environment variable detected. Enter an API key or set the {1} environment variable.",
     "description": "未检测到环境变量。请填写 API 密钥，或设置环境变量 $1。"
@@ -1095,10 +1067,6 @@
     "message": "System built-in dotted lines",
     "description": "系统自带点状下划线"
   },
-  "ui_72f4f410": {
-    "message": "Glossary domain includes self",
-    "description": "术语域含自身"
-  },
   "ui_73cd1ab0": {
     "message": "Current combination: hold {key} + hover text",
     "description": "当前组合：按住 {key} + 悬停文本"
@@ -1118,10 +1086,6 @@
   "ui_7873cd68": {
     "message": "Toggle blur effect (learning mode)",
     "description": "切换当前页面译文为模糊效果（学习模式）"
-  },
-  "ui_788f9edc": {
-    "message": "One pair per line: source → translation",
-    "description": "每行一条：原文 → 译文"
   },
   "ui_78d242ee": {
     "message": "Theme, Glossary & Site Rules",
@@ -1422,10 +1386,6 @@
   "ui_8c7a73e4": {
     "message": "First-screen pre-translation character count",
     "description": "首屏预翻译字符数"
-  },
-  "ui_8ccd78bb": {
-    "message": "source:target",
-    "description": "源语言:目标语言"
   },
   "ui_8d1f2a63": {
     "message": "Custom API",
@@ -1871,10 +1831,6 @@
     "message": "Import settings file",
     "description": "导入设置文件"
   },
-  "ui_cccdeedf": {
-    "message": "Enable local translation cache",
-    "description": "开启本地翻译缓存"
-  },
   "ui_cd92a7a0": {
     "message": "Controls the temporary auto-translate state triggered by manual translation in the extension panel",
     "description": "控制插件面板中手动翻译带来的临时自动翻译状态"
@@ -1950,10 +1906,6 @@
   "ui_db72d9ab": {
     "message": "quote style",
     "description": "引用样式"
-  },
-  "ui_db82bbd5": {
-    "message": "Inject glossary pairs into {{terms_prompt}} of the AI prompt",
-    "description": "把术语对照注入 AI 提示词的 {{terms_prompt}}"
   },
   "ui_dba8ee16": {
     "message": "Shortcuts are managed by the browser; change them in chrome://extensions/shortcuts",
@@ -2154,5 +2106,81 @@
   "ui_ffb2b1da": {
     "message": "Do nothing",
     "description": "不做任何事情"
+  },
+  "ui_ee93413b": {
+    "message": "New feature tips",
+    "description": "新功能引导"
+  },
+  "ui_10d3fa50": {
+    "message": "Show in-product usage guides and hints",
+    "description": "显示功能使用引导和操作提示"
+  },
+  "ui_9dcd4f7a": {
+    "message": "Product notifications",
+    "description": "产品通知"
+  },
+  "ui_e9a73be7": {
+    "message": "Receive product updates and important notices",
+    "description": "接收产品更新和重要通知"
+  },
+  "ui_c361c336": {
+    "message": "Cache & privacy",
+    "description": "缓存与隐私"
+  },
+  "ui_89634bf9": {
+    "message": "The local translation cache reduces repeated requests; improvement data never includes page content.",
+    "description": "本地翻译缓存用于减少重复请求；体验改进数据不包含网页正文。"
+  },
+  "ui_a9cfe055": {
+    "message": "Enable local translation cache (reduces requests for repeated paragraphs)",
+    "description": "开启本地翻译缓存（减少重复段落的翻译请求）"
+  },
+  "ui_195e9a2c": {
+    "message": "Help improve the experience",
+    "description": "协助改善用户体验"
+  },
+  "ui_c1c0df76": {
+    "message": "When enabled, anonymous usage data helps us verify features work, spot compatibility issues, and refine performance and interactions.",
+    "description": "开启后，我们会收集匿名的使用信息，用于分析功能是否正常工作、识别兼容性问题、优化性能与交互细节。"
+  },
+  "ui_45c63c09": {
+    "message": "Built-in AI experts",
+    "description": "内置 AI 专家"
+  },
+  "ui_dcd65fed": {
+    "message": "The remote catalog is unavailable; installed experts are still shown.",
+    "description": "远端目录暂不可用，仍显示本机已安装的专家。"
+  },
+  "ui_a6627a7f": {
+    "message": "Pin the wording of proper nouns and common terms so your whole text stays consistent. Works with AI translation services only; glossaries do not apply to Google, Microsoft and other machine translation services. Turn off glossaries you do not need when naturalness matters more.",
+    "description": "固定专有名词和常用词的译法，让全文用词保持一致。仅在 AI 翻译服务中生效，术语库不适用于 Google、Microsoft 等机器翻译服务。译文自然度优先时，可暂时关闭不需要的术语库。"
+  },
+  "ui_857e0b9d": {
+    "message": "Highlight applied terms",
+    "description": "显示已生效术语"
+  },
+  "ui_e70cf391": {
+    "message": "When enabled, applied terms are highlighted in the translation. Highlighting only appears in bilingual mode and does not affect term extraction or application.",
+    "description": "开启后，在译文中高亮显示已生效的术语；仅在双语模式下显示高亮，不影响术语提取和应用。"
+  },
+  "ui_9a091914": {
+    "message": "No custom glossaries yet.",
+    "description": "尚未创建自定义术语库。"
+  },
+  "ui_c86a1fc1": {
+    "message": "Built-in glossaries",
+    "description": "内置术语库"
+  },
+  "ui_00c82bea": {
+    "message": "The remote catalog is unavailable; glossaries already on this device are still shown.",
+    "description": "远端目录暂不可用，仍显示本机已有的术语库。"
+  },
+  "ui_4f55ee1e": {
+    "message": "Details",
+    "description": "详情"
+  },
+  "ui_ca590dc1": {
+    "message": "Install translation strategies suited to different content, or create your own AI experts. In the extension panel, choose \"Smart pick\" to apply installed experts per site automatically. Learn how ›",
+    "description": "安装适合不同内容的翻译策略，或创建自己的 AI 专家。 在插件控制面板选择“智能选择”后，可按网站自动使用已安装的专家。 了解用法 ›"
   }
 }

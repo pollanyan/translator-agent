@@ -362,9 +362,10 @@ describe('AI 设置 / 常规设置 / 偏好设置', () => {
   })
 
   it('添加术语行并保存偏好', async () => {
-    await clickAndFlush('p-terms-add')
+    // v0.0.149：原版术语库页没有保存按钮 ⇒「添加术语」自己写配置
+    // （逐控件自动保存，`options_v2/entry.js:132638-132900`）。
     sent.length = 0
-    await clickAndFlush('p-save')
+    await clickAndFlush('p-terms-add')
     assert.ok(sent.some((m) => m.type === 'config:set'))
   })
 

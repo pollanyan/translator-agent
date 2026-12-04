@@ -23,6 +23,12 @@ import {
   type ModelCatalogItem,
 } from '../../shared/providers/model-catalog.ts'
 import { fail, type Response } from '../../shared/protocol/response.ts'
+import {
+  CATALOG_BASE_URL,
+  type CatalogItem,
+  loadCatalog,
+  resolveCatalogText,
+} from './catalog-source.ts'
 import { STORAGE_KEYS } from '../../shared/constants.ts'
 import { LANGUAGES, languageLabel, languageName, orderLanguages } from '../../shared/languages.ts'
 import { INTERFACE_LANGUAGES, isInterfaceLanguage } from '../../shared/interface-languages.ts'
@@ -96,10 +102,24 @@ async function applyConfiguredInterfaceLocale(): Promise<void> {
     payload: {},
   })
   if (!response.ok) return
-  const locale = String(response.data.value.interfaceLanguage ?? '').trim()
-  if (!locale || !isInterfaceLanguage(locale)) return
-  if (locale === optionsInterfaceLanguage()) return
-  if (await loadUiLocale(locale)) applyI18n(document)
+  const configured = String(response.data.value.interfaceLanguage ?? '').trim()
+  // 目录条目（AI 专家 / 术语库）的文案回退也按这个语言（原版 `hK()`，
+  // `entry.js:128375-128381` 传的是 `config.interfaceLanguage`）。
+  interfaceLanguage =
+    configured && isInterfaceLanguage(configured) ? configured : optionsInterfaceLanguage()
+  if (!configured || !isInterfaceLanguage(configured)) {
+    renderAiBuiltinExperts()
+    renderTermsCatalog()
+    return
+  }
+  if (configured === optionsInterfaceLanguage()) {
+    renderAiBuiltinExperts()
+    renderTermsCatalog()
+    return
+  }
+  if (await loadUiLocale(configured)) applyI18n(document)
+  renderAiBuiltinExperts()
+  renderTermsCatalog()
 }
 
 /** 模型目录行。 */
@@ -1407,58 +1427,275 @@ let sceneServiceValues: Record<string, string> = {}
  *   见「翻译服务 → 自定义模型」的「系统提示词」表单）⇒ 卡片提供
  *   「编辑」（跳到该 provider 的配置表单）与「删除」。
  */
+/**
+ * 渲染单个目录条目。
+ *
+ * 结构照原版 `F7()`（`options_v2/entry.js:128258-128298`）：
+ * ```
+ * article.settings-v2-catalog-row
+ *   ├ a|div.settings-v2-catalog-identity
+ *   │   ├ span.settings-v2-catalog-avatar（img 或首字母回退）
+ *   │   └ span.settings-v2-catalog-copy > strong + small
+ *   └ div.settings-v2-catalog-actions > button.settings-v2-catalog-button
+ * ```
+ * CSS 证据：`options-v2.css:620-635`（row `min-height:65`、avatar 32、
+ * copy `gap:2`、strong 14/500/21、small 12/400/18 clamp 2 行）。
+ */
+function createCatalogRow(options: {
+  name: string
+  description: string
+  avatar?: string
+  href?: string
+  actions: Array<{
+    label: string
+    danger?: boolean
+    disabled?: boolean
+    onClick?: () => void
+    href?: string
+  }>
+}): HTMLElement {
+  const row = document.createElement('article')
+  row.className = 'settings-v2-catalog-row'
+
+  const identity = document.createElement(options.href ? 'a' : 'div')
+  identity.className = 'settings-v2-catalog-identity'
+  if (options.href && identity instanceof HTMLAnchorElement) {
+    identity.href = options.href
+    identity.target = '_blank'
+    identity.rel = 'noreferrer'
+  }
+  const avatar = document.createElement('span')
+  avatar.className = 'settings-v2-catalog-avatar'
+  avatar.setAttribute('aria-hidden', 'true')
+  if (options.avatar) {
+    const img = document.createElement('img')
+    img.src = options.avatar
+    img.alt = ''
+    img.loading = 'lazy'
+    // 头像加载失败就退回首字母（原版 `F7()` 的 `fallbackAvatar`）。
+    img.addEventListener('error', () => {
+      img.remove()
+      avatar.textContent = options.name.slice(0, 1)
+    })
+    avatar.appendChild(img)
+  } else {
+    avatar.textContent = options.name.slice(0, 1)
+  }
+  const copy = document.createElement('span')
+  copy.className = 'settings-v2-catalog-copy'
+  const strong = document.createElement('strong')
+  strong.textContent = options.name
+  copy.appendChild(strong)
+  if (options.description) {
+    const small = document.createElement('small')
+    small.textContent = options.description
+    copy.appendChild(small)
+  }
+  identity.append(avatar, copy)
+
+  const actions = document.createElement('div')
+  actions.className = 'settings-v2-catalog-actions'
+  for (const action of options.actions) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'settings-v2-catalog-button'
+    if (action.danger) button.dataset.variant = 'danger'
+    button.disabled = !!action.disabled
+    button.textContent = action.label
+    if (action.onClick) button.addEventListener('click', action.onClick)
+    actions.appendChild(button)
+  }
+  row.append(identity, actions)
+  return row
+}
+
 function renderAiCustomExperts(): void {
   const list = document.getElementById('ai-custom-list')
   const empty = document.getElementById('ai-custom-empty')
   if (!list) return
   list.textContent = ''
   for (const provider of customProviders) {
-    const card = document.createElement('div')
-    card.className = 'settings-v2-catalog-item'
-
-    const copy = document.createElement('div')
-    copy.className = 'settings-v2-catalog-item-copy'
-    const name = document.createElement('strong')
-    name.textContent = provider.displayName || provider.providerId
-    copy.appendChild(name)
-    const detail = document.createElement('small')
     const modelNames = provider.models
       .map((m) => m.displayName || m.modelId)
       .filter(Boolean)
       .join('、')
-    detail.textContent = modelNames || provider.apiUrl
-    copy.appendChild(detail)
-    card.appendChild(copy)
-
-    const actions = document.createElement('div')
-    actions.className = 'settings-v2-catalog-item-actions'
-    const edit = document.createElement('button')
-    edit.type = 'button'
-    edit.className = 'settings-v2-action settings-v2-action--compact'
-    edit.textContent = t('ui_4c8e1a92')
-    // 「编辑」⇒ 跳到「翻译服务 → 自定义模型」的编辑表单（该表单带系统提示词）。
-    edit.addEventListener('click', () => {
-      startEditCustom(provider)
-      const nav = document.querySelector<HTMLElement>('.nav-item[data-nav="services"]')
-      if (nav) nav.click()
-      else
-        document
-          .querySelector<HTMLElement>('.settings-v2-nav-item[data-section-target="services"]')
-          ?.click()
-    })
-    actions.appendChild(edit)
-
-    const remove = document.createElement('button')
-    remove.type = 'button'
-    remove.className = 'settings-v2-action settings-v2-action--compact'
-    remove.textContent = t('ui_7f3a9c15')
-    remove.addEventListener('click', () => void deleteCustom(provider.providerId))
-    actions.appendChild(remove)
-
-    card.appendChild(actions)
-    list.appendChild(card)
+    list.appendChild(
+      createCatalogRow({
+        name: provider.displayName || provider.providerId,
+        description: modelNames || provider.apiUrl,
+        actions: [
+          {
+            label: t('ui_4c8e1a92'),
+            // 「编辑」⇒ 跳到「翻译服务 → 自定义模型」的编辑表单（该表单带系统提示词）。
+            onClick: () => {
+              startEditCustom(provider)
+              const nav = document.querySelector<HTMLElement>('.nav-item[data-nav="services"]')
+              if (nav) nav.click()
+              else
+                document
+                  .querySelector<HTMLElement>(
+                    '.settings-v2-nav-item[data-section-target="services"]',
+                  )
+                  ?.click()
+            },
+          },
+          {
+            label: t('ui_7f3a9c15'),
+            danger: true,
+            onClick: () => void deleteCustom(provider.providerId),
+          },
+        ],
+      }),
+    )
   }
   if (empty) empty.style.display = customProviders.length === 0 ? '' : 'none'
+}
+
+/**
+ * 「内置 AI 专家」目录。
+ *
+ * 原版从远端 `api/plugins/meta.json` 拉取（`e6()`，`$i.js:459-463`），
+ * 先读缓存立即渲染、再并发刷新（`U7()`，`entry.js:129247-129275`）；
+ * 刷新失败且无缓存 ⇒ `catalogFallback` 提示（`entry.js:129718-129722`）。
+ * 条目文案按界面语言回退（`hK()`，`entry.js:128375-128381`）。
+ *
+ * 「安装 / 卸载」在原版写 `aiAssistants` 列表（`th('add', …)`，`$i.js:397-414`）。
+ * 本项目按 SPEC §3.2 不实现远端 prompt 子系统 ⇒ 保留原版按钮位置与文案，
+ * 但不允许写入我们无法消费的数据（见 ALIGNMENT 登记）。
+ */
+let aiBuiltinCatalog: CatalogItem[] | null = null
+let aiBuiltinRequestId = 0
+let interfaceLanguage = 'zh-CN'
+
+function renderAiBuiltinExperts(): void {
+  const list = document.getElementById('ai-builtin-list')
+  const area = document.getElementById('ai-builtin-area')
+  const error = document.getElementById('ai-builtin-error')
+  if (!list) return
+  list.textContent = ''
+  // ⚠️ `null` = **还没开始加载**（`init()` 里语言回退会先调一次渲染），
+  //   此时不能动 `aria-busy` 与错误提示，否则会闪出「远端目录暂不可用」。
+  const items = aiBuiltinCatalog
+  if (!items) return
+  for (const item of items) {
+    const text = resolveCatalogText(item, interfaceLanguage)
+    list.appendChild(
+      createCatalogRow({
+        name: text.name,
+        description: text.description,
+        avatar: item.avatar,
+        actions: [
+          {
+            label: t('ui_4f55ee1e'), // 详情
+            onClick: () => {
+              window.open(
+                `${CATALOG_BASE_URL}plugins/${encodeURIComponent(item.id)}`,
+                '_blank',
+                'noreferrer',
+              )
+            },
+          },
+        ],
+      }),
+    )
+  }
+  if (area) area.setAttribute('aria-busy', 'false')
+  if (error) error.hidden = items.length > 0
+}
+
+function loadAiBuiltinCatalog(): void {
+  const requestId = ++aiBuiltinRequestId
+  const error = document.getElementById('ai-builtin-error')
+  if (error) error.hidden = true
+  void loadCatalog('ai-assistants', {
+    isCurrent: () => requestId === aiBuiltinRequestId,
+    onCache: (items) => {
+      aiBuiltinCatalog = items
+      renderAiBuiltinExperts()
+    },
+    onRefresh: (items) => {
+      aiBuiltinCatalog = items
+      renderAiBuiltinExperts()
+    },
+    onError: () => {
+      aiBuiltinCatalog = aiBuiltinCatalog ?? []
+      renderAiBuiltinExperts()
+      const node = document.getElementById('ai-builtin-error')
+      if (node) node.hidden = false
+      const area = document.getElementById('ai-builtin-area')
+      if (area) area.setAttribute('aria-busy', 'false')
+    },
+  })
+}
+
+/**
+ * 「内置术语库」目录。
+ *
+ * 原版：远端 `<termsBaseUrl>meta/index.json`（`T0()`，`entry.js:65521-65527`），
+ * 结构与 AI 专家不同 —— **顶层数组**，字段 `{ id, name, description, author,
+ * glossary, langs, i18ns }`（实采），语言字段是 **`i18ns`**（复数）。
+ * 加载编排同 `U7()`：先缓存后刷新，失败且有缓存则不报错。
+ */
+let termsBuiltinCatalog: CatalogItem[] | null = null
+let termsBuiltinRequestId = 0
+
+function renderTermsCatalog(): void {
+  const list = document.getElementById('terms-builtin-list')
+  const area = document.getElementById('terms-builtin-area')
+  const error = document.getElementById('terms-builtin-error')
+  if (!list) return
+  list.textContent = ''
+  // 同 AI 专家：`null` = 尚未加载，不动 busy/错误提示。
+  const items = termsBuiltinCatalog
+  if (!items) return
+  for (const item of items) {
+    const text = resolveCatalogText(item, interfaceLanguage)
+    list.appendChild(
+      createCatalogRow({
+        name: text.name,
+        description: text.description,
+        actions: [
+          {
+            label: t('ui_4c8e1a92'), // 编辑
+            onClick: () => {
+              window.open(
+                `${CATALOG_BASE_URL}glossaries/${encodeURIComponent(item.id)}`,
+                '_blank',
+                'noreferrer',
+              )
+            },
+          },
+        ],
+      }),
+    )
+  }
+  if (area) area.setAttribute('aria-busy', 'false')
+  if (error) error.hidden = items.length > 0
+}
+
+function loadTermsCatalog(): void {
+  const requestId = ++termsBuiltinRequestId
+  const error = document.getElementById('terms-builtin-error')
+  if (error) error.hidden = true
+  void loadCatalog('terms', {
+    isCurrent: () => requestId === termsBuiltinRequestId,
+    onCache: (items) => {
+      termsBuiltinCatalog = items
+      renderTermsCatalog()
+    },
+    onRefresh: (items) => {
+      termsBuiltinCatalog = items
+      renderTermsCatalog()
+    },
+    onError: () => {
+      termsBuiltinCatalog = termsBuiltinCatalog ?? []
+      renderTermsCatalog()
+      const node = document.getElementById('terms-builtin-error')
+      if (node) node.hidden = false
+      const area = document.getElementById('terms-builtin-area')
+      if (area) area.setAttribute('aria-busy', 'false')
+    },
+  })
 }
 
 /**
@@ -4125,15 +4362,34 @@ function bindAboutCache(): void {
   // 全局总开关（原版 `config.enabled`，`options_v2/entry.js:120098-120101` 在
   // 「关于 › 运行提醒」第一行）。关掉后内容脚本不再初始化翻译
   // （`entry.js:110770`），与「禁用的网站」同类但作用全站。
+  // 「关于 › 运行提醒」三个顶层布尔开关：`enabled` / `isEnableGuideTips` /
+  // `isEnableNotification`。原版 `options_v2/entry.js:120096-120124` 的 `U`
+  // 数组对三者**只做同一件事**——`saveSettings({ [key]: checked })`
+  // （`:120052-120066` 的 `N()`），所以这里也共用一条通道。
+  const ABOUT_TOP_LEVEL_SWITCHES: Record<string, string> = {
+    'ab-enabled': 'enabled',
+    'ab-guide-tips': 'isEnableGuideTips',
+    'ab-notification': 'isEnableNotification',
+    'ab-telemetry': 'telemetry',
+  }
   document.addEventListener('change', (event) => {
     const target = event.target
-    if (!(target instanceof HTMLInputElement) || target.id !== 'ab-enabled') return
+    if (!(target instanceof HTMLInputElement)) return
+    const key = ABOUT_TOP_LEVEL_SWITCHES[target.id]
+    if (!key) return
     void (async () => {
       const response = await send({
         type: 'config:set',
-        payload: { patch: { enabled: target.checked } },
+        payload: { patch: { [key]: target.checked } },
       })
-      if (!response.ok && status) {
+      if (response.ok) {
+        if (status) {
+          status.textContent = ''
+          status.classList.remove('error')
+        }
+        return
+      }
+      if (status) {
         status.textContent = response.error.message
         status.classList.add('error')
       }
@@ -4178,14 +4434,21 @@ function bindAboutCache(): void {
     if (!master || !toggle) return
     // ⚠️ 消息**必须带 `payload`**：协议对 `config:get` 要求 payload 存在，
     //   缺了会返回 `invalid_message`（实测），开关就永远读不到真实状态。
-    void send<{ value?: { cache?: Record<string, unknown>; enabled?: boolean } }>({
+    void send<{ value?: Record<string, unknown> }>({
       type: 'config:get',
       payload: {},
     }).then((response) => {
       if (!response.ok) return
-      currentCache = response.data?.value?.cache ?? {}
+      const value = response.data?.value ?? {}
+      currentCache = (value.cache as Record<string, unknown> | undefined) ?? {}
       toggle.checked = currentCache.enabled !== false
-      master.checked = response.data?.value?.enabled !== false
+      // 四个顶层布尔开关（原版均 `?? false`，见 `entry.js:120100-120113`；
+      // 出厂值 `default_config.json` 全为 `true`）。
+      for (const [id, key] of Object.entries(ABOUT_TOP_LEVEL_SWITCHES)) {
+        const input = document.getElementById(id) as HTMLInputElement | null
+        if (input) input.checked = value[key] !== false
+      }
+      master.checked = value.enabled !== false
     })
   }
   syncToggle()
@@ -4266,7 +4529,9 @@ const pTerms = el<HTMLTableSectionElement>('p-terms')
 const pPairs = el<HTMLTextAreaElement>('p-pairs')
 const pRuleInfo = el<HTMLSpanElement>('p-rule-info')
 const pRuleList = el<HTMLDivElement>('p-rule-list')
-const pStatus = el<HTMLSpanElement>('p-status')
+// v0.0.149：原版术语库页没有「保存翻译偏好」条，`p-status` 也随之移除
+// ⇒ 必须用 `getElementById`（`el()` 找不到会抛错并中断整个 `init()`）。
+const pStatus = document.getElementById('p-status') as HTMLSpanElement | null
 
 /** 保存时必须带回完整的 generalRule（schema 有几十个字段，不能只传 patch 片段）。 */
 let currentGeneralRule: Record<string, unknown> = {}
@@ -4547,7 +4812,7 @@ function renderFontList(): void {
     option.textContent = item.label
     option.addEventListener('click', () => {
       pFont.value = item.value
-      if (pStatus.textContent === t('ui_e3d17c6c')) pStatus.textContent = ''
+      if (pStatus?.textContent === t('ui_e3d17c6c')) pStatus.textContent = ''
       updateThemePreview()
       renderFontList()
       void saveGeneral()
@@ -4565,7 +4830,7 @@ function renderFontList(): void {
  */
 function onFontChanged(font: string): void {
   if (font !== '' && !isFontSupported(font, FONT_SAMPLE)) {
-    pStatus.textContent = t('ui_e3d17c6c')
+    if (pStatus) pStatus.textContent = t('ui_e3d17c6c')
   }
   updateThemePreview()
   void saveGeneral()
@@ -4828,7 +5093,7 @@ async function saveThemePatterns(): Promise<void> {
     type: 'config:set',
     payload: { patch: { translationThemePatterns: themePatterns } },
   })
-  if (response.ok) pStatus.textContent = t('ui_cdfab96f')
+  if (response.ok && pStatus) pStatus.textContent = t('ui_cdfab96f')
 }
 
 /**
@@ -5007,7 +5272,7 @@ async function savePreferences(): Promise<void> {
       },
     },
   })
-  pStatus.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+  if (pStatus) pStatus.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
   if (response.ok) {
     currentGeneralRule = {
       ...currentGeneralRule,
@@ -5543,8 +5808,26 @@ function bindEvents(): void {
     })
   }
 
-  el<HTMLButtonElement>('p-terms-add').addEventListener('click', () => addTermRow())
-  el<HTMLButtonElement>('p-save').addEventListener('click', () => void savePreferences())
+  // ⚠️ v0.0.149：术语库页的「保存翻译偏好」按钮已删除 —— 原版该页
+  // **没有**保存按钮（`options_v2/entry.js:132638-132900` 每个控件 onChange
+  // 立即写配置）。用 `getElementById` 而非 `el()`，否则会抛「缺少元素」
+  // 中断整个 `init()`（详见 skill 的「删除节点 = 中断 init」）。
+  // 逐控件自动保存（原版 `entry.js:132638-132900`：每个开关/输入 onChange 即
+  // `saveSettings`）。`p-terms-add` 加行、两个开关、语言对文本域都会触发。
+  for (const id of ['p-terms-enable', 'p-terms-self', 'p-pairs', 'p-theme', 'p-loading']) {
+    document.getElementById(id)?.addEventListener('change', () => void savePreferences())
+  }
+  // 术语行是动态生成的 `<input class="t-k / t-v">` ⇒ 用事件委托（原版同样在
+  // 每次编辑后写配置，`options_v2/entry.js:132638-132900`）。
+  pTerms.addEventListener('change', (event) => {
+    if (event.target instanceof HTMLInputElement && /\bt-[kv]\b/.test(event.target.className)) {
+      void savePreferences()
+    }
+  })
+  document.getElementById('p-terms-add')?.addEventListener('click', () => {
+    addTermRow()
+    void savePreferences()
+  })
   // v0.0.82：划词翻译 / 鼠标悬停翻译的配置保存。
   // F-151：原版划词页逐控件自动保存（`entry.js:126279` 附近的 `saveSettings`），
   //   没有保存按钮 ⇒ 与悬停页同处置：绑定改可选 + 给控件挂 change 自动保存。
@@ -6041,6 +6324,10 @@ async function init(): Promise<void> {
   loadBuiltinPanel()
   await loadCustomProviders()
   await loadAiSettings()
+  // 远端目录（AI 专家 / 术语库）：先读缓存立即渲染，再并发刷新
+  // （原版 `U7()`，`entry.js:129247-129275`）。放在最后是为了不阻塞首屏。
+  loadAiBuiltinCatalog()
+  loadTermsCatalog()
 }
 
 void init()

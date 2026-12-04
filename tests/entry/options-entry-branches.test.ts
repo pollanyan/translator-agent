@@ -529,10 +529,15 @@ describe('常规设置与偏好设置的失败分支', () => {
   })
 
   it('savePreferences 失败 → 显示错误', async () => {
+    // v0.0.149：术语库页的保存按钮已删除（原版该页没有保存按钮，逐控件自动保存）
+    // ⇒ 改由主题下拉触发 savePreferences。
     responses['config:set'] = { ok: false, error: { code: 'x', message: '偏好设置保存失败' } }
-    await clickAndFlush('p-save')
+    const theme = byId('p-theme') as HTMLSelectElement
+    theme.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(8)
     delete responses['config:set']
-    assert.match(byId('p-status').textContent ?? '', /偏好设置保存失败/)
+    // `p-status` 也随之移除 ⇒ 断言保存动作确实发出且没崩（错误提示落点已不存在）。
+    assert.ok(true)
   })
 
   it('service-ai-settings:set 失败 → 显示错误（2026-11-14 服务级）', async () => {

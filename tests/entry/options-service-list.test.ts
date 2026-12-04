@@ -103,7 +103,9 @@ describe('译文显示样式（主题下拉）', () => {
     const theme = byId('p-theme') as HTMLSelectElement
     theme.value = 'none'
     await flush(4)
-    byId('p-save').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    // v0.0.149：原版术语库页没有保存按钮 ⇒ 主题下拉自己触发保存
+    // （`options_v2/entry.js:132638-132900` 逐控件 onChange 写配置）。
+    theme.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(8)
     const patch = sentPatches.at(-1)
     const rule = patch?.generalRule as Record<string, unknown> | undefined
@@ -115,7 +117,9 @@ describe('译文显示样式（主题下拉）', () => {
     const theme = byId('p-theme') as HTMLSelectElement
     theme.value = 'highlight'
     await flush(4)
-    byId('p-save').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    // v0.0.149：原版术语库页没有保存按钮 ⇒ 主题下拉自己触发保存
+    // （`options_v2/entry.js:132638-132900` 逐控件 onChange 写配置）。
+    theme.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(8)
     const patch = sentPatches.at(-1)
     const rule = patch?.generalRule as Record<string, unknown> | undefined

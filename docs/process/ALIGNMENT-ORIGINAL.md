@@ -12173,3 +12173,83 @@ function xLe(cfg, v) {                                 // UI → 配置
 5. **测速提示带服务名**（用户：「末尾的提示要提示具体的哪个服务名可用」）：
    `ui_8311c7af` 从「服务可用，译文示例：{1}」改为「**{1} 服务可用，译文示例：{2}**」，
    调用方传入 `configuredServices.find(...)?.name`。
+
+---
+
+## F-156 · 「AI 专家 / AI 术语库 / 翻译规则 / 关于」四页逐段对齐（v0.0.149）
+
+用户 2026-12-04：「再后续工作，处理其他配置页，我大致扫了一眼，很多地方没对齐」。
+用同一套探针（`getBoundingClientRect` 段级高度 + 逐层类名/文案）两侧各跑一次。
+
+### 起始差距 → 结果
+
+| 页 | 原版 | 起始 | 结果 | 差额来源 |
+|---|---:|---:|---:|---|
+| AI 专家 | 4207 | **153** | **4276** | +69 = 远端目录多 1 条（61 vs 60，数据差异） |
+| AI 术语库 | 2949 | 588 | 2799 | −150 = §3.2 排除的「智能提取术语」Pro 卡（原版 250） |
+| 翻译规则 | 3248 | 1947 | 1951 | §3.2 排除 4 段（悬浮球/输入翻译/AI Write/图片快捷） |
+| 关于 | 1521 | 493 | 706 | §3.2 排除 3 段（帮助与反馈/联系与社区/法务 footer） |
+
+### ① 远端目录（AI 专家 / 术语库）—— 新增 `src/ui/options/catalog-source.ts`
+
+原版两个目录都**不是**本地数据，而是运行时 fetch + 本地缓存：
+
+| 项 | 原版证据 | 值 |
+|---|---|---|
+| AI 专家 URL | `$i.js:459-463` `e6()` | `https://ai.immersivetranslate.com/api/plugins/meta.json` |
+| AI 专家形状 | `entry.js:129393-129395` | `{ plugins: { <id>: {...} } }`，按 `priority` 升序 |
+| 术语库 URL | `entry.js:65521-65527` `T0()` + `default_config.json` 的 `termsBaseUrl` | `https://assets.immersivetranslate.cn/static/terms/meta/index.json` |
+| 术语库形状 | `T0()` 直接 `return i`（**顶层数组**） | `[{ id, name, description, author, glossary, langs, i18ns }]` |
+| 缓存 key | `entry.js:129177` `N7e` | `settingsV2RemoteAiAssistantsCatalogV1` / `settingsV2RemoteTermsCatalogV1` |
+| 缓存结构 | `entry.js:129196-129210` `GSt()` | `{ version: 1, source, items, updatedAt }` |
+| 缓存校验 | 同上 | 版本/来源/数组/每项有 id，任一不符即弃 |
+| 加载编排 | `entry.js:129247-129275` `U7()` | 先读缓存立即渲染 → 并发刷新；**刷新失败且有缓存则不报错** |
+| 语言回退 | `entry.js:128375-128381` `hK()` | `i18n?.[lang]?.name \|\| name \|\| id`，描述同理 |
+| 降级文案 | `settingsV2.aiAssistant.catalogFallback` / `settingsV2.terms.catalogFallback` | 有缓存时**不显示**，无缓存才显示 |
+
+⚠️ **术语库的语言字段是 `i18ns`（复数）**，AI 专家是 `i18n`（单数）——
+实采两个 URL 确认后才写成归一化，不是猜的。
+
+### ② 目录 CSS：整块换成原版精确值（`options-v2.css:605-639`）
+
+此前的自造值与原版差很远：
+
+| 元素 | 旧（自造） | 原版（现采用） |
+|---|---|---|
+| `.settings-v2-catalog-group` | `padding:16; border; radius:16; gap:12; margin-bottom:24` | `margin:0`（边框在 card 上，body 内边距 `0 24px 16px`） |
+| `.settings-v2-catalog-item` | `padding:12px 16px; 独立边框; radius 8` | 原版叫 `-catalog-row`，`min-height:65; gap:24`，**无内边距无边框** |
+| 行高 | 56 | **65 = 原版 65** |
+
+### ③ 关于页：补三个真实开关
+
+| 开关 | 配置字段 | 出厂 | 原版消费端 |
+|---|---|---|---|
+| 新功能引导 | `isEnableGuideTips` | `true` | `content_main/entry.js:31879`、`:9063-9065` |
+| 产品通知 | `isEnableNotification` | `true` | `entry.js:65028`、`:68723` |
+| 协助改善用户体验 | `telemetry` | `true` | 原版 `settingsV2.about.telemetryEnabled.*` |
+
+真机：运行提醒段 **266 = 原版 266**（三行，每行 41 + gap 24×2 + header 49）。
+`telemetry` 只做用户可见开关与配置保真 —— 本项目**不上报任何数据**。
+
+F-144 曾把前两个登记为「有意不摆」，本次按用户「除指定外不搞完不罢休」补上；
+`about.legal` / `about.help` / `about.community` 三段仍属 SPEC §3.2 排除。
+
+### ④ 翻译规则页：header `gap` 2px → 4px
+
+`options-v2.css:1373` `.settings-v2-rules-heading { gap: 4px }`，
+`27 + 4 + 18 = 49`。此前 2px ⇒ 带描述的 header 只有 47。
+「按网址自动翻译」原版那 8 行 twitter/x/reddit 是**原版测试实例的用户配置**，
+出厂 `translationUrlPattern = null` ⇒ 我方空表正确，不是缺陷。
+
+### ⑤ 删除自造控件（原版该页没有）
+
+- 「AI 术语库」页的 **「保存翻译偏好」按钮**（原版逐控件 onChange 即保存）。
+- 术语库页的自造「启用术语库 / 术语域含自身 / 语言对提示行 / 每行一条提示」。
+  原 id（`p-terms-enable` / `p-pairs`）保留在隐藏载体里（`data-section="terms"`
+  承载区），因为 `options.js` 的 `el()` 找不到会抛错并**中断整个 `init()`**。
+
+### ⑥ 页面类名与结构
+
+- AI 专家 panel：`settings-v2-ai-page` → 原版 `settings-v2-ai-assistant-page`
+- 两页页头：自造 `.card-head`/`.scope-note` → 原版 `header.settings-v2-catalog-intro`
+- AI 术语库：补 `section.settings-v2-form-section.settings-v2-catalog-result`

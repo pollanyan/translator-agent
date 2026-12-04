@@ -66,7 +66,13 @@ describe('① 配置全盘搜索', () => {
     input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
     await flush(2)
 
-    const rows = Array.from(document.querySelectorAll<HTMLElement>('.card .row'))
+    // v0.0.149：原版形态的行不是 `.row`（导入/导出是 `.settings-v2-form-row`，
+    // 场景页是 `.settings-v2-switch-row` …）⇒ 断言必须覆盖这些真实行类。
+    const rows = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '.card .row, .settings-v2-form-row, .settings-v2-shortcut-row, .settings-v2-switch-row',
+      ),
+    )
     const hits = rows.filter((r) => r.classList.contains('config-hit'))
     const hidden = rows.filter((r) => r.classList.contains('config-hidden'))
     assert.ok(hits.length > 0, '应有命中的配置行')
@@ -83,7 +89,11 @@ describe('① 配置全盘搜索', () => {
     input.value = ''
     input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
     await flush(2)
-    const rows = Array.from(document.querySelectorAll<HTMLElement>('.card .row'))
+    const rows = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '.card .row, .settings-v2-form-row, .settings-v2-shortcut-row, .settings-v2-switch-row',
+      ),
+    )
     assert.equal(rows.filter((r) => r.classList.contains('config-hidden')).length, 0)
     assert.equal(rows.filter((r) => r.classList.contains('config-hit')).length, 0)
     assert.equal(byId('config-search-status').textContent, '')

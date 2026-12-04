@@ -280,17 +280,55 @@ describeE2E('配置界面 E2E（options / popup）', () => {
 
     await activateSection(page, '#p-theme')
     await page.select('#p-theme', 'underline')
-    await activateSection(page, '#p-terms-enable')
-    await page.click('#p-terms-enable')
-    await page.click('#p-terms-add')
+    // ⚠️ v0.0.149：`#p-theme` 属于「基本设置」分区，而术语库控件在
+    // 「AI 术语库」分区 ⇒ 必须先切过去，否则 `#p-terms-add` 是 0×0、
+    // 点击落在空处（实测 glossaries 一直为空）。
+    await page.evaluate(() => {
+      document
+        .querySelector<HTMLElement>('.settings-v2-nav-item[data-section-target="terms"]')
+        ?.click()
+    })
+    await page.waitForFunction(() => document.querySelectorAll('#p-terms').length > 0)
+    // v0.0.149：术语库总开关按原版结构不再占页面行（原版该开关在
+    // `terms.result-behavior` 段里，且本页无保存按钮）⇒ 用 DOM 事件驱动，
+    // 不依赖可见性/可点击。
+    await page.$eval('#p-terms-enable', (el) => {
+      const input = el as HTMLInputElement
+      input.checked = true
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    // 同上：加行按钮在折叠组里，用事件驱动保证不受可见性影响。
+    await page.$eval('#p-terms-add', (el) => (el as HTMLElement).click())
+    await page.waitForFunction(() => !!document.querySelector('.t-k'), { timeout: 5000 })
     await page.type('.t-k', 'Transformer')
     await page.type('.t-v', '变换器')
-    await page.$eval('#p-pairs', (el) => ((el as HTMLTextAreaElement).value = 'en:zh-CN'))
-    await activateSection(page, '#p-save')
-    await page.click('#p-save')
+    // 输入完成后显式触发一次保存（原版每次编辑也写配置）。
+    await page.$eval('.t-v', (el) => el.dispatchEvent(new Event('change', { bubbles: true })))
+    await page.$eval('#p-pairs', (el) => {
+      const area = el as HTMLTextAreaElement
+      area.value = 'en:zh-CN'
+      area.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    // v0.0.149：原版「AI 术语库」页**没有**保存按钮 —— 每个控件 onChange 即写配置
+    // （`options_v2/entry.js:132638-132900`）。等配置真的落库，而不是等按钮回显。
+    // 配置存在整包 settings 里（不是独立的 `glossaries` 键）⇒ 用站内轮询读回。
+    // ⚠️ 不能用 `waitForFunction(async () => …)`：Puppeteer 对 async 谓词的
+    // 返回值处理不稳定（实测一直超时，但同一动作在探针里确实写入了）。
     await page.waitForFunction(
-      () => (document.getElementById('p-status') as HTMLElement | null)?.textContent === '已保存',
+      () => document.querySelectorAll('#p-terms tr').length > 0,
       { timeout: 10_000 },
+    )
+    const saved = await page.evaluate(
+      () =>
+        new Promise<{ k: string; v: string }[]>((resolve) => {
+          chrome.runtime.sendMessage({ type: 'config:get', payload: {} }, (response) => {
+            resolve((response?.data?.value?.glossaries ?? []) as { k: string; v: string }[])
+          })
+        }),
+    )
+    assert.ok(
+      saved.some((t) => t.k === 'Transformer' && t.v === '变换器'),
+      `术语应已保存：${JSON.stringify(saved)}`,
     )
 
     await page.reload({ waitUntil: 'domcontentloaded' })

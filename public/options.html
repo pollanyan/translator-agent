@@ -1547,38 +1547,91 @@
           </div>
           <div class="card-body">
             <!--
-              原版 v1.35.4「AI 专家」分区的结构（`options_v2/entry.js:129659-129710`）：
-                ① `B7()` 页头（`:128209-128221`）= `h1` 标题 + `p` 描述
-                   （`settingsV2.aiAssistant.description` + 「智能选择」+「了解用法 ›」链接）；
-                ② `cv()` 折叠卡（`:128222-128245`）= 「自定义 AI 专家」+ 「+ 添加自定义 AI 专家」
-                   按钮 + 已装自定义专家列表（`F7e()` `:129278-129307`：名称 + 描述 + 编辑 + 删除）；
-                ③ 「内置 AI 专家」目录卡 = **云端目录**（依赖账号，SPEC §3.2 排除）。
-
-              ⚠️ **云端目录不实现**（依赖账号 + 云端专家库）⇒ 不摆空壳卡片。
-              ⚠️ **「自定义 AI 专家」可实现**：它的实质 = 一个带系统提示词的模型
-              （我们已有「翻译服务 → 自定义模型」的「系统提示词」表单，
-              `src/ui/options/index.ts` 的 `cai-system` / `a-system`）⇒
-              这里列出已配置的自定义模型，并提供「编辑 / 删除 / 添加」入口。
+              原版 v1.35.4「AI 专家」结构（`options_v2/entry.js:129659-129720`）：
+                ① `B7()` 页头（`:128209-128221`）= `header.settings-v2-catalog-intro`
+                   > `h1` + `p`（description + smartSelection + 「了解用法 ›」链接）；
+                ② `div.settings-v2-catalog-card`（`:129679`）含两组 `cv()`（`:128222-128245`）：
+                   - 自定义 AI 专家（`settingsV2.aiAssistant.custom`）+
+                     `+ 添加自定义 AI 专家`（`addCustom`，`:129686-129698`）
+                   - 内置 AI 专家（`builtin`）→ 远端目录 `api/plugins/meta.json`
+                     （`e6()`，`$i.js:459-463`；条目 `F7e()` `:129278-129307`）
+              每条 = `article.settings-v2-catalog-row`（`F7()` `:128258-128298`）：
+              `identity`（头像 + `strong` 名称 + `small` 描述）+ `actions`（详情/卸载/编辑/删除）。
             -->
-            <p class="scope-note" data-i18n="ui_3f8a2c19">
-              安装适合不同内容的翻译策略，或创建自己的 AI 专家。
-            </p>
-            <details class="settings-v2-catalog-group" id="ai-custom-group" open>
-              <summary>
-                <span data-i18n="ui_6b4e9f27">自定义 AI 专家</span>
-                <button
-                  type="button"
-                  class="settings-v2-action settings-v2-action--compact"
-                  id="ai-add"
+            <header class="settings-v2-catalog-intro">
+              <h1 data-i18n="ui_78ea07f0">AI 专家</h1>
+              <p data-i18n="ui_ca590dc1">
+                安装适合不同内容的翻译策略，或创建自己的 AI 专家。
+                在插件控制面板选择“智能选择”后，可按网站自动使用已安装的专家。
+                <a
+                  class="settings-v2-catalog-help"
+                  href="https://immersivetranslate.com/learn/"
+                  target="_blank"
+                  rel="noreferrer"
+                  >了解用法 ›</a
                 >
-                  <span data-i18n="ui_8e3c5a61">+ 添加自定义 AI 专家</span>
-                </button>
-              </summary>
-              <div class="settings-v2-catalog-list" id="ai-custom-list"></div>
-              <p class="settings-v2-status" id="ai-custom-empty" data-i18n="ui_9d4b6e72">
-                尚未创建自定义 AI 专家
               </p>
-            </details>
+            </header>
+            <div class="settings-v2-catalog-card">
+              <details class="settings-v2-catalog-group" id="ai-custom-group" open>
+                <summary>
+                  <span data-i18n="ui_6b4e9f27">自定义 AI 专家</span>
+                  <img
+                    class="settings-v2-catalog-chevron"
+                    src="icons/settings-v2-nav/caret-down.svg"
+                    width="16"
+                    height="16"
+                    alt=""
+                  />
+                </summary>
+                <div class="settings-v2-catalog-group-body">
+                  <div class="settings-v2-catalog-create">
+                    <button
+                      type="button"
+                      class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
+                      id="ai-add"
+                      data-i18n="ui_8e3c5a61"
+                    >
+                      + 添加自定义 AI 专家
+                    </button>
+                  </div>
+                  <div class="settings-v2-catalog-status">
+                    <p class="settings-v2-status" id="ai-custom-empty" data-i18n="ui_9d4b6e72">
+                      尚未创建自定义 AI 专家
+                    </p>
+                  </div>
+                  <div class="settings-v2-catalog-list" id="ai-custom-list"></div>
+                </div>
+              </details>
+              <div class="settings-v2-loading-area" id="ai-builtin-area" aria-busy="true">
+                <details class="settings-v2-catalog-group" id="ai-builtin-group" open>
+                  <summary>
+                    <span data-i18n="ui_45c63c09">内置 AI 专家</span>
+                    <img
+                      class="settings-v2-catalog-chevron"
+                      src="icons/settings-v2-nav/caret-down.svg"
+                      width="16"
+                      height="16"
+                      alt=""
+                    />
+                  </summary>
+                  <div class="settings-v2-catalog-group-body">
+                    <div class="settings-v2-catalog-status">
+                      <p
+                        class="settings-v2-status"
+                        id="ai-builtin-error"
+                        role="alert"
+                        hidden
+                        data-i18n="ui_dcd65fed"
+                      >
+                        远端目录暂不可用，仍显示本机已安装的专家。
+                      </p>
+                    </div>
+                    <div class="settings-v2-catalog-list" id="ai-builtin-list"></div>
+                  </div>
+                </details>
+              </div>
+            </div>
           </div>
         </section>
         <hr class="section-divider" />
@@ -1597,90 +1650,127 @@
           </div>
           <div class="card-body">
             <!--
-              ⚠️ 原版「AI 术语库」分区的真实内容（options/entry.js:121425 tU）：
-                · terms.addCustomTitle「添加自定义术语库」（121583 新建术语库）
-                · terms.contribute「贡献术语库」（121592）
-                · terms.heroDescription「AI 术语库可以帮助你在翻译时固定特定词汇的译法…」（121630）
-                · terms.default「默认术语库」（121648）
-                · terms.matches「术语库适用的网站地址（* 表示所有网站）」（123428）
-                · terms.term「术语」/ terms.translation「翻译」（表头 45958/45961）
-              本项目保留：术语对照表 + 启用开关 + 语言对；「新建术语库」「贡献术语库」
-              依赖原版云端服务（本项目无云端）⇒ 不摆空壳入口。
+              原版 v1.35.4「AI 术语库」页结构（`options_v2/entry.js:132638-132900`）：
+                ① `header.settings-v2-catalog-intro` 页头（`B7()` `:128209-128221`）
+                   = `h1`（`settingsV2.terms.terms`）+ `p`（`settingsV2.terms.description`）；
+                ② `section.settings-v2-form-section.settings-v2-catalog-result`
+                   （`:132643-132740`）：
+                   - 「显示已生效术语」（`articleTerminology.hover.highlightTerms`）
+                   - 「智能提取术语」（Pro 会员，`articleTerminology.hover.smartExtraction`
+                     + `proOnlyInline`「仅会员可用」）⇒ **SPEC §3.2 排除会员功能**
+                ③ `div.settings-v2-catalog-card`：
+                   - 「我的术语库」（`terms.mine`）+「+ 新建术语库」（`manageCustom`）
+                   - 「内置术语库」（`terms.builtin`）→ 远端
+                     `assets.immersivetranslate.cn/static/terms/meta/index.json`（`T0()` `:65521`）
+              每条 = `article.settings-v2-catalog-row`（`F7()` `:128258-128298`）。
+              结果行为两行的 CSS：`options-v2.css:636-639`。
             -->
-            <div class="row" data-settings-target="terms.catalog">
-              <label for="p-terms-enable" data-i18n="ui_6e6d4c49">启用术语库</label>
-              <input type="checkbox" id="p-terms-enable" class="inline" role="switch" />
-              <div class="hint" data-i18n="ui_db82bbd5">
-                把术语对照注入 AI 提示词的 {{terms_prompt}}
+            <header class="settings-v2-catalog-intro">
+              <h1 data-i18n="ui_a1b2c3d4">AI 术语库</h1>
+              <p data-i18n="ui_a6627a7f">
+                固定专有名词和常用词的译法，让全文用词保持一致。仅在 AI
+                翻译服务中生效，术语库不适用于 Google、Microsoft
+                等机器翻译服务。译文自然度优先时，可暂时关闭不需要的术语库。
+              </p>
+            </header>
+
+            <section
+              class="settings-v2-form-section settings-v2-catalog-result"
+              data-settings-target="terms.result-behavior"
+              tabindex="-1"
+            >
+              <div class="settings-v2-form-card settings-v2-terms-extraction-card">
+                <div class="settings-v2-form-row settings-v2-switch-setting">
+                  <span>
+                    <strong data-i18n="ui_857e0b9d">显示已生效术语</strong>
+                    <small data-i18n="ui_e70cf391"
+                      >开启后，在译文中高亮显示已生效的术语；仅在双语模式下显示高亮，不影响术语提取和应用。</small
+                    >
+                  </span>
+                  <input type="checkbox" id="p-terms-self" role="switch" />
+                </div>
+              </div>
+            </section>
+
+            <div class="settings-v2-catalog-card">
+              <details class="settings-v2-catalog-group" id="terms-mine-group" open>
+                <summary>
+                  <span data-i18n="ui_8c5e1a94">我的术语库</span>
+                  <img
+                    class="settings-v2-catalog-chevron"
+                    src="icons/settings-v2-nav/caret-down.svg"
+                    width="16"
+                    height="16"
+                    alt=""
+                  />
+                </summary>
+                <div class="settings-v2-catalog-group-body">
+                  <div class="settings-v2-catalog-create">
+                    <button
+                      type="button"
+                      class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
+                      id="p-terms-add"
+                      data-i18n="ui_e4913889"
+                    >
+                      添加术语
+                    </button>
+                  </div>
+                  <div class="settings-v2-catalog-status">
+                    <p
+                      class="settings-v2-status"
+                      id="terms-mine-empty"
+                      hidden
+                      data-i18n="ui_9a091914"
+                    >
+                      尚未创建自定义术语库。
+                    </p>
+                  </div>
+                  <table aria-label="术语对照表" data-i18n-aria-label="ui_6acd606a">
+                    <thead>
+                      <tr>
+                        <th scope="col" style="width: 46%" data-i18n="ui_4d69dbdf">原文</th>
+                        <th scope="col" style="width: 46%" data-i18n="ui_647e0016">译文</th>
+                        <th scope="col" style="width: 8%" data-i18n="ui_f3ea6d34">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody id="p-terms"></tbody>
+                  </table>
+                </div>
+              </details>
+              <div class="settings-v2-loading-area" id="terms-builtin-area" aria-busy="true">
+                <details class="settings-v2-catalog-group" id="terms-builtin-group" open>
+                  <summary>
+                    <span data-i18n="ui_c86a1fc1">内置术语库</span>
+                    <img
+                      class="settings-v2-catalog-chevron"
+                      src="icons/settings-v2-nav/caret-down.svg"
+                      width="16"
+                      height="16"
+                      alt=""
+                    />
+                  </summary>
+                  <div class="settings-v2-catalog-group-body">
+                    <div class="settings-v2-catalog-status">
+                      <p
+                        class="settings-v2-status"
+                        id="terms-builtin-error"
+                        role="alert"
+                        hidden
+                        data-i18n="ui_00c82bea"
+                      >
+                        远端目录暂不可用，仍显示本机已有的术语库。
+                      </p>
+                    </div>
+                    <div class="settings-v2-catalog-list" id="terms-builtin-list"></div>
+                  </div>
+                </details>
               </div>
             </div>
-            <div class="row" data-settings-target="terms.result-behavior">
-              <label for="p-terms-self" data-i18n="ui_72f4f410">术语域含自身</label>
-              <input type="checkbox" id="p-terms-self" class="inline" role="switch" />
-              <!-- 2026-11-16：原版需术语域 + 术语元数据（domain / tl），本项目 glossary
-                   模型不含这些字段 ⇒ 仅配置保真，运行时零消费 ⇒ 显式标注。 -->
-              <span class="dev-badge" data-i18n="ui_3b696d0a">开发中</span>
-              <div class="hint" data-i18n="ui_6b32fd82">原版 termsDomainWithSelf</div>
-            </div>
 
-            <!--
-              「我的术语库」目录卡（原版 `settingsV2.terms` 路由的目录卡，
-              `options_v2/entry.js:132700-132800` 的 `cv()` + `settings-v2-terms-list`）：
-              折叠卡标题 + 「+ 新建术语库」按钮 + 术语条目列表（每条 = 原文 → 译文 + 操作）。
-              ⚠️ 原版的「内置术语库」是**云端目录**（`settingsV2.terms.builtin`）⇒
-              本项目无云端 ⇒ 不摆空壳卡。
-              ⚠️ 原版每个术语库是一个**独立对象**（可单独启用）；本项目的术语对照表是
-              **一张本地表**（`generalRule.glossaries`，原版 legacy 同结构）⇒
-              「+ 新建术语库」降级为「添加术语」（往表里加一行），
-              「启用」是整表的开关（原版 `enableMachineTranslateTerms` 同语义）。
-            -->
-            <details class="settings-v2-catalog-group" id="terms-mine-group" open>
-              <summary>
-                <span data-i18n="ui_8c5e1a94">我的术语库</span>
-                <button
-                  type="button"
-                  class="settings-v2-action settings-v2-action--compact"
-                  id="p-terms-add"
-                >
-                  <span data-i18n="ui_e4913889">添加术语</span>
-                </button>
-              </summary>
-              <span class="hint" data-i18n="ui_788f9edc">每行一条：原文 → 译文</span>
-              <table aria-label="术语对照表" data-i18n-aria-label="ui_6acd606a">
-                <thead>
-                  <tr>
-                    <th scope="col" style="width: 46%" data-i18n="ui_4d69dbdf">原文</th>
-                    <th scope="col" style="width: 46%" data-i18n="ui_647e0016">译文</th>
-                    <th scope="col" style="width: 8%" data-i18n="ui_f3ea6d34">操作</th>
-                  </tr>
-                </thead>
-                <tbody id="p-terms"></tbody>
-              </table>
-            </details>
-
-            <div class="row" data-settings-target="terms.highlights" style="margin-top: 16px">
-              <label for="p-pairs" data-i18n="ui_12dc9a87">语言对</label>
-              <!--
-                ⚠️ 2026-12-01：删掉这里的「开发中」徽标 —— 它是**过期标注**。
-                注释写于 2026-11-16，当时确实只做了配置保真；但 F-100
-                （2026-11-28）已经实现了原版 `VGe()` 的语言对逻辑：
-                `resolveTranslationMode()`（`src/shared/site-url-pattern.ts`）
-                在**目标语言**等于冒号右侧时，把左侧源语言并入「仅译文」名单，
-                由 `effectiveTranslationMode()`（`src/content/index.ts`）消费。
-                ⇒ 该字段**已生效**，再标「开发中」是在误导用户。
-              -->
-              <div class="field"><textarea id="p-pairs" style="min-height: 60px"></textarea></div>
-            </div>
-            <div class="hint">
-              每行一个，格式 <code data-i18n="ui_8ccd78bb">源语言:目标语言</code>；原版默认
-              zh-CN:zh-TW 与 zh-TW:zh-CN
-            </div>
-
-            <div class="actions">
-              <button type="button" class="primary" id="p-save" data-i18n="ui_59ddda3f">
-                保存翻译偏好
-              </button>
-              <span class="hint" id="p-status" role="status" aria-live="polite"></span>
+            <!-- 保留原 id（历史绑定 + 配置保真）：术语库总开关、语言对、保存条。 -->
+            <div class="settings-v2-signature-keep" hidden>
+              <input type="checkbox" id="p-terms-enable" role="switch" />
+              <textarea id="p-pairs"></textarea>
             </div>
           </div>
         </section>
@@ -3436,6 +3526,9 @@
                 <h2 data-i18n="ui_e84a5c6f">运行提醒</h2>
                 <p data-i18n="ui_8eef9530">管理扩展总开关、操作引导和产品通知。</p>
               </header>
+              <!-- 三行均照原版 `options_v2/entry.js:120096-120124` 的 `U` 数组：
+                   enabled / isEnableGuideTips / isEnableNotification。
+                   文案取原版 locale 真值（`settingsV2.about.enabledTitle` 等）。 -->
               <div class="settings-v2-about-card settings-v2-about-card--stack">
                 <label class="settings-v2-about-row settings-v2-switch-setting">
                   <span>
@@ -3443,6 +3536,20 @@
                     <small data-i18n="ui_487c78fb">控制插件是否在网页中运行</small>
                   </span>
                   <input type="checkbox" id="ab-enabled" role="switch" />
+                </label>
+                <label class="settings-v2-about-row settings-v2-switch-setting">
+                  <span>
+                    <strong data-i18n="ui_ee93413b">新功能引导</strong>
+                    <small data-i18n="ui_10d3fa50">显示功能使用引导和操作提示</small>
+                  </span>
+                  <input type="checkbox" id="ab-guide-tips" role="switch" />
+                </label>
+                <label class="settings-v2-about-row settings-v2-switch-setting">
+                  <span>
+                    <strong data-i18n="ui_9dcd4f7a">产品通知</strong>
+                    <small data-i18n="ui_e9a73be7">接收产品更新和重要通知</small>
+                  </span>
+                  <input type="checkbox" id="ab-notification" role="switch" />
                 </label>
               </div>
             </section>
@@ -3452,9 +3559,14 @@
               data-settings-target="about.privacy"
               tabindex="-1"
             >
+              <!-- 原版 `entry.js:120110-120112`：`settingsV2.about.cachePrivacy`
+                   = 「缓存与隐私」/ `cachePrivacyDescription`
+                   = 「本地翻译缓存用于减少重复请求；体验改进数据不包含网页正文。」 -->
               <header>
-                <h2 data-i18n="ui_6cdba4aa">缓存</h2>
-                <p data-i18n="ui_432ed43c">本地翻译缓存用于减少重复请求</p>
+                <h2 data-i18n="ui_c361c336">缓存与隐私</h2>
+                <p data-i18n="ui_89634bf9">
+                  本地翻译缓存用于减少重复请求；体验改进数据不包含网页正文。
+                </p>
               </header>
               <div class="settings-v2-about-card settings-v2-about-cache-card">
                 <div class="settings-v2-about-row settings-v2-about-cache-row">
@@ -3478,10 +3590,27 @@
                   </button>
                 </div>
               </div>
+              <!-- 前两行照原版 `entry.js:120140-120180`（`allowCacheTranslations` /
+                   `telemetryEnabled`），第三行是「隐私说明」行（`settings-v2-about-privacy-row`）
+                   —— 其链接指向原项目法务地址，属 SPEC §3.2 排除（`about.legal`）⇒ 不放链接，
+                   只保留原版的标题 + 说明，避免摆一个点不动的死链。 -->
               <div class="settings-v2-about-card settings-v2-about-card--stack">
                 <label class="settings-v2-about-row settings-v2-switch-setting">
-                  <span data-i18n="ui_cccdeedf">开启本地翻译缓存</span>
+                  <span>
+                    <strong data-i18n="ui_a9cfe055"
+                      >开启本地翻译缓存（减少重复段落的翻译请求）</strong
+                    >
+                  </span>
                   <input type="checkbox" id="ab-cache-enabled" role="switch" />
+                </label>
+                <label class="settings-v2-about-row settings-v2-switch-setting">
+                  <span>
+                    <strong data-i18n="ui_195e9a2c">协助改善用户体验</strong>
+                    <small data-i18n="ui_c1c0df76"
+                      >开启后，我们会收集匿名的使用信息，用于分析功能是否正常工作、识别兼容性问题、优化性能与交互细节。</small
+                    >
+                  </span>
+                  <input type="checkbox" id="ab-telemetry" role="switch" />
                 </label>
                 <span class="hint" id="ab-cache-status" role="status" aria-live="polite"></span>
               </div>
