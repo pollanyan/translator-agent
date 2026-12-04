@@ -1111,9 +1111,38 @@ function collectServiceRows(): ServiceRow[] {
   // 免费引擎 id（`src/background/services/resolver.ts` 的 `listConfiguredServices`
   // 里前两个：google / bing）—— 它们的 group 是 'free'。
   const FREE_ENGINE_IDS = new Set(['google', 'bing'])
+  // ⚠️ v0.0.150：原版「免费用户」组的**首行**是「免费翻译服务」
+  // （`settingsV2.services.freeTranslationModel`，`entry.js:125968`），
+  // 代表 `jt` 这个「免费引擎」聚合条目 —— 它排在 google / bing 之前，
+  // 单独占 64px（实测原版免费组 230 = 36 summary + 3×64 + 2）。
+  // 此前我方只渲染 google / bing 两行 ⇒ 190（少一行）。
+  const FREE_AGGREGATE_ID = 'free-translation-service'
   const rows: ServiceRow[] = []
+  let preferredFreeEngine = FREE_AGGREGATE_ID
   if (configuredServices.length > 0) {
+    // 免费聚合条目永远在「免费」组第一位（原版 `jt`）。
+    if (configuredServices.some((s) => FREE_ENGINE_IDS.has(s.id))) {
+      // 聚合行代表**当前默认免费引擎**（原版 `jt` 把 free 组收敛成一个条目
+      // 供场景分配选择）。为让它「设为默认 / 测速」真的可用，id 取
+      // 当前首选免费引擎（出厂 `bing`），而不是一个虚构 id。
+      const freeIds = configuredServices.map((s) => s.id).filter((id) => FREE_ENGINE_IDS.has(id))
+      const preferred = freeIds.includes(currentTranslationService)
+        ? currentTranslationService
+        : (freeIds[0] ?? FREE_AGGREGATE_ID)
+      preferredFreeEngine = preferred
+      rows.push({
+        id: preferred,
+        name: t('ui_5454fea0'),
+        kind: 'free',
+        configured: true,
+      })
+    }
     for (const s of configuredServices) {
+      // 聚合行已代表首选免费引擎 ⇒ 不再重复列同一 id。
+      // ⚠️ 原版免费组是 **3 行**（免费翻译服务 + 谷歌 + 微软，
+      // 实测 `230 = 36 summary + 3×64 + 2`）⇒ 聚合行是**独立条目**，
+      // 不替代任何具体引擎，两个免费引擎都要照常列出。
+      void preferredFreeEngine
       rows.push({
         id: s.id,
         name: s.name || s.id,
@@ -1286,7 +1315,9 @@ function renderServiceList(currentService: string): void {
       const visibleInput = document.createElement('input')
       visibleInput.type = 'checkbox'
       visibleInput.checked = !hiddenServiceIds.has(row.id)
-      visibleInput.disabled = row.id === currentService
+      // 聚合行（「免费翻译服务」）代表**默认免费引擎**，关掉它等于关默认服务
+      // ⇒ 与「当前默认服务」同样禁用（原版该条目也是 `jt`，不是可选隐藏项）。
+      visibleInput.disabled = row.id === currentService || row.name === t('ui_5454fea0')
       visibleInput.addEventListener('change', () => {
         void setServiceVisible(row.id, visibleInput.checked)
       })

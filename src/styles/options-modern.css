@@ -532,6 +532,15 @@
 .settings-v2-webpage-page-content {
   display: contents;
 }
+/* ⚠️ v0.0.150：**外层 panel 也必须是 `display:contents`**。
+   我方「基本设置」被拆成两个 panel（`…general-page` 内容列 + `…webpage-page`
+   网页区），而原版只有一个 page 容器。`webpage-page` 是 `display:block`
+   ⇒ 它的 6 个 section 被关成一体，`basic-page` 的 `gap:32px` 只在两个 panel
+   之间生效一次 ⇒ 段间实测 **0px**（原版 32px，7 段累计差 192）。
+   节点保留（`options.js` 的双 panel 容错依赖它），只让它不参与布局。 */
+body.settings-v2-body .settings-v2-basic-page > .settings-v2-panel.settings-v2-webpage-page {
+  display: contents !important;
+}
 /* ⚠️ F-146：原版 `options-v2.css:799` 有一条
    `.settings-v2-webpage-page-content > .settings-v2-section { padding: 0 }`
    —— 它是「基本设置」7 个 section 的**实际生效**规则，压过了
@@ -1191,8 +1200,14 @@ body.settings-v2-body .settings-v2-section .card-body {
 
 /* 表头与分组是**连在一起**的（表头 `border-bottom: 0` + 分组上边框）
    ⇒ 容器不能有 gap。 */
+/* ⚠️ v0.0.150：服务列表容器必须 `display:contents`。
+   原版 `settings-v2-service-group` 是 panel 的**直接子节点**
+   （`entry.js:121998-122010` 的 `C.map(...)`，与 `h2` / `service-assignment`
+   / `service-list-heading` / `service-table-header` 平级）。
+   留着 `.svc-list` 这层 flex 容器会把 4 个分组挤成一段
+   （实测我方 761 单段 vs 原版 2163 共 5 段）。 */
 body.settings-v2-body .svc-list {
-  gap: 0;
+  display: contents !important;
 }
 
 /* —— 场景服务分配 —— */
@@ -4834,4 +4849,21 @@ body.settings-v2-body .settings-v2-catalog-result .settings-v2-form-row > :first
   font-size: 12px;
   font-weight: 400;
   line-height: 18px;
+}
+
+/* ── 基本设置：让 7 个 section 真正成为 flex 兄弟（v0.0.150）───────────────
+   原版 `.settings-v2-basic-page { display:flex; flex-direction:column; gap:32px }`
+   （`options-v2.css:1851`）直接管着 7 个 `.settings-v2-section`，段间 **32px**。
+   我方中间夹了 `<section class="section">` 与 `div.settings-v2-panel`（都是
+   `display:block`）⇒ 它们各自成一格，gap 被吃掉（实测段间 0px，累计差 192）。
+   两层都设 `display:contents` 让 section 直接参与 basic-page 的 flex 布局。
+   ⚠️ 节点本身保留 —— `options.js` 的 `getElementById` 与深链依赖它们。 */
+body.settings-v2-body .settings-v2-basic-page > .settings-v2-panel.settings-v2-general-page {
+  display: contents !important;
+}
+body.settings-v2-body
+  .settings-v2-basic-page
+  > .settings-v2-panel.settings-v2-general-page
+  > section.section {
+  display: contents !important;
 }

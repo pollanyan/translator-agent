@@ -755,10 +755,6 @@
     "en": "History source: reset settings",
     "zh": "历史记录来源：重置设置"
   },
-  "ui_59ddda3f": {
-    "en": "Save Translation Preferences",
-    "zh": "保存翻译偏好"
-  },
   "ui_5a3c1f2b": {
     "en": "Simple mode",
     "zh": "简洁模式"
@@ -2122,5 +2118,9 @@
   "ui_ca590dc1": {
     "en": "Install translation strategies suited to different content, or create your own AI experts. In the extension panel, choose \"Smart pick\" to apply installed experts per site automatically. Learn how ›",
     "zh": "安装适合不同内容的翻译策略，或创建自己的 AI 专家。 在插件控制面板选择“智能选择”后，可按网站自动使用已安装的专家。 了解用法 ›"
+  },
+  "ui_5454fea0": {
+    "en": "Free translation service",
+    "zh": "免费翻译服务"
   }
 }

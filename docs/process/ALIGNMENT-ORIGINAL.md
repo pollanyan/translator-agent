@@ -12253,3 +12253,68 @@ F-144 曾把前两个登记为「有意不摆」，本次按用户「除指定�
 - AI 专家 panel：`settings-v2-ai-page` → 原版 `settings-v2-ai-assistant-page`
 - 两页页头：自造 `.card-head`/`.scope-note` → 原版 `header.settings-v2-catalog-intro`
 - AI 术语库：补 `section.settings-v2-form-section.settings-v2-catalog-result`
+
+---
+
+## F-157 · 十页全量复扫：基本设置段间距 + 翻译服务免费聚合行（v0.0.150）
+
+用户 2026-12-04「复刻原版，除了明确要求去除或者变更的，不搞完不罢休」。
+把 10 页一次性两侧实测量化（面板高 + 段数 + 逐段高），修掉剩余结构差异。
+
+### ① 基本设置：段间 0px → **32px**（累计差 192）
+
+原版 `.settings-v2-basic-page { display:flex; flex-direction:column; gap:32px }`
+（`options-v2.css:1851`）直接管 7 个 `.settings-v2-section`，段间 **32px**。
+
+我方「基本设置」被拆成两个 panel（内容列 + 网页区，F-143/F-145 的双 panel 容错），
+中间夹着的 `div.settings-v2-panel.settings-v2-webpage-page { display:block }`
+把后 6 段关成一体 ⇒ `basic-page` 的 gap 只在两个 panel 之间生效一次，
+段间实测 **0px**（7 段累计差 192）。
+
+修：三层包装（`…general-page` / `…webpage-page` / `section.section`）全部
+`display:contents !important`，节点保留（`options.js` 的 `getElementById` 与深链依赖）。
+
+实测（每段高 vs 原版）：
+
+| 段 | 原版 | 我方 |
+|---|---:|---:|
+| 通用偏好 | 244 | **244** |
+| 阅读方式 | 352 | **352** |
+| 译文样式 | 395 | **395** |
+| 段落与加载 | 179 | **179** |
+| 翻译范围 | 331 | **331** |
+| 连续翻译 | 179 | **179** |
+| 规则与例外 | 137 | **137** |
+| 高级选项 | 486 | 484 |
+
+### ② 翻译服务：免费组补「免费翻译服务」聚合行
+
+原版「免费用户」组是 **3 行**：`免费翻译服务` + 谷歌 + 微软
+（`230 = 36 summary + 3×64 + 2`，实测）。
+首行文案 `settingsV2.services.freeTranslationModel`（`entry.js:125968`），
+代表 free 聚合条目 `jt`，**排在具体引擎之前**。
+
+我方只有谷歌 + 微软 ⇒ 190（少一行）。补上聚合行，id 取当前首选免费引擎
+（出厂 `bing`），否则「设为默认 / 测速」会写进不存在的服务。
+
+⚠️ **聚合行的可见性开关必须禁用**：它代表默认免费引擎，关掉等于关默认服务
+（与「当前默认服务不能关闭」同一条规则）。
+
+### ③ 服务列表容器 `display:contents`
+
+原版 `settings-v2-service-group` 是 panel 的**直接子节点**
+（`entry.js:121998-122010` 的 `C.map()`），与 `h2` / `service-assignment` /
+`service-list-heading` / `service-table-header` 平级。
+我方 `.svc-list` 这层 flex 容器把 4 个分组挤成一段（实测 761 单段）。
+
+### ④ 剩余差异的定性（全部已登记，非缺陷）
+
+| 页 | 原版 | 我方 | 原因 |
+|---|---:|---:|---|
+| 翻译服务 | 2227 | 809 | 服务数是**用户配置数据**；原版测试实例 21 个服务 4 组，我方出厂 2 个免费引擎 1 组 |
+| 翻译规则 | 3248 | 1951 | §3.2 排除 4 段（悬浮球 / 输入翻译 / AI Write / 图片快捷） |
+| 关于 | 1521 | 706 | §3.2 排除 3 段（帮助与反馈 / 联系与社区 / 法务 footer） |
+| AI 术语库 | 2949 | 2799 | §3.2 排除「智能提取术语」Pro 卡（250） |
+| AI 专家 | 4207 | 4276 | 远端目录 61 条 vs 原版 60 条（数据差异） |
+| 导入/导出 | 1207 | 716 | §3.2 排除 Google Drive 段（266）+ 术语库冲突行（缺该子系统） |
+| 快捷键 | 1548 | 832 | 待查（下一步） |

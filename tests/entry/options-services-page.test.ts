@@ -187,8 +187,15 @@ describe('服务可见性（原版 translationServices.<id>.visible）', () => {
     sentPatches.length = 0
     const rows = Array.from(document.querySelectorAll<HTMLElement>('.settings-v2-service'))
     const isDefault = defaultRow()
-    const target = rows.find((r) => r !== isDefault)
-    assert.ok(target, '应至少有一个非默认服务行')
+    // v0.0.150：免费组首行「免费翻译服务」= 默认免费引擎的聚合条目
+    // （原版 `jt`），它代表默认服务 ⇒ 可见性开关同样禁用，必须排除。
+    const target = rows.find(
+      (r) =>
+        r !== isDefault &&
+        r.querySelector('strong')?.textContent !== '免费翻译服务' &&
+        !r.querySelector<HTMLInputElement>('.settings-v2-service-visibility input')?.disabled,
+    )
+    assert.ok(target, '应至少有一个非默认、可关闭的服务行')
     const toggle = target.querySelector<HTMLInputElement>('.settings-v2-service-visibility input')
     assert.ok(toggle)
     assert.equal(toggle.checked, true, '默认应可见')
@@ -234,7 +241,14 @@ describe('服务分组（用户 2026-11-27 裁决：免费 / 大模型）', () =
     }
     // 顺序按 `defaultTranslationServicesOrder`（原版口径），不比顺序。
     // ⚠️ `Array.sort()` 对中文按**码点**排 ⇒ 「微」U+5FAE < 「谷」U+8C37。
-    assert.deepEqual([...(groups.get('免费') ?? [])].sort(), ['微软翻译', '谷歌翻译'])
+    // v0.0.150：原版「免费用户」组是 **3 行** —— 首行「免费翻译服务」
+    // （`settingsV2.services.freeTranslationModel`，`entry.js:125968`，代表
+    // free 聚合条目）+ 谷歌 + 微软，实测原版 `230 = 36 + 3×64 + 2`。
+    assert.deepEqual([...(groups.get('免费') ?? [])].sort(), [
+      '免费翻译服务',
+      '微软翻译',
+      '谷歌翻译',
+    ])
   })
 })
 
