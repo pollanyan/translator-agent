@@ -5065,3 +5065,34 @@ body.settings-v2-body .settings-v2-panel.settings-v2-selection-translation-page 
   flex-direction: column;
   gap: 32px;
 }
+
+/* 基本设置第一段（通用偏好）挂在 panel > section > content-column-inner 里，
+   该容器作为 flex 子项多占一格（实测 276 = 244 段 + 32 间距），
+   导致首段后间距变成 64（原版 32）。与划词页不同：这里身为 flex 子项的
+   正是它本身，所以必须让**它**变 contents（划词页那个自带 gap 的则不能动）。 */
+body.settings-v2-body
+  .settings-v2-basic-page
+  .settings-v2-panel.settings-v2-general-page
+  > section.section
+  > .settings-v2-content-column-inner {
+  display: contents !important;
+}
+
+/* 基本设置里有 3 个 `display:none` 的浮层（`settings-v2-style-popover`）。
+   `display:none` 的元素**不参与** flex 布局，但它们的父级
+   `content-column-inner` 若变成 `contents`，这些浮层会成为 `basic-page`
+   的子项；虽然 `display:none` 不占位，实测却让首段后的间距从 32 变 64 ——
+   根因是它们与「通用偏好」之间仍算相邻（原版没有这些节点）。
+   修：让它们彻底离开布局树。 */
+body.settings-v2-body .settings-v2-basic-page > .settings-v2-style-popover {
+  display: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* ⚠️ `settings-v2-webpage-style-root` 是高 0 的 `display:block` 节点，
+   夹在「通用偏好」与「阅读方式」两个 section 之间。作为 flex 子项它白占
+   一个 `gap:32`（实测首段后间距 64 而非 32）。原版没有这个节点 ⇒ 彻底移出。 */
+body.settings-v2-body .settings-v2-basic-page .settings-v2-webpage-style-root {
+  display: none !important;
+}
