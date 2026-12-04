@@ -1687,10 +1687,6 @@
     "message": "字体",
     "description": "字体"
   },
-  "ui_b6f2b7ce": {
-    "message": "查询当前页面命中的规则",
-    "description": "查询当前页面命中的规则"
-  },
   "ui_b74772de": {
     "message": "每批最大段落数",
     "description": "每批最大段落数"
@@ -2306,5 +2302,9 @@
   "ui_3db65e09": {
     "message": "按住时翻译鼠标所在段落。",
     "description": "按住时翻译鼠标所在段落。"
+  },
+  "ui_8756ea1a": {
+    "message": "开发者设置",
+    "description": "开发者设置"
   }
 }

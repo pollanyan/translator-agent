@@ -1687,10 +1687,6 @@
     "message": "Font",
     "description": "字体"
   },
-  "ui_b6f2b7ce": {
-    "message": "Query rules matching the current page",
-    "description": "查询当前页面命中的规则"
-  },
   "ui_b74772de": {
     "message": "Max paragraphs per batch",
     "description": "每批最大段落数"
@@ -2306,5 +2302,9 @@
   "ui_3db65e09": {
     "message": "Translate the hovered paragraph while held.",
     "description": "按住时翻译鼠标所在段落。"
+  },
+  "ui_8756ea1a": {
+    "message": "Developer settings",
+    "description": "开发者设置"
   }
 }

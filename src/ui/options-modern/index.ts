@@ -144,7 +144,9 @@ const GROUPS: NavGroup[] = [
       // `settings-v2-panel.settings-v2-developer-page`）。SPEC §3.2 **未**排除。
       {
         id: 'developer',
-        label: '开发与调试',
+        // 原版导航 label 是 `developer`（「开发者设置」），页面内 h2 才是
+        // `settingsV2.general.development`（「开发与调试」）。
+        label: '开发者设置',
         hash: '#developer',
         section: 'developer',
         icon: 'settings',
