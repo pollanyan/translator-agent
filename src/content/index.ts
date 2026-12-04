@@ -2409,7 +2409,7 @@ async function translatePage(payload: {
             detected: detected[index],
             requestFrom,
             targetLanguage: to,
-            ignoreZhCNandZhTW: rule.ignoreZhCNandZhTW === true,
+            ignoreZhCNandZhTW: rule?.ignoreZhCNandZhTW === true,
             excludedLanguages,
           }),
       )
@@ -3425,6 +3425,30 @@ if (isPrimaryContentInstance)
       if (isNeverTranslateUrl(window.location.href, settings.translationUrlPattern)) {
         console.log('[content] 命中「从不翻译」的网址，关掉自动翻译（原版 mpt）')
         autoTranslate = false
+      }
+      // 原版 `content_main.js` 的 `initPage()`（v1.34.4 `content_main.js`
+      // `e.rule.initTranslationServiceAsSoonAsPossible` 分支，同一逻辑在
+      // v1.35.4 `original-1354/content_main.js` 仍存在）：
+      // ```js
+      // else if (e.rule.initTranslationServiceAsSoonAsPossible
+      //          && e.translationService === "deepl"
+      //          && (Gr(n, e.targetLanguage, {ignoreZhCNandZhTW: ...}) || n === "auto"))
+      //   return;                       // 跳过后续初始化
+      // ```
+      // 语义：用 DeepL 且「站点语言 == 目标语言（或未检测出）」时，**不注入**本扩展的
+      // 翻译层 —— 让 DeepL 官方页面自带的翻译生效（避免两套译文打架）。
+      // ⚠️ 仅 `deepl` 一个服务 + 上述语言条件，条件很窄；出厂
+      // `initTranslationServiceAsSoonAsPossible = true`（default_config.json）。
+      const deeplSkipInit =
+        rule?.initTranslationServiceAsSoonAsPossible === true &&
+        settings.translationService === 'deepl' &&
+        (state.pageSourceLanguage === 'auto' ||
+          isSameTargetLang(state.pageSourceLanguage, settings.targetLanguage, {
+            ignoreZhCNandZhTW: rule?.ignoreZhCNandZhTW === true,
+          }))
+      if (deeplSkipInit) {
+        console.log('[content] DeepL 页面且语言条件命中 ⇒ 跳过本扩展初始化（原版规则）')
+        return
       }
       if (autoTranslate) {
         await translatePage({ area: effectiveTranslationArea(settings), toPageEnd: true })

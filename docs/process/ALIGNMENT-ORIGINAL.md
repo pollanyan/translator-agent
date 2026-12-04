@@ -13287,3 +13287,75 @@ r = innerHTML.replace(/\n\r? *\n\r?/g, Qz)
 多数依赖本项目不存在的子系统（toast 系统、服务端语言检测、AI 检测提示），
 或出厂值使默认无影响（`detectTextBufferLength = 0`）。**不逐个补**，
 继续遵守 F-043「按子系统分组、先出方案」的既有决定。
+
+---
+
+## F-177 · 接通 `initTranslationServiceAsSoonAsPossible` + 修正 parity 「原版读取」误判（v0.0.170）
+
+### ① 接通一个真实字段（DeepL 页面跳过初始化）
+
+原版 `initPage()` 里有条**窄条件**分支（v1.35.4 `content_main/entry.js` 同款）：
+
+```js
+else if (e.rule.initTranslationServiceAsSoonAsPossible
+         && e.translationService === "deepl"
+         && (Gr(n, e.targetLanguage, {ignoreZhCNandZhTW: e.rule.ignoreZhCNandZhTW}) || n === "auto"))
+  return;   // 跳过后续初始化
+```
+
+语义：用 DeepL 且「站点语言 == 目标语言（或未检测出）」时，**不注入**本扩展的
+翻译层，让 DeepL 官方页面自带的翻译生效（避免两套译文打架）。
+出厂 `initTranslationServiceAsSoonAsPossible = true`。
+
+已接入 `src/content/index.ts` 的自动翻译分支（`autoTranslate` 判定之前），
+条件、字段名、`isSameTargetLang` 语义均照原版。
+
+### ② 修正 `verify:parity` 的「原版读取」判定（**报告口径 bug**）
+
+旧实现：
+
+```js
+function originalReads(field) {
+  return countIdentifier(originalSourceText, field) > 0   // ← 只数「字段名出现」
+}
+```
+
+**问题**：出厂配置里的字段**定义**（`default_config.json` 的键）也算「出现」
+⇒ 出厂死配置被误报成「真实缺口」。
+
+实测对比（`recovery-v1.35.4-unpack/wakaru-unpack/content_main/` 全部 380 个 js，
+共 8.09 MB）：
+
+| 字段 | `rule.`/`config.` 前缀实际读取 |
+|---|---|
+| `additionalSelectors` / `atomicBlockTags` / `cacheCleanIntervalDay` / `cleanIntervalDay` / `detectTextBufferLength` / `enableDynamicIgnore` / `floatEffectParagraphNum` / `languageDetectMinTextCount` | **0 次**（原版死配置） |
+| `aiTranslatedCheck` | 1 |
+| `enableServerDetectLanguage` | 3 |
+| `longHtmlTextLength` | 2 |
+| `runtimePressureToast` | 1 |
+| `settingsPageVariant` | 1 |
+| `toastErrorMinTimes` | 3 |
+| `waitForSelectorsTimeout` | 1 |
+
+**修法**：`originalReads()` 改为要求出现
+`filterRule.<f>` / `rule.<f>` / `generalRule.<f>` / `config.<f>` 任一形式才算读取。
+
+> ⚠️ 只改**报告口径**，不改判定逻辑的分母、不动阈值 —— 符合 F-029。
+
+结果：「真缺口」计数 **11 → 9 → 7**（本轮先接通 1 个，再修正 2 个误判）。
+
+### ③ 剩余 7 个真实缺口的定性（逐条）
+
+| 字段 | 依赖 | 结论 |
+|---|---|---|
+| `aiTranslatedCheck` | toast 系统（`showToast type="aiTranslated"`） | 本项目无 toast 子系统 |
+| `enableServerDetectLanguage` | **原版后端**（`Tt({text})` 服务端语言检测） | 无远端（§3.2） |
+| `runtimePressureToast` | toast 系统（渲染/网络压力提示） | 同上 |
+| `toastErrorMinTimes` | toast 系统（错误频控） | 同上 |
+| `settingsPageVariant` | modern/legacy 双形态 + 埋点上报 | 本项目只有 modern，埋点依赖远端 |
+| `longHtmlTextLength` | 超长 HTML 特殊路径（500000 字符） | 效果低、触发面极窄 |
+| `waitForSelectorsTimeout` | 本项目无 `waitForSelectors` 机制 | 无对应链路 |
+
+> 其中 **4 个依赖 toast 子系统**。要补只能新建 toast UI（原版错误提示还是
+> 内联 `font.immersive-translate-error` + 重试按钮，不是简单弹条）——属独立子系统，
+> 按 F-043「按子系统分组、先出方案」的既有决定，不擅自铺开。

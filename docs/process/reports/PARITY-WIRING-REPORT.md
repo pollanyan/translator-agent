@@ -1,6 +1,6 @@
 # 代码保真度接线报告
 
-> 生成：`node scripts/verify-code-parity.mjs` · 2026-12-04T16:53:38.244Z
+> 生成：`node scripts/verify-code-parity.mjs` · 2026-12-04T17:18:57.786Z
 > 纯诊断：列出「有没有真参考原版」的可执行证据，不替代人工判定。
 
 ## A. 原版代码读取、本项目源码完全没出现的字段
@@ -74,7 +74,7 @@
 
 ## B. schema 声明但源码零消费（本项目零消费 ≠ 原版死配置）
 
-声明 150 个字段，本项目零消费 **22** 个。
+声明 150 个字段，本项目零消费 **21** 个。
 
 > ⚠️ **「本项目零消费」不等于「原版死配置」**（F-043，2026-11-16）：
 > 「原版读取」列为 **是** 的字段是**真实缺口**（原版确实用，本项目没接）；
@@ -90,15 +90,14 @@
 | `atomicBlockTags` | 否 |
 | `cacheCleanIntervalDay` | 否 |
 | `cleanIntervalDay` | 否 |
-| `detectTextBufferLength` | **是** |
+| `detectTextBufferLength` | 否 |
 | `enableDynamicIgnore` | 否 |
 | `enableServerDetectLanguage` | **是** |
 | `floatEffectParagraphNum` | 否 |
-| `initTranslationServiceAsSoonAsPossible` | **是** |
 | `languageDetectMinTextCount` | 否 |
 | `lineBreakRegexStr` | 否 |
 | `longBuildDomLength` | 否 |
-| `longBuildPageLength` | **是** |
+| `longBuildPageLength` | 否 |
 | `longHtmlTextLength` | **是** |
 | `preWhitespaceDetectedTags` | 否 |
 | `runtimePressureToast` | **是** |

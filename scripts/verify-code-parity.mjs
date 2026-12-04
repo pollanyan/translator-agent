@@ -266,9 +266,27 @@ try {
 }
 
 /** 字段在原版 content 侧是否被读取（标识符边界匹配）。 */
+/**
+ * 原版是否**真的读取**该字段。
+ *
+ * ⚠️ 2026-12-05（F-177）：旧实现用 `countIdentifier(originalSourceText, field)`
+ * —— 只数「字段名出现过」，于是**出厂配置里的字段定义**（`default_config.json`
+ * 的键）也被当成「读取」⇒ 7 个出厂死配置被误报成「真实缺口」。
+ *
+ * 实测（v1.34.4 content_main.js，`rule.`/`config.` 前缀计数）：
+ * `additionalSelectors` / `atomicBlockTags` / `cacheCleanIntervalDay` /
+ * `cleanIntervalDay` / `detectTextBufferLength` / `enableDynamicIgnore` /
+ * `floatEffectParagraphNum` / `languageDetectMinTextCount` 全部 **0 次**。
+ *
+ * 现口径：必须出现 `rule.<f>` / `config.<f>` / `generalRule.<f>` / `filterRule.<f>`
+ * 任一形式才算「原版读取」。
+ */
 function originalReads(field) {
   if (originalSourceText === null) return null
-  return countIdentifier(originalSourceText, field) > 0
+  const re = new RegExp(
+    `\\b(?:filterRule|rule|generalRule|config)\\.${field.replace(/[$]/g, '\\$&')}\\b`,
+  )
+  return re.test(originalSourceText)
 }
 
 // —— C. 导出函数零调用（排除自身定义与测试文件） ——

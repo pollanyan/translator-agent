@@ -4,6 +4,47 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.170 — 2026-12-05
+
+接通 `initTranslationServiceAsSoonAsPossible` + 修正 parity「原版读取」误判（ALIGNMENT F-177）。
+
+**① 接通一个真实字段（DeepL 页面跳过初始化）**
+
+原版 `initPage()` 的窄条件分支（v1.35.4 `content_main/entry.js` 同款）：
+
+```js
+else if (e.rule.initTranslationServiceAsSoonAsPossible
+         && e.translationService === "deepl"
+         && (Gr(n, e.targetLanguage, {ignoreZhCNandZhTW}) || n === "auto")) return;
+```
+
+语义：用 DeepL 且「站点语言 == 目标语言（或未检测出）」时不注入本扩展的翻译层，
+让 DeepL 官方页面自带的翻译生效。已接入 `content/index.ts` 的自动翻译分支。
+
+**② 修正 `verify:parity` 的「原版读取」判定（报告口径 bug）**
+
+旧实现用 `countIdentifier(originalSourceText, field) > 0` —— 只数「字段名出现过」，
+出厂配置里的字段**定义**也算 ⇒ 出厂死配置被误报成真实缺口。
+
+改为要求出现 `filterRule.<f>` / `rule.<f>` / `generalRule.<f>` / `config.<f>` 任一形式。
+只改报告口径，不动分母与阈值（符合 F-029）。
+
+实测（v1.35.4 content_main 全部 380 个 js，8.09 MB）确认 8 个字段是死配置
+（0 次读取），7 个是真实缺口。
+
+结果：真缺口 11 → **7**，零消费 23 → **21**。
+
+**③ 剩余 7 个缺口的定性**
+
+4 个依赖 toast 子系统（`aiTranslatedCheck` / `runtimePressureToast` /
+`toastErrorMinTimes`）+ 原版后端（`enableServerDetectLanguage`）、
+modern/legacy 双形态（`settingsPageVariant`）、超长 HTML 路径（`longHtmlTextLength`）、
+本项目无对应机制（`waitForSelectorsTimeout`）。
+
+按 F-043「按子系统分组、先出方案」的既有决定，不擅自铺开。
+
+`check` 2079/2079。
+
 ## 0.0.169 — 2026-12-05
 
 接通 `likePreSelectors` + `isTransformPreTagNewLine`（`<pre>` 空行压缩）（ALIGNMENT F-176）。
