@@ -13055,3 +13055,63 @@ F-170/F-171 连续两轮都栽在「现代外壳 ↔ legacy 载体的衔接」�
 **教训**：判断「控件是否被包装」不能用 `closest()` 找一个固定类名 ——
 `groupSectionCards` 会重排 DOM，trigger 与 carrier 的相对位置不稳定。
 正确做法是「在若干个祖先层里找 trigger」，或直接查「页面上可见的 trigger 总数」。
+
+---
+
+## F-173 · 语言规则「添加」：window.prompt 改内联下拉（v0.0.166）
+
+交互验证最后一块（翻译规则页表格增删改）发现一个真缺陷。
+
+### 现象
+
+点「始终双语显示的语言 › 添加」时弹出**浏览器原生 `prompt()`**，
+它属于阻塞式对话框，会让页面冻结（Puppeteer 探针因此连续超时三次）。
+
+### 危害（不只是体验）
+
+`window.prompt` 收自由文本 ⇒ 用户输「英语」会存成 `"英语"`，
+而 `matchLanguagePattern()` 拿它跟真实语言码比 ⇒ **永远匹配不上（死规则）**。
+
+项目里**已经修过一处**（`rules-lang-add`，见 `src/ui/options/index.ts:5559-5560`
+的注释），但另外两处仍是旧写法：
+
+| 按钮 | 修复前 | 修复后 |
+|---|---|---|
+| `rules-lang-add` | ✅ 已是内联下拉（早前修的） | — |
+| `rules-dual-lang-add` | ❌ `window.prompt`（`ui_7d4e9b28`） | ✅ 内联下拉 |
+| `rules-mode-lang-add` | ❌ `window.prompt`（`ui_5b8e2c46`） | ✅ 内联下拉 |
+
+### 原版依据
+
+`entry.js:135995-136010` 的 `lw()`：
+
+```js
+c(He, { onClick: async () => { if (await a.current?.add()) r("") }, children: e.addLabel })
+```
+
+配合 `createValue()` 生成**内联行**（值列是该列的下拉），
+**不是** `window.prompt`。原版对「语言」类列一律给合法码下拉。
+
+### 修法
+
+抽出 `openLanguageDraft(bodyId, defaultSide, onSave)`：
+在表格顶部插入一行草稿（语言下拉 127 个合法码 + 保存/取消），
+两张语言表复用。
+
+### 实测
+
+| 项 | 结果 |
+|---|---|
+| 点击后是否弹原生 dialog | `dialogSeen: null`（**不弹了**） |
+| 是否插入内联草稿行 | ✓ |
+| 语言下拉选项数 | **127**（`zh-CN` / `zh-TW` / `zh-HK` …） |
+
+### 一个过程失误（记录）
+
+改完源码后**忘记 `npm run build`** 就跑探针，看到「仍然弹 prompt」，
+误以为修复没生效，多花了三轮排查。`dist/` 是构建产物，源码改动必须重新 build。
+
+### 保留 prompt 的两处（有意）
+
+`rules-web-add` / `rules-dual-web-add` / `rules-scene-*-add` 收的是 **URL 模式**，
+本来就是自由文本（支持 `*.example.com` 这类通配），下拉无法枚举 ⇒ 保留 prompt 合理。

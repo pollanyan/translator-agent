@@ -4,6 +4,36 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.166 — 2026-12-05
+
+语言规则「添加」：`window.prompt` 改内联下拉（ALIGNMENT F-173）。
+
+交互验证最后一块（翻译规则页表格增删改）发现：点「始终双语显示的语言 › 添加」
+弹出**浏览器原生 `prompt()`**——阻塞式对话框，页面冻结（Puppeteer 探针连续超时三次）。
+
+危害不只是体验：`window.prompt` 收自由文本 ⇒ 用户输「英语」会存成 `"英语"`，
+而 `matchLanguagePattern()` 拿它跟真实语言码比 ⇒ **永远匹配不上（死规则）**。
+
+项目里已修过一处（`rules-lang-add`），另两处仍是旧写法：
+- `rules-dual-lang-add`（`ui_7d4e9b28`）→ 内联下拉
+- `rules-mode-lang-add`（`ui_5b8e2c46`）→ 内联下拉
+
+原版依据：`entry.js:135995-136010` 的 `lw()` 用 `onClick: () => a.current?.add()`
+配合 `createValue()` 生成**内联行**（值列是该列的下拉），不是 `window.prompt`。
+
+修法：抽出 `openLanguageDraft(bodyId, defaultSide, onSave)`，插入草稿行
+（语言下拉 + 保存/取消），两张语言表复用。
+
+实测：`dialogSeen: null`（不弹了）、内联草稿行 ✓、语言下拉 **127 个合法码**。
+
+保留 prompt 的三处（URL 模式）是有意的——支持 `*.example.com` 这类通配，
+下拉无法枚举。
+
+过程失误记录：改完源码忘记 `npm run build` 就跑探针，误判「修复没生效」，
+多花三轮排查。
+
+`check` 2070/2070、`e2e` 31/31、lint / format 全绿。
+
 ## 0.0.165 — 2026-12-04
 
 全部 legacy `<select>` 包装审计：22 个全部正确（ALIGNMENT F-172）。

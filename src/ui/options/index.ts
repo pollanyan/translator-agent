@@ -3194,6 +3194,59 @@ function renderRulesModeWebTable(): void {
  * ```
  * ⇒ 列表 = 用户配的「仅译文语言」**加上**语言对里指向目标语言的源语言。
  */
+
+/**
+ * 语言规则的**内联添加行**（原版 `lw()` 的 `createValue` + `onSave`）。
+ *
+ * ⚠️ 不能用 `window.prompt` 收自由文本：用户输「英语」会存成 `"英语"`，
+ * 而 `matchLanguagePattern()` 拿它跟真实语言码比 ⇒ **永远匹配不上**（死规则）。
+ * 值列必须是语言下拉（只有 `RULE_LANGUAGE_CODES` 里的合法码）。
+ *
+ * 由 `rules-lang-add`（F-... 已修的同类）抽出，供「显示模式覆盖」与
+ * 「始终双语显示」两张语言表复用。
+ */
+function openLanguageDraft(
+  bodyId: string,
+  defaultSide: 'dualMatches' | 'translationMatches',
+  onSave: (code: string) => void,
+): void {
+  const body = document.getElementById(bodyId)
+  if (!body) return
+  body.querySelector('.settings-v2-rule-row--draft')?.remove()
+  const draft = document.createElement('tr')
+  draft.className = 'settings-v2-rule-row settings-v2-rule-row--draft'
+  const valueCell = document.createElement('td')
+  const select = document.createElement('select')
+  select.className = 'settings-v2-rule-side-select'
+  select.setAttribute('aria-label', t('ui_2f7b6c48'))
+  for (const code of RULE_LANGUAGE_CODES) {
+    const opt = document.createElement('option')
+    opt.value = code
+    opt.textContent = languageName(code, 'zh')
+    select.appendChild(opt)
+  }
+  valueCell.appendChild(select)
+  draft.appendChild(valueCell)
+  const actionCell = document.createElement('td')
+  const save = document.createElement('button')
+  save.type = 'button'
+  save.className = 'settings-v2-action settings-v2-action--compact'
+  save.textContent = t('ui_4b7c9e62')
+  save.addEventListener('click', () => {
+    onSave(select.value)
+    draft.remove()
+  })
+  const cancel = document.createElement('button')
+  cancel.type = 'button'
+  cancel.className = 'settings-v2-action settings-v2-action--compact'
+  cancel.textContent = t('ui_3c9e1f58')
+  cancel.addEventListener('click', () => draft.remove())
+  actionCell.append(save, cancel)
+  draft.appendChild(actionCell)
+  body.prepend(draft)
+  void defaultSide
+}
+
 function renderRulesModeLangTable(): void {
   renderSimpleUrlTable(
     'rules-mode-lang-body',
@@ -5686,16 +5739,15 @@ function bindEvents(): void {
     renderRulesModeWebTable()
   })
   el<HTMLButtonElement>('rules-mode-lang-add').addEventListener('click', () => {
-    const value = window.prompt(t('ui_5b8e2c46'))
-    if (!value) return
-    const lang = value.trim()
-    if (!lang) return
-    modeLanguagePattern = {
-      dualMatches: modeLanguagePattern.dualMatches.filter((v) => v !== lang),
-      translationMatches: [...new Set([...modeLanguagePattern.translationMatches, lang])],
-    }
-    void patchConfig({ translationModeLanguagePattern: modeLanguagePattern })
-    renderRulesModeLangTable()
+    // 同上：内联语言下拉，避免写出死规则。
+    openLanguageDraft('rules-mode-lang-body', 'translationMatches', (lang) => {
+      modeLanguagePattern = {
+        dualMatches: modeLanguagePattern.dualMatches.filter((v) => v !== lang),
+        translationMatches: [...new Set([...modeLanguagePattern.translationMatches, lang])],
+      }
+      void patchConfig({ translationModeLanguagePattern: modeLanguagePattern })
+      renderRulesModeLangTable()
+    })
   })
   // ⑦ 「始终双语显示」的标签页（原版 `KLe()` 的 `T` 状态）。
   el<HTMLDivElement>('rules-dual-tabs').addEventListener('click', (event) => {
@@ -5732,16 +5784,16 @@ function bindEvents(): void {
     renderRulesDualWebTable()
   })
   el<HTMLButtonElement>('rules-dual-lang-add').addEventListener('click', () => {
-    const value = window.prompt(t('ui_7d4e9b28'))
-    if (!value) return
-    const lang = value.trim()
-    if (!lang) return
-    modeLanguagePattern = {
-      dualMatches: [...new Set([...modeLanguagePattern.dualMatches, lang])],
-      translationMatches: modeLanguagePattern.translationMatches.filter((v) => v !== lang),
-    }
-    void patchConfig({ translationModeLanguagePattern: modeLanguagePattern })
-    renderRulesDualLangTable()
+    // 原版 `lw()` 的内联行：值列必须是语言下拉（合法语言码），
+    // 不能用 `window.prompt` 收自由文本（会写出永远匹配不上的死规则）。
+    openLanguageDraft('rules-dual-lang-body', 'dualMatches', (lang) => {
+      modeLanguagePattern = {
+        dualMatches: [...new Set([...modeLanguagePattern.dualMatches, lang])],
+        translationMatches: modeLanguagePattern.translationMatches.filter((v) => v !== lang),
+      }
+      void patchConfig({ translationModeLanguagePattern: modeLanguagePattern })
+      renderRulesDualLangTable()
+    })
   })
   // ⑥ 译文样式适用网址（原版 `translation-rules.theme-websites`）。
   el<HTMLInputElement>('rules-theme-search').addEventListener('input', (event) => {
