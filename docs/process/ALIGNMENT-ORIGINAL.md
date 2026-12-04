@@ -7295,10 +7295,16 @@ UI 不复刻」。此前 C.1 的「保留 legacy 不复刻 modern」决策随之
    本项目没有原版远端子系统（SPEC §3.2）⇒ 该头无处可发，
    **可观察的等价语义 = 每个场景用自己的服务**（`mouseHoverTranslationService` /
    `selectionTranslationService`）—— 已实现（见 §2 与 `translate:selection`）。
-6. **未实现**：原版的**图片悬停 OCR**（`enableMouseHover`，:38418-38441）、
-   **有道发音词典**（`entry.js:41865` 的 `M2e()`）、**自动朗读**
-   （`enableAutoRead`）、**右键菜单入口**、**浮标拖拽 / 双栏卡片切换**
+6. **未实现**：原版的**图片悬停 OCR**（`enableMouseHover`，:38418-38441，
+   属 SPEC §3.2 图片翻译）、**有道发音词典**（`entry.js:41865` 的 `M2e()`，
+   远端词典服务）、**浮标拖拽 / 双栏卡片切换**
    （`selectionTranslation:sentenceDisplayMode:v1`）暂不实现。
+
+   > **现状（v0.0.168 起）**：本节原先还列了「**自动朗读**（`enableAutoRead`）」
+   > 与「**右键菜单入口**」为未实现 —— **两条均已过时**：
+   > - 自动朗读：`src/content/selection/index.ts:405-437` 已用浏览器内置
+   >   `window.speechSynthesis` 实现（原版用远端 TTS，本项目无远端子系统 ⇒ 有意差异）；
+   > - 右键菜单：`src/background/index.ts:1299-1303` 已有 `chrome.contextMenus`。
 7. **提示词的语对覆盖**：原版 4 级（服务+语对 → 语对 → 服务 → 全局）；
    本项目落地 2 级（语对 → 全局），服务级覆盖留待扩展。
 
@@ -8001,8 +8007,10 @@ c("section", { "data-settings-target": "selection-translation.rules", children: 
   ⇒ 现在划词页的保存**不再动** `urlPattern.excludeMatches`。
 
 **仍缺**（原版有、我们未做，已登记）：
-- `settingsV2.selection.auto-read`（自动朗读译文）—— 我们**有**这个开关
-  （`sel-auto-read`）但未实现 TTS ⇒ 已在代码注释里标注「本项目未实现 TTS」。
+- ~~`settingsV2.selection.auto-read`（自动朗读译文）未实现 TTS~~ ——
+  **已过时（v0.0.86 起已实现）**：`src/content/selection/index.ts:405-437` 用
+  浏览器内置 `window.speechSynthesis` 朗读译文（原版用远端 TTS ⇒ 音色/语言
+  可能有差异，属有意差异）。开关 `sel-auto-read` 是真开关，非空壳。
 - `settingsV2.selection.same-language`（原文与目标语言相同时仍翻译）—— ✓ 有。
 - 原版 `settingsV2.selection.result`（结果行为）—— 原版有独立的「结果行为」段
   ⇒ 我们只有同语言开关。
@@ -10264,7 +10272,7 @@ mouse out      {"textW":322,"docH":4112,"dlg":true}   // 不消失
 | import_export 本地备份 / 重置设置 | ✅ 补 | — |
 | import_export 账户同步 / Google Drive | ❌ 不补 | §3.2 登录与会员（云同步） |
 | about 运行提醒 | ✅ 补（仅真实数据） | — |
-| about 缓存与隐私 | ✅ 补（去掉「协助改善用户体验」） | §8 不采集任何遥测 |
+| about 缓存与隐私 | ✅ 补（含「协助改善用户体验」开关） | 见 F-158：该开关按原版补上，但本项目**不上报任何数据**（`telemetry` 仅作配置保真） |
 | about 帮助与反馈 / 联系与社区 | ❌ 不补 | §3.2 问题反馈/咨询客服 |
 | about 法律信息（用户协议/隐私政策/第三方许可） | ❌ 不补 | §3.2（2026-12-02 新增，见 F-130 §4） |
 | translation-rules 自动翻译规则优先级 / 不使用插件的网址 / 翻译所有内容的网址 / 按网址自动翻译 / 语言自动翻译 / 显示模式覆盖 / 译文样式适用网址 / 其他显示模式与译文样式规则 / 划词翻译规则 | ✅ 补 | 未排除 |
@@ -13152,3 +13160,48 @@ F-173 的修复不是「改了个控件样子」，而是真正消除了死规�
 
 > 顺带说明：`rules-web-add` / `rules-dual-web-add` 等 **URL 模式**仍用 `window.prompt` ——
 > 那是自由文本（支持 `*.example.com` 通配），语义上正确，不属本缺陷。
+
+---
+
+## F-175 · 修正 3 处过时文档 + 给划词自动朗读补行为测试（v0.0.168）
+
+巡查 `ALIGNMENT-ORIGINAL.md` 里仍标「未实现」的条目，发现**三处已经过时**
+（代码早已实现，文档没跟上）。这正是用户规约里「主动扫描并修正被本轮改动
+淘汰的旧描述」要求做的事。
+
+### ① 三处过时文档（已改）
+
+| 位置 | 旧描述 | 实际现状 |
+|---|---|---|
+| F-105 附近（`:7298`） | 「**自动朗读**（`enableAutoRead`）… 暂不实现」 | `src/content/selection/index.ts:405-437` 已用 `window.speechSynthesis` 实现 |
+| 同上 | 「**右键菜单入口** … 暂不实现」 | `src/background/index.ts:1299-1303` 已有 `chrome.contextMenus` |
+| F-104 附近（`:8005`） | 「有开关但未实现 TTS」 | 同上，已是真开关 |
+| 交付追踪表（`:10263`） | 「about 缓存与隐私 ✅ 补（**去掉**「协助改善用户体验」）」 | F-158 已补上该开关（配置保真，不上报数据） |
+
+### ② 给 `speakTranslation` 补行为测试（新增 3 条）
+
+巡查还发现一个**真实缺口**：TTS 的调用路径**零测试覆盖**
+（只有「开关写入 `enableAutoRead`」的配置测试）。也就是说，即使朗读函数坏了，
+门禁也不会报。
+
+于是：
+1. 把 `speakTranslation` 从模块内部函数改为 `export`（便于测试）；
+2. 新增 `tests/content/selection-tts.test.ts`，守三条**用户可观察**行为：
+   - 非空译文 ⇒ 真的调用 `speechSynthesis.speak()`（开关不是摆设）；
+   - 空 / 纯空白译文 ⇒ 不朗读；
+   - 浏览器不支持 TTS ⇒ 静默忽略、**不抛错**（不能因为没语音让翻译崩掉）。
+
+测试用 stub 替换 `window.speechSynthesis` + `SpeechSynthesisUtterance` +
+`document.documentElement.lang`，覆盖实现实际读取的三个全局量。
+
+### 结果
+
+- 单测 **2070 → 2073**（+3），全绿
+- `e2e` 31/31
+- 三处文档已与实际一致，读者不会再被误导
+
+### 教训
+
+「文档说未实现」不等于「真的没实现」。这轮三处里有四处标着未实现/已移除，
+实际都已落地 —— 若只信文档就会重复劳动或误判差距。
+**判据永远是可执行证据（读代码 + 跑测试），不是台账文字。**

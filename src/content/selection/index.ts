@@ -421,7 +421,7 @@ export async function runSelectionTranslation(
  * 本项目无远端子系统（SPEC §3.2）⇒ 改用 `window.speechSynthesis`
  * （同语言时读不出 ⇒ 静默跳过，不报错）。
  */
-function speakTranslation(text: string): void {
+export function speakTranslation(text: string): void {
   const trimmed = text.trim()
   if (!trimmed) return
   try {
