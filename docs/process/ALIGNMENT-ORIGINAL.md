@@ -12972,3 +12972,43 @@ for (const id of ['s-mode', 's-area', 's-position']) {
 
 ⇒ 这正是 skill 里「UI 对齐 = 界面 + **行为**」的必要性：三种假对齐里
 「③ 写了配置但消费端不认」是这次的形式，「② 渲染了但点了不写配置」才是本 BUG 的真身。
+
+---
+
+## F-171 · 场景服务选择器：原生 select 未隐藏（v0.0.164）
+
+交互验证（F-170 的延续）检查场景服务选择器时发现：
+
+| 项 | 修复前 | 修复后 |
+|---|---|---|
+| `#mh-service`（悬停页） | 原生 `<select>` **`display:block`、37 高，直接露在界面上** | 自绘 trigger，原生 `display:none` |
+| `#sel-service`（划词页） | 同上 | 同上 |
+
+写入本身是好的（`mouseHoverTranslationService` `inherit`→`bing` 实测生效）。
+
+### 根因
+
+`options-modern/index.ts:638` 的自绘包装循环只列了划词页 3 个 id：
+
+```ts
+for (const id of ['sel-icon-style', 'sel-icon-mode', 'sel-shortcut']) { … }
+```
+
+`mh-service` 不在其中 ⇒ 从未被包装。原版这里是
+`div.settings-v2-service-select`（自绘），我方把原生 `<select>` 直接摆出来了。
+
+### 修法
+
+把 `mh-service` 加进同一个循环（`sel-service` 已由别处包装）。
+
+### 修复后实测
+
+| 元素 | 数值 |
+|---|---|
+| `.settings-v2-service-select` 容器 | **554×34 = 原版** |
+| 自绘 trigger | 160×34「跟随网页翻译服务」 |
+| 原生 select | `display:none`、`settingsSelectCarrier='1'` |
+| 写入 | `inherit` → `bing` ✓ |
+
+> 说明：`554×34` 的容器尺寸此前一直是对的（`settings-v2-scene-service-row` 相关
+> CSS 未变），本轮修的是**容器里那个裸露的原生 select**。

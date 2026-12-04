@@ -635,7 +635,10 @@ function buildShell(): void {
   // 原版 details 里的三个下拉都是**自绘 compact trigger**
   // （`options-v2.css:912`：`min-height:29px; padding:4px 8px`，实测 82×29 / 124×29）。
   // 我方 HTML 是原生 `<select>`（37 高）⇒ 换成组件，原生节点降级为隐藏载体。
-  for (const id of ['sel-icon-style', 'sel-icon-mode', 'sel-shortcut']) {
+  // ⚠️ v0.0.164：`mh-service`（悬停页「服务」选择器）此前**没被包装** ⇒
+  //   原生 `<select>` 直接露在界面上（实测 `display:block`、37 高），
+  //   而原版是自绘 `div.settings-v2-service-select`（554×34）。
+  for (const id of ['sel-icon-style', 'sel-icon-mode', 'sel-shortcut', 'mh-service']) {
     const select = document.getElementById(id) as HTMLSelectElement | null
     if (!select || select.dataset.settingsSelectCarrier === '1') continue
     const handle = createSettingsSelect(

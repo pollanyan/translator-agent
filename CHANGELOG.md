@@ -4,6 +4,24 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.164 — 2026-12-04
+
+场景服务选择器：原生 `<select>` 未隐藏（ALIGNMENT F-171）。
+
+交互验证检查场景服务选择器时发现：`#mh-service`（悬停页）与 `#sel-service`（划词页）
+的**原生 `<select>` 直接露在界面上**（`display:block`、37 高），而原版是自绘
+`div.settings-v2-service-select`。写入本身是好的（实测 `inherit` → `bing` 生效）。
+
+根因：`options-modern/index.ts:638` 的自绘包装循环只列了划词页 3 个 id
+（`sel-icon-style` / `sel-icon-mode` / `sel-shortcut`），`mh-service` 不在其中。
+
+修法：把 `mh-service` 加进同一循环。
+
+修复后实测：容器 **554×34 = 原版**、自绘 trigger 160×34「跟随网页翻译服务」、
+原生 select `display:none` + `settingsSelectCarrier='1'`、写入仍正常。
+
+`check` 2070/2070、lint / format 全绿。
+
 ## 0.0.163 — 2026-12-04
 
 **真 BUG**：三个 legacy `<select>` 没有 change 监听 ⇒ 现代单选点不动（ALIGNMENT F-170）。
