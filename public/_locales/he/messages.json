@@ -2198,5 +2198,33 @@
   "ui_5969ecad": {
     "message": "No restorable glossary conflict snapshots.",
     "description": "当前没有可恢复的术语库冲突快照。"
+  },
+  "ui_10ffe321": {
+    "message": "Smart term extraction",
+    "description": "智能提取术语"
+  },
+  "ui_3dc50c5e": {
+    "message": "AI translation extracts terms automatically for later passages on this page so the wording stays consistent. Body text is translated in order and may be slightly slower. Requires batch translation \"enhanced mode\" and uses about 30% more tokens.",
+    "description": "AI 翻译时自动提取术语，用于当前网页的后续翻译，保持译法一致；正文会依次翻译，速度可能稍慢。需开启批量翻译“增强模式”，额外消耗约 30% 的 Token。"
+  },
+  "ui_3d865862": {
+    "message": "Show extracted terms",
+    "description": "显示提取结果"
+  },
+  "ui_ebb20864": {
+    "message": "When enabled, AI-extracted terms appear in the translated text of the page, in bilingual mode only. This does not affect extraction, application, or side-panel results.",
+    "description": "开启后，仅在双语模式下显示页面译文中的 AI 自动提取术语。此设置不影响术语提取、应用及侧边栏结果。"
+  },
+  "ui_64beb753": {
+    "message": "Sites supporting smart term extraction",
+    "description": "已支持智能提取术语的网站"
+  },
+  "ui_8d631cd6": {
+    "message": "View the full site list, or report a site that needs support",
+    "description": "查看完整站点列表，或反馈需要适配的网站"
+  },
+  "ui_173b0dba": {
+    "message": "Manage sites",
+    "description": "管理网站"
   }
 }

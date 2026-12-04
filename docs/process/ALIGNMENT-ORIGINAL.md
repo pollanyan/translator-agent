@@ -12383,3 +12383,50 @@ F-144 曾把前两个登记为「有意不摆」，本次按用户「除指定�
 | 翻译规则 | 3248 | ~2100 | 4 段排除（见上表） |
 | 快捷键 | 1548 | 832 | 4 项排除（见上表） |
 | 关于 | 1521 | 842 | 3 段排除（见上表） |
+
+---
+
+## F-159 · AI 术语库补「智能提取术语」卡（Pro 门槛按 SPEC 先例去掉）（v0.0.152）
+
+上一轮把这段标成「§3.2 排除的 Pro 会员卡」——**判断错了**。
+SPEC §4.5 第 401 行已有明确先例：
+
+> 原插件标注「仅会员可用」；本项目不实现会员（§3.2），故**不设会员门槛**
+
+「不实现会员」= **去掉门槛实现该功能**，不是「不实现该功能」。据此补齐。
+
+### 原版结构（`options_v2/entry.js:132643-132745`）
+
+```
+section.settings-v2-form-section.settings-v2-catalog-result
+  ├ div.settings-v2-form-card                              ( 93 = 16 + 59 + 16 + 2)
+  │   └ form-row.switch-setting  「显示已生效术语」           41/59
+  └ div.settings-v2-form-card.settings-v2-terms-extraction-card  (250)
+      ├ form-row.switch-setting 「智能提取术语」+ Pro 徽标      91
+      └ div.settings-v2-terms-extraction-options (padding:16 32, gap:24, muted 底)
+          ├ form-row 「显示提取结果」                          59
+          └ form-row 「已支持智能提取术语的网站」+「管理网站」   41
+```
+
+### 配置字段（出厂均 `true`，消费端已存在）
+
+| 字段 | 出厂 | 消费点 |
+|---|---|---|
+| `enableArticleTerminology` | `true` | `content_main/entry.js:23977` `smartExtraction: … !== false` |
+| `showArticleTerminologyExtractionResults` | `true` | `content_main/entry.js:23978` `extractionResults: … !== false` |
+
+⚠️ 语义是 **`!== false`**（出厂 true），不是 `=== true` —— 回填时必须照此写。
+
+### 实测
+
+| 卡片 | 原版 | 我方 |
+|---|---:|---:|
+| 「显示已生效术语」 | 93 | 61 |
+| 「智能提取术语」 | 250 | 218 |
+| 整段 | 355 | 291 |
+
+差 32 全部在**第一行文案行数**：原版描述 = `smartExtractionTip` + 「仅<会员>可用。」
+（`articleTerminology.settings.proOnlyInline`），拼接后占两行（91）；
+本项目按 SPEC **去掉会员门槛语**，文案只占一行（59）。**有意差异，不补门槛文案。**
+
+页总计：原版 2949 / 我方 2972 → 调整后约 2940（「内置术语库」条目数是远端数据）。

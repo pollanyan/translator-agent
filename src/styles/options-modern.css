@@ -4886,3 +4886,27 @@ body.settings-v2-body .settings-v2-rules-inner {
 body.settings-v2-body .settings-v2-about-card--stack > .hint:empty {
   display: none !important;
 }
+
+/* ── AI 术语库「智能提取术语」选项块（v0.0.152）─────────────────────────────
+   原版 `options-v2.css:643`：
+   ```
+   .settings-v2-terms-extraction-options {
+     display:flex; flex-direction:column; gap:24px;
+     padding:16px 32px; background:var(--settings-surface-muted);
+     border-top:1px solid var(--settings-border); border-radius:0 0 16px 16px }
+   ```
+   我方缺这条 ⇒ 两个选项行贴在一起、没有分隔底色（实测卡 161 vs 原版 250）。 */
+body.settings-v2-body .settings-v2-terms-extraction-options {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 16px 32px;
+  background: var(--settings-surface-muted);
+  border-top: 1px solid var(--settings-border);
+  border-radius: 0 0 16px 16px;
+}
+body.settings-v2-body .settings-v2-terms-extraction-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}

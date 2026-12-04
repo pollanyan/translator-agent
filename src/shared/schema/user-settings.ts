@@ -1454,6 +1454,26 @@ export const userSettingsSchema = z.looseObject({
   glossaries: z.array(z.object({ k: z.string(), v: z.string() })).default([]),
   /** 原版顶层 `enableRenderHtmlTag`（出厂 false）：为 true 时译文保留 HTML 标签。 */
   enableRenderHtmlTag: z.boolean().default(false),
+  /**
+   * 智能提取术语（原版 `enableArticleTerminology`，出厂 `true`）。
+   *
+   * 证据：`content_main/entry.js:23977` `smartExtraction:
+   * ctx.config.rawUserConfig?.enableArticleTerminology !== false`；
+   * 设置页「AI 术语库 › 结果行为」第二卡
+   * （`options_v2/entry.js:132670-132700`，文案 `articleTerminology.hover.smartExtraction`）。
+   * ⚠️ 原版该开关标 Pro 会员（`articleTerminology.settings.proOnlyInline`）；
+   * 按 SPEC §4.5 先例「原插件标注仅会员可用；本项目不实现会员（§3.2），
+   * 故**不设会员门槛**」⇒ 本项目直接可用。
+   */
+  enableArticleTerminology: z.boolean().default(true),
+  /**
+   * 显示提取结果（原版 `showArticleTerminologyExtractionResults`，出厂 `true`）。
+   *
+   * 证据：`content_main/entry.js:23978` `extractionResults:
+   * ctx.config.rawUserConfig?.showArticleTerminologyExtractionResults !== false`；
+   * 设置页同上区块的第三个开关。
+   */
+  showArticleTerminologyExtractionResults: z.boolean().default(true),
   /** 是否启用术语库。原版 `enableMachineTranslateTerms`（出厂 false）。 */
   enableMachineTranslateTerms: z.boolean().default(false),
   /** 术语域是否含自身。原版 `termsDomainWithSelf`（出厂 false）。 */

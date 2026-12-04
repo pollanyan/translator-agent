@@ -1690,6 +1690,48 @@
                   <input type="checkbox" id="p-terms-self" role="switch" />
                 </div>
               </div>
+              <!-- 原版 `entry.js:132670-132740`：第二卡「智能提取术语」+ 两个选项。
+                   ⚠️ 原版标 Pro 会员（`articleTerminology.settings.proOnlyInline`
+                   = 「仅会员可用」）；按 SPEC §4.5 先例「不设会员门槛」⇒ 本项目直接可用。 -->
+              <div class="settings-v2-form-card settings-v2-terms-extraction-card">
+                <div class="settings-v2-form-row settings-v2-switch-setting">
+                  <span>
+                    <strong data-i18n="ui_10ffe321">智能提取术语</strong>
+                    <small data-i18n="ui_3dc50c5e"
+                      >AI
+                      翻译时自动提取术语，用于当前网页的后续翻译，保持译法一致；正文会依次翻译，速度可能稍慢。需开启批量翻译“增强模式”，额外消耗约
+                      30% 的 Token。</small
+                    >
+                  </span>
+                  <input type="checkbox" id="p-terms-extraction" role="switch" />
+                </div>
+                <div class="settings-v2-terms-extraction-options">
+                  <div class="settings-v2-form-row settings-v2-switch-setting">
+                    <span>
+                      <strong data-i18n="ui_3d865862">显示提取结果</strong>
+                      <small data-i18n="ui_ebb20864"
+                        >开启后，仅在双语模式下显示页面译文中的 AI
+                        自动提取术语。此设置不影响术语提取、应用及侧边栏结果。</small
+                      >
+                    </span>
+                    <input type="checkbox" id="p-terms-extraction-results" role="switch" />
+                  </div>
+                  <div class="settings-v2-form-row">
+                    <span class="settings-v2-form-copy">
+                      <strong data-i18n="ui_64beb753">已支持智能提取术语的网站</strong>
+                      <small data-i18n="ui_8d631cd6">查看完整站点列表，或反馈需要适配的网站</small>
+                    </span>
+                    <button
+                      type="button"
+                      class="settings-v2-form-action"
+                      id="p-terms-extraction-sites"
+                      data-i18n="ui_173b0dba"
+                    >
+                      管理网站
+                    </button>
+                  </div>
+                </div>
+              </div>
             </section>
 
             <div class="settings-v2-catalog-card">

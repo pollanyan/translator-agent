@@ -5265,6 +5265,15 @@ function fillPreferences(settings: Record<string, unknown>): void {
   updateThemePreview()
   pTermsEnable.checked = settings.enableMachineTranslateTerms === true
   pTermsSelf.checked = settings.termsDomainWithSelf === true
+  // 原版语义是 `!== false`（出厂 true），不是 `=== true`。
+  const extraction = document.getElementById('p-terms-extraction') as HTMLInputElement | null
+  if (extraction) extraction.checked = settings.enableArticleTerminology !== false
+  const extractionResults = document.getElementById(
+    'p-terms-extraction-results',
+  ) as HTMLInputElement | null
+  if (extractionResults) {
+    extractionResults.checked = settings.showArticleTerminologyExtractionResults !== false
+  }
   const glossaries = Array.isArray(settings.glossaries)
     ? (settings.glossaries as GlossaryEntry[])
     : []
@@ -5276,6 +5285,10 @@ function fillPreferences(settings: Record<string, unknown>): void {
 }
 
 async function savePreferences(): Promise<void> {
+  const extractionToggle = document.getElementById('p-terms-extraction') as HTMLInputElement | null
+  const extractionResultsToggle = document.getElementById(
+    'p-terms-extraction-results',
+  ) as HTMLInputElement | null
   const terms = collectTerms()
   const pairs = pPairs.value
     .split('\n')
@@ -5299,6 +5312,10 @@ async function savePreferences(): Promise<void> {
         loadingTheme: pLoading.value,
         enableMachineTranslateTerms: pTermsEnable.checked,
         termsDomainWithSelf: pTermsSelf.checked,
+        // 原版 `content_main/entry.js:23977-23978` 的两个字段
+        // （`!== false` 语义 ⇒ 出厂 true）。
+        enableArticleTerminology: extractionToggle?.checked ?? true,
+        showArticleTerminologyExtractionResults: extractionResultsToggle?.checked ?? true,
         translationLanguagePairs: pairs,
       },
     },
@@ -5845,7 +5862,15 @@ function bindEvents(): void {
   // 中断整个 `init()`（详见 skill 的「删除节点 = 中断 init」）。
   // 逐控件自动保存（原版 `entry.js:132638-132900`：每个开关/输入 onChange 即
   // `saveSettings`）。`p-terms-add` 加行、两个开关、语言对文本域都会触发。
-  for (const id of ['p-terms-enable', 'p-terms-self', 'p-pairs', 'p-theme', 'p-loading']) {
+  for (const id of [
+    'p-terms-enable',
+    'p-terms-self',
+    'p-terms-extraction',
+    'p-terms-extraction-results',
+    'p-pairs',
+    'p-theme',
+    'p-loading',
+  ]) {
     document.getElementById(id)?.addEventListener('change', () => void savePreferences())
   }
   // 术语行是动态生成的 `<input class="t-k / t-v">` ⇒ 用事件委托（原版同样在
