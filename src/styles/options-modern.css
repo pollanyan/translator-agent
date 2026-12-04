@@ -5024,3 +5024,44 @@ body.settings-v2-body .settings-v2-general-developer-content .settings-v2-genera
 body.settings-v2-body #dev-status:empty {
   display: none !important;
 }
+
+/* ── 场景页外层 gap（v0.0.156）────────────────────────────────────────────
+   原版 `options-v2.css:882` `.settings-v2-hover-page { display:flex;
+   flex-direction:column; gap:32px }`，`:885` `.settings-v2-selection-page` 同款。
+   我方缺这两条 ⇒ 段高虽与原版逐段相同（悬停 134/135/239），
+   但页总高少 **64**（= 2×32 段间距）；划词页少 **128**（= 4×32）。
+   ⚠️ 段本身的 `padding/margin/border` 已由各 `-block` / `> .settings-v2-section`
+   规则归零，间距**只由这一层的 gap** 提供。 */
+/* ⚠️ 我方 panel 的类名是 `settings-v2-mouse-hover-page`（不是原版的
+   `settings-v2-hover-page`），且默认 `display:block` ⇒ 两条都要写，
+   并用更高特异性覆盖 block。 */
+body.settings-v2-body .settings-v2-hover-page,
+body.settings-v2-body .settings-v2-mouse-hover-page,
+body.settings-v2-body .settings-v2-selection-page {
+  display: flex !important;
+  flex-direction: column;
+  gap: 32px;
+}
+
+/* 划词页的 5 个段实际挂在 `div.settings-v2-panel.settings-v2-selection-translation-page`
+   的 `content-column-inner`（`display:contents`）里 ⇒ panel 本身必须是
+   flex 列，否则 `gap` 无处生效（实测页高 805 vs 原版 933，差 4×32）。 */
+/* 段在 `panel > section.section > .settings-v2-content-column-inner` 里。
+   ⚠️ 只让**外层 section** 变 `contents`；`content-column-inner` 必须保持
+   `display:flex`（它自己带 `gap:32px`）—— 把它也设成 contents 会让 gap 失效
+   （实测两次都是 805，段间 0 间距）。 */
+body.settings-v2-body .settings-v2-panel.settings-v2-selection-translation-page > section.section {
+  display: contents !important;
+}
+body.settings-v2-body
+  .settings-v2-panel.settings-v2-selection-translation-page
+  .settings-v2-content-column-inner {
+  display: flex !important;
+  flex-direction: column;
+  gap: 32px;
+}
+body.settings-v2-body .settings-v2-panel.settings-v2-selection-translation-page {
+  display: flex !important;
+  flex-direction: column;
+  gap: 32px;
+}

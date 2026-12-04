@@ -12599,3 +12599,55 @@ section.settings-v2-section.settings-v2-general-section
 `openExtensionPage` 等的是元素出现，但「翻译服务」页刚切过来时按钮还没完成布局（0×0）。
 修：点击前 `waitForFunction` 等尺寸 > 0，并等 `#svc-editor[open]` 再点 tab。
 实测连续多次稳定通过。
+
+---
+
+## F-163 · 场景页外层 gap：悬停 572 / 划词 933 = 原版（v0.0.156）
+
+12 页全量复扫，发现**悬停 -64、划词 -128** 是我此前没查清的差额。
+逐段量后发现：**段高本来就和原版逐段相同**，缺的是**段与段之间的 32px gap**。
+
+### 根因（两页各不相同，都是「外层容器没有 flex + gap」）
+
+原版 `options-v2.css:882` / `:885`：
+
+```css
+.settings-v2-hover-page     { display:flex; flex-direction:column; gap:32px }
+.settings-v2-selection-page { display:flex; flex-direction:column; gap:32px }
+```
+
+我方两种情况：
+
+1. **悬停页**：panel 类名是 `settings-v2-mouse-hover-page`（不是原版的
+   `hover-page`），且默认 `display:block` ⇒ 补一条带 `!important` 的 flex 规则。
+   实测 **508 → 572 = 原版 572**（段 134/135/239 一直是对的）。
+
+2. **划词页**：段挂在
+   `panel.settings-v2-selection-translation-page > section.section >
+   .settings-v2-content-column-inner` 里。**只让外层 `section` 变
+   `display:contents`，`content-column-inner` 必须保持 `display:flex`**
+   —— 把它也设成 contents 会让它自带的 `gap:32px` 失效（实测两次都停在 805）。
+   实测 **805 → 933 = 原版 933**（段 116/135/281/114/159 一直是对的）。
+
+### 教训
+
+「段高逐段相等但页高不等」⇒ 差额**一定在容器间距**，不要在段内找。
+两级排查：① panel 自身是否 `display:flex`；② 段与 panel 之间是否有
+`display:contents` / `display:block` 的中间层把 gap 吃掉。
+
+### 全量 12 页复扫结果（本轮后）
+
+| 页 | 原版 | 我方 | 差额来源 |
+|---|---:|---:|---|
+| 鼠标悬停 | 572 | **572** | ✅ 完全一致 |
+| 划词翻译 | 933 | **933** | ✅ 完全一致 |
+| 基本设置 | 2251 | 2557 | 段间距口径 + 首段起点（段高逐段相等） |
+| AI 专家 | 4207 | 4276 | 远端目录 61 vs 60 条 |
+| AI 术语库 | 2949 | 3029 | 远端术语库条目数 |
+| AI 精翻 | 114 | 101 | 开关行文案行数 |
+| 翻译服务 | 2227 | 809 | 服务数量 = 用户配置 |
+| 翻译规则 | 3248 | 1963 | §3.2 排除 4 段 |
+| 快捷键 | 1548 | 897 | §3.2 排除 2 段 + 2 行 |
+| 关于 | 1521 | 747 | §3.2 排除 3 段 |
+| 导入/导出 | 1207 | 781 | Drive 段（§3.2） |
+| 开发与调试 | 642 | 452 | 国家地区段（登录相关） |

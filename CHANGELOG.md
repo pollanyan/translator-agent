@@ -4,6 +4,24 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.156 — 2026-12-04
+
+场景页外层 gap —— 悬停 **572** / 划词 **933** = 原版（ALIGNMENT F-163）。
+
+12 页全量复扫发现：悬停 −64、划词 −128 是我此前没查清的差额。
+逐段量后发现**段高本来就和原版逐段相同**，缺的是**段间 32px gap**。
+
+- **悬停页**：panel 类名是 `settings-v2-mouse-hover-page`（非原版 `hover-page`）
+  且默认 `display:block` ⇒ 补 flex + gap。实测 508 → **572 = 原版**。
+- **划词页**：段挂在 `panel > section.section > .settings-v2-content-column-inner`。
+  只让外层 `section` 变 `contents`，`content-column-inner` **必须保持 flex**
+  （把它也设成 contents 会让它自带的 gap 失效，实测两次卡在 805）。
+  实测 805 → **933 = 原版**。
+
+教训：「段高逐段相等但页高不等」⇒ 差额一定在容器间距，不要在段内找。
+
+`check` 2071/2071、`e2e` 31/31、lint / format 全绿。
+
 ## 0.0.155 — 2026-12-04
 
 快捷键页逐段对齐（ALIGNMENT F-162）—— 最后一页没做过完整段级比对的。
