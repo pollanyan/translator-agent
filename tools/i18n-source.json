@@ -2238,5 +2238,13 @@
   "ui_a7f814c0": {
     "en": "Edit",
     "zh": "编辑"
+  },
+  "ui_649a24b7": {
+    "en": "Hold key to translate",
+    "zh": "按住按键翻译"
+  },
+  "ui_3db65e09": {
+    "en": "Translate the hovered paragraph while held.",
+    "zh": "按住时翻译鼠标所在段落。"
   }
 }

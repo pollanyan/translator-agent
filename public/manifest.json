@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
-  "version": "0.0.154",
+  "version": "0.0.155",
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
   "icons": {
@@ -66,22 +66,19 @@
       }
     },
     "toggleOnlyTransation": {
-      "description": "__MSG_cmdToggleOnlyTranslation__",
-      "suggested_key": {
-        "default": "Alt+D"
-      }
+      "description": "__MSG_cmdToggleOnlyTranslation__"
     },
     "toggleTranslateToThePageEndImmediately": {
-      "description": "__MSG_cmdToggleTranslateToPageEnd__",
-      "suggested_key": {
-        "default": "Alt+E"
-      }
+      "description": "__MSG_cmdToggleTranslateToPageEnd__"
     },
     "toggleTranslateTheMainPage": {
       "description": "__MSG_cmdToggleTranslateMainPage__"
     },
     "translateInputBox": {
-      "description": "__MSG_cmdTranslateInputBox__"
+      "description": "__MSG_cmdTranslateInputBox__",
+      "suggested_key": {
+        "default": "Alt+Shift+I"
+      }
     },
     "toggleTranslationMask": {
       "description": "__MSG_cmdToggleTranslationMask__"

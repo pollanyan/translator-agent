@@ -4,6 +4,31 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.155 — 2026-12-04
+
+快捷键页逐段对齐（ALIGNMENT F-162）—— 最后一页没做过完整段级比对的。
+
+**补齐「悬停翻译」段第一行**（`entry.js:116450`）：原版是
+`div.settings-v2-shortcut-setting` = copy（strong「按住按键翻译」+ small 说明）
++ **按键下拉**（写 `mouseHoverHoldKey`，与「鼠标悬停」页 `mh-trigger` 同字段）。
+段高 152 → **217 = 原版 217**。
+
+**修快捷键值显示 `—` 的真 BUG**：native 快捷键行用 `input.value` 取值，
+但 `fillShortcuts()` 与 DOM 重建有竞态 ⇒ 节点被替换时值为空。
+改为读 `chrome.runtime.getManifest().commands` 兜底 + `Alt+→⌥+` 符号化，
+现在显示 **`⌥+A`**（原版同款）。
+
+**出厂快捷键按用户裁决保持避让**（D-*）：原版 `Alt+A`/`Alt+W`/`Alt+I`；
+同装对比时会互顶 ⇒ 用 `Alt+Shift+T`/`Alt+Shift+W`/`Alt+Shift+I`。
+
+**修 e2e 偶发 `Node is either not clickable`**：点击 `#svc-add` 前等尺寸 > 0、
+等 `#svc-editor[open]` 再点 tab。
+
+实测：常用操作 203（原版 335，差 = 侧边栏/AI Write 两行 §3.2 排除）、
+悬停翻译 **217 = 原版**、页面与字幕 **477 = 原版**。
+
+`check` 2071/2071、`e2e` 31/31、lint / format / i18n 全绿。
+
 ## 0.0.154 — 2026-12-04
 
 补「开发与调试」页 + 剩余 8 个导航项逐条复核（ALIGNMENT F-161）。

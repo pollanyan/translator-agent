@@ -2298,5 +2298,13 @@
   "ui_a7f814c0": {
     "message": "编辑",
     "description": "编辑"
+  },
+  "ui_649a24b7": {
+    "message": "按住按键翻译",
+    "description": "按住按键翻译"
+  },
+  "ui_3db65e09": {
+    "message": "按住时翻译鼠标所在段落。",
+    "description": "按住时翻译鼠标所在段落。"
   }
 }

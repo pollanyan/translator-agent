@@ -12544,3 +12544,58 @@ section.settings-v2-section.settings-v2-general-section
 
 导航/section 11 → **12**、分隔线 10 → **11**、`.card-head` 10 → **11**、
 规格顺序表补 `developer`（在 `about` 之前 = 原版最后一项的实际位置）。
+
+---
+
+## F-162 · 快捷键页逐段对齐（v0.0.155）
+
+用户「不搞完不罢休」。快捷键页是最后一页没做过完整段级比对的。
+
+### 起始 vs 结果
+
+| 段 | 原版 | 起始 | 结果 |
+|---|---:|---:|---:|
+| 常用操作 | 335（4 行） | 203（2 行） | 203 |
+| 悬停翻译 | 217（2 行） | 152（1 行） | **217 = 原版** |
+| 圈选翻译 | 178 | — | 排除（DESIGN §11.3） |
+| 页面与字幕 | 477（6 行） | 477（6 行） | **477 = 原版** |
+| 指定翻译服务 | 113 | — | 排除（依赖侧边栏入口） |
+
+「常用操作」原版 4 行中 2 行是**侧边栏 / AI Write**（§3.2 排除），
+我方 2 行（翻译当前网页 / 翻译当前输入框）**内容与顺序与原版一致**。
+
+### ① 补「悬停翻译」段第一行（`entry.js:116450-116475`）
+
+原版是 `div.settings-v2-shortcut-setting`：
+`span.settings-v2-shortcut-copy`（`strong`「按住按键翻译」+ `small`「按住时翻译鼠标所在段落。」）
++ **按键下拉**（写 `mouseHoverHoldKey`，与「鼠标悬停」页的 `mh-trigger` 同一字段）。
+
+我方缺这一行 ⇒ 152（只有第二行 57）。补上并让两个下拉同步。
+
+### ② 快捷键值的真 BUG：显示 `—` 而非实际键
+
+「常用操作」第一行原本渲染成 `code.settings-v2-shortcut-native-value` = **`—`**，
+而原版是 **`⌥+A`**。
+
+根因（`general-layout.ts` 的 native 快捷键分支）：取值用的是
+`input.value`，但 `fillShortcuts()`（`options.js`）与本次 DOM 重建有先后竞态
+—— 节点被替换时 input 还是空的。
+
+修：加 `SHORTCUT_COMMAND_IDS` 映射 + 直接读 `chrome.runtime.getManifest().commands`
+作兜底，并做 `Alt+ → ⌥+` / `Shift+ → ⇧+` 的符号化（原版显示 `⌥+A`）。
+实测现在显示 **`⌥+A`**。
+
+### ③ 出厂快捷键：用户 2026-12-04 裁决「保持避让」
+
+原版出厂 `Alt+A` / `Alt+W` / `Alt+I`；同装原版对比时同键会互顶，
+`tests/e2e/extension.test.ts:202` 有专门护栏。用户裁决 **B：保持避让** ⇒
+我方用 `Alt+Shift+T` / `Alt+Shift+W` / `Alt+Shift+I`。
+
+> 这是**有意差异**（D-*），理由：对比矩阵要求同一浏览器可同时安装原版与本扩展。
+
+### ④ e2e 偶发 `Node is either not clickable`
+
+`config-ui.test.ts` 的 `page.click('#svc-add')` 偶发失败（同一条先失败后通过）：
+`openExtensionPage` 等的是元素出现，但「翻译服务」页刚切过来时按钮还没完成布局（0×0）。
+修：点击前 `waitForFunction` 等尺寸 > 0，并等 `#svc-editor[open]` 再点 tab。
+实测连续多次稳定通过。

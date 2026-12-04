@@ -3540,6 +3540,17 @@ function fillMouseHoverSettings(settings: Record<string, unknown>): void {
       ? (settings.generalRule as Record<string, unknown>)
       : {}
   mhTrigger.value = String(rule.mouseHoverHoldKey ?? 'Off')
+  // 「快捷键」页的同一字段（原版 `shortcuts.hoverHoldTitle` 行，`entry.js:116450`）
+  // 与「鼠标悬停」页共用 `mouseHoverHoldKey` ⇒ 两处下拉保持同值。
+  const mhShortcut = document.getElementById('mh-trigger-shortcut') as HTMLSelectElement | null
+  if (mhShortcut) {
+    if (mhShortcut.options.length === 0) {
+      for (const opt of Array.from(mhTrigger.options)) {
+        mhShortcut.appendChild(opt.cloneNode(true))
+      }
+    }
+    mhShortcut.value = mhTrigger.value
+  }
   mhEffect.value = String(rule.mouseHoverEffect ?? 'translateRestore')
   // 原版 `options_v2/entry.js:138561`：长按延迟（只在「+ 长按鼠标左键」时显示）。
   mhDelay.value = String(rule.mousePressHoldTranslateDelay ?? 800)
@@ -4096,6 +4107,19 @@ function fillShortcuts(): void {
     const input = document.getElementById(elementId) as HTMLInputElement | null
     if (input) input.value = commands[commandId]?.suggested_key?.default ?? ''
   }
+  // 原版「悬停翻译」段第一行（`settingsV2.shortcuts.hoverHoldTitle`）展示的是
+  // **`mouseHoverHoldKey`** 的值（内容脚本监听的按键，不是 Chrome 命令），
+  // `Off` 时显示「不做任何事情」（`mouseHoldKeyOff`）。
+  void send<{ value?: { generalRule?: { mouseHoverHoldKey?: string } } }>({
+    type: 'config:get',
+    payload: {},
+  }).then((response) => {
+    if (!response.ok) return
+    const input = document.getElementById('k-hover-hold') as HTMLInputElement | null
+    if (!input) return
+    const key = response.data?.value?.generalRule?.mouseHoverHoldKey ?? 'Off'
+    input.value = key === 'Off' ? t('ui_ffb2b1da') : key
+  })
 }
 
 // —— 导入 / 导出 / 重置（原版 options/entry.js:46022 `O_()`）——

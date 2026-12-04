@@ -160,6 +160,20 @@ function createEl<T extends HTMLElement = HTMLElement>(tag: string, className = 
  * ⚠️ **保留 `hidden` 属性** —— 原版有「条件显示行」（如悬停翻译的
  * 「鼠标长按延迟」只在触发键 = 长按左键时出现，`options_v2/entry.js:138561`）。
  */
+/** input id → Chrome 命令 id（与 `options.js` 的 `SHORTCUT_INPUTS` 同源）。
+ *  用于在 `fillShortcuts()` 尚未运行时仍能显示出厂快捷键（v0.0.155）。 */
+const SHORTCUT_COMMAND_IDS: Record<string, string> = {
+  'k-toggle-page': 'toggleTranslatePage',
+  'k-input-box': 'translateInputBox',
+  'k-hover-direct': 'toggleMouseHoverTranslateDirectly',
+  'k-toggle-whole': 'toggleTranslateTheWholePage',
+  'k-main-page': 'toggleTranslateTheMainPage',
+  'k-mask': 'toggleTranslationMask',
+  'k-to-page-end': 'toggleTranslateToThePageEndImmediately',
+  'k-toggle-only': 'toggleOnlyTransation',
+  'k-video-sub': 'toggleVideoSubtitlePreTranslation',
+}
+
 export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
   const label = row.querySelector<HTMLElement>('label')
   const hint = row.querySelector<HTMLElement>('.hint')
@@ -341,7 +355,23 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
         if (hasManagedHint) {
           // `settings-v2-shortcut-native-value`：140x40、居中、#999、1px 描边。
           const code = createEl('code', 'settings-v2-shortcut-native-value')
-          code.textContent = input.value.trim() || '—'
+          // ⚠️ v0.0.155：`fillShortcuts()`（`options.js`）可能晚于本次 DOM 重建，
+          //   也可能早于它（节点被替换）⇒ 直接读 `chrome.runtime.getManifest()`
+          //   的出厂命令值作兜底，否则会渲染成 `—`（实测本应 `⌥+A`）。
+          const manifestCommand = SHORTCUT_COMMAND_IDS[input.id]
+          let value = input.value.trim()
+          if (!value && manifestCommand) {
+            try {
+              const cmds = chrome.runtime.getManifest().commands ?? {}
+              const raw = (cmds as Record<string, { suggested_key?: { default?: string } }>)[
+                manifestCommand
+              ]?.suggested_key?.default
+              if (raw) value = raw.replace(/Alt\+/, '⌥+').replace(/Shift\+/, '⇧+')
+            } catch {
+              // 非扩展上下文（单测桩）⇒ 保持空
+            }
+          }
+          code.textContent = value || '—'
           modernRow.appendChild(code)
         } else {
           // 录制框：原版 `input.shortcut-recorder__input`（140x40、居中、16px）。

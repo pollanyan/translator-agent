@@ -125,7 +125,19 @@ describeE2E('配置界面 E2E（options / popup）', () => {
   it('options 页加载出 7 家内置提供商与模型目录', async () => {
     const page = await openExtensionPage('options.html', '#svc-add')
     // 2026-11-14：编辑表单默认隐藏 ⇒ 先展开，再切到「第三方模型提供商」Tab
+    // ⚠️ 偶发 `Node is either not clickable`（实测同一条先失败后通过）：
+    //   `openExtensionPage` 等的是 `#svc-add` 出现，但它所在的「翻译服务」页
+    //   刚切过来时按钮可能还没完成布局（0×0）⇒ 先等它拿到尺寸再点。
+    await page.waitForFunction(
+      () => {
+        const el = document.getElementById('svc-add')
+        const r = el?.getBoundingClientRect()
+        return !!r && r.width > 0 && r.height > 0
+      },
+      { timeout: 10_000 },
+    )
     await page.click('#svc-add')
+    await page.waitForSelector('#svc-editor[open]', { timeout: 10_000 })
     await page.click('.tab[data-panel="pane-catalog"]')
     await page.waitForSelector('#pane-catalog.active')
     const providerCount = await page.$$eval('#b-provider option', (els) => els.length)
@@ -232,7 +244,19 @@ describeE2E('配置界面 E2E（options / popup）', () => {
   it('AI 通用设置可保存并在刷新后读回（2026-11-14：随模型配置 · 服务级）', async () => {
     const page = await openExtensionPage('options.html', '#svc-add')
     // AI 通用设置随模型配置 ⇒ 在编辑表单里（默认隐藏，先展开）
+    // ⚠️ 偶发 `Node is either not clickable`（实测同一条先失败后通过）：
+    //   `openExtensionPage` 等的是 `#svc-add` 出现，但它所在的「翻译服务」页
+    //   刚切过来时按钮可能还没完成布局（0×0）⇒ 先等它拿到尺寸再点。
+    await page.waitForFunction(
+      () => {
+        const el = document.getElementById('svc-add')
+        const r = el?.getBoundingClientRect()
+        return !!r && r.width > 0 && r.height > 0
+      },
+      { timeout: 10_000 },
+    )
     await page.click('#svc-add')
+    await page.waitForSelector('#svc-editor[open]', { timeout: 10_000 })
     await page.click('.tab[data-panel="pane-catalog"]')
     await page.waitForSelector('#pane-catalog.active')
     // 2026-11-29（用户要求 1）：翻译通用设置默认收起 ⇒ 先展开。
@@ -253,7 +277,19 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     await page.reload({ waitUntil: 'domcontentloaded' })
     // 刷新后编辑态收起 ⇒ 先展开再回读
     await page.waitForSelector('#svc-add', { timeout: 10_000 })
+    // ⚠️ 偶发 `Node is either not clickable`（实测同一条先失败后通过）：
+    //   `openExtensionPage` 等的是 `#svc-add` 出现，但它所在的「翻译服务」页
+    //   刚切过来时按钮可能还没完成布局（0×0）⇒ 先等它拿到尺寸再点。
+    await page.waitForFunction(
+      () => {
+        const el = document.getElementById('svc-add')
+        const r = el?.getBoundingClientRect()
+        return !!r && r.width > 0 && r.height > 0
+      },
+      { timeout: 10_000 },
+    )
     await page.click('#svc-add')
+    await page.waitForSelector('#svc-editor[open]', { timeout: 10_000 })
     await page.click('.tab[data-panel="pane-catalog"]')
     await page.$eval('#b-ai-settings', (el) => ((el as HTMLDetailsElement).open = true))
     await page.waitForFunction(
@@ -314,10 +350,9 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     // 配置存在整包 settings 里（不是独立的 `glossaries` 键）⇒ 用站内轮询读回。
     // ⚠️ 不能用 `waitForFunction(async () => …)`：Puppeteer 对 async 谓词的
     // 返回值处理不稳定（实测一直超时，但同一动作在探针里确实写入了）。
-    await page.waitForFunction(
-      () => document.querySelectorAll('#p-terms tr').length > 0,
-      { timeout: 10_000 },
-    )
+    await page.waitForFunction(() => document.querySelectorAll('#p-terms tr').length > 0, {
+      timeout: 10_000,
+    })
     const saved = await page.evaluate(
       () =>
         new Promise<{ k: string; v: string }[]>((resolve) => {
