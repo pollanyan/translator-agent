@@ -17478,3 +17478,76 @@ after body: {"h1":"翻译", "anyDT":0, "hdr":[null,null]}  ← 切 body：清残
 ### 验证
 
 `check` **2134/2134**。
+
+---
+
+## F-245 · 回退 F-244 的错误修复，改修真正的缺陷：`body` 口径清空 `excludeSelectors`（v0.0.246）
+
+### 一、F-244 的修复站不住，已回退
+
+F-244 把 `paragraphMinWordCount` 补进 `CONSUMED_RULE_FIELDS`，理由看似充分
+（14 条站点规则写 `2` 却被静默丢弃）。**但真机实采直接否定了它**：
+
+原版 `P4-C1`（维基 `Translation`，双语×Google）的 421 段里，
+**92 个单字词段全部照译**：
+
+```
+Contents · hide · (Top) · Etymology · Theories · Translators
+Notes · References · Bibliography · Translation …
+（kind 全为 inline）
+```
+
+`scanner.ts` 的 `meetsParagraphThreshold` 处本来就有这条告警：
+
+> 不能额外加「词数 ≥ minWordCount」的条件 —— 维基规则的
+> `paragraphMinWordCount: 2` 会把 `Search` / `Donate` / `Contents` /
+> `Appearance` 这类**一个词的 UI 标签全部误杀（原版照译，实采有 60+ 段）**。
+
+⇒ **已回退**，白名单保持不含 `paragraphMinWordCount`；单测改为断言
+「**故意不在**白名单」（`tests/shared/site-rules.test.ts`）。
+
+### 二、真正的缺陷：`body` 口径清空了站点规则的 `excludeSelectors`
+
+`buildScanOptions()` 里 `body` 分支原写：
+
+```ts
+const limited = translationArea === 'main'
+  ? applyPreTranslateLimiter(rule, ...)
+  : { selectors: [], excludeSelectors: [] }     // ← 全部清空
+```
+
+依据是 `Si()`（`entry.js:20389`）：
+
+```js
+if (e.state.translationArea === "body") { selectors = []; o = []; excludeSelectorsRegexes = {} }
+```
+
+**但原版实际运行结果与之矛盾**，两条硬证据：
+
+| 证据 | 含义 |
+|---|---|
+| 原版 `translateTheWholePage` 与 `translateTheMainPage` 在同一页产出**完全相同**（127 wrappers / header 0 / TOC true）| `body` 并未变成「页头页脚照译」|
+| 原版实采 `P4-C1` 的 **`<footer>` 段落数 = 0** | `[default-translate]`（`excludeSelectors` 成员）**依然生效** ⇒ **没被清空** |
+
+清空的直接后果：维基站点规则的 `.vector-header`（`excludeSelectors` 成员）
+失效 ⇒ 我方多译 `Donate` / `Create account` / `Log in` **3 段**。
+
+### 三、修复与验证
+
+`body` 口径改为**保留**站点规则的 `selectors` / `excludeSelectors`
+（`preTranslateLimiter` 仍只在 `main` 生效——那是它自己的语义）；
+`excludeSelectorsRegexes` 仍按 `Si()` 在 `body` 下清空。
+
+**真机并排验证（维基 `Translation`，双语×Bing，`area: body`）**：
+
+| 项 | 原版 | 我方（修复前）| 我方（修复后）|
+|---|---:|---:|---:|
+| 总 wrapper | 117 | 134 | **117** ✅ |
+| `header li` 带 wrapper | 0 | 3 | **0** ✅ |
+| TOC 带 wrapper | true | true | **true** ✅ |
+| `<footer>` 含中文 | false | false | **false** ✅ |
+| `#firstHeading` | `Translation  翻译` | 同 | **同** ✅ |
+
+### 四、验证
+
+`check` **2139/2139**。

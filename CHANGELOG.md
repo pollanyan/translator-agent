@@ -4,6 +4,51 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.246 — 2026-12-06
+
+回退 F-244 的错误修复 + 改修真正的缺陷：`body` 口径清空 `excludeSelectors`（ALIGNMENT F-245）。
+
+**一、F-244 站不住，已回退**
+
+F-244 把 `paragraphMinWordCount` 补进白名单。但原版实采 `P4-C1` 的 421 段里
+**92 个单字词段全部照译**（`Contents` / `hide` / `(Top)` / `Etymology` /
+`Notes` / `References` …，`kind` 全为 `inline`）。
+
+`scanner.ts` 的 `meetsParagraphThreshold` 处本来就有这条告警：
+「维基规则 `paragraphMinWordCount: 2` 会把一个词的 UI 标签全部误杀（原版照译）」。
+
+⇒ 白名单保持不含该字段；单测改为断言「**故意不在**白名单」。
+
+**二、真正的缺陷**
+
+`buildScanOptions()` 的 `body` 分支清空了站点规则的 `selectors` / `excludeSelectors`，
+依据是 `Si()`（`entry.js:20389`）。但原版实际行为与之矛盾：
+
+| 证据 | 含义 |
+|---|---|
+| 原版 `translateTheWholePage` 与 `translateTheMainPage` 产出**完全相同** | `body` 并未变成「页头页脚照译」|
+| 原版实采 `P4-C1` 的 `<footer>` 段落数 = **0** | `[default-translate]` 依然生效 ⇒ **没被清空** |
+
+清空后果：维基 `.vector-header`（站点规则 `excludeSelectors` 成员）失效
+⇒ 多译 `Donate` / `Create account` / `Log in` 3 段。
+
+**三、修复**
+
+`body` 口径改为保留站点规则的 `selectors` / `excludeSelectors`
+（`preTranslateLimiter` 仍只在 `main` 生效）；
+`excludeSelectorsRegexes` 仍按 `Si()` 在 `body` 下清空。
+
+**四、真机并排验证（维基 Translation，双语×Bing，area: body）**
+
+| 项 | 原版 | 修复前 | 修复后 |
+|---|---:|---:|---:|
+| 总 wrapper | 117 | 134 | **117** |
+| header li 带 wrapper | 0 | 3 | **0** |
+| TOC 带 wrapper | true | true | **true** |
+| footer 含中文 | false | false | **false** |
+
+`check` 2139/2139。
+
 ## 0.0.245 — 2026-12-06
 
 修：站点规则的 `paragraphMinWordCount` 被静默丢弃，14 条规则失效（ALIGNMENT F-244）。

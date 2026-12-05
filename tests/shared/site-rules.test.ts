@@ -309,15 +309,17 @@ describe('toArray', () => {
 })
 
 describe('CONSUMED_RULE_FIELDS 白名单（站点规则字段不能静默丢弃）', () => {
-  it('`paragraphMinWordCount` 与 `paragraphMinTextCount` 成对存在', () => {
-    // 2026-12-06 修：此前只有后者在白名单里 ⇒ 14 条站点规则的
-    // `paragraphMinWordCount: 2`（wikipedia / twitter / stackoverflow /
-    // reddit / discord / ebay / amazon …）被静默丢弃，全部回落到出厂 1。
-    // 后果：维基 `<header>` 里 1 个词的 `Donate` / `Log in` 被翻译（原版不翻）。
-    assert.ok(
+  it('`paragraphMinWordCount` 故意不在白名单（原版对单字词段照译）', () => {
+    // 2026-12-06 复核：曾试图把 paragraphMinWordCount 补进白名单，理由看似充分
+    // （14 条站点规则写 2，却被静默丢弃）。但**站不住**——原版实采 P4-C1 里
+    // 92 个单字词段全部照译（Contents / hide / (Top) / Etymology / Note
+    // …，kind 全为 inline）。scanner.ts 的 meetsParagraphThreshold 处也有
+    // 同样的告警。⇒ 白名单保持不含该字段，与 scanner 的实际口径一致。
+    assert.equal(
       CONSUMED_RULE_FIELDS.has('paragraphMinWordCount'),
-      'paragraphMinWordCount 必须在白名单里，否则站点规则的单字词门槛失效',
+      false,
+      'paragraphMinWordCount 不应进白名单：原版对单字词 UI 标签照译',
     )
-    assert.ok(CONSUMED_RULE_FIELDS.has('paragraphMinTextCount'), '对照组：本就应在白名单里')
+    assert.ok(CONSUMED_RULE_FIELDS.has('paragraphMinTextCount'), '对照组：本就在白名单里')
   })
 })

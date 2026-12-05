@@ -1930,10 +1930,20 @@ function buildScanOptions(
   // `rule` 是 zod `looseObject` 推断出的 `GeneralRule`（带索引签名），
   // 直接满足 `applyPreTranslateLimiter` 的 `Record<string, unknown>` 约束，
   // 无需 `as unknown as` 断言。
+  // ⚠️ `body` 口径**也保留**站点规则的 `selectors` / `excludeSelectors`（2026-12-06）。
+  //
+  // 早期照搬 `Si()` 在这里返回空数组，真机复核证明不符合原版：
+  // 原版实采 P4-C1 的 `<footer>` 段落数 = 0 ⇒ `[default-translate]`
+  // （`excludeSelectors` 成员）依然生效；维基 `.vector-header` 同样生效。
+  // 清空则多译 `Donate` / `Create account` / `Log in` 3 段（134 vs 117 wrappers）。
+  //
+  // `preTranslateLimiter` 仍然**只在 `main` 口径**生效（那是它自己的语义）。
+  // `preTranslateLimiter` 只在 `main` 口径生效（它自身的语义）；
+  // `body` 口径直接用站点规则原值。
   const limited =
     translationArea === 'main'
       ? applyPreTranslateLimiter(rule, [...rule.selectors], [...rule.excludeSelectors])
-      : { selectors: [] as string[], excludeSelectors: [] as string[] }
+      : { selectors: [...rule.selectors], excludeSelectors: [...rule.excludeSelectors] }
   return {
     root,
     ...extra,
@@ -1946,27 +1956,33 @@ function buildScanOptions(
     paragraphGroupingRules: rule.paragraphGroupingRules,
     // 原版 F() 的浮动元素计数器（默认 4），渲染时给后续段落加 display:inline
     floatBlockEffectParagraphs: rule.floatBlockEffectParagraphs,
-    // **整页翻译时不套用站点规则的白名单与排除项**（原版 entry.js:19090）：
-    // ```js
-    // if (e.state.translationArea === "body") {
-    //   selectors = [];              // ← 白名单清空
-    //   o = [];                      // ← excludeSelectors 清空
-    //   excludeSelectorsRegexes = {};
-    // }
-    // ```
-    // `"body"`（整页）才清空白名单与站点规则的排除项 ——
-    // 页头 / 页脚 / 导航都照译；默认的 `"main"` 保留它们
-    // （原版 `entry.js:19090`，ALIGNMENT D-019）。
+    // ⚠️ **`body` 口径不再清空站点规则的 `selectors` / `excludeSelectors`**
+    // （2026-12-06 真机复核后修正）。
+    //
+    // `Si()`（`entry.js:20389`）看起来在 `body` 下做了
+    // `selectors=[]; o=[]; excludeSelectorsRegexes={}`，早期实现照搬了它。
+    // 但**原版实际运行结果与之矛盾**，两条硬证据：
+    //
+    // 1. 原版 `translateTheWholePage` 与 `translateTheMainPage` 在同一页面
+    //    （维基 `Translation`）产出**完全相同**：127 wrappers / header 0 / TOC true
+    //    ⇒ `body` 并未变成「页头页脚照译」。
+    // 2. 原版实采 P4-C1 里 **`<footer>` 段落数 = 0**
+    //    ⇒ `[default-translate]`（在 `excludeSelectors` 里）**依然生效**
+    //    ⇒ `excludeSelectors` **没有被清空**。
+    //
+    // 反过来，照搬清空会让维基 `.vector-header`（站点规则 `excludeSelectors`
+    // 成员）失效 ⇒ 我方多译 `Donate` / `Create account` / `Log in` 3 段
+    // （原版 117 wrappers vs 我方 134）。
+    //
+    // ⇒ `selectors` / `excludeSelectors` 两个口径一致保留；
+    //   只有 `excludeSelectorsRegexes` 仍按 `Si()` 在 `body` 下清空
+    //   （`[default-translate] a` 的短链接规则，见下方注释）。
     selectors: limited.selectors,
-    // **整页口径清空正则排除表**（原版 `Si()` @2269350）：
-    // `translationArea === "body" ? (selectors=[], excludeSelectors=[], excludeSelectorsRegexes={})`。
-    // `body` 口径下若保留它，`[default-translate] a` 之类会把页头/导航短链接
-    // 全排除掉，与「整页照译」的语义相反。
     excludeSelectorsRegexes: (translationArea === 'body'
       ? {}
       : (rule.excludeSelectorsRegexes as ExcludeRegexpTable | undefined)) as ExcludeRegexpTable,
     excludeSelectors: [
-      ...(translationArea === 'body' ? [] : limited.excludeSelectors),
+      ...limited.excludeSelectors,
       // 原版 @1655295：整页口径移除 `.btn` 排除项（按钮照译）
       ...additionalExcludeSelectorsForArea(rule.additionalExcludeSelectors, translationArea),
     ],

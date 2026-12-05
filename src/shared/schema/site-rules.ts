@@ -79,14 +79,16 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   // 「无需翻译」的正则（原版 `generalRule.noTranslateRegexp`，`$d()` mK_2.js:10919）
   'noTranslateRegexp',
   'paragraphMinTextCount',
-  // ⚠️ `paragraphMinWordCount` 必须与 `paragraphMinTextCount` 成对（2026-12-06 修）。
-  // 此前只有后者在白名单里 ⇒ 站点规则的 `paragraphMinWordCount` 被静默丢弃，
-  // 一律回落到出厂 `1`。受影响规则 **14 条**，含
-  // wikipedia / twitter / stackoverflow / reddit / discord / ebay / amazon
-  // —— 它们都写 `paragraphMinWordCount: 2`（「单字词不成段」）。
-  // 实测后果：维基 `<header>` 里 1 个词的 `Donate` / `Log in` 菜单项
-  // 本该被段落门槛挡掉，却因门槛是 1 而被翻译（原版不翻）。
-  'paragraphMinWordCount',
+  // ⚠️ **`paragraphMinWordCount` 故意不在白名单里**（2026-12-06 复核后确认）。
+  //
+  // 曾试图补进来（让站点规则的 2 生效），但**站不住**：原版实采 P4-C1 里
+  // **92 个单字词段全部照译**（`Contents` / `hide` / `(Top)` / `Etymology` /
+  // `Theories` / `Notes` / `References` / `Bibliography` …，`kind` 全是 `inline`）。
+  // `scanner.ts` 的 `meetsParagraphThreshold` 处也有同样的告警：
+  // 「不能额外加词数条件 —— 维基规则 2 会把一个词的 UI 标签全部误杀」。
+  //
+  // ⇒ 原版对这些段**不施加** `paragraphMinWordCount`。白名单保持不含该字段，
+  // 与 `scanner.ts` 的实际门槛口径（只按 `minTextCount`）一致。
   // v1.35.4：导航/表格行二次切分（出厂空，站点规则可开启）
   'paragraphGroupingRules',
   // 站点**建议**的翻译模式（原版 popup `ctx.rule.translationMode`，
