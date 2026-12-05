@@ -17854,3 +17854,79 @@ base.test.ts  protocol.test.ts  registry.test.ts  resolver.test.ts
 ### 验证
 
 `engines.test.ts` **13/13**；`check` **2152/2152**（原 2139 + 13）。
+
+---
+
+## v0.0.252 · `options-modern` 是活代码（4204 行）+ 两套 id 体系是有意分离
+
+### 一、`options-modern/` 不是死代码
+
+`public/options.html:3794` **真的引用了** `options-modern-shell.js`：
+
+```html
+<script src="options-modern-shell.js"></script>
+```
+
+且 `scripts/build.mjs:41` 有独立入口：
+
+```js
+{ entry: 'src/ui/options-modern/index.ts', out: 'options-modern-shell.js', platform: 'browser' }
+```
+
+运行时产物 `dist/options-modern-shell.js` 里能查到 `ORIGINAL_SEARCH_REGISTRY`
+（154 条）与「开发者模式」等文案 ⇒ **搜索功能是活的**。
+
+模块规模：`general-layout` / `index` / `search-index` / `search-registry` **合计 4204 行**。
+
+### 二、两套 id 体系**有意分离**，不是 bug
+
+一度怀疑「`search-registry` 的 `route` 与 DOM 的 `data-section-target` 不一致
+⇒ 搜索跳转失败」。查证后**推翻**：
+
+| 体系 | 取值 | 用途 |
+|---|---|---|
+| `ALL_ITEMS[].hash` | `#selection-translation`（连字符）| **URL 哈希**（`location.hash`）|
+| `ALL_ITEMS[].section` / `<a data-section-target>` | `selection_translation`（下划线）| **DOM 分区切换** |
+| `ORIGINAL_SEARCH_REGISTRY[].route` | `selection-translation`（连字符）| 与 `hash` 去掉 `#` 同源 |
+
+`navigateToTarget(entry)`（`options-modern/index.ts:1000`）的流程：
+
+```ts
+const hash = `${entry.routeHash}?target=${encodeURIComponent(entry.id)}`
+location.hash = hash
+const navItem = ALL_ITEMS.find((i) => i.hash === entry.routeHash)
+if (navItem?.section) activate(navItem.section, hash, false)   // ← 用 section 切页
+applyRouteTarget(entry.id)
+```
+
+⇒ **`routeHash` 给 URL、`section` 给 DOM**，两者由 `ALL_ITEMS` 显式配对。
+`selection-translation`（hash）↔ `selection_translation`（section）是**正确映射**。
+
+我的探针用 `route` 去匹配 `[data-nav]` 属于**用错体系**，不是产品缺陷。
+
+### 三、顺带确认：设置页元素覆盖率
+
+按正确体系（点 `ALL_ITEMS[].section` 对应分区）抽查后，
+`mouse_hover` 路由 **全部命中**；其余缺失项逐条归属：
+
+| 路由 | 缺失 | 归属 |
+|---|---|---|
+| `developer` | 8/8 | §3.2（开发者面板）|
+| `input` | 12/12 | §3.2（输入框翻译）|
+| `subtitle` | 20/20 | §3.2（视频字幕）|
+| `manga` | 7/7 | §3.2（漫画/图片）|
+| `floating` | 10/10 | §3.2（悬浮球）|
+| `area-translation` | 3/3 | §3.2（圈选）|
+| `translation-rules` | 3/11 | §3.2（floating / input / ai-writing 三个规则段）|
+| `services` | 3/6 | §3.2（subtitle / area-translation / input 三服务）|
+| `import_export` | 1/5 | §3.2（Google Drive 登录）|
+| `about` | 3/6 | §3.2（帮助 / 社区 / 法务）|
+| `general` | 1/23 | **待查**：`advanced.line-break-max-characters` |
+| `terms` | 5/6 | **待查**：`terms.catalog` 等 |
+| `shortcuts` | 8/20 | §3.2（sidePanel / 触屏 / 圈选快捷键）|
+
+⇒ **仅 2 项待查**（`general` 1 项、`terms` 5 项），其余**全部是 §3.2 排除**。
+
+### 四、验证
+
+`check` **2152/2152**；`e2e` **48/48**。

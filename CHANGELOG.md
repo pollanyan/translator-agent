@@ -4,6 +4,38 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.252 — 2026-12-06
+
+options-modern 是活代码（4204 行）+ 两套 id 体系是有意分离（ALIGNMENT 新增章节）。
+
+**一、options-modern 不是死代码**
+
+`public/options.html:3794` 真的引用 `options-modern-shell.js`，且 `build.mjs:41`
+有独立入口。运行时产物里能查到 `ORIGINAL_SEARCH_REGISTRY`（154 条）⇒ 搜索是活的。
+模块合计 **4204 行**。
+
+**二、两套 id 体系有意分离（推翻了「命名不一致是 bug」的怀疑）**
+
+| 体系 | 取值 | 用途 |
+|---|---|---|
+| `ALL_ITEMS[].hash` | `#selection-translation` | URL 哈希 |
+| `ALL_ITEMS[].section` / `data-section-target` | `selection_translation` | DOM 分区切换 |
+| `search-registry[].route` | `selection-translation` | 与 hash 去 `#` 同源 |
+
+`navigateToTarget()` 用 `routeHash` 改 URL、用 `section` 切页，由 `ALL_ITEMS` 显式配对。
+我的探针用 `route` 去匹配 `[data-nav]` 属于用错体系，不是产品缺陷。
+
+**三、设置页元素覆盖率按正确体系重查**
+
+`mouse_hover` 全部命中。其余缺失项逐条归属，**几乎全部是 §3.2 排除**
+（developer / input / subtitle / manga / floating / area-translation /
+Google Drive / 帮助社区法务 / sidePanel 快捷键 等）。
+
+**仅 2 项待查**：
+- `general`: `advanced.line-break-max-characters`
+- `terms`: `terms.catalog` 等 5 项
+
+`check` 2152/2152；`e2e` 48/48。
 ## 0.0.251 — 2026-12-06
 
 三个免费引擎补专项单测（ALIGNMENT 新增章节）。
