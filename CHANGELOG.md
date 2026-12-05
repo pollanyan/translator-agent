@@ -4,6 +4,64 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.191 — 2026-12-05
+
+toast 子系统落地（第 1+3 步，用户批准）（ALIGNMENT F-196）。
+
+用户：「**toast 做**」。
+
+**做了什么**
+
+| 文件 | 内容 |
+|---|---|
+| `src/content/toast.ts`（新） | 通用 toast 通道 `showToast(kind, {message})`，`showSameLangToast` 保留为薄封装 |
+| `src/content/same-lang-toast.ts` | 改为 re-export 转发层（调用点不变） |
+| `src/content/error-report.ts`（新） | 频控 `shouldShowErrorModal()` + `createErrorReporter()` |
+| `src/content/error-modal.ts`（新） | Shadow DOM 弹窗（照 `hEe()` 结构） |
+| `src/content/index.ts` | 主链路 catch 接入 `errorReporter.report()`；成功后 `reset()` |
+
+**逐字照抄的原版语义**
+
+```js
+function sb(e, t, toastErrorMinTimes, r = false) {
+  if (e.suppressAutoShow) return false
+  return r || t === (e.immediateShow ? 1 : toastErrorMinTimes)
+}
+```
+
+出厂 `toastErrorMinTimes = 20` ⇒ 连续失败攒到第 20 次弹一次。
+
+弹窗结构照 `entry.js:88911` 的 `hEe()`：`attachShadow` 隔离、
+`style.all='initial'`、`zIndex=2147483647`、`translate="no"`，
+content 内 `close(×) + title + body + footer(retry)`。
+
+**有意的差异（D-*）**
+
+- 类名前缀 `imt-` 而非原版 `immersive-translate-`（品牌名红线）
+- 不注入 `getEnv()['input.css']`，改为弹窗自带内联最小样式
+- body 用转义替代 DOMPurify（不引入依赖，只接受纯文本，效果等价）
+- 只实现 `action:'retry'`（login/upgrade 属 §3.2）
+
+**端到端验证（真机模拟 25 次失败）**
+
+```
+opened: 1                    ← 只弹 1 次（第 20 次）
+count: 25
+title: 翻译服务或网络出现问题
+body:  网络错误 #20          ← 弹的是当时的错误
+actionLabel: 重试全部错误段落
+```
+
+`dist/content.js` 含全部符号（`imt-modal-root` / `imt-toast` /
+`retryAllButton` / `imt-error-modal-shadow-root`）。
+
+**测试**
+
+- `error-report.test.ts`（10 条）：`sb()` 四种组合 + 计数 + reset + 阈值现取
+- `error-modal.test.ts`（9 条）：Shadow DOM 结构、单例、转义、关闭回调
+- `same-lang-toast-deep.test.ts`：id 跟随新协议（`imt-toast`）
+
+`check` 2106/2106（+19）。
 ## 0.0.190 — 2026-12-05
 
 用户裁决：「指定翻译服务」不复刻 + 清理开发者设置页死代码（ALIGNMENT D-172）。

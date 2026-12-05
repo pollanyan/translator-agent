@@ -12,7 +12,9 @@ import { JSDOM } from 'jsdom'
 
 import { sameLangToastMessage, showSameLangToast } from '../../src/content/same-lang-toast.ts'
 
-const TOAST_ID = 'imt-same-lang-toast'
+// ⚠️ 2026-12-05：toast 已泛化成通用通道（toast.ts），id 统一为 imt-toast
+// （此前是单一用途的 imt-same-lang-toast）。这里跟随新协议。
+const TOAST_ID = 'imt-toast'
 const MOCKED_KEYS = ['requestAnimationFrame', 'setTimeout'] as const
 
 interface Timer {

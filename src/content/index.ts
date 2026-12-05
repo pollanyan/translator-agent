@@ -117,6 +117,8 @@ import { deferredRender, paragraphForDeferredRender } from './deferred-render.ts
 import { createIgnoredElementWatcher } from './ignored-elements.ts'
 import { readFrameGuardContext, shouldSkipInvisibleFrame } from './content-guard.ts'
 import { showSameLangToast } from './same-lang-toast.ts'
+import { createErrorReporter, type ErrorReporter } from './error-report.ts'
+import { showErrorModal } from './error-modal.ts'
 import {
   mountMouseHover,
   toggleDirectOnHover,
@@ -501,6 +503,28 @@ interface PageState {
    */
   pageSourceLanguage: string
 }
+
+/**
+ * 翻译失败的可见化出口（原版 `Jnt()` / `z8e()` 的频控部分）。
+ *
+ * 阈值每次现取 `generalRule.toastErrorMinTimes`（出厂 20）—— 原版也是
+ * 每次从 `e.rule.toastErrorMinTimes` 读，配置变更即时生效。
+ * 弹窗照原版 `hEe()` 的 Shadow DOM 结构（`error-modal.ts`）。
+ */
+const errorReporter: ErrorReporter = createErrorReporter(
+  () => state.settings?.generalRule?.toastErrorMinTimes ?? 20,
+  (config) => {
+    showErrorModal({
+      message: config.message,
+      onAction: () => {
+        // 原版 `yEe()` 的 retry 分支：`sendMessage('content','retryFailedParagraphs')`。
+        // 本项目对应物：重跑整页翻译。
+        errorReporter.reset()
+        void translatePage({ toPageEnd: true })
+      },
+    })
+  },
+)
 
 const state: PageState = {
   settings: null,
@@ -2880,8 +2904,16 @@ async function translatePage(payload: {
       await new Promise((resolve) => setTimeout(resolve, BATCH_MIN_WAIT_MS * 2))
     }
     await flush()
+    // 原版 `Bv()`：成功一次就把错误计数清零（否则计数会跨成功/失败累积）。
+    errorReporter.reset()
   } catch (error) {
     console.warn('[content] 可见性翻译失败：', error)
+    // ⚠️ 2026-12-05（用户批准 toast 子系统）：此前**静默吞掉** ⇒ 用户看到
+    // 「页面没变化」却不知道是失败。现在接到频控出口（原版 `Jnt()` / `z8e()`）：
+    // 连续失败攒到 `toastErrorMinTimes`（出厂 20）次弹一次窗，避免刷屏。
+    errorReporter.report({
+      message: error instanceof Error ? error.message : String(error),
+    })
   }
 
   // **观察器要活到会话结束**：滚动时新进入视口的段落随滚动补齐

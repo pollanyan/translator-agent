@@ -14328,3 +14328,74 @@ B 真缺口 → aiTranslatedCheck, enableServerDetectLanguage, runtimePressureTo
 「开发者设置」页删除后遗留的 CSS（`settings-v2-general-developer*` 9 处规则、
 1485 字符）已整段移除；`debug` / `beta` 两个 schema 字段保留（配置保真需要，
 导入/导出原版配置能往返），注释已注明「UI 已移除、当前无代码读取」。
+
+---
+
+## F-196 · toast 子系统落地（第 1+3 步，用户批准）（v0.0.191）
+
+用户 2026-12-05：「**toast 做**」。
+
+### 做了什么
+
+| 文件 | 内容 |
+|---|---|
+| `src/content/toast.ts`（新） | 通用 toast 通道（`showToast(kind, {message})`），`showSameLangToast` 保留为薄封装 |
+| `src/content/same-lang-toast.ts` | 改为 re-export 转发层（调用点不变） |
+| `src/content/error-report.ts`（新） | 频控 `shouldShowErrorModal()` + `createErrorReporter()` |
+| `src/content/error-modal.ts`（新） | Shadow DOM 弹窗（照 `hEe()` 结构） |
+| `src/content/index.ts` | 主链路 catch 接入 `errorReporter.report()`；成功后 `reset()` |
+
+### 逐字照抄的原版语义
+
+```js
+// entry.js —— 频控
+function sb(e, t, toastErrorMinTimes, r = false) {
+  if (e.suppressAutoShow) return false
+  return r || t === (e.immediateShow ? 1 : toastErrorMinTimes)
+}
+// 全局计数 gE；Bv() 重置
+```
+
+出厂 `generalRule.toastErrorMinTimes = 20` ⇒ **连续失败攒到第 20 次弹一次**。
+
+```js
+// entry.js:88911 —— 弹窗结构
+div#${brandId}-modal-root [translate=no, style.all=initial, zIndex=2147483647]
+  └ attachShadow({mode:'open'})
+      ├ style（原版注入 getEnv()['input.css']）
+      └ div.{brand}-modal.notranslate > .{brand}-modal-content
+          ├ span.{brand}-close ("×")
+          ├ div.{brand}-modal-title      ← 默认 networkError
+          ├ div.{brand}-modal-body       ← 默认 unknownError（DOMPurify 消毒）
+          └ div.{brand}-modal-footer     ← action=retry ⇒「重试全部错误段落」
+```
+
+### 有意的差异（登记 D-*）
+
+- 类名前缀 **`imt-`** 而非原版 `immersive-translate-`（CLAUDE.md 禁止搬运品牌名）
+- 不注入 `getEnv()['input.css']`，改为弹窗自带的**内联最小样式**
+- body 用**转义**替代 DOMPurify（不引入依赖；只接受纯文本，效果等价）
+- 只实现 `action: 'retry'`（`login` / `upgrade` / `proServiceTrialLimit` 属 §3.2）
+
+### 端到端验证（真机模拟）
+
+连续 25 次失败：
+
+```
+opened: 1                    ← 只弹 1 次（第 20 次）
+count: 25
+title: 翻译服务或网络出现问题
+body:  网络错误 #20          ← 弹的是当时的错误
+actionLabel: 重试全部错误段落
+```
+
+且 `dist/content.js` 含全部符号（`imt-modal-root` / `imt-toast` /
+`retryAllButton` / `imt-error-modal-shadow-root`）。
+
+### 测试
+
+- `tests/content/error-report.test.ts`（10 条）：`sb()` 四种组合 + 计数 + reset + 阈值现取
+- `tests/content/error-modal.test.ts`（9 条）：Shadow DOM 结构、单例、转义、关闭回调
+- `tests/content/same-lang-toast-deep.test.ts`：id 跟随新协议（`imt-toast`）
+
+`check` 2106/2106（+19）。
