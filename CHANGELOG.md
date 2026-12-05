@@ -4,6 +4,30 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.244 — 2026-12-06
+
+F-243 补回归单测（ALIGNMENT F-243 续）。
+
+**把清理逻辑抽成可测函数**
+
+`clearInitialGlobalAttributes(root, table)` 移到
+`src/content/exclude-regexps.ts`（与 `applyInitialGlobalAttributes` 对称），
+`index.ts` 的 `body` 分支改为调用它。
+
+**新增 4 条单测**（`tests/content/exclude-regexps.test.ts`）
+
+| 用例 | 断言 |
+|---|---|
+| 移除 apply 写过的属性 | `default-translate` / `header` / `side` 全部消失 |
+| 不碰页面原有属性 | `class` / 自定义 `data-*` 原样保留 |
+| table 为 undefined / 空表 | 返回 0，不删任何东西 |
+| 残留清后 header 不带 `default-translate` | `hasAttribute` 为 false |
+
+**验证**
+
+`tests/content/exclude-regexps.test.ts` **48/48**（原 44 + 4）；
+`check` **2138/2138**（原 2134 + 4）。
+
 ## 0.0.243 — 2026-12-06
 
 修：整页口径残留 `default-translate` ⇒ 标题漏译（ALIGNMENT F-243）。

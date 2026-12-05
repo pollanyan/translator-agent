@@ -92,6 +92,7 @@ import { clearAllLoading, clearLoadingByIds, LOADING_ATTR, showLoadingFor } from
 import { isOwnNode } from './own-nodes.ts'
 import {
   applyInitialGlobalAttributes,
+  clearInitialGlobalAttributes,
   buildAsideFilterRule,
   type ExcludeRegexpTable,
   type GlobalAttributeTable,
@@ -2185,27 +2186,10 @@ async function translatePage(payload: {
     // 上一轮写的 `default-translate="no"` / `header="1"` / `side="1"` 会留在 DOM 上
     // ⇒ `<header>` 里的 `#firstHeading` 被当成排除项 ⇒ **标题漏译**
     // （实测维基：原版 `h1="翻译"`、我方 `h1="Translation"`）。
-    //
-    // 清除范围与 `initialSelectorGlobalAttributes` 的 key 完全一致，
-    // 只删「我们写过的那几个属性名」，不碰页面原有属性。
-    const table = settings.generalRule
-      .initialSelectorGlobalAttributes as GlobalAttributeTable | undefined
-    if (table) {
-      const names = new Set<string>()
-      for (const rule of Object.values(table)) {
-        if (!rule || typeof rule !== 'object') continue
-        for (const name of Object.keys(rule)) {
-          if (name !== 'selectAll') names.add(name)
-        }
-      }
-      if (names.size > 0) {
-        for (const element of document.querySelectorAll('[default-translate], [header], [side]')) {
-          for (const name of names) {
-            if (element.hasAttribute(name)) element.removeAttribute(name)
-          }
-        }
-      }
-    }
+    clearInitialGlobalAttributes(
+      document.body,
+      settings.generalRule.initialSelectorGlobalAttributes as GlobalAttributeTable | undefined,
+    )
   }
   applyState(effectiveTranslationMode(settings), settings.translationPosition)
   // 原版 `AO()`（entry.js:24925）：`<html>` 上写 `imt-translation-dir`
