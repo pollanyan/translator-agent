@@ -1,23 +1,25 @@
 /**
- * toast 子系统 E2E（真浏览器）—— 翻译失败时必须可见。
+ * toast 子系统 E2E（真浏览器）—— 按**用户可见路径**逐条验证。
  *
- * 验证用户可感知的行为：**翻译失败时页面不再毫无动静**。
+ * 四条路径（全部照原版）：
+ * 1. 翻译失败 ⇒ 段落出现内联错误元素「重试 / 错误原因」（原版 `Uye()`）
+ * 2. 连续失败达 `toastErrorMinTimes` ⇒ 弹错误弹窗（原版 `Jnt()` + `sb()` + `hEe()`）
+ * 3. 点「重试」+ 网络恢复 ⇒ 真的译出内容，且错误提示消失
+ * 4. 源语言 == 目标语言 ⇒ 弹「同语言不译」toast（原版 `showToast type=sameLang`）
+ *    含反向对照：语言不同时**不**弹（防假通过）
  *
- * 失败制造方式：patch **service worker** 的 `fetch`，让翻译端点返回 500。
- * （页面级 `setRequestInterception` 拦不到 —— 请求由 SW 发出，实测无效。
- *  同一手法见 `translate.test.ts` 的 `PATCH_FETCH`。）
+ * ⚠️ **每条用例独立起浏览器 + 独立 fixture server**：配置存在 `chrome.storage`，
+ * 共享实例会跨用例污染（实测：改成 zh-CN 的反向用例让前两条全挂）。
  *
- * 断言两条通道（都照原版）：
- * 1. 内联错误元素 —— 失败段落位置出现「重试 / 错误原因」（原版 `Uye()`）
- * 2. 错误弹窗 —— 连续失败达 `toastErrorMinTimes`（出厂 20）弹一次
- *    （原版 `Jnt()` + `sb()` 频控 + `hEe()` Shadow DOM 弹窗）
+ * 失败制造：patch **service worker** 的 `fetch`（翻译请求由 SW 发出，
+ * 页面级 `setRequestInterception` 拦不到 —— 实测无效）。
  */
 
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, it, before, after } from 'node:test'
+import { describe, it } from 'node:test'
 import puppeteer, { type Browser, type Page } from 'puppeteer-core'
 import { startFixtureServer } from './fixture-server.ts'
 
@@ -43,9 +45,12 @@ const ARGS = [
   ...(process.env.NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
 ]
 
-/** 把 SW 的 fetch 改成「翻译端点一律 500」。 */
+type FixtureServer = Awaited<ReturnType<typeof startFixtureServer>>
+
+/** 把 SW 的 fetch 改成「翻译端点一律 500」，并保存原始实现供还原。 */
 const PATCH_FETCH_FAIL = `(() => {
   const orig = globalThis.fetch
+  globalThis.__imtOrigFetch = orig
   globalThis.fetch = async function (...args) {
     const input = args[0]
     const url = typeof input === 'string' ? input : (input && input.url) || ''
@@ -66,8 +71,26 @@ const PATCH_FETCH_FAIL = `(() => {
 
 const describeE2E = process.env.MT_E2E === '1' ? describe : describe.skip
 
-let browser: Browser | undefined
-let server: Awaited<ReturnType<typeof startFixtureServer>> | undefined
+interface Env {
+  browser: Browser
+  server: FixtureServer
+}
+
+/** 起一套独立环境（每用例一份，避免配置跨用例污染）。 */
+async function setup(): Promise<Env> {
+  const server = await startFixtureServer(fixtureDir)
+  const browser = (await puppeteer.launch({
+    executablePath: EXECUTABLE,
+    headless: process.env.HEADED === '1' ? false : true,
+    args: ARGS,
+  })) as Browser
+  return { browser, server }
+}
+
+async function teardown(env: Env): Promise<void> {
+  await env.browser.close().catch(() => {})
+  await env.server.close().catch(() => {})
+}
 
 /** 等内容脚本就绪（`imt-state` 由内容脚本初始化时写入）。 */
 async function waitForContentScript(page: Page, timeoutMs = 15_000): Promise<void> {
@@ -82,242 +105,263 @@ async function waitForContentScript(page: Page, timeoutMs = 15_000): Promise<voi
   throw new Error('内容脚本未就绪（imt-state 未写入）')
 }
 
-/** 在 SW 里 patch fetch，让翻译失败。 */
-async function patchFetchFail(browser: Browser): Promise<void> {
-  const target = await browser.waitForTarget(
+/** 在 SW 里执行代码（配置补丁 / patch fetch 都走这里）。 */
+async function inWorker<T>(env: Env, fn: string | ((...args: never[]) => T)): Promise<T> {
+  const target = await env.browser.waitForTarget(
     (t) => t.type() === 'service_worker' && t.url().includes('background.js'),
     { timeout: 30_000 },
   )
   const worker = await target.worker()
   assert.ok(worker, '应能连上 background service worker')
-  await worker.evaluate(PATCH_FETCH_FAIL)
+  return (await worker.evaluate(fn as never)) as T
 }
 
-/** 取 fixture 页的 tabId（SW 上下文里查）。 */
-async function targetPageId(browser: Browser, part: string): Promise<number | undefined> {
-  const sw = browser
-    .targets()
-    .find((t) => t.type() === 'service_worker' && t.url().includes('background.js'))
-  const worker = await sw?.worker()
-  if (!worker) return undefined
-  return worker.evaluate(async (p: string) => {
+/** 取 fixture 页 tabId。 */
+async function targetPageId(env: Env, part: string): Promise<number | undefined> {
+  return inWorker<number | undefined>(
+    env,
+    `(async () => {
     const tabs = await chrome.tabs.query({})
-    return tabs.find((t) => t.url?.includes(p))?.id
-  }, part)
+    return tabs.find((t) => (t.url || '').includes(${JSON.stringify(part)}))?.id
+  })()`,
+  )
 }
 
 /**
- * 通过 popup 页发消息（等价用户点「翻译」）。
+ * 在扩展页里写配置（`config:set` 是浅合并 ⇒ 调用方自己负责合并）。
  *
- * ⚠️ **必须显式带 `tabId`**：不带时 background 会从 `sender` 推断，
- * 而 sender 是 popup ⇒ 消息发到 popup 而不是目标页 ⇒ 页面毫无动静
- * （实测症状：`imt-state` 有值但 `loading: 0`、`wrappers: 0`）。
+ * ⚠️ 不能从 SW 内部 `chrome.runtime.sendMessage`（实测 "Receiving end does not exist"）。
  */
-async function sendFromPopup(
-  browser: Browser,
-  type: string,
-  payload: Record<string, unknown>,
-  tabId?: number,
-): Promise<unknown> {
-  const sw = browser
-    .targets()
-    .find((t) => t.type() === 'service_worker' && t.url().includes('background.js'))
-  assert.ok(sw, '应有 background service worker')
+async function setConfig(env: Env, patch: Record<string, unknown>): Promise<boolean> {
+  // ⚠️ 新起的浏览器里 SW 是**懒启动**的 ⇒ 必须等它出现（不能直接 find）
+  const sw = await env.browser
+    .waitForTarget((t) => t.type() === 'service_worker' && t.url().includes('background.js'), {
+      timeout: 30_000,
+    })
+    .catch(() => null)
+  assert.ok(sw, '应有 SW')
   const extId = new URL(sw.url()).host
-  const popup = await browser.newPage()
-  await popup.goto(`chrome-extension://${extId}/popup.html`, { waitUntil: 'domcontentloaded' })
-  const result = await popup.evaluate(
-    async (t: string, p: Record<string, unknown>) =>
-      chrome.runtime.sendMessage({ type: t, payload: p }),
-    type,
-    tabId === undefined ? payload : { ...payload, tabId },
-  )
-  await popup.close()
-  return result
+  const page = await env.browser.newPage()
+  await page.goto(`chrome-extension://${extId}/popup.html`, { waitUntil: 'domcontentloaded' })
+  const ok = await page.evaluate(async (p: Record<string, unknown>) => {
+    const res = (await chrome.runtime.sendMessage({
+      type: 'config:set',
+      payload: { patch: p },
+    })) as { ok?: boolean }
+    return res?.ok === true
+  }, patch)
+  await page.close()
+  return ok
 }
 
-describeE2E('toast：翻译失败时必须可见（真浏览器）', () => {
-  before(async () => {
-    server = await startFixtureServer(fixtureDir)
-    browser = (await puppeteer.launch({
-      executablePath: EXECUTABLE,
-      headless: process.env.HEADED === '1' ? false : true,
-      args: ARGS,
-    })) as Browser
-  })
+/** 通过 popup 页发 `translate:page`（**必须带 tabId**，否则消息发到 popup）。 */
+async function triggerTranslate(env: Env, to: string, from: string): Promise<void> {
+  const sw = await env.browser
+    .waitForTarget((t) => t.type() === 'service_worker' && t.url().includes('background.js'), {
+      timeout: 30_000,
+    })
+    .catch(() => null)
+  assert.ok(sw, '应有 SW')
+  const extId = new URL(sw.url()).host
+  const tabId = await targetPageId(env, 'article.html')
+  const popup = await env.browser.newPage()
+  await popup.goto(`chrome-extension://${extId}/popup.html`, { waitUntil: 'domcontentloaded' })
+  const res = (await popup.evaluate(
+    async (t: string, p: Record<string, unknown>) =>
+      chrome.runtime.sendMessage({ type: t, payload: p }),
+    'translate:page',
+    { to, from, tabId },
+  )) as { ok?: boolean; error?: { message: string } }
+  await popup.close()
+  assert.ok(res?.ok, `触发翻译应成功：${JSON.stringify(res)}`)
+}
 
-  after(async () => {
-    await browser?.close()
-    await server?.close()
-  })
+async function openFixture(env: Env): Promise<Page> {
+  const page = await env.browser.newPage()
+  await page.goto(`${env.server.url}/article.html`, { waitUntil: 'domcontentloaded' })
+  await waitForContentScript(page)
+  return page
+}
 
-  it('翻译失败 ⇒ 段落位置出现内联错误元素（原版 Uye()）', async () => {
-    assert.ok(browser && server)
-    await patchFetchFail(browser)
+describeE2E('toast：翻译失败 / 频控 / 重试 / 同语言（真浏览器）', () => {
+  it('① 翻译失败 ⇒ 段落出现内联错误元素（原版 Uye()）', async () => {
+    const env = await setup()
+    try {
+      await inWorker(env, PATCH_FETCH_FAIL)
+      const page = await openFixture(env)
+      await triggerTranslate(env, 'zh-CN', 'en')
 
-    const page = await browser.newPage()
-    await page.goto(`${server.url}/article.html`, { waitUntil: 'domcontentloaded' })
-    await waitForContentScript(page)
-
-    const tabId = await targetPageId(browser, 'article.html')
-    const res = (await sendFromPopup(
-      browser,
-      'translate:page',
-      { to: 'zh-CN', from: 'en' },
-      tabId,
-    )) as {
-      ok?: boolean
-      error?: { message: string }
-    }
-    assert.ok(res?.ok, `触发翻译应成功：${JSON.stringify(res)}`)
-
-    // 失败 + 渲染需要几秒
-    const found = await page
-      .waitForSelector('.imt-error', { timeout: 30_000 })
-      .then(() => true)
-      .catch(() => false)
-
-    // 诊断信息：失败时打印页面状态，便于定位
-    if (!found) {
-      const diag = await page.evaluate(() => ({
-        state: document.documentElement.getAttribute('imt-state'),
-        wrappers: document.querySelectorAll('.immersive-translate-target-wrapper').length,
-        loading: document.querySelectorAll('[data-imt-loading]').length,
-        bodyLen: document.body.innerText.length,
-        wrapperText: [...document.querySelectorAll('.immersive-translate-target-wrapper')]
-          .slice(0, 3)
-          .map((w) => (w.textContent ?? '').trim().slice(0, 60)),
-      }))
-      assert.fail(`翻译失败后应出现 .imt-error（实际页面状态：${JSON.stringify(diag)}）`)
-    }
-
-    const text = await page.evaluate(
-      () => document.querySelector('.imt-error')?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
-    )
-    assert.match(text, /重试/, '内联错误元素应含「重试」')
-    assert.match(text, /错误原因/, '内联错误元素应含「错误原因」')
-
-    await page.close()
-  })
-
-  it('连续失败达 toastErrorMinTimes ⇒ 弹出错误弹窗（原版 Jnt()+sb()+hEe()）', async () => {
-    assert.ok(browser && server)
-    await patchFetchFail(browser)
-
-    // 把阈值降到 1：首次失败就弹窗（出厂 20 需要 20 次失败，e2e 里不现实）。
-    // ⚠️ `setSettings` 是**浅合并** ⇒ 必须带完整 generalRule，
-    // 否则其余字段会被 schema 默认值覆盖（这里只改阈值，其余取默认即可）。
-    // ⚠️ 不能从 SW 内部 `chrome.runtime.sendMessage`（接收端不存在，实测报
-    // "Receiving end does not exist"）⇒ 开一个扩展页来发。
-    const sw = browser
-      .targets()
-      .find((t) => t.type() === 'service_worker' && t.url().includes('background.js'))
-    assert.ok(sw, '应有 SW')
-    const extId = new URL(sw!.url()).host
-    const cfgPage = await browser.newPage()
-    await cfgPage.goto(`chrome-extension://${extId}/popup.html`, { waitUntil: 'domcontentloaded' })
-    const patched = await cfgPage.evaluate(async () => {
-      const cur = (await chrome.storage.local.get('config')) as {
-        config?: { generalRule?: Record<string, unknown> }
+      const found = await page
+        .waitForSelector('.imt-error', { timeout: 30_000 })
+        .then(() => true)
+        .catch(() => false)
+      if (!found) {
+        const diag = await page.evaluate(() => ({
+          state: document.documentElement.getAttribute('imt-state'),
+          wrappers: document.querySelectorAll('.immersive-translate-target-wrapper').length,
+          loading: document.querySelectorAll('[data-imt-loading]').length,
+        }))
+        assert.fail(`应出现 .imt-error（页面状态：${JSON.stringify(diag)}）`)
       }
-      const rule = cur.config?.generalRule ?? {}
-      const res = (await chrome.runtime.sendMessage({
-        type: 'config:set',
-        payload: { patch: { generalRule: { ...rule, toastErrorMinTimes: 1 } } },
-      })) as { ok?: boolean }
-      return res?.ok === true
-    })
-    await cfgPage.close()
-    assert.equal(patched, true, '阈值补丁应写入成功')
 
-    const page = await browser.newPage()
-    await page.goto(`${server.url}/article.html`, { waitUntil: 'domcontentloaded' })
-    await waitForContentScript(page)
-
-    const tabId = await targetPageId(browser, 'article.html')
-    await sendFromPopup(browser, 'translate:page', { to: 'zh-CN', from: 'en' }, tabId)
-
-    // 弹窗是 Shadow DOM：root 在页面里，内容在 shadowRoot 内
-    const found = await page
-      .waitForFunction(() => document.getElementById('imt-modal-root') !== null, {
-        timeout: 30_000,
-      })
-      .then(() => true)
-      .catch(() => false)
-    assert.ok(found, '连续失败达阈值后应出现错误弹窗（#imt-modal-root）')
-
-    const modal = await page.evaluate(() => {
-      const root = document.getElementById('imt-modal-root')
-      const sr = root?.shadowRoot
-      return {
-        hasShadow: !!sr,
-        title: sr?.querySelector('.imt-modal-title')?.textContent?.trim() ?? '',
-        action: sr?.querySelector('.imt-modal-action')?.textContent?.trim() ?? '',
-        hasClose: !!sr?.querySelector('.imt-modal-close'),
-      }
-    })
-    assert.equal(modal.hasShadow, true, '弹窗必须用 Shadow DOM（原版 hEe()）')
-    assert.match(modal.title, /翻译服务或网络出现问题/, '标题应为原版 networkError 文案')
-    assert.match(modal.action, /重试/, '应有「重试全部错误段落」按钮')
-    assert.equal(modal.hasClose, true, '应有 × 关闭按钮')
-
-    await page.close()
-  })
-
-  it('点「重试」⇒ 恢复网络后能重译，且错误提示消失', async () => {
-    assert.ok(browser && server)
-    await patchFetchFail(browser)
-
-    const page = await browser.newPage()
-    await page.goto(`${server.url}/article.html`, { waitUntil: 'domcontentloaded' })
-    await waitForContentScript(page)
-
-    const tabId = await targetPageId(browser, 'article.html')
-    await sendFromPopup(browser, 'translate:page', { to: 'zh-CN', from: 'en' }, tabId)
-
-    // 1) 先出现错误元素
-    const failed = await page
-      .waitForSelector('.imt-error', { timeout: 30_000 })
-      .then(() => true)
-      .catch(() => false)
-    assert.ok(failed, '应先出现内联错误元素')
-
-    // 2) 恢复网络：把 SW 的 fetch 还原成正常实现（重新 patch 一个透传版本）
-    const sw = browser
-      .targets()
-      .find((t) => t.type() === 'service_worker' && t.url().includes('background.js'))
-    const worker = await sw?.worker()
-    assert.ok(worker, '应能连上 SW')
-    await worker!.evaluate(() => {
-      // 之前 patch 时把原始 fetch 存起来，这里还原
-      const w = globalThis as unknown as { __imtOrigFetch?: typeof fetch }
-      if (w.__imtOrigFetch) globalThis.fetch = w.__imtOrigFetch
-    })
-
-    // 3) 点「重试」
-    await page.evaluate(() => {
-      ;(document.querySelector('.imt-error-retry') as HTMLElement | null)?.click()
-    })
-
-    // 4) 重试后：错误元素应消失（成功）或至少先被清掉
-    const cleared = await page
-      .waitForFunction(() => document.querySelectorAll('.imt-error').length === 0, {
-        timeout: 15_000,
-      })
-      .then(() => true)
-      .catch(() => false)
-    assert.ok(cleared, '点重试后旧的错误元素应先被清除')
-
-    // 5) **加严**：恢复网络后应真的译出内容（不能只「清掉了错误」就算完）
-    const translated = await page
-      .waitForFunction(
-        () => document.querySelectorAll('.immersive-translate-target-wrapper').length > 0,
-        { timeout: 30_000 },
+      const text = await page.evaluate(
+        () => document.querySelector('.imt-error')?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
       )
-      .then(() => true)
-      .catch(() => false)
-    assert.ok(translated, '点重试且网络恢复后，应真的渲染出译文')
+      assert.match(text, /重试/)
+      assert.match(text, /错误原因/)
+    } finally {
+      await teardown(env)
+    }
+  })
 
-    await page.close()
+  it('② 连续失败达 toastErrorMinTimes ⇒ 弹错误弹窗（原版 Jnt()+sb()+hEe()）', async () => {
+    const env = await setup()
+    try {
+      await inWorker(env, PATCH_FETCH_FAIL)
+
+      // 阈值降到 1（出厂 20 在 e2e 里不现实）。浅合并 ⇒ 先读现有 generalRule。
+      const rule = await inWorker<Record<string, unknown>>(
+        env,
+        `(async () => {
+        const cur = await chrome.storage.local.get('config')
+        return (cur.config && cur.config.generalRule) || {}
+      })()`,
+      )
+      const ok = await setConfig(env, {
+        generalRule: { ...rule, toastErrorMinTimes: 1 },
+      })
+      assert.equal(ok, true, '阈值补丁应写入成功')
+
+      const page = await openFixture(env)
+      await triggerTranslate(env, 'zh-CN', 'en')
+
+      const found = await page
+        .waitForFunction(() => document.getElementById('imt-modal-root') !== null, {
+          timeout: 30_000,
+        })
+        .then(() => true)
+        .catch(() => false)
+      assert.ok(found, '达阈值后应出现错误弹窗（#imt-modal-root）')
+
+      const modal = await page.evaluate(() => {
+        const sr = document.getElementById('imt-modal-root')?.shadowRoot
+        return {
+          hasShadow: !!sr,
+          title: sr?.querySelector('.imt-modal-title')?.textContent?.trim() ?? '',
+          action: sr?.querySelector('.imt-modal-action')?.textContent?.trim() ?? '',
+          hasClose: !!sr?.querySelector('.imt-modal-close'),
+        }
+      })
+      assert.equal(modal.hasShadow, true, '弹窗必须用 Shadow DOM（原版 hEe()）')
+      assert.match(modal.title, /翻译服务或网络出现问题/)
+      assert.match(modal.action, /重试/)
+      assert.equal(modal.hasClose, true)
+    } finally {
+      await teardown(env)
+    }
+  })
+
+  it('③ 点「重试」⇒ 恢复网络后能重译，且错误提示消失', async () => {
+    const env = await setup()
+    try {
+      await inWorker(env, PATCH_FETCH_FAIL)
+      const page = await openFixture(env)
+      await triggerTranslate(env, 'zh-CN', 'en')
+
+      const failed = await page
+        .waitForSelector('.imt-error', { timeout: 30_000 })
+        .then(() => true)
+        .catch(() => false)
+      assert.ok(failed, '应先出现内联错误元素')
+
+      // 还原 SW 的 fetch
+      await inWorker(
+        env,
+        `(() => {
+        const w = globalThis
+        if (w.__imtOrigFetch) globalThis.fetch = w.__imtOrigFetch
+      })()`,
+      )
+
+      await page.evaluate(() => {
+        ;(document.querySelector('.imt-error-retry') as HTMLElement | null)?.click()
+      })
+
+      const cleared = await page
+        .waitForFunction(() => document.querySelectorAll('.imt-error').length === 0, {
+          timeout: 15_000,
+        })
+        .then(() => true)
+        .catch(() => false)
+      assert.ok(cleared, '点重试后旧的错误元素应先被清除')
+
+      // 加严：不能只「清掉错误」就算完，必须真的译出内容
+      const translated = await page
+        .waitForFunction(
+          () => document.querySelectorAll('.immersive-translate-target-wrapper').length > 0,
+          { timeout: 30_000 },
+        )
+        .then(() => true)
+        .catch(() => false)
+      assert.ok(translated, '点重试且网络恢复后，应真的渲染出译文')
+    } finally {
+      await teardown(env)
+    }
+  })
+
+  it('④ 源语言 == 目标语言 ⇒ 弹「同语言不译」toast（原版 showToast type=sameLang）', async () => {
+    const env = await setup()
+    try {
+      const ok = await setConfig(env, { targetLanguage: 'en', sameLangCheck: true })
+      assert.equal(ok, true)
+
+      const page = await openFixture(env)
+      await triggerTranslate(env, 'en', 'en')
+
+      const found = await page
+        .waitForSelector('#imt-toast', { timeout: 15_000 })
+        .then(() => true)
+        .catch(() => false)
+      assert.ok(found, '同语言时应弹 #imt-toast')
+
+      const info = await page.evaluate(() => {
+        const el = document.getElementById('imt-toast')
+        return {
+          kind: el?.getAttribute('data-imt-toast-kind') ?? '',
+          text: el?.textContent?.trim() ?? '',
+          role: el?.getAttribute('role') ?? '',
+        }
+      })
+      assert.equal(info.kind, 'sameLang')
+      assert.match(info.text, /检测到的源语言/)
+      assert.equal(info.role, 'status', '应可被读屏软件播报（role=status）')
+    } finally {
+      await teardown(env)
+    }
+  })
+
+  it('⑤ 源语言 != 目标语言 ⇒ **不**弹同语言 toast（反向对照，防假通过）', async () => {
+    const env = await setup()
+    try {
+      const ok = await setConfig(env, { targetLanguage: 'zh-CN', sameLangCheck: true })
+      assert.equal(ok, true)
+
+      const page = await openFixture(env)
+      await triggerTranslate(env, 'zh-CN', 'en')
+
+      // 给一点时间让 toast 有机会出现，再断言它没有
+      await page
+        .waitForFunction(() => document.querySelectorAll('.imt-error').length > 0, {
+          timeout: 20_000,
+        })
+        .catch(() => {})
+
+      const kind = await page.evaluate(
+        () => document.getElementById('imt-toast')?.getAttribute('data-imt-toast-kind') ?? '',
+      )
+      assert.notEqual(kind, 'sameLang', '不同语言时不应弹同语言 toast')
+    } finally {
+      await teardown(env)
+    }
   })
 })
