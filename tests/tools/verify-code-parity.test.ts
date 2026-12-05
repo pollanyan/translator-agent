@@ -77,3 +77,18 @@ test('测试辅助函数不算「未接线」', () => {
   const seg = source.slice(source.indexOf('const unwired'), source.indexOf('const unwired') + 1600)
   assert.match(seg, /TEST_HELPER_MARK/, '必须有测试辅助函数的豁免机制')
 })
+
+test('A 段候选必须有一份逐条定性文档（不许只报数字不解释）', async () => {
+  const report = await readFile(
+    join(root, 'docs', 'process', 'reports', 'PARITY-WIRING-REPORT.md'),
+    'utf8',
+  )
+  const triage = await readFile(join(root, 'docs', 'process', 'PARITY-A-TRIAGE.md'), 'utf8')
+
+  // 报告里 A 段列出的每个字段，都必须出现在定性文档中
+  const aSection = report.slice(report.indexOf('## A.'), report.indexOf('## B.'))
+  const fields = [...aSection.matchAll(/^\| `([A-Za-z_$][A-Za-z0-9_$]*)` \|/gm)].map((m) => m[1])
+  assert.ok(fields.length > 0, 'A 段应当有候选')
+  const missing = fields.filter((f) => !triage.includes(f))
+  assert.deepEqual(missing, [], `以下候选未在 PARITY-A-TRIAGE.md 中定性: ${missing.join(', ')}`)
+})

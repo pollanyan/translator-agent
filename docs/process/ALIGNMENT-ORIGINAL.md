@@ -13424,3 +13424,40 @@ if (It() && e.config.aiTranslatedCheck && !Fye) { fz(true); Je('showToast', { ty
 
 本项目 `retryFailedParagraphs` 零命中 ⇒ 第 4 步是**从零建消息协议**，不是接线。
 方案文档 `docs/process/TOAST-PLAN.md` 已同步修正。
+
+---
+
+## F-180 · A 段 26 个候选逐条定性（v0.0.173）
+
+F-178 把 A 段候选从 77 降到 26，但**没有逐条解释这 26 个是什么**。
+只报数字不解释 = 下一个人还得从头查。本轮补齐
+`docs/process/PARITY-A-TRIAGE.md`，并对账：
+
+| 分类 | 数量 |
+|---|---|
+| SPEC §3.2 排除项 | 17 |
+| 隐私 / 埋点（无远端） | 3 |
+| 请求参数 / 站点精确配置（本地零逻辑） | 3 |
+| 依赖不存在的子系统 | 3 |
+| **合计** | **26** |
+
+**结论：无「该做却漏做」的真缺口，A 段可定案。**
+
+### 过程中修正的三处自拟断言（重要）
+
+初版凭推测写了三条定性，实测全部错：
+
+| 字段 | 初版（错） | 实测 |
+|---|---|---|
+| `generalSetting` | 「通用设置别名，本项目用 `generalRule`」 | **视频字幕**开关（`isGeneralSubtitle: !!this.config.generalSetting`） |
+| `accurateConfigs` | 「精确配置覆盖表，出厂空」 | 出厂**非空**：`{AO3: {enable:false, translationService:'deepseek-pro', …}}` |
+| `enableDefaultAlwaysTranslatedUrls` | 「等价于本项目 `translationUrlPattern.autoTranslateUrls`」 | **本项目没有该字段**；原版只是透传服务端 `params.enable_default_always_translated_urls` |
+
+这正是 CLAUDE.md 「禁止凭想象给方案、必须读原版」的又一条实证：**连「这个字段大概是什么」
+都不该猜**。
+
+### 防漂移
+
+- `verify:parity` 的 A 段报告尾部指向 `PARITY-A-TRIAGE.md`，注明「新增候选必须同步」
+- 契约测试 `verify-code-parity.test.ts` 第 6 条：报告 A 段里每个字段都必须出现在定性文档，
+  否则失败 ⇒ 数字与解释不会再脱节
