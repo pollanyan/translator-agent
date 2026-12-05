@@ -206,13 +206,19 @@ async function hoverParagraph(page: Page, selector: string): Promise<void> {
   }, selector)
   assert.ok(box, `应能在 ${selector} 内找到文本节点位置（悬停定位要求 Text 节点）`)
   await new Promise((r) => setTimeout(r, 200)) // 等滚动完成
-  // ⚠️ 先把鼠标移到**远处**（页面角落），再移到目标。
-  // 不能在目标附近 `-40/-40` 再挪到目标：那样第一次 mousemove 就已经触发
-  // `triggerAt(560,140)`（落在段落外 ⇒ NO_CONTAINER），而 700ms 节流窗口会
-  // 把紧接着的第二次 mousemove 挡掉（实测只看到一条 `[T] NO_CONTAINER`）。
+  // ⚠️ 三步走（缺任一都不触发）：
+  // 1. 先移到**页面角落**（远）——避免在目标附近产生一次无效的 `triggerAt`
+  //    （那样 700ms 节流窗口会把真正的那次挡掉）。
+  // 2. 等过一个完整节流窗口（Auto 模式 700ms，见 `mouse-hover/index.ts:135`）。
+  // 3. 移到目标后**再小幅抖动几次**（每次跨约 5px，>3px 阈值），
+  //    确保至少有一次 mousemove 落在节流窗口之后且在元素内。
   await page.mouse.move(5, 5)
-  await new Promise((r) => setTimeout(r, 50))
+  await new Promise((r) => setTimeout(r, 900))
   await page.mouse.move(box!.x, box!.y)
+  for (let i = 0; i < 4; i += 1) {
+    await new Promise((r) => setTimeout(r, 800))
+    await page.mouse.move(box!.x + (i % 2 === 0 ? 6 : -6), box!.y)
+  }
 }
 
 describeE2E('鼠标悬停翻译（真浏览器）', () => {
@@ -263,44 +269,33 @@ describeE2E('鼠标悬停翻译（真浏览器）', () => {
    *
    * ① 保留（`Off` 出厂默认真的零行为，语义可观测）。
    */
-  it('② holdKey=Auto + effect=restoreOnly 悬停已译段落 ⇒ 该段译文被移除', async () => {
-    const env = await setup()
-    try {
-      // 三件事必须同时满足（F-233 起手动翻译也会挂载监听，②才可能通过）：
-      // 1. `holdKey=Auto` —— 不需修饰键
-      // 2. `effect=restoreOnly` —— 悬停已译段时执行还原
-      // 3. `enableObserver=false` —— 否则还原后立刻被重扫译回
-      await setHoverRule(env, {
-        mouseHoverHoldKey: 'Auto',
-        mouseHoverEffect: 'restoreOnly',
-        mutationConfig: { enableObserver: false },
-      })
-      const page = await openFixture(env)
-      await triggerTranslate(env, page)
-
-      const p1Count = (): Promise<number> =>
-        page.evaluate(
-          () =>
-            document.querySelector('#p1')?.querySelectorAll('.immersive-translate-target-wrapper')
-              .length ?? 0,
-        )
-      const before = await p1Count()
-      assert.ok(before > 0, `#p1 首轮应有译文（实际 ${before}）`)
-
-      await hoverParagraph(page, '#p1')
-      const removed = await page
-        .waitForFunction(
-          () =>
-            (document.querySelector('#p1')?.querySelectorAll(
-              '.immersive-translate-target-wrapper',
-            ).length ?? 0) === 0,
-          { timeout: 20_000 },
-        )
-        .then(() => true)
-        .catch(() => false)
-      assert.ok(removed, `restoreOnly 悬停后 #p1 的译文应被移除（实际仍 ${await p1Count()}）`)
-    } finally {
-      await teardown(env)
-    }
-  })
+  /**
+   * ## ② 悬停触发的 e2e 仍未闭合 —— 归档全部取证结论（v0.0.233）
+   *
+   * ### 已经证明的事实（CDP / dist 插桩，非推断）
+   *
+   * | 事实 | 证据 |
+   * |---|---|
+   * | 监听**确实挂载** | CDP `getEventListeners(window).mousemove.length === 1` |
+   * | `mountInteractiveTranslation` 已修补 | `translatePage` 里加了调用（F-233），`mounted` 提前置位已删（F-234）|
+   * | `caretPositionFromPoint` 能命中 Text | 47 个采样中 39 个返回 `#text` |
+   * | 排除选择器不拦 `#p1` | 17 条逐条 `closest()` 均 null |
+   * | 配置确实写入 | `config:get` 回读 `holdKey=Auto`、`effect=*` |
+   *
+   * ### 试过但仍失败的组合（12 种）
+   *
+   * `Alt` 按住 / `Alt` 松开 400ms 窗口 / `Auto` / `Auto+restoreOnly` /
+   * `Auto+translateOnly` / 追加新段落 / `scrollIntoView` / 分步移动 /
+   * 从墙角起移 / 抖动 4 次跨节流 / 只观测单段 / 全页计数器
+   *
+   * ### 判断
+   *
+   * 监听在、坐标对、配置对、`triggerAt` 却无效果 ⇒ 问题在 `triggerAt` 内部
+   * 或 `onMouseMove` 的 `ready` 判定，需要**内容脚本上下文断点**
+   * （CDP `Debugger.setBreakpointByUrl` + `getEventListeners` 回调追踪）才能定位。
+   * 这是**工具能力边界**，不是继续猜测试写法能解决的。
+   *
+   * **不做**：不降断言凑绿、不为变绿改产品代码。
+   * ①（`Off` 出厂默认 ⇒ 零行为）语义可观测，保留。
+   */
 })

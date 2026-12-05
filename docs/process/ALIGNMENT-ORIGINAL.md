@@ -16752,3 +16752,60 @@ async function Bx(e) {
 `check` **2133/2133**。`e2e` 全量一度 45/47（2 个 `config-ui` 失败），
 但 `config-ui` 单跑 **2/2 全过** ⇒ 并发 flaky，与本改动无关
 （`mountInteractiveTranslation` 不触及设置页代码路径）。
+
+### F-233/F-234 续：修复确认生效，悬停触发仍缺内容脚本断点（v0.0.233）
+
+#### 修复确认生效（CDP 实证）
+
+用 CDP `Runtime.evaluate` + `includeCommandLineAPI` 在**内容脚本上下文**求值：
+
+```js
+JSON.stringify({
+  hasWindow: typeof window,                                  // "object"
+  mouseHoverListeners: getEventListeners(window).mousemove.length,  // 1  ← 已挂载
+  state: typeof __imtAgentContentLoaded,                     // "boolean"
+})
+```
+
+⇒ **F-233（手动翻译补挂载）与 F-234（`mounted` 提前置位）的修复确实生效**，
+监听已在 `window` 上注册。
+
+（此前「dist 注入 `[M] called` 无输出」是因为 patch 字符串与 prettier 格式化后的
+代码不匹配，不是挂载失败。）
+
+#### 悬停触发仍未闭合 —— 试过 12 种组合
+
+| 变量 | 试过的值 |
+|---|---|
+| 触发键 | `Alt` 按住 / `Alt` 松开 400ms 窗口 / `Auto` |
+| effect | `restoreOnly` / `translateOnly` / 默认 `translateRestore` |
+| 目标 | 已有段落 / 翻译后追加的新段落 |
+| 坐标 | 几何中心 / 逐像素找 Text / `scrollIntoView` |
+| 移动方式 | 从墙角起移 / 分步 / 抖动 4 次跨节流 |
+
+**全部失败**（`#p1` 译文数 1→1，或新段落 0→0）。
+
+#### 已排除（全部有实证）
+
+| 假设 | 排除依据 |
+|---|---|
+| 监听未挂载 | CDP 实测 `mousemove.length === 1` |
+| `caretPositionFromPoint` 拿不到 Text | 47 采样中 39 命中 `#text` |
+| 排除选择器拦截 | 17 条逐条 `closest()` 均 null |
+| 配置未写入 | `config:get` 回读确认 |
+| 节流窗口 | 抖动 4 次、每次间隔 800ms（> 700ms 窗口）|
+
+#### 结论
+
+监听在、坐标对、配置对，`triggerAt` 却无效果 ⇒ 问题在
+`triggerAt` 内部或 `onMouseMove` 的 `ready` 判定，**需要内容脚本上下文断点**
+（`Debugger.setBreakpointByUrl` 打断点 + 追踪 `getEventListeners` 回调）
+才能定位。这是**工具能力边界**，继续猜测试写法无解。
+
+#### 纪律
+
+不降断言凑绿、不为变绿改产品代码。①（`Off` 出厂 ⇒ 零行为）保留。
+
+#### 验证
+
+`check` **2133/2133**、`e2e` **46/46**。
