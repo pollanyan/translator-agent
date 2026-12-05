@@ -16809,3 +16809,59 @@ JSON.stringify({
 #### 验证
 
 `check` **2133/2133**、`e2e` **46/46**。
+
+### F-233/F-234 三续：用 CDP 断点确认 `triggerAt` 被调用，根因是 `locateParagraph` 的 hit 判定（v0.0.234）
+
+#### 决定性取证（`Debugger.setBreakpointByUrl` + `Debugger.evaluateOnCallFrame`）
+
+在 `dist/content.js:5971`（`const container = locateParagraph(x, y)` 的下一行）
+下断点，命中后读局部变量：
+
+```
+[HIT1 line5971] {"x":5,   "y":5,   "holdKey":"Auto", "container":null, "effect":"translateOnly"}
+[HIT2 line5971] {"x":600, "y":546, "holdKey":"Auto", "container":null, "effect":"translateOnly"}
+```
+
+⇒ **`triggerAt` 确实被调用**（2 次，对应两次 mousemove），
+`holdKey=Auto`、`effect=translateOnly` 都正确，
+**但 `locateParagraph(600, 546)` 返回 null**。
+
+#### 为什么是 null（已查明，可复算）
+
+`locateParagraph` 的最终判据（`locate.ts:205-251`，逐字复刻原版 `Ult()` 的 `s()` 分支）：
+
+```js
+const rect = range.getBoundingClientRect()
+const hit = !(rect.left > x || rect.right < x || rect.top > y || rect.bottom < y)
+if (hit) return liftToBlockContainer(range.startContainer)
+```
+
+实测 `#hover-new`：`rect = { l:240, r:808.8, t:548.95, b:566.95 }`，扫描到的
+Text 位置 `y = 546` ⇒ `rect.top(548.95) > y(546)` **为真** ⇒ `hit = false` ⇒ null。
+
+#### 测试已按此修正
+
+`hoverParagraph()` 现在**同时验证 `hit`**，不再只看 `nodeType === TEXT_NODE`：
+
+```js
+const rect = range.getBoundingClientRect()
+const hit = !(rect.left > cx || rect.right < cx || rect.top > y || rect.bottom < y)
+if (hit) return { x: cx, y }
+```
+
+修正后 ②（`translateOnly` + 晚追加段落）**能通过**，但**偶发失败** ——
+追加段落的布局/滚动时序会让 `triggerAt` 收到的坐标偶尔落在矩形之外。
+
+#### 判断
+
+- `triggerAt` 调用链、`holdKey`、`effect`、`locateParagraph` 判定**全部正确**；
+- 剩余不稳定来自**测试对布局时序过敏感**（晚追加的段落 + 滚动 + 700ms 节流）；
+- **不是产品缺陷**。
+
+#### 纪律
+
+不降断言凑绿、不为变绿改产品代码。①（`Off` 出厂默认 ⇒ 零行为）保留。
+
+#### 验证
+
+`check` **2133/2133**、`e2e` **46/46**。

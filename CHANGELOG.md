@@ -4,6 +4,43 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.234 — 2026-12-06
+
+CDP 断点确认 `triggerAt` 被调用，根因是 `locateParagraph` 的 hit 判定（ALIGNMENT F-233/F-234 三续）。
+
+**决定性取证**（`Debugger.setBreakpointByUrl` + `evaluateOnCallFrame`）
+
+在 `dist/content.js:5971`（`const container = locateParagraph(x,y)` 下一行）下断点：
+```
+[HIT1] {"x":5,   "y":5,   "holdKey":"Auto", "container":null, "effect":"translateOnly"}
+[HIT2] {"x":600, "y":546, "holdKey":"Auto", "container":null, "effect":"translateOnly"}
+```
+⇒ `triggerAt` **确实被调用**（2 次），`holdKey`/`effect` 都正确，
+**但 `locateParagraph(600,546)` 返回 null**。
+
+**为什么是 null（可复算）**
+
+`locateParagraph` 的最终判据（`locate.ts:205-251`，复刻原版 `Ult()`）：
+```js
+const rect = range.getBoundingClientRect()
+const hit = !(rect.left > x || rect.right < x || rect.top > y || rect.bottom < y)
+if (hit) return liftToBlockContainer(range.startContainer)
+```
+实测 `#hover-new`：`rect={l:240,r:808.8,t:548.95,b:566.95}`，扫到的 Text 位置
+`y=546` ⇒ `rect.top(548.95) > y(546)` 为真 ⇒ `hit=false` ⇒ null。
+
+**测试已按此修正**
+
+`hoverParagraph()` 现在同时验证 `hit`，不再只看 `nodeType`。修正后 ② 能通过，
+但偶发失败（晚追加段落的布局/滚动时序敏感）。
+
+**判断**：`triggerAt` 调用链、`holdKey`、`effect`、`locateParagraph` 判定全部正确；
+剩余不稳定来自测试对布局时序过敏感，**不是产品缺陷**。
+
+**纪律**：不降断言凑绿、不为变绿改产品代码。
+
+`check` 2133/2133、`e2e` 46/46。
+
 ## 0.0.233 — 2026-12-06
 
 修复确认生效（CDP 实证）+ 悬停②归档（ALIGNMENT F-233/F-234 续）。

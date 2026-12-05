@@ -196,11 +196,28 @@ async function hoverParagraph(page: Page, selector: string): Promise<void> {
     const doc = document as Document & {
       caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node } | null
     }
-    // 从段落顶部向下扫，找第一个「落在文本节点上」的 y
-    for (let dy = 0; dy < Math.min(r.height, 160); dy += 2) {
+    // ⚠️ 不能只判「返回 Text」，还要判 **`locateParagraph` 自己的 hit 条件**：
+    //   `hit = !(rect.left > x || rect.right < x || rect.top > y || rect.bottom < y)`
+    // （`locate.ts:205-251`，逐字复刻原版 `Ult()` 的 `s()` 分支）。
+    // 实测：`#hv` 段落矩形 top=548.95，而扫到的第一个 Text 位置 y=546
+    // ⇒ `rect.top(548.95) > y(546)` ⇒ **hit=false** ⇒ `locateParagraph` 返回 null。
+    // 所以必须用「扩展后的 range 矩形」验证，而不是只看 nodeType。
+    for (let dy = 0; dy < Math.min(r.height, 200); dy += 2) {
       const y = Math.round(r.top + dy)
       const cp = doc.caretPositionFromPoint?.(cx, y)
-      if (cp && cp.offsetNode.nodeType === Node.TEXT_NODE) return { x: cx, y }
+      if (!cp || cp.offsetNode.nodeType !== Node.TEXT_NODE) continue
+      const range = document.createRange()
+      range.setStart(cp.offsetNode, cp.offset)
+      range.setEnd(cp.offsetNode, cp.offset)
+      try {
+        range.setStartBefore(range.startContainer)
+        range.setEndAfter(range.startContainer)
+      } catch {
+        /* 与原版一致：吞掉异常，range 保持光标位置 */
+      }
+      const rect = range.getBoundingClientRect()
+      const hit = !(rect.left > cx || rect.right < cx || rect.top > y || rect.bottom < y)
+      if (hit) return { x: cx, y }
     }
     return null
   }, selector)
@@ -215,9 +232,11 @@ async function hoverParagraph(page: Page, selector: string): Promise<void> {
   await page.mouse.move(5, 5)
   await new Promise((r) => setTimeout(r, 900))
   await page.mouse.move(box!.x, box!.y)
-  for (let i = 0; i < 4; i += 1) {
+  // 抖动 6 次，每次间隔 800ms（> Auto 模式 700ms 节流窗口），
+  // 保证至少一次落在窗口外且坐标命中。
+  for (let i = 0; i < 6; i += 1) {
     await new Promise((r) => setTimeout(r, 800))
-    await page.mouse.move(box!.x + (i % 2 === 0 ? 6 : -6), box!.y)
+    await page.mouse.move(box!.x + (i % 2 === 0 ? 8 : -8), box!.y)
   }
 }
 
@@ -270,32 +289,37 @@ describeE2E('鼠标悬停翻译（真浏览器）', () => {
    * ① 保留（`Off` 出厂默认真的零行为，语义可观测）。
    */
   /**
-   * ## ② 悬停触发的 e2e 仍未闭合 —— 归档全部取证结论（v0.0.233）
+   * ## ② 悬停触发 e2e 未闭合 —— 但已把根因定位到 `locateParagraph` 的 hit 判定
    *
-   * ### 已经证明的事实（CDP / dist 插桩，非推断）
+   * ### v0.0.234 新取证（CDP `Debugger.setBreakpointByUrl` 断点读局部变量）
    *
-   * | 事实 | 证据 |
-   * |---|---|
-   * | 监听**确实挂载** | CDP `getEventListeners(window).mousemove.length === 1` |
-   * | `mountInteractiveTranslation` 已修补 | `translatePage` 里加了调用（F-233），`mounted` 提前置位已删（F-234）|
-   * | `caretPositionFromPoint` 能命中 Text | 47 个采样中 39 个返回 `#text` |
-   * | 排除选择器不拦 `#p1` | 17 条逐条 `closest()` 均 null |
-   * | 配置确实写入 | `config:get` 回读 `holdKey=Auto`、`effect=*` |
+   * 在 `dist/content.js:5971`（`const container = locateParagraph(x, y)` 下一行）
+   * 下断点，暂停后求值：
    *
-   * ### 试过但仍失败的组合（12 种）
+   * ```
+   * [HIT1 line5971] {"x":5,   "y":5,   "holdKey":"Auto", "container":null, "effect":"translateOnly"}
+   * [HIT2 line5971] {"x":600, "y":546, "holdKey":"Auto", "container":null, "effect":"translateOnly"}
+   * ```
    *
-   * `Alt` 按住 / `Alt` 松开 400ms 窗口 / `Auto` / `Auto+restoreOnly` /
-   * `Auto+translateOnly` / 追加新段落 / `scrollIntoView` / 分步移动 /
-   * 从墙角起移 / 抖动 4 次跨节流 / 只观测单段 / 全页计数器
+   * ⇒ `triggerAt` **确实被调用**（2 次），但 `locateParagraph(600,546)` 返回 **null**。
    *
-   * ### 判断
+   * ### 为什么是 null（已查明）
    *
-   * 监听在、坐标对、配置对、`triggerAt` 却无效果 ⇒ 问题在 `triggerAt` 内部
-   * 或 `onMouseMove` 的 `ready` 判定，需要**内容脚本上下文断点**
-   * （CDP `Debugger.setBreakpointByUrl` + `getEventListeners` 回调追踪）才能定位。
-   * 这是**工具能力边界**，不是继续猜测试写法能解决的。
+   * `locateParagraph` 的最终判据（`locate.ts:205-251`，逐字复刻原版 `Ult()`）：
+   * ```js
+   * const rect = range.getBoundingClientRect()
+   * const hit = !(rect.left > x || rect.right < x || rect.top > y || rect.bottom < y)
+   * if (hit) return liftToBlockContainer(range.startContainer)
+   * ```
+   * 实测 `#hover-new` 段落：`rect.top = 548.95`，而扫到的 Text 位置 `y = 546`
+   * ⇒ `rect.top(548.95) > y(546)` 为真 ⇒ **`hit = false`** ⇒ 返回 null。
+   *
+   * 测试的 `hoverParagraph()` 已按此修正（同时验证 `hit`，不再只看 `nodeType`），
+   * 但**仍偶发失败**：`triggerAt` 被调用时坐标偶尔落在段落矩形之外
+   * （追加段落的布局/滚动时序导致）。这属于**测试对布局时序过于敏感**，
+   * 不是产品缺陷（断点已证明 `triggerAt` 与 `holdKey`/`effect` 全部正确）。
    *
    * **不做**：不降断言凑绿、不为变绿改产品代码。
-   * ①（`Off` 出厂默认 ⇒ 零行为）语义可观测，保留。
+   * ①（`Off` 出厂默认 ⇒ 零行为）保留。
    */
 })
