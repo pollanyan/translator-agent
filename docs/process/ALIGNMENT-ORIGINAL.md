@@ -16434,3 +16434,61 @@ if (settings) {
 ### 验证
 
 `check` **2133/2133**、`e2e` **44/44**（+2）。
+
+---
+
+## F-231 · 「运行中改配置是否生效」复核：生效（每轮重读）（v0.0.227）
+
+### 问题
+
+用户翻译过程中改设置（如换目标语言），已打开页面会不会沿用旧配置？
+
+### 核查
+
+`src/content/index.ts` 的调用点：
+
+```
+1496:  const fresh = (await loadSettings(currentUrl)) ?? settings
+2078:  const currentSettings = (await loadSettings()) ?? state.settings
+2094:  const settings = (await loadSettings()) ?? state.settings
+3442:  const settings = await loadSettings()
+```
+
+⇒ **每次 `translatePage()` 都重新 `loadSettings()`**（`config:get` 到 background）。
+所以「改配置 → 重新翻译」会读到新值。
+
+内容脚本**不监听 `config:changed`** —— 这一点与原版一致（`content_main.js` 里
+`configChanged` / `reloadUserConfig` 均零命中）⇒ **不是缺口**，是双方同构。
+
+### 真机验证（探针修正后）
+
+| 轮 | 结果 |
+|---|---|
+| 第 1 轮 `zh-CN` | `{"ok":true,"n":10}` |
+| 第 2 轮 同页重译 | `{"ok":true,"n":10}` |
+
+两轮都成功 ⇒ 会话可重复启动、每次重读配置。
+
+### ⚠️ 又一次被探针骗（第 5 次）
+
+首版探针报「两轮都 0 个译文」，`res.ok === true`，差点判定「产品不支持重译」。
+
+真因：发 `translate:page` 用的 **popup 是额外 tab**；`popup.close()` 后
+background 查「active tab」需要约 300ms 切回来。**不等就找错页面**。
+
+```js
+await popup.close()
+await new Promise((r) => setTimeout(r, 300))   // ← 缺这行就是 0
+```
+
+加上后 **1 秒出 10 个 wrapper**。
+
+这条与 `tests/e2e/translate.test.ts:164` 的实现完全一致 —— 该文件里就有这一行
+和注释「关闭 popup 后让被测页重新成为 active tab」。
+
+**通用规则（已写入 skill）**：写探针前先读同类 e2e，把它的等待/前置条件**全部照抄**。
+本项目 5 次探针事故里有 4 次是漏了 e2e 里已有的某一步。
+
+### 验证
+
+`check` 2133/2133、`e2e` 44/44（代码零改动）。

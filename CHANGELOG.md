@@ -4,6 +4,45 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.227 — 2026-12-05
+
+「运行中改配置是否生效」复核：生效（每轮重读）（ALIGNMENT F-231）。
+
+**核查**
+
+`src/content/index.ts` 的 `loadSettings()` 调用点：1496 / 2078 / 2094 / 3442
+⇒ **每次 `translatePage()` 都重新 `config:get`** ⇒ 改配置后重译会读到新值。
+
+内容脚本**不监听 `config:changed`** —— 与原版一致（`content_main.js` 里
+`configChanged` / `reloadUserConfig` 零命中）⇒ 不是缺口。
+
+**真机验证（探针修正后）**
+
+| 轮 | 结果 |
+|---|---|
+| 第 1 轮 `zh-CN` | `{"ok":true,"n":10}` |
+| 第 2 轮 同页重译 | `{"ok":true,"n":10}` |
+
+**⚠️ 又一次被探针骗（第 5 次）**
+
+首版探针报「两轮都 0 个译文」，`res.ok === true`，差点判定「产品不支持重译」。
+
+真因：发 `translate:page` 用的 **popup 是额外 tab**；`popup.close()` 后
+background 查「active tab」需要约 300ms 切回来。**不等就找错页面**。
+
+```js
+await popup.close()
+await new Promise((r) => setTimeout(r, 300))   // ← 缺这行就是 0
+```
+
+加上后 **1 秒出 10 个 wrapper**。这条与 `tests/e2e/translate.test.ts:164`
+完全一致 —— 该文件里就有这一行和注释。
+
+**通用规则（已写入 skill）**：写探针前先读同类 e2e，把它的等待/前置条件全部照抄。
+本项目 5 次探针事故里 4 次是漏了 e2e 里已有的某一步。
+
+`check` 2133/2133、`e2e` 44/44（代码零改动）。
+
 ## 0.0.226 — 2026-12-05
 
 鼠标悬停补 e2e + 发现「监听只在翻译会话里挂载」（ALIGNMENT F-230）。
