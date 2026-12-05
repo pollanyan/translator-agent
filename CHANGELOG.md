@@ -4,6 +4,41 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.250 — 2026-12-06
+
+原版 content_main.js 在部分站点不加载（原版行为，非我方问题）（ALIGNMENT 新增章节）。
+
+**现象（真机实测，同一探针）**
+
+| 站点 | 原版 imt-state | wrappers | hasRunContentMain |
+|---|---|---:|---|
+| en.wikipedia.org | dual | 117 | 是 |
+| docs.python.org | **null** | **0** | **false** |
+| developer.mozilla.org | **null** | **0** | — |
+
+⇒ 原版的 content_main.js 在这两个站点从未被加载（guard 跑了，但 import 没成功）。
+
+**已排除的原因**
+
+| 假设 | 排除依据 |
+|---|---|
+| blocked-domain | qt 表是广告域名，不含 python/mdn |
+| cloudflare challenge | De() 判 /cdn-cgi/challenge-platform/，两站点都不是 |
+| CSP 拦截 dynamic import | pydoc 根本没有 CSP（wiki 反而有严格 CSP 却能工作）|
+| userscript_domains 白名单 | 该表 71 项是翻译 API 域名，不是「允许注入」列表 |
+| guard 未注入 | CDP 显示扩展的 content script context 存在 |
+
+**结论**
+
+原版在 docs.python.org / developer.mozilla.org 上不加载翻译引擎、不翻译。
+我方在同样站点能正常翻译 ⇒ 不是我方缺陷，是原版的站点级限制。
+
+**对本项目的意义**
+
+采集矩阵里 P1（python docs）/ P3（MDN）的原版侧数据可能来自其他采集环境，
+不能假定原版在这些站点「本应翻译」。
+
+check 2139/2139；e2e 48/48。
 ## 0.0.249 — 2026-12-06
 
 更正 v0.0.248 的探针结论 + 真机并排 8 项全一致（ALIGNMENT 新增章节）。

@@ -17755,3 +17755,52 @@ v0.0.248 记录「`/tmp/o1354` 在本机无法启动翻译」。**该结论错�
 ### 四、验证
 
 `check` **2139/2139**；`e2e` **48/48**。
+
+---
+
+## v0.0.250 · 原版 `content_main.js` 在部分站点不加载（原版行为，非我方问题）
+
+### 现象（真机实测，同一探针）
+
+| 站点 | 原版 `imt-state` | 原版 wrappers | `hasRunContentMain` |
+|---|---|---:|---|
+| `en.wikipedia.org` | `dual` | **117** | 是（能翻译）|
+| `docs.python.org` | **`null`** | **0** | **`false`** |
+| `developer.mozilla.org` | **`null`** | **0** | （未加载）|
+
+在内容脚本上下文里求值：
+
+```json
+{ "hasRunContentMain": false, "state": null }   // docs.python.org
+```
+
+⇒ **原版的 `content_main.js` 在这两个站点从未被加载**（guard 跑了，
+但 `import(content_main.js)` 没成功或没触发）。
+
+### 已排除的原因
+
+| 假设 | 排除依据 |
+|---|---|
+| `blocked-domain` | `qt` 表是广告域名（pubmatic / doubleclick / outbrain…），不含 python/mdn |
+| cloudflare challenge | `De()` 判 `/cdn-cgi/challenge-platform/`，两站点都不是 |
+| CSP 拦截 dynamic import | **pydoc 根本没有 CSP**（wiki 反而有严格 CSP 却能工作）|
+| `userscript_domains` 白名单 | 该表 71 项是**翻译 API 域名**（防自我翻译），不是「允许注入」列表 |
+| guard 未注入 | CDP 显示扩展的 content script context **存在**且名字是原版扩展名 |
+
+### 结论
+
+原版在 `docs.python.org` / `developer.mozilla.org` 上的行为是
+**不加载翻译引擎、不翻译**。我方在同样站点**能正常翻译**。
+
+⇒ 这**不是我方的缺陷**，是原版的站点级限制（原因未明，可能是 guard 的
+异步 `ze()` 与页面 `document_start` 时序竞争）。
+
+**对本项目的意义**：
+1. 采集矩阵里 `P1`（python docs）/ `P3`（MDN）的**原版侧数据可能来自其他采集环境**
+   （有 GUI、时序不同），不能假定原版在这些站点「本应翻译」。
+2. 之前 v0.0.248 把「探针失败」记为全局环境问题 —— 现在修正为
+   **站点级现象**（wiki 可用、pydoc/mdn 不可用）。
+
+### 验证
+
+`check` **2139/2139**；`e2e` **48/48**。
