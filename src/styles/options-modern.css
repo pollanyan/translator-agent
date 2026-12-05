@@ -2320,9 +2320,44 @@ body.settings-v2-body .settings-v2-rules-toolbar {
   gap: 12px;
   flex-wrap: wrap;
 }
+/* 原版（`options-v2.css`）：
+ * `.settings-v2-rule-tabs{display:inline-flex;align-items:center;gap:4px;
+ *   height:40px;padding:4px;box-sizing:border-box;border:1px solid ...;border-radius:8px;
+ *   background:var(--settings-button-surface)}` + `{width:fit-content;overflow-x:auto}`
+ * `.settings-v2-rule-tabs button{height:30px;padding:4px 12px;font-size:14px;line-height:21px}`
+ * ⚠️ 2026-12-05（F-191）：我方只有 `display:flex; gap:4px` ⇒ 高 **35**（原版 40）
+ * ⇒ 「显示模式覆盖」+21、「其他显示模式与译文样式规则」−17 同族。
+ */
 body.settings-v2-body .settings-v2-rule-tabs {
-  display: flex;
+  display: inline-flex;
+  align-items: center;
   gap: 4px;
+  height: 40px;
+  padding: 4px;
+  box-sizing: border-box;
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+  background: var(--settings-button-surface);
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+body.settings-v2-body .settings-v2-rule-tabs button {
+  height: 30px;
+  padding: 4px 12px;
+  color: var(--settings-text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 21px;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+body.settings-v2-body .settings-v2-rule-tabs button.is-active {
+  border-color: var(--settings-control-border);
+  background: var(--settings-surface);
 }
 body.settings-v2-body .settings-v2-rule-tabs button {
   padding: 6px 12px;
@@ -5236,4 +5271,24 @@ body.settings-v2-body .settings-v2-table-row .settings-v2-table-actions .setting
   padding: 8px 10px;
   font-size: 14px;
   line-height: 21px;
+}
+
+
+/* ── 「其他显示模式与译文样式规则」的内容块（原版 `settings-v2-scene-rules`）──
+ *
+ * 原版 `options-v2.css`：
+ *   `.settings-v2-scene-rules { margin-top: 12px }`
+ *   `.settings-v2-scene-rules .settings-v2-rules-toolbar { flex-wrap: wrap }`
+ * 该段的结构是 `header(27, mb:12) + tabs(40) + scene-rules(108, mt:12)` = 199。
+ * ⚠️ 2026-12-05（F-191）：我方内容块无 `margin-top` ⇒ 187（少 12）。
+ */
+body.settings-v2-body .settings-v2-rules-page .settings-v2-scene-rules {
+  margin-top: 12px;
+}
+body.settings-v2-body .settings-v2-rules-page .settings-v2-scene-rules .settings-v2-rules-toolbar,
+body.settings-v2-body
+  .settings-v2-rules-page
+  .settings-v2-scene-rules
+  .settings-v2-rules-toolbar-actions {
+  flex-wrap: wrap;
 }

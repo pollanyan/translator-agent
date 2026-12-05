@@ -2710,16 +2710,27 @@
                 </p>
               </header>
 
-              <div class="settings-v2-rule-tabs" id="rules-mode-tabs">
-                <button type="button" class="is-active" data-mode="urls" data-i18n="ui_9c4b7e51">
-                  始终仅显示译文的网址
-                </button>
-                <button type="button" data-mode="languages" data-i18n="ui_5b8e2c46">
-                  始终仅显示译文的语言
-                </button>
-              </div>
               <div id="rules-mode-websites">
                 <div class="settings-v2-rules-toolbar">
+                  <!-- ⚠️ 2026-12-05（F-191）：原版把 tab 放在 **toolbar 内部**
+                       （`c("div",{class:"settings-v2-rules-toolbar"},
+                       children:[c("div",{class:"settings-v2-rule-tabs"}), …toolbar-actions])`），
+                       toolbar 高 40 正好等于 tabs 高。
+                       我方此前把 tab 当 section 的**独立子元素** ⇒ 多占 40px + 多一个间隙
+                       ⇒ 「显示模式覆盖」+21、「其他显示模式与译文样式规则」−17。 -->
+                  <div class="settings-v2-rule-tabs" id="rules-mode-tabs">
+                    <button
+                      type="button"
+                      class="is-active"
+                      data-mode="urls"
+                      data-i18n="ui_9c4b7e51"
+                    >
+                      始终仅显示译文的网址
+                    </button>
+                    <button type="button" data-mode="languages" data-i18n="ui_5b8e2c46">
+                      始终仅显示译文的语言
+                    </button>
+                  </div>
                   <div class="settings-v2-rules-toolbar-actions">
                     <input
                       type="search"
@@ -2893,7 +2904,7 @@
                   始终双语显示的语言
                 </button>
               </div>
-              <div id="rules-dual-websites">
+              <div class="settings-v2-scene-rules" id="rules-dual-websites">
                 <div class="settings-v2-rules-toolbar">
                   <div class="settings-v2-rules-toolbar-actions">
                     <input
@@ -2933,7 +2944,7 @@
                   <div role="rowgroup" id="rules-dual-web-body"></div>
                 </div>
               </div>
-              <div id="rules-dual-languages" hidden>
+              <div class="settings-v2-scene-rules" id="rules-dual-languages" hidden>
                 <div class="settings-v2-rules-toolbar">
                   <div class="settings-v2-rules-toolbar-actions">
                     <input

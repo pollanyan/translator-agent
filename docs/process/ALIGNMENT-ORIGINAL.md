@@ -13983,3 +13983,60 @@ div.settings-v2-rules-page
 ### 余下的翻译规则页差异
 
 `显示模式覆盖` +21、`其他显示模式与译文样式规则` −17（同族，疑 tab 高 35 vs 40）。
+
+---
+
+## F-191 · tab 位置 + `scene-rules` 间距（v0.0.184）
+
+### ① tab 应放在 toolbar **内部**（不是 section 的直接子元素）
+
+原版（`options_v2.js`）：
+
+```js
+c('div', { class: 'settings-v2-rules-toolbar' }, [
+  c('div', { class: 'settings-v2-rule-tabs' }),   // ← 与 actions 并排
+  c('div', { class: 'settings-v2-rules-toolbar-actions' }),
+])
+```
+
+⇒ toolbar 高 40 正好等于 tabs 高。我方把 tab 当 section 的**独立子元素**
+⇒ 多占 40px + 多一个间隙（+21 / 下段 −17）。
+
+已把 `#rules-mode-tabs` 移进 `.settings-v2-rules-toolbar`。
+`显示模式覆盖` 255 → **220**（原版 234）。
+
+### ② 缺 `settings-v2-rule-tabs` 的完整样式
+
+原版实测：
+
+```css
+.settings-v2-rule-tabs { display:inline-flex; align-items:center; gap:4px;
+  height:40px; padding:4px; box-sizing:border-box;
+  border:1px solid var(--settings-control-border); border-radius:8px;
+  background:var(--settings-button-surface); width:fit-content;
+  max-width:100%; overflow-x:auto }
+.settings-v2-rule-tabs button { height:30px; padding:4px 12px;
+  font-size:14px; line-height:21px; border:1px solid transparent;
+  border-radius:8px; background:transparent }
+.settings-v2-rule-tabs button.is-active { border-color:…; background:var(--settings-surface) }
+```
+
+我方只有 `display:flex; gap:4px` ⇒ 高 **35**（原版 40）。已补齐。
+
+### ③ 缺 `.settings-v2-scene-rules { margin-top:12px }`
+
+「其他显示模式与译文样式规则」的内容块须有 `margin-top:12px`
+（header 27 + mb12 + tabs 40 + **mt12** + scene 108 = 199）。
+我方无此 margin ⇒ 187。
+
+已补 CSS 并在 HTML 给两个容器加上 `settings-v2-scene-rules` 类：
+
+| | 修前 | 修后 | 原版 |
+|---|---:|---:|---:|
+| 其他显示模式与译文样式规则 | 187 | **199** | 199 ✅ |
+| 显示模式覆盖 | 255 | 220 | 234（−14，余差在表格行数） |
+
+### 遗留
+
+`显示模式覆盖` 的 table 121（原版）vs 107（我方），差 14 —— 疑似数据行数不同。
+原版侧路由定位不稳，暂未取到可靠明细，**不臆测**。

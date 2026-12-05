@@ -4,6 +4,45 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.184 — 2026-12-05
+
+tab 位置 + `scene-rules` 间距（ALIGNMENT F-191）。
+
+**① tab 应放在 toolbar 内部（不是 section 的直接子元素）**
+
+原版：
+
+```js
+c('div', { class: 'settings-v2-rules-toolbar' }, [
+  c('div', { class: 'settings-v2-rule-tabs' }),   // ← 与 actions 并排
+  c('div', { class: 'settings-v2-rules-toolbar-actions' }),
+])
+```
+
+⇒ toolbar 高 40 正好等于 tabs 高。我方把 tab 当独立子元素
+⇒ 多占 40px + 多一个间隙。已把 `#rules-mode-tabs` 移进 toolbar。
+`显示模式覆盖` 255 → **220**。
+
+**② 补齐 `settings-v2-rule-tabs` 完整样式**
+
+原版实测 `height:40px; padding:4px; border:1px; border-radius:8px;
+background:var(--settings-button-surface)`；按钮 `height:30px; padding:4px 12px`。
+我方只有 `display:flex; gap:4px` ⇒ 高 **35**（原版 40）。
+
+**③ 补 `.settings-v2-scene-rules { margin-top:12px }`**
+
+「其他显示模式」的内容块须有 `margin-top:12px`
+（header 27 + mb12 + tabs 40 + **mt12** + scene 108 = 199）。我方无此 margin ⇒ 187。
+
+| | 修前 | 修后 | 原版 |
+|---|---:|---:|---:|
+| 其他显示模式与译文样式规则 | 187 | **199** | 199 ✅ |
+| 显示模式覆盖 | 255 | 220 | 234（−14，余差在表格行数） |
+
+**遗留**：`显示模式覆盖` 的 table 原版 121 / 我方 107（差 14），
+疑似数据行数不同。原版侧路由定位不稳，暂未取到可靠明细，**不臆测**。
+
+`check` 2086/2086。
 ## 0.0.183 — 2026-12-05
 
 规则表行结构重建：`<tr>` → 原版 `div` 网格（ALIGNMENT F-190）。
