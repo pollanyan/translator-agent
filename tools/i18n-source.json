@@ -1319,10 +1319,6 @@
     "en": "Custom API",
     "zh": "自定义 API"
   },
-  "ui_8d2f4b63": {
-    "en": "Control directly whether a language is auto-translated; a language can only be in one state",
-    "zh": "直接控制特定语言是否自动翻译；同一语言只能属于一种状态"
-  },
   "ui_8d5f3b24": {
     "en": "Auto-translation rule priority",
     "zh": "自动翻译规则优先级"

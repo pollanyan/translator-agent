@@ -339,13 +339,18 @@ try {
         () => {
           const n = document.querySelectorAll('input,select,textarea,button').length
           const w = window
+          // ⚠️ 2026-12-05（F-221）：只「连续 3 次不变」不够 —— 渐进渲染有
+          // **平台期**（某分区挂载完、下一个还没开始），会误判收敛（实测 378）。
+          // 改为「稳定 ≥ 6 次（1.2s）**且** 已过 3s 观察期」。
           if (w.__imtLastCount === n) {
             w.__imtStable = (w.__imtStable || 0) + 1
           } else {
             w.__imtLastCount = n
             w.__imtStable = 0
+            w.__imtFirstSeen = performance.now()
           }
-          return (w.__imtStable || 0) >= 3
+          const settleMs = performance.now() - (w.__imtFirstSeen || 0)
+          return (w.__imtStable || 0) >= 6 && settleMs >= 3000
         },
         { timeout: 15_000, polling: 200 },
       )

@@ -2628,9 +2628,13 @@
               </header>
 
               <div class="settings-v2-rules-toolbar">
-                <p class="settings-v2-scene-description" data-i18n="ui_8d2f4b63">
-                  直接控制特定语言是否自动翻译；同一语言只能属于一种状态
-                </p>
+                <!-- ⚠️ 2026-12-05（F-221）：这里原本还有一段
+                     `<p class="settings-v2-scene-description">直接控制特定语言是否自动翻译；
+                     同一语言只能属于一种状态</p>` —— 它是 header 那句
+                     `settingsV2.rules.languageDescription` 的**截断重复**
+                     （原版只渲染 header 那一处，`options_v2.js` 里
+                     `languageDescription` 仅 1 次引用）。多这一行 ⇒
+                     header 下多 18px，整段 187 而非原版 169。已删。 -->
                 <div class="settings-v2-rule-tabs" id="rules-lang-tabs">
                   <button type="button" class="is-active" data-side="all" data-i18n="ui_5e7a3b18">
                     全部
