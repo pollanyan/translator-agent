@@ -13510,3 +13510,45 @@ bn.configureSample(j, { commitMode: b ? 'deferred' : 'inline', commitBudgetMs: 1
 
 契约测试第 7 条：B 段报告里每个「原版读取=**是**」的字段都必须出现在
 `PARITY-B-TRIAGE.md`，否则失败。报告 B 段尾部同样加了指向。
+
+---
+
+## F-182 · HANDOFF 状态刷新 + 三类回归覆盖核实（v0.0.175）
+
+### HANDOFF 落后 13 个版本
+
+`docs/process/HANDOFF.md` 顶部状态停在 **0.0.161**，而仓库已在 0.0.174。
+新会话读它会被误导（不知道 parity 工具已修、不知道 toast 方案在等批复）。
+已重写「⚑ 当前状态」一节：
+
+- 版本 / 门禁数字
+- **最近 13 轮（0.0.162~0.0.174）一览表**
+- 「门禁曾经在骗人（F-178）」三条问题摘要
+- **唯一待办 = toast 子系统**，指向 `TOAST-PLAN.md`，注明等批复
+
+### 三类回归覆盖核实（用户规约第 5 条）
+
+此前只报「e2e 31/31」这个数字，没核对它**覆盖什么**。实测：
+
+| 文件 | 用例 | 覆盖 |
+|---|---:|---|
+| `config-ui` | 6 | 设置页配置闭环 |
+| `extension` | 5 | 扩展加载 / 消息 |
+| `translate` | 6 | **翻译链路** |
+| `user-acceptance` | 6 | 用户场景（连通路径） |
+| `dynamic-diff` | 3 | 动态内容 diff |
+| `dynamic-rescan` | 3 | 动态重扫 |
+| `loading-persistence` | 1 | loading 状态 |
+| `user-translation-regression` | 1 | 用户回归 |
+
+- **单元测试**：`npm test` 2086 条 ✅
+- **集成测试（界面与翻译联动）**：`translate` 6 条 + `config-ui` 6 条 ✅
+- **用户场景实测**：`user-acceptance` 6 条，是一条**连贯真实路径**
+  （配置自定义 AI 服务 → 测速 → popup 选服务 → 翻译一页且 mock 收到带鉴权请求
+  → AI 精翻开关 → 设置入口位置）✅
+
+三类齐全。此前从未核实过这点，现在有据。
+
+### 本轮 e2e 在 0.0.174 实测重跑
+
+`31/31 pass, 0 fail`（60.62s）。不是引用旧结果。
