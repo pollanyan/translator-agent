@@ -315,7 +315,12 @@ async function runCombo(
     // 判据对两侧对称、与达标指标无关：**可见内容块数必须相等**（不碰归一化 /
     // 比较器 / 阈值，F-029）。块数少的那侧即降级态，最多重采 2 次；仍不相等就
     // 直接抛错，避免把不可比样本悄悄写进报告。
-    if (sideFilter === 'both' && snapshotMode && combo.mode === 'translation') {
+    // ⚠️ 2026-12-06（F-248）：此前这里带 `&& snapshotMode` ⇒ **常规矩阵完全没有
+    // 结构可比性重采门**，不可比样本会悄悄写进报告（实测 `P3-C2` 标了
+    // 「DOM 不对称」却仍参与达标判定，报「漏译 9.6% > 2.0%」）。
+    // `verify:snapshot` 只校验 `results/snapshot/`（`--snapshot` 口径），
+    // 覆盖不到 `results/edge/`。⇒ 让常规矩阵也走同一道门。
+    if (sideFilter === 'both' && combo.mode === 'translation') {
       let ours = collected.get('ours')
       let theirs = collected.get('original')
       for (let retry = 1; retry <= 2 && ours && theirs; retry += 1) {
