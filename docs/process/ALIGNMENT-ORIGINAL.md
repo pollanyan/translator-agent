@@ -13747,3 +13747,52 @@ A 段定性（F-180）里我把 `enableDefaultAlwaysTranslatedUrls` 写成
 - `常用操作` −132、`开发与调试` −85
 - `翻译服务` 段测量为 0（需复核是测量口径还是真缺失）
 - 缺段项逐个核对 SPEC 归属（帮助与反馈 / 联系与社区 / Google Drive）
+
+---
+
+## F-186 · 修三处 +24 的双重间距 + 补两段描述行（v0.0.179）
+
+`TWELVE-PAGE-DIFF.md` 曾记「三处差额恰好都是 +24」。本轮一次定案。
+
+### 根因：`gap` 与子元素 `margin-bottom` **叠加**
+
+```css
+/* 我方（错） */
+.settings-v2-rules-block { display: flex; flex-direction: column; gap: 12px }
+.settings-v2-rules-block > header { margin: 0 0 12px }
+/* ⇒ 每个间隙 = 12 (gap) + 12 (margin) = 24 */
+
+/* 原版（对） */
+/* options-v2.css：display:block，gap:normal，只靠子元素 margin-bottom:12px */
+```
+
+真机实测：原版 147，我方 171（+24，正好一个多余间隙）。改 `display:block` 后
+**三处同时归零**：不使用插件的网址 / 翻译所有内容的网址 / 划词翻译规则 → 全部 147 ✅
+
+### 连带发现：两段 header 缺描述行（−22）
+
+改完 gap 后暴露出新差异（−22），实为 header 只有 27 而非原版 49：
+
+| 段 | 原版 header | 我方 | 文案（`locales/zh-CN.json`） |
+|---|---:|---:|---|
+| 语言自动翻译 | 49 | 27 → **49** | `settingsV2.rules.languageDescription` |
+| 译文样式适用网址 | 49 | 27 → **49** | `settingsV2.rules.themeWebsitesDescription`（`{theme}`） |
+
+已补齐两句（27 + gap4 + 18 = 49）。
+
+### 顺带清理的 i18n
+
+删保存按钮后 `ui_dd330f8b`（「保存通用设置」）成死键，已移除；
+补 `ui_3c9e1f58`（取消）/ `ui_6e2f9d14`（语言说明）/ `ui_7a3d2f91`（样式网址说明）。
+`verify:i18n` ⇒ 22 语言 × 564 键、0 死键 0 残留。
+
+### 进度
+
+| 页面 | v0.0.178 | v0.0.179 |
+|---|---|---|
+| 翻译规则 段级一致 | 0 / 12 | **7 / 12** |
+| 三处 +24 | ✗ | ✅ 全修 |
+| 完全一致的页面 | 5 | 5（不变） |
+
+仍存：`自动翻译规则优先级` +33、`显示模式覆盖` +21、`常用操作` −132、
+`开发与调试` −85、`高级选项` −155（OneAIFW 待裁决）。

@@ -2155,9 +2155,13 @@ body.settings-v2-body .settings-v2-catalog-list {
   `.settings-v2-rules-toolbar` / `.settings-v2-rule-tabs` / `.settings-v2-rule-badge`）。
 */
 body.settings-v2-body .settings-v2-rules-block {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  /* ⚠️ 2026-12-05（F-186）：原版是 `display:block` + **`gap:normal`**，
+     段内间距**只靠子元素自己的 `margin-bottom:12px`**。
+     我方同时有 `gap:12px` 和子元素 `margin-bottom:12px` ⇒ 每个间隙 **24**（叠加）。
+     真机实测：原版三条规则段 147，我方 171（+24，正好一个多余间隙）。
+     ⇒ 去掉 gap，只留子元素 margin。
+     （原版 `options-v2.css` 的 `.settings-v2-section` 本身没有 gap。） */
+  display: block;
   /* ⚠️ 2026-12-02：rules-block 现在是**页内分区**（`section.settings-v2-section`），
      底部分隔线/间距由 `.settings-v2-section` 统一管（原版 `options-v2.css:341`）
      ⇒ 这里不再自己加 24px 下边距，否则与 section 的 24px 叠加成 48px。 */

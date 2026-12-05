@@ -1851,10 +1851,6 @@
     "en": "Preserve original links and styles",
     "zh": "保留原文链接与样式"
   },
-  "ui_dd330f8b": {
-    "en": "Save General Settings",
-    "zh": "保存通用设置"
-  },
   "ui_de61aa8e": {
     "en": "Preview",
     "zh": "预览"
@@ -2246,5 +2242,17 @@
   "ui_8756ea1a": {
     "en": "Developer settings",
     "zh": "开发者设置"
+  },
+  "ui_6e2f9d14": {
+    "en": "Directly control whether specific languages are auto-translated. A language can be in only one state; adding it to one side removes it from the other.",
+    "zh": "直接控制特定语言是否自动翻译；同一语言只能属于一种状态；加入一侧时会自动从另一侧移除"
+  },
+  "ui_3c9e1f58": {
+    "en": "Cancel",
+    "zh": "取消"
+  },
+  "ui_7a3d2f91": {
+    "en": "Manage the sites that use the \"{theme}\" translation style. If several styles match at once, the first match wins.",
+    "zh": "管理使用「默认样式」译文样式的网址。若多个样式同时匹配，将使用第一个匹配的样式。"
   }
 }

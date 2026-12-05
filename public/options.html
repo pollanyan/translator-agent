@@ -2615,6 +2615,13 @@
             >
               <header>
                 <h2 data-i18n="ui_3a7e9c41">语言自动翻译</h2>
+                <!-- ⚠️ 2026-12-05（F-186）：原版该段 header 是 49（h2 27 + gap4 + p 18），
+                     我方缺描述行 ⇒ header 只有 27，整段 147 而非原版 169（−22）。
+                     文案照原版 `locales/zh-CN.json` 的
+                     `settingsV2.rules.languageDescription`（真机实测同上）。 -->
+                <p data-i18n="ui_6e2f9d14">
+                  直接控制特定语言是否自动翻译；同一语言只能属于一种状态；加入一侧时会自动从另一侧移除
+                </p>
               </header>
 
               <div class="settings-v2-rules-toolbar">
@@ -2808,6 +2815,13 @@
             >
               <header>
                 <h2 data-i18n="ui_6c9d2e47">译文样式适用网址</h2>
+                <!-- ⚠️ 2026-12-05（F-186）：原版该段 header 是 49（h2 + p），
+                     我方缺描述 ⇒ 27，整段 147 而非原版 169（−22）。
+                     文案：`settingsV2.rules.themeWebsitesDescription`
+                     （`{theme}` 为当前样式名，由 JS 填）。 -->
+                <p data-i18n="ui_7a3d2f91" id="rules-theme-desc">
+                  管理使用「默认样式」译文样式的网址。若多个样式同时匹配，将使用第一个匹配的样式。
+                </p>
               </header>
 
               <div class="settings-v2-rules-toolbar">
