@@ -13381,3 +13381,46 @@ function originalReads(field) {
 上述三种写法。断言前剥注释 —— 注释里必须写「旧实现是 xxx」，对原文断理会永远失败。
 
 **skill 更新**：`audit-evidence-integrity` 增「判定口径会撒谎」一节。
+
+---
+
+## F-179 · toast 方案取证补完（弹窗形态 / `aiTranslatedCheck` 真实语义）（v0.0.172）
+
+F-178 的方案留了三个问号。本轮只做**只读取证**（未实施），把问号变成结论：
+
+### Q2 错误弹窗 = Shadow DOM 模态框（`entry.js:88911` `hEe()`）
+
+不是原生 alert，也不是轻量浮层：
+
+- `div#${brandId}-modal-root` 挂到 `document.body`，`style.all='initial'`、
+  `zIndex=2147483647`、`translate="no"`
+- `attachShadow({ mode:'open' })` 隔离，注入 `getEnv()['input.css']`
+- 结构：`.modal-content` > `span.close("×")` + `-modal-title` + `-modal-body` + `-modal-footer`
+- 关闭：点 `×`（`close_button`）或点遮罩（`overlay`，`setTimeout(...,100)` 后才挂防误触）
+- body 经 DOMPurify 消毒（`ADD_ATTR:['target']`）
+
+内容填充 `yEe()`（`entry.js:89069`）：`title` 默认 `networkError`、`body` 默认
+`unknownError`；`action === 'retry'` 时按钮文案 `retryAllButton` =「重试全部错误段落」，
+点击 `sendMessage('content','retryFailedParagraphs')`。
+`action` 是分支表，`login` / `upgrade` / `proServiceTrialLimit` 属 §3.2 排除。
+
+### Q3 `aiTranslatedCheck` **不是**检测竞品
+
+`jye()`（`entry.js:20446`）：
+
+```js
+if (It() && e.config.aiTranslatedCheck && !Fye) { fz(true); Je('showToast', { type: 'aiTranslated' }) }
+```
+
+- 调用点在**渲染成功后**（`entry.js:25417`），**零 DOM 特征检测**
+- `It()`（`OY.js:399`）实为**分发渠道判断**（`region_plugin === 'mainland'` /
+  `IMMERSIVE_TRANSLATE_CN_CHROME === '1'`）
+- 文案 `aiTranslatedTip = "译文由 AI 生成，请仔细甄别"`
+
+⇒ 语义是「大陆版渠道下渲染成功后提示一次」，**不是页面检测**。
+本项目无地区渠道分发 ⇒ **记录为不可复刻，不是功能缺口**。
+
+### 工作量修正
+
+本项目 `retryFailedParagraphs` 零命中 ⇒ 第 4 步是**从零建消息协议**，不是接线。
+方案文档 `docs/process/TOAST-PLAN.md` 已同步修正。

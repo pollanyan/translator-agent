@@ -4,6 +4,41 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.172 — 2026-12-05
+
+toast 方案取证补完：错误弹窗形态、`aiTranslatedCheck` 真实语义（ALIGNMENT F-179）。
+
+用户要求「先出方案，待指令再继续」。等待期间只做**只读取证**，把 F-178 方案里
+残留的三个问号变成结论 —— 这样批复时看到的是完整方案，不是带问号的半成品。
+
+**Q2 错误弹窗 = Shadow DOM 模态框**（`entry.js:88911` `hEe()`）
+
+- `div#${brandId}-modal-root` 挂 `document.body`，`style.all='initial'`、
+  `zIndex=2147483647`、`translate="no"`
+- `attachShadow({ mode:'open' })`，注入 `getEnv()['input.css']`
+- 结构：`.modal-content` > `span.close("×")` + `title` + `body` + `footer`
+- 点 `×` 或点遮罩关闭；遮罩监听 `setTimeout(...,100)` 后才挂（防误触）
+- body 经 DOMPurify 消毒
+
+内容填充 `yEe()`（`entry.js:89069`）：`title` 默认 `networkError`、`body` 默认
+`unknownError`；`action==='retry'` ⇒ 按钮「重试全部错误段落」+ `retryFailedParagraphs`。
+`action` 是分支表，`login`/`upgrade`/`proServiceTrialLimit` 属 §3.2 排除。
+
+**Q3 `aiTranslatedCheck` 不是检测竞品**
+
+`jye()`（`entry.js:20446`）在**渲染成功后**无条件触发（`entry.js:25417`），
+零 DOM 特征检测；`It()`（`OY.js:399`）实为**分发渠道判断**
+（`region_plugin === 'mainland'`）。文案「译文由 AI 生成，请仔细甄别」。
+
+⇒ 语义是「大陆版渠道提示」，本项目无地区分发 ⇒ **不可复刻，不是缺口**。
+
+**工作量修正**：本项目 `retryFailedParagraphs` 零命中 ⇒ 第 4 步是**从零建消息协议**。
+方案文档已同步修正。
+
+**只留两个待裁决点**：Q1 做到哪一步（建议 B：错误出口 + 内联重试）、
+Q2 CSS 前缀（建议 `imt-`，不搬原版品牌名）。
+
+`check` 2084/2084。**未开始实施。**
 ## 0.0.171 — 2026-12-05
 
 修复 `verify:parity` 三处「质量工具自己在撒谎」+ 删除死代码 + 出 toast 方案（ALIGNMENT F-178）。

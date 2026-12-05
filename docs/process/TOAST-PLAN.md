@@ -162,47 +162,144 @@ export function showToast(kind: ToastKind, opts?: { message?: string }): void
 2. 新增 `src/content/error-report.ts`：`gE` 计数 + `sb()` 频控（**逐字照抄原版语义**）
 3. 11 个 `catch` 里属于**翻译失败**的接到 `reportTranslationError()`
    - ⚠️ 不是全部 11 个都该接（有的是 DOM 挂载失败，不该弹）
-4. 新建 `src/content/error-modal.ts`：模态层（**原版 UI 形态待取证**，先用内容脚本注入的浮层）
+4. 新建 `src/content/error-modal.ts`：Shadow DOM 模态框，照 §4-Q2 的实测结构
+   （`{前缀}-modal-root[shadow] > .{前缀}-modal.notranslate > -content > 关闭× / -title / -body / -footer`）
+   - 样式：`style.all = 'initial'` + `zIndex = 2147483647` + `translate="no"`
+   - body 必须**消毒**后再 `innerHTML`（原版用 DOMPurify，`ADD_ATTR: ['target']`）
+   - 关闭：点 `×` 或点遮罩；遮罩监听 `setTimeout(..., 100)` 后才挂（防误触）
 
 **验收**：单测覆盖 `sb()` 四种组合（`suppressAutoShow` / `immediateShow` / 第 N 次 / 强制）；
 手动在断网下翻译 ⇒ 第 20 次弹一次，前 19 次静默。
 
 ### 第 4 步：内联错误元素 + 重试协议（最大）
 
-1. `src/content/error-inline.ts`：按 §1.4 结构重建 `font.immersive-translate-error`
-2. `retryFailedParagraphs` 消息：content → background → 重译该批段落
+**前置事实**：本项目 `grep retryFailedParagraphs src/` **零命中** —— 重试协议完全没有，
+不是「接线」而是**从零建**。这是四步里唯一需要新消息协议的一步。
+
+1. `src/content/error-inline.ts`：按 §1.4 结构重建错误元素（类名用 `imt-` 前缀，非原版品牌名）
+2. 消息协议：content → background → `translatePage({ toPageEnd })` 或按段落 ID 重译
+   - 原版是 `sendMessage('content', 'retryFailedParagraphs')`，由 content 侧自己的
+     消息总线路由；本项目 `translatePage()` 是统一入口（`src/content/index.ts:1978`），
+     可直接按段落重入队，**不一定要走 background**
+   - 待实现时按原版语义选：整批重试还是单段重试（原版 `retryAllButton` = 「重试全部错误段落」）
 3. 「错误原因」按钮 → 展开 `message` 详情
 
 **验收**：断网翻译 ⇒ 译文位显示「重试」按钮，点击后恢复网络能成功重译。
 
 > `runtimePressureToast` 出厂关闭 ⇒ **不实现**，在报告里标注「出厂 disabled，零行为」。
 
-## 4. 需要你裁决的三点
+## 4. 取证补完（原 §4 的三个问号已全部查清）
 
-### Q1 范围：做到第几步？
+### Q2 的答案：错误弹窗 = Shadow DOM 模态框
 
-- **A. 只做第 1+3 步**（toast + 错误频控，`toastErrorMinTimes` 落地）：中等工作量，
-  但用户**仍然看不到错误**（只弹 Modal，无重试入口）
-- **B. 做到第 4 步**（完整）：用户能看到错误 + 能重试，工作量最大
-- **C. 只做第 2 步**（`aiTranslatedCheck`）：最小，但需先确认判据可复刻
+`entry.js:88911` `hEe()` —— **不是浏览器原生 alert，也不是轻量浮层**：
 
-我倾向 **B**，因为「用户看不到失败」是真实体验缺陷，只做频控等于有闸门没水管。
+```js
+function hEe(e, t = {}) {
+  if (CW()) return false                  // 已有同名 root ⇒ 不重复开
+  SW = Ybt(t.onClose)
+  const n = `${brandId}-modal-root`, r = `${brandId}-modal`
+  i = document.createElement('div')
+  i.setAttribute('translate', 'no')
+  i.className = `no-translate ${brandId}-error-modal-shadow-root`
+  i.style.all = 'initial'
+  i.style.zIndex = '2147483647'
+  document.body.appendChild(i)
+  const l = i.attachShadow({ mode: 'open' })   // ← 关键：Shadow DOM 隔离
+  const u = document.createElement('style')
+  u.textContent = getEnv()['input.css']        // ← 样式与页内注入同源
+  l.appendChild(u)
+  // 结构：div#{brand}-modal.notranslate > div#...-content
+  //   ├ span#...-close ("×")
+  //   ├ div#...-modal-title
+  //   ├ div#...-modal-body
+  //   └ div#...-modal-footer
+}
+```
 
-### Q2 错误弹窗的 UI 形态
+关闭：点 `×`（`PS("close_button")`）或点遮罩（`PS("overlay")`，且 `setTimeout(...,100)` 后才挂，
+防误触）。`PS()` 移除整个 root。
 
-原版 `showErrorModal` 的消费者在 **background / UI 层**（`Je()` 是跨上下文消息），
-我还没取证它长什么样。两个选择：
+### 内容填充 `yEe()`（`entry.js:89069`）
 
-- **A. 先取证原版 UI 再实现**（慢但照原版）
-- **B. 先用浏览器原生 `alert` / 自制浮层**（快但不是复刻）
+```js
+function yEe(e, t, n, r = 'retry', i, o, a, s, l, u) {
+  a.innerText = t || ue('networkError')          // title
+  s.innerHTML = rn.sanitize(`<div style="word-break: break-all;">${n || ue('unknownError')}</div>`,
+    { ADD_ATTR: ['target'] })                    // body（**经过 DOMPurify 消毒**）
+  if (r === 'retry') {
+    f = ue('retryAllButton')                     // "重试全部错误段落"
+    y.setAttribute(`data-${brandId}-action`, 'retry')
+    // 内联 SVG 图标 + 文案
+    y.onclick = () => {
+      o.style.display = 'none'
+      sendMessage('content', 'retryFailedParagraphs')   // ← 重试协议
+      u(y, true)
+    }
+  }
+  // 其他 action：agreeProtocol / login / upgrade / setting /
+  //              changeService / changeProService / proServiceTrialLimit …
+}
+```
 
-按项目铁律应选 **A**。你确认的话我先取证 `showErrorModal` 在 options/popup 侧的实现。
+**结论**：`action` 是个**分支表**，只有 `retry` / `setting` / `changeService`
+这几支与「免费用户」有关；`login` / `upgrade` / `proServiceTrialLimit` 属 §3.2 排除。
 
-### Q3 `aiTranslatedCheck` 的判据
+### Q3 的答案：`aiTranslatedCheck` 不是「检测竞品」
 
-需要我先查「原版怎么检测页面已被 AI 翻译过」。如果它的判据依赖原版专有 DOM 标记
-（如 `class="immersive-translate-*"`），那本项目只能检测**自己**，检测不了竞品 ——
-这种情况我记录为「不可复刻」，不算缺口。你同意这个处理方式吗？
+`jye()`（`entry.js:20446`）：
+
+```js
+let Fye = false
+function jye(e) {
+  if (It() && e.config.aiTranslatedCheck && !Fye) {   // It() = 地区判断！
+    fz(true)                                          // 只提示一次
+    Je('showToast', { type: 'aiTranslated' })
+  }
+}
+```
+
+调用点在**渲染成功后**（`entry.js:25417`，`yE(i, 'translation_callback')` 之前），
+**没有任何 DOM 特征检测**。
+
+`It()`（`OY.js:399`）实为**分发渠道判断**：
+
+```js
+export function It(e = false) {
+  const t = Ft()
+  if (BY() || FY()) return true
+  if (!e && t.region_plugin) return t.region_plugin === 'mainland'
+  return uC(a0) && t.IMMERSIVE_TRANSLATE_CN_CHROME === '1'
+}
+```
+
+⇒ 语义是「**大陆版渠道**下，渲染成功后提示一次『译文由 AI 生成，请仔细甄别』」。
+文案 `aiTranslatedTip = "译文由 AI 生成，请仔细甄别"`。
+
+**判定**：这是**渠道专属的用户告知**，且条件里带着「渲染成功」而非「检测到 AI 译文」。
+本项目无地区渠道分发 ⇒ **记录为不可复刻，不是功能缺口**。
+
+## 4.5 现在真正需要你裁决的只有两点
+
+### Q1 范围：做到哪一步？
+
+| 选项 | 内容 | 用户可感知变化 |
+|---|---|---|
+| **A** | 只做 ③（错误出口 + 频控） | 失败 20 次后弹一次窗，**无重试按钮** |
+| **B** | ③ + ④（+ 内联重试元素） | 失败可见、可重试 |
+| **C** | 只做 ①（泛化 toast） | 无变化（纯重构） |
+
+我建议 **B**。理由：只做 ③ 等于「有闸门没水管」——弹窗告诉用户失败了，却没给重试入口。
+
+### Q2 `brandId` 用什么
+
+原版所有 class/id 都带 `brandId` 前缀（`${brandId}-modal-root`）。本项目对外的
+CSS 前缀是 `imt-`（如 `imt-same-lang-toast`）。两个选择：
+
+- **A. 用 `imt-`**（与既有约定一致）
+- **B. 逐字用原版的 `immersive-translate-`**（像素级复刻，但与项目「不搬运品牌名」的红线冲突）
+
+按 CLAUDE.md「不得搬运原版品牌名」⇒ 应选 **A**，并在 ALIGNMENT 记 D-* 有意差异。
 
 ## 5. 我不打算做的事（附理由）
 
