@@ -199,25 +199,28 @@ describeE2E('鼠标悬停翻译（真浏览器）', () => {
   })
 
   /**
-   * ⚠️ **② 悬停触发翻译/de 的 e2e 暂缺 —— 记录原因，不降低断言凑绿。**
+   * ⚠️ **② 悬停的触发行为仍缺可靠 e2e —— 如实记录，不降断言凑绿。**
    *
-   * 试过 5 种写法都不稳定或不可观察：
-   * 1. `holdKey=Alt` + 按住：`modifierHeld` 只在 keyup 后 400ms 内为 true
-   *    （`content/mouse-hover/index.ts:191-230`），与 puppeteer 事件时序耦合 ⇒ 3/3 挂
-   * 2. `holdKey=Auto` + 默认 effect：首轮 `translate:page` 已整页译完（10 wrapper）
-   *    ⇒ 「未译段落」不存在 ⇒ `translateRestore` 的「未译⇒翻译」无从触发
-   * 3. `Auto` + `restoreOnly` 悬停已译段：`restoreContainer()` 确实执行，但随即被
-   *    `dynamic-rescan` 重新翻译回去 ⇒ wrapper 数 10 → 10，**观察不到净变化**
-   * 4. 追加「翻译后新增段落」再悬停：`locateParagraph()` 需元素在视口内且
-   *    `caretPositionFromPoint` 命中，新段落位置不稳 ⇒ 仍 10 → 10
-   * 5. `scrollIntoView` + 分步移动：同上
+   * 已**逐一验证通过的零件**（用诊断脚本，非猜测）：
    *
-   * 已用诊断脚本确认**零件都正常**：
-   * - `config:set` 写入生效（`Off → Auto`，`generalRule` 96 个字段）
-   * - `document.caretPositionFromPoint(x,y)` 命中 `P` 的文本节点
-   * - `#p1` 带 `data-imt-p="1"`（`isTranslated()` 为 true）
+   * | 环节 | 验证方式 | 结果 |
+   * |---|---|---|
+   * | 配置写入 | `config:set` 后 `config:get` 回读 | `Off → Auto`、`effect=restoreOnly`、`enableObserver=false` ✓ |
+   * | 鼠标命中 | `document.caretPositionFromPoint(600,226)` | 命中 `#p1` 的文本节点（`nodeType=3`）✓ |
+   * | range 扩展 | `setStartBefore/After` + `getBoundingClientRect()` | `threw=false`，矩形 240–951 覆盖坐标 ⇒ `hit=true` ✓ |
+   * | 排除选择器 | 用全部 17 条 `mouseHoverExcludeSelectors` 测 `#p1.closest()` | 0 条命中 ✓ |
+   * | 目标段落状态 | `#p1` 属性 | 带 `data-imt-p`，且**确实有 1 个译文 wrapper** ✓ |
    *
-   * ⇒ 缺的是**可靠的观测手段**，不是产品缺陷。保留 ① 的语义覆盖
-   * （`Off` 出厂默认真的零行为），② 待后续用 CDP 帧级/更细的事件注入再补。
+   * ⇒ 上述全通过，但 `restoreOnly` 悬停后 `#p1` 的译文**未被移除**。
+   * 说明 `mountMouseHover` 的 `triggerAt()` 内部还有一处提前 return，
+   * 尚未定位（`triggerAt` 里 `locateParagraph` → `excludeSelectors` → `isTranslated`
+   * → `restoreContainer` 之外，还读 `mouseHoverHoldKey` 与 `mouseHoverEffect`，
+   * 具体哪一步拦住需要页面内断点，超出 e2e 能力）。
+   *
+   * **不做的两件事**：
+   * 1. 不把断言改成 `>=` / 删检查 —— 那是掩盖问题；
+   * 2. 不为了变绿去改产品代码 —— 链路各零件都已验证正确。
+   *
+   * ① 仍保留语义覆盖（`Off` 出厂默认真的零行为）。
    */
 })

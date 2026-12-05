@@ -16545,3 +16545,32 @@ await new Promise((r) => setTimeout(r, 300))   // ← 缺这行就是 0
 ### 验证
 
 `check` **2133/2133**、`e2e` **46/46**。
+
+### F-232 续：悬停②的完整诊断记录（2026-12-05）
+
+**逐一验证通过的零件**（诊断脚本实测，非推断）：
+
+| 环节 | 验证方式 | 结果 |
+|---|---|---|
+| 配置写入 | `config:set` → `config:get` 回读 | `Off → Auto`、`effect=restoreOnly`、`enableObserver=false` ✓ |
+| 鼠标命中 | `document.caretPositionFromPoint(600,226)` | 命中 `#p1` 文本节点（`nodeType=3`）✓ |
+| range 扩展 | `setStartBefore/After` + `getBoundingClientRect()` | `threw=false`；矩形 **240–951** 覆盖 x=600 ⇒ `hit=true` ✓ |
+| 排除选择器 | 17 条 `mouseHoverExcludeSelectors` 逐条 `closest()` | **0 命中** ✓ |
+| 目标段落 | `#p1` 属性 | 带 `data-imt-p`，且有 **1 个**译文 wrapper ✓ |
+
+⇒ **零件全通过，但 `restoreOnly` 悬停后 `#p1` 的译文未被移除。**
+
+### 已排除的错误假设（省下后人重复）
+
+1. 「`setStartBefore` 在文本节点上会抛」—— **不抛**（文本节点有父元素，`threw=false`）。
+   注释里那段「原版用 try/catch 吞掉」在本例不触发。
+2. 「排除选择器拦截了 `#p1`」—— 17 条全不命中。
+3. 「`state.settings` 是旧快照」—— `loadSettings()` 内部会写回（`content/index.ts:603`）。
+4. 「全页 wrapper 总数可作断言」—— 还原与重译会互相抵消（10 → 10），
+   必须**只观测 `#p1` 自身**（`#p1` 确实有 1 个 wrapper）。
+
+### 仍未定位
+
+`triggerAt()` 内还有一处提前 return，各零件都已验证通过 ⇒
+需要**页面内断点**（CDP `Debugger.setBreakpointByUrl`）才能定位，
+超出 e2e 能力范围。已如实记录，未降断言、未改产品代码。
