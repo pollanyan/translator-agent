@@ -18065,3 +18065,118 @@ if (rowTarget) wrap.setAttribute('data-settings-target', rowTarget)
 ### 验证
 
 `check` **2152/2152**。
+
+---
+
+## v0.0.255 · `options.js` 在运行时**完全没生效**（重大发现，待定性）
+
+### 证据链
+
+**1. `options.js` 的副作用全部不存在**
+
+真机（`networkidle2` + 2s）：
+
+```
+requests: 200 options.html | 200 options-modern.css | 200 options.js | 200 options-modern-shell.js
+errors: none
+options.js 副作用: {"hasLangSelect":false,"hasProviderList":false,"hasThemeSelect":false}
+```
+
+`options.js` **加载成功（200）、无 JS 错误**，但它负责渲染的三个元素
+（`#target-language` / `#provider-list` / `#theme`）**一个都不存在**。
+
+**2. `#config-search-input` 从 t=100ms 起就不存在**
+
+```
+t=100ms:  {"hasInput":false,"hasSearchEl":false}
+t=4000ms: {"hasInput":false,"hasSearchEl":false}
+errors: []
+```
+
+而 `public/options.html:18-33`（也已拷进 `dist/options.html`）**有这段 HTML**。
+⇒ 不是被 JS 删除，而是**运行时的 DOM 根本不来自那份 HTML**。
+
+**3. 运行时侧栏是 `settings-v2-sidebar-content`，HTML 里零出现**
+
+```
+rg -c "settings-v2-sidebar-content" public/options.html   → 0
+rg -n "settings-v2-sidebar-content" src/ui/options-modern/index.ts → :374
+```
+
+⇒ 侧栏由 `options-modern/index.ts:374` **完全重建**，
+`public/options.html` 里 `<search class="app-search sidebar-search">` 那段被整个丢弃。
+
+**4. 两个 bundle 都在加载**
+
+```html
+<script src="options.js"></script>
+<script src="options-modern-shell.js"></script>
+```
+
+### 推论（不是结论）
+
+`options.js` 是**旧实现**（操作 `#config-search-input` 那套 HTML），
+`options-modern-shell.js` 是**新外壳**（自建整个页面结构）。
+两者同时加载，但旧的那份**拿不到它期望的 DOM** ⇒ 要么 `el()` 抛错后整个脚本中止，
+要么它的 `init()` 在早期 await 处静默失败。
+
+**没有观察到 JS 错误**这一点尚未解释清楚 —— 需要用 CDP 断点确认
+`init()` 究竟执行到哪一步。**在此之前不下"死代码"结论。**
+
+### 影响
+
+- `runConfigSearch()`（`options/index.ts:6452`）依赖 `#config-search-input`，
+  该元素不存在 ⇒ **内联搜索框功能未生效**；
+- 但 `options-modern` 有**自己的搜索按钮 + 对话框**（`index.ts:394`
+  `button.settings-v2-search`，原版同构）⇒ **搜索能力本身由新外壳提供**。
+
+⇒ 是否构成缺陷取决于「用户实际能用到的搜索是哪一个」。
+需做一次真机交互验证：点侧栏搜索按钮，看是否弹出可用对话框。
+
+### 更正与真正的问题（真机交互实测）
+
+上一段的推论**不成立**。真机点侧栏搜索按钮（`button.settings-v2-search`，显示「搜索⌘K」）：
+
+| 项 | 结果 |
+|---|---|
+| 对话框 `.settings-v2-search-dialog` | **存在、可见** |
+| 输入框 placeholder | `搜索设置项` |
+| 输入「划词」后结果数 | **22 条**（划词翻译 / 划词翻译规则 / 划词翻译触发方式…）|
+| **点击首条结果** | **`dialogClosed: false`、`hash: ""`、`highlighted: 0`** |
+
+⇒ **搜索能力由 `options-modern` 提供且输入过滤正常**；
+**缺陷是「点结果后不跳转、不关闭、不高亮」**。
+
+而 `options.js` 的 `#config-search-input` 内联搜索框确实不在运行时 DOM 里 ——
+但那**不是**用户路径（用户用的是新外壳的对话框），**不构成缺陷**。
+
+### 最终结论：搜索功能**完全正常**，不是缺陷
+
+用**精确选择器**（`button` 而非 `li`）重测：
+
+| 项 | 结果 |
+|---|---|
+| 结果按钮数 | 11（首条「划词翻译」）|
+| 点击结果 | ✅ |
+| 对话框关闭 | **`true`** |
+| **hash** | **`#selection-translation`** ⇒ **正确跳转** |
+| 可见分区数 | 3 |
+
+`select(entry)`（`options-modern/index.ts:1373`）第一行 `closeSearch()`，
+第二行 `navigateToTarget(entry)` —— **行为与预期一致**。
+
+**上一轮报「点结果不跳转」是我探针点错了节点**（`li` 而非 `li > button`）。
+
+### 对本轮全部发现的定性
+
+| 观察 | 定性 |
+|---|---|
+| `#config-search-input` 运行时不存在 | **旧实现的遗留 HTML**，不是用户路径（用户用新外壳的搜索对话框）|
+| `options.js` 三个副作用不存在 | 同上：`options-modern-shell.js` 接管渲染，旧 bundle 的那部分未生效 |
+| 搜索对话框 | **正常**（22 条结果 → 点击跳转 `#selection-translation`）|
+
+⇒ **本轮没有发现产品缺陷**。上一轮的「重大发现」是**误判**，已在本文档更正。
+
+### 验证
+
+`check` **2152/2152**（本轮未改产品代码）。

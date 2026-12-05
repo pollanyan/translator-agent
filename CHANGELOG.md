@@ -4,6 +4,37 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.255 — 2026-12-06
+
+设置页搜索端到端验证：功能正常，上一轮的「重大发现」是误判（ALIGNMENT 新增章节）。
+
+**验证过程**
+
+点侧栏搜索按钮（`button.settings-v2-search`，显示「搜索⌘K」）：
+
+| 项 | 结果 |
+|---|---|
+| 对话框 `.settings-v2-search-dialog` | 存在、可见 |
+| 输入框 placeholder | 搜索设置项 |
+| 输入「划词」后 | **22 条结果** |
+| 点首条结果（精确 `button`）| 对话框关闭、**hash → `#selection-translation`**、可见分区 3 |
+
+`select(entry)`（`:1373`）第一行 `closeSearch()`、第二行 `navigateToTarget(entry)`
+—— 行为与预期一致。
+
+**上一轮报「点结果不跳转」是探针点错了节点**（`li` 而非 `li > button`）。
+
+**对本轮全部发现的定性**
+
+| 观察 | 定性 |
+|---|---|
+| `#config-search-input` 运行时不存在 | 旧实现的遗留 HTML，不是用户路径 |
+| `options.js` 三个副作用不存在 | `options-modern-shell.js` 接管渲染，旧 bundle 那部分未生效 |
+| 搜索对话框 | **正常** |
+
+⇒ **本轮没有发现产品缺陷**。上一轮的「重大发现」已在文档更正。
+
+`check` 2152/2152（本轮未改产品代码）。
 ## 0.0.254 — 2026-12-06
 
 修：isService 分支重建行时丢失 data-settings-target（ALIGNMENT F-247）。
