@@ -4,6 +4,45 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.225 — 2026-12-05
+
+划词翻译补 e2e（此前零覆盖，`translate:selection` 也无人测）（ALIGNMENT F-229）。
+
+**缺口**
+
+`npm run coverage:src` 显示 `src/background/index.ts` 86.68% 行 / 79.66% 分支，
+最大未覆盖段 654-711 —— **整个 `translate:selection` 分支（划词翻译）**。
+
+| 层 | 覆盖 |
+|---|---|
+| `background/index.ts` 的 `translate:selection` | **零** |
+| `content/selection/capture.ts` | 零（F-228 已补 8 条） |
+| `content/selection/index.ts` 的选区→请求链路 | 零（只有碎片单测） |
+
+⇒ 划词翻译是核心功能，但端到端无人验证。
+
+**为什么 jsdom 测不了**
+
+`captureSelection()` 里 `rect: l.getBoundingClientRect()` ——
+`Range.getBoundingClientRect()` jsdom 未实现（实测会抛）⇒ 必须真浏览器。
+给 `Range` 造几何桩的话，测的就变成桩本身了。
+
+**补的 e2e（2 条）**
+
+| # | 用例 | 断言 |
+|---|---|---|
+| ① | `triggerMode=icon` + 选中 + `mouseup` | 页面上**出现划词浮标** |
+| ② | `enable=false`（反向对照） | 浮标**不出现** |
+
+第 ② 条必要：只有 ① 无法排除「浮标无条件出现」。
+
+**踩的坑：`config:set` 浅合并**
+
+`selectionTranslation` 是 `generalRule` 的嵌套对象 ⇒ 只传部分字段会把其余重置。
+正确做法：先读现有值再合并。
+
+**验证**：`check` 2133/2133、`e2e` **42/42**（+2）。
+
 ## 0.0.224 — 2026-12-05
 
 补 `selection/capture.ts` 测试（169 行此前零覆盖）（ALIGNMENT F-228）。

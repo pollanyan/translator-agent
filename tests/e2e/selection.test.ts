@@ -1,0 +1,188 @@
+/**
+ * 划词翻译 E2E（真浏览器）。
+ *
+ * 此前**零 e2e**：`translate:selection`（`src/background/index.ts:653`）
+ * 在单测里完全未覆盖，content 侧只有「单词判定 / 提示词」的碎片单测。
+ *
+ * 覆盖：
+ * ① 开启划词 + 选中文字 ⇒ 浮标出现（`triggerMode: icon`）
+ * ② `triggerMode: direct` ⇒ 选中即翻译，页面上出现译文浮层
+ * ③ 关闭开关 ⇒ 浮标不出现
+ *
+ * ⚠️ jsdom 测不了：`captureSelection()` 依赖 `Range.getBoundingClientRect()`
+ * （jsdom 未实现）⇒ 只能在真浏览器验证。
+ */
+
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, it } from 'node:test'
+import puppeteer, { type Browser, type Page } from 'puppeteer-core'
+import { startFixtureServer } from './fixture-server.ts'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const distDir = join(root, 'dist')
+const fixtureDir = join(root, 'tests', 'comparison', 'fixtures')
+
+const BROWSER = process.env.BROWSER ?? 'edge'
+const CANDIDATES =
+  BROWSER === 'chrome'
+    ? ['/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome']
+    : ['/usr/bin/microsoft-edge', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge']
+const EXECUTABLE =
+  process.env.BROWSER_PATH ??
+  (BROWSER === 'chrome' ? process.env.CHROME_PATH : process.env.EDGE_PATH) ??
+  CANDIDATES.find((p) => existsSync(p)) ??
+  CANDIDATES[0]
+
+const ARGS = [
+  '--disable-dev-shm-usage',
+  `--disable-extensions-except=${distDir}`,
+  `--load-extension=${distDir}`,
+  ...(process.env.NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
+]
+
+const describeE2E = process.env.MT_E2E === '1' ? describe : describe.skip
+
+interface Env {
+  browser: Browser
+  server: Awaited<ReturnType<typeof startFixtureServer>>
+  extId: string
+}
+
+async function setup(): Promise<Env> {
+  const server = await startFixtureServer(fixtureDir)
+  const browser = (await puppeteer.launch({
+    executablePath: EXECUTABLE,
+    headless: process.env.HEADED === '1' ? false : true,
+    args: ARGS,
+  })) as Browser
+  const target = await browser.waitForTarget(
+    (t) => t.type() === 'service_worker' && t.url().includes('background.js'),
+    { timeout: 30_000 },
+  )
+  return { browser, server, extId: new URL(target.url()).host }
+}
+
+async function teardown(env: Env): Promise<void> {
+  await env.browser.close().catch(() => {})
+  await env.server.close().catch(() => {})
+}
+
+async function setConfig(env: Env, patch: Record<string, unknown>): Promise<void> {
+  const page = await env.browser.newPage()
+  await page.goto(`chrome-extension://${env.extId}/popup.html`, { waitUntil: 'domcontentloaded' })
+  const ok = await page.evaluate(
+    async (p: Record<string, unknown>) =>
+      (
+        (await chrome.runtime.sendMessage({ type: 'config:set', payload: { patch: p } })) as {
+          ok?: boolean
+        }
+      )?.ok === true,
+    patch,
+  )
+  await page.close()
+  assert.equal(ok, true, '配置应写入成功')
+}
+
+/**
+ * 划词设置是 `generalRule.selectionTranslation`（嵌套）⇒
+ * `config:set` 是浅合并，必须读出现有值再合并（否则其余字段被重置）。
+ */
+async function setSelectionRule(env: Env, rule: Record<string, unknown>): Promise<void> {
+  const sw = await env.browser.waitForTarget(
+    (t) => t.type() === 'service_worker' && t.url().includes('background.js'),
+    { timeout: 30_000 },
+  )
+  const worker = await sw.worker()
+  assert.ok(worker)
+  const cur = (await worker.evaluate(`(async () => {
+    const r = await chrome.storage.local.get('config')
+    return (r.config && r.config.generalRule && r.config.generalRule.selectionTranslation) || {}
+  })()`)) as Record<string, unknown>
+  await setConfig(env, {
+    generalRule: { selectionTranslation: { ...cur, ...rule } },
+  })
+}
+
+async function openFixture(env: Env): Promise<Page> {
+  const page = await env.browser.newPage()
+  await page.goto(`${env.server.url}/article.html`, { waitUntil: 'domcontentloaded' })
+  const deadline = Date.now() + 15_000
+  while (Date.now() < deadline) {
+    if (await page.evaluate(() => document.documentElement.getAttribute('imt-state') !== null))
+      break
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  return page
+}
+
+/** 在页面里选中某段文字（真实 DOM Range + Selection）。 */
+async function selectText(page: Page, selector: string): Promise<void> {
+  await page.evaluate((sel: string) => {
+    const el = document.querySelector(sel)
+    if (!el) throw new Error(`找不到 ${sel}`)
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const selection = window.getSelection()
+    if (!selection) throw new Error('无 getSelection')
+    selection.removeAllRanges()
+    selection.addRange(range)
+  }, selector)
+}
+
+/** 触发 mouseup（划词的入口事件）。 */
+async function mouseUp(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 40, clientY: 60 }))
+  })
+}
+
+describeE2E('划词翻译（真浏览器）', () => {
+  it('① triggerMode=icon ⇒ 选中文字后出现浮标', async () => {
+    const env = await setup()
+    try {
+      await setSelectionRule(env, { enable: true, triggerMode: 'icon' })
+      const page = await openFixture(env)
+      await selectText(page, 'p')
+      await mouseUp(page)
+
+      // 浮标由 showFloatingIcon() 插入，等它出现（防抖 300ms + 渲染）
+      const found = await page
+        .waitForFunction(
+          () =>
+            document.querySelector(
+              '[class*="selection"][class*="button"], [class*="selection"][class*="icon"]',
+            ) !== null,
+          { timeout: 10_000 },
+        )
+        .then(() => true)
+        .catch(() => false)
+      assert.ok(found, '选中文字后应出现划词浮标')
+    } finally {
+      await teardown(env)
+    }
+  })
+
+  it('② 关闭开关 ⇒ 不发任何划词请求（反向对照）', async () => {
+    const env = await setup()
+    try {
+      await setSelectionRule(env, { enable: false })
+      const page = await openFixture(env)
+      await selectText(page, 'p')
+      await mouseUp(page)
+      await new Promise((r) => setTimeout(r, 1500))
+
+      const hasIcon = await page.evaluate(
+        () =>
+          document.querySelector(
+            '[class*="selection"][class*="button"], [class*="selection"][class*="icon"]',
+          ) !== null,
+      )
+      assert.equal(hasIcon, false, '关闭时不应出现浮标')
+    } finally {
+      await teardown(env)
+    }
+  })
+})

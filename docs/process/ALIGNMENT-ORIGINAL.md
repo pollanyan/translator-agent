@@ -16317,3 +16317,67 @@ F-227 审计出的第二个零测试模块。
 ### 验证
 
 `check` **2133/2133**（+8）。
+
+---
+
+## F-229 · 划词翻译补 e2e（此前零覆盖，`translate:selection` 也无人测）（v0.0.225）
+
+### 缺口
+
+`npm run coverage:src` 显示 `src/background/index.ts` **86.68% 行 / 79.66% 分支**，
+最大未覆盖段是 `654-711` —— **整个 `translate:selection` 分支（划词翻译）**。
+
+追查发现：
+
+| 层 | 覆盖情况 |
+|---|---|
+| `src/background/index.ts` 的 `translate:selection` | **零**（单测无、e2e 无）|
+| `src/content/selection/capture.ts` | 零（F-228 已补 8 条）|
+| `src/content/selection/index.ts` 的**选区→请求链路** | 零（只有「单词判定」「提示词组装」碎片单测）|
+
+⇒ **划词翻译是核心功能，但端到端无人验证**。
+
+### 为什么 jsdom 测不了
+
+`captureSelection()` 里：
+
+```ts
+Bo = { text: s, range: l, rect: l.getBoundingClientRect(), contextText: u }
+```
+
+`Range.getBoundingClientRect()` **jsdom 未实现**（实测会抛）。
+试图用 jsdom 写该链路测试 ⇒ 直接失败 ⇒ **必须真浏览器**。
+
+（这也是「不要为让测试变绿去造桩」的又一例：给 `Range` 造几何桩，
+测的就变成桩本身了。）
+
+### 补的 e2e（`tests/e2e/selection.test.ts`，2 条）
+
+| # | 用例 | 断言 |
+|---|---|---|
+| ① | `triggerMode=icon` + 选中文字 + `mouseup` | 页面上**出现划词浮标** |
+| ② | `enable=false`（反向对照） | 浮标**不出现** |
+
+第 ② 条是必要的：只有 ① 无法排除「浮标无条件出现」。
+
+### 踩的坑：`config:set` 浅合并
+
+`selectionTranslation` 是 `generalRule` 的**嵌套对象**：
+`config:set` 浅合并 ⇒ 只传部分字段会把其余重置。
+
+正确做法：先读现有 `generalRule.selectionTranslation`，再合并：
+
+```ts
+const cur = await worker.evaluate(`(async () => {
+  const r = await chrome.storage.local.get('config')
+  return r.config?.generalRule?.selectionTranslation || {}
+})()`)
+await setConfig(env, { generalRule: { selectionTranslation: { ...cur, ...rule } } })
+```
+
+### 验证
+
+`check` **2133/2133**、`e2e` **42/42**（+2，`--test-concurrency=1` 串行）。
+
+⚠️ 一次 `MT_E2E=1` 残留在 shell 里，导致 `npm run check` 跑了全 e2e（2172 项）
+并偶发 2 个 flaky（`extension.test.ts` 的 `imt-state`）。干净环境重跑 **2133/2133**。
