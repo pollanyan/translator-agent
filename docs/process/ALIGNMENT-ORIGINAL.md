@@ -17058,3 +17058,49 @@ popup 用 `chrome.tabs.query({active:true,currentWindow:true})` 找目标页。
 | `permissions` | `sidePanel` / `webRequest` 差异有依据（§3.2 排除 / 被 `declarativeNetRequest` 覆盖）|
 | `content_guard.js` | 原版用于**视频字幕注入** ⇒ §3.2 排除 |
 | `toggleSidePanel` | §3.2（sidePanel 整体去除）|
+
+---
+
+## v0.0.239 · e2e 覆盖全面审计（无新缺口）
+
+### 各测试文件的用例数（2026-12-06）
+
+| 文件 | 条数 | 覆盖 |
+|---|---:|---|
+| `mouse-hover.test.ts` | 2 | 出厂 Off 零行为 / Auto+translateOnly 触发 |
+| `selection.test.ts` | 2 | 浮标出现 / 关闭时不出现 |
+| `translate.test.ts` | 6 | 三层契约 / 取消还原 / 仅译文 / main 口径 / CSS 主题 / body 口径 |
+| `dynamic-rescan.test.ts` | 3 | 补翻新段 / 不重翻 / 自译文忽略 |
+| `dynamic-diff.test.ts` | 3 | 稳定段不重译 / 流式中间态 / paragraphStableWindow |
+| `title.test.ts` | 3 | 正 / 反 / 还原 |
+| `toast.test.ts` | 6 | 成功 / 失败 / 重试等 |
+| `config-ui.test.ts` | 6 | 提供商 CRUD / AI 通用设置 / 语言对 / 站点规则 / popup 结构 |
+| `popup-interaction.test.ts` | 4 | 模式切换 / 简洁开关 / 无 tabId / **主按钮端到端** |
+| `user-acceptance.test.ts` | 6 | 自定义 AI 服务全流程（增→测速→下拉→翻译→精翻→footer）|
+| `extension.test.ts` | 5 | 加载 / manifest / 注入 / DOM 契约 / 采集识别 |
+| `loading-persistence.test.ts` | 1 | 请求在飞时圈圈不清空 |
+| `user-translation-regression.test.ts` | 1 | 用户报告回归 |
+
+### 复核结论
+
+| 功能 | e2e 覆盖 | 判定 |
+|---|---|---|
+| 整页翻译 | ✅ 6 条 | 完整 |
+| 仅译文 / 取消还原 | ✅ | 完整 |
+| AI 服务（含精翻）| ✅ `user-acceptance` 6 条全流程 | 完整 |
+| 动态重扫 | ✅ 6 条（两文件）| 完整 |
+| 标题翻译 | ✅ 3 条（正/反/还原）| 完整 |
+| 悬停 / 划词 | ✅ 各 2 条 | 完整 |
+| popup 交互 | ✅ 4 条（含主按钮端到端）| 完整 |
+| 配置持久化 | ✅ 3 条 | 完整 |
+
+**无新的功能缺口。**
+
+### 顺带复核（均非缺口）
+
+| 项 | 依据 |
+|---|---|
+| `aiBatch` 在 content 侧零引用 | **设计如此**：AI 精翻分批在 background 侧实现（`background/index.ts:469-1069`）|
+| `commands` 快捷键差异 | DESIGN §13.1 有意差异（同键会让两插件互相顶掉）|
+| `permissions` 差异 | §3.2 排除 / `declarativeNetRequest` 覆盖 `webRequest` |
+| `content_guard.js` | 原版用于视频字幕 ⇒ §3.2 排除 |

@@ -4,6 +4,40 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.239 — 2026-12-06
+
+e2e 覆盖全面审计（ALIGNMENT 新增章节）。
+
+**各测试文件用例数**（13 个文件，48 条）
+
+| 文件 | 条数 | 覆盖 |
+|---|---:|---|
+| `translate.test.ts` | 6 | 三层契约 / 取消还原 / 仅译文 / main / CSS / body |
+| `toast.test.ts` | 6 | 成功 / 失败 / 重试 |
+| `config-ui.test.ts` | 6 | 提供商 CRUD / AI 通用 / 语言对 / 站点规则 / popup 结构 |
+| `user-acceptance.test.ts` | 6 | 自定义 AI 服务全流程 |
+| `extension.test.ts` | 5 | 加载 / manifest / 注入 / DOM 契约 / 采集 |
+| `popup-interaction.test.ts` | 4 | 模式 / 简洁 / 无 tabId / 主按钮端到端 |
+| `dynamic-rescan.test.ts` + `dynamic-diff.test.ts` | 3+3 | 补翻 / 不重翻 / 自译文 / 稳定段 / 流式 |
+| `title.test.ts` | 3 | 正 / 反 / 还原 |
+| `mouse-hover.test.ts` + `selection.test.ts` | 2+2 | Off 零行为 / Auto 触发 / 浮标 |
+| `loading-persistence.test.ts` + `user-translation-regression.test.ts` | 1+1 | 圈圈 / 用户报告回归 |
+
+**复核结论：无新的功能缺口。**
+
+功能覆盖：整页 / 仅译文 / 取消还原 / AI 服务（含精翻）/ 动态重扫 / 标题 / 悬停 / 划词 / popup 交互 / 配置持久化 —— 全部有 e2e。
+
+**顺带复核（均非缺口）**
+
+| 项 | 依据 |
+|---|---|
+| `aiBatch` 在 content 侧零引用 | 设计如此：AI 精翻分批在 background 侧（`background/index.ts:469-1069`）|
+| `commands` 快捷键差异 | DESIGN §13.1 有意差异 |
+| `permissions` 差异 | §3.2 排除 / `declarativeNetRequest` 覆盖 |
+| `content_guard.js` | 原版用于视频字幕 ⇒ §3.2 排除 |
+
+`check` 2134/2134、`e2e` 48/48。
+
 ## 0.0.238 — 2026-12-06
 
 popup 主按钮端到端 e2e（ALIGNMENT F-238）。
