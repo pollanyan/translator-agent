@@ -10512,7 +10512,7 @@ CSS `.settings-v2-hover-block.is-disabled { opacity: .5 }`（`options-v2.css:884
 | 「OneAIFW（Beta）」行 | SPEC §3.2 排除（隐私持续保护 / 数据脱敏） |
 | 翻译服务页「视频字幕 / 圈选 / 输入框 / AI Write」卡 | SPEC §3.2 排除 |
 | 翻译规则页 4 张排除卡 | 同上 |
-| 快捷键「一卡一快捷键」 | 原版渲染形态差异，待单独评估 |
+| ~~快捷键「一卡一快捷键」~~ | ✅ **已对齐**（2026-12-05 复核）：`public/options.html:3057` 起按原版 3 个 section 实现 —— `shortcuts.common`「常用操作」/ `shortcuts.hover`「悬停翻译」/ `shortcuts.pageSubtitle`「页面与字幕」，共 12 行；缺的 `shortcuts.area`（圈选）/ `shortcuts.services`（指定服务）属 §3.2 与 D-172。此条原登记为「待单独评估」，实际早已实现，**记录作废**。 |
 | 「查询当前页面命中的规则」 | 本项目自有诊断工具（D-* 登记），保留 |
 
 ## F-130 · 翻译规则 / 导入导出 / 关于 三页 target 与标题对齐（v0.0.124）
@@ -11581,7 +11581,13 @@ border-bottom:1px }`。我方缺这条 ⇒ **每个 section 各多 24px padding 
 
 - 高级选项尾部：我方有自造「查询当前页面命中的规则」+ 保存按钮块（原版是
   `OneAIFW（Beta）` 131 高 + 无保存按钮，自动保存）。
-- 「通用偏好」整段缺失（原版 732×244，3 行 select）：我方该段为 0。
+- ~~「通用偏好」整段缺失（原版 732×244，3 行 select）：我方该段为 0。~~
+  ✅ **已对齐**（2026-12-05 复核）：`public/options.html:168/186/222` 三行都在 ——
+  默认目标语言 / 界面语言 / 插件外观。
+  「audit 工具显示该卡 0 行」是**工具伪差**：它按 `data-v2-card` 分组，
+  而我们这 3 行的 `data-settings-target` 分别写在各自行上
+  （`general.target-language` / `general.interface-language` / `general.appearance`），
+  `preference` 分组在工具的解析里成了空壳。**记录作废**。
 
 ---
 
@@ -15503,3 +15509,36 @@ statusEl.textContent = response.error.message
 
 `check` **2119/2119**、`e2e` 40/40、`ui-smoke` 35/35、
 i18n 22×548 键 0 死键。
+
+---
+
+## F-214 · 清理过时的「未对齐」登记（v0.0.208）
+
+审计 `ALIGNMENT` 里仍挂「未对齐 / 待评估」的条目，逐条复核当前状态。
+**两条记录已过时**（早已实现，但文档还写着缺）：
+
+| 登记 | 原说法 | 实际情况 |
+|---|---|---|
+| 快捷键「一卡一快捷键」 | 「原版渲染形态差异，待单独评估」 | `public/options.html:3057` 起按原版 3 个 section 实现：`shortcuts.common` / `shortcuts.hover` / `shortcuts.pageSubtitle`，共 12 行 |
+| 「通用偏好」整段 | 「原版 732×244，3 行 select；我方该段为 0」 | `options.html:168/186/222` 三行都在：默认目标语言 / 界面语言 / 插件外观 |
+
+### 为什么会有这两条错记录
+
+- 第一条是**早期形态评估**留下的，实现后忘了回改；
+- 第二条来自 `audit-options-vs-original.mjs` 的**工具伪差**：它按
+  `data-v2-card` 分组，而这三行的 `data-settings-target` 写在各自行上
+  （`general.target-language` / `general.interface-language` / `general.appearance`），
+  `preference` 分组在工具解析里成了空壳 ⇒ 误报「0 行」。
+
+⇒ **「工具说缺」不等于真的缺**（同 F-210 的教训）。判定必须回到
+`public/options.html` 的实际标记。
+
+### 剩余仍未对齐项（复核后确认，全部有正当理由）
+
+| 项 | 理由 |
+|---|---|
+| 账户信息 / OneAIFW / 视频字幕 / 圈选 / 输入框 / AI Write / 图片 / Google Drive / 帮助与反馈 | SPEC §3.2 |
+| 「查询当前页面命中的规则」 | 本项目自有诊断工具（D-* 有意差异，保留） |
+| 高级选项尾部保存按钮块 | 原版 v2 无保存按钮（改即存）；我方 legacy 外壳保留 —— 已登记 |
+
+`check` 2119/2119（代码零改动）。
