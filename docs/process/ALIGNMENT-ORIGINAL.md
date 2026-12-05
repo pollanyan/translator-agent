@@ -16381,3 +16381,56 @@ await setConfig(env, { generalRule: { selectionTranslation: { ...cur, ...rule } 
 
 ⚠️ 一次 `MT_E2E=1` 残留在 shell 里，导致 `npm run check` 跑了全 e2e（2172 项）
 并偶发 2 个 flaky（`extension.test.ts` 的 `imt-state`）。干净环境重跑 **2133/2133**。
+
+---
+
+## F-230 · 鼠标悬停补 e2e + 发现「监听只在翻译会话里挂载」（v0.0.226）
+
+### 缺口
+
+鼠标悬停翻译同样**零 e2e**（`config-ui` 里那 1 次是设置项，不是行为）。
+
+### 关键发现：只写配置不触发翻译 ⇒ 监听根本没挂载
+
+第一次写 e2e 时只 `config:set` 了 `mouseHoverHoldKey: 'Alt'`，然后按住 Alt 悬停
+—— 实测 **0 → 0**（无新译文）。
+
+追查 `src/content/index.ts:3487`：
+
+```ts
+if (settings) {
+  applyState(…)
+  // v0.0.82：挂载**鼠标悬停翻译**与**划词翻译**
+  mountInteractiveTranslation()
+```
+
+`mountInteractiveTranslation()` **只在翻译会话启动时**调用
+（`translate:page` 流程分支内）。只写配置 ⇒ 该分支从未进入 ⇒
+`mountMouseHover()` / `mountSelectionTranslation()` 从未执行 ⇒ 无监听。
+
+**修法**：e2e 必须先真的触发一次整页翻译（挂载监听），再测悬停行为。
+修后 **2/2 通过**。
+
+> ⚠️ 这不是产品缺陷 —— 原版同样是「翻译会话内才挂载交互监听」
+> （`entry.js:47245-47268` 的 `qct()` 在 `initPage()` 之后）。
+> **是测试前置条件缺失**。
+
+### 补的 e2e（`tests/e2e/mouse-hover.test.ts`，2 条）
+
+| # | 用例 | 断言 |
+|---|---|---|
+| ① | `mouseHoverHoldKey=Off`（出厂）+ 触发翻译 + 悬停 | **不新增**译文（反向对照）|
+| ② | `holdKey=Alt` + 触发翻译 + 按住 Alt 悬停 `#p1` | 该段**出现**译文 |
+
+第 ① 条验证出厂默认（`Off`）真的零行为；第 ② 条验证按住修饰键即翻译。
+
+### 踩的坑复用了两条既有教训
+
+1. **先验探针**（skill 铁律）：测出 0 → 0 时先查前置条件（是否挂了监听），
+   而不是怀疑产品。
+2. **`translate:page` 必须检查 `res.ok === true`**：否则「消息没被处理」
+   也会被当成成功。
+
+### 验证
+
+`check` **2133/2133**、`e2e` **44/44**（+2）。
