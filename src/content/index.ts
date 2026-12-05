@@ -119,6 +119,7 @@ import { readFrameGuardContext, shouldSkipInvisibleFrame } from './content-guard
 import { showSameLangToast } from './same-lang-toast.ts'
 import { createErrorReporter, type ErrorReporter } from './error-report.ts'
 import { showErrorModal } from './error-modal.ts'
+import { createInlineError } from './error-inline.ts'
 import {
   mountMouseHover,
   toggleDirectOnHover,
@@ -1275,6 +1276,32 @@ async function reportStatus(): Promise<void> {
   } catch {
     // background 未就绪：忽略
   }
+}
+
+/**
+ * 在段落容器里挂一个内联错误元素（原版 `Uye()` 的位置）。
+ *
+ * 幂等：同一段落已有 `.imt-error` 时只更新提示文案，不重复插入
+ * （原版也是替换该段的译文位，不会叠出多个）。
+ *
+ * 挂在容器**末尾**而非插入译文位：本项目失败时没有译文 wrapper，
+ * 容器末尾就是「本该出现译文」的可见位置。
+ */
+function mountInlineError(paragraph: Paragraph): void {
+  const container = paragraph.container
+  if (!container || !container.isConnected) return
+  const existing = container.querySelector('.imt-error')
+  if (existing) return
+  const element = createInlineError({
+    message: paragraph.text.slice(0, 200),
+    onRetry: () => {
+      // 原版：`sendMessage({topFrame:true,forwardToSubFrames:true}, 'retryFailedParagraphs')`。
+      // 本项目对应物：重跑整页翻译（失败段落自然会被重新入队）。
+      errorReporter.reset()
+      void translatePage({ toPageEnd: true })
+    },
+  })
+  container.appendChild(element)
 }
 
 /** 请求 background 翻译。 */
@@ -2556,9 +2583,18 @@ async function translatePage(payload: {
             // 整批失败 ⇒ 该批涉及的原句全部作废（原版 `rh()` 的错误分支：
             // `hasError = true` ⇒ 不渲染，且后续分片的回调被忽略）。
             state.errorCount += batch.length
+            // ⚠️ 2026-12-05（第 4 步）：原版 `Uye()` 在**译文位置**插
+            // `immersive-translate-error`（「重试 / 错误原因」两个按钮）。
+            // 此前只有 `state.errorCount += 1`，页面**毫无变化** ⇒ 用户以为「没内容可译」。
+            // 这里给每个失败段落挂内联错误元素（幂等：同一段落只挂一个）。
+            const failedParagraphs = new Set<Paragraph>()
             for (const entry of batch) {
               partAccumulator.fail(entry.part.index)
               resolvedIds.add(String(entry.item.paragraph.id))
+              failedParagraphs.add(entry.item.paragraph)
+            }
+            for (const paragraph of failedParagraphs) {
+              mountInlineError(paragraph)
             }
           } else {
             // 落位（原版 `e[t].translatedTexts[n.partIndex] = i`）

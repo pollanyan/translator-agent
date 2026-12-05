@@ -14399,3 +14399,71 @@ actionLabel: 重试全部错误段落
 - `tests/content/same-lang-toast-deep.test.ts`：id 跟随新协议（`imt-toast`）
 
 `check` 2106/2106（+19）。
+
+---
+
+## F-197 · 内联错误元素（toast 第 4 步）（v0.0.192）
+
+### 原版结构（`content_main/entry.js` 的 `Uye()`）
+
+```
+font.immersive-translate-error.imt-notranslate.notranslate
+  └ font.immersive-translate-error-wrapper
+      ├ font.immersive-translate-clickable-button       ← 重试
+      │    onClick: sendMessage({topFrame:true, forwardToSubFrames:true},
+      │                         'retryFailedParagraphs')
+      └ font.immersive-translate-help-button            ← 错误原因
+```
+
+文案真值（`locales/zh-CN.json`）：
+
+| key | 值 |
+|---|---|
+| `errorTooltipTitle` | 点击查看错误原因 |
+| `error.retry` | 重试 |
+| `error.reason` | 错误原因 |
+
+### 本项目实现
+
+新增 `src/content/error-inline.ts`（`createInlineError()`），并接入主链路的
+**整批失败分支**（`src/content/index.ts` 的 `if (!translations)`）：
+
+```ts
+// 此前只有 state.errorCount += batch.length ⇒ 页面毫无变化
+const failedParagraphs = new Set<Paragraph>()
+for (const entry of batch) {
+  partAccumulator.fail(entry.part.index)
+  failedParagraphs.add(entry.item.paragraph)
+}
+for (const paragraph of failedParagraphs) mountInlineError(paragraph)
+```
+
+`mountInlineError()` 幂等（同一容器已有 `.imt-error` 则跳过），
+挂在**容器末尾**——这里的原位定义是「本该出现译文的位置」。
+
+### 有意差异（D-*）
+
+- 类名前缀 `imt-`（品牌名红线）
+- 用 `<span>` 承载（原版 `<font>`）
+- 「错误原因」**内联展开**（原版另开浮层），语义相同、实现更轻
+- 重试回调 = 重跑 `translatePage({toPageEnd:true})`（原版发 `retryFailedParagraphs`
+  消息；本项目没有该消息，但等价物是重新入队）
+
+### 端到端验证
+
+```json
+{
+ "inlineMounted": true,
+ "inlineText": "重试错误原因网络连接失败",
+ "retryWorks": true,       // 点击后回调触发
+ "modalOpened": 1,         // 第 20 次失败弹窗
+ "bothCoexist": true       // 内联元素与弹窗可共存
+}
+```
+
+### 测试
+
+`tests/content/error-inline.test.ts`（7 条）：结构、两段文案、tooltip 拼接、
+重试回调、键盘可达（Enter/Space）、详情展开/收起、空 message 不抛错。
+
+`check` 2113/2113（+7）。
