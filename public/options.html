@@ -286,12 +286,20 @@
               </div>
             </div>
 
-            <div class="actions" data-v2-card="advanced">
-              <button type="button" class="primary" id="save" data-i18n="ui_dd330f8b">
-                保存通用设置
-              </button>
-              <span class="hint" id="save-status" role="status" aria-live="polite"></span>
-            </div>
+            <!--
+              ⚠️ 2026-12-05（F-184）：原版 v2 **没有「保存通用设置」按钮**（改即存，
+              真机实测原版 `.actions` = 0、含「保存」的 button = 0）。已移除该块，
+              改为各控件 change 即保存。
+              但**保存失败必须让用户看见**（原版用 toast 提示，本项目 toast 子系统
+              尚未实现）⇒ 保留一个不占布局的状态出口（`display:contents` 之外的
+              绝对定位，见 options-modern.css `.settings-v2-save-status`）。
+            -->
+            <span
+              id="save-status"
+              class="settings-v2-save-status"
+              role="status"
+              aria-live="polite"
+            ></span>
 
             <!--
               译文显示样式：**属于 #general 基本设置**（原版 evidence：

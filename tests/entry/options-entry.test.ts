@@ -294,7 +294,11 @@ describe('AI 设置 / 常规设置 / 偏好设置', () => {
 
   it('保存常规设置携带 translationMode 等字段', async () => {
     sent.length = 0
-    await clickAndFlush('save')
+    // ⚠️ 2026-12-05（F-184）：原版 v2 无保存按钮（改即存）⇒ 触发真实控件 change。
+    ;(byId('s-theme-mode') as HTMLSelectElement).dispatchEvent(
+      new dom.window.Event('change', { bubbles: true }),
+    )
+    await flush(6)
     assert.ok(sent.some((m) => m.type === 'config:set'))
   })
 
@@ -325,7 +329,11 @@ describe('AI 设置 / 常规设置 / 偏好设置', () => {
 
     it('保存常规设置仍写入当前 translationService（值来自 config，不丢字段）', async () => {
       sent.length = 0
-      await clickAndFlush('save')
+      // ⚠️ 2026-12-05（F-184）：原版 v2 无保存按钮（改即存）⇒ 触发真实控件 change。
+      ;(byId('s-theme-mode') as HTMLSelectElement).dispatchEvent(
+        new dom.window.Event('change', { bubbles: true }),
+      )
+      await flush(6)
       const set = sent.find((m) => m.type === 'config:set')
       const patch = (set?.payload as { patch?: Record<string, unknown> })?.patch
       assert.ok(

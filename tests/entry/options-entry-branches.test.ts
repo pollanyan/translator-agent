@@ -136,14 +136,24 @@ describe('send() 的失败回退', () => {
     responses['config:set'] = () => {
       throw new Error('后台连接断开')
     }
-    await clickAndFlush('save')
+    // ⚠️ 2026-12-05（F-184）：原版 v2 无保存按钮（改即存）⇒ 触发真实控件的
+    // change，它走同一条 saveGeneral() 路径。
+    ;(byId('s-theme-mode') as HTMLSelectElement).dispatchEvent(
+      new dom.window.Event('change', { bubbles: true }),
+    )
+    await flush(6)
     delete responses['config:set']
     assert.match(byId('save-status').textContent ?? '', /后台连接断开/)
   })
 
   it('后台返回 undefined → 回退 no_response', async () => {
     responses['config:set'] = undefined
-    await clickAndFlush('save')
+    // ⚠️ 2026-12-05（F-184）：原版 v2 无保存按钮（改即存）⇒ 触发真实控件的
+    // change，它走同一条 saveGeneral() 路径。
+    ;(byId('s-theme-mode') as HTMLSelectElement).dispatchEvent(
+      new dom.window.Event('change', { bubbles: true }),
+    )
+    await flush(6)
     delete responses['config:set']
     assert.match(byId('save-status').textContent ?? '', /后台无响应/)
   })
@@ -523,7 +533,12 @@ describe('自定义提供商列表的编辑与删除', () => {
 describe('常规设置与偏好设置的失败分支', () => {
   it('saveGeneral 失败 → 显示错误', async () => {
     responses['config:set'] = { ok: false, error: { code: 'x', message: '常规设置保存失败' } }
-    await clickAndFlush('save')
+    // ⚠️ 2026-12-05（F-184）：原版 v2 无保存按钮（改即存）⇒ 触发真实控件的
+    // change，它走同一条 saveGeneral() 路径。
+    ;(byId('s-theme-mode') as HTMLSelectElement).dispatchEvent(
+      new dom.window.Event('change', { bubbles: true }),
+    )
+    await flush(6)
     delete responses['config:set']
     assert.match(byId('save-status').textContent ?? '', /常规设置保存失败/)
   })

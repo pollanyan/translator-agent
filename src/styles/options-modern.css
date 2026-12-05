@@ -5116,3 +5116,19 @@ body.settings-v2-body .settings-v2-basic-page > .settings-v2-style-popover {
 body.settings-v2-body .settings-v2-basic-page .settings-v2-webpage-style-root {
   display: none !important;
 }
+
+/* 保存状态提示（`#save-status`）。
+ *
+ * ⚠️ 2026-12-05（F-184）：原版 v2 没有保存按钮（改即存），但保存**失败**
+ * 必须让用户看见。本项目 toast 子系统尚未实现 ⇒ 先保留这个出口。
+ * 它**不占布局**：绝对定位、零高度，只在有文字时可见（见下方 `:empty`）。
+ * 原版没有这个元素，属 D-* 有意差异（在 toast 子系统落地后可由 toast 取代）。
+ */
+body.settings-v2-body .settings-v2-save-status {
+  display: block;
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}

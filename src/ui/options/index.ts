@@ -183,7 +183,10 @@ let customProviders: CustomProvider[] = []
 let editingId: string | null = null
 
 // —— 通用 DOM ——
-const statusEl = el<HTMLSpanElement>('save-status')
+// ⚠️ 2026-12-05（F-184）：原版 v2 **没有「保存通用设置」按钮**（改即存），
+// 但保存失败必须可见 ⇒ 保留 `#save-status` 作为错误出口（不占布局）。
+// 仍用可空写法：`el()` 找不到元素会 throw 并中断整个 `init()`（已踩过）。
+const statusEl = document.getElementById('save-status') as HTMLSpanElement | null
 const bProvider = el<HTMLSelectElement>('b-provider')
 const bName = el<HTMLInputElement>('b-name')
 const bKey = el<HTMLInputElement>('b-key')
@@ -2429,14 +2432,14 @@ async function saveAiSettingsFor(
   statusEl: HTMLElement,
 ): Promise<boolean> {
   if (!serviceId) {
-    statusEl.textContent = t('ui_c018e24b')
+    if (statusEl) statusEl.textContent = t('ui_c018e24b')
     return false
   }
   const response = await send({
     type: 'service-ai-settings:set',
     payload: { serviceId, patch: collectAiPatch(fields) },
   })
-  statusEl.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+  if (statusEl) statusEl.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
   return response.ok
 }
 
@@ -2734,7 +2737,7 @@ function toStringList(value: unknown): string[] {
 
 async function patchConfig(patch: Record<string, unknown>): Promise<void> {
   const response = await send({ type: 'config:set', payload: { patch } })
-  statusEl.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+  if (statusEl) statusEl.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
 }
 
 /**
@@ -3773,7 +3776,7 @@ async function loadGeneral(): Promise<void> {
     payload: {},
   })
   if (!response.ok) {
-    statusEl.textContent = response.error.message
+    if (statusEl) statusEl.textContent = response.error.message
     return
   }
   const settings = response.data.value
@@ -3938,7 +3941,7 @@ async function saveGeneral(): Promise<void> {
       },
     },
   })
-  statusEl.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+  if (statusEl) statusEl.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
   if (response.ok) {
     // 下拉改了默认服务 ⇒ 同步服务列表的「当前默认」标记（两个入口同一份状态）。
     currentTranslationService = sService.value || 'bing'
@@ -5518,7 +5521,7 @@ function bindEvents(): void {
   el<HTMLButtonElement>('cache-clear').addEventListener('click', () => {
     void (async () => {
       const response = await send({ type: 'cache:clear', payload: {} })
-      statusEl.textContent = response.ok ? t('ui_a1b2c3f0') : response.error.message
+      if (statusEl) statusEl.textContent = response.ok ? t('ui_a1b2c3f0') : response.error.message
     })()
   })
   bProvider.addEventListener('change', () => {
@@ -5903,7 +5906,15 @@ function bindEvents(): void {
   // 批量模式切换 ⇒ 切换 recommended / custom 两组提示词（原版 `E7()` 条件分支）。
   aFields.batchMode.addEventListener('change', () => syncBatchGroups(aFields))
   cAiFields.batchMode.addEventListener('change', () => syncBatchGroups(cAiFields))
-  el<HTMLButtonElement>('save').addEventListener('click', () => void saveGeneral())
+  // ⚠️ 2026-12-05（F-184）：原版 v2 **没有保存按钮**（改即存）⇒ `#save` 已删。
+  // 但 `el()` 找不到元素会 throw ⇒ 必须可空；否则 `init()` 从这里整段中断
+  // （5 个集成单测因此失败，实测确认）。
+  const saveBtn = document.getElementById('save') as HTMLButtonElement | null
+  saveBtn?.addEventListener('click', () => void saveGeneral())
+  // 原本只在「保存」点击时收集的进阶字段 ⇒ 补 change 监听，实现改即存。
+  for (const node of [adTempDomain, adStartMode, adContextMenu, adBeforeChars, sThemeMode]) {
+    node?.addEventListener('change', () => void saveGeneral())
+  }
   // 原版 `WBe()` 的开关：打开时数字框（`QBe()`）出现、默认值 280；关闭时数字框隐藏。
   adLineBreak.addEventListener('change', () => syncLineBreakCountRow())
   document.getElementById('ie-export')?.addEventListener('click', () => void exportConfig())

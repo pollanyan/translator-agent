@@ -104,10 +104,11 @@ describe('进阶设置：回填与保存（真实配置键）', () => {
     ;(byId('ad-min-count') as HTMLInputElement).value = '12'
     ;(byId('ad-before-chars') as HTMLInputElement).value = '10000'
     ;(byId('ad-translate-title') as HTMLInputElement).checked = true
-    ;(byId('ad-context-menu') as HTMLInputElement).checked = true
-    // ⚠️ F-095：进阶项并入「基本设置」⇒ 由**同一个**保存按钮落盘
-    // （原版 v2 是逐项即时保存；我们合并成一个 patch）。
-    byId('save').dispatchEvent(new dom.window.Event('click', { bubbles: true }))
+    const ctxMenu = byId('ad-context-menu') as HTMLInputElement
+    ctxMenu.checked = true
+    // ⚠️ 2026-12-05（F-184）：原版 v2 **没有保存按钮**（改即存）⇒ `#save` 已删。
+    // 改为触发控件自身的 change（那条 change 监听会调用 saveGeneral()）。
+    ctxMenu.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(6)
 
     const set = sent.find((m) => m.type === 'config:set')
@@ -125,7 +126,9 @@ describe('进阶设置：回填与保存（真实配置键）', () => {
     // 死配置不得作为「复刻」塞进保存载荷
     assert.equal('enableLineBreak' in patch, false)
     assert.equal('navHeadEnableTranslate' in patch, false)
-    // ⚠️ F-095：进阶项并入「基本设置」⇒ 状态提示也合并到 `save-status`。
+    // ⚠️ 2026-12-05（F-184）：原版 v2 无「保存」按钮（改即存），但**保存失败必须可见**。
+    // 本项目尚未实现 toast 子系统 ⇒ 保留一个 `#save-status` 作为错误出口
+    // （不占布局：见 options-modern.css 里对该元素的定位处理）。
     assert.match(byId('save-status').textContent ?? '', /已保存/)
   })
 })

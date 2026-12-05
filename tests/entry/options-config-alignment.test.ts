@@ -145,13 +145,14 @@ describe('补齐的配置项：界面控件在场', () => {
     assert.ok(document.getElementById('ad-start-mode'), '应有立即翻译到页尾开关')
   })
 
-  it('进阶项与基本项共用一个保存按钮（原版 v2 逐项即时保存）', () => {
-    // ⚠️ F-095：进阶项并入「基本设置」⇒ 只保留**一个**保存按钮。
-    // （legacy DOM 里 `section[data-section="advanced"]` 仍在 —— 它是
-    //  `options.js` 的绑定载体；modern 外壳在渲染时才把它的行搬进
-    //  「基本设置」并移除该 section。见 options-modern-shell.test.ts。）
-    assert.ok(document.getElementById('save'), '应有唯一的保存按钮')
-    assert.equal(document.querySelector('#ad-save'), null, '不应再有第二个保存按钮')
+  it('无保存按钮（原版 v2 改即存）', () => {
+    // ⚠️ 2026-12-05（F-184）：真机实测**原版 v1.35.4 没有任何保存按钮**
+    // （`.actions` = 0、含「保存」文案的 button = 0）。改即存。
+    // 我方此前有一个「保存通用设置」块（54px），属于自造结构，
+    // 会让「高级选项」卡高 403 而非原版的 486（差额另含未实现的 OneAIFW 组件）。
+    // ⇒ 已删除，这里改为断言「确实没有」。
+    assert.equal(document.getElementById('save'), null, '原版无保存按钮，不应自造')
+    assert.equal(document.querySelector('#ad-save'), null, '也不应有第二个')
   })
 })
 
@@ -236,9 +237,10 @@ describe('保存：写进正确的配置字段', () => {
     temp.value = '30'
     const start = document.getElementById('ad-start-mode') as HTMLInputElement
     start.checked = true
-    // ⚠️ F-095：进阶项并入「基本设置」⇒ 共用同一个保存按钮
-    const save = document.getElementById('save') as HTMLButtonElement
-    save.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    // ⚠️ 2026-12-05（F-184）：原版改即存 ⇒ 触发控件自身的 change，
+    // 不再点一个不存在的保存按钮。
+    start.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    temp.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(8)
     const patch = sentPatches.at(-1)
     assert.equal(patch?.tempTranslateDomainMinutes, 30)
@@ -312,8 +314,8 @@ describe('保存：写进正确的配置字段', () => {
     sentPatches.length = 0
     const theme = document.getElementById('s-theme-mode') as HTMLSelectElement
     theme.value = 'dark'
-    const save = document.getElementById('save') as HTMLButtonElement
-    save.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    // ⚠️ 2026-12-05（F-184）：原版改即存 ⇒ 触发 change，不点不存在的保存按钮。
+    theme.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(8)
     assert.equal(sentPatches.at(-1)?.settingsPageTheme, 'dark')
   })

@@ -85,7 +85,10 @@ describe('设置页 · 相近语言译文背景色（原版 YNe）', () => {
     input.checked = false
     input.dispatchEvent(new dom.window.Event('change'))
     await flush(4)
-    document.querySelector<HTMLButtonElement>('#save')?.click()
+    // ⚠️ 2026-12-05（F-184）：原版 v2 无保存按钮（改即存）⇒ 触发同卡控件的 change。
+    document
+      .querySelector<HTMLInputElement>('#ad-context-menu')!
+      .dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(4)
     const set = sent.find((msg) => msg.type === 'config:set')
     assert.ok(set, '应有 config:set')
@@ -95,7 +98,10 @@ describe('设置页 · 相近语言译文背景色（原版 YNe）', () => {
     input.checked = true
     input.dispatchEvent(new dom.window.Event('change'))
     await flush(4)
-    document.querySelector<HTMLButtonElement>('#save')?.click()
+    // ⚠️ 2026-12-05（F-184）：原版 v2 无保存按钮（改即存）⇒ 触发同卡控件的 change。
+    document
+      .querySelector<HTMLInputElement>('#ad-context-menu')!
+      .dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(4)
     const set2 = sent.find((msg) => msg.type === 'config:set')
     assert.equal(
