@@ -15960,3 +15960,83 @@ secW 732   hdrH 49   pW 732      ← 与原版完全一致
 ⇒ 短期稳定被误判为收敛。
 
 改为「稳定 ≥ 6 次（1.2s）**且** 已过 3s 观察期」。实测 **4/4 全部 414**。
+
+---
+
+## F-222 · `display:contents !important` 压过 `[hidden]` ⇒ 切页后旧内容不消失（v0.0.217）
+
+### 真缺陷
+
+`activate()` 切页用 `panel.hidden = true`（`src/ui/options-modern/index.ts:1107`）。
+但 CSS 里：
+
+```css
+body.settings-v2-body .settings-v2-basic-page > .settings-v2-panel.settings-v2-general-page {
+  display: contents !important;
+}
+body.settings-v2-body .settings-v2-basic-page > .settings-v2-panel.settings-v2-webpage-page {
+  display: contents !important;
+}
+```
+
+`[hidden]` 只设 `display:none`（无 `!important`）⇒ **被压过**
+⇒ 切到「快捷键」页时，基本设置的 **8 个段仍然显示**。
+
+真机证据：
+
+```
+切到 shortcuts 后：
+  {cls:"…general-page", hidden:true, disp:"contents"}   ← 仍可见
+  {cls:"…webpage-page", hidden:true, disp:"contents"}   ← 仍可见
+"通用偏好" visible? true
+```
+
+### 修法
+
+补**同特异性**的 `[hidden]` 例外：
+
+```css
+body.settings-v2-body .settings-v2-basic-page > .settings-v2-panel.settings-v2-webpage-page[hidden],
+body.settings-v2-body .settings-v2-basic-page > .settings-v2-panel.settings-v2-general-page[hidden],
+body.settings-v2-body .settings-v2-basic-page > .settings-v2-panel[data-section][hidden] {
+  display: none !important;
+}
+```
+
+⚠️ 第一条只写 `.settings-v2-panel[hidden]`（少了 `.settings-v2-general-page`）
+时**特异性不够**，仍然不生效 —— 必须逐类列出。
+
+修后实测：
+
+```
+{cls:"…general-page", hidden:true, disp:"none"}
+{cls:"…webpage-page", hidden:true, disp:"none"}
+"通用偏好" visible? false
+```
+
+### 附带：测量方法的三个错误（已写入 skill）
+
+这轮最初「测出每页都是同样 11 段」——**是测量方法错了，不是页面错**：
+
+| 错误 | 后果 | 修法 |
+|---|---|---|
+| 不固定视口（默认 800px） | content-column 压到 494 ⇒ 长描述换 2 行 ⇒ 凭空 +18px | `setViewport({width:1400})` |
+| 只查 `height > 0` 判可见 | `display:contents` 的旧 panel 段仍算进去 ⇒ 每页都一样 | **沿祖先链**查 `hidden` / `display:none` |
+| 猜导航 id（`selection`） | 该页 0 段 | 真实是 `selection_translation` |
+
+三者都已写进 `replica-feature-from-original-bundle` skill 的
+「测段高必须有正确的测量方法」一节。
+
+### 修后正确的测量结果（1400 视口 + 沿祖先链判可见）
+
+| 页 | 段数 | 与原版 |
+|---|---:|---|
+| 基本设置 | 8 | ✅ |
+| 鼠标悬停 | 3（134 / 74 / 239） | ✅（TWELVE-PAGE-DIFF: 134/135/239） |
+| 划词翻译 | 5（116 / 135 / 281 / 114 / 159） | ✅ 完全一致 |
+| 翻译规则 | 9（175/147/147/624/169/234/169/199/147） | ✅ 完全一致 |
+| 快捷键 | 3（203 / 217 / 477） | 原版 335/…（差 §3.2 两行） |
+
+### 验证
+
+`check` 2120/2120、`ui-smoke` 23/23 ×2（414 控件）、`e2e` 40/40。

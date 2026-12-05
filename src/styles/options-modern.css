@@ -541,6 +541,19 @@
 body.settings-v2-body .settings-v2-basic-page > .settings-v2-panel.settings-v2-webpage-page {
   display: contents !important;
 }
+/* ⚠️ 2026-12-05（F-222）：`display:contents !important` 会**压过** `[hidden]`
+   （`hidden` 只设 `display:none`，最终被上面的 `!important` 覆盖）
+   ⇒ 切到其他页时，这两个 panel 的 section **仍然可见**
+   （实测切到「快捷键」页，基本设置的 11 个段还在）。
+   原版没有 `!important`，所以 `hidden` 生效。这里补一条同样 `!important` 的
+   `[hidden]` 例外，恢复「切页即隐藏」。 */
+/* 特异性必须 ≥ 上面那条（`.settings-v2-basic-page > .settings-v2-panel.settings-v2-X-page`），
+   否则 `hidden` 仍被 `display:contents !important` 压住。逐类列出。 */
+body.settings-v2-body .settings-v2-basic-page > .settings-v2-panel.settings-v2-webpage-page[hidden],
+body.settings-v2-body .settings-v2-basic-page > .settings-v2-panel.settings-v2-general-page[hidden],
+body.settings-v2-body .settings-v2-basic-page > .settings-v2-panel[data-section][hidden] {
+  display: none !important;
+}
 /* ⚠️ F-146：原版 `options-v2.css:799` 有一条
    `.settings-v2-webpage-page-content > .settings-v2-section { padding: 0 }`
    —— 它是「基本设置」7 个 section 的**实际生效**规则，压过了

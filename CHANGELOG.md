@@ -4,6 +4,53 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.217 — 2026-12-05
+
+`display:contents !important` 压过 `[hidden]` ⇒ 切页后旧内容不消失（ALIGNMENT F-222）。
+
+**真缺陷**
+
+`activate()` 切页用 `panel.hidden = true`，但 CSS 里：
+
+```css
+.settings-v2-panel.settings-v2-general-page { display: contents !important; }
+.settings-v2-panel.settings-v2-webpage-page { display: contents !important; }
+```
+
+`[hidden]` 只设 `display:none`（无 `!important`）⇒ **被压过** ⇒ 切到「快捷键」页时，
+基本设置的 **8 个段仍然显示**。
+
+真机证据：
+```
+{cls:"…general-page", hidden:true, disp:"contents"}   ← 仍可见
+{cls:"…webpage-page", hidden:true, disp:"contents"}   ← 仍可见
+"通用偏好" visible? true
+```
+
+**修法**：补**同特异性**的 `[hidden]` 例外（必须逐类列出，只写 `.settings-v2-panel[hidden]`
+特异性不够，仍不生效）。修后两个 panel 都 `display:none`，「通用偏好」不可见。
+
+**附带：测量方法的三个错误（已写入 skill）**
+
+这轮最初「测出每页都是同样 11 段」——**是测量方法错了，不是页面错**：
+
+| 错误 | 后果 | 修法 |
+|---|---|---|
+| 不固定视口（默认 800px） | content-column 压到 494 ⇒ 长描述换 2 行 ⇒ 凭空 +18px | `setViewport({width:1400})` |
+| 只查 `height > 0` 判可见 | `display:contents` 的旧 panel 段仍算进去 | **沿祖先链**查 `hidden`/`display:none` |
+| 猜导航 id（`selection`） | 该页 0 段 | 真实是 `selection_translation` |
+
+**修后正确的测量结果（1400 视口 + 沿祖先链判可见）**
+
+| 页 | 段数 | 与原版 |
+|---|---:|---|
+| 基本设置 | 8 | 一致 |
+| 鼠标悬停 | 3（134/74/239） | 一致 |
+| 划词翻译 | 5（116/135/281/114/159） | **完全一致** |
+| 翻译规则 | 9（175/147/147/624/169/234/169/199/147） | **完全一致** |
+| 快捷键 | 3（203/217/477） | 差 §3.2 两行 |
+
+`check` 2120/2120、`ui-smoke` 23/23 ×2（414 控件）、`e2e` 40/40。
 ## 0.0.216 — 2026-12-05
 
 「语言自动翻译」重复描述已删 + 上轮 2 条余差是测量假象（ALIGNMENT F-221）。
