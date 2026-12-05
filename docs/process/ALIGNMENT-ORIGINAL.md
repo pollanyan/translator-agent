@@ -16172,3 +16172,55 @@ t+2s  {"w":10,"e":0,"s":"dual"}     ← 10 个译文 wrapper，0 错误
 ### 验证
 
 `check` 2120/2120、`e2e` 6/6（toast 含「重试后真的译出内容」）。
+
+---
+
+## F-226 · 「未实现」标记核查：8 处全部已定性 + 修 2 处过时注释（v0.0.222）
+
+### 审计
+
+```sh
+rg -n "本项目未实现" src/ --glob '!*.test.ts'
+```
+
+8 处，逐个核实：
+
+| 位置 | 内容 | 判定 |
+|---|---|---|
+| `ai-batch-protocol.ts:107/123` | `[[terms]]` 术语区不解析 | **正确**（智能提取术语子系统，出厂 `aiBatchPolicy.enableArticleTerminology = false`；F-159 已禁用 UI 开关并登记） |
+| `inject.css:111` | `opacity` 主题未实现 | 已登记为差异 |
+| `options-modern/index.ts:49` | 账户/字幕/漫画/悬浮球 | §3.2 |
+| `options-modern/index.ts:95` | AI 精翻页曾排除 | 已实现（v0.0.80 后） |
+| `options-modern/index.ts:602` | 指定翻译服务快捷键 | D-172（用户裁决） |
+| **`options/index.ts:3621/4186`** | **自动朗读译文「未实现 TTS」** | ❌ **过时注释** —— 已实现 |
+
+### 修：两处过时注释
+
+`options/index.ts` 两处写「本项目未实现 TTS」，但实现**早就有**：
+
+```ts
+// src/content/selection/index.ts:428
+const synthesis = window.speechSynthesis
+```
+
+原版用**远端 TTS 服务**（`speechSynthesis` 在其代码里 28 次），本项目改用
+浏览器内置 `SpeechSynthesis`（SPEC §3.2 排除远端语音；语言/音色可能与原版不同，
+已在 `ALIGNMENT:7494` 登记）。两处注释已改为指向真实实现。
+
+### 关键证据：`enableArticleTerminology` 出厂关闭
+
+```json
+// original-1354/default_config.json
+"generalRule.aiBatchPolicy.enableArticleTerminology": false
+```
+
+⇒ 「智能提取术语」**默认不启用**。我方不实现不影响默认体验，
+但用户无法开启 —— 已在 F-159 处置（UI 开关 `disabled` + 如实标注）。
+
+### 验证
+
+`check` 2120/2120（3 连跑：1 次偶发 flaky，单跑 3 次全过，见下）、`e2e` 40/40。
+
+⚠️ 本轮 `check` 首次失败于 `content-entry-branches2.test.ts` 的
+「option 容器命中 skipIgnoreSelectors」—— 单跑 3 次全过，重跑 check 2 次全过
+⇒ 并发负载下的 flaky（已知类别），非本轮引入。

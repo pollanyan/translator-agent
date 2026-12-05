@@ -3618,7 +3618,8 @@ function fillSelectionSettings(settings: Record<string, unknown>): void {
   if (selSameLangSwitch) selSameLangSwitch.checked = selSameLang.value === 'always'
   // 原版 `options_v2/entry.js:126421` 附近：划词图标样式（mini / logo）。
   selIconStyle.value = String(selection.iconStyle ?? 'mini')
-  // 原版 `options_v2/entry.js:126495` 附近：自动朗读译文（本项目未实现 TTS）。
+  // 原版 `options_v2/entry.js:126495` 附近：自动朗读译文。
+  // 实现用浏览器内置 SpeechSynthesis（`src/content/selection/index.ts:405-437`）。
   selAutoRead.checked = selection.enableAutoRead === true
   // 划词翻译的独立服务（原版 `selection-translation.service`，`:126279-126295`）。
   fillSceneServiceSelect(selService, String(settings.selectionTranslationService ?? 'inherit'))
@@ -4183,7 +4184,13 @@ const selSameLangSwitch = document.getElementById('sel-same-lang-switch') as HTM
 const selStatus = document.getElementById('sel-status') as HTMLSpanElement | null
 /** 划词图标样式（原版 `selectionTranslation.iconStyle`）。 */
 const selIconStyle = el<HTMLSelectElement>('sel-icon-style')
-/** 自动朗读译文（原版 `selectionTranslation.enableAutoRead`；本项目未实现 TTS）。 */
+/**
+ * 自动朗读译文（原版 `selectionTranslation.enableAutoRead`）。
+ *
+ * ⚠️ 2026-12-05（F-226）：原注释写「本项目未实现 TTS」——**已过时**。
+ * 实现走浏览器内置 `SpeechSynthesis`（`src/content/selection/index.ts:405-437`），
+ * 不用远端 TTS 服务（SPEC §3.2 排除远端语音；语言/音色可能与原版不同，已登记）。
+ */
 const selAutoRead = el<HTMLInputElement>('sel-auto-read')
 /** 划词翻译的独立服务（原版 `selection-translation.service`）。 */
 const selService = el<HTMLSelectElement>('sel-service')

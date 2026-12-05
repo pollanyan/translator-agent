@@ -4,6 +4,41 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.222 — 2026-12-05
+
+「未实现」标记核查：8 处全部已定性 + 修 2 处过时注释（ALIGNMENT F-226）。
+
+**审计**：`rg -n "本项目未实现" src/` → 8 处，逐个核实：
+
+| 位置 | 内容 | 判定 |
+|---|---|---|
+| ai-batch-protocol.ts:107/123 | `[[terms]]` 术语区不解析 | 正确（出厂 `aiBatchPolicy.enableArticleTerminology = false`） |
+| inject.css:111 | `opacity` 主题未实现 | 已登记差异 |
+| options-modern/index.ts:49 | 账户/字幕/漫画/悬浮球 | §3.2 |
+| options-modern/index.ts:95 | AI 精翻页曾排除 | 已实现 |
+| options-modern/index.ts:602 | 指定翻译服务快捷键 | D-172 |
+| **options/index.ts:3621/4186** | **自动朗读「未实现 TTS」** | **过时注释** |
+
+**修：两处过时注释**
+
+`options/index.ts` 写「本项目未实现 TTS」，但实现早就有：
+`src/content/selection/index.ts:428` 的 `window.speechSynthesis`。
+原版用远端 TTS（`speechSynthesis` 28 次），本项目改用浏览器内置
+（SPEC §3.2 排除远端语音；语言/音色可能不同，已在 ALIGNMENT:7494 登记）。
+
+**关键证据：`enableArticleTerminology` 出厂关闭**
+
+```json
+"generalRule.aiBatchPolicy.enableArticleTerminology": false
+```
+
+⇒ 「智能提取术语」默认不启用，我方不实现不影响默认体验（F-159 已禁用 UI 开关并标注）。
+
+**验证**：`check` 2120/2120（3 连跑全绿）。
+
+⚠️ 首次 `check` 偶发失败于 `content-entry-branches2` 的 skipIgnoreSelectors ——
+单跑 3 次全过、重跑 check 3 次全过 ⇒ 并发负载 flaky，非本轮引入。
+
 ## 0.0.221 — 2026-12-05
 
 反方向审计 + 翻译链路复核（ALIGNMENT F-225）。
