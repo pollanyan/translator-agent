@@ -18319,3 +18319,50 @@ npm run check = lint && format:check && typecheck && typecheck:worker
 ### 验证
 
 `lint` 全绿、`format:check` 全绿、`check` **2155/2155**（8 步）。
+
+---
+
+## v0.0.259 · `verify:snapshot` 纳入 check（9 步门禁）+ 两个门禁首跑全绿
+
+### 补进 check
+
+`npm run verify:snapshot`（`tools/verify-snapshot-structure.mjs`）
+在 CLAUDE.md 的「采集侧防线」里被点名，但**从未进过 `check`**，也从未在近期跑过。
+它只读落盘 JSON，耗时 **0.96s**，适合进门禁。
+
+`check` 现为 **9 步**：
+
+```
+lint && format:check && typecheck && typecheck:worker && test
+  && verify:config && verify:i18n && verify:parity && verify:snapshot
+```
+
+`CLAUDE.md` 的「五步门禁」描述已同步为「九步门禁」。
+
+### 首跑结果（两个一直没跑的门禁）
+
+**`verify:snapshot`**
+
+```
+已检查 16 组，结构不可比 0 组。全部可比。
+```
+
+⇒ **重要更正**：v0.0.247 / v0.0.248 记录的「4 组 DOM 不对称 ⇒ 不可比」
+在当前落盘数据上**不再成立**——`verify:snapshot` 判定 **16 组全部可比**。
+
+（此前我用自己写的探针判「DOM 不对称」，判据与官方脚本不同；
+官方脚本判「结构可比」的标准更完整。以官方脚本为准。）
+
+**`test:ui`**（不在 check，需真浏览器）
+
+```
+[options] 23/23 断言通过 · 卡片 1 · 控件 414
+[popup]   12/12 断言通过 · 卡片 - · 控件 24
+[ui-smoke] ✅ 全部通过
+```
+
+⇒ **35/35 全绿**。
+
+### 验证
+
+`check` **2155/2155**（9 步）。
