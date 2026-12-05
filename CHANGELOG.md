@@ -4,6 +4,57 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.204 — 2026-12-05
+
+修正行级 diff 方法 + 固化 `npm run audit:targets`（ALIGNMENT F-210）。
+
+**问题：上一轮的行级 diff 报了 3 个假警报**
+
+```
+[基本设置] 翻译范围   缺行: 翻译网页标题翻译后同步更新浏览器标签页标题
+[基本设置] 规则与例外 缺行: 用户规则
+[基本设置] 高级选项   缺行: 启用右键菜单项… / OneAIFW（Beta）
+```
+
+三个控件**实际都在**：
+
+| 报缺的行 | 实际位置 |
+|---|---|
+| 翻译网页标题 | `public/options.html:765` `#ad-translate-title` |
+| 用户规则 | `general-layout.ts:1008` 动态生成 |
+| 启用右键菜单项 | `public/options.html:657` `#ad-context-menu` |
+
+**根因（两种漏读）**
+
+1. **动态生成的行不在静态 HTML 里**（「用户规则」由 `general-layout.ts` 运行时拼出）
+2. **标题按字面量比对**（原版是 label+description 两段拼接，我方只有 label）
+
+**正确方法：按 `data-settings-target` 比，不比文案**
+
+固化为 `npm run audit:targets`：
+
+```
+原版 target: 40 个
+我方 target: 62 个
+原版有、我方缺: 10 个
+  ├ 已排除 / 已改名等价: 10
+  └ ❌ 未定性: 0
+✅ 无未定性的缺口
+```
+
+两张表是工具核心：
+
+| 表 | 内容 |
+|---|---|
+| `EXCLUDED` | §3.2 排除（AI Write / 圈选 / 输入框 / 字幕 / 侧边栏 / 图片） |
+| `RENAMED` | 命名差异：原版 `services.mouse-hover` vs 我方独立分区 `mouse-hover.*`，能力等价 |
+
+⚠️ 新增排除项必须同时改 SPEC §3.2 + 排除表 + ALIGNMENT，否则「无缺口」不可信。
+
+**不进 `check`**：要起浏览器约 48s，按需跑（`npm run audit:targets`）。
+
+**教训**：判断「缺了什么」必须用稳定标识，不能用可见文案——
+文案会被拼接、截断、换行、i18n 改写。
 ## 0.0.203 — 2026-12-05
 
 逐页复审计结论归档：8 分区缺卡全部定性，无新增可做项（ALIGNMENT F-209）。

@@ -15178,3 +15178,144 @@ node tools/audit-options-vs-original.mjs ours     > /tmp/u.json
 
 审计要**落到文档**，否则每轮都从零重跑同样的检查。
 这张表的作用就是「下次直接从下一行开始，不用回头验这些」。
+
+> ⚠️ **追加（v0.0.204，F-210）**：本表只到**卡片级**。做**行级**核对时
+> **不能**按可见文案比对 —— 动态生成的行（如「用户规则」由 `general-layout.ts`
+> 拼出）不在静态 HTML 里，文案还会被拼接/换行/i18n 改写。
+> 正确做法：按 `data-settings-target` / `id` 这类稳定标识比对。
+
+---
+
+## F-210 · 修正「行级 diff」方法：动态生成的行会被静态快照漏掉（v0.0.204）
+
+### 问题
+
+F-209 用 `audit-options-vs-original.mjs` 导出的 JSON 做**行级** diff，
+报了 3 个「缺行」：
+
+```
+[基本设置] 翻译范围   缺行: 翻译网页标题翻译后同步更新浏览器标签页标题
+[基本设置] 规则与例外 缺行: 用户规则
+[基本设置] 高级选项   缺行: 启用右键菜单项… / OneAIFW（Beta）
+```
+
+**三个全都是假警报** —— 控件实际都在：
+
+| 报缺的行 | 实际位置 | 状态 |
+|---|---|---|
+| 翻译网页标题 | `public/options.html:765` `data-settings-target="advanced.translate-title"` + `#ad-translate-title` | ✅ 有 |
+| 用户规则 | `general-layout.ts:1008` `advanced.rules` 分支动态生成 | ✅ 有 |
+| 启用右键菜单项 | `public/options.html:657` `#ad-context-menu` | ✅ 有 |
+
+### 根因：两种漏读
+
+1. **动态生成的行不在静态 HTML 里** —— 「用户规则」摘要卡由
+   `general-layout.ts` 在运行时拼出来，`public/options.html` 只有注释。
+2. **标题文案按字面量比对** —— 原版标题是「翻译网页标题翻译后同步更新浏览器
+   标签页标题」（`isTranslateTitle` + `isTranslateTitleDescription` 拼接），
+   我方 HTML 里是 `<label>翻译网页标题</label>` + 无 description ⇒ 字符串不等。
+
+### 正确方法：按 `data-settings-target` 比，不比文案
+
+```sh
+# 我方：静态标记（含动态生成的卡，因为标记写在 HTML 上）
+rg -o 'data-settings-target="([^"]+)"' public/options.html | sort -u
+
+# 原版：audit 工具导出的 targets / rows[].target
+```
+
+实测结果：**我方 62 个 target、原版 40 个；原版有而我方缺 10 个，全部 §3.2**：
+
+`services.ai-writing` / `services.area-translation` / `services.input` /
+`services.mouse-hover` / `services.selection-translation` / `services.subtitle` /
+`services.webpage` / `shortcuts.ai-writing` / `shortcuts.command.toggleSidePanel` /
+`translation-rules.image-tools-websites`
+
+⇒ 我方 target **比原版多 22 个**（原版按分区懒加载，同一 target 在多处出现，
+且我方有自加的细粒度标记）。
+
+### 教训
+
+**「缺了什么」必须用稳定标识（`data-settings-target` / `id`）判定，
+不能用可见文案。** 文案会被拼接、截断、换行、i18n 改写。
+</EOF
+
+---
+
+## F-210 · 修正「行级 diff」方法：动态生成的行会被静态快照漏掉（v0.0.204）
+
+### 问题
+
+F-209 用 `audit-options-vs-original.mjs` 导出的 JSON 做**行级** diff，报了 3 个「缺行」：
+
+```
+[基本设置] 翻译范围   缺行: 翻译网页标题翻译后同步更新浏览器标签页标题
+[基本设置] 规则与例外 缺行: 用户规则
+[基本设置] 高级选项   缺行: 启用右键菜单项… / OneAIFW（Beta）
+```
+
+**三个全都是假警报** —— 控件实际都在：
+
+| 报缺的行 | 实际位置 | 状态 |
+|---|---|---|
+| 翻译网页标题 | `public/options.html:765` `data-settings-target="advanced.translate-title"` + `#ad-translate-title` | 有 |
+| 用户规则 | `general-layout.ts:1008` `advanced.rules` 分支动态生成 | 有 |
+| 启用右键菜单项 | `public/options.html:657` `#ad-context-menu` | 有 |
+
+### 根因：两种漏读
+
+1. **动态生成的行不在静态 HTML 里** —— 「用户规则」摘要卡由 `general-layout.ts`
+   在运行时拼出来，`public/options.html` 只有注释。
+2. **标题文案按字面量比对** —— 原版标题是「翻译网页标题」+「翻译后同步更新浏览器
+   标签页标题」两段拼接，我方是 `<label>翻译网页标题</label>` 无 description
+   ⇒ 字符串不等。
+
+### 正确方法：按 `data-settings-target` 比，不比文案
+
+```sh
+rg -o 'data-settings-target="([^"]+)"' public/options.html | sort -u
+```
+
+实测：**原版有、我方缺 10 个，全部 §3.2**：
+
+`services.ai-writing` / `services.area-translation` / `services.input` /
+`services.mouse-hover` / `services.selection-translation` / `services.subtitle` /
+`services.webpage` / `shortcuts.ai-writing` / `shortcuts.command.toggleSidePanel` /
+`translation-rules.image-tools-websites`
+
+⇒ 无真缺口。
+
+### 教训
+
+**「缺了什么」必须用稳定标识（`data-settings-target` / `id`）判定，不能用可见文案。**
+文案会被拼接、截断、换行、i18n 改写。
+
+### 已固化为工具：`npm run audit:targets`
+
+```sh
+npm run audit:targets          # 打印差异
+npm run audit:targets:strict   # 有未定性缺口时 exit 1
+```
+
+输出：
+
+```
+原版 target: 40 个
+我方 target: 62 个
+原版有、我方缺: 10 个
+  ├ 已排除 / 已改名等价: 10
+  └ ❌ 未定性: 0
+✅ 无未定性的缺口
+```
+
+两张表维持工具的核心：
+
+| 表 | 内容 |
+|---|---|
+| `EXCLUDED` | §3.2 排除项（AI Write / 圈选 / 输入框 / 字幕 / 侧边栏 / 图片 / services.webpage） |
+| `RENAMED` | **命名差异**：原版 `services.mouse-hover` / `services.selection-translation`，我方做成独立分区 `mouse-hover.*` / `selection-translation.*`，能力等价 |
+
+⚠️ 新增排除项必须**同时**改 `SPEC.md` §3.2、`EXCLUDED` 表和本文件，
+否则工具报的「无缺口」不可信。
+
+**不进 `check`**：它要起浏览器（约 48s），按需跑。
