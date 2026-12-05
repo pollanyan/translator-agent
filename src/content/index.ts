@@ -84,7 +84,7 @@ import {
   restoreRichTags,
   restoreRichVariables,
 } from './rich-text.ts'
-import { detectLocalLanguages, guessLanguage } from './source-language.ts'
+import { detectLocalLanguages } from './source-language.ts'
 import { detectPageLanguage } from './page-language.ts'
 import { delay, mainFrameText, waitForDomReady, waitForMainFrameText } from './page-init-gate.ts'
 import { applyPreTranslateLimiter } from './pre-translate-limiter.ts'
@@ -1391,8 +1391,25 @@ async function translateTitle(to: string, pageLang: string): Promise<void> {
   if (!original || original.includes(TITLE_DELIMITER)) return
   const settings = state.settings
   if (!settings) return
-  // 原版标题走 `Tt()` 的第三候选 `xr()` = mZ（页面级语言），不是 `<html lang>`。
-  const from = guessLanguage(original, pageLang)
+  // 原版 `YU()`（`content_main.js:2437435`）：
+  //   `let n = await vt({text:t})`
+  // —— 标题语言的检测走**和正文完全相同**的 `Tt()` 投票链，不是启发式。
+  // ⚠️ 2026-12-05（F-211）：此前这里是 `guessLanguage(original, pageLang)`，
+  // 即「非拉丁按字符集、拉丁用页面语言」的兜底。后果：法语/德语标题被判成
+  // 页面语言 ⇒ `from` 错了 ⇒ 引擎可能判定「原文已是目标语言」而不译。
+  // 正文段落早已改成完整投票（`localLangs`），标题漏了 —— 两头不一致。
+  //
+  // ⚠️ 优先级与正文 `froms` 一致（`index.ts` 的
+  // `const froms = requestFrom !== 'auto' ? … : localLangs`）：
+  // **用户显式 / 网址强制的源语言优先，检测结果只在 auto 时兜底**。
+  // 否则像 `sourceLanguageUrlPattern: {ja: …}` 这种强制场景，正文用 `ja`、
+  // 标题却因投票返回 `auto` ⇒ 同一页两种 `from`（实测回归）。
+  const requestFrom = effectiveSourceLanguage(settings)
+  let from = requestFrom
+  if (requestFrom === 'auto') {
+    const [detected] = await detectLocalLanguages([original], settings, pageLang, requestFrom)
+    from = detected
+  }
   state.originalTitle = original
   const round = state.controller
   const translations = await requestTranslation([original], from, to)

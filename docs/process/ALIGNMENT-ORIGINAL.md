@@ -15319,3 +15319,78 @@ npm run audit:targets:strict   # 有未定性缺口时 exit 1
 否则工具报的「无缺口」不可信。
 
 **不进 `check`**：它要起浏览器（约 48s），按需跑。
+
+---
+
+## F-211 · 标题语言检测漏了完整投票链（v0.0.205）
+
+### 原版行为
+
+`content_main.js:2437435` 的 `YU()`：
+
+```js
+async function YU(e) {
+  let t = document.title
+  if (!t || t.includes(H4)) return
+  _v !== t && (_v = t)
+  let n = await vt({ text: t })        // ← 完整 Tt() 投票链
+  ...
+}
+```
+
+`vt()` 是**多候选投票**（`locale-chinese` / 页面语言 / `google-model` /
+`background` CLD / `js-lib`，再由 `SVe()` 选优）。
+
+### 我方缺陷
+
+| 位置 | 修复前 | 修复后 |
+|---|---|---|
+| 正文段落 | `detectLocalLanguages(...)` 完整投票 | 不变 |
+| **页面标题** | `guessLanguage(original, pageLang)` **启发式兜底** | 完整投票 |
+
+`guessLanguage` 只做「非拉丁按字符集（日/韩/汉字占比）、拉丁用页面语言」。
+**法语 / 德语 / 西班牙语标题一律被判成页面语言** ⇒ `from` 错 ⇒
+引擎可能判定「原文已是目标语言」而直接返回原文（不译）。
+
+### 修法与优先级
+
+`requestFrom = effectiveSourceLanguage(settings)`（用户显式 / 网址强制优先）；
+仅当它是 `auto` 时才跑检测：
+
+```ts
+const requestFrom = effectiveSourceLanguage(settings)
+let from = requestFrom
+if (requestFrom === 'auto') {
+  const [detected] = await detectLocalLanguages([original], settings, pageLang, requestFrom)
+  from = detected
+}
+```
+
+⚠️ **这个优先级是必须的** —— 第一版直接无条件跑检测，立刻被
+`tests/entry/content-url-source-language.test.ts` 抓住：
+
+```
+✖ 命中 sourceLanguageUrlPattern ⇒ 请求的 from 用强制语言
+  AssertionError: 请求的 from 应全部是强制语言 ja，实际：["auto","ja"]
+```
+
+即：网址强制 `ja` 时正文发 `ja`、标题发 `auto` —— **同一页两种源语言**。
+这与正文 `const froms = requestFrom !== 'auto' ? … : localLangs` 的语义一致。
+
+### 回归测试（可检出）
+
+`tests/entry/content-entry-branches.test.ts` 新增：
+**「标题语言检测走 detect:language（原版 YU() 的 vt()，不是启发式）」**
+
+⚠️ 第一版断言写成 `sent.includes('detect:language')` —— **抓不到回归**，
+因为正文也发这个请求。改成断言**标题文本本身**出现在检测载荷里：
+
+```ts
+assert.ok(detectedTexts.includes('Original page title'), …)
+```
+
+实测：把实现改回 `guessLanguage` ⇒ 该用例失败并打印实际被检测的文本。
+
+### 验证
+
+`check` **2118/2118**（+1）、`e2e` 37/37。

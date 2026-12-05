@@ -338,6 +338,44 @@ describe('标题翻译与还原', () => {
     assert.notEqual(document.title, 'Original page title')
   })
 
+  it('标题语言检测走 detect:language（原版 YU() 的 vt()，不是启发式）', async () => {
+    // 原版 `YU()`（content_main.js:2437435）：`let n = await vt({text:t})`
+    // ⇒ 标题语言走**和正文相同的 Tt() 投票链**（含 SW CLD 通道）。
+    // ⚠️ 2026-12-05（F-211）：此前标题用 `guessLanguage()` 启发式 ⇒
+    // 法语/德语标题会被判成页面语言。这条守住「必须发 detect:language」。
+    const sent: string[] = []
+    /** 记下每次 detect:language 请求的文本，用来确认**标题**也在其中。 */
+    const detectedTexts: string[] = []
+    install((msg) => {
+      sent.push(msg.type)
+      if (msg.type === 'config:get') {
+        const { settings } = parseUserSettings({})
+        return {
+          ok: true,
+          data: { value: settings, rich: null, batch: DEFAULT_BATCH_LIMITS, ruleIds: [] },
+        }
+      }
+      if (msg.type === 'detect:language') {
+        const texts = (msg.payload?.texts as string[]) ?? []
+        detectedTexts.push(...texts)
+        return { ok: true, data: { results: texts.map((text) => ({ text, lang: 'en' })) } }
+      }
+      if (msg.type === 'translate:with-service') {
+        const texts = (msg.payload?.texts as string[]) ?? []
+        return { ok: true, data: { text: texts.map((t) => `译:${t}`) } }
+      }
+      return { ok: true, data: null }
+    })
+    document.title = 'Original page title'
+    await run()
+    // 必须定位到**标题文本本身**被送去检测 —— 正文段落也会发 detect:language，
+    // 只看「有没有发过」区分不出是谁发的（第一次写这条测试就踩了这个坑）。
+    assert.ok(
+      detectedTexts.includes('Original page title'),
+      `标题文本必须进 detect:language（实际检测的文本：${JSON.stringify([...new Set(detectedTexts)].slice(0, 6))}）`,
+    )
+  })
+
   it('翻译取消后标题被还原', async () => {
     install((msg) => {
       if (msg.type === 'config:get') {

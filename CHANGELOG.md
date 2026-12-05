@@ -4,6 +4,45 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.205 — 2026-12-05
+
+标题语言检测漏了完整投票链（ALIGNMENT F-211）。
+
+**原版行为**：`content_main.js:2437435` 的 `YU()` 用 `await vt({text:t})`
+检测标题语言 —— `vt()` 是多候选投票（`locale-chinese` / 页面语言 /
+`google-model` / `background` CLD / `js-lib`，再由 `SVe()` 选优）。
+
+**我方缺陷**
+
+| 位置 | 修复前 | 修复后 |
+|---|---|---|
+| 正文段落 | 完整投票 | 不变 |
+| **页面标题** | `guessLanguage()` 启发式兜底 | 完整投票 |
+
+`guessLanguage` 只做「非拉丁按字符集、拉丁用页面语言」⇒ **法语/德语/西班牙语
+标题一律被判成页面语言** ⇒ `from` 错 ⇒ 引擎可能判定「原文已是目标语言」而不译。
+
+**修法与优先级**
+
+`requestFrom = effectiveSourceLanguage(settings)`（用户显式 / 网址强制优先），
+仅当它是 `auto` 时才跑检测。
+
+⚠️ **这个优先级是必须的** —— 第一版无条件跑检测，立刻被既有测试抓住：
+
+```
+✖ 命中 sourceLanguageUrlPattern ⇒ 请求的 from 用强制语言
+  实际：["auto","ja"]
+```
+
+即网址强制 `ja` 时正文发 `ja`、标题发 `auto` —— 同一页两种源语言。
+
+**回归测试（实测可检出）**
+
+第一版断言写成 `sent.includes('detect:language')` —— **抓不到回归**，
+因为正文也发这个请求。改成断言**标题文本本身**出现在检测载荷里。
+实测：改回 `guessLanguage` ⇒ 该用例失败并打印实际被检测的文本。
+
+**验证**：`check` **2118/2118**（+1）、`e2e` 37/37。
 ## 0.0.204 — 2026-12-05
 
 修正行级 diff 方法 + 固化 `npm run audit:targets`（ALIGNMENT F-210）。
