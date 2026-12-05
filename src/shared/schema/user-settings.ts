@@ -1084,6 +1084,37 @@ export const userSettingsSchema = z.looseObject({
     })
     .default({ matches: [], excludeMatches: [] }),
   /**
+   * 出厂默认「总是翻译」的站点列表（原版顶层 `defaultAlwaysTranslatedUrls`）。
+   *
+   * 原版真值（`recovery-v1.35.4-unpack/original-1354/default_config.json`）：
+   * ```json
+   * ["twitter.com", "x.com", "www.reddit.com", "www.kadaza.com",
+   *  "en.wikipedia.org", "*.medium.com", "news.ycombinator.com"]
+   * ```
+   * 真机实测：原版「翻译规则 → 按网址自动翻译」表里就是这 7 行
+   * （`translationUrlPattern.matches` 出厂为 `[]`，**表格展示的是该列表**）。
+   *
+   * ⚠️ 2026-12-05（F-185）：此前本项目没有这个字段 ⇒ 表格**只有表头、零数据行**
+   * （表高 56 vs 原版 511，整段 193 vs 624）。且这 7 个站点**不会自动翻译**。
+   *
+   * 配套开关 `enableDefaultAlwaysTranslatedUrls`（原版出厂 `true`）：
+   * 置 false ⇒ 不启用这批默认规则（原版也把它透传给服务端
+   * `params.enable_default_always_translated_urls`）。
+   */
+  defaultAlwaysTranslatedUrls: z
+    .array(z.string())
+    .default([
+      'twitter.com',
+      'x.com',
+      'www.reddit.com',
+      'www.kadaza.com',
+      'en.wikipedia.org',
+      '*.medium.com',
+      'news.ycombinator.com',
+    ]),
+  /** 是否启用上面那批出厂默认「总是翻译」站点（原版出厂 `true`）。 */
+  enableDefaultAlwaysTranslatedUrls: z.boolean().default(true),
+  /**
    * 「禁用的网站」（原版顶层 `userBlockUrls`）—— 命中 ⇒ **整页不翻**。
    *
    * 原版证据：`content_guard/entry.js:766-773` 的 `We()` ⇒ `kt(e, n?.userBlockUrls)`

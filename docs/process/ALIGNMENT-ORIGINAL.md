@@ -13690,3 +13690,60 @@ DIV.settings-v2-oneaifw   高 131
 
 `pageRoot` 修复后卡片第一次真正渲染，才暴露出「7 张全对、第 8 张差 155」。
 上一轮如果只报「8 张都在了」就算完成，这个差额会一直藏着。
+
+---
+
+## F-185 · 12 页真机双向对比 + 修「按网址自动翻译」零数据行（v0.0.178）
+
+### 方法
+
+把 `recovery-v1.35.4-unpack/original-1354/` 与 `dist/` **分别当扩展加载**，
+逐路由切 hash，在每个可见 `h2` 处量其所在 section 高度。结果写入
+`docs/process/TWELVE-PAGE-DIFF.md`（含全部差异清单）。
+
+### 完全一致的页面（5 个）
+
+鼠标悬停、划词翻译、AI 专家、AI 术语库、AI 精翻 —— 段数与段高全等。
+
+### 修掉的缺陷：「按网址自动翻译」零数据行（−431）
+
+真机实测：我方该段 193，表格只有表头（56），**一条规则都没有**；原版 624。
+
+**根因**：本项目**没有** `defaultAlwaysTranslatedUrls` 字段。
+
+原版 `default_config.json` 有：
+
+```json
+"defaultAlwaysTranslatedUrls": ["twitter.com", "x.com", "www.reddit.com",
+  "www.kadaza.com", "en.wikipedia.org", "*.medium.com", "news.ycombinator.com"]
+```
+
+原版该表正是这 7 行（`translationUrlPattern.matches` 出厂 `[]`，
+表格展示的是该列表）⇒ 两个后果：① 表格空；② **这 7 个站点不会自动翻译**。
+
+**修法**（四处）：
+
+1. `user-settings.ts` 增 `defaultAlwaysTranslatedUrls`（7 条真值）+
+   `enableDefaultAlwaysTranslatedUrls`（出厂 true）
+2. `fillUrlLists()`：开关非 false 时把默认列表并入 `matches`
+3. 自动翻译判定（`content/index.ts` 的 `alwaysTranslate`）：同样并入默认列表
+4. `renderRulesRow()`：网址行补「自动翻译行为」列 + 「编辑」按钮
+   （此前行文本是 `twitter.com删除`，原版是 `twitter.com自动翻译编辑删除`）
+
+**结果**：行文本**逐字等于原版**；段高 193 → **550**（原版 624，余差 74 在行高
+51 vs 约 63，未修）。
+
+### 本轮同时修正的误判
+
+A 段定性（F-180）里我把 `enableDefaultAlwaysTranslatedUrls` 写成
+「只是透传服务端参数，本地零逻辑」——**不完整**。它确实透传服务端，
+但**同时**决定这 7 条出厂规则是否生效（表格展示 + 自动翻译）。已在此更正。
+
+### 仍待处理（来自 TWELVE-PAGE-DIFF.md）
+
+- 三处 **+24**（不使用插件的网址 / 翻译所有内容的网址 / 划词翻译规则）——
+  疑同一根因（多一个 24px gap）
+- `显示模式覆盖` +45、`自动翻译规则优先级` +33
+- `常用操作` −132、`开发与调试` −85
+- `翻译服务` 段测量为 0（需复核是测量口径还是真缺失）
+- 缺段项逐个核对 SPEC 归属（帮助与反馈 / 联系与社区 / Google Drive）

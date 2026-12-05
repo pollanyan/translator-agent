@@ -2859,7 +2859,27 @@ function renderRulesRow(
     row.appendChild(sideCell)
   }
 
+  // 「自动翻译行为」列（原版网址规则：`自动翻译` / `不自动翻译`）。
+  // ⚠️ 2026-12-05（F-185）：此前网址规则行**只有值 + 删除**，缺这一列和「编辑」，
+  // 真机行文本是「twitter.com删除」，而原版是「twitter.com自动翻译编辑删除」。
+  if (!lang) {
+    const sideCell = document.createElement('td')
+    sideCell.textContent = side === 'excludeMatches' ? t('ui_8b2f5a71') : t('ui_0825b4b0')
+    row.appendChild(sideCell)
+  }
+
   const actionCell = document.createElement('td')
+  // 「编辑」（原版每行两个操作：编辑 / 删除）。网址规则的可编辑形态是
+  // 打开内联输入改网址；默认规则（出厂列表）不可编辑，故仅在用户规则上给。
+  if (!lang) {
+    const edit = document.createElement('button')
+    edit.type = 'button'
+    edit.className = 'settings-v2-action settings-v2-action--compact'
+    edit.textContent = t('ui_4c8e1a92')
+    edit.setAttribute('aria-label', `${t('ui_4c8e1a92')} ${value}`)
+    edit.addEventListener('click', () => onEditUrlRule(value, body))
+    actionCell.appendChild(edit)
+  }
   const remove = document.createElement('button')
   remove.type = 'button'
   remove.className = 'settings-v2-action settings-v2-action--compact'
@@ -2870,6 +2890,48 @@ function renderRulesRow(
   row.appendChild(actionCell)
 
   body.appendChild(row)
+}
+
+/**
+ * 网址规则「编辑」：把该行换成内联输入框，回车提交（原版同样是行内编辑）。
+ * 空值 / 取消 ⇒ 不改。
+ */
+function onEditUrlRule(value: string, body: HTMLElement): void {
+  const rows = [...body.querySelectorAll<HTMLElement>('tr.settings-v2-rule-row')]
+  const row = rows.find((r) => r.querySelector('strong')?.textContent === value)
+  if (!row) return
+  const cell = row.querySelector('td')
+  if (!cell) return
+  cell.textContent = ''
+  const input = document.createElement('input')
+  input.type = 'text'
+  input.value = value
+  input.className = 'settings-v2-rule-input'
+  input.setAttribute('aria-label', `${t('ui_4c8e1a92')} ${value}`)
+  cell.appendChild(input)
+  input.focus()
+  input.select()
+  const commit = (): void => {
+    const next = input.value.trim()
+    if (!next || next === value) {
+      renderRulesWebsiteTable()
+      return
+    }
+    const side = urlPatternLists.excludeMatches.includes(value) ? 'excludeMatches' : 'matches'
+    const list = {
+      matches: urlPatternLists.matches.map((v) => (v === value ? next : v)),
+      excludeMatches: urlPatternLists.excludeMatches.map((v) => (v === value ? next : v)),
+    }
+    urlPatternLists = list
+    void patchConfig({ translationUrlPattern: list })
+    renderRulesWebsiteTable()
+    void side
+  }
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') commit()
+    if (event.key === 'Escape') renderRulesWebsiteTable()
+  })
+  input.addEventListener('blur', commit)
 }
 
 /**
@@ -3340,8 +3402,17 @@ function renderRulesTables(): void {
 function fillUrlLists(settings: Record<string, unknown>): void {
   const raw = settings.translationUrlPattern
   const record = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  // ⚠️ 2026-12-05（F-185）：原版「按网址自动翻译」表除了用户规则，还展示
+  // 出厂默认「总是翻译」站点（`defaultAlwaysTranslatedUrls`，7 条；真机实测
+  // 原版表的 7 行就是它们，而 `translationUrlPattern.matches` 出厂为 `[]`）。
+  // 本项目此前没有这个字段 ⇒ 表格只有表头（高 56 vs 原版 511）。
+  // 语义：`enableDefaultAlwaysTranslatedUrls !== false` 时，默认列表**并入**
+  // 展示与匹配（原版把它同时作为请求参数透传给服务端）。
+  const defaultsEnabled = settings.enableDefaultAlwaysTranslatedUrls !== false
+  const defaults = defaultsEnabled ? toStringList(settings.defaultAlwaysTranslatedUrls) : []
+  const userMatches = toStringList(record.matches)
   urlPatternLists = {
-    matches: toStringList(record.matches),
+    matches: [...new Set([...defaults, ...userMatches])],
     excludeMatches: toStringList(record.excludeMatches),
   }
   userBlockUrlsState = toStringList(settings.userBlockUrls)

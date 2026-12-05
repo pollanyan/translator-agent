@@ -4,6 +4,46 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.178 — 2026-12-05
+
+12 页真机双向对比 + 修「按网址自动翻译」零数据行（ALIGNMENT F-185）。
+
+**方法**：把 `recovery-v1.35.4-unpack/original-1354/` 与 `dist/` **分别当扩展加载**，
+逐路由切 hash，在每个可见 `h2` 处量其所在 section 高度。结果落
+`docs/process/TWELVE-PAGE-DIFF.md`。
+
+**完全一致的页面（5 个）**：鼠标悬停、划词翻译、AI 专家、AI 术语库、AI 精翻。
+
+**修掉的缺陷：「按网址自动翻译」零数据行（−431）**
+
+我方该段 193，表格只有表头（56），**一条规则都没有**；原版 624。
+
+根因：本项目**没有** `defaultAlwaysTranslatedUrls` 字段。原版
+`default_config.json` 有 7 条：
+
+```json
+["twitter.com","x.com","www.reddit.com","www.kadaza.com",
+ "en.wikipedia.org","*.medium.com","news.ycombinator.com"]
+```
+
+原版该表正是这 7 行 ⇒ 两个后果：① 表格空；② **这 7 个站点不会自动翻译**。
+
+修法（四处）：
+1. schema 增 `defaultAlwaysTranslatedUrls`（7 条真值）+ `enableDefaultAlwaysTranslatedUrls`（出厂 true）
+2. `fillUrlLists()` 并入默认列表
+3. 自动翻译判定同样并入
+4. 网址行补「自动翻译行为」列 + 「编辑」按钮
+
+**结果**：行文本**逐字等于原版**（`twitter.com自动翻译编辑删除`）；
+段高 193 → **550**（原版 624，余差 74 在行高 51 vs 63）。
+
+**修正一处误判**：A 段定性里我把 `enableDefaultAlwaysTranslatedUrls` 写成
+「只是透传服务端参数，本地零逻辑」——不完整。它同时决定这 7 条出厂规则是否生效。
+
+**仍待处理**（见 `TWELVE-PAGE-DIFF.md`）：三处 +24（疑同一根因）、
+`显示模式覆盖` +45、`常用操作` −132、`开发与调试` −85、缺段项 SPEC 归属核对。
+
+`check` 2086/2086。
 ## 0.0.177 — 2026-12-05
 
 与原版逐卡对比：删自造保存块 + 定位 155px 差额（ALIGNMENT F-184）。

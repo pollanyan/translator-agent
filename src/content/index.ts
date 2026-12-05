@@ -3414,10 +3414,22 @@ if (isPrimaryContentInstance)
       // `e.isTranslateUrl` = `dh(url, translationUrlPattern)`
       // （`content_main/mK_2.js:18516-18531`）
       // ⇒ 命中 `matches` 且未命中 `excludeMatches`。
-      const alwaysTranslate = isAlwaysTranslateUrl(
-        window.location.href,
-        settings.translationUrlPattern,
-      )
+      // ⚠️ 2026-12-05（F-185）：原版「总是翻译」= **用户规则 ∪ 出厂默认站点**
+      // （`defaultAlwaysTranslatedUrls`，7 条；`enableDefaultAlwaysTranslatedUrls`
+      // 出厂 true）。此前本项目只查 `translationUrlPattern` ⇒ 那 7 个站点
+      // （twitter.com / x.com / www.reddit.com / …）**不会自动翻译**。
+      const alwaysPattern = {
+        matches: [
+          ...new Set([
+            ...(settings.enableDefaultAlwaysTranslatedUrls !== false
+              ? (settings.defaultAlwaysTranslatedUrls ?? [])
+              : []),
+            ...(settings.translationUrlPattern?.matches ?? []),
+          ]),
+        ],
+        excludeMatches: settings.translationUrlPattern?.excludeMatches ?? [],
+      }
+      const alwaysTranslate = isAlwaysTranslateUrl(window.location.href, alwaysPattern)
       let autoTranslate = alwaysTranslate || (matched && !sameAsTarget)
       // 原版 `mpt()`（`content_main/entry.js:111721-111724`）末行：
       // `if (r && gt(e.url, e.config.translationUrlPattern.excludeMatches)) r = false;`
