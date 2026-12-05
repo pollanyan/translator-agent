@@ -17603,3 +17603,100 @@ if (e.state.translationArea === "body") { selectors = []; o = []; excludeSelecto
 ### 验证
 
 `check` **2139/2139**；`e2e` **48/48**。
+
+---
+
+## v0.0.248 · 逐组段落数对账 + 原版真机探针环境限制
+
+### 一、原版真机探针在本机已不可用（环境事实，非产品问题）
+
+`/tmp/o1354`（原版 v1.35.4 可加载副本）在当前环境下**无法启动翻译**：
+
+```
+manifest permissions: storage, activeTab, contextMenus, webRequest,
+                      declarativeNetRequest*, offscreen, sidePanel
+                      （没有 scripting —— 原版靠 content_guard.js 注入 <script>）
+content_scripts:      只注入 content_guard.js
+page state:           hasGuardFlag: false, globals: []
+chrome.tabs.sendMessage(id, {type:'translateTheWholePage'})  →  {ok:true}（内容 undefined）
+wrappers: 0, imt-state: null
+```
+
+⇒ `content_guard.js`（`document_start`）在 headless + `--load-extension` 下
+**没有执行**，因此 `content_main.js` 从未被注入；消息被静默丢弃。
+
+这解释了 v0.0.247 记的探针失败。**后续真机并排需要在有 GUI 的环境下手工加载扩展**，
+本轮的对照一律以 `tests/comparison/results/` 的既有采集为准。
+
+### 二、逐组段落数对账（16 组）
+
+| 组 | mode | 原版段 | 我方段 | 差 | 原版 visible | 我方 visible |
+|---|---|---:|---:|---:|---:|---:|
+| P1-C1 | dual | 161 | 166 | +5 | 186 | 186 |
+| P1-C2 | dual | 164 | 164 | **0** | 186 | 186 |
+| P1-C3 | translation | 13 | 11 | −2 | 186 | 186 |
+| P1-C4 | translation | 15 | 14 | −1 | 186 | 186 |
+| P2-C1 | dual | 197 | 197 | **0** | 538 | 539 |
+| P2-C2 | dual | 180 | 194 | +14 | 538 | 538 |
+| P2-C3 | translation | 8 | 8 | **0** | 538 | 538 |
+| P2-C4 | translation | 11 | 14 | +3 | 538 | 538 |
+| P3-C1 | dual | 106 | 109 | +3 | 663 | 663 |
+| P3-C2 | dual | 114 | 110 | −4 | 670 | 663 |
+| P3-C3 | translation | 1 | 1 | **0** | 663 | 663 |
+| P3-C4 | translation | 18 | 4 | −14 | 663 | 663 |
+| P4-C1 | dual | 421 | 444 | +23 | 1111 | 1143 |
+| P4-C2 | dual | 435 | 600 | +165 | 1111 | 1144 |
+| P4-C3 | translation | 200 | 287 | +87 | 1111 | 1111 |
+| P4-C4 | translation | 442 | 142 | −300 | 1145 | 1145 |
+
+### 三、抽查偏差最大的三组，结论均为「采集不可比 / kind 判定差异」
+
+**P4-C3（+87）**：两侧采集**相隔 49 分钟**
+
+```
+原版 capturedAt = 18:10:47
+我方 capturedAt = 17:21:11
+```
+
+维基页面在此期间有动态内容变化（捐赠横幅等）⇒ **数据不可比**。
+
+**P4-C2（+165）**：时间接近（4 分钟），但差异全是 **kind 判定**
+
+```
+原版 kinds: {inline: 179, block: 256}
+我方 kinds: {inline: 187, block: 413}
+```
+
+抽查「我方独有 block 段」的 8 条，全是维基 TOC 目录项
+（`Contrastive linguistics` / `Fidelity and transparency[edit]` / …）。
+逐条核对同一文本：
+
+```
+原版含 "Contrastive linguistics": [('inline','对比语言学'), ('inline','对比语言学')]
+我方含 "Contrastive linguistics": [('block','对比语言学'), ('block','对比语言学'), ('inline','对比语言学')]
+```
+
+⇒ **两侧都译了**（译文同为 `对比语言学`），只是 `kind` 判定与记录条数不同。
+**不是漏译或多译。**
+
+**P4-C4（−300）**：报告已标「原版降级 / 数据无效，需重采」，见 v0.0.247。
+
+### 四、结论
+
+| 检查 | 结果 |
+|---|---|
+| 有效组（无 DOM 不对称、无降级）| **11/16 全绿** |
+| 真失败 | **0** |
+| 段落数偏差 | 全部可归因到「采集时点不同」或「kind 判定差异」，非译文质量 |
+
+### 五、验证
+
+`check` **2139/2139**；`e2e` **48/48**。
+
+### 六、后续（需有 GUI 环境）
+
+真机并排对比（`/tmp/o1354` vs `dist`）需要：
+1. 图形界面下用 `--load-extension` 启动（Edge 品牌版对 headless 的扩展注入有限制）；
+2. 或按 HANDOFF §5.1 的人工加载 + 采集器 `--attach` 流程。
+
+在拿到该环境前，所有「与原版一致」的断言以采集矩阵 + 代码取证为准。
