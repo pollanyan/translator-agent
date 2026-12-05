@@ -4,6 +4,39 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.224 — 2026-12-05
+
+补 `selection/capture.ts` 测试（169 行此前零覆盖）（ALIGNMENT F-228）。
+
+F-227 审计出的第二个零测试模块。
+
+**补的测试（8 条）**
+
+`buildContextText()`（原版 `UV()`）4 条：
+1. null range → 空串
+2. 前/本/后三段 → 顺序为 前→本→后
+3. 段内含 `<font class="imt-target">译文</font>` → **译文容器被剔除**
+4. 唯一段（无兄弟）→ 前后为空
+
+`isInsideEditable()`（原版 `Fhe()`）4 条：
+5. null range → false
+6. `contenteditable=""` 内 → true
+7. `contenteditable="true"` 内 → true
+8. 普通元素内 → false
+
+**写测试时的两个坑**
+
+1. `selectNodeContents(p)` 会让 `startContainer` 变成 `<p>` 本身 ⇒ 源码取
+   `startContainer.parentElement` 的兄弟时拿到外层容器 ⇒ 前后段取不到。
+   必须选**文本节点**：`range.setStart(p.firstChild, 0)`
+2. HTML 缩进会进 `textContent` ⇒「三段各一行」的精确断言不成立，
+   改为验**顺序**而非行数
+
+**未覆盖（需真浏览器）**：`captureSelection()`、`selectableRects()`
+（jsdom 不实现 Range 几何），已有划词 e2e 覆盖行为。
+
+**验证**：`check` 2133/2133（+8）。
+
 ## 0.0.223 — 2026-12-05
 
 补 `mouse-hover/locate.ts` 测试（271 行此前零覆盖）（ALIGNMENT F-227）。

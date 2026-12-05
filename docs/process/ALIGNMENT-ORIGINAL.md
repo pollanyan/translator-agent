@@ -16273,3 +16273,47 @@ jsdom 未实现（实测 `TypeError: doc.elementFromPoint is not a function`）�
 ### 验证
 
 `check` **2125/2125**（+5）。
+
+---
+
+## F-228 · 补 `selection/capture.ts` 测试（169 行此前零覆盖）（v0.0.224）
+
+F-227 审计出的第二个零测试模块。
+
+### 补的测试（`tests/content/selection-capture.test.ts`，8 条）
+
+`buildContextText()`（原版 `UV()`）4 条：
+
+| # | 用例 | 断言 |
+|---|---|---|
+| 1 | `null` range | 空串 |
+| 2 | 前 / 本 / 后三段 | 顺序为 前→本→后 |
+| 3 | 段内含 `<font class="imt-target">译文</font>` | **译文容器被剔除** |
+| 4 | 唯一段（无兄弟） | 前后为空 |
+
+`isInsideEditable()`（原版 `Fhe()`）4 条：
+
+| # | 用例 | 断言 |
+|---|---|---|
+| 5 | `null` range | `false` |
+| 6 | `contenteditable=""` 内 | `true` |
+| 7 | `contenteditable="true"` 内 | `true` |
+| 8 | 普通元素内 | `false` |
+
+### 写测试时的两个坑
+
+1. **`selectNodeContents(p)` 会让 `startContainer` 变成 `<p>` 本身** ⇒
+   源码取 `startContainer.parentElement` 的兄弟时，拿到的是外层容器
+   （`div.textContent` = 全部三段）⇒ 前后段取不到。
+   必须选**文本节点**：`range.setStart(p.firstChild, 0)`。
+2. **HTML 缩进会进 `textContent`** ⇒ 「三段各一行」的精确断言不成立
+   （实际 `"\n\n      前一段\n      当前段…"`）。改为验**顺序**而非行数。
+
+### 未覆盖（需真浏览器）
+
+`captureSelection()`（`getSelection()` 行为）、`selectableRects()`
+（`Range.getClientRects()` 几何）—— jsdom 不实现，已有划词 e2e 覆盖行为。
+
+### 验证
+
+`check` **2133/2133**（+8）。
