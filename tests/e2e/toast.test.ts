@@ -263,4 +263,61 @@ describeE2E('toast：翻译失败时必须可见（真浏览器）', () => {
 
     await page.close()
   })
+
+  it('点「重试」⇒ 恢复网络后能重译，且错误提示消失', async () => {
+    assert.ok(browser && server)
+    await patchFetchFail(browser)
+
+    const page = await browser.newPage()
+    await page.goto(`${server.url}/article.html`, { waitUntil: 'domcontentloaded' })
+    await waitForContentScript(page)
+
+    const tabId = await targetPageId(browser, 'article.html')
+    await sendFromPopup(browser, 'translate:page', { to: 'zh-CN', from: 'en' }, tabId)
+
+    // 1) 先出现错误元素
+    const failed = await page
+      .waitForSelector('.imt-error', { timeout: 30_000 })
+      .then(() => true)
+      .catch(() => false)
+    assert.ok(failed, '应先出现内联错误元素')
+
+    // 2) 恢复网络：把 SW 的 fetch 还原成正常实现（重新 patch 一个透传版本）
+    const sw = browser
+      .targets()
+      .find((t) => t.type() === 'service_worker' && t.url().includes('background.js'))
+    const worker = await sw?.worker()
+    assert.ok(worker, '应能连上 SW')
+    await worker!.evaluate(() => {
+      // 之前 patch 时把原始 fetch 存起来，这里还原
+      const w = globalThis as unknown as { __imtOrigFetch?: typeof fetch }
+      if (w.__imtOrigFetch) globalThis.fetch = w.__imtOrigFetch
+    })
+
+    // 3) 点「重试」
+    await page.evaluate(() => {
+      ;(document.querySelector('.imt-error-retry') as HTMLElement | null)?.click()
+    })
+
+    // 4) 重试后：错误元素应消失（成功）或至少先被清掉
+    const cleared = await page
+      .waitForFunction(() => document.querySelectorAll('.imt-error').length === 0, {
+        timeout: 15_000,
+      })
+      .then(() => true)
+      .catch(() => false)
+    assert.ok(cleared, '点重试后旧的错误元素应先被清除')
+
+    // 5) **加严**：恢复网络后应真的译出内容（不能只「清掉了错误」就算完）
+    const translated = await page
+      .waitForFunction(
+        () => document.querySelectorAll('.immersive-translate-target-wrapper').length > 0,
+        { timeout: 30_000 },
+      )
+      .then(() => true)
+      .catch(() => false)
+    assert.ok(translated, '点重试且网络恢复后，应真的渲染出译文')
+
+    await page.close()
+  })
 })

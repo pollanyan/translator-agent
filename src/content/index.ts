@@ -911,6 +911,10 @@ function resolveInlineShape(paragraph: Paragraph, delimiters: string[]): boolean
 function renderParagraph(paragraph: Paragraph, translation: string): void {
   const settings = state.settings
   if (!settings) return
+  // ⚠️ 2026-12-05（真机 e2e 发现）：**成功渲染时必须摘掉遗留的内联错误元素**。
+  // 此前没有任何清除逻辑 ⇒ 用户点「重试」、翻译成功后，红色的「重试 / 错误原因」
+  // 会永远留在页面上（与实际状态相反）。
+  paragraph.container?.querySelector('.imt-error')?.remove()
   // 原版 `See()`（`content_main/mK_2.js:11253-11271`）按网址覆写翻译模式，
   // 调用点 `content_main/entry.js:110646-110651`：
   // `let r = See(e, e_sourceLanguage); if (r) { e = await getGlobalContext(Un(), { translationMode: r }); }`
@@ -1290,13 +1294,15 @@ async function reportStatus(): Promise<void> {
 function mountInlineError(paragraph: Paragraph): void {
   const container = paragraph.container
   if (!container || !container.isConnected) return
-  const existing = container.querySelector('.imt-error')
-  if (existing) return
+  // 已有则**移除后重建**（注释此前写「只更新文案」但实际是 return ⇒ 文案永不更新）。
+  container.querySelector('.imt-error')?.remove()
   const element = createInlineError({
     message: paragraph.text.slice(0, 200),
     onRetry: () => {
       // 原版：`sendMessage({topFrame:true,forwardToSubFrames:true}, 'retryFailedParagraphs')`。
       // 本项目对应物：重跑整页翻译（失败段落自然会被重新入队）。
+      // 先把**所有**遗留的错误元素清掉，避免重试期间重复展示旧状态。
+      document.querySelectorAll('.imt-error').forEach((el) => el.remove())
       errorReporter.reset()
       void translatePage({ toPageEnd: true })
     },

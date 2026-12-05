@@ -4,6 +4,46 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.197 — 2026-12-05
+
+错误提示永不清除 + 重试链路未验证（ALIGNMENT F-202）。
+
+**缺陷 1：`.imt-error` 永远清不掉**
+
+全仓 `rg 'imt-error'` 只有**插入**、没有**移除**：
+
+```ts
+// mountInlineError()
+const existing = container.querySelector('.imt-error')
+if (existing) return          // ← 注释写「只更新文案」，实际直接返回
+```
+
+⇒ 用户点「重试」并翻译成功后，红色的「重试 / 错误原因」**永远留在页面上**，
+与真实状态相反。
+
+修法：
+- `renderParagraph()` 入口（成功路径）摘掉该容器的 `.imt-error`
+- `mountInlineError()` 改成「移除后重建」（与注释「更新文案」一致）
+- `onRetry` 先清掉**所有** `.imt-error` 再重译
+
+**缺陷 2：重试链路从未验证**
+
+`toast.test.ts` 原来只有 2 条用例（内联元素出现、弹窗出现），
+**「点重试能不能恢复」完全没测**。TODO 里「恢复网络能重译」标了完成但没有证据。
+
+补第 3 条 e2e：
+
+1. patch SW fetch 让翻译失败 ⇒ 断言 `.imt-error` 出现
+2. **还原** SW 的 fetch（patch 时存了 `__imtOrigFetch`）
+3. 点 `.imt-error-retry`
+4. 断言错误元素消失 **且** `.immersive-translate-target-wrapper` 出现
+   （加严：不能只「清掉错误」就算完，必须真的译出内容）
+
+**验证**：`check` 2113/2113、`e2e` **34/34**、`ui-smoke` 35/35。
+
+**方法论**：「有一条 e2e 通过」≠「功能都通了」。toast 有 3 条独立用户路径
+（失败可见 / 频控弹窗 / 重试恢复），此前只验第 1 条 ⇒ 后两条一验就出问题
+（第 2 条「永不触发」，第 3 条「永不清除」）。
 ## 0.0.196 — 2026-12-05
 
 又抓到真实缺陷：**弹窗通道永远不会触发**（ALIGNMENT F-201）。
