@@ -4,6 +4,42 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.218 — 2026-12-05
+
+鼠标悬停「翻译服务」段用错了类名（ALIGNMENT F-223）。
+
+**真缺陷**
+
+原版「鼠标悬停」页是 **3 个 hover-block**（134 / 135 / 239）。
+我方实测**只有 2 个**（134 / 239）—— 中间那段（翻译服务，原版 135）不是这个类：
+
+```html
+<section class="settings-v2-translation-service-setting"      ← 错的类
+         data-settings-target="mouse-hover.translation-service">
+```
+
+原版（`options_v2.js:4480091`）：
+```js
+{ target: "mouse-hover.translation-service", …, className: "settings-v2-hover-block" }
+```
+
+`settings-v2-translation-service-setting` 是**翻译服务页**的类，被误用到这里。
+改为原版类名后实测：
+
+```
+134  悬停翻译
+135  mouse-hover.translation-service   ← 与原版 135 完全一致
+239  mouse-hover.trigger
+```
+
+**顺带更正 F-218 的一处过度补齐**
+
+上一轮给 `.settings-v2-translation-service-setting` 补了 `padding:0; margin:0; border:0`
+—— 那是**翻译服务页**该类的原版值（正确），但这里本不该用它。
+类名改对后，该规则只作用于翻译服务页，符合原版。
+
+`check` 2120/2120、`ui-smoke` 23/23 ×2（414 控件）、`e2e` 40/40。
+**鼠标悬停 3 段（134 / 135 / 239）与原版完全一致。**
 ## 0.0.217 — 2026-12-05
 
 `display:contents !important` 压过 `[hidden]` ⇒ 切页后旧内容不消失（ALIGNMENT F-222）。

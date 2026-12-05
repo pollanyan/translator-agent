@@ -2187,8 +2187,13 @@
                  卡片里是「触发按键」(`mouse-hover.hold-key`) 与
                  「触发效果」(`mouse-hover.trigger-effect`) 两项。
                  `is-disabled` / `fieldset[disabled]` 由 `enabled` 决定。 -->
+            <!-- ⚠️ 2026-12-05（F-223）：类名原为 `settings-v2-translation-service-setting`
+                 —— 那是**翻译服务页**的类。原版此段是
+                 `section.settings-v2-section.settings-v2-hover-block`
+                 （`options_v2.js:4480091`：`className:"settings-v2-hover-block"`）
+                 ⇒ 我方才只测到 2 个 hover-block（原版 3 个），此段被算成别的类型。 -->
             <section
-              class="settings-v2-translation-service-setting"
+              class="settings-v2-section settings-v2-hover-block"
               data-settings-target="mouse-hover.translation-service"
               tabindex="-1"
             >
