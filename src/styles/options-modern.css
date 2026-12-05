@@ -5076,57 +5076,6 @@ body.settings-v2-body .settings-v2-ai-refined-card .settings-v2-ai-refined-enabl
   padding: 16px;
 }
 
-/* ── 开发者设置页（v0.0.154）──────────────────────────────────────────────
-   原版 `entry.js:40472-40660`：`settings-v2-general-developer` 是可折叠卡
-   （summary = 开发者模式），内容区 `settings-v2-general-developer-content`。 */
-body.settings-v2-body .settings-v2-general-developer > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  cursor: pointer;
-  list-style: none;
-}
-body.settings-v2-body .settings-v2-general-developer > summary::-webkit-details-marker {
-  display: none;
-}
-body.settings-v2-body .settings-v2-general-developer-content {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: 12px;
-}
-body.settings-v2-body .settings-v2-general-developer-content .settings-v2-general-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  min-height: 41px;
-}
-body.settings-v2-body .settings-v2-general-developer-content .settings-v2-general-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  max-width: 500px;
-}
-body.settings-v2-body .settings-v2-general-developer-content .settings-v2-general-copy > strong {
-  display: block;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 21px;
-}
-body.settings-v2-body .settings-v2-general-developer-content .settings-v2-general-copy > small {
-  display: block;
-  color: var(--settings-muted);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 18px;
-}
-body.settings-v2-body #dev-status:empty {
-  display: none !important;
-}
-
 /* ── 场景页外层 gap（v0.0.156）────────────────────────────────────────────
    原版 `options-v2.css:882` `.settings-v2-hover-page { display:flex;
    flex-direction:column; gap:32px }`，`:885` `.settings-v2-selection-page` 同款。

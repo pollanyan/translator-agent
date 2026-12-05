@@ -1508,15 +1508,22 @@ export const userSettingsSchema = z.looseObject({
   /**
    * 调试日志（原版 `config.debug`，出厂 `false`）。
    *
-   * 证据：设置页「开发与调试 › 调试日志」（`options_v2/entry.js:40512-40530` 的
-   * `data-settings-target="developer.debug"`，`onChange: (b) => f("debug", b)`）。
+   * 证据：原版设置页「开发与调试 › 调试日志」
+   * （`options_v2/entry.js:40512-40530` 的 `data-settings-target="developer.debug"`）。
+   *
+   * ⚠️ 2026-12-05 用户裁决：**开发者设置页不复刻** ⇒ UI 已移除。
+   * 字段保留仅为**配置保真**（导入/导出原版配置时能往返），
+   * 当前**没有任何代码读取它**。
    */
   debug: z.boolean().default(false),
   /**
    * Beta 功能（原版 `config.beta`，出厂 `false`）。
    *
    * 证据：同上区块的 `data-settings-target="developer.beta"`
-   * （`entry.js:40560-40575`，`onChange: (b) => f("beta", b)`）。
+   * （`entry.js:40560-40575`）。
+   *
+   * ⚠️ 2026-12-05 用户裁决：**开发者设置页不复刻** ⇒ UI 已移除。
+   * 字段保留仅为配置保真，当前无代码读取。
    */
   beta: z.boolean().default(false),
   /** 是否启用术语库。原版 `enableMachineTranslateTerms`（出厂 false）。 */
