@@ -16908,3 +16908,57 @@ await swWorker.evaluate(PATCH_FETCH)
 ### 验证
 
 `check` **2133/2133**、`e2e` **47/47**（悬停 2 条，连跑 5 次稳定）。
+
+---
+
+## F-236 · 复核划词挂载守卫 + 各 e2e 稳定性（v0.0.236）
+
+### 划词没有「`mounted` 提前置位」的 bug
+
+F-234 修的是 `mouse-hover/index.ts`：
+
+```ts
+if (holdKey === 'Off' && !directOnHover) {
+  mounted = true        // ← 有 bug（标记已挂载但没注册）
+  return
+}
+```
+
+复核 `selection/index.ts`：
+
+```ts
+export function mountSelectionTranslation(dependencies: SelectionDeps): void {
+  if (mounted) return
+  mounted = true          // ← 无条件标记，随后**无条件注册监听**
+  deps = dependencies
+  …
+}
+```
+
+⇒ 划词**没有**该问题：`mounted = true` 之后一定走到 `addEventListener`，
+启用与否由事件触发时的 `isSelectionEnabled()` 判定（与原版 `qct()` 同构）。
+
+### 手动翻译现在同时挂载两者
+
+`mountInteractiveTranslation()`（`content/index.ts:3425`）：
+
+```ts
+mountMouseHover(mouseHoverDeps)          // 悬停
+mountSelectionTranslation(selectionDeps) // 划词
+```
+
+F-233 把该函数加进 `translatePage()` ⇒ **手动翻译后两者都能用**。
+
+### 各 e2e 稳定性复核（连跑）
+
+| 测试 | 结果 |
+|---|---|
+| `mouse-hover.test.ts` | **5/5**（每次 2 条）|
+| `selection.test.ts` | **3/3**（每次 2 条）|
+| `config-ui.test.ts` | **3/3**（每次 6 条）|
+
+⇒ 此前全量跑时 `config-ui` 偶发失败是**并发负载**，单跑稳定。
+
+### 验证
+
+`check` **2133/2133**、`e2e` **47/47**。

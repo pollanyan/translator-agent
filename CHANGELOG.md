@@ -4,6 +4,39 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.236 — 2026-12-06
+
+复核划词挂载守卫 + 各 e2e 稳定性（ALIGNMENT F-236）。
+
+**划词没有「mounted 提前置位」的 bug**
+
+F-234 修的是 `mouse-hover`：
+```ts
+if (holdKey === 'Off' && !directOnHover) { mounted = true; return }  // ← 有 bug
+```
+
+复核 `selection/index.ts`：`mounted = true` 之后**无条件注册监听**，
+启用与否由事件触发时的 `isSelectionEnabled()` 判定（与原版 `qct()` 同构）。
+⇒ **划词没有该问题**。
+
+**手动翻译现在同时挂载两者**
+
+`mountInteractiveTranslation()` 里同时调 `mountMouseHover` 与
+`mountSelectionTranslation`，F-233 已把它加进 `translatePage()`
+⇒ 手动翻译后**悬停与划词都能用**。
+
+**各 e2e 稳定性复核（连跑）**
+
+| 测试 | 结果 |
+|---|---|
+| `mouse-hover.test.ts` | 5/5（每次 2 条） |
+| `selection.test.ts` | 3/3（每次 2 条） |
+| `config-ui.test.ts` | 3/3（每次 6 条） |
+
+⇒ 此前全量跑时 `config-ui` 偶发失败是**并发负载**，单跑稳定。
+
+`check` 2133/2133、`e2e` 47/47。
+
 ## 0.0.235 — 2026-12-06
 
 悬停② 终于稳定通过：两个根因叠加（ALIGNMENT F-235）。
