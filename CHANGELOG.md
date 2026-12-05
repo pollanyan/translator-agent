@@ -4,6 +4,52 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.249 — 2026-12-06
+
+更正 v0.0.248 的探针结论 + 真机并排 8 项全一致（ALIGNMENT 新增章节）。
+
+**一、v0.0.248 的「探针不可用」结论是错的**
+
+探针在 `docs.python.org` 上失败（`hasGuardFlag: false`），
+但同一探针在 `en.wikipedia.org` 上**完全正常**（`wrappers: 117`, `state: dual`）。
+
+⇒ 限制是**特定站点**（python 文档站上原版 guard 不执行），不是全局环境限制。
+v0.0.246 的维基真机对比本来就是有效的。
+
+**二、维基 Translation 页真机并排（两种模式 × 8 项指标）**
+
+双语 `dual`：
+
+| 指标 | 原版 | 我方 |
+|---|---:|---:|
+| wrappers | 117 | **117** |
+| header li 内 | 0 | **0** |
+| nav 内 | 29 | **29** |
+| footer 内 | 0 | **0** |
+| pre 内 | 0 | **0** |
+| TOC 有译文 | true | **true** |
+| #firstHeading | `Translation  翻译` | 相同 |
+| .mw-editsection 内 | 0 | **0** |
+
+仅译文 `translation`：
+
+| 指标 | 原版 | 我方 |
+|---|---:|---:|
+| wrappers | 12 | **12** |
+| header li / nav / footer / pre | 0 | **0** |
+| TOC 有译文 | false | **false** |
+| #firstHeading | `翻译` | 相同 |
+| .mw-editsection 内 | 0 | **0** |
+
+**两种模式共 8 项指标全部与原版一致。**
+
+**三、意义**
+
+真机并排（不是采集推断）验证了：
+- v0.0.246 修的「body 口径保留站点规则 excludeSelectors」两种模式都正确；
+- v0.0.243 修的「main → body 残留属性」在仅译文模式下同样正确。
+
+`check` 2139/2139；`e2e` 48/48。
 ## 0.0.248 — 2026-12-06
 
 逐组段落数对账 + 原版真机探针环境限制（ALIGNMENT 新增章节）。
