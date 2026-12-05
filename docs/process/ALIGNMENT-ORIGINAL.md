@@ -15741,3 +15741,55 @@ await page.waitForFunction(() => {
 ### 验证
 
 `check` 2119/2119、`e2e` 40/40、`ui-smoke` 35/35（4 次均 414 控件）。
+
+---
+
+## F-218 · 8 个类「HTML 在用但 CSS 零定义」——含 drawer 弹层完全无样式（v0.0.213）
+
+### 审计方法
+
+```js
+// HTML 里出现的 settings-v2-* 类 × CSS 里是否有对应规则
+for (const c of classesInHtml(html))
+  if (!css.match(new RegExp(`\\.${c}(?![\\w-])`))) offenders.push(c)
+```
+
+### 修前的真缺口
+
+| 类 | 后果（修前） |
+|---|---|
+| `.settings-v2-selection-switch`（+ `input` 三条）| 划词页开关**不是开关样子**（无尺寸/圆角/滑块） |
+| `.settings-v2-selection-action` | 行尾动作位无 `flex: 0 0 auto` ⇒ 会被压缩 |
+| `.settings-v2-service-card` | 翻译服务卡**无 padding / 边框 / 圆角 / 背景** |
+| `.settings-v2-translation-service-setting` | 服务设置段无 `is-disabled` 半透明态 |
+| `.settings-v2-hover-custom-actions` | 悬停自定义键的两个按钮**不右对齐、无间距** |
+| `.settings-v2-drawer` 全家（mask/body/header/close）| **弹层完全没有样式**：缺 `position:fixed` / 遮罩 / 层级 ⇒ 打开「历史」「预览」时它是页面流里的普通块，不是覆盖层 |
+| `.settings-v2-form-section` | 无 `margin/padding/border` 归零 |
+| `.settings-v2-hover-trigger-card` / `.settings-v2-import-export-reset` | 缺原版 `nav` 分隔线 / 按钮 flex |
+
+全部逐字照抄原版 `original-1354/styles/options-v2*.css` 补齐。
+
+### 顺带修正：`translation-service-card` 的重复实现
+
+它此前**自己**写了 padding/边框/圆角/背景（因为 `service-card` 没定义），
+且圆角写成 **8px**（原版 `service-card` 是 **16px**）。
+补齐 `service-card` 后删掉重复，实测圆角回到 **16px**。
+
+### 真机验证（改前 → 改后）
+
+| 元素 | 修前 | 修后 |
+|---|---|---|
+| 开关 `input` | 无样式（默认 checkbox） | **30×18、`border-radius:999px`、`appearance:none`** |
+| 服务卡圆角 | 8px（自造） | **16px**（原版） |
+| drawer | 普通块元素 | **`position:fixed`、`z-index:20`、遮罩 `rgba(0,0,0,.3)`** |
+
+### 门禁：`tests/ui/options-classes-have-styles.test.ts`
+
+HTML 里用到的每个 `settings-v2-*` 类，CSS 必须有规则，或在 `KNOWN_UNSTYLED`
+里**写明理由**（原版也无规则 / 是修饰类由基类提供 / `hidden` 载体）。
+
+首跑抓出 **14 个**：8 个真缺口（含 drawer 全家）+ 6 个合理豁免。
+
+### 验证
+
+`check` **2120/2120**、`e2e` 40/40、`ui-smoke` 35/35（4 次均 414 控件）。

@@ -4,6 +4,46 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.213 — 2026-12-05
+
+8 个类「HTML 在用但 CSS 零定义」——含 drawer 弹层完全无样式（ALIGNMENT F-218）。
+
+**审计方法**：HTML 里出现的每个 `settings-v2-*` 类 × CSS 是否有对应规则。
+
+**修前的真缺口**
+
+| 类 | 后果（修前） |
+|---|---|
+| `.settings-v2-selection-switch`（+ input 三条） | 划词页开关**不是开关样子** |
+| `.settings-v2-selection-action` | 行尾动作位会被压缩 |
+| `.settings-v2-service-card` | 服务卡**无 padding / 边框 / 圆角 / 背景** |
+| `.settings-v2-translation-service-setting` | 无 `is-disabled` 半透明态 |
+| `.settings-v2-hover-custom-actions` | 两按钮不右对齐、无间距 |
+| **`.settings-v2-drawer` 全家** | **弹层完全无样式**：缺 `position:fixed` / 遮罩 / 层级 ⇒ 打开「历史」「预览」时是页面流里的普通块，不是覆盖层 |
+| `.settings-v2-form-section` | 无 margin/padding/border 归零 |
+| `.settings-v2-hover-trigger-card` / `-import-export-reset` | 缺原版分隔线 / flex |
+
+全部逐字照抄原版 CSS 补齐。
+
+**顺带修正：`translation-service-card` 的重复实现**
+
+它此前自己写了 padding/边框/圆角（因为 `service-card` 没定义），且圆角写成
+**8px**（原版 `service-card` 是 **16px**）。补齐 `service-card` 后删掉重复。
+
+**真机验证（改前 → 改后）**
+
+| 元素 | 修前 | 修后 |
+|---|---|---|
+| 开关 input | 默认 checkbox | **30×18、radius 999px、appearance:none** |
+| 服务卡圆角 | 8px（自造） | **16px**（原版） |
+| drawer | 普通块 | **position:fixed、z-index:20、遮罩 rgba(0,0,0,.3)** |
+
+**门禁：`tests/ui/options-classes-have-styles.test.ts`**
+
+HTML 用到的每个 `settings-v2-*` 类，CSS 必须有规则，或在 `KNOWN_UNSTYLED`
+写明理由。首跑抓出 **14 个**：8 个真缺口 + 6 个合理豁免。
+
+`check` **2120/2120**、`e2e` 40/40、`ui-smoke` 35/35。
 ## 0.0.212 — 2026-12-05
 
 删掉把 `#save-status` 藏屏外的自造规则 + 修 ui-smoke 抖动（ALIGNMENT F-217）。

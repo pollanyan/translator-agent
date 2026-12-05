@@ -4155,13 +4155,12 @@ body.settings-v2-body .settings-v2-translation-service-card {
   align-items: center;
   flex-wrap: wrap;
   gap: 12px 40px;
-  /* 原版卡 732×74 = 16(padding) + 34(内容) + 16 + 8 边界。
-     `options-v2.css:1561` 的 `.settings-v2-card` 提供 padding/边框，缺它只有 34。 */
-  box-sizing: border-box;
-  padding: 16px;
-  border: 1px solid var(--settings-border);
-  border-radius: 8px;
-  background: var(--settings-surface);
+  /* ⚠️ 2026-12-05（F-218）：padding / 边框 / 圆角 / 背景**不再在这里写** ——
+     它们由 `.settings-v2-service-card` 提供（原版 `options-v2.css`：
+     `.settings-v2-service-card { padding:16px; border:1px solid; border-radius:16px;
+     background: surface }`，而 `.settings-v2-translation-service-card` 只负责
+     `display:flex` + `gap`）。此前这里重复实现且圆角写成 **8px**（原版 16px），
+     因为当时 `service-card` 没定义。现已补 `service-card` ⇒ 删掉重复。 */
 }
 body.settings-v2-body .settings-v2-translation-service-card > .settings-v2-service-select {
   /* 原版 `options-v2.css:848`：`flex:1; flex-wrap:wrap; gap:8px 4px;
@@ -5250,4 +5249,177 @@ body.settings-v2-body
   .settings-v2-scene-rules
   .settings-v2-rules-toolbar-actions {
   flex-wrap: wrap;
+}
+
+/* ==========================================================================
+   补齐 5 个「HTML 在用但 CSS 零定义」的原版类（2026-12-05 · F-218）
+
+   ⚠️ 审计发现：这些类在 `public/options.html` 里被使用，但 CSS 里**没有规则**
+   ⇒ 元素完全没有样式（开关不是开关样子、服务卡没有边框）。逐字照抄原版
+   `recovery-v1.35.4-unpack/original-1354/styles/options-v2.css`。
+   ========================================================================== */
+
+/* 划词翻译：开关载体（原版 `.settings-v2-selection-switch`） */
+.settings-v2-selection-switch {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.settings-v2-selection-switch input {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  -webkit-appearance: none;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  background: #ccc;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.settings-v2-selection-switch input::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  content: '';
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 0.15s ease;
+}
+.settings-v2-selection-switch input:checked {
+  background: #ea4c89;
+}
+.settings-v2-selection-switch input:checked::after {
+  transform: translateX(12px);
+}
+.settings-v2-selection-switch input:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+/* 划词翻译：行尾动作位（原版 `.settings-v2-selection-action`） */
+.settings-v2-selection-action {
+  flex: 0 0 auto;
+}
+
+/* 翻译服务：服务卡容器（原版 `.settings-v2-service-card`） */
+.settings-v2-service-card {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 16px;
+  margin: 0;
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+  background: var(--settings-surface);
+}
+
+/* 翻译服务：每段设置（原版 `.settings-v2-translation-service-setting`） */
+.settings-v2-translation-service-setting {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  transition: opacity 0.2s ease;
+}
+.settings-v2-translation-service-setting.is-disabled {
+  opacity: 0.5;
+}
+
+/* 鼠标悬停：自定义组合键的按钮行（原版 `.settings-v2-hover-custom-actions`） */
+.settings-v2-hover-custom-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.settings-v2-hover-custom-actions button {
+  width: auto;
+}
+
+/* ==========================================================================
+   补齐 drawer 弹层样式（2026-12-05 · F-218）
+
+   ⚠️ 审计发现：`settings-v2-drawer*` 六个类在 `public/options.html` 里使用
+   （导入/导出的「历史」「预览」弹层），但 CSS **完全没有规则**
+   ⇒ `position:fixed` / 遮罩 / 滑入动画全缺 ⇒ 打开弹层时它会作为普通块元素
+   挤在页面流里，而不是覆盖层。
+   逐字照抄原版 `recovery-v1.35.4-unpack/original-1354/styles/options-v2.css`。
+   ========================================================================== */
+
+.settings-v2-drawer {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  overflow: clip;
+  overscroll-behavior: contain;
+  color: var(--settings-text);
+  background: transparent;
+  border: 0;
+}
+.settings-v2-drawer-mask {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 30%);
+  opacity: 0;
+  touch-action: none;
+  transition: opacity 180ms ease-in;
+}
+.settings-v2-drawer.is-open .settings-v2-drawer-mask {
+  opacity: 1;
+  transition: opacity 200ms ease-out;
+}
+.settings-v2-drawer-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: 16px 24px 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+}
+.settings-v2-drawer-header {
+  padding: 32px 32px 0;
+  border-bottom: 0;
+}
+.settings-v2-drawer-header h2 {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 27px;
+}
+.settings-v2-drawer-close {
+  top: 28px;
+  right: 28px;
+}
+.settings-v2-form-section {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+}
+.settings-v2-form-section > header {
+  margin-bottom: 12px;
+}
+
+/* 补齐（2026-12-05 · F-218）：原版有规则、我方漏掉的 2 个类。 */
+.settings-v2-hover-trigger-card {
+  margin: 0;
+}
+.settings-v2-hover-trigger-card .nav {
+  padding: 0;
+}
+.settings-v2-hover-trigger-card > div > .nav + .nav {
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid var(--settings-border);
+}
+.settings-v2-import-export-reset button {
+  flex: 0 0 auto;
 }
