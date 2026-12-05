@@ -17104,3 +17104,73 @@ popup 用 `chrome.tabs.query({active:true,currentWindow:true})` 找目标页。
 | `commands` 快捷键差异 | DESIGN §13.1 有意差异（同键会让两插件互相顶掉）|
 | `permissions` 差异 | §3.2 排除 / `declarativeNetRequest` 覆盖 `webRequest` |
 | `content_guard.js` | 原版用于视频字幕 ⇒ §3.2 排除 |
+
+---
+
+## v0.0.240 · 翻译链路复跑（2026-12-06）：可比条件下 0 失败
+
+### 背景
+
+`COMPARISON-REPORT-SNAPSHOT.md` 的 **32/32** 是 **2026-11-13**（v0.0.118 附近）的结论，
+此后 120+ 个版本**未再复跑**。本轮按 CLAUDE.md「不要用旧结论当当前证据」的要求复跑。
+
+### 结果一：fixtures 黄金样本 **9/9 全绿**
+
+```
+✔ 夹具页 rich.html
+✔ 夹具页 edge-cases.html：<pre>/<code> 不被翻译
+ℹ pass 9 · fail 0
+```
+
+### 结果二：对比矩阵（本次跑 default 浏览器 = edge，16 组）
+
+| 类别 | 组数 |
+|---|---:|
+| 无 DOM 不对称且 ✅ | **11** |
+| 有 DOM 不对称（DESIGN §8.1 前提不成立 ⇒ **不可比**）| 5 |
+| **无不对称但 ❌（真实失败）** | **0** |
+
+**没有任何一组在「可比」条件下失败。**
+
+5 组不可比（`P3·C1` / `P3·C2` / `P4·C1` / `P4·C2` / `P4·C4`）全部带
+「页面 DOM 不对称（F-032/F-034，取证不判达标）」标记。
+
+### 结果三：`P2·C2` 的 6.7% 回声 —— 核实后不是缺陷
+
+`P2·C2`（双语×Bing）无 DOM 不对称，报告 **回声 13/194 (6.7%)**。逐条核对：
+
+```
+'Nupedia' · 'MediaWiki' · 'PHP'
+'https://phabricator.wikimedia.org/' · 'https://wikipedia.org/'
+'https://foundation.wikimedia.org/wiki/Terms_of_Use'
+```
+
+—— **全是专有名词与 URL**。Bing 对它们原样返回是**正确行为**；
+原版把 `MediaWiki` 合进整段（`…通过开放协作软件 MediaWiki 维护维基…`），
+我方把它拆成独立 inline 段 ⇒ **分段粒度差异，不是译文质量问题**：
+
+```
+我方 block: 'Wikipedi be a free-content online encyclopedia wey community'
+      -> '维基百科是一个免费内容的在线百科全书，由志愿者组成的社区，
+          他们被称为维基人，通过开放协作软件 MediaWiki 维护维基。…'
+我方 inline: 'MediaWiki' -> 'MediaWiki'（专有名词，原样返回正确）
+```
+
+两段都翻了，译文完整。
+
+### 判定
+
+| 检查 | 结果 |
+|---|---|
+| fixtures 黄金样本 | **9/9** |
+| 可比条件下对比 | **0 失败** |
+| 不可比组 | 5，全部有 F-032/F-034 标记 |
+| 回声误报 | 已核实为专有名词/URL，非缺陷 |
+
+⇒ **翻译链路结论仍然成立**（不比 2026-11-13 的 32/32 差）。
+
+### 说明
+
+本次只跑了 default 浏览器（edge）16 组。32/32 的口径是 **Chrome 16 + Edge 16**；
+本次未重跑 Chrome 侧（品牌版 Chrome 禁止加载未打包扩展，需人工加载 + `--attach`，
+见 HANDOFF §5.1）。**Edge 侧 16 组已复验，结论与历史一致。**
