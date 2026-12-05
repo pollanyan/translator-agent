@@ -1,74 +1,40 @@
 # 代码保真度接线报告
 
-> 生成：`node scripts/verify-code-parity.mjs` · 2026-12-04T17:18:57.786Z
+> 生成：`node scripts/verify-code-parity.mjs` · 2026-12-05T00:11:44.653Z
 > 纯诊断：列出「有没有真参考原版」的可执行证据，不替代人工判定。
 
 ## A. 原版代码读取、本项目源码完全没出现的字段
 
-原版提取到 1144 个字段读取名；过滤排除子系统与低频后，候选 **77** 个。
+原版提取到 309 个字段读取名；过滤排除子系统与低频后，候选 **26** 个。
 
 | 字段 | 原版读取次数 |
 |---|---|
-| `sensitiveConfig` | 8 |
+| `sensitiveConfig` | 18 |
+| `discountActivity` | 11 |
 | `textContentSelector` | 8 |
-| `disableInputLongTextConfirm` | 6 |
-| `ignoreReportEmailRegex` | 6 |
-| `translatedText` | 6 |
+| `powerUser` | 6 |
 | `enableSelfServiceReport` | 5 |
-| `pageSessionEpoch` | 5 |
-| `onFinish` | 5 |
-| `retryAction` | 5 |
-| `translateId` | 5 |
-| `finalSize` | 5 |
-| `sourceFontFamily` | 5 |
-| `translationFontFamily` | 5 |
+| `inputStartingTriggerKey` | 5 |
 | `enableDefaultAlwaysTranslatedUrls` | 4 |
+| `alpha` | 4 |
 | `accurateConfigs` | 4 |
 | `translationUsageLimit` | 4 |
-| `translationGeneralConfig` | 4 |
-| `monkeyAddTimeStampHosts` | 4 |
 | `aiBatchPolicy` | 4 |
-| `supportFeatures` | 4 |
-| `richMoreWordPercent` | 4 |
-| `popupConfig` | 4 |
-| `downloadAppUrl` | 4 |
-| `downloadAppQrCode` | 4 |
 | `translationOnlyPattern` | 4 |
 | `generalSetting` | 4 |
 | `captionContainerSelector` | 4 |
-| `maxTimeout` | 4 |
-| `remote` | 4 |
-| `styleGuide` | 4 |
-| `scenes` | 4 |
-| `saveState` | 4 |
-| `selectedText` | 4 |
-| `syncFailed` | 4 |
-| `formatVersion` | 4 |
-| `imtTranslationOnlyTextBackup` | 4 |
-| `triggerKey` | 4 |
-| `triggerTimes` | 4 |
-| `bounding` | 4 |
-| `setTripleAt` | 4 |
-| `endPos` | 4 |
-| `matteElement` | 4 |
-| `insertBeforeSelector` | 4 |
-| `captions` | 4 |
-| `alpha` | 3 |
-| `withAITitleBlockUrls` | 3 |
+| `multiSetting` | 4 |
+| `aiContextPreference` | 3 |
+| `translationGeneralConfig` | 3 |
 | `siteParagraphCacheFallback` | 3 |
-| `enableSilentTranslation` | 3 |
-| `multiSetting` | 3 |
-| `tagsVersion` | 3 |
-| `dynamicI18nVersion` | 3 |
-| `exports` | 3 |
-| `contentWindow` | 3 |
-| `minTimeout` | 3 |
-| `termId` | 3 |
-| `nextTarget` | 3 |
-| `lastIndexOf` | 3 |
-| `translationServiceProvenance` | 3 |
-| `skipTranslationCache` | 3 |
-| `minConsecutiveCount` | 3 |
+| `supportFeatures` | 3 |
+| `richMoreWordPercent` | 3 |
+| `disableInputLongTextConfirm` | 3 |
+| `ignoreReportEmailRegex` | 3 |
+| `downloadAppUrl` | 3 |
+| `downloadAppQrCode` | 3 |
+| `urlRootSelector` | 3 |
+| `allowHideModeTextTrack` | 3 |
 
 > 候选不等于缺口：排除依据见 E 节，主链路候选仍需逐个人工确认（禁止改归一化/比较器刷数）。
 
@@ -109,13 +75,9 @@
 
 ## C. 导出函数定义了但其它源码零调用（实现了没接线）
 
-导出函数 374 个；生产零调用 **3** 个，仅测试引用 **23** 个。
+导出函数 373 个；生产零调用 **0** 个，仅测试引用 **23** 个。
 
-| 函数 | 定义文件 |
-|---|---|
-| `isDirectOnHoverEnabled` | `src/content/mouse-hover/index.ts` |
-| `isMouseHoverEnabled` | `src/content/mouse-hover/index.ts` |
-| `resetSelectionTranslationState` | `src/content/selection/index.ts` |
+（无）
 
 ### 仅测试引用（不算生产接线，但也不算完全死代码）
 
@@ -152,8 +114,8 @@
 ## E. 排除白名单分母审计
 
 排除词 **60** 个，分属 **10** 组依据；
-未过滤候选 108 个，白名单遮住 **31** 个，
-过滤后候选 77 个。每个排除词都有登记依据，无依据即门禁报错。
+未过滤候选 47 个，白名单遮住 **21** 个，
+过滤后候选 26 个。每个排除词都有登记依据，无依据即门禁报错。
 
 | 依据 | 排除词数 |
 |---|---|

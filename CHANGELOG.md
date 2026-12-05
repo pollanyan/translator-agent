@@ -4,6 +4,63 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.171 — 2026-12-05
+
+修复 `verify:parity` 三处「质量工具自己在撒谎」+ 删除死代码 + 出 toast 方案（ALIGNMENT F-178）。
+
+用户指出：「发现自己的质量工具在骗人，你修复工具了么？」——此前只修了
+`originalReads()` 一处，**没做系统性审计**。本轮补齐。
+
+**① A 段与 B 段读的不是同一个基线**
+
+A 段读 `~/translator-agent-original-plugin/content_main.js`（**v1.34.4 历史基线**），
+B 段读 `recovery-v1.35.4-unpack/wakaru-unpack/content_main/*.js`（当前基线）。
+同一份报告混两个版本 ⇒ A/B 结论不可比，且 v1.34.4 已归档、换机即碎。
+统一为 v1.35.4。
+
+**② 宽松正则把任意 `n.xxx` 当配置读取**
+
+`/\bn\.(\w+)/g` 实测引入 **909 个伪字段**（`includes` / `split` / `map` /
+`hostname` / `exec` / `delete` …），A 段 77 个候选大半是它造的噪声。
+删掉；`t.config.` 那条也被 `config\.` 分支完全覆盖，一并删。
+
+结果：A 段候选 **77 → 26**（降 66%）。
+
+**③ 取证目录缺失时静默降级**
+
+旧写法 `catch { originalSourceText = null }` ⇒ 目录缺失时报告「原版读取」列全变成
+「（无原版源码）」，门禁照样全绿。这正是 CLAUDE.md 明令禁止的静默降级。
+改为目录缺失**直接抛错**（与 build / verify:config 同口径）。
+
+**④ 附带修正**
+
+- `originalReads()` 改口径（上一轮已做）：必须匹配 `rule.<f>` 读取形态，
+  不再把出厂配置里的字段**定义**当「读取」。
+- C 段「未接线」误报：`resetSelectionTranslationState`（注释写「供测试」）、
+  `isMouseHoverEnabled`（「供设置页与 popup 查询」）被报成缺陷 ⇒ 按注释标记排除。
+- 删除真死代码 `isDirectOnHoverEnabled`（无源码、无测试引用，原版无此概念）。
+  结果 C 段 **3 → 0**。
+
+**⑤ 新增口径契约测试** `tests/tools/verify-code-parity.test.ts`（5 条）
+
+钉死「不得读 v1.34.4」「不得用 `\bn\.` 宽松正则」「不得 `catch { null }`」
+「`originalReads` 必须查前缀」「测试辅助函数不算未接线」。
+断言前**剥注释** —— 注释里要写「旧实现是 xxx」，对原文断言会永远失败。
+
+**⑥ skill 更新**
+
+`audit-evidence-integrity` 新增「判定口径会撒谎」一节：三种实测形态
+（宽松正则 / 「出现过」冒充「被读取」/ 混基线）+ 修完必做的三件事
+（量化噪声 / 反向验证 / 加契约测试）+ 一条判据
+（「报告给出 N 个缺口时，先问这 N 个里有多少是工具自己的幻觉」）。
+
+**⑦ toast 方案** `docs/process/TOAST-PLAN.md`
+
+含原版逐段取证（`showErrorModal` / 频控 `sb()` / `toastErrorMinTimes=20` /
+内联 `font.immersive-translate-error` / `aiTranslatedCheck` / `runtimePressureToast`）
+与 4 步实施计划、3 个待用户裁决的问题。**未开始实施，待批复。**
+
+`check` 2084/2084（+5 契约测试）。
 ## 0.0.170 — 2026-12-05
 
 接通 `initTranslationServiceAsSoonAsPossible` + 修正 parity「原版读取」误判（ALIGNMENT F-177）。

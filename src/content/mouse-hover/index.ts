@@ -377,8 +377,3 @@ export function toggleDirectOnHover(): boolean {
   mountMouseHover(dependencies)
   return directOnHover
 }
-
-/** 「直接悬停翻译」模式是否开启。 */
-export function isDirectOnHoverEnabled(): boolean {
-  return directOnHover
-}

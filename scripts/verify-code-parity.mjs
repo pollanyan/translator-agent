@@ -23,11 +23,18 @@
 import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { homedir } from 'node:os'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const strict = process.argv.includes('--strict')
-const BUNDLE = join(homedir(), 'translator-agent-original-plugin', 'content_main.js')
+/**
+ * ⚠️ 2026-12-05（F-178）：A 段原来读 `~/translator-agent-original-plugin/content_main.js`
+ * —— 那是 **v1.34.4 历史基线**，而 B 段读 v1.35.4 的 `content_main/*.js`。
+ * 同一份报告混用两个版本 ⇒ A / B 结论不可比，且 v1.34.4 已归档、
+ * 换机后该路径不存在会直接 `readFile` 抛错。
+ *
+ * 现在统一为 **当前基线 v1.35.4**（与 B 段同源）。
+ */
+const ORIGINAL_CONTENT_DIR = join(root, 'recovery-v1.35.4-unpack', 'wakaru-unpack', 'content_main')
 
 /** 递归收集 .ts 源码（不含测试）。 */
 async function collect(dir, out = []) {
@@ -74,13 +81,24 @@ function countIdentifier(text, word) {
 }
 
 // —— A. 原版代码里读取的配置字段 ——
-const bundle = await readFile(BUNDLE, 'utf8')
+//
+// ⚠️ 2026-12-05（F-178）：删掉 `/\bn\.(\w+)/g` 与 `/\bt\.config\.(\w+)/g`。
+// 前者把**任意** `n.xxx` 当配置读取：实测引入 909 个伪字段
+// （`includes` / `split` / `map` / `hostname` / `exec` / `delete` …），
+// A 段 77 个候选大半是它造的噪声。后者完全被
+// `\b(?:filterRule|rule|generalRule|config)\.` 的 `config\.` 分支覆盖。
+//
+// 现口径：只用带配置对象前缀的形式。
+const originalFiles = await readdir(ORIGINAL_CONTENT_DIR)
+const bundle = (
+  await Promise.all(
+    originalFiles
+      .filter((f) => f.endsWith('.js'))
+      .map((f) => readFile(join(ORIGINAL_CONTENT_DIR, f), 'utf8')),
+  )
+).join('\n')
 const fieldReads = new Map()
-for (const re of [
-  /\b(?:filterRule|rule|generalRule|config)\.([A-Za-z_$][A-Za-z0-9_$]*)/g,
-  /\bn\.([A-Za-z_$][A-Za-z0-9_$]*)/g,
-  /\bt\.config\.([A-Za-z_$][A-Za-z0-9_$]*)/g,
-]) {
+for (const re of [/\b(?:filterRule|rule|generalRule|config)\.([A-Za-z_$][A-Za-z0-9_$]*)/g]) {
   let m
   while ((m = re.exec(bundle))) {
     const k = m[1]
@@ -251,19 +269,18 @@ const deadConfig = [...declared].filter((k) => countIdentifier(nonSchemaSrc, k) 
  * 「本项目零消费」≠「原版死配置」。35 个 B 类字段里有 28 个原版**确实消费**
  * ⇒ 它们是真实缺口，只是本项目没接。反过来只有「原版也零出现」才是死配置。
  *
- * 只读 `recovery-v1.35.4-unpack/wakaru-unpack/content_main/*.js`（content 侧）
- * 与 `background/entry.js`；缺失时返回 null（不判失败，只是不展示该列）。
+ * ⚠️ 2026-12-05（F-178）：旧实现 `catch { originalSourceText = null }` ——
+ * 取证目录缺失时**静默降级**，报告里「原版读取」列全变成「（无原版源码）」，
+ * 门禁照样全绿。这正是 CLAUDE.md 明令禁止的「静默降级会产出没有证据的结论」。
+ * 现在目录缺失**直接抛错**并打印恢复路径（与 build / verify:config 口径一致）。
  */
-const ORIGINAL_CONTENT_DIR = join(root, 'recovery-v1.35.4-unpack', 'wakaru-unpack', 'content_main')
-let originalSourceText = null
-try {
-  const files = (await readdir(ORIGINAL_CONTENT_DIR)).filter((f) => f.endsWith('.js'))
-  const parts = []
-  for (const f of files) parts.push(await readFile(join(ORIGINAL_CONTENT_DIR, f), 'utf8'))
-  originalSourceText = parts.join('\n')
-} catch {
-  originalSourceText = null
-}
+const originalSourceText = (
+  await Promise.all(
+    (await readdir(ORIGINAL_CONTENT_DIR))
+      .filter((f) => f.endsWith('.js'))
+      .map((f) => readFile(join(ORIGINAL_CONTENT_DIR, f), 'utf8')),
+  )
+).join('\n')
 
 /** 字段在原版 content 侧是否被读取（标识符边界匹配）。 */
 /**
@@ -279,10 +296,9 @@ try {
  * `floatEffectParagraphNum` / `languageDetectMinTextCount` 全部 **0 次**。
  *
  * 现口径：必须出现 `rule.<f>` / `config.<f>` / `generalRule.<f>` / `filterRule.<f>`
- * 任一形式才算「原版读取」。
+ * 任一形式才算「原版读取」；`originalSourceText` 不再可能是 null（缺失即抛错）。
  */
 function originalReads(field) {
-  if (originalSourceText === null) return null
   const re = new RegExp(
     `\\b(?:filterRule|rule|generalRule|config)\\.${field.replace(/[$]/g, '\\$&')}\\b`,
   )
@@ -301,6 +317,8 @@ const testFiles = await collect(join(root, 'tests'))
 const testTexts = (await Promise.all(testFiles.map((f) => readFile(f, 'utf8')))).join('\n')
 const unwired = []
 const testOnly = []
+/** 声明为「测试辅助 / 查询 API」的导出：注释里带这些标记的不算未接线缺陷。 */
+const TEST_HELPER_MARK = /(?:供测试|测试用|供[^\n]*查询|for testing|test helper)/i
 for (const [name, defFile] of exported) {
   let prodUses = 0
   for (const [f, text] of sources) {
@@ -310,6 +328,14 @@ for (const [name, defFile] of exported) {
   }
   const testUses = countIdentifier(testTexts, name)
   const row = { name, defFile: defFile.replace(root + '/', ''), testUses }
+  // ⚠️ 2026-12-05（F-178）：`resetSelectionTranslationState` / `isMouseHoverEnabled` /
+  // `isDirectOnHoverEnabled` 被报成「未接线」，但源码注释明确写着「供测试」/
+  // 「供设置页与 popup 查询」——是**有意的 API**，不是缺陷。按注释标记排除。
+  const declText = sources.get(defFile) ?? ''
+  const declIdx = declText.indexOf('export function ' + name)
+  const isTestHelper =
+    declIdx >= 0 && TEST_HELPER_MARK.test(declText.slice(Math.max(0, declIdx - 400), declIdx + 240))
+  if (isTestHelper && prodUses <= 0) continue
   if (prodUses <= 0 && testUses > 0) testOnly.push(row)
   else if (prodUses <= 0) unwired.push(row)
 }

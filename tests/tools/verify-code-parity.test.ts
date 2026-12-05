@@ -1,0 +1,79 @@
+/**
+ * `verify:parity` 的口径契约（F-178，2026-12-05）。
+ *
+ * 背景：这个脚本曾出现三种「骗人」的判定 ——
+ *   ① A 段读的基线是 **v1.34.4**（已归档），B 段读 v1.35.4 ⇒ 同一报告混两个版本；
+ *   ② `/\bn\.(\w+)/g` 把任意 `n.xxx` 当配置读取（实测引入 909 个伪字段）；
+ *   ③ 取证目录缺失时 `catch { null }` 静默降级，报告列全成「（无原版源码）」，
+ *      门禁照样全绿。
+ *
+ * 这些是**质量工具本身撒谎**，比被测代码的 bug 更危险：会让人对门禁失去警惕。
+ * 本测试把三条口径钉死。
+ */
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const rawSource = await readFile(join(root, 'scripts', 'verify-code-parity.mjs'), 'utf8')
+/**
+ * 剥掉注释后再断言。
+ * 注释里必然要写「旧实现是 xxx」来解释为什么改，若对原文断言会永远失败。
+ */
+const source = rawSource
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .split('\n')
+  .filter((line) => !line.trim().startsWith('//'))
+  .join('\n')
+
+test('A 段与 B 段读同一个基线（不许混版本）', () => {
+  // 只允许出现当前基线；v1.34.4 已归档，指向它必然换机即碎。
+  assert.equal(
+    /translator-agent-original-plugin/.test(source),
+    false,
+    'A 段不得再读 ~/translator-agent-original-plugin（v1.34.4 历史基线）',
+  )
+  assert.match(source, /recovery-v1\.35\.4-unpack/, '必须读当前基线 v1.35.4')
+})
+
+test('不把任意 `n.xxx` 当配置读取', () => {
+  // 宽松正则会引入 includes / split / map 之类标准库方法名（实测 909 个伪字段）。
+  assert.equal(/\\bn\\\.\(\[A-Za-z_/.test(source), false, 'A 段不得使用 /\\bn\\.(…)/ 宽松正则')
+  assert.match(source, /filterRule\|rule\|generalRule\|config/, '必须要求配置对象前缀')
+})
+
+test('取证目录缺失时抛错，不静默降级', () => {
+  // 旧写法 `catch { originalSourceText = null }` 会让报告失去证据却仍全绿。
+  assert.equal(
+    /originalSourceText = null/.test(source),
+    false,
+    '不得把 originalSourceText 静默置 null',
+  )
+  assert.equal(
+    /catch/.test(
+      source.slice(
+        source.indexOf('const originalSourceText'),
+        source.indexOf('const originalSourceText') + 400,
+      ),
+    ),
+    false,
+    '读取原版源码不得用 catch 吞错',
+  )
+})
+
+test('「原版读取」必须带配置前缀，不能只数标识符出现', () => {
+  // 旧实现只数「字段名出现过」⇒ 出厂配置里的**定义**也被当成读取。
+  const fn = source.slice(
+    source.indexOf('function originalReads'),
+    source.indexOf('function originalReads') + 700,
+  )
+  assert.match(fn, /filterRule\|rule\|generalRule\|config/, 'originalReads 必须检查配置前缀')
+})
+
+test('测试辅助函数不算「未接线」', () => {
+  const seg = source.slice(source.indexOf('const unwired'), source.indexOf('const unwired') + 1600)
+  assert.match(seg, /TEST_HELPER_MARK/, '必须有测试辅助函数的豁免机制')
+})
