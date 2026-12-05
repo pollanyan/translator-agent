@@ -340,6 +340,35 @@ describeE2E('toast：翻译失败 / 频控 / 重试 / 同语言（真浏览器�
     }
   })
 
+  it('⑥ 出厂阈值 20 ⇒ 前 19 次失败**不**弹窗（原版 sb() 语义，接线层验证）', async () => {
+    const env = await setup()
+    try {
+      // 不修改阈值 —— 用**出厂 20**，验证前几次失败确实静默
+      await inWorker(env, PATCH_FETCH_FAIL)
+      const page = await openFixture(env)
+      await triggerTranslate(env, 'zh-CN', 'en')
+
+      // 先确认确实失败了（内联错误出现 ⇒ 走了失败分支、上报过 errorReporter）
+      const failed = await page
+        .waitForSelector('.imt-error', { timeout: 30_000 })
+        .then(() => true)
+        .catch(() => false)
+      assert.ok(failed, '应先出现内联错误元素（证明失败分支执行过）')
+
+      // 出厂阈值 20 ⇒ 第 1~19 次都不该弹窗
+      const opened = await page.evaluate(
+        () => document.getElementById('imt-modal-root') !== null,
+      )
+      assert.equal(
+        opened,
+        false,
+        '出厂阈值 20：首轮失败不该弹窗（单测覆盖语义，此处验证**接线未绕过阈值**）',
+      )
+    } finally {
+      await teardown(env)
+    }
+  })
+
   it('⑤ 源语言 != 目标语言 ⇒ **不**弹同语言 toast（反向对照，防假通过）', async () => {
     const env = await setup()
     try {

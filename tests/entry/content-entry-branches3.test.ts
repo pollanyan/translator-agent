@@ -192,6 +192,14 @@ describe('动态重扫失败', () => {
       await sleep(200)
       await flush(40)
       assert.ok(messages.length >= 0)
+      // ⚠️ 2026-12-05：**必须等重试定时器收敛**再结束用例。
+      // 失败路径会排重试；用例一结束 `after()` 就 `dom.restore()`，
+      // 遗留的异步任务随后访问 `document` ⇒
+      //   ReferenceError: document is not defined（unhandledRejection）
+      // ⇒ 整个测试文件偶发失败（实测 3 次里 1 次）。
+      // 这是**测试卫生**问题，不是产品缺陷（真机上 document 一直存在）。
+      await sleep(600)
+      await flush(60)
     } finally {
       console.warn = warn
     }

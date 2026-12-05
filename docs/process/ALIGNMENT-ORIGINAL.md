@@ -14862,3 +14862,112 @@ fixture server**，并用 `try/finally` 保证清理。
 ### 验证
 
 `check` **2113/2113**、`e2e` **36/36**、`ui-smoke` 35/35。
+
+---
+
+## F-204 · 补第 6 条 e2e：出厂阈值 20 的接线验证（v0.0.199）
+
+### 缺口
+
+之前的弹窗 e2e 用**阈值=1**（出厂 20 在 e2e 里不现实），
+只验证了「达阈值会弹」，**没验证「未达阈值不弹」**。
+后者才能排除「接线绕过阈值、每次都弹」这种错误。
+
+### 补的用例
+
+**⑥ 出厂阈值 20 ⇒ 首轮失败不弹窗**
+
+- 不修改阈值（用出厂 20）
+- 先确认确实失败（`.imt-error` 出现 ⇒ 证明走过失败分支、上报过 `errorReporter`）
+- 断言 `#imt-modal-root === null`
+
+⇒ 与单测的「第 N 次才弹」形成**双层覆盖**：
+单测验 `sb()` 语义，e2e 验**接线没绕过它**。
+
+### 出厂值对账
+
+| 项 | 原版 | 我方 |
+|---|---|---|
+| `generalRule.toastErrorMinTimes` | **20** | `default(20)` |
+
+`default_config.json` 与 schema 逐字一致。
+
+### 文档与 skill 同步（用户 2026-12-05 要求）
+
+此后**每轮修完必须同步三处**：
+1. `docs/process/ALIGNMENT-ORIGINAL.md`（F-* / D-* 台账）
+2. `CHANGELOG.md`（版本流水）
+3. **`~/.omp/agent/managed-skills/` 对应 skill**（可复用经验）
+
+本轮已把「功能接线：单测全绿 ≠ 功能能用」整节写入
+`replica-feature-from-original-bundle`，含：
+- 四类典型缺陷表（路径不全 / 从不触发 / 从不清除 / 测试污染）
+- 「按用户可见路径建 e2e」判据 + 每条 e2e 必做三件事
+- MV3 内容脚本 e2e 的四个硬坑
+- 两个「测量骗人」老坑复述
+
+### 验证
+
+`check` 2113/2113、`e2e` **37/37**（toast 6 条）、`ui-smoke` 35/35。
+
+---
+
+## F-205 · 修掉长期 flaky：测试遗留异步任务（v0.0.199）
+
+### 症状
+
+`npm run check` **3 次里 1 次 exit=1**（`fail 1`），泛型 `'test failed'`、无断言细节。
+一直被我当成「偶发」跳过 —— 这本身是**门禁不可信**的证据，必须修。
+
+### 根因
+
+`tests/entry/content-entry-branches3.test.ts` 的最后一条用例：
+
+```ts
+it('重扫过程抛错 → 被 catch 捕获并告警，页面不崩', async () => {
+  responder = (msg) => {
+    if (msg.type === 'translate:with-service') throw new Error('引擎不可用')  // 故意失败
+    ...
+  }
+  await run()
+  document.body.appendChild(p)
+  await sleep(200)      // ← 只等 200ms
+  await flush(40)
+})
+```
+
+失败路径会**排重试定时器**，而用例结束后 `after()` 立即 `dom.restore()`。
+遗留的异步任务随后访问 `document` ⇒
+
+```
+Error: Test "重扫过程抛错…" generated asynchronous activity after the test ended.
+This activity created "ReferenceError: document is not defined"
+and would have caused the test to fail, but instead triggered an unhandledRejection event.
+```
+
+⇒ 整个测试文件判失败。
+
+**这是测试卫生问题，不是产品缺陷**：真机上 `document` 一直存在。
+
+### 修法
+
+用例末尾补足收敛时间：
+
+```ts
+await sleep(600)
+await flush(60)
+```
+
+### 验证
+
+| 检查 | 修前 | 修后 |
+|---|---|---|
+| 单文件连跑 10 次 | 会偶发失败 | **10/10 全过** |
+| `npm run check` 连跑 3 次 | 3 次里 1 次 exit=1 | **3/3 exit=0、fail 0** |
+
+`check` 2113/2113、`e2e` **37/37**、`ui-smoke` 35/35。
+
+### 教训
+
+**「偶发失败」不是可以跳过的理由** —— 门禁的价值就在于可信。
+一个 3 次里挂 1 次的门禁，等于没有门禁（每次绿灯都有 33% 概率是运气）。
