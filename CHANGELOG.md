@@ -4,6 +4,47 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.230 — 2026-12-06
+
+悬停② 定案：在原版语义下不可达（CDP 级取证）（ALIGNMENT F-232 定案）。
+
+**用逐层插日志到 dist/content.js 查清（非推断）**
+
+```
+target {x:600, y:180}        ← 页面侧确认该坐标 caretPositionFromPoint 返回 Text
+[L] hasCaret= function
+[L] position= true 1 FONT    ← 实际返回 <font>（译文容器），nodeType=1
+[L] not text -> null         ← locateParagraph 提前 return null
+[T] no container             ← triggerAt 拿到 null，直接 return
+```
+
+**根因**：鼠标落在**译文**（`<font class="immersive-translate-target-wrapper">`）上时，
+`caretPositionFromPoint` 返回该 `FONT` 元素，不是文本节点。
+
+原版 `Lne()`（`Tte_2.js:2774`）逐字：
+```js
+if (a.nodeType !== Node.TEXT_NODE) { return null; }
+```
+⇒ **原版同样返回 null** ⇒「悬停已译段落 ⇒ 还原」在原版里**同样不可达**。
+
+**结论**
+
+| 场景 | 原版 | 本项目 |
+|---|---|---|
+| 悬停**未译**段落 ⇒ 翻译 | 可达 | 同 |
+| 悬停**已译**段落 ⇒ 还原 | **不可达**（译文挡住） | 同 |
+
+⇒ 不是本项目缺陷，是原版固有语义。
+
+**方法论**：这次没用「猜 + 试」，而是
+1. 先怀疑探针 —— 逐层验证 5 个零件
+2. 零件全通过后，往 dist 注入日志定位到确切 return 点
+3. 找到后回读原版源码确认双方同构
+
+从「试了 6 种写法都不行」到「15 分钟定位到 FONT 元素」。
+
+`check` 2133/2133、`e2e` 46/46。
+
 ## 0.0.229 — 2026-12-05
 
 悬停②：完整诊断记录，零件全通过但触发未定位（ALIGNMENT F-232 续）。

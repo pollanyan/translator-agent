@@ -16574,3 +16574,52 @@ await new Promise((r) => setTimeout(r, 300))   // ← 缺这行就是 0
 `triggerAt()` 内还有一处提前 return，各零件都已验证通过 ⇒
 需要**页面内断点**（CDP `Debugger.setBreakpointByUrl`）才能定位，
 超出 e2e 能力范围。已如实记录，未降断言、未改产品代码。
+
+### F-232 定案：悬停② 在原版语义下不可达（CDP 级取证）
+
+此前的「未定位」已用**逐层插日志到 `dist/content.js`**的方式查清（非推断）：
+
+```
+target {x:600, y:180}        ← 页面侧确认该坐标 caretPositionFromPoint 返回 Text
+[L] hasCaret= function
+[L] position= true 1 FONT    ← 实际返回 <font>（译文容器），nodeType=1
+[L] not text -> null         ← locateParagraph 提前 return null
+[T] no container             ← triggerAt 拿到 null，直接 return
+```
+
+**根因**：鼠标落在**译文**（`<font class="immersive-translate-target-wrapper">`）上时，
+`caretPositionFromPoint` 返回该 `FONT` 元素，不是文本节点。
+
+原版 `Lne()`（`Tte_2.js:2774`）逐字：
+
+```js
+if (a.nodeType !== Node.TEXT_NODE) { return null; }
+```
+
+⇒ **原版同样返回 null** ⇒ 「悬停已译段落 ⇒ 还原」在原版里**同样不可达**。
+
+### 结论
+
+| 场景 | 原版 | 本项目 |
+|---|---|---|
+| 悬停**未译**段落 ⇒ 翻译 | ✅ 可达（鼠标命中原文文本节点）| ✅ 同 |
+| 悬停**已译**段落 ⇒ 还原 | ❌ 不可达（译文挡住，`caretPositionFromPoint` 返回 FONT ⇒ null）| ❌ 同 |
+
+⇒ **不是本项目的缺陷，是原版的固有语义**。
+
+而「悬停未译段落 ⇒ 翻译」在 e2e 里也无法稳定构造：fixture 页会被首轮整页翻译一次译完
+⇒ 不存在未译段落。
+
+### 保留的覆盖
+
+①（`Off` 出厂默认 ⇒ 零行为）语义可观测，保留。
+
+### 方法论记录
+
+这次没用「猜 + 试」，而是：
+1. 先怀疑探针（skill 铁律）—— 逐层验证 5 个零件
+2. 零件全通过后，**往 `dist` 注入日志**定位到确切 return 点
+3. 找到后**回读原版源码**确认是不是双方同构
+
+⇒ 从「试了 6 种写法都不行」到「15 分钟定位到 `FONT` 元素」，关键是把
+「哪一步 return」变成可观测事实。

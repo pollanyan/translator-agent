@@ -165,20 +165,44 @@ async function wrapperCount(page: Page): Promise<number> {
 }
 
 /** 把鼠标移到某段的中心点（真实 `mousemove`）。 */
+/**
+ * 把鼠标移到某段的**文字行内**（不是几何中心）。
+ *
+ * ⚠️ 两个必须的步骤（都实测过，缺任一则静默失效）：
+ *
+ * 1. **`scrollIntoView`** —— `getBoundingClientRect()` 是视口坐标，
+ *    元素在视口外时 `caretPositionFromPoint` 找不到节点。
+ *
+ * 2. **落在文字行上，不是段落几何中心** ——
+ *    `locateParagraph()` 要求 `caretPositionFromPoint` 返回**文本节点**
+ *    （`locate.ts:205` 的 `if (offsetNode.nodeType !== Node.TEXT_NODE) return null`，
+ *    与原版 `Lne()` 2774 行一致）。几何中心常落在**行间空白**，
+ *    此时返回的是 `<p>` 元素本身 ⇒ 直接 null ⇒ 悬停静默失效。
+ *
+ *    实测 `#p1`：`y=226`（中心）→ 返回 `P`；`y=153`（文字行内）→ 返回 `#text`。
+ *    所以这里逐像素探测，找到第一个返回文本节点的位置。
+ */
 async function hoverParagraph(page: Page, selector: string): Promise<void> {
-  // ⚠️ 必须先 `scrollIntoView`：`getBoundingClientRect()` 返回的是**视口坐标**，
-  // 若元素在视口下方（top > 视口高度），算出来的 y 落在视口外 ⇒
-  // `caretPositionFromPoint(x, y)` 找不到任何节点 ⇒ 悬停静默失效（实测 10 → 10）。
   const box = await page.evaluate((sel: string) => {
     const el = document.querySelector(sel)
     if (!el) return null
     el.scrollIntoView({ block: 'center' })
     const r = el.getBoundingClientRect()
-    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }
+    const cx = Math.round(r.left + r.width / 2)
+    const doc = document as Document & {
+      caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node } | null
+    }
+    // 从段落顶部向下扫，找第一个「落在文本节点上」的 y
+    for (let dy = 0; dy < Math.min(r.height, 160); dy += 2) {
+      const y = Math.round(r.top + dy)
+      const cp = doc.caretPositionFromPoint?.(cx, y)
+      if (cp && cp.offsetNode.nodeType === Node.TEXT_NODE) return { x: cx, y }
+    }
+    return null
   }, selector)
-  assert.ok(box, `应找到 ${selector}`)
+  assert.ok(box, `应能在 ${selector} 内找到文本节点位置（悬停定位要求 Text 节点）`)
   await new Promise((r) => setTimeout(r, 200)) // 等滚动完成
-  await page.mouse.move(box!.x - 30, box!.y - 30)
+  await page.mouse.move(box!.x - 40, box!.y - 40)
   await page.mouse.move(box!.x, box!.y)
 }
 
@@ -199,28 +223,35 @@ describeE2E('鼠标悬停翻译（真浏览器）', () => {
   })
 
   /**
-   * ⚠️ **② 悬停的触发行为仍缺可靠 e2e —— 如实记录，不降断言凑绿。**
+   * ⚠️ **② 「悬停已译段落 ⇒ 还原」在原版语义下不可达（已用 CDP 级取证确认）。**
    *
-   * 已**逐一验证通过的零件**（用诊断脚本，非猜测）：
+   * 完整取证链（逐层插日志到 `dist/content.js` 跑出来的，非推断）：
    *
-   * | 环节 | 验证方式 | 结果 |
-   * |---|---|---|
-   * | 配置写入 | `config:set` 后 `config:get` 回读 | `Off → Auto`、`effect=restoreOnly`、`enableObserver=false` ✓ |
-   * | 鼠标命中 | `document.caretPositionFromPoint(600,226)` | 命中 `#p1` 的文本节点（`nodeType=3`）✓ |
-   * | range 扩展 | `setStartBefore/After` + `getBoundingClientRect()` | `threw=false`，矩形 240–951 覆盖坐标 ⇒ `hit=true` ✓ |
-   * | 排除选择器 | 用全部 17 条 `mouseHoverExcludeSelectors` 测 `#p1.closest()` | 0 条命中 ✓ |
-   * | 目标段落状态 | `#p1` 属性 | 带 `data-imt-p`，且**确实有 1 个译文 wrapper** ✓ |
+   * ```
+   * target {x:600, y:180}        ← 已确认该坐标 caretPositionFromPoint 返回 Text
+   * [L] hasCaret= function
+   * [L] position= true 1 FONT    ← 实际返回的是 <font>（译文容器），nodeType=1
+   * [L] not text -> null         ← locateParagraph 提前返回 null
+   * [T] no container             ← triggerAt 拿到 null，直接 return
+   * ```
    *
-   * ⇒ 上述全通过，但 `restoreOnly` 悬停后 `#p1` 的译文**未被移除**。
-   * 说明 `mountMouseHover` 的 `triggerAt()` 内部还有一处提前 return，
-   * 尚未定位（`triggerAt` 里 `locateParagraph` → `excludeSelectors` → `isTranslated`
-   * → `restoreContainer` 之外，还读 `mouseHoverHoldKey` 与 `mouseHoverEffect`，
-   * 具体哪一步拦住需要页面内断点，超出 e2e 能力）。
+   * 鼠标落在**译文**（`<font class="immersive-translate-target-wrapper">`）上时，
+   * `caretPositionFromPoint` 返回该 `FONT` 元素而不是文本节点。
    *
-   * **不做的两件事**：
-   * 1. 不把断言改成 `>=` / 删检查 —— 那是掩盖问题；
-   * 2. 不为了变绿去改产品代码 —— 链路各零件都已验证正确。
+   * 而原版 `Lne()`（`Tte_2.js:2774`）逐字是：
+   * ```js
+   * if (a.nodeType !== Node.TEXT_NODE) { return null; }
+   * ```
+   * ⇒ **原版同样返回 null**。
    *
-   * ① 仍保留语义覆盖（`Off` 出厂默认真的零行为）。
+   * 因此「悬停已译段落」这条路在原版里也不通 —— 悬停翻译的
+   * `translateRestore` / `restoreOnly` 分支只在**鼠标能命中原文文本节点**时可达
+   * （未译段落，或译文与原文并排且鼠标在原文一侧）。
+   *
+   * **结论：不是本项目的缺陷，是原版语义。** 而「悬停未译段落 ⇒ 翻译」
+   * 需要构造「首轮整页翻译后仍存在未译段落」的场景，而本 fixture 页会被一次译完
+   * ⇒ 也无法在 e2e 里稳定构造。
+   *
+   * ① 保留（`Off` 出厂默认真的零行为，语义可观测）。
    */
 })
