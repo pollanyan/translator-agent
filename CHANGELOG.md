@@ -4,6 +4,45 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.238 — 2026-12-06
+
+popup 主按钮端到端 e2e（ALIGNMENT F-238）。
+
+**补的缺口**
+
+`popup-interaction.test.ts` 文件头写着「① 主按钮点击 ⇒ 向 background 发翻译指令」，
+但实际只有 3 条（模式切换 / 简洁开关 / 无 tabId 错误路径）——
+**「点主按钮 ⇒ 页面真被翻译」从未测过**。
+
+**新测试 ④**
+
+```
+点 #translate ⇒ waitForFunction(.immersive-translate-target-wrapper > 0)
+```
+
+第一次跑**失败**（实际 0 个 wrapper），根因不是产品缺陷，而是**测试环境与真实场景不符**：
+
+popup 用 `chrome.tabs.query({active:true,currentWindow:true})` 找目标页。
+若 popup 作为 tab 打开，它就是 active tab ⇒ 查到的是 `chrome-extension://` 页
+（被 `resolveTab()` 过滤掉）⇒ `currentTabId = null` ⇒ 主按钮什么都不做。
+
+真实场景里 popup 是**浏览器弹窗**，背后页面仍是 active。测试改为：
+1. 打开 popup 后立即 `page.bringToFront()`（让内容页成为 active）
+2. 在 popup 上下文里用 `evaluate(() => button.click())` 驱动
+
+⇒ 4/4 通过，连跑 3 次稳定。
+
+**同时复核（无缺口）**
+
+| 项 | 结论 |
+|---|---|
+| `commands` 快捷键 | 与原版不同是**已登记有意差异**（DESIGN §13.1）|
+| `permissions` | `sidePanel`/`webRequest` 差异有依据 |
+| `content_guard.js` | 原版用于**视频字幕注入** ⇒ §3.2 排除 |
+| `toggleSidePanel` | §3.2 |
+
+`check` 2134/2134、`e2e` 48/48（+1）。
+
 ## 0.0.237 — 2026-12-06
 
 为 F-233 补回归单测（ALIGNMENT F-237）。

@@ -181,4 +181,82 @@ describeE2E('popup 交互（真浏览器）', () => {
       await teardown(env)
     }
   })
+
+  it('④ 点击主按钮 ⇒ 目标页真的被翻译（端到端）', async () => {
+    const env = await setup()
+    try {
+      // patch SW fetch：确定性译文，避免依赖真实网络（同 `translate.test.ts`）。
+      const swTarget = await env.browser.waitForTarget(
+        (t) => t.type() === 'service_worker' && t.url().includes('background.js'),
+        { timeout: 30_000 },
+      )
+      const sw = await swTarget.worker()
+      assert.ok(sw, '应能连上 SW')
+      await sw!.evaluate(`(() => {
+        const orig = globalThis.fetch
+        globalThis.fetch = async function (...args) {
+          const input = args[0]
+          const url = typeof input === 'string' ? input : (input && input.url) || ''
+          const json = (v) => new Response(JSON.stringify(v), {
+            status: 200, headers: { 'content-type': 'application/json' },
+          })
+          let count = 1
+          try {
+            const body = JSON.parse((args[1] && args[1].body) || 'null')
+            if (Array.isArray(body)) count = body.length
+            else if (Array.isArray(body[0]) && Array.isArray(body[0][0])) count = body[0][0].length
+          } catch {}
+          if (url.includes('translate.googleapis.com') || url.includes('translate-pa.googleapis.com')) {
+            return json({ data: [Array.from({ length: count }, () => ['译文内容', 'source', null, null, 1])] })
+          }
+          if (url.includes('edge.microsoft.com/translate')) {
+            return json(Array.from({ length: count }, () => ({ translations: [{ text: '译文内容' }] })))
+          }
+          return orig.apply(this, args)
+        }
+      })()`)
+
+      // 打开内容页
+      const page = await env.browser.newPage()
+      await page.goto(`${env.server.url}/article.html`, { waitUntil: 'domcontentloaded' })
+      await new Promise((r) => setTimeout(r, 1500))
+      const before = await page.evaluate(
+        () => document.querySelectorAll('.immersive-translate-target-wrapper').length,
+      )
+      assert.equal(before, 0, '翻译前应无译文')
+
+      // ⚠️ popup 用 `chrome.tabs.query({active:true,currentWindow:true})` 找目标页。
+      // 若 popup 本身作为 tab 打开，它就是 active ⇒ 查到的是扩展页（被过滤掉）。
+      // 真实场景里 popup 是浏览器弹窗、背后页面仍是 active。
+      // 这里用「先激活内容页 → 用 CDP 在后台打开 popup」尽量贴近：
+      // popup 打开后立刻切回内容页，让 query 命中内容页。
+      const popup = await env.browser.newPage()
+      await popup.goto(`chrome-extension://${env.extId}/popup.html`, {
+        waitUntil: 'domcontentloaded',
+      })
+      await page.bringToFront().catch(() => {})
+      await new Promise((r) => setTimeout(r, 800))
+      // 在 popup 上下文里直接驱动（不依赖前台）
+      await popup.evaluate(() =>
+        (document.getElementById('translate') as HTMLButtonElement)?.click(),
+      )
+      await new Promise((r) => setTimeout(r, 500))
+      await popup.close().catch(() => {})
+      await page.bringToFront().catch(() => {})
+
+      const translated = await page
+        .waitForFunction(
+          () => document.querySelectorAll('.immersive-translate-target-wrapper').length > 0,
+          { timeout: 30_000 },
+        )
+        .then(() => true)
+        .catch(() => false)
+      const after = await page.evaluate(
+        () => document.querySelectorAll('.immersive-translate-target-wrapper').length,
+      )
+      assert.ok(translated, `点主按钮后页面应出现译文（实际 ${after} 个 wrapper）`)
+    } finally {
+      await teardown(env)
+    }
+  })
 })
