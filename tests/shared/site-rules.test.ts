@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import {
+  CONSUMED_RULE_FIELDS,
   matchUrl,
   mergeRule,
   parseMergeDirective,
@@ -304,5 +305,19 @@ describe('toArray', () => {
 
   it('undefined 返回空数组', () => {
     assert.deepEqual(toArray(undefined), [])
+  })
+})
+
+describe('CONSUMED_RULE_FIELDS 白名单（站点规则字段不能静默丢弃）', () => {
+  it('`paragraphMinWordCount` 与 `paragraphMinTextCount` 成对存在', () => {
+    // 2026-12-06 修：此前只有后者在白名单里 ⇒ 14 条站点规则的
+    // `paragraphMinWordCount: 2`（wikipedia / twitter / stackoverflow /
+    // reddit / discord / ebay / amazon …）被静默丢弃，全部回落到出厂 1。
+    // 后果：维基 `<header>` 里 1 个词的 `Donate` / `Log in` 被翻译（原版不翻）。
+    assert.ok(
+      CONSUMED_RULE_FIELDS.has('paragraphMinWordCount'),
+      'paragraphMinWordCount 必须在白名单里，否则站点规则的单字词门槛失效',
+    )
+    assert.ok(CONSUMED_RULE_FIELDS.has('paragraphMinTextCount'), '对照组：本就应在白名单里')
   })
 })

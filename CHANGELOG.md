@@ -4,6 +4,42 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.245 — 2026-12-06
+
+修：站点规则的 `paragraphMinWordCount` 被静默丢弃，14 条规则失效（ALIGNMENT F-244）。
+
+**根因**
+
+`src/shared/schema/site-rules.ts` 的 `CONSUMED_RULE_FIELDS` 白名单里有
+`paragraphMinTextCount`，**却没有 `paragraphMinWordCount`** ⇒ `mergeRule()`
+静默丢弃该字段，一律回落到出厂 `1`。
+
+**影响面（v1.35.4 的 808 条规则中 14 条）**
+
+`wikipedia` / `twitter` / `stackoverflow` / `reddit` / `discord` /
+`ebay` / `amazon` / `skinstore` / `isEbook` / `isSubtitleBuilder` 等，
+它们都写 `paragraphMinWordCount: 2`（单字词不成段）。
+
+**真机可观测后果**
+
+维基 `<header>` 里 1 个词的菜单项 `Donate` / `Create account` / `Log in`
+本该被段落门槛挡掉（原版不翻），却因门槛是 1 而**被翻译**：
+
+| 项 | 原版 | 我方（修复前）|
+|---|---|---|
+| 总 wrapper | 117 | 134 |
+| `header li` 带 wrapper | 0 | 3 |
+
+修复后配置读到 `paragraphMinWordCount: 2`，总 wrapper **134 → 127**（与原版一致）。
+
+**验证**
+
+- `tests/shared/site-rules.test.ts` 33/33（+1：白名单成对断言）
+- `check` 2138/2138
+
+**遗留（已登记，未修）**：这 3 个菜单项仍是 `kind: inline`、容器为内层
+`<span>`，走 inline 路径绕过段落门槛。原版不翻它们的确切机制
+（是否 inline 段也应用词数门槛）待查。
 ## 0.0.244 — 2026-12-06
 
 F-243 补回归单测（ALIGNMENT F-243 续）。
