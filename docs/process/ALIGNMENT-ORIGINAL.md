@@ -16962,3 +16962,53 @@ F-233 把该函数加进 `translatePage()` ⇒ **手动翻译后两者都能用*
 ### 验证
 
 `check` **2133/2133**、`e2e` **47/47**。
+
+---
+
+## F-237 · 为 F-233 补回归单测（v0.0.237）
+
+### 为什么需要
+
+F-233（`translatePage()` 补 `mountInteractiveTranslation()`）此前**只有 e2e 间接覆盖**
+——而 e2e 依赖真实浏览器 + 布局时序，不能保证「删掉修复就失败」。
+
+### 新测试：`tests/entry/content-manual-mount.test.ts`
+
+**可观测代理**：`mountMouseHover()` 会 `window.addEventListener('mousemove', …)`，
+测试 spyi `window.addEventListener` 记录类型。
+
+**关键设计**：让**首次** `config:get` 返回 `value: null`，模拟「自动翻译关闭 /
+用户从 popup 手动触发」：
+
+```ts
+let configGetCount = 0
+if (msg.type === 'config:get') {
+  configGetCount += 1
+  if (configGetCount === 1) return { ok: true, data: { value: null } }  // init() 不挂载
+  return { ok: true, data: { value: SETTINGS } }                        // translatePage() 挂载
+}
+```
+
+⇒ `init()` 的 `if (settings)` 分支不执行 ⇒ 只有 `translatePage()` 能挂载。
+
+### 验证测试真的能捕获回归
+
+临时删掉 `src/content/index.ts:2103`（`translatePage` 里的那行调用）后：
+
+```
+✖ 手动翻译后应注册 mousemove 监听
+   （实际注册：focus,focusin,keydown,keyup,mouseover,mousedown,mouseup,click,mouseout,pagehide）
+```
+
+—— `mousemove` 不在列表里（只剩其它模块的监听）⇒ **测试确实捕获回归**。
+恢复后通过。
+
+### 踩坑记录
+
+最初的写法用「全局 `mountInteractiveTranslation` 调用次数」判定，
+但**删掉修复后仍通过**：因为 `init()` 在 `if (settings)` 成立时也会挂载，
+掩盖了 `translatePage()` 的缺失。⇒ 必须让 `init()` 侧拿不到 settings。
+
+### 验证
+
+`check` **2134/2134**（+1）、`e2e` **47/47**。

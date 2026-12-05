@@ -4,6 +4,43 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.237 — 2026-12-06
+
+为 F-233 补回归单测（ALIGNMENT F-237）。
+
+**为什么需要**
+
+F-233（`translatePage()` 补 `mountInteractiveTranslation()`）此前只有 e2e 间接覆盖，
+不能保证「删掉修复就失败」。
+
+**新测试：`tests/entry/content-manual-mount.test.ts`**
+
+可观测代理：`mountMouseHover()` 会 `window.addEventListener('mousemove', …)`，
+测试 spyi `window.addEventListener` 记录类型。
+
+关键设计：让**首次** `config:get` 返回 `value: null`，模拟「自动翻译关闭 /
+用户从 popup 手动触发」：
+```ts
+if (configGetCount === 1) return { ok: true, data: { value: null } }  // init() 不挂载
+return { ok: true, data: { value: SETTINGS } }                        // translatePage() 挂载
+```
+
+**验证测试真的能捕获回归**
+
+临时删掉 `src/content/index.ts:2103` 后：
+```
+✖ 实际注册：focus,focusin,keydown,keyup,mouseover,mousedown,mouseup,click,mouseout,pagehide
+```
+—— `mousemove` 不在列表 ⇒ **测试确实捕获回归**。恢复后通过。
+
+**踩坑记录**
+
+最初用「全局调用次数」判定，但删掉修复后**仍通过**：因为 `init()` 在
+`if (settings)` 成立时也会挂载，掩盖了 `translatePage()` 的缺失。
+⇒ 必须让 `init()` 侧拿不到 settings。
+
+`check` 2134/2134（+1）、`e2e` 47/47。
+
 ## 0.0.236 — 2026-12-06
 
 复核划词挂载守卫 + 各 e2e 稳定性（ALIGNMENT F-236）。
