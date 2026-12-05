@@ -16129,3 +16129,46 @@ function lqe(e,t){ if(!e||!Ni(e))return;
 ### 验证
 
 `check` 2120/2120、`audit:consumers --strict` 0 项。
+
+---
+
+## F-225 · 反方向审计 + 翻译链路复核（v0.0.221）
+
+### 反方向审计：content/background 读了但设置页没提
+
+```js
+// schema 字段 × content/background 是否读取 × UI 是否提到
+```
+
+结果：202 个 schema 字段，160 个被 content/background 读取，其中 **80 个** UI 没提。
+逐个抽样核实 —— **全部不是缺口**：
+
+| 类别 | 例子 | 依据 |
+|---|---|---|
+| **规则字段**（站点级） | `articleSelector` / `bodySelector` / `blockMinTextCount` | 用户在「翻译规则」页填，不在全局设置 |
+| **内部配置** | `enableDeferredRender` / `deferredRenderRootMargin` / `checkSelfUpdate` / `cacheMaxAgeDay` | 原版 `options_v2.js` 里**也只是被函数读取**（`r0e()` / `i9()`），不是 UI 控件 |
+| 远端子系统 | `aiAssistants` 相关 | SPEC §3.2（F-224） |
+
+**判据**：不要只看「我方 UI 没提」，要看**原版 options 里有没有对应控件**：
+`rg -c '<field>' options_v2.js` 结果为 1 且出现在 `function xxx(e){return e.field}` 里
+⇒ 内部配置，不需要 UI。
+
+### 翻译链路复核（真机）
+
+用 e2e 同款骨架实测：
+
+```
+tabId: 552169256
+trigger resp: {"ok":true,"data":{"started":true}}
+t+2s  {"w":10,"e":0,"s":"dual"}     ← 10 个译文 wrapper，0 错误
+```
+
+⇒ **翻译链路正常**。
+
+⚠️ 中途我的自写探针报「16 秒 0 个 wrapper」，但 `toast.test.ts` 同场景 6/6 通过。
+差异在于探针**没有检查 `translate:page` 的返回值**（必须 `res.ok === true`）。
+已写入 skill：「探针报翻译没反应时，先怀疑探针」。
+
+### 验证
+
+`check` 2120/2120、`e2e` 6/6（toast 含「重试后真的译出内容」）。

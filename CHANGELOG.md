@@ -4,6 +4,38 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.221 — 2026-12-05
+
+反方向审计 + 翻译链路复核（ALIGNMENT F-225）。
+
+**反方向审计：content/background 读了但设置页没提**
+
+202 个 schema 字段，160 个被读取，其中 80 个 UI 没提 —— **全部不是缺口**：
+
+| 类别 | 例子 | 依据 |
+|---|---|---|
+| 规则字段（站点级） | `articleSelector` / `bodySelector` | 用户在「翻译规则」页填 |
+| 内部配置 | `enableDeferredRender` / `checkSelfUpdate` / `cacheMaxAgeDay` | 原版 options 里**也只是被函数读取**，不是 UI 控件 |
+| 远端子系统 | `aiAssistants` | SPEC §3.2（F-224） |
+
+判据：不要只看「我方 UI 没提」，要看**原版 options 里有没有对应控件**。
+
+**翻译链路复核（真机）**
+
+用 e2e 同款骨架实测：
+
+```
+trigger resp: {"ok":true,"data":{"started":true}}
+t+2s  {"w":10,"e":0,"s":"dual"}     ← 10 个译文 wrapper，0 错误
+```
+
+⇒ **翻译链路正常**。
+
+⚠️ 中途我的自写探针报「16 秒 0 个 wrapper」，但 `toast.test.ts` 同场景 6/6 通过。
+差异在于探针**没有检查 `translate:page` 的返回值**（必须 `res.ok === true`）。
+已写入 skill。
+
+`check` 2120/2120、`e2e` 6/6。
 ## 0.0.220 — 2026-12-05
 
 「写了配置没人读」审计：4 个字段全部有正当理由（ALIGNMENT F-224）。
