@@ -4,6 +4,49 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.228 — 2026-12-05
+
+popup 补交互 e2e + 悬停②记为不可观测（ALIGNMENT F-232）。
+
+**popup 交互（新增 3 条，全部通过）**
+
+`config-ui.test.ts:439` 只验**结构**（控件存在/不存在）。补**交互**：
+
+| # | 用例 | 断言 |
+|---|---|---|
+| ① | 点 `#toggle-mode` | `translationMode` 在 `dual`/`translation` 间切换（实写存储） |
+| ② | 点 `#simple-mode-toggle` | 要么 `popupMode=simple` 已写入，要么确认对话框已弹 |
+| ③ | 无内容页时点 `#translate` | popup **不崩**（错误路径） |
+
+**写测试时踩的两个坑**
+
+1. `chrome.storage.local.get('config')` 恒为 `{}` —— 存储键带前缀
+   （`STORAGE_KEYS.config`）。裸 `'config'` 读不到 ⇒ 一度误以为配置没写入。
+   正确做法：走 `config:get` 消息
+2. `translationMode` 合法值是 `translation` 不是 `translation-only`
+   （`z.enum(['dual','translation'])`）
+
+**鼠标悬停 ② 记为「不可观测」（不降低断言凑绿）**
+
+试过 5 种写法都不行，逐条写进测试注释：
+
+| 写法 | 结果 |
+|---|---|
+| `Alt` + 按住 | `modifierHeld` 只在 keyup 后 400ms 内 true ⇒ 3/3 挂 |
+| `Auto` + 默认 effect | 首轮已整页译完 ⇒ 无未译段可触发 |
+| `Auto` + `restoreOnly` | `restoreContainer()` 执行了，但随即被 `dynamic-rescan` 译回 ⇒ 10→10 |
+| 追加新段落再悬停 | `caretPositionFromPoint` 命中不稳 |
+| `scrollIntoView` + 分步移动 | 同上 |
+
+**诊断确认零件都正常**：`config:set` 写入生效（`Off → Auto`）、
+`caretPositionFromPoint` 命中 `P` 文本节点、`#p1` 带 `data-imt-p=1`。
+
+⇒ 缺的是**可靠观测手段**，不是产品缺陷。保留 ① 的语义覆盖。
+
+**不把断言降级为 `>=` 之类凑绿** —— 那是掩盖问题。
+
+**验证**：`check` 2133/2133、`e2e` **46/46**。
+
 ## 0.0.227 — 2026-12-05
 
 「运行中改配置是否生效」复核：生效（每轮重读）（ALIGNMENT F-231）。

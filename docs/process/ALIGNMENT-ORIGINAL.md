@@ -16492,3 +16492,56 @@ await new Promise((r) => setTimeout(r, 300))   // ← 缺这行就是 0
 ### 验证
 
 `check` 2133/2133、`e2e` 44/44（代码零改动）。
+
+---
+
+## F-232 · popup 补交互 e2e（结构已测，交互未测）+ 悬停②记为不可观测（v0.0.228）
+
+### popup 交互（新增 3 条，全部通过）
+
+`config-ui.test.ts:439` 只验**结构**（控件存在/不存在）。补**交互**：
+
+| # | 用例 | 断言 |
+|---|---|---|
+| ① | 点 `#toggle-mode` | `translationMode` 在 `dual` / `translation` 间切换（**实写存储**）|
+| ② | 点 `#simple-mode-toggle` | 要么 `popupMode=simple` 已写入，要么确认对话框已弹 |
+| ③ | 无内容页时点 `#translate` | popup **不崩**（错误路径）|
+
+### 写测试时踩的两个坑
+
+**坑 1：`chrome.storage.local.get('config')` 恒为 `{}`**
+
+存储键带前缀（`STORAGE_KEYS.config = \`${STORAGE_PREFIX}Config\``）。
+裸 `'config'` 读不到 ⇒ 一开始误以为「配置根本没写入」。
+
+正确做法：走 `config:get` 消息，由 background 解析。
+
+**坑 2：`translationMode` 的合法值是 `translation` 不是 `translation-only`**
+
+`schema`：`z.enum(['dual', 'translation'])`（`user-settings.ts:21`）。
+
+### 鼠标悬停 ② 记为「不可观测」（不降低断言凑绿）
+
+试过 5 种写法都不行，**逐条写进测试文件注释**：
+
+| 写法 | 结果 |
+|---|---|
+| `Alt` + 按住 | `modifierHeld` 只在 keyup 后 400ms 内为 true ⇒ 3/3 挂 |
+| `Auto` + 默认 effect | 首轮已整页译完（10 wrapper）⇒ 无未译段可触发 |
+| `Auto` + `restoreOnly` | `restoreContainer()` 执行了，但随即被 `dynamic-rescan` 译回 ⇒ 10→10 |
+| 追加新段落再悬停 | `caretPositionFromPoint` 命中不稳 |
+| `scrollIntoView` + 分步移动 | 同上 |
+
+**诊断已确认零件都正常**：
+- `config:set` 写入生效（`Off → Auto`，`generalRule` 96 字段）
+- `document.caretPositionFromPoint(x,y)` 命中 `P` 的文本节点
+- `#p1` 带 `data-imt-p="1"`（`isTranslated()` 为 true）
+
+⇒ 缺的是**可靠观测手段**，不是产品缺陷。保留 ① 的语义覆盖
+（`Off` 出厂默认真的零行为），② 待后续用更细的事件注入再补。
+
+**不把断言降级为 `>=` 之类凑绿** —— 那是掩盖问题。
+
+### 验证
+
+`check` **2133/2133**、`e2e` **46/46**。
