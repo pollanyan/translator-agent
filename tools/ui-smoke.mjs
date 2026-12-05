@@ -331,6 +331,26 @@ try {
       bg: getComputedStyle(document.body).backgroundColor,
       font: getComputedStyle(document.body).fontFamily,
     }))
+    // ⚠️ 2026-12-05（F-217）：设置页是**渐进渲染**的（各分区 deflect/懒挂载）。
+    // 固定 sleep 在高负载下读到中间态 ⇒ 控件数在 353 / 414 之间抖动
+    // （实测 3 次：414 / 353 / 414）。改为**轮询到控件数稳定**再采集。
+    await page
+      .waitForFunction(
+        () => {
+          const n = document.querySelectorAll('input,select,textarea,button').length
+          const w = window
+          if (w.__imtLastCount === n) {
+            w.__imtStable = (w.__imtStable || 0) + 1
+          } else {
+            w.__imtLastCount = n
+            w.__imtStable = 0
+          }
+          return (w.__imtStable || 0) >= 3
+        },
+        { timeout: 15_000, polling: 200 },
+      )
+      .catch(() => {})
+
     const shape = await page.evaluate(checks[name])
     // 两页都截全页：popup 内容比 620 视口高时，footer 也必须在截图里可见，
     // 才能和用户给的 7 张对比图逐项核对（2026-11-14 用户验收）。

@@ -15688,3 +15688,56 @@ c("p", {
 
 ⇒ **`npm run build` 必须等它真的结束，再跑 `test:ui`**。
 `check` 2119/2119、`e2e` 40/40、`ui-smoke` 35/35（414 控件）。
+
+---
+
+## F-217 · 删掉把 `#save-status` 藏屏外的自造规则 + 修 ui-smoke 抖动（v0.0.212）
+
+### 真缺陷：一条自造 CSS 把状态提示藏到屏幕外
+
+`src/styles/options-modern.css` 里有：
+
+```css
+body.settings-v2-body .settings-v2-save-status {
+  display: block; position: absolute; left: -9999px; width: 1px; height: 1px;
+}
+```
+
+注释还写着「**原版没有这个元素**，属 D-* 有意差异」—— **两句都错**：
+
+1. 原版 `options_v2.js` 用 `.settings-v2-status`（出现 **37 次**，`role=status` + `data-state`）；
+2. 把状态藏到 `left:-9999px` ⇒ **保存失败用户根本看不见**（可访问性反而更差）。
+
+已删除该规则。实测改后：
+
+| 状态 | display | 尺寸 | 颜色 |
+|---|---|---|---|
+| 有文字（「已保存」） | block | 494×20 | 默认 muted |
+| **清空** | **none** | **0×0** | — |
+| 错误 | block | 494×20 | `rgb(255,155,155)` |
+
+`:empty` 隐藏与错误色都生效。
+
+### ui-smoke 的控件数抖动（353 / 414）
+
+修完 CSS 后 `test:ui` 报控件数在 **353 / 414** 之间跳。查根因：设置页**渐进渲染**
+（分区懒挂载），`ui-smoke.mjs` 只 `setTimeout` 固定等待，高负载下读到中间态。
+
+修法：采集前**轮询到控件数连续 3 次不变**：
+
+```js
+await page.waitForFunction(() => {
+  const n = document.querySelectorAll('input,select,textarea,button').length
+  if (window.__imtLastCount === n) window.__imtStable = (window.__imtStable || 0) + 1
+  else { window.__imtLastCount = n; window.__imtStable = 0 }
+  return (window.__imtStable || 0) >= 3
+}, { timeout: 15_000, polling: 200 })
+```
+
+实测 **4/4 稳定 414**（修前 414/353/414）。
+
+⚠️ 上一轮我把 353 误判为「build 中间态」—— 那是错的，**是 ui-smoke 自己的采集时机问题**。
+
+### 验证
+
+`check` 2119/2119、`e2e` 40/40、`ui-smoke` 35/35（4 次均 414 控件）。

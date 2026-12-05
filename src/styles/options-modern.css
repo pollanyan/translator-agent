@@ -1594,6 +1594,12 @@ body.settings-v2-body .svc-list {
 .settings-v2-status:empty {
   display: none;
 }
+/* 特异性兜底：`body.settings-v2-body .settings-v2-status` 设了 `min-height:20px`
+   且特异性高于上面这条 ⇒ 空态仍占 20px。原版靠 `display:none` 压住，
+   这里用同样高的特异性覆盖。 */
+body.settings-v2-body .settings-v2-status:empty {
+  display: none;
+}
 
 /* ==========================================================================
    「基本设置」按原版 v1.35.4 的**卡片结构**重排（2026-11-28 · ALIGNMENT F-095）
@@ -5159,21 +5165,14 @@ body.settings-v2-body .settings-v2-basic-page .settings-v2-webpage-style-root {
   display: none !important;
 }
 
-/* 保存状态提示（`#save-status`）。
- *
- * ⚠️ 2026-12-05（F-184）：原版 v2 没有保存按钮（改即存），但保存**失败**
- * 必须让用户看见。本项目 toast 子系统尚未实现 ⇒ 先保留这个出口。
- * 它**不占布局**：绝对定位、零高度，只在有文字时可见（见下方 `:empty`）。
- * 原版没有这个元素，属 D-* 有意差异（在 toast 子系统落地后可由 toast 取代）。
+/* 🗑 2026-12-05（F-216）：这里原有一条自造规则
+ * `body.settings-v2-body .settings-v2-save-status { position:absolute; left:-9999px; … }`
+ * —— 把状态提示藏到屏幕外，且注释写着「原版没有这个元素」。
+ * **两句都错**：原版 `options_v2.js` 用 `.settings-v2-status`
+ * （出现 37 次，`role=status` + `data-state`）作设置页通用状态出口。
+ * 已删除该规则；`#save-status` 改用原版类名，空态由
+ * `.settings-v2-status:empty { display:none }` 兜住（见上方）。
  */
-body.settings-v2-body .settings-v2-save-status {
-  display: block;
-  position: absolute;
-  left: -9999px;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-}
 
 /* ── 规则表行：按原版 `settings-v2-table-row` 的网格布局 ──────────────────
  *
