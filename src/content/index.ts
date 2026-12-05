@@ -2096,6 +2096,11 @@ async function translatePage(payload: {
     console.warn('[content] 无法获取设置，翻译中止')
     return
   }
+  // ⚠️ 2026-12-06（F-233/F-234）：**手动翻译也必须挂载交互式监听**。
+  // 原版 `initPage()`（`entry.js:115753`）里 `Vx(e)` 每次翻译都执行。
+  // 此前本项目只在「取消翻译」和「自动翻译」两处调，手动翻译后悬停/划词不工作。
+  // 放在 settings 解析成功之后（`mountMouseHover` 需要 `state.settings`）。
+  mountInteractiveTranslation()
 
   // 取消在途翻译（DESIGN §2.4）
   state.controller?.abort('restarted')

@@ -16673,3 +16673,82 @@ rectH=93, cx=600  →  text=39  hit,  font=8 hit,  pTag=0
 
 - 不改断言凑绿；
 - 不为变绿改产品代码（① 已证明 `Off` 语义正确；`translate.test.ts` 6/6 证明主链路正常）。
+
+---
+
+## F-233 / F-234 · 修两个真缺陷：手动翻译不挂载交互监听 + `mounted` 提前置位（v0.0.232）
+
+### 缺陷 1（F-233）：手动翻译不挂载悬停/划词监听
+
+`mountInteractiveTranslation()` 此前只在两处调用：
+
+| 位置 | 场景 |
+|---|---|
+| `content/index.ts:3094` | `clearTransientUi`（**取消翻译**时）|
+| `content/index.ts:3493` | `init()` 的**自动翻译**分支 |
+
+**`translatePage()`（手动 `translate:page` / `translate:start`）里没有。**
+
+原版 `initPage()`（`entry.js:115745-115760`）逐字：
+
+```js
+e7(e, "init");
+initialize(e);
+ADe(e);
+Vx(e);              // ← 挂载悬停 + 划词（每次翻译都执行）
+b9(e);
+await bw(e);
+```
+
+⇒ 修：在 `translatePage()` 的 `settings` 解析成功后调 `mountInteractiveTranslation()`。
+
+### 缺陷 2（F-234）：`mounted = true` 提前置位导致永久挂不上
+
+`mountMouseHover()` 里：
+
+```ts
+if (mounted) return                    // 第 2 行
+...
+if (holdKey === 'Off' && !directOnHover) {
+  mounted = true                       // ← 问题：设为已挂载，但实际没注册监听
+  return
+}
+```
+
+⇒ **第一次以 `Off` 调用后就永久挂不上**：后续配置变成 `Auto`，也被第 2 行的
+`if (mounted) return` 挡掉。
+
+原版 `Bx()`（`entry.js:37952-37972`）**没有** `mounted` 守卫：
+
+```js
+async function Bx(e) {
+  let t = ++U3e;
+  z3e();                       // ← 每次都先清理
+  if (on(e.config, "hover")) { …; return; }
+  ...
+}
+```
+
+⇒ 修：删掉 `mounted = true`，与 `!settings` 那个 return 保持一致（不标记已挂载）。
+
+### 取证方式
+
+两个缺陷都是**往 `dist/content.js` 注入日志**确认的：
+
+```
+[M] called          ← 从未打印（手动翻译后）
+[M] holdKey=Off     ← 若有打印则说明以 Off 进入
+```
+
+### 仍未闭合
+
+上述修复后，e2e 探针里 `mountInteractiveTranslation` 的日志**仍未出现**——
+说明 `translatePage` 在这次 e2e 场景里可能没走到该行，或内容脚本被二次注入
+（background 的 `ping` 失败会 `executeScript` 重注 ⇒ `isPrimaryContentInstance=false`）。
+**需内容脚本侧 CDP 断点**才能确认，已记录。
+
+### 验证
+
+`check` **2133/2133**。`e2e` 全量一度 45/47（2 个 `config-ui` 失败），
+但 `config-ui` 单跑 **2/2 全过** ⇒ 并发 flaky，与本改动无关
+（`mountInteractiveTranslation` 不触及设置页代码路径）。

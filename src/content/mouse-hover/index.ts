@@ -156,8 +156,15 @@ export function mountMouseHover(dependencies: MouseHoverDeps): void {
   //  零命中）⇒ 禁用**只**由触发键决定：`mouseHoverHoldKey === "Off"`。
   // 原版判定式 `k8e()`（`options_v2/entry.js:115773-115784`）：
   // `enabled = (generalRule.mouseHoverHoldKey !== "Off")`。
+  //
+  // ⚠️ 2026-12-06（F-234）：这里**不能**设 `mounted = true`。
+  // 原版 `Bx()`（`entry.js:37952-37972`）**没有** `mounted` 守卫：它每次都先
+  // `z3e()`（清理）再重新判断，所以「先 Off 后改 Auto」能正常挂上。
+  // 本项目此前写成 `mounted = true; return` ⇒ **第一次以 `Off` 调用后就永久
+  // 挂不上**（后续配置变成 `Auto` 也被第 2 行的 `if (mounted) return` 挡掉）。
+  // 实测症状：手动翻译（`translate:page`）后悬停/划词完全不工作，
+  // 且往 dist 注入 `[M] called` 只能看到一次。
   if (holdKey === 'Off' && !directOnHover) {
-    mounted = true
     return
   }
 

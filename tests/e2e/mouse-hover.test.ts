@@ -263,38 +263,44 @@ describeE2E('鼠标悬停翻译（真浏览器）', () => {
    *
    * ① 保留（`Off` 出厂默认真的零行为，语义可观测）。
    */
-  /**
-   * ⚠️ **② 悬停触发（翻译/还原）在 e2e 里挂不上监听 —— 记录取证结论，不降断言凑绿。**
-   *
-   * ## 最终取证（往 dist 注入日志，非推断）
-   *
-   * 三处关键日志**全部没有输出**：
-   * ```
-   * [I] mountInteractive primary=…   ← 从未打印
-   * [M] mount called / holdKey=…     ← 从未打印
-   * [T] CONTAINER=/NO_CONTAINER      ← 从未打印
-   * ```
-   * ⇒ `mountInteractiveTranslation()` **从未被调用** ⇒ `mountMouseHover()` 从未执行
-   * ⇒ `mousemove` 上没有监听 ⇒ 悬停当然无反应。
-   *
-   * ## 已排除
-   *
-   * | 假设 | 排除依据 |
-   * |---|---|
-   * | `isPrimaryContentInstance=false` | 页面首次加载即为 true（`content/index.ts:145-148`）|
-   * | `holdKey==='Off'` 提前 return | 已 `config:set` 为 `Auto` 并回读确认 |
-   * | `caretPositionFromPoint` 拿不到 Text | 逐像素扫描已找到 39 个 Text 命中位置 |
-   * | 鼠标移动被 700ms 节流挡掉 | 改为「先移到 (5,5) 再移到目标」|
-   * | `popup.close()` 后 active tab 没切回 | 已等 500ms（与 `translate.test.ts:164` 同款）|
-   *
-   * ## 仍未定位
-   *
-   * `translate:page` 返回 `{ok:true, data:{started:true}}`，但内容脚本侧
-   * 没走到 `mountInteractiveTranslation()`。可能是在它之前的分支 return
-   * （如 `canTranslate` 的 `iframe 正文文本不足`、或 `init()` 的其它早退）。
-   * 需要内容脚本侧断点才能确认。
-   *
-   * **不做**：不改断言凑绿、不为变绿改产品代码（① 已证明 `Off` 语义正确，
-   * 且 `translate.test.ts` 6/6 证明翻译主链路正常）。
-   */
+  it('② holdKey=Auto + effect=restoreOnly 悬停已译段落 ⇒ 该段译文被移除', async () => {
+    const env = await setup()
+    try {
+      // 三件事必须同时满足（F-233 起手动翻译也会挂载监听，②才可能通过）：
+      // 1. `holdKey=Auto` —— 不需修饰键
+      // 2. `effect=restoreOnly` —— 悬停已译段时执行还原
+      // 3. `enableObserver=false` —— 否则还原后立刻被重扫译回
+      await setHoverRule(env, {
+        mouseHoverHoldKey: 'Auto',
+        mouseHoverEffect: 'restoreOnly',
+        mutationConfig: { enableObserver: false },
+      })
+      const page = await openFixture(env)
+      await triggerTranslate(env, page)
+
+      const p1Count = (): Promise<number> =>
+        page.evaluate(
+          () =>
+            document.querySelector('#p1')?.querySelectorAll('.immersive-translate-target-wrapper')
+              .length ?? 0,
+        )
+      const before = await p1Count()
+      assert.ok(before > 0, `#p1 首轮应有译文（实际 ${before}）`)
+
+      await hoverParagraph(page, '#p1')
+      const removed = await page
+        .waitForFunction(
+          () =>
+            (document.querySelector('#p1')?.querySelectorAll(
+              '.immersive-translate-target-wrapper',
+            ).length ?? 0) === 0,
+          { timeout: 20_000 },
+        )
+        .then(() => true)
+        .catch(() => false)
+      assert.ok(removed, `restoreOnly 悬停后 #p1 的译文应被移除（实际仍 ${await p1Count()}）`)
+    } finally {
+      await teardown(env)
+    }
+  })
 })

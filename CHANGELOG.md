@@ -4,6 +4,51 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.232 — 2026-12-06
+
+修两个真缺陷：手动翻译不挂载交互监听 + mounted 提前置位（ALIGNMENT F-233/F-234）。
+
+**缺陷 1（F-233）：手动翻译不挂载悬停/划词监听**
+
+`mountInteractiveTranslation()` 此前只在两处调用：
+- `content/index.ts:3094` — `clearTransientUi`（**取消翻译**时）
+- `content/index.ts:3493` — `init()` 的**自动翻译**分支
+
+**`translatePage()`（手动翻译）里没有。**
+
+原版 `initPage()`（`entry.js:115753`）里 `Vx(e)` 是**每次翻译都执行**的：
+```js
+e7(e, "init"); initialize(e); ADe(e);
+Vx(e);              // ← 挂载悬停 + 划词
+b9(e); await bw(e);
+```
+⇒ 修：在 `translatePage()` 的 `settings` 解析成功后调 `mountInteractiveTranslation()`。
+
+**缺陷 2（F-234）：`mounted = true` 提前置位导致永久挂不上**
+
+```ts
+if (mounted) return                    // 第 2 行
+...
+if (holdKey === ''Off'' && !directOnHover) {
+  mounted = true                       // ← 设为已挂载，但实际没注册监听
+  return
+}
+```
+⇒ **第一次以 `Off` 调用后就永久挂不上**：后续配置变成 `Auto` 也被第 2 行挡掉。
+
+原版 `Bx()`（`entry.js:37952`）**没有** `mounted` 守卫，它每次都先 `z3e()` 清理再判断。
+⇒ 修：删掉 `mounted = true`。
+
+**取证方式**：两处都是往 `dist/content.js` 注入日志确认的（`[M] called` 从未打印）。
+
+**仍未闭合**：修复后 e2e 探针里 `mountInteractiveTranslation` 的日志仍未出现，
+说明 `translatePage` 在该场景没走到该行，或内容脚本被二次注入
+（`ping` 失败会 `executeScript` 重注 ⇒ `isPrimaryContentInstance=false`）。
+需内容脚本侧 CDP 断点才能确认，已记录。
+
+**验证**：`check` 2133/2133。`e2e` 全量 45/47（2 个 config-ui 失败），
+但 `config-ui` 单跑 2/2 全过 ⇒ 并发 flaky，与本改动无关。
+
 ## 0.0.231 — 2026-12-06
 
 推翻上轮结论：悬停②卡在「监听未挂载」（ALIGNMENT F-232 再定案）。
