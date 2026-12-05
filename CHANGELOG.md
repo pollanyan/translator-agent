@@ -4,6 +4,54 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.196 — 2026-12-05
+
+又抓到真实缺陷：**弹窗通道永远不会触发**（ALIGNMENT F-201）。
+
+**缺陷**
+
+`errorReporter.report()` 只挂在 `flush()` 抛异常的 catch 里：
+
+```ts
+try {
+  await flush()
+  errorReporter.reset()
+} catch (error) {
+  errorReporter.report({ message: ... })   // ← 唯一的上报点
+}
+```
+
+而翻译失败时 `flush()` **内部已经把错误吞掉**（走 `if (!translations)` 分支，
+不抛）⇒ catch 永远进不去 ⇒ **弹窗通道实际永远不会触发**。
+
+⇒ 0.0.191 交付的「连续失败 20 次弹窗」在真机上**不可能发生**。
+单测能过是因为它直接测 `createErrorReporter()`，没测「它是否被调用」。
+
+**修法**
+
+对齐原版 `Jnt()`（一次错误里同时做频控 + 弹窗）与 `z8e()`（批量收尾），
+在**两条失败分支**里都上报。
+
+**新增 e2e 用例（第 2 条）**
+
+「连续失败达 toastErrorMinTimes ⇒ 弹出错误弹窗」：
+
+- 阈值降到 1（出厂 20 在 e2e 里不现实）
+  - `config:set` 是浅合并 ⇒ 必须先读现有 `generalRule` 再合并
+  - 不能从 SW 内部 `chrome.runtime.sendMessage`（"Receiving end does not exist"）
+    ⇒ 开扩展页发
+- 断言：`#imt-modal-root` 出现、必须 Shadow DOM、标题「翻译服务或网络出现问题」、
+  按钮含「重试」、有 × 关闭
+
+修前失败，修后通过。
+
+**验证**：`check` 2113/2113、`e2e` **33/33**、`ui-smoke` 35/35。
+
+**环境说明（LSP 不可用）**
+
+已 `npm i -g typescript-language-server`（v6.1.0，二进制软链到位），但 `lsp`
+工具走 per-project daemon broker，其进程 PATH 在 daemon 启动时固定，
+会话内改 PATH 无效（`lsp reload` 也不行）⇒ 本会话只能用 `rg`。
 ## 0.0.195 — 2026-12-05
 
 真机 e2e 抓到一个真实缺陷：第二条失败路径不挂错误元素（ALIGNMENT F-200）。

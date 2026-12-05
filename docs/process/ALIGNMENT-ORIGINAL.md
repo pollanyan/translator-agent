@@ -14708,3 +14708,68 @@ for (const paragraph of failedByPart) mountInlineError(paragraph)
 
 > 若后续要修：把 `sleep(ms)` 换成「等具体条件」（如 `await waitFor(() => doc.querySelector('.imt-error'))`），
 > 见规则 `ts-no-test-timers`。
+
+---
+
+## F-201 · 又抓到真实缺陷：**弹窗通道永远不会触发**（v0.0.196）
+
+### 缺陷
+
+`errorReporter.report()` 只挂在 **`flush()` 抛异常的 catch 里**：
+
+```ts
+try {
+  await flush()
+  errorReporter.reset()
+} catch (error) {
+  errorReporter.report({ message: ... })   // ← 唯一的上报点
+}
+```
+
+而翻译失败时 `flush()` **内部已经把错误吞掉**（走 `if (!translations)` 分支，
+不抛）⇒ **catch 永远进不去** ⇒ **弹窗通道实际永远不会触发**。
+
+⇒ 0.0.191 交付的「连续失败 20 次弹窗」在真机上**不可能发生**。
+单测能过是因为它直接测 `createErrorReporter()`，没测「它是否被调用」。
+
+### 修法
+
+对齐原版 `Jnt()`（一次错误里同时做频控 + 弹窗）与 `z8e()`（批量收尾），
+在**两条失败分支**里都上报：
+
+```ts
+// 分支 1：整批失败
+for (const paragraph of failedParagraphs) mountInlineError(paragraph)
+errorReporter.report({ message: `翻译服务返回异常（${n} 段未译）` })
+
+// 分支 2：分片级失败（原版 z8e() 的批量收尾）
+for (const paragraph of failedByPart) mountInlineError(paragraph)
+if (failedByPart.size > 0) errorReporter.report({ message: `翻译服务返回内容无效（${n} 段未译）` })
+```
+
+### 新增 e2e 用例（第 2 条）
+
+「连续失败达 `toastErrorMinTimes` ⇒ 弹出错误弹窗」：
+
+- 把阈值降到 **1**（出厂 20 在 e2e 里不现实）
+  - `config:set` 是**浅合并** ⇒ 必须先读出现有 `generalRule` 再合并，
+    否则其余字段被 schema 默认值覆盖
+  - **不能从 SW 内部 `chrome.runtime.sendMessage`**（实测报
+    "Receiving end does not exist"）⇒ 开扩展页发
+- 断言：`#imt-modal-root` 出现、**必须用 Shadow DOM**、
+  标题 =「翻译服务或网络出现问题」、按钮含「重试」、有 × 关闭
+
+**修前该用例失败**，**修后通过**。
+
+### 验证
+
+- `check` **2113/2113**
+- `e2e` **33/33**（toast 两条用例都过）
+- `ui-smoke` 35/35
+
+### 环境说明（LSP 不可用）
+
+本会话尝试启用 `lsp`：`npm i -g typescript-language-server` 装好（v6.1.0，
+二进制在 `/opt/homebrew/bin` 与 nvm bin 都有软链），但 `lsp` 工具走
+**per-project daemon broker**，其进程 PATH 在 daemon 启动时已固定，
+会话内改 `PATH` 无效（`lsp reload` 也不行）⇒ **本会话只能用 `rg`**。

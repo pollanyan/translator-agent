@@ -199,4 +199,68 @@ describeE2E('toast：翻译失败时必须可见（真浏览器）', () => {
 
     await page.close()
   })
+
+  it('连续失败达 toastErrorMinTimes ⇒ 弹出错误弹窗（原版 Jnt()+sb()+hEe()）', async () => {
+    assert.ok(browser && server)
+    await patchFetchFail(browser)
+
+    // 把阈值降到 1：首次失败就弹窗（出厂 20 需要 20 次失败，e2e 里不现实）。
+    // ⚠️ `setSettings` 是**浅合并** ⇒ 必须带完整 generalRule，
+    // 否则其余字段会被 schema 默认值覆盖（这里只改阈值，其余取默认即可）。
+    // ⚠️ 不能从 SW 内部 `chrome.runtime.sendMessage`（接收端不存在，实测报
+    // "Receiving end does not exist"）⇒ 开一个扩展页来发。
+    const sw = browser
+      .targets()
+      .find((t) => t.type() === 'service_worker' && t.url().includes('background.js'))
+    assert.ok(sw, '应有 SW')
+    const extId = new URL(sw!.url()).host
+    const cfgPage = await browser.newPage()
+    await cfgPage.goto(`chrome-extension://${extId}/popup.html`, { waitUntil: 'domcontentloaded' })
+    const patched = await cfgPage.evaluate(async () => {
+      const cur = (await chrome.storage.local.get('config')) as {
+        config?: { generalRule?: Record<string, unknown> }
+      }
+      const rule = cur.config?.generalRule ?? {}
+      const res = (await chrome.runtime.sendMessage({
+        type: 'config:set',
+        payload: { patch: { generalRule: { ...rule, toastErrorMinTimes: 1 } } },
+      })) as { ok?: boolean }
+      return res?.ok === true
+    })
+    await cfgPage.close()
+    assert.equal(patched, true, '阈值补丁应写入成功')
+
+    const page = await browser.newPage()
+    await page.goto(`${server.url}/article.html`, { waitUntil: 'domcontentloaded' })
+    await waitForContentScript(page)
+
+    const tabId = await targetPageId(browser, 'article.html')
+    await sendFromPopup(browser, 'translate:page', { to: 'zh-CN', from: 'en' }, tabId)
+
+    // 弹窗是 Shadow DOM：root 在页面里，内容在 shadowRoot 内
+    const found = await page
+      .waitForFunction(() => document.getElementById('imt-modal-root') !== null, {
+        timeout: 30_000,
+      })
+      .then(() => true)
+      .catch(() => false)
+    assert.ok(found, '连续失败达阈值后应出现错误弹窗（#imt-modal-root）')
+
+    const modal = await page.evaluate(() => {
+      const root = document.getElementById('imt-modal-root')
+      const sr = root?.shadowRoot
+      return {
+        hasShadow: !!sr,
+        title: sr?.querySelector('.imt-modal-title')?.textContent?.trim() ?? '',
+        action: sr?.querySelector('.imt-modal-action')?.textContent?.trim() ?? '',
+        hasClose: !!sr?.querySelector('.imt-modal-close'),
+      }
+    })
+    assert.equal(modal.hasShadow, true, '弹窗必须用 Shadow DOM（原版 hEe()）')
+    assert.match(modal.title, /翻译服务或网络出现问题/, '标题应为原版 networkError 文案')
+    assert.match(modal.action, /重试/, '应有「重试全部错误段落」按钮')
+    assert.equal(modal.hasClose, true, '应有 × 关闭按钮')
+
+    await page.close()
+  })
 })

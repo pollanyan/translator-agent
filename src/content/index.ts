@@ -2596,6 +2596,14 @@ async function translatePage(payload: {
             for (const paragraph of failedParagraphs) {
               mountInlineError(paragraph)
             }
+            // ⚠️ 2026-12-05（真机 e2e 发现）：**弹窗通道此前永远不会触发** ——
+            // `errorReporter.report()` 只挂在 `flush()` 抛异常的 catch 里，
+            // 而翻译失败时 `flush()` 内部已把错误吞进这里（不抛）⇒ 永远不报。
+            // 原版 `Jnt()` 在一次错误里同时做「频控 + 弹窗」，这里对齐：
+            // 整批失败也算一次错误，交给 reporter 的 `sb()` 判定是否弹窗。
+            errorReporter.report({
+              message: `翻译服务返回异常（${failedParagraphs.size} 段未译）`,
+            })
           } else {
             // 落位（原版 `e[t].translatedTexts[n.partIndex] = i`）
             // ⚠️ 2026-12-05：**第二条失败路径**也要挂内联错误元素。
@@ -2615,6 +2623,12 @@ async function translatePage(payload: {
               partAccumulator.accept(entry.part, translation)
             })
             for (const paragraph of failedByPart) mountInlineError(paragraph)
+            if (failedByPart.size > 0) {
+              // 同上：分片级失败也要走频控（原版 `z8e()` 的批量收尾）。
+              errorReporter.report({
+                message: `翻译服务返回内容无效（${failedByPart.size} 段未译）`,
+              })
+            }
 
             // 到齐判定 + 渲染（原版 `rh()` 的 `a === o.sentenceTotalParts`）
             for (const entry of batch) {
