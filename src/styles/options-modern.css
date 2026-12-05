@@ -1583,6 +1583,17 @@ body.settings-v2-body .svc-list {
 .settings-v2-status.error {
   color: var(--settings-error);
 }
+/* 原版 `options-v2.css:796` `.settings-v2-status[data-state="error"]` */
+.settings-v2-status[data-state="error"] {
+  color: var(--settings-error);
+}
+/* ⚠️ 2026-12-05（F-216）：原版 `options-v2.css:1866`
+   `.settings-v2-general-page > .settings-v2-status:empty { display: none; }`
+   —— **空状态不占位**。此前本项目没有这条 ⇒ `#save-status` 在未保存时
+   会白占一行高度（原版是隐藏的）。 */
+.settings-v2-status:empty {
+  display: none;
+}
 
 /* ==========================================================================
    「基本设置」按原版 v1.35.4 的**卡片结构**重排（2026-11-28 · ALIGNMENT F-095）

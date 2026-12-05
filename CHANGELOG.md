@@ -4,6 +4,43 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.211 — 2026-12-05
+
+`#save-status` 对齐原版类名 + 补 `:empty` 隐藏规则（ALIGNMENT F-216 续）。
+
+**二次更正：`#save-status` 是原版形态，不是「toast 的临时替代」**
+
+上一版我写「原版用 toast，这是可访问性补充」—— 又错了。实测原版
+`options_v2.js:2400701` 保存失败分支：
+
+```jsx
+c("p", { class: "settings-v2-status", "data-state": g, role: "status", children: [...] })
+```
+
+`settings-v2-status` 在原版 `options_v2.js` 里出现 **37 次** —— 它是设置页**通用**的
+状态出口（`role=status` + `data-state`），不是 toast。
+
+**修的两处**
+
+1. 类名 `settings-v2-save-status`（自造、CSS 无定义）→ `settings-v2-status`（原版名）
+2. 补原版 `options-v2.css:1866` 的隐藏规则：
+
+```css
+.settings-v2-status:empty { display: none; }
+.settings-v2-status[data-state="error"] { color: var(--settings-error); }
+```
+
+此前缺 `:empty` ⇒ `#save-status` 未保存时白占一行高度（原版隐藏）。
+
+**验证时踩的坑**
+
+改完 CSS 后 `test:ui` 报「控件 353」（此前 414），一度以为误伤。
+实测 3 次稳定在 **414** —— **353 是 `npm run build` 未完成的中间态**
+（build 先 `rm -r dist/` 再打包，此时跑 smoke 就读到半成品）。
+
+⇒ `npm run build` 必须等真的结束，再跑 `test:ui`。
+
+`check` 2119/2119、`e2e` 40/40、`ui-smoke` 35/35（414 控件）。
 ## 0.0.210 — 2026-12-05
 
 修正「legacy 外壳」的错误措辞 + 核实全局保存按钮（ALIGNMENT F-216）。

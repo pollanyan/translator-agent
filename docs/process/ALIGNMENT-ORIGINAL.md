@@ -15639,12 +15639,52 @@ legacy 外壳，只有这一个地方，还是所有地方都是？」
 `node tools/audit-options-vs-original.mjs ours` 渲染后扫「含『保存』的行」
 ⇒ **0 条**。即设置项本身没有保存按钮，全部改即存。
 
-### 唯一保留的「保存状态出口」及其原因
+### `#save-status` 是**原版形态**（二次更正）
 
-`#save-status`（`role=status`）不是按钮、**不占布局**（绝对定位 / `display:contents`）：
-- 原版用 **toast** 告知保存结果；
-- 本项目 toast 子系统在 2026-12-05 才补齐（F-197~F-203），此前只能用一个
-  `role=status` 的 span 兜住「保存成功 / 失败」的可访问性播报。
+我上一版写「原版用 toast、这是可访问性补充」——**又错了**。实测原版
+`options_v2.js` 的保存失败分支：
 
-⇒ 这是**可访问性补充**，不是「原版没有的保存按钮」。
+```jsx
+c("p", {
+  class: "settings-v2-status",
+  "data-state": g,           // 'idle' | 'saving' | 'error'
+  role: "status",
+  children: [
+    g === "saving" && c(An, { compact: !0 }),
+    g === "error" && o("settingsV2.general.saveError"),
+  ],
+})
+```
+
+原版 `options_v2.js` 里 **`settings-v2-status` 出现 37 次** —— 它是设置页**通用**的
+状态出口（`role=status` + `data-state`），不是 toast。
+
+⇒ `#save-status` 对应原版这条，**形态正确**（`role="status"`、`aria-live="polite"`）。
+
+⚠️ 遗留小问题：我方该类名写成 `settings-v2-save-status`（2 处），
+而原版是 `settings-v2-status`（我方另有 9 处用了原版名）——
+**且 `.settings-v2-save-status` 在 CSS 里没有定义**（孤立类名）。
 `check` 2119/2119（代码零改动，仅修正文档）。
+
+### 补齐 `:empty` 隐藏规则（原版 `options-v2.css:1866`）
+
+```css
+.settings-v2-general-page > .settings-v2-status:empty { display: none; }
+```
+
+我方此前**缺这条** ⇒ `#save-status` 在未保存时白占一行高度（原版是隐藏的）。
+已补：
+
+```css
+.settings-v2-status[data-state="error"] { color: var(--settings-error); }
+.settings-v2-status:empty { display: none; }
+```
+
+### 验证时的一个陷阱
+
+改完 CSS 后 `test:ui` 报「控件 353」（此前 414），一度以为误伤。
+实测 3 次复现稳定在 **414**——**353 是 `npm run build` 尚未完成的中间态**
+（build 先 `rm -r dist/` 再打包，恰好在此时跑 smoke 就读到半成品）。
+
+⇒ **`npm run build` 必须等它真的结束，再跑 `test:ui`**。
+`check` 2119/2119、`e2e` 40/40、`ui-smoke` 35/35（414 控件）。
