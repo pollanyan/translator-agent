@@ -14226,3 +14226,66 @@ await R(`service:${W.serviceId}`, q => HY(zY(q), W.serviceId, shortcut), {replac
 - 原版：该页根本没有 `.settings-v2-panel`（hash 切换后 `panels: []`）
 
 两侧 DOM 结构不同 ⇒ 段级高度对比不适用。已从「差异」改为「测量口径不可比」，**不臆测**。
+
+---
+
+## F-195 · parity 报告「真缺口」口径收紧（v0.0.189）
+
+### 问题 1：终端提示串把两类混在一起
+
+旧：
+
+```js
+`B 本项目零消费: ${deadConfig.length} 个（其中原版也读取的 = N 个真缺口）
+ → ${deadConfig.slice(0, 10).join(', ')}`
+```
+
+`deadConfig.slice(0,10)` 是**全部零消费**字段，而「真缺口」只是其中一部分
+⇒ 读者会把 14 个出厂死配置也当成真缺口（实测输出里 8 个死配置紧跟在
+「真缺口」字样后面）。
+
+现在分开两行：
+
+```
+B 本项目零消费: 21 个（原版也读取的真缺口 6 个，其余 15 个是出厂死配置）
+B 真缺口 → aiTranslatedCheck, enableServerDetectLanguage, runtimePressureToast,
+          settingsPageVariant, toastErrorMinTimes, waitForSelectorsTimeout
+```
+
+### 问题 2：已定性的「架构差异」仍算真缺口
+
+`longHtmlTextLength` 在 F-181 已定性为**架构差异**
+（控制译文提交队列的 `commitMode`，本项目无提交队列 ⇒ 无落点），
+但报告仍把它列为「真缺口（待处理）」⇒ 会误导后来者去补。
+
+新增 `ARCHITECTURAL_DIFFS` 集合（当前仅 `longHtmlTextLength`），
+从真缺口里排除。**不改变任何判定逻辑本身**（`originalReads` 不变）。
+
+### 问题 3：报告表格只有「原版读取 是/否」，没有「该怎么处理」
+
+新增第 3 列「判定」，取值三类之一：
+
+| 判定 | 含义 |
+|---|---|
+| 出厂死配置 | 原版也不读（`originalReads() === false`） |
+| 架构差异（无落点） | 原版读、但本项目无对应子系统 |
+| **真缺口（待处理）** | 原版读、本项目该补 |
+
+### 结果
+
+真缺口 **7 → 6**（`longHtmlTextLength` 归入架构差异），且 6 个全部已定性：
+
+| 字段 | 定性 | 依赖 |
+|---|---|---|
+| `aiTranslatedCheck` | 不可复刻（大陆渠道专属提示） | 地区分发 |
+| `runtimePressureToast` | 零行为（出厂 `{enabled:false}`） | — |
+| `toastErrorMinTimes` | **真实缺口** | toast 子系统（待裁决） |
+| `enableServerDetectLanguage` | 依赖原版后端 | 服务端检测 |
+| `settingsPageVariant` | 只有 modern 版 | legacy 分支 |
+| `waitForSelectorsTimeout` | 未实现机制 | `waitForSelectors` 本体缺失 |
+
+⇒ **只有 `toastErrorMinTimes` 一项真正待处理，且已包含在 toast 方案里。**
+
+### 防漂移
+
+新增契约测试（第 9 条）：B 段表格必须有三列，且每行判定必须是三类之一。

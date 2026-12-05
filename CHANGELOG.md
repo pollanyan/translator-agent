@@ -4,6 +4,61 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.189 — 2026-12-05
+
+parity 报告「真缺口」口径收紧（ALIGNMENT F-195）。
+
+**问题 1：终端提示串把两类混在一起**
+
+旧输出：
+
+```
+B 本项目零消费: 21 个（其中原版也读取的 = 7 个真缺口）→ additionalSelectors, aiTranslatedCheck, …
+```
+
+`deadConfig.slice(0,10)` 是**全部零消费**字段，而「真缺口」只是其中一部分
+⇒ 读者会把 8 个出厂死配置也当成真缺口。
+
+现在分开两行：
+
+```
+B 本项目零消费: 21 个（原版也读取的真缺口 6 个，其余 15 个是出厂死配置）
+B 真缺口 → aiTranslatedCheck, enableServerDetectLanguage, runtimePressureToast, …
+```
+
+**问题 2：已定性的「架构差异」仍算真缺口**
+
+`longHtmlTextLength` 在 F-181 已定性为架构差异（控制译文提交队列
+`commitMode`，本项目无提交队列 ⇒ 无落点），但报告仍列为「真缺口（待处理）」
+⇒ 会误导后来者去补。新增 `ARCHITECTURAL_DIFFS` 集合排除它。
+**不改 `originalReads` 判定逻辑本身。**
+
+**问题 3：报告表格只有「原版读取 是/否」，没有「该怎么处理」**
+
+新增第 3 列「判定」：
+
+| 判定 | 含义 |
+|---|---|
+| 出厂死配置 | 原版也不读 |
+| 架构差异（无落点） | 原版读、但本项目无对应子系统 |
+| **真缺口（待处理）** | 原版读、本项目该补 |
+
+**结果：真缺口 7 → 6，且 6 个全部已定性**
+
+| 字段 | 定性 |
+|---|---|
+| `aiTranslatedCheck` | 不可复刻（大陆渠道专属） |
+| `runtimePressureToast` | 零行为（出厂关闭） |
+| `toastErrorMinTimes` | **真实缺口**（toast 子系统，待裁决） |
+| `enableServerDetectLanguage` | 依赖原版后端 |
+| `settingsPageVariant` | 只有 modern 版 |
+| `waitForSelectorsTimeout` | 未实现机制 |
+
+⇒ **只有 `toastErrorMinTimes` 一项真正待处理，已包含在 toast 方案里。**
+
+新增契约测试（第 9 条）：B 段表格必须三列，每行判定必须是三类之一。
+
+`check` 2087/2087（+1）。
 ## 0.0.188 — 2026-12-05
 
 「指定翻译服务」的实现成本评估（ALIGNMENT F-194）。

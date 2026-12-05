@@ -100,11 +100,30 @@ test('B 段「原版读取=是」的字段必须有逐条定性', async () => {
   )
   const triage = await readFile(join(root, 'docs', 'process', 'PARITY-B-TRIAGE.md'), 'utf8')
   const bSection = report.slice(report.indexOf('## B.'), report.indexOf('## C.'))
-  // 只取标为 **是** 的行
-  const fields = [...bSection.matchAll(/^\| `([A-Za-z_$][A-Za-z0-9_$]*)` \| \*\*是\*\* \|$/gm)].map(
-    (m) => m[1],
-  )
+  // 只取标为「原版读取=**是**」的行（新表头：| 字段 | 原版读取 | 判定 |）
+  const fields = [
+    ...bSection.matchAll(/^\| `([A-Za-z_$][A-Za-z0-9_$]*)` \| \*\*是\*\* \| [^|]+ \|$/gm),
+  ].map((m) => m[1])
   assert.ok(fields.length > 0, 'B 段应当有「原版读取=是」的字段')
   const missing = fields.filter((f) => !triage.includes(f))
   assert.deepEqual(missing, [], `以下字段未在 PARITY-B-TRIAGE.md 中定性: ${missing.join(', ')}`)
+})
+
+test('B 段表格必须给出「判定」列，不能只列「原版读取」', async () => {
+  const report = await readFile(
+    join(root, 'docs', 'process', 'reports', 'PARITY-WIRING-REPORT.md'),
+    'utf8',
+  )
+  const bSection = report.slice(report.indexOf('## B.'), report.indexOf('## C.'))
+  // 表头必须有三列：字段 / 原版读取 / 判定
+  assert.match(bSection, /\| 字段 \| 原版读取 \| 判定 \|/, 'B 段表头应有「判定」列')
+  // 每一行都必须有判定值，且三类之一
+  const rows = [...bSection.matchAll(/^\| `([A-Za-z_$][A-Za-z0-9_$]*)` \| [^|]+ \| ([^|]+) \|$/gm)]
+  assert.ok(rows.length > 0, 'B 段应至少有一行')
+  const bad = rows.filter((m) => !/出厂死配置|架构差异|真缺口/.test(m[2]))
+  assert.deepEqual(
+    bad.map((m) => m[1]),
+    [],
+    '以下字段的判定不属于三类（死配置/架构差异/真缺口）',
+  )
 })

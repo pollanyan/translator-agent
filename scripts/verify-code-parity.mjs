@@ -305,6 +305,17 @@ function originalReads(field) {
   return re.test(originalSourceText)
 }
 
+/**
+ * 「本项目零消费」里**原版确实读取**、且**仍需处理**的那些 —— 真缺口。
+ *
+ * ⚠️ 2026-12-05（F-195）：排除三类已定性的（详见 `PARITY-B-TRIAGE.md`）：
+ * - 出厂死配置（`originalReads() === false`）
+ * - **架构差异**：本项目无对应子系统、无落点（如 `longHtmlTextLength` 依赖提交队列）
+ * - **已裁决不复刻**
+ */
+const ARCHITECTURAL_DIFFS = new Set(['longHtmlTextLength'])
+const trueGaps = deadConfig.filter((k) => originalReads(k) === true && !ARCHITECTURAL_DIFFS.has(k))
+
 // —— C. 导出函数零调用（排除自身定义与测试文件） ——
 const exported = new Map()
 for (const [f, text] of sources) {
@@ -382,11 +393,17 @@ const lines = [
   '',
   ...(deadConfig.length
     ? [
-        '| 字段 | 原版读取 |',
-        '|---|---|',
+        '| 字段 | 原版读取 | 判定 |',
+        '|---|---|---|',
         ...deadConfig.map((k) => {
           const read = originalReads(k)
-          return `| \`${k}\` | ${read === null ? '（无原版源码）' : read ? '**是**' : '否'} |`
+          const readCell = read === null ? '（无原版源码）' : read ? '**是**' : '否'
+          const verdict = !read
+            ? '出厂死配置'
+            : ARCHITECTURAL_DIFFS.has(k)
+              ? '架构差异（无落点）'
+              : '**真缺口（待处理）**'
+          return `| \`${k}\` | ${readCell} | ${verdict} |`
         }),
       ]
     : ['（无）']),
@@ -455,7 +472,13 @@ await writeFile(join(reportDir, 'PARITY-WIRING-REPORT.md'), lines.join('\n') + '
 
 console.log(`[verify:parity] A 原版读取但本项目零出现: ${missingFields.length} 个候选`)
 console.log(
-  `[verify:parity] B 本项目零消费: ${deadConfig.length} 个（其中原版也读取的 = ${deadConfig.filter((k) => originalReads(k) === true).length} 个真缺口，见 F-043）${deadConfig.length ? '→ ' + deadConfig.slice(0, 10).join(', ') : ''}`,
+  // ⚠️ 2026-12-05（F-195）：旧提示串把「零消费」的**全部**字段跟在「真缺口」后面
+  // （`deadConfig.slice(0,10)`），读者会以为列出的是真缺口 —— 实际 21 个里只有 7 个是。
+  // 现在分开列：真缺口 / 死配置各占一行。
+  `[verify:parity] B 本项目零消费: ${deadConfig.length} 个（原版也读取的真缺口 ${trueGaps.length} 个，其余 ${deadConfig.length - trueGaps.length} 个是出厂死配置）`,
+  trueGaps.length
+    ? `[verify:parity] B 真缺口 → ${trueGaps.join(', ')}`
+    : '[verify:parity] B 真缺口 → （无）',
 )
 console.log(
   `[verify:parity] C 生产零调用: ${unwired.length} 个 ${
