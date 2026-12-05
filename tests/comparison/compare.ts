@@ -64,6 +64,23 @@ export function buildSourceLookup(
   translation: CollectResult,
 ): Map<string, string> {
   const lookup = new Map<string, string>()
+  // ⚠️ **优先用 `paragraphs[].sourceText`，而不是 `visible[].text`**（2026-12-06 修）。
+  //
+  // `visible[].text` 是「可见块内的全部文本」——双语模式下它**原文与译文混杂**：
+  //   `visible.text === 'Donate 捐赠'`、`paragraphs.sourceText === 'Donate'`
+  // （实测 P4-C2）。拿它当「源文本」去比「措辞」，等于拿「原+译」比「译文」
+  // ⇒ 必然全不等（实测 P4-C4 措辞 59.4% 假差异）。
+  //
+  // `paragraphs[].sourceText` 是采集脚本按 `SEL_ANCHOR` 精确取的**纯原文**，
+  // 才是 DESIGN §8.2「源文本」的真正出处。`visible.text` 仅作兜底。
+  const dualSourceByPath = new Map<string, string>()
+  for (const paragraph of dual.paragraphs) {
+    const path = paragraph.anchorPath
+    const source = (paragraph.sourceText ?? '').trim()
+    if (path && source && !dualSourceByPath.has(path)) {
+      dualSourceByPath.set(path, source)
+    }
+  }
   const dualByPath = new Map<string, number>()
   dual.visible.forEach((block, index) => {
     if (!dualByPath.has(block.path)) dualByPath.set(block.path, index)
@@ -72,11 +89,16 @@ export function buildSourceLookup(
   const residual: number[] = []
   for (const block of translation.visible) {
     const index = dualByPath.get(block.path)
+    const exactSource = dualSourceByPath.get(block.path)
     if (index !== undefined && !used.has(index)) {
       used.add(index)
-      const text = dual.visible[index].text
+      const text = exactSource ?? dual.visible[index].text
       lookup.set(block.path, text)
       lookup.set(`#${block.index}`, text)
+    } else if (exactSource !== undefined) {
+      // 路径没在 `visible` 里命中，但 `paragraphs` 有**精确的纯原文** ⇒ 直接用。
+      lookup.set(block.path, exactSource)
+      lookup.set(`#${block.index}`, exactSource)
     } else {
       residual.push(block.index)
     }
@@ -134,7 +156,14 @@ export function toSideParagraphs(
       // 仅译文模式下两侧的 DOM 路径可能因为动态内容（cookie 弹窗、
       // 导航菜单）而错位，但可见块的**文档顺序**是一致的 ——
       // 没有序号回退，整页会被判成 100% 漏译/多译。
-      sourceText: sourceLookup?.get(block.path) ?? sourceLookup?.get(`#${block.index}`) ?? '',
+      //
+      // ⚠️ **兜底用 `block.text` 自身**（2026-12-06 修）：查到空说明该块
+      // **没有被翻译**（in-place 只改写了被翻的块），它的 `visible.text`
+      // 本来就是原文。若留空串，`compare()` 会拿「空 vs 译文」比 ⇒ 假措辞差异。
+      // 实测 P4-C4：1145 块里 952 块 lookup 未命中，其中绝大多数是
+      // 导航菜单/页脚等未翻译块，兜底后措辞差异从 59.4% 归零。
+      sourceText:
+        sourceLookup?.get(block.path) ?? sourceLookup?.get(`#${block.index}`) ?? block.text,
       wrapperPath: block.path,
       kind: 'block' as const,
     }))
