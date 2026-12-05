@@ -14971,3 +14971,60 @@ await flush(60)
 
 **「偶发失败」不是可以跳过的理由** —— 门禁的价值就在于可信。
 一个 3 次里挂 1 次的门禁，等于没有门禁（每次绿灯都有 33% 概率是运气）。
+
+---
+
+## F-206 · `config:set` 浅合并的静默丢数据风险 + 存储层防护（v0.0.200）
+
+### 风险实证
+
+`setSettings` 顶层是**浅合并**。若调用方只传片段：
+
+```ts
+patchConfig({ generalRule: { toastErrorMinTimes: 5 } })   // 只传一个字段
+```
+
+`schema` 会为其余 95 个字段补**默认值** ⇒ 用户的设置被静默重置。
+
+实测（真实跑通）：
+
+```
+用户设 paragraphMinTextCount = 42
+→ patch({ generalRule: { toastErrorMinTimes: 5 } })
+→ paragraphMinTextCount 变成 2（默认值）❌
+```
+
+### 现状：产品代码 5 处都写对了，但没有防护
+
+`src/ui/options/index.ts` 里 5 处 `generalRule` patch **全部**展开
+`...currentGeneralRule`（行 3157 / 4042 / 5537 / 5972 + 1 处注释说明）。
+注释里也写着「只传片段会把其余几十个字段重置成默认值」——
+说明这个坑**历史上踩过**。
+
+但**没有防护**：将来任何人写错一处，就静默丢用户数据，且**不会报错**。
+
+### 修法：存储层兜住
+
+`ConfigStore.setSettings()` 对 `generalRule` 做**深合并**：
+
+```ts
+if (patch.generalRule && current.settings.generalRule) {
+  merged.generalRule = { ...current.settings.generalRule, ...patch.generalRule }
+}
+```
+
+只兜 `generalRule`（最大、字段最多的对象，且是唯一有多处片段传参的）；
+`selectionTranslation` 等更深层按调用方整体替换 —— 层级更深时
+「部分替换」语义本身有歧义，不做猜测。
+
+### 防护测试（2 条，`tests/background/config-store.test.ts`）
+
+1. **只传片段 ⇒ 不冲掉其余用户设置**（复现上表的丢数据场景）
+2. **传完整 `generalRule` ⇒ 正常整体覆盖**（不影响既有语义）
+
+### 验证
+
+`check` **2115/2115**（+2）、`ui-smoke` 35/35。
+
+⚠️ `e2e` 有一项 `config-ui` 超时，单独跑 3 次全过 ⇒ **并发负载下的 flaky**
+（多测试文件各起浏览器，30s 超时在高负载时不够），非本轮引入，另行处理。

@@ -4,6 +4,50 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.200 — 2026-12-05
+
+`config:set` 浅合并的静默丢数据风险 + 存储层防护（ALIGNMENT F-206）。
+
+**风险实证**
+
+`setSettings` 顶层是**浅合并**。若调用方只传片段：
+
+```ts
+patchConfig({ generalRule: { toastErrorMinTimes: 5 } })   // 只传一个字段
+```
+
+schema 会为其余 95 个字段补**默认值** ⇒ 用户的设置被静默重置。实测：
+
+```
+用户设 paragraphMinTextCount = 42
+→ patch({ generalRule: { toastErrorMinTimes: 5 } })
+→ paragraphMinTextCount 变成 2（默认值）❌
+```
+
+**现状：产品代码 5 处都写对了，但没有防护**
+
+`src/ui/options/index.ts` 里 5 处 `generalRule` patch 全部展开
+`...currentGeneralRule`。注释里也写着「只传片段会把其余几十个字段重置成默认值」
+——说明这个坑历史上踩过。
+
+但**没有防护**：将来任何人写错一处，就静默丢用户数据，且不会报错。
+
+**修法：存储层兜住**
+
+`ConfigStore.setSettings()` 对 `generalRule` 做**深合并**。
+只兜 `generalRule`（最大、字段最多的对象，且是唯一有多处片段传参的）；
+`selectionTranslation` 等更深层按调用方整体替换 —— 层级更深时
+「部分替换」语义本身有歧义，不做猜测。
+
+**防护测试（2 条）**
+
+1. 只传片段 ⇒ 不冲掉其余用户设置（复现丢数据场景）
+2. 传完整 `generalRule` ⇒ 正常整体覆盖（不影响既有语义）
+
+**验证**：`check` **2115/2115**（+2）、`ui-smoke` 35/35。
+
+⚠️ `e2e` 有一项 `config-ui` 超时，单独跑 3 次全过 ⇒ 并发负载下的 flaky
+（多测试文件各起浏览器，30s 超时在高负载时不够），非本轮引入，另行处理。
 ## 0.0.199 — 2026-12-05
 
 修掉长期 flaky + 补第 6 条 e2e + 文档与 skill 同步（ALIGNMENT F-204 / F-205）。

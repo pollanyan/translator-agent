@@ -159,3 +159,37 @@ describe('ConfigStore · userSettings 保留内置提供商覆盖配置', () => 
     )
   })
 })
+
+describe('setSettings 的 generalRule 深合并（2026-12-05 防护）', () => {
+  it('只传 generalRule 片段 ⇒ 不冲掉其余用户设置', async () => {
+    const { area } = makeArea()
+    const store = new ConfigStore(area)
+
+    // 1) 用户先改一个非默认值
+    await store.setSettings({ generalRule: { paragraphMinTextCount: 42 } })
+    const step1 = await store.getSettings()
+    assert.equal(step1.settings.generalRule.paragraphMinTextCount, 42, '应写入 42')
+
+    // 2) 调用方**只传片段**（错误写法）—— 必须被存储层兜住
+    await store.setSettings({ generalRule: { toastErrorMinTimes: 5 } })
+    const step2 = await store.getSettings()
+
+    assert.equal(step2.settings.generalRule.paragraphMinTextCount, 42, '用户值不得被重置')
+    assert.equal(step2.settings.generalRule.toastErrorMinTimes, 5, '新值应写入')
+  })
+
+  it('传完整 generalRule ⇒ 正常整体覆盖（不影响既有语义）', async () => {
+    const { area } = makeArea()
+    const store = new ConfigStore(area)
+    await store.setSettings({ generalRule: { paragraphMinTextCount: 42 } })
+    const cur = (await store.getSettings()).settings.generalRule
+
+    // 调用方展开全部字段后再传（UI 侧 5 处都是这个写法）
+    await store.setSettings({
+      generalRule: { ...cur, paragraphMinTextCount: 7 },
+    })
+    const after = (await store.getSettings()).settings
+    assert.equal(after.generalRule.paragraphMinTextCount, 7)
+    assert.equal(after.generalRule.toastErrorMinTimes, cur.toastErrorMinTimes, '其余字段保持')
+  })
+})

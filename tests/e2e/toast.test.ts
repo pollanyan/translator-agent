@@ -356,9 +356,7 @@ describeE2E('toast：翻译失败 / 频控 / 重试 / 同语言（真浏览器�
       assert.ok(failed, '应先出现内联错误元素（证明失败分支执行过）')
 
       // 出厂阈值 20 ⇒ 第 1~19 次都不该弹窗
-      const opened = await page.evaluate(
-        () => document.getElementById('imt-modal-root') !== null,
-      )
+      const opened = await page.evaluate(() => document.getElementById('imt-modal-root') !== null)
       assert.equal(
         opened,
         false,

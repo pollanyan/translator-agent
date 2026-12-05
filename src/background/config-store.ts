@@ -53,10 +53,39 @@ export class ConfigStore {
     }
   }
 
-  /** 写入用户设置（合并到现有值）。 */
+  /**
+   * 写入用户设置（合并到现有值）。
+   *
+   * ⚠️ **`generalRule` 必须深合并**（2026-12-05 实证）：
+   * 顶层是浅合并；若调用方只传 `{ generalRule: { toastErrorMinTimes: 5 } }`，
+   * 其余 95 个字段会被 schema 默认值**静默重置**。实测：
+   *
+   * ```
+   * 用户设 paragraphMinTextCount = 42
+   * → patch({ generalRule: { toastErrorMinTimes: 5 } })
+   * → paragraphMinTextCount 变成 2（默认值）❌
+   * ```
+   *
+   * 当前 UI 侧 5 处调用都正确展开了 `...currentGeneralRule`，但**没有防护**——
+   * 将来任何人写错就会静默丢用户数据。这里在存储层兜住。
+   */
   async setSettings(patch: Record<string, unknown>): Promise<UserSettings> {
     const current = await this.getSettings()
     const merged = { ...current.settings, ...patch }
+    // 深合并 `generalRule`：调用方传片段也不会冲掉其余字段。
+    // （`selectionTranslation` 等嵌套对象仍按调用方传入的整体替换 —— 那些
+    //  调用点已各自展开，且层级更深时「部分替换」语义本身有歧义，不做猜测。）
+    if (
+      patch.generalRule &&
+      typeof patch.generalRule === 'object' &&
+      current.settings.generalRule &&
+      typeof current.settings.generalRule === 'object'
+    ) {
+      merged.generalRule = {
+        ...current.settings.generalRule,
+        ...(patch.generalRule as Record<string, unknown>),
+      }
+    }
     const { settings, diagnostics } = parseUserSettings(merged)
     await this.area.set({ [STORAGE_KEYS.config]: settings })
     this.cached = settings
