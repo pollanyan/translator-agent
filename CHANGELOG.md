@@ -4,6 +4,47 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.243 — 2026-12-06
+
+修：整页口径残留 `default-translate` ⇒ 标题漏译（ALIGNMENT F-243）。
+
+**真机实测**（维基 `Translation` 页，仅译文 + Bing）
+
+| 项 | 原版 | 我方（修复前）|
+|---|---|---|
+| `<header default-translate>` | `[null, null]` | `["no", null]` ❌ |
+| `[default-translate]` 总数 | 1（只有 footer）| 3 ❌ |
+| `#firstHeading` | `"翻译"` | `"Translation"` ❌ |
+
+**根因：先 `main` 后 `body` 时属性残留**
+
+原版 `uot()`（`entry.js:25894`）只在 `translationArea === "main"` 时调 `uye()`
+打标，**从不在 body 口径打标** ⇒ 天然无残留。
+
+我方 `if (translationArea === 'main')` 判断正确，但同一页面先跑 `main`
+（默认口径）再切 `body`（整页命令）时，上一轮写的 `default-translate` /
+`header` / `side` 不会被清掉 ⇒ 整页口径下 `<header>` 仍被排除。
+
+**修复**
+
+`src/content/index.ts` 的 `else`（body）分支新增清理：从
+`generalRule.initialSelectorGlobalAttributes` 收集要写的属性名，
+只从 `[default-translate], [header], [side]` 移除这些名字。
+
+**验证（真机，先 main 后 body）**
+
+```
+after main: {"h1":"Translation", "anyDT":3}          ← 正确
+after body: {"h1":"翻译", "anyDT":0, "hdr":[null,null]}  ← 与原版一致
+```
+
+修复前 `after body` 是 `h1: "Translation"`、`anyDT: 3`。
+
+**顺带澄清**：P4-C4 的「措辞 59.4%」也是同一残留所致——
+真机复核原版同样不翻导航菜单，两侧覆盖面一致。
+
+`check` 2134/2134。
+
 ## 0.0.242 — 2026-12-06
 
 仅译文「措辞 59.4%」彻底溯源：覆盖面差异，非质量缺陷（ALIGNMENT 新增章节）。

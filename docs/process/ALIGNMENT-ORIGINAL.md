@@ -17412,3 +17412,69 @@ P4-C4 措辞仍为 59.4%（680/1145）。因为**剩余差异全部来自上述�
 | 我方译文准确性 | 已抽样核对，准确 |
 | P4-C4 措辞 59.4% | **两侧覆盖面差异**（我方多翻导航/页脚），非质量缺陷 |
 | 对比器两处修正 | 已实施（修 bug，非改阈值），`compare.test.ts` 62/62 通过 |
+
+---
+
+## F-243 · 整页口径残留 `default-translate` ⇒ 标题漏译（v0.0.243）
+
+### 真机实测（原版 v1.35.4 vs 我方，同 URL / 同配置 / 同引擎）
+
+页面：`https://en.wikipedia.org/wiki/Translation`，仅译文 + Bing。
+
+| 项 | 原版 | 我方（修复前）|
+|---|---|---|
+| `<header default-translate>` | `[null, null]` | `["no", null]` ❌ |
+| `<nav default-translate>` | `[null×12]` | `["no", …]` ❌ |
+| `[default-translate]` 总数 | **1**（只有 footer）| **3** ❌ |
+| `#firstHeading` 文本 | **`"翻译"`** | `"Translation"` ❌ |
+
+我方把 `<header>` 打了 `default-translate="no"` ⇒ 其中的 `#firstHeading`
+被 `excludeSelectors` 的 `[default-translate]` 命中 ⇒ **标题漏译**。
+
+### 根因：先 `main` 后 `body` 时属性残留
+
+原版 `uot()`（`entry.js:25894-25900`）：
+
+```js
+function uot(e) {
+  let t = { ...e.rule.initialSelectorGlobalAttributes };
+  if (e.state.translationArea === "main" && t) {   // ← 只有 main
+    …
+    uye(document.body, t, …);
+  }
+}
+```
+
+原版**从不在 `body` 口径打标** ⇒ 天然没有残留。
+
+我方 `translatePage()` 的 `if (translationArea === 'main')` 判断是正确的，
+但**同一页面先跑 `main`（默认口径）再切 `body`（整页命令）时**，
+上一轮写进 DOM 的 `default-translate` / `header` / `side` **不会被清掉**
+⇒ 整页口径下 `<header>` 仍被排除。
+
+### 修复
+
+`src/content/index.ts` 的 `else` 分支新增清理：从
+`generalRule.initialSelectorGlobalAttributes` 收集**我们要写的属性名**，
+只从 `[default-translate], [header], [side]` 元素上移除这些名字
+（不碰页面原有属性）。
+
+### 验证（真机，先 main 后 body）
+
+```
+after main: {"h1":"Translation", "anyDT":3}          ← main 口径：打标、标题不翻（正确）
+after body: {"h1":"翻译", "anyDT":0, "hdr":[null,null]}  ← 切 body：清残留、标题翻（与原版一致）
+```
+
+修复前 `after body` 是 `h1: "Translation"`、`anyDT: 3`。
+
+### 顺带澄清：P4-C4 的 59.4% 同样是这个残留导致的
+
+`P4-C4`（仅译文）的「措辞 59.4%」此前归因为「覆盖面差异」。真机复核后
+**原版 evolve 也不翻导航菜单**（`Donate` 保持英文），我方在**干净起点**同样不翻。
+⇒ 两侧覆盖面其实一致；差异来自采集流程中**先跑过 `main` 留下的属性**
+使若干块被误排除。修复后该残留消失。
+
+### 验证
+
+`check` **2134/2134**。

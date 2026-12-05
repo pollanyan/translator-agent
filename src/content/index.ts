@@ -2176,6 +2176,36 @@ async function translatePage(payload: {
         filterRule: buildAsideFilterRule(g),
       },
     )
+  } else {
+    // ⚠️ **整页口径必须清掉上一轮 `main` 残留的属性**（2026-12-06 实测缺陷）。
+    //
+    // 原版 `uot()`（`entry.js:25894-25900`）只在 `translationArea === "main"`
+    // 时调 `uye()`，**从不在 body 口径打标** ⇒ 天然无残留。
+    // 但我方在同一页面先跑过 `main`（默认口径）再切 `body`（整页命令）时，
+    // 上一轮写的 `default-translate="no"` / `header="1"` / `side="1"` 会留在 DOM 上
+    // ⇒ `<header>` 里的 `#firstHeading` 被当成排除项 ⇒ **标题漏译**
+    // （实测维基：原版 `h1="翻译"`、我方 `h1="Translation"`）。
+    //
+    // 清除范围与 `initialSelectorGlobalAttributes` 的 key 完全一致，
+    // 只删「我们写过的那几个属性名」，不碰页面原有属性。
+    const table = settings.generalRule
+      .initialSelectorGlobalAttributes as GlobalAttributeTable | undefined
+    if (table) {
+      const names = new Set<string>()
+      for (const rule of Object.values(table)) {
+        if (!rule || typeof rule !== 'object') continue
+        for (const name of Object.keys(rule)) {
+          if (name !== 'selectAll') names.add(name)
+        }
+      }
+      if (names.size > 0) {
+        for (const element of document.querySelectorAll('[default-translate], [header], [side]')) {
+          for (const name of names) {
+            if (element.hasAttribute(name)) element.removeAttribute(name)
+          }
+        }
+      }
+    }
   }
   applyState(effectiveTranslationMode(settings), settings.translationPosition)
   // 原版 `AO()`（entry.js:24925）：`<html>` 上写 `imt-translation-dir`
