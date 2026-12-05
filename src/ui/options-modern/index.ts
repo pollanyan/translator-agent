@@ -140,17 +140,10 @@ const GROUPS: NavGroup[] = [
         section: 'import_export',
         icon: 'import',
       },
-      // 原版导航最后一项「开发者设置」（`entry.js:40472` 的
-      // `settings-v2-panel.settings-v2-developer-page`）。SPEC §3.2 **未**排除。
-      {
-        id: 'developer',
-        // 原版导航 label 是 `developer`（「开发者设置」），页面内 h2 才是
-        // `settingsV2.general.development`（「开发与调试」）。
-        label: '开发者设置',
-        hash: '#developer',
-        section: 'developer',
-        icon: 'settings',
-      },
+      // ⚠️ 2026-12-05（用户裁决）：「开发与调试」（原版导航「开发者设置」，
+      // `entry.js:40472` 的 `settings-v2-panel.settings-v2-developer-page`）
+      // **不需要复刻到新插件**。已整项移除（导航 + 路由白名单 + HTML section）。
+      // 相关内容：开发者模式开关、调试日志、beta 通道。
       { id: 'about', label: '关于', hash: '#about', section: 'about', icon: 'about' },
     ],
   },
@@ -903,7 +896,6 @@ function manifestVersion(): string {
 /** 可路由的 section id 白名单 —— 对应原版 `dve()` 里的那一串判断。 */
 const ROUTE_SECTIONS = new Set([
   'general',
-  'developer',
   'advanced',
   'rules',
   'translation-rules',
