@@ -752,6 +752,7 @@
             <div
               class="row"
               id="ad-line-break-count-row"
+              data-settings-target="advanced.line-break-max-characters"
               data-v2-card="loading"
               data-v2-number="1"
               hidden
@@ -1625,7 +1626,7 @@
                 <circle cx="10" cy="7" r="1" />
                 <circle cx="16" cy="9" r="1" /></svg
             ></span>
-            <h2 data-i18n="ui_a1b2c3d4">AI 术语库</h2>
+            <h2 data-i18n="ui_a1b2c3d4" data-settings-target="terms.catalog">AI 术语库</h2>
             <span class="card-note" data-i18n="ui_78d242ee">主题、术语库与站点规则</span>
           </div>
           <div class="card-body">
@@ -1660,7 +1661,10 @@
               tabindex="-1"
             >
               <div class="settings-v2-form-card settings-v2-terms-extraction-card">
-                <div class="settings-v2-form-row settings-v2-switch-setting">
+                <div
+                  class="settings-v2-form-row settings-v2-switch-setting"
+                  data-settings-target="terms.highlights"
+                >
                   <span>
                     <strong data-i18n="ui_857e0b9d">显示已生效术语</strong>
                     <small data-i18n="ui_e70cf391"
@@ -1674,7 +1678,10 @@
                    ⚠️ 原版标 Pro 会员（`articleTerminology.settings.proOnlyInline`
                    = 「仅会员可用」）；按 SPEC §4.5 先例「不设会员门槛」⇒ 本项目直接可用。 -->
               <div class="settings-v2-form-card settings-v2-terms-extraction-card">
-                <div class="settings-v2-form-row settings-v2-switch-setting">
+                <div
+                  class="settings-v2-form-row settings-v2-switch-setting"
+                  data-settings-target="terms.smart-extraction"
+                >
                   <span>
                     <strong data-i18n="ui_10ffe321">智能提取术语</strong>
                     <small data-i18n="ui_3dc50c5e"
@@ -1697,7 +1704,10 @@
                   />
                 </div>
                 <div class="settings-v2-terms-extraction-options">
-                  <div class="settings-v2-form-row settings-v2-switch-setting">
+                  <div
+                    class="settings-v2-form-row settings-v2-switch-setting"
+                    data-settings-target="terms.extraction-results"
+                  >
                     <span>
                       <strong data-i18n="ui_3d865862">显示提取结果</strong>
                       <small data-i18n="ui_ebb20864"
@@ -1713,7 +1723,7 @@
                       title="当前版本未实现文章级术语提取，此开关暂不可用"
                     />
                   </div>
-                  <div class="settings-v2-form-row">
+                  <div class="settings-v2-form-row" data-settings-target="terms.extraction-sites">
                     <span class="settings-v2-form-copy">
                       <strong data-i18n="ui_64beb753">已支持智能提取术语的网站</strong>
                       <small data-i18n="ui_8d631cd6">查看完整站点列表，或反馈需要适配的网站</small>

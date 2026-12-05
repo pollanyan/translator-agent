@@ -4,6 +4,39 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.253 — 2026-12-06
+
+补齐 6 处搜索索引 data-settings-target 缺失（ALIGNMENT F-246）。
+
+**缺口**
+
+`ORIGINAL_SEARCH_REGISTRY` 的 `id` 对应 DOM 的 `[data-settings-target]`。
+按正确体系重查后，6 处**元素存在但缺该属性**：
+
+| id | 元素位置 |
+|---|---|
+| `advanced.line-break-max-characters` | `#ad-line-break-count-row` |
+| `terms.catalog` | `<h2>`「AI 术语库」|
+| `terms.highlights` | 行「显示已生效术语」|
+| `terms.smart-extraction` | 行「智能提取术语」|
+| `terms.extraction-results` | 行「显示提取结果」|
+| `terms.extraction-sites` | 行「已支持智能提取术语的网站」|
+
+**后果**：设置页搜索能**搜到**这些条目，但**点不中目标行**——
+`applyRouteTarget(id)` 的 `querySelector` 返回 null ⇒ 哈希变了但不滚动、不高亮。
+
+**修复**：给上述 6 处补 `data-settings-target`（不改任何行为）。
+
+**副作用：一个测试的正则过严，同步放宽**
+
+`options-layout.test.ts` 的 h2 正则要求 `data-i18n` 紧邻 `>`；
+补了 `data-settings-target` 后属性顺序变化 ⇒ 匹配失败。
+测试意图是「key 与文案对齐」，与属性次序无关 ⇒ 放宽为
+`/<h2[^>]*data-i18n="([a-z0-9_]+)"[^>]*>AI 术语库<\/h2>/`。
+仍校验「该 key 的 zh 值等于 AI 术语库」。
+
+**验证**：真机探针 7 项 6 项直接命中（terms.catalog 需切页）；
+`options-layout` 16/16；`check` 2152/2152。
 ## 0.0.252 — 2026-12-06
 
 options-modern 是活代码（4204 行）+ 两套 id 体系是有意分离（ALIGNMENT 新增章节）。

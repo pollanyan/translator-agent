@@ -205,8 +205,11 @@ describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
   it('卡头文案 data-i18n 与 fallback 对齐（terms/shortcuts 旧错配键已修）', () => {
     // 回归：此前 terms 卡头 key=ui_3603b2c6("翻译偏好")、shortcuts key=
     // ui_0bb645ae("全部设置")，真浏览器下显示错文案。
-    const termsMatch = HTML.match(/data-i18n="([a-z0-9_]+)">AI 术语库<\/h2>/)
-    const shortcutsMatch = HTML.match(/data-i18n="([a-z0-9_]+)">快捷键<\/h2>/)
+    // ⚠️ 不要求 `data-i18n` 紧邻 `>`：v0.0.253 给 terms 卡头补了
+    // `data-settings-target="terms.catalog"`（搜索索引需要），属性顺序因此变化。
+    // 测试意图是「key 与文案对齐」，与属性次序无关。
+    const termsMatch = HTML.match(/<h2[^>]*data-i18n="([a-z0-9_]+)"[^>]*>AI 术语库<\/h2>/)
+    const shortcutsMatch = HTML.match(/<h2[^>]*data-i18n="([a-z0-9_]+)"[^>]*>快捷键<\/h2>/)
     assert.ok(termsMatch, 'terms 卡头应存在')
     assert.ok(shortcutsMatch, 'shortcuts 卡头应存在')
     assert.notEqual(termsMatch[1], 'ui_3603b2c6')

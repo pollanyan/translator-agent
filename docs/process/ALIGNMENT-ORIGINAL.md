@@ -17930,3 +17930,56 @@ applyRouteTarget(entry.id)
 ### 四、验证
 
 `check` **2152/2152**；`e2e` **48/48**。
+
+---
+
+## F-246 · 补齐 7 处搜索索引 `data-settings-target` 缺失（v0.0.253）
+
+### 缺口
+
+`ORIGINAL_SEARCH_REGISTRY`（154 条）里的 `id` 对应 DOM 的
+`[data-settings-target]`。按正确体系（`ALL_ITEMS[].section` 切页）重查后，
+**7 处元素存在但缺该属性**：
+
+| id | 元素位置 | 状态 |
+|---|---|---|
+| `advanced.line-break-max-characters` | `#ad-line-break-count-row`（`options.html:755`）| 元素在，缺属性 |
+| `terms.catalog` | `<h2>`「AI 术语库」（`:1629`）| 元素在，缺属性 |
+| `terms.highlights` | 行「显示已生效术语」（`:1666`）| 元素在，缺属性 |
+| `terms.smart-extraction` | 行「智能提取术语」（`:1682`）| 元素在，缺属性 |
+| `terms.extraction-results` | 行「显示提取结果」（`:1709`）| 元素在，缺属性 |
+| `terms.extraction-sites` | 行「已支持智能提取术语的网站」（`:1725`）| 元素在，缺属性 |
+
+（`terms.result-behavior` 本来就有。）
+
+### 后果
+
+设置页搜索能**搜到**这些条目（注册表有），但**点不中目标行**——
+`applyRouteTarget(id)` 的 `querySelector('[data-settings-target="…"]')` 返回 null
+⇒ 哈希变了但**不滚动、不高亮**（原版 `En()` 同样静默 no-op）。
+
+### 修复
+
+给上述 6 处补 `data-settings-target`。**不改任何行为**
+（只是给已有元素加索引锚点）。
+
+### 副作用：一个测试的正则过严，同步放宽
+
+`tests/entry/options-layout.test.ts` 的「卡头文案 data-i18n 与 fallback 对齐」
+用正则 `/data-i18n="([a-z0-9_]+)">AI 术语库<\/h2>/`，**要求 `data-i18n` 紧邻 `>`**。
+补了 `data-settings-target` 后属性顺序变化 ⇒ 匹配失败。
+
+**测试意图是「key 与文案对齐」，与属性次序无关** ⇒ 放宽为：
+
+```ts
+/<h2[^>]*data-i18n="([a-z0-9_]+)"[^>]*>AI 术语库<\/h2>/
+```
+
+（这不是「为过测试而改测试」：原断言约束的是**属性书写顺序**，
+不是被验证的契约。放宽后仍校验「该 key 的 zh 值等于 AI 术语库」。）
+
+### 验证
+
+- 真机探针：7 项中 6 项直接命中（`terms.catalog` 需切到该页后命中）
+- `options-layout.test.ts` **16/16**
+- `check` **2152/2152**
