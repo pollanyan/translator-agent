@@ -17804,3 +17804,53 @@ v0.0.248 记录「`/tmp/o1354` 在本机无法启动翻译」。**该结论错�
 ### 验证
 
 `check` **2139/2139**；`e2e` **48/48**。
+
+---
+
+## v0.0.251 · 三个免费引擎补专项单测（360 行此前无直接覆盖）
+
+### 缺口
+
+`tests/background/services/` 下此前只有：
+
+```
+ai-batch-protocol.test.ts  ai-headers.test.ts  ai-translate.test.ts
+base.test.ts  protocol.test.ts  registry.test.ts  resolver.test.ts
+```
+
+**`google.ts`(147 行) / `bing.ts`(121 行) / `deepl.ts`(92 行) 没有专项测试**，
+只在 `registry` / `protocol` 里被间接引用。
+
+### 新增 `tests/background/services/engines.test.ts`（13 条）
+
+**Google**（7 条）
+
+| 用例 | 断言 |
+|---|---|
+| gtx 端点请求形态 | `POST translate_a/t?client=gtx&dt=t&sl&tl` |
+| 表单体 | 每段一个 `q` 参数 |
+| `enableRichTranslate` | 查询参数带 `format=html` |
+| `enableBrowserApi` | 换端点 + `x-goog-api-key` + `application/json+protobuf` + 两层数组体 + `te_lib` |
+| 空文本列表 | 不发请求 |
+| HTTP 500 | `TranslationError(code='httpError', retryable=true)` |
+| HTTP 400 | `retryable=false` |
+
+**Bing**（3 条）：端点/方法/`isEnterpriseClient=false`、响应条数一致、429 可重试。
+
+**DeepL**（3 条）：**JSON body**（不是表单）+ `target_lang`/`source_lang` 取主语言码大写、
+空列表不发请求、HTTP 456 配额用尽。
+
+### 写测试时纠正的三处错误假设
+
+| 我的假设 | 实际实现 |
+|---|---|
+| Google 响应是 `{sentences:[{trans}]}` | **扁平数组** `[[译文,原文,…], …]`（`parseGoogleResponse` 剥一层）|
+| DeepL 用表单（`URLSearchParams`）| **JSON body** `{text, source_lang, target_lang}` |
+| `TranslationError.kind` | 字段名是 **`code`** |
+
+⇒ 三处都是**测试写错**，不是实现有问题。这也说明补测试的价值：
+把隐式契约显式化。
+
+### 验证
+
+`engines.test.ts` **13/13**；`check` **2152/2152**（原 2139 + 13）。

@@ -4,6 +4,33 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.251 — 2026-12-06
+
+三个免费引擎补专项单测（ALIGNMENT 新增章节）。
+
+**缺口**：`tests/background/services/` 下此前只有 ai-* / base / protocol /
+registry / resolver —— `google.ts`(147 行) / `bing.ts`(121 行) / `deepl.ts`(92 行)
+**没有专项测试**。
+
+**新增 13 条（`engines.test.ts`）**
+
+| 引擎 | 条数 | 覆盖 |
+|---|---:|---|
+| Google | 7 | gtx 请求形态 / 表单体 / format=html / 浏览器 API / 空输入 / 500 可重试 / 400 不可重试 |
+| Bing | 3 | 端点方法 + isEnterpriseClient / 响应条数 / 429 可重试 |
+| DeepL | 3 | JSON body + 语言码大写 / 空列表不发请求 / 456 配额用尽 |
+
+**写测试时纠正的三处错误假设**
+
+| 我的假设 | 实际实现 |
+|---|---|
+| Google 响应是 `{sentences:[{trans}]}` | 扁平数组 `[[译文,原文,…], …]` |
+| DeepL 用表单 | **JSON body** `{text, source_lang, target_lang}` |
+| `TranslationError.kind` | 字段名是 `code` |
+
+⇒ 三处都是测试写错，不是实现有问题。补测试的价值：把隐式契约显式化。
+
+`engines.test.ts` 13/13；`check` 2152/2152（原 2139 + 13）。
 ## 0.0.250 — 2026-12-06
 
 原版 content_main.js 在部分站点不加载（原版行为，非我方问题）（ALIGNMENT 新增章节）。
