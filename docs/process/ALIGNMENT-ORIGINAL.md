@@ -14040,3 +14040,55 @@ c('div', { class: 'settings-v2-rules-toolbar' }, [
 
 `显示模式覆盖` 的 table 121（原版）vs 107（我方），差 14 —— 疑似数据行数不同。
 原版侧路由定位不稳，暂未取到可靠明细，**不臆测**。
+
+---
+
+## F-192 · `renderSimpleUrlTable` 漏改：表格行仍是旧结构（v0.0.185）
+
+### 症状
+
+`显示模式覆盖` 234（原版）vs 220（我方），差 14。
+
+### 根因：**两条渲染路径只改了一条**
+
+上一轮（F-190）只改了 `renderRulesRow()`，但「显示模式覆盖」「翻译范围网址」
+「始终双语显示」这三张表走的是**另一个函数** `renderSimpleUrlTable()` ——
+它仍在用 `<tr>.settings-v2-rule-row`（行高 51、无「编辑」按钮）。
+
+真机实测（改前）：
+
+```html
+<tr class="settings-v2-rule-row"><td>…</td><td>删除</td></tr>   ← 旧结构
+```
+
+原版：
+
+```html
+<div class="settings-v2-table-row" role="row">
+  <div class="settings-v2-table-content"><div class="settings-v2-table-value">…</div></div>
+  <div class="settings-v2-table-actions" role="cell"><button>编辑</button><button>删除</button></div>
+</div>
+```
+
+### 修法
+
+`renderSimpleUrlTable()` 同步改成 `div` 网格结构，并新增可选参数
+`onEdit?: (oldValue, newValue) => void`（缺省不给编辑按钮）。
+给「显示模式覆盖」与「翻译范围网址」两处调用方接上真正的写回逻辑。
+
+### 结果
+
+| 段 | 改前 | 改后 | 原版 |
+|---|---:|---:|---:|
+| 显示模式覆盖 | 220 | **234** | 234 ✅ |
+| 其他显示模式与译文样式规则 | 199 | **199** | 199 ✅（上一轮已对） |
+
+**翻译规则页达到 9/13 段相等**，剩余 4 段全部是 §3.2 排除项
+（悬浮球 / 输入翻译 / AI Write / 图片快捷翻译按钮），**无尺寸差异**。
+
+12 页段级一致 30 → **32 / 46**。
+
+### 教训
+
+同一个视觉结构有**两条渲染路径**时，改一条不等于改完。
+下次遇到「表格行」类修复，必须 `grep` 所有创建 `.settings-v2-rule-row` 的地方。

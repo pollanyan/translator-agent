@@ -3189,6 +3189,8 @@ function renderSimpleUrlTable(
   values: readonly string[],
   search: string,
   onDelete: (value: string) => void,
+  /** 可选：行内「编辑」提交新值（原版每行都有编辑）。缺省则不给编辑按钮。 */
+  onEdit?: (oldValue: string, newValue: string) => void,
 ): void {
   const body = document.getElementById(bodyId)
   if (!body) return
@@ -3196,15 +3198,64 @@ function renderSimpleUrlTable(
   const needle = search.trim().toLowerCase()
   for (const value of values) {
     if (needle && !value.toLowerCase().includes(needle)) continue
-    const row = document.createElement('tr')
-    row.className = 'settings-v2-rule-row'
-    const valueCell = document.createElement('td')
+    // ⚠️ 2026-12-05（F-192）：与 `renderRulesRow` 同一处修复 —— 原版行是
+    // `div[role=row].settings-v2-table-row` + 网格 + `padding:12px 16px`（行高 65）。
+    // 此处仍用 `<tr>.settings-v2-rule-row`（行高 51、无「编辑」）⇒ 表格 107 vs 原版 121。
+    const row = document.createElement('div')
+    row.className = 'settings-v2-table-row'
+    row.setAttribute('role', 'row')
+    const content = document.createElement('div')
+    content.className = 'settings-v2-table-content'
+    const valueCell = document.createElement('div')
+    valueCell.className = 'settings-v2-table-value'
     const strong = document.createElement('strong')
     strong.textContent = value
     strong.title = value
     valueCell.appendChild(strong)
-    row.appendChild(valueCell)
-    const actionCell = document.createElement('td')
+    content.appendChild(valueCell)
+    row.appendChild(content)
+    const actionCell = document.createElement('div')
+    actionCell.className = 'settings-v2-table-actions'
+    actionCell.setAttribute('role', 'cell')
+    // 「编辑」（原版每行两个操作：编辑 / 删除）。仅在调用方给了 `onEdit` 时渲染。
+    if (onEdit) {
+      const edit = document.createElement('button')
+      edit.type = 'button'
+      edit.className = 'settings-v2-action settings-v2-action--compact'
+      edit.textContent = t('ui_4c8e1a92')
+      edit.setAttribute('aria-label', `${t('ui_4c8e1a92')} ${value}`)
+      edit.addEventListener('click', () => {
+        const input = document.createElement('input')
+        input.type = 'text'
+        input.value = value
+        input.className = 'settings-v2-rule-input'
+        valueCell.textContent = ''
+        valueCell.appendChild(input)
+        input.focus()
+        input.select()
+        let done = false
+        const reset = (): void => {
+          done = true
+          renderSimpleUrlTable(bodyId, values, search, onDelete, onEdit)
+        }
+        const commit = (): void => {
+          if (done) return
+          const next = input.value.trim()
+          if (!next || next === value) {
+            reset()
+            return
+          }
+          done = true
+          onEdit(value, next)
+        }
+        input.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter') commit()
+          if (event.key === 'Escape') reset()
+        })
+        input.addEventListener('blur', commit)
+      })
+      actionCell.appendChild(edit)
+    }
     const remove = document.createElement('button')
     remove.type = 'button'
     remove.className = 'settings-v2-action settings-v2-action--compact'
@@ -3238,13 +3289,19 @@ function renderRulesBlockedTable(): void {
 
 /** ② 渲染「翻译范围网址」表（原版 `translation-rules.translate-area-websites`）。 */
 function renderRulesAreaTable(): void {
-  renderSimpleUrlTable('rules-area-body', translationAreaUrls, rulesAreaFilter.search, (value) => {
-    translationAreaUrls = translationAreaUrls.filter((v) => v !== value)
-    void patchConfig({
-      translationBodyAreaPattern: { matches: translationAreaUrls },
-    })
+  const setArea = (next: string[]): void => {
+    translationAreaUrls = next
+    void patchConfig({ translationBodyAreaPattern: { matches: translationAreaUrls } })
     renderRulesAreaTable()
-  })
+  }
+  renderSimpleUrlTable(
+    'rules-area-body',
+    translationAreaUrls,
+    rulesAreaFilter.search,
+    (value) => setArea(translationAreaUrls.filter((v) => v !== value)),
+    (oldValue, newValue) =>
+      setArea(translationAreaUrls.map((v) => (v === oldValue ? newValue : v))),
+  )
 }
 
 /**
@@ -3254,18 +3311,18 @@ function renderRulesAreaTable(): void {
  * 两侧互斥（加一侧时从另一侧剔除）。
  */
 function renderRulesModeWebTable(): void {
+  const setModeUrl = (next: string[]): void => {
+    modeUrlPattern = { dualMatches: modeUrlPattern.dualMatches, translationMatches: next }
+    void patchConfig({ translationModeUrlPattern: modeUrlPattern })
+    renderRulesModeWebTable()
+  }
   renderSimpleUrlTable(
     'rules-mode-web-body',
     modeUrlPattern.translationMatches,
     rulesModeWebFilter.search,
-    (value) => {
-      modeUrlPattern = {
-        dualMatches: modeUrlPattern.dualMatches.filter((v) => v !== value),
-        translationMatches: modeUrlPattern.translationMatches.filter((v) => v !== value),
-      }
-      void patchConfig({ translationModeUrlPattern: modeUrlPattern })
-      renderRulesModeWebTable()
-    },
+    (value) => setModeUrl(modeUrlPattern.translationMatches.filter((v) => v !== value)),
+    (oldValue, newValue) =>
+      setModeUrl(modeUrlPattern.translationMatches.map((v) => (v === oldValue ? newValue : v))),
   )
 }
 
