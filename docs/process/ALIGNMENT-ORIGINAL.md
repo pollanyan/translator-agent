@@ -13848,3 +13848,54 @@ header **57 → 49 = 原版**；段高 **208 → 200**（原版 175，余差 25�
 - `常用操作` −132、`开发与调试` −85
 - 缺段：悬浮球 / 输入翻译 / AI Write / 禁用图片快捷翻译（均 §3.2）、
   圈选翻译（§3.2）、指定翻译服务、Google Drive、帮助与反馈、联系与社区、账户信息
+
+---
+
+## F-188 · 规则页缺「分区归零」规则 + 一个测量陷阱（v0.0.181）
+
+### 缺的规则（原版实测三条）
+
+```css
+.settings-v2-rules-page { display:flex; flex-direction:column; gap:28px }
+.settings-v2-rules-page { gap:32px; padding-bottom:32px }        /* 后者覆盖 */
+.settings-v2-rules-page > .settings-v2-section { padding:0; margin:0; border:0 }
+```
+
+我方**缺第三条** ⇒ 每个分区吃通用
+`.settings-v2-section{padding:0 0 24px; margin-bottom:24px; border-bottom:1px}`
+⇒ **多算 24 padding + 24 margin**。
+
+### 关键：不能用 `>`
+
+我方规则页多一层 legacy 包装：
+
+```
+div.settings-v2-rules-page
+  └ section.settings-v2-contents      ← 我方独有（已是 display:contents）
+      └ section.settings-v2-rules-*
+```
+
+原版是 `div.settings-v2-rules-page > section.settings-v2-section`（无中间层）。
+用 `>` 会命中 **0 个** ⇒ 规则不生效（第一版修法就踩了这个坑）。
+⇒ 改用后代选择器。
+
+### 一个测量陷阱（重要）
+
+改完后测得 `自动翻译规则优先级` = 207（原版 175），我以为还差 32，继续深挖 card：
+读到 card=146、子元素 60+28。**但同一份代码重测得到 card=114、28+28 —— 与原版完全一致。**
+
+根因：`getBoundingClientRect()` 在**页面尚未完成布局/字体回填**时读到中间态。
+同一段在不同时刻可差 32~50px。
+
+⇒ **对比测量的纪律**：
+1. 每次测量前固定等待（≥1100ms）；
+2. **差异值可疑时，必须重测确认可复现**，不能拿单次读数下结论；
+3. 深挖某一段时，用「card 内部各子元素之和」交叉验证（本例 28+28+gap+padding=114）。
+
+若没有这条纪律，本轮会为一个**不存在的 32px** 继续改代码。
+
+### 结果
+
+- `自动翻译规则优先级` 207 → **175 = 原版** ✅
+- 段级一致 **28 → 29 / 46**
+- 翻译规则页 **6 / 13** 段相等

@@ -4,6 +4,50 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.181 — 2026-12-05
+
+规则页缺「分区归零」规则 + 一个测量陷阱（ALIGNMENT F-188）。
+
+**缺的规则（原版实测三条）**
+
+```css
+.settings-v2-rules-page { display:flex; flex-direction:column; gap:28px }
+.settings-v2-rules-page { gap:32px; padding-bottom:32px }        /* 后者覆盖 */
+.settings-v2-rules-page > .settings-v2-section { padding:0; margin:0; border:0 }
+```
+
+我方**缺第三条** ⇒ 每个分区吃通用
+`.settings-v2-section{padding:0 0 24px; margin-bottom:24px; border-bottom:1px}`
+⇒ 多算 24 padding + 24 margin。
+
+**关键：不能用 `>`**
+
+我方规则页多一层 legacy 包装
+（`div.settings-v2-rules-page > section.settings-v2-contents > section.settings-v2-rules-*`），
+原版没有中间层。用 `>` 命中 0 个 ⇒ 规则不生效（第一版修法就踩了这个坑）。
+
+**一个测量陷阱（重要）**
+
+改完后测得 `自动翻译规则优先级` = 207（原版 175），我以为还差 32，继续深挖 card：
+读到 card=146、子元素 60+28。但同一份代码重测得到 card=114、28+28 —— 与原版完全一致。
+
+根因：`getBoundingClientRect()` 在页面尚未完成布局/字体回填时读到中间态，
+同一段不同时刻可差 32~50px。
+
+⇒ 对比测量纪律：
+1. 每次测量前固定等待（≥1100ms）
+2. 差异值可疑时**必须重测确认可复现**，不能拿单次读数下结论
+3. 深挖某一段时用「子元素之和」交叉验证
+
+若没有这条纪律，本轮会为一个**不存在的 32px** 继续改代码。
+
+**结果**
+
+- `自动翻译规则优先级` 207 → **175 = 原版**
+- 段级一致 **28 → 29 / 46**
+- 翻译规则页 **6 / 13** 段相等
+
+`check` 2086/2086。
 ## 0.0.180 — 2026-12-05
 
 规则页 header 选择器漏了 `.rules-priority-section`（ALIGNMENT F-187）。

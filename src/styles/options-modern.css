@@ -2169,6 +2169,35 @@ body.settings-v2-body .settings-v2-rules-block {
 }
 /* 分区标题用原版 `header > h2 + p`（`options-v2.css:342-346`：
    h2 18px/700、p 12px 灰）。此前是行内 `h3` 14px/500。 */
+/* ── 翻译规则页：页面容器与分区（原版 `options-v2.css` 三条实测）──────────
+ *
+ * ```css
+ * .settings-v2-rules-page { display:flex; flex-direction:column; gap:28px }
+ * .settings-v2-rules-page { gap:32px; padding-bottom:32px }          /* 后者覆盖前者 */
+ * .settings-v2-rules-page > .settings-v2-section { padding:0; margin:0; border:0 }
+ * ```
+ * ⚠️ 2026-12-05（F-188）：我方缺第三条 ⇒ 每个分区吃通用
+ * `.settings-v2-section{padding:0 0 24px; margin-bottom:24px; border-bottom}`，
+ * **多算 24px padding + 24px margin**（段高普遍 +24 或 +25）。
+ * 分区间距由页面容器 gap 统一给（原版就是这么做），section 自身归零。
+ */
+body.settings-v2-body .settings-v2-rules-page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  padding-bottom: 32px;
+}
+/* ⚠️ 2026-12-05（F-188）：**不能用 `>`**。我方规则页多一层 legacy 包装：
+ *   `div.settings-v2-rules-page > section.settings-v2-contents > section.settings-v2-section`
+ * 原版是 `div.settings-v2-rules-page > section.settings-v2-section`（无中间层）。
+ * 用 `>` 会命中 0 个 ⇒ 分区仍吃通用 `padding:0 0 24px; margin-bottom:24px`（+48）。
+ * 改用后代选择器（并显式排除内层已有的 section，避免误伤）。 */
+body.settings-v2-body .settings-v2-rules-page .settings-v2-section {
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
 /* ⚠️ 2026-12-05（F-187）：选择器原来只覆盖 `.settings-v2-rules-block`，
    但「自动翻译规则优先级」那段的类名是 `.settings-v2-rules-priority-section`
    ⇒ 它拿到的是 `header{display:block}` + 通用 `.settings-v2-section p{margin:0 0 12px}`
