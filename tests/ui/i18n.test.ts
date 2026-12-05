@@ -68,12 +68,15 @@ describe('t() 文案读取与占位符', () => {
 
   it('单占位符 + HTML 标签文案保持完整', () => {
     setLocale('en')
-    assert.equal(t('ui_361bb39a', 12), '<b>12</b> translated')
+    // ⚠️ 2026-12-05：原用 ui_361bb39a（「已译 <b>$1</b> 段」，随开发者页删除），
+    // 改用现存的含占位符键（ui_1d16ed84）验证同一机制。
+    assert.equal(t('ui_1d16ed84', 12), 'Translation complete with 12 errors')
   })
 
   it('undefined 参数渲染成 "undefined"（与原模板串行为一致）', () => {
     setLocale('zh')
-    assert.equal(t('ui_361bb39a', undefined), '已译 <b>undefined</b> 段')
+    setLocale('zh')
+    assert.equal(t('ui_1d16ed84', undefined), '翻译完成，出现 undefined 个错误')
   })
 
   it('参数不足时缺失位替换为空串', () => {
@@ -98,7 +101,6 @@ describe('t() 文案读取与占位符', () => {
 describe('applyI18n() 静态文案替换', () => {
   const markup = `<div id="r">
     <span id="text" data-i18n="ui_cdfab96f">已保存</span>
-    <span id="html" data-i18n-html="ui_028d3d3d"><b>已翻译</b></span>
     <button id="btn" title="翻译到页面底部" data-i18n-title="ui_40acfe5f" aria-label="模型 ID" data-i18n-aria-label="ui_2b7c96b2">按钮</button>
     <input id="input" placeholder="模型 ID（必填）" data-i18n-placeholder="ui_986874ac" />
     <span id="untouched">不参与替换</span>
@@ -112,9 +114,8 @@ describe('applyI18n() 静态文案替换', () => {
     setLocale('en')
     const document = render()
     const count = applyI18n(document)
-    assert.equal(count, 5)
+    assert.equal(count, 4)
     assert.equal(document.getElementById('text')?.textContent, 'Saved')
-    assert.equal(document.getElementById('html')?.innerHTML, '<b>Translated</b>')
     assert.equal(
       document.getElementById('btn')?.getAttribute('title'),
       'Translate to the page bottom',

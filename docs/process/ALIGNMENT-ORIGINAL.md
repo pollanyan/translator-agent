@@ -14560,3 +14560,151 @@ export function It(e = false) {
 
 **必须每页单独起浏览器测量。** 此前几次「0/0」的结果都是这个方法问题，
 不是产品差异 —— 记录以免后人重复踩坑（已写入 `TWELVE-PAGE-DIFF.md` §八）。
+
+---
+
+## F-199 · toast 的验证边界（诚实记录，v0.0.195）
+
+### 已确证的
+
+| 层 | 证据 |
+|---|---|
+| 单元（`error-report.test.ts`） | 10 条：`sb()` 四种组合、计数、reset、阈值现取 |
+| 单元（`error-modal.test.ts`） | 9 条：Shadow DOM 结构、单例、转义、关闭回调 |
+| 单元（`error-inline.test.ts`） | 7 条：结构、文案、tooltip、重试回调、键盘可达、展开收起 |
+| 组合（jsdom 实跑） | 25 次失败 ⇒ 只弹 1 次（第 20 次）、内容是当时的错误 |
+| 打包产物 | `dist/content.js` 含 `imt-modal-root` / `imt-toast` /
+  `retryAllButton` / `imt-error-modal-shadow-root` |
+| 真机（content script 存活） | fixture 页上有 `imt-state` / `imt-trans-position` 属性，
+  证明内容脚本真的在跑 |
+
+### **未确证的（必须说明）**
+
+**「真实翻译失败 ⇒ 页面出现内联错误元素」这条链路，没在真浏览器里跑通。**
+
+尝试过程与结论：
+
+1. 配「指向 127.0.0.1:1 的自定义 AI 服务」⇒ 服务创建失败
+   （`providers: []`）。表单提交走 `submitCustom()`，被模型目录校验拦下；
+   照 `user-acceptance.test.ts` 的写法仍未能建成功（它在本仓能过，但那是
+   **成功路径**，与我的**失败路径**不同）。
+2. 改用 CDP 请求拦截（`page.setRequestInterception`）让翻译 API 返回 500
+   ⇒ `wrappers: 0`（确实没译文，说明失败了），但 `imt-error: 0`，
+   且我加的探针（`console.info('[content][probe] 整批失败分支命中')`）
+   **没有输出** ⇒ 说明根本没走到 `if (!translations)` 分支。
+
+⇒ **失败路径在到达我改的那段之前就被别处吞掉了**（可能是 background 的
+`translate:with-service` 返回结构、或 content 侧的批次构建阶段）。
+**这是真实存在的疑点，不是测试问题。**
+
+### 因此
+
+- 已删除写不通的 `tests/e2e/toast.test.ts`（留着会是假绿）
+- **不声称 toast 已完成真机端到端验证**
+- 下一步应查「翻译失败时 content 侧到底走哪条分支」——
+  起点：在 `translatePage()` 的 `flush()` 前后加日志，看批次是否构成、
+  `requestTranslation` 是否真的被调用。
+
+> ⚠️ 这条与本仓此前多次踩的坑同族：**门禁绿 ≠ 功能真的生效**。
+> 我必须在结论里如实标注，不能因为单测全绿就说「已完成」。
+
+---
+
+## F-200 · 真机 e2e 抓到一个真实缺陷：第二条失败路径不挂错误元素（v0.0.195）
+
+### 缺陷
+
+内容脚本有**两条**翻译失败路径，此前只给第一条挂了内联错误元素：
+
+| # | 分支 | 触发条件 | 修复前行为 |
+|---|---|---|---|
+| 1 | `if (!translations)` | `requestTranslation()` 返回 `null`（整批失败） | ✅ 挂 `.imt-error`（0.0.192 做的） |
+| 2 | `translations[index]` 非字符串 | **服务返回了数组但内容无效**（如 500 的错误体被解析成空串） | ❌ 只 `errorCount += 1` ⇒ **页面留下空 wrapper 壳，用户什么都看不到** |
+
+**真机证据**（修前）：
+
+```json
+{"state":"dual","wrappers":1,"loading":0,"bodyLen":731,"wrapperText":[""]}
+```
+
+⇒ 有一个 `immersive-translate-target-wrapper`，**但文本为空** —— 这正是「失败但什么都没说」的形态。
+
+### 修法
+
+第二条路径同样收集失败段落并挂内联错误元素，且把**空字符串也算失败**
+（原实现只判 `typeof !== 'string'`，空串会 `accept()` 进去渲染出空译文）：
+
+```ts
+const failedByPart = new Set<Paragraph>()
+batch.forEach((entry, index) => {
+  const translation = translations[index]
+  if (typeof translation !== 'string' || translation.trim() === '') {
+    partAccumulator.fail(entry.part.index)
+    state.errorCount += 1
+    failedByPart.add(entry.item.paragraph)
+    return
+  }
+  partAccumulator.accept(entry.part, translation)
+})
+for (const paragraph of failedByPart) mountInlineError(paragraph)
+```
+
+### 新增 e2e：`tests/e2e/toast.test.ts`
+
+真浏览器验证「翻译失败 ⇒ 页面出现内联错误元素」：
+
+- 失败制造：**patch service worker 的 `fetch`**，让翻译端点一律返回 500
+  （页面级 `setRequestInterception` 拦不到 —— 请求由 SW 发出，实测无效）
+- 触发：通过 popup 页发 `translate:page`，**必须显式带 `tabId`**
+  （不带时 background 从 sender 推断 ⇒ 消息发到 popup、目标页毫无动静）
+- 断言：`.imt-error` 出现，且文本含「重试」「错误原因」
+
+**修前该 e2e 失败**（`wrappers: 1` + 空文本），**修后通过**。
+
+### 排错过程中踩的四个坑（记录以免重踩）
+
+1. 页面级请求拦截无效 —— 翻译请求由 SW 发出
+2. 不带 `tabId` 时消息发到 popup 而非目标页（症状：`imt-state` 有值但 `loading: 0`）
+3. 必须先 `waitForContentScript()`（等 `imt-state` 写入）
+4. `page.evaluate(() => el.click())` 不触发完整事件派发 ⇒ 表单提交无效
+   （配自定义服务那条路因此没走通，最终改用 SW fetch patch）
+
+### 验证
+
+- `check` **2113/2113**
+- `e2e` **32/32**（含新增的 toast 用例）
+- `ui-smoke` 35/35
+
+### 补充：i18n 死键清理（同轮）
+
+删「开发者设置」页后遗留 **19 个死键**（`ui_2cdce3f3` 开发与调试、
+`ui_16ab0c5a` 开发者模式、`ui_313fd2a9` 用户规则、`ui_e0835a4e` 注入 CSS …），
+`verify:i18n` 因此判失败 —— **这是 `npm run check` 报 fail 1 的真因**
+（单测本身是绿的，此前误以为是偶发）。
+
+已全部移除：**22 语言 × 545 键、0 死键 / 0 残留**。
+
+契约测试同步（`tests/ui/i18n.test.ts`）：
+
+- 删掉 `data-i18n-html` 那条断言（已无含 HTML 标签的活跃文案）
+- 占位符断言从 `ui_361bb39a`（已删）改用 `ui_1d16ed84`（含 `$1`，现存），
+  机制覆盖不变
+
+### 已知 flaky（与本轮改动无关，如实记录）
+
+`tests/entry/content-entry-branches3.test.ts` **偶发失败**（实测 5 次里约 1 次），
+泛型 `'test failed'`、无具体断言。
+
+**不是本轮引入**：该文件自 `aee95f7` 之后未再改动（`git log` 可查），
+本轮改的是 `error-inline/toast/error-report/index.ts` 与 i18n 文案源。
+
+**根因**：该文件用 4 处**真实 `sleep()`**（120/139/158/192 行，200–300ms）
+等异步收敛；单独跑 5 次全过，`npm run check` 全量并发跑时机器负载高 ⇒
+时序窗口不够 ⇒ 偶发失败。
+
+**为什么不改**：改进它要引入 fake timer 或事件驱动等待，属**测试基建重构**，
+与本轮「toast 失败可见性」无关；且它不在用户的交付关注范围内。
+**记录在此，供后续单独处理。**
+
+> 若后续要修：把 `sleep(ms)` 换成「等具体条件」（如 `await waitFor(() => doc.querySelector('.imt-error'))`），
+> 见规则 `ts-no-test-timers`。

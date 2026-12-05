@@ -71,10 +71,6 @@
     "message": "白纸阴影效果",
     "description": "白纸阴影效果"
   },
-  "ui_028d3d3d": {
-    "message": "<b>已翻译</b>",
-    "description": "<b>已翻译</b>"
-  },
   "ui_0354fca2": {
     "message": "当前配置预览",
     "description": "当前配置预览"
@@ -430,10 +426,6 @@
   "ui_35d8ddfd": {
     "message": "恢复默认设置，并按当前账户同步策略处理远端配置。",
     "description": "恢复默认设置，并按当前账户同步策略处理远端配置。"
-  },
-  "ui_361bb39a": {
-    "message": "已译 <b>{1}</b> 段",
-    "description": "已译 <b>$1</b> 段"
   },
   "ui_365abc05": {
     "message": "弱化",
@@ -2227,70 +2219,6 @@
     "message": "启用后，系统将先理解全文内容与专业术语，让翻译更专业准确。",
     "description": "启用后，系统将先理解全文内容与专业术语，让翻译更专业准确。"
   },
-  "ui_2cdce3f3": {
-    "message": "开发与调试",
-    "description": "开发与调试"
-  },
-  "ui_16ab0c5a": {
-    "message": "开发者模式",
-    "description": "开发者模式"
-  },
-  "ui_5324c0a0": {
-    "message": "面向具备一定 HTML/CSS/JSON 基础的高级用户，普通使用无需设置",
-    "description": "面向具备一定 HTML/CSS/JSON 基础的高级用户，普通使用无需设置"
-  },
-  "ui_4e3305a5": {
-    "message": "调试日志",
-    "description": "调试日志"
-  },
-  "ui_32b77060": {
-    "message": "在控制台打印请求、页面识别与错误诊断日志",
-    "description": "在控制台打印请求、页面识别与错误诊断日志"
-  },
-  "ui_59e10ced": {
-    "message": "Beta 功能",
-    "description": "Beta 功能"
-  },
-  "ui_c1444ff1": {
-    "message": "显示实验能力，并允许编辑自定义 AI Assistant",
-    "description": "显示实验能力，并允许编辑自定义 AI Assistant"
-  },
-  "ui_313fd2a9": {
-    "message": "用户规则",
-    "description": "用户规则"
-  },
-  "ui_5971cbb4": {
-    "message": "为特定网站配置选择器与排除规则",
-    "description": "为特定网站配置选择器与排除规则"
-  },
-  "ui_e0835a4e": {
-    "message": "注入 CSS",
-    "description": "注入 CSS"
-  },
-  "ui_3af76a6f": {
-    "message": "追加页面样式，用于特殊网站适配",
-    "description": "追加页面样式，用于特殊网站适配"
-  },
-  "ui_364792f3": {
-    "message": "完整用户配置",
-    "description": "完整用户配置"
-  },
-  "ui_5e8ab1fd": {
-    "message": "直接编辑完整本地配置，保存前需校验",
-    "description": "直接编辑完整本地配置，保存前需校验"
-  },
-  "ui_93c76fd0": {
-    "message": "运行时数据",
-    "description": "运行时数据"
-  },
-  "ui_81ebd8c8": {
-    "message": "查看最终配置",
-    "description": "查看最终配置"
-  },
-  "ui_a7f814c0": {
-    "message": "编辑",
-    "description": "编辑"
-  },
   "ui_649a24b7": {
     "message": "按住按键翻译",
     "description": "按住按键翻译"
@@ -2298,10 +2226,6 @@
   "ui_3db65e09": {
     "message": "按住时翻译鼠标所在段落。",
     "description": "按住时翻译鼠标所在段落。"
-  },
-  "ui_8756ea1a": {
-    "message": "开发者设置",
-    "description": "开发者设置"
   },
   "ui_6e2f9d14": {
     "message": "直接控制特定语言是否自动翻译；同一语言只能属于一种状态；加入一侧时会自动从另一侧移除",

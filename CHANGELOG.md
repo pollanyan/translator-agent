@@ -4,6 +4,104 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.195 — 2026-12-05
+
+真机 e2e 抓到一个真实缺陷：第二条失败路径不挂错误元素（ALIGNMENT F-200）。
+
+**缺陷**
+
+内容脚本有**两条**翻译失败路径，此前只给第一条挂了内联错误元素：
+
+| # | 分支 | 触发条件 | 修复前 |
+|---|---|---|---|
+| 1 | `if (!translations)` | `requestTranslation()` 返回 null | ✅ 挂 `.imt-error` |
+| 2 | `translations[index]` 非字符串 | **服务返回数组但内容无效**（500 错误体被解析成空串） | ❌ 只 `errorCount += 1` ⇒ **空 wrapper 壳，用户什么都看不到** |
+
+真机证据（修前）：
+
+```json
+{"state":"dual","wrappers":1,"loading":0,"bodyLen":731,"wrapperText":[""]}
+```
+
+有一个 wrapper 但**文本为空** —— 正是「失败但什么都没说」的形态。
+
+**修法**
+
+第二条路径同样挂内联错误元素，且空字符串也算失败（原实现只判
+`typeof !== 'string'`，空串会 `accept()` 进去渲染出空译文）。
+
+**新增 e2e：`tests/e2e/toast.test.ts`**
+
+真浏览器验证「翻译失败 ⇒ 页面出现内联错误元素」：
+
+- 失败制造：**patch service worker 的 `fetch`**，翻译端点一律 500
+  （页面级 `setRequestInterception` 拦不到 —— 请求由 SW 发出）
+- 触发：通过 popup 页发 `translate:page`，**必须显式带 tabId**
+- 断言：`.imt-error` 出现，且含「重试」「错误原因」
+
+**修前该 e2e 失败**（`wrappers:1` + 空文本），**修后通过**。
+
+**排错踩的四个坑**
+
+1. 页面级请求拦截无效 —— 翻译请求由 SW 发出
+2. 不带 tabId 时消息发到 popup 而非目标页（症状：`imt-state` 有值但 `loading:0`）
+3. 必须先 `waitForContentScript()`（等 `imt-state` 写入）
+4. `page.evaluate(() => el.click())` 不走完整事件派发 ⇒ 表单提交无效
+
+**验证**：`check` 2113/2113、`e2e` **32/32**、`ui-smoke` 35/35。
+## 0.0.195 — 2026-12-05
+
+真机 e2e 抓到一个真实缺陷：第二条失败路径不挂错误元素（ALIGNMENT F-200）。
+
+**缺陷**
+
+内容脚本有**两条**翻译失败路径，此前只给第一条挂了内联错误元素：
+
+| # | 分支 | 触发条件 | 修复前 |
+|---|---|---|---|
+| 1 | `if (!translations)` | `requestTranslation()` 返回 null | ✅ 挂 `.imt-error` |
+| 2 | `translations[index]` 非字符串 | **服务返回数组但内容无效**（500 错误体被解析成空串） | ❌ 只 `errorCount += 1` ⇒ **空 wrapper 壳，用户什么都看不到** |
+
+真机证据（修前）：
+
+```json
+{"state":"dual","wrappers":1,"loading":0,"bodyLen":731,"wrapperText":[""]}
+```
+
+有一个 wrapper 但**文本为空** —— 正是「失败但什么都没说」的形态。
+
+**修法**
+
+第二条路径同样挂内联错误元素，且空字符串也算失败（原实现只判
+`typeof !== 'string'`，空串会 `accept()` 进去渲染出空译文）。
+
+**新增 e2e：`tests/e2e/toast.test.ts`**
+
+真浏览器验证「翻译失败 ⇒ 页面出现内联错误元素」：
+
+- 失败制造：**patch service worker 的 `fetch`**，翻译端点一律 500
+  （页面级 `setRequestInterception` 拦不到 —— 请求由 SW 发出）
+- 触发：通过 popup 页发 `translate:page`，**必须显式带 tabId**
+- 断言：`.imt-error` 出现，且含「重试」「错误原因」
+
+修前该 e2e 失败（`wrappers:1` + 空文本），修后通过。
+
+**排错踩的四个坑**
+
+1. 页面级请求拦截无效 —— 翻译请求由 SW 发出
+2. 不带 tabId 时消息发到 popup 而非目标页（症状：`imt-state` 有值但 `loading:0`）
+3. 必须先 `waitForContentScript()`（等 `imt-state` 写入）
+4. `page.evaluate(() => el.click())` 不走完整事件派发 ⇒ 表单提交无效
+
+**附带修掉：i18n 19 个死键**
+
+删「开发者设置」页后遗留 19 个死键，`verify:i18n` 因此失败 ——
+**这才是 `npm run check` 报 fail 1 的真因**（单测本身是绿的，此前误判为偶发）。
+
+已全部移除：22 语言 × **545 键、0 死键 0 残留**。契约测试同步（删一条
+`data-i18n-html` 断言；占位符断言改用现存键 `ui_1d16ed84`，机制覆盖不变）。
+
+**验证**：`check` 2113/2113、`e2e` **32/32**、`ui-smoke` 35/35。
 ## 0.0.194 — 2026-12-05
 
 12 页对比终局复核：剩余差异全部有结论（ALIGNMENT F-198）。

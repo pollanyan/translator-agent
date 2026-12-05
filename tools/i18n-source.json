@@ -11,10 +11,6 @@
     "en": "White paper shadow effect",
     "zh": "白纸阴影效果"
   },
-  "ui_028d3d3d": {
-    "en": "<b>Translated</b>",
-    "zh": "<b>已翻译</b>"
-  },
   "ui_0354fca2": {
     "en": "Current configuration preview",
     "zh": "当前配置预览"
@@ -370,10 +366,6 @@
   "ui_35d8ddfd": {
     "en": "恢复默认设置，并按当前账户同步策略处理远端配置。",
     "zh": "恢复默认设置，并按当前账户同步策略处理远端配置。"
-  },
-  "ui_361bb39a": {
-    "en": "<b>$1</b> translated",
-    "zh": "已译 <b>$1</b> 段"
   },
   "ui_365abc05": {
     "en": "Weaken",
@@ -2167,70 +2159,6 @@
     "en": "When enabled, the full text and its terminology are understood first, making translations more accurate and professional.",
     "zh": "启用后，系统将先理解全文内容与专业术语，让翻译更专业准确。"
   },
-  "ui_2cdce3f3": {
-    "en": "Development & debugging",
-    "zh": "开发与调试"
-  },
-  "ui_16ab0c5a": {
-    "en": "Developer mode",
-    "zh": "开发者模式"
-  },
-  "ui_5324c0a0": {
-    "en": "For advanced users familiar with HTML/CSS/JSON. No setup needed for normal use.",
-    "zh": "面向具备一定 HTML/CSS/JSON 基础的高级用户，普通使用无需设置"
-  },
-  "ui_4e3305a5": {
-    "en": "Debug log",
-    "zh": "调试日志"
-  },
-  "ui_32b77060": {
-    "en": "Print request, page-detection, and error diagnostics to the console.",
-    "zh": "在控制台打印请求、页面识别与错误诊断日志"
-  },
-  "ui_59e10ced": {
-    "en": "Beta features",
-    "zh": "Beta 功能"
-  },
-  "ui_c1444ff1": {
-    "en": "Show experimental capabilities and allow editing custom AI assistants.",
-    "zh": "显示实验能力，并允许编辑自定义 AI Assistant"
-  },
-  "ui_313fd2a9": {
-    "en": "User rules",
-    "zh": "用户规则"
-  },
-  "ui_5971cbb4": {
-    "en": "Configure selectors and exclusion rules for specific sites.",
-    "zh": "为特定网站配置选择器与排除规则"
-  },
-  "ui_e0835a4e": {
-    "en": "Inject CSS",
-    "zh": "注入 CSS"
-  },
-  "ui_3af76a6f": {
-    "en": "Append page styles for special site adaptations.",
-    "zh": "追加页面样式，用于特殊网站适配"
-  },
-  "ui_364792f3": {
-    "en": "Full user config",
-    "zh": "完整用户配置"
-  },
-  "ui_5e8ab1fd": {
-    "en": "Edit the complete local config directly; validated before saving.",
-    "zh": "直接编辑完整本地配置，保存前需校验"
-  },
-  "ui_93c76fd0": {
-    "en": "Runtime data",
-    "zh": "运行时数据"
-  },
-  "ui_81ebd8c8": {
-    "en": "View final config",
-    "zh": "查看最终配置"
-  },
-  "ui_a7f814c0": {
-    "en": "Edit",
-    "zh": "编辑"
-  },
   "ui_649a24b7": {
     "en": "Hold key to translate",
     "zh": "按住按键翻译"
@@ -2238,10 +2166,6 @@
   "ui_3db65e09": {
     "en": "Translate the hovered paragraph while held.",
     "zh": "按住时翻译鼠标所在段落。"
-  },
-  "ui_8756ea1a": {
-    "en": "Developer settings",
-    "zh": "开发者设置"
   },
   "ui_6e2f9d14": {
     "en": "Directly control whether specific languages are auto-translated. A language can be in only one state; adding it to one side removes it from the other.",

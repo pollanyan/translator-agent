@@ -2598,16 +2598,23 @@ async function translatePage(payload: {
             }
           } else {
             // 落位（原版 `e[t].translatedTexts[n.partIndex] = i`）
+            // ⚠️ 2026-12-05：**第二条失败路径**也要挂内联错误元素。
+            // 真机实测：服务返回了数组但内容无效（如 500 的错误体被解析成空字符串）
+            // 时走这里 —— 此前只 `errorCount += 1`，页面留下**空 wrapper 壳**、
+            // 用户什么都看不到。
+            const failedByPart = new Set<Paragraph>()
             batch.forEach((entry, index) => {
               const translation = translations[index]
-              if (typeof translation !== 'string') {
+              if (typeof translation !== 'string' || translation.trim() === '') {
                 // 该分片失败 ⇒ 整句作废（原版 `rh()` 的错误分支）
                 partAccumulator.fail(entry.part.index)
                 state.errorCount += 1
+                failedByPart.add(entry.item.paragraph)
                 return
               }
               partAccumulator.accept(entry.part, translation)
             })
+            for (const paragraph of failedByPart) mountInlineError(paragraph)
 
             // 到齐判定 + 渲染（原版 `rh()` 的 `a === o.sentenceTotalParts`）
             for (const entry of batch) {
