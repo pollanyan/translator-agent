@@ -4,6 +4,37 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.258 — 2026-12-06
+
+补跑 lint / format:check，并纳入 check 门禁（ALIGNMENT 新增章节）。
+
+**问题：check 不含 lint / format:check，导致长期漏检**
+
+CLAUDE.md 的提交前要求是四条：
+`npm run lint && npm run format:check && npm run check && npm run build`
+
+但 `npm run check` 自身只有 6 步（typecheck×2 + test + verify:config
++ verify:i18n + verify:parity）——**不含 lint、不含 format:check**。
+
+我这十几轮每轮只跑 `npm run check` ⇒ lint / 格式从未检查。
+首跑即暴露 **4 个 lint 错误 + 1 个 CSS 语法错误**：
+
+| 位置 | 问题 |
+|---|---|
+| `tests/entry/options-line-break.test.ts` ×3 | `.querySelector(...)!!` 多余的第二个 `!` |
+| `tools/audit-config-consumers.mjs:33` | `uiOnly` 赋值后从未使用 |
+| `src/styles/options-modern.css:2205` | **注释内嵌套 `/* */`** ⇒ 提前闭合外层注释 ⇒ CSS 解析报 `Unknown word border-bottom` |
+
+CSS 那条不是格式问题，是**语法错误**。
+
+**修复**
+
+1. 三处 `!!` → `!`
+2. `uiOnly` → `_uiOnly`（`no-unused-vars` 允许 `_` 前缀）
+3. CSS 注释里把 `/* 后者覆盖前者 */` 改成 `← 后者覆盖前者`
+4. **`package.json` 的 `check` 前置 `lint` 与 `format:check`** ⇒ 从 6 步扩到 **8 步**
+
+**验证**：`lint` 全绿、`format:check` 全绿、`check` **2155/2155**（8 步）。
 ## 0.0.257 — 2026-12-06
 
 版本号四处一致自动校验（此前全靠人工 grep）（ALIGNMENT 新增章节）。

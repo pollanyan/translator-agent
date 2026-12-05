@@ -30,7 +30,8 @@ const consumerSrc = [
 ]
   .map((f) => readFileSync(f, 'utf8'))
   .join('\n')
-const uiOnly = walk(join(root, 'src', 'ui'))
+// 仅在诊断时使用；保留 `_` 前缀表示「有意未用」，避免 no-unused-vars 报错。
+const _uiOnly = walk(join(root, 'src', 'ui'))
   .map((f) => readFileSync(f, 'utf8'))
   .join('\n')
 

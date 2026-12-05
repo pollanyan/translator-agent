@@ -96,7 +96,7 @@ describe('设置页 · 长段落自动换行', () => {
     // ⚠️ 2026-12-05（F-184）：原版 v2 无保存按钮（改即存）⇒ 触发一个绑定了
     // saveGeneral() 的控件 change（`#ad-context-menu` 属于同一张卡）。
     document
-      .querySelector<HTMLInputElement>('#ad-context-menu')!!
+      .querySelector<HTMLInputElement>('#ad-context-menu')!
       .dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(4)
 
@@ -116,7 +116,7 @@ describe('设置页 · 长段落自动换行', () => {
     // ⚠️ 2026-12-05（F-184）：原版 v2 无保存按钮（改即存）⇒ 触发一个绑定了
     // saveGeneral() 的控件 change（`#ad-context-menu` 属于同一张卡）。
     document
-      .querySelector<HTMLInputElement>('#ad-context-menu')!!
+      .querySelector<HTMLInputElement>('#ad-context-menu')!
       .dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(4)
 
@@ -169,7 +169,7 @@ describe('设置页 · 换行后每句话的最大字符数（原版 QBe）', ()
     // ⚠️ 2026-12-05（F-184）：原版 v2 无保存按钮（改即存）⇒ 触发一个绑定了
     // saveGeneral() 的控件 change（`#ad-context-menu` 属于同一张卡）。
     document
-      .querySelector<HTMLInputElement>('#ad-context-menu')!!
+      .querySelector<HTMLInputElement>('#ad-context-menu')!
       .dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(4)
 

@@ -1597,7 +1597,7 @@ body.settings-v2-body .svc-list {
   color: var(--settings-error);
 }
 /* 原版 `options-v2.css:796` `.settings-v2-status[data-state="error"]` */
-.settings-v2-status[data-state="error"] {
+.settings-v2-status[data-state='error'] {
   color: var(--settings-error);
 }
 /* ⚠️ 2026-12-05（F-216）：原版 `options-v2.css:1866`
@@ -2203,7 +2203,7 @@ body.settings-v2-body .settings-v2-rules-block {
  *
  * ```css
  * .settings-v2-rules-page { display:flex; flex-direction:column; gap:28px }
- * .settings-v2-rules-page { gap:32px; padding-bottom:32px }          /* 后者覆盖前者 */
+ * .settings-v2-rules-page { gap:32px; padding-bottom:32px }   ← 后者覆盖前者
  * .settings-v2-rules-page > .settings-v2-section { padding:0; margin:0; border:0 }
  * ```
  * ⚠️ 2026-12-05（F-188）：我方缺第三条 ⇒ 每个分区吃通用
@@ -5243,7 +5243,6 @@ body.settings-v2-body .settings-v2-table-row .settings-v2-table-actions .setting
   font-size: 14px;
   line-height: 21px;
 }
-
 
 /* ── 「其他显示模式与译文样式规则」的内容块（原版 `settings-v2-scene-rules`）──
  *

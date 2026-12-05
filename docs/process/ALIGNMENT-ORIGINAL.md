@@ -18275,3 +18275,47 @@ CLAUDE.md「硬性工作方式」原文：
 ### 验证
 
 `check` **2155/2155**（原 2152 + 3）。
+
+---
+
+## v0.0.258 · 补跑 lint / format:check，并纳入 `check` 门禁
+
+### 问题：`check` 不含 lint / format:check，导致长期漏检
+
+CLAUDE.md 的提交前要求是**四条**：
+
+```
+npm run lint && npm run format:check && npm run check && npm run build
+```
+
+但 `npm run check` 自身只有 6 步（typecheck ×2 + test + verify:config
++ verify:i18n + verify:parity）——**不含 lint、不含 format:check**。
+
+我这十几轮每轮只跑了 `npm run check` ⇒ **lint / 格式从未检查**。
+首跑即暴露 **4 个 lint 错误 + 1 个 CSS 语法错误**：
+
+| 位置 | 问题 |
+|---|---|
+| `tests/entry/options-line-break.test.ts` ×3 | `.querySelector(...)!!` 多余的第二个 `!` |
+| `tools/audit-config-consumers.mjs:33` | `uiOnly` 赋值后从未使用 |
+| `src/styles/options-modern.css:2205` | **注释内嵌套 `/* */`** ⇒ 提前闭合外层注释 ⇒ CSS 解析报 `Unknown word border-bottom` |
+
+CSS 那条最严重：它不是格式问题，是**语法错误**（外层注释被提前终止）。
+
+### 修复
+
+1. 三处 `!!` → `!`；
+2. `uiOnly` → `_uiOnly`（`no-unused-vars` 允许 `_` 前缀，表示「有意保留」）；
+3. CSS 注释里把 `/* 后者覆盖前者 */` 改成 `← 后者覆盖前者`（避免嵌套注释）；
+4. **`package.json` 的 `check` 前置 `lint` 与 `format:check`**：
+
+```
+npm run check = lint && format:check && typecheck && typecheck:worker
+              && test && verify:config && verify:i18n && verify:parity
+```
+
+⇒ 从 6 步扩到 **8 步**，与 CLAUDE.md 的提交前要求一致，杜绝再次漏检。
+
+### 验证
+
+`lint` 全绿、`format:check` 全绿、`check` **2155/2155**（8 步）。
