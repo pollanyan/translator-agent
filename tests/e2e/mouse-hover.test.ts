@@ -42,6 +42,38 @@ const ARGS = [
   ...(process.env.NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
 ]
 
+/**
+ * patch SW 的 `fetch` 返回确定性译文（与 `tests/e2e/translate.test.ts:96` 同款）。
+ *
+ * ⚠️ 为什么必须 patch：`translateOnly` 分支最终走
+ * `deps.translateContainer()` → `requestTranslation()` → **真实 Bing**。
+ * 网络慢/失败 ⇒ `return null` ⇒ 不渲染 ⇒ 测试偶发超时（实测 5 次里 2 次失败）。
+ * 假响应的**条数必须与请求条数一致**（Bing 解析会校验）。
+ */
+const PATCH_FETCH = `(() => {
+  const orig = globalThis.fetch
+  globalThis.fetch = async function (...args) {
+    const input = args[0]
+    const url = typeof input === 'string' ? input : (input && input.url) || ''
+    const json = (v) => new Response(JSON.stringify(v), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    })
+    let count = 1
+    try {
+      const body = JSON.parse((args[1] && args[1].body) || 'null')
+      if (Array.isArray(body)) count = body.length
+      else if (Array.isArray(body[0]) && Array.isArray(body[0][0])) count = body[0][0].length
+    } catch {}
+    if (url.includes('translate.googleapis.com') || url.includes('translate-pa.googleapis.com')) {
+      return json({ data: [Array.from({ length: count }, () => ['译文内容', 'source', null, null, 1])] })
+    }
+    if (url.includes('edge.microsoft.com/translate')) {
+      return json(Array.from({ length: count }, () => ({ translations: [{ text: '译文内容' }] })))
+    }
+    return orig.apply(this, args)
+  }
+})()`
+
 const describeE2E = process.env.MT_E2E === '1' ? describe : describe.skip
 
 interface Env {
@@ -187,57 +219,95 @@ async function wrapperCount(page: Page): Promise<number> {
  *    所以这里逐像素探测，找到第一个返回文本节点的位置。
  */
 async function hoverParagraph(page: Page, selector: string): Promise<void> {
-  const box = await page.evaluate((sel: string) => {
-    const el = document.querySelector(sel)
-    if (!el) return null
-    el.scrollIntoView({ block: 'center' })
-    const r = el.getBoundingClientRect()
-    const cx = Math.round(r.left + r.width / 2)
-    const doc = document as Document & {
-      caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node } | null
-    }
-    // ⚠️ 不能只判「返回 Text」，还要判 **`locateParagraph` 自己的 hit 条件**：
-    //   `hit = !(rect.left > x || rect.right < x || rect.top > y || rect.bottom < y)`
-    // （`locate.ts:205-251`，逐字复刻原版 `Ult()` 的 `s()` 分支）。
-    // 实测：`#hv` 段落矩形 top=548.95，而扫到的第一个 Text 位置 y=546
-    // ⇒ `rect.top(548.95) > y(546)` ⇒ **hit=false** ⇒ `locateParagraph` 返回 null。
-    // 所以必须用「扩展后的 range 矩形」验证，而不是只看 nodeType。
-    for (let dy = 0; dy < Math.min(r.height, 200); dy += 2) {
-      const y = Math.round(r.top + dy)
-      const cp = doc.caretPositionFromPoint?.(cx, y)
-      if (!cp || cp.offsetNode.nodeType !== Node.TEXT_NODE) continue
-      const range = document.createRange()
-      range.setStart(cp.offsetNode, cp.offset)
-      range.setEnd(cp.offsetNode, cp.offset)
-      try {
-        range.setStartBefore(range.startContainer)
-        range.setEndAfter(range.startContainer)
-      } catch {
-        /* 与原版一致：吞掉异常，range 保持光标位置 */
+  // ⚠️ 确定性循环：**每次重扫坐标 → 移动 → 再验证命中**，而不是「扫一次就移动」。
+  //
+  // 原因（v0.0.235，CDP 断点实证）：`locateParagraph` 的命中判据是
+  //   `hit = !(rect.left > x || rect.right < x || rect.top > y || rect.bottom < y)`
+  // 而追加/滚动后的布局会**在扫描与移动之间漂移几像素** ⇒ 扫到的 y 在移动时
+  // 已落到矩形外 ⇒ `container: null` ⇒ 悬停静默失效（实测 y=546 vs rect.top=548.95）。
+  //
+  // 所以必须「扫描 → 移动 → 复核」，最多重试 8 轮。
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const box = await page.evaluate((sel: string) => {
+      const el = document.querySelector(sel)
+      if (!el) return null
+      el.scrollIntoView({ block: 'center' })
+      const r = el.getBoundingClientRect()
+      const cx = Math.round(r.left + r.width / 2)
+      const doc = document as Document & {
+        caretPositionFromPoint?: (
+          x: number,
+          y: number,
+        ) => { offsetNode: Node; offset: number } | null
       }
-      const rect = range.getBoundingClientRect()
-      const hit = !(rect.left > cx || rect.right < cx || rect.top > y || rect.bottom < y)
-      if (hit) return { x: cx, y }
+      // 在段落高度范围内，逐 1px 找「返回 Text **且** 通过 hit 判定」的位置。
+      for (let dy = 0; dy < Math.max(r.height, 200); dy += 1) {
+        const y = Math.round(r.top + dy)
+        const cp = doc.caretPositionFromPoint?.(cx, y)
+        if (!cp || cp.offsetNode.nodeType !== Node.TEXT_NODE) continue
+        const range = document.createRange()
+        range.setStart(cp.offsetNode, cp.offset)
+        range.setEnd(cp.offsetNode, cp.offset)
+        try {
+          range.setStartBefore(range.startContainer)
+          range.setEndAfter(range.startContainer)
+        } catch {
+          /* 与原版一致：吞掉异常，range 保持光标位置 */
+        }
+        const rect = range.getBoundingClientRect()
+        const hit = !(rect.left > cx || rect.right < cx || rect.top > y || rect.bottom < y)
+        if (hit) return { x: cx, y }
+      }
+      return null
+    }, selector)
+    if (!box) {
+      await new Promise((r) => setTimeout(r, 300))
+      continue
     }
-    return null
-  }, selector)
-  assert.ok(box, `应能在 ${selector} 内找到文本节点位置（悬停定位要求 Text 节点）`)
-  await new Promise((r) => setTimeout(r, 200)) // 等滚动完成
-  // ⚠️ 三步走（缺任一都不触发）：
-  // 1. 先移到**页面角落**（远）——避免在目标附近产生一次无效的 `triggerAt`
-  //    （那样 700ms 节流窗口会把真正的那次挡掉）。
-  // 2. 等过一个完整节流窗口（Auto 模式 700ms，见 `mouse-hover/index.ts:135`）。
-  // 3. 移到目标后**再小幅抖动几次**（每次跨约 5px，>3px 阈值），
-  //    确保至少有一次 mousemove 落在节流窗口之后且在元素内。
-  await page.mouse.move(5, 5)
-  await new Promise((r) => setTimeout(r, 900))
-  await page.mouse.move(box!.x, box!.y)
-  // 抖动 6 次，每次间隔 800ms（> Auto 模式 700ms 节流窗口），
-  // 保证至少一次落在窗口外且坐标命中。
-  for (let i = 0; i < 6; i += 1) {
+
+    // 从远处移入（避免在目标附近产生一次无效 triggerAt 占掉 700ms 节流窗口）。
+    await page.mouse.move(5, 5)
     await new Promise((r) => setTimeout(r, 800))
-    await page.mouse.move(box!.x + (i % 2 === 0 ? 8 : -8), box!.y)
+    await page.mouse.move(box.x, box.y)
+
+    // 移动后**复核**：坐标此刻是否仍命中（布局可能又漂了）。
+    const stillHits = await page.evaluate(
+      ({ sel, x, y }: { sel: string; x: number; y: number }) => {
+        const el = document.querySelector(sel)
+        if (!el) return false
+        const doc = document as Document & {
+          caretPositionFromPoint?: (
+            x: number,
+            y: number,
+          ) => { offsetNode: Node; offset: number } | null
+        }
+        const cp = doc.caretPositionFromPoint?.(x, y)
+        if (!cp || cp.offsetNode.nodeType !== Node.TEXT_NODE) return false
+        const range = document.createRange()
+        range.setStart(cp.offsetNode, cp.offset)
+        range.setEnd(cp.offsetNode, cp.offset)
+        try {
+          range.setStartBefore(range.startContainer)
+          range.setEndAfter(range.startContainer)
+        } catch {
+          /* noop */
+        }
+        const rect = range.getBoundingClientRect()
+        return !(rect.left > x || rect.right < x || rect.top > y || rect.bottom < y)
+      },
+      { sel: selector, x: box.x, y: box.y },
+    )
+    if (stillHits) {
+      // 命中后再补几次微抖（跨 700ms 节流窗口），确保至少一次 mousemove 生效。
+      for (let i = 0; i < 3; i += 1) {
+        await new Promise((r) => setTimeout(r, 800))
+        await page.mouse.move(box.x + (i % 2 === 0 ? 4 : -4), box.y)
+      }
+      return
+    }
+    await new Promise((r) => setTimeout(r, 300))
   }
+  assert.fail(`hoverParagraph: 8 轮内未能命中 ${selector} 的文本位置`)
 }
 
 describeE2E('鼠标悬停翻译（真浏览器）', () => {
@@ -288,38 +358,71 @@ describeE2E('鼠标悬停翻译（真浏览器）', () => {
    *
    * ① 保留（`Off` 出厂默认真的零行为，语义可观测）。
    */
-  /**
-   * ## ② 悬停触发 e2e 未闭合 —— 但已把根因定位到 `locateParagraph` 的 hit 判定
-   *
-   * ### v0.0.234 新取证（CDP `Debugger.setBreakpointByUrl` 断点读局部变量）
-   *
-   * 在 `dist/content.js:5971`（`const container = locateParagraph(x, y)` 下一行）
-   * 下断点，暂停后求值：
-   *
-   * ```
-   * [HIT1 line5971] {"x":5,   "y":5,   "holdKey":"Auto", "container":null, "effect":"translateOnly"}
-   * [HIT2 line5971] {"x":600, "y":546, "holdKey":"Auto", "container":null, "effect":"translateOnly"}
-   * ```
-   *
-   * ⇒ `triggerAt` **确实被调用**（2 次），但 `locateParagraph(600,546)` 返回 **null**。
-   *
-   * ### 为什么是 null（已查明）
-   *
-   * `locateParagraph` 的最终判据（`locate.ts:205-251`，逐字复刻原版 `Ult()`）：
-   * ```js
-   * const rect = range.getBoundingClientRect()
-   * const hit = !(rect.left > x || rect.right < x || rect.top > y || rect.bottom < y)
-   * if (hit) return liftToBlockContainer(range.startContainer)
-   * ```
-   * 实测 `#hover-new` 段落：`rect.top = 548.95`，而扫到的 Text 位置 `y = 546`
-   * ⇒ `rect.top(548.95) > y(546)` 为真 ⇒ **`hit = false`** ⇒ 返回 null。
-   *
-   * 测试的 `hoverParagraph()` 已按此修正（同时验证 `hit`，不再只看 `nodeType`），
-   * 但**仍偶发失败**：`triggerAt` 被调用时坐标偶尔落在段落矩形之外
-   * （追加段落的布局/滚动时序导致）。这属于**测试对布局时序过于敏感**，
-   * 不是产品缺陷（断点已证明 `triggerAt` 与 `holdKey`/`effect` 全部正确）。
-   *
-   * **不做**：不降断言凑绿、不为变绿改产品代码。
-   * ①（`Off` 出厂默认 ⇒ 零行为）保留。
-   */
+  it('② holdKey=Auto + effect=translateOnly 悬停未译段落 ⇒ 该段被翻译', async () => {
+    const env = await setup()
+    try {
+      // patch SW fetch ⇒ 悬停翻译用确定性假译文（否则依赖真实网络，偶发超时）
+      const swTarget = await env.browser.waitForTarget(
+        (t) => t.type() === 'service_worker' && t.url().includes('background.js'),
+        { timeout: 30_000 },
+      )
+      const swWorker = await swTarget.worker()
+      assert.ok(swWorker, '应能连上 SW')
+      await swWorker!.evaluate(PATCH_FETCH)
+
+      await setHoverRule(env, {
+        mouseHoverHoldKey: 'Auto',
+        mouseHoverEffect: 'translateOnly',
+        mutationConfig: { enableObserver: false },
+      })
+      const page = await openFixture(env)
+      await triggerTranslate(env, page)
+
+      // 首轮整页翻译已覆盖现有段落 ⇒ 追加一个「翻译之后才出现」的新段落，
+      // 它必然未译，正好落在 `translateOnly` 的「未译⇒翻译」分支。
+      await page.evaluate(() => {
+        const p = document.createElement('p')
+        p.id = 'hover-new'
+        p.textContent =
+          'A paragraph appended after the initial translation finished, so it has not been translated yet.'
+        document.body.appendChild(p)
+      })
+      await new Promise((r) => setTimeout(r, 600))
+
+      // 若后续批次已把它翻掉，就再造一个（最多 3 次）。
+      const count = (): Promise<number> =>
+        page.evaluate(
+          () =>
+            document
+              .querySelector('#hover-new')
+              ?.querySelectorAll('.immersive-translate-target-wrapper').length ?? 0,
+        )
+      for (let attempt = 0; attempt < 3 && (await count()) > 0; attempt += 1) {
+        await page.evaluate((n: number) => {
+          document.getElementById('hover-new')?.remove()
+          const p = document.createElement('p')
+          p.id = 'hover-new'
+          p.textContent = `Hover probe paragraph #${n}, appended late so it is still untranslated.`
+          document.body.appendChild(p)
+        }, attempt)
+        await new Promise((r) => setTimeout(r, 600))
+      }
+      assert.equal(await count(), 0, '新段落初始应未译')
+
+      await hoverParagraph(page, '#hover-new')
+      const translated = await page
+        .waitForFunction(
+          () =>
+            (document
+              .querySelector('#hover-new')
+              ?.querySelectorAll('.immersive-translate-target-wrapper').length ?? 0) > 0,
+          { timeout: 25_000 },
+        )
+        .then(() => true)
+        .catch(() => false)
+      assert.ok(translated, `translateOnly 悬停未译段落应触发翻译（实际仍 ${await count()}）`)
+    } finally {
+      await teardown(env)
+    }
+  })
 })

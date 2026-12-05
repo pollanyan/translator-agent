@@ -16865,3 +16865,46 @@ if (hit) return { x: cx, y }
 #### 验证
 
 `check` **2133/2133**、`e2e` **46/46**。
+
+---
+
+## F-235 · 悬停② 终于稳定通过：两个根因叠加（v0.0.235）
+
+### 之前为什么反复失败（复盘）
+
+| 层 | 问题 | 修法 |
+|---|---|---|
+| 坐标 | `hoverParagraph` 只判「返回 Text」，没判 `locateParagraph` 的 **hit** 条件 | 同时验证 `rect` 覆盖坐标 |
+| 时序 | 「扫一次就移动」，布局在两者之间漂移几像素 ⇒ 移动时已不命中 | **扫描 → 移动 → 复核**，最多 8 轮 |
+| 网络 | `translateOnly` 最终走 `deps.translateContainer()` → **真实 Bing** ⇒ 慢/失败就 `null` | patch SW `fetch` 返回确定性译文（同 `translate.test.ts:96`）|
+
+### 三项修完后
+
+`tests/e2e/mouse-hover.test.ts` **连跑 5 次：5/5 全过**（每次 2 条用例）。
+
+### 关键改动
+
+```ts
+// hoverParagraph：确定性循环
+for (let attempt = 0; attempt < 8; attempt += 1) {
+  const box = await scan()            // 逐 1px 找「Text 且 hit」
+  await page.mouse.move(5, 5)         // 先离远（避免占掉 700ms 节流窗口）
+  await sleep(800)
+  await page.mouse.move(box.x, box.y)
+  if (await stillHits(box)) { jiggle(); return }   // 移动后复核
+  await sleep(300)
+}
+```
+
+```ts
+// ② 里 patch SW fetch（否则依赖真实网络 ⇒ 偶发 30s 超时）
+await swWorker.evaluate(PATCH_FETCH)
+```
+
+### e2e 总计
+
+**47/47**（此前 46 —— 新增的 ② 真正生效了）。
+
+### 验证
+
+`check` **2133/2133**、`e2e` **47/47**（悬停 2 条，连跑 5 次稳定）。
