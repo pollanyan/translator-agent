@@ -4,6 +4,41 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.257 — 2026-12-06
+
+版本号四处一致自动校验（此前全靠人工 grep）（ALIGNMENT 新增章节）。
+
+**缺口**
+
+CLAUDE.md 要求「提交前核对四处版本号一致」（package.json / public/manifest.json /
+dist/manifest.json / package-lock.json），但**此前完全靠人工**，
+且本项目**已经发生过疏漏**：
+
+- v0.0.240 忘了 `npm run build` ⇒ dist/manifest.json 停在上一版（已补提交）
+- 同一轮 bash 引号嵌套导致 bump 中断，四处全部没升
+
+**新增 `tests/tools/version-consistency.test.ts`（3 条）**
+
+| 用例 | 断言 |
+|---|---|
+| 三源一致 | package.json = public/manifest.json = package-lock.json（含 packages[""]）|
+| dist 同步 | dist/manifest.json 存在时必须与 package.json 相同 |
+| 格式 | 版本号形如 x.y.z |
+
+dist/manifest.json 缺失时跳过（不把「未 build 的干净 checkout」当失败）。
+
+**验证测试真的能捕获**
+
+临时把 public/manifest.json 改成 0.0.999：
+
+```
+✖ public/manifest.json (0.0.999) 应与 package.json (0.0.256) 相同
+ℹ pass 2 · fail 1
+```
+
+恢复后 3/3 通过。
+
+`check` 2155/2155（原 2152 + 3）。
 ## 0.0.256 — 2026-12-06
 
 新增「配置 → 翻译联动」e2e（ALIGNMENT 新增章节）。

@@ -18230,3 +18230,48 @@ const target = message.payload.to ?? settings.targetLanguage   // background.ts:
 - 连跑 3 次：**3/3**（每次 2 条）
 - `check` **2152/2152**（e2e 不进 check）
 - 全量 `e2e` **50/50**（原 48 + 2）
+
+---
+
+## v0.0.257 · 版本号四处一致自动校验（此前全靠人工 grep）
+
+### 缺口
+
+CLAUDE.md「硬性工作方式」原文：
+
+> 每一轮改完代码，交付前必须做「版本三件套」…
+> **提交前核对四处版本号一致**
+> （`grep '"version"' package.json public/manifest.json dist/manifest.json package-lock.json`）。
+
+这一步**此前完全靠人工**，而本项目**已经发生过疏漏**：
+
+- v0.0.240 只改了 `package.json` / `public/manifest.json` / `package-lock.json`，
+  忘了 `npm run build` ⇒ `dist/manifest.json` 停在上一版（已补提交 `332854caa3`）；
+- 同一轮还因 bash 引号嵌套导致 bump 命令中断，四处全部没升（补提交前
+  `grep` 显示都还是 0.0.239）。
+
+### 新增 `tests/tools/version-consistency.test.ts`（3 条）
+
+| 用例 | 断言 |
+|---|---|
+| 三源一致 | `package.json` = `public/manifest.json` = `package-lock.json`（含 `packages[""]`）|
+| dist 同步 | `dist/manifest.json` **存在时**必须与 `package.json` 相同 |
+| 格式 | 版本号形如 `x.y.z` |
+
+**`dist/manifest.json` 缺失时跳过**（不把「未 build 的干净 checkout」当失败，
+否则 `npm test` 会在没 build 时红）。
+
+### 验证测试真的能捕获
+
+临时把 `public/manifest.json` 改成 `0.0.999`：
+
+```
+✖ public/manifest.json (0.0.999) 应与 package.json (0.0.256) 相同
+ℹ pass 2 · fail 1
+```
+
+恢复后 **3/3 通过**。
+
+### 验证
+
+`check` **2155/2155**（原 2152 + 3）。
