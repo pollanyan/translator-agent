@@ -15439,3 +15439,67 @@ TITLE CHANGED: 赛程：文章 --- Fixture: Article
 ### 验证
 
 `check` 2118/2118、`e2e` **40/40**（+3）。
+
+---
+
+## F-213 · 设置页把内部技术错误直接甩给用户（v0.0.207）
+
+### 缺陷
+
+`patchConfig()` 等保存路径失败时：
+
+```ts
+statusEl.textContent = response.error.message
+```
+
+⇒ 设置页会显示 `Cannot read properties of undefined` 这类**内部异常原文**。
+
+原版 `settingsV2.general.saveError` =「保存未完成，请重试。」
+（`options_v2.js:2400701` 的 `data-state="error"` 分支）。
+
+### 全仓只有 2 处该暴露细节
+
+扫 `locales/zh-CN.json` 里带 `{error}` 插值的文案 ⇒ **仅 2 条**：
+
+| key | 用途 |
+|---|---|
+| `settingsV2.importExport.partialTerms` | 配置已导入、术语库导入失败 |
+| `settingsV2.importExport.termHistoryDeleteFailed` | 删除术语库快照失败 |
+
+这两类用户**需要知道具体原因**才能补救。保存类不需要。
+
+### 修法：按操作性质分三类
+
+| 类别 | 例子 | 显示 |
+|---|---|---|
+| **保存** | `config:set` / `credential:set` / `provider:delete` / `service-ai-settings:set` | 固定「保存未完成，请重试。」（**24 处**） |
+| **读取** | `config:get` → 「无法显示当前配置…」；`ai-settings:get` → 「暂时无法读取 AI 精翻设置…」 | 原版对应固定文案（2 处） |
+| **查询 / 校验** | `provider:fetch-models` / `service:test` / `provider:create`（ID 重复、API 地址非法） | **保留原因**（用户据此改正输入） |
+
+新增 3 个 i18n 键（`ui_e9ddd7c3` / `ui_72f524f1` / `ui_ed51c986`），
+22 语言 × **548** 键、0 死键 0 残留。
+
+### 门禁：`tests/ui/no-raw-error-in-ui.test.ts`
+
+静态扫描 `src/ui/**` 里 `xxx.textContent = …error.message`：
+
+- 按**最近的 `send({type:'…'})`** 判定操作类别
+- `QUERY_TYPES`（fetch-models / credential:test / provider:test / service:test）豁免
+- 显式豁免需写 `ALLOWED-RAW-ERROR: <理由>` 注释
+
+⚠️ **第一版规则写成「src/ui 一律禁止」⇒ 抓出 14 处、多数是查询类 ⇒ 误报。**
+门禁必须贴真实语义，否则会被当噪音忽略（同 F-208 的教训）。
+
+### 教训：改行为前先分清「哪些测试是契约、哪些是校验」
+
+批量替换 `error.message` 时，把**表单校验**的断言（「模型 ID 不能为空」
+「必须以小写字母开头」「ID 重复」）和**成功**文案（「清理缓存成功」）
+一起改成了「保存未完成」⇒ 8 个测试挂。
+
+逐条回退后确认：**校验类必须显示具体原因**，只有保存类才统一文案。
+`provider:create` 的失败最终**保留原文案** —— 它是可读的校验结果。
+
+### 验证
+
+`check` **2119/2119**、`e2e` 40/40、`ui-smoke` 35/35、
+i18n 22×548 键 0 死键。

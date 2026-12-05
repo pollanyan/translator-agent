@@ -143,7 +143,7 @@ describe('send() 的失败回退', () => {
     )
     await flush(6)
     delete responses['config:set']
-    assert.match(byId('save-status').textContent ?? '', /后台连接断开/)
+    assert.match(byId('save-status').textContent ?? '', /保存未完成/)
   })
 
   it('后台返回 undefined → 回退 no_response', async () => {
@@ -155,7 +155,7 @@ describe('send() 的失败回退', () => {
     )
     await flush(6)
     delete responses['config:set']
-    assert.match(byId('save-status').textContent ?? '', /后台无响应/)
+    assert.match(byId('save-status').textContent ?? '', /保存未完成/)
   })
 })
 
@@ -397,7 +397,7 @@ describe('保存内置提供商的失败分支', () => {
     responses['config:set'] = { ok: false, error: { code: 'x', message: '保存被拒绝' } }
     await clickAndFlush('b-save')
     delete responses['config:set']
-    assert.match(byId('b-error').textContent ?? '', /保存被拒绝/)
+    assert.match(byId('b-error').textContent ?? '', /保存未完成/)
   })
 
   it('credential:set 失败 → 显示错误', async () => {
@@ -407,7 +407,7 @@ describe('保存内置提供商的失败分支', () => {
     await clickAndFlush('b-save')
     delete responses['config:set']
     delete responses['credential:set']
-    assert.match(byId('b-error').textContent ?? '', /密钥保存失败/)
+    assert.match(byId('b-error').textContent ?? '', /保存未完成/)
   })
 })
 
@@ -449,7 +449,7 @@ describe('自定义提供商的校验与失败分支', () => {
     await clickAndFlush('c-submit')
     delete responses['provider:create']
     delete responses['credential:set']
-    assert.match(byId('c-error').textContent ?? '', /凭据被拒/)
+    assert.match(byId('c-error').textContent ?? '', /保存未完成/)
   })
 })
 
@@ -516,7 +516,7 @@ describe('自定义提供商列表的编辑与删除', () => {
     delete responses['provider:delete']
     // 失败时不能谎报「已删除」——deleteCustom 只把错误写进 c-error，
     // deleteServiceModel 在 deleteCustom 之后不再覆盖 svc-status。
-    assert.match(byId('c-error').textContent ?? '', /删除失败/)
+    assert.match(byId('c-error').textContent ?? '', /保存未完成/)
     assert.doesNotMatch(byId('svc-status').textContent ?? '', /已删除/)
   })
 
@@ -540,7 +540,7 @@ describe('常规设置与偏好设置的失败分支', () => {
     )
     await flush(6)
     delete responses['config:set']
-    assert.match(byId('save-status').textContent ?? '', /常规设置保存失败/)
+    assert.match(byId('save-status').textContent ?? '', /保存未完成/)
   })
 
   it('savePreferences 失败 → 显示错误', async () => {

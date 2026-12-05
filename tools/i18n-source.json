@@ -2178,5 +2178,17 @@
   "ui_7a3d2f91": {
     "en": "Manage the sites that use the \"{theme}\" translation style. If several styles match at once, the first match wins.",
     "zh": "管理使用「默认样式」译文样式的网址。若多个样式同时匹配，将使用第一个匹配的样式。"
+  },
+  "ui_e9ddd7c3": {
+    "en": "Save did not complete. Please try again.",
+    "zh": "保存未完成，请重试。"
+  },
+  "ui_72f524f1": {
+    "en": "Could not display the current configuration. Please close and try again.",
+    "zh": "无法显示当前配置，请关闭后重试。"
+  },
+  "ui_ed51c986": {
+    "en": "Could not read the AI-enhanced settings right now. Please try again.",
+    "zh": "暂时无法读取 AI 精翻设置，请重试。"
   }
 }

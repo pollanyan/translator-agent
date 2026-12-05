@@ -848,7 +848,7 @@ async function saveBuiltin(): Promise<boolean> {
     payload: { patch: { builtinProviderOverrides: next } },
   })
   if (!response.ok) {
-    bError.textContent = response.error.message
+    bError.textContent = t('ui_e9ddd7c3')
     return false
   }
   builtinOverrides = next
@@ -859,7 +859,7 @@ async function saveBuiltin(): Promise<boolean> {
       payload: { providerId: entry.id, apiKey: bKey.value.trim() },
     })
     if (!cred.ok) {
-      bError.textContent = cred.error.message
+      bError.textContent = t('ui_e9ddd7c3')
       return false
     }
     if (!credentialIds.includes(entry.id)) credentialIds.push(entry.id)
@@ -976,7 +976,7 @@ async function setServiceVisible(serviceId: string, visible: boolean): Promise<v
     payload: { patch: { hiddenServices: [...next] } },
   })
   if (!response.ok) {
-    svcStatus.textContent = response.error.message
+    svcStatus.textContent = t('ui_e9ddd7c3')
     svcStatus.classList.add('error')
     return
   }
@@ -1848,7 +1848,7 @@ async function setSceneService(
     payload: { patch: { [field]: serviceId } },
   })
   if (!response.ok) {
-    svcStatus.textContent = response.error.message
+    svcStatus.textContent = t('ui_e9ddd7c3')
     svcStatus.classList.add('error')
     return
   }
@@ -1948,7 +1948,7 @@ async function setDefaultService(serviceId: string): Promise<void> {
     payload: { patch: { translationService: serviceId } },
   })
   if (!response.ok) {
-    svcStatus.textContent = response.error.message
+    svcStatus.textContent = t('ui_e9ddd7c3')
     return
   }
   // 2026-11-27：设为默认 ⇒ 该服务**必须可见**。
@@ -2059,7 +2059,7 @@ async function deleteServiceModel(serviceId: string): Promise<void> {
     payload: { patch: { builtinProviderOverrides: next } },
   })
   if (!response.ok) {
-    svcStatus.textContent = response.error.message
+    svcStatus.textContent = t('ui_e9ddd7c3')
     svcStatus.classList.add('error')
     return
   }
@@ -2078,7 +2078,7 @@ async function deleteCustom(providerId: string): Promise<void> {
     payload: { providerId },
   })
   if (!response.ok) {
-    cError.textContent = response.error.message
+    cError.textContent = t('ui_e9ddd7c3')
     return
   }
   customProviders = Array.isArray(response.data.providers) ? response.data.providers : []
@@ -2141,7 +2141,11 @@ async function submitCustom(): Promise<string | null> {
     payload: isEdit ? { providerId: editingId, provider } : { provider },
   })
   if (!response.ok) {
-    cError.textContent = response.error.message
+    // ⚠️ 这里**保留后台原文案**（不同于其它保存类）：`provider:create` /
+    // `provider:update` 的失败是**可读的校验结果**（「ID 重复」「API 地址被
+    // 拒绝」），用户需要据此改正输入；换成「保存未完成」会把用户卡死。
+    // 原版没有自定义提供商功能（本项目自加），按「用户需要知道原因」处理。
+    cError.textContent = response.error.message // ALLOWED-RAW-ERROR: 表单校验原因
     return null
   }
   customProviders = Array.isArray(response.data.providers) ? response.data.providers : []
@@ -2152,7 +2156,7 @@ async function submitCustom(): Promise<string | null> {
       payload: { providerId, apiKey: cKey.value.trim() },
     })
     if (!cred.ok) {
-      cError.textContent = cred.error.message
+      cError.textContent = t('ui_e9ddd7c3')
       return null
     }
     if (!credentialIds.includes(providerId)) credentialIds.push(providerId)
@@ -2370,7 +2374,7 @@ async function loadAiSettings(): Promise<void> {
     payload: {},
   })
   if (!response.ok) {
-    bStatus.textContent = response.error.message
+    bStatus.textContent = t('ui_ed51c986')
     return
   }
   const value = response.data.value ?? {}
@@ -2439,7 +2443,7 @@ async function saveAiSettingsFor(
     type: 'service-ai-settings:set',
     payload: { serviceId, patch: collectAiPatch(fields) },
   })
-  if (statusEl) statusEl.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+  if (statusEl) statusEl.textContent = response.ok ? t('ui_cdfab96f') : t('ui_e9ddd7c3')
   return response.ok
 }
 
@@ -2737,7 +2741,15 @@ function toStringList(value: unknown): string[] {
 
 async function patchConfig(patch: Record<string, unknown>): Promise<void> {
   const response = await send({ type: 'config:set', payload: { patch } })
-  if (statusEl) statusEl.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+  // ⚠️ 2026-12-05（F-213）：失败时用**固定文案**，不把 `error.message` 甩给用户。
+  // 原版 `settingsV2.general.saveError` =「保存未完成，请重试。」
+  // （`options_v2.js:2400701` 的 `data-state="error"` 分支）。
+  // 原版全仓只有 **2 处**带 `{error}` 插值（导入部分失败 / 删除术语快照失败）——
+  // 那两类用户需要知道细节；「保存失败」不需要。
+  // 此前直接把 `Cannot read properties of undefined` 之类内部错误显示在设置页上。
+  if (statusEl) {
+    statusEl.textContent = response.ok ? t('ui_cdfab96f') : t('ui_e9ddd7c3')
+  }
 }
 
 /**
@@ -3725,7 +3737,7 @@ async function saveSelectionSettings(): Promise<void> {
   })
   if (!response.ok) {
     if (!selStatus) return
-    selStatus.textContent = response.error.message
+    selStatus.textContent = t('ui_e9ddd7c3')
     selStatus.classList.add('error')
     return
   }
@@ -3845,7 +3857,7 @@ async function saveMouseHoverSettings(): Promise<void> {
   })
   if (!mhStatus) return
   if (!response.ok) {
-    mhStatus.textContent = response.error.message
+    mhStatus.textContent = t('ui_e9ddd7c3')
     mhStatus.classList.add('error')
     return
   }
@@ -3926,7 +3938,7 @@ async function loadGeneral(): Promise<void> {
     payload: {},
   })
   if (!response.ok) {
-    if (statusEl) statusEl.textContent = response.error.message
+    if (statusEl) statusEl.textContent = t('ui_72f524f1')
     return
   }
   const settings = response.data.value
@@ -4091,7 +4103,7 @@ async function saveGeneral(): Promise<void> {
       },
     },
   })
-  if (statusEl) statusEl.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+  if (statusEl) statusEl.textContent = response.ok ? t('ui_cdfab96f') : t('ui_e9ddd7c3')
   if (response.ok) {
     // 下拉改了默认服务 ⇒ 同步服务列表的「当前默认」标记（两个入口同一份状态）。
     currentTranslationService = sService.value || 'bing'
@@ -4429,7 +4441,7 @@ async function importConfig(file: File): Promise<void> {
 async function resetConfig(): Promise<void> {
   if (!window.confirm(t('ui_f2e63922'))) return
   const response = await send({ type: 'config:reset', payload: {} })
-  setIeStatus(response.ok ? t('ui_cdfab96f') : response.error.message)
+  setIeStatus(response.ok ? t('ui_cdfab96f') : t('ui_e9ddd7c3'))
   if (response.ok) await loadGeneral()
 }
 
@@ -4471,7 +4483,7 @@ async function renderHistoryList(): Promise<void> {
     payload: {},
   })
   if (!response.ok) {
-    box.textContent = response.error.message
+    box.textContent = t('ui_e9ddd7c3')
     return
   }
   const entries = response.data.entries
@@ -4651,7 +4663,7 @@ function bindAboutCache(): void {
         return
       }
       if (status) {
-        status.textContent = response.error.message
+        status.textContent = t('ui_e9ddd7c3')
         status.classList.add('error')
       }
     })()
@@ -4673,7 +4685,7 @@ function bindAboutCache(): void {
         return
       }
       if (status) {
-        status.textContent = response.error.message
+        status.textContent = t('ui_e9ddd7c3')
         status.classList.add('error')
       }
     })()
@@ -4684,7 +4696,7 @@ function bindAboutCache(): void {
     void (async () => {
       const response = await send({ type: 'cache:clear', payload: {} })
       if (!status) return
-      status.textContent = response.ok ? t('ui_a1b2c3f0') : response.error.message
+      status.textContent = response.ok ? t('ui_a1b2c3f0') : t('ui_e9ddd7c3')
       status.classList.toggle('error', !response.ok)
     })()
   })
@@ -5554,7 +5566,7 @@ async function savePreferences(): Promise<void> {
       },
     },
   })
-  if (pStatus) pStatus.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+  if (pStatus) pStatus.textContent = response.ok ? t('ui_cdfab96f') : t('ui_e9ddd7c3')
   if (response.ok) {
     currentGeneralRule = {
       ...currentGeneralRule,
@@ -5576,7 +5588,7 @@ async function querySiteRules(): Promise<void> {
     matched: { id: string; matches: string[] }[]
   }>({ type: 'rule:match', payload: { url } })
   if (!response.ok) {
-    pRuleList.textContent = response.error.message
+    pRuleList.textContent = t('ui_e9ddd7c3')
     return
   }
   const { total, matched } = response.data
@@ -5643,7 +5655,7 @@ async function loadCustomProviders(): Promise<void> {
     payload: {},
   })
   if (!response.ok) {
-    cError.textContent = response.error.message
+    cError.textContent = t('ui_e9ddd7c3')
     return
   }
   // 防御式读取：后台异常返回（缺字段）时不能崩掉整个设置页
@@ -5671,7 +5683,7 @@ function bindEvents(): void {
   el<HTMLButtonElement>('cache-clear').addEventListener('click', () => {
     void (async () => {
       const response = await send({ type: 'cache:clear', payload: {} })
-      if (statusEl) statusEl.textContent = response.ok ? t('ui_a1b2c3f0') : response.error.message
+      if (statusEl) statusEl.textContent = response.ok ? t('ui_a1b2c3f0') : t('ui_e9ddd7c3')
     })()
   })
   bProvider.addEventListener('change', () => {
@@ -6113,7 +6125,7 @@ function bindEvents(): void {
         },
       })
       if (airStatus) {
-        airStatus.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+        airStatus.textContent = response.ok ? t('ui_cdfab96f') : t('ui_e9ddd7c3')
         airStatus.classList.toggle('error', !response.ok)
       }
     })()
@@ -6127,7 +6139,7 @@ function bindEvents(): void {
     void (async () => {
       const response = await send({ type: 'config:set', payload: { patch: { [key]: checked } } })
       if (devStatus) {
-        devStatus.textContent = response.ok ? t('ui_cdfab96f') : response.error.message
+        devStatus.textContent = response.ok ? t('ui_cdfab96f') : t('ui_e9ddd7c3')
         devStatus.classList.toggle('error', !response.ok)
       }
     })()
