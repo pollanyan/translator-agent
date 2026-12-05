@@ -4,6 +4,49 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.174 — 2026-12-05
+
+B 段 7 个「真缺口」逐条定性 + 修正 `longHtmlTextLength` 的错误定性（ALIGNMENT F-181）。
+
+F-180 定了 A 段的 26 个，但 B 段的 7 个只给了一句话理由。本轮按同一方法查完
+（定位读取点 → 追最终消费点 → 判定），写入 `docs/process/PARITY-B-TRIAGE.md`。
+
+**结论：真正待做的只有 1 个**
+
+| 字段 | 判定 |
+|---|---|
+| `toastErrorMinTimes` | **真实缺口**（错误频控，已在 TOAST-PLAN 第 3 步） |
+| `longHtmlTextLength` | 架构差异（本项目无提交队列 ⇒ 无落点） |
+| `waitForSelectorsTimeout` | 未实现机制（有超时参数、无选择器列表） |
+| `aiTranslatedCheck` | 不可复刻（大陆渠道专属提示） |
+| `runtimePressureToast` | 零行为（出厂 `{enabled:false}`） |
+| `enableServerDetectLanguage` | 依赖原版后端 |
+| `settingsPageVariant` | 只有 modern 版 |
+
+**又修正一处错误定性**
+
+上一轮我把 `longHtmlTextLength` 写成「超长 HTML 的特殊路径、效果低、触发面极窄」。
+实测它控制的是**译文提交队列的提交模式**：
+
+```js
+const b = mit({...})                       // 长文(>50万字符) && 文章上下文 && immediate
+R.shouldDeferTranslationCommit = b
+bn.configureSample(j, { commitMode: b ? 'deferred' : 'inline', commitBudgetMs: 12 })
+```
+
+深追后确认是**架构差异**：`grep commitMode|commitBudget src/` 零命中 ⇒
+本项目没有提交队列（译文同步插入），分批提交没有落点。
+
+两条不同的线，别混：
+
+| 机制 | 原版 | 本项目 |
+|---|---|---|
+| 译文**显示**延迟（进视口才显示） | `W9()` | ✅ `deferred-render.ts` |
+| 译文**提交**延迟（每帧 12ms 分批） | `shouldDeferTranslationCommit` | ❌ 无提交队列 |
+
+**防漂移**：契约测试第 7 条 —— B 段每个「原版读取=**是**」的字段都必须出现在定性文档。
+
+`check` 2086/2086（+1）。
 ## 0.0.173 — 2026-12-05
 
 A 段 26 个候选逐条定性 + 修正三处自拟断言（ALIGNMENT F-180）。

@@ -13461,3 +13461,52 @@ F-178 把 A 段候选从 77 降到 26，但**没有逐条解释这 26 个是什�
 - `verify:parity` 的 A 段报告尾部指向 `PARITY-A-TRIAGE.md`，注明「新增候选必须同步」
 - 契约测试 `verify-code-parity.test.ts` 第 6 条：报告 A 段里每个字段都必须出现在定性文档，
   否则失败 ⇒ 数字与解释不会再脱节
+
+---
+
+## F-181 · B 段 7 个「真缺口」逐条定性（v0.0.174）
+
+F-180 定了 A 段的 26 个，但 B 段的 7 个只给了一句话理由。本轮按同一方法
+（定位读取点 → 追最终消费点 → 判定）逐条查完，写入
+`docs/process/PARITY-B-TRIAGE.md`。
+
+### 结论：真正待做的只有 1 个
+
+| 字段 | 判定 |
+|---|---|
+| `toastErrorMinTimes` | **真实缺口**（错误频控，已在 TOAST-PLAN 第 3 步） |
+| `longHtmlTextLength` | 架构差异（本项目无提交队列 ⇒ 无落点） |
+| `waitForSelectorsTimeout` | 未实现机制（有超时参数、无选择器列表） |
+| `aiTranslatedCheck` | 不可复刻（大陆渠道专属提示） |
+| `runtimePressureToast` | 零行为（出厂 `{enabled:false}`） |
+| `enableServerDetectLanguage` | 依赖原版后端 |
+| `settingsPageVariant` | 只有 modern 版 |
+
+### 又修正一处错误定性（重要）
+
+上一轮我把 `longHtmlTextLength` 写成「超长 HTML 的特殊路径、效果低、触发面极窄」。
+**实测不是**：
+
+```js
+const b = mit({ ctx, engineCtx, paragraphs, isLongImmediateHtml, inArticleContext })
+// b = 长文(>500000 字符) && 文章上下文 && immediate 模式
+R.shouldDeferTranslationCommit = b || !!R.isHoverTranslate
+bn.configureSample(j, { commitMode: b ? 'deferred' : 'inline', commitBudgetMs: 12 })
+```
+
+它控制的是**译文提交队列的提交模式**（每帧 12ms 分批），不是某个边缘功能。
+
+**深追后确认是本项目的架构差异**：`grep commitMode|commitBudget|batchCommit src/`
+零命中 ⇒ 本项目没有提交队列，译文同步插入。所以「分批提交」这个优化没有落点。
+
+⚠️ 两条不同的线，别混：
+
+| 机制 | 原版 | 本项目 |
+|---|---|---|
+| 译文**显示**延迟（进视口才显示） | `W9()` | ✅ `deferred-render.ts` |
+| 译文**提交**延迟（每帧 12ms 分批） | `shouldDeferTranslationCommit` | ❌ 无提交队列 |
+
+### 防漂移
+
+契约测试第 7 条：B 段报告里每个「原版读取=**是**」的字段都必须出现在
+`PARITY-B-TRIAGE.md`，否则失败。报告 B 段尾部同样加了指向。

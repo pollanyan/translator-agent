@@ -92,3 +92,19 @@ test('A 段候选必须有一份逐条定性文档（不许只报数字不解释
   const missing = fields.filter((f) => !triage.includes(f))
   assert.deepEqual(missing, [], `以下候选未在 PARITY-A-TRIAGE.md 中定性: ${missing.join(', ')}`)
 })
+
+test('B 段「原版读取=是」的字段必须有逐条定性', async () => {
+  const report = await readFile(
+    join(root, 'docs', 'process', 'reports', 'PARITY-WIRING-REPORT.md'),
+    'utf8',
+  )
+  const triage = await readFile(join(root, 'docs', 'process', 'PARITY-B-TRIAGE.md'), 'utf8')
+  const bSection = report.slice(report.indexOf('## B.'), report.indexOf('## C.'))
+  // 只取标为 **是** 的行
+  const fields = [...bSection.matchAll(/^\| `([A-Za-z_$][A-Za-z0-9_$]*)` \| \*\*是\*\* \|$/gm)].map(
+    (m) => m[1],
+  )
+  assert.ok(fields.length > 0, 'B 段应当有「原版读取=是」的字段')
+  const missing = fields.filter((f) => !triage.includes(f))
+  assert.deepEqual(missing, [], `以下字段未在 PARITY-B-TRIAGE.md 中定性: ${missing.join(', ')}`)
+})
