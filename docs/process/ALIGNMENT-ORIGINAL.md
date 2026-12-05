@@ -16224,3 +16224,52 @@ const synthesis = window.speechSynthesis
 ⚠️ 本轮 `check` 首次失败于 `content-entry-branches2.test.ts` 的
 「option 容器命中 skipIgnoreSelectors」—— 单跑 3 次全过，重跑 check 2 次全过
 ⇒ 并发负载下的 flaky（已知类别），非本轮引入。
+
+---
+
+## F-227 · 补 `mouse-hover/locate.ts` 测试（271 行此前零覆盖）（v0.0.223）
+
+### 发现
+
+按「模块是否被测试直接 import」审计 105 个 src 文件，**2 个完全无测试**：
+
+| 模块 | 行数 | 处理 |
+|---|---:|---|
+| `src/content/mouse-hover/locate.ts` | 271 | **本轮补 5 条** |
+| `src/content/selection/capture.ts` | 169 | 待补（依赖 canvas API，见下） |
+
+### 补的测试（`tests/content/mouse-hover-locate.test.ts`，5 条）
+
+`liftToBlockContainer()`（原版 `G3e()`）4 条：
+
+| # | 用例 | 断言 |
+|---|---|---|
+| 1 | 文本节点 | 提升到最近块级祖先（`span`/`em` 都是内联 ⇒ `#para`） |
+| 2 | 块级元素 | 直接返回自身 |
+| 3 | 父节点是 BODY 的内联元素 | 返回**自己**（不是 BODY） |
+| 4 | 非 HTMLElement | `null` |
+
+`locateParagraph()`（原版 `q3e()`/`Ult()`）1 条：
+
+| # | 用例 | 断言 |
+|---|---|---|
+| 5 | `caretPositionFromPoint` 命中块级元素本身 | `null`（原版只接受文本节点） |
+
+### 为什么只测 5 条
+
+`locateParagraph()` 的其余分支依赖 **`elementFromPoint` / `Range.getBoundingClientRect`**，
+jsdom 未实现（实测 `TypeError: doc.elementFromPoint is not a function`）。
+那部分属**真浏览器行为**，已由鼠标悬停的 e2e 覆盖 —— 不在 jsdom 里造桩，
+避免「桩测桩」的假覆盖。
+
+### 测试搭建的两个坑
+
+1. **`instanceof HTMLElement` 用模块加载时的全局构造器** ⇒ 必须在装好
+   jsdom 全局**之后**才 `import` 被测模块（用动态 `await import()`，
+   静态 import 早于 `before`）。
+2. **`document` 上的桩不会自动清理** ⇒ 在 `beforeEach` 里 `delete` 掉上一个
+   用例留下的 `caretPositionFromPoint`。
+
+### 验证
+
+`check` **2125/2125**（+5）。

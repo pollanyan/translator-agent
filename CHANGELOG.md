@@ -4,6 +4,42 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.223 — 2026-12-05
+
+补 `mouse-hover/locate.ts` 测试（271 行此前零覆盖）（ALIGNMENT F-227）。
+
+**发现**：按「模块是否被测试直接 import」审计 105 个 src 文件，**2 个完全无测试**：
+
+| 模块 | 行数 | 处理 |
+|---|---:|---|
+| `src/content/mouse-hover/locate.ts` | 271 | 本轮补 5 条 |
+| `src/content/selection/capture.ts` | 169 | 待补（依赖 canvas API） |
+
+**补的测试（5 条）**
+
+`liftToBlockContainer()`（原版 `G3e()`）4 条：
+1. 文本节点 → 提升到最近块级祖先
+2. 块级元素 → 直接返回自身
+3. 父节点是 BODY 的内联元素 → 返回自己（不是 BODY）
+4. 非 HTMLElement → null
+
+`locateParagraph()`（原版 `q3e()/Ult()`）1 条：
+5. caretPositionFromPoint 命中块级元素本身 → null（原版只接受文本节点）
+
+**为什么只测 5 条**
+
+`locateParagraph()` 其余分支依赖 `elementFromPoint` / `Range.getBoundingClientRect`，
+jsdom 未实现（实测 TypeError）。那部分属真浏览器行为，已由鼠标悬停 e2e 覆盖 ——
+不在 jsdom 里造桩，避免「桩测桩」的假覆盖。
+
+**测试搭建的两个坑**
+
+1. `instanceof HTMLElement` 用模块加载时的全局构造器 ⇒ 必须在装好 jsdom 全局
+   **之后**才 import 被测模块（用动态 `await import()`）
+2. `document` 上的桩不会自动清理 ⇒ 在 `beforeEach` 里 `delete`
+
+**验证**：`check` 2125/2125（+5）。
+
 ## 0.0.222 — 2026-12-05
 
 「未实现」标记核查：8 处全部已定性 + 修 2 处过时注释（ALIGNMENT F-226）。
