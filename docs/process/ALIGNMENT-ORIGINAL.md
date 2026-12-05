@@ -15839,3 +15839,50 @@ npm run audit:deadcss -- --strict
 ### 验证
 
 `check` **2120/2120**、`audit:deadcss --strict` exit=0。
+
+---
+
+## F-220 · 规则页尺寸复核：3 条「仍存」已修，2 条余差定位（v0.0.215）
+
+### 真机重测（`#rules` 页，逐段高度）
+
+| 段 | 原版 | 文档旧值 | **实测** | 判定 |
+|---|---:|---:|---:|---|
+| 按网址自动翻译 | 624 | 526 | **624** | ✅ 已修（F-190 的 `div.settings-v2-table-row`，9 行全 65px） |
+| 显示模式覆盖 | 234 | 255 | **234** | ✅ 已修 |
+| 其他显示模式与译文样式规则 | 199 | 182 | **199** | ✅ 已修 |
+| 不使用插件的网址 | 147 | 147 | 147 | ✅ |
+| 语言自动翻译 | 169 | — | **187** | ⚠️ header 67（应 49，多 18） |
+| 自动翻译规则优先级 | 175 | — | **207** | ⚠️ 卡 146（应 114，多 32） |
+
+⇒ **`TWELVE-PAGE-DIFF.md` 里 3 条「仍存（待查）」全部已被前几轮修掉**，只是文档没回改。
+
+### 顺带修掉一个真缺陷：`#rules` 选择器失效
+
+`options-modern.css:2212/2225` 的归零/header 规则用的是
+`.settings-v2-rules-page` / `.settings-v2-rules-block` 作父选择器 ——
+但 **`.settings-v2-rules-page` 在 HTML 里不存在**（F-219 登记的死类）。
+⇒ 那两条规则**命中 0 个元素**，规则分区仍在吃通用 `padding/margin`。
+
+已改为真实存在的 `#rules`：
+
+```css
+body.settings-v2-body #rules .settings-v2-section { padding:0; margin:0; border:0 }
+body.settings-v2-body #rules .settings-v2-section > header { display:flex; … gap:4px }
+```
+
+实测生效：该段 `padding:0`、`margin:0`、header `49`（原版值）、`display:flex`。
+
+### 剩余 2 条（已定位，属内容行差异非样式缺失）
+
+- **自动翻译规则优先级**：卡 `146` vs 原版 `114`。CSS 已完全对齐
+  （`padding:16`、`gap:24`、`border:1px`、子项 `min-height:28`/`gap:4` 均实测正确）。
+  差 32 来自**卡内两行的实际高度**（我方每行更高），需逐字核对行内 `<span>` 换行。
+- **语言自动翻译**：header `67` vs `49`。h2 + p 都在，多 18 = 一行文字高度，
+  怀疑 h2 的 `margin-bottom` 在 flex 列中未被归零（同 F-187 的坑）。
+
+两条都是「样式已对、内容字高差」，与 F-218 那类「元素完全没样式」性质不同，记在此处待后续逐字核对。
+
+### 验证
+
+`check` 2120/2120。

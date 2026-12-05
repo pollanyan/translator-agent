@@ -2209,7 +2209,7 @@ body.settings-v2-body .settings-v2-rules-page {
  * 原版是 `div.settings-v2-rules-page > section.settings-v2-section`（无中间层）。
  * 用 `>` 会命中 0 个 ⇒ 分区仍吃通用 `padding:0 0 24px; margin-bottom:24px`（+48）。
  * 改用后代选择器（并显式排除内层已有的 section，避免误伤）。 */
-body.settings-v2-body .settings-v2-rules-page .settings-v2-section {
+body.settings-v2-body #rules .settings-v2-section {
   padding: 0;
   margin: 0;
   border: 0;
@@ -2222,7 +2222,7 @@ body.settings-v2-body .settings-v2-rules-page .settings-v2-section {
    原版所有规则分区都用 flex header（`options-v2.css` 的
    `.settings-v2-rules-heading{display:flex;flex-direction:column;gap:4px}`）。
    ⇒ 扩到整页所有规则分区的 header。 */
-body.settings-v2-body .settings-v2-rules-page .settings-v2-section > header,
+body.settings-v2-body #rules .settings-v2-section > header,
 body.settings-v2-body .settings-v2-rules-block > header {
   display: flex;
   flex-direction: column;
@@ -2236,7 +2236,7 @@ body.settings-v2-body .settings-v2-rules-block > header {
    （不像 block 里会被 margin-collapse 吃掉）⇒ header 多 12（61 而非 49）。
    原版 `.settings-v2-rules-heading h2 { margin: 0 }`。
    ⇒ 选择器同样要覆盖 `.settings-v2-rules-page` 下的所有 section header。 */
-body.settings-v2-body .settings-v2-rules-page .settings-v2-section > header h2,
+body.settings-v2-body #rules .settings-v2-section > header h2,
 body.settings-v2-body .settings-v2-rules-block > header h2 {
   margin: 0;
   color: var(--settings-text);
@@ -2244,7 +2244,7 @@ body.settings-v2-body .settings-v2-rules-block > header h2 {
   font-weight: 700;
   line-height: 27px;
 }
-body.settings-v2-body .settings-v2-rules-page .settings-v2-section > header p,
+body.settings-v2-body #rules .settings-v2-section > header p,
 body.settings-v2-body .settings-v2-rules-block > header p {
   margin: 0;
   color: var(--settings-muted);
@@ -5422,4 +5422,64 @@ body.settings-v2-body
 }
 .settings-v2-import-export-reset button {
   flex: 0 0 auto;
+}
+
+/* ==========================================================================
+   补齐「自动翻译规则优先级」卡（2026-12-05 · F-220）
+
+   ⚠️ `.settings-v2-rule-priority-card` 在 `public/options.html` 里用了，
+   但 CSS **零定义** （又是 F-218 那类问题，上一轮的 audit:deadcss 漏了它，
+   因为它被算成「HTML 在用」而没进死类清单 —— 死类审计只能查反方向）。
+   ⇒ 整卡缺 padding / 边框 / 圆角 / gap ⇒ 段高 207（原版 175）。
+   逐字照抄原版 `options-v2.css`。
+   ========================================================================== */
+.settings-v2-rule-priority-card {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  padding: 16px;
+  box-sizing: border-box;
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+  background: var(--settings-surface);
+}
+.settings-v2-rule-priority-card > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 28px;
+  color: var(--settings-text);
+}
+.settings-v2-rule-priority-card strong {
+  flex: 0 0 auto;
+  min-width: min(70px, 100%);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+.settings-v2-rule-priority-card span {
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  padding: 5px 8px;
+  color: var(--settings-text);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: normal;
+  border-radius: 4px;
+  background: var(--settings-surface-muted);
+}
+.settings-v2-rule-priority-card i {
+  width: 16px;
+  color: var(--settings-muted);
+  font-size: 20px;
+  font-style: normal;
+  line-height: 16px;
+  text-align: center;
+  transform: scaleX(-1);
 }
