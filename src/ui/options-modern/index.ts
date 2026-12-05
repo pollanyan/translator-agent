@@ -585,8 +585,19 @@ function buildShell(): void {
   //   顺序错乱（症状：同一个快捷键在页面上出现两次）⇒ 这里按 `data-v2-card`
   //   标记**重建**成 3 张卡片。
   /** 按页面 id 取该页面内部的 legacy 分区根（`data-section` 已上移到页面容器）。 */
+  // ⚠️ 2026-12-05（F-183）：选择器曾是 `> .card.section`，但 HTML 里
+  // `<section class="section" id="general" data-section="general">` **没有 `.card` 类**
+  // （只有部分页面有）⇒ `pageRoot('general')` 返回 undefined ⇒
+  // `buildGeneralSections()` 整段不执行 ⇒ **基本设置页 8 张卡片全部不组装**
+  // （真机实测：只有 1 个 section「通用偏好」、3 行；原版是 8 张卡片）。
+  // 改为不要求 `.card`，用 `:scope > section` 取直接子 section。
   const pageRoot = (id: string): HTMLElement | undefined =>
-    column.querySelector<HTMLElement>(`.settings-v2-panel[data-section="${id}"] > .card.section`) ??
+    column.querySelector<HTMLElement>(
+      `.settings-v2-panel[data-section="${id}"] > section.section[data-section="${id}"]`,
+    ) ??
+    column.querySelector<HTMLElement>(
+      `.settings-v2-panel[data-section="${id}"] > section.section`,
+    ) ??
     undefined
   const shortcutsSection = pageRoot('shortcuts')
   if (shortcutsSection) {

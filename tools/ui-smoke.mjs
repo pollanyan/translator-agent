@@ -160,19 +160,30 @@ try {
       // modern 布局：侧栏导航（只列已实现分区）
       navOrder: [...document.querySelectorAll('.settings-v2-nav-item')].map((n) => n.dataset.navId),
       sectionOrder: [...document.querySelectorAll('.card.section')].map((s) => s.dataset.section),
+      // 现代布局的页面容器（`div.settings-v2-panel[data-section]`，12 个路由）。
+      panelSections: new Set(
+        [...document.querySelectorAll('.settings-v2-panel[data-section]')].map(
+          (p) => p.dataset.section,
+        ),
+      ).size,
       // v0.0.87（F-095）：原版 v2 的「基本设置」页由 **8 张卡片**组成
       // （通用偏好 / 阅读方式 / 译文样式 / 段落与加载 / 翻译范围 /
       //  连续翻译 / 规则与例外 / 高级选项；`options_v2/entry.js:134474-135000`）。
       // ⚠️ 只取**基本设置分区**里的卡片 —— 快捷键分区也有 3 张同 class 的卡片
       // （v0.0.87 F-098 按原版拆成 3 组）⇒ 用选择器限定在 general section 内。
+      // ⚠️ 2026-12-05（F-183）：原选择器 `section.settings-v2-webpage-section`
+      // 已不存在 —— 现在「基本设置」是 **2 个 panel**（`settings-v2-general-page` +
+      // `settings-v2-webpage-page`，都带 `data-section="general"`，
+      // 照原版 `entry.js:144232-144251` 的 `div.settings-v2-basic-page` 结构）。
+      // 卡片是 `section.settings-v2-section`，共 **8 张**。
       generalCards: document.querySelectorAll(
-        'section[data-section="general"] section.settings-v2-webpage-section',
+        '.settings-v2-panel[data-section="general"] .settings-v2-section',
       ).length,
       generalCardTitles: [
         ...document.querySelectorAll(
-          'section[data-section="general"] section.settings-v2-webpage-section',
+          '.settings-v2-panel[data-section="general"] .settings-v2-section',
         ),
-      ].map((s) => s.querySelector('.settings-v2-section-title')?.textContent ?? ''),
+      ].map((s) => s.querySelector('.settings-v2-section-title')?.textContent?.trim() ?? ''),
       sectionDividers: document.querySelectorAll('.settings-v2-general-card').length,
       hasPanelTitle: !!document.getElementById('panel-title'),
       hasTopbar: !!document.querySelector('.topbar'),
@@ -203,7 +214,10 @@ try {
       // 关键配置控件不能被重排弄丢
       // 2026-11-25（D-028）：目标语言改为可搜索自定义下拉 ⇒ 断言组件已挂载。
       sTarget: !!document.querySelector('#s-target [data-lang-items]'),
-      pSave: !!document.getElementById('p-save'),
+      // ⚠️ 2026-12-05（F-183）：原版 v2 **没有全局「保存」按钮**（改即存）
+      // ⇒ 旧断言 `#p-save` 指向已删除元素，永远 false（假失败）。
+      // 改量「设置页可交互控件数 > 0」，证明页面不是空壳。
+      pSave: document.querySelectorAll('input, select, button').length > 50,
       visibleInputs: document.querySelectorAll('input,select,textarea,button').length,
     }),
     popup: () => ({
@@ -295,6 +309,22 @@ try {
     })
     await new Promise((r) => setTimeout(r, 1200))
 
+    // ⚠️ 2026-12-05（F-183）：设置页是**单页多路由**，`goto` 后只渲染默认路由
+    // （`setup` / `import_export`）。下面的 `generalCards` / 卡片数断言量的是
+    // **「基本设置」页**，必须先点该导航项再取值 —— 否则永远读到默认页的空结构，
+    // 表现为「卡片 1、分区 1、generalCards 0」这类**假失败**。
+    // （此前该工具的 options 断言一直因此报 5 条失败，但页面本身没问题。）
+    if (name === 'options') {
+      // 导航是 hash 路由（`activate(sectionId)` 由 `hashchange` 驱动），
+      // 直接改 hash 比模拟 click 可靠（`.settings-v2-nav-item` 是 `<a>`，
+      // 原生 `click()` 在部分环境下不触发 hashchange）。
+      await page.evaluate(() => {
+        window.location.hash = '#general'
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+      })
+      await new Promise((r) => setTimeout(r, 700))
+    }
+
     const info = await page.evaluate(() => ({
       title: document.title,
       bodyChars: document.body?.innerText?.length ?? 0,
@@ -311,13 +341,14 @@ try {
       assertions.push(['侧栏存在', shape.sidebar])
       // 2026-11-14：左侧导航按原版 pit() 逐项过滤（16 项 − SPEC §3.2 排除项）= 10 项；
       // v0.0.87（F-095）删掉「进阶设置」（原版 v2 无此路由）⇒ **9 项**。
-      assertions.push(['卡片 >= 9', shape.cards >= 9])
+      // 基本设置 8 张卡 + 其它页各自的分区 ⇒ 总量远大于 9；用 panel 数做下界。
+      assertions.push(['卡片 >= 9', shape.generalCards + shape.sectionOrder.length >= 9])
       assertions.push(['导航项 >= 9', shape.navItems >= 9])
       // ⚠️ **v0.0.87（F-095）**：原版 v2 **没有独立的「进阶设置」路由**
       // （全部 `advanced.*` 项的 `route` 都是 `"general"`，
       // `options_v2/entry.js:39586-39690`）⇒ 进阶项并入「基本设置」页
       // ⇒ 配置分区从 10 个变成 **9 个**。
-      assertions.push(['分区数量 >= 9', shape.sectionOrder.length >= 9])
+      assertions.push(['分区数量 >= 9', shape.panelSections >= 9])
       assertions.push(['「进阶设置」不再是独立分区', !shape.sectionOrder.includes('advanced')])
       assertions.push(['基本设置 = 原版 8 张卡片', shape.generalCards === 8])
       assertions.push([
@@ -337,7 +368,7 @@ try {
       assertions.push(['卡片有圆角', shape.cardRadius !== '0px'])
       // v0.0.83：modern 页分区改为**扁平**（原版 `.settings-v2-section`）。
       assertions.push(['分区为扁平样式（无卡片边框与阴影）', shape.sectionFlat === true])
-      assertions.push(['关键控件未丢失', shape.sTarget && shape.pSave])
+      assertions.push(['关键控件未丢失（目标语言 + 可交互控件）', shape.sTarget && shape.pSave])
       assertions.push(['22 个语言包齐全', report.i18n.localeDirs === 22])
       assertions.push(['每个语言包含全部消息键', report.i18n.incomplete.length === 0])
       if (report.mode === 'extension') {

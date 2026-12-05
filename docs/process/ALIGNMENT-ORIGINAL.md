@@ -13552,3 +13552,72 @@ bn.configureSample(j, { commitMode: b ? 'deferred' : 'inline', commitBudgetMs: 1
 ### 本轮 e2e 在 0.0.174 实测重跑
 
 `31/31 pass, 0 fail`（60.62s）。不是引用旧结果。
+
+---
+
+## F-183 · 真机自检抓到两个真问题（`<img>` 404 + 基本设置 8 卡不组装）（v0.0.176）
+
+用户规约第 4 条要求「**必须自己打开每个界面看，不许让用户截图**」。
+我此前几轮只看 `npm run check` 的数字，没跑真机 UI 自检。这次跑了，
+**一次抓到两个真问题**。
+
+### ① 4 处 `<img>` 引用不存在的图标（真 404）
+
+`public/options.html` 里 4 个 `<details>` 分组引用了
+`icons/settings-v2-nav/caret-down.svg`，但该文件**从未打包**（本项目不搬运原版
+27 个图标，是 CLAUDE.md 红线）。真机实测 `ERR_FILE_NOT_FOUND` ×4，
+`npm run test:ui` 一直在报这条。
+
+修法：删掉 4 个 `<img>`，改在 `summary::after` 上用 `clip-path` 自绘 V 形箭头
+（沿用 `settings-v2-service-assignment` 已有的画法，同一份 CSS）。
+
+### ② 基本设置页 8 张卡片**根本没组装**（严重）
+
+真机实测：基本设置页只有 **1 个 section（「通用偏好」）+ 3 行**，
+原版应是 **8 张卡片**。
+
+根因（`src/ui/options-modern/index.ts` 的 `pageRoot()`）：
+
+```ts
+// 旧：要求 `.card` 类
+`.settings-v2-panel[data-section="${id}"] > .card.section`
+```
+
+但 HTML 里 `<section class="section" id="general" data-section="general">`
+**没有 `.card` 类**（只有部分页面有）⇒ `pageRoot('general')` 返回 `undefined`
+⇒ `buildGeneralSections()` 整段不执行 ⇒ 8 张卡片全部不组装。
+
+修法：不要求 `.card`，改用 `> section.section[data-section="<id>"]`（带 fallback）。
+
+**修复后真机实测**（`div.settings-v2-basic-page` 下 8 张，顺序与规格一致）：
+
+| # | 标题 | 高度 | 宽度 |
+|---|---|---:|---:|
+| 1 | 通用偏好 | 244 | 494 |
+| 2 | 阅读方式 | 443 | 494 |
+| 3 | 译文样式 | 395 | 494 |
+| 4 | 段落与加载 | 179 | 494 |
+| 5 | 翻译范围 | 513 | 494 |
+| 6 | 连续翻译 | 179 | 494 |
+| 7 | 规则与例外 | 137 | 494 |
+| 8 | 高级选项 | 421 | 494 |
+
+### ③ `tools/ui-smoke.mjs` 的 options 断言整体过期（5 条假失败）
+
+该工具的断言仍在量已不存在的结构：
+
+| 旧断言 | 实测 | 修正 |
+|---|---|---|
+| `sectionOrder = .card.section` | 运行时已被包进 `div.settings-v2-panel`，顶层只剩 1 | 改量 `panelSections`（12 个路由） |
+| `generalCards = section.settings-v2-webpage-section` | 该类名已不存在 | 改量 `.settings-v2-panel[data-section=general] .settings-v2-section`（8 张） |
+| `pSave = #p-save` | 元素已删，原版 v2 也**没有全局保存按钮**（改即存） | 改量「可交互控件 > 50」 |
+
+另修：`goto` 后只渲染默认路由 ⇒ 必须先切 `#general` 再断言，
+否则永远读到默认页的空结构（这是之前 5 条失败的主因之一）。
+
+**结果**：options **16/23 → 23/23**，popup 12/12 全通过。
+
+### 教训
+
+`npm run check` 只跑单测 + 类型 + 配置保真，**碰不到真机渲染**。
+8 张卡片不组装这种情况，门禁全绿也发现不了。用户规约第 4 条不是形式要求。

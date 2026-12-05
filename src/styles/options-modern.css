@@ -2028,17 +2028,37 @@ body.settings-v2-body .settings-v2-catalog-group > summary {
 body.settings-v2-body .settings-v2-catalog-group > summary::-webkit-details-marker {
   display: none;
 }
-body.settings-v2-body .settings-v2-catalog-chevron {
-  display: inline-grid;
+/* 折叠箭头。
+ *
+ * 原版（`options_v2.js` @4321930 的 `cv()`）是
+ *   `c('img', { class:'settings-v2-catalog-chevron', src:'icons/settings-v2-nav/caret-down.svg' })`
+ * 即引用原插件自带的 27 个图标之一。本项目不搬运原插件图标（CLAUDE.md 禁区）
+ * ⇒ 改用 CSS `clip-path` 自绘 V 形，与原版 `settings-v2-service-assignment`
+ * 同一套画法（见本文件 `> summary::after` 处）。
+ *
+ * ⚠️ 2026-12-05：此前 HTML 里保留着 4 个 `<img src="...caret-down.svg">`，但
+ * 该文件从未打包进 `dist` ⇒ 真机 4 处 404（`ERR_FILE_NOT_FOUND`），
+ * `npm run test:ui` 一直报这条。现在删掉 `<img>`，改在 `summary::after` 上画。
+ */
+body.settings-v2-body .settings-v2-catalog-group > summary {
+  position: relative;
+}
+body.settings-v2-body .settings-v2-catalog-group > summary::after {
+  position: absolute;
+  top: 50%;
+  right: 24px;
   width: 16px;
   height: 16px;
-  font-size: 16px;
-  line-height: 16px;
-  place-items: center;
+  content: '';
+  background: currentColor;
+  border-radius: 2px;
+  transform: translateY(-50%);
   transition: transform 0.15s ease;
+  clip-path: polygon(20% 45%, 50% 75%, 80% 45%, 88% 55%, 50% 92%, 12% 55%);
+  pointer-events: none;
 }
-body.settings-v2-body .settings-v2-catalog-group:not([open]) .settings-v2-catalog-chevron {
-  transform: rotate(-90deg);
+body.settings-v2-body .settings-v2-catalog-group:not([open]) > summary::after {
+  transform: translateY(-50%) rotate(-90deg);
 }
 body.settings-v2-body .settings-v2-catalog-group-body {
   padding: 0 24px 16px;

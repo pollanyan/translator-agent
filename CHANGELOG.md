@@ -4,6 +4,58 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.176 — 2026-12-05
+
+真机自检抓到两个真问题：`<img>` 404 与**基本设置 8 张卡片根本没组装**（ALIGNMENT F-183）。
+
+用户规约第 4 条要求「必须自己打开每个界面看」。我此前几轮只看 `npm run check`
+的数字，没跑真机 UI 自检。这次跑了，一次抓到两个真问题。
+
+**① 4 处 `<img>` 引用不存在的图标（真 404）**
+
+`public/options.html` 里 4 个 `<details>` 分组引用
+`icons/settings-v2-nav/caret-down.svg`，但该文件**从未打包**（本项目不搬运原版
+27 个图标，CLAUDE.md 红线）。真机 `ERR_FILE_NOT_FOUND` ×4。
+
+修法：删掉 4 个 `<img>`，改在 `summary::after` 用 `clip-path` 自绘 V 形箭头
+（沿用 `settings-v2-service-assignment` 已有画法）。
+
+**② 基本设置页 8 张卡片根本没组装（严重）**
+
+真机实测：基本设置页只有 **1 个 section（「通用偏好」）+ 3 行**，原版应是 **8 张卡片**。
+
+根因在 `pageRoot()`：旧选择器要求 `.card` 类，但
+`<section class="section" id="general">` **没有 `.card` 类**
+⇒ `pageRoot('general')` 返回 undefined ⇒ `buildGeneralSections()` 整段不执行。
+
+修复后真机实测 8 张卡片全部就位（顺序 = 规格）：
+
+| # | 标题 | 高 | 宽 |
+|---|---|---:|---:|
+| 1 | 通用偏好 | 244 | 494 |
+| 2 | 阅读方式 | 443 | 494 |
+| 3 | 译文样式 | 395 | 494 |
+| 4 | 段落与加载 | 179 | 494 |
+| 5 | 翻译范围 | 513 | 494 |
+| 6 | 连续翻译 | 179 | 494 |
+| 7 | 规则与例外 | 137 | 494 |
+| 8 | 高级选项 | 421 | 494 |
+
+**③ `tools/ui-smoke.mjs` 的 options 断言整体过期（5 条假失败）**
+
+| 旧断言 | 实测 | 修正 |
+|---|---|---|
+| `sectionOrder = .card.section` | 已包进 `div.settings-v2-panel` | 改量 12 个路由 panel |
+| `generalCards = settings-v2-webpage-section` | 类名不存在 | 改量 8 张 `.settings-v2-section` |
+| `pSave = #p-save` | 元素已删，原版也**无全局保存按钮** | 改量可交互控件 > 50 |
+
+另修：`goto` 后只渲染默认路由，必须先切 `#general`。
+
+**结果**：options **16/23 → 23/23**，popup 12/12。
+
+**教训**：`npm run check` 碰不到真机渲染，8 张卡片不组装这种问题门禁全绿也发现不了。
+
+`check` 2086/2086、`e2e` 31/31。
 ## 0.0.175 — 2026-12-05
 
 HANDOFF 状态刷新 + 三类回归覆盖核实（ALIGNMENT F-182）。
