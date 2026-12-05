@@ -14467,3 +14467,60 @@ for (const paragraph of failedParagraphs) mountInlineError(paragraph)
 重试回调、键盘可达（Enter/Space）、详情展开/收起、空 message 不抛错。
 
 `check` 2113/2113（+7）。
+
+---
+
+## D-173 / D-174 · 用户裁决：CSS 前缀 `imt-`；`aiTranslatedCheck` 不做（v0.0.193）
+
+### D-173 错误弹窗 CSS 前缀 = `imt-`
+
+用户 2026-12-05 裁决：**用 `imt-`**（照项目约定）。
+
+代码本来就是这么实现的（无需改动）：
+
+| 常量 | 值 |
+|---|---|
+| modal root id | `imt-modal-root` |
+| root className | `no-translate imt-error-modal-shadow-root` |
+| toast id | `imt-toast` |
+| 内联错误类 | `imt-error` |
+
+符合 CLAUDE.md 禁区「不得搬运原版品牌名」（原版是 `immersive-translate-`）。
+
+### D-174 `aiTranslatedCheck` 不做
+
+**它到底是什么**（重新核对原版证据，避免凭记忆）：
+
+```js
+// content_main/entry.js —— 调用点在**渲染成功之后**
+R0e(i, M); jye(i); yE(i, 'translation_callback')
+
+function jye(e) {
+  if (It() && e.config.aiTranslatedCheck && !Fye) {   // Fye = 只提示一次
+    fz(true)
+    Je('showToast', { type: 'aiTranslated' })
+  }
+}
+
+// content_main/OY.js —— 真正决定它跑不跑的是 It()
+export function It(e = false) {
+  const t = Ft()
+  if (BY() || FY()) return true
+  if (!e && t.region_plugin) return t.region_plugin === 'mainland'   // ← 大陆渠道
+  return uC(a0) && t.IMMERSIVE_TRANSLATE_CN_CHROME === '1'
+}
+```
+
+⇒ 语义是「**中国大陆渠道发行版**下，渲染成功后提示一次
+『译文由 AI 生成，请仔细甄别』」（`aiTranslatedTip`）。
+
+**它不是**「检测页面上有没有别的 AI 翻译工具」—— 名字有误导性，此前
+`PARITY-B-TRIAGE.md` 的表述「不可复刻（大陆渠道专属提示）」是对的，但不够具体。
+
+**本项目为什么不实现**：三个前置条件一个都没有 ——
+`region_plugin === 'mainland'`（无渠道分发）、
+`IMMERSIVE_TRANSLATE_CN_CHROME === '1'`（同上）、`aiTranslatedCheck` 字段本身
+（schema 里也没有）。强行实现只能**自创判定条件**，那就不是复刻。
+
+⇒ 登记为 D-174 有意差异，**不实现**。
+若将来要做「用 AI 服务翻译就提示一次」，那是**新增功能**，需单独裁决。

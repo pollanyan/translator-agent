@@ -4,6 +4,59 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.193 — 2026-12-05
+
+用户裁决：CSS 前缀 `imt-`；`aiTranslatedCheck` 不做（ALIGNMENT D-173 / D-174）。
+
+**D-173 错误弹窗 CSS 前缀 = `imt-`**
+
+用户裁决用 `imt-`（照项目约定）。代码本来就这么写，无需改动：
+
+| 常量 | 值 |
+|---|---|
+| modal root id | `imt-modal-root` |
+| root className | `no-translate imt-error-modal-shadow-root` |
+| toast id | `imt-toast` |
+| 内联错误类 | `imt-error` |
+
+符合 CLAUDE.md 禁区「不得搬运原版品牌名」。
+
+**D-174 `aiTranslatedCheck` 不做**
+
+重新核对原版证据，确认它的真实语义：
+
+```js
+// entry.js —— 调用点在渲染成功之后
+R0e(i, M); jye(i); yE(i, 'translation_callback')
+
+function jye(e) {
+  if (It() && e.config.aiTranslatedCheck && !Fye) {
+    fz(true); Je('showToast', { type: 'aiTranslated' })
+  }
+}
+
+// OY.js —— 真正决定它跑不跑的是 It()
+export function It(e = false) {
+  const t = Ft()
+  if (BY() || FY()) return true
+  if (!e && t.region_plugin) return t.region_plugin === 'mainland'   // ← 大陆渠道
+  return uC(a0) && t.IMMERSIVE_TRANSLATE_CN_CHROME === '1'
+}
+```
+
+⇒ 语义是「**中国大陆渠道发行版**下，渲染成功后提示一次
+『译文由 AI 生成，请仔细甄别』」。
+
+**它不是**「检测页面上有没有别的 AI 翻译工具」—— 名字有误导性。
+
+本项目三个前置条件一个都没有（无渠道分发、无 `IMMERSIVE_TRANSLATE_CN_CHROME`、
+schema 里也没有该字段）。强行实现只能自创判定条件，那就不是复刻。
+⇒ 登记 D-174，不实现。
+
+若将来要做「用 AI 服务翻译就提示一次」，那是**新增功能**，需单独裁决。
+
+**收尾**：`check` 2113/2113、`e2e` 31/31、`ui-smoke` 35/35。
+HANDOFF 顶部状态已刷新到 0.0.193。
 ## 0.0.192 — 2026-12-05
 
 内联错误元素（toast 第 4 步）（ALIGNMENT F-197）。
