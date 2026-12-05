@@ -4,6 +4,45 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.231 — 2026-12-06
+
+推翻上轮结论：悬停②卡在「监听未挂载」（ALIGNMENT F-232 再定案）。
+
+**上一轮判定错了**：我说「restoreOnly 在原版语义下不可达」—— 已推翻。
+
+**推翻依据**：`#p1` 内逐像素扫描 `caretPositionFromPoint`：
+```
+rectH=93, cx=600  →  text=39 hit,  font=8 hit,  pTag=0
+```
+**39 个位置命中原文文本节点**（font 只占 8）⇒ 鼠标完全可以落在原文上。
+「译文挡住原文」不是普遍障碍。
+
+**真实卡点**（往 dist 注入日志取证）：三处日志**全部没有任何输出**
+```
+[I] mountInteractive primary=…      ← 从未打印
+[M] mount called / holdKey=…        ← 从未打印
+[T] CONTAINER= / NO_CONTAINER       ← 从未打印
+```
+⇒ `mountInteractiveTranslation()` **从未被调用** ⇒ 无 `mousemove` 监听 ⇒ 悬停零反应。
+
+**已排除的 5 个假设**
+
+| 假设 | 排除依据 |
+|---|---|
+| `isPrimaryContentInstance=false` | 首次加载即为 true |
+| `holdKey==='Off'` 早退 | 已设 `Auto` 并回读确认 |
+| `caretPositionFromPoint` 拿不到 Text | 39/47 采样命中 Text |
+| 鼠标移动被 700ms 节流挡掉 | 改为「先移到 (5,5) 再移到目标」|
+| `popup.close()` 后 active tab 未切回 | 已等 500ms |
+
+**仍缺一环**：`translate:page` 返回 `{ok:true, started:true}`，但内容脚本没走到
+`mountInteractiveTranslation()`。可能需要内容脚本侧断点才能确认。
+
+**纪律**：不改断言凑绿、不为变绿改产品代码（① 已证明 `Off` 语义正确，
+`translate.test.ts` 6/6 证明主链路正常）。
+
+`check` 2133/2133、`e2e` 46/46。
+
 ## 0.0.230 — 2026-12-06
 
 悬停② 定案：在原版语义下不可达（CDP 级取证）（ALIGNMENT F-232 定案）。

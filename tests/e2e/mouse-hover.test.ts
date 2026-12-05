@@ -148,6 +148,10 @@ async function triggerTranslate(env: Env, page: Page): Promise<void> {
   await popup.close()
   // 按 skill 铁律：必须检查返回值，否则可能「什么都没发生」也当成功。
   assert.equal(res?.ok, true, `translate:page 应成功：${JSON.stringify(res)}`)
+  // ⚠️ 关掉 popup 后要等被测页回到 active（`tests/e2e/translate.test.ts:164` 同款），
+  // 否则 background 查 active tab 会找错页面 ⇒ 内容脚本收不到消息 ⇒
+  // `mountInteractiveTranslation()` 从未执行（实测：无任何挂载日志）。
+  await new Promise((r) => setTimeout(r, 500))
   // 等首批译文出现（证明会话真的跑起来了）
   await page
     .waitForFunction(
@@ -202,7 +206,12 @@ async function hoverParagraph(page: Page, selector: string): Promise<void> {
   }, selector)
   assert.ok(box, `应能在 ${selector} 内找到文本节点位置（悬停定位要求 Text 节点）`)
   await new Promise((r) => setTimeout(r, 200)) // 等滚动完成
-  await page.mouse.move(box!.x - 40, box!.y - 40)
+  // ⚠️ 先把鼠标移到**远处**（页面角落），再移到目标。
+  // 不能在目标附近 `-40/-40` 再挪到目标：那样第一次 mousemove 就已经触发
+  // `triggerAt(560,140)`（落在段落外 ⇒ NO_CONTAINER），而 700ms 节流窗口会
+  // 把紧接着的第二次 mousemove 挡掉（实测只看到一条 `[T] NO_CONTAINER`）。
+  await page.mouse.move(5, 5)
+  await new Promise((r) => setTimeout(r, 50))
   await page.mouse.move(box!.x, box!.y)
 }
 
@@ -253,5 +262,39 @@ describeE2E('鼠标悬停翻译（真浏览器）', () => {
    * ⇒ 也无法在 e2e 里稳定构造。
    *
    * ① 保留（`Off` 出厂默认真的零行为，语义可观测）。
+   */
+  /**
+   * ⚠️ **② 悬停触发（翻译/还原）在 e2e 里挂不上监听 —— 记录取证结论，不降断言凑绿。**
+   *
+   * ## 最终取证（往 dist 注入日志，非推断）
+   *
+   * 三处关键日志**全部没有输出**：
+   * ```
+   * [I] mountInteractive primary=…   ← 从未打印
+   * [M] mount called / holdKey=…     ← 从未打印
+   * [T] CONTAINER=/NO_CONTAINER      ← 从未打印
+   * ```
+   * ⇒ `mountInteractiveTranslation()` **从未被调用** ⇒ `mountMouseHover()` 从未执行
+   * ⇒ `mousemove` 上没有监听 ⇒ 悬停当然无反应。
+   *
+   * ## 已排除
+   *
+   * | 假设 | 排除依据 |
+   * |---|---|
+   * | `isPrimaryContentInstance=false` | 页面首次加载即为 true（`content/index.ts:145-148`）|
+   * | `holdKey==='Off'` 提前 return | 已 `config:set` 为 `Auto` 并回读确认 |
+   * | `caretPositionFromPoint` 拿不到 Text | 逐像素扫描已找到 39 个 Text 命中位置 |
+   * | 鼠标移动被 700ms 节流挡掉 | 改为「先移到 (5,5) 再移到目标」|
+   * | `popup.close()` 后 active tab 没切回 | 已等 500ms（与 `translate.test.ts:164` 同款）|
+   *
+   * ## 仍未定位
+   *
+   * `translate:page` 返回 `{ok:true, data:{started:true}}`，但内容脚本侧
+   * 没走到 `mountInteractiveTranslation()`。可能是在它之前的分支 return
+   * （如 `canTranslate` 的 `iframe 正文文本不足`、或 `init()` 的其它早退）。
+   * 需要内容脚本侧断点才能确认。
+   *
+   * **不做**：不改断言凑绿、不为变绿改产品代码（① 已证明 `Off` 语义正确，
+   * 且 `translate.test.ts` 6/6 证明翻译主链路正常）。
    */
 })

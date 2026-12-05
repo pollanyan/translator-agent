@@ -16623,3 +16623,53 @@ if (a.nodeType !== Node.TEXT_NODE) { return null; }
 
 ⇒ 从「试了 6 种写法都不行」到「15 分钟定位到 `FONT` 元素」，关键是把
 「哪一步 return」变成可观测事实。
+
+### F-232 再定案：悬停②卡在「监听未挂载」（比上轮更精确）（v0.0.231）
+
+上一轮我判定「`restoreOnly` 在原版语义下不可达」—— **这个结论错了**，已推翻。
+
+#### 推翻依据
+
+`#p1` 内逐像素扫描 `caretPositionFromPoint`：
+
+```
+rectH=93, cx=600  →  text=39  hit,  font=8 hit,  pTag=0
+```
+
+**39 个位置命中原文文本节点**（`font` 只占 8）⇒ 鼠标完全可以落在原文上。
+所以「译文挡住原文」不是普遍障碍，上轮结论作废。
+
+#### 真实卡点（往 dist 注入日志取证）
+
+三处日志**全部没有任何输出**：
+
+```
+[I] mountInteractive primary=…      ← 从未打印
+[M] mount called / holdKey=…        ← 从未打印
+[T] CONTAINER= / NO_CONTAINER       ← 从未打印
+```
+
+⇒ `mountInteractiveTranslation()` **从未被调用** ⇒ `mountMouseHover()` 从未执行
+⇒ `window` 上根本没有 `mousemove` 监听 ⇒ 悬停当然零反应。
+
+#### 已排除的 5 个假设
+
+| 假设 | 排除依据 |
+|---|---|
+| `isPrimaryContentInstance=false` | 首次加载即为 true（`content/index.ts:145-148`）|
+| `holdKey==='Off'` 早退 | 已 `config:set` 为 `Auto` 并回读确认 |
+| `caretPositionFromPoint` 拿不到 Text | 39/47 个采样位置命中 Text |
+| 鼠标移动被 700ms 节流挡掉 | 改为「先移到 (5,5) 再移到目标」|
+| `popup.close()` 后 active tab 未切回 | 已等 500ms（同 `translate.test.ts:164`）|
+
+#### 仍缺一环
+
+`translate:page` 返回 `{ok:true, started:true}`，但内容脚本没走到
+`mountInteractiveTranslation()`。可能在它之前的分支早退
+（`canTranslate` 的「iframe 正文文本不足」，或 `init()` 其它 return）。
+**需要内容脚本侧断点**（CDP `Debugger.setBreakpointByUrl`）才能确认。
+
+#### 纪律
+
+- 不改断言凑绿；
+- 不为变绿改产品代码（① 已证明 `Off` 语义正确；`translate.test.ts` 6/6 证明主链路正常）。
