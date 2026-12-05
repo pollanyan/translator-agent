@@ -4,6 +4,33 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.220 — 2026-12-05
+
+「写了配置没人读」审计：4 个字段全部有正当理由（ALIGNMENT F-224）。
+
+**审计**：`npm run audit:consumers` 列出「UI 写但 content/background/shared 零引用」的字段。
+
+结果：26 个写入字段，**4 个**在消费端零引用，逐个定性：
+
+| 字段 | 定性 |
+|---|---|
+| `popupMode` | popup 自己消费（`renderSimpleMode()`）—— UI 内部状态 |
+| `simpleModeDisabledFeatures` | 同上 |
+| `interfaceLanguage` | options 自身 i18n（55 处引用） |
+| `assistantId` | 仅配置保真；AI 专家 = 远端 prompt 子系统，SPEC §3.2 排除 |
+
+⇒ **无「点了开关没反应」的字段**。
+
+**顺带核实 `assistantId` 的真实语义（避免误判）**
+
+原版 `content_main.js:1403901`：`assistantId` 从 `aiAssistants` 列表挑一条
+**提示词预设**用于 AI 翻译；`auto` 时按 `fallbackAssistantId` 选。
+
+而 `aiAssistants` 在出厂配置里**不存在**（只有 `aiAssistantIds` / `enableAiAssistant`）
+—— 它是**远端拉取的 prompt 列表**。⇒ 我方不实现该子系统是正确处理
+（不摆假的「AI 专家」下拉，已写明「`assistantId` 仍随 `collectAiPatch()` 原样写回」）。
+
+`check` 2120/2120、`audit:consumers --strict` 0 项。
 ## 0.0.219 — 2026-12-05
 
 全页复核结论：8 页逐段对齐（TWELVE-PAGE-DIFF §九）。

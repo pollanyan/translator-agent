@@ -16082,3 +16082,50 @@ body.settings-v2-body .settings-v2-basic-page > .settings-v2-panel[data-section]
 
 `check` 2120/2120、`ui-smoke` 23/23 ×2（414 控件）、`e2e` 40/40。
 **鼠标悬停 3 段（134 / 135 / 239）与原版完全一致。**
+
+---
+
+## F-224 · 「写了配置没人读」审计：4 个字段全部有正当理由（v0.0.220）
+
+### 审计
+
+```sh
+npm run audit:consumers          # 列出「UI 写但 content/background/shared 零引用」的字段
+npm run audit:consumers:strict
+```
+
+结果：26 个写入字段，**4 个**在消费端零引用，逐个定性：
+
+| 字段 | 定性 |
+|---|---|
+| `popupMode` | **popup 自己消费**（`renderSimpleMode()`，`index.ts:1415`）—— 不在 content/background，属 UI 内部状态 |
+| `simpleModeDisabledFeatures` | 同上 |
+| `interfaceLanguage` | **options 自身 i18n**（55 处引用，含 `src/ui/i18n.ts`） |
+| `assistantId` | 仅**配置保真**（原样写回，出厂 `common`）。AI 专家 = 远端 prompt 子系统，SPEC §3.2 排除（已登记：`options/index.ts:1596` 「按 SPEC §3.2 不实现远端 prompt 子系统」） |
+
+⇒ **无「点了开关没反应」的字段**。
+
+### 顺带核实 `assistantId` 的真实语义（避免误判）
+
+原版 `content_main.js:1403901`：
+
+```js
+function lqe(e,t){ if(!e||!Ni(e))return;
+  let n=e.assistantId;
+  return !n||n=="common" ? void 0
+       : (n=="auto" && (n=e.fallbackAssistantId),
+          (t||[]).find(i=>i.id===n)) }
+```
+
+即：`assistantId` 从 `aiAssistants` 列表里挑一条**提示词预设**用于 AI 翻译；
+`auto` 时按 `fallbackAssistantId` 选。
+
+而 `aiAssistants` 在出厂配置里**不存在**（`default_config.json` 只有
+`aiAssistantIds` / `enableAiAssistant`）—— 它是**远端拉取的 prompt 列表**。
+⇒ 我方不实现该子系统是正确处理（不摆假的「AI 专家」下拉，
+`options/index.ts:2264` 已写明「界面不再提供 AI 专家下拉，`assistantId` 仍随
+`collectAiPatch()` 原样写回」）。
+
+### 验证
+
+`check` 2120/2120、`audit:consumers --strict` 0 项。
