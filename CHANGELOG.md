@@ -4,6 +4,57 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.188 — 2026-12-05
+
+「指定翻译服务」的实现成本评估（ALIGNMENT F-194）。
+
+缺 10 段中最后 1 项未定性的：快捷键页 →「指定翻译服务」（原版 113）。
+
+**它不是 §3.2 排除项**
+
+门控 `e['shortcuts.services']` 取自 availability 表
+（`options_v2.js:4550062`：`"shortcuts.services": t`）—— 通用开关。
+
+**原版结构**
+
+```js
+c('section', {'data-settings-target':'shortcuts.services'}, [
+  c(YC, { title:'指定翻译服务',
+          description:'为常用服务保留快捷切换入口，自定义项同时选择服务。',
+          action: c(He, {children:'添加'}) }),
+  c('div', {class:'settings-v2-shortcut-service-card'},
+    A.map(W => c('div', {class:'settings-v2-shortcut-row'}, [
+      c(tn, { /* 服务下拉：searchable、带 icon/group */ }),
+      /* + 快捷键录制器 */
+    ]))),
+])
+```
+
+**存储：动态 `chrome.commands`**
+
+```js
+await R(`service:${W.serviceId}`, q => HY(zY(q), W.serviceId, shortcut), {replace:true})
+```
+
+原版 `manifest.json` 静态 commands 有 21 条，**不含** `service:`，
+它是运行时动态注册的 browser command。
+
+**实现成本（三部分，与 toast 相当）**
+
+1. 动态注册/注销 `chrome.commands` 的 `service:<id>`
+2. 快捷键冲突检测（「该快捷键已被其他功能使用」）
+3. 服务列表 + 「按服务触发翻译」的运行时接线
+
+**待用户裁决是否实现。**
+
+**同时确认：「翻译服务」页段级测量不可比**
+
+- 我方：h2 在 section 之外
+- 原版：该页根本没有 `.settings-v2-panel`
+
+两侧 DOM 结构不同 ⇒ 段级对比不适用。已从「差异」改为「测量口径不可比」，不臆测。
+
+`check` 2086/2086。
 ## 0.0.187 — 2026-12-05
 
 用户裁决：不复刻 OneAIFW 与开发者设置页（ALIGNMENT D-170 / D-171）。
