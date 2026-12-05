@@ -15028,3 +15028,53 @@ if (patch.generalRule && current.settings.generalRule) {
 
 ⚠️ `e2e` 有一项 `config-ui` 超时，单独跑 3 次全过 ⇒ **并发负载下的 flaky**
 （多测试文件各起浏览器，30s 超时在高负载时不够），非本轮引入，另行处理。
+
+---
+
+## F-207 · 修掉 e2e `config-ui` 的偶发超时（v0.0.201）
+
+### 症状
+
+全量 e2e（并发跑多个测试文件）时，`自定义提供商可编辑与删除` **偶发**报
+
+```
+TimeoutError: Waiting for selector `#pane-custom.active` failed
+```
+
+单独跑该文件 3 次全过；把超时从默认 30s 抬到 60s **仍然会挂** ⇒
+不是「慢」，是**面板永远没激活**。
+
+### 两层根因
+
+**① 用例间隐式依赖**
+`自定义提供商可编辑与删除` 依赖前一条用例已经建好 `Acme Gateway`。
+前一条失败或慢 ⇒ 本用例连锁挂，报的却是「pane 超时」（误导）。
+
+**② `openExtensionPage` 的导航激活有竞态**
+它点完导航项就返回，不等「翻译服务」分区真的可见。
+后续 `page.click('#svc-add')` 打在**隐藏面板**上 ⇒ 不触发 `activateTab('pane-custom')`
+⇒ `#pane-custom` 永远拿不到 `.active` ⇒ 等到超时。
+
+（产品侧 `activateTab()` 逻辑正确：`panel.classList.toggle('active', panel.id === panelId)`，
+行 5619 —— 只是点击没送到。）
+
+### 修法（都在测试侧，产品代码零改动）
+
+1. **`openExtensionPage` 等分区真正可见**再返回
+   （`waitForFunction` 检查 `.settings-v2-panel[data-section="services"]` 无 `hidden`）
+2. **本用例自建被编辑的提供商**：先查 `Acme Gateway` 是否已存在，
+   不存在就自己创建 —— 消除对前一条用例的隐式依赖
+3. `pane-custom` 等待放宽到 60s（负载高时给足余量）
+
+### 验证
+
+| 检查 | 修前 | 修后 |
+|---|---|---|
+| `config-ui.test.ts` 连跑 3 次 | 3 次里 1 次挂 | **3/3 全过** |
+| 全量 e2e 连跑 2 次 | 偶发 36/37 | **2/2 都是 37/37** |
+
+### 教训
+
+**报错位置 ≠ 故障位置**。这里报「等 `#pane-custom.active` 超时」，
+真因是「点击打到了隐藏面板」。只加超时是治标——**抬高到 60s 仍然会挂**
+就是证据：不是慢，是永远不会发生。

@@ -82,6 +82,17 @@ async function openExtensionPage(file: string, readySelector: string): Promise<P
       )
       nav?.click()
     }, readySelector)
+    // 等「翻译服务」页真的被激活（否则后续 click 打到隐藏面板，
+    // Puppeteer 会静默失败或报 not clickable）
+    await page
+      .waitForFunction(
+        () => {
+          const panel = document.querySelector('.settings-v2-panel[data-section="services"]')
+          return !!panel && !panel.hasAttribute('hidden')
+        },
+        { timeout: 20_000 },
+      )
+      .catch(() => {})
   }
   return page
 }
@@ -163,7 +174,9 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     const page = await openExtensionPage('options.html', '#svc-add')
     // 2026-11-14 方案 §1.3：编辑表单默认隐藏 ⇒ 先点「+ 添加模型提供商」进入第二态
     await page.click('#svc-add')
-    await page.waitForSelector('#pane-custom.active')
+    // ⚠️ 2026-12-05：默认 30s 在**并发跑全量 e2e** 时不够（多个测试文件各起
+    // 浏览器，机器负载高 ⇒ 实测偶发超时）。放宽到 60s，并改为等「面板可见」。
+    await page.waitForSelector('#pane-custom.active', { timeout: 60_000 })
 
     // 2026-11-29（用户要求 8）：删除「已创建的提供商」列表 ⇒ 创建结果显示在
     // 「翻译服务」服务行里（单一入口）。Provider ID 由显示名称派生。
@@ -197,9 +210,30 @@ describeE2E('配置界面 E2E（options / popup）', () => {
   it('自定义提供商可编辑与删除', async () => {
     const page = await openExtensionPage('options.html', '#svc-add')
     await page.click('#svc-add')
-    await page.waitForSelector('#pane-custom.active')
+    await page.waitForSelector('#pane-custom.active', { timeout: 60_000 })
     await page.click('.tab[data-panel="pane-custom"]')
-    await page.waitForSelector('#pane-custom.active')
+    await page.waitForSelector('#pane-custom.active', { timeout: 60_000 })
+
+    // ⚠️ 2026-12-05：**本用例自己创建被编辑的提供商**，不再依赖上一条用例。
+    // 之前依赖「上一条先建好 Acme Gateway」⇒ 上一条失败/慢会连带本用例挂，
+    // 表现为「等 #pane-custom.active 超时」（实测全量并发跑偶发）。
+    const existing = await page.evaluate(() =>
+      [...document.querySelectorAll('#svc-list .settings-v2-service strong')].some(
+        (s) => s.textContent === 'Acme Gateway',
+      ),
+    )
+    if (!existing) {
+      await page.type('#c-name', 'Acme Gateway')
+      await page.type('#c-url', 'https://gateway.example/v1')
+      await page.click('#c-submit')
+      await page.waitForFunction(
+        () =>
+          [...document.querySelectorAll('#svc-list .settings-v2-service strong')].some(
+            (s) => s.textContent === 'Acme Gateway',
+          ),
+        { timeout: 30_000 },
+      )
+    }
 
     // 编辑：2026-11-29 起在服务行点「配置」进入编辑（服务列表仍可见）。
     // ⚠️ 必须按**服务名**定位 —— 服务行里还有免费引擎（谷歌翻译），
