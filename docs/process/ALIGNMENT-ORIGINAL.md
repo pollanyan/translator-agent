@@ -18503,3 +18503,43 @@ if (ours.mode !== 'translation') return false
 ### 验证
 
 `check` **2155/2155**（9 步）。
+
+---
+
+## v0.0.262 · 更正过时注释：`opacity` 主题**已实现**；13 个主题全部有 CSS
+
+### 过时注释
+
+`src/styles/inject.css` 的 mask 主题注释里写着：
+
+> ⚠️ 原版还有 `opacity` 主题（`filter: opacity(…)`），本项目**未实现**（登记为差异）。
+
+**这是过时描述**。实测：
+
+```
+$ grep -n "theme-opacity" src/styles/inject.css
+51:  --immersive-translate-theme-opacity-opacity: 10;
+348:[imt-state='dual'] .immersive-translate-target-translation-theme-opacity-inner {
+349:  filter: opacity(calc(var(--immersive-translate-theme-opacity-opacity) * 1%)) !important;
+```
+
+`opacity` 主题**完整实现了**（变量 + 规则 + hover 恢复），与
+原版 `recovery-v1.35.4-unpack/original-1354/styles/inject.css` 的同名规则一致。
+⇒ 注释已更正为「已实现」。
+
+（这类「代码改了、注释没跟上」的漂移会让后续维护者照着旧注释做出错误结论——
+正是 CLAUDE.md 要求的「主动扫描并修正被本轮改动淘汰的旧描述」。）
+
+### 顺带全面核对：13 个主题全部有 CSS，无假控件
+
+| 主题 | UI 列出 | CSS 规则 |
+|---|---|---|
+| `grey` / `highlight` / `underline` / `dashed` / `dotted` | ✅ | ✅ |
+| `wavy` / `italic` / `bold` / `marker` / `mask` / `opacity` | ✅ | ✅ |
+| `thin` / `native` | — | ✅（CSS 有、UI 不列：原版也未在 UI 暴露）|
+
+⇒ **无用例「UI 能选但样式不存在」的假控件**。
+
+### 验证
+
+`check` **2155/2155**（9 步）。

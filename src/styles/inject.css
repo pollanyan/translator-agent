@@ -108,7 +108,10 @@
       filter: none !important; }
     ```
   ⇒ 双语模式下**原文**模糊、译文清晰；鼠标悬停原文时恢复。
-  ⚠️ 原版还有 `opacity` 主题（`filter: opacity(…)`），本项目未实现（登记为差异）。
+  原版的 `opacity` 主题（`filter: opacity(…)`）本项目**已实现** ——
+  见本文件 `--immersive-translate-theme-opacity-opacity` 变量与
+  `[imt-state='dual'] .immersive-translate-target-translation-theme-opacity-inner`
+  规则（2026-12-06 复核：此前的「未实现」注释是过时描述，已更正）。
 */
 [imt-state='dual'] .immersive-translate-target-translation-theme-mask-inner {
   filter: blur(5px) !important;

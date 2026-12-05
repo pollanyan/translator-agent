@@ -4,6 +4,37 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.262 — 2026-12-06
+
+更正过时注释：opacity 主题已实现；13 个主题全部有 CSS（ALIGNMENT 新增章节）。
+
+**过时注释**
+
+`src/styles/inject.css` 的 mask 主题注释里写着：
+「⚠️ 原版还有 opacity 主题，本项目未实现（登记为差异）」。
+
+**这是过时描述**。实测：
+
+```
+51:  --immersive-translate-theme-opacity-opacity: 10;
+348:[imt-state='dual'] .immersive-translate-target-translation-theme-opacity-inner {
+349:  filter: opacity(calc(var(--immersive-translate-theme-opacity-opacity) * 1%)) !important;
+```
+
+opacity 主题**完整实现了**（变量 + 规则），与原版同名规则一致。
+⇒ 注释已更正为「已实现」。
+
+**顺带全面核对：13 个主题全部有 CSS，无假控件**
+
+| 主题 | UI 列出 | CSS 规则 |
+|---|---|---|
+| grey / highlight / underline / dashed / dotted | ✅ | ✅ |
+| wavy / italic / bold / marker / mask / opacity | ✅ | ✅ |
+| thin / native | — | ✅（原版也未在 UI 暴露）|
+
+⇒ 无「UI 能选但样式不存在」的假控件。
+
+`check` 2155/2155（9 步）。
 ## 0.0.261 — 2026-12-06
 
 Chrome 侧 15/16（唯一失败组为动态横幅不可比，且 Chrome 无法重采）（ALIGNMENT 新增章节）。
