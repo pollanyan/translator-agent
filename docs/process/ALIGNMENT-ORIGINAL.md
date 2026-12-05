@@ -15793,3 +15793,49 @@ HTML 里用到的每个 `settings-v2-*` 类，CSS 必须有规则，或在 `KNOW
 ### 验证
 
 `check` **2120/2120**、`e2e` 40/40、`ui-smoke` 35/35（4 次均 414 控件）。
+
+---
+
+## F-219 · 死 CSS 审计：23 个零引用类，与真缺口区分开（v0.0.214）
+
+### 审计
+
+```sh
+npm run audit:deadcss          # 列出「CSS 定义但 UI 源码零引用」的 settings-v2-* 类
+npm run audit:deadcss -- --strict
+```
+
+结果：**258 个定义类，23 个零引用**。
+
+### 两类，必须分开看
+
+**① §3.2 排除项对应的样式**（原版有、我方不做该功能）
+
+`settings-v2-install-app`（下载 APP）/ `settings-v2-sidebar-footer`（侧边栏）/
+`settings-v2-floating-rule-summary`（悬浮球）/ `settings-v2-input-setting-row`（输入框）/
+`settings-v2-area-enable-card`（圈选）
+
+**② 命名差异**（原版与另一套类名，我方实现等价功能）
+
+| 页 | 原版类 | 我方实际用 |
+|---|---|---|
+| 规则页 | `.settings-v2-rules-page` 容器 + `.settings-v2-section` | `.settings-v2-panel[data-section="rules"]` |
+| 快捷键页 | `.settings-v2-shortcuts-page` | 同上，panel 模式 |
+| 划词 / 术语页 | `-selection-page` / `-terms-page` | 同上 |
+| 规则行徽标 | `.settings-v2-rule-badge` / `-rule-host` | `tr.settings-v2-rule-row` + `-rule-side-select` + `-rule-input` |
+
+⚠️ **这些 CSS 保留不删**：它们是原版样式的真值参照，将来逐项对齐时直接可用。
+删掉反而丢失证据。
+
+### 为什么值得记
+
+上一轮（F-218）是「HTML 用但 CSS 缺」⇒ **真缺陷**（元素没样式）。
+这一轮是「CSS 有但 HTML 不用」⇒ **多数无害**。
+
+两个方向必须分开判断，否则容易把「无害死 CSS」误报成缺陷、
+或把「真缺样式」漏掉。`audit:deadcss --strict` 会拦住**新增**的死类，
+防止继续堆积。
+
+### 验证
+
+`check` **2120/2120**、`audit:deadcss --strict` exit=0。

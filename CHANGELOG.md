@@ -4,6 +4,37 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.214 — 2026-12-05
+
+死 CSS 审计：23 个零引用类，与真缺口区分开（ALIGNMENT F-219）。
+
+**审计**：`npm run audit:deadcss` 列出「CSS 定义但 UI 源码零引用」的 settings-v2-* 类。
+结果：**258 个定义类，23 个零引用**。
+
+**两类，必须分开看**
+
+① §3.2 排除项对应的样式（原版有、我方不做该功能）
+`settings-v2-install-app`（下载 APP）/ `-sidebar-footer`（侧边栏）/
+`-floating-rule-summary`（悬浮球）/ `-input-setting-row`（输入框）/ `-area-enable-card`（圈选）
+
+② 命名差异（原版一套类名，我方实现等价功能）
+| 页 | 原版类 | 我方实际用 |
+|---|---|---|
+| 规则页 | `.settings-v2-rules-page` | `.settings-v2-panel[data-section="rules"]` |
+| 快捷键页 | `-shortcuts-page` | 同上，panel 模式 |
+| 规则行徽标 | `-rule-badge` / `-rule-host` | `tr.settings-v2-rule-row` + `-rule-side-select` + `-rule-input` |
+
+⚠️ 这些 CSS **保留不删**：它们是原版样式的真值参照，将来对齐时直接可用。
+
+**为什么值得记**
+
+上一轮（F-218）是「HTML 用但 CSS 缺」⇒ **真缺陷**（元素没样式）。
+这一轮是「CSS 有但 HTML 不用」⇒ **多数无害**。
+
+两个方向必须分开判断，否则容易把「无害死 CSS」误报成缺陷、
+或把「真缺样式」漏掉。`audit:deadcss --strict` 会拦住新增的死类。
+
+`check` 2120/2120、`audit:deadcss --strict` exit=0。
 ## 0.0.213 — 2026-12-05
 
 8 个类「HTML 在用但 CSS 零定义」——含 drawer 弹层完全无样式（ALIGNMENT F-218）。

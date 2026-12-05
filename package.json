@@ -1,6 +1,6 @@
 {
   "name": "translator-agent",
-  "version": "0.0.213",
+  "version": "0.0.214",
   "type": "module",
   "description": "开源的双语沉浸式网页翻译扩展，支持 Chromium / Edge（Manifest V3），无需 API Key 即可使用。",
   "license": "MIT",
@@ -34,7 +34,8 @@
     "verify:parity": "node scripts/verify-code-parity.mjs",
     "audit:targets": "node tools/diff-settings-targets.mjs",
     "audit:targets:strict": "node tools/diff-settings-targets.mjs --strict",
-    "audit:key": "node tools/check-original-key.mjs"
+    "audit:key": "node tools/check-original-key.mjs",
+    "audit:deadcss": "node tools/dead-css-audit.mjs"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",

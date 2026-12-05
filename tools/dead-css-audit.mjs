@@ -1,0 +1,88 @@
+#!/usr/bin/env node
+/**
+ * 审计 `src/styles/options-modern.css` 里定义但**从未被引用**的 `settings-v2-*` 类。
+ *
+ * 为什么需要（F-219）：
+ *   样式表从原版 `options-v2*.css` 搬运过来时，部分类对应的 DOM 结构**没有一起搬**
+ *   （我方用 `settings-v2-panel` + `-webpage-page` 等另一套命名实现同样布局）。
+ *   于是 CSS 里留下「原版 38 处在用、我方零引用」的规则。
+ *
+ * 这些规则**无害**（元素不存在 ⇒ 不生效），但会让后续审计误判
+ * （以为「原版有、我方也有」）。本工具把它们列出来，明确「是死 CSS 而非已实现」。
+ *
+ * 用法：
+ *   node tools/dead-css-audit.mjs
+ *   node tools/dead-css-audit.mjs --strict   # 有新增死类时 exit 1（防继续堆积）
+ */
+
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const css = readFileSync(join(root, 'src', 'styles', 'options-modern.css'), 'utf8')
+
+/** 收集所有 UI 源码（HTML + TS/TSX）。 */
+function collectSrc(dir, out = '') {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name)
+    if (statSync(p).isDirectory()) {
+      out += collectSrc(p)
+    } else if (/\.(ts|html)$/.test(name)) {
+      out += readFileSync(p, 'utf8')
+    }
+  }
+  return out
+}
+const src = collectSrc(join(root, 'src', 'ui')) + collectSrc(join(root, 'public'))
+
+const defined = [
+  ...new Set([...css.matchAll(/\.(settings-v2-[a-z0-9-]+)/g)].map((m) => m[1])),
+].sort()
+const dead = defined.filter((c) => !src.includes(c))
+
+console.log(`CSS 定义 ${defined.length} 个 settings-v2 类，其中 ${dead.length} 个零引用：`)
+for (const c of dead) console.log('  .' + c)
+
+/**
+ * 已知死类：都是从原版 CSS 搬运、但 DOM 用另一套命名实现的。
+ * 新增条目必须写明原因，否则 --strict 会失败。
+ */
+const KNOWN_DEAD = new Set([
+  // ⚠️ 2026-12-05（F-219）：以下为**命名差异** —— 原版用这些类，我方用另一套
+  // （如规则行：原版 `.settings-v2-rule-badge` / 我方 `tr.settings-v2-rule-row`
+  //  + `.settings-v2-rule-side-select` / `.settings-v2-rule-input`）。
+  // 保留 CSS 是为了将来对齐时有参照；不删是因为删了反而丢失原版样式真值。
+  'settings-v2-rule-badge',
+  'settings-v2-rule-host',
+  'settings-v2-rules-heading',
+  'settings-v2-rules-priority-list',
+  'settings-v2-rules-table',
+  'settings-v2-shortcut-add',
+  'settings-v2-terms-extraction-title',
+  'settings-v2-translation-style-drawer',
+  // 原版 CSS 也没有的（我方自造或已废弃）
+  'settings-v2-action--primary',
+  'settings-v2-ai-refined-hint',
+  'settings-v2-about-cache-hint',
+  'settings-v2-brand-logo',
+  'settings-v2-rules-page', // 我方用 .settings-v2-panel[data-section="rules"]
+  'settings-v2-shortcuts-page',
+  'settings-v2-selection-page',
+  'settings-v2-selection-translation-page',
+  'settings-v2-terms-page',
+  'settings-v2-mouse-hover-page',
+  'settings-v2-install-app', // §3.2 下载 APP
+  'settings-v2-sidebar-footer', // 侧边栏
+  'settings-v2-floating-rule-summary', // 悬浮球 §3.2
+  'settings-v2-input-setting-row', // 输入框翻译 §3.2
+  'settings-v2-area-enable-card', // 圈选 §3.2
+])
+
+const newDead = dead.filter((c) => !KNOWN_DEAD.has(c))
+if (newDead.length) {
+  console.log(`\n⚠️ 新增未登记的死类 ${newDead.length} 个：`)
+  for (const c of newDead) console.log('  .' + c)
+  console.log('  删掉，或加进 KNOWN_DEAD 并写明原因。')
+  if (process.argv.includes('--strict')) process.exit(1)
+}
