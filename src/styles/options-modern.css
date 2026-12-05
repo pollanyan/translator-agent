@@ -2169,6 +2169,14 @@ body.settings-v2-body .settings-v2-rules-block {
 }
 /* 分区标题用原版 `header > h2 + p`（`options-v2.css:342-346`：
    h2 18px/700、p 12px 灰）。此前是行内 `h3` 14px/500。 */
+/* ⚠️ 2026-12-05（F-187）：选择器原来只覆盖 `.settings-v2-rules-block`，
+   但「自动翻译规则优先级」那段的类名是 `.settings-v2-rules-priority-section`
+   ⇒ 它拿到的是 `header{display:block}` + 通用 `.settings-v2-section p{margin:0 0 12px}`
+   ⇒ **margin 被计入** block 高度 ⇒ header 57（原版 49，27+18+4gap）。
+   原版所有规则分区都用 flex header（`options-v2.css` 的
+   `.settings-v2-rules-heading{display:flex;flex-direction:column;gap:4px}`）。
+   ⇒ 扩到整页所有规则分区的 header。 */
+body.settings-v2-body .settings-v2-rules-page .settings-v2-section > header,
 body.settings-v2-body .settings-v2-rules-block > header {
   display: flex;
   flex-direction: column;
@@ -2178,6 +2186,11 @@ body.settings-v2-body .settings-v2-rules-block > header {
   gap: 4px;
   margin: 0 0 12px;
 }
+/* ⚠️ 2026-12-05（F-187）：h2 的 `margin-bottom:12px` 在 flex 列里**仍占位**
+   （不像 block 里会被 margin-collapse 吃掉）⇒ header 多 12（61 而非 49）。
+   原版 `.settings-v2-rules-heading h2 { margin: 0 }`。
+   ⇒ 选择器同样要覆盖 `.settings-v2-rules-page` 下的所有 section header。 */
+body.settings-v2-body .settings-v2-rules-page .settings-v2-section > header h2,
 body.settings-v2-body .settings-v2-rules-block > header h2 {
   margin: 0;
   color: var(--settings-text);
@@ -2185,6 +2198,7 @@ body.settings-v2-body .settings-v2-rules-block > header h2 {
   font-weight: 700;
   line-height: 27px;
 }
+body.settings-v2-body .settings-v2-rules-page .settings-v2-section > header p,
 body.settings-v2-body .settings-v2-rules-block > header p {
   margin: 0;
   color: var(--settings-muted);

@@ -13796,3 +13796,55 @@ A 段定性（F-180）里我把 `enableDefaultAlwaysTranslatedUrls` 写成
 
 仍存：`自动翻译规则优先级` +33、`显示模式覆盖` +21、`常用操作` −132、
 `开发与调试` −85、`高级选项` −155（OneAIFW 待裁决）。
+
+---
+
+## F-187 · 规则页 header 选择器漏了 `.rules-priority-section`（v0.0.180）
+
+### 症状
+
+`自动翻译规则优先级` 段原版 175，我方 208（+33）。
+
+### 两层根因（同一处 CSS 的两个缺陷）
+
+**① header 选择器只覆盖 `.settings-v2-rules-block`**
+
+「自动翻译规则优先级」那段的类名是 `.settings-v2-rules-priority-section`
+⇒ 它落到通用规则 `header{display:block}` + `.settings-v2-section p{margin:0 0 12px}`
+⇒ **block 下 margin 计入高度** ⇒ header **57**（原版 49）。
+
+原版所有规则分区都用 flex header
+（`options-v2.css` 的 `.settings-v2-rules-heading{display:flex;flex-direction:column;gap:4px}`）。
+⇒ 选择器扩到 `.settings-v2-rules-page .settings-v2-section > header`。
+
+**② flex 列里 `h2` 的 `margin-bottom:12px` 仍占位**
+
+切到 flex 后 header 变 61（27+4+18 **+12**）。
+根因：`h2` 有自己的 `margin-bottom:12px` —— 在 block 里会被 margin-collapse 吃掉，
+**在 flex 列里则实打实占位**。原版 `.settings-v2-rules-heading h2{margin:0}`。
+⇒ h2 选择器同样扩到 `.settings-v2-rules-page`。
+
+### 结果
+
+header **57 → 49 = 原版**；段高 **208 → 200**（原版 175，余差 25）。
+
+> 余差 25 = header 的 `margin-bottom:12px` 在 block 父容器里仍计入
+> + 其他细节。原版 header 无 margin（间距由父容器 gap 提供），
+> 下一步应把 `.rules-page` 的 section 改为 `display:flex; gap:12px` 并归零 header margin。
+
+### 12 页段级一致度
+
+| 指标 | v0.0.179 | v0.0.180 |
+|---|---|---|
+| 段级完全一致 | 7 / 12 页全等 | **28 / 46 段** |
+| 完全相等的页 | 5 | 5（鼠标悬停/划词/AI专家/术语库/AI精翻） |
+
+### 仍存清单
+
+- `高级选项` −155（OneAIFW，待裁决）
+- `自动翻译规则优先级` +25
+- `显示模式覆盖` +21（tab 35 vs 原版 40）
+- `按网址自动翻译` −98（行高 51 vs 63）
+- `常用操作` −132、`开发与调试` −85
+- 缺段：悬浮球 / 输入翻译 / AI Write / 禁用图片快捷翻译（均 §3.2）、
+  圈选翻译（§3.2）、指定翻译服务、Google Drive、帮助与反馈、联系与社区、账户信息

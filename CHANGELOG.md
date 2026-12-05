@@ -4,6 +4,43 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.180 — 2026-12-05
+
+规则页 header 选择器漏了 `.rules-priority-section`（ALIGNMENT F-187）。
+
+**症状**：`自动翻译规则优先级` 段原版 175，我方 208（+33）。
+
+**两层根因（同一处 CSS 的两个缺陷）**
+
+① header 选择器只覆盖 `.settings-v2-rules-block`
+
+「自动翻译规则优先级」的类名是 `.settings-v2-rules-priority-section`
+⇒ 落到通用规则 `header{display:block}` + `.settings-v2-section p{margin:0 0 12px}`
+⇒ block 下 margin 计入高度 ⇒ header **57**（原版 49）。
+
+原版所有规则分区都用 flex header
+（`.settings-v2-rules-heading{display:flex;flex-direction:column;gap:4px}`）。
+⇒ 选择器扩到 `.settings-v2-rules-page .settings-v2-section > header`。
+
+② flex 列里 `h2` 的 `margin-bottom:12px` 仍占位
+
+切到 flex 后 header 变 61（27+4+18 **+12**）。
+h2 的 `margin-bottom` 在 block 里会被 margin-collapse 吃掉，
+**在 flex 列里则实打实占位**。原版 `.settings-v2-rules-heading h2{margin:0}`。
+
+**结果**：header 57 → **49 = 原版**；段高 208 → **200**（余差 25）。
+
+余差 25 = header 的 `margin-bottom:12px` 在 block 父容器里仍计入。
+下一步应把 `.rules-page` 的 section 改为 `display:flex; gap:12px` 并归零 header margin。
+
+**12 页段级一致度**
+
+| 指标 | v0.0.179 | v0.0.180 |
+|---|---|---|
+| 段级完全一致 | 7 / 12 页全等 | **28 / 46 段** |
+| 完全相等的页 | 5 | 5 |
+
+`check` 2086/2086。
 ## 0.0.179 — 2026-12-05
 
 修三处 +24 的双重间距 + 补两段描述行（ALIGNMENT F-186）。
