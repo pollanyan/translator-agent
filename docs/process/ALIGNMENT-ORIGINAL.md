@@ -15078,3 +15078,55 @@ TimeoutError: Waiting for selector `#pane-custom.active` failed
 **报错位置 ≠ 故障位置**。这里报「等 `#pane-custom.active` 超时」，
 真因是「点击打到了隐藏面板」。只加超时是治标——**抬高到 60s 仍然会挂**
 就是证据：不是慢，是永远不会发生。
+
+---
+
+## F-208 · 「管理网站」按钮是假控件 + 新增「不摆假控件」门禁（v0.0.202）
+
+### 发现
+
+F-159 把「智能提取术语」两个开关正确禁用并标注了，但**同一张卡里的
+「管理网站」按钮被漏掉** —— 它没有 `disabled`、`src/ui/options/` 里
+**零绑定**，点了完全没反应。
+
+原版该按钮的用途（`options_v2.js:4388662`）：
+
+```js
+c(uf, {
+  target:"terms.extraction-sites",
+  title:s("settingsV2.terms.articleTerminology.settings.manageSites"),
+  description:s("settingsV2.terms.extractionSitesDescription"),
+  label:s("settingsV2.terms.articleTerminology.settings.manageSitesAction"),
+  onClick:()=>gr([...Lt])        // 打开列表编辑弹窗
+})
+```
+
+保存目标是 **`articleTerminologyMatches`** —— 整个文章级术语子系统的入口配置
+（原版 6 个 bundle 都在读，本仓零实现，F-159 已定性）。
+
+⇒ 与另外两个开关同样处置：**禁用 + 如实标注**。
+
+### 新增门禁：`tests/ui/options-no-fake-controls.test.ts`
+
+纸面审计靠不住 —— 这轮就是靠它把漏洞补上的。规则：
+
+`public/options.html` 里每个**带 `id` 的可点击控件**
+（`<button>` / `<input type=checkbox|radio>`）必须满足其一：
+
+| 条件 | 含义 |
+|---|---|
+| 在 `src/ui/options/index.ts` 被引用 | 有绑定 |
+| 有 `disabled` | 明确标注不可用 |
+| 有 `hidden` | 隐藏的原生载体，用户看不到 |
+| 白名单 `.tab` | 走 `querySelectorAll('.tab')` 事件委托 |
+| 前缀模板（`${prefix}rich`） | 字面量搜不到但有绑定 |
+
+**实测抓出的 4 个**：`p-terms-extraction-sites`（真缺口，已禁用）、
+`a-rich` / `cai-rich`（前缀模板，白名单）、`p-font-custom`（`hidden`，排除）。
+
+第 2 条测试专门锁死「智能提取术语」的三个入口**全部** `disabled`，
+防止将来又有人只禁两个。
+
+### 验证
+
+`check` **2117/2117**（+2）、`e2e` 37/37、`ui-smoke` 35/35。

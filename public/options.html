@@ -1717,11 +1717,18 @@
                       <strong data-i18n="ui_64beb753">已支持智能提取术语的网站</strong>
                       <small data-i18n="ui_8d631cd6">查看完整站点列表，或反馈需要适配的网站</small>
                     </span>
+                    <!-- ⚠️ v0.0.202：**禁用** —— 原版该按钮打开「已支持智能提取术语的
+                         网站」编辑弹窗（`options_v2.js:4388662` 的 `uf` 组件，
+                         保存目标是 `articleTerminologyMatches`）。本仓没有文章级
+                         术语子系统（F-159），点了没反应 ⇒ 与上面两个开关同样处置：
+                         禁用 + 如实标注，不摆假控件。 -->
                     <button
                       type="button"
                       class="settings-v2-form-action"
                       id="p-terms-extraction-sites"
                       data-i18n="ui_173b0dba"
+                      disabled
+                      title="当前版本未实现文章级术语提取，此按钮暂不可用"
                     >
                       管理网站
                     </button>
