@@ -2831,19 +2831,37 @@ function renderRulesRow(
   onChange: (value: string, side: string) => void,
   onDelete: (value: string) => void,
 ): void {
-  const row = document.createElement('tr')
-  row.className = 'settings-v2-rule-row'
+  // ⚠️ 2026-12-05（F-190）：原版行是 **`div[role=row].settings-v2-table-row`**
+  // + 网格布局（`options-v2.css`：`display:grid; grid-template-columns:
+  // var(--settings-table-columns); gap:12px; padding:12px 16px`）⇒ 行高 **65**。
+  // 我方此前用 `<tr>.settings-v2-rule-row`（无 padding），行高只有 **51**
+  // ⇒ 7 行累计少 98（整段 526 vs 原版 624）。
+  // 原版结构（`options_v2.js`）：
+  //   div.settings-v2-table-row[role=row]
+  //     ├ div.settings-v2-table-value      （值）
+  //     └ div.settings-v2-table-actions[role=cell]（操作）
+  const row = document.createElement('div')
+  row.className = 'settings-v2-table-row'
+  row.setAttribute('role', 'row')
 
-  const valueCell = document.createElement('td')
+  // ⚠️ 2026-12-05（F-190）：原版把「值 + 行为」两列包进**一个**
+  // `div.settings-v2-table-content`（`options_v2.js` 的 `c("div",{class:"settings-v2-table-content"})`），
+  // 行只有 2 个子元素（content / actions）。我方此前直接放 3 个单元格
+  // ⇒ 网格列数对不上、行高 57 而非 65。
+  const content = document.createElement('div')
+  content.className = 'settings-v2-table-content'
+  const valueCell = document.createElement('div')
+  valueCell.className = 'settings-v2-table-value'
   const strong = document.createElement('strong')
   strong.textContent = value
   strong.title = value
   valueCell.appendChild(strong)
-  row.appendChild(valueCell)
+  content.appendChild(valueCell)
 
   if (lang) {
     // 语言规则：行为列（原版 `languageColumn` + `behaviorColumn`）。
-    const sideCell = document.createElement('td')
+    const sideCell = document.createElement('div')
+    sideCell.className = 'settings-v2-table-value'
     const select = document.createElement('select')
     select.className = 'settings-v2-rule-side-select'
     select.setAttribute('aria-label', t('ui_2f8b6d19'))
@@ -2856,19 +2874,22 @@ function renderRulesRow(
     select.value = side
     select.addEventListener('change', () => onChange(value, select.value))
     sideCell.appendChild(select)
-    row.appendChild(sideCell)
+    content.appendChild(sideCell)
   }
 
   // 「自动翻译行为」列（原版网址规则：`自动翻译` / `不自动翻译`）。
   // ⚠️ 2026-12-05（F-185）：此前网址规则行**只有值 + 删除**，缺这一列和「编辑」，
   // 真机行文本是「twitter.com删除」，而原版是「twitter.com自动翻译编辑删除」。
   if (!lang) {
-    const sideCell = document.createElement('td')
+    const sideCell = document.createElement('div')
+    sideCell.className = 'settings-v2-table-value'
     sideCell.textContent = side === 'excludeMatches' ? t('ui_8b2f5a71') : t('ui_0825b4b0')
-    row.appendChild(sideCell)
+    content.appendChild(sideCell)
   }
 
-  const actionCell = document.createElement('td')
+  const actionCell = document.createElement('div')
+  actionCell.className = 'settings-v2-table-actions'
+  actionCell.setAttribute('role', 'cell')
   // 「编辑」（原版每行两个操作：编辑 / 删除）。网址规则的可编辑形态是
   // 打开内联输入改网址；默认规则（出厂列表）不可编辑，故仅在用户规则上给。
   if (!lang) {
@@ -2887,6 +2908,7 @@ function renderRulesRow(
   remove.setAttribute('aria-label', `${t('ui_7f3a9c15')} ${value}`)
   remove.addEventListener('click', () => onDelete(value))
   actionCell.appendChild(remove)
+  row.appendChild(content)
   row.appendChild(actionCell)
 
   body.appendChild(row)
@@ -2900,7 +2922,7 @@ function onEditUrlRule(value: string, body: HTMLElement): void {
   const rows = [...body.querySelectorAll<HTMLElement>('tr.settings-v2-rule-row')]
   const row = rows.find((r) => r.querySelector('strong')?.textContent === value)
   if (!row) return
-  const cell = row.querySelector('td')
+  const cell = row.querySelector('.settings-v2-table-value')
   if (!cell) return
   cell.textContent = ''
   const input = document.createElement('input')

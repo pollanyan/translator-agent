@@ -4,6 +4,45 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.183 — 2026-12-05
+
+规则表行结构重建：`<tr>` → 原版 `div` 网格（ALIGNMENT F-190）。
+
+**症状**：`按网址自动翻译` 段原版 624、我方 526（−98）。
+
+**根因：行结构完全不是原版的**
+
+| | 原版 | 我方（改前） |
+|---|---|---|
+| 行元素 | `div.settings-v2-table-row[role=row]` | `<tr>.settings-v2-rule-row` |
+| 行布局 | `display:grid` + `padding:12px 16px` | 无 padding |
+| 行高 | **65** | **51** |
+| 行子元素 | **2**：`.table-content` + `.table-actions` | 3 个单元格 |
+| 操作列 | 按钮 `min-width:64px; min-height:40px` | 无约束（32） |
+
+`settings-v2-rule-row` / `-rule-table` 都是**自造类名**
+（原版只有 `settings-v2-table-row` / `-content` / `-value` / `-actions`）。
+
+**修法三步**
+
+1. `<tr>` → `div[role=row].settings-v2-table-row`；`<td>` → `div.table-value/-actions`
+2. 补 `.table-content` 包裹层（原版把「值 + 行为」包进一个 content）
+3. 补原版精确 CSS（grid 行、content 横向、操作按钮 64×40）
+
+中间踩了一个坑：`table-content` 一开始写成 `flex-direction:column`
+⇒ 两列上下叠，content 高 50（原版 21），整行 75（原版 65）。
+看到 `.table-value{flex:1}` 才意识到是**横向并排**。
+
+**结果**
+
+| | 修前 | 修后 | 原版 |
+|---|---:|---:|---:|
+| 段高 | 526 | **624** | 624 |
+| 行高 | 51 | **65** | 65 |
+
+**完全一致。** 12 页段级一致 29 → **30 / 46**。
+
+`check` 2086/2086。
 ## 0.0.182 — 2026-12-05
 
 「常用操作」−132 是 SPEC 排除项，不是缺陷（ALIGNMENT F-189）。

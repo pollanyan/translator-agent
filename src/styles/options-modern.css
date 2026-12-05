@@ -5179,3 +5179,61 @@ body.settings-v2-body .settings-v2-save-status {
   height: 1px;
   overflow: hidden;
 }
+
+/* ── 规则表行：按原版 `settings-v2-table-row` 的网格布局 ──────────────────
+ *
+ * 原版（`options-v2.css`）：
+ * ```css
+ * .settings-v2-table-row { display:grid; grid-template-columns: var(--settings-table-columns);
+ *                          align-items:start; gap:12px; padding:12px 16px; box-sizing:border-box }
+ * .settings-v2-table-row { grid-template-columns: var(--settings-table-columns) auto }
+ * .settings-v2-table-row { border-top:1px solid var(--settings-border) }
+ * .settings-v2-table-row { align-items:center }
+ * ```
+ * ⚠️ 2026-12-05（F-190）：我方此前用 `<tr>.settings-v2-rule-row`，**无 padding**
+ * ⇒ 行高 51，原版 65 ⇒ 7 行累计少 98（段 526 vs 624）。
+ */
+body.settings-v2-body .settings-v2-table-row {
+  display: grid;
+  grid-template-columns: var(--settings-table-columns) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  box-sizing: border-box;
+  border-top: 1px solid var(--settings-border);
+}
+body.settings-v2-body .settings-v2-table-row .settings-v2-table-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* `settings-v2-table-content` 在原版有两条（后者覆盖）：`display:contents` →
+ * `display:flex; flex-direction:column; gap:4px`（再被 `gap:8px` 覆盖）。
+ * 它是**单列**容器：值在必要时换行成多行（网址 + 说明）。 */
+/* ⚠️ 2026-12-05（F-190）：原版两条 `table-content` 规则中，**后者**生效
+ * （`display:flex` 覆盖 `display:contents`）。但实测 `.table-value{flex:1}`
+ * ⇒ 值列是**横向并排**（每个值占剩余宽度）。若用 `flex-direction:column`
+ * 两列会上下叠（content 高 50 而非 21），整行 75 而非原版 65。
+ * ⇒ 用默认的 `row` 方向。 */
+body.settings-v2-body .settings-v2-table-row .settings-v2-table-content {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+body.settings-v2-body .settings-v2-table-row .settings-v2-table-actions {
+  display: flex;
+  align-items: start;
+  justify-content: end;
+  gap: 8px;
+}
+/* 原版：`.settings-v2-table-actions .settings-v2-action { min-width:64px;
+ * min-height:40px; padding:8px 10px; font-size:14px; line-height:21px }`
+ * ⇒ 操作列高 40，是行高 65 = 40 + 12×2 (padding) + 1 (border) 的主因。 */
+body.settings-v2-body .settings-v2-table-row .settings-v2-table-actions .settings-v2-action {
+  min-width: 64px;
+  min-height: 40px;
+  padding: 8px 10px;
+  font-size: 14px;
+  line-height: 21px;
+}

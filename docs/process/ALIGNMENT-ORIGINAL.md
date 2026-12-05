@@ -13930,3 +13930,56 @@ div.settings-v2-rules-page
 已在文档标注「路由定位不稳，暂未取到原版明细」，**不臆测结论**。
 
 这条与 F-188 的测量纪律一致：**取不到可靠数据就不下结论**。
+
+---
+
+## F-190 · 规则表行结构重建：`<tr>` → 原版 `div` 网格（v0.0.183）
+
+### 症状
+
+`按网址自动翻译` 段原版 624、我方 526（−98）。
+
+### 根因：行结构完全不是原版的
+
+| | 原版 | 我方（改前） |
+|---|---|---|
+| 行元素 | `div.settings-v2-table-row[role=row]` | `<tr>.settings-v2-rule-row` |
+| 行布局 | `display:grid` + `padding:12px 16px` | 无 padding |
+| 行高 | **65** | **51** |
+| 行子元素 | **2**：`.table-content` + `.table-actions` | 3 个单元格 |
+| 操作列 | 按钮 `min-width:64px; min-height:40px` | 无尺寸约束（32） |
+
+`.settings-v2-rule-row` / `.settings-v2-rule-table` 都是**本项目自造的类名**
+（原版 `options_v2.js` 里只有 `settings-v2-table-row` / `-content` / `-value` / `-actions`）。
+
+### 修法（三步，每步都实测验证）
+
+1. `<tr>` → `div[role=row].settings-v2-table-row`；`<td>` → `div.table-value/-actions`
+2. 补 `.table-content` 包裹层（原版把「值 + 行为」两列包进一个 content）
+3. 补原版精确 CSS：
+
+```css
+.settings-v2-table-row { display:grid; grid-template-columns: var(--settings-table-columns) auto;
+                         align-items:center; gap:12px; padding:12px 16px; border-top:1px solid }
+.settings-v2-table-content { display:flex; min-width:0; flex:1 }      /* 横向，非 column */
+.settings-v2-table-actions .settings-v2-action { min-width:64px; min-height:40px;
+                                                 padding:8px 10px; line-height:21px }
+```
+
+⚠️ **中间踩了一个坑**：`table-content` 一开始写成 `flex-direction:column`
+⇒ 两列上下叠，content 高 50（原版 21），整行 75（原版 65）。
+看到 `.table-value{flex:1}` 这个属性才意识到是**横向并排**。
+
+### 结果
+
+| | 修前 | 修后 | 原版 |
+|---|---:|---:|---:|
+| 段高 | 526 | **624** | 624 |
+| 行高 | 51 | **65** | 65 |
+| 行文本 | `twitter.com自动翻译编辑删除` | 不变 | 同 |
+
+**完全一致。** 12 页段级一致 29 → **30 / 46**。
+
+### 余下的翻译规则页差异
+
+`显示模式覆盖` +21、`其他显示模式与译文样式规则` −17（同族，疑 tab 高 35 vs 40）。
