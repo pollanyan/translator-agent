@@ -1,0 +1,256 @@
+/**
+ * 配置 → 翻译**联动** E2E（真浏览器）。
+ *
+ * `config-ui.test.ts` 只验「配置能保存 / 刷新后读回」，
+ * 但**没验「改了配置后，翻译行为真的跟着变」**——那才是用户感知的闭环。
+ *
+ * 本文件覆盖：
+ *   ① 改 `targetLanguage`（zh-CN → zh-TW）后重译，请求体的 `to` 跟着变；
+ *   ② 改 `translationMode`（dual → translation）后重译，DOM 形态跟着变。
+ *
+ * 用法：
+ *   MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 tests/e2e/config-effect.test.ts
+ */
+
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { after, before, describe, it } from 'node:test'
+import puppeteer, { type Browser, type Page } from 'puppeteer-core'
+import { startFixtureServer } from './fixture-server.ts'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const distDir = join(root, 'dist')
+const fixtureDir = join(root, 'tests', 'comparison', 'fixtures')
+
+const BROWSER = process.env.BROWSER ?? 'edge'
+const CANDIDATES =
+  BROWSER === 'chrome'
+    ? ['/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome']
+    : ['/usr/bin/microsoft-edge', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge']
+const EXECUTABLE =
+  process.env.BROWSER_PATH ??
+  (BROWSER === 'chrome' ? process.env.CHROME_PATH : process.env.EDGE_PATH) ??
+  CANDIDATES.find((p) => existsSync(p)) ??
+  CANDIDATES[0]
+
+const ARGS = [
+  '--disable-dev-shm-usage',
+  `--disable-extensions-except=${distDir}`,
+  `--load-extension=${distDir}`,
+  ...(process.env.NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
+]
+
+const describeE2E = process.env.MT_E2E === '1' ? describe : describe.skip
+
+interface Env {
+  browser: Browser
+  extId: string
+  server: Awaited<ReturnType<typeof startFixtureServer>>
+}
+
+let env: Env
+
+before(async () => {
+  const server = await startFixtureServer(fixtureDir)
+  const browser = (await puppeteer.launch({
+    executablePath: EXECUTABLE,
+    headless: process.env.HEADED !== '1',
+    args: ARGS,
+  })) as Browser
+  const target = await browser.waitForTarget(
+    (t) => t.type() === 'service_worker' && t.url().includes('background.js'),
+    { timeout: 30_000 },
+  )
+  env = { browser, extId: new URL(target.url()).host, server }
+})
+
+after(async () => {
+  await env?.browser.close()
+  await env?.server.close()
+})
+
+/**
+ * 捕获后台发给翻译引擎的请求体。
+ *
+ * patch SW 的 `fetch`：把每次请求的 `url` + `body` 记到 `globalThis.__captured`，
+ * 并返回确定性假译文（条数对齐，避免解析失败）。
+ */
+const CAPTURE_FETCH = `(() => {
+  const orig = globalThis.fetch
+  globalThis.__captured = []
+  globalThis.fetch = async function (...args) {
+    const input = args[0]
+    const url = typeof input === 'string' ? input : (input && input.url) || ''
+    const body = (args[1] && args[1].body) || ''
+    if (url.includes('translate') || url.includes('deepl')) {
+      globalThis.__captured.push({ url, body: String(body) })
+    }
+    const json = (v) => new Response(JSON.stringify(v), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    })
+    let count = 1
+    try {
+      const b = JSON.parse(body || 'null')
+      if (Array.isArray(b)) count = b.length
+      else if (Array.isArray(b[0]) && Array.isArray(b[0][0])) count = b[0][0].length
+    } catch {}
+    if (url.includes('translate.googleapis.com') || url.includes('translate-pa.googleapis.com')) {
+      return json({ data: [Array.from({ length: count }, () => ['译文', 'src', null, null, 1])] })
+    }
+    if (url.includes('edge.microsoft.com/translate')) {
+      return json(Array.from({ length: count }, () => ({ translations: [{ text: '译文' }] })))
+    }
+    if (url.includes('deepl')) {
+      return json({ translations: Array.from({ length: count }, () => ({ text: '译文' })) })
+    }
+    return orig.apply(this, args)
+  }
+})()`
+
+async function sw() {
+  const target = await env.browser.waitForTarget(
+    (t) => t.type() === 'service_worker' && t.url().includes('background.js'),
+    { timeout: 30_000 },
+  )
+  const worker = await target.worker()
+  assert.ok(worker, '应能连上 service worker')
+  return worker!
+}
+
+async function setConfig(patch: Record<string, unknown>): Promise<void> {
+  const popup = await env.browser.newPage()
+  await popup.goto(`chrome-extension://${env.extId}/popup.html`, { waitUntil: 'domcontentloaded' })
+  const res = await popup.evaluate(async (p) => {
+    await chrome.runtime.sendMessage({ type: 'config:get', payload: { url: 'https://e.com/' } })
+    return chrome.runtime.sendMessage({ type: 'config:set', payload: { patch: p } })
+  }, patch)
+  assert.ok((res as { ok?: boolean })?.ok !== false, `config:set 应成功：${JSON.stringify(res)}`)
+  await popup.close()
+}
+
+/** 打开夹具页，等 content script 就绪。 */
+async function openFixture(): Promise<Page> {
+  const page = await env.browser.newPage()
+  await page.setViewport({ width: 1200, height: 900 })
+  await page.goto(`${env.server.url}/article.html`, { waitUntil: 'domcontentloaded' })
+  for (let i = 0; i < 150; i += 1) {
+    const ready = await page.evaluate(
+      () => document.documentElement.getAttribute('imt-state') !== null,
+    )
+    if (ready) break
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  return page
+}
+
+/**
+ * 从捕获的请求里取出**目标语言**。
+ *
+ * 两种端点形态都要支持：
+ * - 浏览器 API（`translate-pa.googleapis.com/v1/translateHtml`）：
+ *   `to` 在 **JSON body** 里 —— `[[[...texts], from, to], "te_lib"]`
+ * - gtx 端点（`translate_a/t`）：`to` 在查询参数 `tl`
+ */
+function targetLangOf(cap: { url: string; body: string }): string | null {
+  const url = new URL(cap.url)
+  const qs = url.searchParams.get('tl')
+  if (qs) return qs
+  try {
+    const parsed = JSON.parse(cap.body)
+    if (Array.isArray(parsed) && Array.isArray(parsed[0])) {
+      const to = parsed[0][2]
+      if (typeof to === 'string') return to
+    }
+  } catch {
+    /* 非 JSON body（例如 gtx 的表单体）→ 已在上面取过 tl */
+  }
+  return null
+}
+
+async function translate(page: Page): Promise<void> {
+  const worker = await sw()
+  const tabId = await worker.evaluate(async () => {
+    const tabs = await chrome.tabs.query({})
+    return tabs.find((t) => (t.url || '').includes('article.html'))?.id
+  })
+  assert.ok(tabId !== undefined, '应能定位夹具页 tab')
+  await worker.evaluate(
+    // ⚠️ **不带 `to`**：background 的解析是
+    //   `const target = message.payload.to ?? settings.targetLanguage`
+    //   （`background/index.ts:245`）—— payload 优先。带死值就测不出
+    //   「改配置是否生效」。
+    (id) =>
+      chrome.tabs
+        .sendMessage(id, {
+          type: 'translate:start',
+          payload: { service: 'google' },
+        })
+        .catch(() => {}),
+    tabId,
+  )
+  // 等首批译文落地
+  await page.waitForFunction(
+    () => document.querySelectorAll('.immersive-translate-target-wrapper').length > 0,
+    { timeout: 25_000 },
+  )
+}
+
+describeE2E('配置 → 翻译联动（真浏览器）', () => {
+  it('① 改 targetLanguage 后，请求体的 to 跟着变', async () => {
+    const worker = await sw()
+    await worker.evaluate(CAPTURE_FETCH)
+
+    // 第一次：zh-CN
+    await setConfig({
+      translationService: 'google',
+      targetLanguage: 'zh-CN',
+      translationMode: 'dual',
+    })
+    const page1 = await openFixture()
+    await translate(page1)
+    const cap1 =
+      (await worker.evaluate(
+        () => (globalThis as never as { __captured: { url: string; body: string }[] }).__captured,
+      )) ?? []
+    await page1.close()
+    assert.ok(cap1.length > 0, '第一次应发出翻译请求')
+    const tl1 = targetLangOf(cap1[0])
+    assert.equal(tl1, 'zh-CN', `第一次请求的 to 应为 zh-CN（实际 ${tl1}）`)
+
+    // 第二次：zh-TW
+    await worker.evaluate(() => {
+      ;(globalThis as never as { __captured: unknown[] }).__captured = []
+    })
+    await setConfig({ targetLanguage: 'zh-TW' })
+    const page2 = await openFixture()
+    await translate(page2)
+    const cap2 =
+      (await worker.evaluate(
+        () => (globalThis as never as { __captured: { url: string; body: string }[] }).__captured,
+      )) ?? []
+    await page2.close()
+    assert.ok(cap2.length > 0, '第二次应发出翻译请求')
+    const tl2 = targetLangOf(cap2[0])
+    assert.equal(tl2, 'zh-TW', `改配置后请求的 to 应为 zh-TW（实际 ${tl2}）`)
+  })
+
+  it('② 改 translationMode 后，DOM 形态跟着变', async () => {
+    // dual：有 wrapper
+    await setConfig({ translationMode: 'dual', targetLanguage: 'zh-CN' })
+    const page1 = await openFixture()
+    await translate(page1)
+    const dualState = await page1.evaluate(() => document.documentElement.getAttribute('imt-state'))
+    await page1.close()
+    assert.equal(dualState, 'dual', `双语模式 imt-state 应为 dual（实际 ${dualState}）`)
+
+    // translation：imt-state 变 translation
+    await setConfig({ translationMode: 'translation' })
+    const page2 = await openFixture()
+    await translate(page2)
+    const trState = await page2.evaluate(() => document.documentElement.getAttribute('imt-state'))
+    await page2.close()
+    assert.equal(trState, 'translation', `仅译文模式 imt-state 应为 translation（实际 ${trState}）`)
+  })
+})

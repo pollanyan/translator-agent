@@ -4,6 +4,33 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.256 — 2026-12-06
+
+新增「配置 → 翻译联动」e2e（ALIGNMENT 新增章节）。
+
+**缺口**：`config-ui.test.ts` 只测「配置能保存 / 刷新后读回」，
+从不验证「改了配置后翻译行为真的跟着变」。
+
+**新增 `tests/e2e/config-effect.test.ts`（2 条）**
+
+| 用例 | 机制 |
+|---|---|
+| ① 改 targetLanguage（zh-CN → zh-TW）| patch SW fetch 记录请求，比 to |
+| ② 改 translationMode（dual → translation）| 比 imt-state |
+
+**写测试时踩的三个坑（都是测试写错，不是产品缺陷）**
+
+1. `to` 不在查询参数里 —— 浏览器 API 端点把语言放 **JSON body**
+   `[[[...texts], from, to], "te_lib"]` ⇒ 加 `targetLangOf()` 先查 `tl` 再解析 body
+2. 捕获的 body 被 `slice(0,400)` 截断 ⇒ JSON 不完整 ⇒ 解析失败 ⇒ 记完整 body
+3. **测试自己硬编码 `to: 'zh-CN'`** —— 而 background 是
+   `const target = message.payload.to ?? settings.targetLanguage`（payload 优先）
+   ⇒ 去掉 `to` 让配置生效
+
+三个坑都不是缺陷：浏览器 API 用 body 传语言是对的，
+`payload.to ?? settings.targetLanguage` 正是「命令优先、否则用配置」的正确语义。
+
+**验证**：连跑 3 次 3/3；`check` 2152/2152；全量 e2e **50/50**（原 48 + 2）。
 ## 0.0.255 — 2026-12-06
 
 设置页搜索端到端验证：功能正常，上一轮的「重大发现」是误判（ALIGNMENT 新增章节）。

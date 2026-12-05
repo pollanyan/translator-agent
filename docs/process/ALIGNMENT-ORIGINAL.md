@@ -18180,3 +18180,53 @@ rg -n "settings-v2-sidebar-content" src/ui/options-modern/index.ts → :374
 ### 验证
 
 `check` **2152/2152**（本轮未改产品代码）。
+
+---
+
+## v0.0.256 · 新增「配置 → 翻译联动」e2e（此前只测「配置能保存」）
+
+### 缺口
+
+`config-ui.test.ts` 验的是「配置能保存 / 刷新后读回」，
+**从不验证「改了配置后翻译行为真的跟着变」**——而后者才是用户闭环。
+
+### 新增 `tests/e2e/config-effect.test.ts`（2 条）
+
+| 用例 | 机制 |
+|---|---|
+| ① 改 `targetLanguage`（zh-CN → zh-TW）| patch SW `fetch` 记录请求，比 `to` |
+| ② 改 `translationMode`（dual → translation）| 比 `imt-state` |
+
+### 写测试时踩的三个坑（都是测试写错）
+
+**坑 1：`to` 不在查询参数里**
+
+浏览器 API 端点（`translate-pa.googleapis.com/v1/translateHtml`）把语言放在
+**JSON body**：`[[[...texts], from, to], "te_lib"]`。断言查 `searchParams.get('tl')`
+得到 `null`。⇒ 加 `targetLangOf()`：先查 `tl`，再解析 body 的 `parsed[0][2]`。
+
+**坑 2：捕获的 body 被我截断**
+
+初版 `body.slice(0, 400)` ⇒ JSON 不完整 ⇒ `JSON.parse` 失败 ⇒ `null`。
+⇒ 记录完整 body。
+
+**坑 3（最关键）：测试自己硬编码了 `to`**
+
+`translate()` 里写死 `payload: { to: 'zh-CN', ... }`，而 background 的解析是：
+
+```ts
+const target = message.payload.to ?? settings.targetLanguage   // background.ts:245
+```
+
+**payload 优先于配置** ⇒ 改配置当然测不出效果。
+⇒ 去掉 `to`，让配置生效。
+
+> 这三个坑都**不是产品缺陷**——实现是对的：
+> - 浏览器 API 端点确实用 body 传语言（`google.ts` 的 `enableBrowserApi` 分支）
+> - `payload.to ?? settings.targetLanguage` 正是「命令指定优先、否则用配置」的正确语义
+
+### 稳定性与验证
+
+- 连跑 3 次：**3/3**（每次 2 条）
+- `check` **2152/2152**（e2e 不进 check）
+- 全量 `e2e` **50/50**（原 48 + 2）
