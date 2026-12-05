@@ -4,6 +4,49 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.261 — 2026-12-06
+
+Chrome 侧 15/16（唯一失败组为动态横幅不可比，且 Chrome 无法重采）（ALIGNMENT 新增章节）。
+
+**当前两侧状态**
+
+| 浏览器 | 组数 | ✅ | ❌ | 数据时点 |
+|---|---:|---:|---:|---|
+| Edge | 16 | **16** | 0 | 2026-12-06（刚重采）|
+| Chrome | 16 | **15** | 1 | 2026-11-09（无法更新）|
+
+**Chrome 唯一失败组 P4-C1：12 段「漏译」全是维基捐赠横幅**
+
+```
+'Wikipedia is free to use, but not free to provide.'
+'Yes, I'll donate $2.75' / 'Maybe later' / 'Other'
+'Please select an amount (USD).'
+```
+
+两侧采集相隔 79 秒，横幅在此期间被动态插入/关闭
+⇒ visible 块数 原版 1175 / 我方 1143（差 32）。
+
+**现有降级门拦不住**
+
+`isOriginalDegraded()` / `isOursDegraded()` 都带 `if (ours.mode !== 'translation') return false`
+⇒ 只对仅译文模式生效。双语模式既没有降级检测，也没有结构可比性门
+（两侧 wrapper 数天然不同，不能比那个）。
+
+**Chrome 无法重采（环境限制）**
+
+`FORCE=1 --browser=chrome` 失败：`未找到扩展的 service worker`。
+这正是 CLAUDE.md 记录的「品牌版 Chrome 禁止加载未打包扩展」。
+⇒ Chrome 的 32 个采集文件停留在 2026-11-09，无法更新。
+
+**结论**
+
+- Edge **16/16 全绿**
+- Chrome 15 组全绿 + 1 组动态横幅不可比
+- 产品缺陷：**无**
+
+「32/32」当前只能确认 **31/32**，剩余 1 组是采集环境问题，不是产品问题。
+
+`check` 2155/2155（9 步）。
 ## 0.0.260 — 2026-12-06
 
 修：结构可比性重采门对常规矩阵完全失效 ⇒ 对比矩阵 16/16 全绿（ALIGNMENT F-248）。

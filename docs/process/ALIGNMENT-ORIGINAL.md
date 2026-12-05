@@ -18429,3 +18429,77 @@ if (sideFilter === 'both' && combo.mode === 'translation') {
 ### 验证
 
 `check` **2155/2155**（9 步）；对比矩阵 **16/16**。
+
+---
+
+## v0.0.261 · Chrome 侧 15/16（唯一失败组为动态横幅不可比，且 Chrome 无法重采）
+
+### 当前两侧状态
+
+| 浏览器 | 组数 | ✅ | ❌ | 数据时点 |
+|---|---:|---:|---:|---|
+| Edge | 16 | **16** | 0 | 2026-12-06（刚重采）|
+| Chrome | 16 | **15** | 1 | 2026-11-09（**无法更新**）|
+
+### Chrome 唯一失败组：`P4-C1 双语×Google`
+
+```
+❌ 漏译 12/410 (2.9%) · 多译 0/473 (0.0%) · 落点 0/396 (0.0%) · 措辞 4/396 (1.0%)
+```
+
+12 段「漏译」逐条核对，**全部是维基捐赠横幅**：
+
+```
+'The internet is changing. November 9: An important update for readers…'
+'Wikipedia is free to use, but not free to provide. An unprecedented…'
+'Yes, I'll donate $2.75' · 'Maybe later' · 'Other'
+'Please select an amount (USD). The average donation in the U…'
+```
+
+两侧采集相隔 **79 秒**（原版 `00:02:36` / 我方 `00:03:55`），横幅在此期间
+被站点动态插入/关闭 ⇒ `visible` 块数 原版 **1175** / 我方 **1143**（差 32）。
+
+**这是动态内容的不可比样本，不是产品缺陷。**
+
+### 为什么现有的降级门拦不住
+
+`isOriginalDegraded()` / `isOursDegraded()`（`compare.ts:685/707`）都带：
+
+```ts
+if (ours.mode !== 'translation') return false
+```
+
+⇒ **只对仅译文模式生效**。双语模式（`dual`）既没有降级检测，
+也没有结构可比性门（因为双语模式两侧 wrapper 数天然不同，不能比那个）。
+
+⇒ 双语模式的「动态内容差异」目前**没有任何检测**。
+
+### Chrome 侧无法重采（环境限制，促成结论）
+
+`FORCE=1 --browser=chrome` 直接失败：
+
+```
+[compare] P4/C1 失败：未找到扩展的 service worker
+```
+
+这正是 CLAUDE.md 记录的已知限制：
+
+> ⚠️ **品牌版 Chrome 禁止加载未打包扩展**（命令行 / CDP / BiDi 三条路实测不通）
+
+⇒ Chrome 的 32 个采集文件停留在 **2026-11-09**，**无法更新**。
+
+### 结论
+
+| 项 | 结论 |
+|---|---|
+| Edge 16 组 | **16/16 全绿**（本轮修复重采门后的结果）|
+| Chrome 15 组 | 全绿 |
+| Chrome 1 组（P4-C1）| **动态横幅不可比**，非缺陷；且 Chrome 无法重采 |
+| 产品缺陷 | **无** |
+
+「32/32」这个历史口径**当前只能确认 31/32**（Edge 16 + Chrome 15），
+剩余 1 组是采集环境的动态内容差异，**不是产品问题**。
+
+### 验证
+
+`check` **2155/2155**（9 步）。
