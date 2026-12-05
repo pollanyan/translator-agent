@@ -4,6 +4,41 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.254 — 2026-12-06
+
+修：isService 分支重建行时丢失 data-settings-target（ALIGNMENT F-247）。
+
+**根因（CDP 逐层追踪父链）**
+
+`#sel-service` 在运行时存在，但所在行没有 `data-settings-target`。父链实测：
+
+```
+SELECT#sel-service
+  → DIV.settings-v2-select.is-compact
+  → DIV.settings-v2-service-select        ← 自建容器
+  → DIV.settings-v2-scene-card …          ← 自建卡片
+```
+
+`modernizeRow()` 确实继承了 target（`general-layout.ts:242`），
+但 `isService` 分支（`:1540`）**把行拆开重建**，只搬 copy + select
+⇒ 属性随被丢弃的 `modernRow` 一起消失。
+
+**后果**：设置页搜索能搜到 `selection-translation.service`，
+但 `applyRouteTarget` 的 `querySelector` 返回 null
+⇒ 点搜索结果哈希变了但不滚动、不高亮。同类还影响 `mouse_hover.service` 等。
+
+**修复**：把行上的 target 迁移到新建的 wrap。
+
+**验证（真机）**
+
+| 项 | 修复前 | 修复后 |
+|---|---:|---:|
+| 运行时 target 总数 | 77 | 78 |
+| 含 selection-translation.service | false | true |
+| selection-translation 缺失 | 1 | 0 |
+| 全站总缺失 | 22 | 21（余下全 §3.2）|
+
+`check` 2152/2152。
 ## 0.0.253 — 2026-12-06
 
 补齐 6 处搜索索引 data-settings-target 缺失（ALIGNMENT F-246）。

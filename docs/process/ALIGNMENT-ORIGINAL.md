@@ -17983,3 +17983,85 @@ applyRouteTarget(entry.id)
 - 真机探针：7 项中 6 项直接命中（`terms.catalog` 需切到该页后命中）
 - `options-layout.test.ts` **16/16**
 - `check` **2152/2152**
+
+---
+
+## F-247 · `isService` 分支重建行时丢失 `data-settings-target`（v0.0.254）
+
+### 根因（CDP 逐层追踪父链得出）
+
+`#sel-service`（`.service` 那行）在运行时**存在**，但它所在的行**没有**
+`data-settings-target`。父链实测：
+
+```
+SELECT#sel-service
+  → DIV.settings-v2-select.is-compact
+  → DIV.settings-v2-service-select        ← 自建容器
+  → DIV.settings-v2-scene-card …          ← 自建卡片
+  → SECTION.settings-v2-selection-block
+```
+
+对照 `public/options.html:2011` 的原始结构是 `div.row[data-settings-target=…] > label + div.field > select`。
+
+**`modernizeRow()` 确实继承了 target**（`general-layout.ts:242`）：
+
+```ts
+if (row.dataset.settingsTarget) modernRow.dataset.settingsTarget = row.dataset.settingsTarget
+```
+
+但 `isService` 分支（`general-layout.ts:1540`）**把行拆开重建**，
+只搬 `copy` + `select`：
+
+```ts
+const wrap = createEl('div', 'settings-v2-service-select')
+const copy = row.querySelector('.settings-v2-general-copy')
+const select = row.querySelector('.settings-v2-select')
+if (copy) wrap.appendChild(...)
+if (select) wrap.appendChild(select)
+scene.appendChild(wrap)        // ← target 没跟过来
+```
+
+⇒ 属性随被丢弃的 `modernRow` 一起消失。
+
+### 后果
+
+设置页搜索**能搜到** `selection-translation.service`（注册表有），
+但 `applyRouteTarget(id)` 的 `querySelector('[data-settings-target="…"]')`
+返回 `null` ⇒ 点搜索结果**哈希变了但不滚动、不高亮**。
+
+同类受影响：`mouse_hover.service` 等所有走 `isService` 分支的行。
+
+### 修复
+
+把行上的 target 迁移到新建的 `wrap`：
+
+```ts
+const rowTarget = row.dataset.settingsTarget ?? row.getAttribute('data-settings-target')
+if (rowTarget) wrap.setAttribute('data-settings-target', rowTarget)
+```
+
+### 验证（真机）
+
+| 项 | 修复前 | 修复后 |
+|---|---:|---:|
+| 运行时 `[data-settings-target]` 总数 | 77 | **78** |
+| 含 `selection-translation.service` | **false** | **true** |
+| `selection-translation` 路由缺失 | 1 | **0** |
+| 全站总缺失 | 22 | **21**（余下全是 §3.2 排除项）|
+
+### 剩余 21 项归属（全部 §3.2）
+
+| 路由 | 缺失 | 内容 |
+|---|---:|---|
+| `services` | 3 | subtitle / area-translation / input 三服务 |
+| `translation-rules` | 3 | floating / input / ai-writing |
+| `shortcuts` | 8 | sidePanel / 触屏 / 圈选 |
+| `about` | 3 | 帮助 / 社区 / 法务 |
+| `import_export` | 1 | Google Drive |
+| `ai` | 1 | `ai-assistant.catalog` |
+| `ai-refined` | 1 | `ai-refined.enabled` |
+| `terms` | 1 | `terms.catalog`（`<h2>` 在隐藏页，切页后命中）|
+
+### 验证
+
+`check` **2152/2152**。

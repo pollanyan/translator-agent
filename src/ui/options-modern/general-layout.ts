@@ -1537,6 +1537,16 @@ export function groupSectionCards(
           //   （内含 strong 标题 + small 说明）、field → `.settings-v2-select`。
           //   原版卡内是 `div.settings-v2-service-select` > `span`(标签) + 下拉。
           const wrap = createEl('div', 'settings-v2-service-select')
+          // ⚠️ 2026-12-06（F-247）：`modernizeRow` 把 `data-settings-target`
+          // 写在**行**上（`modernRow.dataset.settingsTarget`），而这里把行拆成
+          // `service-select` 自建容器、只搬 copy + select ⇒ **target 丢失**。
+          // 后果：设置页搜索能搜到 `selection-translation.service` /
+          // `mouse_hover.service` 等条目，但 `applyRouteTarget` 的
+          // `querySelector('[data-settings-target="…"]')` 返回 null
+          // ⇒ 点搜索结果不滚动、不高亮（原版 `En()` 静默 no-op 同理）。
+          // ⇒ 把行上的 target 迁移到新的 wrap 上（其余属性保持原样）。
+          const rowTarget = row.dataset.settingsTarget ?? row.getAttribute('data-settings-target')
+          if (rowTarget) wrap.setAttribute('data-settings-target', rowTarget)
           const copy = row.querySelector<HTMLElement>('.settings-v2-general-copy')
           const select = row.querySelector<HTMLElement>('.settings-v2-select')
           if (copy) {
