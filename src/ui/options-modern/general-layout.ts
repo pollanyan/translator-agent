@@ -936,6 +936,28 @@ export function buildGeneralSections(
   // 我方此前把 8 张卡都放进 legacy `section.card.section` 的 `.card-body`
   // （`padding:20px 22px 24px`）⇒ 宽度被削掉 44px，且多出一层原版没有的包装。
   const webpageCardTargets = new Set(GENERAL_CARDS.slice(1).map((spec) => spec.target))
+
+  // ⚠️ **幂等**（F-291，2026-12-06 实测发现）：本函数会被调用**两次** ——
+  //   ① 首次组装（`index.ts:730`）；② 语言包到位后重建文案
+  //   （`rebuildGeneralCardsForLocale()` → `index.ts:1718`）。
+  //   若不清理旧节点，每次重建都会**再插一个** `settings-v2-webpage-page`
+  //   （实测 `file://` 下 `.settings-v2-panel[data-section="general"]` 出现 **3 个**，
+  //   其中 `settings-v2-webpage-page` ×2，7 张卡整套重复 → 用户会看到两遍
+  //   「阅读方式/译文样式/…」）。
+  //   ⇒ 重建前先把上一次生成的 `webpagePage` 与 `basicPage` 拆掉（只拆空的 wrapper，
+  //   行节点由 `modernizeRow` 复用，不会被销毁）。
+  // ⚠️ 查找范围必须是**整个文档**（不能只看 `section.parentElement`）：
+  //   第二次调用时 `section` 已被上一次创建的 `basicPage` 包住，
+  //   `section.parentElement` 是 `.card-body`，里面**没有** webpage-page
+  //   ⇒ 用局部查询会漏掉（实测漏掉后 panel 仍变 3 个）。
+  const existingWebpage = section.closest('.settings-v2-basic-page')
+    ? document.querySelector('.settings-v2-basic-page > .settings-v2-webpage-page')
+    : null
+  if (existingWebpage) {
+    // `byCard` 每次都从 `GENERAL_CARDS` 的 `rows` 现取，旧节点整体丢弃即可。
+    existingWebpage.remove()
+  }
+
   const webpagePage = createEl('div', 'settings-v2-panel settings-v2-webpage-page')
   // ⚠️ 两个 panel 共用同一个页面 id：`activate()` 按 `data-section` 显隐，
   //   原版它们同属 `#general` 路由 ⇒ 同进同退（缺这条会整页泄漏到别的页）。
@@ -947,13 +969,20 @@ export function buildGeneralSections(
   // 两张 panel 共同的外层：`div.settings-v2-basic-page{flex column; gap:32px}`。
   // ⚠️ 它必须**包住两个 panel**（不是塞进 general-page 内）：
   //   原版 `settings-v2-basic-page > [.settings-v2-general-page, .settings-v2-webpage-page]`。
-  const basicPage = createEl('div', 'settings-v2-basic-page')
   const generalPanel = section.closest<HTMLElement>('.settings-v2-panel') ?? section.parentElement
-  if (generalPanel?.parentElement) {
-    generalPanel.parentElement.insertBefore(basicPage, generalPanel)
-    basicPage.appendChild(generalPanel)
-  } else {
-    basicPage.appendChild(section)
+  // ⚠️ 幂等（同上）：第二次调用时 `basicPage` 已存在且**已经包着** generalPanel，
+  //   必须复用它 —— 否则会再套一层 `settings-v2-basic-page`，
+  //   `gap:32px` 的 flex 列变成嵌套两层，间距翻倍。
+  const existingBasicPage =
+    generalPanel?.parentElement?.closest<HTMLElement>('.settings-v2-basic-page')
+  const basicPage = existingBasicPage ?? createEl('div', 'settings-v2-basic-page')
+  if (!existingBasicPage) {
+    if (generalPanel?.parentElement) {
+      generalPanel.parentElement.insertBefore(basicPage, generalPanel)
+      basicPage.appendChild(generalPanel)
+    } else {
+      basicPage.appendChild(section)
+    }
   }
   basicPage.appendChild(webpagePage)
 

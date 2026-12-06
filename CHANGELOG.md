@@ -4,6 +4,78 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.316 — 2026-12-06
+
+fix: 真实产品 BUG ——「基本设置」整段重复两遍（ALIGNMENT F-291）。
+
+**发现方式（这是关键）**
+
+不是读代码发现的，是真实浏览器打开设置页发现的 —— npm run test:ui 报 2 条失败：
+
+  ❌ 基本设置 = 原版 8 张卡片
+  ❌ 基本设置卡片标题与原版一致
+
+顺着查 DOM，实测：
+
+  .settings-v2-panel[data-section="general"]   实测 3   应为 2
+  其中 .settings-v2-webpage-page                实测 2   应为 1
+  .settings-v2-section（卡片）                  实测 15  应为 8
+
+⇒ 用户打开「基本设置」会看到「阅读方式 / 译文样式 / 段落与加载 /
+翻译范围 / 连续翻译 / 规则与例外 / 高级选项」整段出现两遍。
+
+**根因**
+
+buildGeneralSections()（general-layout.ts:845）被调用两次：
+
+  ① 首建                      options-modern/index.ts:730
+  ② 语言包到位后重建（行标题重新 t()）  rebuildGeneralCardsForLocale() → index.ts:1718
+
+函数体每次都 createEl() 新建 settings-v2-webpage-page 与 settings-v2-basic-page
+并 appendChild，旧节点不清理 ⇒ 第二次调用叠加。
+
+**修法（两处）**
+
+  ① 清掉上一次的 webpage-page —— 查找范围必须是 document
+     （第二次调用时 section 已被 basicPage 包住，局部查询会漏）
+  ② 复用已存在的 basic-page（否则会再套一层，flex gap:32px 翻倍）
+
+**一个中间失误（值得记）**
+
+第一次修的查找写成 section.parentElement?.querySelector(...) —— 测试仍失败（3≠2）。
+原因：第二次调用时 section 已在 basicPage 内，section.parentElement 是 .card-body，
+里面没有 webpage-page。必须用 document 级查询。
+若没写「连调两次」的测试，这个失误会直接进产品。
+
+**新增测试（2 条，能抓 BUG）**
+
+tests/ui/general-sections-idempotent.test.ts：
+  1. 连调两次 ⇒ panel 数不变（2）、webpage-page 恰 1、basic-page 恰 1、无嵌套
+  2. 连调两次 ⇒ 卡片数恒为 8（不翻倍）
+
+已做「注入错误验证」：回退 general-layout.ts 到修复前 ⇒ 该文件 0/2 通过；
+修复后 2/2。
+对照：tests/entry/options-modern-shell.test.ts 只跑一次组装，回退后仍 15/15
+—— 抓不到，所以必须单独写这个文件。
+
+**真机复验**
+
+修复并重建 dist/ 后用真实浏览器打开 file:///…/dist/options.html#general：
+  panels: ["settings-v2-general-page","settings-v2-webpage-page"]
+  sectionCount: 8, basicPageCount: 1, nested: 0, controls: 351
+
+**验证**
+
+general-sections-idempotent.test.ts 2/2（修复后）/ 0/2（修复前，证明能抓）
+完整单测 2313/2313（+3）
+8 项门禁全绿
+真实浏览器 DOM 复验通过
+
+**反思**
+
+CLAUDE.md 规约 4 写着「必须把每个界面都实际打开来看」。
+本轮之前几十轮全在跑单测和文档，没做这件事 —— 一做就抓到一个
+用户可见的产品 BUG。单测 2310 条全绿也没抓到它。
 ## 0.0.315 — 2026-12-06
 
 docs: 清扫 ALIGNMENT 里 5 处过时的「待补 / 尚未做」标记（ALIGNMENT F-290）。

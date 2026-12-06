@@ -351,4 +351,45 @@ describe('options modern 外壳', () => {
       assert.equal(row.dataset.v2Number, '1', '数字行应保留 data-v2-number="1"')
     }
   })
+
+  /**
+   * ⚠️ F-291（2026-12-06，真实界面截图比对发现）：`buildGeneralSections()` 会被调用
+   * **两次** —— 首建（`index.ts:730`）+ 语言包到位后重建
+   * （`rebuildGeneralCardsForLocale()` → `index.ts:1718`）。
+   *
+   * 修前：每次重建都**再插一个** `settings-v2-webpage-page`（新建 card + 新建 panel，
+   * 旧的不清）⇒ 实测 `file://` 打开设置页，`.settings-v2-panel[data-section="general"]`
+   * 出现 **3 个**（`general-page` ×1 + `webpage-page` ×2），7 张卡整套重复，
+   * 用户会看到两遍「阅读方式 / 译文样式 / 段落与加载 / …」。
+   *
+   * 即使本测试环境只跑了一次 build，也要断言**结构唯一性** ——
+   * 因为第二次调用在任何真实浏览器里**必然发生**（语言包总是异步到）。
+   */
+  it('「基本设置」的 panel 不重复（F-291：幂等重建）', () => {
+    const panels = document.querySelectorAll('.settings-v2-panel[data-section="general"]')
+    assert.equal(panels.length, 2, `原版是 general-page + webpage-page 两个，实测 ${panels.length}`)
+    assert.equal(
+      document.querySelectorAll('.settings-v2-webpage-page').length,
+      1,
+      'webpage-page 只能有一个（重建时旧的要清掉）',
+    )
+    assert.equal(
+      document.querySelectorAll('.settings-v2-general-page').length,
+      1,
+      'general-page 只能有一个',
+    )
+    // 8 张卡 = 通用偏好(1) + webpage-page 里的 7 张
+    assert.equal(
+      panels[0].parentElement!.querySelectorAll('.settings-v2-section').length,
+      8,
+      '基本设置应恰好 8 张卡',
+    )
+    // basic-page 不能自我嵌套（gap:32px 会翻倍）
+    assert.equal(
+      document.querySelectorAll('.settings-v2-basic-page .settings-v2-basic-page').length,
+      0,
+      'settings-v2-basic-page 不能嵌套',
+    )
+    assert.equal(document.querySelectorAll('.settings-v2-basic-page').length, 1)
+  })
 })

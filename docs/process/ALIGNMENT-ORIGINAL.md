@@ -21555,3 +21555,93 @@ F-281 / F-282 补完两项后，原文的「待补」描述**没回填** —— 
 - 只改文档，代码零改动
 - `npx prettier` 通过
 - 版本 `0.0.314` → `0.0.315`
+
+---
+
+## F-291 · **真实产品 BUG**：「基本设置」整段重复两遍（`buildGeneralSections` 非幂等）（v0.0.316）
+
+### 发现方式（这是关键）
+
+**不是**读代码发现的，是**真实浏览器打开设置页**发现的 ——
+`npm run test:ui` 报 2 条失败：
+
+```
+❌ 基本设置 = 原版 8 张卡片
+❌ 基本设置卡片标题与原版一致
+```
+
+顺着查 DOM，实测：
+
+| 选择器 | 实测 | 应为 |
+|---|---:|---:|
+| `.settings-v2-panel[data-section="general"]` | **3** | 2 |
+| 其中 `.settings-v2-webpage-page` | **2** | 1 |
+| `.settings-v2-section`（卡片）| **15** | 8 |
+
+⇒ 用户打开「基本设置」，会看到「阅读方式 / 译文样式 / 段落与加载 /
+翻译范围 / 连续翻译 / 规则与例外 / 高级选项」**整段出现两遍**。
+
+### 根因
+
+`buildGeneralSections()`（`general-layout.ts:845`）被调用**两次**：
+
+| 时机 | 调用点 |
+|---|---|
+| ① 首建 | `options-modern/index.ts:730` |
+| ② **语言包到位后重建**（行标题要重新 `t()` 求值）| `rebuildGeneralCardsForLocale()` → `index.ts:1718` |
+
+函数体每次都 `createEl()` 新建 `settings-v2-webpage-page` 与
+`settings-v2-basic-page` 并 `appendChild`，**旧节点不清理** ⇒ 第二次调用叠加。
+
+### 修法（两处，都是「复用或清理」）
+
+```ts
+// ① 清掉上一次的 webpage-page —— 查找范围必须是 document
+//   （第二次调用时 section 已被 basicPage 包住，局部查询会漏）
+const existingWebpage = section.closest('.settings-v2-basic-page')
+  ? document.querySelector('.settings-v2-basic-page > .settings-v2-webpage-page')
+  : null
+if (existingWebpage) existingWebpage.remove()
+
+// ② 复用已存在的 basic-page（否则会再套一层，flex gap:32px 翻倍）
+const existingBasicPage = generalPanel?.parentElement?.closest('.settings-v2-basic-page')
+const basicPage = existingBasicPage ?? createEl('div', 'settings-v2-basic-page')
+if (!existingBasicPage) { /* 首次才插入 */ }
+```
+
+### ⚠️ 一个中间失误（值得记）
+
+第一次修的查找写成 `section.parentElement?.querySelector(...)` ——
+**测试仍失败（3≠2）**。原因：第二次调用时 `section` 已在 `basicPage` 内，
+`section.parentElement` 是 `.card-body`，里面没有 webpage-page。
+**必须用 `document` 级查询**。若没写「连调两次」的测试，这个失误会直接进产品。
+
+### 新增测试（2 条，**能抓 BUG**）
+
+`tests/ui/general-sections-idempotent.test.ts`：
+
+| # | 断言 |
+|---|---|
+| 1 | 连调两次 ⇒ panel 数不变（2）、`webpage-page` 恰 1 个、`basic-page` 恰 1 个、无嵌套 |
+| 2 | 连调两次 ⇒ 卡片数恒为 8（不翻倍）|
+
+**已做「注入错误验证」**：回退 `general-layout.ts` 到修复前 ⇒ 该文件
+**0/2 通过**；修复后 **2/2**。
+（对照：`tests/entry/options-modern-shell.test.ts` 只跑一次组装，
+回退代码后仍 15/15 —— **抓不到**，所以必须单独写这个文件。）
+
+### 真机复验
+
+修复并重建 `dist/` 后用真实浏览器打开 `file:///…/dist/options.html#general`：
+
+```json
+{ "panels": ["settings-v2-general-page","settings-v2-webpage-page"],
+  "sectionCount": 8, "basicPageCount": 1, "nested": 0, "controls": 351 }
+```
+
+### 验证
+
+- `general-sections-idempotent.test.ts` **2/2**（修复后）／**0/2**（修复前，证明能抓）
+- 完整单测 **2313/2313**（+3）
+- 8 项门禁全绿
+- 真实浏览器 DOM 复验通过
