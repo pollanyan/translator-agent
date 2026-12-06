@@ -43,9 +43,18 @@
  *   属 SPEC §3.2 排除的会员/价格子系统）
  */
 
+import { loadContentLocale, type LocaleMessages } from './locale-messages.ts'
+
 const MODAL_ROOT_ID = 'imt-modal-root'
 
-/** 弹窗文案（原版 `locales/zh-CN.json`）。 */
+/**
+ * 弹窗文案（原版 `locales/zh-CN.json` 的 `networkError` / `retryAllButton` 等）。
+ *
+ * ⚠️ 2026-12-06（F-263）：此前是**纯硬编码中文常量** ⇒ 界面语言切英文后，
+ * 网页里的错误弹窗仍是中文。content script 是独立 bundle，读不到 options 页的
+ * `i18n` 模块状态，但它能访问 `chrome.i18n.getUILanguage()` **和**
+ * `_locales/<dir>/messages.json`。这里改为「异步载入一次、之后同步覆盖」。
+ */
 export const ERROR_MODAL_TEXT = {
   networkError: '翻译服务或网络出现问题',
   unknownError:
@@ -53,6 +62,32 @@ export const ERROR_MODAL_TEXT = {
   retryAllButton: '重试全部错误段落',
   close: '×',
 } as const
+
+/** 键 → 原版 i18n 键（`locales/zh-CN.json`）。 */
+const MODAL_I18N_KEYS: Record<keyof typeof ERROR_MODAL_TEXT, string> = {
+  networkError: 'networkError',
+  unknownError: 'unknownError',
+  retryAllButton: 'retryAllButton',
+  close: 'settingsV2.common.close',
+}
+
+/** 已载入的文案（空 ⇒ 用上面的中文回退）。 */
+let messages: LocaleMessages = new Map()
+
+/** 取一条文案（载入优先，回退中文）。 */
+export function modalText(key: keyof typeof ERROR_MODAL_TEXT): string {
+  return messages.get(MODAL_I18N_KEYS[key]) ?? ERROR_MODAL_TEXT[key]
+}
+
+/**
+ * 按用户配置的界面语言载入弹窗文案。
+ *
+ * 失败时保持中文回退，行为与改动前一致。
+ */
+export async function loadErrorModalLocale(interfaceLanguage: string): Promise<void> {
+  const loaded = await loadContentLocale(interfaceLanguage)
+  if (loaded.size > 0) messages = loaded
+}
 
 export interface ErrorModalOptions {
   /** 标题（缺省 `networkError`）。 */

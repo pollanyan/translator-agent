@@ -119,7 +119,8 @@ import { createIgnoredElementWatcher } from './ignored-elements.ts'
 import { readFrameGuardContext, shouldSkipInvisibleFrame } from './content-guard.ts'
 import { showSameLangToast } from './same-lang-toast.ts'
 import { createErrorReporter, type ErrorReporter } from './error-report.ts'
-import { showErrorModal } from './error-modal.ts'
+import { loadErrorModalLocale, showErrorModal } from './error-modal.ts'
+import { loadInlineErrorLocale } from './error-inline.ts'
 import { createInlineError } from './error-inline.ts'
 import {
   mountMouseHover,
@@ -2139,6 +2140,13 @@ async function translatePage(payload: {
     restoreParagraph(render)
   }
   state.renders.clear()
+
+  // ⚠️ 2026-12-06（F-263）：错误弹窗文案按用户配置的界面语言渲染。
+  //   失败时保持中文回退（与改动前一致）。不 await —— 首次弹窗极可能远晚于此。
+  if (settings.interfaceLanguage) {
+    void loadErrorModalLocale(settings.interfaceLanguage)
+    void loadInlineErrorLocale(settings.interfaceLanguage)
+  }
 
   const to = payload.to ?? settings.targetLanguage
   // 2026-11-13：**本次请求的服务**（popup 选择优先，其次配置）。

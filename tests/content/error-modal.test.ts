@@ -13,7 +13,13 @@
 import { test, describe, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
-import { ERROR_MODAL_TEXT, closeErrorModal, showErrorModal } from '../../src/content/error-modal.ts'
+import {
+  ERROR_MODAL_TEXT,
+  closeErrorModal,
+  loadErrorModalLocale,
+  modalText,
+  showErrorModal,
+} from '../../src/content/error-modal.ts'
 
 let dom: JSDOM
 let doc: Document
@@ -101,5 +107,89 @@ describe('closeErrorModal（原版 PS()）', () => {
     showErrorModal({ doc, onClose: (r) => reasons.push(r) })
     closeErrorModal(doc)
     assert.deepEqual(reasons, ['programmatic'])
+  })
+})
+
+describe('弹窗文案跟随界面语言（F-263）', () => {
+  test('未载入 locale 时用中文回退（与改动前一致）', () => {
+    assert.equal(modalText('networkError'), '翻译服务或网络出现问题')
+    assert.equal(modalText('retryAllButton'), '重试全部错误段落')
+  })
+
+  test('载入 en 后标题 / 按钮变英文', async () => {
+    const g = globalThis as unknown as { chrome?: unknown; fetch?: unknown }
+    const prevChrome = g.chrome
+    const prevFetch = g.fetch
+    g.chrome = {
+      runtime: { getURL: (p: string) => `chrome-extension://x/${p}` },
+    }
+    g.fetch = async (url: string) => ({
+      json: async () => {
+        assert.ok(url.includes('_locales/en/messages.json'), url)
+        return {
+          networkError: { message: 'Translation service or network problem' },
+          retryAllButton: { message: 'Retry All' },
+          'settingsV2.common.close': { message: 'Close' },
+        }
+      },
+    })
+    try {
+      await loadErrorModalLocale('en')
+      assert.equal(modalText('networkError'), 'Translation service or network problem')
+      assert.equal(modalText('retryAllButton'), 'Retry All')
+      assert.equal(modalText('close'), 'Close')
+    } finally {
+      g.chrome = prevChrome
+      g.fetch = prevFetch
+    }
+  })
+
+  test('zh-TW 走 zh_TW 目录（连字符转下划线）', async () => {
+    const g = globalThis as unknown as { chrome?: unknown; fetch?: unknown }
+    const prevChrome = g.chrome
+    const prevFetch = g.fetch
+    let seen = ''
+    g.chrome = { runtime: { getURL: (p: string) => `chrome-extension://x/${p}` } }
+    g.fetch = async (url: string) => {
+      seen = url
+      return { json: async () => ({ networkError: { message: '翻譯服務或網路問題' } }) }
+    }
+    try {
+      await loadErrorModalLocale('zh-TW')
+      assert.ok(seen.includes('_locales/zh_TW/messages.json'), seen)
+      assert.equal(modalText('networkError'), '翻譯服務或網路問題')
+    } finally {
+      g.chrome = prevChrome
+      g.fetch = prevFetch
+    }
+  })
+
+  test('fetch 失败时保持既有值，不抛错', async () => {
+    const g = globalThis as unknown as { chrome?: unknown; fetch?: unknown }
+    const prevChrome = g.chrome
+    const prevFetch = g.fetch
+    g.chrome = { runtime: { getURL: (p: string) => `chrome-extension://x/${p}` } }
+    g.fetch = async () => {
+      throw new Error('network down')
+    }
+    try {
+      await loadErrorModalLocale('de')
+      // 不清空 —— 沿用上一次成功的值（此处是上一条用例留下的 zh-TW 文案）
+      assert.ok(modalText('networkError').length > 0)
+    } finally {
+      g.chrome = prevChrome
+      g.fetch = prevFetch
+    }
+  })
+
+  test('无 chrome.runtime.getURL 时直接返回（单测 / jsdom 安全）', async () => {
+    const g = globalThis as unknown as { chrome?: unknown }
+    const prevChrome = g.chrome
+    g.chrome = undefined
+    try {
+      await loadErrorModalLocale('en')
+    } finally {
+      g.chrome = prevChrome
+    }
   })
 })

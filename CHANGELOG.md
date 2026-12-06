@@ -4,6 +4,60 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.284 — 2026-12-06
+
+修：content script 的错误弹窗 / 内联提示硬编码中文（ALIGNMENT F-263）。
+
+**缺陷**
+
+src/content/error-modal.ts 与 src/content/error-inline.ts 的文案是纯中文常量：
+  ERROR_MODAL_TEXT  = { networkError: 翻译服务或网络出现问题, retryAllButton: 重试全部错误段落 }
+  INLINE_ERROR_TEXT = { tooltipTitle: 点击查看错误原因, retry: 重试, reason: 错误原因 }
+
+⇒ 用户把界面语言切到英文后，网页里弹出的错误提示仍是中文。
+
+**为什么之前没发现**
+
+前几轮（F-260 / F-262 / F-261）扫的是 options 页和 popup 页（扩展页面，
+有 DOM 可 applyI18n()）。content script 的 UI 注入在网页内部，不走那条链路，
+也从未被扫描过。
+
+**为什么不能用 src/ui/i18n.ts**
+
+content script 是独立 esbuild bundle（MV3 要求单文件），
+既读不到 options 页的模块状态，也没有可供 applyI18n() 扫描的固定 DOM。
+
+**修复：新增 src/content/locale-messages.ts**
+
+content script 在扩展上下文里，能访问 chrome.runtime.getURL() ⇒
+自行 fetch _locales/<dir>/messages.json：
+
+  export function loadContentLocale(interfaceLanguage: string): Promise<LocaleMessages>
+
+特性：
+  - 进程内缓存（同一语言只请求一次）
+  - 连字符转下划线（zh-TW → zh_TW）
+  - 任何失败（无扩展 API / 网络错误 / 语言包缺失）⇒ 空表，
+    调用方按内置中文回退 —— 行为与改动前完全一致
+  - 与 src/ui/i18n.ts 的 loadUiLocale() 职责相同，但互不依赖
+    （两个 bundle 各自一份，这是 MV3 的现实，不是重复设计）
+
+两个 UI 模块改为「载入优先、中文回退」：
+  error-modal  → networkError / retryAllButton / settingsV2.common.close
+  error-inline → errorTooltipTitle / error.retry / error.reason
+
+在 translatePage() 拿到 settings 后触发（不 await —— 首次弹窗远晚于此）。
+
+**验证**
+
+- 新增 tests/content/locale-messages.test.ts 6 条
+- tests/content/error-modal.test.ts 追加 5 条
+- check 2181/2181（+11 条，10 步全绿）
+
+**未做（有依据）**
+
+dynamic-rescan.ts:231 的 "[content] 动态重扫异常：" 是控制台日志，
+不是用户可见文案 ⇒ 保持中文（原版日志同样是中文）。
 ## 0.0.283 — 2026-12-06
 
 修：英文界面下整个设置页仍是中文（ALIGNMENT F-262）。

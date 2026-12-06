@@ -19769,3 +19769,77 @@ ui_f93b4469  导出常规设置、网站规则…       → Export general setti
 > ⚠️ 踩坑记录：为了让 shell 在测试环境不挂起，`ensureZhKeyLookup` 必须先判
 > `chrome.runtime.getURL` 是否存在（jsdom 里没有）；异步块每步后还要确认
 > `document.body` 仍在（用例结束会销毁 DOM，否则 unhandledRejection 让整文件失败）。
+
+---
+
+## F-263 · content script 的错误弹窗 / 内联提示硬编码中文（v0.0.284）
+
+### 缺陷
+
+`src/content/error-modal.ts` 与 `src/content/error-inline.ts` 的文案是**纯中文常量**：
+
+```ts
+export const ERROR_MODAL_TEXT = {
+  networkError: '翻译服务或网络出现问题',
+  retryAllButton: '重试全部错误段落',
+  close: '×',
+} as const
+
+export const INLINE_ERROR_TEXT = {
+  tooltipTitle: '点击查看错误原因',
+  retry: '重试',
+  reason: '错误原因',
+} as const
+```
+
+⇒ 用户把界面语言切到英文后，**网页里弹出的错误提示仍是中文**。
+
+### 为什么之前没发现
+
+前几轮（F-260 / F-262 / F-261）扫的是 **options 页和 popup 页**（扩展页面，
+有 DOM 可 `applyI18n()`）。content script 的 UI 注入在**网页内部**，
+不走那条链路，也从未被扫描过。
+
+### 为什么不能用 `src/ui/i18n.ts`
+
+content script 是**独立 esbuild bundle**（MV3 要求单文件），
+既读不到 options 页的模块状态，也没有可供 `applyI18n()` 扫描的固定 DOM。
+
+### 修复：新增 `src/content/locale-messages.ts`
+
+content script 在扩展上下文里，能访问 `chrome.runtime.getURL()` ⇒
+自行 `fetch _locales/<dir>/messages.json`：
+
+```ts
+export function loadContentLocale(interfaceLanguage: string): Promise<LocaleMessages>
+```
+
+特性：
+- **进程内缓存**（同一语言只请求一次）
+- 连字符转下划线（`zh-TW` → `zh_TW`）
+- 任何失败（无扩展 API / 网络错误 / 语言包缺失）⇒ **空表**，
+  调用方按内置中文回退 —— 行为与改动前完全一致
+- 与 `src/ui/i18n.ts` 的 `loadUiLocale()` 职责相同，但**互不依赖**
+  （两个 bundle 各自一份，这是 MV3 的现实，不是重复设计）
+
+两个 UI 模块改为「载入优先、中文回退」：
+
+| 模块 | 原版 i18n 键 |
+|---|---|
+| `error-modal` | `networkError` / `retryAllButton` / `settingsV2.common.close` |
+| `error-inline` | `errorTooltipTitle` / `error.retry` / `error.reason` |
+
+在 `translatePage()` 拿到 settings 后触发（不 await —— 首次弹窗远晚于此）。
+
+### 验证
+
+- 新增 `tests/content/locale-messages.test.ts` **6 条**（目录转换 / 扁平化 /
+  缓存 / 失败回退 / 无 API / 空语言码）
+- `tests/content/error-modal.test.ts` 追加 **5 条**（未载入回退 / en 生效 /
+  zh-TW 目录 / fetch 失败不清空 / 无 API 安全）
+- `check` **2181/2181**（+11 条，10 步全绿）
+
+### 未做（有依据）
+
+`dynamic-rescan.ts:231` 的 `'[content] 动态重扫异常：'` 是**控制台日志**，
+不是用户可见文案 ⇒ 保持中文（原版日志同样是中文）。

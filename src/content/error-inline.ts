@@ -42,11 +42,34 @@
  * - 「错误原因」点击后展示纯文本说明（原版另开浮层）
  */
 
+import { loadContentLocale, type LocaleMessages } from './locale-messages.ts'
+
 export const INLINE_ERROR_TEXT = {
   tooltipTitle: '点击查看错误原因',
   retry: '重试',
   reason: '错误原因',
 } as const
+
+/** 键 → 原版 i18n 键。 */
+const INLINE_I18N_KEYS: Record<keyof typeof INLINE_ERROR_TEXT, string> = {
+  tooltipTitle: 'errorTooltipTitle',
+  retry: 'error.retry',
+  reason: 'error.reason',
+}
+
+/** 已载入的文案（空 ⇒ 用上面的中文回退）。 */
+let messages: LocaleMessages = new Map()
+
+/** 取一条文案（载入优先，回退中文）。 */
+export function inlineText(key: keyof typeof INLINE_ERROR_TEXT): string {
+  return messages.get(INLINE_I18N_KEYS[key]) ?? INLINE_ERROR_TEXT[key]
+}
+
+/** 按用户配置的界面语言载入内联错误文案（失败保持中文回退）。 */
+export async function loadInlineErrorLocale(interfaceLanguage: string): Promise<void> {
+  const loaded = await loadContentLocale(interfaceLanguage)
+  if (loaded.size > 0) messages = loaded
+}
 
 export interface InlineErrorOptions {
   /** 错误原因（tooltip 与展开内容都用它）。 */
@@ -90,7 +113,7 @@ export function createInlineError(options: InlineErrorOptions): HTMLElement {
   retry.title = options.message
   retry.setAttribute('role', 'button')
   retry.setAttribute('tabindex', '0')
-  retry.textContent = INLINE_ERROR_TEXT.retry
+  retry.textContent = inlineText('retry')
   const activateRetry = (): void => {
     options.onRetry?.()
   }
@@ -108,7 +131,7 @@ export function createInlineError(options: InlineErrorOptions): HTMLElement {
   reason.style.cssText = 'opacity:.75;'
   reason.setAttribute('role', 'button')
   reason.setAttribute('tabindex', '0')
-  reason.textContent = INLINE_ERROR_TEXT.reason
+  reason.textContent = inlineText('reason')
 
   // 展开/收起错误原因（原版另开浮层；这里内联展开，语义相同、实现更轻）。
   const detail = doc.createElement('span')
@@ -131,6 +154,6 @@ export function createInlineError(options: InlineErrorOptions): HTMLElement {
   root.appendChild(reason)
   root.appendChild(detail)
 
-  root.title = `${INLINE_ERROR_TEXT.tooltipTitle}: ${options.message}`
+  root.title = `${inlineText('tooltipTitle')}: ${options.message}`
   return root
 }
