@@ -2210,5 +2210,33 @@
   "ui_dffd2408": {
     "en": "{1} paragraphs translated",
     "zh": "已译 {1} 段"
+  },
+  "ui_6d48c4a8": {
+    "en": "General preferences",
+    "zh": "通用偏好"
+  },
+  "ui_7ab6b9b0": {
+    "en": "Reading mode",
+    "zh": "阅读方式"
+  },
+  "ui_e7dec919": {
+    "en": "Translation style",
+    "zh": "译文样式"
+  },
+  "ui_f33a213a": {
+    "en": "Paragraphs and loading",
+    "zh": "段落与加载"
+  },
+  "ui_084b4cb6": {
+    "en": "Continuous translation",
+    "zh": "连续翻译"
+  },
+  "ui_378a5408": {
+    "en": "Advanced options",
+    "zh": "高级选项"
+  },
+  "ui_52eb6787": {
+    "en": "These settings affect translation performance and content processing. Only change them when needed.",
+    "zh": "这些设置会影响翻译性能与内容处理方式，建议仅在需要时调整。"
   }
 }

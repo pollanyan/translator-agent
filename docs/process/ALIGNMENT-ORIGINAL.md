@@ -19518,3 +19518,82 @@ const html = status ? t('ui_dffd2408', String(count)) : t('ui_31cb29a4')
 - `check` **2170/2170**（10 步）
 - `audit:ui-controls` **6 维度全绿**（覆盖 options + popup）
 - i18n **553 键 / 0 死键**
+
+---
+
+## F-260 · 界面语言切换是「假功能」：三个叠加缺陷（v0.0.281）
+
+### 用户可见行为
+
+设置页「界面语言」下拉选「英语」→ **页面仍是中文**。更糟：**每次打开设置页都会
+把 `interfaceLanguage` 重置成 `zh-CN`**（哪怕用户选了别的）。
+
+### 缺陷 1（最严重）：`loadGeneral()` 回填时自动触发保存
+
+`loadGeneral()` 回填 `sArea.value` 后派发 `change` 让卡片单选高亮：
+
+```ts
+sArea.dispatchEvent(new Event('change', { bubbles: true }))
+```
+
+该事件**冒泡到 `#s-area` 自己的 change 监听**（`bindEvents()` 为保存而绑的）
+⇒ 回填阶段就调 `saveGeneral()`，而此时其余控件（尤其 `interfacePicker`）
+还没回填，取到的是初值 `'zh-CN'`。
+
+**实测证据**：启动 **234ms** 时就发出 `config:set {patch:{interfaceLanguage:"zh-CN"}}`。
+
+**修复**：
+- `dispatchEvent` 去掉 `bubbles`（`bindChoiceGroup` 绑在 `s-area` 本身，收得到）；
+- 加 `loadingSettings` 标志，`loadGeneral()` 全程置 true，保存监听直接 return。
+
+修复后：启动期 `config:set` **0 次**。
+
+### 缺陷 2：`i18n.ts` 被打进两个 bundle，各有一份 `overrideMessages`
+
+```
+dist/options.js              ← options 页（init / applyConfiguredInterfaceLocale）
+dist/options-modern-shell.js ← modern 外壳（buildGeneralSections / 卡片标题）
+```
+
+`loadUiLocale()` 只改**自己那份**模块状态。于是：
+
+| 元素 | 文案来源 | 切英文后 |
+|---|---|---|
+| `.card-note`（`data-i18n`） | `applyI18n()`（options.js） | ✅ 英文 |
+| `<h2>` 卡片标题（`t(titleKey)`） | `buildGeneralSections()`（shell） | ❌ 中文 |
+
+**修复**：`options.js` 载入 locale 后把语言写进 `localStorage`
+（同 `settingsPageTheme` 的一次性传递法），外壳读回来自己再 `loadUiLocale()`。
+
+### 缺陷 3：外壳 `bootstrap()` 早于 `options.js` 写完 localStorage
+
+实测外壳先跑，读到空串 ⇒ 直接放弃。
+
+**修复**：`applyShellLocale()` 轮询等（前 20 次 60ms、之后 200ms，上限 ~4s），
+拿到就载入并重建基本设置卡片。
+
+> ⚠️ **外壳必须同步建**：9 个外壳单测在 `await import()` + `flush(12)` 后立刻断言
+> `.settings-v2-sidebar` 存在，任何 `await` 都会把外壳推到断言之后。
+> 所以结构是「**同步 `buildShell()`** → 异步拿语言 → `applyI18n` + 重建卡片」。
+
+### 顺带修复：卡片标题本身也硬编码中文
+
+`GENERAL_CARDS[].title` 是中文，直接 `createEl('h2', '', spec.title)` ⇒
+英文用户看到中文分区标题。改为 `titleKey`（8 个新键 + 说明段 1 个）。
+
+### 验证（真机端到端）
+
+```
+用户操作：点「界面语言」下拉 → 选「英语 (English)」→ 页面自动重载
+
+重载后：
+  localStorage.immersiveTranslateInterfaceLanguage = "en"
+  <h2> = ["General preferences", "Reading mode", "Translation style",
+          "Paragraphs and loading", "Translation scope"]
+  .card-note = "Hover + shortcut to translate a paragraph"
+```
+
+- 启动期自动 `config:set`：1 次 → **0 次**
+- `check` **2170/2170**（10 步）
+- 外壳单测 **14/14**
+- i18n **560 键 / 0 死键**

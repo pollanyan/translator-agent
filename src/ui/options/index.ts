@@ -117,7 +117,18 @@ async function applyConfiguredInterfaceLocale(): Promise<void> {
     renderTermsCatalog()
     return
   }
-  if (await loadUiLocale(configured)) applyI18n(document)
+  if (await loadUiLocale(configured)) {
+    applyI18n(document)
+    // ⚠️ 2026-12-06（F-260）：`i18n.ts` 被 esbuild **分别**打进 `options.js` 与
+    //   `options-modern-shell.js` 两个 bundle，各自有独立的 `overrideMessages`
+    //   模块状态 ⇒ 外壳的 `t()` 读不到这里的覆盖表，卡片标题仍走浏览器语言。
+    //   用 localStorage 把已解析的语言传给外壳（与 `settingsPageTheme` 同法）。
+    try {
+      localStorage.setItem(STORAGE_KEYS.interfaceLanguage, configured)
+    } catch {
+      /* localStorage 不可用时忽略 */
+    }
+  }
   renderAiBuiltinExperts()
   renderTermsCatalog()
 }
@@ -2505,6 +2516,12 @@ let targetPicker: LanguagePickerHandle
 let interfacePicker: LanguagePickerHandle
 
 function setupLanguagePickers(): void {
+  // ⚠️ 2026-12-06（F-260）：幂等保护。`#s-interface-language` 里曾出现**两个**
+  // `.options-lang-select-container`（实测 `containers: 2`），后建的那个在
+  // `fillInterfaceLanguages()` 之前就把 `state.value` 定成 `'zh-CN'`，
+  // 导致 `interfacePicker` 指向错误实例、用户选择读不回来。
+  // 这里先清空容器再挂，保证只有一个实例。
+  for (const host of [sTarget, sInterfaceLanguage]) host.replaceChildren()
   targetPicker = mountLanguagePicker(sTarget, {
     variant: 'options',
     items: [],
@@ -3942,6 +3959,8 @@ async function loadGeneral(): Promise<void> {
     if (statusEl) statusEl.textContent = t('ui_72f524f1')
     return
   }
+  // ⚠️ 2026-12-06（F-260）：回填期间禁保存（见 `bindEvents` 里 s-mode/s-area/s-position 的守卫）。
+  loadingSettings = true
   const settings = response.data.value
   fillTargetLanguages(String(settings.targetLanguage ?? 'zh-CN'))
   fillInterfaceLanguages(String(settings.interfaceLanguage ?? '') || optionsInterfaceLanguage())
@@ -3958,7 +3977,15 @@ async function loadGeneral(): Promise<void> {
   // 事件上同步 ⇒ 程序赋值不会触发（组件级缺陷：`el.value = x` 不发 change）。
   // modern 外壳的 `bindChoiceGroup` 已监听 `change`，这里补一次派发，
   // 让「主要内容与侧边栏」这类**非首项**的默认值也能正确高亮。
-  sArea.dispatchEvent(new Event('change', { bubbles: true }))
+  //
+  // ⚠️ 2026-12-06（F-260）：**不能 `bubbles: true`** —— 该事件会冒泡到
+  //   `#s-area` 自己的 change 监听（`bindEvents()` 里为保存而绑的那个），
+  //   在 `loadGeneral()` 回填阶段就触发 `saveGeneral()`。
+  //   此时 `interfacePicker.getValue()` 还没被 `fillInterfaceLanguages()` 回填，
+  //   仍是初值 `'zh-CN'` ⇒ **每次打开设置页都把用户的界面语言重置成中文**。
+  //   实测：启动 234ms 时自动发出 `config:set {patch:{interfaceLanguage:"zh-CN"}}`。
+  //   修复：只派发不冒泡的事件（`bindChoiceGroup` 就绑在 `s-area` 上，能收到）。
+  sArea.dispatchEvent(new Event('change'))
   sSameLang.checked = settings.sameLangCheck !== false
   // 原版 `YNe()`（options/entry.js:37915-37950）：同语系背景主题开关
   // 只在译文主题为 none 时显示；出厂 `sameLangTranslationTheme=background`。
@@ -4013,6 +4040,7 @@ async function loadGeneral(): Promise<void> {
   const overrides = settings.builtinProviderOverrides
   builtinOverrides =
     overrides && typeof overrides === 'object' ? (overrides as BuiltinOverrides) : {}
+  loadingSettings = false
 }
 
 async function saveGeneral(): Promise<void> {
@@ -5672,6 +5700,9 @@ async function loadCustomProviders(): Promise<void> {
   renderAiCustomExperts() // 「AI 专家」分区的自定义专家卡片同步更新
 }
 
+/** `loadGeneral()` 回填期间为 true ⇒ 程序派发的 change 不得触发保存（F-260）。 */
+let loadingSettings = false
+
 function bindEvents(): void {
   // ── 三个 legacy `<select>` 的 change → 保存（v0.0.163）──
   // ⚠️ 真 BUG：现代外壳的「阅读方式」「翻译范围」「原译文排序」是**自绘单选/触发器**，
@@ -5681,7 +5712,15 @@ function bindEvents(): void {
   //    ⇒ 真机点「网页全部区域」后 `translationArea` 仍是 `main`（实测）。
   //    这三个 select 是 legacy 载体，但正是它们的 change 才是唯一的保存入口。
   for (const id of ['s-mode', 's-area', 's-position']) {
-    document.getElementById(id)?.addEventListener('change', () => void saveGeneral())
+    document.getElementById(id)?.addEventListener('change', () => {
+      // ⚠️ 2026-12-06（F-260）：`loadGeneral()` 回填 `sArea.value` 后会派发一次
+      // `change` 让卡片单选高亮（见 `loadGeneral` 内注释）。若不拦，该事件会
+      // 立刻触发 `saveGeneral()`，而此时其余控件（尤其 `interfacePicker`）还没
+      // 回填 ⇒ **每次打开设置页都把用户的界面语言重置成 `zh-CN`**
+      // （实测：启动 234ms 就发出 `config:set {interfaceLanguage:"zh-CN"}`）。
+      if (loadingSettings) return
+      void saveGeneral()
+    })
   }
 
   // 新增模型显示名称不留空：在 submitCustom 里用 `cName.value.trim() || providerId` 兜底

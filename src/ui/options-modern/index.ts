@@ -32,7 +32,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg'
 // ⚠️ options-modern 的 shell **不能** import 含 zod 的模块（DESIGN §11.2），
 // 但 `shared/constants.ts` 是纯常量 ⇒ 可安全引入。
 import { STORAGE_KEYS } from '../../shared/constants.ts'
-import { t } from '../i18n.ts'
+import { applyI18n, loadUiLocale, t } from '../i18n.ts'
 import { createSettingsSelect } from '../components/settings-select.ts'
 import {
   buildGeneralSections,
@@ -1439,10 +1439,99 @@ function openSearch(): void {
   input.focus()
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', buildShell)
-} else {
+/**
+ * ⚠️ 2026-12-06（F-260）：外壳是**独立 bundle**，`i18n.ts` 在这里有自己的
+ * `overrideMessages` 实例 ⇒ `options.js` 里载入的界面语言覆盖表它读不到。
+ * `options.js` 已把解析后的语言写进 `localStorage`（同 `settingsPageTheme` 的
+ * 一次性传递法），这里读回来并载入同一个 `_locales/<dir>/messages.json`。
+ *
+ * 载入失败（未写 / 语言无效）时保持浏览器语言，与 `options.js` 的回退一致。
+ */
+function readShellLocale(): string {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.interfaceLanguage) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+async function applyShellLocale(): Promise<void> {
+  /**
+   * ⚠️ 2026-12-06（F-260）：**必须等 `options.js` 写完**再读 —— 两个 bundle
+   * 的执行顺序不保证，实测外壳的 `bootstrap()` 先跑（那时 localStorage 还是空）。
+   * 轮询上限 ~4s（前 20 次 60ms，之后 200ms），拿到就立刻退出。
+   */
+  let locale = readShellLocale()
+  for (let i = 0; !locale && i < 40; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, i < 20 ? 60 : 200))
+    locale = readShellLocale()
+  }
+  if (!locale) return
+  await loadUiLocale(locale)
+}
+
+function bootstrap(): void {
+  /**
+   * ⚠️ 2026-12-06（F-260）：**同步建外壳**是硬要求 —— 9 个外壳单测在
+   * `await import(...)` + `flush(12)` 后立刻断言 `.settings-v2-sidebar` 存在。
+   * 任何 `await` 都会把外壳推到这些断言之后。
+   *
+   * 语言只影响**卡片标题**（`t(titleKey)`，在 `buildGeneralSections()` 里求值）
+   * ⇒ 外壳建完后异步拿到语言就**重建一次基本设置卡片**，其余文案由
+   * `applyI18n(document)` 覆盖。
+   */
   buildShell()
+  void (async () => {
+    const before = readShellLocale()
+    await applyShellLocale()
+    const after = readShellLocale()
+    if (!after || after === before) return
+    applyI18n(document)
+    rebuildGeneralCardsForLocale()
+  })()
+}
+
+/** `pageRoot` 的模块级等价实现（那个是 `buildShell` 内的闭包，这里够用）。 */
+function findPanelRoot(id: string): HTMLElement | undefined {
+  return (
+    document.querySelector<HTMLElement>(
+      `.settings-v2-panel[data-section="${id}"] > section.section[data-section="${id}"]`,
+    ) ??
+    document.querySelector<HTMLElement>(
+      `.settings-v2-panel[data-section="${id}"] > section.section`,
+    ) ??
+    undefined
+  )
+}
+
+/** 语言覆盖表到位后重建「基本设置」卡片（标题是 `t(titleKey)` 求值的）。 */
+function rebuildGeneralCardsForLocale(): void {
+  const generalSection = findPanelRoot('general')
+  if (!generalSection) return
+  const advancedSection = findPanelRoot('advanced')
+  buildGeneralSections(generalSection, advancedSection ?? null, {
+    readingMode: (document.getElementById('s-mode') as HTMLSelectElement | null)?.value ?? 'dual',
+    translationArea:
+      (document.getElementById('s-area') as HTMLSelectElement | null)?.value ?? 'main',
+    onReadingModeChange: (value) => {
+      const select = document.getElementById('s-mode') as HTMLSelectElement | null
+      if (!select) return
+      select.value = value
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    },
+    onAreaChange: (value) => {
+      const select = document.getElementById('s-area') as HTMLSelectElement | null
+      if (!select) return
+      select.value = value
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    },
+  })
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootstrap)
+} else {
+  bootstrap()
 }
 
 export {}

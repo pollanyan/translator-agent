@@ -199,6 +199,8 @@ export const STORAGE_KEYS = {
    * 建外壳）⇒ 外壳拿不到配置 ⇒ 用 `localStorage` 传递（与原版的存储位置一致）。
    */
   settingsPageTheme: 'immersiveTranslateSettingsPageTheme',
+  /** 界面语言传给 options-modern 外壳（两个 bundle 无共享内存态，F-260）。 */
+  interfaceLanguage: 'immersiveTranslateInterfaceLanguage',
   /**
    * **本地配置历史快照**（导入/导出页「本地配置历史」）。
    *

@@ -46,8 +46,12 @@ export interface GeneralCardSpec {
   target: string
   /** 原版 section 的 `<h2>` 文本。 */
   title: string
+  /** ⚠️ 2026-12-06（F-260）：`title` 是中文回退值，实际渲染必须走 `t(titleKey)`。 */
+  titleKey: string
   /** 原版 section 下的说明段落（部分 section 有）。 */
   description?: string
+  /** 同上：说明段的 i18n 键。 */
+  descriptionKey?: string
 }
 
 /**
@@ -66,17 +70,19 @@ const ORIGINAL_TARGET_ALIAS: Record<string, string> = {
 }
 
 export const GENERAL_CARDS: readonly GeneralCardSpec[] = [
-  { target: 'general.preference', title: '通用偏好' },
-  { target: 'advanced.reading-mode', title: '阅读方式' },
-  { target: 'advanced.translation-style', title: '译文样式' },
-  { target: 'advanced.paragraph-loading', title: '段落与加载' },
-  { target: 'advanced.translation-area', title: '翻译范围' },
-  { target: 'advanced.continuous-translation', title: '连续翻译' },
-  { target: 'advanced.rules', title: '规则与例外' },
+  { target: 'general.preference', title: '通用偏好', titleKey: 'ui_6d48c4a8' },
+  { target: 'advanced.reading-mode', title: '阅读方式', titleKey: 'ui_7ab6b9b0' },
+  { target: 'advanced.translation-style', title: '译文样式', titleKey: 'ui_e7dec919' },
+  { target: 'advanced.paragraph-loading', title: '段落与加载', titleKey: 'ui_f33a213a' },
+  { target: 'advanced.translation-area', title: '翻译范围', titleKey: 'ui_e54f5340' },
+  { target: 'advanced.continuous-translation', title: '连续翻译', titleKey: 'ui_084b4cb6' },
+  { target: 'advanced.rules', title: '规则与例外', titleKey: 'ui_95676f2e' },
   {
     target: 'advanced.options',
     title: '高级选项',
+    titleKey: 'ui_378a5408',
     description: '这些设置会影响翻译性能与内容处理方式，建议仅在需要时调整。',
+    descriptionKey: 'ui_52eb6787',
   },
 ]
 
@@ -944,7 +950,12 @@ export function buildGeneralSections(
     //   所以这一张**不在这里**单独加标题（否则会出现两个 h2）。
     const isPreference = spec.target === 'general.preference'
     if (!isPreference) {
-      card.appendChild(createSectionHeading(spec.title, spec.description))
+      card.appendChild(
+        createSectionHeading(
+          t(spec.titleKey),
+          spec.descriptionKey ? t(spec.descriptionKey) : spec.description,
+        ),
+      )
     }
 
     const rows = byCard.get(cardKey(spec.target)) ?? []
@@ -958,7 +969,7 @@ export function buildGeneralSections(
       //   （靠 CSS `order:-1` 假装推到右上角）⇒ 位置与原版不符，现改为
       //   真正的 `header.settings-v2-general-heading` 容器。
       const heading = createEl('header', 'settings-v2-general-heading')
-      heading.appendChild(createSectionTitle(spec.title))
+      heading.appendChild(createSectionTitle(t(spec.titleKey)))
       heading.appendChild(
         createMaintenanceBar(
           () => document.getElementById('cache-clear')?.click(),

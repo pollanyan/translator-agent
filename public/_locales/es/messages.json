@@ -2270,5 +2270,33 @@
   "ui_dffd2408": {
     "message": "{1} paragraphs translated",
     "description": "已译 {1} 段"
+  },
+  "ui_6d48c4a8": {
+    "message": "General preferences",
+    "description": "通用偏好"
+  },
+  "ui_7ab6b9b0": {
+    "message": "Reading mode",
+    "description": "阅读方式"
+  },
+  "ui_e7dec919": {
+    "message": "Translation style",
+    "description": "译文样式"
+  },
+  "ui_f33a213a": {
+    "message": "Paragraphs and loading",
+    "description": "段落与加载"
+  },
+  "ui_084b4cb6": {
+    "message": "Continuous translation",
+    "description": "连续翻译"
+  },
+  "ui_378a5408": {
+    "message": "Advanced options",
+    "description": "高级选项"
+  },
+  "ui_52eb6787": {
+    "message": "These settings affect translation performance and content processing. Only change them when needed.",
+    "description": "这些设置会影响翻译性能与内容处理方式，建议仅在需要时调整。"
   }
 }

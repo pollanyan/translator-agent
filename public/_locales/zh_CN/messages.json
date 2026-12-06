@@ -2270,5 +2270,33 @@
   "ui_dffd2408": {
     "message": "已译 {1} 段",
     "description": "已译 {1} 段"
+  },
+  "ui_6d48c4a8": {
+    "message": "通用偏好",
+    "description": "通用偏好"
+  },
+  "ui_7ab6b9b0": {
+    "message": "阅读方式",
+    "description": "阅读方式"
+  },
+  "ui_e7dec919": {
+    "message": "译文样式",
+    "description": "译文样式"
+  },
+  "ui_f33a213a": {
+    "message": "段落与加载",
+    "description": "段落与加载"
+  },
+  "ui_084b4cb6": {
+    "message": "连续翻译",
+    "description": "连续翻译"
+  },
+  "ui_378a5408": {
+    "message": "高级选项",
+    "description": "高级选项"
+  },
+  "ui_52eb6787": {
+    "message": "这些设置会影响翻译性能与内容处理方式，建议仅在需要时调整。",
+    "description": "这些设置会影响翻译性能与内容处理方式，建议仅在需要时调整。"
   }
 }
