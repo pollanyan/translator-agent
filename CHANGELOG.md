@@ -4,6 +4,58 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.307 — 2026-12-06
+
+test: 补 selection/capture.ts 测试（F-227 遗留的最后一个零覆盖模块）（ALIGNMENT F-282）。
+
+**背景**
+
+ALIGNMENT F-227（v0.0.223）审计 105 个 src 文件，发现 2 个完全无测试：
+  content/mouse-hover/locate.ts   271 行  → 那轮补了 5 条 ✅
+  content/selection/capture.ts    169 行  → 「待补（依赖 canvas API）」← 遗留至今
+
+本轮补掉这一个。
+
+**先纠正一个错误认知**
+
+F-227 写的「依赖 canvas API」不准确。核实源码后：
+
+  buildContextText   Range / cloneNode / textContent                    ✅ 可测
+  isInsideEditable   Range.commonAncestorContainer + closest()          ✅ 可测
+  captureSelection   上两者 + HTMLTextAreaElement                       ✅ 可测（layout API 需 stub）
+  selectableRects    getClientRects + elementFromPoint + getComputedStyle ❌ 真布局 API
+
+⇒ 4 个函数里 3 个完全可测，只有 selectableRects 需要真实渲染引擎。
+「依赖 canvas」的说法把整个模块都放弃了，过头了。
+
+**新增 tests/content/selection-capture.test.ts（15 条）**
+
+  buildContextText   6  null / 三段拼接 / 首段 / 末段 / 每段截 200 / 剔除译文容器
+  isInsideEditable   3  contenteditable / 普通段落 / null
+  selectableRects    2  null 边界 + 「jsdom 缺 API 时抛 TypeError」的已知行为
+  captureSelection   4  无选区 / 普通段落 / textarea 内 / contenteditable 不是 inTextField
+
+**写测试时踩的 4 个坑（记录在测试注释里）**
+
+  1. 全局构造器缺失     Element is not defined → 模块里 instanceof Element 崩
+                        ⇒ 把 jsdom 的 Element/Node/Range/HTMLTextAreaElement 挂到 globalThis
+  2. range 落点层级     range 落在 <p> 文本节点上 ⇒ parentElement 是 <body> ⇒ 取到整页文本
+                        （实测 "\n前一段本段后一段\n"）⇒ range 要落在 <p> 内的 <span> 上
+  3. inTextField 判据理解错  以为 contenteditable ⇒ inTextField
+                        实际判据是 activeElement instanceof HTMLTextAreaElement；
+                        contenteditable 归 isInsideEditable() 管
+  4. jsdom 无布局 API   range.getClientRects is not a function
+                        ⇒ 只测 null 边界 + 「缺 API 时抛错」，真机行为留给 e2e
+
+坑 2 和坑 3 都是「我以为」—— 和之前 F-274（坏 JSON）、F-268（通配）同一类错误：
+没先读源码就写断言。三处都是靠测试失败才发现的。
+
+**验证**
+
+tests/content/selection-capture.test.ts 15/15
+完整单测 2252/2252
+lint / format:check / tsc / verify:config / verify:i18n / verify:parity /
+verify:snapshot / audit:doc-facts 全绿
 ## 0.0.306 — 2026-12-06
 
 feat(tools): 补上 ALIGNMENT v0.0.268 记录「尚未做」的 i18n key 映射表（ALIGNMENT F-281）。

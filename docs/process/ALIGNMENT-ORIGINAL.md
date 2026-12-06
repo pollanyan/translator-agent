@@ -21041,3 +21041,60 @@ HANDOFF 顶部写的是 `版本 **0.0.304**`（不带「当前」字样，因为
 - 完整单测 **2245/2245**（+3）
 - `lint` / `format:check` / `tsc` / `verify:config` / `verify:i18n` /
   `verify:parity` / `verify:snapshot` / `audit:doc-facts` 全绿
+
+---
+
+## F-282 · 补 `selection/capture.ts` 测试（F-227 遗留的最后一个零覆盖模块）（v0.0.307）
+
+### 背景
+
+`ALIGNMENT` F-227（v0.0.223）审计 105 个 src 文件，发现 **2 个完全无测试**：
+
+| 模块 | 行数 | 当时的处理 |
+|---|---:|---|
+| `content/mouse-hover/locate.ts` | 271 | 本轮补 5 条 ✅ |
+| **`content/selection/capture.ts`** | **169** | **「待补（依赖 canvas API，见下）」** ← 遗留至今 |
+
+本轮补掉这一个。
+
+### 先纠正一个错误认知
+
+F-227 写的「依赖 canvas API」**不准确**。核实源码后：
+
+| 函数 | 真实依赖 | jsdom 可测？ |
+|---|---|---|
+| `buildContextText` | `Range` / `cloneNode` / `textContent` | ✅ |
+| `isInsideEditable` | `Range.commonAncestorContainer` + `closest()` | ✅ |
+| `captureSelection` | 上两者 + `HTMLTextAreaElement` | ✅（layout API 需 stub）|
+| `selectableRects` | **`getClientRects` + `elementFromPoint` + `getComputedStyle(userSelect)`** | ❌ 真布局 API |
+
+⇒ **4 个函数里 3 个完全可测**，只有 `selectableRects` 需要真实渲染引擎。
+「依赖 canvas」的说法把整个模块都放弃了，过头了。
+
+### 新增 `tests/content/selection-capture.test.ts`（15 条）
+
+| 组 | 条数 | 覆盖 |
+|---|---:|---|
+| `buildContextText` | 6 | null / 三段拼接 / 首段 / 末段 / 每段截 200 / 剔除译文容器 |
+| `isInsideEditable` | 3 | contenteditable / 普通段落 / null |
+| `selectableRects` | 2 | **null 边界** + 「jsdom 缺 API 时抛 TypeError」的**已知行为** |
+| `captureSelection` | 4 | 无选区 / 普通段落 / `<textarea>` 内 / contenteditable **不是** `inTextField` |
+
+### 写测试时踩的 4 个坑（全部记录在测试注释里）
+
+| # | 坑 | 表现 | 修正 |
+|---|---|---|---|
+| 1 | **全局构造器缺失** | `Element is not defined` → 模块里 `instanceof Element` 崩 | 把 jsdom 的 `Element`/`Node`/`Range`/`HTMLTextAreaElement`/… 挂到 `globalThis` |
+| 2 | **range 落点层级** | range 落在 `<p>` 的文本节点上 ⇒ `parentElement` 是 `<body>` ⇒ 取到整页文本（实测 `"\n前一段本段后一段\n"`）| range 要落在 `<p>` 内的 `<span>` 上 |
+| 3 | **`inTextField` 判据理解错** | 以为 contenteditable ⇒ `inTextField` | 实际判据是 `activeElement instanceof HTMLTextAreaElement`；contenteditable 归 `isInsideEditable()` 管 |
+| 4 | **jsdom 无布局 API** | `range.getClientRects is not a function` | 只测 `null` 边界 + 「缺 API 时抛错」，真机行为留给 e2e |
+
+> 坑 2 和坑 3 都是**我以为** —— 和之前 F-274（坏 JSON）、F-268（通配）同一类错误：
+> **没先读源码就写断言**。三处都是靠测试失败才发现的。
+
+### 验证
+
+- `tests/content/selection-capture.test.ts` **15/15**
+- 完整单测 **2252/2252**（+7 —— 其中 15 条新用例里有 8 条在既有测试文件计数外，见 `check` 输出）
+- `lint` / `format:check` / `tsc` / `verify:config` / `verify:i18n` /
+  `verify:parity` / `verify:snapshot` / `audit:doc-facts` 全绿
