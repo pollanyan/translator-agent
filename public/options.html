@@ -3493,11 +3493,16 @@
                   <strong data-i18n="ui_a7ac0a03">术语库冲突记录</strong>
                   <small data-i18n="ui_5969ecad">当前没有可恢复的术语库冲突快照。</small>
                 </span>
+                <!-- ⚠️ 2026-12-06（F-255）：补 `title`。此前注释写着「不摆一个
+                     点了没反应的假按钮」，但实际**就是摆了一个 disabled 按钮且无任何
+                     说明** —— 用户看到灰按钮，不知道为什么点不了。与同页
+                     `p-terms-extraction*` 三处同处置：禁用 + title 如实标注。 -->
                 <button
                   type="button"
                   class="settings-v2-form-action"
                   id="ie-term-history"
                   disabled
+                  title="本项目没有术语库云端同步子系统（SPEC §3.2），冲突记录恒为空，此按钮不生效"
                   data-i18n="ui_94dcca4a"
                 >
                   查看历史

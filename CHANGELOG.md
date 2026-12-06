@@ -4,6 +4,42 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.276 — 2026-12-06
+
+修：「查看历史」按钮禁用但无任何说明（ALIGNMENT F-255）。
+
+**缺陷**
+
+public/options.html 的注释写着：「不摆一个点了没反应的假按钮」。
+但实际代码就是摆了一个 disabled 按钮，且没有任何 title/说明：
+
+```html
+<button type="button" class="settings-v2-form-action" id="ie-term-history" disabled>
+  查看历史
+</button>
+```
+
+⇒ 用户看到一个灰掉的按钮，不知道为什么点不了。
+注释承诺「不摆假按钮」与实现不符 —— 要么不渲染，要么禁用 + 说明，
+**不能禁用且沉默**。
+
+**全量扫描：5 个 disabled 控件**
+
+| 控件 | 标签 | title |
+|---|---|---|
+| p-terms-extraction | 智能提取术语 | ✅ |
+| p-terms-extraction-results | 显示提取结果 | ✅ |
+| p-terms-extraction-sites | 已支持…的网站 | ✅ |
+| ab-telemetry | 协助改善用户体验 | ✅（v0.0.270 补）|
+| **ie-term-history** | **查看历史** | **❌** |
+
+⇒ 5 个里只有它缺说明。
+
+**修复**
+
+补 title（与其余 4 处同处置），并把注释里「不摆假按钮」的说法改准确。
+
+check 2170/2170；5 个 disabled 控件全部有 title。
 ## 0.0.275 — 2026-12-06
 
 修：导入/导出页有「账户同步」空壳分区（ALIGNMENT F-254）。
