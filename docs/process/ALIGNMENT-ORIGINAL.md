@@ -18543,3 +18543,68 @@ $ grep -n "theme-opacity" src/styles/inject.css
 ### 验证
 
 `check` **2155/2155**（9 步）。
+
+---
+
+## F-249 · `translatePage` 读新配置但没写回 `state.settings`（v0.0.263）
+
+### 缺陷（真机发现）
+
+`translatePage()` 每次都重新取配置：
+
+```ts
+const settings = (await loadSettings()) ?? state.settings   // :2111
+```
+
+但**只存进局部变量 `settings`，没有写回 `state.settings`**，
+而 `renderParagraph()` 读的是 `state.settings`（`:913`）：
+
+```ts
+function renderParagraph(paragraph: Paragraph, translation: string): void {
+  const settings = state.settings      // ← 旧值
+```
+
+⇒ **用户改配置后重译，渲染仍用旧配置**。
+
+### 真机证据
+
+把 `generalRule.translationTheme` 从 `none` 改成 `opacity`，然后重新翻译：
+
+```
+配置回读：        theme = "opacity"     ✅ 配置层正确
+渲染结果：        wrapperCount = 31
+                 wrapperThemes = []     ❌ 一个主题类都没有
+                 innerThemes   = []
+```
+
+31 个 wrapper 上**没有任何 `translation-theme-*` 类**，含默认的 `theme-none`
+都没有 ⇒ 说明 `renderParagraph` 拿到的 `theme` 是空/`none`（旧 `state.settings`）。
+
+### 修复
+
+在 `translatePage()` 里把取到的新配置**写回 `state.settings`**：
+
+```ts
+const settings = (await loadSettings()) ?? state.settings
+if (!settings) { … return }
+state.settings = settings        // ← 新增
+```
+
+⇒ `renderParagraph()` / `effectiveTranslationTheme()` /
+`effectiveTranslationMode()` 等所有读 `state.settings` 的路径同步更新。
+
+### ⚠️ 验证状态（如实记录）
+
+- `check` **2155/2155** 全绿；
+- **但主题生效的真机验证未能完成** —— 后续探针里翻译本身没跑起来
+  （`wrapper` 为 `none`），无法确认 `theme-opacity` 类是否已渲染。
+
+⇒ **本条的「已修复」只有代码层证据（写回语句），缺真机端到端证据。**
+下轮需补测：改主题 → 重译 → 断言 wrapper 上有 `theme-<name>` 类。
+
+### 附带发现
+
+`opacity` 主题的 CSS 规则本身是**完整**的（变量 + 规则 + hover 恢复，
+与 `recovery-v1.35.4-unpack/original-1354/styles/inject.css` 一致），
+此前 v0.0.262 更正的「未实现」注释是对的。
+问题只在**配置没有到达渲染层**。

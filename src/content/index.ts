@@ -2113,6 +2113,17 @@ async function translatePage(payload: {
     console.warn('[content] 无法获取设置，翻译中止')
     return
   }
+  // ⚠️ 2026-12-06（F-249）：**必须写回 `state.settings`**。
+  //
+  // 此前这里只把新配置存进局部 `settings`，而 `renderParagraph()` 读的是
+  // `state.settings`（`index.ts:913`）⇒ 用户改配置后重译，**渲染仍用旧配置**。
+  // 实测：`generalRule.translationTheme` 改成 `opacity` 后重新翻译，
+  // 31 个 wrapper 上**一个主题类都没有**（`wrapperThemes: []` /
+  // `innerThemes: []`），因为 `renderParagraph` 拿到的还是旧 `settings`。
+  //
+  // 写回后 `renderParagraph` / `effectiveTranslationTheme()` /
+  // `effectiveTranslationMode()` 等所有读 `state.settings` 的路径同步更新。
+  state.settings = settings
   // ⚠️ 2026-12-06（F-233/F-234）：**手动翻译也必须挂载交互式监听**。
   // 原版 `initPage()`（`entry.js:115753`）里 `Vx(e)` 每次翻译都执行。
   // 此前本项目只在「取消翻译」和「自动翻译」两处调，手动翻译后悬停/划词不工作。

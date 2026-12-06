@@ -4,6 +4,57 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.263 — 2026-12-06
+
+修：translatePage 读新配置但没写回 state.settings（ALIGNMENT F-249）。
+
+**缺陷（真机发现）**
+
+translatePage 每次都重新取配置：
+```ts
+const settings = (await loadSettings()) ?? state.settings   // :2111
+```
+但**只存进局部变量**，没写回 state.settings，
+而 renderParagraph 读的是 state.settings（`:913`）：
+```ts
+function renderParagraph(paragraph, translation) {
+  const settings = state.settings      // ← 旧值
+```
+⇒ **用户改配置后重译，渲染仍用旧配置**。
+
+**真机证据**
+
+把 generalRule.translationTheme 从 none 改成 opacity，然后重新翻译：
+
+```
+配置回读：    theme = "opacity"     ✅ 配置层正确
+渲染结果：    wrapperCount = 31
+             wrapperThemes = []     ❌ 一个主题类都没有
+             innerThemes   = []
+```
+
+31 个 wrapper 上没有任何 translation-theme-* 类（含默认的 theme-none 都没有）。
+
+**修复**
+
+在 translatePage 里把取到的新配置写回 state.settings：
+```ts
+state.settings = settings        // ← 新增
+```
+
+**⚠️ 验证状态（如实记录）**
+
+- check 2155/2155 全绿
+- **但主题生效的真机验证未能完成** —— 后续探针里翻译本身没跑起来
+  （wrapper 为 none），无法确认 theme-opacity 是否已渲染
+
+⇒ 本条的「已修复」只有代码层证据（写回语句），**缺真机端到端证据**。
+下轮需补测：改主题 → 重译 → 断言 wrapper 上有 theme-<name> 类。
+
+**附带发现**
+
+opacity 主题的 CSS 规则本身是完整的（变量 + 规则 + hover 恢复，与原版一致）。
+问题只在配置没有到达渲染层。
 ## 0.0.262 — 2026-12-06
 
 更正过时注释：opacity 主题已实现；13 个主题全部有 CSS（ALIGNMENT 新增章节）。
