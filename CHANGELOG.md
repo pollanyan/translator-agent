@@ -4,6 +4,60 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.312 — 2026-12-06
+
+test: simple-mode-dialog.ts 零覆盖 —— 零覆盖清单清零（ALIGNMENT F-287）。
+
+**最后一块**
+
+src/ui/popup/simple-mode-dialog.ts（203 行）。复刻原版 gP()（popup.js:87710-87905）
+—— 一个用户明确报告过的交互（2026-11-29：「原插件点击简洁模式，先弹出来窗口，
+选择启用的功能，然后进入简洁模式」）。
+
+**钉的四个语义方向极易搞反的点**
+
+这类 BUG 的共同特征：UI 上看起来完全正常，只是行为反了。
+
+  1. 勾选 = 不被禁用（checked = !disabled.includes(f)）
+     搞反：用户看到「划词翻译已勾选」，实际是被禁用
+  2. onConfirm 收到「未勾选」集合（filter(f => !checked.has(f))）
+     搞反：勾选的被禁、没勾的启用 —— 完全反向
+  3. saving 时 confirm/close/input 全 disabled
+     搞反：用户连点两次 ⇒ 两次 changeMode('simple')
+  4. 遮罩不绑点击关闭
+     搞反：用户误点空白处就关掉弹窗（原版只有关闭按钮 / Esc）
+
+#2 最危险 —— 它决定了用户勾的到底是「启用」还是「禁用」。
+只有直接断言 onConfirm 收到的数组内容才能发现，看 DOM 勾选态看不出来。
+
+**新增 tests/ui/simple-mode-dialog.test.ts（16 条）**
+
+  结构           3  role/aria-modal/aria-labelledby/aria-describedby/tabindex；
+                    两个 checkbox 顺序；错误区 role=alert + 初始 hidden
+  勾选态语义     3  默认全禁用⇒全不勾 / 只禁用 selection⇒只有它不勾 / 空禁用⇒全勾
+  onConfirm 载荷 3  全不勾⇒两个都禁用 / 只勾 selection⇒只有 hover 禁用 /
+                    change 事件同步内部状态
+  关闭           2  点关闭按钮⇒onClose 一次 / 遮罩不绑关闭
+  setSaving      3  三处全 disabled + 文案 + aria-busy / saving 时点 confirm 不触发 / 恢复
+  setError       2  非空显示 / 空串隐藏
+
+**零覆盖清单：6/6 全部补完**
+
+  v0.0.307  content/selection/capture.ts      169  运行时逻辑        15 条
+  v0.0.308  shared/languages-data.ts          165  自动生成数据       6 条
+  v0.0.309  options-modern/search-index.ts    121  打分算法          19 条
+  v0.0.310  options/catalog-source.ts         221  缓存时序           9 条
+  v0.0.311  config-store 历史四方法             —   数据丢失风险       8 条
+  v0.0.312  popup/simple-mode-dialog.ts       203  语义反向风险      16 条
+
+  总计 73 条新测试，单测从 2252 → 2310。
+
+**验证**
+
+simple-mode-dialog.test.ts 16/16（一次通过）
+完整单测 2310/2310（+16）
+lint / format:check / tsc / verify:config / verify:i18n / verify:parity /
+verify:snapshot / audit:doc-facts 全绿
 ## 0.0.311 — 2026-12-06
 
 test: 本地配置历史四个方法零覆盖（ALIGNMENT F-286）。
