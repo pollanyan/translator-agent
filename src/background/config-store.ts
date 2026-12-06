@@ -157,7 +157,16 @@ export class ConfigStore {
     const entry = list.find((item) => item.id === id)
     if (!entry) return null
     await this.pushHistory('restore')
-    const { settings } = parseUserSettings(entry.config)
+    const { settings, diagnostics } = parseUserSettings(entry.config)
+    // ⚠️ 2026-12-07（F-313）：与 F-312 同一个缺陷模式 —— `parseUserSettings`
+    //   失败时返回**出厂默认值**，照常写入会把用户当前配置清空。
+    //   实测：恢复一条含 `{translationMode: 99999}` 的历史快照，
+    //   用户原配置（translation / ja）被覆盖成出厂值（dual / zh-CN），
+    //   而 `config-history:restore` 返回 `ok`。
+    //   ⇒ 有诊断就抛错，不写。
+    if (diagnostics.length > 0) {
+      throw new SettingsValidationError(diagnostics)
+    }
     await this.area.set({ [STORAGE_KEYS.config]: settings })
     this.cached = settings
     return settings

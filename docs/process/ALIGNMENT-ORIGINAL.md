@@ -23214,3 +23214,91 @@ it('setSettings 校验失败 → 抛错且**不写入**（F-312）', async () =>
 - 完整单测 **2328/2328**
 - 真实扩展：坏配置被拒 + 原配置完好
 - 13 步门禁全绿
+
+---
+
+## F-313 · **恢复损坏的历史快照会清空当前配置**（F-312 的同一个缺陷模式）（v0.0.338）
+
+### 沿同一条链路继续查
+
+F-312 修了 `setSettings`。同一个 `parseUserSettings` 失败返回出厂值的模式，
+在 `restoreHistory()` 里**完全一样**：
+
+```ts
+// config-store.ts（修前）
+await this.pushHistory('restore')
+const { settings } = parseUserSettings(entry.config)   // 失败 ⇒ 出厂值
+await this.area.set({ [STORAGE_KEYS.config]: settings })  // ← 直接覆盖
+this.cached = settings
+return settings                                        // ← 返回成功
+```
+
+### 实测确认（真实扩展，CFT131）
+
+注入一条含 `{translationMode: 99999}` 的历史快照，然后恢复它：
+
+```json
+{ "beforeMode": "translation", "beforeLang": "ja",
+  "restoreOk": true,                    ← 「恢复成功」
+  "afterMode": "dual", "afterLang": "zh-CN" }   ← 出厂值！配置被清空
+```
+
+**用户点「恢复」→ 配置被清空 → 还告诉他成功了。**
+
+### 修复（与 F-312 完全一致的写法）
+
+**① `restoreHistory` 校验失败抛错、不写**
+
+```ts
+const { settings, diagnostics } = parseUserSettings(entry.config)
+if (diagnostics.length > 0) throw new SettingsValidationError(diagnostics)
+await this.area.set({ [STORAGE_KEYS.config]: settings })
+```
+
+**② `config-history:restore` 转成可见错误**
+
+```ts
+try { settings = await store.restoreHistory(id) }
+catch (error) {
+  if (error instanceof SettingsValidationError) {
+    return fail('invalid_settings', `该历史记录已损坏，未恢复：${error.message}`)
+  }
+  throw error
+}
+```
+
+### 修复后实测
+
+```json
+{ "beforeMode": "translation", "beforeLang": "ja",
+  "restoreOk": false,                   ← 坏快照被拒绝
+  "afterMode": "translation", "afterLang": "ja" }  ← 原配置完好 ✅
+```
+
+### 新增测试（`config-store.test.ts`，2 条）
+
+| # | 断言 |
+|---|---|
+| 1 | 损坏快照 → 抛错且**不覆盖**当前配置 |
+| 2 | **正常快照仍能恢复**（防止修复过头把功能弄坏）|
+
+### 缺陷模式总结
+
+`parseUserSettings()` 的契约是「失败时返回**可用的出厂值** + 诊断」——
+这个契约对**读**是合理的（总有个能跑的配置），但对**写**是灾难：
+
+| 调用点 | 修前行为 | 现在 |
+|---|---|---|
+| `setSettings()`（F-312）| 写入出厂值，返回 ok | 抛错，不写 |
+| `restoreHistory()`（F-313）| 写入出厂值，返回 ok | 抛错，不写 |
+| `getSettings()`（F-311）| 返回出厂值 + 诊断（缓存后丢失诊断）| 返回出厂值 + **保留**诊断 |
+| `config:get` 消费端（F-311）| 忽略诊断 | 状态栏提示 |
+
+**写路径必须严格，读路径必须告知。**
+
+### 验证
+
+- `config-store.test.ts` **24/24**
+- 完整单测 **2330/2330**（+2）
+- 真实扩展：坏快照被拒 + 原配置完好；正常快照仍可恢复
+- 13 步门禁全绿

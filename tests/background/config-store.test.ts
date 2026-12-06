@@ -323,3 +323,58 @@ describe('配置损坏的诊断持续可见（F-311）', () => {
     assert.deepEqual((await store.getSettings()).diagnostics, [])
   })
 })
+
+/**
+ * 恢复**损坏的历史快照**不得覆盖当前配置（F-313，v0.0.338）。
+ *
+ * ## 为什么
+ *
+ * `restoreHistory()` 与 F-312 的 `setSettings()` 是**同一个缺陷模式**：
+ * `parseUserSettings(entry.config)` 失败时返回**出厂默认值**，照常写入会清空
+ * 用户当前的全部配置。
+ *
+ * 实测（真实扩展）：恢复一条含 `{translationMode: 99999}` 的历史快照，
+ * 用户原配置（translation / ja）被覆盖成出厂值（dual / zh-CN），
+ * 而 `config-history:restore` 返回 `ok`。
+ */
+describe('恢复损坏的历史快照（F-313）', () => {
+  it('抛错且**不覆盖**当前配置', async () => {
+    const { area } = makeArea()
+    const store = new ConfigStore(area)
+    // 用户当前配置
+    await store.setSettings({ translationMode: 'translation', targetLanguage: 'ja' })
+
+    // 注入一条损坏快照
+    await area.set({
+      [STORAGE_KEYS.configHistory]: [
+        {
+          id: 'bad-1',
+          createdAt: Date.now(),
+          reason: 'import',
+          config: { translationMode: 99999 },
+        },
+      ],
+    })
+
+    await assert.rejects(
+      () => store.restoreHistory('bad-1'),
+      /校验|invalid|expected/i,
+      '损坏快照必须抛错，不能静默写出厂值',
+    )
+
+    const after = await store.getSettings()
+    assert.equal(after.settings.translationMode, 'translation', '当前配置不得被覆盖')
+    assert.equal(after.settings.targetLanguage, 'ja')
+  })
+
+  it('正常快照仍能恢复', async () => {
+    const { area } = makeArea()
+    const store = new ConfigStore(area)
+    await store.setSettings({ translationMode: 'translation', targetLanguage: 'ja' })
+    await store.pushHistory('reset')
+    const [entry] = (await store.listHistory()).filter((e) => e.reason === 'reset')
+    await store.setSettings({ translationMode: 'dual' })
+    const restored = await store.restoreHistory(entry.id)
+    assert.equal(restored?.translationMode, 'translation', '正常快照应能恢复')
+  })
+})

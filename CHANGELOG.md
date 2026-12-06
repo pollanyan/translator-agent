@@ -4,6 +4,65 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.338 — 2026-12-07
+
+fix: 恢复损坏的历史快照会清空当前配置（F-312 的同一个缺陷模式）（ALIGNMENT F-313）。
+
+**沿同一条链路继续查**
+
+F-312 修了 setSettings。同一个「parseUserSettings 失败返回出厂值」的模式，
+在 restoreHistory() 里完全一样：
+
+  await this.pushHistory('restore')
+  const { settings } = parseUserSettings(entry.config)   // 失败 ⇒ 出厂值
+  await this.area.set({ [STORAGE_KEYS.config]: settings })  // ← 直接覆盖
+  return settings                                        // ← 返回成功
+
+**实测确认（真实扩展，CFT131）**
+
+注入一条含 {translationMode: 99999} 的历史快照，然后恢复它：
+
+  { beforeMode: "translation", beforeLang: "ja",
+    restoreOk: true,                    ← 「恢复成功」
+    afterMode: "dual", afterLang: "zh-CN" }   ← 出厂值！配置被清空
+
+用户点「恢复」→ 配置被清空 → 还告诉他成功了。
+
+**修复（与 F-312 完全一致）**
+
+① restoreHistory 校验失败抛 SettingsValidationError、不写
+② config-history:restore 捕获并转成 fail('invalid_settings', '该历史记录已损坏，未恢复：...')
+
+**修复后实测**
+
+  { beforeMode: "translation", beforeLang: "ja",
+    restoreOk: false,                   ← 坏快照被拒绝
+    afterMode: "translation", afterLang: "ja" }  ← 原配置完好
+
+**新增测试（config-store.test.ts，2 条）**
+
+1. 损坏快照 → 抛错且不覆盖当前配置
+2. 正常快照仍能恢复（防止修复过头把功能弄坏）
+
+**缺陷模式总结**
+
+parseUserSettings() 的契约是「失败时返回可用的出厂值 + 诊断」——
+这个契契约对读是合理的（总有个能跑的配置），但对写是灾难：
+
+  setSettings()（F-312）      修前：写入出厂值，返回 ok  → 现在：抛错，不写
+  restoreHistory()（F-313）   修前：写入出厂值，返回 ok  → 现在：抛错，不写
+  getSettings()（F-311）      修前：诊断缓存后丢失       → 现在：保留诊断
+  config:get 消费端（F-311）  修前：忽略诊断             → 现在：状态栏提示
+
+写路径必须严格，读路径必须告知。
+
+**验证**
+
+config-store.test.ts 24/24
+完整单测 2330/2330（+2）
+真实扩展：坏快照被拒 + 原配置完好；正常快照仍可恢复
+13 步门禁全绿
+版本 0.0.337 → 0.0.338
 ## 0.0.337 — 2026-12-07
 
 fix: 一次坏的 config:set 会清空用户全部配置（数据丢失级）（ALIGNMENT F-312）。

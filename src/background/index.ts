@@ -550,7 +550,17 @@ async function handleMessage(
     }
 
     case 'config-history:restore': {
-      const settings = await store.restoreHistory(message.payload.id)
+      // ⚠️ 2026-12-07（F-313）：快照可能已损坏（旧版本写的历史 / 手工改过的记录）。
+      //   `restoreHistory` 现在会在校验失败时抛错 ⇒ 转成可见失败，**不动当前配置**。
+      let settings
+      try {
+        settings = await store.restoreHistory(message.payload.id)
+      } catch (error) {
+        if (error instanceof SettingsValidationError) {
+          return fail('invalid_settings', `该历史记录已损坏，未恢复：${error.message}`)
+        }
+        throw error
+      }
       if (!settings) return fail('history_not_found', '找不到这条历史记录')
       return ok({ value: settings })
     }
