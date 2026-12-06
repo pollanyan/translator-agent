@@ -84,3 +84,66 @@ describe('真实出厂配置的规则合并', () => {
     assert.equal(out2.__evilField__, undefined, '未登记字段不应写进配置')
   })
 })
+
+/**
+ * 合并**结果**的正确性（不只是「不抛错」）。
+ *
+ * 上一组验证「808 条都能合并」，这一组验证「合并出来的值对不对」。
+ * 三种指令的真实用量（2026-12-06 统计）：
+ * `.add` 对象 449 / `.add` 数组 622 / `.remove` 107。
+ */
+describe('合并指令的语义（真实数据用量支撑）', () => {
+  it('`.add` 遇到对象 ⇒ **浅合并**（原版 `Rr()`）', () => {
+    const out = mergeRule<Record<string, unknown>>({ bodyRule: { a: 1 } }, {
+      id: 't',
+      'bodyRule.add': { b: 2 },
+    } as unknown as SiteRule)
+    assert.deepEqual(out.bodyRule, { a: 1, b: 2 })
+  })
+
+  it('`.add` 遇到数组 ⇒ 追加到末尾', () => {
+    const out = mergeRule<Record<string, unknown>>({ selectors: ['x'] }, {
+      id: 't',
+      'selectors.add': ['y'],
+    } as unknown as SiteRule)
+    assert.deepEqual(out.selectors, ['x', 'y'])
+  })
+
+  it('`.add` 遇到缺失的目标键 ⇒ 从空数组起追加', () => {
+    const out = mergeRule<Record<string, unknown>>({}, {
+      id: 't',
+      'selectors.add': ['a'],
+    } as unknown as SiteRule)
+    assert.deepEqual(out.selectors, ['a'])
+  })
+
+  it('`.remove` ⇒ 从数组移除匹配元素（未命中的保留）', () => {
+    const out = mergeRule<Record<string, unknown>>({ selectors: ['x', 'y', 'z'] }, {
+      id: 't',
+      'selectors.remove': ['y'],
+    } as unknown as SiteRule)
+    assert.deepEqual(out.selectors, ['x', 'z'])
+  })
+
+  it(
+    '真实数据：`.add` / `.remove` 的三种指令都已出现（防止统计口径漂移）',
+    { skip: !available },
+    () => {
+      const rules = loadRules()
+      let addObj = 0
+      let addArr = 0
+      let rem = 0
+      for (const r of rules) {
+        for (const k of Object.keys(r)) {
+          if (/\.add$/.test(k)) {
+            typeof r[k] === 'object' && !Array.isArray(r[k]) ? (addObj += 1) : (addArr += 1)
+          }
+          if (/\.remove$/.test(k)) rem += 1
+        }
+      }
+      assert.ok(addObj > 400, `.add 对象应 >400，实测 ${addObj}`)
+      assert.ok(addArr > 600, `.add 数组应 >600，实测 ${addArr}`)
+      assert.ok(rem > 100, `.remove 应 >100，实测 ${rem}`)
+    },
+  )
+})
