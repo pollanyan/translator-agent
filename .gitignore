@@ -46,6 +46,23 @@ recovery-v1.34.4-functions/trigram/
 recovery-v1.35.4-unpack/*
 recovery-v1.35.4-functions/*
 
+# ⚠️ 2026-12-06（F-272）：**白名单**。上面的 `*` 通配屏蔽了整个取证目录，
+#   但 SPEC §A.5（第 913 行）明确规定「出厂配置真值 JSON **随仓库分发**，
+#   因为它们是构建与门禁的必需输入」：
+#     - original-1354/default_config.json → scripts/build.mjs（808 条站点规则）
+#                                       → scripts/verify-config-parity.mjs（比对真值）
+#   此前**只有通配、没有白名单** ⇒ 干净 clone 后 `npm run build` 直接抛错：
+#     `[build] 缺少 … default_config.json`（构建脚本按设计不静默降级）。
+#
+#   用法：`!` 只对「紧邻的上一级被忽略目录」生效 ⇒ 必须先放行目录本身。
+#   该 JSON 是只读的第三方事实数据，仅供构建/校验读取（SPEC §A.5 已声明边界）。
+!recovery-v1.35.4-unpack/
+recovery-v1.35.4-unpack/*
+!recovery-v1.35.4-unpack/original-1354/
+recovery-v1.35.4-unpack/original-1354/*
+!recovery-v1.35.4-unpack/original-1354/default_config.json
+recovery-v1.35.4-functions/*
+
 # WorkBuddy 工作区记忆/项目数据（本机私有，不入库）
 .workbuddy/
 tools/.fixture/

@@ -20456,3 +20456,84 @@ if (!existsSync(results)) {
 > ⚠️ `npm run check` 整体超时未能一次跑完（400s，卡在 e2e 文件的 33s 级 hook 超时，
 > 与本轮改动无关 —— 那些文件在本环境本来就跑不了）。
 > **逐项已单独验证全绿**，见上表。
+
+---
+
+## F-272 · `.gitignore` 承诺的白名单不存在：干净 clone 无法构建（v0.0.297）
+
+### 缺陷
+
+`.gitignore` 的注释明确写着：
+
+```
+# ⚠️ 发布边界（SPEC §A.5）：第三方解包 / 反混淆副本与取证数据一律不入库、不作再分发。
+#    下面两条通配规则先整体屏蔽，再用白名单仅放行「构建与门禁必需」的两个出厂配置真值：
+#      - original-default-config.json          → scripts/build.mjs 生成 801 条站点规则
+#      - original-default-config.content.json  → scripts/verify-config-parity.mjs 的比对真值
+```
+
+**但实际没有任何 `!` 白名单规则**（`grep -c '!' .gitignore` → `0`）。
+规则只有：
+
+```gitignore
+recovery-v1.35.4-unpack/*
+recovery-v1.35.4-functions/*
+```
+
+⇒ 构建输入被整体屏蔽。实测（把文件临时移走模拟干净 clone）：
+
+```
+[build] 失败： Error: [build] 缺少构建输入
+  …/recovery-v1.35.4-unpack/original-1354/default_config.json
+```
+
+**干净 clone 后 `npm run build` 直接失败、`verify:config` 同样失败。**
+
+### 规格 vs 实现
+
+| 来源 | 说法 |
+|---|---|
+| `SPEC.md` §A.5（第 913 行） | 「例外：两个「出厂配置真值」JSON **随仓库分发**，因为它们是构建与门禁的必需输入」 |
+| `git ls-files \| rg original-default-config` | **空**（一个都没有）|
+
+⇒ **规格与实现不符**。按 CLAUDE.md「规格错了必须改代码并同步规格」—— 这里是
+**实现错了**，规格是对的（构建输入确实必须随仓库走，否则 clone 者无法构建）。
+
+### 修复
+
+补上真正的白名单（`!` 只对**紧邻的上一级被忽略目录**生效，必须先放行目录）：
+
+```gitignore
+!recovery-v1.35.4-unpack/
+recovery-v1.35.4-unpack/*
+!recovery-v1.35.4-unpack/original-1354/
+recovery-v1.35.4-unpack/original-1354/*
+!recovery-v1.35.4-unpack/original-1354/default_config.json
+recovery-v1.35.4-functions/*
+```
+
+**放行的只有一个文件**：`original-1354/default_config.json`（559K / 808 条规则）。
+
+同时纠正注释里的过时文件名 —— 实际路径是
+`original-1354/default_config.json`，不是 `original-default-config.json`；
+`default_config.content.json` **没有任何代码读取**（只在注释里被提及），
+所以不需要放行。
+
+### 边界仍然守住
+
+| 资产 | 状态 |
+|---|---|
+| `original-1354/default_config.json` | ✅ 入库（构建必需，SPEC §A.5 明确例外）|
+| `wakaru-unpack/**`（83M 解包层） | 🚫 仍屏蔽 |
+| `original-1354/*.js`（反混淆副本） | 🚫 仍屏蔽 |
+| `original-1354/locales/**` | 🚫 仍屏蔽 |
+| `recovery-v1.35.4-functions/**` | 🚫 仍屏蔽 |
+
+### 验证
+
+- 白名单生效：`git status` 显示**只有 1 个**新增文件
+- 其余三个探测点仍 `git check-ignore` 命中
+- `npm run build` → `[build] 站点规则 808 条 → dist/site-rules.json`
+- 10 项门禁全绿：`lint` / `format:check` / `tsc` / `tsc:worker` /
+  单测 **2222/2222** / `verify:config` / `verify:i18n` / `verify:parity` /
+  `audit 8维度` / `verify:snapshot`

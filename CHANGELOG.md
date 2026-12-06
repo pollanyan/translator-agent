@@ -4,6 +4,59 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.297 — 2026-12-06
+
+fix: .gitignore 承诺的白名单不存在 —— 干净 clone 无法构建（ALIGNMENT F-272）。
+
+**缺陷**
+
+.gitignore 的注释明确写着「下面两条通配规则先整体屏蔽，再用白名单仅放行
+「构建与门禁必需」的两个出厂配置真值」，但实际没有任何 ! 白名单规则
+（grep -c '!' .gitignore → 0）。
+
+实测（把文件临时移走模拟干净 clone）：
+  [build] 失败： Error: [build] 缺少构建输入 …/original-1354/default_config.json
+
+⇒ 干净 clone 后 npm run build 直接失败、verify:config 同样失败。
+
+**规格 vs 实现**
+
+  SPEC.md §A.5（第 913 行）：出厂配置真值 JSON 随仓库分发（构建与门禁的必需输入）
+  git ls-files | rg original-default-config：空（一个都没有）
+
+⇒ 规格与实现不符。这里是实现错了，规格是对的（构建输入必须随仓库走）。
+
+**修复**
+
+补上真正的白名单（! 只对紧邻的上一级被忽略目录生效，必须先放行目录）：
+
+  !recovery-v1.35.4-unpack/
+  recovery-v1.35.4-unpack/*
+  !recovery-v1.35.4-unpack/original-1354/
+  recovery-v1.35.4-unpack/original-1354/*
+  !recovery-v1.35.4-unpack/original-1354/default_config.json
+  recovery-v1.35.4-functions/*
+
+放行的只有一个文件：original-1354/default_config.json（559K / 808 条规则）。
+
+同时纠正注释里的过时文件名 —— 实际路径是 original-1354/default_config.json，
+不是 original-default-config.json；default_config.content.json 没有任何代码读取
+（只在注释里被提及），所以不需要放行。
+
+**边界仍然守住**
+
+  original-1354/default_config.json        入库（构建必需，SPEC §A.5 明确例外）
+  wakaru-unpack/**（83M 解包层）          仍屏蔽
+  original-1354/*.js（反混淆副本）         仍屏蔽
+  original-1354/locales/**                仍屏蔽
+  recovery-v1.35.4-functions/**           仍屏蔽
+
+**验证**
+
+白名单生效：git status 显示只有 1 个新增文件；其余三个探测点仍 git check-ignore 命中
+npm run build → [build] 站点规则 808 条 → dist/site-rules.json
+10 项门禁全绿：lint / format:check / tsc / tsc:worker / 单测 2222/2222 /
+verify:config / verify:i18n / verify:parity / audit 8维度 / verify:snapshot
 ## 0.0.296 — 2026-12-06
 
 fix: check 在干净 clone 上必然失败（verify:snapshot 依赖不入库数据）（ALIGNMENT F-271）。
