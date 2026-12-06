@@ -2298,5 +2298,13 @@
   "ui_52eb6787": {
     "message": "These settings affect translation performance and content processing. Only change them when needed.",
     "description": "这些设置会影响翻译性能与内容处理方式，建议仅在需要时调整。"
+  },
+  "ui_68c3025c": {
+    "message": "Google Translate",
+    "description": "谷歌翻译"
+  },
+  "ui_2d338d66": {
+    "message": "Microsoft Translator",
+    "description": "微软翻译"
   }
 }

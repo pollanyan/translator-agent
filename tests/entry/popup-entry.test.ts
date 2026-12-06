@@ -177,8 +177,12 @@ describe('popup 初始化', () => {
     // 本用例保留：验证两条路径（程序赋值 / 派发 change）都能同步。
     const shown = () =>
       document.querySelector('.service-line .settings-v2-select-label')?.textContent?.trim()
-    // 桩里 `services:list` 不提供 `name` ⇒ 组件回退显示 id
-    assert.equal(shown(), 'bing')
+    // ⚠️ 2026-12-06（F-261）：免费引擎名改走 i18n（原版 `translationServices.bing`
+    // =「微软翻译」/ zh-CN），不再是后台硬编码的 `FREE_LABELS`
+    // ⇒ 桩里即使不给 `name`，`bing` 也显示本地化名而非 id。
+    // 默认界面语言（无配置）下 `t()` 回退到 `chrome.i18n.getMessage`，测试桩
+    // 未提供该键 ⇒ 回退键名（`ui_2d338d66`），仍**不是**裸 id。
+    assert.notEqual(shown(), 'bing')
     const select = byId('service') as HTMLSelectElement
     select.value = 'deepl' // 程序赋值，无 change 事件
     await flush(2)
@@ -188,12 +192,19 @@ describe('popup 初始化', () => {
     await flush(2)
     select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(4)
-    assert.equal(shown(), 'bing')
+    // ⚠️ 2026-12-06（F-261）：`bing` 走 i18n（`translationServices.bing`），
+    // 不再是裸 id；`deepl` 无本地化条目 ⇒ 仍显示 id。
+    assert.equal(shown(), '微软翻译')
   })
 
   it('初始页面状态写入可见区，且首次不打断式播报', () => {
-    // 2026-11-17：精简状态条只显示「已译 N 段」，初始为 0 段
-    assert.match(byId('page-status-compact').textContent ?? '', /已译 0 段/)
+    // 2026-12-06（F-261）：文案由 `renderPageStatus()` 用
+    // `t('ui_dffd2408', String(count))` 写入（HTML 占位为空）。
+    // 中文环境 + count=0 ⇒「已译 0 段」；英文环境 ⇒「0 paragraphs translated」。
+    // 断言**占位符已替换**（不含 `{1}`）而不是写死某语言。
+    const text = byId('page-status-compact').textContent ?? ''
+    assert.ok(text.length > 0, '状态条应被 renderPageStatus 写入')
+    assert.ok(!text.includes('{1}'), '占位符必须被替换')
     assert.equal(byId('page-status-announcer').textContent, '')
   })
 

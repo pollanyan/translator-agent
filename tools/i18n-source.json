@@ -2238,5 +2238,13 @@
   "ui_52eb6787": {
     "en": "These settings affect translation performance and content processing. Only change them when needed.",
     "zh": "这些设置会影响翻译性能与内容处理方式，建议仅在需要时调整。"
+  },
+  "ui_68c3025c": {
+    "en": "Google Translate",
+    "zh": "谷歌翻译"
+  },
+  "ui_2d338d66": {
+    "en": "Microsoft Translator",
+    "zh": "微软翻译"
   }
 }

@@ -209,13 +209,7 @@ console.log('\n[E] 元素文案全部走 i18n')
 const problemsBeforeE = problems
 const stripped = [HTML, POPUP].join('\n').replace(/<!--[\s\S]*?-->/g, '')
 // 白名单：这些元素的文本由 JS 动态重填，HTML 里的中文只是占位（会立刻被覆盖）
-const DYNAMIC_TEXT_CONTAINERS = new Set([
-  's-interface-language',
-  's-service',
-  // popup footer 状态：JS 每 2s 用 `t('ui_dffd2408')` 重写，HTML 里的
-  // 「已译 0 段」只是首屏占位（见 `src/ui/popup/index.ts:renderPageStatus`）。
-  'page-status-compact',
-])
+const DYNAMIC_TEXT_CONTAINERS = new Set(['s-interface-language', 's-service'])
 let hardcoded = 0
 for (const m of stripped.matchAll(/<(\w+)([^>]*)>([^<>]*[\u4e00-\u9fff][^<>]*)<\/\1>/g)) {
   const [, tag, attrs, text] = m

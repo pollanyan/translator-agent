@@ -758,7 +758,23 @@ interface PageStatus {
  * `content_main/mK_2.js:226-229` `getBrowserInterfaceLanguage()`）。
  * 语言名按它选本地化变体（原版 `Ht()`，`options/nn.js:28-58`）。
  */
+/**
+ * 当前界面语言。
+ *
+ * ⚠️ 2026-12-06（F-261）：此前只读 `chrome.i18n.getUILanguage()`（**浏览器**语言），
+ * 忽略用户在设置页选的 `interfaceLanguage` ⇒ popup 的语言名（「自动检测」/
+ * 「简体中文」/「英语 (English)」）永远按浏览器语言渲染 —— 用户把界面语言切到
+ * 英文后，popup 里仍是中文。
+ *
+ * 原版 `popup.js:83946` 用的是 `ctx.config.interfaceLanguage`（配置项）而非
+ * 浏览器语言 ⇒ 这里改为「配置优先、浏览器兜底」，与 `applyConfiguredInterfaceLocale`
+ * 的判定顺序一致。配置在 `applyConfiguredInterfaceLocale()` 里读回后缓存进
+ * `configuredInterfaceLanguage`，避免每次渲染都发消息。
+ */
+let configuredInterfaceLanguage = ''
+
 function interfaceLanguage(): string {
+  if (configuredInterfaceLanguage) return configuredInterfaceLanguage
   try {
     return chrome.i18n.getUILanguage() || 'zh-CN'
   } catch {
@@ -801,6 +817,9 @@ async function applyConfiguredInterfaceLocale(): Promise<void> {
   if (!response.ok) return
   const locale = String(response.data.value.interfaceLanguage ?? '').trim()
   if (!locale || !isInterfaceLanguage(locale)) return
+  // ⚠️ F-261：语言名（`languageLabel(code, uiLanguage)`）也要按配置语言渲染，
+  //   不只限于 `data-i18n` 元素 ⇒ 先缓存，再决定是否载入覆盖表。
+  configuredInterfaceLanguage = locale
   const browser = chrome.i18n.getUILanguage()
   if (locale === browser) return
   if (await loadUiLocale(locale)) applyI18n(document)
@@ -885,6 +904,13 @@ function sourceItemLabel(code: string, uiLanguage: string): string {
   return languageLabel(code, uiLanguage)
 }
 
+/** 免费引擎的本地化名（原版 `translationServices.google/bing`）。 */
+function freeServiceLabel(id: string): string | null {
+  if (id === 'google') return t('ui_68c3025c')
+  if (id === 'bing') return t('ui_2d338d66')
+  return null
+}
+
 /** 用后台支持的服务列表填充「翻译服务」下拉（失败时保留 HTML 里的 google/bing）。 */
 async function populateServices(): Promise<void> {
   const response = await send<{
@@ -925,7 +951,12 @@ async function populateServices(): Promise<void> {
       option.value = service.id
       // 显示友好名（原版语义：「微软翻译」「谷歌翻译」与配置好的服务名），
       // 后端缺 name 时回退 id。
-      option.textContent = service.name || service.id
+      //
+      // ⚠️ 2026-12-06（F-261）：免费引擎的名字此前是后台 `FREE_LABELS` 里的
+      //   硬编码中文 ⇒ 界面语言切英文后仍是「谷歌翻译」。原版把这两条放在
+      //   `locales/*.json` 的 `translationServices.google/bing`
+      //   （zh-CN「谷歌翻译」/ en「Google Translate」）⇒ 这里按 id 走 `t()`。
+      option.textContent = freeServiceLabel(service.id) ?? (service.name || service.id)
       optgroup.appendChild(option)
     }
     serviceSelect.appendChild(optgroup)

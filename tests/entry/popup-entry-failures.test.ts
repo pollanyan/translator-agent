@@ -65,8 +65,10 @@ describe('popup 无活动标签页 / 后台失败的降级行为', () => {
 
   it('currentTabId 为 null 时跳过状态查询，页面状态保持初始文案', () => {
     assert.equal(sentTypes.includes('status:query'), false)
-    // 2026-11-17：精简条初始文案为「已译 0 段」（popup.html 初始值，无 tabId 时不渲染）
-    assert.match(byId('page-status-compact').textContent ?? '', /已译 0 段/)
+    // 2026-12-06（F-261）：占位改为**空串** —— 文案由 `renderPageStatus()` 用
+    // `t('ui_dffd2408', count)` 写入（硬编码「已译 0 段」会让英文用户首屏看到中文）。
+    // 无 tabId ⇒ 不查询状态 ⇒ 保持空。
+    assert.equal(byId('page-status-compact').textContent ?? '', '')
     assert.equal(byId('page-status-announcer').textContent, '')
   })
 

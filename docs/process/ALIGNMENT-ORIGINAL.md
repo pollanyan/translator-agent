@@ -19597,3 +19597,78 @@ dist/options-modern-shell.js ← modern 外壳（buildGeneralSections / 卡片�
 - `check` **2170/2170**（10 步）
 - 外壳单测 **14/14**
 - i18n **560 键 / 0 死键**
+
+---
+
+## F-261 · popup 的语言名 / 服务名 / 状态占位不跟随界面语言（v0.0.282）
+
+### 缺陷 1：`interfaceLanguage()` 只看浏览器语言
+
+```ts
+// src/ui/popup/index.ts（修复前）
+function interfaceLanguage(): string {
+  return chrome.i18n.getUILanguage() || 'zh-CN'   // ← 浏览器语言，忽略配置
+}
+```
+
+该值传给 `languageLabel(code, uiLanguage)` ⇒ **popup 的语言下拉名永远是浏览器语言**：
+
+```
+用户把界面语言切到英文后，popup 仍显示：
+  自动检测 / 简体中文 / 英语 (English)
+```
+
+**原版证据**：`popup.js:83946` 用的是 `ctx.config.interfaceLanguage`（**配置项**），
+不是浏览器语言。
+
+**修复**：配置优先、浏览器兜底；配置在 `applyConfiguredInterfaceLocale()` 里
+读回后缓存（避免每次渲染发消息）。
+
+修复后：`Auto Detect` / `Simplified Chinese (简体中文)`。
+
+### 缺陷 2：免费引擎名硬编码在后台
+
+```ts
+// src/background/services/resolver.ts
+const FREE_LABELS: Record<string, string> = { google: '谷歌翻译', bing: '微软翻译' }
+```
+
+Service Worker 没有 DOM / `chrome.i18n` 的多语言表可读 ⇒ 只能返回**固定中文**。
+popup 直接用 `service.name` ⇒ 英文界面下仍显示「谷歌翻译」「微软翻译」。
+
+**原版证据**（`locales/*.json`）：
+
+| 键 | zh-CN | en |
+|---|---|---|
+| `translationServices.google` | 谷歌翻译 | Google Translate |
+| `translationServices.bing` | 微软翻译 | Microsoft Translator |
+
+**修复**：popup 侧 `freeServiceLabel(id)` 按 id 走 `t()`；后台的 `FREE_LABELS`
+只作为**非 UI 场景**的回退（日志/错误信息）。
+
+### 缺陷 3：状态条 HTML 占位是「已译 0 段」
+
+`popup.html` 里 `<span id="page-status-compact">已译 0 段</span>`。
+`renderPageStatus()` 虽然已 i18n 化（F-259），但 **无活动标签页时它不渲染**
+⇒ 用户首屏看到中文占位。
+
+**修复**：占位留空，首次 `renderPageStatus()` 填充。审计脚本里
+`page-status-compact` 的「动态文案白名单」随之移除（不再需要）。
+
+### 测试断言同步（契约化）
+
+| 测试 | 旧断言 | 新断言 |
+|---|---|---|
+| 无 tabId 时状态不渲染 | `/已译 0 段/` | `''` |
+| 自绘服务下拉文案 | `'bing'` | `'微软翻译'`（走 i18n） |
+| 初始状态写入 | `/已译 0 段/` | 「非空且**不含 `{1}`**」 |
+
+最后一条刻意不写死语言：**验证「占位符被替换」这个契约**，而不是某个语言的取值。
+
+### 验证
+
+- 真机（界面语言 = en）：popup 正文**零中文**（唯一的中文是
+  `Simplified Chinese (简体中文)` —— `languageLabel` 的 `native` 字段，原版同款）
+- `check` **2170/2170**（10 步）
+- `audit:ui-controls` **6 维度全绿**
+- i18n **562 键 / 0 死键**
