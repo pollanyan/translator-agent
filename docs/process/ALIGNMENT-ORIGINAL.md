@@ -22921,3 +22921,89 @@ rg 'immersive-translate-tooltip' content_main.js | rg -v 'css'   # → 0（无 J
 - `npm run build` 通过
 - 真实扩展 `getComputedStyle` 三主题实测通过
 - `check` 13 步全绿
+
+---
+
+## F-310 · TokenFree AI 翻译端到端验证 + 一处**误判自我纠正**（v0.0.335）
+
+> **用户要求**（2026-12-07）：「原插件与新插件都配置了 TokenFree，用于 AI 翻译，你找机会也对比测试一下」
+
+### 结论先说：**没有产品缺陷**
+
+我一度以为发现「自定义 provider 的 `apiKey` 从不被读取」的 BUG 并改了代码，
+**验证后确认是误判，已回退**（`git diff` 确认 `resolver.ts` 无改动）。
+
+### 误判链条（值得记）
+
+| 步骤 | 观察 | 我的错误推断 |
+|---|---|---|
+| 1 | `custom-provider.ts:83` 有 `apiKey: z.string()` | 以为 `customProviderSchema` 允许存 key |
+| 2 | `resolveService` 只读 `ctx.credentials[id].apiKey` | 以为「provider 里的 key 被忽略」 |
+| 3 | 手工构造 provider 带 `apiKey` → 直连返回 `text:[""]` | 以为证实了 BUG |
+| 4 | 改了 resolver 加了回退 | — |
+| 5 | **回退修复后测试仍通过** | ← 这里发现测试抓不到，开始怀疑 |
+| 6 | 查 `custom-provider.ts:83` 的归属 | **那是 `credentialSchema`，不是 `customProviderSchema`** |
+| 7 | 查 UI | `options/index.ts:918` / `:2227` **已有 `credential:set`** ✅ |
+| 8 | 单独验证：provider 无 key + credentials 空 → `text:[""]`；provider 带 key 也 `text:[""]` | **证明 resolver 确实不读 provider.apiKey —— 但这是设计** |
+
+### 正确的设计（`SPEC §4.7`）
+
+- **凭据**存在独立键 `immersiveTranslateCredentials`（`credentialSchema`），**不进 sync**
+- **provider 记录**（`immersiveTranslateCustomProviders`）只存端点/协议/模型，**不存 key**
+- UI 添加/编辑 provider 时**显式**调 `credential:set` 同步写入
+
+⇒ 我的测试脚本只写了 provider 却没调 `credential:set`，**违反了真实 UI 流程**。
+之前某次「成功」是因为同一 profile 里前一轮测试已把 credential 写进去了（脏状态）。
+
+### 教训
+
+**手工构造 storage 做端到端测试，必须走与 UI 相同的写入路径**（这里 = 同时写 provider + credential）。
+否则测出的「BUG」其实是测试的错。
+
+> 这是本会话第 6 次「我以为的数据形状与真实不符」：
+> F-268 通配 / F-274 坏 JSON / F-282 range 落点 / F-283 语言码正则 / F-285 source 校验 / **F-310 schema 归属**。
+
+### 正面产出：TokenFree 端到端验证通过
+
+走**正确流程**（provider + credential）后，我方 AI 翻译完全可用：
+
+| 调用 | 结果 |
+|---|---|
+| `translate:with-service`（1 段）| `{"ok":true,...,"text":["你好，世界"]}` ✅ |
+| `translate:with-service`（2 段）| `{"text":["你好","世界"]}` ✅ |
+| 带 AI context（2 段）| `{"text":["你好","世界"]}` ✅ |
+| 网页端到端（`translate:page`）| `wrappers: 9`（译文节点已插入）✅ |
+
+### TokenFree 网关侧独立验证
+
+直接 `POST /v1/chat/completions`（我方 prompt 逐字）：
+
+| 模型 | 耗时 | 译文 |
+|---|---:|---|
+| `opencode/mimo-v2.6-flash-free` | 6.7s | 我们很高兴地宣布一项让阅读更轻松的新功能。 |
+| `opencode/deepseek-v4.1-flash-free` | 6.4s | 我们很高兴地宣布一项让阅读更轻松的新功能。 |
+| `opencode/iceman-free` | 12.2s | 我们很高兴地宣布一项新功能，让阅读变得更加轻松。 |
+
+**三个模型都正确翻译**（含 `%%` 段落分隔符保持）。
+
+### 关于「原版 vs 我方 TokenFree 对比」
+
+原版侧仍受 **F-307** 记录的**首启 onboarding** 阻塞（远端页面，本地无法标记完成）。
+
+### 一个**建议**（非 BUG）
+
+配错 `apiProtocol`（写 `"openai"`）时，`provider:list` 返回明确诊断：
+
+```json
+{"diagnostics":[{"path":"customProviders[0]",
+  "message":"Invalid option: expected one of \"openai-chat-completions\"|..."}]}
+```
+
+但 **UI 上只看到「服务不可用」**，用户不知道该改哪个字段。
+⇒ 建议把 `diagnostics` 渲染成设置页提示条（待做）。
+
+### 验证
+
+- `resolver.ts` **已回退**（`git diff` 无改动）—— 无代码变更
+- 真实扩展 + TokenFree 网关：1 段/2 段/带 context 三种调用全部返回正确译文
+- `check` 13 步全绿
