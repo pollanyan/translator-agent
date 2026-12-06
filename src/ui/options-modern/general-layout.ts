@@ -223,13 +223,23 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
   //   用 `div` 会多出 2px 行高（41 → 43）。切行只对含开关的行成立，
   //   其余（选择器行）原版同样是 `label`。
   const isWebpageRow = rowClass?.includes('webpage-row') ?? false
+  // ⚠️ 2026-12-07（F-318）：原版网页区的**开关行**是
+  //   `label.settings-v2-webpage-row.settings-v2-switch-setting`（真机实测；
+  //   `options-v2.css:1612` `.settings-v2-switch-setting > :first-child { flex:1;
+  //   min-width:0; max-width:500px }` —— 它把文案区限制在 500px 内）。
+  //   此前我校只写了 `settings-v2-webpage-row`，**丢掉了修饰类** ⇒ 文案区没有
+  //   `max-width:500px` 约束（长说明会撑开、把开关挤到右边）。
+  //   判定依据：行内直接含 `input[type=checkbox][role=switch]`（不是选择器行）。
+  const hasSwitch = rowClass?.includes('webpage-row')
+    ? row.querySelector(':scope > input[type="checkbox"]') !== null
+    : false
   const modernRow = createEl(
     isWebpageRow ? 'label' : 'div',
     // 原版数字行 = `webpage-row number-setting-row`（`options-v2-webpage.css:4`），
     // 不是 `general-row` —— copy 要用网页区的裸 `<span>`（gap 2，行高 41）。
     isNumberRow
       ? `${rowClass ?? 'settings-v2-general-row'} settings-v2-number-setting-row`
-      : (rowClass ?? 'settings-v2-general-row'),
+      : `${rowClass ?? 'settings-v2-general-row'}${hasSwitch ? ' settings-v2-switch-setting' : ''}`,
   )
   if (row.hidden) modernRow.hidden = true
   if (row.id) modernRow.dataset.conditionalRow = row.id

@@ -4,6 +4,60 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.343 — 2026-12-07
+
+fix: 「翻译网页标题」行缺说明文字 + 开关行缺 settings-v2-switch-setting 修饰类（ALIGNMENT F-318）。
+
+**发现方式**
+
+跑 tools/audit-options-vs-original.mjs 双侧导出 + 逐卡 diff。
+基本设置页报 5 张卡有「缺行」，逐条真机核实后：
+
+  原译文排序/开启学习模式/近似语言译文区分  误报 —— 全在「阅读方式」卡内
+  长段落自动换行/译文加载样式              误报 —— 在「段落与加载」
+  翻译网页标题/检测页面语言                 误报（行有无）+ 真差异（行内容）
+  站内页面自动翻译                          误报 —— 在「连续翻译」
+  启用右键菜单项/最少字符数/首屏预翻译/页面底部 误报 —— 在「高级选项」
+
+⇒ 提取器的「缺行」绝大多数是卡片边界误判，必须真机核对后才能定性。
+
+**真差异 1：「翻译网页标题」缺说明文字**
+
+原版：<span><strong>翻译网页标题</strong><small>翻译后同步更新浏览器标签页标题</small></span>
+我方：<label for=...>翻译网页标题</label>   ← 缺 small
+
+文案来源 settingsV2.webpage.isTranslateTitleDescription
+（en = "When enabled, the webpage title will be translated"）。
+用户看不到说明就不知道这个开关到底做什么。
+
+**真差异 2：开关行缺 settings-v2-switch-setting**
+
+原版网页区开关行带修饰类，CSS options-v2.css:1612：
+  .settings-v2-switch-setting > :first-child { flex:1; min-width:0; max-width:500px }
+它把文案区限制在 500px 内 —— 长说明不会撑开、把开关挤到右边。
+
+我方 modernizeRow 重建行时只写了 settings-v2-webpage-row。
+注释里明明写着「原版带 .settings-v2-switch-setting 修饰」，但代码没实现。
+
+**修复**
+
+① HTML 行结构改成原版 <label> + <span><strong><small>
+② general-layout.ts::modernizeRow 按行内是否直接含 input[type=checkbox] 判定，
+   补上 settings-v2-switch-setting
+③ i18n 新增 ui_a7f3c118（en 用原版逐字，zh 用原版），sync-locales 派生 22 语言
+   ⇒ 591 键
+
+**真机验证（修复后）**
+
+原版与我方的 <label> 标签类型、类名、<span><strong><small> 结构、
+文案全部一致。
+
+**验证**
+
+完整单测 2333/2333
+verify:i18n 591 键 / 0 死键
+13 步门禁全绿 + 双 tsc
+版本 0.0.342 → 0.0.343
 ## 0.0.342 — 2026-12-07
 
 docs: 全界面 7 路由并排复核 + about.help / about.community 排除证据补齐（ALIGNMENT F-317）。

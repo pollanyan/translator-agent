@@ -764,10 +764,27 @@
                 <input type="number" id="ad-line-break-count" min="0" step="1" />
               </div>
             </div>
-            <div class="row" data-settings-target="advanced.translate-title" data-v2-card="area">
-              <label for="ad-translate-title" data-i18n="ui_96ac6039">翻译网页标题</label>
-              <input type="checkbox" id="ad-translate-title" class="inline" role="switch" />
-            </div>
+            <!-- 行结构照原版（真机 `settings-v2-webpage-row settings-v2-switch-setting`）：
+                 `<span><strong>标题</strong><small>说明</small></span><input type=checkbox role=switch>`。
+                 ⚠️ 此前我方缺 `<small>` 说明 —— 原版文案 `settingsV2.webpage.isTranslateTitleDescription`
+                 = 「翻译后同步更新浏览器标签页标题」（locales/zh-CN.json），用户不知道这个开关到底做什么。 -->
+            <label
+              class="settings-v2-webpage-row settings-v2-switch-setting row"
+              data-settings-target="advanced.translate-title"
+              data-v2-card="area"
+              tabindex="-1"
+            >
+              <span>
+                <strong data-i18n="ui_96ac6039">翻译网页标题</strong>
+                <small data-i18n="ui_a7f3c118">翻译后同步更新浏览器标签页标题</small>
+              </span>
+              <input
+                type="checkbox"
+                id="ad-translate-title"
+                role="switch"
+                aria-label="翻译网页标题"
+              />
+            </label>
             <div
               class="row"
               data-settings-target="advanced.same-language-check"

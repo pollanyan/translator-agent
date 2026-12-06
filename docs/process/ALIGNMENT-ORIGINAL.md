@@ -23573,3 +23573,109 @@ function Gk(e) {
 - 真机 7 路由 × 2 侧全量扫描，缺口零新增
 - 完整单测 **2333/2333**
 - 13 步门禁全绿
+
+---
+
+## F-318 · 「翻译网页标题」行缺说明文字 + 开关行缺 `settings-v2-switch-setting` 修饰类（v0.0.343）
+
+### 发现方式
+
+跑 `tools/audit-options-vs-original.mjs` 双侧导出 + 逐卡 diff。
+`基本设置` 页报 5 张卡有「缺行」，逐条真机核实后：
+
+| 报缺 | 真相 |
+|---|---|
+| 原译文排序 / 开启学习模式 / 近似语言译文区分 | **误报** —— 全在「阅读方式」卡内，提取器卡片边界切错 |
+| 长段落自动换行 / 译文加载样式 | **误报** —— 在「段落与加载」|
+| 翻译网页标题 / 检测页面语言 | **误报**（行的有无）**+ 真差异**（行的内容，见下）|
+| 站内页面自动翻译 | **误报** —— 在「连续翻译」|
+| 启用右键菜单项 / 最少字符数 / 首屏预翻译 / 页面底部 | **误报** —— 在「高级选项」|
+
+**⇒ 提取器的「缺行」绝大多数是卡片边界误判，必须真机核对后才能定性。**
+
+### 真差异 1：「翻译网页标题」缺说明文字
+
+原版（真机 `options-modern.html#general`）：
+
+```html
+<label class="settings-v2-webpage-row settings-v2-switch-setting"
+       data-settings-target="advanced.translate-title" tabindex="-1">
+  <span><strong>翻译网页标题</strong><small>翻译后同步更新浏览器标签页标题</small></span>
+  <input type="checkbox" role="switch">
+</label>
+```
+
+我方（修前）：
+
+```html
+<div class="row" data-settings-target="advanced.translate-title">
+  <label for="ad-translate-title">翻译网页标题</label>
+  <input type="checkbox" id="ad-translate-title" class="inline" role="switch" />
+</div>
+```
+
+**缺 `<small>` 说明。** 文案来源 `settingsV2.webpage.isTranslateTitleDescription`
+（`locales/zh-CN.json` / `en.json` = "When enabled, the webpage title will be translated"）。
+用户看不到说明就不知道这个开关到底做什么。
+
+### 真差异 2：开关行缺 `settings-v2-switch-setting`
+
+原版网页区**开关行**带修饰类 `settings-v2-switch-setting`，CSS：
+
+```css
+/* options-v2.css:1612 */
+.settings-v2-switch-setting > :first-child { flex: 1; min-width: 0; max-width: 500px; }
+```
+
+**它把文案区限制在 500px 内** —— 长说明不会撑开、把开关挤到右边。
+
+我方 `modernizeRow` 重建行时只写了 `settings-v2-webpage-row`。
+**注释里明明写着「原版带 `.settings-v2-switch-setting` 修饰」，但代码没实现。**
+
+### 修复
+
+**① HTML**：行结构改成原版的 `<label>` + `<span><strong><small>`：
+
+```html
+<label class="settings-v2-webpage-row settings-v2-switch-setting row"
+  data-settings-target="advanced.translate-title" data-v2-card="area" tabindex="-1">
+  <span>
+    <strong data-i18n="ui_96ac6039">翻译网页标题</strong>
+    <small data-i18n="ui_a7f3c118">翻译后同步更新浏览器标签页标题</small>
+  </span>
+  <input type="checkbox" id="ad-translate-title" role="switch" aria-label="翻译网页标题" />
+</label>
+```
+
+**② `general-layout.ts::modernizeRow`**：按行内是否直接含
+`input[type=checkbox]` 判定，补上 `settings-v2-switch-setting`：
+
+```ts
+const hasSwitch = rowClass?.includes('webpage-row')
+  ? row.querySelector(':scope > input[type="checkbox"]') !== null
+  : false
+const modernRow = createEl(isWebpageRow ? 'label' : 'div',
+  isNumberRow ? `${rowClass} settings-v2-number-setting-row`
+              : `${rowClass}${hasSwitch ? ' settings-v2-switch-setting' : ''}`)
+```
+
+**③ i18n**：新增 `ui_a7f3c118`（`en` 用原版逐字 `When enabled, the webpage title
+will be translated`，`zh` 用原版 `翻译后同步更新浏览器标签页标题`），
+`scripts/sync-locales.mjs` 派生 22 语言 ⇒ 591 键。
+
+### 真机验证（修复后）
+
+```html
+原版: <label class="settings-v2-webpage-row settings-v2-switch-setting" ...>
+      <span><strong>翻译网页标题</strong><small>翻译后同步更新浏览器标签页标题</small></span>
+我方: <label class="settings-v2-webpage-row settings-v2-switch-setting" ...>
+      <span><strong>翻译网页标题</strong><small>翻译后同步更新浏览器标签页标题</small></span>
+```
+
+**标签类型、类名、文案全部一致。**
+
+### 验证
+
+- 完整单测 **2333/2333**
+- `verify:i18n` **591 键 / 0 死键**
+- 13 步门禁全绿 + 双 tsc

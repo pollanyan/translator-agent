@@ -59,6 +59,18 @@
   "cmdOpenAiWritingModal": {
     "message": "Open AI Write on the current page"
   },
+  "ui_008465b5": {
+    "message": "Set the key and behavior for hover translation.",
+    "description": "设置悬停翻译的按键与开关"
+  },
+  "ui_00a954d3": {
+    "message": "Open Settings Page",
+    "description": "打开设置页"
+  },
+  "ui_00c82bea": {
+    "message": "The remote catalog is unavailable; glossaries already on this device are still shown.",
+    "description": "远端目录暂不可用，仍显示本机已有的术语库。"
+  },
   "ui_010f69ea": {
     "message": "API key saved; leave blank to keep it unchanged",
     "description": "已保存密钥，留空则保持不变"
@@ -74,6 +86,10 @@
   "ui_0354fca2": {
     "message": "Current configuration preview",
     "description": "当前配置预览"
+  },
+  "ui_03ce7e35": {
+    "message": "Services & features",
+    "description": "服务及能力"
   },
   "ui_04446bb5": {
     "message": "Press this shortcut to automatically translate any text under the mouse pointer on the page. Press again to turn off this auto-translation feature.",
@@ -107,6 +123,10 @@
     "message": "Auto translate",
     "description": "自动翻译"
   },
+  "ui_084b4cb6": {
+    "message": "Continuous translation",
+    "description": "连续翻译"
+  },
   "ui_08f4f39e": {
     "message": "Created {1}",
     "description": "已创建 $1"
@@ -118,6 +138,14 @@
   "ui_0ae1f4b3": {
     "message": "Maximum number of characters allowed per sentence after line breaks",
     "description": "换行后，每句话允许的最大字符数量"
+  },
+  "ui_0ae52314": {
+    "message": "Provider server error ({1}). Please try again later.",
+    "description": "提供商服务端错误（{1}），请稍后重试。"
+  },
+  "ui_0b03337a": {
+    "message": "Translation tools",
+    "description": "翻译入口"
   },
   "ui_0e61bb6e": {
     "message": "Always translate {1} pages",
@@ -143,6 +171,14 @@
     "message": "Review the merged, effective configuration",
     "description": "查看合并后的实际配置内容"
   },
+  "ui_10d3fa50": {
+    "message": "Show in-product usage guides and hints",
+    "description": "显示功能使用引导和操作提示"
+  },
+  "ui_10ffe321": {
+    "message": "Smart term extraction",
+    "description": "智能提取术语"
+  },
   "ui_1306e362": {
     "message": "Translate the paragraph directly",
     "description": "直接翻译该段"
@@ -159,6 +195,18 @@
     "message": "Translation cache",
     "description": "翻译缓存"
   },
+  "ui_16434975": {
+    "message": "AI Enhanced Translation",
+    "description": "AI 精翻"
+  },
+  "ui_168dc8dc": {
+    "message": "Network request failed. Check the API address and your connection.",
+    "description": "网络请求失败，请检查 API 地址与网络连接。"
+  },
+  "ui_173b0dba": {
+    "message": "Manage sites",
+    "description": "管理网站"
+  },
   "ui_1855fb69": {
     "message": "Max paragraphs per request in Compatible mode; 4 is the default and recommended value.",
     "description": "兼容模式每次请求的最大段落数，默认并建议使用 4"
@@ -170,6 +218,14 @@
   "ui_19398128": {
     "message": "System Prompt",
     "description": "系统提示词"
+  },
+  "ui_195e9a2c": {
+    "message": "Help improve the experience",
+    "description": "协助改善用户体验"
+  },
+  "ui_1966ba1b": {
+    "message": "60 minutes",
+    "description": "60 分钟"
   },
   "ui_19762f92": {
     "message": "Restore Default Models",
@@ -279,6 +335,14 @@
     "message": "+ Alt to translate / restore this paragraph",
     "description": "+ Alt 翻译/还原该段"
   },
+  "ui_24254ee9": {
+    "message": "Settings could not be read and were reset to defaults. Your previous settings may have been lost; please reconfigure.",
+    "description": "配置读取异常，已恢复为出厂设置。你的原有设置可能已丢失，请重新配置。"
+  },
+  "ui_24722b0e": {
+    "message": "Webpage & subtitles",
+    "description": "页面与字幕"
+  },
   "ui_2606e4c8": {
     "message": "You can add rules to disable selection translation on specific sites.",
     "description": "可为特定网站设置规则，禁止在该网站使用划词翻译。"
@@ -291,9 +355,17 @@
     "message": "Hover Translation",
     "description": "悬停翻译"
   },
+  "ui_275a83e3": {
+    "message": "Panel failed to initialize. Reopen it or restart the browser.",
+    "description": "面板初始化失败，请重新打开或重启浏览器"
+  },
   "ui_291952a2": {
     "message": "Clear cache",
     "description": "清除缓存"
+  },
+  "ui_2943955f": {
+    "message": "Enable text selection translation",
+    "description": "启用划词翻译"
   },
   "ui_296e81bb": {
     "message": "Check whether the page language matches the target language",
@@ -351,6 +423,10 @@
     "message": "Selected text translation",
     "description": "划词翻译"
   },
+  "ui_2d338d66": {
+    "message": "Microsoft Translator",
+    "description": "微软翻译"
+  },
   "ui_2d3e4f50": {
     "message": "Unique id starting with a lowercase letter; auto-generated from the display name when left blank.",
     "description": "以小写字母开头的唯一标识；留空则按显示名称自动生成"
@@ -358,6 +434,10 @@
   "ui_2d6f8c14": {
     "message": "Always translate",
     "description": "总是翻译"
+  },
+  "ui_2d8168f7": {
+    "message": "AI Terms",
+    "description": "AI 术语库"
   },
   "ui_2d8f6a43": {
     "message": "Translate whole page",
@@ -430,6 +510,10 @@
   "ui_3755f56f": {
     "message": "Delete",
     "description": "删除"
+  },
+  "ui_378a5408": {
+    "message": "Advanced options",
+    "description": "高级选项"
   },
   "ui_383c3d39": {
     "message": "Saving…",
@@ -507,6 +591,10 @@
     "message": "Glossary is empty (falls back to built-in default pairs when enabled)",
     "description": "术语库为空（启用后将回退到内置默认术语表）"
   },
+  "ui_3c9e1f58": {
+    "message": "Cancel",
+    "description": "取消"
+  },
   "ui_3cecc854": {
     "message": "Couldn’t save. Try again.",
     "description": "保存失败，请重试"
@@ -515,9 +603,25 @@
     "message": "+ Shift to translate / restore this paragraph",
     "description": "+ Shift 翻译/还原该段"
   },
+  "ui_3d865862": {
+    "message": "Show extracted terms",
+    "description": "显示提取结果"
+  },
   "ui_3d9c6e24": {
     "message": "Always translate",
     "description": "总是翻译"
+  },
+  "ui_3db65e09": {
+    "message": "Translate the hovered paragraph while held.",
+    "description": "按住时翻译鼠标所在段落。"
+  },
+  "ui_3dc50c5e": {
+    "message": "AI translation extracts terms automatically for later passages on this page so the wording stays consistent. Body text is translated in order and may be slightly slower. Requires batch translation \"enhanced mode\" and uses about 30% more tokens.",
+    "description": "AI 翻译时自动提取术语，用于当前网页的后续翻译，保持译法一致；正文会依次翻译，速度可能稍慢。需开启批量翻译“增强模式”，额外消耗约 30% 的 Token。"
+  },
+  "ui_3dcc249b": {
+    "message": "This provider does not expose a /models endpoint (404). Add models manually.",
+    "description": "该提供商不提供 /models 列表端点（404），请手动添加模型。"
   },
   "ui_3e7a5c91": {
     "message": "Translate to the page bottom immediately",
@@ -599,6 +703,14 @@
     "message": "No matching settings found",
     "description": "没有找到相关设置"
   },
+  "ui_458bb1c1": {
+    "message": "Main content",
+    "description": "主要内容"
+  },
+  "ui_45c63c09": {
+    "message": "Built-in AI experts",
+    "description": "内置 AI 专家"
+  },
   "ui_46f34c6b": {
     "message": "Max requests per second",
     "description": "每秒最大请求数"
@@ -651,6 +763,10 @@
     "message": "Background color",
     "description": "背景颜色"
   },
+  "ui_4a8bb8ab": {
+    "message": "Display mode",
+    "description": "显示模式"
+  },
   "ui_4a8c3e17": {
     "message": "Follow system",
     "description": "跟随系统"
@@ -695,6 +811,10 @@
     "message": "Resetting saves a snapshot of the current configuration, clears local settings and the translation cache, and may overwrite the account's cloud configuration.",
     "description": "重置会保存当前配置历史、清理本地配置和翻译缓存，且可能覆盖账户云端配置。"
   },
+  "ui_4ca624a6": {
+    "message": "Privacy",
+    "description": "隐私说明"
+  },
   "ui_4d0b4688": {
     "message": "Cancel",
     "description": "取消"
@@ -702,6 +822,10 @@
   "ui_4d69dbdf": {
     "message": "Source text",
     "description": "原文"
+  },
+  "ui_4d7295f9": {
+    "message": "Common actions",
+    "description": "常用操作"
   },
   "ui_4d7c9e28": {
     "message": "Search website rules",
@@ -731,6 +855,10 @@
     "message": "Result behavior",
     "description": "结果行为"
   },
+  "ui_4f55ee1e": {
+    "message": "Details",
+    "description": "详情"
+  },
   "ui_4f77c3b0": {
     "message": "Invalid API URL. It must start with http(s)://.",
     "description": "API 地址不合法，请以 http(s):// 开头。"
@@ -759,6 +887,10 @@
     "message": "Save settings to a local file or restore them from one",
     "description": "将设置保存到本地文件，或从文件恢复"
   },
+  "ui_52eb6787": {
+    "message": "These settings affect translation performance and content processing. Only change them when needed.",
+    "description": "这些设置会影响翻译性能与内容处理方式，建议仅在需要时调整。"
+  },
   "ui_532a64e1": {
     "message": "Add Model",
     "description": "添加模型"
@@ -775,6 +907,10 @@
     "message": "Invalid configuration file",
     "description": "配置格式错误"
   },
+  "ui_5454fea0": {
+    "message": "Free translation service",
+    "description": "免费翻译服务"
+  },
   "ui_5832a3ff": {
     "message": "Trigger effect",
     "description": "触发效果"
@@ -790,6 +926,10 @@
   "ui_58dcb896": {
     "message": "e.g. translation service, glossary, prompts",
     "description": "例如：翻译服务、术语库、提示词"
+  },
+  "ui_5969ecad": {
+    "message": "No restorable glossary conflict snapshots.",
+    "description": "当前没有可恢复的术语库冲突快照。"
   },
   "ui_5999aadf": {
     "message": "History source: reset settings",
@@ -899,6 +1039,14 @@
     "message": "Useful for rewriting or explaining content in the same language",
     "description": "适合需要改写或解释同语言内容的场景"
   },
+  "ui_607d8ea5": {
+    "message": "Entire webpage",
+    "description": "网页全部区域"
+  },
+  "ui_60ba69ea": {
+    "message": "Quick actions",
+    "description": "便捷操作"
+  },
   "ui_622e51a5": {
     "message": "Default font",
     "description": "默认字体"
@@ -906,6 +1054,14 @@
   "ui_647e0016": {
     "message": "Translation",
     "description": "译文"
+  },
+  "ui_649a24b7": {
+    "message": "Hold key to translate",
+    "description": "按住按键翻译"
+  },
+  "ui_64beb753": {
+    "message": "Sites supporting smart term extraction",
+    "description": "已支持智能提取术语的网站"
   },
   "ui_64f2707b": {
     "message": "Toggle translation-only",
@@ -923,6 +1079,10 @@
     "message": "• {1} — {2}",
     "description": "• $1 — $2"
   },
+  "ui_6606fcb0": {
+    "message": "Request timed out. Check your network or API address.",
+    "description": "请求超时，请检查网络或 API 地址。"
+  },
   "ui_668a04c9": {
     "message": "Delete this glossary row",
     "description": "删除此术语行"
@@ -930,6 +1090,10 @@
   "ui_688e24ab": {
     "message": "Missing element #{1}",
     "description": "缺少元素 #$1"
+  },
+  "ui_68c3025c": {
+    "message": "Google Translate",
+    "description": "谷歌翻译"
   },
   "ui_6a1f8e34": {
     "message": "Restore only",
@@ -999,6 +1163,10 @@
     "message": "XiangYi · Page Turner - AI Bilingual Web Translation — Settings",
     "description": "象译 · 翻页通事 - AI 双语网页翻译 — 设置"
   },
+  "ui_6d48c4a8": {
+    "message": "General preferences",
+    "description": "通用偏好"
+  },
   "ui_6d8f2a31": {
     "message": "Currently in use: {1}",
     "description": "当前实际使用：{1}"
@@ -1014,6 +1182,10 @@
   "ui_6e2f9c48": {
     "message": "Search language rules",
     "description": "搜索语言规则"
+  },
+  "ui_6e2f9d14": {
+    "message": "Directly control whether specific languages are auto-translated. A language can be in only one state; adding it to one side removes it from the other.",
+    "description": "直接控制特定语言是否自动翻译；同一语言只能属于一种状态；加入一侧时会自动从另一侧移除"
   },
   "ui_6e3a9b27": {
     "message": "Auto-translation behaviour",
@@ -1043,6 +1215,10 @@
     "message": "System built-in dotted lines",
     "description": "系统自带点状下划线"
   },
+  "ui_72f524f1": {
+    "message": "Could not display the current configuration. Please close and try again.",
+    "description": "无法显示当前配置，请关闭后重试。"
+  },
   "ui_73cd1ab0": {
     "message": "Current combination: hold {key} + hover text",
     "description": "当前组合：按住 {key} + 悬停文本"
@@ -1058,6 +1234,10 @@
   "ui_775ea1f2": {
     "message": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。",
     "description": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post."
+  },
+  "ui_7826e023": {
+    "message": "Import/Export",
+    "description": "导入/导出"
   },
   "ui_7873cd68": {
     "message": "Toggle blur effect (learning mode)",
@@ -1087,6 +1267,10 @@
     "message": "Trigger effect",
     "description": "触发效果"
   },
+  "ui_7a3d2f91": {
+    "message": "Manage the sites that use the \"{theme}\" translation style. If several styles match at once, the first match wins.",
+    "description": "管理使用「默认样式」译文样式的网址。若多个样式同时匹配，将使用第一个匹配的样式。"
+  },
   "ui_7a6197dd": {
     "message": "page.",
     "description": "页面中更改。"
@@ -1094,6 +1278,10 @@
   "ui_7aa1097c": {
     "message": "Deleted {1}",
     "description": "已删除 $1"
+  },
+  "ui_7ab6b9b0": {
+    "message": "Reading mode",
+    "description": "阅读方式"
   },
   "ui_7b133234": {
     "message": "International site. For the China site, change the API URL to {1}",
@@ -1170,6 +1358,10 @@
   "ui_7dc23478": {
     "message": "Bilingual",
     "description": "双语对照"
+  },
+  "ui_7dcc4b78": {
+    "message": "Manage rules",
+    "description": "管理规则"
   },
   "ui_7debf9cb": {
     "message": "Settings",
@@ -1275,6 +1467,10 @@
     "message": "Restored this historical configuration",
     "description": "已恢复该历史配置"
   },
+  "ui_857e0b9d": {
+    "message": "Highlight applied terms",
+    "description": "显示已生效术语"
+  },
   "ui_85f190d8": {
     "message": "Selection translation sends the selected text to an AI model, so only built-in model services are supported (not non-model or custom AI services).",
     "description": "划词翻译会将选中的词句发送给 AI 大模型生成翻译结果，因此目前仅支持内置大模型服务，不支持非大模型翻译服务或自定义 AI 模型。"
@@ -1306,6 +1502,10 @@
   "ui_88c770f0": {
     "message": "Triggered by hover",
     "description": "鼠标悬停触发"
+  },
+  "ui_89634bf9": {
+    "message": "The local translation cache reduces repeated requests; improvement data never includes page content.",
+    "description": "本地翻译缓存用于减少重复请求；体验改进数据不包含网页正文。"
   },
   "ui_899cac8d": {
     "message": "Hover a paragraph and press the shortcut on the right to translate it",
@@ -1343,6 +1543,10 @@
     "message": "(no matches field)",
     "description": "（无 matches 字段）"
   },
+  "ui_8c3a079a": {
+    "message": "5 minutes",
+    "description": "5 分钟"
+  },
   "ui_8c3f1b74": {
     "message": "Global default",
     "description": "全局默认"
@@ -1370,6 +1574,10 @@
   "ui_8d5f3b24": {
     "message": "Auto-translation rule priority",
     "description": "自动翻译规则优先级"
+  },
+  "ui_8d631cd6": {
+    "message": "View the full site list, or report a site that needs support",
+    "description": "查看完整站点列表，或反馈需要适配的网站"
   },
   "ui_8d7675fb": {
     "message": "Enable Rich Text Translation",
@@ -1467,6 +1675,14 @@
     "message": "Enhanced",
     "description": "增强模式"
   },
+  "ui_9a091914": {
+    "message": "No custom glossaries yet.",
+    "description": "尚未创建自定义术语库。"
+  },
+  "ui_9b0c6c78": {
+    "message": "More",
+    "description": "更多"
+  },
   "ui_9b3e7a15": {
     "message": "Websites not auto-translated",
     "description": "不自动翻译的网址"
@@ -1519,6 +1735,10 @@
     "message": "No AI experts created yet",
     "description": "尚未创建 AI 专家"
   },
+  "ui_9dcd4f7a": {
+    "message": "Product notifications",
+    "description": "产品通知"
+  },
   "ui_9ded41ac": {
     "message": "Original and translation order",
     "description": "原译文排序"
@@ -1550,6 +1770,10 @@
   "ui_a05b8bcb": {
     "message": "Save All Settings",
     "description": "一键保存全部配置"
+  },
+  "ui_a06a86d8": {
+    "message": "10 minutes",
+    "description": "10 分钟"
   },
   "ui_a0ef2a63": {
     "message": "Translation mask refers to the blur effect in the translation style (learning mode). When activated, it temporarily applies a blur effect to the translated text, facilitating learning",
@@ -1587,6 +1811,22 @@
     "message": "Include glossaries",
     "description": "包含术语库"
   },
+  "ui_a6627a7f": {
+    "message": "Pin the wording of proper nouns and common terms so your whole text stays consistent. Works with AI translation services only; glossaries do not apply to Google, Microsoft and other machine translation services. Turn off glossaries you do not need when naturalness matters more.",
+    "description": "固定专有名词和常用词的译法，让全文用词保持一致。仅在 AI 翻译服务中生效，术语库不适用于 Google、Microsoft 等机器翻译服务。译文自然度优先时，可暂时关闭不需要的术语库。"
+  },
+  "ui_a7ac0a03": {
+    "message": "Glossary conflict records",
+    "description": "术语库冲突记录"
+  },
+  "ui_a7f3c118": {
+    "message": "When enabled, the webpage title will be translated",
+    "description": "翻译后同步更新浏览器标签页标题"
+  },
+  "ui_a9cfe055": {
+    "message": "Enable local translation cache (reduces requests for repeated paragraphs)",
+    "description": "开启本地翻译缓存（减少重复段落的翻译请求）"
+  },
   "ui_ab7f1478": {
     "message": "Translation display style",
     "description": "译文显示样式"
@@ -1618,6 +1858,10 @@
   "ui_ad9cc268": {
     "message": "Concurrency",
     "description": "并发数"
+  },
+  "ui_aeb332f4": {
+    "message": "Learn how we handle and protect your data",
+    "description": "了解我们如何处理和保护您的数据"
   },
   "ui_afa64490": {
     "message": "wavy lines",
@@ -1662,6 +1906,10 @@
   "ui_b50d4d83": {
     "message": "Font",
     "description": "字体"
+  },
+  "ui_b68228a0": {
+    "message": "General",
+    "description": "基本设置"
   },
   "ui_b74772de": {
     "message": "Max paragraphs per batch",
@@ -1731,9 +1979,17 @@
     "message": "Translate side navigation directly",
     "description": "直接翻译网页侧边导航"
   },
+  "ui_c1c0df76": {
+    "message": "When enabled, anonymous usage data helps us verify features work, spot compatibility issues, and refine performance and interactions.",
+    "description": "开启后，我们会收集匿名的使用信息，用于分析功能是否正常工作、识别兼容性问题、优化性能与交互细节。"
+  },
   "ui_c1ce4901": {
     "message": "Translation started",
     "description": "开始翻译"
+  },
+  "ui_c1d5f838": {
+    "message": "Failed to fetch models. Please check your configuration.",
+    "description": "获取模型失败，请检查配置。"
   },
   "ui_c246b95a": {
     "message": "Dotted lines",
@@ -1746,6 +2002,14 @@
   "ui_c315f6a0": {
     "message": "No matching settings found",
     "description": "未找到匹配的配置项"
+  },
+  "ui_c32021f8": {
+    "message": "When enabled, the full text and its terminology are understood first, making translations more accurate and professional.",
+    "description": "启用后，系统将先理解全文内容与专业术语，让翻译更专业准确。"
+  },
+  "ui_c361c336": {
+    "message": "Cache & privacy",
+    "description": "缓存与隐私"
   },
   "ui_c379af4e": {
     "message": "Third-party Provider Model Catalog",
@@ -1771,9 +2035,17 @@
     "message": "Set shortcuts for webpages, input fields, and the sidebar.",
     "description": "设置网页、输入框和侧边栏的快捷操作"
   },
+  "ui_c62c7bc0": {
+    "message": "Too many requests (429). Please try again later.",
+    "description": "请求过于频繁（429），请稍后重试。"
+  },
   "ui_c7b16ebe": {
     "message": "Font",
     "description": "字体"
+  },
+  "ui_c86a1fc1": {
+    "message": "Built-in glossaries",
+    "description": "内置术语库"
   },
   "ui_c893536c": {
     "message": "Configuration exported",
@@ -1783,9 +2055,21 @@
     "message": "Enable context menu items",
     "description": "启用右键菜单项"
   },
+  "ui_c9694d0a": {
+    "message": "Failed to fetch models: {1}",
+    "description": "获取模型失败：{1}"
+  },
+  "ui_c97117e4": {
+    "message": "Basics",
+    "description": "基础功能"
+  },
   "ui_ca5639ee": {
     "message": "Blocked sites",
     "description": "屏蔽网站"
+  },
+  "ui_ca590dc1": {
+    "message": "Install translation strategies suited to different content, or create your own AI experts. In the extension panel, choose \"Smart pick\" to apply installed experts per site automatically. Learn how ›",
+    "description": "安装适合不同内容的翻译策略，或创建自己的 AI 专家。 在插件控制面板选择“智能选择”后，可按网站自动使用已安装的专家。 了解用法 ›"
   },
   "ui_ca83af63": {
     "message": "Translate input box text",
@@ -1802,6 +2086,10 @@
   "ui_cdfab96f": {
     "message": "Saved",
     "description": "已保存"
+  },
+  "ui_cfc1d0a5": {
+    "message": "15 minutes",
+    "description": "15 分钟"
   },
   "ui_d0a105a3": {
     "message": "Mouse hover translation can use its own service without affecting page translation",
@@ -1879,6 +2167,10 @@
     "message": "Translate the paragraph directly",
     "description": "直接翻译该段"
   },
+  "ui_dcd65fed": {
+    "message": "The remote catalog is unavailable; installed experts are still shown.",
+    "description": "远端目录暂不可用，仍显示本机已安装的专家。"
+  },
   "ui_dd2d724b": {
     "message": "Preserve original links and styles",
     "description": "保留原文链接与样式"
@@ -1903,6 +2195,10 @@
     "message": "✓ Credential saved (key is never shown again)",
     "description": "✓ 已保存凭据（密钥不会回显）"
   },
+  "ui_dffd2408": {
+    "message": "{1} paragraphs translated",
+    "description": "已译 {1} 段"
+  },
   "ui_e092fb0a": {
     "message": "Auto-translate pages within the site",
     "description": "站内页面自动翻译"
@@ -1919,6 +2215,10 @@
     "message": "Switched to Translation Only",
     "description": "已切换为仅译文"
   },
+  "ui_e2c0ab1b": {
+    "message": "The provider returned an empty model list. Add models manually or use the built-in list.",
+    "description": "提供商返回了空的模型列表，请手动添加模型或使用内置清单。"
+  },
   "ui_e2e3fd6b": {
     "message": "Select text, then use a shortcut to translate and open the pop-up",
     "description": "选中文字后使用快捷键立即翻译并打开浮层"
@@ -1930,6 +2230,10 @@
   "ui_e4913889": {
     "message": "Add Term",
     "description": "添加术语"
+  },
+  "ui_e54f5340": {
+    "message": "Translation scope",
+    "description": "翻译范围"
   },
   "ui_e5f6a7b8": {
     "message": "Keyboard Shortcuts",
@@ -1943,9 +2247,21 @@
     "message": "Default target language",
     "description": "默认目标语言"
   },
+  "ui_e70cf391": {
+    "message": "When enabled, applied terms are highlighted in the translation. Highlighting only appears in bilingual mode and does not affect term extraction or application.",
+    "description": "开启后，在译文中高亮显示已生效的术语；仅在双语模式下显示高亮，不影响术语提取和应用。"
+  },
   "ui_e767c73a": {
     "message": "Free services",
     "description": "免费服务"
+  },
+  "ui_e7d58760": {
+    "message": "Main content and sidebar",
+    "description": "主要内容与侧边栏"
+  },
+  "ui_e7dec919": {
+    "message": "Translation style",
+    "description": "译文样式"
   },
   "ui_e84a5c6f": {
     "message": "Runtime reminders",
@@ -1954,6 +2270,14 @@
   "ui_e9a68835": {
     "message": "Marker 2",
     "description": "马克笔2"
+  },
+  "ui_e9a73be7": {
+    "message": "Receive product updates and important notices",
+    "description": "接收产品更新和重要通知"
+  },
+  "ui_e9ddd7c3": {
+    "message": "Save did not complete. Please try again.",
+    "description": "保存未完成，请重试。"
   },
   "ui_ea8269c8": {
     "message": "Model Catalog",
@@ -1971,6 +2295,10 @@
     "message": "Test service",
     "description": "测试服务"
   },
+  "ui_ebb20864": {
+    "message": "When enabled, AI-extracted terms appear in the translated text of the page, in bilingual mode only. This does not affect extraction, application, or side-panel results.",
+    "description": "开启后，仅在双语模式下显示页面译文中的 AI 自动提取术语。此设置不影响术语提取、应用及侧边栏结果。"
+  },
   "ui_ebb25a1a": {
     "message": "Color and Size",
     "description": "颜色和字号"
@@ -1983,9 +2311,21 @@
     "message": "Translation Only",
     "description": "仅译文"
   },
+  "ui_ed51c986": {
+    "message": "Could not read the AI-enhanced settings right now. Please try again.",
+    "description": "暂时无法读取 AI 精翻设置，请重试。"
+  },
   "ui_edf62772": {
     "message": "Italic",
     "description": "斜体"
+  },
+  "ui_ee93413b": {
+    "message": "New feature tips",
+    "description": "新功能引导"
+  },
+  "ui_eef52429": {
+    "message": "Invalid API key or insufficient permissions (401/403). Please check your key.",
+    "description": "API 密钥无效或没有权限（401/403），请检查密钥。"
   },
   "ui_ef5076b6": {
     "message": "No translation service configured yet",
@@ -2006,6 +2346,10 @@
   "ui_f2e63922": {
     "message": "Reset all settings? This action cannot be undone",
     "description": "确定重置全部设置吗？此操作不可撤销"
+  },
+  "ui_f33a213a": {
+    "message": "Paragraphs and loading",
+    "description": "段落与加载"
   },
   "ui_f3486e92": {
     "message": "Border Round Corner",
@@ -2030,6 +2374,10 @@
   "ui_f7d8ebe1": {
     "message": "Max concurrent translation requests for this service. Leave blank to use the service default (200 for AI services).",
     "description": "此服务同时处理的翻译请求上限；留空用服务默认值（AI 服务为 200）"
+  },
+  "ui_f83df1e0": {
+    "message": "30 minutes",
+    "description": "30 分钟"
   },
   "ui_f93b4469": {
     "message": "Export general settings and website rules, with an option to include glossaries",
@@ -2063,337 +2411,9 @@
     "message": "Do nothing",
     "description": "不做任何事情"
   },
-  "ui_ee93413b": {
-    "message": "New feature tips",
-    "description": "新功能引导"
-  },
-  "ui_10d3fa50": {
-    "message": "Show in-product usage guides and hints",
-    "description": "显示功能使用引导和操作提示"
-  },
-  "ui_9dcd4f7a": {
-    "message": "Product notifications",
-    "description": "产品通知"
-  },
-  "ui_e9a73be7": {
-    "message": "Receive product updates and important notices",
-    "description": "接收产品更新和重要通知"
-  },
-  "ui_c361c336": {
-    "message": "Cache & privacy",
-    "description": "缓存与隐私"
-  },
-  "ui_89634bf9": {
-    "message": "The local translation cache reduces repeated requests; improvement data never includes page content.",
-    "description": "本地翻译缓存用于减少重复请求；体验改进数据不包含网页正文。"
-  },
-  "ui_a9cfe055": {
-    "message": "Enable local translation cache (reduces requests for repeated paragraphs)",
-    "description": "开启本地翻译缓存（减少重复段落的翻译请求）"
-  },
-  "ui_195e9a2c": {
-    "message": "Help improve the experience",
-    "description": "协助改善用户体验"
-  },
-  "ui_c1c0df76": {
-    "message": "When enabled, anonymous usage data helps us verify features work, spot compatibility issues, and refine performance and interactions.",
-    "description": "开启后，我们会收集匿名的使用信息，用于分析功能是否正常工作、识别兼容性问题、优化性能与交互细节。"
-  },
-  "ui_45c63c09": {
-    "message": "Built-in AI experts",
-    "description": "内置 AI 专家"
-  },
-  "ui_dcd65fed": {
-    "message": "The remote catalog is unavailable; installed experts are still shown.",
-    "description": "远端目录暂不可用，仍显示本机已安装的专家。"
-  },
-  "ui_a6627a7f": {
-    "message": "Pin the wording of proper nouns and common terms so your whole text stays consistent. Works with AI translation services only; glossaries do not apply to Google, Microsoft and other machine translation services. Turn off glossaries you do not need when naturalness matters more.",
-    "description": "固定专有名词和常用词的译法，让全文用词保持一致。仅在 AI 翻译服务中生效，术语库不适用于 Google、Microsoft 等机器翻译服务。译文自然度优先时，可暂时关闭不需要的术语库。"
-  },
-  "ui_857e0b9d": {
-    "message": "Highlight applied terms",
-    "description": "显示已生效术语"
-  },
-  "ui_e70cf391": {
-    "message": "When enabled, applied terms are highlighted in the translation. Highlighting only appears in bilingual mode and does not affect term extraction or application.",
-    "description": "开启后，在译文中高亮显示已生效的术语；仅在双语模式下显示高亮，不影响术语提取和应用。"
-  },
-  "ui_9a091914": {
-    "message": "No custom glossaries yet.",
-    "description": "尚未创建自定义术语库。"
-  },
-  "ui_c86a1fc1": {
-    "message": "Built-in glossaries",
-    "description": "内置术语库"
-  },
-  "ui_00c82bea": {
-    "message": "The remote catalog is unavailable; glossaries already on this device are still shown.",
-    "description": "远端目录暂不可用，仍显示本机已有的术语库。"
-  },
-  "ui_4f55ee1e": {
-    "message": "Details",
-    "description": "详情"
-  },
-  "ui_ca590dc1": {
-    "message": "Install translation strategies suited to different content, or create your own AI experts. In the extension panel, choose \"Smart pick\" to apply installed experts per site automatically. Learn how ›",
-    "description": "安装适合不同内容的翻译策略，或创建自己的 AI 专家。 在插件控制面板选择“智能选择”后，可按网站自动使用已安装的专家。 了解用法 ›"
-  },
-  "ui_5454fea0": {
-    "message": "Free translation service",
-    "description": "免费翻译服务"
-  },
-  "ui_4ca624a6": {
-    "message": "Privacy",
-    "description": "隐私说明"
-  },
-  "ui_aeb332f4": {
-    "message": "Learn how we handle and protect your data",
-    "description": "了解我们如何处理和保护您的数据"
-  },
-  "ui_a7ac0a03": {
-    "message": "Glossary conflict records",
-    "description": "术语库冲突记录"
-  },
-  "ui_5969ecad": {
-    "message": "No restorable glossary conflict snapshots.",
-    "description": "当前没有可恢复的术语库冲突快照。"
-  },
-  "ui_10ffe321": {
-    "message": "Smart term extraction",
-    "description": "智能提取术语"
-  },
-  "ui_3dc50c5e": {
-    "message": "AI translation extracts terms automatically for later passages on this page so the wording stays consistent. Body text is translated in order and may be slightly slower. Requires batch translation \"enhanced mode\" and uses about 30% more tokens.",
-    "description": "AI 翻译时自动提取术语，用于当前网页的后续翻译，保持译法一致；正文会依次翻译，速度可能稍慢。需开启批量翻译“增强模式”，额外消耗约 30% 的 Token。"
-  },
-  "ui_3d865862": {
-    "message": "Show extracted terms",
-    "description": "显示提取结果"
-  },
-  "ui_ebb20864": {
-    "message": "When enabled, AI-extracted terms appear in the translated text of the page, in bilingual mode only. This does not affect extraction, application, or side-panel results.",
-    "description": "开启后，仅在双语模式下显示页面译文中的 AI 自动提取术语。此设置不影响术语提取、应用及侧边栏结果。"
-  },
-  "ui_64beb753": {
-    "message": "Sites supporting smart term extraction",
-    "description": "已支持智能提取术语的网站"
-  },
-  "ui_8d631cd6": {
-    "message": "View the full site list, or report a site that needs support",
-    "description": "查看完整站点列表，或反馈需要适配的网站"
-  },
-  "ui_173b0dba": {
-    "message": "Manage sites",
-    "description": "管理网站"
-  },
-  "ui_16434975": {
-    "message": "AI Enhanced Translation",
-    "description": "AI 精翻"
-  },
-  "ui_c32021f8": {
-    "message": "When enabled, the full text and its terminology are understood first, making translations more accurate and professional.",
-    "description": "启用后，系统将先理解全文内容与专业术语，让翻译更专业准确。"
-  },
-  "ui_649a24b7": {
-    "message": "Hold key to translate",
-    "description": "按住按键翻译"
-  },
-  "ui_3db65e09": {
-    "message": "Translate the hovered paragraph while held.",
-    "description": "按住时翻译鼠标所在段落。"
-  },
-  "ui_6e2f9d14": {
-    "message": "Directly control whether specific languages are auto-translated. A language can be in only one state; adding it to one side removes it from the other.",
-    "description": "直接控制特定语言是否自动翻译；同一语言只能属于一种状态；加入一侧时会自动从另一侧移除"
-  },
-  "ui_3c9e1f58": {
-    "message": "Cancel",
-    "description": "取消"
-  },
-  "ui_7a3d2f91": {
-    "message": "Manage the sites that use the \"{theme}\" translation style. If several styles match at once, the first match wins.",
-    "description": "管理使用「默认样式」译文样式的网址。若多个样式同时匹配，将使用第一个匹配的样式。"
-  },
-  "ui_e9ddd7c3": {
-    "message": "Save did not complete. Please try again.",
-    "description": "保存未完成，请重试。"
-  },
-  "ui_72f524f1": {
-    "message": "Could not display the current configuration. Please close and try again.",
-    "description": "无法显示当前配置，请关闭后重试。"
-  },
-  "ui_ed51c986": {
-    "message": "Could not read the AI-enhanced settings right now. Please try again.",
-    "description": "暂时无法读取 AI 精翻设置，请重试。"
-  },
-  "ui_458bb1c1": {
-    "message": "Main content",
-    "description": "主要内容"
-  },
-  "ui_e7d58760": {
-    "message": "Main content and sidebar",
-    "description": "主要内容与侧边栏"
-  },
-  "ui_607d8ea5": {
-    "message": "Entire webpage",
-    "description": "网页全部区域"
-  },
-  "ui_8c3a079a": {
-    "message": "5 minutes",
-    "description": "5 分钟"
-  },
-  "ui_a06a86d8": {
-    "message": "10 minutes",
-    "description": "10 分钟"
-  },
-  "ui_cfc1d0a5": {
-    "message": "15 minutes",
-    "description": "15 分钟"
-  },
-  "ui_f83df1e0": {
-    "message": "30 minutes",
-    "description": "30 分钟"
-  },
-  "ui_1966ba1b": {
-    "message": "60 minutes",
-    "description": "60 分钟"
-  },
-  "ui_4a8bb8ab": {
-    "message": "Display mode",
-    "description": "显示模式"
-  },
-  "ui_e54f5340": {
-    "message": "Translation scope",
-    "description": "翻译范围"
-  },
-  "ui_dffd2408": {
-    "message": "{1} paragraphs translated",
-    "description": "已译 {1} 段"
-  },
-  "ui_6d48c4a8": {
-    "message": "General preferences",
-    "description": "通用偏好"
-  },
-  "ui_7ab6b9b0": {
-    "message": "Reading mode",
-    "description": "阅读方式"
-  },
-  "ui_e7dec919": {
-    "message": "Translation style",
-    "description": "译文样式"
-  },
-  "ui_f33a213a": {
-    "message": "Paragraphs and loading",
-    "description": "段落与加载"
-  },
-  "ui_084b4cb6": {
-    "message": "Continuous translation",
-    "description": "连续翻译"
-  },
-  "ui_378a5408": {
-    "message": "Advanced options",
-    "description": "高级选项"
-  },
-  "ui_52eb6787": {
-    "message": "These settings affect translation performance and content processing. Only change them when needed.",
-    "description": "这些设置会影响翻译性能与内容处理方式，建议仅在需要时调整。"
-  },
-  "ui_68c3025c": {
-    "message": "Google Translate",
-    "description": "谷歌翻译"
-  },
-  "ui_2d338d66": {
-    "message": "Microsoft Translator",
-    "description": "微软翻译"
-  },
-  "ui_c97117e4": {
-    "message": "Basics",
-    "description": "基础功能"
-  },
-  "ui_0b03337a": {
-    "message": "Translation tools",
-    "description": "翻译入口"
-  },
-  "ui_03ce7e35": {
-    "message": "Services & features",
-    "description": "服务及能力"
-  },
-  "ui_60ba69ea": {
-    "message": "Quick actions",
-    "description": "便捷操作"
-  },
-  "ui_9b0c6c78": {
-    "message": "More",
-    "description": "更多"
-  },
-  "ui_b68228a0": {
-    "message": "General",
-    "description": "基本设置"
-  },
-  "ui_2d8168f7": {
-    "message": "AI Terms",
-    "description": "AI 术语库"
-  },
-  "ui_7826e023": {
-    "message": "Import/Export",
-    "description": "导入/导出"
-  },
-  "ui_4d7295f9": {
-    "message": "Common actions",
-    "description": "常用操作"
-  },
-  "ui_008465b5": {
-    "message": "Set the key and behavior for hover translation.",
-    "description": "设置悬停翻译的按键与开关"
-  },
-  "ui_24722b0e": {
-    "message": "Webpage & subtitles",
-    "description": "页面与字幕"
-  },
-  "ui_2943955f": {
-    "message": "Enable text selection translation",
-    "description": "启用划词翻译"
-  },
-  "ui_eef52429": {
-    "message": "Invalid API key or insufficient permissions (401/403). Please check your key.",
-    "description": "API 密钥无效或没有权限（401/403），请检查密钥。"
-  },
-  "ui_3dcc249b": {
-    "message": "This provider does not expose a /models endpoint (404). Add models manually.",
-    "description": "该提供商不提供 /models 列表端点（404），请手动添加模型。"
-  },
-  "ui_c62c7bc0": {
-    "message": "Too many requests (429). Please try again later.",
-    "description": "请求过于频繁（429），请稍后重试。"
-  },
-  "ui_6606fcb0": {
-    "message": "Request timed out. Check your network or API address.",
-    "description": "请求超时，请检查网络或 API 地址。"
-  },
-  "ui_168dc8dc": {
-    "message": "Network request failed. Check the API address and your connection.",
-    "description": "网络请求失败，请检查 API 地址与网络连接。"
-  },
-  "ui_c1d5f838": {
-    "message": "Failed to fetch models. Please check your configuration.",
-    "description": "获取模型失败，请检查配置。"
-  },
-  "ui_e2c0ab1b": {
-    "message": "The provider returned an empty model list. Add models manually or use the built-in list.",
-    "description": "提供商返回了空的模型列表，请手动添加模型或使用内置清单。"
-  },
-  "ui_0ae52314": {
-    "message": "Provider server error ({1}). Please try again later.",
-    "description": "提供商服务端错误（{1}），请稍后重试。"
-  },
-  "ui_c9694d0a": {
-    "message": "Failed to fetch models: {1}",
-    "description": "获取模型失败：{1}"
-  },
-  "ui_00a954d3": {
-    "message": "Open Settings Page",
-    "description": "打开设置页"
+  "ui_popup_err_invalid": {
+    "message": "Invalid message format",
+    "description": "消息格式不合法"
   },
   "ui_popup_err_no_tab": {
     "message": "Unable to determine the target tab",
@@ -2402,21 +2422,5 @@
   "ui_popup_err_unreachable": {
     "message": "The content script is not responding. This page cannot be injected (browser internal page or restricted).",
     "description": "内容脚本未响应：该页面无法注入（浏览器内部页或权限受限）"
-  },
-  "ui_popup_err_invalid": {
-    "message": "Invalid message format",
-    "description": "消息格式不合法"
-  },
-  "ui_7dcc4b78": {
-    "message": "Manage rules",
-    "description": "管理规则"
-  },
-  "ui_275a83e3": {
-    "message": "Panel failed to initialize. Reopen it or restart the browser.",
-    "description": "面板初始化失败，请重新打开或重启浏览器"
-  },
-  "ui_24254ee9": {
-    "message": "Settings could not be read and were reset to defaults. Your previous settings may have been lost; please reconfigure.",
-    "description": "配置读取异常，已恢复为出厂设置。你的原有设置可能已丢失，请重新配置。"
   }
 }
