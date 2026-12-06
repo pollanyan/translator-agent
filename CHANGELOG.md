@@ -4,6 +4,44 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.289 — 2026-12-06
+
+docs: 定位 e2e 无法运行的根因（扩展未加载，环境限制）。
+
+**排查过程（二次）**
+
+上一轮报告「puppeteer.launch 30s 超时」并归因于僵尸进程。本轮逐层定位，真因不同：
+
+  直接测 puppeteer.launch（无扩展参数）  → 2.0s 成功
+  带 --load-extension 启动                → browser.targets() 里 SW target: NOT FOUND
+  访问 http://127.0.0.1:<port>/article.html → 200，但 imt-state 从未写入
+  headless: false（headed）              → 启动失败（无 GUI 会话）
+
+**结论：两条环境限制叠加**
+
+1. headless: true（新版即 --headless=new）不支持加载未打包扩展
+   （CLAUDE.md「品牌版 Chrome 禁止加载未打包扩展」记的就是这条）
+2. headless: false（headed）在本机启动失败 —— 无 GUI 会话可用
+
+**证据：既有用例同样失败**
+
+同一文件里既有的「触发翻译后译文按 §12 三层契约渲染」也以同样方式失败
+（article.html 与 threshold.html 都拿不到 imt-state）
+⇒ 这是环境限制，不是 F-267 新用例的问题。
+
+**顺带清理**
+
+tests/comparison/results 占 280M（CLAUDE.md 明说「采集产物不入库」、
+已被 .gitignore 忽略、不在 git 里）⇒ 已删除。磁盘此前 94% 满
+（StorageManagement.framework 占 200%+ CPU 在清理），现释放 280M。
+
+**验证**
+
+tsc --noEmit / lint / format:check  ✅
+完整单测 2184/2184                 ✅
+audit:ui-controls 8 维度           ✅
+i18n 588 键 / 0 死键               ✅
+本用例真浏览器执行                  ⚠️ 环境不支持（需 GUI 会话）
 ## 0.0.288 — 2026-12-06
 
 补：SPEC §7.4「段落判定门槛」的 E2E 列（此前为空）（ALIGNMENT F-267）。

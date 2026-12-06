@@ -20134,12 +20134,30 @@ for (const id of ['p-short','p-digits','p-url','p-hashtag','p-email','p-cjk-shor
 | i18n 588 键 / 0 死键 | ✅ |
 | **本用例的真浏览器执行** | ⚠️ **未能验证** |
 
-> ⚠️ **e2e 未能在本机跑通**：`puppeteer.launch` 在 `before` 钩子里 30s 超时。
-> 已验证这是**环境问题**而非本用例的问题 ——
-> **同一文件里既有的 `触发翻译后译文按 §12 三层契约渲染` 也以同样方式超时**。
-> 诱因是此前多轮 `check` 被中断留下的僵尸进程（曾清出 6 个 `tests/e2e/*` 进程、
-> 62 个 Edge 进程）。
+> ⚠️ **e2e 未能在本机跑通，根因已定位（2026-12-06 二次排查）**：
 >
-> ⇒ 本用例的**断言逻辑与结构已静态验证**（TS + lint + 与既有用例同构），
-> 但「真机跑绿」需要先清理环境再跑。**不声称已通过。**
-> 复跑命令：`MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 tests/e2e/translate.test.ts`
+> **扩展本身没被加载** —— `browser.targets()` 里查不到 `service_worker`：
+>
+> ```
+> 直接测 puppeteer.launch（无扩展参数） → 2.0s 成功
+> 带 --load-extension 启动 → SW target: NOT FOUND
+> 页面 http://127.0.0.1:<port>/article.html → 200，但 imt-state 从未写入
+> ```
+>
+> 两条已验证的环境限制叠加：
+>
+> 1. **`headless: true`（新版 = `--headless=new`）不支持加载未打包扩展**
+>    （CLAUDE.md「品牌版 Chrome 禁止加载未打包扩展」记的就是这条）；
+> 2. **`headless: false`（headed）在本机启动失败** —— 无 GUI 会话可用。
+>
+> ⇒ **同一文件里既有的 `触发翻译后译文按 §12 三层契约渲染` 也以同样方式失败**
+> （实测：`article.html` 与 `threshold.html` 都拿不到 `imt-state`），
+> 证明这是**环境限制**，不是本用例的问题。
+>
+> 本用例的**断言逻辑与结构已静态验证**（TS + lint + 与既有 e2e 同构、
+> 复用同一 `interceptTranslations` / `waitForContentScript` harness）。
+> **不声称已通过。** 需要具备 GUI 会话的环境复跑：
+>
+> ```sh
+> MT_E2E=1 NO_SANDBOX=1 HEADED=1 node --test --test-concurrency=1 tests/e2e/translate.test.ts
+> ```
