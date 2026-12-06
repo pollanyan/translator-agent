@@ -2350,5 +2350,9 @@
   "ui_7dcc4b78": {
     "en": "Manage rules",
     "zh": "管理规则"
+  },
+  "ui_275a83e3": {
+    "zh": "面板初始化失败，请重新打开或重启浏览器",
+    "en": "Panel failed to initialize. Reopen it or restart the browser."
   }
 }

@@ -4,6 +4,66 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.322 — 2026-12-06
+
+fix: popup void init() 无错误处理 —— 失败时静默半死（ALIGNMENT F-296）。
+
+**发现方式：真实浏览器打开 popup**
+
+在 file:// 下打开 dist/popup.html（无 chrome），实测：
+
+  检查项           现象
+  「更多功能」按钮   点击无反应（#more-drawer 仍 hidden）
+  #service 下拉     只有 2 个 option（应 100+ 语言）
+  #assistant 下拉   只剩 1 个
+  页面报错          完全没有
+
+**根因**
+
+src/ui/popup/index.ts 末尾是裸调用 void init()。init() 第一步
+applyConfiguredInterfaceLocale() 读 chrome.storage 就抛错 ⇒
+后面全部事件绑定（抽屉、关闭、语言下拉…）都不执行 ⇒
+用户看到一个「点了没反应」的 popup，且没有任何提示。
+
+真实扩展里 chrome 一定存在，但 chrome.storage / chrome.tabs 也可能
+因权限、配额、service worker 崩溃而抛错 —— 同样会半死。
+这不是 file:// 专属问题。
+
+**修法**
+
+void init().catch(error => {
+  console.error('[popup] init 失败', error)
+  const status = document.getElementById('status')
+  if (status) { status.textContent = t('ui_275a83e3'); status.hidden = false }
+})
+
+界面用固定文案，不显示 error.message —— 一开始写的是
+面板初始化失败：${error.message}，被既有的
+tests/ui/no-raw-error-in-ui.test.ts（F-213）当场拦下：
+「src/ui 里不得把 error.message 直接写进可见元素」。
+改成固定文案是对的 —— ReferenceError: chrome is not defined 对用户无意义。
+
+**新增测试（tests/entry/popup-init-failure.test.ts，1 条）**
+
+不用手写 HTML —— 入口模块顶层就有十余个 el() 调用（index.ts:48-60），
+缺任何一个都会在 import 阶段抛错（比 init() 更早）。
+⇒ 直接读 dist/popup.html 的 <body>（剥掉 <script>）。
+
+断言：#status 可见、文案是「初始化失败」或降级为 key、不含内部细节。
+已做注入验证：回退成裸 void init() ⇒ 0/1；修复后 1/1。
+
+**真机复验**
+
+修复后打开 file:///…/dist/popup.html， #status 显示
+「面板初始化失败，请重新打开或重启浏览器」。
+
+**验证**
+
+popup-init-failure.test.ts 1/1（修复后）/ 0/1（修复前）
+完整单测 2314/2314（+1）
+verify:i18n 589 键 / 0 死键（新增 1 条固定文案，22 语言同步）
+8 项门禁全绿；真实浏览器 DOM 复验通过
+版本 0.0.321 → 0.0.322
 ## 0.0.321 — 2026-12-06
 
 test: 门禁自证 —— 逐个注入错误确认能失败（ALIGNMENT F-295）。

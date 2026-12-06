@@ -2422,5 +2422,9 @@
   "ui_7dcc4b78": {
     "message": "Manage rules",
     "description": "管理规则"
+  },
+  "ui_275a83e3": {
+    "message": "Panel failed to initialize. Reopen it or restart the browser.",
+    "description": "面板初始化失败，请重新打开或重启浏览器"
   }
 }

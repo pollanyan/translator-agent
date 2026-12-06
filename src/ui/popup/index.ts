@@ -2218,4 +2218,30 @@ async function init(): Promise<void> {
   })
 }
 
-void init()
+// ⚠️ 2026-12-06（F-296）：此前是裸 `void init()` —— `init()` 一旦在**前半段**
+//   抛错（例如 `applyConfiguredInterfaceLocale()` 读不到 `chrome.storage`），
+//   后面的**全部事件绑定**（「更多功能」抽屉、关闭、语言下拉…）都**不会执行**，
+//   而页面上**没有任何报错** —— 用户看到的是一个「点了没反应」的 popup。
+//
+//   真机复现路径（`file://` 打开 popup，无 `chrome`）：19 个按钮里
+//   「更多功能」点击无效、`#service` 下拉只剩 2 个 option、`#assistant` 只剩 1 个。
+//   真实扩展里 `chrome` 一定存在，但 `chrome.storage` / `chrome.tabs` 也可能
+//   因权限或配额抛错 ⇒ **同样会半死**。
+//
+//   修法：把错误打出来 + 在页面上显示一行状态，而不是静默吞掉。
+//   （原版是 React 渲染，错误由框架边界处理，没有可照抄的等价写法。）
+void init().catch((error: unknown) => {
+  // ⚠️ 详细原因**只进控制台**，界面给固定文案 ——
+  //   `tests/ui/no-raw-error-in-ui.test.ts`（F-213）明确禁止把 `error.message`
+  //   写进可见元素：内部栈/类名对用户无意义，还可能泄露实现细节。
+  console.error('[popup] init 失败', error)
+  try {
+    const status = document.getElementById('status')
+    if (status) {
+      status.textContent = t('ui_275a83e3')
+      status.hidden = false
+    }
+  } catch {
+    // 连 status 都拿不到就只留控制台
+  }
+})
