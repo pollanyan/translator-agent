@@ -4,6 +4,58 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.308 — 2026-12-06
+
+test: languages-data.ts 零覆盖（128 语言 × 6 名称的自动生成表）（ALIGNMENT F-283）。
+
+**发现方式**
+
+复用 F-227 的方法：扫描 116 个 src 文件，找出未被任何测试直接 import 的。
+脚本报 11 个，逐个核实后 3 个是误报（测试文件名不完全匹配）：
+  mouse-hover/locate.ts      mouse-hover-locate.test.ts（F-227 已补）
+  providers/service-icons.ts popup-service-icons.test.ts
+  content/toast.ts           same-lang-toast-deep.test.ts
+
+真正零覆盖 6 个，本轮挑风险最高的一个：shared/languages-data.ts
+（165 行，自动生成，128 个语言码 × 6 套本地化名）。
+
+**为什么它风险最高**
+
+  - 它是生成产物（scripts/gen-languages-data.mjs 从原版 Yi.js / lo.js 抽取）
+  - 一旦生成错，全站语言名都会错（popup 下拉、settings 的目标语言列表）
+  - 而「脚本跑过但产物没校验」正是最容易漏的地方 —— 之前所有语言相关测试
+    （language-picker / languages / popup-entry）都是通过它间接验证，
+    没有一个直接断言这张表本身
+
+**新增 tests/shared/languages-data.test.ts（6 条）**
+
+  1. 条数 129（128 语言码 + <all>）
+  2. 语言码唯一（无重复）
+  3. 每条都有 6 套名称（native/en/zhCN/zhTW/ja/ko）且非空（<all> 除外）
+  4. 常用码存在（zh-CN/en/ja/ko/auto/<all>）
+  5. 本地化名不混淆：zhCN 字段含中文、en 字段是 ASCII
+  6. 与原版 Yi.js 的码表逐条对齐（缺解包产物时 skip）
+
+**写测试时踩的坑**
+
+第 6 条的正则初版写成 [a-z]{2}(-[A-Z]{2})?，结果 20 个码报「原版找不到」：
+  pt-br, yue, zh-CN-NE, wyw, ber-Latn, ber-Tfng …
+
+不是数据错，是我的正则太窄 —— 原版码表含：
+  pt-br（小写地区）、yue / wyw（3 字母）、ber-Latn / ber-Tfng（书写系统后缀）
+
+放宽为 [a-z]{2,3}(-[A-Za-z]{2,4})* 后归零。
+
+这是本会话第 4 次「我以为的格式」与真实格式不符
+（前三次：F-268 通配、F-274 坏 JSON、F-282 range 落点）。
+共性：先写断言、后读数据。教训一致 —— 先看真实数据长什么样。
+
+**验证**
+
+languages-data.test.ts 6/6
+完整单测 2258/2258（+6）
+lint / format:check / tsc / verify:config / verify:i18n / verify:parity /
+verify:snapshot / audit:doc-facts 全绿
 ## 0.0.307 — 2026-12-06
 
 test: 补 selection/capture.ts 测试（F-227 遗留的最后一个零覆盖模块）（ALIGNMENT F-282）。
