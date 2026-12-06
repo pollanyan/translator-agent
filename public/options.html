@@ -3429,21 +3429,12 @@
             </div>
           </section>
 
-          <section
-            class="settings-v2-import-export-section"
-            data-settings-target="import-export.account"
-            tabindex="-1"
-          >
-            <header>
-              <h2 data-i18n="ui_e77bbc0f">账户同步</h2>
-              <p data-i18n="ui_c8db1419">在不同的设备之间自动同步配置，以最后修改时间为准。</p>
-            </header>
-            <div class="settings-v2-form-card settings-v2-import-export-card">
-              <p class="settings-v2-import-export-note" data-i18n="ui_499a90c7">
-                登录后可使用账户配置同步；本页不会自动发起登录或远端请求。
-              </p>
-            </div>
-          </section>
+          <!-- ⚠️ 2026-12-06（F-254）：**移除**「账户同步」整个分区。
+               它属 SPEC §3.2「登录与会员」排除项；此前保留了一个
+               「登录后可使用账户配置同步」的说明块——用户看到的是一个
+               **永远用不了的功能**（本项目无登录、无账户、无远端同步），
+               且没有任何可操作控件（target 有、控件零），属「摆空壳」。
+               CLAUDE.md：不摆假控件 / 不摆空壳分区。 -->
 
           <section
             class="settings-v2-import-export-section"

@@ -177,11 +177,14 @@ describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
     )
     assert.ok(!ieBlock.includes('class="card-head"'), '导入/导出不应有 card-head')
     const sections = [...ieBlock.matchAll(/class="settings-v2-import-export-section"/g)]
-    // 4 段：local / account / history / reset（drive 段需 OAuth，不渲染）
-    assert.equal(sections.length, 4, `应有 4 个原版 section，实际 ${sections.length}`)
+    // ⚠️ 2026-12-06（F-254）：4 → **3** 段。原版的 `account`（账户同步）段
+    // 属 SPEC §3.2「登录与会员」排除项，已整块移除（它渲染了一个
+    // 「登录后可使用账户配置同步」的说明块，但没有任何可操作控件 ——
+    // 属「摆空壳分区」）。剩余：local / history / reset。
+    assert.equal(sections.length, 3, `应有 3 个 section，实际 ${sections.length}`)
     assert.equal(
       [...ieBlock.matchAll(/<header>\s*<h2 /g)].length,
-      4,
+      3,
       '每个 section 应是 header > h2',
     )
   })

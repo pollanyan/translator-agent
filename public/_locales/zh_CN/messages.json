@@ -643,10 +643,6 @@
     "message": "版本与运行状态",
     "description": "版本与运行状态"
   },
-  "ui_499a90c7": {
-    "message": "登录后可使用账户配置同步；本页不会自动发起登录或远端请求。",
-    "description": "登录后可使用账户配置同步；本页不会自动发起登录或远端请求。"
-  },
   "ui_4a1e8d63": {
     "message": "进入网页后立即翻译到页面底部",
     "description": "进入网页后立即翻译到页面底部"
@@ -1787,10 +1783,6 @@
     "message": "启用右键菜单项",
     "description": "启用右键菜单项"
   },
-  "ui_c8db1419": {
-    "message": "在不同的设备之间自动同步配置，以最后修改时间为准。",
-    "description": "在不同的设备之间自动同步配置，以最后修改时间为准。"
-  },
   "ui_ca5639ee": {
     "message": "屏蔽网站",
     "description": "屏蔽网站"
@@ -1954,10 +1946,6 @@
   "ui_e767c73a": {
     "message": "免费服务",
     "description": "免费服务"
-  },
-  "ui_e77bbc0f": {
-    "message": "账户同步",
-    "description": "账户同步"
   },
   "ui_e84a5c6f": {
     "message": "运行提醒",

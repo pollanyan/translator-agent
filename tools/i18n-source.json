@@ -583,10 +583,6 @@
     "en": "Version and runtime status",
     "zh": "版本与运行状态"
   },
-  "ui_499a90c7": {
-    "en": "Sign in to sync configuration to your account; this page never starts a login or a remote request on its own.",
-    "zh": "登录后可使用账户配置同步；本页不会自动发起登录或远端请求。"
-  },
   "ui_4a1e8d63": {
     "en": "Translate to the bottom of the page immediately after entering",
     "zh": "进入网页后立即翻译到页面底部"
@@ -1727,10 +1723,6 @@
     "en": "Enable context menu items",
     "zh": "启用右键菜单项"
   },
-  "ui_c8db1419": {
-    "en": "Sync configuration across devices automatically, last write wins.",
-    "zh": "在不同的设备之间自动同步配置，以最后修改时间为准。"
-  },
   "ui_ca5639ee": {
     "en": "Blocked sites",
     "zh": "屏蔽网站"
@@ -1894,10 +1886,6 @@
   "ui_e767c73a": {
     "en": "Free services",
     "zh": "免费服务"
-  },
-  "ui_e77bbc0f": {
-    "en": "Account sync",
-    "zh": "账户同步"
   },
   "ui_e84a5c6f": {
     "en": "Runtime reminders",
