@@ -24193,3 +24193,75 @@ if (area && area !== settings.translationArea) {
 | `config-ui.test.ts`（F-322）| 4/6 | **6/6** |
 
 完整单测 **2333/2333**。
+
+---
+
+## F-325 · `config-effect` 用例 ① 的竞态（`__captured` 空数组）+ 新增徽标 e2e（v0.0.349）
+
+### ① 竞态：译文落地 ≠ 请求已捕获
+
+`config-effect.test.ts` 用例 ① 的时序是：
+
+```ts
+await translate(page1)                 // 内部等「译文 wrapper 出现」
+const cap1 = await worker.evaluate(() => globalThis.__captured) ?? []
+assert.ok(cap1.length > 0, '第一次应发出翻译请求')
+```
+
+**`translate()` 只等 DOM（wrapper 出现），不等 `fetch` 被 `CAPTURE_FETCH` 记录。**
+`renderParagraph` 可能在 `fetch` 返回前就把 wrapper 插进 DOM ⇒ 偶发读到空数组。
+实测：单跑 `config-effect.test.ts` **3/3 通过**，整套 15 文件跑 **偶发失败**。
+
+**修**：新增 `waitForCaptured(worker, min)`，在 `translate()` 末尾显式轮询
+`__captured.length >= min`（最多 10s，50ms 间隔）。
+
+### ② 标签页定位歧义：`find('article.html')` 命中旧页
+
+```ts
+const tabId = await worker.evaluate(async () => {
+  const tabs = await chrome.tabs.query({})
+  return tabs.find((t) => (t.url || '').includes('article.html'))?.id
+})
+```
+
+用例 ① 先后打开 `page1` / `page2`，**两个 URL 都是 `article.html`** ⇒
+`find` 可能命中已关闭的旧页 ⇒ 消息发错 tab。
+
+**修**：`openFixture()` 改为返回 `{ page, tabId }` —— 打开时立刻
+`bringToFront()` + `tabs.query({active:true,currentWindow:true})` 记录**它自己的**
+tabId，后续 `translate(page, tabId)` 直接用。不再做启发式查找。
+
+### ③ 新增：工具栏 ✅ 角标 e2e（SPEC §4.2.1，此前**无真机证据**）
+
+SPEC §4.2.1 要求「翻译开始后图标右下角显示 ✅；还原后恢复原图标；
+✅ 画进**图标位图**，不是 `setBadgeText` 文字徽标」。
+
+单测只验证了「调用了 `chrome.action.setIcon`」（打桩），**真实浏览器里到底切没切
+此前完全没验过**。新用例在 SW 里替换 `chrome.action.setIcon` 为记录器
+（保留原实现），走真实链路：
+
+```
+翻译 → 期望 log 含 'icons/badge/*'
+还原 → 期望 log 含 'icons/<n>.png'
+全程 → 期望 setBadgeText 调用次数 === 0
+```
+
+真机实测通过。
+
+### ④ 覆盖率文档订正
+
+`CLAUDE.md` 记录的 `coverage:src` **99.26 / 91.16 / 97.69（55 个文件）**
+是 55 文件时代的结论。现在 `src` 已有 **116 个文件**，实测 **88.47 / 81.11 / 76.58**。
+
+主因：`src/ui/options/index.ts`（最大 legacy 文件，约 7000 行）只有 **60.66%**
+行覆盖 —— 其大部分 `init()` 分支要真实浏览器才跑到。
+文档已更新为实测值并注明旧结论作废。
+
+### 验证
+
+| 检查 | 结果 |
+|---|---|
+| `config-effect.test.ts` | **3/3** |
+| `translate.test.ts`（含新徽标用例）| **8/8** |
+| 完整单测 | **2333/2333** |
+| 13 步门禁 + 双 tsc | 全绿 |

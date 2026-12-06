@@ -17,7 +17,7 @@ import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { after, before, describe, it } from 'node:test'
-import puppeteer, { type Browser, type Page } from 'puppeteer-core'
+import puppeteer, { type Browser, type Page, type WebWorker } from 'puppeteer-core'
 import { startFixtureServer } from './fixture-server.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -147,7 +147,14 @@ async function setConfig(patch: Record<string, unknown>): Promise<void> {
 }
 
 /** 打开夹具页，等 content script 就绪。 */
-async function openFixture(): Promise<Page> {
+/**
+ * 打开夹具页并返回**它自己的 tabId**（F-325）。
+ *
+ * ⚠️ 此前 `translate()` 用 `tabs.find(url.includes('article.html'))` 找标签页 ——
+ *   用例 ① 先后打开 page1/page2，两个 URL 相同 ⇒ `find` 可能命中已关闭的旧页
+ *   ⇒ 消息发错 tab、`__captured` 空。**每次打开时就把 tabId 记下来**最可靠。
+ */
+async function openFixture(): Promise<{ page: Page; tabId: number }> {
   const page = await env.browser.newPage()
   await page.setViewport({ width: 1200, height: 900 })
   await page.goto(`${env.server.url}/article.html`, { waitUntil: 'domcontentloaded' })
@@ -158,7 +165,15 @@ async function openFixture(): Promise<Page> {
     if (ready) break
     await new Promise((r) => setTimeout(r, 100))
   }
-  return page
+  const worker = await sw()
+  // 该页是**刚打开且唯一在前台**的 article.html ⇒ active 查询拿到它。
+  await page.bringToFront()
+  const tabId = (await worker.evaluate(async () => {
+    const tabs = await chrome.tabs.query({ active: true, currentWindow: true })
+    return tabs.find((t) => (t.url || '').includes('article.html'))?.id
+  })) as number | undefined
+  assert.ok(tabId !== undefined, '应能定位刚打开的夹具页 tab')
+  return { page, tabId: tabId as number }
 }
 
 /**
@@ -185,13 +200,26 @@ function targetLangOf(cap: { url: string; body: string }): string | null {
   return null
 }
 
-async function translate(page: Page): Promise<void> {
+/**
+ * 等待 `CAPTURE_FETCH` 至少记录一条请求（F-325）。
+ *
+ * 译文落地 ≠ 请求已被捕获 —— `translate:start` 是异步的，`renderParagraph`
+ * 可能在 `fetch` 返回前就先把 wrapper 插进 DOM。用例 ① 读完 `__captured`
+ * 就断言长度 > 0 ⇒ 偶发拿到空数组（单跑通过、整套跑失败的真因）。
+ */
+async function waitForCaptured(worker: WebWorker, min = 1): Promise<number> {
+  return (await worker.evaluate(async (n: number) => {
+    for (let i = 0; i < 200; i += 1) {
+      const len = (globalThis as never as { __captured?: unknown[] }).__captured?.length ?? 0
+      if (len >= n) return len
+      await new Promise((r) => setTimeout(r, 50))
+    }
+    return (globalThis as never as { __captured?: unknown[] }).__captured?.length ?? 0
+  }, min)) as number
+}
+
+async function translate(page: Page, tabId: number): Promise<void> {
   const worker = await sw()
-  const tabId = await worker.evaluate(async () => {
-    const tabs = await chrome.tabs.query({})
-    return tabs.find((t) => (t.url || '').includes('article.html'))?.id
-  })
-  assert.ok(tabId !== undefined, '应能定位夹具页 tab')
   await worker.evaluate(
     // ⚠️ **不带 `to`**：background 的解析是
     //   `const target = message.payload.to ?? settings.targetLanguage`
@@ -211,6 +239,8 @@ async function translate(page: Page): Promise<void> {
     () => document.querySelectorAll('.immersive-translate-target-wrapper').length > 0,
     { timeout: 25_000 },
   )
+  // 再等请求真正被捕获（F-325）
+  await waitForCaptured(worker, 1)
 }
 
 describeE2E('配置 → 翻译联动（真浏览器）', () => {
@@ -224,8 +254,8 @@ describeE2E('配置 → 翻译联动（真浏览器）', () => {
       targetLanguage: 'zh-CN',
       translationMode: 'dual',
     })
-    const page1 = await openFixture()
-    await translate(page1)
+    const { page: page1, tabId: tab_page1 } = await openFixture()
+    await translate(page1, tab_page1)
     const cap1 =
       (await worker.evaluate(
         () => (globalThis as never as { __captured: { url: string; body: string }[] }).__captured,
@@ -240,8 +270,8 @@ describeE2E('配置 → 翻译联动（真浏览器）', () => {
       ;(globalThis as never as { __captured: unknown[] }).__captured = []
     })
     await setConfig({ targetLanguage: 'zh-TW' })
-    const page2 = await openFixture()
-    await translate(page2)
+    const { page: page2, tabId: tab_page2 } = await openFixture()
+    await translate(page2, tab_page2)
     const cap2 =
       (await worker.evaluate(
         () => (globalThis as never as { __captured: { url: string; body: string }[] }).__captured,
@@ -262,8 +292,8 @@ describeE2E('配置 → 翻译联动（真浏览器）', () => {
       translationMode: 'dual',
       targetLanguage: 'zh-CN',
     })
-    const page1 = await openFixture()
-    await translate(page1)
+    const { page: page1, tabId: tab_page1 } = await openFixture()
+    await translate(page1, tab_page1)
     const noneClasses = await page1.evaluate(() => [
       ...new Set(
         [...document.querySelectorAll('[class*="translation-theme-opacity"]')].map(
@@ -277,8 +307,8 @@ describeE2E('配置 → 翻译联动（真浏览器）', () => {
     // 改成 opacity 后重译。若 `translatePage` 不写回 `state.settings`，
     // `renderParagraph` 仍读旧的 none ⇒ 主题类不会出现（F-249）。
     await setConfig({ generalRulePatch: { translationTheme: 'opacity' } })
-    const page2 = await openFixture()
-    await translate(page2)
+    const { page: page2, tabId: tab_page2 } = await openFixture()
+    await translate(page2, tab_page2)
     const opacityClasses = await page2.evaluate(() => [
       ...new Set(
         [...document.querySelectorAll('[class*="translation-theme-opacity"]')].map(
@@ -293,16 +323,16 @@ describeE2E('配置 → 翻译联动（真浏览器）', () => {
   it('② 改 translationMode 后，DOM 形态跟着变', async () => {
     // dual：有 wrapper
     await setConfig({ translationMode: 'dual', targetLanguage: 'zh-CN' })
-    const page1 = await openFixture()
-    await translate(page1)
+    const { page: page1, tabId: tab_page1 } = await openFixture()
+    await translate(page1, tab_page1)
     const dualState = await page1.evaluate(() => document.documentElement.getAttribute('imt-state'))
     await page1.close()
     assert.equal(dualState, 'dual', `双语模式 imt-state 应为 dual（实际 ${dualState}）`)
 
     // translation：imt-state 变 translation
     await setConfig({ translationMode: 'translation' })
-    const page2 = await openFixture()
-    await translate(page2)
+    const { page: page2, tabId: tab_page2 } = await openFixture()
+    await translate(page2, tab_page2)
     const trState = await page2.evaluate(() => document.documentElement.getAttribute('imt-state'))
     await page2.close()
     assert.equal(trState, 'translation', `仅译文模式 imt-state 应为 translation（实际 ${trState}）`)

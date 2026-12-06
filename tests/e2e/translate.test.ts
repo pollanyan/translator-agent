@@ -620,4 +620,95 @@ describeE2E('翻译链路 E2E', () => {
 
     await page.close()
   })
+
+  /**
+   * 工具栏 ✅ 角标（SPEC §4.2.1）—— **e2e 唯一缺口**。
+   *
+   * 单测（`tests/entry/background-entry*.test.ts`）只验证了「调用了
+   * `chrome.action.setIcon`」，但那是**打桩**；真实浏览器里图标到底切没切、
+   * 切到哪一组路径，此前**没有任何真机证据**。
+   *
+   * 做法：在 background 的 service worker 里把 `chrome.action.setIcon`
+   * 换成记录器（保留原实现），然后走真实链路触发翻译 / 还原，断言
+   * 记录到的 `path` 依次是 `icons/badge/*` → `icons/*`。
+   *
+   * 这同时验证了 SPEC §4.2.1 的另一个要点：**不是** `setBadgeText`
+   * （原版全仓无该调用，本项目同样不调）。
+   */
+  it('工具栏 ✅ 角标：翻译后切到 icons/badge/*，还原后切回 icons/*（SPEC §4.2.1）', async () => {
+    assert.ok(browser)
+    // MV3 的 SW 是懒启动的 ⇒ 必须等 target 出现，不能直接 `targets().find()`
+    // （单跑本条用例时 SW 还没被任何页面唤醒，实测 `targets()` 为空）。
+    const sw = await browser.waitForTarget(
+      (t) => t.type() === 'service_worker' && t.url().includes('background.js'),
+      { timeout: 30_000 },
+    )
+    const worker = await sw.worker()
+    assert.ok(worker, '应能连上 background service worker')
+
+    // 安装记录器（保留原调用，避免影响真实行为）
+    await worker!.evaluate(`(() => {
+      const orig = chrome.action.setIcon.bind(chrome.action)
+      globalThis.__badgeLog = []
+      chrome.action.setIcon = (details) => {
+        const first = details && details.path && typeof details.path === 'object'
+          ? String(details.path['32'] ?? Object.values(details.path)[0] ?? '')
+          : ''
+        globalThis.__badgeLog.push(first)
+        return orig(details)
+      }
+      // 同时记录是否有人误用文字徽标（原版无该调用）
+      globalThis.__badgeTextCalls = 0
+      const origText = chrome.action.setBadgeText && chrome.action.setBadgeText.bind(chrome.action)
+      if (origText) {
+        chrome.action.setBadgeText = (details) => {
+          globalThis.__badgeTextCalls += 1
+          return origText(details)
+        }
+      }
+      return true
+    })()`)
+
+    const page: Page = await browser.newPage()
+    await interceptTranslations(browser)
+    await page.goto(`${server!.url}/article.html`, { waitUntil: 'domcontentloaded' })
+    await waitForContentScript(page)
+    const tabId = await targetPageId(browser)
+
+    // 翻译 → 应切到 badge
+    const started = (await sendFromPopup(
+      browser,
+      'translate:page',
+      { to: 'zh-CN', from: 'en' },
+      tabId,
+    )) as { ok?: boolean }
+    assert.ok(started?.ok, `触发翻译应成功：${JSON.stringify(started)}`)
+    await new Promise((resolve) => setTimeout(resolve, 2500))
+
+    // 还原 → 应切回普通图标
+    await sendFromPopup(browser, 'translate:cancel', {}, tabId)
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+
+    const result = (await worker!.evaluate(`({
+      log: globalThis.__badgeLog || [],
+      badgeTextCalls: globalThis.__badgeTextCalls || 0,
+    })`)) as { log: string[]; badgeTextCalls: number }
+
+    assert.ok(
+      result.log.some((p) => p.includes('icons/badge/')),
+      `翻译后应把图标切到 icons/badge/*（实测 ${JSON.stringify(result.log)}）`,
+    )
+    assert.ok(
+      result.log.some((p) => /^icons\/\d+\.png$/.test(p)),
+      `还原后应把图标切回 icons/*（实测 ${JSON.stringify(result.log)}）`,
+    )
+    // ⚠️ SPEC §4.2.1：✅ 画进**图标位图**，不是 `setBadgeText` 文字徽标。
+    assert.equal(
+      result.badgeTextCalls,
+      0,
+      `不应使用 setBadgeText 文字徽标（原版全仓无该调用，实测 ${result.badgeTextCalls} 次）`,
+    )
+
+    await page.close()
+  })
 })

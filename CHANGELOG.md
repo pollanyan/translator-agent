@@ -4,6 +4,57 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.349 — 2026-12-07
+
+test: 新增工具栏 ✅ 角标真机 e2e + 修 config-effect 竞态 + 覆盖率文档订正（ALIGNMENT F-325）。
+
+**① 新增：工具栏 ✅ 角标 e2e（SPEC §4.2.1，此前无真机证据）**
+
+SPEC §4.2.1 要求：翻译后图标右下角显示 ✅；还原后恢复原图标；
+✅ 画进图标位图，不是 setBadgeText 文字徽标。
+
+单测只验证了「调用了 chrome.action.setIcon」（打桩），真实浏览器里到底切没切
+此前完全没验过。新用例在 SW 里替换 chrome.action.setIcon 为记录器（保留原实现），
+走真实链路断言：
+  翻译 → log 含 icons/badge/*
+  还原 → log 含 icons/<n>.png
+  全程 → setBadgeText 调用次数 === 0
+真机实测通过。
+
+**② 修 config-effect 用例 ① 的竞态**
+
+选题：translate() 只等 DOM（wrapper 出现），不等 fetch 被 CAPTURE_FETCH 记录。
+renderParagraph 可能在 fetch 返回前就插 wrapper ⇒ 偶发读到空数组。
+实测：单跑 3/3 通过，整套 15 文件跑偶发失败。
+
+修：新增 waitForCaptured(worker, min)，在 translate() 末尾显式轮询
+__captured.length >= min（最多 10s，50ms 间隔）。
+
+**③ 修标签页定位歧义**
+
+选题：translate() 用 tabs.find(url.includes('article.html')) 找 tab，
+而用例 ① 先后打开 page1/page2 两个同 URL 页面 ⇒ find 可能命中已关闭的旧页。
+
+修：openFixture() 改为返回 { page, tabId } —— 打开时立刻 bringToFront() +
+tabs.query({active:true,currentWindow:true}) 记录它自己的 tabId，
+后续 translate(page, tabId) 直接用。不再做启发式查找。
+
+**④ 覆盖率文档订正**
+
+CLAUDE.md 记录的 coverage:src 99.26/91.16/97.69（55 个文件）是 55 文件时代的结论。
+现在 src 已有 116 个文件，实测 88.47/81.11/76.58。
+
+主因：src/ui/options/index.ts（最大 legacy 文件，约 7000 行）只有 60.66% 行覆盖
+—— 其大部分 init() 分支要真实浏览器才跑到。文档已更新为实测值并注明旧结论作废。
+
+**验证**
+
+config-effect.test.ts 3/3
+translate.test.ts（含新徽标用例） 8/8
+性能门槛 4/4（1000 段 263ms / 滚动 285ms）
+完整单测 2333/2333
+13 步门禁 + 双 tsc 全绿
+版本 0.0.348 → 0.0.349
 ## 0.0.348 — 2026-12-07
 
 test: e2e 长期失败的 4 条全部查明并修复 —— 完整 e2e 首次 52/52 全绿（ALIGNMENT F-323 / F-324）。
