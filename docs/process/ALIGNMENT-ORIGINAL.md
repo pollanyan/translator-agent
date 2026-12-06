@@ -24442,3 +24442,58 @@ requestIdleCallback             3       0   ← 见下
 > 原版高频、我方零用/极少用的 API，逐个查用途，就能发现「整类功能从未实现」。
 
 这个方法本轮产出 1 个真实缺口（Shadow DOM）+ 1 个低危差异（样式收集）。
+
+---
+
+## F-329 · 第二轮系统扫描：iframe / postMessage / CSS 类名（v0.0.353）
+
+### iframe（原版 66 / 我方 44）
+
+原版用 `postMessage`（24 处）做**跨 frame 协调**；我方用
+**`all_frames: true` + `chrome.runtime.sendMessage`** —— 每个 frame 自己跑
+content script，不需要父框架广播。
+
+真机证据：`src/content/index.ts:2085` 有 content_guard 式守卫（隐藏 iframe 不跑），
+`:3562` 有「iframe 内失败不继续翻」的原版语义（`Xe()`）。
+
+**⇒ 机制不同、行为等价，非缺口。**
+
+### CSS 类名：原版 `inject.css` 有、我方无的 10 个
+
+逐个取证：
+
+| 类名 | 定性 |
+|---|---|
+| `.immersive-translate-loading` | ✅ **已实现**（`loading.ts` 5 处 + `inject.css` 7 处）|
+| `.immersive-translate-error-toast` | 我方用 `error-modal.ts`（不同实现形态）|
+| `.immersive-translate-pdf-target-container` | PDF 翻译 ⇒ **§3.2 排除** |
+| `.immersive-translate-target-translation-pd*` | 同上（PDF）|
+| `.imt-image-status` | 图片翻译 ⇒ **§3.2 排除** |
+| `.imt-mouse-hover-power-user-compare` | **Pro 会员**对比 ⇒ **§3.2 排除** |
+| **`.immersive-translate-tooltip` / `-content` / `-content-table`** | **原版死样式**（见下）|
+| **`.immersive-translate-text`** | 单行 `font-size: 15px !important`，原版 JS 仅 1 处引用且不是创建 |
+
+#### `.immersive-translate-tooltip` 是死样式 —— 取证
+
+原版 `content_main.js` 内联了 `inject.css`，所以在它里面搜 11 次命中**全是 CSS 文本**。
+真正查 JS 逻辑：
+
+```js
+classList.add/toggle(...tooltip...)   → 0 处
+"immersive-translate-tooltip" 字面量  → 0 处
+class: "...tooltip..."                → 1 处，但那是 `${Re}-info-tooltip`
+                                        （另一套类名，我方已有 info-dot/自绘 tooltip）
+```
+
+**⇒ 原版从不创建这组类**，对应 CSS 是历史残留。不复刻是正确的。
+
+### 方法论补充
+
+扫 CSS 类名时**不能只看「原版 CSS 有、我方 CSS 无」** —— 必须再查
+「原版 JS 是否真的创建这个类」。本轮 10 个缺失类里，**3 个是原版死代码**。
+
+### 验证
+
+- 完整单测 **2333/2333**
+- 完整 e2e **54/54**
+- 13 步门禁 + 双 tsc 全绿

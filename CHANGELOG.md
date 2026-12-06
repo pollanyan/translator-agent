@@ -4,6 +4,52 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.353 — 2026-12-07
+
+docs: 第二轮系统扫描 —— iframe / postMessage / CSS 类名（ALIGNMENT F-329）。
+
+**iframe（原版 66 / 我方 44）**
+
+原版用 postMessage（24 处）做跨 frame 协调；我方用 all_frames: true +
+chrome.runtime.sendMessage —— 每个 frame 自己跑 content script，
+不需要父框架广播。
+
+真机证据：src/content/index.ts:2085 有 content_guard 式守卫（隐藏 iframe 不跑），
+:3562 有「iframe 内失败不继续翻」的原版语义（Xe()）。
+⇒ 机制不同、行为等价，非缺口。
+
+**CSS 类名：原版 inject.css 有、我方无的 10 个**
+
+逐个取证：
+  .immersive-translate-loading          ✅ 已实现（loading.ts 5 处 + inject.css 7 处）
+  .immersive-translate-error-toast      我方用 error-modal.ts（不同实现形态）
+  .immersive-translate-pdf-target-*     PDF 翻译 ⇒ §3.2 排除
+  .immersive-translate-target-translation-pd*  同上（PDF）
+  .imt-image-status                     图片翻译 ⇒ §3.2 排除
+  .imt-mouse-hover-power-user-compare   Pro 会员对比 ⇒ §3.2 排除
+  .immersive-translate-tooltip/-content/-content-table  ← 原版死样式
+  .immersive-translate-text             单行 font-size，原版 JS 仅 1 处引用非创建
+
+**`.immersive-translate-tooltip` 是死样式 —— 取证**
+
+原版 content_main.js 内联了 inject.css，所以在它里面搜 11 次命中全是 CSS 文本。
+真正查 JS 逻辑：
+  classList.add/toggle(...tooltip...)   → 0 处
+  "immersive-translate-tooltip" 字面量  → 0 处
+  class: "...tooltip..."                → 1 处，但那是 ${Re}-info-tooltip（另一套类名）
+⇒ 原版从不创建这组类，对应 CSS 是历史残留。不复刻是正确的。
+
+**方法论补充**
+
+扫 CSS 类名时不能只看「原版 CSS 有、我方 CSS 无」—— 必须再查
+「原版 JS 是否真的创建这个类」。本轮 10 个缺失类里，3 个是原版死代码。
+
+**验证**
+
+完整单测 2333/2333
+完整 e2e 54/54
+13 步门禁 + 双 tsc 全绿
+版本 0.0.352 → 0.0.353
 ## 0.0.352 — 2026-12-07
 
 docs: 系统 API 频次扫描（找「整类缺口」的方法论 + 结果）（ALIGNMENT F-328）。
