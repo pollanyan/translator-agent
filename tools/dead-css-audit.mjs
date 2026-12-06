@@ -39,7 +39,48 @@ const src = collectSrc(join(root, 'src', 'ui')) + collectSrc(join(root, 'public'
 const defined = [
   ...new Set([...css.matchAll(/\.(settings-v2-[a-z0-9-]+)/g)].map((m) => m[1])),
 ].sort()
-const dead = defined.filter((c) => !src.includes(c))
+/**
+ * ⚠️ 2026-12-06（F-293）：`src.includes()` 静态匹配**看不见模板字符串拼接**的类名。
+ *
+ * 实测误报 23 个中的 7 个是 `settings-v2-<page>-page` 家族 —— 由
+ * `src/ui/options-modern/index.ts:592` 的
+ *   ``panel.classList.add(`settings-v2-${sectionId.replace(/_/g, '-')}-page`)``
+ * 运行时生成，源码里**永远不会有**字面量 `settings-v2-mouse-hover-page`。
+ * （真机 DOM 里确实有 `.settings-v2-mouse-hover-page` ⇒ 不是死码。）
+ *
+ * ⇒ 认这个模板：凡是 `*-page` 且前缀是个已知 section id 的，视为**在用**。
+ *   其余仍按字面量判定（真死码照样报）。
+ */
+const SECTION_IDS = [
+  'general',
+  'mouse_hover',
+  'selection_translation',
+  'selection',
+  'services',
+  'ai',
+  'ai_refined',
+  'terms',
+  'rules',
+  'shortcuts',
+  'import_export',
+  'about',
+  'floating',
+  'manga',
+  'input',
+  'subtitle',
+  'account',
+  'developer',
+]
+const TEMPLATE_PAGE_CLASSES = new Set(
+  SECTION_IDS.map((id) => `settings-v2-${id.replace(/_/g, '-')}-page`),
+)
+
+const dead = defined.filter(
+  (c) =>
+    !src.includes(c) &&
+    // 模板拼接生成（`settings-v2-${sectionId}-page`）⇒ 在用，不是死码
+    !TEMPLATE_PAGE_CLASSES.has(c),
+)
 
 console.log(`CSS 定义 ${defined.length} 个 settings-v2 类，其中 ${dead.length} 个零引用：`)
 for (const c of dead) console.log('  .' + c)

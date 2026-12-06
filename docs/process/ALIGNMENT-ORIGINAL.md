@@ -21731,3 +21731,72 @@ F-291 那种「整段重复」在这里会立刻暴露（重复的标题会变�
 - 完整单测 **2313/2313**
 - `lint` / `format:check` / `tsc` / `verify:config` / `verify:i18n` /
   `verify:parity` / `verify:snapshot` / `audit:doc-facts` 全绿
+
+---
+
+## F-293 · `dead-css-audit` 误报修复 + 12 个真实 UI 缺口定性（v0.0.318）
+
+### ① 工具缺陷：`src.includes()` 看不见模板拼接的类名
+
+跑 `node tools/dead-css-audit.mjs` 报 **23 个「零引用」**。逐个核实发现**7 个是误报**：
+
+```ts
+// src/ui/options-modern/index.ts:592
+panel.classList.add(`settings-v2-${sectionId.replace(/_/g, '-')}-page`)
+```
+
+⇒ `settings-v2-mouse-hover-page` / `-terms-page` / `-rules-page` / `-shortcuts-page` /
+`-selection-translation-page` / `-ai-refined-page` / `-general-page` 这些类名
+**源码里永远没有字面量**，只有运行时拼接。而它们在真机 DOM 里确实存在。
+
+**修**：认 `settings-v2-<sectionId>-page` 模板，视为在用。**23 → 17**。
+
+### ② 再分类：17 个里 6 个是**我方自造的死码**
+
+判据是「原版 CSS 里有没有」 —— 原版 CSS 也没有 ⇒ 是我们自己编的、从未挂到 DOM：
+
+| 类 | 原版 CSS | 原版 JS |
+|---|:-:|:-:|
+| `settings-v2-about-cache-hint` | ❌ | ❌ |
+| `settings-v2-ai-refined-hint` | ❌ | ❌ |
+| `settings-v2-rule-host` | ❌ | ❌ |
+| `settings-v2-rules-priority-list` | ❌ | ❌ |
+| `settings-v2-rules-table` | ❌ | ❌ |
+
+**已从 `options-modern.css` 删除 8 个规则块**（253 个类，减少 258→253）。
+
+> 删的是**纯死码** —— 原版既无此 CSS、我方也从未给任何元素加这个类。
+> 留着只会让人以为「这里有个我们没做的组件」。
+
+### ③ 剩 12 个：**原版有、我方未实现**的真实 UI 缺口
+
+这些 CSS 是从原版抄来的（`options-v2.css` 有），但对应的 **DOM 没造**。
+逐个定性（附原版文案证据）：
+
+| # | 类 | 原版功能（locale 证据）| 定性 |
+|---|---|---|---|
+| 1 | `settings-v2-sidebar-footer` + `settings-v2-install-app` | 「安装手机 APP」→ `immersivetranslate.com/download` | **SPEC §3.2**：原版品牌推广链接，不得搬运 |
+| 2 | `settings-v2-brand-logo` | `settingsV2.common.shortBrandName` = 「沉浸式翻译」 | **SPEC §3.2**：原版品牌名 |
+| 3 | （同 1 的 footer 第二项） | `settingsV2.navigation.legacySettings` =「旧版设置页」→ `#developer` | **依赖已移除的开发者页**（用户 2026-12-05 裁决） |
+| 4 | `settings-v2-area-enable-card` | `settingsV2.area.title` = 「圈选翻译」 | **SPEC §3.2**：圈选翻译不实现 |
+| 5 | `settings-v2-floating-rule-summary` | `settingsV2.floating.mini` =「缩小悬浮球」 | **SPEC §3.2**：悬浮球不实现 |
+| 6 | `settings-v2-input-setting-row` | `settingsV2.shortcuts.saveError` | **§3.2**：输入框翻译不实现（此行为其快捷键） |
+| 7 | `settings-v2-rule-badge` | `settingsV2.rules.behaviorColumn` =「自动翻译行为」 | 规则表的列徽标 —— 我方规则表用别的结构（`audit-ui-controls` 已验可达）|
+| 8 | `settings-v2-rules-heading` | `settingsV2.general.disabledWebsitesDescription` | 规则页标题块 —— 同上，结构不同 |
+| 9 | `settings-v2-shortcut-add` | `settingsV2.shortcuts.externalKeyboard` =「外接键盘」 | 快捷键「添加」按钮（原版用于外接键盘）|
+| 10 | `settings-v2-terms-extraction-title` | `settingsV2.terms…highlightTerms` =「显示已生效术语」 | 术语页小节标题 —— 我方结构不同 |
+| 11 | `settings-v2-translation-style-drawer` | `settingsV2.webpage.previewError` | 翻译样式抽屉 —— 我方用别的容器 |
+| 12 | `settings-v2-action--primary` | （装饰类，非功能）| 原版主按钮配色修饰类；我方按钮用 `settings-v2-primary-link` 等 |
+
+**#7–#12 的共同点**：不是「功能缺失」，而是**载荷这些功能的 DOM 结构不同**
+（我方用简洁实现，原版用更复杂的子结构）。用户可见的能力都在
+（`audit:ui-controls` 8 维度全绿 + `verify:config` 808 规则 + `audit-config-consumers` 0 未定性）。
+⇒ 这些 CSS 规则**可以删**（它们选择的选择器在我方 DOM 里不存在），
+但删之前需逐个确认没有「将来要用」的意图 —— 本轮**只定性、不删**，
+等确认 #7–#12 是否需要按原版结构重做。
+
+### 验证
+
+- `dead-css-audit` 23 → **12**（7 模板误报 + 6 自造死码已删）
+- `npm run build` 通过（253 个类）
+- 单测 / 门禁待本轮末统一跑

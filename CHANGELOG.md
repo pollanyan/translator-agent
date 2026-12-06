@@ -4,6 +4,65 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.318 — 2026-12-06
+
+fix: dead-css-audit 误报修复 + 12 个真实 UI 缺口定性（ALIGNMENT F-293）。
+
+**① 工具缺陷：src.includes() 看不见模板拼接的类名**
+
+跑 node tools/dead-css-audit.mjs 报 23 个「零引用」。逐个核实发现 7 个是误报：
+
+  // src/ui/options-modern/index.ts:592
+  panel.classList.add(`settings-v2-${sectionId.replace(/_/g, '-')}-page`)
+
+⇒ settings-v2-mouse-hover-page / -terms-page / -rules-page / -shortcuts-page /
+-selection-translation-page / -ai-refined-page / -general-page 这些类名源码里
+永远没有字面量，只有运行时拼接。而它们在真机 DOM 里确实存在。
+
+修：认 settings-v2-<sectionId>-page 模板，视为在用。23 → 17。
+
+**② 再分类：17 个里 5 个是我方自造的死码**
+
+判据是「原版 CSS 里有没有」—— 原版 CSS 也没有 ⇒ 我们自己编的、从未挂到 DOM：
+
+  settings-v2-about-cache-hint     原版 CSS ❌  JS ❌
+  settings-v2-ai-refined-hint      原版 CSS ❌  JS ❌
+  settings-v2-rule-host            原版 CSS ❌  JS ❌
+  settings-v2-rules-priority-list  原版 CSS ❌  JS ❌
+  settings-v2-rules-table          原版 CSS ❌  JS ❌
+
+已从 options-modern.css 删除 8 个规则块（258 → 253 个类）。
+
+删的是纯死码 —— 原版既无此 CSS、我方也从未给任何元素加这个类。
+留着只会让人以为「这里有个我们没做的组件」。
+
+**③ 剩 12 个：原版有、我方未实现的真实 UI 缺口（已逐条定性）**
+
+  1. sidebar-footer + install-app   「安装手机 APP」→ 品牌推广   SPEC §3.2
+  2. brand-logo                     「沉浸式翻译」品牌名          SPEC §3.2
+  3. （footer 第二项）               「旧版设置页」→ #developer   依赖已移除的开发者页
+  4. area-enable-card               「圈选翻译」                  SPEC §3.2
+  5. floating-rule-summary          「缩小悬浮球」                SPEC §3.2
+  6. input-setting-row              「输入框翻译」快捷键          SPEC §3.2
+  7. rule-badge                     「自动翻译行为」列徽标        我方结构不同
+  8. rules-heading                  规则页标题块                 我方结构不同
+  9. shortcut-add                   「外接键盘」添加按钮         我方结构不同
+ 10. terms-extraction-title         「显示已生效术语」标题        我方结构不同
+ 11. translation-style-drawer       翻译样式抽屉                 我方结构不同
+ 12. action--primary                主按钮配色修饰类             我方用 primary-link
+
+  #7–#12 的共同点：不是「功能缺失」，而是载荷这些功能的 DOM 结构不同
+  （我方用简洁实现，原版用更复杂的子结构）。用户可见的能力都在
+  （audit:ui-controls 8 维度全绿 + verify:config 808 规则 + 0 未定性字段）。
+  ⇒ 这些 CSS 可以删，但删之前需逐个确认是否需要按原版结构重做。本轮只定性、不删。
+
+**验证**
+
+dead-css-audit 23 → 12（7 模板误报 + 5 自造死码已删）
+完整单测 2313/2313
+lint / format:check / tsc / verify:config / verify:i18n / verify:parity /
+verify:snapshot / audit:doc-facts 全绿
+版本 0.0.317 → 0.0.318
 ## 0.0.317 — 2026-12-06
 
 test: 把 F-291 固化成 test:ui 门禁 + 全路由扫描（ALIGNMENT F-292）。

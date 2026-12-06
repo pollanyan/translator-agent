@@ -1890,18 +1890,6 @@ body.settings-v2-body .settings-v2-primary-link {
   cursor: pointer;
   text-decoration: underline;
 }
-body.settings-v2-body .settings-v2-rule-host {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 16px;
-  border: 1px solid var(--settings-border);
-  border-radius: 16px;
-  background: var(--settings-surface);
-}
-body.settings-v2-body .settings-v2-rule-host[hidden] {
-  display: none;
-}
 
 /*
   ⚠️ `<details>` 在 **flex 容器**里折叠失效（Chromium 的已知行为：
@@ -2421,23 +2409,6 @@ body.settings-v2-body .settings-v2-rules-toolbar-actions input[type='search'] {
   border: 1px solid var(--settings-control-border);
   border-radius: 8px;
 }
-body.settings-v2-body .settings-v2-rules-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-body.settings-v2-body .settings-v2-rules-table th {
-  padding: 8px 12px;
-  color: var(--settings-muted);
-  font-size: 12px;
-  font-weight: 500;
-  text-align: left;
-  border-bottom: 1px solid var(--settings-border);
-}
-body.settings-v2-body .settings-v2-rules-table td {
-  padding: 8px 12px;
-  font-size: 13px;
-  border-bottom: 1px solid var(--settings-border);
-}
 body.settings-v2-body .settings-v2-rule-row strong {
   font-weight: 500;
   overflow-wrap: anywhere;
@@ -2451,17 +2422,6 @@ body.settings-v2-body .settings-v2-rule-side-select {
   background: var(--settings-surface);
   border: 1px solid var(--settings-control-border);
   border-radius: 8px;
-}
-
-body.settings-v2-body .settings-v2-rules-priority-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding-left: 20px;
-  color: var(--settings-muted);
-  font-size: 12px;
-  line-height: 18px;
 }
 
 /*
@@ -4034,12 +3994,6 @@ body.settings-v2-body .settings-v2-about-cache-row > span {
   gap: 2px;
   min-width: 0;
 }
-body.settings-v2-body .settings-v2-about-cache-hint > span {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
 
 /* ── 分区标题头（F-146）──────────────────────────────────────────────────────
    原版 `options-v2-webpage.css:514-524`：
@@ -5074,12 +5028,6 @@ body.settings-v2-body .settings-v2-ai-refined-card {
 }
 body.settings-v2-body .settings-v2-ai-refined-card .settings-v2-form-row {
   padding: 12px 16px;
-}
-body.settings-v2-body .settings-v2-ai-refined-hint {
-  margin: 12px 0 0;
-  color: var(--settings-muted);
-  font-size: 12px;
-  line-height: 18px;
 }
 /* AI 精翻页的状态行：原版只在保存失败时渲染（条件渲染），空态不占位。 */
 body.settings-v2-body #air-status[hidden] {
