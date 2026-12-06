@@ -124,7 +124,7 @@
     "description": "总是翻译$1页面"
   },
   "ui_0e785211": {
-    "message": "Translation Service",
+    "message": "Translation Services",
     "description": "翻译服务"
   },
   "ui_0e9a2a82": {
@@ -288,7 +288,7 @@
     "description": "当前网站翻译设置"
   },
   "ui_27119a21": {
-    "message": "Mouse Hover Translation",
+    "message": "Hover Translation",
     "description": "悬停翻译"
   },
   "ui_291952a2": {
@@ -348,7 +348,7 @@
     "description": "翻译这些网址上的页面时，会忽略页面适配规则指定的翻译范围和排除选择器，尝试翻译更多内容。保存后，新打开或刷新的页面生效。"
   },
   "ui_2d1828de": {
-    "message": "Selection translation",
+    "message": "Selected text translation",
     "description": "划词翻译"
   },
   "ui_2d3e4f50": {
@@ -400,7 +400,7 @@
     "description": "当前页面不可翻译（浏览器内部页面）"
   },
   "ui_31e33107": {
-    "message": "Keyboard shortcut",
+    "message": "Shortcuts",
     "description": "快捷键"
   },
   "ui_322ddbf5": {
@@ -416,11 +416,11 @@
     "description": "当前网站建议使用{translationMode}\n仍切换"
   },
   "ui_33e9becc": {
-    "message": "Mouse hover",
+    "message": "Mouse Hover",
     "description": "鼠标悬停"
   },
   "ui_35d8ddfd": {
-    "message": "恢复默认设置，并按当前账户同步策略处理远端配置。",
+    "message": "Restore default settings and handle the remote configuration according to the current account sync policy.",
     "description": "恢复默认设置，并按当前账户同步策略处理远端配置。"
   },
   "ui_365abc05": {
@@ -756,7 +756,7 @@
     "description": "默认样式"
   },
   "ui_52774956": {
-    "message": "将设置保存到本地文件，或从文件恢复",
+    "message": "Save settings to a local file or restore them from one",
     "description": "将设置保存到本地文件，或从文件恢复"
   },
   "ui_532a64e1": {
@@ -884,7 +884,7 @@
     "description": "全部"
   },
   "ui_5e9b6fbd": {
-    "message": "本地备份",
+    "message": "Local backup",
     "description": "本地备份"
   },
   "ui_5e9c2a73": {
@@ -1052,7 +1052,7 @@
     "description": "显示名称"
   },
   "ui_7718984a": {
-    "message": "Set shortcuts for display, full-page translation and subtitles",
+    "message": "Set shortcuts for translation display, full-page translation, and subtitle pre-translation.",
     "description": "设置译文显示、全文翻译和字幕预翻译快捷键"
   },
   "ui_775ea1f2": {
@@ -1768,7 +1768,7 @@
     "description": "搜索设置项"
   },
   "ui_c62b09c4": {
-    "message": "Set shortcuts for page, input box and side panel",
+    "message": "Set shortcuts for webpages, input fields, and the sidebar.",
     "description": "设置网页、输入框和侧边栏的快捷操作"
   },
   "ui_c7b16ebe": {
@@ -2032,7 +2032,7 @@
     "description": "此服务同时处理的翻译请求上限；留空用服务默认值（AI 服务为 200）"
   },
   "ui_f93b4469": {
-    "message": "导出常规设置、网站规则，可选择包含术语库",
+    "message": "Export general settings and website rules, with an option to include glossaries",
     "description": "导出常规设置、网站规则，可选择包含术语库"
   },
   "ui_fa5cbb3e": {
@@ -2188,7 +2188,7 @@
     "description": "管理网站"
   },
   "ui_16434975": {
-    "message": "AI Refine",
+    "message": "AI Enhanced Translation",
     "description": "AI 精翻"
   },
   "ui_c32021f8": {
@@ -2306,5 +2306,53 @@
   "ui_2d338d66": {
     "message": "Microsoft Translator",
     "description": "微软翻译"
+  },
+  "ui_c97117e4": {
+    "message": "Basics",
+    "description": "基础功能"
+  },
+  "ui_0b03337a": {
+    "message": "Translation tools",
+    "description": "翻译入口"
+  },
+  "ui_03ce7e35": {
+    "message": "Services & features",
+    "description": "服务及能力"
+  },
+  "ui_60ba69ea": {
+    "message": "Quick actions",
+    "description": "便捷操作"
+  },
+  "ui_9b0c6c78": {
+    "message": "More",
+    "description": "更多"
+  },
+  "ui_b68228a0": {
+    "message": "General",
+    "description": "基本设置"
+  },
+  "ui_2d8168f7": {
+    "message": "AI Terms",
+    "description": "AI 术语库"
+  },
+  "ui_7826e023": {
+    "message": "Import/Export",
+    "description": "导入/导出"
+  },
+  "ui_4d7295f9": {
+    "message": "Common actions",
+    "description": "常用操作"
+  },
+  "ui_008465b5": {
+    "message": "Set the key and behavior for hover translation.",
+    "description": "设置悬停翻译的按键与开关"
+  },
+  "ui_24722b0e": {
+    "message": "Webpage & subtitles",
+    "description": "页面与字幕"
+  },
+  "ui_2943955f": {
+    "message": "Enable text selection translation",
+    "description": "启用划词翻译"
   }
 }

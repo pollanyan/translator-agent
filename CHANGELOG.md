@@ -4,6 +4,76 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.283 — 2026-12-06
+
+修：英文界面下整个设置页仍是中文（ALIGNMENT F-262）。
+
+**用户可见行为**
+
+上一轮（F-260）修好了卡片标题，但真机扫 11 个分区发现：
+侧栏导航、行标题、场景卡、快捷键卡、服务名全部仍是中文。
+
+**根因（一个根因，四种表现）**
+
+options-modern-shell.js 的 bootstrap() 是同步建外壳（9 个外壳单测要求），
+而语言覆盖表是异步载入的 ⇒ 构建时所有 t() 都返回浏览器语言（中文）。
+
+  ｜表现        ｜节点                          ｜为什么没被 applyI18n 修          ｜
+  ｜侧栏导航    ｜h2 / span（GROUPS）            ｜createEl(...,t(key)) 时求值      ｜
+  ｜行标题      ｜span > strong（modernizeRow）  ｜同上；且二次跑复用旧文本          ｜
+  ｜场景/快捷键卡｜header h2/p                   ｜同上（一次性构建）                ｜
+  ｜服务名      ｜.settings-v2-service-identity ｜后台 FREE_LABELS 固定中文         ｜
+
+**修复（三个动作）**
+
+① 导航数据加 i18n 键（全部用原版键，逐条比对 locales/*.json）
+   16 条（5 分组标题 + 11 导航项），英文值全部取自原版 locales/en.json：
+     基础功能 → settingsV2.navigation.basic → Basics
+     翻译入口 → settingsV2.navigation.translationEntry → Translation tools
+     服务及能力 → settingsV2.navigation.servicesCapabilities → Services & features
+     便捷操作 → settingsV2.navigation.convenience → Quick actions
+     更多 → settingsV2.navigation.more → More
+     基本设置 → settingsV2.general.title → General
+     鼠标悬停 → settingsV2.mouseHover.title → Mouse Hover
+     划词翻译 → popup.simpleMode.feature.selection → Selected text translation
+     翻译服务 → settingsV2.services.title → Translation Services
+     AI 专家 → settingsV2.aiAssistant.assistant → AI Expert
+     AI 术语库 → settingsV2.terms.terms → AI Terms
+     AI 精翻 → settingsV2.aiRefined.title → AI Enhanced Translation
+     翻译规则 → settingsV2.selection.manageRules → Translation rules
+     快捷键 → settingsV2.shortcuts.title → Shortcuts
+     导入/导出 → settingsV2.importExport.title → Import/Export
+     关于 → about → About
+
+② 语言到位后统一重译（retranslateNav / retranslateRowCopies）：
+   只改文本节点，不动 DOM 结构（data-settings-target、事件绑定全部保留）。
+
+③ 中文原文 → i18n 键的反查表（ensureZhKeyLookup）：
+   行标题没有 data-i18n 标记，但 _locales/zh_CN/messages.json 里有
+   键 → 中文 ⇒ 反查即可。这是兜底，覆盖没有标记的一次性构建节点。
+
+**顺带修的 4 条未翻译键（审计维度 G）**
+
+verify:i18n 只查键存在/无死键，不查 en 值是否仍是中文：
+
+  ui_5e9b6fbd  本地备份                    → Local backup
+  ui_35d8ddfd  恢复默认设置，并按当前账户…  → Restore default settings…
+  ui_52774956  将设置保存到本地文件，或从…  → Save settings to a local file…
+  ui_f93b4469  导出常规设置、网站规则…      → Export general settings…
+
+新增审计维度 G：枚举 zh 包每条，若 en 值与之相同且含中文 ⇒ 报错。
+
+**验证（真机，界面语言 = en）**
+
+11 个分区中文残留总数：0
+  general / mouse_hover / selection_translation / services / ai / terms /
+  ai_refined / rules / shortcuts / import_export / about 全部 ✅
+
+check 2170/2170（10 步）；audit:ui-controls 7 维度全绿；i18n 574 键 / 0 死键
+
+⚠️ 踩坑记录：为了让 shell 在测试环境不挂起，ensureZhKeyLookup 必须先判
+chrome.runtime.getURL 是否存在（jsdom 里没有）；异步块每步后还要确认
+document.body 仍在（用例结束会销毁 DOM，否则 unhandledRejection 让整文件失败）。
 ## 0.0.282 — 2026-12-06
 
 修：popup 的语言名 / 服务名 / 状态占位不跟随界面语言（ALIGNMENT F-261）。

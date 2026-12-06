@@ -1840,8 +1840,20 @@ function renderSceneServices(values: Record<string, string>): void {
  */
 function resolveSceneServiceName(serviceId: string): string {
   if (serviceId === 'inherit') return t('ui_7c2d9e51')
+  // ⚠️ 2026-12-06（F-262）：免费引擎名走 i18n（原版 `translationServices.google`
+  //   =「谷歌翻译」/ en「Google Translate」）。后台的 `FREE_LABELS` 是固定中文，
+  //   Service Worker 里读不到多语言表 ⇒ 必须在前端按 id 解析。
+  const free = freeEngineLabel(serviceId)
+  if (free) return free
   const service = configuredServices.find((s) => s.id === serviceId)
   return service?.name || serviceId
+}
+
+/** 免费引擎的本地化名（原版 `translationServices.google/bing`）。 */
+function freeEngineLabel(id: string): string | null {
+  if (id === 'google') return t('ui_68c3025c')
+  if (id === 'bing') return t('ui_2d338d66')
+  return null
 }
 
 /**

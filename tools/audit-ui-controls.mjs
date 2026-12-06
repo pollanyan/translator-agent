@@ -29,6 +29,10 @@ import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (rel) => readFileSync(join(root, rel), 'utf8')
 
+function readJson(path) {
+  return JSON.parse(read(path))
+}
+
 const HTML = read('public/options.html')
 // ⚠️ popup 也要查同一批维度（E/F）——它同样承载用户可见文案与控件。
 const POPUP = read('public/popup.html')
@@ -255,10 +259,30 @@ for (const m of noComments.matchAll(/<(input|select|textarea)([^>]*)>/g)) {
 }
 if (problems === problemsBeforeF) console.log('  ✅ 全部有可访问名称')
 
+// ───────────────────────── G. 英文包真的翻译了 ─────────────────────────
+// 之前的 `verify:i18n` 只查「键存在 / 无死键」，**不查 en 值是否仍是中文**。
+// 实测 4 条 en 值 == zh 值（英文用户看到中文），全部漏过门禁。
+console.log('\n[G] en 语言包的文案不是中文占位')
+const problemsBeforeG = problems
+const zhPack = readJson('public/_locales/zh_CN/messages.json')
+const enPack = readJson('public/_locales/en/messages.json')
+let untranslated = 0
+for (const [key, entry] of Object.entries(zhPack)) {
+  const zhText = String(entry?.message ?? '')
+  const enText = String(enPack[key]?.message ?? '')
+  if (!zhText || !enText) continue
+  if (!/[\u4e00-\u9fff]/.test(zhText)) continue
+  if (zhText === enText) {
+    untranslated += 1
+    report('G', `${key} 的 en 值与 zh 相同：「${zhText.slice(0, 24)}」`)
+  }
+}
+if (problems === problemsBeforeG) console.log(`  ✅ 全部已翻译（${untranslated} 条未翻译）`)
+
 // ───────────────────────── 汇总 ─────────────────────────
 console.log('')
 if (problems === 0) {
-  console.log('[audit:ui-controls] ✅ 6 个维度全部通过')
+  console.log('[audit:ui-controls] ✅ 7 个维度全部通过')
   process.exit(0)
 }
 console.log(`[audit:ui-controls] ❌ 共 ${problems} 个问题`)

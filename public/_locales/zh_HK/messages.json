@@ -2306,5 +2306,53 @@
   "ui_2d338d66": {
     "message": "微软翻译",
     "description": "微软翻译"
+  },
+  "ui_c97117e4": {
+    "message": "基础功能",
+    "description": "基础功能"
+  },
+  "ui_0b03337a": {
+    "message": "翻译入口",
+    "description": "翻译入口"
+  },
+  "ui_03ce7e35": {
+    "message": "服务及能力",
+    "description": "服务及能力"
+  },
+  "ui_60ba69ea": {
+    "message": "便捷操作",
+    "description": "便捷操作"
+  },
+  "ui_9b0c6c78": {
+    "message": "更多",
+    "description": "更多"
+  },
+  "ui_b68228a0": {
+    "message": "基本设置",
+    "description": "基本设置"
+  },
+  "ui_2d8168f7": {
+    "message": "AI 术语库",
+    "description": "AI 术语库"
+  },
+  "ui_7826e023": {
+    "message": "导入/导出",
+    "description": "导入/导出"
+  },
+  "ui_4d7295f9": {
+    "message": "常用操作",
+    "description": "常用操作"
+  },
+  "ui_008465b5": {
+    "message": "设置悬停翻译的按键与开关",
+    "description": "设置悬停翻译的按键与开关"
+  },
+  "ui_24722b0e": {
+    "message": "页面与字幕",
+    "description": "页面与字幕"
+  },
+  "ui_2943955f": {
+    "message": "启用划词翻译",
+    "description": "启用划词翻译"
   }
 }

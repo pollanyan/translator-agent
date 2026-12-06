@@ -14,7 +14,9 @@
 
 interface NavItem {
   id: string
+  /** 中文回退值；渲染必须用 `t(labelKey)`（F-262）。 */
   label: string
+  labelKey: string
   hash: string
   /** 对应本项目 options.html 的 data-section */
   section: string
@@ -23,7 +25,9 @@ interface NavItem {
 
 interface NavGroup {
   id: string
+  /** 中文回退值；渲染必须用 `t(titleKey)`（F-262）。 */
   title: string
+  titleKey: string
   items: NavItem[]
 }
 
@@ -54,17 +58,27 @@ const GROUPS: NavGroup[] = [
   {
     id: 'basic',
     title: '基础功能',
+    titleKey: 'ui_c97117e4',
     items: [
-      { id: 'general', label: '基本设置', hash: '#general', section: 'general', icon: 'settings' },
+      {
+        id: 'general',
+        label: '基本设置',
+        labelKey: 'ui_b68228a0',
+        hash: '#general',
+        section: 'general',
+        icon: 'settings',
+      },
     ],
   },
   {
     id: 'translation-entry',
     title: '翻译入口',
+    titleKey: 'ui_0b03337a',
     items: [
       {
         id: 'mouse-hover',
         label: '鼠标悬停',
+        labelKey: 'ui_33e9becc',
         hash: '#mouse_hover',
         section: 'mouse_hover',
         icon: 'hover',
@@ -72,6 +86,7 @@ const GROUPS: NavGroup[] = [
       {
         id: 'selection-translation',
         label: '划词翻译',
+        labelKey: 'ui_2d1828de',
         hash: '#selection-translation',
         section: 'selection_translation',
         icon: 'selection',
@@ -81,16 +96,32 @@ const GROUPS: NavGroup[] = [
   {
     id: 'services-capabilities',
     title: '服务及能力',
+    titleKey: 'ui_03ce7e35',
     items: [
       {
         id: 'services',
         label: '翻译服务',
+        labelKey: 'ui_0e785211',
         hash: '#services',
         section: 'services',
         icon: 'services',
       },
-      { id: 'ai-assistant', label: 'AI 专家', hash: '#ai', section: 'ai', icon: 'ai' },
-      { id: 'terms', label: 'AI 术语库', hash: '#terms', section: 'terms', icon: 'terms' },
+      {
+        id: 'ai-assistant',
+        label: 'AI 专家',
+        labelKey: 'ui_78ea07f0',
+        hash: '#ai',
+        section: 'ai',
+        icon: 'ai',
+      },
+      {
+        id: 'terms',
+        label: 'AI 术语库',
+        labelKey: 'ui_2d8168f7',
+        hash: '#terms',
+        section: 'terms',
+        icon: 'terms',
+      },
       // 原版导航第 14 项「AI 精翻」（`entry.js:133041` 的
       // `settings-v2-ai-refined-page`）。v0.0.80 曾按「本项目未实现」排除，
       // 但 DESIGN §2772 明确「AI 智能上下文唯一入口是 AI 精翻页」
@@ -98,6 +129,7 @@ const GROUPS: NavGroup[] = [
       {
         id: 'ai-refined',
         label: 'AI 精翻',
+        labelKey: 'ui_16434975',
         hash: '#ai-refined',
         section: 'ai_refined',
         icon: 'ai-refined',
@@ -107,6 +139,7 @@ const GROUPS: NavGroup[] = [
   {
     id: 'convenience',
     title: '便捷操作',
+    titleKey: 'ui_60ba69ea',
     items: [
       // ⚠️ **2026-11-28（F-095）**：原版 v2 的「便捷操作」组是
       // 「翻译规则」+「快捷键」——**没有「进阶设置」**（原版全部
@@ -116,6 +149,7 @@ const GROUPS: NavGroup[] = [
       {
         id: 'translation-rules',
         label: '翻译规则',
+        labelKey: 'ui_7eccf2ff',
         hash: '#translation-rules',
         section: 'rules',
         icon: 'rules',
@@ -123,6 +157,7 @@ const GROUPS: NavGroup[] = [
       {
         id: 'shortcuts',
         label: '快捷键',
+        labelKey: 'ui_31e33107',
         hash: '#shortcuts',
         section: 'shortcuts',
         icon: 'shortcuts',
@@ -132,10 +167,12 @@ const GROUPS: NavGroup[] = [
   {
     id: 'more',
     title: '更多',
+    titleKey: 'ui_9b0c6c78',
     items: [
       {
         id: 'import-export',
         label: '导入/导出',
+        labelKey: 'ui_7826e023',
         hash: '#import_export',
         section: 'import_export',
         icon: 'import',
@@ -144,7 +181,14 @@ const GROUPS: NavGroup[] = [
       // `entry.js:40472` 的 `settings-v2-panel.settings-v2-developer-page`）
       // **不需要复刻到新插件**。已整项移除（导航 + 路由白名单 + HTML section）。
       // 相关内容：开发者模式开关、调试日志、beta 通道。
-      { id: 'about', label: '关于', hash: '#about', section: 'about', icon: 'about' },
+      {
+        id: 'about',
+        label: '关于',
+        labelKey: 'ui_bed172ef',
+        hash: '#about',
+        section: 'about',
+        icon: 'about',
+      },
     ],
   },
 ]
@@ -419,7 +463,8 @@ function buildShell(): void {
   const nav = createEl('nav', 'settings-v2-nav')
   for (const group of GROUPS) {
     const section = createEl('section', 'settings-v2-nav-group')
-    section.appendChild(createEl('h2', '', group.title))
+    section.dataset.navGroup = group.id
+    section.appendChild(createEl('h2', '', t(group.titleKey)))
     for (const item of group.items) {
       const link = createEl('a', 'settings-v2-nav-item')
       link.setAttribute('href', item.hash)
@@ -428,7 +473,7 @@ function buildShell(): void {
       const iconEl = icon(item.icon)
       iconEl.classList.add('settings-v2-nav-icon')
       link.appendChild(iconEl)
-      link.appendChild(createEl('span', '', item.label))
+      link.appendChild(createEl('span', '', t(item.labelKey)))
       link.addEventListener('click', (event) => {
         event.preventDefault()
         activate(item.section!, item.hash)
@@ -607,18 +652,18 @@ function buildShell(): void {
     rebuildCardsByMarker(shortcutsSection, [
       {
         key: 'shortcuts.common',
-        title: '常用操作',
-        description: '设置网页、输入框和侧边栏的快捷操作',
+        title: t('ui_4d7295f9'),
+        description: t('ui_c62b09c4'),
       },
       {
         key: 'shortcuts.hover',
-        title: '悬停翻译',
-        description: '设置悬停翻译的按键与开关',
+        title: t('ui_27119a21'),
+        description: t('ui_008465b5'),
       },
       {
         key: 'shortcuts.page-subtitle',
-        title: '页面与字幕',
-        description: '设置译文显示、全文翻译和字幕预翻译快捷键',
+        title: t('ui_24722b0e'),
+        description: t('ui_7718984a'),
       },
     ])
   }
@@ -720,19 +765,19 @@ function buildShell(): void {
       [
         {
           key: 'selection-translation.title',
-          title: '划词翻译',
-          description: '选中文本后，以浮层即时显示译文，适用于单词、短句或段落片段的快速翻译。',
+          title: t('ui_2d1828de'),
+          description: t('ui_bf6447f6'),
         },
         {
           key: 'selection-translation.service',
-          title: '翻译服务',
+          title: t('ui_0e785211'),
           // 文案真值来自原版 `settingsV2.selection.translationServiceDescription`
           // （真机实测 65 字、12px/18px 单行）。
           description: t('ui_85f190d8'),
         },
-        { key: 'selection-translation.usage', title: '使用方式' },
-        { key: 'selection-translation.rules', title: '规则与例外' },
-        { key: 'selection-translation.result', title: '结果行为' },
+        { key: 'selection-translation.usage', title: t('ui_874a41b3') },
+        { key: 'selection-translation.rules', title: t('ui_95676f2e') },
+        { key: 'selection-translation.result', title: t('ui_4f428085') },
       ],
       'scene',
     )
@@ -1169,12 +1214,15 @@ function buildSearchEntries(): SearchEntry[] {
   const pageLabels = new Map<string, { label: string; hash: string }>()
   for (const item of ALL_ITEMS) {
     const route = item.hash.slice(1)
-    pageLabels.set(route, { label: item.label, hash: item.hash })
+    // ⚠️ 2026-12-06（F-262）：导航/搜索文案走 i18n（原版键见
+    // `recovery-v1.35.4-unpack/original-1354/locales/*.json`）。
+    const pageLabelText = t(item.labelKey)
+    pageLabels.set(route, { label: pageLabelText, hash: item.hash })
     entries.push({
       id: `page:${item.id}`,
       kind: 'page',
-      label: item.label,
-      pageLabel: item.label, // 原版：page 类条目 pageLabel = label
+      label: pageLabelText,
+      pageLabel: pageLabelText, // 原版：page 类条目 pageLabel = label
       routeHash: item.hash,
     })
   }
@@ -1472,23 +1520,176 @@ async function applyShellLocale(): Promise<void> {
 
 function bootstrap(): void {
   /**
-   * ⚠️ 2026-12-06（F-260）：**同步建外壳**是硬要求 —— 9 个外壳单测在
+   * ⚠️ 2026-12-06（F-262）：**同步建外壳**是硬要求 —— 9 个外壳单测在
    * `await import(...)` + `flush(12)` 后立刻断言 `.settings-v2-sidebar` 存在。
-   * 任何 `await` 都会把外壳推到这些断言之后。
    *
-   * 语言只影响**卡片标题**（`t(titleKey)`，在 `buildGeneralSections()` 里求值）
-   * ⇒ 外壳建完后异步拿到语言就**重建一次基本设置卡片**，其余文案由
-   * `applyI18n(document)` 覆盖。
+   * 语言（`t()`）只影响**运行时求值**的文案（导航、卡片标题、行标题）
+   * ⇒ 外壳建完后异步载入 locale，**无论是否变化都重建一次**
+   * （首建时语言覆盖表必然还没到，所以「没变化」也不能跳过）。
    */
   buildShell()
+  // ⚠️ 单测（jsdom）在用例结束后会销毁 DOM ⇒ 异步块必须在每步后确认
+  //   文档仍在（否则会抛 unhandledRejection 导致整文件失败）。
+  const alive = (): boolean => typeof document !== 'undefined' && !!document.body
   void (async () => {
-    const before = readShellLocale()
     await applyShellLocale()
-    const after = readShellLocale()
-    if (!after || after === before) return
-    applyI18n(document)
+    if (!alive()) return
+    await ensureZhKeyLookup()
+    if (!alive()) return
+    // 语言覆盖表已就位 ⇒ 重建所有 `t()` 求值的文案。
+    retranslateNav()
+    if (!alive()) return
+    // ⚠️ 行标题（`<strong>`/`<small>`）是 `modernizeRow()` 里 `t()` 求值的，
+    //   且该函数在二次跑（`isReentry`）时**复用旧文本**（避免闪动）⇒
+    //   `t()` 的现算结果不会写回。这里按首跑记下的 i18n 键直接改写文本节点。
+    retranslateRowCopies()
+    if (!alive()) return
     rebuildGeneralCardsForLocale()
+    if (!alive()) return
+    applyI18n(document)
   })()
+}
+
+/**
+ * 把「基本设置」各行 copy 里的标题 / 说明改成当前语言。
+ *
+ * ⚠️ `modernizeRow()` 首跑时把 `data-i18n` 键记进 `modernRow.dataset`
+ *   （`v2TitleKey` / `v2DescKey`），二次跑沿用旧文本 ⇒ 这里按 key 现算写回。
+ */
+function retranslateRowCopies(): void {
+  // ── 通用兜底：任何仍是中文的卡片标题 / 行标题，按 zh 语言包反查并改写 ──
+  // （覆盖 `buildShell()` 期间一次性构建的场景卡 / 快捷键卡标题，
+  //   它们没有 `data-v2-title-key` 标记。）
+  for (const node of document.querySelectorAll<HTMLElement>(
+    '.settings-v2-card-group > header h2, .settings-v2-card-group > header p, ' +
+      '.settings-v2-selection-heading h2, .settings-v2-hover-heading h2, ' +
+      '.settings-v2-shortcut-section-heading h2, .settings-v2-shortcut-section-heading p, ' +
+      '.settings-v2-scene-card strong, .settings-v2-scene-card small',
+  )) {
+    const text = node.textContent?.trim() ?? ''
+    if (!/[\u4e00-\u9fff]/.test(text)) continue
+    const key = originalLabelKey(text)
+    if (key) node.textContent = t(key)
+  }
+  // 服务名（后台 `FREE_LABELS` 是固定中文 ⇒ 在前端按 id 重译）。
+  // 原生 `<select>` 是隐藏载体；**可见**的是自绘 `.settings-v2-select-label`。
+  for (const option of document.querySelectorAll<HTMLOptionElement>('select option')) {
+    if (option.value === 'google') option.textContent = t('ui_68c3025c')
+    else if (option.value === 'bing') option.textContent = t('ui_2d338d66')
+  }
+  for (const label of document.querySelectorAll<HTMLElement>(
+    '.settings-v2-select-label, .settings-v2-service-identity strong',
+  )) {
+    const text = label.textContent?.trim() ?? ''
+    if (text === '谷歌翻译') label.textContent = t('ui_68c3025c')
+    else if (text === '微软翻译') label.textContent = t('ui_2d338d66')
+  }
+  // 场景卡的标题 / 说明（`t()` 求值但首建时语言未到 —— `buildShell()` 先于
+  // `applyShellLocale()` 执行）。覆盖实测的三种容器：
+  //   div.settings-v2-selection-heading    → 划词翻译卡的 h2/p
+  //   header.settings-v2-translation-service-heading → 翻译服务卡的 h2/p
+  //   header.settings-v2-hover-heading     → 悬停卡的 h2/p
+  for (const node of document.querySelectorAll<HTMLElement>(
+    '.settings-v2-card-group small, .settings-v2-card-group p, ' +
+      '.settings-v2-selection-heading h2, .settings-v2-selection-heading p, ' +
+      '.settings-v2-translation-service-heading h2, ' +
+      '.settings-v2-translation-service-heading p, ' +
+      '.settings-v2-selection-block small',
+  )) {
+    const text = node.textContent?.trim() ?? ''
+    if (!/[\u4e00-\u9fff]/.test(text)) continue
+    const key = originalLabelKey(text)
+    if (key) node.textContent = t(key)
+  }
+  // 兜底：某些行（如「通用偏好」卡的 3 行）走的是另一条布局路径，
+  // 没留下 `data-v2-title-key`。它们仍保留着带 `data-i18n` 的 label
+  // 的可检索线索 ⇒ 用 `data-settings-target` 与 i18n 表对齐。
+  // 先按 dataset 处理（精确），再兜底扫一遍仍是中文的 copy 标题。
+  for (const row of document.querySelectorAll<HTMLElement>('[data-v2-title-key]')) {
+    const strong = row.querySelector<HTMLElement>(':scope > span > strong, :scope > span > h3')
+    if (strong) strong.textContent = t(row.dataset.v2TitleKey ?? '')
+    const descKey = row.dataset.v2DescKey
+    const small = row.querySelector<HTMLElement>(':scope > span > small, :scope > span > p')
+    if (descKey && small) small.textContent = t(descKey)
+  }
+  // 兜底：「通用偏好」卡的 3 行经另一条布局路径、没有 `data-v2-title-key`，
+  // 但它们对应的**隐藏载体 `<label data-i18n>` 仍在 DOM 里**（`#s-target` 等
+  // 行的 label 被 `modernizeRow` 移进了 copy span，取不到原始键）。
+  // ⇒ 用 HTML 里的 `<label for=… data-i18n>` 建 z h→key 表，按中文反查。
+  for (const node of document.querySelectorAll<HTMLElement>(
+    '.settings-v2-general-row > span > strong, .settings-v2-general-row > span > small',
+  )) {
+    const text = node.textContent?.trim() ?? ''
+    if (!/[\u4e00-\u9fff]/.test(text)) continue
+    const key = originalLabelKey(text)
+    if (key) node.textContent = t(key)
+  }
+}
+
+/**
+ * 由中文原文反查 `data-i18n` 键。
+ *
+ * 数据源：`options.js`（同页的另一 bundle）启动时会用**原始 HTML** 里的
+ * `<label data-i18n="…">中文</label>` 建 DOM —— 但 `modernizeRow` 已经把那些
+ * label 移进了 copy span（不再是 `<label>`）。
+ *
+ * ⇒ 换一个稳定来源：`chrome.i18n` 的 zh_CN 语言包（`_locales/zh_CN/messages.json`）
+ * 里 `键 → 中文`，反查即成。它随扩展一起打包，无需额外请求。
+ */
+let zhKeyLookup: Map<string, string> | null = null
+let zhKeyLookupPending: Promise<void> | null = null
+
+async function ensureZhKeyLookup(): Promise<void> {
+  if (zhKeyLookup) return
+  if (zhKeyLookupPending) return zhKeyLookupPending
+  zhKeyLookupPending = (async () => {
+    // ⚠️ 单测（jsdom）里没有 `chrome.runtime.getURL` ⇒ 直接给空表，
+    //   否则这个 promise 永远 pending，`after()` 钩子等不到而整文件超时。
+    if (typeof chrome === 'undefined' || !chrome?.runtime?.getURL) {
+      zhKeyLookup = new Map()
+      return
+    }
+    try {
+      const url = chrome.runtime.getURL('_locales/zh_CN/messages.json')
+      const pack = (await (await fetch(url)).json()) as Record<string, { message?: unknown }>
+      const map = new Map<string, string>()
+      for (const [key, entry] of Object.entries(pack)) {
+        const text = typeof entry?.message === 'string' ? entry.message.trim() : ''
+        if (text && !map.has(text)) map.set(text, key)
+      }
+      zhKeyLookup = map
+    } catch {
+      zhKeyLookup = new Map()
+    }
+  })()
+  return zhKeyLookupPending
+}
+
+function originalLabelKey(zhText: string): string | null {
+  return zhKeyLookup?.get(zhText.trim()) ?? null
+}
+
+/**
+ * 把侧栏导航的分组标题 / 条目文案改成当前语言。
+ *
+ * ⚠️ 2026-12-06（F-262）：`buildShell()` 是**同步**执行的（外壳单测要求），
+ * 那时语言覆盖表还没到 ⇒ 导航先以浏览器语言渲染。语言到位后只重写文本节点，
+ * **不动 DOM 结构**（`data-section-target` 等属性、事件绑定全部保留）。
+ */
+function retranslateNav(): void {
+  for (const group of GROUPS) {
+    const section = document.querySelector<HTMLElement>(
+      `.settings-v2-sidebar-navigation section[data-nav-group="${group.id}"]`,
+    )
+    const h2 = section?.querySelector('h2')
+    if (h2) h2.textContent = t(group.titleKey)
+    for (const item of group.items) {
+      const label = document.querySelector<HTMLElement>(
+        `.settings-v2-nav-item[data-section-target="${item.section}"] span`,
+      )
+      if (label) label.textContent = t(item.labelKey)
+    }
+  }
 }
 
 /** `pageRoot` 的模块级等价实现（那个是 `buildShell` 内的闭包，这里够用）。 */
@@ -1504,7 +1705,12 @@ function findPanelRoot(id: string): HTMLElement | undefined {
   )
 }
 
-/** 语言覆盖表到位后重建「基本设置」卡片（标题是 `t(titleKey)` 求值的）。 */
+/**
+ * 语言覆盖表到位后重建「基本设置」卡片。
+ *
+ * 行标题（`<strong>`/`<small>`）是 `modernizeRow()` 里 `t()` 求值的，
+ * 首建时语言还没到 ⇒ 必须重建一次。
+ */
 function rebuildGeneralCardsForLocale(): void {
   const generalSection = findPanelRoot('general')
   if (!generalSection) return

@@ -265,21 +265,59 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
         : 'settings-v2-general-copy'
     const copy = createEl('span', copyClass)
     // 文案来源：首跑取原 `<label>`；二跑取上一遍生成的 copy span。
+    /**
+     * ⚠️ 2026-12-06（F-262）：标题文案必须**按 i18n 解析**，不能用 `label.textContent`。
+     *
+     * `modernizeRow` 在 `buildShell()` 里跑（那时语言覆盖表还没到）⇒
+     * `label.textContent` 是中文；之后 `applyI18n()` 只处理带 `data-i18n` 的节点，
+     * 而这里新建的 `<strong>` 没有该属性 ⇒ 英文界面下行标题永远是中文
+     * （实测「默认目标语言」「界面语言」「插件外观」）。
+     *
+     * 解法：从 `label` 上取 `data-i18n` 键，**用 `t()` 现算**；二次跑（`isReentry`）
+     * 时 `label` 为 null，但上一遍生成的 `<strong>` 已经把结果写好了，
+     * 直接复用它的文本（此时已是正确语言 —— 二次跑发生在
+     * `rebuildGeneralCardsForLocale()`，语言已载入）。
+     */
+    // ⚠️ 首跑把 i18n 键记进 dataset（行节点会跟着整行被搬到新卡片，
+    //   二次跑时 `label` 已不存在，但 dataset 还在）⇒ 二次跑仍能 `t()` 现算。
+    const labelKey = label?.getAttribute('data-i18n') ?? row.dataset.v2TitleKey ?? undefined
+    // ⚠️ 记在 **`row`**（原始行节点）上，不是 `modernRow` —— 二次跑会新建一个
+    //   `modernRow`，首跑那个已被丢弃；只有 `row` 在两个阶段是同一个对象。
+    if (labelKey && !row.dataset.v2TitleKey) row.dataset.v2TitleKey = labelKey
     const title = (
-      label?.textContent ??
+      (labelKey ? t(labelKey) : label?.textContent) ??
       existingCopy?.querySelector('strong')?.textContent ??
       ''
     ).trim()
+    const hintKey = hint?.getAttribute('data-i18n') ?? row.dataset.v2DescKey ?? undefined
+    if (hintKey && !row.dataset.v2DescKey) row.dataset.v2DescKey = hintKey
     const desc = (
-      hint?.textContent ??
+      (hintKey ? t(hintKey) : hint?.textContent) ??
       existingCopy?.querySelector('small')?.textContent ??
       ''
     ).trim()
     // ⚠️ 原版快捷键页的 copy 是 `<h3>` + `<p>`（`options-v2.css:1413-1415`：
     //   `.settings-v2-shortcut-row h3` / `.settings-v2-shortcut-row p`），
     //   其余页是 `strong` + `small`。
-    if (title) copy.appendChild(createEl(isShortcut ? 'h3' : 'strong', '', title))
-    if (desc) copy.appendChild(createEl(isShortcut ? 'p' : 'small', '', desc))
+    // ⚠️ 2026-12-06（F-262）：**必须保留 `data-i18n`** —— 原 `<label>` 带
+    //   `data-i18n="ui_…"`，但这里用它的 `textContent` 新建 `<strong>` 时
+    //   把属性丢了 ⇒ 之后 `applyI18n()` 找不到这个节点，英文界面下行标题
+    //   永远是中文（实测「默认目标语言」「界面语言」「插件外观」）。
+    //   把 label / hint 上的 i18n 属性一并迁移到新节点。
+    const copyI18n = (source: HTMLElement | null | undefined, node: HTMLElement): HTMLElement => {
+      if (!source) return node
+      for (const attr of ['data-i18n', 'data-i18n-html', 'data-i18n-title']) {
+        const value = source.getAttribute(attr)
+        if (value) node.setAttribute(attr, value)
+      }
+      return node
+    }
+    if (title) {
+      copy.appendChild(copyI18n(label, createEl(isShortcut ? 'h3' : 'strong', '', title)))
+    }
+    if (desc) {
+      copy.appendChild(copyI18n(hint, createEl(isShortcut ? 'p' : 'small', '', desc)))
+    }
     // ⚠️ 2026-12-03：快捷键行还要带上原版 `V2t()` 的尾巴
     //   （`entry.js:116106-116128`）：说明 + 「此快捷键必须在」+
     //   `button.settings-v2-shortcut-browser-link`（文案「浏览器扩展快捷键」）+
@@ -1352,8 +1390,13 @@ export function buildSelectionModeGrid(
  */
 /** 启用类场景卡的标题真值（原版 `settingsV2.<page>.enable*Title`）。 */
 const ENABLE_CARD_TITLES: Record<string, string> = {
-  'selection-translation.title': '启用划词翻译',
-  'mouse_hover.title': '启用悬停翻译',
+  'selection-translation.title': 'ui_2943955f',
+  'mouse_hover.title': 'ui_51047424',
+}
+/** 取启用类卡片的本地化标题（键在前表里，值是 i18n key）。 */
+function enableCardTitle(key: string): string | null {
+  const i18nKey = ENABLE_CARD_TITLES[key]
+  return i18nKey ? t(i18nKey) : null
 }
 
 /**
@@ -1627,7 +1670,7 @@ export function groupSectionCards(
         }
         // 标题取原版真值（`settingsV2.selection.enableSelectionTranslationTitle`
         // = 「启用划词翻译」），不读旧行 —— 旧行的 `<label>` 在首跑已被搬空。
-        const title = createEl('strong', '', ENABLE_CARD_TITLES[spec.key] ?? spec.title)
+        const title = createEl('strong', '', enableCardTitle(spec.key) ?? spec.title)
         const label = createEl('label', 'settings-v2-switch-row')
         if (spec.key === 'selection-translation.title') {
           label.classList.add('settings-v2-selection-switch')
