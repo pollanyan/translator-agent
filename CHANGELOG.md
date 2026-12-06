@@ -4,6 +4,71 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.330 — 2026-12-06
+
+fix: 切页后旧页面仍然可见（[hidden] 被 display:!important 压过）（ALIGNMENT F-304）。
+
+**发现方式：原版 vs 我方真实并排比对**
+
+新增 tools/compare-real-original.mjs —— 同一个 Chrome for Testing 分别加载
+original-1354/ 与 dist/，各跑一遍采导航与卡片标题。这是复刻的最终判据。
+
+比对第 2 项就暴露异常：#mouse_hover 我方采到
+「划词翻译 / 翻译服务 / 使用方式 / 规则与例外 / 结果行为 / 悬停翻译 …」
+—— 划词页的卡片混进了悬停页。
+
+**定量证据（真实扩展上下文）**
+
+  #about 页上 .settings-v2-panel[data-section="selection_translation"]
+    hidden:    true
+    display:   "flex"      ← 压过了 UA 的 [hidden]{display:none}
+    732 × 933  visible: true
+
+⇒ 用户在「关于」页看到「划词翻译」的整页内容压在上面。
+
+**根因**
+
+activate()（index.ts:1142）用 panel.hidden = ... 切页，但 CSS 里
+.settings-v2-selection-translation-page { display: flex !important }
+（options-modern.css:5091）压过了 UA 的 [hidden] { display: none }。
+
+**这是第二次踩同一个坑**
+
+  F-222（v0.0.2xx）  basic-page 的子 panel（display:contents !important）
+  F-304（本轮）      selection-translation-page（display:flex !important）
+  两次都是逐条补 [hidden] 例外 ⇒ 必然漏。
+
+本轮改成通用兜底，放在文件最末：
+
+  body.settings-v2-body .settings-v2-panel[data-section][hidden] {
+    display: none !important;
+  }
+
+⚠️ 位置是硬要求：general-page / selection-translation-page 的 display 覆盖
+出现在 CSS 的 15 万字符之后，同特异性下「后出现者胜」⇒ 兜底必须在最后。
+
+**新增 tests/ui/panel-hidden-contract.test.ts（3 条）**
+
+  1. 存在通用兜底
+  2. 兜底在所有 display:!important 覆盖之后（取最后一处匹配）
+  3. 每个 display:!important 的页面容器都被覆盖
+
+已做注入验证：把兜底移回文件中段 ⇒ 第 2 条立刻失败。
+写测试时也踩了一次：一开始用 CSS.search() 取第一个匹配，而文件里有两处
+⇒ 误报失败。改 .at(-1) 后通过。
+
+**真实浏览器复验**
+
+11 个路由逐个切换，每页只显示自己的 panel（此前 #about 会同时看到两条）。
+
+**验证**
+
+panel-hidden-contract.test.ts 3/3（注错后 2/3）
+真实浏览器 11 页单页可见
+完整单测 2326/2326（+3）
+e2e-real 16/16
+13 步门禁全绿
+版本 0.0.329 → 0.0.330
 ## 0.0.329 — 2026-12-06
 
 test: 真实翻译链路首次在真实扩展里跑通（e2e-real 16/16）（ALIGNMENT F-303）。

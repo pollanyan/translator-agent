@@ -5093,6 +5093,14 @@ body.settings-v2-body .settings-v2-panel.settings-v2-selection-translation-page 
   flex-direction: column;
   gap: 32px;
 }
+/* ⚠️ 2026-12-06（F-304）：上面那条 `display: flex !important` 会**压过** UC 的
+   `[hidden] { display: none }` ⇒ 切到别的页时，「划词翻译」panel 仍然可见
+   （实测 `#about` 页上它仍是 732×933、`visible: true`）。
+   F-222 当时只给 `basic-page` 的子选择器补了例外，漏了这一条。
+   ⇒ 补同特效性的 `[hidden]` 例外。 */
+body.settings-v2-body .settings-v2-panel.settings-v2-selection-translation-page[hidden] {
+  display: none !important;
+}
 
 /* 基本设置第一段（通用偏好）挂在 panel > section > content-column-inner 里，
    该容器作为 flex 子项多占一格（实测 276 = 244 段 + 32 间距），
@@ -5442,4 +5450,23 @@ body.settings-v2-body
   line-height: 16px;
   text-align: center;
   transform: scaleX(-1);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ⚠️ 2026-12-06（F-304）**通用兜底 —— 必须留在文件最末**
+
+   任何 `[hidden]` 的 settings-v2 页面容器都必须真的隐藏。
+   `activate()` 用 `panel.hidden = ...` 切页，但 CSS 里多处
+   `display: flex/contents !important` 会**压过** UA 的 `[hidden] { display:none }`
+   ⇒ **切走的页面仍然可见**（实测 `#about` 页上「划词翻译」仍是 732×933）。
+
+   历史：F-222 只给 `basic-page` 子选择器逐条补例外，本轮又漏了
+   `selection-translation-page` —— **逐条补必然漏**，所以改成一条通用兜底。
+
+   ⚠️ 位置要求：CSS 同特异性下「后出现者胜」，而 `general-page` /
+   `selection-translation-page` 的 `display` 覆盖出现在 15 万字符之后
+   ⇒ 这条必须是**文件最后一则规则**（`tests/ui/panel-hidden-contract.test.ts` 会检查）。
+   ═══════════════════════════════════════════════════════════════════════════ */
+body.settings-v2-body .settings-v2-panel[data-section][hidden] {
+  display: none !important;
 }
