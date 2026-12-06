@@ -215,3 +215,68 @@ describe('DeeplTranslationService', () => {
     )
   })
 })
+
+/**
+ * 畸形 JSON 响应必须**可重试**（F-274）。
+ *
+ * 缺陷：5 个引擎都裸 `await response.json()` ⇒ 服务端返回截断 / 错误页 HTML 时
+ * 抛 `SyntaxError`，而 `isRetryableError()` 只认 `TypeError`（fetch 网络错误）
+ * ⇒ 该段落被归为 `unknown`、**不重试**。
+ *
+ * 但「服务端返回坏 JSON」正是最该重试的瞬时故障（CDN 截断、网关错误页）。
+ * 原版 `Lr()` 按服务端错误处理 ⇒ 可重试。
+ */
+describe('畸形 JSON 响应（F-274）', () => {
+  const engines = [
+    ['Google', () => new GoogleTranslationService({})],
+    ['Bing', () => new BingTranslationService({})],
+    ['DeepL', () => new DeeplTranslationService({ apiKey: 'k' })],
+  ] as const
+
+  for (const [name, make] of engines) {
+    it(`${name}：响应不是合法 JSON ⇒ TranslationError 且 retryable`, async () => {
+      responder = () =>
+        ({
+          ok: true,
+          status: 200,
+          json: async () => {
+            throw new SyntaxError('Unexpected token <')
+          },
+        }) as unknown as Response
+      const svc = make()
+      let caught: unknown
+      try {
+        await svc.translateList({ text: ['hi'], from: 'en', to: 'zh-CN' })
+      } catch (error) {
+        caught = error
+      }
+      assert.ok(caught, `${name} 应抛错`)
+      assert.ok(
+        caught instanceof TranslationError,
+        `${name} 应抛 TranslationError，实为 ${String(caught)}`,
+      )
+      assert.equal((caught as TranslationError).retryable, true, `${name} 的坏 JSON 必须可重试`)
+      assert.equal((caught as TranslationError).code, 'apiServerError')
+    })
+  }
+
+  it('响应体为 HTML 错误页（网关故障）同样可重试', async () => {
+    responder = () =>
+      ({
+        ok: false,
+        status: 502,
+        json: async () => {
+          throw new SyntaxError('<html>502</html>')
+        },
+      }) as unknown as Response
+    const svc = new GoogleTranslationService({})
+    let caught: unknown
+    try {
+      await svc.translateList({ text: ['hi'], from: 'en', to: 'zh-CN' })
+    } catch (error) {
+      caught = error
+    }
+    assert.ok(caught instanceof TranslationError)
+    assert.equal((caught as TranslationError).retryable, true)
+  })
+})

@@ -25,6 +25,7 @@ import {
   type ServiceConfig,
   type TranslateRequest,
   type TranslateResult,
+  parseJsonResponse,
 } from './base.ts'
 
 /** Google 纯文本端点。 */
@@ -131,7 +132,7 @@ export class GoogleTranslationService extends BaseTranslationService {
       })
     }
 
-    const payload = await response.json()
+    const payload = await parseJsonResponse(response)
     const translations = parseGoogleResponse(payload)
     if (!translations) {
       throw new TranslationError('apiServerError', 'google translate API_SERVER_ERROR')

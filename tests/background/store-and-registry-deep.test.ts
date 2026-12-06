@@ -264,7 +264,13 @@ describe('registry · getServiceRichConfig / getServiceBatchLimits / 降级链',
     assert.match(err.message, /401/, '错误信息应含 HTTP 状态码，便于用户判断是密钥/地址/限流')
   })
 
-  it('translateWithFallback 普通 Error（非 TranslationError）→ code=unknown', async () => {
+  // ⚠️ 2026-12-06（F-274）：本用例原本断言 `code === 'unknown'` —— 那钉的是
+  //   **旧实现**（引擎裸 `await response.json()` ⇒ 抛 SyntaxError ⇒ 归 unknown、不重试）。
+  //   F-274 把 5 个引擎统一改成 `parseJsonResponse()` ⇒ 坏 JSON 归
+  //   `apiServerError` 且 **retryable**（服务端截断/网关错误页是最该重试的瞬时故障）。
+  //   ⇒ 断言同步更新为新契约；「普通 Error 归 unknown」的路径仍由
+  //   `translateWithFallback` 的兜底分支覆盖（见本文件其它用例）。
+  it('translateWithFallback 坏 JSON → code=apiServerError（F-274 起可重试）', async () => {
     mockFetch(
       async () =>
         ({
@@ -284,8 +290,8 @@ describe('registry · getServiceRichConfig / getServiceBatchLimits / 降级链',
       (error: unknown) =>
         error instanceof FallbackExhaustedError &&
         error.errors.length === 1 &&
-        error.errors[0].code === 'unknown' &&
-        error.errors[0].message === 'bad json',
+        error.errors[0].code === 'apiServerError' &&
+        /响应不是合法 JSON/.test(error.errors[0].message),
     )
   })
 })

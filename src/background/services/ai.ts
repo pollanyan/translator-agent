@@ -59,6 +59,7 @@ import {
   type ServiceConfig,
   type TranslateRequest,
   type TranslateResult,
+  parseJsonResponse,
 } from './base.ts'
 
 /** AI 服务的公共字段（对应原版 `ai` 基类定义）。 */
@@ -367,7 +368,7 @@ export class AiTranslationService extends BaseTranslationService {
       })
     }
 
-    const payload = await response.json()
+    const payload = await parseJsonResponse(response)
     const content = this.parseResponsePayload(payload)
     if (content === null) {
       throw new TranslationError('parseResponseError', 'AI 服务响应解析失败')

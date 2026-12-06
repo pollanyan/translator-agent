@@ -421,6 +421,33 @@ export abstract class BaseTranslationService {
 }
 
 /** 判断错误是否可重试（网络错误 / 5xx / 429）。 */
+/**
+ * 安全解析响应 JSON（F-274）。
+ *
+ * ⚠️ 裸 `await response.json()` 在服务端返回畸形 JSON / 半截响应时抛
+ * **`SyntaxError`**，而 `isRetryableError()` 只认 `TypeError`（fetch 网络错误）
+ * ⇒ 该段落被归为 `unknown` 错误、**不重试**。
+ * 但「服务端返回了坏 JSON」正是**最该重试**的瞬时故障（CDN 截断、网关错误页）。
+ *
+ * ⇒ 统一包成 `TranslationError('apiServerError', …, { retryable: true })`。
+ *
+ * @throws TranslationError（retryable）
+ */
+export async function parseJsonResponse<T>(response: {
+  json(): Promise<unknown>
+  status?: number
+}): Promise<T> {
+  try {
+    return (await response.json()) as T
+  } catch (error) {
+    throw new TranslationError('apiServerError', `响应不是合法 JSON：${String(error)}`, {
+      // 与原版 `Lr()` 同口径：解析失败按服务端错误处理，可重试
+      retryable: true,
+      status: response.status,
+    })
+  }
+}
+
 export function isRetryableError(error: unknown): boolean {
   if (error instanceof TranslationError) return error.retryable
   if (error instanceof TypeError) return true // fetch 网络错误

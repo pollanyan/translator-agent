@@ -21,6 +21,7 @@ import {
   type ServiceConfig,
   type TranslateRequest,
   type TranslateResult,
+  parseJsonResponse,
 } from './base.ts'
 
 /** DeepL 免费版端点。 */
@@ -78,7 +79,7 @@ export class DeeplTranslationService extends BaseTranslationService {
       })
     }
 
-    const payload = (await response.json()) as { translations?: { text: string }[] }
+    const payload = await parseJsonResponse<{ translations?: { text: string }[] }>(response)
     const translations = payload.translations
     if (!Array.isArray(translations) || translations.length !== text.length) {
       throw new TranslationError(

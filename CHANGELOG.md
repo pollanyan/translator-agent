@@ -4,6 +4,48 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.299 — 2026-12-06
+
+fix: 坏 JSON 响应不可重试 —— 5 个引擎都裸 response.json()（ALIGNMENT F-274）。
+
+**缺陷**
+
+5 个翻译引擎（google / bing / deepl / gemini / ai）都是：
+  const payload = await response.json()   // ← 无 try/catch
+
+服务端返回截断 JSON / 网关错误页 HTML 时抛 SyntaxError，而：
+  isRetryableError: TranslationError → retryable；TypeError → true；其余 → false
+⇒ SyntaxError 落进「其余」⇒ 该段落一次失败就放弃，最终归 code: 'unknown'。
+
+但「服务端返回坏 JSON」正是最该重试的瞬时故障 —— CDN 截断、502 网关错误页、
+半截响应，重试一次往往就好。
+
+**修复**
+
+base.ts 新增统一的安全解析器 parseJsonResponse()：
+  try { return await response.json() }
+  catch { throw new TranslationError('apiServerError', …响应不是合法 JSON…,
+    { retryable: true, status }) }
+
+5 个引擎全部替换（幂等、集中、不可能漏）。
+
+**一处契约测试的更新（不是「改测试凑绿」）**
+
+tests/background/store-and-registry-deep.test.ts 原本断言：
+  it('translateWithFallback 普通 Error（非 TranslationError）→ code=unknown')
+  error.errors[0].code === 'unknown' && message === 'bad json'
+
+这条恰好钉住了旧实现（裸 json ⇒ unknown ⇒ 不重试）。它测的是「坏 JSON 的归类」，
+而归类正是本轮改变的语义 ⇒ 按新契约更新为 code === 'apiServerError' +
+/响应不是合法 JSON/。「普通 Error 归 unknown」的兜底路径仍由文件内其它用例覆盖。
+
+**验证**
+
+3 个引擎实测：坏 JSON ⇒ TranslationError / retryable: true
+engines.test.ts 新增 4 条（Google / Bing / DeepL + HTML 错误页）
+store-and-registry-deep.test.ts 27/27
+完整单测 2226/2226（+4）
+build / lint / format:check / tsc / tsc:worker / 其余 5 门禁全绿
 ## 0.0.298 — 2026-12-06
 
 docs: 文档与门禁实际不符 —— README 没提构建依赖、步数写错（ALIGNMENT F-273）。

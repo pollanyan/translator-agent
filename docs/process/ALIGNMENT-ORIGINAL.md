@@ -20595,3 +20595,71 @@ git clone … && npm install && npm run build
   单测 **2222/2222** / `verify:config` / `verify:i18n` / `verify:parity` /
   `audit 8维度` / `verify:snapshot`
 - 缺 `wakaru-unpack/` 时 `npm test` 仍 **2214/0**（正确 skip）
+
+---
+
+## F-274 · 坏 JSON 响应不可重试：5 个引擎都裸 `response.json()`（v0.0.299）
+
+### 缺陷
+
+5 个翻译引擎（google / bing / deepl / gemini / ai）都是：
+
+```ts
+const payload = await response.json()   // ← 无 try/catch
+```
+
+服务端返回**截断 JSON / 网关错误页 HTML** 时抛 `SyntaxError`，而：
+
+```ts
+export function isRetryableError(error: unknown): boolean {
+  if (error instanceof TranslationError) return error.retryable
+  if (error instanceof TypeError) return true   // fetch 网络错误
+  return false                                  // ← SyntaxError 落在这里
+}
+```
+
+⇒ `retryable = false` ⇒ 该段落**一次失败就放弃**，最终归 `code: 'unknown'`。
+
+**但「服务端返回坏 JSON」正是最该重试的瞬时故障** —— CDN 截断、502 网关
+错误页、半截响应，重试一次往往就好。
+
+### 修复
+
+`base.ts` 新增统一的安全解析器：
+
+```ts
+export async function parseJsonResponse<T>(response): Promise<T> {
+  try {
+    return (await response.json()) as T
+  } catch (error) {
+    throw new TranslationError('apiServerError', `响应不是合法 JSON：${String(error)}`, {
+      retryable: true,          // ← 关键
+      status: response.status,
+    })
+  }
+}
+```
+
+5 个引擎全部替换（幂等、集中、不可能漏）。
+
+### 一处**契约测试**的更新（不是「改测试凑绿」）
+
+`tests/background/store-and-registry-deep.test.ts` 原本断言：
+
+```ts
+it('translateWithFallback 普通 Error（非 TranslationError）→ code=unknown', …)
+  error.errors[0].code === 'unknown' && error.errors[0].message === 'bad json'
+```
+
+**这条恰好钉住了旧实现**（裸 json ⇒ unknown ⇒ 不重试）。它测的是
+「坏 JSON 的归类」，而归类正是本轮改变的语义 ⇒ 按新契约更新为
+`code === 'apiServerError'` + `/响应不是合法 JSON/`。
+「普通 Error 归 unknown」的兜底路径仍由文件内其它用例覆盖。
+
+### 验证
+
+- 3 个引擎实测：坏 JSON ⇒ `TranslationError` / `retryable: true`
+- `engines.test.ts` 新增 **4 条**（Google / Bing / DeepL + HTML 错误页）
+- `store-and-registry-deep.test.ts` **27/27**
+- 完整单测 **2226/2226**（+4）
+- `build` / `lint` / `format:check` / `tsc` / `tsc:worker` / 其余 5 门禁全绿

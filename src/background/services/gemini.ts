@@ -32,6 +32,7 @@ import {
   type ServiceConfig,
   type TranslateRequest,
   type TranslateResult,
+  parseJsonResponse,
 } from './base.ts'
 
 /** Gemini 端点。 */
@@ -137,7 +138,7 @@ export class GeminiTranslationService extends BaseTranslationService {
       })
     }
 
-    const payload = (await response.json()) as {
+    const payload = (await parseJsonResponse(response)) as {
       candidates?: { content?: { parts?: { text?: string }[] } }[]
     }
     const content = payload.candidates?.[0]?.content?.parts

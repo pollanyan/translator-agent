@@ -23,6 +23,7 @@ import {
   type ServiceConfig,
   type TranslateRequest,
   type TranslateResult,
+  parseJsonResponse,
 } from './base.ts'
 
 /** Bing（Edge）翻译端点。 */
@@ -106,7 +107,7 @@ export class BingTranslationService extends BaseTranslationService {
       })
     }
 
-    const payload = await response.json()
+    const payload = await parseJsonResponse(response)
     const translations = parseBingResponse(payload, text.length)
     if (!translations) {
       // 条数不匹配或解析失败 —— 原版抛 bingInvalidResponse（不可重试）
