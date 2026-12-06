@@ -4,6 +4,56 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.310 — 2026-12-06
+
+test: catalog-source.ts 零覆盖（远端目录的缓存时序与语言回退）（ALIGNMENT F-285）。
+
+**发现**
+
+F-283 扫出的 6 个零覆盖模块之一：src/ui/options/catalog-source.ts（221 行）。
+它负责 AI 专家 / 术语库的远端目录：抓取、缓存、语言回退。
+原版证据在模块头：e6()（meta）、T0()（terms meta）、qSt()/GSt()（缓存）、
+U7()（时序）、hK()（回退）。
+
+**为什么值得测（两个易错点）**
+
+① 语言回退是三级链：
+     name: i18n[lang]?.name || item.name || item.id
+   三级缺一不可。少一级的表现是「某项显示空白 / 显示裸 id」—— 不报错。
+
+② loadCatalog 的时序与错误语义（原版 U7()）：
+   - 缓存先到 ⇒ onCache（先渲染）
+   - 远端到了 ⇒ onRefresh（覆盖）
+   - 刷新失败但已有缓存 ⇒ 不调 onError（沿用缓存，用户无感）
+
+   最后一条最容易写错 —— 写成「失败就报错」会让有缓存的用户看到错误提示。
+
+**新增 tests/ui/catalog-source.test.ts（9 条）**
+
+  resolveCatalogText   4  命中语言 / 未命中回退 / 三级链到底（name→id） / 空串视为缺失
+  loadCatalog          5  无缓存成功 / 有缓存→先 cache 后 refresh / 有缓存失败不报错 /
+                          无缓存失败报错 / isCurrent() 中止
+
+**写测试时踩的坑**
+
+第一版缓存记录写 source: 'x'，结果 2 条失败：
+  ✖ 有缓存 + 刷新成功 ⇒ 先 onCache 再 onRefresh
+  ✖ 有缓存 + 刷新失败 ⇒ 不调 onError
+
+查源码：parseCache() 里 if (record.source !== source) return null ——
+source 必须精确等于 catalogUrl(kind)，否则整条缓存被判失效。
+
+这是本会话第 5 次「我以为的数据形状」与真实不符
+（前四次：F-268 通配、F-274 坏 JSON、F-282 range 落点、F-283 语言码正则）。
+共性完全一致：先写测试数据、后读校验逻辑。
+唯一有效的防范：写测试前先把被测函数的校验分支读一遍。
+
+**验证**
+
+catalog-source.test.ts 9/9
+完整单测 2286/2286（+9）
+lint / format:check / tsc / verify:config / verify:i18n / verify:parity /
+verify:snapshot / audit:doc-facts 全绿
 ## 0.0.309 — 2026-12-06
 
 test: search-index.ts 零覆盖（设置页搜索的打分优先级）（ALIGNMENT F-284）。
