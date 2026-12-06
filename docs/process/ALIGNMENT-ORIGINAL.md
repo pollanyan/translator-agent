@@ -24381,3 +24381,64 @@ Lightning）、许多 SaaS 后台。这些页面**大块可见内容在影子树
 - 完整单测 **2333/2333**
 - 13 步门禁 + 双 tsc 全绿
 - 真机：修复前 0 / 修复后 1（开放 + 两层嵌套）
+
+---
+
+## F-328 · 系统 API 频次扫描（找「整类缺口」的方法论 + 结果）（v0.0.352）
+
+### 方法
+
+F-327（Shadow DOM 完全不翻）是**跑测试发现不了的** —— 单测 jsdom 夹具没建影子根、
+e2e 夹具页都没用 Shadow DOM、门禁也没有「必须支持 shadowRoot」的断言。
+
+发现方式是**数原版源码里某个 API 的出现次数，与我方对比**：原版 42 处、
+我方仅 3 处且都在无关位置（错误弹窗）。⇒ 顺着查就找到了完整缺口。
+
+本轮把这个方法系统化，扫了 37 个 DOM API：
+
+```
+API                          原版    我方
+textContent                   266      79
+Range                         241      16
+getAttribute                  200      20
+contains                      185      31
+matches                       157      71
+querySelectorAll              137      31
+getBoundingClientRect         126      19
+MutationObserver               50      20
+shadowRoot                     42      12   ← F-327 已修
+template                       42      21
+requestAnimationFrame          39       4
+getRootNode                    35       0   ← 见下
+cloneNode                      32       3
+offsetHeight                   27       0   ← 见下
+offsetWidth                    22       0   ← 见下
+composedPath                   17       0   ← 见下
+getElementsByTagName           54       0   ← 见下
+requestIdleCallback             3       0   ← 见下
+```
+
+### 逐项定性
+
+| API | 定性 | 影响 |
+|---|---|---|
+| **`shadowRoot`（42）** | **✅ 真实缺口，本轮已修（F-327）** | Web Components 内容完全不翻 |
+| `getRootNode`（35） | 配套 shadow 的「爬回宿主」工具（`ia()`），我方渲染路径不需要（译文插在段落内部，不跨根查父节点）| 无 |
+| `composedPath`（17） | 原版 `Yct()` 用它**收集影子树里的 `<style>`**，用于判定注入范围 | **样式收集完整性**，不影响文本翻译（低危，未复刻）|
+| `getElementsByTagName`（54） | 大部分在原版内嵌的 **Readability 库**里（`_cleanConditionally` / `_isSingleImage` / `_unwrapNoscriptImages`），属正文提炼，非翻译逻辑 | 无（SPEC §3.2 相关能力未复刻）|
+| `offsetHeight` / `offsetWidth`（27 / 22）| 原版 UI 动画（滑入面板 `H.style[G] = "-" + H.offsetHeight + "px"`）| 我方无该组件 |
+| `requestIdleCallback`（3）| 调度器选型（`postTask` → `rIC` → `setTimeout` 降级链）| 我方用 `IntersectionObserver` + 微任务（F-30 量证 300 段 3ms，无长任务）|
+
+**⇒ 除 `shadowRoot`（已修）外，其余都不是翻译行为缺口。**
+
+### 登记为有意差异（D-174）
+
+`composedPath` 的样式收集（原版 `Yct()`）：影响的是「注入哪些影子树里的 `<style>`」，
+只关乎**样式复用完整度**，不改变任何文本是否被翻译。本案不实现，登记 D-174。
+
+### 方法论沉淀
+
+> **测试全绿 ≠ 功能完整。** 覆盖不到的整类行为，靠「对照原版源码的 API 频次」能找出来：
+> 原版高频、我方零用/极少用的 API，逐个查用途，就能发现「整类功能从未实现」。
+
+这个方法本轮产出 1 个真实缺口（Shadow DOM）+ 1 个低危差异（样式收集）。
