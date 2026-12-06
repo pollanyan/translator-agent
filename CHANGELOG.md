@@ -4,6 +4,61 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.293 — 2026-12-06
+
+fix: 45 条站点规则永不命中（matchUrl 只支持前缀通配）（ALIGNMENT F-268）。
+
+**缺陷**
+
+matchUrl() 对不含 / 的模式（纯主机名）只调 matchHost()：
+  if (pattern.startsWith('*.')) { /* 单段前缀 */ }
+  return host === pattern   // 其余一律精确匹配
+
+⇒ 只有 *.example.com（单段前缀）与精确匹配两种语义。
+出厂规则里含其它通配形态的纯主机模式全部永不命中。
+
+**真实数据（original-1354/default_config.json）**
+
+  *.x（单段前缀）    97 条  ✅
+  x.*（后缀）        34 条  ❌ 永不命中
+  中间（pubmed*.pubmed*）11 条 ❌ 永不命中
+
+实测：
+  shopee.*     → https://shopee.co.id/   matchUrl:false / url-pattern:true
+  www.amazon.* → https://www.amazon.de/  matchUrl:false / url-pattern:true
+
+45 条规则形同不存在 —— Shopee、Amazon 各国站点、PubMed 等站点的
+自定义选择器/排除规则从未生效。
+
+**修复**
+
+  if (!pattern.includes('/')) {
+    if (!pattern.includes('*')) return matchHost(pattern, hostOf(url))
+    if (pattern.startsWith('*.') && pattern.indexOf('*', 1) === -1)
+      return matchHost(pattern, hostOf(url))
+    const regex = safeWildcard(pattern)
+    return regex ? regex.test(hostOf(url)) : false
+  }
+
+三层分支分别对应三种真实用法，语义都保留：
+  example.com 精确（不隐式匹配子域）
+  *.wikipedia.org 单段前缀（不匹配 a.b.wikipedia.org —— 既有测试钉住）
+  shopee.* / pubmed*.pubmed* / *.weibo.* 通配展开
+
+**修复过程中两次改错**
+
+  全部走 safeWildcard → *.wikipedia.org 误匹配 a.b.wikipedia.org（既有测试抓到）
+    ⇒ 既有测试是资产，不是包袱
+  自写转义 + 按 * 位置区分跨度 → [^.]+ 让 shopee.* 匹配不了 shopee.co.id
+    ⇒ 手写正则转义易错，复用已验证的 safeWildcard
+  只判断 startsWith('*.') → *.weibo.* 被误当单段前缀
+    ⇒ 条件要精确到「只有一个 *」
+
+**验证**
+
+真实出厂配置：142 条「纯主机 + 通配」模式全部自命中（修复前 14+ 条失败）
+matchUrl ≡ url-pattern：1456 组全量比对，差异 0
+单测 2214/2214；lint / format:check / tsc / verify:config 全绿
 ## 0.0.292 — 2026-12-06
 
 test: 用真实出厂配置验证站点规则合并（+4 条）。

@@ -12,7 +12,7 @@
  */
 
 import { z } from 'zod'
-import { MAX_TEST_TEXT_LENGTH, safeWildcard } from '../safe-regex.ts'
+import { MAX_TEST_TEXT_LENGTH, safeTestWithFlags, safeWildcard } from '../safe-regex.ts'
 
 /**
  * 单条站点规则。
@@ -293,9 +293,34 @@ export function mergeRule<T extends Record<string, unknown>>(
 export function matchUrl(pattern: string, url: string): boolean {
   if (!pattern) return false
 
-  // 纯主机名模式：只比主机名（匹配该域的所有路径）
+  // 纯主机名模式（不含 `/`）：比主机名。
+  //
+  // ⚠️ 2026-12-06（F-268）：**必须支持 `*`**。此前这里只调 `matchHost()`，
+  //   而它只处理 `*.example.com`（前缀通配）与精确匹配 ⇒ 出厂规则里
+  //   **45 条纯主机模式含后缀/中间通配**（`shopee.*` 34 条、`pubmed*.pubmed*`
+  //   11 条）**永远不命中**，那些站点的规则形同不存在。
+  //
+  //   实测（真实出厂配置，142 条纯主机+通配模式）：
+  //     `shopee.*`  → https://shopee.co.id/      matchUrl:false / url-pattern:true
+  //     `www.amazon.*` → https://www.amazon.de/   matchUrl:false / url-pattern:true
+  //
+  //   修法：含 `*` 时改走**通配展开**（与含路径分支同一套 `safeWildcard`），
+  //   只比主机名部分；不含 `*` 时仍走 `matchHost` 的精确/前缀语义
+  //   （DESIGN §5.3「`*` 要求至少一段前缀」，`example.com` 不匹配子域）。
   if (!pattern.includes('/')) {
-    return matchHost(pattern, hostOf(url))
+    // 无 `*` ⇒ 精确匹配（`example.com` 不隐式匹配子域）
+    if (!pattern.includes('*')) return matchHost(pattern, hostOf(url))
+    // 单个 `*.` 前缀（`*.example.com`）⇒ 单段前缀
+    // （DESIGN §5.3：匹配 `en.example.com`，不匹配 `a.b.example.com`）。
+    // ⚠️ 但 `*.weibo.*`（**首尾都有 `*`**）不属于这一类 ⇒ 走通配展开。
+    if (pattern.startsWith('*.') && pattern.indexOf('*', 1) === -1) {
+      return matchHost(pattern, hostOf(url))
+    }
+    // 其余通配（`shopee.*` / `www.amazon.*` / `pubmed*.pubmed*`）⇒ 走通配展开。
+    // ⚠️ 2026-12-06（F-268）：此前**完全没有这个分支** ⇒ 这 45 条出厂规则永不命中。
+    const regex = safeWildcard(pattern)
+    if (!regex) return false
+    return regex.test(hostOf(url))
   }
 
   // URL 模式（含路径，可能无 scheme）：补全 scheme 后按整串匹配

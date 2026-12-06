@@ -20219,3 +20219,73 @@ for (const id of ['p-short','p-digits','p-url','p-hashtag','p-email','p-cjk-shor
 > # 需先人工在浏览器界面里 Load unpacked 加载 dist/，再用 --attach 接管
 > MT_E2E=1 NO_SANDBOX=1 HEADED=1 node --test --test-concurrency=1 tests/e2e/translate.test.ts
 > ```
+
+---
+
+## F-268 · 45 条站点规则永不命中：`matchUrl` 只支持前缀通配（v0.0.293）
+
+### 缺陷
+
+`matchUrl()` 对**不含 `/` 的模式**（纯主机名）只调 `matchHost()`：
+
+```ts
+function matchHost(pattern, host) {
+  if (pattern.startsWith('*.')) { /* 单段前缀 */ }
+  return host === pattern   // ← 其余一律精确匹配
+}
+```
+
+⇒ 只有 `*.example.com`（**单段前缀**）与精确匹配两种语义。
+出厂规则里**含其它通配形态的纯主机模式全部永不命中**。
+
+### 真实数据（`original-1354/default_config.json`）
+
+| 通配形态 | 条数 | 修复前 |
+|---|---|---|
+| `*.x`（单段前缀） | 97 | ✅ |
+| **`x.*`（后缀，如 `shopee.*`）** | **34** | ❌ **永不命中** |
+| **中间（`pubmed*.pubmed*`）** | **11** | ❌ **永不命中** |
+
+实测：
+
+```
+shopee.*       → https://shopee.co.id/   matchUrl:false / url-pattern:true
+www.amazon.*   → https://www.amazon.de/  matchUrl:false / url-pattern:true
+```
+
+**45 条规则形同不存在** —— Shopee、Amazon 各国站点、PubMed 等站点的
+自定义选择器/排除规则**从未生效**。
+
+### 修复
+
+```ts
+if (!pattern.includes('/')) {
+  if (!pattern.includes('*')) return matchHost(pattern, hostOf(url))       // 精确
+  // 单个 `*.` 前缀 ⇒ 仍走 matchHost（单段语义，DESIGN §5.3）
+  if (pattern.startsWith('*.') && pattern.indexOf('*', 1) === -1)
+    return matchHost(pattern, hostOf(url))
+  // 其余通配 ⇒ 走通配展开
+  const regex = safeWildcard(pattern)
+  return regex ? regex.test(hostOf(url)) : false
+}
+```
+
+三层分支分别对应三种真实用法，语义都保留：
+- `example.com` 精确（**不**隐式匹配子域）
+- `*.wikipedia.org` 单段前缀（**不**匹配 `a.b.wikipedia.org` —— 既有测试钉住）
+- `shopee.*` / `pubmed*.pubmed*` / `*.weibo.*` 通配展开
+
+### 修复过程中两次改错
+
+| 改法 | 失败原因 | 教训 |
+|---|---|---|
+| 全部走 `safeWildcard` | `*.wikipedia.org` 误匹配 `a.b.wikipedia.org`（**既有测试抓到**） | 既有测试是资产，不是包袱 |
+| 自写转义 + 按 `*` 位置区分跨度 | 转义 `[^.]+` 让 `shopee.*` 匹配不了 `shopee.co.id`（TLD 本身多段） | 手写正则转义易错，复用已验证的 `safeWildcard` |
+| 只判断 `startsWith('*.')` | `*.weibo.*`（首尾双通配）被误当单段前缀 | 条件要**精确到「只有一个 `*`」** |
+
+### 验证
+
+- 真实出厂配置：**142 条**「纯主机 + 通配」模式**全部自命中**（修复前 14+ 条失败）
+- `matchUrl` ≡ `url-pattern`：**1456 组**全量比对，差异 0
+- 既有 40 条 → **40 条全过**（含 3 条原本会失败的回归）
+- `check` 单测 **2214/2214**
