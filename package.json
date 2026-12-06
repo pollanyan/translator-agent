@@ -1,6 +1,6 @@
 {
   "name": "translator-agent",
-  "version": "0.0.276",
+  "version": "0.0.277",
   "type": "module",
   "description": "开源的双语沉浸式网页翻译扩展，支持 Chromium / Edge（Manifest V3），无需 API Key 即可使用。",
   "license": "MIT",
@@ -23,7 +23,7 @@
     "verify:i18n": "node scripts/sync-locales.mjs --check",
     "verify:snapshot": "node tools/verify-snapshot-structure.mjs",
     "security:scan": "semgrep --config=p/default --config=p/typescript --config=p/security-audit --config=.semgrep.yml --error src/ scripts/",
-    "check": "npm run lint && npm run format:check && npm run typecheck && npm run typecheck:worker && npm run test && npm run verify:config && npm run verify:i18n && npm run verify:parity && npm run verify:snapshot",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm run typecheck:worker && npm run test && npm run verify:config && npm run verify:i18n && npm run verify:parity && npm run audit:ui-controls -- --strict && npm run verify:snapshot",
     "clean": "rm -rf dist",
     "test:comparison": "node tests/comparison/run.ts",
     "test:comparison:fixtures": "node --test \"tests/comparison/fixtures.test.ts\"",
@@ -37,7 +37,8 @@
     "audit:key": "node tools/check-original-key.mjs",
     "audit:deadcss": "node tools/dead-css-audit.mjs",
     "audit:consumers": "node tools/audit-config-consumers.mjs",
-    "audit:consumers:strict": "node tools/audit-config-consumers.mjs --strict"
+    "audit:consumers:strict": "node tools/audit-config-consumers.mjs --strict",
+    "audit:ui-controls": "node tools/audit-ui-controls.mjs"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",

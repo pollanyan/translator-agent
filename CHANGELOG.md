@@ -4,6 +4,60 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.277 — 2026-12-06
+
+把 6 轮手工排查固化成 `npm run audit:ui-controls`（ALIGNMENT F-256）。
+
+**背景**
+
+连续 6 轮各修了一类「UI 假控件」，每轮都要手工真机扫一遍：
+
+| 轮次 | 缺陷 | 手工检查方式 |
+|---|---|---|
+| F-250 | 「协助改善用户体验」假开关 | grep 消费端 |
+| F-252 | 搜索表 3 条不可跳转 | 点搜索逐个试 |
+| F-253 | 视频字幕假快捷键 | 比对 HTML 与 manifest |
+| F-254 | 账户同步空壳分区 | 遍历分区查控件 |
+| F-255 | 「查看历史」禁用无说明 | 遍历 disabled 控件 |
+
+⇒ 这些检查都能静态化，不该每轮重做。
+
+**新增 `tools/audit-ui-controls.mjs`（4 维度，<1s，无需浏览器）**
+
+| 维度 | 判据 | 对应修复 |
+|---|---|---|
+| A 搜索条目可跳转 | registry 每个 id 在（HTML ∪ 运行时 target）里存在 | F-252 |
+| B 快捷键有 command | HTML 的 shortcuts.command.* 都在 manifest.commands | F-253 |
+| C 分区有控件 | 每个 target 含交互控件，或已登记为信息块/容器 | F-254 |
+| D disabled 有说明 | 每个 disabled 控件有 title/aria-label | F-255 |
+
+**关键实现细节**：target 有三个来源，只查 HTML 会大量误报——
+1. `public/options.html` 静态标注
+2. `GENERAL_CARDS[].target`（general-layout.ts 运行时写入）
+3. `SCENE_SERVICES[].target`（options/index.ts 运行时写入）
+
+脚本三者都扫。
+
+**本轮由脚本新发现并修掉的 3 个问题**
+
+- `import-export.account`：上轮删了 DOM 但**没删搜索条目**（§3.2 账户同步）
+- `import-export.drive`：§3.2 Google Drive，一直不可达
+- `shortcuts.command.toggleVideoSubtitlePreTranslation`：上轮删了 HTML 行但**没删搜索条目**
+
+⇒ **手工修一类问题时容易漏掉「同一功能的另一半」**，脚本能一次扫全。
+
+**白名单设计（不是「调阈值」）**
+
+79 条属 §3.2 排除子系统的条目保留在注册表里，按前缀归为「已登记不可达」。
+理由：`ORIGINAL_SEARCH_REGISTRY` 的设计目标是与原版 `l3` 静态表一一对照，
+删条目会丢失对照点。**把「不可达」变成显式状态**比删除更能防回归。
+
+另登记 12 个信息块/容器（about.brand、terms.catalog、shortcuts.page-subtitle 等），
+每条都写理由。
+
+**纳入门禁**：`check` 从 9 步 → **10 步**。
+
+`check` 2170/2170（10 步）；`audit:ui-controls` 4 维度全绿。
 ## 0.0.276 — 2026-12-06
 
 修：「查看历史」按钮禁用但无任何说明（ALIGNMENT F-255）。

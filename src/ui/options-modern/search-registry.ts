@@ -601,12 +601,9 @@ export const ORIGINAL_SEARCH_REGISTRY: readonly OriginalSearchEntry[] = [
     labelKey: 'browser.toggleOnlyTransation',
     label: '切换仅译文',
   },
-  {
-    id: 'shortcuts.command.toggleVideoSubtitlePreTranslation',
-    route: 'shortcuts',
-    labelKey: 'browser.toggleVideoSubtitlePreTranslation',
-    label: '预翻译视频字幕',
-  },
+  // ⚠️ 2026-12-06（F-256）：`shortcuts.command.toggleVideoSubtitlePreTranslation`
+  // 已移除 —— 视频字幕属 SPEC §3.2，HTML 行已在 F-253 删除，
+  // 搜索条目残留会让用户搜到「预翻译视频字幕」但点不动。
   {
     id: 'shortcuts.touch.touchShortcutsToggleTranslationMask',
     route: 'shortcuts',
@@ -877,18 +874,11 @@ export const ORIGINAL_SEARCH_REGISTRY: readonly OriginalSearchEntry[] = [
     labelKey: 'settingsV2.importExport.local',
     label: '本地备份',
   },
-  {
-    id: 'import-export.account',
-    route: 'import_export',
-    labelKey: 'settingsV2.importExport.syncToAccount',
-    label: '同步到沉浸式翻译云端',
-  },
-  {
-    id: 'import-export.drive',
-    route: 'import_export',
-    labelKey: 'settingsV2.importExport.syncGoogleDrive',
-    label: '立即与 Google Drive 同步',
-  },
+  // ⚠️ 2026-12-06（F-256）：`import-export.account`（同步到云端）与
+  // `import-export.drive`（Google Drive）**已移除** —— 两者都属 SPEC §3.2
+  // 「登录与会员」，本项目不渲染对应 DOM。保留的后果是搜索能搜到、点不动
+  // （与 F-252 的 about.help/community/legal 同一类问题，由
+  // `npm run audit:ui-controls` 的 [A] 维度自动检出）。
   {
     id: 'import-export.history',
     route: 'import_export',
