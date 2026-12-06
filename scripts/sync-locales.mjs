@@ -33,6 +33,10 @@ const uiFiles = [
   'src/ui/options-modern/index.ts',
   // 卡片/场景页的行与选项文案（`SELECTION_MODES` 等映射表）。
   'src/ui/options-modern/general-layout.ts',
+  // ⚠️ 2026-12-06（F-265）：Service Worker 的右键菜单文案走
+  // `chrome.i18n.getMessage(原版键名)`（SW 读不到 `_locales/<用户语言>`，
+  // 只能拿 `default_locale` = en 那一份）。
+  'src/background/index.ts',
 ]
 
 /**
@@ -143,6 +147,17 @@ for (const file of uiFiles) {
   // 映射表里的动态 t(key) 调用（如主题名 THEME_LABEL_KEYS）：
   // 键以字符串字面量出现在 TS 里，由 t(key) 间接使用，静态 t('ui_...') 正则扫不到。
   for (const match of text.matchAll(/["'](ui_[0-9a-f]{8})["']/g)) {
+    referenced.add(match[1])
+  }
+  // ⚠️ `swText('原版键名', '中文回退')` —— 调用方用了**原版键名**而不是
+  // `ui_` 哈希键（Service Worker 直接走 `chrome.i18n.getMessage`）。
+  // 这些键同样在 `tools/i18n-source.json` 里，必须计入引用。
+  for (const match of text.matchAll(/swText\(\s*'([^']+)'/g)) {
+    referenced.add(match[1])
+  }
+  // 「码 → i18n 键」映射表（`POPUP_ERROR_KEYS` / `FETCH_ERROR_KEYS` 等）：
+  // 键以 `ui_` 明文字面量出现在表里，但被 `t(key)` 间接使用。
+  for (const match of text.matchAll(/:\s*'(ui_[a-z0-9_]+)'/g)) {
     referenced.add(match[1])
   }
 }

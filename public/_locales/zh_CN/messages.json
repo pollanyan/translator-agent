@@ -59,6 +59,18 @@
   "cmdOpenAiWritingModal": {
     "message": "在当前页面打开 AI Write 窗口"
   },
+  "browser.toggleTranslatePage": {
+    "message": "翻译当前网页",
+    "description": "翻译当前网页"
+  },
+  "show-original": {
+    "message": "显示原文",
+    "description": "显示原文"
+  },
+  "browser.openOptionsPage": {
+    "message": "打开设置页",
+    "description": "打开设置页"
+  },
   "ui_010f69ea": {
     "message": "已保存密钥，留空则保持不变",
     "description": "已保存密钥，留空则保持不变"
@@ -2390,5 +2402,21 @@
   "ui_c9694d0a": {
     "message": "获取模型失败：{1}",
     "description": "获取模型失败：{1}"
+  },
+  "ui_00a954d3": {
+    "message": "打开设置页",
+    "description": "打开设置页"
+  },
+  "ui_popup_err_no_tab": {
+    "message": "无法确定目标标签页",
+    "description": "无法确定目标标签页"
+  },
+  "ui_popup_err_unreachable": {
+    "message": "内容脚本未响应：该页面无法注入（浏览器内部页或权限受限）",
+    "description": "内容脚本未响应：该页面无法注入（浏览器内部页或权限受限）"
+  },
+  "ui_popup_err_invalid": {
+    "message": "消息格式不合法",
+    "description": "消息格式不合法"
   }
 }

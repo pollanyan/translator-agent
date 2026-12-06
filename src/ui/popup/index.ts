@@ -215,7 +215,7 @@ function openSimpleModeDialog(): void {
         })
         if (!response.ok) {
           setSaving(false)
-          setError(response.error.message || t('ui_3cecc854'))
+          setError(localizeBackgroundError(response.error) || t('ui_3cecc854'))
           return
         }
         drawerSettings.popupMode = 'simple'
@@ -613,7 +613,7 @@ async function patchGeneralRule(patch: Record<string, unknown>): Promise<boolean
     payload: { patch: { generalRule: { ...currentGeneralRule(), ...patch } } },
   })
   if (!response.ok) {
-    setStatus(response.error.message, true)
+    setStatus(localizeBackgroundError(response.error), true)
     return false
   }
   drawerSettings.generalRule = { ...currentGeneralRule(), ...patch }
@@ -902,6 +902,35 @@ function sourceItemLabel(code: string, uiLanguage: string): string {
     return `${languageLabel(detected, uiLanguage)} (${languageLabel('auto', uiLanguage)})`
   }
   return languageLabel(code, uiLanguage)
+}
+
+/**
+ * 后台错误码 → i18n 键。
+ *
+ * ⚠️ 2026-12-06（F-265）：popup 此前直接显示 `response.error.message`，
+ * 而 Service Worker 那边是**固定中文**（没有多语言表）⇒ 英文用户看到中文。
+ * 这里按 `error.code` 换成 UI 侧文案；未登记的码回退后台原文。
+ */
+const POPUP_ERROR_KEYS: Record<string, string> = {
+  // ⚠️ 只覆盖**后台固定生成**的错误码（Service Worker 里写死中文的那些）。
+  // `send_failed` / `no_response` **不覆盖** —— 它们的 `message` 是
+  // `send()` 捕获到的**原始异常文本**（如「后台连接中断」/「消息格式不合法」），
+  // 用户需要看到它；换成泛化文案反而丢信息（实测打破了既有测试的语义）。
+  no_tab: 'ui_popup_err_no_tab',
+  content_unreachable: 'ui_popup_err_unreachable',
+  invalid_message: 'ui_popup_err_invalid',
+}
+
+/**
+ * 把后台返回的错误渲染成本地化文案。
+ *
+ * `code` 未登记 / 无 `code` 时用后台原文（至少不是空白）。
+ */
+function localizeBackgroundError(error?: { code?: string; message?: string }): string {
+  if (!error) return ''
+  const key = error.code ? POPUP_ERROR_KEYS[error.code] : undefined
+  if (key) return t(key)
+  return error.message ?? ''
 }
 
 /** 免费引擎的本地化名（原版 `translationServices.google/bing`）。 */
@@ -1260,7 +1289,7 @@ async function applyAlwaysTranslateLang(enabled: boolean): Promise<void> {
     },
   })
   if (!response.ok) {
-    setStatus(response.error.message, true)
+    setStatus(localizeBackgroundError(response.error), true)
     return
   }
   drawerSettings.translationLanguagePattern = {
@@ -1286,7 +1315,7 @@ async function applyTranslationPreference(mode: TranslationMode): Promise<void> 
     payload: { mode, tabId: currentTabId ?? undefined },
   })
   if (!response.ok) {
-    setStatus(response.error.message, true)
+    setStatus(localizeBackgroundError(response.error), true)
     return
   }
   currentMode = mode
@@ -1380,7 +1409,7 @@ async function applySitePreference(mode: SiteMode): Promise<void> {
     payload: { patch: { translationUrlPattern: next } },
   })
   if (!response.ok) {
-    setStatus(response.error.message, true)
+    setStatus(localizeBackgroundError(response.error), true)
     return
   }
   renderSiteMode(mode)
@@ -1414,7 +1443,7 @@ async function loadFromConfig(): Promise<void> {
     payload: {},
   })
   if (!response.ok) {
-    setStatus(response.error.message, true)
+    setStatus(localizeBackgroundError(response.error), true)
     return
   }
   const settings = response.data.value
@@ -1469,7 +1498,7 @@ async function saveSettings(): Promise<void> {
       },
     },
   })
-  if (!response.ok) setStatus(response.error.message, true)
+  if (!response.ok) setStatus(localizeBackgroundError(response.error), true)
 }
 
 /**
@@ -1796,7 +1825,7 @@ async function toggleMode(): Promise<void> {
     renderModeIcon(currentMode)
     setStatus(next === 'dual' ? t('ui_50962e8b') : t('ui_e1f279ff'))
   } else {
-    setStatus(response.error.message, true)
+    setStatus(localizeBackgroundError(response.error), true)
   }
   await loadPageStatus()
 }
@@ -1972,7 +2001,7 @@ async function init(): Promise<void> {
         })
         if (!response.ok) {
           input.checked = !input.checked
-          setStatus(response.error.message, true)
+          setStatus(localizeBackgroundError(response.error), true)
         } else {
           // 更新缓存的 settings，避免下一次开关 patch 丢掉上一次的嵌套改动。
           const value = (response as { data?: { value?: Record<string, unknown> } }).data?.value
@@ -2101,7 +2130,7 @@ async function init(): Promise<void> {
       })
       if (!response.ok) {
         aiContextToggle.checked = !aiContextToggle.checked
-        setStatus(response.error.message, true)
+        setStatus(localizeBackgroundError(response.error), true)
       }
     })()
   })
@@ -2172,7 +2201,7 @@ async function init(): Promise<void> {
           payload: { patch: { popupMode: 'full' } },
         })
         if (response.ok) renderSimpleMode('full')
-        else setStatus(response.error.message, true)
+        else setStatus(localizeBackgroundError(response.error), true)
       })()
       return
     }

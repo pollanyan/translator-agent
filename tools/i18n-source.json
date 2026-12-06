@@ -52,7 +52,7 @@
     "zh": "已创建 $1"
   },
   "ui_08fd6352": {
-    "en": "Translate current page",
+    "en": "Translate to {1}",
     "zh": "翻译当前网页"
   },
   "ui_0ae1f4b3": {
@@ -156,7 +156,7 @@
     "zh": "可随时关闭"
   },
   "ui_1ecb4d10": {
-    "en": "Show Original Text",
+    "en": "Show Original",
     "zh": "显示原文"
   },
   "ui_1ee21ad2": {
@@ -2330,5 +2330,21 @@
   "ui_c9694d0a": {
     "en": "Failed to fetch models: {1}",
     "zh": "获取模型失败：{1}"
+  },
+  "ui_00a954d3": {
+    "en": "Open Settings Page",
+    "zh": "打开设置页"
+  },
+  "ui_popup_err_no_tab": {
+    "en": "Unable to determine the target tab",
+    "zh": "无法确定目标标签页"
+  },
+  "ui_popup_err_unreachable": {
+    "en": "The content script is not responding. This page cannot be injected (browser internal page or restricted).",
+    "zh": "内容脚本未响应：该页面无法注入（浏览器内部页或权限受限）"
+  },
+  "ui_popup_err_invalid": {
+    "en": "Invalid message format",
+    "zh": "消息格式不合法"
   }
 }

@@ -19924,3 +19924,90 @@ UI 侧新增 `localizeFetchError(info)`：
 - `check` **2185/2185**（+4 条）
 - `audit:ui-controls` **7 维度全绿**
 - i18n **583 键 / 0 死键**
+
+---
+
+## F-265 · 右键菜单标题与 popup 错误提示硬编码中文（v0.0.286）
+
+### 缺陷 1：右键菜单标题
+
+```ts
+function menuTitleTranslate(): string {
+  return withShortcut('翻译当前网页', 'toggleTranslatePage')
+}
+function menuTitleRestore(): string {
+  return withShortcut('显示原文', 'toggleTranslatePage')
+}
+chrome.contextMenus.create({ title: '打开设置页', … })
+```
+
+Service Worker 里没有多语言表 ⇒ **英文用户的右键菜单是中文**。
+
+### 缺陷 2：popup 显示的后台错误
+
+popup 三处直接渲染 `response.error.message`：
+
+```ts
+setError(response.error.message || t('ui_3cecc854'))
+setStatus(response.error.message, true)   // ×2
+```
+
+而 SW 的 `fail('no_tab', '无法确定目标标签页')` 等是固定中文。
+
+### 修复 1：`swText()` —— SW 侧取词
+
+```ts
+function swText(key: string, fallback: string, ...args: string[]): string {
+  const raw = chrome.i18n?.getMessage?.(key)   // ← 一定返回 default_locale（en）
+  return raw ? 插值(raw) : fallback
+}
+```
+
+**关键限制**：`chrome.i18n.getMessage` 只读 `default_locale`（我们设的是 `en`），
+**读不到用户配置的 `interfaceLanguage`**。但这对本场景**足够** —— 至少英文用户
+看到英文，中文用户看到 `fallback` 中文（不会被英文污染）。
+
+新增 3 条 `ui_` 键（文案真值取自原版 `locales/*.json`）：
+
+| 中文 | en |
+|---|---|
+| 翻译当前网页 | Translate to {1} |
+| 显示原文 | Show Original |
+| 打开设置页 | Open Settings Page |
+
+### 修复 2：popup 按 `error.code` 本地化
+
+```ts
+const POPUP_ERROR_KEYS = {
+  no_tab: 'ui_popup_err_no_tab',
+  content_unreachable: 'ui_popup_err_unreachable',
+  invalid_message: 'ui_popup_err_invalid',
+}
+```
+
+> ⚠️ **踩坑并回退**：初版还映射了 `send_failed` / `no_response`，
+> 结果打破了既有测试 `sendMessage 抛错被 send() 转成 fail(send_failed) 并显示在状态区`
+> —— 该测试断言状态区显示 `/后台连接中断/`（`send()` 捕获的**原始异常**）。
+>
+> 语义上也是错的：`send_failed` 的 `message` 是底层异常文本，**用户需要看到**；
+> 换成泛化的「消息发送失败」反而丢信息。⇒ 只保留「后台固定生成」的 3 个码。
+
+### sync-locales 的扫描规则扩展
+
+`--check` 会报「键未被引用」，扫描规则原来只认 `t('ui_xxx')`。本次补齐两类：
+
+1. `swText('ui_xxx', …)` —— Service Worker 的取词调用
+2. `: 'ui_xxx'` —— 「码 → i18n 键」映射表（`POPUP_ERROR_KEYS` / `FETCH_ERROR_KEYS`）
+
+并把 `src/background/index.ts` 纳入扫描范围。
+
+### 验证
+
+- `tsc --noEmit` + `tsc -p tsconfig.worker.json --noEmit` 双上下文干净
+- 完整单测 **2184/2184**（`env -u MT_E2E` 下）
+- `audit:ui-controls` **7 维度全绿**
+- i18n **587 键 / 0 死键 / 0 残留**
+
+> ⚠️ 环境记录：本轮多次被 `MT_E2E=1` 泄漏干扰（check 意外跑真浏览器 e2e，
+> 两个 30s 级用例超时）。根因是探针 shell 里 `export MT_E2E=1` 残留 ——
+> `npm run check` 必须用 `env -u MT_E2E -u NO_SANDBOX` 前缀。

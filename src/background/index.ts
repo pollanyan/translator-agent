@@ -1363,13 +1363,46 @@ function withShortcut(title: string, commandId: string): string {
  * 用户图1（原版未翻译）显示「翻译当前网页」——这是服务端下发的文案
  * （本项目 i18n 不搬原版素材，直接以用户验收截图字面值为准）。
  */
-function menuTitleTranslate(): string {
-  return withShortcut('翻译当前网页', 'toggleTranslatePage')
+/**
+ * Service Worker 侧取词。
+ *
+ * ⚠️ 2026-12-06（F-265）：右键菜单与 popup 的错误提示此前是**硬编码中文**，
+ * 界面语言切英文后仍是中文。
+ *
+ * SW 没有 DOM、也读不到 `_locales/<用户语言>/messages.json`，但
+ * **`chrome.i18n.getMessage(key)` 一定会返回 `default_locale`（en）那一份** ——
+ * 至少不会让英文用户看到中文。键名与原版 `locales/*.json` 完全一致
+ * （`browser.toggleTranslatePage` / `show-original` / `browser.openOptionsPage`），
+ * 因此这些键已加入 `tools/i18n-source.json` 并派生出 `_locales/en/messages.json`。
+ *
+ * `fallback` 是中文原文：manifest 未声明 `default_locale` / 单测桩缺 `i18n`
+ * 时按它渲染，行为与改动前一致。
+ */
+function swText(key: string, fallback: string, ...args: string[]): string {
+  try {
+    const raw = chrome.i18n?.getMessage?.(key)
+    if (!raw) return fallback
+    return args.reduce<string>(
+      (acc, arg, i) => acc.replace(new RegExp(`\\{${i + 1}\\}`, 'g'), arg),
+      raw,
+    )
+  } catch {
+    return fallback
+  }
+}
+
+function menuTitleTranslate(targetLanguage?: string): string {
+  // 原版标题带目标语言（en: `Translate to {targetLanguage}`；
+  // zh-CN: 无插值的「翻译当前网页」）⇒ `swText` 统一处理插值。
+  return withShortcut(
+    swText('ui_08fd6352', '翻译当前网页', targetLanguage ?? ''),
+    'toggleTranslatePage',
+  )
 }
 
 /** 已翻译 / 在途态：原版 `Q("show-original")` = 「显示原文」（用户图2）。 */
 function menuTitleRestore(): string {
-  return withShortcut('显示原文', 'toggleTranslatePage')
+  return withShortcut(swText('ui_1ecb4d10', '显示原文'), 'toggleTranslatePage')
 }
 
 /**
@@ -1439,7 +1472,7 @@ chrome.contextMenus?.removeAll(() => {
   //   与 D-028 第 1 条「页面右键 1 条」不冲突。
   chrome.contextMenus.create({
     id: MENU_OPEN_OPTIONS_ID,
-    title: '打开设置页',
+    title: swText('ui_00a954d3', '打开设置页'),
     contexts: ['browser_action', 'page_action'],
   })
 })

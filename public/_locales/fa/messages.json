@@ -59,6 +59,18 @@
   "cmdOpenAiWritingModal": {
     "message": "Open AI Write on the current page"
   },
+  "browser.toggleTranslatePage": {
+    "message": "Translate to {1}",
+    "description": "翻译当前网页"
+  },
+  "show-original": {
+    "message": "Show Original",
+    "description": "显示原文"
+  },
+  "browser.openOptionsPage": {
+    "message": "Open Settings Page",
+    "description": "打开设置页"
+  },
   "ui_010f69ea": {
     "message": "API key saved; leave blank to keep it unchanged",
     "description": "已保存密钥，留空则保持不变"
@@ -112,7 +124,7 @@
     "description": "已创建 $1"
   },
   "ui_08fd6352": {
-    "message": "Translate current page",
+    "message": "Translate to {1}",
     "description": "翻译当前网页"
   },
   "ui_0ae1f4b3": {
@@ -216,7 +228,7 @@
     "description": "可随时关闭"
   },
   "ui_1ecb4d10": {
-    "message": "Show Original Text",
+    "message": "Show Original",
     "description": "显示原文"
   },
   "ui_1ee21ad2": {
@@ -2390,5 +2402,21 @@
   "ui_c9694d0a": {
     "message": "Failed to fetch models: {1}",
     "description": "获取模型失败：{1}"
+  },
+  "ui_00a954d3": {
+    "message": "Open Settings Page",
+    "description": "打开设置页"
+  },
+  "ui_popup_err_no_tab": {
+    "message": "Unable to determine the target tab",
+    "description": "无法确定目标标签页"
+  },
+  "ui_popup_err_unreachable": {
+    "message": "The content script is not responding. This page cannot be injected (browser internal page or restricted).",
+    "description": "内容脚本未响应：该页面无法注入（浏览器内部页或权限受限）"
+  },
+  "ui_popup_err_invalid": {
+    "message": "Invalid message format",
+    "description": "消息格式不合法"
   }
 }
