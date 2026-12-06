@@ -24099,3 +24099,97 @@ if (selfContained) card.appendChild(selfContained)   // ← 把 style-card 搬�
 - e2e `config-ui.test.ts` **6/6**
 - 完整单测 **2333/2333**
 - 13 步门禁全绿
+
+---
+
+## F-323 / F-324 · e2e 四类长期失败：全部查明（3 类测试缺陷 + 1 个产品缺陷已修）（v0.0.348）
+
+### 背景
+
+跑完整 `tests/e2e/`（真浏览器 15 个文件 52 条用例）长期是 **48 通过 / 4 失败**。
+本轮逐条取证，结论：**3 条是测试自身的缺陷，1 条已被 F-322 修掉**，
+另有 1 条 manifest 断言写错了权限结构。
+
+### F-324 · `manifest` 断言把 `commands` 当成 permission
+
+```ts
+// tests/e2e/extension.test.ts（修前）
+for (const required of ['storage', 'activeTab', 'scripting', 'contextMenus', 'commands']) {
+  assert.ok(permissions.includes(required), `应申请 ${required}`)
+}
+```
+
+**`commands` 是 manifest 顶层键，不是 permission。** 把它写进 `permissions`
+会让扩展**加载失败**（F-302 血泪教训：`service_worker` target 根本不出现）。
+
+实际 `dist/manifest.json`：`permissions = [storage, activeTab, scripting,
+contextMenus, declarativeNetRequest]`，`commands` 在顶层（8 条）。
+
+**修**：从 `required` 移除 `commands`，改为断言它是顶层键。
+
+### F-323 · `translate.test.ts` 的三处问题
+
+#### ① `targetPageId()` 用了错误的页面名（`no_tab`）
+
+```ts
+await targetPageId(browser)        // 默认参数是 'article.html'
+```
+
+但该用例打开的是 `threshold.html` ⇒ 拿不到 tabId ⇒ background 回
+`{"ok":false,"error":{"code":"no_tab","message":"无法确定目标标签页"}}`。
+
+**修**：`targetPageId(browser, 'threshold.html')`。
+
+#### ② 测试隔离：前序用例持久化 `translationArea` / `translationMode`
+
+`translate:page` 带 `area: 'body'` 会**持久化**进配置
+（`background/index.ts:249-250`）：
+
+```ts
+if (area && area !== settings.translationArea) {
+  await store.setSettings({ translationArea: area })
+}
+```
+
+这是原版的**正确行为**（用户手动选整页口径会被记住），但它污染后续用例：
+`threshold.html` 只有 `<main>`，`body` 口径下段落全被过滤 ⇒ 实测 8 段全 `false`。
+同理前一条用例把 `translationMode` 置成 `translation`（仅译文）。
+
+**修**：该用例开头显式复位
+`{ translationArea: 'main', translationMode: 'dual' }`。
+
+#### ③ 断言按错误的门槛写
+
+原版 `default_config.json` 的 `generalRule` 出厂值是
+**`paragraphMinTextCount: 2` / `paragraphMinWordCount: 1`**（与本项目 schema 一致，
+`user-settings.ts:35/37`）。判定式 `F0()`：
+
+```js
+(!isAscii(trimmed) && trimmed.length >= minWordCount) || trimmed.length >= minTextCount
+```
+
+⇒ **只要 2 个字符就会翻**。所以：
+
+| 段落 | 原断言 | 实际（正确） |
+|---|---|---|
+| `p-long`（167 字符）| 必须翻 | 翻 ✅ |
+| `p-short`（`"Hi."` 3 字符）| **必须不翻** ❌ | **会翻**（原版同样）|
+| `p-cjk-medium`（31 字中文）| 必须翻 | 页面 `lang=en`、目标 `zh-CN` ⇒ **已是目标语言**被同语言门拦下 |
+| `p-digits` / `p-url` / `p-hashtag` / `p-email` | 必须不翻 | **前置过滤丢弃** ✅ |
+
+**修**：`必须翻` 只留 `p-long`；`必须不翻` 只留四类前置过滤段。
+
+> 原版「字数门槛」的联动公式（`yLe()`）：
+> `paragraphMinWordCount = max(2, floor(paragraphMinTextCount / 2))`，
+> `paragraphMinTextCount === 0 → 1`。本项目 schema 只存两个独立值，
+> 但**出厂值与原版一致**（2 / 1），行为等价。
+
+### 真机验证
+
+| 文件 | 修前 | 修后 |
+|---|---|---|
+| `extension.test.ts` | 4/5 | **5/5** |
+| `translate.test.ts` | 6/7 | **7/7** |
+| `config-ui.test.ts`（F-322）| 4/6 | **6/6** |
+
+完整单测 **2333/2333**。

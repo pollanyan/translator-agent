@@ -4,6 +4,77 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.348 — 2026-12-07
+
+test: e2e 长期失败的 4 条全部查明并修复 —— 完整 e2e 首次 52/52 全绿（ALIGNMENT F-323 / F-324）。
+
+**背景**
+
+跑完整 tests/e2e/（真浏览器 15 个文件 52 条用例）长期是 48 通过 / 4 失败。
+本轮逐条取证，结论：3 条是测试自身的缺陷，1 条已被 F-322 修掉。
+
+**F-324 · manifest 断言把 commands 当成 permission**
+
+  for (const required of ['storage','activeTab','scripting','contextMenus','commands'])
+    assert.ok(permissions.includes(required), `应申请 ${required}`)
+
+commands 是 manifest 顶层键，不是 permission。把它写进 permissions 会让扩展
+加载失败（F-302 血泪教训：service_worker target 根本不出现）。
+实际 dist/manifest.json：permissions = [storage, activeTab, scripting,
+contextMenus, declarativeNetRequest]，commands 在顶层（8 条）。
+修：从 required 移除 commands，改为断言它是顶层键。
+
+**F-323 · translate.test.ts 的三处问题**
+
+① targetPageId() 用了错误的页面名（no_tab）
+   await targetPageId(browser)  // 默认 'article.html'
+   但该用例打开的是 threshold.html ⇒ 拿不到 tabId ⇒ background 回
+   {"ok":false,"error":{"code":"no_tab","message":"无法确定目标标签页"}}。
+   修：targetPageId(browser, 'threshold.html')。
+
+② 测试隔离：前序用例持久化 translationArea / translationMode
+   translate:page 带 area: 'body' 会持久化进配置（background/index.ts:249-250）：
+     if (area && area !== settings.translationArea)
+       await store.setSettings({ translationArea: area })
+   这是原版的正确行为（用户手动选整页口径会被记住），但它污染后续用例：
+   threshold.html 只有 <main>，body 口径下段落全被过滤 ⇒ 实测 8 段全 false。
+   同理前一条用例把 translationMode 置成 translation（仅译文）。
+   修：该用例开头显式复位 { translationArea: 'main', translationMode: 'dual' }。
+
+③ 断言按错误的门槛写
+   原版 default_config.json 的 generalRule 出厂值是
+   paragraphMinTextCount: 2 / paragraphMinWordCount: 1（与本项目 schema 一致）。
+   判定式 F0() = (!isAscii(trimmed) && trimmed.length >= minWordCount)
+              || trimmed.length >= minTextCount
+   ⇒ 只要 2 个字符就会翻。所以：
+     p-long（167 字符）        必须翻      翻 ✅
+     p-short（"Hi." 3 字符）   必须不翻 ❌  会翻（原版同样）
+     p-cjk-medium（31 字中文） 必须翻      页面 lang=en、目标 zh-CN ⇒ 已是目标语言被拦下
+     四类前置过滤段            必须不翻    不翻 ✅
+   修：必须翻只留 p-long；必须不翻只留 p-digits / p-url / p-hashtag / p-email。
+
+   附：原版字数门槛的联动公式（yLe()）：
+   paragraphMinWordCount = max(2, floor(paragraphMinTextCount / 2))，
+   paragraphMinTextCount === 0 → 1。本项目 schema 只存两个独立值，
+   但出厂值与原版一致（2 / 1），行为等价。
+
+**真机验证**
+
+  extension.test.ts   修前 4/5  → 修后 5/5
+  translate.test.ts   修前 6/7  → 修后 7/7
+  config-ui.test.ts   修前 4/6  → 修后 6/6（F-322）
+
+  完整 e2e：52/52（首次全绿）
+  完整单测：2333/2333
+  13 步门禁 + 双 tsc 全绿
+
+**教训**
+
+这 4 条失败长期挂在「e2e 默认不进 npm test」的背后。
+其中 1 条是真产品缺陷（译文样式卡消失，用户 5 秒后丢失整卡配置），
+3 条是测试自己写错，掩盖了真实状态。门禁绿不等于正确。
+
+版本 0.0.347 → 0.0.348
 ## 0.0.347 — 2026-12-07
 
 fix: 「译文样式」卡在约 5.5 秒后变空（#p-theme 与预览区从 DOM 消失）（ALIGNMENT F-322）。

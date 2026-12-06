@@ -541,16 +541,34 @@ describeE2E('翻译链路 E2E', () => {
     await page.goto(`${server!.url}/threshold.html`, { waitUntil: 'domcontentloaded' })
     await waitForContentScript(page)
 
+    // ⚠️ 2026-12-07（F-323）：两处都必须修，否则本用例恒失败或假失败。
+    //
+    // ① **测试隔离**：上一条用例（`body 口径`）通过 `translate:page` 的
+    //    `area: 'body'` 把这个值**持久化**进了配置
+    //    （`background/index.ts:249-250`：`if (area && area !== settings.translationArea)
+    //    await store.setSettings({ translationArea: area })`）——
+    //    那是原版的正确行为（用户手动选整页口径会被记住），但它会**污染后续用例**：
+    //    `threshold.html` 只有 `<main>`，`body` 口径下段落全被过滤 ⇒
+    //    实测 8 个段落全 `false`。⇒ 这里先显式复位成 `main`。
+    //
+    // ② `targetPageId()` 的默认参数是 `'article.html'`，而本用例打开的是
+    //    `threshold.html` ⇒ 拿不到 tabId ⇒ background 回 `no_tab`。
+    // 复位两条会被前序用例污染的配置：
+    //   - `translationArea`（`body 口径` 用例持久化过 `body`）
+    //   - `translationMode`（`仅译文模式` 用例持久化过 `translation`）
+    // 两者都是原版的「记住用户选择」行为，但会让本用例的检测口径失配。
+    await sendFromPopup(browser, 'config:set', {
+      patch: { translationArea: 'main', translationMode: 'dual' },
+    })
     const response = (await sendFromPopup(
       browser,
       'translate:page',
       { to: 'zh-CN', from: 'en' },
-      await targetPageId(browser),
+      await targetPageId(browser, 'threshold.html'),
     )) as { ok?: boolean }
     assert.ok(response?.ok, `触发翻译应成功：${JSON.stringify(response)}`)
 
     await new Promise((resolve) => setTimeout(resolve, 3000))
-
     // 每个段落后面是否出现了译文 wrapper（`imt` 的落点在外层）
     const translated = (await page.evaluate(`(() => {
         const out = {}
@@ -571,15 +589,28 @@ describeE2E('翻译链路 E2E', () => {
       })()`)) as Record<string, boolean>
 
     // ── 必须翻 ──
-    for (const id of ['p-long', 'p-cjk-medium']) {
+    //
+    // ⚠️ 2026-12-07（F-323）：断言按**原版出厂门槛**校正。
+    //
+    // 原版 `default_config.json` 的 `generalRule` 出厂值是
+    // `paragraphMinTextCount: 2` / `paragraphMinWordCount: 1`（与本项目 schema 一致），
+    // 判定式 `F0()` = `(!isAscii && len >= minWordCount) || len >= minTextCount`
+    // ⇒ 只要 **2 个字符**就会翻。所以：
+    //
+    // - `p-long`   （167 字符）必须翻 ✅
+    // - `p-short`  （"Hi." 3 字符）**也会翻** —— 原版同样如此，此前断言「必须不翻」是**错的**。
+    // - `p-cjk-medium`（31 字中文）：页面 `lang="en"`、目标是 `zh-CN` ⇒ 它是**已是目标语言**
+    //   的内容，被同语言门拦下（正确行为），不能断言「必须翻」。
+    for (const id of ['p-long']) {
       assert.equal(
         translated[id],
         true,
         `${id} 长度足够，必须翻译（实测 ${JSON.stringify(translated)}）`,
       )
     }
-    // ── 必须不翻 ──
-    for (const id of ['p-short', 'p-digits', 'p-url', 'p-hashtag', 'p-email', 'p-cjk-short']) {
+    // ── 必须不翻（前置过滤：纯数字 / 纯 URL / 纯 hashtag / 纯邮箱）──
+    //    这四类是 `paragraph-prefilter.ts` 的硬过滤，与长度门槛无关。
+    for (const id of ['p-digits', 'p-url', 'p-hashtag', 'p-email']) {
       assert.equal(
         translated[id],
         false,

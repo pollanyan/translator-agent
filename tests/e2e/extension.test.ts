@@ -176,9 +176,20 @@ describeE2E('扩展 E2E', () => {
       assert.ok(!permissions.includes(forbidden), `不应申请 ${forbidden}`)
     }
     // 应当申请的
-    for (const required of ['storage', 'activeTab', 'scripting', 'contextMenus', 'commands']) {
+    //
+    // ⚠️ 2026-12-07（F-324）：**`commands` 不是 permission**，是 manifest 的顶层键。
+    //   把它写进 `permissions` 会让扩展**加载失败**（F-302 血泪教训：
+    //   `service_worker` target 根本不出现）。本用例此前把它列在 `required` 里，
+    //   ⇒ 恒失败（e2e 不在 `npm test` 里，长期没被发现）。
+    for (const required of ['storage', 'activeTab', 'scripting', 'contextMenus']) {
       assert.ok(permissions.includes(required), `应申请 ${required}`)
     }
+    // `commands` 必须是**顶层键**（且 8 条，见下方断言）。
+    assert.equal(
+      Array.isArray(manifest.commands) || typeof manifest.commands === 'object',
+      true,
+      '`commands` 应是 manifest 顶层键，而不是 permission',
+    )
     // 快捷键：**8 条**（DESIGN §13.1，2026-12-02 由 5 条补到 8 条）
     // ⚠️ v0.0.125 补了 `translateInputBox` / `toggleTranslationMask` /
     //    `toggleMouseHoverTranslateDirectly` —— 「快捷键」页按原版渲染 3 组 9 行时
