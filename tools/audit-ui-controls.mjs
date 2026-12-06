@@ -30,6 +30,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (rel) => readFileSync(join(root, rel), 'utf8')
 
 const HTML = read('public/options.html')
+// ⚠️ popup 也要查同一批维度（E/F）——它同样承载用户可见文案与控件。
+const POPUP = read('public/popup.html')
 const MANIFEST = JSON.parse(read('public/manifest.json'))
 
 /**
@@ -205,9 +207,15 @@ if (problems === problemsBeforeD)
 // 元素文本含中文但所在标签**没有** `data-i18n` ⇒ 英文/日文用户会看到中文。
 console.log('\n[E] 元素文案全部走 i18n')
 const problemsBeforeE = problems
-const stripped = HTML.replace(/<!--[\s\S]*?-->/g, '')
+const stripped = [HTML, POPUP].join('\n').replace(/<!--[\s\S]*?-->/g, '')
 // 白名单：这些元素的文本由 JS 动态重填，HTML 里的中文只是占位（会立刻被覆盖）
-const DYNAMIC_TEXT_CONTAINERS = new Set(['s-interface-language', 's-service'])
+const DYNAMIC_TEXT_CONTAINERS = new Set([
+  's-interface-language',
+  's-service',
+  // popup footer 状态：JS 每 2s 用 `t('ui_dffd2408')` 重写，HTML 里的
+  // 「已译 0 段」只是首屏占位（见 `src/ui/popup/index.ts:renderPageStatus`）。
+  'page-status-compact',
+])
 let hardcoded = 0
 for (const m of stripped.matchAll(/<(\w+)([^>]*)>([^<>]*[\u4e00-\u9fff][^<>]*)<\/\1>/g)) {
   const [, tag, attrs, text] = m
@@ -227,7 +235,7 @@ if (problems === problemsBeforeE) console.log(`  ✅ 无硬编码中文（${hard
 //   ③ 被 `<label>…</label>` 包裹（开关行常见）
 console.log('\n[F] 控件有可访问名称（静态近似）')
 const problemsBeforeF = problems
-const noComments = HTML.replace(/<!--[\s\S]*?-->/g, '')
+const noComments = [HTML, POPUP].join('\n').replace(/<!--[\s\S]*?-->/g, '')
 
 /** 该位置是否位于一个未闭合的 `<label>` 之内。 */
 function insideLabel(pos) {

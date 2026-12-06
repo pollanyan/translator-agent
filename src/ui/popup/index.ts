@@ -1455,7 +1455,8 @@ let lastAnnouncedState = ''
 function renderPageStatus(status: PageStatus | null): void {
   // 2026-11-17：原版 popup 无状态条，用户要求 footer 只显示精简「已译 N 段」。
   const count = status?.translatedCount ?? 0
-  const html = status ? `已译 ${count} 段` : t('ui_31cb29a4')
+  // ⚠️ 2026-12-06（F-259）：此前是硬编码 `已译 ${count} 段` ⇒ 英文用户看到中文。
+  const html = status ? t('ui_dffd2408', String(count)) : t('ui_31cb29a4')
 
   // 避免 2s 轮询造成的无意义 DOM 写入
   if (html !== lastStatusHtml) {

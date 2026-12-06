@@ -19459,3 +19459,62 @@ ie-import-file  → 「导入设置文件」
 ### 验证
 
 `check` **2170/2170**（10 步）；`audit:ui-controls` **6 维度全绿**。
+
+---
+
+## F-259 · popup 两处问题：状态文案硬编码中文 + `cache-translate` 无可访问名称（v0.0.280）
+
+### 审计范围扩展到 popup
+
+`audit:ui-controls` 此前只查 `public/options.html`。本轮把 **`public/popup.html`
+也纳入 E/F 两个维度**（同一批用户可见文案与控件）。
+
+### 问题 1：状态文案硬编码中文
+
+```ts
+// src/ui/popup/index.ts:1455
+const html = status ? `已译 ${count} 段` : t('ui_31cb29a4')
+```
+
+⇒ **英文 / 日文用户看到「已译 3 段」**。
+
+**修复**：新建 i18n 键并改用 `t()`：
+
+```ts
+const html = status ? t('ui_dffd2408', String(count)) : t('ui_31cb29a4')
+// ui_dffd2408 = { en: '{1} paragraphs translated', zh: '已译 {1} 段' }
+```
+
+> ⚠️ 踩坑：初版写成 `{n}`，而 `t()` 的占位符是 **`{1}` / `{2}`**（`i18n.ts:83`
+> 的 `/\{([1-9])\}/g`）⇒ 输出原样 `已译 {n} 段`，6 个单测立刻失败。
+> 改成 `{1}` 后全过。**现有测试在这里起了作用。**
+
+### 问题 2：`cache-translate` 无 `aria-label`
+
+```html
+<div class="drawer-item">          ← 不是 <label>
+  <span class="drawer-item-text">
+    <span>翻译缓存</span>
+    <span id="cache-size">…</span>
+    <a id="cache-clean">清除缓存</a>   ← 就是它导致不能用 <label>
+  </span>
+  <input type="checkbox" id="cache-translate" role="switch" />
+</div>
+```
+
+**用 `<div>` 而非 `<label>` 是合理的**（把 `<a>` 套进 `<label>` 时，点链接会误触发开关），
+但 input 因此失去可访问名称。**修复**：补 `aria-label="翻译缓存"`。
+
+### popup 的静态判据也要考虑「被 label 包裹」
+
+初版脚本只查 `label[for="id"]`，把 popup 里 5 个**被 `<label>` 包裹**的开关
+全部误报为「无名称」。补上「是否在未闭合的 `<label>` 之内」后只剩 1 个真问题。
+
+### 验证
+
+- popup 无名称控件：5 → **0**（其中 4 个是误报，1 个真修）
+- popup 硬编码中文：1 → **0**（`page-status-compact` 加入动态白名单，因它的 HTML
+  文字只是首屏占位，JS 每 2s 用 `t()` 重写）
+- `check` **2170/2170**（10 步）
+- `audit:ui-controls` **6 维度全绿**（覆盖 options + popup）
+- i18n **553 键 / 0 死键**

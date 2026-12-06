@@ -521,7 +521,10 @@
               >清除缓存</a
             >
           </span>
-          <input type="checkbox" id="cache-translate" role="switch" />
+          <!-- ⚠️ 2026-12-06（F-259）：补 `aria-label`。这行用 `<div class="drawer-item">`
+               而非 `<label>`（因为里面有「清除缓存」`<a>` —— 套在 label 里点链接
+               会误触发开关），但 input 因此失去了可访问名称。 -->
+          <input type="checkbox" id="cache-translate" role="switch" aria-label="翻译缓存" />
         </div>
         <label class="drawer-item">
           <span class="drawer-item-text">

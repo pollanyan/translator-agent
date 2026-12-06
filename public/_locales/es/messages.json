@@ -2266,5 +2266,9 @@
   "ui_e54f5340": {
     "message": "Translation scope",
     "description": "翻译范围"
+  },
+  "ui_dffd2408": {
+    "message": "{1} paragraphs translated",
+    "description": "已译 {1} 段"
   }
 }

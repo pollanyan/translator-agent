@@ -2266,5 +2266,9 @@
   "ui_e54f5340": {
     "message": "翻译范围",
     "description": "翻译范围"
+  },
+  "ui_dffd2408": {
+    "message": "已译 {1} 段",
+    "description": "已译 {1} 段"
   }
 }

@@ -2206,5 +2206,9 @@
   "ui_e54f5340": {
     "en": "Translation scope",
     "zh": "翻译范围"
+  },
+  "ui_dffd2408": {
+    "en": "{1} paragraphs translated",
+    "zh": "已译 {1} 段"
   }
 }
