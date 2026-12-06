@@ -20764,3 +20764,47 @@ style / object / embed / SCRIPT(大小写) / java<tab>script: / onclick / onload
 - `lint` / `format:check` / `verify:config` / `verify:i18n` / `verify:parity` /
   `verify:snapshot` 全绿
 - 完整单测 **2242/2242**
+
+---
+
+## F-277 · SPEC §7.4 矩阵 3 行「单元测试」列为空（测试一直存在）（v0.0.302）
+
+### 缺陷
+
+上轮补了 §7.4 的两个空 **E2E** 列（F-267 / F-272）。这轮核对**单元测试列**：
+
+| 行 | 「单元测试」列原文 | 实际 |
+|---|---|---|
+| 站点规则 / 术语库 / 配置项 | 「zod schema、规则合并」 | 有 4 个 `site-rules*.test.ts` + 3 个真实数据测试 |
+| popup / options 交互 | **（空）** | **45 个**测试文件 |
+| 快捷键 | **（空）** | `options-advanced-wiring` 校验 `manifest.commands ↔ HTML` |
+
+⇒ **测试一直都在，只是矩阵没填**。这类「文档漏记」会让读者以为没有覆盖，
+与 F-276（DoD 表数字过时）同类。
+
+### 核实过程
+
+```sh
+ls tests/ui/*.test.ts tests/entry/popup*.test.ts tests/entry/options*.test.ts | wc -l   # → 45
+ls tests/shared/*rule*.test.ts | wc -l                                                   # → 4
+rg -ln "manifest.commands|commands\[" tests/ --glob '*.test.ts'                          # → 2（含 options-advanced-wiring）
+```
+
+### 修复
+
+补齐三行的「单元测试」列，并加一段说明逐条列出证据文件名：
+
+- **站点规则**：`site-rules*.test.ts`（4）+ `site-rules-realdata`（808 条全量合并）
+  + `site-rules-wildcard`（142 条通配自命中）+ `site-rules-select-realdata`（784 条选回自己）
+  —— 对应 ALIGNMENT F-268 / F-269 / F-270
+- **popup / options**：45 个文件（popup 状态轮询 / 语言下拉 / 保存失败分支 / notice 降级…）
+- **快捷键**：`options-advanced-wiring` 校验 `manifest.commands`；
+  `audit:ui-controls` 维度 B 已固化。
+
+**E2E 列保持原样**（2026-12 前采集的 16/16；本机品牌版禁 `--load-extension`，见 F-267）。
+
+### 验证
+
+- `lint` / `format:check` / `verify:config` / `verify:i18n` / `verify:parity` /
+  `verify:snapshot` 全绿
+- 完整单测 **2242/2242**

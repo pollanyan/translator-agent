@@ -616,15 +616,31 @@ https://en.wikipedia.org/wiki/Translation
 
 ### 7.4 需求 — 测试可追溯矩阵
 
-| 需求                             | 单元测试             | E2E             | 对比测试         |
-| -------------------------------- | -------------------- | --------------- | ---------------- |
-| 整页翻译（双语 / 仅译文）        | 渲染与切分           | ✓               | ✓                |
-| 段落切分与判定门槛               | ✓                    |                 | ✓（漏译 / 落点） |
-| 翻译引擎层（Google / Bing / AI） | 协议编解码、降级     | ✓               | ✓（措辞）        |
-| 站点规则 / 术语库 / 配置项       | zod schema、规则合并 |                 | ✓                |
-| AI 引擎配置界面（§4）            | zod schema           | ✓（options 页） | —                |
-| popup / options 交互             |                      | ✓               | —                |
-| 快捷键                           |                      | ✓               | —                |
+| 需求                             | 单元测试                                                     | E2E             | 对比测试         |
+| -------------------------------- | ------------------------------------------------------------ | --------------- | ---------------- |
+| 整页翻译（双语 / 仅译文）        | 渲染与切分                                                   | ✓               | ✓                |
+| 段落切分与判定门槛               | ✓                                                            |                 | ✓（漏译 / 落点） |
+| 翻译引擎层（Google / Bing / AI） | 协议编解码、降级                                             | ✓               | ✓（措辞）        |
+| 站点规则 / 术语库 / 配置项       | zod schema、规则合并、**真实出厂数据**                       |                 | ✓                |
+| AI 引擎配置界面（§4）            | zod schema                                                   | ✓（options 页） | —                |
+| popup / options 交互             | ✓（45 个 `tests/ui/*` + `tests/entry/*` 文件）               | ✓               | —                |
+| 快捷键                           | ✓（`options-advanced-wiring` 校验 manifest.commands ↔ HTML） | ✓               | —                |
+
+> **2026-12-06 补齐说明**：上表「单元测试」列此前有 3 行为空，但对应测试**一直存在** ——
+> 只是矩阵没填。核实后补上：
+>
+> - **站点规则**：`tests/shared/site-rules*.test.ts` 4 个文件，另加
+>   `site-rules-realdata`（808 条真实规则全量合并）、`site-rules-wildcard`
+>   （142 条纯主机通配自命中）、`site-rules-select-realdata`（784 条规则选回自己）
+>   —— 见 ALIGNMENT F-268 / F-269 / F-270。
+> - **popup / options 交互**：45 个测试文件（含 popup 状态轮询、语言下拉、
+>   配置保存失败分支、notice 降级等）。
+> - **快捷键**：`options-advanced-wiring.test.ts` 校验 HTML 的
+>   `shortcuts.command.*` 与 `manifest.commands` 一致；`audit:ui-controls`
+>   维度 B 把这条固化成门禁。
+>
+> **e2e 列**保持原样（2026-12 前采集的 16/16；本机品牌版禁 `--load-extension`，
+> 见 ALIGNMENT F-267）。
 
 > 详细的用例清单与断言在 DESIGN.md 与 `tests/` 中维护。
 
