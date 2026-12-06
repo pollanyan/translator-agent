@@ -40,16 +40,23 @@ export class ConfigStore {
   }
 
   /** 读取用户设置；解析失败回退默认值并返回诊断。 */
+  /** 首次 `getSettings()` 解析出的诊断（配置损坏时非空）。 */
+  private cachedDiagnostics: StoreDiagnostic[] = []
+
   async getSettings(): Promise<{ settings: UserSettings; diagnostics: StoreDiagnostic[] }> {
     if (this.cached) {
-      return { settings: this.cached, diagnostics: [] }
+      // ⚠️ 2026-12-07（F-311）：缓存命中时**也要返回**首次解析产生的诊断 ——
+      //   此前恒返回 `[]` ⇒「配置损坏」提示只有**第一次** `getSettings()`
+      //   的调用方能拿到，UI（通常在第 N 次）永远看不到。
+      return { settings: this.cached, diagnostics: this.cachedDiagnostics }
     }
     const raw = await this.area.get(STORAGE_KEYS.config)
     const { settings, diagnostics } = parseUserSettings(raw[STORAGE_KEYS.config])
     this.cached = settings
+    this.cachedDiagnostics = diagnostics.map((d) => ({ ...d, code: 'settings_invalid' }))
     return {
       settings,
-      diagnostics: diagnostics.map((d) => ({ ...d, code: 'settings_invalid' })),
+      diagnostics: this.cachedDiagnostics,
     }
   }
 

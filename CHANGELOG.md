@@ -4,6 +4,61 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.336 — 2026-12-07
+
+fix: 配置损坏时静默重置为出厂值（用户数据丢失且无提示）（ALIGNMENT F-311）。
+
+**缺陷链**
+
+parseUserSettings()（user-settings.ts:1771）在 zod 校验失败时
+return { settings: 出厂默认值, diagnostics } ⇒ 用户的翻译设置、语言偏好、
+站点规则全部丢失。而 UI 上没有任何提示。
+
+**三处叠加才导致「完全无提示」**
+
+1. config-store.ts:44  getSettings() 缓存命中时恒返回 diagnostics: [] 
+   ⇒ 只有第一次调用拿得到诊断；UI 通常在第 N 次调 ⇒ 永远看不到
+2. options/index.ts:loadGeneral()  从不读 diagnostics
+3. parseUserSettings(undefined)  首次运行也产生诊断
+   ⇒ 修完 1、2 后新装用户会看到「配置损坏」误报
+
+**修复（三处）**
+
+① config-store：把首次诊断缓存起来，缓存命中时照样返回
+② options/index.ts:loadGeneral()：读 diagnostics 并在状态栏提示
+③ parseUserSettings：undefined / null 不是「损坏」
+
+第 ③ 条是我自己引入的回归 —— 修完 ①② 后单测「配置正常时两次都返回空诊断」
+当场失败，才发现空 storage 也会产生诊断。若没写那条用例，
+新装用户会看到假的「配置损坏」。
+
+**真实扩展验证（CFT131，两个场景）**
+
+  新装（storage 空）      → 状态栏 ""（空白）✅ 无误报
+  注入损坏配置            → "配置读取异常，已恢复为出厂设置。你的原有设置可能已丢失，
+                            请重新配置。" + data-state="error" ✅
+
+**新增测试（config-store.test.ts，2 条）**
+
+1. 缓存命中时仍返回首次诊断（配置损坏场景）
+2. 配置正常时两次都返回空诊断（新装场景，防误报）
+
+测试 2 在修复 ①② 后失败 —— 正是它暴露了第 ③ 个问题。
+
+**为什么原版没有这个问题**
+
+原版 provider 是内置目录 + 宽松的 default_config 合并，不存在用户手填 schema
+校验失败。本项目的 zod 严格校验是设计选择（配置安全），但必须配套可见的
+错误提示，否则就是静默丢数据。
+
+**验证**
+
+config-store.test.ts 22/22
+真实扩展两个场景行为正确
+完整单测 2328/2328（+2）
+13 步门禁全绿
+verify:i18n 590 键 / 0 死键（新增 1 条固定文案，22 语言同步）
+版本 0.0.335 → 0.0.336
 ## 0.0.335 — 2026-12-07
 
 docs: TokenFree AI 翻译端到端验证 + 一处误判自我纠正（ALIGNMENT F-310）。

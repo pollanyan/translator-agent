@@ -287,3 +287,39 @@ describe('本地配置历史（F-286）', () => {
     assert.equal((await store.listHistory()).length, 1)
   })
 })
+
+/**
+ * 配置损坏时 `diagnostics` 必须**持续可见**（F-311，v0.0.336）。
+ *
+ * ## 为什么
+ *
+ * `parseUserSettings()` 在 zod 校验失败时 `return { settings: 出厂值, diagnostics }`
+ * ⇒ 用户的翻译设置/语言偏好/站点规则**全部丢失**。
+ *
+ * 修复前 `getSettings()` 在**缓存命中**时恒返回 `diagnostics: []`
+ * ⇒ 只有**第一次**调用的拿得到诊断；UI 通常在页面初始化第 N 次调用 ⇒ **永远看不到**。
+ * 实测：注入 `{translationMode: 12345}` 后重开设置页，状态栏**空白**（用户不知道配置已丢）。
+ *
+ * 修复后：缓存里保留首次解析的诊断 ⇒ 任何一次 `getSettings()` 都能拿到。
+ */
+describe('配置损坏的诊断持续可见（F-311）', () => {
+  it('缓存命中时仍返回首次的诊断', async () => {
+    const { area } = makeArea()
+    // 注入非法配置（translationMode 必须是 dual|translation，此处是数字）
+    await area.set({ [STORAGE_KEYS.config]: { translationMode: 12345 } })
+    const store = new ConfigStore(area)
+    const first = await store.getSettings()
+    assert.ok(first.diagnostics.length > 0, '首次应拿到诊断')
+    // 第二次（走缓存）
+    const second = await store.getSettings()
+    assert.ok(second.diagnostics.length > 0, '缓存命中时也必须返回诊断，否则 UI 看不到')
+    assert.deepEqual(second.diagnostics, first.diagnostics)
+  })
+
+  it('配置正常时两次都返回空诊断', async () => {
+    const { area } = makeArea()
+    const store = new ConfigStore(area)
+    assert.deepEqual((await store.getSettings()).diagnostics, [])
+    assert.deepEqual((await store.getSettings()).diagnostics, [])
+  })
+})

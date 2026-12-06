@@ -4012,13 +4012,31 @@ function fillInterfaceLanguages(current: string): void {
 }
 
 async function loadGeneral(): Promise<void> {
-  const response = await send<{ value: Record<string, unknown> }>({
+  const response = await send<{
+    value: Record<string, unknown>
+    diagnostics?: { path: string; message: string; code?: string }[]
+  }>({
     type: 'config:get',
     payload: {},
   })
   if (!response.ok) {
     if (statusEl) statusEl.textContent = t('ui_72f524f1')
     return
+  }
+  // ⚠️ 2026-12-07（F-311）：**配置损坏会静默重置为出厂值** ——
+  //   `parseUserSettings()`（`user-settings.ts:1771`）在 zod 校验失败时
+  //   `return { settings: userSettingsSchema.parse({}), diagnostics }`
+  //   ⇒ 用户的翻译设置/语言偏好/站点规则**全部丢失**，而 UI 上**没有任何提示**。
+  //   原版没有这个场景（它的配置校验更宽松），但这不等于我们应该静默丢数据。
+  //   ⇒ 首次读到 diagnostics 非空时，在状态栏给出明确说明。
+  //   （`getSettings()` 缓存命中时 diagnostics 恒为 `[]` ⇒ 只有首次能拿到。）
+  const diags = response.data?.diagnostics
+  if (Array.isArray(diags) && diags.length > 0) {
+    console.warn('[options] 配置校验失败，已恢复出厂值：', diags.slice(0, 5))
+    if (statusEl) {
+      statusEl.textContent = t('ui_24254ee9')
+      statusEl.dataset.state = 'error'
+    }
   }
   // ⚠️ 2026-12-06（F-260）：回填期间禁保存（见 `bindEvents` 里 s-mode/s-area/s-position 的守卫）。
   loadingSettings = true

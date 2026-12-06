@@ -1772,6 +1772,13 @@ export function parseUserSettings(input: unknown): {
   settings: UserSettings
   diagnostics: { path: string; message: string }[]
 } {
+  // ⚠️ 2026-12-07（F-311）：**首次运行**（storage 里没有该键）不是「配置损坏」——
+  //   `zod` 对 `undefined` 会报 `expected object, received undefined`，
+  //   若不过滤，新装用户一打开设置页就会看到「配置读取异常，已恢复为出厂设置」。
+  //   ⇒ `undefined` / `null` 直接返回出厂值且**无诊断**。
+  if (input === undefined || input === null) {
+    return { settings: userSettingsSchema.parse({}), diagnostics: [] }
+  }
   const parsed = userSettingsSchema.safeParse(input)
   if (parsed.success) {
     return { settings: parsed.data, diagnostics: [] }

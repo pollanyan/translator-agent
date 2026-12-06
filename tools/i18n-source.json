@@ -2354,5 +2354,9 @@
   "ui_275a83e3": {
     "zh": "面板初始化失败，请重新打开或重启浏览器",
     "en": "Panel failed to initialize. Reopen it or restart the browser."
+  },
+  "ui_24254ee9": {
+    "zh": "配置读取异常，已恢复为出厂设置。你的原有设置可能已丢失，请重新配置。",
+    "en": "Settings could not be read and were reset to defaults. Your previous settings may have been lost; please reconfigure."
   }
 }
