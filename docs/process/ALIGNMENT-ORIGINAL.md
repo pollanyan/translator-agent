@@ -23885,3 +23885,102 @@ document.getElementById('mh-trigger-shortcut')?.addEventListener('change', (even
 
 - 完整单测 **2333/2333**
 - 13 步门禁全绿 + 双 tsc
+
+---
+
+## F-321 · 场景服务下拉的首项：独立文案 → 原版 `{服务名} （跟随网页翻译）`（v0.0.346）
+
+### 取证（原版真机 `options-modern.html#services`）
+
+展开划词翻译的服务下拉，**第一项**实测文本：
+
+```
+微软翻译 （跟随网页翻译）
+```
+
+即：**当前网页翻译服务的名字 + 括号后缀**，后缀 key 是
+`settingsV2.selection.followsWebpage`（`zh-CN` = `（跟随网页翻译）`，
+`en` = `(Follows webpage translation)`）。
+
+### 我方（修前）
+
+```ts
+const inherit = document.createElement('option')
+inherit.value = 'inherit'
+inherit.textContent = t('ui_5a7c9e13')   // 「跟随网页翻译服务」
+```
+
+**独立文案，没有服务名。** 用户看不出「跟随的是哪个服务」。
+
+### 修复
+
+```ts
+function fillSceneServiceSelect(
+  select: HTMLSelectElement,
+  current: string,
+  /** 网页翻译当前用的服务 id —— 用于渲染原版样式的首项。 */
+  webpageServiceId?: string,
+): void {
+  …
+  const webpageServiceName = configuredServices.find(
+    (service) => service.id === String(webpageServiceId ?? ''),
+  )?.name
+  inherit.textContent = webpageServiceName
+    ? `${webpageServiceName} ${t('ui_8f2b0d41')}`   // 「微软翻译 （跟随网页翻译）」
+    : t('ui_5a7c9e13')                              // 网页服务未知时退回纯后缀
+}
+```
+
+两处调用都补传 `String(settings.translationService ?? '')`。
+新增 `ui_8f2b0d41`（`en` 用原版逐字 `(Follows webpage translation)`），22 语言同步 ⇒ 592 键。
+
+### 真机验证
+
+```json
+{ "translationService": "bing",
+  "selServiceOptions": ["微软翻译 （跟随网页翻译）", "谷歌翻译", "微软翻译"] }
+```
+
+与原版首项**逐字一致**。
+
+### 附带确认：「网页翻译」场景缺说明文字
+
+原版该段文案：
+`网页翻译 六个翻译场景均可在此直接分配服务，也可在对应场景页修改同一设置。网页翻译 微软翻译 …`
+
+我方：`网页翻译 谷歌翻译 微软翻译 …` —— **缺那句说明**。
+
+> 该说明 key 待查（`settingsV2.services.*`），下一轮处理。
+
+### 验证
+
+- 完整单测 **2333/2333**
+- `verify:i18n` **592 键 / 0 死键**
+- 13 步门禁全绿
+
+### F-321 附带：`翻译服务` 页的结构差异（定性 D-173）
+
+真机逐段核对（`#services`）：
+
+| 位置 | 原版 | 我方（修前/修后同） |
+|---|---|---|
+| `services.webpage` 独立 section | 标题「网页翻译」+ `services.complete` 说明 + 下拉 + 当前实际使用 | **无独立 section** |
+| `场景服务分配` details | `services.sceneAssignment` + `services.legacyDetails` 说明 | ✅ **完全一致** |
+| 其余场景 | `services.selection-translation` / `mouse-hover` 各自独立 section | 都在 details 内作为行 |
+
+**逐字核对两条说明的归属**（`locales/zh-CN.json`）：
+
+| key | 文案 | 原版在哪用 |
+|---|---|---|
+| `settingsV2.services.legacyDetails` | 为不同的翻译场景选择使用的翻译服务 | **`场景服务分配` details 的说明** ← 我方用的就是这个 ✅ |
+| `settingsV2.services.complete` | 六个翻译场景均可在此直接分配服务，也可在对应场景页修改同一设置。 | `网页翻译` **独立 section** 的说明 |
+
+我方 `场景服务分配` 段的标题与说明**与原版逐字一致**，覆盖的场景（网页/划词/悬停）也与
+原版对应 section 一致 —— 差的只是「一个 details 还是 N 个平级 section」的**呈现结构**。
+
+**定性：D-173（有意差异）** —— 我方采用原版的 legacy 视角（`legacyDetails` 说明存在
+就是为了这种聚合形态），且本项目只支持原版 7 个场景中的 4 个（其余 §3.2 排除），
+拆成平级 section 会留下 3 个空位。
+
+**不属于缺陷**：没有额外信息缺失，说明文案用的是原版正确的那一条。
+

@@ -4,6 +4,48 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.346 — 2026-12-07
+
+fix: 场景服务下拉首项改为原版 {服务名} （跟随网页翻译）；翻译服务页结构差异定性 D-173。
+
+**F-321 · 首项文案（真机取证）**
+
+原版 options-modern.html#services 展开划词服务下拉，第一项实测：
+  微软翻译 （跟随网页翻译）
+即「当前网页翻译服务的名字 + 括号后缀」，后缀 key =
+settingsV2.selection.followsWebpage（zh = （跟随网页翻译），en = (Follows webpage translation)）。
+
+我方修前：独立文案「跟随网页翻译服务」，没有服务名 —— 用户看不出跟随的是哪个服务。
+
+修复：fillSceneServiceSelect 增加第三参数 webpageServiceId，
+首项渲染 `${网页服务名} （跟随网页翻译）`（网页服务未知时退回纯后缀）。
+两处调用补传 String(settings.translationService ?? '')。
+新增 ui_8f2b0d41（en 用原版逐字），22 语言同步 ⇒ 592 键。
+
+真机验证：
+  { translationService: "bing",
+    selServiceOptions: ["微软翻译 （跟随网页翻译）", "谷歌翻译", "微软翻译"] }
+与原版首项逐字一致。
+
+**F-321 附带 · 翻译服务页结构差异（定性 D-173，非缺陷）**
+
+逐字核对两条说明的归属：
+  services.legacyDetails  为不同的翻译场景选择使用的翻译服务       → 场景服务分配 details 的说明
+  services.complete       六个翻译场景均可在此直接分配服务…      → 网页翻译独立 section 的说明
+
+我方场景服务分配段的标题与说明与原版逐字一致（用的是 legacyDetails），
+覆盖场景（网页/划词/悬停）也与原版对应 section 一致。
+差的只是「一个 details 还是 N 个平级 section」的呈现结构。
+
+定性 D-173：我方采用原版 legacy 视角，且本项目只支持原版 7 个场景中的 4 个
+（其余 §3.2 排除），拆成平级 section 会留下 3 个空位。没有额外信息缺失。
+
+**验证**
+
+完整单测 2333/2333
+verify:i18n 592 键 / 0 死键
+13 步门禁全绿
+版本 0.0.345 → 0.0.346
 ## 0.0.345 — 2026-12-07
 
 fix: 快捷键页「按住按键翻译」行类名/标签错误 + 三处文本泄漏 + 下拉未接保存（ALIGNMENT F-320）。

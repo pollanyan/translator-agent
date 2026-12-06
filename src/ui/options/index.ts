@@ -2742,11 +2742,26 @@ async function fillServiceSelect(current: string): Promise<void> {
  * @param select 目标下拉。
  * @param current 当前值（`"inherit"` 或服务 id）。
  */
-function fillSceneServiceSelect(select: HTMLSelectElement, current: string): void {
+function fillSceneServiceSelect(
+  select: HTMLSelectElement,
+  current: string,
+  /** 网页翻译当前用的服务 id —— 用于渲染原版样式的首项 `{名字} （跟随网页翻译）`。 */
+  webpageServiceId?: string,
+): void {
   select.textContent = ''
+  // ⚠️ 2026-12-07（F-321）：原版的第一项不是独立的「跟随网页翻译服务」文案，
+  //   而是**当前网页翻译服务的名字 + 括号后缀**：
+  //   真机 `options-modern.html#services` 的划词/悬停下拉首项实测为
+  //   `微软翻译 （跟随网页翻译）` —— 后缀 key 是 `settingsV2.selection.followsWebpage`
+  //   （=「（跟随网页翻译）」）。若网页服务未定则退回纯后缀。
   const inherit = document.createElement('option')
   inherit.value = 'inherit'
-  inherit.textContent = t('ui_5a7c9e13')
+  const webpageServiceName = configuredServices.find(
+    (service) => service.id === String(webpageServiceId ?? ''),
+  )?.name
+  inherit.textContent = webpageServiceName
+    ? `${webpageServiceName} ${t('ui_8f2b0d41')}`
+    : t('ui_5a7c9e13')
   select.appendChild(inherit)
 
   // 用户 2026-12-04 要求：「网页翻译、划词翻译、悬停翻译，下拉选择没有对齐，
@@ -3702,7 +3717,11 @@ function fillSelectionSettings(settings: Record<string, unknown>): void {
   // 实现用浏览器内置 SpeechSynthesis（`src/content/selection/index.ts:405-437`）。
   selAutoRead.checked = selection.enableAutoRead === true
   // 划词翻译的独立服务（原版 `selection-translation.service`，`:126279-126295`）。
-  fillSceneServiceSelect(selService, String(settings.selectionTranslationService ?? 'inherit'))
+  fillSceneServiceSelect(
+    selService,
+    String(settings.selectionTranslationService ?? 'inherit'),
+    String(settings.translationService ?? ''),
+  )
   syncSelectionTriggerRows()
 }
 
@@ -3887,7 +3906,11 @@ function fillMouseHoverSettings(settings: Record<string, unknown>): void {
   mhDelay.value = String(rule.mousePressHoldTranslateDelay ?? 800)
   // 原版 `options_v2/entry.js:138479`：自定义快捷键（只在触发键 = Other 时显示）。
   mhCustomKey.value = String(rule.mouseHoverCustomKey ?? '')
-  fillSceneServiceSelect(mhService, String(settings.mouseHoverTranslationService ?? 'inherit'))
+  fillSceneServiceSelect(
+    mhService,
+    String(settings.mouseHoverTranslationService ?? 'inherit'),
+    String(settings.translationService ?? ''),
+  )
   syncMouseHoverRows()
 }
 

@@ -1615,6 +1615,10 @@
     "message": "Manage the extension master switch, onboarding tips and product notifications.",
     "description": "管理扩展总开关、操作引导和产品通知。"
   },
+  "ui_8f2b0d41": {
+    "message": "(Follows webpage translation)",
+    "description": "（跟随网页翻译）"
+  },
   "ui_8fca5776": {
     "message": "All settings are stored locally",
     "description": "所有设置保存在本机"
