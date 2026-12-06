@@ -5,8 +5,9 @@
 
 > ## ⚑ 当前状态（2026-12-06 · 以本节为准，下面旧段落是历史记录）
 >
-> - 版本 **0.0.319**；`check` **11 步**全绿（单测 **2242/2242**）；
->   `ui-smoke` **35/35**；`audit:ui-controls` **8 维度**；`audit:doc-facts` **4 维度**。
+> - 版本 **0.0.320**；`check` **11 步**全绿（单测 **2313/2313**）；
+>   `ui-smoke` **22+12**（options+popup，含全路由重复扫描）；`audit:ui-controls` **8 维度**；
+>   `audit:doc-facts` **5 维度**（A 规则数 / B 门禁步数 / C 版本 / D 文件引用 / E 跨文档单测数）。
 > - **e2e 无法在本机复跑**：本机 Edge/Chrome（品牌版）**禁止 `--load-extension`**
 >   （2026-12-06 穷举确证：3 种 headless 模式 + 3 个绕过 flag + Chrome 全失败；
 >   `chrome://extensions-internals` 里没有我们的扩展）。真机跑绿需

@@ -95,7 +95,11 @@ for (const rel of DOCS) {
     }
 
     // B 门禁步数
-    for (const m of line.matchAll(/([一二三四五六七八九十\d]+)\s*步(?:门禁|串联)/g)) {
+    // ⚠️ 2026-12-06（F-294）：正则必须容忍 Markdown 加粗 `**` 夹在中间 ——
+    //   SPEC §8 DoD 表写的是「（**10 步**门禁）」，`步` 与 `门禁` 被 `**` 隔开，
+    //   旧正则 `\s*步(?:门禁|串联)` **匹配不到** ⇒ 2242/10 步这种过时数字一直漏判
+    //   （实测 `check` 已是 11 步、单测 2313，文档仍写 2242/10）。
+    for (const m of line.matchAll(/([一二三四五六七八九十\d]+)\s*步\**\s*(?:门禁|串联)/g)) {
       const raw = m[1]
       const map = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 }
       const n = map[raw] ?? Number(raw)
@@ -132,6 +136,50 @@ for (const rel of DOCS) {
       if (!existsSync(join(root, clean))) report('D', `${rel}:${i + 1} 引用不存在的文件 ${clean}`)
     }
   })
+}
+
+// ─────────────────── E 跨文档「单测 N/N」一致 ───────────────────
+/**
+ * ⚠️ 2026-12-06（F-294）：单测数字**无法从 `package.json` 静态得知**
+ * （必须跑测试）。但「同一口径的多份文档写的不是同一个数」时，至少一份过时了 ——
+ * 廉价的交叉校验，不跑测试。
+ *
+ * 实测踩到：SPEC §8 DoD 写 `2242/2242`、HANDOFF 顶部也写 `2242/2242`，
+ * 实际 2313 —— 两处**同时过时**，交叉校验抓不到（这是它的已知局限）。
+ * 但只要以后只改了一处，它就会报警。
+ *
+ * ## 为什么只比「同一处上下文里的 N/N」
+ *
+ * 全文比会误报：HANDOFF 历史流水里有 2058/2058、1533/1533、411/411 等
+ * 各版本的真实数字（它们**各自正确**，只是属于不同时期）。
+ * ⇒ 只比「`check` 相关行」上的 N/N —— 判据是同行含 `check` 或 `单测`。
+ */
+{
+  /** 口径键：文档里 `check` / `单测` 行上的 `N/N` 必须一致。 */
+  let expected = null
+  let expectedWhere = ''
+  for (const rel of DOCS) {
+    const abs = join(root, rel)
+    if (!existsSync(abs)) continue
+    const lines = readFileSync(abs, 'utf8').split('\n')
+    const limit = rel === 'docs/process/HANDOFF.md' ? HANDOFF_HEAD_LINES : lines.length
+    for (let i = 0; i < limit; i += 1) {
+      const line = lines[i]
+      // 只看「`check` 或单测」语境的行
+      if (!/check|单测/.test(line)) continue
+      if (HISTORY_MARKERS.test(line)) continue
+      for (const m of line.matchAll(/(\d{3,5})\s*\/\s*\1\b/g)) {
+        const n = m[1]
+        const where = `${rel}:${i + 1}`
+        if (expected === null) {
+          expected = n
+          expectedWhere = where
+        } else if (n !== expected) {
+          report('E', `${where} 单测数 ${n}/${n} ≠ ${expectedWhere} 的 ${expected}/${expected}`)
+        }
+      }
+    }
+  }
 }
 
 // ───────────────────────── 汇总 ─────────────────────────

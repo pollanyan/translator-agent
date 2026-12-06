@@ -1563,13 +1563,21 @@ Responses（`{base}/responses`）、Messages（Anthropic 兼容）。
 
 **测量工具**：`tests/e2e/performance.spec.ts`，用 `performance.now()` 打点。
 
-> **实现状态（2026-11-07 · 第十七轮）**：该脚本此前**从未存在**，本轮补齐
-> （`npm run test:performance`），并生成 `docs/process/reports/PERFORMANCE-REPORT.md`。
+> **实现状态（2026-11-07 建立，2026-12-02 复测）**：该脚本此前**从未存在**，
+> 2026-11-07 补齐（`npm run test:performance`），并生成
+> `docs/process/reports/PERFORMANCE-REPORT.md`。
 > 翻译请求在 background SW 内被离线 mock 替换（固定假译文、条数与请求一致），
 > 起点 `navigationStart`，每项 3 次取中位数；1000 段场景用 `toPageEnd`
-> 整页译完（比「首屏」更严格）。实测 **214 ms / 322 ms / 259 ms** 全部达标。
+> 整页译完（比「首屏」更严格）。
+>
+> **最新实测（2026-12-02，`PERFORMANCE-REPORT.md` 为准）：
+> 210 ms / 382 ms / 271 ms，全部达标。**
+> （旧数字 214 / 322 / 259 是 2026-11-07 首测值，代码已变，勿引用。）
+>
 > 脚本同时断言 D-027 的 loading 指示器「出现过且结束归零」。
 > ⚠️ 口径边界：不含外网延迟，测的是扫描 / 分批 / 渲染管线耗时。
+> ⚠️ 2026-12-06（F-294）复核：报告文件日期 2026-12-02，本段此前写 11-07 的数字，
+> 属**规格与报告脱节**，已改指向报告本身。
 
 ---
 
