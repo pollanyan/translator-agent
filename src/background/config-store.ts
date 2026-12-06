@@ -31,6 +31,21 @@ export interface StoreDiagnostic {
  *
  * 依赖注入 `chrome.storage` 便于测试（SPEC §5.2：单测中 chrome 全局不存在，需打桩）。
  */
+/**
+ * `setSettings()` 的校验失败（F-312）。
+ *
+ * ⚠️ `parseUserSettings()` 在校验失败时返回**出厂默认值** —— 若照常写入，
+ * 用户全部配置会被静默覆盖。调用方必须把它变成可见的错误。
+ */
+export class SettingsValidationError extends Error {
+  readonly diagnostics: { path: string; message: string }[]
+  constructor(diagnostics: { path: string; message: string }[]) {
+    super(diagnostics.map((d) => `${d.path}: ${d.message}`).join('；'))
+    this.name = 'SettingsValidationError'
+    this.diagnostics = diagnostics
+  }
+}
+
 export class ConfigStore {
   private readonly area: chrome.storage.StorageArea
   private cached: UserSettings | null = null
@@ -94,11 +109,17 @@ export class ConfigStore {
       }
     }
     const { settings, diagnostics } = parseUserSettings(merged)
+    // ⚠️ 2026-12-07（F-312）：**校验失败时绝不能写入** ——
+    //   此前无论诊断是否非空都 `area.set(settings)`，而 `parseUserSettings`
+    //   在校验失败时返回的是**出厂默认值** ⇒ 一次坏的 `config:set`
+    //   （例如导入一份含非法字段的文件）会把用户**全部配置覆盖为出厂值**，
+    //   而 `config:set` 返回 `ok`、UI 显示「导入成功」。这是数据丢失级缺陷。
+    //   ⇒ 有诊断就**不写**，把诊断抛给调用方决定如何报错。
+    if (diagnostics.length > 0) {
+      throw new SettingsValidationError(diagnostics)
+    }
     await this.area.set({ [STORAGE_KEYS.config]: settings })
     this.cached = settings
-    if (diagnostics.length > 0) {
-      console.warn('[config] 设置解析存在差异：', diagnostics)
-    }
     return settings
   }
 

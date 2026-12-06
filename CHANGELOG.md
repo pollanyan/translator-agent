@@ -4,6 +4,71 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.337 — 2026-12-07
+
+fix: 一次坏的 config:set 会清空用户全部配置（数据丢失级）（ALIGNMENT F-312）。
+
+**背景**
+
+F-311 修了「配置损坏时无提示」。顺着同一条链路往后查，发现更严重的：
+损坏是我们自己写进去的。
+
+**缺陷**
+
+  // src/background/config-store.ts（修前）
+  const { settings, diagnostics } = parseUserSettings(merged)
+  await this.area.set({ [STORAGE_KEYS.config]: settings })   ← 写的是出厂默认值！
+  if (diagnostics.length > 0) console.warn(...)              ← 只 warn
+  return settings                                            ← 返回 ok
+
+parseUserSettings() 校验失败时返回 userSettingsSchema.parse({})（出厂默认值），
+而 setSettings 照常写入并返回成功。
+
+**触发路径（真实用户场景）**
+
+  1. 用户在「导入/导出」选择一个配置 JSON（可能来自旧版本/手工编辑/别的设备）
+  2. importConfig() → send({type:'config:set', patch: payload.config})
+  3. merged 含非法字段（如 translationMode: 12345）
+  4. parseUserSettings 失败 → 返回出厂值
+  5. area.set(出厂值) ⇒ 翻译服务、语言偏好、站点规则、AI 设置全部丢失
+  6. config:set 返回 ok ⇒ UI 显示「导入成功」
+
+用户看到「导入成功」，实际是配置被清空。
+
+**修复**
+
+① setSettings 校验失败时抛 SettingsValidationError、不写入
+② config:set 捕获并转成 fail('invalid_settings', '配置校验失败，未写入：...')
+
+**既有测试锁定了缺陷行为**
+
+tests/background/store-and-registry-deep.test.ts:124 原本是
+「setSettings 解析产生诊断 → console.warn 一次，返回回退后的默认设置」，
+断言 saved.translationMode === 'dual' —— 把缺陷当成了正确行为。
+已改写为「校验失败 → 抛错且不写入，原配置未被覆盖」。
+
+这是本会话第二次「既有测试固化了错误行为」。
+
+**真实扩展验证（CFT131）**
+
+  { beforeMode: "translation", beforeLang: "ja",
+    badOk: false, badCode: "invalid_settings",
+    afterMode: "translation", afterLang: "ja" }
+
+坏配置被拒绝，用户原配置完好无损。
+
+**顺带确认：正常导入是安全的**
+
+importConfig() 先 config:set（现在会拒绝坏的），成功后才写
+customProviders / aiCommonSettings extras ⇒ 失败时其余数据也不会动。
+
+**验证**
+
+store-and-registry-deep.test.ts 27/27
+完整单测 2328/2328
+真实扩展：坏配置被拒 + 原配置完好
+13 步门禁全绿
+版本 0.0.336 → 0.0.337
 ## 0.0.336 — 2026-12-07
 
 fix: 配置损坏时静默重置为出厂值（用户数据丢失且无提示）（ALIGNMENT F-311）。

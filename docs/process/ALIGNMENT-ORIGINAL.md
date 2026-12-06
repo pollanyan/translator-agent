@@ -23102,3 +23102,115 @@ if (input === undefined || input === null) {
 - 完整单测 **2328/2328**（+2）
 - 13 步门禁全绿
 - `verify:i18n` **590 键 / 0 死键**（新增 1 条固定文案，22 语言同步）
+
+---
+
+## F-312 · **一次坏的 `config:set` 会清空用户全部配置**（数据丢失级）（v0.0.337）
+
+### 背景
+
+F-311 修了「配置损坏时无提示」。顺着同一条链路往后查，发现**更严重的**：
+**损坏是我们自己写进去的**。
+
+### 缺陷
+
+```ts
+// src/background/config-store.ts（修前）
+const { settings, diagnostics } = parseUserSettings(merged)
+await this.area.set({ [STORAGE_KEYS.config]: settings })   // ← 写的是**出厂默认值**！
+this.cached = settings
+if (diagnostics.length > 0) {
+  console.warn('[config] 设置解析存在差异：', diagnostics)   // ← 只 warn
+}
+return settings                                            // ← 返回 ok
+```
+
+`parseUserSettings()` 校验失败时返回 `userSettingsSchema.parse({})` —— **出厂默认值**。
+而 `setSettings` **照常写入并返回成功**。
+
+**触发路径**（真实用户场景）：
+
+1. 用户在「导入/导出」选择一个配置 JSON（可能来自旧版本 / 手工编辑 / 别的设备）
+2. `importConfig()` → `send({type:'config:set', patch: payload.config})`
+3. `merged` 含非法字段（如 `translationMode: 12345`）
+4. `parseUserSettings` 失败 → 返回出厂值
+5. **`area.set(出厂值)`** ⇒ 用户的翻译服务、语言偏好、站点规则、AI 设置**全部丢失**
+6. `config:set` 返回 `ok` ⇒ UI 显示「导入成功」
+
+用户看到的是「导入成功」，实际是**配置被清空**。
+
+### 修复
+
+**① `setSettings` 校验失败时抛错、不写入**
+
+```ts
+if (diagnostics.length > 0) {
+  throw new SettingsValidationError(diagnostics)
+}
+await this.area.set({ [STORAGE_KEYS.config]: settings })
+```
+
+新增 `SettingsValidationError`（带 `diagnostics` 字段）。
+
+**② `config:set` 转成可见错误**
+
+```ts
+try {
+  settings = await store.setSettings(message.payload.patch)
+} catch (error) {
+  if (error instanceof SettingsValidationError) {
+    return fail('invalid_settings', `配置校验失败，未写入：${error.message}`)
+  }
+  throw error
+}
+```
+
+### 既有测试**锁定了缺陷行为**
+
+`tests/background/store-and-registry-deep.test.ts:124` 原本是：
+
+```ts
+it('setSettings 解析产生诊断 → console.warn 一次，返回回退后的默认设置', async () => {
+  const saved = await store.setSettings({ translationMode: 123 })
+  assert.equal(warn.count(), 1)
+  assert.equal(saved.translationMode, 'dual')   // ← 断言「返回出厂值」= 缺陷本身
+})
+```
+
+**这条测试把缺陷当成了正确行为。** 已改写为：
+
+```ts
+it('setSettings 校验失败 → 抛错且**不写入**（F-312）', async () => {
+  await store.setSettings({ translationMode: 'translation', targetLanguage: 'ja' })
+  await assert.rejects(() => store.setSettings({ translationMode: 123 }), /校验|invalid|expected/i)
+  const after = await store.getSettings()
+  assert.equal(after.settings.translationMode, 'translation')  // 原配置未被覆盖
+  assert.equal(after.settings.targetLanguage, 'ja')
+})
+```
+
+> 这是本会话第二次「既有测试固化了错误行为」（第一次是 F-311 里
+> `getSettings` 缓存返回 `[]` 没有测试约束）。
+
+### 真实扩展验证（CFT131）
+
+```json
+{ "beforeMode": "translation", "beforeLang": "ja",
+  "badOk": false, "badCode": "invalid_settings",
+  "afterMode": "translation", "afterLang": "ja" }
+```
+
+**坏配置被拒绝（`ok: false`），用户原配置完好无损。** ✅
+
+### 顺带确认：正常导入是安全的
+
+`importConfig()` 的结构本来就对 —— 先 `config:set`（现在会拒绝坏的），
+成功后才写 `customProviders` / `aiCommonSettings` extras。
+⇒ 失败时**其余数据也不会动**。
+
+### 验证
+
+- `store-and-registry-deep.test.ts` **27/27**
+- 完整单测 **2328/2328**
+- 真实扩展：坏配置被拒 + 原配置完好
+- 13 步门禁全绿

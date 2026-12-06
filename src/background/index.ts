@@ -11,7 +11,7 @@
 import { fail, messageSchema, ok, type Message, type Response } from '../shared/protocol/index.ts'
 import { splitByLimits } from '../shared/batching.ts'
 import { normalizeLangCode } from '../shared/lang.ts'
-import { ConfigStore } from './config-store.ts'
+import { ConfigStore, SettingsValidationError } from './config-store.ts'
 import { applySiteRules, matchSiteRuleIds, matchSiteRules } from './site-rules.ts'
 import {
   FallbackExhaustedError,
@@ -514,7 +514,18 @@ async function handleMessage(
     }
 
     case 'config:set': {
-      const settings = await store.setSettings(message.payload.patch)
+      // ⚠️ 2026-12-07（F-312）：`setSettings` 现在会在**校验失败时抛错**
+      //   （而不是把出厂值写进 storage）。必须转成可见的失败 ——
+      //   否则导入一份坏配置会静默清空用户全部设置。
+      let settings
+      try {
+        settings = await store.setSettings(message.payload.patch)
+      } catch (error) {
+        if (error instanceof SettingsValidationError) {
+          return fail('invalid_settings', `配置校验失败，未写入：${error.message}`)
+        }
+        throw error
+      }
       // 「进阶设置 → 启用右键菜单项」（原版 `isShowContextMenu`，
       // background/entry.js:48320-48338）。关掉时把唯一的菜单项隐藏，
       // 而不是留着点了没反应的入口。

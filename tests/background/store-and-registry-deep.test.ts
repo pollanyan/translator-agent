@@ -49,18 +49,6 @@ function mockFetch(impl: (...args: unknown[]) => unknown): void {
   })
 }
 
-function captureWarn(): { count: () => number } {
-  const original = console.warn
-  let calls = 0
-  console.warn = (..._args: unknown[]): void => {
-    calls += 1
-  }
-  restorers.push(() => {
-    console.warn = original
-  })
-  return { count: () => calls }
-}
-
 /** 临时改写导出的配置对象（模块 const 对象属性可写），afterEach 还原或删除。 */
 function patchConfig(obj: Record<string, unknown>, key: string, value: unknown): void {
   const had = Object.prototype.hasOwnProperty.call(obj, key)
@@ -121,13 +109,34 @@ describe('ConfigStore · 缓存/告警/删除/诊断', () => {
     assert.deepEqual(second.diagnostics, [])
   })
 
-  it('setSettings 解析产生诊断 → console.warn 一次，返回回退后的默认设置', async () => {
+  /**
+   * ⚠️ F-312（2026-12-07）：**旧行为是数据丢失级缺陷** ——
+   * 校验失败时 `setSettings` 把 `parseUserSettings` 产出的**出厂默认值**
+   * 写进 storage 并返回成功 ⇒ 一次坏的 `config:set`（例如导入含非法字段的文件）
+   * 会静默清空用户全部配置（翻译设置 / 语言偏好 / 站点规则）。
+   *
+   * ⇒ 现在改为**抛 `SettingsValidationError` 且不写入**，
+   *   由调用方（`config:set`）转成可见错误。
+   */
+  it('setSettings 校验失败 → 抛错且**不写入**（F-312）', async () => {
     const { area } = makeArea()
-    const warn = captureWarn()
     const store = new ConfigStore(area)
-    const saved = await store.setSettings({ translationMode: 123 })
-    assert.equal(warn.count(), 1)
-    assert.equal(saved.translationMode, 'dual')
+    // 先存一份合法配置作为「用户现有设置」
+    await store.setSettings({ translationMode: 'translation', targetLanguage: 'ja' })
+    const before = await store.getSettings()
+    assert.equal(before.settings.translationMode, 'translation')
+
+    // 再提交一份非法 patch
+    await assert.rejects(
+      () => store.setSettings({ translationMode: 123 }),
+      /校验|invalid|expected/i,
+      '校验失败必须抛错，不能静默写出厂值',
+    )
+
+    // 关键：**用户原配置必须完好**
+    const after = await store.getSettings()
+    assert.equal(after.settings.translationMode, 'translation', '原配置不得被覆盖')
+    assert.equal(after.settings.targetLanguage, 'ja')
   })
 
   it('deleteCredential 删除指定 id，不影响其它凭据', async () => {
