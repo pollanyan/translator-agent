@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Shadow DOM fixture</title>
+  </head>
+  <body>
+    <main>
+      <h1>Shadow DOM</h1>
+      <!-- 普通段落（对照组）。 -->
+      <p id="light-p">
+        This is a normal light-DOM paragraph that should be translated as usual.
+      </p>
+
+      <!-- 开放影子根（open）—— 内容在 shadowRoot 里，不在 childNodes 里。 -->
+      <div id="open-host"></div>
+
+      <!-- 闭合影子根（closed）—— 外部拿不到 shadowRoot，原版也拿不到。 -->
+      <div id="closed-host"></div>
+
+      <!-- 嵌套影子根：影子树里再套一个带影子根的宿主。 -->
+      <div id="nested-host"></div>
+    </main>
+
+    <script>
+      // 开放影子根
+      const openHost = document.getElementById('open-host')
+      const openShadow = openHost.attachShadow({ mode: 'open' })
+      openShadow.innerHTML = `
+        <p id="shadow-p">
+          This paragraph lives inside an open shadow root and must be translated
+          because it is visible content on the page.
+        </p>
+      `
+
+      // 闭合影子根（外部无法访问）
+      const closedHost = document.getElementById('closed-host')
+      const closedShadow = closedHost.attachShadow({ mode: 'closed' })
+      closedShadow.innerHTML = `<p id="closed-p">Closed shadow content cannot be reached.</p>`
+
+      // 嵌套：外层影子根里放一个再带影子根的宿主
+      const nestedHost = document.getElementById('nested-host')
+      const outerShadow = nestedHost.attachShadow({ mode: 'open' })
+      outerShadow.innerHTML = `<div id="inner-host"></div>`
+      const innerHost = outerShadow.getElementById('inner-host')
+      const innerShadow = innerHost.attachShadow({ mode: 'open' })
+      innerShadow.innerHTML = `
+        <p id="nested-shadow-p">
+          This paragraph is two shadow roots deep and should also be translated.
+        </p>
+      `
+    </script>
+  </body>
+</html>

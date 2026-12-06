@@ -4,6 +4,62 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.351 — 2026-12-07
+
+fix: Shadow DOM 里的内容完全不翻（真实复刻缺口）（ALIGNMENT F-327）。
+
+**怎么发现的**
+
+排查「还有哪些未验证的行为」时，去数原版 content_main.js 里 shadowRoot 的出现次数
+—— 42 处。其中最关键的是一处遍历器 il(e, t = 4096)：它是自建 DFS，最后一行是
+
+  i.shadowRoot?.firstElementChild && n.push({node: i.shadowRoot.firstElementChild, depth: o + 1})
+
+⇒ 原版显式穿透影子根，且是 DFS（任意层数嵌套都能进）。
+
+我方 scanner.ts 的 walk() 只走 node.childNodes：
+  for (const child of Array.from(node.childNodes)) walk(child)
+宿主元素的 childNodes 不含影子树 ⇒ Shadow DOM 里的文本完全不被扫描。
+
+**真机对照（tests/comparison/fixtures/shadow-dom.html）**
+
+夹具覆盖：light-p（对照）/ open-host（open 影子根）/ nested-host（两层嵌套）/
+closed-host（closed，外部拿不到）。
+
+                 light（对照）   开放影子根   两层嵌套
+  修复前              1            0          0
+  修复后              1            1          1
+
+⇒ 修复前影子根里的段落一个都没翻，而普通段落正常。
+
+**修复**
+
+walk() 在遍历 childNodes 之后，额外递归 shadowRoot.childNodes：
+  const host = node as Element & { shadowRoot?: ShadowRoot | null }
+  if (host.shadowRoot) {
+    for (const child of Array.from(host.shadowRoot.childNodes)) walk(child)
+  }
+
+closed 影子根外部拿不到（shadowRoot 为 null）—— 原版同样拿不到，行为一致。
+
+**为什么这是真实影响**
+
+现代站点大量使用 Web Components：YouTube、各类设计系统（Shoelace / Lit /
+Lightning）、许多 SaaS 后台。这些页面大块可见内容在影子树里，此前完全不翻
+—— 用户看到的是「翻了一半」。
+
+**新增 e2e（translate.test.ts）**
+
+Shadow DOM 穿透：影子根里的段落也会被翻译（F-327）—— 真机断言
+light > 0 / openShadow > 0 / nestedInner > 0。
+已验证：回退修复后该用例失败（openShadow: 0），恢复后通过。
+
+**验证**
+
+完整单测 2333/2333
+13 步门禁 + 双 tsc 全绿
+真机：修复前 0 / 修复后 1（开放 + 两层嵌套）
+版本 0.0.350 → 0.0.351
 ## 0.0.350 — 2026-12-07
 
 docs: 双浏览器验证现状 —— Chrome 侧补测（ALIGNMENT F-326）。

@@ -711,4 +711,69 @@ describeE2E('翻译链路 E2E', () => {
 
     await page.close()
   })
+
+  /**
+   * Shadow DOM 穿透（F-327）。
+   *
+   * 原版遍历器 `il()`（`content_main.js`）是自建 DFS，显式支持影子根：
+   *
+   * ```js
+   * i.shadowRoot?.firstElementChild && n.push({node: i.shadowRoot.firstElementChild, depth: o + 1})
+   * ```
+   *
+   * 我方此前只走 `node.childNodes` —— 宿主元素自身的 `childNodes` **不含**
+   * 影子树 ⇒ Web Components 里的文本完全不翻。现代站点（YouTube / 各类
+   * 设计系统）大量使用 Shadow DOM，这是可观察的行为差异。
+   *
+   * 夹具 `shadow-dom.html` 覆盖三种形态：
+   * - `#light-p`：普通 light-DOM（对照组）
+   * - `#open-host`：开放影子根（`mode:'open'`）
+   * - `#nested-host`：**两层**影子根嵌套
+   * - `#closed-host`：闭合影子根（`mode:'closed'`，外部拿不到，原版也拿不到）
+   */
+  it('Shadow DOM 穿透：影子根里的段落也会被翻译（F-327）', async () => {
+    assert.ok(browser)
+    const page: Page = await browser.newPage()
+    await interceptTranslations(browser)
+    await page.goto(`${server!.url}/shadow-dom.html`, { waitUntil: 'domcontentloaded' })
+    await waitForContentScript(page)
+
+    // 复位可能被前序用例污染的配置
+    await sendFromPopup(browser, 'config:set', {
+      patch: { translationArea: 'main', translationMode: 'dual' },
+    })
+    const started = (await sendFromPopup(
+      browser,
+      'translate:page',
+      { to: 'zh-CN', from: 'en' },
+      await targetPageId(browser, 'shadow-dom.html'),
+    )) as { ok?: boolean }
+    assert.ok(started?.ok, `触发翻译应成功：${JSON.stringify(started)}`)
+    await new Promise((resolve) => setTimeout(resolve, 4000))
+
+    const result = (await page.evaluate(() => {
+      const W = '.immersive-translate-target-wrapper'
+      const openHost = document.getElementById('open-host')
+      const nested = document.getElementById('nested-host')
+      const innerHost = nested?.shadowRoot?.getElementById('inner-host')
+      return {
+        light: document.querySelectorAll(`#light-p .${W.slice(1)}, #light-p + ${W}`).length,
+        openShadow: openHost?.shadowRoot?.querySelectorAll(W).length ?? -1,
+        nestedOuter: nested?.shadowRoot?.querySelectorAll(W).length ?? -1,
+        nestedInner: innerHost?.shadowRoot?.querySelectorAll(W).length ?? -1,
+      }
+    })) as Record<string, number>
+
+    // 对照组：普通段落必须有译文
+    assert.ok(result.light > 0, `light-DOM 段落应被翻译（实测 ${JSON.stringify(result)}）`)
+    // 核心断言：开放影子根里必须有译文
+    assert.ok(result.openShadow > 0, `开放影子根里的段落应被翻译（实测 ${JSON.stringify(result)}）`)
+    // 嵌套影子根（原版 `il()` 的 DFS 天然支持任意层数）
+    assert.ok(
+      result.nestedInner > 0,
+      `两层影子根深处的段落也应被翻译（实测 ${JSON.stringify(result)}）`,
+    )
+
+    await page.close()
+  })
 })

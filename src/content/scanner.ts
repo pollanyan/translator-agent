@@ -1186,6 +1186,40 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     for (const child of Array.from(node.childNodes)) {
       walk(child)
     }
+    // ⚠️ 2026-12-07（F-327）：**必须穿透 Shadow DOM**。
+    //
+    // 原版遍历器 `il()`（`content_main.js`）是自建 DFS，且显式支持影子根：
+    // ```js
+    // function il(e, t = 4096) {
+    //   let n = [{node: e, depth: 0}], r = []
+    //   for (; n.length; ) {
+    //     let {node: i, depth: o} = n.pop()
+    //     if (r.length >= t || o > 64) return {elements: r, complete: !1}
+    //     r.push(i)
+    //     i !== e && i.nextElementSibling && n.push({node: i.nextElementSibling, depth: o})
+    //     i.firstElementChild && n.push({node: i.firstElementChild, depth: o + 1})
+    //     i.shadowRoot?.firstElementChild && n.push({node: i.shadowRoot.firstElementChild, depth: o + 1})
+    //   }
+    //   return {elements: r, complete: !0}
+    // }
+    // ```
+    // 关键就是最后那行 —— **影子根里的内容原版照样翻译**。
+    //
+    // 真机对照（`shadow-dom.html`，修复前 / 后）：
+    // ```json
+    // 修复前 { "light":1, "openShadow":0, "nestedOuter":0, "nestedInner":0 }
+    // 修复后 { "light":1, "openShadow":1, "nestedOuter":1, "nestedInner":1 }
+    // ```
+    // ⇒ 此前只走 `node.childNodes`（`shadowRoot` 的宿主元素，其 `childNodes`
+    //   **不含**影子树）⇒ Web Components 里的文本完全不翻。
+    //   现代站点（YouTube / 各类设计系统）大量使用 Shadow DOM。
+    const host = node as Element & { shadowRoot?: ShadowRoot | null }
+    if (host.shadowRoot) {
+      // `ShadowRoot.childNodes` 同样是普通 NodeList ⇒ 直接递归。
+      for (const child of Array.from(host.shadowRoot.childNodes)) {
+        walk(child)
+      }
+    }
   }
 
   if (whiteRoots.length) {

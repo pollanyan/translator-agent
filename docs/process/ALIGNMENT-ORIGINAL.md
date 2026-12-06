@@ -24298,3 +24298,86 @@ SPEC §4.2.1 要求「翻译开始后图标右下角显示 ✅；还原后恢复
 
 **结论**：Chrome 侧能验证的都验证了；剩余一项受 puppeteer + CFT 的 SW 连接限制阻塞。
 不伪造「Chrome 全绿」的结论。
+
+---
+
+## F-327 · **Shadow DOM 里的内容完全不翻**（真实复刻缺口）（v0.0.351）
+
+### 怎么发现的
+
+排查「还有哪些未验证的行为」时，去数原版 `content_main.js` 里 `shadowRoot` 的出现次数
+—— **42 处**。其中最关键的是一处遍历器：
+
+```js
+// 原版 `il(e, t = 4096)`（`content_main.js`）
+function il(e, t = 4096) {
+  let n = [{ node: e, depth: 0 }], r = [];
+  for (; n.length; ) {
+    let { node: i, depth: o } = n.pop();
+    if (r.length >= t || o > 64) return { elements: r, complete: !1 };
+    r.push(i);
+    i !== e && i.nextElementSibling && n.push({ node: i.nextElementSibling, depth: o });
+    i.firstElementChild && n.push({ node: i.firstElementChild, depth: o + 1 });
+    i.shadowRoot?.firstElementChild && n.push({ node: i.shadowRoot.firstElementChild, depth: o + 1 });
+  }
+  return { elements: r, complete: !0 };
+}
+```
+
+**最后那行 `i.shadowRoot?.firstElementChild`** —— 原版显式穿透影子根，
+且是 DFS ⇒ 任意层数嵌套都能进。
+
+我方 `scanner.ts` 的 `walk()` 只走 `node.childNodes`：
+
+```ts
+for (const child of Array.from(node.childNodes)) {
+  walk(child)
+}
+```
+
+**宿主元素的 `childNodes` 不含影子树** ⇒ Shadow DOM 里的文本完全不被扫描。
+
+### 真机对照（`tests/comparison/fixtures/shadow-dom.html`）
+
+夹具覆盖四种形态：`#light-p`（对照）/ `#open-host`（open 影子根）/
+`#nested-host`（**两层**嵌套）/ `#closed-host`（closed，外部拿不到）。
+
+| | light（对照）| 开放影子根 | 两层嵌套 |
+|---|---:|---:|---:|
+| **修复前** | 1 | **0** | **0** |
+| **修复后** | 1 | **1** | **1** |
+
+**修复前影子根里的段落一个都没翻，而普通段落正常。**
+
+### 修复
+
+`walk()` 在遍历 `childNodes` 之后，额外递归 `shadowRoot.childNodes`：
+
+```ts
+const host = node as Element & { shadowRoot?: ShadowRoot | null }
+if (host.shadowRoot) {
+  for (const child of Array.from(host.shadowRoot.childNodes)) {
+    walk(child)
+  }
+}
+```
+
+`closed` 影子根外部拿不到（`shadowRoot` 为 null）—— 原版同样拿不到，行为一致。
+
+### 为什么这是真实影响
+
+现代站点大量使用 Web Components：YouTube、各类设计系统（Shoelace / Lit /
+Lightning）、许多 SaaS 后台。这些页面**大块可见内容在影子树里**，
+此前完全不翻 —— 用户看到的是「翻了一半」。
+
+### 新增 e2e（`translate.test.ts`）
+
+`Shadow DOM 穿透：影子根里的段落也会被翻译（F-327）` —— 真机断言
+`light > 0` / `openShadow > 0` / `nestedInner > 0`。
+**已验证：回退修复后该用例失败（`openShadow: 0`），恢复后通过。**
+
+### 验证
+
+- 完整单测 **2333/2333**
+- 13 步门禁 + 双 tsc 全绿
+- 真机：修复前 0 / 修复后 1（开放 + 两层嵌套）
