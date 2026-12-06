@@ -18685,3 +18685,51 @@ block-wrapper 层**，`.immersive-translate-target-wrapper` 自身只带
 ### 验证
 
 `check` **2155/2155**；`config-effect.test.ts` **3/3**。
+
+---
+
+## v0.0.266 · `parseSelectionResult` 补 11 条单测（543 行文件此前零测试）
+
+### 缺口
+
+`src/content/selection/ui.ts`（**543 行**）此前**没有任何单测**，
+而其中的 `parseSelectionResult()` 直接决定**划词浮层显示什么**：
+
+```ts
+export function parseSelectionResult(raw: string): SelectionResult | null
+```
+
+它解析 AI 返回的词典 JSON，原版契约（`entry.js:42910-42945` 的 `B8()` / `X2e()`）：
+
+1. 先整体 `JSON.parse`；
+2. 允许 Markdown 围栏（` ```json … ``` `）；
+3. 解析失败则**逐字段正则捞**（AI 常返回带前后缀说明的不完整 JSON）。
+
+### 新增 `tests/content/selection-ui.test.ts`（11 条）
+
+| 用例 | 覆盖 |
+|---|---|
+| 标准 JSON 三字段 | `translation` / `phonetic` / `contextual_analysis` |
+| 围栏 ```` ```json ```` | 剥掉围栏后解析 |
+| 围栏 ```` ``` ```` | 无语言标记同样剥掉 |
+| JSON 前后有说明文字 | **走正则容错**仍抠出字段 |
+| `definitions` 数组 | 单词模式的多义项保留 |
+| 空 / 纯空白 | ⇒ `null` |
+| 完全无法解析 | ⇒ `null` |
+| 只有 `translation` | 有效（原版 `X2e` 判据之一）|
+| 只有 `contextual_analysis` | 有效 |
+| 只有 `phonetic` | 有效 |
+| `translation` 非字符串 | 类型防御，不抛异常 |
+
+**四条「只有 X 字段」的用例直接对应原版 `X2e()` 的判据：**
+
+```js
+function X2e(e){ return !!(e?.translation || e?.phonetic || e?.contextual_analysis
+  || Array.isArray(e?.definitions) && e.definitions.length>0); }
+```
+
+⇒ 任一字段存在就该返回非 null，否则 AI 只回音标时浮层会空白。
+
+### 验证
+
+`selection-ui.test.ts` **11/11**；`check` **2166/2166**（原 2155 + 11）。
