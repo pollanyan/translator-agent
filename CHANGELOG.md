@@ -4,6 +4,64 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.321 — 2026-12-06
+
+test: 门禁自证 —— 逐个注入错误确认能失败（ALIGNMENT F-295）。
+
+**起因**
+
+本会话反复踩到「工具报 ✅，但问题真实存在」：
+
+  F-271  verify:snapshot   依赖不入库数据 ⇒ 缺失时静默 skip
+  F-293  dead-css-audit    模板字符串拼接的类名，src.includes() 看不见
+  F-294  audit:doc-facts B Markdown 加粗 ** 夹在「10 步」与「门禁」之间
+
+⇒ 「工具通过」不是证据，「工具能失败」才是。
+
+**新增 tools/verify-gates-can-fail.mjs（npm run verify:gates）**
+
+对每个门禁注入一个确定会失败的输入，断言退出码非 0，然后恢复原文件：
+
+  A  audit:doc-facts --strict   把 README 的 2313/2313 改成 2299/2299   失败
+  B  verify:config              把 longHtmlTextLength 500000 → 123456    失败
+  C  verify:i18n                往 i18n-source.json 加未引用的 ui_deadbeef 失败
+  D  audit:ui-controls --strict 把 manifest.commands 删到只剩 1 个        失败
+
+4/4 全部门禁都能失败 ⇒ 可信。
+
+**脚本第一版也「假通过」了（值得记）**
+
+第一版跑出 A 与 D 两条「注错后仍通过」。原因：
+
+  execFileSync('npm', ['run', script])   // 没带 --strict
+
+而 check 里两条都是 -- --strict 调用的 —— 不带 --strict 时它们只打警告、
+退出码 0。⇒ 验证脚本必须用与生产门禁完全相同的参数，否则它验证的是另一个东西。
+修：runOk(script, ['--strict'])。修完 4/4 全绿。
+
+**为什么不放进 check**
+
+它要改真实源码文件（即使是临时的），与其它门禁不能并发，且单次约 5 秒。
+定位是「改完审计工具后手动跑一次」的自证工具。
+
+**真实浏览器侧**
+
+单独验证了 test:ui 的新哨兵：把 general-layout.ts 回退到 F-291 修复前
+（57ecf58~1）重新 build，npm run test:ui 报 4 条失败 —— 包括
+「无重复 panel（F-291）」与「全路由无重复 panel（F-291，扫描 11 个路由）」。
+⇒ 该哨兵能抓真 BUG。
+
+中间踩了一次：先回退到 HEAD~1，它已含修复，于是「22/22 全过」——
+差点误判成「哨兵无效」。教训：验证「回退能否复现」时，
+要回退到修复提交的父提交，不是 HEAD 的前一个。
+
+**验证**
+
+npm run verify:gates 4/4 门禁都能失败
+test:ui 哨兵在真 BUG 版本下报 4 条失败（已单独验证）
+完整单测 2313/2313
+6 项门禁全绿
+版本 0.0.320 → 0.0.321
 ## 0.0.320 — 2026-12-06
 
 fix: 文档事实审计漏判（Markdown 加粗）+ 3 处过时数字（ALIGNMENT F-294）。
