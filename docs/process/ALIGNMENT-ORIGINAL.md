@@ -20537,3 +20537,61 @@ recovery-v1.35.4-functions/*
 - 10 项门禁全绿：`lint` / `format:check` / `tsc` / `tsc:worker` /
   单测 **2222/2222** / `verify:config` / `verify:i18n` / `verify:parity` /
   `audit 8维度` / `verify:snapshot`
+
+---
+
+## F-273 · 文档与门禁实际不符：README 没提构建依赖、步数写错（v0.0.298）
+
+### 排查（延续 F-272 的「干净 clone」视角）
+
+F-272 修好 `.gitignore` 白名单后，继续验证「clone 者能不能跑」：
+
+| 命令 | 缺 `wakaru-unpack/` 时 | 结论 |
+|---|---|---|
+| `npm test` | **2214 pass / 0 fail**（8 条 skip） | ✅ 正确降级 |
+| `npm run verify:config` | ❌ 失败（打印缺失路径 + 恢复指引） | ✅ **有意设计**（CLAUDE.md:323）|
+| `npm run verify:parity` | ❌ 失败（同上） | ✅ 同上 |
+| `npm run build` | ✅ 只需已入库的 `default_config.json` | ✅ F-272 已修 |
+
+⇒ **取证依赖的硬失败是正确的**（校验「是否与原版逐字对齐」，没有原版就无法校验），
+SPEC §A.2 / CLAUDE.md:323 都明确要求如此，**不改成静默跳过**。
+
+### 真正的缺陷：文档没告诉 clone 者这件事
+
+`README.md` 的「安装」节直接说：
+
+```sh
+git clone … && npm install && npm run build
+```
+
+**没提** `default_config.json` 是构建必需输入（虽然已随仓库分发），
+更没提 `npm run check` 需要**不随仓库分发**的 83M 取证资产。
+
+刷完 README 后 clone 者跑 `npm run check` 会撞一堵墙却不知道为什么。
+
+### 修复
+
+**① `README.md`** 补两段说明：
+- 构建依赖 `original-1354/default_config.json`（**随仓库分发**，clone 即得）
+- `npm run check` 依赖**不随仓库分发**的取证资产（SPEC §A.5）
+  ⇒ **干净 clone 上它会在 `verify:config` / `verify:parity` 处失败，这是预期行为**
+- 「仅想构建并安装扩展的话，`npm run build` 足够」
+
+**② `CONTRIBUTING.md`** 纠正两处过时：
+
+| 项 | 原文 | 实际 |
+|---|---|---|
+| 步数 | 「**五步**串联：typecheck → typecheck:worker → test → verify:config → verify:parity」 | **十步**（原列表漏了 `lint` / `format:check` / `verify:i18n` / `audit:ui-controls` / `verify:snapshot`）|
+| 产物 | 「`dist/` 仍是 **12 个文件**」 | 实际 40 个（README 也写 40）|
+
+并明确「只想确认代码没坏，跑前五步即可」的子集命令。
+
+**③ `CLAUDE.md`** 「九步门禁」→ **十步**，并标注后四步依赖本机取证。
+
+### 验证
+
+- `npm run build` → `[build] 站点规则 808 条 → dist/site-rules.json`
+- 10 项门禁全绿：`lint` / `format:check` / `tsc` / `tsc:worker` /
+  单测 **2222/2222** / `verify:config` / `verify:i18n` / `verify:parity` /
+  `audit 8维度` / `verify:snapshot`
+- 缺 `wakaru-unpack/` 时 `npm test` 仍 **2214/0**（正确 skip）

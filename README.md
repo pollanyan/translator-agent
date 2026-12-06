@@ -93,6 +93,18 @@ npm run build
 
 构建产物在 `dist/`（40 个文件，含 manifest、4 个 JS bundle、22 语言 i18n、808 条站点规则）。
 
+> ⚠️ **构建依赖一份只读的第三方事实数据**：
+> `recovery-v1.35.4-unpack/original-1354/default_config.json`（559K，原版的 808 条站点规则表）。
+> 它**随仓库分发**（SPEC §A.5 明确例外），`git clone` 即得，无需额外准备。
+>
+> 若该文件缺失，`npm run build` 会**直接失败并打印缺失路径**（不静默产出没有站点规则的残缺扩展）。
+>
+> ⚠️ **`npm run check` 还依赖本机取证资产**（`recovery-v1.35.4-unpack/wakaru-unpack/`，
+> 83M 解包层，**不随仓库分发**，见 SPEC §A.5）。这些文件是复刻期的逆向证据，
+> 受第三方许可约束无法再分发 ⇒ **干净 clone 上 `npm run check` 会在
+> `verify:config` / `verify:parity` 处失败，这是预期行为**，不是构建坏了。
+> 仅想构建并安装扩展的话，`npm run build` 足够。
+
 > ⚠️ 在 macOS 上，若 `node_modules/@esbuild/` 只带 `linux-x64` 包，`npm run build` 会失败。
 > 补齐：`npm install --no-save --package-lock=false @esbuild/darwin-arm64@0.25.12`。
 > 构建脚本是**先清空 `dist/` 再打包**，失败后请立即重跑成功构建恢复产物。

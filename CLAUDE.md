@@ -164,26 +164,26 @@
 
 ## 命令
 
-| 命令                                             | 作用                                                                                                                                    |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`                                                                                                                  |
-| `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文 `tsc --noEmit`                                                                                          |
-| `npm test`                                       | `node --test "tests/**/*.test.ts"`（2067 个单测，e2e 默认不跑）                                                                         |
-| `npm run verify:config`                          | 配置保真度校验（124 项声明、801 条规则、未登记 0）                                                                                      |
-| `npm run verify:parity`                          | 代码保真度诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）                                                                             |
-| **`npm run check`**                              | **九步门禁**：lint + format:check + typecheck + typecheck:worker + test + verify:config + verify:i18n + verify:parity + verify:snapshot |
-| `npm run lint` / `npm run lint:fix`              | ESLint 9（flat config）静态检查 / 自动修复                                                                                              |
-| `npm run format` / `npm run format:check`        | Prettier 3 全量格式化 / 只校验不写入                                                                                                    |
-| `npm run coverage`                               | 带覆盖率的单测（口径见下文，勿直接把百分比当达标结论）                                                                                  |
-| `npm run coverage:src`                           | 只统计 `src/**/*.ts`：过滤掉测试/工具/脚本与运行时 shim，是**最干净**的可比口径                                                         |
-| `npm run security:scan`                          | semgrep 安全扫描（缺命令时 `uv tool install semgrep`）                                                                                  |
-| `npm run test:comparison`                        | 对比采集 / 报告；`--repeat=N` 多次采样取中位数（F-030）                                                                                 |
-| `npm run test:comparison:fixtures`               | 夹具页精确断言（对原插件实采的黄金样本）                                                                                                |
-| `npm run test:performance`                       | DESIGN §9 三项性能门槛 + D-027 loading 回归                                                                                             |
-| `npm run test:ui`                                | popup / options 截图冒烟                                                                                                                |
-| `npm run test:e2e`                               | 真浏览器交互回归（配置闭环 / 扩展 / 翻译链路；需先 `npm run build`）                                                                    |
-| `npm run capture:network`                        | 采集原插件网络请求（离线请求体比对的前置步骤）                                                                                          |
-| `npm run clean`                                  | 清理 `dist/`                                                                                                                            |
+| 命令                                             | 作用                                                                                                                                                                                                                                       |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`                                                                                                                                                                                                                     |
+| `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文 `tsc --noEmit`                                                                                                                                                                                             |
+| `npm test`                                       | `node --test "tests/**/*.test.ts"`（2067 个单测，e2e 默认不跑）                                                                                                                                                                            |
+| `npm run verify:config`                          | 配置保真度校验（124 项声明、801 条规则、未登记 0）                                                                                                                                                                                         |
+| `npm run verify:parity`                          | 代码保真度诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）                                                                                                                                                                                |
+| **`npm run check`**                              | **十步门禁**：lint + format:check + typecheck + typecheck:worker + test + verify:config + verify:i18n + verify:parity + audit:ui-controls --strict + verify:snapshot（后四步依赖本机取证资产，干净 clone 会失败 —— 见 CONTRIBUTING §依赖） |
+| `npm run lint` / `npm run lint:fix`              | ESLint 9（flat config）静态检查 / 自动修复                                                                                                                                                                                                 |
+| `npm run format` / `npm run format:check`        | Prettier 3 全量格式化 / 只校验不写入                                                                                                                                                                                                       |
+| `npm run coverage`                               | 带覆盖率的单测（口径见下文，勿直接把百分比当达标结论）                                                                                                                                                                                     |
+| `npm run coverage:src`                           | 只统计 `src/**/*.ts`：过滤掉测试/工具/脚本与运行时 shim，是**最干净**的可比口径                                                                                                                                                            |
+| `npm run security:scan`                          | semgrep 安全扫描（缺命令时 `uv tool install semgrep`）                                                                                                                                                                                     |
+| `npm run test:comparison`                        | 对比采集 / 报告；`--repeat=N` 多次采样取中位数（F-030）                                                                                                                                                                                    |
+| `npm run test:comparison:fixtures`               | 夹具页精确断言（对原插件实采的黄金样本）                                                                                                                                                                                                   |
+| `npm run test:performance`                       | DESIGN §9 三项性能门槛 + D-027 loading 回归                                                                                                                                                                                                |
+| `npm run test:ui`                                | popup / options 截图冒烟                                                                                                                                                                                                                   |
+| `npm run test:e2e`                               | 真浏览器交互回归（配置闭环 / 扩展 / 翻译链路；需先 `npm run build`）                                                                                                                                                                       |
+| `npm run capture:network`                        | 采集原插件网络请求（离线请求体比对的前置步骤）                                                                                                                                                                                             |
+| `npm run clean`                                  | 清理 `dist/`                                                                                                                                                                                                                               |
 
 真浏览器 e2e 默认不进 `npm test`，需显式开启：
 

@@ -104,8 +104,19 @@ npm run test:comparison:fixtures             # 夹具精确断言
 npm run lint && npm run format:check && npm run check && npm run build
 ```
 
-`npm run check` 是五步串联：`typecheck` → `typecheck:worker` → `test` →
-`verify:config` → `verify:parity`。请确认构建后 `dist/` 仍是 **12 个文件 / 808 条站点规则**。
+`npm run check` 是**十步**串联：`lint` → `format:check` → `typecheck` →
+`typecheck:worker` → `test` → `verify:config` → `verify:i18n` → `verify:parity` →
+`audit:ui-controls --strict` → `verify:snapshot`。
+
+其中**后四步依赖本机取证资产**（`recovery-v1.35.4-unpack/`）：
+
+- 干净 clone 上没有这些文件时，`verify:config` / `verify:parity` 会**按设计失败**
+  （它们校验的是「我们的实现是否与原版逐字对齐」，没有原版就没法校验）；
+- `verify:snapshot` 在采集数据缺失时**跳过**（`tests/comparison/results/` 不入库）；
+- 只想确认代码没坏，跑前五步即可：
+  `npm run lint && npm run format:check && npm run typecheck && npm run typecheck:worker && npm test`。
+
+请确认构建后 `dist/site-rules.json` 是 **808 条**站点规则。
 `docs/process/reports/` 下的报告是脚本生成的，重跑会整份覆盖，**不要手工编辑**；
 若门禁自动刷新了报告时间戳，提交前把时间戳差异还原，避免混入无关 diff。
 
