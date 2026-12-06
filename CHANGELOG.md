@@ -4,6 +4,35 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.267 — 2026-12-06
+
+ORIGINAL_SEARCH_REGISTRY 与原版 locale 逐条对齐：154 条全对（ALIGNMENT 新增章节）。
+
+**缺口**
+
+`src/ui/options-modern/search-registry.ts`（927 行）的文件头声称：
+「`label` 取原版 `locales/zh-CN.json` 对 `labelKey` 的解析结果」。
+
+**这个声称从未被机器校验**。154 条 `{ labelKey, label }` 对全靠人工抄写。
+
+**新增 4 条测试**
+
+| 用例 | 断言 |
+|---|---|
+| labelKey 都存在 | 154 条全部能在原版 locale 里找到 |
+| label 一致 | 每条的中文与原版解析结果逐字相同 |
+| id 唯一 | 重复会让搜索定位错元素 |
+| route 合法 | 非空、不含 # |
+
+**写测试时的一个坑**
+
+初版假设 locale 是 `_locales/*/messages.json` 那种 `{ message: "…" }` 结构，
+结果 **154 条全部报「查不到」**。查证后发现 `locales/zh-CN.json` 的值是
+**直接字符串**：`{ "settingsV2.terms.terms": "AI 术语库" }`。
+
+**结果：154 条 label 与原版 zh-CN 逐字一致，0 条不符。**
+
+`search-registry-locale.test.ts` 4/4；`check` 2170/2170（原 2166 + 4）。
 ## 0.0.266 — 2026-12-06
 
 parseSelectionResult 补 11 条单测（543 行文件此前零测试）（ALIGNMENT 新增章节）。

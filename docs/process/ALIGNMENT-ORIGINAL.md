@@ -18733,3 +18733,57 @@ function X2e(e){ return !!(e?.translation || e?.phonetic || e?.contextual_analys
 ### 验证
 
 `selection-ui.test.ts` **11/11**；`check` **2166/2166**（原 2155 + 11）。
+
+---
+
+## v0.0.267 · `ORIGINAL_SEARCH_REGISTRY` 与原版 locale 逐条对齐（154 条全对）
+
+### 缺口
+
+`src/ui/options-modern/search-registry.ts`（**927 行**）的文件头声称：
+
+> `label` 取原版 `locales/zh-CN.json` 对 `labelKey` 的解析结果。
+
+**这个声称从未被机器校验。** 154 条 `{ labelKey, label }` 对全靠人工抄写。
+
+### 新增 `tests/ui/search-registry-locale.test.ts`（4 条）
+
+| 用例 | 断言 |
+|---|---|
+| `labelKey` 都存在 | 154 条全部能在原版 `locales/zh-CN.json` 里找到 |
+| `label` 一致 | 每条的中文与原版解析结果**逐字相同** |
+| `id` 唯一 | 重复会让搜索定位错元素 |
+| `route` 合法 | 非空、不含 `#` |
+
+### 写测试时的一个坑
+
+初版假设 locale 结构是 `_locales/*/messages.json` 那种 `{ message: "…" }`：
+
+```ts
+const entry = locale[key]
+return typeof entry?.message === 'string' ? entry.message : undefined
+```
+
+结果 **154 条全部报「查不到」**。查证后发现 `locales/zh-CN.json` 的值是
+**直接字符串**：
+
+```json
+{ "settingsV2.terms.terms": "AI 术语库" }
+```
+
+两种 locale 文件格式不同，已加注释区分。
+
+### 结果
+
+**154 条 label 与原版 zh-CN 逐字一致**，0 条不符。
+
+| 检查 | 结果 |
+|---|---|
+| labelKey 存在性 | 154/154 |
+| label 逐字一致 | 154/154 |
+| id 唯一 | ✅ |
+| route 合法 | ✅ |
+
+### 验证
+
+`search-registry-locale.test.ts` **4/4**；`check` **2170/2170**（原 2166 + 4）。
