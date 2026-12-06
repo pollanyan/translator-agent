@@ -19038,3 +19038,58 @@ systemPrompt / multipleSystemPrompt / prompt / multiplePrompt / subtitlePrompt
 ### 验证
 
 `verify:config` **✅ 全部通过**（170 项比对）；`check` **2170/2170**。
+
+---
+
+## F-252 · 搜索表保留了 3 个「§3.2 排除」条目 ⇒ 搜得到但点不动（v0.0.273）
+
+### 缺陷
+
+`ORIGINAL_SEARCH_REGISTRY` 里有三条**不渲染 DOM** 的条目：
+
+```ts
+{ id: 'about.help',      labelKey: 'settingsV2.about.helpFeedback', label: '帮助与反馈' }
+{ id: 'about.community', labelKey: 'settingsV2.about.community',    label: '联系与社区' }
+{ id: 'about.legal',     labelKey: 'settingsV2.about.legal',        label: '法律信息' }
+```
+
+它们对应 SPEC §3.2 的排除项（**使用教程 / 问题反馈 / 法律信息**），
+本项目**不渲染任何对应 DOM**。
+
+但条目保留在搜索表里，且有注释解释「保留以对齐原版 `l3` 静态表；点击后静默 no-op」。
+
+### 为什么是缺陷
+
+**用户能搜到「帮助与反馈」「联系与社区」「法律信息」，点下去毫无反应。**
+`applyRouteTarget(id)` 的 `querySelector` 返回 `null` ⇒ 静默 no-op。
+
+**这比少一条搜索结果更糟**：用户以为功能存在，点了没反应，会认为扩展坏了。
+这正是 CLAUDE.md 反复强调的「**不摆假控件**」——搜索条目也是控件。
+
+### 修复
+
+从搜索表**移除**这 3 条，并留注释说明原因：
+
+```ts
+// ⚠️ 2026-12-06（F-252）：about.help / about.community / about.legal
+// 已从本表移除。它们属 SPEC §3.2 排除项，本项目不渲染对应 DOM。
+// 此前保留是为了「对齐原版 l3 静态表的条目数」，但后果是用户能搜到、
+// 点下去毫无反应（静默 no-op）。这是假控件——比少一条搜索结果更糟。
+// 搜索表只应包含**可跳转**的项。
+```
+
+### 真机验证
+
+打开设置页 → 点搜索按钮 → 分别输入三个关键词：
+
+```
+搜「帮助」→ []      （此前会列出「帮助与反馈」）
+搜「社区」→ []      （此前会列出「联系与社区」）
+搜「法律」→ []      （此前会列出「法律信息」）
+```
+
+（输出里 `["",""]` 是弹层自身的关闭按钮等无文本按钮，无结果项。）
+
+### 验证
+
+`search-registry-locale.test.ts` **4/4**；`check` **2170/2170**。

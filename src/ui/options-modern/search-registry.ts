@@ -909,19 +909,10 @@ export const ORIGINAL_SEARCH_REGISTRY: readonly OriginalSearchEntry[] = [
     labelKey: 'settingsV2.about.cachePrivacy',
     label: '缓存与隐私',
   },
-  {
-    id: 'about.help',
-    route: 'about',
-    labelKey: 'settingsV2.about.helpFeedback',
-    label: '帮助与反馈',
-  },
-  {
-    id: 'about.community',
-    route: 'about',
-    labelKey: 'settingsV2.about.community',
-    label: '联系与社区',
-  },
-  // SPEC §3.2（2026-12-02）：about.legal 不渲染 DOM，条目保留以对齐原版 `l3` 静态表；
-  // 点击后 `En()` 取不到目标 ⇒ 静默 no-op（与 about.help / about.community 一致）。
-  { id: 'about.legal', route: 'about', labelKey: 'settingsV2.about.legal', label: '法律信息' },
+  // ⚠️ 2026-12-06（F-252）：`about.help` / `about.community` / `about.legal`
+  // **已从本表移除**。它们属 SPEC §3.2 排除项（使用教程 / 问题反馈 / 法律信息），
+  // 本项目**不渲染对应 DOM**。此前保留条目是为了「对齐原版 `l3` 静态表的条目数」，
+  // 但后果是：**用户能搜到「帮助与反馈」「联系与社区」「法律信息」，
+  // 点下去毫无反应**（`En()` 的 `querySelector` 返回 null ⇒ 静默 no-op）。
+  // 这是假控件——比少一条搜索结果更糟。搜索表只应包含**可跳转**的项。
 ] as const
