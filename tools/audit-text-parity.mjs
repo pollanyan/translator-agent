@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+/**
+ * **UI 文案与原版逐字比对**（新增门禁维度，F-301）。
+ *
+ * ## 为什么要这个
+ *
+ * 「文案与原版一致」此前只靠 `docs/process/i18n-key-mapping.json`（按中文精确匹配
+ * 反查生成）+ 人工核对。一旦有人改了某条中文文案，映射表会**静默失配**
+ * （该键变成「未映射」），而**没有任何门禁会报错** —— 因为失配本身就是
+ * 映射表的正常状态（69% 覆盖率）。
+ *
+ * ⇒ 本工具用**已建立的映射**做双向校验：
+ *   凡是「有原版对应关系」的键，我方中文必须与原版 **完全一致**。
+ *
+ * ## 口径
+ *
+ * - 只查**已映射**的键（未映射的可能是自创文案，正常）
+ * - 只查 `zh_CN` 语言包（原版 zh-CN 是唯一可直接逐字比的语言）
+ * - 扫描范围：`public/**\/*.html` 的 `data-i18n*` + `src/**\/*.ts` 的 `t('ui_…')`
+ *
+ * 用法：`node tools/audit-text-parity.mjs [--strict]`
+ * 退出码：0 = 全部一致；1 = 有不一致（`--strict`）或只是报告
+ */
+
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const strict = process.argv.includes('--strict')
+
+/** 原版中文语言包。缺失时整组 skip（取证目录不入库）。 */
+const ORIGINAL_ZH = join(root, 'recovery-v1.35.4-unpack', 'original-1354', 'locales', 'zh-CN.json')
+const MAPPING = join(root, 'docs', 'process', 'i18n-key-mapping.json')
+
+function tryRead(path) {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch {
+    return null
+  }
+}
+
+const originalRaw = tryRead(ORIGINAL_ZH)
+const mappingRaw = tryRead(MAPPING)
+if (!originalRaw || !mappingRaw) {
+  console.log('[audit:text-parity] ⚠️ 原版 locale 或映射表缺失 ⇒ 跳过（取证目录不入库）')
+  process.exit(0)
+}
+
+const original = JSON.parse(originalRaw)
+const mapping = JSON.parse(mappingRaw).mapping ?? {}
+const ours = JSON.parse(
+  readFileSync(join(root, 'public', '_locales', 'zh_CN', 'messages.json'), 'utf8'),
+)
+
+/** 递归收集源码文本。 */
+function collect(dir, re, out = '') {
+  let names
+  try {
+    names = readdirSync(dir)
+  } catch {
+    return out
+  }
+  for (const name of names) {
+    const p = join(dir, name)
+    if (statSync(p).isDirectory()) out = collect(p, re, out)
+    else if (re.test(name)) out += readFileSync(p, 'utf8')
+  }
+  return out
+}
+
+const uiText = collect(join(root, 'src'), /\.(ts)$/) + collect(join(root, 'public'), /\.html$/)
+
+/** 收集被引用的 ui_ 键。 */
+const referenced = new Set()
+for (const m of uiText.matchAll(/(ui_[0-9a-f]{8})/g)) referenced.add(m[1])
+
+const problems = []
+let compared = 0
+for (const key of referenced) {
+  const origKey = mapping[key]
+  if (!origKey) continue // 自创文案，不比对
+  const a = ours[key]?.message
+  const b = original[origKey]
+  if (typeof a !== 'string' || typeof b !== 'string') continue
+  compared += 1
+  if (a !== b) problems.push({ key, origKey, ours: a, original: b })
+}
+
+console.log(
+  `[audit:text-parity] 引用 ${referenced.size} 个键 · 有原版映射 ${compared} 条 · 不一致 ${problems.length} 条`,
+)
+for (const p of problems.slice(0, 20)) {
+  console.log(`  ❌ ${p.origKey}`)
+  console.log(`      我方：「${p.ours}」`)
+  console.log(`      原版：「${p.original}」`)
+}
+
+if (problems.length === 0) {
+  console.log('[audit:text-parity] ✅ UI 文案与原版逐字一致')
+  process.exit(0)
+}
+console.log(`[audit:text-parity] ${strict ? '❌ 存在不一致' : 'ℹ️ 仅报告（加 --strict 才失败）'}`)
+process.exit(strict ? 1 : 0)
