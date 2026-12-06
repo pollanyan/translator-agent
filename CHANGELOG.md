@@ -4,6 +4,47 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.270 — 2026-12-06
+
+修：「协助改善用户体验」是假开关——承诺上报但零实现（ALIGNMENT F-250）。
+
+**缺陷**
+
+关于页有个开关：
+
+```html
+<strong>协助改善用户体验</strong>
+<small>开启后，我们会收集匿名的使用信息，用于分析功能是否正常工作…</small>
+<input type="checkbox" id="ab-telemetry" role="switch" />
+```
+
+但本项目**完全没有遥测上报实现**：
+
+```
+$ rg 'settings.telemetry|\.telemetry\b' src/ --glob '!*.test.ts' | grep -v schema/
+（无输出）
+$ rg 'telemetry' src/background/*.ts
+（无输出）
+```
+
+telemetry 只有三处：schema 定义（默认 true）、UI 映射、HTML 开关。**零消费端。**
+
+而原版有真实现：`background.js` 4 处、content 的 `telemetryGeneration`。
+
+**为什么是缺陷**
+
+- SPEC 验收清单第 642 条明确要求「**不采集任何遥测**」⇒ 不实现上报是**正确的**
+- 但 UI 照抄了原版「我们会收集匿名的使用信息」的承诺 ⇒ 用户勾选后承诺的行为不会发生
+  ⇒ **误导性 UI**
+
+这正是 CLAUDE.md 强调的「不摆假控件」。
+
+**修复**
+
+给开关加 `disabled` + `title` 说明（与 `p-terms-extraction` 同处置）。
+不改行为（本来也没上报），只是让 UI 不再承诺做不到的事。
+
+`check` 2170/2170；`test:ui` 35/35（控件数仍 414）。
 ## 0.0.269 — 2026-12-06
 
 更正 v0.0.268：19 种语言的英文回退是 SPEC 明确的设计，不是缺陷（ALIGNMENT 新增章节）。

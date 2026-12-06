@@ -3776,7 +3776,20 @@
                       >开启后，我们会收集匿名的使用信息，用于分析功能是否正常工作、识别兼容性问题、优化性能与交互细节。</small
                     >
                   </span>
-                  <input type="checkbox" id="ab-telemetry" role="switch" />
+                  <!-- ⚠️ 2026-12-06（F-250）：**禁用**。本仓不实现遥测上报
+                       （SPEC 验收清单第 642 条：「**不采集任何遥测**」）。
+                       原版 `background.js` 有 4 处真上报、content 侧有
+                       `telemetryGeneration`；本项目**零实现** ⇒ 该开关写了配置
+                       但无任何消费端，而 UI 文案却承诺「我们会收集匿名的使用信息」
+                       ⇒ **误导**。与 `p-terms-extraction` 同处置：禁用 + 如实标注，
+                       不摆一个「勾了也不知道有没有」的假开关。 -->
+                  <input
+                    type="checkbox"
+                    id="ab-telemetry"
+                    role="switch"
+                    disabled
+                    title="本扩展不采集任何遥测数据（SPEC 验收清单第 642 条），此开关不生效"
+                  />
                 </label>
                 <span class="hint" id="ab-cache-status" role="status" aria-live="polite"></span>
                 <!-- 原版 `entry.js:120285-120305` 的 `settings-v2-about-privacy-row`：

@@ -18900,3 +18900,64 @@ v0.0.268 把「21 种非中文语言 98% 是英文」记为**真实缺陷**，
 
 `check` **2170/2170**；`i18n-source.json` 已回退为 `{en, zh}` 两字段；
 `fill-locales-from-original.mjs` 已删除。
+
+---
+
+## F-250 · 「协助改善用户体验」是假开关：承诺上报但零实现（v0.0.270）
+
+### 缺陷
+
+`public/options.html` 的「关于」页有一个开关：
+
+```html
+<strong>协助改善用户体验</strong>
+<small>开启后，我们会收集匿名的使用信息，用于分析功能是否正常工作、
+       识别兼容性问题、优化性能与交互细节。</small>
+<input type="checkbox" id="ab-telemetry" role="switch" />
+```
+
+**问题**：本项目**完全没有遥测上报实现**。
+
+验证：
+
+```
+$ rg 'settings.telemetry|\.telemetry\b' src/ --glob '!*.test.ts' | grep -v schema/
+（无输出）
+
+$ rg 'telemetry' src/background/*.ts
+（无输出）
+```
+
+`telemetry` 只有三处：schema 定义（`user-settings.ts:1476`，默认 `true`）、
+UI 映射（`options/index.ts:4653`）、HTML 开关。**零消费端。**
+
+而原版**有真实现**：
+
+```
+recovery-v1.35.4-unpack/original-1354/background.js     → 4 处
+recovery-v1.35.4-unpack/wakaru-unpack/content_main/entry.js → telemetryGeneration …
+```
+
+### 为什么是缺陷（而不只是「未实现」）
+
+- **SPEC 验收清单第 642 条明确要求「不采集任何遥测」**——本项目不实现上报是**正确的**；
+- **但 UI 照抄了原版「我们会收集匿名的使用信息」的承诺** ⇒ 用户勾选后，
+  承诺的行为不会发生 ⇒ **误导性 UI**。
+
+这正是 CLAUDE.md 反复强调的「**不摆假控件**」：
+「与『免费引擎不弹假配置窗』同一处置：禁用 + 如实标注」。
+
+### 修复
+
+给开关加 `disabled` + `title` 说明（与 `p-terms-extraction` 同处置）：
+
+```html
+<input type="checkbox" id="ab-telemetry" role="switch" disabled
+  title="本扩展不采集任何遥测数据（SPEC 验收清单第 642 条），此开关不生效" />
+```
+
+**不改行为**（本来也没上报），只是让 UI 不再承诺做不到的事。
+
+### 验证
+
+`check` **2170/2170**；`test:ui` **35/35**（控件数仍 414，开关仍在，只是禁用）。
