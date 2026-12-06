@@ -4,6 +4,52 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.341 — 2026-12-07
+
+fix: popup「AI 精翻」说明图标：文字 ? → 原版 16×16 圆圈问号 SVG（ALIGNMENT F-316）。
+
+**取证**
+
+原版 popup.js 的 AI 精翻行（popup.aiContextToolTip 区域）：
+
+  f(hr, { width:300, multiple:true, text: s('popup.aiContextToolTip'),
+    children: f(Gk, { style:{ marginLeft:4, cursor:'pointer', verticalAlign:'text-top' } }) })
+
+  function Gk(e){ return f('svg',{ width:'16', height:'16', viewBox:'0 0 16 16',
+    fill:'none', ... children: f('path',{ 'fill-rule':'evenodd', d:'M14.4763 8C…' }) }) }
+
+⇒ 原版图标是矢量 SVG 圆圈问号（16×16，fill:none，路径描边）。
+我方此前是文字 ?（<span class="info-dot">?</span>）。
+
+**为什么文字不行**
+
+字形：依赖系统字体（不同系统/字号下形状不同） vs 固定矢量路径
+基线：文字基线随字号浮动，需额外 vertical-align 调 vs verticalAlign:text-top 精确
+尺寸：随 font-size vs 恒 16×16
+
+**修复**
+
+public/popup.html 的 #ai-context-info 内部从文字改为原版 SVG（路径 1079 字符逐字照搬），
+fill="currentColor" 保证 hover 变色仍生效。
+
+**真机验证（CFT131）**
+
+  { hasSvg: true, textContent: "", w: 16, h: 16, pathLen: 1079 }
+
+SVG 16×16 渲染正确，无文字残留，路径长度与原版一致。
+
+**说明**
+
+原版弹窗里 dotsFound 探测为 0 是探测脚本的局限 —— 它按 [class*=info] /
+[aria-label*=说明] 筛选，而原版这个图标没有任何类名或 aria-label
+（纯 style 内联 + Gk 组件）。改用结构查证（源码 + path 长度）后确认两边形态已一致。
+
+**验证**
+
+真实扩展：SVG 16×16 / path 1079 字符 / 无文字残留
+完整单测 2333/2333
+13 步门禁全绿
+版本 0.0.340 → 0.0.341
 ## 0.0.340 — 2026-12-07
 
 fix: 导入的 aiCommonSettings 同样绕过校验（F-314 的同类，低危）（ALIGNMENT F-315）。

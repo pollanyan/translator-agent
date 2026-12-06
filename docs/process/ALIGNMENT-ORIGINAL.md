@@ -23447,3 +23447,61 @@ if (!parsed.success) {
 - 真实扩展：坏的 `aiCommonSettings` 被拒，`providers` 完好，状态栏说明原因
 - 完整单测 **2333/2333**
 - 13 步门禁全绿
+
+---
+
+## F-316 · popup「AI 精翻」说明图标：文字 `?` → 原版 16×16 圆圈问号 SVG（v0.0.341）
+
+### 取证
+
+原版 `popup.js` 的 AI 精翻行（`popup.aiContextToolTip` 区域）：
+
+```js
+f(hr, { width: 300, multiple: true, text: `${s('popup.aiContextToolTip')} ...`,
+  children: f(Gk, { style: { marginLeft: 4, cursor: 'pointer', verticalAlign: 'text-top' } }) })
+
+function Gk(e) {
+  return f('svg', { width: '16', height: '16', viewBox: '0 0 16 16',
+    fill: 'none', style: e.style, xmlns: 'http://www.w3.org/2000/svg',
+    children: f('path', { 'fill-rule': 'evenodd', 'clip-rule': 'evenodd', d: 'M14.4763 8C…' }) })
+}
+```
+
+⇒ 原版图标是**矢量 SVG 圆圈问号**（16×16，`fill:none`，路径描边）。
+
+我方此前是**文字 `?`**（`<span class="info-dot">?</span>`）。
+
+### 为什么文字不行
+
+| 维度 | 文字 `?` | 原版 SVG |
+|---|---|---|
+| 字形 | 依赖系统字体（不同系统/字号下形状不同）| 固定矢量路径 |
+| 基线 | 文字基线随字号浮动，需额外 `vertical-align` 调 | `verticalAlign: text-top` 精确 |
+| hover 变色 | 改 `color` 有效（`currentColor`）| 同 |
+| 尺寸 | 随 font-size | 恒 16×16 |
+
+### 修复
+
+`public/popup.html` 的 `#ai-context-info` 内部从文字改为原版 SVG（路径 1079 字符逐字照搬），
+`fill="currentColor"` 保证 hover 变色仍生效。
+
+### 真机验证（CFT131）
+
+```json
+{ "hasSvg": true, "textContent": "",
+  "w": 16, "h": 16, "pathLen": 1079 }
+```
+
+**SVG 16×16 渲染正确，无文字残留，路径长度与原版一致。**
+
+### 说明
+
+原版弹窗里 `dotsFound` 探测为 0 是**探测脚本的局限** —— 它按
+`[class*=info]` / `[aria-label*=说明]` 筛选，而原版这个图标**没有任何类名或 aria-label**
+（纯 `style` 内联 + `Gk` 组件）。改用结构查证（源码 + path 长度）后确认两边形态已一致。
+
+### 验证
+
+- 真实扩展：SVG 16×16 / path 1079 字符 / 无文字残留
+- 完整单测 **2333/2333**
+- 13 步门禁全绿
