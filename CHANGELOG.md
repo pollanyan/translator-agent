@@ -4,6 +4,53 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.274 — 2026-12-06
+
+修：快捷键页有「预翻译视频字幕」假控件（ALIGNMENT F-253）。
+
+**缺陷**
+
+「快捷键」页「页面与字幕」分组里有一行：
+
+```html
+data-settings-target="shortcuts.command.toggleVideoSubtitlePreTranslation"
+<label for="k-video-sub">预翻译视频字幕</label>
+<input type="text" id="k-video-sub" readonly />
+```
+
+但 `toggleVideoSubtitlePreTranslation` **不在 manifest.json 的 commands 里**
+（只有 8 个），也**零实现**。
+
+⇒ 用户看到一个可聚焦、可点击的快捷键录制框，但录进去也不会生效。
+而**视频字幕属 SPEC §3.2 明确不实现**。
+
+**全量交叉核对**
+
+用脚本比对「HTML 引用的 shortcuts.command.*」与「manifest 的 commands」：
+
+```
+HTML 引用的 command 数: 9
+manifest 里没有的: ['toggleVideoSubtitlePreTranslation']
+```
+
+⇒ 只有这 1 个。
+
+**修复**
+
+移除该行，并清理 2 个死 i18n 键：
+- `ui_3951bb4e`「预翻译视频字幕」
+- `ui_2d4402bd`「预先翻译当前视频的可用字幕。」
+
+**门禁在这里起了作用**：移除控件后 `verify:i18n` 立刻报
+「文案源有 2 个键未被引用」⇒ 按提示清理，547 → **545** 键。
+
+**附带修正**
+
+移除时一度加了个 hidden 占位 div 复用 `shortcuts.command.toggleTranslatePage`，
+会让该 id 在 HTML 里出现 2 次——已改为纯注释。
+
+`check` 2170/2170（9 步）；`test:ui` 35/35（控件数 414 → **413**）；
+i18n 545 键 / 0 死键 / 0 残留。
 ## 0.0.273 — 2026-12-06
 
 修：搜索表保留了 3 个「§3.2 排除」条目——搜得到但点不动（ALIGNMENT F-252）。

@@ -3256,15 +3256,13 @@
                 <div class="field"><input type="text" id="k-toggle-only" readonly /></div>
                 <div class="hint" data-i18n="ui_58821a24">在双语与仅译文之间切换。</div>
               </div>
-              <div
-                class="row"
-                data-settings-target="shortcuts.command.toggleVideoSubtitlePreTranslation"
-                data-v2-card="shortcuts.page-subtitle"
-              >
-                <label for="k-video-sub" data-i18n="ui_3951bb4e">预翻译视频字幕</label>
-                <div class="field"><input type="text" id="k-video-sub" readonly /></div>
-                <div class="hint" data-i18n="ui_2d4402bd">预先翻译当前视频的可用字幕。</div>
-              </div>
+              <!-- ⚠️ 2026-12-06（F-253）：**移除**「预翻译视频字幕」快捷键行。
+                   视频字幕属 SPEC §3.2 明确不实现；`toggleVideoSubtitlePreTranslation`
+                   也不在 `manifest.json` 的 8 个 commands 里 ⇒ 这一行是**假控件**
+                   （输入框可聚焦、可点击，但没有任何 command 可绑定）。
+                   此前保留是为了「与原版快捷键页行数对齐」，但用户看到的是
+                   一个点了没用、录了也不生效的录制框。不摆假控件。 -->
+              <!-- （原位置留给「预翻译视频字幕」，已按 §3.2 移除，不补占位元素） -->
             </section>
           </div>
         </section>
