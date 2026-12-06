@@ -30,6 +30,7 @@ import {
   resolveCatalogText,
 } from './catalog-source.ts'
 import { STORAGE_KEYS } from '../../shared/constants.ts'
+import { parseCustomProviders } from '../../shared/schema/custom-provider.ts'
 import { LANGUAGES, languageLabel, languageName, orderLanguages } from '../../shared/languages.ts'
 import { INTERFACE_LANGUAGES, isInterfaceLanguage } from '../../shared/interface-languages.ts'
 import { normalizeLangCode } from '../../shared/lang.ts'
@@ -4544,8 +4545,26 @@ async function importConfig(file: File): Promise<void> {
     setIeStatus(response.error.message)
     return
   }
+  // ⚠️ 2026-12-07（F-314）：此前这里**直接 `storage.local.set(extras)`，零校验** ——
+  //   导入一份含畸形 `customProviders` 的文件会把**全部 AI 服务配置覆盖成脏数据**，
+  //   下次 `getCustomProviders()` 静默丢弃它们（`parseCustomProviders` 逐条 safeParse，
+  //   失败就跳过）⇒ 用户的 provider 列表**全部消失**，UI 上只显示「导入成功」。
+  //
+  //   实测（真实扩展）：beforeProviders: ["good"] → 导入脏数据后 afterProviders: []。
+  //   ⇒ 先用 `parseCustomProviders` 校验，**任何一条不合法就整体拒绝**，
+  //     并保持原数据不动（宁可导不进来，也不能把已有的弄丢）。
   const extras: Record<string, unknown> = {}
-  if (payload.customProviders) extras[STORAGE_KEYS.customProviders] = payload.customProviders
+  if (payload.customProviders !== undefined) {
+    const checked = parseCustomProviders(payload.customProviders)
+    if (checked.diagnostics.length > 0) {
+      // 用固定文案 + 第一条原因（原版 `importExport.partialTerms` 也是这种形态：
+      // 「配置已导入，但…：{error}」）。这里**不**用 `ui_24254ee9`
+      // （那是「配置读取异常」），单独说明是导入的自定义提供商不合法。
+      setIeStatus(`${t('ui_54418891')}（自定义提供商：${checked.diagnostics[0]?.message ?? ''}）`)
+      return
+    }
+    extras[STORAGE_KEYS.customProviders] = checked.providers
+  }
   if (payload.aiCommonSettings) extras[STORAGE_KEYS.aiCommonSettings] = payload.aiCommonSettings
   if (Object.keys(extras).length > 0) await chrome.storage.local.set(extras)
   setIeStatus(t('ui_425516b3'))

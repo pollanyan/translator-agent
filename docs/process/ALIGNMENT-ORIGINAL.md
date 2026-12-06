@@ -23302,3 +23302,84 @@ catch (error) {
 - 完整单测 **2330/2330**（+2）
 - 真实扩展：坏快照被拒 + 原配置完好；正常快照仍可恢复
 - 13 步门禁全绿
+
+---
+
+## F-314 · **导入绕过所有校验** —— 脏数据抹掉全部 AI 服务配置（v0.0.339）
+
+### 缺陷
+
+```ts
+// src/ui/options/index.ts → importConfig()（修前，F-312 修好 config 之后）
+const extras: Record<string, unknown> = {}
+if (payload.customProviders) extras[STORAGE_KEYS.customProviders] = payload.customProviders
+if (payload.aiCommonSettings) extras[STORAGE_KEYS.aiCommonSettings] = payload.aiCommonSettings
+if (Object.keys(extras).length > 0) await chrome.storage.local.set(extras)   // ← 零校验
+```
+
+`config` 走 `config:set`（F-312 后有校验），但 **`customProviders` / `aiCommonSettings` 直接写 storage**。
+
+### 后果（实测）
+
+导入一份含畸形 `customProviders` 的文件：
+
+```json
+{ "beforeProviders": ["good"],          ← 用户有一个可用 provider
+  "afterProviders": [],                 ← 全部消失！
+  "afterDiag": 1,
+  "afterDiagMsg": "Provider ID 必须以小写字母开头。" }
+```
+
+机制：`parseCustomProviders()` 逐条 `safeParse`，失败就**跳过该条**
+⇒ 脏数据覆盖后，**所有** provider 都被丢弃 ⇒ 用户的 AI 服务列表空掉。
+而 UI 显示「导入成功」，诊断只在 `provider:list` 的响应里（UI 不消费）。
+
+### 修复
+
+导入前先用 `parseCustomProviders` 校验，**任何一条不合法就整体拒绝**：
+
+```ts
+if (payload.customProviders !== undefined) {
+  const checked = parseCustomProviders(payload.customProviders)
+  if (checked.diagnostics.length > 0) {
+    setIeStatus(`${t('ui_54418891')}（自定义提供商：${checked.diagnostics[0]?.message ?? ''}）`)
+    return   // ← 原数据一点不动
+  }
+  extras[STORAGE_KEYS.customProviders] = checked.providers
+}
+```
+
+> 原则：**宁可导不进来，也不能把已有的弄丢。**
+
+### 修复后实测
+
+```json
+{ "providers": ["good"],                                        ← 用户 provider 完好
+  "status": "配置格式错误（自定义提供商：Provider ID 必须以小写字母开头。）" }
+```
+
+### 新增测试（`pure-functions-coverage.test.ts`，3 条）
+
+| # | 断言 |
+|---|---|
+| 1 | 畸形 provider 被拒绝（`providers: 0` + 有诊断）|
+| 2 | 合法 provider 正常通过 |
+| 3 | **混合列表**：只要一条不合法整体就有诊断（导入方据此拒绝全部）|
+
+### 数据安全链小结（F-311 → F-314，四轮同一个根因）
+
+| 轮次 | 缺陷 | 现在的行为 |
+|---|---|---|
+| **F-311** | 配置损坏**无提示** | 状态栏显示「已恢复为出厂设置」 |
+| **F-312** | 坏 `config:set` **写下出厂值** | 抛错，不写，返回 `invalid_settings` |
+| **F-313** | 坏历史快照**恢复即清空** | 抛错，不写，返回 `invalid_settings` |
+| **F-314** | **导入绕过校验**抹掉 provider | 校验失败整体拒绝，原数据不动 |
+
+**共同原则：写路径必须严格（失败即拒绝），读路径必须告知（诊断可见）。**
+
+### 验证
+
+- `pure-functions-coverage.test.ts` **24/24**
+- 完整单测 **2333/2333**（+3）
+- 真实扩展：坏文件被拒 + 用户 provider 完好 + 状态栏说明原因
+- 13 步门禁全绿

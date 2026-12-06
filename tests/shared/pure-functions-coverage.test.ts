@@ -324,3 +324,52 @@ describe('src/background/services/registry.ts · 纯函数与全部工厂', () =
     assert.deepEqual(applyAiCommonSettings(withIgnored, customAi).ignoreResRegexs, ['^sorry'])
   })
 })
+
+/**
+ * 导入时**必须先校验**自定义提供商，坏的不能写入（F-314，v0.0.339）。
+ *
+ * ## 为什么
+ *
+ * `importConfig()`（`options/index.ts`）此前**直接 `storage.local.set(extras)`，零校验**：
+ * 导入一份含畸形 `customProviders` 的文件 ⇒ 全部 AI 服务配置被覆盖成脏数据
+ * ⇒ 下次 `getCustomProviders()` 逐条 `safeParse` 全部失败并静默丢弃
+ * ⇒ 用户的 provider 列表**全部消失**，UI 上却显示「导入成功」。
+ *
+ * 实测（真实扩展）：`beforeProviders: ["good"]` → 导入脏数据后 `afterProviders: []`。
+ *
+ * ⇒ 现在导入前先 `parseCustomProviders`，**任何一条不合法就整体拒绝**。
+ * 本用例锁定「校验器确实会拒绝」这一前提。
+ */
+describe('导入场景：自定义提供商校验（F-314）', () => {
+  it('畸形 provider 必须被拒绝（不能静默丢弃后再写入）', () => {
+    const bad = [
+      { providerId: 'BAD ID WITH UPPERCASE', apiUrl: 'not-a-url', apiProtocol: 'nonsense' },
+    ]
+    const result = parseCustomProviders(bad)
+    assert.equal(result.providers.length, 0, '不合法的 provider 不得进入 providers')
+    assert.ok(result.diagnostics.length > 0, '必须给出诊断，导入方据此整体拒绝')
+  })
+
+  it('合法 provider 正常通过', () => {
+    const good = [
+      {
+        providerId: 'good',
+        apiUrl: 'https://api.example.com/v1',
+        apiProtocol: 'openai-chat-completions',
+        models: [{ modelId: 'm1' }],
+      },
+    ]
+    const result = parseCustomProviders(good)
+    assert.equal(result.providers.length, 1)
+    assert.equal(result.diagnostics.length, 0)
+  })
+
+  it('混合列表：只要有一条不合法，整体就有诊断（导入方拒绝全部）', () => {
+    const mixed = [
+      { providerId: 'ok', apiUrl: 'https://a.example/v1', apiProtocol: 'openai-chat-completions' },
+      { providerId: 'BAD', apiUrl: 'x', apiProtocol: 'nonsense' },
+    ]
+    const result = parseCustomProviders(mixed)
+    assert.ok(result.diagnostics.length > 0, '混合列表存在诊断 ⇒ 导入应整体拒绝')
+  })
+})
