@@ -330,7 +330,18 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
     //   （`options_v2/entry.js:41228-41260`）⇒ 我们把 legacy 的
     //   `div.field` 拆开，把里面的控件直接放进行。
     const inner = control.classList.contains('field') ? [...control.children] : [control]
+    // ⚠️ 2026-12-06（F-258）：非 `webpage-row` 的行用 `<div>` 而非 `<label>`
+    //   （见上方 `isWebpageRow` 的注释：用 label 会多 2px 行高），
+    //   这会**切断 input 与文案的 a11y 关联**（`input.labels.length === 0`）。
+    //   `label[for]` 在重组后也不存在 ⇒ 屏幕阅读器读不到该控件的名字。
+    //   ⇒ 给控件补 `aria-label`（取 copy 的标题文字），不改变 DOM 结构与行高。
+    const controlLabel = modernRow.querySelector('strong, h3')?.textContent?.trim() ?? ''
     for (const node of inner) {
+      if (controlLabel && node instanceof HTMLElement) {
+        if (!node.getAttribute('aria-label') && !node.getAttribute('title')) {
+          node.setAttribute('aria-label', controlLabel)
+        }
+      }
       const select = node.tagName === 'SELECT' ? (node as HTMLSelectElement) : null
       if (select && !select.hidden) {
         modernRow.appendChild(createSelectReplacement(select))

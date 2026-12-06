@@ -1671,7 +1671,12 @@
                       >开启后，在译文中高亮显示已生效的术语；仅在双语模式下显示高亮，不影响术语提取和应用。</small
                     >
                   </span>
-                  <input type="checkbox" id="p-terms-self" role="switch" />
+                  <input
+                    type="checkbox"
+                    id="p-terms-self"
+                    role="switch"
+                    aria-label="显示已生效术语"
+                  />
                 </div>
               </div>
               <!-- 原版 `entry.js:132670-132740`：第二卡「智能提取术语」+ 两个选项。
@@ -1848,7 +1853,7 @@
                     >启用后，系统将先理解全文内容与专业术语，让翻译更专业准确。</small
                   >
                 </span>
-                <input type="checkbox" id="air-enabled" role="switch" />
+                <input type="checkbox" id="air-enabled" role="switch" aria-label="启用 AI 精翻" />
               </div>
             </div>
             <!-- 原版 `pLe()` 的 `s && c("p", {class:"settings-v2-status", role:"alert"})`
@@ -3377,7 +3382,9 @@
                   <strong data-i18n="ui_be0db059">导出设置文件</strong>
                   <small data-i18n="ui_f93b4469">导出常规设置、网站规则，可选择包含术语库</small>
                 </span>
-                <div class="field"><input type="text" id="ie-file" readonly /></div>
+                <div class="field">
+                  <input type="text" id="ie-file" readonly aria-label="导出设置文件" />
+                </div>
                 <button
                   type="button"
                   class="settings-v2-form-action"
@@ -3397,7 +3404,9 @@
                   <strong data-i18n="ui_cb760791">导入设置文件</strong>
                   <small data-i18n="ui_4f90bfb5">导入前验证文件，并在确认后覆盖当前配置</small>
                 </span>
-                <div class="field"><input type="file" id="ie-import-file" /></div>
+                <div class="field">
+                  <input type="file" id="ie-import-file" aria-label="导入设置文件" />
+                </div>
                 <button
                   type="button"
                   class="settings-v2-form-action"

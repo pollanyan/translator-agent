@@ -4,6 +4,51 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.279 — 2026-12-06
+
+修：11 个可见控件没有可访问名称 + 审计维度 F（ALIGNMENT F-258）。
+
+**缺陷**
+
+真机遍历 11 个分区，筛选「可见 + 无 aria-label + 无 title + 无 label[for] + 不在 label 内」：
+
+```
+无标签的可见控件: 11
+  [terms]          INPUT#p-terms-self            checkbox
+  [ai_refined]     INPUT#air-enabled             checkbox
+  [shortcuts]      INPUT#k-*                     text ×7
+  [import_export]  INPUT#ie-file / ie-import-file
+```
+
+真机确认 #k-toggle-whole：{ hasLabel: false, labelsProp: 0, elVisible: true }
+⇒ 屏幕阅读器读不到这些控件的名字。
+
+**根因**
+
+(1) 快捷键行：modernizeRow 把 <label> 换成了 <div>
+`general-layout.ts:221`：`createEl(isWebpageRow ? 'label' : 'div', …)`
+注释解释这是有意的（用 label 会多 2px 行高），但副作用是切断了 input 与文案的关联。
+修复：在控件循环里给没有名字的控件补 aria-label（取该行的 strong/h3 文本）。
+
+(2) terms / ai_refined / import_export 的 4 个控件不经 modernizeRow，
+直接改 HTML 补 aria-label。
+
+**效果**：无标签可见控件 11 → **0**
+
+**新增审计维度 F**
+
+```
+[F] 控件有可访问名称（静态近似）
+  ✅ 全部有可访问名称
+```
+
+判据：可见 input/select/textarea 必须满足任一：
+① aria-label/title；② label[for=id]；③ 被 <label>…</label> 包裹。
+
+⚠️ 写这个判据时踩了一次坑：初版漏了「被 label 包裹」⇒ 静态扫描报 21 个，
+而真机是 0 个。补上后归零。静态近似必须与真机口径对齐，否则会造出假阳性。
+
+check 2170/2170（10 步）；audit:ui-controls 6 维度全绿。
 ## 0.0.278 — 2026-12-06
 
 修：16 处 option/label 硬编码中文未走 i18n（ALIGNMENT F-257）。

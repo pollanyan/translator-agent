@@ -19381,3 +19381,81 @@ title="本项目没有术语库云端同步子系统（SPEC §3.2），冲突记
 - `audit:ui-controls` **5 维度全绿**
 - `check` **2170/2170**（10 步）
 - i18n **552 键 / 0 死键 / 0 残留**
+
+---
+
+## F-258 · 11 个可见控件没有可访问名称（`input.labels.length === 0`）（v0.0.279）
+
+### 缺陷
+
+真机遍历 11 个分区，筛选「可见 + 无 `aria-label` + 无 `title` + 无 `label[for]` + 不在 `<label>` 内」的控件：
+
+```
+无标签的可见控件: 11
+  [terms]          INPUT#p-terms-self            checkbox
+  [ai_refined]     INPUT#air-enabled             checkbox
+  [shortcuts]      INPUT#k-input-box / k-hover-direct / k-toggle-whole /
+                   k-main-page / k-mask / k-to-page-end / k-toggle-only   text ×7
+  [import_export]  INPUT#ie-file                 text
+                   INPUT#ie-import-file          file
+```
+
+真机确认 `#k-toggle-whole`：
+
+```
+{ hasLabel: false, labelsProp: 0, elVisible: true }
+```
+
+⇒ **屏幕阅读器读不到这些控件的名字**。
+
+### 根因（两个不同来源）
+
+**(1) 快捷键行：`modernizeRow` 把 `<label>` 换成了 `<div>`**
+
+`general-layout.ts:221`：
+
+```ts
+const modernRow = createEl(isWebpageRow ? 'label' : 'div', …)
+```
+
+注释解释这是**有意的**（用 `label` 会多 2px 行高，与原版不符）——
+但副作用是**切断了 input 与文案的关联**（`label[for]` 在重组后不存在）。
+
+**修复**：在 `modernizeRow` 的控件循环里，给没有名字的控件补 `aria-label`
+（取该行的 `strong`/`h3` 文本）。**不改 DOM 结构，行高不变。**
+
+**(2) `terms` / `ai_refined` / `import_export` 的 4 个控件**
+
+这 4 个不经 `modernizeRow`，直接改 HTML 补 `aria-label`：
+
+```
+p-terms-self    → 「显示已生效术语」
+air-enabled     → 「启用 AI 精翻」
+ie-file         → 「导出设置文件」
+ie-import-file  → 「导入设置文件」
+```
+
+### 效果
+
+```
+修复前：无标签可见控件 11
+修复后：                   0
+```
+
+### 新增审计维度 F
+
+```
+[F] 控件有可访问名称（静态近似）
+  ✅ 全部有可访问名称
+```
+
+判据：可见 `input/select/textarea` 必须满足**任一**：
+① `aria-label`/`title`；② `<label for="id">`；③ 被 `<label>…</label>` 包裹。
+
+> ⚠️ 写这个判据时踩了一次坑：初版**漏了「被 label 包裹」**这种情况
+> ⇒ 静态扫描报 21 个，而真机是 0 个。补上「在未闭合的 `<label>` 之内」后归零。
+> 静态近似必须与真机口径对齐，否则会造出假阳性。
+
+### 验证
+
+`check` **2170/2170**（10 步）；`audit:ui-controls` **6 维度全绿**。

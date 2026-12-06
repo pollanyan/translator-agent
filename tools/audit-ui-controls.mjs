@@ -220,10 +220,43 @@ for (const m of stripped.matchAll(/<(\w+)([^>]*)>([^<>]*[\u4e00-\u9fff][^<>]*)<\
 }
 if (problems === problemsBeforeE) console.log(`  ✅ 无硬编码中文（${hardcoded} 处）`)
 
+// ───────────────────────── F. 控件有可访问名称 ─────────────────────────
+// 每个可见 input/select/textarea 必须能通过以下任一方式取得名字：
+//   ① aria-label / title
+//   ② 关联的 `<label for="id">`
+//   ③ 被 `<label>…</label>` 包裹（开关行常见）
+console.log('\n[F] 控件有可访问名称（静态近似）')
+const problemsBeforeF = problems
+const noComments = HTML.replace(/<!--[\s\S]*?-->/g, '')
+
+/** 该位置是否位于一个未闭合的 `<label>` 之内。 */
+function insideLabel(pos) {
+  const before = noComments.slice(0, pos)
+  const open = [...before.matchAll(/<label\b/g)].length
+  const close = [...before.matchAll(/<\/label>/g)].length
+  return open > close
+}
+
+let _unnamed = 0
+for (const m of noComments.matchAll(/<(input|select|textarea)([^>]*)>/g)) {
+  const attrs = m[2]
+  if (/type="hidden"/.test(attrs)) continue
+  if (/aria-label=|\btitle=/.test(attrs)) continue
+  const id = /\bid="([^"]+)"/.exec(attrs)?.[1]
+  if (id && new RegExp(`<label[^>]*\\bfor="${id}"`).test(noComments)) continue
+  if (insideLabel(m.index)) continue
+  _unnamed += 1
+  report(
+    'F',
+    `<${m[1]}${id ? ` id="${id}"` : ''}> 无 aria-label/title、无 <label for>、也不在 <label> 内`,
+  )
+}
+if (problems === problemsBeforeF) console.log('  ✅ 全部有可访问名称')
+
 // ───────────────────────── 汇总 ─────────────────────────
 console.log('')
 if (problems === 0) {
-  console.log('[audit:ui-controls] ✅ 5 个维度全部通过')
+  console.log('[audit:ui-controls] ✅ 6 个维度全部通过')
   process.exit(0)
 }
 console.log(`[audit:ui-controls] ❌ 共 ${problems} 个问题`)
