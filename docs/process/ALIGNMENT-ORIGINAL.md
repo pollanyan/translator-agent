@@ -23505,3 +23505,71 @@ function Gk(e) {
 - 真实扩展：SVG 16×16 / path 1079 字符 / 无文字残留
 - 完整单测 **2333/2333**
 - 13 步门禁全绿
+
+---
+
+## F-317 · 全界面 7 路由并排复核 + `about.help` / `about.community` 排除证据补齐（v0.0.342）
+
+### 方法
+
+用 CFT131 真机同时加载**原版** `options-modern.html` 与**我方** `options.html`，
+对 7 个路由（`#general` / `#shortcuts` / `#mouse_hover` / `#services` /
+`#translation-rules` / `#import_export` / `#about`）逐个**新开页面加载该 hash**
+（原版 React 不监听 `hashchange`，必须整页重载），提取每个可见
+`section` 的 `data-settings-target` 与标题，两侧对齐。
+
+### 逐页结果
+
+| 路由 | 原版节数 | 我方节数 | 缺口 | 定性 |
+|---|---:|---:|---|---|
+| general | 13 | 13 | 无 | ✅ |
+| shortcuts | 5 | 3 | `shortcuts.area` / `shortcuts.services` | §3.2（漫画/图片）+ **D-172 用户裁决** |
+| mouse_hover | 3 | 3 | 无 | ✅ |
+| services | 7 | 4 场景（1 个 section 承载）| 字幕 / 圈选 / 输入 / AI Write | §3.2 |
+| translation-rules | 13 | 9 | 悬浮球 / 输入 / AI Write / 禁用图片 | §3.2 |
+| import_export | 5 | 4 | 账户同步 / Google Drive | §3.2（登录与会员）|
+| about | 5 | 3 | 帮助与反馈 / 联系与社区 | **§3.2（本轮补证，见下）** |
+
+**⇒ 零新增缺口。所有缺失段均有既有定性。**
+
+> 说明：`shortcuts.services` 此前在本会话内被我误称为「唯一确认未实现的 UI 块」。
+> **实际早已由 D-172（2026-12-05 用户裁决）定为「不复刻」。** 该误称不作数。
+
+### 本轮唯一实质产出：`about` 两段的排除**证据补齐**
+
+此前 `ALIGNMENT:14125` 只写「§3.2 排除」，**没有列出该段到底包含什么**。
+真机取证（`options-modern.html#about`）：
+
+#### `about.help`「帮助与反馈」
+
+```
+遇到问题时，建议先查看常见问题，再搜索已有反馈。
+  常见问题      → https://immersivetranslate.com/docs/faq/
+  视频教程      → https://immersivetranslate.com/docs/usage/
+  提交反馈      → https://github.com/immersive-translate/immersive-translate/issues
+```
+
+⇒ 三个入口全指向**原项目域名与仓库**；功能本身是「使用教程 / 问题反馈」，
+**逐字命中 SPEC §3.2 的「使用教程、问题反馈/咨询客服」**。
+
+#### `about.community`「联系与社区」
+
+```
+选择适合自己的联系渠道，Pro 会员可使用快速支持邮箱。
+  Pro 会员快速支持  → mailto:support@immersivetranslate.com
+  GitHub Issue      → github.com/immersive-translate/…/issues
+  官方客服微信      → 二维码图片
+  微信公众号        → 二维码图片
+```
+
+⇒ 命中 **§3.2「登录与会员」「咨询客服」**，且包含
+**原公司运营资产**（支持邮箱、客服/公众号二维码）—— 属禁区「不得搬运品牌名、
+图标、会员文案」。
+
+**结论：两段不复刻是正确的，且现在有逐条证据。**
+
+### 验证
+
+- 真机 7 路由 × 2 侧全量扫描，缺口零新增
+- 完整单测 **2333/2333**
+- 13 步门禁全绿
