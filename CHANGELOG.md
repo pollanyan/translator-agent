@@ -4,6 +4,49 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.309 — 2026-12-06
+
+test: search-index.ts 零覆盖（设置页搜索的打分优先级）（ALIGNMENT F-284）。
+
+**发现**
+
+F-283 扫出的 6 个零覆盖模块里，按风险排序第 1 个就是它：
+src/ui/options-modern/search-index.ts（121 行）。
+
+tests/ui/search-registry-locale.test.ts 测的是注册表内容，
+audit:ui-controls 维度 A 测的是条目可达性 —— 但打分算法本身从未被直接断言。
+
+**为什么值得单独测**
+
+模块头逐行列出了原版 4 个符号：
+  fL(e)        @4547012  归一化
+  $xt(e,t)     @4547834  单条打分（8 个 rank 分支）
+  NPe(e,t,n=20) @4548062 过滤 + 排序 + 截断
+
+$xt 的 8 个分支顺序是最容易抄错的地方 —— 顺序错一位，搜索结果排序就与
+用户预期不符（例如「翻译」应让「翻译」本身排第一，而不是「翻译服务设置」）。
+这类错误不会报错、不会崩，只会悄悄排错序。
+
+**新增 tests/ui/search-index.test.ts（19 条）**
+
+  normalizeQuery   3  去空白/标点/符号、NFKC（全角→半角）、全标点→空串
+  rankEntry       11  8 个 rank 各一条 + 全不命中 + 两条优先级断言
+  searchEntries    5  空查询→空数组、稳定排序、默认 20 截断、归一化匹配、无命中
+
+优先级断言（最能钉住顺序的写法）：
+  // page+label 全等(0) 必须胜过 label 全等(10)
+  assert.ok(rankEntry(page, '基本设置')! < rankEntry(setting, '基本设置')!)
+  // label 全等(10) 必须胜过 label 前缀(20)
+  assert.ok(rankEntry(exact, '翻译')! < rankEntry(prefix, '翻译')!)
+
+只断言「某条返回 20」证明不了「它排在前缀档而不是包含档」—— 必须两两比较。
+
+**验证**
+
+search-index.test.ts 19/19（一次通过）
+完整单测 2277/2277（+19）
+lint / format:check / tsc / verify:config / verify:i18n / verify:parity /
+verify:snapshot / audit:doc-facts 全绿
 ## 0.0.308 — 2026-12-06
 
 test: languages-data.ts 零覆盖（128 语言 × 6 名称的自动生成表）（ALIGNMENT F-283）。
