@@ -4,6 +4,47 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.291 — 2026-12-06
+
+test: 段落判定谓词与原版 v1.35.4 的自动对账（+8 条）。
+
+**动机**
+
+前两轮我两次按「直觉」而非源码写测试期望，都被单测抓出（`#a #b #c` 当成
+纯 hashtag、`Hi there.` 当成过短）。但那次是**测试错**，不是实现错 ——
+这条区别如果不自动化，会反复出现。
+
+**新增 tests/content/prefilter-parity.test.ts（8 条）**
+
+从原版解包产物取函数体，与我方实现做特征比对：
+
+  isMentionOnly  ≡ Pee()            @1378148
+  isUrlOnly      ≡ kee()            @1377762
+  isHashtagOnly  ≡ Lee()            @1378032
+  isEmailOnly    ≡ Iee()            @1377888
+  isDigitsPunctOnly ≡ Dee()         @1377974
+  isEmojiOnly    ≡ $Ne()            content_main
+  isAscii        ≡ Nee()            @1377678
+  f0             ≡ F0()             @1377446
+  + emoji 正则 43 段 Unicode 范围全对
+
+取原版实现走 tools/walk-original-source.mjs --fn=<名字>，而不是 grep ——
+混淆后同名不同实现（H0.js 里有另一个 function Pee(e){let t=new Error(e);...}）。
+
+**写这个测试时踩的三个坑（都已修正并注释）**
+
+1. 全局去空白会把 `!text.includes(' ')` 变成 `!text.includes('')`
+   ⇒ 改为两侧都归一化后再比对
+2. 全局剥 // 注释会把 `'://'` 里的两个斜杠当行注释吃掉，
+   导致函数体被截断（`text.includes(':try{newURL(...)`）
+   ⇒ 改为只剥**行首**的 //
+3. 原版用双引号、我方用单引号 ⇒ 特征片段**不含引号**，只钉判定逻辑
+
+**验证**
+
+完整单测 2203/2203（+8 条）
+lint / format:check  ✅
+真浏览器 e2e        ⚠️ 环境不支持（平台限制，非代码问题）
 ## 0.0.290 — 2026-12-06
 
 test: 段落门槛的「与 e2e 同源」单测（+11 条）+ 改正我自己写错的两条期望。
