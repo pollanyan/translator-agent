@@ -24497,3 +24497,64 @@ class: "...tooltip..."                → 1 处，但那是 `${Re}-info-tooltip`
 - 完整单测 **2333/2333**
 - 完整 e2e **54/54**
 - 13 步门禁 + 双 tsc 全绿
+
+---
+
+## D-175 · 不复刻原版的多主机探测（`connectivity_check`）（v0.0.354）
+
+### 原版做什么
+
+`background.js` 的 `l7()`：
+
+```js
+function l7(e, t, r, n, a = !1, o = {}) {
+  let { syncCoreHostName: i = !0 } = o, s = Ty(t, n, r, o);
+  ...
+  // 对候选主机逐个探测：
+  for (let u of i) {
+    let l = `https://${s}.${u}/connectivity_check`, c;
+    try {
+      let d = new AbortController;
+      c = setTimeout(() => d.abort(), g7);
+      c = await n(l, { method: "GET", signal: d.signal });
+      ...
+```
+
+即：**对一组候选 API 主机（`api2` / `aigw1` / `ai` / `browser` / `dash` / `config` …）逐个发
+`/connectivity_check` 探测，选最快/可用的那个**。这是原版**自建后端**的容灾机制
+（`fc = ["root","api2","aigw1","ai","app","browser","dash","config","onboarding",
+"assets","analytics","lang-detect","s"]`）。
+
+### 本项目为什么不需要
+
+我方**不依赖原版的后端基础设施**：
+
+| 服务 | 我方端点 |
+|---|---|
+| Google | `translate.googleapis.com` / `translate-pa.googleapis.com`（Google 官方）|
+| Bing | `edge.microsoft.com/translate/translatetext`（Microsoft 官方）|
+| DeepL | `api-free.deepl.com/v2/translate`（DeepL 官方）|
+| Gemini | `generativelanguage.googleapis.com`（Google 官方）|
+| OpenAI 兼容 | 用户自填 `apiUrl` |
+
+**没有一个是我方自己的多主机集群** ⇒ 没有「选哪个主机」的问题 ⇒ 不需要探测。
+
+### 我方已有的等价保障
+
+| 能力 | 实现 |
+|---|---|
+| 请求超时 | `services/base.ts:165-172`（`AbortController` + `setTimeout`）|
+| 重试 | `services/base.ts` 的 retry 逻辑（指数退避）|
+| 失败降级 | `resolver.ts` 的 4 分支（free / builtin / catalog / custom）|
+
+### 定性
+
+**D-175（有意差异）**：不复刻多主机探测。原版该机制服务于「自建后端容灾」，
+本项目架构不涉及。SPEC §3.2 已排除「登录与会员」（原版后端的入口），
+该机制随之失去前提。
+
+### 附带：`AbortController` 计数差异（19 vs 3）的解读
+
+原版 19 处里：主机探测（多个）、请求超时（1）、批量调度（1）、
+fetch polyfill 的 signal 转发（多个）。我方 3 处覆盖了**同样的核心能力**
+（超时 + 取消），只是没有「多主机逐个探测」那部分。

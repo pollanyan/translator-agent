@@ -4,6 +4,47 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.354 — 2026-12-07
+
+docs: 第三轮扫描（background.js）+ 登记 D-175 不复刻多主机探测（ALIGNMENT D-175）。
+
+**原版做什么**
+
+background.js 的 l7()：对一组候选 API 主机（api2 / aigw1 / ai / browser / dash /
+config …）逐个发 /connectivity_check 探测，选最快/可用的那个。这是原版自建后端的
+容灾机制（fc 列表里 13 个主机名）。
+
+**本项目为什么不需要**
+
+我方不依赖原版的后端基础设施：
+  Google   translate.googleapis.com / translate-pa.googleapis.com（官方）
+  Bing     edge.microsoft.com/translate/translatetext（官方）
+  DeepL    api-free.deepl.com/v2/translate（官方）
+  Gemini   generativelanguage.googleapis.com（官方）
+  OpenAI   用户自填 apiUrl
+没有一个是我方自己的多主机集群 ⇒ 没有「选哪个主机」的问题 ⇒ 不需要探测。
+
+**我方已有的等价保障**
+
+  请求超时   services/base.ts:165-172（AbortController + setTimeout）
+  重试       services/base.ts 的指数退避
+  失败降级   resolver.ts 的 4 分支（free / builtin / catalog / custom）
+
+**定性**
+
+D-175（有意差异）：不复刻多主机探测。原版该机制服务于「自建后端容灾」，
+本项目架构不涉及。SPEC §3.2 已排除「登录与会员」（原版后端入口），
+该机制随之失去前提。
+
+**附带：AbortController 计数差异（19 vs 3）的解读**
+
+原版 19 处里：主机探测（多个）、请求超时（1）、批量调度（1）、
+fetch polyfill 的 signal 转发（多个）。我方 3 处覆盖了同样的核心能力
+（超时 + 取消），只是没有「多主机逐个探测」那部分。
+
+**验证**
+
+完整单测 2333/2333；13 步门禁全绿；版本 0.0.353 → 0.0.354
 ## 0.0.353 — 2026-12-07
 
 docs: 第二轮系统扫描 —— iframe / postMessage / CSS 类名（ALIGNMENT F-329）。
