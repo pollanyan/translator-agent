@@ -21645,3 +21645,89 @@ if (!existingBasicPage) { /* 首次才插入 */ }
 - 完整单测 **2313/2313**（+3）
 - 8 项门禁全绿
 - 真实浏览器 DOM 复验通过
+
+---
+
+## F-292 · 把 F-291 固化成 `test:ui` 门禁 + 全路由扫描（v0.0.317）
+
+### 背景
+
+F-291 修了「基本设置整段重复两遍」，但当时的 `test:ui` **本来就会报错**
+（2 条失败）—— 说明工具能发现，只是**不在这里跑**（`check` 的 11 步
+不含 `test:ui`，因为它在无 GUI/无 CFT 的环境下延时很长）。
+
+本轮做两件事，让它以后自动抓到同类问题：
+
+### ① 新增「无重复 panel」哨兵（`#general`）
+
+```js
+// tools/ui-smoke.mjs
+assertions.push(['无重复 panel（F-291）', dups.length === 0])
+```
+
+### ② 新增**全路由**扫描
+
+在真实浏览器里遍历侧栏全部 hash 路由（本机 11 个），每个路由断言
+`(data-section, panelClass)` 组合唯一：
+
+```js
+assertions.push([
+  `全路由无重复 panel（F-291，扫描 ${routeScan.routes.length} 个路由）`,
+  routeScan.dups.length === 0,
+])
+```
+
+实测扫描结果（11 路由，全部无重复）：
+
+| 路由 | panel 类 | section | 控件 |
+|---|---|---:|---:|
+| `#general` | general-page + webpage-page | 8 | 68 |
+| `#mouse_hover` | mouse-hover-page | 1 | 12 |
+| `#selection-translation` | selection-translation-page | — | — |
+| `#services` | services-page | — | 87 |
+| `#ai` | ai-page | — | 62 |
+| `#terms` | terms-page | — | 43 |
+| `#ai-refined` | ai-refined-page | — | — |
+| `#translation-rules` | rules-page | — | — |
+| `#shortcuts` | shortcuts-page | 3 | 10 |
+| `#import_export` | import-export-page | — | 11 |
+| `#about` | about-page | — | 6 |
+
+唯一需要覆盖的是 `(data-section, class)` 唯一性 —— **不是**断言数量。
+发放式重复（同一个类出现两次）在各路由上都已被证明不存在。
+
+### ③ 修掉一条**假失败**
+
+`基本设置卡片标题与原版一致` 在 `file://` 降级模式下必然失败 ——
+因为没有 `chrome.i18n`，`t()` 返回 key 本身（`src/ui/i18n.ts:79`
+的 `if (!raw) return key` 是**设计行为**，不是缺陷）。
+
+改为**分环境断言**：
+
+```js
+if (shape.hasChromeI18n) {
+  // 真实扩展：断言中文标题逐字一致
+} else {
+  // file:// 降级：降级为结构断言 —— 8 个标题非空且唯一
+  // 仍能抓「卡片重复 / 缺标题」这类真 BUG
+}
+```
+
+**注意**：降级断言**不是**放弃校验 —— 它仍然断言「8 个标题互不相同」，
+F-291 那种「整段重复」在这里会立刻暴露（重复的标题会变成
+`[A,B,…,A,B,…]`，`new Set().size !== 8`）。
+
+### 结果
+
+| 项 | 修前 | 修后 |
+|---|---:|---:|
+| options 断言 | 18/20 ❌ | **22/22 ✅** |
+| popup 断言 | 12/12 | 12/12 |
+| 全路由扫描 | — | **11 路由无重复** |
+
+### 验证
+
+- `npm run test:ui` **options 22/22 + popup 12/12 全通过**
+- 完整单测 **2313/2313**
+- `lint` / `format:check` / `tsc` / `verify:config` / `verify:i18n` /
+  `verify:parity` / `verify:snapshot` / `audit:doc-facts` 全绿

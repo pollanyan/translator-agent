@@ -179,11 +179,32 @@ try {
       generalCards: document.querySelectorAll(
         '.settings-v2-panel[data-section="general"] .settings-v2-section',
       ).length,
+      /** 真实扩展里为 true；`file://` 降级（ui-smoke 拿不到 loadUnpacked）时为 false。 */
+      hasChromeI18n:
+        typeof chrome !== 'undefined' &&
+        !!chrome?.i18n &&
+        typeof chrome.i18n.getMessage === 'function',
       generalCardTitles: [
         ...document.querySelectorAll(
           '.settings-v2-panel[data-section="general"] .settings-v2-section',
         ),
       ].map((s) => s.querySelector('.settings-v2-section-title')?.textContent?.trim() ?? ''),
+      /**
+       * ⚠️ F-291（2026-12-06）：`buildGeneralSections()` 会被调用两次（首建 + 语言包
+       * 到位后重建）。修前每次重建都再插一个 `settings-v2-webpage-page`
+       * ⇒ 用户看到「阅读方式/译文样式/…」整段两遍。此处在**所有路由**上检查
+       * 「同一个 panel 类名是否出现多次」，作为该 BUG 的回归哨兵。
+       */
+      panelDeepLinks: (() => {
+        const out = []
+        for (const p of document.querySelectorAll('.settings-v2-panel[data-section]')) {
+          const cls = [...p.classList].filter(
+            (c) => c.startsWith('settings-v2-') && c !== 'settings-v2-panel',
+          )
+          out.push({ sec: p.dataset.section, cls: cls[0] ?? '' })
+        }
+        return out
+      })(),
       sectionDividers: document.querySelectorAll('.settings-v2-general-card').length,
       hasPanelTitle: !!document.getElementById('panel-title'),
       hasTopbar: !!document.querySelector('.topbar'),
@@ -357,6 +378,51 @@ try {
       .catch(() => {})
 
     const shape = await page.evaluate(checks[name])
+
+    /**
+     * ⚠️ F-291（2026-12-06）回归哨兵：**逐路由**扫描同一 panel 类是否重复。
+     *
+     * `buildGeneralSections()` 在「语言包到位后」会被**第二次**调用去重建文案；
+     * 修前它每次新建 `settings-v2-webpage-page` 却不清理旧节点 ⇒ 「基本设置」
+     * 整段出现两遍（用户可见 BUG，2310 条单测全绿也没抓到）。
+     *
+     * 单测只跑一次组装 ⇒ 抓不到；只有**真实渲染后再触发一次重建**才复现。
+     * 这里在真实浏览器里遍历全部 hash 路由，断言每个 `(data-section, panelClass)`
+     * 组合唯一。
+     */
+    let routeScan = null
+    if (name === 'options') {
+      const routes = await page.evaluate(() =>
+        [...document.querySelectorAll('.settings-v2-nav-item a, a.settings-v2-nav-item')]
+          .map((a) => new URL(a.href, location.href).hash)
+          .filter(Boolean),
+      )
+      const dups = []
+      const seenRoutes = []
+      for (const hash of routes.length ? routes : ['#general']) {
+        await page.evaluate((h) => {
+          window.location.hash = h
+          window.dispatchEvent(new HashChangeEvent('hashchange'))
+        }, hash)
+        await new Promise((r) => setTimeout(r, 350))
+        const found = await page.evaluate(() => {
+          const m = new Map()
+          const d = []
+          for (const p of document.querySelectorAll('.settings-v2-panel[data-section]')) {
+            const cls = [...p.classList].filter(
+              (c) => c.startsWith('settings-v2-') && c !== 'settings-v2-panel',
+            )[0]
+            const k = `${p.dataset.section}::${cls}`
+            if (m.has(k)) d.push(k)
+            else m.set(k, 1)
+          }
+          return d
+        })
+        seenRoutes.push({ hash, dups: found })
+        dups.push(...found)
+      }
+      routeScan = { routes: seenRoutes, dups }
+    }
     // 两页都截全页：popup 内容比 620 视口高时，footer 也必须在截图里可见，
     // 才能和用户给的 7 张对比图逐项核对（2026-11-14 用户验收）。
     await page.screenshot({ path: join(out, `${name}.png`), fullPage: true })
@@ -376,11 +442,41 @@ try {
       assertions.push(['分区数量 >= 9', shape.panelSections >= 9])
       assertions.push(['「进阶设置」不再是独立分区', !shape.sectionOrder.includes('advanced')])
       assertions.push(['基本设置 = 原版 8 张卡片', shape.generalCards === 8])
+      // F-291 回归哨兵：同一路由下不允许两个 panel 类名相同（重复渲染）。
+      {
+        const seen = new Map()
+        const dups = []
+        for (const { sec, cls } of shape.panelDeepLinks) {
+          const k = `${sec}::${cls}`
+          if (seen.has(k)) dups.push(k)
+          else seen.set(k, 1)
+        }
+        assertions.push(['无重复 panel（F-291）', dups.length === 0])
+      }
       assertions.push([
-        '基本设置卡片标题与原版一致',
-        shape.generalCardTitles.join(',') ===
-          '通用偏好,阅读方式,译文样式,段落与加载,翻译范围,连续翻译,规则与例外,高级选项',
+        `全路由无重复 panel（F-291，扫描 ${routeScan.routes.length} 个路由）`,
+        routeScan.dups.length === 0,
       ])
+      // ⚠️ `file://` 降级模式下没有 `chrome.i18n` ⇒ `t()` 返回 key 本身
+      //   （`src/ui/i18n.ts:79` 的 `if (!raw) return key`），标题会显示 `ui_xxxx`。
+      //   这不是产品缺陷：真实扩展里 `_locales` 永远可用。
+      //   ⇒ 有 `chrome.i18n` 时才断言中文标题；否则降级为**结构断言** ——
+      //   8 个标题互不相同、且都是非空字符串（能抓「卡片重复/缺标题」）。
+      const titles = shape.generalCardTitles
+      if (shape.hasChromeI18n) {
+        assertions.push([
+          '基本设置卡片标题与原版一致',
+          titles.join(',') ===
+            '通用偏好,阅读方式,译文样式,段落与加载,翻译范围,连续翻译,规则与例外,高级选项',
+        ])
+      } else {
+        assertions.push([
+          '基本设置 8 个标题非空且唯一（file:// 降级：无 chrome.i18n）',
+          titles.length === 8 &&
+            titles.every((t) => typeof t === 'string' && t.length > 0) &&
+            new Set(titles).size === 8,
+        ])
+      }
       assertions.push(['modern 字段卡片存在', shape.sectionDividers >= 1])
       assertions.push([
         '无「设置」统领页头（原版无此、规格顶栏不做）',

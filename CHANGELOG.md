@@ -4,6 +4,57 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.317 — 2026-12-06
+
+test: 把 F-291 固化成 test:ui 门禁 + 全路由扫描（ALIGNMENT F-292）。
+
+**背景**
+
+F-291 修了「基本设置整段重复两遍」，但当时的 test:ui 本来就会报错（2 条失败）
+—— 说明工具能发现，只是不在这里跑（check 的 11 步不含 test:ui，
+因为它在无 GUI/无 CFT 的环境下延时很长）。
+
+本轮做两件事，让它以后自动抓到同类问题：
+
+**① 新增「无重复 panel」哨兵（#general）**
+  assertions.push(['无重复 panel（F-291）', dups.length === 0])
+
+**② 新增全路由扫描**
+
+在真实浏览器里遍历侧栏全部 hash 路由（本机 11 个），每个路由断言
+(data-section, panelClass) 组合唯一。实测 11 路由全部无重复。
+
+**③ 修掉一条假失败**
+
+基本设置卡片标题与原版一致 在 file:// 降级模式下必然失败 ——
+因为没有 chrome.i18n，t() 返回 key 本身（src/ui/i18n.ts:79 的
+if (!raw) return key 是设计行为，不是缺陷）。
+
+改为分环境断言：
+  hasChromeI18n 为真   → 断言中文标题逐字一致
+  hasChromeI18n 为假   → 降级为结构断言：8 个标题非空且唯一
+
+注意：降级断言不是放弃校验 —— 它仍然断言「8 个标题互不相同」，
+F-291 那种「整段重复」在这里会立刻暴露（重复的标题会让 Set size !== 8）。
+
+**结果**
+
+  options 断言   修前 18/20 ❌  →  修后 22/22 ✅
+  popup 断言     12/12          →  12/12
+  全路由扫描     —              →  11 路由无重复
+
+**顺带做的全界面检查**
+
+用真实浏览器逐个打开 11 个路由，采 panel 数 / 类名 / section 数 / 控件数：
+除 F-291 那个（已修）外，其余全部结构正确、无重复、无空白页。
+popup 也检查了：16 个按钮、布局正常（file:// 下 t() 显示 key 是环境限制）。
+
+**验证**
+
+npm run test:ui options 22/22 + popup 12/12 全通过
+完整单测 2313/2313
+lint / format:check / tsc / verify:config / verify:i18n / verify:parity /
+verify:snapshot / audit:doc-facts 全绿
 ## 0.0.316 — 2026-12-06
 
 fix: 真实产品 BUG ——「基本设置」整段重复两遍（ALIGNMENT F-291）。
