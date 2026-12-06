@@ -38,6 +38,10 @@ const {
   AI_MULTIPLE_PROMPT,
   AI_SUBTITLE_PROMPT,
 } = await import(join(root, 'src', 'shared', 'schema', 'ai-common-settings.ts'))
+// ⚠️ 划词提示词在**另一个模块**（`selection-prompts.ts`），别从 ai-common-settings 取。
+// `SELECTION_SYSTEM_PROMPT` 不在此导入：原版两处值不一致，该字段只在
+// 「generalRule 字段」段逐字比对（见下方 PROMPT_FIELDS 注释）。
+const { SELECTION_PROMPT } = await import(join(root, 'src', 'shared', 'selection-prompts.ts'))
 const { AI_LANG_OVERRIDES } = await import(
   join(root, 'src', 'shared', 'schema', 'ai-lang-overrides-data.ts')
 )
@@ -211,13 +215,31 @@ const SUPPORTED_SERVICES = {
   ],
 }
 
-/** 我们支持的提示词字段（逐字比对）。 */
+/**
+ * 我们支持的提示词字段（逐字比对）。
+ *
+ * ⚠️ 2026-12-06（F-251）：原版 `translationServices[*]` 里**共 8 个**含
+ * `prompt` 的字段，此前只比了 5 个 —— 漏掉 `selectionPrompt` /
+ * `selectionSystemPrompt`（两者已实现于 `src/shared/selection-prompts.ts`，
+ * 只是没进校验表）与 `keepGlossariesPrompt`（**本项目未实现**，见下方说明）。
+ *
+ * ⇒ 补齐前两个；`keepGlossariesPrompt` 保持不比对（未实现，比了必然失败）。
+ *   它属「AI 术语库保持占位符」的独立提示词，本项目术语库走的是
+ *   `translationServices[*].prompt` 路线，不单列该字段。
+ */
 const PROMPT_FIELDS = {
   systemPrompt: AI_SYSTEM_PROMPT,
   multipleSystemPrompt: AI_MULTIPLE_SYSTEM_PROMPT,
   prompt: AI_PROMPT,
   multiplePrompt: AI_MULTIPLE_PROMPT,
   subtitlePrompt: AI_SUBTITLE_PROMPT,
+  selectionPrompt: SELECTION_PROMPT,
+  // ⚠️ `selectionSystemPrompt` **不在此表**：原版自身两处值不一致 ——
+  // `generalRule.selectionTranslation.prompts.selectionSystemPrompt` 是 2515 字节，
+  // 而 `translationServices.ai.selectionSystemPrompt` 是 2270 字节（`zhipu` 又是 1639）。
+  // 本项目以 **`generalRule` 那份**为基准（它是划词翻译实际读取的路径，
+  // 见 `user-settings.ts:948`），该字段已在「generalRule 字段」段逐字比对。
+  // 若放进本表，会拿 `ai` 那份去比 ⇒ 必然失败且是**原版数据问题**，无意义。
 }
 
 // —— 1. 顶层字段 ——

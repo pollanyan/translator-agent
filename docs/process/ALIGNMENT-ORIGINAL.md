@@ -18961,3 +18961,80 @@ recovery-v1.35.4-unpack/wakaru-unpack/content_main/entry.js → telemetryGenerat
 ### 验证
 
 `check` **2170/2170**；`test:ui` **35/35**（控件数仍 414，开关仍在，只是禁用）。
+
+---
+
+## F-251 · 提示词逐字校验漏了 2 个字段；查证后确认实现是对的（v0.0.271）
+
+### 缺口
+
+SPEC 第 638 条要求「**系统提示词逐字一致**（由 DESIGN.md 定义的校验脚本自动比对）」。
+`scripts/verify-config-parity.mjs` 的 `PROMPT_FIELDS` 只比了 **5 个**：
+
+```
+systemPrompt / multipleSystemPrompt / prompt / multiplePrompt / subtitlePrompt
+```
+
+而原版 `translationServices[*]` 里**共 8 个**含 `prompt` 的字段 —— 漏掉：
+
+| 字段 | 状态 |
+|---|---|
+| `selectionPrompt` | 已实现（`SELECTION_PROMPT`），未进校验 |
+| `selectionSystemPrompt` | 已实现（`SELECTION_SYSTEM_PROMPT`），未进校验 |
+| `keepGlossariesPrompt` | **未实现**（零引用）|
+
+### 补齐 `selectionPrompt`
+
+加入 `PROMPT_FIELDS` 后立即通过：
+
+```
+原版: '[Content to Translate]:\n"{{text}}"'
+我方: '[Content to Translate]:\n"{{text}}"'      ✅
+```
+
+导入路径也踩了个坑：它在 `src/shared/selection-prompts.ts`，
+**不在** `ai-common-settings.ts`（后者是 AI 渲染提示词）。
+
+### `selectionSystemPrompt`：原版自身两处值不一致
+
+加入校验后立刻报失败：
+
+```
+提示词 selectionSystemPrompt
+  原版："字节级一致（原版 2270 字节）"
+  实现："不一致（实现 2515 字节）"
+```
+
+逐一核对原版的三处取值：
+
+| 位置 | 字节数 |
+|---|---:|
+| `generalRule.selectionTranslation.prompts.selectionSystemPrompt` | **2515** |
+| `translationServices.ai.selectionSystemPrompt` | 2270 |
+| `translationServices.zhipu.selectionSystemPrompt` | 1639 |
+
+⇒ **原版自身三个值互不相同。**
+
+我方实现的是 **2515 那份**（与 `generalRule` 一致）——
+而 `generalRule.selectionTranslation.prompts` 正是**划词翻译实际读取的路径**
+（`user-settings.ts:948`）⇒ **实现选择是对的**。
+
+⇒ 该字段只在「generalRule 字段」段逐字比对（已通过）；
+**不放进 `PROMPT_FIELDS`**（那里取 `translationServices.ai` 那份，比了必然失败，
+性质是原版数据矛盾，不是实现缺陷）。
+
+### `keepGlossariesPrompt`：未实现，如实记录
+
+原版 `translationServices.gemini.keepGlossariesPrompt`：
+
+```
+'Translate the text but keep placeholders like {{xxx}} in their original positions. '
+```
+
+本项目**零引用**。它属「AI 术语库保持占位符」的独立提示词；
+本项目术语库走 `translationServices[*].prompt` 路线，不单列该字段。
+**不加进校验表**（比了必然失败），也未假装实现。
+
+### 验证
+
+`verify:config` **✅ 全部通过**（170 项比对）；`check` **2170/2170**。

@@ -4,6 +4,55 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.271 — 2026-12-06
+
+提示词逐字校验漏了 2 个字段；查证后确认实现是对的（ALIGNMENT F-251）。
+
+**缺口**
+
+SPEC 第 638 条要求「系统提示词逐字一致」。`verify-config-parity.mjs` 的
+`PROMPT_FIELDS` 只比了 5 个，而原版 `translationServices[*]` 里共 8 个含 prompt 的字段：
+
+| 字段 | 状态 |
+|---|---|
+| selectionPrompt | 已实现，未进校验 |
+| selectionSystemPrompt | 已实现，未进校验 |
+| keepGlossariesPrompt | **未实现**（零引用）|
+
+**补齐 selectionPrompt**
+
+加入后立即通过：
+```
+原版: '[Content to Translate]:\n"{{text}}"'
+我方: '[Content to Translate]:\n"{{text}}"'      ✅
+```
+
+导入路径踩坑：它在 `src/shared/selection-prompts.ts`，
+不在 `ai-common-settings.ts`。
+
+**selectionSystemPrompt：原版自身两处值不一致**
+
+加入校验后报失败（原版 2270 vs 我方 2515）。逐一核对原版三处取值：
+
+| 位置 | 字节数 |
+|---|---:|
+| generalRule.selectionTranslation.prompts.selectionSystemPrompt | **2515** |
+| translationServices.ai.selectionSystemPrompt | 2270 |
+| translationServices.zhipu.selectionSystemPrompt | 1639 |
+
+⇒ 原版自身三个值互不相同。我方实现的是 **2515 那份**（与 generalRule 一致），
+而 generalRule.selectionTranslation.prompts 正是划词翻译**实际读取的路径**
+⇒ **实现选择是对的**。
+
+⇒ 该字段只在「generalRule 字段」段比对（已通过），不放进 PROMPT_FIELDS。
+
+**keepGlossariesPrompt：未实现，如实记录**
+
+原版 translationServices.gemini.keepGlossariesPrompt 本项目零引用。
+属「AI 术语库保持占位符」的独立提示词；本项目术语库走
+translationServices[*].prompt 路线。不加进校验表，也未假装实现。
+
+verify:config ✅ 全部通过（170 项比对）；check 2170/2170。
 ## 0.0.270 — 2026-12-06
 
 修：「协助改善用户体验」是假开关——承诺上报但零实现（ALIGNMENT F-250）。
