@@ -34,7 +34,19 @@ import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const strict = process.argv.includes('--strict')
 
-const DOCS = ['docs/delivery/SPEC.md', 'docs/delivery/DESIGN.md', 'README.md', 'CONTRIBUTING.md']
+const DOCS = [
+  'docs/delivery/SPEC.md',
+  'docs/delivery/DESIGN.md',
+  'README.md',
+  'CONTRIBUTING.md',
+  // ⚠️ 2026-12-06（F-280）：HANDOFF 顶部「当前状态」是 CLAUDE.md 明文要求
+  //   必须反映当前版本的段落。此前它停在 0.0.240（差 64 个版本），
+  //   却没有门禁能发现。纳入本审计的版本维度（C）即可自动抓。
+  'docs/process/HANDOFF.md',
+]
+/** HANDOFF 只审前 N 行（顶部状态块）。 */
+const HANDOFF_HEAD_LINES = 40
+
 const HISTORY_MARKERS = /历史|v1\.3[0-4]\.|已删除|旧基线|legacy|此前写/
 
 const problems = []
@@ -59,7 +71,13 @@ for (const rel of DOCS) {
     continue
   }
   const text = readFileSync(path, 'utf8')
-  const lines = text.split('\n')
+  const allLines = text.split('\n')
+  /**
+   * ⚠️ HANDOFF.md 是**几千行的轮次流水**，正文里的旧版本号 / 已删文件
+   * 都是**有效历史记录**（如「v0.0.43 那轮怎么修的」）。
+   * ⇒ 只审**顶部状态块**（CLAUDE.md 要求「顶部现状必须反映当前版本」）。
+   */
+  const lines = rel.endsWith('HANDOFF.md') ? allLines.slice(0, HANDOFF_HEAD_LINES) : allLines
 
   lines.forEach((line, i) => {
     // 历史段落豁免
@@ -87,7 +105,9 @@ for (const rel of DOCS) {
     }
 
     // C 版本（仅「当前」语境）
-    if (/当前版本|当前基线|现状|当前是/.test(line)) {
+    // ⚠️ HANDOFF 顶部写「版本 **0.0.N**」（不带「当前」字样）——
+    //   它本身就在「⚑ 当前状态」标题下。两种写法都要认。
+    if (/当前版本|当前基线|现状|当前是|^>\s*-\s*版本\s*\*?\*?\d/.test(line)) {
       for (const m of line.matchAll(/v?(\d+\.\d+\.\d+)/g)) {
         if (m[1] !== VERSION && /^0\.0\./.test(m[1])) {
           report('C', `${rel}:${i + 1} 声称当前版本 ${m[1]}，实际 ${VERSION}`)
