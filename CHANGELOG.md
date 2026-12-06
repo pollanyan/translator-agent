@@ -4,6 +4,47 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.319 — 2026-12-06
+
+docs: 自我复核 v0.0.318 的 12 条 UI 缺口定性 —— 抓出 1 条错误（ALIGNMENT F-293 ④）。
+
+**上轮说了什么**
+
+v0.0.318 把 12 个「原版有、我方未实现」的 CSS 类分成：
+  SPEC §3.2 排除 5 条 / 依赖已移除页 1 条 / 结构不同 6 条
+
+**本轮逐条查真实证据**
+
+  #  类                      上轮定性   复核证据                                     结论
+  7  rule-badge              结构不同   「自动翻译行为」列在 options/index.ts:2970    成立
+  8  rules-heading           结构不同   说明文字在 options.html:2448                 成立
+  9  shortcut-add            结构不同   「外接键盘/添加/指定翻译服务」我方均无         错误
+ 10  terms-extraction-title  结构不同   「显示已生效术语」在 options.html:1669/1678   成立
+ 11  translation-style-drawer 结构不同  「译文样式」卡完整（含 select#p-theme 主题下拉）成立
+ 12  action--primary         装饰类     我方用 settings-v2-primary-link               成立
+
+**#9 的准确定性（D-029）**
+
+原版「指定翻译服务」是独立 section（data-settings-target="shortcuts.services"），
+含「添加」按钮 + 服务选择 + 快捷键冲突提示 + 「无数据」空态。
+出厂 shortcuts 配置 12 个键全是固定动作，无服务切换列表 ⇒ 默认空态，
+用户需手动添加。
+
+不做理由：这是一个「默认无内容、需要用户手动建的编辑器」，
+依赖原版「按服务绑快捷键」的运行机制（content 侧要把快捷键映射到服务 ID）。
+按 SPEC 的高价值优先，登记为有意差异 D-029，不是「结构不同」这种含糊说法。
+
+**这次自我复核的价值**
+
+上轮用「结构不同」一句带过 6 条，其中 1 条其实是「整块没做」。
+含糊的定性会掩盖真实缺口 —— 每条都必须有具体证据（文件:行号），不能靠印象。
+
+**验证**
+
+只改文档，代码零改动
+完整单测 2313/2313
+lint / format:check / verify:config / verify:i18n / verify:parity / verify:snapshot 全绿
+版本 0.0.318 → 0.0.319
 ## 0.0.318 — 2026-12-06
 
 fix: dead-css-audit 误报修复 + 12 个真实 UI 缺口定性（ALIGNMENT F-293）。

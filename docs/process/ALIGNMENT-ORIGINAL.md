@@ -21783,12 +21783,13 @@ panel.classList.add(`settings-v2-${sectionId.replace(/_/g, '-')}-page`)
 | 6 | `settings-v2-input-setting-row` | `settingsV2.shortcuts.saveError` | **§3.2**：输入框翻译不实现（此行为其快捷键） |
 | 7 | `settings-v2-rule-badge` | `settingsV2.rules.behaviorColumn` =「自动翻译行为」 | 规则表的列徽标 —— 我方规则表用别的结构（`audit-ui-controls` 已验可达）|
 | 8 | `settings-v2-rules-heading` | `settingsV2.general.disabledWebsitesDescription` | 规则页标题块 —— 同上，结构不同 |
-| 9 | `settings-v2-shortcut-add` | `settingsV2.shortcuts.externalKeyboard` =「外接键盘」 | 快捷键「添加」按钮（原版用于外接键盘）|
+| 9 | `settings-v2-shortcut-add` | `settingsV2.shortcuts.services` =「指定翻译服务」+ `servicesDescription` =「为常用服务保留快捷切换入口，自定义项同时选择服务。」 | **v0.0.319 复核修正**：不是「结构不同」，是**整块未实现**。原版是独立 section（`data-settings-target="shortcuts.services"`），含「添加」按钮 + 服务选择 + 快捷键冲突提示 + 「无数据」空态。**出厂 `shortcuts` 配置里无服务切换列表 ⇒ 默认空态**，用户需手动添加。我方 `index.ts:647/759` 已注「不做」但未登记理由 ⇒ 本条定性为 **D-029（有意差异：低价值，默认空态的编辑器）** |
 | 10 | `settings-v2-terms-extraction-title` | `settingsV2.terms…highlightTerms` =「显示已生效术语」 | 术语页小节标题 —— 我方结构不同 |
 | 11 | `settings-v2-translation-style-drawer` | `settingsV2.webpage.previewError` | 翻译样式抽屉 —— 我方用别的容器 |
 | 12 | `settings-v2-action--primary` | （装饰类，非功能）| 原版主按钮配色修饰类；我方按钮用 `settings-v2-primary-link` 等 |
 
-**#7–#12 的共同点**：不是「功能缺失」，而是**载荷这些功能的 DOM 结构不同**
+**#7、#8、#10、#11、#12 的共同点**：不是「功能缺失」，而是**载荷这些功能的 DOM 结构不同**
+（#9 例外，见上 —— v0.0.319 复核发现它确实整块未实现，已改定性为 D-029）。
 （我方用简洁实现，原版用更复杂的子结构）。用户可见的能力都在
 （`audit:ui-controls` 8 维度全绿 + `verify:config` 808 规则 + `audit-config-consumers` 0 未定性）。
 ⇒ 这些 CSS 规则**可以删**（它们选择的选择器在我方 DOM 里不存在），
@@ -21800,3 +21801,29 @@ panel.classList.add(`settings-v2-${sectionId.replace(/_/g, '-')}-page`)
 - `dead-css-audit` 23 → **12**（7 模板误报 + 6 自造死码已删）
 - `npm run build` 通过（253 个类）
 - 单测 / 门禁待本轮末统一跑
+
+### ④ v0.0.319 自我复核：上轮 12 条定性逐条验证
+
+上轮（v0.0.318）说「#7–#12 不是功能缺失，是结构不同」。本轮**逐条查真实证据**：
+
+| # | 类 | 上轮定性 | 复核证据 | 结论 |
+|---|---|---|---|---|
+| 7 | `rule-badge` | 结构不同 | 「自动翻译行为」列在 `src/ui/options/index.ts:2970` | ✅ 成立 |
+| 8 | `rules-heading` | 结构不同 | 说明文字在 `public/options.html:2448` | ✅ 成立 |
+| **9** | **`shortcut-add`** | **结构不同** | **「外接键盘」「添加」「指定翻译服务」我方均无** | ❌ **错误** → 改 **D-029** |
+| 10 | `terms-extraction-title` | 结构不同 | 「显示已生效术语」在 `public/options.html:1669/1678`（真实开关 + aria-label）| ✅ 成立 |
+| 11 | `translation-style-drawer` | 结构不同 | 「译文样式」卡完整（`general-layout.ts:75`，含 `select#p-theme` 主题下拉）| ✅ 成立 |
+| 12 | `action--primary` | 装饰类 | 我方用 `settings-v2-primary-link` | ✅ 成立 |
+
+**#9 的准确定性（D-029）**：原版「指定翻译服务」是独立 section
+（`data-settings-target="shortcuts.services"`），含「添加」按钮 + 服务选择 +
+快捷键冲突提示 + 「无数据」空态。**出厂 `shortcuts` 配置 12 个键全是固定动作，
+无服务切换列表 ⇒ 默认空态**，用户需手动添加。
+
+不做理由：这是一个「默认无内容、需要用户手动建的编辑器」，
+依赖原版「按服务绑快捷键」的运行机制（content 侧要把快捷键映射到服务 ID）。
+按 SPEC 的高价值优先，登记为**有意差异 D-029**，不是「结构不同」这种含糊说法。
+
+> 这次自我复核的价值：上轮用「结构不同」一句带过 6 条，
+> **其中 1 条其实是「整块没做」**。含糊的定性会掩盖真实缺口 ——
+> 每条都必须有**具体证据**（文件:行号），不能靠印象。
