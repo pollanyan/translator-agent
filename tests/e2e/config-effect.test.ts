@@ -120,12 +120,28 @@ async function sw() {
 }
 
 async function setConfig(patch: Record<string, unknown>): Promise<void> {
+  // `generalRulePatch`：合并进现有 generalRule（部分更新），其余键原样透传。
+  const { generalRulePatch, ...rest } = patch as {
+    generalRulePatch?: Record<string, unknown>
+    [k: string]: unknown
+  }
   const popup = await env.browser.newPage()
   await popup.goto(`chrome-extension://${env.extId}/popup.html`, { waitUntil: 'domcontentloaded' })
-  const res = await popup.evaluate(async (p) => {
-    await chrome.runtime.sendMessage({ type: 'config:get', payload: { url: 'https://e.com/' } })
-    return chrome.runtime.sendMessage({ type: 'config:set', payload: { patch: p } })
-  }, patch)
+  const res = await popup.evaluate(
+    async (p) => {
+      const g = await chrome.runtime.sendMessage({
+        type: 'config:get',
+        payload: { url: 'https://e.com/' },
+      })
+      const body: Record<string, unknown> = { ...p }
+      if (p.generalRulePatch) {
+        body.generalRule = { ...(g?.data?.value?.generalRule ?? {}), ...p.generalRulePatch }
+        delete body.generalRulePatch
+      }
+      return chrome.runtime.sendMessage({ type: 'config:set', payload: { patch: body } })
+    },
+    { ...rest, ...(generalRulePatch ? { generalRulePatch } : {}) },
+  )
   assert.ok((res as { ok?: boolean })?.ok !== false, `config:set 应成功：${JSON.stringify(res)}`)
   await popup.close()
 }
@@ -234,6 +250,44 @@ describeE2E('配置 → 翻译联动（真浏览器）', () => {
     assert.ok(cap2.length > 0, '第二次应发出翻译请求')
     const tl2 = targetLangOf(cap2[0])
     assert.equal(tl2, 'zh-TW', `改配置后请求的 to 应为 zh-TW（实际 ${tl2}）`)
+  })
+
+  it('③ 改 translationTheme 后，译文元素带对应主题类（F-249 回归）', async () => {
+    const worker = await sw()
+    await worker.evaluate(CAPTURE_FETCH)
+
+    // 先设 none，翻译一次（此时 state.settings = none）
+    await setConfig({
+      translationService: 'bing',
+      translationMode: 'dual',
+      targetLanguage: 'zh-CN',
+    })
+    const page1 = await openFixture()
+    await translate(page1)
+    const noneClasses = await page1.evaluate(() => [
+      ...new Set(
+        [...document.querySelectorAll('[class*="translation-theme-opacity"]')].map(
+          (e) => e.className,
+        ),
+      ),
+    ])
+    await page1.close()
+    assert.equal(noneClasses.length, 0, '主题 none 时不应有 theme-opacity 类')
+
+    // 改成 opacity 后重译。若 `translatePage` 不写回 `state.settings`，
+    // `renderParagraph` 仍读旧的 none ⇒ 主题类不会出现（F-249）。
+    await setConfig({ generalRulePatch: { translationTheme: 'opacity' } })
+    const page2 = await openFixture()
+    await translate(page2)
+    const opacityClasses = await page2.evaluate(() => [
+      ...new Set(
+        [...document.querySelectorAll('[class*="translation-theme-opacity"]')].map(
+          (e) => e.className,
+        ),
+      ),
+    ])
+    await page2.close()
+    assert.ok(opacityClasses.length > 0, `改主题后应渲染 theme-opacity 类（实际 0 个）`)
   })
 
   it('② 改 translationMode 后，DOM 形态跟着变', async () => {

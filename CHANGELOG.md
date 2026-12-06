@@ -4,6 +4,57 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.265 — 2026-12-06
+
+撤回 F-249：state.settings 本来就会写回，上一轮是误判（ALIGNMENT 新增章节）。
+
+**决定性证据**
+
+`loadSettings()` 自己就写回 `state.settings`（`index.ts:604`）：
+
+```ts
+if (response?.ok === true && response.data?.value) {
+  state.settings = response.data.value      // ← 写回在这里
+  …
+  return state.settings
+}
+```
+
+⇒ `translatePage()` 里 `const settings = (await loadSettings()) ?? state.settings`
+拿到的同时，`state.settings` 已被更新。F-249 描述的「渲染仍用旧配置」**不成立**。
+
+**实证**
+
+临时删掉 v0.0.263 补的那行 `state.settings = settings`，重跑：
+
+```
+MT_E2E=1 node --test tests/e2e/config-effect.test.ts
+ℹ pass 3 · fail 0        ← 仍全过
+```
+
+⇒ 那行是**冗余的**。已还原为注释说明。
+
+**那为什么当初会看到「主题类一个都没有」**
+
+探针查错层：`translation-theme-*` 类按设计加在 **inner 层与 block-wrapper 层**，
+wrapper 自身只带 `notranslate immersive-translate-target-wrapper`。
+用全页 `[class*="translation-theme"]` 查询即可看到三个正确的类。
+
+**保留的产出**
+
+新增的 e2e（`config-effect.test.ts` ③）**保留** —— 它验证「改主题后译文元素
+带对应主题类」这一用户可感知行为，不依赖 F-249 的错误前提。
+
+**撤回记录**
+
+| 项 | 状态 |
+|---|---|
+| v0.0.263 的 `state.settings = settings` | 已删（冗余）|
+| v0.0.263 的 F-249 缺陷认定 | 撤回（误判）|
+| v0.0.264 的「真机验证通过」 | 部分有效（主题类确实渲染，但原因是 loadSettings 本就写回）|
+| `config-effect.test.ts` ③ | 保留 |
+
+`check` 2155/2155；`config-effect.test.ts` 3/3。
 ## 0.0.264 — 2026-12-06
 
 补上 F-249 的真机端到端验证：主题类确实渲染（ALIGNMENT F-249 更新）。
