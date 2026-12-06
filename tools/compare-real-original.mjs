@@ -83,7 +83,13 @@ async function probe(chromePath, extDir) {
     if (!sw) return { error: 'service_worker 未启动' }
     const extId = new URL(sw.url()).host
     const page = await browser.newPage()
-    await page.goto(`chrome-extension://${extId}/options.html`, { waitUntil: 'domcontentloaded' })
+    // ⚠️ 原版的 `options.html` 是个**判别器**：它会重定向到 `options-modern.html`
+    //   （React）或 `options-legacy.html`，但**有时不跳** ⇒ 读到旧版空壳
+    //   （实测同一脚本连跑 3 次：19 项 / 19 项 / 0 项）。
+    //   直接打开 modern 页可以稳定命中。
+    //   我方只有一个 options.html（hash 路由），保持原样。
+    const optionsPath = extDir === ORIG ? 'options-modern.html' : 'options.html'
+    await page.goto(`chrome-extension://${extId}/${optionsPath}`, { waitUntil: 'domcontentloaded' })
     // ⚠️ 原版是 React 懒挂载，固定 sleep 不可靠（实测同一配置下有时 19 项、有时 0 项）。
     // 轮询到导航出现为止。
     let waited = 0
@@ -153,26 +159,54 @@ async function probe(chromePath, extDir) {
         },
         href,
       )
-      await new Promise((r) => setTimeout(r, 900))
-      const titles = await safeEval(page, () => {
-        const visible = [...document.querySelectorAll('.settings-v2-panel')].filter(
-          (p) => !p.hidden && getComputedStyle(p).display !== 'none',
+      // ⚠️ 轮询到「当前路由确实切换了」再采 —— 原版 React 切页有动画/懒挂载
+      //   （实测固定 900ms 有时采到上一页的卡片）。
+      await page
+        .waitForFunction(
+          (h) => {
+            const active = document.querySelector('.settings-v2-nav-item.is-active')
+            if (active) {
+              const a =
+                active.getAttribute('href') || active.querySelector('a')?.getAttribute('href')
+              if (a === '#' + h) return true
+            }
+            // 我方不设 is-active 时退回 hash 判定
+            return location.hash === '#' + h
+          },
+          { timeout: 6000 },
+          href,
         )
-        const titles = []
-        for (const panel of visible) {
-          for (const s of panel.querySelectorAll('.settings-v2-section')) {
-            const t = s.querySelector('.settings-v2-section-title')?.textContent?.trim()
-            if (t) titles.push(t)
+        .catch(() => {})
+      await new Promise((r) => setTimeout(r, 700))
+      const titles = await safeEval(page, () => {
+        // 原版与我们的**页面组织不同**：
+        // - 我方：`div.settings-v2-panel > section.settings-v2-section`
+        //   卡片标题 = `.settings-v2-section-title`
+        // - 原版：`#services` 页是 `H1:沉浸式翻译` + 每服务一个 `H3:谷歌翻译`，
+        //   **没有 `.settings-v2-section`**（实测 sectionCount=0）
+        // ⇒ 两边都采「可见标题」，用同一口径（H1/H2/H3 + section-title）比较**文字**。
+        const out = []
+        const seen = new Set()
+        const push = (t) => {
+          const v = t.replace(/\s+/g, ' ').trim()
+          if (v && !seen.has(v)) {
+            seen.add(v)
+            out.push(v)
           }
         }
-        // 原版用 h2 作为卡片标题（无 .settings-v2-section）
-        if (titles.length === 0) {
-          for (const h of document.querySelectorAll('.settings-v2-main h2, .settings-v2-main h3')) {
-            const t = h.textContent.replace(/\s+/g, ' ').trim()
-            if (t && h.getBoundingClientRect().height > 2) titles.push(t)
-          }
+        for (const el of document.querySelectorAll(
+          '.settings-v2-panel:not([hidden]) .settings-v2-section-title',
+        )) {
+          if (el.getBoundingClientRect().height > 2) push(el.textContent)
         }
-        return titles
+        const main = document.querySelector('.settings-v2-main') || document.body
+        for (const el of main.querySelectorAll('h1, h2, h3')) {
+          // 跳过被隐藏 panel 里的标题
+          const hiddenPanel = el.closest('.settings-v2-panel[hidden]')
+          if (hiddenPanel) continue
+          if (el.getBoundingClientRect().height > 2) push(el.textContent)
+        }
+        return out
       })
       pages[href] = titles ?? []
     }
