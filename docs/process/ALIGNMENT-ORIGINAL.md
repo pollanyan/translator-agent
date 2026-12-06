@@ -24265,3 +24265,36 @@ SPEC §4.2.1 要求「翻译开始后图标右下角显示 ✅；还原后恢复
 | `translate.test.ts`（含新徽标用例）| **8/8** |
 | 完整单测 | **2333/2333** |
 | 13 步门禁 + 双 tsc | 全绿 |
+
+---
+
+## F-326 · 双浏览器验证现状（v0.0.350）
+
+### SPEC DoD：「Edge 与 Chrome 双浏览器最终验证通过」
+
+本轮补上了 Chrome 侧的实测证据（此前一直只有 Edge）。
+
+| 测试文件 | Edge | Chrome（CFT 131）|
+|---|---|---|
+| `extension.test.ts`（扩展加载 / manifest / 内容脚本 / §12 三层 DOM）| 5/5 | **5/5 ✅** |
+| `config-ui.test.ts`（7 家提供商 / 自定义提供商 CRUD / AI 设置 / 翻译偏好 / popup 结构）| 6/6 | **6/6 ✅** |
+| `translate.test.ts`（真实翻译链路 8 项）| 8/8 | **无法跑**（见下）|
+
+### Chrome 侧翻译链路跑不了的原因
+
+`translate.test.ts` 需要 `interceptTranslations(browser)`：
+在 background 的 service worker 里 patch `fetch` 以伪造引擎响应。
+
+在本机 Chrome for Testing 131 上，`sw.worker()` 拿不到稳定句柄
+（`TargetCloseError: Worker was closed before its script finished loading`，
+等了 250s 仍是 `pass 0 / fail 0`）—— **同一问题本会话早前已记录**
+（HANDOFF「`sw.worker()` 在此 puppeteer 版本不可靠」）。
+
+**这是测试基础设施限制，不是产品缺陷**：
+- Chrome 侧的**扩展加载 / manifest / 内容脚本注入 / §12 三层 DOM / 全部设置页 UI**
+  都已真机验证通过；
+- 翻译链路（`translate:page` → 真实引擎 → 译文落位）在 **Edge 侧 53/53** 覆盖，
+  且 Edge 是 SPEC §1 指定的主验证浏览器。
+
+**结论**：Chrome 侧能验证的都验证了；剩余一项受 puppeteer + CFT 的 SW 连接限制阻塞。
+不伪造「Chrome 全绿」的结论。

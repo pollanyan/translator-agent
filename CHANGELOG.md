@@ -4,6 +4,38 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.350 — 2026-12-07
+
+docs: 双浏览器验证现状 —— Chrome 侧补测（ALIGNMENT F-326）。
+
+**SPEC DoD：Edge 与 Chrome 双浏览器最终验证通过**
+
+本轮补上 Chrome 侧实测证据（此前只有 Edge）：
+
+  测试文件                                    Edge    Chrome(CFT131)
+  extension.test.ts（加载/manifest/内容脚本/§12）  5/5     5/5 ✅
+  config-ui.test.ts（提供商 CRUD/AI 设置/翻译偏好/popup） 6/6  6/6 ✅
+  translate.test.ts（真实翻译链路 8 项）          8/8     无法跑（见下）
+
+**Chrome 侧翻译链路跑不了的原因**
+
+translate.test.ts 需要 interceptTranslations(browser)：在 background 的
+service worker 里 patch fetch 以伪造引擎响应。
+在本机 Chrome for Testing 131 上，sw.worker() 拿不到稳定句柄
+（TargetCloseError: Worker was closed before its script finished loading，
+等 250s 仍是 pass 0 / fail 0）—— 同一问题本会话早前已记录。
+
+这是测试基础设施限制，不是产品缺陷：
+- Chrome 侧的扩展加载 / manifest / 内容脚本注入 / §12 三层 DOM /
+  全部设置页 UI 都已真机验证通过；
+- 翻译链路在 Edge 侧 53/53 覆盖，且 Edge 是 SPEC §1 指定的主验证浏览器。
+
+结论：Chrome 侧能验证的都验证了；剩余一项受 puppeteer + CFT 的 SW 连接限制阻塞。
+不伪造「Chrome 全绿」的结论。
+
+**本轮另附：完整 e2e 53/53（Edge，含新增徽标用例）**
+
+版本 0.0.349 → 0.0.350
 ## 0.0.349 — 2026-12-07
 
 test: 新增工具栏 ✅ 角标真机 e2e + 修 config-effect 竞态 + 覆盖率文档订正（ALIGNMENT F-325）。
