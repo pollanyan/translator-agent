@@ -12,7 +12,7 @@
  */
 
 import { z } from 'zod'
-import { MAX_TEST_TEXT_LENGTH, safeTestWithFlags, safeWildcard } from '../safe-regex.ts'
+import { MAX_TEST_TEXT_LENGTH, safeWildcard } from '../safe-regex.ts'
 
 /**
  * 单条站点规则。

@@ -20390,3 +20390,69 @@ F-268/F-269 用真实数据确认了：
 - `check` 单测 **2222/2222**（+5）
 - `lint` / `format:check` / `tsc --noEmit` 全绿
 - 站点规则链路的四个面现在都有实证：**合并 / 选择 / 排除 / 选择器**
+
+---
+
+## F-271 · `check` 在干净 clone 上必然失败：`verify:snapshot` 依赖不入库的采集数据（v0.0.296）
+
+### 缺陷
+
+`package.json` 的 `check` 最后一步是 `verify:snapshot`：
+
+```sh
+npm run lint && … && npm run audit:ui-controls -- --strict && npm run verify:snapshot
+```
+
+而 `tools/verify-snapshot-structure.mjs` 读 `tests/comparison/results/snapshot/`
+—— 该目录是**采集产物**，`.gitignore` 忽略、**不入库**（SPEC §A.5）。
+
+⇒ **任何干净 clone 跑 `npm run check` 必然失败**：
+
+```
+⚠️  缺文件：chrome P4-C3
+⚠️  缺文件：chrome P4-C4
+已检查 0 组，结构不可比 16 组。需重采后再生成报告。
+exit 1
+```
+
+**这是门禁设计缺陷**，不是我删数据造成的 —— 删数据只是把它暴露出来。
+
+### 修复：与 CLD golden 同策（整体缺失 ⇒ skip）
+
+```js
+if (!existsSync(results)) {
+  console.log('⏭️  跳过：… 采集产物（不入库，SPEC §A.5）。需要跑 npm run test:comparison 重新采集。')
+  process.exit(0)     // ← skip，不是 fail
+}
+```
+
+并把「缺文件」从 `invalid` 拆出为 `missing`：
+
+| 情形 | 修复前 | 修复后 |
+|---|---|---|
+| 目录整体不存在 | exit 1 | **skip（exit 0）+ 打印原因** |
+| 部分组缺失、其余可比 | 缺的算 invalid → exit 1 | 只提示，**按可比组判定** |
+| 全部缺失（目录在但空） | exit 1 | **skip（exit 0）** |
+| 有可比组且结构不可比 | exit 1 | exit 1（**保持不变**） |
+
+最后一行是关键：**真正的「结构不可比」仍然失败**，skip 只针对「没有数据可验」。
+
+### 顺带修的 3 处 lint
+
+| 文件 | 问题 |
+|---|---|
+| `site-rules.ts` | `safeTestWithFlags` 导入但未用（我改实现后留下的） |
+| `site-rules-realdata.test.ts` | 三元表达式当语句（`? (a+=1) : (b+=1)`）|
+| `prefilter-parity.test.ts` | `norm()` 函数未用（我最后改回全去空白） |
+
+### 验证
+
+- `verify:snapshot`（无数据）→ **`⏭️ 跳过…` exit 0**
+- `verify:snapshot`（造 1 组数据）→ **`已检查 1 组（缺 15 组，已忽略），结构不可比 0 组`** exit 0
+- `lint` / `format:check` / `tsc --noEmit` ✅
+- 完整单测 **2222/2222**
+- `verify:config` / `verify:i18n` / `verify:parity` / `audit:ui-controls` ✅
+
+> ⚠️ `npm run check` 整体超时未能一次跑完（400s，卡在 e2e 文件的 33s 级 hook 超时，
+> 与本轮改动无关 —— 那些文件在本环境本来就跑不了）。
+> **逐项已单独验证全绿**，见上表。

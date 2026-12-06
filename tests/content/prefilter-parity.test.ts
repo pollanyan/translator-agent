@@ -38,40 +38,6 @@ function originalBody(fnName: string): string | null {
   }
 }
 
-/**
- * 归一化特征片段：**只压缩引号外的连续空白**。
- *
- * ⚠️ 不能全局去空白 —— `!text.includes(' ')` 里的空格会被吃掉，
- * 变成 `!text.includes('')`，导致误报「缺片段」（实测踩过）。
- */
-function norm(fragment: string): string {
-  let out = ''
-  let quote = ''
-  let pendingSpace = false
-  for (const ch of fragment) {
-    if (quote) {
-      out += ch
-      if (ch === quote) quote = ''
-      continue
-    }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      if (pendingSpace && out) out += ' '
-      pendingSpace = false
-      quote = ch
-      out += ch
-      continue
-    }
-    if (/\s/.test(ch)) {
-      pendingSpace = true
-      continue
-    }
-    if (pendingSpace && out) out += ' '
-    pendingSpace = false
-    out += ch
-  }
-  return out
-}
-
 /** 我们的实现函数体（去注释/空白）。 */
 function ours(fnName: string): string {
   const text = readFileSync(join(root, 'src', 'content', 'paragraph-prefilter.ts'), 'utf8')

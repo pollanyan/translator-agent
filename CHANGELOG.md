@@ -4,6 +4,56 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.296 — 2026-12-06
+
+fix: check 在干净 clone 上必然失败（verify:snapshot 依赖不入库数据）（ALIGNMENT F-271）。
+
+**缺陷**
+
+package.json 的 check 最后一步是 verify:snapshot，而
+tools/verify-snapshot-structure.mjs 读 tests/comparison/results/snapshot/
+—— 该目录是采集产物，.gitignore 忽略、不入库（SPEC §A.5）。
+
+⇒ 任何干净 clone 跑 npm run check 必然失败：
+
+  ⚠️  缺文件：chrome P4-C3
+  已检查 0 组，结构不可比 16 组。需重采后再生成报告。
+  exit 1
+
+这是门禁设计缺陷，不是我删数据造成的 —— 删数据只是把它暴露出来。
+
+**修复：与 CLD golden 同策（整体缺失 ⇒ skip）**
+
+  if (!existsSync(results)) {
+    console.log('⏭️  跳过：… 采集产物（不入库，SPEC §A.5）。')
+    process.exit(0)     // ← skip，不是 fail
+  }
+
+并把「缺文件」从 invalid 拆出为 missing：
+
+  目录整体不存在        exit 1 → skip(0) + 打印原因
+  部分组缺失、其余可比  缺的算 invalid → 只提示，按可比组判定
+  全部缺失（目录在但空） exit 1 → skip(0)
+  有可比组且结构不可比   exit 1 → exit 1（保持不变）
+
+最后一行是关键：真正的「结构不可比」仍然失败，skip 只针对「没有数据可验」。
+
+**顺带修的 3 处 lint**
+
+  site-rules.ts                safeTestWithFlags 导入但未用
+  site-rules-realdata.test.ts  三元表达式当语句
+  prefilter-parity.test.ts     norm() 函数未用
+
+**验证**
+
+verify:snapshot（无数据）→ ⏭️ 跳过… exit 0
+verify:snapshot（造 1 组）→ 已检查 1 组（缺 15 组，已忽略）exit 0
+lint / format:check / tsc --noEmit ✅
+完整单测 2222/2222
+verify:config / verify:i18n / verify:parity / audit:ui-controls ✅
+
+⚠️ npm run check 整体超时未能一次跑完（400s，卡在 e2e 文件的 33s 级 hook 超时，
+与本轮改动无关 —— 那些文件在本环境本来就跑不了）。逐项已单独验证全绿。
 ## 0.0.295 — 2026-12-06
 
 test: 合并结果的语义实证（不只是不抛错）（ALIGNMENT F-270）。

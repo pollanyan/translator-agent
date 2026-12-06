@@ -136,7 +136,8 @@ describe('合并指令的语义（真实数据用量支撑）', () => {
       for (const r of rules) {
         for (const k of Object.keys(r)) {
           if (/\.add$/.test(k)) {
-            typeof r[k] === 'object' && !Array.isArray(r[k]) ? (addObj += 1) : (addArr += 1)
+            if (typeof r[k] === 'object' && !Array.isArray(r[k])) addObj += 1
+            else addArr += 1
           }
           if (/\.remove$/.test(k)) rem += 1
         }

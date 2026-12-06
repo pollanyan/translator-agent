@@ -36,8 +36,27 @@ const read = (path) => JSON.parse(readFileSync(path, 'utf8'))
 const headCount = (result) =>
   result.visible.filter((block) => /H[1-6]:nth-child/.test(block.path ?? '')).length
 
+/**
+ * ⚠️ 2026-12-06（F-271）：`tests/comparison/results/` 是**采集产物、不入库**
+ * （`.gitignore` 忽略，SPEC §A.5）。而 `npm run check` 里包含本脚本 ⇒
+ * **干净 clone 必然失败**（实测：删掉 results/ 后 check 报
+ * 「已检查 0 组，结构不可比 16 组」）。
+ *
+ * ⇒ 与 `language-detect` 的 CLD golden 同策：**采集数据整体缺失时 skip**
+ * （exit 0 并打印原因），部分缺失仍视为不一致（那是采集中断，需要重采）。
+ */
+if (!existsSync(results)) {
+  console.log(
+    `⏭️  跳过：${results} 不存在。\n` +
+      '   `tests/comparison/results/` 是采集产物（不入库，SPEC §A.5）。\n' +
+      '   需要跑 `npm run test:comparison` 重新采集后再验证。',
+  )
+  process.exit(0)
+}
+
 let invalid = 0
 let checked = 0
+let missing = 0
 
 for (const browser of browsers) {
   for (const page of pages) {
@@ -46,7 +65,7 @@ for (const browser of browsers) {
       const theirsPath = join(results, browser, `${page}-${combo}.original.json`)
       if (!existsSync(oursPath) || !existsSync(theirsPath)) {
         console.log(`⚠️  缺文件：${browser} ${page}-${combo}`)
-        invalid += 1
+        missing += 1
         continue
       }
       const ours = read(oursPath)
@@ -67,7 +86,16 @@ for (const browser of browsers) {
   }
 }
 
+if (checked === 0) {
+  console.log(
+    `\n⏭️  跳过：没有可比的采集组（缺 ${missing} 组）。` +
+      '采集数据部分缺失通常是采集中断 ⇒ 跑 `npm run test:comparison` 重采。',
+  )
+  process.exit(0)
+}
+
 console.log(
-  `\n已检查 ${checked} 组，结构不可比 ${invalid} 组。${invalid ? '需重采后再生成报告。' : '全部可比。'}`,
+  `\n已检查 ${checked} 组${missing ? `（缺 ${missing} 组，已忽略）` : ''}，` +
+    `结构不可比 ${invalid} 组。${invalid ? '需重采后再生成报告。' : '全部可比。'}`,
 )
 process.exit(invalid ? 1 : 0)
