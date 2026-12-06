@@ -4,6 +4,65 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.323 — 2026-12-06
+
+fix: options-modern 的 bootstrap() 异步链也无 catch（ALIGNMENT F-297）。
+
+**发现方式**
+
+F-296 修完 popup 后，顺着同一模式查其余入口：
+
+  入口                       调用                        有 catch？
+  popup/index.ts             void init()                 ❌ 已修（F-296）
+  options-modern/index.ts    void (async () => {…})()    ❌ 本次修
+  options/index.ts           void init()                 ✅ 内部有兜底
+
+**为什么 options-modern 这条更隐蔽**
+
+bootstrap() 是同步函数，先 buildShell()（同步建外壳），再起一个
+void (async () => {...})() 做文案重建（applyShellLocale → ensureZhKeyLookup
+→ retranslateNav → retranslateRowCopies → rebuildGeneralCardsForLocale → applyI18n）。
+
+外壳已建好 ⇒ 页面看起来完全正常（11 导航 / 12 panel / 351 控件全在）、不报任何错。
+但异步链一旦在 applyShellLocale() 抛错（无 chrome.runtime 时 fetch(_locales/…) 失败），
+后面 5 步全不执行 ⇒ 卡片标题/行标题停在首建时的形态、语言覆盖表没生效
+⇒ 部分文案是 key 或中文（英文用户看到中文）。
+
+**修法**
+
+})().catch(error => console.error('[options] 文案重建失败', error))
+
+与 popup 一致：详细原因只进控制台（F-213 禁止把 error.message 写进可见元素）。
+这里连固定文案都不加 —— 外壳已经可用，给用户一个「文案没重译」的提示反而更困惑。
+
+**新增 tests/ui/init-error-handling.test.ts（3 条，静态断言）**
+
+运行时测法已在 F-296 做过（真机 pageErrors: []），但慢且依赖真实浏览器。
+这里防的是一个极易复发的结构性错误：有人加了 void someAsync() 却忘 .catch()。
+
+  1. popup 有 void init().catch(，且不存在裸 void init()
+  2. options-modern 有 })() 之后的 .catch(
+  3. options 保留 ui_72f524f1 兜底（它 rely on 内部错误显示，不走 catch）
+
+已做注入验证：把 options-modern 的 catch 去掉 ⇒ 2/3；恢复后 3/3。
+
+**真机复验**
+
+构建后打开 file:///…/dist/options.html：pageErrors: []、11 导航 / 12 panel /
+351 控件全在 —— 无未处理 rejection。
+
+**三个入口的错误处理现状**
+
+  popup            #status 显示「面板初始化失败，请重新打开或重启浏览器」
+  options-modern   外壳可用 + 控制台报错（文案可能未重译）
+  options          .settings-v2-status 显示「无法显示当前配置，请关闭后重试。」
+
+**验证**
+
+init-error-handling.test.ts 3/3（修复后）/ 2/3（修复前）
+完整单测 2317/2317（+3）
+8 项门禁全绿；真实浏览器 pageErrors: []
+版本 0.0.322 → 0.0.323
 ## 0.0.322 — 2026-12-06
 
 fix: popup void init() 无错误处理 —— 失败时静默半死（ALIGNMENT F-296）。

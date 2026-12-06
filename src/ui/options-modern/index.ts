@@ -1547,7 +1547,16 @@ function bootstrap(): void {
     rebuildGeneralCardsForLocale()
     if (!alive()) return
     applyI18n(document)
-  })()
+  })().catch((error: unknown) => {
+    // ⚠️ 2026-12-06（F-297）：此前是裸 `void (async () => {…})()` —— 语言包/文案
+    //   重建链一旦抛错（例如无 `chrome.runtime` 时 `fetch(_locales/…)` 失败、
+    //   `chrome.storage` 不可用），**后半段重建全部不执行且无任何提示**。
+    //   外壳（`buildShell()`，同步）已完成 ⇒ 页面**看起来正常但文案停在
+    //   首建时的价值**，或部分卡片标题仍是 key。
+    //   （同类缺陷：popup 的裸 `void init()`，见 F-296。）
+    //   与 popup 一致：详细原因只进控制台，界面给固定文案。
+    console.error('[options] 文案重建失败', error)
+  })
 }
 
 /**
