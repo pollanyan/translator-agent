@@ -31,6 +31,7 @@ import {
 } from './catalog-source.ts'
 import { STORAGE_KEYS } from '../../shared/constants.ts'
 import { parseCustomProviders } from '../../shared/schema/custom-provider.ts'
+import { aiCommonSettingsSchema } from '../../shared/schema/ai-common-settings.ts'
 import { LANGUAGES, languageLabel, languageName, orderLanguages } from '../../shared/languages.ts'
 import { INTERFACE_LANGUAGES, isInterfaceLanguage } from '../../shared/interface-languages.ts'
 import { normalizeLangCode } from '../../shared/lang.ts'
@@ -4565,7 +4566,18 @@ async function importConfig(file: File): Promise<void> {
     }
     extras[STORAGE_KEYS.customProviders] = checked.providers
   }
-  if (payload.aiCommonSettings) extras[STORAGE_KEYS.aiCommonSettings] = payload.aiCommonSettings
+  // ⚠️ 2026-12-07（F-315）：与 `customProviders` 同理 —— 导入的 `aiCommonSettings`
+  //   此前**零校验**直接写。虽然 `getAiSettings()` 有 `safeParse` 兜底
+  //   （坏数据只会让 AI 设置回出厂值，不丢其他数据），但**写路径就该严格**：
+  //   校验失败的条目不该进 storage，否则会在下一次读取时静默降级。
+  if (payload.aiCommonSettings !== undefined) {
+    const checked = aiCommonSettingsSchema.safeParse(payload.aiCommonSettings)
+    if (!checked.success) {
+      setIeStatus(`${t('ui_54418891')}（AI 通用设置：${checked.error.issues[0]?.message ?? ''}）`)
+      return
+    }
+    extras[STORAGE_KEYS.aiCommonSettings] = checked.data
+  }
   if (Object.keys(extras).length > 0) await chrome.storage.local.set(extras)
   setIeStatus(t('ui_425516b3'))
   await loadGeneral()

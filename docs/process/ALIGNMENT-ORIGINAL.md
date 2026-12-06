@@ -23383,3 +23383,67 @@ if (payload.customProviders !== undefined) {
 - 完整单测 **2333/2333**（+3）
 - 真实扩展：坏文件被拒 + 用户 provider 完好 + 状态栏说明原因
 - 13 步门禁全绿
+
+---
+
+## F-315 · 导入的 `aiCommonSettings` 同样绕过校验（F-314 的同类，低危）（v0.0.340）
+
+### 缺陷
+
+F-314 修了 `customProviders` 的导入校验，但同一段代码里的 `aiCommonSettings`
+**仍然直接写**：
+
+```ts
+if (payload.aiCommonSettings) extras[STORAGE_KEYS.aiCommonSettings] = payload.aiCommonSettings
+```
+
+### 危害评估（比 F-314 低）
+
+| 维度 | `customProviders`（F-314）| `aiCommonSettings`（本轮）|
+|---|---|---|
+| 坏的后果 | **整个 provider 数组被丢弃** ⇒ 用户的 AI 服务全没了 | 下一次读取时回**出厂 AI 设置** |
+| 是否有读兜底 | `parseCustomProviders` 逐条跳过 | `getAiSettings` 有 `safeParse` 兜底 |
+| 影响面 | 所有 AI 服务配置 | 只有 AI 通用开关（助手/上下文/批参数）|
+
+⇒ **不是数据丢失级**（其他配置不受影响），但**写路径就该严格**：
+校验失败的条目不该进 storage，否则会在下一次读取时静默降级 ——
+用户「导入成功」却发现 AI 设置全变成出厂值。
+
+### 修复
+
+```ts
+if (payload.aiCommonSettings !== undefined) {
+  const checked = aiCommonSettingsSchema.safeParse(payload.aiCommonSettings)
+  if (!checked.success) {
+    setIeStatus(`${t('ui_54418891')}（AI 通用设置：${checked.error.issues[0]?.message ?? ''}）`)
+    return   // 原数据不动
+  }
+  extras[STORAGE_KEYS.aiCommonSettings] = checked.data
+}
+```
+
+### 修复后实测
+
+```json
+{ "providers": ["good"],
+  "status": "配置格式错误（AI 通用设置：Invalid input: expected boolean, received string）" }
+```
+
+### 值得肯定的一处：`setAiSettings` 本来就是对的
+
+```ts
+// config-store.ts:288
+const parsed = aiCommonSettingsSchema.safeParse({ ...current.settings, ...patch })
+if (!parsed.success) {
+  return { settings: current.settings, diagnostics }   // ← 返回**当前**设置，不覆盖
+}
+```
+
+**这是唯一一个在 F-312 之前就做对的写路径** —— 校验失败返回当前值而非出厂值。
+（`setSettings` / `restoreHistory` 都是返回出厂值，那才是缺陷。）
+
+### 验证
+
+- 真实扩展：坏的 `aiCommonSettings` 被拒，`providers` 完好，状态栏说明原因
+- 完整单测 **2333/2333**
+- 13 步门禁全绿

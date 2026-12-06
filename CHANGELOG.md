@@ -4,6 +4,48 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.340 — 2026-12-07
+
+fix: 导入的 aiCommonSettings 同样绕过校验（F-314 的同类，低危）（ALIGNMENT F-315）。
+
+**缺陷**
+
+F-314 修了 customProviders 的导入校验，但同一段代码里的 aiCommonSettings
+仍然直接写：extras[STORAGE_KEYS.aiCommonSettings] = payload.aiCommonSettings
+
+**危害评估（比 F-314 低）**
+
+  customProviders（F-314）  坏的后果：整个 provider 数组被丢弃 ⇒ AI 服务全没了
+                            读兜底：parseCustomProviders 逐条跳过
+  aiCommonSettings（本轮）  坏的后果：下一次读取时回出厂 AI 设置
+                            读兜底：getAiSettings 有 safeParse 兜底
+                            影响面：只有 AI 通用开关
+
+⇒ 不是数据丢失级，但写路径就该严格。用户「导入成功」却发现 AI 设置全变出厂值。
+
+**修复**
+
+导入前用 aiCommonSettingsSchema.safeParse 校验，失败整体拒绝 + 状态栏说明原因。
+
+**修复后实测**
+
+  { providers: ["good"],
+    status: "配置格式错误（AI 通用设置：Invalid input: expected boolean, received string）" }
+
+**值得肯定的一处：setAiSettings 本来就是对的**
+
+  const parsed = aiCommonSettingsSchema.safeParse({ ...current.settings, ...patch })
+  if (!parsed.success) return { settings: current.settings, diagnostics }
+
+这是唯一一个在 F-312 之前就做对的写路径 —— 校验失败返回**当前**设置而非出厂值。
+（setSettings / restoreHistory 都是返回出厂值，那才是缺陷。）
+
+**验证**
+
+真实扩展：坏的 aiCommonSettings 被拒，providers 完好，状态栏说明原因
+完整单测 2333/2333
+13 步门禁全绿
+版本 0.0.339 → 0.0.340
 ## 0.0.339 — 2026-12-07
 
 fix: 导入绕过所有校验 —— 脏数据抹掉全部 AI 服务配置（ALIGNMENT F-314）。
