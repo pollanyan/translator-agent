@@ -4,6 +4,61 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.344 — 2026-12-07
+
+fix: 「原文与目标语言相同时仍翻译」行：隐藏 select 污染行文本（ALIGNMENT F-319）。
+
+**发现方式**
+
+tools/audit-options-vs-original.mjs 的 diff 报：
+划词翻译 → 「结果行为」卡我方多两行「仍然翻译 / 跳过不翻译」，原版 0 行。
+
+**根因**
+
+我方把配置载体 <select id="sel-same-lang">（F-155 把下拉降级为隐藏载体）
+留在了 <label> 内部。hidden 只影响布局，不影响 textContent —— <option> 的文本
+照样计入 label.textContent。原版这一行是纯 <input type=checkbox role=switch>。
+
+⇒ 我方行被读成「原文与目标语言相同时仍翻译 适合…场景 仍然翻译 跳过不翻译」，
+提取器把两个 <option> 当成了两行标题。
+
+**试过但不够的修法**
+
+aria-hidden="true" 加到 <select> —— 无效。它只影响 a11y 树，不影响 textContent。
+补 aria-label（原版有）—— 必要但不充分，单独加不行。
+
+**修复：把 <select> 移出 <label>**
+
+<label>
+  <span><strong>…</strong><small>…</small></span>
+  <span class="settings-v2-switch-row settings-v2-selection-switch">
+    <input type="checkbox" id="sel-same-lang-switch" role="switch"
+           aria-label="原文与目标语言相同时仍翻译" />
+  </span>
+</label>
+<select id="sel-same-lang" hidden aria-hidden="true">…</select>
+
+脚本仍按 id 读写，绑定逻辑不变。
+
+**真机验证**
+
+① 行文本对齐：
+  原版 原文与目标语言相同时仍翻译适合需要改写或解释同语言内容的场景
+  我方 原文与目标语言相同时仍翻译 适合需要改写或解释同语言内容的场景
+
+② audit 工具重跑：结果行为卡两侧都是 []（不再有伪行）。
+
+③ 功能未被破坏（真机点击）：
+  { before: { sel:"always", checked:true },
+    after:  { sel:"skip",   checked:false },
+    savedField: "enableWhenSameLanguage=false", synced: true }
+开关点击 → 隐藏载体同步 → 配置写入，全链路正常。
+
+**验证**
+
+完整单测 2333/2333
+13 步门禁全绿
+版本 0.0.343 → 0.0.344
 ## 0.0.343 — 2026-12-07
 
 fix: 「翻译网页标题」行缺说明文字 + 开关行缺 settings-v2-switch-setting 修饰类（ALIGNMENT F-318）。

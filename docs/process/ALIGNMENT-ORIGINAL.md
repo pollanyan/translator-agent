@@ -23679,3 +23679,97 @@ will be translated`，`zh` 用原版 `翻译后同步更新浏览器标签页标
 - 完整单测 **2333/2333**
 - `verify:i18n` **591 键 / 0 死键**
 - 13 步门禁全绿 + 双 tsc
+
+---
+
+## F-319 · 「原文与目标语言相同时仍翻译」行：隐藏 `<select>` 污染行文本（v0.0.344）
+
+### 发现方式
+
+`tools/audit-options-vs-original.mjs` 的 diff 报：
+`划词翻译` → 「结果行为」卡**我方多两行**「仍然翻译 / 跳过不翻译」，原版 0 行。
+
+### 根因
+
+我方把配置载体 `<select id="sel-same-lang">`（F-155 把下拉降级为隐藏载体）
+**留在了 `<label>` 内部**：
+
+```html
+<label class="settings-v2-selection-result-row" ...>
+  <span><strong>原文与目标语言相同时仍翻译</strong><small>适合…</small></span>
+  <span class="settings-v2-switch-row">
+    <select id="sel-same-lang" hidden>            ← 在 label 里
+      <option value="always">仍然翻译</option>
+      <option value="skip">跳过不翻译</option>
+    </select>
+    <input type="checkbox" id="sel-same-lang-switch" role="switch" />
+  </span>
+</label>
+```
+
+**`hidden` 只影响布局，不影响 `textContent`** —— `<option>` 的文本照样计入
+`label.textContent`。原版这一行是**纯** `<input type=checkbox role=switch>`：
+
+```html
+<label class="settings-v2-selection-result-row" data-settings-target="selection-translation.same-language">
+  <span><strong>原文与目标语言相同时仍翻译</strong><small>适合需要改写或解释同语言内容的场景</small></span>
+  <span class="settings-v2-switch-row settings-v2-selection-switch">
+    <input type="checkbox" role="switch" aria-label="原文与目标语言相同时仍翻译">
+  </span>
+</label>
+```
+
+⇒ 我方行被读成
+`原文与目标语言相同时仍翻译 适合…场景 仍然翻译 跳过不翻译`，
+提取器把两个 `<option>` 当成了两行标题。
+
+### 试过但不够的修法
+
+- `aria-hidden="true"` 加到 `<select>` —— **无效**。它只影响 a11y 树，
+  **不影响 `textContent`**，提取器与真实 DOM 文本仍被污染。
+- 补 `aria-label`（原版有）—— 必要但不充分，单独加不行。
+
+### 修复：把 `<select>` **移出 `<label>`**
+
+```html
+<label ...>
+  <span><strong>…</strong><small>…</small></span>
+  <span class="settings-v2-switch-row settings-v2-selection-switch">
+    <input type="checkbox" id="sel-same-lang-switch" role="switch"
+           aria-label="原文与目标语言相同时仍翻译" />
+  </span>
+</label>
+<select id="sel-same-lang" hidden aria-hidden="true">
+  <option value="always">仍然翻译</option>
+  <option value="skip">跳过不翻译</option>
+</select>
+```
+
+脚本仍按 `id` 读写，绑定逻辑不变（`selSameLangSwitch.change` → `selSameLang.value` → `saveSelectionSettings()`）。
+
+### 真机验证
+
+**① 行文本对齐**（`textContent`）：
+
+| | 文本 |
+|---|---|
+| 原版 | `原文与目标语言相同时仍翻译适合需要改写或解释同语言内容的场景` |
+| 我方 | `原文与目标语言相同时仍翻译 适合需要改写或解释同语言内容的场景` |
+
+**② audit 工具重跑**：`结果行为` 卡两侧都是 `[]`（不再有伪行）。
+
+**③ 功能未被破坏**（真机点击）：
+
+```json
+{ "before": { "sel": "always", "checked": true },
+  "after":  { "sel": "skip",   "checked": false },
+  "savedField": "enableWhenSameLanguage=false",
+  "synced": true }
+```
+
+开关点击 → 隐藏载体同步 → 配置写入，**全链路正常**。
+
+### 验证
+
+- 完整单测 **2333/2333**
+- 13 步门禁全绿

@@ -2101,15 +2101,26 @@
                     <small data-i18n="ui_605da8e7">适合需要改写或解释同语言内容的场景</small>
                   </span>
                   <span class="settings-v2-switch-row settings-v2-selection-switch">
-                    <!-- ⚠️ 载体仍是 `<select id="sel-same-lang">`（`options.js` 按 id
-                         读写 always/skip）⇒ 降级为隐藏载体，可见开关由脚本同步。 -->
-                    <select id="sel-same-lang" hidden>
-                      <option value="always" data-i18n="ui_8c1b5e72">仍然翻译</option>
-                      <option value="skip" data-i18n="ui_4d9e7a36">跳过不翻译</option>
-                    </select>
-                    <input type="checkbox" id="sel-same-lang-switch" role="switch" />
+                    <input
+                      type="checkbox"
+                      id="sel-same-lang-switch"
+                      role="switch"
+                      aria-label="原文与目标语言相同时仍翻译"
+                    />
                   </span>
                 </label>
+                <!-- ⚠️ 2026-12-07（F-319）：隐藏的 `<select>` **必须移出 `<label>`**。
+                     原版这一行是纯 `<input type=checkbox role=switch>`，行文本只有
+                     「标题 + 说明」。而 `<select>` 即使 `hidden`，其 `<option>` 文本
+                     仍计入父节点的 `textContent` ⇒ 实测 label 变成
+                     「原文与目标语言相同时仍翻译 适合…场景 仍然翻译 跳过不翻译」，
+                     提取器会把它当成「多了两行」（`仍然翻译` / `跳过不翻译` 被当成行标题）。
+                     `aria-hidden` 只影响 a11y 树、**不影响 textContent** ⇒ 不够。
+                     移出 label 后，可见/可访问文本与原版一致，脚本仍按 id 读写。 -->
+                <select id="sel-same-lang" hidden aria-hidden="true">
+                  <option value="always" data-i18n="ui_8c1b5e72">仍然翻译</option>
+                  <option value="skip" data-i18n="ui_4d9e7a36">跳过不翻译</option>
+                </select>
               </fieldset>
             </section>
             <!--
