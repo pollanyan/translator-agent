@@ -5671,9 +5671,13 @@ F-067（第二行）后**仍缺**；更关键的是**整个顶层配置 `transla
 ## F-069 · 设置页「更多进阶设置」语言列表块 + popup 抽屉 footer（v0.0.53）
 
 **背景**：
-- F-068 落地时留了一条待补项：原版 options 页在**基本设置**卡里有「更多进阶设置」折叠面板，
+- ~~F-068 落地时留了一条待补项：原版 options 页在**基本设置**卡里有「更多进阶设置」折叠面板，
   面板内有 5 个列表块，其中两个是**语言**块（「总是翻译的语言」/「永不翻译的语言」），
-  本项目当时只有 popup 抽屉里的单语言开关 ⇒ 批量配置语言（原版支持多选）无入口。
+  本项目当时只有 popup 抽屉里的单语言开关 ⇒ 批量配置语言（原版支持多选）无入口。~~
+  **现状（v0.0.315 复核）：不是缺口。** `moreAdvancedSettings` 在 v1.35.4 **只出现在
+  `options.js`（旧版页面）**，`options_v2.js`（modern）**零出现** —— 原版在新版页面
+  已移除该折叠面板。本项目的目标是复刻 v1.35.4 的 modern 页面 ⇒ 不需要它。
+  （多语言批量配置在 modern 页的「语言规则」`#translation-rules` 里。）
 - 原版 popup 的 More 抽屉底部还有一行 footer（「问题反馈」+「自定义网站设置」），
   本项目抽屉没有 footer ⇒ 少了「跳到设置页做站点/语言配置」的入口。
 
@@ -8012,8 +8016,11 @@ c("section", { "data-settings-target": "selection-translation.rules", children: 
   浏览器内置 `window.speechSynthesis` 朗读译文（原版用远端 TTS ⇒ 音色/语言
   可能有差异，属有意差异）。开关 `sel-auto-read` 是真开关，非空壳。
 - `settingsV2.selection.same-language`（原文与目标语言相同时仍翻译）—— ✓ 有。
-- 原版 `settingsV2.selection.result`（结果行为）—— 原版有独立的「结果行为」段
-  ⇒ 我们只有同语言开关。
+- ~~原版 `settingsV2.selection.result`（结果行为）—— 原版有独立的「结果行为」段
+  ⇒ 我们只有同语言开关。~~
+  **现状（v0.0.315 复核）：已实现** —— `settings-v2-selection-result-card` /
+  `settings-v2-selection-result-row`（`src/styles/options-modern.css:4596-4598`，
+  F-151 续完成）。
 
 ## F-103 · 「基本设置」页的**文案**对齐原版 v1.35.4 v2（v0.0.88）
 
@@ -16236,7 +16243,7 @@ const synthesis = window.speechSynthesis
 | 模块 | 行数 | 处理 |
 |---|---:|---|
 | `src/content/mouse-hover/locate.ts` | 271 | **本轮补 5 条** |
-| `src/content/selection/capture.ts` | 169 | 待补（依赖 canvas API，见下） |
+| `src/content/selection/capture.ts` | 169 | ~~待补（依赖 canvas API，见下）~~ → **现状（v0.0.307 起）：已由 F-282 补 15 条**，「依赖 canvas API」的定性也不准确（4 个函数里 3 个完全可测，只有 `selectableRects` 需真布局） |
 
 ### 补的测试（`tests/content/mouse-hover-locate.test.ts`，5 条）
 
@@ -18849,7 +18856,10 @@ menuOpenOptions            設定ページを開く
 2. 或**明确降级**：把非中文/英文语言的界面声明为「English fallback」，
    并在文档里写清（不是假装支持 22 语言）；
 3. 或用原版 locale 的**同名 key** 取译文 —— 但需先建立 key 映射表
-   （我方 `ui_xxx` ↔ 原版 `settingsV2.xxx`），这项工作尚未做。
+   （我方 `ui_xxx` ↔ 原版 `settingsV2.xxx`），~~这项工作尚未做~~ →
+   **现状（v0.0.306 起）：已由 F-281 完成**，产物在
+   `docs/process/i18n-key-mapping.json`（404 条映射，覆盖率 69%），
+   生成器 `tools/map-i18n-keys.mjs`（`--check` 已进 `check` 门禁）。
 
 ### 验证
 
@@ -21504,3 +21514,44 @@ F-288 说「定性错误、有真实缺口」，本轮量证说「缺口存在�
 也都不是「必须补」（那是没量证的教条）。
 
 **判定必须由测量支撑** —— 这条记录的是测量本身。
+
+---
+
+## F-290 · 清扫 `ALIGNMENT` 里 5 处过时的「待补 / 尚未做」标记（v0.0.315）
+
+### 起因
+
+F-281 / F-282 补完两项后，原文的「待补」描述**没回填** —— 读者照旧文档
+会得出「还没做」的错误结论。本轮逐条核实并加「现状」指针。
+
+### 5 处逐条
+
+| 行号 | 原文标记 | 复核结论 | 处理 |
+|---|---|---|---|
+| 18852 | 「key 映射表……这项工作**尚未做**」 | **已做**：F-281，`i18n-key-mapping.json` 404 条 / 69% | 加现状指针 |
+| 16239 | `selection/capture.ts`「**待补**（依赖 canvas API）」 | **已补**：F-282，15 条；且「canvas API」的说法不准确 | 加现状指针 + 纠正理由 |
+| 5674 | 「更多进阶设置」折叠面板**待补** | **不是缺口**：`moreAdvancedSettings` 在 v1.35.4 **只在 `options.js`（旧版）**，`options_v2.js` 零出现 ⇒ modern 页已移除 | 划掉 + 说明 |
+| 8009 | `selection.result`（结果行为）「我们只有同语言开关」 | **已实现**：`settings-v2-selection-result-card`（`options-modern.css:4596-4598`，F-151 续） | 划掉 + 指针 |
+| 8009 同段 | `selection.auto-read`（自动朗读）「未实现 TTS」 | 该条**本就已标过时**（v0.0.86 起用 `speechSynthesis`）| 无需改 |
+
+### 「更多进阶设置」这条值得记一笔
+
+它是我**差点误判为缺口**的一条：
+
+1. 我方确实没有该折叠面板；
+2. `rg moreAdvancedSettings` 在 v1.35.4 副本里**有 4 处命中** —— 看起来「原版有」；
+3. 但拆开看：**3 处在 `options.js`（旧版 UMD 页面）、1 处在 locale**，
+   `options_v2.js`（modern 页面，我们的复刻目标）**零出现**。
+
+⇒ 原版在 v1.35.4 的 modern 页里**自己删掉了**这个面板。
+判断「原版有没有某 UI」时，**必须先确认它在哪个 bundle 里** ——
+`options.js` 是旧版遗留，`options_v2.js` 才是复刻目标。
+
+> 这与 F-215 的教训同源：**locale 有文案 ≠ 功能存在**。
+> 现在再加一条：**`options.js` 有实现 ≠ modern 页有该功能**。
+
+### 验证
+
+- 只改文档，代码零改动
+- `npx prettier` 通过
+- 版本 `0.0.314` → `0.0.315`
