@@ -4,6 +4,60 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.314 — 2026-12-06
+
+docs: shouldDeferTranslationCommit 量证后定案不实现（ALIGNMENT F-289 / D-028）。
+
+F-288 把 longHtmlTextLength 的定性从「效果低」纠正为「有真实缺口」。
+本轮顺着缺口量证，结论推翻了「缺口必须补」的假设。
+
+**原版机制**
+
+mit()（entry.js:22827-22841）判定 shouldDeferTranslationCommit，为真时译文
+不立即写 DOM，而是进三个优先级队列（ao），由 iit() 按 commitBudgetMs = 12
+分片提交，user-blocking 用 requestAnimationFrame 抢占。
+
+默认配置下的触发条件（adaptiveRenderPressureState 出厂不存在）：
+队列积压 ≥ 8 条 / 含悬停翻译 / 长即时 HTML / 整页文本 > 500000 且 immediate。
+
+**量证（真实 Chromium，无头）**
+
+一次性插入 N 个译文 wrapper（<font.imt-target> > font + 约 60 字中文）：
+
+  N      插入        含强制布局
+  100    0.00 ms     2 ms
+  200    0.00 ms     2 ms
+  300    0.00 ms     3 ms
+  500    0.00 ms     5 ms
+
+300 段 ≈ 3 ms，远低于长任务阈值 50 ms。
+
+**我方落位循环有无布局抖动？**
+
+无。getBoundingClientRect / getComputedStyle 只出现在采集期
+（index.ts:1645 / 2831-2835），落位循环（约 2704-2760 行）不读布局
+⇒ 无读写交替 ⇒ 无 thrashing。
+
+**判定：D-028（有意差异）—— 不实现渲染提交调度器**
+
+  它要解决的问题（长任务）在我方不存在          300 段 3 ms
+  它的核心价值是优先级公平性（rAF 抢占）        我方批量 flush() 无多优先级竞争
+  加代码只会增加复杂度与回归风险                方案 B 是在解不存在的问题
+
+longHtmlTextLength 这个字段仍照原版声明（出厂 500000）并计入 verify:config。
+未消费的原因从此有了量证依据，不再是含糊的「效果低」。
+
+**为什么这条重要**
+
+F-288 说「定性错误、有真实缺口」，本轮量证说「缺口存在但不可观察」。
+两者都不对的是「效果低」（没证据的敷衍），也都不是「必须补」（没量证的教条）。
+
+判定必须由测量支撑 —— 这条记录的是测量本身。
+
+**产出**
+
+docs/process/RENDER-COMMIT-PLAN.md（162 行，方案评估 + 量证 + 定案）
+版本 0.0.313 → 0.0.314
 ## 0.0.313 — 2026-12-06
 
 docs: verify:parity 剩余 5 个「真缺口」定性逐条复核（ALIGNMENT F-288）。
