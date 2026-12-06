@@ -24,6 +24,7 @@
 
 import { createRequire } from 'node:module'
 import { existsSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -34,6 +35,35 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const EXT = join(root, 'dist')
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1]
+
+/**
+ * 起一个本地 HTTP 服务供翻译链路测试用。
+ *
+ * ⚠️ 不能用 `file://` 或 `data:`：
+ * - `file://` 需要用户在扩展详情页手动勾「允许访问文件网址」；
+ * - `data:` 不在 `content_scripts.matches` 里（`<all_urls>` 不含 data）。
+ * ⇒ 必须用真实 `http://`。
+ */
+function startServer() {
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>probe</title></head>
+<body><article>
+<h1>Hello World</h1>
+<p id="p1">The quick brown fox jumps over the lazy dog.</p>
+<p id="p2">This is a second paragraph for translation testing.</p>
+</article></body></html>`
+  return new Promise((done) => {
+    const server = createServer((req, res) => {
+      if (req.url === '/probe.html') {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+        res.end(html)
+      } else {
+        res.writeHead(404)
+        res.end('nope')
+      }
+    })
+    server.listen(0, '127.0.0.1', () => done({ server, port: server.address().port }))
+  })
+}
 
 /** 找一个支持 `--load-extension` 的 Chrome for Testing。 */
 function findChrome() {
@@ -60,6 +90,8 @@ const check = (label, ok, detail = '') => {
   results.push({ label, ok, detail })
   console.log(`  ${ok ? '✅' : '❌'} ${label}${detail ? ' — ' + detail : ''}`)
 }
+
+const { server, port } = await startServer()
 
 const browser = await puppeteer.launch({
   executablePath: chromePath,
@@ -134,8 +166,106 @@ try {
   check('标题不是未本地化的 ui_ 键', noRawKey)
 
   check('panel 不重复（F-291）', info.panels === 2, `实测 ${info.panels}`)
+
+  // ③ popup 在真实扩展上下文里可用（这是 `file://` 永远测不到的）
+  const popup = await browser.newPage()
+  await popup.goto(`chrome-extension://${extId}/popup.html`, { waitUntil: 'domcontentloaded' })
+  await new Promise((r) => setTimeout(r, 2500))
+  const p1 = await popup.evaluate(() => {
+    const texts = [...document.querySelectorAll('button')]
+      .map((b) => b.textContent.trim())
+      .filter(Boolean)
+    const more = [...document.querySelectorAll('button')].find((b) =>
+      b.textContent.includes('更多功能'),
+    )
+    more?.click()
+    return { texts, hasMore: !!more }
+  })
+  await new Promise((r) => setTimeout(r, 500))
+  const p2 = await popup.evaluate(() => ({
+    drawerOpen: document.getElementById('more-drawer')?.hidden === false,
+    items: [...document.querySelectorAll('#more-drawer button, #more-drawer a')]
+      .map((x) => x.textContent.trim())
+      .filter(Boolean),
+  }))
+
+  // 主按钮文案：真实 chrome.i18n 下应是「翻译 (⌥+⇧+T)」而不是 ui_ key
+  const mainBtn = p1.texts.find((t) => t.startsWith('翻译')) ?? ''
+  check('popup 主按钮文案已本地化', /^翻译/.test(mainBtn), mainBtn)
+  check('popup 主按钮带快捷键标注', /⌥|Alt/i.test(mainBtn), mainBtn)
+  check('「更多功能」抽屉能打开', p2.drawerOpen)
+  check(
+    '抽屉条目已本地化（非 ui_ 键）',
+    p2.items.length > 0 && p2.items.every((t) => !/^ui_[0-9a-f]{8}$/.test(t)),
+    p2.items.slice(0, 4).join(' / '),
+  )
+
+  // ④ chrome.storage 真实可写（真实扩展上下文独有）
+  const storageOk = await popup.evaluate(async () => {
+    try {
+      await chrome.storage.local.set({ __probe__: 1 })
+      const got = await chrome.storage.local.get('__probe__')
+      await chrome.storage.local.remove('__probe__')
+      return got.__probe__ === 1
+    } catch {
+      return false
+    }
+  })
+  check('chrome.storage 真实可读写', storageOk)
+
+  // ⑤ 真实翻译链路（本会话最重要的一项：此前从未在真实扩展里跑过）
+  //
+  // 用真实 http 页面（`file://` 需要用户手动勾「允许访问文件网址」，不可靠）。
+  // 在 content script 的**隔离世界**里发 `translate:page`，然后断言页面真的
+  // 出现了双语译文。这一步同时验证：content 注入 → 消息通道 → 服务调用 →
+  // 渲染落位，整条链路。
+  const trPage = await browser.newPage()
+  const trCdp = await trPage.createCDPSession()
+  const trCtxs = []
+  await trCdp.send('Runtime.enable')
+  trCdp.on('Runtime.executionContextCreated', ({ context }) => {
+    trCtxs.push({ id: context.id, origin: context.origin || '' })
+  })
+  await trPage.goto(`http://127.0.0.1:${port}/probe.html`, { waitUntil: 'load' })
+  await new Promise((r) => setTimeout(r, 3000))
+
+  const trExt = trCtxs.find((c) => c.origin.startsWith('chrome-extension://'))
+  check('content script 注入了隔离世界', !!trExt, trExt ? `ctx ${trExt.id}` : '未找到')
+
+  if (trExt) {
+    const beforeLen = await trPage.evaluate(() => document.body.innerHTML.length)
+    const started = await trCdp.send('Runtime.evaluate', {
+      expression: `chrome.runtime.sendMessage({ type: 'translate:page', payload: { toPageEnd: true } })
+        .then(r => JSON.stringify(r)).catch(e => JSON.stringify({ err: String(e).slice(0,120) }))`,
+      contextId: trExt.id,
+      awaitPromise: true,
+      returnByValue: true,
+    })
+    const parsed = JSON.parse(started.result.value || '{}')
+    check('translate:page 被接受', parsed.ok === true, started.result.value?.slice(0, 80))
+
+    await new Promise((r) => setTimeout(r, 8000))
+    const trAfter = await trPage.evaluate(() => ({
+      htmlLen: document.body.innerHTML.length,
+      wrappers: document.querySelectorAll('[class*="immersive-translate"]').length,
+      text: document.body.innerText,
+    }))
+    check(
+      '页面 DOM 增长（译文已落位）',
+      trAfter.htmlLen > beforeLen + 300,
+      `${beforeLen} → ${trAfter.htmlLen}`,
+    )
+    check('出现译文 wrapper', trAfter.wrappers > 0, `${trAfter.wrappers} 个`)
+    // 原文仍在 + 有中文译文 ⇒ 双语对照
+    check(
+      '双语对照：原文与译文并存',
+      /Hello World/.test(trAfter.text) && /[\u4e00-\u9fff]/.test(trAfter.text),
+      trAfter.text.replace(/\s+/g, ' ').slice(0, 90),
+    )
+  }
 } finally {
   await browser.close()
+  server.close()
 }
 
 const failed = results.filter((r) => !r.ok)

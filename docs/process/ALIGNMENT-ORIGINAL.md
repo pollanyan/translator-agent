@@ -22457,3 +22457,68 @@ F-267 当时没做这个对照实验，把「扩展不合法」误判成「浏�
 - 新增 `tests/ui/locale-keys-valid.test.ts` **2/2**（注错后 1/2，证明能抓）
 - 完整单测 **2323/2323**（+2）
 - `check` **13 步**全绿
+
+---
+
+## F-303 · **真实翻译链路首次在真实扩展里跑通**（`e2e-real` 16/16）（v0.0.329）
+
+### 背景
+
+F-302 修掉 `_locales` 非法 key 后扩展才第一次真的被 Chrome 加载。之后
+`test:e2e:real` 从 6 条扩到 **16 条**，覆盖的全是 `file://` 降级下**测不到**的东西。
+
+### 排查过程中排除的三个「假故障」
+
+| 现象 | 误判 | 真相 |
+|---|---|---|
+| 页面里 `chrome.runtime` 为 `undefined` | 以为 content script 没注入 | **`page.evaluate` 跑在 MAIN world**，content script 在**隔离世界**。用 CDP `Runtime.executionContextCreated` 才看得到 |
+| `data:` 页面无隔离世界 | 以为扩展坏了 | `<all_urls>` **不含 `data:`** |
+| `file://` 页面无隔离世界 | 以为扩展坏了 | 扩展默认**不访问文件网址**（需用户手动勾选）|
+
+> ⇒ 三者都是**测试方法**问题，不是产品缺陷。差点记成 bug。
+
+### 关键突破：在隔离世界里发消息
+
+```js
+cdp.send('Runtime.evaluate', {
+  expression: `chrome.runtime.sendMessage({type:'translate:page', payload:{toPageEnd:true}})`,
+  contextId: 隔离世界ID,   // ← 关键
+  awaitPromise: true,
+})
+```
+
+### 实测结果（真实扩展 + 真实 Chrome + 真实网络）
+
+```
+translate:page → {"ok":true,"data":{"started":true}}
+DOM: 168 → 2134
+wrapper: 9 个
+text:  "Hello World  你好，世界
+        The quick brown fox jumps over the lazy dog.
+        那只敏捷的棕色狐狸跳过了懒狗。
+        This is a second paragraph for translation testing.
+        这是关于翻译测试的第二段。"
+```
+
+**整条链路一次跑通**：content 注入 → 消息通道 → Google 翻译服务 → 双语渲染落位。
+
+### `e2e-real` 现在覆盖 16 项
+
+| 组 | 项数 | 内容 |
+|---|---:|---|
+| 扩展加载 | 1 | Chrome 接受扩展（SW 启动）|
+| options 真实渲染 | 5 | `chrome.i18n` 可用 / 8 张卡 / 标题中文逐字对原版 / 非 `ui_` 键 / panel 不重复 |
+| popup 真实渲染 | 4 | 主按钮本地化 / 快捷键标注 / 抽屉能开 / 抽屉条目本地化 |
+| storage | 1 | `chrome.storage` 真实读写 |
+| **翻译链路** | **5** | content 注入隔离世界 / `translate:page` 被接受 / DOM 增长 / wrapper / **双语对照** |
+
+### 新增本地 HTTP 服务
+
+测试页必须走真实 `http://`（`file://` 要用户勾权限、`data:` 不在 matches 里）。
+脚本内置 `createServer`，随机端口，用完即关 —— **不依赖外部进程**。
+
+### 验证
+
+- `test:e2e:real` **16/16**
+- `check` **13 步**全绿
+- 完整单测 **2323/2323**
