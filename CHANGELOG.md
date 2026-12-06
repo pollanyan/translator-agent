@@ -4,6 +4,51 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.333 — 2026-12-06
+
+test: 真实翻译质量并排比对的结论 + e2e-real 扩到 19 项（ALIGNMENT F-307）。
+
+**已拿到的证据（我方）**
+
+真实扩展上下文（CFT131）+ 真实 Google 翻译服务，同一测试页：
+  translate:page → {"ok":true,"data":{"started":true}}
+  waited: 1000ms   wrappers: 24
+  译文：产品更新 / 我们很高兴宣布一项新功能… / 更快的页面加载 / 更好的内存使用率 / 版本 / 日期
+覆盖 h1 / p / li / th / td 五种节点，全部正确落位。
+
+**原版侧受阻（三个已确认原因）**
+
+1. 首启强制 onboarding（opens onboarding.immersivetranslate.com/.../step-1/），
+   未完成前不翻译
+2. onboarding 是远端页面，本地无法标记完成（状态在远端服务）
+3. content 只响应 background 的 tabs.sendMessage；从页面侧 sendMessage 返回
+   undefined，从 SW 侧又被 puppeteer 的 sw.worker() 连接问题阻塞
+
+**结论**
+
+「原版 vs 我方 实时翻译逐段对比」在本机不可行（不是能力不足，
+是原版首启流程需要真实用户交互）。这条不引入回归风险：
+翻译质量的既有判据不变 —— SPEC §8 的 32/32 快照矩阵
+（COMPARISON-REPORT-SNAPSHOT.md），它用离线夹具 + 已采集的原版译文，
+不依赖实时原版运行。
+
+**e2e-real 扩到 19 项（新增节点类型覆盖）**
+
+  th Version → 中文         ✅ Version 版本
+  td December 2026 → 中文   ✅ 2026年12月
+  li Faster page loading    ✅
+
+两个断言写错的坑（都踩了）：
+1. 2.0 这种纯数字不该被翻译 —— 原版与我方都跳过（正确行为），别断言它变中文
+2. 原文与译文都含 2026 —— /December\s*2026\s*[中文]/ 会匹配到第一个 2026 后卡住
+   ⇒ 改成找唯一形态 \d{4}年\d{1,2}月
+
+**验证**
+
+test:e2e:real 19/19
+check 13 步全绿
+完整单测 2326/2326
+版本 0.0.332 → 0.0.333
 ## 0.0.332 — 2026-12-06
 
 docs: 7 个设置页逐行并排比对 —— 零真缺口（ALIGNMENT F-306）。

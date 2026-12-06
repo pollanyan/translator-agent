@@ -50,6 +50,8 @@ function startServer() {
 <h1>Hello World</h1>
 <p id="p1">The quick brown fox jumps over the lazy dog.</p>
 <p id="p2">This is a second paragraph for translation testing.</p>
+<ul><li>Faster page loading</li><li>Better memory usage</li></ul>
+<table><tr><th>Version</th><th>Date</th></tr><tr><td>2.0</td><td>December 2026</td></tr></table>
 </article></body></html>`
   return new Promise((done) => {
     const server = createServer((req, res) => {
@@ -261,6 +263,30 @@ try {
       '双语对照：原文与译文并存',
       /Hello World/.test(trAfter.text) && /[\u4e00-\u9fff]/.test(trAfter.text),
       trAfter.text.replace(/\s+/g, ' ').slice(0, 90),
+    )
+    // 节点类型覆盖：h1 / p / li / th / td 都要译到。只测 `<p>` 会漏掉
+    // 表格与列表的落位逻辑 —— 那是 `renderParagraph()` 里最容易出问题的分支
+    // （实测：表格单元格若落位错，会整行串到下一格）。
+    const flat = trAfter.text.replace(/\s+/g, ' ')
+    check(
+      '表格表头已翻译（th: Version → 中文）',
+      /Version\s*[\u4e00-\u9fff]/.test(flat),
+      (flat.match(/Version[^A-Za-z]{0,12}/) ?? [''])[0],
+    )
+    // ⚠️ 两个坑（都踩过）：
+    //   1. `2.0` 这种**纯数字不该被翻译** —— 别断言它变中文；
+    //   2. 原文里也有 `2026`（`December 2026` 与 `2026年12月`）⇒
+    //      `/December\s*2026\s*[\u4e00-\u9fff]/` 会匹配到**第一个** 2026 然后失败。
+    //      ⇒ 改成直接找「中文年份」这个唯一形态。
+    check(
+      '表格单元格已翻译（td: December 2026 → 2026年12月）',
+      /\d{4}\s*年\s*\d{1,2}\s*月/.test(flat),
+      (flat.match(/\d{4}\s*年[^A-Za-z]{0,6}/) ?? [''])[0],
+    )
+    check(
+      '列表项已翻译（li）',
+      /(Faster page loading|Better memory usage)[\s\S]{0,30}?[\u4e00-\u9fff]/.test(flat),
+      (flat.match(/(Faster|Better)[^A-Za-z]{0,20}/) ?? [''])[0],
     )
   }
 } finally {

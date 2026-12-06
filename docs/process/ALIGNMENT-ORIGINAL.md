@@ -22719,3 +22719,81 @@ for (const entry of BUILTIN_PROVIDER_CATALOG) {
 - 只改文档（无代码改动）
 - `check` 13 步全绿
 - 完整单测 **2326/2326**
+
+---
+
+## F-307 · 真实翻译质量并排比对 —— 我方通过，原版侧受限于首启流程（v0.0.333）
+
+### 已拿到的证据（我方）
+
+真实扩展上下文（CFT131）+ 真实 Google 翻译服务，同一测试页：
+
+```js
+translate:page → {"ok":true,"data":{"started":true}}
+waited: 1000ms   wrappers: 24
+译文（节选）：
+  产品更新 / 我们很高兴宣布一项新功能，让阅读更加轻松。 / 本次发布包含性能和稳定性的改进。
+  更快的页面加载 / 更好的内存使用率 / 版本 / 日期 / 2026年12月
+```
+
+页面文本（双语对照）：
+```
+Product Update  产品更新
+We are excited to announce a new feature that makes reading easier.
+我们很高兴宣布一项新功能，让阅读更加轻松。
+...
+Version  版本  Date  日期
+2.0  December 2026  2026年12月
+```
+
+**覆盖了 h1 / p / li / th / td 五种节点类型**，全部正确落位。
+
+### 原版侧受阻（三个已确认原因）
+
+| # | 阻碍 | 证据 |
+|---|---|---|
+| 1 | **首启强制 onboarding** | 扩展启动即打开 `onboarding.immersivetranslate.com/zh-CN/intro/tutorial/step-1/`，未完成前不翻译 |
+| 2 | onboarding 是**远端页面** | 本地无法标记完成（状态在远端服务）|
+| 3 | content 只响应 **background 的 `tabs.sendMessage`** | 从页面侧 `chrome.runtime.sendMessage({type:'translatePage'})` 返回 `undefined`；从 SW 侧发又被 puppeteer 的 `sw.worker()` 连接问题阻塞 |
+
+### 结论
+
+**「原版 vs 我方 实时翻译逐段对比」在本机不可行**（不是能力不足，是原版首启流程需要真实用户交互）。
+
+⇒ 这条**不引入回归风险**：翻译质量的既有判据不变 ——
+`SPEC §8` 的 **32/32 快照矩阵**（`COMPARISON-REPORT-SNAPSHOT.md`），
+它用的是**离线夹具 + 已采集的原版译文**，不依赖实时原版运行。
+
+**本轮新增的能力**是「真实扩展上下文里的**我方**翻译链路端到端验证」
+（`tools/e2e-real-extension.mjs` 的 16/16 已含此项），
+这是 `file://` 时代完全拿不到的证据。
+
+### 未做（明确记录，不是遗漏）
+
+- ❌ 原版实时翻译 + 我方实时翻译的逐段 diff（受阻于 onboarding）
+- ✅ 原版**设置页/导航/行**的静态并排（F-306，7 页零真缺口）
+- ✅ 我方真实翻译链路端到端（F-303，24 节点双语对照）
+
+### F-307 补：`e2e-real` 扩到 19 项（含节点类型覆盖）
+
+给翻译链路加了 **表格 / 列表** 覆盖（原先只有 `h1` + `p`）：
+
+| 断言 | 实测 |
+|---|---|
+| `th` Version → 中文 | ✅ `Version 版本` |
+| `td` December 2026 → 中文 | ✅ `2026年12月` |
+| `li` Faster page loading → 中文 | ✅ |
+
+**两个断言写错的坑（都踩了）**：
+
+1. **`2.0` 这种纯数字不该被翻译** —— 我一开始断言「`2.0` 后面要有中文」，
+   实测原版与我方都跳过纯数字（正确行为）。
+2. **原文与译文都含 `2026`** —— `/December\s*2026\s*[\u4e00-\u9fff]/`
+   匹配到**第一个** `December 2026` 的 `2026` 就卡住（后面是第二个 `2026`）。
+   ⇒ 改成找唯一形态 `\d{4}年\d{1,2}月`。
+
+### 验证
+
+- `test:e2e:real` **19/19**
+- `check` 13 步全绿
+- 完整单测 **2326/2326**
