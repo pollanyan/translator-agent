@@ -20123,13 +20123,35 @@ for (const id of ['p-short','p-digits','p-url','p-hashtag','p-email','p-cjk-shor
 > **只测「长的翻了」证明不了门槛存在** —— 必须同时断言「短的没翻」，
 > 否则一个「全都翻」的实现也能通过。
 
+### 夹具设计中的两处**我的误判**（已改正）
+
+写断言时我按「直觉」设了期望，跑单测才发现原版语义不是那样：
+
+| 样本 | 我的初版期望 | 实测 | 原版依据 |
+|---|---|---|---|
+| `#translation #browser #extension` | 不翻 | **会翻** | `Lee()` 要求「只出现一个 `#` **且**无空格」⇒ 三个 hashtag 不满足 |
+| `Hi there.`（9 字符） | 不翻 | **会翻** | `F0()` 对 ASCII 只比 `minTextCount`（**字符数**，不是词数）⇒ 9 > 5 |
+
+⇒ 夹具已改为 `#translation`（单 hashtag）与 `Hi.`（3 字符），
+并在单测里**同时保留**两条「会翻」的反例断言 —— 它们钉住的是原版语义，
+不是我的预期。
+
+### 与 e2e 同源的单测（关键：e2e 跑不了时的唯一证据）
+
+`tests/content/paragraph-prefilter.test.ts` 新增 **11 条**，样本与
+`threshold.html` 的 8 个 `<p id>` **逐字一致**，外加 3 条边界
+（单个 hashtag / 多个 hashtag / `Hi there.` / 中文 3 字刚好过门槛）。
+
+这组单测替 e2e 承担了「门槛生效」的可执行验证 ——
+即使浏览器加载不了扩展，**判定期望仍被门禁覆盖**。
+
 ### 验证状态（如实标注）
 
 | 项 | 结果 |
 |---|---|
 | `tsc --noEmit`（含 e2e 文件） | ✅ |
 | `lint` / `format:check` | ✅ |
-| 完整单测 **2184/2184** | ✅ |
+| 完整单测 **2195/2195**（+11 条） | ✅ |
 | `audit:ui-controls` 8 维度 | ✅ |
 | i18n 588 键 / 0 死键 | ✅ |
 | **本用例的真浏览器执行** | ⚠️ **未能验证** |
@@ -20144,11 +20166,23 @@ for (const id of ['p-short','p-digits','p-url','p-hashtag','p-email','p-cjk-shor
 > 页面 http://127.0.0.1:<port>/article.html → 200，但 imt-state 从未写入
 > ```
 >
-> 两条已验证的环境限制叠加：
->
-> 1. **`headless: true`（新版 = `--headless=new`）不支持加载未打包扩展**
->    （CLAUDE.md「品牌版 Chrome 禁止加载未打包扩展」记的就是这条）；
-> 2. **`headless: false`（headed）在本机启动失败** —— 无 GUI 会话可用。
+> **`--load-extension` 被品牌版浏览器直接忽略**（2026-12-06 穷举确证）：
+
+| 尝试 | 结果 |
+|---|---|
+| Edge 158 · `headless:true` / `'new'` / `'shell'` | 三种都 `SW: NOT FOUND` |
+| Edge 158 · `--disable-features=DisableLoadExtensionCommandLineSwitch` | not loaded |
+| Edge 158 · `--enable-features=AllowLegacyExtensionLoading` | not loaded |
+| Edge 158 · `--extensions-on-chrome-urls` | not loaded |
+| Chrome 158 · `headless:'new'` + `--load-extension` | `SW: NOT FOUND` |
+
+决定性证据：`chrome://extensions-internals` 里**只有 Edge 自带的两个
+`location: COMPONENT` 扩展**（`microsoft_web_store` / `edge_pdf`），
+我们 `dist/` 那条**根本不在列表里** —— `--load-extension` 被静默丢弃。
+
+这印证了 CLAUDE.md 早已记录的「品牌版 Chrome 禁止加载未打包扩展」，
+现在 **Edge 158 同样适用**。真机加载需要「人工在界面里 Load unpacked +
+采集器 `--attach` 接管」（`docs/process/HANDOFF.md` §5.1 的既有流程）。
 >
 > ⇒ **同一文件里既有的 `触发翻译后译文按 §12 三层契约渲染` 也以同样方式失败**
 > （实测：`article.html` 与 `threshold.html` 都拿不到 `imt-state`），
@@ -20159,5 +20193,6 @@ for (const id of ['p-short','p-digits','p-url','p-hashtag','p-email','p-cjk-shor
 > **不声称已通过。** 需要具备 GUI 会话的环境复跑：
 >
 > ```sh
+> # 需先人工在浏览器界面里 Load unpacked 加载 dist/，再用 --attach 接管
 > MT_E2E=1 NO_SANDBOX=1 HEADED=1 node --test --test-concurrency=1 tests/e2e/translate.test.ts
 > ```

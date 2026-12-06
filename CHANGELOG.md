@@ -4,6 +4,48 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.290 — 2026-12-06
+
+test: 段落门槛的「与 e2e 同源」单测（+11 条）+ 改正我自己写错的两条期望。
+
+**背景**
+
+F-267 的 e2e 在本机跑不了（`--load-extension` 被品牌版浏览器静默丢弃，
+已穷举确证：Edge 158 三种 headless 模式 + 三个绕过 flag + Chrome 158 全部失败；
+chrome://extensions-internals 里只有 Edge 自带的两个 COMPONENT 扩展）。
+
+⇒ 门槛的「可执行证据」必须由单测承担。新增 11 条，样本与
+tests/comparison/fixtures/threshold.html 的 8 个 <p id> 逐字一致。
+
+**写断言时我自己的两处误判（已改正）**
+
+  #translation #browser #extension  我的期望:不翻  实测:会翻
+    → 原版 Lee() 要求「只出现一个 # 且无空格」⇒ 三个 hashtag 不满足
+
+  Hi there. (9 字符)                我的期望:不翻  实测:会翻
+    → 原版 F0() 对 ASCII 只比 minTextCount（字符数，不是词数）⇒ 9 > 5
+
+夹具已改为 #translation（单 hashtag）与 Hi.（3 字符），
+并在单测里同时保留两条「会翻」的反例断言 —— 它们钉住的是原版语义，
+不是我的预期。
+
+**新增单测覆盖（11 条）**
+
+  p-long 长英文                 → 翻
+  p-cjk-medium 中文 31 字       → 翻
+  p-short "Hi." 3 字符          → 不翻
+  p-digits 纯数字               → 不翻
+  p-url 纯 URL                  → 不翻
+  p-hashtag "#translation"      → 不翻
+  p-email 纯邮箱                → 不翻
+  p-cjk-short "短" 1 字         → 不翻
+  + 边界：单个 hashtag / 多个 hashtag 会翻 / "Hi there." 会翻 / 中文 3 字刚好过
+
+**验证**
+
+完整单测 2195/2195（+11 条）
+lint / format:check / tsc --noEmit  ✅
+真浏览器 e2e                        ⚠️ 环境不支持（平台限制，非代码问题）
 ## 0.0.289 — 2026-12-06
 
 docs: 定位 e2e 无法运行的根因（扩展未加载，环境限制）。

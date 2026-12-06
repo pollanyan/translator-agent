@@ -349,3 +349,80 @@ describe('占位符正则（delimiters 两分支）', () => {
     assert.equal(shouldTranslateByDollarD(toInput('PHP', '', ['{', '}'], [])), false)
   })
 })
+
+/**
+ * 与 e2e 夹具 `tests/comparison/fixtures/threshold.html` **同源**的判定期望。
+ *
+ * 真浏览器 e2e 在部分环境无法加载未打包扩展（`--load-extension` 被品牌版忽略），
+ * 届时这组单测就是「门槛生效」的唯一可执行证据。两边样本**逐字一致**
+ * —— e2e 里每个 `<p id>` 的文本，这里都有同名用例。
+ *
+ * 出厂阈值：`minTextCount = 5`、`minWordCount = 3`。
+ */
+describe('threshold.html 夹具的判定期望（与 e2e 同源）', () => {
+  const MIN_TEXT = 5
+  const MIN_WORD = 3
+  /** 与 `shouldTranslateByDollarD` 的最小入参。 */
+  const judge = (text: string): boolean =>
+    shouldTranslateByDollarD({
+      text,
+      html: '',
+      minTextCount: MIN_TEXT,
+      minWordCount: MIN_WORD,
+      delimiters: [],
+    })
+
+  it('长英文段落 → 翻', () => {
+    assert.equal(
+      judge(
+        'This is a sufficiently long English paragraph that should definitely be translated because it exceeds the default minimum text count threshold by a comfortable margin.',
+      ),
+      true,
+    )
+  })
+
+  it('中文 26 字 → 翻（非 ASCII 走 minWordCount=3）', () => {
+    assert.equal(judge('这是一段中文内容，长度超过中文段落的最小门槛，应该被翻译处理。'), true)
+  })
+
+  it('短句 "Hi." → 不翻（ASCII 且 < minTextCount=5）', () => {
+    assert.equal(judge('Hi.'), false)
+  })
+
+  it('"Hi there."（9 字符）→ **会翻**（英文按字符数，不是词数）', () => {
+    // 原版  对 ASCII 只比 （字符数），不按词数。
+    assert.equal(judge('Hi there.'), true)
+  })
+
+  it('纯数字 "12345 67890 24680" → 不翻', () => {
+    assert.equal(judge('12345 67890 24680'), false)
+  })
+
+  it('纯 URL → 不翻', () => {
+    assert.equal(judge('https://example.com/some/very/long/path/that/is/only/a/url'), false)
+  })
+
+  it('单个 hashtag（无空格）→ 不翻', () => {
+    // `Lee()` 逐字：以 # 开头 + 只出现一个 # + 无空格 ⇒ 才算纯 hashtag。
+    assert.equal(judge('#translation'), false)
+  })
+
+  it('多个 hashtag（有空格）→ **会翻**（原版 `Lee()` 明确要求无空格）', () => {
+    // ⚠️ 这条不是缺陷：原版 `Lee()` 的实现就是
+    //   `startsWith('#') && split('#').length <= 2 && indexOf(' ') === -1`
+    // ⇒ 三个 hashtag 带空格**不满足**条件，会进翻译队列。
+    assert.equal(judge('#translation #browser #extension'), true)
+  })
+
+  it('纯邮箱 → 不翻', () => {
+    assert.equal(judge('someone@example.com'), false)
+  })
+
+  it('单个中文字 "短" → 不翻（非 ASCII 但 < minWordCount=3）', () => {
+    assert.equal(judge('短'), false)
+  })
+
+  it('中文 3 字 → 刚好过 minWordCount', () => {
+    assert.equal(judge('你好吗'), true)
+  })
+})
