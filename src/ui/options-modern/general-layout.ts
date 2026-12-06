@@ -816,7 +816,21 @@ export function rebuildCardsByMarker(
       //   `options-v2.css:1411-1415`），文案是 `h3`(标题) + `p`(说明)
       //   而不是 `strong` + `small`。此前统一产出 `general-row`
       //   ⇒ 类名与内部标签都不对（实测原版 12 行里 11 行是 shortcut-row）。
-      inner.appendChild(modernizeRow(row, 'settings-v2-shortcut-row'))
+      //
+      // ⚠️ 2026-12-07（F-320）：**唯一例外**是「按住按键翻译」行 ——
+      //   原版是 `div.settings-v2-shortcut-setting`（`options_v2.js` 的
+      //   `shortcuts.hover` 段：`c("div",{class:"settings-v2-shortcut-setting"},
+      //   children:[c("span",{class:"settings-v2-shortcut-copy"},
+      //   children:[strong, small]), c(tn,{...})])`），
+      //   它的文案是 `strong` + `small`（**不是** `h3` + `p`），
+      //   所以不能用 `shortcut-row`（那个类的子元素样式是给 h3/p 的）。
+      const isHoldSetting = row.dataset.settingsTarget === 'shortcuts.hover-hold'
+      inner.appendChild(
+        modernizeRow(
+          row,
+          isHoldSetting ? 'settings-v2-shortcut-setting' : 'settings-v2-shortcut-row',
+        ),
+      )
     }
     card.appendChild(inner)
     column.appendChild(card)

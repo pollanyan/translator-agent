@@ -3204,14 +3204,23 @@
                    （`strong`「按住按键翻译」+ `small`「按住时翻译鼠标所在段落。」）
                    + **按键下拉**（`tn` 组件，写 `mouseHoverHoldKey`）。
                    值与「鼠标悬停」页的 `mh-trigger` 是同一个字段。 -->
+              <!-- 结构照原版（`options_v2.js` 的 `shortcuts.hover` 段）：
+                   `div.settings-v2-shortcut-setting` >
+                     `span.settings-v2-shortcut-copy` > `strong`(标题) + `small`(说明)
+                     + 按键下拉（`tn` 组件）。
+                   ⚠️ 2026-12-07（F-320）：此前是 `label + div.field>select + div.hint`，
+                   `select` 的 `<option>` 文本会泄漏进行文本（与 F-319 同源）——
+                   实测读成「按住按键翻译…不做任何事情不做任何事情+ Ctrl 翻译/还原该段」。 -->
               <div
-                class="row"
+                class="settings-v2-shortcut-setting"
                 data-settings-target="shortcuts.hover-hold"
                 data-v2-card="shortcuts.hover"
               >
-                <label for="mh-trigger-shortcut" data-i18n="ui_649a24b7">按住按键翻译</label>
-                <div class="field"><select id="mh-trigger-shortcut"></select></div>
-                <div class="hint" data-i18n="ui_3db65e09">按住时翻译鼠标所在段落。</div>
+                <span class="settings-v2-shortcut-copy">
+                  <strong data-i18n="ui_649a24b7">按住按键翻译</strong>
+                  <small data-i18n="ui_3db65e09">按住时翻译鼠标所在段落。</small>
+                </span>
+                <select id="mh-trigger-shortcut" aria-label="按住按键翻译"></select>
               </div>
               <div
                 class="row"

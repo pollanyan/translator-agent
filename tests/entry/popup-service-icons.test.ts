@@ -95,7 +95,21 @@ describe('「翻译服务」下拉的服务图标（对齐原版 Y6() 的 custom
     assert.ok(icon.innerHTML.includes('circle'), '图标应含自绘的圆形底')
   })
 
+  /**
+   * ⚠️ 2026-12-07（F-320）：选项列表改为**懒渲染** —— 关闭态下 `<ul>` 是空的
+   * （原版 `tn()` 也只在展开时渲染；关闭态保留候选文本会污染父节点 `textContent`）。
+   * ⇒ 断言选项之前必须先展开。
+   */
+  function openServiceSelect(): void {
+    const trigger = document.querySelector<HTMLButtonElement>(
+      '.service-line .settings-v2-select-trigger',
+    )
+    assert.ok(trigger, '应存在触发器')
+    if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click()
+  }
+
   it('每个选项都带图标', () => {
+    openServiceSelect()
     const options = document.querySelectorAll<HTMLElement>(
       '.popup-service-select-options li[role="option"]',
     )
@@ -108,6 +122,7 @@ describe('「翻译服务」下拉的服务图标（对齐原版 Y6() 的 custom
   })
 
   it('末尾是「更多翻译服务」导航项（原版 popup.js @1856098）', () => {
+    openServiceSelect()
     const options = [
       ...document.querySelectorAll<HTMLElement>('.popup-service-select-options li[role="option"]'),
     ]

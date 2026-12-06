@@ -687,7 +687,19 @@ function buildShell(): void {
   // ⚠️ v0.0.164：`mh-service`（悬停页「服务」选择器）此前**没被包装** ⇒
   //   原生 `<select>` 直接露在界面上（实测 `display:block`、37 高），
   //   而原版是自绘 `div.settings-v2-service-select`（554×34）。
-  for (const id of ['sel-icon-style', 'sel-icon-mode', 'sel-shortcut', 'mh-service']) {
+  // ⚠️ 2026-12-07（F-320）：加入 `mh-trigger-shortcut`（快捷键页「按住按键翻译」的
+  //   按键下拉）。原版这一行的下拉是自绘 `tn` 组件，**只显示当前选中的一项**；
+  //   我方此前是裸 `<select>` ⇒ 所有 `<option>` 文本都会泄漏进行文本
+  //   （实测「不做任何事情不做任何事情+ Ctrl 翻译/还原该段」），
+  //   而原版是「不做任何事情」。与 F-319 同源（隐藏载体污染行文本）。
+  //   包装后原生 select 被 `hidden` 并替换为自绘 trigger，文本只剩选中项。
+  for (const id of [
+    'sel-icon-style',
+    'sel-icon-mode',
+    'sel-shortcut',
+    'mh-service',
+    'mh-trigger-shortcut',
+  ]) {
     const select = document.getElementById(id) as HTMLSelectElement | null
     if (!select || select.dataset.settingsSelectCarrier === '1') continue
     const handle = createSettingsSelect(
@@ -708,6 +720,15 @@ function buildShell(): void {
     select.setAttribute('aria-hidden', 'true')
     select.style.display = 'none'
     select.dataset.settingsSelectCarrier = '1'
+    // ⚠️ 2026-12-07（F-320）：`hidden` / `display:none` **都不影响 textContent** ——
+    //   被包装的 `<select>` 仍把全部 `<option>` 文本贡献给父节点 ⇒ 行文本泄漏成
+    //   「不做任何事情＋Ctrl＋Alt＋Shift＋直接翻译该段＋自定义快捷键」
+    //   （真机实测），而原版自绘 `tn` 只显示选中项。
+    //   把 option 文本清空（`value` 保留，脚本读写照常），文本贡献随之消失。
+    //   —— 与 F-319（划词「原文与目标语言相同时」）同一个根因。
+    for (const option of Array.from(select.options)) {
+      option.textContent = ''
+    }
     select.parentElement?.insertBefore(handle.element, select)
   }
 

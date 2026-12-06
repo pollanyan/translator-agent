@@ -3849,6 +3849,38 @@ function fillMouseHoverSettings(settings: Record<string, unknown>): void {
       }
     }
     mhShortcut.value = mhTrigger.value
+    // ⚠️ 2026-12-07（F-320）：option 填充**发生在上面的包装之后**
+    //   （`options-modern/index.ts` 的 `createSettingsSelect` 包装时 options 还是空的）。
+    //   `<select hidden>` 的 `<option>` 文本照样计入**父节点 `textContent`** ⇒
+    //   快捷键页「按住按键翻译」行泄漏成
+    //   「…不做任何事情不做任何事情+ Ctrl 翻译/还原该段+ Alt…+ Shift…+ 直接翻译该段+ 自定义快捷键」，
+    //   而原版自绘 `tn` 只显示选中项。
+    //
+    //   ⚠️ 不能清空 `option.textContent` —— 自绘 trigger 的文案由组件内部
+    //   `items` 驱动，清空后下拉里变成空白（实测选中后 trigger 仍显示旧文案）。
+    //   ⇒ 把包装后的载体（`.settings-v2-select`）**移出该行容器**（与 F-319 同法）：
+    //     文本不再参与行文本，组件自身的 items / value / change 全不受影响。
+    //   载体挪到**页面末尾的隐藏容器**（不在任何 section 内）：
+    //   这样它既不参与行文本、也不参与 section 文本，而 `<select id>` 本身
+    //   仍在文档里 ⇒ `options.js` 按 id 读写、自绘 trigger 的 onChange 全部不变。
+    //   且把**自绘 trigger** 留在段内 —— 原版 `tn` 组件就渲染在
+    //   `settings-v2-shortcut-setting` 里，显示「不做任何事情」。
+    const carrier = (mhShortcut.closest('.settings-v2-select') ?? mhShortcut) as HTMLElement
+    let sink = document.getElementById('settings-carrier-sink')
+    if (!sink) {
+      sink = document.createElement('div')
+      sink.id = 'settings-carrier-sink'
+      sink.hidden = true
+      sink.setAttribute('aria-hidden', 'true')
+      sink.style.display = 'none'
+      document.body.appendChild(sink)
+    }
+    //   ⇒ 只把**原生 select 本身**移进 sink（`root`/trigger/list 留在原地，
+    //     组件文案与交互完全不受影响）。
+    if (mhShortcut.parentElement !== sink) sink.appendChild(mhShortcut)
+    if (carrier !== mhShortcut && carrier.parentElement && !carrier.querySelector('select')) {
+      // `root` 里已经没有 select ⇒ 它只是普通下拉容器，保留可见。
+    }
   }
   mhEffect.value = String(rule.mouseHoverEffect ?? 'translateRestore')
   // 原版 `options_v2/entry.js:138561`：长按延迟（只在「+ 长按鼠标左键」时显示）。
@@ -6424,6 +6456,15 @@ function bindEvents(): void {
   // F-150：原版悬停页**逐控件自动保存**（`uPe()` 的 `A()` → `saveSettings`，
   //   `entry.js:138415`；每个 `onChange` 都调它）⇒ 没有「保存」按钮。
   //   这里把同样的行为挂到控件上（保留 `mh-save` 的历史接线以防万一）。
+  // ⚠️ 2026-12-07（F-320）：`mh-trigger-shortcut`（快捷键页「按住按键翻译」的下拉）
+  //   此前**没有绑定 change** —— 选了新按键后既不回写 `mh-trigger` 也不保存。
+  //   原版这一行的 `tn.onChange` 是 `R("hover-trigger", …)`，与悬停页同一字段
+  //   ⇒ 这里改 `mh-trigger` 再走同一条 `saveMouseHoverSettings()`。
+  document.getElementById('mh-trigger-shortcut')?.addEventListener('change', (event) => {
+    const picked = (event.target as HTMLSelectElement | null)?.value
+    if (picked !== undefined) mhTrigger.value = picked
+    void saveMouseHoverSettings()
+  })
   for (const id of ['mh-trigger', 'mh-effect', 'mh-delay', 'mh-custom-key', 'mh-service']) {
     document.getElementById(id)?.addEventListener('change', () => void saveMouseHoverSettings())
   }

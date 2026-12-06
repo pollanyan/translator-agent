@@ -23773,3 +23773,115 @@ will be translated`，`zh` 用原版 `翻译后同步更新浏览器标签页标
 
 - 完整单测 **2333/2333**
 - 13 步门禁全绿
+
+---
+
+## F-320 · 快捷键页「按住按键翻译」行：类名/标签错误 + 三处文本泄漏 + 下拉未接保存（v0.0.345）
+
+### 发现方式
+
+`audit-options-vs-original.mjs` 的 diff 报快捷键页「多卡『按住按键翻译』」。真机核对后
+发现这一行有**四个独立问题**叠在一起。
+
+### 原版结构（`options_v2.js` 的 `shortcuts.hover` 段）
+
+```js
+c("section", { "data-settings-target": "shortcuts.hover" }, [
+  YC({ title: shortcuts.hover, description: shortcuts.hoverDescription }),
+  c("div", { class: "settings-v2-shortcut-card" }, [
+    c("div", { class: "settings-v2-shortcut-setting" }, [
+      c("span", { class: "settings-v2-shortcut-copy" }, [
+        c("strong", { children: s("settingsV2.shortcuts.hoverHoldTitle") }),      // 按住按键翻译
+        c("small",  { children: s("settingsV2.shortcuts.hoverHoldDescription") }), // 按住时翻译鼠标所在段落。
+      ]),
+      c(tn, { ariaLabel: holdKeySetting, value: V, options: …, onChange: … }),     // 自绘下拉
+    ]),
+    …其余 shortcut-row…
+  ]),
+])
+```
+
+### 问题 1：类名与标签都是错的
+
+| | 原版 | 我方（修前） |
+|---|---|---|
+| 容器类 | `settings-v2-shortcut-setting` | `settings-v2-shortcut-row` |
+| 文案 | `span.settings-v2-shortcut-copy` > `strong` + `small` | `label` + `div.hint` |
+
+`settings-v2-shortcut-row` 的子元素样式是给 `h3` + `p` 的，套在 `strong`/`small` 上不对。
+
+**根因**：`general-layout.ts::buildShortcutCard` 给卡内**所有**行强制
+`modernizeRow(row, 'settings-v2-shortcut-row')`。原版 12 行里 11 行确实是
+`shortcut-row`，但「按住按键翻译」这一行是**唯一例外**。
+
+**修复**：按 `data-settings-target === 'shortcuts.hover-hold'` 分支。
+
+### 问题 2 / 3 / 4：三处文本泄漏（与 F-319 同一个根因）
+
+真机实测修前这一段的 `textContent`：
+
+```
+按住按键翻译 按住时翻译鼠标所在段落。不做任何事情
+  不做任何事情+ Ctrl 翻译/还原该段+ Alt 翻译/还原该段+ Shift 翻译/还原该段直接翻译该段自定义快捷键(打开设置)
+  不做任何事情+ Ctrl 翻译/还原该段+ Alt 翻译/还原该段+ Shift 翻译/还原该段直接翻译该段自定义快捷键(打开设置)
+```
+
+原版只有**一次**「不做任何事情」（trigger 的当前值）。泄漏有三处来源：
+
+| # | 来源 | 修法 |
+|---|---|---|
+| 2 | 被包装的原生 `<select id="mh-trigger-shortcut">`（`hidden` 但 option 文本仍计入父节点）| 移到页面末尾的隐藏容器 `#settings-carrier-sink` |
+| 3 | 自绘组件初始化时 `renderOptions()` 预填 `<ul>` | 改为**懒渲染**：`open()` 时才渲染 |
+| 4 | `MutationObserver`（监听原生 select 变化）也调 `renderOptions()` | 同步改为「关闭态不渲染」|
+
+**关键认识：`hidden` / `display:none` / `aria-hidden` 都不影响 `textContent`。**
+只有把节点移出父容器（或清空其文本）才行。
+
+### 问题 5：下拉没有接保存链路
+
+`mh-trigger-shortcut` 此前**没有 `change` 监听** —— 选了新按键既不回写
+`mh-trigger` 也不保存。原版这一行的 `tn.onChange` 是 `R("hover-trigger", …)`，
+与悬停页同一字段。
+
+**修复**：
+
+```ts
+document.getElementById('mh-trigger-shortcut')?.addEventListener('change', (event) => {
+  const picked = (event.target as HTMLSelectElement | null)?.value
+  if (picked !== undefined) mhTrigger.value = picked
+  void saveMouseHoverSettings()
+})
+```
+
+### 既有测试锁定了旧行为
+
+`tests/entry/popup-service-icons.test.ts` 的三条用例直接断言
+`.popup-service-select-options li[role="option"]`，而懒渲染后关闭态下 `<ul>` 是空的。
+**已按新契约更新**：加 `openServiceSelect()` 辅助，断言前先展开。
+
+### 真机验证
+
+**① 段文本逐字一致**
+
+| | `textContent` |
+|---|---|
+| 原版 | `悬停翻译设置悬停翻译的按键与开关按住按键翻译按住时翻译鼠标所在段落。不做任何事情在页面上临时启用…` |
+| 我方 | `悬停翻译设置悬停翻译的按键与开关按住按键翻译按住时翻译鼠标所在段落。不做任何事情在页面上临时启用…` |
+
+**② 可见文本一致**（`visText`）：两边都是
+`悬停翻译 \| 设置… \| 按住按键翻译 \| 按住时翻译鼠标所在段落。 \| 不做任何事情 \| 在页面上…`
+
+**③ 懒渲染**：关闭态 `ul: 0`；展开后 `ul: 7`，选项 `["不做任何事情", "+ Ctrl 翻译/还原该段", …]`
+
+**④ 保存链路**：
+
+```json
+{ "picked": "+ Ctrl 翻译/还原该段",
+  "triggerNow": "+ Ctrl 翻译/还原该段",
+  "saved": "Ctrl" }
+```
+
+### 验证
+
+- 完整单测 **2333/2333**
+- 13 步门禁全绿 + 双 tsc

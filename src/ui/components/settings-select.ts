@@ -236,6 +236,14 @@ export function createSettingsSelect(
   }
 
   function open(): void {
+    // ⚠️ 2026-12-07（F-320）：**打开时才渲染选项**（懒渲染）。
+    //   原版 `tn()` 的选项列表是展开时才渲染的 —— 真机实测原版
+    //   `shortcuts.hover` 段的 `textContent` 里选项文案只出现**一次**
+    //   （即 trigger 的当前值），不出现全部候选。
+    //   而此前 `renderOptions()` 在初始化就填充 `<ul>` ⇒ 全部候选文本进入
+    //   `textContent`（即使 `ul.hidden`），实测泄漏成
+    //   「不做任何事情+ Ctrl 翻译/还原该段+ Alt…+ Shift…+ 直接翻译该段+ 自定义快捷键」。
+    if (list.childElementCount === 0) renderOptions()
     list.hidden = false
     trigger.setAttribute('aria-expanded', 'true')
     document.addEventListener('click', onDocClick, true)
@@ -291,7 +299,10 @@ export function createSettingsSelect(
 
   function setItems(next: SettingsSelectItem[]): void {
     items = next.slice()
-    renderOptions()
+    // ⚠️ 2026-12-07（F-320）：只**标记需要重渲染**，不在关闭态填充 `<ul>` ——
+    //   否则候选文本会进入父节点 `textContent`（原版只在展开时渲染）。
+    if (list.hidden) list.replaceChildren()
+    else renderOptions()
     renderValue()
   }
 
@@ -300,7 +311,9 @@ export function createSettingsSelect(
     root.remove()
   }
 
-  renderOptions()
+  // 懒渲染（见 `open()`）：这里**不**预填 `<ul>`，避免候选文本进入
+  // 父节点的 `textContent`（F-320）。`setItems()` 仍然立即渲染 ——
+  // 那是**明确要求更新**的路径（例如服务列表变化）。
   renderValue()
   if (hiddenSelect) {
     hiddenSelect.value = value
@@ -348,7 +361,10 @@ export function createSettingsSelect(
         )
       if (same) return
       items = merged
-      renderOptions()
+      // ⚠️ 2026-12-07（F-320）：关闭态下**不**填充 `<ul>`（懒渲染）——
+      //   否则候选文本进入父节点 `textContent`，与原版不一致。
+      if (list.hidden) list.replaceChildren()
+      else renderOptions()
       renderValue()
     })
     observer.observe(hiddenSelect, { childList: true, subtree: true })
