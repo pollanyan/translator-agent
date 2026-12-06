@@ -22153,3 +22153,74 @@ content script **完全不插任何文本**（页面是用户的）。
 - 完整单测 **2319/2319**（+2）
 - 两套 tsc（DOM + worker）全绿
 - 8 项门禁全绿
+
+---
+
+## F-299 · `translatePage()` 的 5 个调用点全是裸 `void`（v0.0.325）
+
+### 发现方式
+
+顺着 F-296/297/298 的「裸异步调用」模式继续查 `content` 内部 ——
+`translatePage()` 的调用点：
+
+| 行 | 上下文 |
+|---|---|
+| 526 | 初始化自动翻译 |
+| 1309 | 设置变更后重译 |
+| 1534 | URL 变化重启 |
+| 1553 | 手动触发 |
+| 3214 | `chrome.runtime.onMessage` 的 `translate:start` 分支 |
+
+**全部是 `void translatePage(...)`，无 catch。**
+
+### 影响
+
+`translatePage()` 内部有多条 `await`（扫描、设置、发送、渲染），任何一条抛错
+都变成 **未处理 rejection**：
+
+- 用户看到「点了翻译没反应」
+- 控制台里一条 `Uncaught (in promise)` 埋在该页面自己的日志里
+- **消息监听那条更糟**：`translate:start` 来自 popup 点击，失败后 popup 毫无反馈
+
+### 修法：加统一包装（不是逐处 try/catch）
+
+```ts
+function translatePageSafe(payload: Parameters<typeof translatePage>[0]): void {
+  void translatePage(payload).catch((error: unknown) => {
+    console.error('[content] 翻译失败', error)
+  })
+}
+```
+
+5 个调用点全部改为 `translatePageSafe(...)`。
+
+**为什么不改 `translatePage()` 内部**：它**应该**把错误抛给调用方
+（有的调用方需要据此更新状态）。包装器只负责「别让它变成 unhandled」。
+
+**⚠️ 替换时的坑**：第一次 `s.replace('void translatePage(', 'translatePageSafe(')`
+把包装器**自己内部**的那行也换了 ⇒ 变成无限递归
+（`translatePageSafe` 调自己）。`tsc` 立刻报 `Property 'catch' does not exist on type 'void'`。
+修：包装器内部改回 `void translatePage(payload).catch(...)`。
+
+### 守卫测试（第 6 条）
+
+```ts
+// 包装器内部必须 catch
+assert.ok(src.includes('void translatePage(payload).catch('))
+// 调用点不得再有裸 void translatePage(（注释行不算）
+const bare = src.split('\n')
+  .filter(l => !/^\s*(\*|\/\/)/.test(l))
+  .filter(l => l.includes('void translatePage(')).length
+assert.equal(bare, 1)
+```
+
+> 第一次写这条断言时把**注释里**的 `\`void translatePage(...)\`` 也算进去了
+> ⇒ 实测 2、断言 1、测试失败。加「跳过注释行」后通过。
+> 教训：**扫描源码的断言必须排除注释**，否则改文档就会弄坏测试。
+
+### 验证
+
+- `init-error-handling.test.ts` **6/6**
+- 完整单测 **2320/2320**（+1）
+- 两套 tsc 全绿
+- 8 项门禁全绿

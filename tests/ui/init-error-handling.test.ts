@@ -66,6 +66,20 @@ describe('入口异步链必须有 catch（F-296 / F-297）', () => {
     assert.match(src, /\}\)\(\)\.catch\(/, 'content 启动的 `(async () => {…})()` 必须带 .catch')
   })
 
+  it('content 的 translatePage 调用走安全包装（F-299）', () => {
+    const src = read('src/content/index.ts')
+    assert.ok(
+      src.includes('void translatePage(payload).catch('),
+      '`translatePageSafe` 内部应 `void translatePage(payload).catch(...)`',
+    )
+    // 反向：调用点不得再出现裸 `void translatePage(`（注释行不算）
+    const bare = src
+      .split('\n')
+      .filter((line) => !/^\s*(\*|\/\/)/.test(line))
+      .filter((line) => line.includes('void translatePage(')).length
+    assert.equal(bare, 1, `只允许包装器内部 1 处 \`void translatePage(\`，实测 ${bare}`)
+  })
+
   it('options 的 init() 有自己的错误显示（不靠 catch 兜底）', () => {
     const src = read('src/ui/options/index.ts')
     // options 的 init 内部在失败时会 `t('ui_72f524f1')` 写进 .settings-v2-status，

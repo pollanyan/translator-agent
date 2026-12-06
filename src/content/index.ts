@@ -523,7 +523,7 @@ const errorReporter: ErrorReporter = createErrorReporter(
         // 原版 `yEe()` 的 retry 分支：`sendMessage('content','retryFailedParagraphs')`。
         // 本项目对应物：重跑整页翻译。
         errorReporter.reset()
-        void translatePage({ toPageEnd: true })
+        translatePageSafe({ toPageEnd: true })
       },
     })
   },
@@ -1306,7 +1306,7 @@ function mountInlineError(paragraph: Paragraph): void {
       // 先把**所有**遗留的错误元素清掉，避免重试期间重复展示旧状态。
       document.querySelectorAll('.imt-error').forEach((el) => el.remove())
       errorReporter.reset()
-      void translatePage({ toPageEnd: true })
+      translatePageSafe({ toPageEnd: true })
     },
   })
   container.appendChild(element)
@@ -1531,7 +1531,7 @@ async function checkUrlChange(
     // ⇒ 延迟后重翻（共用同一个命名防抖定时器，后一次换页会取代前一次）。
     void scheduleUrlChangeRestart(fresh.generalRule.urlChangeDelay ?? 0).then((proceed) => {
       if (!proceed) return // 被后一次换页取代
-      void translatePage({ area: translationArea })
+      translatePageSafe({ area: translationArea })
     })
     return false
   }
@@ -1550,7 +1550,7 @@ async function checkUrlChange(
   // `translatePage()` 自己会 abort 旧会话并还原上一轮渲染（等价 `Uc(!1)`），
   // 重新 `loadSettings()` 合并新规则（等价 `bm()` / `fge()`），
   // 重新扫描并渲染（等价 `mge()`）。
-  void translatePage({ area: translationArea })
+  translatePageSafe({ area: translationArea })
   return true
 }
 
@@ -3078,6 +3078,23 @@ async function translatePage(payload: {
  * - `translation->dual`：先 `Z3()` 还原 in-place 改写的文本，再把译文元素放回；
  * - `dual->translation`：走 `rO()` —— 成功则 in-place，失败则经典替换。
  */
+/**
+ * `translatePage()` 的**安全调用**（F-299，2026-12-06）。
+ *
+ * `translatePage()` 内部有多条 `await`（扫描、设置、发送、渲染），任何一条抛错
+ * 都会变成**未处理 rejection** —— 调用点遍布 window 事件、消息监听、观察器回调，
+ * 一个 `void translatePage(...)` 抛错时，用户看到的是「点了翻译没反应」，
+ * 控制台里一条 `Uncaught (in promise)` 埋在别人的日志里。
+ *
+ * ⚠️ 不在 `translatePage()` 内部 try/catch —— 它**应该**把错误抛给调用方
+ *   （有的调用方需要据此更新状态）。这里只负责「别让它变成 unhandled」。
+ */
+function translatePageSafe(payload: Parameters<typeof translatePage>[0]): void {
+  void translatePage(payload).catch((error: unknown) => {
+    console.error('[content] 翻译失败', error)
+  })
+}
+
 function switchMode(mode: 'dual' | 'translation'): void {
   if (!state.settings) return
   state.settings.translationMode = mode
@@ -3211,7 +3228,7 @@ chrome.runtime.onMessage.addListener((raw) => {
         typeof payload.service === 'string' && payload.service.trim()
           ? payload.service.trim()
           : undefined
-      void translatePage({
+      translatePageSafe({
         to: typeof payload.to === 'string' ? payload.to : undefined,
         from: typeof payload.from === 'string' ? payload.from : undefined,
         area,
