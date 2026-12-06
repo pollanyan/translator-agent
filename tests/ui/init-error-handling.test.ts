@@ -80,6 +80,19 @@ describe('入口异步链必须有 catch（F-296 / F-297）', () => {
     assert.equal(bare, 1, `只允许包装器内部 1 处 \`void translatePage(\`，实测 ${bare}`)
   })
 
+  it('content 的 selectionDeps.send 包了 try/catch（F-300）', () => {
+    const src = read('src/content/index.ts')
+    // 划词/悬停翻译的消息发送：SW 被回收时 sendMessage 会抛，
+    // 不包 try 的话用户「划词后什么都不发生」。
+    const idx = src.indexOf('const selectionDeps: SelectionDeps')
+    assert.ok(idx > 0, '应有 selectionDeps 定义')
+    // `try` 出现在该块内 1600+ 字符处（getSettings 块很长）⇒ 取到下一个顶层声明为止。
+    const nextTop = src.indexOf('\n}\n', idx)
+    const block = src.slice(idx, nextTop > idx ? nextTop : idx + 3000)
+    assert.match(block, /try \{/, 'selectionDeps.send 必须有 try')
+    assert.match(block, /send_failed/, '失败时应转成 fail()（code: send_failed）')
+  })
+
   it('options 的 init() 有自己的错误显示（不靠 catch 兜底）', () => {
     const src = read('src/ui/options/index.ts')
     // options 的 init 内部在失败时会 `t('ui_72f524f1')` 写进 .settings-v2-status，

@@ -3470,9 +3470,28 @@ const selectionDeps: SelectionDeps = {
     }
   },
   getPageLanguage: () => document.documentElement.lang || '',
-  send: async <T>(message: { type: string; payload?: Record<string, unknown> }) =>
-    (await chrome.runtime.sendMessage(message)) as
-      { ok: true; data: T } | { ok: false; error: { code: string; message: string } },
+  // ⚠️ 2026-12-06（F-300）：此前直接 `await chrome.runtime.sendMessage(...)`。
+  //   该方法在 **service worker 被回收 / 扩展刚更新 / 通道关闭**时会**抛错**
+  //   （"Could not establish connection" / "message channel closed"）——
+  //   而 `runSelectionTranslation()` 无 try/catch ⇒ 用户**划词后什么都没发生**
+  //   （连错误浮标都不出），只在该页面 DevTools 里留一条 unhandled rejection。
+  //   与 `src/ui/options/index.ts:80` 的 `send()` 口径一致：**永不抛**，转成 `fail()`。
+  send: async <T>(message: { type: string; payload?: Record<string, unknown> }) => {
+    try {
+      const response = (await chrome.runtime.sendMessage(message)) as
+        { ok: true; data: T } | { ok: false; error: { code: string; message: string } }
+      return response
+    } catch (error: unknown) {
+      console.error('[content] 消息发送失败', error)
+      return {
+        ok: false as const,
+        error: {
+          code: 'send_failed',
+          message: error instanceof Error ? error.message : String(error),
+        },
+      }
+    }
+  },
   t: (key: string) => key,
 }
 

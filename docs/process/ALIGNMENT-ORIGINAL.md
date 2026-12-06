@@ -22224,3 +22224,89 @@ assert.equal(bare, 1)
 - 完整单测 **2320/2320**（+1）
 - 两套 tsc 全绿
 - 8 项门禁全绿
+
+---
+
+## F-300 · `selectionDeps.send` 无 try/catch —— 划词失败**悄无声息**（v0.0.326）
+
+### 发现方式：全仓扫「无 catch 的 `void` 异步调用」
+
+```python
+# 扫 src/**/*.ts，找 `void name(` 且整行无 .catch
+→ 106 处，56 个不同函数名
+```
+
+**逐个查定义，看内部有没有 try/catch** ⇒ 39 个没有。但这 39 个里绝大多数
+最终走 `send()`，而 **`send()` 本身有 try/catch**（`options/index.ts:80`）⇒ 安全。
+
+### 那个不安全的
+
+```ts
+// src/content/index.ts:3449 selectionDeps
+send: async <T>(message) => (await chrome.runtime.sendMessage(message)) as ...
+```
+
+**直接 `await chrome.runtime.sendMessage`，没有 try。**
+
+### 为什么这是真缺陷
+
+- `chrome.runtime.sendMessage` 在 **service worker 被回收 / 扩展刚更新 /
+  通道关闭**时会**抛错**（`Could not establish connection` /
+  `message channel closed before a response was received`）
+- `runSelectionTranslation()`（`selection/index.ts:313`）无 try/catch
+- 调用链：`dispatchByMode()` → `runSelectionTranslation()` → `deps.send()`
+- ⇒ **用户划词后什么都没发生**：没有浮标、没有错误提示，只有该页面
+  DevTools 里一条 unhandled rejection
+
+### 修法：与 `options` 的 `send()` 口径一致 —— **永不抛，转成 `fail()`**
+
+```ts
+send: async <T>(message) => {
+  try {
+    return (await chrome.runtime.sendMessage(message)) as ...
+  } catch (error: unknown) {
+    console.error('[content] 消息发送失败', error)
+    return { ok: false as const, error: { code: 'send_failed', message: ... } }
+  }
+}
+```
+
+这样 `runSelectionTranslation()` 拿到的是 `{ ok: false, error }`，
+走它既有的错误分支（显示浮标/提示），而不是崩在半路。
+
+### 一次**自我否决**（值得记）
+
+最初我给 `patchConfig()` 也加了 try/catch（23 个 `void patchConfig(...)` 调用点看起来
+很危险）。加上后读 `send()` 的实现才发现：
+
+```ts
+async function send<T>(message: unknown): Promise<Response<T>> {
+  try { ... } catch (error) { return fail('send_failed', ...) }   // 已包
+}
+```
+
+⇒ `patchConfig` 里那层 try/catch **纯粹多余**。已回退
+（`git diff --stat` 确认无残留）。
+
+**教训**：加防御前先确认**下层是否已经防御** —— 重复的 try/catch 不只是噪声，
+还会让人误以为某处是「危险点」而实际上不是。
+
+### 守卫测试（第 7 条）
+
+```ts
+const idx = src.indexOf('const selectionDeps: SelectionDeps')
+const block = src.slice(idx, nextTop)   // 取到下一个顶层声明
+assert.match(block, /try \{/)
+assert.match(block, /send_failed/)
+```
+
+> 第一次窗口取 1600 字符 → 失败。实测 `try` 在 **1661** 字符处
+> （前面 `getSettings` 的筛选块很长）。改成「取到下一个 `\n}\n`」后通过。
+> 教训：**按固定字符数取块的断言很脆**，应按结构边界取。
+
+### 验证
+
+- `init-error-handling.test.ts` **7/7**
+- 完整单测 **2321/2321**（+1）
+- 两套 tsc 全绿
+- 8 项门禁全绿
