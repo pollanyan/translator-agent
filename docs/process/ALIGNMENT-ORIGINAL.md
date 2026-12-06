@@ -20289,3 +20289,58 @@ if (!pattern.includes('/')) {
 - `matchUrl` ≡ `url-pattern`：**1456 组**全量比对，差异 0
 - 既有 40 条 → **40 条全过**（含 3 条原本会失败的回归）
 - `check` 单测 **2214/2214**
+
+---
+
+## F-269 · `selectMatchingRules(…, null)` 崩溃 + 规则选择链路实证（v0.0.294）
+
+### 缺陷
+
+```ts
+export function selectMatchingRules(
+  rules: readonly SiteRule[],
+  url: string,
+  selectorMatches: readonly string[] = [],   // ← 默认参数只在 undefined 时生效
+): SiteRule[] {
+  ...
+  if (selectors.some((s) => selectorMatches.includes(s))) return true
+```
+
+显式传 `null` 时默认值**不生效** ⇒ `null.includes()` 抛：
+
+```
+TypeError: Cannot read properties of null (reading 'includes')
+```
+
+**真实调用不会传 `null`**（内部总是给数组），但这是 API 契约缺陷 ——
+任何按「可选参数」语义传 `null` 的调用方都会崩。
+
+**修复**：改为显式归一化（`Array.isArray(x) ? x : []`），并把签名放宽为
+`readonly string[] | null`。
+
+### 顺带做实了「规则选择链路」的实证
+
+上一轮（F-268）修好 `matchUrl` 的通配后，这里验证**端到端**：
+每条规则能否用自己的 `matches` 模式推导出的 URL **选回自己**。
+
+```
+共 784 条含 matches：选中自己 784，未选中 0
+```
+
+新增 `tests/shared/site-rules-select-realdata.test.ts` **3 条**：
+
+1. 784 条真实规则**全部**能用自己推导的 URL 选回自己
+2. `selectorMatches` 传 `null` / `[]` / 省略 都不抛
+3. `selectorMatches` 命中时正确选中该规则
+
+> ⚠️ 推导 URL 时**不能加末尾斜杠** —— 原版模式本身不带
+> （`old.reddit.com/*/.compact`），加了反而失配。这是我在探针阶段
+> 误判 `oldReddit`「选不中自己」的原因，不是实现缺陷。
+
+> ⚠️ 注释里写模式示例时，`*/` 会**提前闭合块注释** ⇒ 必须改写措辞
+> （实测导致 `ERR_INVALID_TYPESCRIPT_SYNTAX`）。
+
+### 验证
+
+- `check` 单测 **2217/2217**（+3）
+- `lint` / `format:check` / `tsc --noEmit` 全绿

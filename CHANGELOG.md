@@ -4,6 +4,42 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.294 — 2026-12-06
+
+fix: selectMatchingRules(…, null) 崩溃 + 规则选择链路实证（ALIGNMENT F-269）。
+
+**缺陷**
+
+selectMatchingRules 的第三参数写成 `selectorMatches: readonly string[] = []`，
+但**默认参数只在 undefined 时生效** ⇒ 显式传 null 时 `null.includes()` 抛：
+  TypeError: Cannot read properties of null (reading 'includes')
+
+真实调用不传 null（内部总给数组），但这是 API 契约缺陷 ——
+任何按「可选参数」语义传 null 的调用方都会崩。
+
+修复：改为显式归一化（Array.isArray(x) ? x : []），签名放宽为 readonly string[] | null。
+
+**顺带做实了「规则选择链路」的实证**
+
+上一轮（F-268）修好 matchUrl 的通配后，这里验证端到端：
+每条规则能否用自己的 matches 模式推导出的 URL 选回自己。
+
+  共 784 条含 matches：选中自己 784，未选中 0
+
+新增 tests/shared/site-rules-select-realdata.test.ts 3 条：
+  1. 784 条真实规则全部能用自己推导的 URL 选回自己
+  2. selectorMatches 传 null / [] / 省略 都不抛
+  3. selectorMatches 命中时正确选中该规则
+
+⚠️ 推导 URL 时不能加末尾斜杠 —— 原版模式本身不带（old.reddit.com/*/.compact），
+加了反而失配。这是我在探针阶段误判 oldReddit「选不中自己」的原因，不是实现缺陷。
+
+⚠️ 注释里写模式示例时，*/ 会提前闭合块注释 ⇒ 必须改写措辞
+（实测导致 ERR_INVALID_TYPESCRIPT_SYNTAX）。
+
+**验证**
+
+check 单测 2217/2217（+3）；lint / format:check / tsc --noEmit 全绿
 ## 0.0.293 — 2026-12-06
 
 fix: 45 条站点规则永不命中（matchUrl 只支持前缀通配）（ALIGNMENT F-268）。

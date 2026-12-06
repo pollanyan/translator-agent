@@ -383,8 +383,12 @@ export function hostOf(url: string): string {
 export function selectMatchingRules(
   rules: readonly SiteRule[],
   url: string,
-  selectorMatches: readonly string[] = [],
+  selectorMatches: readonly string[] | null = null,
 ): SiteRule[] {
+  // ⚠️ 2026-12-06（F-269）：默认参数 `= []` **只在 `undefined` 时生效**，
+  //   显式传 `null` 会穿透 → `selectorMatches.includes()` 抛
+  //   「Cannot read properties of null」。改为显式归一化。
+  const selectorList = Array.isArray(selectorMatches) ? selectorMatches : []
   return rules.filter((rule) => {
     const matches = rule.matches ? toArray(rule.matches) : []
     const matchedByUrl = matches.some((pattern) => matchUrl(pattern, url))
@@ -398,7 +402,7 @@ export function selectMatchingRules(
 
     if (rule.selectorMatches) {
       const selectors = toArray(rule.selectorMatches)
-      if (selectors.some((s) => selectorMatches.includes(s))) return true
+      if (selectors.some((s) => selectorList.includes(s))) return true
     }
     return false
   })
