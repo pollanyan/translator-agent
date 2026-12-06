@@ -4,6 +4,45 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.311 — 2026-12-06
+
+test: 本地配置历史四个方法零覆盖（ALIGNMENT F-286）。
+
+**发现**
+
+shared/schema/config-history.ts（23 行）是纯类型定义、无运行时代码 —— 不需要单测。
+但顺着它查行为侧（background/config-store.ts:107-155），发现四个历史方法
+从未被任何测试调用过：
+  rg -ln "listHistory|pushHistory|restoreHistory" tests/   → 无输出
+
+这比补一个纯类型文件重要得多：它们是「导入/导出 → 历史与高级 → 本地配置历史」
+抽屉的全部后端，而那份抽屉在设置页里是真实可达功能
+（原版 entry.js:119576-119600，settings-v2-import-export-history-drawer）。
+
+**新增 8 条（tests/background/config-store.test.ts 追加）**
+
+  1. 无历史 ⇒ listHistory() 返回 []              非数组存储时不能返回 undefined
+  2. 最新在前（[entry, ...list]）                 顺序反了，用户看到最旧的在最上
+  3. 上限 20 条（.slice(0, 20)）                  无限增长会撑爆 storage.local 配额
+  4. 每条有唯一 id + createdAt + 完整 config      id 重复 ⇒ 删除/恢复会误伤
+  5. 找不到 id ⇒ 返回 null 且不改配置、不加历史   误改成「找不到就重置」是灾难
+  6. 恢复前先压入当前配置（pushHistory('restore')）
+  7. deleteHistory 只删指定 id                    全删/不删都是 BUG
+  8. 删除不存在的 id 是无操作                     不应抛错打断 UI
+
+**#6 是最关键的一条**
+
+原版 restoreHistory 的注释写着「先把当前配置压入历史，符合原版 historyConfirm 文案」。
+如果漏掉这一步，用户点「恢复」就等于永久丢失当前配置 ——
+而 UI 上「恢复」按钮看起来是无害的。这是数据丢失级的缺陷，
+且只有测这个时序才能发现（单看 restoreHistory 的返回值是对的）。
+
+**验证**
+
+config-store.test.ts 20/20（原有 12 + 新增 8）
+完整单测 2294/2294（+8）
+lint / format:check / tsc / verify:config / verify:i18n / verify:parity /
+verify:snapshot / audit:doc-facts 全绿
 ## 0.0.310 — 2026-12-06
 
 test: catalog-source.ts 零覆盖（远端目录的缓存时序与语言回退）（ALIGNMENT F-285）。

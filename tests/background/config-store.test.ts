@@ -193,3 +193,97 @@ describe('setSettings 的 generalRule 深合并（2026-12-05 防护）', () => {
     assert.equal(after.generalRule.toastErrorMinTimes, cur.toastErrorMinTimes, '其余字段保持')
   })
 })
+
+/**
+ * 本地配置历史的四个方法（`listHistory` / `pushHistory` / `restoreHistory` /
+ * `deleteHistory`，F-286）。
+ *
+ * 此前**零覆盖** —— 它们是「导入/导出 → 历史与高级 → 本地配置历史」抽屉的全部后端，
+ * 而那份抽屉在设置页里是**可达的真实功能**（原版 `entry.js:119576-119600`）。
+ *
+ * 钉四个易错点：
+ * 1. 上限 **20 条**（`[entry, ...list].slice(0, 20)`）
+ * 2. **最新在前**（`pushHistory` 把新条目放在数组头部）
+ * 3. `restoreHistory` **恢复前会先压入当前配置**（`pushHistory('restore')`）
+ * 4. `restoreHistory` 找不到 id ⇒ 返回 `null`（不抛错、不改配置）
+ */
+describe('本地配置历史（F-286）', () => {
+  it('无历史 ⇒ listHistory 返回空数组', async () => {
+    const { area } = makeArea()
+    assert.deepEqual(await new ConfigStore(area).listHistory(), [])
+  })
+
+  it('pushHistory 把新条目放在**数组头部**（最新在前）', async () => {
+    const { area } = makeArea()
+    const store = new ConfigStore(area)
+    await store.pushHistory('reset')
+    await store.pushHistory('import')
+    const list = await store.listHistory()
+    assert.equal(list.length, 2)
+    assert.equal(list[0].reason, 'import', '最新压入的应在最前')
+    assert.equal(list[1].reason, 'reset')
+  })
+
+  it('pushHistory 上限 20 条', async () => {
+    const { area } = makeArea()
+    const store = new ConfigStore(area)
+    for (let i = 0; i < 25; i += 1) await store.pushHistory('reset')
+    const list = await store.listHistory()
+    assert.equal(list.length, 20, `应截断到 20 条，实测 ${list.length}`)
+  })
+
+  it('每条都有唯一 id 与 createdAt', async () => {
+    const { area } = makeArea()
+    const store = new ConfigStore(area)
+    await store.pushHistory('reset')
+    await store.pushHistory('reset')
+    const list = await store.listHistory()
+    assert.notEqual(list[0].id, list[1].id, 'id 应唯一')
+    assert.ok(list[0].createdAt > 0)
+    assert.ok(list[0].config && typeof list[0].config === 'object', 'config 应存完整配置')
+  })
+
+  it('restoreHistory 找不到 id ⇒ 返回 null，且**不改动**当前配置', async () => {
+    const { area } = makeArea()
+    const store = new ConfigStore(area)
+    const before = await store.getSettings()
+    assert.equal(await store.restoreHistory('nonexistent'), null)
+    const after = await store.getSettings()
+    assert.deepEqual(after.settings, before.settings, '找不到 id 时不应改配置')
+    assert.deepEqual(await store.listHistory(), [], '也不应新增历史')
+  })
+
+  it('restoreHistory 恢复前先压入当前配置（原版 historyConfirm 语义）', async () => {
+    const { area } = makeArea()
+    const store = new ConfigStore(area)
+    // 先造一条历史，再改配置，然后恢复
+    await store.pushHistory('reset')
+    const target = (await store.listHistory())[0]
+    await store.setSettings({ targetLanguage: 'ja' })
+    await store.restoreHistory(target.id)
+    const list = await store.listHistory()
+    assert.equal(list.length, 2, '恢复前应压入一条')
+    assert.equal(list[0].reason, 'restore', '新压入的 reason 应为 restore')
+  })
+
+  it('deleteHistory 只删指定 id，其余保留', async () => {
+    const { area } = makeArea()
+    const store = new ConfigStore(area)
+    await store.pushHistory('reset')
+    await store.pushHistory('import')
+    const list = await store.listHistory()
+    const victim = list[0].id
+    await store.deleteHistory(victim)
+    const after = await store.listHistory()
+    assert.equal(after.length, 1)
+    assert.equal(after[0].id, list[1].id, '应只剩另一条')
+  })
+
+  it('deleteHistory 对不存在的 id 是无操作（不抛错）', async () => {
+    const { area } = makeArea()
+    const store = new ConfigStore(area)
+    await store.pushHistory('reset')
+    await store.deleteHistory('nope')
+    assert.equal((await store.listHistory()).length, 1)
+  })
+})
