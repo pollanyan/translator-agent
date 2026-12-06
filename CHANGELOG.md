@@ -4,6 +4,49 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.300 — 2026-12-06
+
+test: sanitizeRichHtml 的 XSS 向量回归（安全边界固化）（ALIGNMENT F-275）。
+
+**背景**
+
+sanitizeRichHtml() 是安全边界：译文 HTML 来自第三方服务端，必须净化后才插入页面。
+已有单测覆盖「编号占位标签保留」，但没有一组穷举常见注入向量的用例。
+
+**实测结果（10 个手工向量，全部正确）**
+
+  <script>alert(1)</script>              → 空
+  <img src=x onerror=alert(1)>           → <img src="x">
+  <a href="javascript:alert(1)">         → <a>x</a>
+  <iframe src="//evil">                  → 空
+  <svg><script>                          → 空
+  <a href="data:text/html,…">            → <a>y</a>
+  <style>@import "//e"</style>           → 空
+  <object data="//evil">                 → 空
+  <form action="//evil"><input>          保留（见下）
+  <a href="//evil" target=_blank>        保留（站外链接是正常需求）
+
+**关于 <form> 残留（有意口径，非缺陷）**
+
+form / input / button / action 都在 DOMPurify 的默认放行列表里：
+  - form 不在 FORBID_CONTENTS（该集合只有 script / style / iframe / svg /
+    math / template 等内容不可信的标签）
+  - action 在允许属性列表里（html-sanitize.ts:45）
+
+这与原版同为 DOMPurify 口径。<form> 不构成脚本执行，action 只影响表单提交目标
+（需用户主动提交）⇒ 不按缺陷处理，只在测试注释里登记。
+
+**新增 tests/content/html-sanitize-xss.test.ts（16 条）**
+
+13 个注入向量（含大小写混淆 ScRiPt、java<tab>script: 混合空白）
+3 个正向用例（防「净化过头」）：
+  - 正常富文本 <b>/<i>/<a href=https://…> 不被误删
+  - data: URI 仅在 img/audio/video 类标签保留，<a> 上被剥离
+  - 无 document 时原样返回（不抛错 —— content script 早期阶段可能无 DOM）
+
+**验证**
+
+check 单测 2242/2242（+16）；lint / format:check / tsc --noEmit 全绿
 ## 0.0.299 — 2026-12-06
 
 fix: 坏 JSON 响应不可重试 —— 5 个引擎都裸 response.json()（ALIGNMENT F-274）。

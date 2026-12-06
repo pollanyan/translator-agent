@@ -20663,3 +20663,59 @@ it('translateWithFallback 普通 Error（非 TranslationError）→ code=unknown
 - `store-and-registry-deep.test.ts` **27/27**
 - 完整单测 **2226/2226**（+4）
 - `build` / `lint` / `format:check` / `tsc` / `tsc:worker` / 其余 5 门禁全绿
+
+---
+
+## F-275 · `sanitizeRichHtml()` 的 XSS 向量回归（安全边界固化）（v0.0.300）
+
+### 背景
+
+`sanitizeRichHtml()` 是**安全边界**：译文 HTML 来自第三方服务端，必须净化后才插入页面。
+已有单测覆盖「编号占位标签保留」（`i9-escape-regression`），但**没有一组穷举常见注入向量**的用例。
+
+本轮用 13 个向量实测（结果全部正确），并固化成回归测试。
+
+### 实测结果（10 个手工向量）
+
+| 向量 | 输出 |
+|---|---|
+| `<script>alert(1)</script>` | 空 ✅ |
+| `<img src=x onerror=alert(1)>` | `<img src="x">` ✅ 事件处理器被剥离 |
+| `<a href="javascript:alert(1)">` | `<a>x</a>` ✅ 协议被剥离 |
+| `<iframe src="//evil">` | 空 ✅ |
+| `<svg><script>` | 空 ✅ |
+| `<a href="data:text/html,…">` | `<a>y</a>` ✅ |
+| `<style>@import "//e"</style>` | 空 ✅ |
+| `<object data="//evil">` | 空 ✅ |
+| `<form action="//evil"><input>` | **保留**（见下） |
+| `<a href="//evil" target=_blank>` | 保留 ✅ 站外链接是正常需求 |
+
+### 关于 `<form>` 残留（**有意口径，非缺陷**）
+
+`form` / `input` / `button` / `action` 都在 DOMPurify 的**默认放行**列表里：
+
+- `form` 不在 `FORBID_CONTENTS`（该集合只有 `script` / `style` / `iframe` /
+  `svg` / `math` / `template` 等**内容不可信**的标签）；
+- `action` 在允许属性列表里（`html-sanitize.ts:45`）。
+
+这与**原版同为 DOMPurify 口径**。`<form>` 不构成脚本执行，
+`action` 只影响表单提交目标（需用户主动提交）⇒ 不按缺陷处理，只在测试注释里登记。
+
+### 新增 `tests/content/html-sanitize-xss.test.ts`（16 条）
+
+**13 个注入向量**（含大小写混淆 `ScRiPt`、`java\tscript:` 混合空白）：
+
+```
+script / img onerror / a javascript: / iframe / svg script / a data: /
+style / object / embed / SCRIPT(大小写) / java<tab>script: / onclick / onload
+```
+
+**3 个正向用例**（防「净化过头」）：
+- 正常富文本 `<b>/<i>/<a href=https://…>` **不被误删**
+- `data:` URI **仅**在 `img`/`audio`/`video` 类标签保留，`<a>` 上被剥离
+- 无 `document` 时**原样返回**（不抛错 —— content script 早期阶段可能无 DOM）
+
+### 验证
+
+- `check` 单测 **2242/2242**（+16）
+- `lint` / `format:check` / `tsc --noEmit` 全绿
