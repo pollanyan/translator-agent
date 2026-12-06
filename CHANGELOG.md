@@ -4,6 +4,59 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.324 — 2026-12-06
+
+fix: background 与 content 入口的裸异步调用（ALIGNMENT F-298）。
+
+**顺着 F-296 / F-297 把五个入口全部检查了一遍**
+
+  入口                       调用                              修前  失败后果
+  popup/index.ts             void init()                       ❌   「更多功能」点不动（F-296 已修）
+  options-modern/index.ts    void (async()=>{})()              ❌   文案重建链断在中途（F-297 已修）
+  options/index.ts           void init()                       ✅   内部有兜底
+  background/index.ts        void refreshProviderHeaderRules() ❌   本次修
+  content/index.ts           (async()=>{})()                   ❌   本次修
+
+**content 这条最关键**
+
+content script 的启动链一旦抛错（扫描失败、设置读取被拒、注入被 CSP 拦），
+整页一个段落都不会翻译，且页面上没有任何提示 ——
+用户只会觉得「这个扩展在这个网站不工作」。
+这是五处里唯一直接等于「功能不工作」的。
+
+**background 这条最隐蔽**
+
+refreshProviderHeaderRules() 没装上请求头规则 ⇒ 自定义提供商的鉴权头缺失
+⇒ 翻译请求 401。SW 顶层代码每次唤醒都重跑，所以偶发失败会自愈，
+但用户看到的是「某提供商忽然 401」，无从排查。
+
+**五处错误处理现状（全部清完）**
+
+  popup            #status 显示「面板初始化失败，请重新打开或重启浏览器」
+  options-modern   外壳可用 + 控制台报错
+  options          .settings-v2-status 显示「无法显示当前配置，请关闭后重试。」
+  background       控制台报错（SW 每次唤醒重试）
+  content          控制台报错（该页面上可在 DevTools 看到）
+
+统一原则：详细原因只进控制台（F-213）；页面/面板只给固定文案，
+content script 完全不插任何文本（页面是用户的）。
+
+**守卫测试扩到 5 条（tests/ui/init-error-handling.test.ts）**
+
+  1. popup：void init().catch(，且无裸 void init()
+  2. options-modern：})() 之后有 .catch(
+  3. background：void refreshProviderHeaderRules().catch(
+  4. content：})() 之后有 .catch(
+  5. options：保留 ui_72f524f1 兜底
+
+已做注入验证：去掉 content 的 catch ⇒ 4/5；恢复后 5/5。
+
+**验证**
+
+init-error-handling.test.ts 5/5（修复后）/ 4/5（修复前）
+完整单测 2319/2319（+2）
+两套 tsc（DOM + worker）全绿；8 项门禁全绿
+版本 0.0.323 → 0.0.324
 ## 0.0.323 — 2026-12-06
 
 fix: options-modern 的 bootstrap() 异步链也无 catch（ALIGNMENT F-297）。

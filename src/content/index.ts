@@ -3625,4 +3625,15 @@ if (isPrimaryContentInstance)
         await translatePage({ area: effectiveTranslationArea(settings), toPageEnd: true })
       }
     }
-  })()
+  })().catch((error: unknown) => {
+    // ⚠️ 2026-12-06（F-298）：此前是裸 `(async () => {…})()` —— content script
+    //   的启动链一旦抛错（扫描失败、设置读取被拒绝、注入被 CSP 拦），
+    //   **整页一个段落都不会翻译，且页面上没有任何提示**，用户只会觉得
+    //   「这个扩展在这个网站不工作」。
+    //
+    //   同类缺陷已修 3 处（F-296 popup / F-297 options-modern / F-298 background）。
+    //   content 是最关键的一个 —— 它的失败**直接等于功能不工作**。
+    //
+    //   与其它入口一致：详细原因只进控制台（页面是用户的，不该插我们的错误文本）。
+    console.error('[content] 初始化失败', error)
+  })

@@ -1451,7 +1451,15 @@ function updateMenuTitle(tabId: number): void {
 
 // 启动即同步请求头规则：SW 每次唤醒都会重跑顶层代码 ⇒ 幂等替换。
 // 必须在任何翻译请求之前（这里就是最早的可执行点）。
-void refreshProviderHeaderRules()
+void refreshProviderHeaderRules().catch((error: unknown) => {
+  // ⚠️ 2026-12-06（F-298）：此前是裸 `void refreshProviderHeaderRules()` ——
+  //   `store.getCustomProviders()` / `getSettings()` 抛错（storage 配额、
+  //   SW 被中断）时是**未处理 rejection**：Service Worker 控制台报错，
+  //   请求头规则**没装上**，后续自定义提供商的鉴权头缺失 ⇒ 翻译 401。
+  //   SW 顶层代码每次唤醒都会重跑，所以偶发失败会自动重试，但**必须可见**，
+  //   否则「为什么某个提供商忽然 401」无从排查。
+  console.error('[background] 请求头规则同步失败', error)
+})
 
 chrome.contextMenus?.removeAll(() => {
   // 原版 Mp 的 page/frame/selection 只有 toggleTranslatePage 一项 ⇒ 页面右键 1 条。

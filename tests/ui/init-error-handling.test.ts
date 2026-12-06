@@ -52,6 +52,20 @@ describe('入口异步链必须有 catch（F-296 / F-297）', () => {
     )
   })
 
+  it('background 的请求头规则同步带 .catch', () => {
+    const src = read('src/background/index.ts')
+    assert.match(
+      src,
+      /void refreshProviderHeaderRules\(\)\.catch\(/,
+      '`void refreshProviderHeaderRules()` 必须带 .catch —— 裸调用会静默丢鉴权头',
+    )
+  })
+
+  it('content 的启动异步块带 .catch（最关键：失败 = 整页不翻译）', () => {
+    const src = read('src/content/index.ts')
+    assert.match(src, /\}\)\(\)\.catch\(/, 'content 启动的 `(async () => {…})()` 必须带 .catch')
+  })
+
   it('options 的 init() 有自己的错误显示（不靠 catch 兜底）', () => {
     const src = read('src/ui/options/index.ts')
     // options 的 init 内部在失败时会 `t('ui_72f524f1')` 写进 .settings-v2-status，
