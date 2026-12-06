@@ -123,6 +123,71 @@
   filter: none !important;
 }
 
+/* ⚠️ 2026-12-06（F-309）：上面两条针对**带 theme class** 的元素；
+   原版还有一整套**由根属性驱动**的规则（`data-immersive-translate-root-translation-theme`），
+   作用于 `target-inner` 本身（不带 theme class）。两套都要，缺一套就会出现
+   「设了主题但原文没变模糊/半透明」。
+
+   原版 `styles/inject.css` 逐字（去 `!important` 差异后一致）：
+   ```css
+   [data-...-theme="mask"] .immersive-translate-target-inner {
+     filter: blur(5px) !important; transition: filter .3s ease !important;
+     border-radius: 10px; display: inline-block; }
+   [data-...-theme="mask"] .immersive-translate-target-inner:hover { filter: none !important; }
+   [data-...-theme="opacity"] .immersive-translate-target-inner {
+     filter: opacity(calc(var(--immersive-translate-theme-opacity-opacity) * 1%)) !important;
+     transition: filter .3s ease !important; border-radius: 10px; }
+   [data-...-theme="opacity"] .immersive-translate-target-inner:hover { filter: none !important; }
+   [data-...-theme="none"] .immersive-translate-target-translation-theme-mask-inner,
+   [data-...-theme="none"] .immersive-translate-target-translation-theme-opacity-inner,
+   [data-...-theme="opacity"] .immersive-translate-target-translation-theme-opacity-inner,
+   [imt-state="dual"] .immersive-translate-target-translation-theme-opacity-inner { … }
+   ```
+   其中 `theme="none"` 两条是**兜底**：根上设了 none 时，即使元素带 mask/opacity 类
+   也不能模糊/变淡。 */
+[data-immersive-translate-root-translation-theme='mask'] .immersive-translate-target-inner {
+  filter: blur(5px) !important;
+  transition: filter 0.3s ease !important;
+  border-radius: 10px;
+  display: inline-block;
+}
+[data-immersive-translate-root-translation-theme='mask'] .immersive-translate-target-inner:hover {
+  filter: none !important;
+}
+[data-immersive-translate-root-translation-theme='opacity'] .immersive-translate-target-inner {
+  filter: opacity(calc(var(--immersive-translate-theme-opacity-opacity, 50) * 1%)) !important;
+  transition: filter 0.3s ease !important;
+  border-radius: 10px;
+}
+[data-immersive-translate-root-translation-theme='opacity']
+  .immersive-translate-target-inner:hover {
+  filter: none !important;
+}
+/* 兜底：根上设 none ⇒ 即使元素带 mask/opacity 类也**不**模糊/变淡 */
+[data-immersive-translate-root-translation-theme='none']
+  .immersive-translate-target-translation-theme-mask-inner,
+[data-immersive-translate-root-translation-theme='none']
+  .immersive-translate-target-translation-theme-opacity-inner {
+  filter: none !important;
+}
+/* 双语模式下 opacity 主题（带 class 的那套） */
+[imt-state='dual'] .immersive-translate-target-translation-theme-opacity-inner {
+  filter: opacity(calc(var(--immersive-translate-theme-opacity-opacity, 50) * 1%)) !important;
+  transition: filter 0.3s ease !important;
+  border-radius: 10px;
+}
+[imt-state='dual'] .immersive-translate-target-translation-theme-opacity-inner:hover {
+  filter: none !important;
+}
+/* 竖排文本块的间距 */
+.immersive-translate-target-translation-vertical-block-wrapper {
+  margin: 0 8px !important;
+}
+/* 预格式空白（`white-space: pre-wrap`；原版在双语模式启用） */
+[imt-state='dual'] .immersive-translate-target-translation-pre-whitespace {
+  white-space: pre-wrap !important;
+}
+
 /* 灰色（弱化原文） */
 [imt-state='dual'] .immersive-translate-target-translation-theme-grey-inner,
 [imt-state='translation'] .immersive-translate-target-translation-theme-grey-inner,
@@ -403,6 +468,27 @@
 
 [lang='zh-TW'] .immersive-translate-error-wrapper {
   font-size: 0.75em;
+}
+
+/* ⚠️ 2026-12-07（F-309 续）：原版 `inject.css` 里这两条**就在错误提示的链路里**，
+   我方 `error-wrapper` 有但缺它们 ⇒ 用户点「重试」时**鼠标不变手型**（看起来不可点）。
+
+   原版逐字：
+   ```css
+   .immersive-translate-clickable-button { cursor: pointer; }
+   .immersive-translate-help-button   { cursor: pointer; }
+   .immersive-translate-loading-text:before { content: "..."; }
+   ```
+   第三条是「Translating」后追加省略号（原版 `m("div",{class:"...-loading-text",
+   children:l("Translating")})`，`content_main.js` 8 处引用）。 */
+.immersive-translate-clickable-button {
+  cursor: pointer;
+}
+.immersive-translate-help-button {
+  cursor: pointer;
+}
+.immersive-translate-loading-text:before {
+  content: '...';
 }
 
 /* —— 翻译中的 loading 指示器（ALIGNMENT D-027）——

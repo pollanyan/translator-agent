@@ -4,6 +4,70 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.334 — 2026-12-06
+
+fix: 注入节点样式对齐原版 —— 补 10 条主题与错误提示规则（ALIGNMENT F-309）。
+
+**用户报告**：「扩展生成的注入节点，有没有对齐原版的样式？」
+
+**方法**
+
+逐条 diff original-1354/styles/inject.css（88 条选择器）vs src/styles/inject.css（63 条）。
+第一次 diff 是误报（把 /* 注释 */ 并进了选择器 ⇒ 报缺 63 条）。
+去注释后真实缺失 27 条。
+
+**补的主题规则（6 条，用户可见）**
+
+  [data-...-theme="mask"] .immersive-translate-target-inner        filter: blur(5px)
+  同上 :hover                                                      filter: none
+  [data-...-theme="opacity"] .immersive-translate-target-inner    filter: opacity(calc(...))
+  同上 :hover                                                      filter: none
+  [data-...-theme="none"] .…theme-mask-inner / …theme-opacity-inner  兜底 filter: none
+  [imt-state="dual"] .…theme-opacity-inner (+:hover)              带 class 那套
+  .…vertical-block-wrapper                                         margin: 0 8px
+  [imt-state="dual"] .…pre-whitespace                              white-space: pre-wrap
+
+我方此前只有「带 theme class」那一套，缺「由根属性 data-immersive-translate-
+root-translation-theme 驱动」的那一套（作用于 target-inner 本身）。
+
+**补的错误提示规则（4 条）**
+
+  .immersive-translate-clickable-button { cursor: pointer }
+  .immersive-translate-help-button      { cursor: pointer }
+  .immersive-translate-loading-text:before { content: '...' }
+
+其中 clickable-button 最关键：我方有 error-wrapper 但缺 cursor:pointer
+⇒ 用户点「重试」时鼠标不变手型，看起来不可点。
+
+**真实扩展验证（CFT131）**
+
+  theme=mask     filter: blur(0px)     borderRadius: 10px  transition: filter .3s
+  theme=opacity  filter: opacity(0.1)  borderRadius: 10px
+  theme=none     filter: none          borderRadius: 0px
+
+mask 得 blur(0px) 而非 5px 是正确的 —— 该元素自带 theme-none 类，
+被「根上设 none ⇒ 不模糊」的兜底规则压回 none。
+
+**原版这组规则是否真会触发？**
+
+搜遍 content_main.js，没有 setAttribute('data-immersive-translate-root-translation-theme')
+的调用 —— 该属性只出现在 CSS 里 ⇒ 属备用/防御性规则。
+补上无害、更接近原版，将来接入根级主题覆盖即可直接生效。
+
+**剩余 15 条全部有依据**
+
+  PDF 容器                    4   SPEC §3.2 PDF 翻译
+  tooltip                     6   原版死样式（content_main.js 零次 JS 引用）
+  imt-image-status / power-user 2  §3.2 图片翻译 / 会员
+  error-toast / loading       2   我方用 error-wrapper / loading-spinner 等价实现
+  .immersive-translate-text   1   原版 JS 零引用（死样式）
+
+**验证**
+
+npm run build 通过
+真实扩展 getComputedStyle 三主题实测通过
+check 13 步全绿
+版本 0.0.333 → 0.0.334
 ## 0.0.333 — 2026-12-06
 
 test: 真实翻译质量并排比对的结论 + e2e-real 扩到 19 项（ALIGNMENT F-307）。

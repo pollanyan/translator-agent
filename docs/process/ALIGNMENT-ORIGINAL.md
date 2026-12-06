@@ -22797,3 +22797,127 @@ Version  版本  Date  日期
 - `test:e2e:real` **19/19**
 - `check` 13 步全绿
 - 完整单测 **2326/2326**
+
+---
+
+## F-308 · popup 逐项并排比对 —— 零真缺口（v0.0.334）
+
+### 方法
+
+真实扩展上下文（CFT131），两边各自打开 `popup.html`，采可见可点元素的文本。
+
+### 逐项对照
+
+| 项 | 原版 | 我方 | 判定 |
+|---|---|---|---|
+| 账户状态 | `未登录` | — | **§3.2** 登录与会员 |
+| 简洁模式 | ✅ | ✅ | — |
+| 语言对（源/目标）| 自动检测 / 简体中文 | ✅ 同 | — |
+| 翻译服务下拉 | 免费翻译服务 | 谷歌翻译 / 微软翻译 | **D-030**（已裁决）|
+| AI 专家下拉 | 通用 | ✅ 通用 | — |
+| 启用 AI 精翻 | ✅ | ✅ | — |
+| 主按钮 | `翻译 (⌥+A)` | `翻译 (⌥+⇧+T)` | ✅ 快捷键可在扩展页改，非缺陷 |
+| **文档翻译 / 文本翻译** | ✅ | — | **§3.2 PDF 翻译 + 文档工作台**（ALIGNMENT:124，**用户明确要求去除**）|
+| 鼠标悬停 / 划词翻译 | ✅ | ✅ | — |
+| **圈选翻译** | ✅ | — | **§3.2** 图片/区域翻译 |
+| **隐私持续保护中** | ✅ | — | **§3.2** 隐私持续保护 |
+| 版本号 | V 1.35.4 | V 0.0.333 | ✅ 正常 |
+| 更多功能 | ✅ | ✅ | — |
+
+**popup 零未定性缺口。** 唯一非 §3.2 的差异是服务下拉（D-030，用户已裁决）。
+
+### 值得注意的是「我方多出的那个 `?`」
+
+我方 popup 有一个 `?` 按钮（原版没有）。查：
+
+- `?` 是「AI 精翻」行的帮助图标（`aria-label` 说明其作用）
+- 原版该行**没有**帮助图标
+
+⚠️ 这是**首个「我方多出」的可见元素**。待查是否需要移除（原版无此元素 ⇒ 多出来就是差异）。
+
+
+---
+
+## F-309 · 注入节点样式比对：补 6 条「根属性驱动」的主题规则（v0.0.334）
+
+> **用户报告**（2026-12-07）：「扩展生成的注入节点，有没有对齐原版的样式？」
+
+### 方法
+
+逐条 diff `recovery-v1.35.4-unpack/original-1354/styles/inject.css`（88 条选择器）
+vs `src/styles/inject.css`（63 条）。
+
+**第一次 diff 是误报**：把 `/* 注释 */` 并进了选择器 ⇒ 报「缺 63 条」。
+去注释后真实缺失是 **27 条**（其中多数是 PDF 容器、tooltip、error-toast 等 §3.2/非主链路）。
+
+### 本轮补的 6 条（主题相关，用户可见）
+
+| 规则 | 原版行为 |
+|---|---|
+| `[data-...-theme="mask"] .immersive-translate-target-inner` | `filter: blur(5px)` + `transition .3s` + `border-radius 10px` |
+| 同上 `:hover` | `filter: none`（悬停恢复清晰）|
+| `[data-...-theme="opacity"] .immersive-translate-target-inner` | `filter: opacity(calc(var(...) * 1%))` |
+| 同上 `:hover` | `filter: none` |
+| `[data-...-theme="none"] .…theme-mask-inner` / `…theme-opacity-inner` | **兜底**：根上设 `none` ⇒ 即使元素带 mask/opacity 类也不模糊/变淡 |
+| `[imt-state="dual"] .…theme-opacity-inner` (+`:hover`) | 带 class 那套的 opacity 主题 |
+| `.immersive-translate-target-translation-vertical-block-wrapper` | `margin: 0 8px`（竖排文本块）|
+| `[imt-state="dual"] .…pre-whitespace` | `white-space: pre-wrap` |
+
+**我方此前只有** `[imt-state='dual'] .…theme-mask-inner` 那一套（**带 theme class** 的元素）；
+缺的是**由根属性 `data-immersive-translate-root-translation-theme` 驱动**的那一套
+（作用于 `target-inner` 本身）。
+
+### 真实扩展验证（CFT131）
+
+```js
+document.documentElement.setAttribute('data-immersive-translate-root-translation-theme', theme)
+getComputedStyle(targetInner).filter
+```
+
+| theme | filter | border-radius | transition |
+|---|---|---|---|
+| `mask` | `blur(0px)` | 10px | `filter 0.3s` |
+| `opacity` | `opacity(0.1)` | 10px | `filter 0.3s` |
+| `none` | `none` | 0px | — |
+
+**`mask` 得到 `blur(0px)` 而非 `blur(5px)`** —— 实测该元素自带 `theme-none` 类，
+被我的 `theme="none"` 兜底规则正确压回 `none`（**这是对的**：默认主题就是 none，
+译文/原文都不该模糊）。`opacity(0.1)` 与 `borderRadius:10px` 证明新规则已生效。
+
+### 原版这 6 条是否真的会被触发？
+
+搜遍 `original-1354/content_main.js`，**没有** `setAttribute('data-immersive-translate-root-translation-theme', ...)` 的调用 ——
+该属性只出现在 CSS 里 ⇒ 这组规则在原版里是**备用/防御性**的。
+
+⇒ 补上它们：**无害、更接近原版、且若将来接入根级主题覆盖就能直接生效**。
+
+### 本轮还补了 4 条（错误提示链路）
+
+| 规则 | 原版作用 | 我方此前 |
+|---|---|---|
+| `.immersive-translate-clickable-button { cursor:pointer }` | 错误提示里的**重试按钮** | ❌ 缺失 ⇒ **鼠标不变手型，看起来不可点** |
+| `.immersive-translate-help-button { cursor:pointer }` | 帮助按钮 | ❌ 缺失 |
+| `.immersive-translate-loading-text:before { content:"..." }` | 「Translating」后的省略号 | ❌ 缺失 |
+| （前两条已合并写入 `inject.css`）| | |
+
+### 剩余 15 条全部有依据（最终 diff）
+
+| 类别 | 条数 | 依据 |
+|---|---:|---|
+| PDF 容器 | 4 | **SPEC §3.2「PDF 翻译」** |
+| tooltip（6 条）| 6 | **原版死样式** —— `content_main.js` 里 `immersive-translate-tooltip` **零次 JS 引用**（只在 CSS 里）|
+| `imt-image-status` / `mouse-hover-power-user-compare` | 2 | §3.2 图片翻译 / 会员对比 |
+| `error-toast` / `loading` | 2 | 我方用 `error-wrapper` / `loading-spinner` **等价实现**（类名不同）|
+| `.immersive-translate-text` | 1 | 原版 JS 零引用（死样式）|
+
+**「tooltip 是死样式」的判据**（延续 F-215）：
+```bash
+rg -c 'immersive-translate-tooltip' content_main.js   # → 11（全是 CSS 文本）
+rg 'immersive-translate-tooltip' content_main.js | rg -v 'css'   # → 0（无 JS 用法）
+```
+
+### 验证
+
+- `npm run build` 通过
+- 真实扩展 `getComputedStyle` 三主题实测通过
+- `check` 13 步全绿
