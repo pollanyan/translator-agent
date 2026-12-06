@@ -1032,7 +1032,7 @@
     "description": "会增加请求量和页面性能消耗，不推荐开启"
   },
   "ui_6fc597f1": {
-    "message": "The Anthropic Messages protocol has no model-list endpoint. Pick from the built-in catalog or add models manually.",
+    "message": "The Anthropic Messages protocol has no model list endpoint. Pick from the built-in list or add models manually.",
     "description": "Anthropic Messages 协议不提供模型列表端点，请从内置清单选择或手动添加模型。"
   },
   "ui_6fca265a": {
@@ -2354,5 +2354,41 @@
   "ui_2943955f": {
     "message": "Enable text selection translation",
     "description": "启用划词翻译"
+  },
+  "ui_eef52429": {
+    "message": "Invalid API key or insufficient permissions (401/403). Please check your key.",
+    "description": "API 密钥无效或没有权限（401/403），请检查密钥。"
+  },
+  "ui_3dcc249b": {
+    "message": "This provider does not expose a /models endpoint (404). Add models manually.",
+    "description": "该提供商不提供 /models 列表端点（404），请手动添加模型。"
+  },
+  "ui_c62c7bc0": {
+    "message": "Too many requests (429). Please try again later.",
+    "description": "请求过于频繁（429），请稍后重试。"
+  },
+  "ui_6606fcb0": {
+    "message": "Request timed out. Check your network or API address.",
+    "description": "请求超时，请检查网络或 API 地址。"
+  },
+  "ui_168dc8dc": {
+    "message": "Network request failed. Check the API address and your connection.",
+    "description": "网络请求失败，请检查 API 地址与网络连接。"
+  },
+  "ui_c1d5f838": {
+    "message": "Failed to fetch models. Please check your configuration.",
+    "description": "获取模型失败，请检查配置。"
+  },
+  "ui_e2c0ab1b": {
+    "message": "The provider returned an empty model list. Add models manually or use the built-in list.",
+    "description": "提供商返回了空的模型列表，请手动添加模型或使用内置清单。"
+  },
+  "ui_0ae52314": {
+    "message": "Provider server error ({1}). Please try again later.",
+    "description": "提供商服务端错误（{1}），请稍后重试。"
+  },
+  "ui_c9694d0a": {
+    "message": "Failed to fetch models: {1}",
+    "description": "获取模型失败：{1}"
   }
 }

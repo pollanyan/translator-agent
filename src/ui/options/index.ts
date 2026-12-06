@@ -173,6 +173,51 @@ interface AiSettingsData {
   value: AiCommonSettings
   defaults: AiCommonSettings
 }
+/** 后台的结构化失败原因（`provider-models.ts:classifyFetchError`）。 */
+interface FetchErrorInfo {
+  code:
+    | 'auth'
+    | 'no_models_endpoint'
+    | 'rate_limited'
+    | 'server_error'
+    | 'timeout'
+    | 'network'
+    | 'generic'
+    | 'empty_list'
+    | 'no_endpoint_protocol'
+  params?: { status?: number; message?: string }
+  fallback: string
+}
+
+/** 键 → `code` 的 i18n 映射（`server_error` / `generic` 需要插值，单独处理）。 */
+const FETCH_ERROR_KEYS: Record<string, string> = {
+  auth: 'ui_eef52429',
+  no_models_endpoint: 'ui_3dcc249b',
+  rate_limited: 'ui_c62c7bc0',
+  timeout: 'ui_6606fcb0',
+  network: 'ui_168dc8dc',
+  empty_list: 'ui_e2c0ab1b',
+  no_endpoint_protocol: 'ui_6fc597f1',
+}
+
+/**
+ * 把后台的结构化失败原因渲染成本地化文案。
+ *
+ * 返回 `null` 表示无法本地化（调用方用后台的 `fallback` 中文）。
+ */
+function localizeFetchError(info?: FetchErrorInfo): string | null {
+  if (!info) return null
+  const key = FETCH_ERROR_KEYS[info.code]
+  if (key) return t(key)
+  if (info.code === 'server_error') {
+    return t('ui_0ae52314', String(info.params?.status ?? ''))
+  }
+  if (info.code === 'generic') {
+    return info.params?.message ? t('ui_c9694d0a', info.params.message) : t('ui_c1d5f838')
+  }
+  return null
+}
+
 interface FetchModelsData {
   models: string[]
   /** 模型能力信息（OpenRouter 等提供；只用于选择弹窗展示）。 */
@@ -184,6 +229,8 @@ interface FetchModelsData {
     vision?: boolean
   }[]
   error?: string
+  /** 失败原因的结构化描述（F-264：UI 按 code 选 i18n 键）。 */
+  errorInfo?: FetchErrorInfo
 }
 
 // —— 会话状态 ——
@@ -451,10 +498,12 @@ async function fetchModels(
     errorEl.textContent = response.error.message
     return
   }
-  const { models, error } = response.data
+  const { models, error, errorInfo } = response.data
   if (error) {
-    // ⚠️ 失败时**不清空、不覆盖**用户已填写的模型目录
-    errorEl.textContent = error
+    // ⚠️ 失败时**不清空、不覆盖**用户已填写的模型目录。
+    // ⚠️ 2026-12-06（F-264）：`error` 是后台给的中文回退；能拿到 `errorInfo`
+    //   就按 `code` 走 UI 侧的 `t()` 渲染（后台没有多语言表）。
+    errorEl.textContent = localizeFetchError(errorInfo) ?? error
     return
   }
   // 空列表没有可选项 ⇒ 不必弹一个全是「取消」的弹窗。

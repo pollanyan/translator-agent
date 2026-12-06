@@ -4,6 +4,71 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.285 — 2026-12-06
+
+修：模型拉取失败提示硬编码在 Service Worker（ALIGNMENT F-264）。
+
+**缺陷**
+
+src/background/provider-models.ts 的 classifyFetchError() 直接返回中文句子：
+  if (status === 401) return 'API 密钥无效或没有权限（401/403），请检查密钥。'
+  if (status === 404) return '该提供商不提供 /models 列表端点（404），请手动添加模型。'
+  if (status === 429) return '请求过于频繁（429），请稍后重试。'
+
+而 UI 侧 fetchModels() 直接塞进 errorEl.textContent：
+  const { models, error } = response.data
+  if (error) { errorEl.textContent = error; return }
+
+⇒ 界面语言切英文后，设置页的模型错误提示仍是中文。
+
+**为什么后台不能自己翻译**
+
+Service Worker 没有 DOM、也没有 _locales 的多语言表可读
+（chrome.i18n.getMessage 只能取 default_locale 那一份）
+⇒ 它只能返回类别，文案必须由有 t() 的 UI 渲染。
+
+**修复：string → { code, params?, fallback }**
+
+  export interface FetchErrorInfo {
+    code: 'auth' | 'no_models_endpoint' | 'rate_limited' | 'server_error'
+        | 'timeout' | 'network' | 'generic' | 'empty_list' | 'no_endpoint_protocol'
+    params?: { status?: number; message?: string }
+    fallback: string   // 中文回退，保持非 UI 调用方行为不变
+  }
+
+FetchModelsResult 新增 errorInfo?: FetchErrorInfo，error 字段保留（向后兼容）。
+
+UI 侧新增 localizeFetchError(info)：
+  auth               → Invalid API key or insufficient permissions (401/403)…
+  no_models_endpoint → This provider does not expose a /models endpoint (404)…
+  rate_limited       → Too many requests (429). Please try again later.
+  timeout            → Request timed out. Check your network or API address.
+  network            → Network request failed. Check the API address…
+  empty_list         → The provider returned an empty model list…
+  server_error       → 插值 {1} = status
+  generic            → 插值 {1} = 底层 message
+
+**测试策略（契约而非字面量）**
+
+新增 tests/ui/fetch-error-i18n.test.ts 4 条，验证覆盖完整性而非某条文案：
+
+  1. 后台 FetchErrorInfo['code'] 的每个取值都有 UI 映射（插值分支除外）
+     ⇒ 漏一个就意味着英文用户看到中文 fallback
+  2. 插值分支用 {1} 而非 {n}（t() 只替换 {1}..{9} —— F-259 踩过这个坑）
+  3. 映射指向的键真实存在（防拼错键名）
+  4. classifyFetchError 的每个分支都带 fallback
+
+这类「枚举同步」测试比断言某条文案有用得多：
+新增一个 code 忘了加 UI 文案，门禁立刻报错。
+
+**与既有门禁的关系**
+
+tests/ui/no-raw-error-in-ui.test.ts（F-213）把「查询类操作」列为允许暴露细节。
+本次改动不推翻它 —— errorEl.textContent 仍显示明确原因，只是按界面语言显示。
+
+**验证**
+
+check 2185/2185（+4 条）；audit:ui-controls 7 维度全绿；i18n 583 键 / 0 死键
 ## 0.0.284 — 2026-12-06
 
 修：content script 的错误弹窗 / 内联提示硬编码中文（ALIGNMENT F-263）。

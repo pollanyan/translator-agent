@@ -68,16 +68,23 @@ describe('modelsEndpoint', () => {
 })
 
 describe('classifyFetchError', () => {
-  it('按状态码给出明确中文提示', () => {
-    assert.match(classifyFetchError(401), /密钥/)
-    assert.match(classifyFetchError(403), /密钥/)
-    assert.match(classifyFetchError(404), /models/)
-    assert.match(classifyFetchError(429), /频繁/)
-    assert.match(classifyFetchError(503), /服务端/)
+  // ⚠️ 2026-12-06（F-264）：返回值从 `string` 改为 `{code, params?, fallback}` ——
+  // Service Worker 读不到 `_locales` ⇒ 只给类别，文案由 UI 用 `t()` 渲染。
+  it('按状态码给出分类 + 中文回退', () => {
+    assert.equal(classifyFetchError(401).code, 'auth')
+    assert.equal(classifyFetchError(403).code, 'auth')
+    assert.equal(classifyFetchError(404).code, 'no_models_endpoint')
+    assert.equal(classifyFetchError(429).code, 'rate_limited')
+    assert.equal(classifyFetchError(503).code, 'server_error')
+    assert.equal(classifyFetchError(503).params?.status, 503)
+    // 回退文案仍是原中文（非 UI 场景如日志 / 测试按它断言）
+    assert.match(classifyFetchError(401).fallback, /密钥/)
+    assert.match(classifyFetchError(404).fallback, /models/)
+    assert.match(classifyFetchError(503).fallback, /服务端/)
   })
   it('网络/超时错误也有明确提示', () => {
-    assert.match(classifyFetchError(undefined, 'Failed to fetch'), /网络/)
-    assert.match(classifyFetchError(undefined, 'The operation timed out'), /超时/)
+    assert.match(classifyFetchError(undefined, 'Failed to fetch').fallback, /网络/)
+    assert.match(classifyFetchError(undefined, 'The operation timed out').fallback, /超时/)
   })
 })
 

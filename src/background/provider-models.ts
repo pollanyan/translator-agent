@@ -40,8 +40,15 @@ export interface FetchModelsResult {
   models: string[]
   /** 同长度/同顺序的附加信息；接口没给能力字段时为空数组。 */
   metas?: ModelMeta[]
-  /** 失败原因（已分类的中文提示）；成功时为空。 */
+  /** 失败原因（已分类的中文提示，向后兼容）；成功时为空。 */
   error?: string
+  /**
+   * 失败原因的结构化描述（UI 按 `code` 选择本地化文案）。
+   *
+   * ⚠️ Service Worker 读不到 `_locales` 的多语言表 ⇒ 只能返回类别，
+   * 具体文案由 UI（有 `t()`）渲染。`error` 字段保留中文回退。
+   */
+  errorInfo?: FetchErrorInfo
 }
 
 /** 请求超时（毫秒）。 */
@@ -155,21 +162,63 @@ export function modelsEndpoint(apiUrl: string, endpointPath?: string): string {
   return `${base}/models`
 }
 
-/** 分类错误提示（SPEC §4.1 要求「明确提示」）。 */
-export function classifyFetchError(status?: number, message?: string): string {
-  if (status === 401 || status === 403) return 'API 密钥无效或没有权限（401/403），请检查密钥。'
-  if (status === 404) return '该提供商不提供 /models 列表端点（404），请手动添加模型。'
-  if (status === 429) return '请求过于频繁（429），请稍后重试。'
+/**
+ * 模型拉取失败的**结构化**描述（SPEC §4.1 要求「明确提示」）。
+ *
+ * ⚠️ 2026-12-06（F-264）：此前这里直接返回**中文句子**，而 Service Worker
+ * 没有多语言表可读 ⇒ 界面语言切英文后，设置页的模型错误提示仍是中文。
+ * 改为返回 `code` + `params`，由 UI 侧（有 `t()`）渲染成本地化文案。
+ */
+export interface FetchErrorInfo {
+  /** 错误类别（UI 按此选 i18n 键）。 */
+  code:
+    | 'auth'
+    | 'no_models_endpoint'
+    | 'rate_limited'
+    | 'server_error'
+    | 'timeout'
+    | 'network'
+    | 'generic'
+    | 'empty_list'
+    | 'no_endpoint_protocol'
+  /** 插值参数（`{1}` = `status` 或底层 `message`）。 */
+  params?: { status?: number; message?: string }
+  /** 中文回退（无 UI 时按它渲染，与原行为一致）。 */
+  fallback: string
+}
+
+/** 分类错误（结构化）。 */
+export function classifyFetchError(status?: number, message?: string): FetchErrorInfo {
+  if (status === 401 || status === 403) {
+    return { code: 'auth', fallback: 'API 密钥无效或没有权限（401/403），请检查密钥。' }
+  }
+  if (status === 404) {
+    return {
+      code: 'no_models_endpoint',
+      fallback: '该提供商不提供 /models 列表端点（404），请手动添加模型。',
+    }
+  }
+  if (status === 429) {
+    return { code: 'rate_limited', fallback: '请求过于频繁（429），请稍后重试。' }
+  }
   if (typeof status === 'number' && status >= 500) {
-    return `提供商服务端错误（${status}），请稍后重试。`
+    return {
+      code: 'server_error',
+      params: { status },
+      fallback: `提供商服务端错误（${status}），请稍后重试。`,
+    }
   }
   if (message && /timeout|timed out|abort/i.test(message)) {
-    return '请求超时，请检查网络或 API 地址。'
+    return { code: 'timeout', fallback: '请求超时，请检查网络或 API 地址。' }
   }
   if (message && /failed to fetch|network|load failed/i.test(message)) {
-    return '网络请求失败，请检查 API 地址与网络连接。'
+    return { code: 'network', fallback: '网络请求失败，请检查 API 地址与网络连接。' }
   }
-  return message ? `获取模型失败：${message}` : '获取模型失败，请检查配置。'
+  return {
+    code: 'generic',
+    params: message ? { message } : undefined,
+    fallback: message ? `获取模型失败：${message}` : '获取模型失败，请检查配置。',
+  }
 }
 
 /** 拉取可用模型。失败时返回 error，models 恒为空数组（不覆盖用户目录）。 */
@@ -180,6 +229,10 @@ export async function fetchProviderModels(params: FetchModelsParams): Promise<Fe
     return {
       models: [],
       error: 'Anthropic Messages 协议不提供模型列表端点，请从内置清单选择或手动添加模型。',
+      errorInfo: {
+        code: 'no_endpoint_protocol',
+        fallback: 'Anthropic Messages 协议不提供模型列表端点，请从内置清单选择或手动添加模型。',
+      },
     }
   }
   if (!/^https?:\/\//.test(apiUrl.trim())) {
@@ -196,7 +249,8 @@ export async function fetchProviderModels(params: FetchModelsParams): Promise<Fe
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
     if (!response.ok) {
-      return { models: [], error: classifyFetchError(response.status) }
+      const info = classifyFetchError(response.status)
+      return { models: [], error: info.fallback, errorInfo: info }
     }
     const payload: unknown = await response.json()
     const models = parseModelsResponse(payload)
@@ -204,6 +258,10 @@ export async function fetchProviderModels(params: FetchModelsParams): Promise<Fe
       return {
         models: [],
         error: '提供商返回了空的模型列表，请手动添加模型或使用内置清单。',
+        errorInfo: {
+          code: 'empty_list',
+          fallback: '提供商返回了空的模型列表，请手动添加模型或使用内置清单。',
+        },
       }
     }
     // 去重并保持原顺序；metas 跟随同一去重结果
@@ -218,6 +276,7 @@ export async function fetchProviderModels(params: FetchModelsParams): Promise<Fe
     return { models: [...new Set(models)], ...(uniqueMetas.length ? { metas: uniqueMetas } : {}) }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    return { models: [], error: classifyFetchError(undefined, message) }
+    const info = classifyFetchError(undefined, message)
+    return { models: [], error: info.fallback, errorInfo: info }
   }
 }
