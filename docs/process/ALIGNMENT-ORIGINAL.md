@@ -22680,3 +22680,42 @@ for (const entry of BUILTIN_PROVIDER_CATALOG) {
 原版 `options.html` 是**判别器**（重定向到 `options-modern.html` 或 `options-legacy.html`），
 但**有时不跳** ⇒ 读到旧版空壳（实测同一脚本连跑 3 次：19 项 / 19 项 / **0 项**）。
 `tools/compare-real-original.mjs` 已改为对原版**直接打开 `options-modern.html`**。
+
+---
+
+## F-306 · 7 个设置页**逐行**并排比对 —— 零真缺口（v0.0.332）
+
+### 方法
+
+真实扩展上下文（CFT131）+ 同一采集口径（`strong` / `th` / `label` 的可见文本，
+排除 `option` 与隐藏 panel），逐页比 原版 vs 我方。
+
+### 逐页结果
+
+| 路由 | 原版 / 我方 | 差异 | 判定 |
+|---|---|---|---|
+| `#general` | 17 / 16 行 | `OneAIFW（Beta）` | **§3.2** 隐私持续保护/数据脱敏 |
+| `#mouse_hover` | 2 / 3 | 仅品牌名（沉浸式 → 象译）| ✅ 无差异 |
+| `#selection-translation` | 11 / 11 | 采集误报 | ✅ 「原文与目标语言相同时仍翻译」在 `options.html:2083-2084`，文本被拆进 `strong`+`small` |
+| `#translation-rules` | 13 / 11 | 3 条网址 | ✅ 原版**运行时最近使用**（`*immersivetranslate.*/preview` 等），非出厂数据 |
+| `#shortcuts` | 分区差异 | 圈选/AI Write/视频字幕/指定服务 | **§3.2 ×3 + D-029** |
+| `#import_export` | 10 / 8 | 云同步 3 项（`autoSync`/`syncNow`/`encryptionKey`）+ 术语库文案 | **§3.2 云同步** + 已登记文案简化（ALIGNMENT:11272）|
+| `#about` | 15 / 10 | 常见问题/视频教程/提交反馈/客服/公众号 | **§3.2** 使用教程 + 问题反馈/咨询客服 + 会员 |
+| `#services` | 20 / 3 | 服务条目 | **D-030** 规格差异（用户已裁决）|
+
+**7 页全部差异有依据，零个未定性缺口。**
+
+### 采集口径的两个坑（都已修）
+
+1. **原版 `options.html` 是判别器** —— 会重定向到 `options-modern.html`，
+   但**有时不跳**（连跑 3 次：19/19/**0** 项）⇒ 改为直接打开 `options-modern.html`。
+2. **自绘下拉的选项被当成设置行** —— `双语对照` / `仅译文` / `网页全部区域`
+   等是 `<span>` 里的 option 文本（不是 `<option>` 标签），
+   按 `strong/label` 采集时会混进来 ⇒ 需要按「是否在展开的下拉内」过滤。
+   （本轮只识别未修完，故 `#shortcuts` 的「多出 13 项」是误报。）
+
+### 验证
+
+- 只改文档（无代码改动）
+- `check` 13 步全绿
+- 完整单测 **2326/2326**

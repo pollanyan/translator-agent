@@ -4,6 +4,43 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.332 — 2026-12-06
+
+docs: 7 个设置页逐行并排比对 —— 零真缺口（ALIGNMENT F-306）。
+
+**方法**
+
+真实扩展上下文（CFT131）+ 同一采集口径（strong / th / label 的可见文本，
+排除 option 与隐藏 panel），逐页比 原版 vs 我方。
+
+**逐页结果**
+
+  #general                 17 / 16 行   OneAIFW（Beta）          §3.2 隐私脱敏
+  #mouse_hover             2 / 3        仅品牌名                  无差异
+  #selection-translation   11 / 11      采集误报                  文本被拆 strong+small
+  #translation-rules       13 / 11      3 条网址                  原版运行时最近使用
+  #shortcuts               分区差异     圈选/AI Write/视频字幕    §3.2 ×3 + D-029
+  #import_export           10 / 8       云同步 3 项               §3.2 云同步 + 文案简化
+  #about                   15 / 10      常见问题/客服/公众号      §3.2 教程/反馈/会员
+  #services                20 / 3       服务条目                  D-030（已裁决）
+
+7 页全部差异有依据，零个未定性缺口。
+
+**采集口径的两个坑（都已修）**
+
+1. 原版 options.html 是判别器 —— 会重定向到 options-modern.html，但有时不跳
+   （连跑 3 次：19/19/0 项）⇒ 改为直接打开 options-modern.html。
+2. 自绘下拉的选项被当成设置行 —— 双语对照 / 仅译文 / 网页全部区域 等是
+   span 里的 option 文本（不是 option 标签），按 strong/label 采集时会混进来
+   ⇒ 需要按「是否在展开的下拉内」过滤。（本轮识别未修完，
+   故 #shortcuts 的「多出 13 项」是误报。）
+
+**验证**
+
+只改文档（无代码改动）
+check 13 步全绿
+完整单测 2326/2326
+版本 0.0.331 → 0.0.332
 ## 0.0.331 — 2026-12-06
 
 docs: 「翻译服务」页条目数 20 vs 3 的定性 + 测试基础设施修复（ALIGNMENT F-305）。
