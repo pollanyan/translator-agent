@@ -104,7 +104,7 @@ npm run test:comparison:fixtures             # 夹具精确断言
 npm run lint && npm run format:check && npm run check && npm run build
 ```
 
-`npm run check` 是**十步**串联：`lint` → `format:check` → `typecheck` →
+`npm run check` 是**十一步**串联：`lint` → `format:check` → `typecheck` →
 `typecheck:worker` → `test` → `verify:config` → `verify:i18n` → `verify:parity` →
 `audit:ui-controls --strict` → `verify:snapshot`。
 

@@ -4,6 +4,63 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.304 — 2026-12-06
+
+feat(tools): 新增 audit:doc-facts（4 维度）+ 纳入 check 第 11 步（ALIGNMENT F-279）。
+
+**背景**
+
+F-276 / F-277 / F-278 连续三轮都发现「文档与代码不符」，每次都得手工比对：
+  F-276  SPEC §8 DoD 写 2170/2170（9 步），实际 2242（10 步）
+  F-277  SPEC §7.4 矩阵 3 行空缺，实际 45 个测试文件
+  F-278  DESIGN 同文档三处规则数不一致（798 / 801 / 808）
+
+这类问题完全可以静态检查 —— 和 F-256~F-266 的「UI 假控件」同一性质。
+
+**新增 tools/audit-doc-facts.mjs（4 维度）**
+
+  A 规则条数    文档「N 条（站点）规则」= default_config.json 的 rules.length
+  B 门禁步数    文档「N 步门禁」= package.json check 脚本的 && 段数
+  C 当前版本    「当前版本/当前基线」语境下的 0.0.N = package.json version
+  D 文件引用    反引号里的 src|tests|tools|scripts|public/… 必须存在
+
+范围：SPEC.md / DESIGN.md / README.md / CONTRIBUTING.md。
+
+**三条白名单（每条都有理由）**
+
+  1. 历史沿革段落豁免 —— 含「历史」「v1.3x.」「已删除」「旧基线」「此前写」的行
+     故意记旧值，不能报错。
+  2. 采集产物路径豁免 —— tests/comparison/results/* 不入库（SPEC §A.5），
+     文档引用它是正确写法。
+  3. 子集统计豁免 —— 「784 条规则选回自己」是子集数量，不是总数
+     ⇒ A 维度要求「条规则」后不紧跟中文。
+
+**写工具时踩的 3 个坑（都已修正）**
+
+  字段名错        读 siteRules 得 0 条 → 全部文档报「声称 808，实际 0」
+                  ⇒ 真实字段是 rules（808）
+  采集产物误报    results/network/*.json 报「不存在」⇒ 加白名单
+  版本误报        「v0.0.38 踩到 MiniMax hang」被当「当前版本」
+                  ⇒ C 维度只认「当前版本/当前基线/现状/当前是」紧邻语境
+
+**有效性验证（不是只看它通过）**
+
+注入真实错误确认它抓得到：
+  把 §10.1.3 标题的 808 改成 798（无豁免位置）
+  ❌ 发现 1 处不一致：[A] docs/delivery/DESIGN.md:1743 声称 798 条规则，实际 808
+  恢复后：✅ 文档事实与代码一致
+
+**纳入门禁**
+
+check 从 10 步 → 11 步（追加 audit:doc-facts -- --strict）。
+同步更新 CONTRIBUTING（十步 → 十一步）与 CLAUDE.md（十步门禁 → 十一步门禁）。
+
+**验证**
+
+audit:doc-facts --strict ✅
+11 步门禁全绿：lint / format:check / tsc / tsc:worker / 单测 2242/2242 /
+verify:config / verify:i18n / verify:parity / audit:ui-controls / verify:snapshot /
+audit:doc-facts
 ## 0.0.303 — 2026-12-06
 
 docs: DESIGN §5.4 / §10.1.3 仍写 v1.34.4 的「798 条规则」（ALIGNMENT F-278）。
