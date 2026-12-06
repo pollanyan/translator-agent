@@ -4,6 +4,55 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.313 — 2026-12-06
+
+docs: verify:parity 剩余 5 个「真缺口」定性逐条复核（ALIGNMENT F-288）。
+
+**起因**
+
+ALIGNMENT:13346 的定性表是 v0.0.171 前后写的。本轮重新对着 v1.35.4 源码 +
+出厂配置逐条核实，其中 1 条已过时、1 条定性错误。
+
+**复核结论（每条都有源码/配置证据）**
+
+  toastErrorMinTimes        原「依赖 toast 子系统」→ 已接通，无需补
+                            error-report.ts:64 复刻原版 sb()；index.ts:513 现取阈值；
+                            errorReporter.report() 在 index.ts:2674 真实调用
+  enableServerDetectLanguage 定型成立 —— entry.js:3450 调 vt({text})（服务端检测）
+  waitForSelectorsTimeout   定性成立且原版也不触发 —— 出厂 waitForSelectors: []
+                            且 808 条站点规则 0 条设置它 ⇒ entry.js:115771 永不执行
+  aiTranslatedCheck         理由不准确（非 toast 依赖，是 AI 引擎链路），结论成立
+  runtimePressureToast      理由不准确（返回文案 key，非 toast 子系统）
+  settingsPageVariant       定性成立 —— 出厂不存在该键，modern 已是唯一形态
+  longHtmlTextLength        定性错误 —— 实际有效
+
+**两个必须纠正的点**
+
+① toastErrorMinTimes 已接通 —— 原文档说法过时
+   return force || count === (config.immediateShow ? 1 : toastErrorMinTimes)
+   原版 sb() 的逐字复刻，且被 index.ts:2674 的 errorReporter.report() 真实调用。
+
+② longHtmlTextLength 不是「效果低」—— 它控制渲染延迟提交
+   原版 mit() 的返回值决定：
+     R.shouldDeferTranslationCommit = b || !!R.isHoverTranslate;
+   即：长文（>500000 字符）+ immediate 模式 + 文章上下文 ⇒ 延迟提交译文。
+   出厂 adaptiveRenderPressureState 不存在 ⇒ mit() 直接走最后一行 ⇒ 默认配置下就生效。
+
+   我方是批量 flush 架构（定时器驱动），没有「延迟提交」概念 ——
+   这是架构差异，不是漏接线。要补等价行为需在 flush() 上叠一层延迟提交，
+   属独立改动，需单独评估。
+
+**净结论**
+
+  已接通（文档过时）        1  toastErrorMinTimes
+  定性成立（无法/不必实现） 3  enableServerDetectLanguage / waitForSelectorsTimeout /
+                               settingsPageVariant
+  理由需修正、结论成立      2  aiTranslatedCheck / runtimePressureToast
+  定性错误、有真实缺口      1  longHtmlTextLength（渲染延迟提交）
+
+**验证**
+
+只改文档，代码零改动；audit:doc-facts --strict 通过；版本 0.0.312 → 0.0.313。
 ## 0.0.312 — 2026-12-06
 
 test: simple-mode-dialog.ts 零覆盖 —— 零覆盖清单清零（ALIGNMENT F-287）。

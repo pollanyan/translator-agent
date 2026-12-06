@@ -21377,3 +21377,72 @@ rg -ln "listHistory|pushHistory|restoreHistory" tests/   # → 无输出
 - 完整单测 **2310/2310**（+16）
 - `lint` / `format:check` / `tsc` / `verify:config` / `verify:i18n` /
   `verify:parity` / `verify:snapshot` / `audit:doc-facts` 全绿
+
+---
+
+## F-288 · `verify:parity` 剩余 5 个「真缺口」的定性**逐条复核**（v0.0.313）
+
+### 起因
+
+`ALIGNMENT:13346` 的定性表是 **v0.0.171 前后**写的。本轮重新对着
+v1.35.4 源码 + 出厂配置逐条核实，**其中 1 条已过时**。
+
+### 复核结论（每条都有源码/配置证据）
+
+| 字段 | 原定性 | 复核结论 | 证据 |
+|---|---|---|---|
+| **`toastErrorMinTimes`** | ❌ 「依赖 toast 子系统」 | ✅ **已接通，无需补** | `error-report.ts:64` 复刻原版 `sb()`；`index.ts:513` 现取阈值；`errorReporter.report()` 在 `index.ts:2674` 真实调用 |
+| `enableServerDetectLanguage` | 「依赖原版后端」 | ✅ 定性**成立** | `entry.js:3450` 调 `vt({text})`（服务端检测），无远端则不可能 |
+| `waitForSelectorsTimeout` | 「本项目无 waitForSelectors 机制」 | ✅ 定性**成立**，且**原版也不触发** | 出厂 `waitForSelectors: []`（空数组），**808 条站点规则 0 条**设置它 ⇒ `entry.js:115771` 永不执行 |
+| `aiTranslatedCheck` | 「本项目无 toast 子系统」 | ⚠️ **理由不准确，但结论成立** | 原版用于「AI 已译文」检测（`entry.js:20447`），触发需 `It()` 为真（AI 引擎链路），非 toast 依赖 |
+| `runtimePressureToast` | 「依赖 toast 子系统」 | ⚠️ **理由不准确** | 原版返回**提示文案 key**（`entry.js:22215-22221`：`renderAndNetwork`/`render`/`network`），属适配层状态提示 |
+| `settingsPageVariant` | 「埋点依赖远端」 | ✅ 定性**成立** | 出厂**不存在**该键；`Tte_2.js:3510` 由 `useOnlineOptions` 决定，modern 已是唯一形态 |
+| `longHtmlTextLength` | 「效果低、触发面极窄」 | 🔴 **定性错误 —— 实际有效** | 原版 `mit()`（`entry.js:22839`）用它决定 `shouldDeferTranslationCommit`（**是否延迟提交译文**）；出厂 `500000` 且 `adaptiveRenderPressureState` **不存在** ⇒ 默认走该分支 |
+
+### 两个必须纠正的点
+
+**① `toastErrorMinTimes` 已接通——原文档说法过时**
+
+```ts
+// src/content/error-report.ts:64
+return force || count === (config.immediateShow ? 1 : toastErrorMinTimes)
+```
+
+原版 `sb(e, t, toastErrorMinTimes, r = false)` 的逐字复刻，且被 `index.ts:2674`
+的 `errorReporter.report()` 真实调用。**「依赖 toast 子系统」的说法在 v0.0.171
+当时可能成立，但现在是错的** —— 已有一条完整链路。
+
+**② `longHtmlTextLength` 不是「效果低」——它控制渲染延迟提交**
+
+原版 `mit()` 的返回值：
+
+```js
+// entry.js:24775
+R.shouldDeferTranslationCommit = b || !!R.isHoverTranslate;
+```
+
+即：**长文（>500000 字符）+ immediate 模式 + 文章上下文** ⇒ 延迟提交译文，
+避免一次性怼满 DOM。出厂 `adaptiveRenderPressureState` **不存在** ⇒
+`mit()` 直接走最后一行（`longHtmlTextLength` 判定）⇒ **默认配置下就生效**。
+
+我方是**批量 flush 架构**（定时器驱动），没有「延迟提交」概念 ——
+这是**架构差异**，不是漏接线。要补等价行为需在 `flush()` 上叠一层延迟提交，
+属独立改动，需单独评估（不是「一行为」能改完的）。
+
+> **本轮只做定性复核，不改代码** —— 把错误定性纠正为准确描述，
+> 避免后续误以为「已知可接受」而放弃。
+
+### 净结论
+
+| 分类 | 条数 | 字段 |
+|---|---:|---|
+| **已接通**（文档过时）| 1 | `toastErrorMinTimes` |
+| **定性成立**（无法/不必实现）| 3 | `enableServerDetectLanguage` / `waitForSelectorsTimeout` / `settingsPageVariant` |
+| **理由需修正、结论成立** | 2 | `aiTranslatedCheck` / `runtimePressureToast` |
+| **定性错误、有真实缺口** | 1 | **`longHtmlTextLength`（渲染延迟提交）** |
+
+### 验证
+
+- 只改文档，代码零改动
+- `audit:doc-facts --strict` ✅
+- 版本 `0.0.312` → `0.0.313`
