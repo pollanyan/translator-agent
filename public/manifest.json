@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
-  "version": "0.0.327",
+  "version": "0.0.328",
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
   "icons": {
@@ -26,14 +26,7 @@
     "service_worker": "background.js"
   },
   "options_page": "options.html",
-  "permissions": [
-    "storage",
-    "activeTab",
-    "scripting",
-    "contextMenus",
-    "commands",
-    "declarativeNetRequest"
-  ],
+  "permissions": ["storage", "activeTab", "scripting", "contextMenus", "declarativeNetRequest"],
   "host_permissions": ["<all_urls>"],
   "content_scripts": [
     {

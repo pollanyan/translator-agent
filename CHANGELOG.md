@@ -4,6 +4,75 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.328 — 2026-12-06
+
+fix: 扩展根本无法被 Chrome 加载（_locales 非法 key）—— 13 步门禁全绿的假象（ALIGNMENT F-302）。
+
+**事故**
+
+用户手动加载 dist/ 报：
+  Name of a key "browser.openoptionspage" is invalid.
+  Only ASCII [a-z], [A-Z], [0-9] and "_" are allowed.
+  无法加载清单。
+
+Chrome 拒绝加载整个扩展。
+
+**根因**
+
+public/_locales/<lang>/messages.json 里混入 3 个非法 message key：
+  browser.openOptionsPage      含 "."
+  browser.toggleTranslatePage  含 "."
+  show-original                含 "-"
+22 个语言 × 3 = 66 条。来自 v0.0.286 / v0.0.117（存量孤立键，
+不是 tools/i18n-source.json 生成的 —— 源文件里零出现，
+sync-locales --check 也不检查多余键）。
+
+**为什么 12 步门禁全绿却加载不了**
+
+  verify:i18n（sync-locales --check）  只校验「源里的键是否都在目标里」，不管多余键
+  audit:ui-controls / ui-smoke         跑在 file:// 降级口径 —— manifest 从未被 Chrome 解析
+  tsc / eslint                         不检查 JSON 语义
+  npm run build                        只做拷贝 + 站点规则生成，不校验 Chrome 是否接受
+
+⇒ 根因级别的问题：没有任何门禁回答「这个扩展能不能被安装」。
+
+**修复**
+
+1. 删除 66 条非法 key（22 个 messages.json）
+2. 同时移除 permissions 里误放的 "commands"（它是顶层键，不是 MV3 权限）
+3. 构建后实测：SW=FOUND chrome-extension://ljedhmhfgiojmllpjhampkdehpdbpclc/background.js
+
+**新增两个门禁（12 → 13 步）**
+
+① audit:manifest --strict（tools/audit-manifest.mjs）
+   manifest_version / 必填字段 / permissions 白名单 / CSP /
+   _locales 全部 message key 必须是 [A-Za-z0-9_] / __MSG_xxx__ 引用存在
+
+② test:e2e:real（tools/e2e-real-extension.mjs）—— 真实扩展上下文
+   这是本会话最大的能力突破：此前所有 UI 验证都是 file:// 降级，
+   没有 chrome.i18n、没有 chrome.storage、manifest 从未被解析。
+   现在用 Chrome for Testing 131 真实加载扩展，实测 6/6：
+     hasChromeI18n: true, cards: 8, dupPanels: 2,
+     titles: 通用偏好/阅读方式/译文样式/段落与加载/翻译范围/连续翻译/规则与例外/高级选项
+   - 文案是中文，不是 ui_xxx key（file:// 下永远看不到这个证据）
+   - F-291 的 panel 不重复修复在真实环境下同样成立
+
+**顺带纠正 F-267**
+
+F-267 判「本机无法加载扩展」是结论错误。对照实验：
+  最小扩展（只有 background）         SW=FOUND  ✅
+  我们的 dist/（含非法 _locales）     加载失败   ❌
+⇒ --load-extension 是可用的，是我们的扩展不合法。
+F-267 当时没做这个对照，把「扩展不合法」误判成「浏览器不支持」。
+
+**验证**
+
+audit:manifest --strict 通过
+test:e2e:real 6/6（真实扩展上下文）
+新增 tests/ui/locale-keys-valid.test.ts 2/2（注错后 1/2，证明能抓）
+完整单测 2323/2323（+2）
+check 13 步全绿
+版本 0.0.327 → 0.0.328
 ## 0.0.327 — 2026-12-06
 
 test: 新增 audit:text —— UI 文案与原版逐字比对（ALIGNMENT F-301）。
