@@ -18593,14 +18593,31 @@ state.settings = settings        // ← 新增
 ⇒ `renderParagraph()` / `effectiveTranslationTheme()` /
 `effectiveTranslationMode()` 等所有读 `state.settings` 的路径同步更新。
 
-### ⚠️ 验证状态（如实记录）
+### 真机端到端验证（已补测，通过）
 
-- `check` **2155/2155** 全绿；
-- **但主题生效的真机验证未能完成** —— 后续探针里翻译本身没跑起来
-  （`wrapper` 为 `none`），无法确认 `theme-opacity` 类是否已渲染。
+在夹具页（`tests/comparison/fixtures/article.html`）+ patch SW `fetch` 的确定性环境下：
 
-⇒ **本条的「已修复」只有代码层证据（写回语句），缺真机端到端证据。**
-下轮需补测：改主题 → 重译 → 断言 wrapper 上有 `theme-<name>` 类。
+```
+配置：generalRule.translationTheme = "opacity"
+渲染：wrapperCount = 10
+     themeClasses = [
+       "immersive-translate-target-translation-theme-opacity",
+       "immersive-translate-target-translation-block-wrapper-theme-opacity",
+       "immersive-translate-target-translation-theme-opacity-inner"
+     ]
+```
+
+**三个 `theme-opacity` 类全部渲染**（主题类 / block-wrapper 类 / inner 类），
+与 `themeClassNames()` 的产出完全对应。
+
+> ⚠️ 前一版探针查的是 `.immersive-translate-target-wrapper` 的 className，
+> 而主题类**按设计加在 inner 层与 block-wrapper 层**，wrapper 自身只有
+> `notranslate immersive-translate-target-wrapper` —— 所以早先误判为「没有主题类」。
+> 用 `[class*="translation-theme"]` 全页查询才看到真相。
+
+### 验证
+
+`check` **2155/2155**；真机主题类渲染 **✅**。
 
 ### 附带发现
 

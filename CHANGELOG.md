@@ -4,6 +4,40 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.264 — 2026-12-06
+
+补上 F-249 的真机端到端验证：主题类确实渲染（ALIGNMENT F-249 更新）。
+
+**上一轮缺的验证**
+
+v0.0.263 修了 `translatePage` 不写回 `state.settings`，但当时**未能真机验证**
+（后续探针里翻译没跑起来）。
+
+**本轮补测通过**
+
+夹具页 + patch SW fetch 的确定性环境下，配置 `translationTheme = "opacity"`：
+
+```
+wrapperCount = 10
+themeClasses = [
+  "immersive-translate-target-translation-theme-opacity",
+  "immersive-translate-target-translation-block-wrapper-theme-opacity",
+  "immersive-translate-target-translation-theme-opacity-inner"
+]
+```
+
+**三个 theme-opacity 类全部渲染**，与 `themeClassNames()` 的产出完全对应。
+
+**为什么上一轮误判「没有主题类」**
+
+早先探针查的是 `.immersive-translate-target-wrapper` 的 className，
+而主题类**按设计加在 inner 层与 block-wrapper 层**，
+wrapper 自身只有 `notranslate immersive-translate-target-wrapper`。
+用 `[class*="translation-theme"]` 全页查询才看到真相。
+
+⇒ F-249 **修复已获真机确认**：改主题 → 重译 → 主题类正确落到 DOM。
+
+`check` 2155/2155。
 ## 0.0.263 — 2026-12-06
 
 修：translatePage 读新配置但没写回 state.settings（ALIGNMENT F-249）。
