@@ -876,6 +876,38 @@ export function buildGeneralSections(
     onAreaChange: (value: string) => void
   },
 ): void {
+  // 0) ⚠️ 2026-12-07（F-322）：**先把上一轮构建的节点搬回源 `section`**。
+  //
+  //   本函数会被调用两次（首次组装 + 语言包到位后重建）。第一次调用时
+  //   `card.appendChild(selfContained)` 把「译文样式」的
+  //   `div.settings-v2-webpage-style-card`（含 `#p-theme` 与预览区）等节点
+  //   **搬离**了源 `section`，挂到新生成的 `.settings-v2-webpage-page` 里。
+  //   第二次调用若直接收集，`section` 里已经没有这些节点 ⇒
+  //   `byCard.get('style')` 为空 ⇒ 走 `else` 分支建出一张**空卡**。
+  //   真机实测：`#p-theme` 从 DOM 消失、「译文样式」卡 `textLen:4`。
+  //
+  //   ⇒ 在任何收集之前，把旧 `.settings-v2-webpage-page` 里的内容节点
+  //     （带 `data-v2-card` 的最外层 + 弹出层）搬回 `section > .card-body`，
+  //     使第二遍看到与第一遍相同的源。
+  {
+    const body: HTMLElement = section.querySelector<HTMLElement>(':scope > .card-body') ?? section
+    for (const oldPage of [
+      ...document.querySelectorAll<HTMLElement>('.settings-v2-webpage-page'),
+    ]) {
+      for (const node of [...oldPage.querySelectorAll<HTMLElement>('[data-v2-card]')]) {
+        // 只搬「最外层」标记节点（内部嵌套的随它一起走）。
+        if (node.parentElement?.closest('[data-v2-card]')) continue
+        body.appendChild(node)
+      }
+      for (const popover of [
+        ...oldPage.querySelectorAll<HTMLElement>('.settings-v2-style-popover'),
+      ]) {
+        body.appendChild(popover)
+      }
+      oldPage.remove()
+    }
+  }
+
   // 1) 收集所有带 `data-v2-card` 的内容，按卡片键分组。
   //    ⚠️ `.row`（字段行）与 `.actions`（保存按钮组）都带标记，但处理方式不同：
   //    行要转成 modern 行，按钮组原样搬过去。

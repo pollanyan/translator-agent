@@ -23984,3 +23984,118 @@ function fillSceneServiceSelect(
 
 **不属于缺陷**：没有额外信息缺失，说明文案用的是原版正确的那一条。
 
+
+---
+
+## F-322 · **「译文样式」卡在约 5.5 秒后变空**（`#p-theme` 与预览区从 DOM 消失）（v0.0.347）
+
+### 怎么发现的
+
+跑真机 e2e（`tests/e2e/config-ui.test.ts`）时，「翻译偏好：主题 / 术语库 / 语言对」
+一条失败并**卡满 20 秒**：`主题下拉应包含 inject.css 定义的全部主题`。
+
+先怀疑是测试时序问题，直接量了一遍：
+
+```
+0ms     n=0     （还没填充）
+500ms   n=24    （填充完成）
+…
+5000ms  n=24
+5500ms  n=-1, inDom=false   ← #p-theme 整个从 DOM 消失
+```
+
+**`#p-theme` 在 5.5 秒时被移除。** 再查整卡：
+
+```json
+{ "styleCardExists": false,
+  "sectionTextLen": 4,
+  "sectionHtml": "<h2>译文样式</h2><div class=\"settings-v2-webpage-card\"></div>" }
+```
+
+**「译文样式」卡变成空壳。**
+
+### 根因：`buildGeneralSections()` 第二次调用破坏了第一次的成果
+
+`buildGeneralSections()` 会被调用**两次**：
+
+1. `index.ts:751` —— `init()` 同步阶段，首次组装 8 张卡；
+2. `index.ts:1568` —— **语言包异步加载到位后**的 `rebuildGeneralCardsForLocale()`。
+   `fetch(_locales/…)` 在本机约 **5.5 秒**才返回 ⇒ 正好对上消失时刻。
+
+第一次调用里：
+
+```ts
+const selfContained = rows.find(r => r.classList.contains('settings-v2-webpage-style-card'))
+if (selfContained) card.appendChild(selfContained)   // ← 把 style-card 搬离 源 section
+```
+
+**它把 `div.settings-v2-webpage-style-card`（含 `#p-theme` 与预览区）搬到了
+新生成的 `.settings-v2-webpage-page` 里。**
+
+第二次调用时：
+
+- 源 `section` 里**已经没有**这个节点 ⇒ `byCard.get('style')` 为空；
+- 走 `else` 分支：`const inner = createEl('div','settings-v2-webpage-card')`，
+  `rows` 是空数组 ⇒ **建出一张空卡**；
+- 随后旧的 `.settings-v2-webpage-page` 被 `remove()` ⇒ 上一轮的 style-card 一起没了。
+
+⇒ **`#p-theme`、预览区、三段折叠全部消失。**
+
+### 修复：收集之前，先把上一轮构建的节点搬回源 `section`
+
+在 `buildGeneralSections()` **开头**（`byCard` 构建之前）插入：
+
+```ts
+{
+  const body = section.querySelector<HTMLElement>(':scope > .card-body') ?? section
+  for (const oldPage of document.querySelectorAll<HTMLElement>('.settings-v2-webpage-page')) {
+    for (const node of [...oldPage.querySelectorAll<HTMLElement>('[data-v2-card]')]) {
+      // 只搬「最外层」标记节点（内部嵌套的随它一起走）
+      if (node.parentElement?.closest('[data-v2-card]')) continue
+      body.appendChild(node)
+    }
+    for (const popover of [...oldPage.querySelectorAll('.settings-v2-style-popover')]) {
+      body.appendChild(popover)
+    }
+    oldPage.remove()
+  }
+}
+```
+
+关键点：**必须在 `const byCard = new Map(...)` 之前**。我第一版把这段写在
+`byCard` 之后（原幂等清理的位置），结果收集时看到的仍是已搬空的源 ⇒ 无效。
+
+### 真机验证
+
+| 时刻 | 修前 | 修后 |
+|---|---|---|
+| 2500ms | `#p-theme` 24 | `#p-theme` 24 |
+| 5000ms | 24 | 24 |
+| **7000ms** | **消失（n=-1）** | **24 ✅** |
+
+卡片内容：
+
+```json
+{ "styleCardExists": true,
+  "sectionTextLen": 375,
+  "pTheme": true }
+```
+
+### 连带修掉：e2e `popup` 用例的错误断言
+
+同一文件里 `popup 按原版结构…` 断言 `#page-status-compact` 含「段」并等 10 秒超时。
+真机查明：该用例把 `popup.html` 当普通页面打开，
+`chrome.tabs.query({active:true, currentWindow:true})` 返回的就是这个
+`chrome-extension://` 页，而 `resolveTab()`（`popup/index.ts:1096-1100`）按设计
+**过滤掉扩展页** ⇒ `currentTabId === null` ⇒ `loadPageStatus()` 直接 return
+⇒ footer 状态栏保持空。
+
+**这是正确行为**（扩展页不是翻译目标），不是缺陷。断言改为：
+`#page-status-compact` 节点存在 + 主状态 `#status` 有文案
+（该场景下为「暂无权限翻译当前页面」）。用例耗时从 **10s 超时降到 124ms**。
+
+### 验证
+
+- e2e `config-ui.test.ts` **6/6**
+- 完整单测 **2333/2333**
+- 13 步门禁全绿

@@ -4,6 +4,77 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.347 — 2026-12-07
+
+fix: 「译文样式」卡在约 5.5 秒后变空（#p-theme 与预览区从 DOM 消失）（ALIGNMENT F-322）。
+
+**怎么发现的**
+
+跑真机 e2e（tests/e2e/config-ui.test.ts）时，「翻译偏好：主题 / 术语库 / 语言对」
+一条失败并卡满 20 秒：主题下拉应包含 inject.css 定义的全部主题。
+
+量了一下：
+  0ms     n=0      （还没填充）
+  500ms   n=24     （填充完成）
+  5000ms  n=24
+  5500ms  n=-1, inDom=false   ← #p-theme 整个从 DOM 消失
+
+再查整卡：
+  { styleCardExists: false, sectionTextLen: 4,
+    sectionHtml: "<h2>译文样式</h2><div class=\"settings-v2-webpage-card\"></div>" }
+⇒ 「译文样式」卡变成空壳。
+
+**根因：buildGeneralSections() 第二次调用破坏了第一次的成果**
+
+buildGeneralSections() 会被调用两次：
+1. index.ts:751 —— init() 同步阶段，首次组装 8 张卡；
+2. index.ts:1568 —— 语言包异步加载到位后的 rebuildGeneralCardsForLocale()。
+   fetch(_locales/…) 在本机约 5.5 秒才返回 ⇒ 正好对上消失时刻。
+
+第一次调用里 card.appendChild(selfContained) 把
+div.settings-v2-webpage-style-card（含 #p-theme 与预览区）搬到了新生成的
+.settings-v2-webpage-page 里。
+
+第二次调用时源 section 里已经没有这个节点 ⇒ byCard.get('style') 为空 ⇒
+走 else 分支建出一张空卡；随后旧的 .settings-v2-webpage-page 被 remove()
+⇒ 上一轮的 style-card 一起没了。
+
+**修复：收集之前，先把上一轮构建的节点搬回源 section**
+
+在 buildGeneralSections() 开头（byCard 构建之前）插入：遍历所有旧的
+.settings-v2-webpage-page，把其中带 data-v2-card 的最外层节点与
+.settings-v2-style-popover 搬回 section > .card-body，再 oldPage.remove()。
+
+关键点：必须在 const byCard = new Map(...) 之前。第一版写在 byCard 之后
+（原幂等清理的位置），结果收集时看到的仍是已搬空的源 ⇒ 无效。
+
+**真机验证**
+
+  时刻      修前              修后
+  2500ms    #p-theme 24      24
+  5000ms    24               24
+  7000ms    消失（n=-1）      24 ✅
+
+卡片：{ styleCardExists: true, sectionTextLen: 375, pTheme: true }
+
+**连带修掉：e2e popup 用例的错误断言**
+
+同一文件里 popup 按原版结构… 断言 #page-status-compact 含「段」并等 10 秒超时。
+真机查明：该用例把 popup.html 当普通页面打开，chrome.tabs.query 返回的就是这个
+chrome-extension:// 页，而 resolveTab()（popup/index.ts:1096-1100）按设计过滤掉
+扩展页 ⇒ currentTabId === null ⇒ loadPageStatus() 直接 return ⇒ footer 状态栏保持空。
+
+这是正确行为（扩展页不是翻译目标），不是缺陷。断言改为：节点存在 + 主状态
+#status 有文案。用例耗时从 10s 超时降到 124ms。
+
+**验证**
+
+e2e config-ui.test.ts 6/6
+test:ui 37/37（options 25 + popup 12）
+完整单测 2333/2333
+e2e-real 19/19
+13 步门禁全绿 + 双 tsc
+版本 0.0.346 → 0.0.347
 ## 0.0.346 — 2026-12-07
 
 fix: 场景服务下拉首项改为原版 {服务名} （跟随网页翻译）；翻译服务页结构差异定性 D-173。

@@ -491,15 +491,25 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     )
     assert.ok(sourceOptions >= 10, '源语言下拉应完整')
     // 2026-11-17：独立状态条精简为 footer 中栏的「已译 N 段」
-    await page.waitForFunction(
-      () =>
-        (
-          document.getElementById('page-status-compact') as HTMLElement | null
-        )?.textContent?.includes('段'),
-      { timeout: 10_000 },
+    //
+    // ⚠️ 2026-12-07（F-322 附带）：**不能**要求 footer 状态栏有文案。
+    //
+    //   本用例把 `popup.html` 当普通页面打开，`chrome.tabs.query({active:true,
+    //   currentWindow:true})` 返回的就是这个 `chrome-extension://` 页，
+    //   而 `resolveTab()`（popup/index.ts:1096-1100）按设计**过滤掉扩展页**
+    //   ⇒ `currentTabId === null` ⇒ `loadPageStatus()` 直接 return
+    //   ⇒ `#page-status-compact` 保持空。这是**正确行为**（扩展页不是翻译目标），
+    //   不是缺陷。
+    //
+    //   ⇒ 改断言：`#page-status-compact` 节点存在（结构对齐原版 footer），
+    //     且「不可翻译」的说明走的是主状态 `#status`（本场景下它确实有文案）。
+    const compactExists = (await page.$('#page-status-compact')) !== null
+    assert.equal(compactExists, true, 'footer 应有 #page-status-compact 节点')
+    const mainStatus = await page.$eval('#status', (el) => (el.textContent ?? '').trim())
+    assert.ok(
+      mainStatus.length > 0,
+      '主状态 #status 应有文案（扩展页场景下为「暂无权限翻译当前页面」）',
     )
-    const status = await page.$eval('#page-status-compact', (el) => el.textContent ?? '')
-    assert.match(status, /已译/, '应显示页面翻译状态')
     await page.close()
   })
 })
