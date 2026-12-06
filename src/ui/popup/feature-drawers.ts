@@ -56,6 +56,8 @@
  * - `onReport` 埋点 ⇒ 本项目无上报链路。
  */
 
+import { t } from '../i18n.ts'
+
 /** 原版 `ao`（popup.js:7298）—— 悬停触发方式全集。 */
 export const HOVER_TRIGGER_OPTIONS = [
   'Ctrl',
@@ -230,7 +232,7 @@ export function buildDrawerShell(options: {
   const close = document.createElement('button')
   close.type = 'button'
   close.className = 'drawer-close'
-  close.setAttribute('aria-label', '关闭')
+  close.setAttribute('aria-label', t('ui_abffe29b'))
   // 原版 `drawer-close` 的 20×20 双线 X（`popup.js:83490-83520` 的 `<path d="M15 5L5 15"/>`）。
   close.innerHTML =
     '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">' +

@@ -33,6 +33,16 @@ function readJson(path) {
   return JSON.parse(read(path))
 }
 
+const SOURCE_FILES = [
+  'src/ui/popup/index.ts',
+  'src/ui/popup/feature-drawers.ts',
+  'src/ui/options/index.ts',
+  'src/ui/options-modern/index.ts',
+  'src/ui/options-modern/general-layout.ts',
+  'src/content/error-modal.ts',
+  'src/content/error-inline.ts',
+]
+
 const HTML = read('public/options.html')
 // ⚠️ popup 也要查同一批维度（E/F）——它同样承载用户可见文案与控件。
 const POPUP = read('public/popup.html')
@@ -226,6 +236,30 @@ for (const m of stripped.matchAll(/<(\w+)([^>]*)>([^<>]*[\u4e00-\u9fff][^<>]*)<\
 }
 if (problems === problemsBeforeE) console.log(`  ✅ 无硬编码中文（${hardcoded} 处）`)
 
+// ─────────────────── E2. TS 里没有「直接赋中文」的 UI 文案 ───────────────────
+// 维度 E 只扫静态 HTML。运行时创建的节点（`createEl` / `textContent = '…'`）
+// 扫不到 —— 实测漏过 4 处（「管理规则」「测试服务」「关闭」×2）。
+console.log('\n[E2] TS 运行时文案全部走 t()')
+const problemsBeforeE2 = problems
+let directAssign = 0
+for (const source of SOURCE_FILES) {
+  const text = read(source)
+  // 去注释，避免误报注释里的示例代码
+  const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
+  const patterns = [
+    /\.(?:textContent|innerText)\s*=\s*'([^'\n]*[\u4e00-\u9fff][^'\n]*)'/g,
+    /\.(?:textContent|innerText)\s*=\s*`([^`\n]*[\u4e00-\u9fff][^`\n]*)`/g,
+    /setAttribute\(\s*'(?:title|aria-label)'\s*,\s*'([^'\n]*[\u4e00-\u9fff][^'\n]*)'/g,
+  ]
+  for (const re of patterns) {
+    for (const m of code.matchAll(re)) {
+      directAssign += 1
+      report('E2', `${source}: 直接赋中文「${m[1].slice(0, 24)}」（应走 t()）`)
+    }
+  }
+}
+if (problems === problemsBeforeE2) console.log(`  ✅ 全部走 t()（${directAssign} 处直接赋值）`)
+
 // ───────────────────────── F. 控件有可访问名称 ─────────────────────────
 // 每个可见 input/select/textarea 必须能通过以下任一方式取得名字：
 //   ① aria-label / title
@@ -282,7 +316,7 @@ if (problems === problemsBeforeG) console.log(`  ✅ 全部已翻译（${untrans
 // ───────────────────────── 汇总 ─────────────────────────
 console.log('')
 if (problems === 0) {
-  console.log('[audit:ui-controls] ✅ 7 个维度全部通过')
+  console.log('[audit:ui-controls] ✅ 8 个维度全部通过')
   process.exit(0)
 }
 console.log(`[audit:ui-controls] ❌ 共 ${problems} 个问题`)

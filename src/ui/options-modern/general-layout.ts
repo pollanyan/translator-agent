@@ -1082,7 +1082,7 @@ export function buildGeneralSections(
         'settings-v2-action settings-v2-action--neutral settings-v2-action--regular settings-v2-primary-link',
       )
       manage.href = '#rules?target=translation-rules.webpage'
-      manage.textContent = '管理规则'
+      manage.textContent = t('ui_7dcc4b78')
       inner.appendChild(manage)
       card.appendChild(inner)
     } else if (spec.target === 'advanced.translation-style') {
@@ -1643,7 +1643,7 @@ export function groupSectionCards(
           ;(verifyBtn as HTMLButtonElement).type = 'button'
           verifyBtn.dataset.serviceVerify = scene.dataset.v2CardGroup ?? ''
           verifyBtn.dataset.i18n = 'ui_eb3f7e30'
-          verifyBtn.textContent = '测试服务'
+          verifyBtn.textContent = t('ui_eb3f7e30')
           grp.appendChild(verifyBtn)
           scene.appendChild(grp)
           // ⚠️ F-155：`isService` 分支只把 **copy 文本 + select** 搬进

@@ -2346,5 +2346,9 @@
   "ui_popup_err_invalid": {
     "en": "Invalid message format",
     "zh": "消息格式不合法"
+  },
+  "ui_7dcc4b78": {
+    "en": "Manage rules",
+    "zh": "管理规则"
   }
 }

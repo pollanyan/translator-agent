@@ -4,6 +4,51 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.287 — 2026-12-06
+
+修：运行时创建的 UI 文案直接赋中文（4 处）（ALIGNMENT F-266）。
+
+**缺陷**
+
+审计维度 E 只扫静态 HTML，扫不到运行时 textContent = '…'：
+
+  general-layout.ts:1085   manage.textContent = '管理规则'
+  general-layout.ts:1646   verifyBtn.textContent = '测试服务'
+  error-modal.ts:196       closeBtn.setAttribute('aria-label', '关闭')
+  feature-drawers.ts:233   close.setAttribute('aria-label', '关闭')
+
+最后两处是 aria-label —— 屏幕阅读器会读，英文用户听到中文。
+
+**修复**
+
+  管理规则 → 新建键 ui_7dcc4b78（原版 settingsV2.input.manageRules = Manage rules）
+  测试服务 → 复用已有 ui_eb3f7e30（Test service）
+  关闭 ×2  → modalText('close') / t('ui_abffe29b')（Close）
+
+**新增审计维度 E2**
+
+  [E2] TS 运行时文案全部走 t()
+    ✅ 全部走 t()（0 处直接赋值）
+
+判据：在 7 个 UI 源文件里扫三种直接赋值模式（textContent = '中文'、
+innerHTML = `中文`、setAttribute('title'|'aria-label', '中文')），去注释后匹配
+（避免误报注释里的原版示例代码）。
+
+维度 E（静态 HTML）与 E2（运行时 TS）合起来才是完整的「用户可见文案」覆盖。
+
+**顺带核实的其他面**
+
+  public/*.html（options / popup）      0 处硬编码中文
+  src/styles/*.css 的 content:          0 处
+  manifest.commands 的 description      8 条全走 __MSG_*，22 语言包都含这些键
+
+**验证**
+
+tsc + tsc -p tsconfig.worker.json 双上下文干净
+完整单测 2184/2184
+lint / format:check 通过
+audit:ui-controls 8 维度全绿（新增 E2）
+i18n 588 键 / 0 死键 / 0 残留
 ## 0.0.286 — 2026-12-06
 
 修：右键菜单标题与 popup 错误提示硬编码中文（ALIGNMENT F-265）。

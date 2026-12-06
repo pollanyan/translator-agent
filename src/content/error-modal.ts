@@ -193,7 +193,8 @@ export function showErrorModal(options: ErrorModalOptions = {}): boolean {
   closeBtn.type = 'button'
   closeBtn.className = 'imt-modal-close'
   closeBtn.textContent = ERROR_MODAL_TEXT.close
-  closeBtn.setAttribute('aria-label', '关闭')
+  // ⚠️ 2026-12-06（F-266）：`aria-label` 也走 i18n（屏幕阅读器会读）。
+  closeBtn.setAttribute('aria-label', modalText('close'))
   closeBtn.addEventListener('click', () => closeErrorModal(doc, 'close_button'))
   modal.appendChild(closeBtn)
 
