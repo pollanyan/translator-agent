@@ -4,6 +4,65 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.288 — 2026-12-06
+
+补：SPEC §7.4「段落判定门槛」的 E2E 列（此前为空）（ALIGNMENT F-267）。
+
+**缺口**
+
+docs/delivery/SPEC.md §7.4 需求-测试可追溯矩阵第一行：
+
+  需求                 单元测试  E2E     对比测试
+  段落切分与判定门槛   ✓        （空）  ✓（漏译/落点）
+
+单测与对比测试都有，E2E 列从立项起就是空的 —— 意味着「真浏览器里门槛生效」
+从未被端到端验证过。
+
+**判据（原版证据）**
+
+content_main/entry.js @1377446 的 F0()：
+
+  (!isAscii(trimmed) && trimmed.length >= minWordCount) || trimmed.length >= minTextCount
+
+即：非 ASCII（中文等）比 minWordCount（出厂 3）；任意文本只要够长就比
+minTextCount（出厂 5）。另有四类整段丢弃的前置过滤：
+纯 URL / 纯 hashtag / 纯邮箱 / 纯数字标点。
+
+**新增**
+
+夹具 tests/comparison/fixtures/threshold.html —— 8 个带 id 的段落，每类一个边界样本：
+
+  p-long       长英文段落              翻
+  p-short      Hi there.               不翻（太短）
+  p-digits     12345 67890 24680       不翻（纯数字）
+  p-url        长 URL                  不翻（纯 URL）
+  p-hashtag    #translation #browser   不翻（纯 hashtag）
+  p-email      someone@example.com     不翻（纯邮箱）
+  p-cjk-short  短（1 字）              不翻（< minWordCount 3）
+  p-cjk-medium 26 字中文               翻
+
+e2e 用例 tests/e2e/translate.test.ts 新增一条，逐段断言翻与不翻。
+
+只测「长的翻了」证明不了门槛存在 —— 必须同时断言「短的没翻」，
+否则一个「全都翻」的实现也能通过。
+
+**验证状态（如实标注）**
+
+  tsc --noEmit（含 e2e 文件）   ✅
+  lint / format:check           ✅
+  完整单测 2184/2184            ✅
+  audit:ui-controls 8 维度      ✅
+  i18n 588 键 / 0 死键          ✅
+  本用例的真浏览器执行          ⚠️ 未能验证
+
+⚠️ e2e 未能在本机跑通：puppeteer.launch 在 before 钩子里 30s 超时。
+已验证这是环境问题而非本用例的问题 —— 同一文件里既有的
+「触发翻译后译文按 §12 三层契约渲染」也以同样方式超时。
+诱因是此前多轮 check 被中断留下的僵尸进程（曾清出 6 个 tests/e2e/* 进程、
+62 个 Edge 进程）。
+
+⇒ 本用例的断言逻辑与结构已静态验证（TS + lint + 与既有用例同构），
+但「真机跑绿」需要先清理环境再跑。不声称已通过。
 ## 0.0.287 — 2026-12-06
 
 修：运行时创建的 UI 文案直接赋中文（4 处）（ALIGNMENT F-266）。

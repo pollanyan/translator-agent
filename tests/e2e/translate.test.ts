@@ -516,4 +516,77 @@ describeE2E('翻译链路 E2E', () => {
 
     await page.close()
   })
+  /**
+   * 段落判定门槛的 E2E（SPEC §7.4「段落切分与判定门槛」的 E2E 列，此前为空）。
+   *
+   * 判据来自原版 `F0()`（`content_main/entry.js` @1377446）：
+   *
+   * ```js
+   * (!isAscii(trimmed) && trimmed.length >= minWordCount) || trimmed.length >= minTextCount
+   * ```
+   *
+   * 即：**非 ASCII 文本**比 `minWordCount`（中文等，出厂 3）；**任意文本**只要够长
+   * 就比 `minTextCount`（出厂 5）。
+   *
+   * 另有三类「整段丢弃」的前置过滤（`paragraph-prefilter.ts`）：
+   * 纯 URL / 纯 hashtag / 纯邮箱 / 纯数字标点。
+   *
+   * 本用例用 `threshold.html` 逐段断言 —— **翻与不翻都要验证**，
+   * 只测「长的翻了」证明不了门槛存在。
+   */
+  it('段落判定门槛：短段落/纯 URL/纯数字 不翻，长段落翻（SPEC §7.4 E2E 列）', async () => {
+    assert.ok(browser)
+    const page: Page = await browser.newPage()
+    await interceptTranslations(browser)
+    await page.goto(`${server!.url}/threshold.html`, { waitUntil: 'domcontentloaded' })
+    await waitForContentScript(page)
+
+    const response = (await sendFromPopup(
+      browser,
+      'translate:page',
+      { to: 'zh-CN', from: 'en' },
+      await targetPageId(browser),
+    )) as { ok?: boolean }
+    assert.ok(response?.ok, `触发翻译应成功：${JSON.stringify(response)}`)
+
+    await new Promise((resolve) => setTimeout(resolve, 3000))
+
+    // 每个段落后面是否出现了译文 wrapper（`imt` 的落点在外层）
+    const translated = (await page.evaluate(`(() => {
+        const out = {}
+        for (const p of document.querySelectorAll('p[id]')) {
+          // 译文 wrapper 是段落的**兄弟节点**（紧跟其后）
+          let n = p.nextElementSibling
+          let hit = false
+          while (n && !n.matches('p[id]')) {
+            if (n.matches('.immersive-translate-target-wrapper') ||
+                n.querySelector?.('.immersive-translate-target-wrapper')) { hit = true; break }
+            n = n.nextElementSibling
+          }
+          // 也接受「段落自身被改写」（in-place 模式）
+          if (!hit && p.querySelector('.immersive-translate-target-wrapper')) hit = true
+          out[p.id] = hit
+        }
+        return out
+      })()`)) as Record<string, boolean>
+
+    // ── 必须翻 ──
+    for (const id of ['p-long', 'p-cjk-medium']) {
+      assert.equal(
+        translated[id],
+        true,
+        `${id} 长度足够，必须翻译（实测 ${JSON.stringify(translated)}）`,
+      )
+    }
+    // ── 必须不翻 ──
+    for (const id of ['p-short', 'p-digits', 'p-url', 'p-hashtag', 'p-email', 'p-cjk-short']) {
+      assert.equal(
+        translated[id],
+        false,
+        `${id} 应被前置过滤丢弃（实测 ${JSON.stringify(translated)}）`,
+      )
+    }
+
+    await page.close()
+  })
 })

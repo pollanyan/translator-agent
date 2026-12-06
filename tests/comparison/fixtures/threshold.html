@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Paragraph threshold fixture</title>
+  </head>
+  <body>
+    <main>
+      <h1>Paragraph threshold</h1>
+      <!-- 长短混合：用于验证 `(!isAscii && len >= minWordCount) || len >= minTextCount`。
+           段落内容刻意写死，e2e 逐段断言「翻 / 不翻」。 -->
+      <p id="p-long">
+        This is a sufficiently long English paragraph that should definitely be
+        translated because it exceeds the default minimum text count threshold
+        by a comfortable margin.
+      </p>
+      <p id="p-short">Hi there.</p>
+      <p id="p-digits">12345 67890 24680</p>
+      <p id="p-url">https://example.com/some/very/long/path/that/is/only/a/url</p>
+      <p id="p-hashtag">#translation #browser #extension</p>
+      <p id="p-email">someone@example.com</p>
+      <p id="p-cjk-short">短</p>
+      <p id="p-cjk-medium">
+        这是一段中文内容，长度超过中文段落的最小门槛，应该被翻译处理。
+      </p>
+    </main>
+  </body>
+</html>
