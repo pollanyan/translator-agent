@@ -201,10 +201,29 @@ for (const m of disabledTags) {
 if (problems === problemsBeforeD)
   console.log(`  ✅ 全部有说明（共 ${disabledTags.length} 个 disabled 控件）`)
 
+// ───────────────────────── E. 无硬编码中文 ─────────────────────────
+// 元素文本含中文但所在标签**没有** `data-i18n` ⇒ 英文/日文用户会看到中文。
+console.log('\n[E] 元素文案全部走 i18n')
+const problemsBeforeE = problems
+const stripped = HTML.replace(/<!--[\s\S]*?-->/g, '')
+// 白名单：这些元素的文本由 JS 动态重填，HTML 里的中文只是占位（会立刻被覆盖）
+const DYNAMIC_TEXT_CONTAINERS = new Set(['s-interface-language', 's-service'])
+let hardcoded = 0
+for (const m of stripped.matchAll(/<(\w+)([^>]*)>([^<>]*[\u4e00-\u9fff][^<>]*)<\/\1>/g)) {
+  const [, tag, attrs, text] = m
+  if (/data-i18n/.test(attrs)) continue
+  // 动态容器内部的中文不计
+  if ([...DYNAMIC_TEXT_CONTAINERS].some((id) => attrs.includes(`id="${id}"`))) continue
+  if (!text.trim()) continue
+  hardcoded += 1
+  report('E', `<${tag}> "${text.trim().slice(0, 30)}" 含中文但无 data-i18n`)
+}
+if (problems === problemsBeforeE) console.log(`  ✅ 无硬编码中文（${hardcoded} 处）`)
+
 // ───────────────────────── 汇总 ─────────────────────────
 console.log('')
 if (problems === 0) {
-  console.log('[audit:ui-controls] ✅ 4 个维度全部通过')
+  console.log('[audit:ui-controls] ✅ 5 个维度全部通过')
   process.exit(0)
 }
 console.log(`[audit:ui-controls] ❌ 共 ${problems} 个问题`)

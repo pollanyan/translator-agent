@@ -2166,5 +2166,45 @@
   "ui_ed51c986": {
     "en": "Could not read the AI-enhanced settings right now. Please try again.",
     "zh": "暂时无法读取 AI 精翻设置，请重试。"
+  },
+  "ui_458bb1c1": {
+    "en": "Main content",
+    "zh": "主要内容"
+  },
+  "ui_e7d58760": {
+    "en": "Main content and sidebar",
+    "zh": "主要内容与侧边栏"
+  },
+  "ui_607d8ea5": {
+    "en": "Entire webpage",
+    "zh": "网页全部区域"
+  },
+  "ui_8c3a079a": {
+    "en": "5 minutes",
+    "zh": "5 分钟"
+  },
+  "ui_a06a86d8": {
+    "en": "10 minutes",
+    "zh": "10 分钟"
+  },
+  "ui_cfc1d0a5": {
+    "en": "15 minutes",
+    "zh": "15 分钟"
+  },
+  "ui_f83df1e0": {
+    "en": "30 minutes",
+    "zh": "30 分钟"
+  },
+  "ui_1966ba1b": {
+    "en": "60 minutes",
+    "zh": "60 分钟"
+  },
+  "ui_4a8bb8ab": {
+    "en": "Display mode",
+    "zh": "显示模式"
+  },
+  "ui_e54f5340": {
+    "en": "Translation scope",
+    "zh": "翻译范围"
   }
 }
