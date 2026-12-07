@@ -58,6 +58,38 @@ export const generalRuleSchema = z.looseObject({
   /** 语言检测最小字符数。原版 50。 */
   languageDetectMinTextCount: z.number().int().min(0).default(50),
 
+  // —— 触摸快捷键（原版 `generalRule.touchShortcuts*` / `fingerCountTo*`）——
+  //
+  // 出厂全是下面这些值（`original-1354/default_config.json` 的 `generalRule`）：
+  //   touchShortcutsToggleTranslatePage: "fingers.4"
+  //   touchShortcutsInputTranslate / …TranslationMask / …PageOnlyTranslation /
+  //   …TouchElement: "touchShortcutsOff"
+  //   touchShortcutsToggleTranslateTouchElementPreferenceKey: "slide.left"
+  //   fingerCountToToggleTranslagePageWhenTouching: 4
+  //   fingerCountToTranslationMaskWhenTouching / …PageOnlyTranslationWhenTouching: 0
+  //
+  // 手势取值（原版 `kdt` 注册表，`content_main.js` @「var Idt={touchShortcutsOff」）：
+  //   "touchShortcutsOff" | "multipleClick.2|3|4" | "slide.left|right" | "fingers.2|3|4|5"
+  // ⚠️ `Translage` 是原版的拼写（非本项目笔误），字段名必须逐字一致。
+  /** 4 指触摸 ⇒ 翻译网页。出厂 `"fingers.4"`。 */
+  touchShortcutsToggleTranslatePage: z.string().default('fingers.4'),
+  /** 触摸 ⇒ 切换译文模糊（学习模式）。出厂关闭。 */
+  touchShortcutsToggleTranslationMask: z.string().default('touchShortcutsOff'),
+  /** 触摸 ⇒ 切换仅译文。出厂关闭。 */
+  touchShortcutsToggleTranslatePageOnlyTranslation: z.string().default('touchShortcutsOff'),
+  /** 触摸 ⇒ 翻译被触摸的元素。出厂关闭。 */
+  touchShortcutsToggleTranslateTouchElement: z.string().default('touchShortcutsOff'),
+  /** 该手势的触发方向（`slide.left` / `slide.right`）。出厂 `"slide.left"`。 */
+  touchShortcutsToggleTranslateTouchElementPreferenceKey: z.string().default('slide.left'),
+  /** 触摸 ⇒ 翻译输入框内容。出厂关闭。 */
+  touchShortcutsInputTranslate: z.string().default('touchShortcutsOff'),
+  /** `touchShortcutsToggleTranslatePage` 的指数回退值。出厂 4。 */
+  fingerCountToToggleTranslagePageWhenTouching: z.number().int().min(0).default(4),
+  /** `touchShortcutsToggleTranslationMask` 的指数回退值。出厂 0。 */
+  fingerCountToToggleTranslationMaskWhenTouching: z.number().int().min(0).default(0),
+  /** `touchShortcutsToggleTranslatePageOnlyTranslation` 的指数回退值。出厂 0。 */
+  fingerCountToToggleTranslagePageOnlyTranslationWhenTouching: z.number().int().min(0).default(0),
+
   /**
    * 正文区域规则（原版 `generalRule.bodyRule`）。
    *

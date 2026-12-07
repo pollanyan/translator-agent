@@ -4,6 +4,26 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.401 — 2026-12-08
+
+实现触摸快捷键（F-315）：出厂默认 **4 指触摸屏幕翻译网页**，此前完全缺失。
+
+- **缺口**：`generalRule` 出厂有 9 个 `touchShortcuts*` / `fingerCountTo*` 字段，
+  本项目 schema 一个都没有、`src/content` 里 `touchstart` 出现 0 次
+  （原版 16 次，含真实手势监听）。`search-registry` 里那 5 个触摸条目因此是空壳。
+- **实现**：
+  - `schema/user-settings.ts` 补 9 个字段（出厂值逐字对齐，含原版拼写 `Translage`）；
+  - 新增 `src/content/touch-shortcuts.ts`：`resolveTouchGesture`（原版 `Ddt` 取值链）
+    + `bindTouchShortcuts`（原版 `Bxe`），三种手势照搬原版算法——
+    连击（300ms 窗口 / 400ms 结算）、滑动（≤1s、纵向 ≤50px、横向 >50px）、
+    指数触摸（`touches.length === n` ⇒ 200ms 后触发），含 200ms 全局节流；
+  - `content/index.ts` 挂载/卸载，接线到整页翻译与「双语↔仅译文」切换。
+- **未实现动作如实处理**：学习模式模糊（功能本身未实现）⇒ warn 日志；
+  输入框翻译（§3.2）⇒ no-op；元素级触摸翻译 ⇒ 退化为整页翻译。
+- **验证**：配置对账 171 → **180** 项、未登记 0；新增 8 条单测（改坏判定即失败）；
+  **真机 Chrome 131 派发 4 指 touchstart ⇒ wrappers 0 → 1、state dual**。
+- **回归**：完整单测 **2641/2641**；门禁 + 双 tsc 全绿。
+
 ## 0.0.400 — 2026-12-08
 
 修设置页「翻译范围」卡行序与原版相反（F-314）。

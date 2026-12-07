@@ -25475,3 +25475,96 @@ const label = labelIsRow
 **已验证回退修复后该用例失败（16 pass / 1 fail）、恢复后通过（17/17）**。
 
 完整单测 **2633/2633**（较上版 +1）。
+
+
+## F-315 · 触摸快捷键完全未实现（出厂 `fingers.4` = 4 指触摸翻译网页）（v0.0.401）
+
+### 怎么发现的
+
+「系统 API 计数」扫 `src/content` 时，`touchstart` **原版 16 / 我方 0**。
+原版那 16 处里除能力检测（`"ontouchstart" in document`）外，还有两处**真实交互**：
+
+```js
+// content_main.js @「function Nxe(e,t)」——横向滑动手势
+document.addEventListener("touchstart", o, { passive: true })
+document.addEventListener("touchend", a)
+
+// content_main.js @「function $8(e,t)」——N 指触摸手势
+document.addEventListener("touchstart", r, { passive: true })
+```
+
+同时 `generalRule` 出厂配置里有 **9 个**触摸字段，我方 schema 一个都没有：
+
+```json
+"touchShortcutsToggleTranslatePage": "fingers.4",          ← 出厂就启用
+"touchShortcutsToggleTranslateTouchElementPreferenceKey": "slide.left",
+"fingerCountToToggleTranslagePageWhenTouching": 4,
+"touchShortcutsInputTranslate": "touchShortcutsOff",
+"touchShortcutsToggleTranslationMask": "touchShortcutsOff",
+"touchShortcutsToggleTranslatePageOnlyTranslation": "touchShortcutsOff",
+"touchShortcutsToggleTranslateTouchElement": "touchShortcutsOff",
+"fingerCountToToggleTranslationMaskWhenTouching": 0,
+"fingerCountToToggleTranslagePageOnlyTranslationWhenTouching": 0
+```
+
+⇒ **原版在触屏设备上 4 指触摸屏幕即可翻译/还原页面**，本项目完全没有这个能力。
+
+另外 `search-registry.ts` 里早已登记 `shortcuts.touch.*` 的 5 个搜索条目，
+但既没有配置字段、也没有手势实现 ⇒ 属于「搜得到、点了没反应」的空壳。
+
+### 原版取证（逐字）
+
+**手势注册表**（`content_main.js` @「var Idt={touchShortcutsOff」）：
+
+```js
+var Idt = {
+  touchShortcutsOff: () => {},
+  "multipleClick.2"|"multipleClick.3"|"multipleClick.4": WV,   // 连击 N 次
+  "slide.left"|"slide.right": Nxe,                             // 横向滑动
+  "fingers.2"|"fingers.3"|"fingers.4"|"fingers.5": $8,          // N 指触摸
+}
+```
+
+**三种手势算法**：
+
+| 手势 | 判定 |
+|---|---|
+| `WV(n, t)` 连击 | 相邻点击 < 300ms 累计；达到 `n` 次后 400ms 静默期结算 |
+| `Nxe(dir, t)` 滑动 | 起点记录于 `touchstart`；`touchend` 时要求 `≤1s`、纵向偏移 `≤50px`；`"left"` 判 `clientX` **增大** `>50px`（原版语义即如此，与直觉相反）|
+| `$8(n, t)` 指数 | `touchstart` 时 `touches.length === n` ⇒ 200ms 后触发（期间再次 touchstart 会清掉定时器）|
+
+**取值链 `Ddt(command)`**：`generalRule[command]` → 三个 `fingerCountTo*` 回退（`fingers.<n>`）→ `config.generalRule[command]`。
+
+**操作表 `_dt(command, …)`**：`toggleTranslatePage` / `toggleTranslationMask` /
+`toggleTranslatePageOnlyTranslation` / `toggleTranslateTouchElement` / `inputTranslate`，
+**全局 200ms 节流**（`if (Date.now() - Oxe < 200) return`）。
+
+### 实现
+
+| 文件 | 内容 |
+|---|---|
+| `src/shared/schema/user-settings.ts` | 补 9 个字段（出厂值与上表逐字一致；`Translage` 是原版拼写，保持原样）|
+| `src/content/touch-shortcuts.ts`（新增）| `resolveTouchGesture()`（`Ddt`）+ `bindTouchShortcuts()`（`Bxe`）；三种手势逐条照搬原版算法与阈值 |
+| `src/content/index.ts` | `mountTouchShortcuts()` / `unmountTouchShortcuts()`；`runTouchCommand()` 接线到 `translatePageSafe` / `switchMode`；取消时一并卸载 |
+
+**已实现动作**：`toggleTranslatePage`（整页翻译）、`toggleTranslatePageOnlyTranslation`（双语↔仅译文）。
+**未实现动作**（照原版开关语义如实处理，不留假开关）：
+`toggleTranslationMask`（学习模式模糊效果本身未实现，见「仍缺」清单）⇒ 打 warn 日志；
+`inputTranslate`（§3.2 输入框翻译）⇒ no-op；`TouchElement`（元素级触摸翻译未实现）⇒ 退化为整页翻译。
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| 配置对账 | `verify:config` 从 171 项增至 **180 项**，未登记 **0** |
+| 单测 | 新增 `tests/content/touch-shortcuts.test.ts` **8 条**（取值链 4 条 + 手势 4 条：Off 不注册 / `fingers.4` 触发且 3 指不触发 / 滑动阈值与纵向偏移 / 200ms 节流）|
+| 测试有效性 | 改坏 `fingers` 判定后 **7 pass / 1 fail**，恢复后 8/8 |
+| 真机 | Chrome 131：派发真实 4 指 `touchstart` ⇒ `wrappers 0 → 1`、`imt-state: dual`，**端到端触发翻译** |
+| 完整单测 | **2641/2641**（原 2633 + 8）|
+
+### 仍缺（已登记）
+
+- **快捷键页的 `touch` 分区 UI**：原版有 5 行（`rP` 里 `name:"touch"` 分区），
+  本项目快捷键页仍只有 2 个 section。配置与运行时手势已就绪，UI 待补。
+- **学习模式的模糊效果**（`filter: blur`）：此前提过的待补项，触摸
+  `toggleTranslationMask` 依赖它。

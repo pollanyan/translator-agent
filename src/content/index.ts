@@ -57,6 +57,7 @@ import {
 import { shouldSkipSegment } from './same-lang-filter.ts'
 import { matchLanguagePattern } from '../shared/languages.ts'
 import { additionalExcludeSelectorsForArea, excludeTagsForArea } from './scan-rule.ts'
+import { bindTouchShortcuts, type TouchBinding, type TouchCommand } from './touch-shortcuts.ts'
 import { transformPreTagNewLines } from './pre-newline.ts'
 import {
   createBlockJudge,
@@ -3201,6 +3202,7 @@ function cancelPageTranslation(): void {
       enqueueForVisibility = null
       // v0.0.82：交互式翻译（悬停 / 划词）的临时 UI 也要收掉
       // （原版 `z3e()` 卸载悬停监听 + `ep()` 清划词浮标）。
+      unmountTouchShortcuts()
       unmountMouseHover()
       unmountSelectionTranslation()
       // 重新挂载（配置未变 ⇒ 行为与取消前一致）。
@@ -3545,6 +3547,71 @@ const selectionDeps: SelectionDeps = {
 }
 
 /**
+ * 触摸快捷键的卸载句柄（原版 `qx` 数组，`content_main.js` 的 `qx.push(() => …)`）。
+ *
+ * 原版在 `cancel()` / 重新挂载时逐个调用；这里同样以数组保存，重挂前先拆干净，
+ * 避免重复注册（`touchstart` 重复注册会让一次 4 指触摸触发两次翻译）。
+ */
+let touchShortcutBindings: TouchBinding[] = []
+
+/** 触摸命令 → 翻译动作（原版 `_dt()` 的分支表，`content_main.js` @「var Ldt=()=>{tI()}」）。 */
+function runTouchCommand(command: TouchCommand): void {
+  switch (command) {
+    case 'touchShortcutsToggleTranslatePage':
+      // 原版：`ke("content",{method:"toggleTranslatePage",data:{trigger:"touch_shortcut"}})`
+      // ⇒ 与 popup「翻译」按钮同一条路径。
+      if (state.settings) {
+        translatePageSafe({ area: effectiveTranslationArea(state.settings) })
+      }
+      return
+    case 'touchShortcutsToggleTranslationMask':
+      // 原版 `Pdt = () => { eI() }`：切换译文模糊（学习模式）。
+      // ⚠️ 本项目**未实现模糊效果**（ALIGNMENT「学习模式的模糊效果已登记待补」），
+      // 且出厂该手势为 `touchShortcutsOff` ⇒ 正常配置下不会走到这里。
+      // 真走到时明确打日志，不假装成功（不留「点了没反应」的假象）。
+      console.warn('[content] 触摸「切换译文模糊」：本项目未实现学习模式模糊效果')
+      return
+    case 'touchShortcutsToggleTranslatePageOnlyTranslation': {
+      // 原版 `Ldt = () => { tI() }`：在 dialect/仅译文之间切换。
+      if (!state.settings) return
+      const mode = effectiveTranslationMode(state.settings)
+      switchMode(mode === 'translation' ? 'dual' : 'translation')
+      return
+    }
+    case 'touchShortcutsToggleTranslateTouchElement':
+      // 原版 `W3e(t,r,n)`：翻译被触摸的元素。§3.2 未实现「元素级触摸翻译」，
+      // 这里退化为整页翻译（比静默无反应更接近用户预期）。
+      if (state.settings) {
+        translatePageSafe({ area: effectiveTranslationArea(state.settings) })
+      }
+      return
+    case 'touchShortcutsInputTranslate':
+      // 原版：仅当 `document.activeElement` 是输入框时才翻译其内容（§3.2 输入框翻译）。
+      return
+  }
+}
+
+/** 按当前 `generalRule` 重新绑定触摸快捷键（原版 `Bxe()`）。 */
+function mountTouchShortcuts(): void {
+  unmountTouchShortcuts()
+  const rule = state.settings?.generalRule
+  if (!rule) return
+  touchShortcutBindings = bindTouchShortcuts(rule, runTouchCommand)
+}
+
+/** 拆除全部触摸监听（原版 `qx` 的逐个 `removeEventListener`）。 */
+function unmountTouchShortcuts(): void {
+  for (const binding of touchShortcutBindings) {
+    try {
+      binding.unbind()
+    } catch (error) {
+      console.warn('[content] 拆除触摸快捷键失败：', error)
+    }
+  }
+  touchShortcutBindings = []
+}
+
+/**
  * 挂载**鼠标悬停翻译**与**划词翻译**（v0.0.82）。
  *
  * 原版证据：
@@ -3556,6 +3623,11 @@ const selectionDeps: SelectionDeps = {
  */
 function mountInteractiveTranslation(): void {
   if (!isPrimaryContentInstance) return
+  try {
+    mountTouchShortcuts()
+  } catch (error) {
+    console.warn('[content] 挂载触摸快捷键失败：', error)
+  }
   try {
     mountMouseHover(mouseHoverDeps)
   } catch (error) {
