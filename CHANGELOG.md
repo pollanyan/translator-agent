@@ -4,6 +4,40 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.366 — 2026-12-07
+
+test: 覆盖率补强第十一批（设置页的历史 / 规则标签 / 语言草稿）。
+
+### 本批覆盖的文件
+
+| 文件 | 行 前 -> 后 | 分支 前 -> 后 | 函数 前 -> 后 |
+|---|---|---|---|
+| `ui/options/index.ts` | 84.55 -> **86.12** | 73.77 -> 74.36 | 84.81 -> 86.38 |
+
+### 新增测试（`tests/entry/options-history-rules.test.ts`，10 条）
+
+这三块在**此前所有测试里零覆盖** —— 它们要真实点击抽屉 / 标签页 / 草稿行才执行，
+而入口测试只覆盖主链路：
+
+- **本地配置历史**（`renderHistoryList`）：空历史显示「暂无」提示、
+  两条历史各渲染一行、`config-history:list` 失败显示错误。
+- **规则模式标签页**（`rules-mode-tabs`）：点「语言」标签切换可见性、
+  点回「网址」恢复、点标签外不改变状态（`closest('button[data-mode]')` 判据）、
+  两个搜索框输入后过滤不崩。
+- **语言规则草稿**（`openLanguageDraft`）：点「添加」出现草稿行（含语言下拉）、
+  重复点只保留一行（幂等）。
+
+### 测试基建（第七个坑）
+
+7. **抽屉按钮的 id 是 `ie-history`（不是 `ie-history-toggle`）** ——
+   `click('ie-history-toggle')` 拿到 `null` 后 `dispatchEvent` 抛
+   `Cannot read properties of null`，看起来像产品 bug，其实是 id 猜错。
+   核对 `public/options.html:3507` 才确认。
+
+### 验证
+
+完整单测 **2509/2509**；lint / format:check / tsc 全绿。
+
 ## 0.0.365 — 2026-12-07
 
 test: 覆盖率补强第十批（隐藏元素观察器的全局构造器分支）。
