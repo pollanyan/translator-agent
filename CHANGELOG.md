@@ -4,6 +4,49 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.358 — 2026-12-07
+
+test: 覆盖率补强第三批（悬停翻译的 locate 与 effect 分支）。
+
+### 本批覆盖的文件
+
+| 文件 | 行 前 -> 后 | 分支 前 -> 后 |
+|---|---|---|
+| `content/mouse-hover/index.ts` | 66.66 -> **83.70** | 90.62 -> 73.44 |
+| `content/mouse-hover/locate.ts` | 74.54 -> **94.83** | 68.97 -> 75.00 |
+
+### 可测性改造（生产代码）
+
+`MouseHoverDeps` 新增**可选** `locate?: (x, y) => HTMLElement | null`，
+`triggerAt()` 改为 `(dependencies.locate ?? locateParagraph)(x, y)`。
+
+原因：`triggerAt` 是模块私有，只能经 `mousemove` 驱动；而 `locateParagraph`
+依赖真实布局（`caretPositionFromPoint` / `getBoundingClientRect`），jsdom
+下全为零 ⇒ 三种 effect 分支根本走不到。注入一个固定容器即可覆盖，
+**生产默认行为不变**（不传就用 `locateParagraph`）。
+
+### 新增测试
+
+- `mouse-hover-index.test.ts` 增 9 条：`triggerAt` 三种 effect × 已译/未译
+  共 6 条、`mouseHoverExcludeSelectors` 命中、`locate` 返回 null、
+  `translateContainer` 返回 null（失败可重试）。
+- `mouse-hover-locate.test.ts` 增 7 条：文本节点矩形命中 ⇒ 提升到块级容器、
+  偏移节点在 shadow root 里 ⇒ 返回宿主、子节点带 shadowRoot ⇒ 递归解析、
+  命中 BUTTON ⇒ 返回自身、非 BUTTON 无 shadow ⇒ null、两条 caret API 都不可用
+  ⇒ 退化到 `elementFromPoint`。
+
+### 测试基建（第四、五个坑）
+
+4. **`lastX` / `lastY` / `lastTriggerAt` 也是模块级** —— 3px 位移阈值与节流窗口
+   都读它们；用例间必须用「单调递增的大坐标 + 等过 700ms（Auto 窗口）」推到干净起点。
+5. **shadow 分支要求 `offsetNode` 是 HTMLElement 且父是 ShadowRoot**（原版
+   `Lne()`：`if (a?.parentNode?.shadowRoot) return a.parentNode`）——
+   传文本节点会走另一条路。
+
+### 验证
+
+完整单测 **2415/2415**；tsc 全绿。
+
 ## 0.0.357 — 2026-12-07
 
 test: 覆盖率补强第二批（悬停翻译 + 段落分组）。

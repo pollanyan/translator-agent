@@ -87,6 +87,10 @@ beforeEach(async () => {
   hover.unmountMouseHover()
   // `toggleDirectOnHover()` 返回切换后的状态：true 表示这次把开关打开了。
   if (hover.toggleDirectOnHover()) hover.toggleDirectOnHover() // 复位回 false
+  // ⚠️ `lastX` / `lastY` / `lastTriggerAt` 也是模块级：`triggerAt` 的 3px 位移阈值
+  // 与节流窗口都读它们 ⇒ 必须用一次「大位移 + 足够时间」把各自用例推到干净起点。
+  // （没有导出 setter，只能靠事件；这里给 500ms 让节流窗口必然过期。）
+  await new Promise((r) => setTimeout(r, 800))
 })
 
 describe('mountMouseHover（挂载判定，原版 Bx）', () => {
@@ -166,5 +170,112 @@ describe('unmountMouseHover', () => {
   it('重复卸载不抛错', () => {
     assert.doesNotThrow(() => hover.unmountMouseHover())
     assert.doesNotThrow(() => hover.unmountMouseHover())
+  })
+})
+
+describe('triggerAt 三种 effect 分支（经 mousemove 驱动）', () => {
+  /**
+   * `triggerAt` 是模块私有，只能经 `mousemove` 驱动。
+   * `locateParagraph` 依赖真实布局 ⇒ 用 `locate` 注入把「鼠标下的容器」固定成
+   * 页面里的 `<p#p>`，这样三种 effect 分支都能走到。
+   */
+  function mountWithCaption(overrides: {
+    holdKey?: string
+    effect?: 'translateRestore' | 'translateOnly' | 'restoreOnly'
+    excludeSelectors?: string[]
+    translated?: boolean
+  }) {
+    const { deps, log } = makeDeps(overrides)
+    const target = dom.window.document.getElementById('p') as HTMLElement
+    deps.locate = () => target
+    hover.mountMouseHover(deps)
+    return { log, target }
+  }
+
+  /**
+   * 派发一次足够位移的 mousemove。
+   *
+   * ⚠️ `lastX` / `lastY` 是**模块级**：上一个用例可能把它们推到 (200,200)
+   * 之类的位置。这里用**单调递增的大坐标**（每个用例不同起点）保证位移 > 3px。
+   */
+  let cursor = 1000
+  async function move(step: number) {
+    cursor += step
+    // 节流窗口 Auto=700ms ⇒ 每次派发前等过窗口（否则后续用例被吞）
+    await new Promise((r) => setTimeout(r, 720))
+    dom.window.dispatchEvent(
+      new dom.window.MouseEvent('mousemove', { clientX: cursor, clientY: cursor }),
+    )
+    // 等微任务（createParagraphTranslation 是 async）
+    await new Promise((r) => setTimeout(r, 30))
+  }
+
+  it('translateRestore + 未译 ⇒ 翻译一次', async () => {
+    const { log } = mountWithCaption({ effect: 'translateRestore', translated: false })
+    await move(100)
+    assert.equal(log.translated, 1, '未译段落应被翻译')
+    assert.equal(log.restored, 0)
+  })
+
+  it('translateRestore + 已译 ⇒ 还原，不再翻译', async () => {
+    const { log } = mountWithCaption({ effect: 'translateRestore', translated: true })
+    await move(200)
+    assert.equal(log.restored, 1, '已译段落应被还原')
+    assert.equal(log.translated, 0)
+  })
+
+  it('translateOnly + 已译 ⇒ 跳过（不翻译也不还原）', async () => {
+    const { log } = mountWithCaption({ effect: 'translateOnly', translated: true })
+    await move(200)
+    assert.equal(log.translated, 0)
+    assert.equal(log.restored, 0)
+  })
+
+  it('translateOnly + 未译 ⇒ 翻译', async () => {
+    const { log } = mountWithCaption({ effect: 'translateOnly', translated: false })
+    await move(100)
+    assert.equal(log.translated, 1)
+  })
+
+  it('restoreOnly + 未译 ⇒ 跳过', async () => {
+    const { log } = mountWithCaption({ effect: 'restoreOnly', translated: false })
+    await move(100)
+    assert.equal(log.translated, 0)
+    assert.equal(log.restored, 0)
+  })
+
+  it('restoreOnly + 已译 ⇒ 还原', async () => {
+    const { log } = mountWithCaption({ effect: 'restoreOnly', translated: true })
+    await move(200)
+    assert.equal(log.restored, 1, 'restoreOnly 遇到已译应还原')
+    assert.equal(log.translated, 0)
+  })
+
+  it('命中 mouseHoverExcludeSelectors ⇒ 完全不动作', async () => {
+    const { log } = mountWithCaption({
+      effect: 'translateRestore',
+      translated: false,
+      excludeSelectors: ['#p'],
+    })
+    await move(100)
+    assert.equal(log.translated, 0, '被排除的容器不应翻译')
+    assert.equal(log.restored, 0)
+  })
+
+  it('locate 返回 null（鼠标下没有段落）⇒ 不动作', async () => {
+    const { deps, log } = makeDeps({ effect: 'translateRestore' })
+    deps.locate = () => null
+    hover.mountMouseHover(deps)
+    await move(100)
+    assert.equal(log.translated, 0)
+  })
+
+  it('translateContainer 返回 null（失败）⇒ 不记为已译，可重试', async () => {
+    const { deps, log } = makeDeps({ effect: 'translateRestore', translateResult: null })
+    deps.locate = () => dom.window.document.getElementById('p') as HTMLElement
+    hover.mountMouseHover(deps)
+    await move(100)
+    assert.equal(log.translated, 1, '尝试过翻译')
+    assert.equal(log.restored, 0)
   })
 })

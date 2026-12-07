@@ -72,6 +72,15 @@ export interface MouseHoverDeps {
   restoreContainer: (container: HTMLElement) => void
   /** 当前页面语言。 */
   getPageLanguage: () => string
+  /**
+   * 定位鼠标下的段落容器。
+   *
+   * 生产环境由 `locateParagraph(x, y)` 提供（`caretPositionFromPoint` →
+   * 块级祖先，原版 `q3e()` / `Ult`）。留成可注入是为了单测：jsdom 没有
+   * 真实布局（`caretPositionFromPoint` / `getBoundingClientRect` 全为零），
+   * 无法走通定位；注入一个固定容器即可覆盖 `triggerAt` 的三种 effect 分支。
+   */
+  locate?: (x: number, y: number) => HTMLElement | null
 }
 
 /**
@@ -312,7 +321,7 @@ async function triggerAt(x: number, y: number, trigger: string): Promise<void> {
   // ⚠️ 2026-11-28：禁用**只**由触发键决定（见上）。
   if (holdKey === 'Off') return
 
-  const container = locateParagraph(x, y)
+  const container = (dependencies.locate ?? locateParagraph)(x, y)
   if (!container) return
   // 原版：悬停时**额外**排除 `mouseHoverExcludeSelectors` 命中的元素。
   const excludeSelectors = settings.generalRule.mouseHoverExcludeSelectors ?? []

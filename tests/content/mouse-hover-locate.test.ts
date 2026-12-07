@@ -109,3 +109,123 @@ describe('locateParagraph（原版 q3e / Ult）', () => {
     assert.equal(locateParagraph(10, 20, doc), null)
   })
 })
+
+describe('locateParagraph：shadow / BUTTON / fallback 分支', () => {
+  /** 给 document 装一个返回固定 offsetNode 的 caret 桩。 */
+  const stubCaret = (offsetNode: Node, offset = 0) => {
+    const d = dom.window.document as unknown as Record<string, unknown>
+    d.caretPositionFromPoint = () => ({ offsetNode, offset })
+  }
+
+  /** 给 document 装 elementFromPoint 桩。 */
+  const stubElementAt = (el: Element | null) => {
+    const d = dom.window.document as unknown as Record<string, unknown>
+    d.elementFromPoint = () => el
+  }
+
+  it('文本节点在矩形内 ⇒ 提升到块级容器', () => {
+    const p = dom.window.document.getElementById('p-block')!
+    const text = p.firstChild!
+    stubCaret(text)
+    // 让 range 的矩形「命中」鼠标点：把光标矩形设为包含 (0,0)
+    const rangeProto = dom.window.Range.prototype as unknown as Record<string, unknown>
+    const origRect = rangeProto.getBoundingClientRect
+    rangeProto.getBoundingClientRect = () => ({
+      left: -10,
+      right: 10,
+      top: -10,
+      bottom: 10,
+      width: 20,
+      height: 20,
+      x: -10,
+      y: -10,
+    })
+    try {
+      const out = locateParagraph(0, 0)
+      assert.equal(out?.id, 'p-block', '文本节点矩形命中 ⇒ 落在块级容器')
+    } finally {
+      rangeProto.getBoundingClientRect = origRect
+    }
+  })
+
+  it('偏移节点在 shadow root 里 ⇒ 返回其宿主', () => {
+    const host = dom.window.document.createElement('div')
+    host.id = 'shadow-host'
+    dom.window.document.body.appendChild(host)
+    const shadow = host.attachShadow({ mode: 'open' })
+    const inner = dom.window.document.createElement('p')
+    inner.textContent = 'shadow text'
+    shadow.appendChild(inner)
+    // ⚠️ 该分支要求 `offsetNode` 是 **HTMLElement** 且其父是 ShadowRoot
+    // （原版 `Lne()`：`if (a?.parentNode?.shadowRoot) return a.parentNode`）
+    // ⇒ 传元素本身，不是它的文本节点。
+    stubCaret(inner)
+    const out = locateParagraph(0, 0)
+    assert.equal(out?.id, 'shadow-host', '影子树内命中 ⇒ 返回宿主')
+  })
+
+  it('偏移节点的子节点带 shadowRoot ⇒ 递归解析', () => {
+    const wrapper = dom.window.document.createElement('div')
+    wrapper.id = 'wrapper'
+    const host = dom.window.document.createElement('div')
+    host.id = 'deep-host'
+    wrapper.appendChild(host)
+    dom.window.document.body.appendChild(wrapper)
+    const shadow = host.attachShadow({ mode: 'open' })
+    const inner = dom.window.document.createElement('p')
+    inner.id = 'inner-p'
+    inner.textContent = 'x'
+    shadow.appendChild(inner)
+    // shadow.elementFromPoint 命中 inner-p
+    Object.defineProperty(shadow, 'elementFromPoint', { value: () => inner, configurable: true })
+    stubCaret(wrapper)
+    const out = locateParagraph(0, 0)
+    assert.equal(out?.id, 'inner-p', '应递归进影子根并提升到 p')
+  })
+
+  it('命中 BUTTON ⇒ 返回按钮自身', () => {
+    const btn = dom.window.document.createElement('button')
+    btn.id = 'btn'
+    dom.window.document.body.appendChild(btn)
+    const text = dom.window.document.createTextNode('btn')
+    btn.appendChild(text)
+    stubCaret(text)
+    stubElementAt(btn)
+    const rangeProto = dom.window.Range.prototype as unknown as Record<string, unknown>
+    const origRect = rangeProto.getBoundingClientRect
+    // 让光标矩形**不命中** ⇒ 走 elementFromPoint 分支
+    rangeProto.getBoundingClientRect = () => ({
+      left: 1000,
+      right: 1001,
+      top: 1000,
+      bottom: 1001,
+      width: 1,
+      height: 1,
+      x: 1000,
+      y: 1000,
+    })
+    try {
+      const out = locateParagraph(0, 0)
+      assert.equal(out?.id, 'btn', 'BUTTON 特例应返回自身（原版）')
+    } finally {
+      rangeProto.getBoundingClientRect = origRect
+    }
+  })
+
+  it('命中非 BUTTON 且无 shadow ⇒ null（原版返回 undefined）', () => {
+    const div = dom.window.document.createElement('div')
+    div.id = 'plain'
+    dom.window.document.body.appendChild(div)
+    stubCaret(div)
+    stubElementAt(div)
+    const out = locateParagraph(0, 0)
+    assert.equal(out, null)
+  })
+
+  it('两条 caret API 都不可用 ⇒ 退化到 elementFromPoint', () => {
+    const p = dom.window.document.getElementById('p-block')!
+    stubElementAt(p)
+    const out = locateParagraph(0, 0)
+    assert.equal(out?.id, 'p-block', 'fallback 路径应返回元素')
+  })
+})
