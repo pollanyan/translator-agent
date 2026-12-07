@@ -4,6 +4,32 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.409 — 2026-12-08
+
+修内联错误提示的类名（CSS 规则此前永不命中）+ `ShadowRoot` 健壮性 + 测试卫生。
+
+- **F-322 类名错位**：`error-inline.ts` 生成 `imt-error`、按钮 `imt-error-retry`，
+  而 `inject.css:456-471` 的规则全挂在 `.immersive-translate-error-wrapper` /
+  `.immersive-translate-clickable-button` / `.immersive-translate-help-button` 上
+  ⇒ **三条规则从未命中**（错误提示没有定位、间距、`0.75em` 字号、手型光标）。
+  原代码注释以「品牌名红线」为由自造前缀 —— **该理由不成立**：
+  `immersive-translate-` 是本项目全局使用的类名命名空间
+  （`TARGET_WRAPPER` / `TARGET_INNER` / `LOADING_SPINNER_CLASS` 等），
+  SPEC 禁的是搬运品牌名 / 图标 / 会员文案。
+  修复：改用原版三层类名 `<span.immersive-translate-error>` >
+  `<span.immersive-translate-error-wrapper>` > 按钮，
+  重试按钮 `immersive-translate-clickable-button`、错误原因 `…-help-button`。
+- **验证**（jsdom + 真实 `inject.css`）：修复后 computed style 命中
+  `position:relative` / `display:inline-flex` / `margin:0 12px` /
+  `font-size:11.7px`（zh-CN `0.75em`）/ `cursor:pointer`；修复前全是默认值。
+- **`ShadowRoot` 健壮性**：`injectCss()` 直接 `root instanceof ShadowRoot`，
+  在该全局未定义的环境（jsdom 未装构造器）抛 `ReferenceError`
+  ⇒ `content-entry-branches3.test.ts` 整组失败。改为「构造器存在就 instanceof、
+  否则用 `nodeType===11` 鸭子判据」。
+- **测试卫生**：`动态重扫失败` 用例结束前**主动 `translate:cancel`** 让重试定时器收敛
+  （比单纯等待时长稳，不受 CI 负载影响）。**连跑 3 遍 2646/2646 全过**。
+- **回归**：完整单测 **2646/2646**；13 步门禁 + 双 tsc 全绿。
+
 ## 0.0.408 — 2026-12-08
 
 真机时序验证 loading → 译文替换（无残留、无共存）+ 补幂等回归用例。

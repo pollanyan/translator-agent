@@ -80,8 +80,23 @@ export interface InlineErrorOptions {
   doc?: Document
 }
 
-/** 内联错误元素的固定类名（供 CSS 与测试引用）。 */
-export const INLINE_ERROR_CLASS = 'imt-error'
+/**
+ * 内联错误元素的类名 —— **必须与原版一致**，否则 `inject.css` 里的规则不命中。
+ *
+ * 原版 `Uye()` 的三层类（`content_main.js`）：
+ *   `immersive-translate-error` > `immersive-translate-error-wrapper` > 按钮类
+ * ⇒ `styles/inject.css` 的 `.immersive-translate-error-wrapper { … }` 依赖它。
+ *
+ * ⚠️ 此前本项目用自造前缀 `imt-error` 并写在 `style.cssText` 里，
+ * 理由是「品牌名红线」—— **该理由不成立**：`immersive-translate-` 是本项目
+ * **全局使用**的类名前缀（`TARGET_WRAPPER` / `TARGET_INNER` /
+ * `LOADING_SPINNER_CLASS` …），SPEC 禁的是搬运品牌名 / 图标 / 会员文案，
+ * 不含这个通用的 CSS 命名空间。后果是 `inject.css:456-471` 那三条
+ * `.immersive-translate-error-wrapper` 规则**永不命中**。
+ */
+export const INLINE_ERROR_CLASS = 'immersive-translate-error'
+/** 原版中间层容器类（`inject.css` 的定位/间距/字号规则挂在它上面）。 */
+export const INLINE_ERROR_WRAPPER_CLASS = 'immersive-translate-error-wrapper'
 
 /**
  * 创建一个内联错误元素（不插入 DOM，由调用方决定放哪）。
@@ -93,6 +108,11 @@ export function createInlineError(options: InlineErrorOptions): HTMLElement {
   const root = doc.createElement('span')
   root.className = `${INLINE_ERROR_CLASS} notranslate`
   root.setAttribute('data-imt-inline-error', '1')
+  // 原版三层：`immersive-translate-error` > `immersive-translate-error-wrapper` > 按钮。
+  // 中间层承载 `inject.css` 的定位 / 间距 / 字号规则（`margin: 0 12px`、
+  // `[lang=zh-CN] .immersive-translate-error-wrapper { font-size: 0.75em }` 等）。
+  const wrapper = doc.createElement('span')
+  wrapper.className = INLINE_ERROR_WRAPPER_CLASS
   root.style.cssText = [
     'display:inline-flex',
     'align-items:center',
@@ -108,7 +128,7 @@ export function createInlineError(options: InlineErrorOptions): HTMLElement {
   ].join(';')
 
   const retry = doc.createElement('span')
-  retry.className = 'imt-error-retry'
+  retry.className = 'immersive-translate-clickable-button notranslate'
   retry.style.cssText = 'display:inline-flex;align-items:center;gap:4px;'
   retry.title = options.message
   retry.setAttribute('role', 'button')
@@ -124,10 +144,10 @@ export function createInlineError(options: InlineErrorOptions): HTMLElement {
       activateRetry()
     }
   })
-  root.appendChild(retry)
+  wrapper.appendChild(retry)
 
   const reason = doc.createElement('span')
-  reason.className = 'imt-error-reason'
+  reason.className = 'immersive-translate-help-button notranslate'
   reason.style.cssText = 'opacity:.75;'
   reason.setAttribute('role', 'button')
   reason.setAttribute('tabindex', '0')
@@ -135,7 +155,7 @@ export function createInlineError(options: InlineErrorOptions): HTMLElement {
 
   // 展开/收起错误原因（原版另开浮层；这里内联展开，语义相同、实现更轻）。
   const detail = doc.createElement('span')
-  detail.className = 'imt-error-detail'
+  detail.className = 'immersive-translate-error-detail'
   detail.hidden = true
   detail.style.cssText = 'display:none;width:100%;margin-top:4px;opacity:.9;font-size:12px;'
   detail.textContent = options.message
@@ -151,8 +171,9 @@ export function createInlineError(options: InlineErrorOptions): HTMLElement {
       toggle()
     }
   })
-  root.appendChild(reason)
-  root.appendChild(detail)
+  wrapper.appendChild(reason)
+  wrapper.appendChild(detail)
+  root.appendChild(wrapper)
 
   root.title = `${inlineText('tooltipTitle')}: ${options.message}`
   return root

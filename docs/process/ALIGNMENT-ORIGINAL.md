@@ -25970,3 +25970,69 @@ Chrome 131 + 30 段落页面，每 250ms 采样一次：
 `tests/content/loading.test.ts`：「幂等：同一段落连续两次 `showLoadingFor`
 只留一个 loading」—— 覆盖「连续调用」路径（原有 2 条覆盖的是「同 id 重复」与
 「影子根内重复」，没有覆盖「整批连续调用」）。
+
+
+## F-322 · 内联错误提示的类名与 `inject.css` 规则对不上（CSS 三条规则永不命中）（v0.0.409）
+
+### 怎么发现的
+
+核对错误态渲染时，把 `error-inline.ts` 生成的 DOM 与 `inject.css` 的规则对照：
+
+| 我方生成的类 | `inject.css` 里的选择器 | 命中？ |
+|---|---|---|
+| `imt-error` | `.immersive-translate-error-wrapper` | ❌ |
+| `imt-error-retry` | `.immersive-translate-clickable-button` | ❌ |
+| `imt-error-reason` | `.immersive-translate-help-button` | ❌ |
+
+`error-inline.ts` 用 `style.cssText` 内联了样式，所以**视觉上看起来还行**，
+但三条 CSS 规则（定位 / 间距 / 字号 / 手型）全部落空。
+
+### 错误理由：把通用命名空间当成了品牌资产
+
+原代码注释写：
+
+> 类名前缀 `imt-` 而非原版 `immersive-translate-`（品牌名红线）
+
+**这个理由不成立**。SPEC 禁的是：
+- 搬运原插件的**构建产物、混淆源码文本、品牌名、图标、`_locales` 会员文案**。
+
+而 `immersive-translate-` 在本项目里是**全局类名命名空间**：
+`TARGET_WRAPPER = 'immersive-translate-target-wrapper'`、
+`TARGET_INNER`、`LOADING_SPINNER_CLASS`、`LOADING_TEXT_CLASS`、
+`INLINE_ERROR_CLASS` 之前的全部类名都用它。它属于 CSS 命名约定，不是品牌资产。
+
+### 原版三层结构（`Uye()`）
+
+```js
+m('font', { class: 'immersive-translate-error imt-notranslate notranslate' }, [
+  m('font', { class: 'immersive-translate-error-wrapper' }, [
+    m('font', { class: 'immersive-translate-clickable-button notranslate', … }),  // 重试
+    m('font', { class: 'immersive-translate-help-button notranslate' }, …),       // 错误原因
+  ]),
+])
+```
+
+### 修复
+
+`INLINE_ERROR_CLASS = 'immersive-translate-error'`，
+新增 `INLINE_ERROR_WRAPPER_CLASS = 'immersive-translate-error-wrapper'`，
+并把两个按钮的类名改成原版的 `clickable-button` / `help-button`。
+
+### 验证（jsdom + 真实 `inject.css`）
+
+| 属性 | 修复前 | 修复后 | CSS 来源 |
+|---|---|---|---|
+| `position` | `static` | **`relative`** | `inject.css:457` |
+| `display` | `inline` | **`inline-flex`** | `:458` |
+| `margin` | `0px` | **`0px 12px`** | `:460` |
+| `font-size`（zh-CN）| 继承 | **`11.7px`**（`0.75em`）| `:465` |
+| 重试按钮 `cursor` | `auto` | **`pointer`** | `:484` |
+
+### 顺带修的两处
+
+1. **`ShadowRoot` 健壮性**（`style-inject.ts:67`）：直接 `instanceof ShadowRoot`
+   在无该全局的环境抛 `ReferenceError` ⇒ 整组测试失败。
+   改为「构造器存在就 instanceof，否则用 `nodeType === 11` 鸭子判据」。
+2. **测试卫生**（`content-entry-branches3.test.ts`）：「动态重扫失败」用例
+   结束前主动 `translate:cancel`，让重试定时器收敛
+   （原先靠 `sleep(600)` 等待，随翻译链变长而失效）。连跑 3 遍全绿。

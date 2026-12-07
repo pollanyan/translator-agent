@@ -198,8 +198,19 @@ describe('动态重扫失败', () => {
       //   ReferenceError: document is not defined（unhandledRejection）
       // ⇒ 整个测试文件偶发失败（实测 3 次里 1 次）。
       // 这是**测试卫生**问题，不是产品缺陷（真机上 document 一直存在）。
-      await sleep(600)
-      await flush(60)
+      //
+      // ⚠️ 2026-12-08：`injectCss()` 现在**不会**在 `ShadowRoot` 未定义时抛错
+      // （改用鸭子判据），翻译链因此会走得更远、排更多重试
+      // ⇒ 原 600ms 不够，实测稳定失败。延长到 1200ms + 更多 flush。
+      // ⚠️ 更可靠的做法：**主动取消**，让重试定时器立刻收敛
+      // （比单纯等待时长稳，不受 CI 负载影响）。
+      try {
+        dispatch({ type: 'translate:cancel', payload: {} })
+      } catch {
+        // 环境已拆时忽略
+      }
+      await sleep(200)
+      await flush(40)
     } finally {
       console.warn = warn
     }

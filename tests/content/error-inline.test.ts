@@ -36,14 +36,18 @@ describe('createInlineError（原版 Uye() 结构）', () => {
   test('根元素带固定类名 + notranslate（防止被自己的翻译层处理）', () => {
     const el = createInlineError({ message: 'x', doc })
     assert.ok(el.classList.contains(INLINE_ERROR_CLASS))
+    // 原版三层：error > error-wrapper > 按钮；中间层承载 inject.css 的定位/间距/字号
+    const wrap = el.querySelector('.immersive-translate-error-wrapper')
+    assert.ok(wrap, '应有 immersive-translate-error-wrapper 中间层')
+    assert.ok(wrap!.querySelector('.immersive-translate-clickable-button'), '重试按钮在 wrapper 内')
     assert.ok(el.classList.contains('notranslate'), '必须 notranslate')
     assert.equal(el.getAttribute('data-imt-inline-error'), '1')
   })
 
   test('原版两段文案：重试 / 错误原因', () => {
     const el = createInlineError({ message: 'x', doc })
-    const retry = el.querySelector('.imt-error-retry')!
-    const reason = el.querySelector('.imt-error-reason')!
+    const retry = el.querySelector('.immersive-translate-clickable-button')!
+    const reason = el.querySelector('.immersive-translate-help-button')!
     assert.equal(retry.textContent, INLINE_ERROR_TEXT.retry)
     assert.equal(reason.textContent, INLINE_ERROR_TEXT.reason)
   })
@@ -56,14 +60,14 @@ describe('createInlineError（原版 Uye() 结构）', () => {
   test('点「重试」⇒ 触发 onRetry（原版发 retryFailedParagraphs）', () => {
     let calls = 0
     const el = createInlineError({ message: 'x', doc, onRetry: () => calls++ })
-    ;(el.querySelector('.imt-error-retry') as HTMLElement).click()
+    ;(el.querySelector('.immersive-translate-clickable-button') as HTMLElement).click()
     assert.equal(calls, 1)
   })
 
   test('「重试」键盘可达（Enter / Space）', () => {
     let calls = 0
     const el = createInlineError({ message: 'x', doc, onRetry: () => calls++ })
-    const retry = el.querySelector('.imt-error-retry') as HTMLElement
+    const retry = el.querySelector('.immersive-translate-clickable-button') as HTMLElement
     assert.equal(retry.getAttribute('role'), 'button')
     assert.equal(retry.getAttribute('tabindex'), '0')
     retry.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
@@ -73,8 +77,8 @@ describe('createInlineError（原版 Uye() 结构）', () => {
 
   test('点「错误原因」⇒ 展开/收起详情（默认收起）', () => {
     const el = createInlineError({ message: '详细原因', doc })
-    const detail = el.querySelector('.imt-error-detail') as HTMLElement
-    const reason = el.querySelector('.imt-error-reason') as HTMLElement
+    const detail = el.querySelector('.immersive-translate-error-detail') as HTMLElement
+    const reason = el.querySelector('.immersive-translate-help-button') as HTMLElement
     assert.equal(detail.hidden, true, '默认收起')
     assert.equal(detail.textContent, '详细原因')
     reason.click()

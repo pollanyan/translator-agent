@@ -64,9 +64,21 @@ export function injectCss(
   dataId?: string,
 ): void {
   try {
-    if (root instanceof ShadowRoot) {
+    // ⚠️ `ShadowRoot` 是**浏览器全局**；在 jsdom 未装该构造器、
+    // 或不支持 Shadow DOM 的环境里直接 `instanceof` 会抛 `ReferenceError`
+    // （实测 `tests/entry/content-entry-branches3.test.ts` 整组失败）。
+    // 改用鸭子判据：影子根有 `host` 且 `nodeType === DOCUMENT_FRAGMENT_NODE(11)`。
+    const shadow = ((): ShadowRoot | null => {
+      if (!root) return null
+      if (typeof ShadowRoot !== 'undefined') {
+        return root instanceof ShadowRoot ? root : null
+      }
+      // 无该构造器时用鸭子判据：DOCUMENT_FRAGMENT_NODE(11) + 有 `host`。
+      return (root as ShadowRoot).nodeType === 11 ? (root as ShadowRoot) : null
+    })()
+    if (shadow) {
       // 原版 ShadowRoot 分支：appendChild、不带 data-id、不去重。
-      root.appendChild(document.createElement('style')).textContent = css
+      shadow.appendChild(document.createElement('style')).textContent = css
       return
     }
     // 原版判据是 `e?.head?.appendChild`（函数引用恒真 ⇒ 实质是「有没有 head」）。
