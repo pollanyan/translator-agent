@@ -45,7 +45,22 @@
 
 import { loadContentLocale, type LocaleMessages } from './locale-messages.ts'
 
-const MODAL_ROOT_ID = 'imt-modal-root'
+// ⚠️ 原版 `hEe()`（`content_main.js`）逐字：
+//   let n = `${q}-modal-root`           // q = "immersive-translate"
+//   i.className = `no-translate ${q}-error-modal-shadow-root`
+//   l.appendChild(style with Ft()["input.css"])
+//   d.className = `${q}-modal`; g.className = `${q}-modal-content notranslate`
+//   p.className = `${q}-close`（文本 '×'）
+//   title/body/footer = `${q}-modal-title|body|footer`
+const MODAL_ROOT_ID = 'immersive-translate-modal-root'
+/** 根元素类名（原版 `no-translate ${q}-error-modal-shadow-root`）。 */
+const MODAL_ROOT_CLASS = 'no-translate immersive-translate-error-modal-shadow-root'
+const MODAL_CLASS = 'immersive-translate-modal'
+const MODAL_CONTENT_CLASS = 'immersive-translate-modal-content'
+const MODAL_CLOSE_CLASS = 'immersive-translate-close'
+const MODAL_TITLE_CLASS = 'immersive-translate-modal-title'
+const MODAL_BODY_CLASS = 'immersive-translate-modal-body'
+const MODAL_FOOTER_CLASS = 'immersive-translate-modal-footer'
 
 /**
  * 弹窗文案（原版 `locales/zh-CN.json` 的 `networkError` / `retryAllButton` 等）。
@@ -140,7 +155,7 @@ export function showErrorModal(options: ErrorModalOptions = {}): boolean {
   const root = doc.createElement('div')
   root.id = MODAL_ROOT_ID
   root.setAttribute('translate', 'no')
-  root.className = 'no-translate imt-error-modal-shadow-root'
+  root.className = MODAL_ROOT_CLASS
   root.style.all = 'initial'
   root.style.zIndex = '2147483647'
   root.style.position = 'fixed'
@@ -154,44 +169,31 @@ export function showErrorModal(options: ErrorModalOptions = {}): boolean {
   const shadow = root.attachShadow({ mode: 'open' })
 
   const style = doc.createElement('style')
+  // 原版弹窗样式来源 = `Ft()["input.css"]` 里 `.immersive-translate-modal*` 这一段
+  // （`initial-1354/styles/input.css:130-230`）。**逐条移植该段**，
+  // 不含同文件的输入框翻译样式（那属 SPEC §3.2 排除项）。
   style.textContent = `
-    :host { all: initial; }
-    .imt-modal-overlay {
-      position: fixed; inset: 0; background: rgba(0,0,0,.45);
-      display: flex; align-items: center; justify-content: center;
-      font-family: system-ui, -apple-system, sans-serif; z-index: 2147483647;
-    }
-    .imt-modal {
-      position: relative; width: min(520px, calc(100vw - 48px));
-      max-height: calc(100vh - 96px); overflow: auto;
-      background: #fff; color: #111827; border-radius: 12px;
-      box-shadow: 0 16px 48px rgba(0,0,0,.3); padding: 20px 24px 16px;
-    }
-    .imt-modal-close {
-      position: absolute; top: 8px; right: 12px; border: 0; background: none;
-      font-size: 20px; line-height: 1; color: #6b7280; cursor: pointer; padding: 4px;
-    }
-    .imt-modal-title { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
-    .imt-modal-body { margin: 0 0 16px; font-size: 14px; line-height: 1.6; word-break: break-all; }
-    .imt-modal-footer { display: flex; justify-content: flex-end; gap: 8px; }
-    .imt-modal-action {
-      min-width: 64px; min-height: 40px; padding: 8px 12px; font-size: 14px;
-      line-height: 21px; border-radius: 8px; border: 1px solid #d1d5db;
-      background: #2563eb; color: #fff; cursor: pointer;
-    }
-    .imt-modal-action:hover { background: #1d4ed8; }
-  `
+.immersive-translate-modal{position:fixed;z-index:2147483647;left:0;top:0;width:100%;height:100%;overflow:auto;background-color:rgba(0,0,0,.4);font-size:15px}
+.immersive-translate-modal-content{background-color:#fefefe;margin:10% auto;padding:40px 24px 24px;border-radius:12px;width:350px;font-family:system-ui,-apple-system,"Segoe UI","Roboto","Ubuntu","Cantarell","Noto Sans",sans-serif,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Noto Color Emoji";position:relative}
+@media screen and (max-width:768px){.immersive-translate-modal-content{margin:25% auto!important}}
+@media screen and (max-width:480px){.immersive-translate-modal-content{width:80vw!important;margin:20vh auto!important;padding:20px 12px 12px!important}.immersive-translate-modal-title{font-size:14px!important}.immersive-translate-modal-body{font-size:13px!important;max-height:60vh!important}.immersive-translate-modal-footer{gap:6px!important;margin-top:16px!important}}
+.immersive-translate-modal-title{text-align:center;font-size:16px;font-weight:700;color:#333}
+.immersive-translate-modal-body{text-align:center;font-size:14px;font-weight:400;color:#333;margin-top:24px}
+@media screen and (max-width:768px){.immersive-translate-modal-body{max-height:250px;overflow-y:auto}}
+.immersive-translate-close{color:#666;position:absolute;right:16px;top:16px;font-size:20px;font-weight:bold;cursor:pointer}
+.immersive-translate-close:hover,.immersive-translate-close:focus{text-decoration:none}
+`
   shadow.appendChild(style)
 
   const overlay = doc.createElement('div')
-  overlay.className = 'imt-modal-overlay'
+  overlay.className = MODAL_CLASS
   const modal = doc.createElement('div')
-  modal.className = 'imt-modal'
+  modal.className = MODAL_CONTENT_CLASS + ' notranslate'
   overlay.appendChild(modal)
 
   const closeBtn = doc.createElement('button')
   closeBtn.type = 'button'
-  closeBtn.className = 'imt-modal-close'
+  closeBtn.className = MODAL_CLOSE_CLASS
   closeBtn.textContent = ERROR_MODAL_TEXT.close
   // ⚠️ 2026-12-06（F-266）：`aria-label` 也走 i18n（屏幕阅读器会读）。
   closeBtn.setAttribute('aria-label', modalText('close'))
@@ -199,12 +201,12 @@ export function showErrorModal(options: ErrorModalOptions = {}): boolean {
   modal.appendChild(closeBtn)
 
   const title = doc.createElement('div')
-  title.className = 'imt-modal-title'
+  title.className = MODAL_TITLE_CLASS + ' notranslate'
   title.textContent = options.title ?? ERROR_MODAL_TEXT.networkError
   modal.appendChild(title)
 
   const body = doc.createElement('div')
-  body.className = 'imt-modal-body'
+  body.className = MODAL_BODY_CLASS + ' notranslate'
   // 原版用 DOMPurify 后 `innerHTML`（保留 `<a target>`）。这里只接受**纯文本**，
   // 转义后再插入 —— 效果等价（不执行任何脚本/标签），且不引入依赖。
   body.innerHTML = `<div style="word-break: break-all;">${escapeHtml(
@@ -213,10 +215,10 @@ export function showErrorModal(options: ErrorModalOptions = {}): boolean {
   modal.appendChild(body)
 
   const footer = doc.createElement('div')
-  footer.className = 'imt-modal-footer'
+  footer.className = MODAL_FOOTER_CLASS
   const action = doc.createElement('button')
   action.type = 'button'
-  action.className = 'imt-modal-action'
+  action.className = 'immersive-translate-btn'
   action.textContent = options.actionLabel ?? ERROR_MODAL_TEXT.retryAllButton
   action.addEventListener('click', () => {
     options.onAction?.()

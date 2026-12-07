@@ -26036,3 +26036,76 @@ m('font', { class: 'immersive-translate-error imt-notranslate notranslate' }, [
 2. **测试卫生**（`content-entry-branches3.test.ts`）：「动态重扫失败」用例
    结束前主动 `translate:cancel`，让重试定时器收敛
    （原先靠 `sleep(600)` 等待，随翻译链变长而失效）。连跑 3 遍全绿。
+
+
+## F-323 · 错误弹窗结构/样式与原版 `hEe()` 不一致（v0.0.410）
+
+### 原版逐字（`content_main.js` 的 `hEe()`）
+
+```js
+let n = `${q}-modal-root`, r = `${q}-modal`,
+    o = `${q}-modal-title`, a = `${q}-modal-body`, s = `${q}-modal-footer`;
+i = document.createElement("div")
+i.setAttribute("translate", "no")
+i.className = `no-translate ${q}-error-modal-shadow-root`
+i.id = n
+i.style.all = "initial"; i.style.zIndex = "2147483647"
+document.body.appendChild(i)
+let l = i.attachShadow({ mode: "open" })
+let u = document.createElement("style")
+u.textContent = Ft()["input.css"]          // ← 样式来自这里
+l.appendChild(u)
+let d = document.createElement("div"); d.className = r + " notranslate"
+let g = document.createElement("div"); g.className = q + "-modal-content notranslate"
+let p = document.createElement("span"); p.textContent = "×"; p.className = q + "-close"
+// title / body / footer 依次挂进 g
+l.appendChild(d)
+p.onclick = () => PS("close_button")
+qk = b => { b.target === d && PS("overlay") }      // 点 modal 本体关闭
+setTimeout(() => l.addEventListener("click", qk), 100)
+```
+
+`q = "immersive-translate"`（见 F-320 的取证）。
+
+### 此前本项目
+
+| 项 | 原版 | 本项目 |
+|---|---|---|
+| root id | `immersive-translate-modal-root` | `imt-modal-root` |
+| root class | `no-translate immersive-translate-error-modal-shadow-root` | `… imt-error-modal-shadow-root` |
+| 样式来源 | `input.css`（`styles/input.css:130-230`）| 自写内联 CSS |
+| 弹窗宽度 | `350px` | `min(520px, calc(100vw - 48px))` |
+| 内边距 | `40px 24px 24px` | `20px 24px 16px` |
+| 定位 | `margin: 10% auto` | flex 居中 |
+| 响应式 | 768 / 480 两档 | 无 |
+| 中间层 | `modal-content` | **缺失** |
+| 关闭按钮类 | `immersive-translate-close` | `imt-modal-close` |
+
+### 修复
+
+1. `MODAL_ROOT_ID = 'immersive-translate-modal-root'`，并新增 6 个类名常量；
+2. 样式改为逐条移植 `input.css:130-230` 的 `.immersive-translate-modal*` 段
+   （**只移植 modal 段**：同文件的 `.immersive-translate-input` /
+   `-attach-loading` 属 SPEC §3.2 输入框翻译，不搬）；
+3. 补 `modal-content` 中间层，子元素全部挂进它。
+
+### 验证
+
+jsdom 实测 DOM（与本文件顶部原版结构逐层对照）：
+
+```
+div#immersive-translate-modal-root.no-translate.immersive-translate-error-modal-shadow-root
+└ ShadowRoot
+   ├ <style>                                  ← input.css 的 modal 段
+   └ div.immersive-translate-modal
+      └ div.immersive-translate-modal-content.notranslate
+         ├ span.immersive-translate-close     （×）
+         ├ div.immersive-translate-modal-title.notranslate
+         ├ div.immersive-translate-modal-body.notranslate
+         └ div.immersive-translate-modal-footer
+```
+
+新增回归用例「层级：modal > modal-content > close/title/body/footer（原版 hEe）」；
+测试文件里 7 处旧选择器同步更新。
+
+完整单测 **2647/2647**（+1）。

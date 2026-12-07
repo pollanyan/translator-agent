@@ -4,6 +4,28 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.410 — 2026-12-08
+
+错误弹窗（Shadow DOM）结构与样式改为照原版 `hEe()` + `input.css`。
+
+- **原版结构**（`content_main.js` 的 `hEe()`）：
+  `<div id="${q}-modal-root" class="no-translate ${q}-error-modal-shadow-root">`
+  → shadowRoot → `<style>`（内容 = `Ft()["input.css"]`）
+  → `<div class="${q}-modal">` → `<div class="${q}-modal-content notranslate">`
+  → `span.${q}-close`（`×`）+ `title` + `body` + `footer`。
+- **此前实现**：`id=imt-modal-root`、类名 `imt-*`，样式为自写的一小段内联 CSS
+  （`width:min(520px…)`、`padding:20px 24px 16px`、`border-radius:12px` 等），
+  与原版的 `width:350px / padding:40px 24px 24px / margin:10% auto` 及
+  三档响应式（768 / 480）全部不同。
+- **修复**：id 与全部类名对齐原版；样式逐条移植 `initial-1354/styles/input.css:130-230`
+  的 `.immersive-translate-modal*` 段（**不含**同文件的输入框翻译样式，那属 §3.2）；
+  补 `modal-content` 中间层。
+- **验证**：jsdom 实测层级
+  `root#immersive-translate-modal-root > shadowRoot > [style, .immersive-translate-modal
+  > .immersive-translate-modal-content > close/title/body/footer]`，与原版逐层一致；
+  新增 1 条层级断言；更新测试里 7 处旧选择器。
+- **回归**：完整单测 **2647/2647**（+1）；13 步门禁 + 双 tsc 全绿。
+
 ## 0.0.409 — 2026-12-08
 
 修内联错误提示的类名（CSS 规则此前永不命中）+ `ShadowRoot` 健壮性 + 测试卫生。
