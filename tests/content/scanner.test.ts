@@ -662,3 +662,65 @@ describe('U-007 整段裸链接不成段（双侧离线抓包实证）', () => {
     assert.equal(isBareLinkParagraph('https://example.com/x &nbsp;'), false)
   })
 })
+
+describe('isInlineText（原版 ib() 的三条件 + flex）', () => {
+  // 出厂值（`default_config.json` generalRule）：blockMinWordCount=4、blockMinTextCount=24
+  const T: ParagraphThresholds = {
+    blockMinWordCount: 4,
+    blockMinTextCount: 24,
+    paragraphMinTextCount: 2,
+    paragraphMinWordCount: 1,
+  }
+
+  it('三条件全成立 ⇒ 行内（短词、短字符、单行）', () => {
+    assert.equal(isInlineText('Types', T), true) // 1 词 / 5 字 / 单行
+    assert.equal(isInlineText('Nupedia', T), true)
+  })
+
+  it('词数超限 ⇒ 块级（`g <= blockMinWordCount` 失败）', () => {
+    // 5 个词 > 4
+    assert.equal(isInlineText('one two three four five', T), false)
+  })
+
+  it('字符数超限 ⇒ 块级（`d.length <= blockMinTextCount` 失败）', () => {
+    // 1 个词但 25 字 > 24
+    assert.equal(isInlineText('a'.repeat(25), T), false)
+  })
+
+  it('含换行 ⇒ 块级（`p < 2` 失败）', () => {
+    // 词数 2 / 字符 5，但 split("\n").length = 2 ⇒ 不算行内
+    assert.equal(isInlineText('a\nb', T), false)
+  })
+
+  it('**不折叠空白**：原文带换行就按换行算（原版直接 `d.split("\\n")`）', () => {
+    // "Blog" 判 inline；"\n  Blog\n  " 含换行 ⇒ 判 block。
+    // 这正是 F-044 记录的「偏差二」方向，语义必须保持原版口径：
+    // 不做 `replace(/\s+/g," ")` 归一化，换行原样参与判定。
+    assert.equal(isInlineText('Blog', T), true)
+    assert.equal(isInlineText('\n      Blog\n    ', T), false)
+  })
+
+  it('display 含 flex ⇒ 强制行内（即使三条件不成立）', () => {
+    assert.equal(isInlineText('one two three four five', T, 'flex'), true)
+    assert.equal(isInlineText('one two three four five', T, 'inline-flex'), true)
+  })
+
+  it('display 不含 flex ⇒ 不改变判定', () => {
+    assert.equal(isInlineText('one two three four five', T, 'block'), false)
+    assert.equal(isInlineText('Types', T, 'block'), true)
+  })
+
+  it('没有 display 输入 ⇒ 等同空串（不误判 flex）', () => {
+    assert.equal(isInlineText('one two three four five', T, undefined), false)
+    assert.equal(isInlineText('one two three four five', T, ''), false)
+  })
+
+  it('阈值恰好在边界上 ⇒ 仍算行内（`<=` 不是 `<`）', () => {
+    // 恰好 4 词 / 恰好 24 字 / 单行
+    const exactly4Words = 'aa bb cc dd' // 4 词、11 字
+    assert.equal(exactly4Words.split(' ').length, 4)
+    assert.equal(isInlineText(exactly4Words, T), true, '词数 = 4（`<=`）应算行内')
+    const exactly24 = 'a'.repeat(24)
+    assert.equal(isInlineText(exactly24, T), true, '字符 = 24（`<=`）应算行内')
+  })
+})

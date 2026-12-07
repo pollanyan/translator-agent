@@ -4,6 +4,51 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.377 — 2026-12-07
+
+test + docs: 补 `isInlineText` 9 条用例（此前零覆盖）+ 更正 F-044 里核实不到的函数名引用。
+
+### 复核发现：F-044 记录的 `s2()` / `_N()` 引用是错的
+
+原记录称原文段落文本经 `_N()` 的 `replace(/\s+/g, " ")` 折叠空白。复核 v1.35.4 源码：
+
+| 符号 | 实际是什么 |
+|---|---|
+| `_N()` | **Preact 内部类**（`this.__u=0, this.t=null, this.__b=null`），与段落文本无关 |
+| `s2()` | **字幕 override 合并函数**（`subtitleRule` / `subtitleSiteOverrides`）|
+| 全仓 `replace(/\s+/g," ")` | 只在字幕 `normalizeLiveCaptionText` 与 AWS 签名里出现 |
+
+**但原结论的另一半成立**：形态判据函数 `ib()` 里
+`let d = e.text; g = d.split(" ").length; p = d.split("\n").length`
+⇒ 判据**直接吃 `e.text` 原样、不做空白归一化**，所以「带不带换行」确实会翻转形态判定。
+只是具体在哪一步拼出 `e.text` 本轮没追到，故从「机制已确认」降级为
+**机制已确认、来源未定**。
+
+### 判据函数逐字对账（已对齐）
+
+| 判据 | 原版 `ib()` | 本项目 `isInlineText()` | 结论 |
+|---|---|---|---|
+| 词数 | `d.split(" ").length <= blockMinWordCount` | `text.split(' ').length` | 等价 |
+| 字符数 | `d.length <= blockMinTextCount` | `text.length` | 等价 |
+| 行数 | `d.split("\n").length < 2` | `text.split('\n').length` | 等价 |
+| flex | `e.display?.includes("flex")` | `displayStyle?.includes('flex')` | 等价 |
+| 空白归一化 | 无 | 无 | 一致 |
+
+### 新增用例（`tests/content/scanner.test.ts`，9 条）
+
+`isInlineText` 此前**零覆盖**（虽已导出）。用例钉住：三条件各自的失败路径、
+**「不折叠空白」**（`'Blog'` ⇒ inline / `'\n      Blog\n    '` ⇒ block）、
+flex 两种拼写都强制 inline、`undefined` / `''` 不误判 flex、阈值边界用 `<=` 不是 `<`。
+
+### D-025 状态
+
+从「机制完全未定位」→「**判据函数已逐字对齐并有用例保护**、剩余仅在输入来源
+（`e.text` / `e.display` 如何拼出），需真实抓包」。**D-025 函数级销账。**
+
+### 验证
+
+完整单测 **2588/2588**（+9）。
+
 ## 0.0.376 — 2026-12-07
 
 feat: 复刻 D-174（`composedPath` 取影子选区）+ 更正其旧描述（原记「收集 `<style>`」是错的）。
