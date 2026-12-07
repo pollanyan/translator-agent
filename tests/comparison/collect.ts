@@ -23,6 +23,11 @@ import puppeteer, { type Browser, type Page, type Target, type WebWorker } from 
 const execFileAsync = promisify(execFile)
 
 /** 原插件安装目录（逆向来源，不作再分发）。 */
+/** `WebWorker.client` 的最小形状（puppeteer 不导出 `CDPSession` 类型在这里能用）。 */
+interface CDPClient {
+  send(method: string, params?: Record<string, unknown>): Promise<unknown>
+}
+
 const LINUX_ORIGINAL_PATH =
   '/home/yanbaoliang/.config/microsoft-edge/Default/Extensions/amkbmndfnliijdhojkpoglbnaaahippg/1.34.4_0'
 /** macOS 上把原版插件解包到 ~/translator-agent-original-plugin（实测路径）。 */
@@ -315,7 +320,9 @@ async function scrollThrough(page: Page): Promise<void> {
 
 /** 设置原插件的用户配置（引擎 + 模式 + 目标语言）。 */
 async function configureOriginal(worker: WebWorker, engine: Engine, mode: Mode): Promise<void> {
-  const keys = await worker.evaluate(async () => Object.keys(await chrome.storage.local.get(null)))
+  const keys = await workerEval<string[]>(worker, async () =>
+    Object.keys(await chrome.storage.local.get(null)),
+  )
   const configKey = 'fullLocalUserConfig'
   console.log('[collect] 原版配置键：', configKey, '· 全部键：', keys.join(','))
   // ⚠️ **先清「这个 URL 已翻译」的缓存，再重启扩展**（2026-11-02 实测）：
@@ -323,7 +330,7 @@ async function configureOriginal(worker: WebWorker, engine: Engine, mode: Mode):
   // 只清 storage 不够（SW 内存里的旧值还在）→ 它仍然认为该页已翻过
   // → `getPageStatus` 返回 `Translated` → 翻译指令被跳过。
   // 顺序：清缓存 → 写配置 → 重启扩展（新 SW 读到的就是干净的值）。
-  const killed = await worker.evaluate(async () => {
+  const killed = await workerEval<string[]>(worker, async () => {
     const all = await chrome.storage.local.get(null)
     const kill = Object.keys(all).filter((k) => /activeTabTranslated/i.test(k))
     if (kill.length) await chrome.storage.local.remove(kill)
@@ -358,15 +365,16 @@ async function configureOriginal(worker: WebWorker, engine: Engine, mode: Mode):
   if (process.env.COLLECT_SKIP_ORIGINAL_PATCH) {
     console.log('[collect] 取证：跳过 configureOriginal 配置 patch')
   } else {
-    await worker.evaluate(
-      async ({ key, value, omit }) => {
-        const all = await chrome.storage.local.get(null)
+    await workerEval(
+      worker,
+      async ({ key, value, omit }: { key: string; value: unknown; omit: string[] }) => {
+        const all = (await chrome.storage.local.get(null)) as Record<string, unknown>
         const current: Record<string, unknown> =
           all[key] && typeof all[key] === 'object'
             ? { ...(all[key] as Record<string, unknown>) }
             : {}
         for (const field of omit) delete current[field]
-        await chrome.storage.local.set({ [key]: { ...current, ...value } })
+        await chrome.storage.local.set({ [key]: { ...current, ...(value as object) } })
       },
       { key: configKey, value: patch, omit: omitFields },
     )
@@ -386,7 +394,7 @@ async function configureOriginal(worker: WebWorker, engine: Engine, mode: Mode):
   ) {
     console.log('[collect] 取证：跳过原版 SW reload')
   } else {
-    await worker.evaluate(() => {
+    await workerEval(worker, () => {
       setTimeout(() => chrome.runtime.reload(), 100)
     })
     // 给扩展一点时间重新起来
@@ -396,8 +404,9 @@ async function configureOriginal(worker: WebWorker, engine: Engine, mode: Mode):
 
 /** 设置本项目的用户配置。 */
 async function configureOurs(worker: WebWorker, engine: Engine, mode: Mode): Promise<void> {
-  await worker.evaluate(
-    async (patch) => {
+  await workerEval(
+    worker,
+    async (patch: Record<string, unknown>) => {
       await chrome.storage.local.set({ immersiveTranslateConfig: patch })
     },
     {
@@ -414,7 +423,7 @@ async function configureOurs(worker: WebWorker, engine: Engine, mode: Mode): Pro
   if (process.env.COLLECT_RESTART_AFTER_CONFIG === '1') {
     console.log('[collect] 重启实例路径：跳过本项目 SW reload')
   } else {
-    await worker.evaluate(() => {
+    await workerEval(worker, () => {
       setTimeout(() => chrome.runtime.reload(), 100)
     })
     await new Promise((resolve) => setTimeout(resolve, 3000))
@@ -469,7 +478,8 @@ async function triggerTranslation(
     // `COLLECT_OURS_AREA` 仍是 A/B 取证开关（可覆盖成 `main` 等其它口径），
     // 不改变比较器、归一化与阈值。
     const areaOverride = process.env.COLLECT_OURS_AREA ?? 'body'
-    const sent = await worker.evaluate(
+    const sent = await workerEval(
+      worker,
       async ({ id, area }: { id: number; area?: string }) => {
         try {
           const r = await chrome.tabs.sendMessage(id, {
@@ -780,6 +790,71 @@ async function triggerTranslation(
  * ⇒ 必须走 CDP 的 `Runtime.evaluate`（主世界）。
  */
 /**
+ * 在扩展的 **service worker** 里执行一段函数（**走 CDP，不用 `worker.evaluate()`**）。
+ *
+ * ⚠️ 2026-12-07（CFT 131 实测）：puppeteer 的 `worker.evaluate()` 在这个环境里
+ * **永远不返回**（15 s 实测超时），而同一 target 走 CDP `Runtime.evaluate`
+ * 立即返回。文件里 `evaluateInTarget()` 早就因此弃用了它，但下列调用点漏改
+ * ⇒ 采集器判定「SW 没活」⇒ 报「未找到扩展的 service worker」，整张对比矩阵跑不起来。
+ *
+ * 语义对齐 `worker.evaluate(fn, ...args)`：
+ * - 函数被序列化成源码、以 IIFE 形式在**扩展主世界**（`Runtime.evaluate`）里跑
+ *   （所以 `chrome.storage` 可用，而 puppeteer 的隔离世界不可用）；
+ * - 返回值经 `returnByValue: true` 序列化回来；
+ * - `awaitPromise: true` ⇒ 支持 async 函数。
+ *
+ * @param target SW 的 CDP target（不是 `WebWorker`）
+ * @param fn 要在扩展上下文里执行的函数
+ * @param args 序列化成 JSON 后注入的参数
+ */
+/**
+ * 在扩展的 **service worker** 里执行一段函数（**走 CDP，不用 `worker.evaluate()`**）。
+ *
+ * ⚠️ 2026-12-07（CFT 131 实测）：puppeteer 的 `worker.evaluate()` 在这个环境里
+ * **永远不返回**（15 s 实测超时），而同一个 worker 用它的 `client`
+ * （CDP 连接）发 `Runtime.evaluate` **立即返回**。
+ *
+ * `WebWorker` 的公开 API 只有 `{ url, client, evaluate, evaluateHandle }`
+ * （实测：没有 `target()`、没有 `_target`、没有 `browser()`），
+ * 所以这里直接复用它的 `client`，不反查 target。
+ *
+ * 语义对齐 `worker.evaluate(fn, ...args)`：
+ * - 函数序列化成源码、以 IIFE 形式在**扩展主世界**里跑（`chrome.storage` 可用）；
+ * - `awaitPromise: true` 支持 async；`returnByValue: true` 把结果序列化回来。
+ */
+async function workerEval<T = unknown>(
+  worker: WebWorker,
+  fn: ((...args: never[]) => unknown) | (() => unknown),
+  ...args: unknown[]
+): Promise<T> {
+  const client = (worker as unknown as { client?: CDPClient }).client
+  if (!client) throw new Error(`worker 没有 client：${worker.url()}`)
+  const source = `(${fn.toString()})(...${JSON.stringify(args)})`
+  await client.send('Runtime.enable').catch(() => undefined)
+  const res = (await Promise.race([
+    client.send('Runtime.evaluate', {
+      expression: source,
+      awaitPromise: true,
+      returnByValue: true,
+    }),
+    new Promise((resolve) => setTimeout(() => resolve({ timedOut: true }), 20_000)),
+  ])) as {
+    result?: { value?: unknown }
+    timedOut?: boolean
+    exceptionDetails?: { text?: string; exception?: { description?: string } }
+  }
+  if (res.timedOut) throw new Error('SW 执行超时（Runtime.evaluate 未在 20s 内返回）')
+  if (res.exceptionDetails) {
+    throw new Error(
+      `SW 执行出错：${String(
+        res.exceptionDetails.exception?.description ?? res.exceptionDetails.text ?? '',
+      ).slice(0, 200)}`,
+    )
+  }
+  return (res.result as { value?: unknown } | undefined)?.value as T
+}
+
+/**
  * 用**我们自己的扩展的 service worker** 解析目标标签页的 tabId。
  *
  * 为什么绕这一圈：原版扩展上下文里（SW 或 popup 页）的 `chrome.tabs.query`
@@ -815,7 +890,8 @@ async function resolveTabId(
   if (!ourExtensionId) return undefined
   try {
     const worker = await serviceWorker(browser, ourExtensionId)
-    const value = await worker.evaluate(
+    const value = await workerEval(
+      worker,
       async (prefix: string) => {
         const tabs = await chrome.tabs.query({})
         const matches = tabs.filter((tab) => (tab.url || '').startsWith(prefix))
@@ -1934,7 +2010,9 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
 
     let tabId: number | undefined
     if (side === 'ours') {
-      const tabs = await worker.evaluate(async () =>
+      const tabs = await workerEval<
+        { id?: number; url?: string; index?: number; windowId?: number }[]
+      >(worker, async () =>
         (await chrome.tabs.query({})).map((tab) => ({
           id: tab.id,
           url: tab.url,
@@ -1946,7 +2024,7 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
       // 取**窗口内序号最大**的那个 —— 我们刚开的页是最新开的 ✓
       const candidates = tabs
         .filter((tab) => tab.url?.startsWith(url.slice(0, 40)))
-        .sort((a, b) => b.index - a.index)
+        .sort((a, b) => (b.index ?? 0) - (a.index ?? 0))
       tabId = candidates[0]?.id
       if (tabId === undefined) throw new Error('未找到目标标签页')
     } else {
@@ -1980,18 +2058,22 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     const oursStillRunning =
       side === 'ours' && typeof tabId === 'number'
         ? async (): Promise<boolean> => {
-            const out = await worker.evaluate(async (id: number) => {
-              try {
-                const r = await chrome.runtime.sendMessage({
-                  type: 'status:query',
-                  payload: { tabId: id },
-                })
-                const status = (r as { data?: { running?: boolean } })?.data
-                return status?.running === true
-              } catch {
-                return false
-              }
-            }, tabId)
+            const out = await workerEval(
+              worker,
+              async (id: number) => {
+                try {
+                  const r = await chrome.runtime.sendMessage({
+                    type: 'status:query',
+                    payload: { tabId: id },
+                  })
+                  const status = (r as { data?: { running?: boolean } })?.data
+                  return status?.running === true
+                } catch {
+                  return false
+                }
+              },
+              tabId,
+            )
             return out === true
           }
         : undefined

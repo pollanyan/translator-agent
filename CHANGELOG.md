@@ -4,6 +4,48 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.390 — 2026-12-07
+
+fix(tooling): 采集器里 10 处 `worker.evaluate()` 在 CFT 131 上全部挂死 —— 换成 CDP。
+
+### 缺陷
+
+`puppeteer` 的 `worker.evaluate()` 在 CFT 131 上**永远不返回**（15 s 实测超时），
+但同一个 worker 用它的 `client`（CDP 连接）发 `Runtime.evaluate` **立即返回**。
+
+这个坑文件里**早就有人踩过**（`evaluateInTarget()` 的注释明写「为什么不用
+`worker.evaluate()`：它跑在隔离世界 → 扩展上下文里 `chrome` 未定义」），
+但采集主链路上还有 **10 处**在用 ⇒ 配置读写、SW 唤醒探测、tabId 查询、
+翻译触发**全部挂死** ⇒ 报「未找到扩展的 service worker」/「找不到 SW target」，
+整张对比矩阵跑不起来。
+
+### 修复
+
+新增 `workerEval(worker, fn, ...args)`：
+
+- 取 `worker.client` 直接发 `Runtime.evaluate`（`awaitPromise` + `returnByValue`）；
+- 函数序列化成 IIFE，参数 JSON 注入 ⇒ 语义对齐 `worker.evaluate(fn, ...args)`；
+- 自己加 20 s 超时，不依赖 `protocolTimeout`；
+- 异常与超时都抛成可读错误。
+
+`WebWorker` 的公开 API 实测只有 `{url, client, evaluate, evaluateHandle}`
+（**没有** `target()` / `_target` / `browser()`），所以走 `client` 是唯一干净的路。
+
+替换的 10 处：`configureOriginal`（读键 / 清翻译缓存 / 写配置）、`configureOurs`
+（写配置）、两处 `chrome.runtime.reload()`、`resolveTabId`、触发 `translate:start`、
+`tabs.query` 查 tabId、SW 存活探测。
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| `npm test` | **2636/2636** |
+| lint / tsc | ✅ |
+| 采集器错误推进 | 「未找到扩展的 service worker」→ 「找不到 SW target」（更靠后）→ 见下 |
+
+**如实说明**：`worker.client` 方案让错误从「SW 找不到」推进到「SW target 找不到」
+（说明前面的 id 识别、唤醒已通），但**完整采集仍未跑通**，还在追。
+
 ## 0.0.389 — 2026-12-07
 
 feat(tooling): 新增 `audit:doc-claims` —— 机械对账「文档说的」与「代码做的」，不再靠猜。
