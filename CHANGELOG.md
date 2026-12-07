@@ -4,6 +4,41 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.385 — 2026-12-07
+
+test: 补搜索跳转定位 `navigateToTarget()`（`ui/options-modern/index.ts:1066-1157`，此前零覆盖）。
+
+### 覆盖的 5 条分支
+
+| 用例 | 断言 |
+|---|---|
+| 目标不存在 | 静默 no-op（hash 变、不抛错、无高亮）—— 原版 `querySelector` 取不到就 return |
+| 目标存在 | 补 `tabIndex=-1`（原版渲染即带）+ 加 `settings-v2-target-highlight` |
+| hash 格式 | `#route?target=id`（原版跳转格式）|
+| 祖先 `<details>` | 自动展开（否则目标在折叠区不可见）|
+| 同 hash 再点 | **不改写 hash**，只派发事件重放（原版行为）|
+
+### 为什么值得测
+
+这条路径有三个真实修过的坑（代码注释里都有记录）：
+1. **必须先切分区** —— 带 `?target=` 的 hash 匹配不上 `ALL_ITEMS`，分区不切 ⇒
+   目标行所在分区是隐藏的，滚过去也看不见；
+2. **必须补 `tabIndex=-1`** —— `modernizeRow()` 重建行时只搬属性、不带 `tabindex`
+   ⇒ `focus()` 对非可聚焦元素静默无效；
+3. **顺序必须是「瞬时入视口 → 聚焦 → 平滑滚动」** —— 目标不在视口时
+   `node.focus()` 被 Chromium 直接忽略。
+
+### 覆盖率
+
+| 指标 | 0.0.384 | 0.0.385 |
+|---|---|---|
+| `ui/options-modern/index.ts` 行 | 88.55 | **88.66** |
+| `ui/options-modern/index.ts` 分支 | 75.82 | **77.93** |
+
+### 验证
+
+完整单测 **2624/2624**（+5）。
+
 ## 0.0.384 — 2026-12-07
 
 test: 补英文界面文案重建链（`retranslateNav` / `retranslateRowCopies`），并修测试基建缺 `localStorage`。
