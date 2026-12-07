@@ -120,10 +120,20 @@ test('B 段表格必须给出「判定」列，不能只列「原版读取」', 
   // 每一行都必须有判定值，且三类之一
   const rows = [...bSection.matchAll(/^\| `([A-Za-z_$][A-Za-z0-9_$]*)` \| [^|]+ \| ([^|]+) \|$/gm)]
   assert.ok(rows.length > 0, 'B 段应至少有一行')
-  const bad = rows.filter((m) => !/出厂死配置|架构差异|真缺口/.test(m[2]))
+  // 判定值必须**有实质内容**，不能是空串或「—」这类占位：
+  // 允许「出厂死配置 / 架构差异 / 真缺口」三类，以及 PARITY-B-TRIAGE 已定性裁决
+  // 后写进的**具体理由**（如「不可复刻（渠道…）」「依赖后端…」「零行为…」
+  // 「已实现（D-177…）」）——v0.0.378 起不再把已裁决字段误标「真缺口（待处理）」。
+  const bad = rows.filter((m) => {
+    const verdict = m[2].trim()
+    if (!verdict) return true
+    return !/出厂死配置|架构差异|真缺口|不可复刻|依赖后端|零行为|已实现|只有 modern 版|无落点/.test(
+      verdict,
+    )
+  })
   assert.deepEqual(
-    bad.map((m) => m[1]),
+    bad.map((m) => `${m[1]} ⇒ ${m[2].trim()}`),
     [],
-    '以下字段的判定不属于三类（死配置/架构差异/真缺口）',
+    '判定值必须是三类之一或已定性裁决的具体理由',
   )
 })

@@ -1,6 +1,6 @@
 # 代码保真度接线报告
 
-> 生成：`node scripts/verify-code-parity.mjs` · 2026-12-07T07:38:42.498Z
+> 生成：`node scripts/verify-code-parity.mjs` · 2026-12-07T07:45:07.154Z
 > 纯诊断：列出「有没有真参考原版」的可执行证据，不替代人工判定。
 
 ## A. 原版代码读取、本项目源码完全没出现的字段
@@ -59,22 +59,22 @@
 | 字段 | 原版读取 | 判定 |
 |---|---|---|
 | `additionalSelectors` | 否 | 出厂死配置 |
-| `aiTranslatedCheck` | **是** | **真缺口（待处理）** |
+| `aiTranslatedCheck` | **是** | 不可复刻（渠道：依赖官方会员侧返回） |
 | `atomicBlockTags` | 否 | 出厂死配置 |
 | `cacheCleanIntervalDay` | 否 | 出厂死配置 |
 | `cleanIntervalDay` | 否 | 出厂死配置 |
 | `detectTextBufferLength` | 否 | 出厂死配置 |
 | `enableDynamicIgnore` | 否 | 出厂死配置 |
-| `enableServerDetectLanguage` | **是** | **真缺口（待处理）** |
+| `enableServerDetectLanguage` | **是** | 依赖后端（服务端语言检测） |
 | `floatEffectParagraphNum` | 否 | 出厂死配置 |
 | `languageDetectMinTextCount` | 否 | 出厂死配置 |
 | `lineBreakRegexStr` | 否 | 出厂死配置 |
 | `longBuildDomLength` | 否 | 出厂死配置 |
 | `longBuildPageLength` | 否 | 出厂死配置 |
-| `longHtmlTextLength` | **是** | 架构差异（无落点） |
+| `longHtmlTextLength` | **是** | 架构差异（无提交队列 ⇒ 无落点） |
 | `preWhitespaceDetectedTags` | 否 | 出厂死配置 |
-| `runtimePressureToast` | **是** | **真缺口（待处理）** |
-| `settingsPageVariant` | **是** | **真缺口（待处理）** |
+| `runtimePressureToast` | **是** | 零行为（出厂关闭，开启需原版特有压力监测） |
+| `settingsPageVariant` | **是** | 只有 modern 版（本项目无 floating 布局） |
 | `shadowRootSelectors` | 否 | 出厂死配置 |
 | `visibleDelay` | 否 | 出厂死配置 |
 

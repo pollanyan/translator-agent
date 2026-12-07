@@ -4,6 +4,48 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.378 — 2026-12-07
+
+fix(docs/tooling): `PARITY-WIRING-REPORT` B 段不再把**已定性裁决**的字段误标「真缺口（待处理）」。
+
+### 矛盾
+
+`PARITY-B-TRIAGE.md` 已于 2026-12-05 把 7 个「原版读取=是」的字段逐条追到消费点并裁决，
+其中 6 个都不需要实现。但**报告生成器**里只有 `longHtmlTextLength` 进了豁免集合：
+
+```js
+const ARCHITECTURAL_DIFFS = new Set(['longHtmlTextLength'])
+const verdict = !read ? '出厂死配置' : ARCHITECTURAL_DIFFS.has(k) ? '架构差异（无落点）' : '**真缺口（待处理）**'
+```
+
+⇒ 其余 5 个（`aiTranslatedCheck` / `enableServerDetectLanguage` / `runtimePressureToast` /
+`settingsPageVariant` / `waitForSelectorsTimeout`）在报告里一直显示「**真缺口（待处理）**」，
+而同一仓库的 triage 结论写着「关闭 / 已实现」——**两处结论互相矛盾**，
+读者（含 AI）会以为还有 5 个未做项。
+
+### 修复
+
+新增 `TRIAGED_VERDICTS` 表（逐条照抄 triage §汇总），表格显示**具体裁决理由**：
+
+| 字段 | 判定 |
+|---|---|
+| `longHtmlTextLength` | 架构差异（无提交队列 ⇒ 无落点）|
+| `aiTranslatedCheck` | 不可复刻（渠道：依赖官方会员侧返回）|
+| `runtimePressureToast` | 零行为（出厂关闭）|
+| `enableServerDetectLanguage` | 依赖后端 |
+| `settingsPageVariant` | 只有 modern 版 |
+| `waitForSelectorsTimeout` | 已实现（D-177，v0.0.375）|
+
+`trueGaps` 也排除这张表 ⇒ 摘要行变成 **「原版也读取的真缺口 0 个」**（此前是 6 个）。
+
+同时把 `B 段表格必须给出「判定」列` 这条守护测试的判定值白名单从
+「三类」扩到「三类 + 已裁决理由」，并在用例注释里说明为什么（它守的是
+「不能只有原版读取、没有判定」，不是「判定只能是三种字面量」）。
+
+### 验证
+
+完整单测 **2588/2588**；`verify:parity` B 段摘要 **真缺口 0 个**；13 步门禁 + 双 tsc 全绿。
+
 ## 0.0.377 — 2026-12-07
 
 test + docs: 补 `isInlineText` 9 条用例（此前零覆盖）+ 更正 F-044 里核实不到的函数名引用。

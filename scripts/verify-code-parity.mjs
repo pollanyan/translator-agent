@@ -314,7 +314,26 @@ function originalReads(field) {
  * - **已裁决不复刻**
  */
 const ARCHITECTURAL_DIFFS = new Set(['longHtmlTextLength'])
-const trueGaps = deadConfig.filter((k) => originalReads(k) === true && !ARCHITECTURAL_DIFFS.has(k))
+
+/**
+ * `PARITY-B-TRIAGE.md` §汇总 的**最终裁决**（2026-12-05）——逐条追到消费点后定性。
+ *
+ * 这里的字段**原版确实读取**，但已裁决「不需要本项目实现」，理由逐条如下。
+ * 表格里必须显示这个裁决，否则读者会看到「真缺口（待处理）」与本文件
+ * / triage 的「已关闭」两处结论互相矛盾（v0.0.378 修）。
+ */
+const TRIAGED_VERDICTS = new Map([
+  ['longHtmlTextLength', '架构差异（无提交队列 ⇒ 无落点）'],
+  ['aiTranslatedCheck', '不可复刻（渠道：依赖官方会员侧返回）'],
+  ['runtimePressureToast', '零行为（出厂关闭，开启需原版特有压力监测）'],
+  ['enableServerDetectLanguage', '依赖后端（服务端语言检测）'],
+  ['settingsPageVariant', '只有 modern 版（本项目无 floating 布局）'],
+  ['waitForSelectorsTimeout', '已实现（D-177，v0.0.375 起接 `waitForSelectors`）'],
+])
+
+const trueGaps = deadConfig.filter(
+  (k) => originalReads(k) === true && !ARCHITECTURAL_DIFFS.has(k) && !TRIAGED_VERDICTS.has(k),
+)
 
 // —— C. 导出函数零调用（排除自身定义与测试文件） ——
 const exported = new Map()
@@ -400,8 +419,8 @@ const lines = [
           const readCell = read === null ? '（无原版源码）' : read ? '**是**' : '否'
           const verdict = !read
             ? '出厂死配置'
-            : ARCHITECTURAL_DIFFS.has(k)
-              ? '架构差异（无落点）'
+            : TRIAGED_VERDICTS.get(k) // 已定性 ⇒ 显示裁决，不再标「待处理」
+              ? TRIAGED_VERDICTS.get(k)
               : '**真缺口（待处理）**'
           return `| \`${k}\` | ${readCell} | ${verdict} |`
         }),
