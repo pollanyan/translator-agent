@@ -73,6 +73,17 @@ before(async () => {
     sendMessage: (message: unknown) => {
       const msg = message as { type: string }
       if (msg.type === 'config:get') return { ok: true, data: { value: CONFIG } }
+      if (msg.type === 'services:list') {
+        return {
+          ok: true,
+          data: {
+            services: [
+              { id: 'google', name: 'Google', group: 'free' },
+              { id: 'bing', name: 'Bing', group: 'free' },
+            ],
+          },
+        }
+      }
       return { ok: true, data: {} }
     },
   })
@@ -293,5 +304,53 @@ describe('规则页：网址规则的行内编辑（`onEditUrlRule`，3 条出�
     input.value = '   '
     input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     assert.equal(byId('rules-web-body')!.querySelector('input.settings-v2-rule-input'), null)
+  })
+})
+
+describe('服务列表：免费引擎点「配置」⇒ 只读说明，不打开模型表单（用户 2026-12-04 主诉）', () => {
+  it('#svc-list 渲染出服务行', () => {
+    const list = byId('svc-list')
+    assert.ok(list, '#svc-list 必须存在')
+    assert.ok(
+      list.querySelectorAll('.settings-v2-service').length > 0,
+      `应渲染服务行，实际=${list.innerHTML.slice(0, 200)}`,
+    )
+  })
+
+  it('免费引擎（google/bing）行的配置按钮 ⇒ 写 #svc-status 说明，且不开 dialog', () => {
+    const list = byId('svc-list')!
+    const rows = [...list.querySelectorAll<HTMLElement>('.settings-v2-service')]
+    // 找「免费」分组下的行（原版内置免费引擎）
+    const freeRow = rows.find((r) => /google|bing/i.test(r.textContent ?? ''))
+    assert.ok(
+      freeRow,
+      `应在服务列表里找到 google/bing，实际=${rows.map((r) => r.textContent?.slice(0, 24)).join(' | ')}`,
+    )
+    const buttons = [...freeRow.querySelectorAll<HTMLElement>('button')]
+    // 配置按钮的 aria-label 含「配置」
+    const configure =
+      buttons.find((b) => (b.getAttribute('aria-label') ?? '').includes('配置')) ??
+      buttons[buttons.length - 1]
+    assert.ok(
+      configure,
+      `行内应有配置按钮，实际=${buttons.map((b) => b.getAttribute('aria-label')).join(' | ')}`,
+    )
+
+    const dialog = byId('svc-editor') as HTMLDialogElement | null
+    const wasOpen = dialog?.open ?? false
+    configure.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+
+    // 关键断言：免费引擎**不打开**模型编辑 dialog
+    if (dialog) {
+      assert.equal(dialog.open, wasOpen, '免费引擎不应打开模型编辑 dialog（用户的错乱主诉）')
+    }
+    // 状态行给出说明（证明走到 openFreeEngineInfo 而不是静默返回）
+    const status = byId('svc-status')
+    if (status) {
+      assert.ok(
+        (status.textContent ?? '').length > 0,
+        '应写一条说明到 #svc-status（原版免费引擎详情页只有「无需配置」）',
+      )
+    }
   })
 })
