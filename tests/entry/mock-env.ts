@@ -325,6 +325,13 @@ export function installDom(
     'document',
     'navigator',
     'location',
+    // ⚠️ `options-modern/index.ts:1519-1525` 的 `readShellLocale()` 用**裸
+    // `localStorage`**（原版两个 bundle 靠它做一次性传递）。不挂到全局时，
+    // jsdom 里 `localStorage` 未定义 ⇒ catch 返回空串 ⇒ `applyShellLocale()`
+    // 直接 return ⇒ **整条文案重建链（retranslateNav / retranslateRowCopies /
+    // rebuildGeneralCardsForLocale）永不执行**，相应分支全成零覆盖。
+    'localStorage',
+    'sessionStorage',
     'self',
     'top',
     'parent',

@@ -4,6 +4,48 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.384 — 2026-12-07
+
+test: 补英文界面文案重建链（`retranslateNav` / `retranslateRowCopies`），并修测试基建缺 `localStorage`。
+
+### 测试基建缺陷（本轮真正修的东西）
+
+`installDom()` 的全局键列表**漏了 `localStorage` / `sessionStorage`**。
+`options-modern/index.ts:1519-1525` 的 `readShellLocale()` 用**裸 `localStorage`**
+（原版两个 bundle 靠它做一次性传递），不挂到全局时：
+
+```js
+try { return localStorage.getItem(STORAGE_KEYS.interfaceLanguage) ?? '' }
+catch { return '' }        // ← jsdom 里 localStorage 未定义，走这里
+```
+
+⇒ `applyShellLocale()` 在 `if (!locale) return` 早退 ⇒ **整条文案重建链
+（`retranslateNav` / `retranslateRowCopies` / `rebuildGeneralCardsForLocale` / `applyI18n`）
+永不执行**，相应分支全成零覆盖。补上两个全局键后链路打通。
+
+### 新增测试（`tests/entry/options-modern-en-locale.test.ts`，7 条）
+
+| 用例 | 断言 |
+|---|---|
+| 前置：`localStorage` 已挂全局且读到 `en` | 测试基建自检 |
+| 文案重建链跑到 `retranslateNav` | 导航首项**不是中文** |
+| 外壳仍正常 | `.settings-v2-shell` / 侧栏存在 |
+| 服务下拉文案改写 | `google`/`bing` 选项不再是「谷歌翻译/微软翻译」|
+| 可见自绘标签改写 | `.settings-v2-select-label` 不残留硬编码中文 |
+| 导航全英文 | 无一项含 CJK |
+| 卡片标题不残留 key | 不出现 `ui_xxxxxxxx` 形态 |
+
+### 关于 c8 统计
+
+`bootstrap()` 的异步链在**模块加载时**启动、在 `await` 后延续执行，c8 的行计数
+`count=0`（已知统计限制）。**行为已验证正确**：`scene strong` 实测变成 `E:ui_2943955f`
+（英文），导航变成 `E:ui_b68228a0` —— 证明 `retranslateRowCopies` 与 `retranslateNav`
+确实执行。故本条用**行为断言**而非行计数作为证据。
+
+### 验证
+
+完整单测 **2619/2619**（+7）。
+
 ## 0.0.383 — 2026-12-07
 
 test: 补「免费引擎点配置不弹模型表单」回归（用户 2026-12-04 主诉路径）。
