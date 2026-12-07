@@ -4,6 +4,25 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.405 — 2026-12-08
+
+清理 `verify:config` 里 8 项误列为「SPEC §3.2 排除」的**已实现**字段，让它们参与逐项对账。
+
+- **问题**：`EXCLUDED_PREFIXES` 的「SPEC §3.2 明确不实现」分组混进了本项目**已实现**的机制
+  ⇒ 这些字段的出厂值从不逐项比对 ⇒ 与 F-316（`preTranslateLimiter`）同类漏网路径。
+- **移出豁免的 8 项**（每项先核实 `src/` 引用文件数，均为已实现）：
+  `sameLangTranslationTheme`（5 文件）、`enableSiteAutoTranslate`（5）、
+  `defaultAlwaysTranslatedUrls`（3）、`enableDefaultAlwaysTranslatedUrls`（3）、
+  `loadingTheme`（5）、`isShowContextMenu`（2）、`translationFonts`（3）、
+  `translationModeUrlPattern`（5，另有同名 `FIELD_WAIVERS` 一条一并删除）。
+- **保留豁免的未实现项**（核实 `src/` 引用数为 0）：`translationGeneralConfig` /
+  `popupConfig` / `popupMoreMenus` 等，仍按 SPEC §3.2 跳过。
+- **验证**：逐项改动验证——改 `sameLangTranslationTheme` 默认值 ⇒ 门禁报差异；
+  改 `translationModeUrlPattern.translationMatches`（原版有 PDF 专用值）⇒ 门禁报差异；
+  改其 `dualMatches`（原版也是 `[]`）⇒ 不报错（**正确**，两边本就相等）。
+- 对账口径：180 项比对 + 33 项逐项豁免 + 98 项前缀豁免，未登记 0。
+- **回归**：完整单测 2641/2641；13 步门禁 + 双 tsc 全绿。
+
 ## 0.0.404 — 2026-12-08
 
 收紧 `verify:config`：让「schema 多填了原版没有的默认值」这类偏差可被检出（F-316 的漏网路径）。

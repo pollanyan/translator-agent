@@ -25737,3 +25737,55 @@ for (const [leaf, want] of Object.entries(expectedLeaf)) {
 > 2. 反向检查第一版写成 `if (lk in expectedTop) continue` —— `expectedTop`
 >    里 `preTranslateLimiter` 这个 key 是存在的（值为 `{}`）⇒ 整字段跳过。
 >    正确判据是「该叶子是否在原版展开结果里」（`leaf in expectedLeaf`）。
+
+
+## F-318 · `verify:config` 的「SPEC 排除」分组混入 8 个已实现字段（v0.0.405）
+
+### 背景
+
+F-317 修好「反向叶子检查」后，继续审 `EXCLUDED_PREFIXES` 这份豁免清单，
+发现「**SPEC §3.2 明确不实现**」分组里混着本项目**已实现**的机制 ——
+它们因此从不参与出厂值逐项比对。
+
+### 判断方法（可复用）
+
+对每个可疑前缀，数 `src/` 里引用它的**文件数**：
+
+```sh
+rg -l <field> src/ | wc -l
+```
+
+- `> 0` ⇒ 已实现/已接线 ⇒ **不该**放在「SPEC 不实现」分组；
+- `= 0` ⇒ 真未实现 ⇒ 保留豁免。
+
+### 移出豁免的 8 项（附 `src/` 引用文件数）
+
+| 字段 | 引用文件 | 实际实现位置 |
+|---|---:|---|
+| `sameLangTranslationTheme` | 5 | `content/index.ts` 的 `resolveParagraphTheme()`（同语系主题）|
+| `enableSiteAutoTranslate` | 5 | 基本设置「启用网站自动翻译」复选框 |
+| `defaultAlwaysTranslatedUrls` | 3 | F-185：出厂「总是翻译」站点列表 |
+| `enableDefaultAlwaysTranslatedUrls` | 3 | 同上开关 |
+| `loadingTheme` | 5 | 「译文加载样式」下拉（`p-loading`）|
+| `isShowContextMenu` | 2 | `applyMenuVisibility()`（右键菜单开关）|
+| `translationFonts` | 3 | schema 声明 + 译文字体样式 |
+| `translationModeUrlPattern` | 5 | `effectiveTranslationMode()` 按网址覆写模式 |
+
+`translationModeUrlPattern` 还额外有一条 `FIELD_WAIVERS`
+（`'顶层.translationModeUrlPattern': 'URL→模式映射，SPEC 未纳入'`）——
+理由写的是「SPEC 未纳入」，但该字段**已实现**，属错误登记，一并删除。
+
+### 保留豁免的（核实为 0 引用）
+
+`translationGeneralConfig` / `popupConfig` / `popupMoreMenus` / `monkeyH5FloatBall` /
+`sidePanel` / `powerUser` / … —— 这些确实是未实现的子系统或服务端运营块。
+
+### 验证（逐项）
+
+| 实验 | 结果 |
+|---|---|
+| 改 `sameLangTranslationTheme` 默认值 | 门禁报差异 ✅ |
+| 改 `translationModeUrlPattern.translationMatches` | 门禁报差异 ✅（原版有 `["https://app.immersivetranslate.*/pdf/"]`）|
+| 改 `translationModeUrlPattern.dualMatches` | **不报错**（原版也是 `[]`，两边相等 —— 正确行为）|
+
+对账口径：**180 项比对 + 33 项逐项豁免 + 98 项前缀豁免，未登记 0**。
