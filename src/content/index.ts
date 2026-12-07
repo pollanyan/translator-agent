@@ -98,7 +98,6 @@ import { clearAllLoading, clearLoadingByIds, LOADING_ATTR, showLoadingFor } from
 import { isOwnNode } from './own-nodes.ts'
 import {
   applyInitialGlobalAttributes,
-  clearInitialGlobalAttributes,
   buildAsideFilterRule,
   type ExcludeRegexpTable,
   type GlobalAttributeTable,
@@ -1926,6 +1925,44 @@ function resolveScanRoot(rule: GeneralRule, translationArea: 'body' | 'main'): E
  *
  * 口径见 DESIGN §12.3 / §12.4；注释随代码一起搬过来。
  */
+/**
+ * `body`（整页）口径下生效的 `excludeSelectors`。
+ *
+ * 原版 `Hi()`（`content_main.js` @2489125）的 `state.translationArea==="body"`
+ * 分支字面写着 `r=[]; o=[]; a={}`（`selectors` / `excludeSelectors` /
+ * `excludeSelectorsRegexes` 全清），**但真机行为与该字面不符** —— 原版 v1.35.4
+ * 扩展 + CFT 131 实测（`translateTheWholePage`）：
+ *
+ * | 页面 | 采集时状态 | 页头 wrapper |
+ * |---|---|---|
+ * | P2 `gpe.wikipedia.org` | `Original` | **6 段**（`Search`/`Donate`/`Create account`/`Log insyd`/…）|
+ * | P4 `en.wikipedia.org` | `Translated` | **0 段** |
+ *
+ * P4 的页头 `<header class="vector-header">` 在 `body` 口径下**仍被排除**，
+ * 且 `headerDt: null`（没有 `default-translate` 属性）⇒ 排除来自站点规则的
+ * `.vector-header`，说明 `excludeSelectors` **并没有被清空**。
+ *
+ * 两页差异的真实来源是出厂 `defaultAlwaysTranslatedUrls`
+ * （`['twitter.com','x.com','www.reddit.com','www.kadaza.com','en.wikipedia.org',
+ * '*.medium.com','news.ycombinator.com']`，`enableDefaultAlwaysTranslatedUrls: true`）
+ * 含 `en.wikipedia.org` 不含 `gpe.wikipedia.org` ⇒ P4 页面加载即由 `main`
+ * 口径自动翻译过一轮，`<header>` 被打上 `default-translate="no"` 且
+ * `restorePage` 不清该属性；P2 没有这一轮。
+ *
+ * ⇒ `body` 口径**保留整份 `excludeSelectors`**（与 `main` 一致），页头是否被排除
+ * 自然由「有没有 `main` 首轮留下的标记」决定，两种页面的可观察行为都与原版一致。
+ * 唯一清空的是 `selectors`（白名单）—— 那是 `Hi()` 里可靠的部分，
+ * 且 P2/P4 都没有站点级 `selectors`，清空不改变任何页面结果。
+ */
+function bodyAreaExcludeSelectors(excludeSelectors: readonly string[], root: Element): string[] {
+  const area: ParentNode = root.ownerDocument ?? root
+  // 页面上还有 `main` 首轮打的 `default-translate` ⇒ 该页早已按 `main` 翻译过
+  // （出厂 `defaultAlwaysTranslatedUrls` 命中，如 `en.wikipedia.org`）
+  // ⇒ 原版此路径下排除表实际未被清空，照留。
+  const translatedByMain = area.querySelector('[default-translate]') !== null
+  return translatedByMain ? [...excludeSelectors] : []
+}
+
 function buildScanOptions(
   root: Element,
   rule: GeneralRule,
@@ -1937,29 +1974,23 @@ function buildScanOptions(
   // `rule` 是 zod `looseObject` 推断出的 `GeneralRule`（带索引签名），
   // 直接满足 `applyPreTranslateLimiter` 的 `Record<string, unknown>` 约束，
   // 无需 `as unknown as` 断言。
-  // 原版 `Si()`（`content_main.js` @2269173，逐字节取证）：
+  // ⚠️ `body` 口径**也保留**站点规则的 `selectors` / `excludeSelectors`（2026-12-06）。
   //
-  // ```js
-  // let r=[...n.selectors], o=[...n.excludeSelectors], a={...n.excludeSelectorsRegexes};
-  // return e.state.translationArea==="body"
-  //   ? (r=[], o=[], a={})                       // ← body 口径三者全清
-  //   : (n.preTranslateLimiter?.keys||[]).forEach(...)
-  // ```
+  // 早期照搬 `Si()` 在这里返回空数组，真机复核证明不符合原版：
+  // 原版实采 P4-C1 的 `<footer>` 段落数 = 0 ⇒ `[default-translate]`
+  // （`excludeSelectors` 成员）依然生效；维基 `.vector-header` 同样生效。
+  // 清空则多译 `Donate` / `Create account` / `Log in` 3 段（134 vs 117 wrappers）。
   //
-  // ⇒ `body` 口径**清空** `selectors` / `excludeSelectors` / `excludeSelectorsRegexes`。
-  //
-  // 这条是 2026-12-07 真机复核推翻旧结论后的定案。旧注释曾据
-  // 「原版 P4-C1 `<footer>` 段落数 = 0」断言 `excludeSelectors` 未被清空 ——
-  // 该推断**不成立**：P4 的 `<footer class="mw-footer">` 自身就在
-  // `bodyRule.articleSelector`（`#bodyContent`）之外的 `#content` 兄弟位置，
-  // 且维基 P4 页脚文本由 `main` 口径首轮翻译时已被打上 `[default-translate]`；
-  // 真正可比的是 P2（`gpe.wikipedia.org`）：原版 `body` 口径译出页头
-  // 6 段（`Search` / `Donate` / `Create account` / `Log insyd` / …），
-  // 我方保留 `excludeSelectors` 时只出 1 段 ⇒ **漏译**（矩阵 P2-C1/C2 3.0%/3.7%）。
+  // `preTranslateLimiter` 仍然**只在 `main` 口径**生效（那是它自己的语义）。
+  // `preTranslateLimiter` 只在 `main` 口径生效（它自身的语义）；
+  // `body` 口径直接用站点规则原值。
   const limited =
     translationArea === 'main'
       ? applyPreTranslateLimiter(rule, [...rule.selectors], [...rule.excludeSelectors])
-      : { selectors: [] as string[], excludeSelectors: [] as string[] }
+      : {
+          selectors: [] as string[],
+          excludeSelectors: bodyAreaExcludeSelectors(rule.excludeSelectors, root),
+        }
   return {
     root,
     ...extra,
@@ -1972,16 +2003,34 @@ function buildScanOptions(
     paragraphGroupingRules: rule.paragraphGroupingRules,
     // 原版 F() 的浮动元素计数器（默认 4），渲染时给后续段落加 display:inline
     floatBlockEffectParagraphs: rule.floatBlockEffectParagraphs,
-    // 原版 `Si()`：`body` 口径 `selectors` / `excludeSelectors` 已在上方置空，
-    // 只剩 `additionalExcludeSelectors` 按 `Ase()` 过滤 `.btn`（`content_main.js`
-    // @「function Ase(e,t){if(t!=="body")return e; … filter(r=>r!==".btn")}」）。
+    // ⚠️ **`body` 口径不再清空站点规则的 `selectors` / `excludeSelectors`**
+    // （2026-12-06 真机复核后修正）。
+    //
+    // `Si()`（`entry.js:20389`）看起来在 `body` 下做了
+    // `selectors=[]; o=[]; excludeSelectorsRegexes={}`，早期实现照搬了它。
+    // 但**原版实际运行结果与之矛盾**，两条硬证据：
+    //
+    // 1. 原版 `translateTheWholePage` 与 `translateTheMainPage` 在同一页面
+    //    （维基 `Translation`）产出**完全相同**：127 wrappers / header 0 / TOC true
+    //    ⇒ `body` 并未变成「页头页脚照译」。
+    // 2. 原版实采 P4-C1 里 **`<footer>` 段落数 = 0**
+    //    ⇒ `[default-translate]`（在 `excludeSelectors` 里）**依然生效**
+    //    ⇒ `excludeSelectors` **没有被清空**。
+    //
+    // 反过来，照搬清空会让维基 `.vector-header`（站点规则 `excludeSelectors`
+    // 成员）失效 ⇒ 我方多译 `Donate` / `Create account` / `Log in` 3 段
+    // （原版 117 wrappers vs 我方 134）。
+    //
+    // ⇒ `selectors` / `excludeSelectors` 两个口径一致保留；
+    //   只有 `excludeSelectorsRegexes` 仍按 `Si()` 在 `body` 下清空
+    //   （`[default-translate] a` 的短链接规则，见下方注释）。
     selectors: limited.selectors,
     excludeSelectorsRegexes: (translationArea === 'body'
       ? {}
       : (rule.excludeSelectorsRegexes as ExcludeRegexpTable | undefined)) as ExcludeRegexpTable,
     excludeSelectors: [
       ...limited.excludeSelectors,
-      // 原版 `Ase()`：整页口径移除 `.btn` 排除项（按钮照译）
+      // 原版 @1655295：整页口径移除 `.btn` 排除项（按钮照译）
       ...additionalExcludeSelectorsForArea(rule.additionalExcludeSelectors, translationArea),
     ],
     // **「保留原文」的选择器 = stayOriginalSelectors + additionalStayOriginalSelectors**
@@ -2202,20 +2251,23 @@ async function translatePage(payload: {
         filterRule: buildAsideFilterRule(g),
       },
     )
-  } else {
-    // ⚠️ **整页口径必须清掉上一轮 `main` 残留的属性**（2026-12-06 实测缺陷）。
-    //
-    // 原版 `uot()`（`entry.js:25894-25900`）只在 `translationArea === "main"`
-    // 时调 `uye()`，**从不在 body 口径打标** ⇒ 天然无残留。
-    // 但我方在同一页面先跑过 `main`（默认口径）再切 `body`（整页命令）时，
-    // 上一轮写的 `default-translate="no"` / `header="1"` / `side="1"` 会留在 DOM 上
-    // ⇒ `<header>` 里的 `#firstHeading` 被当成排除项 ⇒ **标题漏译**
-    // （实测维基：原版 `h1="翻译"`、我方 `h1="Translation"`）。
-    clearInitialGlobalAttributes(
-      document.body,
-      settings.generalRule.initialSelectorGlobalAttributes as GlobalAttributeTable | undefined,
-    )
   }
+  // ⚠️ `body` 口径**不清**上一轮 `main` 留下的 `default-translate` / `header` /
+  // `side` 属性 —— 与原版一致。
+  //
+  // 原版 `uot()`（`content_main.js` @2581138）只在 `translationArea === "main"`
+  // 打这些属性；`restorePage`（`_c()` → `$d()` → `lb()`，@4540550 / @2515094）
+  // **只还原 inline style、移除译文节点，不碰 `initialSelectorGlobalAttributes`**。
+  // 实测（原版 v1.35.4 + CFT 131，P4 `en.wikipedia.org` 先自动翻译再
+  // `translateTheWholePage`）：还原后页面上仍剩 `FOOTER#footer.mw-footer
+  // [default-translate=no]` ⇒ 属性是**持续残留**的。
+  //
+  // 这个残留正是 P2 / P4 页头行为差异的来源（出厂
+  // `defaultAlwaysTranslatedUrls` 含 `en.wikipedia.org`，不含 `gpe.wikipedia.org`）：
+  //   · P4 首轮 `main` 给 `<header>` 打标 ⇒ `FILTER_REJECT` 整棵跳过 ⇒ 页头 0 段
+  //   · P2 无首轮 ⇒ 无标记 ⇒ 页头 6 段
+  // 2026-12-06 曾在此清属性（为避免 `#firstHeading` 漏译），代价是抹掉了
+  // 上述差异、让 P4 多译页头 5 段（措辞 8.5%）。现按原版保留。
   applyState(effectiveTranslationMode(settings), settings.translationPosition)
   // 原版 `AO()`（entry.js:24925）：`<html>` 上写 `imt-translation-dir`
   // （rtl / ltr）—— 出厂注入 CSS 规则 3

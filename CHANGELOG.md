@@ -4,7 +4,28 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.398 — 2026-12-08
+
+修 P2 漏译（F-313），并撤回 0.0.397 的错误结论。
+
+- **正确实现**：`body`（整页）口径的 `excludeSelectors` 由
+  `bodyAreaExcludeSelectors(rule.excludeSelectors, root)` 决定 ——
+  页面上存在 `[default-translate]`（该页已被 `main` 口径翻译过一轮）就保留，
+  否则清空；`selectors` 一律清空。`body` 分支**不再**调用
+  `clearInitialGlobalAttributes`（原版从不在 body 口径清这些属性）。
+- **为什么**：原版 `defaultAlwaysTranslatedUrls` 含 `en.wikipedia.org`、
+  不含 `gpe.wikipedia.org` ⇒ P4 加载即自动翻译（`main`，给 `header` 打标），
+  P2 没有这一轮。真机实测：P2 页头 6 段 / P4 页头 0 段，两页 `headerDt` 均为
+  `null`、`Donate` 均可见 ⇒ 差异只能来自排除表是否被清空。
+- **0.0.397 错在哪**：照搬 `Hi()` 字面「一律清空」，P2 修好（3.0% → 0.0%）
+  但 P4 回归（多译 0.5%、措辞 8.5%）。
+- **验证**：完整矩阵重跑，**16/16 全部达标**（漏译/多译/落点全 0）；
+  P2-C1 段落 197/197、P4-C1 421/422 与原版一致。
+
 ## 0.0.397 — 2026-12-07
+
+> ⚠️ **已被 0.0.398 取代**：本条「`body` 口径清空 `excludeSelectors`」的结论
+> 经真机复核后推翻（P4 回归），见下一条。
 
 修 P2 漏译（F-313）：`body`（整页）口径未按原版清空站点规则的 `excludeSelectors`。
 

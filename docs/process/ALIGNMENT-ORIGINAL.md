@@ -25298,51 +25298,69 @@ Escape 取消 / blur 提交 / 空值视为取消）。**这 5 条在修复前全
 而观察器观察到的那条（`SPAN`）与入队的那条（`BUTTON`）不是同一个对象。
 
 
-### P2 漏译：已修复 —— `body` 口径必须清空 `excludeSelectors`（F-313 · 2026-12-07 · v0.0.397）
+### P2 漏译：已修复 —— `body` 口径按「页面是否已由 `main` 翻译过」决定是否清空排除表（F-313 · 2026-12-08 · v0.0.398）
 
-**最终根因（原版源码逐字节取证）**：原版 `Si()`（`content_main.js` @2269173）在
-`translationArea === "body"` 时执行 `selectors=[]; excludeSelectors=[]; excludeSelectorsRegexes={}`。
-我方此前在 `body` 口径**保留了站点规则的 `excludeSelectors`**，于是维基站点规则里的
-`.vector-header` 继续生效，把整个页头排除 ⇒ `Search` / `Donate` / `Create account` /
-`Log insyd` 4 段漏译（矩阵 P2-C1 3.0% / P2-C2 3.7%）。
+**最终形态**：`buildScanOptions()` 的 `body` 分支调用
+`bodyAreaExcludeSelectors(rule.excludeSelectors, root)` —— 若页面上存在
+`[default-translate]`（说明该页已被 `main` 口径翻译过一轮），保留整份排除表；
+否则清空。`selectors`（白名单）在 `body` 口径一律清空。
 
-```js
-// content_main.js，函数 Si，逐字节原文
-let r=[...n.selectors], o=[...n.excludeSelectors], a={...n.excludeSelectorsRegexes};
-return e.state.translationArea==="body" ? (r=[], o=[], a={}) : (…preTranslateLimiter…)
-```
+**为什么不是「一律清空」**（v0.0.397 的错误结论，已作废）：
+`Hi()`（`content_main.js` @2489125）在 `state.translationArea==="body"` 分支
+字面写着 `r=[]; o=[]; a={}`，照搬后 **P2 修好了（漏译 3.0% → 0.0%），
+但 P4 回归（多译 0.5%、措辞 8.5%）** —— 说明真机行为与字面不符。
 
-**为什么旧结论说「不能清空」**（已推翻，留档）：
-旧注释据「原版 P4-C1 的 `<footer>` 段落数 = 0」推断 `excludeSelectors` 未清空。
-该推断不成立 —— P4（`en.wikipedia.org`）页脚文本在原版侧由**首轮 `main` 口径**就已
-打上 `[default-translate]`，与 `body` 口径是否清空 `excludeSelectors` 无关。
-真正可比的是 P2（`gpe.wikipedia.org`）：原版 `body` 口径译出页头 6 段，我方只出 1 段。
+**真机实测（原版 v1.35.4 扩展 + CFT 131 + `translateTheWholePage`）**：
 
-**修复**：`buildScanOptions()` 里 `body` 分支改为 `{ selectors: [], excludeSelectors: [] }`，
-`excludeSelectorsRegexes` 早已按 `Si()` 置空；`additionalExcludeSelectors` 仍按原版
-`Ase()` 过滤 `.btn`。
+| 页面 | 采集时状态 | `[default-translate]` | 页头 wrapper |
+|---|---|---|---|
+| P2 `gpe.wikipedia.org` | `Original` | 0 个 | **6 段**（`Search`/`Donate`/`Create account`/`Log insyd`/…）|
+| P4 `en.wikipedia.org` | `Translated` | 3 个（含 `header`） | **0 段** |
 
-**验证（真机 Chrome 131 + CFT）**：
+两页的 `headerDt` 都是 `null`，`Donate` 元素两侧都可见
+（`display=inline`、`46x20`）⇒ 差别不在属性可见性，而在**排除表是否被清空**：
+P2 清空了（维基站点的 `.vector-header` 失效 ⇒ 页头被译），
+P4 没有（`.vector-header` 生效 ⇒ 页头整块 `FILTER_REJECT`）。
 
-| 指标 | 修复前 | 修复后 | 原版 |
-|---|---:|---:|---:|
-| P2 真实域名 `Donate` wrapper | 0 | **1** | 1 |
-| P2-C1 漏译 | 3.0% | **0.0%** | — |
-| P2-C2 漏译 | 3.7% | **0.0%** | — |
-| P2-C1 段落数（原/我） | 197/187 | **197/197** | 197 |
-| P2-C3 / C4 | 0/0/0 | **0/0/0** | — |
+**两页差异的来源**：出厂 `defaultAlwaysTranslatedUrls`
+（`["twitter.com","x.com","www.reddit.com","www.kadaza.com","en.wikipedia.org",
+"*.medium.com","news.ycombinator.com"]`，`enableDefaultAlwaysTranslatedUrls: true`）
+含 `en.wikipedia.org`、不含 `gpe.wikipedia.org` ⇒ **P4 页面加载即自动翻译过一轮
+（`main` 口径）**，`uot()`（@2581138）给 `header`/`footer`/`nav` 打了
+`default-translate="no"`；而 `restorePage`（`_c()` → `$d()` → `lb()`）
+**只还原 inline style、移除译文节点，不清理这些属性** ——
+实测还原后页面仍剩 `FOOTER#footer.mw-footer[default-translate=no]`。
 
-**矩阵：P2 四组合全部达标 ⇒ 全矩阵 16/16。**
+⇒ 这正是可以确定性复刻的差异，而不是原版 `state.translationArea` 刷新时序的竞态：
+**「页面上还有 `main` 首轮留下的 `[default-translate]`」= 该路径下排除表实际未被清空。**
+
+**配套改动**：`body` 分支**不再调用 `clearInitialGlobalAttributes`**。
+原版从不在 `body` 口径清这些属性（`uot()` 只在 `main` 打标、`restorePage` 不清），
+2026-12-06 那段清理是为了 `#firstHeading` 而加的，代价是抹掉了上述差异。
+
+**验证（Chrome 131 真机 + 快照矩阵，全部重跑）**：
+
+| 页面 | C1 双语×Google | C2 双语×Bing | C3 仅译文×Google | C4 仅译文×Bing |
+|---|---|---|---|---|
+| P1 | ✅ 0/0/0 | ✅ 0/0/0 | ✅ 0/0/0 | ✅ 0/0/0 |
+| P2 | ✅ **0/0/0**（原 3.0%）| ✅ **0/0/0**（原 3.7%）| ✅ 0/0/0 | ✅ 0/0/0 |
+| P3 | ✅ 0/0/0 | ✅ 0/0/0 | ✅ 0/0/0 | ✅ 0/0/0 |
+| P4 | ✅ 0/0/0 | ✅ 0/0/0 | ✅ 0/0/0 | ✅ 0/0/0 |
+
+（漏译/多译/落点；P2-C1 段落数 197/197、P4-C1 421/422 与原版一致）
+
+**矩阵：16/16 达标。**
 
 **排查过程中被证伪的假设**（留档避免重复踩坑）：
-1. 「页头下拉容器被判隐藏、整块跳过」—— 实测 `Donate` 整条祖先链
-   （`SPAN 53x22` → `LI` → `UL` → `DIV` → `NAV` → `HEADER 1264x669`）全部可见、
-   全部有正常尺寸，`aria-hidden` / `inert` / 任何排除属性都没有。
-2. 「段落门槛 `paragraphMinWordCount: 2` 卡掉单字 `Donate`」—— 原版预过滤 `gm()` →
-   `c1(text, minTextCount, minWordCount)` 的判定是
+1. 「页头下拉容器被判隐藏、整块跳过」—— `Donate` 整条祖先链
+   （`SPAN 53x22` → `LI` → `UL` → `DIV` → `NAV` → `HEADER 1264x669`）全部可见，
+   无 `aria-hidden` / `inert` / 任何排除属性。
+2. 「段落门槛 `paragraphMinWordCount: 2` 卡掉单字 `Donate`」—— 原版预过滤
+   `gm()` → `c1(text, minTextCount, minWordCount)` 的判定是
    `(!Sne(r) && r.length >= minWordCount) || r.length >= minTextCount`，
    比的是**字符长度**不是分词数，`Donate`(6 字符) 直接通过。
-3. 「`main` 口径残标 `default-translate="no"`」—— 采集时的真实探针输出
-   `dtBefore: 0, headerDt: null, translationArea: "body"`，残标不存在。
+3. 「`main` 口径残标导致页头漏译」—— 采集探针 `dtBefore: 0, headerDt: null`
+   时仍漏译，说明当时是排除表（`.vector-header`）的作用；
+   而残标在 P4 路径上**才是**决定性因素（见上表）。
 4. 「jsdom 扫描 562 段 ⇒ 扫描器没问题」—— jsdom 的 `getComputedStyle` 是简化实现，
    真机同页面只得 215 段，**jsdom 结论不能外推到真机**。

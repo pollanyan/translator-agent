@@ -1,6 +1,6 @@
 # 代码保真度接线报告
 
-> 生成：`node scripts/verify-code-parity.mjs` · 2026-12-07T15:45:37.790Z
+> 生成：`node scripts/verify-code-parity.mjs` · 2026-12-07T17:16:32.033Z
 > 纯诊断：列出「有没有真参考原版」的可执行证据，不替代人工判定。
 
 ## A. 原版代码读取、本项目源码完全没出现的字段
@@ -80,7 +80,7 @@
 
 ## C. 导出函数定义了但其它源码零调用（实现了没接线）
 
-导出函数 391 个；生产零调用 **0** 个，仅测试引用 **23** 个。
+导出函数 391 个；生产零调用 **0** 个，仅测试引用 **24** 个。
 
 （无）
 
@@ -89,6 +89,7 @@
 | 函数 | 定义文件 | 测试引用数 |
 |---|---|---|
 | `assembleTranslatedSentence` | `src/shared/batching.ts` | 5 |
+| `clearInitialGlobalAttributes` | `src/content/exclude-regexps.ts` | 7 |
 | `collapseWhitespace` | `src/shared/text.ts` | 6 |
 | `deriveCredentialName` | `src/shared/schema/custom-provider.ts` | 5 |
 | `findCommonAncestor` | `src/content/scanner.ts` | 6 |
