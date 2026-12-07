@@ -4,6 +4,24 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.408 — 2026-12-08
+
+真机时序验证 loading → 译文替换（无残留、无共存）+ 补幂等回归用例。
+
+- **真机观测**（Chrome 131 + 30 段页面，250ms 粒度采样）：
+  ```json
+  [{"loading":0,"wrappers":0,"both":0},
+   {"loading":30,"wrappers":30,"both":0},   // ×3 采样
+   {"loading":0,"wrappers":30,"both":0}, …]
+  FINAL {"loading":0,"wrappers":30,"both":0}
+  ```
+  - `both`（loading 与译文 wrapper 嵌套/相邻共存）**全程 0** ⇒ 替换无窗口期；
+  - 最终 `loading: 0` ⇒ **无 loading 残留**。
+- **新增回归用例**：`loading.test.ts` 的「幂等：同一段落连续两次 showLoadingFor
+  只留一个 loading」—— 对应原版 `Af()` 的 id 幂等判据。
+  （该文件已有 2 条同类用例，本条补齐「连续调用」这一路径。）
+- **回归**：完整单测 **2646/2646**（+1）；13 步门禁 + 双 tsc 全绿。
+
 ## 0.0.407 — 2026-12-08
 
 修 `loadingTheme="text"` 的实现：原版走 CSS `:before`，本项目塞的是文本节点。

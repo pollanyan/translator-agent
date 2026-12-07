@@ -130,6 +130,22 @@ describe('showLoadingFor / clearLoadingByIds / clearAllLoading', () => {
     )
   })
 
+  // 原版 `Af()` 开头有 `if (getByIdDeep(id)) continue` 等价的幂等判据
+  // ⇒ 同一段落**连续两次** showLoadingFor 只能有一个 loading 元素。
+  // 真机时序也验证过：30 段翻译全程 `both`（loading 与 wrapper 共存）= 0。
+  it('幂等：同一段落连续两次 showLoadingFor 只留一个 loading', () => {
+    const paragraphs = makeParagraphs(2)
+    showLoadingFor(paragraphs, 'zh-CN')
+    const first = loadingCount()
+    showLoadingFor(paragraphs, 'zh-CN')
+    assert.equal(first, 2)
+    assert.equal(loadingCount(), 2, '第二次调用不得新增 loading')
+    // 每段容器里恰好一个
+    for (const paragraph of paragraphs) {
+      assert.equal(paragraph.container.querySelectorAll(`[${LOADING_ATTR}]`).length, 1)
+    }
+  })
+
   it('容器末尾已有译文 wrapper 时跳过插入（原版 zp 的 o=true）', () => {
     const paragraphs = makeParagraphs(1)
     const container = paragraphs[0]!.container

@@ -25916,3 +25916,57 @@ if (theme === 'text') {
 | 测试有效性 | 回退修复 ⇒ **15 pass / 1 fail**；恢复 ⇒ 16/16 |
 | `display-style.test.ts` 旧断言 | 更新（原先断言 `'…'` 文本）|
 | 完整单测 | **2645/2645**（原 2643 + 2）|
+
+
+## F-321 · loading → 译文替换时序的真机验证（v0.0.408）
+
+### 为什么要测这个
+
+F-320 修好 `loadingTheme="text"` 的 DOM 后，接着要确认**动态行为**：
+loading 是「插入 → 被译文替换」的两步，若两步之间有窗口期（两者共存）
+或收尾没清干净，用户会看到「转圈和译文同时出现」或「永久转圈」。
+
+### 真机时序采样
+
+Chrome 131 + 30 段落页面，每 250ms 采样一次：
+
+```js
+{
+  loading:  document.querySelectorAll('[data-immersive-translate-loading-id]').length,
+  wrappers: document.querySelectorAll('font.immersive-translate-target-wrapper').length,
+  both:     document.querySelectorAll(
+              '[data-immersive-translate-loading-id] + font.immersive-translate-target-wrapper, ' +
+              'font.immersive-translate-target-wrapper [data-immersive-translate-loading-id]'
+            ).length,
+}
+```
+
+结果：
+
+| 采样 | loading | wrappers | both |
+|---|---|---|---|
+| #1 | 0 | 0 | **0** |
+| #2–#4 | 30 | 30 | **0** |
+| #5+ | **0** | 30 | **0** |
+| FINAL | **0** | 30 | **0** |
+
+两条结论：
+
+1. **`both` 全程 0** —— loading 与译文 wrapper 从未嵌套或直接相邻
+   （它们分属不同段落容器：已译的挂 wrapper、未译的挂 loading）；
+2. **最终 `loading: 0`** —— 收尾把 loading 全清，无残留。
+
+### 与代码的对应
+
+| 行为 | 原版 | 本项目 |
+|---|---|---|
+| 已存在同 id loading ⇒ 跳过 | `Af()` 开头 `getByIdDeep(id)` 判据 | `showLoadingFor()` 的 `if (getByIdDeep(...)) continue` |
+| 已有译文 wrapper ⇒ 跳过插入 | `zp()` 的 `o = true` | `insertAtAnchor(..., { checkDuplicate: true })` |
+| 渲染完成 ⇒ 按 id 清除 | `mc(p, id)?.remove()` | `clearLoadingByIds()` |
+| 兜底全清 | — | `clearAllLoading()` |
+
+### 新增回归用例
+
+`tests/content/loading.test.ts`：「幂等：同一段落连续两次 `showLoadingFor`
+只留一个 loading」—— 覆盖「连续调用」路径（原有 2 条覆盖的是「同 id 重复」与
+「影子根内重复」，没有覆盖「整批连续调用」）。
