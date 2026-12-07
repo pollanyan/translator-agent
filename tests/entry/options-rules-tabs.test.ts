@@ -45,11 +45,13 @@ const CONFIG = {
       urlPattern: { excludeMatches: ['*://blocked.example/*', '*://other.example/*'] },
     },
   },
-  urlPatternLists: {
+  // 网址规则的真实配置键是顶层 `translationUrlPattern`（`fillUrlLists():3592-3608`）；
+  // 写成 `urlPatternLists` 不会生效 ⇒ 表格空、行编辑无从触发。
+  translationUrlPattern: {
     matches: ['*://example.com/*'],
     excludeMatches: ['*://example.com/private/*'],
   },
-  languagePatternLists: {
+  translationLanguagePattern: {
     matches: ['ja'],
     excludeMatches: ['en'],
   },
@@ -191,7 +193,7 @@ describe('规则页：划词翻译规则表（`#rules-sel-body`）', () => {
     const body = byId('rules-sel-body')
     assert.ok(body, '#rules-sel-body 必须存在')
     assert.equal(
-      body.querySelectorAll('tr.settings-v2-rule-row').length,
+      body.querySelectorAll('.settings-v2-rule-row').length,
       2,
       `应渲染 2 行，实际 HTML=${body.innerHTML.slice(0, 300)}`,
     )
@@ -201,24 +203,95 @@ describe('规则页：划词翻译规则表（`#rules-sel-body`）', () => {
     const input = byId('rules-sel-search') as HTMLInputElement
     input.value = 'zzz-no-match'
     input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
-    assert.equal(byId('rules-sel-body')!.querySelectorAll('tr.settings-v2-rule-row').length, 0)
+    assert.equal(byId('rules-sel-body')!.querySelectorAll('.settings-v2-rule-row').length, 0)
     input.value = ''
     input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
-    assert.equal(byId('rules-sel-body')!.querySelectorAll('tr.settings-v2-rule-row').length, 2)
+    assert.equal(byId('rules-sel-body')!.querySelectorAll('.settings-v2-rule-row').length, 2)
   })
 
   it('删除第一行 ⇒ 表格剩 1 行', () => {
     const body = byId('rules-sel-body')!
-    const first = body.querySelector<HTMLElement>('tr.settings-v2-rule-row')!
+    const first = body.querySelector<HTMLElement>('.settings-v2-rule-row')!
     const remove = first.querySelector('button')
     assert.ok(remove, '每行应有删除按钮')
     remove!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
-    assert.equal(body.querySelectorAll('tr.settings-v2-rule-row').length, 1, '删掉一条后应剩 1 行')
+    assert.equal(body.querySelectorAll('.settings-v2-rule-row').length, 1, '删掉一条后应剩 1 行')
   })
 
   it('「添加」按钮走 window.prompt ⇒ 追加一行', () => {
     const add = byId('rules-sel-add') as HTMLButtonElement
     add.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
-    assert.equal(byId('rules-sel-body')!.querySelectorAll('tr.settings-v2-rule-row').length, 2)
+    assert.equal(byId('rules-sel-body')!.querySelectorAll('.settings-v2-rule-row').length, 2)
+  })
+})
+
+describe('规则页：网址规则的行内编辑（`onEditUrlRule`，3 条出口）', () => {
+  /** 打开第一行的编辑框，返回 input。 */
+  function openEditor(): HTMLInputElement {
+    const body = document.getElementById('rules-web-body')
+    assert.ok(
+      body,
+      `#rules-web-body 应存在；现有=${[...document.querySelectorAll('[id^="rules-"]')].map((n) => n.id).join(',')}`,
+    )
+    const row = body.querySelector<HTMLElement>('.settings-v2-table-row')
+    assert.ok(row, `#rules-web-body 里应有行；实际=${body.innerHTML.slice(0, 200)}`)
+    // 按 aria-label 前缀定位「编辑」按钮（不靠顺序：行里可能先有其它按钮）
+    const buttons = [...row.querySelectorAll<HTMLElement>('button')]
+    const edit =
+      buttons.find((b) => (b.getAttribute('aria-label') ?? '').startsWith('编辑')) ??
+      buttons.find((b) => b.textContent?.trim() === '编辑') ??
+      buttons[0]
+    assert.ok(
+      edit,
+      `每行应有编辑按钮；实际=${buttons.map((b) => b.getAttribute('aria-label')).join(' | ')}`,
+    )
+    edit.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    const input = body.querySelector<HTMLInputElement>('input.settings-v2-rule-input')
+    assert.ok(input, '点编辑后应出现行内输入框')
+    return input
+  }
+
+  it('点「编辑」⇒ 出现带值的输入框并选中', () => {
+    clickTab('rules-web-tabs', 'data-side', 'all')
+    const input = openEditor()
+    assert.ok(input.value.length > 0, '输入框应带原值')
+  })
+
+  it('Enter 提交 ⇒ 写回表格并收起输入框', () => {
+    const input = openEditor()
+    input.value = 'https://renamed.example/x'
+    input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    const body = byId('rules-web-body')!
+    assert.equal(body.querySelector('input.settings-v2-rule-input'), null, '提交后输入框应收起')
+    assert.ok(body.textContent!.includes('renamed.example'), '新值应出现在表格里')
+  })
+
+  it('Escape 取消 ⇒ 收起输入框且不改值', () => {
+    const before = byId('rules-web-body')!.textContent!
+    const input = openEditor()
+    input.value = 'https://should-not-save/x'
+    input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    const body = byId('rules-web-body')!
+    assert.equal(body.querySelector('input.settings-v2-rule-input'), null, '取消后输入框应收起')
+    assert.ok(!body.textContent!.includes('should-not-save'), '取消不应写入新值')
+    assert.ok(body.textContent!.length > 0, `原内容应保留，before=${before.slice(0, 80)}`)
+  })
+
+  it('blur 提交 ⇒ 同样收起输入框', () => {
+    const input = openEditor()
+    input.value = 'https://blurred.example/y'
+    input.dispatchEvent(new dom.window.FocusEvent('blur'))
+    assert.equal(
+      byId('rules-web-body')!.querySelector('input.settings-v2-rule-input'),
+      null,
+      'blur 后输入框应收起',
+    )
+  })
+
+  it('提交空值 ⇒ 视为取消（`!next` 早退）', () => {
+    const input = openEditor()
+    input.value = '   '
+    input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    assert.equal(byId('rules-web-body')!.querySelector('input.settings-v2-rule-input'), null)
   })
 })

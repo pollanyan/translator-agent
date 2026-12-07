@@ -4,6 +4,46 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.382 — 2026-12-07
+
+fix: 网址规则「编辑」按钮点了没反应（F-338）—— 渲染与编辑用了不同的行选择器。
+
+### 缺陷（真机可复现）
+
+| | 选择器 |
+|---|---|
+| 渲染（`renderRulesRow()` :2955）| `div.settings-v2-table-row` |
+| 编辑（`onEditUrlRule()` :3034）| `tr.settings-v2-rule-row` ❌ |
+
+`#rules-web-body` 是 `<div role="rowgroup">`（不是 `<tbody>`）⇒ `tr` 在整条链上都不存在
+⇒ `rows` 恒空 ⇒ **编辑功能完全不可用**（静默 `return`）。
+
+### 修复
+
+```ts
+const rows = [...body.querySelectorAll<HTMLElement>('div.settings-v2-table-row')]
+```
+
+### 真机验证（CFT 131，真实扩展）
+
+```json
+{"clicked":true,"hasInput":true,"inputValue":"twitter.com"}
+```
+
+### 回归（`tests/entry/options-rules-tabs.test.ts` +5）
+
+点编辑出现输入框 / Enter 提交 / Escape 取消 / blur 提交 / 空值视为取消。
+**这 5 条在修复前全部失败**，修复后 **19/19** 通过。
+
+### 为什么之前没被发现
+
+该分支**零覆盖**：所有 options 测试都是「读配置 → 断言 DOM 值」，
+从没有测试真的**点过**表格里的按钮。补覆盖率本身就把这个缺陷挖出来了。
+
+### 验证
+
+完整单测 **2610/2610**（+5）；13 步门禁 + 双 tsc 全绿。
+
 ## 0.0.381 — 2026-12-07
 
 test: 补设置页三张规则表的标签切换 / 搜索 / 删除（`ui/options/index.ts` 最大的两块零覆盖）。

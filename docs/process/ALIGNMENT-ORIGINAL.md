@@ -25136,3 +25136,54 @@ for (let u of l) await nh("build_container_ms", () => Eh(u, e))   // 再扫整�
 不准确（把三项混成一项），已按上表逐条改写。
 
 ⇒ 不实现，登记 D-178（有意差异）。
+
+
+---
+
+## F-338 · 网址规则「编辑」按钮点了没反应（v0.0.382）
+
+### 缺陷（真机可复现）
+
+设置页 →「翻译规则」→ 网址表每行的「编辑」按钮，**点击后什么都不发生**。
+
+根因：`onEditUrlRule()` 与渲染器用了不同的选择器。
+
+| | 选择器 |
+|---|---|
+| 渲染（`renderRulesRow()`，`:2955`）| `div.settings-v2-table-row` |
+| 编辑（`onEditUrlRule()`，`:3034` 修复前）| `tr.settings-v2-rule-row` ❌ |
+
+```ts
+// 修复前
+const rows = [...body.querySelectorAll<HTMLElement>('tr.settings-v2-rule-row')]
+const row = rows.find((r) => r.querySelector('strong')?.textContent === value)
+if (!row) return        // ← 永远走到这里，静默返回
+```
+
+`#rules-web-body` 本身也是 `<div role="rowgroup">`（不是 `<tbody>`），
+所以 `tr` 在整条链上都不存在 ⇒ `rows` 恒空 ⇒ **编辑功能完全不可用**。
+
+### 修复
+
+```ts
+const rows = [...body.querySelectorAll<HTMLElement>('div.settings-v2-table-row')]
+```
+
+### 真机验证（CFT 131，真实扩展）
+
+```json
+{"clicked":true,"hasInput":true,"inputValue":"twitter.com"}
+```
+
+点「编辑」⇒ 行内输入框出现且带原值。
+
+### 回归
+
+`tests/entry/options-rules-tabs.test.ts` 新增 5 条（点编辑出现输入框 / Enter 提交 /
+Escape 取消 / blur 提交 / 空值视为取消）。**这 5 条在修复前全部失败**，
+修复后 19/19 通过 —— 是能证明「删掉修复就会失败」的回归用例。
+
+### 为什么之前没被发现
+
+该分支**零覆盖**：所有 options 测试都是「读配置 → 断言 DOM 值」，
+从没有测试真的**点过**表格里的按钮。补覆盖率本身就把这个缺陷挖出来了。

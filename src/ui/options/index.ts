@@ -3031,7 +3031,10 @@ function renderRulesRow(
  * 空值 / 取消 ⇒ 不改。
  */
 function onEditUrlRule(value: string, body: HTMLElement): void {
-  const rows = [...body.querySelectorAll<HTMLElement>('tr.settings-v2-rule-row')]
+  // ⚠️ F-338：行由 `renderRulesRow()` 生成，是 `div.settings-v2-table-row`
+  //    （`settings-v2-table-body` 也是 `<div role="rowgroup">`，不是 `<tbody>`）。
+  //    此前这里查 `tr.settings-v2-rule-row` ⇒ **永远匹配不到** ⇒ 点「编辑」无任何反应。
+  const rows = [...body.querySelectorAll<HTMLElement>('div.settings-v2-table-row')]
   const row = rows.find((r) => r.querySelector('strong')?.textContent === value)
   if (!row) return
   const cell = row.querySelector('.settings-v2-table-value')
