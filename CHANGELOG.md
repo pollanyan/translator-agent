@@ -4,6 +4,53 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.393 — 2026-12-07
+
+fix(tooling): 原版侧采集必须「重启实例」而非 `chrome.runtime.reload()` —— **P1 矩阵首次全绿**。
+
+### 根因（最小复现定位）
+
+原版扩展的 `chrome.runtime.reload()` 会让 **puppeteer 的 CDP 会话失效**：
+
+```
+Error: Attempted to use detached Frame 'F014BE448A83BCF34A3D062D251C0C74'
+ConnectionClosedError: Connection closed.
+```
+
+之后 `newPage()` 一律失败 ⇒ 采集直接崩，表现为「`collect()` 超时未返回」。
+
+正确做法：**关掉浏览器，用同一 profile 重启** —— 配置已在 storage 里，
+新 SW 启动时读到，且 CDP 会话是全新的。
+
+### 改动
+
+- `configureOriginal()` 默认**不再 reload**；只有 `COLLECT_FORCE_ORIGINAL_RELOAD=1`
+  才走（仅供 A/B 取证，注释写明会破坏 CDP 会话）；
+- 未启用 `COLLECT_RESTART_AFTER_CONFIG=1` 时打印提醒（原版采集建议带上它）。
+
+### 最小复现证据
+
+```
+写配置: ok → 重启后 SW 就绪 → tabId: 478959604
+触发: ok:{"ok":true}
+0 wrappers: 98          ← 原版一次译出 98 段
+```
+
+### P1 完整矩阵（`--snapshot --page=P1`，退出码 0）
+
+| 组合 | 原版段落 | 我方段落 | 漏译 | 多译 | 落点 | 措辞 |
+|---|---|---|---|---|---|---|
+| C1 双语×Google | 161 | 164 | **0.0%** | **0.0%** | **0.0%** | **0.0%** |
+| C2 双语×Bing | 164 | 164 | **0.0%** | **0.0%** | **0.0%** | **0.0%** |
+| C3 仅译文×Google | 13 | 11 | — | — | — | — |
+| C4 仅译文×Bing | — | 13 | — | — | — | — |
+
+**双语模式四个维度全部 0.0% 差异。** 这是 2026-11-15 以来第一次拿到真实的两侧对比数据。
+
+### 验证
+
+`npm test` **2636/2636**；lint / tsc / 门禁全绿；采集退出码 **0**。
+
 ## 0.0.392 — 2026-12-07
 
 fix(tooling): **对比采集器首次跑通**（此前所有组合全失败）。

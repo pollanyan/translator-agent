@@ -319,7 +319,12 @@ async function scrollThrough(page: Page): Promise<void> {
 }
 
 /** 设置原插件的用户配置（引擎 + 模式 + 目标语言）。 */
-async function configureOriginal(worker: WebWorker, engine: Engine, mode: Mode): Promise<void> {
+async function configureOriginal(
+  worker: WebWorker,
+  engine: Engine,
+  mode: Mode,
+  restartAfterConfig = false,
+): Promise<void> {
   const keys = await workerEval<string[]>(worker, async () =>
     Object.keys(await chrome.storage.local.get(null)),
   )
@@ -383,22 +388,25 @@ async function configureOriginal(worker: WebWorker, engine: Engine, mode: Mode):
   // 只写 storage 未必立刻生效 —— 实测 2026-10-27 的采集里，
   // 「双语×Google」与「双语×Bing」两侧输出**完全相同**
   //（都是原版默认的 bing），措辞指标因此失真。
-  // 延迟重启：evaluate 里直接 reload 会把当前 worker 上下文拆掉 → 调用超时
+  // ⚠️ 2026-12-07（CFT 131 实测，**已定案**）：`chrome.runtime.reload()` 会让
+  // puppeteer 的 CDP 会话失效 —— 之后 `newPage()` 报
+  // `Attempted to use detached Frame` / `Connection closed`，采集直接崩。
   //
-  // **取证开关（默认关闭）**：F-030 怀疑 `chrome.runtime.reload()` 正是
-  // 「干净探针 507 段 / 采集器 421 段」的主因（探针从不 reload；
-  // 尝试复刻采集器配置的探针一 reload 就 CDP 超时卡死）。
-  if (
-    process.env.COLLECT_SKIP_ORIGINAL_RELOAD ||
-    process.env.COLLECT_RESTART_AFTER_CONFIG === '1'
-  ) {
-    console.log('[collect] 取证：跳过原版 SW reload')
-  } else {
+  // 正确做法是**重启浏览器实例**（同一 profile，配置已在 storage 里，
+  // 新 SW 启动时读到），即上面 `restartAfterConfig` 那条路。
+  //
+  // 这里保留 `COLLECT_FORCE_ORIGINAL_RELOAD=1` 仅供 A/B 取证（默认关闭）。
+  if (process.env.COLLECT_FORCE_ORIGINAL_RELOAD === '1') {
+    console.log('[collect] 取证：强制原版 SW reload（会破坏 CDP 会话）')
     await workerEval(worker, () => {
       setTimeout(() => chrome.runtime.reload(), 100)
     })
-    // 给扩展一点时间重新起来
     await new Promise((resolve) => setTimeout(resolve, 3000))
+  } else if (!restartAfterConfig) {
+    console.log(
+      '[collect] 注意：未启用 COLLECT_RESTART_AFTER_CONFIG=1 ⇒ 原版配置可能未生效；' +
+        '原版采集**建议**带该变量（走「重启实例」路径）',
+    )
   }
 }
 
@@ -1877,7 +1885,7 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
               item.url().includes(myExtensionId),
           ),
       )
-      await configureOriginal(worker, engine, mode)
+      await configureOriginal(worker, engine, mode, restartAfterConfig)
       if (process.env.COLLECT_SKIP_ORIGINAL_RELOAD || restartAfterConfig) {
         // 取证：没有 reload ⇒ 当前 worker 仍有效。若照常按「排除旧 target」
         // 重找，会把唯一活着的 SW 排除掉 → 误报「未找到 service worker」。
