@@ -1412,15 +1412,20 @@ export function buildSelectionModeGrid(
   }
 
   const sync = (value: string): void => {
+    // `value` 是**卡片值**（icon / shortcut / direct），不是存储值
+    // （存储值可能是 `mini` / `Ctrl` 这类具体项）。
     for (const radio of radios) {
       const hit = radio.value === value
       radio.checked = hit
       radio.closest('label')?.classList.toggle('is-selected', hit)
     }
     if (shortcutRow) {
-      // 「快捷键」模式下，具体的键由 `sel-shortcut` 决定 ⇒
-      // `select.value` 存**键名**（与原版 `triggerMode` 语义一致）。
-      shortcutRow.hidden = value !== 'shortcut'
+      // ⚠️ 只在「快捷键」卡片被选中时显示该行。
+      // 调用方在 `shortcut` 分支里传的是**键名**（`select.value = 'Ctrl'`），
+      // 而键名永远不等于 `'shortcut'` ⇒ 此前该行永远隐藏（F-335：
+      // 选中「快捷键」卡片后看不到「触发快捷键」下拉）。
+      // ⇒ 显隐按**当前选中的卡片**判定，不看传入值。
+      shortcutRow.hidden = !radios.some((r) => r.value === 'shortcut' && r.checked)
     }
   }
 
@@ -1428,8 +1433,13 @@ export function buildSelectionModeGrid(
     radio.addEventListener('change', () => {
       if (!radio.checked) return
       if (radio.value === 'shortcut' && shortcutSelect) {
+        // 卡片值仍是 `shortcut`（`select.value` 存键名）——`sync()` 要的是卡片值。
         select.value = shortcutSelect.value
-      } else if (radio.value === 'icon') {
+        sync('shortcut')
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+        return
+      }
+      if (radio.value === 'icon') {
         // ⚠️ 原版 `gDe("icon", current)`（`options_v2/entry.js:120699-120713`）：
         //   图标模式**保留当前存储值**（`icon` / `mini` 原样留下）——
         //   两者只差图标距选区的偏移（`edt()`，`content_main/entry.js:47647`：

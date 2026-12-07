@@ -24804,3 +24804,55 @@ const next = { ...base, ...accepted }
 
 新增 11 条测试覆盖该消息组（此前 **零覆盖**），其中 `partial 校验：只传部分字段时其余保留原值`
 就是本条的直接回归用例。
+
+---
+
+## F-335 · 「快捷键」卡片下「触发快捷键」行永不显示（v0.0.374）
+
+### 缺陷
+
+`buildSelectionModeGrid()`（`src/ui/options-modern/general-layout.ts`）：
+
+```ts
+const sync = (value: string): void => {
+  for (const radio of radios) { radio.checked = radio.value === value; /* … */ }
+  if (shortcutRow) shortcutRow.hidden = value !== 'shortcut'
+}
+
+// shortcut 分支
+if (radio.value === 'shortcut' && shortcutSelect) {
+  select.value = shortcutSelect.value      // 写成键名 'Ctrl' / 'Alt'
+}
+// …
+sync(select.value)                          // ← 传的是 'Ctrl'，不是 'shortcut'
+```
+
+`'Ctrl' !== 'shortcut'` 恒真 ⇒ **「触发快捷键」行永远隐藏**。
+用户选「快捷键」卡片后看不到键位下拉，无法改键。
+
+**为什么初始态没问题**：挂载末尾那次 `sync()` 传的是**映射后的卡片值**
+（`isKey ? 'shortcut' : …`），所以首屏渲染正确；只有**交互路径**坏。
+
+### 修复
+
+```ts
+if (radio.value === 'shortcut' && shortcutSelect) {
+  select.value = shortcutSelect.value
+  sync('shortcut')                                  // ← 传卡片值
+  select.dispatchEvent(new Event('change', { bubbles: true }))
+  return
+}
+```
+
+并把显隐判定从「看传入值」改为「看当前选中的 radio」：
+
+```ts
+shortcutRow.hidden = !radios.some((r) => r.value === 'shortcut' && r.checked)
+```
+
+这样即使未来 `sync()` 的入参语义再变，显隐也跟随真实选中态。
+
+### 回归拦截
+
+`tests/ui/selection-mode-grid.test.ts`（14 条，该函数此前**零覆盖**）中的
+`选中 shortcut ⇒ select 取快捷键下拉的值，并显示快捷键行` 就是本条的直接回归用例。

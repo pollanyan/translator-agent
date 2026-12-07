@@ -4,6 +4,49 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.374 — 2026-12-07
+
+fix + test: 修 F-335（快捷键卡片下「触发快捷键」行永不显示）+ 覆盖率 95.11%。
+
+### F-335 · 选中「快捷键」卡片后看不到「触发快捷键」下拉
+
+`buildSelectionModeGrid()` 的 `sync(value)` 同时做两件事：① 勾选卡片（需要**卡片值**）
+② 显隐「触发快捷键」行（`value !== 'shortcut'`）。
+
+但 `shortcut` 分支里调的是 `sync(select.value)`，而那里 `select.value` 已被写成
+**键名**（`'Ctrl'` / `'Alt'`）⇒ `'Ctrl' !== 'shortcut'` 恒真 ⇒ **该行永远隐藏**，
+用户选「快捷键」后看不到键位下拉。
+
+（初始化的那次 `sync()` 传的是映射后的卡片值，所以原版足迹能过 —— 只有交互路径坏。）
+
+**修复**：`shortcut` 分支改为 `sync('shortcut')` 并提前 return；
+同时显隐判定改为按**当前选中的 radio**（`!radios.some(r => r.value === 'shortcut' && r.checked)`）
+而不是看传入值，避免同类耦合再次出现。
+
+### 新增测试（`tests/ui/selection-mode-grid.test.ts`，14 条）
+
+`buildSelectionModeGrid()` 此前**零覆盖**：
+- 3 个卡片的结构（strong + small + radio）与**原版顺序**（icon / shortcut / direct）；
+- 初始选中态由 `select.value` 映射（`mini` ⇒ 高亮「图标」）；
+- `shortcut` ⇒ 写键名 + **显示**快捷键行；`icon` ⇒ 保留 `icon`/`mini`（不改成 icon），
+  其它值回落 `mini`；`direct` ⇒ 写 direct + 重置快捷键为 Ctrl + 隐藏该行；
+- 无快捷键下拉时不抛错；未选中的 radio 触发 change 不改写 select；
+- 切换卡片时 `is-selected` 只留一个；重复渲染不累加。
+
+### 覆盖率
+
+| 指标 | 值 |
+|---|---|
+| 行 | **95.11%** |
+| 分支 | **83.69%** |
+| 函数 | 92.60% |
+
+低于 95% 的文件降到 **8 个**；`ui/options-modern/general-layout.ts` 已达标。
+
+### 验证
+
+完整单测 **2567/2567**；lint / format:check / tsc 全绿。
+
 ## 0.0.373 — 2026-12-07
 
 test: 覆盖率补强第十七批（段落分组 validatePlan 的拒绝分支）。
