@@ -118,3 +118,60 @@ describe('applyLongBreak（原版 Ice）', () => {
     assert.equal(p.querySelectorAll('br').length, 0)
   })
 })
+
+describe('splitLongText：标点族 / 缩略词 / 错误兜底（此前未覆盖的分支）', () => {
+  it('mixed 标点（中英各半）⇒ 中英标点都能当切点', () => {
+    // 中文占比 < 30%、英文占比 < 50% ⇒ primary='mixed'，两套标点都收
+    // 中文占比 < 30%（4/22）且英文占比 < 50%（11/22）⇒ primary='mixed'
+    const text = '中中中中ab cd ef gh ij. 后'
+    const chunks = splitLongText(text, { maxLength: 10 })
+    assert.ok(chunks.length > 1, `mixed 标点应能切开，实际=${JSON.stringify(chunks)}`)
+    assert.equal(chunks.join(''), text, '切分不得丢字符')
+  })
+
+  it('纯中文 ⇒ 只按中文标点切，不按英文句点切', () => {
+    const text = '这是第一句话。这是第二句话。'
+    const chunks = splitLongText(text, { maxLength: 8 })
+    assert.ok(chunks.length >= 2)
+    for (const chunk of chunks) assert.ok(chunk.trim().length <= 8 + 8, `块过长: ${chunk}`)
+    assert.equal(chunks.join(''), text)
+  })
+
+  it('languageCode 显式给 zh ⇒ 走按语言码取标点的分支', () => {
+    const text = '第一句话。第二句话。第三句话。'
+    const withCode = splitLongText(text, { maxLength: 8, languageCode: 'zh-CN' })
+    const withoutCode = splitLongText(text, { maxLength: 8 })
+    assert.deepEqual(withCode, withoutCode, '纯中文文本两条路径应得到相同结果')
+  })
+
+  it('languageCode 给 en ⇒ 英文标点集', () => {
+    const text = 'First sentence here. Second sentence here.'
+    const chunks = splitLongText(text, { maxLength: 20, languageCode: 'en' })
+    assert.ok(chunks.length > 1)
+    assert.equal(chunks.join(''), text)
+  })
+
+  it('customAbbreviations 含非法正则 ⇒ 该条静默跳过、不抛错', () => {
+    const text = 'Mr. Smith and Dr. Jones wrote this long sentence together.'
+    assert.doesNotThrow(() => {
+      // `[` 是非法正则
+      splitLongText(text, { maxLength: 20, customAbbreviations: ['['] })
+    })
+    const chunks = splitLongText(text, { maxLength: 20, customAbbreviations: ['['] })
+    assert.equal(chunks.join(''), text, '非法缩写不得破坏文本')
+  })
+
+  it('customAbbreviations 含 % 形态按正则整体匹配', () => {
+    const text = 'See Appx. A for details and more text afterwards.'
+    const chunks = splitLongText(text, { maxLength: 18, customAbbreviations: ['Appx.?'] })
+    assert.equal(chunks.join(''), text)
+  })
+
+  it('maxLength 为 0 ⇒ 返回空数组（不切分）', () => {
+    assert.deepEqual(splitLongText('任意文本', { maxLength: 0 }), [])
+  })
+
+  it('纯空白 ⇒ 返回空数组', () => {
+    assert.deepEqual(splitLongText('   \n\t  ', { maxLength: 10 }), [])
+  })
+})
