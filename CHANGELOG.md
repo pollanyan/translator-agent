@@ -4,6 +4,58 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.389 — 2026-12-07
+
+feat(tooling): 新增 `audit:doc-claims` —— 机械对账「文档说的」与「代码做的」，不再靠猜。
+
+### 起因
+
+我先后把 e2e 跑不起来归因于 `BROWSER_PATH` 写错、又改口说正确的是 `CHROME_PATH`
+—— **两次都是猜的**，浪费了大量轮次。这类「文档说某变量/命令/路径」的说法完全可以
+静态对账，不该靠人（或 AI）记忆和推断。
+
+### 工具做什么
+
+| 检查 | 内容 |
+|---|---|
+| A | 文档里以 `VAR=…` 形态出现的环境变量，是否真的被代码读取 |
+| B | 代码读取的环境变量，是否在文档里出现过（告警级）|
+| C | 文档里的 `npm run X`，`package.json` 里是否存在 |
+| D | 文档里的仓库相对路径，文件是否存在 |
+| D2 | 文档用旧路径但文件已搬家（应更新文档）|
+
+### 首轮结果：59 处 → 0 处
+
+**真实修掉的 2 处**（都是文档在说谎）：
+
+| 文档原写法 | 实际 |
+|---|---|
+| `tools/compare-original-network.mjs` | `tools/capture-original-network.mjs` |
+| `src/content/sitecss.ts` | `src/content/style-inject.ts` |
+
+**其余全是审计脚本自己的误报**，逐个收紧判据（过程本身有价值）：
+
+| 误报类型 | 例 | 修正 |
+|---|---|---|
+| 代码常量当环境变量 | `BING_LANG_MAP` / `OWN_PREFIX` | 行内有 `src/*.ts` 路径的定义句 ⇒ 不算 |
+| 示例代码里的局部变量 | `SEL_INNER` / `ALL_LANGUAGES_CODE` | 剔除 ``` 围栏代码块 |
+| Chrome 错误码 / HTML 标签 | `ERR_BLOCKED_BY_CLIENT` / `DIV` | 只认 `VAR=value` 形态 |
+| `docs/INDEX.md` 的映射表 | `docs/SPEC.md → docs/delivery/` | 同行含目标目录 ⇒ 合法映射 |
+| 历史流水里「已删除/已归档」的引用 | `chrome-popup-translate.mjs` | 同文档另有退役说明 ⇒ 合法 |
+| 生成物 | `COMPARISON-REPORT.md` | `--report` 会重建 |
+
+另加**显式豁免清单** `KNOWN_RETIRED`（每条必须写明「它是什么、为什么允许」），
+避免用放宽正则来消音。
+
+### 接入
+
+`npm run audit:doc-claims`（单列，未进 `check` —— 它检查的是文档质量，
+不是产品正确性；细节见脚本头部注释）。
+
+### 验证
+
+`npm run audit:doc-claims` **0 处**；`npm test` **2636/2636**；lint / tsc 全绿。
+
 ## 0.0.388 — 2026-12-07
 
 fix(tooling): 对比采集器认不出扩展 id ⇒ 报「未找到扩展的 service worker」（真实缺陷）。

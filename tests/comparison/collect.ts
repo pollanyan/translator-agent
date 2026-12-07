@@ -1221,10 +1221,14 @@ async function serviceWorker(
         continue
       }
       if (!worker) continue
-      const alive = await Promise.race([
-        worker.evaluate(() => 1 + 1).catch(() => undefined),
-        new Promise((resolve) => setTimeout(() => resolve(undefined), 3000)),
-      ])
+      // ⚠️ 2026-12-07（CFT 131 实测）：puppeteer 的 `worker.evaluate()` 在这里
+      //    **永远不返回**（15s 实测超时），但同一 target 走 CDP
+      //    `Runtime.evaluate` 立即返回 `2`。
+      //    文件里其它地方（`evaluateInTarget()`，:786）早就因为这个原因
+      //    弃用了 `worker.evaluate()`，只有这个存活探测漏改 ⇒ 采集器在这里
+      //    一直判定「SW 没活」⇒ 报「未找到扩展的 service worker」，
+      //    **整张对比矩阵跑不起来**。
+      const alive = await evaluateInTarget(target, '1 + 1', 3000).catch(() => undefined)
       if (alive === 2) return worker
     }
     await new Promise((resolve) => setTimeout(resolve, 500))

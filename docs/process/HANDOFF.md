@@ -5,7 +5,7 @@
 
 > ## ⚑ 当前状态（2026-12-07 · 以本节为准，下面旧段落是历史记录）
 >
-> - 版本 **0.0.388**；`check` **13 步**全绿（单测 **2636/2636**，较上次 +224）；
+> - 版本 **0.0.389**；`check` **13 步**全绿（单测 **2636/2636**，较上次 +224）；
 >   **覆盖率（c8 跨进程合并口径）行 95.20% / 分支 83.76% / 函数 92.60%**，
 >   107/115 个文件已达 95%+（余 8 个是入口型大文件与环境分支）；
 >   完整 e2e **54/54**（2026-12-07 实测）；
@@ -176,7 +176,7 @@
 > # 在 SW 里配置 key+服务，发 translate:start；用 chrome.scripting.executeScript(allFrames)
 > # 读每个 frame 的 wraps/loads（跨域 iframe 从父页读不到 contentDocument，必须注入到 frame）
 > ```
-> 详见下方「验证手法」条目和 `tools/compare-original-network.mjs` 等现成脚本。
+> 详见下方「验证手法」条目和 `tools/capture-original-network.mjs` 等现成脚本。
 >
 > ### 5. 用户主诉（滚动不翻译 / 只翻一部分）——✅ 已闭合（2026-11-25 v0.0.71 复验）
 > **历史状态（v0.0.43，已作废）**：曾把"段落门槛导致原版翻得更多"列为头号怀疑。
@@ -3490,7 +3490,7 @@ content 侧监听见 `content_main.js` 的 `GLe()`）。
 | **首屏优先（增量翻译）** | `src/content/index.ts` 的 IntersectionObserver |
 | 源语言判定 | `src/content/source-language.ts` |
 | 站点规则加载与合并 | `src/background/site-rules.ts`、`src/shared/schema/site-rules.ts` |
-| 站点规则注入的 CSS | `src/content/sitecss.ts` |
+| 站点规则注入的 CSS | `src/content/style-inject.ts` |
 | 服务协议（Google / Bing / AI） | `src/background/services/` |
 | 协议契约测试 | `tests/background/services/protocol.test.ts` |
 | 对比工具链（采集 / 比对 / 夹具） | `tests/comparison/`（`collect.ts`、`compare.ts`、`run.ts`、`capture.ts`、`fixtures.test.ts`） |
