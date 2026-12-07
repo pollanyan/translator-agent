@@ -55,6 +55,9 @@ const CONFIG = {
     matches: ['ja'],
     excludeMatches: ['en'],
   },
+  // 三张简单 URL 表的真实配置键（`fillUrlLists():3609-3640`）
+  userBlockUrls: ['*://disabled.example/*', '*://off.example/*'],
+  translationBodyAreaPattern: { matches: ['*://area.example/*'] },
   builtinProviderOverrides: {},
 }
 
@@ -352,5 +355,49 @@ describe('服务列表：免费引擎点「配置」⇒ 只读说明，不打开
         '应写一条说明到 #svc-status（原版免费引擎详情页只有「无需配置」）',
       )
     }
+  })
+})
+
+describe('规则页：三张简单 URL 表（不使用插件 / 翻译范围）', () => {
+  it('#rules-blocked-body 渲染出配置里的 2 条', () => {
+    const body = byId('rules-blocked-body')
+    assert.ok(body, '#rules-blocked-body 必须存在')
+    assert.equal(
+      body.querySelectorAll('.settings-v2-table-row').length,
+      2,
+      `应渲染 2 行，实际=${body.innerHTML.slice(0, 200)}`,
+    )
+  })
+
+  it('#rules-blocked-search 过滤到 0 行再复原', () => {
+    const input = byId('rules-blocked-search') as HTMLInputElement
+    input.value = 'zzz-nope'
+    input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    assert.equal(byId('rules-blocked-body')!.querySelectorAll('.settings-v2-table-row').length, 0)
+    input.value = ''
+    input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    assert.equal(byId('rules-blocked-body')!.querySelectorAll('.settings-v2-table-row').length, 2)
+  })
+
+  it('#rules-blocked-add 走 prompt ⇒ 追加一行', () => {
+    const add = byId('rules-blocked-add') as HTMLButtonElement
+    add.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    assert.equal(byId('rules-blocked-body')!.querySelectorAll('.settings-v2-table-row').length, 3)
+  })
+
+  it('#rules-area-body 渲染 + 搜索 + 添加', () => {
+    const body = byId('rules-area-body')
+    assert.ok(body, '#rules-area-body 必须存在')
+    const before = body.querySelectorAll('.settings-v2-table-row').length
+    const search = byId('rules-area-search') as HTMLInputElement
+    search.value = 'zzz-nope'
+    search.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    assert.equal(body.querySelectorAll('.settings-v2-table-row').length, 0)
+    search.value = ''
+    search.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    assert.equal(body.querySelectorAll('.settings-v2-table-row').length, before)
+    const add = byId('rules-area-add') as HTMLButtonElement
+    add.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    assert.equal(body.querySelectorAll('.settings-v2-table-row').length, before + 1)
   })
 })

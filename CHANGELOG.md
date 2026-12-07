@@ -4,6 +4,30 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.386 — 2026-12-07
+
+test: 补「不使用插件的网址」「翻译范围网址」两张表的搜索/添加/删除（`ui/options/index.ts:6063-6090`）。
+
+### 覆盖的 4 条
+
+| 用例 | 断言 |
+|---|---|
+| `#rules-blocked-body` 渲染 | 配置里的 2 条 ⇒ **2 行** |
+| `#rules-blocked-search` 过滤 | 输入无匹配 ⇒ **0 行**，清空 ⇒ 回到 2 行 |
+| `#rules-blocked-add` | `window.prompt` 返回 URL ⇒ **3 行** |
+| `#rules-area-body` | 渲染 + 过滤到 0 + 复原 + prompt 添加后 **+1 行** |
+
+配置键（`fillUrlLists():3609-3640`）：
+`userBlockUrls`（字符串数组）、`translationBodyAreaPattern.matches`。
+
+### 覆盖率
+
+`ui/options/index.ts` 行 **88.19 → 88.39**。
+
+### 验证
+
+完整单测 **2628/2628**（+4）。
+
 ## 0.0.385 — 2026-12-07
 
 test: 补搜索跳转定位 `navigateToTarget()`（`ui/options-modern/index.ts:1066-1157`，此前零覆盖）。
