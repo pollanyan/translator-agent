@@ -25097,3 +25097,42 @@ const numbered = body.replace(
 ⚠️ 折叠的触发条件是原版的「**紧邻空对**」（`<c1></c1>`，`b.end === offset`），
 **不是**「有文本内容的嵌套」—— 后者 `times` 恒 0，不该折叠。这一点起初被我误判成
 「off-by-one 缺陷」，实测原逻辑正确，已回退该误改。
+
+
+---
+
+## D-178 · `bodyNode` 的三项用途逐条定性（v0.0.380）
+
+### 原版机制（`content_main.js`）
+
+```js
+let { bodyIsRoot, bodyNode, articleNode, preElements } = await nh("body_filter_ms", () => i4e(e, Hi(e.ctx)))
+if (bodyNode && articleNode) {
+  for (let u of preElements) await nh("build_container_ms", () => Eh(u, e))
+  await nh("build_container_ms", () => Eh(bodyNode, e))     // ① 先给正文建容器
+}
+if (bodyIsRoot) { …; return }                               // 出厂 false ⇒ 继续
+let l = []; r.mainFrameSelector && (l = [...document.querySelectorAll(...)])
+if (l.length <= 0) l = [document.body]
+for (let u of l) await nh("build_container_ms", () => Eh(u, e))   // 再扫整页
+```
+
+`bodyNode` 来自 `Oye()`：`bodyRule.enable` 为 false 时直接 `return { bodyNode: null }`；
+为 true 时按 `bodySelector` / `articleSelector` 取，取不到才走 Readability（`new Xw(clone).parse()`）。
+
+### 三项用途逐条对账
+
+| 用途 | 原版 | 本项目 | 结论 |
+|---|---|---|---|
+| ① 容器构建顺序 | 先 `Eh(bodyNode)`、再 `Eh(document.body)` | 扫描根恒 `body`，容器由段落公共祖先直接建 | **等价**（D-019 已实测：原版 main 421 段 ≈ body 424 段，差 3 段是 `References` 标题 + 2 条书目）|
+| ② AI 术语上下文分组（`a2()` 的 `inArticleContext`）| 用 `articleNode` 分组术语请求 | **无 AI 术语子系统**（远端术语库属 SPEC §3.2 排除）| **无落点**，与 `longHtmlTextLength` 同类 |
+| ③ 长页复用（`oqe()`）| 长页复用上次的 `bodyNode` / `articleNode` | 无「提交队列 + 长页分段提交」架构 | **架构差异** |
+| （附带）`bodySelector` 用于页面语言 | `v9()` 取正文容器文本检测 | `page-language.ts::detectBodyLanguage` 已接 `bodyRule.bodySelector` | **已实现** |
+
+### 结论
+
+`bodyNode` 的三项用途在本项目里：① 已等价、② 无落点（子系统被排除）、
+③ 架构差异。**都不产生翻译质量差异**。DESIGN §12.4 表格此前写「未实现（只影响 AI 术语上下文）」
+不准确（把三项混成一项），已按上表逐条改写。
+
+⇒ 不实现，登记 D-178（有意差异）。
