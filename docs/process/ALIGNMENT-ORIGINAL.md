@@ -24749,3 +24749,58 @@ await driver.evaluate(async (tid) => chrome.tabs.sendMessage(tid, {
 
 ⚠️ 控制字符用 `charCodeAt` 判而非正则字面量（避免触发 `no-control-regex`，
 也不把 `\x00-\x1f` 写进可读性差的正则）。
+
+---
+
+## F-334 · `service-ai-settings:set` 把未传字段重置成出厂值（v0.0.371）
+
+### 缺陷
+
+`src/background/index.ts` 的 `service-ai-settings:set` 分支：
+
+```ts
+const parsed = aiCommonSettingsSchema.partial().safeParse(patch)
+const next = { ...base, ...parsed.data }
+```
+
+**Zod v4 的 `.partial()` 只把字段标成 optional，字段自身的 `.default(...)` 仍然生效**：
+
+```js
+aiCommonSettingsSchema.partial().safeParse({ limit: 9 })
+// → success: true, data 有 14 个键（其余被填成出厂值）
+```
+
+⇒ 传 `{ limit: 9 }` 会把用户已设的 `enableAiContext: true` 重置成 `false`。
+实测（`tests/entry/background-selection-ai.test.ts` 的 partial 用例）：
+`limit` 更新成功，但 `enableAiContext` 从 `true` 变 `false`。
+
+与 F-311～F-315 同属**数据丢失级**：保存一个字段把其它字段抹掉。
+
+### 修复
+
+按 schema 的 `shape` 逐键校验，只取回调用方真正传入的键：
+
+```ts
+const shape = aiCommonSettingsSchema.shape
+const accepted: Record<string, unknown> = {}
+const issues: string[] = []
+for (const [key, value] of Object.entries(patch ?? {})) {
+  const field = shape[key]
+  if (!field) continue                      // 未知字段 ⇒ 丢弃（同 looseObject 的宽容）
+  const one = field.safeParse(value)
+  if (one.success) accepted[key] = one.data
+  else for (const issue of one.error?.issues ?? []) issues.push(/* key.path: message */)
+}
+if (issues.length > 0) return fail('invalid_ai_settings', issues.join('；'))
+const next = { ...base, ...accepted }
+```
+
+### 为什么不直接删掉 `.partial()`
+
+删掉后缺失字段会被 `.default()` 补齐，`next` 仍然是「全量覆盖」，缺陷不变。
+必须**逐键校验**才能只取调用方传的那些键。
+
+### 回归拦截
+
+新增 11 条测试覆盖该消息组（此前 **零覆盖**），其中 `partial 校验：只传部分字段时其余保留原值`
+就是本条的直接回归用例。

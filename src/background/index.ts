@@ -864,15 +864,42 @@ async function handleMessage(
       const ctx = await collectResolveContext()
       const { settings: globalAi } = await store.getAiSettings()
       const base = resolveAiSettings(serviceId, globalAi, ctx.customProviders, ctx.builtinOverrides)
-      // 用 zod 校验 patch（非法字段被丢弃，缺失字段保留原值）
-      const parsed = aiCommonSettingsSchema.partial().safeParse(patch)
-      if (!parsed.success) {
-        return fail(
-          'invalid_ai_settings',
-          parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('；'),
-        )
+      // 用 zod 校验 patch：**只校验并取回调用方真正传入的键**。
+      //
+      // ⚠️ 不能用 `aiCommonSettingsSchema.partial()`：Zod v4 的 `.partial()`
+      // 只把字段标成 optional，字段自身的 `.default(...)` 仍然生效 ⇒ 传
+      // `{ limit: 9 }` 会解析出**全部 14 个键**（其余被填成出厂值），
+      // 于是 `{ ...base, ...parsed.data }` 把用户已设的 `enableAiContext: true`
+      // 重置成 `false`（实测，F-334）。这与「只改传入字段」的语义相反，
+      // 且属于数据丢失级缺陷（同 F-311~315 一类）。
+      //
+      // ⇒ 按 `shape` 逐键校验：只对 patch 里出现的键做 `safeParse`，
+      //    缺失的键保持 `base` 的原值。
+      const shape = aiCommonSettingsSchema.shape as Record<
+        string,
+        {
+          safeParse: (v: unknown) => {
+            success: boolean
+            data?: unknown
+            error?: { issues: { path: PropertyKey[]; message: string }[] }
+          }
+        }
+      >
+      const accepted: Record<string, unknown> = {}
+      const issues: string[] = []
+      for (const [key, value] of Object.entries(patch ?? {})) {
+        const field = shape[key]
+        if (!field) continue // 未知字段 ⇒ 丢弃（与 looseObject 的宽容一致）
+        const one = field.safeParse(value)
+        if (one.success) accepted[key] = one.data
+        else {
+          for (const issue of one.error?.issues ?? []) {
+            issues.push(`${[key, ...issue.path.map(String)].join('.')}: ${issue.message}`)
+          }
+        }
       }
-      const next = { ...base, ...parsed.data }
+      if (issues.length > 0) return fail('invalid_ai_settings', issues.join('；'))
+      const next = { ...base, ...accepted }
 
       // 自定义提供商 ⇒ 写进它的 aiSettings
       const custom = ctx.customProviders.find((p) => p.providerId === serviceId)

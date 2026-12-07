@@ -4,6 +4,54 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.371 — 2026-12-07
+
+fix + test: 修 F-334（AI 设置 patch 重置其它字段）+ 覆盖率达标 95%+。
+
+### F-334 · `service-ai-settings:set` 会把未传的字段重置成出厂值（数据丢失级）
+
+```ts
+// 旧实现
+const parsed = aiCommonSettingsSchema.partial().safeParse(patch)
+const next = { ...base, ...parsed.data }
+```
+
+**Zod v4 的 `.partial()` 只把字段标成 optional，字段自身的 `.default(...)` 仍生效**
+⇒ 传 `{ limit: 9 }` 会解析出**全部 14 个键**（其余被填成出厂值）⇒
+`{ ...base, ...parsed.data }` 把用户已设的 `enableAiContext: true` 重置成 `false`。
+实测：`aiCommonSettingsSchema.partial().safeParse({limit:9})` → `Object.keys().length === 14`。
+
+这与「只改传入字段」的语义相反，且与 F-311～F-315 同属**数据丢失级**缺陷。
+
+**修复**：按 `shape` 逐键 `safeParse` —— 只对 patch 里出现的键做校验并取回，
+缺失的键保持 `base` 原值；未知字段丢弃（与 looseObject 的宽容一致）。
+
+### 新增测试
+
+- `tests/entry/background-selection-ai.test.ts`（11 条）：
+  `translate:selection`（服务未配置 / 正常 / 带 promptOverride / 空文本）、
+  `service-ai-settings:get`（内置 / 自定义 / 不存在的服务）、
+  `service-ai-settings:set`（合法 / 非法 patch / 自定义提供商隔离 / **partial 保留**）。
+- `tests/entry/popup-drawer-toggles.test.ts`（7 条）：抽屉四个开关 B3–B6
+  （`force-all` / `nav-translate` / `cache-translate` / `edit-translation`）的
+  patch 形态、B4 的 100ms 补发 `translate:page`、B6 的立即 `edit:toggle`、
+  失败回滚 + 错误提示。
+
+### 覆盖率达标
+
+| 指标 | 值 |
+|---|---|
+| **行** | **95.06%** ✅ |
+| 分支 | 83.54% |
+| 函数 | 92.51% |
+
+低于 95% 的文件从 14 个降到 **10 个**；`background/index.ts` 83.89 → **91.22**，
+`ui/popup/index.ts` 91.41 → **94.48**。
+
+### 验证
+
+完整单测 **2543/2543**；13 步门禁 + 双 tsc 全绿。
+
 ## 0.0.370 — 2026-12-07
 
 test: 覆盖率补强第十五批（悬停定位的异常与空命中边界）。
