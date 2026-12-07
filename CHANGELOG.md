@@ -4,6 +4,54 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.375 — 2026-12-07
+
+feat + fix: 补齐原版 `waitForSelectors` 机制（D-177）+ 修 `qvt()` 定时器泄漏（F-336）。
+
+### D-177 · `waitForSelectors` 机制已补齐
+
+`waitForSelectorsTimeout` 此前是**孤立的死配置**（`PARITY-B-TRIAGE` §7：「有超时参数，
+没有要用它的选择器列表」），`waitForSelectors` 本体全仓零命中。
+
+原版（`content_main.js` 的 `initPage()` 时序，紧跟 `urlChangeDelay` 之后）：
+
+```js
+e.rule?.waitForSelectors?.length && await qvt(e.rule.waitForSelectors, e.rule.waitForSelectorsTimeout)
+
+function qvt(e, t = 3e3) {
+  return new Promise((n, r) => {
+    let i = t ? setTimeout(() => { n(new Error('timeout')) }, t) : void 0,
+        o = setInterval(() => {
+          e.every((s) => document.querySelector(s) !== null) &&
+            (clearInterval(o), i && clearTimeout(i), n(null))
+        }, 50)
+  })
+}
+```
+
+三条语义逐字照抄：① 每 50 ms 轮询、`every` 全中才过；② **超时 resolve 一个
+`Error('timeout')`**（不是 reject）⇒ 调用方继续翻译；③ `t = 0` 不设超时。
+
+落点：`page-init-gate.ts::waitForSelectors()` + schema 字段
+`waitForSelectors: string[]`（出厂 `[]`）+ `CONSUMED_RULE_FIELDS` 白名单（54 项）+ 
+`content/index.ts` 的 `initPage` 时序（`urlChangeDelay` → `waitForSelectors` → 
+`initialGlobalAttributes`，与原版同序）。
+
+出厂 `[]` ⇒ **默认行为零变化**；v1.35.4 的 808 条站点规则里仅 **1 条**用到它
+（`redditList` → `['[data-testid=post_author_link]']`）。
+
+### F-336 · 原版 `qvt()` 超时分支泄漏 interval
+
+原版超时只 `resolve(new Error('timeout'))`，**不 `clearInterval`** ⇒ 定时器每 50 ms
+继续跑、永不停止。照抄后 `page-init-gate.test.ts` **挂死 120 s**（25 个用例全过但
+进程不退出）。修复：超时分支补 `clearInterval(poll)`，对外行为完全等价（仍 resolve
+Error、仍继续翻译），不再泄漏。
+
+### 验证
+
+完整单测 **2573/2573**（+6）；`verify:config` 已比对 **171** 项、未登记 0；
+`verify:parity` D 段 54 项；lint / format:check / tsc 全绿。
+
 ## 0.0.374 — 2026-12-07
 
 fix + test: 修 F-335（快捷键卡片下「触发快捷键」行永不显示）+ 覆盖率 95.11%。

@@ -509,6 +509,13 @@ export const generalRuleSchema = z.looseObject({
   visibleDelay: z.number().int().min(0).default(0),
   /** 错误提示最小次数（原版 20 次才 toast，避免刷屏）。 */
   toastErrorMinTimes: z.number().int().min(1).default(20),
+  /**
+   * 等这些选择器**全部出现**后才开始翻译（原版 `qvt()`，`content_main.js`
+   * 的 `initPage()` 时序：紧跟 `urlChangeDelay` 之后）。
+   * 出厂 `[]` ⇒ 不等待；v1.35.4 的 808 条站点规则里 **1 条**设了它
+   * （`redditList` → `['[data-testid=post_author_link]']`）。
+   */
+  waitForSelectors: z.array(z.string()).default([]),
   /** 等待选择器超时（毫秒）。原版 3000。 */
   waitForSelectorsTimeout: z.number().int().min(0).default(3000),
 

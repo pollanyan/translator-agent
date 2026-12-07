@@ -66,6 +66,57 @@ export async function waitForDomReady(doc: Document, timeoutMs: number): Promise
 }
 
 /**
+ * 原版 `qvt(e, t = 3e3)`：**等站点规则要求的选择器全部出现**再开始翻译。
+ *
+ * 出处：`content_main.js` 的 `initPage()` 时序片段，紧跟在
+ * `if (e.rule.urlChangeDelay && await pn(e.rule.urlChangeDelay), …)` 之后：
+ *
+ * ```js
+ * function qvt(e, t = 3e3) {
+ *   return new Promise((n, r) => {
+ *     let i = t ? setTimeout(() => { n(new Error('timeout')) }, t) : void 0,
+ *         o = setInterval(() => {
+ *           e.every((s) => document.querySelector(s) !== null) &&
+ *             (clearInterval(o), i && clearTimeout(i), n(null))
+ *         }, 50)
+ *   })
+ * }
+ * ```
+ *
+ * 逐条照抄原版语义（**不改良**）：
+ * - 每 **50 ms** 轮询一次，`every` ⇒ **全部**命中才算通过；
+ * - 超时（`t` 毫秒，出厂 `waitForSelectorsTimeout = 3000`）时**resolve 一个
+ *   `Error('timeout')`**，不是 reject ⇒ 调用方 `await` 不抛错，**继续翻译**；
+ * - `t = 0` ⇒ 不设超时（`t ? … : void 0`），只靠轮询；
+ * 与原版的**唯一差异**（F-336）：原版超时分支不 `clearInterval` ⇒ 定时器泄漏，
+ * 在 Node 里会让进程**永不退出**（单测实测挂死）。本项目超时时同样
+ * `clearInterval` ⇒ 行为对外等价（都 resolve 一个 `Error('timeout')`、都继续翻译），
+ * 只是不再泄漏。
+ */
+export function waitForSelectors(
+  selectors: readonly string[],
+  timeoutMs = 3000,
+  root: ParentNode = document,
+): Promise<unknown> {
+  return new Promise((resolve) => {
+    const poll = setInterval(() => {
+      if (selectors.every((selector) => root.querySelector(selector) !== null)) {
+        clearInterval(poll)
+        if (timer !== undefined) clearTimeout(timer)
+        resolve(null)
+      }
+    }, 50)
+    const timer =
+      timeoutMs > 0
+        ? setTimeout(() => {
+            clearInterval(poll)
+            resolve(new Error('timeout'))
+          }, timeoutMs)
+        : undefined
+  })
+}
+
+/**
  * 读取主框架的可见文本（原版 `(e.mainFrame || document.body)?.innerText || ""`）。
  *
  * ⚠️ **用 `??` 而不是 `||`**：原版取 `innerText`（可见文本）。

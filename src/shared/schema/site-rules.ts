@@ -104,6 +104,9 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   'globalStyles',
   'globalAttributes',
   'urlChangeDelay',
+  // 等选择器全部出现后才开始翻译（原版 `qvt()`，v1.35.4 只有 `redditList` 用它）。
+  'waitForSelectors',
+  'waitForSelectorsTimeout',
   'domCheckTimeout',
   'isTranslateTitle',
   'enableRichTranslate',

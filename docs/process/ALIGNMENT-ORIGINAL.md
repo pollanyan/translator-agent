@@ -24856,3 +24856,97 @@ shortcutRow.hidden = !radios.some((r) => r.value === 'shortcut' && r.checked)
 
 `tests/ui/selection-mode-grid.test.ts`（14 条，该函数此前**零覆盖**）中的
 `选中 shortcut ⇒ select 取快捷键下拉的值，并显示快捷键行` 就是本条的直接回归用例。
+
+---
+
+## D-177 · `waitForSelectors` 机制（原版 `qvt()`）已补齐（v0.0.375）
+
+### 背景
+
+`waitForSelectorsTimeout` 长期是**孤立的死配置**（`PARITY-B-TRIAGE.md` §7：
+「有超时参数，没有要用它的选择器列表」），`waitForSelectors` 本体在仓库里
+`grep` 零命中。原版这个字段确实被用（`PARITY-WIRING-REPORT` B 段：「原版读取 = 是」）。
+
+### 原版实现（逐字抄录）
+
+出处：`content_main.js` 的 `initPage()` 时序片段，紧跟
+`if (e.rule.urlChangeDelay && await pn(e.rule.urlChangeDelay), …)` 之后：
+
+```js
+if (e.rule.urlChangeDelay && await pn(e.rule.urlChangeDelay),
+    e.rule?.waitForSelectors?.length && await qvt(e.rule.waitForSelectors, e.rule.waitForSelectorsTimeout),
+    e.rule.initialGlobalAttributes && lye(document.body, e.rule.initialGlobalAttributes), …)
+
+function qvt(e, t = 3e3) {
+  return new Promise((n, r) => {
+    let i = t ? setTimeout(() => { n(new Error("timeout")) }, t) : void 0,
+        o = setInterval(() => {
+          e.every((s) => document.querySelector(s) !== null) &&
+            (clearInterval(o), i && clearTimeout(i), n(null))
+        }, 50)
+  })
+}
+```
+
+三条关键语义：
+1. **每 50 ms 轮询**，`every` ⇒ 全部选择器命中才通过；
+2. **超时 resolve 一个 `Error('timeout')`**，不是 reject ⇒ 调用方 `await` 不抛错、**继续翻译**；
+3. `t = 0` ⇒ 不设超时，只靠轮询。
+
+### 落点
+
+| 项 | 值 |
+|---|---|
+| schema | `generalRuleSchema.waitForSelectors: z.array(z.string()).default([])` |
+| 规则白名单 | `CONSUMED_RULE_FIELDS` 加 `waitForSelectors` / `waitForSelectorsTimeout`（54 项，`PARITY-WIRING` D 段已同步）|
+| 实现 | `src/content/page-init-gate.ts::waitForSelectors()` |
+| 接线 | `src/content/index.ts` 的 `initPage` 时序：`urlChangeDelay` → **`waitForSelectors`** → `initialGlobalAttributes` |
+| 出厂值 | `[]` ⇒ 不等待；v1.35.4 的 808 条站点规则里**仅 1 条**设了它（`redditList` → `['[data-testid=post_author_link]']`）|
+
+### 影响
+
+出厂 `[]` ⇒ **默认行为零变化**；只有命中 `redditList` 等带该字段的站点规则时才生效。
+`waitForSelectorsTimeout` 从「死配置」变成真实消费点。
+
+### 回归
+
+`tests/content/page-init-gate.test.ts` 新增 6 条（全部存在 / 超时返 Error /
+超时后出现不回头 / 轮询中通过 / 空数组合法 / `timeoutMs=0` 不超时）。
+
+---
+
+## F-336 · 原版 `qvt()` 超时分支泄漏 interval（v0.0.375）
+
+### 缺陷
+
+原版 `qvt()` 的超时分支只 `n(new Error('timeout'))`，**不 `clearInterval(o)`**：
+
+```js
+let i = t ? setTimeout(() => { n(new Error("timeout")) }, t) : void 0,
+    o = setInterval(() => { … }, 50)
+```
+
+⇒ 一旦超时，`setInterval` 每 50 ms 继续跑、**永不停止**（直到页面销毁）。
+浏览器里由页面卸载回收，但在 Node 里会让进程**永不退出**。
+
+本会话照抄原版后，`tests/content/page-init-gate.test.ts` 实测**挂死 120 s**
+（25 个用例全通过但进程不退出）—— 这就是该泄漏的真实表现。
+
+### 修复
+
+```ts
+const timer = timeoutMs > 0
+  ? setTimeout(() => {
+      clearInterval(poll)      // ← 与原版的唯一差异
+      resolve(new Error('timeout'))
+    }, timeoutMs)
+  : undefined
+```
+
+**对外行为完全等价**：仍 resolve 一个 `Error('timeout')`、调用方仍继续翻译；
+只是不再泄漏定时器。
+
+### 回归
+
+`超时 ⇒ resolve 一个 Error("timeout")，**不是 reject**` 这条用例在修复前
+会让整个测试文件挂死（120 s 超时），修复后 5 s 正常退出。

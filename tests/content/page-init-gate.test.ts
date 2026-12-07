@@ -16,6 +16,7 @@ import {
   retryUntil,
   waitForDomReady,
   waitForMainFrameText,
+  waitForSelectors,
 } from '../../src/content/page-init-gate.ts'
 import { shouldRestartAfterUrlChange, urlChangeEnabled } from '../../src/content/url-rule-watch.ts'
 
@@ -219,5 +220,69 @@ describe('urlChangeEnabled / shouldRestartAfterUrlChange（原版 ZQe）', () =>
 
   it('有译文 + 延迟 > 0 ⇒ 重翻', () => {
     assert.equal(shouldRestartAfterUrlChange({ urlChangeDelay: 50, hasTranslation: true }), true)
+  })
+})
+
+describe('waitForSelectors（原版 `qvt`）', () => {
+  /** 造一个只认给定选择器的 `ParentNode` 桩。 */
+  function stubRoot(present: Set<string>) {
+    const querySelector = (selection: string): Element | null =>
+      present.has(selection) ? ({} as Element) : null
+    return { querySelector } as unknown as ParentNode
+  }
+
+  it('选择器全部存在 ⇒ resolve null（不超时）', async () => {
+    const root = stubRoot(new Set(['#a', '#b']))
+    const result = await waitForSelectors(['#a', '#b'], 5000, root)
+    assert.equal(result, null)
+  })
+
+  it('超时 ⇒ resolve 一个 Error("timeout")，**不是 reject**', async () => {
+    const root = stubRoot(new Set(['#a']))
+    const result = await waitForSelectors(['#a', '#missing'], 80, root)
+    assert.ok(result instanceof Error, '超时应 resolve Error 而不是抛错')
+    assert.equal((result as Error).message, 'timeout')
+  })
+
+  it('超时后选择器才出现 ⇒ 仍是 timeout（不回头成功）', async () => {
+    const present = new Set<string>()
+    const root = stubRoot(present)
+    const pending = waitForSelectors(['#late'], 60, root)
+    await delay(120)
+    present.add('#late')
+    const result = await pending
+    assert.ok(result instanceof Error)
+  })
+
+  it('轮询期间出现 ⇒ 立即通过（不等满超时）', async () => {
+    const present = new Set<string>()
+    const root = stubRoot(present)
+    const start = Date.now()
+    const pending = waitForSelectors(['#x'], 5000, root)
+    setTimeout(() => present.add('#x'), 60)
+    const result = await pending
+    assert.equal(result, null)
+    const elapsed = Date.now() - start
+    assert.ok(elapsed < 1000, `应在选择器出现后很快通过，实际 ${elapsed}ms`)
+  })
+
+  it('空选择器数组 ⇒ every 恒真 ⇒ 第一次轮询就通过', async () => {
+    const root = stubRoot(new Set())
+    const result = await waitForSelectors([], 5000, root)
+    assert.equal(result, null)
+  })
+
+  it('timeoutMs = 0 ⇒ 不设超时，只等选择器出现', async () => {
+    const present = new Set<string>()
+    const root = stubRoot(present)
+    const pending = waitForSelectors(['#never'], 0, root)
+    let settled = false
+    void pending.then(() => {
+      settled = true
+    })
+    await delay(200)
+    assert.equal(settled, false, 'timeoutMs=0 时不应因超时 settle')
+    present.add('#never')
+    assert.equal(await pending, null)
   })
 })

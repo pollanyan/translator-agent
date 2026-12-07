@@ -86,7 +86,13 @@ import {
 } from './rich-text.ts'
 import { detectLocalLanguages } from './source-language.ts'
 import { detectPageLanguage } from './page-language.ts'
-import { delay, mainFrameText, waitForDomReady, waitForMainFrameText } from './page-init-gate.ts'
+import {
+  delay,
+  mainFrameText,
+  waitForDomReady,
+  waitForMainFrameText,
+  waitForSelectors,
+} from './page-init-gate.ts'
 import { applyPreTranslateLimiter } from './pre-translate-limiter.ts'
 import { clearAllLoading, clearLoadingByIds, LOADING_ATTR, showLoadingFor } from './loading.ts'
 import { isOwnNode } from './own-nodes.ts'
@@ -3578,6 +3584,16 @@ if (isPrimaryContentInstance)
       //    `if (e.rule.urlChangeDelay) await dn(e.rule.urlChangeDelay)`。
       //    ⚠️ 出厂 50 ms ⇒ 只影响**开始翻译的时刻**，不改请求体。
       if (rule?.urlChangeDelay) await delay(rule.urlChangeDelay)
+      // 原版 `qvt(e.rule.waitForSelectors, e.rule.waitForSelectorsTimeout)`
+      // —— 紧跟在 `urlChangeDelay` 之后、`initialGlobalAttributes` 之前：
+      // 等站点规则要求的选择器**全部出现**再继续（出厂 `[]` ⇒ 不等待）。
+      // ⚠️ 超时也**继续翻译**（原版 resolve 一个 `Error('timeout')`，不是 reject）。
+      if (rule?.waitForSelectors?.length) {
+        const waited = await waitForSelectors(rule.waitForSelectors, rule.waitForSelectorsTimeout)
+        if (waited instanceof Error) {
+          console.warn('[content] 等待选择器超时，继续翻译：', rule.waitForSelectors.join(', '))
+        }
+      }
       // 原版 `Sce(document.body, e.rule.initialGlobalAttributes)`
       // （entry.js:110615，`initPage` 阶段）：对 `document.body` 做一次
       // **批量**属性写入（`querySelectorAll` + 逐属性 set）。
