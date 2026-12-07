@@ -4,6 +4,54 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.362 — 2026-12-07
+
+test: 覆盖率补强第七批（段落分组 + 设置页导入导出）。
+
+### 覆盖口径订正（重要）
+
+此前几批用的是 `node --test --experimental-test-coverage` 的**单进程**合并，
+它按 CLAUDE.md 记录的老问题：**同名模块只保留一个加载实例的数据** ⇒
+`src/ui/options/index.ts` 被多个测试文件各自 import 时数字被压低。
+
+改用 **c8**（跨进程合并）后的真实数字：
+
+| 口径 | 行 | 分支 | 函数 |
+|---|---|---|---|
+| c8（真实） | **93.87** | **82.92** | **91.13** |
+| node 原生（失真） | 89.56 | 81.21 | 77.73 |
+
+`ui/options/index.ts` 实际 **84.55%**（不是 60.67）。低于 95% 的只剩 **16 / 115** 个文件。
+
+### 本批覆盖的文件
+
+| 文件 | 行 前 -> 后 | 分支 前 -> 后 |
+|---|---|---|
+| `content/paragraph-grouping.ts` | 82.25 -> **94.36** | 60.11 -> 72.84 |
+| `ui/options/index.ts` | 84.55 -> 85.14 | — |
+
+### 新增测试
+
+- `paragraph-grouping.test.ts` 增 16 条：`computeGroupingPlan` 的预算与冲突分支
+  （rules 为空 / 超 64 条 / flatNodes 为空 / 超 512 / 非法规则 / 非字符串规则 /
+  两条相同规则仍 split / 两条冲突规则 unknown）、选择器词法转义
+  （CSS 转义、属性选择器四种引号形态、十六进制转义、未闭合属性、九段超限）。
+- 新增 `tests/entry/options-import-export.test.ts`（12 条）：`exportConfig`
+  JSON 结构 / 剔除 glossaries / 文件名时间戳 / 状态文案；`importConfig` 合法导入 /
+  JSON 坏格式 / 缺 config / 非对象 / `customProviders` 脏数据整体拒绝（F-314）/
+  `aiCommonSettings` 非法拒绝（F-315）；`resetConfig` 的 confirm 拒绝与两种响应。
+
+### 测试基建（第六个坑）
+
+6. **`installDom()` 没有把 jsdom 的 `FileReader` / `File` 装到全局**，而
+   `importConfig()` 的 `readTextFile()` 用裸 `FileReader` ⇒ 缺它会抛
+   ReferenceError，被 catch 成「配置格式错误」（看起来像产品 bug，其实是环境）。
+   同理 `FileReader` 是异步的，`flush(n)` 的微任务轮数不够，必须等真实宏任务。
+
+### 验证
+
+完整单测 **2475/2475**；tsc 全绿。
+
 ## 0.0.361 — 2026-12-07
 
 test: 覆盖率补强第六批（样式注入）+ 修一处非法选择器未容错。

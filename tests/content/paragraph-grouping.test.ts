@@ -184,3 +184,139 @@ describe('parseRule 边界（预算与容错）', () => {
     assert.equal(parseRule(':not(div)=>a'), null)
   })
 })
+
+describe('computeGroupingPlan 的预算与冲突分支', () => {
+  /** 建一个 nav 里两个链接的最小 DOM。 */
+  function navWithLinks(count = 2) {
+    const body = Array.from({ length: count }, (_, i) => `<a href="#">L${i}</a>`).join('')
+    const dom = new JSDOM(`<!doctype html><body><nav>${body}</nav></body>`)
+    ;(globalThis as Record<string, unknown>).Node = dom.window.Node
+    ;(globalThis as Record<string, unknown>).Element = dom.window.Element
+    return dom
+  }
+
+  it('rules 为空 => keep', () => {
+    const dom = navWithLinks()
+    const nav = dom.window.document.querySelector('nav')!
+    const flat = [...nav.querySelectorAll('a')]
+    const out = computeGroupingPlan(flat, [nav], [])
+    assert.equal(out.status, 'keep')
+  })
+
+  it('rules 超过 64 条 => unknown（预算保护）', () => {
+    const dom = navWithLinks()
+    const nav = dom.window.document.querySelector('nav')!
+    const flat = [...nav.querySelectorAll('a')]
+    const out = computeGroupingPlan(
+      flat,
+      [nav],
+      Array.from({ length: 65 }, () => 'nav=>a'),
+    )
+    assert.equal(out.status, 'unknown')
+    assert.match((out as { reason: string }).reason, /rule count exceeded/)
+  })
+
+  it('flatNodes 为空 => unknown', () => {
+    const dom = navWithLinks()
+    const nav = dom.window.document.querySelector('nav')!
+    const out = computeGroupingPlan([], [nav], ['nav=>a'])
+    assert.equal(out.status, 'unknown')
+  })
+
+  it('flatNodes 超过 512 => unknown（候选预算）', () => {
+    const dom = navWithLinks()
+    const nav = dom.window.document.querySelector('nav')!
+    const flat = Array.from({ length: 513 }, () =>
+      dom.window.document.createElement('a'),
+    ) as never[]
+    const out = computeGroupingPlan(flat, [nav], ['nav=>a'])
+    assert.equal(out.status, 'unknown')
+    assert.match((out as { reason: string }).reason, /exceeds budget/)
+  })
+
+  it('规则非法 => keep 且 reason 提到 invalid', () => {
+    const dom = navWithLinks()
+    const nav = dom.window.document.querySelector('nav')!
+    const flat = [...nav.querySelectorAll('a')]
+    const out = computeGroupingPlan(flat, [nav], ['@@not a rule@@'])
+    assert.equal(out.status, 'keep')
+    assert.match((out as { reason: string }).reason, /invalid/)
+  })
+
+  it('两条规则给出相同计划 => 仍 split（plansEqual 通过）', () => {
+    const dom = navWithLinks()
+    const nav = dom.window.document.querySelector('nav')!
+    const flat = [...nav.querySelectorAll('a')]
+    const out = computeGroupingPlan(flat, [nav], ['nav=>a', 'nav=>a'])
+    assert.equal(out.status, 'split')
+  })
+
+  it('两条规则都 valid 但计划不同 => unknown（conflicting）', () => {
+    // `nav` 下有 3 个链接：一条规则按 `a` 分组、另一条按 `span` 分组，
+    // 两者分组边界不同 ⇒ 计划冲突。
+    const dom = new JSDOM(
+      '<!doctype html><body><nav>' +
+        '<span><a href="#">A1</a></span>' +
+        '<a href="#">A2</a>' +
+        '</nav></body>',
+    )
+    ;(globalThis as Record<string, unknown>).Node = dom.window.Node
+    ;(globalThis as Record<string, unknown>).Element = dom.window.Element
+    const nav = dom.window.document.querySelector('nav')!
+    const flat = [...nav.querySelectorAll('a, span')] as never[]
+    const out = computeGroupingPlan(flat, [nav], ['nav=>a', 'nav=>span'])
+    assert.equal(out.status, 'unknown')
+    assert.match((out as { reason: string }).reason, /conflicting|blocked|unsupported/)
+  })
+
+  it('非字符串规则被计入 invalid', () => {
+    const dom = navWithLinks()
+    const nav = dom.window.document.querySelector('nav')!
+    const flat = [...nav.querySelectorAll('a')]
+    const out = computeGroupingPlan(flat, [nav], [42 as never])
+    assert.equal(out.status, 'keep')
+    assert.match((out as { reason: string }).reason, /invalid/)
+  })
+})
+
+describe('选择器词法（escapeAt / identEnd / attrEnd）的转义分支', () => {
+  const accept = (rule: string) => parseRule(rule) !== null
+
+  it('CSS 转义和非转义的类选择器', () => {
+    assert.equal(accept('.a\\.b=>a'), true)
+    assert.equal(accept('.a-b=>a'), true)
+  })
+
+  it('属性选择器：双引号 / 单引号 / 无引号 / 纯存在', () => {
+    assert.equal(accept('[data-x="v"]=>a'), true)
+    assert.equal(accept("[data-x='v']=>a"), true)
+    assert.equal(accept('[data-x=v]=>a'), true)
+    assert.equal(accept('[data-x]=>a'), true)
+  })
+
+  it('属性值含转义', () => {
+    assert.equal(accept('[data-x="a\\"b"]=>a'), true)
+  })
+
+  it('十六进制转义', () => {
+    assert.equal(accept('.a\\31 b=>a'), true)
+  })
+
+  it('未闭合的属性选择器 => 无效', () => {
+    assert.equal(accept('[data-x=>a'), false)
+    assert.equal(accept('[data-x="v]=>a'), false)
+  })
+
+  it('名字里带转义', () => {
+    assert.equal(accept('a\\:b=>span'), true)
+  })
+
+  it('ID 选择器', () => {
+    assert.equal(accept('#main =>a'), true)
+  })
+
+  it('九段容器超限 => 无效', () => {
+    const many = Array.from({ length: 9 }, (_, i) => `.c${i}`).join(',')
+    assert.equal(accept(`${many}=>a`), false)
+  })
+})
