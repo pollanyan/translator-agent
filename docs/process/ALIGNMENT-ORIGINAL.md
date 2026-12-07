@@ -17459,6 +17459,38 @@ P4-C4 措辞仍为 59.4%（680/1145）。因为**剩余差异全部来自上述�
 
 ---
 
+## ~~F-243~~ · 整页口径「清 `default-translate` 残留」—— **已作废并删除实现（v0.0.399）**
+
+> ⚠️ **本条的修复方向是错的，已回退。** 新会话不要照它改代码。
+>
+> **为什么要删**：原版 v1.35.4 + CFT 131 实测（`translateTheWholePage`）证明
+> **`body` 口径下页头就是该被排除**：
+>
+> | 页面 | 自动翻译（`main`）是否已跑过 | 页头 wrapper |
+> |---|---:|---:|
+> | P4 `en.wikipedia.org` | 是（出厂 `defaultAlwaysTranslatedUrls` 命中） | **0 段** |
+> | P2 `gpe.wikipedia.org` | 否 | **6 段** |
+>
+> 两者的差别正是「`main` 首轮留下的 `initialSelectorGlobalAttributes` 没有被清」——
+> 原版 `restorePage`（`_c()`→`$d()`→`lb()`）只还原 inline style、移除译文节点，
+> **不碰这些属性**。F-243 的 `clearInitialGlobalAttributes()` 把属性清掉，
+> 等于抹平了原版这一行为：P4-C1 回归多译页头 5 段（多译 0.5% / 措辞 8.5%）。
+>
+> **真机复核（我方 v0.0.398，先 `main` 后 `body`，`#firstHeading`）**：
+> ```
+> after main: {"h1":"Translation",  "headerDT":"no", "anyDT":3}
+> after body: {"h1":"Translation  翻译", "headerDT":"no", "anyDT":3}
+> ```
+> `#firstHeading` 在 `MAIN` 内层的 `<header>` 里，**不在顶层 `.vector-header`**，
+> 因此本来就不受 `[default-translate]` 影响 —— F-243 当年观察到的「标题漏译」
+> 是别的原因（或采集态差异），不是这个清理解决的。
+>
+> **落地**：`clearInitialGlobalAttributes()` 与它的 5 条单测已删除
+> （生产零调用、只靠清理自身维持测试）。现行规则见 F-313：
+> `body` 口径按「页面是否已有 `[default-translate]`」决定保留/清空排除表。
+>
+> 以下为原记录，仅作历史留档。
+
 ## F-243 · 整页口径残留 `default-translate` ⇒ 标题漏译（v0.0.243）
 
 ### 真机实测（原版 v1.35.4 vs 我方，同 URL / 同配置 / 同引擎）

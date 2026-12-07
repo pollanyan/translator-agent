@@ -14,7 +14,6 @@ import { JSDOM } from 'jsdom'
 import {
   applyInitialGlobalAttributes,
   buildAsideFilterRule,
-  clearInitialGlobalAttributes,
   elementExceedsAsideLimit,
   isExcludedByM9,
   matchesExcludeRegexps,
@@ -447,54 +446,5 @@ describe('scanner 集成：main 口径排除 / body 口径零影响', () => {
   it('整页口径（空表）→ 打标也不影响，短链接照译', () => {
     const texts = scanWith({}, true)
     assert.ok(texts.some((t) => t === 'Documentation'))
-  })
-})
-
-describe('clearInitialGlobalAttributes（整页口径清 main 残留，F-243）', () => {
-  const TABLE = generalRuleSchema.parse({}).initialSelectorGlobalAttributes
-
-  it('移除 apply 写过的属性（default-translate / header / side）', () => {
-    dom(`<header><h1 id="t">Title</h1></header><nav><a href="/x">x</a></nav>`)
-    const before = applyInitialGlobalAttributes(document.body, TABLE)
-    assert.ok(before > 0, 'apply 应先写入属性')
-    assert.ok(document.querySelector('header')?.hasAttribute('default-translate'))
-
-    const removed = clearInitialGlobalAttributes(document.body, TABLE)
-    assert.ok(removed >= 2, `应移除多个属性（实际 ${removed}）`)
-    assert.equal(document.querySelector('header')?.hasAttribute('default-translate'), false)
-    assert.equal(document.querySelector('nav')?.hasAttribute('default-translate'), false)
-    assert.equal(document.querySelector('header')?.hasAttribute('header'), false)
-  })
-
-  it('不碰页面原有属性（只删本表列出的名字）', () => {
-    dom(`<header class="site-header" data-x="1"><h1>Title</h1></header>`)
-    applyInitialGlobalAttributes(document.body, TABLE)
-    clearInitialGlobalAttributes(document.body, TABLE)
-    const header = document.querySelector('header')
-    assert.equal(header?.getAttribute('class'), 'site-header', 'class 必须原样保留')
-    assert.equal(header?.getAttribute('data-x'), '1', '自定义属性必须原样保留')
-  })
-
-  it('table 为 undefined / 空表 → 不做任何事', () => {
-    dom(`<header default-translate="no"></header>`)
-    assert.equal(clearInitialGlobalAttributes(document.body, undefined), 0)
-    assert.equal(clearInitialGlobalAttributes(document.body, {}), 0)
-    assert.equal(
-      document.querySelector('header')?.getAttribute('default-translate'),
-      'no',
-      '没有表时不应删除任何属性',
-    )
-  })
-
-  it('残留属性被清后，header 内的标题不再被 [default-translate] 排除', () => {
-    dom(`<header default-translate="no"><h1>Translation</h1></header>`)
-    // 残留命中：textContent 短的 a 才会被正则排除；这里断言属性本身
-    assert.ok(document.querySelector('header')?.hasAttribute('default-translate'))
-    clearInitialGlobalAttributes(document.body, TABLE)
-    assert.equal(
-      document.querySelector('header')?.hasAttribute('default-translate'),
-      false,
-      '清理后 header 不应再带 default-translate',
-    )
   })
 })

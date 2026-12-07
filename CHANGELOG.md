@@ -4,6 +4,28 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.399 — 2026-12-08
+
+删除 F-243 的死实现（`clearInitialGlobalAttributes`），并作废该条结论。
+
+- **为什么删**：v0.0.398 把 `body` 口径改成「按是否已有 `[default-translate]`
+  决定保留/清空排除表」后，该清理函数生产零调用（只剩它自己的单测）。
+  保留一个「只在测试里被调用」的函数会掩盖真实接线状态
+  （`verify:parity` 的「仅测试引用」从 24 降到 **23**）。
+- **作废依据（真机复核）**：原版 `body` 口径下页头本来就该被排除 ——
+  P4 `en.wikipedia.org` 页头 **0 段**、P2 `gpe.wikipedia.org` **6 段**，
+  差别正是「`main` 首轮留下的 `initialSelectorGlobalAttributes` 未被清」
+  （`restorePage` 不碰这些属性）。F-243 的清理抹平了这一行为。
+  我方 v0.0.398 实测「先 `main` 后 `body`」：`#firstHeading`
+  `"Translation"` → `"Translation  翻译"`，`headerDT` 保持 `"no"` ——
+  该标题在 `MAIN` 内层的 `<header>` 里、不在顶层 `.vector-header`，
+  因此本来就不受 `[default-translate]` 影响，F-243 的因果归因不成立。
+- **删除内容**：`src/content/exclude-regexps.ts` 的
+  `clearInitialGlobalAttributes()`；`tests/content/exclude-regexps.test.ts`
+  的 5 条对应用例（该文件现 **44/44**）。
+- **回归**：完整单测 **2632/2632**（原 2636 − 4）；13 步门禁 + 双 tsc 全绿；
+  文档事实三处单测数同步（README / SPEC / HANDOFF）。
+
 ## 0.0.398 — 2026-12-08
 
 修 P2 漏译（F-313），并撤回 0.0.397 的错误结论。
