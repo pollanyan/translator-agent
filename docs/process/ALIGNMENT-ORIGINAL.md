@@ -25562,9 +25562,40 @@ var Idt = {
 | 真机 | Chrome 131：派发真实 4 指 `touchstart` ⇒ `wrappers 0 → 1`、`imt-state: dual`，**端到端触发翻译** |
 | 完整单测 | **2641/2641**（原 2633 + 8）|
 
+### 快捷键页的触摸行：**桌面不显示是原版行为**（2026-12-08 复核修正）
+
+最初以为「原版快捷键页有 touch 分区、我方缺」，复核原版源码后**该判断错误**，已更正：
+
+```js
+// options_v2.js · F8e() 组件内
+O = it().any                 // it() = 客户端类型检测（monkey=小程序 / 其他）
+…
+c("div", { class: "settings-v2-shortcut-card",
+           children: O ? H(l7.common) : G(jY.common) })   // ← 二选一，不是并列
+```
+
+`l7`（触摸行）与 `jY`（键盘行）是**互斥的两套**：
+
+| 分组 | 触摸行（`l7`） | 键盘行（`jY`） |
+|---|---|---|
+| `common` | `toggleTranslatePage` / `inputTranslate` | `toggleTranslatePage` / `toggleSidePanel` / `translateInputBox` / `openAiWritingModal` |
+| `hover` | `toggleTranslateTouchElement` | — |
+| `pageSubtitle` | `toggleTranslationMask` / `toggleTranslatePageOnlyTranslation` | 7 条（见 `jY.pageSubtitle`）|
+
+⇒ **`O` 为真（移动端 / 小程序）才渲染触摸手势行；桌面浏览器只渲染键盘快捷键行。**
+本项目的扩展面向桌面 Chromium（MV3），因此**不显示触摸行是正确复刻**，
+不是缺口 —— 与 `settingsV2.shortcuts.touchDescription`（「设置常用翻译操作的触摸手势」）
+只在 `O` 为真时作为 section 描述出现一致。
+
+**桌面侧已对齐**：我方快捷键页的 3 个 section（`common` / `hover` / `page-subtitle`）
+与 `jY` 分组一致，行序在 v0.0.400 的 audit 中已核实零差异。
+
+**触摸能力本身**（`bindTouchShortcuts` 等）仍按 F-315 实现并挂载 ——
+桌面浏览器里没有 `TouchEvent` 就不会触发，不影响任何现有行为；
+配置项也照出厂值保留（`verify:config` 180 项对账通过）。
+
 ### 仍缺（已登记）
 
-- **快捷键页的 `touch` 分区 UI**：原版有 5 行（`rP` 里 `name:"touch"` 分区），
-  本项目快捷键页仍只有 2 个 section。配置与运行时手势已就绪，UI 待补。
+- **学习模式的模糊效果**（`filter: blur`）：触摸 `toggleTranslationMask` 依赖它。
 - **学习模式的模糊效果**（`filter: blur`）：此前提过的待补项，触摸
   `toggleTranslationMask` 依赖它。
