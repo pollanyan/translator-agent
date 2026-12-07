@@ -4,6 +4,48 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.391 — 2026-12-07
+
+fix(tooling): 采集器挂死不再无限等待 + 超时后清理 CFT 进程（实测残留归 0）。
+
+### 两个真实问题
+
+**① 无限等待**：`collect()` 内部每步都有超时（`page.goto` 60s、`evaluateInTarget` 15s），
+但**只要有一个 puppeteer 调用挂住**，整个进程就永久阻塞 —— 而且它的 `finally`
+（关浏览器）永远执行不到。
+
+**② 进程泄漏**：实测一轮跑下来积了 **20～30 个 CFT 进程**，后续采集全部被拖慢。
+
+### 修复
+
+`collectWithDeadline()`：给每次 `collect()` 兜一层外层总超时
+（`COLLECT_DEADLINE_MS`，默认 300s）。超时即 **reject 并给出可读错误**：
+
+```
+[compare] P1/C1 失败：collect() 超过 60s 未返回（多半是某个 puppeteer 调用挂住；
+设 COLLECT_DEADLINE_MS 可调整）
+```
+
+`killStrayCollectors()`：超时后按 puppeteer 的临时 profile 名
+（`puppeteer_dev_chrome_profile-*`，实测 macOS CFT 131 用的就是这个）
+`pkill -9` 清理，**不动用户自己的浏览器**。
+
+### 实测验证
+
+| 项 | 结果 |
+|---|---|
+| 超时拒绝 | ✅ 每组合在 60s 时给出明确失败 |
+| 结束后 CFT 残留 | ✅ **0**（两次独立运行确认）|
+| `npm test` | 2636/2636 |
+| lint / tsc | ✅ |
+
+### 仍未解决（如实说明）
+
+采集**仍未跑通**：现象是**浏览器崩溃**（`Connection closed`）或**调用挂死**，
+且**卡点每次不同**（一次到「快照主文档已固定」，一次更早，一次在 C3）
+⇒ 指向环境/时序不稳定，不是单点代码缺陷。
+本轮的产出是**止损**：把「无限等待」变成「明确失败」，让下一轮能拿到真实错误信息。
+
 ## 0.0.390 — 2026-12-07
 
 fix(tooling): 采集器里 10 处 `worker.evaluate()` 在 CFT 131 上全部挂死 —— 换成 CDP。

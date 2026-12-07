@@ -261,7 +261,7 @@ async function runCombo(
         continue
       }
       const collectParams = collectParamsFor(side)
-      let result = await collect(collectParams)
+      let result = await collectWithDeadline(collectParams)
 
       // **质量门**（2026-11-05）：偶发的限流/时序会让我们侧只翻半张页面 ——
       // 实测 Chrome 全量矩阵 P2-C1：ours 113 段 vs original 196 段 ⇒
@@ -295,7 +295,7 @@ async function runCombo(
               ` · 未译块 ${ourUntranslated}/${theirUntranslated}` +
               `${degraded ? '（我们侧降级）' : ''} → 重采（第 ${retry} 次）`,
           )
-          result = await collect(collectParams)
+          result = await collectWithDeadline(collectParams)
         }
       }
       await writeSideResult(side, result)
@@ -330,7 +330,7 @@ async function runCombo(
           `  [结构可比性] 可见块 我${ours.visible.length}/原${theirs.visible.length} 不等` +
             ` ⇒ ${deviant} 侧为降级态，重采（第 ${retry} 次）`,
         )
-        const refreshed = await collect({ ...collectParamsFor(deviant) })
+        const refreshed = await collectWithDeadline({ ...collectParamsFor(deviant) })
         await writeSideResult(deviant, refreshed)
         collected.set(deviant, refreshed)
         ours = collected.get('ours')
@@ -670,6 +670,65 @@ async function writeReport(rows: ReportRow[], browser: string): Promise<void> {
   await mkdir(dirname(reportPath), { recursive: true })
   await writeFile(reportPath, lines.join('\n'), 'utf8')
   console.log(`\n报告已写入：${reportPath}`)
+}
+
+/**
+ * 给 `collect()` 加**外层总超时**。
+ *
+ * ⚠️ 2026-12-07（CFT 131 实测）：`collect()` 内部各步都有超时（`page.goto` 60s、
+ * `evaluateInTarget` 15s…），但**只要有一个 puppeteer 调用挂住**（headless 下
+ * 偶发，卡点每次不同），整个进程就无限等待 —— 而它的 `finally`（关浏览器）也
+ * 永远执行不到，于是越积越多 CFT 进程，后续采集全部被拖慢。
+ *
+ * 这里兜一层：超过 `COLLECT_DEADLINE_MS`（默认 300s）就**拒绝**并让调用方
+ * 拿到明确错误，而不是静默挂死。
+ */
+async function collectWithDeadline(params: Parameters<typeof collect>[0]) {
+  const deadline = Number(process.env.COLLECT_DEADLINE_MS ?? 300_000)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      collect(params),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                `collect() 超过 ${Math.round(deadline / 1000)}s 未返回（` +
+                  '多半是某个 puppeteer 调用挂住；设 COLLECT_DEADLINE_MS 可调整）',
+              ),
+            ),
+          deadline,
+        )
+      }),
+    ])
+  } catch (error) {
+    // ⚠️ 超时后 `collect()` 的 `finally` 不一定跑得到（卡在 await 上）⇒
+    // 它开的浏览器实例会**泄漏**（实测：一轮下来积了 20 个 CFT 进程，
+    // 后续采集全部被拖慢）。这里按「本次启动的临时 profile」兜底清理。
+    await killStrayCollectors()
+    throw error
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
+/**
+ * 清理**本次采集启动的**浏览器：CFT 的 `--user-data-dir` 都是 `/tmp/imt-collect-*`
+ * 或 `/tmp/*-<timestamp>` 形态，这里只杀匹配这些前缀的进程，不动用户自己的浏览器。
+ */
+async function killStrayCollectors(): Promise<void> {
+  try {
+    const { execFile } = await import('node:child_process')
+    await new Promise<void>((resolve) => {
+      // 实测（CFT 131 / macOS）puppeteer 用的临时 profile 是
+      // `.../T/puppeteer_dev_chrome_profile-XXXX` —— 只杀带这个标记的进程，
+      // 不动用户自己的浏览器。手工验证：pkill 后残留归 0。
+      execFile('pkill', ['-9', '-f', 'puppeteer_dev_chrome_profile-'], () => resolve())
+    })
+  } catch {
+    // 清理失败不影响主流程
+  }
 }
 
 async function main(): Promise<void> {
