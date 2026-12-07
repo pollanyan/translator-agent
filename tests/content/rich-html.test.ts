@@ -537,3 +537,56 @@ describe('Ore() 纯文本回退判定', () => {
     assert.notEqual(result.html, '')
   })
 })
+
+describe('Ure 第二遍：同名标签嵌套折叠（DESIGN §4.4 曾误记为「未实现」）', () => {
+  /**
+   * 原版 `Ure()` 第二段（本项目 `rich-text.ts:861-927`）：栈 + `pairs` 记录，
+   * `times > 0` 的成对标签被**折叠**成一条 `content` 记录，译后 `restoreRichTags()`
+   * **递归还原**。触发条件是「同名标签层层紧邻的纯嵌套」。
+   *
+   * ⚠️ 必须走真实 `scan()` 拿段落 `parts`：手搓 parts 会因缺少「保留原文」标记
+   * 而不进富文本路径（实测 `tags` 恒空）。
+   */
+  function build(html: string, stayOriginal: string[] = []) {
+    const paragraphs = scan(html, stayOriginal)
+    assert.ok(paragraphs.length > 0, '前提：应扫出至少一个段落')
+    const out = buildRichHtml({
+      parts: paragraphs[0].parts,
+      container: paragraphs[0].container,
+      delimiters: DELIMITERS,
+      richTag: 'c',
+    })
+    return out
+  }
+
+  it('同名标签纯嵌套 ⇒ 产生带 content 的折叠记录', () => {
+    // 两层同名 <a> 紧邻包裹同一段文本（原版注释「层层紧邻升级为外层记录」）
+    const out = build('<p>aaa <code><code></code></code> bbb</p>')
+    const folded = out.tags.filter((t) => typeof t.content === 'string' && t.content.length > 0)
+    assert.ok(
+      folded.length > 0,
+      `应至少有一条折叠记录（第二遍折叠未生效？），实际 tags=${JSON.stringify(out.tags)} html=${out.html}`,
+    )
+    assert.ok(folded[0].content!.includes('<c0>'), '折叠记录必须保存折叠前的占位内容')
+    assert.ok(
+      out.html.includes(`<c${folded[0].id}></c${folded[0].id}>`),
+      `折叠占位应写进 HTML，实际 html=${out.html}`,
+    )
+  })
+
+  it('折叠记录能被 restoreRichTags 递归还原回原标签', () => {
+    const out = build('<p>aaa <code><code></code></code> bbb</p>')
+    const folded = out.tags.find((t) => typeof t.content === 'string' && t.content.length > 0)
+    assert.ok(folded, '前提：存在折叠记录')
+    const restored = restoreRichTags(out.html, out.tags, { richTag: 'c' })
+    assert.ok(!/<c\d+>/.test(restored), `还原后不应残留占位标签，实际=${restored}`)
+    assert.ok(/<code/.test(restored), '应还原出真实 <code> 标签')
+    assert.ok(restored.includes('aaa') && restored.includes('bbb'), '原文文本必须保留')
+  })
+
+  it('无嵌套 ⇒ 不产生折叠记录（times 恒 0）', () => {
+    const out = build('<p>aaa <code></code> bbb</p>')
+    const folded = out.tags.filter((t) => typeof t.content === 'string' && t.content.length > 0)
+    assert.equal(folded.length, 0, '单层标签不应被折叠')
+  })
+})

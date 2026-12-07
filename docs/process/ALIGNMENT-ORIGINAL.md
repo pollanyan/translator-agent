@@ -25044,3 +25044,56 @@ const timer = timeoutMs > 0
 
 `超时 ⇒ resolve 一个 Error("timeout")，**不是 reject**` 这条用例在修复前
 会让整个测试文件挂死（120 s 超时），修复后 5 s 正常退出。
+
+
+---
+
+## F-337 · `Fre` 只给开标签编号，闭标签漏进请求体（v0.0.379）
+
+### 缺陷
+
+`buildRichHtml()` 里 `Fre`（标签 → `<序号>`）的替换正则**只匹配开标签**：
+
+```js
+body.replace(/<([a-zA-Z0-9-]+)\s*([^<]*?)>/g, …)   // ← 没有 \/? ⇒ 不吃 </name>
+```
+
+⇒ 开标签变成 `<0>`、闭标签仍是 `</code>`，请求体出现错配形态：
+
+```
+escaped = "aaa <0><1>x</code></code> bbb"     ← 错
+应当     = "aaa <0><1>x</1></0> bbb"          ← 对
+```
+
+上一段 `Ure`（`<序号>` → 原标签）的栈靠 `</序号>` 配对，闭标签漏掉后：
+
+- 栈里只剩开标签、永远等不到闭合 ⇒ **第二遍的「同名标签嵌套」折叠从未触发**
+  （`pairs` 恒空、`times` 恒 0）；
+- 若某些路径走到 `restoreRichTags()`，`</code>` 与 `<c0>` 混排 ⇒ 还原不可靠。
+
+这也解释了 DESIGN §4.4 长期记着「`Ure` 第二遍未实现」——
+**不是没写，是被这个正则挡住了，从来没运行到**。
+
+### 修复
+
+```ts
+const numbered = body.replace(
+  /<\/?([a-zA-Z0-9-]+)\s*([^<]*?)>/g,
+  (match, name, attributes, offset, whole) => {
+    if (whole[offset + 1] === '/') return match   // 闭标签不编号，交给 Ure 按栈还原
+    …
+  },
+)
+```
+
+### 验证（`tests/content/rich-html.test.ts` 新增 3 条）
+
+| 输入 | `html` | 折叠记录 |
+|---|---|---|
+| `aaa <code><code></code></code> bbb` | `aaa <c2></c2> bbb` | `{tag:"c", content:"<c0><c1></c1></c0>", id:2}` ✅ |
+| `aaa <code></code> bbb` | `aaa <c0></c0> bbb` | 无（单层不折叠）✅ |
+| `aaa <code><code>x</code></code> bbb` | `aaa <c0><c1>x</c1></c0> bbb` | 无（有内容不算「紧邻空对」）✅ |
+
+⚠️ 折叠的触发条件是原版的「**紧邻空对**」（`<c1></c1>`，`b.end === offset`），
+**不是**「有文本内容的嵌套」—— 后者 `times` 恒 0，不该折叠。这一点起初被我误判成
+「off-by-one 缺陷」，实测原逻辑正确，已回退该误改。

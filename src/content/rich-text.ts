@@ -815,12 +815,16 @@ export function buildRichHtml(options: RichHtmlOptions): RichHtml {
 
   // 原版 `Fre`：标签 → `<序号>`（记下标签与属性）
   const ids = new Map<RichTag, number>()
+  // 原版 `Fre` 对**开标签**编号；闭标签由 `Ure` 的栈按 tag 配对还原
+  // ⇒ 正则必须同时匹配 `</name>`，否则闭标签会以原样（`</code>`）漏进请求体
+  // （v0.0.379 修：此前只匹配开标签，`escaped` 变成 `"<0><1>x</code></code>"`）。
   const numbered = body.replace(
-    /<([a-zA-Z0-9-]+)\s*([^<]*?)>/g,
-    (match, name: string, attributes: string) => {
+    /<\/?([a-zA-Z0-9-]+)\s*([^<]*?)>/g,
+    (match, name: string, attributes: string, offset: number, whole: string) => {
       // 原版 `Fre`：标签名以 `delimiters[2]` 开头的不编号（如 Bing 的 `<b0>` token）
       const skip = delimiters[2]
       if (skip && name.startsWith(skip) && name !== skip) return match
+      if (whole[offset + 1] === '/') return match // 闭标签不编号，交给 Ure 按栈还原
       const record: RichTag = { tag: name.toLowerCase(), attributes }
       tags.push(record)
       ids.set(record, tags.length - 1)
