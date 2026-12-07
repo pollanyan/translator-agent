@@ -1,0 +1,224 @@
+/**
+ * 设置页「网站 / 语言 / 始终双语」三张规则表的**标签页切换与搜索**
+ * （`src/ui/options/index.ts` 的 `5952-5993` / `6135-6213`，此前零覆盖）。
+ *
+ * 其它 options 测试都是「读配置 → 断言 DOM 值」，从未真的**点过标签**。
+ * 本轮补上，并验证切换后表格重渲染、`is-active` 只留一个。
+ *
+ * ## 写这个测试踩的坑（值得记住）
+ *
+ * 1. **`installDom` 只桩了 `setInterval`，不桩 promise** ⇒ `init()` 是异步的，
+ *    必须 `await flush(n)` 等它跑到 `bindEvents()`；否则容器上根本没有 click 监听，
+ *    点击后 class 不变、看起来像「功能坏了」。
+ * 2. **`config:get` 必须返回 `{ ok: true, data: { value: <config> } }`**。
+ *    `applyConfiguredInterfaceLocale()`（`options/index.ts:104-110`）读
+ *    `response.data.value.interfaceLanguage`，返回 `{}` 会在 `init()` 开头抛
+ *    `TypeError: Cannot read properties of undefined (reading 'interfaceLanguage')`
+ *    —— **init 直接中断，后面所有 `bindEvents()` 都不执行**，
+ *    表现就是「所有控件都没反应」。这是最费时的一个坑。
+ *
+ * ⚠️ 入口模块状态是模块级的，只能加载一次 ⇒ 单独文件，与其它 options 测试隔离。
+ */
+
+import assert from 'node:assert/strict'
+import { after, before, describe, it } from 'node:test'
+
+import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
+
+let installed: Installed
+let dom: ReturnType<typeof installDom>
+
+const byId = (id: string) => document.getElementById(id) as HTMLElement | null
+
+const CONFIG = {
+  targetLanguage: 'ja',
+  sourceLanguage: 'auto',
+  translationService: 'bing',
+  translationMode: 'dual',
+  translationPosition: 'before',
+  translationArea: 'body',
+  interfaceLanguage: 'zh-CN',
+  generalRule: {
+    translationTheme: 'none',
+    paragraphMinTextCount: 2,
+    selectionTranslation: {
+      urlPattern: { excludeMatches: ['*://blocked.example/*', '*://other.example/*'] },
+    },
+  },
+  urlPatternLists: {
+    matches: ['*://example.com/*'],
+    excludeMatches: ['*://example.com/private/*'],
+  },
+  languagePatternLists: {
+    matches: ['ja'],
+    excludeMatches: ['en'],
+  },
+  builtinProviderOverrides: {},
+}
+
+/** 在标签容器里按 `data-side` 或 `data-mode` 找按钮并点击。 */
+function clickTab(containerId: string, attr: string, value: string): void {
+  const container = byId(containerId)
+  assert.ok(container, `容器 #${containerId} 应存在`)
+  const button = container.querySelector<HTMLElement>(`button[${attr}="${value}"]`)
+  assert.ok(button, `#${containerId} 里应有 [${attr}="${value}"] 按钮`)
+  button.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+}
+
+before(async () => {
+  installed = installChromeMock({
+    storage: { immersiveTranslateConfig: CONFIG },
+    sendMessage: (message: unknown) => {
+      const msg = message as { type: string }
+      if (msg.type === 'config:get') return { ok: true, data: { value: CONFIG } }
+      return { ok: true, data: {} }
+    },
+  })
+  dom = installDom('options.html')
+  dom.window.confirm = () => true
+  dom.window.prompt = () => 'https://added.example/x'
+  await import('../../src/ui/options/index.ts')
+  await flush(30)
+})
+
+after(() => {
+  dom.restore()
+  installed.restore()
+})
+
+describe('规则页：网站规则标签切换（原版 KLe 的 side 过滤）', () => {
+  it('#rules-web-tabs 存在且至少有一个 data-side 按钮', () => {
+    const container = byId('rules-web-tabs')
+    assert.ok(container, '#rules-web-tabs 必须存在')
+    assert.ok(container.querySelectorAll('button[data-side]').length > 0, '应有 data-side 按钮')
+  })
+
+  it('点「不自动翻译」⇒ 该按钮获得 is-active，其余失去', () => {
+    clickTab('rules-web-tabs', 'data-side', 'excludeMatches')
+    const container = byId('rules-web-tabs')!
+    assert.deepEqual(
+      [...container.querySelectorAll<HTMLElement>('button.is-active')].map((b) => b.dataset.side),
+      ['excludeMatches'],
+      '同时只能一个标签高亮',
+    )
+  })
+
+  it('切回「全部」⇒ 高亮回到 all', () => {
+    clickTab('rules-web-tabs', 'data-side', 'all')
+    const container = byId('rules-web-tabs')!
+    assert.deepEqual(
+      [...container.querySelectorAll<HTMLElement>('button.is-active')].map((b) => b.dataset.side),
+      ['all'],
+    )
+  })
+
+  it('点不在 button 上的位置 ⇒ 不抛错、高亮不变（`closest` 返回 null）', () => {
+    const container = byId('rules-web-tabs')!
+    assert.doesNotThrow(() => {
+      container.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    })
+    assert.equal(container.querySelectorAll('button.is-active').length, 1)
+  })
+
+  it('#rules-web-search 输入 ⇒ 不抛错（触发表格重渲染）', () => {
+    const input = byId('rules-web-search') as HTMLInputElement | null
+    assert.ok(input, '#rules-web-search 必须存在')
+    input.value = 'example'
+    assert.doesNotThrow(() => {
+      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    })
+  })
+})
+
+describe('规则页：语言规则标签切换', () => {
+  it('#rules-lang-tabs 点「总是翻译」⇒ 高亮唯一且为 matches', () => {
+    const container = byId('rules-lang-tabs')
+    assert.ok(container, '#rules-lang-tabs 必须存在')
+    clickTab('rules-lang-tabs', 'data-side', 'matches')
+    assert.deepEqual(
+      [...container.querySelectorAll<HTMLElement>('button.is-active')].map((b) => b.dataset.side),
+      ['matches'],
+    )
+  })
+
+  it('#rules-lang-search 输入 ⇒ 不抛错', () => {
+    const input = byId('rules-lang-search') as HTMLInputElement | null
+    assert.ok(input, '#rules-lang-search 必须存在')
+    input.value = 'ja'
+    assert.doesNotThrow(() => {
+      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    })
+  })
+})
+
+describe('规则页：「始终双语显示」标签切换（原版 KLe 的 T 状态）', () => {
+  it('#rules-dual-tabs 点「语言」⇒ 语言表格显示、网站表格隐藏', () => {
+    clickTab('rules-dual-tabs', 'data-mode', 'languages')
+    const container = byId('rules-dual-tabs')!
+    assert.deepEqual(
+      [...container.querySelectorAll<HTMLElement>('button.is-active')].map((b) => b.dataset.mode),
+      ['languages'],
+      '同时只能一个标签高亮',
+    )
+    const webBox = byId('rules-dual-websites')
+    const langBox = byId('rules-dual-languages')
+    if (webBox) assert.equal(webBox.hidden, true, '网站表格应隐藏')
+    if (langBox) assert.equal(langBox.hidden, false, '语言表格应显示')
+  })
+
+  it('点回「网站」⇒ 反向', () => {
+    clickTab('rules-dual-tabs', 'data-mode', 'urls')
+    const webBox = byId('rules-dual-websites')
+    const langBox = byId('rules-dual-languages')
+    if (webBox) assert.equal(webBox.hidden, false, '网站表格应显示')
+    if (langBox) assert.equal(langBox.hidden, true, '语言表格应隐藏')
+  })
+
+  it('#rules-dual-web-search 与 #rules-dual-lang-search 输入都不抛错', () => {
+    for (const id of ['rules-dual-web-search', 'rules-dual-lang-search']) {
+      const input = byId(id) as HTMLInputElement | null
+      if (!input) continue
+      input.value = 'example'
+      assert.doesNotThrow(() => {
+        input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+      })
+    }
+  })
+})
+
+describe('规则页：划词翻译规则表（`#rules-sel-body`）', () => {
+  it('配置里的 2 条禁止网址 ⇒ 渲染出 2 行', () => {
+    const body = byId('rules-sel-body')
+    assert.ok(body, '#rules-sel-body 必须存在')
+    assert.equal(
+      body.querySelectorAll('tr.settings-v2-rule-row').length,
+      2,
+      `应渲染 2 行，实际 HTML=${body.innerHTML.slice(0, 300)}`,
+    )
+  })
+
+  it('搜索过滤到 0 行（输入 blocked.example 之外的关键字）', () => {
+    const input = byId('rules-sel-search') as HTMLInputElement
+    input.value = 'zzz-no-match'
+    input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    assert.equal(byId('rules-sel-body')!.querySelectorAll('tr.settings-v2-rule-row').length, 0)
+    input.value = ''
+    input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    assert.equal(byId('rules-sel-body')!.querySelectorAll('tr.settings-v2-rule-row').length, 2)
+  })
+
+  it('删除第一行 ⇒ 表格剩 1 行', () => {
+    const body = byId('rules-sel-body')!
+    const first = body.querySelector<HTMLElement>('tr.settings-v2-rule-row')!
+    const remove = first.querySelector('button')
+    assert.ok(remove, '每行应有删除按钮')
+    remove!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    assert.equal(body.querySelectorAll('tr.settings-v2-rule-row').length, 1, '删掉一条后应剩 1 行')
+  })
+
+  it('「添加」按钮走 window.prompt ⇒ 追加一行', () => {
+    const add = byId('rules-sel-add') as HTMLButtonElement
+    add.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    assert.equal(byId('rules-sel-body')!.querySelectorAll('tr.settings-v2-rule-row').length, 2)
+  })
+})

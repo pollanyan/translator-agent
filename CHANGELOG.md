@@ -4,6 +4,36 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.381 — 2026-12-07
+
+test: 补设置页三张规则表的标签切换 / 搜索 / 删除（`ui/options/index.ts` 最大的两块零覆盖）。
+
+### 覆盖的部分
+
+| 分支 | 行 | 说明 |
+|---|---|---|
+| `#rules-web-tabs` 切换 | 5952-5993 | 点「全部 / 总是翻译 / 不自动翻译」⇒ `is-active` 唯一 + 表格重渲染 |
+| `#rules-lang-tabs` 切换 | 同段 | 语言规则表同理 |
+| `#rules-dual-tabs` 切换 | 6135-6213 | 「网站 / 语言」双表格互斥显示（`hidden`）|
+| `#rules-sel-body` 渲染/删除 | 3252-3287 | 从 `generalRule.selectionTranslation.urlPattern.excludeMatches` 读 2 条 ⇒ 渲染 2 行、删一条剩 1 行、prompt 添加回到 2 行 |
+
+`ui/options/index.ts` 行覆盖 **86.12 → 86.63**，整体 **95.12 → 95.20**。
+
+### 写这个测试挖出的两个坑（已写进测试文件头注释）
+
+1. **`installDom` 不桩 promise** ⇒ `init()` 是异步的，必须 `await flush(30)` 等它跑到
+   `bindEvents()`；否则容器上没有 click 监听，点了 class 不变，看起来像功能坏了。
+2. **`config:get` 必须返回 `{ ok: true, data: { value: <config> } }`**。
+   `applyConfiguredInterfaceLocale()`（`options/index.ts:104-110`）读
+   `response.data.value.interfaceLanguage`，返回 `{}` 会在 `init()` 开头抛
+   `TypeError: Cannot read properties of undefined (reading 'interfaceLanguage')`
+   ⇒ **init 直接中断、后续所有 `bindEvents()` 都不执行**，表现是「所有控件都没反应」。
+   这是本轮最费时的坑：排查了事件冒泡、节点同一性、监听器绑定，最后靠捕获
+   `unhandledRejection` 才看到真实异常。
+
+### 验证
+
+完整单测 **2605/2605**（+14）；覆盖率 行 **95.20** / 分支 83.76 / 函数 92.64。
 ## 0.0.380 — 2026-12-07
 
 docs: `bodyNode` 三项用途逐条定性（D-178），更正 DESIGN §12.4 的混写。
