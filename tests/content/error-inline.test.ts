@@ -20,6 +20,8 @@ import {
   INLINE_ERROR_CLASS,
   INLINE_ERROR_TEXT,
   createInlineError,
+  inlineText,
+  loadInlineErrorLocale,
 } from '../../src/content/error-inline.ts'
 
 let dom: JSDOM
@@ -85,5 +87,74 @@ describe('createInlineError（原版 Uye() 结构）', () => {
 
   test('不再抛错：message 为空也能创建', () => {
     assert.doesNotThrow(() => createInlineError({ message: '', doc }))
+  })
+})
+
+describe('内联错误文案（loadInlineErrorLocale / inlineText）', () => {
+  test('未载入时回退内置中文文案', () => {
+    assert.equal(inlineText('retry'), INLINE_ERROR_TEXT.retry)
+    assert.equal(inlineText('reason'), INLINE_ERROR_TEXT.reason)
+  })
+
+  test('loadInlineErrorLocale 无对应语言包时不报错，仍回退中文', async () => {
+    await loadInlineErrorLocale('xx-NOT-EXIST')
+    assert.equal(inlineText('retry'), INLINE_ERROR_TEXT.retry)
+  })
+
+  test('loadInlineErrorLocale 对默认语言（zh-CN）幂等', async () => {
+    await loadInlineErrorLocale('zh-CN')
+    await loadInlineErrorLocale('zh-CN')
+    assert.equal(typeof inlineText('retry'), 'string')
+    assert.ok(inlineText('retry').length > 0)
+  })
+})
+
+describe('错误原因按钮的键盘可达性', () => {
+  /** 找到结构里的「错误原因」按钮（`INLINE_ERROR_TEXT.reason` 的文本载体）。 */
+  function reasonButton(root: HTMLElement): Element | null {
+    return (
+      root.querySelector(`[title*="${INLINE_ERROR_TEXT.tooltipTitle}"]`) ??
+      [...root.querySelectorAll('*')].find(
+        (el) => (el.textContent ?? '').trim() === INLINE_ERROR_TEXT.reason,
+      ) ??
+      null
+    )
+  }
+
+  test('点击「错误原因」切换展开/收起', () => {
+    const el = createInlineError({ message: 'boom', doc })
+    const reason = reasonButton(el)
+    assert.ok(reason, '应能找到错误原因按钮')
+    const before = reason.getAttribute('aria-expanded')
+    reason.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    assert.notEqual(reason.getAttribute('aria-expanded'), before, '点击后 aria-expanded 应翻转')
+  })
+
+  test('Enter 键切换展开/收起（键盘可达）', () => {
+    const el = createInlineError({ message: 'boom', doc })
+    const reason = reasonButton(el)
+    assert.ok(reason)
+    const before = reason.getAttribute('aria-expanded')
+    const event = new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+    reason.dispatchEvent(event)
+    assert.notEqual(reason.getAttribute('aria-expanded'), before, 'Enter 应触发切换')
+  })
+
+  test('Space 键切换展开/收起', () => {
+    const el = createInlineError({ message: 'boom', doc })
+    const reason = reasonButton(el)
+    assert.ok(reason)
+    const before = reason.getAttribute('aria-expanded')
+    reason.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+    assert.notEqual(reason.getAttribute('aria-expanded'), before, 'Space 应触发切换')
+  })
+
+  test('其它按键不切换', () => {
+    const el = createInlineError({ message: 'boom', doc })
+    const reason = reasonButton(el)
+    assert.ok(reason)
+    const before = reason.getAttribute('aria-expanded')
+    reason.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'a', bubbles: true }))
+    assert.equal(reason.getAttribute('aria-expanded'), before, '普通字母键不应切换')
   })
 })
