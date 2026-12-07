@@ -4,6 +4,43 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.367 — 2026-12-07
+
+test: 覆盖率补强第十二批（翻译缓存 + 语言下拉）。
+
+### 本批覆盖的文件
+
+| 文件 | 行 前 -> 后 | 分支 前 -> 后 | 函数 前 -> 后 |
+|---|---|---|---|
+| `background/translation-cache.ts` | 90.72 -> **100.00** | 94.12 -> **100.00** | 83.33 -> **100.00** |
+| `ui/components/language-picker.ts` | 93.60 -> **98.20** | 81.72 -> 88.79 | 87.50 -> 94.73 |
+
+### 新增测试
+
+`translation-cache.test.ts` 增 3 条：
+- 把 `Date.now` 推到 2 天后 ⇒ 超过 `maxAgeDay` 的条目被**真正删除**（此前只测了
+  「不过期」的基线，从没测过删除分支）；
+- `maxAgeDay=0` ⇒ 永不过期（`maxAgeMs > 0` 为 false 的分支）；
+- `translationCacheBytes()` 按 UTF-16 长度 ×2 累加（空缓存为 0）。
+
+`language-picker.test.ts` 增 6 条：
+- 选项上 `ArrowDown` / `ArrowUp` 移动（含越界不动）；
+- `Home` / `End` 跳到首尾；
+- 选项上 `Space` 选中（与 `Enter` 等价）；
+- 搜索框 `Escape` 关闭面板；
+- 文档级 `Escape` 关闭并把焦点还给触发器。
+
+### 一处未覆盖（有意保留，非缺陷）
+
+`onDocumentPointerDown`（外部点击关闭）在 jsdom 下无法稳定复现：
+`event.target instanceof Node` 与 `panel.contains(target)` 的交互依赖真实事件的
+`composedPath`。该路径已由 e2e（`tests/e2e/popup-interaction.test.ts`）在真浏览器
+覆盖，单测里不再强行构造（会变成 flaky 测试）。
+
+### 验证
+
+完整单测 **2515/2515**；lint / format:check / tsc 全绿。
+
 ## 0.0.366 — 2026-12-07
 
 test: 覆盖率补强第十一批（设置页的历史 / 规则标签 / 语言草稿）。

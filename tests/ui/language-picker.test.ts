@@ -182,3 +182,87 @@ describe('语言下拉组件', () => {
     handle.destroy()
   })
 })
+
+describe('语言下拉：完整键盘导航与外部点击', () => {
+  /** 展开面板并返回搜索框与所有选项。 */
+  function openAndGetItems() {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const seen: string[] = []
+    const handle = mountLanguagePicker(container, {
+      variant: 'popup',
+      items: [
+        { value: 'auto', label: '自动检测' },
+        { value: 'zh-CN', label: '简体中文' },
+        { value: 'en', label: '英语' },
+      ],
+      value: 'zh-CN',
+      searchPlaceholder: '搜索',
+      onChange: (value) => seen.push(value),
+    })
+    const box = container.querySelector('.select-languages-box') as HTMLElement
+    box.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    const input = document.querySelector('.imt-search-box input') as HTMLInputElement
+    input.dispatchEvent(
+      new dom.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+    )
+    const items = Array.from(document.querySelectorAll('[data-value]')) as HTMLElement[]
+    return { container, handle, seen, items, input }
+  }
+
+  it('选项上 ArrowDown / ArrowUp 移动焦点（含边界）', () => {
+    const { handle, items } = openAndGetItems()
+    const first = document.activeElement as HTMLElement
+    // 移到下一项
+    first.dispatchEvent(
+      new dom.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+    )
+    const second = document.activeElement as HTMLElement
+    // 再上一项回到第一项
+    second.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    assert.equal(document.activeElement, first)
+    // 在第一项上 ArrowUp（越界）⇒ 保持不动
+    first.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    assert.equal(document.activeElement, first)
+    handle.destroy()
+    void items
+  })
+
+  it('选项上 Home / End 跳到首尾', () => {
+    const { handle, items } = openAndGetItems()
+    const first = document.activeElement as HTMLElement
+    first.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    assert.equal(document.activeElement, items[items.length - 1])
+    ;(document.activeElement as HTMLElement).dispatchEvent(
+      new dom.window.KeyboardEvent('keydown', { key: 'Home', bubbles: true }),
+    )
+    assert.equal(document.activeElement, items[0])
+    handle.destroy()
+  })
+
+  it('选项上 Space 选中（与 Enter 等价）', () => {
+    const { handle, seen } = openAndGetItems()
+    const first = document.activeElement as HTMLElement
+    first.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+    assert.deepEqual(seen, ['auto'])
+    handle.destroy()
+  })
+
+  it('搜索框里 Escape 关闭面板', () => {
+    const { handle, input } = openAndGetItems()
+    input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    assert.equal(document.querySelector('.imt-search-box'), null, '面板应关闭')
+    handle.destroy()
+  })
+
+  it('文档级 Escape 关闭面板并让触发器获得焦点', () => {
+    const { handle, container } = openAndGetItems()
+    const box = container.querySelector('.select-languages-box') as HTMLElement
+    document.dispatchEvent(
+      new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    )
+    assert.equal(document.querySelector('.imt-search-box'), null)
+    assert.equal(document.activeElement, box, '焦点应回到触发器')
+    handle.destroy()
+  })
+})
