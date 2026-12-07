@@ -320,3 +320,47 @@ describe('选择器词法（escapeAt / identEnd / attrEnd）的转义分支', ()
     assert.equal(accept(`${many}=>a`), false)
   })
 })
+
+describe('planForRule 的容器关系与预算异常', () => {
+  it('多个 flatNodes 没有共同最近容器 ⇒ no_match', () => {
+    const dom = new JSDOM(
+      '<!doctype html><body><nav><a href="#">A</a></nav><section><a href="#">B</a></section></body>',
+    )
+    ;(globalThis as Record<string, unknown>).Node = dom.window.Node
+    ;(globalThis as Record<string, unknown>).Element = dom.window.Element
+    const nav = dom.window.document.querySelector('nav')!
+    const section = dom.window.document.querySelector('section')!
+    const flat = [...dom.window.document.querySelectorAll('a')] as never[]
+    const out = computeGroupingPlan(flat, [nav, section], ['nav=>a'])
+    // `planForRule` 在「容器不一致」时返回 no_match ⇒ 最终落到 keep / unknown，
+    // 两者都表示「不切分」（关键是不能报 split）。
+    assert.notEqual(out.status, 'split')
+  })
+
+  it('容器不覆盖候选 root ⇒ no_match（走 keep/unknown）', () => {
+    const dom = new JSDOM(
+      '<!doctype html><body><nav><a href="#">A</a><a href="#">B</a></nav><div id="outside">X</div></body>',
+    )
+    ;(globalThis as Record<string, unknown>).Node = dom.window.Node
+    ;(globalThis as Record<string, unknown>).Element = dom.window.Element
+    const nav = dom.window.document.querySelector('nav')!
+    const outside = dom.window.document.getElementById('outside')!
+    const flat = [...nav.querySelectorAll('a')] as never[]
+    // rootNodes 里放一个容器外的节点
+    const out = computeGroupingPlan(flat, [nav, outside], [])
+    assert.equal(out.status, 'keep')
+  })
+
+  it('非法选择器在匹配时抛错 ⇒ 被 MatchBudget 捕获成 unknown', () => {
+    const dom = new JSDOM(
+      '<!doctype html><body><nav><a href="#">A</a><a href="#">B</a></nav></body>',
+    )
+    ;(globalThis as Record<string, unknown>).Node = dom.window.Node
+    ;(globalThis as Record<string, unknown>).Element = dom.window.Element
+    const nav = dom.window.document.querySelector('nav')!
+    const flat = [...nav.querySelectorAll('a')] as never[]
+    // `.a[[` 能通过 parseRule 的词法（`[` 走 attrEnd），但 element.matches 会抛
+    const out = computeGroupingPlan(flat, [nav], ['nav=>a[bad'])
+    assert.ok(['keep', 'unknown'].includes(out.status), '不应抛到调用方')
+  })
+})
