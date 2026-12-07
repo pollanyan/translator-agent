@@ -4,6 +4,48 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.388 — 2026-12-07
+
+fix(tooling): 对比采集器认不出扩展 id ⇒ 报「未找到扩展的 service worker」（真实缺陷）。
+
+### 缺陷
+
+`tests/comparison/collect.ts` 的 `findExtensionId()` 靠**快捷键**区分「原版 / 本项目」：
+`toggleTranslateTheWholePage` 在原版是 `Alt+W`、在本项目是 `Alt+Shift+W`。
+但取键值的路径一直是坏的：
+
+```ts
+await page.goto(`chrome-extension://${id}/manifest.json`)
+const manifest = JSON.parse(await page.evaluate(() => document.body.innerText))
+commands = manifest.commands ?? {}     // ← Chrome 在此 URL 下**剥离 suggested_key**
+```
+
+实测返回的 `commands` **只有键名、没有键值** ⇒ 两个判据都拿到 `undefined` ⇒
+`findExtensionId` 返回 `undefined` ⇒ 走 `installExtension` 另起实例 ⇒ 那个实例的
+SW 很快被销毁 ⇒ **报「未找到扩展的 service worker」，所有对比组合全失败**。
+
+### 修复
+
+新增 `readLiveShortcuts()`：打开扩展页（`options.html` / `popup.html`），
+在**扩展上下文**里调 `chrome.commands.getAll()` 拿真实绑定键值。
+新增 `normalizeShortcut()`：把 macOS 平台符号（`⌥⇧W`）和英文（`Alt+Shift+W`）
+归一化成同一形式再比 —— 否则两者永远不相等。
+
+### 验证
+
+```
+[find-ext] ljedhm… liveKey= Alt+Shift+W side= ours        ← 修复前 liveKey=undefined
+```
+
+`npm test` **2636/2636**；lint / tsc 全绿。
+
+### 附带更正：e2e 可在本机复跑
+
+HANDOFF 长期写着「e2e 无法在本机复跑」，实际原因是我一直用错环境变量名
+（写成 `BROWSER_PATH`，正确的是 **`CHROME_PATH`**）。用 CFT 131 + `CHROME_PATH`
+实测 **54 个 e2e 用例单跑/串行全过**（含 1 个并发抖动，单跑 3/3 稳定）。
+这份「e2e 跑不了」的错误认知直接导致前几轮把精力放在了补单测覆盖率上。
+
 ## 0.0.387 — 2026-12-07
 
 test: 补 `long-break.ts` 的标点族 / 缩略词 / 错误兜底分支（8 条）。

@@ -1292,7 +1292,37 @@ async function installExtension(
 function isOursTranslateCommand(commands: Record<string, unknown>): boolean {
   const command = commands.toggleTranslateTheWholePage as
     { suggested_key?: { default?: string } } | undefined
-  return command?.suggested_key?.default === 'Alt+Shift+W'
+  return normalizeShortcut(command?.suggested_key?.default) === 'alt+shift+w'
+}
+
+/**
+ * 把 Chrome 返回的快捷键归一化成小写英文形式。
+ *
+ * ⚠️ 2026-12-07 实测（CFT 131 / macOS）：`chrome.commands.getAll()` 返回的是
+ * **平台符号**（`⌥⇧W` = Option+Shift+W、`⇧` = Shift、`⌘` = Command、`⌃` = Control），
+ * 而 manifest 的 `suggested_key.default` 是英文（`Alt+Shift+W`）。两者直接比字符串
+ * **永远不相等** ⇒ 采集器认不出扩展 id ⇒ 后续走 `installExtension` 另起实例
+ * （那个实例的 SW 很快被销毁）⇒ 报「未找到扩展的 service worker」。
+ *
+ * 这个缺陷此前一直没暴露，是因为采集器走的是 `chrome-extension://<id>/manifest.json`
+ * 那条路 —— **Chrome 在通过该 URL 读取时会剥离 `commands[*].suggested_key`**
+ * （实测：返回的 `commands` 只有键名，没有键值）⇒ 两个判据都拿到 `undefined`。
+ */
+function normalizeShortcut(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  const symbols: Record<string, string> = {
+    '⌥': 'alt+',
+    '⌘': 'cmd+',
+    '⇧': 'shift+',
+    '⌃': 'ctrl+',
+  }
+  return value
+    .replace(/[⌥⌘⇧⌃]/g, (s) => symbols[s] ?? s)
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/command/g, 'cmd')
+    .replace(/option/g, 'alt')
+    .replace(/control/g, 'ctrl')
 }
 
 /**
@@ -1304,8 +1334,7 @@ function isOursTranslateCommand(commands: Record<string, unknown>): boolean {
 function isOriginalTranslateCommand(commands: Record<string, unknown>): boolean {
   const command = commands.toggleTranslateTheWholePage as
     { suggested_key?: { default?: string } } | undefined
-  const key = command?.suggested_key?.default
-  return typeof key === 'string' && key.toUpperCase() === 'ALT+W'
+  return normalizeShortcut(command?.suggested_key?.default) === 'alt+w'
 }
 
 /**
@@ -1337,6 +1366,46 @@ async function extensionIdsFromWebUI(browser: Browser): Promise<string[]> {
   }
 }
 
+/**
+ * 从扩展页读 `chrome.commands.getAll()` 里 `toggleTranslateTheWholePage` 的**真实键位**。
+ *
+ * 为什么需要它：`chrome-extension://<id>/manifest.json` 拿到的 `commands` **不含
+ * `suggested_key`**（Chrome 剥离），而 manifest 文件本身是有键值的。MV3 扩展页
+ * 里 `chrome.commands.getAll()` 返回 `{name, shortcut}`，`shortcut` 在 macOS 上是
+ * **平台符号**（`⌥⇧W`）⇒ 由 `normalizeShortcut()` 归一化后再比。
+ *
+ * @returns 归一化后的键位串（如 `alt+shift+w`）；取不到时返回 `undefined`。
+ */
+async function readLiveShortcuts(
+  browser: Browser,
+  extensionId: string,
+): Promise<string | undefined> {
+  for (const relative of ['options.html', 'popup.html']) {
+    const page = await browser.newPage()
+    try {
+      await page.goto(`chrome-extension://${extensionId}/${relative}`, {
+        waitUntil: 'domcontentloaded',
+        timeout: 10_000,
+      })
+      const shortcut = await page.evaluate(async () => {
+        const api = (
+          globalThis as { chrome?: { commands?: { getAll?: () => Promise<unknown[]> } } }
+        ).chrome?.commands
+        if (!api?.getAll) return undefined
+        const all = (await api.getAll()) as { name?: string; shortcut?: string }[]
+        const hit = all.find((item) => item.name === 'toggleTranslateTheWholePage')
+        return hit?.shortcut || undefined
+      })
+      if (shortcut) return normalizeShortcut(shortcut)
+    } catch {
+      // 换下一个候选页
+    } finally {
+      await page.close().catch(() => undefined)
+    }
+  }
+  return undefined
+}
+
 async function findExtensionId(browser: Browser, side: Side): Promise<string | undefined> {
   const ids = new Set<string>()
   for (const target of browser.targets()) {
@@ -1357,6 +1426,23 @@ async function findExtensionId(browser: Browser, side: Side): Promise<string | u
       commands = {}
     } finally {
       await page.close().catch(() => undefined)
+    }
+    // ⚠️ 2026-12-07：`chrome-extension://<id>/manifest.json` **不返回
+    //    `commands[*].suggested_key`**（Chrome 剥离），上面的 `commands` 只有键名
+    //    ⇒ 两个判据都拿不到键值、都返回 false ⇒ id 找不到 ⇒ 走 `installExtension`
+    //    另起实例（SW 很快被销毁）⇒ 报「未找到扩展的 service worker」。
+    //    ⇒ 改用扩展页里的 `chrome.commands.getAll()` 拿**真实绑定的键值**。
+    if (
+      !commands.toggleTranslateTheWholePage ||
+      !('suggested_key' in (commands.toggleTranslateTheWholePage as object))
+    ) {
+      const live = await readLiveShortcuts(browser, id)
+      if (live) {
+        commands = {
+          ...commands,
+          toggleTranslateTheWholePage: { suggested_key: { default: live } },
+        }
+      }
     }
     // 2026-11-27 品牌改名：判据改用「只有我们才有的命令按键」（见 isOursTranslateCommand）。
     if (side === 'ours' && isOursTranslateCommand(commands)) return id
