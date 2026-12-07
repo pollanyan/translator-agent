@@ -4,6 +4,55 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.392 — 2026-12-07
+
+fix(tooling): **对比采集器首次跑通**（此前所有组合全失败）。
+
+### 真正的根因（最小复现定位）
+
+脱离采集器写最小脚本，对**同一个本地页面、同一个扩展**做对照：
+
+| 配置方式 | 翻译结果 |
+|---|---|
+| `chrome.storage.local.set({immersiveTranslateConfig: …})` | ❌ 0 wrapper |
+| 直接向 content 发 `translate:start` | ❌ 0 wrapper |
+| **扩展页发 `config:set` → background → `translate:page`** | ✅ **1 wrapper / 8 秒** |
+
+原因：background 与 content **各自缓存配置**，只改 storage 不会让它们重读；
+`config:set` 才会让 background 主动刷新并广播。这才是真实用户路径（popup 改配置就走它）。
+
+### 三处修复
+
+1. **`configureOurs()` 改走 `config:set`**（从扩展页发，不能在 SW 里发 ——
+   SW 发给自己的消息没有接收端，实测报 `Receiving end does not exist`）；
+2. **不再 `chrome.runtime.reload()`** —— `config:set` 已生效，reload 只会引入
+   「SW 需要重新唤醒」的时序不稳（这也解释了「卡点每次不同」）；
+3. **不再「排除旧 target 重取 SW」** —— 没有 reload 时 SW 还是同一个，
+   排除旧 target 会把**唯一活着的 SW** 排除掉 ⇒ 误报「未找到扩展的 service worker」。
+   （原版分支的注释早就写明这个坑，本项目分支漏改。）
+
+### 实测结果（`--snapshot --page=P1 --side=ours`，退出码 0）
+
+| 组合 | 译文段落 | 可见块 |
+|---|---|---|
+| C1 双语×Google | **164** | 186 |
+| C2 双语×Bing | **164** | 186 |
+| C3 仅译文×Google | 11 | 186 |
+| C4 仅译文×Bing | 13 | 186 |
+
+结果文件写入 `tests/comparison/results/snapshot/chrome/*.ours.json`，译文真实
+（如 `开发版` / `开发者` / `Python 非正式入门`）。
+
+### 顺带发现的线索
+
+in-place 还原时日志出现 `[imt-inplace] {"reason":"node count mismatch",
+sourceCount:3, targetCount:2 …}`（如 `3.1.2. Text¶` 这类带 section-number 的标题）。
+**已记录，下一步查**。
+
+### 验证
+
+`npm test` **2636/2636**；lint / tsc 全绿；采集退出码 **0**。
+
 ## 0.0.391 — 2026-12-07
 
 fix(tooling): 采集器挂死不再无限等待 + 超时后清理 CFT 进程（实测残留归 0）。

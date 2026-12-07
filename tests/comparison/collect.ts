@@ -403,30 +403,74 @@ async function configureOriginal(worker: WebWorker, engine: Engine, mode: Mode):
 }
 
 /** 设置本项目的用户配置。 */
-async function configureOurs(worker: WebWorker, engine: Engine, mode: Mode): Promise<void> {
-  await workerEval(
-    worker,
-    async (patch: Record<string, unknown>) => {
-      await chrome.storage.local.set({ immersiveTranslateConfig: patch })
-    },
-    {
-      translationService: engine,
-      translationMode: mode,
-      targetLanguage: 'zh-CN',
-      translationPosition: 'after',
-    },
-  )
-  // **重启扩展**：unpacked 扩展的 service worker 与 content script
-  // 都**缓存着构建产物** —— 重新 `npm run build` 之后不重启，
-  // 浏览器里跑的还是旧代码（2026-11-01 实测踩到）。
-  // 重启后 SW 换新 → 调用方要排除旧 target 再取。
+async function configureOurs(
+  browser: Browser,
+  worker: WebWorker,
+  engine: Engine,
+  mode: Mode,
+): Promise<void> {
+  /**
+   * ⚠️ 2026-12-07 实测（CFT 131）：**直接写 `chrome.storage.local` 不生效**。
+   *
+   * 对照实验（同一个本地页面、同一个扩展）：
+   * | 方式 | 结果 |
+   * |---|---|
+   * | `chrome.storage.local.set({immersiveTranslateConfig: …})` | 0 wrapper（内存态没刷新）|
+   * | 直接向 content 发 `translate:start` | 0 wrapper |
+   * | **`config:set` → background → `translate:page`** | **1 wrapper，8 秒** |
+   *
+   * 原因：background 与 content 各自缓存配置，只改 storage 不会让它们重读。
+   * 走 `config:set` 时 background 会**主动刷新自己的状态并广播**，这才是真实用户路径
+   * （popup 改配置就是这么走的）。
+   */
+  /**
+   * ⚠️ **必须从扩展页发**，不能在 SW 里 `chrome.runtime.sendMessage` ——
+   * SW 发给自己的消息没有接收端（实测报
+   * `Could not establish connection. Receiving end does not exist`）。
+   * 扩展页（`options.html`）发 `chrome.runtime.sendMessage({type:'config:set'})`
+   * 能直达 background —— 正是最小复现里成功的那条路径（8 秒出 1 个 wrapper）。
+   */
+  const extensionId = new URL(worker.url()).host
+  const proxy = await browser.newPage().catch(() => null)
+  let result = 'skipped:no-page'
+  if (proxy) {
+    try {
+      await proxy.goto(`chrome-extension://${extensionId}/options.html`, {
+        waitUntil: 'domcontentloaded',
+        timeout: 15_000,
+      })
+      result = (await proxy.evaluate(
+        async (patch: Record<string, unknown>) => {
+          const response = (await chrome.runtime.sendMessage({
+            type: 'config:set',
+            payload: { patch },
+          })) as { ok?: boolean; error?: { message?: string } } | undefined
+          return response?.ok === true ? 'ok' : `fail:${response?.error?.message ?? 'unknown'}`
+        },
+        {
+          translationService: engine,
+          translationMode: mode,
+          targetLanguage: 'zh-CN',
+          translationPosition: 'after',
+        },
+      )) as string
+    } finally {
+      await proxy.close().catch(() => undefined)
+    }
+  }
+  console.log('[collect] 我们侧配置（config:set via 扩展页）：', result)
+
+  /**
+   * **不再 reload 扩展**。
+   *
+   * 旧实现写 storage 后 `chrome.runtime.reload()`，靠「新 SW 读新配置」生效。
+   * 但实测 reload 后 SW 需要重新唤醒，而唤醒期间采集已经在跑 ⇒ 时序不稳
+   * （也是「卡点每次不同」的来源之一）。改用 `config:set` 后**不需要 reload**。
+   *
+   * 保留开关供 A/B 取证：`COLLECT_RESTART_AFTER_CONFIG=1` 时走「重启实例」路径。
+   */
   if (process.env.COLLECT_RESTART_AFTER_CONFIG === '1') {
     console.log('[collect] 重启实例路径：跳过本项目 SW reload')
-  } else {
-    await workerEval(worker, () => {
-      setTimeout(() => chrome.runtime.reload(), 100)
-    })
-    await new Promise((resolve) => setTimeout(resolve, 3000))
   }
 }
 
@@ -1812,26 +1856,15 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
     let worker = await serviceWorker(instance, myExtensionId)
 
     if (side === 'ours') {
-      // 扩展重启后 service worker 会换新 → 排除旧的 target 再取
-      const oldTargetId = targetIdOf(
-        instance
-          .targets()
-          .find(
-            (item) =>
-              item.type() === 'service_worker' &&
-              item.url().startsWith('chrome-extension://') &&
-              item.url().includes(myExtensionId),
-          ),
-      )
-      await configureOurs(worker, engine, mode)
-      // ⚠️ **重启后要再叫醒一次**（2026-11-03 实测）：
-      // `chrome.runtime.reload()` 把 SW 干掉后，**没人叫它就不醒**
-      // → target 列表里只剩那个已死的旧 target → evaluate 挂到 protocolTimeout。
-      // 重启实例路径没有 reload ⇒ 不能排除「唯一活着的 SW」（会误报找不到 SW）。
-      if (!restartAfterConfig) {
-        await wakeUpExtension(instance, myExtensionId)
-        worker = await serviceWorker(instance, myExtensionId, oldTargetId)
-      }
+      await configureOurs(instance, worker, engine, mode)
+      // ⚠️ 2026-12-07：**不再重新取 SW**。
+      //
+      // 旧流程是「写 storage → `chrome.runtime.reload()` → SW 换新 → 排除旧 target
+      // 再取」。现在改成 `config:set`（background 主动刷新状态，无需 reload），
+      // SW 还是同一个 ⇒ 这里若照旧「排除旧 target 再找」，会把**唯一活着的 SW**
+      // 排除掉 → 误报「未找到扩展的 service worker」（实测就是这条）。
+      // 原版分支的注释（下面 1893-1894 行）早就写明了这个坑，本项目分支漏改。
+      void restartAfterConfig
     } else {
       // 扩展重启后 service worker 会换新 → 排除旧的 target 再取
       const oldTargetId = targetIdOf(
