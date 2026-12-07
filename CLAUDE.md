@@ -236,6 +236,35 @@ npm i --registry=https://registry.npmmirror.com
 > 旧记录「三项均 ≥90%、55/55 进分母」是 **55 个文件时代**的结论，规模翻倍后已不适用。
 > 以最近一次 `npm run coverage:src` 复验为准。
 
+⚠️ **2026-12-07 复核：上面的数字已过时。** 当前（v0.0.370）c8 跨进程合并实测：
+
+| 指标 | 值         |
+| ---- | ---------- |
+| 行   | **94.67%** |
+| 分支 | **83.51%** |
+| 函数 | **92.51%** |
+
+`npm run coverage:src`（node 原生）与 c8 的差异来自**同名模块只保留一个加载实例**
+—— `src/ui/options/index.ts` 被 20+ 个测试文件各自 import 时，node 原生只保留最后
+一个进程的数据（实测该文件 node 原生 60.67% vs c8 86.12%）。
+
+⇒ **要拿真实覆盖率，用 c8**：
+
+```sh
+npx c8 --reporter=json-summary --reporter=text-summary \
+  --include='src/**/*.ts' --exclude='tests/**' --exclude='tools/**' --exclude='scripts/**' \
+  node --test $(fd -e ts . tests -t f | rg '\.test\.ts$' | rg -v '^tests/e2e/')
+```
+
+2026-12-07 仍 < 95% 的 10 个文件：`background/index.ts` 83.89、
+`ui/options/index.ts` 86.12、`ui/options-modern/index.ts` 88.55、
+`content/index.ts` 90.69、`ui/popup/index.ts` 91.41、`content/long-break.ts` 92.52、
+`content/dynamic-queue.ts` 93.84、`content/paragraph-grouping.ts` 94.36、
+`ui/options-modern/general-layout.ts` 94.91、`content/dynamic-rescan.ts` 94.98。
+其余 **105 / 115** 个文件已达 95%+；五个入口型大文件（`background` /
+`options` / `options-modern` / `content` / `popup`）剩余行集中在
+「真实浏览器才发生的时序 / 样式」分支。
+
 ⚠️ `--test-coverage-include` 名字有误导性：它不是「强制纳入全部源码」。
 2026-11-12 补测的实质突破是**让 8 个 MV3 浏览器入口真正被单测加载** ——
 用 `tests/entry/mock-env.ts` 的 chrome + jsdom 桩捕获 `onMessage` 监听器，
