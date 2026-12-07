@@ -154,6 +154,10 @@ describe('译文显示样式配置贯通', () => {
     assert.ok(spinner.querySelector('.immersive-translate-loading-spinner'))
     assert.equal(none.querySelector('.immersive-translate-loading-spinner'), null)
     assert.equal(text.querySelector('.immersive-translate-loading-spinner'), null)
-    assert.ok(text.textContent?.includes('…'))
+    // 原版 `loadingTheme="text"` 用 CSS `:before { content: "..." }` 出三个点
+    // ⇒ 元素带 `immersive-translate-loading-text` 类，DOM 里**没有**文本。
+    const textInner = text.querySelector('.immersive-translate-loading-text')
+    assert.ok(textInner, 'text 主题应带 loading-text 类')
+    assert.equal(textInner!.textContent, '', '三个点由 CSS 生成，不在 DOM 里')
   })
 })

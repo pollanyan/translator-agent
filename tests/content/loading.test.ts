@@ -12,6 +12,7 @@ import {
   clearAllLoading,
   clearLoadingByIds,
   createLoadingElement,
+  LOADING_TEXT_CLASS,
   isLoadingElement,
   LOADING_ATTR,
   LOADING_SPINNER_CLASS,
@@ -62,6 +63,25 @@ describe('createLoadingElement：原版 Qm() 的 DOM 契约', () => {
     assert.ok(spinner, '应有 spinner 子元素')
     assert.ok(spinner!.classList.contains('notranslate'))
     assert.equal(spinner!.tagName, 'FONT')
+  })
+
+  // 原版 `loadingTheme="text"`：元素带 `immersive-translate-loading-text` 类，
+  // 三个点由 CSS `:before { content: "..." }` 生成（`styles/inject.css`），
+  // **不是** DOM 文本节点。此前本项目直接塞 `'…'` 文本，类名与字符都不对。
+  it('theme="text"：带 loading-text 类、由 CSS 生成三个点（不塞文本）', () => {
+    const element = createLoadingElement('9', 'zh-CN', 'text')
+    const text = element.querySelector(`.${LOADING_TEXT_CLASS}`)
+    assert.ok(text, '应有 loading-text 子元素')
+    assert.equal(text!.tagName, 'FONT')
+    assert.ok(text!.classList.contains('notranslate'))
+    assert.equal(text!.textContent, '', '三个点必须由 CSS 生成，DOM 里不该有文本')
+  })
+
+  it('theme="none"：只留 NBSP 占位，无 spinner / text 子元素', () => {
+    const element = createLoadingElement('8', 'zh-CN', 'none')
+    assert.ok(element.textContent?.includes('\u00a0'))
+    assert.equal(element.querySelector(`.${LOADING_SPINNER_CLASS}`), null)
+    assert.equal(element.querySelector(`.${LOADING_TEXT_CLASS}`), null)
   })
 
   it('isLoadingElement 只认带 loading 属性的元素', () => {

@@ -42,6 +42,9 @@ export const TARGET_WRAPPER_CLASS = 'immersive-translate-target-wrapper'
 /** 原版 `KNe()`：`immersive-translate-loading-spinner`（默认 theme）。 */
 export const LOADING_SPINNER_CLASS = 'immersive-translate-loading-spinner'
 
+/** 原版 `loadingTheme="text"` 的类名：三个点由 CSS `:before` 生成。 */
+export const LOADING_TEXT_CLASS = 'immersive-translate-loading-text'
+
 /** loading 元素的 `id` 前缀（避免与页面已有 id 冲突）。 */
 const ID_PREFIX = 'imt-loading-'
 
@@ -100,7 +103,17 @@ export function createLoadingElement(
   // 原版 `RL()`：`&#160; <font class="immersive-translate-loading-spinner notranslate"></font>`
   element.appendChild(document.createTextNode('\u00a0 '))
   if (theme === 'text') {
-    element.appendChild(document.createTextNode('…'))
+    // 原版 `loadingTheme="text"` 走的是 **CSS `:before`**，不是 DOM 文本节点：
+    // ```css
+    // .immersive-translate-loading-text:before { content: "..." }
+    // ```
+    // （`styles/inject.css`）⇒ 元素必须带 `immersive-translate-loading-text` 类，
+    // 三个点由 CSS 生成。此前本项目直接往元素里塞 `'…'` 文本节点
+    // ⇒（1）类名缺失、CSS 规则永不命中；（2）字符是单省略号而非三个点，
+    // 与原版 DOM 结构及渲染结果都不一致。
+    const text = document.createElement('font')
+    text.classList.add(LOADING_TEXT_CLASS, 'notranslate')
+    element.appendChild(text)
     return element
   }
   const spinner = document.createElement('font')

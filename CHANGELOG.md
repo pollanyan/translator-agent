@@ -4,6 +4,27 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.407 — 2026-12-08
+
+修 `loadingTheme="text"` 的实现：原版走 CSS `:before`，本项目塞的是文本节点。
+
+- **原版证据**（`styles/inject.css`）：
+  ```css
+  .immersive-translate-loading-text:before { content: "..." }
+  ```
+  ⇒ `loadingTheme="text"` 时 loading 元素**带 `immersive-translate-loading-text` 类**，
+  三个点由 **CSS `:before` 生成**，DOM 里没有文本。
+- **此前实现**：直接往 loading 元素里塞 `'…'`（单省略号）文本节点 ⇒
+  （1）`loading-text` 类缺失、我方 CSS 里那条 `:before` 规则永不命中；
+  （2）字符是单省略号而非三个点；DOM 结构与渲染结果都与原版不同。
+- **修复**：`theme === 'text'` 时追加
+  `<font class="immersive-translate-loading-text notranslate">`（空元素），
+  新增常量 `LOADING_TEXT_CLASS`。
+- **测试**：`loading.test.ts` 新增 2 条（text / none 主题的 DOM 契约）；
+  更新 `display-style.test.ts` 里 1 条断言旧 `'…'` 文本的用例。
+  **已验证回退修复后该用例失败（15/1）、恢复后通过（16/16）。**
+- **回归**：完整单测 **2645/2645**（+2）；13 步门禁 + 双 tsc 全绿。
+
 ## 0.0.406 — 2026-12-08
 
 补齐 DeepL 请求体缺失的 `tag_handling` / `model_type`（影响富文本译文质量）。

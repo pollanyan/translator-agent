@@ -25850,3 +25850,69 @@ let m = { text, source_lang: Ig.get(r) || "auto", target_lang: Ig.get(n) || n,
 与原版 Gemini 协议一致（`tests/background/services/ai-translate.test.ts` 已有 8 条覆盖，
 含 `[[pN]]` 标记协议、`candidates` 各层缺失的解析边界）。Claude 走 OpenAI 兼容路径，
 由 `ai.ts` 统一构造。**两者未发现字段缺失。**
+
+
+## F-320 · `loadingTheme="text"` 用文本节点代替 CSS `:before`（v0.0.407）
+
+### 怎么发现的
+
+核对 loading 元素生命周期时，把原版 `Af()`（loading 构建）与本项目
+`createLoadingElement()` 逐项对照：
+
+| 原版 `Af(e, t, n)` | 本项目 |
+|---|---|
+| `createElement(targetWrapperTag)` | `createElement('font')` ✅ |
+| `classList.add('notranslate', jt)` | `classList.add('notranslate', TARGET_WRAPPER_CLASS)` ✅ |
+| `setAttribute('translate','no')` / `('lang', targetLanguage)` | ✅ |
+| `ei(i, UD, t.toString(), true)` | `setAttribute(LOADING_ATTR, id)` ✅ |
+| `append(sanitize(UN(e)))` | 按 theme 分支 |
+
+最后一行是关键：原版 `UN(e)` 产出
+`` `${'&#160;'} <${tag} class="${q}-loading-${loadingTheme} notranslate"></${tag}>` ``
+—— **类名随 `loadingTheme` 变化，内容为空**。
+
+### 原版 CSS 决定三者的外观
+
+```css
+.immersive-translate-loading-spinner { /* 旋转动画 */ }
+.immersive-translate-loading-text:before { content: "..." }
+/* none ⇒ 不命中任何规则 ⇒ 只剩 NBSP 占位 */
+```
+
+⇒ 三个点由 **CSS `:before`** 生成，DOM 里**不该有文本节点**。
+
+### 此前实现
+
+```ts
+if (theme === 'text') {
+  element.appendChild(document.createTextNode('…'))   // ← 错两处
+  return element
+}
+```
+
+1. **类名缺失**：没加 `immersive-translate-loading-text` ⇒ 我方 `inject.css:490`
+   那条 `:before` 规则**永不命中**（CSS 在、但没有元素带这个类）；
+2. **字符不对**：单省略号 `'…'` vs 原版的三个点 `'...'`。
+
+### 修复
+
+```ts
+if (theme === 'text') {
+  const text = document.createElement('font')
+  text.classList.add(LOADING_TEXT_CLASS, 'notranslate')   // immersive-translate-loading-text
+  element.appendChild(text)
+  return element
+}
+```
+
+新增常量 `LOADING_TEXT_CLASS`（紧邻已有的 `LOADING_SPINNER_CLASS`）。
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| 新增 `theme="text"` 用例 | ✅ 子元素带 `loading-text` 类、`textContent` 为空 |
+| 新增 `theme="none"` 用例 | ✅ 无 spinner / text 子元素，只留 NBSP |
+| 测试有效性 | 回退修复 ⇒ **15 pass / 1 fail**；恢复 ⇒ 16/16 |
+| `display-style.test.ts` 旧断言 | 更新（原先断言 `'…'` 文本）|
+| 完整单测 | **2645/2645**（原 2643 + 2）|
