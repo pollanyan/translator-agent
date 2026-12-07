@@ -325,3 +325,68 @@ describe('scanParagraphs 的 onIgnoreElement 回调（原版 onIgnoreElement）'
     assert.equal(ignored.length, 0)
   })
 })
+
+describe('不注入 observer 时走全局构造器分支', () => {
+  it('全局有 ResizeObserver / IntersectionObserver ⇒ 用它们（不注入也能工作）', () => {
+    const originalResize = (globalThis as Record<string, unknown>).ResizeObserver
+    const originalIntersection = (globalThis as Record<string, unknown>).IntersectionObserver
+    let resizeCalls = 0
+    let intersectionCalls = 0
+    ;(globalThis as Record<string, unknown>).ResizeObserver = class {
+      constructor(cb: (entries: { target: Element }[]) => void) {
+        resizeCalls += 1
+        ;(this as { cb?: unknown }).cb = cb
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    ;(globalThis as Record<string, unknown>).IntersectionObserver = class {
+      constructor(cb: (entries: { target: Element; isIntersecting: boolean }[]) => void) {
+        intersectionCalls += 1
+        ;(this as { cb?: unknown }).cb = cb
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    try {
+      const element = makeElement()
+      let revealed = 0
+      const watcher = createIgnoredElementWatcher({
+        isStillHidden: () => false,
+        onRevealed: () => {
+          revealed += 1
+        },
+        maxRechecks: 1,
+      })
+      watcher.observe(element)
+      assert.ok(resizeCalls > 0, '应实例化全局 ResizeObserver')
+      assert.ok(intersectionCalls > 0, '应实例化全局 IntersectionObserver')
+      watcher.dispose()
+      assert.equal(revealed, 0)
+    } finally {
+      ;(globalThis as Record<string, unknown>).ResizeObserver = originalResize
+      ;(globalThis as Record<string, unknown>).IntersectionObserver = originalIntersection
+    }
+  })
+
+  it('全局没有这两个构造器 ⇒ 降级为 null，仍能 observe / dispose', () => {
+    const originalResize = (globalThis as Record<string, unknown>).ResizeObserver
+    const originalIntersection = (globalThis as Record<string, unknown>).IntersectionObserver
+    delete (globalThis as Record<string, unknown>).ResizeObserver
+    delete (globalThis as Record<string, unknown>).IntersectionObserver
+    try {
+      const element = makeElement()
+      const watcher = createIgnoredElementWatcher({
+        isStillHidden: () => true,
+        onRevealed: () => {},
+      })
+      assert.doesNotThrow(() => watcher.observe(element))
+      assert.doesNotThrow(() => watcher.dispose())
+    } finally {
+      ;(globalThis as Record<string, unknown>).ResizeObserver = originalResize
+      ;(globalThis as Record<string, unknown>).IntersectionObserver = originalIntersection
+    }
+  })
+})
