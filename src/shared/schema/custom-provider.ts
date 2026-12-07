@@ -25,12 +25,39 @@ export type ModelCatalogEntry = z.infer<typeof modelCatalogEntrySchema>
 /**
  * 自定义模型 API 提供商记录。
  *
- * SPEC §4.2：Provider ID 以小写字母开头；用于在请求中唯一标识该提供商，
- * 并用于派生凭据名（如 `acme-gateway`）。
+ * SPEC §4.2：Provider ID 用于在请求中唯一标识该提供商，并用于派生凭据名
+ * （如 `acme-gateway`）。
+ *
+ * **2026-12-07 用户要求放开命名限制**（原话：「只要合法的命名就让通过」）：
+ * 此前强制 `/^[a-z][a-z0-9-]*$/`（必须以小写字母开头），自定义服务被拒；
+ * 现在只拒绝**非法**命名——空串、纯空白、含控制字符、含引号 / 反引号 /
+ * 控制符等会破坏凭据名与请求头的字符。大小写、汉字、下划线、点号等均可。
  */
+export const CUSTOM_PROVIDER_ID_PATTERN = /^[^\s"'`\\/]+$/u
+
+/**
+ * Provider ID 是否合法。
+ *
+ * 规则：非空、无空白、无引号 / 反引号 / 反斜杠 / 斜杠、无控制字符。
+ * ⚠️ 控制字符用 `charCodeAt` 判（不在正则里写字面量，避免 `no-control-regex`
+ * 与「正则可读性」两个问题）；大小写、汉字、下划线、点号、数字开头一律放行。
+ */
+export function isValidCustomProviderId(id: string): boolean {
+  if (!id) return false
+  if (!CUSTOM_PROVIDER_ID_PATTERN.test(id)) return false
+  for (let i = 0; i < id.length; i += 1) {
+    const code = id.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) return false
+  }
+  return true
+}
+
 export const customProviderSchema = z.looseObject({
-  /** Provider ID，以小写字母开头。 */
-  providerId: z.string().regex(/^[a-z][a-z0-9-]*$/, 'Provider ID 必须以小写字母开头。'),
+  /** Provider ID：非空、无空白、无控制字符（允许大小写 / 汉字 / 下划线 / 点号）。 */
+  providerId: z
+    .string()
+    .min(1, 'Provider ID 不能为空。')
+    .refine(isValidCustomProviderId, 'Provider ID 含非法字符（空白 / 引号 / 控制字符）。'),
   /** UI 显示名称。 */
   displayName: z.string().optional(),
   /** API 地址（必填）。 */

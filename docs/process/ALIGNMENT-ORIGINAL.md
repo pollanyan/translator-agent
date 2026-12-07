@@ -24558,3 +24558,194 @@ function l7(e, t, r, n, a = !1, o = {}) {
 原版 19 处里：主机探测（多个）、请求超时（1）、批量调度（1）、
 fetch polyfill 的 signal 转发（多个）。我方 3 处覆盖了**同样的核心能力**
 （超时 + 取消），只是没有「多主机逐个探测」那部分。
+
+---
+
+## F-330 · 扫描器缺 `translate="no"` / `.notranslate` 判据（v0.0.355）
+
+### 原版证据
+
+原版扫描过滤器 `WHe(e, t, n)`（`content_main.js`，即旧注释里的 `M9()`）：
+
+```js
+function WHe(e, t, n) {
+  if (!(e.nodeType === ELEMENT || e.nodeType === TEXT) || e.nodeType === ELEMENT && kM(e, HD, !0)) return !0
+  if (e.nodeType === ELEMENT && kM(e, ND)) return !1
+  let { stayOriginalTags: r, excludeTags: i } = t, o = []
+  return n && i && i.length > 0 ? o = i || [] : o = i.filter(a => !r.includes(a)),
+    !!(e.nodeType === ELEMENT && (e.getAttribute("translate") === "no" || e.classList.contains("notranslate"))
+       || QHe(e.nodeName, o))
+}
+```
+
+**关键**：`o = i.filter(a => !r.includes(a))` —— `stayOriginalTags` 会先从待排除集合里
+剔除。所以 `<code class="docutils literal notranslate">`（python 文档站实测）
+同时带 `.notranslate` 与 `code`（stayOriginalTags），原版**把它当变量部件保留**
+（`the operators @0# , @1# …`），而不是整块丢掉。
+
+我方此前**完全缺** `translate="no"` / `.notranslate` 这条判据 ⇒ 译文 wrapper
+（`<font class="notranslate" translate="no">`）内层文本进了动态重扫。
+
+### 修复
+
+两处都按原版顺序补齐，**且让 `stayOriginal` 元素豁免**：
+
+| 文件 | 位置 |
+|---|---|
+| `src/content/scanner.ts` | 文本节点分支 + 元素分支 |
+| `src/content/exclude-regexps.ts` | `isExcludedByM9()` |
+
+### 回归拦截
+
+首次实现把 `translate=no` 放在最前面 ⇒ `<code class="notranslate">` 被整棵跳过
+⇒ `scanner.test.ts` 的「命中排除项的保留原文元素」用例 **0 ≠ 1**。
+按原版 `o = i.filter(...)` 的语义改为「stayOriginal 优先」后恢复。
+
+测试：`tests/content/scanner-shadow.test.ts`（4 条）、
+`tests/content/exclude-regexps.test.ts`。
+
+---
+
+## F-331 · Shadow DOM 内的 loading 占位永不清理（v0.0.355）
+
+### 现象
+
+`shadow-dom.html` 的开放影子根里，译文 wrapper 计数 **2 vs 原版 1**。
+第二个不是译文，是**没被清掉的 loading 占位**：
+
+```html
+<font class="notranslate immersive-translate-target-wrapper" translate="no"
+      data-immersive-translate-loading-id="2" id="imt-loading-2">
+  &nbsp; <font class="immersive-translate-loading-spinner notranslate"></font>
+</font>
+```
+
+### 根因
+
+`src/content/loading.ts` 的清理函数用 `document.querySelectorAll`：
+
+```ts
+for (const element of Array.from(document.querySelectorAll(`[${LOADING_ATTR}]`)))
+```
+
+**`querySelectorAll` 不穿透影子根**，而原版遍历器 `il()` 是自建 DFS、
+显式支持 `il(e).shadowRoot`（与 F-327 同一缺口）⇒ 影子树里的 loading 永远清不掉。
+`document.getElementById`（幂等判据）同样不穿透。
+
+### 修复
+
+`src/content/loading.ts` 新增 `queryAllDeep(selector, root)` / `getByIdDeep(id)`，
+三处调用点全部改用它：`showLoadingFor()`（幂等判据）、`clearLoadingByIds()`、
+`clearAllLoading()`。
+
+### 实测
+
+| 指标 | 修复前 | 修复后 | 原版 |
+|---|---:|---:|---:|
+| light DOM wrapper | 2 | **2** | 2 |
+| shadow 内 wrapper | 2 | **1** | 1 |
+
+测试：`tests/content/loading.test.ts` 的「Shadow DOM 内的 loading 清理」3 条。
+
+---
+
+## F-307 更正 · 原版 onboarding 不阻塞翻译（v0.0.355）
+
+此前 F-307 把「原版无法实时翻译」归因为「首启强制 onboarding，未完成前不翻译」。
+**该归因错误**，读原版源码即可否证：
+
+```js
+// background.js · uD()
+chrome.runtime.onInstalled.addListener(e => {
+  if (e.reason === "install") {
+    let s = await tee()                    // 读 onboardingDisplayTime
+    s || (await ree(new Date().toISOString()),
+         chrome.tabs.create({ url: c.toString() }))   // 只是新开一个标签页
+    Op()
+  }
+})
+```
+
+onboarding **只是新装时打开一次引导页**（`onboarding.immersivetranslate.com/.../step-1/`），
+`content_main.js` 里**没有任何「未完成引导就不翻译」的闸门**。
+
+真正的原因是 `content_guard.js` 的动态 ESM import：
+
+```js
+function it(t = "unknown") {
+  const e = runtime.getURL("content_main.js")
+  import(e).then(r => { r.runContentMain() })
+}
+```
+
+import 完成前，content 侧的 message handler 还没注册 ⇒ 早发的消息无人接收。
+**实测：等 4 秒再发 `toggleTranslatePage`，原版正常翻译**（`{"ok":true}` + wrapper 出现）。
+
+⇒ 原版实时并排对比**一直可行**。驱动方式（不需要 puppeteer 的 `sw.worker()`，
+那条路在 CFT 131 上会抛 `TargetCloseError`）——用**扩展页面**当驱动：
+
+```js
+const driver = await browser.newPage()
+await driver.goto(`chrome-extension://${id}/popup.html`)
+await driver.evaluate(async (tid) => chrome.tabs.sendMessage(tid, {
+  to: `content:main:${tid}`, from: 'popup:popup',
+  payload: { method: 'translateTheWholePage', data: { trigger: 'popup', startedAt: Date.now() } },
+}), tabId)
+```
+
+### 口径必须一致（踩过的坑）
+
+原版 `uot()`：`if (e.state.translationArea === "main")` 才给 `header` /
+`footer:last-of-type` / `nav` 打 `default-translate="no"`；整页口径不打标
+⇒ `[default-translate] a` 正则排除随之失效 ⇒ nav 短链接被翻译。
+
+两侧口径不一致会产出假差异（实测：原版 28 / 我方 27）。
+⇒ 对比工具统一用**整页**口径：原版 `translateTheWholePage`，我方 `payload.area = 'body'`。
+
+### 工具
+
+新增 `tools/compare-structure-original.mjs`：两侧各加载真实扩展、各翻译同一页面，
+比较**译文 wrapper 的挂载位置（`tag|源文本` 签名）、数量、表格尺寸、标题纵向位置、
+横向溢出**，**不比较译文文本**（用户口径：内容必有差异，关注结构/布局）。
+
+夹具：`tests/comparison/fixtures/wikipedia-style.html`、`docs-style.html`
+（另有 `shadow-dom.html`）。
+
+实测（整页口径）：`wikipedia-style` 29=29、`docs-style` 32=32、`shadow-dom` 3=3，
+签名集合**零差异**。
+
+---
+
+## D-176 · Provider ID 命名限制放开（v0.0.355，用户要求）
+
+### 变更
+
+| 项 | 旧 | 新 |
+|---|---|---|
+| 校验 | `/^[a-z][a-z0-9-]*$/`（必须以小写字母开头）| `isValidCustomProviderId()`：非空、无空白、无引号/反引号/反斜杠/斜杠、无控制字符 |
+| 派生 | 强制小写 + 非 ASCII 折成 `-` | 源文本本身就合法则**原样保留**（大小写 / 汉字）|
+
+用户原话：「只要合法的命名就让通过」。
+
+### 允许 / 拒绝
+
+| 输入 | 结果 |
+|---|---|
+| `MyGateway`（大写开头）| ✅ 通过 |
+| `我的网关`（中文）| ✅ 通过 |
+| `acme-gateway` / `v1.2` / `my_service` | ✅ 通过 |
+| `bad id`（含空格）| ❌ 「Provider ID 含非法字符」|
+| `""` / `"a\"b"` / 含控制字符 | ❌ |
+
+### 落点
+
+| 文件 | 改动 |
+|---|---|
+| `src/shared/schema/custom-provider.ts` | 新增 `isValidCustomProviderId()`；schema 用 `.refine()` |
+| `src/ui/options/index.ts` | `submitCustom()` 改用新校验；`deriveProviderId()` 放宽派生 |
+| `tools/i18n-source.json` + 22 份 `_locales` | `ui_83e68c46` / `ui_2d3e4f50` 文案改为「含非法字符 / 唯一标识」|
+| `tests/entry/options-entry-branches.test.ts` | 旧断言改测非法字符；新增大写 / 中文放行 |
+| `tests/entry/options-entry.test.ts` | 前置校验用例的 id 由 `INVALID`（现已合法）改为 `invalid id` |
+
+⚠️ 控制字符用 `charCodeAt` 判而非正则字面量（避免触发 `no-control-regex`，
+也不把 `\x00-\x1f` 写进可读性差的正则）。

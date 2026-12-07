@@ -30,7 +30,10 @@ import {
   resolveCatalogText,
 } from './catalog-source.ts'
 import { STORAGE_KEYS } from '../../shared/constants.ts'
-import { parseCustomProviders } from '../../shared/schema/custom-provider.ts'
+import {
+  isValidCustomProviderId,
+  parseCustomProviders,
+} from '../../shared/schema/custom-provider.ts'
 import { aiCommonSettingsSchema } from '../../shared/schema/ai-common-settings.ts'
 import { LANGUAGES, languageLabel, languageName, orderLanguages } from '../../shared/languages.ts'
 import { INTERFACE_LANGUAGES, isInterfaceLanguage } from '../../shared/interface-languages.ts'
@@ -2043,18 +2046,18 @@ async function setDefaultService(serviceId: string): Promise<void> {
 // 「翻译服务」列表点「配置」进入编辑、点「删除」移除。
 
 /**
- * 从显示名称派生合法的 Provider ID（`^[a-z][a-z0-9-]*$`）。
+ * 由显示名称 / API 地址派生 Provider ID。
  *
- * 2026-11-29：Provider ID 不再占用界面字段（用户要求精简表单）⇒ 由名称派生。
- * 非 ASCII 名称（如「我的网关」）派不出可读 id ⇒ 回退 `provider-<时间戳>`，
- * 仍满足 `^[a-z][a-z0-9-]*$`，并保证唯一性（时间戳）。
+ * 2026-12-07 放开命名限制后，派生规则也放宽：
+ * - 若源文本本身就是**合法**命名（无空白 / 引号 / 控制字符），直接用它
+ *   （保留大小写与汉字，用户填 `MyService` 或 `我的服务` 都原样保留）；
+ * - 否则做安全化：空白与危险标点折成 `-`，仍不合法则回落到时间戳串。
  */
 function deriveProviderId(source: string): string {
-  const ascii = source
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-  if (/^[a-z][a-z0-9-]*$/.test(ascii)) return ascii
+  const trimmed = source.trim()
+  if (trimmed && isValidCustomProviderId(trimmed)) return trimmed
+  const safe = trimmed.replace(/[\s"'`\\/]+/gu, '-').replace(/^-+|-+$/g, '')
+  if (safe && isValidCustomProviderId(safe)) return safe
   return `provider-${Date.now().toString(36)}`
 }
 
@@ -2181,7 +2184,9 @@ async function submitCustom(): Promise<string | null> {
   const providerId =
     editingId ?? (cId.value.trim() || deriveProviderId(cName.value.trim() || cUrl.value.trim()))
   cId.value = providerId
-  if (!/^[a-z][a-z0-9-]*$/.test(providerId)) {
+  // 2026-12-07（用户要求）：只拒绝**非法**命名（空 / 空白 / 引号 / 反引号 /
+  // 反斜杠 / 斜杠 / 控制字符），大小写与汉字等一律放行。
+  if (!isValidCustomProviderId(providerId)) {
     cError.textContent = t('ui_83e68c46')
     return null
   }

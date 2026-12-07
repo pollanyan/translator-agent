@@ -921,11 +921,31 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
 
       const parent = textNode.parentElement
       if (!parent) return
+      // 原版 `WHe()`（`content_main.js`，即旧注释里的 `M9()`）的判定顺序：
+      // ① `data-imt-exclude-mark`
+      // ② `data-imt-container`（指定容器 ⇒ 不排除）
+      // ③ `stayOriginal` **过滤掉 excludeTags 后的剩余**（`o = i.filter(a => !r.includes(a))`）
+      // ④ `translate="no"` / `.notranslate`
+      //
+      // ⚠️ **`stayOriginal` 元素必须豁免 `translate="no"`**：
+      // python 文档站的 `<code class="docutils literal notranslate">` 同时带
+      // `.notranslate` 与 `code`（stayOriginalTags），原版把它当**变量部件**
+      // 保留并还原（不是整块丢掉，否则代码文字全丢）。
+      // 此前把 `translate=no` 放在最前面 ⇒ 该元素被整棵跳过（实测回归：
+      // 「命中排除项的保留原文元素」用例 0 ≠ 1）。
+      const stayOriginalHere = isStayOriginal(parent)
+      // 译文 wrapper 自身是 `<font class="notranslate" translate="no">`；
+      // Shadow DOM 里的文本节点走本分支，必须靠这条拦住「把译文再翻一遍」。
+      if (!stayOriginalHere) {
+        if (parent.getAttribute('translate') === 'no' || parent.classList.contains('notranslate')) {
+          return
+        }
+      }
       // 原版 `M9()`：`OGe()`（正则表）先判，命中直接排除，
       // **不受白名单 / 保留原文豁免**。例：打了 default-translate 的
       // `<nav>` 里 ≤50 字符的 `<a>` 短链接。
       if (matchesExcludeRegexps(parent, excludeSelectorsRegexes)) return
-      if (excludeSet.has(parent) && !inWhiteList(parent) && !isStayOriginal(parent)) return
+      if (excludeSet.has(parent) && !inWhiteList(parent) && !stayOriginalHere) return
       // ⚠️ **排除标签要让位「保留原文」**（原版 `M9()`，entry.js:522454）：
       // ```js
       // if (Sr(e, t.excludeSelectors || [])) {
@@ -1053,6 +1073,15 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     // **跳过我们自己的译文元素**（动态重扫时必需）：
     // 否则会把刚插入的译文当成原文再扫一遍 → 重复翻译。
     if (options.skipOwnTranslations && isOwnTranslation(element)) return
+    // 原版 `WHe()` 的 ④：`translate="no"` / `.notranslate` 整棵跳过
+    // （译文 wrapper 自带这两项；见文本节点分支的同类说明）。
+    // ⚠️ 「保留原文」元素豁免（同上：`<code class="notranslate">` 要当变量部件）。
+    if (
+      !isStayOriginal(element) &&
+      (element.getAttribute('translate') === 'no' || element.classList.contains('notranslate'))
+    ) {
+      return rejectElement(element)
+    }
     // 正则表优先于其它排除项（原版 `M9` → `OGe`）
     if (matchesExcludeRegexps(element, excludeSelectorsRegexes)) return rejectElement(element)
     if (excludeSet.has(element) && !inWhiteList(element) && !isStayOriginal(element)) {

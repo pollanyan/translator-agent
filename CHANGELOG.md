@@ -4,6 +4,75 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.355 — 2026-12-07
+
+fix + feat：Shadow DOM 两项真实缺陷 + Provider ID 命名限制放开。
+
+### F-330 · 扫描器缺 `translate="no"` / `.notranslate` 判据
+
+原版 `WHe()`（旧注释里的 `M9()`）第一条就是
+`e.getAttribute("translate") === "no" || e.classList.contains("notranslate")`，
+且 `o = i.filter(a => !r.includes(a))` 让 **stayOriginalTags 先剔除** ——
+所以 `<code class="notranslate">`（python 文档站）当**变量部件**保留，
+而不是整块丢掉。
+
+我方两处（文本节点分支 / 元素分支）此前完全没有这条判据。
+按原版顺序补齐，并让 stayOriginal 元素豁免。
+
+⚠️ 首次实现把 translate=no 放在最前 ⇒ `<code class="notranslate">` 被整棵跳过，
+`scanner.test.ts` 的「命中排除项的保留原文元素」0≠1 拦下，按原版语义修正。
+
+### F-331 · Shadow DOM 内的 loading 占位永不清理
+
+`shadow-dom.html` 的开放影子根里 wrapper 计数 2 vs 原版 1 —— 第二个不是译文，
+是没被清掉的 loading 占位（带 `data-immersive-translate-loading-id`）。
+
+根因：`clearLoadingByIds()` / `clearAllLoading()` / `showLoadingFor()` 的幂等判据
+都用 `document.querySelectorAll` / `getElementById`，**不穿透影子根**；
+原版遍历器 `il()` 是自建 DFS、显式支持 `shadowRoot`（与 F-327 同一缺口）。
+
+修复：`loading.ts` 新增 `queryAllDeep()` / `getByIdDeep()`，三处调用点改用它。
+实测：light 2 / shadow **1**（原版 2/1）。
+
+### F-307 更正 · 原版 onboarding 不阻塞翻译
+
+`uD()` 只是在 `reason === "install"` 时 `tabs.create` 打开一次引导页，
+content 侧**没有任何「未完成引导就不翻译」的闸门**。真正的阻塞是
+`content_guard.js` 动态 `import("content_main.js")` 的时序 —— 等 4 秒再发消息
+原版就正常翻译。⇒ 原版实时并排对比一直可行；驱动走扩展页面
+`chrome.tabs.sendMessage`（不需要 `sw.worker()`，那条路在 CFT 131 会抛
+`TargetCloseError`）。
+
+### 新增工具 + 夹具
+
+- `tools/compare-structure-original.mjs`：两侧真实扩展并排翻译同一页面，
+  比较 **wrapper 挂载位置签名 / 数量 / 表格尺寸 / 标题纵向位置 / 横向溢出**，
+  **不比较译文文本**（用户口径：内容必有差异，关注结构/布局）。
+  口径统一为**整页**（原版 `translateTheWholePage`，我方 `area: 'body'`）。
+- `tests/comparison/fixtures/wikipedia-style.html` / `docs-style.html`。
+
+实测（整页口径）三页签名集合**零差异**：29=29 / 32=32 / 3=3。
+
+### D-176 · Provider ID 命名限制放开（用户要求）
+
+用户原话：「只要合法的命名就让通过」。
+
+旧：`/^[a-z][a-z0-9-]*$/`（必须以小写字母开头）。
+新：`isValidCustomProviderId()` —— 非空、无空白、无引号/反引号/反斜杠/斜杠、
+无控制字符。`MyGateway` / `我的网关` / `v1.2` / `my_service` 全部放行；
+`bad id` 仍拒绝。
+
+派生规则同步放宽：源文本本身合法则原样保留（大小写 / 汉字）。
+文案 `ui_83e68c46` / `ui_2d3e4f50` 改为「含非法字符 / 唯一标识」，22 语言同步。
+
+控制字符用 `charCodeAt` 判（不把 `\x00-\x1f` 写进正则，避免 `no-control-regex`）。
+
+### 验证
+
+- 完整单测 **2342/2342**（新增 scanner-shadow 4 条、loading shadow 3 条）
+- 13 步门禁 + 双 tsc 全绿
+- 真机：shadow light 2 / shadow 1（与原版一致）；Provider ID 三组输入符合预期
+
 ## 0.0.354 — 2026-12-07
 
 docs: 第三轮扫描（background.js）+ 登记 D-175 不复刻多主机探测（ALIGNMENT D-175）。

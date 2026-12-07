@@ -45,6 +45,30 @@ export const LOADING_SPINNER_CLASS = 'immersive-translate-loading-spinner'
 /** loading 元素的 `id` 前缀（避免与页面已有 id 冲突）。 */
 const ID_PREFIX = 'imt-loading-'
 
+/**
+ * 在整页范围内（**含 Shadow DOM**）按选择器查找元素。
+ *
+ * ⚠️ `document.querySelectorAll` **不穿透影子根**，而原版遍历器
+ * `il()` 是自建 DFS、显式支持 `shadowRoot`（同 F-327 的扫描器缺口）。
+ * 影子树里的段落插的 loading 若用 `document.querySelectorAll` 找，
+ * 永远找不到 ⇒ 译文渲染后 loading 残留（实测 `shadow-dom.html` 的
+ * 开放影子根里留下 `data-immersive-translate-loading-id="2"` 的空占位）。
+ */
+function queryAllDeep(selector: string, root: ParentNode = document): Element[] {
+  const out = [...root.querySelectorAll(selector)]
+  for (const host of root.querySelectorAll('*')) {
+    const shadow = (host as Element & { shadowRoot?: ShadowRoot | null }).shadowRoot
+    if (shadow) out.push(...queryAllDeep(selector, shadow))
+  }
+  return out
+}
+
+/** 同 `queryAllDeep`，但按 `id` 找（`document.getElementById` 同样不穿透影子根）。 */
+function getByIdDeep(id: string): Element | null {
+  const found = queryAllDeep(`[id="${id.replace(/["\\]/g, '\\$&')}"]`)
+  return found[0] ?? null
+}
+
 /** 判断节点是不是我们自己插入的 loading 元素（动态重扫要忽略它）。 */
 export function isLoadingElement(node: Node | null): boolean {
   return node instanceof Element && node.hasAttribute(LOADING_ATTR)
@@ -116,7 +140,7 @@ export function showLoadingFor(
   const inserted: HTMLElement[] = []
   for (const paragraph of paragraphs) {
     const id = String(paragraph.id)
-    if (document.getElementById(`${ID_PREFIX}${id}`)) continue
+    if (getByIdDeep(`${ID_PREFIX}${id}`)) continue
     const container = paragraph.container
     if (!container.parentNode) continue
     const element = createLoadingElement(id, targetLanguage, theme)
@@ -134,7 +158,7 @@ export function showLoadingFor(
  */
 export function clearLoadingByIds(ids: string[]): void {
   const wanted = new Set(ids)
-  for (const element of Array.from(document.querySelectorAll(`[${LOADING_ATTR}]`))) {
+  for (const element of queryAllDeep(`[${LOADING_ATTR}]`)) {
     if (wanted.has(element.getAttribute(LOADING_ATTR) ?? '')) {
       deferredRender.unregister(element as HTMLElement)
       element.remove()
@@ -144,7 +168,7 @@ export function clearLoadingByIds(ids: string[]): void {
 
 /** 会话结束 / 取消时兜底全清（原版 `NL(document)`）。 */
 export function clearAllLoading(root: ParentNode = document): void {
-  for (const element of Array.from(root.querySelectorAll(`[${LOADING_ATTR}]`))) {
+  for (const element of queryAllDeep(`[${LOADING_ATTR}]`, root)) {
     deferredRender.unregister(element as HTMLElement)
     element.remove()
   }

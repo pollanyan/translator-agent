@@ -177,3 +177,56 @@ describe('showLoadingFor / clearLoadingByIds / clearAllLoading', () => {
     assert.equal(loadingCount(), 0)
   })
 })
+
+describe('Shadow DOM 内的 loading 清理（F-331）', () => {
+  /**
+   * 原版遍历器 `il()` 是自建 DFS、显式支持 `shadowRoot`，
+   * 所以影子树里的 loading 照样能被 `NL()` 清掉。
+   * ⚠️ `document.querySelectorAll` **不穿透**影子根 ⇒ 直接用它会让
+   * shadow 内的 loading 永久残留（实测：开放影子根留下
+   * `data-immersive-translate-loading-id="2"` 的空占位，wrapper 计数 2 vs 原版 1）。
+   */
+  function shadowParagraphs(count: number) {
+    const host = dom.window.document.createElement('div')
+    host.id = 'host'
+    dom.window.document.body.appendChild(host)
+    const shadow = host.attachShadow({ mode: 'open' })
+    const paragraphs: { id: number; container: Element; rootNodes: Node[] }[] = []
+    for (let i = 0; i < count; i += 1) {
+      const container = dom.window.document.createElement('p')
+      container.id = `sp${i}`
+      container.textContent = `shadow paragraph ${i}`
+      shadow.appendChild(container)
+      paragraphs.push({ id: i, container, rootNodes: Array.from(container.childNodes) })
+    }
+    return { shadow, paragraphs }
+  }
+
+  const countInShadow = (shadow: ShadowRoot) => shadow.querySelectorAll(`[${LOADING_ATTR}]`).length
+
+  it('影子树内的 loading 能被 clearLoadingByIds 按 id 移除', () => {
+    const { shadow, paragraphs } = shadowParagraphs(2)
+    showLoadingFor(paragraphs, 'zh-CN')
+    assert.equal(countInShadow(shadow), 2, 'loading 应插进影子树')
+    clearLoadingByIds(['0'])
+    assert.equal(countInShadow(shadow), 1, '按 id 移除应穿透影子根生效')
+    assert.equal(shadow.querySelector(`[${LOADING_ATTR}="1"]`) !== null, true)
+  })
+
+  it('影子树内的 loading 能被 clearAllLoading 全清', () => {
+    const { shadow, paragraphs } = shadowParagraphs(3)
+    showLoadingFor(paragraphs, 'zh-CN')
+    assert.equal(countInShadow(shadow), 3)
+    clearAllLoading()
+    assert.equal(countInShadow(shadow), 0, '全清应穿透影子根')
+  })
+
+  it('幂等判据（id 已存在）也穿透影子根 —— 不重复插', () => {
+    const { shadow, paragraphs } = shadowParagraphs(1)
+    showLoadingFor(paragraphs, 'zh-CN')
+    assert.equal(countInShadow(shadow), 1)
+    // 再要求一次同一段落：应识别出影子树里已有同 id 的 loading，不再插
+    showLoadingFor(paragraphs, 'zh-CN')
+    assert.equal(countInShadow(shadow), 1, '不应插入第二个 loading')
+  })
+})

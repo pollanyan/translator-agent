@@ -138,29 +138,48 @@ function matchesAnySelector(element: Element, selectors: readonly string[] | und
 }
 
 /**
- * 元素是否应被排除（原版 `M9()`，entry.js:16700-16711）。
+ * 元素是否应被排除（原版 `M9()`，`content_main.js` 扫描器过滤器）。
  *
+ * 原版完整形态（v1.35.4）：
  * ```js
  * function M9(e, t) {
- *   if (OGe(e, t.excludeSelectorsRegexes)) return true;
- *   if (Sr(e, t.excludeSelectors || [])) {
- *     if (Sr(e, t.selectors || [])) return false;      // 白名单 → 不排除
- *     return !Sr(e, t.stayOriginalSelectors || []);    // 保留原文 → 不排除
- *   }
- *   return false;
+ *   let {rule: r, excludeTags: i} = t, o = []
+ *   ...
+ *   return !!(
+ *     (e.nodeType === Node.ELEMENT_NODE &&
+ *       (e.getAttribute("translate") === "no" || e.classList.contains("notranslate")))
+ *     || QHe(e.nodeName, o)
+ *   )
  * }
  * ```
  *
- * 判定顺序：**正则表 → excludeSelectors（白名单 / 保留原文豁免）**。
+ * ⚠️ **第一条（`translate="no"` / `.notranslate`）是「跳过自家译文」的关键**：
+ * 译文 wrapper 本身就是 `<font class="notranslate" translate="no">`
+ * （原版 `Af()`：`i.classList.add("notranslate", jt); i.setAttribute("translate","no")`）。
+ * 缺了它，动态重扫 / 嵌套 Shadow DOM 会把刚插入的译文当原文再翻一次
+ * —— 实测 shadow 根内同一段落出现 **2 个 wrapper**（原版 1 个）。
+ *
+ * 判定顺序：**`translate=no`/`.notranslate` → 正则表 → excludeSelectors
+ * （白名单 / 保留原文豁免）**。
  * ⚠️ `excludeSelectors` 里含 `Si()` 折入的 excludeTags、
  * `stayOriginalSelectors` 里含折入的 stayOriginalTags —— 调用方必须先过
  * `buildAsideFilterRule()`，不得把 tags 单独传进来。
  */
 export function isExcludedByM9(element: Element, rule: M9FilterRule): boolean {
+  // 「保留原文」元素豁免 `translate="no"`（原版 `WHe()` 的 `o = i.filter(a => !r.includes(a))`：
+  // stayOriginalTags 会先从待排除集合里剔除，所以 `<code class="notranslate">`
+  // 仍然被当成变量部件保留，而不是整块丢掉）。
+  const stayOriginal = matchesAnySelector(element, rule.stayOriginalSelectors)
+  if (
+    !stayOriginal &&
+    (element.getAttribute('translate') === 'no' || element.classList.contains('notranslate'))
+  ) {
+    return true
+  }
   if (matchesExcludeRegexps(element, rule.excludeSelectorsRegexes)) return true
   if (matchesAnySelector(element, rule.excludeSelectors)) {
     if (matchesAnySelector(element, rule.selectors)) return false
-    return !matchesAnySelector(element, rule.stayOriginalSelectors)
+    return !stayOriginal
   }
   return false
 }

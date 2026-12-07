@@ -428,8 +428,8 @@
     "description": "微软翻译"
   },
   "ui_2d3e4f50": {
-    "message": "以小写字母开头的唯一标识；留空则按显示名称自动生成",
-    "description": "以小写字母开头的唯一标识；留空则按显示名称自动生成"
+    "message": "唯一标识；留空则按显示名称自动生成",
+    "description": "唯一标识；留空则按显示名称自动生成"
   },
   "ui_2d6f8c14": {
     "message": "总是翻译",
@@ -1456,8 +1456,8 @@
     "description": "启用鼠标悬停翻译"
   },
   "ui_83e68c46": {
-    "message": "Provider ID 必须以小写字母开头。",
-    "description": "Provider ID 必须以小写字母开头。"
+    "message": "Provider ID 含非法字符（空白、引号或控制字符）。",
+    "description": "Provider ID 含非法字符（空白、引号或控制字符）。"
   },
   "ui_84b640c8": {
     "message": "边框颜色",

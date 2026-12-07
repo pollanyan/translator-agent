@@ -412,11 +412,25 @@ describe('保存内置提供商的失败分支', () => {
 })
 
 describe('自定义提供商的校验与失败分支', () => {
-  it('Provider ID 非法 → 报错', async () => {
-    ;(byId('c-id') as HTMLInputElement).value = 'BadID'
+  it('Provider ID 含非法字符（空白）→ 报错', async () => {
+    ;(byId('c-id') as HTMLInputElement).value = 'bad id'
     ;(byId('c-url') as HTMLInputElement).value = 'https://api.example.com/v1'
     await clickAndFlush('c-submit')
-    assert.match(byId('c-error').textContent ?? '', /必须以小写字母开头/)
+    assert.match(byId('c-error').textContent ?? '', /含非法字符/)
+  })
+
+  it('Provider ID 大写开头 → 放行（2026-12-07 放开命名限制）', async () => {
+    ;(byId('c-id') as HTMLInputElement).value = 'MyGateway'
+    ;(byId('c-url') as HTMLInputElement).value = 'https://api.example.com/v1'
+    await clickAndFlush('c-submit')
+    assert.doesNotMatch(byId('c-error').textContent ?? '', /含非法字符|以小写字母开头/)
+  })
+
+  it('Provider ID 中文 → 放行（2026-12-07 放开命名限制）', async () => {
+    ;(byId('c-id') as HTMLInputElement).value = '我的网关'
+    ;(byId('c-url') as HTMLInputElement).value = 'https://api.example.com/v1'
+    await clickAndFlush('c-submit')
+    assert.doesNotMatch(byId('c-error').textContent ?? '', /含非法字符|以小写字母开头/)
   })
 
   it('API 地址非法 → 报错', async () => {

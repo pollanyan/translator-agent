@@ -473,8 +473,9 @@ describe('行级 aria-invalid（SPEC §4.1）', () => {
     ) as HTMLInputElement | undefined
     assert.ok(badInput)
 
-    // Provider ID 非法 ⇒ 在 collectModels 之前 return；开头清除逻辑应已生效。
-    ;(byId('c-id') as HTMLInputElement).value = 'INVALID'
+    // Provider ID 非法（含空白）⇒ 在 collectModels 之前 return；开头清除逻辑应已生效。
+    // ⚠️ 2026-12-07 放开命名限制后 `INVALID` 已合法，改用真正非法的含空格 id。
+    ;(byId('c-id') as HTMLInputElement).value = 'invalid id'
     await clickAndFlush('c-submit')
 
     assert.equal(badInput.hasAttribute('aria-invalid'), false)
