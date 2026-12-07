@@ -4,6 +4,33 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.370 — 2026-12-07
+
+test: 覆盖率补强第十五批（悬停定位的异常与空命中边界）。
+
+### 本批覆盖的文件
+
+| 文件 | 行 前 -> 后 | 分支 前 -> 后 | 函数 |
+|---|---|---|---|
+| `content/mouse-hover/locate.ts` | 94.83 -> **95.57** | 75.00 -> 77.96 | 100.00 |
+
+### 新增测试（`mouse-hover-locate.test.ts` 增 4 条）
+
+- `range.setStartBefore()` 抛错时被吞掉、继续走 `elementFromPoint` 分支；
+- `elementFromPoint` 返回 null ⇒ 返回 null；
+- 两条 caret API 都不可用且 `elementFromPoint` 返回 null ⇒ null；
+- fallback 命中带 shadowRoot 的宿主但影子根里没有元素 ⇒ 返回宿主自身。
+
+### 一条被移除的测试（依赖真实布局）
+
+「内联元素一路提升到 BODY」需要 `getComputedStyle` 给出 `display: inline`，
+而 jsdom 对 `span` 的默认计算样式与真实浏览器不同（实测返回 `SPAN` 而非 `BODY`）
+⇒ 该分支依赖真实布局，由 e2e 覆盖，不在单测里强行构造。
+
+### 验证
+
+完整单测 **2525/2525**；lint / format:check / tsc 全绿。
+
 ## 0.0.369 — 2026-12-07
 
 test: 覆盖率补强第十四批（设置页外壳的搜索弹层键盘）。
