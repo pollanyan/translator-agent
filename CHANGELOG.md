@@ -4,6 +4,25 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.406 — 2026-12-08
+
+补齐 DeepL 请求体缺失的 `tag_handling` / `model_type`（影响富文本译文质量）。
+
+- **根因**：原版 DeepL 服务类（`background.js` @「tag_handling:"html",
+  model_type:"quality_optimized"」）的请求体固定带这两项；此前本项目只发
+  `text` / `source_lang` / `target_lang`。
+- **影响**：`tag_handling: "html"` 让 DeepL 保留标签结构 —— 缺失时富文本段落
+  被当纯文本处理，标签边界的中英空格与断句都与原版不一致（属译文措辞差异）。
+- **实现**（逐字照原版的分支语义）：
+  - 未配置 `tag_handling` ⇒ **`"html"`**；
+  - `"smart"` ⇒ `isRichTranslate` 为真时 `"html"`、否则不带；
+  - `"none"` ⇒ 不带；其它值 ⇒ 直接使用。
+  - `model_type: "quality_optimized"` 固定附带（`bodyConfigs` 可覆盖）。
+- **类型**：`ServiceConfig` 补 `tag_handling?: string | null`。
+- **测试**：更新 2 条既有断言（请求体契约变了）；新增 2 条
+  （`"none"` 不带 / `"smart"` 按 `rich` 分支）。
+- **回归**：完整单测 **2643/2643**（+2）；13 步门禁 + 双 tsc 全绿。
+
 ## 0.0.405 — 2026-12-08
 
 清理 `verify:config` 里 8 项误列为「SPEC §3.2 排除」的**已实现**字段，让它们参与逐项对账。

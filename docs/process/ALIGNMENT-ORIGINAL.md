@@ -25789,3 +25789,64 @@ rg -l <field> src/ | wc -l
 | 改 `translationModeUrlPattern.dualMatches` | **不报错**（原版也是 `[]`，两边相等 —— 正确行为）|
 
 对账口径：**180 项比对 + 33 项逐项豁免 + 98 项前缀豁免，未登记 0**。
+
+
+## F-319 · DeepL 请求体缺 `tag_handling` / `model_type`（影响富文本译文质量）（v0.0.406）
+
+### 怎么发现的
+
+核对三个非 OpenAI 协议服务（DeepL / Gemini / Claude）的请求构造时，
+逐个 grep 原版 `background.js` 的请求体关键字。DeepL 侧命中：
+
+```js
+// 原版 DeepL 服务类（`background.js` @「tag_handling:"html"」）
+let c = { tag_handling: "html", model_type: "quality_optimized" };
+if (this.serviceConfig?.tag_handling === "smart")
+  this.isRichTranslate ? (c.tag_handling = "html") : delete c.tag_handling;
+else if (this.serviceConfig.tag_handling === "none") delete c.tag_handling;
+else if (this.serviceConfig.tag_handling) c.tag_handling = this.serviceConfig.tag_handling;
+
+// 主请求体
+let m = { text, source_lang: Ig.get(r) || "auto", target_lang: Ig.get(n) || n,
+          model_type: "quality_optimized" };
+```
+
+本项目此前只发 `text` / `source_lang` / `target_lang`。
+
+### 为什么这是质量问题而不只是「字段缺失」
+
+`tag_handling: "html"` 让 DeepL 按 **HTML 结构**理解输入：标签内的文本单独成句、
+标签边界不参与断句。缺失时 DeepL 把带标签的富文本当**纯文本**处理
+⇒ 断句位置、标签边界的中英空格都与原版不同 ⇒ 富文本段落的译文措辞偏离。
+`model_type: "quality_optimized"` 是 v1.35.4 新增的模型选择参数，缺失同样影响输出。
+
+### 实现（照原版分支语义，非「一刀切加字段」）
+
+| `serviceConfig.tag_handling` | 请求体 |
+|---|---|
+| 未配置（默认） | `tag_handling: "html"` |
+| `"smart"` | `isRichTranslate` 真 ⇒ `"html"`；假 ⇒ 不带 |
+| `"none"` | 不带 |
+| 其它值 | 直接用该值 |
+
+`model_type: "quality_optimized"` 固定附带，`bodyConfigs` 可覆盖（保持原有逃生口）。
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| 既有 2 条请求体断言 | 更新为含 `model_type` / `tag_handling` 的契约 |
+| 新增 `tag_handling="none"` | ✅ 请求体不含该键 |
+| 新增 `tag_handling="smart"`（`rich: false` / `true`）| ✅ 分别不带 / `"html"` |
+| 完整单测 | **2643/2643**（原 2641 + 2）|
+
+> ⚠️ 排查中记一笔：新测试第一次失败是我自己的错 —— `parsedBody()` 默认读
+> `captured[0]`，而第二次请求在 `captured[1]`。`captured` 是**文件级累积数组**，
+> 多请求用例必须显式索引。
+
+### Gemini / Claude 核对结论
+
+`gemini.ts` 的请求体为 `systemInstruction` + `contents` + `generationConfig{temperature:0}`，
+与原版 Gemini 协议一致（`tests/background/services/ai-translate.test.ts` 已有 8 条覆盖，
+含 `[[pN]]` 标记协议、`candidates` 各层缺失的解析边界）。Claude 走 OpenAI 兼容路径，
+由 `ai.ts` 统一构造。**两者未发现字段缺失。**

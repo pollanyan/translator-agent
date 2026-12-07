@@ -51,6 +51,14 @@ export interface ServiceConfig {
   apiKey?: string | null
   headerConfigs?: Record<string, string> | null
   bodyConfigs?: Record<string, unknown> | null
+  /**
+   * DeepL 的 `tag_handling`（原版 `serviceConfig.tag_handling`）。
+   *
+   * 取值语义（`background.js` 的 DeepL 服务类）：
+   * `"smart"` ⇒ 按 `isRichTranslate` 决定是否带 `"html"`；
+   * `"none"` ⇒ 不带；缺省 ⇒ 固定 `"html"`。
+   */
+  tag_handling?: string | null
   ignoreResRegexs?: string[] | null
   /** AI 批量配置（原版 `translationServices.ai.aiBatch`）。 */
   aiBatch?: {

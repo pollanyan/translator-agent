@@ -562,10 +562,14 @@ describe('DeeplTranslationService', () => {
     assert.equal(request.url, DEEPL_API_URL)
     assert.equal(request.method, 'POST')
     assert.equal(request.headers['content-type'], 'application/json')
+    // 原版 DeepL 请求体固定带 `tag_handling: "html"` + `model_type: "quality_optimized"`
+    // （`background.js` @「tag_handling:"html",model_type:"quality_optimized"」）。
     assert.deepEqual(JSON.parse(request.body), {
       text: ['Hello'],
       source_lang: 'EN',
       target_lang: 'ZH',
+      model_type: 'quality_optimized',
+      tag_handling: 'html',
     })
     assert.deepEqual(result.text, ['你好'])
     assert.equal(result.from, 'en')
@@ -579,8 +583,34 @@ describe('DeeplTranslationService', () => {
       text: ['a', 'b'],
       source_lang: 'auto',
       target_lang: 'ZH',
+      model_type: 'quality_optimized',
+      tag_handling: 'html',
     })
     assert.deepEqual(result.text, ['译1', '译2'])
+  })
+
+  // 原版 `serviceConfig.tag_handling` 的三种语义
+  // （`background.js` 的 DeepL 服务类）：
+  //   "smart" → isRichTranslate ? "html" : 不带
+  //   "none"  → 不带
+  //   其它    → 直接使用该值
+  it('tag_handling="none" ⇒ 请求体不带 tag_handling', async () => {
+    mockJson({ translations: [{ text: '译' }] })
+    await makeDeepl({ tag_handling: 'none' }).translateList(BASE_REQ)
+    const body = parsedBody()
+    assert.equal('tag_handling' in body, false)
+    assert.equal(body.model_type, 'quality_optimized')
+  })
+
+  it('tag_handling="smart" ⇒ 按 rich 决定（false 时不带，true 时 html）', async () => {
+    mockJson({ translations: [{ text: '译' }] })
+    await makeDeepl({ tag_handling: 'smart' }).translateList({ ...BASE_REQ, rich: false })
+    assert.equal('tag_handling' in parsedBody(), false)
+
+    mockJson({ translations: [{ text: '译' }] })
+    await makeDeepl({ tag_handling: 'smart' }).translateList({ ...BASE_REQ, rich: true })
+    // 第二次请求 ⇒ captured[1]（ 是测试文件级的累积数组）
+    assert.equal(parsedBody(captured.length - 1).tag_handling, 'html')
   })
 
   it('自定义 apiUrl / headerConfigs / bodyConfigs', async () => {

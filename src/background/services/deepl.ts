@@ -36,15 +36,43 @@ export class DeeplTranslationService extends BaseTranslationService {
   }
 
   async translateList(request: TranslateRequest): Promise<TranslateResult> {
-    const { text, from, to, signal } = request
+    const { text, from, to, signal, rich } = request
     if (text.length === 0) {
       return { text: [], from, to }
     }
+
+    // 原版 `DeepL` 服务类的请求体（`background.js` @「tag_handling:"html",
+    // model_type:"quality_optimized"」）逐字：
+    // ```js
+    // let c = { tag_handling: "html", model_type: "quality_optimized" }
+    // // tag_handling 按服务配置：
+    // //   "smart"  → this.isRichTranslate ? 保留 "html" : delete
+    // //   "none"   → delete
+    // //   其它值   → 直接用它
+    // ```
+    // ⇒ 默认（未配置 `tag_handling`）就是 **`"html"`**，让 DeepL 保留标签结构；
+    //   `model_type: "quality_optimized"` 是 v1.35.4 新增的固定值。
+    //
+    // ⚠️ 这两项此前缺失 ⇒ 富文本段落发给 DeepL 时被当作纯文本处理，
+    // 标签边界的中英空格与断句都与原版不一致（影响译文措辞）。
+    const tagHandlingConfigured = this.serviceConfig.tag_handling as string | undefined
+    const tagHandling: string | null =
+      tagHandlingConfigured === undefined
+        ? 'html'
+        : tagHandlingConfigured === 'smart'
+          ? rich
+            ? 'html'
+            : null
+          : tagHandlingConfigured === 'none'
+            ? null
+            : tagHandlingConfigured
 
     const body = {
       text,
       source_lang: from === 'auto' ? 'auto' : from.split('-')[0].toUpperCase(),
       target_lang: to.split('-')[0].toUpperCase(),
+      model_type: 'quality_optimized',
+      ...(tagHandling ? { tag_handling: tagHandling } : {}),
       ...(this.serviceConfig.bodyConfigs ?? {}),
     }
 
