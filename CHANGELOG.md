@@ -4,6 +4,71 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.376 — 2026-12-07
+
+feat: 复刻 D-174（`composedPath` 取影子选区）+ 更正其旧描述（原记「收集 `<style>`」是错的）。
+
+### D-174 真相：`Yct()` 是影子选区收集，不是样式收集
+
+旧文档说 `composedPath` 用于「收集影子树里的 `<style>`」。查原版源码后确认记错——
+`Yct()` 全仓只有 2 处使用，都在 `Zct()` 里，而 `Zct()` 唯一用途是**取选区**：
+
+```js
+function Yct(e, t) {                     // 收集能查到选区的根
+  let n = [], r = e.composedPath?.() || []
+  for (let i of r) {
+    OV(i) && Q8(n, i), RV(n, i)          // path 项若是 shadow root ⇒ 收；再收它的 open shadowRoot
+    let a = i.getRootNode?.(); OV(a) && Q8(n, a)
+  }
+  return RV(n, e.target), RV(n, t.document.elementFromPoint(e.clientX, e.clientY)), Q8(n, t.document), n
+}
+function Zct(e, t) {                     // 逐个根试 getSelection()，第一个非空即返回
+  let n = null
+  for (let r of Yct(e, t)) {
+    let i = Kct(r, t)
+    if (n || (n = i), i && i.rangeCount > 0 && i.toString().trim() !== '') return i
+  }
+  return n ?? t.getSelection()
+}
+```
+
+### 实现
+
+`src/content/selection/capture.ts` 新增（逐条照抄）：
+
+| 原版 | 本项目 |
+|---|---|
+| `OV` / `Q8` / `Qct` / `RV` / `Yct` / `Zct` | `isShadowRootLike` / `pushUnique` / `isOwnShadowRoot` / `pushShadowRoot` / `collectSelectionRoots` / `resolveSelection` |
+| `q = "immersive-translate"` | `OWN_PREFIX = 'imt-'`（D-173）|
+| `gxe(e, t)` 传事件 | `captureSelection(wrapperClass, event?)` |
+
+照抄的细节：候选表顺序 = `composedPath()` 顺序（最内层优先）；`n || (n = i)` 所有根
+都空时返回**第一个**根的 selection；`Qct()` 排除本扩展自己的 shadow root；`RV()` 只收
+`mode === 'open'`。
+
+接线：`selectionchange` / `mouseup` 两个捕获点都传入事件（此前不传）。
+
+### 真实浏览器实测（CFT 131）
+
+| 场景 | 结果 |
+|---|---|
+| `typeof shadowRoot.getSelection` | `function` |
+| 鼠标拖选 shadow 内文字 → `shadowRoot.getSelection()` | `"this is inside a shadow root"` |
+| 同一次拖选 → `document.getSelection()` | 同样有值 |
+
+⇒ Chrome 已把 shadow 内选区映射到 `document.getSelection()`，本条修复在当前浏览器上是
+**冗余保险**；照抄不造成回归（document 是候选表最后一项）。
+
+### 修复：`package-lock.json` 曾被写成空文件
+
+v0.0.375 的版本号更新脚本用 `open(p,'w')` 后又在同一表达式里 `open(p).read()`，
+按 Python 求值顺序文件已被截断 ⇒ `package-lock.json` 变成 0 行（测试 `版本号四处一致`
+随即失败）。已从 `HEAD~1` 恢复全文（2973 行）+ 改成 0.0.376，四处版本一致。
+
+### 验证
+
+完整单测 **2579/2579**（+6 shadow 选区用例）；`selection-capture.test.ts` 21/21。
+
 ## 0.0.375 — 2026-12-07
 
 feat + fix: 补齐原版 `waitForSelectors` 机制（D-177）+ 修 `qvt()` 定时器泄漏（F-336）。

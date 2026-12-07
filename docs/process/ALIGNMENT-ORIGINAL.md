@@ -24424,17 +24424,78 @@ requestIdleCallback             3       0   ← 见下
 |---|---|---|
 | **`shadowRoot`（42）** | **✅ 真实缺口，本轮已修（F-327）** | Web Components 内容完全不翻 |
 | `getRootNode`（35） | 配套 shadow 的「爬回宿主」工具（`ia()`），我方渲染路径不需要（译文插在段落内部，不跨根查父节点）| 无 |
-| `composedPath`（17） | 原版 `Yct()` 用它**收集影子树里的 `<style>`**，用于判定注入范围 | **样式收集完整性**，不影响文本翻译（低危，未复刻）|
+| `composedPath`（17） | ⚠️ **旧描述错误**：原版 `Yct()` **不是**收集 `<style>`，而是**逐 shadow root 取 `getSelection()`**（见 D-174 更正）| 已复刻（v0.0.376）|
 | `getElementsByTagName`（54） | 大部分在原版内嵌的 **Readability 库**里（`_cleanConditionally` / `_isSingleImage` / `_unwrapNoscriptImages`），属正文提炼，非翻译逻辑 | 无（SPEC §3.2 相关能力未复刻）|
 | `offsetHeight` / `offsetWidth`（27 / 22）| 原版 UI 动画（滑入面板 `H.style[G] = "-" + H.offsetHeight + "px"`）| 我方无该组件 |
 | `requestIdleCallback`（3）| 调度器选型（`postTask` → `rIC` → `setTimeout` 降级链）| 我方用 `IntersectionObserver` + 微任务（F-30 量证 300 段 3ms，无长任务）|
 
 **⇒ 除 `shadowRoot`（已修）外，其余都不是翻译行为缺口。**
 
-### 登记为有意差异（D-174）
+### D-174 更正（v0.0.376）：`Yct()` 是影子选区收集，不是样式收集
 
-`composedPath` 的样式收集（原版 `Yct()`）：影响的是「注入哪些影子树里的 `<style>`」，
-只关乎**样式复用完整度**，不改变任何文本是否被翻译。本案不实现，登记 D-174。
+**旧结论（本文件此前）说 `composedPath` 用于「收集影子树里的 `<style>`」——查源码后确认是错的。**
+
+原版真实实现（`content_main.js`）：
+
+```js
+function OV(e) { return !!e && e.nodeType === 11 && 'host' in e }          // 是不是 shadow root
+function Q8(e, t) { !t || e.includes(t) || OV(t) && Qct(t) || e.push(t) } // 去重推入
+function Qct(e) { let n = e.host?.id || ''; return n.startsWith(`${q}-`) && n !== `${q}-caption-window` }
+function RV(e, t) { let n = t?.shadowRoot; n?.mode === 'open' && Q8(e, n) }
+function Yct(e, t) {
+  let n = [], r = e.composedPath?.() || []
+  for (let i of r) {
+    OV(i) && Q8(n, i), RV(n, i)                 // path 项若是 shadow root ⇒ 收；再收它的 open shadowRoot
+    let o = i
+    if (typeof o.getRootNode != 'function') continue
+    let a = o.getRootNode()
+    OV(a) && Q8(n, a)                           // 该节点所属的 shadow root ⇒ 收
+  }
+  return RV(n, e.target), RV(n, t.document.elementFromPoint(e.clientX, e.clientY)), Q8(n, t.document), n
+}
+function Zct(e, t) {                            // 唯一调用方：**取选区**
+  let n = null
+  for (let r of Yct(e, t)) {
+    let i = Kct(r, t)                           // r.getSelection()
+    if (n || (n = i), i && i.rangeCount > 0 && i.toString().trim() !== '') return i
+  }
+  return n ?? t.getSelection()
+}
+```
+
+- `Yct` 全仓**只有 2 处使用**，都在 `Zct` 里；`Zct` 又在 `gxe()`（划词捕获）里取选区。
+- **没有任何一处**用 `composedPath` 收集 `<style>` ⇒ 旧描述纯属记错。
+
+### 实现（`src/content/selection/capture.ts`）
+
+| 原版 | 本项目 |
+|---|---|
+| `OV` / `Q8` / `Qct` / `RV` / `Yct` / `Zct` | `isShadowRootLike` / `pushUnique` / `isOwnShadowRoot` / `pushShadowRoot` / `collectSelectionRoots` / `resolveSelection` |
+| `q = "immersive-translate"` | `OWN_PREFIX = 'imt-'`（D-173 用户裁决） |
+| `gxe(e, t)` 传入事件 | `captureSelection(wrapperClass, event?)` —— 带事件走 shadow 路径，不带沿用 `document.getSelection()` |
+
+逐条照抄的细节：
+- 候选表顺序 = `composedPath()` 顺序（最内层在前）⇒ **最内层选区优先**；
+- `n || (n = i)` —— 所有根都空时返回**第一个**根的 selection（不是 document 的）；
+- `Qct()` 排除本扩展自己的 shadow root（宿主 id 以 `imt-` 开头）；
+- `RV()` 只收 `mode === 'open'` 的根。
+
+### 真实浏览器实测（CFT 131）
+
+| 场景 | 结果 |
+|---|---|
+| `typeof shadowRoot.getSelection` | **`function`** ✅ |
+| 鼠标真实拖选 shadow 内文字 → `shadowRoot.getSelection().toString()` | `"this is inside a shadow root"` ✅ |
+| 同一次拖选 → `document.getSelection().toString()` | `"this is inside a shadow root"` |
+
+⇒ **Chrome 已把 shadow 内选区映射到 `document.getSelection()`**，所以这条修复在当前浏览器上是
+**冗余保险**（原版仍在跑，说明它面向的是「仅 shadow root 有选区」的情形）。
+照抄不造成回归：document 路径是候选表最后一项，前面的根都空时才用它。
+
+### 影响
+
+**不改变任何既有行为**（document 路径照常）；只在「选区只在某个 shadow root 内可见」时
+才多一层兜底。**旧登记「低危未复刻」作废：本项已复刻。**
 
 ### 方法论沉淀
 

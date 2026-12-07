@@ -164,13 +164,14 @@ export function mountSelectionTranslation(dependencies: SelectionDeps): void {
   mounted = true
   deps = dependencies
 
-  const onSelectionChange = (): void => {
+  const onSelectionChange = (event: Event): void => {
     // 原版 `selectionchange` 只维护选区缓存（`gxe(t, e)`），不触发翻译。
-    currentSelection = captureSelection(WRAPPER_CLASS)
+    // 原版传入事件 ⇒ 走 `Zct()` 的 `composedPath()` 收集候选根（Shadow DOM 内可选中）。
+    currentSelection = captureSelection(WRAPPER_CLASS, event)
   }
   const onMouseUp = (event: MouseEvent): void => {
     pointer = { x: event.clientX, y: event.clientY }
-    currentSelection = captureSelection(WRAPPER_CLASS)
+    currentSelection = captureSelection(WRAPPER_CLASS, event)
     if (!currentSelection) {
       removeSelectionButton()
       return

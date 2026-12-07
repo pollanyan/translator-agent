@@ -59,6 +59,15 @@ export interface CapturedSelection {
 const CONTEXT_SEGMENT_LIMIT = 200
 
 /**
+ * 本扩展自己的 shadow root 宿主 id 前缀。
+ *
+ * 原版是 `q = "immersive-translate"`，本项目按 D-173 用户裁决用 `imt-`
+ * （`#imt-modal-root` 等）。原版 `Qct()` 用它**排除自己的 UI shadow root**，
+ * 不让用户的划词落到 toast / modal 上。
+ */
+const OWN_PREFIX = 'imt-'
+
+/**
  * 取选区所在节点的上下文窗口（前一段 + 本段 + 后一段）。
  *
  * 对齐原版 `UV()`（`entry.js:47559-47590`）。
@@ -102,15 +111,139 @@ export function isInsideEditable(range: Range | null): boolean {
 }
 
 /**
+ * 判断一个节点是不是**本扩展自己的** shadow root（原版 `Qct()`）。
+ *
+ * 原版：`let n = e.host?.id || ""; return n.startsWith(`${q}-`) && n !== `${q}-caption-window``
+ * （`q = "immersive-translate"`）。语义 = 「宿主 id 以本扩展前缀开头，
+ * 且不是选区浮标那个根」——**排除自己的 UI**，不让用户的划词落在 toast / modal 里。
+ *
+ * 本项目前缀是 `imt-`（D-173 用户裁决），浮标根不启用 Shadow DOM ⇒ 只需前缀判据。
+ */
+function isOwnShadowRoot(root: ShadowRoot): boolean {
+  return (root.host?.id ?? '').startsWith(OWN_PREFIX)
+}
+
+/** 原版 `OV(e)`：`nodeType === 11 && 'host' in e`（DocumentFragment 且有 host）。 */
+function isShadowRootLike(node: unknown): node is ShadowRoot {
+  return (
+    typeof node === 'object' &&
+    node !== null &&
+    (node as { nodeType?: number }).nodeType === 11 &&
+    'host' in (node as Record<string, unknown>)
+  )
+}
+
+/**
+ * 原版 `RV(e, t)`：把一个节点的 **open shadow root** 推入候选表。
+ * （`closed` 模式的 shadow root 取不到 `getSelection()` ⇒ 跳过。）
+ */
+function pushShadowRoot(list: Array<ShadowRoot | Document>, node: unknown): void {
+  const root = (node as { shadowRoot?: ShadowRoot | null } | null)?.shadowRoot
+  if (root && root.mode === 'open') pushUnique(list, root)
+}
+
+/** 原版 `Q8(e, t)`：去重推入，但**排除本扩展自己的 shadow root**。 */
+function pushUnique(list: Array<ShadowRoot | Document>, node: unknown): void {
+  if (!node) return
+  if (list.includes(node as ShadowRoot | Document)) return
+  if (isShadowRootLike(node) && isOwnShadowRoot(node)) return
+  list.push(node as ShadowRoot | Document)
+}
+
+/**
+ * 原版 `Yct(e, t)`：收集**能查到当前选区**的所有根。
+ *
+ * ```js
+ * function Yct(e, t) {
+ *   let n = [], r = e.composedPath?.() || [];
+ *   for (let i of r) {
+ *     OV(i) && Q8(n, i), RV(n, i);                    // path 项若是 shadow root ⇒ 收；再收它的 shadowRoot
+ *     let o = i;
+ *     if (typeof o.getRootNode != "function") continue;
+ *     let a = o.getRootNode();
+ *     OV(a) && Q8(n, a)                              // 该节点所属的 shadow root ⇒ 收
+ *   }
+ *   return RV(n, e.target), RV(n, t.document.elementFromPoint(e.clientX, e.clientY)), Q8(n, t.document), n
+ * }
+ * ```
+ *
+ * 用途（由调用方 `Zct()` 证实）：选区在 Shadow DOM 里时
+ * `document.getSelection()` 取不到 ⇒ 要逐个 shadow root 试 `getSelection()`。
+ * 收集顺序 = `composedPath()` 顺序（最内层在前）⇒ 最内层选区优先。
+ */
+export function collectSelectionRoots(event: Event, doc: Document): Array<ShadowRoot | Document> {
+  const list: Array<ShadowRoot | Document> = []
+  const path = event.composedPath?.() ?? []
+  for (const node of path) {
+    if (isShadowRootLike(node)) pushUnique(list, node)
+    pushShadowRoot(list, node)
+    const target = node as { getRootNode?: () => Node }
+    if (typeof target.getRootNode !== 'function') continue
+    let root: Node
+    try {
+      root = target.getRootNode()
+    } catch {
+      continue
+    }
+    if (isShadowRootLike(root)) pushUnique(list, root)
+  }
+  pushShadowRoot(list, event.target)
+  // 原版 `t.document.elementFromPoint(e.clientX, e.clientY)` —— 事件可能是
+  // `Event`（`selectionchange`，没有坐标），此时按 `0,0` 兜底（与原版不同的事件源，
+  // 但不影响主路径：`mouseup` 一定带坐标）。
+  const point = event as MouseEvent
+  pushShadowRoot(list, doc.elementFromPoint?.(point.clientX ?? 0, point.clientY ?? 0) ?? null)
+  pushUnique(list, doc)
+  return list
+}
+
+/**
+ * 原版 `Zct(e, t)`：在候选根里逐个取 `getSelection()`，
+ * **返回第一个非空选区**；都空则回退 `t.getSelection()`。
+ *
+ * ```js
+ * function Zct(e, t) {
+ *   let n = null;
+ *   for (let r of Yct(e, t)) {
+ *     let i = Kct(r, t);                    // r.getSelection()
+ *     if (n || (n = i), i && i.rangeCount > 0 && i.toString().trim() !== "") return i
+ *   }
+ *   return n ?? t.getSelection()
+ * }
+ * ```
+ *
+ * ⚠️ 注意原版的「记住第一个」：`n || (n = i)` ⇒ 若所有根都空，返回**第一个**根的
+ * selection（而不是 `document` 的）—— 这里逐字照抄。
+ */
+export function resolveSelection(event: Event, doc: Document): Selection | null {
+  const roots = collectSelectionRoots(event, doc)
+  let first: Selection | null = null
+  for (const root of roots) {
+    const getSelection = (root as { getSelection?: () => Selection | null }).getSelection
+    const selection = typeof getSelection === 'function' ? getSelection.call(root) : null
+    if (!first) first = selection
+    if (selection && selection.rangeCount > 0 && selection.toString().trim() !== '')
+      return selection
+  }
+  return first ?? doc.getSelection()
+}
+
+/**
  * 捕获当前选区。
  *
  * 对齐原版 `gxe()`（`entry.js:47342-47403`）。
  *
  * @param wrapperClass 我们译文容器的 class（剔除译文用）。
+ * @param event 触发捕获的事件（`mouseup` / `selectionchange`）。
+ *   传入时按原版 `Zct()` 走 `composedPath()` 收集候选根（**Shadow DOM 内选得中**）；
+ *   不传则退回 `document.getSelection()`（原版 popup / 右键菜单的
+ *   `globalThis.getSelection()` 路径）。
  * @returns 捕获到的选区；没有有效选区时返回 null。
  */
-export function captureSelection(wrapperClass: string): CapturedSelection | null {
-  const selection = document.getSelection()
+export function captureSelection(wrapperClass: string, event?: Event): CapturedSelection | null {
+  const docForRoots = typeof document === 'undefined' ? null : document
+  const selection =
+    event && docForRoots ? resolveSelection(event, docForRoots) : document.getSelection()
   if (!selection) return null
 
   // `<textarea>` / `<input>` 内选中（:47347-47360）。

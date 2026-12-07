@@ -23,7 +23,9 @@ import { afterEach, beforeEach, describe, it } from 'node:test'
 import {
   buildContextText,
   captureSelection,
+  collectSelectionRoots,
   isInsideEditable,
+  resolveSelection,
   selectableRects,
 } from '../../src/content/selection/capture.ts'
 
@@ -218,5 +220,130 @@ describe('captureSelection（原版 @47347 的两条分支）', () => {
     const out = captureSelection('imt-target')
     assert.ok(out, '应有捕获结果')
     assert.equal(out!.inTextField, false, 'contenteditable 不归 inTextField 管')
+  })
+})
+
+describe('Shadow DOM 选区（原版 Yct / Zct）', () => {
+  /**
+   * jsdom 实现了 `attachShadow` + `ShadowRoot.getSelection`? 实测：有
+   * `attachShadow`，**没有** `ShadowRoot.prototype.getSelection` ⇒ 自己打桩。
+   */
+  it('选区在 open shadow root 里 ⇒ resolveSelection 取得到', () => {
+    const host = document.createElement('div')
+    host.id = 'page-widget'
+    document.body.appendChild(host)
+    const shadow = host.attachShadow({ mode: 'open' })
+    shadow.innerHTML = '<p id="inner">shadow text here</p>'
+
+    const inner = shadow.getElementById('inner')?.firstChild as Text
+    const range = document.createRange()
+    range.selectNodeContents(inner)
+
+    // 打桩：shadow root 的 getSelection 返回这段选区；document 的返回空
+    const fakeSelection = {
+      isCollapsed: false,
+      rangeCount: 1,
+      toString: () => 'shadow text here',
+      getRangeAt: () => range,
+    } as unknown as Selection
+    ;(shadow as unknown as { getSelection: () => Selection }).getSelection = () => fakeSelection
+
+    const roots = collectSelectionRoots(
+      {
+        composedPath: () => [inner, shadow, host, document.body, document],
+        target: inner,
+      } as unknown as Event,
+      document,
+    )
+    assert.ok(roots.includes(shadow), 'composedPath 里的 shadow root 应被收集')
+
+    const resolved = resolveSelection(
+      {
+        composedPath: () => [inner, shadow, host, document.body, document],
+        target: inner,
+      } as unknown as Event,
+      document,
+    )
+    assert.equal(resolved?.toString(), 'shadow text here', '应取到 shadow 内的选区')
+  })
+
+  it('本扩展自己的 shadow root（宿主 id 以 imt- 开头）被排除', () => {
+    const own = document.createElement('div')
+    own.id = 'imt-modal-root'
+    document.body.appendChild(own)
+    const ownShadow = own.attachShadow({ mode: 'open' })
+
+    const roots = collectSelectionRoots(
+      {
+        composedPath: () => [ownShadow, own, document.body, document],
+        target: own,
+      } as unknown as Event,
+      document,
+    )
+    assert.ok(!roots.includes(ownShadow), '宿主 id 以 imt- 开头的 shadow root 必须排除')
+  })
+
+  it('`element.shadowRoot` 只暴露 open 根（closed 根取不到 ⇒ 不进候选表）', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const closed = host.attachShadow({ mode: 'closed' })
+    // 原版 `RV()` 走 `t?.shadowRoot`；closed 模式浏览器**不暴露**该属性 ⇒ 自然跳过。
+    assert.equal(host.shadowRoot, null, 'closed 根的 host.shadowRoot 应为 null')
+    const roots = collectSelectionRoots(
+      { composedPath: () => [host, document], target: host } as unknown as Event,
+      document,
+    )
+    assert.ok(!roots.includes(closed), 'closed shadow root 不应进入候选表')
+  })
+
+  it('候选表末尾一定有 document，且不重复', () => {
+    const roots = collectSelectionRoots(
+      {
+        composedPath: () => [document.body, document, document.body],
+        target: document.body,
+      } as unknown as Event,
+      document,
+    )
+    assert.equal(roots.filter((r) => r === document).length, 1, 'document 只出现一次')
+    assert.equal(roots[roots.length - 1], document, 'document 在末尾')
+  })
+
+  it('captureSelection 带事件 ⇒ 走 shadow 路径；不带 ⇒ 走 document.getSelection', () => {
+    const host = document.createElement('div')
+    host.id = 'outer-widget'
+    document.body.appendChild(host)
+    const shadow = host.attachShadow({ mode: 'open' })
+    shadow.innerHTML = '<p id="t">from shadow</p>'
+    const textNode = shadow.getElementById('t')?.firstChild as Text
+    const range = document.createRange()
+    range.selectNodeContents(textNode)
+    ;(shadow as unknown as { getSelection: () => Selection }).getSelection = () =>
+      ({
+        isCollapsed: false,
+        rangeCount: 1,
+        toString: () => 'from shadow',
+        getRangeAt: () => range,
+      }) as unknown as Selection
+
+    // jsdom 的 Range 没有 getBoundingClientRect ⇒ 打桩（浏览器里有）
+    ;(range as unknown as { getBoundingClientRect: () => DOMRect }).getBoundingClientRect = () =>
+      ({ x: 0, y: 0, width: 10, height: 10, top: 0, left: 0, right: 10, bottom: 10 }) as DOMRect
+    // jsdom 的 document.getSelection 返回空选区
+    const viaEvent = captureSelection('imt-target', {
+      composedPath: () => [textNode, shadow, host, document.body, document],
+      target: textNode,
+    } as unknown as Event)
+    assert.equal(viaEvent?.text, 'from shadow')
+
+    const viaDocument = captureSelection('imt-target')
+    assert.equal(viaDocument, null, '不带事件时只看 document 选区（jsdom 为空）')
+  })
+
+  it('所有根都空 ⇒ 回退 document.getSelection（原版 `n ?? t.getSelection()`）', () => {
+    const resolved = resolveSelection(
+      { composedPath: () => [document.body], target: document.body } as unknown as Event,
+      document,
+    )
+    assert.equal(resolved, document.getSelection(), '应回退到 document.getSelection()')
   })
 })
