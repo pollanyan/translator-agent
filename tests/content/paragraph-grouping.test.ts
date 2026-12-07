@@ -364,3 +364,88 @@ describe('planForRule 的容器关系与预算异常', () => {
     assert.ok(['keep', 'unknown'].includes(out.status), '不应抛到调用方')
   })
 })
+
+describe('validatePlan 的拒绝分支', () => {
+  /** 造一个 nav 内两个链接的已切分段落（valid plan 的基线）。 */
+  function splitFixture() {
+    const dom = setup(
+      '<!doctype html><body><nav><a href="/1">First link text</a> <a href="/2">Second link text</a></nav></body>',
+    )
+    const { paragraphs } = scanParagraphs({ root: dom.window.document.body, ...THRESHOLDS })
+    const p = paragraphs[0] as Paragraph
+    const flat = p.parts.map((x) => (x.type === 'element' ? x.element : x.node))
+    const result = computeGroupingPlan(flat, [p.container], ['nav=>a[href]'])
+    assert.equal(result.status, 'split')
+    if (result.status !== 'split') throw new Error('fixture 应为 split')
+    return { p, plan: result.plan, dom }
+  }
+
+  it('基线：合法计划返回 true', () => {
+    const { p, plan } = splitFixture()
+    assert.equal(validatePlan(p, plan), true)
+  })
+
+  it('groups 少于 2 组 ⇒ false', () => {
+    const { p, plan } = splitFixture()
+    assert.equal(validatePlan(p, { ...plan, groups: plan.groups.slice(0, 1) }), false)
+  })
+
+  it('group 的 flatNodes 为空 ⇒ false', () => {
+    const { p, plan } = splitFixture()
+    const broken = {
+      ...plan,
+      groups: [{ ...plan.groups[0], flatNodes: [] }, plan.groups[1]],
+    }
+    assert.equal(validatePlan(p, broken), false)
+  })
+
+  it('两个 group 用同一个 owner ⇒ false', () => {
+    const { p, plan } = splitFixture()
+    const broken = {
+      ...plan,
+      groups: [plan.groups[0], { ...plan.groups[1], owner: plan.groups[0].owner }],
+    }
+    assert.equal(validatePlan(p, broken), false)
+  })
+
+  it('owner 互相包含 ⇒ false', () => {
+    const { p, plan } = splitFixture()
+    // 把第二个 group 的 owner 换成一个被第一个包含的元素
+    const inner = plan.groups[0].owner.querySelector('*') ?? plan.groups[0].owner
+    const broken = {
+      ...plan,
+      groups: [plan.groups[0], { ...plan.groups[1], owner: inner as Element }],
+    }
+    assert.equal(validatePlan(p, broken), false)
+  })
+
+  it('node 不属于任何 group 的 owner ⇒ false', () => {
+    const { p, plan } = splitFixture()
+    const broken = {
+      ...plan,
+      groups: [
+        { ...plan.groups[0], flatNodes: plan.groups[1].flatNodes },
+        { ...plan.groups[1], flatNodes: plan.groups[0].flatNodes },
+      ],
+    }
+    assert.equal(validatePlan(p, broken), false)
+  })
+
+  it('preservedNodes 重复计入 ⇒ false', () => {
+    const { p, plan } = splitFixture()
+    const someNode = plan.groups[0].flatNodes[0]
+    assert.equal(
+      validatePlan(p, { ...plan, preservedNodes: [...plan.preservedNodes, someNode] }),
+      false,
+    )
+  })
+
+  it('preservedNodes 顺序与未分组节点不一致 ⇒ false', () => {
+    const { p, plan } = splitFixture()
+    if (plan.preservedNodes.length === 0) return // 该夹具没有保留节点 ⇒ 跳过
+    assert.equal(
+      validatePlan(p, { ...plan, preservedNodes: [...plan.preservedNodes].reverse() }),
+      plan.preservedNodes.length === 1,
+    )
+  })
+})
