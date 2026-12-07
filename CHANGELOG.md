@@ -4,6 +4,22 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.400 — 2026-12-08
+
+修设置页「翻译范围」卡行序与原版相反（F-314）。
+
+- **现象**：`基本设置 / 翻译范围` 里「翻译网页标题」与「检测页面语言与目标语言是否相同」
+  顺序颠倒（tool `audit-options-vs-original.mjs` 自动 diff 发现，真机复核确认）。
+- **根因**：`modernizeFields()` 用 `row.querySelector('label')` 找文案源，只查**后代**；
+  而原版网页区的开关行**本身**是 `<label class="…webpage-row …switch-setting row">`
+  ⇒ 返回 `null` ⇒ `continue` 跳过 ⇒ 该行留在 `card-body`、同卡其余行被搬进新卡片
+  ⇒ `buildGeneralSections` 按收集顺序组装后**行序颠倒**。
+- **修复**：行自身是 `<label>` 时改用 `:scope > span` 作文案源。
+- **验证**：行序与原版一致（audit 行序差异 1 → **0**）；两行均
+  `LABEL.settings-v2-webpage-row.settings-v2-switch-setting`、698×41、开关值正确。
+  新增回归用例（回退修复即失败）。
+- **回归**：完整单测 **2633/2633**（+1）；门禁 + 双 tsc 全绿。
+
 ## 0.0.399 — 2026-12-08
 
 删除 F-243 的死实现（`clearInitialGlobalAttributes`），并作废该条结论。

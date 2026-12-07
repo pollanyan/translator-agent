@@ -34,6 +34,39 @@ after(() => {
 })
 
 describe('options modern 外壳', () => {
+  // ⚠️ 回归：`label.row`（原版网页区开关行，如 `advanced.translate-title`）
+  //   此前被 `modernizeFields` 的 `row.querySelector('label')` 漏掉
+  //   （只查后代 ⇒ 行自身是 `<label>` 时返回 null ⇒ `continue` 跳过）
+  //   ⇒ 它留在 `card-body`、同卡其余行被搬进 `settings-v2-general-card`
+  //   ⇒ 组装后**行序与原版相反**（真机实测 + audit 导出对照）。
+  //   原版顺序：`advanced.translate-title` → `advanced.same-language-check`。
+  it('label.row 与原版同卡行一起搬进卡片，且行序与原版一致', () => {
+    const title = document.querySelector<HTMLElement>(
+      '[data-settings-target="advanced.translate-title"]',
+    )
+    const sameLang = document.querySelector<HTMLElement>(
+      '[data-settings-target="advanced.same-language-check"]',
+    )
+    assert.ok(title, '缺少 advanced.translate-title 行')
+    assert.ok(sameLang, '缺少 advanced.same-language-check 行')
+    assert.equal(
+      title.parentElement,
+      sameLang.parentElement,
+      '两行应在同一张卡里（label.row 也要被搬进 settings-v2-general-card）',
+    )
+    // 父容器必须是「同一张最终卡片」（`buildGeneralSections` 组装的
+    // `settings-v2-webpage-card`），而不是「一行在 card-body、一行在卡里」。
+    assert.ok(
+      title.parentElement?.className.includes('webpage-card'),
+      `两行的父容器应是一张 webpage 卡，实际 ${title.parentElement?.className}`,
+    )
+    const pos = title.compareDocumentPosition(sameLang)
+    assert.ok(
+      pos & Node.DOCUMENT_POSITION_FOLLOWING,
+      '原版顺序是 translate-title 在前、same-language-check 在后',
+    )
+  })
+
   it('外壳 DOM：侧栏 / 搜索框 / 分组导航 / 内容列', () => {
     assert.ok(document.querySelector('.settings-v2-shell'), '缺少 modern 外壳')
     assert.ok(document.querySelector('.settings-v2-sidebar#settings-v2-navigation'))

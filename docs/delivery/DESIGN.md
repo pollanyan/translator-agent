@@ -742,7 +742,7 @@ text
 > **与原版的差异**（登记在 ALIGNMENT-ORIGINAL.md D-012）：
 > 净化只做**属性白名单**，不实现 DOMPurify 的**标签白名单**。
 >
-> **现状（v0.0.399 起）**：原版 `Ure` 的第二遍「同名标签嵌套」折叠**已完整实现**
+> **现状（v0.0.400 起）**：原版 `Ure` 的第二遍「同名标签嵌套」折叠**已完整实现**
 > （`rich-text.ts` 的 `pairStack` / `pairs` / `times` 升级 + `restoreRichTags()` 递归还原），
 > 并补了 3 条用例（空对嵌套折叠 / 折叠记录递归还原 / 单层不折叠）。
 > 此前本节写「未实现」是**过时描述**。
@@ -2399,7 +2399,7 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
 | ------ | ----------------------------------------------------- | ------------------------------------------------ |
 | 扫描根 | **恒为 `document.body`**（`bodyNode` 只决定容器顺序） | `resolveScanRoot()` → `document.body`（v0.0.65） |
 
-> **现状（v0.0.399 起）**：`body` 口径下 `selectors` 一律清空；
+> **现状（v0.0.400 起）**：`body` 口径下 `selectors` 一律清空；
 > `excludeSelectors` 由 `bodyAreaExcludeSelectors(rule.excludeSelectors, root)`
 > 决定 —— **页面上存在 `[default-translate]`（该页已被 `main` 口径翻译过一轮，
 > 如出厂 `defaultAlwaysTranslatedUrls` 命中的 `en.wikipedia.org`）就保留整份排除表，

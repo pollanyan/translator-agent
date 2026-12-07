@@ -25396,3 +25396,82 @@ P4 没有（`.vector-header` 生效 ⇒ 页头整块 `FILTER_REJECT`）。
    而残标在 P4 路径上**才是**决定性因素（见上表）。
 4. 「jsdom 扫描 562 段 ⇒ 扫描器没问题」—— jsdom 的 `getComputedStyle` 是简化实现，
    真机同页面只得 215 段，**jsdom 结论不能外推到真机**。
+
+
+## F-314 · 设置页「翻译范围」卡行序与原版相反（`label.row` 被 `modernizeFields` 漏掉）（v0.0.400）
+
+### 怎么发现的
+
+`tools/audit-options-vs-original.mjs` 逐卡导出「行(标题/顺序/值)」后自动 diff，
+在「基本设置 / 翻译范围」报出一条行序差异：
+
+| | 行序 |
+|---|---|
+| 原版（`targets`） | `['advanced.translate-title', 'advanced.same-language-check']` |
+| 我方（修复前） | `['advanced.same-language-check', 'advanced.translate-title']` |
+
+真机复核（`<label>` 的 `data-settings-target` 兄弟顺序）确认是**真实渲染顺序**，
+不是报告生成器的噪声。
+
+### 根因
+
+`modernizeFields()`（`src/ui/options-modern/index.ts:334`）的筛选与转换：
+
+```ts
+const rows = [...section.querySelectorAll(':scope > .card-body > .row')]
+for (const row of rows) {
+  const label = row.querySelector<HTMLElement>('label')   // ← 只查后代
+  …
+  if (!label || controls.length === 0) continue
+}
+```
+
+原版网页区的**开关行本身**就是 `<label>`：
+
+```html
+<label class="settings-v2-webpage-row settings-v2-switch-setting row"
+       data-settings-target="advanced.translate-title">
+  <span><strong>翻译网页标题</strong><small>翻译后同步更新浏览器标签页标题</small></span>
+  <input type="checkbox" role="switch">
+</label>
+```
+
+`row.querySelector('label')` 只查**后代** ⇒ 对这类行返回 `null` ⇒ `continue` 跳过
+⇒ 它**留在 `card-body`**，而同卡其余行（`div.row`）被搬进新建的
+`settings-v2-general-card`。
+
+真机探针（`buildGeneralSections` 前后）：
+
+```
+before-build: tParent="card-body", sParent="settings-v2-general-card"
+after build : ["same-language-check", "translate-title"]   ← 与原版相反
+```
+
+`buildGeneralSections()` 按 `querySelectorAll` 的文档顺序收集，
+`same-language-check` 先入 `byCard`、`translate-title` 后入 ⇒ 组装后顺序颠倒。
+
+### 修复
+
+行自身是 `<label>` 时，**以它的 `:scope > span` 为文案源**（原版结构
+`<label><span><strong>+<small></span><input></label>`）：
+
+```ts
+const labelIsRow = row.tagName === 'LABEL'
+const label = labelIsRow
+  ? (row.querySelector<HTMLElement>(':scope > span') ?? null)
+  : row.querySelector<HTMLElement>('label')
+```
+
+### 验证
+
+| 项 | 修复前 | 修复后 |
+|---|---|---|
+| 行序（真机） | `same-language-check` → `translate-title` | **`translate-title` → `same-language-check`**（与原版一致）|
+| audit 行序差异 | 1 | **0** |
+| 两行形态 | — | 均 `LABEL.settings-v2-webpage-row.settings-v2-switch-setting`、698×41、`display:flex`、值 `true`/`false` 正确 |
+
+回归测试：`tests/entry/options-modern-shell.test.ts` 新增
+「label.row 与原版同卡行一起搬进卡片，且行序与原版一致」——
+**已验证回退修复后该用例失败（16 pass / 1 fail）、恢复后通过（17/17）**。
+
+完整单测 **2633/2633**（较上版 +1）。

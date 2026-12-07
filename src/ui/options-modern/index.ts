@@ -345,7 +345,23 @@ function modernizeFields(section: HTMLElement): void {
   const siblings = body ? [...body.children] : []
   const anchor = siblings.filter((el) => !el.classList.contains('row')).at(-1) ?? null
   for (const row of rows) {
-    const label = row.querySelector<HTMLElement>('label')
+    // ⚠️ 有两种行结构（都要支持）：
+    //   ① `div.row > label + input`（多数行）
+    //   ② `label.row > span + input`（原版网页区开关行，如
+    //      `advanced.translate-title`：`options-v2.css:1612`
+    //      `.settings-v2-switch-setting > :first-child{flex:1;min-width:0}`）
+    // ②里 `row.querySelector('label')` 只查**后代**、返回 `null` ⇒ 此前被
+    // `continue` 跳过 ⇒ 它留在 `card-body` 里，而同一张卡的其他行被搬进
+    // `settings-v2-general-card` ⇒ `buildGeneralSections` 按收集顺序重排后
+    // **行序与原版相反**（真机实测：我方 `same-language-check` 在前，
+    // 原版 `translate-title` 在前）。⇒ 行自身是 `<label>` 时以自身为文案源。
+    // 行自身是 `<label>` 时（②），文案在它的 `<span>` 子节点里
+    // （原版 `<label class="…row"><span><strong>标题</strong><small>说明</small></span>
+    // <input type=checkbox></label>`）⇒ 文案源与控件都要按此区分。
+    const labelIsRow = row.tagName === 'LABEL'
+    const label = labelIsRow
+      ? (row.querySelector<HTMLElement>(':scope > span') ?? null)
+      : row.querySelector<HTMLElement>('label')
     const hint = row.querySelector<HTMLElement>('.hint')
     const controls = [...row.children].filter(
       (child) => child !== label && child !== hint && child.tagName !== 'H3',

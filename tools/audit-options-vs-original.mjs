@@ -9,7 +9,10 @@
 import puppeteer from 'puppeteer-core'
 import { resolve } from 'node:path'
 
-const DIR = { original: '/tmp/o1354', ours: resolve('dist') }
+const DIR = {
+  original: resolve('recovery-v1.35.4-unpack/original-1354'),
+  ours: resolve('dist'),
+}
 const NAV = [
   '基本设置',
   '鼠标悬停',
