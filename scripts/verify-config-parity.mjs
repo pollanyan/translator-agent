@@ -510,7 +510,6 @@ const EXCLUDED_PREFIXES = [
   /^aiWriting(\.|$)/, // AI Write
   /^shareConfig(\.|$)/,
   /^siteParagraphCacheFallback(\.|$)/,
-  /^preTranslateLimiter(\.|$)/,
   /^mixedMode(\.|$)/,
   /^darkModeRule(\.|$)/,
   /^pdfNewParagraph/, // PDF 翻译
@@ -629,6 +628,8 @@ const FIELD_WAIVERS = {
   'generalRule.advanceMergeConfig':
     '两条 condition 均不触发：versionNumber 1.34.4→13404≠13207；免费引擎那条只关 translationUsageLimit（SPEC §3.2 排除）。见 CHANGELOG 第二十三轮',
   'generalRule.privacyProtocolEnableTime': '隐私协议展示时间戳，SPEC §3.2 排除',
+  'generalRule.preTranslateLimiter.add_v.[1.12.1]':
+    '配置**迁移指令**、不是运行时值：原版 `add_v`（background.js 的 e8()/Wt()）只把该块合并进 `injectCSS` / `subtitleRule.attachRule` 这类字段，不作用于 `preTranslateLimiter`。真机 storage 实测 `generalRule.preTranslateLimiter = {}`（v0.0.403 F-316）。',
   'generalRule.secretRegexpsV2': 'AI 批量脱敏正则；免费引擎路径不消费，旧 excludeRegexps 已接线',
   'generalRule.parseImmediateTypes':
     'hotkey-hover 立即翻译类型，属划词/悬停子系统（SPEC §3.2 排除）',
@@ -750,6 +751,28 @@ if (!existsSync(factoryPath)) {
         if (!same(want, actualLeaf[leaf])) {
           report(`出厂默认值 ${scope}.${leaf}`, want, actualLeaf[leaf])
         }
+      }
+      // ⚠️ **反向检查**（2026-12-08 补，F-316）：实际值里有、原版出厂**没有**的叶子
+      // ⇒ 说明 schema 里填了原版不存在的默认值。
+      //
+      // 此前只比「两边都有的叶子」（`if (!(leaf in actualLeaf)) continue`），
+      // 于是「原版是 `{}`、本项目填了完整对象」这种偏差**检不出来** ——
+      // F-316 的 `preTranslateLimiter` 就是这么漏过去的（出厂口径从 `main`
+      // 错成 `main-side`，影响翻译范围默认值）。
+      //
+      // 例外：`FIELD_WAIVERS` / `EXCLUDED_PREFIXES` 命中的字段按原样放行。
+      for (const [leaf, have] of Object.entries(actualLeaf)) {
+        // 原版该叶子存在 ⇒ 上面已比对过，跳过。
+        if (leaf in expectedLeaf) continue
+        const topKey = leaf.split('.')[0]
+        const fullLeaf = `${scope}.${topKey}`
+        if (FIELD_WAIVERS[fullLeaf] !== undefined) continue
+        if (EXCLUDED_PREFIXES.some((re) => re.test(topKey))) continue
+        report(
+          `出厂默认值 ${scope}.${leaf}（原版出厂无此叶子，本项目多填）`,
+          '<原版无此默认值>',
+          have,
+        )
       }
     }
   }

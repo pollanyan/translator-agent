@@ -25683,3 +25683,57 @@ function resolveTranslationScope(settings) {
 > `translationTheme` 写在 **patch 顶层**，而它属于 `generalRule` ⇒ 读出
 > `theme-none-inner`，误判成「未实现」。改用 `generalRule.translationTheme`
 > 后立刻得到 `blur(5px)`。**配置字段的层级必须按 schema 写，不能想当然。**
+
+
+## F-317 · `verify:config` 无法检出「schema 多填原版没有的默认值」（v0.0.404）
+
+### 为什么补这条
+
+F-316 修复 `preTranslateLimiter` 时发现：**门禁本应拦住那个错误，但没拦住**。
+
+原校验循环（`scripts/verify-config-parity.mjs`）：
+
+```js
+for (const [leaf, want] of Object.entries(expectedLeaf)) {
+  if (!(leaf in actualLeaf)) continue      // ← 只比「两边都有」的叶子
+  checkedDefaults += 1
+  if (!same(want, actualLeaf[leaf])) report(...)
+}
+```
+
+原版 `preTranslateLimiter` 是 `{}`（无叶子）⇒ 本项目填的
+`{keys, side.selectors, side.enableTranslate, …}` 一个叶子都比不到 ⇒ **静默通过**。
+
+### 三处修复
+
+| # | 改动 | 理由 |
+|---|---|---|
+| 1 | `preTranslateLimiter` 移出 `EXCLUDED_PREFIXES` | 它被误放进「SPEC §3.2 明确不实现」分组，但本项目**已完整实现**（`pre-translate-limiter.ts` + UI 三态读写）。放进排除组等于自证清白。 |
+| 2 | 新增**反向叶子检查**：`actualLeaf` 里有、`expectedLeaf` 里没有 ⇒ 报「原版出厂无此叶子，本项目多填」 | 把「多填」这类偏差纳入门禁 |
+| 3 | 为 `generalRule.preTranslateLimiter.add_v.[1.12.1]` 补 `FIELD_WAIVERS` 逐项理由 | 它是**配置迁移指令**、不是运行时值（原版真切机 storage 是 `{}`）|
+
+### 验证（门禁自身的有效性）
+
+把 F-316 的错误默认值放回去：
+
+```js
+.default({ keys: ['side'] })     // 模拟「schema 多填」
+```
+
+门禁立刻报：
+
+```
+❌ 1 项差异：
+  出厂默认值 generalRule.preTranslateLimiter.keys（原版出厂无此叶子，本项目多填）
+```
+
+恢复正确 schema（`.default({})`）后 `✅ 全部通过`。
+
+对账口径：**180 项比对 + 33 项逐项豁免（带理由）+ 98 项前缀豁免，未登记 0**。
+
+> ⚠️ 排查中我自己踩了两次坑，都记在这里避免重犯：
+> 1. 第一次模拟回归用的是 `keys: .default(['side','header'])`，但外层
+>    `.default({})` 优先 ⇒ 实际值仍是 `{}`，**根本不构成回归**，误以为检查无效。
+> 2. 反向检查第一版写成 `if (lk in expectedTop) continue` —— `expectedTop`
+>    里 `preTranslateLimiter` 这个 key 是存在的（值为 `{}`）⇒ 整字段跳过。
+>    正确判据是「该叶子是否在原版展开结果里」（`leaf in expectedLeaf`）。

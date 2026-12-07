@@ -4,6 +4,26 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.404 — 2026-12-08
+
+收紧 `verify:config`：让「schema 多填了原版没有的默认值」这类偏差可被检出（F-316 的漏网路径）。
+
+- **原缺口**：门禁只比「两边都存在的叶子」
+  （`if (!(leaf in actualLeaf)) continue`）⇒ 原版是 `{}`、本项目填了完整对象的偏差
+  **检不出来**。F-316 的 `preTranslateLimiter` 就是这么漏过去的
+  （出厂口径从 `main` 错成 `main-side`）。
+- **修复**：
+  1. 把 `preTranslateLimiter` 从 `EXCLUDED_PREFIXES`（「SPEC §3.2 明确不实现」分组）移除 ——
+     它是**已实现**的机制，不是排除项；
+  2. 新增**反向叶子检查**：实际值里有、原版出厂无此叶子 ⇒ 报
+     「原版出厂无此叶子，本项目多填」；
+  3. 为迁移指令 `generalRule.preTranslateLimiter.add_v.[1.12.1]` 补 `FIELD_WAIVERS`
+     逐项理由（`add_v` 不作用于该字段，原版运行时仍是 `{}`）。
+- **验证**：恢复 F-316 的 `preTranslateLimiter.keys` 默认值后，门禁立即报
+  `出厂默认值 generalRule.preTranslateLimiter.keys（原版出厂无此叶子，本项目多填）`；
+  恢复正确 schema 后全绿。对账口径：180 项比对 + 33 项逐项豁免 + 98 项前缀豁免，未登记 0。
+- **回归**：完整单测 2641/2641；13 步门禁 + 双 tsc 全绿。
+
 ## 0.0.403 — 2026-12-08
 
 修 `preTranslateLimiter` 出厂默认值 —— 原版是 `{}`，本项目此前填了完整对象。
