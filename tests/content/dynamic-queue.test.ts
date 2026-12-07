@@ -78,6 +78,7 @@ function makeHarness(): Harness {
     Tge: () => false,
     foldRecord: (record): FoldedRecord<Root> => {
       const r = record as { kind?: string; root?: Root }
+      if (r.kind === 'throw') throw new Error('fold failed')
       if (r.kind === 'ignored') return { ignored: true }
       if (r.kind === 'translated') return { ignored: false, translated: r.root as Root }
       return { ignored: false, pending: r.root as Root }
@@ -424,6 +425,17 @@ describe('Vp 1100ms 延迟重试（W:25725-25743）', () => {
     assert.equal(h.et.includes('dynamic_delay_retry_count'), false)
   })
 
+  it('P 已在 i 队列 ⇒ 只删 i、**Vp 条目保留**、本轮不处理（W:25732）', async () => {
+    const h = makeHarness()
+    h.queue.delayRoot('P')
+    // ⚠️ `Vp` 的重试分支先查 `i.has(P)`（`i.delete(P); continue;`），
+    // 与 r 队列那条是**两个不同的分支**（源码 :251-258）。
+    await h.onRecords([{ kind: 'translated', root: 'P' }])
+    await h.tick()
+    assert.equal(h.queue.state().delayed, 1, 'Vp 条目应保留（不 delete）')
+    assert.equal(h.et.includes('dynamic_delay_retry_count'), false, '不应走到 1100ms 重试')
+  })
+
   it('P 已断连 ⇒ 直接从 Vp 删除', async () => {
     const h = makeHarness()
     h.queue.delayRoot('GONE')
@@ -435,6 +447,22 @@ describe('Vp 1100ms 延迟重试（W:25725-25743）', () => {
       [],
     )
   })
+})
+
+it('foldRecord 抛错 ⇒ 调 env.I 记诊断，整批继续（W:25457-25459）', async () => {
+  const h = makeHarness()
+  await h.onRecords([{ kind: 'throw' }, { kind: 'pending', root: 'P' }])
+  await h.tick()
+  assert.deepEqual(
+    h.calls.filter((c) => c.startsWith('I:')),
+    ['I:Error: fold failed'],
+    '应把异常交给诊断回调',
+  )
+  // 同一批里合法的 record 仍要处理
+  assert.deepEqual(
+    h.calls.filter((c) => c.startsWith('vO:')),
+    ['vO:P'],
+  )
 })
 
 describe('cancelDynamicObserverWork（W:25413-25423）', () => {
