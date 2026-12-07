@@ -148,3 +148,39 @@ describe('扫描器集成：段落二次切分', () => {
     )
   })
 })
+
+describe('parseRule 边界（预算与容错）', () => {
+  it('超过 512 字符 ⇒ null（原版长度预算）', () => {
+    const long = 'div'.repeat(200) + '=>span'
+    assert.equal(parseRule(long), null)
+  })
+
+  it('容器超过 8 个 ⇒ null', () => {
+    const many = Array.from({ length: 9 }, (_, i) => `div.c${i}`).join(',')
+    assert.equal(parseRule(`${many}=>a`), null)
+  })
+
+  it('成员超过 8 个 ⇒ null', () => {
+    const many = Array.from({ length: 9 }, (_, i) => `a.i${i}`).join(',')
+    assert.equal(parseRule(`div=>${many}`), null)
+  })
+
+  it('缺少 => ⇒ null', () => {
+    assert.equal(parseRule('div span'), null)
+  })
+
+  it('空串 ⇒ null', () => {
+    assert.equal(parseRule(''), null)
+  })
+
+  it('同一规则重复解析命中缓存（结果一致）', () => {
+    const rule = 'nav=>a[href]'
+    const a = parseRule(rule)
+    const b = parseRule(rule)
+    assert.deepEqual(a, b)
+  })
+
+  it('含括号的复杂选择器被拒（非法选择器）', () => {
+    assert.equal(parseRule(':not(div)=>a'), null)
+  })
+})

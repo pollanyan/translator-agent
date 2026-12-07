@@ -359,10 +359,20 @@ async function triggerAt(x: number, y: number, trigger: string): Promise<void> {
 
 /**
  * 判断悬停翻译是否启用（供设置页与 popup 查询）。
+ *
+ * 原版 `k8()`（`entry.js`）：
+ * ```js
+ * let o = r.mouseHoverHoldKey === "Off"
+ * n.state.isTranslateDirectlyOnHover === !0 && (o = !1)   // ← 直接悬停模式覆盖 Off
+ * ```
+ * ⇒ **`directOnHover === true` 时即使 `mouseHoverHoldKey === "Off"` 也算启用**。
+ * 此前只读 `mouseHoverHoldKey` ⇒ 与 `mountMouseHover()` 的实际挂载判定不一致
+ * （挂载认 `directOnHover`，查询不认）。
  */
 export function isMouseHoverEnabled(): boolean {
   const settings = deps?.getSettings()
-  if (!settings) return false
+  if (!settings) return directOnHover
+  if (directOnHover) return true
   return (settings.generalRule.mouseHoverHoldKey ?? 'Off') !== 'Off'
 }
 
