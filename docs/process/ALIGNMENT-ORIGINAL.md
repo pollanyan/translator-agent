@@ -25599,3 +25599,87 @@ c("div", { class: "settings-v2-shortcut-card",
 - **学习模式的模糊效果**（`filter: blur`）：触摸 `toggleTranslationMask` 依赖它。
 - **学习模式的模糊效果**（`filter: blur`）：此前提过的待补项，触摸
   `toggleTranslationMask` 依赖它。
+
+
+## F-316 · `preTranslateLimiter` 出厂默认值填错 ⇒ 出厂口径变成 `main-side`（v0.0.403）
+
+### 怎么发现的
+
+复核 ALIGNMENT 里「翻译范围第三条『主要内容与侧边栏』是假开关」这条旧记录时，
+逐层追 `resolveTranslationScope()` → 发现**我方出厂就返回 `main-side`**：
+
+```ts
+// src/ui/options/index.ts
+function resolveTranslationScope(settings) {
+  if (settings.translationArea === 'body') return 'body'
+  const limiter = settings.generalRule?.preTranslateLimiter ?? {}
+  return limiter['side.enableTranslate'] === true ? 'main-side' : 'main'
+}
+```
+
+而真机选项页实测出厂选中：「主要内容与侧边栏」（`areaSelect: "main-side"`）。
+
+### 真机取证（原版 v1.35.4）
+
+读原版扩展的 storage（`buildinConfig`）：
+
+```json
+{"key":"buildinConfig","ptl":{}}      ← generalRule.preTranslateLimiter 是空对象
+```
+
+对照 `original-default-config.json`：
+
+```json
+"preTranslateLimiter": {},
+"preTranslateLimiter.add_v.[1.12.1]": {
+  "keys": ["side","header"],
+  "side.selectors": ["nav","aside","#sidenav"],
+  "side.enableTranslate": true,
+  "header.selectors": ["header",".main-navbar"],
+  "header.enableTranslate": false
+}
+```
+
+**`add_v.[1.12.1]` 是配置迁移指令、不是出厂值**：原版的 `add_v` 机制
+（`background.js` 的 `e8()` / `Wt()`）只对 `injectCSS` / `subtitleRule.attachRule`
+这类字符串/数组字段生效，**没有**作用到 `preTranslateLimiter` ⇒ 运行时仍是 `{}`。
+本项目 2026-11-16 曾把该 `add_v` 的值当作出厂默认写进 schema（注释里也这么写的），
+是本条错误的来源。
+
+### 此前影响
+
+| 项 | 原版 | 修复前 |
+|---|---|---|
+| `generalRule.preTranslateLimiter` | `{}` | `{keys:['side','header'], side.enableTranslate:true, …}` |
+| 出厂 `resolveTranslationScope()` | `main` | **`main-side`** |
+| `applyPreTranslateLimiter()` 在 `main` 口径 | `keys` 空 ⇒ 不执行 | `keys` 非空 ⇒ **出厂就执行** |
+
+### 修复
+
+`schema/user-settings.ts` 的 `preTranslateLimiter` 默认值改为 `{}`，
+各子键退化为 `optional`（只在该字段被真正写入时才出现）。
+
+### 验证
+
+| 项 | 修复前 | 修复后 | 原版 |
+|---|---|---|---|
+| 出厂 `preTranslateLimiter` | 完整对象 | **`{}`** | `{}` |
+| 出厂 `translationArea` | `main` | `main` | `main` |
+| 真机选项页出厂选中 | `main-side` | **`main`** | `main` |
+| P1-C1 矩阵 | 0/164/0 /措辞 0 | **0/164/0 /措辞 0** | — |
+| P1-C2 | 0/164/0 /措辞 0 | **0/164/0 /措辞 0** | — |
+| P1-C3 | 0/186/0 /措辞 2.2% | **0/186/0 /措辞 2.2%** | — |
+| P1-C4 | 0/186/0 /措辞 1.6% | **0/186/0 /措辞 1.6%** | — |
+
+### 同时复核的三条「仍缺」记录：**全部过时，实际已实现**
+
+| 旧记录 | 实测结论 |
+|---|---|
+| 学习模式模糊效果未实现 | **已实现**：真机 `filter: blur(5px)`、类名 `theme-mask-inner`（`src/styles/inject.css:98-156` 两套规则），选项页「学习模式」开关写入 `generalRule.translationTheme='mask'` |
+| 翻译范围第三条是假开关 | **已实现**：`resolveTranslationScope()` / `splitTranslationScope()` 完整读写 `preTranslateLimiter['side.enableTranslate']`（对应原版 `SLe()` / `xLe()`）|
+| 快捷键页缺 `touch` 分区 | **桌面不显示是原版行为**（见 F-315 的更正段）|
+
+> ⚠️ 排查过程中我自己犯过一次低级错误：第一版 mask 验证脚本把
+> `translationTheme` 写在 **patch 顶层**，而它属于 `generalRule` ⇒ 读出
+> `theme-none-inner`，误判成「未实现」。改用 `generalRule.translationTheme`
+> 后立刻得到 `blur(5px)`。**配置字段的层级必须按 schema 写，不能想当然。**

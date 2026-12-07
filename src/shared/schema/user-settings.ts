@@ -822,34 +822,36 @@ export const generalRuleSchema = z.looseObject({
    * - `[key].selectors` : string[] —— 该 key 的选择器；
    * - `[key].enableTranslate` : boolean —— 是否把选择器并入翻译范围。
    *
-   * ⚠️ **2026-11-16 补出厂默认**：原版出厂值藏在
-   * `generalRule["preTranslateLimiter.add_v.[1.12.1]"]`
-   * = `{keys:['side','header'], side.selectors:['nav','aside','#sidenav'],
-   *      side.enableTranslate:true, header.selectors:['header','.main-navbar'],
-   *      header.enableTranslate:false}`，
-   * 运行时被合并成扁平 `preTranslateLimiter`。本项目此前**没接这个出厂默认**
-   * ⇒ `keys` / `selectors` 全空 ⇒ popup 的 B4 开关**点了没效果**（空壳）。
-   * ⇒ 这里按合并后的形态声明为默认值，让 UI 开关与站点规则覆盖都有落脚点。
+   * ⚠️ **出厂值 = `{}`（空对象）**，2026-12-08 真机取证修正。
+   *
+   * 此前按 `original-default-config.json` 里
+   * `generalRule["preTranslateLimiter.add_v.[1.12.1]"]` 的 id 值当作出厂默认
+   * （`{keys:['side','header'], side.enableTranslate:true, …}`）——**这是错的**：
+   *
+   * 1. 原版 v1.35.4 真机 storage（`buildinConfig.generalRule.preTranslateLimiter`）
+   *    实测是 **`{}`**；`add_v.[1.12.1]` 那条版本补丁**没有**作用到这个字段
+   *    （同类机制只对 `injectCSS` / `subtitleRule.attachRule` 的 `add_v` 生效，
+   *     见 `background.js` 的 `e8()` / `Wt()`）。
+   * 2. 填入完整默认值会让 **出厂口径变成 `main-side`**
+   *    （`resolveTranslationScope()`：`side.enableTranslate===true ⇒ 'main-side'`），
+   *    而原版出厂是 `main`；同时 `keys` 非空会让 `applyPreTranslateLimiter()`
+   *    在 `main` 口径**出厂就执行**（原版出厂不执行）。
+   *
+   * ⇒ 现在按原版真机值声明 `{}`；各子键退化为 `optional`（用户/站点规则写入时才出现）。
+   * 站点规则用 `preTranslateLimiter.add` 追加（如 `graphpad` / `radix-ui` / `vercel`），
+   * popup 开关写 `["side.enableTranslate"]`。
    *
    * 只在**正文口径**（`translationArea: "main"`）生效；整页口径清空。
-   * 站点规则用 `preTranslateLimiter.add` 追加（如 `graphpad` / `radix-ui` /
-   * `vercel`），popup 开关写 `["side.enableTranslate"]`。
    */
   preTranslateLimiter: z
     .looseObject({
-      keys: z.array(z.string()).default(['side', 'header']),
-      'side.selectors': z.array(z.string()).default(['nav', 'aside', '#sidenav']),
-      'side.enableTranslate': z.boolean().default(true),
-      'header.selectors': z.array(z.string()).default(['header', '.main-navbar']),
-      'header.enableTranslate': z.boolean().default(false),
+      keys: z.array(z.string()).optional(),
+      'side.selectors': z.array(z.string()).optional(),
+      'side.enableTranslate': z.boolean().optional(),
+      'header.selectors': z.array(z.string()).optional(),
+      'header.enableTranslate': z.boolean().optional(),
     })
-    .prefault({
-      keys: ['side', 'header'],
-      'side.selectors': ['nav', 'aside', '#sidenav'],
-      'side.enableTranslate': true,
-      'header.selectors': ['header', '.main-navbar'],
-      'header.enableTranslate': false,
-    }),
+    .default({}),
 
   /**
    * **鼠标悬停翻译**（原版 `generalRule.mouseHover*`，v0.0.82 落地）。

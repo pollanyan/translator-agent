@@ -4,6 +4,24 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.403 — 2026-12-08
+
+修 `preTranslateLimiter` 出厂默认值 —— 原版是 `{}`，本项目此前填了完整对象。
+
+- **真机取证**：原版 v1.35.4 的 storage（`buildinConfig.generalRule.preTranslateLimiter`）
+  实测为 **`{}`**。`original-default-config.json` 里
+  `generalRule["preTranslateLimiter.add_v.[1.12.1]"]` 那条是**版本补丁指令**，
+  并没有作用到该字段（同类 `add_v` 机制只对 `injectCSS` / `subtitleRule.attachRule`
+  生效，见 `background.js` 的 `e8()` / `Wt()`）。
+- **此前影响**：schema 默认填了 `{keys:['side','header'], side.enableTranslate:true, …}`
+  ⇒（1）出厂口径变成 **`main-side`**（原版 `main`）；（2）`keys` 非空让
+  `applyPreTranslateLimiter()` 在 `main` 口径**出厂就执行**（原版不执行）。
+- **修复**：`preTranslateLimiter` 默认值改 `{}`，各子键退化为 `optional`。
+- **验证**：出厂 `preTranslateLimiter = {}`、`translationArea = main`；
+  真机选项页「翻译范围」出厂选中从 `main-side` 变为 **`main`**（与原版一致）；
+  **P1 四组合矩阵重跑无回归**（漏译/多译/落点全 0，措辞 0/0/2.2%/1.6% 与改前一致）。
+- **回归**：完整单测 2641/2641；13 步门禁 + 双 tsc 全绿。
+
 ## 0.0.402 — 2026-12-08
 
 更正 v0.0.401 里「快捷键页缺 touch 分区 UI」的判断 —— 桌面不显示是原版行为。
