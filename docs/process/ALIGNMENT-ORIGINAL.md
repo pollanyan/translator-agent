@@ -24445,7 +24445,7 @@ getRootNode                    35       0   ← 见下
 cloneNode                      32       3
 offsetHeight                   27       0   ← 见下
 offsetWidth                    22       0   ← 见下
-composedPath                   17       0   ← 见下
+composedPath                   17       5   ← 见下（v0.0.376 已复刻）
 getElementsByTagName           54       0   ← 见下
 requestIdleCallback             3       0   ← 见下
 ```
@@ -24456,12 +24456,12 @@ requestIdleCallback             3       0   ← 见下
 |---|---|---|
 | **`shadowRoot`（42）** | **✅ 真实缺口，本轮已修（F-327）** | Web Components 内容完全不翻 |
 | `getRootNode`（35） | 配套 shadow 的「爬回宿主」工具（`ia()`），我方渲染路径不需要（译文插在段落内部，不跨根查父节点）| 无 |
-| `composedPath`（17） | ⚠️ **旧描述错误**：原版 `Yct()` **不是**收集 `<style>`，而是**逐 shadow root 取 `getSelection()`**（见 D-174 更正）| 已复刻（v0.0.376）|
+| `composedPath`（17） | ⚠️ **旧描述错误**：原版 `Yct()` **不是**收集 `<style>`，而是**逐 shadow root 取 `getSelection()`**（见 D-174 更正）| **已复刻（v0.0.376）**：我方 5 处（`selection/capture.ts` 4 + `selection/index.ts` 1）|
 | `getElementsByTagName`（54） | 大部分在原版内嵌的 **Readability 库**里（`_cleanConditionally` / `_isSingleImage` / `_unwrapNoscriptImages`），属正文提炼，非翻译逻辑 | 无（SPEC §3.2 相关能力未复刻）|
 | `offsetHeight` / `offsetWidth`（27 / 22）| 原版 UI 动画（滑入面板 `H.style[G] = "-" + H.offsetHeight + "px"`）| 我方无该组件 |
 | `requestIdleCallback`（3）| 调度器选型（`postTask` → `rIC` → `setTimeout` 降级链）| 我方用 `IntersectionObserver` + 微任务（F-30 量证 300 段 3ms，无长任务）|
 
-**⇒ 除 `shadowRoot`（已修）外，其余都不是翻译行为缺口。**
+**⇒ 除 `shadowRoot`（已修）与 `composedPath`（v0.0.376 已修）外，其余都不是翻译行为缺口。**
 
 ### D-174 更正（v0.0.376）：`Yct()` 是影子选区收集，不是样式收集
 
@@ -24534,7 +24534,8 @@ function Zct(e, t) {                            // 唯一调用方：**取选区
 > **测试全绿 ≠ 功能完整。** 覆盖不到的整类行为，靠「对照原版源码的 API 频次」能找出来：
 > 原版高频、我方零用/极少用的 API，逐个查用途，就能发现「整类功能从未实现」。
 
-这个方法本轮产出 1 个真实缺口（Shadow DOM）+ 1 个低危差异（样式收集）。
+这个方法本轮产出 2 个真实缺口：Shadow DOM（F-327，已修）与
+`composedPath` 影子选区收集（D-174，v0.0.376 已修 —— 当时被误登记为「低危样式收集」）。
 
 ---
 

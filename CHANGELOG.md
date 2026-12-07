@@ -46,6 +46,15 @@ const verdict = !read ? '出厂死配置' : ARCHITECTURAL_DIFFS.has(k) ? '架构
 
 完整单测 **2588/2588**；`verify:parity` B 段摘要 **真缺口 0 个**；13 步门禁 + 双 tsc 全绿。
 
+### 附带勘误：原版 API 频次表
+
+`composedPath` 一行原记「我方 0 处」，v0.0.376 复刻 D-174 后实际 **5 处**
+（`selection/capture.ts` 4 + `selection/index.ts` 1）⇒ 已更正数字与定性，
+并把该表末尾的「产出 1 个真实缺口 + 1 个低危差异」改为「**2 个真实缺口**」
+（`composedPath` 当时被误登记为「低危样式收集」）。
+`getRootNode` 也已复核：我方 5 处（原有）+ 原版 35 次多为 Readability 与
+选择器路径生成，无翻译行为缺口。
+
 ## 0.0.377 — 2026-12-07
 
 test + docs: 补 `isInlineText` 9 条用例（此前零覆盖）+ 更正 F-044 里核实不到的函数名引用。
