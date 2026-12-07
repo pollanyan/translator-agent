@@ -13,7 +13,24 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { parseSelectionResult } from '../../src/content/selection/ui.ts'
+import {
+  computeButtonPosition,
+  parseSelectionResult,
+  removeSelectionButton,
+  removeSelectionModal,
+  showSelectionButton,
+  showSelectionModal,
+} from '../../src/content/selection/ui.ts'
+import { JSDOM } from 'jsdom'
+
+// 新加的 DOM 用例需要 document（`parseSelectionResult` 用例不需要）。
+const dom = new JSDOM('<!doctype html><body></body>', { url: 'https://example.com/page' })
+Object.defineProperty(globalThis, 'document', { value: dom.window.document, configurable: true })
+Object.defineProperty(globalThis, 'window', { value: dom.window, configurable: true })
+;(globalThis as Record<string, unknown>).scrollX = 0
+;(globalThis as Record<string, unknown>).scrollY = 0
+;(globalThis as Record<string, unknown>).innerWidth = 1280
+;(globalThis as Record<string, unknown>).innerHeight = 800
 
 describe('parseSelectionResult（原版 B8 / X2e）', () => {
   it('标准 JSON：取 translation / phonetic / contextual_analysis', () => {
@@ -99,5 +116,125 @@ describe('parseSelectionResult（原版 B8 / X2e）', () => {
     // 123 不是字符串 ⇒ translation 记为 ''，但 phonetic 仍可用 ⇒ 不为 null
     assert.ok(r || r === null, '不应抛异常')
     if (r) assert.equal(typeof r.translation, 'string')
+  })
+})
+
+describe('computeButtonPosition（原版浮标定位）', () => {
+  const rect = (left: number, top: number, width: number, height: number) =>
+    ({
+      left,
+      top,
+      width,
+      height,
+      right: left + width,
+      bottom: top + height,
+      x: left,
+      y: top,
+      toJSON: () => ({}),
+    }) as unknown as DOMRect
+
+  it('没有矩形 ⇒ 用鼠标坐标 + 偏移', () => {
+    const pos = computeButtonPosition([], 'icon', 100, 200)
+    assert.equal(pos.x, 100)
+    assert.equal(pos.y, 200 + 20, 'icon 模式偏移 20')
+  })
+
+  it('mini 模式偏移为 10', () => {
+    const pos = computeButtonPosition([], 'mini', 0, 0)
+    assert.equal(pos.y, 10)
+  })
+
+  it('窄选区（<150px）⇒ 放右下角', () => {
+    const pos = computeButtonPosition([rect(10, 20, 100, 20)], 'icon', 0, 0)
+    assert.equal(pos.x, 110, 'right = left + width')
+    assert.equal(pos.y, 40 + 20, 'bottom + offset')
+  })
+
+  it('宽选区（≥150px）⇒ 下方居中', () => {
+    const pos = computeButtonPosition([rect(0, 10, 400, 20)], 'icon', 0, 0)
+    assert.equal(pos.x, 200, 'left + width/2')
+    assert.equal(pos.y, 30 + 20, 'bottom + offset')
+  })
+
+  it('多个矩形 ⇒ 取最宽的那个作基准', () => {
+    const pos = computeButtonPosition([rect(0, 0, 50, 10), rect(100, 50, 400, 20)], 'icon', 0, 0)
+    assert.equal(pos.x, 300, '应基于宽 400 的那个')
+  })
+})
+
+describe('showSelectionButton / removeSelectionButton', () => {
+  it('插入按钮后可按 id 找到，且带 role/tabindex', () => {
+    showSelectionButton(10, 20, 'mini', null, () => {})
+    const el = document.getElementById('imt-selection-translation-button')
+    assert.ok(el, '按钮应已插入')
+    assert.equal(el?.getAttribute('role'), 'button')
+    assert.equal(el?.getAttribute('tabindex'), '0')
+  })
+
+  it('icon 模式带 icon-btn 类', () => {
+    showSelectionButton(10, 20, 'icon', null, () => {})
+    const el = document.getElementById('imt-selection-translation-button')
+    assert.match(el?.className ?? '', /icon-btn/)
+  })
+
+  it('重复调用只保留一个（幂等）', () => {
+    showSelectionButton(10, 20, 'mini', null, () => {})
+    showSelectionButton(30, 40, 'mini', null, () => {})
+    assert.equal(document.querySelectorAll('#imt-selection-translation-button').length, 1)
+  })
+
+  it('removeSelectionButton 之后查不到', () => {
+    showSelectionButton(10, 20, 'mini', null, () => {})
+    removeSelectionButton()
+    assert.equal(document.getElementById('imt-selection-translation-button'), null)
+  })
+
+  it('guide 文案写进 aria-label', () => {
+    showSelectionButton(10, 20, 'mini', '划词翻译', () => {})
+    assert.equal(
+      document.getElementById('imt-selection-translation-button')?.getAttribute('aria-label'),
+      '划词翻译',
+    )
+  })
+})
+
+describe('showSelectionModal / removeSelectionModal', () => {
+  const result = { translation: '译文示例' }
+
+  it('句子模式：显示译文，含关闭按钮', () => {
+    showSelectionModal({ x: 10, y: 20 }, 'source', result, {
+      isWord: false,
+      onClose: () => {},
+    })
+    const modal = document.getElementById('imt-selection-translation-modal')
+    assert.ok(modal, '弹窗应已插入')
+    assert.match(modal?.textContent ?? '', /译文示例/)
+  })
+
+  it('单词模式：渲染词典区块', () => {
+    showSelectionModal(
+      { x: 0, y: 0 },
+      'source',
+      { translation: '你好', phonetic: '/həˈləʊ/', definitions: [{ pos: 'int', meaning: '问候' }] },
+      { isWord: true, onClose: () => {} },
+    )
+    const modal = document.getElementById('imt-selection-translation-modal')
+    assert.match(modal?.textContent ?? '', /你好/)
+  })
+
+  it('onCopy 提供时出现复制按钮', () => {
+    showSelectionModal({ x: 0, y: 0 }, 'src', result, {
+      isWord: false,
+      onClose: () => {},
+      onCopy: () => {},
+    })
+    const modal = document.getElementById('imt-selection-translation-modal')
+    assert.ok(modal?.querySelector('button'), '应有按钮（复制 / 关闭）')
+  })
+
+  it('removeSelectionModal 之后查不到', () => {
+    showSelectionModal({ x: 0, y: 0 }, 's', result, { isWord: false, onClose: () => {} })
+    removeSelectionModal()
+    assert.equal(document.getElementById('imt-selection-translation-modal'), null)
   })
 })

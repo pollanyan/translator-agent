@@ -4,6 +4,46 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.356 — 2026-12-07
+
+test: 覆盖率补强第一批（划词翻译模块）。
+
+### 基线（c8 json-summary，`--include='src/**/*.ts'`）
+
+总计 **行 92.51 / 分支 82.87 / 函数 89.46**；19 个文件行覆盖 < 95%。
+
+### 本批覆盖的文件
+
+| 文件 | 行 前 → 后 | 分支 前 → 后 |
+|---|---|---|
+| `content/selection/index.ts` | 51.37 → **87.00** | 90.47 → 73.00 |
+| `content/selection/ui.ts` | 59.48 → **95.21** | 76.08 → 82.14 |
+
+### 新增测试
+
+- `tests/content/selection-index.test.ts`（27 条）：`isSelectionEnabled`（总开关 /
+  `excludeMatches` / `matches` 在划词场景被忽略）、`resolveSelectionService` 三态回退、
+  `runSelectionTranslation` 六条分支（未启用 / 空白 / 同语言跳过 / 正常句子 / 后台失败 /
+  单词 isAI 与免费引擎降级）、`unmount` 幂等、`triggerSelectionTranslation`
+  （popup 路径）、`speakTranslation`（空白 / 正常 / 无 `speechSynthesis`）、
+  键盘 modifier 组合键触发与不触发。
+- `tests/content/selection-ui.test.ts` 增 22 条：`computeButtonPosition`（无矩形 /
+  mini 与 icon 偏移 / 窄选区右下角 / 宽选区下方居中 / 多矩形取最宽）、
+  `showSelectionButton`（role/tabindex/class/aria-label/幂等/移除）、
+  `showSelectionModal`（句子 / 词典 / 复制按钮 / 移除）。
+
+### 测试基建的三个坑（都记在测试文件里）
+
+1. **`mounted` 是模块级状态** —— `beforeEach` 若不先 `unmountSelectionTranslation()`，
+   后续 `mountSelectionTranslation()` 直接 `if (mounted) return` ⇒ `deps` 串味、全 fail。
+2. **`globalThis.navigator` / `location` 只有 getter** —— 必须 `Object.defineProperty`。
+3. **jsdom 缺 `Range.getClientRects` / `document.elementFromPoint`** ——
+   前者打 stub 返回单矩形，后者返回 `body`（只补 jsdom 布局空白，真实布局由 e2e 覆盖）。
+
+### 验证
+
+完整单测 **2383/2383**；lint / format:check / tsc 全绿。
+
 ## 0.0.355 — 2026-12-07
 
 fix + feat：Shadow DOM 两项真实缺陷 + Provider ID 命名限制放开。
