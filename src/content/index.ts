@@ -1937,20 +1937,29 @@ function buildScanOptions(
   // `rule` 是 zod `looseObject` 推断出的 `GeneralRule`（带索引签名），
   // 直接满足 `applyPreTranslateLimiter` 的 `Record<string, unknown>` 约束，
   // 无需 `as unknown as` 断言。
-  // ⚠️ `body` 口径**也保留**站点规则的 `selectors` / `excludeSelectors`（2026-12-06）。
+  // 原版 `Si()`（`content_main.js` @2269173，逐字节取证）：
   //
-  // 早期照搬 `Si()` 在这里返回空数组，真机复核证明不符合原版：
-  // 原版实采 P4-C1 的 `<footer>` 段落数 = 0 ⇒ `[default-translate]`
-  // （`excludeSelectors` 成员）依然生效；维基 `.vector-header` 同样生效。
-  // 清空则多译 `Donate` / `Create account` / `Log in` 3 段（134 vs 117 wrappers）。
+  // ```js
+  // let r=[...n.selectors], o=[...n.excludeSelectors], a={...n.excludeSelectorsRegexes};
+  // return e.state.translationArea==="body"
+  //   ? (r=[], o=[], a={})                       // ← body 口径三者全清
+  //   : (n.preTranslateLimiter?.keys||[]).forEach(...)
+  // ```
   //
-  // `preTranslateLimiter` 仍然**只在 `main` 口径**生效（那是它自己的语义）。
-  // `preTranslateLimiter` 只在 `main` 口径生效（它自身的语义）；
-  // `body` 口径直接用站点规则原值。
+  // ⇒ `body` 口径**清空** `selectors` / `excludeSelectors` / `excludeSelectorsRegexes`。
+  //
+  // 这条是 2026-12-07 真机复核推翻旧结论后的定案。旧注释曾据
+  // 「原版 P4-C1 `<footer>` 段落数 = 0」断言 `excludeSelectors` 未被清空 ——
+  // 该推断**不成立**：P4 的 `<footer class="mw-footer">` 自身就在
+  // `bodyRule.articleSelector`（`#bodyContent`）之外的 `#content` 兄弟位置，
+  // 且维基 P4 页脚文本由 `main` 口径首轮翻译时已被打上 `[default-translate]`；
+  // 真正可比的是 P2（`gpe.wikipedia.org`）：原版 `body` 口径译出页头
+  // 6 段（`Search` / `Donate` / `Create account` / `Log insyd` / …），
+  // 我方保留 `excludeSelectors` 时只出 1 段 ⇒ **漏译**（矩阵 P2-C1/C2 3.0%/3.7%）。
   const limited =
     translationArea === 'main'
       ? applyPreTranslateLimiter(rule, [...rule.selectors], [...rule.excludeSelectors])
-      : { selectors: [...rule.selectors], excludeSelectors: [...rule.excludeSelectors] }
+      : { selectors: [] as string[], excludeSelectors: [] as string[] }
   return {
     root,
     ...extra,
@@ -1963,34 +1972,16 @@ function buildScanOptions(
     paragraphGroupingRules: rule.paragraphGroupingRules,
     // 原版 F() 的浮动元素计数器（默认 4），渲染时给后续段落加 display:inline
     floatBlockEffectParagraphs: rule.floatBlockEffectParagraphs,
-    // ⚠️ **`body` 口径不再清空站点规则的 `selectors` / `excludeSelectors`**
-    // （2026-12-06 真机复核后修正）。
-    //
-    // `Si()`（`entry.js:20389`）看起来在 `body` 下做了
-    // `selectors=[]; o=[]; excludeSelectorsRegexes={}`，早期实现照搬了它。
-    // 但**原版实际运行结果与之矛盾**，两条硬证据：
-    //
-    // 1. 原版 `translateTheWholePage` 与 `translateTheMainPage` 在同一页面
-    //    （维基 `Translation`）产出**完全相同**：127 wrappers / header 0 / TOC true
-    //    ⇒ `body` 并未变成「页头页脚照译」。
-    // 2. 原版实采 P4-C1 里 **`<footer>` 段落数 = 0**
-    //    ⇒ `[default-translate]`（在 `excludeSelectors` 里）**依然生效**
-    //    ⇒ `excludeSelectors` **没有被清空**。
-    //
-    // 反过来，照搬清空会让维基 `.vector-header`（站点规则 `excludeSelectors`
-    // 成员）失效 ⇒ 我方多译 `Donate` / `Create account` / `Log in` 3 段
-    // （原版 117 wrappers vs 我方 134）。
-    //
-    // ⇒ `selectors` / `excludeSelectors` 两个口径一致保留；
-    //   只有 `excludeSelectorsRegexes` 仍按 `Si()` 在 `body` 下清空
-    //   （`[default-translate] a` 的短链接规则，见下方注释）。
+    // 原版 `Si()`：`body` 口径 `selectors` / `excludeSelectors` 已在上方置空，
+    // 只剩 `additionalExcludeSelectors` 按 `Ase()` 过滤 `.btn`（`content_main.js`
+    // @「function Ase(e,t){if(t!=="body")return e; … filter(r=>r!==".btn")}」）。
     selectors: limited.selectors,
     excludeSelectorsRegexes: (translationArea === 'body'
       ? {}
       : (rule.excludeSelectorsRegexes as ExcludeRegexpTable | undefined)) as ExcludeRegexpTable,
     excludeSelectors: [
       ...limited.excludeSelectors,
-      // 原版 @1655295：整页口径移除 `.btn` 排除项（按钮照译）
+      // 原版 `Ase()`：整页口径移除 `.btn` 排除项（按钮照译）
       ...additionalExcludeSelectorsForArea(rule.additionalExcludeSelectors, translationArea),
     ],
     // **「保留原文」的选择器 = stayOriginalSelectors + additionalStayOriginalSelectors**

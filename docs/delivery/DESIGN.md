@@ -742,7 +742,7 @@ text
 > **与原版的差异**（登记在 ALIGNMENT-ORIGINAL.md D-012）：
 > 净化只做**属性白名单**，不实现 DOMPurify 的**标签白名单**。
 >
-> **现状（v0.0.396 起）**：原版 `Ure` 的第二遍「同名标签嵌套」折叠**已完整实现**
+> **现状（v0.0.397 起）**：原版 `Ure` 的第二遍「同名标签嵌套」折叠**已完整实现**
 > （`rich-text.ts` 的 `pairStack` / `pairs` / `times` 升级 + `restoreRichTags()` 递归还原），
 > 并补了 3 条用例（空对嵌套折叠 / 折叠记录递归还原 / 单层不折叠）。
 > 此前本节写「未实现」是**过时描述**。
@@ -2395,12 +2395,18 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
 > `header` / `footer:last-of-type` / `nav:last-of-type` / `nav` 打
 > `default-translate="no"`）、`a2()` `:23266-23290`（`inArticleContext`）。
 
-| 维度             | 原版行为                                                             | 本项目                                                                                                                                                                                                  |
-| ---------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 扫描根           | **恒为 `document.body`**（`bodyNode` 只决定容器顺序）                | `resolveScanRoot()` → `document.body`（v0.0.65）                                                                                                                                                        |
-| `bodyNode` 用途  | ① 容器构建顺序 ② AI 术语上下文分组 ③ 长页复用                        | ① 已等价（扫描根恒 `body`，容器按段落建）② **无落点**（本项目无 AI 术语子系统，SPEC §3.2）③ 无需（无长页提交队列）。`bodyRule.bodySelector` 已用于**页面语言检测**（`page-language.ts` 的 `v9()` 等价） |
-| `main` vs `body` | 只差**排除项**（`Si()` 清空三项）+ `DQe()` 只在 `main` 执行          | 同（`buildScanOptions()` + `applyInitialGlobalAttributes()`）                                                                                                                                           |
-| `bodyRule.add`   | 合并进 `generalRule.bodyRule`（裸键替换 / `.add` 并集，原版 `Fr()`） | 同（`mergeRule()`）                                                                                                                                                                                     |
+| 维度   | 原版行为                                              | 本项目                                           |
+| ------ | ----------------------------------------------------- | ------------------------------------------------ |
+| 扫描根 | **恒为 `document.body`**（`bodyNode` 只决定容器顺序） | `resolveScanRoot()` → `document.body`（v0.0.65） |
+
+> **现状（v0.0.397 起）**：`body` 口径清空 `selectors` / `excludeSelectors` /
+> `excludeSelectorsRegexes` **已在代码中落地**（`buildScanOptions()` 的 body 分支）。
+> v0.0.396 及之前该分支保留了站点规则的 `excludeSelectors`，导致维基站点规则的
+> `.vector-header` 把整个页头排除（P2-C1/C2 漏译 3.0%/3.7%）。修复后 P2 四组合全 0，
+> 矩阵 16/16。详见 `docs/process/ALIGNMENT-ORIGINAL.md` F-313。
+> | `bodyNode` 用途 | ① 容器构建顺序 ② AI 术语上下文分组 ③ 长页复用 | ① 已等价（扫描根恒 `body`，容器按段落建）② **无落点**（本项目无 AI 术语子系统，SPEC §3.2）③ 无需（无长页提交队列）。`bodyRule.bodySelector` 已用于**页面语言检测**（`page-language.ts` 的 `v9()` 等价） |
+> | `main` vs `body` | 只差**排除项**（`Si()` 清空三项）+ `DQe()` 只在 `main` 执行 | 同（`buildScanOptions()` + `applyInitialGlobalAttributes()`） |
+> | `bodyRule.add` | 合并进 `generalRule.bodyRule`（裸键替换 / `.add` 并集，原版 `Fr()`） | 同（`mergeRule()`） |
 
 **实测**（2026-11-25，edge 快照 P4-C1，main 口径两侧对照，采集器
 `COLLECT_OURS_AREA=main` / `COLLECT_ORIGINAL_AREA=main`）：原版 main 译文

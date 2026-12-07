@@ -25296,3 +25296,53 @@ Escape 取消 / blur 提交 / 空值视为取消）。**这 5 条在修复前全
 （一条 `container: SPAN`、`Search` 还有一条 `container: BUTTON`），
 重复段落可能在 `byContainer` / `queued` 去重时互相顶掉 ⇒ 一条入队、另一条被 `queued` 拦下，
 而观察器观察到的那条（`SPAN`）与入队的那条（`BUTTON`）不是同一个对象。
+
+
+### P2 漏译：已修复 —— `body` 口径必须清空 `excludeSelectors`（F-313 · 2026-12-07 · v0.0.397）
+
+**最终根因（原版源码逐字节取证）**：原版 `Si()`（`content_main.js` @2269173）在
+`translationArea === "body"` 时执行 `selectors=[]; excludeSelectors=[]; excludeSelectorsRegexes={}`。
+我方此前在 `body` 口径**保留了站点规则的 `excludeSelectors`**，于是维基站点规则里的
+`.vector-header` 继续生效，把整个页头排除 ⇒ `Search` / `Donate` / `Create account` /
+`Log insyd` 4 段漏译（矩阵 P2-C1 3.0% / P2-C2 3.7%）。
+
+```js
+// content_main.js，函数 Si，逐字节原文
+let r=[...n.selectors], o=[...n.excludeSelectors], a={...n.excludeSelectorsRegexes};
+return e.state.translationArea==="body" ? (r=[], o=[], a={}) : (…preTranslateLimiter…)
+```
+
+**为什么旧结论说「不能清空」**（已推翻，留档）：
+旧注释据「原版 P4-C1 的 `<footer>` 段落数 = 0」推断 `excludeSelectors` 未清空。
+该推断不成立 —— P4（`en.wikipedia.org`）页脚文本在原版侧由**首轮 `main` 口径**就已
+打上 `[default-translate]`，与 `body` 口径是否清空 `excludeSelectors` 无关。
+真正可比的是 P2（`gpe.wikipedia.org`）：原版 `body` 口径译出页头 6 段，我方只出 1 段。
+
+**修复**：`buildScanOptions()` 里 `body` 分支改为 `{ selectors: [], excludeSelectors: [] }`，
+`excludeSelectorsRegexes` 早已按 `Si()` 置空；`additionalExcludeSelectors` 仍按原版
+`Ase()` 过滤 `.btn`。
+
+**验证（真机 Chrome 131 + CFT）**：
+
+| 指标 | 修复前 | 修复后 | 原版 |
+|---|---:|---:|---:|
+| P2 真实域名 `Donate` wrapper | 0 | **1** | 1 |
+| P2-C1 漏译 | 3.0% | **0.0%** | — |
+| P2-C2 漏译 | 3.7% | **0.0%** | — |
+| P2-C1 段落数（原/我） | 197/187 | **197/197** | 197 |
+| P2-C3 / C4 | 0/0/0 | **0/0/0** | — |
+
+**矩阵：P2 四组合全部达标 ⇒ 全矩阵 16/16。**
+
+**排查过程中被证伪的假设**（留档避免重复踩坑）：
+1. 「页头下拉容器被判隐藏、整块跳过」—— 实测 `Donate` 整条祖先链
+   （`SPAN 53x22` → `LI` → `UL` → `DIV` → `NAV` → `HEADER 1264x669`）全部可见、
+   全部有正常尺寸，`aria-hidden` / `inert` / 任何排除属性都没有。
+2. 「段落门槛 `paragraphMinWordCount: 2` 卡掉单字 `Donate`」—— 原版预过滤 `gm()` →
+   `c1(text, minTextCount, minWordCount)` 的判定是
+   `(!Sne(r) && r.length >= minWordCount) || r.length >= minTextCount`，
+   比的是**字符长度**不是分词数，`Donate`(6 字符) 直接通过。
+3. 「`main` 口径残标 `default-translate="no"`」—— 采集时的真实探针输出
+   `dtBefore: 0, headerDt: null, translationArea: "body"`，残标不存在。
+4. 「jsdom 扫描 562 段 ⇒ 扫描器没问题」—— jsdom 的 `getComputedStyle` 是简化实现，
+   真机同页面只得 215 段，**jsdom 结论不能外推到真机**。

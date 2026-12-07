@@ -4,6 +4,22 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.397 — 2026-12-07
+
+修 P2 漏译（F-313）：`body`（整页）口径未按原版清空站点规则的 `excludeSelectors`。
+
+- **根因**：原版 `Si()`（`content_main.js` @2269173）在
+  `translationArea === "body"` 时执行 `selectors=[]; excludeSelectors=[]; excludeSelectorsRegexes={}`。
+  我方此前在 `body` 口径保留站点规则排除项 ⇒ 维基站点规则的 `.vector-header` 继续生效，
+  整个页头被排除 ⇒ `Search` / `Donate` / `Create account` / `Log insyd` 漏译。
+- **修复**：`buildScanOptions()` 的 `body` 分支改为 `{ selectors: [], excludeSelectors: [] }`；
+  `additionalExcludeSelectors` 仍按原版 `Ase()` 只过滤 `.btn`。
+- **验证**（Chrome 131 真机 + 快照矩阵）：
+  P2-C1 漏译 3.0% → **0.0%**、P2-C2 3.7% → **0.0%**、
+  P2-C1 段落数 原 197 / 我 187 → **197 / 197**；P2 四组合全部达标 ⇒ **全矩阵 16/16**。
+- 同时作废旧结论「`body` 口径保留 `excludeSelectors`」——其依据（原版 P4-C1 页脚 0 段）
+  实为首轮 `main` 口径打的 `[default-translate]` 所致，与 `body` 是否清空无关。
+
 ## 0.0.396 — 2026-12-07
 
 docs: P2 漏译的 5 种可能已全部排除，定位到「请求未发出」+ 重复段落。
