@@ -25264,3 +25264,35 @@ Escape 取消 / blur 提交 / 空值视为取消）。**这 5 条在修复前全
 原版把 `Donate` / `Create account` 当作**独立段落**，我方把它们吞掉了。
 
 **这是下一步要查的具体缺陷**（不是「环境问题」，已排除 5 种可能）。
+
+### P2 漏译：已排除到「请求未发出」（2026-12-07 续）
+
+在真实浏览器里给 **SW 挂 `Network.enable`**，抓所有请求体（20 个），逐词核对：
+
+| 文本 | 在请求体中 | 说明 |
+|---|---|---|
+| `Wikipedia` / `Read` | ✅ | 正常翻译 |
+| `Search` | ⚠️ 命中的是**正文里**的 "Search" 字样（`Business model` 那批），不是页头按钮 | 页头按钮**未发出** |
+| `Donate` / `Create account` | ❌ | 连请求都没有 |
+
+⇒ **这三个页头短词根本没进请求**，问题在「入队 → 发送」之间，不是渲染。
+
+同时用 `IntersectionObserver` 直接实测：
+
+| 元素 | `isIntersecting` | rect | y |
+|---|---|---|---|
+| `Donate`（`span`）| **true** | 53×22 | **502**（首屏内）|
+| `Read`（`span`）| false | 38×22 | 8456（首屏外）|
+
+⇒ **`Donate` 本该第一时间被观察到**，却完全没发请求。
+
+已排除：
+- 祖先隐藏：全部 `display:visible` / `opacity:1` / 面积非零；
+- 属性排除：`data-mw-interface` 两侧都有（`Read` 也有，但 `Read` 能译）；
+- 扫描器：能扫出（且 `Donate` 出现**两次**，容器分别是 `SPAN` / `BUTTON`）；
+- 段落门槛 / `noTranslateRegexp` / `decideParagraphPrefilter()`：全通过。
+
+**待查（下一步）**：扫描结果里 `Donate` / `Create account` **各重复出现两次**
+（一条 `container: SPAN`、`Search` 还有一条 `container: BUTTON`），
+重复段落可能在 `byContainer` / `queued` 去重时互相顶掉 ⇒ 一条入队、另一条被 `queued` 拦下，
+而观察器观察到的那条（`SPAN`）与入队的那条（`BUTTON`）不是同一个对象。

@@ -4,6 +4,43 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.396 — 2026-12-07
+
+docs: P2 漏译的 5 种可能已全部排除，定位到「请求未发出」+ 重复段落。
+
+### 关键证据（真机，给 SW 挂 `Network.enable` 抓 20 个请求体）
+
+| 文本 | 在请求体中 |
+|---|---|
+| `Wikipedia` / `Read` | ✅ 正常翻译 |
+| `Search` | ⚠️ 命中的是正文里的 "Search" 字样，不是页头按钮 |
+| `Donate` / `Create account` | ❌ 连请求都没有 |
+
+⇒ 这三个页头短词**根本没进请求**，问题在「入队 → 发送」之间，不是渲染。
+
+### `IntersectionObserver` 直接实测
+
+| 元素 | `isIntersecting` | rect | y |
+|---|---|---|---|
+| `Donate`（`span`）| **true** | 53×22 | **502**（首屏内）|
+| `Read`（`span`）| false | 38×22 | 8456（首屏外）|
+
+⇒ `Donate` 本该第一时间被观察到，却完全没发请求。
+
+### 已排除
+
+- 祖先隐藏：全部 `display:visible` / `opacity:1` / 面积非零；
+- 属性排除：`data-mw-interface` 两侧都有（`Read` 也有，但 `Read` 能译）；
+- 扫描器：能扫出（`Donate` 出现**两次**，容器分别 `SPAN` / `BUTTON`）；
+- 段落门槛 / `noTranslateRegexp` / `decideParagraphPrefilter()`：全通过。
+
+### 下一条线索（已登记，待查）
+
+扫描结果里 `Donate` / `Create account` **各重复出现两次**
+（一条 `container: SPAN`；`Search` 还有一条 `container: BUTTON`）。
+重复段落可能在 `byContainer` / `queued` 去重时互相顶掉 ⇒ 一条入队、另一条被 `queued`
+拦下，而观察器观察到的那条（`SPAN`）与入队的那条（`BUTTON`）不是同一个对象。
+
 ## 0.0.395 — 2026-12-07
 
 docs: **完整对比矩阵 P1–P4 × 4 组合首次全量重跑 —— 14/16 组达标。**
