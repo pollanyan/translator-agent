@@ -25187,3 +25187,61 @@ Escape 取消 / blur 提交 / 空值视为取消）。**这 5 条在修复前全
 
 该分支**零覆盖**：所有 options 测试都是「读配置 → 断言 DOM 值」，
 从没有测试真的**点过**表格里的按钮。补覆盖率本身就把这个缺陷挖出来了。
+
+---
+
+## M-011 · 对比矩阵首次重跑成功（2026-12-07 · v0.0.393/394）
+
+### 背景
+
+矩阵数据此前一直停在 2026-11-15，因为**采集器根本跑不起来**。本轮修掉
+四个真实缺陷后首次产出真实数据：
+
+| 版本 | 缺陷 |
+|---|---|
+| 0.0.388 | Chrome 在 `chrome-extension://<id>/manifest.json` 下**剥离 `suggested_key`** ⇒ 认不出扩展 id |
+| 0.0.390 | puppeteer 的 `worker.evaluate()` 在 CFT 131 上**永久挂起**（CDP `Runtime.evaluate` 正常）⇒ 换 `workerEval()` |
+| 0.0.392 | 直接写 `chrome.storage.local` **不生效** ⇒ 必须走 `config:set`（background 主动刷新并广播） |
+| 0.0.393 | 原版 `chrome.runtime.reload()` **破坏 CDP 会话**（`detached Frame` / `Connection closed`）⇒ 改用「同一 profile 重启实例」 |
+
+### P1 / P2 实测结果（Chrome + CFT 131 · `--snapshot`）
+
+| 页面 | 组合 | 原版段落 | 我方段落 | 漏译 | 多译 | 落点 | 措辞 | 判定 |
+|---|---|---|---|---|---|---|---|---|
+| P1 | C1 双语×Google | 161 | 164 | **0.0%** | 0.0% | 0.0% | 0.0% | ✅ |
+| P1 | C2 双语×Bing | 164 | 164 | **0.0%** | 0.0% | 0.0% | 0.0% | ✅ |
+| P1 | C3 仅译文×Google | 13 | 11 | — | — | — | — | — |
+| P1 | C4 仅译文×Bing | 15 | 13 | — | — | — | — | — |
+| P2 | C1 双语×Google | 197 | 187 | **3.0%** | 0.0% | 0.0% | 0.5% | ❌ |
+| P2 | C2 双语×Bing | 187 | 186 | **3.7%** | 0.0% | 0.0% | 0.0% | ❌ |
+| P2 | C3 仅译文×Google | 538 | 538 | **0.0%** | **0.0%** | **0.0%** | 1.5% | ✅ |
+| P2 | C4 仅译文×Bing | 538 | 538 | **0.0%** | **0.0%** | **0.0%** | 1.5% | ✅ |
+
+### P2 漏译的定性（已定位到具体段落）
+
+漏掉的 6–10 段**全部是页头的短标签**，且**可见块两侧完全相同（538/538）**：
+
+| 原版译出 · 我方未译 | 祖先 |
+|---|---|
+| `Search` | `HEADER > DIV > DIV` |
+| `Donate` | `HEADER > NAV > DIV`（`vector-user-menu-overflow`）|
+| `Create account` | 同上 |
+| `Log insyd` | 同上 |
+| `321 languages` | `MAIN > HEADER` |
+| `Page` / `Read` / `View source` / `View history` | `MAIN > DIV` |
+
+**已排除的可能**（逐项实测）：
+
+| 假设 | 结论 |
+|---|---|
+| 扫描器漏掉 | ❌ 离线扫描 P2 快照能扫出全部 562 段，`Search`/`Donate`/`Create account` 全在 |
+| 段落门槛（`paragraphMinTextCount`）| ❌ 两侧出厂都是 2，且 `Search`(6) / `Create account`(14) 都超门槛 |
+| `noTranslateRegexp` 命中 | ❌ 直接对文本跑 `decideParagraphPreFilter()` 全返回 `text`（可译）|
+| `data-mw-interface` 属性被排除 | ❌ 本项目源码完全不提该属性 |
+| 可见块缺失 | ❌ 两侧 `visible` 都是 **538**，逐块一致 |
+
+⇒ **剩余方向**：这些段落被扫描出来后、在**聚合/渲染阶段**被合并进了相邻段落，
+或因为 `kind: inline` 且位于页头而在某处被判为「不值得单独成段」。
+原版把 `Donate` / `Create account` 当作**独立段落**，我方把它们吞掉了。
+
+**这是下一步要查的具体缺陷**（不是「环境问题」，已排除 5 种可能）。
