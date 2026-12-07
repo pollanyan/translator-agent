@@ -4,6 +4,37 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.363 — 2026-12-07
+
+test: 覆盖率补强第八批（划词浮标与主流程收尾）。
+
+### 本批覆盖的文件
+
+| 文件 | 行 前 -> 后 | 分支 前 -> 后 |
+|---|---|---|
+| `content/selection/index.ts` | 87.01 -> **99.02** | 73.27 -> 80.49 |
+
+### 新增测试（`selection-index.test.ts` 增 13 条）
+
+`dispatchByMode` / `showFloatingIcon`（经 `mouseup` + 300ms 防抖驱动）：
+- `triggerMode=direct` 直接翻译、`icon`+`click` 只显示浮标、点浮标才翻、
+  `triggerModeForIcon=hover` 悬浮 200ms 自动翻、hover 后立刻 mouseout 取消、
+  `iconStyle=icon` 用 icon 类、快捷键模式只显示浮标、mousedown 移除浮标。
+
+其余分支：`excludeMatches` 子串（非锚定）匹配、mouseup 无选区、
+单词 + `selectionSystemPrompt` 带 `promptOverride`、`enableAutoRead` 朗读一次、
+`speechSynthesis.speak` 抛错被静默。
+
+### 未覆盖的 3 行（环境分支，非产品缺口）
+
+`150-151`（`matchUrlPattern` 的最后 return false）、`404`（`navigator.clipboard`
+复制回调）、`493-494`（`detectLocalLanguages` 抛错的回退）—— 都是运行时环境
+才触发的分支。
+
+### 验证
+
+完整单测 **2488/2488**；lint / format:check / tsc 全绿。
+
 ## 0.0.362 — 2026-12-07
 
 test: 覆盖率补强第七批（段落分组 + 设置页导入导出）。

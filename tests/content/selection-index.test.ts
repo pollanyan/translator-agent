@@ -443,3 +443,185 @@ describe('键盘触发（modifier 组合键）', () => {
     assert.equal(calls.length, before)
   })
 })
+
+describe('dispatchByMode / showFloatingIcon（mouseup 驱动）', () => {
+  /** 选中文本后派发一次 mouseup（触发 300ms 防抖 → dispatchByMode）。 */
+  async function selectAndMouseUp(text: string) {
+    const { range } = selectText(text)
+    const sel = dom.window.getSelection()!
+    sel.removeAllRanges()
+    sel.addRange(range)
+    dom.window.document.dispatchEvent(
+      new dom.window.MouseEvent('mouseup', { clientX: 50, clientY: 60, bubbles: true }),
+    )
+    await new Promise((r) => setTimeout(r, 400))
+  }
+
+  it('triggerMode=direct ⇒ 直接翻译（不显示浮标）', async () => {
+    const { deps, calls } = makeDeps({ rule: { triggerMode: 'direct' } })
+    selection.mountSelectionTranslation(deps)
+    await selectAndMouseUp('direct mode sentence to translate')
+    assert.equal(calls.filter((c) => c.type === 'translate:selection').length, 1)
+  })
+
+  it('triggerMode=icon + triggerModeForIcon=click ⇒ 显示浮标但不自动翻译', async () => {
+    const { deps, calls } = makeDeps({
+      rule: { triggerMode: 'icon', triggerModeForIcon: 'click' },
+    })
+    selection.mountSelectionTranslation(deps)
+    await selectAndMouseUp('icon mode sentence to translate')
+    const btn = dom.window.document.getElementById('imt-selection-translation-button')
+    assert.ok(btn, '应显示浮标')
+    assert.equal(
+      calls.filter((c) => c.type === 'translate:selection').length,
+      0,
+      '点击模式不自动翻',
+    )
+  })
+
+  it('点击浮标 ⇒ 发起翻译', async () => {
+    const { deps, calls } = makeDeps({
+      rule: { triggerMode: 'icon', triggerModeForIcon: 'click' },
+    })
+    selection.mountSelectionTranslation(deps)
+    await selectAndMouseUp('click to translate this sentence now')
+    const btn = dom.window.document.getElementById('imt-selection-translation-button')!
+    btn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    await new Promise((r) => setTimeout(r, 80))
+    assert.equal(calls.filter((c) => c.type === 'translate:selection').length, 1)
+  })
+
+  it('triggerModeForIcon=hover ⇒ 悬浮 200ms 后自动翻译', async () => {
+    const { deps, calls } = makeDeps({
+      rule: { triggerMode: 'icon', triggerModeForIcon: 'hover' },
+    })
+    selection.mountSelectionTranslation(deps)
+    await selectAndMouseUp('hover over the icon to translate this')
+    const btn = dom.window.document.getElementById('imt-selection-translation-button')!
+    btn.dispatchEvent(new dom.window.MouseEvent('mouseover', { bubbles: true }))
+    await new Promise((r) => setTimeout(r, 320))
+    assert.equal(calls.filter((c) => c.type === 'translate:selection').length, 1)
+  })
+
+  it('hover 后立刻 mouseout ⇒ 取消定时器，不翻译', async () => {
+    const { deps, calls } = makeDeps({
+      rule: { triggerMode: 'icon', triggerModeForIcon: 'hover' },
+    })
+    selection.mountSelectionTranslation(deps)
+    await selectAndMouseUp('hover then leave cancels the translation')
+    const btn = dom.window.document.getElementById('imt-selection-translation-button')!
+    btn.dispatchEvent(new dom.window.MouseEvent('mouseover', { bubbles: true }))
+    btn.dispatchEvent(new dom.window.MouseEvent('mouseout', { bubbles: true }))
+    await new Promise((r) => setTimeout(r, 320))
+    assert.equal(calls.filter((c) => c.type === 'translate:selection').length, 0)
+  })
+
+  it('iconStyle=icon ⇒ 浮标用 icon 类（而不是 mini）', async () => {
+    const { deps } = makeDeps({ rule: { triggerMode: 'mini', iconStyle: 'icon' } })
+    selection.mountSelectionTranslation(deps)
+    await selectAndMouseUp('icon style changes the button class here')
+    const btn = dom.window.document.getElementById('imt-selection-translation-button')!
+    assert.match(btn.className, /icon-btn/)
+  })
+
+  it('快捷键模式（ctrl）⇒ 只显示浮标，不自动翻译', async () => {
+    const { deps, calls } = makeDeps({ rule: { triggerMode: 'ctrl' } })
+    selection.mountSelectionTranslation(deps)
+    await selectAndMouseUp('shortcut mode waits for keyup instead')
+    assert.equal(calls.filter((c) => c.type === 'translate:selection').length, 0)
+  })
+
+  it('mouseup 后点别处（mousedown）⇒ 浮标移除', async () => {
+    const { deps } = makeDeps({ rule: { triggerMode: 'icon', triggerModeForIcon: 'click' } })
+    selection.mountSelectionTranslation(deps)
+    await selectAndMouseUp('clicking elsewhere removes the floating icon')
+    assert.ok(dom.window.document.getElementById('imt-selection-translation-button'))
+    dom.window.document.dispatchEvent(new dom.window.MouseEvent('mousedown', { bubbles: true }))
+    assert.equal(dom.window.document.getElementById('imt-selection-translation-button'), null)
+  })
+})
+
+describe('剩余分支：URL 子串匹配 / 无选区 / prompt 覆盖 / 自动朗读 / TTS 失败 / 检测回退', () => {
+  it('excludeMatches 用子串（非锚定）也能命中', () => {
+    // 模式 `example` 不锚定 ⇒ `https://example.com/page` 里含它就排除
+    const { deps } = makeDeps({
+      rule: { urlPattern: { matches: [], excludeMatches: ['example'] } },
+    })
+    selection.mountSelectionTranslation(deps)
+    assert.equal(selection.isSelectionEnabled(), false, '子串匹配应生效')
+  })
+
+  it('mouseup 但无选区 ⇒ 移除浮标且不报错', () => {
+    const { deps } = makeDeps({ rule: { triggerMode: 'icon', triggerModeForIcon: 'click' } })
+    selection.mountSelectionTranslation(deps)
+    dom.window.getSelection()?.removeAllRanges()
+    assert.doesNotThrow(() => {
+      dom.window.document.dispatchEvent(
+        new dom.window.MouseEvent('mouseup', { clientX: 1, clientY: 1, bubbles: true }),
+      )
+    })
+    assert.equal(dom.window.document.getElementById('imt-selection-translation-button'), null)
+  })
+
+  it('单词 + 配了 selectionSystemPrompt ⇒ 请求带 promptOverride', async () => {
+    const { deps, calls } = makeDeps({
+      rule: {
+        prompts: {
+          selectionSystemPrompt: 'You are a dictionary.',
+          selectionPrompt: 'Translate {{text}}',
+        },
+      },
+    })
+    selection.mountSelectionTranslation(deps)
+    const { range } = selectText('word')
+    await selection.runSelectionTranslation(captured('word', range, 'word'), 'mini')
+    const call = calls.find((c) => c.type === 'translate:selection')
+    assert.ok(call?.payload?.promptOverride, '应带 promptOverride')
+  })
+
+  it('enableAutoRead=true ⇒ 结果出现后调用 TTS', async () => {
+    let spoke = 0
+    Object.defineProperty(dom.window, 'speechSynthesis', {
+      value: {
+        speak: () => {
+          spoke += 1
+        },
+      },
+      configurable: true,
+    })
+    ;(globalThis as Record<string, unknown>).SpeechSynthesisUtterance = class {
+      text: string
+      lang = ''
+      constructor(t: string) {
+        this.text = t
+      }
+    }
+    const { deps } = makeDeps({ rule: { enableAutoRead: true } })
+    selection.mountSelectionTranslation(deps)
+    const { range } = selectText('auto read this translation result')
+    await selection.runSelectionTranslation(
+      captured('auto read this translation result', range),
+      'mini',
+    )
+    assert.equal(spoke, 1, '应朗读一次')
+  })
+
+  it('speakTranslation 里 speechSynthesis 抛错 ⇒ 静默（不冒泡）', () => {
+    Object.defineProperty(dom.window, 'speechSynthesis', {
+      value: {
+        speak: () => {
+          throw new Error('not supported')
+        },
+      },
+      configurable: true,
+    })
+    ;(globalThis as Record<string, unknown>).SpeechSynthesisUtterance = class {
+      text: string
+      lang = ''
+      constructor(t: string) {
+        this.text = t
+      }
+    }
+    assert.doesNotThrow(() => selection.speakTranslation('会不会抛错'))
+  })
+})
