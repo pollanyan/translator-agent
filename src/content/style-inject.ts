@@ -208,7 +208,17 @@ export function applyGlobalStyles(
   if (keys.length === 0 || !matchesAnySelector(element, keys)) return
   for (const key of keys) {
     const cssText = globalStyles[key]
-    if (!element.matches(key)) continue
+    // 非法选择器（站点规则可能带扩展语法）⇒ 跳过该条，不抛给调用方。
+    // 与 `matchesAnySelector()` 同口径；原版把整块包在 `try {} catch {}` 里
+    // （`Eh()`：`try { let c = document.createTreeWalker(...) } catch {}`），
+    // 一条非法规则不该让整页样式注入失败。
+    let matched = false
+    try {
+      matched = element.matches(key)
+    } catch {
+      matched = false
+    }
+    if (!matched) continue
     const style = (element as HTMLElement).style
     if (!style) return
     let existing = style.cssText || ''
@@ -232,7 +242,14 @@ export function applyGlobalAttributes(
   if (!globalAttributes) return
   const keys = Object.keys(globalAttributes)
   if (keys.length === 0 || !matchesAnySelector(element, keys)) return
-  const key = keys.find((k) => element.matches(k))
+  const key = keys.find((k) => {
+    try {
+      return element.matches(k)
+    } catch {
+      // 非法选择器 ⇒ 该条不命中（同上，一条坏规则不该让整块属性注入失败）。
+      return false
+    }
+  })
   if (!key) return
   const attrs = globalAttributes[key]
   for (const name of Object.keys(attrs)) {

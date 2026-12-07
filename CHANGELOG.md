@@ -4,6 +4,39 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.361 — 2026-12-07
+
+test: 覆盖率补强第六批（样式注入）+ 修一处非法选择器未容错。
+
+### 本批覆盖的文件
+
+| 文件 | 行 前 -> 后 | 分支 前 -> 后 | 函数 前 -> 后 |
+|---|---|---|---|
+| `content/style-inject.ts` | 94.68 -> **100.00** | 77.36 -> 88.06 | 100.00 -> 100.00 |
+
+### F-333 · 非法选择器让整块样式 / 属性注入失败
+
+`applyGlobalStyles()` 与 `applyGlobalAttributes()` 在 `element.matches(key)`
+上**没有容错**：站点规则里只要有一条带扩展语法的非法选择器（如 `.broken[[`），
+`matches()` 就抛 `SyntaxError`，整块注入中断 
+（`matchesAnySelector()` 本身是容忍的，所以前面那道筛选能过，后面反而炸）。
+
+原版把整块包在 `try {} catch {}` 里（`Eh()`：`try { let c =
+document.createTreeWalker(...) } catch {}`）⇒ 一条坏规则不影响其它条目。
+按同口径补上 try/catch（`matched = false` 跳过该条）。
+
+### 新增测试（`tests/content/style-inject.test.ts` 增 7 条）
+
+- `injectCss` 三条边界：ShadowRoot 分支（直接 appendChild、不写 data-id）、
+  元素无 head 时新建 head、`root` 为 `null` / `undefined` 走警告、
+  内部 `appendChild` 抛错被 catch；
+- `applyGlobalStyles` / `applyGlobalAttributes` 各一条：表中混入非法选择器
+  不抛错，合法条目仍生效。
+
+### 验证
+
+完整单测 **2447/2447**；tsc 全绿。
+
 ## 0.0.360 — 2026-12-07
 
 test: 覆盖率补强第五批（内联错误元素）。

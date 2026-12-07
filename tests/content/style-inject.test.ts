@@ -317,3 +317,96 @@ describe('扫描中的全局样式 / 属性接线（原版 E9 / Q3 的两个调�
     assert.equal(el.style.cssText, '')
   })
 })
+
+describe('injectCss 的三条边界分支', () => {
+  it('ShadowRoot ⇒ 直接 appendChild，不带 data-id 也不去重', () => {
+    const dom2 = new JSDOM('<!doctype html><html><body><div id="h"></div></body></html>')
+    // 让源码里的 `root instanceof ShadowRoot` 命中 jsdom 的实现
+    ;(globalThis as Record<string, unknown>).ShadowRoot = dom2.window.ShadowRoot
+    const host = dom2.window.document.getElementById('h')!
+    const shadow = host.attachShadow({ mode: 'open' })
+    injectCss(shadow, 'a{color:red}', 'x')
+    const styles = shadow.querySelectorAll('style')
+    assert.equal(styles.length, 1, '影子根内应有一个 style')
+    assert.equal(styles[0].textContent, 'a{color:red}')
+    assert.equal(styles[0].getAttribute('data-id'), null, 'ShadowRoot 分支不写 data-id')
+  })
+
+  it('元素无 head ⇒ 新建 head 再挂 style', () => {
+    const dom2 = new JSDOM('<!doctype html><html><body><div id="host"></div></body></html>')
+    const host = dom2.window.document.getElementById('host')!
+    injectCss(host as unknown as Element, 'b{margin:0}')
+    const head = host.querySelector('head')
+    assert.ok(head, '应新挂一个 head')
+    assert.equal(head?.querySelector('style')?.textContent, 'b{margin:0}')
+  })
+
+  it('root 为 null ⇒ 打印警告且不抛错', () => {
+    const warnings: unknown[] = []
+    const orig = console.warn
+    console.warn = (...args: unknown[]) => warnings.push(args)
+    try {
+      assert.doesNotThrow(() => injectCss(null, 'c{}'))
+    } finally {
+      console.warn = orig
+    }
+    assert.equal(warnings.length, 1, '应打印一次警告')
+  })
+
+  it('root 为 undefined ⇒ 同样走警告分支', () => {
+    const orig = console.warn
+    console.warn = () => {}
+    try {
+      assert.doesNotThrow(() => injectCss(undefined, 'd{}'))
+    } finally {
+      console.warn = orig
+    }
+  })
+
+  it('内部抛错（head.appendChild 抛）⇒ 捕获后只警告，不冒泡', () => {
+    const orig = console.warn
+    console.warn = () => {}
+    const broken = {
+      head: {
+        appendChild: () => {
+          throw new Error('boom')
+        },
+      },
+    } as unknown as Document
+    try {
+      assert.doesNotThrow(() => injectCss(broken, 'e{}'))
+    } finally {
+      console.warn = orig
+    }
+  })
+})
+
+describe('applyGlobalStyles：非法选择器被跳过（matchesAnySelector 的 catch）', () => {
+  it('表中混入非法选择器 ⇒ 不抛错，合法条目仍生效', () => {
+    const dom2 = new JSDOM('<!doctype html><html><body><div class="hit"></div></body></html>')
+    const el = dom2.window.document.querySelector('.hit') as HTMLElement
+    assert.doesNotThrow(() =>
+      applyGlobalStyles(el, {
+        // 非法选择器（未闭合的括号）⇒ element.matches 抛 ⇒ catch 跳过
+        '.broken[[': 'color:red',
+        '.hit': 'margin:0',
+      } as never),
+    )
+    assert.match(el.style.cssText, /margin:\s*0/, '合法条目仍应写入')
+  })
+})
+
+describe('applyGlobalAttributes：非法选择器被跳过', () => {
+  it('表中混入非法选择器 ⇒ 不抛错，合法条目仍写入属性', () => {
+    const dom2 = new JSDOM('<!doctype html><html><body><div class="hit"></div></body></html>')
+    const el = dom2.window.document.querySelector('.hit') as HTMLElement
+    assert.doesNotThrow(() =>
+      applyGlobalAttributes(el, {
+        '.broken[[': { 'data-bad': '1' },
+        '.hit': { 'data-good': '1' },
+      } as never),
+    )
+    assert.equal(el.getAttribute('data-good'), '1', '合法条目仍应写属性')
+    assert.equal(el.getAttribute('data-bad'), null, '非法条目不生效')
+  })
+})
