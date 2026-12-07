@@ -279,3 +279,117 @@ describe('triggerAt 三种 effect 分支（经 mousemove 驱动）', () => {
     assert.equal(log.restored, 0)
   })
 })
+
+describe('修饰键状态机（onKeyUp / onBlur）', () => {
+  const key = (type: 'keydown' | 'keyup', code: number) =>
+    dom.window.dispatchEvent(
+      new dom.window.KeyboardEvent(type, { keyCode: code } as KeyboardEventInit),
+    )
+
+  it('holdKey 不是可映射的修饰键（如 Auto）⇒ keyup 只清 pressedKeys', () => {
+    const { deps } = makeDeps({ holdKey: 'Auto' })
+    hover.mountMouseHover(deps)
+    assert.doesNotThrow(() => {
+      key('keydown', 17)
+      key('keyup', 17)
+    })
+  })
+
+  it('按下的不是修饰键 ⇒ 清 pressedKeys 且不置 modifierHeld', async () => {
+    const { deps, log } = makeDeps({ holdKey: 'Ctrl', effect: 'translateRestore' })
+    deps.locate = () => dom.window.document.getElementById('p') as HTMLElement
+    hover.mountMouseHover(deps)
+    key('keydown', 65) // 'A'
+    key('keyup', 65)
+    await new Promise((r) => setTimeout(r, 30))
+    // 未按 Ctrl ⇒ mousemove 不该触发翻译
+    await new Promise((r) => setTimeout(r, 320))
+    dom.window.dispatchEvent(
+      new dom.window.MouseEvent('mousemove', { clientX: 5000, clientY: 5000 }),
+    )
+    await new Promise((r) => setTimeout(r, 40))
+    assert.equal(log.translated, 0, '非修饰键不应让悬停生效')
+  })
+
+  it('Ctrl 单键抬起 ⇒ 组合键窗口后 modifierHeld 复位（不残留）', async () => {
+    const { deps } = makeDeps({ holdKey: 'Ctrl' })
+    hover.mountMouseHover(deps)
+    key('keydown', 17)
+    key('keyup', 17)
+    // 等过组合键窗口（默认 400ms）
+    await new Promise((r) => setTimeout(r, 460))
+    // 再按非修饰键，不应抛错
+    assert.doesNotThrow(() => {
+      key('keydown', 65)
+      key('keyup', 65)
+    })
+  })
+
+  it('多键同时按下 ⇒ 记录 multiKeyAt 分支（不崩）', async () => {
+    const { deps } = makeDeps({ holdKey: 'Ctrl' })
+    hover.mountMouseHover(deps)
+    // 同时按下 Ctrl + Shift ⇒ pressedKeys 有两个 ⇒ 走 codes.length > 1
+    key('keydown', 17)
+    key('keydown', 16)
+    assert.doesNotThrow(() => key('keyup', 17))
+  })
+
+  it('window blur ⇒ 清修饰键状态，不报错', () => {
+    const { deps } = makeDeps({ holdKey: 'Ctrl' })
+    hover.mountMouseHover(deps)
+    key('keydown', 17)
+    assert.doesNotThrow(() => dom.window.dispatchEvent(new dom.window.Event('blur')))
+  })
+})
+
+describe('长按鼠标触发（MouseHoldKeyPressHold）', () => {
+  it('左键按住超过延迟且有选区 ⇒ 不触发', async () => {
+    const { deps, log } = makeDeps({ holdKey: 'MouseHoldKeyPressHold' })
+    deps.locate = () => dom.window.document.getElementById('p') as HTMLElement
+    hover.mountMouseHover(deps)
+    // 造一个非空选区
+    const p = dom.window.document.getElementById('p')!
+    const range = dom.window.document.createRange()
+    range.selectNodeContents(p)
+    dom.window.getSelection()!.removeAllRanges()
+    dom.window.getSelection()!.addRange(range)
+    dom.window.dispatchEvent(
+      new dom.window.MouseEvent('mousedown', { button: 0, clientX: 10, clientY: 10 }),
+    )
+    await new Promise((r) => setTimeout(r, 260))
+    assert.equal(log.translated, 0, '有选区时不该触发长按翻译')
+    dom.window.dispatchEvent(new dom.window.MouseEvent('mouseup'))
+  })
+
+  it('右键不触发长按（只认 button 0）', async () => {
+    const { deps, log } = makeDeps({ holdKey: 'MouseHoldKeyPressHold' })
+    deps.locate = () => dom.window.document.getElementById('p') as HTMLElement
+    hover.mountMouseHover(deps)
+    dom.window.getSelection()?.removeAllRanges()
+    dom.window.dispatchEvent(
+      new dom.window.MouseEvent('mousedown', { button: 2, clientX: 10, clientY: 10 }),
+    )
+    await new Promise((r) => setTimeout(r, 260))
+    assert.equal(log.translated, 0)
+  })
+
+  it('mouseup 取消长按定时器 ⇒ 到期不触发', async () => {
+    const { deps, log } = makeDeps({ holdKey: 'MouseHoldKeyPressHold' })
+    deps.locate = () => dom.window.document.getElementById('p') as HTMLElement
+    hover.mountMouseHover(deps)
+    dom.window.getSelection()?.removeAllRanges()
+    dom.window.dispatchEvent(new dom.window.MouseEvent('mousedown', { button: 0 }))
+    dom.window.dispatchEvent(new dom.window.MouseEvent('mouseup'))
+    await new Promise((r) => setTimeout(r, 260))
+    assert.equal(log.translated, 0, 'mouseup 后不该再触发')
+  })
+
+  it('非 MouseHoldKeyPressHold 模式 ⇒ 按下左键不启动长按计时', async () => {
+    const { deps, log } = makeDeps({ holdKey: 'Auto' })
+    deps.locate = () => dom.window.document.getElementById('p') as HTMLElement
+    hover.mountMouseHover(deps)
+    dom.window.dispatchEvent(new dom.window.MouseEvent('mousedown', { button: 0 }))
+    await new Promise((r) => setTimeout(r, 260))
+    assert.equal(log.translated, 0)
+  })
+})

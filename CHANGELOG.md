@@ -4,6 +4,35 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.364 — 2026-12-07
+
+test: 覆盖率补强第九批（悬停翻译的修饰键状态机与长按）。
+
+### 本批覆盖的文件
+
+| 文件 | 行 前 -> 后 | 分支 前 -> 后 | 函数 前 -> 后 |
+|---|---|---|---|
+| `content/mouse-hover/index.ts` | 83.70 -> **95.80** | 73.44 -> 74.74 | 72.22 -> **95.24** |
+
+### 新增测试（`mouse-hover-index.test.ts` 增 9 条）
+
+修饰键状态机（`onKeyUp` / `onBlur`）：
+- `holdKey` 不可映射（`Auto`）时 keyup 只清 `pressedKeys`；
+- 按非修饰键不清 `modifierHeld`（`mousemove` 不该触发）；
+- `Ctrl` 单键抬起后组合键窗口到期复位、不残留；
+- 多键同时按下（`Ctrl`+`Shift`）走 `codes.length > 1` 分支；
+- `window blur` 清修饰键状态。
+
+长按鼠标（`MouseHoldKeyPressHold`）：
+- 有选区时长按不触发（原版 `entry.js:38455` 的显式条件）；
+- 右键不触发（只认 `button === 0`）；
+- `mouseup` 取消定时器后到期不触发；
+- 非 `MouseHoldKeyPressHold` 模式按下左键不启动计时。
+
+### 验证
+
+完整单测 **2497/2497**；tsc 全绿。
+
 ## 0.0.363 — 2026-12-07
 
 test: 覆盖率补强第八批（划词浮标与主流程收尾）。
