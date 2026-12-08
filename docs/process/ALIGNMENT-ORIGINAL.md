@@ -26426,3 +26426,59 @@ P4-C1 0.7% / P4-C4 3.6% —— 与历史各轮同量级，属译文措辞的自�
 - **真机验证**：修复后 `exists:true`、`barButtons:3`，点「清除缓存」弹出 F-333 的确认框。
 - **e2e 回归**：`tests/e2e/config-ui.test.ts` 的四条用例（F-333~F-336）
   **4/4 通过**（它们在修复前分别暴露了上述问题）。
+
+### F-338 · 学习模式只写配置，译文显示样式与预览都不动
+
+- **现象**（用户真机截图）：勾选「开启学习模式」后**页面毫无变化**；
+  原版会立刻把「译文显示样式」下拉显示成「**模糊效果（学习模式）**」
+  并把预览里的译文**渲染成糊的**。
+- **原版行为**（真机取证 + 源码）：
+  ```js
+  c(tm, { target: "advanced.learning-mode", checked: w === "mask",
+    onChange: M => { let k = M ? "mask" : "none"
+      return S(P => ({...P, translationTheme: k}), () => a(P => CK(P, k))) } })
+  function CK(e, t) { return { ...e, translationTheme: t } }
+  // 紧随其后的近似语言项：
+  c(tm, { target: "advanced.same-language-style", disabled: A || w !== "none" })
+  ```
+  真机前后对比：下拉文案 `默认样式` → **`模糊效果（学习模式）`**；
+  `advanced.same-language-style` 从可交互 → **禁用**。
+- **根因**：我方 `fillPreferences` 把 `translationTheme === 'mask'` 映射成
+  `sLearningMode.checked`（单向、只在回填时），**没有反向联动** ——
+  点开关既不写 `pTheme`、也不刷预览、也不禁用近似语言项。
+- **修复**：新增 `syncLearningModeUi()`：写 `pTheme.value = mask|none`、
+  刷 `renderThemeVariableFields()` / `updateThemePreview()` /
+  `sameLangThemeRow.hidden`、禁用 `same-language-family-translation-theme`；
+  在 `change` 与回填两处调用。
+- **真机验证**（修复后，我方）：
+  `theme=mask`、预览 class 含 `…-theme-mask-inner`、
+  **`filter: blur(5px)`**、`sameLangDisabled=true` —— 与用户截图中的原版一致。
+
+### F-339 · 段落最少字符数会被存成 0（原版永远不存 0），且缺 paragraphMinWordCount 联动
+
+- **现象**（用户真机截图）：两个数字设置行出现 `0` / `100` 这类值，原版没有。
+- **原版语义**（`options_v2.js` 的两个 `DK()` 数字行）：
+  ```js
+  // advanced.paragraph-min-text
+  onSave: M => S(k => ({...k, generalRule: {...k.generalRule,
+    paragraphMinTextCount: M === 0 ? 1 : M,
+    paragraphMinWordCount: M === 0 ? 1 : Math.max(2, Math.floor(M / 2)),
+  }}), () => s.setParagraphMinTextCount(M))
+  // advanced.first-screen-characters
+  onSave: M => S(k => ({...k, immediateTranslationTextCount: M}), ...)
+  ```
+  ⇒ ① **输入 0 存成 1**（永远不存 0）；② `paragraphMinWordCount` **联动**
+  （`max(2, floor(M/2))`）；③ 两个数字行都是**即时保存**（`onSave`）。
+- **根因（我方）**：`Number(input.value) || 0` —— 空值 / 非法输入**直接存 0**；
+  `paragraphMinWordCount` **完全没写**；两个数字框**没有 change 监听**
+  （要等点「保存」按钮）。
+- **修复**：新增 `paragraphMinTextFrom()` / `firstScreenFrom()` 照抄原版公式；
+  两个数字框补 `change` ⇒ 即时保存。
+- **真机验证**（修复后实测保存值）：
+
+  | 输入 | `paragraphMinTextCount` | `paragraphMinWordCount` |
+  |:--|:--|:--|
+  | `0` | **1** | **1** |
+  | `1` | 1 | 2 |
+  | `10` | 10 | 5 |
+  | 空 | **1** | **1** |

@@ -4234,6 +4234,10 @@ async function loadGeneral(): Promise<void> {
   sLearningMode.checked = String(settings.translationTheme ?? 'none') === 'mask'
   // 原版 `ILe()`：仅译文模式 ⇒ 学习模式与 reading-details 一起禁用（F-335）。
   syncReadingModeDisabled()
+  // 学习模式已开 ⇒ 下拉要显示「模糊效果（学习模式）」、近似语言项禁用（F-338）。
+  // ⚠️ 回填阶段 `pTheme.value` 已由 `fillPreferences()` 写好，这里只做联动，
+  //   不重复写配置（`syncLearningModeUi()` 只改 DOM + 依赖 pTheme 现值）。
+  syncLearningModeUi()
   // 「插件外观」（原版 options_v2/entry.js:41290-41322）。
   const themeMode = String(settings.settingsPageTheme ?? 'auto')
   sThemeMode.value = themeMode === 'light' || themeMode === 'dark' ? themeMode : 'auto'
@@ -4328,7 +4332,7 @@ async function saveGeneral(): Promise<void> {
           // ⚠️ **2026-11-28（F-095）**：进阶项并入「基本设置」页后，
           // 它们的 `generalRule` 子字段也必须跟着本卡一起存
           // （原版 v2 逐项即时保存；我们合并成一个保存按钮）。
-          paragraphMinTextCount: Number(adMinCount.value) || 0,
+          ...paragraphMinTextFrom(adMinCount.value),
           isTranslateTitle: adTranslateTitle.checked,
           enableSiteAutoTranslate: adSiteAuto.checked,
           // 原版 `WBe()`：开 = 280 / 关 = 0（entry.js:48193）；
@@ -4362,7 +4366,7 @@ async function saveGeneral(): Promise<void> {
         // 我们仍用「保存」按钮 ⇒ 但**一个按钮必须存全**：
         // 否则用户改完「高级选项」里的项点了 basic 设置的保存 ⇒ 丢配置。
         // ⇒ 这里把进阶字段并入本卡的保存。
-        immediateTranslationTextCount: Number(adBeforeChars.value) || 0,
+        immediateTranslationTextCount: firstScreenFrom(adBeforeChars.value),
         isShowContextMenu: adContextMenu.checked,
         loadingTheme: pLoading.value,
         tempTranslateDomainMinutes: Number(adTempDomain.value) || 0,
@@ -4379,7 +4383,7 @@ async function saveGeneral(): Promise<void> {
     // 否则下一次保存会用**旧的** generalRule 覆盖刚存的进阶字段。
     currentGeneralRule = {
       ...currentGeneralRule,
-      paragraphMinTextCount: Number(adMinCount.value) || 0,
+      ...paragraphMinTextFrom(adMinCount.value),
       isTranslateTitle: adTranslateTitle.checked,
       enableSiteAutoTranslate: adSiteAuto.checked,
       lineBreakMaxTextCount: (() => {
@@ -4611,6 +4615,95 @@ function lineBreakControls(): {
     countRow: document.getElementById('ad-line-break-count-row'),
     count: document.getElementById('ad-line-break-count') as HTMLInputElement | null,
   }
+}
+
+/**
+ * 原版 `DK()` 的两个数字设置行 —— 保存语义（`options_v2.js`）。
+ *
+ * ```js
+ * // advanced.paragraph-min-text
+ * onSave: M => S(k => ({...k, generalRule: {...k.generalRule,
+ *   paragraphMinTextCount: M === 0 ? 1 : M,                       // ← 0 存成 1
+ *   paragraphMinWordCount: M === 0 ? 1 : Math.max(2, Math.floor(M / 2)),
+ * }}), () => s.setParagraphMinTextCount(M)))
+ *
+ * // advanced.first-screen-characters
+ * onSave: M => S(k => ({...k, immediateTranslationTextCount: M}), ...)
+ * ```
+ *
+ * ⚠️ 我们此前是 `Number(input.value) || 0` —— 空值 / 非法输入**直接存 0**，
+ *   而原版**永远不存 0**（最少 1）。这正是用户看到「0 与 100」的原因
+ *   （F-339）。同时原版会**联动** `paragraphMinWordCount`，我们完全没写。
+ */
+function paragraphMinTextFrom(value: string): {
+  paragraphMinTextCount: number
+  paragraphMinWordCount: number
+} {
+  const parsed = Number(value)
+  const count = Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : 0
+  if (count === 0) return { paragraphMinTextCount: 1, paragraphMinWordCount: 1 }
+  return {
+    paragraphMinTextCount: count,
+    paragraphMinWordCount: Math.max(2, Math.floor(count / 2)),
+  }
+}
+
+/** 首屏预翻译字符数：原版直接写值（不兜底、不改写）。 */
+function firstScreenFrom(value: string): number {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : 0
+}
+
+/**
+ * 学习模式 ↔ 译文显示样式的**双向联动**（原版 `tm` 组件 + `CK()`）。
+ *
+ * 证据（原版 `options_v2.js`，`ILe()` 内的学习模式行）：
+ * ```js
+ * c(tm, {
+ *   target: "advanced.learning-mode",
+ *   checked: w === "mask",
+ *   disabled: A,
+ *   onChange: M => {
+ *     let k = M ? "mask" : "none"
+ *     return S(P => ({...P, translationTheme: k}), () => a(P => CK(P, k)))
+ *   }
+ * })
+ * // 紧随其后的「近似语言译文区分」：
+ * c(tm, {
+ *   target: "advanced.same-language-style",
+ *   disabled: A || w !== "none",   // ← 学习模式开着 ⇒ 禁用
+ * })
+ * ```
+ * 且 `function CK(e,t){ return {...e, translationTheme:t} }` —— 学习模式就是
+ * 把 `translationTheme` 写成 `mask` / `none`。
+ *
+ * **真机取证**（Edge v1.35.4，点开学习模式前后）：
+ * | | 学习模式关 | 学习模式开 |
+ * |:--|:--|:--|
+ * | 译文显示样式下拉的**显示文案** | 默认样式 | **模糊效果（学习模式）** |
+ * | `advanced.same-language-style` | 可用 | **禁用** |
+ *
+ * 我们此前只把 `sLearningMode.checked` 写进配置，**下拉与预览都不动**
+ * ⇒ 用户看到「学习模式开了但什么都没变」（F-338）。
+ */
+function syncLearningModeUi(): void {
+  const learning = sLearningMode.checked
+  // ① 学习模式 = `translationTheme` 的 `mask`；关闭时回到「非 mask 的当前值」。
+  if (learning) {
+    if (pTheme.value !== 'mask') pTheme.value = 'mask'
+  } else if (pTheme.value === 'mask') {
+    // 关闭学习模式 ⇒ 回落「默认样式」（原版写 `none`）。
+    pTheme.value = 'none'
+  }
+  // ② 预览、变量表单、同语系背景开关都要跟着刷（原版 pTheme 的 change 副作用）。
+  renderThemeVariableFields()
+  updateThemePreview()
+  sameLangThemeRow.hidden = pTheme.value !== 'none'
+  // ③ 近似语言译文区分：学习模式开着时禁用（原版 `disabled: A || w !== "none"`）。
+  const sameLangStyle = document.getElementById(
+    'same-language-family-translation-theme',
+  ) as HTMLInputElement | null
+  if (sameLangStyle) sameLangStyle.disabled = learning
 }
 
 function syncLineBreakCountRow(): void {
@@ -6455,10 +6548,17 @@ function bindEvents(): void {
   for (const node of [adTempDomain, adStartMode, adContextMenu, adBeforeChars, sThemeMode]) {
     node?.addEventListener('change', () => void saveGeneral())
   }
+  // 原版两个数字设置行（`DK()`）是**即时保存**（`onSave`），不是等「保存」按钮。
+  // ⇒ 补 change 监听（`saveGeneral()` 已按 `paragraphMinTextFrom()` 规范化值）。
+  for (const node of [adMinCount, adBeforeChars]) {
+    node?.addEventListener('change', () => void saveGeneral())
+  }
   // 原版 `WBe()` 的开关：打开时数字框（`QBe()`）出现、默认值 280；关闭时数字框隐藏。
   lineBreakControls().toggle?.addEventListener('change', () => syncLineBreakCountRow())
   // 原版 `ILe()`：`translationMode !== "dual"` ⇒ 学习模式 + reading-details 禁用（F-335）。
   sMode.addEventListener('change', () => syncReadingModeDisabled())
+  // 原版学习模式 `onChange`：写 `translationTheme` + 刷下拉/预览 + 禁用近似语言项（F-338）。
+  sLearningMode.addEventListener('change', () => syncLearningModeUi())
   document.getElementById('ie-export')?.addEventListener('click', () => void exportConfig())
   document.getElementById('ie-reset')?.addEventListener('click', () => void resetConfig())
   ieImportFile.addEventListener('change', () => {

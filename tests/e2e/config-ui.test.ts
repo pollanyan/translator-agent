@@ -302,6 +302,104 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     await page.close()
   })
 
+  it('基本设置：学习模式强制译文显示样式为「模糊效果」并禁用近似语言项（F-338）', async () => {
+    const page = await openExtensionPage('options.html', '#general')
+    await page.waitForFunction(() => document.getElementById('p-theme') !== null, {
+      timeout: 20_000,
+    })
+    const read = async (): Promise<{
+      theme: string
+      previewFilter: string
+      sameLangDisabled: boolean
+    }> =>
+      page.evaluate(() => {
+        const theme = (document.getElementById('p-theme') as HTMLSelectElement).value
+        const inner = document.getElementById('p-theme-preview-inner')
+        const sameLang = document.getElementById(
+          'same-language-family-translation-theme',
+        ) as HTMLInputElement | null
+        return {
+          theme,
+          previewFilter: inner ? getComputedStyle(inner).filter : '',
+          sameLangDisabled: sameLang?.disabled ?? false,
+        }
+      })
+
+    // 关 → 开
+    await page.evaluate(() => {
+      const sw = document.querySelector<HTMLInputElement>(
+        '[data-settings-target="advanced.learning-mode"] input[type="checkbox"]',
+      )
+      if (sw && !sw.checked) sw.click()
+    })
+    await page.waitForFunction(
+      () => (document.getElementById('p-theme') as HTMLSelectElement).value === 'mask',
+      { timeout: 5000 },
+    )
+    const on = await read()
+    // 原版真机：下拉显示「模糊效果（学习模式）」、预览变糊、近似语言项禁用。
+    assert.equal(on.theme, 'mask', '学习模式开 ⇒ translationTheme 应为 mask')
+    assert.match(on.previewFilter, /blur/, `预览应变糊：${on.previewFilter}`)
+    assert.equal(on.sameLangDisabled, true, '近似语言译文区分应被禁用')
+
+    // 关 → 回落默认样式
+    await page.evaluate(() => {
+      const sw = document.querySelector<HTMLInputElement>(
+        '[data-settings-target="advanced.learning-mode"] input[type="checkbox"]',
+      )
+      if (sw && sw.checked) sw.click()
+    })
+    await page.waitForFunction(
+      () => (document.getElementById('p-theme') as HTMLSelectElement).value === 'none',
+      { timeout: 5000 },
+    )
+    const off = await read()
+    assert.equal(off.theme, 'none', '关闭学习模式 ⇒ 回落默认样式')
+    assert.equal(off.sameLangDisabled, false, '关闭后近似语言项恢复可交互')
+    await page.close()
+  })
+
+  it('基本设置：段落最少字符数 0 存成 1，并联动 paragraphMinWordCount（F-339）', async () => {
+    const page = await openExtensionPage('options.html', '#general')
+    await page.waitForFunction(() => document.getElementById('ad-min-count') !== null, {
+      timeout: 20_000,
+    })
+    const setMin = async (value: string): Promise<void> => {
+      await page.evaluate((v) => {
+        const el = document.getElementById('ad-min-count') as HTMLInputElement
+        el.value = v
+        el.dispatchEvent(new Event('change', { bubbles: true }))
+      }, value)
+      await page.waitForFunction(() => true, { timeout: 1000 })
+      await new Promise((r) => setTimeout(r, 600))
+    }
+    const readSaved = async (): Promise<{ min: number; word: number }> =>
+      page.evaluate(async () => {
+        const response = (await chrome.runtime.sendMessage({
+          type: 'config:get',
+          payload: {},
+        })) as { data?: { value?: { generalRule?: Record<string, number> } } }
+        const rule = response?.data?.value?.generalRule ?? {}
+        return {
+          min: Number(rule.paragraphMinTextCount),
+          word: Number(rule.paragraphMinWordCount),
+        }
+      })
+
+    // 原版 `M === 0 ? 1 : M` ⇒ 输入 0 **存 1**（永远不存 0）
+    await setMin('0')
+    const zero = await readSaved()
+    assert.equal(zero.min, 1, '输入 0 应存成 1（原版 M===0?1:M）')
+    assert.equal(zero.word, 1, '0 时 paragraphMinWordCount 也应为 1')
+
+    // 输入 10 ⇒ min=10、word=max(2, floor(10/2))=5
+    await setMin('10')
+    const ten = await readSaved()
+    assert.equal(ten.min, 10, '输入 10 应存 10')
+    assert.equal(ten.word, 5, 'paragraphMinWordCount 应联动为 max(2, floor(10/2))')
+    await page.close()
+  })
+
   it('基本设置：「管理规则」跳到翻译规则分区（F-336）', async () => {
     const page = await openExtensionPage('options.html', '#general')
     await activateSection(page, '#general')

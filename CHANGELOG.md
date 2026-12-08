@@ -4,6 +4,30 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.418 — 2026-12-08
+
+用户真机截图指出两条「看起来完全没变化」的缺陷，均为**交互联动缺失**。
+
+- **F-338 学习模式只写配置，译文显示样式与预览都不动**：
+  原版勾选用学习模式后，下拉立刻显示「模糊效果（学习模式）」、预览里的译文
+  **渲染成 blur(5px)**、并把「近似语言译文区分」置灰
+  （`onChange` 写 `translationTheme=mask` + `disabled: A || w !== "none"`）。
+  我方只在回填时单向映射 `checked`，点开关什么都不发生。
+  ⇒ 新增 `syncLearningModeUi()`（写下拉值 + 刷预览/变量表单/同语系开关 +
+  禁用近似语言项），`change` 与回填两处调用。
+  真机验证：`theme=mask`、预览 class 含 `…-theme-mask-inner`、`filter: blur(5px)`。
+- **F-339 段落最少字符数会被存成 0，且缺 paragraphMinWordCount 联动**：
+  原版公式 `paragraphMinTextCount: M === 0 ? 1 : M`（**永远不存 0**）、
+  `paragraphMinWordCount: M === 0 ? 1 : Math.max(2, Math.floor(M / 2))`。
+  我方用 `Number(v) || 0` ⇒ 空值/非法输入**直接存 0**；
+  `paragraphMinWordCount` 完全没写；两个数字框还**没有 change 监听**（原版是即时保存）。
+  ⇒ 新增 `paragraphMinTextFrom()` / `firstScreenFrom()` 照抄原版公式 + 补即时保存。
+- **真机验证（实测保存值）**：输入 `0` → min **1** / word **1**；
+  `1` → 1 / 2；`10` → 10 / 5；空 → 1 / 1。**再也不会存 0**。
+- **e2e 回归**：`tests/e2e/config-ui.test.ts` 累计 **6 条**交互用例
+  （F-333~F-339），**6/6 通过**。
+- 版本 0.0.417 → 0.0.418（四处一致）。
+
 ## 0.0.417 — 2026-12-08
 
 用户在真机抽查「基本设置」页发现 4 类交互缺陷。**方法论教训**：此前的对比只
