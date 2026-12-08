@@ -1312,11 +1312,40 @@ chrome.commands?.onCommand.addListener((command) => {
       return
     }
 
+    // ⚠️ 2026-12-08（F-330）：**未显式处理的命令此前全部落进 `translate:page`**
+    //   ⇒ 按「翻译当前输入框」会变成翻译整页，按「切换翻译蒙层」也会翻译整页。
+    //   原版 `background.js` 的 `onCommand` 走 `VM(command)`：
+    //   ```js
+    //   function VM(e,t,r){ if(["toggleSidePanel"].includes(e)){...return}
+    //     await xe("content",{method:e,data:{trigger:"shortcut"}}) }
+    //   ```
+    //   ⇒ 命令名**原样**转给 content 侧分发，而不是统一成「翻译页面」。
+    //   本项目 content 侧没有 `method` 分发层 ⇒ 在这里做等价的显式分支表。
+    if (command === 'toggleMouseHoverTranslateDirectly') {
+      // 原版 content 侧：收到该命令 ⇒ dispatch 直接悬停开关（见 index.ts `interactive:action`）。
+      await handleMessage(
+        { type: 'interactive:action', payload: { action: 'toggle-mouse-hover', tabId: tab.id } },
+        sender,
+      )
+      return
+    }
+    if (command === 'toggleTranslationMask') {
+      // 翻译蒙层（学习模式模糊）属会员功能，本项目未实现 ⇒ 明确不做事，
+      // 不能像此前那样误触发整页翻译。
+      console.warn('[background] 快捷键「切换翻译蒙层」：本项目未实现（会员功能）')
+      return
+    }
+    if (command === 'translateInputBox') {
+      // 输入框翻译属 SPEC §3.2 排除项 ⇒ 同样不能误触发整页翻译。
+      console.warn('[background] 快捷键「翻译当前输入框」：属 SPEC §3.2 排除项')
+      return
+    }
+
     // **翻译范围**随命令切换（原版）：
     //   - `toggleTranslateTheWholePage`（原版 Alt+W）→ `"body"`（整页：
     //     清空白名单与站点规则的排除项）；
     //   - `toggleTranslateTheMainPage`（`entry.js:111119`）→ `"main"`（正文）；
-    //   - 其余命令沿用当前值（不写回设置）。
+    //   - 其余翻译类命令沿用当前值（不写回设置）。
     const area =
       command === 'toggleTranslateTheWholePage'
         ? ('body' as const)

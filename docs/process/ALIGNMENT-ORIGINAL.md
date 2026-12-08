@@ -26275,3 +26275,37 @@ P4-C1 0.7% / P4-C4 3.6% —— 与历史各轮同量级，属译文措辞的自�
 | 设置页 8 个分区 | 逐区导航 + 真实点击, 无 console 错误 |
 | 译文样式三按钮 | 375x331 / 211x431 / 609x810 (F-324) |
 | 服务配置/测速 | F-325 / F-326 / F-327 全部真机通过 |
+
+### F-330 · 快捷键命令分发：未处理的命令退化成整页翻译（真机 DOM 对比发现）
+
+- **现象**：`src/background/index.ts` 的 `chrome.commands.onCommand` 监听器只显式
+  处理 `toggleOnlyTransation`，**其余命令全部落进 `translate:page`** ⇒
+  按「翻译当前输入框」（`translateInputBox`）变成翻译整页；
+  按「切换翻译蒙层」（`toggleTranslationMask`）同样翻译整页；
+  「直接悬停翻译」（`toggleMouseHoverTranslateDirectly`）也误触发整页翻译。
+- **原版证据**：`background.js` 的 `onCommand` 走 `VM(command)`：
+  ```js
+  function VM(e,t,r){ if(["toggleSidePanel"].includes(e)){...return}
+    await xe("content",{method:e,data:{trigger:"shortcut"}}) }
+  ```
+  ⇒ 命令名**原样**转给 content 侧分发，**不是**统一成「翻译页面」。
+- **修复**：在监听器里补显式分支表（本项目 content 侧没有 `method` 分发层，
+  故在 background 做等价分支）：
+  - `toggleMouseHoverTranslateDirectly` ⇒ 转发 `interactive:action` / `toggle-mouse-hover`
+  - `toggleTranslationMask` ⇒ 明确不做事（会员功能未实现）+ 告警
+  - `translateInputBox` ⇒ 明确不做事（SPEC §3.2 排除项）+ 告警
+- **测试**：新增 4 条（`tests/entry/background-entry.test.ts`），
+  用 mock 的 `commandListeners` 真实派发命令。
+  **已验证能抓到改前 bug**：把 `src/background/index.ts` 回退到 HEAD 后
+  3 条新用例全部失败。
+- **真机验证**（Edge + 真实 action popup + CDP 真实点击）：
+  | 控件 | 点击前 | 点击后 |
+  |---|---|---|
+  | 「仅译文」 | `dual` | `translation`，`aria-checked` 同步 |
+  | 「缓存」开关 | `true` | `false` → 再点回 `true` |
+  | 「设置」 | — | 打开 `options.html#general` |
+  | 主按钮「翻译」 | `w=0` | `w=3` + 中文译文 |
+- **顺带修正的注释**：popup「设置」按钮的原注释写「原版 `m3e()` 默认 hash=#general」，
+  但原版根本没有 `m3e()` 这个函数（`openOptionsPage()` 不带路由参数）。
+  实际证据是 `options_v2.js` 在无 hash 时回落 `"#general"`
+  ⇒ **行为本身正确**，只把假函数名换成真实证据指针。

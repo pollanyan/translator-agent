@@ -601,3 +601,63 @@ describe('badge:set —— 图标角标', () => {
     assert.ok(checked.length >= 8, `两套目录合计应检查 ≥8 个文件，实际 ${checked.length}`)
   })
 })
+/**
+ * 快捷键命令分发（原版 `background.js` 的 `VM(command)`）。
+ *
+ * 原版把命令名**原样**转给 content 侧分发：
+ * ```js
+ * function VM(e,t,r){ if(["toggleSidePanel"].includes(e)){...return}
+ *   await xe("content",{method:e,data:{trigger:"shortcut"}}) }
+ * ```
+ * ⇒ 未被显式处理的命令**不能**默认当成「翻译整页」。
+ * 2026-12-08（F-330）：此前除 `toggleOnlyTransation` 外全部落进 `translate:page`
+ * ⇒ 按「翻译当前输入框」「切换翻译蒙层」都会误触发整页翻译。
+ */
+describe('快捷键命令分发：未显式处理的命令不得退化成整页翻译（F-330）', () => {
+  /** 派发一条命令给 background 捕获到的 onCommand 监听器。 */
+  async function fireCommand(command: string): Promise<void> {
+    const listener = state.commandListeners[0]
+    assert.ok(listener, 'background 未注册 onCommand 监听器')
+    listener(command)
+    // 监听器内部是 `void (async () => …)` ⇒ 让微任务跑完
+    await flush()
+    await new Promise((r) => setTimeout(r, 0))
+  }
+
+  it('translateInputBox（§3.2 排除项）不触发整页翻译', async () => {
+    state.tabMessages.length = 0
+    await fireCommand('translateInputBox')
+    const pages = state.tabMessages.filter((x: any) => x?.message?.type === 'translate:start')
+    assert.equal(pages.length, 0, `不应发起 translate:start：${JSON.stringify(pages)}`)
+  })
+
+  it('toggleTranslationMask（会员功能未实现）不触发整页翻译', async () => {
+    state.tabMessages.length = 0
+    await fireCommand('toggleTranslationMask')
+    const pages = state.tabMessages.filter((x: any) => x?.message?.type === 'translate:start')
+    assert.equal(pages.length, 0, `不应发起 translate:start：${JSON.stringify(pages)}`)
+  })
+
+  it('toggleMouseHoverTranslateDirectly 转成交互动作，而非整页翻译', async () => {
+    state.tabMessages.length = 0
+    await fireCommand('toggleMouseHoverTranslateDirectly')
+    const pages = state.tabMessages.filter((x: any) => x?.message?.type === 'translate:start')
+    assert.equal(pages.length, 0, '悬停开关不应触发整页翻译')
+    const actions = state.tabMessages.filter(
+      (x: any) =>
+        x?.message?.type === 'interactive:action' &&
+        x?.message?.payload?.action === 'toggle-mouse-hover',
+    )
+    assert.ok(
+      actions.length >= 1,
+      `应转发 toggle-mouse-hover：${JSON.stringify(state.tabMessages)}`,
+    )
+  })
+
+  it('toggleTranslatePage（真正要翻译的命令）仍然发起整页翻译', async () => {
+    state.tabMessages.length = 0
+    await fireCommand('toggleTranslatePage')
+    const pages = state.tabMessages.filter((x: any) => x?.message?.type === 'translate:start')
+    assert.ok(pages.length >= 1, `应发起 translate:start：${JSON.stringify(state.tabMessages)}`)
+  })
+})
