@@ -311,13 +311,25 @@ describe('修饰键状态机（onKeyUp / onBlur）', () => {
     assert.equal(log.translated, 0, '非修饰键不应让悬停生效')
   })
 
-  it('Ctrl 单键抬起 ⇒ 组合键窗口后 modifierHeld 复位（不残留）', async () => {
-    const { deps } = makeDeps({ holdKey: 'Ctrl' })
+  it('Ctrl 单键抬起 ⇒ 组合键窗口后**进入就绪态**（原版 Jm 保持 true）', async () => {
+    // ⚠️ 2026-12-08（F-329）：旧用例断言「单键抬起后 modifierHeld 复位」——
+    //   那是**错的契约**（同一段代码两个分支都设 false，注释却写「允许后续
+    //   mousemove 触发」）。原版 `content_main/entry.js`（mouseModifierKeyPress
+    //   Timeout 附近）：`if (delta>0 && delta<=a) Jm=false; else c(p);`
+    //   —— 单修饰键分支 **Jm 保持 true**，且立刻执行一次 `c(p)`。
+    //   ⇒ 新契约：抬起后立即触发一次，且后续 mousemove 仍可触发。
+    const { deps, log } = makeDeps({ holdKey: 'Ctrl' })
+    deps.locate = () => dom.window.document.getElementById('p') as HTMLElement
     hover.mountMouseHover(deps)
     key('keydown', 17)
     key('keyup', 17)
-    // 等过组合键窗口（默认 400ms）
+    // 等过组合键窗口（默认 400ms）⇒ 应已触发一次
     await new Promise((r) => setTimeout(r, 460))
+    assert.equal(log.translated, 1, '松开修饰键后应立即触发一次（原版 c(p)）')
+    // 之后移动鼠标仍应能再次触发（modifierHeld 保持 true）
+    dom.window.dispatchEvent(new dom.window.MouseEvent('mousemove', { clientX: 900, clientY: 900 }))
+    await new Promise((r) => setTimeout(r, 60))
+    assert.ok(log.translated >= 1, '后续 mousemove 仍应处于就绪态')
     // 再按非修饰键，不应抛错
     assert.doesNotThrow(() => {
       key('keydown', 65)

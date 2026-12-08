@@ -45,12 +45,24 @@ const EXTRACT = () => {
     if (!box || box === main) continue
     // 同一 box 里若有多个 h2，说明 box 太大 ⇒ 退回到 h 的直接父级
     if ([...box.querySelectorAll('h2')].filter(visible).length > 1) box = h.parentElement
+    // ⚠️ 2026-12-08（F-328）：**.settings-v2-webpage-card 是容器、不是行**。
+    //   此前把它列进行选择器 ⇒ 容器自身被当成一行（文案 = 它的全部文本、
+    //   `target` 为 null），同时它内部的行又被单独计入 ⇒ **重复行**
+    //   （实测「翻译范围」多出「翻译范围主要内容…」、「高级选项」多出
+    //   「启用右键菜单项开启后…」），把结构 diff 污染成假差异。
     const rows = [
       ...box.querySelectorAll(
-        '.settings-v2-general-row, .settings-v2-webpage-row, .settings-v2-switch-row, .settings-v2-webpage-card, .settings-v2-reading-card, .settings-v2-scene-row, .row',
+        '.settings-v2-general-row, .settings-v2-webpage-row, .settings-v2-switch-row, .settings-v2-reading-card, .settings-v2-scene-row, .row',
       ),
     ]
       .filter(visible)
+      // 只保留「最内层」行：其内部不再包含另一个同样被选中的行。
+      .filter(
+        (r) =>
+          ![...r.querySelectorAll('.settings-v2-general-row, .settings-v2-webpage-row, .row')].some(
+            visible,
+          ),
+      )
       .map((r) => {
         const lab = r.querySelector(
           ':scope > .settings-v2-general-copy > strong, :scope > span > strong, :scope > strong, :scope > label, :scope > .settings-v2-row-copy > strong',

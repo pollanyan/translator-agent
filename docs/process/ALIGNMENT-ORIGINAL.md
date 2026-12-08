@@ -26223,3 +26223,55 @@ P4-C1 0.7% / P4-C4 3.6% —— 与历史各轮同量级，属译文措辞的自�
   在表单里改成 `http://127.0.0.1:18082/v1` + `sk-form-only` 后点「测速」⇒
   状态行「TF 服务可用，译文示例：你好，世界」，服务端收到的鉴权头是
   `Bearer sk-form-only`（**表单值**）。修复前该用例必然 `NETWORK_ERROR`。
+
+## F-328 / F-329 (2026-12-08)
+### F-328 · 审计工具把容器当行 -> 假差异
+
+- 现象: 结构 diff 报「翻译范围」多一行「翻译范围主要内容」、 「高级选项」多一行
+  「启用右键菜单项开启后...」, 看上去像重复行。
+- 根因: tools/audit-options-vs-original.mjs 的行选择器里含 `.settings-v2-webpage-card`
+  (那是**卡片容器**), 容器自身被当一行 (文案 = 全部文本, `target` 为 null),
+  同时它内部的行又被单独计入 -> 重复。
+- 修复: 从选择器移除 `.settings-v2-webpage-card`, 并加「只保留最内层行」过滤。
+- 验证: 修后我方基本设置 13 行全部干净, 原版 14 行, 唯一差异是
+  OneAIFW (SPEC §3.2 排除项)。
+
+### F-329 · 鼠标悬停翻译完全不可用 (真机发现)
+
+- 现象: 点按 Ctrl 后悬停段落, 无任何反应, `wrappers` 恒为 0。
+- 根因: `src/content/mouse-hover/index.ts` 的 `onKeyUp` 里 `comboTimer` 回调
+  **两个分支都把 `modifierHeld` 设成 `false`**, 注释却写「允许后续 mousemove 触发」
+  -> 单修饰键松开后永远不就绪 -> 悬停永不触发。
+- 原版证据: `content_main/entry.js` (`mouseModifierKeyPressTimeout` 附近):
+  ```js
+  Tu = setTimeout(()=>{
+      let v = j3e - b;
+      if (v > 0 && v <= a) { Jm = false; }   // 组合键 -> 不就绪
+      else { c(p); }                          // 单修饰键 -> 立即触发一次
+      Tu = undefined;                          // Jm 保持 true
+  }, a);
+  ```
+- 修复: 单修饰键分支改 `modifierHeld = true` 并立即 `triggerAt(...)`
+  (原版 `c(p)` -> `xb(n, true, ...)`, 语义交由 `mouseHoverEffect` 决定)。
+- 验证 (真机):
+  - 第一次悬停 -> `wrappers = 1` (翻译)
+  - 第二次悬停同一段 -> `wrappers = 0` (translateRestore 还原)
+  - 单测 `tests/content/mouse-hover-index.test.ts` 旧用例
+    「Ctrl 单键抬起 => modifierHeld 复位」锁的正是错误契约, 已按原版改写为
+    「进入就绪态 + 立即触发一次」, 28/28 通过。
+
+### 本轮真机逐层下探结果 (全部直接证据)
+
+| 功能 | 结果 |
+|---|---|
+| 网页翻译 (双语) | wrapper 2, state=dual, 中文译文 |
+| 网页翻译 (仅译文) | wrapper 0, state=translation, 原文被替换 |
+| 原文在前/后 | imt-trans-position = after / before 均生效 |
+| 译文主题 | 三层主题类名齐全 (dashedBorder) |
+| 取消翻译 | wrapper 清零, state=null |
+| 划词翻译 | 小圆点图标 -> hover 触发 -> imt-selection-translation-modal |
+| 悬停翻译 | F-329 修复后 翻译/还原 双向可用 |
+| popup (真实 action popup, CDP) | 316x456, 点「翻译」-> 页面 wrapper 2 + 中文 |
+| 设置页 8 个分区 | 逐区导航 + 真实点击, 无 console 错误 |
+| 译文样式三按钮 | 375x331 / 211x431 / 609x810 (F-324) |
+| 服务配置/测速 | F-325 / F-326 / F-327 全部真机通过 |

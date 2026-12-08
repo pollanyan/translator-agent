@@ -234,14 +234,36 @@ export function mountMouseHover(dependencies: MouseHoverDeps): void {
     comboTimer = setTimeout(() => {
       comboTimer = null
       const delta = multiKeyAt - pressedAt
-      // 窗口内又按了别的键 ⇒ 组合键 ⇒ 取消。
+      // 窗口内又按了别的键 ⇒ 组合键 ⇒ 不就绪。
+      //
+      // ⚠️ 2026-12-08（F-329）：**这里此前把 `modifierHeld` 也设成了 `false`**
+      //   （两个分支都设 false，注释却写「允许后续 mousemove 触发」）⇒ 单修饰键
+      //   松开后永远不就绪 ⇒ **鼠标悬停翻译完全不可用**（真机：按住/点按 Ctrl
+      //   再悬停段落，无任何反应，`wrappers` 恒为 0）。
+      //
+      //   原版 `content_main/entry.js`（`mouseModifierKeyPressTimeout` 附近）：
+      //   ```js
+      //   Tu = setTimeout(()=>{
+      //       let v = j3e - b;
+      //       if (v > 0 && v <= a) { Jm = false; }   // 组合键 ⇒ 不就绪
+      //       else { c(p); }                          // 单修饰键 ⇒ 立即触发一次
+      //       Tu = undefined;                          // ← Jm 保持 true
+      //   }, a);
+      //   ```
+      //   `Jm`（= 本项目的 `modifierHeld`）在单修饰键分支**保持 true**，
+      //   于是后续 `mousemove` 的 `s || Jm && !Tu` 成立 ⇒ 悬停即译。
+      //   `c(p)` 还会**立即触发一次**（原版 `xb(n, true, …, {trigger:"mouse_hover"})`）。
       if (delta > 0 && delta <= timeout) {
         modifierHeld = false
         return
       }
-      modifierHeld = false
-      // 修饰键已松开但组合键判定通过 ⇒ 允许后续 mousemove 触发。
-      modifierHeld = false
+      modifierHeld = true
+      // 原版 `c(p)`：松开修饰键的瞬间先对指针处的段落执行一次动作。
+      // ⚠️ `c` 里调的是 `xb(n, true, …)`（第二参 = **restore**），
+      //   语义交给 `mouseHoverEffect` 决定 —— 本项目的 `triggerAt()` 内部
+      //   完全按 `mouseHoverEffect` 分支（translateOnly / restoreOnly /
+      //   translateRestore），与原版 `O3e()` 一致，故这里直接复用。
+      void triggerAt(lastX, lastY, 'mouse_hover')
     }, timeout)
   }
 
