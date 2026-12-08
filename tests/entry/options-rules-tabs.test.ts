@@ -310,7 +310,7 @@ describe('规则页：网址规则的行内编辑（`onEditUrlRule`，3 条出�
   })
 })
 
-describe('服务列表：免费引擎点「配置」⇒ 只读说明，不打开模型表单（用户 2026-12-04 主诉）', () => {
+describe('服务列表：免费引擎点「配置」⇒ 打开详情编辑器（原版 e7e()/XDe()）', () => {
   it('#svc-list 渲染出服务行', () => {
     const list = byId('svc-list')
     assert.ok(list, '#svc-list 必须存在')
@@ -320,17 +320,21 @@ describe('服务列表：免费引擎点「配置」⇒ 只读说明，不打开
     )
   })
 
-  it('免费引擎（google/bing）行的配置按钮 ⇒ 写 #svc-status 说明，且不开 dialog', () => {
+  it('免费引擎行的配置按钮 ⇒ 打开编辑器、标题为服务名、进入 free 形态', () => {
+    // ⚠️ 2026-12-08（F-325）：原版每个服务行的「配置」都是 `href: "#services/<id>"`
+    //   （`options_v2/entry.js` 服务行），详情页 `e7e()` 对**所有**服务都渲染
+    //   同一个编辑器 `XDe()`（`entry.js:3897074` / `:3876919`）；免费引擎只是
+    //   `providers/explicitProps/optionalProps` 全空 ⇒ `T=false` ⇒ 无字段区，
+    //   头部（服务名 + 测速，`BSt()` `:3890242`）照常。
+    //   旧用例断言「不开 dialog、写说明」——那是被用户否定的自造行为。
     const list = byId('svc-list')!
     const rows = [...list.querySelectorAll<HTMLElement>('.settings-v2-service')]
-    // 找「免费」分组下的行（原版内置免费引擎）
     const freeRow = rows.find((r) => /google|bing/i.test(r.textContent ?? ''))
     assert.ok(
       freeRow,
       `应在服务列表里找到 google/bing，实际=${rows.map((r) => r.textContent?.slice(0, 24)).join(' | ')}`,
     )
     const buttons = [...freeRow.querySelectorAll<HTMLElement>('button')]
-    // 配置按钮的 aria-label 含「配置」
     const configure =
       buttons.find((b) => (b.getAttribute('aria-label') ?? '').includes('配置')) ??
       buttons[buttons.length - 1]
@@ -338,22 +342,13 @@ describe('服务列表：免费引擎点「配置」⇒ 只读说明，不打开
       configure,
       `行内应有配置按钮，实际=${buttons.map((b) => b.getAttribute('aria-label')).join(' | ')}`,
     )
-
-    const dialog = byId('svc-editor') as HTMLDialogElement | null
-    const wasOpen = dialog?.open ?? false
     configure.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
-
-    // 关键断言：免费引擎**不打开**模型编辑 dialog
+    // 编辑器进入 free 形态（无 tabs / 无字段区），标题换成该服务名。
+    const dialog = byId('svc-editor')
     if (dialog) {
-      assert.equal(dialog.open, wasOpen, '免费引擎不应打开模型编辑 dialog（用户的错乱主诉）')
-    }
-    // 状态行给出说明（证明走到 openFreeEngineInfo 而不是静默返回）
-    const status = byId('svc-status')
-    if (status) {
-      assert.ok(
-        (status.textContent ?? '').length > 0,
-        '应写一条说明到 #svc-status（原版免费引擎详情页只有「无需配置」）',
-      )
+      assert.equal(dialog.getAttribute('data-mode'), 'free', '应进入 free 形态')
+      const title = byId('svc-editor-title')
+      assert.ok((title?.textContent ?? '').length > 0, '标题应为服务名')
     }
   })
 })

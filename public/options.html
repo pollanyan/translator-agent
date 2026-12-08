@@ -958,6 +958,21 @@
             >
               <div class="svc-editor-head">
                 <h3 id="svc-editor-title" data-i18n="ui_b4c5d6e7">配置模型</h3>
+                <!--
+                  ⚠️ 2026-12-08（F-325）：原版服务详情页头部自带「测速」
+                  （`BSt()` `options_v2/entry.js:3890242` 的
+                  `service-setting-verify-button`）⇒ 免费引擎（无字段区）与
+                  目录提供商都能在这里直接测。只在弹窗打开期间显示。
+                -->
+                <button
+                  type="button"
+                  class="settings-v2-action settings-v2-action--compact"
+                  id="svc-editor-verify"
+                  data-i18n="ui_c4d8f7a3"
+                  hidden
+                >
+                  测速
+                </button>
                 <button
                   type="button"
                   class="svc-editor-close"

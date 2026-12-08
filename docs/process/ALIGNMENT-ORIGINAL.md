@@ -26149,3 +26149,69 @@ P4-C1 0.7% / P4-C4 3.6% —— 与历史各轮同量级，属译文措辞的自�
 ### 判定
 
 **当前 HEAD 在完整矩阵上达标。** 后续任何影响翻译链路的改动都需重跑本矩阵确认。
+
+
+## F-324 ~ F-326：设置页三个交互按钮失效（2026-12-08）
+
+用户主诉（附截图）：「简单测试了一下，你把之前好用的功能改错了……你到底有没有用真实环境
+实际点击一下按钮测试一下相关功能？」
+
+**这三条都是「只有真机点击才能发现」的缺陷** —— 之前的验证跑的是 `element.click()`
+（程序化）或只读 DOM 结构，没做**真实鼠标点击 + 布局几何**检查。教训记入
+`skill://verify-chrome-extension-popup` 的工作流。
+
+### F-324 · 译文样式三个按钮点了没反应（F-314 的连带回归）
+
+- **症状**：基本配置 → 译文样式卡的「颜色和字号 / 字体 / 更多译文样式」三个按钮，
+  真实鼠标点击后 `aria-expanded` 变 true，但**没有任何浮层出现**。
+- **根因**（真机插桩确认）：`buildGeneralSections()` 会被调用**两次**
+  （首建 + 语言包到位后 `rebuildGeneralCardsForLocale()`）。
+  第一轮把三个 `.settings-v2-style-popover` 从 `.card-body` 挑出、
+  `column.appendChild(popover)` 挂到内容列末尾；第二轮进来时
+  `legacy.replaceChildren(column)`（`general-layout.ts:1289`）把**旧 column
+  连同浮层一起丢弃**——旧版只在 `.settings-v2-webpage-page` 里找浮层回收，
+  浮层不在那里 ⇒ 找回 0 个 ⇒ `document.getElementById('p-font-details')` 为 `null`。
+  options 侧 `stylePopovers` 仍持有**已脱离 DOM 的旧节点**，点击时把它设为
+  `hidden=false`，页面上看到的自然是「什么都没发生」。
+- **修复**：`buildGeneralSections()` 开头用 document 级查询把存活浮层**摘下保存**
+  （节点身份不变，事件绑定与模块级引用继续有效），两轮组装都从该数组取。
+- **证据**：原版 `kLe()`（`options_v2/entry.js:133990-134070`）浮层是同一批节点、
+  不重建。
+- **验证**：真实鼠标点击三个按钮 ⇒ 浮层 375×331 / 211×431 / 609×810，
+  `inView: true`（与原版实测尺寸一致）。
+
+### F-325 · 免费引擎「配置」提示「无需配置」（自造行为）
+
+- **症状**：谷歌 / 微软 / 免费聚合条目的「配置」只写一行
+  「…是内置免费引擎，无需配置，可直接使用」，不打开任何编辑器。
+- **原版实际**：每个服务行的「配置」都是 `href: "#services/<id>"`；
+  详情页 `e7e()`（`entry.js:3897074`）对**所有**服务渲染同一个编辑器
+  `XDe()`（`:3876919`）。免费引擎的 `providers` / `explicitProps` /
+  `optionalProps` 全空 ⇒ `T = !b && (!!providers?.length || …)` 为 `false`
+  ⇒ **不渲染字段区**，但头部 `BSt()`（`:3890242`，服务名 + 测速按钮）照常。
+- **修复**：删除 `openFreeEngineInfo()` 与其自造文案（`ui_ebfc2941` 已从
+  文案源移除）；免费引擎改为打开编辑器并进入 `data-mode="free"`：
+  标题 = 服务名、隐藏两个配置 tab 与字段区、头部显示「测速」按钮。
+- **验证**：真机点三行「配置」⇒ 标题分别为「免费翻译服务 / 谷歌翻译 /
+  微软翻译」，可见文案「<服务名> 测速 ×」，无错误表单。
+
+### F-326 · 大模型服务「配置」默认页签不对
+
+- **症状**：大模型列表里点「配置」，窗口停在「自定义模型 API」而不是
+  「第三方模型提供商」（用户已提过两次）。
+- **根因**：`startEditCustom()` 末尾无条件 `activateTab('pane-custom')`；
+  而 `openServiceEditor()` 对自定义提供商先切 `pane-custom` 再调它。
+- **修复**：内置目录提供商（MiniMax 等）强制 `pane-catalog`；自定义提供商
+  仍进自己的表单（否则 `b-provider` 里没有它的 id ⇒ 面板显示**上一个**
+  提供商的表单，用户以为在配 A 实际在配 B —— 这才是「之前好的、现在坏了」）。
+- **验证**：真机（注入 `minimax` + 自定义 `tokenfree`）⇒
+  MiniMax → `tab-catalog` / `provider=minimax`；
+  TokenFree → `tab-custom` / `c-name=TokenFree`。
+
+### 待用户确认
+
+- **TokenFree「测速」报错**：本地用真实 OpenAI 兼容端点
+  （`http://127.0.0.1:18081/v1`）实测 `service:test` ⇒
+  `{ok:true, sample:"你好，世界", latencyMs:20}`，链路正常。
+  需要用户提供**具体错误文案**（是 `NETWORK_ERROR` / 401 / 404 / 模型不存在？）
+  才能定性是配置问题还是代码问题。

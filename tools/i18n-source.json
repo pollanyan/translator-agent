@@ -2247,10 +2247,6 @@
     "en": "Color and Size",
     "zh": "颜色和字号"
   },
-  "ui_ebfc2941": {
-    "en": "{1} is a built-in free engine; no configuration needed",
-    "zh": "{1} 是内置免费引擎，无需配置，可直接使用"
-  },
   "ui_ed3e914b": {
     "en": "Translation Only",
     "zh": "仅译文"

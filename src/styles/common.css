@@ -765,6 +765,20 @@ dialog.svc-editor .field-action:hover {
   color: var(--brand);
 }
 
+/*
+ * ⚠️ 2026-12-08（F-325）：免费引擎（谷歌 / 微软 / 免费聚合条目）的「配置」。
+ *
+ * 原版这类服务的详情页头部照常（服务名 + 测速按钮 `BSt()`，
+ * `entry.js:3890242`），但 `providers`/`explicitProps`/`optionalProps`
+ * 全空 ⇒ `T=false` ⇒ **没有字段区**（`XDe` `entry.js:3876919`）。
+ * 此前我们直接弹一行「无需配置」，与原版不符；现在打开编辑器并进入该模式：
+ * 只显示标题与服务信息，隐藏两个配置 tab、字段区与底部动作条。
+ */
+dialog.svc-editor[data-mode='free'] > .tabs,
+dialog.svc-editor[data-mode='free'] > .panel {
+  display: none;
+}
+
 /* 底部统一动作条（用户要求 2：只有一套取消 / 保存） */
 dialog.svc-editor .svc-editor-actions {
   position: sticky;

@@ -889,6 +889,27 @@ export function buildGeneralSections(
   //   ⇒ 在任何收集之前，把旧 `.settings-v2-webpage-page` 里的内容节点
   //     （带 `data-v2-card` 的最外层 + 弹出层）搬回 `section > .card-body`，
   //     使第二遍看到与第一遍相同的源。
+  /**
+   * 上一轮构建留下的三个「译文样式」浮层（颜色和字号 / 字体 / 更多译文样式）。
+   *
+   * ⚠️ 2026-12-08（F-324）：**必须在任何收集/清空之前摘下来**。
+   *
+   * 第一轮构建把浮层从 style-card 里挑出、`column.appendChild(popover)` 挂到
+   * `settings-v2-content-column-inner` 末尾（见下方 `stylePopovers` 段）。
+   * 第二轮进来时 `section` 已被 `legacy.replaceChildren(column)` 整体顶替，
+   * 浮层既不在 `.settings-v2-webpage-page` 里（旧版只从那里回收 ⇒ 漏掉），
+   * 也会随旧 `column` 一起被 `replaceChildren` 丢弃 ⇒ 节点永久离开 DOM。
+   * 真机症状：按钮还在、`aria-expanded=true`，但 `document.getElementById(
+   * 'p-font-details')` 为 null，点三个按钮全部无反应。
+   *
+   * ⇒ 用 document 级查询把所有存活浮层摘出保存（**节点身份不变**，事件绑定
+   *   与 options 侧 `stylePopovers` 的模块级引用都继续有效），第二轮直接复用。
+   */
+  const recoveredPopovers: HTMLElement[] = []
+  for (const popover of [...document.querySelectorAll<HTMLElement>('.settings-v2-style-popover')]) {
+    popover.remove()
+    recoveredPopovers.push(popover)
+  }
   {
     const body: HTMLElement = section.querySelector<HTMLElement>(':scope > .card-body') ?? section
     for (const oldPage of [
@@ -898,11 +919,6 @@ export function buildGeneralSections(
         // 只搬「最外层」标记节点（内部嵌套的随它一起走）。
         if (node.parentElement?.closest('[data-v2-card]')) continue
         body.appendChild(node)
-      }
-      for (const popover of [
-        ...oldPage.querySelectorAll<HTMLElement>('.settings-v2-style-popover'),
-      ]) {
-        body.appendChild(popover)
       }
       oldPage.remove()
     }
@@ -1196,8 +1212,19 @@ export function buildGeneralSections(
         }
         // 弹出层（颜色和字号 / 字体 / 更多译文样式）是**浮层**，
         // 不能留在卡内参与排版 ⇒ 收集后挂到内容列末尾（absolute 定位）。
+        //
+        // ⚠️ F-324：**两轮都从 `recoveredPopovers` 取**。第一轮 `extras` 为空
+        //   （首建时浮层还没被 `:scope > .card-body > *` 归入 style 组），
+        //   第二轮 `extras` 同样为空（浮层随旧 `column` 已被摘走）。
+        //   旧版只看 `extras` ⇒ 第一轮浮层留在 `.card-body` 里被后续
+        //   `replaceChildren` 丢掉、第二轮又找不到 ⇒ 三个按钮全部失效
+        //   （真机：`document.getElementById('p-font-details')` 为 null）。
+        for (const extra of recoveredPopovers) stylePopovers.push(extra)
         for (const extra of extras) {
-          if (extra.classList.contains('settings-v2-style-popover')) {
+          if (
+            extra.classList.contains('settings-v2-style-popover') &&
+            !stylePopovers.includes(extra)
+          ) {
             stylePopovers.push(extra)
           }
         }

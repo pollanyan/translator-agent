@@ -2307,10 +2307,6 @@
     "message": "Color and Size",
     "description": "颜色和字号"
   },
-  "ui_ebfc2941": {
-    "message": "{1} is a built-in free engine; no configuration needed",
-    "description": "{1} 是内置免费引擎，无需配置，可直接使用"
-  },
   "ui_ed3e914b": {
     "message": "Translation Only",
     "description": "仅译文"

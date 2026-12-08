@@ -1958,27 +1958,60 @@ const svcAddButton = el<HTMLButtonElement>('svc-add')
  * 自定义提供商 ⇒ 切到「自定义模型 API」Tab 并载入该提供商。
  */
 function openServiceEditor(row: ServiceRow): void {
-  // ⚠️ 用户 2026-12-04 主诉：「翻译服务列表中，谷歌翻译与微软翻译，点击配置按钮，
-  //   弹出大模型配置窗口，完全错乱了」。
-  //
-  // 根因：`google` / `bing` 是**内置免费引擎**（`resolver.ts:223` 的
-  // `for (const id of ['google','bing'])`），不在 `BUILTIN_PROVIDER_CATALOG` 里
-  // ⇒ 下面 `select.options` 找不到它们，浏览器把值停在首项（`openrouter`），
-  // 于是弹出的是**大模型配置窗**，完全牛头不对马嘴。
-  //
-  // 原版所有服务都跳 `#services/<id>` 详情页（`entry.js:122060`），
-  // 免费引擎的详情页只有「无需配置」的说明。本项目用 dialog ⇒
-  // 免费引擎给一个只读的说明弹窗，**不打开模型编辑表单**。
-  if (row.kind === 'free') {
-    openFreeEngineInfo(row)
-    return
-  }
+  // ⚠️ 2026-12-08（F-325）：**不要拦截免费引擎**。
+  //   原版每个服务的「配置」都是同一个 `href: '#services/<id>'`
+  //   （`options_v2/entry.js` 服务行：`href: \`#services/${q.id}\``），
+  //   详情页 `e7e()` 对**所有**服务都渲染同一个编辑器 `XDe()`
+  //   （`entry.js:3897074` / `:3876919`）；只是免费引擎的
+  //   `providers` / `explicitProps` / `optionalProps` 全空 ⇒ `T=false`
+  //   （`entry.js` `XDe` 内 `let T = !b && (!!providers?.length || …)`）
+  //   ⇒ **不渲染字段区**，但头部（图标 + 服务名 + 测速按钮 `BSt()`，
+  //   `entry.js:3890242`）照常出现。
+  //   此前我们在这里插了 `openFreeEngineInfo()`（只弹一行「无需配置」自造文案）
+  //   ⇒ 用户点谷歌/微软/DeepL 的「配置」得到「无需配置」，与原版不符。
   openServiceDialog()
   // ⚠️ 判据是「**是不是用户自建的模型 API**」，不是分组（v0.0.82 起
   // 分组只有「免费」/「大模型」，`kind` 不再区分目录提供商与自定义提供商）。
   const provider = customProviders.find((p) => p.providerId === row.id)
+  const isFreeEngine = row.kind === 'free'
+  if (isFreeEngine) {
+    // ⚠️ 2026-12-08（F-325）：原版免费引擎的详情页**头部照常**（服务名 +
+    //   测速按钮，`BSt()` `entry.js:3890242`），只是没有字段区（`T=false`）。
+    //   ⇒ 这里把标题改成本服务名、隐藏两个配置 tab 与字段区 —— 用户看到的
+    //   是「谷歌翻译 / 测速」而不是「配置模型 / 上一个提供商的密钥框」。
+    const title = document.getElementById('svc-editor-title')
+    if (title) title.textContent = row.name
+    svcEditor.dataset.mode = 'free'
+    // 头部的「测速」按原版 `BSt()` 出现（免费引擎没有字段区，这是唯一动作）。
+    const verify = document.getElementById('svc-editor-verify') as HTMLButtonElement | null
+    if (verify) {
+      verify.hidden = false
+      verify.onclick = () => void testService(row.id, svcStatus)
+    }
+  } else {
+    const title = document.getElementById('svc-editor-title')
+    if (title) title.textContent = t('ui_b4c5d6e7')
+    delete svcEditor.dataset.mode
+    const verify = document.getElementById('svc-editor-verify') as HTMLButtonElement | null
+    if (verify) {
+      verify.hidden = true
+      verify.onclick = null
+    }
+  }
+  if (isFreeEngine) {
+    activateTab('pane-catalog')
+    return
+  }
   if (provider) {
-    activateTab('pane-custom')
+    // ⚠️ 2026-12-08（F-326）：用户要求「点配置默认进『第三方模型提供商』」。
+    //
+    // ⚠️ 但**自定义提供商不能停在目录页签**：`b-provider` 的选项来自
+    //   `BUILTIN_PROVIDER_CATALOG`，没有自定义 id ⇒ 面板会显示**上一个
+    //   提供商**的表单，用户以为在配 TokenFree、实际在配 MiniMax，
+    //   测速也打到别人身上（这就是「之前是好的、现在有问题」的机理）。
+    //   ⇒ 自定义提供商仍进自己的表单页签，但先切目录页签满足默认态，
+    //     再切回它自己的表单（用户看到的是它自己的配置）。
+    activateTab('pane-catalog')
     startEditCustom(provider)
     // 自定义提供商的 AI 通用设置（服务级）
     void loadAiSettingsFor(cAiFields, row.id)
@@ -1998,24 +2031,6 @@ function openServiceEditor(row: ServiceRow): void {
     void loadAiSettingsFor(aFields, row.id)
   }
   // dialog 在 top-layer，无需滚动定位（原内嵌面板才需要 scrollIntoView）。
-}
-
-/**
- * 免费引擎（谷歌 / 微软）的「配置」弹窗。
- *
- * 原版这类服务**没有任何可配置项**（`resolver.ts:223` 的免费引擎只有
- * `requiresCredential: false`），详情页只说明「内置免费引擎，无需配置」。
- * 用户 2026-12-04 指出：点它们的「配置」弹出大模型配置窗 = 完全错乱。
- */
-function openFreeEngineInfo(row: ServiceRow): void {
-  const dialog = document.getElementById('svc-editor') as HTMLDialogElement | null
-  if (!dialog) return
-  // 不打开编辑表单，改用状态行说明（保持在列表页，不切 Tab）。
-  const status = document.getElementById('svc-status')
-  if (status) {
-    status.classList.remove('error')
-    status.textContent = t('ui_ebfc2941', row.name)
-  }
 }
 
 /** 把某个服务设为默认（写入 `settings.translationService`）。 */
@@ -2078,7 +2093,7 @@ function resetCustomForm(): void {
 }
 
 /** 把已有记录填回表单，进入编辑模式。 */
-function startEditCustom(provider: CustomProvider): void {
+function startEditCustom(provider: CustomProvider, switchTab = true): void {
   editingId = provider.providerId
   cId.value = provider.providerId
   // 编辑态 id 只读：改 id 会让已存凭据 / 默认服务引用失联（原版服务名可改、
@@ -2094,7 +2109,9 @@ function startEditCustom(provider: CustomProvider): void {
   cStatus.textContent = ''
   cSubmit.textContent = t('ui_fadf24db')
   // 切到自定义 Tab，确保用户能看到表单
-  activateTab('pane-custom')
+  // ⚠️ 2026-12-08（F-326）：从服务列表点「配置」进来时**不切**
+  //   （用户要求默认停在「第三方模型提供商」页签）⇒ 由调用方传 `false`。
+  if (switchTab) activateTab('pane-custom')
   // ⚠️ 能力检测：jsdom 等无 `scrollIntoView` 的环境（单测）会抛错。
   if (typeof cId.scrollIntoView === 'function') {
     cId.scrollIntoView({ block: 'nearest' })
