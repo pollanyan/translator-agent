@@ -24,12 +24,16 @@ const EXTRACT = () => {
     // 只收「行」（含控件的那种），跳过 section 级容器
     const control = el.querySelector('input, select, button')
     if (!control) continue
+    // ⚠️ **必须过滤隐藏行** —— 否则会把其它分区的行也算进来
+    //   （实测：面板 `display:none` 时 `getBoundingClientRect().height` 为 0，
+    //   但 `querySelector` 仍能取到控件 ⇒ 曾经虚报 72 行 vs 21 行）。
+    //   同时按祖先面板的 `hidden` 属性一起判（`display:contents` 的面板高度不为 0）。
+    const hiddenAncestor = el.closest('[hidden]') !== null
+    if (hiddenAncestor) continue
     const strong = el.querySelector('strong')
     const small = el.querySelector('small')
-    const visible = (() => {
-      const r = el.getBoundingClientRect()
-      return r.height > 2
-    })()
+    const rect = el.getBoundingClientRect()
+    const visible = rect.height > 2 && rect.width > 2
     rows.push({
       target,
       title: (strong?.textContent ?? '').trim(),
