@@ -1571,10 +1571,6 @@
     "message": "Custom API",
     "description": "自定义 API"
   },
-  "ui_8d5f3b24": {
-    "message": "Auto-translation rule priority",
-    "description": "自动翻译规则优先级"
-  },
   "ui_8d631cd6": {
     "message": "View the full site list, or report a site that needs support",
     "description": "查看完整站点列表，或反馈需要适配的网站"
@@ -2422,5 +2418,9 @@
   "ui_popup_err_unreachable": {
     "message": "The content script is not responding. This page cannot be injected (browser internal page or restricted).",
     "description": "内容脚本未响应：该页面无法注入（浏览器内部页或权限受限）"
+  },
+  "ui_91626e66": {
+    "message": "Auto translate:",
+    "description": "自动翻译："
   }
 }
