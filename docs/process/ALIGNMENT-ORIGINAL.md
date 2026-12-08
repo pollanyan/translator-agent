@@ -26309,3 +26309,25 @@ P4-C1 0.7% / P4-C4 3.6% —— 与历史各轮同量级，属译文措辞的自�
   但原版根本没有 `m3e()` 这个函数（`openOptionsPage()` 不带路由参数）。
   实际证据是 `options_v2.js` 在无 hash 时回落 `"#general"`
   ⇒ **行为本身正确**，只把假函数名换成真实证据指针。
+
+### F-331 · 快捷键页分组标题用了描述文案的 i18n key
+
+- **现象**：`public/options.html` 的 `<h2>常用操作</h2>` / `<h2>页面与字幕</h2>`
+  与紧随其后的 `<p>` **共用同一个 `data-i18n` key**（`ui_c62b09c4` / `ui_7718984a`），
+  而这两个 key 的内容是**描述句**。
+- **后果**：`applyI18n()` 运行后标题被覆盖成整句描述；**英文界面下标题完全消失**
+  （"Set shortcuts for webpages, input fields, and the sidebar."）。
+  中文下只是变啰嗦，所以此前没被发现 —— 只有真机切换语言才暴露。
+- **证据**：原版 `locales/zh-CN.json`
+  `settingsV2.shortcuts.common` = 「常用操作」、
+  `settingsV2.shortcuts.commonDescription` = 「设置网页、输入框和侧边栏的快捷操作」、
+  `settingsV2.shortcuts.pageSubtitle` = 「页面与字幕」、
+  `settingsV2.shortcuts.pageSubtitleDescription` = 「设置译文显示、全文翻译和字幕预翻译快捷键」
+  ⇒ **标题与描述是两套 key**。
+- **修复**：标题改用 `ui_4d7295f9`(Common actions) / `ui_24722b0e`(Webpage & subtitles)。
+- **真机验证**：中文/英文两次真实点击侧栏 `#shortcuts`，
+  标题分别为「常用操作 / 悬停翻译 / 页面与字幕」与
+  "Common actions / Hover Translation / Webpage & subtitles"。
+- **旁证（不是缺陷）**：原版该页 6 组，本版 3 组；
+  `area`（圈选翻译）与 `services`（指定翻译服务）为 SPEC §3.2 排除项（已登记），
+  `touch`（触屏手势）依赖旧版触屏页。

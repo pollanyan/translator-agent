@@ -4,6 +4,28 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.415 — 2026-12-08
+
+真机对比快捷键页时发现的 i18n 标题错位。
+
+- **F-331 快捷键页两个分组标题用了「描述」的 i18n key（真机+英文界面才暴露）**：
+  `public/options.html` 里 `<h2>常用操作</h2>` 与 `<h2>页面与字幕</h2>` 的
+  `data-i18n` 都指向**描述文案**的 key（`ui_c62b09c4` / `ui_7718984a`，
+  内容是「设置网页、输入框和侧边栏的快捷操作」…），与紧随其后的 `<p>` 共用同一个 key。
+  后果：`applyI18n` 会把标题覆盖成整句描述；**切到英文后标题彻底变成
+  "Set shortcuts for webpages, input fields, and the sidebar."**，标题语义丢失。
+  ⇒ 标题改用正确 key：`ui_4d7295f9`（Common actions）/ `ui_24722b0e`（Webpage & subtitles）。
+- **证据**：原版 `locales/zh-CN.json` 的 `settingsV2.shortcuts.common` = 「常用操作」、
+  `pageSubtitle` = 「页面与字幕」、`commonDescription` / `pageSubtitleDescription`
+  才是描述文案 ⇒ 标题与描述本就是两套 key。
+- **真机验证**（Edge + 真实点击侧栏）：
+  中文 → 常用操作 / 悬停翻译 / 页面与字幕（各自描述正确）；
+  英文 → Common actions / Hover Translation / Webpage & subtitles。
+- **顺带核对（不是缺陷）**：原版快捷键页 6 组，本版 3 组 ——
+  `圈选翻译`(area) 与 `指定翻译服务`(services) 已登记为 SPEC §3.2 排除
+  （ALIGNMENT 10315 / 12394 / 12620），`触屏手势` 依赖旧版触屏页。
+- 版本 0.0.414 → **0.0.415**（四处一致）；gate 八步 + 双 tsc 全绿。
+
 ## 0.0.414 — 2026-12-08
 
 真机 DOM 对比（原版 v1.35.4 vs 本版，两边都真实加载进 Edge）发现的快捷键命令缺陷。
