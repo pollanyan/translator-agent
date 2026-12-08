@@ -29,6 +29,7 @@ import {
   loadCatalog,
   resolveCatalogText,
 } from './catalog-source.ts'
+import { confirmDialog } from '../components/confirm-dialog.ts'
 import { STORAGE_KEYS } from '../../shared/constants.ts'
 import {
   isValidCustomProviderId,
@@ -4231,6 +4232,8 @@ async function loadGeneral(): Promise<void> {
   // 与「译文主题」是**同一个字段**（`translationTheme`）的两个入口 ⇒
   // 勾选 = `mask`，取消 = `none`。
   sLearningMode.checked = String(settings.translationTheme ?? 'none') === 'mask'
+  // 原版 `ILe()`：仅译文模式 ⇒ 学习模式与 reading-details 一起禁用（F-335）。
+  syncReadingModeDisabled()
   // 「插件外观」（原版 options_v2/entry.js:41290-41322）。
   const themeMode = String(settings.settingsPageTheme ?? 'auto')
   sThemeMode.value = themeMode === 'light' || themeMode === 'dark' ? themeMode : 'auto'
@@ -4330,7 +4333,10 @@ async function saveGeneral(): Promise<void> {
           enableSiteAutoTranslate: adSiteAuto.checked,
           // 原版 `WBe()`：开 = 280 / 关 = 0（entry.js:48193）；
           // 数字框（`QBe()`）可改具体值 ⇒ 开时取数字框的值。
-          lineBreakMaxTextCount: adLineBreak.checked ? Number(adLineBreakCount.value) || 280 : 0,
+          lineBreakMaxTextCount: (() => {
+            const cb = lineBreakControls()
+            return cb.toggle?.checked ? Number(cb.count?.value) || 280 : 0
+          })(),
           // 原版 `xLe()`：三态里的 `side.enableTranslate` 落在 `preTranslateLimiter`
           // （其余键保持不变 —— 站点规则可能已追加过 `side.selectors`）。
           ...(scopeUpdate.preTranslateLimiter
@@ -4376,7 +4382,10 @@ async function saveGeneral(): Promise<void> {
       paragraphMinTextCount: Number(adMinCount.value) || 0,
       isTranslateTitle: adTranslateTitle.checked,
       enableSiteAutoTranslate: adSiteAuto.checked,
-      lineBreakMaxTextCount: adLineBreak.checked ? Number(adLineBreakCount.value) || 280 : 0,
+      lineBreakMaxTextCount: (() => {
+        const cb = lineBreakControls()
+        return cb.toggle?.checked ? Number(cb.count?.value) || 280 : 0
+      })(),
       translationTheme: sLearningMode.checked ? 'mask' : pTheme.value,
       // 三态里的 side 开关也要留在缓存里，否则下一次保存会用旧值覆盖。
       ...(scopeUpdate.preTranslateLimiter
@@ -4476,14 +4485,11 @@ const mhService = el<HTMLSelectElement>('mh-service')
  *
  * 原版开关写 `generalRule.lineBreakMaxTextCount`：**开 = 280 / 关 = 0**。
  */
-const adLineBreak = el<HTMLInputElement>('ad-line-break')
 /**
  * 「换行后，每句话允许的最大字符数量」（原版 `QBe()`，options/entry.js:48211-48249）。
  *
  * 原版**只在开关打开时**（`ctx.rule.lineBreakMaxTextCount > 0`）才渲染这个数字框。
  */
-const adLineBreakCount = el<HTMLInputElement>('ad-line-break-count')
-const adLineBreakCountRow = el<HTMLDivElement>('ad-line-break-count-row')
 const adTranslateTitle = el<HTMLInputElement>('ad-translate-title')
 const adContextMenu = el<HTMLInputElement>('ad-context-menu')
 const adSiteAuto = el<HTMLInputElement>('ad-site-auto')
@@ -4507,9 +4513,12 @@ function fillAdvanced(settings: Record<string, unknown>): void {
   adBeforeChars.value = String(settings.immediateTranslationTextCount ?? 4999)
   // 原版 `WBe()`：`checked: ctx.rule.lineBreakMaxTextCount > 0`
   const lineBreakCount = Number(rule.lineBreakMaxTextCount ?? 0)
-  adLineBreak.checked = lineBreakCount > 0
+  {
+    const cb = lineBreakControls()
+    if (cb.toggle) cb.toggle.checked = lineBreakCount > 0
+    if (cb.count) cb.count.value = String(lineBreakCount > 0 ? lineBreakCount : 280)
+  }
   // 原版 `QBe()`：数字框只在开关打开时出现（值 = 当前的 lineBreakMaxTextCount）
-  adLineBreakCount.value = String(lineBreakCount > 0 ? lineBreakCount : 280)
   syncLineBreakCountRow()
   adTranslateTitle.checked = rule.isTranslateTitle !== false
   adContextMenu.checked = settings.isShowContextMenu !== false
@@ -4553,12 +4562,65 @@ function syncTempDomainOptionLabels(): void {
  * 原版 `QBe()` 的显示条件：`ctx.rule.lineBreakMaxTextCount > 0` 才渲染数字框。
  * 开关打开时数字框的默认值 = 280（原版 `WBe()` 的 onChange 写 280）。
  */
-function syncLineBreakCountRow(): void {
-  const visible = adLineBreak.checked
-  adLineBreakCountRow.hidden = !visible
-  if (visible && (!adLineBreakCount.value || Number(adLineBreakCount.value) <= 0)) {
-    adLineBreakCount.value = '280'
+/**
+ * 原版「阅读方式 = 仅译文」时禁用学习模式与整个 `reading-details` fieldset。
+ *
+ * 证据：原版 `ILe()`（`options_v2.js`）里
+ * ```js
+ * A = g || i || p.translationMode !== "dual"      // g=!isReady, i=isSaving
+ * c("fieldset", { class:"settings-v2-webpage-reading-details", disabled: A, … })
+ * c(tm, { target:"advanced.learning-mode", …, disabled: A, … })
+ * ```
+ * ⇒ 学习模式开关**与**「原译文排序 / 近似语言译文区分」等子项一起被禁用。
+ *
+ * 真机取证（原版 Edge v1.35.4）：勾选学习模式 → 切「仅译文」后实测
+ * `lmDisabled: true`、`detailsDisabled: true`（切换前都是 `false`）。
+ * 我们此前**完全没有这条联动** ⇒ 仅译文模式下仍能点学习模式（F-335）。
+ */
+function syncReadingModeDisabled(): void {
+  const onlyTranslation = sMode.value === 'translation'
+  sLearningMode.disabled = onlyTranslation
+  const details = document.querySelector<HTMLFieldSetElement>(
+    '.settings-v2-webpage-reading-details',
+  )
+  if (details) details.disabled = onlyTranslation
+}
+
+/**
+ * 同步「换行后每句最大字符数」行的可见性。
+ *
+ * ⚠️ 2026-12-08（F-334）：**必须每次按 id 现查**，不能用模块顶层的
+ *   `adLineBreakCountRow`。原因：`modernizeRow()` 会**新建**行元素
+ *   （`createEl(...)` + 搬子节点），`buildGeneralSections()` 跑完之后
+ *   DOM 里的行是新节点，而模块顶层 `el('ad-line-break-count-row')` 抓的是
+ *   转换前的旧节点 ⇒ 改旧节点的 `hidden` **不生效**
+ *   （真机复现：`change` 已触发、`checked:true`、新行仍 `hidden:true`）。
+ *   同理 `adLineBreak` / `adLineBreakCount` 也统一现查，避免同类脱钩。
+ */
+/**
+ * 现查「长段落自动换行」三个控件（`options.js` 顶层变量在 modern 重构后
+ * 会指向**脱离文档树的旧节点**，见 `syncLineBreakCountRow()` 的说明）。
+ */
+function lineBreakControls(): {
+  toggle: HTMLInputElement | null
+  countRow: HTMLElement | null
+  count: HTMLInputElement | null
+} {
+  return {
+    toggle: document.getElementById('ad-line-break') as HTMLInputElement | null,
+    countRow: document.getElementById('ad-line-break-count-row'),
+    count: document.getElementById('ad-line-break-count') as HTMLInputElement | null,
   }
+}
+
+function syncLineBreakCountRow(): void {
+  const toggle = document.getElementById('ad-line-break') as HTMLInputElement | null
+  const row = document.getElementById('ad-line-break-count-row')
+  const input = document.getElementById('ad-line-break-count') as HTMLInputElement | null
+  if (!toggle || !row || !input) return
+  const visible = toggle.checked
+  row.hidden = !visible
+  if (visible && (!input.value || Number(input.value) <= 0)) input.value = '280'
 }
 
 // —— 快捷键（原版 options/entry.js:119419 `JF()`）——
@@ -4735,9 +4797,11 @@ async function importConfig(file: File): Promise<void> {
 }
 
 async function resetConfig(): Promise<void> {
-  if (!window.confirm(t('ui_f2e63922'))) return
+  // 原版 `settingsV2.importExport.resetConfirm`（真机取证：两键对话框）。
+  // F-333：此前文案是自创的「确定重置全部设置吗？此操作不可撤销」。
+  if (!(await confirmDialog(t('ui_dc9e7309'), t('ui_f526c899'), t('ui_3c9e1f58')))) return
   const response = await send({ type: 'config:reset', payload: {} })
-  setIeStatus(response.ok ? t('ui_cdfab96f') : t('ui_e9ddd7c3'))
+  setIeStatus(response.ok ? t('ui_0d63452d') : t('ui_e9ddd7c3'))
   if (response.ok) await loadGeneral()
 }
 
@@ -4990,9 +5054,12 @@ function bindAboutCache(): void {
     const target = event.target
     if (!(target instanceof HTMLElement) || target.id !== 'ab-cache-clear') return
     void (async () => {
+      // 同一条确认链路（原版「关于」页与「基本设置」维护条共用 `cleanCacheConfirm`）。
+      const ok = await confirmDialog(t('ui_05a0cf08'), t('ui_f526c899'), t('ui_3c9e1f58'))
+      if (!ok) return
       const response = await send({ type: 'cache:clear', payload: {} })
       if (!status) return
-      status.textContent = response.ok ? t('ui_a1b2c3f0') : t('ui_e9ddd7c3')
+      status.textContent = response.ok ? t('ui_3f0a7ade') : t('ui_e9ddd7c3')
       status.classList.toggle('error', !response.ok)
     })()
   })
@@ -5989,8 +6056,12 @@ function bindEvents(): void {
   // 清除缓存（原版 general 顶部操作）：清同会话内存译文缓存。
   el<HTMLButtonElement>('cache-clear').addEventListener('click', () => {
     void (async () => {
+      // 原版 `settingsV2.about.cleanCacheConfirm`（真机取证：两键对话框，取消/确定）。
+      // F-333：此前**没有任何确认**，点一下直接清。
+      const ok = await confirmDialog(t('ui_05a0cf08'), t('ui_f526c899'), t('ui_3c9e1f58'))
+      if (!ok) return
       const response = await send({ type: 'cache:clear', payload: {} })
-      if (statusEl) statusEl.textContent = response.ok ? t('ui_a1b2c3f0') : t('ui_e9ddd7c3')
+      if (statusEl) statusEl.textContent = response.ok ? t('ui_3f0a7ade') : t('ui_e9ddd7c3')
     })()
   })
   bProvider.addEventListener('change', () => {
@@ -6385,7 +6456,9 @@ function bindEvents(): void {
     node?.addEventListener('change', () => void saveGeneral())
   }
   // 原版 `WBe()` 的开关：打开时数字框（`QBe()`）出现、默认值 280；关闭时数字框隐藏。
-  adLineBreak.addEventListener('change', () => syncLineBreakCountRow())
+  lineBreakControls().toggle?.addEventListener('change', () => syncLineBreakCountRow())
+  // 原版 `ILe()`：`translationMode !== "dual"` ⇒ 学习模式 + reading-details 禁用（F-335）。
+  sMode.addEventListener('change', () => syncReadingModeDisabled())
   document.getElementById('ie-export')?.addEventListener('click', () => void exportConfig())
   document.getElementById('ie-reset')?.addEventListener('click', () => void resetConfig())
   ieImportFile.addEventListener('change', () => {

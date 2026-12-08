@@ -302,15 +302,44 @@ describe('AI 设置 / 常规设置 / 偏好设置', () => {
     assert.ok(sent.some((m) => m.type === 'config:set'))
   })
 
-  it('清除缓存按钮发送 cache:clear 并显示成功（原版 general 操作 · v0.0.23）', async () => {
+  it('清除缓存按钮：确认后发送 cache:clear 并显示原版成功文案', async () => {
     const src = readFileSync(new URL('../../src/ui/options/index.ts', import.meta.url), 'utf8')
     const html = readFileSync(new URL('../../public/options.html', import.meta.url), 'utf8')
     assert.ok(html.includes('id="cache-clear"'), 'general 卡头应有清除缓存按钮')
     assert.ok(src.includes("type: 'cache:clear'"), '应发送 cache:clear 消息')
-    sent.length = 0
-    await clickAndFlush('cache-clear')
-    assert.ok(sent.some((m) => m.type === 'cache:clear'))
-    assert.match(byId('save-status').textContent ?? '', /清理缓存成功/)
+    // ⚠️ 2026-12-08（F-333）：点按钮**不再直接清**，先弹原版两键确认框
+    //   （`settingsV2.about.cleanCacheConfirm`）。jsdom 没有
+    //   `HTMLDialogElement.showModal` ⇒ `confirmDialog()` 退回 `window.confirm`，
+    //   这里把它桩成「确定」以走通确认分支。
+    const origConfirm = dom.window.confirm
+    dom.window.confirm = () => true
+    try {
+      sent.length = 0
+      await clickAndFlush('cache-clear')
+    } finally {
+      dom.window.confirm = origConfirm
+    }
+    assert.ok(
+      sent.some((m) => m.type === 'cache:clear'),
+      '确认后应发送 cache:clear',
+    )
+    // 成功文案对齐原版的「清除缓存成功」（此前是自造的「清理缓存成功」）。
+    assert.match(byId('save-status').textContent ?? '', /清除缓存成功/)
+  })
+
+  it('清除缓存：确认框被取消 ⇒ 不发 cache:clear', async () => {
+    const origConfirm = dom.window.confirm
+    dom.window.confirm = () => false
+    try {
+      sent.length = 0
+      await clickAndFlush('cache-clear')
+    } finally {
+      dom.window.confirm = origConfirm
+    }
+    assert.ok(
+      !sent.some((m) => m.type === 'cache:clear'),
+      `取消时不应清缓存：${JSON.stringify(sent.map((m) => m.type))}`,
+    )
   })
 
   describe('基本设置不摆翻译服务下拉（v1.35.4 对齐 · 2026-12-02）', () => {

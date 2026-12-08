@@ -198,7 +198,10 @@ describe('导入 / 导出 / 重置：真实动作', () => {
       sent.some((m) => m.type === 'config:reset'),
       `应发出 config:reset：${JSON.stringify(sent.map((m) => m.type))}`,
     )
-    assert.match(byId('ie-status').textContent ?? '', /已保存/)
+    // 2026-12-08（F-333）：成功文案对齐原版 `settingsV2.importExport.resetSuccess`
+    // = 「重置所有设置成功」。此前断言的是 legacy 的「已保存」
+    // （`loadGeneral()` 顺带刷新的通用状态），不是重置自己的回执。
+    assert.match(byId('ie-status').textContent ?? '', /重置所有设置成功/)
   })
 
   it('导出生成 JSON 文件并回显文件名', async () => {

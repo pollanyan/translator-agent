@@ -242,7 +242,16 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
       : `${rowClass ?? 'settings-v2-general-row'}${hasSwitch ? ' settings-v2-switch-setting' : ''}`,
   )
   if (row.hidden) modernRow.hidden = true
-  if (row.id) modernRow.dataset.conditionalRow = row.id
+  // ⚠️ 2026-12-08（F-334）：**必须保留 `row.id`**。
+  //   `options.js` 在**模块顶层**就 `el('ad-line-break-count-row')` 抓住了节点
+  //   （`src/ui/options/index.ts:4486`），而 `buildGeneralSections()` 在之后
+  //   才重建行。此前这里只把 id 搬进 `dataset.conditionalRow`（且全仓无人读取
+  //   —— 死字段），新行没有 id ⇒ `options.js` 手里的旧节点脱离文档树，
+  //   `syncLineBreakCountRow()` 改的是那个孤儿节点
+  //   ⇒ **「长段落自动换行」打开后数字行永远不出现**（真机复现：
+  //   `swChecked:true` 但 `rowHidden:true`）。
+  //   保留 id 后新节点仍能被 `getElementById` 找到，切换即时生效。
+  if (row.id) modernRow.id = row.id
   // ⚠️ 保留 `data-v2-card` 标记 —— 「基本设置」重组时要按它把行分到原版的
   // 8 张卡片里（`buildGeneralSections`）。
   if (row.dataset.v2Card) modernRow.dataset.v2Card = row.dataset.v2Card
@@ -910,6 +919,24 @@ export function buildGeneralSections(
     popover.remove()
     recoveredPopovers.push(popover)
   }
+  /**
+   * ⚠️ 2026-12-08（F-337）：`#cache-clear` 同样会在**第二轮**被丢掉。
+   *
+   * 第一轮末尾 `bar.prepend(cacheClear)` 把它搬进维护条；第二轮重排时
+   * 新 `column` 重建、旧 `column` 被 `replaceChildren` 丢弃 ⇒ 维护条里那个
+   * `#cache-clear` 随旧节点一起离开 DOM，只剩 `createMaintenanceBar()` 生成的
+   * **2 个**转发按钮（它们 `click` 时查 `getElementById('cache-clear')` ⇒ 查不到
+   * ⇒ 点「清除缓存 / 重置设置」**完全无反应**，且 `options.js` 顶层 `el()` 绑的
+   * 监听也指向孤儿节点）。
+   *
+   * 真机复现：走完整 `openExtensionPage()` 时序（`#general` 就绪 → 导航 → 等
+   * services 面板）后 `document.getElementById('cache-clear')` 为 `null`、
+   * 维护条 `button` 数 = 2（应 3）。
+   *
+   * ⇒ 与浮层同一处置：**在任何清空之前**把它摘出来，第二轮重建后放回维护条。
+   */
+  const recoveredCacheClear = document.getElementById('cache-clear')
+  recoveredCacheClear?.remove()
   {
     const body: HTMLElement = section.querySelector<HTMLElement>(':scope > .card-body') ?? section
     for (const oldPage of [
@@ -1182,7 +1209,7 @@ export function buildGeneralSections(
         //   padding:0）⇒ 80×40，宽度差 2px 且视觉是链接而非按钮。
         'settings-v2-action settings-v2-action--neutral settings-v2-action--regular settings-v2-primary-link',
       )
-      manage.href = '#rules?target=translation-rules.webpage'
+      manage.href = '#translation-rules?target=translation-rules.webpage'
       manage.textContent = t('ui_7dcc4b78')
       inner.appendChild(manage)
       card.appendChild(inner)
@@ -1292,8 +1319,8 @@ export function buildGeneralSections(
   // `el('cache-clear')`（`src/ui/options/index.ts:3310`）⇒ 若那时按钮已经
   // 不在 DOM 里，`el()` 会抛「缺少元素 #cache-clear」并中断整个 init。
   const head = section.querySelector<HTMLElement>('.card-head')
-  const cacheClear = document.getElementById('cache-clear')
-  if (head) {
+  const cacheClear = recoveredCacheClear ?? document.getElementById('cache-clear')
+  {
     const bar = column.querySelector('.settings-v2-general-maintenance')
     if (cacheClear && bar) {
       // 搬进「通用偏好」卡的维护按钮组（节点不变 ⇒ 事件绑定不丢）。
@@ -1301,7 +1328,8 @@ export function buildGeneralSections(
       cacheClear.classList.remove('head-action')
       cacheClear.classList.add('settings-v2-action', 'settings-v2-action--neutral')
     }
-    head.remove()
+    // ⚠️ F-337：`head` 可能已不存在（第二轮进来时上一轮已删过）⇒ 可空。
+    head?.remove()
   }
 
   // ⚠️ 2026-12-02：把 `column` **顶替整个 legacy `section.card.section`**，

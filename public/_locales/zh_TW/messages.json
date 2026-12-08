@@ -99,6 +99,10 @@
     "message": "尚未翻译",
     "description": "尚未翻译"
   },
+  "ui_05a0cf08": {
+    "message": "清除本地翻译缓存？之后遇到相同内容时可能需要重新请求翻译。",
+    "description": "清除本地翻译缓存？之后遇到相同内容时可能需要重新请求翻译。"
+  },
   "ui_0630d796": {
     "message": "启用象译",
     "description": "启用象译"
@@ -146,6 +150,10 @@
   "ui_0b03337a": {
     "message": "翻译入口",
     "description": "翻译入口"
+  },
+  "ui_0d63452d": {
+    "message": "重置所有设置成功",
+    "description": "重置所有设置成功"
   },
   "ui_0e61bb6e": {
     "message": "总是翻译{1}页面",
@@ -638,6 +646,10 @@
   "ui_3efe40d6": {
     "message": "转圈动画",
     "description": "转圈动画"
+  },
+  "ui_3f0a7ade": {
+    "message": "清除缓存成功",
+    "description": "清除缓存成功"
   },
   "ui_3f6c8e47": {
     "message": "按网址自动翻译",
@@ -1619,6 +1631,10 @@
     "message": "所有设置保存在本机",
     "description": "所有设置保存在本机"
   },
+  "ui_91626e66": {
+    "message": "自动翻译：",
+    "description": "自动翻译："
+  },
   "ui_92b98c54": {
     "message": "翻译功能",
     "description": "翻译功能"
@@ -1782,10 +1798,6 @@
   "ui_a1b2c3d4": {
     "message": "AI 术语库",
     "description": "AI 术语库"
-  },
-  "ui_a1b2c3f0": {
-    "message": "清理缓存成功",
-    "description": "清理缓存成功"
   },
   "ui_a2273ed2": {
     "message": "点击触发",
@@ -2163,6 +2175,10 @@
     "message": "快捷键由浏览器管理，在 chrome://extensions/shortcuts 中修改",
     "description": "快捷键由浏览器管理，在 chrome://extensions/shortcuts 中修改"
   },
+  "ui_dc9e7309": {
+    "message": "重置所有设置并清理本地缓存？已登录并启用同步时还会覆盖账户配置。确定继续吗？",
+    "description": "重置所有设置并清理本地缓存？已登录并启用同步时还会覆盖账户配置。确定继续吗？"
+  },
   "ui_dcd0341e": {
     "message": "直接翻译该段",
     "description": "直接翻译该段"
@@ -2339,10 +2355,6 @@
     "message": "翻译通用设置",
     "description": "翻译通用设置"
   },
-  "ui_f2e63922": {
-    "message": "确定重置全部设置吗？此操作不可撤销",
-    "description": "确定重置全部设置吗？此操作不可撤销"
-  },
   "ui_f33a213a": {
     "message": "段落与加载",
     "description": "段落与加载"
@@ -2358,6 +2370,10 @@
   "ui_f47e9b15": {
     "message": "当前没有可查询的页面",
     "description": "当前没有可查询的页面"
+  },
+  "ui_f526c899": {
+    "message": "确定",
+    "description": "确定"
   },
   "ui_f7534646": {
     "message": "已获取 {1} 个模型，新增 {2} 个（已保留原有目录）",
@@ -2418,9 +2434,5 @@
   "ui_popup_err_unreachable": {
     "message": "内容脚本未响应：该页面无法注入（浏览器内部页或权限受限）",
     "description": "内容脚本未响应：该页面无法注入（浏览器内部页或权限受限）"
-  },
-  "ui_91626e66": {
-    "message": "自动翻译：",
-    "description": "自动翻译："
   }
 }

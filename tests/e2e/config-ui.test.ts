@@ -133,6 +133,215 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     await browser?.close()
   })
 
+  /**
+   * 基本设置页的**交互行为**回归（2026-12-08，F-333~F-336）。
+   *
+   * ⚠️ 为什么必须有这组：此前的对比只查「渲染出的静态 DOM」，
+   *   而这 4 个缺陷全是**点击之后**的行为，静态 diff 一个都抓不到。
+   */
+  it('基本设置：清除缓存/重置设置弹原版两键确认框（F-333）', async () => {
+    // ⚠️ **不能**再调 `activateSection()`：`openExtensionPage()` 内部已按
+    //   `readySelector` 点过导航；再点一次会触发 modern 外壳二次重排，
+    //   而 `#cache-clear`（legacy 的隐藏转发载体）在重排中会被丢弃
+    //   ⇒ 实测 `exists:false`、维护条只剩 2 个按钮（应为 3）。
+    // `#general` 是默认分区 ⇒ `openExtensionPage` 不会触发额外的导航重排。
+    const page = await openExtensionPage('options.html', '#general')
+    await page.waitForFunction(() => document.getElementById('cache-clear') !== null, {
+      timeout: 20_000,
+    })
+    // ⚠️ 真实结构（`buildGeneralSections` 末尾）：
+    //   `bar.prepend(cacheClear)` —— `#cache-clear` 被**搬进**维护条，
+    //   但节点上仍带 `hidden`（它只是视觉隐藏的转发载体）。
+    //   modern 维护条里那个可见按钮点下去就是 `#cache-clear.click()` 转发
+    //   ⇒ 这里直接触发 `#cache-clear` 的点击，与真实点击等价。
+    const trigger = async (id: string): Promise<void> => {
+      await page.evaluate((elementId) => {
+        document.getElementById(elementId)?.click()
+      }, id)
+    }
+
+    const readDialog = async (): Promise<{ title: string; buttons: string[] } | null> =>
+      page.evaluate(() => {
+        const dialog = document.querySelector('dialog.settings-v2-confirm-dialog')
+        if (!dialog) return null
+        return {
+          title: (dialog.querySelector('h2')?.textContent ?? '').trim(),
+          buttons: [...dialog.querySelectorAll('.settings-v2-confirm-dialog-actions button')].map(
+            (b) => (b.textContent ?? '').trim(),
+          ),
+        }
+      })
+
+    // ① 清除缓存
+    const diag = await page.evaluate(() => {
+      const cc = document.getElementById('cache-clear')
+      return {
+        exists: !!cc,
+        hidden: cc?.hidden ?? null,
+        inBar: !!cc?.closest('.settings-v2-general-maintenance'),
+        barButtons:
+          document.querySelector('.settings-v2-general-maintenance')?.querySelectorAll('button')
+            .length ?? 0,
+        generalVisible: !document
+          .querySelector<HTMLElement>('.settings-v2-panel[data-section="general"]')
+          ?.hasAttribute('hidden'),
+      }
+    })
+    console.log('[F-333 diag]', JSON.stringify(diag))
+    await trigger('cache-clear')
+    await page.waitForSelector('dialog.settings-v2-confirm-dialog', { timeout: 15_000 })
+    const clear = await readDialog()
+    assert.ok(clear, '点「清除缓存」应弹出确认对话框')
+    assert.match(clear.title, /清除本地翻译缓存/, `清除缓存文案应对齐原版：${clear.title}`)
+    assert.deepEqual(clear.buttons, ['取消', '确定'], '应是两键「取消 / 确定」')
+    // 点「取消」⇒ 关闭，且不清
+    await page.evaluate(() => {
+      document
+        .querySelectorAll<HTMLElement>('.settings-v2-confirm-dialog-actions button')[0]
+        ?.click()
+    })
+    await page.waitForFunction(() => !document.querySelector('dialog.settings-v2-confirm-dialog'), {
+      timeout: 5000,
+    })
+
+    // ② 重置设置（不同文案、同一组件）
+    await trigger('ie-reset')
+    await page.waitForSelector('dialog.settings-v2-confirm-dialog', { timeout: 15_000 })
+    const reset = await readDialog()
+    assert.ok(reset, '点「重置设置」应弹出确认对话框')
+    assert.match(reset.title, /重置所有设置并清理本地缓存/, `重置文案应对齐原版：${reset.title}`)
+    await page.evaluate(() => {
+      document
+        .querySelectorAll<HTMLElement>('.settings-v2-confirm-dialog-actions button')[0]
+        ?.click()
+    })
+    await page.close()
+  })
+
+  it('基本设置：长段落自动换行打开后出现「每句最大字符数」行（F-334）', async () => {
+    const page = await openExtensionPage('options.html', '#ad-line-break')
+    await activateSection(page, '#ad-line-break')
+
+    // 初始关闭 ⇒ 数字行隐藏
+    await page.waitForFunction(
+      () => {
+        const row = document.getElementById('ad-line-break-count-row')
+        const sw = document.getElementById('ad-line-break') as HTMLInputElement | null
+        return !!row && !!sw && !sw.checked
+      },
+      { timeout: 10_000 },
+    )
+
+    await page.click('#ad-line-break')
+    // ⚠️ 关键断言：开关注入的 change 必须作用到**当前文档里的**行。
+    //   历史缺陷（F-334）：`options.js` 顶层 `el()` 抓的是转换前的旧节点，
+    //   于是 checked 变 true 但行仍 hidden。
+    await page.waitForFunction(
+      () =>
+        (document.getElementById('ad-line-break-count-row') as HTMLElement | null)?.hidden ===
+        false,
+      { timeout: 5000 },
+    )
+    const value = await page.$eval('#ad-line-break-count', (el) => (el as HTMLInputElement).value)
+    assert.equal(value, '280', '数字框默认值应为 280（原版 WBe() 的 onChange 写 280）')
+
+    // 关回去 ⇒ 行再次隐藏
+    await page.click('#ad-line-break')
+    await page.waitForFunction(
+      () =>
+        (document.getElementById('ad-line-break-count-row') as HTMLElement | null)?.hidden === true,
+      { timeout: 5000 },
+    )
+    await page.close()
+  })
+
+  it('基本设置：「仅译文」禁用学习模式与阅读子项（F-335）', async () => {
+    const page = await openExtensionPage('options.html', '#s-mode')
+    await activateSection(page, '#s-mode')
+
+    const readDisabled = async (): Promise<{ lm: boolean; details: boolean }> =>
+      page.evaluate(() => {
+        const lm = document.querySelector<HTMLInputElement>(
+          '[data-settings-target="advanced.learning-mode"] input[type="checkbox"]',
+        )
+        const details = document.querySelector<HTMLFieldSetElement>(
+          '.settings-v2-webpage-reading-details',
+        )
+        return { lm: lm?.disabled === true, details: details?.disabled === true }
+      })
+
+    // 切「仅译文」⇒ 两者禁用（原版 `A = … || translationMode !== "dual"`）
+    await page.select('#s-mode', 'translation')
+    await page.waitForFunction(
+      () => {
+        const lm = document.querySelector<HTMLInputElement>(
+          '[data-settings-target="advanced.learning-mode"] input[type="checkbox"]',
+        )
+        return lm?.disabled === true
+      },
+      { timeout: 5000 },
+    )
+    const off = await readDisabled()
+    assert.equal(off.lm, true, '仅译文模式下学习模式应禁用')
+    assert.equal(off.details, true, '仅译文模式下阅读子项应禁用')
+
+    // 切回「双语对照」⇒ 恢复可交互
+    await page.select('#s-mode', 'dual')
+    await page.waitForFunction(
+      () => {
+        const lm = document.querySelector<HTMLInputElement>(
+          '[data-settings-target="advanced.learning-mode"] input[type="checkbox"]',
+        )
+        return lm?.disabled === false
+      },
+      { timeout: 5000 },
+    )
+    const on = await readDisabled()
+    assert.equal(on.lm, false, '双语对照模式下学习模式应可交互')
+    assert.equal(on.details, false, '双语对照模式下阅读子项应可交互')
+    await page.close()
+  })
+
+  it('基本设置：「管理规则」跳到翻译规则分区（F-336）', async () => {
+    const page = await openExtensionPage('options.html', '#general')
+    await activateSection(page, '#general')
+
+    const href = await page.evaluate(() => {
+      const link = [...document.querySelectorAll<HTMLAnchorElement>('a')].find(
+        (a) => (a.textContent ?? '').trim() === '管理规则',
+      )
+      return link?.getAttribute('href') ?? null
+    })
+    // 原版 href = `#translation-rules?target=translation-rules.webpage`
+    assert.ok(href?.startsWith('#translation-rules'), `管理规则 href 应对齐原版：${href}`)
+
+    await page.evaluate(() => {
+      const link = [...document.querySelectorAll<HTMLElement>('a')].find(
+        (a) => (a.textContent ?? '').trim() === '管理规则',
+      )
+      link?.click()
+    })
+    // 分区真的切过去（面板可见 + 侧栏高亮）
+    await page.waitForFunction(
+      () => {
+        const panel = document.querySelector<HTMLElement>(
+          '.settings-v2-panel[data-section="rules"]',
+        )
+        return !!panel && !panel.hasAttribute('hidden')
+      },
+      { timeout: 10_000 },
+    )
+    const active = await page.evaluate(() =>
+      (
+        document.querySelector<HTMLElement>(
+          '.settings-v2-nav-item.is-active, .settings-v2-nav-item.active, .nav-item.active',
+        )?.textContent ?? ''
+      ).trim(),
+    )
+    assert.match(active, /翻译规则/, `侧栏应高亮「翻译规则」：${active}`)
+    await page.close()
+  })
+
   it('options 页加载出 7 家内置提供商与模型目录', async () => {
     const page = await openExtensionPage('options.html', '#svc-add')
     // 2026-11-14：编辑表单默认隐藏 ⇒ 先展开，再切到「第三方模型提供商」Tab

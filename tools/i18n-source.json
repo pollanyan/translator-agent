@@ -39,6 +39,10 @@
     "en": "Not translated yet",
     "zh": "尚未翻译"
   },
+  "ui_05a0cf08": {
+    "en": "Clearing the local translation cache? You may need to request translations again for the same content later.",
+    "zh": "清除本地翻译缓存？之后遇到相同内容时可能需要重新请求翻译。"
+  },
   "ui_0630d796": {
     "en": "Enable XiangYi",
     "zh": "启用象译"
@@ -86,6 +90,10 @@
   "ui_0b03337a": {
     "en": "Translation tools",
     "zh": "翻译入口"
+  },
+  "ui_0d63452d": {
+    "en": "All settings reset",
+    "zh": "重置所有设置成功"
   },
   "ui_0e61bb6e": {
     "en": "Always translate $1 pages",
@@ -276,8 +284,8 @@
     "zh": "+ Alt 翻译/还原该段"
   },
   "ui_24254ee9": {
-    "zh": "配置读取异常，已恢复为出厂设置。你的原有设置可能已丢失，请重新配置。",
-    "en": "Settings could not be read and were reset to defaults. Your previous settings may have been lost; please reconfigure."
+    "en": "Settings could not be read and were reset to defaults. Your previous settings may have been lost; please reconfigure.",
+    "zh": "配置读取异常，已恢复为出厂设置。你的原有设置可能已丢失，请重新配置。"
   },
   "ui_24722b0e": {
     "en": "Webpage & subtitles",
@@ -296,8 +304,8 @@
     "zh": "悬停翻译"
   },
   "ui_275a83e3": {
-    "zh": "面板初始化失败，请重新打开或重启浏览器",
-    "en": "Panel failed to initialize. Reopen it or restart the browser."
+    "en": "Panel failed to initialize. Reopen it or restart the browser.",
+    "zh": "面板初始化失败，请重新打开或重启浏览器"
   },
   "ui_291952a2": {
     "en": "Clear cache",
@@ -578,6 +586,10 @@
   "ui_3efe40d6": {
     "en": "Spinner",
     "zh": "转圈动画"
+  },
+  "ui_3f0a7ade": {
+    "en": "Cache cleared",
+    "zh": "清除缓存成功"
   },
   "ui_3f6c8e47": {
     "en": "Automatic translation by website",
@@ -1559,6 +1571,10 @@
     "en": "All settings are stored locally",
     "zh": "所有设置保存在本机"
   },
+  "ui_91626e66": {
+    "en": "Auto translate:",
+    "zh": "自动翻译："
+  },
   "ui_92b98c54": {
     "en": "Translation features",
     "zh": "翻译功能"
@@ -1722,10 +1738,6 @@
   "ui_a1b2c3d4": {
     "en": "AI Glossary",
     "zh": "AI 术语库"
-  },
-  "ui_a1b2c3f0": {
-    "en": "Cache cleared",
-    "zh": "清理缓存成功"
   },
   "ui_a2273ed2": {
     "en": "Triggered by click",
@@ -2103,6 +2115,10 @@
     "en": "Shortcuts are managed by the browser; change them in chrome://extensions/shortcuts",
     "zh": "快捷键由浏览器管理，在 chrome://extensions/shortcuts 中修改"
   },
+  "ui_dc9e7309": {
+    "en": "Reset all settings and clear the local cache? If signed in with sync enabled, this will also overwrite your account settings. Continue?",
+    "zh": "重置所有设置并清理本地缓存？已登录并启用同步时还会覆盖账户配置。确定继续吗？"
+  },
   "ui_dcd0341e": {
     "en": "Translate the paragraph directly",
     "zh": "直接翻译该段"
@@ -2279,10 +2295,6 @@
     "en": "Translation settings",
     "zh": "翻译通用设置"
   },
-  "ui_f2e63922": {
-    "en": "Reset all settings? This action cannot be undone",
-    "zh": "确定重置全部设置吗？此操作不可撤销"
-  },
   "ui_f33a213a": {
     "en": "Paragraphs and loading",
     "zh": "段落与加载"
@@ -2298,6 +2310,10 @@
   "ui_f47e9b15": {
     "en": "No page available to query",
     "zh": "当前没有可查询的页面"
+  },
+  "ui_f526c899": {
+    "en": "OK",
+    "zh": "确定"
   },
   "ui_f7534646": {
     "en": "Fetched $1 models, added $2 (existing catalog preserved)",
@@ -2358,9 +2374,5 @@
   "ui_popup_err_unreachable": {
     "en": "The content script is not responding. This page cannot be injected (browser internal page or restricted).",
     "zh": "内容脚本未响应：该页面无法注入（浏览器内部页或权限受限）"
-  },
-  "ui_91626e66": {
-    "en": "Auto translate:",
-    "zh": "自动翻译："
   }
 }

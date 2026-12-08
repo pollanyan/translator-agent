@@ -4,6 +4,47 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.417 — 2026-12-08
+
+用户在真机抽查「基本设置」页发现 4 类交互缺陷。**方法论教训**：此前的对比只
+停留在「渲染出的静态 DOM」上，而这些问题全是**点击后的行为**，静态 diff 抓不到。
+
+- **F-333 清除缓存 / 重置设置没有确认框（或文案自创）**：
+  原版是原生 `<dialog>` + `showModal()` 的两键对话框
+  （`settingsV2.about.cleanCacheConfirm` / `settingsV2.importExport.resetConfirm`，
+  真机实测面板宽 273、按钮「取消 / 确定」）。我们此前「清除缓存」**完全没有确认**，
+  「重置设置」用自创文案「确定重置全部设置吗？此操作不可撤销」的 `window.confirm`。
+  ⇒ 新增共享组件 `src/ui/components/confirm-dialog.ts`（照抄原版 DOM 结构，
+  CSS 逐行取自 `options-v2.css:243-257`），三处入口（基本设置维护条 / 关于页 /
+  导入导出重置）统一接入；删除两个死键。
+- **F-334 长段落自动换行打开后数字行不出现**：
+  根因不是逻辑缺失，而是**节点脱钩** —— `modernizeRow()` 会**新建**行元素，
+  而 `options.js` 在模块顶层就 `el('ad-line-break-count-row')` 抓住了转换前的旧节点
+  ⇒ `syncLineBreakCountRow()` 改的是脱离文档树的孤儿。同时 `id` 在重建时被丢弃
+  （只写进无人读取的 `dataset.conditionalRow`）。
+  ⇒ 重建时保留 `id`；三个控件全部改成**每次现查**（`lineBreakControls()`）。
+- **F-335 学习模式 / 仅译文模式的禁用联动缺失**：
+  原版 `ILe()` 里 `A = g || i || translationMode !== "dual"`，
+  该值同时控制学习模式开关与整个 `fieldset.settings-v2-webpage-reading-details`。
+  真机取证：切「仅译文」后 `lmDisabled:true`、`detailsDisabled:true`。我们完全没有这条联动。
+- **F-337「清除缓存 / 重置设置」点了完全没反应**（比 F-333 更严重）：
+  `buildGeneralSections()` 第一轮把 `#cache-clear` 搬进维护条，**第二轮**重排时
+  旧 `column` 被 `replaceChildren` 丢弃，`#cache-clear` 随之永久离开 DOM。
+  维护条只剩 2 个转发按钮，点击时 `getElementById('cache-clear')` 查不到 ⇒ 静默无反应。
+  ⇒ 与 F-324 浮层同一处置：清空前先摘出、第二轮复用。
+  真机复现需要走完整 `openExtensionPage()` 时序（直接 `goto` 不复现）。
+- **F-336「管理规则」点了不跳转**：
+  `manage.href` 写成 `#rules?target=…`，而导航项定义的 hash 是 `#translation-rules`
+  ⇒ `hashchange` 匹配不到任何导航项，分区不切换。改成 `#translation-rules`。
+  真机验证：点击后 `rules` 面板可见、侧栏高亮「翻译规则」、hash 正确（与原版一致）。
+- **「段落最少字符数 / 首屏预翻译字符数默认值不对齐」—— 实测无差异**：
+  两侧真机读取均为 `paragraphMinTextCount=2`、`immediateTranslationTextCount=4999`，
+  与原版 `default_config.json` 一致。用户看到的差异应来自已被改过的本地配置。
+- **真机验证**（Edge，逐项真实点击）：5 项修复全部通过，`pageerror` 0。
+- **e2e 回归**：`tests/e2e/config-ui.test.ts` 新增 4 条交互用例（F-333~F-336），
+  覆盖「对话框文案/按钮、换行行出现、仅译文禁用联动、管理规则跳转」，**4/4 通过**。
+- 版本 0.0.416 → 0.0.417（四处一致）。
+
 ## 0.0.416 — 2026-12-08
 
 系统扫描 F-331 同类型缺陷（`data-i18n` 指向了别的元素的 key）。

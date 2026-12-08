@@ -99,6 +99,10 @@
     "message": "Not translated yet",
     "description": "尚未翻译"
   },
+  "ui_05a0cf08": {
+    "message": "Clearing the local translation cache? You may need to request translations again for the same content later.",
+    "description": "清除本地翻译缓存？之后遇到相同内容时可能需要重新请求翻译。"
+  },
   "ui_0630d796": {
     "message": "Enable XiangYi",
     "description": "启用象译"
@@ -146,6 +150,10 @@
   "ui_0b03337a": {
     "message": "Translation tools",
     "description": "翻译入口"
+  },
+  "ui_0d63452d": {
+    "message": "All settings reset",
+    "description": "重置所有设置成功"
   },
   "ui_0e61bb6e": {
     "message": "Always translate {1} pages",
@@ -638,6 +646,10 @@
   "ui_3efe40d6": {
     "message": "Spinner",
     "description": "转圈动画"
+  },
+  "ui_3f0a7ade": {
+    "message": "Cache cleared",
+    "description": "清除缓存成功"
   },
   "ui_3f6c8e47": {
     "message": "Automatic translation by website",
@@ -1619,6 +1631,10 @@
     "message": "All settings are stored locally",
     "description": "所有设置保存在本机"
   },
+  "ui_91626e66": {
+    "message": "Auto translate:",
+    "description": "自动翻译："
+  },
   "ui_92b98c54": {
     "message": "Translation features",
     "description": "翻译功能"
@@ -1782,10 +1798,6 @@
   "ui_a1b2c3d4": {
     "message": "AI Glossary",
     "description": "AI 术语库"
-  },
-  "ui_a1b2c3f0": {
-    "message": "Cache cleared",
-    "description": "清理缓存成功"
   },
   "ui_a2273ed2": {
     "message": "Triggered by click",
@@ -2163,6 +2175,10 @@
     "message": "Shortcuts are managed by the browser; change them in chrome://extensions/shortcuts",
     "description": "快捷键由浏览器管理，在 chrome://extensions/shortcuts 中修改"
   },
+  "ui_dc9e7309": {
+    "message": "Reset all settings and clear the local cache? If signed in with sync enabled, this will also overwrite your account settings. Continue?",
+    "description": "重置所有设置并清理本地缓存？已登录并启用同步时还会覆盖账户配置。确定继续吗？"
+  },
   "ui_dcd0341e": {
     "message": "Translate the paragraph directly",
     "description": "直接翻译该段"
@@ -2339,10 +2355,6 @@
     "message": "Translation settings",
     "description": "翻译通用设置"
   },
-  "ui_f2e63922": {
-    "message": "Reset all settings? This action cannot be undone",
-    "description": "确定重置全部设置吗？此操作不可撤销"
-  },
   "ui_f33a213a": {
     "message": "Paragraphs and loading",
     "description": "段落与加载"
@@ -2358,6 +2370,10 @@
   "ui_f47e9b15": {
     "message": "No page available to query",
     "description": "当前没有可查询的页面"
+  },
+  "ui_f526c899": {
+    "message": "OK",
+    "description": "确定"
   },
   "ui_f7534646": {
     "message": "Fetched {1} models, added {2} (existing catalog preserved)",
@@ -2418,9 +2434,5 @@
   "ui_popup_err_unreachable": {
     "message": "The content script is not responding. This page cannot be injected (browser internal page or restricted).",
     "description": "内容脚本未响应：该页面无法注入（浏览器内部页或权限受限）"
-  },
-  "ui_91626e66": {
-    "message": "Auto translate:",
-    "description": "自动翻译："
   }
 }

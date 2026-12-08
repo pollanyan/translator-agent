@@ -26348,3 +26348,81 @@ P4-C1 0.7% / P4-C4 3.6% —— 与历史各轮同量级，属译文措辞的自�
   英文 `Auto translate:/Display mode:`，H2 两种语言均正确。
 - **同批扫描（不止修一处）**：用 i18n 源逐键比对全仓 `data-i18n` 的页面文字，
   591 键里另 3 处差异只是中文微调（补前缀词 / 补「自定义」/ 补句号），不是错位。
+
+### F-333 · 「清除缓存 / 重置设置」缺确认框，或用了自创文案的 `window.confirm`
+
+- **现象**：①「清除缓存」点一下**直接清**，没有任何确认；
+  ②「重置设置」用 `window.confirm('确定重置全部设置吗？此操作不可撤销')` —— 文案是自创的。
+- **原版行为**（真机取证，Edge v1.35.4，`options-modern.html#general`）：
+  两处都弹原生 `<dialog class="settings-v2-confirm-dialog">`（`showModal()`），
+  面板实测宽 **273**、`gap 24`、圆角 **16**，按钮「**取消 / 确定**」：
+  - 清除缓存：`settingsV2.about.cleanCacheConfirm`
+    = 「清除本地翻译缓存？之后遇到相同内容时可能需要重新请求翻译。」
+  - 重置设置：`settingsV2.importExport.resetConfirm`
+    = 「重置所有设置并清理本地缓存？已登录并启用同步时还会覆盖账户配置。确定继续吗？」
+- **证据指针**：原版 `options_v2.js` 的 `zo(cancelLabel, confirmLabel)` → `confirm(title)`；
+  DOM 结构见 `src/ui/components/confirm-dialog.ts` 顶部注释；
+  CSS 逐行取自 `recovery-v1.35.4-unpack/original-1354/styles/options-v2.css:243-257`。
+- **修复**：新增 `src/ui/components/confirm-dialog.ts`（两个 bundle 共用，
+  不能互相 import），三处入口统一接入（基本设置维护条 / 关于页 / 导入导出重置）。
+  删除两个死键 `ui_a1b2c3f0`、`ui_f2e63922`。
+- **真机验证**：两处弹出的标题与按钮文案与原版逐字一致，点「取消」对话框关闭且不清除。
+
+### F-334 · 「长段落自动换行」打开后数字行不出现
+
+- **现象**：勾选开关，`checked` 变 true，但「换行后，每句话允许的最大字符数量」行始终 `hidden`。
+- **根因（不是逻辑缺失，是节点脱钩）**：`modernizeRow()` 用 `createEl()` **新建**行元素，
+  而 `options.js` 在**模块顶层**就 `el('ad-line-break-count-row')` 抓住了转换前的旧节点
+  ⇒ `syncLineBreakCountRow()` 改的是脱离文档树的孤儿节点。
+  同时重建时 `id` 被丢弃（只写进 `dataset.conditionalRow`，且全仓无人读取）。
+- **证据**：真机复现 —— `change` 已触发（`fired:1`）、`checked:true`、
+  新行 `id` 正确且 `sameNode:true`，但 `hidden` 仍为 `true`。
+- **修复**：① 重建行时保留 `id`（`modernRow.id = row.id`）；
+  ② 三个控件全部改成**每次现查**（新增 `lineBreakControls()`），
+  保存路径与回填路径也一并改，避免同类脱钩（此前保存会读到旧节点的值）。
+- **真机验证**：勾选后 `hidden:false`、数字框出现且默认值 280。
+
+### F-335 · 「仅译文」模式下学习模式 / 阅读子项未禁用
+
+- **现象**：阅读方式选「仅译文」后，学习模式开关仍可点、`reading-details` 里的
+  「原译文排序 / 近似语言译文区分」仍可改。
+- **原版行为**：`ILe()` 里 `A = g || i || p.translationMode !== "dual"`，
+  该值同时给 `fieldset.settings-v2-webpage-reading-details` 的 `disabled` 与
+  学习模式开关的 `disabled`。
+- **真机取证**（原版）：切「仅译文」后 `lmDisabled:true`、`detailsDisabled:true`；
+  切回「双语对照」前两者均为 `false`。
+- **修复**：新增 `syncReadingModeDisabled()`，在 `s-mode` 的 `change` 与回填时调用。
+- **未确证项**：用户另称「开启学习模式后译文预览变糊」——原版实测**预览区
+  `filter`/`opacity`/`backdrop-filter` 均无变化，卡片高度也不变**（372→372），
+  暂无可对应的实现。若确有该效果，需用户指出具体位置后再取证。
+
+### F-336 · 「管理规则」点了不跳转
+
+- **现象**：点「规则与例外」卡里的「管理规则」，URL 变成 `#rules?...`，
+  页面不切换、侧栏不高亮。
+- **根因**：`manage.href` 写成 `#rules?target=translation-rules.webpage`，
+  而导航项定义的 hash 是 **`#translation-rules`**
+  ⇒ `hashchange` 的 `ALL_ITEMS.find(i => i.hash === route)` 匹配不到任何项，直接 return。
+- **证据**：原版真机 href = `#translation-rules?target=translation-rules.webpage`。
+- **修复**：改成 `#translation-rules`。
+- **真机验证**：点击后 `visiblePanels:["rules"]`、侧栏高亮「翻译规则」、hash 正确；
+  与原版实测结果一致。
+
+### F-337 · 「清除缓存 / 重置设置」按钮在第二轮重排后点了没反应
+
+- **现象**：点维护条里的「清除缓存」「重置设置」，**完全没有反应**（无对话框、无动作）。
+- **根因**：`buildGeneralSections()` 第一轮末尾 `bar.prepend(cacheClear)` 把
+  `#cache-clear` 搬进维护条；**第二轮**重排时新 `column` 重建、旧 `column` 被
+  `legacy.replaceChildren(...)` 丢弃 ⇒ `#cache-clear` 随旧节点永久离开 DOM。
+  维护条只剩 `createMaintenanceBar()` 生成的 **2 个**转发按钮，它们 `click` 时
+  `getElementById('cache-clear')` 查不到 ⇒ 静默无反应；`options.js` 顶层 `el()`
+  绑的监听也指向孤儿节点。
+- **真机复现**：走完整 `openExtensionPage()` 时序（`#general` 就绪 → 导航 →
+  等 services 面板）后 `document.getElementById('cache-clear') === null`、
+  维护条 `button` 数 = **2**（应为 3）。直接 `goto` 不等待时**不复现**
+  ⇒ 这是时序相关缺陷，纯静态检查与简单点击都抓不到。
+- **修复**：与 F-324 的浮层同一处置 —— 在**任何清空之前**把 `#cache-clear`
+  摘出来（`recoveredCacheClear`），第二轮重建后放回维护条；`head?.remove()` 可空。
+- **真机验证**：修复后 `exists:true`、`barButtons:3`，点「清除缓存」弹出 F-333 的确认框。
+- **e2e 回归**：`tests/e2e/config-ui.test.ts` 的四条用例（F-333~F-336）
+  **4/4 通过**（它们在修复前分别暴露了上述问题）。

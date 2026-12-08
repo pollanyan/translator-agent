@@ -5453,6 +5453,121 @@ body.settings-v2-body
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
+   确认对话框（F-333）
+
+   原版 `settings-v2-confirm-dialog`（`options-v2.css:243-257`）—— 原生
+   `<dialog>` + `showModal()`，两键「取消 / 确定」。
+   我们此前用 `window.confirm()`：文案是自创的，且原生弹窗样式无法复刻。
+
+   规则逐行照抄原版 `options-v2.css:243-257`。
+   ═══════════════════════════════════════════════════════════════════════════ */
+.settings-v2-confirm-dialog {
+  position: fixed;
+  z-index: 1200;
+  inset: 0;
+  display: none;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: 20px;
+  margin: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  color: var(--settings-text);
+  background: transparent;
+  border: 0;
+  place-items: center;
+}
+.settings-v2-confirm-dialog[open] {
+  display: grid;
+}
+.settings-v2-confirm-dialog::backdrop {
+  background: transparent;
+}
+.settings-v2-confirm-dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.36);
+  border: 0;
+  cursor: default;
+}
+.settings-v2-confirm-dialog-panel {
+  position: relative;
+  display: flex;
+  width: min(273px, calc(100vw - 40px));
+  flex-direction: column;
+  gap: 24px;
+  padding: 24px;
+  box-sizing: border-box;
+  overflow: hidden;
+  color: var(--settings-text);
+  background: var(--settings-surface);
+  border-radius: 16px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.18);
+}
+.settings-v2-confirm-dialog.is-compact .settings-v2-confirm-dialog-panel {
+  width: min(265px, calc(100vw - 40px));
+}
+.settings-v2-confirm-dialog-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.settings-v2-confirm-dialog-copy h2 {
+  width: 100%;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+.settings-v2-confirm-dialog-copy p {
+  width: 100%;
+  margin: 0;
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+.settings-v2-confirm-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+.settings-v2-confirm-dialog-actions button {
+  flex: 1 0 0;
+}
+.settings-v2-confirm-dialog.is-choice .settings-v2-confirm-dialog-panel {
+  width: min(480px, 100%);
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  gap: 28px;
+  padding: 28px 24px 24px;
+  border-radius: 12px;
+}
+.settings-v2-confirm-dialog.is-choice .settings-v2-confirm-dialog-copy {
+  align-items: stretch;
+  gap: 16px;
+  text-align: start;
+}
+.settings-v2-confirm-dialog.is-choice .settings-v2-confirm-dialog-copy h2 {
+  padding-inline-end: 24px;
+  box-sizing: border-box;
+  font-size: 16px;
+  line-height: 24px;
+}
+.settings-v2-confirm-dialog.is-choice .settings-v2-confirm-dialog-copy p {
+  font-size: 14px;
+  line-height: 22px;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
    ⚠️ 2026-12-06（F-304）**通用兜底 —— 必须留在文件最末**
 
    任何 `[hidden]` 的 settings-v2 页面容器都必须真的隐藏。
