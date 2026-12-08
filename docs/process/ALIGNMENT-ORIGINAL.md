@@ -26208,10 +26208,18 @@ P4-C1 0.7% / P4-C4 3.6% —— 与历史各轮同量级，属译文措辞的自�
   MiniMax → `tab-catalog` / `provider=minimax`；
   TokenFree → `tab-custom` / `c-name=TokenFree`。
 
-### 待用户确认
+### F-327 · 测速用的是**落盘配置**而不是表单当前值
 
-- **TokenFree「测速」报错**：本地用真实 OpenAI 兼容端点
-  （`http://127.0.0.1:18081/v1`）实测 `service:test` ⇒
-  `{ok:true, sample:"你好，世界", latencyMs:20}`，链路正常。
-  需要用户提供**具体错误文案**（是 `NETWORK_ERROR` / 401 / 404 / 模型不存在？）
-  才能定性是配置问题还是代码问题。
+- **症状**：TokenFree 点「测速」报错，而「之前是好的」。用户在表单里改完
+  API 地址 / 密钥 / 模型、**还没点保存**就测速，测的是旧配置 ⇒ 必然失败。
+- **原版证据**：`_0()`（`options_v2/entry.js:3718698`）第一行就是
+  `let s = ctx.config.rawUserConfig?.translationServices?.[n.id] || {}`
+  —— 取的是 **UI 当前状态**（`rawUserConfig`），不是落盘配置。
+- **修复**：`service:test` 的 payload 增加可选 `override`（apiUrl /
+  apiProtocol / model / apiKey / endpointPath）；background 把它叠加到
+  `ResolveContext` 上再 `resolveService()`；options 侧由
+  `currentFormOverride()` 读取当前编辑器表单值。
+- **真机验证**（存储里故意放坏地址 `https://bad.invalid/v1`、不给密钥）：
+  在表单里改成 `http://127.0.0.1:18082/v1` + `sk-form-only` 后点「测速」⇒
+  状态行「TF 服务可用，译文示例：你好，世界」，服务端收到的鉴权头是
+  `Bearer sk-form-only`（**表单值**）。修复前该用例必然 `NETWORK_ERROR`。

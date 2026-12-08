@@ -342,8 +342,27 @@ export const messageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('services:list'), payload: servicesListPayloadSchema }),
   z.object({
     type: z.literal('service:test'),
-    /** 用户验收路径：配置完成后立即验证服务可用性（发送最小翻译请求）。 */
-    payload: z.object({ serviceId: z.string().min(1) }),
+    /**
+     * 用户验收路径：配置完成后立即验证服务可用性（发送最小翻译请求）。
+     *
+     * ⚠️ 2026-12-08（F-327）：`override` 是**表单里的当前值**（未保存也生效）。
+     *   原版测速用 `ctx.config.rawUserConfig?.translationServices?.[id]`
+     *   （`options_v2/entry.js:3718698` 的 `_0()`）—— 即 UI 状态，不是落盘配置。
+     *   我们此前只传 `serviceId`、background 从 storage 读 ⇒ 用户填完密钥/URL/
+     *   模型后点「测速」测的仍是**旧配置**，必然报错（「之前好的、现在坏了」）。
+     */
+    payload: z.object({
+      serviceId: z.string().min(1),
+      override: z
+        .object({
+          apiUrl: z.string().optional(),
+          apiProtocol: z.string().optional(),
+          model: z.string().optional(),
+          apiKey: z.string().optional(),
+          endpointPath: z.string().optional(),
+        })
+        .optional(),
+    }),
   }),
   z.object({
     type: z.literal('credential:set'),

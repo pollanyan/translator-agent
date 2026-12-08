@@ -972,11 +972,72 @@ async function verifySceneService(serviceId: string, status: HTMLElement | null)
   }
 }
 
+/**
+ * 读「当前编辑器表单」的配置覆盖值（未保存也生效）。
+ *
+ * 原版测速走 `_0()`（`options_v2/entry.js:3718698`），它从
+ * `ctx.config.rawUserConfig?.translationServices?.[id]` 取当前 UI 状态；
+ * 我们此前只传 `serviceId`、由 background 从 storage 读 ⇒ 用户改完表单
+ * 点「测速」测的是旧值（F-327）。
+ *
+ * 判断「哪个表单对应这个 id」：目录提供商看 `b-provider` 的当前值；
+ * 自定义提供商看 `cId`。
+ */
+function currentFormOverride(serviceId: string): {
+  apiUrl?: string
+  apiProtocol?: string
+  model?: string
+  apiKey?: string
+} | null {
+  if (customProviders.some((p) => p.providerId === serviceId)) {
+    const apiUrl = cUrl.value.trim()
+    const protocol = cProtocol.value
+    const key = cKey.value.trim()
+    const models = [...cModels.querySelectorAll<HTMLElement>('[data-model-row]')]
+      .map((row) => row.dataset.modelId ?? '')
+      .filter(Boolean)
+    const picked = cModels.querySelector<HTMLElement>('[data-model-default="true"]')?.dataset
+      .modelId
+    return {
+      ...(apiUrl ? { apiUrl } : {}),
+      ...(protocol ? { apiProtocol: protocol } : {}),
+      ...(key ? { apiKey: key } : {}),
+      ...(picked || models[0] ? { model: picked ?? models[0] } : {}),
+    }
+  }
+  if (bProvider.value === serviceId) {
+    const apiUrl = bUrl.value.trim()
+    const protocol = bProtocol.value
+    const key = bKey.value.trim()
+    return {
+      ...(apiUrl ? { apiUrl } : {}),
+      ...(protocol ? { apiProtocol: protocol } : {}),
+      ...(key ? { apiKey: key } : {}),
+    }
+  }
+  return null
+}
+
 async function testService(
   serviceId: string,
   status: HTMLElement,
   latency?: HTMLElement,
   dot?: HTMLElement,
+  /**
+   * 表单当前值（未保存也生效）。
+   *
+   * ⚠️ 2026-12-08（F-327）：原版测速用 UI 状态
+   * （`_0()` 读 `ctx.config.rawUserConfig?.translationServices?.[id]`，
+   * `options_v2/entry.js:3718698`），不是落盘配置。此前我们只传 serviceId
+   * ⇒ 用户填完密钥/URL/模型点「测速」测的是**旧配置**，必然失败。
+   */
+  formOverride?: {
+    apiUrl?: string
+    apiProtocol?: string
+    model?: string
+    apiKey?: string
+    endpointPath?: string
+  },
 ): Promise<void> {
   status.textContent = t('ui_49562bf1')
   status.classList.remove('error')
@@ -986,7 +1047,7 @@ async function testService(
   }
   const response = await send<{ sample: string; latencyMs?: number }>({
     type: 'service:test',
-    payload: { serviceId },
+    payload: { serviceId, ...(formOverride ? { override: formOverride } : {}) },
   })
   if (response.ok) {
     // 用户 2026-12-04 要求：提示里要写明是哪个服务可用。
@@ -1373,7 +1434,17 @@ function renderServiceList(currentService: string): void {
       test.type = 'button'
       test.className = 'settings-v2-action settings-v2-action--compact'
       test.textContent = t('ui_c4d8f7a3')
-      test.addEventListener('click', () => void testService(row.id, svcStatus, latency, dot))
+      test.addEventListener(
+        'click',
+        () =>
+          void testService(
+            row.id,
+            svcStatus,
+            latency,
+            dot,
+            currentFormOverride(row.id) ?? undefined,
+          ),
+      )
       actions.appendChild(test)
 
       // 可见性开关（原版 `.settings-v2-service-visibility`：关闭后该服务
@@ -1986,7 +2057,7 @@ function openServiceEditor(row: ServiceRow): void {
     const verify = document.getElementById('svc-editor-verify') as HTMLButtonElement | null
     if (verify) {
       verify.hidden = false
-      verify.onclick = () => void testService(row.id, svcStatus)
+      verify.onclick = () => void testService(row.id, svcStatus, undefined, undefined, undefined)
     }
   } else {
     const title = document.getElementById('svc-editor-title')

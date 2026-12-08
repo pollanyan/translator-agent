@@ -604,7 +604,54 @@ async function handleMessage(
       // 用户验收路径：配置完成后立即验证「这个服务真的能翻译」，
       // 而不是保存后靠猜。用一条最小请求走与整页翻译完全相同的
       // 解析 → 凭据注入 → 限流 → 响应解析链路。
-      const ctx = await collectResolveContext()
+      const baseCtx = await collectResolveContext()
+      // ⚠️ 2026-12-08（F-327）：表单当前值优先（原版 `_0()` 用
+      //   `ctx.config.rawUserConfig?.translationServices?.[id]`，即 UI 状态）。
+      const formOverride = message.payload.override
+      let ctx = baseCtx
+      if (formOverride) {
+        const id = message.payload.serviceId
+        const customIndex = baseCtx.customProviders.findIndex((p) => p.providerId === id)
+        const nextProviders = baseCtx.customProviders.slice()
+        const nextOverrides: Record<string, (typeof baseCtx.builtinOverrides)[string]> = {
+          ...baseCtx.builtinOverrides,
+        }
+        if (customIndex >= 0) {
+          const base = baseCtx.customProviders[customIndex]
+          nextProviders[customIndex] = {
+            ...base,
+            ...(formOverride.apiUrl ? { apiUrl: formOverride.apiUrl } : {}),
+            ...(formOverride.apiProtocol
+              ? { apiProtocol: formOverride.apiProtocol as typeof base.apiProtocol }
+              : {}),
+            ...(formOverride.model ? { model: formOverride.model } : {}),
+            ...(formOverride.endpointPath ? { endpointPath: formOverride.endpointPath } : {}),
+          }
+        } else {
+          const base = baseCtx.builtinOverrides[id] ?? {}
+          nextOverrides[id] = {
+            ...base,
+            ...(formOverride.apiUrl ? { apiUrl: formOverride.apiUrl } : {}),
+            ...(formOverride.apiProtocol
+              ? { apiProtocol: formOverride.apiProtocol as NonNullable<typeof base.apiProtocol> }
+              : {}),
+            ...(formOverride.model ? { model: formOverride.model } : {}),
+          }
+        }
+        ctx = {
+          ...baseCtx,
+          customProviders: nextProviders,
+          builtinOverrides: nextOverrides,
+          ...(formOverride.apiKey
+            ? {
+                credentials: {
+                  ...baseCtx.credentials,
+                  [id]: { ...(baseCtx.credentials[id] ?? {}), apiKey: formOverride.apiKey },
+                },
+              }
+            : {}),
+        }
+      }
       const resolved = resolveService(message.payload.serviceId, ctx)
       if (!resolved) {
         return fail(

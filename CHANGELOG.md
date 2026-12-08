@@ -21,6 +21,12 @@
 - **F-326 大模型服务「配置」默认页签**：`startEditCustom()` 末尾无条件
   `activateTab('pane-custom')`。改为内置目录提供商强制 `pane-catalog`；
   自定义提供商仍进自身表单（否则显示上一个提供商的表单）。
+- **F-327 测速用落盘配置而非表单当前值**：原版 `_0()`
+  （`options_v2/entry.js:3718698`）读 `ctx.config.rawUserConfig`（UI 状态）；
+  我们只传 `serviceId`，background 从 storage 取 ⇒ 用户改完密钥/地址/模型
+  没保存就点测速，测的是旧配置，必然报错。改为 payload 带 `override`，
+  options 侧用 `currentFormOverride()` 读当前表单。
+  真机验：存储放坏地址，表单改成可用地址后测速成功，服务端收到表单里的 key。
 - 门禁：完整单测 **2647/2647**、13 步全绿、双 tsc 通过。版本四处一致 0.0.412。
 
 ## 0.0.411 — 2026-12-08
