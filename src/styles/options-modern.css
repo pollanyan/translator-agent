@@ -1741,6 +1741,17 @@ body.settings-v2-body .settings-v2-webpage-choice small {
   line-height: 18px;
 }
 /* 子项区（原版 settings-v2-webpage-reading-details） */
+/* 原版 `options-v2-webpage.css:132`：`.settings-v2-webpage-reading-details:disabled { opacity: .5 }`
+   —— 仅译文模式下整组（源译文排序 / 学习模式 / 近似语言译文区分）一起变暗（F-341）。 */
+body.settings-v2-body .settings-v2-webpage-reading-details:disabled {
+  opacity: 0.5;
+}
+/* 原版 `options-v2.css:383`：`.settings-v2-shell input[type="checkbox"][role="switch"]:disabled
+   { cursor: not-allowed; opacity: .55 }` —— 内部开关自身再压一层。 */
+body.settings-v2-body input[type='checkbox'][role='switch']:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
 body.settings-v2-body .settings-v2-webpage-reading-details {
   display: flex;
   flex-direction: column;
@@ -2674,9 +2685,15 @@ body.settings-v2-body .settings-v2-webpage-style-action:hover {
    —— 原版**没有边框**、padding 是 24px 全向、圆角 16、阴影 `0 3px 12px`。
    此前我方是 `padding:12px 16px 16px` + 1px 边框 + 圆角 12 + `0 6px 24px`。 */
 body.settings-v2-body .settings-v2-style-popover {
-  position: absolute;
+  /* ⚠️ 原版 `.settings-v2-positioned-popover` 的定位坐标由 `mv()` 用
+     `style.top/left` 写**视口坐标**（`options_v2.js:4397289`），
+     因此必须是 `position: fixed`。真机实测原版
+     `getComputedStyle(popover).position === 'fixed'`（F-342）。
+     此前我方是 `absolute` + `top: calc(100%+16px)` 的纯 CSS，
+     既不会翻转、坐标语义也与 JS 不一致。 */
+  position: fixed;
   z-index: 40;
-  top: calc(100% + 16px);
+  top: 0;
   left: 0;
   box-sizing: border-box;
   width: min(420px, 100vw - 32px);
@@ -2695,6 +2712,29 @@ body.settings-v2-body .settings-v2-style-popover[hidden] {
 body.settings-v2-body .settings-v2-style-popover .theme-vars-body {
   align-items: stretch;
   padding: 0;
+}
+/* 「更多译文样式」= 原版底部抽屉（`options-v2.css:369-372`）：
+     `.settings-v2-drawer.settings-v2-style-drawer .settings-v2-drawer-panel {
+        width:100%; height:auto; max-height:90dvh;
+        border-top:1px solid var(--settings-border); border-left:0;
+        border-radius:16px 16px 0 0; box-shadow:0 -6px 16px rgb(0 0 0/8%) }`
+   ⇒ 从视口底部整宽升起、铺满内容区，而不是 420 宽的小浮层（F-342）。 */
+body.settings-v2-body .settings-v2-style-popover.is-drawer-fill {
+  position: fixed;
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  max-width: none;
+  max-height: 90dvh;
+  padding: 24px;
+  overflow-y: auto;
+  border-radius: 16px 16px 0 0;
+  border-top: 1px solid var(--settings-border);
+  box-shadow:
+    0 -6px 16px rgb(0 0 0 / 8%),
+    0 -3px 6px rgb(0 0 0 / 5%);
 }
 
 /*

@@ -1154,6 +1154,14 @@ export function buildGeneralSections(
       bindChoiceGroup(grid, select, options.onReadingModeChange)
       inner.appendChild(grid)
       const details = createEl('fieldset', 'settings-v2-webpage-reading-details')
+      // 原版 `ILe()`：`A = g || i || p.translationMode !== "dual"`，
+      // `c("fieldset", { class:"settings-v2-webpage-reading-details", disabled: A })`
+      // ⇒ **构建时就要按当前模式设 disabled**。此前只在 `syncReadingModeDisabled()`
+      //   里改，而 `buildGeneralSections()` 每次都**新建**这个 fieldset（旧节点被
+      //   替换），新建出来的是 `disabled=false` ⇒ 仅译文下整组不变暗（F-341）。
+      //   真机取证：点「仅译文」后 fieldset 的 `disabled` 属性确实被置 true，
+      //   但随即整个节点被替换，最终 DOM 里是未禁用的新节点（`__mark` 丢失）。
+      details.toggleAttribute('disabled', options.readingMode !== 'dual')
       for (const row of rows) details.appendChild(modernizeRow(row, 'settings-v2-webpage-row'))
       inner.appendChild(details)
       card.appendChild(inner)

@@ -4,6 +4,51 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.420 — 2026-12-08
+
+用户实测反馈三条界面缺陷，全部按原版源码取证修复：
+
+- **F-341 点「仅译文」时三行子项不变暗**：原版 `ILe()` 用
+  `A = g || i || p.translationMode !== "dual"` 把
+  `fieldset.settings-v2-webpage-reading-details` **整组** `disabled`
+  （`c("fieldset",{...,disabled:A})`），CSS `options-v2-webpage.css:132`
+  `.settings-v2-webpage-reading-details:disabled{opacity:.5}`；
+  内部开关另按 `options-v2.css:383` 压 `opacity:.55`。
+  我方 `buildGeneralSections()` 每次**新建**该 fieldset，`disabled` 只按构建时
+  快照设一次，切模式后新节点仍是 `false`（真机：`__mark` 丢失、`fsSameNode:false`）
+  ⇒ 构建时按 `options.readingMode` 设初值 + 重建后经
+  `settings-v2-card-grouped` / `imt-refresh-conditional-rows` 事件重同步。
+  实测与原版逐项相等：`fsDisabled:true` / `opacity:0.5` / `input.disabled:true`。
+- **F-342 三个弹出层恒向下、第三个不铺满**：原版 `mv()`
+  （`options_v2.js:4397289`）是一段**真定位算法**——
+  `v = innerHeight - bottom - 16 - 8`（下方空间）、`S = top - 16 - 8`（上方）、
+  `T = naturalHeight > v && S > v` ⇒ 向上翻；`max(S,v) < 48` ⇒ 贴边撑满；
+  `maxHeight = 可用高度`，`top = fill ? 8 : T ? top-16-h : bottom+16`，
+  并挂 `ResizeObserver` + `resize` + **捕获阶段 `scroll`** 重算。
+  「更多译文样式」原版走 `XSt()` **底部抽屉**
+  （`options-v2.css:369-372`：`width:100%;max-height:90dvh;
+  border-radius:16px 16px 0 0`）。
+  我方此前是纯静态 CSS `top:calc(100%+16px)` + `max-height:70vh`。
+  ⇒ 照抄 `mv()` 算法重写 `positionStylePopover()`，容器改 `position:fixed`
+  （原版即 fixed），第三个加 `.is-drawer-fill` 铺满。
+  实测与原版逐项相等：`position:fixed` / `top:410` / `h:331` / `w:375` /
+  `flipUp:true` / `maxHeight:733px`。
+- **F-343 点「确定」后整页先灰一下**：CDP `Page.startScreencast` 抓到
+  f009–f012 四帧整屏单色 `#33333d`（占 91%），同时
+  `PerformanceObserver('longtask')` 录到**一个 89ms 同步长任务**。
+  rAF 逐帧探针（175 帧，记录中心点最上层元素）证明 DOM 层**没有任何空白态**，
+  只有 `confirm-dialog-backdrop → basic-page` 两态 ⇒ 灰帧是**合成器在长任务
+  期间重复呈献遮罩帧**。原版 `De` 的处理是
+  `await tS(); await At(); await saveSettings(...); await refreshShell()`，
+  `refreshShell()` **只刷外壳**、内容页已有数据，故无空白帧。
+  我们无法省掉 `loadGeneral()`（它承担语言表/服务列表刷新），
+  ⇒ 在 `confirmDialog()` 返回后**先让「无遮罩」那一帧上屏**
+  （`requestAnimationFrame` + `setTimeout(34)` 提交窗口），再跑重活。
+  实测灰帧消失（5 帧：遮罩 2 帧 → 内容 3 帧，无中间态）。
+- 新增 `resyncReadingDependents()`：统一「阅读方式 / 学习模式 / 近似语言」三条
+  禁用的**现查 + 重同步**入口，替代只读模块顶层变量的旧写法。
+- 版本 0.0.419 → 0.0.420（四处一致）。
+
 ## 0.0.419 — 2026-12-08
 
 - **F-340 出厂「网页翻译范围」错成「主要内容」，原版是「主要内容与侧边栏」**：

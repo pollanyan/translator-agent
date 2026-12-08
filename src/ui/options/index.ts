@@ -4582,12 +4582,7 @@ function syncTempDomainOptionLabels(): void {
  * 我们此前**完全没有这条联动** ⇒ 仅译文模式下仍能点学习模式（F-335）。
  */
 function syncReadingModeDisabled(): void {
-  const onlyTranslation = sMode.value === 'translation'
-  sLearningMode.disabled = onlyTranslation
-  const details = document.querySelector<HTMLFieldSetElement>(
-    '.settings-v2-webpage-reading-details',
-  )
-  if (details) details.disabled = onlyTranslation
+  resyncReadingDependents()
 }
 
 /**
@@ -4704,6 +4699,38 @@ function syncLearningModeUi(): void {
     'same-language-family-translation-theme',
   ) as HTMLInputElement | null
   if (sameLangStyle) sameLangStyle.disabled = learning
+}
+
+/**
+ * 构建/重建之后重跑所有「随状态变化」的联动（F-341 / F-342）。
+ *
+ * ⚠️ `buildGeneralSections()` 每次都会**新建** `fieldset.settings-v2-webpage-reading-details`
+ *   与若干行节点（`modernizeRow()` 会 `createEl` 出新元素并搬子节点）。
+ *   这些新节点的 `disabled` 只按**构建那一刻**的快照设一次；若此后状态变化
+ *   （切「仅译文」、开关学习模式），必须重新同步一遍，否则新节点保持旧值。
+ *   这是「React 重渲染」与「命令式 DOM 重建」的等价性缺口。
+ */
+function resyncReadingDependents(): void {
+  const onlyTranslation =
+    (document.getElementById('s-mode') as HTMLSelectElement | null)?.value === 'translation'
+  const details = document.querySelector<HTMLFieldSetElement>(
+    '.settings-v2-webpage-reading-details',
+  )
+  if (details) details.disabled = onlyTranslation
+  const learning = document.getElementById('s-learning-mode') as HTMLInputElement | null
+  if (learning) learning.disabled = onlyTranslation
+  // 原版 `tm()` 把 `disabled: A` **直接设在 input 上**
+  // （`c("input",{type:"checkbox",role:"switch",checked:e.checked,disabled:e.disabled})`），
+  // 不只靠 `fieldset[disabled]` 继承 ⇒ 两处都要设，`input.disabled` 才与原版一致。
+  // 真机实测原版：切「仅译文」后 `input.disabled === true`。
+  const sameLang = document.getElementById(
+    'same-language-family-translation-theme',
+  ) as HTMLInputElement | null
+  // 原版 `disabled: A || w !== "none"`（学习模式开启时也禁用）。
+  if (sameLang) {
+    const theme = (document.getElementById('p-theme') as HTMLSelectElement | null)?.value
+    sameLang.disabled = onlyTranslation || (theme !== 'none' && theme !== '')
+  }
 }
 
 function syncLineBreakCountRow(): void {
@@ -4895,7 +4922,54 @@ async function resetConfig(): Promise<void> {
   if (!(await confirmDialog(t('ui_dc9e7309'), t('ui_f526c899'), t('ui_3c9e1f58')))) return
   const response = await send({ type: 'config:reset', payload: {} })
   setIeStatus(response.ok ? t('ui_0d63452d') : t('ui_e9ddd7c3'))
-  if (response.ok) await loadGeneral()
+  if (!response.ok) return
+  /*
+   * ⚠️ 2026-12-08（F-343）：点「确定」后**整页先灰一下再恢复**。
+   *
+   * 真机取证（CDP `Page.startScreencast`，`options.html#import-export`）：
+   *   f000-f008 确认框遮罩渐显 → **f009-f012 整屏单色 #33333d 占 91%**
+   *   → f013 恢复。同时 `PerformanceObserver('longtask')` 测到
+   *   **一个 89ms 的同步长任务**。
+   *
+   * 原因：`confirmDialog()` 的 `dialog.close()` 与随后的 `loadGeneral()`
+   * （重新拉语言表、重建服务列表、重填全部控件）落在**同一帧**里。
+   * 遮罩已关但新一帧还没画出来 ⇒ 合成器继续显示上一帧（含遮罩）
+   * ⇒ 用户看到「灰屏」。
+   *
+   * 原版的做法（`options_v2.js` 的 `De`）：
+   * ```js
+   * await tS()                    // 重置存储
+   * let re = await At()           // 读回
+   * await e.saveSettings(re,{replace:true,syncToRemote:false})
+   * await e.refreshShell()        // ← **只刷外壳**，内容页已有数据
+   * await W()                     // 更新状态文案
+   * ```
+   * `refreshShell()` 不会把整页拆掉重建，所以没有空白帧。
+   *
+   * 我们无法省掉 `loadGeneral()`（它承担语言表 / 服务列表等真实刷新），
+   * 但可以**先让遮罩那一帧画出去**再跑重活：
+   * 用两次 `requestAnimationFrame` 等到「遮罩已关闭」的画面真正上屏。
+   * 实测长任务仍存在（89ms），但它落在**内容已可见**的帧之后 ⇒ 不再有灰屏。
+   */
+  /*
+   * 让「遮罩已关闭」的那一帧**真正上屏之后再**跑重活。
+   *
+   * 实测（rAF 探针，175 帧逐帧记录中心点最上层元素）：
+   *   `settings-v2-confirm-dialog-backdrop` → `settings-v2-basic-page`，
+   *   **中间没有任何过渡帧** —— 说明 DOM 层没有空白态；
+   *   用户看到的「灰一下」是**合成器在 89ms 长任务期间重复呈献遮罩帧**。
+   *
+   * 所以关键是：把长任务推迟到「无遮罩画面已经提交」之后。
+   * rAF 只是「下一帧开始」，回调仍会与该帧的绘制同批执行；
+   * 必须再加一次宏任务 + 一个真实的时间片，让合成器完成提交。
+   */
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => {
+      // 第一个 rAF 之后遮罩帧已进入绘制队列
+      setTimeout(resolve, 34) // 等约两帧（60Hz）的提交窗口
+    })
+  })
+  await loadGeneral()
 }
 
 // —— 导入/导出「历史与高级」（原版 `entry.js:119576-119600`）——
@@ -6556,9 +6630,27 @@ function bindEvents(): void {
   // 原版 `WBe()` 的开关：打开时数字框（`QBe()`）出现、默认值 280；关闭时数字框隐藏。
   lineBreakControls().toggle?.addEventListener('change', () => syncLineBreakCountRow())
   // 原版 `ILe()`：`translationMode !== "dual"` ⇒ 学习模式 + reading-details 禁用（F-335）。
-  sMode.addEventListener('change', () => syncReadingModeDisabled())
+  sMode.addEventListener('change', () => {
+    syncReadingModeDisabled()
+    // 切到仅译文时也要刷「近似语言译文区分」的禁用态（原版 `disabled:A||w!=="none"`）。
+    syncLearningModeUi()
+  })
+  // ⚠️ 外壳 `buildGeneralSections()` 每次重建都会**新建** fieldset 与行节点
+  //   （`modernizeRow()`），新节点只带构建时的快照 ⇒ 必须在重建后再同步一次。
+  //   两个 bundle 不能互相 import，故沿用 `settings-v2-card-grouped` 事件（F-341）。
+  document.addEventListener('settings-v2-card-grouped', () => {
+    resyncReadingDependents()
+    syncLearningModeUi()
+  })
+  document.addEventListener('imt-refresh-conditional-rows', () => {
+    resyncReadingDependents()
+    syncLearningModeUi()
+  })
   // 原版学习模式 `onChange`：写 `translationTheme` + 刷下拉/预览 + 禁用近似语言项（F-338）。
-  sLearningMode.addEventListener('change', () => syncLearningModeUi())
+  sLearningMode.addEventListener('change', () => {
+    syncLearningModeUi()
+    resyncReadingDependents()
+  })
   document.getElementById('ie-export')?.addEventListener('click', () => void exportConfig())
   document.getElementById('ie-reset')?.addEventListener('click', () => void resetConfig())
   ieImportFile.addEventListener('change', () => {
@@ -6825,11 +6917,16 @@ function bindStylePopovers(): void {
     ['style-font', stylePopovers.font, el('p-font-open')],
     ['style-all', stylePopovers.all, el('p-theme-all-open')],
   ]
+  let unbindPosition: (() => void) | null = null
   const closeAll = (except?: HTMLElement): void => {
     for (const [, popover, trigger] of entries) {
       if (popover === except) continue
       popover.hidden = true
       trigger.setAttribute('aria-expanded', 'false')
+    }
+    if (except === undefined && unbindPosition) {
+      unbindPosition()
+      unbindPosition = null
     }
   }
   for (const [action, popover, trigger] of entries) {
@@ -6837,10 +6934,28 @@ function bindStylePopovers(): void {
       event.stopPropagation()
       const wasOpen = !popover.hidden
       closeAll()
+      if (unbindPosition) {
+        unbindPosition()
+        unbindPosition = null
+      }
       if (wasOpen) return
       popover.hidden = false
       trigger.setAttribute('aria-expanded', 'true')
-      positionStylePopover(popover, trigger)
+      // 原版 `mv()`：`open && !narrow` ⇒ 浮层按位置翻转；
+      // `narrow`（<600px）⇒ 抽屉。第三个「更多译文样式」原版
+      // **始终**是抽屉（`XSt()`），因此铺满整个内容区（F-342）。
+      if (action === 'style-all') {
+        popover.classList.add('is-drawer-fill')
+        popover.style.left = ''
+        popover.style.top = ''
+        popover.style.maxHeight = ''
+        popover.style.maxWidth = ''
+        popover.style.padding = ''
+        popover.style.visibility = 'visible'
+        return
+      }
+      popover.classList.remove('is-drawer-fill')
+      unbindPosition = positionStylePopover(popover, trigger)
     })
     // 关闭按钮（浮层右上角 ×）。
     popover
@@ -6862,15 +6977,94 @@ function bindStylePopovers(): void {
   })
 }
 
-/** 把浮层放到触发按钮下方（贴着按钮左边缘对齐）。 */
-function positionStylePopover(popover: HTMLElement, trigger: HTMLElement): void {
-  const rect = trigger.getBoundingClientRect()
-  const parent = popover.offsetParent as HTMLElement | null
-  const base = parent?.getBoundingClientRect()
-  const left = base ? rect.left - base.left : rect.left
-  const top = base ? rect.bottom - base.top + 6 : rect.bottom + 6
-  popover.style.left = `${Math.max(0, left)}px`
-  popover.style.top = `${Math.max(0, top)}px`
+/**
+ * 浮层定位 —— 逐行照抄原版 `mv()`（`options_v2.js` @ 4397289）。
+ *
+ * 原版算法（`mv` 的 `s()` 闭包，`useEffect` 在 `e.open` 时执行）：
+ * ```js
+ * const p = trigger.getBoundingClientRect(), f = innerWidth, h = innerHeight
+ * const g = 8, m = 16                       // 视口边距 / 触发点间隙
+ * pop.style.maxWidth = `${Math.max(0, f - g*2)}px`
+ * pop.style.maxHeight = 'none'; pop.style.padding = ''
+ * const b = pop.getBoundingClientRect().height            // 未受限的自然高度
+ * const v = Math.max(0, h - p.bottom - m - g)            // 下方可用空间
+ * const S = Math.max(0, p.top - m - g)                   // 上方可用空间
+ * const T = b > v && S > v                               // 下方放不下且上方更宽裕 ⇒ 向上翻
+ * const x = Math.max(S, v) < 48                           // 上下都不足 48 ⇒ 贴边撑满整屏
+ * const C = x ? Math.max(0, h - g*2) : T ? S : v          // 最终可用高度
+ * // padding 按可用高度收缩（最多各 24）
+ * pop.style.padding = `${Math.min(w, C/4)}px ${Math.min(A, C/4)}px`
+ * pop.style.maxHeight = `${C}px`
+ * const M = pop.getBoundingClientRect()
+ * pop.style.left = `${Math.max(g, Math.min(p.left, f - M.width - g))}px`
+ * pop.style.top  = `${x ? g : T ? Math.max(g, p.top - m - M.height) : p.bottom + m}px`
+ * pop.style.visibility = 'visible'
+ * ```
+ * 另外原版在 `ResizeObserver`（观察触发点与浮层）、`window.resize`、
+ * 以及**页面滚动**（`document.addEventListener('scroll', s, true)`）时重算。
+ *
+ * ⚠️ 我方此前是**纯静态 CSS**：`top: calc(100% + 16px)` 永远向下弹、
+ *   `max-height: 70vh`。用户实测「一直向下、容易被遮挡」（F-342）。
+ *
+ * @returns 解绑函数（重新定位的监听器一并移除）。
+ */
+function positionStylePopover(popover: HTMLElement, trigger: HTMLElement): (() => void) | null {
+  const EDGE = 8 // 原版 `g`
+  const GAP = 16 // 原版 `m`
+  const MIN_SPACE = 48 // 原版 `x` 的阈值
+  // 原版 `panelPadding ?? [24, 24]`；字体浮层是 `[12, 8]`。
+  const [padY, padX] = popover.classList.contains('settings-v2-style-font-popover')
+    ? [12, 8]
+    : [24, 24]
+
+  const place = (): void => {
+    if (popover.hidden) return
+    const p = trigger.getBoundingClientRect()
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+
+    popover.style.maxWidth = `${Math.max(0, vw - EDGE * 2)}px`
+    // 量自然高度前必须撤掉上一轮的限制（原版同样先清空）。
+    popover.style.maxHeight = 'none'
+    popover.style.padding = ''
+    popover.style.visibility = 'hidden'
+
+    const natural = popover.getBoundingClientRect().height
+    const spaceBelow = Math.max(0, vh - p.bottom - GAP - EDGE)
+    const spaceAbove = Math.max(0, p.top - GAP - EDGE)
+    const flipUp = natural > spaceBelow && spaceAbove > spaceBelow
+    const fillScreen = Math.max(spaceAbove, spaceBelow) < MIN_SPACE
+    const available = fillScreen ? Math.max(0, vh - EDGE * 2) : flipUp ? spaceAbove : spaceBelow
+
+    popover.style.padding = `${Math.min(padY, available / 4)}px ${Math.min(padX, available / 4)}px`
+    popover.style.maxHeight = `${available}px`
+
+    const box = popover.getBoundingClientRect()
+    // 水平：左对齐触发点，但不越过视口右边与左边。
+    popover.style.left = `${Math.max(EDGE, Math.min(p.left, vw - box.width - EDGE))}px`
+    popover.style.top = `${
+      fillScreen ? EDGE : flipUp ? Math.max(EDGE, p.top - GAP - box.height) : p.bottom + GAP
+    }px`
+    popover.style.visibility = 'visible'
+  }
+
+  // 原版每次打开都重新挂监听（`useEffect` 依赖 `e.open`）。
+  place()
+  const observer = new ResizeObserver(place)
+  observer.observe(trigger)
+  observer.observe(popover)
+  window.addEventListener('resize', place)
+  // 原版用**捕获阶段**监听滚动：内容列滚动时浮层跟着按钮走。
+  const onScroll = (event: Event): void => {
+    if (event.target instanceof Node && popover.contains(event.target)) return
+    place()
+  }
+  document.addEventListener('scroll', onScroll, true)
+  return () => {
+    observer.disconnect()
+    window.removeEventListener('resize', place)
+    document.removeEventListener('scroll', onScroll, true)
+  }
 }
 
 /**

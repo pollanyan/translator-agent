@@ -26504,3 +26504,154 @@ P4-C1 0.7% / P4-C4 3.6% —— 与历史各轮同量级，属译文措辞的自�
   （`keys` / `side.selectors` / `side.enableTranslate: true` / `header.*`）。
 - **真机验证（修复后）**：`main=false / main-side=true / body=false`，`s-area=main-side`。
 - **回归**：`npm test` **2653/2653** 全通过（该默认值变更未破坏既有断言）。
+
+## F-341 ~ F-343：基本设置页三个界面缺陷（2026-12-08 v0.0.420）
+
+用户实测反馈。三条都是「静态逐行对账抓不到」的类型（联动 / 定位 / 渲染时序），
+因此逐行 diff 显示零差异而用户仍能看见问题。
+
+### F-341 · 点「仅译文」时三行子项不变暗
+
+原版证据（`options_v2.js` 的 `ILe()`）：
+
+```js
+let g = !r, m = oe(e), ...
+w = p.translationTheme,
+A = g || i || p.translationMode !== "dual"      // g=!isReady, i=isSaving
+...
+c("fieldset", { class:"settings-v2-webpage-reading-details", disabled: A, children:[
+  c("div",  { "data-settings-target":"advanced.source-translation-order", ... }),
+  c(tm,     { target:"advanced.learning-mode", ..., disabled: A }),      // tm() = switch 行
+  c(tm,     { target:"advanced.same-language-style", ..., disabled: A || w !== "none" }),
+]})
+```
+
+CSS：
+- `options-v2-webpage.css:132` `.settings-v2-webpage-reading-details:disabled{opacity:.5}`
+- `options-v2.css:383` `.settings-v2-shell input[type="checkbox"][role="switch"]:disabled{cursor:not-allowed;opacity:.55}`
+
+我方缺陷：`syncReadingModeDisabled()` 逻辑本身是对的，但
+`buildGeneralSections()`（`general-layout.ts:1156`）每次调用都
+`createEl('fieldset', ...)` **新建**节点，`disabled` 只按构建那一刻的快照设一次。
+切模式后旧节点被置 `true` 随即被新节点替换（真机：`fsSameNode:false`、
+`__mark` 丢失、`fsDisabled:false`）。
+
+修法：
+1. 构建时按 `options.readingMode !== 'dual'` 设初值（`toggleAttribute('disabled', …)`）；
+2. 新增 `resyncReadingDependents()` 统一「现查 + 重同步」三条禁用；
+3. 监听 `settings-v2-card-grouped` / `imt-refresh-conditional-rows`（两个 bundle
+   不能互 import，沿用既有事件通道）在重建后重跑；
+4. `input.disabled` 也要直接设（原版 `tm()` 把 `disabled` 设在 input 上，
+   不只靠 fieldset 继承）。
+
+真机验证（`#general`，点「仅译文」）：
+
+| 度量 | 原版 | 修复前 | 修复后 |
+|---|---|---|---|
+| `fieldset.disabled` | true | false | **true** |
+| `fieldset` opacity | 0.5 | 1 | **0.5** |
+| `input.disabled` | true | false | **true** |
+
+### F-342 · 三个弹出层恒向下、第三个不铺满
+
+原版 `mv()`（`options_v2.js:4397289`）的定位算法：
+
+```js
+let p = trigger.getBoundingClientRect(), f = innerWidth, h = innerHeight;
+let g = 8, m = 16;                       // 视口边距 / 触发点间隙
+o.style.maxWidth = `${Math.max(0, f-g*2)}px`;
+o.style.maxHeight = "none"; o.style.padding = "";
+let b = o.getBoundingClientRect().height;            // 自然高度
+let v = Math.max(0, h - p.bottom - m - g);           // 下方空间
+let S = Math.max(0, p.top - m - g);                  // 上方空间
+let T = b > v && S > v;                              // 向下放不下且上方更宽裕 ⇒ 上翻
+let x = Math.max(S, v) < 48;                         // 都 <48 ⇒ 贴边撑满
+let C = x ? Math.max(0, h-g*2) : T ? S : v;          // 可用高度
+let [w, A] = e.panelPadding ?? [24, 24];
+o.style.padding = `${Math.min(w, C/4)}px ${Math.min(A, C/4)}px`;
+o.style.maxHeight = `${C}px`;
+let M = o.getBoundingClientRect();
+o.style.left = `${Math.max(g, Math.min(p.left, f-M.width-g))}px`;
+o.style.top  = `${x ? g : T ? Math.max(g, p.top-m-M.height) : p.bottom+m}px`;
+o.style.visibility = "visible";
+```
+
+并在 `ResizeObserver(trigger, popover)` + `window.resize` +
+`document.addEventListener('scroll', s, true)`（**捕获阶段**）时重算。
+
+第三个「更多译文样式」原版走 `XSt()` **底部抽屉**：
+`options-v2.css:369-372`
+```css
+.settings-v2-drawer.settings-v2-style-drawer .settings-v2-drawer-panel {
+  width:100%; height:auto; max-height:90dvh;
+  border-top:1px solid var(--settings-border); border-left:0;
+  border-radius:16px 16px 0 0;
+  box-shadow:0 -6px 16px rgba(0,0,0,.08), 0 -3px 6px rgba(0,0,0,.05);
+}
+```
+
+我方缺陷：纯静态 CSS `top: calc(100% + 16px)` + `max-height: 70vh`，
+`position: absolute` —— 既不会翻转，坐标语义也与原版 `fixed` 不一致。
+
+修法：按上面算法重写 `positionStylePopover()`（含 `ResizeObserver` /
+`resize` / 捕获阶段 `scroll` 重算与解绑），CSS 改 `position: fixed`，
+第三个加 `.is-drawer-fill`（`position: fixed; inset: 0 0 0 0; top:auto;
+max-height: 90dvh; border-radius: 16px 16px 0 0`）。
+
+真机验证（`#general`，把按钮滚到视口底部再点开）：
+
+| 度量 | 原版 | 修复前 | 修复后 |
+|---|---|---|---|
+| `position` | fixed | absolute | **fixed** |
+| `top` | 410 | （无 JS，恒向下） | **410** |
+| `height` | 331 | 331 | **331** |
+| `width` | 375 | 375 | **375** |
+| `flipUp`（底边高于按钮顶） | true | **false** | **true** |
+| `maxHeight` | 733px | 70vh | **733px** |
+
+### F-343 · 点「确定」后整页先灰一下
+
+真机取证（CDP `Page.startScreencast`，`options.html#import-export`，点「重置设置」→「确定」）：
+
+| 帧 | 主色 | 占比 | 含义 |
+|---|---|---|---|
+| f000–f008 | `#131316` → `#33333d` | 44%→56% | 确认框遮罩淡入 |
+| **f009–f012** | **`#33333d` 单色** | **91%** | **整屏灰** |
+| f013– | `#1d1d22` | 41% | 恢复 |
+
+同时 `PerformanceObserver({entryTypes:['longtask']})` 录到**一个 89ms 同步长任务**。
+
+rAF 逐帧探针（175 帧，每帧记录视口中心点最上层元素 + 其背景色）证明
+**DOM 层没有任何空白态**，只有两个状态：
+`settings-v2-confirm-dialog-backdrop (rgba(0,0,0,.36))` → `settings-v2-basic-page (rgba(0,0,0,0))`。
+⇒ 灰帧不是 DOM 问题，而是**合成器在长任务期间重复呈献遮罩帧**。
+
+原版 `De`（`options_v2.js` 的 import-export 重置处理器）：
+```js
+await tS();                                   // 重置存储
+let re = await At();                          // 读回
+if (!await e.saveSettings(re,{replace:!0,syncToRemote:!1})) throw ...
+await e.refreshShell();                       // ← 只刷外壳，内容页已有数据
+q("success", t("settingsV2.importExport.resetSuccess"), "reset");
+```
+`refreshShell()` 不拆内容页 DOM ⇒ 无空白帧。
+
+我方 `resetConfig()` 走 `loadGeneral()`（语言表 / 服务列表 / 全部控件重填），
+无法省掉；但可以让「无遮罩」那一帧先上屏：
+```js
+await new Promise<void>((resolve) => {
+  requestAnimationFrame(() => { setTimeout(resolve, 34) })  // 约两帧的提交窗口
+})
+await loadGeneral()
+```
+（先试过 `rAF + rAF` —— 回调与绘制同批，合成器仍来不及提交，灰帧依旧；
+必须再加一个真实时间片。）
+
+真机验证：修复后 5 帧，`f000–f001`（遮罩）→ `f002` 起直接内容，**零灰帧**。
+
+### 验证
+
+- 真机（Edge，`dist/` 加载）逐项与原版对照，见上三张表。
+- `env -u MT_E2E npm run check` **exit=0**（13 步）。
+- 版本 0.0.419 → 0.0.420（`package.json` / `public/manifest.json` /
+  `dist/manifest.json` / `package-lock.json` 四处一致）。
