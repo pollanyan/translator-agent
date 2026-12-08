@@ -26482,3 +26482,25 @@ P4-C1 0.7% / P4-C4 3.6% —— 与历史各轮同量级，属译文措辞的自�
   | `1` | 1 | 2 |
   | `10` | 10 | 5 |
   | 空 | **1** | **1** |
+
+### F-340 · 出厂「网页翻译范围」应为「主要内容与侧边栏」，我方错成「主要内容」
+
+- **现象**（真机读三个 radio 的 `checked`）：
+  - 原版：`main=false / main-side=**true** / body=false`
+  - 我方：`main=**true** / main-side=false / body=false`
+- **证据链（两轮都判错，这里记完整）**：
+  1. 出厂 `default_config.json` 只有两条键：
+     `generalRule.preTranslateLimiter` = `{}`；
+     `generalRule["preTranslateLimiter.add_v.[1.12.1]"]` =
+     `{keys:['side','header'], 'side.selectors':[...], 'side.enableTranslate':true, …}`。
+  2. 原版会把 `add_v.[1.12.1]` **合并进基表**。VM 内实测跑原版 `SLe()`：
+     - 只喂 `{}` ⇒ `main`
+     - 合并后 ⇒ **`main-side`**
+  3. 原版真机全新 profile 的 UI 高亮正是 `main-side` ⇒ 结论确定。
+- **我方错在哪**：`user-settings.ts` 把 `preTranslateLimiter` 声明成 `.default({})`，
+  且**对出厂 `generalRule` 里的 `add_v` 键完全没有合并机制**
+  （`mergeRule()` 只作用于**站点规则**）⇒ `resolveTranslationScope()` 算出 `main`。
+- **修复**：出厂值直接写成**合并结果**
+  （`keys` / `side.selectors` / `side.enableTranslate: true` / `header.*`）。
+- **真机验证（修复后）**：`main=false / main-side=true / body=false`，`s-area=main-side`。
+- **回归**：`npm test` **2653/2653** 全通过（该默认值变更未破坏既有断言）。

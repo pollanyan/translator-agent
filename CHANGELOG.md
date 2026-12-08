@@ -4,6 +4,19 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.419 — 2026-12-08
+
+- **F-340 出厂「网页翻译范围」错成「主要内容」，原版是「主要内容与侧边栏」**：
+  原版出厂 `default_config.json` 把 `side.enableTranslate: true` 放在
+  `generalRule["preTranslateLimiter.add_v.[1.12.1]"]` 里，并由原版的 `add_v` 机制
+  **合并进基表**后才被 `SLe()` 读取。VM 内实测：只喂 `{}` ⇒ `main`；合并后 ⇒ `main-side`，
+  与原版真机 UI 高亮一致。
+  我方把 `preTranslateLimiter` 声明成 `.default({})`，且对**出厂** `generalRule` 的
+  `add_v` 键没有合并机制（`mergeRule()` 只管站点规则）⇒ 出厂口径算成 `main`。
+  ⇒ 出厂值改为合并结果。真机验证 `main=false / main-side=true / body=false`。
+- `npm test` **2653/2653** 全通过。
+- 版本 0.0.418 → 0.0.419（四处一致）。
+
 ## 0.0.418 — 2026-12-08
 
 用户真机截图指出两条「看起来完全没变化」的缺陷，均为**交互联动缺失**。

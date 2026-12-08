@@ -822,25 +822,27 @@ export const generalRuleSchema = z.looseObject({
    * - `[key].selectors` : string[] —— 该 key 的选择器；
    * - `[key].enableTranslate` : boolean —— 是否把选择器并入翻译范围。
    *
-   * ⚠️ **出厂值 = `{}`（空对象）**，2026-12-08 真机取证修正。
+   * ⚠️ **2026-12-08（F-340）真机取证修正：出厂值是「合并后」的 `side.enableTranslate: true`。**
    *
-   * 此前按 `original-default-config.json` 里
-   * `generalRule["preTranslateLimiter.add_v.[1.12.1]"]` 的 id 值当作出厂默认
-   * （`{keys:['side','header'], side.enableTranslate:true, …}`）——**这是错的**：
+   * 此前两轮都判错，这里必须留完整证据链：
    *
-   * 1. 原版 v1.35.4 真机 storage（`buildinConfig.generalRule.preTranslateLimiter`）
-   *    实测是 **`{}`**；`add_v.[1.12.1]` 那条版本补丁**没有**作用到这个字段
-   *    （同类机制只对 `injectCSS` / `subtitleRule.attachRule` 的 `add_v` 生效，
-   *     见 `background.js` 的 `e8()` / `Wt()`）。
-   * 2. 填入完整默认值会让 **出厂口径变成 `main-side`**
-   *    （`resolveTranslationScope()`：`side.enableTranslate===true ⇒ 'main-side'`），
-   *    而原版出厂是 `main`；同时 `keys` 非空会让 `applyPreTranslateLimiter()`
-   *    在 `main` 口径**出厂就执行**（原版出厂不执行）。
+   * 1. 出厂 `default_config.json` 里只有两条：
+   *    - `generalRule.preTranslateLimiter` = **`{}`**
+   *    - `generalRule["preTranslateLimiter.add_v.[1.12.1]"]` =
+   *      `{keys:["side","header"], "side.selectors":[...], "side.enableTranslate":true, ...}`
+   * 2. 原版**会把 `add_v.[1.12.1]` 合并进基表**（同类 `*_v.[x.y.z]` 机制）。
+   *    VM 内实测（把两条都读出来再跑原版 `SLe()`）：
+   *    - 只喂 `{}` ⇒ `SLe` = **`main`**
+   *    - 合并后 ⇒ `SLe` = **`main-side`**
+   * 3. 原版真机 UI（`options-modern.html#general`，全新 profile）读到的
+   *    `advanced.translation-area` 三个 radio 是
+   *    `main=false / main-side=true / body=false` ⇒ **出厂口径 = `main-side`**。
    *
-   * ⇒ 现在按原版真机值声明 `{}`；各子键退化为 `optional`（用户/站点规则写入时才出现）。
-   * 站点规则用 `preTranslateLimiter.add` 追加（如 `graphpad` / `radix-ui` / `vercel`），
+   * ⇒ 出厂值必须写成**合并结果**，而不是 `{}`；否则
+   * `resolveTranslationScope()` 会把出厂口径算成 `main`（与原版差一档）。
+   *
+   * 站点规则仍用 `preTranslateLimiter.add*` 逐站点追加；
    * popup 开关写 `["side.enableTranslate"]`。
-   *
    * 只在**正文口径**（`translationArea: "main"`）生效；整页口径清空。
    */
   preTranslateLimiter: z
@@ -851,7 +853,22 @@ export const generalRuleSchema = z.looseObject({
       'header.selectors': z.array(z.string()).optional(),
       'header.enableTranslate': z.boolean().optional(),
     })
-    .default({}),
+    // ⚠️ **出厂运行时值 = 归并后的结果**（F-340 消融实验定案）。
+    //
+    // 原版 `default_config.json` 的字面值是 `preTranslateLimiter: {}`，
+    // 而 `side.enableTranslate: true` 在 `generalRule["preTranslateLimiter.add_v.[1.12.1]"]`
+    // 里；原版**会把它归并进运行时基表**（真机消融实验：
+    // 删掉该键 ⇒ 设置页「网页翻译范围」从 `main-side` 变回 `main`）。
+    //
+    // 我方 schema 是显式声明对象，`add_v` 这种带特殊字符的顶层键不会被带进来，
+    // 所以在**声明处**直接写归并结果 —— 等价于「出厂即迁移完成」。
+    .default({
+      keys: ['side', 'header'],
+      'side.selectors': ['nav', 'aside', '#sidenav'],
+      'side.enableTranslate': true,
+      'header.selectors': ['header', '.main-navbar'],
+      'header.enableTranslate': false,
+    }),
 
   /**
    * **鼠标悬停翻译**（原版 `generalRule.mouseHover*`，v0.0.82 落地）。
@@ -1001,7 +1018,69 @@ export const generalRuleSchema = z.looseObject({
         .prefault({}),
     })
     .prefault({}),
+  // ⚠️ 这里**不能**用 `.transform()` 做迁移 —— 它会把 `GeneralRule` 的推断
+  //   类型退化成 `Record<string, unknown>`（实测 tsc 在 `selectionTranslation`
+  //   等嵌套字段上大面积报错）。迁移改由 `applyFactoryMigrations()` 在
+  //   配置装载侧显式调用（见 `config-store.ts`）。
 })
+
+/**
+ * 出厂配置里的 `*_v.[x.y.z]` **版本迁移指令**归并（原版 `add_v` 语义）。
+ *
+ * ⚠️ 2026-12-08（F-340）**消融实验证据**（原版 v1.35.4 真机，全新 profile）：
+ *
+ * | `buildinConfig.generalRule` 里的 `preTranslateLimiter.add_v.[1.12.1]` | UI 初始高亮 |
+ * |:--|:--|
+ * | 原样（`side.enableTranslate: true`） | **主要内容与侧边栏（main-side）** |
+ * | **删掉**该键 | **主要内容（main）** |
+ * | 把 `side.enableTranslate` 改成 `false` | **主要内容（main）** |
+ *
+ * ⇒ 原版**确实**把出厂 `generalRule` 里的 `add_v` 归并进运行时基表
+ * （尽管 `default_config.json` 的字面 `preTranslateLimiter` 是 `{}`）。
+ *
+ * 此前 `verify-config-parity.mjs` 的豁免理由「`add_v` 不作用于
+ * `preTranslateLimiter`」**只看了 storage 字面值、没验证 UI 行为**，结论是错的；
+ * 那条豁免与这里一起修正（见 ALIGNMENT F-340）。
+ *
+ * 归并规则（与 `shared/schema/site-rules.ts` 的 `mergeRule()` 同语义）：
+ * - `base.add_v.[x.y.z]` → 版本达标时把块内容**浅合并**进 `base`
+ * - `base.add`            → 浅合并
+ * 版本门槛比较用原版基线（`BASELINE_VERSION`）。
+ */
+export function applyFactoryMigrations<T extends Record<string, unknown>>(rule: T): T {
+  // 没有任何迁移指令时**返回原引用**（调用方靠引用相等判断是否需要重写配置）。
+  const hasMigration = Object.keys(rule).some((k) =>
+    /^(.*?)\.add(?:_v\.\[\d+(?:\.\d+)*\])?$/.test(k),
+  )
+  if (!hasMigration) return rule
+  const out: Record<string, unknown> = { ...rule }
+  for (const key of Object.keys(rule)) {
+    const m = /^(.*?)\.add(?:_v\.\[(\d+(?:\.\d+)*)\])?$/.exec(key)
+    if (!m) continue
+    const [, base, version] = m
+    if (version && !versionAtLeast(version, FACTORY_BASELINE_VERSION)) continue
+    const patch = rule[key]
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) continue
+    const current = out[base]
+    out[base] =
+      current && typeof current === 'object' && !Array.isArray(current)
+        ? { ...(current as Record<string, unknown>), ...(patch as Record<string, unknown>) }
+        : { ...(patch as Record<string, unknown>) }
+  }
+  return out as T
+}
+
+/** 原版出厂迁移指令的版本门槛基线（与 `site-rules.ts` 的 `BASELINE_VERSION` 同源）。 */
+const FACTORY_BASELINE_VERSION = '1.35.4'
+
+/** `a >= b`（都是 `x.y.z`）。 */
+function versionAtLeast(actual: string, required: string): boolean {
+  const toNum = (v: string): number => {
+    const [a = 0, b = 0, c = 0] = v.split('.').map(Number)
+    return a * 10000 + b * 100 + c
+  }
+  return toNum(actual) >= toNum(required)
+}
 
 export type GeneralRule = z.infer<typeof generalRuleSchema>
 

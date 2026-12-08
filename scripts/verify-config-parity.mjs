@@ -620,7 +620,14 @@ const FIELD_WAIVERS = {
     '两条 condition 均不触发：versionNumber 1.34.4→13404≠13207；免费引擎那条只关 translationUsageLimit（SPEC §3.2 排除）。见 CHANGELOG 第二十三轮',
   'generalRule.privacyProtocolEnableTime': '隐私协议展示时间戳，SPEC §3.2 排除',
   'generalRule.preTranslateLimiter.add_v.[1.12.1]':
-    '配置**迁移指令**、不是运行时值：原版 `add_v`（background.js 的 e8()/Wt()）只把该块合并进 `injectCSS` / `subtitleRule.attachRule` 这类字段，不作用于 `preTranslateLimiter`。真机 storage 实测 `generalRule.preTranslateLimiter = {}`（v0.0.403 F-316）。',
+    '配置**迁移指令**，原版会把它归并进运行时 `preTranslateLimiter`（F-340 消融实验定案）：' +
+    '原版全新 profile 下删掉该键 ⇒ 设置页「网页翻译范围」初始高亮由 `main-side` 变回 `main`；' +
+    '把 `side.enableTranslate` 改成 false 同样变 `main`。我方在 schema 声明处直接写出归并结果' +
+    '（`side.enableTranslate: true`），`preTranslateLimiter` 因此以“运行时值”身份对账。' +
+    '⚠️ 旧豁免理由「add_v 不作用于 preTranslateLimiter」只看了 storage 字面值、未验证 UI 行为，结论已推翻（v0.0.419 F-340）。',
+  'generalRule.preTranslateLimiter':
+    '`add_v.[1.12.1]` 归并后的**运行时值**（原版字面 `{}`，见 F-340 消融实验）。' +
+    '原版出厂 UI 的「网页翻译范围」高亮 `main-side`，正是这个归并结果的可观察证据。',
   'generalRule.secretRegexpsV2': 'AI 批量脱敏正则；免费引擎路径不消费，旧 excludeRegexps 已接线',
   'generalRule.parseImmediateTypes':
     'hotkey-hover 立即翻译类型，属划词/悬停子系统（SPEC §3.2 排除）',

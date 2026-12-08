@@ -12,6 +12,7 @@
  */
 
 import { mergeRule, selectMatchingRules, type SiteRule } from '../shared/schema/site-rules.ts'
+import { applyFactoryMigrations } from '../shared/schema/user-settings.ts'
 import type { GeneralRule, UserSettings } from '../shared/schema/user-settings.ts'
 
 let cached: SiteRule[] | null = null
@@ -39,11 +40,21 @@ export async function applySiteRules(
   settings: UserSettings,
   url: string | undefined,
 ): Promise<UserSettings> {
-  if (!url) return settings
+  // ⚠️ 2026-12-08（F-340）：**无论 URL 是否命中站点规则**，出厂迁移指令
+  //   （`add_v.[x.y.z]`）都必须先归并进 `generalRule` —— 原版真机消融实验证明：
+  //   删掉出厂 `preTranslateLimiter.add_v.[1.12.1]` 后，设置页「网页翻译范围」
+  //   的初始高亮从 `main-side` 变回 `main`。此前这里 `!url` 或 `!matched`
+  //   就提前 return，迁移永远不执行 ⇒ 出厂口径算成 `main`。
+  // 只在**确实有** `add_v` / `add` 迁移指令时才换对象 —— 否则保持原引用
+  // （`applySiteRules` 在「无 URL / 无命中」时返回同一对象的合同有单测守着）。
+  const migrated = applyFactoryMigrations(settings.generalRule)
+  let generalRule: GeneralRule = migrated
+  if (!url) return migrated === settings.generalRule ? settings : { ...settings, generalRule }
   const rules = await loadSiteRules()
   const matched = selectMatchingRules(rules, url)
-  if (!matched.length) return settings
-  let generalRule: GeneralRule = { ...settings.generalRule }
+  if (!matched.length) {
+    return migrated === settings.generalRule ? settings : { ...settings, generalRule }
+  }
   for (const rule of matched) {
     generalRule = mergeRule(generalRule, rule)
   }
