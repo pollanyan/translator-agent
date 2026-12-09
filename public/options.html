@@ -2191,7 +2191,7 @@
             <!-- 原版该段的 `<section class="settings-v2-hover-block">` **没有**
                  `data-settings-target`（`entry.js:138409-138425`）⇒ 不自行添加，
                  否则搜索索引与深链会多出一个原版不存在的锚点。 -->
-            <section class="settings-v2-hover-block" tabindex="-1">
+            <section class="settings-v2-section settings-v2-hover-block">
               <div class="settings-v2-hover-heading">
                 <h2 data-i18n="ui_27119a21">悬停翻译</h2>
                 <p data-i18n="ui_5406ce3e">
@@ -2251,7 +2251,7 @@
                  （`options_v2.js:4480091`：`className:"settings-v2-hover-block"`）
                  ⇒ 我方才只测到 2 个 hover-block（原版 3 个），此段被算成别的类型。 -->
             <section
-              class="settings-v2-section settings-v2-hover-block"
+              class="settings-v2-section settings-v2-translation-service-setting settings-v2-hover-block"
               data-settings-target="mouse-hover.translation-service"
               tabindex="-1"
             >
@@ -2269,7 +2269,7 @@
                      + `div.settings-v2-service-test-group`（verification + 测试按钮 88x40）。
                      原版卡 732x74。 -->
                 <div class="settings-v2-service-select" data-v2-card="mouse_hover.service">
-                  <span data-i18n="ui_4b81846f">服务</span>
+                  <span data-i18n="ui_4b81846f">当前翻译服务：</span>
                   <select id="mh-service">
                     <option value="inherit" data-i18n="ui_5a7c9e13">跟随网页翻译服务</option>
                   </select>
@@ -2277,13 +2277,15 @@
                 <div class="settings-v2-service-test-group">
                   <div
                     class="settings-v2-service-verification"
+                    data-state="idle"
                     role="status"
                     aria-live="polite"
                   ></div>
                   <button
                     type="button"
-                    class="settings-v2-action settings-v2-action--regular settings-v2-service-verify-button"
+                    class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular settings-v2-service-verify-button"
                     data-service-verify="mouse_hover.service"
+                    aria-busy="false"
                     data-i18n="ui_eb3f7e30"
                   >
                     测试服务
@@ -2292,7 +2294,7 @@
               </div>
             </section>
             <section
-              class="settings-v2-hover-block"
+              class="settings-v2-section settings-v2-hover-block"
               data-settings-target="mouse-hover.trigger"
               tabindex="-1"
             >

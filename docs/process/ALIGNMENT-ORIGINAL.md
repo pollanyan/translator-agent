@@ -26823,3 +26823,57 @@ elementFromPoint(100,400) 的 computed background
 | popup body class | — | `popup`（legacy 规则保留） |
 
 `env -u MT_E2E npm run check` exit=0；版本 0.0.422。
+
+## F-345 · 「鼠标悬停」页整页对账（2026-12-09 v0.0.423）
+
+方法同 F-095（整改基本设置）：真机两侧（原版 `original-1354` / 我方 `dist`）
+同窗口 1400×1000，导出分段/行/控件的类名、属性、computed 与可见文本，逐行 diff；
+再用整页截图做像素对比。
+
+### 已修（真机前后数据）
+
+| # | 项 | 原版 | 修复前 | 修复后 |
+|:--|:--|:--|:--|:--|
+| 1 | 禁用卡片 | 两段 `opacity .5`、`aria-disabled=true`、`fieldset[disabled]` | 全亮、可交互 | 一致 |
+| 2 | `.is-disabled` CSS | `options-v2.css:884` `.settings-v2-hover-block.is-disabled{opacity:.5}` | 缺 | 已补 |
+| 3 | 段落类名 | `settings-v2-section` + `-translation-service-setting` | 缺 | 一致 |
+| 4 | panel 类名 | `settings-v2-hover-page` | `-mouse-hover-page` | 一致 |
+| 5 | 禁用时触发键显示 | `+ ⌃ 翻译/还原该段`（preferenceKey） | `不做任何事情` | 一致 |
+| 6 | macOS 按键符号 | `⌃ ⇧ ⌥ ⌘`（`sVe`/`Lo`） | `Ctrl/Shift/Alt` | 一致 |
+| 7 | 摘要 | `当前组合：按住 + ⌃ 翻译/还原该段 + 悬停文本` | 字面 `{key}` | 一致 |
+| 8 | 服务下拉形态 | 非 compact：156×34、圆角 8、有底色 | compact：220 宽、6px、透明 | 一致 |
+| 9 | 文案 | 句号、「翻译/还原」、「当前翻译服务：」 | 缺句号、带空格、「服务」 | 一致 |
+
+### 状态机（照抄原版 `k8e()` / `nv()` / `I8e()`）
+
+| 操作 | `mouseHoverHoldKey` | `mouseHoverPreferenceKey` | 下拉显示 |
+|:--|:--|:--|:--|
+| 出厂 | `Off` | `Ctrl` | `+ ⌃ 翻译/还原该段` |
+| 开开关 | `Ctrl` | `Ctrl` | `+ ⌃ …` |
+| 选 Alt | `Alt` | `Alt` | `+ ⌥ …` |
+| 关开关 | `Off` | `Alt`（保留） | `+ ⌥ …`（回到记住的键） |
+
+真机验证四项全部通过，且刷新后保持。
+
+### 有意差异（不在本轮修改）
+
+1. **悬停服务显示名**：原版默认 `mouseHoverTranslationService="inherit"` 解析到
+   原版自有的「免费翻译服务」（free-model）；我方无会员分级 / 无该免费模型，
+   inherit 解析到网页翻译当前服务（默认 Bing）⇒ 显示「微软翻译 （跟随网页翻译）」。
+   属于服务目录模型差异（与 D-012 同源），不是本页 DOM 缺陷。
+   证据：原版真机 trigger `<span>免费翻译服务</span>`；原版 `Tm()` 把 inherit
+   解析成实际服务 id。
+2. **服务图标**：原版 trigger 内含 `<img class="settings-v2-select-selected-icon">`
+   （官方服务品牌图标）。按 SPEC 附录 A.5 / 仓库规约**不搬运品牌图标**
+   ⇒ 我方不渲染该 `<img>`。
+3. **侧栏导航项**：原版有「我的账户 / 视频字幕 / 漫画图片 / 悬浮球 / 圈选翻译 /
+   输入框翻译 / AI Write / 开发者设置 / 价格 / 翻译文档 / 使用教程 / 更新日志 /
+   问题反馈 / 安装手机 APP / 旧版设置页」等，按 SPEC §3.2 排除，未实现
+   （截图 diff 的 y≈900-980 区域即此差异，非本页缺陷）。
+
+### 验证
+
+- 真机内容区像素差 **25925 → 4301**（剩余为上述服务名一处）；侧栏差为排除项。
+- 状态机四项 + 刷新持久化 + 服务下拉选择持久化：实测通过。
+- `npm run typecheck` / `typecheck:worker` 通过；
+  `tests/entry/options-advanced-wiring.test.ts` + `options-config-alignment.test.ts` 30/30。

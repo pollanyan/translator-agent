@@ -45,8 +45,10 @@ const defined = [
  * 实测误报 23 个中的 7 个是 `settings-v2-<page>-page` 家族 —— 由
  * `src/ui/options-modern/index.ts:592` 的
  *   ``panel.classList.add(`settings-v2-${sectionId.replace(/_/g, '-')}-page`)``
- * 运行时生成，源码里**永远不会有**字面量 `settings-v2-mouse-hover-page`。
- * （真机 DOM 里确实有 `.settings-v2-mouse-hover-page` ⇒ 不是死码。）
+ * 运行时生成，源码里**永远不会有**字面量 `settings-v2-general-page` 之类。
+ * 2026-12-09（F-345）起生成处用 `PAGE_CLASS_ALIAS` 映射，
+ * `mouse_hover → hover` / `selection_translation → selection`
+ * ⇒ 字面量是 `settings-v2-hover-page` / `settings-v2-selection-page`。
  *
  * ⇒ 认这个模板：凡是 `*-page` 且前缀是个已知 section id 的，视为**在用**。
  *   其余仍按字面量判定（真死码照样报）。

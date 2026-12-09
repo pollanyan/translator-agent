@@ -608,8 +608,20 @@ function buildShell(): void {
     panel.dataset.section = page.dataset.section ?? ''
     panel.hidden = true
     // 原版页面类名：`settings-v2-<page>-page`（rules / about / shortcuts …）。
+    // ⚠️ 2026-12-09（F-345）：`data-section` 的值不一定等于原版类名里的词。
+    //   原版真机 + `options_v2.js` 取证：
+    //     `mouse_hover`          → `settings-v2-hover-page`（不是 mouse-hover-page）
+    //     `selection_translation`→ `settings-v2-selection-page`（不是 selection-translation-page）
+    //   此前直接用 `data-section` 拼 ⇒ 悬停页 panel 类名与原版不符。
     const sectionId = page.dataset.section ?? ''
-    if (sectionId) panel.classList.add(`settings-v2-${sectionId.replace(/_/g, '-')}-page`)
+    const PAGE_CLASS_ALIAS: Record<string, string> = {
+      mouse_hover: 'hover',
+      selection_translation: 'selection',
+    }
+    if (sectionId) {
+      const alias = PAGE_CLASS_ALIAS[sectionId] ?? sectionId.replace(/_/g, '-')
+      panel.classList.add(`settings-v2-${alias}-page`)
+    }
     // 页面级标题（`card-head`）在原版**不存在** —— 原版页面容器里直接是分区，
     // 标题由每个分区的 `header > h2` 提供。这里保留 `card-head` 但只在
     // 「页面没有页内分区」时显示（见 `promotePageHead`）。
@@ -709,13 +721,7 @@ function buildShell(): void {
   //   （实测「不做任何事情不做任何事情+ Ctrl 翻译/还原该段」），
   //   而原版是「不做任何事情」。与 F-319 同源（隐藏载体污染行文本）。
   //   包装后原生 select 被 `hidden` 并替换为自绘 trigger，文本只剩选中项。
-  for (const id of [
-    'sel-icon-style',
-    'sel-icon-mode',
-    'sel-shortcut',
-    'mh-service',
-    'mh-trigger-shortcut',
-  ]) {
+  for (const id of ['sel-icon-style', 'sel-icon-mode', 'sel-shortcut', 'mh-trigger-shortcut']) {
     const select = document.getElementById(id) as HTMLSelectElement | null
     if (!select || select.dataset.settingsSelectCarrier === '1') continue
     const handle = createSettingsSelect(
@@ -746,6 +752,34 @@ function buildShell(): void {
       option.textContent = ''
     }
     select.parentElement?.insertBefore(handle.element, select)
+  }
+
+  // ⚠️ 2026-12-09（F-345）：悬停页「翻译服务」下拉**不是 compact**。
+  //   原版真机：`div.settings-v2-select`（无 `is-compact`），trigger 实测 156×34、
+  //   `border-radius:8px`、`background:var(--settings-surface)`（有底色），
+  //   而 compact 会把它变成 6px 圆角 + 透明底 + 220 宽。
+  //   ⇒ 单独用 `variant: 'default'` 包装；尺寸由 `options-modern.css` 的
+  //   `.settings-v2-translation-service-card …` 规则归到 34 高 / auto 宽。
+  {
+    const select = document.getElementById('mh-service') as HTMLSelectElement | null
+    if (select && select.dataset.settingsSelectCarrier !== '1') {
+      const handle = createSettingsSelect(
+        {
+          variant: 'default',
+          ariaLabel: 'mh-service',
+          items: [...select.options].map((o) => ({
+            value: o.value,
+            label: o.textContent?.trim() ?? o.value,
+            disabled: o.disabled,
+          })),
+          value: select.value,
+          onChange: () => select.dispatchEvent(new Event('change', { bubbles: true })),
+        },
+        select,
+      )
+      for (const option of Array.from(select.options)) option.textContent = ''
+      select.parentElement?.insertBefore(handle.element, select)
+    }
   }
 
   // ⚠️ **「基本设置」按原版 v2 的卡片结构重组**（2026-11-28 · ALIGNMENT F-095）。
@@ -1584,6 +1618,12 @@ function bootstrap(): void {
     rebuildGeneralCardsForLocale()
     if (!alive()) return
     applyI18n(document)
+    // ⚠️ 2026-12-09（F-345）：`applyI18n()` 会把带 `data-i18n` 的节点重置成
+    //   **未代入参数的原始模板**（如悬停摘要 `当前组合：按住 {1} + 悬停文本`、
+    //   触发键选项 `+ Ctrl 翻译/还原该段`）。`options.js` 的动态同步（平台符号、
+    //   摘要插值）跑在这之前 ⇒ 被覆盖。这里在文案重建完成后**再触发一次**
+    //   条件行/动态文案同步。
+    document.dispatchEvent(new CustomEvent('imt-refresh-conditional-rows'))
   })().catch((error: unknown) => {
     // ⚠️ 2026-12-06（F-297）：此前是裸 `void (async () => {…})()` —— 语言包/文案
     //   重建链一旦抛错（例如无 `chrome.runtime` 时 `fetch(_locales/…)` 失败、

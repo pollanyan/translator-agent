@@ -252,8 +252,8 @@
     "description": "设置悬停翻译时需要按住的按键"
   },
   "ui_1bcdb02d": {
-    "message": "翻译 / 还原",
-    "description": "翻译 / 还原"
+    "message": "翻译/还原",
+    "description": "翻译/还原"
   },
   "ui_1c14a0a4": {
     "message": "AI 术语库设置",
@@ -800,8 +800,8 @@
     "description": "当前实际使用：{1}"
   },
   "ui_4b81846f": {
-    "message": "服务",
-    "description": "服务"
+    "message": "当前翻译服务：",
+    "description": "当前翻译服务："
   },
   "ui_4b9c2e58": {
     "message": "划词翻译可使用独立服务，不影响网页翻译",
@@ -2104,8 +2104,8 @@
     "description": "15 分钟"
   },
   "ui_d0a105a3": {
-    "message": "悬停翻译可使用独立服务，不影响网页翻译",
-    "description": "悬停翻译可使用独立服务，不影响网页翻译"
+    "message": "悬停翻译可使用独立服务，不影响网页翻译。",
+    "description": "悬停翻译可使用独立服务，不影响网页翻译。"
   },
   "ui_d2a0f121": {
     "message": "加粗",

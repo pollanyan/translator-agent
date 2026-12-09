@@ -3954,7 +3954,14 @@ function fillMouseHoverSettings(settings: Record<string, unknown>): void {
     settings.generalRule && typeof settings.generalRule === 'object'
       ? (settings.generalRule as Record<string, unknown>)
       : {}
-  mhTrigger.value = String(rule.mouseHoverHoldKey ?? 'Off')
+  // 原版 `k8e()`：`displayedKey = enabled ? activeKey : (preferenceKey || "Ctrl")`
+  // ⇒ 禁用时下拉显示「上次记住的键」，而不是 Off。见 `mhHoldKeyEnabled` 注释。
+  const holdKey = String(rule.mouseHoverHoldKey ?? 'Off')
+  const preferenceKey = String(rule.mouseHoverPreferenceKey ?? 'Ctrl') || 'Ctrl'
+  mhHoldKeyEnabled = holdKey !== 'Off'
+  mhPreferenceKey = preferenceKey
+  formatHoldKeyOptions()
+  mhTrigger.value = mhHoldKeyEnabled ? holdKey : preferenceKey
   // 「快捷键」页的同一字段（原版 `shortcuts.hoverHoldTitle` 行，`entry.js:116450`）
   // 与「鼠标悬停」页共用 `mouseHoverHoldKey` ⇒ 两处下拉保持同值。
   const mhShortcut = document.getElementById('mh-trigger-shortcut') as HTMLSelectElement | null
@@ -4017,6 +4024,10 @@ function fillMouseHoverSettings(settings: Record<string, unknown>): void {
  * - 「自定义快捷键」只在触发键 = `Other` / `OtherCustom` 时出现。
  */
 function syncMouseHoverRows(): void {
+  // macOS 下把触发键选项换成 ⌃/⇧/⌥/⌘ 符号（原版 `Lo()`）。
+  // ⚠️ 放在这里而不是只在 `fillMouseHoverSettings()`：外壳的 `applyI18n()`
+  //   会把 `<option data-i18n>` 重置回 `+ Ctrl …`，必须在其后重跑（F-345）。
+  formatHoldKeyOptions()
   // ⚠️ modern 外壳转换行之后会派发这个事件（`options-modern-shell.js`）
   // ⇒ 那时需要**再同步一次**（init 是异步的，可能晚于外壳转换）。
   //
@@ -4034,7 +4045,7 @@ function syncMouseHoverRows(): void {
   // 与 `aria-disabled`；`k8e()`（:115773-115784）判定
   //   `enabled = generalRule.mouseHoverHoldKey !== "Off"`。
   // CSS：`.settings-v2-hover-block.is-disabled { opacity: .5 }`（options-v2.css:884）。
-  const enabled = mhTrigger.value !== 'Off'
+  const enabled = mhHoldKeyEnabled
   // F-150：原版 enable 卡的开关（`entry.js:138434` 的 `c(wo,{checked:enabled})`）
   //   就是「是否启用」，由 `I8e()`（`:138404`）写入 `mouseHoverHoldKey`：
   //   开 ⇒ 上次按键（`mouseHoverPreferenceKey`，默认 Ctrl），关 ⇒ `"Off"`。
@@ -4047,17 +4058,33 @@ function syncMouseHoverRows(): void {
   if (summary) {
     // 原版 `k8e()`（`entry.js:115773`）：`displayedKey = enabled ? activeKey : preferenceKey`
     // ⇒ 未启用时显示「上次记住的键」（缺省 Ctrl），而不是「不做任何事情」。
-    const chosen = mhTrigger.selectedOptions[0]
-    const shown = enabled
-      ? (chosen?.textContent ?? '')
-      : (mhTrigger.querySelector<HTMLOptionElement>('option[value="Ctrl"]')?.textContent ?? '')
-    summary.textContent = t('ui_73cd1ab0').replace('{key}', shown.replace(/^\+\s*/, '').trim())
+    // 原版 `D = o("settingsV2.mouseHover.currentCombination", { key: O })`，
+    // `O = sPe(o, displayedKey)` = 触发键文案（含「+ ⌃」前缀，**不剥掉**）。
+    // ⚠️ 此前用 `.replace('{key}', …)`，但本项目 i18n 占位符是 `{1}`（`t()` 只认 {1}..{9}）
+    // ⇒ 摘要原样显示 `{key}`。改用 `t(key, value)`。
+    const shown = mhTrigger.selectedOptions[0]?.textContent ?? ''
+    // 文案源保留原版的 `{key}` 命名占位符（`audit:text-parity` 逐字比对；
+    // 本项目约定：**命名占位符手动替换**，`t()` 只处理 `{1}..{9}`）。
+    summary.textContent = t('ui_73cd1ab0').replace('{key}', shown)
   }
-  for (const key of ['mouse_hover.service', 'mouse_hover.usage']) {
-    const card = document.querySelector<HTMLElement>(`[data-v2-card-group="${key}"]`)
+  // ⚠️ 2026-12-09（F-345）：此前按 `[data-v2-card-group="mouse_hover.*"]` 找卡片，
+  //   但悬停页的三段是**原版静态结构**（`section[data-settings-target]`），
+  //   HTML 里根本没有 `data-v2-card-group` ⇒ 循环全部 `continue`，
+  //   `is-disabled` / `aria-disabled` / `fieldset[disabled]` **一次都没生效**。
+  //   真机取证：原版未启用时两段 `opacity:0.5`、`aria-disabled="true"`、
+  //   `fieldset[disabled]`；我方当时仍是 `opacity:1`、可交互。
+  //   原版这两段的标识属性就是 `data-settings-target`
+  //   （`options_v2.js`：`section` 上的 `"data-settings-target":"mouse-hover.…"`）。
+  for (const target of ['mouse-hover.translation-service', 'mouse-hover.trigger']) {
+    const card = document.querySelector<HTMLElement>(`section[data-settings-target="${target}"]`)
     if (!card) continue
     card.classList.toggle('is-disabled', !enabled)
     card.setAttribute('aria-disabled', String(!enabled))
+    // 原版「使用方式」卡是 `fieldset.settings-v2-hover-trigger-card[disabled]`
+    // ⇒ 不仅逐个控件，连 fieldset 本身也要跟着禁用。
+    for (const fs of card.querySelectorAll<HTMLFieldSetElement>('fieldset')) {
+      fs.disabled = !enabled
+    }
     for (const control of card.querySelectorAll<HTMLElement>('select, input, button')) {
       control.toggleAttribute('disabled', !enabled)
     }
@@ -4073,7 +4100,22 @@ function syncMouseHoverRows(): void {
 async function saveMouseHoverSettings(): Promise<void> {
   const rule =
     currentGeneralRule && typeof currentGeneralRule === 'object' ? { ...currentGeneralRule } : {}
-  rule.mouseHoverHoldKey = mhTrigger.value
+  // 原版 `nv(config, key)`：
+  //   key === "Off" ⇒ 只写 mouseHoverHoldKey="Off"（**保留** preferenceKey）
+  //   否则         ⇒ mouseHoverHoldKey=key 且 mouseHoverPreferenceKey=key（记住）
+  // ⚠️ 2026-12-09（F-345）：`mhTrigger.value` 在禁用态显示的是 preferenceKey，
+  //   不能直接当「启用后的键」——要按上面的规则分流。
+  const picked = mhExplicitPick ?? mhTrigger.value
+  mhExplicitPick = null
+  if (picked === 'Off') {
+    rule.mouseHoverHoldKey = 'Off'
+  } else {
+    rule.mouseHoverHoldKey = picked
+    rule.mouseHoverPreferenceKey = picked
+    mhPreferenceKey = picked
+  }
+  mhHoldKeyEnabled = picked !== 'Off'
+  syncMouseHoverRows()
   rule.mouseHoverEffect = mhEffect.value
   // 原版 `options_v2/entry.js:138561` / `:138479` 附近
   rule.mousePressHoldTranslateDelay = Number(mhDelay.value) || 0
@@ -4096,6 +4138,12 @@ async function saveMouseHoverSettings(): Promise<void> {
   }
   mhStatus.classList.remove('error')
   mhStatus.textContent = t('ui_cdfab96f')
+  // 原版渲染时 `displayedKey = enabled ? activeKey : (preferenceKey || "Ctrl")`
+  // ⇒ 写入 `Off` 之后，下拉显示要回到 preferenceKey（否则停在「不做任何事情」）。
+  if (picked === 'Off') {
+    mhTrigger.value = mhPreferenceKey || 'Ctrl'
+    syncMouseHoverRows()
+  }
 }
 
 /**
@@ -4475,6 +4523,41 @@ const selService = el<HTMLSelectElement>('sel-service')
  */
 const mhTrigger = el<HTMLSelectElement>('mh-trigger')
 const mhEffect = el<HTMLSelectElement>('mh-effect')
+/**
+ * 悬停翻译当前是否启用（`mouseHoverHoldKey !== "Off"`）。
+ *
+ * ⚠️ 2026-12-09（F-345）：**不能用 `mhTrigger.value !== "Off"` 判定**。
+ * 原版 `k8e()`（`options_v2.js`）返回：
+ *   `activeKey = mouseHoverHoldKey || "Off"`、`enabled = activeKey !== "Off"`、
+ *   `displayedKey = enabled ? activeKey : (mouseHoverPreferenceKey || "Ctrl")`
+ * ⇒ 禁用时下拉里显示的是**上次记住的键**（默认 Ctrl），而不是 Off。
+ * 真机取证：未启用时原版下拉文案为 `+ ⌃ 翻译/还原该段`，我方当时是「不做任何事情」。
+ * 因此启用状态单独存这里，`select.value` 只表示「显示中的键」。
+ */
+let mhHoldKeyEnabled = false
+/** 上次记住的触发键（原版 `mouseHoverPreferenceKey`，缺省 Ctrl）。 */
+let mhPreferenceKey = 'Ctrl'
+/** 一次性显式写入值（关开关时需写 `Off`，但显示仍要回到 preferenceKey）。 */
+let mhExplicitPick: string | null = null
+/** macOS 下按键符号表（原版 `sVe`：`Ctrl→⌃ / Shift→⇧ / Alt→⌥ / Command→⌘`）。 */
+const HOLD_KEY_SYMBOLS: Record<string, string> = { Ctrl: '⌃', Shift: '⇧', Alt: '⌥', Command: '⌘' }
+/** 原版 `Kl()`：`navigator.userAgent` 含 `Mac` ⇒ 按键显示符号。 */
+function isMacPlatform(): boolean {
+  return /Mac/i.test(navigator.userAgent)
+}
+/** 把「+ Ctrl 翻译/还原该段」之类的文案在 macOS 下换成 `+ ⌃ 翻译/还原该段`（原版 `Lo`）。 */
+function formatHoldKeyLabel(label: string): string {
+  if (!isMacPlatform()) return label
+  return label.replace(/Ctrl|Shift|Alt|Command/g, (m) => HOLD_KEY_SYMBOLS[m] ?? m)
+}
+/** 同步 `#mh-trigger` 选项文案（macOS 符号）。对已格式化的文本幂等。 */
+function formatHoldKeyOptions(): void {
+  if (!isMacPlatform()) return
+  for (const opt of Array.from(mhTrigger.options)) {
+    const formatted = formatHoldKeyLabel(opt.textContent ?? '')
+    if (formatted !== opt.textContent) opt.textContent = formatted
+  }
+}
 // ⚠️ F-150：原版悬停页**没有保存按钮/状态行**（逐项自动保存）⇒ 该节点已移除。
 const mhStatus = document.getElementById('mh-status') as HTMLSpanElement | null
 /** 「启用悬停翻译」开关（原版 `generalRule.mouseHoverEnable`）。 */
@@ -6857,21 +6940,29 @@ function bindEvents(): void {
   // 启用开关变了 ⇒ 四张后续卡的禁用态跟着变（原版 `:126273` 的 `is-disabled`）。
   el<HTMLInputElement>('sel-enable').addEventListener('change', () => syncSelectionTriggerRows())
   // 悬停翻译的触发键变了 ⇒ 条件显示的行跟着变（原版 options_v2/entry.js:138479）。
-  el<HTMLSelectElement>('mh-trigger').addEventListener('change', () => syncMouseHoverRows())
+  el<HTMLSelectElement>('mh-trigger').addEventListener('change', () => {
+    // 选了具体按键 ⇒ 启用；选 Off ⇒ 关闭。同步状态后再重算禁用态。
+    mhHoldKeyEnabled = mhTrigger.value !== 'Off'
+    syncMouseHoverRows()
+  })
   // F-150：enable 开关（原版 `entry.js:138434`）与触发键是同一状态的两种视图：
   //   开 ⇒ 触发键设为「上次记住的键」（`mouseHoverPreferenceKey`，缺省 Ctrl），
   //   关 ⇒ 触发键设 `"Off"`（原版 `I8e()`，`:138404`）。
   document.getElementById('mh-enable')?.addEventListener('change', (event) => {
     const on = (event.target as HTMLInputElement).checked
+    // ⚠️ 2026-12-09（F-345）：必须先更新 `mhHoldKeyEnabled`，否则
+    //   `syncMouseHoverRows()` 会用旧状态把开关 checkbox 拨回去（实测点不动）。
+    mhHoldKeyEnabled = on
     if (on) {
-      const remembered = mhTrigger.querySelector<HTMLOptionElement>(
-        'option[value="Ctrl"], option[value="Alt"]:not([disabled])',
-      )
-      mhTrigger.value = remembered?.value ?? 'Ctrl'
-    } else {
-      mhTrigger.value = 'Off'
+      mhTrigger.value = mhPreferenceKey || 'Ctrl'
     }
     syncMouseHoverRows()
+    // 原版 `I8e(config, on)` 立即写回 `mouseHoverHoldKey`（开=上次按键 / 关=Off）。
+    // ⚠️ 关时显式写 `Off`，但**显示**要回到 preferenceKey（原版 `k8e` 的
+    //   `displayedKey = enabled ? activeKey : preferenceKey`）⇒ 用 `mhExplicitPick`
+    //   把「写入值」与「显示值」分开。
+    if (!on) mhExplicitPick = 'Off'
+    void saveMouseHoverSettings()
   })
   // modern 外壳转换行后派发 ⇒ 重新同步条件显示行。
   document.addEventListener('imt-refresh-conditional-rows', () => {

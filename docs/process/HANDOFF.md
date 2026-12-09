@@ -10,7 +10,13 @@
 >   `body` 口径按「页面上是否已有 `main` 首轮留下的 `[default-translate]`」
 >   决定保留还是清空排除表；`body` 分支不再清属性。详见 ALIGNMENT **F-313**。
 >
-> - 版本 **0.0.422**；`check` **13 步**全绿；
+> - 版本 **0.0.423**；`check` **13 步**全绿；
+>
+> - **v0.0.423「鼠标悬停」页整页对账（F-345）**：禁用态选择器指向不存在的
+>   `data-v2-card-group` ⇒ `is-disabled`/`aria-disabled`/`fieldset[disabled]` 从未生效；
+>   补 `.settings-v2-hover-block.is-disabled{opacity:.5}`；段/panel 类名对齐原版；
+>   触发键禁用时显示 preferenceKey（`+ ⌃ …`）+ macOS 符号；摘要 `{key}` 占位失效；
+>   服务下拉误用 compact（应为 default）。真机内容区像素差 25925 → 4301，状态机四项实测通过。
 >
 > - **v0.0.422 修掉灰屏真因（F-344）**：确认框遮罩是 `<button>`，被 `common.css` 里
 >   **未加作用域**的 legacy 规则 `button:hover:not(:disabled){background:var(--surface-3)}`

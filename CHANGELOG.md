@@ -4,6 +4,54 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.423 — 2026-12-09
+
+用户：「鼠标悬停页好多不一致」。用整改基本设置同一套方法（真机逐元素导出 + 逐行对账 +
+截图像素 diff）把「鼠标悬停」页对了个遍，修掉 8 处，登记 3 处有意差异。
+
+- **F-345（主缺陷）禁用态没生效**：`syncMouseHoverRows()` 用
+  `[data-v2-card-group="mouse_hover.*"]` 找卡片，但悬停页三段是原版静态结构
+  （`section[data-settings-target]`），HTML 里**没有** `data-v2-card-group`
+  ⇒ 循环全部 `continue`，`is-disabled` / `aria-disabled` / `fieldset[disabled]`
+  **一次都没生效**。真机：原版未启用时两段 `opacity:0.5`、`aria-disabled="true"`、
+  `fieldset[disabled]`；我方全亮且可交互。改用 `data-settings-target` 定位，
+  并给 `fieldset` 也设置 `disabled`。
+- **CSS 漏了 `.settings-v2-hover-block.is-disabled { opacity:.5 }`**
+  （原版 `options-v2.css:884`）。此前只抄了 `.settings-v2-translation-service-setting.is-disabled`，
+  ⇒「使用方式」卡即使有 `is-disabled` 也不变灰（实测 opacity 1 vs 原版 0.5）。
+  同时补 `transition: opacity .2s ease`（原版 `:883`）。
+- **段落类名**：首段与「使用方式」段缺 `settings-v2-section`；
+  「翻译服务」段缺 `settings-v2-translation-service-setting`。均按原版真机 DOM 补齐。
+- **panel 类名**：`settings-v2-mouse-hover-page` → `settings-v2-hover-page`
+  （原版 `options_v2.js` 就是前者之外的 `settings-v2-hover-page`；
+  `selection_translation` 同步改为 `settings-v2-selection-page`，CSS 一并改名）。
+- **触发键显示值**：原版 `k8e()` 的 `displayedKey = enabled ? activeKey : preferenceKey`
+  ⇒ 禁用时下拉显示**上次记住的键**（默认 Ctrl），我方显示「不做任何事情」。
+  同时补 macOS 按键符号（原版 `sVe`：`Ctrl→⌃ / Shift→⇧ / Alt→⌥ / Command→⌘`，
+  `Lo()` 仅在 Mac 生效）。
+- **摘要占位符**：`当前组合：按住 {key} + 悬停文本` 用 `.replace('{key}')`，
+  但本项目 `t()` 只认 `{1}..{9}` ⇒ 界面原样显示 `{key}`。改为 `t(key, value)`，
+  且**不剥掉**「+ ⌃」前缀（原版 `sPe` 返回的就是带 `+` 的完整文案）。
+- **保存语义对齐原版 `nv()`**：选键 ⇒ 同时写 `mouseHoverHoldKey` 与
+  `mouseHoverPreferenceKey`；选 Off ⇒ 只写 `mouseHoverHoldKey="Off"`，**保留**
+  preferenceKey，且显示回到 preferenceKey。真机验证：开→`Ctrl/Ctrl`、
+  选 Alt→`Alt/Alt`、关→`Off/Alt`（显示仍 ⌥）、刷新全部保持。
+- **文案**：`悬停翻译可使用独立服务，不影响网页翻译` 补句号（原版
+  `settingsV2.mouseHover.serviceDescription` 有「。」）；
+  `翻译 / 还原` → `翻译/还原`（原版 `triggerEffectTranslateRestore`）；
+  「服务」→「当前翻译服务：」（原版 `selectedService.currentService`）；
+  测试按钮补 `settings-v2-action--neutral` + `aria-busy="false"`；验证区补
+  `data-state="idle"` 与成败配色。
+- **服务下拉形态**：原版是**非 compact**（`div.settings-v2-select`，trigger
+  156×34、`border-radius:8px`、`background:var(--settings-surface)`）；
+  我方误用 compact（6px 圆角 + 透明底 + 220 宽）。改为 `variant:'default'`，
+  尺寸交给 `options-modern.css` 的 `.settings-v2-translation-service-card …` 规则
+  （实测 34 高、圆角 8、有底色）。
+
+验证（真机 1400×1000）：内容区像素差从 25925 → **4301**，剩余全是服务名一处；
+侧栏差为有意不做的导航项。禁用/启用切换、刷新持久化、服务下拉选择均实测通过。
+版本 0.0.422 → 0.0.423（四处一致）。
+
 ## 0.0.422 — 2026-12-09
 
 用户截图确认 v0.0.421 **没修好**灰屏：弹出确认框时主页面一片实心灰。

@@ -192,8 +192,8 @@
     "zh": "设置悬停翻译时需要按住的按键"
   },
   "ui_1bcdb02d": {
-    "en": "Translate / restore",
-    "zh": "翻译 / 还原"
+    "en": "Translate/restore",
+    "zh": "翻译/还原"
   },
   "ui_1c14a0a4": {
     "en": "AI Terms Settings",
@@ -740,8 +740,8 @@
     "zh": "当前实际使用：{1}"
   },
   "ui_4b81846f": {
-    "en": "Service",
-    "zh": "服务"
+    "en": "Current translation service:",
+    "zh": "当前翻译服务："
   },
   "ui_4b9c2e58": {
     "en": "Selection translation can use an independent service without affecting page translation",
@@ -1172,7 +1172,7 @@
     "zh": "无法显示当前配置，请关闭后重试。"
   },
   "ui_73cd1ab0": {
-    "en": "Current combination: hold {key} + hover text",
+    "en": "Current combination: hold {key} + hover over text",
     "zh": "当前组合：按住 {key} + 悬停文本"
   },
   "ui_75ae6a8a": {
@@ -2044,8 +2044,8 @@
     "zh": "15 分钟"
   },
   "ui_d0a105a3": {
-    "en": "Mouse hover translation can use its own service without affecting page translation",
-    "zh": "悬停翻译可使用独立服务，不影响网页翻译"
+    "en": "Use a separate service for hover translation without changing webpage translation.",
+    "zh": "悬停翻译可使用独立服务，不影响网页翻译。"
   },
   "ui_d2a0f121": {
     "en": "Bold",

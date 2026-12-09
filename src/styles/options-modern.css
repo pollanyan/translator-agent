@@ -4160,6 +4160,14 @@ body.settings-v2-body .settings-v2-hover-block {
   margin: 0;
   padding: 0;
   border: 0;
+  /* 原版 `options-v2.css:883`：`.settings-v2-hover-block { … transition:opacity .2s ease }` */
+  transition: opacity 0.2s ease;
+}
+/* 原版 `options-v2.css:884`：`.settings-v2-hover-block.is-disabled { opacity:.5 }`。
+   ⚠️ 2026-12-09（F-345）：此前只抄了 `.settings-v2-translation-service-setting.is-disabled`，
+   漏了这条 ⇒ 未启用时「使用方式」卡不变灰（真机 opacity 1 vs 原版 0.5）。 */
+body.settings-v2-body .settings-v2-hover-block.is-disabled {
+  opacity: 0.5;
 }
 
 /* 翻译服务页的**页头大字**（原版 `options-v2.css:397`）：
@@ -4248,6 +4256,13 @@ body.settings-v2-body .settings-v2-service-verification {
   min-height: 20px;
   color: var(--settings-muted);
   font-size: 12px;
+}
+/* 原版 `options-v2.css:854-855`：验证结果的成败配色。 */
+.settings-v2-service-verification[data-state='error'] {
+  color: var(--settings-error);
+}
+.settings-v2-service-verification[data-state='success'] {
+  color: var(--settings-success);
 }
 body.settings-v2-body .settings-v2-translation-service-card > .settings-v2-service-select > span {
   font-weight: 500;
@@ -5157,35 +5172,36 @@ body.settings-v2-body .settings-v2-ai-refined-card .settings-v2-ai-refined-enabl
    但页总高少 **64**（= 2×32 段间距）；划词页少 **128**（= 4×32）。
    ⚠️ 段本身的 `padding/margin/border` 已由各 `-block` / `> .settings-v2-section`
    规则归零，间距**只由这一层的 gap** 提供。 */
-/* ⚠️ 我方 panel 的类名是 `settings-v2-mouse-hover-page`（不是原版的
-   `settings-v2-hover-page`），且默认 `display:block` ⇒ 两条都要写，
-   并用更高特异性覆盖 block。 */
+/* ⚠️ 2026-12-09（F-345）：panel 类名已改为与原版一致的
+   `settings-v2-hover-page` / `settings-v2-selection-page`
+   （生成处见 `options-modern/index.ts` 的 `PAGE_CLASS_ALIAS`），
+   不再需要 `-mouse-hover-page` / `-selection-translation-page` 这两条别名。
+   默认 `display:block` ⇒ 用更高特异性覆盖成 flex 列。 */
 body.settings-v2-body .settings-v2-hover-page,
-body.settings-v2-body .settings-v2-mouse-hover-page,
 body.settings-v2-body .settings-v2-selection-page {
   display: flex !important;
   flex-direction: column;
   gap: 32px;
 }
 
-/* 划词页的 5 个段实际挂在 `div.settings-v2-panel.settings-v2-selection-translation-page`
+/* 划词页的 5 个段实际挂在 `div.settings-v2-panel.settings-v2-selection-page`
    的 `content-column-inner`（`display:contents`）里 ⇒ panel 本身必须是
    flex 列，否则 `gap` 无处生效（实测页高 805 vs 原版 933，差 4×32）。 */
 /* 段在 `panel > section.section > .settings-v2-content-column-inner` 里。
    ⚠️ 只让**外层 section** 变 `contents`；`content-column-inner` 必须保持
    `display:flex`（它自己带 `gap:32px`）—— 把它也设成 contents 会让 gap 失效
    （实测两次都是 805，段间 0 间距）。 */
-body.settings-v2-body .settings-v2-panel.settings-v2-selection-translation-page > section.section {
+body.settings-v2-body .settings-v2-panel.settings-v2-selection-page > section.section {
   display: contents !important;
 }
 body.settings-v2-body
-  .settings-v2-panel.settings-v2-selection-translation-page
+  .settings-v2-panel.settings-v2-selection-page
   .settings-v2-content-column-inner {
   display: flex !important;
   flex-direction: column;
   gap: 32px;
 }
-body.settings-v2-body .settings-v2-panel.settings-v2-selection-translation-page {
+body.settings-v2-body .settings-v2-panel.settings-v2-selection-page {
   display: flex !important;
   flex-direction: column;
   gap: 32px;
@@ -5195,7 +5211,7 @@ body.settings-v2-body .settings-v2-panel.settings-v2-selection-translation-page 
    （实测 `#about` 页上它仍是 732×933、`visible: true`）。
    F-222 当时只给 `basic-page` 的子选择器补了例外，漏了这一条。
    ⇒ 补同特效性的 `[hidden]` 例外。 */
-body.settings-v2-body .settings-v2-panel.settings-v2-selection-translation-page[hidden] {
+body.settings-v2-body .settings-v2-panel.settings-v2-selection-page[hidden] {
   display: none !important;
 }
 
