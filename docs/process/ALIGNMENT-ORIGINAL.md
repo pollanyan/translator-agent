@@ -26877,3 +26877,44 @@ elementFromPoint(100,400) 的 computed background
 - 状态机四项 + 刷新持久化 + 服务下拉选择持久化：实测通过。
 - `npm run typecheck` / `typecheck:worker` 通过；
   `tests/entry/options-advanced-wiring.test.ts` + `options-config-alignment.test.ts` 30/30。
+
+
+## F-346 · 「划词翻译」页整页对账（2026-12-09 v0.0.424）
+
+方法同 F-345：原版 `original-1354` / 我方 `dist` 同窗口逐段导出，比 rect / className /
+`aria-disabled` / `fieldset.disabled` / computed opacity，再截图像素 diff。
+
+### 已修
+
+| # | 项 | 原版 | 修复前 |
+|:--|:--|:--|:--|
+| 1 | 禁用态选择器 | 段节点 `data-settings-target` | 代码查 `data-v2-card-group`（不存在）⇒ 永不命中 |
+| 2 | 禁用范围 | service / trigger-mode / rules / auto-read 四段 | 只写了 usage/rules，且不生效 |
+| 3 | `.selection-block.is-disabled` CSS | `opacity:.5`（`:888`） | 缺 |
+| 4 | `a[aria-disabled=true]` | `pointer-events:none`（`:917`） | 缺 |
+| 5 | 段类名 | `settings-v2-section …` | builder 段漏 `settings-v2-section` |
+| 6 | 服务卡类名 | `settings-v2-service-card` | `settings-v2-scene-card` |
+| 7 | 使用方式卡 | 无 `selection-card` | 多一个 |
+| 8 | 服务段 target | 在 `section` 上 | 在卡内 select 容器上 |
+| 9 | 服务 span | 当前翻译服务： | 翻译服务 |
+| 10 | 服务说明 | AI 大模型说明（serviceDescription） | 另一条文案 |
+| 11 | 规则链接类名 | `--neutral` + `selection-action` | 缺两者 |
+| 12 | 规则说明块 | `min-width:0`，p 收缩 288 | 多 `flex:1`，p 600 |
+| 13 | 测试按钮 | `--neutral` | 缺 |
+
+### 状态机（原版 `r7e()`，`options_v2.js:4287183`）
+
+- `m = enable`；`D = m ? "" : " is-disabled"` → **四段**（service / trigger-mode / rules / auto-read）
+- `p = !isReady || isSaving || verifying || !m` → 四段 `aria-disabled`；
+  trigger-mode / auto-read 的 `fieldset[disabled]=p`；service 的 `disabled:p` 传给选择器
+- 规则卡：「翻译规则」链接 `aria-disabled=p` + `pointer-events:none`
+
+真机验证：关 → 四段 `aria=true`、opacity .5、两处 fieldset disabled；开 → 全部恢复；
+服务下拉「谷歌翻译」保存 + 测试服务返回成功文案。
+
+### 有意差异
+
+1. 服务显示名（`免费翻译服务（自动选择）` vs `微软翻译（跟随网页翻译）`）——服务目录模型差异，
+   与 F-345 同源（D-012）。
+2. 服务下拉内的品牌图标 `<img>` —— 按 SPEC A.5 不搬运。
+3. 截图像素 diff 3821 中剩余的淡色差异来自图标形状/字体抗锯齿与上述两处。

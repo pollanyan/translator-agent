@@ -4,6 +4,43 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.424 — 2026-12-09
+
+继续按 F-345 的方法对「划词翻译」页整页对账（真机双侧逐段 rect/类名/属性 + 截图像素 diff）。
+
+- **F-346 禁用态静默失效（与 F-345 同源）**：`syncSelectionTriggerRows()` 按
+  `[data-v2-card-group="selection-translation.usage"]` 找卡片，但静态段只带
+  `data-settings-target` ⇒ 循环全部 `continue`。真机：原版关掉开关后
+  service/trigger-mode/rules/auto-read 四段 `is-disabled` + `aria-disabled="true"`、
+  opacity 0.5、两处 `fieldset[disabled]`；我方 `aria=null`、opacity 1、可交互。
+  改为按 target 取段，并补齐 auto-read 与 service（原版 `r7e()` 的 `D`/`p` 同时作用于
+  四段，`options_v2.js:4287183-4287300`）。
+- **CSS 缺 `.settings-v2-selection-block.is-disabled{opacity:.5}`**（原版
+  `options-v2.css:888`）+ `transition:opacity .2s`（:887）+
+  `a[aria-disabled="true"]{pointer-events:none}`（:917）—— 全部补齐。
+- **段/卡类名**：builder 生成的段缺 `settings-v2-section`（原版
+  `section.settings-v2-section.settings-v2-selection-block`）；服务卡误用
+  `settings-v2-scene-card`（原版 `settings-v2-service-card`）；「使用方式」卡多一个
+  `settings-v2-selection-card`（原版没有）。
+- **服务段的 target/aria 位置**：原版在 `section` 上；我方写在卡内
+  `div.settings-v2-service-select` 上 ⇒ `is-disabled` 永远不命中。
+- **服务段文案**：span 由「翻译服务」改为「当前翻译服务：」
+  （`settingsV2.selection.currentService`）；说明文字改为原版的
+  「划词翻译会将选中的词句发送给 AI 大模型…」（`settingsV2.selection.serviceDescription`，
+  此前误用了另一条）。
+- **「翻译规则」链接**：补 `settings-v2-action--neutral` + `settings-v2-selection-action`
+  （原版真机 82×40 类名组合）；禁用时 `aria-disabled=true` 且 CSS 禁止点击。
+- **规则卡左侧说明块**：我方 CSS 多加 `flex:1` ⇒ `<p>` 被拉成 600 宽，
+  原版只有 `min-width:0`、按 max-content 收缩为 288（`options-v2.css:915`）。
+- **测试服务按钮**补 `settings-v2-action--neutral`（与悬停页一致）。
+
+验证（1600×1200 真机）：五段 rect 与类名与原版**逐项相等**
+（enabled 732×116 / service 732×135 / trigger-mode 732×281 / rules 732×114 /
+auto-read 732×159，内部 select 554×34、测试组 104×40、规则链接 1172×40、说明块 p 288）；
+像素差 3821（几乎全在服务名/图标一处）。行为实测：关→四段 0.5+aria+fieldset、
+开→全部恢复；服务下拉换「谷歌翻译」保存成功；「测试服务」返回
+「谷歌翻译 服务可用，译文示例：你好世界」。版本 0.0.423 → 0.0.424（四处一致）。
+
 ## 0.0.423 — 2026-12-09
 
 用户：「鼠标悬停页好多不一致」。用整改基本设置同一套方法（真机逐元素导出 + 逐行对账 +

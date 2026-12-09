@@ -3709,9 +3709,13 @@ body.settings-v2-body .settings-v2-selection-rules-card {
   align-items: center;
   gap: 16px;
 }
-body.settings-v2-body .settings-v2-selection-rules-card > .row,
-body.settings-v2-body .settings-v2-selection-rules-card > div:not(.settings-v2-scene-card) {
+body.settings-v2-body .settings-v2-selection-rules-card > .row {
   flex: 1;
+  min-width: 0;
+}
+/* 原版 `options-v2.css:915` 只有 `min-width:0`（无 `flex:1`）：
+   左侧说明块按 max-content 收缩 ⇒ 真机 p 宽 288；加 `flex:1` 会被拉成 600。 */
+body.settings-v2-body .settings-v2-selection-rules-card > div:not(.settings-v2-scene-card) {
   min-width: 0;
 }
 
@@ -4155,6 +4159,17 @@ body.settings-v2-body .settings-v2-selection-block {
   margin: 0;
   padding: 0;
   border: 0;
+  /* 原版 `options-v2.css:887`：`.settings-v2-selection-block { transition:opacity .2s ease }` */
+  transition: opacity 0.2s ease;
+}
+/* 原版 `options-v2.css:888`：`.settings-v2-selection-block.is-disabled { opacity:.5 }`。
+   ⚠️ 2026-12-09（F-345 同类）：此前完全缺这条 ⇒ 划词页禁用态不变灰。 */
+body.settings-v2-body .settings-v2-selection-block.is-disabled {
+  opacity: 0.5;
+}
+/* 原版 `options-v2.css:917`：`.settings-v2-selection-block a[aria-disabled="true"]{pointer-events:none}` */
+body.settings-v2-body .settings-v2-selection-block a[aria-disabled='true'] {
+  pointer-events: none;
 }
 body.settings-v2-body .settings-v2-hover-block {
   margin: 0;

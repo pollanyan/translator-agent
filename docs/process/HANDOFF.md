@@ -10,7 +10,14 @@
 >   `body` 口径按「页面上是否已有 `main` 首轮留下的 `[default-translate]`」
 >   决定保留还是清空排除表；`body` 分支不再清属性。详见 ALIGNMENT **F-313**。
 >
-> - 版本 **0.0.423**；`check` **13 步**全绿；
+> - 版本 **0.0.424**；`check` **13 步**全绿；
+>
+> - **v0.0.424「划词翻译」页整页对账（F-346）**：禁用态同 F-345 的静默失配
+>   （`data-v2-card-group` 不存在）⇒ 四段 `is-disabled`/`aria-disabled`/`fieldset[disabled]`
+>   从未生效；补 `.settings-v2-selection-block.is-disabled{opacity:.5}` 与链接
+>   `pointer-events:none`；段/卡类名、服务段 target 位置、服务文案（当前翻译服务：/AI 说明）、
+>   规则链接类名与说明块宽度（p 288）全部对齐。真机五段 rect/类名与原版逐项相等，
+>   像素差 3821（仅服务名/图标）；开关、服务选择、测试服务实测通过。
 >
 > - **v0.0.423「鼠标悬停」页整页对账（F-345）**：禁用态选择器指向不存在的
 >   `data-v2-card-group` ⇒ `is-disabled`/`aria-disabled`/`fieldset[disabled]` 从未生效；

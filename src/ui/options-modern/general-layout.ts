@@ -1566,8 +1566,15 @@ function enableCardTitle(key: string): string | null {
  * `*-block` 的边距都是 0，间距由场景容器的 `gap` 统一给。
  */
 function sceneSectionClass(key: string): string {
-  if (key.startsWith('selection-translation.')) return 'settings-v2-selection-block'
-  if (key.startsWith('mouse_hover.')) return 'settings-v2-hover-block'
+  // 原版场景段**同时**带 `settings-v2-section` 与页级 block 类：
+  // `section.settings-v2-section.settings-v2-selection-block` /
+  // `…settings-v2-hover-block`（真机 outerHTML + `options-v2.css:883/887`）。
+  // 旧注释担心 `activate()` 按 `settings-v2-section` 隐藏，实测它只按
+  // `.settings-v2-panel[data-section]` 切换（`index.ts:1218`）⇒ 可安全补齐。
+  if (key.startsWith('selection-translation.')) {
+    return 'settings-v2-section settings-v2-selection-block'
+  }
+  if (key.startsWith('mouse_hover.')) return 'settings-v2-section settings-v2-hover-block'
   return 'settings-v2-section'
 }
 
@@ -1736,7 +1743,7 @@ export function groupSectionCards(
       const scene = createEl(
         'div',
         isService
-          ? 'settings-v2-scene-card settings-v2-translation-service-card'
+          ? 'settings-v2-service-card settings-v2-translation-service-card'
           : `settings-v2-scene-card ${sceneCardClass(spec.key)}`,
       )
       scene.dataset.v2CardGroup = spec.key
@@ -1768,17 +1775,25 @@ export function groupSectionCards(
           // `querySelector('[data-settings-target="…"]')` 返回 null
           // ⇒ 点搜索结果不滚动、不高亮（原版 `En()` 静默 no-op 同理）。
           // ⇒ 把行上的 target 迁移到新的 wrap 上（其余属性保持原样）。
+          // ⚠️ 2026-12-09（F-345 同类）：原版 target / aria-disabled / is-disabled
+          //   都在**段**（`section.settings-v2-translation-service-setting`）上
+          //   （真机 outerHTML），不在卡内的 select 容器上。此前写在 `wrap` 上
+          //   ⇒ 禁用态永远找不到段节点。
           const rowTarget = row.dataset.settingsTarget ?? row.getAttribute('data-settings-target')
-          if (rowTarget) wrap.setAttribute('data-settings-target', rowTarget)
+          if (rowTarget) {
+            card.setAttribute('data-settings-target', rowTarget)
+            card.tabIndex = -1
+          }
           const copy = row.querySelector<HTMLElement>('.settings-v2-general-copy')
           const select = row.querySelector<HTMLElement>('.settings-v2-select')
           if (copy) {
             // 原版 `> span { font-weight:500 }` 只放标题，说明进 verification。
-            const strong = copy.querySelector('strong')
             const span = createEl('span')
-            span.textContent = strong?.textContent ?? copy.textContent ?? ''
-            const key = strong?.getAttribute('data-i18n') ?? null
-            if (key) span.setAttribute('data-i18n', key)
+            // 原版服务卡里的 span 恒为「当前翻译服务：」
+            // （`settingsV2.selection.currentService` / `…common.currentService`，
+            //  `entry.js:121306` 的 `label` 参数），不是行标题「翻译服务」。
+            span.textContent = t('ui_4b81846f')
+            span.setAttribute('data-i18n', 'ui_4b81846f')
             wrap.appendChild(span)
           }
           if (select) wrap.appendChild(select)
@@ -1796,7 +1811,7 @@ export function groupSectionCards(
           grp.appendChild(verify)
           const verifyBtn = createEl(
             'button',
-            'settings-v2-action settings-v2-action--regular settings-v2-service-verify-button',
+            'settings-v2-action settings-v2-action--neutral settings-v2-action--regular settings-v2-service-verify-button',
           )
           ;(verifyBtn as HTMLButtonElement).type = 'button'
           verifyBtn.dataset.serviceVerify = scene.dataset.v2CardGroup ?? ''

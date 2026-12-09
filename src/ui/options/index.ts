@@ -3840,24 +3840,48 @@ function syncSelectionTriggerRows(): void {
   const shortcut = document.getElementById('sel-shortcut') as HTMLSelectElement | null
   if (shortcut && isShortcut) shortcut.value = mode
 
-  // 划词翻译未启用 ⇒ 「使用方式」「规则与例外」两张卡变灰。
-  // 原版 `options_v2/entry.js:126274`：`let D = m ? "" : " is-disabled"`，
-  // 其中 `m = config.generalRule.selectionTranslation?.enable || false`（`:126238`）。
-  // ⚠️ **只有这两张卡用 `D`**（`:126350` trigger-mode、`:126497` rules）；
-  //   「翻译服务」卡用的是 `disabled: p`（`p = g || !m`，还含 `isReady/isSaving`，
-  //   见 `:126237` + `:126284`），「结果行为」用的是自己的 `disabled` prop
-  //   ⇒ 不能一并按 enable 态禁用，否则原版允许「未启用时先配服务」的路径被堵死。
+  // 划词翻译未启用 ⇒ 场景段变灰/禁用（照抄原版 `r7e()`，`options_v2.js:4287183`）：
+  //   `m = selectionTranslation?.enable || false`
+  //   `D = m ? "" : " is-disabled"`         → 段上的 `is-disabled`（trigger-mode / rules / auto-read）
+  //   `p = !isReady || isSaving || verifying || !m` → 段上的 `aria-disabled`
+  //   `fieldset[disabled]={p}`              → trigger-mode / auto-read 的 fieldset
+  //   服务段由 `bu` 组件拼 `is-disabled` 并接收 `disabled:p`（维护 `self` 的开关键仍可用）。
+  // ⚠️ 2026-12-09（F-345 同类）：此前用 `[data-v2-card-group="selection-translation.usage"]`
+  //   去找卡片，但 HTML 里静态段只带 `data-settings-target` ⇒ 循环全部 `continue`，
+  //   禁用态一次都没生效（真机 `aria-disabled=null`、opacity=1）。
   const enabled = selEnable.checked
-  for (const key of ['selection-translation.usage', 'selection-translation.rules']) {
-    const card = document.querySelector<HTMLElement>(`[data-v2-card-group="${key}"]`)
-    if (!card) continue
-    card.classList.toggle('is-disabled', !enabled)
-    card.setAttribute('aria-disabled', String(!enabled))
-    for (const control of card.querySelectorAll<HTMLElement>('select, input, button')) {
-      // 「启用划词翻译」开关本身在标题卡里，不在这些卡内，无需排除。
-      control.toggleAttribute('disabled', !enabled)
-    }
+  const disabled = !enabled
+  const target = (name: string) =>
+    document.querySelector<HTMLElement>(`[data-settings-target="selection-translation.${name}"]`)
+
+  for (const name of ['trigger-mode', 'rules', 'auto-read', 'service']) {
+    const sec = target(name)
+    if (!sec) continue
+    sec.classList.toggle('is-disabled', disabled)
+    sec.setAttribute('aria-disabled', String(disabled))
   }
+
+  // 原版 `fieldset` 的 `disabled:p`（`entry.js:4290163` trigger-mode、
+  // `:4293826` auto-read）；「规则与例外」是 `div`，没有 fieldset。
+  for (const name of ['trigger-mode', 'auto-read']) {
+    const sec = target(name)
+    sec?.querySelectorAll<HTMLFieldSetElement>('fieldset').forEach((fs) => {
+      fs.disabled = disabled
+    })
+  }
+
+  // 服务段：原版把 `disabled:p` 传给服务选择器组件（trigger 按钮 disabled）。
+  const svcTrigger = target('service')?.querySelector<HTMLButtonElement>(
+    '.settings-v2-select-trigger',
+  )
+  if (svcTrigger) svcTrigger.disabled = disabled
+  const selServiceEl = document.getElementById('sel-service') as HTMLSelectElement | null
+  if (selServiceEl) selServiceEl.disabled = disabled
+
+  // 规则卡：「翻译规则」链接 `aria-disabled` + 禁止点击
+  // （原版 `entry.js:4293580`：`aria-disabled:p, onClick -> p && e.preventDefault()`；
+  //   CSS `options-v2.css:917` 还有 `pointer-events:none`）。
+  document.getElementById('sel-rules-link')?.setAttribute('aria-disabled', String(disabled))
 }
 
 /**
