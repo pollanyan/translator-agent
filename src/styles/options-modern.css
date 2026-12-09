@@ -2713,28 +2713,70 @@ body.settings-v2-body .settings-v2-style-popover .theme-vars-body {
   align-items: stretch;
   padding: 0;
 }
-/* 「更多译文样式」= 原版底部抽屉（`options-v2.css:369-372`）：
-     `.settings-v2-drawer.settings-v2-style-drawer .settings-v2-drawer-panel {
-        width:100%; height:auto; max-height:90dvh;
-        border-top:1px solid var(--settings-border); border-left:0;
-        border-radius:16px 16px 0 0; box-shadow:0 -6px 16px rgb(0 0 0/8%) }`
-   ⇒ 从视口底部整宽升起、铺满内容区，而不是 420 宽的小浮层（F-342）。 */
-body.settings-v2-body .settings-v2-style-popover.is-drawer-fill {
+/* 「更多译文样式」= 原版 **右侧抽屉**（`XSt()` + `Kn`）。
+   ⚠️ 2026-12-09（F-342 更正）：上一版抄错了组件 ——
+   `options-v2.css:369-372` 的 `.settings-v2-style-drawer`（底部整宽）是
+   `mv()` 在**窄屏**（`matchMedia('(max-width: 600px)')`）下的降级形态；
+   桌面端「更多译文样式」用的是 `settings-v2-translation-style-drawer`：
+
+   ```css
+   /* options-v2.css:455 */
+.settings-v2-drawer {
   position: fixed;
-  top: auto;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+}
+/* :461 */
+.settings-v2-drawer-content-wrapper {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: flex-end;
+} /* ← 贴右 */
+/* :462 */
+.settings-v2-drawer-panel {
+  height: 100dvh;
+  border-left: 1px solid var(--settings-border);
+  box-shadow:
+    -6px 0 16px rgb(0 0 0/8%),
+    -3px 0 6px rgb(0 0 0/5%);
+}
+/* options-v2-webpage.css:445 */
+.settings-v2-translation-style-drawer .settings-v2-drawer-panel {
+  width: min(609px, 100vw);
+}
+/* :454 */
+.settings-v2-translation-style-drawer-body {
+  padding: 24px 32px 32px;
+}
+```
+  ⇒
+  **贴右、贴顶（`top:0`，与工具栏无缝）、全高
+  `100dvh`、宽
+  609**。
+  此前我方做成「底部整宽、90dvh」，方向完全错（用户实测：
+  「原版总是弹在右边，顶部与浏览器工具栏之间未留空间」）。
+  */
+  body.settings-v2-body
+  .settings-v2-style-popover.is-drawer-fill {
+  position: fixed;
+  top: 0;
   right: 0;
   bottom: 0;
-  left: 0;
-  width: 100%;
+  left: auto;
+  width: min(609px, 100vw);
   max-width: none;
-  max-height: 90dvh;
-  padding: 24px;
+  height: 100dvh;
+  max-height: none;
+  padding: 24px 32px 32px;
   overflow-y: auto;
-  border-radius: 16px 16px 0 0;
-  border-top: 1px solid var(--settings-border);
+  border-radius: 0;
+  border-top: 0;
+  border-left: 1px solid var(--settings-border);
   box-shadow:
-    0 -6px 16px rgb(0 0 0 / 8%),
-    0 -3px 6px rgb(0 0 0 / 5%);
+    -6px 0 16px rgb(0 0 0 / 8%),
+    -3px 0 6px rgb(0 0 0 / 5%);
 }
 
 /*
@@ -3192,9 +3234,24 @@ body.settings-v2-body .settings-v2-style-font-error {
  * 实测（原版）：抽屉面板 544 宽、列表 gap 24、每项 81 高（heading 21 + 预览 60）。
  */
 body.settings-v2-body #p-theme-all-details {
-  width: min(609px, 100vw - 32px);
-  max-height: 90vh;
+  /* 原版右侧抽屉（`options-v2-webpage.css:445` + `options-v2.css:455-462`）：
+     贴右、贴顶（与浏览器工具栏/页面顶无缝）、全视口高、宽 609。 */
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: auto;
+  width: min(609px, 100vw);
+  height: 100dvh;
+  max-height: none;
   padding: 24px 32px 32px;
+  overflow-y: auto;
+  border-radius: 0;
+  border-top: 0;
+  border-left: 1px solid var(--settings-border);
+  box-shadow:
+    -6px 0 16px rgb(0 0 0 / 8%),
+    -3px 0 6px rgb(0 0 0 / 5%);
 }
 body.settings-v2-body #p-theme-all-details .settings-v2-translation-style-list {
   display: flex;

@@ -46,8 +46,46 @@
 /** 兜底字体（原版 `QP`）。 */
 export const FALLBACK_FONT = 'Arial'
 
+/**
+ * ⚠️ 2026-12-09（F-343 续）：**必须缓存**。
+ *
+ * CPU profile 实测（真机 Edge，`loadGeneral()` 期间）：
+ *   `getImageData` **88.3ms**（native，占整个 119ms 长任务的 74%），
+ *   来源是 `buildFontItems()` → 26 × `isFontSupported()` → 每个再算 26 次
+ *   `renderPixels(FALLBACK_FONT, 'at')` + 1 次自身字体 ⇒ **52 次 `getImageData`**。
+ *
+ * 兜底字体的像素对 26 次调用是完全相同的常量；每个字体的 `isFontSupported`
+ * 在同一浏览器会话内也不会变（装字体要重启）。缓存后重置路径上直接是 0 次。
+ *
+ * 语义不变：仍是「渲染像素比对」（原版 `jm()` / `tae()` 的算法），
+ * 只是不再重复算同一份数据。
+ */
+const pixelCache = new Map<string, number[]>()
+const supportCache = new Map<string, boolean>()
+
+/**
+ * 清空缓存（**只给单测用**）。
+ *
+ * 生产环境不需要：字体装了要重启浏览器，同一会话内结果恒定。
+ * 但单测会在同一个进程里 stub 出不同的 canvas 行为，必须能重置，
+ * 否则前一个用例的 `SimSun → true` 会污染后一个期望 `false` 的用例。
+ */
+export function resetFontCaches(): void {
+  pixelCache.clear()
+  supportCache.clear()
+}
+
 /** 渲染样本文字并返回非零像素（原版 `tae`）。 */
 function renderPixels(font: string, sample: string): number[] {
+  const cacheKey = `${font}\u0000${sample}`
+  const cached = pixelCache.get(cacheKey)
+  if (cached) return cached
+  const result = renderPixelsUncached(font, sample)
+  pixelCache.set(cacheKey, result)
+  return result
+}
+
+function renderPixelsUncached(font: string, sample: string): number[] {
   const width = sample.length * 12
   const height = 20
   const canvas = document.createElement('canvas')
@@ -72,12 +110,27 @@ function renderPixels(font: string, sample: string): number[] {
  * 字体清单会是空的，这正是原版在无 canvas 环境下的行为。
  */
 export function isFontSupported(font: string, sample = 'at'): boolean {
+  const cacheKey = `${font}\u0000${sample}`
+  const cached = supportCache.get(cacheKey)
+  if (cached !== undefined) return cached
+  let result = false
   try {
-    if (typeof font !== 'string') return false
-    if (!document.createElement('canvas').getContext('2d')) return false
-    if (font.toLowerCase() === FALLBACK_FONT.toLowerCase()) return true
-    return renderPixels(FALLBACK_FONT, sample).join('') !== renderPixels(font, sample).join('')
+    if (typeof font !== 'string') {
+      supportCache.set(cacheKey, false)
+      return false
+    }
+    if (!document.createElement('canvas').getContext('2d')) {
+      supportCache.set(cacheKey, false)
+      return false
+    }
+    if (font.toLowerCase() === FALLBACK_FONT.toLowerCase()) {
+      supportCache.set(cacheKey, true)
+      return true
+    }
+    result = renderPixels(FALLBACK_FONT, sample).join('') !== renderPixels(font, sample).join('')
   } catch {
-    return false
+    result = false
   }
+  supportCache.set(cacheKey, result)
+  return result
 }

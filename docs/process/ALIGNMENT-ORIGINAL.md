@@ -26655,3 +26655,90 @@ await loadGeneral()
 - `env -u MT_E2E npm run check` **exit=0**（13 步）。
 - 版本 0.0.419 → 0.0.420（`package.json` / `public/manifest.json` /
   `dist/manifest.json` / `package-lock.json` 四处一致）。
+
+## F-342 更正 / F-343 续（2026-12-09 v0.0.421）
+
+用户复查 v0.0.420 后反馈「重置后灰屏只是稍微好一点」「更多译文样式方向不对」。
+
+### F-343 续 · 灰屏的真因是 canvas `getImageData`
+
+v0.0.420 用 `rAF` 让步只让灰帧变短，没解决。这次改用 **CPU profile**
+（`Profiler.setSamplingInterval(100)`）抓重置期间的 self time：
+
+| 函数 | 来源 | self time |
+|---|---|---|
+| **`getImageData`** | **(native)** | **88.3 ms** |
+| `(program)` | (native) | 33.4 ms |
+| `renderPixels` | options.js:21512 | 3.5 ms |
+
+`longtask` 同时报 **119 ms**（有头真机）。⇒ 真因是
+`shared/font-support.ts` 的 `isFontSupported()`：`buildFontItems()` 对 26 个字体
+逐个调用，每次内部都重算 `renderPixels(FALLBACK_FONT,'at')` + 自身字体
+⇒ **52 次 canvas `getImageData`**，全部落在同一个宏任务里。
+
+原版算法（`jm()` / `tae()`）本身就是「渲染像素比对」，语义不能改；但：
+
+- 兜底字体的像素对 26 次调用**完全相同**（常量）
+- 同一浏览器会话内字体可用性不会变（装字体要重启）
+
+⇒ 加进程级缓存 `pixelCache` / `supportCache`，并导出 `resetFontCaches()`
+供单测重置（单测会在同进程里 stub 不同 canvas 行为）。
+
+真机复测：`longtask` **119 ms → 0**（`PerformanceObserver` 返回 `[]`）。
+
+附带两处收紧：
+- `renderFontList()` / `renderThemeVariableFields()` 加「浮层关闭就不重建」守卫；
+- 打开浮层时补一次重建（否则内容停在旧配置）。
+
+### F-342 更正 · 「更多译文样式」应是**右侧**抽屉
+
+v0.0.420 抄错了组件：
+
+| 组件 | CSS 位置 | 形态 | 何时用 |
+|---|---|---|---|
+| `.settings-v2-style-drawer` | `options-v2.css:369-372` | **底部**整宽、`max-height:90dvh`、`border-radius:16px 16px 0 0` | `mv()` 在 `matchMedia('(max-width:600px)')` 命中时的降级 |
+| `.settings-v2-translation-style-drawer` | `options-v2-webpage.css:445` + `options-v2.css:455-462` | **右侧**、全高、宽 609 | 桌面端「更多译文样式」（`XSt()`） |
+
+原版右侧抽屉的确切规则：
+```css
+.settings-v2-drawer { position:fixed; z-index:20; inset:0; width:100vw;
+  height:100dvh; max-height:none; padding:0; margin:0; overflow:clip; }
+.settings-v2-drawer-content-wrapper { position:absolute; inset:0; display:flex;
+  justify-content:flex-end; overflow:clip; pointer-events:none; }
+.settings-v2-drawer-panel { position:relative; display:flex; flex-direction:column;
+  height:100dvh; min-height:0; overflow:hidden; box-sizing:border-box;
+  pointer-events:auto; background:var(--settings-surface);
+  border-left:1px solid var(--settings-border);
+  box-shadow:-6px 0 16px rgba(0,0,0,.08), -3px 0 6px rgba(0,0,0,.05); }
+.settings-v2-translation-style-drawer .settings-v2-drawer-panel { width:min(609px,100vw); }
+.settings-v2-translation-style-drawer-body { padding:24px 32px 32px; }
+```
+⇒ **贴右、贴顶（`top:0`，与浏览器工具栏之间零空隙）、全高、宽 609、
+无圆角、左边框 + 左向阴影**。
+
+我方旧实现是「底部整宽、`max-height:90dvh`」——方向完全错。
+
+**特异性陷阱**：改成贴右后实测仍是 `left:591`（贴左）。原因是
+`body.settings-v2-body #p-theme-all-details`（**ID 选择器**，特异性 1-1-0）
+的 `width` / `max-height` / `padding` 压过 `.is-drawer-fill`（class，0-3-0）。
+必须直接改那条 ID 规则，不能只加 class。
+
+真机实测（视口 1200×900）：
+
+| 度量 | 原版 | v0.0.420 | v0.0.421 |
+|---|---|---|---|
+| `top` | 0 | 80 | **0** |
+| `left` | 591 | 0 | **591** |
+| `right` | 0 | 591 | **0** |
+| `bottom` | 0 | 200 | **0** |
+| `w` | 609 | 609 | **609** |
+| `h` | 900 | 720 | **900** |
+| `border-radius` | 0 | 16px 16px 0 0 | **0** |
+
+### 验证
+
+- CPU profile 前后：`longtask` 119ms → **0**。
+- screencast 复验：4 帧，`f000` 遮罩 → `f001` 起内容，无整屏单色帧。
+- `tests/shared/font-support.test.ts` 4/4、`tests/entry/options-font-picker.test.ts` 6/6。
+- `env -u MT_E2E npm run check` exit=0。
+- 版本 0.0.420 → 0.0.421（四处一致）。

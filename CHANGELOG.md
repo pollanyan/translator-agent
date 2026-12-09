@@ -4,6 +4,37 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.421 — 2026-12-09
+
+用户复查 v0.0.420 后反馈两条仍未达标，继续追到**真因**：
+
+- **F-343 续（重置后灰屏「只是稍好一点」）**：v0.0.420 的 `rAF` 让步治标不治本。
+  这次用 **CPU profile** 定位到真凶 —— `getImageData` 单项 **88.3ms**（占 119ms
+  长任务的 74%），来源是 `shared/font-support.ts` 的 `isFontSupported()`：
+  `buildFontItems()` 对 26 个字体逐个调用，而每次内部都重算
+  `renderPixels(FALLBACK_FONT,'at')` + 自身字体 ⇒ **52 次 canvas `getImageData`**。
+  兜底字体的像素是常量、同会话内字体可用性也不变 ⇒ 加**进程级缓存**
+  （`pixelCache` / `supportCache`，并导出 `resetFontCaches()` 供单测重置）。
+  真机复测：`longtask` **119ms → 0**（`[]`）。
+  顺带给 `renderFontList()` / `renderThemeVariableFields()` 加「浮层关闭就不重建」
+  守卫，并在打开浮层时补一次重建（否则内容停在旧配置）。
+- **F-342 更正（「更多译文样式」方向做反了）**：v0.0.420 抄的是
+  `options-v2.css:369-372` 的 `.settings-v2-style-drawer` —— 那是 `mv()` 在
+  **窄屏**（`matchMedia('(max-width:600px)')`）下的**底部**降级形态。
+  桌面端「更多译文样式」走 `XSt()` 的 `settings-v2-translation-style-drawer`：
+  ```css
+  .settings-v2-drawer { position:fixed; inset:0; width:100vw; height:100dvh }   /* :455 */
+  .settings-v2-drawer-content-wrapper { display:flex; justify-content:flex-end } /* :461 贴右 */
+  .settings-v2-translation-style-drawer .settings-v2-drawer-panel { width:min(609px,100vw) } /* webpage:445 */
+  ```
+  ⇒ **贴右、贴顶（`top:0`，与工具栏无缝）、全高 `100dvh`、宽 609、无圆角、
+  左边框 + 左向阴影**。我方原来是「底部整宽 90dvh」，方向完全错。
+  另修一个特异性陷阱：`body.settings-v2-body #p-theme-all-details`（ID 选择器）
+  的 `width/max-height/padding` 会压过 `.is-drawer-fill` 的 class 规则，
+  必须直接改那条 ID 规则。
+  真机实测：`top:0 / left:591 / right:0 / bottom:0 / w:609 / h:900`（视口 1200×900）。
+- 版本 0.0.420 → 0.0.421（四处一致）。
+
 ## 0.0.420 — 2026-12-08
 
 用户实测反馈三条界面缺陷，全部按原版源码取证修复：

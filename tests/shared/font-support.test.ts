@@ -22,7 +22,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 
-import { FALLBACK_FONT, isFontSupported } from '../../src/shared/font-support.ts'
+import { FALLBACK_FONT, isFontSupported, resetFontCaches } from '../../src/shared/font-support.ts'
 
 /** 造一个「渲染结果由字体名决定」的假 canvas。 */
 function stubCanvas(render: (font: string) => number[]): void {
@@ -59,6 +59,9 @@ function stubCanvas(render: (font: string) => number[]): void {
 
 afterEach(() => {
   ;(globalThis as { __restoreDocument?: () => void }).__restoreDocument?.()
+  // ⚠️ 判定结果有进程级缓存（F-343 续：`getImageData` 88ms 的真凶），
+  // 每个用例的 canvas stub 不同 ⇒ 必须清缓存，否则前一个用例的结果会污染后续。
+  resetFontCaches()
 })
 
 describe('字体支持性判定（原版 jm）', () => {
