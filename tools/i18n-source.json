@@ -2176,8 +2176,8 @@
     "zh": "请检查您输入的字体名称是否正确，或确认该字体已在您的设备上安装。"
   },
   "ui_e4913889": {
-    "en": "Add Term",
-    "zh": "添加术语"
+    "en": "Create or edit a custom glossary",
+    "zh": "新建术语库"
   },
   "ui_e54f5340": {
     "en": "Translation scope",

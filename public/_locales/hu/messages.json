@@ -2236,8 +2236,8 @@
     "description": "请检查您输入的字体名称是否正确，或确认该字体已在您的设备上安装。"
   },
   "ui_e4913889": {
-    "message": "Add Term",
-    "description": "添加术语"
+    "message": "Create or edit a custom glossary",
+    "description": "新建术语库"
   },
   "ui_e54f5340": {
     "message": "Translation scope",

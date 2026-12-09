@@ -10,7 +10,14 @@
 >   `body` 口径按「页面上是否已有 `main` 首轮留下的 `[default-translate]`」
 >   决定保留还是清空排除表；`body` 分支不再清属性。详见 ALIGNMENT **F-313**。
 >
-> - 版本 **0.0.425**；`check` **13 步**全绿；
+> - 版本 **0.0.426**；`check` **13 步**全绿；
+>
+> - **v0.0.426「AI 术语库」页对账（F-348）**：页面级 flex+gap12 被
+>   `display:contents` 与 `[data-section]{display:block}` 吞掉（99/454 vs 111/478）；
+>   高亮卡误带 extraction-card 类（61 vs 93）；三行缺 `tabindex`/`form-copy`/
+>   `label.switch-row` 包裹；提取行缺 `padding:16px`（卡 218 vs 250）；
+>   新建按钮改「+ 新建术语库」。修复后结果段/两卡/行/选项区/目录卡 rect 与原版相等。
+>   表格编辑器与 Pro 徽标为已登记的数据模型/会员差异。
 >
 > - **v0.0.425「AI 专家」页对账（F-347）**：容器类名 `-ai-assistant-page`；
 >   页头 `<p data-i18n>` 覆盖了「了解用法」链接（改 span+span+a 三键）；

@@ -26958,3 +26958,36 @@ elementFromPoint(100,400) 的 computed background
 
 - 页头区域像素差 897（全部为字体抗锯齿）；行区域差异由上述 1/2 条派生。
 - `npm run typecheck` 通过；`verify:i18n` 595 键 0 死键 0 残留。
+
+
+## F-348 · 「AI 术语库」页对账（2026-12-09 v0.0.426）
+
+### 已修
+
+| # | 项 | 原版 | 修复前 |
+|:--|:--|:--|:--|
+| 1 | 页级 gap 12 | `options-v2.css:604` 页面容器 flex+gap:12 | 两处各缺 12（99/454 vs 111/478） |
+| 2 | 高亮卡类名 | `settings-v2-form-card` | 误带 `terms-extraction-card`（padding:0）⇒ 61 高 |
+| 3 | 高亮行 | row 698×59、copy.form-copy 500、`label.switch-row` 1217 | 行 730 宽、裸 input 1233 |
+| 4 | 提取行 padding | `terms-extraction-card > .form-row{padding:16px}` ⇒ 91 / 卡 250 | 59 / 卡 218 |
+| 5 | 行 tabindex | 各行 `tabindex="-1"` | 无 |
+| 6 | 新建按钮 | 「+ 新建术语库」（`terms.manageCustom`） | 「添加术语」 |
+
+真机修复后：结果段 732×355 @111，卡 93/250 @111/216，高亮行 698×59（copy 549×500，
+label 1217×30×18），提取行 730×91，选项区 730×157，目录卡 732 @478 —— 与原版相等。
+
+### 未对齐（有意）
+
+1. **我的术语库仍是表格编辑器**：原版每个术语库是独立对象（行 + 编辑 + 启用开关，
+   identity `<a href="#terms/<id>">`）；我方术语是一张本地对照表
+   （`generalRule.glossaries`，原版 legacy 同结构）⇒「+ 新建术语库」降级为添加术语行。
+   已登记（F-098 §3）。
+2. **内置术语库行无开关**：同上数据模型（整表启用）。
+3. **智能提取术语的 Pro 徽标 /「仅会员可用」/ tooltip**：SPEC §4.5 不设会员门槛 ⇒ 不摆。
+4. 内置目录列表来源：原版远端 `assets.immersivetranslate.cn/static/terms/meta/index.json`
+   （36 条）；我方同源 + 本机缓存，措辞差异属缓存语言字段。
+
+### 验证
+
+- rect 逐项相等（上表）；截图像素差集中在表格 vs 行列表 + Pro 徽标区域（均为登记差异）。
+- `npm run typecheck` 通过；`verify:i18n` 595 键 0 死键 0 残留；映射表已重建（416 条精确匹配）。

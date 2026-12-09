@@ -1691,23 +1691,26 @@
               data-settings-target="terms.result-behavior"
               tabindex="-1"
             >
-              <div class="settings-v2-form-card settings-v2-terms-extraction-card">
+              <div class="settings-v2-form-card">
                 <div
                   class="settings-v2-form-row settings-v2-switch-setting"
                   data-settings-target="terms.highlights"
+                  tabindex="-1"
                 >
-                  <span>
+                  <span class="settings-v2-form-copy">
                     <strong data-i18n="ui_857e0b9d">显示已生效术语</strong>
                     <small data-i18n="ui_e70cf391"
                       >开启后，在译文中高亮显示已生效的术语；仅在双语模式下显示高亮，不影响术语提取和应用。</small
                     >
                   </span>
-                  <input
-                    type="checkbox"
-                    id="p-terms-self"
-                    role="switch"
-                    aria-label="显示已生效术语"
-                  />
+                  <label class="settings-v2-switch-row">
+                    <input
+                      type="checkbox"
+                      id="p-terms-self"
+                      role="switch"
+                      aria-label="显示已生效术语"
+                    />
+                  </label>
                 </div>
               </div>
               <!-- 原版 `entry.js:132670-132740`：第二卡「智能提取术语」+ 两个选项。
@@ -1717,8 +1720,9 @@
                 <div
                   class="settings-v2-form-row settings-v2-switch-setting"
                   data-settings-target="terms.smart-extraction"
+                  tabindex="-1"
                 >
-                  <span>
+                  <span class="settings-v2-form-copy">
                     <strong data-i18n="ui_10ffe321">智能提取术语</strong>
                     <small data-i18n="ui_3dc50c5e"
                       >AI
@@ -1731,33 +1735,38 @@
                        `configurePreferences`）。该开关写了配置但**无消费端**，
                        属「假对齐」（skill 的第三种：写了配置但消费端不认）⇒
                        与「免费引擎不弹假配置窗」同一处置：禁用 + 如实标注。 -->
-                  <input
-                    type="checkbox"
-                    id="p-terms-extraction"
-                    role="switch"
-                    disabled
-                    title="当前版本未实现文章级术语提取，此开关暂不可用"
-                  />
+                  <label class="settings-v2-switch-row">
+                    <input
+                      type="checkbox"
+                      id="p-terms-extraction"
+                      role="switch"
+                      disabled
+                      title="当前版本未实现文章级术语提取，此开关暂不可用"
+                    />
+                  </label>
                 </div>
                 <div class="settings-v2-terms-extraction-options">
                   <div
                     class="settings-v2-form-row settings-v2-switch-setting"
                     data-settings-target="terms.extraction-results"
+                    tabindex="-1"
                   >
-                    <span>
+                    <span class="settings-v2-form-copy">
                       <strong data-i18n="ui_3d865862">显示提取结果</strong>
                       <small data-i18n="ui_ebb20864"
                         >开启后，仅在双语模式下显示页面译文中的 AI
                         自动提取术语。此设置不影响术语提取、应用及侧边栏结果。</small
                       >
                     </span>
-                    <input
-                      type="checkbox"
-                      id="p-terms-extraction-results"
-                      role="switch"
-                      disabled
-                      title="当前版本未实现文章级术语提取，此开关暂不可用"
-                    />
+                    <label class="settings-v2-switch-row">
+                      <input
+                        type="checkbox"
+                        id="p-terms-extraction-results"
+                        role="switch"
+                        disabled
+                        title="当前版本未实现文章级术语提取，此开关暂不可用"
+                      />
+                    </label>
                   </div>
                   <div class="settings-v2-form-row" data-settings-target="terms.extraction-sites">
                     <span class="settings-v2-form-copy">
@@ -1795,9 +1804,9 @@
                       type="button"
                       class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
                       id="p-terms-add"
-                      data-i18n="ui_e4913889"
                     >
-                      添加术语
+                      <span aria-hidden="true">+ </span
+                      ><span data-i18n="ui_e4913889">新建术语库</span>
                     </button>
                   </div>
                   <div class="settings-v2-catalog-status">

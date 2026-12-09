@@ -4,6 +4,42 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.426 — 2026-12-09
+
+「AI 术语库」页对账（F-348）。
+
+- **页面级间距**：原版 `.settings-v2-terms-page{display:flex;flex-direction:column;
+  gap:12px}`（`options-v2.css:604`）。我方内层 `settings-v2-contents` 是
+  `display:contents`，且面板被 `:1010` 的 `[data-section]{display:block}` 压住 ⇒
+  页头→结果行为、结果行为→目录卡两处各缺 12px（真机 section 顶 99 vs 111、
+  目录卡 454 vs 478）。规则改为命中
+  `.settings-v2-panel.settings-v2-terms-page[data-section]`（更高特异性）。
+- **「显示已生效术语」卡类名**：误带 `settings-v2-terms-extraction-card`
+  （该类是「智能提取术语」卡的 padding:0 变体）⇒ 卡 61 高而非 93。移除。
+- **行结构补全**：三行补 `tabindex="-1"`、copy 补 `settings-v2-form-copy`、
+  开关补原版的 `label.settings-v2-switch-row` 包裹（此前是裸 input，右侧位置
+  1217 vs 1233、竖向基线也差 3px）。
+- **「智能提取术语」行内边距**：原版 `.terms-extraction-card > .form-row{padding:16px}`
+  （`options-v2.css:641`）⇒ 行 91（16+59+16）、卡 250；我方漏这条 ⇒
+  行 59、卡 218（整段少 32）。
+- **「+ 新建术语库」**：文案原为「添加术语」；按原版 `settingsV2.terms.manageCustom`
+  改「新建术语库」，`+ ` 作为独立文本节点（避免被 `data-i18n` 的 textContent 覆盖）。
+
+真机验证（1600×1200）：页头 732×67、结果段 732×355 @111、两卡 93/250 @111/216、
+高亮行 698×59（copy 500 + label 1217）、提取行 730×91、选项区 157、
+目录卡 732×@478 —— 与原版**逐项相等**。
+
+### 未对齐（已登记）
+
+- 原版每行「编辑 + 术语库开关」，行 identity 是 `<a href="#terms/<id>">`；
+  我方术语是**一张本地对照表**（原版 legacy 同结构）⇒「我的术语库」仍是表格编辑器，
+  内置行只有「编辑」没有逐库开关（ALIGNMENT F-098 §3 已登记数据模型降级）。
+- 原版「智能提取术语」带 Pro 徽标 + 「仅会员可用」提示 + tooltip 包裹；
+  按 SPEC §4.5 不设会员门槛 ⇒ 保持无徽标/无 tooltip 的可直接使用形态。
+- 说明文字差异（本机 vs 已安装措辞）随内置目录来源不同。
+
+版本 0.0.425 → 0.0.426（四处一致）。
+
 ## 0.0.425 — 2026-12-09
 
 继续逐页对账，这轮是「AI 专家」（F-347）。

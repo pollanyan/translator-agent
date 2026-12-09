@@ -5031,6 +5031,18 @@ body.settings-v2-body .settings-v2-catalog-actions > .settings-v2-catalog-button
    .settings-v2-terms-page .settings-v2-catalog-result .settings-v2-form-row { min-height:41px; padding:0 }
    ```
    真机实测原版该行 **59**（41 min-height + copy 两行 21+18+2 覆盖成 59）。 */
+/* 原版 `options-v2.css:604`：`.settings-v2-terms-page { display:flex;
+   flex-direction:column; gap:12px }` —— 页头 / 结果行为 / 目录卡之间各 12px。
+   我方页面内容是「legacy section → settings-v2-contents」两层 ⇒ 把 flex+gap
+   放在 contents 容器上（真机此前 header 底 99、section 顶 99，缺 12px）。 */
+/* ⚠️ 内层 `settings-v2-contents` 是 `display:contents`（参与外层布局）⇒
+   flex/gap 必须放在**页面容器**上（与原版同层级，`options-v2.css:604`）。 */
+/* ⚠️ 特异性要压过 `:1010` 的 `.settings-v2-panel[data-section]{display:block}`。 */
+body.settings-v2-body .settings-v2-panel.settings-v2-terms-page[data-section] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 body.settings-v2-body .settings-v2-terms-page .settings-v2-catalog-result {
   display: flex;
   flex-direction: column;
@@ -5054,6 +5066,15 @@ body.settings-v2-body
   gap: 0;
   padding: 0;
   overflow: visible;
+}
+/* 原版 `options-v2.css:641`：`.terms-page .terms-extraction-card > .form-row
+   { padding:16px }` —— 智能提取那一行 91 高（16+59+16）；
+   缺这条时是 59（真机差 32，卡 218 vs 250）。 */
+body.settings-v2-body
+  .settings-v2-terms-page
+  .settings-v2-terms-extraction-card
+  > .settings-v2-form-row {
+  padding: 16px;
 }
 
 /* 结果行为行的文案块：原版 `settings-v2-form-row` 里第一个 `span` 承载
