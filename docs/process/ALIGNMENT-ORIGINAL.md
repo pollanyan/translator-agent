@@ -26918,3 +26918,43 @@ elementFromPoint(100,400) 的 computed background
    与 F-345 同源（D-012）。
 2. 服务下拉内的品牌图标 `<img>` —— 按 SPEC A.5 不搬运。
 3. 截图像素 diff 3821 中剩余的淡色差异来自图标形状/字体抗锯齿与上述两处。
+
+
+## F-347 · 「AI 专家」页对账（2026-12-09 v0.0.425）
+
+原版 `original-1354` / 我方 `dist` 同窗口 1600×1600 逐元素 rect + 类名 + 截图像素 diff。
+
+### 已修
+
+| # | 项 | 原版 | 修复前 |
+|:--|:--|:--|:--|
+| 1 | 页面容器类名 | `settings-v2-ai-assistant-page` | `settings-v2-ai-page` |
+| 2 | 页头结构 | `h1` + `p`(36 高，含 `a.catalog-help` 独立行) | `p` 被 `data-i18n` 覆盖 ⇒ 链接丢失、18 高 |
+| 3 | 页头文案键 | description / smartSelection / learnUsage 三键 | 合成一键 |
+| 4 | `details` 盒模型 | padding 0 / border 0 / 透明 | 继承 legacy 全局 `details{padding:12px 16px;border;…}` |
+| 5 | `.catalog-help` | `options-v2.css:645`（block / muted / 下划线） | accent 色、inline、无下划线 |
+| 6 | 自定义组空态 | 只有「+ 添加自定义 AI 专家」 | 多一段「尚未创建自定义 AI 专家」 |
+| 7 | 目录行按钮 | `action--{neutral|danger} action--regular` ⇒ 82×40 | 54×34（CSS 钉死 padding） |
+
+### 真机实测（修复后）
+
+| 元素 | 原版 | 我方 |
+|:--|:--|:--|
+| 页头 | 732×67（h1 27 / p 36 / link 57×18 @ y81） | 相同 |
+| 目录卡 | 732×4128 @ y111 | 相同 |
+| 自定义组 | summary 730×36、body 730×72、create 682×56、按钮 682×40 | 相同 |
+| 内置组 | 730×4018 @ y220；summary 730×36 | 相同 |
+| 行 | 682×65、avatar 32×32 | 相同 |
+
+### 未对齐（有意，登记）
+
+1. **列表内容**：原版「内置 AI 专家」= 已安装（61 条，行尾「详情 + 卸载」）；
+   我方 = 远端目录全集（97 条，仅「详情」）。安装/卸载写远端提示词子系统，
+   按 SPEC §3.2 不实现 ⇒ 不摆空按钮（「不实现不空壳」铁律）。
+2. **行 identity 宽度**：原版 478（右侧两按钮 180 + gap），我方 576（一个按钮）—— 由第 1 条派生。
+3. **identity 元素**：原版 `<a href="#ai/<id>">`（页内详情）；我方无详情路由 ⇒ `div`。
+
+### 验证
+
+- 页头区域像素差 897（全部为字体抗锯齿）；行区域差异由上述 1/2 条派生。
+- `npm run typecheck` 通过；`verify:i18n` 595 键 0 死键 0 残留。

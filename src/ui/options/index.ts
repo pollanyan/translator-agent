@@ -1669,7 +1669,13 @@ function createCatalogRow(options: {
   for (const action of options.actions) {
     const button = document.createElement('button')
     button.type = 'button'
-    button.className = 'settings-v2-catalog-button'
+    // 原版 `dv`（`options_v2.js` 的 `settings-v2-catalog-button`）把
+    // `variant: neutral|danger` 交给共享按钮组件 `He` ⇒ 实际类名是
+    // `settings-v2-action settings-v2-action--{variant} settings-v2-action--regular
+    //  settings-v2-catalog-button`（真机 82×40）。
+    button.className =
+      `settings-v2-action settings-v2-action--${action.danger ? 'danger' : 'neutral'}` +
+      ' settings-v2-action--regular settings-v2-catalog-button'
     if (action.danger) button.dataset.variant = 'danger'
     button.disabled = !!action.disabled
     button.textContent = action.label
@@ -1682,7 +1688,6 @@ function createCatalogRow(options: {
 
 function renderAiCustomExperts(): void {
   const list = document.getElementById('ai-custom-list')
-  const empty = document.getElementById('ai-custom-empty')
   if (!list) return
   list.textContent = ''
   for (const provider of customProviders) {
@@ -1719,7 +1724,6 @@ function renderAiCustomExperts(): void {
       }),
     )
   }
-  if (empty) empty.style.display = customProviders.length === 0 ? '' : 'none'
 }
 
 /**

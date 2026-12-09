@@ -617,6 +617,9 @@ function buildShell(): void {
     const PAGE_CLASS_ALIAS: Record<string, string> = {
       mouse_hover: 'hover',
       selection_translation: 'selection',
+      // 原版 `options_v2.js` 的 AI 专家页容器是
+      // `div.settings-v2-panel.settings-v2-ai-assistant-page`（真机取证）。
+      ai: 'ai-assistant',
     }
     if (sectionId) {
       const alias = PAGE_CLASS_ALIAS[sectionId] ?? sectionId.replace(/_/g, '-')

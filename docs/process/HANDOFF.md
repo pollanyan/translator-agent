@@ -10,7 +10,14 @@
 >   `body` 口径按「页面上是否已有 `main` 首轮留下的 `[default-translate]`」
 >   决定保留还是清空排除表；`body` 分支不再清属性。详见 ALIGNMENT **F-313**。
 >
-> - 版本 **0.0.424**；`check` **13 步**全绿；
+> - 版本 **0.0.425**；`check` **13 步**全绿；
+>
+> - **v0.0.425「AI 专家」页对账（F-347）**：容器类名 `-ai-assistant-page`；
+>   页头 `<p data-i18n>` 覆盖了「了解用法」链接（改 span+span+a 三键）；
+>   legacy 全局 `details{padding/border/背景}` 污染目录组（按原版归零）；
+>   删自造空态「尚未创建自定义 AI 专家」；目录行按钮恢复原版 82×40。
+>   真机页头/目录组/行 rect 与原版相等；列表内容差异（已安装 61 vs 目录全集 97、
+>   无「卸载」）按 SPEC §3.2 登记为有意差异。
 >
 > - **v0.0.424「划词翻译」页整页对账（F-346）**：禁用态同 F-345 的静默失配
 >   （`data-v2-card-group` 不存在）⇒ 四段 `is-disabled`/`aria-disabled`/`fieldset[disabled]`

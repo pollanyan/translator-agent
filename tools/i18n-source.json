@@ -1687,10 +1687,6 @@
     "en": "XiangYi · Page Turner - AI Bilingual Web Translation",
     "zh": "象译 · 翻页通事 - AI 双语网页翻译"
   },
-  "ui_9d4b6e72": {
-    "en": "No AI experts created yet",
-    "zh": "尚未创建 AI 专家"
-  },
   "ui_9dcd4f7a": {
     "en": "Product notifications",
     "zh": "产品通知"
@@ -2018,10 +2014,6 @@
   "ui_ca5639ee": {
     "en": "Blocked sites",
     "zh": "屏蔽网站"
-  },
-  "ui_ca590dc1": {
-    "en": "Install translation strategies suited to different content, or create your own AI experts. In the extension panel, choose \"Smart pick\" to apply installed experts per site automatically. Learn how ›",
-    "zh": "安装适合不同内容的翻译策略，或创建自己的 AI 专家。 在插件控制面板选择“智能选择”后，可按网站自动使用已安装的专家。 了解用法 ›"
   },
   "ui_ca83af63": {
     "en": "Translate input box text",
@@ -2374,5 +2366,17 @@
   "ui_popup_err_unreachable": {
     "en": "The content script is not responding. This page cannot be injected (browser internal page or restricted).",
     "zh": "内容脚本未响应：该页面无法注入（浏览器内部页或权限受限）"
+  },
+  "ui_6d1a2b3c": {
+    "en": "Install translation strategies for different types of content. AI Experts do not store translation-service credentials.",
+    "zh": "安装适合不同内容的翻译策略，或创建自己的 AI 专家。"
+  },
+  "ui_6d1a2b4d": {
+    "en": "Smart Selection is configured separately for each AI translation service. This page does not create a global default AI Expert.",
+    "zh": "在插件控制面板选择“智能选择”后，可按网站自动使用已安装的专家。"
+  },
+  "ui_6d1a2b5e": {
+    "en": "Learn how to use AI experts",
+    "zh": "了解用法"
   }
 }

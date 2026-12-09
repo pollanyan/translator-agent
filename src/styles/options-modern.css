@@ -2020,9 +2020,16 @@ body.settings-v2-body .settings-v2-catalog-intro p {
   font-size: 12px;
   line-height: 18px;
 }
+/* 原版 `options-v2.css:645`：`.settings-v2-catalog-help { display:block;
+   width:fit-content; color:var(--settings-muted); font-size:12px;
+   line-height:18px; text-underline-offset:2px }` —— 独立成行（p 因此 36 高）。 */
 body.settings-v2-body .settings-v2-catalog-help {
-  color: var(--settings-accent, var(--settings-text));
-  text-decoration: none;
+  display: block;
+  width: fit-content;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+  text-underline-offset: 2px;
 }
 body.settings-v2-body .settings-v2-catalog-card {
   overflow: hidden;
@@ -2032,6 +2039,15 @@ body.settings-v2-body .settings-v2-catalog-card {
 }
 body.settings-v2-body .settings-v2-catalog-group {
   margin: 0;
+  /* 原版 group 是**裸 details**（真机：padding 0 / border 0 / 背景透明，
+     `options-v2.css:610-613` 只给 summary 上色）。
+     我方 legacy `common.css` 的全局 `details{padding:12px 16px;border:1px;
+     border-radius;background:var(--surface-2)}` 会套进来 ⇒ summary 被内缩 17px、
+     body 少 34px 宽（真机实测 summary 550 vs 原版 533）。 */
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 body.settings-v2-body .settings-v2-catalog-group + .settings-v2-catalog-group,
 body.settings-v2-body
@@ -4980,8 +4996,11 @@ body.settings-v2-body .settings-v2-catalog-intro + .settings-v2-catalog-card {
 }
 /* 目录条目里的动作按钮：原版 `settings-v2-catalog-button`
    （`options-v2.css` 的 `.settings-v2-action--compact` 家族）。 */
+/* 原版没有 `.settings-v2-catalog-button` 专属尺寸（`options-v2.css` 无此规则），
+   尺寸全部来自共享的 `settings-v2-action--regular`（82×40）。
+   ⚠️ 2026-12-09（F-347）：此前在这里钉死 `padding:4px 12px` ⇒ 54×34，
+   与原版 82×40 差一圈。只保留不换行。 */
 body.settings-v2-body .settings-v2-catalog-actions > .settings-v2-catalog-button {
-  padding: 4px 12px;
   color: var(--settings-text);
   font: inherit;
   font-size: 14px;

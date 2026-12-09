@@ -4,6 +4,47 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.425 — 2026-12-09
+
+继续逐页对账，这轮是「AI 专家」（F-347）。
+
+- **页面容器类名**：`settings-v2-ai-page` → 原版的 `settings-v2-ai-assistant-page`
+  （`PAGE_CLASS_ALIAS.ai = 'ai-assistant'`）。
+- **页头被 i18n 冲掉链接**：`<p data-i18n="…">` 直接包住「了解用法 ›」链接，
+  `applyI18n()` 用 `textContent` 覆盖 ⇒ 真机上链接消失、整段变一行（49 高）。
+  改为 `p > span(description) + span(smartSelection) + a(learnUsage)` 三段独立 i18n，
+  链接恢复 18 高独立行（页头 67，与原版一致）。
+- **文案拆分**：原版页头是三个键（`aiAssistant.description` / `smartSelection` /
+  `learnUsage`），我方合成了一条。按原版拆分并采用原版中英文真值；
+  旧合成键 `ui_ca590dc1` 删除。
+- **`details` 被 legacy 全局样式污染**：`common.css` 的 `details{padding:12px 16px;
+  border:1px; border-radius; background}` 套到 `settings-v2-catalog-group` 上
+  ⇒ summary 内缩 17px、body 少 34px 宽。按原版真机（padding/border/背景全 0）归零。
+- **`.settings-v2-catalog-help` CSS 对齐原版 `options-v2.css:645`**：
+  `display:block; width:fit-content; color:muted; underline-offset:2`（此前是 accent 色、
+  无下划线、inline）。
+- **自造的空状态**：删除「尚未创建自定义 AI 专家」`#ai-custom-empty` 段
+  （原版自定义卡空态只显示「+ 添加自定义 AI 专家」按钮；键 `ui_9d4b6e72` 一并删除）。
+- **目录行按钮尺寸**：`settings-v2-catalog-button` 此前在 CSS 里钉死 `padding:4px 12px`
+  ⇒ 54×34；原版没有该专属规则，尺寸来自共享 `settings-v2-action--regular`（82×40）。
+  按钮类名改为原版组合
+  `settings-v2-action settings-v2-action--{neutral|danger} settings-v2-action--regular
+  settings-v2-catalog-button`。
+
+真机验证（1600×1600 双侧）：页头 732×67（h1 27 + p 36 + 链接 57×18）、
+目录卡 732×4128、自定义组 730×(36+72)、创建按钮 682×40、内置组 730×(36+…)
+与原版**逐项相等**；页头区域像素差 897（仅抗锯齿）。
+
+### 未对齐（已登记）
+
+- 原版「内置 AI 专家」列的是**已安装**条目（61 条，每行「详情 + 卸载」），
+  我方列远端目录全集（97 条，只有「详情」）。安装/卸载写的是远端提示词子系统，
+  按 SPEC §3.2 不实现 ⇒ 不摆按了没用的「卸载」。
+- 行列宽因此不同：原版 identity 478（右侧两按钮 82+16+82），我方 576（一个按钮）。
+- 行的 identity 原版是 `<a href="#ai/<id>">`（页内详情路由），我方无详情页 ⇒ 保持 `div`。
+
+版本 0.0.424 → 0.0.425（四处一致）。
+
 ## 0.0.424 — 2026-12-09
 
 继续按 F-345 的方法对「划词翻译」页整页对账（真机双侧逐段 rect/类名/属性 + 截图像素 diff）。
