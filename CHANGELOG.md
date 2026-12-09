@@ -4,6 +4,34 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.422 — 2026-12-09
+
+用户截图确认 v0.0.421 **没修好**灰屏：弹出确认框时主页面一片实心灰。
+这次从截图直接量出像素：**90.8% 是 `#33333D`**（不是半透明遮罩的合成色）。
+
+- **F-344（真因）**：确认框遮罩是 `<button class="settings-v2-confirm-dialog-backdrop">`
+  （原版结构如此），而 `common.css:263` 有一条**未加作用域**的 legacy 规则：
+  ```css
+  button:hover:not(:disabled) { background: var(--surface-3); border-color: var(--brand); }
+  ```
+  `--surface-3` 在现代页被映射到 `--settings-hover` = `#33333D` ⇒
+  **鼠标悬停在遮罩上，遮罩从未透明的 `rgba(0,0,0,.36)` 变成实心 `#33333D`**，
+  整页只剩对话框。真机复现：`elementFromPoint(100,400)` 的 computed 背景
+  由 `rgba(0,0,0,0.36)` 变为 `rgb(51,51,61)`，截图 88% 的像素是 `(51,51,61)`。
+  对话框一弹出鼠标必然在遮罩上 ⇒ 用户 100% 撞见。
+- **同一根因的更大污染面**：该规则还让**每个**现代页按钮悬停时描一圈品牌粉边框
+  （实测 `settings-v2-action:hover` 的 `border = rgb(236,76,140)`）。
+  原版 `options-v2.css:90` 只改背景、不动边框。
+- **修法**：给 legacy 悬停规则加作用域 `body:not(.settings-v2-body)`，
+  只留给 popup（`popup.html` 的 body 无 `settings-v2-body`）。另给遮罩补一条
+  高特异性兜底，把 hover 的 `background` / `border` 钉回原值。
+- **验证**（真机 1205×686）：遮罩 hover `bg=rgba(0,0,0,0.36)`、截图恢复
+  `48% + 36%` 双层可见内容；普通按钮 hover `border=rgba(0,0,0,0)`；
+  popup 仍走 legacy 规则。
+- 顺带：`font-support.ts` 的进程级缓存 + `resetFontCaches()`（v0.0.421 已入，
+  本轮补单测重置，避免用例间污染）。
+- 版本 0.0.421 → 0.0.422（四处一致）。
+
 ## 0.0.421 — 2026-12-09
 
 用户复查 v0.0.420 后反馈两条仍未达标，继续追到**真因**：

@@ -10,7 +10,13 @@
 >   `body` 口径按「页面上是否已有 `main` 首轮留下的 `[default-translate]`」
 >   决定保留还是清空排除表；`body` 分支不再清属性。详见 ALIGNMENT **F-313**。
 >
-> - 版本 **0.0.421**；`check` **13 步**全绿；
+> - 版本 **0.0.422**；`check` **13 步**全绿；
+>
+> - **v0.0.422 修掉灰屏真因（F-344）**：确认框遮罩是 `<button>`，被 `common.css` 里
+>   **未加作用域**的 legacy 规则 `button:hover:not(:disabled){background:var(--surface-3)}`
+>   染成实心 `#33333D`（`--surface-3` 在现代页 = `--settings-hover`）。同一规则还让所有
+>   现代页按钮 hover 时描品牌粉边框。修法：legacy 规则加 `body:not(.settings-v2-body)`，
+>   只留给 popup；遮罩补高特异性兜底。真机验证 88% 单色 → 48%+36% 双层可见内容。
 >
 > - **v0.0.421 续修两条**：F-343 灰屏真因是 canvas `getImageData` 88ms（26 字体 × 2 次，
 >   `font-support.ts` 加缓存后 `longtask` **119ms → 0**）；F-342 更正 —— 「更多译文样式」

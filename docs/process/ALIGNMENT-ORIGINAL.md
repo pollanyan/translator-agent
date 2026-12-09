@@ -26742,3 +26742,84 @@ v0.0.420 抄错了组件：
 - `tests/shared/font-support.test.ts` 4/4、`tests/entry/options-font-picker.test.ts` 6/6。
 - `env -u MT_E2E npm run check` exit=0。
 - 版本 0.0.420 → 0.0.421（四处一致）。
+
+## F-344 · 确认框遮罩被全局 button:hover 染成实心 #33333d（2026-12-09 v0.0.422）
+
+用户发截图：「弹出对话框，主页面一片灰色，还是如此」。v0.0.421 的灰屏修的是
+**重置后的落帧时序**，与这次不是同一件事。
+
+### 从截图取证
+
+直接量用户截图的像素分布（1205×686）：
+
+| 颜色 | 占比 | 说明 |
+|---|---|---|
+| **`(51,51,61)` = `#33333D`** | **90.8%** | 整片实心，不是半透明的合成色 |
+| `(29,29,34)` = `#1d1d22` | 3.6% | 对话框面板 |
+| `(236,76,140)` = `#EC4C8C` | 0.5% | 「确定」按钮 |
+
+而正常的 `rgba(0,0,0,.36)` 遮罩叠在 `#1d1d22` 上应得 `(19,19,22)`，不是 `#33333D`。
+⇒ **遮罩本身变成了不透明色**。
+
+### 真因
+
+确认框遮罩的 DOM（与原版一致）是 `<button>`：
+
+```html
+<dialog class="settings-v2-confirm-dialog" open>
+  <button class="settings-v2-confirm-dialog-backdrop" type="button" aria-label="取消"></button>
+  …
+</dialog>
+```
+
+原版 `options-v2.css:244` 只给它 `background: rgba(0,0,0,.36)`，**没有任何 hover 态**。
+
+我方 `common.css:263` 有一条**未加作用域**的 legacy 规则：
+
+```css
+button:hover:not(:disabled) { background: var(--surface-3); border-color: var(--brand); }
+```
+
+`--surface-3` 在现代页被映射成 `--settings-hover`（`options-modern.css:988`），
+暗色主题下正好是 **`#33333d`** ⇒ 鼠标落在遮罩上（对话框刚弹出时指针必然在遮罩区域）
+遮罩就从半透明变成**实心 `#33333d`**，盖住整页。
+
+真机复现：
+
+```
+elementFromPoint(100,400) 的 computed background
+  鼠标在别处 → rgba(0, 0, 0, 0.36)
+  鼠标在遮罩 → rgb(51, 51, 61)      ← 实心
+截图主色                       88% 是 (51,51,61)
+```
+
+### 同一根因的更大污染面
+
+那条全局规则对**所有** `<button>` 生效，现代页按钮悬停时也被描上品牌粉边框：
+
+```
+.settings-v2-action 悬停 → border-color: rgb(236, 76, 140)   ← 原版是透明
+```
+
+原版 `options-v2.css:90` 的 `.settings-v2-action:hover` **只改背景、不动边框**。
+
+### 修法
+
+1. legacy 悬停规则加作用域，只留给 popup（`popup.html` 的 body 无 `settings-v2-body`）：
+   ```css
+   body:not(.settings-v2-body) button:hover:not(:disabled) { … }
+   ```
+2. 遮罩补一条高特异性兜底，把 hover/focus 的 `background` / `border` 钉回原值
+   （防其它全局规则再次侵入）。
+
+### 验证（真机 Edge，1205×686）
+
+| 检查 | 修复前 | 修复后 |
+|---|---|---|
+| 遮罩 hover `background` | `rgb(51,51,61)` | `rgba(0,0,0,0.36)` |
+| 遮罩 hover `border-color` | `rgb(236,76,140)` | `rgb(238,238,240)`（面板色，随主题） |
+| 遮罩截图主色 | 88% 单色 | 48% + 36% 双层（内容可见） |
+| `.settings-v2-action` hover `border` | `rgb(236,76,140)` | `rgba(0,0,0,0)` |
+| popup body class | — | `popup`（legacy 规则保留） |
+
+`env -u MT_E2E npm run check` exit=0；版本 0.0.422。

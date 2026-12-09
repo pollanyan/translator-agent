@@ -259,14 +259,26 @@ button[hidden] {
   display: none;
 }
 
-button:hover:not(:disabled) {
+/*
+ * ⚠️ 2026-12-09（F-344）：这些 legacy 悬停反馈**只给 popup**用。
+ *
+ * `options.html` 的 `<body>` 带 `settings-v2-body`，其按钮由 `options-modern.css`
+ * 自己的 `.settings-v2-action:hover` 控制（只改背景、**不动边框**，与原版
+ * `options-v2.css:90` 一致）。若不加作用域，这里的 `border-color: var(--brand)`
+ * 会让**每个**现代页按钮悬停时描一圈品牌粉 —— 真机实测
+ * `settings-v2-action` 悬停 `border = rgb(236,76,140)`。
+ * 更严重的是确认框遮罩是同结构的 `<button>`，会被染成实心 `#33333d`（F-344 主诉）。
+ */
+body:not(.settings-v2-body) button:hover:not(:disabled) {
   background: var(--surface-3);
   border-color: var(--brand);
 }
 
-button:active:not(:disabled) {
+body:not(.settings-v2-body) button:active:not(:disabled) {
   transform: translateY(1px);
 }
+
+/* `button:disabled` 的透明度与光标对所有页面都成立，保留全局。 */
 
 button:disabled {
   opacity: 0.5;

@@ -5592,6 +5592,20 @@ body.settings-v2-body
   border: 0;
   cursor: default;
 }
+/* F-344（2026-12-09）遮罩是 `<button>`，鼠标必然悬停在它上面。
+   全局 `button:hover:not(:disabled) { background: var(--surface-3) }`
+   （`common.css:263`）会把 `--surface-3`（= `--settings-hover` = `#33333d`）
+   盖上去 —— 半透明遮罩瞬间变成**实心 #33333d**，整页只剩对话框。
+   真机复现：`elementFromPoint(100,400)` 的 computed 从
+   `rgba(0,0,0,0.36)` 变为 `rgb(51,51,61)`，截图 88% 的像素是 (51,51,61)。
+   原版遮罩没有 hover 态 ⇒ 用更高特异性把 hover 背景钉回遮罩色。 */
+dialog.settings-v2-confirm-dialog > button.settings-v2-confirm-dialog-backdrop:hover,
+dialog.settings-v2-confirm-dialog > button.settings-v2-confirm-dialog-backdrop:focus {
+  /* 同一全局规则还会写成 `border-color: var(--brand)`（粉色）——
+   * 真机实测悬停时 border 变成 rgb(236,76,140)。遮罩本该无边框。 */
+  background: rgba(0, 0, 0, 0.36);
+  border: 0;
+}
 .settings-v2-confirm-dialog-panel {
   position: relative;
   display: flex;
