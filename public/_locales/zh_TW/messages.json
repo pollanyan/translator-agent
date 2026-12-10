@@ -2438,5 +2438,33 @@
   "ui_6d1a2b5e": {
     "message": "了解用法",
     "description": "了解用法"
+  },
+  "ui_a1e2b001": {
+    "message": "安装",
+    "description": "安装"
+  },
+  "ui_a1e2b002": {
+    "message": "卸载",
+    "description": "卸载"
+  },
+  "ui_a1e2b003": {
+    "message": "AI 专家详情",
+    "description": "AI 专家详情"
+  },
+  "ui_a1e2b004": {
+    "message": "加载中...",
+    "description": "加载中..."
+  },
+  "ui_a1e2b005": {
+    "message": "获取 AI 专家数据失败，请检查网络后重试",
+    "description": "获取 AI 专家数据失败，请检查网络后重试"
+  },
+  "ui_a1e2b006": {
+    "message": "操作失败，请检查网络后重试",
+    "description": "操作失败，请检查网络后重试"
+  },
+  "ui_a1e2b013": {
+    "message": "关闭",
+    "description": "关闭"
   }
 }

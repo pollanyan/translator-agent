@@ -338,6 +338,10 @@ export function installDom(
     'frameElement',
     'HTMLElement',
     'HTMLInputElement',
+    // `options/index.ts` 的 `createCatalogRow()` 用 `instanceof HTMLAnchorElement`
+    // 判定 identity 是否 `<a>`；详情抽屉用 `HTMLDialogElement`。
+    'HTMLAnchorElement',
+    'HTMLDialogElement',
     'HTMLSelectElement',
     'HTMLButtonElement',
     'HTMLTextAreaElement',

@@ -225,6 +225,17 @@ export class AiTranslationService extends BaseTranslationService {
     // 单条 ⇒ 纯文本协议；多条且**冲突** ⇒ 原版抛错，本项目降级为纯文本。
     const useMarkers = isMultiple && !items.some((item) => hasMarkerCollision(item.text))
 
+    // ⚠️ **优先级照原版 `_translate()`**（`background.js` @1470287 附近，逐字）：
+    // ```js
+    // let d = this.systemPrompt || ""
+    // if (T) { d = this.aiBatchTaskSystemPrompt }                               // 协议生效（标记/纯文本）
+    // !T && this.aiBatchMode !== "custom" && w.length === 1 && (d = this.aiBatchTaskSystemPrompt)
+    // ```
+    // ⇒ 我方两条路径（`useMarkers` 标记协议 / 纯文本协议）**都对应原版 `T`**
+    // ⇒ 批量路径恒用 `aiBatch.taskSystemPrompt`（**包括 custom 模式**）。
+    // ⚠️ 专家要改**批量**提示词，路径是专家的 `aiBatch.taskSystemPrompt` /
+    // `aiBatch.userPrompt`（`Jf()` 的 `{...服务级, ...专家级}` 专家级覆盖），
+    // **不是** `systemPrompt`（后者在批量路径不生效，原版如此）。
     const taskSystemPrompt = String(
       this.aiConfig.aiBatch?.taskSystemPrompt ??
         this.aiConfig.systemPrompt ??

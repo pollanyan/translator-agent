@@ -1684,7 +1684,8 @@ UI 降级为「从内置清单选择」（§7.4 末）。
 | `supportedMangaSites` / `imageRule` / `clientImageTranslationService`                                    | **忽略**         | 漫画/图片翻译（SPEC §3.2）                                                                                                                                                                                                                                                                                                                    |
 | `pdf*` / `isPdf` / `pdfUrlExtractRule`                                                                   | **忽略**         | PDF 翻译（SPEC §3.2）                                                                                                                                                                                                                                                                                                                         |
 | `pcFloatBall` / `monkeyH5FloatBall` / `floatBall*`                                                       | **忽略**         | 悬浮球（v0.0.82 已实现 `mouseHover*`，但**悬浮球本体**仍属 SPEC §3.2）                                                                                                                                                                                                                                                                        |
-| `aiWriting` / `aiAssistantIds` / `enableAiAssistant` / `proOpenaiModels` / `enableProSecretAPIKey`       | **忽略**         | AI Write 与会员                                                                                                                                                                                                                                                                                                                               |
+| `aiWriting` / `enableAiAssistant` / `proOpenaiModels` / `enableProSecretAPIKey`                          | **忽略**         | AI Write 与会员                                                                                                                                                                                                                                                                                                                               |
+| `aiAssistantIds`                                                                                         | **已实现**       | v0.0.427（F-349）：AI 专家 id 清单，出厂 22 条预装 id 逐字取原版；见 §16.8                                                                                                                                                                                                                                                                    |
 | `enableRenderHtmlTag` / `enableEditTranslation` / `enableContextDiffPreview`                             | **忽略**         | 会员编辑能力                                                                                                                                                                                                                                                                                                                                  |
 | `enableSearchEnhancement` / `searchEnhancementConfig` / `searchEnhancementSelector`                      | **忽略**         | 搜索增强                                                                                                                                                                                                                                                                                                                                      |
 | `enableSelfServiceReport` / `enableTranslateLeaveReport` / `enablePerformanceReport`                     | **忽略**         | 上报                                                                                                                                                                                                                                                                                                                                          |
@@ -3842,7 +3843,7 @@ getMessage 返回空串时跳过替换。动态文案用 `t(key, ...args)`，`$1
 | 服务列表行       | 设为默认 / 配置 / 测速 / 可见开关                                                                                                                                                                                                                                       | **v0.0.101**（F-111）：「配置」后新增「删除」，**当前默认的模型禁用删除**（用户要求 9）                                                                                                                                                                                                                                                       |
 | 内置目录协议     | 逐家 `supportedProtocols`                                                                                                                                                                                                                                               | **v0.0.101**：统一为 `API_PROTOCOLS` 三个值（用户裁决，原逐家声明有错配）                                                                                                                                                                                                                                                                     |
 | popup 功能抽屉   | 功能按钮（悬停 / 划词）点击**开配置抽屉**，不是执行翻译；抽屉外壳 `jr()`、选择器 `wa()`                                                                                                                                                                                 | **v0.0.100 对齐**（F-110）：`src/ui/popup/feature-drawers.ts` 复刻 `QB()`（悬停：开关+触发方式+触发效果+footer）/ `r1()`（划词：开关+触发方式）；⚠️ 下拉 `+ Ctrl` vs keycap `Ctrl` 是两个函数                                                                                                                                                 |
-| popup AI 专家    | 无专家数据时 `disabled` + 单项「通用」+ `clickOnly` tooltip（`qr()` = `prompt.trim().length > 0`）                                                                                                                                                                      | **v0.0.100 对齐**（F-110）：删除自造「开发中」徽标；禁用行 + 单项 + 点击弹「此功能不支持在非 AI 翻译服务中使用」                                                                                                                                                                                                                              |
+| popup AI 专家    | 无专家数据时 `disabled` + 单项「通用」+ `clickOnly` tooltip（`qr()` = `prompt.trim().length > 0`）                                                                                                                                                                      | **v0.0.100 对齐**（F-110）：禁用行 + 单项 + 点击弹「此功能不支持在非 AI 翻译服务中使用」；v0.0.107（F-117）再删过期「开发中」徽标（该行此前误标「开发中」）                                                                                                                                                                                   |
 | popup 简洁模式   | 开 ⇒ 先弹确认窗（选保留功能）⇒ 写 `popupMode`+`simpleModeDisabledFeatures`；只隐藏功能按钮排                                                                                                                                                                            | **v0.0.100 对齐**（F-110）：`src/ui/popup/simple-mode-dialog.ts`；可选功能按 SPEC 裁到 2 项；`body.popup-simple-mode #widgets { display:none }`                                                                                                                                                                                               |
 | popup tooltip    | `hr`（=`_ce` `popup.js:96405`）自绘气泡：黑底白字 / 8px 圆角 / 12px 字；**只有 3 处**用它（AI `?` / 双语切换按钮 / 主按钮的禁用提示 `M1`），功能按钮一律原生 `title`                                                                                                    | **v0.0.99 对齐**（F-109）：`src/ui/popup/tooltip.ts` 复刻两层 DOM；AI `?` 宽 300 + `multiple`；双语切换 4 种动态文案 + `tipStyle{left:-20,transform:unset,fontSize:13,whiteSpace:pre}`；⚠️ 模式按钮**不设 `title`**（原版没有）                                                                                                               |
 | popup 语言下拉   | 原版是**可搜索的自定义下拉**，128 码，按服务支持语言过滤（`kP()` popup.js:77652），带最近使用                                                                                                                                                                           | **v0.0.64 起控件形态已对齐**（自绘可搜索面板 + 抽屉 + 键盘导航，§12.4.0i）；语言**集合/标签/排序/按服务过滤/最近使用**也已对齐（F-066 / D-028）                                                                                                                                                                                               |
@@ -3850,7 +3851,7 @@ getMessage 返回空串时跳过替换。动态文案用 `t(key, ...args)`，`$1
 | options 主题     | 24 个译文主题 + 实时预览 + 字体 + loading 主题                                                                                                                                                                                                                          | 主题全集 24 项（按原版 `vAe` 枚举）+ 预览 + `selectTranslationFont` + `loadingTheme`                                                                                                                                                                                                                                                          |
 | options 视觉     | v1.35.4 现代页：**纯白背景** + 无卡片分区（只有底部分隔线）+ **粉色主色 `#ec4c8c`** + `.settings-v2-action` 按钮体系                                                                                                                                                    | v0.0.83 起逐条对齐（ALIGNMENT F-091）：分区去卡片化、主色改原版粉色、legacy 蓝灰 token 映射到 `--settings-*`、按钮改 `--compact` 变体（服务行 4 个控件一行放得下）                                                                                                                                                                            |
 | options 导航     | v1.35.4 默认 **modern** 布局（`options_v2.js` 的 `Xae`，21 项导航分组）                                                                                                                                                                                                 | **只保留 modern**（legacy 已删除，v0.0.80）；侧栏 5 组共 **9 项**（v0.0.87 删「进阶设置」—— 原版 v2 **无此路由**，全部 `advanced.*` 项的 `route` 都是 `"general"`，`options_v2/entry.js:39586-39690`）；只列本项目真正实现的分区；未实现功能（账户/字幕/漫画/悬浮球/圈选/输入框/AI Write/AI 精翻）不出现空壳菜单；搜索对话框（⌘K）+ hash 路由 |
-| options 基本设置 | v1.35.4 v2 的 `route: "general"` 由 **8 张 `<section>` 卡片**组成（`options_v2/entry.js:134474-135000`）：通用偏好 / 阅读方式 / 译文样式 / 段落与加载 / 翻译范围 / 连续翻译 / 规则与例外 / 高级选项；「阅读方式」「翻译范围」用**卡片单选**（`IK()`，`:134274-134299`） | **同结构复刻**（v0.0.87 · ALIGNMENT F-095）：`src/ui/options-modern/general-layout.ts` 按 `data-v2-card` 标记把 legacy 的 `general` + `advanced` 两 section 的行**原地重组**成 8 张卡片（控件只移动不重建）；⚠️ 翻译范围只有 **2 个**选项（原版第三个「主要内容与侧边栏」依赖站点规则的 `preTranslateLimiter` 机制，本项目没有 ⇒ 不摆假开关） |
+| options 基本设置 | v1.35.4 v2 的 `route: "general"` 由 **8 张 `<section>` 卡片**组成（`options_v2/entry.js:134474-135000`）：通用偏好 / 阅读方式 / 译文样式 / 段落与加载 / 翻译范围 / 连续翻译 / 规则与例外 / 高级选项；「阅读方式」「翻译范围」用**卡片单选**（`IK()`，`:134274-134299`） | **同结构复刻**（v0.0.87 · ALIGNMENT F-095）：`src/ui/options-modern/general-layout.ts` 按 `data-v2-card` 标记把 legacy 的 `general` + `advanced` 两 section 的行**原地重组**成 8 张卡片（控件只移动不重建）；翻译范围**三态**（`main` / `main-side` / `body`）已实现（v0.0.147 · F-154）                                                      |
 | 深链             | `openOptionsPage(false, "#services" / "#terms")`                                                                                                                                                                                                                        | `options.html#services` 等 hash 路由（滚动定位 + 侧栏高亮）                                                                                                                                                                                                                                                                                   |
 
 **配置全盘搜索**（用户明确要求）：侧栏 `<search>` + `<input type="search">`
@@ -3916,3 +3917,73 @@ getMessage 返回空串时跳过替换。动态文案用 `t(key, ...args)`，`$1
   （Alt→⌥、Shift→⇧...），不是硬编码。
 - 原版另有 `toggleTranslateTheWholePage` 等命令，与「翻译网页」语义重合 ⇒ 不单列菜单项。
 - 验证：单测 `tests/entry/background-entry*.test.ts` + 真浏览器探针（见 `UI-REPLICA-PLAN.md` §7）。
+
+### 16.8 AI 专家（v0.0.427 · ALIGNMENT F-349）
+
+> **历史定性更正**：此前把「安装 / 卸载」归为「远端提示词子系统，SPEC §3.2 不实现」
+> 是**误判** —— 原版 `aiAssistants` 是**本地配置**（`localConfig`），由 content /
+> background 真实消费；远端依赖只有**目录列表**（早已实现）。
+
+**存储**（原版 `options_v2.js` `P7e()` @4325921）：
+
+| 字段                 | 原版位置    | 本项目                            | 说明                                                                   |
+| :------------------- | :---------- | :-------------------------------- | :--------------------------------------------------------------------- |
+| `aiAssistants`       | localConfig | `userSettings.aiAssistants`       | 已安装专家的**完整对象**（安装源 `api/plugins/<id>.json`，非目录摘要） |
+| `aiAssistantIds`     | userConfig  | `userSettings.aiAssistantIds`     | id 清单；**出厂 22 条预装 id**（`default_config.json` 逐字）           |
+| `customAiAssistants` | userConfig  | `userSettings.customAiAssistants` | 自定义专家；与已安装列表按 id 合并（`mWe()`）                          |
+
+本项目是**单一 `userSettings`**（无原版 local / user 双层）⇒ 三者同放一处。
+
+**写入**（`P7e()` 逐字）：安装 = 去同 id → push → 按 `priority` 升序；
+卸载 = 按 id 移除；`aiAssistantIds` 由 `KM()` 维护（并入已安装 id / 卸载删 id）。
+
+**启动对账**（`content_main.js` `cqe()` @1407138 + `uqe()`）：把 `aiAssistantIds`
+里**声明但未安装**的 id 逐个拉取补齐（`Promise.allSettled`，失败静默跳过）。
+
+**解析**（`qk()` / `rO()` / `au()`）：
+
+| 步骤 | 判定                                                                            |
+| :--- | :------------------------------------------------------------------------------ |
+| 1    | `assistantId` 为 `common` / 空 ⇒ **不启用**                                     |
+| 2    | id 精确命中优先（`find`）                                                       |
+| 3    | 站点过滤：`matches` 命中 **且** `excludeMatches` 不命中                         |
+| 4    | 语言对过滤：`languageMatches` 的 `<源>2<目标>`（`auto` 匹配任意）命中；缺省不滤 |
+| 5    | 取**第一个**命中                                                                |
+| 兜底 | `fallbackAssistantId` 只在 `assistantId == "auto"` 且规则未命中时生效           |
+
+**投影**（`Vk()` @994631）：只覆盖 **16 个键**（`env` / `prompt` / `systemPrompt` /
+`multipleSystemPrompt` / `multiplePrompt` / `subtitlePrompt` / `langOverrides` /
+`temperature` / `maxTextGroupLengthPerRequest` / `maxTextLengthPerRequest` /
+`maxTokensRatio` / `minTokensRatio` / `maxTextGroupLengthPerRequestForSubtitle` /
+`strictPrompt` + `aiBatch`）；`null` / `undefined` 的键删除；`env` 是**合并**
+（服务级打底、专家级覆盖），其余是覆盖。
+
+**`aiBatch` 合并**（`Jf()` / `gb()`）：`{...服务级, ...专家级, mode}`；模式优先级 =
+专家显式 `mode` >（服务级 `disabled` ⇒ `recommended`）>（专家带
+`multiplePrompt` / `multipleSystemPrompt` / `translationTextSeparator` ⇒ `custom`）
+
+> 服务级 `mode` > `recommended`；`recommended` 时删 `maxEstimatedTokensPerRequest`。
+
+**接线顺序**（`B6()` @1457044，**逐字**）：
+
+```
+① 专家投影（Vk）→ ② 服务级 langOverrides（db/F3）→ ③ aiBatch 归一（gb）
+```
+
+⇒ **服务级分语言覆盖在专家之后** ⇒ 命中 `auto2zh-CN` 时「翻译为简体中文：」
+**覆盖**专家的 `prompt` / `systemPrompt`（原版行为，不是专家赢）。
+
+**提示词优先级**（`_translate()` @1470287）：协议生效（原版 `T`；我方标记 /
+纯文本两条路径都对应 `T`）时**无条件用 `aiBatch.taskSystemPrompt`，包括
+`custom` 模式**。⇒ 专家改**批量**提示词的路径是**专家的
+`aiBatch.taskSystemPrompt` / `aiBatch.userPrompt`**（`Jf()` 专家级覆盖），
+**不是** `systemPrompt`（批量路径不读它，原版如此）。
+
+**UI**（`F7e()` + `F7()` + `tw()` + `_7e()`）：行 identity 是
+`<a href="#ai/<id>">`（页内深链，**不开新窗口**）；内置行两个按钮
+（详情 + 安装/卸载，已安装 ⇒ danger）；详情是页内抽屉（头像 / 名称 / 简介 /
+`details` / 安装按钮），CSS 照 `options-v2.css:648-680`。
+`details` 本项目用**纯文本**（原版 `sanitize` + `dangerouslySetInnerHTML`）。
+
+**已知差异**：不实现 `gqe()`（版本不兼容重装）、`JM()` / `AVe()`（安装时兼容性判定）、
+专家可编辑态（名称 / 限额 / 站点规则表 / 开关 / 提示词编辑器）。

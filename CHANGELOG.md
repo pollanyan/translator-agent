@@ -4,6 +4,77 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.427 — 2026-12-10
+
+「AI 专家」页**界面 + 功能**全量复刻（F-349）。
+
+此前该页只复刻了行结构与「详情」按钮（`window.open` 远端网页），
+「安装 / 卸载」与页内详情均未实现 —— 账本把它归为「远端提示词子系统，
+SPEC §3.2 不实现」，**该定性有误**：原版 `aiAssistants` 是**本地配置**
+（`localConfig`），content / background 真实消费（`au()` / `sqe()` / `lqe()` /
+`rO()` / `B6()`），远端依赖只有**目录列表**（早已实现）。
+
+### 功能层（原版逐字复刻）
+
+- **schema**：`src/shared/schema/ai-assistant.ts` —— 专家对象（`Vk()` 的
+  16 个投影键 + `matches` / `excludeMatches` / `languageMatches` 等匹配键）
+  + `mergeAssistantLists()`（`mWe()`）+ `syncAssistantIds()`（`KM()`）
+  + `sortAssistantsByPriority()`（`P7e()` 的 `priority` 升序）。
+  `user-settings` 补 `aiAssistants` / `customAiAssistants` / `aiAssistantIds`
+  （**出厂 22 个预装 id 逐字取原版** `default_config.json`）。
+- **解析**：`src/shared/assistant-resolve.ts` 照抄 `qk()` / `rO()` / `au()` ——
+  `common` / 空 ⇒ 不启用；id 精确命中 → 站点 `matches` / `excludeMatches`
+  → 语言对 `languageMatches`（`auto` 匹配任意），取**第一个**命中；
+  `fallbackAssistantId` 只在 `assistantId == "auto"` 且规则未命中时生效。
+- **投影**：`src/shared/assistant-projection.ts` 照抄 `Vk()`（16 键白名单、
+  `null` 删除）+ `Jf()` / `gb()` 的 `aiBatch` 合并与模式解析
+  （专家显式 mode > 服务 `disabled` ⇒ `recommended` > 专家带批量提示词 ⇒
+  `custom` > 服务 mode > `recommended`）+ `env` 合并。
+- **接线**：`translate:with-service` 按原版 `B6()` 顺序
+  **① 专家投影 → ② 服务级 `langOverrides` → ③ 上下文注入**
+  （集成测试抓到过写反：服务级覆盖**赢**专家提示词，是原版行为）。
+- **消费侧核实（未改行为）**：逐字核对原版 `_translate()`（`background.js`
+  @1470287）后确认 —— 我方批量路径（标记 / 纯文本协议都对应原版 `T`）
+  **恒用 `aiBatch.taskSystemPrompt`，包括 `custom` 模式**，与原版一致。
+  专家改**批量**提示词的路径是**专家的 `aiBatch.taskSystemPrompt` /
+  `aiBatch.userPrompt`**（`Jf()` 的 `{...服务级, ...专家级}` 专家级覆盖），
+  **不是** `systemPrompt`（批量路径不读它，原版如此）。本轮只补注释固化该结论。
+- **启动对账**：options 打开时补齐 `aiAssistantIds` 里声明未安装的专家
+  （原版 `cqe()` / `uqe()`，`Promise.allSettled` 失败静默跳过）。
+
+### 界面层
+
+- 行 identity 改 **`<a href="#ai/<id>">`**（原版 `tw()`，页内深链不开新窗口）。
+- 内置行补 **「安装 / 卸载」** 按钮（原版 `F7e()`：已安装 ⇒ danger + 「卸载」）。
+- 详情从 `window.open` 远端 → **页内抽屉**（原版 `_7e()` + `Kn`）：
+  头像 / 名称 / 简介 / `details` / 安装按钮；`#ai/<id>` hash 路由。
+  `details` 用**纯文本**渲染（原版 `sanitize` + `dangerouslySetInnerHTML`，
+  本项目不渲染远端 HTML）。
+- 抽屉 CSS 照抄原版 `options-v2.css:648-680`（面板 `min(800px, 100vw)`、
+  遮罩 `rgb(0 0 0 / 30%)`、header `32px 32px 24px`、section `24px 0` 等）。
+
+### 顺带
+
+- `src/shared/url-pattern.ts` 的**纯 URL 判定**拆到 `src/shared/url-match.ts`
+  （Service Worker tsconfig 无 DOM lib，无法 import 带 `Document` 的模块）；
+  `url-pattern.ts` 保留选择器函数并 re-export —— 现有导入方零改动，
+  12 + 13 条原测试全绿。
+
+### 验证
+
+- 新增 3 个测试文件 **54 条**：`tests/shared/ai-assistant.test.ts`（36）、
+  `tests/entry/background-ai-assistant.test.ts`（8，真实 `handleMessage` +
+  fetch 桩，断言专家真改变请求体与顺序语义）、
+  `tests/entry/options-ai-assistant.test.ts`（10，安装 / 卸载 / 详情抽屉）。
+- `npm run check` **13 步全绿**（单测 **2707/2707**）。
+- 门禁抓到并修掉两处真问题：`verify:config` 报 `aiAssistantIds` 出厂值不符
+  （原版 22 条预装 id，我方 `[]`）→ 逐字补齐 + 补启动对账；
+  `options-classes-have-styles` 报两个新类无 CSS → 补原版
+  `.settings-v2-drawer-close-icon` 规则。
+- 全量快照矩阵 16 组重采结果见 ALIGNMENT **F-349**。
+
+版本 0.0.426 → 0.0.427（四处一致）。
+
 ## 0.0.426 — 2026-12-09
 
 「AI 术语库」页对账（F-348）。

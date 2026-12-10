@@ -27,6 +27,9 @@ import {
 } from './services/registry.ts'
 import { resolveAiSettings } from './services/ai-settings.ts'
 import { applyLangOverrides } from '../shared/schema/ai-lang-overrides.ts'
+import { resolveAssistantForService } from '../shared/assistant-resolve.ts'
+import { applyAssistantToServiceConfig } from '../shared/assistant-projection.ts'
+import { mergeAssistantLists } from '../shared/schema/ai-assistant.ts'
 import { sortServicesByOrder } from '../shared/service-order.ts'
 import { listConfiguredServices, resolveService } from './services/resolver.ts'
 import type { ServiceConfig } from './services/base.ts'
@@ -1107,6 +1110,55 @@ async function handleMessage(
       // `normalizeLangCode` 把 `und` / 未知码统一归到 `auto`（引擎自测）。
       const from = normalizeLangCode(message.payload.from ?? settings.sourceLanguage)
       const to = message.payload.to
+
+      // AI 专家（原版 `B6()` @1457044）。
+      //
+      // ⚠️ **顺序照原版逐字**（集成测试抓到过写反）：
+      // ```js
+      // if (u) { Object.assign(i, Vk(db({...u, env:d}, u.langOverrides, r), i.aiBatch)) }  // ① 专家投影
+      // i = db(i, i.langOverrides, r)                                                     // ② 服务级分语言覆盖
+      // u && (i.aiBatch = gb({ aiBatch: i.aiBatch }, s))                                  // ③ aiBatch 归一
+      // ```
+      // ⇒ **服务级 `langOverrides` 在专家投影之后** ⇒ 命中 `auto2zh-CN` 时
+      // 「翻译为简体中文：」**覆盖**专家的 `prompt` / `systemPrompt`（原版行为）。
+      //
+      // `assistantId` 我方承载于 AI 通用设置（出厂 `common`）。
+      {
+        const assistantId = aiCommon.assistantId
+        const fallbackAssistantId = (aiCommon as unknown as Record<string, unknown>)
+          .fallbackAssistantId
+        if (assistantId && assistantId !== 'common') {
+          const candidates = mergeAssistantLists(
+            settings.aiAssistants ?? [],
+            settings.customAiAssistants ?? [],
+          )
+          const pageUrl = sender.tab?.url ?? ''
+          for (const [key, config] of Object.entries(serviceConfigs)) {
+            if (config.extends !== 'ai') continue
+            const expert = resolveAssistantForService(
+              {
+                url: pageUrl,
+                sourceLanguage: from,
+                targetLanguage: to,
+                translationService: message.payload.service ?? settings.translationService,
+              },
+              candidates,
+              assistantId,
+              typeof fallbackAssistantId === 'string' ? fallbackAssistantId : null,
+            )
+            if (!expert) continue
+            // 专家自身的分语言覆盖（原版 `db({...u, env:d}, u.langOverrides, r)`）。
+            const withLangOverrides = applyLangOverrides(
+              expert as unknown as Record<string, unknown>,
+              { sourceLanguage: from, targetLanguage: to },
+            )
+            serviceConfigs[key] = applyAssistantToServiceConfig(
+              config,
+              withLangOverrides as typeof expert,
+            )
+          }
+        }
+      }
 
       // ⚠️ **分语言提示词**（原版 `F3()`，2026-11-22 真实 MiniMax 抓包取证）：
       // 原版按 `${源语言}2${目标语言}` 逐对换提示词（`auto2zh-CN` ⇒

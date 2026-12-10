@@ -1315,6 +1315,11 @@ popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4*
 > 9 条用例（含「不折叠空白」这条关键语义）⇒ **函数级已销账**；
 > 剩余差异只在**输入来源**（`e.text` / `e.display` 如何拼出），需真实抓包，见 F-040 末尾。
 
+> **✅ 已销账（2026-12-10 复核）**：残余的「输入来源」差异（`e.text` 口径、
+> `display` 输入容器）已由 F-049（落点接 `GC()`）/ F-050（`e.text` 接 `t1()` 的
+> text 字段）接线；v0.0.410（2026-12-08）全量重采 **16/16 全绿**（漏译/多译/落点
+> 全 0）⇒ 本条随重采销账。历史「部分定位」记录保留于此，见下方与 F-040/F-049/F-050。
+
 - **现象**（2026-11-04 Chrome 矩阵实采，按 `anchorPath` 精确配对后统计）：
   | 页面 | 形态一致 | 形态不同 |
   |---|---|---|
@@ -1356,7 +1361,15 @@ popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4*
   vs 本项目纯文本（两条输入差异均已定位，但**未逐样本验证解释力**），
   详见 `ALIGNMENT` F-040 及其补录。
 
-### D-023 含「保留原文」行内元素的段落，两侧**发给引擎的分段**不同（⚠️ **主机制已定位**，待复刻，见 F-041）
+### D-023 含「保留原文」行内元素的段落，两侧**发给引擎的分段**不同（✅ **已修复**：F-052 按行分片接线）
+
+> **✅ 已销账（2026-12-10 复核）**：主机制（批次层按行分片）已由 **F-052** 接线落地
+> （`src/shared/batching.ts` 的 `splitSentenceParts()` 等 + 跨批次聚合），
+> 本地抓包「含 `\n` 的 item」由 4~5 降到 **0**（与原版同）；
+> v0.0.410（2026-12-08）全量重采 **16/16 全绿** ⇒ **随重采销账**。
+> 下方历史记录保留（现象 / 触发条件 / F-041 定位 / F-046 末观测 / F-051 输入侧核对）。
+> 已知差异（F-052 §6）：长行细化用空白替身而非原版句法切分器、`isPreWhitespace`
+> 的 PRE 分支未接线 —— 出厂不触发 / 仅 PRE 语境，另见下方登记。
 
 - **现象**（2026-11-03 抓包实测，python 文档站，Google 端点，
   `tests/comparison/results/network/{ours,original}-google.json`）：
@@ -2793,7 +2806,7 @@ popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4*
 | E-002 服务端规则集接入 | **不接入** | 本机 `recovery-v1.34.4-unpack/original-server-config-2026-11-04.json` 有 **805** 条（内置 801，4 个新 id、285 条内容差异），但 **E-002 记录的前提「原版运行时到底用哪份规则」仍未证实**（原版规则不落盘）。F-030 已定案不重采矩阵 ⇒ 接入后**无法验证是否真的收敛多译**；且会破坏 `verify:config` 的 801 条保真度校验。改造期允许优化，但「接一份来源未经证实、又无法验证效果的数据」不是优化。 |
 | F-029 两侧真实请求体 + **外网**引擎响应抓包 | **离线抓包已做，外网抓包未做** | 第十八/十九轮已把 `tools/capture-original-network.mjs` 改造成支持 macOS 原版路径、`--offline` 结构化探针、`NO_SANDBOX`，并新增 `tools/compare-request-bodies.mjs`。同一探针页、同一 Bing 下**双侧请求体 33/33 逐字符一致**（含 see-also / breadcrumbs / nav / 裸 URL 变体）。**真实 P4 + 外网引擎响应**仍未抓（F-035 只证明空格来自引擎返回，未取得原始响应）。 |
 | 对比矩阵达标率（Chrome/Edge 各 5/16） | **未改判** | 第十八/十九轮**只重采了 P4-C1**（多次采样 + 额外等待取证），没有全量重采 32 组；没有降阈值、改归一化或删报告行 ⇒ 报告仍如实是各 5/16。F-034 已证明当前数据不可比，**达标率本身不能作为质量结论**，需先做采集端页面稳定化。 |
-| D-021 / D-025 / D-023 / D-018 | **D-021 已销账**（F-042）；**D-023 主机制已接线**（F-052）、**D-025 判据输入已回原版口径**（F-049/F-050）—— 两者**待真实浏览器重采确认销账**；D-018 影响已降级为次要项 | **2026-11-16 复核（F-042）**：D-021 的修复早在 2026-11-08 落地（`tests/content/d021-headerlink.test.ts` 5/5、最新快照 P1-C2 实测 `Numbers¶` → `数字¶`），旧抓包（11-01/11-07）早于修复 ⇒ 从欠账清单移除。**2026-11-16 同日续**：D-023 的批次层按行分片已落地（F-052，离线抓包逐行文本与原版逐字相同，24 单测）；D-025 的形态判据两个输入（`e.text` / `e.display`）已回原版口径（F-049/F-050，5 单测）⇒ 两者机制闭合，**只差 FORCE=1 全量重采的真实浏览器证据**，届时据结果销账。D-018：现象仍在，「并存」非我方锅 ⇒ 次要项。U-007 已修复移出本表。 |
+| D-021 / D-025 / D-023 / D-018 | **D-021 已销账**（F-042）；**D-023 已销账**（F-052 接线 + v0.0.410 重采）；**D-025 已销账**（F-049/F-050 接线 + v0.0.410 重采）；D-018 影响已降级为次要项 | **2026-11-16 复核（F-042）**：D-021 的修复早在 2026-11-08 落地（`tests/content/d021-headerlink.test.ts` 5/5、最新快照 P1-C2 实测 `Numbers¶` → `数字¶`）；D-023 的批次层按行分片落地（F-052，离线抓包逐行文本与原版逐字相同，24 单测）；D-025 的形态判据两个输入（`e.text` / `e.display`）回原版口径（F-049/F-050，5 单测）⇒ 两者机制闭合，只差真实浏览器重采。**2026-12-10 更新**：所等重采已发生 —— v0.0.410（2026-12-08）全量 16/16 全绿（漏译/多译/落点全 0）⇒ **D-023 / D-025 正式销账**；D-018 仍是次级项（现象仍在、影响已降级，见 D-018 条）。U-007 已修复移出本表。 |
 | 分批组成（M-010） | **✅ 两层视口机制已实现（第二十七轮）** | `yge()` px 口径 + `W9()` 延迟显示均已落地（`viewport-margin.ts` / `deferred-render.ts`）；但实测 P3 4.5% / P4 15.9% 多译未改善 ⇒ 多译真因不在视口，见 `CHANGELOG.md` 第二十七轮 §5 |
 
 > **红线**：改造期虽不受 §3.3 复刻期约束，但仍不改 `docs/delivery/DESIGN.md` §8.3
@@ -4376,6 +4389,10 @@ r1 漏译 0.5% · 多译 0.0% · 落点 0.0% · 措辞 0.0% · 段落 原197/我
 ⚠️ **D-023 仍未销账**：形态与分段的**全部机制**已闭合，但**真实浏览器重采
 尚未进行**（等 F-049/F-050 的 16 组重采出结果后合并一次重采）。
 
+> **现状（2026-12-10）**：所等的重采已发生 —— v0.0.410（2026-12-08）全量
+> 重采 **16/16 全绿**（漏译/多译/落点全 0，见 F-313 段落与矩阵记录）
+> ⇒ **D-023 已随重采销账**（D-023 标题已更新）。本条是 2026-11-16 的历史记录。
+
 #### 1. 原版逐项取证（本轮重新走读，含「分片输入」与「合并时机」两处新证据）
 
 | # | 原版事实 | 出处 |
@@ -5035,7 +5052,12 @@ function F3(e, t, r) {          // e = 服务配置, t = langOverrides, r = 语�
 
 ⚠️ **google 服务暂不动**：原版 google 类是 1200/25，本项目仍是基类 1800/50
 ⇒ 改它会移动**快照矩阵**（google 是矩阵引擎之一）的批次基线 ⇒ 需要单独一轮
-**全量重采 16 组**才能重新定基线 ⇒ 本轮只登记，不改（ALIGNMENT 待办）。
+**全量重采 16 组**才能重新定基线 ⇒ 本轮只登记，不改（**ALIGNMENT 待办**）。
+
+> **现状（v0.0.426，2026-12-10）**：本条**已完成**——google 已在
+> `src/background/services/registry.ts` 对齐为 `maxTextLengthPerRequest: 1200`
+> （2026-11-22 F-061 落地，含全量重采 16/16 ✅）。上两行是当时的**过渡状态**
+> 记录，非当前状态。全量矩阵结论见 HANDOFF 状态指针（16/16 达标）。
 
 #### 3. 对比测试：**配置一致性断言**（用户要求）
 
@@ -14522,7 +14544,7 @@ for (const paragraph of failedParagraphs) mountInlineError(paragraph)
 
 ## D-173 / D-174 · 用户裁决：CSS 前缀 `imt-`；`aiTranslatedCheck` 不做（v0.0.193）
 
-### D-173 错误弹窗 CSS 前缀 = `imt-`
+### D-173 错误弹窗 CSS 前缀 = `imt-`（✅ 已定案 2026-12-05）
 
 用户 2026-12-05 裁决：**用 `imt-`**（照项目约定）。
 
@@ -14537,7 +14559,7 @@ for (const paragraph of failedParagraphs) mountInlineError(paragraph)
 
 符合 CLAUDE.md 禁区「不得搬运原版品牌名」（原版是 `immersive-translate-`）。
 
-### D-174 `aiTranslatedCheck` 不做
+### D-174 `aiTranslatedCheck` 不做（✅ 已定案 2026-12-05，非待办）
 
 **它到底是什么**（重新核对原版证据，避免凭记忆）：
 
@@ -14574,6 +14596,10 @@ export function It(e = false) {
 
 ⇒ 登记为 D-174 有意差异，**不实现**。
 若将来要做「用 AI 服务翻译就提示一次」，那是**新增功能**，需单独裁决。
+
+> **现状（v0.0.426，2026-12-10）**：本条早已**定案**（2026-12-05 用户裁决），
+> 不是「待办 / 等用户裁决」。历史文档里「仅剩的待办」曾把它列成待裁决，
+> 已同步修正（HANDOFF.md 现为「已定案」段）。
 
 ---
 
@@ -26991,3 +27017,189 @@ label 1217×30×18），提取行 730×91，选项区 730×157，目录卡 732 @
 
 - rect 逐项相等（上表）；截图像素差集中在表格 vs 行列表 + Pro 徽标区域（均为登记差异）。
 - `npm run typecheck` 通过；`verify:i18n` 595 键 0 死键 0 残留；映射表已重建（416 条精确匹配）。
+
+---
+
+## F-349 · 「AI 专家」页界面 + 功能全量复刻（v0.0.427 · 2026-12-10）
+
+### 0. 起因：旧定性有误
+
+此前账本把 AI 专家的「安装 / 卸载」归为「远端提示词子系统，SPEC §3.2 不实现」
+⇒ 只复刻了行结构 + 「详情」（`window.open` 远端网页）。
+
+**该定性错误**：原版 `aiAssistants` 是**本地配置**（`localConfig`），
+由 content / background 真实消费：
+
+| 消费点 | 原版证据 | 作用 |
+|:--|:--|:--|
+| `au()` | `content_main.js` @1403131 | 按服务解析专家 ⇒ `{...o, applyTranslationService: t}` |
+| `sqe()` / `lqe()` | `content_main.js` @1403520 / @1403943 | `assistantId == "auto"` 走规则匹配；否则按 id `find` |
+| `rO()` | `content_main.js` @1403943 | id 精确 → 站点 `matches`/`excludeMatches` → 语言对 `languageMatches` |
+| `B6()` | `background.js` @1457044 | 专家投影进服务配置 |
+| `Vk()` | `background.js` @994631 | 投影白名单 16 键（`null` 删除） |
+| `Jf()` / `gb()` | `background.js` @992371 | `aiBatch` 合并与模式解析 |
+
+远端依赖只有**目录列表**（`api/plugins/meta.json`，早已实现）⇒
+按「以原版为准、规格服务实现」**应当复刻**。
+
+### 1. 原版逐项取证（v1.35.4）
+
+**存储分层**（`options_v2.js` `P7e()` @4325921）：
+
+```js
+let [r, i] = await Promise.all([n.getLocalConfig(), n.getUserConfig()])
+let o = (r.aiAssistants || []).filter(l => l.id !== t.id)
+e === "install" && o.push(t)
+o.sort((l, u) => (l.priority || 0) - (u.priority || 0))
+let a = { ...r, aiAssistants: o }
+let s = { ...i, aiAssistantIds: KM(i.aiAssistantIds, o, e === "uninstall" ? t.id : void 0) }
+```
+
+⇒ `aiAssistants`（完整对象）在 localConfig；`aiAssistantIds`（id 清单）在 userConfig。
+**安装源**是 `t6(id)` @995225 = `api/plugins/<id>.json`（完整对象，非目录摘要）。
+
+**出厂**（`default_config.json`）：`aiAssistantIds` 有 **22 个预装 id**
+（含原版数据自带的重复 `fiction`），`aiAssistants` **为空** —— 由启动对账补齐：
+
+```js
+// content_main.js cqe() @1407138
+let o = (e.aiAssistantIds || []).filter(l => !i.find(u => u.id === l))   // 声明但未安装
+let s = [...new Set([...o, ...a])].filter(l => !l.startsWith("custom"))
+s.length !== 0 && await uqe(s, t, r)
+// uqe(): Promise.allSettled 逐个拉 api/plugins/<id>.json，只处理 fulfilled（失败静默跳过）
+```
+
+**`B6()` 的顺序**（集成测试抓到过写反）：
+
+```js
+if (u) { Object.assign(i, Vk(db({...u, env:d}, u.langOverrides, r), i.aiBatch)) }  // ① 专家投影
+i = db(i, i.langOverrides, r)                                                     // ② 服务级分语言覆盖
+u && (i.aiBatch = gb({ aiBatch: i.aiBatch }, s))                                  // ③ aiBatch 归一
+```
+
+⇒ **服务级 `langOverrides` 在专家投影之后** ⇒ 命中 `auto2zh-CN` 时
+「翻译为简体中文：」**覆盖**专家的 `prompt` / `systemPrompt`（原版行为）。
+
+**`_translate()` 的提示词优先级**（`background.js` @1470287 附近）：
+
+```js
+let c = this.aiBatchMode === "custom" ? this.prompt || "" : this.aiBatchUserPrompt
+let d = this.systemPrompt || ""
+if (T) { d = this.aiBatchTaskSystemPrompt }                       // 协议生效
+!T && this.aiBatchMode !== "custom" && w.length === 1 && (d = this.aiBatchTaskSystemPrompt)
+```
+
+⇒ **协议生效（`T`）时无条件用 `aiBatch.taskSystemPrompt`（包括 `custom` 模式）**。
+我方批量路径（标记 / 纯文本协议都对应原版 `T`）恒用 `aiBatch.taskSystemPrompt`
+⇒ **与原版一致，本轮未改行为**（只补注释固化结论）。
+
+⚠️ **由此确定的专家语义**：专家改**批量**提示词的路径是**专家的
+`aiBatch.taskSystemPrompt` / `aiBatch.userPrompt`**（`Jf()` 的
+`{...服务级, ...专家级}` 专家级覆盖），**不是** `systemPrompt` ——
+后者在批量路径不生效（原版如此；`systemPrompt` 只在 `!T` 的路径用，
+而我方两条路径都 `T=true`）。
+
+**行结构**（`F7e()` @4338524 + `F7()` @4322606 + `tw()` @4326676）：
+
+```js
+function F7e(e) {
+  return c(F7, { title, description, href: tw(e.assistant.id), ...,
+    children: [
+      c(dv, { onClick: e.onEdit, children: t(e.custom ? "settingsV2.common.edit" : "settingsV2.common.details") }),
+      e.custom && e.onDelete && c(dv, { danger: true, ... }),
+      !e.custom && c(dv, { danger: e.installed, onClick: e.onOperate,
+        children: t(e.installed ? "settingsV2.aiAssistant.uninstall" : "settingsV2.aiAssistant.install") }),
+    ] })
+}
+function tw(e) { return `#ai/${encodeURIComponent(e)}` }
+```
+
+⇒ identity 是 `<a href="#ai/<id>">`（页内深链，**不开新窗口**）；
+内置行两个按钮（详情 + 安装/卸载，已安装 ⇒ danger）。
+
+**详情抽屉**（`_7e()` @4326742 + `Kn` @2379604）：
+`dialog.settings-v2-drawer > mask + content-wrapper > panel`
+（header h2 + 关闭按钮 / body）；只读态 = 头像 + 名称 + 简介 +
+`details`（原版 `cn.sanitize` + `dangerouslySetInnerHTML`）+ 安装按钮。
+CSS 逐条取 `options-v2.css:648-680`。
+
+### 2. 本项目实现
+
+| 文件 | 内容 |
+|:--|:--|
+| `src/shared/schema/ai-assistant.ts` | 专家 schema（16 投影键 + 匹配键）+ `mergeAssistantLists()`（`mWe()`）+ `syncAssistantIds()`（`KM()`）+ `sortAssistantsByPriority()`（`P7e()`）+ `FACTORY_AI_ASSISTANT_IDS`（22 条逐字） |
+| `src/shared/schema/user-settings.ts` | `aiAssistants` / `customAiAssistants` / `aiAssistantIds`（单一 userSettings，无原版 local/user 双层） |
+| `src/shared/assistant-resolve.ts` | `resolveAssistantByRule()`（`qk`/`rO`）+ `resolveAssistantForService()`（`B6` 开头含 `fallbackAssistantId` 分支） |
+| `src/shared/assistant-projection.ts` | `projectAssistantToServiceConfig()`（`Vk`）+ `mergeAssistantBatch()`（`Jf`/`gb`）+ `applyAssistantToServiceConfig()`（`env` 合并 + `Object.assign`） |
+| `src/background/index.ts` | `translate:with-service` 接线（顺序 ①→②→③） |
+| `src/background/services/ai.ts` | **未改行为** —— 逐字核对后确认批量路径恒用 `aiBatch.taskSystemPrompt`（含 `custom`）与原版一致；只补注释固化结论 |
+| `src/ui/options/index.ts` | 行 identity `<a href>` + 安装/卸载 + 详情抽屉 + `#ai/<id>` 路由 + 启动对账（`cqe`/`uqe`） |
+| `public/options.html` / `src/styles/options-modern.css` | 详情抽屉骨架与 CSS（照原版 `options-v2.css:648-680`） |
+| `src/shared/url-match.ts` | 从 `url-pattern.ts` 拆出的**纯 URL 判定**（Service Worker 无 DOM lib；`url-pattern.ts` 保留选择器函数并 re-export） |
+
+### 3. 验证
+
+- 新增 3 个测试文件 **54 条**：`tests/shared/ai-assistant.test.ts`（36，覆盖
+  解析 / 投影 / 合并 / 排序 / schema）、`tests/entry/background-ai-assistant.test.ts`
+  （8，真实 `handleMessage` + fetch 桩，断言专家真改变请求体 + **顺序语义**）、
+  `tests/entry/options-ai-assistant.test.ts`（10，安装 / 卸载 / 详情抽屉）。
+- `npm run check` **13 步全绿**（单测 **2707/2707**）。
+- **门禁抓到并修掉两处真问题**：
+  1. `verify:config`：`aiAssistantIds` 出厂值不符（原版 22 条预装 id，我方 `[]`）
+     ⇒ 逐字补齐 + 补启动对账；
+  2. `options-classes-have-styles`：新增两个类无 CSS
+     ⇒ 补原版 `.settings-v2-drawer-close-icon { width:24px; height:24px }`。
+- **全量快照矩阵 16 组重采：16/16 达标**（见 §4）。
+
+### 4. 矩阵重采（v0.0.427 · 2026-12-10 · Chrome for Testing 131 · 快照口径）
+
+**命令**（`--snapshot` 需按页指定；原版侧必须带 `COLLECT_RESTART_AFTER_CONFIG=1`
+走「重启实例」路径，否则报「未找到扩展的 service worker」）：
+
+```sh
+export CHROME_PATH="/tmp/cft131/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+export FORCE=1 NO_SANDBOX=1 COLLECT_RESTART_AFTER_CONFIG=1
+for p in P1 P2 P3 P4; do node tests/comparison/run.ts --browser=chrome --page=$p --snapshot --no-report; done
+```
+
+**实测（16 组，漏译 / 多译 / 落点三列全 0.0%）**：
+
+| 页 | C1 双语×Google | C2 双语×Bing | C3 仅译文×Google | C4 仅译文×Bing |
+|---|---|---|---|---|
+| P1 | ✅ 0/0/0（161/164） | ✅ 0/0/0（164/164） | ✅ 0/0/0（186/186） | ✅ 0/0/0（186/186） |
+| P2 | ✅ 0/0/0（197/197） | ✅ 0/0/0（187/196） | ✅ 0/0/0（538/538） | ✅ 0/0/0（538/538） |
+| P3 | ✅ 0/0/0（213/214） | ✅ 0/0/0（218/218） | ✅ 0/0/0（660/660） | ✅ 0/0/0（660/660） |
+| P4 | ✅ 0/0/0（421/421） | ✅ 0/0/0（433/433） | ✅ 0/0/0（1110/1110） | ✅ 0/0/0（1110/1110） |
+
+（括号 = 原版段落数 / 我方段落数；判定只看漏译 / 多译 / 落点）
+
+**组合数 16 · 不达标 0。**
+
+**非判定项（仅记录）**：
+
+- **措辞**：P1-C3 2.2% / P1-C4 1.6% / P2-C4 0.4% / P3-C3 0.5% / P3-C4 0.2% /
+  P4-C1 0.7% / P4-C3 2.8% / P4-C4 5.9%，其余 0.0%。与 v0.0.410 同量级
+  （P1-C3 2.2% / P1-C4 1.6% 与本轮**逐字相同**）⇒ 专家链路对译文输出零影响。
+- **回声**：P2-C1 6.1% / P2-C2 6.6%（12/197、13/196），其余 0。历史已核实为
+  专有名词 / URL（非缺陷，见 HANDOFF「P2·C2 的 6.7% 回声已核实」）。
+
+**同源条件（F-038）**：16 组两侧 `capturedAt` 均为 2026-12-10（同日，间隔约
+45 秒）；快照 HTML `tests/comparison/snapshots/P{1..4}.html` 未变（mtime 2026-11-11）
+⇒ 两侧加载逐字节相同 DOM。
+
+**结论**：AI 专家全量复刻**未引入翻译链路回归**，当前 HEAD 在完整矩阵上达标。
+后续任何影响翻译链路的改动仍需重跑本矩阵。
+
+### 5. 有意差异 / 已知差异
+
+1. **详情 `details` 用纯文本**：原版 `sanitize` + `dangerouslySetInnerHTML`；
+   本项目不渲染远端 HTML（避免注入）。
+2. **不实现 `gqe()` 的「目录版本不兼容 ⇒ 重装」分支**（需 `un(version)` 语义比对）。
+3. **不做兼容性判定 `JM()` / `AVe()`**：安装时不校验 `extensionVersion`，
+   不兼容时不做 `versionNoMatch` 提示（本轮范围外）。
+4. **存储分层合并**：原版 local / user 双层 ⇒ 本项目单一 `userSettings`
+   （`aiAssistants` 与 `aiAssistantIds` 同放一处）。
+5. **专家可编辑态（名称 / `maxTextLengthPerRequest` / 站点规则表 / 两个开关 /
+   提示词编辑器）不实现**：原版内置专家只读、自定义专家可编辑；本项目的
+   「自定义 AI 专家」= 自定义模型提供商（提示词在服务级配置），保持既有
+   「编辑 → 跳服务配置表单」路径。

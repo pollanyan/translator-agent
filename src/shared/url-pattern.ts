@@ -16,7 +16,7 @@
  *     return r && r.length > 0 && gt(e, r) ? false
  *          : n && n.length > 0 && gt(e, n) ? true
  *          : o && o.length > 0 && QC(o) ? false
->          : !!(i && i.length > 0 && QC(i));
+ *          : !!(i && i.length > 0 && QC(i));
  *   }
  *   ```
  *   （`gt(e, t) = dy(e, t) !== null`；`QC(e)` = `document.querySelector(e) !== null`，
@@ -32,158 +32,17 @@
  * `matchUrl()` 是**站点规则**的匹配口径（DESIGN §5.3，801 条规则）；
  * 本模块是原版**语言 / URL 模式**的匹配口径（`dy()`），两者**不是同一套算法**，
  * 不混用。
- */
-
-/** 原版 `dz`（`UG`）：`*` 的占位符。 */
-const WILDCARD_PLACEHOLDER = 'immersive-translate-wildcard-placeholder.com'
-
-/** 原版 `uz`（`BG`）：全匹配模式。 */
-const MATCH_ALL_PATTERNS = ['*://*/*', '*', '*://*']
-
-/** 模式列表（`matches` / `excludeMatches`）的形状。 */
-export type UrlPatternList = readonly string[] | string | undefined
-
-/** 把模式列表规整成数组（原版：`!Array.isArray(t) ? [t] : t`）。 */
-function toPatternList(patterns: UrlPatternList): string[] {
-  if (!patterns) return []
-  return typeof patterns === 'string' ? [patterns] : [...patterns]
-}
-
-/** 原版 `s8e(e, t)`：整 URL 逐项比对（protocol / host / path / port）。 */
-function sameUrl(a: string, b: string): boolean {
-  try {
-    const ua = new URL(a)
-    const ub = new URL(b)
-    return (
-      ua.hostname === ub.hostname &&
-      ua.pathname === ub.pathname &&
-      ua.protocol === ub.protocol &&
-      ua.port === ub.port
-    )
-  } catch {
-    return false
-  }
-}
-
-/** 原版 `a8e(e, t, n)` / `eve()`：按 scheme / host / path 拼正则。 */
-function buildPatternRegex(scheme: string, host: string, path: string): RegExp {
-  let r = '^'
-  if (scheme === '*:') r += '(http:|https:|file:)'
-  else r += scheme
-  r += '//'
-  if (host) {
-    if (scheme === 'file:') {
-      // 原版：`e === "file:" || (...)` ⇒ file: 方案**跳过** host 部分
-    } else if (host === '*') {
-      r += '[^/]+?'
-    } else {
-      let h = host
-      if (/^\*\./.test(h)) {
-        r += '[^/]*?'
-        h = h.substring(1)
-      }
-      r += h.replace(/\./g, '\\.').replace(/\*/g, '[^/]*')
-    }
-  }
-  if (path) {
-    if (path === '*' || path === '/*') r += '(/.*)?'
-    else if (path.includes('*')) {
-      r += path.replace(/\*/g, '.*?')
-      r += '/?'
-    } else {
-      r += path.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')
-      r += '/?'
-    }
-  }
-  r += '$'
-  return new RegExp(r)
-}
-
-/**
- * 原版 `dy(e, t)`：返回**命中的模式**或 `null`。
  *
- * 判定顺序（原版逐字）：
- * 1. 模式列表为空 ⇒ `null`；
- * 2. 列表含全匹配模式（`*://*` 追加 `/*` / 单独的 `*` / `*://*`）⇒ 命中；
- * 3. 逐模式：
- *    - 模式 === 主机名 ⇒ 命中；
- *    - 含 `://` 且不含 `*` ⇒ 按 URL 解析后比主机名(+端口)，
- *      路径非根则整 URL 逐项比对；
- *    - 否则（裸主机名 / 含 `*`）⇒ 把 `*` 换成占位符后解析成 URL，
- *      再用 scheme/host/path 拼正则去测原始 URL。
+ * ## 分层（2026-12-10）
+ * 纯 URL 判定（原版 `dy` / `gt`）已拆到 **`src/shared/url-match.ts`**（无 DOM 依赖，
+ * 供 background / content / options 共用 —— Service Worker 的 tsconfig 没有 DOM lib）。
+ * 本文件保留**选择器相关**函数（需 `Document`）并 re-export 纯函数，
+ * 现有导入方（`content` / `popup` / `site-url-pattern`）零改动。
  */
-export function findMatchingUrlPattern(url: string, patterns: UrlPatternList): string | null {
-  try {
-    const list = toPatternList(patterns)
-    if (list.length === 0) return null
-    if (list.some((s) => MATCH_ALL_PATTERNS.includes(s))) return url
 
-    const parsed = new URL(url)
-    parsed.hash = ''
-    parsed.search = ''
-    const href = parsed.href
-    const hostname = parsed.hostname
-    const port = parsed.port
+import { matchUrlPattern, toPatternList, type UrlPatternList } from './url-match.ts'
 
-    for (const pattern of list) {
-      if (!pattern) continue
-      if (pattern === hostname) return pattern
-      if (MATCH_ALL_PATTERNS.includes(pattern)) return pattern
-
-      if (!pattern.includes('*') && pattern.includes('://')) {
-        try {
-          const u = new URL(pattern)
-          if (u.pathname === '/' && !pattern.endsWith('/')) {
-            const hostMatch = u.hostname === hostname
-            const portMatch = u.port === port
-            const matched = u.port ? hostMatch && portMatch : hostMatch
-            if (matched) return pattern
-            continue
-          }
-          if (sameUrl(href, pattern)) return pattern
-          continue
-        } catch {
-          continue
-        }
-      }
-
-      // 通配分支
-      const raw = pattern
-      let scheme: string
-      let target = pattern
-      if (target.includes('://')) {
-        const parts = target.split('://')
-        scheme = parts[0]
-        if (scheme === '*' && parts.length > 1) {
-          scheme = '*'
-          target = `https://${parts[1]}`
-        }
-      } else {
-        scheme = '*'
-        target = `https://${target}`
-      }
-      let m: URL
-      try {
-        m = new URL(target.replace(/\*/g, WILDCARD_PLACEHOLDER))
-      } catch {
-        continue
-      }
-      const host = m.host.replaceAll(WILDCARD_PLACEHOLDER, '*')
-      let path = m.pathname.replaceAll(WILDCARD_PLACEHOLDER, '*')
-      if (path === '/' && !raw.replace('://', '').includes('/')) path = '/*'
-      const regex = buildPatternRegex(`${scheme}:`, host, path)
-      if (regex.test(url)) return pattern
-    }
-    return null
-  } catch {
-    return null
-  }
-}
-
-/** 原版 `gt(e, t)`：`dy(e, t) !== null`。 */
-export function matchUrlPattern(url: string, patterns: UrlPatternList): boolean {
-  return findMatchingUrlPattern(url, patterns) !== null
-}
+export { findMatchingUrlPattern, matchUrlPattern, type UrlPatternList } from './url-match.ts'
 
 /** 原版 `QC(e)`：选择器是否命中（支持字符串或字符串数组）。 */
 export function hasSelectorMatch(selectors: UrlPatternList, doc?: Document | null): boolean {

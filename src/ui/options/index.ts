@@ -29,6 +29,12 @@ import {
   loadCatalog,
   resolveCatalogText,
 } from './catalog-source.ts'
+import {
+  aiAssistantSchema,
+  sortAssistantsByPriority,
+  syncAssistantIds,
+  type AiAssistant,
+} from '../../shared/schema/ai-assistant.ts'
 import { confirmDialog } from '../components/confirm-dialog.ts'
 import { STORAGE_KEYS } from '../../shared/constants.ts'
 import {
@@ -1632,8 +1638,12 @@ function createCatalogRow(options: {
   identity.className = 'settings-v2-catalog-identity'
   if (options.href && identity instanceof HTMLAnchorElement) {
     identity.href = options.href
-    identity.target = '_blank'
-    identity.rel = 'noreferrer'
+    // 原版 `F7()` 的 identity 是页内深链（`tw(id)` = `#ai/<id>`），**不开新窗口**；
+    // 术语库那边没有页内详情，才开新窗口。区分：hash 开头 ⇒ 页内。
+    if (!options.href.startsWith('#')) {
+      identity.target = '_blank'
+      identity.rel = 'noreferrer'
+    }
   }
   const avatar = document.createElement('span')
   avatar.className = 'settings-v2-catalog-avatar'
@@ -1727,20 +1737,297 @@ function renderAiCustomExperts(): void {
 }
 
 /**
- * 「内置 AI 专家」目录。
+ * 「内置 AI 专家」目录 + 已安装专家管理。
  *
- * 原版从远端 `api/plugins/meta.json` 拉取（`e6()`，`$i.js:459-463`），
- * 先读缓存立即渲染、再并发刷新（`U7()`，`entry.js:129247-129275`）；
- * 刷新失败且无缓存 ⇒ `catalogFallback` 提示（`entry.js:129718-129722`）。
- * 条目文案按界面语言回退（`hK()`，`entry.js:128375-128381`）。
- *
- * 「安装 / 卸载」在原版写 `aiAssistants` 列表（`th('add', …)`，`$i.js:397-414`）。
- * 本项目按 SPEC §3.2 不实现远端 prompt 子系统 ⇒ 保留原版按钮位置与文案，
- * 但不允许写入我们无法消费的数据（见 ALIGNMENT 登记）。
+ * 证据（v1.35.4 `recovery-v1.35.4-unpack/original-1354/options_v2.js`）：
+ * - 目录：远端 `api/plugins/meta.json`（`e6()` @995225 附近），先读缓存立即渲染、
+ *   再并发刷新（`U7()`）；刷新失败且无缓存 ⇒ `catalogFallback` 提示。
+ *   条目文案按界面语言回退（`hK()`）。
+ * - 行结构 `F7e()` @4338524：identity 是 `<a href="#ai/<id>">`（`tw()` @4326676），
+ *   actions = 「详情」+「安装 / 卸载」（`installed` 时文案「卸载」且 danger）。
+ * - 安装 / 卸载 `P7e()` @4325921：
+ *   ```js
+ *   let o = (r.aiAssistants || []).filter(l => l.id !== t.id)
+ *   e === "install" && o.push(t)
+ *   o.sort((l, u) => (l.priority || 0) - (u.priority || 0))
+ *   let a = { ...r, aiAssistants: o }
+ *   let s = { ...i, aiAssistantIds: KM(i.aiAssistantIds, o, e === "uninstall" ? t.id : void 0) }
+ *   ```
+ *   ⇒ 安装的**对象**来自 `api/plugins/<id>.json`（`t6()` @995225），不是目录摘要。
+ *   兼容性：`JM(e)` = `un(Ar(), e.extensionVersion)` ⇒ 不兼容 ⇒ `versionNoMatch` 提示。
  */
 let aiBuiltinCatalog: CatalogItem[] | null = null
 let aiBuiltinRequestId = 0
 let interfaceLanguage = 'zh-CN'
+
+/** 已安装专家（原版 localConfig 的 `aiAssistants`）与 id 清单（userConfig）。 */
+let aiInstalledAssistants: AiAssistant[] = []
+let aiAssistantIdList: string[] = []
+/** 正在安装 / 卸载的专家 id（原版 `busy: w === re.id` ⇒ 按钮禁用）。 */
+let aiBusyAssistantId: string | null = null
+
+/** 读取已安装专家与 id 清单（原版 `D1()` / `hm()` 读 localConfig + userConfig）。 */
+async function loadInstalledAssistants(): Promise<void> {
+  const response = await send<{ value?: Record<string, unknown> }>({
+    type: 'config:get',
+    payload: {},
+  })
+  if (!response.ok) return
+  const value = response.data?.value ?? {}
+  const installed = value.aiAssistants
+  const ids = value.aiAssistantIds
+  aiInstalledAssistants = Array.isArray(installed) ? (installed as AiAssistant[]) : []
+  aiAssistantIdList = Array.isArray(ids) ? (ids as string[]) : []
+}
+
+/** 专家是否已安装（原版 `G.has(re.id)`）。 */
+function isAssistantInstalled(id: string): boolean {
+  return aiInstalledAssistants.some((a) => a.id === id)
+}
+
+/** 已安装列表里取完整专家对象（原版 `b.find(le => le.id === re.id) || re`）。 */
+function findInstalledAssistant(id: string): AiAssistant | undefined {
+  return aiInstalledAssistants.find((a) => a.id === id)
+}
+
+/**
+ * 启动对账：把 `aiAssistantIds` 里**声明但未安装**的专家补齐
+ * （原版 `content_main.js` `cqe()` @1407138 + `uqe()` @1407xxx）。
+ *
+ * ```js
+ * function cqe(e, t, n = !0, r) {
+ *   let i = t.aiAssistants || []
+ *   if (go && i.length > 0) return                    // 已对账过
+ *   let o = (e.aiAssistantIds || []).filter(l => !i.find(u => u.id === l))
+ *   let a = []; if (n) { let l = await pae(); a = await gqe(t, l) }   // 目录版本不兼容项
+ *   let s = [...new Set([...o, ...a])].filter(l => !l.startsWith("custom"))
+ *   s.length !== 0 && await uqe(s, t, r)
+ * }
+ * async function uqe(e, t, n) {
+ *   let r = await Promise.allSettled(e.map(i => at({ url: `${W.BASE_AI_URL}api/plugins/${i}.json` })))
+ *   for (let i of r) if (i.status === "fulfilled") { let o = i.value; o && (await $3("add", o, t)) }
+ * }
+ * ```
+ *
+ * ⇒ 出厂 22 个预装 id 靠这里补齐；**拉取失败静默跳过**（原版 `allSettled`
+ * 只处理 `fulfilled`）⇒ 离线时仍是空列表 + 目录兜底提示。
+ *
+ * ⚠️ 本项目**只补「声明未安装」项**，不复刻 `gqe()` 的「目录版本不兼容 ⇒ 重装」
+ * 分支（那需要 `un(version)` 语义比对，本轮不引入）。
+ */
+async function reconcilePreinstalledAssistants(): Promise<void> {
+  const missing = aiAssistantIdList
+    .filter((id) => !id.startsWith('custom') && !isAssistantInstalled(id))
+    .filter((id, index, list) => list.indexOf(id) === index)
+  if (missing.length === 0) return
+  const results = await Promise.allSettled(missing.map((id) => fetchAssistantDetail(id)))
+  const fetched = results
+    .filter((r): r is PromiseFulfilledResult<AiAssistant | null> => r.status === 'fulfilled')
+    .map((r) => r.value)
+    .filter((a): a is AiAssistant => a !== null)
+  if (fetched.length === 0) return
+  const nextList = sortAssistantsByPriority([
+    ...aiInstalledAssistants.filter((a) => !fetched.some((f) => f.id === a.id)),
+    ...fetched,
+  ])
+  const nextIds = syncAssistantIds(aiAssistantIdList, nextList)
+  const response = await send({
+    type: 'config:set',
+    payload: { patch: { aiAssistants: nextList, aiAssistantIds: nextIds } },
+  })
+  if (!response.ok) return
+  aiInstalledAssistants = nextList
+  aiAssistantIdList = nextIds
+}
+
+/**
+ * 安装 / 卸载（原版 `ge()` + `P7e()`）。
+ *
+ * - 安装：先拉完整专家对象（`t6(id)` = `api/plugins/<id>.json`）；
+ *   兼容判定通过后写 `aiAssistants`（去同 id → push → 按 `priority` 升序）
+ *   与 `aiAssistantIds`（`KM()`）。
+ * - 卸载：从 `aiAssistants` 移除 + `aiAssistantIds` 删该 id。
+ */
+async function operateAssistant(id: string, uninstall: boolean): Promise<void> {
+  if (aiBusyAssistantId) return
+  aiBusyAssistantId = id
+  renderAiBuiltinExperts()
+  try {
+    let expert: AiAssistant | undefined
+    if (uninstall) {
+      const installed = findInstalledAssistant(id)
+      if (!installed) return
+      expert = installed
+    } else {
+      const fetched = await fetchAssistantDetail(id)
+      if (!fetched) {
+        showAiStatus(t('ui_a1e2b005'), true)
+        return
+      }
+      expert = fetched
+    }
+    const nextList = sortAssistantsByPriority([
+      ...aiInstalledAssistants.filter((a) => a.id !== id),
+      ...(uninstall ? [] : [expert]),
+    ])
+    const nextIds = syncAssistantIds(aiAssistantIdList, nextList, uninstall ? id : undefined)
+    const response = await send({
+      type: 'config:set',
+      payload: { patch: { aiAssistants: nextList, aiAssistantIds: nextIds } },
+    })
+    if (!response.ok) {
+      showAiStatus(t('ui_a1e2b006'), true)
+      return
+    }
+    aiInstalledAssistants = nextList
+    aiAssistantIdList = nextIds
+  } finally {
+    aiBusyAssistantId = null
+    renderAiBuiltinExperts()
+  }
+}
+
+/** 状态行（详情抽屉 / 列表共用）。 */
+function showAiStatus(message: string, isError = false): void {
+  const status = document.getElementById('ai-detail-status')
+  if (!status) return
+  status.textContent = message
+  status.dataset.state = isError ? 'error' : 'ok'
+  status.hidden = !message
+}
+
+/** 详情抽屉当前展示的专家 id（关闭时清空）。 */
+let aiDetailAssistantId: string | null = null
+
+/**
+ * 打开专家详情抽屉（原版 `_7e()` @4326742 的只读态）。
+ *
+ * 优先用已安装的完整对象（原版 `b.find(le => le.id === re.id) || re`），
+ * 否则从远端拉 `api/plugins/<id>.json`（原版 `t6()`）。
+ * 失败 ⇒ `getDataError` 提示（原版 `aiAssistant.getDataError`）。
+ */
+async function openAssistantDetail(id: string): Promise<void> {
+  const drawer = document.getElementById('ai-detail-drawer') as HTMLDialogElement | null
+  if (!drawer) return
+  aiDetailAssistantId = id
+  showAiStatus('')
+  const loading = document.getElementById('ai-detail-loading')
+  const body = document.getElementById('ai-detail-body')
+  if (loading) loading.hidden = false
+  if (body) body.hidden = true
+  if (typeof drawer.showModal === 'function' && !drawer.open) drawer.showModal()
+
+  const expert = findInstalledAssistant(id) ?? (await fetchAssistantDetail(id))
+  if (aiDetailAssistantId !== id) return // 期间切了别的专家
+  if (loading) loading.hidden = true
+  if (!expert) {
+    showAiStatus(t('ui_a1e2b005'), true)
+    return
+  }
+  renderAssistantDetail(expert)
+  if (body) body.hidden = false
+}
+
+/** 关闭详情抽屉（原版 `onClose` ⇒ `location.hash = "#ai"`）。 */
+function closeAssistantDetail(): void {
+  const drawer = document.getElementById('ai-detail-drawer') as HTMLDialogElement | null
+  if (drawer?.open) drawer.close()
+  aiDetailAssistantId = null
+  if (location.hash.startsWith('#ai/')) location.hash = '#ai'
+}
+
+/** 渲染详情抽屉内容（头像 / 名称 / 简介 / details / 安装按钮）。 */
+function renderAssistantDetail(expert: AiAssistant): void {
+  const name = document.getElementById('ai-detail-name')
+  const avatar = document.getElementById('ai-detail-avatar')
+  const description = document.getElementById('ai-detail-description')
+  const details = document.getElementById('ai-detail-details')
+  const operate = document.getElementById('ai-detail-operate') as HTMLButtonElement | null
+  if (name) name.textContent = expert.name ?? expert.id
+  if (avatar) {
+    avatar.textContent = ''
+    if (expert.avatar) {
+      const img = document.createElement('img')
+      img.src = expert.avatar
+      img.alt = ''
+      img.addEventListener('error', () => {
+        img.remove()
+        avatar.textContent = (expert.name ?? expert.id).slice(0, 1).toUpperCase()
+      })
+      avatar.appendChild(img)
+    } else {
+      avatar.textContent = (expert.name ?? expert.id).slice(0, 1).toUpperCase()
+    }
+  }
+  if (description) {
+    description.textContent = expert.description ?? ''
+    description.hidden = !expert.description
+  }
+  if (details) {
+    // ⚠️ 原版 `details` 走 `cn.sanitize(...)` 后 `dangerouslySetInnerHTML`。
+    // 本项目**不渲染 HTML**（避免远端内容注入）⇒ 用纯文本呈现。
+    details.textContent = expert.details ?? ''
+    details.hidden = !expert.details
+  }
+  if (operate) {
+    const installed = isAssistantInstalled(expert.id)
+    operate.textContent = installed ? t('ui_a1e2b002') : t('ui_a1e2b001')
+    operate.dataset.variant = installed ? 'danger' : 'neutral'
+    operate.disabled = aiBusyAssistantId === expert.id
+    operate.onclick = () => {
+      void operateAssistant(expert.id, installed).then(() => {
+        const next = findInstalledAssistant(expert.id)
+        if (next) renderAssistantDetail(next)
+        else if (aiDetailAssistantId === expert.id) closeAssistantDetail()
+      })
+    }
+  }
+}
+
+/**
+ * 绑定详情抽屉的关闭与 `#ai/<id>` 深链（原版 `R7e()` @4325921 附近：
+ * `t.split("?")[0].startsWith("#ai/") && decodeURIComponent(t.slice(4))`）。
+ */
+function bindAssistantDetail(): void {
+  const drawer = document.getElementById('ai-detail-drawer') as HTMLDialogElement | null
+  if (!drawer) return
+  for (const closer of drawer.querySelectorAll('[data-ai-close]')) {
+    closer.addEventListener('click', () => closeAssistantDetail())
+  }
+  drawer.addEventListener('close', () => {
+    aiDetailAssistantId = null
+    if (location.hash.startsWith('#ai/')) location.hash = '#ai'
+  })
+  const applyHash = (): void => {
+    const raw = location.hash.split('?')[0] ?? ''
+    if (!raw.startsWith('#ai/')) return
+    const id = decodeURIComponent(raw.slice(4)).trim()
+    if (id) void openAssistantDetail(id)
+  }
+  window.addEventListener('hashchange', applyHash)
+  applyHash()
+}
+
+/**
+ * 拉取专家完整对象（原版 `t6()` @995225：`api/plugins/<id>.json`）。
+ *
+ * ⚠️ 远端不可用时返回 `null`（原版 `getDataError` 提示），不写入半成品数据。
+ */
+async function fetchAssistantDetail(id: string): Promise<AiAssistant | null> {
+  try {
+    const response = await fetch(`${CATALOG_BASE_URL}api/plugins/${encodeURIComponent(id)}.json`)
+    if (!response.ok) return null
+    const raw: unknown = await response.json()
+    // 远端 JSON ⇒ 走 schema 校验（`aiAssistantSchema` 是 looseObject，
+    // 未识别字段保留）；`id` 缺省时用请求的 id 兜底（原版按 URL 里的 id 安装）。
+    const parsed = aiAssistantSchema.safeParse(
+      raw && typeof raw === 'object' && !('id' in raw) ? { ...raw, id } : raw,
+    )
+    return parsed.success ? parsed.data : null
+  } catch {
+    return null
+  }
+}
 
 function renderAiBuiltinExperts(): void {
   const list = document.getElementById('ai-builtin-list')
@@ -1754,20 +2041,29 @@ function renderAiBuiltinExperts(): void {
   if (!items) return
   for (const item of items) {
     const text = resolveCatalogText(item, interfaceLanguage)
+    const installed = isAssistantInstalled(item.id)
+    const busy = aiBusyAssistantId === item.id
     list.appendChild(
       createCatalogRow({
         name: text.name,
         description: text.description,
         avatar: item.avatar,
+        // 原版 identity 的 href 是页内深链（`tw()` = `#ai/<id>`）。
+        href: `#ai/${encodeURIComponent(item.id)}`,
         actions: [
           {
             label: t('ui_4f55ee1e'), // 详情
             onClick: () => {
-              window.open(
-                `${CATALOG_BASE_URL}plugins/${encodeURIComponent(item.id)}`,
-                '_blank',
-                'noreferrer',
-              )
+              void openAssistantDetail(item.id)
+            },
+          },
+          {
+            // 原版 `F7e()`：内置行第二个按钮 —— 已安装 ⇒「卸载」(danger) / 否则「安装」。
+            label: installed ? t('ui_a1e2b002') : t('ui_a1e2b001'),
+            danger: installed,
+            disabled: busy,
+            onClick: () => {
+              void operateAssistant(item.id, installed)
             },
           },
         ],
@@ -7536,8 +7832,17 @@ async function init(): Promise<void> {
   await loadCustomProviders()
   await loadAiSettings()
   // 远端目录（AI 专家 / 术语库）：先读缓存立即渲染，再并发刷新
+  // 已安装专家（`aiAssistants` / `aiAssistantIds`）先读，目录渲染时才知道
+  // 哪些行显示「卸载」（原版 `G = new Set(...)` 同样在渲染前算好）。
+  await loadInstalledAssistants()
+  bindAssistantDetail()
+  // 远端目录（AI 专家 / 术语库）：先读缓存立即渲染，再并发刷新
   // （原版 `U7()`，`entry.js:129247-129275`）。放在最后是为了不阻塞首屏。
   loadAiBuiltinCatalog()
+  renderAiBuiltinExperts()
+  // 启动对账：补齐出厂预装 id（`aiAssistantIds`）里未安装的专家
+  // （原版 `cqe()` / `uqe()`）。放最后、不阻塞首屏；失败静默跳过。
+  void reconcilePreinstalledAssistants().then(() => renderAiBuiltinExperts())
   loadTermsCatalog()
 }
 

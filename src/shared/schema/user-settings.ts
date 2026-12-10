@@ -17,6 +17,12 @@ import {
   SELECTION_SYSTEM_PROMPT,
 } from '../selection-prompts.ts'
 
+import {
+  aiAssistantIdsSchema,
+  aiAssistantsSchema,
+  customAiAssistantsSchema,
+} from './ai-assistant.ts'
+
 /** 翻译展示模式。原版 `translationMode`：`dual`（双语）/ `translation`（仅译文）。 */
 export const translationModeSchema = z.enum(['dual', 'translation'])
 
@@ -1881,6 +1887,34 @@ export const userSettingsSchema = z.looseObject({
    * 值 = 是否在「功能选择器 / popup 服务下拉」中显示。缺省 = 显示。
    */
   hiddenServices: z.array(z.string()).default([]),
+
+  /**
+   * **已安装 AI 专家**（原版 localConfig 的 `aiAssistants`）。
+   *
+   * 证据：`options_v2.js` `P7e()` @4325921 —— 安装时把**完整专家对象**（远端
+   * `api/plugins/<id>.json`）push 进列表并按 `priority` 升序排序；卸载时按 id 移除。
+   * 消费侧：`background.js` `B6()` / `qk()` 与 `content_main.js` `au()` / `rO()`
+   * 按服务 / 语言 / 站点匹配出专家 ⇒ 覆盖服务提示词。
+   *
+   * 本项目是**单一 userSettings**（无原版的 local/user 双层）⇒ 与 `aiAssistantIds`
+   * 同放一处（`aiAssistantIds` 原版在 userConfig）。
+   */
+  aiAssistants: aiAssistantsSchema,
+
+  /**
+   * **用户自定义 AI 专家**（原版 userConfig 的 `customAiAssistants`）。
+   *
+   * 证据：`content_main.js` `mWe()` @1465486 —— 与已安装列表按 id 合并
+   * （同 id 覆盖，否则追加）。
+   */
+  customAiAssistants: customAiAssistantsSchema,
+
+  /**
+   * **AI 专家 id 清单**（原版 userConfig 的 `aiAssistantIds`）。
+   *
+   * 证据：`options_v2.js` `KM()` @989170 —— 已安装列表的 id 并入；卸载时移除。
+   */
+  aiAssistantIds: aiAssistantIdsSchema,
 })
 
 export type UserSettings = z.infer<typeof userSettingsSchema>

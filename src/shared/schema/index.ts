@@ -8,6 +8,7 @@
 export * from './service-definition.ts'
 export * from './user-settings.ts'
 export * from './ai-common-settings.ts'
+export * from './ai-assistant.ts'
 export * from './provider-catalog.ts'
 export * from './custom-provider.ts'
 export * from './site-rules.ts'

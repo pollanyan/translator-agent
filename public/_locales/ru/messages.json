@@ -2438,5 +2438,33 @@
   "ui_6d1a2b5e": {
     "message": "Learn how to use AI experts",
     "description": "了解用法"
+  },
+  "ui_a1e2b001": {
+    "message": "Install",
+    "description": "安装"
+  },
+  "ui_a1e2b002": {
+    "message": "Uninstall",
+    "description": "卸载"
+  },
+  "ui_a1e2b003": {
+    "message": "AI Expert Details",
+    "description": "AI 专家详情"
+  },
+  "ui_a1e2b004": {
+    "message": "Loading...",
+    "description": "加载中..."
+  },
+  "ui_a1e2b005": {
+    "message": "Failed to load AI Expert data. Check your network and try again.",
+    "description": "获取 AI 专家数据失败，请检查网络后重试"
+  },
+  "ui_a1e2b006": {
+    "message": "Operation failed. Check your network and try again.",
+    "description": "操作失败，请检查网络后重试"
+  },
+  "ui_a1e2b013": {
+    "message": "Close",
+    "description": "关闭"
   }
 }

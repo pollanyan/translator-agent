@@ -2194,6 +2194,95 @@ body.settings-v2-body .settings-v2-catalog-list {
 }
 
 /*
+ * AI 专家详情抽屉（原版 `options-v2.css:648-680`）。
+ * 证据逐条：`catalog-detail-drawer` 面板宽 `min(800px, 100vw)`、遮罩
+ * `rgb(0 0 0 / 30%)`、header `padding: 32px 32px 24px` + h2 `18px/700/27px`、
+ * 关闭按钮 `top:28px / right:28px`；body `padding: 0 32px 32px`；
+ * `catalog-drawer-section` `gap:16px` + `padding: 24px 0` + 底边框（末段无边框）；
+ * `catalog-drawer-identity` flex + `gap:12px`；详情态 avatar 40×40；
+ * 安装按钮 `margin-left:auto`。
+ */
+body.settings-v2-body .settings-v2-catalog-detail-drawer .settings-v2-drawer-panel {
+  width: min(800px, 100vw);
+}
+body.settings-v2-body .settings-v2-catalog-detail-drawer .settings-v2-drawer-mask {
+  background: rgb(0 0 0 / 30%);
+}
+body.settings-v2-body .settings-v2-catalog-detail-drawer .settings-v2-drawer-header {
+  padding: 32px 32px 24px;
+}
+body.settings-v2-body .settings-v2-catalog-detail-drawer .settings-v2-drawer-header h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 27px;
+}
+body.settings-v2-body .settings-v2-catalog-detail-drawer .settings-v2-drawer-close {
+  top: 28px;
+  right: 28px;
+}
+body.settings-v2-body .settings-v2-catalog-drawer-body {
+  gap: 0;
+  padding: 0 32px 32px;
+  overflow-y: auto;
+}
+body.settings-v2-body .settings-v2-catalog-drawer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--settings-border);
+}
+body.settings-v2-body .settings-v2-catalog-drawer-section:last-child {
+  border-bottom: 0;
+}
+body.settings-v2-body .settings-v2-catalog-drawer-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+body.settings-v2-body .settings-v2-catalog-drawer-identity > span:nth-child(2) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-catalog-drawer-identity strong {
+  overflow-wrap: anywhere;
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body
+  .settings-v2-ai-assistant-detail
+  .settings-v2-catalog-drawer-body
+  > .settings-v2-catalog-drawer-section:first-child {
+  gap: 10px;
+}
+body.settings-v2-body .settings-v2-ai-assistant-detail .settings-v2-catalog-avatar {
+  flex-basis: 40px;
+  width: 40px;
+  height: 40px;
+}
+body.settings-v2-body .settings-v2-ai-assistant-detail .settings-v2-ai-assistant-install {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+body.settings-v2-body .settings-v2-ai-assistant-description {
+  margin: 0;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+body.settings-v2-body .settings-v2-ai-assistant-details {
+  color: var(--settings-text);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/*
   「翻译规则」分区的表格
   （原版 `options_v2/entry.js:135966-136100` 的 `lw()` 表格组件 +
    `:136520-136565` 的网址规则列；CSS `options-v2.css` 的
@@ -5533,6 +5622,11 @@ body.settings-v2-body
 .settings-v2-drawer-close {
   top: 28px;
   right: 28px;
+}
+/* 原版 `options-v2.css`：`.settings-v2-drawer-close-icon { width:24px; height:24px }`。 */
+.settings-v2-drawer-close-icon {
+  width: 24px;
+  height: 24px;
 }
 .settings-v2-form-section {
   margin: 0;
