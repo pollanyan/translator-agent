@@ -19,6 +19,7 @@ import {
 
 import {
   aiAssistantIdsSchema,
+  aiAssistantsMatchesSchema,
   aiAssistantsSchema,
   customAiAssistantsSchema,
 } from './ai-assistant.ts'
@@ -1915,6 +1916,17 @@ export const userSettingsSchema = z.looseObject({
    * 证据：`options_v2.js` `KM()` @989170 —— 已安装列表的 id 并入；卸载时移除。
    */
   aiAssistantIds: aiAssistantIdsSchema,
+
+  /**
+   * **AI 专家站点规则补丁**（原版 userConfig 的 `aiAssistantsMatches`）。
+   *
+   * 证据：`options_v2.js` `E7e()` @4323859 写、`A7e()` @4323569 读（设置页表单）、
+   * `content_main.js` `pWe()` @1465522 读（运行时，只增删不重排）。
+   * 键 = 专家 id；值 = `{ matches: ["[+]x" | "[-]x"], order: [...] }`。
+   *
+   * 原版 `default_config.json` **无**此键（默认 `{}`）—— 用户改规则后才出现。
+   */
+  aiAssistantsMatches: aiAssistantsMatchesSchema,
 })
 
 export type UserSettings = z.infer<typeof userSettingsSchema>

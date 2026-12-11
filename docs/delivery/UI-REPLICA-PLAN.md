@@ -372,11 +372,16 @@ const qm = [
 | 设置页新增分区  | 摆控件                      | **清除无运行时消费点的假开关**，4 个排除分区改 `.scope-note`；进阶设置接真实配置键；快捷键 manifest 只读；导入/导出/重置真实动作    | 「不实现项绝不出现空壳」                                                                |
 | 新增协议        | —                           | `config:reset` + `ConfigStore.resetSettings()`                                                                                      | 重置必须全量覆盖，合并语义会留未知键                                                    |
 
-**验证（测试只用于验证，不用于反推设计）**：`npm run check` 1298/1298、
-`npm run test:ui` options 16/16 + popup 12/12、`npm run test:e2e` 23/23、
-`npm run verify:snapshot` 16 组全部可比、快照矩阵 32/32、真浏览器全页截图
-`/tmp/ui-shots/popup.png` 与 `/tmp/ui-shots/options.png` 对照 7 张用户截图。
+**验证（测试只用于验证，不用于反推设计）**：⚠️ **下列数字是 v0.0.101～v0.0.11x 时期的**，
+已过时 —— **当前口径见 `CLAUDE.md` 顶部状态块与 `docs/process/HANDOFF.md` 顶部**：
+`npm run check` **2734/2734**（13 步门禁）、`npm run test:ui` options **25/25** + popup **12/12**、
+`npm run verify:snapshot` 16 组全部可比、快照矩阵 16/16（快照口径）、
+i18n 22 语言 × **630** 键（0 死键）。
 原生右键菜单浮层外观仍需用户装载 `dist/` 人工验收。
+
+> ⚠️ **2026-12-11 更新**：本文件整体是 **v1.35.4 之前的 UI 实施方案存档**；
+> 设置页 10/10 页已于 v0.0.429 复刻完毕（「AI 专家」页收口见 ALIGNMENT **F-349~F-351**），
+> **后续口径以 `docs/delivery/DESIGN.md` §16.8 与 ALIGNMENT 为准**，本文仅保留可追溯性。
 
 ---
 

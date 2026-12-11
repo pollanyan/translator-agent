@@ -104,15 +104,19 @@ npm run test:comparison:fixtures             # 夹具精确断言
 npm run lint && npm run format:check && npm run check && npm run build
 ```
 
-`npm run check` 是**十一步**串联：`lint` → `format:check` → `typecheck` →
-`typecheck:worker` → `test` → `verify:config` → `verify:i18n` → `verify:parity` →
-`audit:ui-controls --strict` → `verify:snapshot`。
+`npm run check` 是**十三步**串联：`lint` → `format:check` → `typecheck` →
+`typecheck:worker` → `test` → `verify:config` → `audit:manifest --strict` →
+`verify:i18n` → `audit:text --strict` → `verify:parity` →
+`audit:ui-controls --strict` → `verify:snapshot` → `audit:doc-facts --strict`。
 
-其中**后四步依赖本机取证资产**（`recovery-v1.35.4-unpack/`）：
+其中**后几步依赖本机取证资产**（`recovery-v1.35.4-unpack/`）：
 
 - 干净 clone 上没有这些文件时，`verify:config` / `verify:parity` 会**按设计失败**
   （它们校验的是「我们的实现是否与原版逐字对齐」，没有原版就没法校验）；
+- `audit:text --strict` 在原版 locale 缺失时**跳过**；
 - `verify:snapshot` 在采集数据缺失时**跳过**（`tests/comparison/results/` 不入库）；
+- `audit:doc-facts --strict` 只读仓库内文件（`package.json` / `default_config.json`），
+  **干净 clone 也能跑**；
 - 只想确认代码没坏，跑前五步即可：
   `npm run lint && npm run format:check && npm run typecheck && npm run typecheck:worker && npm test`。
 

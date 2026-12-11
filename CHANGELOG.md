@@ -4,6 +4,180 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.430 — 2026-12-11
+
+文档全面校准：把**全仓文档的过期声明**按代码实测逐条改正，并给门禁加了
+「**行号越界**」这一维检查。
+
+### 门禁增强：`audit:doc-facts` 新增 D2 维
+
+新增检查「`src/….ts:123` 形式的行号必须 ≤ 文件总行数」。
+理由：原有的 D 维只查「**文件是否存在**」，查不出「**行号还准不准**」——
+本轮手工复核时发现 `general-layout.ts` 的 **12 处行号引用全部漂移**
+（文件重构后行号变了），文档还在指旧行，读者按文档跳过去会落在完全无关的
+代码上，而**门禁一直全绿**。
+
+已用受控实验验证该维度真的会报警（临时写入 `src/styles/inject.css:99999`
+⇒ 立即报「该文件只有 545 行（行号已漂移）」，还原后恢复通过）。
+
+> 局限（已知）：只能查**越界**；行号仍在范围内但**指错内容**的那类**静态查不出**，
+> 仍需人工复核。
+
+### 改正的失实声明（全部回代码验证过）
+
+| 文档 | 原声明 | 实际 |
+| :--- | :--- | :--- |
+| `docs/delivery/DESIGN.md` §12.4.0o | 单主题预览未做 `textColor` 对比度提亮，「待补」 | ✅ **早已接入**（`src/ui/options/index.ts:7082` 用 `ensureContrast(..., {minContrastRatio: 4.5})`） |
+| `docs/delivery/SPEC.md` §5.4 | `scripts` 指向「尚未创建」的 `scripts/build.mjs` | ✅ `scripts/build.mjs` **早已存在**，现有 **37** 个 script；依赖清单按 `package.json` 现状重列（漏了 `@mozilla/readability` / eslint 全家桶） |
+| `docs/delivery/SPEC.md` §6 | 「等待评审定稿」；验证浏览器 `/usr/bin/microsoft-edge` 155 / `google-chrome` 153 / `xvfb-run` | ✅ 已全面实施（v0.0.1~v0.0.429）；浏览器路径是 **Linux 容器**时期记录，本机是 macOS 的 `/Applications/…`、**无 `xvfb-run`** |
+| `docs/process/CODE-PARITY.md` §3 | IMG 宽高写入「❌ **未实现**」 | ✅ **已实现**（2026-11-08 第二十二轮，`ScanOptions.modifyImage` + `tests/content/modify-image.test.ts` 6 条单测）—— 同一文档 §6 已记录该修复 ⇒ **表内自相矛盾** |
+| `docs/process/ASIDE-THRESHOLD-REPLICA-PLAN.md` §1.3 | `Ree()` / `bce()` 等价物「❌ 缺口 1 / 缺口 2」 | ✅ **已补**（§6 实现记录：`textWithinAsideLimit()` ≡ `Ree()`、`elementExceedsAsideLimit()` ≡ `bce()`） |
+| `docs/process/TWELVE-PAGE-DIFF.md` | 「按服务绑快捷键」子系统「待用户裁决是否实现」 | ✅ **已裁决不复刻**（2026-12-05 用户）；该节是**成本评估存档**，不是待办 |
+| `docs/process/V1354-ALIGNMENT-PLAN.md` | 进度停在 v0.0.77 / check 1856 | ✅ 更新到 v0.0.429（设置页 10/10 页复刻完毕） |
+| `docs/process/UI-COVERAGE-GAP.md` | 「待处理」表仍挂着第 5 项 | ✅ 该表是 v1.34.4 时代（2026-11-18）的产物，已收口；保留仅为可追溯 |
+
+### 数字类漂移（按实测值校正）
+
+`CLAUDE.md`（测试文件 86→**224** 个 / 用例 1224→**2734**；覆盖率改以 **c8 口径**为准
+**93.55 / 82.55 / 86.43**，123 个 `src` 文件进分母；<95% 文件清单更新为 **12** 个，
+含本轮新建的 `ai-assistant-rules.ts` 65.33 / `ai-assistant-prompt.ts` 78.66
+**两个低覆盖待补单测**；i18n 177 条→**630 个文案键**，452 键与原版 key 精确对上；
+build 产物 36→**47** 个文件 / **808** 条规则；补「当前待办」两条）、
+`README.md`（状态表日期→2026-12-11、UI 冒烟 22→**25/25**、i18n 602→**630**、
+覆盖率→**93.55 / 82.55 / 86.43**、dist 文件数 40→**47**）、
+`CONTRIBUTING.md`（补 `audit:doc-facts --strict` 干净 clone 也能跑的说明）、
+`SPEC.md`（i18n 键数、`verify:config` 144→**181 项声明**）、
+`DESIGN.md`（i18n 键数、§5.3 站点规则判据 798→**808** —— 798 是 v1.34.4 的值）、
+`docs/INDEX.md`（i18n 键数、三种覆盖率口径分列）、
+`docs/process/HANDOFF.md`（顶部状态块补「文档同步」条目；「0. 状态」与「4. 验证命令」
+两节**明确标注为历史快照**，原写着 0.0.6 / 801 条规则 / 411/411）、
+`docs/process/UI-REPLICA-PLAN.md`（§6 验证数字改为当前口径 + 标注为 v1.35.4 前的存档）。
+
+### 计划文档状态校正（同一批）
+
+`TOAST-PLAN.md`（「待用户批复后实施」→**已落地**：第 1/3 步 F-196、第 4 步 F-197、
+第 2 步判为**不可复刻**）、`SECOND-PRIORITY-REPLICA-PLAN.md`（「未开工」→**已落地**：
+F-055 More 抽屉 4 开关 / F-090 划词悬停翻译链路 / F-097 划词分区重排）、
+`DYNAMIC-QUEUE-REPLICA-PLAN.md`（「阶段 2 起待开工」→**阶段 0～4 全部完成**）、
+`ALIGNMENT-ORIGINAL.md`（「本项目无 toast 子系统」等 **3 处**失实表述已更正；
+`map-i18n-keys --check` **并不在门禁里** —— 真正守护映射表的是
+`tests/tools/i18n-key-mapping.test.ts`）。
+
+### 协作约定：把「每次改完代码必须同步文档」写进长期规约
+
+按用户要求（2026-12-11：「以后每次修改完代码，请同步更新文档」），
+`CLAUDE.md` 新增**第 9 条**（置顶强制规约块）+ 扩充「硬性工作方式」里的同步清单：
+
+- 文档同步是**交付的一部分**，不是可选项，也不是「顺手补一条 CHANGELOG」；
+- 不止补新内容，还要**扫掉被本轮改动淘汰的旧描述**（过期声明 / 错数字 / 漂移的行号）；
+- **「文档写过了」≠「文档写对了」** ⇒ 每条都要**回代码验证**再落笔；
+- 完整流程指向 skill **`doc-drift-audit`**（四类漂移的判别、测量命令、
+  「把新发现的一类问题变成门禁的一维」的加法）。
+
+### 顺带修的两处代码注释
+
+- `src/ui/options-modern/general-layout.ts:7`：原写 general 路由由「**6 个** section」组成，
+  与下方表格的 8 张卡**自相矛盾** ⇒ 按原版 locale 核对（`settingsV2.webpage.*`
+  8 个标题逐字命中）改为 **8 个**。
+- `src/background/index.ts` / `src/content/index.ts`：「`toggleTranslationMask` 属会员功能」
+  —— 原版 `eI()` **无任何会员门控**；「模糊效果未实现」—— F-309 **早已实现**。
+
+### 验证
+
+`npm run check` **13 步全绿**（单测 **2734/2734**，含新增的 D2 行号维度）；
+`npm run test:ui` options **25/25** + popup **12/12**；`npm run build` 产物 **47** 个文件。
+
+## 0.0.429 — 2026-12-11
+
+「AI 专家」提示词编辑器（`E7`）落地 + 文案/样式缺口归零（F-351）。
+
+### 修掉的三处真问题
+
+- **9 个被代码引用的 i18n 键不在文案源里** ⇒ `verify:i18n` 直接失败
+  （`代码/HTML 引用了不存在的文案键：ui_560040c5, ui_2f0bb123, …`）。
+  本轮把文案**逐字取原版** `locales/{zh-CN,en}.json` 补进 `tools/i18n-source.json`
+  （`translationServices.ai` / `aiAssistant.promptDetails` /
+  `description.aiBatchUserPrompt` / `description.aiBatchMaxItems` /
+  `description.systemPrompt` / `description.systemPromptPlaceholder` /
+  `description.prompt` / `description.customAIBatchPrompt` /
+  `description.customAIBatchMaxItems`），并重生成映射表 ⇒ **9 个键全部 1:1
+  命中原版 key**（`audit:text --strict`：不一致 0）。
+- **`{service}` 是具名占位符，传参替换不掉**：原版 `description.systemPrompt` /
+  `description.prompt` 逐字含 `{service}`，而本项目 `t()` 只替换 `{1}`..`{9}`
+  ⇒ UI 会显示「发送给{service}的翻译请求」。改为项目既有的具名占位符写法
+  （同 `popup/index.ts` 的 `{translationMode}` 口径）：
+  `t(key).replace('{service}', serviceName)`。
+- **提示词区的 CSS 一条都没搬**：原版 `options-v2.css` 把这些规则**全部**挂在
+  `.settings-v2-service-editor-content` 作用域下，我方该作用域**零命中** ⇒
+  真机上数字步进器不是 grid、批量卡片头部不是 grid、批量区正文不是纵向 flex。
+  本轮按原版逐条搬（`:526-550` / `:578-579` / `:1909-1969` / `:1979-1983`）。
+
+### 刻意不搬的部分
+
+原版 `options-modern.html` **只加载** `options-v2.css` / `notie.css` /
+`subtitle-auto-adapt.css` / `options-v2-webpage.css`，**不含**
+`tailwind-compat.css`（那份只给 popup / content 页）⇒ 原版页面上的
+`.flex` / `.mt-5` / `.text-16` 等工具类**同样不生效**（真机实测）。
+我方同样不引入 tailwind ⇒ 保持一致。
+
+### 验证
+
+- 真机 Edge 探针（原版 vs 我方，同一作用域容器）：`.service-number-stepper`
+  `grid 40px 92px 40px`、`.ai-batch-settings-header` `grid + align-items:center`、
+  `.ai-batch-settings-body` `flex + column`、`.service-input-row` `gap:24px`
+  ⇒ **修后逐项与原版一致**（修前全是 `display:block`）。
+- `npm run check` **13 步全绿**（单测 **2734/2734**）；`verify:i18n`
+  **22 语言 × 630 UI 键，0 死键 / 0 残留**。
+
+详见 ALIGNMENT **F-351** 与 DESIGN §16.8。
+
+### 文档同步（同批）
+
+把**全仓文档的过期数字**按实测值校正一遍（`audit:doc-facts --strict` 只覆盖
+「规则数 / 门禁步数 / 当前版本 / 文件引用 / 跨文档单测数」五维，
+**覆盖率与 i18n 键数不在其检查范围** ⇒ 这两项靠人工同步）：
+
+| 文档 | 校正项 |
+| :--- | :--- |
+| `CLAUDE.md` | 测试文件 86→**224** 个 / 用例 1224→**2734**；覆盖率改以 **c8 口径**为准（**93.55 / 82.55 / 86.43**，123 个 `src` 文件进分母，node 原生口径 87.93/80.95/75.18）；<95% 的文件清单更新为 **12** 个（新增本轮新建的 `ai-assistant-rules.ts` 65.33、`ai-assistant-prompt.ts` 78.66 —— **低覆盖待补单测**）；i18n 177 条→**630 个文案键**（452 键与原版 key 精确对上）；build 产物 36→**47** 个文件 / **808** 条规则 |
+| `README.md` | 状态表日期→2026-12-11；UI 冒烟 22→**25/25**；i18n 602→**630** 键；覆盖率→**93.55 / 82.55 / 86.43**；dist 文件数 40→**47** |
+| `CONTRIBUTING.md` | 补 `audit:doc-facts --strict` **干净 clone 也能跑**的说明（它只读仓库内文件） |
+| `docs/delivery/SPEC.md` | i18n 键数→**630**；`verify:config` 144→**181 项声明** |
+| `docs/delivery/DESIGN.md` | i18n 键数→**630**（含 452/178 匹配拆分）；§5.3 站点规则判据 798→**808**（798 是 v1.34.4 的值） |
+| `docs/process/HANDOFF.md` | 顶部状态块补「文档同步」条目；「0. 状态」与「4. 验证命令」两节**明确标注为历史快照**（原写着 0.0.6 / 801 条规则 / 411/411） |
+
+## 0.0.428 — 2026-12-11
+
+「AI 专家」详情抽屉**外壳补齐** + 可编辑态收口（F-350）。
+
+### 修掉的三处真问题
+
+- **抽屉外壳 CSS 只抄了一半**：F-218 块只抄了原版 `options-v2.css:455 / 460 / 463 /
+  468 / 470`，漏了 `[open]` / `::backdrop` / content-wrapper / panel / is-open panel /
+  is-closing / header / h2 / close 基态（`:456`、`:459`、`:461-462`、`:464-467`、
+  `:469`、`:471-472`）⇒ 真机面板**透明**、关闭按钮落在**左侧**、遮罩不出现。
+  本轮整段补齐 `:455-472`。
+- **JS 从不加 `is-open`**：按原版 `Kn`（`options_v2.js` @2379101-2384400）补
+  `openDrawerShell()` / `closeDrawerShell()` / `finalizeDrawerClose()` ——
+  `showModal()` 后下一帧加 `is-open`；关闭走去 `is-open` → `is-closing` →
+  等面板 `transform` 过渡结束（`350ms` 兜底 / `prefers-reduced-motion` 立即）→
+  放滚动锁（原版 `ult()`）+ 焦点还原 → `onClose`。
+- **创建态出现两个「保存」**：原版 `W` 是条件渲染（`create ? <He 保存> : <O7>`），
+  我方用 `hidden` 隐藏 `O7`，被 `.settings-v2-catalog-drawer-actions { display:flex }`
+  压过 UA 的 `[hidden]{display:none}` ⇒ 改为按 mode 只挂其中一个。
+
+### 连带修好
+
+导入/导出的「本地配置历史」「当前配置预览」两个抽屉此前缺外壳 CSS ⇒ 作为普通块元素
+挤在页面流里；本轮补 `content-wrapper` 包裹并共用同一套开合逻辑（滑入 / 遮罩 /
+滚动锁 / 焦点还原）。
+
+### 验证
+
+真机 Edge 截图核对三种抽屉 + 两个导入/导出抽屉；「翻译规则」页
+`.settings-v2-table-operation` 实测 `136×21`（无回归）；`npm run check` 13 步全绿
+（单测 2734/2734）。详见 ALIGNMENT **F-350** 与 DESIGN §16.8。
+
 ## 0.0.427 — 2026-12-10
 
 「AI 专家」页**界面 + 功能**全量复刻（F-349）。

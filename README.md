@@ -91,7 +91,7 @@ npm install          # 国内网络可加 --registry=https://registry.npmmirror.
 npm run build
 ```
 
-构建产物在 `dist/`（40 个文件，含 manifest、4 个 JS bundle、22 语言 i18n、808 条站点规则）。
+构建产物在 `dist/`（**47 个文件**，含 manifest、4 个 JS bundle、22 语言 i18n、808 条站点规则）。
 
 > ⚠️ **构建依赖一份只读的第三方事实数据**：
 > `recovery-v1.35.4-unpack/original-1354/default_config.json`（559K，原版的 808 条站点规则表）。
@@ -153,26 +153,26 @@ npm run coverage              # 带覆盖率的单测
 
 ### 常用命令
 
-| 命令                                             | 作用                                                                 |
-| ------------------------------------------------ | -------------------------------------------------------------------- |
-| `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`（watch 模式自动重建）                         |
-| `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文的 `tsc --noEmit`                     |
-| `npm test`                                       | `node --test "tests/**/*.test.ts"`，1881 个单测                      |
-| `npm run check`                                  | typecheck + worker + test + `verify:config` + `verify:parity`        |
-| `npm run verify:config`                          | 配置字段与默认值校验（159 项声明）                                   |
-| `npm run verify:parity`                          | 代码接线诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）            |
-| `npm run lint` / `npm run lint:fix`              | ESLint 静态检查 / 自动修复                                           |
-| `npm run format` / `npm run format:check`        | Prettier 全量格式化 / 只检查                                         |
-| `npm run security:scan`                          | semgrep 安全扫描                                                     |
-| `npm run coverage`                               | 带覆盖率的单测                                                       |
-| `npm run coverage:src`                           | 只统计 `src/**/*.ts`（过滤测试与运行时 shim），口径最干净            |
-| `npm run test:comparison`                        | 行为对比采集 / 报告，`--repeat=N` 多次采样取中位数                   |
-| `npm run test:comparison:fixtures`               | 夹具页精确断言                                                       |
-| `npm run test:performance`                       | 三项性能门槛 + loading 回归                                          |
-| `npm run test:ui`                                | popup / options 截图冒烟                                             |
-| `npm run test:e2e`                               | 真浏览器交互回归（配置闭环 / 扩展 / 翻译链路，需先 `npm run build`） |
-| `npm run capture:network`                        | 采集网络请求（离线请求体比对的前置步骤）                             |
-| `npm run clean`                                  | 清理 `dist/`                                                         |
+| 命令                                             | 作用                                                                                                                     |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`（watch 模式自动重建）                                                                             |
+| `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文的 `tsc --noEmit`                                                                         |
+| `npm test`                                       | `node --test "tests/**/*.test.ts"`，2734 个单测                                                                          |
+| `npm run check`                                  | **十三步**门禁（lint / format / 两套 tsc / test / 配置 / 清单 / 文案 / 文案保真 / 代码保真 / UI 控件 / 快照 / 文档事实） |
+| `npm run verify:config`                          | 配置字段与默认值校验（181 项声明）                                                                                       |
+| `npm run verify:parity`                          | 代码接线诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）                                                                |
+| `npm run lint` / `npm run lint:fix`              | ESLint 静态检查 / 自动修复                                                                                               |
+| `npm run format` / `npm run format:check`        | Prettier 全量格式化 / 只检查                                                                                             |
+| `npm run security:scan`                          | semgrep 安全扫描                                                                                                         |
+| `npm run coverage`                               | 带覆盖率的单测                                                                                                           |
+| `npm run coverage:src`                           | 只统计 `src/**/*.ts`（过滤测试与运行时 shim），口径最干净                                                                |
+| `npm run test:comparison`                        | 行为对比采集 / 报告，`--repeat=N` 多次采样取中位数                                                                       |
+| `npm run test:comparison:fixtures`               | 夹具页精确断言                                                                                                           |
+| `npm run test:performance`                       | 三项性能门槛 + loading 回归                                                                                              |
+| `npm run test:ui`                                | popup / options 截图冒烟                                                                                                 |
+| `npm run test:e2e`                               | 真浏览器交互回归（配置闭环 / 扩展 / 翻译链路，需先 `npm run build`）                                                     |
+| `npm run capture:network`                        | 采集网络请求（离线请求体比对的前置步骤）                                                                                 |
+| `npm run clean`                                  | 清理 `dist/`                                                                                                             |
 
 真浏览器 e2e 默认不进 `npm test`，需显式开启：
 
@@ -235,19 +235,19 @@ src/
 
 ## 项目状态
 
-截至 **2026-11-13（用户实测反馈轮后 · UI 对齐原插件 + 服务链路打通）**：
+截至 **2026-12-11（设置页 10/10 页全量复刻完毕 · v0.0.430）**：
 
 | 项              | 结果                                                                                                                                                   |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run check` | ✅ **2707 / 2707** 单测（13 步门禁：lint / format / 两套 tsc / test / 配置 / **清单合法性** / 文案 / 文案保真 / 代码保真 / UI 控件 / 快照 / 文档事实） |
+| `npm run check` | ✅ **2734 / 2734** 单测（13 步门禁：lint / format / 两套 tsc / test / 配置 / **清单合法性** / 文案 / 文案保真 / 代码保真 / UI 控件 / 快照 / 文档事实） |
 | 性能门槛        | ✅ 4 / 4（**210 / 382 / 271 ms**，见 `docs/process/reports/PERFORMANCE-REPORT.md`）                                                                    |
-| UI 冒烟         | ✅ options **22/22** + popup **12/12**（含 11 个路由的重复渲染扫描）                                                                                   |
+| UI 冒烟         | ✅ options **25/25** + popup **12/12**（含 11 个路由的重复渲染扫描）                                                                                   |
 | 真浏览器 e2e    | ⚠️ 本机品牌版浏览器禁止 `--load-extension`（ALIGNMENT F-267）；等价覆盖由 6 组单测承担                                                                 |
 | 配置校验        | ✅ **181** 项声明、808 条规则、未登记 0                                                                                                                |
 | 行为一致性矩阵  | ✅ **16 / 16**（快照口径 · Chrome for Testing 131），漏译 / 多译 / 落点全 0；v0.0.427 重采见 ALIGNMENT F-349 §4                                        |
 | 结构可比性      | ✅ `npm run verify:snapshot`：16 组仅译文快照双侧可见块数全部一致                                                                                      |
-| UI 国际化       | ✅ `npm run verify:i18n`：22 语言 × 602 条自有文案、0 死键 / 0 残留（原版第三方文案不搬运，见 SPEC §A.1）                                              |
-| 单测覆盖率      | ✅ c8 跨进程合并口径 **94.67 / 83.51 / 92.51**（行 / 分支 / 函数，见 CLAUDE.md「覆盖率口径」）                                                         |
+| UI 国际化       | ✅ `npm run verify:i18n`：22 语言 × **630** 个文案键、0 死键 / 0 残留（原版第三方文案不搬运，见 SPEC §A.1）                                            |
+| 单测覆盖率      | ✅ c8 跨进程合并口径 **93.55 / 82.55 / 86.43**（行 / 分支 / 函数，见 CLAUDE.md「覆盖率口径」）                                                         |
 
 指标口径见 `docs/delivery/DESIGN.md` §8.4 / §8.5，明细依据只看
 `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`。本轮修复了仅译文源节点收集口径
@@ -258,10 +258,16 @@ src/
 `--test-coverage-include` 的语义陷阱见 `docs/INDEX.md` §6。
 
 2026-11-13 晚另完成两项遗留：SPEC §4.1 要求的**行级 `aria-invalid`**（模型 ID 校验错误定位到具体表格行），
-以及 **UI 全量 i18n**（popup/options 的 177 条可见文案抽成自有中/英文案源、22 语言派生，
+以及 **UI 全量 i18n**（popup/options 的 **630 个**文案键抽成自有中/英文案源、22 语言派生，
 `chrome.i18n` 驱动、HTML 保留中文 fallback）。这两项只改 popup / options，内容脚本未变，
 32/32 快照结论不变。仍需人做：`git remote -v` 为空、用户计划的全面手工测试；
 22 语言中 19 种为英文回退文案（逐语言本地化属后续独立工作）。详见 `docs/process/HANDOFF.md`。
+
+**2026-12-11（v0.0.429）**：设置页 **10/10 页**全量复刻完毕 ——「AI 专家」页收口
+（F-349 界面+功能 → F-350 抽屉外壳 → F-351 提示词编辑器 `E7` + 文案/样式缺口归零）。
+本轮同时把两处**账本失实**更正进 `docs/process/ALIGNMENT-ORIGINAL.md`：
+「学习模式模糊效果未实现」**早已实现**（F-309）、「`toggleTranslationMask` 属会员功能」
+**是错的**（原版 `eI()` 无任何会员门控）。详见 `docs/process/HANDOFF.md` 顶部状态块。
 
 ## 贡献
 

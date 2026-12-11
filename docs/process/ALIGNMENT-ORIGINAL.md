@@ -8131,6 +8131,11 @@ v0.0.88 初稿写「原版 general 页的『译文样式』卡还缺三块（颜
 - **学习模式**的**模糊效果**本身（原版是 CSS `filter: blur`）
   ⇒ 我们的说明已按原版改成「隐藏译文，悬停时显示」，
   但**实际效果**是模糊 ⇒ 这是**行为差异**，已登记待补。
+  > **⚠️ 2026-12-11（F-351 复核）更正**：这条**已过时** —— 模糊效果**已实现**
+  > （F-309，`src/styles/inject.css:117-172`，真机 CSS 探针实测
+  > `filter: blur(5px)` 生效），且设置页的「学习模式」开关与 `translationTheme='mask'`
+  > 已打通（`src/ui/options/index.ts:5934`）。真正还缺的是**快捷键 `k-mask` 的
+  > 运行时切换**（见 F-351 复核条目）⇒ 本条**已结案**，保留原文只为可追溯。
 
 **验证**：`npm run check` 1919/1919 全绿；真浏览器 dump 全部 8 张卡的文案与原版逐条一致。
 
@@ -8247,6 +8252,12 @@ More 抽屉开关 / options 分区 / 快捷键只读 …）。
   ⇒ F-094，不做（摆一个改了不生效的选项 = 摆假开关）。
 - **数字步进器** `div.settings-v2-number-stepper`（原版「翻译段落所需的最少字符数」
   等行用，96×40）⇒ 我们用原生 `<input type=number>`；**登记为待补**。
+  > **⚠️ 2026-12-11（F-351 复核）更正**：这条**已过时** —— 该「待补」项在
+  > **F-107（v0.0.91）就实现了**：`src/ui/options-modern/general-layout.ts:494`
+  > 的 `createNumberStepper()` 已按原版 `DK()`（`options_v2/entry.js:134299-134360`）
+  > 产出 `div.settings-v2-number-stepper[role=group][aria-label]` 包住原生
+  > `<input type=number min=0 step=1>`，CSS 也按 `options-v2-webpage.css:13-14`
+  > 搬运（96×40、`text-align:left`）。⇒ 本条**已结案**，保留原文只为可追溯。
 - **「翻译服务」行**在 general 卡里 ⇒ 原版 v2 没有（它在「翻译服务」页）
   ⇒ **已登记的有意差异**（ALIGNMENT 第 7464 行），保留。
 
@@ -10348,7 +10359,7 @@ mouse out      {"textW":322,"docH":4112,"dlg":true}   // 不消失
 
 ### 实现
 
-新增 `groupSectionCards()`（`src/ui/options-modern/general-layout.ts:952`）：
+新增 `groupSectionCards()`（`src/ui/options-modern/general-layout.ts:1608`）：
 按 `public/options.html` 的 `data-v2-card` 标记把行分进原版卡片，
 并隐藏 legacy 单卡外壳的 `h2`（原版这些路由没有「整个分区一个总标题」）。
 
@@ -13011,7 +13022,7 @@ generalRule.preTranslateLimiter["side.enableTranslate"]: true
 
 ```
 用户点自绘 radio
-  → bindChoiceGroup 的 change（general-layout.ts:512-528）
+  → bindChoiceGroup 的 change（general-layout.ts:589-605）
   → options.onAreaChange / onReadingModeChange（options-modern/index.ts:683-694）
   → 写回 #s-area / #s-mode 并 dispatchEvent('change')
   → ❌ 没有监听者 ⇒ 到此为止
@@ -13420,10 +13431,10 @@ function originalReads(field) {
 
 | 字段 | 依赖 | 结论 |
 |---|---|---|
-| `aiTranslatedCheck` | toast 系统（`showToast type="aiTranslated"`） | 本项目无 toast 子系统 |
+| `aiTranslatedCheck` | toast 系统（`showToast type="aiTranslated"`） | **不可复刻**（大陆渠道专属提示，见 F-179；非功能缺口） |
 | `enableServerDetectLanguage` | **原版后端**（`Tt({text})` 服务端语言检测） | 无远端（§3.2） |
-| `runtimePressureToast` | toast 系统（渲染/网络压力提示） | 同上 |
-| `toastErrorMinTimes` | toast 系统（错误频控） | 同上 |
+| `runtimePressureToast` | toast 系统（渲染/网络压力提示） | 出厂 `{enabled:false}`，零行为 |
+| `toastErrorMinTimes` | toast 系统（错误频控） | ✅ **已实现**（F-196，`src/content/error-report.ts` `sb()` 逐字照抄） |
 | `settingsPageVariant` | modern/legacy 双形态 + 埋点上报 | 本项目只有 modern，埋点依赖远端 |
 | `longHtmlTextLength` | 超长 HTML 特殊路径（500000 字符） | 效果低、触发面极窄 |
 | `waitForSelectorsTimeout` | 本项目无 `waitForSelectors` 机制 | 无对应链路 |
@@ -13732,8 +13743,12 @@ bn.configureSample(j, { commitMode: b ? 'deferred' : 'inline', commitBudgetMs: 1
   `settingsPageTheme`）**没有 change 监听** ⇒ 删按钮后改这些控件**不落盘**。
   已补 `change` 监听，实现改即存。
 - `#save-status` **保留**（不占布局：绝对定位 1×1px）——
-  原版用 toast 提示失败，本项目 toast 子系统未实现，
-  删掉会失去「保存失败可见」这个能力。登记为 D-* 差异。
+  原版用 toast 提示失败。⚠️ **2026-12-11 更正**：本行原写「本项目 toast 子系统未实现」——
+  **已过时**：toast 子系统**早已落地**（F-196 · v0.0.191，第 1+3 步；
+  F-197 · v0.0.192，第 4 步内联错误元素）。
+  ⇒ 「保留 `#save-status`」的理由**仍然成立**（删除会失去「保存失败可见」这个能力），
+  但**理由表述要改**：不再是「没有 toast 兜底」，而是「保留原版的可见失败反馈」。
+  登记为 D-* 差异。
 
 ### ② 155px 差额的来源（已定位，未实现）
 
@@ -15280,7 +15295,7 @@ F-209 用 `audit-options-vs-original.mjs` 导出的 JSON 做**行级** diff，
 | 报缺的行 | 实际位置 | 状态 |
 |---|---|---|
 | 翻译网页标题 | `public/options.html:765` `data-settings-target="advanced.translate-title"` + `#ad-translate-title` | ✅ 有 |
-| 用户规则 | `general-layout.ts:1008` `advanced.rules` 分支动态生成 | ✅ 有 |
+| 用户规则 | `general-layout.ts:1195` `advanced.rules` 分支动态生成 | ✅ 有 |
 | 启用右键菜单项 | `public/options.html:657` `#ad-context-menu` | ✅ 有 |
 
 ### 根因：两种漏读
@@ -15335,7 +15350,7 @@ F-209 用 `audit-options-vs-original.mjs` 导出的 JSON 做**行级** diff，�
 | 报缺的行 | 实际位置 | 状态 |
 |---|---|---|
 | 翻译网页标题 | `public/options.html:765` `data-settings-target="advanced.translate-title"` + `#ad-translate-title` | 有 |
-| 用户规则 | `general-layout.ts:1008` `advanced.rules` 分支动态生成 | 有 |
+| 用户规则 | `general-layout.ts:1195` `advanced.rules` 分支动态生成 | 有 |
 | 启用右键菜单项 | `public/options.html:657` `#ad-context-menu` | 有 |
 
 ### 根因：两种漏读
@@ -18105,13 +18120,13 @@ SELECT#sel-service
 
 对照 `public/options.html:2011` 的原始结构是 `div.row[data-settings-target=…] > label + div.field > select`。
 
-**`modernizeRow()` 确实继承了 target**（`general-layout.ts:242`）：
+**`modernizeRow()` 确实继承了 target**（`general-layout.ts:183`）：
 
 ```ts
 if (row.dataset.settingsTarget) modernRow.dataset.settingsTarget = row.dataset.settingsTarget
 ```
 
-但 `isService` 分支（`general-layout.ts:1540`）**把行拆开重建**，
+但 `isService` 分支（`general-layout.ts:1727`）**把行拆开重建**，
 只搬 `copy` + `select`：
 
 ```ts
@@ -18954,7 +18969,14 @@ menuOpenOptions            設定ページを開く
    （我方 `ui_xxx` ↔ 原版 `settingsV2.xxx`），~~这项工作尚未做~~ →
    **现状（v0.0.306 起）：已由 F-281 完成**，产物在
    `docs/process/i18n-key-mapping.json`（404 条映射，覆盖率 69%），
-   生成器 `tools/map-i18n-keys.mjs`（`--check` 已进 `check` 门禁）。
+   生成器 `tools/map-i18n-keys.mjs`。
+   ⚠️ **2026-12-11 更正**：原文写「`--check` 已进 `check` 门禁」—— **不准确**。
+   `package.json` 里**没有** `map-i18n-keys` 这个 script，门禁里也**没有任何一步
+   调用它**（实测：`grep -rn 'map-i18n-keys' scripts/ tools/ package.json tests/`
+   只命中测试文件里的一句提示文案）。真正**在门禁里跑**的是
+   `tests/tools/i18n-key-mapping.test.ts`（3 条断言：覆盖率 ≥60%、
+   映射中文与原版逐字相同、条目数与统计一致）⇒ **映射表的时效性有门禁守护**，
+   但**守护者是那条单测，不是生成器的 `--check`**。
 
 ### 验证
 
@@ -19517,7 +19539,7 @@ title="本项目没有术语库云端同步子系统（SPEC §3.2），冲突记
 
 **(1) 快捷键行：`modernizeRow` 把 `<label>` 换成了 `<div>`**
 
-`general-layout.ts:221`：
+`general-layout.ts:183`：
 
 ```ts
 const modernRow = createEl(isWebpageRow ? 'label' : 'div', …)
@@ -20127,8 +20149,8 @@ const POPUP_ERROR_KEYS = {
 
 | 位置 | 文案 |
 |---|---|
-| `general-layout.ts:1085` | `manage.textContent = '管理规则'` |
-| `general-layout.ts:1646` | `verifyBtn.textContent = '测试服务'` |
+| `general-layout.ts:1221` | `manage.textContent = '管理规则'` |
+| `general-layout.ts:1819` | `verifyBtn.textContent = t('ui_eb3f7e30')`（=「测试服务」） |
 | `error-modal.ts:196` | `closeBtn.setAttribute('aria-label', '关闭')` |
 | `feature-drawers.ts:233` | `close.setAttribute('aria-label', '关闭')` |
 
@@ -21143,6 +21165,8 @@ HANDOFF 顶部写的是 `版本 **0.0.304**`（不带「当前」字样，因为
 ### 验证
 
 - `node tools/map-i18n-keys.mjs --check` → `我方 588 条 → 精确匹配原版 404 条（69%）`
+  （⚠️ 2026-12-11 更正：**此命令本身不在 `check` 门禁里** —— 门禁跑的是
+  `tests/tools/i18n-key-mapping.test.ts`；本条只作**当时的测量记录**）
 - 完整单测 **2245/2245**（+3）
 - `lint` / `format:check` / `tsc` / `verify:config` / `verify:i18n` /
   `verify:parity` / `verify:snapshot` / `audit:doc-facts` 全绿
@@ -21678,7 +21702,7 @@ F-281 / F-282 补完两项后，原文的「待补」描述**没回填** —— 
 
 ### 根因
 
-`buildGeneralSections()`（`general-layout.ts:845`）被调用**两次**：
+`buildGeneralSections()`（`general-layout.ts:878`）被调用**两次**：
 
 | 时机 | 调用点 |
 |---|---|
@@ -21907,7 +21931,7 @@ panel.classList.add(`settings-v2-${sectionId.replace(/_/g, '-')}-page`)
 | 8 | `rules-heading` | 结构不同 | 说明文字在 `public/options.html:2448` | ✅ 成立 |
 | **9** | **`shortcut-add`** | **结构不同** | **「外接键盘」「添加」「指定翻译服务」我方均无** | ❌ **错误** → 改 **D-029** |
 | 10 | `terms-extraction-title` | 结构不同 | 「显示已生效术语」在 `public/options.html:1669/1678`（真实开关 + aria-label）| ✅ 成立 |
-| 11 | `translation-style-drawer` | 结构不同 | 「译文样式」卡完整（`general-layout.ts:75`，含 `select#p-theme` 主题下拉）| ✅ 成立 |
+| 11 | `translation-style-drawer` | 结构不同 | 「译文样式」卡完整（`general-layout.ts:73`，含 `select#p-theme` 主题下拉）| ✅ 成立 |
 | 12 | `action--primary` | 装饰类 | 我方用 `settings-v2-primary-link` | ✅ 成立 |
 
 **#9 的准确定性（D-029）**：原版「指定翻译服务」是独立 section
@@ -25626,6 +25650,26 @@ c("div", { class: "settings-v2-shortcut-card",
 - **学习模式的模糊效果**（`filter: blur`）：此前提过的待补项，触摸
   `toggleTranslationMask` 依赖它。
 
+> **⚠️ 2026-12-11（F-351 复核）更正**：上面这两条**已过时**，特此标清现状 ——
+> ① **模糊效果本身早已实现**（F-309，`src/styles/inject.css:117-172`）：
+>    `[imt-state='dual'] .immersive-translate-target-translation-theme-mask-inner
+>    { filter: blur(5px) !important }` + `:hover { filter: none }`，
+>    且 `imt-state` 由 `src/content/index.ts:736` 写在 `documentElement` 上、
+>    主题 class 由 `src/content/renderer.ts:225` 发出 ⇒ 设置页勾选「学习模式」
+>    （`translationTheme='mask'`）后**原文确实会模糊**（真机 CSS 探针实测
+>    `filter: blur(5px)` / `border-radius: 10px` 生效）。
+> ② 真正还缺的是**快捷键 `k-mask` 的运行时切换**（原版 `eI()`，
+>    `content_main.js` @4539567）：原版在 `Original` 态改配置重译、
+>    在 `Translated` 态直接改根元素的 `data-immersive-translate-root-translation-theme`。
+>    我方 `src/background/index.ts:1390` 对该命令**只打日志不做**，
+>    且**从未写过**那个根属性 ⇒ 由根属性驱动的那套 CSS（`inject.css:148-171`）在本项目
+>    里**是死规则**。
+> ③ ⚠️ 该处原写「属会员功能」**与原版不符** —— 原版 `eI()` 里**没有任何会员判定**，
+>    `toggleTranslationMask` 只是 `shortcuts.others` 组里的普通快捷键
+>    （出厂键位为空、用户可自行绑定）。
+> ⇒ 真正待办收敛为一条：**实现 `k-mask` 运行时切换**（含补写根属性），
+>   而「模糊效果未实现」这条旧描述作废。
+
 
 ## F-316 · `preTranslateLimiter` 出厂默认值填错 ⇒ 出厂口径变成 `main-side`（v0.0.403）
 
@@ -26194,7 +26238,7 @@ P4-C1 0.7% / P4-C4 3.6% —— 与历史各轮同量级，属译文措辞的自�
   （首建 + 语言包到位后 `rebuildGeneralCardsForLocale()`）。
   第一轮把三个 `.settings-v2-style-popover` 从 `.card-body` 挑出、
   `column.appendChild(popover)` 挂到内容列末尾；第二轮进来时
-  `legacy.replaceChildren(column)`（`general-layout.ts:1289`）把**旧 column
+  `legacy.replaceChildren(column)`（`general-layout.ts:1319`）把**旧 column
   连同浮层一起丢弃**——旧版只在 `.settings-v2-webpage-page` 里找浮层回收，
   浮层不在那里 ⇒ 找回 0 个 ⇒ `document.getElementById('p-font-details')` 为 `null`。
   options 侧 `stylePopovers` 仍持有**已脱离 DOM 的旧节点**，点击时把它设为
@@ -26557,8 +26601,8 @@ CSS：
 - `options-v2.css:383` `.settings-v2-shell input[type="checkbox"][role="switch"]:disabled{cursor:not-allowed;opacity:.55}`
 
 我方缺陷：`syncReadingModeDisabled()` 逻辑本身是对的，但
-`buildGeneralSections()`（`general-layout.ts:1156`）每次调用都
-`createEl('fieldset', ...)` **新建**节点，`disabled` 只按构建那一刻的快照设一次。
+`buildGeneralSections()`（`general-layout.ts:878`）每次调用都
+`createEl('fieldset', ...)`（`:1156` 附近）**新建**节点，`disabled` 只按构建那一刻的快照设一次。
 切模式后旧节点被置 `true` 随即被新节点替换（真机：`fsSameNode:false`、
 `__mark` 丢失、`fsDisabled:false`）。
 
@@ -27199,7 +27243,277 @@ for p in P1 P2 P3 P4; do node tests/comparison/run.ts --browser=chrome --page=$p
    不兼容时不做 `versionNoMatch` 提示（本轮范围外）。
 4. **存储分层合并**：原版 local / user 双层 ⇒ 本项目单一 `userSettings`
    （`aiAssistants` 与 `aiAssistantIds` 同放一处）。
-5. **专家可编辑态（名称 / `maxTextLengthPerRequest` / 站点规则表 / 两个开关 /
-   提示词编辑器）不实现**：原版内置专家只读、自定义专家可编辑；本项目的
-   「自定义 AI 专家」= 自定义模型提供商（提示词在服务级配置），保持既有
-   「编辑 → 跳服务配置表单」路径。
+5. **专家可编辑态**：名称 / `maxTextLengthPerRequest` / 站点规则表 / 两个开关
+   **已在 v0.0.428（F-350）实现**（自定义专家）；**提示词编辑器（`E7`）仍未实现**。
+   原版内置专家只读、自定义专家可编辑。
+
+## F-350 · 「AI 专家」详情抽屉外壳 + 可编辑态收口（v0.0.428 · 2026-12-11）
+
+### 0. 起因：真机截图暴露「抽屉外壳缺一半」
+
+F-349 之后真机打开 `#ai/<id>`，抽屉**面板透明**、关闭按钮落在**左侧**、遮罩不出现。
+根因两条：
+
+1. **CSS 只抄了一半**：`src/styles/options-modern.css` 的 F-218 块只抄了原版
+   `options-v2.css:455 / 460 / 463 / 468 / 470`，**漏了** `:456` `[open]`、
+   `:459` `::backdrop`、`:461` content-wrapper、`:462` panel、`:464` is-open panel、
+   `:465` is-closing、`:466-467` header/h2、`:469` close 基态、`:471-472`
+   close 禁用/悬停。文件里 2836 / 2843 行那两段看似定义，其实是
+   `/* … ```css … ``` */` **注释块**里的引用。
+2. **JS 从不加 `is-open`**：原版 `Kn`（`options_v2.js` @2379101-2384400）在
+   `showModal()` 之后的 `requestAnimationFrame` 里 `O(!0)` 加 `is-open`，
+   关闭时走 `R()` → `is-closing` → 等面板 `transform` 过渡结束（`llt = 350ms` 兜底，
+   `prefers-reduced-motion` 立即收尾）→ `_()` → `onClose`。我方只调 `showModal()`。
+
+### 1. 修法（逐字照原版）
+
+- **CSS**：把 `options-v2.css:455-472` 整段补齐（`[open]` / `::backdrop` /
+  content-wrapper / panel / is-open panel / is-closing / header / h2 / close 基态 +
+  `:disabled` + `:hover`）。原 header/h2/close 的「catalog 变体」仍由
+  `body.settings-v2-body .settings-v2-catalog-detail-drawer …`（原版 `:650-652`）覆盖。
+- **JS**：新增 `openDrawerShell()` / `closeDrawerShell()` / `finalizeDrawerClose()`
+  + 引用计数的 `lockPageScroll()`（原版 `ult()`：`overflow:hidden` + 滚动条宽度补偿）
+  + 关闭后把焦点还给打开前的元素（原版 `w.current?.focus()`）。
+  `mountAssistantDrawer()` / loading / error 三个入口统一走 `openDrawerShell()`，
+  `requestClose()` 走 `closeDrawerShell()`（`is-closing` 期间拒绝再次关闭，
+  对应原版 `if (C.current.busy || A.current || M.current) return`）。
+  换 `className` 时保留 `is-open`（原版它是组件 state，不会被 className 换掉）。
+- **创建态多一个「保存」**：原版 `W` 是**条件渲染**
+  `o.mode === "create" ? <He 保存> : <O7>`；我方用 `hidden` 属性隐藏 `O7`，
+  但 `.settings-v2-catalog-drawer-actions { display:flex }` 压过 UA 的
+  `[hidden]{display:none}` ⇒ 真机出现**两个保存按钮**。改为按 mode 只挂其中一个。
+
+### 2. 连带修好：导入/导出两个抽屉
+
+它们同样用 `settings-v2-drawer*`，此前因为缺外壳 CSS 而**作为普通块元素挤在页面流里**。
+本轮给两个面板补上原版 `Kn` 的 `content-wrapper` 包裹，并由 `bindDrawer()` 走
+同一套 `openDrawerShell()` / `closeDrawerShell()`（滑入 / 遮罩 / 滚动锁 / 焦点还原）。
+
+### 3. 验证
+
+- **真机 Edge（`--load-extension=dist`）三种抽屉截图**：创建态（单「保存」+「添加」，
+  4 段）、自定义可编辑态（字段 + 规则表 + 两个开关 + 仅「删除」的 `O7`，改名后
+  自动保存写进 `customAiAssistants`、状态「保存成功」）、内置只读态
+  （头像 / 名称 / 简介 / `details` / 「卸载」+ 规则表，**无底栏** —— 原版 `W`
+  由 `o.editable` 门控）。面板贴右、`min(800px,100vw)`、全高、遮罩 30%。
+- 导入/导出两个抽屉：面板 `x=480 w=800 h=1000`（1280 视口贴右），关闭后
+  `documentElement.style.overflow === ""`（滚动锁已释放）。
+- 「翻译规则」页回归：`.settings-v2-table-operation` 可见项实测 `136×21`
+  （全局 `min-width:136px` 未破坏已对账布局）。
+- `npm run check` **13 步全绿**（单测 **2734/2734**）。
+
+### 4. 有意差异
+
+1. **关闭图标用 `×` 文本**：原版是 28×28 的 SVG 路径；按项目约束**不搬运原插件图标**。
+2. **不做 `Kn` 的拖拽调宽**（`settings-v2-drawer-resize-handle` / `is-resizing`）：
+   我方抽屉无 resize 手柄，不摆空壳。
+3. **提示词编辑器（`E7`）仍未实现**（F-349 §5 第 5 条的剩余项）。
+
+## F-352 · 文档全面校准 + 门禁加「行号越界」维度（v0.0.430 · 2026-12-11）
+
+### 怎么发现的
+
+F-351 复核旧「仍缺」条目时发现：**账本说未实现的，好几样早已实现**
+（详见 F-351 §7）。这暴露了一个更普遍的问题 ——
+**文档与代码的漂移没有系统性的检出机制**：
+
+- `audit:doc-facts --strict` 只查五维（规则数 / 门禁步数 / 当前版本 / 文件引用 /
+  跨文档单测数），**查不出覆盖率、i18n 键数、行号漂移**；
+- 而本轮手工复核 `general-layout.ts` 时发现，它的 **12 处行号引用全部漂移**
+  （文件重构后行号变了），文档还在指旧行 ⇒ 读者按文档跳过去会落在完全无关的
+  代码上，而**门禁一直全绿**。
+
+### 做了什么
+
+**① 门禁加 D2 维度**（`tools/audit-doc-facts.mjs`）
+
+新增检查「`src/….ts:123` 形式的行号必须 ≤ 文件总行数」。
+已用受控实验验证会报警（临时写入 `src/styles/inject.css:99999`
+⇒ 立即报「该文件只有 545 行（行号已漂移）」，还原后恢复通过）。
+
+> **已知局限**：只能查**越界**；行号仍在范围内但**指错内容**的那类**静态查不出**，
+> 仍需人工复核。
+
+**② 改正的失实声明**（全部回代码验证过）
+
+| 文档 | 原声明 | 实际 |
+| :--- | :--- | :--- |
+| `DESIGN.md` §12.4.0o | 单主题预览未做 `textColor` 对比度提亮，「待补」 | ✅ **早已接入**（`src/ui/options/index.ts:7082`） |
+| `SPEC.md` §5.4 | `scripts` 指向「尚未创建」的 `scripts/build.mjs` | ✅ **早已存在**，现有 **37** 个 script |
+| `SPEC.md` §6 | 「等待评审定稿」；浏览器路径 `/usr/bin/microsoft-edge` 155 / `xvfb-run` | ✅ 已全面实施；路径是 **Linux 容器**时期记录，本机是 macOS 的 `/Applications/…`、**无 `xvfb-run`** |
+| `CODE-PARITY.md` §3 | IMG 宽高「❌ **未实现**」 | ✅ **已实现**（第二十二轮，`ScanOptions.modifyImage` + 6 条单测）—— 同文档 §6 已记录 ⇒ **表内自相矛盾** |
+| `ASIDE-THRESHOLD-REPLICA-PLAN.md` §1.3 | `Ree()` / `bce()`「❌ 缺口 1 / 缺口 2」 | ✅ **已补**（§6 实现记录） |
+| `TWELVE-PAGE-DIFF.md` | 「按服务绑快捷键」「待用户裁决是否实现」 | ✅ **已裁决不复刻**（2026-12-05 用户） |
+| `V1354-ALIGNMENT-PLAN.md` | 进度停在 v0.0.77 / check 1856 | ✅ 更新到 v0.0.429 |
+| `UI-COVERAGE-GAP.md` | 「待处理」表仍挂第 5 项 | ✅ 已收口（v1.34.4 时代产物） |
+| `ALIGNMENT-ORIGINAL.md`（本文件） | 「本项目无 toast 子系统」**3 处** | ✅ toast 早已落地（F-196 / F-197） |
+| `ALIGNMENT-ORIGINAL.md`（本文件） | 「`map-i18n-keys --check` 已进 `check` 门禁」 | ❌ **不准确** —— 无该 npm script，门禁里没人调它；真正守护映射表的是 `tests/tools/i18n-key-mapping.test.ts` |
+
+**③ 计划文档状态校正**：`TOAST-PLAN.md`（→已落地）、`SECOND-PRIORITY-REPLICA-PLAN.md`
+（→已落地 F-055/F-090/F-097）、`DYNAMIC-QUEUE-REPLICA-PLAN.md`（→阶段 0～4 全完成）、
+`UI-REPLICA-PLAN.md`（→v1.35.4 前的存档 + 当前口径）。
+
+**④ 数字类漂移**：见 CHANGELOG 0.0.430 的表（`CLAUDE.md` / `README.md` /
+`CONTRIBUTING.md` / `SPEC.md` / `DESIGN.md` / `docs/INDEX.md` / `HANDOFF.md`）。
+
+**⑤ 顺带修的两处代码注释**：`src/ui/options-modern/general-layout.ts:7`
+（原写 general 路由「**6 个** section」，与下方 8 张卡的表自相矛盾 ⇒ 按原版
+locale 核对 `settingsV2.webpage.*` 8 个标题逐字命中后改为 **8 个**）；
+`src/background/index.ts` / `src/content/index.ts`（「`toggleTranslationMask` 属会员功能」
+—— 原版 `eI()` **无任何会员门控**；「模糊效果未实现」—— F-309 **早已实现**）。
+
+### 验证
+
+- `npm run check` **13 步全绿**（单测 **2734/2734**，含新增 D2 维度）。
+- `npm run test:ui`：options **25/25** + popup **12/12**。
+- `npm run build`：产物 **47** 个文件。
+
+---
+
+## F-351 · 「AI 专家」提示词编辑器（`E7`）落地 + 样式与文案缺口归零（v0.0.429 · 2026-12-11）
+
+### 0. 起因
+
+F-350 收尾时留下「提示词编辑器 `E7` 仍未实现」这条剩余项。本轮把它实现出来，
+并在**门禁与真机对账**中暴露了三个此前没被发现的缺口：
+
+1. **9 个被代码引用的 i18n 键不在文案源里** ⇒ `npm run verify:i18n` 直接失败
+   （`代码/HTML 引用了不存在的文案键：ui_560040c5, ui_2f0bb123, …`）。
+2. **两条说明的 `{service}` 是具名占位符**（原版 `description.systemPrompt` /
+   `description.prompt` 逐字如此），而本项目 `t()` 只认 `{1}`..`{9}` ⇒
+   传参**不会**替换，`{service}` 会原样显示在 UI 上。
+3. **提示词区的 CSS 一条都没搬**：原版 `options-v2.css` 把这些规则**全部**挂在
+   `.settings-v2-service-editor-content` 作用域下，我方 CSS 里该作用域**零命中**
+   ⇒ 真机上数字步进器不是 grid、批量卡片头部不是 grid、批量区正文不是纵向 flex。
+
+### 1. 文案：9 个键补进 `tools/i18n-source.json`
+
+文案**逐字取原版** `recovery-v1.35.4-unpack/original-1354/locales/{zh-CN,en}.json`：
+
+| 我方键 | 原版 key | zh |
+| :--- | :--- | :--- |
+| `ui_560040c5` | `translationServices.ai` | AI |
+| `ui_2f0bb123` | `aiAssistant.promptDetails` | 提示词 |
+| `ui_74f9063f` | `description.aiBatchUserPrompt` | （原版全文） |
+| `ui_853c6cd5` | `description.aiBatchMaxItems` | （原版全文） |
+| `ui_82b704a4` | `description.systemPrompt` | （原版全文，**含 `{service}`**） |
+| `ui_dcd86795` | `description.systemPromptPlaceholder` | （原版全文） |
+| `ui_756c33b2` | `description.prompt` | （原版全文，**含 `{service}`**） |
+| `ui_2d8cc87a` | `description.customAIBatchPrompt` | （原版全文） |
+| `ui_1a2e0d7b` | `description.customAIBatchMaxItems` | （原版全文） |
+
+⇒ `node tools/map-i18n-keys.mjs` 重生成映射表：**9 个键全部 1:1 命中原版 key**
+（`audit:text --strict` 复核：引用 627 键 / 有原版映射 452 条 / **不一致 0**）。
+
+### 2. `{service}` 具名占位符：改按项目既有口径替换
+
+`src/ui/options/index.ts` 原来是 `t('ui_82b704a4', serviceName)` —— 本项目 `t()`
+只替换 `{1}`..`{9}`（`src/ui/i18n.ts:83`），`{service}` 原样保留 ⇒ **UI 会显示
+「发送给{service}的翻译请求」**。改为项目既有的具名占位符写法
+（与 `src/ui/popup/index.ts:380` 的 `{translationMode}` 同口径）：
+
+```ts
+systemPromptDescription: t('ui_82b704a4').replace('{service}', serviceName),
+promptDescription: t('ui_756c33b2').replace('{service}', serviceName),
+```
+
+### 3. 样式：把原版作用域规则搬进 `src/styles/options-modern.css`
+
+按原版 `options-v2.css` 逐条搬（`F-351` 块，行号见各处注释）：
+`:526-534`（语言下拉）/ `:535-537`（输入框）/ `:539-543`（字段行）/ `:545-550`
+（数字步进器）/ `:578-579` + `:694-696`（高级设置卡片）/ `:1909`（`--muted-color`）/
+`:1911-1912`（标题与说明小字）/ `:1922-1929`（横向字段行 24px 间距）/
+`:1949-1962`（批量卡片头部 / 正文 / 文本域高度）/ `:1969`（数字框占位符）/
+`:1979-1983`（批量卡片容器与内边距）。
+
+**真机 Edge 实测（原版 vs 我方，同一探针、同一作用域容器）**：
+
+| 探针 | 原版 | 我方（修前） | 我方（修后） |
+| :--- | :--- | :--- | :--- |
+| `.service-number-stepper` | `grid 40px 92px 40px` | `block` | `grid 40px 92px 40px` ✅ |
+| `.ai-batch-settings-header` | `grid` + `align-items:center` | `block` | `grid` + `center` ✅ |
+| `.ai-batch-settings-body` | `flex` + `column` | `block` | `flex` + `column` ✅ |
+| `.service-input-row` | `gap:24px` `mt/mb:16px` | `gap:normal` `mt:0` | `gap:24px` `mt/mb:16px` ✅ |
+| `.general-advanced-settings` | `mt:16px` | `mt:0` | `mt:16px` ✅ |
+
+### 4. ⚠️ 刻意**不**搬的部分：tailwind 工具类
+
+原版 `options-modern.html` 只加载 `options-v2.css` / `notie.css` /
+`subtitle-auto-adapt.css` / `options-v2-webpage.css` —— **不含
+`tailwind-compat.css`**（那份只给 popup / content 页）。⇒ 原版页面上
+`.flex` / `.mt-5` / `.text-16` / `.my-2` / `.border-none` 这些工具类
+**同样不生效**（真机实测：原版探针 `display=block`）。
+
+本项目同样不引入 tailwind ⇒ **保持一致**（不搬工具类定义），
+只搬原版真正生效的那部分规则。这是「照原版做」，不是偷懒。
+
+### 5. 验证
+
+- **真机 Edge（带扩展加载，`chrome-extension://<id>/options.html`）**：
+  点侧栏「AI 专家」→ 点专家行 ⇒ 抽屉打开（panel `800×900`），提示词区
+  `settings-v2-ai-assistant-prompt-scope` 实测 **735×651**；
+  `.service-number-stepper` = **grid `40px 92px 40px`**（180×40）；
+  `.ai-batch-settings-header` = **grid `577px 100px`** + `align-items:center`（733×91）；
+  `.ai-batch-settings-body` = **flex column / gap 24px**（733×538）；
+  `.service-input-row` = `gap 8px`（669×226）；
+  抽屉文本里 **无残留 `{service}`**（只剩原版自带的 `{text}` 占位符）；
+  标签实测为「系统提示词：」「用户提示词：」「每批最大段落数 (1–32)：」，
+  说明文案为原版逐字（`右侧设置的是网页翻译的每批段落上限；…`）。
+- `npm run check` **13 步全绿**（单测 **2734/2734**）。
+- `npm run verify:i18n`：**22 语言 × 630 UI 键，0 死键 / 0 残留**。
+- `npm run audit:text --strict`：**引用 627 键 / 有原版映射 452 条 / 不一致 0**。
+- `node tools/map-i18n-keys.mjs` 重建映射表：9 个新键全部 1:1 命中原版 key。
+- 真机 Edge（探针 + `getComputedStyle`）逐项对照原版，见上表。
+
+### 6. 文档同步（全仓过期数字按实测值校正）
+
+本轮把**全部文档的过期数字**按实测值校正一遍。触发原因：`audit:doc-facts --strict`
+虽然已覆盖「规则数 / 门禁步数 / 当前版本 / 文件引用 / 跨文档单测数」五维，
+但**覆盖率与 i18n 键数不在其检查范围** ⇒ 这两类数字只能人工同步，
+而它们恰恰是历次最容易漂移的两项（CLAUDE.md 里的覆盖率表从 2026-12-07 起
+连着改了三次，每次都还没改对当前口径）。
+
+| 文档 | 校正项 |
+| :--- | :--- |
+| `CLAUDE.md` | 测试文件 86→**224** 个 / 用例 1224→**2734**；覆盖率改以 **c8 口径**为准（**93.55 / 82.55 / 86.43**，123 个 `src` 文件进分母；node 原生口径 87.93/80.95/75.18）；<95% 的文件清单更新为 **12** 个（新增本轮新建的 `ai-assistant-rules.ts` 65.33、`ai-assistant-prompt.ts` 78.66 ⇒ **低覆盖待补单测**）；i18n 177 条→**630 个文案键**（452 键与原版 key 精确对上 / 178 键自有）；build 产物 36→**47** 个文件 / **808** 条规则；补「当前待办」两条（`k-mask` 运行时切换 / 新文件补单测） |
+| `README.md` | 状态表日期→2026-12-11；UI 冒烟 22→**25/25**；i18n 602→**630** 键；覆盖率→**93.55 / 82.55 / 86.43**；dist 文件数 40→**47** |
+| `CONTRIBUTING.md` | 补 `audit:doc-facts --strict` **干净 clone 也能跑**的说明 |
+| `docs/delivery/SPEC.md` | i18n 键数→**630**；`verify:config` 144→**181 项声明** |
+| `docs/delivery/DESIGN.md` | i18n 键数→**630**（含 452/178 匹配拆分）；§5.3 站点规则判据 798→**808**（798 是 v1.34.4 的值） |
+| `docs/process/HANDOFF.md` | 顶部状态块补「文档同步」条目；「0. 状态」与「4. 验证命令」两节**明确标注为历史快照**（原写着 0.0.6 / 801 条规则 / 411/411） |
+
+**为什么必须手工做**：`audit:doc-facts` 的五维判据是**静态可判**的（数字能
+从 `package.json` / `default_config.json` 直接读出）；覆盖率与 i18n 键数
+**必须跑一次测量**才能得到 ⇒ 门禁无法覆盖，只能靠「每轮改完代码主动同步」
+这条人工纪律兜住。
+
+### 7. 复核旧「仍缺」条目：两条已过时、一条定性错误
+
+本轮顺带复核了账本里挂着「仍缺 / 待补」的旧条目，发现**两条早已实现**
+（账本没跟上），以及**一条定性错误**：
+
+| 旧条目 | 复核结论 | 证据 |
+| :--- | :--- | :--- |
+| 「学习模式的模糊效果（`filter: blur`）未实现」 | **已实现**（F-309） | `src/styles/inject.css:117-172`；真机 CSS 探针实测 `filter: blur(5px)` / `border-radius: 10px` 生效；`imt-state` 由 `src/content/index.ts:736` 写、`imt-state` 主题 class 由 `src/content/renderer.ts:225` 发 |
+| 「数字步进器 `div.settings-v2-number-stepper` 待补」 | **已实现**（F-107 · v0.0.91） | `src/ui/options-modern/general-layout.ts:494` `createNumberStepper()`，按原版 `DK()`（`options_v2/entry.js:134299-134360`）产出 `div.settings-v2-number-stepper[role=group]` |
+| 「`toggleTranslationMask` 属**会员功能**」 | **定性错误** | 原版 `eI()`（`content_main.js` @4539567）**无任何会员判定**；它是 `shortcuts.others` 组里的普通快捷键（出厂键位为空、用户可自绑） |
+
+⇒ 真正剩下的待办**收敛为一条**：**实现 `k-mask` 的运行时切换命令**
+（原版 `eI()`：`Original` 态改 `translationTheme` 后重译；`Translated` 态直接改
+根元素的 `data-immersive-translate-root-translation-theme`）。
+我方 `src/background/index.ts:1390` 对该命令**只打日志不做**，且**从未写过**
+那个根属性 ⇒ 由根属性驱动的那套 CSS（`inject.css:148-171`）在本项目里**是死规则**
+（已用 CSS 探针确认：属性一旦写上，规则立刻生效）。
+
+> **不修的理由**：本轮范围是「AI 专家」页；`k-mask` 是**翻译链路**的命令，
+> 按 SPEC §3.3 阶段制与「一次只做一件事」的工作方式，留作下一条独立条目，
+> 且它会改 `translationTheme` ⇒ 触碰翻译行为，必须单独取证与验证。
+
+### 8. 剩余（本轮范围外）
+
+- **字幕相关字段**（`aiBatch.itemsPerRequestForSubtitle` / `subtitlePrompt` /
+  `maxTextGroupLengthPerRequestForSubtitle`）按 SPEC §3.2 既有口径**不复刻**
+  （原版 `E7()` 的 `D` / `c$` / `d$` 三个字段）。
+- 原版 `E7()` 的 `inheritFromService`（`o.editable`）语义、只读态的
+  `disabled` 门控已按原版实现；「内置专家只读 / 自定义专家可编辑」的差异见
+  F-349 §5 第 4 条（存储分层合并，D-* 有意差异）。

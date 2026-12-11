@@ -55,7 +55,7 @@
 | `F()` @2243049 | TreeWalker 过滤器 | `scanner.walk()` | ⚠️ 主干对齐，见下方 4 条差距 |
 | `Np()` @2240348 | 段落扫描主入口 | `scanParagraphs` | ⚠️ 主干对齐（聚合/落点/门槛）；浮动块计数已补齐，剩余旁路见 §6 |
 | `Tce()` @2234257 | REJECT 且内部有块级子元素时 `v()` 结束当前段 | `rejectElement()`（清 `lastByScope`/`pendingByScope`） | 🔧 **本轮修复**，见 §4.3 |
-| `F()` 内 `j.nodeName==="IMG" && g!==false → setAttribute(width/height)` | 给可见图片写宽高 | — | ❌ **未实现**；含 IMG 探针抓包 34/34 逐字符一致 ⇒ 不进请求体，仅还原后 DOM 属性（视觉）；待 §6 P1 定案 |
+| `F()` 内 `j.nodeName==="IMG" && g!==false → setAttribute(width/height)` | 给可见图片写宽高 | `scanner.ts` 元素分支（`ScanOptions.modifyImage`） | ✅ **已实现**（2026-11-08 第二十二轮，6 条单测 `tests/content/modify-image.test.ts`）—— ⚠️ 2026-12-11 更正：本行原写「❌ 未实现」，但 §6 同一份文档已记录该修复 ⇒ 属**表内自相矛盾**，以实现为准 |一致 ⇒ 不进请求体，仅还原后 DOM 属性（视觉）；待 §6 P1 定案 |
 | `EN`/`floatBlockEffectParagraphs` @2240348、@2243405、@2246012 | 浮动且 ≥140×140 的元素后 4 段打 `hasFloatElement` | `scanner.ts` 计数器 + `Paragraph.hasFloatElement` | 🔧 **第二十一轮补齐**（10 条单测，含尺寸/关闭/零回归） |
 | `t1()` @2254868 内 `f=translationBlockStyle` + `hasFloatElement→display:inline` + `Pce(f,spacingScale)` | 块级译文样式串 | `renderParagraph` 组装 + `renderer.ts: buildBlockStyle` | 🔧 **第二十一轮接线**（此前 `buildBlockStyle` 定义了却无调用点；10 条单测覆盖 clamp 与 wrapper style 属性） |
 | `t1()` 内 `c = (词数≤blockMinWordCount && 长度≤blockMinTextCount && 行<2) || display含flex` | 译文 inline 形态 | `isInlineText` | ✅ 条件对齐（原版用 `split(" ")`/`split("\n")`，本项目用 `countWords`/`countLines`，语义等价待复核） |
@@ -106,7 +106,8 @@
      使用的 Bing/Google 免费引擎口径不同，不可直接外推。
 
 4. **站点规则消费白名单补齐**（`src/shared/schema/site-rules.ts`）：全量对账
-   801 条规则的所有键后发现，7 个「schema 有、代码已消费、规则会覆盖」的字段
+   全部规则（v1.34.4 时代 801 条 / 当前基线 808 条）的所有键后发现，
+   7 个「schema 有、代码已消费、规则会覆盖」的字段
    因不在 `CONSUMED_RULE_FIELDS` 里被 `mergeRule` **静默丢弃**（合计 39 处覆盖）：
    `atomicBlockSelectors`(15) / `additionalStayOriginalSelectors`(8) /
    `initialSelectorGlobalAttributes`(8) / `additionalInlineSelectors`(4) /
@@ -149,7 +150,14 @@
 | P1 | **批次流水线 `a2()` / `Zi()` / `hO()` 未完整复刻（2026-11-09 第三十二轮走读新登记，未实现）** | 原版 `fO()` @2333290 调 `Zde = JWe() = Zi(fn, aO=300)`（`JWe` @2332471，300ms throttle）；真正 flush 的 `a2()` @2338141 有两条本项目没有的语义：① `autoIncreaseParagraphId==2 && queue.length==1 && !n` 时 **首段再延迟 `aO+10`=310ms** 才发（等更多段落入队）；② 按 `ctx.bodyNode?.contains(commonAncestorContainer)` 把队列拆成 **article / nonArticle 两组，分别调一次 `o2()`**（`inArticleContext` true/false）。`o2()` @2339393 → `Cr()` @1880679 才发请求。本项目 `scheduleFlush()` 只复刻了 `XWe` 的普通分支（250ms×6 段 / 1500ms 上限），`flush()` 一轮 `translateRound()` 后由 background `splitItemsByLimits` 切批，**没有** 310ms 首段延迟、没有 article/nonArticle 双 `o2()`、没有 `hO()` 的 `firstVisibleParagraphBatchPending` 首批直通。**实测取证 + 纠错**：`results/network/{original,ours}-bing-offline.json` 中原版 probe→首批 **284ms**、发 **20/6/10**；我方 **257ms**、发 **26/1/8**；两侧都是 3 批且批 1 都贴 1800 字符上限（1775 / 1778）。⚠️ 逐条打印 36 段后**证伪**「分批差异由 `a2()` 的 article/nonArticle 拆分造成」：原版批 3 的 10 段全在 `<main>` 内，`<footer>` 的 Copyright/Privacy 却在批 2 ⇒ 该页 `bodyNode` 分组退化为单组。真实差异是**段落入队顺序** —— 原版由 `YQe()`/`QQe()` 视口观察器回调时机增量入队（顺序被打乱），本项目 `scanParagraphs()` 一次性全量扫描且 `flush()` 里 `round.sort((a,b)=>a.id-b.id)` 强制 DOM 顺序 ⇒ 与 **M-010 第三层**、P4 多译「原版侧入队竞态」同族。**接线顺序：先做容器级增量遍历/入队顺序，再评估 `a2()` 310ms / 双 `o2()` / `Zi` throttle**；都要 A/B，不许只凭分批对齐写达标 |
 | — | **排除（原版默认配置下无此行为，勿再补实现）** | `XWe()` @2332627 的「术语模式 12 段 / 200ms 静默窗」分支由 `pO(e)=mp(e.ctx)=Ec(e).effective` 控制；`Ec()` @1778181 的 `effective` 要求 `available && e.isPro===true && userEnabled && urlMatched && !visitDisabled`，默认未登录 ⇒ **恒 false**，本矩阵走 `F9=250 / lO=6 / sO=1500` 普通分支。同理 `o2()` 的 `articleTerminologySession` / `VWe` / `FWe` 高亮链、`aQe()` 的 AI 批处理策略在默认配置下不生效。**本项目只实现普通分支是对的**，不得为了「看起来更全」去补会员分支。其余常量：`aO=300`、`F9=250`、`lO=6`、`uO=12`、`V9=200`、`sO=1500`、`_v=500000`（`longHtmlTextLength`）；`joe()` @1798683 的 `>=1e4` / `==0` 两分支不可达，`viewport-margin.ts` 已逐字保留 |
 
-## 7. 801 条站点规则字段覆盖对账（第二十轮）
+## 7. 站点规则字段覆盖对账（第二十轮 · 规则数随基线变化）
+
+> ⚠️ **2026-12-11 更新**：本节标题原写「801 条」（**v1.34.4** 时代的数组长度）。
+> 当前基线 **v1.35.4** 是 **808 条**（`recovery-v1.35.4-unpack/original-1354/default_config.json`）。
+> 下文的**字段级结论**（77 个未消费键 / 24 个白名单缺键 / 7 个已消费键）来自
+> v1.34.4 的对账，**未按 808 条重跑** —— 规则数变了但**消费字段集合未变**
+> （`CONSUMED_RULE_FIELDS` 是**字段级**白名单，与规则条数无关）⇒ 结论仍成立。
+> §4.4 / §4.5 引用的「801 条规则」同理，指的是**当时那批规则**。
 
 用脚本把 `original-default-config.json` 的 `rules` 里出现的所有键（137 个，
 剥掉 `.add` / `.remove` / `.add_v.[版本]` 后缀）与 `CONSUMED_RULE_FIELDS`、

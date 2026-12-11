@@ -114,8 +114,8 @@ export function F0(e, t, n) {
 | # | 本项目现状 | 文件 | 与原版关系 |
 |---|---|---|---|
 | B1 | `applyInitialGlobalAttributes(root, table)`：按选择器写属性、支持 `selectAll`、值相同跳过、`null` 移除 | `src/content/exclude-regexps.ts:63-92` | ✅ **已实现 `Cce()` 主体**（注释里已写「原版 `Cce`」） |
-| B2 | **缺 `Ree()` 等价物** | 全 `src/` 检索 `Ree`/`asideMaxTextCount` 仅在注释里出现 | ❌ 缺口 1 |
-| B3 | **缺 `bce()` 等价物** | 同上 | ❌ 缺口 2 |
+| B2 | **缺 `Ree()` 等价物** | 全 `src/` 检索 `Ree`/`asideMaxTextCount` 仅在注释里出现 | ✅ **已补**（§6：`textWithinAsideLimit()` ≡ `Ree()`，在 `src/content/exclude-regexps.ts`）—— ⚠️ 2026-12-11 更正：本行原写「❌ 缺口 1」，与 §6 实现记录矛盾 |
+| B3 | **缺 `bce()` 等价物** | 同上 | ✅ **已补**（§6：`elementExceedsAsideLimit()` ≡ `bce()`，同上文件）—— ⚠️ 2026-12-11 更正：本行原写「❌ 缺口 2」，与 §6 实现记录矛盾 |
 | B4 | `F0()` 等价物 = `meetsParagraphThreshold()` | `src/content/scanner.ts:265+`（注释里逐字抄了 `F0` 源码） | ✅ **已逐字复刻** |
 | B5 | `Nee()`（纯 ASCII 判定）= `isAscii()` | `src/content/scanner.ts:407`（**模块私有，未导出**） | ✅ 已有，需**导出**复用 |
 | B6 | `M9()` 需要的四个字段（`excludeSelectors` / `selectors` / `excludeSelectorsRegexes` / `stayOriginalSelectors`） | `src/content/scanner.ts:481-490` `ScanOptions` | ✅ 字段齐备，无需新造判定器 |

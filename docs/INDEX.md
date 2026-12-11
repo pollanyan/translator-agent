@@ -29,7 +29,7 @@
 | 文件                                 | 定位                                                          | 状态                                               |
 | ------------------------------------ | ------------------------------------------------------------- | -------------------------------------------------- |
 | `docs/process/ALIGNMENT-ORIGINAL.md` | 差异账本：有意差异 D-_、原版 BUG 修复 F-_、未对齐项           | 活跃，仍是「差异必须登记」的判据                   |
-| `docs/process/CODE-PARITY.md`        | 原版 ↔ 本项目逐函数对照表、801 条规则字段覆盖、保真度门禁规格 | 活跃；§1「资料现状」是建档当时的快照，已加复核注记 |
+| `docs/process/CODE-PARITY.md`        | 原版 ↔ 本项目逐函数对照表、808 条规则字段覆盖、保真度门禁规格 | 活跃；§1「资料现状」是建档当时的快照，已加复核注记 |
 | `docs/process/COMPARISON.md`         | 对比测试**规范**：怎么比、比什么、算过、采集契约、夹具        | 活跃，与 `delivery/DESIGN.md` §8 配套              |
 | `docs/process/HANDOFF.md`            | 交接：现在到哪、怎么验证、还差什么；含环境踩坑表              | 活跃；头部轮次快照见文件内「最新状态指针」         |
 | `docs/process/BASELINE-HISTORY.md`   | 版本基线沿革（1.33.3 → 1.34.3 → 1.34.4）+ 旧路径映射          | 2026-11-11 由两份 DELTA 报告整合而成               |
@@ -96,34 +96,45 @@ F-034 降级态、把 32 个标题元素从 DOM 摘掉，此时两侧 DOM 不再
 
 **提交前门禁**：`npm run lint && npm run format:check && npm run check && npm run build`。
 
-**UI 文案资产（2026-11-13）**：`tools/i18n-source.json` 是 popup / options 共 **177 条**
-自有中/英文案的**唯一源**，`scripts/sync-locales.mjs --write` 派生 22 份
+**UI 文案资产（2026-11-13 建，2026-12-11 更新）**：`tools/i18n-source.json` 是 popup / options 共
+**630 个文案键**（中 / 英两套 = 1260 条文案）的**唯一源**，其中 **452 键与原版 key 精确对上**
+（`docs/process/i18n-key-mapping.json`，覆盖率 72%）、178 键是我方自有文案，`scripts/sync-locales.mjs --write` 派生 22 份
 `public/_locales/<locale>/messages.json`（zh 中文 / 其余英文），`npm run verify:i18n`
 （`--check`，已进 `check` 门禁）校验键集合、占位符一致性与代码引用无死键。
 **改文案先改 `tools/i18n-source.json`，不要直接改 `messages.json`**。原版 4.18 MB
 `locales.json` 属第三方素材，按 SPEC §A.1 / §A.5 不搬运。
 
-**覆盖率口径提醒（2026-11-12 定案，补测后更新）**：Node 的 `--test-coverage-include`
-**只过滤已加载文件，不会把未加载文件算进 0%**（受控实验已证）。两个口径不要混用：
+**覆盖率口径提醒（2026-11-12 定案，2026-12-11 更新）**：Node 的 `--test-coverage-include`
+**只过滤已加载文件，不会把未加载文件算进 0%**（受控实验已证）。**三个口径不要混用**：
 
 - `npm run coverage`（仅 `exclude`）：82.00 / 82.28 / 68.76（行 / 分支 / 函数），
   运行时注入的 `*.cjs` shim 仍进分母；
-- `npm run coverage:src`（`include='src/**/*.ts'`）：**99.26 / 91.16 / 97.69** —— **达标口径**
-  （函数值在 97.65～97.69 微幅波动，以最近一次复验为准），全部 **55** 个 `src` 文件都在分母里。
+- `npm run coverage:src`（`include='src/**/*.ts'`）：**87.93 / 80.95 / 75.18** —— node 原生口径，
+  **同名模块只保留一个加载实例**（`ui/options/index.ts` 被 20+ 个测试文件各自 import，
+  实测 node 原生 54.20% vs c8 83.23%）⇒ **数字被压低，不可用于达标判断**；
+- **c8 跨进程合并口径（达标口径）**：**93.55 / 82.55 / 86.43**（2026-12-11 · v0.0.429 实测），
+  **123** 个 `src` 文件全部进分母。取法见 `CLAUDE.md`「覆盖率口径」。
+
+> ⚠️ **要拿真实覆盖率一律用 c8**（node 原生那条路会因同名模块不合并而系统性偏低）。
 
 突破点是让 8 个 MV3 浏览器入口**真正被单测加载**：`tests/entry/mock-env.ts` 提供
 chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事件驱动入口，
-`content/index.ts`(1690 行)、`ui/options/index.ts`(1003 行)、`background/index.ts`(669 行)
+`content/index.ts`、`ui/options/index.ts`、`background/index.ts`
 等因此全部进入分母，不再是「只能靠 e2e」的盲区。
 
 ⚠️ **覆盖率合并的坑**：Node 原生覆盖率对**不同 URL 的同名模块只保留其中一条**，
 `?scenario=N` 之类的 query 变体会丢覆盖数据（实测：同 URL 跨进程正确合并）。
 需要独立模块实例时**拆成独立测试文件**，不要用 query 后缀。
 
-`services/ai.ts`、`deepl.ts`、`gemini.ts` 已补到 100% 行覆盖。分支 <90% 只剩 5 个入口文件
-（`ui/options` 75.57%、`content` 79.46%、`background` 83.78%、`scanner` 87.31%、
-`in-place` 89.84%，单文件百分比同样有约 ±1pp 运行波动），剩余分支多在「真实浏览器才发生的时序 / 样式」上；
-**整体指标已达标，但勿引用单文件百分比宣称「全覆盖」**。
+`services/ai.ts`、`deepl.ts`、`gemini.ts` 已补到 100% 行覆盖。
+
+2026-12-11（v0.0.429）c8 口径下行覆盖 <95% 的还有 **12** 个文件，最低的两个是**本轮新建**的
+`ui/options/ai-assistant-rules.ts` 65.33 与 `ui/options/ai-assistant-prompt.ts` 78.66
+⇒ **补单测是下一条独立待办**。其余集中在入口型大文件
+（`ui/options/index.ts` 83.23、`ui/options-modern/index.ts` 88.70、
+`content/index.ts` 89.74、`background/index.ts` 90.49、`ui/popup/index.ts` 94.48），
+剩余行多在「真实浏览器才发生的时序 / 样式」分支上；
+**整体指标已达标，但勿引用单文件百分比宣称「全覆盖」**（单文件百分比有约 ±1pp 运行波动）。
 
 **格式化与行号坐标**：2026-11-12 全量格式化改变了部分源码行数。历史文档中的行号一律是
 「格式化前旧行号」，换算表见 `docs/delivery/SPEC.md` §A.3.1。拆分 / 移动核心源码同样会破坏坐标，

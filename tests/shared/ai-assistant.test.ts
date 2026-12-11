@@ -25,7 +25,17 @@ import {
 } from '../../src/shared/assistant-projection.ts'
 import {
   aiAssistantSchema,
+  aiAssistantsMatchesSchema,
+  applyAssistantMatches,
+  applyAssistantMatchesPatch,
+  applyAssistantMatchTokens,
+  createCustomAssistant,
+  diffAssistantMatches,
+  isOnlyTranslation,
+  mergeAssistantAiBatch,
   mergeAssistantLists,
+  saveCustomAssistant,
+  setOnlyTranslation,
   sortAssistantsByPriority,
   syncAssistantIds,
   type AiAssistant,
@@ -322,5 +332,257 @@ describe('aiAssistantSchema（安装源 api/plugins/<id>.json 的形状）', () 
     assert.equal(a.systemPrompt, 'S')
     assert.deepEqual(a.matches, ['*'])
     assert.equal(a.enableRenderHtmlTag, true)
+  })
+})
+
+describe('diffAssistantMatches（原版 E7e）', () => {
+  it('新增 ⇒ `[+]x`；移除 ⇒ `[-]x`；`order` = 去重后的新值', () => {
+    assert.deepEqual(diffAssistantMatches(['a', 'b'], ['b', 'c']), {
+      matches: ['[-]a', '[+]c'],
+      order: ['b', 'c'],
+    })
+  })
+
+  it('trim + 去重 + 丢空串（原版 `new Set(t.map(trim).filter(Boolean))`）', () => {
+    assert.deepEqual(diffAssistantMatches([], ['  a  ', 'a', '', '   ']), {
+      matches: ['[+]a'],
+      order: ['a'],
+    })
+  })
+
+  it('无变化 ⇒ 空 `matches` + 保持顺序的 `order`', () => {
+    assert.deepEqual(diffAssistantMatches(['a', 'b'], ['a', 'b']), {
+      matches: [],
+      order: ['a', 'b'],
+    })
+  })
+})
+
+describe('applyAssistantMatchTokens（原版 cA / MZ）', () => {
+  it('`[+]x` 追加到末尾', () => {
+    assert.deepEqual(applyAssistantMatchTokens(['a'], ['[+]b']), ['a', 'b'])
+  })
+
+  it('`[-]x` 移除**全部**同名项（原版用 `filter`）', () => {
+    assert.deepEqual(applyAssistantMatchTokens(['a', 'b', 'a'], ['[-]a']), ['b'])
+  })
+
+  it('`[+]x` 且 `x` 已在列表 ⇒ 推入**带前缀的原始 token**（原版三元表达式落第三分支）', () => {
+    assert.deepEqual(applyAssistantMatchTokens(['a'], ['[+]a']), ['a', '[+]a'])
+  })
+
+  it('无前缀 token：不存在则追加，已存在则跳过', () => {
+    assert.deepEqual(applyAssistantMatchTokens(['a'], ['a', 'b']), ['a', 'b'])
+  })
+
+  it('按 token 顺序依次生效', () => {
+    assert.deepEqual(applyAssistantMatchTokens(['a', 'b'], ['[-]a', '[+]c', '[-]b']), ['c'])
+  })
+
+  it('不原地改入参', () => {
+    const base = ['a']
+    applyAssistantMatchTokens(base, ['[+]b'])
+    assert.deepEqual(base, ['a'])
+  })
+})
+
+describe('applyAssistantMatches（原版 A7e = C7e(cA(...), order)）', () => {
+  it('`order` 为空 / 缺省 ⇒ 只增删不重排', () => {
+    assert.deepEqual(applyAssistantMatches(['b', 'a'], { matches: [], order: [] }), ['b', 'a'])
+    assert.deepEqual(applyAssistantMatches(['b', 'a'], undefined), ['b', 'a'])
+  })
+
+  it('按 `order` 下标重排', () => {
+    assert.deepEqual(
+      applyAssistantMatches(['a', 'b', 'c'], { matches: [], order: ['c', 'a', 'b'] }),
+      ['c', 'a', 'b'],
+    )
+  })
+
+  it('`order` 里没有的项保持原相对顺序并排在后面', () => {
+    assert.deepEqual(applyAssistantMatches(['a', 'b', 'c', 'd'], { matches: [], order: ['c'] }), [
+      'c',
+      'a',
+      'b',
+      'd',
+    ])
+  })
+
+  it('先增删再重排（新增项也受 `order` 约束）', () => {
+    assert.deepEqual(
+      applyAssistantMatches(['a', 'b'], { matches: ['[-]a', '[+]c'], order: ['c', 'b'] }),
+      ['c', 'b'],
+    )
+  })
+})
+
+describe('applyAssistantMatchesPatch（原版 pWe / Ret：只增删，不重排）', () => {
+  it('按 id 套用；`order` 被忽略', () => {
+    const patched = applyAssistantMatchesPatch(
+      [expert({ id: 'a', matches: ['x', 'y'] }), expert({ id: 'b', matches: ['z'] })],
+      {
+        a: { matches: ['[+]w', '[-]x'], order: ['w'] },
+        b: { matches: ['[+]z'], order: [] },
+      },
+    )
+    assert.deepEqual(patched[0].matches, ['y', 'w'])
+    assert.deepEqual(patched[1].matches, ['z', '[+]z'])
+  })
+
+  it('补丁表缺省 / 无该 id ⇒ `matches` 原样（缺省 `matches` ⇒ `[]`）', () => {
+    const patched = applyAssistantMatchesPatch(
+      [expert({ id: 'a' }), expert({ id: 'b', matches: ['*'] })],
+      {},
+    )
+    assert.deepEqual(patched[0].matches, [])
+    assert.deepEqual(patched[1].matches, ['*'])
+  })
+
+  it('不原地改入参', () => {
+    const list = [expert({ id: 'a', matches: ['x'] })]
+    applyAssistantMatchesPatch(list, { a: { matches: ['[+]y'], order: [] } })
+    assert.deepEqual(list[0].matches, ['x'])
+  })
+})
+
+describe('saveCustomAssistant（原版 I7e）', () => {
+  it('新建：专家对象 `matches` 恒为 `[]`，编辑结果只落补丁', () => {
+    const result = saveCustomAssistant({}, expert({ id: 'custom-1', name: 'X', matches: ['a'] }))
+    assert.deepEqual(result.customAiAssistants[0].matches, [])
+    assert.deepEqual(result.aiAssistantsMatches, {
+      'custom-1': { matches: ['[+]a'], order: ['a'] },
+    })
+  })
+
+  it('更新：专家对象保留**旧** `matches`（补丁叠加在其上）', () => {
+    const result = saveCustomAssistant(
+      { customAiAssistants: [expert({ id: 'custom-1', matches: ['a'] })] },
+      expert({ id: 'custom-1', name: 'X', matches: ['a', 'b'] }),
+      true,
+    )
+    assert.deepEqual(result.customAiAssistants[0].matches, ['a'])
+    assert.deepEqual(result.aiAssistantsMatches?.['custom-1'], {
+      matches: ['[+]b'],
+      order: ['a', 'b'],
+    })
+  })
+
+  it('补丁与当前解析结果一致 ⇒ **不写** `aiAssistantsMatches`（返回体无该键）', () => {
+    const result = saveCustomAssistant(
+      {
+        customAiAssistants: [expert({ id: 'custom-1', matches: ['a'] })],
+        aiAssistantsMatches: { 'custom-1': { matches: [], order: ['a'] } },
+      },
+      expert({ id: 'custom-1', matches: ['a'] }),
+      true,
+    )
+    assert.equal('aiAssistantsMatches' in result, false)
+    assert.equal(result.customAiAssistants.length, 1)
+  })
+
+  it('仅重排（无增删）⇒ 仍写补丁（`order` 变化）', () => {
+    const result = saveCustomAssistant(
+      { customAiAssistants: [expert({ id: 'custom-1', matches: ['a', 'b'] })] },
+      expert({ id: 'custom-1', matches: ['b', 'a'] }),
+      true,
+    )
+    assert.deepEqual(result.aiAssistantsMatches?.['custom-1'], { matches: [], order: ['b', 'a'] })
+  })
+
+  it('`mustExist` 且 id 不存在 ⇒ 抛错（原版 `Assistant no longer exists`）', () => {
+    assert.throws(
+      () => saveCustomAssistant({ customAiAssistants: [] }, expert({ id: 'gone' }), true),
+      /Assistant no longer exists/,
+    )
+  })
+
+  it('`mustExist=false` 且 id 不存在 ⇒ 追加到列表末尾', () => {
+    const result = saveCustomAssistant(
+      { customAiAssistants: [expert({ id: 'custom-1' })] },
+      expert({ id: 'custom-2' }),
+    )
+    assert.deepEqual(
+      result.customAiAssistants.map((a) => a.id),
+      ['custom-1', 'custom-2'],
+    )
+  })
+})
+
+describe('createCustomAssistant（原版 x7e）', () => {
+  it('提示词预填自 OpenAI 服务级；`aiBatch` 模式固定 `recommended`', () => {
+    const created = createCustomAssistant(
+      {
+        systemPrompt: 'SYS',
+        prompt: 'USER',
+        multiplePrompt: 'MULTI',
+        subtitlePrompt: 'SUB',
+        maxTextGroupLengthPerRequest: 7,
+        aiBatch: { taskSystemPrompt: 'TASK', userPrompt: 'BATCH_USER' },
+      },
+      { aiBatch: { taskSystemPrompt: 'AI_TASK' } },
+      'custom-abcd1234',
+      '自定义 AI 专家-1',
+    )
+    assert.equal(created.id, 'custom-abcd1234')
+    assert.equal(created.name, '自定义 AI 专家-1')
+    assert.equal(created.custom, true)
+    assert.equal(created.systemPrompt, 'SYS')
+    assert.equal(created.prompt, 'USER')
+    assert.equal(created.multiplePrompt, 'MULTI')
+    assert.equal(created.subtitlePrompt, 'SUB')
+    assert.equal(created.multipleSystemPrompt, '')
+    assert.equal(created.maxTextGroupLengthPerRequest, 7)
+    const batch = created.aiBatch as Record<string, unknown>
+    assert.equal(batch.mode, 'recommended')
+    assert.equal(batch.taskSystemPrompt, 'TASK')
+    assert.equal(batch.userPrompt, 'BATCH_USER')
+    // 原版写死，与当前扩展版本无关。
+    assert.equal(created.extensionVersion, '1.4.10')
+    assert.deepEqual(created.matches, [])
+  })
+
+  it('`taskSystemPrompt` 次级回退到 `translationServices.ai.aiBatch`；缺省限额 = 1', () => {
+    const created = createCustomAssistant(
+      {},
+      { aiBatch: { taskSystemPrompt: 'AI_TASK' } },
+      'custom-1',
+      'N',
+    )
+    assert.equal((created.aiBatch as Record<string, unknown>).taskSystemPrompt, 'AI_TASK')
+    assert.equal(created.maxTextGroupLengthPerRequest, 1)
+    assert.equal(created.systemPrompt, '')
+  })
+})
+
+describe('isOnlyTranslation / setOnlyTranslation（原版 y7e / b7e）', () => {
+  it('开关存 `disableSameLang` + `strictPrompt`，不存 `onlyTranslation`', () => {
+    assert.equal(isOnlyTranslation(expert({ id: 'a' })), true)
+    assert.equal(isOnlyTranslation(expert({ id: 'a', disableSameLang: true })), false)
+    const off = setOnlyTranslation(expert({ id: 'a' }), false)
+    assert.equal(off.disableSameLang, true)
+    assert.equal(off.strictPrompt, true)
+    const on = setOnlyTranslation(off, true)
+    assert.equal(on.disableSameLang, false)
+    assert.equal(on.strictPrompt, false)
+  })
+})
+
+describe('mergeAssistantAiBatch（原版 S7e）', () => {
+  it('新值覆盖；`undefined` = 清空该键（继承服务设置）', () => {
+    const merged = mergeAssistantAiBatch(
+      expert({ id: 'a', aiBatch: { mode: 'custom', itemsPerRequest: 4, userPrompt: 'U' } }),
+      { mode: 'recommended', itemsPerRequest: undefined },
+    )
+    const batch = merged.aiBatch as Record<string, unknown>
+    assert.equal(batch.mode, 'recommended')
+    assert.equal('itemsPerRequest' in batch, false)
+    assert.equal(batch.userPrompt, 'U')
+  })
+})
+
+describe('aiAssistantsMatchesSchema（原版 userConfig 的 aiAssistantsMatches）', () => {
+  it('缺省 `{}`；条目两键各自缺省 `[]`', () => {
+    assert.deepEqual(aiAssistantsMatchesSchema.parse({}), {})
+    assert.deepEqual(aiAssistantsMatchesSchema.parse({ a: {} }), { a: { matches: [], order: [] } })
   })
 })

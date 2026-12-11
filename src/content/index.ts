@@ -3566,10 +3566,15 @@ function runTouchCommand(command: TouchCommand): void {
       return
     case 'touchShortcutsToggleTranslationMask':
       // 原版 `Pdt = () => { eI() }`：切换译文模糊（学习模式）。
-      // ⚠️ 本项目**未实现模糊效果**（ALIGNMENT「学习模式的模糊效果已登记待补」），
+      // ⚠️ 2026-12-11（F-351 复核）更正本注释此前的事实错误：
+      // **模糊效果本身早已实现**（F-309，`src/styles/inject.css:117-172`：
+      // `[imt-state='dual'] .immersive-translate-target-translation-theme-mask-inner
+      // { filter: blur(5px) !important }`）—— 此前写「未实现模糊效果」是**错的**。
+      // 真正没做的是这条**运行时切换命令**（原版 `eI()`：`Original` 态改配置重译、
+      // `Translated` 态直接改根元素的 `data-immersive-translate-root-translation-theme`）。
       // 且出厂该手势为 `touchShortcutsOff` ⇒ 正常配置下不会走到这里。
       // 真走到时明确打日志，不假装成功（不留「点了没反应」的假象）。
-      console.warn('[content] 触摸「切换译文模糊」：本项目未实现学习模式模糊效果')
+      console.warn('[content] 触摸「切换译文模糊」：本项目未实现该运行时切换命令')
       return
     case 'touchShortcutsToggleTranslatePageOnlyTranslation': {
       // 原版 `Ldt = () => { tI() }`：在 dialect/仅译文之间切换。

@@ -4,7 +4,7 @@
  * ## 证据（原版逐字）
  *
  * 原版 v1.35.4 的**默认设置页就是 modern（v2）布局**（`options.html` 会跳到
- * `options-v2.html`），其「基本设置」路由（`route: "general"`）由 **6 个
+ * `options-v2.html`），其「基本设置」路由（`route: "general"`）由 **8 个
  * `<section class="settings-v2-section">`** 组成，每个 section 一张卡片：
  *
  * | # | `data-settings-target` | 原版标题（`settingsV2.*`） | 行 |

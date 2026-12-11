@@ -111,6 +111,10 @@
     "message": "默认地址：{1}；端点路径：{2}",
     "description": "默认地址：$1；端点路径：$2"
   },
+  "ui_078e1f0a": {
+    "message": "确定要删除该 AI 专家吗？",
+    "description": "确定要删除该 AI 专家吗？"
+  },
   "ui_07f568da": {
     "message": "文字颜色",
     "description": "文字颜色"
@@ -243,6 +247,10 @@
     "message": "基本设置",
     "description": "基本设置"
   },
+  "ui_1a2e0d7b": {
+    "message": "兼容模式每次请求的最大段落数，默认并建议使用 4。数值过大更容易出现缺段、错位或截断。",
+    "description": "兼容模式每次请求的最大段落数，默认并建议使用 4。数值过大更容易出现缺段、错位或截断。"
+  },
   "ui_1a51c51b": {
     "message": "翻译页面主要区域/显示原文",
     "description": "翻译页面主要区域/显示原文"
@@ -355,6 +363,10 @@
     "message": "可为特定网站设置规则，禁止在该网站使用划词翻译。",
     "description": "可为特定网站设置规则，禁止在该网站使用划词翻译。"
   },
+  "ui_26670dda": {
+    "message": "说明",
+    "description": "说明"
+  },
   "ui_2678ab6c": {
     "message": "当前网站翻译设置",
     "description": "当前网站翻译设置"
@@ -390,6 +402,10 @@
   "ui_2a8b4c61": {
     "message": "该提供商没有返回可用模型",
     "description": "该提供商没有返回可用模型"
+  },
+  "ui_2aa466a8": {
+    "message": "本地设置保存失败",
+    "description": "本地设置保存失败"
   },
   "ui_2b659930": {
     "message": "缓存大小：",
@@ -447,6 +463,10 @@
     "message": "AI 术语库",
     "description": "AI 术语库"
   },
+  "ui_2d8cc87a": {
+    "message": "仅供兼容模式的批量请求使用。系统不会自动把此提示词改写为可靠 ID 协议；错误格式、缺段和错位风险由该模式承担。",
+    "description": "仅供兼容模式的批量请求使用。系统不会自动把此提示词改写为可靠 ID 协议；错误格式、缺段和错位风险由该模式承担。"
+  },
   "ui_2d8f6a43": {
     "message": "翻译整页",
     "description": "翻译整页"
@@ -458,6 +478,10 @@
   "ui_2e7d5c19": {
     "message": "仅翻译",
     "description": "仅翻译"
+  },
+  "ui_2f0bb123": {
+    "message": "提示词",
+    "description": "提示词"
   },
   "ui_2f4e17da": {
     "message": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。",
@@ -510,6 +534,10 @@
   "ui_35d8ddfd": {
     "message": "恢复默认设置，并按当前账户同步策略处理远端配置。",
     "description": "恢复默认设置，并按当前账户同步策略处理远端配置。"
+  },
+  "ui_362aedce": {
+    "message": "批量删除",
+    "description": "批量删除"
   },
   "ui_365abc05": {
     "message": "弱化",
@@ -578,6 +606,10 @@
   "ui_3b8f6c27": {
     "message": "当前默认是双语对照，此处只管理仅译文例外。网址规则优先于语言规则。",
     "description": "当前默认是双语对照，此处只管理仅译文例外。网址规则优先于语言规则。"
+  },
+  "ui_3c0cf2ea": {
+    "message": "仅用于翻译",
+    "description": "仅用于翻译"
   },
   "ui_3c6d7e89": {
     "message": "没有匹配「{1}」的模型",
@@ -923,6 +955,10 @@
     "message": "免费翻译服务",
     "description": "免费翻译服务"
   },
+  "ui_560040c5": {
+    "message": "AI",
+    "description": "AI"
+  },
   "ui_5832a3ff": {
     "message": "触发效果",
     "description": "触发效果"
@@ -942,6 +978,10 @@
   "ui_5969ecad": {
     "message": "当前没有可恢复的术语库冲突快照。",
     "description": "当前没有可恢复的术语库冲突快照。"
+  },
+  "ui_59843db4": {
+    "message": "添加网站",
+    "description": "添加网站"
   },
   "ui_5999aadf": {
     "message": "历史记录来源：重置设置",
@@ -966,6 +1006,10 @@
   "ui_5a9c5336": {
     "message": "自定义设置",
     "description": "自定义设置"
+  },
+  "ui_5aefbfec": {
+    "message": "确定删除该项",
+    "description": "确定删除该项"
   },
   "ui_5b8c7d21": {
     "message": "界面语言",
@@ -1215,6 +1259,10 @@
     "message": "会增加请求量和页面性能消耗，不推荐开启",
     "description": "会增加请求量和页面性能消耗，不推荐开启"
   },
+  "ui_6f516f18": {
+    "message": "关闭后会放开同语言检测，并直出 AI 模型响应结果，不做翻译校验",
+    "description": "关闭后会放开同语言检测，并直出 AI 模型响应结果，不做翻译校验"
+  },
   "ui_6fc597f1": {
     "message": "Anthropic Messages 协议不提供模型列表端点，请从内置清单选择或手动添加模型。",
     "description": "Anthropic Messages 协议不提供模型列表端点，请从内置清单选择或手动添加模型。"
@@ -1234,6 +1282,14 @@
   "ui_73cd1ab0": {
     "message": "当前组合：按住 {key} + 悬停文本",
     "description": "当前组合：按住 {key} + 悬停文本"
+  },
+  "ui_74f9063f": {
+    "message": "作为 user role 消息发送。增强模式的普通单段、批量请求和内部单项恢复共用此模板；系统会按请求类型填入 {{text}}，批量协议仍由系统管理。",
+    "description": "作为 user role 消息发送。增强模式的普通单段、批量请求和内部单项恢复共用此模板；系统会按请求类型填入 {{text}}，批量协议仍由系统管理。"
+  },
+  "ui_756c33b2": {
+    "message": "以用户身份发送给 {service} 的对话，其中 {{text}} 表示段落的文本内容，{{from}} 表示段落的语言，{{to}} 表示目标语言，{{content_type}} 表示原文本的类型，可能的值是 `html` 或 `text`, {{html_only}} 是只有原文中包含 html 标签的时候才会有值。",
+    "description": "以用户身份发送给 {service} 的对话，其中 {{text}} 表示段落的文本内容，{{from}} 表示段落的语言，{{to}} 表示目标语言，{{content_type}} 表示原文本的类型，可能的值是 `html` 或 `text`, {{html_only}} 是只有原文中包含 html 标签的时候才会有值。"
   },
   "ui_75ae6a8a": {
     "message": "显示名称",
@@ -1395,6 +1451,14 @@
     "message": "在句末插入换行，提升长篇内容的阅读节奏",
     "description": "在句末插入换行，提升长篇内容的阅读节奏"
   },
+  "ui_7e5f84cc": {
+    "message": "网站规则已保存，但页面状态未能刷新，请重新打开设置页核对。",
+    "description": "网站规则已保存，但页面状态未能刷新，请重新打开设置页核对。"
+  },
+  "ui_7e68eb62": {
+    "message": "保存成功",
+    "description": "保存成功"
+  },
   "ui_7e9c2a34": {
     "message": "网址",
     "description": "网址"
@@ -1459,6 +1523,10 @@
     "message": "文字不透明度 (%)",
     "description": "文字不透明度 (%)"
   },
+  "ui_82b704a4": {
+    "message": "以系统身份发送给{service}的翻译请求，其中{{text}}表示需要翻译的段落内容，{{from}}表示源语言，{{to}}表示目标语言。当网页标题可用时，{{title_prompt}}将包含网页标题；当网页上下文信息可用时，{{summary_prompt}} 将包含网页上下文摘要，{{terms_prompt}} 将包含相关专业术语。",
+    "description": "以系统身份发送给{service}的翻译请求，其中{{text}}表示需要翻译的段落内容，{{from}}表示源语言，{{to}}表示目标语言。当网页标题可用时，{{title_prompt}}将包含网页标题；当网页上下文信息可用时，{{summary_prompt}} 将包含网页上下文摘要，{{terms_prompt}} 将包含相关专业术语。"
+  },
   "ui_8311c7af": {
     "message": "{1} 服务可用，译文示例：{2}",
     "description": "{1} 服务可用，译文示例：{2}"
@@ -1479,6 +1547,10 @@
     "message": "已恢复该历史配置",
     "description": "已恢复该历史配置"
   },
+  "ui_853c6cd5": {
+    "message": "右侧设置的是网页翻译的每批段落上限；当前可处理内容较少时，实际数量可能低于该上限，剩余段落会在后续批次处理。",
+    "description": "右侧设置的是网页翻译的每批段落上限；当前可处理内容较少时，实际数量可能低于该上限，剩余段落会在后续批次处理。"
+  },
   "ui_857e0b9d": {
     "message": "显示已生效术语",
     "description": "显示已生效术语"
@@ -1490,6 +1562,10 @@
   "ui_86471f54": {
     "message": "第三方模型提供商",
     "description": "第三方模型提供商"
+  },
+  "ui_869b73af": {
+    "message": "渲染译文中的 HTML 标签",
+    "description": "渲染译文中的 HTML 标签"
   },
   "ui_8729a063": {
     "message": "{1}：已开始",
@@ -1522,6 +1598,10 @@
   "ui_899cac8d": {
     "message": "鼠标悬停段落时，按下右侧快捷键即可翻译该段落",
     "description": "鼠标悬停段落时，按下右侧快捷键即可翻译该段落"
+  },
+  "ui_89f1556b": {
+    "message": "AI 专家名称",
+    "description": "AI 专家名称"
   },
   "ui_8a3e5d19": {
     "message": "禁用划词翻译的网址（命中 ⇒ 该网站不弹划词翻译）",
@@ -1596,8 +1676,8 @@
     "description": "配置"
   },
   "ui_8e3c5a61": {
-    "message": "+ 添加自定义 AI 专家",
-    "description": "+ 添加自定义 AI 专家"
+    "message": "添加自定义 AI 专家",
+    "description": "添加自定义 AI 专家"
   },
   "ui_8e45de6a": {
     "message": "兼容模式",
@@ -1630,6 +1710,10 @@
   "ui_8fca5776": {
     "message": "所有设置保存在本机",
     "description": "所有设置保存在本机"
+  },
+  "ui_9155ff65": {
+    "message": "网站",
+    "description": "网站"
   },
   "ui_91626e66": {
     "message": "自动翻译：",
@@ -2079,6 +2163,10 @@
     "message": "翻译当前输入框内容",
     "description": "翻译当前输入框内容"
   },
+  "ui_cb5bba7f": {
+    "message": "点此重试",
+    "description": "点此重试"
+  },
   "ui_cb760791": {
     "message": "导入设置文件",
     "description": "导入设置文件"
@@ -2098,6 +2186,10 @@
   "ui_d0a105a3": {
     "message": "悬停翻译可使用独立服务，不影响网页翻译。",
     "description": "悬停翻译可使用独立服务，不影响网页翻译。"
+  },
+  "ui_d14176a8": {
+    "message": "放弃未保存的更改并关闭",
+    "description": "放弃未保存的更改并关闭"
   },
   "ui_d2a0f121": {
     "message": "加粗",
@@ -2179,6 +2271,10 @@
     "message": "远端目录暂不可用，仍显示本机已安装的专家。",
     "description": "远端目录暂不可用，仍显示本机已安装的专家。"
   },
+  "ui_dcd86795": {
+    "message": "prompt 为空时，请求将忽略该参数",
+    "description": "prompt 为空时，请求将忽略该参数"
+  },
   "ui_dd2d724b": {
     "message": "保留原文链接与样式",
     "description": "保留原文链接与样式"
@@ -2202,6 +2298,10 @@
   "ui_dfeb92a1": {
     "message": "✓ 已保存凭据（密钥不会回显）",
     "description": "✓ 已保存凭据（密钥不会回显）"
+  },
+  "ui_dfec9318": {
+    "message": "AI 专家必须设置为【智能选择】以下设置才生效",
+    "description": "AI 专家必须设置为【智能选择】以下设置才生效"
   },
   "ui_dffd2408": {
     "message": "已译 {1} 段",
@@ -2271,6 +2371,10 @@
     "message": "译文样式",
     "description": "译文样式"
   },
+  "ui_e808b87e": {
+    "message": "在以下网站自动使用当前专家",
+    "description": "在以下网站自动使用当前专家"
+  },
   "ui_e84a5c6f": {
     "message": "运行提醒",
     "description": "运行提醒"
@@ -2335,6 +2439,10 @@
     "message": "尚未配置翻译服务",
     "description": "尚未配置翻译服务"
   },
+  "ui_f094544a": {
+    "message": "开启后，将当前专家返回的 HTML 标签显示为对应的格式效果",
+    "description": "开启后，将当前专家返回的 HTML 标签显示为对应的格式效果"
+  },
   "ui_f1cf3786": {
     "message": "翻译/还原",
     "description": "翻译/还原"
@@ -2382,6 +2490,10 @@
   "ui_f83df1e0": {
     "message": "30 分钟",
     "description": "30 分钟"
+  },
+  "ui_f91a1d66": {
+    "message": "每次请求最大文本长度",
+    "description": "每次请求最大文本长度"
   },
   "ui_f93b4469": {
     "message": "导出常规设置、网站规则，可选择包含术语库",

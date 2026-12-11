@@ -29,7 +29,7 @@ import { resolveAiSettings } from './services/ai-settings.ts'
 import { applyLangOverrides } from '../shared/schema/ai-lang-overrides.ts'
 import { resolveAssistantForService } from '../shared/assistant-resolve.ts'
 import { applyAssistantToServiceConfig } from '../shared/assistant-projection.ts'
-import { mergeAssistantLists } from '../shared/schema/ai-assistant.ts'
+import { applyAssistantMatchesPatch, mergeAssistantLists } from '../shared/schema/ai-assistant.ts'
 import { sortServicesByOrder } from '../shared/service-order.ts'
 import { listConfiguredServices, resolveService } from './services/resolver.ts'
 import type { ServiceConfig } from './services/base.ts'
@@ -1128,9 +1128,15 @@ async function handleMessage(
         const fallbackAssistantId = (aiCommon as unknown as Record<string, unknown>)
           .fallbackAssistantId
         if (assistantId && assistantId !== 'common') {
-          const candidates = mergeAssistantLists(
-            settings.aiAssistants ?? [],
-            settings.customAiAssistants ?? [],
+          // ⚠️ **先合并、再套补丁**（原版 `content_main.js` @1462521 逐字顺序）：
+          // ```js
+          // let J = await Ti(), ee = mWe(J, r)
+          // J.aiAssistants = pWe(ee, r)
+          // ```
+          // 补丁只含 `[+]x` / `[-]x` 增删 token，**不按 `order` 重排**（`order` 只服务设置页表单）。
+          const candidates = applyAssistantMatchesPatch(
+            mergeAssistantLists(settings.aiAssistants ?? [], settings.customAiAssistants ?? []),
+            settings.aiAssistantsMatches,
           )
           const pageUrl = sender.tab?.url ?? ''
           for (const [key, config] of Object.entries(serviceConfigs)) {
@@ -1382,9 +1388,19 @@ chrome.commands?.onCommand.addListener((command) => {
       return
     }
     if (command === 'toggleTranslationMask') {
-      // 翻译蒙层（学习模式模糊）属会员功能，本项目未实现 ⇒ 明确不做事，
+      // ⚠️ 2026-12-11（F-351 复核）更正本注释此前的事实错误：
+      // 原版 `eI()`（`content_main.js` @4539567）里**没有任何会员判定** ——
+      // `toggleTranslationMask` 只是 `shortcuts.others` 组里的普通快捷键
+      // （出厂 `default_config.json` 键位为空、用户可自行绑定），
+      // 此前写「属会员功能」是**错的**。
+      //
+      // 原版语义：`Original` 态 ⇒ 改 `translationTheme`（mask/opacity）后重译；
+      //             `Translated` 态 ⇒ 直接改根元素的
+      //             `data-immersive-translate-root-translation-theme`。
+      // 模糊效果本身**已实现**（F-309：`src/styles/inject.css:117-172`），
+      // 缺的只是这条**运行时切换**命令 ⇒ 本项目暂不实现，明确不做事，
       // 不能像此前那样误触发整页翻译。
-      console.warn('[background] 快捷键「切换翻译蒙层」：本项目未实现（会员功能）')
+      console.warn('[background] 快捷键「切换翻译蒙层」：本项目未实现该运行时切换命令')
       return
     }
     if (command === 'translateInputBox') {

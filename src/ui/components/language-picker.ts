@@ -67,6 +67,16 @@ export interface LanguagePickerConfig {
    * 没有额外包裹层 ⇒ 我们的根节点也直接承担 id）。
    */
   id?: string
+  /**
+   * 触发器禁用（原版 `ka()` 的 `disabled`：`button.select.options-lang-select-trigger[disabled]`，
+   * 点击 / 键盘都不展开，`options_v2.js` @4237586）。
+   */
+  disabled?: boolean
+  /**
+   * 下拉面板的**额外类名**（原版 `Ma` 的 `className` prop —— `ka()` 在 AI 批量卡片里
+   * 传 `"options-language-dropdown settings-v2-select-options"`，`options_v2.js` @4237586）。
+   */
+  dropdownClassName?: string
   onChange: (value: string) => void
 }
 
@@ -75,6 +85,8 @@ export interface LanguagePickerHandle {
   setItems(items: LanguagePickerItem[]): void
   setValue(value: string): void
   getValue(): string
+  /** 动态启停触发器（原版 `ka()` 的 `disabled` 是响应式的）。 */
+  setDisabled(disabled: boolean): void
   open(): void
   close(): void
   destroy(): void
@@ -98,6 +110,31 @@ function arrowDownIcon(): SVGSVGElement {
   path.setAttribute('fill', '#999999')
   group.append(path)
   svg.append(group)
+  return svg
+}
+
+/**
+ * 原版设置页箭头 `Pn()`（`options/J0.js:4348`，同 `options_v2.js` 的 `Oi()` @1407163）：
+ * **16×16**、`fill: currentColor`（颜色跟随触发器）。
+ *
+ * ⚠️ 与 popup 的 8×8 `xp()` 不是同一个图标：原版设置页所有
+ * `.options-lang-select-trigger` 都用 `Pn()`（`options/entry.js` @795487 等 7 处；
+ * 8×8 的 `_A()` 只在 `useCustomArrow` 时用，@29125）。
+ */
+function optionsArrowDownIcon(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg')
+  svg.setAttribute('width', '16')
+  svg.setAttribute('height', '16')
+  svg.setAttribute('viewBox', '0 0 16 16')
+  svg.setAttribute('fill', 'none')
+  svg.setAttribute('class', 'arrow-down')
+  const path = document.createElementNS(SVG_NS, 'path')
+  path.setAttribute(
+    'd',
+    'M8.0023 9.68007L3.83278 5.51245L3.02478 6.32007L8.00268 11.2953L12.9756 6.32007L12.1673 5.51245L8.0023 9.68007Z',
+  )
+  path.setAttribute('fill', 'currentColor')
+  svg.append(path)
   return svg
 }
 
@@ -160,6 +197,7 @@ export function mountLanguagePicker(
     query: '',
     open: false,
   }
+  let disabled = config.disabled === true
 
   const root = document.createElement('div')
   if (config.id) root.id = config.id
@@ -185,11 +223,14 @@ export function mountLanguagePicker(
   box.setAttribute('aria-expanded', 'false')
   box.tabIndex = 0
   if (config.ariaLabel) box.setAttribute('aria-label', config.ariaLabel)
+  /** `variant='options'` 的触发器是 `<button>`（原版 `ka()` 的 `button.select`）。 */
+  const trigger = config.variant === 'options' ? (box as HTMLButtonElement) : null
+  if (trigger) trigger.disabled = disabled
 
   const textEl = document.createElement(config.variant === 'options' ? 'span' : 'div')
   textEl.className =
     config.variant === 'options' ? 'options-lang-select-text' : 'select-languages-text'
-  box.append(textEl, arrowDownIcon())
+  box.append(textEl, config.variant === 'options' ? optionsArrowDownIcon() : arrowDownIcon())
   root.append(box)
   if (mountBefore) container.insertBefore(root, mountBefore)
   else container.append(root)
@@ -306,10 +347,14 @@ export function mountLanguagePicker(
   const buildPanel = (): void => {
     if (panel) return
     const dropdown = document.createElement('div')
-    dropdown.className =
+    dropdown.className = [
       config.variant === 'popup'
         ? 'imt-dropdown imt-dropdown--drawer'
-        : 'imt-dropdown options-language-dropdown'
+        : 'imt-dropdown options-language-dropdown',
+      config.dropdownClassName,
+    ]
+      .filter(Boolean)
+      .join(' ')
 
     const searchBox = document.createElement('div')
     searchBox.className = 'imt-search-box'
@@ -388,7 +433,7 @@ export function mountLanguagePicker(
   }
 
   const open = (): void => {
-    if (state.open) return
+    if (state.open || disabled) return
     state.open = true
     state.query = ''
     buildPanel()
@@ -415,11 +460,14 @@ export function mountLanguagePicker(
       // 原版设置页 `RNe()`（`options/entry.js:36945`）在打开时算：
       //   `maxListHeight = max(innerHeight - rect.bottom - 20 - 48, 100)`
       //   （`Ot()` 内部再用 `min(..., maxListHeight, 550)` 夹住列表高度）
+      // v2 的 `ka()`（`options_v2.js` @4237586）在 `hideSearch` 时**不减 48**
+      //   （`F = p.hideSearch ? 0 : 48` —— 那 48 是搜索框的高度）。
       const rect = box.getBoundingClientRect()
       // `window` 在只注入 `globalThis.document` 的单测环境里未定义 ⇒ 用
       // `typeof window !== 'undefined'` 兜底（否则 ReferenceError）。
       const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 0
-      const maxListHeight = Math.max(viewportHeight - rect.bottom - 20 - 48, 100)
+      const searchBoxHeight = config.hideSearch ? 0 : 48
+      const maxListHeight = Math.max(viewportHeight - rect.bottom - 20 - searchBoxHeight, 100)
       listEl.style.maxHeight = `${Math.min(maxListHeight, 550)}px`
     }
   }
@@ -458,12 +506,14 @@ export function mountLanguagePicker(
 
   box.addEventListener('click', (event) => {
     event.stopPropagation()
+    if (disabled) return
     if (state.open) close()
     else open()
   })
   box.addEventListener('keydown', (event: KeyboardEvent) => {
     if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
+      if (disabled) return
       if (!state.open) open()
     }
   })
@@ -486,6 +536,11 @@ export function mountLanguagePicker(
     },
     getValue(): string {
       return state.value
+    },
+    setDisabled(next: boolean): void {
+      disabled = next
+      if (trigger) trigger.disabled = next
+      if (next) close()
     },
     open,
     close,

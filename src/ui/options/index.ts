@@ -31,10 +31,24 @@ import {
 } from './catalog-source.ts'
 import {
   aiAssistantSchema,
+  applyAssistantMatches,
+  createCustomAssistant,
+  diffAssistantMatches,
+  isOnlyTranslation,
+  mergeAssistantAiBatch,
+  saveCustomAssistant,
+  setOnlyTranslation,
   sortAssistantsByPriority,
   syncAssistantIds,
   type AiAssistant,
+  type AiAssistantsMatches,
 } from '../../shared/schema/ai-assistant.ts'
+import { createAssistantPromptSection, type AssistantPromptHandle } from './ai-assistant-prompt.ts'
+import {
+  createWebsiteRulesSection,
+  type WebsiteRulesSectionHandle,
+  type WebsiteRulesSectionOptions,
+} from './ai-assistant-rules.ts'
 import { confirmDialog } from '../components/confirm-dialog.ts'
 import { STORAGE_KEYS } from '../../shared/constants.ts'
 import {
@@ -1592,17 +1606,14 @@ let sceneServiceValues: Record<string, string> = {}
 /**
  * 渲染「自定义 AI 专家」列表。
  *
- * 原版 v1.35.4 的「AI 专家」分区（`options_v2/entry.js:129659-129710`）：
- * - 页头 `B7()`（`:128209-128221`）= 标题 + 描述；
- * - 「自定义 AI 专家」折叠卡 `cv()`（`:128222-128245`）+ 「+ 添加自定义 AI 专家」；
- * - 每个专家一张卡 `F7e()`（`:129278-129307`）= 名称 + 描述 + 「编辑」+「删除」。
+ * 原版 v1.35.4 的「AI 专家」分区（`options_v2.js` 的 `j7e()` @4338955）：
+ * - 页头 `B7()` = 标题 + 描述；
+ * - 「自定义 AI 专家」折叠卡 `cv()` + 「+ 添加自定义 AI 专家」；
+ * - 「内置 AI 专家」卡 = 远端目录条目；
+ * - 每个专家一张卡 `F7e()` @4338166 = 名称 + 描述 + 「编辑 / 详情」+「删除 / 安装卸载」。
  *
- * ⚠️ **云端「内置 AI 专家」目录不实现**（依赖账号 + 云端专家库，SPEC §3.2）
- *   ⇒ 不摆空壳卡片。
- * ⚠️ 我们的「自定义 AI 专家」= **自定义模型提供商**（有 displayName + 模型目录），
- *   其「提示词」在服务级配置（`translationServices.<id>.systemPrompt`，
- *   见「翻译服务 → 自定义模型」的「系统提示词」表单）⇒ 卡片提供
- *   「编辑」（跳到该 provider 的配置表单）与「删除」。
+ * 2026-12-11（F-350）：本栏改为渲染 `customAiAssistants`（原版口径），
+ * 不再借用「自定义模型提供商」列表。
  */
 /**
  * 渲染单个目录条目。
@@ -1696,39 +1707,42 @@ function createCatalogRow(options: {
   return row
 }
 
+/**
+ * 渲染「自定义 AI 专家」列表（原版 `j7e()` @4338955 的 `z.map(F7e)`）。
+ *
+ * ⚠️ 2026-12-11（F-350）：此前这里渲染的是**自定义模型提供商**（`customProviders`），
+ * 与原版不符 —— 原版这一栏渲染 `customAiAssistants`（真正的「自定义 AI 专家」，
+ * 有名称 / 站点规则 / 提示词 / 开关），自定义模型提供商只在「翻译服务」页出现。
+ *
+ * 原版行（`F7e()` @4338166）：
+ * - identity = `<a href="#ai/<id>">`（`tw()`），头像 + 名称 + 描述（`hK()` 按界面语言）；
+ * - actions = 「编辑」（`settingsV2.common.edit`）+「删除」（`settingsV2.services.delete`，danger）。
+ */
 function renderAiCustomExperts(): void {
   const list = document.getElementById('ai-custom-list')
   if (!list) return
   list.textContent = ''
-  for (const provider of customProviders) {
-    const modelNames = provider.models
-      .map((m) => m.displayName || m.modelId)
-      .filter(Boolean)
-      .join('、')
+  for (const assistant of aiCustomAssistants) {
+    const text = resolveAssistantText(assistant)
     list.appendChild(
       createCatalogRow({
-        name: provider.displayName || provider.providerId,
-        description: modelNames || provider.apiUrl,
+        name: text.name,
+        description: text.description,
+        avatar: assistant.avatar ?? undefined,
+        href: `#ai/${encodeURIComponent(assistant.id)}`,
         actions: [
           {
             label: t('ui_4c8e1a92'),
-            // 「编辑」⇒ 跳到「翻译服务 → 自定义模型」的编辑表单（该表单带系统提示词）。
+            disabled: aiDeletingAssistantId !== null,
             onClick: () => {
-              startEditCustom(provider)
-              const nav = document.querySelector<HTMLElement>('.nav-item[data-nav="services"]')
-              if (nav) nav.click()
-              else
-                document
-                  .querySelector<HTMLElement>(
-                    '.settings-v2-nav-item[data-section-target="services"]',
-                  )
-                  ?.click()
+              location.hash = `#ai/${encodeURIComponent(assistant.id)}`
             },
           },
           {
             label: t('ui_7f3a9c15'),
             danger: true,
-            onClick: () => void deleteCustom(provider.providerId),
+            disabled: aiDeletingAssistantId !== null,
+            onClick: () => void deleteCustomAssistant(assistant),
           },
         ],
       }),
@@ -1763,21 +1777,87 @@ let interfaceLanguage = 'zh-CN'
 /** 已安装专家（原版 localConfig 的 `aiAssistants`）与 id 清单（userConfig）。 */
 let aiInstalledAssistants: AiAssistant[] = []
 let aiAssistantIdList: string[] = []
+/** 自定义专家（原版 userConfig 的 `customAiAssistants`）。 */
+let aiCustomAssistants: AiAssistant[] = []
+/** 站点规则补丁（原版 userConfig 的 `aiAssistantsMatches`）。 */
+let aiAssistantsMatches: AiAssistantsMatches = {}
+/** 新建专家要继承的服务配置（原版 `x7e(e.config, …)` 读 `translationServices.openai/.ai`）。 */
+let aiOpenaiService: Record<string, unknown> | undefined
+let aiCommonService: Record<string, unknown> | undefined
+/**
+ * 提示词区用的服务级 AI 配置（原版 `G = bi().translationServices.ai`，@4331000）。
+ *
+ * 本项目把同一份数据存在 AI 通用设置里（`service-ai-settings:get`）；键名与原版
+ * 服务配置一致，只有 `prompt` / `multiplePrompt` 在本项目叫 `userPrompt` /
+ * `multipleUserPrompt`（映射口径见 `src/background/services/registry.ts`）⇒ 这里按
+ * 原版键名还原，供只读态的回退（`T7e()` / `Y()`）使用。
+ */
+let aiPromptService: Record<string, unknown> | undefined
 /** 正在安装 / 卸载的专家 id（原版 `busy: w === re.id` ⇒ 按钮禁用）。 */
 let aiBusyAssistantId: string | null = null
 
-/** 读取已安装专家与 id 清单（原版 `D1()` / `hm()` 读 localConfig + userConfig）。 */
-async function loadInstalledAssistants(): Promise<void> {
+/**
+ * 读取已安装专家、id 清单、自定义专家与站点规则补丁
+ * （原版 `D1()` / `hm()` 读 localConfig + userConfig）。
+ *
+ * @returns `false` = 读配置失败（调用方据此决定要不要报错）。
+ */
+async function loadInstalledAssistants(): Promise<boolean> {
   const response = await send<{ value?: Record<string, unknown> }>({
     type: 'config:get',
     payload: {},
   })
-  if (!response.ok) return
+  if (!response.ok) return false
   const value = response.data?.value ?? {}
   const installed = value.aiAssistants
   const ids = value.aiAssistantIds
+  const custom = value.customAiAssistants
+  const patches = value.aiAssistantsMatches
   aiInstalledAssistants = Array.isArray(installed) ? (installed as AiAssistant[]) : []
   aiAssistantIdList = Array.isArray(ids) ? (ids as string[]) : []
+  aiCustomAssistants = Array.isArray(custom) ? (custom as AiAssistant[]) : []
+  aiAssistantsMatches = (patches ?? {}) as AiAssistantsMatches
+  // 新建专家要继承的服务配置（原版 `x7e(e.config, …)` 读 `translationServices.openai/.ai`）。
+  const services = value.translationServices as Record<string, Record<string, unknown>> | undefined
+  aiOpenaiService = services?.openai
+  aiCommonService = services?.ai
+  // 提示词区的服务级回退（原版 `G`）；读不到就留空（只读态退回专家自身取值）。
+  const aiResponse = await send<{ value?: Record<string, unknown> }>({
+    type: 'service-ai-settings:get',
+    payload: { serviceId: 'ai' },
+  })
+  const aiValue = aiResponse.ok ? (aiResponse.data?.value ?? {}) : {}
+  aiPromptService = {
+    ...aiValue,
+    prompt: aiValue.userPrompt,
+    multiplePrompt: aiValue.multipleUserPrompt,
+  }
+  return true
+}
+
+/**
+ * 专家的显示文案（原版 `hK()` @4323633，逐字）：
+ * ```js
+ * function hK(e, t) {
+ *   let n = e.i18n?.[t]
+ *   return { name: n?.name || e.name || e.id, description: n?.description || e.description || "", details: n?.details || e.details || "" }
+ * }
+ * ```
+ * ⚠️ 自定义专家**不走** i18n 覆盖（原版 `M7e(e, t, n, r)` 的 `n ? {} : hK(e, t)`）。
+ */
+function resolveAssistantText(assistant: AiAssistant): {
+  name: string
+  description: string
+  details: string
+} {
+  const localized = (assistant.i18n as Record<string, Record<string, string>> | undefined)?.[
+    interfaceLanguage
+  ]
+  return {
+    name: localized?.name || assistant.name || assistant.id,
+    description: localized?.description || assistant.description || '',
+    details: localized?.details || assistant.details || '',
+  }
 }
 
 /** 专家是否已安装（原版 `G.has(re.id)`）。 */
@@ -1851,6 +1931,7 @@ async function reconcilePreinstalledAssistants(): Promise<void> {
 async function operateAssistant(id: string, uninstall: boolean): Promise<void> {
   if (aiBusyAssistantId) return
   aiBusyAssistantId = id
+  setAiPageError('')
   renderAiBuiltinExperts()
   try {
     let expert: AiAssistant | undefined
@@ -1861,7 +1942,7 @@ async function operateAssistant(id: string, uninstall: boolean): Promise<void> {
     } else {
       const fetched = await fetchAssistantDetail(id)
       if (!fetched) {
-        showAiStatus(t('ui_a1e2b005'), true)
+        setAiPageError(t('ui_a1e2b005'))
         return
       }
       expert = fetched
@@ -1876,7 +1957,7 @@ async function operateAssistant(id: string, uninstall: boolean): Promise<void> {
       payload: { patch: { aiAssistants: nextList, aiAssistantIds: nextIds } },
     })
     if (!response.ok) {
-      showAiStatus(t('ui_a1e2b006'), true)
+      setAiPageError(t('ui_a1e2b006'))
       return
     }
     aiInstalledAssistants = nextList
@@ -1887,117 +1968,1254 @@ async function operateAssistant(id: string, uninstall: boolean): Promise<void> {
   }
 }
 
-/** 状态行（详情抽屉 / 列表共用）。 */
-function showAiStatus(message: string, isError = false): void {
-  const status = document.getElementById('ai-detail-status')
-  if (!status) return
-  status.textContent = message
-  status.dataset.state = isError ? 'error' : 'ok'
-  status.hidden = !message
+/** 页面级错误提示（原版 `j7e()` 的 `L` / `U()`，渲染在目录卡片下方）。 */
+function setAiPageError(message: string): void {
+  const node = document.getElementById('ai-page-error')
+  if (!node) return
+  node.textContent = message
+  node.hidden = !message
 }
 
-/** 详情抽屉当前展示的专家 id（关闭时清空）。 */
-let aiDetailAssistantId: string | null = null
+/** 正在删除的专家 id（原版 `j7e()` 的 `D` ⇒ 目录按钮与抽屉一起禁用）。 */
+let aiDeletingAssistantId: string | null = null
+
+/* ── 自动保存队列（原版 `lv` / `d7e` / `zSt` / `m7e` / `pK` / `_7` / `$C` / `p7e`
+ *    / `f7e` / `h7e` / `g7e` / `mK`，`options_v2.js` @4314605-4316600）─────────── */
+
+const assistantDrafts = new Map<string, { draft: AiAssistant; revision: number }>()
+const assistantQueues = new Map<string, AssistantSaveQueue>()
+let assistantDraftSeed = 0
+
+/** 原版 `m7e()`：把当前草稿记进模块仓并换一个 revision。 */
+function rememberAssistantDraft(assistant: AiAssistant): number {
+  const revision = ++assistantDraftSeed
+  assistantDrafts.set(assistant.id, { draft: assistant, revision })
+  return revision
+}
+/** 原版 `pK()`。 */
+function readAssistantDraft(id: string): AiAssistant | undefined {
+  return assistantDrafts.get(id)?.draft
+}
+/** 原版 `_7()`。 */
+function readAssistantRevision(id: string): number | undefined {
+  return assistantDrafts.get(id)?.revision
+}
+/** 原版 `$C()`：只有 revision 对得上才删（期间又改了草稿就不删）。 */
+function releaseAssistantDraft(id: string, revision: number): void {
+  if (assistantDrafts.get(id)?.revision === revision) assistantDrafts.delete(id)
+}
+/** 原版 `p7e()`。 */
+function dropAssistantDraft(id: string): void {
+  assistantDrafts.delete(id)
+}
+
+/** 原版 `h7e()`：入队前规范化（name trim、matches trim + 去空）。 */
+function normalizeAssistantForSave(assistant: AiAssistant): AiAssistant {
+  return {
+    ...assistant,
+    name: (assistant.name ?? '').trim(),
+    matches: (assistant.matches ?? []).map((value) => value.trim()).filter(Boolean),
+  }
+}
+/** 原版 `g7e()`。 */
+function assistantSaveKey(assistant: AiAssistant): string {
+  return JSON.stringify(normalizeAssistantForSave(assistant))
+}
+
+type AssistantSaveStatus = 'saving' | 'saved' | 'error' | null
+type AssistantSaveFn = (
+  draft: AiAssistant,
+  revision: number | undefined,
+  complete: boolean,
+) => Promise<boolean>
+
+/** 原版 `mK`（自动保存队列：串行、合并、失败保留 pending）。 */
+class AssistantSaveQueue {
+  private committed: string
+  private pending: {
+    draft: AiAssistant
+    key: string
+    revision: number | undefined
+    complete: boolean
+  } | null = null
+  private inFlight: string | null = null
+  private latestKey: string | null = null
+  private stopped = false
+  private idleResolvers: Array<() => void> = []
+  private save: AssistantSaveFn
+  private onStatus: (status: AssistantSaveStatus) => void
+
+  constructor(
+    initial: AiAssistant,
+    save: AssistantSaveFn,
+    onStatus: (status: AssistantSaveStatus) => void,
+  ) {
+    this.committed = assistantSaveKey(initial)
+    this.save = save
+    this.onStatus = onStatus
+  }
+
+  isCommitted(assistant: AiAssistant): boolean {
+    return !this.inFlight && !this.pending && assistantSaveKey(assistant) === this.committed
+  }
+
+  isBusy(): boolean {
+    return !!(this.inFlight || this.pending)
+  }
+
+  attach(save: AssistantSaveFn, onStatus: (status: AssistantSaveStatus) => void): void {
+    this.save = save
+    this.onStatus = onStatus
+    this.stopped = false
+  }
+
+  enqueue(draft: AiAssistant, revision: number | undefined, complete: boolean): void {
+    if (this.stopped) return
+    const normalized = normalizeAssistantForSave(draft)
+    const key = JSON.stringify(normalized)
+    this.latestKey = normalized.name ? key : null
+    if (!normalized.name) {
+      this.pending = null
+      this.onStatus('error')
+      this.resolveIdle()
+      return
+    }
+    if (key === this.committed && !this.inFlight) {
+      this.pending = null
+      this.onStatus(null)
+      this.resolveIdle()
+      return
+    }
+    this.pending = key === this.inFlight ? null : { draft: normalized, key, revision, complete }
+    this.onStatus('saving')
+    queueMicrotask(() => void this.pump())
+  }
+
+  async drain(): Promise<void> {
+    if (!this.inFlight && !this.pending) return
+    await new Promise<void>((resolve) => {
+      this.idleResolvers.push(resolve)
+      void this.pump()
+    })
+  }
+
+  stop(): void {
+    this.stopped = true
+    if (this.pending) queueMicrotask(() => void this.pump())
+    this.resolveIdle()
+  }
+
+  discardPending(): void {
+    this.pending = null
+    this.resolveIdle()
+  }
+
+  private resolveIdle(): void {
+    if (this.inFlight || this.pending) return
+    for (const resolve of this.idleResolvers.splice(0)) resolve()
+  }
+
+  private async pump(): Promise<void> {
+    if (this.inFlight) return
+    while (this.pending) {
+      const next = this.pending
+      this.pending = null
+      if (next.key === this.committed) continue
+      this.inFlight = next.key
+      let ok = false
+      try {
+        ok = await this.save(next.draft, next.revision, next.complete)
+      } catch {
+        ok = false
+      }
+      this.inFlight = null
+      if (ok) this.committed = next.key
+      if (!this.stopped && !this.pending && this.latestKey === next.key) {
+        this.onStatus(ok ? 'saved' : 'error')
+      }
+    }
+    this.resolveIdle()
+  }
+}
 
 /**
- * 打开专家详情抽屉（原版 `_7e()` @4326742 的只读态）。
- *
- * 优先用已安装的完整对象（原版 `b.find(le => le.id === re.id) || re`），
- * 否则从远端拉 `api/plugins/<id>.json`（原版 `t6()`）。
- * 失败 ⇒ `getDataError` 提示（原版 `aiAssistant.getDataError`）。
+ * 原版 `f7e()`：同一 id 复用已有队列（草稿还在或仍在写），
+ * 否则新建 —— 这样「关掉抽屉再打开」不会丢掉未保存的改动。
  */
-async function openAssistantDetail(id: string): Promise<void> {
-  const drawer = document.getElementById('ai-detail-drawer') as HTMLDialogElement | null
-  if (!drawer) return
-  aiDetailAssistantId = id
-  showAiStatus('')
-  const loading = document.getElementById('ai-detail-loading')
-  const body = document.getElementById('ai-detail-body')
-  if (loading) loading.hidden = false
-  if (body) body.hidden = true
-  if (typeof drawer.showModal === 'function' && !drawer.open) drawer.showModal()
-
-  const expert = findInstalledAssistant(id) ?? (await fetchAssistantDetail(id))
-  if (aiDetailAssistantId !== id) return // 期间切了别的专家
-  if (loading) loading.hidden = true
-  if (!expert) {
-    showAiStatus(t('ui_a1e2b005'), true)
-    return
+function acquireAssistantQueue(
+  id: string,
+  initial: AiAssistant,
+  save: AssistantSaveFn,
+  onStatus: (status: AssistantSaveStatus) => void,
+): AssistantSaveQueue {
+  const existing = assistantQueues.get(id)
+  if (existing && (readAssistantDraft(id) || existing.isBusy())) {
+    existing.attach(save, onStatus)
+    return existing
   }
-  renderAssistantDetail(expert)
-  if (body) body.hidden = false
+  const queue = new AssistantSaveQueue(initial, save, onStatus)
+  assistantQueues.set(id, queue)
+  return queue
 }
 
-/** 关闭详情抽屉（原版 `onClose` ⇒ `location.hash = "#ai"`）。 */
-function closeAssistantDetail(): void {
+/* ── 页面级写操作（原版 `j7e()` 的 `Te` / `De` / `Ee`）────────────────────── */
+
+/**
+ * 原版 `Te()`：把抽屉里的专家对象写回 `customAiAssistants` + `aiAssistantsMatches`。
+ *
+ * ```js
+ * let Te = async (re, Q = !1) => { ... await vu.runOperation(() => o(de => {
+ *   let Me = de?.customAiAssistants?.find(Pe => Pe.id === re.id)
+ *   let Ce = I7e(de, re, Q)            // Q = mustExist（自动保存时为 true）
+ *   ...
+ * })) ? (...) : !1 } catch { return !1 }
+ * ```
+ *
+ * ⚠️ 与原版的差异：原版 `saveSettings(fn)` 是**原子**的（读改写一把锁）；
+ * 本项目 `config:set` 只收 patch，所以这里先 `config:get` 再 `config:set`。
+ * 抽屉同一时刻只有一个写入者，窗口内没有并发写。
+ */
+async function saveCustomAssistantToConfig(
+  next: AiAssistant,
+  mustExist: boolean,
+): Promise<boolean> {
+  try {
+    const response = await send<{ value?: Record<string, unknown> }>({
+      type: 'config:get',
+      payload: {},
+    })
+    if (!response.ok) return false
+    const value = response.data?.value ?? {}
+    const computed = saveCustomAssistant(
+      {
+        customAiAssistants: value.customAiAssistants as AiAssistant[] | undefined,
+        aiAssistantsMatches: value.aiAssistantsMatches as AiAssistantsMatches | undefined,
+      },
+      next,
+      mustExist,
+    )
+    const write = await send({ type: 'config:set', payload: { patch: computed } })
+    if (!write.ok) return false
+    aiCustomAssistants = computed.customAiAssistants
+    aiAssistantsMatches = computed.aiAssistantsMatches ?? aiAssistantsMatches
+    renderAiCustomExperts()
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 原版 `De()`：确认后从 `customAiAssistants` 移除，并丢掉模块草稿。 */
+async function deleteCustomAssistant(
+  assistant: AiAssistant,
+): Promise<'deleted' | 'failed' | 'cancelled'> {
+  if (aiDeletingAssistantId) return 'cancelled'
+  aiDeletingAssistantId = assistant.id
+  setAiPageError('')
+  renderAiCustomExperts()
+  try {
+    const confirmed = await confirmDialog(t('ui_078e1f0a'), t('ui_f526c899'), t('ui_3c9e1f58'))
+    if (!confirmed) return 'cancelled'
+    const response = await send<{ value?: Record<string, unknown> }>({
+      type: 'config:get',
+      payload: {},
+    })
+    if (!response.ok) {
+      setAiPageError(t('ui_a1e2b006'))
+      return 'failed'
+    }
+    const current = response.data?.value?.customAiAssistants
+    const list = Array.isArray(current) ? (current as AiAssistant[]) : []
+    const nextList = list.filter((item) => item.id !== assistant.id)
+    const write = await send({
+      type: 'config:set',
+      payload: { patch: { customAiAssistants: nextList } },
+    })
+    if (!write.ok) {
+      setAiPageError(t('ui_a1e2b006'))
+      return 'failed'
+    }
+    aiCustomAssistants = nextList
+    dropAssistantDraft(assistant.id)
+    assistantQueues.delete(assistant.id)
+    renderAiCustomExperts()
+    if (location.hash.startsWith('#ai/')) location.hash = '#ai'
+    return 'deleted'
+  } catch {
+    setAiPageError(t('ui_a1e2b006'))
+    return 'failed'
+  } finally {
+    aiDeletingAssistantId = null
+    renderAiCustomExperts()
+  }
+}
+
+/**
+ * 原版 `Ee()`（`k7e()` 写补丁 → `F()` 覆盖 → `refreshShell()`）。
+ *
+ * ⚠️ `k7e(e, t, n)` 用的是**原始**专家对象的 `matches`（不是套过补丁的展示值），
+ * 否则补丁会自我叠加。
+ */
+async function saveBuiltinAssistantMatches(
+  raw: AiAssistant,
+  submitted: string[],
+): Promise<{ saved: boolean; refreshFailed?: boolean }> {
+  const patch = diffAssistantMatches(raw.matches ?? [], submitted)
+  const response = await send({
+    type: 'config:set',
+    payload: {
+      patch: { aiAssistantsMatches: { ...aiAssistantsMatches, [raw.id]: patch } },
+    },
+  })
+  if (!response.ok) {
+    setAiPageError(t('ui_a1e2b006'))
+    return { saved: false }
+  }
+  aiAssistantsMatches = { ...aiAssistantsMatches, [raw.id]: patch }
+  try {
+    await refreshAssistantShell()
+  } catch {
+    return { saved: true, refreshFailed: true }
+  }
+  return { saved: true }
+}
+
+/** 原版 `j7e()` 的 `ue()` / `r()`：重新读配置并重渲染两个目录。 */
+async function refreshAssistantShell(): Promise<void> {
+  if (!(await loadInstalledAssistants())) throw new Error('config:get failed')
+  renderAiCustomExperts()
+  renderAiBuiltinExperts()
+}
+
+type RulesCommitMode = 'add' | 'edit' | 'delete' | 'batch_delete'
+
+interface AssistantDrawerOptions {
+  mode: 'create' | 'detail'
+  /** 原版 `j7e()` 的 `q` / `ae`：已套 i18n 与补丁的**展示**对象。 */
+  assistant: AiAssistant
+  /** 原版 `j7e()` 的 `$`：未套补丁的原始对象（`onDelete` / `onSaveMatches` / `onOperate` 用）。 */
+  raw: AiAssistant
+  editable: boolean
+  installed: boolean
+  onClose: () => void
+  onSave: (assistant: AiAssistant) => Promise<boolean>
+  onAutoSave?: (assistant: AiAssistant) => Promise<boolean>
+  onDelete?: () => Promise<'deleted' | 'failed' | 'cancelled'>
+  onOperate?: () => void
+  onSaveMatches?: (
+    values: string[],
+    mode: RulesCommitMode,
+  ) => Promise<{ saved: boolean; refreshFailed?: boolean }>
+}
+
+/** 当前抽屉会话（关闭 / 换 id 时 `dispose()`）。 */
+let aiDrawerSession: { id: string; dispose: () => void } | null = null
+
+/**
+ * 打开专家抽屉（原版 `_7e()` @4326742 的外壳 + `HSt()` @4327332 的内容）。
+ *
+ * 三种形态（原版 `mode` / `editable` 组合）：
+ * - `create`：只有「保存」按钮，无自动保存；
+ * - `detail` + 自定义专家：字段可编辑 + 自动保存队列 + 「删除」按钮；
+ * - `detail` + 内置专家：只读（头像 / 名称 / 简介 / details + 安装卸载），
+ *   规则表走 `onCommit` ⇒ 写 `aiAssistantsMatches` 补丁。
+ */
+function mountAssistantDrawer(options: AssistantDrawerOptions): void {
   const drawer = document.getElementById('ai-detail-drawer') as HTMLDialogElement | null
-  if (drawer?.open) drawer.close()
-  aiDetailAssistantId = null
-  if (location.hash.startsWith('#ai/')) location.hash = '#ai'
-}
+  const body = document.getElementById('ai-detail-body')
+  const titleNode = document.getElementById('ai-detail-title')
+  if (!drawer || !body || !titleNode) return
 
-/** 渲染详情抽屉内容（头像 / 名称 / 简介 / details / 安装按钮）。 */
-function renderAssistantDetail(expert: AiAssistant): void {
-  const name = document.getElementById('ai-detail-name')
-  const avatar = document.getElementById('ai-detail-avatar')
-  const description = document.getElementById('ai-detail-description')
-  const details = document.getElementById('ai-detail-details')
-  const operate = document.getElementById('ai-detail-operate') as HTMLButtonElement | null
-  if (name) name.textContent = expert.name ?? expert.id
-  if (avatar) {
-    avatar.textContent = ''
-    if (expert.avatar) {
-      const img = document.createElement('img')
-      img.src = expert.avatar
-      img.alt = ''
-      img.addEventListener('error', () => {
-        img.remove()
-        avatar.textContent = (expert.name ?? expert.id).slice(0, 1).toUpperCase()
+  aiDrawerSession?.dispose()
+
+  const id = options.assistant.id
+  /** 原版 `h`：`editable && mode === 'detail'` ⇒ 走自动保存。 */
+  const autoSave = options.editable && options.mode === 'detail'
+  /** 原版 `R = !o.editable`。 */
+  const readOnly = !options.editable
+
+  const draft = autoSave ? readAssistantDraft(id) : undefined
+  let assistant = draft ?? options.assistant
+  const fieldValues = {
+    name: options.assistant.name,
+    maxTextLengthPerRequest: options.assistant.maxTextLengthPerRequest,
+  }
+  let deleted = false
+  let ruleSaving = false
+  let ruleError = false
+  let ruleRefreshError = false
+  let persistedMatches = [...(options.assistant.matches ?? [])]
+  let status: AssistantSaveStatus = null
+  let saving = false
+  const dirtyFields = new Set<string>()
+  let queue: AssistantSaveQueue | null = null
+  let rulesHandle: WebsiteRulesSectionHandle | null = null
+  let rulesOptions: WebsiteRulesSectionOptions | null = null
+  let promptHandle: AssistantPromptHandle | null = null
+  let sessionToken = 0
+
+  const drawerBusy = (): boolean =>
+    aiDeletingAssistantId !== null || (options.mode === 'detail' && aiBusyAssistantId === id)
+  /** 原版 `u = saving || ruleSaving || busy`。 */
+  const displayBusy = (): boolean => saving || ruleSaving || drawerBusy()
+
+  titleNode.textContent =
+    options.mode === 'create'
+      ? t('ui_8e3c5a61')
+      : readOnly
+        ? t('ui_a1e2b003')
+        : `${t('ui_78ea07f0')} ${t('ui_26670dda')}`
+  drawer.className = [
+    'settings-v2-drawer',
+    'settings-v2-catalog-detail-drawer',
+    'settings-v2-ai-assistant-drawer',
+    options.mode === 'create' ? 'is-create' : '',
+    readOnly ? 'settings-v2-ai-assistant-detail' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+  // 原版 `Kn` 的 `is-open` 是组件 state，换 className 不会把它带掉。
+  if (drawer.open) drawer.classList.add('is-open')
+
+  /* —— 状态 / 底栏（原版 `W`）—— */
+  const inlineActions = document.createElement('div')
+  inlineActions.className = 'settings-v2-catalog-inline-actions'
+  const statusNode = document.createElement('span')
+  statusNode.className = 'settings-v2-status'
+  statusNode.style.marginTop = '0'
+  inlineActions.appendChild(statusNode)
+  const retryButton = document.createElement('button')
+  retryButton.type = 'button'
+  retryButton.className =
+    'settings-v2-action settings-v2-action--neutral settings-v2-action--compact'
+  retryButton.textContent = t('ui_cb5bba7f')
+  const discardButton = document.createElement('button')
+  discardButton.type = 'button'
+  discardButton.className =
+    'settings-v2-action settings-v2-action--neutral settings-v2-action--compact'
+  discardButton.textContent = t('ui_d14176a8')
+  inlineActions.append(retryButton, discardButton)
+
+  const createSaveButton = document.createElement('button')
+  createSaveButton.type = 'button'
+  createSaveButton.className =
+    'settings-v2-action settings-v2-action--neutral settings-v2-action--regular'
+  createSaveButton.textContent = t('ui_fadf24db')
+
+  const footer = document.createElement('div')
+  footer.className = 'settings-v2-catalog-drawer-actions'
+  const deleteButton = document.createElement('button')
+  deleteButton.type = 'button'
+  deleteButton.className =
+    'settings-v2-action settings-v2-action--danger settings-v2-action--regular is-danger'
+  deleteButton.textContent = t('ui_7f3a9c15')
+  const footerSaveButton = document.createElement('button')
+  footerSaveButton.type = 'button'
+  footerSaveButton.className =
+    'settings-v2-action settings-v2-action--primary settings-v2-action--regular is-primary'
+  footerSaveButton.textContent = t('ui_fadf24db')
+  footer.append(deleteButton, footerSaveButton)
+  // 原版 `W` 是条件渲染：`o.mode === "create" ? <He 保存> : <O7>` ——
+  // 用 `hidden` 会被 `.settings-v2-catalog-drawer-actions { display:flex }` 压过。
+  inlineActions.append(options.mode === 'create' ? createSaveButton : footer)
+
+  /* —— 规则错误提示（原版 `A` / `k`）—— */
+  const ruleErrorNode = document.createElement('p')
+  ruleErrorNode.setAttribute('role', 'alert')
+  ruleErrorNode.className = 'settings-v2-ai-assistant-rule-error'
+  ruleErrorNode.textContent = t('ui_a1e2b006')
+  const ruleRefreshErrorNode = document.createElement('p')
+  ruleRefreshErrorNode.setAttribute('role', 'alert')
+  ruleRefreshErrorNode.className = 'settings-v2-ai-assistant-rule-error'
+  ruleRefreshErrorNode.textContent = t('ui_7e5f84cc')
+
+  /* —— 原版 `O()`：入队（`h` 为假 / 已删除时直接返回）—— */
+  const enqueue = (next: AiAssistant): void => {
+    if (!autoSave || deleted) return
+    const current = queue
+    const complete = !dirtyFields.size && !next.matches?.some((value) => !value.trim())
+    const revision = readAssistantRevision(id)
+    const payload: AiAssistant = {
+      ...next,
+      name: dirtyFields.has('name') ? fieldValues.name : next.name,
+      maxTextLengthPerRequest: dirtyFields.has('maxTextLengthPerRequest')
+        ? fieldValues.maxTextLengthPerRequest
+        : next.maxTextLengthPerRequest,
+    }
+    if (complete && revision !== undefined && current?.isCommitted(payload)) {
+      releaseAssistantDraft(id, revision)
+    }
+    current?.enqueue(payload, revision, complete)
+  }
+
+  /** 原版 `D(K, se = true)`。 */
+  const applyUpdate = (mutator: (current: AiAssistant) => AiAssistant, flush = true): void => {
+    const next = mutator(assistant)
+    assistant = next
+    if (autoSave && !deleted) rememberAssistantDraft(next)
+    status = null
+    renderStatus()
+    if (flush) enqueue(next)
+  }
+
+  /** 原版 `N(K, se, $ = true)`。 */
+  const setField = (key: string, value: unknown, flush = true): void => {
+    applyUpdate((current) => ({ ...current, [key]: value }) as AiAssistant, flush)
+  }
+
+  /** 原版 `L()`：显式保存（create 态 + 只读态可达 —— `O7` 的 `onSave: h ? void 0 : L`）。 */
+  const saveNow = async (): Promise<void> => {
+    if (saving || (await rulesHandle?.finish()) === false) return
+    const current = assistant
+    const trimmedName = (current.name ?? '').trim()
+    if (!trimmedName) return
+    status = null
+    saving = true
+    renderStatus()
+    try {
+      const ok = await options.onSave({
+        ...current,
+        name: trimmedName,
+        matches: (current.matches ?? []).map((value) => value.trim()).filter(Boolean),
       })
+      status = ok ? 'saved' : 'error'
+    } catch {
+      status = 'error'
+    } finally {
+      saving = false
+      renderStatus()
+    }
+  }
+
+  /** 原版 `U()`。 */
+  const remove = async (): Promise<void> => {
+    if (!options.onDelete || saving) return
+    const currentQueue = queue
+    const token = sessionToken
+    status = null
+    saving = true
+    renderStatus()
+    try {
+      await currentQueue?.drain()
+      if (token !== sessionToken || queue !== currentQueue) return
+      const result = await options.onDelete()
+      if (result === 'deleted') {
+        deleted = true
+        currentQueue?.stop()
+      } else if (result === 'failed') {
+        status = 'error'
+      }
+    } catch {
+      status = 'error'
+    } finally {
+      saving = false
+      renderStatus()
+    }
+  }
+
+  /** 原版 `I()`：关闭前的守卫（未提交的改动会挡住关闭）。 */
+  const closeGuard = async (): Promise<boolean> => {
+    if ((await rulesHandle?.finish()) === false) return false
+    const currentQueue = queue
+    if (!currentQueue) return true
+    const token = sessionToken
+    saving = true
+    renderStatus()
+    try {
+      await currentQueue.drain()
+      if (token !== sessionToken || queue !== currentQueue) return false
+      if (!currentQueue.isCommitted(assistant) || dirtyFields.size) {
+        status = 'error'
+        saving = false
+        renderStatus()
+        return false
+      }
+      return true
+    } catch {
+      status = 'error'
+      saving = false
+      renderStatus()
+      return false
+    }
+  }
+
+  /** 原版 `_()`：丢弃未保存的改动并关闭。 */
+  const discardAndClose = async (): Promise<void> => {
+    const currentQueue = queue
+    if (!currentQueue) return
+    const token = sessionToken
+    const revision = readAssistantRevision(id)
+    deleted = true
+    saving = true
+    renderStatus()
+    currentQueue.discardPending()
+    currentQueue.stop()
+    await currentQueue.drain()
+    if (revision !== undefined) releaseAssistantDraft(id, revision)
+    if (token === sessionToken && queue === currentQueue) options.onClose()
+  }
+
+  /** 原版 `z()`：只读态规则表提交 ⇒ 写补丁。 */
+  const commitMatches = async (values: string[], mode: RulesCommitMode): Promise<boolean> => {
+    if (!options.onSaveMatches || displayBusy() || ruleSaving) return false
+    ruleError = false
+    ruleRefreshError = false
+    const deduped = [...new Set(values.map((value) => value.trim()).filter(Boolean))]
+    const current = assistant.matches ?? []
+    if (
+      deduped.length === current.length &&
+      deduped.every((value, index) => value === current[index])
+    ) {
+      return true
+    }
+    ruleSaving = true
+    renderStatus()
+    try {
+      const result = await options.onSaveMatches(deduped, mode)
+      if (result.saved) {
+        setField('matches', deduped)
+        ruleRefreshError = !!result.refreshFailed
+        return true
+      }
+      ruleError = true
+      return false
+    } catch {
+      ruleError = true
+      return false
+    } finally {
+      ruleSaving = false
+      renderStatus()
+    }
+  }
+
+  function renderStatus(): void {
+    const busy = displayBusy()
+    statusNode.hidden = !status
+    if (status) {
+      statusNode.setAttribute('role', status === 'error' ? 'alert' : 'status')
+      statusNode.dataset.state = status
+      statusNode.textContent =
+        status === 'saving'
+          ? t('ui_fadf24db')
+          : status === 'saved'
+            ? t('ui_7e68eb62')
+            : t('ui_2aa466a8')
+    }
+    const showRecovery = autoSave && status === 'error'
+    retryButton.hidden = !showRecovery
+    discardButton.hidden = !showRecovery
+    retryButton.disabled = busy
+    discardButton.disabled = busy
+    createSaveButton.disabled = busy
+    deleteButton.hidden = !options.onDelete
+    deleteButton.disabled = busy
+    footerSaveButton.hidden = autoSave
+    footerSaveButton.disabled = busy
+    if (rulesOptions) {
+      rulesOptions.disabled = readOnly ? busy || !options.onSaveMatches : busy
+      rulesHandle?.refresh()
+    }
+    promptHandle?.setDisabled(readOnly || busy)
+    ruleErrorNode.hidden = !ruleError
+    ruleRefreshErrorNode.hidden = !ruleRefreshError
+  }
+
+  /* —— 队列挂载（原版 `HSt` 的第一个 `ie()`）—— */
+  if (autoSave && options.onAutoSave) {
+    const autoSaveFn = options.onAutoSave
+    queue = acquireAssistantQueue(
+      id,
+      options.assistant,
+      async (next, revision, complete) => {
+        const ok = await autoSaveFn(next)
+        if (ok) persistedMatches = [...(next.matches ?? [])]
+        if (ok && complete && revision !== undefined) releaseAssistantDraft(id, revision)
+        return ok
+      },
+      (next) => {
+        status = next
+        if (
+          next === 'saved' &&
+          !dirtyFields.size &&
+          !assistant.matches?.some((value) => !value.trim()) &&
+          queue?.isCommitted(assistant)
+        ) {
+          const revision = readAssistantRevision(id)
+          if (revision !== undefined) releaseAssistantDraft(id, revision)
+        }
+        renderStatus()
+      },
+    )
+    status = draft ? (queue.isBusy() ? 'saving' : queue.isCommitted(draft) ? null : 'error') : null
+  }
+
+  /* —— DOM —— */
+  body.textContent = ''
+
+  // ① 身份段（原版 `Xg({actions: W, ...})`）
+  const identitySection = document.createElement('section')
+  identitySection.className = 'settings-v2-catalog-drawer-section'
+  if (options.editable) {
+    const header = document.createElement('header')
+    header.appendChild(document.createElement('span'))
+    header.appendChild(inlineActions)
+    identitySection.appendChild(header)
+  }
+  if (readOnly) {
+    const identity = document.createElement('div')
+    identity.className = 'settings-v2-catalog-drawer-identity'
+    const avatar = document.createElement('span')
+    avatar.className = 'settings-v2-catalog-avatar'
+    if (assistant.avatar) {
+      const img = document.createElement('img')
+      img.src = assistant.avatar
+      img.alt = ''
       avatar.appendChild(img)
     } else {
-      avatar.textContent = (expert.name ?? expert.id).slice(0, 1).toUpperCase()
+      const letter = document.createElement('span')
+      letter.textContent = (assistant.name ?? '').slice(0, 1).toUpperCase()
+      avatar.appendChild(letter)
+    }
+    const nameBox = document.createElement('span')
+    const strong = document.createElement('strong')
+    strong.textContent = assistant.name ?? null
+    nameBox.appendChild(strong)
+    identity.append(avatar, nameBox)
+    if (options.onOperate) {
+      const operate = document.createElement('button')
+      operate.type = 'button'
+      operate.className =
+        'settings-v2-action settings-v2-action--neutral settings-v2-action--compact settings-v2-ai-assistant-install'
+      operate.textContent = options.installed ? t('ui_a1e2b002') : t('ui_a1e2b001')
+      operate.addEventListener('click', () => options.onOperate?.())
+      identity.appendChild(operate)
+    }
+    identitySection.appendChild(identity)
+    if (assistant.description) {
+      const description = document.createElement('p')
+      description.className = 'settings-v2-ai-assistant-description'
+      description.textContent = assistant.description
+      identitySection.appendChild(description)
+    }
+    if (assistant.details) {
+      // ⚠️ 原版 `details` 走 `cn.sanitize()` + `dangerouslySetInnerHTML`；
+      // 本项目**不渲染 HTML**（远端内容注入面）⇒ 纯文本呈现。
+      const details = document.createElement('div')
+      details.className = 'settings-v2-ai-assistant-details'
+      details.textContent = assistant.details
+      identitySection.appendChild(details)
     }
   }
-  if (description) {
-    description.textContent = expert.description ?? ''
-    description.hidden = !expert.description
-  }
-  if (details) {
-    // ⚠️ 原版 `details` 走 `cn.sanitize(...)` 后 `dangerouslySetInnerHTML`。
-    // 本项目**不渲染 HTML**（避免远端内容注入）⇒ 用纯文本呈现。
-    details.textContent = expert.details ?? ''
-    details.hidden = !expert.details
-  }
-  if (operate) {
-    const installed = isAssistantInstalled(expert.id)
-    operate.textContent = installed ? t('ui_a1e2b002') : t('ui_a1e2b001')
-    operate.dataset.variant = installed ? 'danger' : 'neutral'
-    operate.disabled = aiBusyAssistantId === expert.id
-    operate.onclick = () => {
-      void operateAssistant(expert.id, installed).then(() => {
-        const next = findInstalledAssistant(expert.id)
-        if (next) renderAssistantDetail(next)
-        else if (aiDetailAssistantId === expert.id) closeAssistantDetail()
+  body.appendChild(identitySection)
+
+  // ② 字段段（原版 `Xg({className: 'settings-v2-ai-assistant-fields-section'})`）
+  if (options.editable) {
+    const fieldsSection = document.createElement('section')
+    fieldsSection.className =
+      'settings-v2-catalog-drawer-section settings-v2-ai-assistant-fields-section'
+    const nameField = document.createElement('label')
+    nameField.className = 'settings-v2-catalog-drawer-field'
+    const nameLabel = document.createElement('span')
+    nameLabel.textContent = t('ui_89f1556b')
+    const nameInput = document.createElement('input')
+    nameInput.value = assistant.name ?? ''
+    nameInput.maxLength = 80
+    nameInput.addEventListener('input', () => {
+      dirtyFields.add('name')
+      fieldValues.name = nameInput.value
+      setField('name', nameInput.value, false)
+    })
+    nameInput.addEventListener('blur', () => {
+      if (!dirtyFields.delete('name')) return
+      fieldValues.name = assistant.name
+      enqueue(assistant)
+    })
+    nameField.append(nameLabel, nameInput)
+    fieldsSection.appendChild(nameField)
+
+    if (assistant.maxTextLengthPerRequest != null) {
+      const lengthField = document.createElement('label')
+      lengthField.className = 'settings-v2-catalog-drawer-field'
+      const lengthLabel = document.createElement('span')
+      lengthLabel.textContent = t('ui_f91a1d66')
+      const lengthInput = document.createElement('input')
+      lengthInput.type = 'number'
+      lengthInput.min = '1'
+      lengthInput.value = String(assistant.maxTextLengthPerRequest)
+      lengthInput.addEventListener('input', () => {
+        dirtyFields.add('maxTextLengthPerRequest')
+        fieldValues.maxTextLengthPerRequest = Number(lengthInput.value)
+        setField('maxTextLengthPerRequest', Number(lengthInput.value), false)
       })
+      lengthInput.addEventListener('blur', () => {
+        if (!dirtyFields.delete('maxTextLengthPerRequest')) return
+        fieldValues.maxTextLengthPerRequest = assistant.maxTextLengthPerRequest
+        enqueue(assistant)
+      })
+      lengthField.append(lengthLabel, lengthInput)
+      fieldsSection.appendChild(lengthField)
     }
+    body.appendChild(fieldsSection)
+  }
+
+  // ③ 规则段（原版 `R ? div.settings-v2-ai-assistant-rules : O0`）
+  const rulesLabels = {
+    save: t('ui_fadf24db'),
+    cancel: t('ui_3c9e1f58'),
+    edit: t('ui_4c8e1a92'),
+    delete: t('ui_7f3a9c15'),
+    actions: t('ui_5c1e9a72'),
+    batchDelete: t('ui_362aedce'),
+  }
+  const baseRulesOptions: WebsiteRulesSectionOptions = {
+    title: t('ui_e808b87e'),
+    description: t('ui_dfec9318'),
+    sectionClassName: 'settings-v2-ai-assistant-rules-section',
+    itemLabel: t('ui_9155ff65'),
+    placeholder: '*.example.com',
+    addLabel: readOnly ? t('ui_59843db4') : t('ui_2b9e6d73'),
+    saveLabel: t('ui_fadf24db'),
+    discardEmptyNewValue: true,
+    disabled: readOnly ? displayBusy() || !options.onSaveMatches : displayBusy(),
+    value: assistant.matches ?? [],
+    errorLabel: t('ui_e9ddd7c3'),
+    labels: rulesLabels,
+    confirmDelete: () => confirmDialog(t('ui_5aefbfec'), t('ui_7f3a9c15'), t('ui_3c9e1f58')),
+  }
+  rulesOptions = readOnly
+    ? { ...baseRulesOptions, onCommit: commitMatches }
+    : {
+        ...baseRulesOptions,
+        persistedValues: options.mode === 'detail' ? persistedMatches : [],
+        onChange: (next) => setField('matches', next),
+        ...(autoSave
+          ? {
+              onTextDraft: (next: string[]) => setField('matches', next, false),
+              onTextFinish: () => enqueue(assistant),
+            }
+          : {}),
+      }
+  const rules = createWebsiteRulesSection(rulesOptions)
+  rulesHandle = rules.handle
+  if (readOnly) {
+    const rulesWrapper = document.createElement('div')
+    rulesWrapper.className = 'settings-v2-ai-assistant-rules'
+    rulesWrapper.append(rules.element, ruleErrorNode, ruleRefreshErrorNode)
+    body.appendChild(rulesWrapper)
+  } else {
+    body.appendChild(rules.element)
+  }
+
+  // ④ 开关组（原版 `div.settings-v2-ai-assistant-switch-group`）
+  if (options.editable) {
+    const group = document.createElement('div')
+    group.className = 'settings-v2-ai-assistant-switch-group'
+    const makeRow = (
+      label: string,
+      description: string,
+      checked: boolean,
+      onChange: (value: boolean) => void,
+    ): HTMLElement => {
+      const row = document.createElement('div')
+      row.className = 'settings-v2-catalog-drawer-switch-row'
+      const copy = document.createElement('span')
+      const strong = document.createElement('strong')
+      strong.textContent = label
+      const small = document.createElement('small')
+      small.textContent = description
+      copy.append(strong, small)
+      const switchLabel = document.createElement('label')
+      switchLabel.className = 'settings-v2-catalog-switch'
+      const input = document.createElement('input')
+      input.type = 'checkbox'
+      input.setAttribute('role', 'switch')
+      input.setAttribute('aria-label', label)
+      input.checked = checked
+      input.addEventListener('change', () => onChange(input.checked))
+      switchLabel.appendChild(input)
+      row.append(copy, switchLabel)
+      return row
+    }
+    group.append(
+      makeRow(t('ui_3c0cf2ea'), t('ui_6f516f18'), isOnlyTranslation(assistant), (value) =>
+        applyUpdate((current) => setOnlyTranslation(current, value)),
+      ),
+      makeRow(t('ui_869b73af'), t('ui_f094544a'), assistant.enableRenderHtmlTag === true, (value) =>
+        setField('enableRenderHtmlTag', value),
+      ),
+    )
+    body.appendChild(group)
+  }
+
+  // ⑤ 提示词区（原版 `Xg({ title: a("settingsV2.aiAssistant.promptDetails") })`，
+  //    @4335982 —— **恒渲染**，且是抽屉主体的最后一个子节点）。
+  const serviceName = t('ui_560040c5')
+  const prompt = createAssistantPromptSection({
+    labels: {
+      title: t('ui_2f0bb123'),
+      mode: t('ui_d515d40f'),
+      modeRecommended: t('ui_998318cf'),
+      modeCustom: t('ui_8e45de6a'),
+      modeHintRecommended: t('ui_be3022e5'),
+      modeHintCustom: t('ui_bc39fa2c'),
+      taskSystemPrompt: t('ui_19398128'),
+      taskSystemPromptDescription: t('ui_de9b4699'),
+      userPrompt: t('ui_d6786462'),
+      userPromptDescription: t('ui_74f9063f'),
+      itemsPerRequest: t('ui_b74772de'),
+      itemsPerRequestDescription: t('ui_853c6cd5'),
+      systemPrompt: t('ui_19398128'),
+      // ⚠️ 这两条说明的原文用**具名占位符** `{service}`（原版 `description.systemPrompt` /
+      //    `description.prompt` 逐字如此）⇒ 本项目 `t()` 只认 `{1}`..`{9}`，传参**不会**替换，
+      //    必须按项目既有的具名占位符口径 `.replace('{name}', v)` 处理
+      //    （同 `src/ui/popup/index.ts` 的 `{translationMode}` 写法）。
+      systemPromptDescription: t('ui_82b704a4').replace('{service}', serviceName),
+      systemPromptPlaceholder: t('ui_dcd86795'),
+      prompt: t('ui_396b8f78'),
+      promptDescription: t('ui_756c33b2').replace('{service}', serviceName),
+      multiplePrompt: t('ui_1348c8f8'),
+      multiplePromptDescription: t('ui_2d8cc87a'),
+      maxTextGroupLengthPerRequest: t('ui_01bba3a5'),
+      maxTextGroupLengthPerRequestDescription: t('ui_1a2e0d7b'),
+    },
+    getAssistant: () => assistant,
+    service: aiPromptService,
+    editable: options.editable,
+    disabled: readOnly || displayBusy(),
+    onAiBatchChange: (patch) => applyUpdate((current) => mergeAssistantAiBatch(current, patch)),
+    // 原版 `onLegacyChange`：`se === undefined` ⇒ **删除**该键（继承服务设置）。
+    onLegacyChange: (key, value) =>
+      applyUpdate((current) => {
+        const next = { ...current, [key]: value } as Record<string, unknown>
+        if (value === undefined) delete next[key]
+        return next as AiAssistant
+      }),
+  })
+  promptHandle = prompt
+  body.appendChild(prompt.element)
+
+  /* —— 事件 —— */
+  retryButton.addEventListener('click', () => enqueue(assistant))
+  discardButton.addEventListener('click', () => void discardAndClose())
+  createSaveButton.addEventListener('click', () => void saveNow())
+  footerSaveButton.addEventListener('click', () => void saveNow())
+  deleteButton.addEventListener('click', () => void remove())
+
+  renderStatus()
+
+  const requestClose = async (): Promise<void> => {
+    if (displayBusy() || drawer.classList.contains('is-closing')) return
+    if (options.mode === 'detail' && !(await closeGuard())) return
+    closeDrawerShell(drawer, () => options.onClose())
+  }
+  for (const closer of drawer.querySelectorAll('[data-ai-close]')) {
+    closer.addEventListener('click', (event) => {
+      event.preventDefault()
+      void requestClose()
+    })
+  }
+  drawer.onclose = null
+  drawer.oncancel = (event) => {
+    event.preventDefault()
+    void requestClose()
+  }
+  openDrawerShell(drawer)
+
+  aiDrawerSession = {
+    id,
+    dispose: () => {
+      sessionToken++
+      queue?.stop()
+      promptHandle?.dispose()
+      promptHandle = null
+      const active = document.activeElement
+      if (active instanceof HTMLElement && drawer.contains(active)) active.blur()
+    },
   }
 }
 
 /**
- * 绑定详情抽屉的关闭与 `#ai/<id>` 深链（原版 `R7e()` @4325921 附近：
+ * 原版 `_7e()` 在 `assistant` 还没到（loading / getDataError）时仍然按
+ * `mode="detail"` + `editable=false` 渲染外壳 ⇒ 标题是「AI 专家详情」，
+ * 类名带 `settings-v2-ai-assistant-detail`。
+ */
+function applyReadOnlyDrawerShell(drawer: HTMLDialogElement): void {
+  const titleNode = document.getElementById('ai-detail-title')
+  if (titleNode) titleNode.textContent = t('ui_a1e2b003')
+  drawer.className =
+    'settings-v2-drawer settings-v2-catalog-detail-drawer settings-v2-ai-assistant-drawer settings-v2-ai-assistant-detail'
+  if (drawer.open) drawer.classList.add('is-open')
+}
+
+/** 抽屉加载态（原版 `_7e()` 的 `loading` 分支）。 */
+function showAssistantDrawerLoading(): void {
+  const drawer = document.getElementById('ai-detail-drawer') as HTMLDialogElement | null
+  const body = document.getElementById('ai-detail-body')
+  if (!drawer || !body) return
+  aiDrawerSession?.dispose()
+  aiDrawerSession = null
+  applyReadOnlyDrawerShell(drawer)
+  body.textContent = ''
+  const area = document.createElement('div')
+  area.className = 'settings-v2-loading-area'
+  area.setAttribute('aria-busy', 'true')
+  const status = document.createElement('p')
+  status.className = 'settings-v2-status'
+  status.textContent = t('ui_a1e2b004')
+  area.appendChild(status)
+  body.appendChild(area)
+  openDrawerShell(drawer)
+}
+
+/** 抽屉取数失败（原版 `_7e()` 的 `getDataError` 分支）。 */
+function showAssistantDrawerError(): void {
+  const drawer = document.getElementById('ai-detail-drawer') as HTMLDialogElement | null
+  const body = document.getElementById('ai-detail-body')
+  if (!drawer || !body) return
+  applyReadOnlyDrawerShell(drawer)
+  body.textContent = ''
+  const status = document.createElement('p')
+  status.className = 'settings-v2-status'
+  status.setAttribute('role', 'alert')
+  status.dataset.state = 'error'
+  status.textContent = t('ui_a1e2b005')
+  body.appendChild(status)
+  openDrawerShell(drawer)
+}
+
+/** 关闭抽屉（原版 `onClose`）。 */
+function closeAssistantDrawer(): void {
+  const drawer = document.getElementById('ai-detail-drawer') as HTMLDialogElement | null
+  aiDrawerSession?.dispose()
+  aiDrawerSession = null
+  if (!drawer) return
+  cancelPendingDrawerClose(drawer)
+  drawer.classList.remove('is-open', 'is-closing')
+  releaseDrawerScrollLock(drawer)
+  if (drawer.open) drawer.close()
+}
+
+/* —— 抽屉外壳（原版 `Kn`，`options_v2.js` @2379101-2384400）—— */
+
+let scrollLockCount = 0
+let scrollLockRestore: (() => void) | null = null
+
+/** 原版 `ult()`：引用计数的滚动锁（`overflow:hidden` + 滚动条宽度补偿）。 */
+function lockPageScroll(): () => void {
+  if (scrollLockCount++ === 0) {
+    const root = document.documentElement
+    const body = document.body
+    const prevOverflow = root.style.overflow
+    const prevPadding = body.style.paddingRight
+    const gap = Math.max(0, globalThis.innerWidth - root.clientWidth)
+    root.style.overflow = 'hidden'
+    if (gap > 0) {
+      const current = Number.parseFloat(getComputedStyle(body).paddingRight) || 0
+      body.style.paddingRight = `${current + gap}px`
+    }
+    scrollLockRestore = () => {
+      root.style.overflow = prevOverflow
+      body.style.paddingRight = prevPadding
+    }
+  }
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    scrollLockCount = Math.max(0, scrollLockCount - 1)
+    if (scrollLockCount === 0) {
+      scrollLockRestore?.()
+      scrollLockRestore = null
+    }
+  }
+}
+
+const drawerScrollReleases = new WeakMap<HTMLElement, () => void>()
+const pendingDrawerCloses = new WeakMap<HTMLElement, () => void>()
+const drawerOpeners = new WeakMap<HTMLElement, HTMLElement>()
+
+function releaseDrawerScrollLock(drawer: HTMLElement): void {
+  drawerScrollReleases.get(drawer)?.()
+  drawerScrollReleases.delete(drawer)
+}
+
+function cancelPendingDrawerClose(drawer: HTMLElement): void {
+  pendingDrawerCloses.get(drawer)?.()
+  pendingDrawerCloses.delete(drawer)
+}
+
+/**
+ * 原版 `Kn` 的挂载 effect：`showModal()` 之后下一帧才加 `is-open`
+ * （面板 `translateX(100%) → 0` 滑入 + 遮罩淡入），并锁住页面滚动。
+ */
+function openDrawerShell(drawer: HTMLElement): void {
+  cancelPendingDrawerClose(drawer)
+  drawer.classList.remove('is-closing')
+  const dialog = drawer as HTMLDialogElement
+  if (typeof dialog.showModal === 'function') {
+    if (!dialog.open) dialog.showModal()
+  } else {
+    drawer.hidden = false
+  }
+  if (!drawerScrollReleases.has(drawer)) drawerScrollReleases.set(drawer, lockPageScroll())
+  if (!drawerOpeners.has(drawer)) {
+    const active = document.activeElement
+    if (active instanceof HTMLElement) drawerOpeners.set(drawer, active)
+  }
+  requestAnimationFrame(() => {
+    if (!drawer.classList.contains('is-closing')) drawer.classList.add('is-open')
+  })
+}
+
+/** 原版 `Kn` 的 `_()` + 卸载清理：放滚动锁、把焦点还给打开前的元素，再回调 `onClose`。 */
+function finalizeDrawerClose(drawer: HTMLElement, onClose: () => void): void {
+  drawer.classList.remove('is-closing')
+  releaseDrawerScrollLock(drawer)
+  const opener = drawerOpeners.get(drawer)
+  drawerOpeners.delete(drawer)
+  onClose()
+  if (opener?.isConnected) opener.focus()
+}
+
+/**
+ * 原版 `Kn` 的 `R()` + 关闭 effect：去掉 `is-open` → 等面板 `transform` 过渡结束
+ * （`llt = 350ms` 兜底；`prefers-reduced-motion` 立即收尾）→ 回调 `onClose`。
+ */
+function closeDrawerShell(drawer: HTMLElement, onClose: () => void): void {
+  if (!drawer.classList.contains('is-open')) {
+    finalizeDrawerClose(drawer, onClose)
+    return
+  }
+  drawer.classList.add('is-closing')
+  drawer.classList.remove('is-open')
+  const panel = drawer.querySelector<HTMLElement>('.settings-v2-drawer-panel')
+  if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    finalizeDrawerClose(drawer, onClose)
+    return
+  }
+  let finished = false
+  const finish = (): void => {
+    if (finished) return
+    finished = true
+    pendingDrawerCloses.delete(drawer)
+    panel?.removeEventListener('transitionend', onTransitionEnd)
+    clearTimeout(timer)
+    finalizeDrawerClose(drawer, onClose)
+  }
+  const onTransitionEnd = (event: TransitionEvent): void => {
+    if (event.target === panel && event.propertyName === 'transform') finish()
+  }
+  const timer = setTimeout(finish, 350)
+  panel?.addEventListener('transitionend', onTransitionEnd)
+  pendingDrawerCloses.set(drawer, () => {
+    finished = true
+    panel?.removeEventListener('transitionend', onTransitionEnd)
+    clearTimeout(timer)
+  })
+}
+
+/**
+ * 打开 `#ai/<id>` 详情（原版 `j7e()` 的 `H` / `V` / `W` / `$` / `q`）。
+ *
+ * - 自定义专家（`customAiAssistants` 命中）⇒ 直接用本地对象，可编辑；
+ * - 内置专家 ⇒ 先显示 loading，再拉远端完整对象；拉不到回退「已安装 / 目录」条目。
+ */
+async function openAssistantDetail(id: string): Promise<void> {
+  const custom = aiCustomAssistants.find((item) => item.id === id)
+  if (custom) {
+    mountAssistantDrawer({
+      mode: 'detail',
+      assistant: {
+        ...custom,
+        matches: applyAssistantMatches(custom.matches ?? [], aiAssistantsMatches[custom.id]),
+      },
+      raw: custom,
+      editable: true,
+      installed: true,
+      onClose: () => {
+        closeAssistantDrawer()
+        if (location.hash.startsWith('#ai/')) location.hash = '#ai'
+      },
+      onSave: (next) => saveCustomAssistantToConfig(next, false),
+      onAutoSave: (next) => saveCustomAssistantToConfig(next, true),
+      onDelete: () => deleteCustomAssistant(custom),
+    })
+    return
+  }
+
+  showAssistantDrawerLoading()
+  const fetched = await fetchAssistantDetail(id)
+  const raw = fetched ?? findInstalledAssistant(id) ?? parseCatalogAssistant(id)
+  if (!raw) {
+    showAssistantDrawerError()
+    return
+  }
+  const text = resolveAssistantText(raw)
+  mountAssistantDrawer({
+    mode: 'detail',
+    assistant: {
+      ...raw,
+      ...text,
+      matches: applyAssistantMatches(raw.matches ?? [], aiAssistantsMatches[raw.id]),
+    },
+    raw,
+    editable: false,
+    installed: isAssistantInstalled(raw.id),
+    onClose: () => {
+      closeAssistantDrawer()
+      if (location.hash.startsWith('#ai/')) location.hash = '#ai'
+    },
+    // 原版 `j7e()` **无条件**传 `onSave: Te`，而 `HSt` 的 `O7` 用
+    // `onSave: h ? void 0 : L`（`h` = 自动保存）⇒ 只读态也有「保存」按钮，
+    // 点击后按原版 `Te()` 把它写进 `customAiAssistants`。
+    onSave: (next) => saveCustomAssistantToConfig(next, false),
+    onOperate: () => {
+      const installed = isAssistantInstalled(raw.id)
+      void operateAssistant(raw.id, installed).then(() => {
+        const next = findInstalledAssistant(raw.id)
+        if (next) void openAssistantDetail(raw.id)
+        else closeAssistantDrawer()
+      })
+    },
+    onSaveMatches: (values) => saveBuiltinAssistantMatches(raw, values),
+  })
+}
+
+/** 打开「添加自定义 AI 专家」（原版 `j7e()` 的 `te()` + `_(true)` + `me(ae)`）。 */
+function openAssistantCreate(): void {
+  const created = createCustomAssistant(
+    aiOpenaiService,
+    aiCommonService,
+    `custom-${crypto.randomUUID().slice(0, 8)}`,
+    `${t('ui_6b4e9f27')}-${aiCustomAssistants.length + 1}`,
+  )
+  mountAssistantDrawer({
+    mode: 'create',
+    assistant: created,
+    raw: created,
+    editable: true,
+    installed: true,
+    onClose: () => {
+      closeAssistantDrawer()
+      if (location.hash.startsWith('#ai/')) location.hash = '#ai'
+    },
+    onSave: async (next) => {
+      const ok = await saveCustomAssistantToConfig(next, false)
+      // 原版 `Te()` 成功分支：退出 create 态并把 hash 复位到 `#ai`。
+      if (ok) {
+        closeAssistantDrawer()
+        location.hash = '#ai'
+      }
+      return ok
+    },
+  })
+}
+
+/**
+ * 绑定详情抽屉的关闭与 `#ai/<id>` 深链（原版 `R7e()` @4326389：
  * `t.split("?")[0].startsWith("#ai/") && decodeURIComponent(t.slice(4))`）。
  */
 function bindAssistantDetail(): void {
-  const drawer = document.getElementById('ai-detail-drawer') as HTMLDialogElement | null
-  if (!drawer) return
-  for (const closer of drawer.querySelectorAll('[data-ai-close]')) {
-    closer.addEventListener('click', () => closeAssistantDetail())
-  }
-  drawer.addEventListener('close', () => {
-    aiDetailAssistantId = null
-    if (location.hash.startsWith('#ai/')) location.hash = '#ai'
-  })
   const applyHash = (): void => {
     const raw = location.hash.split('?')[0] ?? ''
     if (!raw.startsWith('#ai/')) return
@@ -2027,6 +3245,19 @@ async function fetchAssistantDetail(id: string): Promise<AiAssistant | null> {
   } catch {
     return null
   }
+}
+
+/**
+ * 目录摘要兜底（原版 `j7e()` 的 `W.assistant || b.find(le => le.id === n) || se`）。
+ *
+ * 目录条目（`meta.json`）只带摘要字段、没有 `matches`；过一遍 `aiAssistantSchema`
+ * （`looseObject`，未识别字段保留）把它规整成专家对象。
+ */
+function parseCatalogAssistant(id: string): AiAssistant | null {
+  const item = (aiBuiltinCatalog ?? []).find((entry) => entry.id === id)
+  if (!item) return null
+  const parsed = aiAssistantSchema.safeParse(item)
+  return parsed.success ? parsed.data : null
 }
 
 function renderAiBuiltinExperts(): void {
@@ -5387,16 +6618,21 @@ async function resetConfig(): Promise<void> {
 // 本项目 4 段里没有「术语库冲突记录」（需冲突快照子系统），
 // 也没有 Google Drive 段（需 OAuth）—— 均按「不摆空壳」不渲染。
 
-/** 打开/关闭一个抽屉（Esc 与遮罩都关）。 */
+/** 打开/关闭一个抽屉（原版这两个弹层同样走 `Kn`：遮罩 / Esc / 关闭按钮都关）。 */
 function bindDrawer(openId: string, drawerId: string): void {
   const open = document.getElementById(openId)
   const drawer = document.getElementById(drawerId) as HTMLElement | null
   if (!open || !drawer) return
   const setOpen = (on: boolean): void => {
-    drawer.hidden = !on
+    if (on === !drawer.hidden) return
     open.setAttribute('aria-expanded', String(on))
     if (on) {
+      openDrawerShell(drawer)
       drawer.querySelector<HTMLElement>('.settings-v2-drawer-close')?.focus()
+    } else {
+      closeDrawerShell(drawer, () => {
+        drawer.hidden = true
+      })
     }
   }
   open.addEventListener('click', () => setOpen(true))
@@ -6948,19 +8184,11 @@ function bindEvents(): void {
     })
     renderRulesSelectionTable()
   })
-  // 「+ 添加自定义 AI 专家」⇒ 跳到「翻译服务 → 自定义模型」的新建表单
-  // （原版 `settingsV2.aiAssistant.addCustom` 打开专家创建抽屉；
-  //  本项目的自定义专家 = 自定义模型提供商 ⇒ 落到同一处）。
+  // 「+ 添加自定义 AI 专家」⇒ 打开专家创建抽屉（原版 `j7e()` 的
+  // `me(te())` + `_(true)`；`te()` = `x7e(config, 'custom-<uuid8>', '<自定义 AI 专家>-N')`）。
   el<HTMLButtonElement>('ai-add').addEventListener('click', () => {
-    resetCustomForm()
-    activateTab('pane-custom')
-    openServiceDialog()
-    const nav = document.querySelector<HTMLElement>('.nav-item[data-nav="services"]')
-    if (nav) nav.click()
-    else
-      document
-        .querySelector<HTMLElement>('.settings-v2-nav-item[data-section-target="services"]')
-        ?.click()
+    setAiPageError('')
+    openAssistantCreate()
   })
   el<HTMLButtonElement>('b-cancel').addEventListener('click', () => {
     loadBuiltinPanel()

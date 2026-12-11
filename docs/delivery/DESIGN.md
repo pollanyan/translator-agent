@@ -1769,7 +1769,7 @@ UI 降级为「从内置清单选择」（§7.4 末）。
 | 顶层默认值           | 逐键比对 `default_config.json` 与实现的默认配置                                                                                                              | `顶层字段 X: 原版=<v> 实现=<v>`                                   |
 | `generalRule` 默认值 | 逐键比对（只比对 §10.1.2「支持」的字段）                                                                                                                     | `generalRule.X: 原版=<v> 实现=<v>`                                |
 | 服务定义             | 6 类服务的关键字段（`requestTimeout` / `limit` / `concurrencyLimit` / `maxTextGroupLengthPerRequest` / `enableRichTranslate` / `placeholderDelimiters`）比对 | `服务 <id>.<field>: 原版=<v> 实现=<v>`                            |
-| 站点规则条数         | 实现内规则数 == 798                                                                                                                                          | `站点规则条数: 原版=797 实现=<n>`                                 |
+| 站点规则条数         | 实现内规则数 == **808**（当前基线 v1.35.4；此前写的 798 是 v1.34.4 的值，见 §10.1.3 F-278 更正）                                                             | `站点规则条数: 原版=808 实现=<n>`                                 |
 | 站点规则内容         | 每条规则的关键字段逐条比对（id + matches + 消费字段）                                                                                                        | `规则 <id>.<field>: ...`                                          |
 | 系统提示词           | **字节级**比对 `systemPrompt` / `multipleSystemPrompt` / `prompt` / `multiplePrompt` / `subtitlePrompt`                                                      | `提示词 <字段>: 字节级不一致（原版 <len> 字节，实现 <len> 字节）` |
 | 占位符全集           | 扫描实现内所有提示词，出现的占位符集合 ⊆ 原版集合                                                                                                            | `占位符 <name>: 原版无此占位符`                                   |
@@ -2580,7 +2580,11 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
 - `src/styles/common.css`：`.imt-dropdown` 补 `z-index: 35`（否则下拉会被下方行的药丸开关盖住）。
 
 **有意差异**：原版「不受支持的字体」弹 **toast**；本项目用设置页**状态行**提示
-（本项目无 toast 组件）⇒ 文案与「仍然生效」的语义一致，呈现形态不同。
+⇒ 文案与「仍然生效」的语义一致，呈现形态不同。
+⚠️ **2026-12-11 更正**：原文括注「本项目无 toast 组件」**已过时** ——
+toast 子系统**早已落地**（F-196 · v0.0.191 第 1+3 步 / F-197 · v0.0.192 第 4 步，
+`src/content/toast.ts` / `error-report.ts` / `error-modal.ts` / `error-inline.ts`）。
+本项差异**仍然成立**（此处刻意用设置页状态行而非 toast），但**理由不再是「没有 toast」**。
 原版清单懒加载（展开折叠块才算）；我们载入配置时一次算好 ⇒ 可观察结果相同。
 
 **回归守卫**：`tests/shared/translation-fonts.test.ts`（清单与原版出厂配置逐项一致）、
@@ -2623,9 +2627,14 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
   但 `dashedBorder` / `solidBorder` / `dividingLine` 的样式只挂在行级 wrapper 类上
   ⇒ 只加块级会让这三个主题的预览「看不出变化」。
 
-**有意差异 / 待补**：原版 `v()` 在暗色主题下对用户自定义 `textColor` 做对比度提亮
+**有意差异 / 待补**：~~原版 `v()` 在暗色主题下对用户自定义 `textColor` 做对比度提亮
 （`Lb(color, {minContrastRatio: 4.5})`）；我们的单主题预览未做这步提亮
-（`src/shared/theme-css.ts` 的 `ensureContrast` 是同一算法，待接入预览）⇒ 登记为待补。
+（`src/shared/theme-css.ts` 的 `ensureContrast` 是同一算法，待接入预览）⇒ 登记为待补。~~
+⚠️ **2026-12-11 更正：这条「待补」早已过时** —— 提亮**已接入单主题预览**
+（`src/ui/options/index.ts:7082`：暗色模式 + 用户自定义 `textColor` 时对
+`ensureContrast(userTextColor, { minContrastRatio: 4.5 })` 取值写进
+`pThemePreviewInner.style.color`）。
+⇒ **本项不再是差异**，原版与我方**行为一致**；删除「待补」定性。
 
 **回归守卫**：`tests/entry/options-theme-all.test.ts`（折叠块 / 24 行 / radio 选中态 /
 点 radio 切主题 / 两层 `<font>`）。
@@ -3659,15 +3668,15 @@ if (
 
 ### 13.2 移除的命令（逐条对照）
 
-| 命令 ID                                                                                                                                                                                                                                          | 原版快捷键 | 移除原因                                                                  |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------- |
-| `toggleSidePanel`                                                                                                                                                                                                                                | `Alt+S`    | Side Panel（SPEC §3.2）                                                   |
-| `translateInputBox`                                                                                                                                                                                                                              | `Alt+I`    | 输入框翻译（SPEC §3.2）                                                   |
-| `openAiWritingModal`                                                                                                                                                                                                                             | —          | AI Write（SPEC §3.2）                                                     |
-| `toggleMouseHoverTranslateDirectly`                                                                                                                                                                                                              | —          | 悬浮球（SPEC §3.2）                                                       |
-| `toggleVideoSubtitlePreTranslation`                                                                                                                                                                                                              | —          | 视频字幕（SPEC §3.2）                                                     |
-| `toggleTranslationMask`                                                                                                                                                                                                                          | —          | 翻译蒙层（会员功能）                                                      |
-| `translateWithBing` / `translateWithGoogle` / `translateWithClaude` / `translateWithDeepL` / `translateWithGemini` / `translateWithOpenAI` / `translateWithTransmart` / `translateWithCustom1` / `translateWithCustom2` / `translateWithCustom3` | —          | **引擎直选快捷键**：本项目由 popup 选引擎，不占快捷键（避免与浏览器冲突） |
+| 命令 ID                                                                                                                                                                                                                                          | 原版快捷键 | 移除原因                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `toggleSidePanel`                                                                                                                                                                                                                                | `Alt+S`    | Side Panel（SPEC §3.2）                                                                                                      |
+| `translateInputBox`                                                                                                                                                                                                                              | `Alt+I`    | 输入框翻译（SPEC §3.2）                                                                                                      |
+| `openAiWritingModal`                                                                                                                                                                                                                             | —          | AI Write（SPEC §3.2）                                                                                                        |
+| `toggleMouseHoverTranslateDirectly`                                                                                                                                                                                                              | —          | 悬浮球（SPEC §3.2）                                                                                                          |
+| `toggleVideoSubtitlePreTranslation`                                                                                                                                                                                                              | —          | 视频字幕（SPEC §3.2）                                                                                                        |
+| `toggleTranslationMask`                                                                                                                                                                                                                          | —          | 翻译蒙层（⚠️ 2026-12-11 F-351 更正：**原版无会员门控**，只是普通快捷键；我方未实现该**运行时切换命令**，模糊效果本身已实现） |
+| `translateWithBing` / `translateWithGoogle` / `translateWithClaude` / `translateWithDeepL` / `translateWithGemini` / `translateWithOpenAI` / `translateWithTransmart` / `translateWithCustom1` / `translateWithCustom2` / `translateWithCustom3` | —          | **引擎直选快捷键**：本项目由 popup 选引擎，不占快捷键（避免与浏览器冲突）                                                    |
 
 > **移除「引擎直选」快捷键的理由**：原版 10 条引擎快捷键会占满常用组合，
 > 且引擎列表会随用户配置变化（103 个服务），静态 `commands` 无法覆盖。
@@ -3761,8 +3770,9 @@ if (
 ### 16.1 UI 文案走 Chrome 扩展 i18n
 
 原插件的 `locales.json`（4.18 MB、22 语言）是第三方素材，按 SPEC §A.1 / §A.5
-**不搬运**；本项目自有的 **177 条**可见文案集中在 `tools/i18n-source.json`
-（中 / 英两套）。`scripts/sync-locales.mjs --write` 派生 22 份
+**不搬运**；本项目自有的 **630 个文案键**（中 / 英两套 = 1260 条文案）集中在
+`tools/i18n-source.json`。其中 **452 键已与原版 key 精确对上**
+（`docs/process/i18n-key-mapping.json`，覆盖率 72%），178 键是我方自有文案。`scripts/sync-locales.mjs --write` 派生 22 份
 `public/_locales/<locale>/messages.json`：
 
 - `zh_CN` / `zh_TW` / `zh_HK` → 中文；其余 19 种 → 英文。等价于
@@ -3918,7 +3928,7 @@ getMessage 返回空串时跳过替换。动态文案用 `t(key, ...args)`，`$1
 - 原版另有 `toggleTranslateTheWholePage` 等命令，与「翻译网页」语义重合 ⇒ 不单列菜单项。
 - 验证：单测 `tests/entry/background-entry*.test.ts` + 真浏览器探针（见 `UI-REPLICA-PLAN.md` §7）。
 
-### 16.8 AI 专家（v0.0.427 · ALIGNMENT F-349）
+### 16.8 AI 专家（v0.0.427 · ALIGNMENT F-349；抽屉外壳与可编辑态 v0.0.428 · F-350；提示词编辑器 `E7` v0.0.429 · F-351）
 
 > **历史定性更正**：此前把「安装 / 卸载」归为「远端提示词子系统，SPEC §3.2 不实现」
 > 是**误判** —— 原版 `aiAssistants` 是**本地配置**（`localConfig`），由 content /
@@ -3985,5 +3995,24 @@ getMessage 返回空串时跳过替换。动态文案用 `t(key, ...args)`，`$1
 `details` / 安装按钮），CSS 照 `options-v2.css:648-680`。
 `details` 本项目用**纯文本**（原版 `sanitize` + `dangerouslySetInnerHTML`）。
 
-**已知差异**：不实现 `gqe()`（版本不兼容重装）、`JM()` / `AVe()`（安装时兼容性判定）、
-专家可编辑态（名称 / 限额 / 站点规则表 / 开关 / 提示词编辑器）。
+**抽屉外壳**（v0.0.428 · F-350）：外壳 = `Kn`（`options_v2.js` @2379101-2384400）
+
+- `options-v2.css:455-472`。打开 = `showModal()` 后**下一帧**加 `is-open`
+  （面板 `translateX(100%) → 0` + 遮罩 30% 淡入）并锁页面滚动（原版 `ult()`）；
+  关闭 = 去 `is-open` → 加 `is-closing` → 等面板 `transform` 过渡结束
+  （`350ms` 兜底 / `prefers-reduced-motion` 立即）→ 放锁、焦点还原 → `onClose`。
+  三种态：创建（`is-create`，`W` 里只有**一个**「保存」）、自定义可编辑
+  （字段 + 站点规则表 + 两个开关 + `O7` 仅「删除」，自动保存队列）、
+  内置只读（`W` 由 `o.editable` 门控 ⇒ **无底栏**）。导入/导出的「本地配置历史」
+  「当前配置预览」两个抽屉共用同一套外壳。
+
+**已知差异**：不实现 `gqe()`（版本不兼容重装）、`JM()` / `AVe()`（安装时兼容性判定）；
+关闭图标用 `×` 文本（不搬运原插件图标）；不做 `Kn` 的拖拽调宽。
+
+> **提示词编辑器 `E7` 已实现（v0.0.429 · F-351）**：字段集合 / 默认值 / 范围钳制 /
+> 只读门控照原版 `E7()`（`options_v2.js` @4234430）逐条复刻；字幕相关字段
+> （`itemsPerRequestForSubtitle` / `subtitlePrompt` /
+> `maxTextGroupLengthPerRequestForSubtitle`）按 SPEC §3.2 既有口径**不复刻**。
+> ⚠️ 原版 `options-modern.html` **不加载** `tailwind-compat.css` ⇒ 原版页面上的
+> `.flex` / `.mt-5` / `.text-16` 等工具类**同样不生效**；我方同样不引入 tailwind
+> ⇒ 保持一致（详见 ALIGNMENT F-351 §4）。

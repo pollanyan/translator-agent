@@ -51,13 +51,28 @@
    除非新插件有**比原版更优**的方案（效率更高/质量更好），才可保留差异并说明理由。
    一句话：**以原插件的实际效果为准，规格为其服务，不反过来。**
 
+9. **（2026-12-11 用户再次强调，写入长期规约）每次修改完代码，必须同步更新文档。**
+   用户原话：「以后每次修改完代码，请同步更新文档」。
+   **文档同步是交付的一部分**，不是可选项，也不是「顺手补一条 CHANGELOG」——
+   改了代码不改正文档，等于把错误的说明书交给下一个人。
+   - **不止补新内容**：还要**扫掉被本轮改动淘汰的旧描述**（删掉的控件 / 改名的词条 /
+     换形态的容器 / 过时的数字 / 漂移的行号引用），否则读者会照着旧文档做出错误结论。
+   - **「文档写过了」≠「文档写对了」**：每一条都要**回代码验证**再落笔。
+     实测 2026-12-11（F-352）：同一轮查出 **10 处失实声明**、**4 份计划文档状态标注错误**、
+     `general-layout.ts` 的 **12 处行号引用全部漂移** —— 而当时门禁**全绿**。
+   - 完整流程见 skill **`doc-drift-audit`**（四类漂移的判别、测量命令、
+     「把新发现的一类问题变成门禁的一维」的加法）。
+
 本文件是给 AI 编码助手的**仓库协作约定**（Claude Code / WorkBuddy 等通用）。
 面向人的安装 / 使用 / 开发说明在根目录 [`README.md`](README.md)；
 文档分类索引在 [`docs/INDEX.md`](docs/INDEX.md)。
 
-> 最近一次全面更新：**2026-11-12**（单工作线收敛、recovery 统一命名、docs 分目录、
+> 最近一次全面更新：**2026-12-11**（新增第 9 条「每次修改完代码必须同步更新文档」；
+> 覆盖率口径统一到 c8；测试 / i18n / 规则数等数字全部按实测值刷新；
+> `audit:doc-facts` 加「行号未越界」D2 维）。下面的数字与路径均以当前仓库为准。
+> 历史沿革：**2026-11-12**（单工作线收敛、recovery 统一命名、docs 分目录、
 > 文档索引改名、根目录 README 按通用规范重写、MIT 开源准备、ESLint + Prettier、
-> UI 无障碍与对比度整改）。下面的数字与路径均以当前仓库为准。
+> UI 无障碍与对比度整改）。
 
 ## 项目
 
@@ -69,9 +84,33 @@
 **判定与取证一律以 v1.35.4 为准**。）
 实现代码是全新重写，不搬运原插件的构建产物与源码文本。
 
-**当前状态（2026-12-02）**：`npm run check` **2067/2067**；版本 **0.0.118**。
+**当前状态（2026-12-11）**：`npm run check` **13 步全绿**（单测 **2734/2734**）；版本 **0.0.430**。
 翻译链路维持 2026-11-13 的 32/32 结论（Chrome 16/16 + Edge 16/16，四维度全 0），
 **该结论此后未再重跑**——UI 侧改动不走快照矩阵，别把 32/32 当成 UI 已达标的证据。
+
+**「AI 专家」页已全量复刻到 v0.0.429**（F-349 界面+功能 → F-350 抽屉外壳 →
+F-351 提示词编辑器 `E7` + 文案/样式缺口归零）：原版 10 张设置页里
+「AI 专家」是最后一张未收口的 ⇒ **设置页 10/10 页全部复刻完毕**。
+
+**文档校准（2026-12-11 · F-352）**：本轮把全仓文档的过期声明按代码实测逐条改正
+（10 处失实声明 + 4 份计划文档的状态标注 + 全部数字类漂移），
+并给 `audit:doc-facts` 加了「**行号越界**」维度（D2）——
+原有的 D 维只查「文件是否存在」，**查不出行号漂移**
+（实测 `general-layout.ts` 的 12 处行号引用全部漂移而门禁全绿）。
+⚠️ D2 **只能查越界**；行号仍在范围内但指错内容的，静态查不出，仍需人工复核。
+
+**当前待办（两条，均已登记）**：
+
+1. **`k-mask` 运行时切换**（原版 `eI()`，`content_main.js` @4539567）：
+   `Original` 态改 `translationTheme` 后重译、`Translated` 态直接改根元素的
+   `data-immersive-translate-root-translation-theme`。我方 `src/background/index.ts:1390`
+   只打日志不做，且**从未写过**那个根属性 ⇒ 由根属性驱动的 CSS
+   （`src/styles/inject.css:148-171`）目前是**死规则**。
+   ⚠️ 模糊效果**本身早已实现**（F-309，`inject.css:117-172`，真机探针实测
+   `filter: blur(5px)` 生效）—— 旧的「模糊效果未实现」表述已作废。
+   ⚠️ 原版**无会员门控**（旧注释「属会员功能」是**错的**，已更正）。
+2. **`ai-assistant-rules.ts` / `ai-assistant-prompt.ts` 补单测**
+   （c8 行覆盖 65.33 / 78.66，是全仓最低的两个文件）。
 
 当前工作重心已从「翻译链路」转到**设置页 UI 逐页复刻**：基线升级到 v1.35.4 后，
 用 `tools/audit-options-vs-original.mjs` 逐页导出「卡片 → 行(标题/顺序/值)」自动 diff，
@@ -89,13 +128,17 @@
   复核落盘数据；报告生成器固化说明。**阈值 / 归一化 / 比较器一律未改（F-029）**。
 - **2026-11-13 晚遗留项收尾（不改翻译行为）**：① SPEC §4.1 行级 `aria-invalid`
   （`collectModels()` 增量返回 `invalidRows` + `markModelRowErrors()`，4 条集成单测）；
-  ② UI 全量 i18n：177 条自有中/英文案 → `tools/i18n-source.json` → 22 份
-  `_locales/*/messages.json`（`scripts/sync-locales.mjs` 派生），`src/ui/i18n.ts`
-  的 `t()` / `applyI18n()` 驱动；`npm run verify:i18n` 进 `check`。原版 4.18 MB
-  `locales.json` 按 SPEC §A.1 / §A.5 **不搬运**。③ `git add -A` 已暂存（未提交），
-  11 个 rename 被识别。**仍需人做**：git remote、全面手工测试。
+  ② UI 全量 i18n：**630 个 UI 文案键**（中英各一份 = 1260 条文案）→
+  `tools/i18n-source.json` → 22 份 `_locales/*/messages.json`
+  （`scripts/sync-locales.mjs` 派生），`src/ui/i18n.ts` 的 `t()` / `applyI18n()` 驱动；
+  `npm run verify:i18n` 进 `check`（22 语言 × 630 键，0 死键 / 0 残留）。
+  其中 **452 键已与原版 key 精确对上**（`docs/process/i18n-key-mapping.json`，
+  覆盖率 72%），178 键是我方自有文案。原版 4.18 MB `locales.json` 按
+  SPEC §A.1 / §A.5 **不搬运**。③ **仍需人做**：`git remote`（当前仍为空，
+  没有仓库 URL 就无法推送）、全面手工测试。
 - 措辞按用户口径不判达标；coverageGap / pageAsymmetry 已按语义剔除。
-  `coverage:src` **99.26 / 91.16 / 97.69**（55/55 进分母）。
+  覆盖率**以 c8 口径为准**（2026-12-11 复测 **93.55 / 82.55 / 86.43**，
+  123 个 `src` 文件进分母）—— 详见下文「覆盖率口径」。
   判定「做完」看目标本身，**不看任务清单打勾、不看门禁全绿、不看单轮采集通过**。
 
 **工作线（重要）**：唯一工作目录 `/Users/yanbl/work/translator-agent`，唯一分支 `main`。
@@ -152,38 +195,53 @@
   ③ 在 `CHANGELOG.md` 顶部补版本记录。**提交前核对四处版本号一致**
   （`grep '"version"' package.json public/manifest.json dist/manifest.json package-lock.json`）。
   ⚠️ 不要等用户提醒版本号才补 —— 这是交付的一部分，不是可选项。
-- **每一轮改完代码，交付前必须同步文档、清理过时内容**（2026-11-29 用户明确要求：
-  「以后每次修改完代码，都请同步一下文档」）。不是只补一条 CHANGELOG 就算完成：
+- **🔴 铁律：每次修改完代码，必须同步更新文档**（2026-11-29 用户首次提出；
+  **2026-12-11 用户再次明确「以后每次修改完代码，请同步更新文档」，写入长期规约**）。
+  **文档同步是交付的一部分，不是可选项，也不是「顺手补一条 CHANGELOG」** ——
+  改了代码不改正文档，等于把错误的说明书交给下一个人。
+  交付前**必须**逐项做完：
   ① `ALIGNMENT-ORIGINAL.md` 登记本条差异（D-* 有意差异 / F-* BUG 修复）；
   ② `DESIGN.md` 更新对应规格章节（改行为就改规格，**不许规格与代码脱节**）；
   ③ **主动扫描并修正被本轮改动淘汰的旧描述**——例如删掉的控件 / 改名的词条 /
   换形态的容器，必须在旧章节加「现状（vX.Y.Z 起）」指针或直接改写，
   绝不能让读者照着旧文档做出错误结论；历史流水（CHANGELOG / F-* 条目）保留原文
   但要在明显过时处补一行指针；
-  ④ `docs/process/HANDOFF.md` 顶部的「现状」与「最新状态指针」必须反映当前版本。
+  ④ `docs/process/HANDOFF.md` 顶部的「现状」与「最新状态指针」必须反映当前版本；
+  ⑤ **数字类同步**：本轮改动了测试 / 覆盖率 / i18n 键数 / 规则数 / 产物文件数，
+  则 `CLAUDE.md` / `README.md` / `SPEC.md` / `DESIGN.md` / `docs/INDEX.md` 里的
+  对应数字**全部**按实测值更新（覆盖率一律用 **c8 口径**）；
+  ⑥ **行号引用同步**：本轮动过的源文件，其在文档里的 `src/x.ts:123` 行号引用
+  **全部重算**（改文件必然让行号漂移）；`npm run audit:doc-facts --strict` 的
+  **D2 维**会抓「越界」，但「行号在范围内却指错内容」静态查不出 ⇒ 仍需人工核。
+  > **完整流程见 skill `doc-drift-audit`**（四类漂移的判别、测量命令、
+  > 「怎么把新发现的一类问题变成门禁的一维」的加法）。
+  > ⚠️ **「文档写过了」不等于「文档写对了」** —— 实测 2026-12-11（F-352）：
+  > 同一轮里查出了 **10 处失实声明**（文档说「未实现」而代码早已实现）、
+  > **4 份计划文档状态标注错误**、以及 `general-layout.ts` 的 **12 处行号引用全部漂移**
+  > —— 而当时门禁**全绿**。⇒ 同步文档时必须**回代码验证**每一条，别凭印象改。
 
 ## 命令
 
-| 命令                                             | 作用                                                                                                                                                                                                                                         |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`                                                                                                                                                                                                                       |
-| `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文 `tsc --noEmit`                                                                                                                                                                                               |
-| `npm test`                                       | `node --test "tests/**/*.test.ts"`（2067 个单测，e2e 默认不跑）                                                                                                                                                                              |
-| `npm run verify:config`                          | 配置保真度校验（124 项声明、801 条规则、未登记 0）                                                                                                                                                                                           |
-| `npm run verify:parity`                          | 代码保真度诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）                                                                                                                                                                                  |
-| **`npm run check`**                              | **十一步门禁**：lint + format:check + typecheck + typecheck:worker + test + verify:config + verify:i18n + verify:parity + audit:ui-controls --strict + verify:snapshot（后四步依赖本机取证资产，干净 clone 会失败 —— 见 CONTRIBUTING §依赖） |
-| `npm run lint` / `npm run lint:fix`              | ESLint 9（flat config）静态检查 / 自动修复                                                                                                                                                                                                   |
-| `npm run format` / `npm run format:check`        | Prettier 3 全量格式化 / 只校验不写入                                                                                                                                                                                                         |
-| `npm run coverage`                               | 带覆盖率的单测（口径见下文，勿直接把百分比当达标结论）                                                                                                                                                                                       |
-| `npm run coverage:src`                           | 只统计 `src/**/*.ts`：过滤掉测试/工具/脚本与运行时 shim，是**最干净**的可比口径                                                                                                                                                              |
-| `npm run security:scan`                          | semgrep 安全扫描（缺命令时 `uv tool install semgrep`）                                                                                                                                                                                       |
-| `npm run test:comparison`                        | 对比采集 / 报告；`--repeat=N` 多次采样取中位数（F-030）                                                                                                                                                                                      |
-| `npm run test:comparison:fixtures`               | 夹具页精确断言（对原插件实采的黄金样本）                                                                                                                                                                                                     |
-| `npm run test:performance`                       | DESIGN §9 三项性能门槛 + D-027 loading 回归                                                                                                                                                                                                  |
-| `npm run test:ui`                                | popup / options 截图冒烟                                                                                                                                                                                                                     |
-| `npm run test:e2e`                               | 真浏览器交互回归（配置闭环 / 扩展 / 翻译链路；需先 `npm run build`）                                                                                                                                                                         |
-| `npm run capture:network`                        | 采集原插件网络请求（离线请求体比对的前置步骤）                                                                                                                                                                                               |
-| `npm run clean`                                  | 清理 `dist/`                                                                                                                                                                                                                                 |
+| 命令                                             | 作用                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`                                                                                                                                                                                                                                                                                                  |
+| `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文 `tsc --noEmit`                                                                                                                                                                                                                                                                          |
+| `npm test`                                       | `node --test "tests/**/*.test.ts"`（2734 个单测，e2e 默认不跑）                                                                                                                                                                                                                                                         |
+| `npm run verify:config`                          | 配置保真度校验（181 项声明、808 条规则、未登记 0）                                                                                                                                                                                                                                                                      |
+| `npm run verify:parity`                          | 代码保真度诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）                                                                                                                                                                                                                                                             |
+| **`npm run check`**                              | **十三步门禁**：lint + format:check + typecheck + typecheck:worker + test + verify:config + audit:manifest --strict + verify:i18n + audit:text --strict + verify:parity + audit:ui-controls --strict + verify:snapshot + audit:doc-facts --strict（后几步依赖本机取证资产，干净 clone 会失败 —— 见 CONTRIBUTING §依赖） |
+| `npm run lint` / `npm run lint:fix`              | ESLint 9（flat config）静态检查 / 自动修复                                                                                                                                                                                                                                                                              |
+| `npm run format` / `npm run format:check`        | Prettier 3 全量格式化 / 只校验不写入                                                                                                                                                                                                                                                                                    |
+| `npm run coverage`                               | 带覆盖率的单测（口径见下文，勿直接把百分比当达标结论）                                                                                                                                                                                                                                                                  |
+| `npm run coverage:src`                           | 只统计 `src/**/*.ts`：过滤掉测试/工具/脚本与运行时 shim，是**最干净**的可比口径                                                                                                                                                                                                                                         |
+| `npm run security:scan`                          | semgrep 安全扫描（缺命令时 `uv tool install semgrep`）                                                                                                                                                                                                                                                                  |
+| `npm run test:comparison`                        | 对比采集 / 报告；`--repeat=N` 多次采样取中位数（F-030）                                                                                                                                                                                                                                                                 |
+| `npm run test:comparison:fixtures`               | 夹具页精确断言（对原插件实采的黄金样本）                                                                                                                                                                                                                                                                                |
+| `npm run test:performance`                       | DESIGN §9 三项性能门槛 + D-027 loading 回归                                                                                                                                                                                                                                                                             |
+| `npm run test:ui`                                | popup / options 截图冒烟                                                                                                                                                                                                                                                                                                |
+| `npm run test:e2e`                               | 真浏览器交互回归（配置闭环 / 扩展 / 翻译链路；需先 `npm run build`）                                                                                                                                                                                                                                                    |
+| `npm run capture:network`                        | 采集原插件网络请求（离线请求体比对的前置步骤）                                                                                                                                                                                                                                                                          |
+| `npm run clean`                                  | 清理 `dist/`                                                                                                                                                                                                                                                                                                            |
 
 真浏览器 e2e 默认不进 `npm test`，需显式开启：
 
@@ -208,10 +266,11 @@ node tools/compare-request-bodies.mjs --engine=bing  # 双侧离线请求体逐�
 npm i --registry=https://registry.npmmirror.com
 ```
 
-**测试命名约定**：`*.test.ts`（86 个文件 / 1224 个用例）进 `npm test`，其中 e2e 用 `MT_E2E` guard 自动 skip；
+**测试命名约定**：`*.test.ts`（**224 个文件**，其中 e2e 14 个）进 `npm test`，当前 **2734 个用例**；
+e2e 用 `MT_E2E` guard 自动 skip（`npm test` 口径下 e2e 14 个文件全部 skip）。
 `*.spec.ts` 只有 `tests/e2e/performance.spec.ts` 一个，是需真浏览器的性能测量，
 靠后缀避开默认门禁的 glob、由 `test:performance`（`MT_PERF=1`）显式运行。
-**不要把它改名成 `.test.ts`**，那会让默认门禁真起浏览器并改变 1224 的统计口径。
+**不要把它改名成 `.test.ts`**，那会让默认门禁真起浏览器并改变单测统计口径。
 
 **代码风格与静态检查（2026-11-12 引入）**：ESLint 9 flat config（`eslint.config.js`）+ Prettier 3
 （`.prettierrc.json`：`singleQuote` / `semi: false` / `printWidth: 100` / `endOfLine: lf`）。
@@ -225,24 +284,24 @@ npm i --registry=https://registry.npmmirror.com
 `--test-coverage-include` **只过滤「已被测试加载到的文件」，不会把未加载文件强行算进分母**
 （已用最小工程受控实验证实）。因此必须区分两种口径，切勿混用数字：
 
-| 口径                                    | 行 / 分支 / 函数      | 说明                                               |
-| --------------------------------------- | --------------------- | -------------------------------------------------- |
-| `npm run coverage`（仅 `exclude`）      | 82.00/82.28/68.76     | 仍把运行时注入的 `*.cjs` shim 算进分母，数字被压低 |
-| `npm run coverage:src`（`include=src`） | **88.47/81.11/76.58** | **达标口径**：116 个 `src` 文件**全部**进分母      |
+| 口径                                    | 行 / 分支 / 函数  | 说明                                                      |
+| --------------------------------------- | ----------------- | --------------------------------------------------------- |
+| `npm run coverage`（仅 `exclude`）      | 82.00/82.28/68.76 | 仍把运行时注入的 `*.cjs` shim 算进分母，数字被压低        |
+| `npm run coverage:src`（`include=src`） | 87.93/80.95/75.18 | node 原生口径：**同名模块只保留一个加载实例**，数字被压低 |
 
-> ⚠️ **2026-12-07 复验：三项已不再是 ≥90%。** 实测 **88.47 / 81.11 / 76.58**。
+> ⚠️ **2026-12-11 复验：三项已不再是 ≥90%。** node 原生口径实测 **87.93 / 80.95 / 75.18**。
 > 主因是 `src/ui/options/index.ts`（最大的 legacy 文件，约 7000 行）只有 **60.66%**
 > 行覆盖 —— 该文件的大部分 `init()` 分支要真实浏览器才跑到。
 > 旧记录「三项均 ≥90%、55/55 进分母」是 **55 个文件时代**的结论，规模翻倍后已不适用。
-> 以最近一次 `npm run coverage:src` 复验为准。
+> ⇒ **以下面 c8 口径为准**，node 原生只作参考。
 
-⚠️ **2026-12-07 复核：上面的数字已过时。** 当前（v0.0.370）c8 跨进程合并实测：
+⚠️ **2026-12-11 复核（v0.0.429）**：c8 跨进程合并实测（`src/**/*.ts` 进分母）：
 
 | 指标 | 值         |
 | ---- | ---------- |
-| 行   | **94.67%** |
-| 分支 | **83.51%** |
-| 函数 | **92.51%** |
+| 行   | **93.55%** |
+| 分支 | **82.55%** |
+| 函数 | **86.43%** |
 
 `npm run coverage:src`（node 原生）与 c8 的差异来自**同名模块只保留一个加载实例**
 —— `src/ui/options/index.ts` 被 20+ 个测试文件各自 import 时，node 原生只保留最后
@@ -256,14 +315,20 @@ npx c8 --reporter=json-summary --reporter=text-summary \
   node --test $(fd -e ts . tests -t f | rg '\.test\.ts$' | rg -v '^tests/e2e/')
 ```
 
-2026-12-07 仍 < 95% 的 10 个文件：`background/index.ts` 83.89、
-`ui/options/index.ts` 86.12、`ui/options-modern/index.ts` 88.55、
-`content/index.ts` 90.69、`ui/popup/index.ts` 91.41、`content/long-break.ts` 92.52、
-`content/dynamic-queue.ts` 93.84、`content/paragraph-grouping.ts` 94.36、
-`ui/options-modern/general-layout.ts` 94.91、`content/dynamic-rescan.ts` 94.98。
-其余 **105 / 115** 个文件已达 95%+；五个入口型大文件（`background` /
-`options` / `options-modern` / `content` / `popup`）剩余行集中在
-「真实浏览器才发生的时序 / 样式」分支。
+2026-12-11（v0.0.429）仍 < 95% 的 **12 个**文件（共 123 个 `src` 文件进分母）：
+`ui/options/ai-assistant-rules.ts` 65.33、`ui/options/ai-assistant-prompt.ts` 78.66、
+`ui/options/index.ts` 83.23、`ui/options-modern/index.ts` 88.70、
+`content/index.ts` 89.74、`content/touch-shortcuts.ts` 90.45、
+`background/index.ts` 90.49、`ui/components/confirm-dialog.ts` 90.76、
+`shared/assistant-projection.ts` 93.68、`ui/popup/index.ts` 94.48、
+`content/paragraph-grouping.ts` 94.57、`content/long-break.ts` 94.85。
+其余 **111 / 123** 个文件已达 95%+。
+
+⚠️ **两个新低覆盖文件是本轮新增的**（`ai-assistant-rules.ts` / `ai-assistant-prompt.ts`，
+v0.0.429 新建）⇒ 补单测是**下一条独立待办**，别把它算进「已完成」。
+
+五个入口型大文件（`background` / `options` / `options-modern` / `content` / `popup`）
+剩余行集中在「真实浏览器才发生的时序 / 样式」分支。
 
 ⚠️ `--test-coverage-include` 名字有误导性：它不是「强制纳入全部源码」。
 2026-11-12 补测的实质突破是**让 8 个 MV3 浏览器入口真正被单测加载** ——
@@ -335,7 +400,7 @@ MV3 硬约束：content script 与 service worker 必须产出为**单文件、�
   缺包时 `npm run build` 直接失败。补齐：
   `npm install --no-save --package-lock=false @esbuild/darwin-arm64@0.25.12`（2026-11-11 已装）。
   且 `scripts/build.mjs:146` **先 `rm -r dist/` 再打包** ⇒ 构建失败会留下空 `dist/`；
-  失败后立即重跑成功 build 恢复（已验证 36 文件 / 801 条规则）。
+  失败后立即重跑成功 build 恢复（已验证 **47 个文件 / 808 条规则**）。
 
 ## recovery-v1.35.4-* —— 逆向资产（**当前基线**）
 

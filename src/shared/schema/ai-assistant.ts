@@ -222,6 +222,325 @@ export const aiAssistantIdsSchema = z.array(z.string()).default([...FACTORY_AI_A
 export type AiAssistantIds = z.infer<typeof aiAssistantIdsSchema>
 
 /**
+ * 专家站点规则的**补丁式存储**（原版 userConfig 的 `aiAssistantsMatches`）。
+ *
+ * 证据：`options_v2.js` `E7e()` @4323859 —— 保存规则时**不整表覆盖**，而是
+ * 记「相对旧值的变化」，条目本身永远留在专家对象上：
+ * ```js
+ * function E7e(e, t) {
+ *   let n = [...new Set(t.map(r => r.trim()).filter(Boolean))]
+ *   return {
+ *     matches: [...e.filter(r => !n.includes(r)).map(r => `[-]${r}`),
+ *               ...n.filter(r => !e.includes(r)).map(r => `[+]${r}`)],
+ *     order: n,
+ *   }
+ * }
+ * ```
+ * - `matches`：`[-]x` = 移除、`[+]x` = 新增，无前缀 = 保持（且不重复添加）。
+ * - `order`：保存后的**权威顺序**（读取端 `C7e()` 按它重排）。
+ *
+ * 读取端 `A7e()` @4323569 = `C7e(cA(e || [], t?.matches || []), t?.order)`：
+ * 先按补丁增删（`cA()` @297272），再按 `order` 重排（`C7e()` @4323308）。
+ * 消费侧 `content_main.js` `pWe()` @1465522 用同一套 `MZ()`（= `cA()` 逐字）套用。
+ */
+export const aiAssistantsMatchesEntrySchema = z.object({
+  matches: z.array(z.string()).default([]),
+  order: z.array(z.string()).default([]),
+})
+export type AiAssistantsMatchesEntry = z.infer<typeof aiAssistantsMatchesEntrySchema>
+export const aiAssistantsMatchesSchema = z
+  .record(z.string(), aiAssistantsMatchesEntrySchema)
+  .default({})
+export type AiAssistantsMatches = z.infer<typeof aiAssistantsMatchesSchema>
+
+/**
+ * 计算规则表的**补丁**（原版 `E7e()` 逐字）。
+ *
+ * @param previous 专家对象上现有的 `matches`
+ * @param next 表格提交的新值（未去重、未 trim）
+ */
+export function diffAssistantMatches(
+  previous: readonly string[],
+  next: readonly string[],
+): AiAssistantsMatchesEntry {
+  const deduped = [...new Set(next.map((value) => value.trim()).filter(Boolean))]
+  return {
+    matches: [
+      ...previous.filter((value) => !deduped.includes(value)).map((value) => `[-]${value}`),
+      ...deduped.filter((value) => !previous.includes(value)).map((value) => `[+]${value}`),
+    ],
+    order: deduped,
+  }
+}
+
+/**
+ * 套用补丁的**增删**部分（原版 `cA()` @297272 / `content_main.js` `MZ()` @251141，逐字）。
+ *
+ * ```js
+ * function cA(e, t) {
+ *   let n = [...e]
+ *   for (let r of t)
+ *     r.startsWith("[+]") && !n.includes(r.slice(3)) ? n.push(r.slice(3))
+ *     : r.startsWith("[-]") ? n = n.filter(i => i !== r.slice(3))
+ *     : n.includes(r) || n.push(r)
+ *   return n
+ * }
+ * ```
+ *
+ * ⚠️ 两处**必须照抄**的边界（不是笔误）：
+ * 1. `[-]x` 用 `filter` ⇒ 移除**全部**同名项（不是只删第一个）。
+ * 2. `[+]x` 且 `x` **已在**列表里时，第一个条件为假 ⇒ 落到第三分支 ⇒
+ *    `n.includes("[+]x")` 为假 ⇒ **把带前缀的原始 token 推进列表**。
+ *    写入侧 `E7e()` 只对「旧值里没有的项」发 `[+]`，所以只有「补丁写入后
+ *    专家对象的 `matches` 又被别处补上了同一项」才会走到这里。
+ */
+export function applyAssistantMatchTokens(
+  base: readonly string[],
+  tokens: readonly string[],
+): string[] {
+  let merged = [...base]
+  for (const token of tokens) {
+    if (token.startsWith('[+]') && !merged.includes(token.slice(3))) {
+      merged.push(token.slice(3))
+    } else if (token.startsWith('[-]')) {
+      merged = merged.filter((value) => value !== token.slice(3))
+    } else if (!merged.includes(token)) {
+      merged.push(token)
+    }
+  }
+  return merged
+}
+
+/**
+ * 套用补丁并按 `order` 重排（原版 `A7e()` @4323569 = `C7e(cA(e, t.matches), t.order)`）。
+ *
+ * **只有设置页表单用这个**（读专家的当前规则表）；运行时匹配走
+ * `applyAssistantMatchesPatch()`（原版 `pWe()` / `Ret()` **不排 order**）。
+ *
+ * - `C7e()` @4323308：`order` 里有的按其下标排；`order` 里没有的保持原相对顺序
+ *   并排在**后面**；`order` 为空 ⇒ 原样返回。
+ */
+export function applyAssistantMatches(
+  base: readonly string[],
+  entry: AiAssistantsMatchesEntry | undefined,
+): string[] {
+  const merged = applyAssistantMatchTokens(base, entry?.matches ?? [])
+  const order = entry?.order
+  if (!order?.length) return merged
+  const rank = new Map(order.map((value, index) => [value, index]))
+  return [...merged].sort((a, b) => {
+    const left = rank.get(a)
+    const right = rank.get(b)
+    if (left === undefined) return right === undefined ? 0 : 1
+    if (right === undefined) return -1
+    return left - right
+  })
+}
+
+/**
+ * 给**专家列表**套规则补丁（原版 `content_main.js` `pWe()` @1465522 /
+ * `options_v2.js` `Ret()` @1606209，逐字）：
+ *
+ * ```js
+ * function pWe(e, t) {
+ *   try {
+ *     let n = t.rawUserConfig?.aiAssistantsMatches || {}
+ *     return e.map(r => { let i = MZ(r.matches || [], n[r.id]?.matches || []); return { ...r, matches: i } })
+ *   } catch (n) { return _.error(n), e }
+ * }
+ * ```
+ *
+ * ⇒ 运行时**只增删、不按 `order` 重排**（`order` 只服务设置页表单）。
+ * 异常时原样返回入参（原版 `catch` 分支）。
+ */
+export function applyAssistantMatchesPatch(
+  assistants: readonly AiAssistant[],
+  patches: AiAssistantsMatches | undefined,
+): AiAssistant[] {
+  try {
+    const table = patches ?? {}
+    return assistants.map((assistant) => ({
+      ...assistant,
+      matches: applyAssistantMatchTokens(
+        assistant.matches ?? [],
+        table[assistant.id]?.matches ?? [],
+      ),
+    }))
+  } catch {
+    return [...assistants]
+  }
+}
+
+/**
+ * 保存自定义专家（原版 `I7e()` @4324211，逐字）。
+ *
+ * ```js
+ * function I7e(e, t, n) {
+ *   let r = [...e?.customAiAssistants || []], i = r.findIndex(d => d.id === t.id)
+ *   if (n && i < 0) throw new Error("Assistant no longer exists")
+ *   let o = r[i], a = o?.matches || [],
+ *       s = A7e(a, e?.aiAssistantsMatches?.[t.id]),
+ *       l = E7e(a, t.matches || []),
+ *       u = { ...t, matches: o ? o.matches : [] }
+ *   i >= 0 ? r[i] = u : r.push(u)
+ *   return l.order.length === s.length && l.order.every((d, g) => d === s[g])
+ *     ? { customAiAssistants: r }
+ *     : { customAiAssistants: r, aiAssistantsMatches: { ...e?.aiAssistantsMatches, [t.id]: l } }
+ * }
+ * ```
+ *
+ * ⇒ **专家对象上的 `matches` 永远保持旧值**（新建 = `[]`），编辑结果只落补丁；
+ * 补丁与「当前解析结果」完全一致时**不写** `aiAssistantsMatches`（返回体不含该键）。
+ *
+ * @param settings 当前设置（读 `customAiAssistants` 与 `aiAssistantsMatches`）
+ * @param next 表单提交的专家对象（`matches` 是编辑后的值）
+ * @param mustExist `true` = 更新路径，id 不存在时抛错（原版 `n`）
+ */
+export function saveCustomAssistant(
+  settings: {
+    customAiAssistants?: readonly AiAssistant[]
+    aiAssistantsMatches?: AiAssistantsMatches
+  },
+  next: AiAssistant,
+  mustExist = false,
+): { customAiAssistants: AiAssistant[]; aiAssistantsMatches?: AiAssistantsMatches } {
+  const list = [...(settings.customAiAssistants ?? [])]
+  const index = list.findIndex((assistant) => assistant.id === next.id)
+  if (mustExist && index < 0) throw new Error('Assistant no longer exists')
+  const existing = list[index]
+  const base = existing?.matches ?? []
+  const resolved = applyAssistantMatches(base, settings.aiAssistantsMatches?.[next.id])
+  const patch = diffAssistantMatches(base, next.matches ?? [])
+  const stored: AiAssistant = { ...next, matches: existing ? existing.matches : [] }
+  if (index >= 0) list[index] = stored
+  else list.push(stored)
+  const unchanged =
+    patch.order.length === resolved.length && patch.order.every((value, i) => value === resolved[i])
+  return unchanged
+    ? { customAiAssistants: list }
+    : {
+        customAiAssistants: list,
+        aiAssistantsMatches: { ...(settings.aiAssistantsMatches ?? {}), [next.id]: patch },
+      }
+}
+
+/**
+ * 新建自定义专家的出厂对象（原版 `x7e()` @4317180 逐字）。
+ *
+ * ```js
+ * function x7e(e, t, n) {
+ *   let r = e.translationServices?.openai
+ *   return {
+ *     id: t, name: n, avatar: "", priority: 0, custom: true, description: "",
+ *     version: "1.0.0", extensionVersion: "1.4.10", details: "", author: "",
+ *     homepage: "", props: [], matches: [], env: {},
+ *     systemPrompt: r?.systemPrompt || "", prompt: r?.prompt || "",
+ *     multipleSystemPrompt: "", multiplePrompt: r?.multiplePrompt || "",
+ *     subtitlePrompt: r?.subtitlePrompt || "", langOverrides: [], heat: 0, i18n: {},
+ *     maxTextGroupLengthPerRequest: r?.maxTextGroupLengthPerRequest || 1,
+ *     aiBatch: { mode: "recommended",
+ *                taskSystemPrompt: r?.aiBatch?.taskSystemPrompt
+ *                  || e.translationServices.ai?.aiBatch?.taskSystemPrompt || "",
+ *                userPrompt: r?.aiBatch?.userPrompt },
+ *   }
+ * }
+ * ```
+ *
+ * ⚠️ 提示词**预填自 OpenAI 服务级配置**（`translationServices.openai`），
+ * `aiBatch` 模式固定 `recommended`。`extensionVersion` 是原版写死的 `"1.4.10"`
+ * （不是当前扩展版本）—— 逐字照抄。
+ *
+ * @param openaiService `translationServices.openai`（缺失 ⇒ 全部提示词为空）
+ * @param aiService `translationServices.ai`（`aiBatch.taskSystemPrompt` 的次级回退）
+ * @param id 专家 id（原版 `custom-${crypto.randomUUID().slice(0, 8)}`）
+ * @param name 显示名（原版 `${customAiAssistant}-${z.length + 1}`）
+ */
+export function createCustomAssistant(
+  openaiService: Record<string, unknown> | undefined,
+  aiService: Record<string, unknown> | undefined,
+  id: string,
+  name: string,
+): AiAssistant {
+  const openai = openaiService ?? {}
+  const openaiBatch = (openai.aiBatch ?? {}) as Record<string, unknown>
+  const aiBatch = ((aiService ?? {}).aiBatch ?? {}) as Record<string, unknown>
+  return {
+    id,
+    name,
+    avatar: '',
+    priority: 0,
+    custom: true,
+    description: '',
+    version: '1.0.0',
+    extensionVersion: '1.4.10',
+    details: '',
+    author: '',
+    homepage: '',
+    props: [],
+    matches: [],
+    env: {},
+    systemPrompt: (openai.systemPrompt as string) || '',
+    prompt: (openai.prompt as string) || '',
+    multipleSystemPrompt: '',
+    multiplePrompt: (openai.multiplePrompt as string) || '',
+    subtitlePrompt: (openai.subtitlePrompt as string) || '',
+    langOverrides: [],
+    heat: 0,
+    i18n: {},
+    maxTextGroupLengthPerRequest: (openai.maxTextGroupLengthPerRequest as number) || 1,
+    aiBatch: {
+      mode: 'recommended',
+      taskSystemPrompt:
+        (openaiBatch.taskSystemPrompt as string) || (aiBatch.taskSystemPrompt as string) || '',
+      userPrompt: openaiBatch.userPrompt as string,
+    },
+  }
+}
+
+/**
+ * 「仅用于翻译」开关的读写（原版 `y7e()` / `b7e()` @4316614，逐字）。
+ *
+ * ```js
+ * function y7e(e) { return e.disableSameLang !== true }
+ * function b7e(e, t) { return { ...e, disableSameLang: !t, strictPrompt: !t } }
+ * ```
+ * ⇒ 开关**不存 `onlyTranslation`**，而是存 `disableSameLang` + `strictPrompt`：
+ * 「仅用于翻译」= 两者都不为 `true`；关闭 ⇒ 两个一起置 `true`。
+ */
+export function isOnlyTranslation(assistant: AiAssistant): boolean {
+  return (assistant as { disableSameLang?: boolean }).disableSameLang !== true
+}
+export function setOnlyTranslation(assistant: AiAssistant, enabled: boolean): AiAssistant {
+  return { ...assistant, disableSameLang: !enabled, strictPrompt: !enabled }
+}
+
+/**
+ * `aiBatch` 合并（原版 `S7e()` @4317058，逐字）。
+ *
+ * ```js
+ * function S7e(e, t) {
+ *   let n = { ...e.aiBatch, ...t }
+ *   for (let r of Object.keys(t)) t[r] === undefined && delete n[r]
+ *   return { ...e, aiBatch: n }
+ * }
+ * ```
+ * ⇒ 新值里的 `undefined` 表示**清空该键**（继承服务设置），不是写入 `undefined`。
+ */
+export function mergeAssistantAiBatch(
+  assistant: AiAssistant,
+  patch: Record<string, unknown>,
+): AiAssistant {
+  const merged: Record<string, unknown> = {
+    ...((assistant.aiBatch ?? {}) as Record<string, unknown>),
+    ...patch,
+  }
+  for (const key of Object.keys(patch)) {
+    if (patch[key] === undefined) delete merged[key]
+  }
+  return { ...assistant, aiBatch: merged }
+}
+
+/**
  * 合并「已安装 + 自定义」专家列表（原版 `content_main.js` 的 `mWe()` @1465486）。
  *
  * ```js

@@ -1,7 +1,20 @@
 # toast / 错误提示子系统 —— 实施方案
 
 > 2026-12-05 · 证据基线 `recovery-v1.35.4-unpack/wakaru-unpack/content_main/entry.js`
-> 状态：**待用户批复后实施**
+> 状态：**已落地（第 1 / 3 / 4 步），第 2 步判为不可复刻**（2026-12-11 更正）
+>
+> ⚠️ **2026-12-11 更正**：本文件顶部原写「待用户批复后实施」—— **已过时**。
+> 实际落地情况：
+>
+> | 步骤 | 内容 | 落地情况 |
+> | :--- | :--- | :--- |
+> | 第 1 步 | 泛化 toast 容器 | ✅ **F-196**（v0.0.191）：`src/content/toast.ts`（`showToast(kind, {message})`），`same-lang-toast.ts` 改薄封装 |
+> | 第 2 步 | 接通 `aiTranslatedCheck` | ❌ **判为不可复刻**（F-179 / F-180）：原版 `aiTranslated` toast 是**大陆渠道专属**提示（`IMMERSIVE_TRANSLATE_CN_CHROME === '1'`），本项目无地区渠道分发 ⇒ 属**记录为不可复刻，不是功能缺口** |
+> | 第 3 步 | 错误出口 + 频控 | ✅ **F-196**：`src/content/error-report.ts`（`sb()` 逐字照抄）+ `src/content/error-modal.ts`（Shadow DOM 弹窗） |
+> | 第 4 步 | 内联错误元素 + 重试协议 | ✅ **F-197**（v0.0.192）：`src/content/error-inline.ts`（`mountInlineError()`，见 `src/content/index.ts:1307`） |
+>
+> ⇒ **本文档从「实施方案」转为「已落地的方案存档」**；下方 §2「本项目现状盘点」里的
+> 「全缺」是 **2026-12-05 的盘点**，**已被上述实现推翻**，保留原文只为可追溯。
 
 ## 0. 为什么做这个
 

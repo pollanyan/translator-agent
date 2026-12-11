@@ -19,6 +19,7 @@
  * | B 门禁步数 | 文档里的「N 步门禁」必须等于 `package.json` 的 `check` 脚本 `&&` 段数 |
  * | C 版本一致 | 文档里出现的 `v0.0.N` 若紧跟「当前」字样，必须是 package.json 版本 |
  * | D 文件引用 | 反引号里的 `src|tests|tools|scripts|public/…` 路径必须存在（允许带 `:行号`/`::函数名`） |
+ * | D2 行号未越界 | `src/….ts:123` 形式的行号必须 ≤ 文件总行数（越界 = 行号已漂移，读者跳过去会落在无关代码上） |
  *
  * ## 白名单
  *
@@ -51,6 +52,8 @@ const HISTORY_MARKERS = /历史|v1\.3[0-4]\.|已删除|旧基线|legacy|此前�
 
 const problems = []
 const report = (dim, msg) => problems.push(`[${dim}] ${msg}`)
+/** D2 维度的行数缓存（同一文件只读一次）。 */
+const fileLineCounts = new Map()
 
 // ───────────────────────── 事实源 ─────────────────────────
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
@@ -123,6 +126,8 @@ for (const rel of DOCS) {
     for (const m of line.matchAll(/`((?:src|tests|tools|scripts|public)\/[^`\s]+)`/g)) {
       const ref = m[1]
       if (ref.includes('<') && ref.includes('>')) continue // 占位符
+      // `src/….ts` 这类**示意写法**（文档举例用）不是真实引用 ⇒ 跳过
+      if (/\.\.\.|…/.test(ref)) continue
       // 采集产物不入库（SPEC §A.5）⇒ 引用它们是正确的文档写法
       if (ref.startsWith('tests/comparison/results/')) continue
       if (/\*|\.\.\./.test(ref)) continue // 通配
@@ -134,6 +139,45 @@ for (const rel of DOCS) {
       if (!clean || clean.includes(' ')) continue
       // 无反斜杠、无空格的才算路径
       if (!existsSync(join(root, clean))) report('D', `${rel}:${i + 1} 引用不存在的文件 ${clean}`)
+    }
+
+    // D2 行号引用**越界**（文件已缩短 / 行号漂移到文件末尾之外）
+    /**
+     * ⚠️ 2026-12-11（F-351 文档同步轮）新增。
+     *
+     * 为什么加这一维：D 只查「文件是否存在」，**查不出「行号还准不准」**。
+     * 实测本轮手工复核时发现 `general-layout.ts` 的 12 处行号引用**全部漂移**
+     * （文件重构后行号变了），文档还在指旧行 —— 读者按文档跳过去会落在
+     * 完全无关的代码上，而且**门禁一直全绿**。
+     *
+     * 判据只查**越界**（行号 > 文件总行数）：这类一定是错的。
+     * 越界 = 文件变短了而行号没跟着改 ⇒ 引用失效。
+     * （行号仍在范围内但指错内容的那类**静态查不出**，仍需人工复核。）
+     */
+    for (const m of line.matchAll(
+      /`((?:src|tests|tools|scripts)\/[a-zA-Z0-9_./-]+\.(?:ts|mjs|css|json)):(\d+)(?:-(\d+))?`/g,
+    )) {
+      // `src/….ts` 这类**占位写法**（文档里举例用的）不是真实引用 ⇒ 跳过
+      if (/\.\.\.|…/.test(m[1])) continue
+      const file = m[1]
+      const ln = Number(m[2])
+      const ln2 = m[3] ? Number(m[3]) : null
+      const abs = join(root, file)
+      if (!existsSync(abs)) continue // 文件不存在已由 D 报过
+      let total = fileLineCounts.get(file)
+      if (total === undefined) {
+        total = readFileSync(abs, 'utf8').split('\n').length
+        fileLineCounts.set(file, total)
+      }
+      if (ln > total) {
+        report('D2', `${rel}:${i + 1} 引用 ${file}:${ln}，但该文件只有 ${total} 行（行号已漂移）`)
+      }
+      if (ln2 !== null && ln2 > total) {
+        report(
+          'D2',
+          `${rel}:${i + 1} 引用 ${file}:${ln}-${ln2}，但该文件只有 ${total} 行（行号已漂移）`,
+        )
+      }
     }
   })
 }
@@ -184,7 +228,7 @@ for (const rel of DOCS) {
 
 // ───────────────────────── 汇总 ─────────────────────────
 if (problems.length === 0) {
-  console.log('\n✅ 文档事实与代码一致（规则数 / 门禁步数 / 当前版本 / 文件引用）')
+  console.log('\n✅ 文档事实与代码一致（规则数 / 门禁步数 / 当前版本 / 文件引用 / 行号未越界）')
   process.exit(0)
 }
 console.log(`\n❌ 发现 ${problems.length} 处不一致：`)

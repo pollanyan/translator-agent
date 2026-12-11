@@ -51,6 +51,10 @@
     "en": "Default URL: $1; endpoint path: $2",
     "zh": "默认地址：$1；端点路径：$2"
   },
+  "ui_078e1f0a": {
+    "en": "Are you sure you want to delete this AI expert?",
+    "zh": "确定要删除该 AI 专家吗？"
+  },
   "ui_07f568da": {
     "en": "Text color",
     "zh": "文字颜色"
@@ -183,6 +187,10 @@
     "en": "General",
     "zh": "基本设置"
   },
+  "ui_1a2e0d7b": {
+    "en": "Maximum paragraphs per request in Compatibility mode. The default and recommended value is 4; larger values are more likely to cause missing, misaligned, or truncated output.",
+    "zh": "兼容模式每次请求的最大段落数，默认并建议使用 4。数值过大更容易出现缺段、错位或截断。"
+  },
   "ui_1a51c51b": {
     "en": "Translate main area / show original",
     "zh": "翻译页面主要区域/显示原文"
@@ -295,6 +303,10 @@
     "en": "You can add rules to disable selection translation on specific sites.",
     "zh": "可为特定网站设置规则，禁止在该网站使用划词翻译。"
   },
+  "ui_26670dda": {
+    "en": "Instruction",
+    "zh": "说明"
+  },
   "ui_2678ab6c": {
     "en": "Current site translation settings",
     "zh": "当前网站翻译设置"
@@ -330,6 +342,10 @@
   "ui_2a8b4c61": {
     "en": "No models returned by this provider",
     "zh": "该提供商没有返回可用模型"
+  },
+  "ui_2aa466a8": {
+    "en": "Could not save settings locally.",
+    "zh": "本地设置保存失败"
   },
   "ui_2b659930": {
     "en": "Cache size:",
@@ -387,6 +403,10 @@
     "en": "AI Terms",
     "zh": "AI 术语库"
   },
+  "ui_2d8cc87a": {
+    "en": "Used only for batch requests in Compatibility mode. The system does not rewrite this prompt into the reliable ID protocol; malformed output, missing paragraphs, and misalignment remain risks of this mode.",
+    "zh": "仅供兼容模式的批量请求使用。系统不会自动把此提示词改写为可靠 ID 协议；错误格式、缺段和错位风险由该模式承担。"
+  },
   "ui_2d8f6a43": {
     "en": "Translate whole page",
     "zh": "翻译整页"
@@ -398,6 +418,10 @@
   "ui_2e7d5c19": {
     "en": "Translate only",
     "zh": "仅翻译"
+  },
+  "ui_2f0bb123": {
+    "en": "Prompt word",
+    "zh": "提示词"
   },
   "ui_2f4e17da": {
     "en": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post.",
@@ -450,6 +474,10 @@
   "ui_35d8ddfd": {
     "en": "Restore default settings and handle the remote configuration according to the current account sync policy.",
     "zh": "恢复默认设置，并按当前账户同步策略处理远端配置。"
+  },
+  "ui_362aedce": {
+    "en": "Delete selected",
+    "zh": "批量删除"
   },
   "ui_365abc05": {
     "en": "Weaken",
@@ -518,6 +546,10 @@
   "ui_3b8f6c27": {
     "en": "The current default is bilingual. Only translation-only exceptions are managed here. Website rules take priority over language rules.",
     "zh": "当前默认是双语对照，此处只管理仅译文例外。网址规则优先于语言规则。"
+  },
+  "ui_3c0cf2ea": {
+    "en": "Translation only",
+    "zh": "仅用于翻译"
   },
   "ui_3c6d7e89": {
     "en": "No models match \"$1\"",
@@ -863,6 +895,10 @@
     "en": "Free translation service",
     "zh": "免费翻译服务"
   },
+  "ui_560040c5": {
+    "en": "AI",
+    "zh": "AI"
+  },
   "ui_5832a3ff": {
     "en": "Trigger effect",
     "zh": "触发效果"
@@ -882,6 +918,10 @@
   "ui_5969ecad": {
     "en": "No restorable glossary conflict snapshots.",
     "zh": "当前没有可恢复的术语库冲突快照。"
+  },
+  "ui_59843db4": {
+    "en": "Add website",
+    "zh": "添加网站"
   },
   "ui_5999aadf": {
     "en": "History source: reset settings",
@@ -906,6 +946,10 @@
   "ui_5a9c5336": {
     "en": "Custom Settings",
     "zh": "自定义设置"
+  },
+  "ui_5aefbfec": {
+    "en": "Delete this item?",
+    "zh": "确定删除该项"
   },
   "ui_5b8c7d21": {
     "en": "Interface Language",
@@ -1155,6 +1199,10 @@
     "en": "Increases request volume and page performance cost; not recommended",
     "zh": "会增加请求量和页面性能消耗，不推荐开启"
   },
+  "ui_6f516f18": {
+    "en": "When off, same-language detection is disabled and the AI model's raw response is returned without translation checks.",
+    "zh": "关闭后会放开同语言检测，并直出 AI 模型响应结果，不做翻译校验"
+  },
   "ui_6fc597f1": {
     "en": "The Anthropic Messages protocol has no model list endpoint. Pick from the built-in list or add models manually.",
     "zh": "Anthropic Messages 协议不提供模型列表端点，请从内置清单选择或手动添加模型。"
@@ -1174,6 +1222,14 @@
   "ui_73cd1ab0": {
     "en": "Current combination: hold {key} + hover over text",
     "zh": "当前组合：按住 {key} + 悬停文本"
+  },
+  "ui_74f9063f": {
+    "en": "Sent as the user-role message. Enhanced mode uses this template for ordinary single requests, batch requests, and internal single-item recovery. The system fills {{text}} for each request type, while the batch protocol remains system-managed.",
+    "zh": "作为 user role 消息发送。增强模式的普通单段、批量请求和内部单项恢复共用此模板；系统会按请求类型填入 {{text}}，批量协议仍由系统管理。"
+  },
+  "ui_756c33b2": {
+    "en": "Prompt sent as user to {service}, where {{text}} denotes the text content of the paragraph, {{from}} denotes the language of the paragraph, {{to}} denotes the target language, {{content_type}} denotes the type of the original text, with possible values of `html` or `text`, and {{html_only}} is a value that will only be present if the original contains the html tag. The value of {{html_only}} is only available if the original text contains html tags.",
+    "zh": "以用户身份发送给 {service} 的对话，其中 {{text}} 表示段落的文本内容，{{from}} 表示段落的语言，{{to}} 表示目标语言，{{content_type}} 表示原文本的类型，可能的值是 `html` 或 `text`, {{html_only}} 是只有原文中包含 html 标签的时候才会有值。"
   },
   "ui_75ae6a8a": {
     "en": "Display Name",
@@ -1335,6 +1391,14 @@
     "en": "Insert line breaks at sentence ends to improve the reading rhythm of long content",
     "zh": "在句末插入换行，提升长篇内容的阅读节奏"
   },
+  "ui_7e5f84cc": {
+    "en": "Website rules were saved, but the page could not refresh. Reopen settings to check them.",
+    "zh": "网站规则已保存，但页面状态未能刷新，请重新打开设置页核对。"
+  },
+  "ui_7e68eb62": {
+    "en": "Saved successfully",
+    "zh": "保存成功"
+  },
   "ui_7e9c2a34": {
     "en": "Website",
     "zh": "网址"
@@ -1399,6 +1463,10 @@
     "en": "Text opacity (%)",
     "zh": "文字不透明度 (%)"
   },
+  "ui_82b704a4": {
+    "en": "The dialogue sent to {service} as a system, where {{text}} represents the text content of the paragraph, {{from}} represents the language of the paragraph, and {{to}} represents the target language.",
+    "zh": "以系统身份发送给{service}的翻译请求，其中{{text}}表示需要翻译的段落内容，{{from}}表示源语言，{{to}}表示目标语言。当网页标题可用时，{{title_prompt}}将包含网页标题；当网页上下文信息可用时，{{summary_prompt}} 将包含网页上下文摘要，{{terms_prompt}} 将包含相关专业术语。"
+  },
   "ui_8311c7af": {
     "en": "{1} is available. Sample translation: {2}",
     "zh": "{1} 服务可用，译文示例：{2}"
@@ -1419,6 +1487,10 @@
     "en": "Restored this historical configuration",
     "zh": "已恢复该历史配置"
   },
+  "ui_853c6cd5": {
+    "en": "The setting on the right caps the number of paragraphs per batch for webpage translation. If less content can be processed in the current batch, the actual count may fall below this limit; remaining paragraphs are processed in later batches.",
+    "zh": "右侧设置的是网页翻译的每批段落上限；当前可处理内容较少时，实际数量可能低于该上限，剩余段落会在后续批次处理。"
+  },
   "ui_857e0b9d": {
     "en": "Highlight applied terms",
     "zh": "显示已生效术语"
@@ -1430,6 +1502,10 @@
   "ui_86471f54": {
     "en": "Third-party Model Providers",
     "zh": "第三方模型提供商"
+  },
+  "ui_869b73af": {
+    "en": "Render HTML tags in translations",
+    "zh": "渲染译文中的 HTML 标签"
   },
   "ui_8729a063": {
     "en": "$1: started",
@@ -1462,6 +1538,10 @@
   "ui_899cac8d": {
     "en": "Hover a paragraph and press the shortcut on the right to translate it",
     "zh": "鼠标悬停段落时，按下右侧快捷键即可翻译该段落"
+  },
+  "ui_89f1556b": {
+    "en": "AI Expert Names",
+    "zh": "AI 专家名称"
   },
   "ui_8a3e5d19": {
     "en": "Websites where selection translation is disabled (matched ⇒ no selection translation popup)",
@@ -1536,8 +1616,8 @@
     "zh": "配置"
   },
   "ui_8e3c5a61": {
-    "en": "+ Add Custom AI Expert",
-    "zh": "+ 添加自定义 AI 专家"
+    "en": "Add custom AI experts",
+    "zh": "添加自定义 AI 专家"
   },
   "ui_8e45de6a": {
     "en": "Compatible",
@@ -1570,6 +1650,10 @@
   "ui_8fca5776": {
     "en": "All settings are stored locally",
     "zh": "所有设置保存在本机"
+  },
+  "ui_9155ff65": {
+    "en": "Website",
+    "zh": "网站"
   },
   "ui_91626e66": {
     "en": "Auto translate:",
@@ -2019,6 +2103,10 @@
     "en": "Translate input box text",
     "zh": "翻译当前输入框内容"
   },
+  "ui_cb5bba7f": {
+    "en": "Retry",
+    "zh": "点此重试"
+  },
   "ui_cb760791": {
     "en": "Import settings file",
     "zh": "导入设置文件"
@@ -2038,6 +2126,10 @@
   "ui_d0a105a3": {
     "en": "Use a separate service for hover translation without changing webpage translation.",
     "zh": "悬停翻译可使用独立服务，不影响网页翻译。"
+  },
+  "ui_d14176a8": {
+    "en": "Discard unsaved changes and close",
+    "zh": "放弃未保存的更改并关闭"
   },
   "ui_d2a0f121": {
     "en": "Bold",
@@ -2119,6 +2211,10 @@
     "en": "The remote catalog is unavailable; installed experts are still shown.",
     "zh": "远端目录暂不可用，仍显示本机已安装的专家。"
   },
+  "ui_dcd86795": {
+    "en": "If prompt is empty, the request ignores the parameter",
+    "zh": "prompt 为空时，请求将忽略该参数"
+  },
   "ui_dd2d724b": {
     "en": "Preserve original links and styles",
     "zh": "保留原文链接与样式"
@@ -2142,6 +2238,10 @@
   "ui_dfeb92a1": {
     "en": "✓ Credential saved (key is never shown again)",
     "zh": "✓ 已保存凭据（密钥不会回显）"
+  },
+  "ui_dfec9318": {
+    "en": "AI experts must set to \"Smart Selection\" for the following settings to take effect.",
+    "zh": "AI 专家必须设置为【智能选择】以下设置才生效"
   },
   "ui_dffd2408": {
     "en": "{1} paragraphs translated",
@@ -2211,6 +2311,10 @@
     "en": "Translation style",
     "zh": "译文样式"
   },
+  "ui_e808b87e": {
+    "en": "Automatically use the current expert on the following website",
+    "zh": "在以下网站自动使用当前专家"
+  },
   "ui_e84a5c6f": {
     "en": "Runtime reminders",
     "zh": "运行提醒"
@@ -2224,7 +2328,7 @@
     "zh": "接收产品更新和重要通知"
   },
   "ui_e9ddd7c3": {
-    "en": "Save did not complete. Please try again.",
+    "en": "Could not finish saving. Please try again.",
     "zh": "保存未完成，请重试。"
   },
   "ui_ea8269c8": {
@@ -2275,6 +2379,10 @@
     "en": "No translation service configured yet",
     "zh": "尚未配置翻译服务"
   },
+  "ui_f094544a": {
+    "en": "Display HTML tags returned by this expert as formatted content.",
+    "zh": "开启后，将当前专家返回的 HTML 标签显示为对应的格式效果"
+  },
   "ui_f1cf3786": {
     "en": "Translate / restore",
     "zh": "翻译/还原"
@@ -2304,7 +2412,7 @@
     "zh": "当前没有可查询的页面"
   },
   "ui_f526c899": {
-    "en": "OK",
+    "en": "Confirm",
     "zh": "确定"
   },
   "ui_f7534646": {
@@ -2322,6 +2430,10 @@
   "ui_f83df1e0": {
     "en": "30 minutes",
     "zh": "30 分钟"
+  },
+  "ui_f91a1d66": {
+    "en": "Maximum text length per request",
+    "zh": "每次请求最大文本长度"
   },
   "ui_f93b4469": {
     "en": "Export general settings and website rules, with an option to include glossaries",
@@ -2388,7 +2500,7 @@
     "zh": "卸载"
   },
   "ui_a1e2b003": {
-    "en": "AI Expert Details",
+    "en": "AI expert details",
     "zh": "AI 专家详情"
   },
   "ui_a1e2b004": {
@@ -2396,11 +2508,11 @@
     "zh": "加载中..."
   },
   "ui_a1e2b005": {
-    "en": "Failed to load AI Expert data. Check your network and try again.",
+    "en": "Failed to retrieve AI expert data, please check the network and try again.",
     "zh": "获取 AI 专家数据失败，请检查网络后重试"
   },
   "ui_a1e2b006": {
-    "en": "Operation failed. Check your network and try again.",
+    "en": "Operation failed, please check the network and try again.",
     "zh": "操作失败，请检查网络后重试"
   },
   "ui_a1e2b013": {

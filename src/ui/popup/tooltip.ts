@@ -147,6 +147,12 @@ export function attachTooltip(trigger: HTMLElement, options: TooltipOptions): To
     if (options.width) bubble.style.width = `${options.width}px`
     if (options.maxWidth) bubble.style.maxWidth = `${options.maxWidth}px`
   }
+  // 原版 `F` 末尾：`tipStyle` 的 width / maxWidth / whiteSpace **也**作用在气泡上
+  // （`popup.js:96490` 附近 / `options_v2.js` 的 `$lt` @2453826）——
+  // AI 批量卡片的说明气泡就是靠 `tipStyle: { width: 200 }` 撑到 200px 的。
+  if (options.tipStyle?.width) bubble.style.width = options.tipStyle.width
+  if (options.tipStyle?.maxWidth) bubble.style.maxWidth = options.tipStyle.maxWidth
+  if (options.tipStyle?.whiteSpace) bubble.style.whiteSpace = options.tipStyle.whiteSpace
   const inner = document.createElement('span')
   bubble.appendChild(inner)
   anchor.appendChild(bubble)

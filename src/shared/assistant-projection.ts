@@ -61,7 +61,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /** 原版 `Qn()` @989810：只认 `recommended` / `custom`，`disabled` 归一为 `recommended`。 */
-function normalizeBatchMode(mode: unknown): 'recommended' | 'custom' | undefined {
+export function normalizeBatchMode(mode: unknown): 'recommended' | 'custom' | undefined {
   if (mode === 'recommended' || mode === 'custom') return mode
   if (mode === 'disabled') return 'recommended'
   return undefined
@@ -84,7 +84,7 @@ function hasBatchPromptKeys(value: unknown): boolean {
 /**
  * 原版 `EJ()`：专家配置是否「含批量提示词」（含 `langOverrides` / `langOverrides.*` 深层）。
  */
-function expertHasBatchPrompts(expert: Record<string, unknown>): boolean {
+export function expertHasBatchPrompts(expert: Record<string, unknown>): boolean {
   if (BATCH_PROMPT_KEYS.some((key) => Object.prototype.hasOwnProperty.call(expert, key)))
     return true
   return Object.entries(expert).some(
@@ -201,4 +201,69 @@ export function applyAssistantToServiceConfig<T extends Record<string, unknown>>
   )
   Object.assign(next, projected)
   return next as T
+}
+
+/**
+ * 专家 + 服务级批量配置 ⇒ **抽屉展示用的有效批量配置**
+ * （原版 `options_v2.js` @991825，返回的是合并后的 `aiBatch` 对象）。
+ *
+ * 逐条语义（行号 = 原版 `options_v2.js` 偏移）：
+ * - @991825：专家自带模式 >（服务模式为 `disabled` ⇒ `recommended`；专家含批量
+ *   提示词 ⇒ `custom`）> 服务模式 > `recommended`；合并顺序 `{...服务级, ...专家级}`。
+ * - 自定义专家（`custom === true`）**没写模式、没写 `aiBatch.taskSystemPrompt` /
+ *   `userPrompt`、但根上带传统提示词** ⇒ 先补 `mode: "custom"`（@991825 的第一分支）；
+ *   否则服务有模式而专家没有 ⇒ 先继承服务模式（第二分支）。
+ * - 合并后若专家没写任务系统提示词、而服务级有 ⇒ 用服务级的（@991825 末尾）。
+ * - `protocolSystemPrompt`：服务级有则覆盖，**没有则从结果里删掉**（@991825 最后两行）。
+ *
+ * ⚠️ 原版在 `recommended` 模式下会先剔除专家根上的两个「每批段数」键再合并一次
+ * （@991825 的 `d` 分支）—— 合并函数只读 `aiBatch` 与批量提示词键，剔除这两个键
+ * 对结果**无影响**（可验证的恒等），故此处不重复实现。
+ *
+ * @param assistant 专家（读 `aiBatch` / `custom` / 四个传统提示词键）
+ * @param serviceBatch 服务级 `aiBatch`
+ */
+export function resolveAssistantBatch(
+  assistant: Record<string, unknown>,
+  serviceBatch: unknown,
+): Record<string, unknown> {
+  const own = isPlainObject(assistant.aiBatch) ? assistant.aiBatch : undefined
+  const ownMode = normalizeBatchMode(own?.mode)
+  const service = isPlainObject(serviceBatch) ? serviceBatch : undefined
+  const serviceMode = normalizeBatchMode(service?.mode)
+  const hasLegacyPrompts = [
+    'prompt',
+    'systemPrompt',
+    'multiplePrompt',
+    'multipleSystemPrompt',
+  ].some(
+    (key) => typeof assistant[key] === 'string' && (assistant[key] as string).trim().length > 0,
+  )
+  const hasOwnBatchPrompts =
+    own !== undefined &&
+    (Object.hasOwn(own, 'taskSystemPrompt') || Object.hasOwn(own, 'userPrompt'))
+
+  let source = assistant
+  if (assistant.custom === true && !ownMode && !hasOwnBatchPrompts && hasLegacyPrompts) {
+    source = { ...assistant, aiBatch: { ...(own ?? {}), mode: 'custom' } }
+  } else if (serviceMode && !ownMode) {
+    source = { ...assistant, aiBatch: { ...(own ?? {}), mode: serviceMode } }
+  }
+
+  const resolved: Record<string, unknown> = { ...(mergeAssistantBatch(source, serviceBatch) ?? {}) }
+  const ownTaskPrompt = resolved.taskSystemPrompt
+  const serviceTaskPrompt = service?.taskSystemPrompt
+  if (
+    !(typeof ownTaskPrompt === 'string' && ownTaskPrompt.trim()) &&
+    typeof serviceTaskPrompt === 'string' &&
+    serviceTaskPrompt.trim()
+  ) {
+    resolved.taskSystemPrompt = serviceTaskPrompt
+  }
+  if (service?.protocolSystemPrompt !== undefined) {
+    resolved.protocolSystemPrompt = service.protocolSystemPrompt
+  } else {
+    delete resolved.protocolSystemPrompt
+  }
+  return resolved
 }

@@ -5563,15 +5563,24 @@ body.settings-v2-body
 }
 
 /* ==========================================================================
-   补齐 drawer 弹层样式（2026-12-05 · F-218）
+   补齐 drawer 弹层样式（2026-12-05 · F-218；2026-12-11 补齐外壳 · F-350）
 
    ⚠️ 审计发现：`settings-v2-drawer*` 六个类在 `public/options.html` 里使用
    （导入/导出的「历史」「预览」弹层），但 CSS **完全没有规则**
    ⇒ `position:fixed` / 遮罩 / 滑入动画全缺 ⇒ 打开弹层时它会作为普通块元素
    挤在页面流里，而不是覆盖层。
    逐字照抄原版 `recovery-v1.35.4-unpack/original-1354/styles/options-v2.css`。
+
+   ⚠️ 2026-12-11（F-350）：上一版只抄了 `:455` / `:460` / `:463` / `:468` / `:470`，
+   **漏了** `:456` `[open]`、`:459` `::backdrop`、`:461` content-wrapper、
+   `:462` panel、`:464` is-open panel、`:465` is-closing、`:466-467` header/h2、
+   `:469` close 基态、`:471-472` close 禁用/悬停
+   ⇒ 真机实测「AI 专家」抽屉面板**透明**、关闭按钮落在左侧（无 `position:absolute`）。
+   本轮把 `:455-472` 整段补齐；header/h2/close 的「catalog 变体」由本文件
+   `body.settings-v2-body .settings-v2-catalog-detail-drawer …`（原版 `:650-652`）覆盖。
    ========================================================================== */
 
+/* 原版 `options-v2.css:455` */
 .settings-v2-drawer {
   position: fixed;
   z-index: 20;
@@ -5588,6 +5597,14 @@ body.settings-v2-body
   background: transparent;
   border: 0;
 }
+/* 原版 `:456` / `:459` */
+.settings-v2-drawer[open] {
+  display: block;
+}
+.settings-v2-drawer::backdrop {
+  background: transparent;
+}
+/* 原版 `:460` */
 .settings-v2-drawer-mask {
   position: absolute;
   inset: 0;
@@ -5596,10 +5613,64 @@ body.settings-v2-body
   touch-action: none;
   transition: opacity 180ms ease-in;
 }
+/* 原版 `:461` */
+.settings-v2-drawer-content-wrapper {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: flex-end;
+  overflow: clip;
+  pointer-events: none;
+}
+/* 原版 `:462` */
+.settings-v2-drawer-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(800px, 100vw);
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  pointer-events: auto;
+  background: var(--settings-surface);
+  border-left: 1px solid var(--settings-border);
+  box-shadow:
+    -6px 0 16px rgb(0 0 0 / 8%),
+    -3px 0 6px rgb(0 0 0 / 5%);
+  transform: translateX(100%);
+  transition: transform 180ms cubic-bezier(0.4, 0, 1, 1);
+  will-change: transform;
+}
+/* 原版 `:463` / `:464` / `:465` */
 .settings-v2-drawer.is-open .settings-v2-drawer-mask {
   opacity: 1;
   transition: opacity 200ms ease-out;
 }
+.settings-v2-drawer.is-open .settings-v2-drawer-panel {
+  transform: translateX(0);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.settings-v2-drawer.is-closing {
+  pointer-events: none;
+}
+/* 原版 `:466` / `:467` */
+.settings-v2-drawer-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 64px;
+  padding: 20px 24px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--settings-border);
+}
+.settings-v2-drawer-header h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+/* 原版 `:468` */
 .settings-v2-drawer-body {
   display: flex;
   flex: 1 1 auto;
@@ -5610,20 +5681,35 @@ body.settings-v2-body
   overscroll-behavior: contain;
   box-sizing: border-box;
 }
-.settings-v2-drawer-header {
-  padding: 32px 32px 0;
-  border-bottom: 0;
-}
-.settings-v2-drawer-header h2 {
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 27px;
-}
+/* 原版 `:469` / `:471` / `:472` */
 .settings-v2-drawer-close {
-  top: 28px;
-  right: 28px;
+  position: absolute;
+  z-index: 2;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--settings-muted);
+  font: inherit;
+  font-size: 22px;
+  line-height: 1;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  place-items: center;
 }
-/* 原版 `options-v2.css`：`.settings-v2-drawer-close-icon { width:24px; height:24px }`。 */
+.settings-v2-drawer-close:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.settings-v2-drawer-close:hover {
+  color: var(--settings-text);
+  background: var(--settings-surface-muted);
+}
+/* 原版 `options-v2.css:470`：`.settings-v2-drawer-close-icon { width:24px; height:24px }`。 */
 .settings-v2-drawer-close-icon {
   width: 24px;
   height: 24px;
@@ -5841,6 +5927,696 @@ dialog.settings-v2-confirm-dialog > button.settings-v2-confirm-dialog-backdrop:f
 .settings-v2-confirm-dialog.is-choice .settings-v2-confirm-dialog-copy p {
   font-size: 14px;
   line-height: 22px;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   「AI 专家」详情抽屉（可编辑态 + 站点规则表）
+   逐条照抄原版 `recovery-v1.35.4-unpack/original-1354/styles/options-v2.css`
+   （行号见每条注释）。结构来源：`options_v2.js` 的 `HSt()` @4327332 /
+   `Xg()` / `O0()` @4319362 / `yu()` @4165341。
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* `options-v2.css:655-657` —— 抽屉内每一节的表头（标题 + 描述 + 内联动作）。 */
+body.settings-v2-body .settings-v2-catalog-drawer-section > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+}
+body.settings-v2-body .settings-v2-catalog-drawer-section > header h3 {
+  margin: 0;
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-catalog-drawer-section > header p {
+  margin: 4px 0 0;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* `options-v2.css:658-659` —— 底栏（删除 / 保存）与表头内联动作。 */
+body.settings-v2-body .settings-v2-catalog-drawer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+body.settings-v2-body .settings-v2-catalog-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* `options-v2.css:664-668` —— 抽屉字段（名称 / 每次请求最大文本长度）。 */
+body.settings-v2-body .settings-v2-catalog-drawer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--settings-text);
+  font-size: 12px;
+  line-height: 18px;
+}
+body.settings-v2-body .settings-v2-catalog-drawer-field small {
+  margin-top: -4px;
+  color: var(--settings-muted);
+}
+body.settings-v2-body .settings-v2-catalog-drawer-field input,
+body.settings-v2-body .settings-v2-catalog-drawer-field textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  color: var(--settings-text);
+  font: inherit;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+}
+body.settings-v2-body .settings-v2-catalog-drawer-field textarea {
+  min-height: 112px;
+  resize: vertical;
+}
+body.settings-v2-body .settings-v2-catalog-drawer-field input[readonly],
+body.settings-v2-body .settings-v2-catalog-drawer-field textarea[readonly] {
+  color: var(--settings-secondary);
+  background: var(--settings-surface-muted);
+}
+
+/* `options-v2.css:670-673` —— 开关行（仅用于翻译 / 渲染 HTML 标签）。 */
+body.settings-v2-body .settings-v2-catalog-drawer-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 24px 0;
+}
+body.settings-v2-body .settings-v2-catalog-drawer-switch-row > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+body.settings-v2-body .settings-v2-catalog-drawer-switch-row strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+body.settings-v2-body .settings-v2-catalog-drawer-switch-row small {
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* `options-v2.css:628-633` —— 抽屉里的开关本体。 */
+body.settings-v2-body .settings-v2-catalog-switch {
+  display: inline-grid;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 18px;
+}
+body.settings-v2-body .settings-v2-catalog-switch input,
+body.settings-v2-body .settings-v2-catalog-result .settings-v2-switch-row input {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  margin: 0;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  background: #ccc;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+body.settings-v2-body .settings-v2-catalog-switch input::after,
+body.settings-v2-body .settings-v2-catalog-result .settings-v2-switch-row input::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  content: '';
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 0.15s ease;
+}
+body.settings-v2-body .settings-v2-catalog-switch input:checked,
+body.settings-v2-body .settings-v2-catalog-result .settings-v2-switch-row input:checked {
+  background: #ec4c8c;
+}
+body.settings-v2-body .settings-v2-catalog-switch input:checked::after,
+body.settings-v2-body .settings-v2-catalog-result .settings-v2-switch-row input:checked::after {
+  transform: translateX(12px);
+}
+body.settings-v2-body .settings-v2-catalog-switch input:disabled,
+body.settings-v2-body .settings-v2-catalog-result .settings-v2-switch-row input:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* `options-v2.css:679-680` —— 开关组（抽屉内收紧行间距）。 */
+body.settings-v2-body .settings-v2-catalog-detail-drawer .settings-v2-ai-assistant-switch-group {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 0;
+}
+body.settings-v2-body
+  .settings-v2-catalog-detail-drawer
+  .settings-v2-ai-assistant-switch-group
+  .settings-v2-catalog-drawer-switch-row {
+  padding: 0;
+}
+
+/* `options-v2.css:686` —— 只读态的规则段外壳（规则表 + 错误提示）。 */
+body.settings-v2-body .settings-v2-ai-assistant-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* `options-v2.css:687-692` —— 规则表勾选框（含半选）。 */
+body.settings-v2-body .settings-v2-website-rules-checkbox {
+  display: grid;
+  flex: 0 0 16px;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  color: #fff;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-control-border);
+  border-radius: 4px;
+  box-shadow: none;
+  cursor: pointer;
+  outline: 0;
+  appearance: none;
+}
+body.settings-v2-body .settings-v2-website-rules-checkbox::after {
+  content: '';
+}
+body.settings-v2-body .settings-v2-website-rules-checkbox:checked,
+body.settings-v2-body .settings-v2-website-rules-checkbox:indeterminate {
+  background: #ec4c8c;
+  border-color: #ec4c8c;
+}
+body.settings-v2-body .settings-v2-website-rules-checkbox:checked::after {
+  width: 4px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+body.settings-v2-body .settings-v2-website-rules-checkbox:indeterminate::after {
+  width: 7px;
+  height: 2px;
+  background: currentColor;
+}
+body.settings-v2-body .settings-v2-website-rules-checkbox:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* `options-v2.css:693` —— 规则提交失败的行内提示。 */
+body.settings-v2-body .settings-v2-ai-assistant-detail .settings-v2-ai-assistant-rule-error {
+  margin: 0;
+  color: var(--settings-error);
+  font-size: 12px;
+}
+
+/* `options-v2.css:1905-1906` —— 新建态无分隔线；AI 专家的 danger 按钮用固定红。 */
+body.settings-v2-body
+  .settings-v2-ai-assistant-drawer.is-create
+  .settings-v2-ai-assistant-fields-section,
+body.settings-v2-body
+  .settings-v2-ai-assistant-drawer.is-create
+  .settings-v2-ai-assistant-rules-section {
+  border-bottom: 0;
+}
+body.settings-v2-body .settings-v2-ai-assistant-page .settings-v2-action--danger,
+body.settings-v2-body .settings-v2-ai-assistant-drawer .settings-v2-action--danger {
+  color: #f53f3f;
+}
+
+/* `options-v2.css:1963-1968` —— 字段段 / 规则段的间距与吸顶表头。 */
+body.settings-v2-body .settings-v2-ai-assistant-fields-section {
+  padding: 24px 0 16px;
+  border: 0;
+}
+body.settings-v2-body
+  .settings-v2-ai-assistant-fields-section
+  .settings-v2-catalog-drawer-field
+  > span {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-ai-assistant-drawer .settings-v2-ai-assistant-rules-section {
+  padding: 0 0 24px;
+  border-bottom: 0;
+}
+body.settings-v2-body .settings-v2-ai-assistant-detail .settings-v2-ai-assistant-rules-section {
+  padding: 24px 0 0;
+}
+body.settings-v2-body .settings-v2-ai-assistant-rules-section .settings-v2-table {
+  max-height: 376px;
+  overflow-y: auto;
+}
+body.settings-v2-body .settings-v2-ai-assistant-rules-section .settings-v2-table-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+/* `options-v2.css:2004-2007` —— 单元格（勾选框 + 值）。 */
+body.settings-v2-body .settings-v2-table-cell {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-table-heading > .settings-v2-website-rules-checkbox,
+body.settings-v2-body .settings-v2-table-cell > .settings-v2-website-rules-checkbox {
+  margin-top: 3px;
+}
+body.settings-v2-body .settings-v2-table-cell > .settings-v2-website-rules-checkbox {
+  flex-shrink: 0;
+}
+
+/* `options-v2.css:2019-2020` —— 操作列最小宽度与空表提示。 */
+body.settings-v2-body .settings-v2-table-operation {
+  min-width: 136px;
+}
+body.settings-v2-body .settings-v2-table-empty {
+  padding: 16px;
+  color: var(--settings-muted);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   F-351 · 「AI 专家」详情抽屉的**提示词区**（`E7()`）样式 —— 原版
+   `options-v2.css:526-551 / 539-543 / 1909-1993 / 1969`。
+
+   ⚠️ **为什么必须搬**：抽屉正文由 `src/ui/options/ai-assistant-prompt.ts`
+   产出原版同名类（`settings-v2-service-editor-content` /
+   `general-advanced-settings` / `settings-v2-ai-batch-card` /
+   `ai-batch-settings-*` / `service-input-row` / `service-number-stepper`），
+   但原版 `options-v2.css` 的这些规则**全部挂在
+   `.settings-v2-service-editor-content` 作用域下** ⇒ 不搬就是一堆
+   `display:block` 的裸块（真机实测：数字步进器非 grid、批量卡片头部非 grid、
+   批量区正文非 flex column ⇒ 版式与原版完全不同）。
+
+   证据：真机 Edge 对比（原版 vs 我方，同一探针、同一作用域容器）：
+   - 原版 `.service-number-stepper` ⇒ `display:grid; grid-template-columns:40px 92px 40px`
+   - 原版 `.ai-batch-settings-header` ⇒ `display:grid; align-items:center`
+   - 原版 `.ai-batch-settings-body` ⇒ `display:flex; flex-direction:column`
+   - 我方修复前：三者全是 `display:block`（规则缺失）
+
+   ⚠️ **`.flex` / `.mt-5` / `.text-16` 等 tailwind 工具类**：原版
+   `options-modern.html` **只加载** `options-v2.css` / `notie.css` /
+   `subtitle-auto-adapt.css` / `options-v2-webpage.css`，**不含**
+   `tailwind-compat.css`（那份只给 popup / content 页用）⇒ 原版页面上
+   这些工具类**同样不生效**。本项目也不引入 tailwind ⇒ **保持一致**
+   （不搬工具类定义），只搬原版真正生效的那部分规则。
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* `options-v2.css:526` —— 语言下拉容器。 */
+body.settings-v2-body .settings-v2-service-editor-content .options-lang-select-container {
+  position: relative;
+  flex: 0 1 10rem;
+  min-width: 0;
+}
+/* `options-v2.css:527` —— 语言下拉触发器。 */
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  :is(.options-lang-select-trigger, button.select) {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  color: var(--settings-text);
+  font: inherit;
+  text-align: left;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  :is(.options-lang-select-trigger, button.select):hover {
+  background: var(--settings-hover);
+}
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  :is(.options-lang-select-trigger, button.select):disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+/* `options-v2.css:533` —— 下拉里的箭头。 */
+body.settings-v2-body .settings-v2-service-editor-content .options-lang-select-trigger .arrow-down {
+  display: block;
+  flex: 0 0 16px;
+}
+/* `options-v2.css:528` —— 下拉文本溢出省略。 */
+body.settings-v2-body .settings-v2-service-editor-content .options-lang-select-text {
+  overflow: hidden;
+  flex: 0 1 auto;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* `options-v2.css:535-537` —— 作用域内的输入框 / 文本域 / 数字框。 */
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  input:not([type='checkbox']):not([type='radio']),
+body.settings-v2-body .settings-v2-service-editor-content select,
+body.settings-v2-body .settings-v2-service-editor-content textarea {
+  max-width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  color: var(--settings-text);
+  font: inherit;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+}
+body.settings-v2-body .settings-v2-service-editor-content textarea {
+  width: 100%;
+  min-height: 112px;
+  resize: vertical;
+}
+body.settings-v2-body .settings-v2-service-editor-content input[type='number'] {
+  width: 104px !important;
+}
+
+/* `options-v2.css:1909` —— 作用域内的 `--muted-color` 变量。 */
+body.settings-v2-body .settings-v2-service-editor-content {
+  --muted-color: var(--settings-muted);
+}
+/* `options-v2.css:1911` —— 字段标题。 */
+body.settings-v2-body .settings-v2-service-editor-content span[id$='-label'],
+body.settings-v2-body .settings-v2-service-editor-content .service-input-row label {
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+/* `options-v2.css:1912` —— 字段说明小字。 */
+body.settings-v2-body .settings-v2-service-editor-content small {
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+/* `options-v2.css:539-540` —— 字段行间距 + 行内元素清零外边距。 */
+body.settings-v2-body .settings-v2-service-editor-content .service-input-row {
+  gap: 8px;
+  margin-top: 16px;
+  margin-bottom: 16px;
+}
+body.settings-v2-body .settings-v2-service-editor-content .service-input-row > div:first-child,
+body.settings-v2-body .settings-v2-service-editor-content .service-input-row > :is(input, textarea),
+body.settings-v2-body .settings-v2-service-editor-content .service-input-row label,
+body.settings-v2-body .settings-v2-service-editor-content .service-input-row small {
+  margin: 0;
+}
+/* `options-v2.css:541-542` —— 纵向字段行（`:has(> textarea)`）。 */
+body.settings-v2-body .settings-v2-service-editor-content .mt-3.flex-col:has(> textarea) {
+  gap: 8px;
+}
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  .mt-3.flex-col:has(> textarea)
+  > :is(label, small, textarea) {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+/* `options-v2.css:1922-1925` —— 横向字段行的 24px 间距与左侧自适应。 */
+body.settings-v2-body .settings-v2-service-editor-content .service-input-row:not(.flex-col),
+body.settings-v2-body .settings-v2-service-editor-content .my-4.flex.justify-between,
+body.settings-v2-body .settings-v2-service-editor-content .mt-5.flex.justify-between {
+  gap: 24px;
+}
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  .service-input-row:not(.flex-col)
+  > div:first-child,
+body.settings-v2-body .settings-v2-service-editor-content .service-field-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 500px;
+  margin-right: 0;
+  overflow-wrap: anywhere;
+}
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  .service-input-row:not(.flex-col)
+  > :last-child:not(:first-child),
+body.settings-v2-body .settings-v2-service-editor-content .options-lang-select-container {
+  flex-shrink: 0;
+}
+body.settings-v2-body .settings-v2-service-editor-content .mt-5.flex.justify-between > label {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 500px;
+  margin: 0;
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+  overflow-wrap: anywhere;
+}
+/* `options-v2.css:1929` —— 字段标题不额外留白。 */
+body.settings-v2-body .settings-v2-service-editor-content .service-input-row label {
+  margin-bottom: 0;
+}
+
+/* `options-v2.css:545-550` —— 数字步进器（40px / 1fr / 40px 三列）。 */
+body.settings-v2-body .settings-v2-service-editor-content .service-number-stepper {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 40px;
+  gap: 4px;
+  width: 180px;
+  max-width: 100%;
+  flex: 0 0 auto;
+}
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  .service-number-stepper
+  > input[type='number'] {
+  width: 100% !important;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 4px;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  .service-number-stepper
+  > input::-webkit-inner-spin-button,
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  .service-number-stepper
+  > input::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+body.settings-v2-body .settings-v2-service-editor-content .service-number-stepper > button {
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  color: var(--settings-text);
+  font: inherit;
+  font-size: 20px;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  .service-number-stepper
+  > button:hover:not(:disabled) {
+  background: var(--settings-hover);
+}
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  .service-number-stepper
+  > button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* `options-v2.css:578-579` —— 高级设置卡片。 */
+body.settings-v2-body .settings-v2-service-editor-content .general-advanced-settings {
+  padding: 16px;
+  margin-top: 16px;
+  background: var(--settings-surface-muted);
+  border: 1px solid var(--settings-border) !important;
+  border-radius: 12px;
+}
+body.settings-v2-body .settings-v2-service-editor-content .general-advanced-settings-content {
+  margin-top: 0;
+}
+/* `options-v2.css:694-696` —— 提示词作用域里的卡片覆盖。 */
+body.settings-v2-body .settings-v2-ai-assistant-prompt-scope .general-advanced-settings {
+  margin-top: 0;
+}
+body.settings-v2-body
+  .settings-v2-ai-assistant-prompt-scope
+  .general-advanced-settings:has(textarea:disabled) {
+  background: var(--settings-surface);
+}
+body.settings-v2-body .settings-v2-ai-assistant-prompt-scope .service-number-stepper > button {
+  min-width: 0;
+}
+
+/* `options-v2.css:1979-1981` —— 批量卡片容器变量。 */
+body.settings-v2-body .settings-v2-service-editor-content .settings-v2-ai-batch-card {
+  --service-advanced-row-gap: 24px;
+  --service-batch-block-padding: 20px;
+  padding: 0;
+  overflow: visible;
+  border-radius: 16px;
+}
+/* `options-v2.css:1949-1951` —— 批量卡片头部（两列 grid）。 */
+body.settings-v2-body .settings-v2-service-editor-content .ai-batch-settings-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(45%);
+  gap: 2px 24px;
+  align-items: center;
+  padding: 16px;
+  background: var(--settings-surface);
+  border-radius: 15px 15px 0 0;
+}
+body.settings-v2-body .settings-v2-service-editor-content .ai-batch-settings-header > div {
+  display: contents;
+}
+body.settings-v2-body .settings-v2-service-editor-content .ai-batch-settings-header > div > label {
+  grid-column: 1;
+  margin: 0;
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  .ai-batch-settings-header
+  .options-lang-select-container {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  justify-self: end;
+  width: auto;
+  max-width: 100%;
+}
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  .ai-batch-settings-header
+  .options-lang-select-trigger {
+  width: auto;
+  max-width: 100%;
+  min-width: 40px;
+  padding-inline: 8px;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+  text-align: end;
+}
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  .ai-batch-settings-header
+  .options-lang-select-trigger:hover {
+  background: var(--settings-hover);
+}
+/* `options-v2.css:1962` —— 头部说明占第一列。 */
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  .ai-batch-settings-header
+  .ai-batch-settings-description {
+  grid-column: 1;
+  max-width: 500px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* `options-v2.css:1955-1956` —— 批量区正文（纵向 flex）。 */
+body.settings-v2-body .settings-v2-service-editor-content .ai-batch-settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--service-advanced-row-gap);
+  padding: var(--service-batch-block-padding) 32px;
+  background: var(--settings-surface-muted);
+  border-top: 1px solid var(--settings-border);
+}
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  .ai-batch-settings-body
+  .service-input-row {
+  margin: 0;
+}
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  .ai-batch-settings-body
+  .service-input-row:not(.flex-col)
+  > div:first-child {
+  max-width: 420px;
+}
+/* `options-v2.css:1958-1961` —— 批量区文本域高度（按 rows）。 */
+body.settings-v2-body .settings-v2-service-editor-content .ai-batch-settings-body textarea {
+  height: 140px;
+  min-height: 140px;
+}
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  .ai-batch-settings-body
+  textarea[rows='14'] {
+  height: 200px;
+  min-height: 80px;
+}
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  .ai-batch-settings-body
+  textarea[rows='3'] {
+  height: 100px;
+  min-height: 80px;
+}
+/* `options-v2.css:1969` —— 数字框占位符颜色。 */
+body.settings-v2-body
+  .settings-v2-ai-assistant-prompt-scope
+  .service-number-stepper
+  > input[type='number']::placeholder {
+  color: var(--settings-muted);
+  opacity: 1;
+}
+/* `options-v2.css:1982-1983` —— 批量卡片内容区内边距。 */
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  .settings-v2-ai-batch-card
+  > .general-advanced-settings-content
+  > :not(.ai-batch-settings) {
+  padding-inline: 32px;
+}
+body.settings-v2-body
+  .settings-v2-service-editor-content
+  .settings-v2-ai-batch-card
+  > .general-advanced-settings-content {
+  padding-bottom: 20px;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

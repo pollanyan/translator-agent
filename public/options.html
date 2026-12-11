@@ -1614,9 +1614,9 @@
                       type="button"
                       class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
                       id="ai-add"
-                      data-i18n="ui_8e3c5a61"
                     >
-                      + 添加自定义 AI 专家
+                      <span aria-hidden="true">+ </span
+                      ><span data-i18n="ui_8e3c5a61">添加自定义 AI 专家</span>
                     </button>
                   </div>
                   <div class="settings-v2-catalog-list" id="ai-custom-list"></div>
@@ -1644,11 +1644,19 @@
                 </details>
               </div>
             </div>
+            <p
+              class="settings-v2-status"
+              id="ai-page-error"
+              role="alert"
+              data-state="error"
+              hidden
+            ></p>
             <!--
               AI 专家详情抽屉（原版 `Kn` + `_7e()`，`options_v2.js` @2379604 / @4326742）。
               结构照原版：dialog.settings-v2-drawer > mask + content-wrapper > panel
-              （header h2 + 关闭按钮 / body）；只读态（内置专家）显示
-              头像 + 名称 + 简介 + details + 「安装 / 卸载」按钮。
+              （header h2 + 关闭按钮 / body）。**正文全部由 JS 按原版 `HSt()` 装配**
+              （`mountAssistantDrawer()`）：只读态 = 头像 + 名称 + 简介 + details +
+              「安装 / 卸载」；可编辑态 = 身份段内联操作 + 字段段 + 网站规则表 + 开关组。
             -->
             <dialog
               class="settings-v2-drawer settings-v2-catalog-detail-drawer settings-v2-ai-assistant-detail"
@@ -1670,28 +1678,10 @@
                       <span class="settings-v2-drawer-close-icon" aria-hidden="true">×</span>
                     </button>
                   </header>
-                  <div class="settings-v2-drawer-body settings-v2-catalog-drawer-body">
-                    <div class="settings-v2-loading-area" id="ai-detail-loading" aria-busy="true">
-                      <p class="settings-v2-status" data-i18n="ui_a1e2b004">加载中...</p>
-                    </div>
-                    <div class="settings-v2-catalog-drawer-section" id="ai-detail-body" hidden>
-                      <div class="settings-v2-catalog-drawer-identity">
-                        <span class="settings-v2-catalog-avatar" id="ai-detail-avatar"></span>
-                        <span><strong id="ai-detail-name"></strong></span>
-                        <button
-                          type="button"
-                          class="settings-v2-action settings-v2-action--neutral settings-v2-action--compact settings-v2-ai-assistant-install"
-                          id="ai-detail-operate"
-                        ></button>
-                      </div>
-                      <p
-                        class="settings-v2-ai-assistant-description"
-                        id="ai-detail-description"
-                      ></p>
-                      <div class="settings-v2-ai-assistant-details" id="ai-detail-details"></div>
-                      <p class="settings-v2-status" id="ai-detail-status" role="alert" hidden></p>
-                    </div>
-                  </div>
+                  <div
+                    class="settings-v2-drawer-body settings-v2-catalog-drawer-body"
+                    id="ai-detail-body"
+                  ></div>
                 </div>
               </div>
             </dialog>
@@ -3682,19 +3672,21 @@
             hidden
           >
             <div class="settings-v2-drawer-mask" data-ie-close></div>
-            <div class="settings-v2-drawer-panel" role="dialog" aria-label="本地配置历史">
-              <header class="settings-v2-drawer-header">
-                <h2 data-i18n="ui_b2597e0a">本地配置历史</h2>
-                <button
-                  type="button"
-                  class="settings-v2-drawer-close"
-                  data-ie-close
-                  aria-label="关闭"
-                >
-                  ×
-                </button>
-              </header>
-              <div class="settings-v2-drawer-body" id="ie-history-list"></div>
+            <div class="settings-v2-drawer-content-wrapper">
+              <div class="settings-v2-drawer-panel" role="dialog" aria-label="本地配置历史">
+                <header class="settings-v2-drawer-header">
+                  <h2 data-i18n="ui_b2597e0a">本地配置历史</h2>
+                  <button
+                    type="button"
+                    class="settings-v2-drawer-close"
+                    data-ie-close
+                    aria-label="关闭"
+                  >
+                    ×
+                  </button>
+                </header>
+                <div class="settings-v2-drawer-body" id="ie-history-list"></div>
+              </div>
             </div>
           </div>
 
@@ -3705,20 +3697,22 @@
             hidden
           >
             <div class="settings-v2-drawer-mask" data-ie-close></div>
-            <div class="settings-v2-drawer-panel" role="dialog" aria-label="当前配置预览">
-              <header class="settings-v2-drawer-header">
-                <h2 data-i18n="ui_0354fca2">当前配置预览</h2>
-                <button
-                  type="button"
-                  class="settings-v2-drawer-close"
-                  data-ie-close
-                  aria-label="关闭"
-                >
-                  ×
-                </button>
-              </header>
-              <div class="settings-v2-drawer-body">
-                <pre class="settings-v2-import-export-preview" id="ie-preview-body"></pre>
+            <div class="settings-v2-drawer-content-wrapper">
+              <div class="settings-v2-drawer-panel" role="dialog" aria-label="当前配置预览">
+                <header class="settings-v2-drawer-header">
+                  <h2 data-i18n="ui_0354fca2">当前配置预览</h2>
+                  <button
+                    type="button"
+                    class="settings-v2-drawer-close"
+                    data-ie-close
+                    aria-label="关闭"
+                  >
+                    ×
+                  </button>
+                </header>
+                <div class="settings-v2-drawer-body">
+                  <pre class="settings-v2-import-export-preview" id="ie-preview-body"></pre>
+                </div>
               </div>
             </div>
           </div>

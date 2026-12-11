@@ -135,7 +135,8 @@
 - **配置项**：语言对、服务配置、站点规则、术语库、主题样式
 - **UI**：popup、options（**不含 side panel**，见 §3.2）
   - 界面文案走 **Chrome 扩展 i18n**（`chrome.i18n.getMessage`），跟随浏览器语言：
-    本项目**自有**中/英两套文案（177 条）在 `tools/i18n-source.json`，由
+    本项目**自有**中/英两套文案（**630 个文案键** = 中英各 630 条 = 1260 条文案）在
+    `tools/i18n-source.json`，由
     `scripts/sync-locales.mjs` 派生 22 语言 `_locales/`；zh_* 用中文、其余用英文
     （等价 `default_locale=en` 回退）。**原版 `locales.json` 第三方素材不搬运**
     （§A.1 / §A.5）。`npm run verify:i18n` 保证 22 语言键集合与代码引用一致。
@@ -537,19 +538,24 @@ zod 提供运行时校验，并用 `z.infer` **反推 TypeScript 类型**，使 
 
 ```
 dependencies:                    （运行时依赖，会被打进 bundle）
-  zod ^4.6.7
+  zod ^4.6.7                   @mozilla/readability ^0.6.0
 
 devDependencies:                 （仅构建/测试期使用）
-  @types/chrome ^0.3.6      esbuild ^0.25.12        fake-indexeddb ^6.2.6
-  jsdom ^30.1.3             puppeteer-core ^25.14.0  simple-icons ^16.35.0
-  @types/node ^24.19.2      typescript ^5.9.3
+  @eslint/js ^9.39.5           @types/chrome ^0.3.6      @types/node ^24.19.2
+  esbuild ^0.25.12             eslint ^9.39.4             eslint-config-prettier ^10.1.8
+  fake-indexeddb ^6.2.6        globals ^16.5.0            jsdom ^30.1.3
+  prettier ^3.10.0              puppeteer-core ^25.14.0    simple-icons ^16.35.0
+  typescript ^5.9.3             typescript-eslint ^8.72.2
 ```
 
 > `zod` 放在 `dependencies` 而非 `devDependencies`：配置校验是运行时行为，
 > zod 会被 esbuild 打进 bundle，属于真实运行时依赖。
+> `@mozilla/readability` 同理（正文抽取在 content 侧运行时使用）。
 >
-> `package.json` 中的 `scripts`（build / watch / typecheck / test / clean）
-> 目前指向尚未创建的 `scripts/build.mjs`，将在实现阶段补齐。
+> ⚠️ **2026-12-11 更正**：原文写「`scripts` 目前指向**尚未创建**的 `scripts/build.mjs`，
+> 将在实现阶段补齐」—— **已过时**：`scripts/build.mjs` **早已存在**，
+> `package.json` 的 `scripts` 现有 **37** 个（含 lint / format / 13 步 `check` 门禁
+> 与各 `verify:` / `audit:` 子门禁）。本节依赖清单**按 `package.json` 现状重列**。
 
 ---
 
@@ -568,7 +574,9 @@ devDependencies:                 （仅构建/测试期使用）
    - `docs/process/COMPARISON.md` —— 对比测试规范
 
    **经审阅确认后才写代码**
-   → **当前状态：DESIGN 与辅助文档已就绪，等待评审定稿**
+   → **当前状态（2026-12-11）**：**已过评审并全面实施**（v0.0.1 ~ v0.0.430）。
+   设置页 **10/10 页**全量复刻完毕（「AI 专家」页收口见 ALIGNMENT F-349~F-351）。
+   下文的「待评审」措辞是**建档时期（v0.0.x 起步）**的流程描述，保留原样只为可追溯。
 
 3. **实现**：按设计分模块实现；涉及原插件具体行为时先取 REA 证据，并把证据指针写入代码注释
 
@@ -595,7 +603,13 @@ devDependencies:                 （仅构建/测试期使用）
 - **开发过程中：以 Edge 为主**进行全部验证
 - **最终收尾：Edge + Chrome 一起跑一遍**完整对比
 
-> 本机可用：`/usr/bin/microsoft-edge` (155.0.4283.62)、`/usr/bin/google-chrome` (153.0.8010.36)、`xvfb-run`
+> ⚠️ **2026-12-11 更正**：下面的浏览器路径与版本是**建档时期（Linux 容器）**的记录，
+> **与本机（macOS）不符** —— 本机是
+> `/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge` 与
+> `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`（**无 `xvfb-run`**，
+> macOS 用 headed + `NO_SANDBOX=1`；Linux 才用 `xvfb-run -a`）。
+> 另注：**品牌版 Chrome 禁止 `--load-extension`** ⇒ 采集矩阵的 Chrome 侧
+> 需「人工加载扩展 + 采集器 `--attach` 接管」（步骤见 `docs/process/HANDOFF.md` §5.1）。
 
 ### 7.3 对比网址（至少覆盖这 4 个）
 
@@ -665,8 +679,8 @@ https://en.wikipedia.org/wiki/Translation
 > | Edge 加载 / manifest 权限   | ✅                                          | e2e 16/16；`manifest.json` 无 `webRequest` / `sidePanel` / `offscreen`                                                                                                                                                                                                                                                                                                                     |
 > | 4 网址 × 4 组合完成整页翻译 | ✅ Edge 16/16 · Chrome 15/16                | **Edge 16/16 全绿**（2026-12-06 复采，含修好结构可比性门后的重采）；Chrome **15/16** —— 唯一未过的 `P4-C1` 经逐条核对是**维基捐赠横幅的动态插入差异**（两侧采集相隔 79 秒，`visible` 1175 vs 1143），非产品缺陷；且品牌版 Chrome 禁止加载未打包扩展（CLAUDE.md 已记录），**该组无法重采**。详见 ALIGNMENT v0.0.261                                                                         |
 > | 对比测试达到验收阈值        | ✅ **31/32 可确认达标**（1 组采集环境受限） | 详见下方「对比测试达标口径」。F-033 修好 P4-C3；Edge P4-C4 旧 ❌ 定案为**原版侧采集态波动**（F-034 降级态把 32 个标题元素从 DOM 摘掉，违反 DESIGN §8.1），按既有「不可比即重采」口径重采后全维度 0。阈值/归一化/比较器均未改（F-029）                                                                                                                                                      |
-> | 配置保真度                  | ✅                                          | `npm run verify:config`（170 项已声明比对、808 条规则、7 个提示词逐字、占位符全集、schema 可解析；未登记 0）                                                                                                                                                                                                                                                                               |
-> | 单测与 E2E                  | ✅ 单测 · ⚠️ E2E 环境受限                   | `npm run check` **2707/2707**（**13 步**门禁，2026-12-10 · v0.0.427）；`npm run test:performance` **4/4**、夹具 9/9。`npm run test:e2e` 真浏览器 **50/50** 是 2026-12 之前的结论 —— **本机品牌版浏览器禁止 `--load-extension`**（穷举确证，见 ALIGNMENT F-267），故 e2e 无法在本环境复跑；其等价覆盖由 3 组单测承担（`site-rules-*realdata` / `prefilter-parity` / `html-sanitize-xss`）。 |
+> | 配置保真度                  | ✅                                          | `npm run verify:config`（181 项已声明比对、808 条规则、7 个提示词逐字、占位符全集、schema 可解析；未登记 0）                                                                                                                                                                                                                                                                               |
+> | 单测与 E2E                  | ✅ 单测 · ⚠️ E2E 环境受限                   | `npm run check` **2734/2734**（**13 步**门禁，2026-12-11 · v0.0.430）；`npm run test:performance` **4/4**、夹具 9/9。`npm run test:e2e` 真浏览器 **50/50** 是 2026-12 之前的结论 —— **本机品牌版浏览器禁止 `--load-extension`**（穷举确证，见 ALIGNMENT F-267），故 e2e 无法在本环境复跑；其等价覆盖由 3 组单测承担（`site-rules-*realdata` / `prefilter-parity` / `html-sanitize-xss`）。 |
 > | Edge + Chrome 双浏览器      | ⚠️ Edge 16/16 · Chrome 15/16                | Edge 非接管全自动（全绿）；Chrome 人工加载 + `--attach` 采到 **15/16** —— 剩余 1 组是动态横幅差异且无法重采（品牌版限制）。**产品侧无缺陷**，见 v0.0.261                                                                                                                                                                                                                                   |
 > | 首屏翻译性能门槛            | ✅ 已实测                                   | ≤3 s（≤50 段）/ ≤30 s（1000 段）/ ≤500 ms（滚动）；2026-12-02 复测 3 次取中位数 **210 / 382 / 271 ms** 全绿（前一版 214/322/259 是旧基线）。详见 `docs/process/reports/PERFORMANCE-REPORT.md`                                                                                                                                                                                              |
 > | 无遥测 / 数据外发边界       | ✅                                          | `src/` 全量检索无 analytics / telemetry / sentry；密钥只存 `chrome.storage.local` 且不回显                                                                                                                                                                                                                                                                                                 |
@@ -761,7 +775,7 @@ https://en.wikipedia.org/wiki/Translation
 | 2026-11-10 | F-034 最终定案 | 剩余 Edge P4-C4 未达标是「原版 Edge 仅译文×Bing 覆盖度剧烈波动」（补采 429→107 段），非我方缺陷，非代码可修复 |
 | 2026-11-12 续 | F-034 定案作废 / F-033 修复 | 定位到仅译文 `collectSourceTextNodes(parts)` 漏收行内包装文本（F-033）同时造成 P4-C3 漏译 6 段与 P4-C4 的 31 段标题多译；改写 `collectSourceTextNodes(parts, container)` 遍历真实 root 子树后 P4-C3 ✅、P4-C4 多译 35→4。剩余 4 段为正文标题我方译了、原版未译的**标题覆盖差异**（我方更全），非 F-034 波动、非页面 DOM 不对称。阈值=0 按 F-029 不改，31/32 仍不判达标 |
 | 2026-11-13 | **F-034 复核翻案 / 结构可比性 / 32/32 结案** | 上一条的「标题覆盖差异」定性被双语 C2 取证**证伪**：四个标题两侧都译了（仅措辞不同）。真因是原版 Edge 仅译文×Bing 随机进入 classic-replacement 降级态，摘掉 32 个标题元素（可见块 1110→1076、标题 37→3），违反 DESIGN §8.1 ⇒ **该组数字不可比**。可比态下四维度全 0；「重采不可消除」作废。新增对称的采集质量门 `structurallyDeviantSide()` + `npm run verify:snapshot`（不改阈值/归一化/比较器，F-029）；Chrome 侧 8 组仅译文 ours 重采全 ✅。最终 **Chrome 16/16 + Edge 16/16 = 32/32 达标，硬目标 #29 结案** |
-| 2026-11-13 晚 | UI i18n / 行级 aria-invalid | 遗留项收尾，**不改翻译行为**：① 177 条 popup/options 可见文案抽成自有中/英文案源并派生 22 语言，`npm run verify:i18n` 进门禁（原版 4.18 MB `locales.json` 按 §A.1/§A.5 不搬运）；② SPEC §4.1 的错误「定位到具体条目」落到 DOM 行级 `aria-invalid`。改动只在 popup/options，32/32 快照结论不变 |
+| 2026-11-13 晚 | UI i18n / 行级 aria-invalid | 遗留项收尾，**不改翻译行为**：① popup/options 可见文案抽成自有中/英文案源并派生 22 语言，`npm run verify:i18n` 进门禁（原版 4.18 MB `locales.json` 按 §A.1/§A.5 不搬运）；② SPEC §4.1 的错误「定位到具体条目」落到 DOM 行级 `aria-invalid`。改动只在 popup/options，32/32 快照结论不变 |
 
 ---
 
@@ -856,7 +870,7 @@ node tools/walk-original-source.mjs --map       # 重新生成 6929 函数的分
 
 出厂配置真值在 `recovery-v1.35.4-unpack/original-1354/default_config.content.json`（当前基线）；
 v1.34.4 历史坐标见归档（`~/translator-agent-recovery-archive/`）。
-门禁：`npm run verify:config`（144 项声明、**808 条规则**、提示词逐字、占位符全集）与
+门禁：`npm run verify:config`（**181 项声明**、**808 条规则**、提示词逐字、占位符全集）与
 `npm run verify:parity`（零出现 / 死配置 / 未接线 / 白名单分母审计）。
 
 **我方源码行号同样是可追溯坐标**：`src/content/index.ts:1080/1181`、

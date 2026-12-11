@@ -185,17 +185,25 @@ describe('详情抽屉（原版 _7e）', () => {
 
     const drawer = document.getElementById('ai-detail-drawer') as HTMLDialogElement | null
     assert.ok(drawer, '应有详情抽屉')
-    assert.equal(document.getElementById('ai-detail-name')?.textContent, '维基专家')
+    const body = document.getElementById('ai-detail-body')
+    assert.ok(body, '应有抽屉正文容器')
     assert.equal(
-      document.getElementById('ai-detail-description')?.textContent,
+      body.querySelector('.settings-v2-catalog-drawer-identity strong')?.textContent,
+      '维基专家',
+    )
+    assert.equal(
+      body.querySelector('.settings-v2-ai-assistant-description')?.textContent,
       '面向维基百科的翻译策略',
     )
-    assert.equal(document.getElementById('ai-detail-details')?.textContent, '详情说明文本')
-    assert.ok(document.getElementById('ai-detail-operate'), '应有安装 / 卸载按钮')
+    assert.equal(
+      body.querySelector('.settings-v2-ai-assistant-details')?.textContent,
+      '详情说明文本',
+    )
+    assert.ok(body.querySelector('.settings-v2-ai-assistant-install'), '应有安装 / 卸载按钮')
   })
 
   it('`details` 不渲染 HTML（纯文本，避免远端注入）', async () => {
-    const details = document.getElementById('ai-detail-details')
+    const details = document.querySelector('#ai-detail-body .settings-v2-ai-assistant-details')
     assert.equal(details?.querySelector('script'), null)
     assert.equal(details?.querySelector('img'), null)
   })
