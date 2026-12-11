@@ -776,6 +776,7 @@ https://en.wikipedia.org/wiki/Translation
 | 2026-11-12 续 | F-034 定案作废 / F-033 修复 | 定位到仅译文 `collectSourceTextNodes(parts)` 漏收行内包装文本（F-033）同时造成 P4-C3 漏译 6 段与 P4-C4 的 31 段标题多译；改写 `collectSourceTextNodes(parts, container)` 遍历真实 root 子树后 P4-C3 ✅、P4-C4 多译 35→4。剩余 4 段为正文标题我方译了、原版未译的**标题覆盖差异**（我方更全），非 F-034 波动、非页面 DOM 不对称。阈值=0 按 F-029 不改，31/32 仍不判达标 |
 | 2026-11-13 | **F-034 复核翻案 / 结构可比性 / 32/32 结案** | 上一条的「标题覆盖差异」定性被双语 C2 取证**证伪**：四个标题两侧都译了（仅措辞不同）。真因是原版 Edge 仅译文×Bing 随机进入 classic-replacement 降级态，摘掉 32 个标题元素（可见块 1110→1076、标题 37→3），违反 DESIGN §8.1 ⇒ **该组数字不可比**。可比态下四维度全 0；「重采不可消除」作废。新增对称的采集质量门 `structurallyDeviantSide()` + `npm run verify:snapshot`（不改阈值/归一化/比较器，F-029）；Chrome 侧 8 组仅译文 ours 重采全 ✅。最终 **Chrome 16/16 + Edge 16/16 = 32/32 达标，硬目标 #29 结案** |
 | 2026-11-13 晚 | UI i18n / 行级 aria-invalid | 遗留项收尾，**不改翻译行为**：① popup/options 可见文案抽成自有中/英文案源并派生 22 语言，`npm run verify:i18n` 进门禁（原版 4.18 MB `locales.json` 按 §A.1/§A.5 不搬运）；② SPEC §4.1 的错误「定位到具体条目」落到 DOM 行级 `aria-invalid`。改动只在 popup/options，32/32 快照结论不变 |
+| 2026-12-11 | **F-353：原版副本版本错配根除 + 矩阵按 v1.35.4 重采** | 家目录 `~/translator-agent-original-plugin/` 实为 **v1.34.4**，而基线是 v1.35.4 ⇒ 采集器/走读/抓包/A-B 对比**各自硬编码**该路径，同一轮工作里一半工具读 v1.35.4、一半读 v1.34.4，**对比结论不可比却毫无报错**。已删除该副本，新增唯一解析入口 `tools/lib/original-plugin.mjs`（版本不符抛错 + 显式路径不回退）+ 门禁守卫 7 条。⇒ **F-349 那轮 16/16 是跟 v1.34.4 对拍的**（命令未设 `ORIGINAL_PLUGIN_PATH`），已用 **v1.35.4** 原版全量重采：**16 组全 ✅**（漏译/多译/落点），32 个结果文件同日同源、快照 HTML 未变 ⇒ **翻译质量结论不变**，达标证据更新为 `COMPARISON-REPORT-SNAPSHOT.md` 的 `## 2026-12-11 · chrome` 节 |
 
 ---
 
