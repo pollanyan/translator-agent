@@ -374,6 +374,21 @@ async function handleMessage(
       }
     }
 
+    case 'toggle:mask': {
+      // 「切换译文蒙层」（原版 `eI()` @4539567 / 快捷键 `k-mask`）。
+      // ⚠️ 必须转发给 content：页面上下文才有 DOM（原版把
+      // `toggleTranslationMask: eI` 挂在 content 暴露给 background 的 API 上，
+      // 见 `v4e({...})` @4562894）。
+      const tabId = await resolveTabId(message.payload, sender)
+      if (tabId === undefined) return fail('no_tab', '无法确定目标标签页')
+      try {
+        await chrome.tabs.sendMessage(tabId, { type: 'toggle:mask', payload: {} })
+        return ok({ toggled: true })
+      } catch {
+        return fail('content_unavailable', '内容脚本未就绪，无法在该页面执行此操作')
+      }
+    }
+
     case 'status:query': {
       const tabId = message.payload.tabId ?? sender.tab?.id
       if (tabId === undefined) return fail('no_tab', '无法确定目标标签页')
@@ -1397,10 +1412,19 @@ chrome.commands?.onCommand.addListener((command) => {
       // 原版语义：`Original` 态 ⇒ 改 `translationTheme`（mask/opacity）后重译；
       //             `Translated` 态 ⇒ 直接改根元素的
       //             `data-immersive-translate-root-translation-theme`。
-      // 模糊效果本身**已实现**（F-309：`src/styles/inject.css:117-172`），
-      // 缺的只是这条**运行时切换**命令 ⇒ 本项目暂不实现，明确不做事，
-      // 不能像此前那样误触发整页翻译。
-      console.warn('[background] 快捷键「切换翻译蒙层」：本项目未实现该运行时切换命令')
+      // 模糊效果本身**已实现**（F-309：`src/styles/inject.css:148-172`）。
+      //
+      // ⚠️ 2026-12-11（F-354）：本命令**已实现** —— 转发给 content 执行
+      // （原版把 `toggleTranslationMask: eI` 挂在 content 暴露给 background 的
+      // API 上，见 `v4e({...})` @4562894；页面上下文才有 DOM）。
+      try {
+        await chrome.tabs.sendMessage(tab.id, {
+          type: 'toggle:mask',
+          payload: {},
+        })
+      } catch {
+        // 页面未加载 / 无 content 脚本：忽略（与其它命令同策）
+      }
       return
     }
     if (command === 'translateInputBox') {

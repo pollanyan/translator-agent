@@ -27655,3 +27655,167 @@ P3-C3 0.2% / P3-C4 0.2% / P4-C1 0.7% / P4-C3 6.0% / P4-C4 10.9%，其余 0.0%。
 ⇒ **结论**：切到 v1.35.4 基线后我方翻译质量**未低于原版**，16/16 达标。
 F-349 那轮「跟旧原版对拍」的事实已由本轮实测**取代**，达标证据以本轮为准
 （`docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md` 的 `## 2026-12-11 · chrome` 节）。
+
+---
+
+## F-354 · 「切换译文蒙层」运行时命令（`k-mask`）实现（v0.0.432 · 2026-12-11）
+
+> 这是 F-351 留下的**最后一条待办**：「实现 `k-mask` 运行时切换（含补写根属性）」。
+> 本轮实现。
+
+### 1. 起因与旧定性
+
+账本（F-351 §7 复核）写的是：
+
+> ② 真正还缺的是**快捷键 `k-mask` 的运行时切换**（原版 `eI()`，`content_main.js` @4539567）：
+> 原版在 `Original` 态改配置重译、在 `Translated` 态直接改根元素的
+> `data-immersive-translate-root-translation-theme`。
+> 我方 `src/background/index.ts:1390` 对该命令**只打日志不做**，
+> 且**从未写过**那个根属性 ⇒ 由根属性驱动的那套 CSS（`inject.css:148-171`）
+> 在本项目里**是死规则**。
+
+⇒ 即「**规则在、效果不出**」的典型形态：那条命令点了没反应，
+且那 6 条根属性 CSS 规则永远不命中。
+
+### 2. 原版取证（`eI()` @4539567 逐字）
+
+```js
+async function eI(e){
+  let t = Ge();                                          // 当前页面上下文
+  if (Ut() === "Original") {                            // ← 未译
+    t = await Qt(nr(), {});
+    sD ||= (sD = t.state.translationTheme);              // 记住初始主题（只记一次）
+    let n = "mask";
+    t.state.translationTheme === "opacity" && (n = "opacity");
+    t = await Qt(nr(), { translationTheme: n });         // 用新主题重建上下文
+    await Fo(t, Sp(e, "config_change"));                // 触发重译
+  } else if (Ut() === "Translated") {                   // ← 已译
+    let n = "mask";
+    t?.state?.translationTheme === "opacity" && (n = "opacity");
+    let r = ls().filter(a => a.contentDocument?.body).map(a => a.contentDocument.body);
+    let i = [t.mainFrame, ...r];
+    let o = t?.state.translationTheme;
+    for (let a of i) {
+      let s = kne(a, Lp, true);
+      (o === "mask" || o === "opacity")
+        ? (s !== "none" ? ei(a, Lp, "none", true) : ei(a, Lp, n, true))
+        : (s !== "mask" && s !== "opacity" ? ei(a, Lp, n, true) : ei(a, Lp, "none", true));
+    }
+  }
+}
+```
+
+**标识符还原**（全部在本轮解出）：
+
+| 混淆名 | 真身 | 证据 |
+| :--- | :--- | :--- |
+| `eI` | `toggleTranslationMask` | `v4e({... toggleTranslationMask: eI ...})` @4562894（content 暴露给 background 的 API 表） |
+| `Ut()` | 当前页面状态 | `function Ut(){return g1}` @1298654；`g1` 由 `Mo(e)` 设置、`are(e)` 派发 `CustomEvent(jc)` |
+| `Ge()` | 当前页面上下文 | `function Ge(){return tre}` @1299396 |
+| `Fo(ctx, trigger)` | 翻译整页 | @4541008（内部 `a=await Qt(nr(),s)` 后走 `YEe`/`KEe` 渲染） |
+| `Qt(url, state)` | 重建页面上下文 | @4546628 |
+| `kne(e,t,true)` | `e.dataset[t]`（读） | @158417 附近 |
+| `ei(e,t,n,true)` | `e.dataset[t] = n`（写） | 同上 |
+| `Lp` | `\`${Ue}RootTranslationTheme\`` | @159478；`Ue = "immersiveTranslate"` @156780 |
+| `ea` | `"Root"` | @158417 |
+| `t.mainFrame` | `document.body` | `Xn()` @1463146 `mainFrame: document.body`（可被 `rule.mainFrameSelector` 覆盖） |
+
+**⚠️ 关键常量（差点解错）**：`Lp` 是 **`immersiveTranslateRootTranslationTheme`**
+（`${Ue}` 前缀完整拼上），**不是** `RootTranslationTheme`。
+浏览器把 dataset 键映射成属性名时会拆 camelCase 加连字符：
+
+- `immersiveTranslateRootTranslationTheme` ⇒ `data-immersive-translate-root-translation-theme` ✅（原版 CSS 用的就是它）
+- `RootTranslationTheme` ⇒ `data--root-translation-theme` ❌（多一个连字符，**原版 CSS 一条都命中不了**）
+
+⇒ 已写进单测（`tests/content/mask-toggle.test.ts`）用真实 DOM 断言映射结果。
+
+### 3. 两条路径的语义（必须都实现）
+
+| 页面状态 | 原版行为 | 副作用 | 我方实现 |
+| :--- | :--- | :--- | :--- |
+| `Original`（未译） | 改 `translationTheme` ⇒ 存配置 ⇒ **重译整页** | 落盘 + 重新请求翻译 | 写 `generalRule.translationTheme` ⇒ `translatePageSafe()` |
+| `Translated`（已译） | **不动配置**，直接改根元素 dataset | 仅 DOM，立即生效 | 写 `body.dataset[immersiveTranslateRootTranslationTheme]` |
+
+⇒ 只实现一条路径 = 行为只对一半。
+
+**状态判定**：原版 `Ut()` 返回 `"Original"` / `"Translated"`；本项目无同名状态机，
+用**页面上是否已有译文**判定（与 `reportStatus()` 的 `translated` 同源）：
+`state.renders.size > 0 || state.translated.size > 0` ⇒ 已译。
+
+**同源 iframe**：原版 `ls()` 取全部 iframe，用 `d1()` 过滤（`d1()` 逐字：同源判定 +
+要求 `contentDocument.body` 存在 + 排除浏览器注入的 iframe），再 map 成 body 列表。
+本项目复刻**同源 + 有 body** 两条判据（浏览器注入的判定依赖原版内部注入标记，
+本项目无对应物，且那种 iframe 也没有可写的 body）。
+
+### 4. 改动清单
+
+| 文件 | 改动 |
+| :--- | :--- |
+| `src/content/mask-toggle.ts` | **新增**：纯判定逻辑（目标主题、写入值、记住初始主题）+ 常量 |
+| `src/content/mask-toggle-dom.ts` | **新增**：DOM 侧（读写 dataset、同源 iframe 收集、逐 frame 写入） |
+| `src/content/index.ts` | `toggleTranslationMask()`（两条路径）；`toggle:mask` 消息分支；触摸手势 `touchShortcutsToggleTranslationMask` 改调同一函数（原版 `Pdt` 与快捷键**调用同一个 `eI()`**） |
+| `src/background/index.ts` | `toggle:mask` 消息 case；快捷键 `toggleTranslationMask` 分支改为**转发给 content**（原版也走 content：页面上下文才有 DOM） |
+| `src/shared/protocol/index.ts` | `toggleMaskPayloadSchema` + 消息类型 `toggle:mask` |
+| `tools/verify-mask-toggle.mjs` | **新增**：真机探针（computed style 验证） |
+| `tools/verify-mask-e2e.mjs` | **新增**：端到端探针（真实扩展 + 两条路径各一个标签页） |
+| `tests/content/mask-toggle.test.ts` | **新增** 13 条：判定分支 + dataset 键映射 + CSS 选择器一致性 |
+| `tests/content/mask-toggle-dom.test.ts` | **新增** 12 条：DOM 读写 / 同源过滤 / 连续切换 |
+
+⚠️ **CSS 未改** —— 那 6 条根属性规则 F-309 就已搬齐；本轮只是**让它们能命中**。
+
+### 5. 验证
+
+**真机探针**（`tools/verify-mask-toggle.mjs`，真实 Chrome + 本项目 `inject.css`）：
+
+| 根属性值 | computed `filter` | `border-radius` | `transition` |
+| :--- | :--- | :--- | :--- |
+| 未设 | `none` | `0px` | `all` |
+| `mask` | **`blur(5px)`** | `10px` | `filter 0.3s` |
+| `opacity` | **`opacity(0.1)`** | `10px` | `filter 0.3s` |
+| `none` | `none` | `0px` | `all` |
+
+⇒ 根属性那套 CSS **真的生效**（此前是死规则）。
+
+⚠️ **探针踩的两个坑（都已写进脚本注释）**：
+① 规则带 `transition: filter 0.3s` ⇒ 刚改属性时 computed filter 是**插值中**的
+`blur(0px)`（`none` 的等价值）⇒ **必须等过渡结束再读**；
+② `none` 兜底规则（特异性 30）只作用于**带 `-theme-mask-inner` 类**的元素，
+而根属性 `mask` 规则（特异性 20）作用于 `.immersive-translate-target-inner`
+⇒ 探针元素必须按原版的类名分层造，不能随手加类。
+
+**端到端（真实扩展 + 真实浏览器）**：`tools/verify-mask-e2e.mjs`
+（加载 `dist/` 到 Chrome for Testing，走「扩展页 → background → content」完整链路，
+用本地 OpenAI 兼容 mock 当引擎）—— **两条路径分别用两个标签页验证**：
+
+| 标签页 | 页面状态 | 期望 | 实测 |
+| :--- | :--- | :--- | :--- |
+| A | 未译 | `Original` 分支：改配置 | `storage` 里 `generalRule.translationTheme = "mask"` ✅；**且没写**根属性 ✅ |
+| B | 已译 | `Translated` 分支：写根属性 | `document.body` 的 `data-immersive-translate-root-translation-theme = "mask"` ✅ |
+
+⚠️ e2e 踩的三个坑（已写进脚本注释）：
+① **必须用 http:// 页面** —— content script 不注入 `data:` URL；
+② **页面要有 `<main>`** —— 出厂 `translationArea = "main"` ⇒ 没 `<main>` 整页不译
+（看起来像「命令没生效」）；
+③ **等译文真的出现** —— flush 有 250ms 攒批 + 引擎往返 ⇒ 固定 sleep 会漏判；
+④ 改配置要用 `config:set` **消息**，不要直接 `storage.local.set`（绕过 schema 校验）。
+⚠️ 另：**语义要点** —— 配置主题是 `mask` 时，原版的第一次按键是「**关掉**」
+（写 `none`）：因为 class 规则本身已经在模糊了，根属性 `none` 正是把那条
+class 规则压掉的「关」开关（`inject.css` 的 none 兜底）。
+
+**单测**：25 条全绿（判定分支 4 种组合 + 连续切换 + dataset 映射 + CSS 选择器一致性）。
+**门禁**：`npm run check` 13 步全绿，单测 **2766/2766**。
+
+**对比矩阵（改翻译行为 ⇒ 必须重跑）**：Chrome for Testing 131 · 快照口径 ·
+v1.35.4 原版 ⇒ **16 组全 ✅**（漏译 / 多译 / 落点三列全 0；
+P4-C1 原版侧 434/我方 483 段，多译 0、落点 0 ⇒ 属原版覆盖度差异非我方缺陷）。
+32 个结果文件 `capturedAt` 全为 2026-12-11（同一轮采集），
+快照 HTML mtime 仍为 2026-11-11（未变）⇒ 两侧加载逐字节相同 DOM。
+详见 `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md` 的 `## 2026-12-11 · chrome` 节。
+
+### 6. 遗留
+
+- 原版 `sD`（记住的初始主题）在本项目实现了，但原版的**使用点**
+  `RDe()`（`toggleTranslatePage` 快捷键 —— 「显示原文」时恢复初始主题）
+  在本项目**没有对应命令** ⇒ `maskToggleMemory.initialTheme` 目前只写不读。
+  已保留字段与函数，等对应命令落地时接线（不删：删了将来要重新取证）。
+- 原版 `Translated` 分支**不清除**根属性（还原原文后残留）⇒ 本项目保持一致。

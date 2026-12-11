@@ -101,18 +101,20 @@ F-351 提示词编辑器 `E7` + 文案/样式缺口归零）：原版 10 张设�
 （实测 `general-layout.ts` 的 12 处行号引用全部漂移而门禁全绿）。
 ⚠️ D2 **只能查越界**；行号仍在范围内但指错内容的，静态查不出，仍需人工复核。
 
-**当前待办（两条，均已登记）**：
+**当前待办（一条，已登记）**：
 
-1. **`k-mask` 运行时切换**（原版 `eI()`，`content_main.js` @4539567）：
-   `Original` 态改 `translationTheme` 后重译、`Translated` 态直接改根元素的
-   `data-immersive-translate-root-translation-theme`。我方 `src/background/index.ts:1390`
-   只打日志不做，且**从未写过**那个根属性 ⇒ 由根属性驱动的 CSS
-   （`src/styles/inject.css:148-171`）目前是**死规则**。
-   ⚠️ 模糊效果**本身早已实现**（F-309，`inject.css:117-172`，真机探针实测
-   `filter: blur(5px)` 生效）—— 旧的「模糊效果未实现」表述已作废。
-   ⚠️ 原版**无会员门控**（旧注释「属会员功能」是**错的**，已更正）。
-2. **`ai-assistant-rules.ts` / `ai-assistant-prompt.ts` 补单测**
+1. **`ai-assistant-rules.ts` / `ai-assistant-prompt.ts` 补单测**
    （c8 行覆盖 65.33 / 78.66，是全仓最低的两个文件）。
+
+✅ **`k-mask` 运行时切换已实现**（v0.0.432 · F-354）：原版 `eI()`（@4539567）的
+两条路径都实现了 —— `Original` 态改 `translationTheme` 后重译、
+`Translated` 态直接改根元素的 `data-immersive-translate-root-translation-theme`。
+⚠️ 记住 dataset 键是 **`immersiveTranslateRootTranslationTheme`**（原版 `Lp`），
+只写 `RootTranslationTheme` 会映射成 `data--root-translation-theme`
+⇒ 原版 CSS 一条都命中不了。
+真机探针 `tools/verify-mask-toggle.mjs` 实测 `mask` ⇒ `blur(5px)`、
+`opacity` ⇒ `opacity(0.1)`、`none` ⇒ `filter: none` ⇒ 那 6 条根属性规则
+不再是死规则。
 
 当前工作重心已从「翻译链路」转到**设置页 UI 逐页复刻**：基线升级到 v1.35.4 后，
 用 `tools/audit-options-vs-original.mjs` 逐页导出「卡片 → 行(标题/顺序/值)」自动 diff，

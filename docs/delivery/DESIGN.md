@@ -3651,6 +3651,41 @@ if (
 | `toggleTranslationMask`                  | 切换翻译蒙层         | —             | 原版未绑定                                                                       |
 | `toggleMouseHoverTranslateDirectly`      | 临时开关悬停直译     | —             | 原版未绑定                                                                       |
 
+### 13.1.1 `toggleTranslationMask`（切换译文蒙层）—— 两条路径（v0.0.432 · F-354）
+
+原版实现：`eI()`（`content_main.js` @4539567），由 content 暴露给 background
+（`v4e({... toggleTranslationMask: eI ...})` @4562894）⇒ **页面上下文才有 DOM**，
+故本项目也由 background **转发**给 content 执行。
+
+**按页面状态分两条路径**（缺一条 = 行为只对一半）：
+
+| 页面状态             | 原版                                          | 副作用              | 本项目                                                    |
+| :------------------- | :-------------------------------------------- | :------------------ | :-------------------------------------------------------- |
+| `Original`（未译）   | 改 `translationTheme` ⇒ 存配置 ⇒ **重译整页** | 落盘 + 重新请求翻译 | 写 `generalRule.translationTheme` ⇒ `translatePageSafe()` |
+| `Translated`（已译） | **不动配置**，直接改根元素 dataset            | 仅 DOM，立即生效    | 写 `body.dataset[immersiveTranslateRootTranslationTheme]` |
+
+- **目标主题 `n`**：`opacity` ⇒ `opacity`；否则 ⇒ `mask`。
+- **写入值**：当前开着就写 `none`、当前关着就写 `n`（每次写前重读该 frame 的当前值）。
+- **dataset 键** = `immersiveTranslateRootTranslationTheme`（原版 `Lp = \`${Ue}RootTranslationTheme\``）
+⇒ 浏览器映射成属性名 **`data-immersive-translate-root-translation-theme`** ⇒
+命中 `inject.css`里那 6 条根属性规则（F-309 已搬齐，此前是死规则）。
+⚠️ **不能只写`RootTranslationTheme`** ⇒ 会映射成 `data--root-translation-theme`
+  （多一个连字符）⇒ 一条规则都命中不了。
+- **同源 iframe**：原版 `ls()` + `d1()`（同源 + 有 `contentDocument.body`）逐 frame 写。
+- 触摸手势 `touchShortcutsToggleTranslationMask`（原版 `Pdt`）与快捷键
+  **调用同一个函数**（原版 `Pdt = () => { eI() }`）⇒ 本项目两条入口共用实现。
+- ⚠️ 原版 `eI()` 里**没有任何会员判定** —— 此前写「属会员功能」是错的，已更正。
+
+**验证**：
+
+- `tools/verify-mask-toggle.mjs`（真机 computed style）——
+  `mask` ⇒ `blur(5px)`、`opacity` ⇒ `opacity(0.1)`、`none` ⇒ `filter: none`。
+- `tools/verify-mask-e2e.mjs`（真实扩展 + 真实浏览器 + 本地 mock 引擎，端到端）——
+  未译标签页 ⇒ 改配置；已译标签页 ⇒ 写根属性。
+
+**语义要点**：配置主题是 `mask` 时，原版的第一次按键是「**关掉**」（写 `none`）——
+因为 class 规则本身已经在模糊了，根属性 `none` 正是把那条 class 规则压掉的「关」开关。
+
 > **保留 8 条**（2026-12-02 由 5 条补到 8 条）：「快捷键」页按原版渲染 3 组 9 行，
 > 每行都要有对应的 command 名才能在浏览器快捷键页绑定/生效；缺 3 条时那几行点了没反应。
 > 其余 14 条全部移除（属排除项），`toggleSidePanel` 不保留（本项目无 sidePanel 权限）。

@@ -226,6 +226,20 @@ export const toggleModePayloadSchema = z.object({
   tabId: z.number().int().optional(),
 })
 
+/**
+ * 切换译文蒙层（原版快捷键 `k-mask` / `toggleTranslationMask`）。
+ *
+ * 原版 `eI()`（`content_main.js` @4539567）按**页面状态**分两条路径：
+ * - `Original`（未译）⇒ 改 `translationTheme` 配置 ⇒ **重译整页**；
+ * - `Translated`（已译）⇒ **不动配置**，直接改根元素 dataset ⇒ 立即生效。
+ *
+ * 本消息由 background 转发给 content 执行（页面上下文才有 DOM）。
+ */
+export const toggleMaskPayloadSchema = z.object({
+  /** 目标标签页；省略则取当前活动标签页。 */
+  tabId: z.number().int().optional(),
+})
+
 /** 查询命中的站点规则。 */
 export const ruleMatchPayloadSchema = z.object({
   url: z.string(),
@@ -383,6 +397,7 @@ export const messageSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('interactive:action'), payload: interactivePayloadSchema }),
   z.object({ type: z.literal('toggle:mode'), payload: toggleModePayloadSchema }),
+  z.object({ type: z.literal('toggle:mask'), payload: toggleMaskPayloadSchema }),
   z.object({ type: z.literal('rule:match'), payload: ruleMatchPayloadSchema }),
   z.object({ type: z.literal('provider:list'), payload: providerListPayloadSchema }),
   z.object({ type: z.literal('provider:create'), payload: providerCreatePayloadSchema }),

@@ -5,7 +5,33 @@
 
 > ## ⚑ 当前状态（2026-12-11 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.431 · F-353）**：**原版副本版本错配已根除** —— 家目录那份
+> - **最新（v0.0.432 · F-354）**：**「切换译文蒙层」（`k-mask`）运行时命令已实现**
+>   —— F-351 留下的最后一条待办结清。
+>   **起因**：该命令此前**只打日志不做**（background 的 `toggleTranslationMask` 分支 +
+>   content 的触摸手势分支），且**从未写过**根属性 ⇒ F-309 搬来的那 6 条
+>   `data-immersive-translate-root-translation-theme` 规则在本项目里是**死规则**
+>   （规则在、效果不出）。
+>   **① 原版两条路径都实现了**（`eI()` @4539567）：`Original`（未译）⇒ 改
+>   `translationTheme` ⇒ **重译整页**；`Translated`（已译）⇒ **不动配置**、
+>   直接改根元素 dataset ⇒ 立即生效。缺一条 = 行为只对一半。
+>   **② 常量差点解错**：`Lp` 是 `immersiveTranslateRootTranslationTheme`
+>   （`${Ue}` 前缀完整拼上），**不是** `RootTranslationTheme` ——
+>   后者会映射成 `data--root-translation-theme`（多一个连字符）
+>   ⇒ 原版 CSS 一条都命中不了。已写进单测用真实 DOM 断言映射结果。
+>   **③ 状态判定**：原版 `Ut()` 返回 `"Original"`/`"Translated"`；本项目无同名
+>   状态机，用「页面上是否已有译文」判定（`state.renders.size > 0 ||
+>   state.translated.size > 0`）。
+>   **④ 同源 iframe**：原版 `ls()` + `d1()`（同源 + 有 `contentDocument.body`）
+>   逐 frame 写。
+>   **⑤ 触摸手势与快捷键共用实现**（原版 `Pdt = () => { eI() }`）。
+>   **⑥ 真机探针** `tools/verify-mask-toggle.mjs`：实测 `mask` ⇒ `blur(5px)`、
+>   `opacity` ⇒ `opacity(0.1)`、`none` ⇒ `filter: none` ⇒ 那 6 条规则不再是死规则。
+>   ⚠️ 探针踩的两个坑（已写进脚本注释）：① 规则带 `transition: filter 0.3s`
+>   ⇒ 刚改属性时 computed filter 是**插值中**的 `blur(0px)`，必须等过渡结束再读；
+>   ② `none` 兜底规则只作用于带 `-theme-mask-inner` 类的元素。
+>   详见 ALIGNMENT **F-354** 与 DESIGN §13.1.1。
+>
+> - **v0.0.431 · F-353**：**原版副本版本错配已根除** —— 家目录那份
 >   **v1.34.4** 副本（`~/translator-agent-original-plugin/`，43M）**已删除**，
 >   原版副本统一为仓库内 `recovery-v1.35.4-unpack/original-1354/`（v1.35.4）。
 >   **触发原因**：用户发现家目录那份是 v1.34.4。复核确认这不是「多留一份文件」，

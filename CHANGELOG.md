@@ -4,6 +4,45 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.432 — 2026-12-11
+
+「切换译文蒙层」（`k-mask`）运行时命令实现（F-354）—— F-351 留下的最后一条待办结清。
+
+- **起因**：该命令此前**只打日志不做**（background 的 `toggleTranslationMask` 分支 +
+  content 的触摸手势分支），且**从未写过**根属性 ⇒ F-309 搬来的那 6 条
+  `data-immersive-translate-root-translation-theme` 规则在本项目里是**死规则**
+  （规则在、效果不出 ⇒ 「按了没反应」）。
+- **原版两条路径都实现了**（`eI()` @4539567）：
+  - `Original`（未译）⇒ 改 `translationTheme` ⇒ 存配置 ⇒ **重译整页**；
+  - `Translated`（已译）⇒ **不动配置**，直接改根元素 dataset ⇒ 立即生效。
+  ⇒ 缺一条 = 行为只对一半。
+- **⚠️ 常量差点解错**：`Lp` 是 `immersiveTranslateRootTranslationTheme`
+  （`${Ue}` 前缀完整拼上），**不是** `RootTranslationTheme` ——
+  后者会映射成 `data--root-translation-theme`（多一个连字符）⇒ 原版 CSS 一条都命中不了。
+  已写进单测用真实 DOM 断言映射结果。
+- **状态判定**：原版 `Ut()` 返回 `"Original"`/`"Translated"`；本项目无同名状态机，
+  用「页面上是否已有译文」判定。
+- **同源 iframe**：原版 `ls()` + `d1()`（同源 + 有 `contentDocument.body`）逐 frame 写。
+- **触摸手势与快捷键共用实现**（原版 `Pdt = () => { eI() }`）。
+- **新增**：`src/content/mask-toggle.ts`（纯判定逻辑）、`src/content/mask-toggle-dom.ts`
+  （DOM 侧）、`tools/verify-mask-toggle.mjs`（真机探针）、`toggle:mask` 消息类型。
+- **真机验证**：`mask` ⇒ `blur(5px)`、`opacity` ⇒ `opacity(0.1)`、`none` ⇒ `filter: none`
+  ⇒ 那 6 条根属性规则**不再是死规则**。
+- **端到端验证**（`tools/verify-mask-e2e.mjs`，真实扩展 + 真实浏览器 + 本地 mock 引擎）：
+  ① 未译标签页 ⇒ 改配置 `generalRule.translationTheme = "mask"` 且**不**写根属性；
+  ② 已译标签页 ⇒ 写根属性 `data-immersive-translate-root-translation-theme = "mask"`。
+  ⚠️ 探针踩的两个坑（已写进脚本注释）：① 规则带 `transition: filter 0.3s`
+  ⇒ 刚改属性时 computed filter 是**插值中**的 `blur(0px)`，必须等过渡结束再读；
+  ② `none` 兜底规则只作用于带 `-theme-mask-inner` 类的元素。
+- **单测**：25 条（判定分支 4 种组合 + 连续切换 + dataset 映射 + CSS 选择器一致性）；
+  门禁 `npm run check` 13 步全绿，单测 **2766/2766**。
+- **对比矩阵**（改翻译行为 ⇒ 必须重跑）：Chrome for Testing 131 · 快照口径 ·
+  v1.35.4 原版 ⇒ **16 组全 ✅**（漏译 / 多译 / 落点三列全 0），
+  32 个结果文件同日同源、快照 HTML 未变。
+- ⚠️ 遗留：原版 `sD`（记住的初始主题）已实现但**只写不读** —— 原版的**使用点**
+  `RDe()`（`toggleTranslatePage` 快捷键）在本项目没有对应命令 ⇒ 等该命令落地时接线。
+  另：原版 `Translated` 分支**不清除**根属性（还原原文后残留）⇒ 本项目保持一致。
+
 ## 0.0.431 — 2026-12-11
 
 原版副本版本错配根除（F-353）：家目录 v1.34.4 副本删除 + 唯一解析入口。

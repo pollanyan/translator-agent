@@ -58,6 +58,12 @@ import { shouldSkipSegment } from './same-lang-filter.ts'
 import { matchLanguagePattern } from '../shared/languages.ts'
 import { additionalExcludeSelectorsForArea, excludeTagsForArea } from './scan-rule.ts'
 import { bindTouchShortcuts, type TouchBinding, type TouchCommand } from './touch-shortcuts.ts'
+import {
+  rememberInitialTheme,
+  resolveMaskTargetTheme,
+  type MaskToggleMemory,
+} from './mask-toggle.ts'
+import { applyRootThemeToggle } from './mask-toggle-dom.ts'
 import { transformPreTagNewLines } from './pre-newline.ts'
 import {
   createBlockJudge,
@@ -3219,6 +3225,73 @@ function cancelPageTranslation(): void {
   void reportStatus()
 }
 
+/**
+ * 「切换译文蒙层」（原版 `eI()` @4539567，快捷键 `k-mask`）。
+ *
+ * ## 原版两条路径（按页面状态分）
+ *
+ * | 页面状态 | 原版 | 本项目 |
+ * | :--- | :--- | :--- |
+ * | `Original`（未译） | 改 `translationTheme` ⇒ **重译整页** | 写 `generalRule.translationTheme` ⇒ 重新翻译 |
+ * | `Translated`（已译） | **不动配置**，直接改根元素 dataset | 写 `body.dataset.RootTranslationTheme` |
+ *
+ * ⚠️ 2026-12-11（F-354）：此前本项目对该命令**只打日志不做**
+ * （`src/background/index.ts` 的 `toggleTranslationMask` 分支）。
+ * 模糊效果本身早已实现（F-309 的 CSS），缺的只是这条**运行时切换**命令。
+ *
+ * ## 状态判定
+ *
+ * 原版 `Ut()` 返回 `"Original"` / `"Translated"`。本项目没有同名状态机，
+ * 用**页面上是否已有译文**判定（与 `reportStatus()` 的 `translated` 同源）：
+ * `state.renders.size > 0 || state.translated.size > 0` ⇒ 已译。
+ *
+ * ⚠️ 原版 `sD`（记住的初始主题）**只在 `Original` 分支用**，用于
+ * `RDe()`（`toggleTranslatePage`）把主题恢复成初始值。我们同样保留。
+ */
+const maskToggleMemory: MaskToggleMemory = { initialTheme: null }
+
+async function toggleTranslationMask(): Promise<void> {
+  const settings = state.settings
+  const hasTranslation = state.renders.size > 0 || state.translated.size > 0
+
+  if (!hasTranslation) {
+    // ── 原版 `Original` 分支 ────────────────────────────────────────
+    // `t = await Qt(nr(), {})` ⇒ 重新解析当前页面上下文（拿生效主题）
+    const currentTheme = settings ? effectiveTranslationTheme(settings) : 'none'
+    // `sD ||= t.state.translationTheme` —— 记住初始主题（只记一次）
+    rememberInitialTheme(maskToggleMemory, currentTheme)
+    // `n = "mask"`；当前是 opacity 时用 opacity
+    const target = resolveMaskTargetTheme(currentTheme)
+    // `t = await Qt(nr(), { translationTheme: n })` ⇒ 用新主题重建上下文
+    // `await Fo(t, Sp(e, "config_change"))` ⇒ 触发重译
+    if (settings) {
+      const next = { ...settings.generalRule, translationTheme: target }
+      try {
+        const response = await chrome.runtime.sendMessage({
+          type: 'config:set',
+          payload: { patch: { generalRule: next } },
+        })
+        const result = response as { ok?: boolean; error?: string } | undefined
+        if (!result?.ok) {
+          console.warn(`[content] 切换译文蒙层失败：${result?.error ?? '未知错误'}`)
+          return
+        }
+      } catch (error) {
+        console.warn('[content] 切换译文蒙层失败：配置写入异常', error)
+        return
+      }
+    }
+    // 重译整页（配置已变 ⇒ `translatePage()` 会重读）
+    translatePageSafe({})
+    return
+  }
+
+  // ── 原版 `Translated` 分支 ─────────────────────────────────────────
+  // 只改 DOM，不动配置 ⇒ 立即生效，不重新请求翻译。
+  const configuredTheme = settings ? effectiveTranslationTheme(settings) : 'none'
+  applyRootThemeToggle(configuredTheme)
+}
+
 /** 消息监听（来自 background 的指令）。 */
 /**
  * 设置扩展图标的 ✅ 角标（原版 `vb(text)` @`content_main.js:1325280`）。
@@ -3322,6 +3395,13 @@ chrome.runtime.onMessage.addListener((raw) => {
           switchMode(mode)
         }
       }
+      return false
+    }
+    // 「切换译文蒙层」（原版 `eI()` @4539567 / 快捷键 `k-mask`）。
+    // ⚠️ 必须走 content：页面上下文才有 DOM（原版把 `toggleTranslationMask: eI`
+    // 挂在 content 暴露给 background 的 API 上，见 `v4e({...})` @4562894）。
+    case 'toggle:mask': {
+      void toggleTranslationMask()
       return false
     }
     // 原版 `toggleEnableEditTranslation` / `getEnableEditTranslationState`
@@ -3567,14 +3647,13 @@ function runTouchCommand(command: TouchCommand): void {
     case 'touchShortcutsToggleTranslationMask':
       // 原版 `Pdt = () => { eI() }`：切换译文模糊（学习模式）。
       // ⚠️ 2026-12-11（F-351 复核）更正本注释此前的事实错误：
-      // **模糊效果本身早已实现**（F-309，`src/styles/inject.css:117-172`：
+      // **模糊效果本身早已实现**（F-309，`src/styles/inject.css:148-172`：
       // `[imt-state='dual'] .immersive-translate-target-translation-theme-mask-inner
       // { filter: blur(5px) !important }`）—— 此前写「未实现模糊效果」是**错的**。
-      // 真正没做的是这条**运行时切换命令**（原版 `eI()`：`Original` 态改配置重译、
-      // `Translated` 态直接改根元素的 `data-immersive-translate-root-translation-theme`）。
-      // 且出厂该手势为 `touchShortcutsOff` ⇒ 正常配置下不会走到这里。
-      // 真走到时明确打日志，不假装成功（不留「点了没反应」的假象）。
-      console.warn('[content] 触摸「切换译文模糊」：本项目未实现该运行时切换命令')
+      // ⚠️ 2026-12-11（F-354）：这条**运行时切换命令现已实现**（见
+      // `toggleTranslationMask()`）—— 原版 `Pdt` 与快捷键 `k-mask`
+      // **调用的是同一个函数 `eI()`**，故两条入口共用同一实现。
+      void toggleTranslationMask()
       return
     case 'touchShortcutsToggleTranslatePageOnlyTranslation': {
       // 原版 `Ldt = () => { tI() }`：在 dialect/仅译文之间切换。
