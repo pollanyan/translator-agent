@@ -20,6 +20,7 @@
  * - 跨域 iframe 从父页读不到 contentDocument，须用 chrome.scripting.executeScript({allFrames})。
  */
 import puppeteer from 'puppeteer-core'
+import { resolveOriginalPluginDir } from './lib/original-plugin.mjs'
 
 const SIDE = process.env.MT_COMPARE_SIDE || 'ours'
 const KEY = process.env.MM_API_KEY
@@ -27,9 +28,7 @@ const ENDPOINT = process.env.MM_ENDPOINT
 const MODEL = process.env.MM_MODEL
 const ROOT =
   process.env.MT_EXT_PATH ||
-  (SIDE === 'original'
-    ? '/Users/yanbl/translator-agent-original-plugin'
-    : '/Users/yanbl/work/translator-agent/dist')
+  (SIDE === 'original' ? resolveOriginalPluginDir() : '/Users/yanbl/work/translator-agent/dist')
 const EXEC = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
 
 const browser = await puppeteer.launch({

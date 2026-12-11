@@ -20,12 +20,11 @@
 
 import { createServer } from 'node:http'
 import { existsSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import puppeteer from 'puppeteer-core'
+import { resolveOriginalPluginDir } from './lib/original-plugin.mjs'
 
-const ORIGINAL_PATH =
-  process.env.ORIGINAL_PLUGIN_PATH ?? join(homedir(), 'translator-agent-original-plugin')
+const ORIGINAL_PATH = resolveOriginalPluginDir()
 const EDGE = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
 
 function arg(name, fallback) {

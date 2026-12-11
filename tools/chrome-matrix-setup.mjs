@@ -14,32 +14,35 @@
  *   CDP_URL=http://127.0.0.1:9222 node tools/chrome-matrix-setup.mjs
  *
  * 做的事：
- *  1. 若 `~/translator-agent-original-plugin` 不存在，从 Chrome 商店更新端点
- *     取 CRX（固定 id `bpoadfkcbjbfhfodiogcnhhhpibjhbnh`）并解包到该目录，
- *     跳过 `_metadata`，校验 manifest.version === 1.34.4；
+ *  1. 若仓库内 `recovery-v1.35.4-unpack/original-1354/` 不存在，从 Chrome 商店
+ *     更新端点取 CRX（固定 id `bpoadfkcbjbfhfodiogcnhhhpibjhbnh`）并解包到该目录，
+ *     跳过 `_metadata`，校验 manifest.version === 1.35.4；
  *  2. 连接 CDP 检查两个扩展是否**已通过 chrome://extensions 人工加载**；
  *     缺失时打印需要选择的目录（不假装自动装成功）；
- *  3. 校验原版版本 = 1.34.4，并打印接下来该跑的采集命令。
+ *  3. 校验原版版本 = 1.35.4，并打印接下来该跑的采集命令。
+ *
+ * ⚠️ 2026-12-11（F-353）：解包目标从家目录 `~/translator-agent-original-plugin/`
+ * （实际是 v1.34.4）改为仓库内 `recovery-v1.35.4-unpack/original-1354/`，
+ * 与其它工具读同一份基线副本。
  *
  * ⚠️ Chrome Web Store 版原版的 id 与 Linux/Edge 安装目录里的
  * `amkbmndfnliijdhojkpoglbnaaahippg` **不同**，别按旧 id 找。
- * 解包产物只放在本机家目录，不入库（与项目「不搬运原插件产物」的口径一致）。
+ * 解包产物只放在本机（不入库，与项目「不搬运原插件产物」的口径一致）。
  */
 
 import puppeteer from 'puppeteer-core'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
-import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { BASELINE_VERSION, REPO_ORIGINAL_DIR } from './lib/original-plugin.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = join(ROOT, 'dist')
-const ORIGINAL = join(homedir(), 'translator-agent-original-plugin')
+const ORIGINAL = REPO_ORIGINAL_DIR
 const CDP = process.env.CDP_URL ?? 'http://[::1]:9222'
 const STORE_ID = 'bpoadfkcbjbfhfodiogcnhhhpibjhbnh'
-const BASELINE_VERSION = '1.34.4'
 
 /** 家目录里没有原版副本时，直接从商店更新端点下载 CRX 并解包。 */
 function ensureOriginalDirectory() {

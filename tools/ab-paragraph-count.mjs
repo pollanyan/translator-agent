@@ -28,6 +28,7 @@
  *   - 新版：从 SW 发 `translate:start`。
  */
 import puppeteer from 'puppeteer-core'
+import { resolveOriginalPluginDir } from './lib/original-plugin.mjs'
 
 const argv = process.argv.slice(2)
 const arg = (name, fallback) => {
@@ -42,7 +43,7 @@ const DURATION = Number(arg('duration', '45'))
 const POLL = Number(arg('poll', '700'))
 const TARGET = arg('target', 'zh-CN')
 const SERVICE = arg('service', 'google')
-const ORIGINAL_PATH = arg('original', '/Users/yanbl/translator-agent-original-plugin')
+const ORIGINAL_PATH = arg('original', resolveOriginalPluginDir())
 const OURS_PATH = arg('ext', arg('ours', '/Users/yanbl/work/translator-agent/dist'))
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))

@@ -14,16 +14,15 @@
  *   node tools/walk-original-source.mjs --map                 # 生成分类地图到 docs/
  *   node tools/walk-original-source.mjs --stats               # 统计
  *
- * 环境变量：ORIGINAL_PLUGIN_PATH（默认 ~/translator-agent-original-plugin）
+ * 环境变量：ORIGINAL_PLUGIN_PATH（默认：仓库内 recovery-v1.35.4-unpack/original-1354）
  */
 
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { homedir } from 'node:os'
+import { resolveOriginalPluginDir } from './lib/original-plugin.mjs'
 
 const root = resolve(import.meta.dirname, '..')
-const originalDir =
-  process.env.ORIGINAL_PLUGIN_PATH || join(homedir(), 'translator-agent-original-plugin')
+const originalDir = resolveOriginalPluginDir()
 const sourcePath = join(originalDir, 'content_main.js')
 
 const args = Object.fromEntries(
@@ -204,10 +203,10 @@ async function main() {
       `// ---- ${fn.name} @${fn.start} (${fn.length}B) params=(${fn.params}) ----\n` +
       `function ${fn.name}(${fn.params}) {${fn.body}}\n`
     const indexLines = [
-      '# v1.34.4 `content_main.js` 可读函数副本',
+      '# v1.35.4 `content_main.js` 可读函数副本',
       '',
       '> 生成：`node tools/walk-original-source.mjs --export`',
-      '> 来源：本机 `~/translator-agent-original-plugin/content_main.js`（v1.34.4，' +
+      '> 来源：仓库 `recovery-v1.35.4-unpack/original-1354/content_main.js`（v1.35.4，' +
         `${source.length} 字符）`,
       '> ⚠️ 不是 wakaru ESM 解包（CLI 在本环境不可用），而是**函数级切分副本**：',
       '> 保留原版函数体与变量名，按语义分类组织，带偏移可回查。',

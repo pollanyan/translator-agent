@@ -76,31 +76,39 @@ function ours(fnName: string): string {
 const CASES: [string, string, string[], string[]][] = [
   // ⚠️ 特征片段**不含引号**：原版用双引号、我方用单引号，
   // 去空白后仍不同 ⇒ 只钉「判定逻辑」（方法名 + 比较式），不钉字符串字面量的引号风格。
+  //
+  // ⚠️ 2026-12-11（F-353）：原版函数名随版本漂移 —— 本表原先写的是
+  // **v1.34.4** 的名字（`Pee`/`kee`/`Lee`/`Iee`/`Dee`/`Nee`/`F0`/`$Ne`）。
+  // 切到 v1.35.4 基线后这些名字指向**完全不相干**的函数（例如 v1.35.4 的
+  // `Pee` 是 `new Error` 构造器、`Nee` 是 `matchMedia` 包装）⇒ 断言会
+  // 「缺片段」失败，或更糟：**比对到错误的函数却通过**。
+  // 现按 v1.35.4 `content_main.js` 逐个重新定位（offset 见下），
+  // 且每个 needle 都对**该函数自己的实现**成立。
   [
     'isMentionOnly',
-    'Pee',
+    'Ene', // @1292192：e.startsWith("@") && e.indexOf(" ")===-1
     ['startsWith(', 'indexOf(', '===-1'],
     ['startsWith(', 'indexOf(', '=== -1'],
   ],
   [
     'isUrlOnly',
-    'kee',
+    'Cne', // @1291782：includes("://") && !includes(" ") && length<512 && new URL(e)
     ['includes(', 'length<512', 'new URL('],
     ['includes(', 'length < 512', 'new URL('],
   ],
   [
     'isHashtagOnly',
-    'Lee',
+    'Ane', // @1292052：startsWith("#") && split("#").length>2 && indexOf(" ")===-1
     ['startsWith(', 'split(', 'length>2', 'indexOf(', '===-1'],
     ['startsWith(', 'split(', 'length > 2', 'indexOf(', '=== -1'],
   ],
-  ['isEmailOnly', 'Iee', ['[a-zA-Z0-9._-]+@', '[a-zA-Z]{2,4}$'], ['EMAIL.test']],
-  ['isDigitsPunctOnly', 'Dee', ['[_\\d:\\-+\\.。，,% ]+$'], ['DIGITS_PUNCT_CN.test']],
-  ['isAscii', 'Nee', ['charCodeAt(', '>127'], ['charCodeAt(', '> 127']],
+  ['isEmailOnly', 'wne', ['[a-zA-Z0-9._-]+@', '[a-zA-Z]{2,4}$'], ['EMAIL.test']], // @1291908
+  ['isDigitsPunctOnly', 'Mne', ['[_\\d:\\-+\\.。，,% ]+$'], ['DIGITS_PUNCT_CN.test']], // @1291994
+  ['isAscii', 'Sne', ['charCodeAt(', '>127'], ['charCodeAt(', '> 127']], // @1291698
   [
     'f0',
-    'F0',
-    ['!Nee(', 'r.length>=n', 'r.length>=t'],
+    'c1', // @1291466：!Sne(r)&&r.length>=n||r.length>=t
+    ['!Sne(', 'r.length>=n', 'r.length>=t'],
     ['!isAscii(trimmed)', 'trimmed.length >= minWordCount', 'trimmed.length >= minTextCount'],
   ],
 ]
@@ -121,8 +129,10 @@ describe('段落判定谓词 ↔ 原版逐字对账', () => {
   }
 
   it('emoji 正则的 Unicode 范围与原版一致', { skip: !available }, () => {
-    const body = originalBody('$Ne')
-    assert.ok(body, '原版 $Ne 未取到')
+    // ⚠️ 2026-12-11（F-353）：原版函数名由 v1.34.4 的 `$Ne` 变为 v1.35.4 的 `HGe`
+    // （@1391430：/^[\u{1f300}-\u{1f5ff}…]+$/ug.test(e)）。
+    const body = originalBody('HGe')
+    assert.ok(body, '原版 HGe 未取到')
     // 原版函数体形如 `/^[<范围>]+$/.test(e)`
     const m = /\[([\s\S]*?)\]\+/.exec(body)
     assert.ok(m, '原版 emoji 正则未找到')

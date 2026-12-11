@@ -845,7 +845,9 @@ https://en.wikipedia.org/wiki/Translation
 
 其它约束：
 
-- 原版出厂配置与 `~/translator-agent-original-plugin/default_config*.json` 逐字节一致，可重建；
+- 原版出厂配置与 `recovery-v1.35.4-unpack/original-1354/default_config*.json` 逐字节一致，可重建；
+  ⚠️ 家目录那份 **v1.34.4** 副本已于 2026-12-11（F-353）删除 —— 它与基线不同版本，
+  会让工具各读各的、结论不可比（详见 `docs/process/ALIGNMENT-ORIGINAL.md` F-353）。
   但 `trigram/` 的插桩取证需要真实浏览器扩展重跑，重建成本最高（脚本随归档一同保存）。
 - 源码注释里的 v1.34.4 坐标（`content_main/entry.js:18094` 之类）**保留原样**：
   v1.35.4 模块名已全部漂移，改写等于伪造证据。

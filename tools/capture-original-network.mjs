@@ -25,21 +25,17 @@ import { createServer } from 'node:http'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import puppeteer from 'puppeteer-core'
+import { resolveOriginalPluginDir } from './lib/original-plugin.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 /**
- * 原版插件路径：优先 `ORIGINAL_PLUGIN_PATH`，否则 macOS 的 CRX 解包目录，
- * 再退回旧的 Linux 安装目录（保持历史行为）。
+ * 原版插件路径：**只认当前基线 v1.35.4**（版本不符直接抛错）。
+ * 2026-12-11（F-353）：此前默认读家目录的 v1.34.4 副本 ⇒ 抓包结论可能
+ * 来自旧版本；家目录副本已删除。
  */
-const ORIGINAL_PATH =
-  process.env.ORIGINAL_PLUGIN_PATH ??
-  [
-    join(homedir(), 'translator-agent-original-plugin'),
-    '/home/yanbaoliang/.config/microsoft-edge/Default/Extensions/amkbmndfnliijdhojkpoglbnaaahippg/1.34.4_0',
-  ].find((path) => existsSync(path))
+const ORIGINAL_PATH = resolveOriginalPluginDir()
 // `OUR_EXTENSION_PATH` 指向 `BUILD_OUT_DIR` 产出的独立扩展目录，用于
 // 采集长任务期间的离线 A/B；默认仍是主 `dist/`。
 const OUR_PATH = process.env.OUR_EXTENSION_PATH ?? join(root, 'dist')

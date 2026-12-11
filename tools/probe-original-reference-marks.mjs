@@ -17,10 +17,10 @@
  * 用法：node tools/probe-original-reference-marks.mjs [--seconds=60]
  */
 import puppeteer from 'puppeteer-core'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { resolveOriginalPluginDir } from './lib/original-plugin.mjs'
 
-const ORIGINAL = join(homedir(), 'translator-agent-original-plugin')
+const ORIGINAL = resolveOriginalPluginDir()
 const DIST = join(process.cwd(), 'dist')
 const URL_ = 'https://en.wikipedia.org/wiki/Translation'
 const EDGE = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'

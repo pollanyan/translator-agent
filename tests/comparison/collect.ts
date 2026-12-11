@@ -19,6 +19,7 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import puppeteer, { type Browser, type Page, type Target, type WebWorker } from 'puppeteer-core'
+import { resolveOriginalPluginDir } from '../../tools/lib/original-plugin.mjs'
 
 const execFileAsync = promisify(execFile)
 
@@ -28,14 +29,15 @@ interface CDPClient {
   send(method: string, params?: Record<string, unknown>): Promise<unknown>
 }
 
-const LINUX_ORIGINAL_PATH =
-  '/home/yanbaoliang/.config/microsoft-edge/Default/Extensions/amkbmndfnliijdhojkpoglbnaaahippg/1.34.4_0'
-/** macOS 上把原版插件解包到 ~/translator-agent-original-plugin（实测路径）。 */
-const MACOS_ORIGINAL_PATH = join(homedir(), 'translator-agent-original-plugin')
-export const ORIGINAL_PATH =
-  process.env.ORIGINAL_PLUGIN_PATH ??
-  [MACOS_ORIGINAL_PATH, LINUX_ORIGINAL_PATH].find((p) => existsSync(p)) ??
-  LINUX_ORIGINAL_PATH
+/**
+ * 原版插件目录（逆向来源，不作再分发）。
+ *
+ * ⚠️ 2026-12-11（F-353）：此前默认读 `~/translator-agent-original-plugin/`
+ * —— 那是 **v1.34.4**，而基线早已是 **v1.35.4** ⇒ 采集时可能在跟旧原版对拍，
+ * 结论不可比。家目录副本已删除；现在**只认当前基线**，版本不符直接抛错。
+ * 解析逻辑集中在 `tools/lib/original-plugin.mjs`，避免各处再各写一份。
+ */
+export const ORIGINAL_PATH = resolveOriginalPluginDir()
 
 export type Side = 'original' | 'ours'
 export type Engine = 'google' | 'bing'

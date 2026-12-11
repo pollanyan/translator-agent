@@ -392,8 +392,11 @@ MV3 硬约束：content script 与 service worker 必须产出为**单文件、�
     旧记录里的 153 与 156 都是同一限制的不同版本实测）—— Chrome 侧需「人工加载扩展 +
     采集器 `--attach` 接管」，步骤见 `docs/process/HANDOFF.md` §5.1。
 - **逆向解包**：`wakaru` 1.14.0 已全局安装（`wakaru unpack --help`）。
-- **本机原插件副本**：`~/translator-agent-original-plugin/`（v1.34.4，8 个 bundle，42M），
-  是 `walk-original-source.mjs` 的源；两个 `original-default-config*.json` 与它逐字节一致。
+- **原插件副本 = 仓库内 `recovery-v1.35.4-unpack/original-1354/`**（v1.35.4，52M）。
+  ⚠️ **2026-12-11（F-353）**：家目录副本 `~/translator-agent-original-plugin/` 实为
+  **v1.34.4**，而基线早已升到 v1.35.4 ⇒ 采集器 / 走读 / 抓包 / A-B 对比各读各的版本、
+  结论不可比。该副本**已删除**，并由 `tools/lib/original-plugin.mjs` 统一解析
+  （版本不符直接抛错，显式指定的路径不静默回退）。
   历史记录里的 Linux 路径 `/home/yanbaoliang/.config/microsoft-edge/.../1.34.4_0` 是原始逆向来源，
   已不在本机，**不作再分发**。
 - ⚠️ **macOS 需 `@esbuild/darwin-arm64` 原生包**：`node_modules/` 曾只带 `@esbuild/linux-x64`，
@@ -439,8 +442,19 @@ tar -xzf ~/translator-agent-recovery-archive/recovery-v1.34.4-unpack.tar.gz -C .
 ```
 
 **为什么归档**：v1.35.4 已提供全部等价证据（语言码表 128/128、6 套语言名、出厂配置 808 条规则、
-函数走读可经 `walk-original-source.mjs --export` 从 `~/translator-agent-original-plugin/` 重建），
+函数走读可经 `walk-original-source.mjs --export` 从 `recovery-v1.35.4-unpack/original-1354/` 重建），
 留着 v1.34.4 只会让证据源出现两个版本、易混淆。
+
+⚠️ **2026-12-11（F-353）：家目录那份 v1.34.4 副本已删除。** 它是「证据源出现两个版本」
+的最后一处实体 —— 工具默认路径指向它，而基线早已是 v1.35.4。现在**唯一**原版副本是
+`recovery-v1.35.4-unpack/original-1354/`，且**只能**经 `tools/lib/original-plugin.mjs`
+解析（版本不符抛错）。需要 v1.34.4 对照时用上面的 `tar -xzf`，**别把它解到家目录**。
+
+⚠️ **函数名随版本漂移**（同一次事故的第二个面）：混淆后的函数名在两个版本里指向
+**完全不相干**的实现。例：v1.35.4 的 `Pee` 是 `new Error` 构造器、`Nee` 是 `matchMedia`
+包装，而段落预过滤的对应实现叫 `Ene`/`Sne`/`c1`。⇒ 任何「按函数名去原版取实现」的
+对账（如 `tests/content/prefilter-parity.test.ts`）**必须用当前基线的名字**，
+且每个特征片段要对**该函数自己的实现**成立，否则会「比对到错误的函数却通过」。
 
 **三件必须知道的事**：
 

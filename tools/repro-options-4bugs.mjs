@@ -9,10 +9,11 @@
  * 不打真网络：只测 UI 结构/文案/交互，不触发翻译。
  */
 import puppeteer from 'puppeteer-core'
+import { resolveOriginalPluginDir } from './lib/original-plugin.mjs'
 
 const which = process.argv[2] ?? 'dist'
 const dist = '/Users/yanbl/work/translator-agent/dist'
-const orig = '/Users/yanbl/translator-agent-original-plugin'
+const orig = resolveOriginalPluginDir()
 const dir = which === 'orig' ? orig : dist
 const exe = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))

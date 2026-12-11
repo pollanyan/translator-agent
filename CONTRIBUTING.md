@@ -49,6 +49,15 @@ npm run build        # 产物写入 dist/
 > 这是有意设计：静默降级会产出没有 808 条站点规则的残缺扩展。
 > 请勿把新增取证文件提交进仓库。
 
+> ⚠️ **原版副本只有一个**（F-353，2026-12-11）：仓库内
+> `recovery-v1.35.4-unpack/original-1354/`（**v1.35.4**）。
+> 家目录那份 `~/translator-agent-original-plugin/` 实为 **v1.34.4**，
+> 已删除 —— 多个工具各读各的版本会让对比结论不可比。
+> 现在所有工具都经 `tools/lib/original-plugin.mjs` 解析它：
+> **版本不符直接抛错**，显式指定 `ORIGINAL_PLUGIN_PATH` 时**不静默回退**。
+> 需要 v1.34.4 对照时用 `~/translator-agent-recovery-archive/recovery-v1.34.4-unpack.tar.gz`
+> 解到**临时目录**，不要放家目录。
+
 ## 代码约定
 
 - **双 tsconfig**：`tsconfig.json`（DOM 上下文）与 `tsconfig.worker.json`（Service Worker）

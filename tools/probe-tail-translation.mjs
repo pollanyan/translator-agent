@@ -20,8 +20,7 @@
  *   node tools/probe-tail-translation.mjs --page=P4 --seconds=120
  */
 import puppeteer from 'puppeteer-core'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { resolveOriginalPluginDir } from './lib/original-plugin.mjs'
 
 const args = Object.fromEntries(
   process.argv
@@ -36,7 +35,7 @@ const PAGES = {
 }
 const URL_ = args.url ?? PAGES[args.page ?? 'P3'] ?? PAGES.P3
 const SECONDS = Number(args.seconds ?? 90)
-const ORIGINAL = join(homedir(), 'translator-agent-original-plugin')
+const ORIGINAL = resolveOriginalPluginDir()
 const EDGE = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
 
 const browser = await puppeteer.launch({

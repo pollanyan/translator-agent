@@ -6,10 +6,11 @@
  * 用法：node tools/ui-field-diff.mjs
  */
 import puppeteer from 'puppeteer-core'
+import { resolveOriginalPluginDir } from './lib/original-plugin.mjs'
 
 const exe = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-const ORIG = '/Users/yanbl/translator-agent-original-plugin'
+const ORIG = resolveOriginalPluginDir()
 const OURS = '/Users/yanbl/work/translator-agent/dist'
 
 async function launch(dir) {

@@ -23,8 +23,15 @@
 
 ## 2. 本轮重建的 1.34.4 源码副本
 
-`tools/walk-original-source.mjs` 直接从本机 `~/translator-agent-original-plugin/content_main.js`
-（v1.34.4，4,277,113 字符）按函数边界切分：
+`tools/walk-original-source.mjs` 直接从本机原插件副本的 `content_main.js` 按函数边界切分。
+⚠️ **2026-12-11（F-353）**：源路径此前写死家目录 `~/translator-agent-original-plugin/`
+（实为 **v1.34.4**），现改为经 `tools/lib/original-plugin.mjs` 解析，**只认 v1.35.4**。
+下面这段记录的是**当时 v1.34.4** 的产物（6929 函数 / 4,277,113 字符）：
+
+- `recovery-v1.34.4-functions/deobfuscated/content_main/all-functions.js` —— **6929 个函数**全量副本，
+  每段带 `@偏移 / 长度 / 参数` 注释；
+- `recovery-v1.34.4-functions/deobfuscated/content_main/by-tag/*.js` —— 按 9 类语义分组
+  （段落扫描 139 / 排除规则 29 / 富文本 59 / 译后还原 45 / 渲染 212 / 请求调度 48 /
 
 - `recovery-v1.34.4-functions/deobfuscated/content_main/all-functions.js` —— **6929 个函数**全量副本，
   每段带 `@偏移 / 长度 / 参数` 注释；

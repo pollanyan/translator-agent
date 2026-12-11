@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 /**
- * 把浏览器里已安装的「原版」（沉浸式翻译 1.34.4）复制成一个可加载的解包目录。
+ * 把浏览器里已安装的「原版」（沉浸式翻译 1.35.4）复制成一个可加载的解包目录。
  *
- * 产物默认放在**家目录**：~/translator-agent-original-plugin
- * （Finder 里直接可见，Chrome「加载已解压的扩展程序」的文件选择框也能找到；
- *  不用再去访问 /tmp）。
+ * ⚠️ 2026-12-11（F-353）：产物默认位置改为**仓库内**
+ * `recovery-v1.35.4-unpack/original-1354/`（与其它工具读同一份）。
+ * 此前默认落在家目录 `~/translator-agent-original-plugin/`，那份实际是
+ * **v1.34.4** ⇒ 多个工具各读各的版本、结论不可比。该家目录副本已删除。
  *
  * 用法（在**自己的终端**里跑）：
  *
  *   node tools/prepare-original-plugin.mjs
  *   node tools/prepare-original-plugin.mjs --dest=/Users/me/Desktop/original
- *   node tools/prepare-original-plugin.mjs --source="/Users/me/.../Extensions/<id>/1.34.4_0"
+ *   node tools/prepare-original-plugin.mjs --source="/Users/me/.../Extensions/<id>/1.35.4_0"
  *
  * ⚠️ macOS 对 Chrome 的个人目录有 TCC 保护：终端若没有「完全磁盘访问」权限，
  * 读 Extensions 目录会返回 EPERM。这时脚本会**明确打印每个目录的错误码**，
@@ -22,16 +23,16 @@
  * `manifest.commands.toggleTranslateTheWholePage.suggested_key.default === "Alt+W"`
  * （我们自己的扩展绑 Alt+Shift+W，不会误认）。
  *
- * 复刻基线是 **v1.34.4**；版本不符会告警，但脚本不删改任何东西。
+ * 复刻基线是 **v1.35.4**；版本不符会告警，但脚本不删改任何东西。
  */
 
 import { cp, mkdir, readFile, readdir, stat } from 'node:fs/promises'
 import { existsSync, readdirSync } from 'node:fs'
 import { homedir, platform } from 'node:os'
 import { join, resolve } from 'node:path'
+import { BASELINE_VERSION, REPO_ORIGINAL_DIR } from './lib/original-plugin.mjs'
 
-const BASELINE_VERSION = '1.34.4'
-const DEFAULT_DEST = join(homedir(), 'translator-agent-original-plugin')
+const DEFAULT_DEST = REPO_ORIGINAL_DIR
 
 /** 各平台浏览器安装扩展的根目录（含多 profile）。 */
 function extensionRoots() {

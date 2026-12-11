@@ -26,6 +26,7 @@
  *   node tools/ab-original-vs-ours-minimax.mjs
  */
 import puppeteer from 'puppeteer-core'
+import { resolveOriginalPluginDir } from './lib/original-plugin.mjs'
 
 const argv = process.argv.slice(2)
 const arg = (n, d) => {
@@ -33,7 +34,7 @@ const arg = (n, d) => {
   return hit ? hit.slice(n.length + 3) : d
 }
 const EXEC = arg('exec', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge')
-const ORIGINAL = arg('original', '/Users/yanbl/translator-agent-original-plugin')
+const ORIGINAL = arg('original', resolveOriginalPluginDir())
 const OURS = arg('ours', '/Users/yanbl/work/translator-agent/dist')
 const PAGE_URL = arg('url', 'http://127.0.0.1:9877/?lang=en')
 const TARGET = arg('target', 'zh-CN')

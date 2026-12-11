@@ -26,11 +26,10 @@
  * F-030「采集环境假差异」的结论需要推翻。
  */
 import puppeteer from 'puppeteer-core'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
 import { rmSync } from 'node:fs'
+import { resolveOriginalPluginDir } from './lib/original-plugin.mjs'
 
-const ORIGINAL = join(homedir(), 'translator-agent-original-plugin')
+const ORIGINAL = resolveOriginalPluginDir()
 const URL_ = 'https://en.wikipedia.org/wiki/Translation'
 const EDGE = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
 const ENGINE = (process.env.PROBE_ENGINE ?? '').trim()

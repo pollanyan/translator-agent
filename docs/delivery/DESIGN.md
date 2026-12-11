@@ -2547,7 +2547,9 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
 > **「字体」按钮触发的浮层**。字体清单与「本机是否安装」判定**不变**；
 > 整体形态见 **§12.4.0p**。
 
-> **证据**（`recovery-v1.34.4-unpack/` + `~/translator-agent-original-plugin/`）：
+> **证据**（`recovery-v1.34.4-unpack/` + 家目录 v1.34.4 副本 —— ⚠️ 该家目录副本
+> 已于 2026-12-11（F-353）删除，下面的坐标是**当时的 v1.34.4 取证**，
+> 保留原样供可追溯；查当前基线请用 `recovery-v1.35.4-unpack/original-1354/`）：
 > 出厂配置顶层 `translationFonts`（**79 项**）与 `selectTranslationFont`（出厂空串 = 跟随网页字体）、
 > 设置页折叠块 `qNe({config})` `options/entry.js:37778`、
 > 字体清单组件 `WNe({config, isOpen})` `options/entry.js:37785`
@@ -2926,7 +2928,8 @@ AI 专家 tooltip 是原版 `hr` 的 **`clickOnly: true`**（`popup.js:97547`）
 扩展内 `fetch()` 到第三方网关会带 `Origin: chrome-extension://<id>`，
 不少网关 WAF 直接回 **403**。原版用手写静态 DNR 规则删除/改写这些头
 （`~/translator-agent-original-plugin/request_modifier_rule.json` 的
-id 3/4/5 `remove`、id 315/316 `set`）。
+id 3/4/5 `remove`、id 315/316 `set`；⚠️ 该家目录 v1.34.4 副本已于 2026-12-11（F-353）
+删除，同名文件在 `recovery-v1.35.4-unpack/original-1354/request_modifier_rule.json`）。
 
 本项目按用户配置**动态生成**等价规则（`src/background/request-headers.ts`）：
 
@@ -3166,7 +3169,9 @@ div.tooltip-container                       position:relative; pointerEvents:all
 > 用户主诉：「滚到新视口后，新版不翻译 / 无圈圈；原版正常。」
 > 真机现象在真实页面 fixture 上复现：滚动后**原版 +7 段、本项目 +0 段**。
 
-**原版链路**（`~/translator-agent-original-plugin/content_main.js` 逐字取证）：
+**原版链路**（`~/translator-agent-original-plugin/content_main.js` 逐字取证；
+⚠️ 该家目录 v1.34.4 副本已于 2026-12-11（F-353）删除，下面的偏移是**当时的 v1.34.4
+坐标**，保留供可追溯；v1.35.4 的等价实现见 ALIGNMENT 对应条目）：
 
 | 原版函数          | 偏移     | 作用                                                                                        |
 | ----------------- | -------- | ------------------------------------------------------------------------------------------- |

@@ -27517,3 +27517,94 @@ promptDescription: t('ui_756c33b2').replace('{service}', serviceName),
 - 原版 `E7()` 的 `inheritFromService`（`o.editable`）语义、只读态的
   `disabled` 门控已按原版实现；「内置专家只读 / 自定义专家可编辑」的差异见
   F-349 §5 第 4 条（存储分层合并，D-* 有意差异）。
+
+---
+
+## F-353 · 原版副本版本错配：家目录 v1.34.4 副本已删除，解析入口统一（v0.0.431 · 2026-12-11）
+
+### 1. 起因：一次「证据源有两个版本」的事故
+
+用户发现家目录 `~/translator-agent-original-plugin/` 是 **v1.34.4**，要求删除以免再犯。
+复核后确认这不是孤立的「多留了一份文件」，而是**已经在污染结论**：
+
+| 位置 | 此前读哪一份 | 问题 |
+| :--- | :--- | :--- |
+| `tests/comparison/collect.ts`（**对比矩阵采集器**） | 家目录 **v1.34.4** | 采集的「原版侧」可能是旧版本 ⇒ 16 组矩阵的对比基准存疑 |
+| `tools/walk-original-source.mjs` | 家目录 **v1.34.4** | 导出的「函数走读副本」标 v1.34.4，却被后续取证当 v1.35.4 引用 |
+| `tools/capture-original-network.mjs` / `capture-original-ai-protocol.mjs` | 家目录 **v1.34.4** | 抓包结论可能来自旧版本 |
+| `tools/ab-*.mjs` / `ui-probe.mjs` / `ui-field-diff.mjs` / `probe-*.mjs` / `repro-options-4bugs.mjs` / `compare-original-translation.mjs` | 家目录 **v1.34.4** | A/B 与探针的「原版侧」是旧版本 |
+| `tools/prepare-original-plugin.mjs` / `chrome-matrix-setup.mjs` | 写家目录 | **持续重建**这个 v1.34.4 副本（从商店取当前版本再解包，但解到旧路径） |
+| `scripts/verify-code-parity.mjs`（F-178 已修） | `recovery-v1.35.4-unpack/` | ✅ 唯一本来就正确的 |
+
+⇒ 同一轮工作里**一半工具读 v1.35.4、一半读 v1.34.4**。
+
+### 2. 修复
+
+**新增唯一解析入口 `tools/lib/original-plugin.mjs`**：
+
+- 解析顺序：`ORIGINAL_PLUGIN_PATH` 环境变量 → 仓库内 `recovery-v1.35.4-unpack/original-1354/`；
+- **版本不符直接抛错**（不许静默降级到别的版本）；
+- **显式指定的路径不存在就报错**，不许偷偷回退到仓库副本（那正是本次事故的形态）。
+
+**14 个工具 + 采集器全部改走该入口**（`collect.ts`、`walk-original-source.mjs`、
+`capture-original-network.mjs`、`capture-original-ai-protocol.mjs`、`probe-br-split.mjs`、
+`probe-engine-effect.mjs`、`probe-original-reference-marks.mjs`、`probe-tail-translation.mjs`、
+`ab-original-vs-ours-minimax.mjs`、`ab-paragraph-count.mjs`、`ab-request-paragraphs.mjs`、
+`repro-options-4bugs.mjs`、`ui-field-diff.mjs`、`ui-probe.mjs`、`compare-original-translation.mjs`）。
+
+**`prepare-original-plugin.mjs` / `chrome-matrix-setup.mjs`** 的解包目标改为仓库内
+`recovery-v1.35.4-unpack/original-1354/`，不再往家目录写 v1.34.4 副本。
+
+**家目录副本已删除**（43M，v1.34.4）。需要 v1.34.4 对照时用
+`~/translator-agent-recovery-archive/recovery-v1.34.4-unpack.tar.gz` 解到**临时目录**。
+
+**新增门禁守卫 `tests/tools/original-plugin-path.test.ts`**（7 条）：钉死基线版本、
+版本不符抛错、显式路径不回退、代码层不再出现家目录路径字面量、采集器与走读工具走统一入口。
+
+### 3. 顺带发现的第二个面：混淆函数名随版本漂移
+
+切到 v1.35.4 基线后，`tests/content/prefilter-parity.test.ts` **8 条全红** ——
+它按函数名去原版取实现做逐字对账，而那些名字是 **v1.34.4 的**：
+
+| 我方实现 | v1.34.4 名字 | **v1.35.4 名字** | v1.35.4 偏移 |
+| :--- | :--- | :--- | :--- |
+| `isMentionOnly` | `Pee` | **`Ene`** | @1292192 |
+| `isUrlOnly` | `kee` | **`Cne`** | @1291782 |
+| `isHashtagOnly` | `Lee` | **`Ane`** | @1292052 |
+| `isEmailOnly` | `Iee` | **`wne`** | @1291908 |
+| `isDigitsPunctOnly` | `Dee` | **`Mne`** | @1291994 |
+| `isAscii` | `Nee` | **`Sne`** | @1291698 |
+| `f0` | `F0` | **`c1`** | @1291466 |
+| emoji 正则 | `$Ne` | **`HGe`** | @1391430 |
+
+⚠️ **危险的不是「红」，是「绿」**：v1.35.4 里 `Pee` 是 `new Error` 构造器、
+`Nee` 是 `matchMedia` 包装 —— 若只把断言改成「随便换个能找到的名字」，
+就会**比对到完全不相干的函数却通过**。⇒ 逐个按**当前基线的实现特征**重新定位
+（每个 needle 都对该函数自己的实现成立），再更新测试。
+
+### 4. 顺带删除的死代码
+
+`generate-locales.mjs`（已删除）—— **无人调用**（不在 `package.json` scripts、不在门禁、
+不在测试、不在任何文档里）。且它会**破坏产物**：v1.35.4 没有 v1.34.4 的 `locales.json`
+（那份是「按语言分组」的另一个字典，且不含 `settingsV2.*`），该脚本只产出 **15 键/语言**，
+而 `public/_locales/<lang>/messages.json` 现在有 **650 键** ⇒ 一旦被跑一次，
+全部 22 份语言文件的 manifest 级键会被抹掉。
+真正的 i18n 管线是 `scripts/sync-locales.mjs`（`tools/i18n-source.json` 为唯一文案源）。
+
+### 5. 验证
+
+- `npm run check` **13 步全绿**，单测 **2741/2741**（含新增 7 条守卫）；
+- `tools/lib/original-plugin.mjs` 的版本守卫已受控验证：指向 v1.34.4 ⇒ 抛错；
+  指向不存在的路径 ⇒ 抛错且**不回退**；
+- `walk-original-source.mjs --stats` 实跑读的是 v1.35.4 的 `content_main.js`
+  （7424 个函数）；
+- 采集器 `ORIGINAL_PATH` 实测 = `recovery-v1.35.4-unpack/original-1354`（manifest `version=1.35.4`）。
+
+### 6. 影响与遗留
+
+- ⚠️ **上一轮矩阵结论需复核**：F-349（v0.0.427 · 2026-12-10）的 16/16 矩阵是**用哪个版本
+  的原版采的**，取决于当时 `ORIGINAL_PLUGIN_PATH` 是否被设置 —— **待查**。
+  若当时读的是家目录 v1.34.4，则该结论的「原版侧」基线不对，
+  需用 v1.35.4 重采（见 HANDOFF §5.1 的重采命令）。
+- 历史文档里指向 `~/translator-agent-original-plugin/` 的证据坐标**按 v1.34.4 读**，
+  保留原文但已在各处加「历史副本已删除」的指针。

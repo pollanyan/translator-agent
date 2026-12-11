@@ -11,12 +11,11 @@
  */
 import puppeteer from 'puppeteer-core'
 import { mkdirSync } from 'node:fs'
+import { resolveOriginalPluginDir } from './lib/original-plugin.mjs'
 
 const which = process.argv[2] ?? 'ours'
 const dir =
-  which === 'orig'
-    ? '/Users/yanbl/translator-agent-original-plugin'
-    : '/Users/yanbl/work/translator-agent/dist'
+  which === 'orig' ? resolveOriginalPluginDir() : '/Users/yanbl/work/translator-agent/dist'
 const outDir = which === 'orig' ? '/tmp/probe-orig' : '/tmp/probe-ours'
 mkdirSync(outDir, { recursive: true })
 const exe = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'

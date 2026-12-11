@@ -17,7 +17,7 @@
 | 定基线日期 | 2026-11-26（商店 CRX 解包 + wakaru 重解包） |
 | 主证据层 | `recovery-v1.35.4-unpack/`（wakaru 7 bundle + **808 条站点规则** + CRX 解包 163 文件） |
 | 函数级副本 | `recovery-v1.35.4-functions/`（出厂配置真值）；历史 `recovery-v1.34.4-functions/`（6929 函数、trigram golden）仍有效 |
-| 原插件安装目录 | `~/translator-agent-original-plugin/` 仍是 **v1.34.4 历史副本**；当前基线取自商店 CRX 解包 `recovery-v1.35.4-unpack/original-1354/` |
+| 原插件安装目录 | **唯一副本 = 仓库内 `recovery-v1.35.4-unpack/original-1354/`**（商店 CRX 解包，v1.35.4）。⚠️ 家目录的 `~/translator-agent-original-plugin/`（v1.34.4）已于 **2026-12-11（F-353）删除** —— 它与基线不同版本，会让工具各读各的、结论不可比。现在只经 `tools/lib/original-plugin.mjs` 解析（版本不符抛错） |
 
 ⚠️ **前两版基线（1.33.3 / 1.34.3）的插件安装目录已被 Edge 自动升级覆盖删除**，
 其解包层只存在于 `~/translator-agent-recovery-archive/originals/`，物理上不可重建。

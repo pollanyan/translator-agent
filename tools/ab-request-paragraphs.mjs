@@ -13,6 +13,7 @@
  *   node tools/ab-request-paragraphs.mjs --url="http://127.0.0.1:9877/?lang=en"
  */
 import puppeteer from 'puppeteer-core'
+import { resolveOriginalPluginDir } from './lib/original-plugin.mjs'
 
 const argv = process.argv.slice(2)
 const arg = (n, d) => {
@@ -25,7 +26,7 @@ const PAGE_URL = arg('url', 'http://127.0.0.1:9877/?lang=en')
 const TARGET = arg('target', 'zh-CN')
 const SERVICE = arg('service', 'google')
 const WAIT = Number(arg('wait', '25'))
-const ORIGINAL_PATH = arg('original', '/Users/yanbl/translator-agent-original-plugin')
+const ORIGINAL_PATH = arg('original', resolveOriginalPluginDir())
 const OURS_PATH = arg('ours', '/Users/yanbl/work/translator-agent/dist')
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
