@@ -7,14 +7,17 @@
  * - 尺寸：`width: 24px; height: 24px; margin-right: 8px`（:1856-1860），
  *   暗色下 `margin-right: 6px`（:1862-1866）。
  *
- * ⚠️ 原版图标是**插件自带的第三方品牌 PNG**（`VG` 表，:11266）——
- *   按 SPEC §A.1 / §A.5 与禁区规则**不搬运** ⇒ 我们用自绘的首字母圆底
- *   （`src/shared/providers/service-icons.ts`）。
+ * ⚠️ **2026-12-12 规格修正**：第三方服务品牌图标**不再是禁区** ——
+ *   判据是**素材归属**（第三方商标权人的公开图形），不是「原版里有没有」。
+ *   ⇒ 有官方图标的服务用**真图标**（`public/icons/services/`），
+ *   无官方图标的（目录提供商 / 自定义）用**自绘**首字母圆底。
+ *   ⚠️ 但**原插件自身的「LA」logo**（`TNe.free`）仍不搬 ⇒ 走自绘。
  *
- * 本文件锁三件事：
+ * 本文件锁四件事：
  * 1. 触发器（当前选中项）**带图标**；
  * 2. 每个选项**带图标**；
- * 3. 图标是**自绘**的（不依赖任何外部图片 URL ⇒ 离线可用、无第三方素材）。
+ * 3. 图标**不引用外部网络**（扩展内 URL 或内联 data URI）；
+ * 4. 不同服务的图标**不同**。
  */
 
 import assert from 'node:assert/strict'
@@ -87,12 +90,13 @@ describe('「翻译服务」下拉的服务图标（对齐原版 Y6() 的 custom
       '.service-line .settings-v2-select-trigger',
     ) as HTMLButtonElement
     assert.ok(trigger, '应存在触发器')
-    const icon = trigger.querySelector('.settings-v2-select-icon svg')
+    const icon = trigger.querySelector('.settings-v2-select-icon')
     assert.ok(icon, '触发器应渲染服务图标')
-    // 自绘 ⇒ 内联 SVG，不引用任何外部图片。
-    const src = icon.getAttribute('src') ?? ''
-    assert.equal(src, '', '图标不应是外链图片')
-    assert.ok(icon.innerHTML.includes('circle'), '图标应含自绘的圆形底')
+    // ⚠️ 2026-12-12：第三方品牌图标走**扩展内 URL**（`chrome-extension://…/icons/services/…`）
+    //   —— 原版是内联 base64，我方用扩展内 URL（bundle 不膨胀）⇒ **不外网**。
+    const src = icon!.querySelector('img')?.getAttribute('src') ?? ''
+    assert.ok(src.startsWith('chrome-extension://'), `图标应在扩展内，实际：${src.slice(0, 60)}`)
+    assert.ok(!/^https?:/i.test(src), '图标不应引用外网')
   })
 
   /**
@@ -116,7 +120,7 @@ describe('「翻译服务」下拉的服务图标（对齐原版 Y6() 的 custom
     // 2 个真实服务 + 末尾的「更多翻译服务」导航项（原版 push 到最后一个分组）。
     assert.equal(options.length, 3)
     for (const li of options) {
-      assert.ok(li.querySelector('.settings-v2-select-icon svg'), `选项 ${li.dataset.value} 缺图标`)
+      assert.ok(li.querySelector('.settings-v2-select-icon'), `选项 ${li.dataset.value} 缺图标`)
       assert.ok(li.querySelector('.settings-v2-select-label'), `选项 ${li.dataset.value} 缺文案`)
     }
   })
@@ -158,7 +162,7 @@ describe('「翻译服务」下拉的服务图标（对齐原版 Y6() 的 custom
   it('不同服务的图标不同（不是同一个占位图）', () => {
     const icons = [
       ...document.querySelectorAll('.popup-service-select-options li[role="option"]'),
-    ].map((li) => li.querySelector('.settings-v2-select-icon svg')?.innerHTML ?? '')
+    ].map((li) => li.querySelector('.settings-v2-select-icon')?.innerHTML ?? '')
     assert.notEqual(icons[0], icons[1], '两个服务的图标应不同')
   })
 
@@ -170,8 +174,8 @@ describe('「翻译服务」下拉的服务图标（对齐原版 Y6() 的 custom
       '.service-line .settings-v2-select-trigger',
     ) as HTMLButtonElement
     assert.ok(selected, '应有选中项')
-    const a = selected.querySelector('.settings-v2-select-icon svg')?.innerHTML
-    const b = trigger.querySelector('.settings-v2-select-icon svg')?.innerHTML
+    const a = selected.querySelector('.settings-v2-select-icon')?.innerHTML
+    const b = trigger.querySelector('.settings-v2-select-icon')?.innerHTML
     assert.equal(a, b, '触发器图标应与选中项一致')
   })
 })

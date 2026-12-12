@@ -54,6 +54,15 @@ export interface BuiltinProviderOverride {
   aiSettings?: Record<string, unknown>
 }
 
+import type { ServiceRichTranslateOverride } from '../../shared/schema/service-rich-translate.ts'
+
+/**
+ * **服务级「启用富文本翻译」覆盖**（原版 `translationServices.<id>.enableRichTranslate`）。
+ *
+ * 类型定义在 `src/shared/schema/service-rich-translate.ts`（UI 与 background 共用）。
+ */
+export type { ServiceRichTranslateOverride } from '../../shared/schema/service-rich-translate.ts'
+
 /** 解析上下文（background 每次请求时收集）。 */
 export interface ResolveContext {
   customProviders: readonly CustomProvider[]
@@ -67,7 +76,7 @@ export interface ResolveContext {
    * ⇒ 免费引擎唯一的可配字段；写 `translationServices.<id>.enableRichTranslate`。
    * ⚠️ **缺省 = 不覆盖**（用服务出厂值，bing / google 均 `true`）。
    */
-  serviceRichTranslate?: Readonly<Record<string, boolean>>
+  serviceRichTranslate?: Readonly<Record<string, ServiceRichTranslateOverride>>
 }
 
 /** 解析结果。 */
@@ -93,7 +102,43 @@ const BUILTIN_AI_LABELS: Record<string, string> = {
 }
 
 /**
- * 解析服务 id 为可执行配置；未知或未配置的服务返回 null（调用方显式报错，
+/**
+ * 把用户的「启用富文本翻译」覆盖合并进服务配置（**三态**）。
+ *
+ * 原版证据：
+ * - 写入 `NDe()`（`options_v2.js` @4247526）：
+ *   `{translationServices:{[id]:{[name]: value, [wSt(mode,name)]: value}}}` ⇒
+ *   **同时写基础键 + 当前模式专属键**。
+ * - 判定 `Ap()`（@1613423，`content_main.js` 的 `jd()` @1862811 同构）：
+ *   模式专属键 `true` ⇒ 只看站点规则；`false` ⇒ 强制关；**缺失** ⇒ 回落基础键。
+ *
+ * ⚠️ **各键缺省 = 不覆盖**（保留服务出厂值）—— 这是三态语义的关键：
+ *   若把「缺失」写成 `false`，会覆盖掉出厂的 `dualEnableRichTranslate: false`
+ *   ⇒ 双语模式被误开。
+ *
+ * @param base 服务配置（含出厂值）
+ * @param override 用户覆盖（三态）
+ */
+export function applyRichTranslateOverride(
+  base: ServiceConfig,
+  override: ServiceRichTranslateOverride | undefined,
+): ServiceConfig {
+  if (!override) return base
+  const patch: Partial<ServiceConfig> = {}
+  if (override.enableRichTranslate !== undefined) {
+    patch.enableRichTranslate = override.enableRichTranslate
+  }
+  if (override.dualEnableRichTranslate !== undefined) {
+    patch.dualEnableRichTranslate = override.dualEnableRichTranslate
+  }
+  if (override.translationEnableRichTranslate !== undefined) {
+    patch.translationEnableRichTranslate = override.translationEnableRichTranslate
+  }
+  if (Object.keys(patch).length === 0) return base
+  return { ...base, ...patch }
+}
+
+/** 解析服务 id 为可执行配置；未知或未配置的服务返回 null（调用方显式报错，
  * **不得**静默降级到免费引擎——那正是「配置了却不生效」的根因）。
  */
 export function resolveService(serviceId: string, ctx: ResolveContext): ResolvedService | null {
@@ -104,9 +149,10 @@ export function resolveService(serviceId: string, ctx: ResolveContext): Resolved
     //   （原版 `translationServices.<id>.enableRichTranslate`）。
     //   原版免费引擎的唯一可配字段就是它（`qi.bing.allProps = [r$]`）。
     //   缺省 = 不覆盖 ⇒ 保持出厂值（bing / google 均 `true`）。
+    //   ⚠️ 2026-12-12（F-363 续）：**三态**（原版每个翻译模式各存一份）⇒
+    //   合并方式见 `applyRichTranslateOverride()`。
     const richOverride = ctx.serviceRichTranslate?.[serviceId]
-    const config =
-      richOverride === undefined ? free : { ...free, enableRichTranslate: richOverride }
+    const config = applyRichTranslateOverride(free, richOverride)
     return {
       factory: serviceId,
       config,
@@ -145,6 +191,7 @@ export function resolveService(serviceId: string, ctx: ResolveContext): Resolved
     // ⚠️ 2026-12-12（F-363）：服务级「启用富文本翻译」覆盖
     //   （原版 `translationServices.<id>.enableRichTranslate`）。
     //   原版 AI 服务的 `allProps = _f` 里也有这一项（`default: false`）。
+    //   ⚠️ 2026-12-12（F-363 续）：**三态**（原版每个翻译模式各存一份）。
     const richOverride = ctx.serviceRichTranslate?.[serviceId]
     const config: ServiceConfig = {
       // AI 服务默认批参数（对齐 registry 里 openai/claude 的配置）
@@ -169,11 +216,10 @@ export function resolveService(serviceId: string, ctx: ResolveContext): Resolved
           }
         : {}),
       ...(apiKey ? { apiKey } : {}),
-      ...(richOverride === undefined ? {} : { enableRichTranslate: richOverride }),
     }
     return {
       factory,
-      config,
+      config: applyRichTranslateOverride(config, richOverride),
       label: ctx.builtinOverrides[serviceId]?.displayName?.trim() || entry.name,
       requiresCredential: true,
     }
@@ -191,6 +237,7 @@ export function resolveService(serviceId: string, ctx: ResolveContext): Resolved
         ? pickedCustom
         : custom.models?.[0]?.modelId
     // ⚠️ 2026-12-12（F-363）：服务级「启用富文本翻译」覆盖（同上）。
+    //   ⚠️ 2026-12-12（F-363 续）：**三态**（原版每个翻译模式各存一份）。
     const richOverride = ctx.serviceRichTranslate?.[serviceId]
     const config: ServiceConfig = {
       extends: 'ai',
@@ -214,11 +261,10 @@ export function resolveService(serviceId: string, ctx: ResolveContext): Resolved
           }
         : {}),
       ...(apiKey ? { apiKey } : {}),
-      ...(richOverride === undefined ? {} : { enableRichTranslate: richOverride }),
     }
     return {
       factory,
-      config,
+      config: applyRichTranslateOverride(config, richOverride),
       label: custom.displayName ?? custom.providerId,
       requiresCredential: true,
     }

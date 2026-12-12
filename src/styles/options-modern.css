@@ -1457,6 +1457,22 @@ body.settings-v2-body .svc-list {
   gap: 8px;
   min-width: 0;
 }
+
+/*
+ * 服务图标（2026-12-12）。
+ * 原版 `options-v2.css:441`：
+ *   `.settings-v2-service-identity img { display:block; flex:0 0 32px; width:32px;
+ *     height:32px; object-fit:contain; border-radius:50%; }`
+ * ⇒ 列表行的图标是 **32×32 圆形**。
+ */
+.settings-v2-service-identity img {
+  display: block;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  border-radius: 50%;
+}
 .settings-v2-service-identity strong {
   overflow: hidden;
   font-size: 14px;
@@ -3186,6 +3202,15 @@ body.settings-v2-body .settings-v2-style-color-control > input[type='color']::-w
   }
   .settings-v2-search-dialog-input input {
     font-size: 16px;
+  }
+  /*
+   * 服务图标在窄屏降为 24×24（原版 `options-v2.css:1031`：
+   *   `.settings-v2-service-identity img { width:24px; height:24px; flex-basis:24px; }`）。
+   */
+  .settings-v2-service-identity img {
+    width: 24px;
+    height: 24px;
+    flex-basis: 24px;
   }
 }
 
@@ -5693,6 +5718,70 @@ body.settings-v2-body
 }
 .settings-v2-drawer.is-closing {
   pointer-events: none;
+}
+/*
+ * ⚠️ 2026-12-12（F-363 续）：**可拖拽调宽**（原版 `Kn()` @2379374 的
+ * `resizable:!0` + `resizeStorageKey`）—— 逐条照抄原版
+ * `options-v2.css:476-480`：
+ *
+ * ```css
+ * .settings-v2-service-editor .settings-v2-drawer-panel {
+ *   width: min(var(--settings-v2-drawer-width, 800px), 100vw);
+ * }
+ * .settings-v2-drawer-resize-handle {
+ *   position: absolute; z-index: 3; top: 0; bottom: 0; left: 0;
+ *   width: 12px; cursor: col-resize; touch-action: none;
+ * }
+ * .settings-v2-drawer-resize-handle::after {
+ *   position: absolute; top: 0; bottom: 0; left: 5px; width: 2px;
+ *   content: ""; background: transparent; transition: background .15s ease;
+ * }
+ * .settings-v2-drawer-resize-handle:hover::after,
+ * .settings-v2-drawer.is-resizing .settings-v2-drawer-resize-handle::after {
+ *   background: #ec4c8c;
+ * }
+ * .settings-v2-drawer.is-resizing { cursor: col-resize; user-select: none; }
+ * ```
+ *
+ * ⚠️ `--settings-v2-drawer-width` 由 JS 写在 `.settings-v2-drawer` 的
+ * 行内 style 上（原版 `Kn()`：`style: N ? {"--settings-v2-drawer-width": `${N}px`} : void 0`）。
+ */
+.settings-v2-service-editor .settings-v2-drawer-panel {
+  width: min(var(--settings-v2-drawer-width, 800px), 100vw);
+}
+.settings-v2-drawer-resize-handle {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.settings-v2-drawer-resize-handle::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 5px;
+  width: 2px;
+  content: '';
+  background: transparent;
+  transition: background 0.15s ease;
+}
+.settings-v2-drawer-resize-handle:hover::after,
+.settings-v2-drawer.is-resizing .settings-v2-drawer-resize-handle::after {
+  background: #ec4c8c;
+}
+.settings-v2-drawer.is-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+/* 原版 `options-v2.css:1651`（`@media (max-width: 600px)`）：窄屏隐藏把手。 */
+@media (max-width: 600px) {
+  .settings-v2-drawer-resize-handle {
+    display: none;
+  }
 }
 /* 原版 `:466` / `:467` */
 .settings-v2-drawer-header {

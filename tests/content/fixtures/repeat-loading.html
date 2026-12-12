@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>F-365 · 跨批次段落</title>
+  </head>
+  <body>
+    <main id="root">
+      <!-- ⚠️ F-365：P0 的每一行都 > 1800 字符 ⇒ 每行被切成独立分片
+           ⇒ 分片数远超 maxTextGroupLength(50) ⇒ 必然跨批次
+           ⇒ 同一段落 P0 会**第二次**进 showLoadingFor()。 -->
+      <p id="p0">
+        minim do ullamco sit amet adipiscing nostrud sit aute ut dolor consectetur nisi laboris amet
+        et consectetur nisi sit elit labore sit ullamco sit labore dolor sed aliqua laboris do elit
+        enim tempor adipiscing incididunt nostrud adipiscing amet sit ut duis nisi minim commodi
+        commodi nostrud enim et tempor et consectetur enim irure duis veniam aliquip aliqua amet
+        elit aute laboris eiusmod veniam do duis laboris dolor amet minim veniam quis duis commodi
+        amet consectetur magna consequat amet sit enim aliquip aliqua exercitation quis ipsum
+        commodi quis eiusmod elit duis sit ut aliqua sed et ullamco ullamco duis consectetur eiusmod
+        aliquip ullamco magna sed nisi magna laboris quis exercitation labore do consectetur tempor
+        do labore labore lorem duis tempor dolore aliqua lorem do laboris nostrud minim sed aute sit
+        commodi ullamco ullamco ullamco ullamco adipiscing consequat ullamco sit incididunt amet ut
+        aliquip eiusmod elit veniam sit adipiscing lorem do adipiscing nostrud ipsum amet ut
+        exercitation do dolore quis nostrud consequat elit elit duis commodi consequat consequat
+        enim consectetur do adipiscing veniam dolore consequat eiusmod irure ipsum ut irure nostrud
+        do ipsum irure enim consectetur dolore irure nostrud eiusmod quis labore aute veniam labore
+        incididunt et ullamco labore incididunt irure duis quis ipsum ipsum magna consequat dolore
+        incididunt quis aliquip quis nostrud consectetur labore adipiscing labore consequat
+        incididunt veniam ut consequat lorem consequat quis consectetur elit exercitation incididunt
+        consequat tempor nisi veniam consectetur ullamco commodi ullamco consectetur eiusmod eiusmod
+        sed ipsum do commodi do consequat quis do sed ipsum lorem adipiscing irure sed nisi
+        incididunt ut ipsum dolore ut aliqua aute et minim dolore laboris sed sit quis commodi irure
+        laboris aute sed do irure aute ipsum aliquip tempor lorem do tempor do consequat elit sit
+        minim irure irure consequat adipiscing sit et incididunt magna dolor adipiscing aute aliquip
+        ipsum amet aliquip minim aute aute incididunt magna aliquip aute consequat aute et irure
+        dolore incididunt aliquip sed laboris elit ullamco aliquip minim amet et nisi amet ut enim
+        elit do nostrud do dolore sed commodi labore adipiscing ullamco duis eiusmod labore eiusmod
+        nisi aute ullamco veniam laboris incididunt quis minim consectetur nostrud ipsum veniam
+        commodi aliquip ipsum exercitation veniam irure aliqua aute amet elit labore adipiscing
+        consectetur dolore magna dolor tempor magna sed nisi dolore ullamco do aute duis minim
+        consectetur magna sit tempor nisi amet magna ipsum consectetur dolore consectetur labore
+        amet dolore elit commodi lorem veniam laboris magna sed dolor irure et elit eiusmod dolore
+        sit tempor incididunt enim enim irure ut aliqua aliquip aute tempor magna quis ipsum dolore
+        dolor lorem ipsum aute incididunt aute consequat et aliquip adipiscing nisi duis ullamco
+        aute enim ut labore veniam incididunt sed ullamco quis sit sed lorem amet dolore nisi
+        eiusmod sit consectetur exercitation aute aliqua et aliqua dolor commodi tempor eiusmod
+        magna aliquip lorem dolore nostrud veniam minim et dolor enim ut quis tempor lorem veniam
+        exercitation consectetur consequat magna aute incididunt et aute lorem consectetur dolore
+        consectetur do ullamco dolor ullamco ipsum enim enim labore consectetur irure do
+        exercitation minim duis do aliqua do dolor aute nisi aute sed irure aute ipsum labore
+        consectetur ipsum dolor sed nostrud adipiscing exercitation aliquip sit ipsum et duis dolore
+        lorem commodi amet aute consectetur irure amet consequat dolore amet dolore et ut labore
+        commodi duis exercitation amet consequat aliqua dolor incididunt amet do veniam dolore enim
+        sed lorem consequat sit duis magna adipiscing ut duis aliqua irure aliqua commodi commodi
+        commodi elit incididunt enim consectetur consequat ipsum aliqua commodi amet aute aliquip
+        magna exercitation ut ut amet consectetur do irure dolore nostrud sed aute magna elit
+        nostrud labore duis duis ullamco ipsum eiusmod lorem duis aliquip ullamco enim do laboris
+        quis exercitation minim elit veniam lorem minim veniam ullamco elit incididunt lorem aliqua
+        dolore nostrud amet ullamco exercitation amet nostrud nisi magna sit magna adipiscing sit
+        aliqua do et magna nisi aute minim incididunt nostrud nisi ipsum ullamco ut consectetur sit
+        laboris aliquip sed aliqua duis sit sed eiusmod consequat laboris veniam aliqua enim dolore
+        dolore ullamco et enim consequat ullamco elit eiusmod eiusmod amet ut aute duis labore
+        aliquip veniam aliquip nisi sed incididunt et consectetur tempor veniam consectetur minim et
+        nostrud dolore incididunt ipsum laboris exercitation laboris irure ut exercitation magna
+        veniam sit duis magna nostrud sed aute irure ut consectetur magna et exercitation ullamco
+        aliquip nisi enim ipsum sed dolor nisi consequat duis lorem amet ullamco irure commodi
+        aliquip et adipiscing labore do do irure adipiscing commodi consectetur dolor lorem sed
+        labore dolor enim sed dolore irure nisi elit adipiscing amet enim irure incididunt
+        exercitation dolore labore lorem lorem enim commodi magna minim et consequat irure et et
+        ipsum laboris enim sit ipsum incididunt duis laboris consectetur dolore labore nisi nostrud
+        labore duis dolor veniam laboris nostrud ullamco incididunt lorem aliqua aute amet ut duis
+        incididunt enim incididunt labore commodi labore dolore aliqua adipiscing duis tempor labore
+        duis laboris sit do ullamco sit ut ipsum do laboris sit sit tempor ullamco aliquip minim
+        elit consectetur eiusmod veniam incididunt tempor irure commodi dolor enim exercitation
+        nostrud veniam aliquip eiusmod adipiscing lorem consectetur magna consectetur quis laboris
+        elit ut exercitation quis enim nisi consectetur sit consequat incididunt nostrud aliquip
+        incididunt minim nostrud consequat ipsum laboris et ullamco dolor exercitation dolor commodi
+        amet sit dolore incididunt amet veniam nostrud magna veniam dolor dolore minim magna enim
+        lorem amet ipsum labore adipiscing consequat commodi exercitation dolore nisi duis sed duis
+        tempor lorem enim do et minim minim commodi nostrud consectetur aute incididunt ullamco
+        eiusmod et laboris amet dolor consequat minim eiusmod nisi adipiscing amet dolore
+        consectetur ut adipiscing laboris duis aliquip tempor labore sed laboris commodi et elit
+        aliqua aliqua magna magna nostrud dolore dolore incididunt aliquip et tempor et et do aliqua
+        incididunt minim amet ullamco dolore et aute irure labore adipiscing commodi dolor
+        adipiscing lorem consequat labore aliquip nostrud dolor aliqua labore elit sit incididunt
+        incididunt amet nostrud aute tempor aliquip dolore lorem adipiscing quis ut dolor nostrud
+        veniam do dolor ut dolore dolor ut lorem minim laboris nostrud tempor enim amet ut dolor
+        duis consequat amet laboris adipiscing ullamco do consectetur eiusmod ullamco magna laboris
+        aliqua enim laboris sit enim quis laboris laboris ipsum nostrud incididunt ullamco ullamco
+        ut lorem nisi eiusmod nisi elit consectetur ullamco nostrud commodi eiusmod sed lorem sit do
+        ullamco consectetur nostrud aute eiusmod do quis aliqua eiusmod irure eiusmod amet
+        adipiscing exercitation duis incididunt enim sed dolor consequat minim sit exercitation
+        consectetur eiusmod labore ullamco incididunt consequat tempor ut dolor ullamco irure
+        eiusmod exercitation quis elit do et incididunt dolor dolor minim elit exercitation commodi
+        enim laboris enim et nisi exercitation nostrud aliquip aute aliquip tempor ipsum lorem duis
+        commodi et aliquip commodi tempor consequat ullamco adipiscing amet sed quis nisi nostrud
+        consectetur aliquip aute aute dolor dolor sed consectetur minim aute consectetur sit aute
+        exercitation sed ipsum amet elit incididunt sed duis aliqua eiusmod labore amet quis dolore
+        eiusmod minim magna commodi do dolore aute consequat ut dolore aute et minim nostrud dolor
+        incididunt tempor ullamco eiusmod magna minim exercitation eiusmod dolore elit irure sit
+        nostrud aliquip irure adipiscing dolore ullamco nostrud dolore exercitation nostrud do
+        nostrud veniam consectetur aliquip labore tempor sit aliqua irure dolore enim minim lorem
+        dolor labore do aliqua nisi laboris aute nostrud sit sed duis labore dolor ipsum sit lorem
+        quis enim adipiscing irure quis labore laboris enim sed ut nostrud consequat eiusmod sed
+        lorem et do aliquip adipiscing amet do magna ullamco dolore lorem sit quis aliquip irure
+        duis et eiusmod lorem dolor sit ipsum ullamco tempor et eiusmod sit adipiscing lorem
+        incididunt do laboris incididunt irure aute laboris tempor aute enim amet enim sit consequat
+        lorem exercitation nisi commodi consectetur aliquip tempor labore adipiscing dolore labore
+        dolor elit veniam dolore sit magna nisi irure dolore aliqua ut consectetur aute lorem
+        eiusmod dolore et incididunt eiusmod minim incididunt exercitation veniam et exercitation
+        consequat consequat irure lorem ipsum nisi labore enim ut ullamco amet eiusmod do dolor
+        ipsum elit adipiscing eiusmod quis do ipsum ipsum dolor sed dolor amet dolor amet nostrud
+        incididunt amet exercitation adipiscing et ut ut elit dolor dolor consectetur aliqua
+        consequat adipiscing sed adipiscing ut aliqua minim veniam nisi dolore ipsum quis dolore
+        aliqua sit nostrud minim aute consequat aliqua ipsum laboris ipsum nisi irure adipiscing
+        quis consequat sit ut consectetur aliqua eiusmod nisi lorem irure incididunt aliqua sit
+        lorem quis duis adipiscing duis tempor duis quis aute dolore eiusmod aliqua ut labore duis
+        eiusmod elit consectetur duis adipiscing minim quis adipiscing ullamco ullamco consectetur
+        nisi ipsum nostrud ut enim dolore nisi aute eiusmod exercitation labore commodi sed dolor
+        quis minim irure do aliquip minim eiusmod commodi aliquip dolore labore sed veniam commodi
+        et aute incididunt magna enim do do et minim irure quis eiusmod et minim incididunt dolore
+        adipiscing eiusmod adipiscing incididunt exercitation do do enim enim nisi magna incididunt
+        adipiscing adipiscing magna ut exercitation commodi dolor lorem ullamco nisi labore aute
+        aliqua commodi ipsum do dolore ullamco lorem et nisi laboris labore labore tempor elit
+        commodi nisi minim dolore adipiscing laboris et ullamco eiusmod dolore nisi consequat
+        commodi ipsum laboris irure tempor minim lorem exercitation duis adipiscing dolor dolore ut
+        eiusmod incididunt irure quis adipiscing commodi ut consequat aute ipsum nostrud irure
+        veniam laboris commodi ut tempor ullamco aute elit quis sit dolore magna exercitation
+        ullamco sit lorem amet laboris laboris quis dolore adipiscing labore enim ullamco irure
+        labore ullamco commodi ut eiusmod sed amet incididunt consequat labore do quis laboris
+        commodi aliqua sed consequat quis labore magna exercitation dolore nisi tempor consequat
+        lorem magna quis et enim minim consequat duis nisi consectetur nostrud do enim exercitation
+        sit consectetur minim sed irure quis lorem lorem ut amet aliqua dolore adipiscing do labore
+        tempor aliquip quis do ut ullamco eiusmod consectetur enim incididunt duis ut irure
+        consectetur aliquip elit elit dolore laboris labore sed consequat duis sit consequat commodi
+        do duis et duis eiusmod lorem eiusmod minim commodi duis aliqua commodi nostrud nisi laboris
+        amet tempor nostrud ipsum ipsum dolor veniam adipiscing aute consequat duis do dolor ut
+        laboris sed veniam adipiscing nostrud veniam consequat irure ut aliqua nisi veniam nisi
+        dolore sit aliqua aliqua quis duis ullamco veniam aute magna aute quis ut duis elit veniam
+        incididunt minim enim sed consectetur dolor ullamco ullamco sit ullamco enim adipiscing
+        lorem dolor incididunt consequat sit aute exercitation do consectetur ut dolor commodi
+        tempor adipiscing tempor dolor laboris adipiscing lorem nostrud sed enim dolore enim tempor
+        laboris dolor minim ipsum nisi sit duis irure dolor elit laboris ullamco aliquip amet lorem
+        exercitation do consequat laboris adipiscing consectetur consequat ut do lorem nisi lorem
+        lorem elit consectetur ut elit sed consequat ipsum magna et aliquip tempor sit nostrud do
+        consectetur aliqua duis commodi dolore sit dolor lorem sit lorem consectetur exercitation
+        enim enim eiusmod duis sit minim nostrud aliquip consequat eiusmod do elit nostrud eiusmod
+        laboris consequat exercitation aliquip magna veniam aliqua magna sit veniam lorem do enim
+        nisi et exercitation exercitation exercitation labore aliquip aliqua lorem minim dolore
+        magna nisi eiusmod dolor aliqua do do magna duis quis consectetur duis exercitation
+        incididunt labore enim sit ullamco commodi ut dolore lorem exercitation commodi consectetur
+        quis amet labore ullamco irure dolore irure minim consequat aute incididunt incididunt ut
+        incididunt consectetur tempor aliqua nostrud quis ullamco irure do et dolor duis nostrud
+        adipiscing nostrud commodi consectetur do minim ipsum quis magna irure ipsum adipiscing
+        dolor ut duis ut dolore magna nisi adipiscing aliquip sed dolore dolor veniam incididunt
+        tempor exercitation consectetur ipsum sit dolor nostrud commodi duis amet ullamco elit
+        consectetur dolore minim labore consectetur aute ullamco tempor aliquip eiusmod nostrud et
+        labore tempor dolor dolore quis sit ipsum sit dolore aute consequat sit adipiscing do minim
+        lorem incididunt enim aliquip adipiscing consequat minim nostrud dolore exercitation elit
+        nostrud consequat exercitation eiusmod aliquip et do lorem commodi incididunt dolor eiusmod
+        labore amet nostrud sed aliquip adipiscing exercitation ipsum amet aliquip veniam minim
+        labore consequat elit nostrud do veniam labore sit tempor aliquip do aliquip do magna
+        laboris laboris et do ipsum magna aliqua veniam eiusmod dolore duis adipiscing minim commodi
+        consequat elit do aute sit ut consequat aliqua elit dolore incididunt nostrud nisi dolore et
+        et adipiscing exercitation aliqua laboris eiusmod sit aliqua do ipsum aliquip aute veniam
+        aute sed aliquip lorem irure aliqua tempor nostrud nisi dolor laboris ut magna tempor sed
+        tempor irure labore tempor incididunt consectetur consectetur duis magna tempor ut sed
+        incididunt enim incididunt lorem amet irure laboris sit irure quis veniam aliqua duis
+        consectetur lorem laboris consequat sed magna et tempor nostrud dolor eiusmod nostrud lorem
+        quis irure aliquip irure amet elit quis et minim exercitation sit aliqua adipiscing duis
+        aliquip aute ipsum irure sed ipsum et consectetur labore tempor eiusmod adipiscing enim
+        dolore ipsum ipsum adipiscing incididunt dolore ipsum commodi irure et aliquip adipiscing
+        quis adipiscing tempor dolor magna elit commodi duis aute magna elit elit elit ullamco sed
+        labore labore do commodi ullamco eiusmod ipsum exercitation laboris irure dolor ullamco sit
+        nostrud veniam ullamco et veniam nisi minim ullamco sit minim irure do quis et nisi lorem
+        nostrud adipiscing irure tempor amet minim nisi incididunt aute ipsum labore sed laboris
+        ullamco commodi dolor dolor dolor magna magna dolor adipiscing dolore elit irure lorem nisi
+        et dolor aliqua elit enim quis eiusmod elit sit aute magna consectetur commodi do aliquip
+        elit aute sed aliqua laboris aliqua magna et consectetur aliqua commodi labore exercitation
+        incididunt nostrud commodi enim consequat consequat enim ipsum et veniam labore incididunt
+        aute exercitation ullamco lorem quis eiusmod et minim minim duis magna aliqua ut aliqua sit
+        ipsum eiusmod amet quis aliquip sit irure exercitation aliquip quis adipiscing irure labore
+        do laboris veniam quis sed incididunt magna irure adipiscing consequat magna sed laboris
+        adipiscing lorem laboris elit duis ullamco do laboris magna elit exercitation aliquip
+        commodi aliqua quis aliqua quis ullamco irure exercitation minim lorem duis exercitation
+        aliquip enim tempor enim do nisi exercitation labore consectetur veniam minim et minim ut
+        nisi lorem ipsum sit dolore duis enim enim nisi irure irure nisi exercitation commodi quis
+        dolor quis aliquip lorem amet irure labore adipiscing laboris nostrud aute ullamco do
+        incididunt laboris duis ullamco aliquip veniam irure consectetur eiusmod nostrud minim
+        nostrud amet enim aute tempor elit aliqua veniam aute laboris eiusmod irure aliqua aute ut
+        aute incididunt laboris tempor sit adipiscing quis dolor laboris lorem lorem enim lorem enim
+        ullamco adipiscing lorem ipsum incididunt tempor duis magna aute do incididunt laboris elit
+        do eiusmod irure aute adipiscing ipsum adipiscing amet
+      </p>
+      <p id="p1">Short paragraph.</p>
+    </main>
+  </body>
+</html>

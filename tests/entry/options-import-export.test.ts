@@ -196,6 +196,9 @@ describe('exportConfig（导出配置）', () => {
     } finally {
       dom.window.document.createElement = origCreate as typeof dom.window.document.createElement
       ;(globalThis as Record<string, unknown>).Blob = origBlob
+      // ⚠️ 必须复位：否则这个用例把开关留在「未勾选」，**污染后面的用例**
+      //   （原版默认是勾选 ⇒ 后续断言默认态会假失败）。
+      ;(byId('ie-export-terms') as HTMLInputElement).checked = true
     }
     const json = JSON.parse(blobs[0]) as {
       config: { glossaries?: unknown; generalRule?: { glossaries?: unknown; other?: number } }
@@ -211,7 +214,7 @@ describe('exportConfig（导出配置）', () => {
     assert.equal(json.config.generalRule?.other, 1, '其它字段应保留')
   })
 
-  it('导出成功后状态文案可见且 `#ie-file` 写入文件名', async () => {
+  it('导出成功后状态文案可见（⚠️ 原版导出行**没有**文本框）', async () => {
     const origCreate = dom.window.document.createElement.bind(dom.window.document)
     dom.window.document.createElement = ((tag: string) => {
       const el = origCreate(tag)
@@ -225,7 +228,9 @@ describe('exportConfig（导出配置）', () => {
     }
     assert.equal(statusHidden(), false, '状态应可见')
     assert.match(statusText(), /导出|成功/i)
-    assert.match((byId('ie-file') as HTMLInputElement).value, /translator-agent-config-/)
+    // ⚠️ 原版导出行内**只有按钮**（`options_v2.js` @4182611）⇒ 我方不该有
+    // 一个写文件名的文本框（那是 2026-12-12 之前自造的、多余的控件）。
+    assert.equal(byId('ie-file'), null, '原版没有导出文件名文本框，不应保留')
   })
 })
 
@@ -345,5 +350,75 @@ describe('resetConfig（重置配置）', () => {
     }
     assert.equal(statusHidden(), false)
     assert.ok(statusText().length > 0, '失败时应显示文案')
+  })
+})
+
+/**
+ * ⚠️ 2026-12-12（F-364）：「导入 / 导出」两行的 **DOM 结构**对齐原版。
+ *
+ * 原版证据（`options_v2.js` v1.35.4）：
+ * - 隐藏的文件输入是 `.settings-v2-form-section` 的**兄弟节点**（在卡片**外面**）：
+ *   `c("input",{ref:r,type:"file",accept:"text/plain,application/json,.json",hidden:!0,onChange:ae})`
+ *   （@4182228）
+ * - 两行**行内只有按钮**（`Xr` 行组件 @4164004 的 `children` 只有那个按钮）：
+ *   导出行 @4182611：`children:c(He,{type:"button",class:"settings-v2-form-action",onClick:()=>{...;me()}})`
+ *   导入行 @4182765：`children:c(He,{...,onClick:()=>{...;r.current?.click()}})`
+ *
+ * ⇒ 此前我方在**行内**放了一个可见的原生 `<input type="file">`（真机实测 **295px**）
+ * + 一个原版根本没有的 readonly 文本框（**170px**）⇒ 双重多余（用户截图红框）。
+ */
+describe('导入 / 导出行 DOM 结构（原版对齐，F-364）', () => {
+  const row = (target: string) =>
+    document.querySelector(`[data-settings-target="${target}"]`) as HTMLElement
+
+  it('导出行内**没有**任何 input（原版行内只有按钮）', () => {
+    const inputs = row('import-export.export-file').querySelectorAll('input')
+    assert.equal(inputs.length, 0, `导出行不应有 input，实际 ${inputs.length} 个`)
+  })
+
+  it('导入行内**没有**任何 input（原版行内只有按钮）', () => {
+    const inputs = row('import-export.import-file').querySelectorAll('input')
+    assert.equal(inputs.length, 0, `导入行不应有 input，实际 ${inputs.length} 个`)
+  })
+
+  it('两行各有且仅有一个按钮', () => {
+    assert.equal(row('import-export.export-file').querySelectorAll('button').length, 1)
+    assert.equal(row('import-export.import-file').querySelectorAll('button').length, 1)
+  })
+
+  it('文件输入存在、**带 hidden**、且 accept 收窄到 json（不在任何行内）', () => {
+    const input = document.getElementById('ie-import-file') as HTMLInputElement
+    assert.ok(input, '#ie-import-file 应存在')
+    assert.equal(input.type, 'file')
+    assert.equal(input.hidden, true, '原版是 hidden 输入，不可见')
+    assert.match(input.accept, /json/)
+    // ⚠️ 必须在**卡片外面**（原版是 section 的兄弟节点）
+    const card = document.querySelector('.settings-v2-import-export-card') as HTMLElement
+    assert.ok(card, '导入导出卡片应存在')
+    assert.equal(card.contains(input), false, '文件输入应是卡片的兄弟节点，不在卡片内')
+  })
+
+  it('点「选择文件」触发隐藏输入的 click（不是行内可见控件）', () => {
+    const input = document.getElementById('ie-import-file') as HTMLInputElement
+    let clicked = 0
+    const orig = input.click.bind(input)
+    input.click = () => {
+      clicked += 1
+    }
+    try {
+      click('ie-import')
+    } finally {
+      input.click = orig
+    }
+    assert.equal(clicked, 1, '按钮应转发 click 给隐藏的文件输入')
+  })
+
+  it('「导出时包含术语库」开关**默认开启**且文案为「导出时包含术语库」（原版 exportIncludesTerms）', () => {
+    const sw = document.getElementById('ie-export-terms') as HTMLInputElement
+    assert.ok(sw, '#ie-export-terms 应存在')
+    assert.equal(sw.checked, true, '原版 useState 初始值是 true')
+    assert.equal(sw.getAttribute('role'), 'switch')
+    const title = row('import-export.include-terms').querySelector('strong')?.textContent?.trim()
+    assert.equal(title, '导出时包含术语库')
   })
 })

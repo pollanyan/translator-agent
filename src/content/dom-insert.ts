@@ -207,6 +207,57 @@ function hasDuplicateWrapper(container: Element, anchor: InsertAnchor): boolean 
 }
 
 /**
+ * 原版 `zp()` 的告警载荷（三个分支各不相同）。
+ *
+ * 原版（`content_main.js` @2551921 / @2552132 / @2552449）：
+ * - sibling 分支：`{translationPosition:a, sibling:t, meaningfulSibling:s}`
+ * - firstChild 分支：`{translationPosition:a, firstChild:s, meaningfulSibling:l}`
+ * - append 分支：`{translationPosition:a, lastChild:n.lastChild, meaningfulSibling:s}`
+ *
+ * ⚠️ 2026-12-12（F-365）：此前我方只给 `{anchor, probeDirection}` ——
+ * 既**字段名对不上**，也让调试面板把对象显示成 `[object Object]`
+ * （用户截图：问题标题是 `[imt-insert-skip] duplicate wrapper detected [object Object]`）。
+ * ⇒ 改成与原版**同名同义**的字段，并给出**可读**的节点描述。
+ */
+function describeNode(node: Node | null): string | null {
+  if (!node) return null
+  if (node.nodeType === 1) {
+    const element = node as Element
+    const className = element.className?.toString().trim()
+    return `<${element.tagName.toLowerCase()}${className ? ` class="${className}"` : ''}>`
+  }
+  if (node.nodeType === 3) return `#text(${JSON.stringify((node.textContent ?? '').slice(0, 60))})`
+  return `#${node.nodeType}`
+}
+
+/**
+ * 构造与原版一致的告警载荷。
+ *
+ * ⚠️ 原版三个分支的**探针基准不同**，载荷字段也不同 ⇒ 这里按分支分别给。
+ */
+function duplicateWarningPayload(
+  container: Element,
+  anchor: InsertAnchor,
+  probe: Node | null,
+): Record<string, unknown> {
+  const base: Record<string, unknown> = {
+    translationPosition: anchor.kind === 'append' ? 'after' : 'before',
+    meaningfulSibling: describeNode(probe),
+  }
+  if (anchor.kind === 'append') {
+    // 原版 append 分支：`lastChild: n.lastChild`
+    base.lastChild = describeNode(container.lastChild)
+  } else if (anchor.duplicateProbeDirection === 1) {
+    // 原版 firstChild 分支：`firstChild: s`（= 容器第一个子节点）
+    base.firstChild = describeNode(container.firstChild)
+  } else {
+    // 原版 sibling 分支：`sibling: t`（= 锚点节点本身）
+    base.sibling = describeNode(anchor.node)
+  }
+  return base
+}
+
+/**
  * 原版 `zp()` 的插入动作：按锚点把节点插进去（保持传入顺序）。
  *
  * 原版 `zp()` 是 `sibling.parentNode.insertBefore(s, sibling)` ——
@@ -223,10 +274,12 @@ export function insertAtAnchor(
   const list = Array.isArray(nodes) ? nodes : [nodes]
   if (list.length === 0) return false
   if (options.checkDuplicate && hasDuplicateWrapper(container, anchor)) {
-    console.warn('[imt-insert-skip] duplicate wrapper detected', {
-      anchor: anchor.kind,
-      probeDirection: anchor.duplicateProbeDirection,
-    })
+    const base = anchor.kind === 'append' ? container.lastChild : anchor.node
+    const probe = meaningfulSibling(base, anchor.duplicateProbeDirection)
+    console.warn(
+      '[imt-insert-skip] duplicate wrapper detected',
+      duplicateWarningPayload(container, anchor, probe),
+    )
     return false
   }
   if (anchor.kind === 'before') {

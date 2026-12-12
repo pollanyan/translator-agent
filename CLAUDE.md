@@ -84,7 +84,7 @@
 **判定与取证一律以 v1.35.4 为准**。）
 实现代码是全新重写，不搬运原插件的构建产物与源码文本。
 
-**当前状态（2026-12-12）**：`npm run check` **13 步全绿**；版本 **0.0.439**。
+**当前状态（2026-12-12）**：`npm run check` **13 步全绿**（单测 **2961/2961**）；版本 **0.0.447**。
 **翻译链路结论已按 v1.35.4 原版重采**（2026-12-11 · F-353）：**Chrome 16/16 全 ✅**
 （漏译 / 多译 / 落点三列，32 个结果文件同日同源、快照 HTML 未变）。
 Edge 侧沿用 2026-11-13 的 16/16（本机无 Edge 采集数据）。
@@ -172,6 +172,77 @@ Provider ID 唯一（前端预检 + 后端 `duplicate_provider`，⚠️ 编辑�
 ⇒ 已给 `hidden = true` 初值。
 ⚠️ **DOM 探针显示 panel 内容完全正确** ⇒ 只查 DOM 会漏掉，**必须截图复核**。
 
+**「翻译服务」页 F-363 的剩余两项差异已收口**（2026-12-12 · v0.0.442）：
+用户裁决「大模型的『恢复为默认设置』必要性不大，暂时不做；F-363 另外两个差异做了」。
+
+- **富文本开关按翻译模式分叉**：⚠️ **存储结构变更** ——
+  `settings.serviceRichTranslate` 的值从 `boolean` 改为**三态对象**
+  `{enableRichTranslate?, dualEnableRichTranslate?, translationEnableRichTranslate?}`
+  （各键缺省 = 不覆盖 ⇒ 用服务出厂值）。
+  原版证据：写入 `NDe()`（@4247526）**同时写**基础键 + 当前模式专属键
+  （`wSt()` @4256829 是键名映射）；显示 `HDe()`（@4254326）模式专属键优先；
+  判定 `Ap()`（@1613423）三态语义（⚠️ **缺失 ≠ false**）。
+  ⚠️ **判定侧未改**：`computeRichConfig()` 早已是 `Ap()` 的等价移植。
+  类型在 `src/shared/schema/service-rich-translate.ts`（UI 与 background 共用）。
+- **服务配置抽屉可拖拽调宽**：原版 `Kn()`（@2379374）的 `resizable:!0` +
+  `FSt = "settings-v2-service-editor-width"`（@4282855）；
+  钳制 `[480, 视口宽-48]`（`hk()`/`yk()`）；键盘 `←/→` ±24、`Home`/`End`；
+  窄屏（`max-width: 600px`）不启用。
+  实现 = `src/ui/options/drawer-resize.ts`（新文件）+ `options-modern.css`
+  （逐条照抄 `options-v2.css:476-480`）。
+- ⚠️ 仍是未对齐项：**大模型服务的「恢复为默认设置」**（按钮隐藏）。
+- ✅ **loading 重复插入的噪声已修**（2026-12-12 · v0.0.446 · F-365）：
+  用户报告控制台反复出现 `[imt-insert-skip] duplicate wrapper detected`。
+  ⚠️ **先排除误判**：把原版 `Ih()` / `Tc()` / `SE()` / `db()` **逐字移植**进 jsdom
+  与本仓实现**对拍 12 个场景/序列** ⇒ 判定逻辑与 DOM 结果**逐字一致**
+  ⇒ **不是判定 bug**，是**调用架构差异**：
+  - 原版 `Kv()`（`content_main.js` @2562700 附近）**一次拿到全部段落**，
+    在**请求分批之前**每段插一次 loading ⇒ 每段**一辈子只插一次**；
+  - 我方在**批次循环内**插 ⇒ 段落按**分片**进批次（同一段落的分片可落不同批次），
+    视口增量 / 动态重扫还会再进轮次 ⇒ 第二次进 `showLoadingFor()` 时，
+    批次 1 的 loading 已被 `clearLoadingByIds()` 摘掉，页面上只剩**译文 wrapper**
+    （同样带 `TARGET_WRAPPER_CLASS`）⇒ `zp()` 的 `o=true` **必然命中** ⇒ 打警告。
+    ⚠️ 警告本身不是错（原版同一 DOM 状态下也会打），**是噪声**。
+    **修法**：`src/content/loading.ts` 按段落 id 记住「已插过 loading」
+  * `resetLoadingServed()`（轮次开始 / 取消 / abort 三处清）
+    ⇒ 对齐原版「一次性」语义；告警载荷字段名也**对齐原版**
+    （不再显示成 `[object Object]`）。
+- ✅ **富文本开关旧布尔值不再导致整份配置回退出厂值**（2026-12-12 · v0.0.447 · F-366）：
+  v0.0.442 把 `serviceRichTranslate` 从 `boolean` 改成三态对象，读取侧没迁移旧值
+  ⇒ `parseUserSettings({serviceRichTranslate:{bing:false}})` 校验失败 ⇒
+  走 F-311 的「配置损坏」路径，**整份设置回退出厂值**（其余字段一并丢失）。
+  修法：`serviceRichTranslateOverrideSchema` 加 `z.preprocess`，旧 `boolean`
+  折叠成 `{enableRichTranslate: value}`，新写入仍三态对象，非法字符串仍报错。
+  单测 `tests/shared/schema/service-rich-translate.test.ts` **5 例**；
+  ⚠️ 回退 `z.preprocess` ⇒ 3 例失败。详见 ALIGNMENT F-366。
+- ✅ **「导入 / 导出」两行的多余控件已去掉**（2026-12-12 · v0.0.445 · F-364）：
+  用户截图指认「红框标出的是个明显是多余了？」（红框 = 导入行里那个
+  **可见的原生 `<input type="file">`**，真机 **295px**）。
+  原版结构（`options_v2.js` v1.35.4）：行组件 `Xr`（@4164004）的 `children`
+  **只有按钮** ⇒ **行内 0 个 `<input>`**；文件输入是 `.settings-v2-form-section`
+  的**兄弟节点**（**卡片外面**）且 `hidden:!0`（@4182228），按钮 `onClick` 走
+  `r.current?.click()`（@4182765）；导出行**也没有**文件名文本框
+  （导出走 `Dy.saveAs(blob, filename)`）。
+  ⚠️ 顺带查出另外两处：开关文案「包含术语库」→「**导出时包含术语库**」
+  （原版 `exportIncludesTerms`）、开关**默认勾选**（原版 `useState(!0)`）。
+  探针 `tools/probe-import-export.mjs`（双侧）实测：行内 input **0/0**、
+  文件输入 `hidden`/宽 0/在卡片外、卡片几何 **732×205** / 行 **x17 w698 h41** /
+  标题 **x17 w500 h21 14px/500** / 按钮 **x633 w82 h40** ⇒ **与原版相同**。
+- ✅ **设置页服务图标已补齐**（2026-12-12 · v0.0.443 / v0.0.444）：
+  用户质疑 ALIGNMENT 登记「原版图标来自远程 CDN」⇒ **登记是错的，已更正** ——
+  原版内置图标表 `TNe`（@304921）**38 个条目全部是内联 base64 data URI**
+  （37 PNG + 1 SVG，**表内 http 出现 0 次** ⇒ 无远程引用）。
+  ⚠️ **v0.0.444 规格再修正**（用户裁决「第三方品牌图标本来就是公开的，
+  不应该是禁区，规格有问题」）：**禁区的判据是「素材归属」** ——
+  第三方服务方的公开商标图形（Google / Bing / OpenAI / Claude / DeepL / 豆包 …）
+  **不是禁区** ⇒ 已落库 `public/icons/services/`（**37 个文件**：36 PNG + 1 SVG），
+  界面改用**真图标**（扩展内 URL，DOM 结构与原版同型）；
+  **原插件自身的「LA」粉色 logo**（`TNe.free`）⇒ 仍属禁区 ⇒ **自绘**。
+  渲染点：服务列表行 32×32 圆形（原版 @4223572 / `options-v2.css:441`）、
+  配置抽屉头 48×48（原版 @4262223 / `:586`）——
+  ⚠️ 后者的 HTML 槽位与 CSS **早就有**，但**从未被赋 `src`** ⇒ 图标恒不显示。
+  无官方图标的服务（目录提供商 / 自定义）⇒ 自绘首字母圆底兜底。
+
 **当前待办：无**（上一条「`ai-assistant-rules.ts` / `ai-assistant-prompt.ts`
 补单测」已于 v0.0.433 结清，见下方）。
 
@@ -211,17 +282,16 @@ c8 行覆盖 **65.33 → 98.67** / **78.66 → 99.48**，两个文件从「全�
   复核落盘数据；报告生成器固化说明。**阈值 / 归一化 / 比较器一律未改（F-029）**。
 - **2026-11-13 晚遗留项收尾（不改翻译行为）**：① SPEC §4.1 行级 `aria-invalid`
   （`collectModels()` 增量返回 `invalidRows` + `markModelRowErrors()`，4 条集成单测）；
-  ② UI 全量 i18n：**628 个 UI 文案键**（中英各一份 = 1256 条文案）→
+  ② UI 全量 i18n：**635 个 UI 文案键**（中英各一份 = 1270 条文案）→
   `tools/i18n-source.json` → 22 份 `_locales/*/messages.json`
   （`scripts/sync-locales.mjs` 派生），`src/ui/i18n.ts` 的 `t()` / `applyI18n()` 驱动；
-  `npm run verify:i18n` 进 `check`（22 语言 × 628 键，0 死键 / 0 残留）。
-  其中 **448 键已与原版 key 精确对上**（`docs/process/i18n-key-mapping.json`，
-  覆盖率 71%），180 键是我方自有文案。原版 4.18 MB `locales.json` 按
+  `npm run verify:i18n` 进 `check`（22 语言 × 635 键，0 死键 / 0 残留）。
+  其中 **455 键已与原版 key 精确对上**（`docs/process/i18n-key-mapping.json`，
+  覆盖率 72%），180 键是我方自有文案。原版 4.18 MB `locales.json` 按
   SPEC §A.1 / §A.5 **不搬运**。③ **仍需人做**：`git remote`（当前仍为空，
   没有仓库 URL 就无法推送）、全面手工测试。
 - 措辞按用户口径不判达标；coverageGap / pageAsymmetry 已按语义剔除。
-  覆盖率**以 c8 口径为准**（2026-12-11 复测 **93.55 / 82.55 / 86.43**，
-  123 个 `src` 文件进分母）—— 详见下文「覆盖率口径」。
+  覆盖率**以 c8 口径为准**（最新实测见下文「覆盖率口径」表；128 个 `src` 文件进分母）。
   判定「做完」看目标本身，**不看任务清单打勾、不看门禁全绿、不看单轮采集通过**。
 
 **工作线（重要）**：唯一工作目录 `/Users/yanbl/work/translator-agent`，唯一分支 `main`。
@@ -312,7 +382,7 @@ c8 行覆盖 **65.33 → 98.67** / **78.66 → 99.48**，两个文件从「全�
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`                                                                                                                                                                                                                                                                                                  |
 | `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文 `tsc --noEmit`                                                                                                                                                                                                                                                                          |
-| `npm test`                                       | `node --test "tests/**/*.test.ts"`（2899 个单测，e2e 默认不跑）                                                                                                                                                                                                                                                         |
+| `npm test`                                       | `node --test "tests/**/*.test.ts"`（2961 个单测，e2e 默认不跑）                                                                                                                                                                                                                                                         |
 | `npm run verify:config`                          | 配置保真度校验（181 项声明、808 条规则、未登记 0）                                                                                                                                                                                                                                                                      |
 | `npm run verify:parity`                          | 代码保真度诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）                                                                                                                                                                                                                                                             |
 | **`npm run check`**                              | **十三步门禁**：lint + format:check + typecheck + typecheck:worker + test + verify:config + audit:manifest --strict + verify:i18n + audit:text --strict + verify:parity + audit:ui-controls --strict + verify:snapshot + audit:doc-facts --strict（后几步依赖本机取证资产，干净 clone 会失败 —— 见 CONTRIBUTING §依赖） |
@@ -352,7 +422,7 @@ node tools/compare-request-bodies.mjs --engine=bing  # 双侧离线请求体逐�
 npm i --registry=https://registry.npmmirror.com
 ```
 
-**测试命名约定**：`*.test.ts`（**250 个文件**，其中 e2e 14 个）进 `npm test`，当前 **2899 个用例**；
+**测试命名约定**：`*.test.ts`（**255 个文件**，其中 e2e 14 个）进 `npm test`，当前 **2961 个用例**；
 e2e 用 `MT_E2E` guard 自动 skip（`npm test` 口径下 e2e 14 个文件全部 skip）。
 `*.spec.ts` 只有 `tests/e2e/performance.spec.ts` 一个，是需真浏览器的性能测量，
 靠后缀避开默认门禁的 glob、由 `test:performance`（`MT_PERF=1`）显式运行。
@@ -381,16 +451,15 @@ e2e 用 `MT_E2E` guard 自动 skip（`npm test` 口径下 e2e 14 个文件全部
 > 旧记录「三项均 ≥90%、55/55 进分母」是 **55 个文件时代**的结论，规模翻倍后已不适用。
 > ⇒ **以下面 c8 口径为准**，node 原生只作参考。
 
-⚠️ **2026-12-12 复验（v0.0.433）**：c8 跨进程合并实测（`src/**/*.ts` 进分母）：
+⚠️ **2026-12-12 复验（v0.0.447）**：c8 跨进程合并实测（`src/**/*.ts` 进分母）：
 
 | 指标 | 值         |
 | ---- | ---------- |
-| 行   | **94.21%** |
-| 分支 | **83.46%** |
-| 函数 | **88.82%** |
+| 行   | **94.22%** |
+| 分支 | **83.57%** |
+| 函数 | **88.91%** |
 
-（v0.0.429 时是 93.55 / 82.55 / 86.43；本轮补齐 `ai-assistant-rules.ts`
-与 `ai-assistant-prompt.ts` 的单测，各 +30pp 左右。）
+（v0.0.433 时是 94.21 / 83.46 / 88.82，本轮新增富文本迁移单测后微升。）
 
 `npm run coverage:src`（node 原生）与 c8 的差异来自**同名模块只保留一个加载实例**
 —— `src/ui/options/index.ts` 被 20+ 个测试文件各自 import 时，node 原生只保留最后
@@ -404,13 +473,13 @@ npx c8 --reporter=json-summary --reporter=text-summary \
   node --test $(fd -e ts . tests -t f | rg '\.test\.ts$' | rg -v '^tests/e2e/')
 ```
 
-2026-12-12（v0.0.433）仍 < 95% 的 **10 个**文件（共 125 个 `src` 文件进分母）：
-`ui/options/index.ts` 83.23、`ui/options-modern/index.ts` 88.70、
-`content/index.ts` 88.84、`background/index.ts` 89.76、
-`content/touch-shortcuts.ts` 90.45、`ui/components/confirm-dialog.ts` 90.76、
+2026-12-12（v0.0.447）仍 < 95% 的 **11 个**文件（共 128 个 `src` 文件进分母）：
+`ui/options/index.ts` 84.09、`background/index.ts` 88.45、`content/index.ts` 88.88、
+`ui/options-modern/index.ts` 88.96、`content/touch-shortcuts.ts` 90.45、
+`ui/components/confirm-dialog.ts` 90.76、`content/dynamic-rescan.ts` 93.79、
 `ui/popup/index.ts` 94.48、`content/paragraph-grouping.ts` 94.57、
 `shared/assistant-projection.ts` 94.79、`content/long-break.ts` 94.85。
-其余 **115 / 125** 个文件已达 95%+。
+其余 **117 / 128** 个文件已达 95%+。
 
 ✅ **原 v0.0.429 那两个新低覆盖文件已补齐**（v0.0.433）：
 `ai-assistant-rules.ts` 65.33 → **98.67**、`ai-assistant-prompt.ts` 78.66 → **99.48**，
@@ -495,17 +564,17 @@ MV3 硬约束：content script 与 service worker 必须产出为**单文件、�
   缺包时 `npm run build` 直接失败。补齐：
   `npm install --no-save --package-lock=false @esbuild/darwin-arm64@0.25.12`（2026-11-11 已装）。
   且 `scripts/build.mjs:146` **先 `rm -r dist/` 再打包** ⇒ 构建失败会留下空 `dist/`；
-  失败后立即重跑成功 build 恢复（已验证 **47 个文件 / 808 条规则**）。
+  失败后立即重跑成功 build 恢复（已验证 **85 个文件 / 808 条规则**）。
 
 ## recovery-v1.35.4-* —— 逆向资产（**当前基线**）
 
-| 目录                                                              | 内容                                                                                                         | 入库                    |
-| :---------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------- | :---------------------- |
-| `recovery-v1.35.4-unpack/original-1354/`                          | v1.35.4 完整安装副本（52M，`options-modern.html` / `options_v2.js` / `styles/options-v2*.css` / `locales/`） | ❌ 忽略                 |
-| `recovery-v1.35.4-unpack/wakaru-unpack/`                          | strict 解包 ESM 模块树（83M）                                                                                | ❌ 忽略                 |
-| `recovery-v1.35.4-unpack/original-default-config.json`            | 出厂配置（含 808 条站点规则）                                                                                | ✅ **入库**（构建输入） |
-| `recovery-v1.35.4-unpack/original-default-config.content.json`    | content 侧出厂真值                                                                                           | ✅ **入库**             |
-| `recovery-v1.35.4-functions/original-default-config.content.json` | 门禁比对真值                                                                                                 | ✅ **入库**             |
+| 目录                                                                | 内容                                                                                                         | 入库                      |
+| :------------------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------- | :------------------------ |
+| `recovery-v1.35.4-unpack/original-1354/`                            | v1.35.4 完整安装副本（52M，`options-modern.html` / `options_v2.js` / `styles/options-v2*.css` / `locales/`） | ❌ 忽略                   |
+| `recovery-v1.35.4-unpack/wakaru-unpack/`                            | strict 解包 ESM 模块树（83M）                                                                                | ❌ 忽略                   |
+| `recovery-v1.35.4-unpack/original-1354/default_config.json`         | 出厂配置（含 808 条站点规则）                                                                                | ✅ **入库**（构建输入）   |
+| `recovery-v1.35.4-unpack/original-1354/default_config.content.json` | content 侧出厂真值                                                                                           | ❌ 不入库（本机取证资产） |
+| `recovery-v1.35.4-functions/`                                       | 函数走读副本目录（当前为空；v1.34.4 时代产物，当前门禁不读）                                                 | ❌ 忽略（整目录）         |
 
 - **UI 取证一律用 `original-1354/`**：`options-modern.html` 是目标页面，
   `options_v2.js` 是它的渲染源，`styles/options-v2*.css` 是样式源，`locales/<lang>.json` 是文案真值。
@@ -581,11 +650,24 @@ tar -xzf ~/translator-agent-recovery-archive/recovery-v1.34.4-unpack.tar.gz -C .
 ## 禁区
 
 - 不得复用 `translator-agent-backup2/src/` —— 上一版边复刻边改造，BUG 太多而放弃
-- 不得搬运原插件的构建产物、混淆源码文本、品牌名、图标、`_locales` 会员文案
+- 不得搬运原插件的**构建产物、混淆源码文本、原插件自身品牌资产**
+  （**品牌名 / 商标 / 自身 logo（如 `TNe.free` 的「LA」粉色 logo）/ `icons/` 下的扩展图标 /
+  `_locales` 会员文案**）
+- ⚠️ **禁区不覆盖第三方服务品牌图标**（2026-12-12 用户裁决 + 规格修正）：
+  **判据是素材归属，不是「原版里有没有」也不是「怎么传来」** ——
+  - **第三方服务方**的公开商标图形（Google / Bing / OpenAI / Claude / DeepL /
+    豆包 / Kimi / 智谱 / MiniMax …）⇒ **可用**，随仓库以 MIT 分发
+    （`public/icons/services/`，来源与许可说明见该目录 `README.md`）；
+  - **原插件运营方**的资产 ⇒ **不搬**，一律自绘；
+  - ⚠️ **传输方式与禁区无关**：原版服务图标是**内联 base64**（不是 CDN，
+    ALIGNMENT §5.1）—— 但也不因「内联」就自动可搬；**唯一判据是素材归属**。
 - 配置复刻 = **我们支持的字段逐字段对齐**（映射表见 DESIGN §10.1），不是整体搬运 `default_config.json`
 - 差异必须登记到 `docs/process/ALIGNMENT-ORIGINAL.md`（有意差异 D-* / 原版 BUG 修复 F-* / 未对齐项），
   不允许只在代码里改、不落账
 - 项目以 **MIT** 开源（根目录 `LICENSE`；贡献流程见 `CONTRIBUTING.md`），
   `package.json` 不再是 `private` / `UNLICENSED`。但 `recovery-v1.35.4-unpack/`、
   `recovery-v1.35.4-functions/` 是第三方解包 / 反混淆取证副本，**不在 MIT 范围内、不作再分发**
-  （发布边界见 `docs/delivery/SPEC.md` 附录 A.5）；`tests/comparison/results/` 采集产物不入库
+  （发布边界见 `docs/delivery/SPEC.md` 附录 A.5）；`tests/comparison/results/` 采集产物不入库。
+  ⚠️ `public/icons/services/` 的**第三方服务品牌图标**按 §A.5 例外 ② **随仓库以 MIT 分发**
+  （素材归属第三方商标权人，非原插件资产）；**原插件自身品牌资产**（`LA` logo /
+  扩展图标 / 品牌名 / 会员文案）不搬运。

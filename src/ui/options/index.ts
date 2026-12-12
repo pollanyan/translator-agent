@@ -50,6 +50,13 @@ import {
   type WebsiteRulesSectionOptions,
 } from './ai-assistant-rules.ts'
 import { confirmDialog } from '../components/confirm-dialog.ts'
+import { setupDrawerResize } from './drawer-resize.ts'
+import {
+  createServiceIconElement,
+  getBrandIconUrl,
+  renderServiceIconSvg,
+  svgToDataUri,
+} from '../../shared/providers/service-icons.ts'
 import { createSelectReplacement } from '../options-modern/general-layout.ts'
 import { STORAGE_KEYS } from '../../shared/constants.ts'
 import {
@@ -78,6 +85,11 @@ import {
 } from '../components/language-picker.ts'
 import type { AiCommonSettings } from '../../shared/schema/ai-common-settings.ts'
 import type { CustomProvider } from '../../shared/schema/custom-provider.ts'
+import {
+  richTranslateModeKey,
+  readRichTranslateDisplayValue,
+  type ServiceRichTranslateOverride,
+} from '../../shared/schema/service-rich-translate.ts'
 import type { ConfigHistoryEntry } from '../../shared/schema/config-history.ts'
 import { applyI18n, loadUiLocale, t } from '../i18n.ts'
 
@@ -1337,11 +1349,24 @@ async function setServiceVisible(serviceId: string, visible: boolean): Promise<v
  * 设置某个服务的「启用富文本翻译」（2026-12-12 · F-363）。
  *
  * 原版证据：`translationServices.<id>.enableRichTranslate`
- * —— 免费引擎（bing / google）唯一的可配字段（`qi.bing.allProps = [r$]`）；
- * 写路径是 `setSettings({ translationServices: { [id]: { enableRichTranslate } } })`。
+ * —— 免费引擎（bing / google）唯一的可配字段（`qi.bing.allProps = [r$]`）。
  *
- * ⚠️ 本项目存在用户设置 `serviceRichTranslate`（服务 id → boolean），
- * **缺省 = 不覆盖**（用服务出厂值）。
+ * ⚠️ 本项目存在用户设置 `serviceRichTranslate`（服务 id → 三态对象），
+ * **各键缺省 = 不覆盖**（用服务出厂值）。
+ *
+ * ⚠️ **2026-12-12（F-363 续）：原版每个翻译模式各存一份**
+ * —— 写入 `NDe()`（`options_v2.js` @4247526）：
+ * ```js
+ * let i = wSt(e.translationMode, n)   // wSt @4256829：模式 → 键名
+ * let o = {translationServices:{[t]:{[n]: r, [i]: r}}}   // ← 同时写两个键
+ * ```
+ * ⇒ 写一个值时**同时**写「基础键」与「当前模式专属键」。
+ * 显示 `HDe()`（@4254326）读的也是「模式专属键优先，缺失才回落基础键」：
+ * ```js
+ * t.translationMode == "dual" ? (n.dualEnableRichTranslate ?? n.enableRichTranslate)
+ *                            : (n.translationEnableRichTranslate ?? n.enableRichTranslate)
+ * ```
+ * ⇒ **不能只写一个键**：否则会丢掉另一模式已显式设过的值。
  *
  * @param value `undefined` ⇒ **删除**该服务的覆盖（= 原版「恢复为默认设置」
  *   的 `b = {}`：把 `translationServices[id]` 的用户配置清空，回到出厂值）。
@@ -1350,9 +1375,20 @@ async function setServiceRichTranslate(
   serviceId: string,
   value: boolean | undefined,
 ): Promise<void> {
-  const next = { ...serviceRichTranslate }
-  if (value === undefined) delete next[serviceId]
-  else next[serviceId] = value
+  const next: Record<string, ServiceRichTranslateOverride> = {
+    ...serviceRichTranslate,
+  }
+  if (value === undefined) {
+    delete next[serviceId]
+  } else {
+    // ⚠️ 对齐原版 `NDe()`：基础键 + 当前模式专属键**一起**写。
+    const modeKey = richTranslateModeKey(currentTranslationMode)
+    next[serviceId] = {
+      ...next[serviceId],
+      enableRichTranslate: value,
+      [modeKey]: value,
+    }
+  }
   const response = await send({
     type: 'config:set',
     payload: { patch: { serviceRichTranslate: next } },
@@ -1366,6 +1402,19 @@ async function setServiceRichTranslate(
   Object.assign(serviceRichTranslate, next)
   svcStatus.classList.remove('error')
   svcStatus.textContent = ''
+}
+
+/**
+ * 取某个服务「启用富文本翻译」的**显示值**（对齐原版 `HDe()` @4254326）。
+ *
+ * 模式专属键优先，缺失才回落基础键，最后回落服务出厂值。
+ */
+function readServiceRichTranslate(
+  serviceId: string,
+  mode: 'dual' | 'translation',
+  fallback: boolean,
+): boolean {
+  return readRichTranslateDisplayValue(serviceRichTranslate[serviceId], mode, fallback)
 }
 
 /**
@@ -1408,9 +1457,19 @@ const hiddenServiceIds = new Set<string>()
  * （`options_v2.js` 的 `qi.bing.allProps = [r$]`，`r$.name = "enableRichTranslate"`）
  * —— 免费引擎（bing / google）**唯一的可配字段**。
  *
- * ⚠️ **缺省 = 不覆盖**（用服务出厂值，bing / google 均 `true`）。
+ * ⚠️ **三态**（2026-12-12 · F-363 续）：原版每个翻译模式各存一份 ⇒
+ * 值是 `{enableRichTranslate?, dualEnableRichTranslate?, translationEnableRichTranslate?}`，
+ * **各键缺省 = 不覆盖**（用服务出厂值，bing / google 均 `true`）。
  */
-const serviceRichTranslate: Record<string, boolean> = {}
+const serviceRichTranslate: Record<string, ServiceRichTranslateOverride> = {}
+
+/**
+ * **当前翻译模式**（`dual` 双语 / `translation` 仅译文）。
+ *
+ * ⚠️ 原版富文本开关**按模式分叉**（`HDe()` @4254326）⇒ 写入时要知道当前模式。
+ * 来源：`settings.translationMode`（`s-mode` 下拉）。
+ */
+let currentTranslationMode: 'dual' | 'translation' = 'dual'
 
 /**
  * **各服务的测速结果**（2026-11-27 新增）。
@@ -1601,6 +1660,15 @@ function renderServiceList(currentService: string): void {
       // 第一列：服务图标 + 服务名
       const identity = document.createElement('div')
       identity.className = 'settings-v2-service-identity'
+      // ⚠️ 2026-12-12：原版服务列表行**有 32×32 图标**
+      //   （`options_v2.js` @4223572：`De=q.icon||Ei(q.config?.type||q.id)`
+      //    ⇒ `c("img",{src:De,width:"32",height:"32",alt:""})`；
+      //    CSS `options-v2.css:441` = 32×32 圆形）。
+      //   ⚠️ 原版 `Ei()` 查不到时**静默返回 undefined** ⇒ 渲染端 `De && c("img",…)`
+      //   判空 ⇒ **不显示图标**（不是破图）⇒ 我方同样：无图标就不插 `<img>`。
+      //   图标内容是**自绘**的（不搬运原版第三方品牌 PNG，见 service-icons.ts）。
+      const identityIcon = createServiceIconElement(row.id, 32)
+      identity.appendChild(identityIcon)
       const name = document.createElement('strong')
       name.textContent = row.name
       identity.appendChild(name)
@@ -3797,6 +3865,32 @@ function openServiceDialog(): void {
 const svcAddButton = el<HTMLButtonElement>('svc-add')
 
 /**
+ * **抽屉当前正在编辑的服务 id**（2026-12-12 · F-363 续）。
+ *
+ * 用途：翻译模式切换时刷新抽屉里的富文本开关显示值
+ * （原版 `HDe()` @4254326 的显示值**随翻译模式变**）。
+ */
+let editingServiceId: string | null = null
+
+/**
+ * 刷新抽屉里「启用富文本翻译」开关的显示值。
+ *
+ * 原版证据：`HDe()`（`options_v2.js` @4254326）——
+ * `mode === "dual" ? (dual ?? enable) : (translation ?? enable)`
+ * ⇒ 模式专属键优先，缺失才回落基础键，最后回落出厂值。
+ */
+function syncFreeRichToggleValue(): void {
+  if (editingServiceId === null) return
+  const rich = document.getElementById('free-rich') as HTMLInputElement | null
+  if (!rich) return
+  rich.checked = readServiceRichTranslate(
+    editingServiceId,
+    currentTranslationMode,
+    FREE_ENGINE_RICH_DEFAULT,
+  )
+}
+
+/**
  * 免费引擎（bing / google）的说明文案与出厂富文本值。
  *
  * 原版证据（`options_v2.js`）：
@@ -3836,6 +3930,9 @@ function openServiceEditor(row: ServiceRow): void {
   // 分组只有「免费」/「大模型」，`kind` 不再区分目录提供商与自定义提供商）。
   const provider = customProviders.find((p) => p.providerId === row.id)
   const isFreeEngine = row.kind === 'free'
+  // ⚠️ 2026-12-12（F-363 续）：记下当前编辑的服务 id ⇒ 翻译模式切换时
+  //   能刷新抽屉里的富文本开关显示值（原版 `HDe()` 的显示值随模式变）。
+  editingServiceId = row.id
   // ⚠️ 2026-12-12（F-363）：抽屉头部（服务名 + 描述）**所有服务都要填**
   //   （原版 `BSt()`：`<h3>` = 服务名，`.service-setting-header-introduction`
   //   = introduction 描述）。抽屉**标题**恒为「翻译服务配置」。
@@ -3843,6 +3940,25 @@ function openServiceEditor(row: ServiceRow): void {
   if (editorTitle) editorTitle.textContent = t('ui_9233c0f8')
   const editorName = document.getElementById('svc-editor-name')
   if (editorName) editorName.textContent = row.name
+  // ⚠️ 2026-12-12：原版抽屉头**有 48×48 图标**
+  //   （`options_v2.css:514`：
+  //    `.service-setting-header > div:first-child > div:first-child > img`
+  //    = 48×48；免费组卡片是 `.free-model-service-card-icon`，`options-v2.css:586`）。
+  //   HTML 里已有 `<img id="svc-editor-icon" hidden>` 这个槽位，
+  //   此前**从未被填** ⇒ 图标恒不显示 ⇒ 与原版不符。
+  //   图标是**自绘**的（不搬运原版第三方品牌 PNG，见 service-icons.ts）。
+  const editorIcon = document.getElementById('svc-editor-icon') as HTMLImageElement | null
+  if (editorIcon) {
+    // ⚠️ 2026-12-12（规格修正后）：**有官方品牌图标就用真图标**
+    //   （`public/icons/services/`）⇒ 与原版一致（用户能认出是哪个服务）。
+    //   ⚠️ `free`（原插件自身的「LA」logo）**不搬** ⇒ 走自绘兜底。
+    const brandUrl = getBrandIconUrl(row.id)
+    editorIcon.src = brandUrl ?? svgToDataUri(renderServiceIconSvg(row.id, 48))
+    editorIcon.alt = ''
+    editorIcon.width = 48
+    editorIcon.height = 48
+    editorIcon.hidden = false
+  }
   const editorIntro = document.getElementById('svc-editor-intro')
   if (editorIntro) {
     const key = isFreeEngine ? FREE_ENGINE_INTRO[row.id] : undefined
@@ -3884,14 +4000,25 @@ function openServiceEditor(row: ServiceRow): void {
           //   用户覆盖（不是写一个值）⇒ 我方传 `undefined` = 删除该键。
           void setServiceRichTranslate(row.id, undefined).then(() => {
             const rich = document.getElementById('free-rich') as HTMLInputElement | null
-            if (rich) rich.checked = FREE_ENGINE_RICH_DEFAULT
+            if (rich) {
+              rich.checked = readServiceRichTranslate(
+                row.id,
+                currentTranslationMode,
+                FREE_ENGINE_RICH_DEFAULT,
+              )
+            }
           })
         })
       }
     }
     const rich = document.getElementById('free-rich') as HTMLInputElement | null
     if (rich) {
-      rich.checked = serviceRichTranslate[row.id] ?? FREE_ENGINE_RICH_DEFAULT
+      // ⚠️ 原版 `HDe()`（@4254326）：显示值 = 模式专属键 ?? 基础键 ?? 出厂值。
+      rich.checked = readServiceRichTranslate(
+        row.id,
+        currentTranslationMode,
+        FREE_ENGINE_RICH_DEFAULT,
+      )
       rich.onchange = () => {
         void setServiceRichTranslate(row.id, rich.checked)
       }
@@ -6306,13 +6433,27 @@ async function loadGeneral(): Promise<void> {
   }
   // 2026-12-12（F-363）：服务级「启用富文本翻译」覆盖
   // （原版 `translationServices.<id>.enableRichTranslate`）。
+  // ⚠️ 值是**三态对象**（F-363 续）：各键缺省 = 不覆盖。
   for (const key of Object.keys(serviceRichTranslate)) delete serviceRichTranslate[key]
   const richMap = settings.serviceRichTranslate
   if (richMap && typeof richMap === 'object') {
     for (const [id, value] of Object.entries(richMap)) {
-      if (typeof value === 'boolean') serviceRichTranslate[id] = value
+      if (!value || typeof value !== 'object') continue
+      const override: ServiceRichTranslateOverride = {}
+      if (typeof value.enableRichTranslate === 'boolean') {
+        override.enableRichTranslate = value.enableRichTranslate
+      }
+      if (typeof value.dualEnableRichTranslate === 'boolean') {
+        override.dualEnableRichTranslate = value.dualEnableRichTranslate
+      }
+      if (typeof value.translationEnableRichTranslate === 'boolean') {
+        override.translationEnableRichTranslate = value.translationEnableRichTranslate
+      }
+      if (Object.keys(override).length > 0) serviceRichTranslate[id] = override
     }
   }
+  // ⚠️ 当前翻译模式（富文本开关按模式分叉 ⇒ 写入时要知道当前模式）。
+  currentTranslationMode = settings.translationMode === 'translation' ? 'translation' : 'dual'
   // 先拉 services:list 缓存（同时填下拉与列表），再渲染列表 —— 此前顺序颠倒，
   // renderServiceList 在缓存填充前跑 ⇒ 配置过的服务列表为空（用户反馈 #1）。
   await fillServiceSelect(currentTranslationService)
@@ -6892,7 +7033,9 @@ function fillShortcuts(): void {
 // 重置走新增的 `config:reset`，由后台用 schema 默认值全量覆盖。
 
 const ieExportTerms = el<HTMLInputElement>('ie-export-terms')
-const ieFile = el<HTMLInputElement>('ie-file')
+// ⚠️ 原版把文件输入放在 `.settings-v2-form-section` 下、**卡片外面**，
+// 且带 `hidden`（`options_v2.js` @4182228）⇒ 行内只有按钮，
+// 按钮 `onClick` 走 `r.current?.click()`（@4182765）。
 const ieImportFile = el<HTMLInputElement>('ie-import-file')
 const ieStatus = el<HTMLParagraphElement>('ie-status')
 
@@ -6942,7 +7085,8 @@ async function exportConfig(): Promise<void> {
   anchor.download = configFileName()
   anchor.click()
   URL.revokeObjectURL(url)
-  ieFile.value = anchor.download
+  // ⚠️ 原版导出行**没有**任何文本框（`options_v2.js` @4182611：行内只有按钮，
+  // 导出走 `Dy.saveAs(...)`）⇒ 不再把文件名写进一个原版没有的输入框。
   setIeStatus(t('ui_c893536c'))
 }
 
@@ -8774,6 +8918,14 @@ function bindEvents(): void {
   lineBreakControls().toggle?.addEventListener('change', () => syncLineBreakCountRow())
   // 原版 `ILe()`：`translationMode !== "dual"` ⇒ 学习模式 + reading-details 禁用（F-335）。
   sMode.addEventListener('change', () => {
+    // ⚠️ 2026-12-12（F-363 续）：富文本开关**按翻译模式分叉**
+    //   （原版 `wSt()` @4256829 的键名映射）⇒ 写入时要知道当前模式。
+    //   ⚠️ 我方 `translationMode` 走「保存」按钮落盘（原版是即时保存），
+    //   但**内存态**必须立刻跟上，否则用户在抽屉里写开关会写错键。
+    currentTranslationMode = sMode.value === 'translation' ? 'translation' : 'dual'
+    // ⚠️ 原版 `HDe()`（@4254326）：抽屉里的富文本开关**显示值随模式变**
+    //   ⇒ 抽屉开着时切模式也要刷新它（否则显示的是旧模式的值）。
+    syncFreeRichToggleValue()
     syncReadingModeDisabled()
     // 切到仅译文时也要刷「近似语言译文区分」的禁用态（原版 `disabled:A||w!=="none"`）。
     syncLearningModeUi()
@@ -8918,7 +9070,25 @@ function bindEvents(): void {
   //   （原版 `Kn()` 的 `is-closing` / 关闭态：面板滑回 `translateX(100%)`）。
   svcEditor.addEventListener('close', () => {
     svcEditor.classList.remove('is-open')
+    // ⚠️ 2026-12-12（F-363 续）：抽屉关闭 ⇒ 没有正在编辑的服务了。
+    editingServiceId = null
   })
+  // ⚠️ 2026-12-12（F-363 续）：抽屉**可拖拽调宽**
+  //   （原版 `Kn()` @2379374 的 `resizable:!0` + `resizeStorageKey:FSt`，
+  //   `FSt = "settings-v2-service-editor-width"` @4282855）。
+  //   ⚠️ 原版**只有服务编辑器抽屉**带把手（`e7e()` @4283107 传 `resizable:!0`）。
+  const svcEditorResizeHandle = document.getElementById('svc-editor-resize-handle')
+  const svcEditorPanel = document.getElementById('svc-editor-panel')
+  if (svcEditorResizeHandle && svcEditorPanel) {
+    // ⚠️ 宽度基准是**面板**（原版 `F()` 量 `S.current` = panel ref），
+    //   不是 dialog（dialog 是 `inset:0` 的全屏层，量它会拿到 100vw）。
+    setupDrawerResize(
+      svcEditor,
+      svcEditorPanel,
+      svcEditorResizeHandle,
+      STORAGE_KEYS.serviceEditorWidth,
+    )
+  }
   if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
     svcEditor.addEventListener('click', (event) => {
       if (event.target !== svcEditor) return

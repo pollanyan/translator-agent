@@ -101,7 +101,13 @@ import {
   waitForSelectors,
 } from './page-init-gate.ts'
 import { applyPreTranslateLimiter } from './pre-translate-limiter.ts'
-import { clearAllLoading, clearLoadingByIds, LOADING_ATTR, showLoadingFor } from './loading.ts'
+import {
+  clearAllLoading,
+  clearLoadingByIds,
+  LOADING_ATTR,
+  resetLoadingServed,
+  showLoadingFor,
+} from './loading.ts'
 import { isOwnNode } from './own-nodes.ts'
 import {
   applyInitialGlobalAttributes,
@@ -2194,6 +2200,10 @@ async function translatePage(payload: {
   }
   state.renders.clear()
 
+  // ⚠️ F-365：本轮重新开始 ⇒ 「已插过 loading」的段落记录要清空，
+  // 否则**重译整页**时 loading 完全不出现（原版 `Kv()` 每次都重新插）。
+  resetLoadingServed()
+
   // ⚠️ 2026-12-06（F-263）：错误弹窗文案按用户配置的界面语言渲染。
   //   失败时保持中文回退（与改动前一致）。不 await —— 首次弹窗极可能远晚于此。
   if (settings.interfaceLanguage) {
@@ -3111,6 +3121,8 @@ async function translatePage(payload: {
     if (enqueueForVisibility) enqueueForVisibility = null
     currentTranslateRound = null
     clearAllLoading()
+    // ⚠️ F-365：清「已插过 loading」的段落记录 ⇒ 下一次翻译能重新插 loading。
+    resetLoadingServed()
     deferredRender.dispose()
   })
 
@@ -3199,6 +3211,8 @@ function cancelPageTranslation(): void {
     clearTransientUi: () => {
       clearPageStateAttributes(document.documentElement, STATE_ATTR, POSITION_ATTR)
       clearAllLoading()
+      // ⚠️ F-365：取消 ⇒ 清「已插过 loading」的记录 ⇒ 下一次翻译能重新插。
+      resetLoadingServed()
       // 原版 `Uc()` @2369166 调 `Wde()`：断开延迟显示观察器并恢复全部节点，
       // 否则取消后残留的 `display:none` 会跟着下一次翻译一起出现。
       deferredRender.dispose()

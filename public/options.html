@@ -977,6 +977,29 @@
               <div class="settings-v2-drawer-mask" id="svc-editor-mask"></div>
               <div class="settings-v2-drawer-content-wrapper">
                 <div class="settings-v2-drawer-panel" id="svc-editor-panel">
+                  <!--
+                    ⚠️ 2026-12-12（F-363 续）：**可拖拽调宽**的把手。
+                    原版 `Kn()`（`options_v2.js` @2379374）的 `resizable:!0` +
+                    `resizeStorageKey:FSt`（`"settings-v2-service-editor-width"`）⇒
+                    渲染 `div.settings-v2-drawer-resize-handle`：
+                    ```html
+                    <div class="settings-v2-drawer-resize-handle" role="separator"
+                         aria-orientation="vertical" aria-label="翻译服务配置"
+                         aria-valuemin="480" aria-valuemax="<innerWidth-48>"
+                         aria-valuenow="<当前宽度>" tabindex="0"></div>
+                    ```
+                    ⚠️ 原版**只有服务编辑器抽屉**带这个把手（`e7e()` @4283107
+                    传 `resizable:!0`）⇒ 其它抽屉（样式 / 导入导出…）都没有。
+                  -->
+                  <div
+                    class="settings-v2-drawer-resize-handle"
+                    id="svc-editor-resize-handle"
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="翻译服务配置"
+                    aria-valuemin="480"
+                    tabindex="0"
+                  ></div>
                   <header class="settings-v2-drawer-header">
                     <h2 id="svc-editor-title" data-i18n="ui_9233c0f8">翻译服务配置</h2>
                     <button
@@ -3675,6 +3698,23 @@
               <h2 data-i18n="ui_5e9b6fbd">本地备份</h2>
               <p data-i18n="ui_52774956">将设置保存到本地文件，或从文件恢复</p>
             </header>
+            <!--
+              ⚠️ 原版结构（`options_v2.js` @4182228 / @4182611 / @4182765）：
+                隐藏的 `<input type="file">` 是 `.settings-v2-form-section` 的
+                **兄弟节点**（在卡片**外面**），行内**只有**一个按钮：
+                  c("input",{ref:r,type:"file",accept:"text/plain,application/json,.json",hidden:!0,onChange:ae})
+                  c(Xr,{target:"import-export.export-file",...,children:c(He,{type:"button",...,onClick:()=>{...;me()}})})
+                  c(Xr,{target:"import-export.import-file",...,children:c(He,{type:"button",...,onClick:()=>{...;r.current?.click()}})})
+                ⇒ 此前我方在行内放了一个**可见的原生文件选择器**（295px）+
+                一个原版没有的 readonly 文本框（170px）⇒ 双重多余。
+            -->
+            <input
+              type="file"
+              id="ie-import-file"
+              accept="text/plain,application/json,.json"
+              hidden
+              aria-label="导入设置文件"
+            />
             <div class="settings-v2-form-card settings-v2-import-export-card">
               <div
                 class="settings-v2-form-row"
@@ -3686,9 +3726,6 @@
                   <strong data-i18n="ui_be0db059">导出设置文件</strong>
                   <small data-i18n="ui_f93b4469">导出常规设置、网站规则，可选择包含术语库</small>
                 </span>
-                <div class="field">
-                  <input type="text" id="ie-file" readonly aria-label="导出设置文件" />
-                </div>
                 <button
                   type="button"
                   class="settings-v2-form-action"
@@ -3708,9 +3745,6 @@
                   <strong data-i18n="ui_cb760791">导入设置文件</strong>
                   <small data-i18n="ui_4f90bfb5">导入前验证文件，并在确认后覆盖当前配置</small>
                 </span>
-                <div class="field">
-                  <input type="file" id="ie-import-file" aria-label="导入设置文件" />
-                </div>
                 <button
                   type="button"
                   class="settings-v2-form-action"
@@ -3727,7 +3761,7 @@
                 tabindex="-1"
               >
                 <span class="settings-v2-form-copy">
-                  <strong data-i18n="ui_a5f1fc06">包含术语库</strong>
+                  <strong data-i18n="ui_7915d2a6">导出时包含术语库</strong>
                   <small data-i18n="ui_805f8e43">术语库可能显著增加文件体积</small>
                 </span>
                 <label class="settings-v2-switch-row">
@@ -3735,7 +3769,9 @@
                     type="checkbox"
                     id="ie-export-terms"
                     role="switch"
-                    aria-label="包含术语库"
+                    checked
+                    data-i18n-aria-label="ui_7915d2a6"
+                    aria-label="导出时包含术语库"
                   />
                 </label>
               </div>

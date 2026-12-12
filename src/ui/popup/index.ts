@@ -19,7 +19,7 @@ import { buildSimpleModeDialog, DEFAULT_DISABLED_FEATURES } from './simple-mode-
 import { applyI18n, loadUiLocale, t } from '../i18n.ts'
 import {
   renderMoreServicesIcon,
-  renderServiceIconSvg,
+  renderServiceIconHtml,
 } from '../../shared/providers/service-icons.ts'
 import { isInterfaceLanguage } from '../../shared/interface-languages.ts'
 import { LANGUAGES, languageLabel, orderLanguages } from '../../shared/languages.ts'
@@ -1068,7 +1068,7 @@ function syncServiceSelectVisual(): void {
     items.push({
       value: option.value,
       label: option.textContent?.trim() ?? option.value,
-      icon: renderServiceIconSvg(option.value),
+      icon: renderServiceIconHtml(option.value),
     })
   }
   // 原版 `aoe()` 在**最后一个分组**（`b.id === "custom"`）末尾追加：

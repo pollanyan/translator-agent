@@ -4,6 +4,249 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.447 — 2026-12-12
+
+**修复富文本开关旧值导致的「整份配置回退出厂值」升级缺陷**（F-366）。
+
+v0.0.442 把 `settings.serviceRichTranslate` 从 `boolean` 改成**三态对象**，
+但读取侧没有兼容旧值 ⇒ 升级后 `parseUserSettings()` 校验失败，
+走 F-311 的「配置损坏」路径：**整份设置回退出厂值**并提示「配置读取异常」。
+
+- **复现**：`parseUserSettings({ serviceRichTranslate: { bing: false } })`
+  ⇒ `serviceRichTranslate.bing: expected object, received boolean`
+  ⇒ `settings` 全量变出厂值（其余字段一并丢失）。
+- **修法**：`serviceRichTranslateOverrideSchema` 加 `z.preprocess` ——
+  旧的 `boolean` 折叠成 `{enableRichTranslate: value}`；**新写入仍是三态对象**。
+  非法的字符串值**仍然报错**（迁移不顺手吞坏数据）。
+- **验证**：新增 `tests/shared/schema/service-rich-translate.test.ts`（**5 例**）：
+  `false`/`true` 折叠、三态对象原样保留、整份设置**零诊断**且
+  `translationMode` / `targetLanguage` 保持原值、字符串值仍报错。
+- **文档**：ALIGNMENT F-366；DESIGN §16 补兼容说明；
+  i18n 键数按实测改为 **635**（628/630 是旧值）；
+  `CHANGELOG` 的 v0.0.446 条目归位到顶部（此前误追加在文件末尾）。
+
+## 0.0.446 — 2026-12-12
+
+**修掉控制台反复出现的 `[imt-insert-skip] duplicate wrapper detected`**（F-365）。
+
+用户 2026-12-12 报告：页面控制台反复出现该警告（截图含堆栈）。
+
+⚠️ **先排除误判**：把原版 `Ih()` / `Tc()` / `SE()` / `db()` **逐字移植**进 jsdom
+与本仓实现**对拍 12 个场景/序列** ⇒ 判定逻辑、DOM 结果**逐字一致**
+⇒ **不是判定 bug**，是**调用架构差异**。
+
+| | 原版 | 我方（修复前） |
+| :- | :- | :- |
+| loading 插入时机 | `Kv()` **一次拿到全部段落**，在**请求分批之前**每段插一次 | 在**批次循环内**插 |
+| 同一段落进几次 | **1 次**（loading 与请求分批解耦） | **可能多次**（段落按**分片**进批次；视口增量/动态重扫还会再进轮次） |
+
+⇒ 第二次进 `showLoadingFor()` 时，批次 1 末尾的 `clearLoadingByIds()` 已摘掉
+loading 元素，页面上留下的是**译文 wrapper**（它同样带 `TARGET_WRAPPER_CLASS`）
+⇒ `zp()` 的 `o=true` 重复检测**必然命中** ⇒ 打警告。
+⚠️ 警告本身不是错（原版在同一 DOM 状态下也会打），**是噪声**。
+
+- **代码**：
+  - `src/content/loading.ts`：新增**按段落 id 记住「已插过 loading」**的模块级集合
+    + `resetLoadingServed()`；`showLoadingFor()` 命中即跳过 ⇒ 与原版
+    `Kv()` 的「一次性」语义对齐。
+  - `src/content/index.ts`：`translatePage()` 轮次开始、`clearTransientUi()`（取消）、
+    abort 监听器三处调 `resetLoadingServed()` ⇒ **重译整页 / 取消后再译**
+    仍能正常看到 loading。
+  - `src/content/dom-insert.ts`：告警载荷字段名**对齐原版**
+    （`{translationPosition, sibling | firstChild | lastChild, meaningfulSibling}`）
+    ⇒ 不再显示成 `[object Object]`。
+- **验证**：
+  - 单测新增 **5 例**（`tests/content/loading.test.ts`）；
+    ⚠️ **有效性已验证**：回退守卫 ⇒ **2 例失败**；
+  - **差分对拍**：原版 `Ih()` 逐字移植 vs 本仓实现，**12 个场景/序列全部一致**；
+  - **真机探针**（`tools/probe-repeat-loading.mjs`）：构造「段落分片跨 **9 个批次**」
+    的场景 ⇒ **0 条重复 wrapper 警告**。
+
+## 0.0.445 — 2026-12-12
+
+**「导入 / 导出」两行去掉多余控件**（F-364）。
+
+用户 2026-12-12 截图指认：「红框标出的是个明显是多余了？」
+（红框 = 导入行里那个**可见的原生 `<input type="file">`**，真机实测 **295px** 宽）。
+
+⚠️ 顺带查出**另外两处**差异（原版 vs 我方，真机双侧 dump）。
+
+- **原版结构**（`options_v2.js` v1.35.4）：
+  - 行组件 `Xr`（@4164004）的 `children` **只有那个按钮** ⇒ **行内没有任何 `<input>`**；
+  - 文件输入是 `.settings-v2-form-section` 的**兄弟节点**（**卡片外面**），
+    `c("input",{ref:r,type:"file",accept:"text/plain,application/json,.json",hidden:!0,onChange:ae})`
+    （@4182228）；按钮 `onClick` 走 `r.current?.click()`（@4182765）；
+  - 导出行**也没有**文件名文本框（导出走 `Dy.saveAs(blob, filename)`）。
+
+- **改动**：
+  | | 修复前 | 修复后 |
+  | :- | :- | :- |
+  | 导入行 | 可见原生文件选择器（**295px**） | **0 个 input**（只有按钮） |
+  | 导出行 | readonly 文本框（**170px**，回填文件名） | **0 个 input** |
+  | 文件输入位置 | 卡片**内**、可见 | 卡片**外**、`hidden` / `display:none` / 宽 0 |
+  | 开关文案 | 包含术语库 | **导出时包含术语库**（原版 `exportIncludesTerms`） |
+  | 开关默认态 | 未勾选 | **勾选**（原版 `useState(!0)`） |
+
+- **代码**：
+  - `public/options.html`：文件输入移出卡片 + 加 `hidden`；删掉 `#ie-file` 及其 `.field` 容器；
+    开关加 `checked`；文案键 `ui_a5f1fc06` → `ui_7915d2a6`。
+  - `src/ui/options/index.ts`：删掉 `ieFile` 引用与 `ieFile.value = anchor.download`。
+  - `tools/i18n-source.json` + 22 份语言包（`node scripts/sync-locales.mjs --write`）。
+- **验证**：
+  - **单测**：`options-import-export` **18/18**（新增 **6 例**结构断言）、
+    `options-advanced-wiring` **7/7**；
+    ⚠️ **有效性已验证**：把 HTML 改回「行内可见 file input」⇒ **2 例失败**；
+  - ⚠️ **顺带修掉一个测试态污染**：「取消勾选包含术语库」那条用例把开关留在
+    未勾选态 ⇒ 污染后续用例 ⇒ 已在 `finally` 里复位；
+  - **真机双侧对账**（新增 `tools/probe-import-export.mjs`）：
+    行内 input 数 **0/0**、文件输入 `hidden`/`display:none`/宽 0/在卡片**外**、
+    开关 `checked:true` + 文案「导出时包含术语库」、
+    卡片几何 **732×205** / 行 **x17 w698 h41** / 标题 **x17 w500 h21 14px/500** /
+    按钮 **x633 w82 h40** / 笔画最亮像素 **rgb(238,238,240)** ⇒ **全部与原版相同**；
+    卡片空白区差异 **0 px**（残余差异只在文字抗锯齿边缘）。
+- **文档**：ALIGNMENT §9（F-364）登记。
+
+## 0.0.444 — 2026-12-12
+
+**素材禁区的判据修正**：第三方服务品牌图标**不再是禁区** ⇒ 改用**真图标**。
+
+用户 2026-12-12：
+「第三方品牌图标本来就是公开的，不应该是禁区，**规格有问题，请修改规格，并同步修改代码**。
+只有原插件自身品牌图标以及其他才是禁区」
+
+⚠️ **此前登记错了**（v0.0.443 沿用了「第三方品牌 PNG ⇒ 禁区」的旧口径）。
+
+- **判据改为「素材归属」**（与传输方式无关）：
+  | 类别 | 处置 | 我方实现 |
+  | ---- | ---- | -------- |
+  | **第三方服务方**的公开商标图形 | ✅ 可用 | `public/icons/services/`（**37 个文件**：36 PNG + 1 SVG） |
+  | **原插件运营方**的品牌资产 | ❌ 不搬 | `TNe.free`（原插件自己的「LA」粉色 logo）⇒ **自绘** |
+  - ⚠️ **内联 base64 不构成可搬的依据，「原版里有」也不构成禁区的依据** ——
+    唯一判据是素材归属。
+- **规格同步**：
+  - SPEC §A.1「产物与素材 ❌ 不搬运」→「⚠️ 部分」+ **素材禁区的准确边界**表；
+  - SPEC §A.5 新增**例外 ②**（第三方服务品牌图标随仓库分发 + 许可说明 +
+    「不属 MIT 授权范围」的显式声明）；
+  - CLAUDE.md「禁区」条款收窄 + 补判据；
+  - DESIGN §12.4.0u「服务图标」改写。
+- **代码**：
+  - `src/shared/providers/service-icons.ts`：新增 `BRAND_ICON_FILES`（37 键）/
+    `hasBrandIcon()` / `getBrandIconUrl()` / `renderServiceIconHtml()`；
+    `renderServiceIconSvg()` 降级为**无官方图标时的兜底**；
+    `free` 走 `renderFreeServicesIcon()`（自绘）。
+  - popup「翻译服务」下拉 + 设置页服务列表行 / 抽屉头 ⇒ 切到**真图标**。
+  - ⚠️ 用**扩展内 URL**（`chrome-extension://…/icons/services/x.png`）而非内联 base64
+    ⇒ bundle 不膨胀、缓存友好；**DOM 结构与原版同型**（`img` + 空 `alt`）。
+- **验证**：
+  - 新增 `tests/shared/service-icons.test.ts`（**6 例**，含
+    ⚠️ **`free` 不指向原插件的 LA logo** 且 `free.png` 未落库）；
+  - 改写 `tests/entry/options-service-icons.test.ts`（**6 例**）与
+    `tests/entry/popup-service-icons.test.ts`（**7 例**）——
+    断言从「自绘 data URI」改为「**扩展内真图标**」+「不外网」；
+    ⚠️ **有效性已验证**：回退到自绘 ⇒ 2 例失败；
+  - 真机（Edge + 真扩展，`tools/probe-service-icons.mjs`）：
+    列表行 / 抽屉头的 `src` 都是扩展内 URL，`naturalWidth/Height = 100`
+    （**图片真的加载成功**，不是破图）；
+  - **双侧对账**（原版 vs 我方）：尺寸 32×32 / 圆角 `50%` / `alt: ""` 全对上，
+    **截图逐像素同款**（同一个 Google 图标，大小与间距一致）。
+- **素材来源据实说明**：`public/icons/services/README.md` 写明
+  字节取自原版 bundle 的内联 base64 表，但**内容是第三方品牌资产**
+  （逐张肉眼验真），**唯一例外 `free`（原插件自身「LA」logo）已排除**。
+
+## 0.0.443 — 2026-12-12
+
+**更正登记错误 + 补齐设置页服务图标的两个渲染点。**
+
+用户 2026-12-12 质疑 ALIGNMENT 差异 #1 的登记「原版图标来自远程 CDN」：
+「**哪里看出来原版 CDN 了，我看原版也是二进制 base64**」⇒ **登记是错的，已更正**。
+
+- **取证更正（原版是内联 base64，不是 CDN）**：
+  - 原版内置图标表 `TNe`（`options_v2.js` @304921；
+    可读副本 `wakaru-unpack/options_v2/Pa.js` @97500）——
+    **38 个键**（`google` / `bing` / `youdao` / `aliyun` / `baidu` / `caiyun` /
+    `tencent` / `deepl` / `deeplx` / `yandex` / `transmart` / `azure` / `openai` /
+    `claude` / `gemini` / `grok` / `groq` / `ollama` / `volc` / `openrouter` / `kimi` /
+    `mimo` / `qwen` / `zhipu` / `siliconcloud` / `hunyuan` / `qianfan` / `qianfan2` /
+    `openl` / `custom` / `free` / `more` / `stepfun` / `plamo` / `deepseek` /
+    `lingyiwanwu` / `niu` / `doubao`），
+    **值全部是 `data:image/…;base64,…`（37 PNG + 1 SVG）**；
+  - ⚠️ **该表内 `http` 出现次数 = 0**、非 `data:` 的值 = 0 个 ⇒ **无远程引用**。
+  - ⚠️ 原版**确有**远程图片，但与服务图标无关：赞助商 logo
+    `s.immersivetranslate.com/assets/r2-uploads/siliconFlow-{dark,light}.png`（@998038）。
+- **不搬二进制的理由不变，但理由是「禁区」不是「CDN」**：
+  那 38 张是**原插件自带的第三方品牌 PNG**（Google / Bing / OpenAI 商标）
+  ⇒ SPEC §A.1 / §A.5 与 CLAUDE.md「禁区」。
+- **补齐渲染点**（此前我方**一个都没渲染**）：
+  - **服务列表行**：原版 `De=q.icon||Ei(q.config?.type||q.id)`（@4223572）
+    ⇒ `<img width="32" height="32" alt="">`，CSS `options-v2.css:441` = **32×32 圆形**
+    （窄屏 24×24：`:1031`）⇒ 已实现 + 补 CSS。
+  - **配置抽屉头**：原版 `src:s.icon||Ei(s.serviceType||s.id)`（@4262223）
+    ⇒ **48×48**（`options-v2.css:586` / 抽屉头 `:514`）。
+    ⚠️ HTML 槽位 `<img id="svc-editor-icon">` 与 48×48 的 CSS **早就有**，
+    但**从未被赋 `src`** ⇒ 图标恒不显示 ⇒ 已补上赋值。
+  - 图标内容用**自绘**的首字母圆底（`src/shared/providers/service-icons.ts`，
+    D-031 已建立的机制）⇒ 图标表从 12 个键扩到 **38 个**（对齐原版 `TNe` 键名集）。
+  - ⚠️ 原版 `Ei()` 查不到时**静默返回 undefined** ⇒ 原版**不显示图标**（不是破图）。
+- **验证**：
+  - 新增 `tests/entry/options-service-icons.test.ts`（**5 例**）——
+    ⚠️ 有效性已验证：去掉列表行图标 ⇒ **3 例失败**；
+    抽屉图标保持 `hidden` ⇒ **1 例失败**。
+  - 新增真机探针 `tools/probe-service-icons.mjs`（Edge + 真扩展）：
+    列表行 `renderedWidth/Height = 32` + `borderRadius: 50%` + `alt: ""`；
+    抽屉头 `renderedWidth/Height = 48` + `hidden: false`；
+    两者 `src` 都是 `data:image/svg+xml`（**非远程**）。
+  - 截图肉眼确认：列表行 32px 圆底、抽屉头 48px 圆底 + 服务名。
+- **文档**：ALIGNMENT §5 差异 #1 收口 + 新增 §5.1（取证更正）与 §7（实现与验证）。
+
+## 0.0.442 — 2026-12-12
+
+「翻译服务」页 F-363 的两项剩余差异收口（用户 2026-12-12：
+「ALIGNMENT F-363 另外两个差异做了」）。
+
+- **① 富文本开关按翻译模式分叉**（原版每个翻译模式各存一份）：
+  - ⚠️ **存储结构变更**：`settings.serviceRichTranslate` 的值从 `boolean`
+    改为**三态对象** `{enableRichTranslate?, dualEnableRichTranslate?,
+    translationEnableRichTranslate?}`，**各键缺省 = 不覆盖**（用服务出厂值）。
+  - 原版证据：写入 `NDe()`（@4247526）**同时写**基础键 + 当前模式专属键
+    （`wSt()` @4256829 是键名映射）；显示 `HDe()`（@4254326）
+    **模式专属键优先**、缺失才回落基础键；判定 `Ap()`（@1613423）三态语义。
+  - ⚠️ **不能压成一个布尔**：单键会丢掉另一模式已显式设过的值
+    （仅译文关 → 双语开 → 切回仅译文，原版仍为关）。
+  - ⚠️ **缺失 ≠ false**：当成 `false` 会覆盖出厂的
+    `dualEnableRichTranslate: false` ⇒ 双语模式被误开。
+  - ⚠️ **判定侧未改**：`computeRichConfig()` 早已是原版 `Ap()` 的等价移植。
+  - 类型定义放 `src/shared/schema/service-rich-translate.ts`（UI 与 background 共用）。
+- **② 服务配置抽屉可拖拽调宽**：
+  - 原版证据：`Kn()`（@2379374）的 `resizable:!0` + `resizeStorageKey`；
+    `FSt = "settings-v2-service-editor-width"`（@4282855）；
+    钳制 `[480, 视口宽-48]`（`hk()` @2377849 / `yk()` @4257890）；
+    键盘 `ArrowLeft/Right` ±24（RTL 反向）、`Home` ⇒ 480、`End` ⇒ 视口宽-48；
+    窄屏（`max-width: 600px`）不启用。
+  - 新增 `div.settings-v2-drawer-resize-handle`（`role="separator"`）+
+    CSS 变量 `--settings-v2-drawer-width`（原版 `options-v2.css:476-480` 逐条照抄）。
+  - 新增 `src/ui/options/drawer-resize.ts`（拖拽 + 键盘 + localStorage 持久化）。
+  - ⚠️ **原版只有服务编辑器抽屉带把手**（`e7e()` @4283107）⇒ 其它抽屉不加。
+- **验证**：
+  - 新增 `tests/ui/drawer-resize.test.ts`（**20 例**）——
+    ⚠️ 有效性已验证：去掉上界钳制 ⇒ **3 例失败**；
+    宽度基准误量 dialog ⇒ **4 例失败**。
+  - 改写 `tests/background/service-rich-translate.test.ts`（**22 例**）——
+    ⚠️ 有效性已验证：「缺失」当 `false` ⇒ **2 例失败**；
+    显示值去掉模式专属键优先级 ⇒ **1 例失败**。
+  - 新增 `tests/entry/options-rich-translate-ui.test.ts`（**3 例**，
+    驱动真实 UI 断言写入的 payload）——
+    ⚠️ 有效性已验证：去掉「写模式专属键」⇒ **2 例失败**；
+    去掉「模式切换同步」⇒ **1 例失败**。
+  - **真机**（Edge + 真扩展，新探针 `tools/probe-editor-resize.mjs`）：
+    拖拽 800→920px（逐像素对上）+ 落盘 `localStorage`；`Home` ⇒ 480；
+    `aria-valuenow` 未拖拽前不存在；三态落盘实测另一模式的专属键**被保留**。
+  - ⚠️ **真机探针抓到一个真 bug**（已修）：宽度基准初版量的是 **dialog**
+    （`inset:0` 全屏层 ⇒ 量到 100vw）⇒ 拖 120px 直接撞上界。
+    原版 `F()` 量的是 **panel ref** ⇒ 已改 + 补 4 条 DOM 单测锁住。
+  - ⚠️ 顺带修掉模块对浏览器全局的硬依赖（裸 `getComputedStyle` / `matchMedia` /
+    `globalThis.localStorage`）⇒ 改从 `ownerDocument.defaultView` 取。
+  - 全量单测 **2945/2945** 通过。
+
 ## 0.0.441 — 2026-12-12
 
 「翻译服务」页的三项修正（用户 2026-12-12 · F-363）。
@@ -44,7 +287,7 @@
   - 既有测试更新（钉的是**已变更**的契约）：免费组断言 3 行 ⇒ 2 行；
     抽屉标题「配置模型」⇒「翻译服务配置」。
   - `npm run check` 13 步全绿（单测 **2899/2899**）。
-- **已知差异**：服务图标（原版来自远程 CDN，不搬运二进制）、
+- **已知差异**：服务图标（原版为**内联 base64** 的第三方品牌 PNG，不搬运二进制）、
   大模型服务的「恢复为默认设置」未实现（按钮隐藏，不留死控件）、
   富文本开关不随翻译模式分叉（原版有 `dualEnableRichTranslate` 等两个字段）。
 - **规格同步**：SPEC §4.0（免费组 2 行 + 抽屉形态 + 免费引擎面板 + 服务级富文本）；

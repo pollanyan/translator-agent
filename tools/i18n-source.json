@@ -1903,9 +1903,9 @@
     "en": "Original first",
     "zh": "原文在前"
   },
-  "ui_a5f1fc06": {
-    "en": "Include glossaries",
-    "zh": "包含术语库"
+  "ui_7915d2a6": {
+    "en": "Include glossary in exports",
+    "zh": "导出时包含术语库"
   },
   "ui_a6627a7f": {
     "en": "Pin the wording of proper nouns and common terms so your whole text stays consistent. Works with AI translation services only; glossaries do not apply to Google, Microsoft and other machine translation services. Turn off glossaries you do not need when naturalness matters more.",

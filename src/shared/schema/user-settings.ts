@@ -23,6 +23,7 @@ import {
   aiAssistantsSchema,
   customAiAssistantsSchema,
 } from './ai-assistant.ts'
+import { serviceRichTranslateOverrideSchema } from './service-rich-translate.ts'
 
 /** 翻译展示模式。原版 `translationMode`：`dual`（双语）/ `translation`（仅译文）。 */
 export const translationModeSchema = z.enum(['dual', 'translation'])
@@ -1903,13 +1904,32 @@ export const userSettingsSchema = z.looseObject({
    * ⇒ **免费引擎（bing / google）唯一的可配字段就是它**（`allProps:[r$]`），
    *   出厂 `true`，写 `translationServices.<id>.enableRichTranslate`。
    *
-   * ⚠️ 本项目把它放在**用户设置**里（不混进服务定义），键 = 服务 id，
-   * 值 = 用户是否启用富文本翻译。**缺省 = 不覆盖** ⇒ 用服务出厂值
-   * （bing / google 均 `true`，见 `registry.ts` 的 `FREE_SERVICE_CONFIGS`）。
-   * ⚠️ 键存在且为 `false` ⇒ **关闭**该服务的富文本翻译
-   * （原版 `wc()` 的 `o.enableRichTranslate` 判据，见 `registry.ts`）。
+   * ⚠️ 本项目把它放在**用户设置**里（不混进服务定义），键 = 服务 id。
+   *
+   * **值是三态对象**（2026-12-12 · F-363 续）：原版每个翻译模式各存一份 ——
+   * - `enableRichTranslate`：基础值（原版 `translationServices.<id>.enableRichTranslate`）
+   * - `dualEnableRichTranslate`：双语模式专属值
+   * - `translationEnableRichTranslate`：仅译文模式专属值
+   *
+   * 原版证据：
+   * - 写入 `NDe()`（@4247526）：
+   *   `{translationServices:{[id]:{[name]: value, [wSt(mode, name)]: value}}}` ⇒
+   *   **同时写基础键 + 当前模式专属键**（`wSt()` @4256829 是键名映射）。
+   * - 显示 `HDe()`（@4254326）：
+   *   `mode === "dual" ? (dual ?? enable) : (translation ?? enable)` ⇒
+   *   **模式专属键优先，缺失才回落到基础键**。
+   * - 判定 `Ap()`（@1613423，`content_main.js` 的 `jd()` @1862811 同构）：
+   *   三态语义 —— 模式专属键为 `true` ⇒ 只看站点规则；
+   *   为 `false` ⇒ 强制关；**缺失** ⇒ 回落基础键 `&&` 站点规则。
+   *
+   * ⇒ **三个键各自缺省 = 不覆盖**（用服务出厂值）。**不能压成一个布尔**：
+   * 单键会丢掉另一模式已显式设过的值（例：仅译文关 → 双语开 → 切回仅译文，
+   * 原版仍为关）。
+   *
+   * ⚠️ 三态结构定义在 `service-rich-translate.ts`（UI 与 background 共用，
+   * 避免两处定义漂移）。
    */
-  serviceRichTranslate: z.record(z.string(), z.boolean()).default({}),
+  serviceRichTranslate: z.record(z.string(), serviceRichTranslateOverrideSchema).default({}),
 
   /**
    * **已安装 AI 专家**（原版 localConfig 的 `aiAssistants`）。

@@ -136,6 +136,42 @@ export interface LoadingTarget {
 }
 
 /**
+ * 已经插过 loading 的**段落 id**（本次会话内）。
+ *
+ * ⚠️ **为什么需要它**（2026-12-12 · F-365）：
+ *
+ * 原版 `Kv()`（`content_main.js` @2562700 附近）**一次拿到全部段落**，
+ * 在**任何译文回来之前**就为每个段落插一次 loading
+ * ⇒ 同一段落**一辈子只插一次** loading。
+ *
+ * 我方按**批次**推进（`src/content/index.ts` 的 `mapWithConcurrency`），
+ * 同一个段落的**分片可能落在不同批次**（批次边界切在句子中间 —— 这正是
+ * `partAccumulator` 存在的原因）⇒ 同一段落会**第二次**进入 `showLoadingFor()`。
+ *
+ * 而此时该段落**已经渲染出译文**：批次 1 结束时 `clearLoadingByIds()` 把
+ * loading 元素摘掉了，页面上留下的是**译文 wrapper**
+ * —— 它同样带 `TARGET_WRAPPER_CLASS`（原版 `Af()` 的 `classList.add("notranslate", jt)`
+ * 对 loading 元素也一样）⇒ `zp()` 的 `o=true` 重复检测**必然命中**
+ * ⇒ 每次都打一条 `[imt-insert-skip] duplicate wrapper detected` 警告。
+ *
+ * ⚠️ 那条警告**不是 bug**（原版在同一场景也会打，判定逻辑逐字一致），
+ * 但它是我方**批次切分**带来的**噪声**：原版每个段落只插一次，
+ * 不该反复探到自己的译文。
+ *
+ * ⇒ 修法：**按段落 id 记住「已经插过 loading」**，与原版的一次性语义对齐。
+ */
+const servedParagraphs = new Set<string>()
+
+/**
+ * 会话结束 / 取消时清空「已插过 loading」的记录。
+ * （原版 `NL(document)` 清页面上的 loading 元素；这里额外清内存态，
+ *  否则**重译整页**时旧记录会让 loading 完全不出现。）
+ */
+export function resetLoadingServed(): void {
+  servedParagraphs.clear()
+}
+
+/**
  * 为一批待译段落插入 loading（原版在批次开始处 `Qm()` + 逐段 clone）。
  * 幂等：同 id 已有 loading 时不重复插。
  *
@@ -153,13 +189,20 @@ export function showLoadingFor(
   const inserted: HTMLElement[] = []
   for (const paragraph of paragraphs) {
     const id = String(paragraph.id)
-    if (getByIdDeep(`${ID_PREFIX}${id}`)) continue
+    // ⚠️ 原版每个段落**只插一次** loading（`Kv()` 一次性遍历全部段落）⇒
+    //   这里按段落 id 记住「已服务过」，跨批次也不重复插。
+    if (servedParagraphs.has(id)) continue
+    if (getByIdDeep(`${ID_PREFIX}${id}`)) {
+      servedParagraphs.add(id)
+      continue
+    }
     const container = paragraph.container
     if (!container.parentNode) continue
     const element = createLoadingElement(id, targetLanguage, theme)
     const anchor = resolveInsertAnchor(container, paragraph.rootNodes ?? [], position)
     // 原版 `zp()` 的 `o=true`：命中已有译文 wrapper ⇒ 跳过插入。
     if (!insertAtAnchor(container, anchor, element, { checkDuplicate: true })) continue
+    servedParagraphs.add(id)
     inserted.push(element)
   }
   return inserted

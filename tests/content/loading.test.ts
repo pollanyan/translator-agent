@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, describe, it } from 'node:test'
 import { JSDOM } from 'jsdom'
+import { insertAtAnchor, resolveInsertAnchor } from '../../src/content/dom-insert.ts'
 import {
   clearAllLoading,
   clearLoadingByIds,
@@ -16,9 +17,29 @@ import {
   isLoadingElement,
   LOADING_ATTR,
   LOADING_SPINNER_CLASS,
+  resetLoadingServed,
   showLoadingFor,
   TARGET_WRAPPER_CLASS,
 } from '../../src/content/loading.ts'
+
+/**
+ * 捕获 `console.warn`（含载荷对象）。
+ * ⚠️ F-365：载荷是**第二个参数**（对象）⇒ 必须一并抓，否则断言不到字段名。
+ */
+function captureWarnings(): {
+  messages: string[]
+  payloads: unknown[]
+  restore: () => void
+} {
+  const messages: string[] = []
+  const payloads: unknown[] = []
+  const original = console.warn
+  console.warn = (...args: unknown[]) => {
+    messages.push(args.map((a) => String(a)).join(' '))
+    payloads.push(args[1])
+  }
+  return { messages, payloads, restore: () => (console.warn = original) }
+}
 
 let dom: JSDOM
 
@@ -26,6 +47,9 @@ beforeEach(() => {
   dom = new JSDOM('<!doctype html><body><main id="root"></main></body>')
   ;(globalThis as Record<string, unknown>).document = dom.window.document
   ;(globalThis as Record<string, unknown>).Element = dom.window.Element
+  // ⚠️ F-365：「已插过 loading」的段落记录是**模块级**状态 ⇒ 每个用例要清干净，
+  // 否则上一个用例的记录会让本例的 loading 完全不出现。
+  resetLoadingServed()
 })
 
 /** 造 N 个段落容器（`rootNodes` = 容器里的子节点，对应原版 `paragraph.rootNodes`）。 */
@@ -264,5 +288,132 @@ describe('Shadow DOM 内的 loading 清理（F-331）', () => {
     // 再要求一次同一段落：应识别出影子树里已有同 id 的 loading，不再插
     showLoadingFor(paragraphs, 'zh-CN')
     assert.equal(countInShadow(shadow), 1, '不应插入第二个 loading')
+  })
+})
+
+/**
+ * ⚠️ F-365（2026-12-12）：**同一段落的 loading 只插一次**（原版 `Kv()` 的一次性语义）。
+ *
+ * 缺陷现场（用户截图）：页面控制台反复出现
+ * `[imt-insert-skip] duplicate wrapper detected [object Object]`。
+ *
+ * 根因链：
+ * 1. 原版 `Kv()`（`content_main.js` @2562700 附近）**一次拿到全部段落**，
+ *    在**任何译文回来之前**为每个段落插一次 loading ⇒ 每段一辈子只插一次。
+ * 2. 我方按**批次**推进 ⇒ 同一段落的**分片可能落在不同批次**
+ *    （这正是 `partAccumulator` 存在的原因）⇒ 同一段落第二次进 `showLoadingFor()`。
+ * 3. 此时批次 1 末尾的 `clearLoadingByIds()` 已把 loading 元素摘掉，
+ *    页面上留下的是**译文 wrapper** —— 它同样带 `TARGET_WRAPPER_CLASS`
+ *    （原版 `Af()` 对 loading 元素也 `classList.add("notranslate", jt)`）
+ *    ⇒ `zp()` 的 `o=true` 重复检测**必然命中** ⇒ 打警告。
+ * ⇒ 修法：按段落 id 记住「已插过 loading」，与原版的一次性语义对齐。
+ */
+describe('F-365：同一段落的 loading 只插一次（原版 Kv() 的一次性语义）', () => {
+  it('第二批再传同一段落 ⇒ 不再插 loading，也不再打重复 wrapper 警告', () => {
+    const paragraphs = makeParagraphs(1)
+    const warn = captureWarnings()
+
+    // 批次 1：插 loading
+    const first = showLoadingFor(paragraphs, 'zh-CN')
+    assert.equal(first.length, 1)
+    assert.equal(loadingCount(), 1)
+
+    // 批次 1 结束：译文渲染 → loading 被摘掉（页面上留下译文 wrapper）
+    const container = paragraphs[0].container
+    const translation = dom.window.document.createElement('font')
+    translation.classList.add(TARGET_WRAPPER_CLASS)
+    translation.textContent = '译文'
+    container.appendChild(translation)
+    clearLoadingByIds(['0'])
+    assert.equal(loadingCount(), 0)
+    assert.equal(container.querySelectorAll(`.${TARGET_WRAPPER_CLASS}`).length, 1)
+
+    // 批次 2：同一段落的第二个分片再来 ⇒ 原版不会重复插（loading 只插一次）
+    const second = showLoadingFor(paragraphs, 'zh-CN')
+    assert.equal(second.length, 0, '同一段落不应再插 loading')
+    assert.equal(loadingCount(), 0)
+    assert.equal(
+      warn.messages.filter((m) => m.includes('imt-insert-skip')).length,
+      0,
+      '不应再打 duplicate wrapper 警告',
+    )
+    warn.restore()
+  })
+
+  it('resetLoadingServed() 后可以重新插 loading（重译整页要能看到 loading）', () => {
+    const paragraphs = makeParagraphs(1)
+    assert.equal(showLoadingFor(paragraphs, 'zh-CN').length, 1)
+    clearLoadingByIds(['0'])
+    // 未 reset ⇒ 不再插（原版一轮只插一次）
+    assert.equal(showLoadingFor(paragraphs, 'zh-CN').length, 0)
+    resetLoadingServed()
+    // reset 后 ⇒ 又能插（新一轮翻译）
+    assert.equal(showLoadingFor(paragraphs, 'zh-CN').length, 1)
+    assert.equal(loadingCount(), 1)
+  })
+
+  it('不同段落互不影响（记录按段落 id）', () => {
+    const paragraphs = makeParagraphs(3)
+    assert.equal(showLoadingFor(paragraphs, 'zh-CN').length, 3)
+    assert.equal(loadingCount(), 3)
+    // 只重传其中一段 ⇒ 不再插
+    assert.equal(showLoadingFor([paragraphs[1]], 'zh-CN').length, 0)
+    assert.equal(loadingCount(), 3)
+  })
+})
+
+/**
+ * ⚠️ F-365：告警载荷与**原版同名同义**（此前我方给的是 `{anchor, probeDirection}`，
+ * 字段名对不上 ⇒ 调试面板把对象显示成 `[object Object]`）。
+ */
+describe('F-365：duplicate wrapper 告警载荷对齐原版', () => {
+  it('sibling 分支：载荷含 translationPosition / sibling / meaningfulSibling', () => {
+    const container = dom.window.document.createElement('p')
+    const wrapper = dom.window.document.createElement('font')
+    wrapper.classList.add(TARGET_WRAPPER_CLASS)
+    container.appendChild(wrapper)
+    const blank = dom.window.document.createTextNode('  ')
+    container.appendChild(blank)
+
+    const warn = captureWarnings()
+    const anchor = resolveInsertAnchor(container, [blank], 'before')
+    assert.equal(
+      insertAtAnchor(container, anchor, dom.window.document.createElement('font'), {
+        checkDuplicate: true,
+      }),
+      false,
+    )
+    warn.restore()
+
+    const call = warn.messages.find((m) => m.includes('imt-insert-skip'))
+    assert.ok(call, '应打出警告')
+    const payload = warn.payloads[0] as Record<string, unknown>
+    assert.ok(payload, '应有载荷对象')
+    assert.equal(typeof payload.translationPosition, 'string')
+    assert.ok('sibling' in payload, 'sibling 分支应有 sibling 字段')
+    assert.ok('meaningfulSibling' in payload, '应有 meaningfulSibling 字段')
+    assert.match(String(payload.meaningfulSibling), /font/)
+  })
+
+  it('append 分支：载荷含 lastChild 字段', () => {
+    const container = dom.window.document.createElement('p')
+    const wrapper = dom.window.document.createElement('font')
+    wrapper.classList.add(TARGET_WRAPPER_CLASS)
+    container.appendChild(wrapper)
+
+    const warn = captureWarnings()
+    const anchor = resolveInsertAnchor(container, [], 'after')
+    assert.equal(
+      insertAtAnchor(container, anchor, dom.window.document.createElement('font'), {
+        checkDuplicate: true,
+      }),
+      false,
+    )
+    warn.restore()
+
+    const payload = warn.payloads[0] as Record<string, unknown>
+    assert.ok(payload, '应有载荷对象')
+    assert.ok('lastChild' in payload, 'append 分支应有 lastChild 字段')
+    assert.match(String(payload.lastChild), /font/)
   })
 })

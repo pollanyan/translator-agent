@@ -1960,9 +1960,9 @@
     "message": "原文在前",
     "description": "原文在前"
   },
-  "ui_a5f1fc06": {
-    "message": "包含术语库",
-    "description": "包含术语库"
+  "ui_7915d2a6": {
+    "message": "导出时包含术语库",
+    "description": "导出时包含术语库"
   },
   "ui_a6627a7f": {
     "message": "固定专有名词和常用词的译法，让全文用词保持一致。仅在 AI 翻译服务中生效，术语库不适用于 Google、Microsoft 等机器翻译服务。译文自然度优先时，可暂时关闭不需要的术语库。",

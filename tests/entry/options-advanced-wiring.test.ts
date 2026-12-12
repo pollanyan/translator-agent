@@ -204,18 +204,20 @@ describe('导入 / 导出 / 重置：真实动作', () => {
     assert.match(byId('ie-status').textContent ?? '', /重置所有设置成功/)
   })
 
-  it('导出生成 JSON 文件并回显文件名', async () => {
+  it('导出生成 JSON 文件并回显成功状态（⚠️ 原版导出行无文件名文本框）', async () => {
     const originalClick = dom.window.HTMLAnchorElement.prototype.click
-    dom.window.HTMLAnchorElement.prototype.click = function () {
-      // 阻止 jsdom 的「未实现导航」告警
+    let downloaded = ''
+    dom.window.HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      // 阻止 jsdom 的「未实现导航」告警，同时记录下载文件名
+      downloaded = this.download
     }
     try {
       byId('ie-export').dispatchEvent(new dom.window.Event('click', { bubbles: true }))
       await flush(6)
-      assert.match(
-        (byId('ie-file') as HTMLInputElement).value,
-        /^translator-agent-config-\d{8}\.json$/,
-      )
+      // ⚠️ 原版导出行内**只有按钮**（`options_v2.js` @4182611，导出走 `Dy.saveAs`）
+      // ⇒ 文件名体现在下载本身，不回填到任何输入框。
+      assert.match(downloaded, /^translator-agent-config-\d{8}\.json$/)
+      assert.equal(byId('ie-file'), null, '原版没有导出文件名文本框，不应保留')
       assert.match(byId('ie-status').textContent ?? '', /导出成功/)
     } finally {
       dom.window.HTMLAnchorElement.prototype.click = originalClick

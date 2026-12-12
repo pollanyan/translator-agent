@@ -2129,6 +2129,34 @@ loading @23433 的 `zp(ctx, _, k.commonAncestorContainer, [L], O, true)`）。
 `-1`=previousSibling / `1`=nextSibling」；命中 `.immersive-translate-target-wrapper`
 即 `warn("[imt-insert-skip] duplicate wrapper detected")` 并**不插入**。
 
+⚠️ **告警载荷字段名照抄原版**（v0.0.446 · F-365）—— 三个分支各不相同：
+
+| 分支       | 原版载荷（`content_main.js`）                                      | 探针基准      |
+| ---------- | ------------------------------------------------------------------ | ------------- |
+| sibling    | `{translationPosition, sibling, meaningfulSibling}`（@2551921）    | `sibling`     |
+| firstChild | `{translationPosition, firstChild, meaningfulSibling}`（@2552132） | `firstChild`  |
+| append     | `{translationPosition, lastChild, meaningfulSibling}`（@2552449）  | `n.lastChild` |
+
+⚠️ 节点用**可读描述**（`<font class="…">` / `#text("…")`）⇒ 调试面板不显示成
+`[object Object]`。
+
+**loading 每个段落只插一次**（v0.0.446 · F-365）
+
+原版 `Kv()`（`content_main.js` @2562700 附近）**一次拿到全部段落**，
+在**任何请求分批之前**为每段插一次 loading ⇒ **每段一辈子只插一次**
+（loading 与请求分批**解耦**）。
+
+⚠️ 我方按**批次**推进（`splitItemsByLimits` 按**分片**切 ⇒ 同一段落的分片
+可落不同批次；视口增量 / 动态重扫还会再进新轮次）⇒ 第二次进 `showLoadingFor()`
+时，批次 1 的 loading 已被 `clearLoadingByIds()` 摘掉，页面上只剩**译文 wrapper**
+（它同样带 `.immersive-translate-target-wrapper`）⇒ `zp()` 的 `o=true`
+**必然命中** ⇒ 打警告（**这条警告不是错**，原版同一 DOM 状态下也会打，
+但原版不会反复探到自己的译文）。
+
+⇒ 实现：`src/content/loading.ts` 按**段落 id** 记住「已插过 loading」
+（模块级集合）+ `resetLoadingServed()`（**轮次开始 / 取消 / abort** 三处清
+⇒ 重译整页仍能看到 loading）。
+
 **自更新闸门**（原版 `XQe()` 的判定顺序，逐条对应）：
 
 | 顺序 | 原版判据                                  | 我方实现                                                           |
@@ -2730,10 +2758,90 @@ toast 子系统**早已落地**（F-196 · v0.0.191 第 1+3 步 / F-197 · v0.0.
 **回归守卫**：`tests/entry/popup-brand-ai-layout.test.ts`（5 条结构断言；
 几何本身用真浏览器量，jsdom 无布局引擎算不出）。
 
-### 12.4.0u 配置模型弹窗（v0.0.101 F-111 · v0.0.102 F-112）
+### 12.4.0u 服务配置抽屉（v0.0.101 F-111 · v0.0.102 F-112 · v0.0.441 F-363 · v0.0.442 F-363 续）
 
 **入口**：「翻译服务」分组的某行点「配置」→ `<dialog id="svc-editor">`。
-两个 Tab（第三方模型提供商 / 自定义模型 API）**结构同构**，只差字段来源。
+
+> ⚠️ **v0.0.441（F-363）形态已改**：原版是**右侧抽屉**，不是居中弹窗。
+> 原版证据：`options_v2.js` 的 `e7e()`（@4282900）用 `Kn()`（@2379374）渲染
+> —— `dialog.settings-v2-drawer` > `.settings-v2-drawer-mask` +
+> `.settings-v2-drawer-content-wrapper` > `.settings-v2-drawer-panel` >
+> `header.settings-v2-drawer-header`（`h2` + 关闭按钮）+ `.settings-v2-drawer-body`。
+> 抽屉**标题恒为「翻译服务配置」**（`settingsV2.services.editorTitle`），
+> **服务名在正文 `<h3>`**（`BSt()`），描述在其下方
+> `.service-setting-header-introduction`。
+> 打开态靠 `.is-open` 类（我方无 React 状态机 ⇒ 打开时加、`close` 事件里移除）。
+
+```
+dialog.svc-editor.settings-v2-drawer.settings-v2-service-editor
+  ├── .settings-v2-drawer-mask                     点它关闭
+  └── .settings-v2-drawer-content-wrapper
+        └── .settings-v2-drawer-panel
+              ├── .settings-v2-drawer-resize-handle   ← 可拖拽调宽（v0.0.442）
+              ├── header.settings-v2-drawer-header     h2「翻译服务配置」+ 关闭
+              ├── .service-setting-drawer-heading      h3 服务名 + 「点此测试服务」
+              │                                         +「恢复为默认设置」<a>
+              ├── .service-setting-header-introduction 服务描述
+              ├── .tabs                                两个 tab（tablist）
+              └── .panel#pane-free | #pane-catalog | #pane-custom
+```
+
+**抽屉可拖拽调宽**（v0.0.442 · F-363 续）
+
+原版证据：`Kn()`（@2379374）的 `resizable:!0` + `resizeStorageKey`；
+`e7e()`（@4283107）**只有服务编辑器抽屉**传 `resizable:!0` +
+`FSt = "settings-v2-service-editor-width"`（@4282855）
+⇒ 其它抽屉（样式 / 导入导出 / 术语库…）**没有**把手。
+
+| 方面     | 规则                                                               | 原版证据                                             |
+| -------- | ------------------------------------------------------------------ | ---------------------------------------------------- |
+| 宽度来源 | `localStorage["settings-v2-service-editor-width"]`（**键名照抄**） | `N4e()` @2377946 / `gV()` @2378083                   |
+| 钳制     | `[480, 视口宽 - 48]`                                               | `hk()` @2377849 / `yk()` @4257890                    |
+| CSS 变量 | `--settings-v2-drawer-width`（写在抽屉行内 style）                 | `Kn()` 的 `style: {"--settings-v2-drawer-width": …}` |
+| 拖拽     | `startWidth + (clientX - startX) * (isRtl ? 1 : -1)`               | 指针处理 `z`                                         |
+| 键盘     | `←`/`→` ±24（RTL 反向）、`Home` ⇒ 480、`End` ⇒ 视口宽-48           | 键盘处理 `G`                                         |
+| 修饰键   | 带 `alt`/`ctrl`/`meta` ⇒ 忽略                                      | `G` 的首行判断                                       |
+| 窄屏     | `max-width: 600px` ⇒ 不启用（CSS `display:none`）                  | `z` 的判断 + `options-v2.css:1651`                   |
+
+实现：`src/ui/options/drawer-resize.ts` 的 `setupDrawerResize()`
+（把原版 React 的 `useState`/`useEffect` 拆成显式函数，我方无状态机）；
+CSS 在 `src/styles/options-modern.css`（**逐条照抄** `options-v2.css:476-480`）。
+
+**服务图标**（v0.0.443 · v0.0.444 规格修正）
+
+⚠️ **原版图标是内联 base64，不是远程 CDN**（2026-12-12 重新取证）：
+内置表 `TNe`（`options_v2.js` @304921）**38 个条目全部是
+`data:image/…;base64,…`**（37 PNG + 1 SVG），**表内 http 出现 0 次**。
+
+⚠️ **2026-12-12 规格修正（用户裁决）**：**禁区的判据是「素材归属」** ——
+第三方服务方的公开商标图形（Google / Bing / OpenAI / Claude / DeepL / 豆包 /
+Kimi / 智谱 / MiniMax …）**不是禁区** ⇒ 落库 `public/icons/services/`
+（37 个文件：36 PNG + 1 SVG），来源与许可说明见该目录 `README.md`。
+**原插件运营方**的品牌资产（`TNe.free` 的「LA」粉色 logo / 扩展自身图标 /
+品牌名 / 会员文案）⇒ **不搬**，一律自绘。
+
+⚠️ **与传输方式无关**：内联 base64 不构成可搬的依据，「原版里有」也不构成
+禁区的依据 —— **唯一判据是素材归属**。
+
+| 位置       | 尺寸           | 原版证据                                           | CSS                                         |
+| ---------- | -------------- | -------------------------------------------------- | ------------------------------------------- |
+| 服务列表行 | **32×32 圆形** | `De=q.icon\|\|Ei(q.config?.type\|\|q.id)` @4223572 | `options-v2.css:441`（窄屏 24×24：`:1031`） |
+| 配置抽屉头 | **48×48**      | `src:s.icon\|\|Ei(s.serviceType\|\|s.id)` @4262223 | `options-v2.css:586` / 抽屉头 `:514`        |
+
+取值链 `KJ(e)`（@487590）= `e.iconUrl || Ei(e.serviceType) || Ei(jt)`
+⇒ 用户自配 `iconUrl` 优先，否则查内置表。
+⚠️ `Ei()` 查不到时**静默返回 undefined** ⇒ 原版**不显示图标**（不是破图）。
+
+实现（`src/shared/providers/service-icons.ts`）：
+
+- **有官方品牌图标** ⇒ `<img src="chrome-extension://…/icons/services/x.png" alt="">`
+  （⚠️ 用**扩展内 URL**而非内联 base64 ⇒ bundle 不膨胀、缓存友好；
+  **DOM 结构与原版同型**）；
+- **无官方图标**（目录提供商 `minimax` / `glm` / `opencode-zen`、用户自定义）
+  ⇒ **自绘**首字母圆底（内联 SVG data URI）；
+- `free`（原插件自身「LA」logo）⇒ **自绘**，不搬原版素材。
+
+**两个 Tab（第三方模型提供商 / 自定义模型 API）结构同构**，只差字段来源。
 
 **统一形态**
 
@@ -2750,6 +2858,10 @@ dialog.svc-editor
   └── …
 ```
 
+> ⚠️ **v0.0.441（F-363）**：上面的 `.svc-editor-head` 结构是**旧形态**（v0.0.441 前的
+> 居中弹窗）。现行形态 = 上面那个 `settings-v2-drawer` 结构树。
+> `.tabs` / `.panel` 两个 Tab 部分未变。
+
 - 两个 `<details>` 都**默认收起**，`summary` padding 16px，直接挂 `.panel`
   （无缩进包裹层）；`▸` 由 `::before` 旋转 90° 表示展开。
 - 底部**只有一套**「取消 / 保存」；保存顺序 = 提供商配置 → 翻译通用设置 →
@@ -2757,27 +2869,27 @@ dialog.svc-editor
 
 **字段与写入点**
 
-| 字段                         | DOM                                | 写入                                                       | 原版                                           |
-| ---------------------------- | ---------------------------------- | ---------------------------------------------------------- | ---------------------------------------------- |
-| API 密钥                     | `b-key` / `c-key`                  | `credential:set`                                           | —                                              |
-| 测速                         | 密钥行内 `b-test`/`c-test`         | `service:test`                                             | `settingsV2.services.batchVerify`              |
-| 测速（列表行）               | 服务行「测速」                     | `service:test`（**不带** `override` ⇒ 用该行已存配置）     | `_0()` @4206121                                |
-| API 协议                     | `b-protocol`/`c-protocol`          | `builtinProviderOverrides[id].apiProtocol`                 | —                                              |
-| 模型目录                     | `b-models`/`c-models`              | `models` + `model`（默认）                                 | `Dg.model` 单值                                |
-| 模型行「显示名称」           | `.m-name`                          | **模型 ID 变化时自动同步**（用户手填过则不覆盖）           | —（原版是 textarea，无此字段）                 |
-| Provider ID 唯一             | `c-id`（派生，只读）               | 前端预检 + 后端 `duplicate_provider`                       | —                                              |
-| 显示名称唯一                 | `c-name` / `b-name`                | 前端 `conflictingDisplayName()`（跨自定义 + 内置目录）     | —                                              |
-| 服务级富文本（免费引擎）     | `#free-rich`（`role="switch"`）    | `serviceRichTranslate[id]`（缺省 = 不覆盖 ⇒ 出厂 `true`）  | `translationServices.<id>.enableRichTranslate` |
-| AI 专家                      | `a-assistant`/`cai-assistant`      | `assistantId`（恒禁用）                                    | `$f` 无数据分支                                |
-| 每秒最大请求数               | `a-rate`/`cai-rate`                | `limit`（`interval` 保留）                                 | `field.limitPerSecond`                         |
-| 并发数                       | `a-concurrency`/`cai-concurrency`  | `concurrencyLimit`（空⇒null）                              | `JDe`                                          |
-| 富文本                       | `a-rich`/`cai-rich`                | `enableRichTranslate`                                      | —                                              |
-| 批量模式                     | `a-batch-mode`/`cai-batch-mode`    | `aiBatch.mode`                                             | `E7()`                                         |
-| 系统提示词（增强）           | `a-system`/`cai-system`            | `aiBatch.taskSystemPrompt`                                 | `l$`                                           |
-| 用户提示词（增强）           | `a-user`/`cai-user`                | `aiBatch.userPrompt`                                       | `BP`                                           |
-| 每批最大段落数               | `a-batch-size`/`cai-batch-size`    | `aiBatch.itemsPerRequest` + `maxTextGroupLengthPerRequest` | `FP`                                           |
-| 系统/单段/多段提示词（兼容） | `-legacy-system/-prompt/-multiple` | `systemPrompt` / `userPrompt` / `multipleUserPrompt`       | `E7()` custom 分支                             |
-| 每次请求最大段落数（兼容）   | `-legacy-batch-size` ×2            | `maxTextGroupLengthPerRequest`                             | `u$` / `c$`                                    |
+| 字段                         | DOM                                | 写入                                                                                                                                                               | 原版                                                                         |
+| ---------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| API 密钥                     | `b-key` / `c-key`                  | `credential:set`                                                                                                                                                   | —                                                                            |
+| 测速                         | 密钥行内 `b-test`/`c-test`         | `service:test`                                                                                                                                                     | `settingsV2.services.batchVerify`                                            |
+| 测速（列表行）               | 服务行「测速」                     | `service:test`（**不带** `override` ⇒ 用该行已存配置）                                                                                                             | `_0()` @4206121                                                              |
+| API 协议                     | `b-protocol`/`c-protocol`          | `builtinProviderOverrides[id].apiProtocol`                                                                                                                         | —                                                                            |
+| 模型目录                     | `b-models`/`c-models`              | `models` + `model`（默认）                                                                                                                                         | `Dg.model` 单值                                                              |
+| 模型行「显示名称」           | `.m-name`                          | **模型 ID 变化时自动同步**（用户手填过则不覆盖）                                                                                                                   | —（原版是 textarea，无此字段）                                               |
+| Provider ID 唯一             | `c-id`（派生，只读）               | 前端预检 + 后端 `duplicate_provider`                                                                                                                               | —                                                                            |
+| 显示名称唯一                 | `c-name` / `b-name`                | 前端 `conflictingDisplayName()`（跨自定义 + 内置目录）                                                                                                             | —                                                                            |
+| 服务级富文本（免费引擎）     | `#free-rich`（`role="switch"`）    | `serviceRichTranslate[id]`（**三态对象**，各键缺省 = 不覆盖 ⇒ 出厂 `true`；读取时兼容 v0.0.441 及更早的布尔值，`false` → `{enableRichTranslate:false}`，见 F-366） | `translationServices.<id>.enableRichTranslate` + `dual`/`translation` 专属键 |
+| AI 专家                      | `a-assistant`/`cai-assistant`      | `assistantId`（恒禁用）                                                                                                                                            | `$f` 无数据分支                                                              |
+| 每秒最大请求数               | `a-rate`/`cai-rate`                | `limit`（`interval` 保留）                                                                                                                                         | `field.limitPerSecond`                                                       |
+| 并发数                       | `a-concurrency`/`cai-concurrency`  | `concurrencyLimit`（空⇒null）                                                                                                                                      | `JDe`                                                                        |
+| 富文本                       | `a-rich`/`cai-rich`                | `enableRichTranslate`                                                                                                                                              | —                                                                            |
+| 批量模式                     | `a-batch-mode`/`cai-batch-mode`    | `aiBatch.mode`                                                                                                                                                     | `E7()`                                                                       |
+| 系统提示词（增强）           | `a-system`/`cai-system`            | `aiBatch.taskSystemPrompt`                                                                                                                                         | `l$`                                                                         |
+| 用户提示词（增强）           | `a-user`/`cai-user`                | `aiBatch.userPrompt`                                                                                                                                               | `BP`                                                                         |
+| 每批最大段落数               | `a-batch-size`/`cai-batch-size`    | `aiBatch.itemsPerRequest` + `maxTextGroupLengthPerRequest`                                                                                                         | `FP`                                                                         |
+| 系统/单段/多段提示词（兼容） | `-legacy-system/-prompt/-multiple` | `systemPrompt` / `userPrompt` / `multipleUserPrompt`                                                                                                               | `E7()` custom 分支                                                           |
+| 每次请求最大段落数（兼容）   | `-legacy-batch-size` ×2            | `maxTextGroupLengthPerRequest`                                                                                                                                     | `u$` / `c$`                                                                  |
 
 **批量模式统领提示词组**（原版 `E7()`）
 
@@ -2830,6 +2942,48 @@ dialog.svc-editor
 「配置」之后是「删除」：自定义模型 ⇒ `provider:delete`（连凭据）；
 内置目录提供商 ⇒ 清覆盖 + 删凭据。**当前默认的模型禁用删除**
 （`title`「当前默认的模型不能删除」）。
+
+### 12.4.0t 「导入 / 导出」页（v0.0.445 · F-364）
+
+**结构**
+
+```
+section.settings-v2-import-export-section[data-settings-target="import-export.local"]
+  ├── header                                   h2「本地备份」+ p「将设置保存到本地文件，或从文件恢复」
+  ├── input#ie-import-file[type=file][hidden]  ← ⚠️ 卡片**外面**、**hidden**
+  │                                              accept="text/plain,application/json,.json"
+  └── div.settings-v2-form-card.settings-v2-import-export-card
+        ├── div.settings-v2-form-row[data-settings-target="import-export.export-file"]
+        │     ├── span.settings-v2-form-copy   strong「导出设置文件」+ small「导出常规设置、网站规则，可选择包含术语库」
+        │     └── button#ie-export             「导出文件」
+        ├── div.settings-v2-form-row[data-settings-target="import-export.import-file"]
+        │     ├── span.settings-v2-form-copy   strong「导入设置文件」+ small「导入前验证文件，并在确认后覆盖当前配置」
+        │     └── button#ie-import             「选择文件」
+        └── div.settings-v2-form-row[data-settings-target="import-export.include-terms"]
+              ├── span.settings-v2-form-copy   strong「导出时包含术语库」+ small「术语库可能显著增加文件体积」
+              └── label.settings-v2-switch-row input#ie-export-terms[role=switch][checked]
+```
+
+⚠️ **两条硬约束**（原版证据 `options_v2.js` v1.35.4）：
+
+1. **行内只有按钮，0 个 `<input>`** —— 行组件 `Xr`（@4164004）的 `children`
+   就是那个按钮本身；文件输入是 `.settings-v2-form-section` 的**兄弟节点**
+   （**卡片外面**）且 `hidden:!0`（@4182228），按钮 `onClick` 走 `r.current?.click()`
+   （@4182765）。
+   ⇒ **不摆可见的原生文件选择器**，也**不摆文件名回填框**
+   （原版导出走 `Dy.saveAs(blob, filename)`，文件名体现在**下载**本身）。
+2. **「导出时包含术语库」默认勾选** —— 原版 `[a,s]=j(!0)`（`useState` 初值 `true`）
+   ⇒ `checked:a`；文案取 `settingsV2.importExport.exportIncludesTerms`
+   = 「导出时**包含术语库**」（英文 `Include glossary in exports`）。
+
+**几何**（真机双侧实测，两侧完全相同）
+
+| 元素 | 几何                                                    |
+| ---- | ------------------------------------------------------- |
+| 卡片 | 732×205，`padding:16`，`gap:24`，`radius:16`            |
+| 行   | x17 / w698 / h41（`flex` + `space-between` + `gap:24`） |
+| 标题 | x17 / w500 / h21 / 14px / 500                           |
+| 按钮 | x633 / w82 / h40                                        |
 
 ### 12.4.0v 获取模型改「先选后加」+ 选择框（v0.0.102 F-112 · v0.0.103 F-113 · v0.0.104 F-114）
 
@@ -3872,9 +4026,9 @@ if (
 ### 16.1 UI 文案走 Chrome 扩展 i18n
 
 原插件的 `locales.json`（4.18 MB、22 语言）是第三方素材，按 SPEC §A.1 / §A.5
-**不搬运**；本项目自有的 **630 个文案键**（中 / 英两套 = 1260 条文案）集中在
-`tools/i18n-source.json`。其中 **452 键已与原版 key 精确对上**
-（`docs/process/i18n-key-mapping.json`，覆盖率 72%），178 键是我方自有文案。`scripts/sync-locales.mjs --write` 派生 22 份
+**不搬运**；本项目自有的 **635 个文案键**（中 / 英两套 = 1270 条文案）集中在
+`tools/i18n-source.json`。其中 **455 键已与原版 key 精确对上**
+（`docs/process/i18n-key-mapping.json`，覆盖率 72%），180 键是我方自有文案。`scripts/sync-locales.mjs --write` 派生 22 份
 `public/_locales/<locale>/messages.json`：
 
 - `zh_CN` / `zh_TW` / `zh_HK` → 中文；其余 19 种 → 英文。等价于
@@ -3951,8 +4105,8 @@ getMessage 返回空串时跳过替换。动态文案用 `t(key, ...args)`，`$1
 | popup 其它       | `always-translate-this-site` / AI 精翻开关 / More 抽屉                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | AI 精翻开关（原版 pro 门控 ⇒ 本项目**不设门槛**）；「翻译服务设置」深链；More 抽屉 4 开关已全量接线（F-055，**无**「开发中」徽标）；AI 专家下拉标注「开发中」（提示词由服务端下发，本项目不搬）；**抽屉首行补上原版「当前网站翻译设置」三态**（跟随全局/自动翻译/不自动翻译，F-064）+ 「AI 术语库设置」动作行                                                                                                                                                                                                              |
 | popup 页级 gate  | 打开 popup 即按 `zF()` 分类当前页（local-file / extension-page / restricted-page / extension-disabled / site-disabled / reload-page），不能翻则显示**橙黄色 `#D0931D`** 提示 + 禁用主按钮，且不渲染操作按钮排（`lge()` popup.js:105580）                                                                                                                                                                                                                                                                                                                                                                                                                                                | **v0.0.97 对齐**（D-034）：`applyPageGate()` 在 `init()` 里调用，文案「暂无权限翻译当前页面（可能的原因是：新标签页或浏览器特权页面等）」逐字与原版一致                                                                                                                                                                                                                                                                                                                                                                    |
 | popup 品牌行     | 原版**没有** AI 标记（本项目自有，标识 AI 能力）；`?`（ⓘ）= `img.ml-2` 左边距 8px；简洁模式开关在 brand row 右侧、不参与 flex 收缩（`pP()` popup.js:87913-87934）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | **v0.0.98 对齐**（F-108）：AI 标记并入 `.brand-name-row` 与「象译」同排；`.info-dot { margin-inline-start: 8px }`；开关 `flex: 0 0 auto` + 圆点 `flex: 0 0 14px`；AI 开关滑块 12.25×12.25 正圆（修前 `calc(100% - 4px)` 双层扣减成 12.25×8.25 椭圆）                                                                                                                                                                                                                                                                       |
-| 配置模型弹窗     | 两个 Tab 同构：主字段 + 「自定义设置」/「翻译通用设置」两个 details（默认收起）+ 底部单套取消/保存                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | **v0.0.102 对齐**（F-112）：标题「配置模型」；删全部字幕项；第三方加「显示名称」；自定义 Tab 顺序 ID/名称/密钥/地址/协议；出厂默认对齐 AI 基类 10/1300/富文本开/并发 200；「获取可用模型」改为先弹选择框再「确定」                                                                                                                                                                                                                                                                                                         | ；**v0.0.441**（F-363）：改回原版的**右侧抽屉**（`e7e()` @4282900 的 `Kn()` @2379374）—— `dialog.settings-v2-drawer` > mask / content-wrapper / panel > header（`h2`「翻译服务配置」+ close）+ body（服务名 `<h3>` + 描述 + 「点此测试服务」+「恢复为默认设置」+ 字段区）；抽屉宽度 `min(800px, 100vw)`、`translateX(100%)` → `.is-open` 时 `translateX(0)` |
-| 服务列表行       | 设为默认 / 配置 / 测速 / 可见开关                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | **v0.0.101**（F-111）：「配置」后新增「删除」，**当前默认的模型禁用删除**（用户要求 9）                                                                                                                                                                                                                                                                                                                                                                                                                                    | ；**v0.0.440**（F-362）：「删除」**先弹两键确认框**（文案「确定要删除该翻译服务吗？」/ 按钮「取消 / 删除」）—— 原版 `lK()` @4253644 的 `zo()` 框；取消 ⇒ 什么都不做                                                                                                                                                                                         | ；**v0.0.441**（F-363）：**免费组只有 2 行**（谷歌 / 微软）——「免费翻译服务」聚合行**已删除**（原版 `Fa()` 的 `Qv()` 把 `free-model` 过滤出列表；我方那行的 id 本就重复 bing/google） |
+| 配置模型弹窗     | 两个 Tab 同构：主字段 + 「自定义设置」/「翻译通用设置」两个 details（默认收起）+ 底部单套取消/保存                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | **v0.0.102 对齐**（F-112）：标题「配置模型」；删全部字幕项；第三方加「显示名称」；自定义 Tab 顺序 ID/名称/密钥/地址/协议；出厂默认对齐 AI 基类 10/1300/富文本开/并发 200；「获取可用模型」改为先弹选择框再「确定」                                                                                                                                                                                                                                                                                                         | ；**v0.0.441**（F-363）：改回原版的**右侧抽屉**（`e7e()` @4282900 的 `Kn()` @2379374）—— `dialog.settings-v2-drawer` > mask / content-wrapper / panel > header（`h2`「翻译服务配置」+ close）+ body（服务名 `<h3>` + 描述 + 「点此测试服务」+「恢复为默认设置」+ 字段区）；抽屉宽度 `min(800px, 100vw)`、`translateX(100%)` → `.is-open` 时 `translateX(0)`；**v0.0.442**（F-363 续）：抽屉**可拖拽调宽**（`Kn()` @2379374 的 `resizable:!0`，钳制 `[480, 视口宽-48]`，宽度存 `localStorage["settings-v2-service-editor-width"]`）；富文本开关**按翻译模式分叉**（三态存储：基础键 + `dual`/`translation` 专属键） |
+| 服务列表行       | 设为默认 / 配置 / 测速 / 可见开关                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | **v0.0.101**（F-111）：「配置」后新增「删除」，**当前默认的模型禁用删除**（用户要求 9）                                                                                                                                                                                                                                                                                                                                                                                                                                    | ；**v0.0.440**（F-362）：「删除」**先弹两键确认框**（文案「确定要删除该翻译服务吗？」/ 按钮「取消 / 删除」）—— 原版 `lK()` @4253644 的 `zo()` 框；取消 ⇒ 什么都不做                                                                                                                                                                                                                                                                                                                                                                                                                                                | ；**v0.0.441**（F-363）：**免费组只有 2 行**（谷歌 / 微软）——「免费翻译服务」聚合行**已删除**（原版 `Fa()` 的 `Qv()` 把 `free-model` 过滤出列表；我方那行的 id 本就重复 bing/google） |
 | 内置目录协议     | 逐家 `supportedProtocols`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | **v0.0.101**：统一为 `API_PROTOCOLS` 三个值（用户裁决，原逐家声明有错配）                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | popup 功能抽屉   | 功能按钮（悬停 / 划词）点击**开配置抽屉**，不是执行翻译；抽屉外壳 `jr()`、选择器 `wa()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | **v0.0.100 对齐**（F-110）：`src/ui/popup/feature-drawers.ts` 复刻 `QB()`（悬停：开关+触发方式+触发效果+footer）/ `r1()`（划词：开关+触发方式）；⚠️ 下拉 `+ Ctrl` vs keycap `Ctrl` 是两个函数                                                                                                                                                                                                                                                                                                                              |
 | popup AI 专家    | 无专家数据时 `disabled` + 单项「通用」+ `clickOnly` tooltip（`qr()` = `prompt.trim().length > 0`）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | **v0.0.100 对齐**（F-110）：禁用行 + 单项 + 点击弹「此功能不支持在非 AI 翻译服务中使用」；v0.0.107（F-117）再删过期「开发中」徽标（该行此前误标「开发中」）                                                                                                                                                                                                                                                                                                                                                                |

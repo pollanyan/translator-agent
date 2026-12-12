@@ -202,6 +202,17 @@ export const STORAGE_KEYS = {
   /** 界面语言传给 options-modern 外壳（两个 bundle 无共享内存态，F-260）。 */
   interfaceLanguage: 'immersiveTranslateInterfaceLanguage',
   /**
+   * **服务配置抽屉的宽度**（`localStorage`，不是 `chrome.storage`）。
+   *
+   * 原版证据：`options_v2.js` 的 `FSt = "settings-v2-service-editor-width"`
+   * （@4282855）—— `Kn()`（@2379374）用它作 `resizeStorageKey`，
+   * 由 `N4e()`（@2377946）读取、`gV()`（@2378083）写入。
+   *
+   * ⚠️ **原版键名就是 `settings-v2-service-editor-width`**（不带前缀）⇒
+   * 照抄，不加 `immersiveTranslate` 前缀（保持与原版一致）。
+   */
+  serviceEditorWidth: 'settings-v2-service-editor-width',
+  /**
    * **本地配置历史快照**（导入/导出页「本地配置历史」）。
    *
    * 原版证据：`options_v2/entry.js:119576-119600` —— 原版该段有

@@ -39,13 +39,13 @@
 ⚠️ **全是脚本产物，不要手工编辑**；重跑会整份覆盖（对比矩阵按「每个浏览器只留最后一次」重写）。
 当前磁盘上是 **4 份**；表中 `COMPARISON-REPORT.md` 的旧远端口径数据已归档，下次跑 `--report` 会在此重建。
 
-| 文件                                                 | 生成命令                                                                  | 口径 / 用途                                                                                                                                                                                                                                                                                                                                   |
-| ---------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md` | `npm run test:comparison -- --snapshot --browser=<edge\|chrome> --report` | ✅ **达标依据**：固定 DOM 快照口径，**Chrome 16/16 + Edge 16/16 = 32/32**（2026-11-13）。F-033 修好后 P4-C3 ✅；Edge P4-C4 旧 ❌ 复核为原版侧 F-034 降级态（摘掉 32 个标题元素，违反 §8.1）造成的不可比样本，按既有口径重采后四维度全 0。旧「标题覆盖差异 / FONT wrapper 结构差异 / 重采不可消除」定案均作废；阈值/归一化/比较器未改（F-029） |
-| `docs/process/reports/COMPARISON-REPORT.md`          | `npm run test:comparison -- --browser=<edge\|chrome> --report`            | 常规**远端页面**口径，两侧 DOM 不对称（F-032/F-034），**不用于达标判定**；2026-11-09 及以前的旧数据已归档，运行后在此重建                                                                                                                                                                                                                     |
-| `docs/process/reports/PARITY-WIRING-REPORT.md`       | `npm run verify:parity`（`npm run check` 自动跑）                         | 保真度诊断：字段零出现 / 死配置 / 未接线 / 白名单分母审计                                                                                                                                                                                                                                                                                     |
-| `docs/process/reports/ORIGINAL-SOURCE-MAP.md`        | `node tools/walk-original-source.mjs --map`                               | v1.34.4 `content_main.js` 的 6929 函数分类地图（按字符偏移）                                                                                                                                                                                                                                                                                  |
-| `docs/process/reports/PERFORMANCE-REPORT.md`         | `npm run test:performance`                                                | DESIGN §9 三项性能门槛实测（离线 mock，每项 3 次中位数）                                                                                                                                                                                                                                                                                      |
+| 文件                                                 | 生成命令                                                                  | 口径 / 用途                                                                                                                                                                                                                                                                                                                                                                                            |
+| ---------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md` | `npm run test:comparison -- --snapshot --browser=<edge\|chrome> --report` | ✅ **达标依据**：固定 DOM 快照口径，**Chrome 16/16 + Edge 16/16 = 32/32**（Chrome 最新证据 = `## 2026-12-11 · chrome` 节；Edge 沿用 2026-11-13）。F-033 修好后 P4-C3 ✅；Edge P4-C4 旧 ❌ 复核为原版侧 F-034 降级态（摘掉 32 个标题元素，违反 §8.1）造成的不可比样本，按既有口径重采后四维度全 0。旧「标题覆盖差异 / FONT wrapper 结构差异 / 重采不可消除」定案均作废；阈值/归一化/比较器未改（F-029） |
+| `docs/process/reports/COMPARISON-REPORT.md`          | `npm run test:comparison -- --browser=<edge\|chrome> --report`            | 常规**远端页面**口径，两侧 DOM 不对称（F-032/F-034），**不用于达标判定**；2026-11-09 及以前的旧数据已归档，运行后在此重建                                                                                                                                                                                                                                                                              |
+| `docs/process/reports/PARITY-WIRING-REPORT.md`       | `npm run verify:parity`（`npm run check` 自动跑）                         | 保真度诊断：字段零出现 / 死配置 / 未接线 / 白名单分母审计                                                                                                                                                                                                                                                                                                                                              |
+| `docs/process/reports/ORIGINAL-SOURCE-MAP.md`        | `node tools/walk-original-source.mjs --map`                               | v1.34.4 `content_main.js` 的 6929 函数分类地图（按字符偏移）                                                                                                                                                                                                                                                                                                                                           |
+| `docs/process/reports/PERFORMANCE-REPORT.md`         | `npm run test:performance`                                                | DESIGN §9 三项性能门槛实测（离线 mock，每项 3 次中位数）                                                                                                                                                                                                                                                                                                                                               |
 
 **判达标前先跑 `npm run verify:snapshot`**（`tools/verify-snapshot-structure.mjs`）：
 校验 16 组仅译文快照的「双侧可见块数一致」。原版 Edge 仅译文×Bing 会随机进入
@@ -97,8 +97,8 @@ F-034 降级态、把 32 个标题元素从 DOM 摘掉，此时两侧 DOM 不再
 **提交前门禁**：`npm run lint && npm run format:check && npm run check && npm run build`。
 
 **UI 文案资产（2026-11-13 建，2026-12-12 更新）**：`tools/i18n-source.json` 是 popup / options 共
-**628 个文案键**（中 / 英两套 = 1256 条文案）的**唯一源**，其中 **448 键与原版 key 精确对上**
-（`docs/process/i18n-key-mapping.json`，覆盖率 71%）、180 键是我方自有文案，`scripts/sync-locales.mjs --write` 派生 22 份
+**635 个文案键**（中 / 英两套 = 1270 条文案）的**唯一源**，其中 **455 键与原版 key 精确对上**
+（`docs/process/i18n-key-mapping.json`，覆盖率 72%）、180 键是我方自有文案，`scripts/sync-locales.mjs --write` 派生 22 份
 `public/_locales/<locale>/messages.json`（zh 中文 / 其余英文），`npm run verify:i18n`
 （`--check`，已进 `check` 门禁）校验键集合、占位符一致性与代码引用无死键。
 **改文案先改 `tools/i18n-source.json`，不要直接改 `messages.json`**。原版 4.18 MB
@@ -112,8 +112,8 @@ F-034 降级态、把 32 个标题元素从 DOM 摘掉，此时两侧 DOM 不再
 - `npm run coverage:src`（`include='src/**/*.ts'`）：**87.93 / 80.95 / 75.18** —— node 原生口径，
   **同名模块只保留一个加载实例**（`ui/options/index.ts` 被 20+ 个测试文件各自 import，
   实测 node 原生 54.20% vs c8 83.23%）⇒ **数字被压低，不可用于达标判断**；
-- **c8 跨进程合并口径（达标口径）**：**93.55 / 82.55 / 86.43**（2026-12-11 · v0.0.429 实测），
-  **123** 个 `src` 文件全部进分母。取法见 `CLAUDE.md`「覆盖率口径」。
+- **c8 跨进程合并口径（达标口径）**：**94.22 / 83.57 / 88.91**（2026-12-12 · v0.0.447 实测），
+  **128** 个 `src` 文件全部进分母。取法见 `CLAUDE.md`「覆盖率口径」。
 
 > ⚠️ **要拿真实覆盖率一律用 c8**（node 原生那条路会因同名模块不合并而系统性偏低）。
 
