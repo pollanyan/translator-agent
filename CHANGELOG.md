@@ -4,6 +4,67 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.434 — 2026-12-12
+
+快捷键页：删除「翻译当前输入框」假控件 + 两张卡的说明文案收窄（F-356）。
+
+- **起因**：上一轮（v0.0.433 之后）核对快捷键页时发现**三处「删了功能没删干净」**
+  的残留。用户口径：**「让你复刻原版，明确不做的功能去除，需要我确认的问题，
+  你写详细一点」**。上一轮会话在网络续期失败时中断，本轮接着做完。
+- **⚠️ 纠正上一轮的一处误判**：上一轮提议把卡标题「页面与字幕」改成原版
+  `shortcutGroup.others` = 「页面翻译」，理由是「原版自己给这组用的名字就是页面翻译」。
+  **该理由不成立** ——
+  - `shortcutGroup.*` 只在**原版 legacy options 页**渲染
+    （`wakaru-unpack/options/entry.js` @4324295，标题取 ``t_1(`shortcutGroup.${q.name}`)``）；
+  - 我们复刻的是 **options_v2 现代页**，其标题键是
+    `settingsV2.shortcuts.pageSubtitle` = 「页面与字幕」，**逐字等于原版**，
+    且已 1:1 映射（`ui_24722b0e`）。
+  ⇒ 改卡名会**破坏与原版现代页的逐字一致**并让 `audit:text --strict` 变红
+  ⇒ **卡标题保持「页面与字幕」不动**。
+- **删除的假控件**（与 F-253 的字幕行同型）：
+  - `public/options.html` 的 `shortcuts.command.translateInputBox` 行
+    —— 输入框翻译属 SPEC §3.2，background 分支只 `console.warn` 后 `return`
+    ⇒ 原先是**可聚焦可点击但永不生效**的假控件；
+  - `public/manifest.json` 的 `translateInputBox` command（带 `Alt+Shift+I`）
+    —— 行删了 ⇒ command 纯冗余（v0.0.125 补它的前提是「行还在」）；
+  - `search-registry.ts` 的同名搜索条目 —— 搜得到、点不动
+    （F-256 已登记过同型漏项）。
+  ⇒ **保留命令由 8 条降为 7 条**。
+- **连带清理**：两处**死映射** `'k-input-box'` / `'k-video-sub'`（HTML 已无这两个 id；
+  后者是 F-253 的遗留）、background 的 `translateInputBox` 死分支、
+  22 份语言包里的 manifest 级孤儿键 `cmdTranslateInputBox`、
+  `tools/diff-settings-targets.mjs` 的 `EXCLUDED` 表里不再需要的
+  `shortcuts.command.translateInputBox`。
+- **两张卡的说明文案随实现范围收窄**（原版说明里点名的「输入框」「侧边栏」「字幕」
+  **都是本项目没有的功能**）：
+  - 「设置网页、输入框和侧边栏的快捷操作」→「**设置网页翻译的快捷操作**」（`ui_29428908`）；
+  - 「设置译文显示、全文翻译和字幕预翻译快捷键」→「**设置译文显示、全文翻译快捷键**」（`ui_18e32b07`）。
+  ⚠️ 两条新文案在原版无同文案 key ⇒ 属自创文案、**不进映射表**。
+- **顺带修 DESIGN 的三处文档漂移**（本轮核对时发现）：
+  ① §13.1 保留命令表里 `translateInputBox` 与 §13.2 移除表**自相矛盾** —— 已按实做移除；
+  ② §13.2 曾把 `toggleMouseHoverTranslateDirectly`（**已实现**）与
+  `toggleTranslationMask`（**已实现**，v0.0.432 / F-354）误列为移除 —— 已移出；
+  ③ §13.1「保留 8 条」的说明 → 改为 7 条并写明原因。
+- **验证**：`verify:i18n` ✅ 22 语言 × **628 键**（630 → 628）、0 死键 / 0 残留；
+  `audit:ui-controls --strict` ✅ 8 维（维度 B：HTML 引用 7 个 / manifest 共 7 条）；
+  `audit:text --strict` ✅ 不一致 0 条；`audit:manifest --strict` ✅；
+  `typecheck` / `typecheck:worker` / `lint` / `format:check` ✅；`npm test` ✅。
+- **顺带清理**：删掉上一轮遗留的 4 个 throwaway 探针脚本
+  （`probe-card-height.mjs` / `probe-subtitle-click.mjs` /
+  `probe-subtitle-search.mjs` / `probe-visible-headings.mjs`）。
+- **⚠️ 本轮最重要的一条：删分支踩到「兜底语义」⇒ 暴露一个真缺陷。**
+  `chrome.commands.onCommand` 的兜底分支是「未显式处理的命令 ⇒ 走 `translate:page`」
+  ⇒ 任何**我们没实现**的命令按下去都会**翻译整页**。
+  F-330（v0.0.125 轮）补了显式分支表，但**没改兜底语义**
+  ⇒ 本轮删掉 `translateInputBox` 分支，反而让它掉进兜底
+  ⇒ 单测立刻红了（**真去翻译整页**）。
+  ⇒ 兜底改成**显式白名单** `PAGE_COMMANDS`（4 条走 `translate:page`），
+  未知命令一律 `console.warn` 后拒绝；另 3 条 manifest command 各有显式分支。
+  **⚠️ 教训**：F-330 只堵了已知的洞 ⇒ 凡「默认落到某个副作用」的兜底分支，
+  都应改成**白名单**，否则每删一个分支就漏出一个新的「按了会做别的事」。
+  新增单测「manifest 的每条 command 都被正确派发（白名单不与 manifest 漂移）」
+  ⇒ 少一条/多一条都会被抓住。
+
 ## 0.0.433 — 2026-12-12
 
 「AI 专家站点规则表 / 提示词区」补单测 + 修掉「失焦提交」死代码（F-355）。

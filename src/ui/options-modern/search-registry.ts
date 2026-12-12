@@ -523,12 +523,10 @@ export const ORIGINAL_SEARCH_REGISTRY: readonly OriginalSearchEntry[] = [
     labelKey: 'browser.toggleSidePanel',
     label: '打开侧边栏',
   },
-  {
-    id: 'shortcuts.command.translateInputBox',
-    route: 'shortcuts',
-    labelKey: 'browser.translateInputBox',
-    label: '翻译当前输入框内容',
-  },
+  // ⚠️ 2026-12-12（F-356）：`shortcuts.command.translateInputBox` 已删除 ——
+  //   输入框翻译属 SPEC §3.2 明确排除项，HTML 行已删（F-356）⇒ 留着搜索条目
+  //   会让用户搜到「翻译当前输入框内容」但点不动（与 F-256 修掉的
+  //   `toggleVideoSubtitlePreTranslation` 同型漏项）。
   {
     id: 'shortcuts.touch.touchShortcutsToggleTranslatePage',
     route: 'shortcuts',

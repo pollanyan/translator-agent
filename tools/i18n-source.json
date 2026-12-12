@@ -1235,9 +1235,9 @@
     "en": "Display Name",
     "zh": "显示名称"
   },
-  "ui_7718984a": {
-    "en": "Set shortcuts for translation display, full-page translation, and subtitle pre-translation.",
-    "zh": "设置译文显示、全文翻译和字幕预翻译快捷键"
+  "ui_18e32b07": {
+    "en": "Set shortcuts for translation display and full-page translation.",
+    "zh": "设置译文显示、全文翻译快捷键"
   },
   "ui_775ea1f2": {
     "en": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。",
@@ -2063,9 +2063,9 @@
     "en": "Search settings",
     "zh": "搜索设置项"
   },
-  "ui_c62b09c4": {
-    "en": "Set shortcuts for webpages, input fields, and the sidebar.",
-    "zh": "设置网页、输入框和侧边栏的快捷操作"
+  "ui_29428908": {
+    "en": "Set shortcuts for webpage translation.",
+    "zh": "设置网页翻译的快捷操作"
   },
   "ui_c62c7bc0": {
     "en": "Too many requests (429). Please try again later.",
@@ -2098,10 +2098,6 @@
   "ui_ca5639ee": {
     "en": "Blocked sites",
     "zh": "屏蔽网站"
-  },
-  "ui_ca83af63": {
-    "en": "Translate input box text",
-    "zh": "翻译当前输入框内容"
   },
   "ui_cb5bba7f": {
     "en": "Retry",
@@ -2438,10 +2434,6 @@
   "ui_f93b4469": {
     "en": "Export general settings and website rules, with an option to include glossaries",
     "zh": "导出常规设置、网站规则，可选择包含术语库"
-  },
-  "ui_fa5cbb3e": {
-    "en": "Press the shortcut to translate the input box content into the target language.",
-    "zh": "点击快捷键将输入框内容翻译为目标语言"
   },
   "ui_fadf24db": {
     "en": "Save",

@@ -98,9 +98,9 @@
 |---|---|---|
 | 登录与会员 | `translationServices.*.provider: "pro"`、`powerUser`、`loginAiQuotaGift`、`translationUsageLimit`、`enableProSecretAPIKey` | 不实现；AI 引擎不设会员门槛（SPEC §4.5） |
 | AI Write | `generalRule.aiWriting`、命令 `openAiWritingModal` | 不实现 |
-| 视频字幕 | `generalRule.subtitleRule*`、`ytAsrConfig`、`supportedVideoSubtitleSites`、命令 `toggleVideoSubtitlePreTranslation` | 不实现；`subtitleRule` 字段迁入但不生效（DESIGN §5.4） |
+| 视频字幕 | `generalRule.subtitleRule*`、`ytAsrConfig`、`supportedVideoSubtitleSites`、命令 `toggleVideoSubtitlePreTranslation` | 不实现；`subtitleRule` 字段迁入但不生效（DESIGN §5.4）—— ⚠️ **2026-12-12（F-356）**：HTML 行早在 v0.0.274 / F-253 删除，本轮清掉残留的**死映射** `k-video-sub` |
 | 漫画 / 图片翻译 | `generalRule.imageRule*`、`supportedMangaSites`、命令 `toggleTranslateManga` | 不实现；同上 |
-| 输入框翻译 | `generalRule.inputConfig`、`inputTranslation*` 顶层字段、命令 `translateInputBox` | 不实现；同上 |
+| 输入框翻译 | `generalRule.inputConfig`、`inputTranslation*` 顶层字段、命令 `translateInputBox` | 不实现；同上 —— ⚠️ **2026-12-12（F-356）**：manifest 的 `translateInputBox` command、快捷键页那一行、搜索条目、死映射**全部清除**（原先那行是可聚焦可点击但永不生效的假控件） |
 | 悬浮球 | `pcFloatBall`、`monkeyH5FloatBall`、`floatBall*` | 不实现 |
 | 价格 / 教程 / 更新日志 / 问题反馈 | `donateUrl`、`storeGuide`、`joinJobs`、`feedbackUrl`、`updateUrl` | 不实现 |
 | 关于页法律信息 | `options_v2/entry.js:120400-120443` 的 `about.legal` footer（`TERMS_URL` / `PRIVACY_URL` / 第三方许可 / `footerNoticeCn` 版权署名） | 不实现（SPEC §3.2，2026-12-02；搜索条目保留、点击 no-op） |
@@ -10589,7 +10589,7 @@ CSS `.settings-v2-hover-block.is-disabled { opacity: .5 }`（`options-v2.css:884
 | 「OneAIFW（Beta）」行 | SPEC §3.2 排除（隐私持续保护 / 数据脱敏） |
 | 翻译服务页「视频字幕 / 圈选 / 输入框 / AI Write」卡 | SPEC §3.2 排除 |
 | 翻译规则页 4 张排除卡 | 同上 |
-| ~~快捷键「一卡一快捷键」~~ | ✅ **已对齐**（2026-12-05 复核）：`public/options.html:3057` 起按原版 3 个 section 实现 —— `shortcuts.common`「常用操作」/ `shortcuts.hover`「悬停翻译」/ `shortcuts.pageSubtitle`「页面与字幕」，共 12 行；缺的 `shortcuts.area`（圈选）/ `shortcuts.services`（指定服务）属 §3.2 与 D-172。此条原登记为「待单独评估」，实际早已实现，**记录作废**。 |
+| ~~快捷键「一卡一快捷键」~~ | ✅ **已对齐**（2026-12-05 复核）：`public/options.html:3057` 起按原版 3 个 section 实现 —— `shortcuts.common`「常用操作」/ `shortcuts.hover`「悬停翻译」/ `shortcuts.pageSubtitle`「页面与字幕」，共 12 行；缺的 `shortcuts.area`（圈选）/ `shortcuts.services`（指定服务）属 §3.2 与 D-172。此条原登记为「待单独评估」，实际早已实现，**记录作废**。<br>⚠️ **现状（v0.0.434 起）**：行数已不是 12 —— `translateInputBox`（输入框翻译，§3.2）那一行在 **F-356** 删除 ⇒ **现为 7 行**（实测 `data-settings-target="shortcuts.command.*"` 共 7 个）；卡标题与说明文案见 F-356。 |
 | 「查询当前页面命中的规则」 | 本项目自有诊断工具（D-* 登记），保留 |
 
 ## F-130 · 翻译规则 / 导入导出 / 关于 三页 target 与标题对齐（v0.0.124）
@@ -15604,7 +15604,7 @@ i18n 22×548 键 0 死键。
 
 | 登记 | 原说法 | 实际情况 |
 |---|---|---|
-| 快捷键「一卡一快捷键」 | 「原版渲染形态差异，待单独评估」 | `public/options.html:3057` 起按原版 3 个 section 实现：`shortcuts.common` / `shortcuts.hover` / `shortcuts.pageSubtitle`，共 12 行 |
+| 快捷键「一卡一快捷键」 | 「原版渲染形态差异，待单独评估」 | `public/options.html:3057` 起按原版 3 个 section 实现：`shortcuts.common` / `shortcuts.hover` / `shortcuts.pageSubtitle`，共 12 行<br>⚠️ **现状（v0.0.434 起）**：**7 行** —— `translateInputBox` 行在 F-356 删除（§3.2 排除项） |
 | 「通用偏好」整段 | 「原版 732×244，3 行 select；我方该段为 0」 | `options.html:168/186/222` 三行都在：默认目标语言 / 界面语言 / 插件外观 |
 
 ### 为什么会有这两条错记录
@@ -27903,3 +27903,141 @@ input.focus(); input.blur()
    `isUp` 为真时「值变小 ⇒ 直接 return」）⇒ 递减按钮在 jsdom 里测不出来。
    实测 Chrome：`stepUp(1)`⇒9、`stepUp(-1)`⇒8（正常）。
    本项目实现与原版**逐字一致** ⇒ **不改源码**，只在测试里补浏览器的语义。
+
+---
+
+## F-356 · 快捷键页：删除「翻译当前输入框」假控件 + 两张卡的说明文案收窄（v0.0.434 · 2026-12-12）
+
+### 1. 起因
+
+上一轮（v0.0.433 之后）核对快捷键页时发现**三处「删了功能没删干净」**的残留。
+用户口径：**「让你复刻原版，明确不做的功能去除，需要我确认的问题，你写详细一点」**。
+
+上一轮会话在网络续期失败时中断，本轮接着做完。
+
+### 2. 取证（原版 v1.35.4 源码，非推测）
+
+**快捷键页的 3 个 section**（`options_v2.js` @4134552-4137200）：
+
+| section | 标题键 | 条目数组 |
+| :--- | :--- | :--- |
+| `shortcuts.common` | `settingsV2.shortcuts.common` | `jY.common`（@4127781）= `toggleTranslatePage` / `toggleSidePanel` / `translateInputBox` / `openAiWritingModal` |
+| `shortcuts.hover` | `settingsV2.shortcuts.hover` | `l7.hover` |
+| `shortcuts.page-subtitle` | `settingsV2.shortcuts.pageSubtitle` | `jY.pageSubtitle`（@4127818）= `toggleTranslateTheWholePage` + `u7`(`toggleTranslateTheMainPage`,`toggleTranslationMask`) + `toggleTranslateToThePageEndImmediately` + `toggleOnlyTransation` + **`toggleVideoSubtitlePreTranslation`** |
+
+**⚠️ 纠正上一轮的一处误判**：上一轮提议把卡标题「页面与字幕」改成
+原版 `shortcutGroup.others` = 「页面翻译」，理由是「原版自己给这组用的名字就是页面翻译」。
+**该理由不成立**：
+
+- `shortcutGroup.*` 只在**原版 legacy options 页**渲染
+  （`wakaru-unpack/options/entry.js` @4324295，标题取 `t_1(\`shortcutGroup.${q.name}\`)`）；
+- 我们复刻的是 **options_v2 现代页**，其标题键是
+  `settingsV2.shortcuts.pageSubtitle` = 「页面与字幕」，**逐字等于原版**，
+  且已 1:1 映射（`ui_24722b0e` → `settingsV2.shortcuts.pageSubtitle`）。
+
+⇒ 改卡名会**破坏与原版现代页的逐字一致**，并让 `audit:text --strict` 变红。
+**卡标题保持「页面与字幕」不动。**
+
+### 3. 三处残留与处置
+
+| # | 位置 | 现状 | 处置 | 依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | `public/options.html` 的 `shortcuts.command.translateInputBox` 行 | 可聚焦的快捷键框 + 说明「点击快捷键将输入框内容翻译为目标语言」 | **删行** | 输入框翻译属 SPEC §3.2；`src/background/index.ts` 的分支只 `console.warn` 后 `return` ⇒ 原先是**假控件**（与 F-253 的字幕行同型） |
+| 2 | `public/manifest.json` 的 `translateInputBox` command（带 `Alt+Shift+I`） | 浏览器快捷键页里绑得上，但按下只打 warn | **删 command** | 行删了 ⇒ command 纯冗余；v0.0.125 补它的前提是「行还在」 |
+| 3 | `search-registry.ts` 的 `shortcuts.command.translateInputBox` 条目 | 搜得到、点不动 | **删条目** | F-256 已登记过同型漏项（删了 HTML 行没删搜索条目） |
+
+**连带清理**：
+
+- `general-layout.ts` / `options/index.ts` 的 `'k-input-box'` / `'k-video-sub'` 两处**死映射**
+  （HTML 已无这两个 id ⇒ 纯死代码；`k-video-sub` 是 F-253 的遗留）；
+- `src/background/index.ts` 的 `translateInputBox` 分支
+  —— ⚠️ **但删它踩到了兜底语义，见 §5**；
+- `public/_locales/*/messages.json` 的 manifest 级孤儿键 `cmdTranslateInputBox`
+  （22 份语言包；与既有的 `cmdToggleSidePanel` / `cmdOpenAiWritingModal` 同型）；
+- `tools/diff-settings-targets.mjs` 的 `EXCLUDED` 表里不再需要
+  `shortcuts.command.translateInputBox`（原版有此 target、我方已删除且已定性）。
+
+### 4. 两张卡的说明文案随实现范围收窄
+
+原版说明里点名的三项（「输入框」「侧边栏」「字幕」）**都是本项目没有的功能**：
+
+| section | 原版文案（逐字） | 本项目改后 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `shortcuts.common` | `settingsV2.shortcuts.commonDescription` =「设置网页、输入框和侧边栏的快捷操作」 | 「设置网页翻译的快捷操作」（`ui_29428908`） | 输入框 / 侧边栏均属 §3.2 |
+| `shortcuts.page-subtitle` | `settingsV2.shortcuts.pageSubtitleDescription` =「设置译文显示、全文翻译和字幕预翻译快捷键」 | 「设置译文显示、全文翻译快捷键」（`ui_18e32b07`） | 字幕行已于 F-253 删除 |
+
+**⚠️ 两条新文案在原版无同文案 key** ⇒ 属自创文案、**不进映射表**
+⇒ `audit:text --strict`（只查**已映射**的键）不受影响。
+键名 = `ui_` + sha1(中文)[:8]（实测 `ui_18e32b07` = 「设置译文显示、全文翻译快捷键」）。
+
+### 5. ⚠️ 删分支踩到「兜底语义」⇒ 暴露一个**真缺陷**（本轮最重要的一条）
+
+删掉 `translateInputBox` 的 background 分支后，单测
+`translateInputBox（§3.2 排除项）不触发整页翻译` **红了**：
+
+```
+AssertionError: 不应发起 translate:start：
+[{"tabId":99,"message":{"type":"translate:start","payload":{"to":"zh-CN","from":"auto","service":"bing"}}}]
+```
+
+**根因**：`chrome.commands.onCommand` 的**兜底分支**是「未显式处理的命令 ⇒ 走
+`translate:page`」。F-330（v0.0.125 轮）补了显式分支表，但**没改兜底语义**
+⇒ 任何**我们没实现**的命令按下去都会**翻译整页**。
+
+⇒ 本轮删掉一个分支，反而让该命令掉进兜底 ⇒ 真去翻译整页。
+**这不是新引入的缺陷，是既有缺陷被本轮的删除「暴露」出来**——
+若只删分支不修兜底，结果就是「删了假控件，却让快捷键变成真·整页翻译」。
+
+**修法**：兜底改成**显式白名单**（`src/background/index.ts`）：
+
+```ts
+const PAGE_COMMANDS = new Set([
+  'toggleTranslatePage',
+  'toggleTranslateTheWholePage',
+  'toggleTranslateToThePageEndImmediately',
+  'toggleTranslateTheMainPage',
+])
+if (!PAGE_COMMANDS.has(command)) {
+  console.warn(`[background] 未知快捷键命令「${command}」：已忽略（不翻译整页）`)
+  return
+}
+```
+
+- 另 3 条 manifest command 在监听器里有各自的显式分支
+  （`toggleOnlyTransation` ⇒ 切模式；`toggleTranslationMask` / `toggleMouseHoverTranslateDirectly`
+  ⇒ 转发 content）⇒ 不在本表；
+- ⚠️ **白名单与 manifest 必须一致** ⇒ 新增一条单测
+  「manifest 的每条 command 都被正确派发（白名单不与 manifest 漂移）」
+  （读 `public/manifest.json` 的 `commands`，逐条派发并断言**有响应**）
+  ⇒ 少一条会被抓住（该命令按下去没反应），多一条也会被抓住（未实现的命令会翻译整页）。
+
+**⚠️ 教训**：F-330 的修法（加显式分支）**只堵了已知的洞**，没堵住**未知的洞**。
+凡有「默认落到某个副作用」的兜底分支，都应改成**白名单**——否则每删一个分支，
+就会漏出一个新的「按了会做别的事」。
+
+### 6. 验证
+
+- `npm run verify:i18n` ✅ 22 语言 × **628 键**（630 → 628：删 4 死键、增 2 改写键）、
+  **0 死键 / 0 残留**；
+- `npm run audit:ui-controls -- --strict` ✅ 8 维全过；
+  维度 B 变为「HTML 引用 7 个 / manifest 共 **7 条** command」（原 8 条）；
+- `npm run audit:text -- --strict` ✅ 引用 625 键 · 有原版映射 448 条 · 不一致 **0** 条；
+- `npm run audit:manifest -- --strict` ✅；
+- `npm run typecheck` / `typecheck:worker` / `lint` / `format:check` ✅；
+- `npm run audit:doc-facts -- --strict` ✅（含 D2 行号越界维）；
+- `npm run verify:config` / `verify:parity` / `verify:snapshot` ✅；
+- `npm test` ✅（**2851** 例；其中本轮新增/改写 3 条在
+  `tests/entry/background-entry.test.ts` 的「快捷键命令分发」组）；
+- **真机** `tools/verify-shortcuts-page.mjs`（加载 `dist/` 到 Edge，点侧栏进快捷键页）：
+  | 分组 | 标题 | 说明 | 行数 |
+  | :--- | :--- | :--- | :--- |
+  | `shortcuts.common` | 常用操作 | 设置网页翻译的快捷操作 | **1**（输入框行已删） |
+  | `shortcuts.hover` | 悬停翻译 | 设置悬停翻译的按键与开关 | 2 |
+  | `shortcuts.page-subtitle` | 页面与字幕 | 设置译文显示、全文翻译快捷键 | **5** |
+  截图 `/tmp/verify-shortcuts-page.png`，页面 0 错误，可见面板只有 `shortcuts`。
+
+### 7. 遗留
+
+- `shortcutGroup.*` 的 4 个 locale 键（`main` / `others` / `touch` /
+  `shortcutsForTranslationServices`）在原版**只用于 legacy options 页** ⇒
+  我们复刻的现代页不用它们，**不引入**（无 DOM 消费者 ⇒ 引入即死键）。

@@ -3185,18 +3185,18 @@
           </div>
           <div class="card-body">
             <!--
-              原版 v1.35.4「快捷键」分区的结构（`options_v2/entry.js:116417-116570`）：
+              原版 v1.35.4「快捷键」分区的结构（`options_v2.js` @4134552-4137200）：
               桌面端 3 个 section：
-                ① `shortcuts.common`「通用操作」（描述 `commonDescription`）
-                   条目 `jY.common`（`:115976-115981`）：
+                ① `shortcuts.common`「常用操作」（描述 `commonDescription`）
+                   条目 `jY.common`（@4127781）：
                    toggleTranslatePage / toggleSidePanel / translateInputBox /
                    openAiWritingModal；
                 ② `shortcuts.hover`「悬停翻译」（`hoverDescription`）
                    = 「按住某个键翻译指针下的段落」+ 触发键下拉；
-                ③ `shortcuts.pageSubtitle`「网页与字幕」（`pageSubtitleDescription`）
-                   条目 `jY.pageSubtitle`（`:115982-115990`）：
+                ③ `shortcuts.page-subtitle`「页面与字幕」（`pageSubtitleDescription`）
+                   条目 `jY.pageSubtitle`（@4127818）：
                    toggleTranslateTheWholePage / `u7`（toggleTranslateTheMainPage +
-                   toggleTranslationMask，`:115964-115967`）/
+                   toggleTranslationMask，@4127355）/
                    toggleTranslateToThePageEndImmediately / toggleOnlyTransation /
                    toggleVideoSubtitlePreTranslation。
 
@@ -3205,6 +3205,18 @@
               ⚠️ 「悬停翻译」组在原版**快捷键页**里也有一份触发键设置；
               我们的悬停配置在**独立的「鼠标悬停」分区** ⇒ 这里不重复摆，
               只保留一个指向该分区的说明（避免两个入口改同一配置）。
+              ⚠️ 2026-12-12（F-356）：本项目**已把 `translateInputBox` 行删除**
+              （§3.2 排除项 + background 只 warn 不执行 ⇒ 原先是假控件），
+              manifest 的同名 command 同步移除 ⇒ 常用操作卡现只剩 1 行。
+              两张卡的**说明文案也随实现范围收窄**（原版说明里点名的
+              「输入框 / 侧边栏 / 字幕」都是本项目没有的功能）：
+                · `shortcuts.common` 说明 ⇒「设置网页翻译的快捷操作」
+                · `shortcuts.page-subtitle` 说明 ⇒「设置译文显示、全文翻译快捷键」
+              ⚠️ **卡标题保持原版字面**（「常用操作」/「页面与字幕」，
+              `ui_4d7295f9` / `ui_24722b0e`）—— 原版现代页的标题键就是
+              `settingsV2.shortcuts.common` / `settingsV2.shortcuts.pageSubtitle`，
+              逐字一致且已 1:1 映射 ⇒ 不改（原版 `shortcutGroup.others` = 「页面翻译」
+              只出现在 **legacy options 页**，不是我们复刻的这张页）。
             -->
             <p class="scope-note" data-i18n="ui_dba8ee16">
               快捷键由浏览器管理，在 chrome://extensions/shortcuts 中修改
@@ -3220,7 +3232,7 @@
               <header class="settings-v2-shortcut-section-heading">
                 <div>
                   <h2 data-i18n="ui_4d7295f9">常用操作</h2>
-                  <p data-i18n="ui_c62b09c4">设置网页、输入框和侧边栏的快捷操作</p>
+                  <p data-i18n="ui_29428908">设置网页翻译的快捷操作</p>
                 </div>
               </header>
               <div
@@ -3244,26 +3256,12 @@
                 </div>
               </div>
 
-              <div
-                class="row"
-                data-settings-target="shortcuts.command.translateInputBox"
-                data-v2-card="shortcuts.common"
-              >
-                <label for="k-input-box" data-i18n="ui_ca83af63">翻译当前输入框内容</label>
-                <div class="field"><input type="text" id="k-input-box" readonly /></div>
-                <div class="hint" data-i18n="ui_fa5cbb3e">
-                  点击快捷键将输入框内容翻译为目标语言<span data-i18n="ui_45108433"
-                    >此快捷键必须在</span
-                  ><button
-                    type="button"
-                    class="settings-v2-shortcut-browser-link"
-                    data-shortcuts-link
-                    data-i18n="ui_bc2d64ac"
-                  >
-                    浏览器扩展快捷键</button
-                  ><span data-i18n="ui_7a6197dd">页面中更改。</span>
-                </div>
-              </div>
+              <!-- ⚠️ 2026-12-12（F-356）：原版 `jY.common`（`options_v2.js` @4127781）
+                   里的 `translateInputBox` 行**已删除** —— 输入框翻译属 SPEC §3.2
+                   明确排除项（ALIGNMENT §排除项对照表「输入框翻译」），且
+                   `src/background/index.ts` 的命令分支只 `console.warn` 后 return
+                   ⇒ 原先那行是**可聚焦可点击但永不生效的假控件**（与 F-253 的
+                   `toggleVideoSubtitlePreTranslation` 同型）。 -->
 
               <!-- 原版「悬停翻译」段第一行（`entry.js:116450-116475`）：
                    `div.settings-v2-shortcut-setting` > `span.settings-v2-shortcut-copy`
@@ -3310,7 +3308,7 @@
               <header class="settings-v2-shortcut-section-heading">
                 <div>
                   <h2 data-i18n="ui_24722b0e">页面与字幕</h2>
-                  <p data-i18n="ui_7718984a">设置译文显示、全文翻译和字幕预翻译快捷键</p>
+                  <p data-i18n="ui_18e32b07">设置译文显示、全文翻译快捷键</p>
                 </div>
               </header>
               <div

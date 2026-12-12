@@ -44,9 +44,6 @@
   "menuTranslateToEnd": {
     "message": "立即翻译到页面底部/显示原文"
   },
-  "cmdTranslateInputBox": {
-    "message": "翻译当前输入框内容"
-  },
   "cmdToggleSidePanel": {
     "message": "打开侧边栏"
   },
@@ -1295,9 +1292,9 @@
     "message": "显示名称",
     "description": "显示名称"
   },
-  "ui_7718984a": {
-    "message": "设置译文显示、全文翻译和字幕预翻译快捷键",
-    "description": "设置译文显示、全文翻译和字幕预翻译快捷键"
+  "ui_18e32b07": {
+    "message": "设置译文显示、全文翻译快捷键",
+    "description": "设置译文显示、全文翻译快捷键"
   },
   "ui_775ea1f2": {
     "message": "Night gathers, and now my watch begins. It shall not end until my death. I shall take no wife, hold no lands, father no children. I shall wear no crowns and win no glory. I shall live and die at my post.",
@@ -2123,9 +2120,9 @@
     "message": "搜索设置项",
     "description": "搜索设置项"
   },
-  "ui_c62b09c4": {
-    "message": "设置网页、输入框和侧边栏的快捷操作",
-    "description": "设置网页、输入框和侧边栏的快捷操作"
+  "ui_29428908": {
+    "message": "设置网页翻译的快捷操作",
+    "description": "设置网页翻译的快捷操作"
   },
   "ui_c62c7bc0": {
     "message": "请求过于频繁（429），请稍后重试。",
@@ -2158,10 +2155,6 @@
   "ui_ca5639ee": {
     "message": "屏蔽网站",
     "description": "屏蔽网站"
-  },
-  "ui_ca83af63": {
-    "message": "翻译当前输入框内容",
-    "description": "翻译当前输入框内容"
   },
   "ui_cb5bba7f": {
     "message": "点此重试",
@@ -2498,10 +2491,6 @@
   "ui_f93b4469": {
     "message": "导出常规设置、网站规则，可选择包含术语库",
     "description": "导出常规设置、网站规则，可选择包含术语库"
-  },
-  "ui_fa5cbb3e": {
-    "message": "点击快捷键将输入框内容翻译为目标语言",
-    "description": "点击快捷键将输入框内容翻译为目标语言"
   },
   "ui_fadf24db": {
     "message": "保存",

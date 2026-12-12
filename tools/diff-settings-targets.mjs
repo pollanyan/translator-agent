@@ -52,7 +52,6 @@ const EXCLUDED = new Set([
   'services.webpage',
   'shortcuts.ai-writing',
   'shortcuts.command.toggleSidePanel',
-  'shortcuts.command.translateInputBox',
   'translation-rules.image-tools-websites',
 ])
 

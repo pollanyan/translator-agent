@@ -184,20 +184,27 @@ describeE2E('扩展 E2E', () => {
     for (const required of ['storage', 'activeTab', 'scripting', 'contextMenus']) {
       assert.ok(permissions.includes(required), `应申请 ${required}`)
     }
-    // `commands` 必须是**顶层键**（且 8 条，见下方断言）。
+    // `commands` 必须是**顶层键**（且 7 条，见下方断言）。
     assert.equal(
       Array.isArray(manifest.commands) || typeof manifest.commands === 'object',
       true,
       '`commands` 应是 manifest 顶层键，而不是 permission',
     )
-    // 快捷键：**8 条**（DESIGN §13.1，2026-12-02 由 5 条补到 8 条）
-    // ⚠️ v0.0.125 补了 `translateInputBox` / `toggleTranslationMask` /
-    //    `toggleMouseHoverTranslateDirectly` —— 「快捷键」页按原版渲染 3 组 9 行时
-    //    需要这些 command 名与浏览器快捷键页一一对应（否则行点了无效果）。
+    // 快捷键：**7 条**（DESIGN §13.1；2026-12-02 由 5 条补到 8 条，
+    // ⚠️ **2026-12-12 F-356 降为 7 条** —— `translateInputBox` 移除）。
+    // ⚠️ v0.0.125 补的 `translateInputBox` / `toggleTranslationMask` /
+    //    `toggleMouseHoverTranslateDirectly` 里，前者已在 F-356 移除
+    //    （输入框翻译属 SPEC §3.2；那一行是**假控件** ⇒ command 一并清除），
+    //    后两条**保留**（均已实现）。
     //    `toggleSidePanel` 仍不保留：本项目无 sidePanel 权限（SPEC §3.2）。
     const commands = Object.keys(manifest.commands)
-    assert.equal(commands.length, 8, `应恰好 8 条命令，实际 ${commands.length}`)
-    for (const removed of ['toggleSidePanel', 'openAiWritingModal', 'openRewardCenter']) {
+    assert.equal(commands.length, 7, `应恰好 7 条命令，实际 ${commands.length}`)
+    for (const removed of [
+      'toggleSidePanel',
+      'openAiWritingModal',
+      'openRewardCenter',
+      'translateInputBox',
+    ]) {
       assert.ok(!commands.includes(removed), `不应保留 ${removed}`)
     }
     // ⚠️ 2026-11-02：**每个键都必须与原版的默认键不冲突** ——

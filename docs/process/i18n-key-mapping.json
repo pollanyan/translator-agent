@@ -1,10 +1,10 @@
 {
   "_说明": "我方 ui_xxx → 原版 settingsV2.xxx 的映射（按中文文案精确匹配）。由 tools/map-i18n-keys.mjs 生成，勿手工编辑。用途：交叉校验 + 将来若 SPEC 放开 locales 可一键继承 21 语言。",
   "_统计": {
-    "我方": 630,
-    "匹配": 452,
-    "未匹配": 178,
-    "覆盖率": "72%"
+    "我方": 628,
+    "匹配": 448,
+    "未匹配": 180,
+    "覆盖率": "71%"
   },
   "mapping": {
     "ui_008465b5": "settingsV2.shortcuts.hoverDescription",
@@ -227,7 +227,6 @@
     "ui_73cd1ab0": "settingsV2.mouseHover.currentCombination",
     "ui_74f9063f": "description.aiBatchUserPrompt",
     "ui_756c33b2": "description.prompt",
-    "ui_7718984a": "settingsV2.shortcuts.pageSubtitleDescription",
     "ui_775ea1f2": "sampleSourceText",
     "ui_7826e023": "import_export",
     "ui_7873cd68": "browser.toggleTranslationMask",
@@ -376,13 +375,11 @@
     "ui_c3a8f5d7": "settingsV2.services.batchVerify",
     "ui_c3d4e5f6": "moreTranslationServices",
     "ui_c55c42d1": "settingsV2.search.placeholder",
-    "ui_c62b09c4": "settingsV2.shortcuts.commonDescription",
     "ui_c7b16ebe": "settingsV2.webpage.font",
     "ui_c86a1fc1": "settingsV2.terms.builtin",
     "ui_c8c7743f": "isShowContextMenu",
     "ui_c97117e4": "settingsV2.navigation.basic",
     "ui_ca5639ee": "settingsV2.input.blockedSites",
-    "ui_ca83af63": "browser.translateInputBox",
     "ui_cb5bba7f": "retry",
     "ui_cb760791": "settingsV2.importExport.importFile",
     "ui_cd92a7a0": "settingsV2.webpage.tempTranslateDomainDescription",
@@ -444,7 +441,6 @@
     "ui_f7a3c210": "settingsV2.rules.operationColumn",
     "ui_f91a1d66": "field.maxTextLengthPerRequest",
     "ui_f93b4469": "settingsV2.importExport.exportFileDescription",
-    "ui_fa5cbb3e": "settingsV2.input.shortcutDescription",
     "ui_fadf24db": "confirm",
     "ui_fd114692": "popup.aiContextToolTip",
     "ui_fe659f21": "settingsV2.selection.iconTrigger",

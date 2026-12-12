@@ -11,6 +11,8 @@
  */
 
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
 
 import { flush, installChromeMock, type Installed, type MockState } from './mock-env.ts'
@@ -24,6 +26,7 @@ interface Reply {
 let installed: Installed
 let state: MockState
 
+const root = new URL('../../', import.meta.url).pathname
 const SENDER = { tab: { id: 7, url: 'https://example.com/page' } }
 
 before(async () => {
@@ -613,7 +616,7 @@ describe('badge:set —— 图标角标', () => {
  * 2026-12-08（F-330）：此前除 `toggleOnlyTransation` 外全部落进 `translate:page`
  * ⇒ 按「翻译当前输入框」「切换翻译蒙层」都会误触发整页翻译。
  */
-describe('快捷键命令分发：未显式处理的命令不得退化成整页翻译（F-330）', () => {
+describe('快捷键命令分发：未显式处理的命令不得退化成整页翻译（F-330 / F-356）', () => {
   /** 派发一条命令给 background 捕获到的 onCommand 监听器。 */
   async function fireCommand(command: string): Promise<void> {
     const listener = state.commandListeners[0]
@@ -624,25 +627,54 @@ describe('快捷键命令分发：未显式处理的命令不得退化成整页�
     await new Promise((r) => setTimeout(r, 0))
   }
 
-  it('translateInputBox（§3.2 排除项）不触发整页翻译', async () => {
+  /** 取本轮派发里发起的整页翻译消息数。 */
+  function pageTranslationCount(): number {
+    return state.tabMessages.filter((x: any) => x?.message?.type === 'translate:start').length
+  }
+
+  it('translateInputBox（§3.2 排除项、已从 manifest 移除）不触发整页翻译', async () => {
+    // ⚠️ 2026-12-12（F-356）：该 command 已从 manifest 移除 ⇒ 浏览器不会派发。
+    //   但断言**保留**：它是「兜底分支不再吞掉未知命令」的回归防线 ——
+    //   万一哪天兜底语义退回去、或命令又被加回 manifest，必须立即失败。
     state.tabMessages.length = 0
     await fireCommand('translateInputBox')
-    const pages = state.tabMessages.filter((x: any) => x?.message?.type === 'translate:start')
-    assert.equal(pages.length, 0, `不应发起 translate:start：${JSON.stringify(pages)}`)
+    assert.equal(
+      pageTranslationCount(),
+      0,
+      `不应发起 translate:start：${JSON.stringify(state.tabMessages)}`,
+    )
   })
 
-  it('toggleTranslationMask（会员功能未实现）不触发整页翻译', async () => {
+  it('未知命令一律被拒绝（不翻译整页）', async () => {
+    // ⚠️ 2026-12-12（F-356）：兜底分支从「未处理 ⇒ 翻译整页」改成白名单。
+    //   任何不在白名单的命令（含我们没实现的、别家扩展误发的）都不得翻译整页。
+    for (const command of ['openAiWritingModal', 'toggleSidePanel', 'someUnknownCommand']) {
+      state.tabMessages.length = 0
+      await fireCommand(command)
+      assert.equal(
+        pageTranslationCount(),
+        0,
+        `「${command}」不应触发整页翻译：${JSON.stringify(state.tabMessages)}`,
+      )
+    }
+  })
+
+  it('toggleTranslationMask（已实现的运行时命令）不触发整页翻译', async () => {
+    // ⚠️ F-351/F-354 更正：原版 `eI()` 里**没有会员判定**，
+    //   本项目也已实现（F-354）⇒ 它走「转发 content」分支，不该翻译整页。
     state.tabMessages.length = 0
     await fireCommand('toggleTranslationMask')
-    const pages = state.tabMessages.filter((x: any) => x?.message?.type === 'translate:start')
-    assert.equal(pages.length, 0, `不应发起 translate:start：${JSON.stringify(pages)}`)
+    assert.equal(
+      pageTranslationCount(),
+      0,
+      `不应发起 translate:start：${JSON.stringify(state.tabMessages)}`,
+    )
   })
 
   it('toggleMouseHoverTranslateDirectly 转成交互动作，而非整页翻译', async () => {
     state.tabMessages.length = 0
     await fireCommand('toggleMouseHoverTranslateDirectly')
-    const pages = state.tabMessages.filter((x: any) => x?.message?.type === 'translate:start')
-    assert.equal(pages.length, 0, '悬停开关不应触发整页翻译')
+    assert.equal(pageTranslationCount(), 0, '悬停开关不应触发整页翻译')
     const actions = state.tabMessages.filter(
       (x: any) =>
         x?.message?.type === 'interactive:action' &&
@@ -657,7 +689,45 @@ describe('快捷键命令分发：未显式处理的命令不得退化成整页�
   it('toggleTranslatePage（真正要翻译的命令）仍然发起整页翻译', async () => {
     state.tabMessages.length = 0
     await fireCommand('toggleTranslatePage')
-    const pages = state.tabMessages.filter((x: any) => x?.message?.type === 'translate:start')
-    assert.ok(pages.length >= 1, `应发起 translate:start：${JSON.stringify(state.tabMessages)}`)
+    assert.ok(
+      pageTranslationCount() >= 1,
+      `应发起 translate:start：${JSON.stringify(state.tabMessages)}`,
+    )
+  })
+
+  it('manifest 的每条 command 都被正确派发（白名单不与 manifest 漂移）', async () => {
+    // ⚠️ 2026-12-12（F-356）：`PAGE_COMMANDS` 白名单与
+    //   `public/manifest.json` 的 `commands` 必须一致 —— 少一条 ⇒ 该命令
+    //   按下去没反应；多一条 ⇒ 某个我们没实现的命令会翻译整页。
+    const manifest = JSON.parse(readFileSync(join(root, 'public', 'manifest.json'), 'utf8')) as {
+      commands?: Record<string, unknown>
+    }
+    const declared = Object.keys(manifest.commands ?? {})
+    assert.deepEqual(
+      [...declared].sort(),
+      [
+        'toggleMouseHoverTranslateDirectly',
+        'toggleOnlyTransation',
+        'toggleTranslatePage',
+        'toggleTranslateTheMainPage',
+        'toggleTranslateTheWholePage',
+        'toggleTranslateToThePageEndImmediately',
+        'toggleTranslationMask',
+      ],
+      'manifest 的 command 清单应与 DESIGN §13.1 一致（7 条）',
+    )
+    // 每条 manifest command 派发后都应有**可见响应**：
+    // 4 条走整页翻译（`translate:start`）、`toggleOnlyTransation` 走模式切换、
+    // `toggleTranslationMask` / `toggleMouseHoverTranslateDirectly` 转发 content。
+    // ⇒ 任何一条若被当成「未知命令」拒绝，都会被这条断言抓住
+    //    （白名单与 manifest 漂移的典型症状）。
+    for (const command of declared) {
+      state.tabMessages.length = 0
+      await fireCommand(command)
+      assert.ok(
+        state.tabMessages.length > 0,
+        `manifest 里的 command「${command}」派发后没有任何响应（白名单可能漏了它）`,
+      )
+    }
   })
 })

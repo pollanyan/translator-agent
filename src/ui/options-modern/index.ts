@@ -684,7 +684,7 @@ function buildShell(): void {
       {
         key: 'shortcuts.common',
         title: t('ui_4d7295f9'),
-        description: t('ui_c62b09c4'),
+        description: t('ui_29428908'),
       },
       {
         key: 'shortcuts.hover',
@@ -694,7 +694,7 @@ function buildShell(): void {
       {
         key: 'shortcuts.page-subtitle',
         title: t('ui_24722b0e'),
-        description: t('ui_7718984a'),
+        description: t('ui_18e32b07'),
       },
     ])
   }

@@ -1372,6 +1372,30 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
  * `translate:page` / `toggle:mode` 分支 —— 保证两条入口产生**同一条消息**，
  * 不会一边带 `area`/`toPageEnd`、一边不带。
  */
+
+/**
+ * 走 `translate:page` 的命令白名单（DESIGN §13.1，现 7 条 command 中的 4 条）。
+ *
+ * ⚠️ 2026-12-12（F-356）：`chrome.commands.onCommand` 的兜底分支此前是
+ * 「未显式处理 ⇒ 翻译整页」⇒ 任何**我们没实现**的命令按下去都会翻译整页
+ * （F-330 补了显式分支表，但**没改兜底语义**）。
+ * ⇒ 改成白名单：只有这 4 条走整页翻译，其余一律拒绝。
+ *
+ * 另 3 条在监听器里有各自的显式分支（`toggleOnlyTransation` ⇒ 切模式；
+ * `toggleTranslationMask` ⇒ 转发 content；`toggleMouseHoverTranslateDirectly`
+ * ⇒ 转发 content）⇒ 不在本表。
+ *
+ * ⚠️ 本表必须与 `public/manifest.json` 的 `commands` 一致 ——
+ * 由 `tests/entry/background-entry.test.ts` 的「manifest 的 command 全部可派发」
+ * 一例钉死。
+ */
+const PAGE_COMMANDS = new Set([
+  'toggleTranslatePage',
+  'toggleTranslateTheWholePage',
+  'toggleTranslateToThePageEndImmediately',
+  'toggleTranslateTheMainPage',
+])
+
 chrome.commands?.onCommand.addListener((command) => {
   void (async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
@@ -1427,9 +1451,14 @@ chrome.commands?.onCommand.addListener((command) => {
       }
       return
     }
-    if (command === 'translateInputBox') {
-      // 输入框翻译属 SPEC §3.2 排除项 ⇒ 同样不能误触发整页翻译。
-      console.warn('[background] 快捷键「翻译当前输入框」：属 SPEC §3.2 排除项')
+    // ⚠️ 2026-12-12（F-356）：**兜底分支改成显式白名单**。
+    //   此前任何未显式处理的命令都落进下面的 `translate:page` ⇒
+    //   「按一个我们没实现的快捷键 ⇒ 翻译整页」。
+    //   F-330 补了显式分支表，但**没改兜底语义** ⇒ 删掉一个分支
+    //   （本轮删 `translateInputBox`）反而让该命令掉进兜底 ⇒ 真去翻译整页。
+    //   ⇒ 现在只有白名单里的命令才走翻译，其余一律拒绝。
+    if (!PAGE_COMMANDS.has(command)) {
+      console.warn(`[background] 未知快捷键命令「${command}」：已忽略（不翻译整页）`)
       return
     }
 

@@ -3638,7 +3638,7 @@ if (
 
 **证据**：原版 `manifest.json` → `commands`（22 条）。
 
-### 13.1 保留的命令
+### 13.1 保留的命令（**7 条** · v0.0.434 · F-356）
 
 | 命令 ID                                  | 动作                 | 快捷键        | 原版                                                                             |
 | ---------------------------------------- | -------------------- | ------------- | -------------------------------------------------------------------------------- |
@@ -3647,9 +3647,47 @@ if (
 | `toggleOnlyTransation`                   | 切换「仅译文」模式   | `Alt+D`       | 原版未绑定                                                                       |
 | `toggleTranslateToThePageEndImmediately` | 立即翻译到页尾       | `Alt+E`       | 原版未绑定                                                                       |
 | `toggleTranslateTheMainPage`             | 翻译主框架内容       | —             | 原版未绑定                                                                       |
-| `translateInputBox`                      | 翻译当前输入框       | —             | 原版 `Alt+I` ⚠️ 同键 → 不绑默认键（2026-12-02）                                  |
 | `toggleTranslationMask`                  | 切换翻译蒙层         | —             | 原版未绑定                                                                       |
 | `toggleMouseHoverTranslateDirectly`      | 临时开关悬停直译     | —             | 原版未绑定                                                                       |
+
+> **⚠️ 2026-12-12（F-356）：`translateInputBox` 已从本表移除** ——
+> 输入框翻译属 SPEC §3.2 明确排除项。v0.0.125 曾把它补进来，理由是
+> 「快捷键页按原版渲染 3 组 9 行，每行都要有对应的 command 名」；
+> 但 **v0.0.434（F-356）把那一行本身删掉了**（background 分支只
+> `console.warn` 后 `return` ⇒ 原先是可聚焦可点击但永不生效的**假控件**，
+> 与 F-253 的 `toggleVideoSubtitlePreTranslation` 同型）⇒
+> command 名连同 manifest 条目、搜索条目、死映射一并清除。
+> ⇒ **保留命令由 8 条降为 7 条**（`audit:ui-controls` 维度 B 实测
+> 「HTML 引用 7 个 / manifest 共 7 条 command」）。
+
+### 13.1.0 命令分发的**白名单**语义（v0.0.434 · F-356）
+
+`chrome.commands.onCommand` 的兜底分支**不是**「未处理 ⇒ 翻译整页」，
+而是**白名单**：只有下表的命令走整页翻译，其余一律拒绝。
+
+| 走 `translate:page` 的命令（`PAGE_COMMANDS`）                                                                                   | 另有显式分支的命令                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `toggleTranslatePage` / `toggleTranslateTheWholePage` / `toggleTranslateToThePageEndImmediately` / `toggleTranslateTheMainPage` | `toggleOnlyTransation` ⇒ 切模式；`toggleTranslationMask` / `toggleMouseHoverTranslateDirectly` ⇒ 转发 content |
+
+**⚠️ 为什么必须白名单**（本轮实测）：
+
+- 兜底分支此前是「未显式处理 ⇒ `translate:page`」
+  ⇒ **任何我们没实现的命令按下去都会翻译整页**；
+- F-330 只补了显式分支表，**没改兜底语义** ⇒ 删掉任一分支，
+  该命令就会掉进兜底 ⇒ 真去翻译整页
+  （本轮删 `translateInputBox` 分支时被单测当场抓住）；
+- ⇒ 凡「默认落到某个副作用」的兜底分支都应改成**白名单**，
+  否则每删一个分支就漏出一个新的「按了会做别的事」。
+
+**⚠️ 白名单与 `public/manifest.json` 的 `commands` 必须一致** ——
+由 `tests/entry/background-entry.test.ts` 的
+「manifest 的每条 command 都被正确派发（白名单不与 manifest 漂移）」一例钉死
+（读 manifest 的 `commands` 逐条派发并断言**有响应**）：
+少一条 ⇒ 该命令按下去没反应；多一条 ⇒ 某个未实现的命令会翻译整页。
+
+**验证**：`tools/verify-shortcuts-page.mjs`（真机加载 `dist/` 到 Edge）——
+读出 3 个分组的标题 / 说明 / 行清单，断言输入框行已删、两条说明已收窄、
+卡标题仍是原版字面、可见面板只有 `shortcuts`。
 
 ### 13.1.1 `toggleTranslationMask`（切换译文蒙层）—— 两条路径（v0.0.432 · F-354）
 
@@ -3686,13 +3724,25 @@ if (
 **语义要点**：配置主题是 `mask` 时，原版的第一次按键是「**关掉**」（写 `none`）——
 因为 class 规则本身已经在模糊了，根属性 `none` 正是把那条 class 规则压掉的「关」开关。
 
-> **保留 8 条**（2026-12-02 由 5 条补到 8 条）：「快捷键」页按原版渲染 3 组 9 行，
-> 每行都要有对应的 command 名才能在浏览器快捷键页绑定/生效；缺 3 条时那几行点了没反应。
-> 其余 14 条全部移除（属排除项），`toggleSidePanel` 不保留（本项目无 sidePanel 权限）。
+> **保留 7 条**（2026-12-12 F-356 由 8 条降为 7 条；此前 2026-12-02 由 5 条补到 8 条）：
+> 「快捷键」页按原版渲染 3 组、每行都要有对应的 command 名才能在浏览器快捷键页绑定/生效。
+> **2026-12-12 的变化**：§3.2 排除项的 `translateInputBox` 行**从页面删除**
+> ⇒ 它原先占位的 command 名也一并删除（保留 8 → 7）。
+> 其余 15 条全部移除（属排除项），`toggleSidePanel` 不保留（本项目无 sidePanel 权限）。
 >
-> ⚠️ `translateInputBox` 的原版默认键是 `Alt+I` —— **不绑**：实测与原版同键会让
-> 扩展加载失败（service_worker target 不出现），与 `Alt+A`/`Alt+W` 同理。
+> ⚠️ **与原版同键的两个命令要「换键」，不能同键共存**（2026-11-02 改）：
+> 全局快捷键**一个键只能绑一个扩展**，同 profile 里同键会互相顶掉 ——
+> 原版与我们的扩展都声明 `Alt+W` 时，原版的整页翻译快捷键失效，
+> 对比矩阵采不到原版侧（按 Alt+W 是我们的响应）。
+> ⇒ 我们的 `Alt+A` / `Alt+W` 改成 **`Alt+Shift+T` / `Alt+Shift+W`**
+> —— 功能保留，且**两个插件可以同时装、同时用**。
+> （2026-11-17：`Alt+Shift+A` → `Alt+Shift+T`，T=Translate，配合右键菜单重构时
+> 明确与原插件拉开距离；`toggleTranslateTheWholePage` 仍为 `Alt+Shift+W`。）
 >
+> ⚠️ **只改 `suggested_key` 不够**：Chrome 的绑定表里我们仍占着旧键，
+> 必须把**命令定义本身**改名或改键后**重启 Chrome**，
+> Chrome 才会重算分配（`ExtensionKeybindingRegistry` 不随扩展重载刷新）。
+
 > ⚠️ **与原版同键的两个命令要「换键」，不能同键共存**（2026-11-02 改）：
 > 全局快捷键**一个键只能绑一个扩展**，同 profile 里同键会互相顶掉 ——
 > 原版与我们的扩展都声明 `Alt+W` 时，原版的整页翻译快捷键失效，
@@ -3708,15 +3758,22 @@ if (
 
 ### 13.2 移除的命令（逐条对照）
 
-| 命令 ID                                                                                                                                                                                                                                          | 原版快捷键 | 移除原因                                                                                                                     |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `toggleSidePanel`                                                                                                                                                                                                                                | `Alt+S`    | Side Panel（SPEC §3.2）                                                                                                      |
-| `translateInputBox`                                                                                                                                                                                                                              | `Alt+I`    | 输入框翻译（SPEC §3.2）                                                                                                      |
-| `openAiWritingModal`                                                                                                                                                                                                                             | —          | AI Write（SPEC §3.2）                                                                                                        |
-| `toggleMouseHoverTranslateDirectly`                                                                                                                                                                                                              | —          | 悬浮球（SPEC §3.2）                                                                                                          |
-| `toggleVideoSubtitlePreTranslation`                                                                                                                                                                                                              | —          | 视频字幕（SPEC §3.2）                                                                                                        |
-| `toggleTranslationMask`                                                                                                                                                                                                                          | —          | 翻译蒙层（⚠️ 2026-12-11 F-351 更正：**原版无会员门控**，只是普通快捷键；我方未实现该**运行时切换命令**，模糊效果本身已实现） |
-| `translateWithBing` / `translateWithGoogle` / `translateWithClaude` / `translateWithDeepL` / `translateWithGemini` / `translateWithOpenAI` / `translateWithTransmart` / `translateWithCustom1` / `translateWithCustom2` / `translateWithCustom3` | —          | **引擎直选快捷键**：本项目由 popup 选引擎，不占快捷键（避免与浏览器冲突）                                                    |
+| 命令 ID                                                                                                                                                                                                                                          | 原版快捷键 | 移除原因                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `toggleSidePanel`                                                                                                                                                                                                                                | `Alt+S`    | Side Panel（SPEC §3.2）                                                                                                               |
+| `translateInputBox`                                                                                                                                                                                                                              | `Alt+I`    | 输入框翻译（SPEC §3.2）—— ⚠️ **2026-12-12 F-356 实做移除**：manifest 条目、快捷键页的行、搜索条目、死映射一并清除（原先那行是假控件） |
+| `openAiWritingModal`                                                                                                                                                                                                                             | —          | AI Write（SPEC §3.2）                                                                                                                 |
+| `toggleVideoSubtitlePreTranslation`                                                                                                                                                                                                              | —          | 视频字幕（SPEC §3.2）—— ⚠️ 2026-12-12 F-356 清理残留死映射 `k-video-sub`（HTML 行早在 v0.0.274 / F-253 删除）                         |
+| `translateWithBing` / `translateWithGoogle` / `translateWithClaude` / `translateWithDeepL` / `translateWithGemini` / `translateWithOpenAI` / `translateWithTransmart` / `translateWithCustom1` / `translateWithCustom2` / `translateWithCustom3` | —          | **引擎直选快捷键**：本项目由 popup 选引擎，不占快捷键（避免与浏览器冲突）                                                             |
+
+> **⚠️ 本表此前有两处失实（2026-12-12 F-356 一并更正）**：
+>
+> 1. `toggleMouseHoverTranslateDirectly` **不在移除表里** —— 它**已实现**
+>    （background 转发 `interactive:action` / `toggle-mouse-hover`），
+>    且在 §13.1 保留表内。此前误列，属文档漂移。
+> 2. `toggleTranslationMask` **不在移除表里** —— 它**已实现**
+>    （v0.0.432 / F-354，两条路径：未译 ⇒ 改配置重译；已译 ⇒ 写根属性）。
+>    此前本行写「我方未实现该运行时切换命令」，与 §13.1.1 的实现说明矛盾。
 
 > **移除「引擎直选」快捷键的理由**：原版 10 条引擎快捷键会占满常用组合，
 > 且引擎列表会随用户配置变化（103 个服务），静态 `commands` 无法覆盖。

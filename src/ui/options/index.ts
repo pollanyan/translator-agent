@@ -6387,18 +6387,22 @@ function syncLineBreakCountRow(): void {
 // 点击跳 chrome://extensions/shortcuts，**不写配置**。MV3 也没有 `commands.update`
 // API，所以本版把 5 条显示成只读的 manifest 默认键，不提供「改了没用」的输入框。
 
-// 原版快捷键页 12 行（`options_v2/entry.js:40017-40070`）；其中
-// 圈选翻译 / 指定翻译服务两组属 SPEC §3.2 排除，未实现。
+// 原版快捷键页 12 行（`options_v2.js` @4134552-4137200 的 3 个 section）；
+// 其中圈选翻译 / 指定翻译服务两组属 SPEC §3.2 排除，未实现。
+// ⚠️ 2026-12-12（F-356）：`translateInputBox`（输入框翻译，§3.2）那一行
+//   也已删除 ⇒ 本项目现为 **7 行**（原版 12 − 圈选 2 − 指定服务 ? − 输入框 1
+//   + 侧边栏 / AI Write 各 1）。
 const SHORTCUT_INPUTS: readonly [string, string][] = [
   ['k-toggle-page', 'toggleTranslatePage'],
-  ['k-input-box', 'translateInputBox'],
   ['k-hover-direct', 'toggleMouseHoverTranslateDirectly'],
   ['k-toggle-whole', 'toggleTranslateTheWholePage'],
   ['k-main-page', 'toggleTranslateTheMainPage'],
   ['k-mask', 'toggleTranslationMask'],
   ['k-to-page-end', 'toggleTranslateToThePageEndImmediately'],
   ['k-toggle-only', 'toggleOnlyTransation'],
-  ['k-video-sub', 'toggleVideoSubtitlePreTranslation'],
+  // ⚠️ 2026-12-12（F-356）：`k-input-box` / `k-video-sub` 两行已从
+  //   `public/options.html` 删除（输入框翻译 / 视频字幕属 SPEC §3.2）⇒
+  //   这两个 id 不存在，映射是死代码，删除。
 ]
 
 function fillShortcuts(): void {

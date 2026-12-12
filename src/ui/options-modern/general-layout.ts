@@ -170,14 +170,16 @@ function createEl<T extends HTMLElement = HTMLElement>(tag: string, className = 
  *  用于在 `fillShortcuts()` 尚未运行时仍能显示出厂快捷键（v0.0.155）。 */
 const SHORTCUT_COMMAND_IDS: Record<string, string> = {
   'k-toggle-page': 'toggleTranslatePage',
-  'k-input-box': 'translateInputBox',
   'k-hover-direct': 'toggleMouseHoverTranslateDirectly',
   'k-toggle-whole': 'toggleTranslateTheWholePage',
   'k-main-page': 'toggleTranslateTheMainPage',
   'k-mask': 'toggleTranslationMask',
   'k-to-page-end': 'toggleTranslateToThePageEndImmediately',
   'k-toggle-only': 'toggleOnlyTransation',
-  'k-video-sub': 'toggleVideoSubtitlePreTranslation',
+  // ⚠️ 2026-12-12（F-356）：`k-input-box`（`translateInputBox`）与
+  //   `k-video-sub`（`toggleVideoSubtitlePreTranslation`）两行已从
+  //   `public/options.html` 删除（输入框翻译 / 视频字幕属 SPEC §3.2）⇒
+  //   这两个 id 在 DOM 里**不存在**，映射是死代码，删除。
 }
 
 export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
