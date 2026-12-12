@@ -4,6 +4,32 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.433 — 2026-12-12
+
+「AI 专家站点规则表 / 提示词区」补单测 + 修掉「失焦提交」死代码（F-355）。
+
+- **起因**：`src/ui/options/ai-assistant-rules.ts` 与 `src/ui/options/ai-assistant-prompt.ts`
+  是 v0.0.429 新建的（原版 `yu()` / `O0()` / `E7()` 的复刻），建完就一直是全仓
+  **行覆盖最低的两个文件**（c8 65.33 / 78.66），登记为待办。
+- **⚠️ 补测中查出并修掉一个真 bug**：`ai-assistant-rules.ts` 的编辑行上挂的是
+  原生 `blur`，而**原生 `blur` 不冒泡** ⇒ 挂在行上永远收不到子输入框的失焦
+  ⇒ **「失焦自动提交」这个原版行为完全没实现**（死代码）。
+  原版 `yu()`（`options_v2.js` @4167904）用的是 **React 的 `onBlur`**
+  （React 映射到原生 `focusout`，**会冒泡**）⇒ 已改成 `focusout`。
+- **新单测**：`tests/ui/ai-assistant-rules.test.ts`（51 例）、
+  `tests/ui/ai-assistant-prompt.test.ts`（34 例），
+  共用 `tests/ui/async-helpers.ts` 的**可控定时器**（把 `setTimeout` 换成
+  可手动推进的队列 ⇒ **零真实延时**，不靠 sleep 猜）。
+- **覆盖率**：`ai-assistant-rules.ts` 65.33 → **98.67**、
+  `ai-assistant-prompt.ts` 78.66 → **99.48**；
+  全仓 c8 **94.21 / 83.46 / 88.82**；< 95% 的文件从 **12 个降到 10 个**。
+- **取证中纠正的我方误判（改测试不改源码）**：
+  - `systemPrompt` 的文本域行数是 **14** 不是 5（原版 `RDe()` @4237441）；
+  - `editable=false` 本身**不**禁用控件（原版 `disabled` 由调用方给：`!o.editable || n`）；
+  - `<input type="number">` 在浏览器里就拒绝 `'abc'`（value 变空串）⇒ 不是本项目的归一行为；
+  - **jsdom 的 `stepUp(-1)` 是空操作**（jsdom 自己的 bug）⇒ 递减按钮在测试里
+    补浏览器的语义（实测 Chrome：`stepUp(1)`⇒9、`stepUp(-1)`⇒8）。
+
 ## 0.0.432 — 2026-12-11
 
 「切换译文蒙层」（`k-mask`）运行时命令实现（F-354）—— F-351 留下的最后一条待办结清。

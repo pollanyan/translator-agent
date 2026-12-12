@@ -271,7 +271,12 @@ export function createRulesTable(options: RulesTableOptions): {
     rowEl.setAttribute('role', 'row')
     if (isEditing) {
       editingRowEl = rowEl
-      rowEl.addEventListener('blur', () => scheduleBlurCommit())
+      // ⚠️ **必须用 `focusout`，不能用 `blur`** —— 原生 `blur` **不冒泡**，
+      // 挂在行上根本不会触发 ⇒ 失焦提交是死代码（实测：jsdom 里
+      // `input.blur()` ⇒ 行上 `blur` 监听 0 次、`focusout` 1 次）。
+      // 原版 `yu()`（`options_v2.js` @4167904）用的是 **React 的 `onBlur`**，
+      // React 把 `onBlur` 映射到原生 `focusout`（冒泡）⇒ 等价于 `focusout`。
+      rowEl.addEventListener('focusout', () => scheduleBlurCommit())
       rowEl.addEventListener('compositionstart', () => {
         composing = true
       })

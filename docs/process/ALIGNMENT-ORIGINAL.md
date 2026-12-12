@@ -27819,3 +27819,87 @@ P4-C1 原版侧 434/我方 483 段，多译 0、落点 0 ⇒ 属原版覆盖度�
   在本项目**没有对应命令** ⇒ `maskToggleMemory.initialTheme` 目前只写不读。
   已保留字段与函数，等对应命令落地时接线（不删：删了将来要重新取证）。
 - 原版 `Translated` 分支**不清除**根属性（还原原文后残留）⇒ 本项目保持一致。
+
+---
+
+## F-355 · 「AI 专家站点规则表 / 提示词区」补单测 + 修掉失焦提交死代码（v0.0.433 · 2026-12-12）
+
+### 1. 起因
+
+`src/ui/options/ai-assistant-rules.ts` 与 `src/ui/options/ai-assistant-prompt.ts`
+是 v0.0.429 新建的（原版 `yu()` / `O0()` / `E7()` 的复刻），建完就一直是全仓
+**行覆盖最低的两个文件**（65.33 / 78.66），登记为待办。
+
+### 2. 取证：原版的行内编辑语义
+
+| 语义 | 原版证据 |
+| :--- | :--- |
+| 行的失焦提交 | `options_v2.js` @4167904：`onBlur:()=>{z&&I()}` —— **React 的 `onBlur`** |
+| 失焦提交的实现 | `I=()=>{S.current!==null&&clearTimeout(S.current),S.current=setTimeout(()=>{…!(v.current\|\|b.current\|\|!o.current)&&(f.current?.contains(document.activeElement)\|\|D())},0)}` —— `setTimeout(0)` 后若焦点还在本行内则不提交 |
+| 文本域行数 | `RDe(e)` @4237441：`["multiplePrompt","prompt","aiBatch.userPrompt"] ⇒ 3`、`["systemPrompt","aiBatch.taskSystemPrompt"] ⇒ 14`、其余 `⇒ 5` |
+| 数值归一 | `kDe()` @4225241：输入时只夹 `max`，**失焦**才夹 `min`；空串按 `emptyNumberValue` 回填 |
+| 范围提示 | `dSt()` @4225475：`${min}\u2013${max}`（`\u2013` 是**短横线**，不是 `-`） |
+| 步进按钮 | `N0()` 的 `M(P)`（@4227063 附近）= `focus() + stepUp(P) + dispatch("input")` ⇒ **只改值，不立刻 onChange** |
+| 模式归一 | `ba()`：`recommended` / `custom`，`disabled` ⇒ `recommended` |
+| 只读态取值 | `Y(K)=o.editable?s[K]\|\|"":s[K]\|\|G[K]\|\|""`（调用点 @4330965 附近） |
+
+### 3. ⚠️ 发现并修掉的真 bug（F-355 主项）
+
+**失焦提交是死代码。**
+
+`ai-assistant-rules.ts` 的编辑行上原本挂的是：
+
+```ts
+rowEl.addEventListener('blur', () => scheduleBlurCommit())
+```
+
+而**原生 `blur` 事件不冒泡** ⇒ 挂在行元素上**永远收不到**子输入框的失焦
+⇒ `scheduleBlurCommit()` 从不执行 ⇒ **「失焦自动提交」这个原版行为完全没实现**。
+
+实测（jsdom）：
+
+```
+input.focus(); input.blur()
+⇒ 行上 'blur' 监听触发 0 次，'focusout' 触发 1 次
+```
+
+原版不受影响是因为它用 **React 的 `onBlur`** —— React 把 `onBlur` 映射到原生
+`focusout`（**冒泡**），语义与原生 `focusout` 一致。
+
+**修法**：`blur` ⇒ `focusout`（一行改动），并在源码里写明证据。
+
+### 4. 补的单测
+
+| 文件 | 用例 | 覆盖 |
+| :--- | :--- | :--- |
+| `tests/ui/ai-assistant-rules.test.ts` | 51 | 表格渲染（role / class / aria-busy / 列宽变量）/ 表头全选与半选 / 批量删除 / 行内编辑（Esc / Enter / 失焦 / IME 组合）/ 新增与提交语义 / 提交失败与异常 / 删除确认（已落库 vs 未落库）/ `parseWebsiteValues` 的 add-vs-edit 差异 / 站点规则节（去重 / 行 id 复用 / `onCommit` 优先 / `onSave` 段级保存 / `refresh`） |
+| `tests/ui/ai-assistant-prompt.test.ts` | 34 | 三层容器结构 / 两种模式的字段集 / 文本域行数（14/3/3）/ 数值归一（max 输入时夹、min 失焦时夹、空串回填）/ 「输入中只更新本地态、失焦才回调」/ 步进按钮 / 只读态继承服务级 / 禁用态 / 模式归一（`disabled`⇒`recommended`、非法值⇒`custom`）/ `dispose` |
+
+**共用 `tests/ui/async-helpers.ts`**：
+把 `globalThis.setTimeout` / `clearTimeout` 换成**可手动推进的队列**
+（`flush()` 跑完已排队的定时器 + 微任务）⇒ **零真实延时**，
+不用「睡够就行」的 sleep 掩盖竞态（`setTimeout(0)` 在 `setImmediate` 之后，
+所以 `setImmediate` 版的 flush **跑不到** `setTimeout(0)` —— 实测确认）。
+
+### 5. 覆盖率
+
+| 文件 | 补测前 | 补测后 |
+| :--- | :--- | :--- |
+| `ui/options/ai-assistant-rules.ts` | 65.33 | **98.67** |
+| `ui/options/ai-assistant-prompt.ts` | 78.66 | **99.48** |
+
+全仓 c8 口径：**94.21 / 83.46 / 88.82**（v0.0.429 是 93.55 / 82.55 / 86.43）；
+< 95% 的文件从 **12 个降到 10 个**（125 个 `src` 文件进分母）。
+
+### 6. 取证中纠正的**我方误判**（都改的是测试，不是源码）
+
+1. `systemPrompt` 的文本域行数是 **14** 不是 5（原版 `RDe()` 把 `systemPrompt`
+   与 `aiBatch.taskSystemPrompt` 归为一类）—— 我最初的测试期望写错了。
+2. **只读态**（`editable=false`）下服务级 `aiBatch.mode` 决定渲染哪一组字段；
+   `editable=false` **本身不**禁用控件（原版 `disabled` 由调用方给：`!o.editable || n`）。
+3. `<input type="number">` 在**浏览器里**就拒绝 `'abc'`（value 变空串）
+   —— 实测 Chrome 同此 ⇒ 不是本项目的归一行为。
+4. **jsdom 的 `stepUp(-1)` 是空操作**（jsdom 自己的 bug：`_stepUpdate()` 里
+   `isUp` 为真时「值变小 ⇒ 直接 return」）⇒ 递减按钮在 jsdom 里测不出来。
+   实测 Chrome：`stepUp(1)`⇒9、`stepUp(-1)`⇒8（正常）。
+   本项目实现与原版**逐字一致** ⇒ **不改源码**，只在测试里补浏览器的语义。

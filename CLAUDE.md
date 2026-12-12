@@ -101,10 +101,18 @@ F-351 提示词编辑器 `E7` + 文案/样式缺口归零）：原版 10 张设�
 （实测 `general-layout.ts` 的 12 处行号引用全部漂移而门禁全绿）。
 ⚠️ D2 **只能查越界**；行号仍在范围内但指错内容的，静态查不出，仍需人工复核。
 
-**当前待办（一条，已登记）**：
+**当前待办：无**（上一条「`ai-assistant-rules.ts` / `ai-assistant-prompt.ts`
+补单测」已于 v0.0.433 结清，见下方）。
 
-1. **`ai-assistant-rules.ts` / `ai-assistant-prompt.ts` 补单测**
-   （c8 行覆盖 65.33 / 78.66，是全仓最低的两个文件）。
+✅ **`ai-assistant-rules.ts` / `ai-assistant-prompt.ts` 已补单测**（v0.0.433）：
+c8 行覆盖 **65.33 → 98.67** / **78.66 → 99.48**，两个文件从「全仓最低」变成
+「≥95%」⇒ 低覆盖清单从 12 个降到 10 个。
+新单测：`tests/ui/ai-assistant-rules.test.ts`（51 例）+ `tests/ui/ai-assistant-prompt.test.ts`（34 例），
+共用 `tests/ui/async-helpers.ts`（**可控定时器** ⇒ 零真实延时，不靠 sleep 猜）。
+⚠️ 补测过程中**发现并修掉一个真 bug**：规则行的失焦提交监听用的是原生 `blur`，
+而原生 `blur` **不冒泡** ⇒ 挂在行上永远不触发 ⇒ 失焦提交是死代码。
+原版 `yu()` 用的是 **React 的 `onBlur`**（React 映射到原生 `focusout`，会冒泡）
+⇒ 已改成 `focusout`（证据：原版 `options_v2.js` @4167904）。
 
 ✅ **`k-mask` 运行时切换已实现**（v0.0.432 · F-354）：原版 `eI()`（@4539567）的
 两条路径都实现了 —— `Original` 态改 `translationTheme` 后重译、
@@ -302,13 +310,16 @@ e2e 用 `MT_E2E` guard 自动 skip（`npm test` 口径下 e2e 14 个文件全部
 > 旧记录「三项均 ≥90%、55/55 进分母」是 **55 个文件时代**的结论，规模翻倍后已不适用。
 > ⇒ **以下面 c8 口径为准**，node 原生只作参考。
 
-⚠️ **2026-12-11 复核（v0.0.429）**：c8 跨进程合并实测（`src/**/*.ts` 进分母）：
+⚠️ **2026-12-12 复验（v0.0.433）**：c8 跨进程合并实测（`src/**/*.ts` 进分母）：
 
 | 指标 | 值         |
 | ---- | ---------- |
-| 行   | **93.55%** |
-| 分支 | **82.55%** |
-| 函数 | **86.43%** |
+| 行   | **94.21%** |
+| 分支 | **83.46%** |
+| 函数 | **88.82%** |
+
+（v0.0.429 时是 93.55 / 82.55 / 86.43；本轮补齐 `ai-assistant-rules.ts`
+与 `ai-assistant-prompt.ts` 的单测，各 +30pp 左右。）
 
 `npm run coverage:src`（node 原生）与 c8 的差异来自**同名模块只保留一个加载实例**
 —— `src/ui/options/index.ts` 被 20+ 个测试文件各自 import 时，node 原生只保留最后
@@ -322,17 +333,20 @@ npx c8 --reporter=json-summary --reporter=text-summary \
   node --test $(fd -e ts . tests -t f | rg '\.test\.ts$' | rg -v '^tests/e2e/')
 ```
 
-2026-12-11（v0.0.429）仍 < 95% 的 **12 个**文件（共 123 个 `src` 文件进分母）：
-`ui/options/ai-assistant-rules.ts` 65.33、`ui/options/ai-assistant-prompt.ts` 78.66、
+2026-12-12（v0.0.433）仍 < 95% 的 **10 个**文件（共 125 个 `src` 文件进分母）：
 `ui/options/index.ts` 83.23、`ui/options-modern/index.ts` 88.70、
-`content/index.ts` 89.74、`content/touch-shortcuts.ts` 90.45、
-`background/index.ts` 90.49、`ui/components/confirm-dialog.ts` 90.76、
-`shared/assistant-projection.ts` 93.68、`ui/popup/index.ts` 94.48、
-`content/paragraph-grouping.ts` 94.57、`content/long-break.ts` 94.85。
-其余 **111 / 123** 个文件已达 95%+。
+`content/index.ts` 88.84、`background/index.ts` 89.76、
+`content/touch-shortcuts.ts` 90.45、`ui/components/confirm-dialog.ts` 90.76、
+`ui/popup/index.ts` 94.48、`content/paragraph-grouping.ts` 94.57、
+`shared/assistant-projection.ts` 94.79、`content/long-break.ts` 94.85。
+其余 **115 / 125** 个文件已达 95%+。
 
-⚠️ **两个新低覆盖文件是本轮新增的**（`ai-assistant-rules.ts` / `ai-assistant-prompt.ts`，
-v0.0.429 新建）⇒ 补单测是**下一条独立待办**，别把它算进「已完成」。
+✅ **原 v0.0.429 那两个新低覆盖文件已补齐**（v0.0.433）：
+`ai-assistant-rules.ts` 65.33 → **98.67**、`ai-assistant-prompt.ts` 78.66 → **99.48**，
+已从低覆盖清单移除 ⇒ 「补单测」那条待办结清。
+新单测见 `tests/ui/ai-assistant-rules.test.ts`（51 例）与
+`tests/ui/ai-assistant-prompt.test.ts`（34 例），
+共用 `tests/ui/async-helpers.ts` 的**可控定时器**（零真实延时）。
 
 五个入口型大文件（`background` / `options` / `options-modern` / `content` / `popup`）
 剩余行集中在「真实浏览器才发生的时序 / 样式」分支。
