@@ -2144,6 +2144,21 @@ async function translatePage(payload: {
     console.log('[content] 隐藏 iframe，跳过翻译（content_guard 守卫）')
     return
   }
+  // ⚠️ 2026-12-12（F-367）：`document.body` 尚未存在时直接跳过。
+  //
+  // 原版 `r4e()`（`content_main.js` @2581555）：
+  // `if (rm(!1), !document.body) return;`
+  //
+  // 真机复现（GitHub 仓库页的 mermaid 子帧，`viewscreen.githubusercontent.com`，
+  // 触发时 `readyState === "loading"`）：子帧的 `document.body` 为 null，而
+  // `translate:start` 会发给**所有帧**（`chrome.tabs.sendMessage` 不带 frameId）
+  // ⇒ 旧实现 `resolveScanRoot()` 返回 null ⇒ `bodyAreaExcludeSelectors()` 读
+  // `root.ownerDocument` 抛 `TypeError: Cannot read properties of null`，
+  // 控制台出现 `[content] 翻译失败`。body 都没有时本来也没有可译内容。
+  if (!document.body) {
+    console.log('[content] document.body 不存在，跳过翻译（加载中的子帧 / XML）')
+    return
+  }
   // 「不自动翻译」（原版 `translationUrlPattern.excludeMatches`）只关掉**打开页面时的
   // 自动翻译**（原版 `mpt()`，content_main/entry.js:111721-111724：
   //  `if (r && gt(e.url, e.config.translationUrlPattern.excludeMatches)) r = false;`），

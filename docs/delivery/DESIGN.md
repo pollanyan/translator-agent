@@ -2157,6 +2157,16 @@ loading @23433 的 `zp(ctx, _, k.commonAncestorContainer, [L], O, true)`）。
 （模块级集合）+ `resetLoadingServed()`（**轮次开始 / 取消 / abort** 三处清
 ⇒ 重译整页仍能看到 loading）。
 
+**子帧就绪守卫**（v0.0.448 · F-367）
+
+`translate:start` 广播到**所有帧**（`chrome.tabs.sendMessage` 不带 frameId），
+而子帧在 `readyState === "loading"` 时可能还没有 `document.body`
+（实测：GitHub 仓库页的 mermaid 子帧 `viewscreen.githubusercontent.com`）。
+原版 `r4e()`（`content_main.js` @2581555）首句 `if (rm(!1), !document.body) return;`
+⇒ `translatePage()` 在隐藏 iframe 守卫之后同样直接返回；否则
+`resolveScanRoot()` 返回 null，`bodyAreaExcludeSelectors()` 抛
+`TypeError: Cannot read properties of null`。
+
 **自更新闸门**（原版 `XQe()` 的判定顺序，逐条对应）：
 
 | 顺序 | 原版判据                                  | 我方实现                                                           |

@@ -5,7 +5,22 @@
 
 > ## ⚑ 当前状态（2026-12-12 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.447）**：**富文本开关旧布尔值不再导致整份配置回退出厂值**（F-366）。
+> - **最新（v0.0.448）**：**加载中的子帧不再抛 `[content] 翻译失败`**（F-367）。
+>   用户 2026-12-12 报告扩展加载后控制台有报错（截图第一条是
+>   `[imt-insert-skip] duplicate wrapper detected`）。真机复现拆成两件事：
+>   ① **duplicate wrapper 是旧构建** —— 截图堆栈 `content.js:4841/4910`，
+>   当前构建（含 F-365）是 `:4879/:4942`；同网址（GitHub acpbox）
+>   跑「翻译 + 滚动 + 取消重译」实测 **0 条**。
+>   ② **真实报错**：`translate:start` 广播到所有帧，GitHub 的 mermaid 子帧
+>   （`viewscreen.githubusercontent.com`）在 `readyState=loading` 时
+>   `document.body` 为 null ⇒ `bodyAreaExcludeSelectors()` 读
+>   `root.ownerDocument` 抛 `TypeError`。原版 `r4e()` @2581555 首句
+>   `if (rm(!1), !document.body) return;` ⇒ 补同一守卫。
+>   新增 `tests/entry/content-null-body.test.ts` **2 例**；
+>   真机探针 `tools/probe-duplicate-wrapper.mjs`（Edge 连续 2 轮）0 告警 / 0 error。
+>   详见 ALIGNMENT §12（F-367）。
+>
+> - **上一轮（v0.0.447）**：**富文本开关旧布尔值不再导致整份配置回退出厂值**（F-366）。
 >   v0.0.442 把 `settings.serviceRichTranslate` 从 `boolean` 改成三态对象，
 >   但读取侧没迁移旧值 ⇒ `parseUserSettings({serviceRichTranslate:{bing:false}})`
 >   校验失败 ⇒ 走 F-311「配置损坏」路径，**整份设置回退出厂值**。
@@ -2147,7 +2162,7 @@
 > ⑩ **F-041 按行分片详案已完成**：`docs/process/LINE-SPLIT-REPLICA-PLAN.md`。
 >    原版 `Y$` 第一行 `_Ne()` 按 `\r?\n` 拆请求 item，
 >    本项目 `src/shared/batching.ts` 只复刻了分组 + 贪心分批。
->    接线点 = `src/content/index.ts:1468-1472`（`groupByKey` 之前）。
+>    接线点 = `src/content/index.ts:2664-2674`（`groupByKey` 之前）。
 >    本轮实测：本地 2322 个请求项**无一超过 1800**（最长 667），
 >    含换行 9 项 ⇒ **推荐方案 b**（先接按行拆分，
 >    超长行 `RNe`/`Of()` 分支出厂不触发、登记待补）。
@@ -3078,7 +3093,7 @@ Chrome 自带的 `LanguageDetector`（本机有模型）对部分段落返回 **
 且用户要求 popup 要**按正常方式**打开）。
 改法：从**我们自己的 service worker 上下文**直接
 `chrome.tabs.sendMessage(tabId, {type:'translate:start', payload:{to}})`
-（内容脚本监听的就是 `translate:start`，见 `src/content/index.ts:889`）。
+（内容脚本监听的就是 `translate:start`，见 `src/content/index.ts:3367`）。
 
 > **仍会用扩展页唤醒 SW**（`wakeUpExtension()` / 抓包工具）：那只是为了让懒启动的
 > service worker 醒过来，**优先用 `options.html`**，popup 页只作兜底 ——

@@ -54,7 +54,7 @@
 | B2 | `groupByKey()` 按 `requestFrom` 分组 | `src/shared/batching.ts:84-100` | ✅ 对应 `Y$()` 的 `from->to` 分组 |
 | B3 | `maxTextLength = 1800` / `maxTextGroupLength = 50` | `src/shared/batching.ts:20-24` | ✅ 已逐字复刻 |
 | B4 | **无 `_Ne()` 等价物**；全 `src/` 检索 `partIndex` / `sentenceTotalParts` / `prefix` / `suffix` 为零 | 全 `src/` | ❌ **真缺口** |
-| B5 | 接线点：`groupByKey()` 之后、`splitItemsByLimits()` 之前 | `src/content/index.ts:1468-1472` | ⚠️ 正是原版 `_Ne()` 的位置 |
+| B5 | 接线点：`groupByKey()` 之后、`splitItemsByLimits()` 之前 | `src/content/index.ts:2664-2674` | ⚠️ 正是原版 `_Ne()` 的位置 |
 | B6 | 请求 item 结构 `{text, sent, from, requestFrom, paragraph, ...}` | `src/content/index.ts` 的 `prepared` | ⚠️ 需扩展 `index` / `partIndex` 等字段 |
 | B7 | 译文回填用 `paragraph.id` 一一对应 | `src/content/index.ts` 渲染链 | ⚠️ 分片后**一个 paragraph 对应多个 item** ⇒ 需按 `partIndex` 合并 |
 

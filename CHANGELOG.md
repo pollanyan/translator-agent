@@ -4,6 +4,33 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.448 — 2026-12-12
+
+**修复加载中的子帧（`document.body === null`）导致控制台 `[content] 翻译失败`**（F-367）。
+
+用户 2026-12-12 报告：扩展加载到 Chrome / Edge 后控制台出现报错
+（截图里的条目是 `[imt-insert-skip] duplicate wrapper detected`）。
+排查结论分两部分：
+
+- **截图里的 duplicate wrapper 告警来自旧构建**：截图堆栈是
+  `content.js:4841 (insertAtAnchor)` / `:4910 (showLoadingFor)`，
+  而当前构建（含 v0.0.446 的 F-365 修复）是 `:4879` / `:4942`
+  ⇒ 浏览器里加载的仍是重新构建前的副本。用当前构建在截图同一网址
+  （`github.com/EvilFreelancer/acpbox`）实测「整页翻译 + 滚动增量 + 取消重译」：
+  **duplicate 告警 0 条**。
+- **另修一个真实报错**：`translate:start` 会广播到所有帧，GitHub 仓库页的
+  mermaid 子帧（`viewscreen.githubusercontent.com`）在 `readyState=loading`
+  时 `document.body` 为 null ⇒ `resolveScanRoot()` 返回 null ⇒
+  `bodyAreaExcludeSelectors()` 读 `root.ownerDocument` 抛
+  `TypeError: Cannot read properties of null`。
+  原版 `r4e()`（`content_main.js` @2581555）首句就是
+  `if (rm(!1), !document.body) return;` ⇒ 补同一守卫（无 body 即无可译内容）。
+
+- **验证**：新增 `tests/entry/content-null-body.test.ts`（**2 例**，去掉守卫第 1 例失败）；
+  真机探针 `tools/probe-duplicate-wrapper.mjs`（Edge，含滚动 / 取消重译）
+  连续两轮 **0 duplicate 告警 / 0 console 错误**。
+- **文档**：ALIGNMENT F-367；DESIGN §12 补守卫说明。
+
 ## 0.0.447 — 2026-12-12
 
 **修复富文本开关旧值导致的「整份配置回退出厂值」升级缺陷**（F-366）。

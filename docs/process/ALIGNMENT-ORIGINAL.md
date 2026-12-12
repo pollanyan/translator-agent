@@ -16480,7 +16480,7 @@ await setConfig(env, { generalRule: { selectionTranslation: { ...cur, ...rule } 
 第一次写 e2e 时只 `config:set` 了 `mouseHoverHoldKey: 'Alt'`，然后按住 Alt 悬停
 —— 实测 **0 → 0**（无新译文）。
 
-追查 `src/content/index.ts:3487`：
+追查 `src/content/index.ts:3805`：
 
 ```ts
 if (settings) {
@@ -17078,7 +17078,7 @@ if (msg.type === 'config:get') {
 
 ### 验证测试真的能捕获回归
 
-临时删掉 `src/content/index.ts:2103`（`translatePage` 里的那行调用）后：
+临时删掉 `src/content/index.ts:2129`（`translatePage` 里的那行调用）后：
 
 ```
 ✖ 手动翻译后应注册 mousemove 监听
@@ -22370,7 +22370,7 @@ assert.equal(bare, 1)
 ### 那个不安全的
 
 ```ts
-// src/content/index.ts:3449 selectionDeps
+// src/content/index.ts:3639 selectionDeps
 send: async <T>(message) => (await chrome.runtime.sendMessage(message)) as ...
 ```
 
@@ -24638,7 +24638,7 @@ function Zct(e, t) {                            // 唯一调用方：**取选区
 **`all_frames: true` + `chrome.runtime.sendMessage`** —— 每个 frame 自己跑
 content script，不需要父框架广播。
 
-真机证据：`src/content/index.ts:2085` 有 content_guard 式守卫（隐藏 iframe 不跑），
+真机证据：`src/content/index.ts:2143` 有 content_guard 式守卫（隐藏 iframe 不跑），
 `:3562` 有「iframe 内失败不继续翻」的原版语义（`Xe()`）。
 
 **⇒ 机制不同、行为等价，非缺口。**
@@ -29275,3 +29275,56 @@ parseUserSettings({ serviceRichTranslate: { bing: false } })
 - 字符串值仍然报错（`serviceRichTranslate.bing`）。
 
 ⚠️ 有效性：去掉 `z.preprocess` ⇒ 第 1/2/4 例失败。
+
+---
+
+## F-367 · 加载中的子帧（`document.body === null`）⇒ 控制台 `[content] 翻译失败`（v0.0.448 · 2026-12-12）
+
+### 12.1 现象
+
+用户 2026-12-12 报告扩展加载后有控制台报错（截图第一条是
+`[imt-insert-skip] duplicate wrapper detected`）。真机复现后拆成两件事：
+
+1. **duplicate wrapper 告警**：截图堆栈 `content.js:4841 (insertAtAnchor)` /
+   `:4910 (showLoadingFor)`，当前构建（含 F-365）是 `:4879` / `:4942`
+   ⇒ 浏览器里加载的是**重新构建前的旧副本**。当前构建在同一网址
+   （`github.com/EvilFreelancer/acpbox`）跑「整页翻译 + 滚动增量 + 取消重译」
+   实测 **0 条**（`tools/probe-duplicate-wrapper.mjs`，Edge 连续 2 轮）。
+2. **真实报错**：
+   `TypeError: Cannot read properties of null (reading 'ownerDocument')`
+   （`[content] 翻译失败`）。
+
+### 12.2 根因
+
+`translate:start` 由 background 用 `chrome.tabs.sendMessage(tabId, …)` 发出，
+**不带 frameId ⇒ 广播到所有帧**（content script `all_frames: true`）。
+GitHub 仓库页里内嵌的 mermaid 子帧（`viewscreen.githubusercontent.com`）
+在 `readyState === "loading"` 时 `document.body` 为 null：
+
+```
+translatePage() → resolveScanRoot() 返回 document.body (null)
+→ buildScanOptions()
+→ bodyAreaExcludeSelectors(rule.excludeSelectors, null)
+→ root.ownerDocument  // TypeError
+```
+
+### 12.3 修法（照原版）
+
+原版 `r4e()`（`recovery-v1.35.4-unpack/original-1354/content_main.js` @2581555）
+第一句就是：
+
+```js
+if (rm(!1), !document.body) return;
+```
+
+⇒ `translatePage()` 在隐藏 iframe 守卫之后补同一守卫：
+`document.body` 不存在 ⇒ 直接返回（没有 body 就没有可译内容）。
+
+### 12.4 验证
+
+- 新增 `tests/entry/content-null-body.test.ts`（**2 例**）：
+  `document.body = null` 时**不发翻译请求、不打 error**；body 恢复后仍能正常翻译。
+  ⚠️ 有效性：把守卫改成 `if (false && !document.body)` ⇒ 第 1 例失败。
+- 真机探针 `tools/probe-duplicate-wrapper.mjs`（Edge 131，1400×1000）：
+  同一 GitHub 页面「翻译 → 滚动到底 → 取消 → 重译 → 再滚动」
+  连续 2 轮：**duplicate 告警 0 / console.error 0 / 其它 warn 0**。

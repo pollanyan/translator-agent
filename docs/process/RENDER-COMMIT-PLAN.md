@@ -88,7 +88,7 @@ execute()
 
 - `BATCH_MIN_WAIT_MS = 250` / `BATCH_MAX_WAIT_MS = 1500` / `BATCH_MIN_ITEMS = 6`
 - 单批上限当时记录为 300 段
-- 写入是同步的（`src/content/index.ts:2704` 起 `for (const entry of batch)`）
+- 写入是同步的（`src/content/index.ts:2785` 起 `for (const entry of batch)`）
 
 ⇒ **一批 300 段会在一个任务里连写 300 个 wrapper**。原版 `commitBudgetMs = 12`
 正是为了把这件事切成 12ms 一片。
