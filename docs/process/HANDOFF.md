@@ -5,7 +5,57 @@
 
 > ## ⚑ 当前状态（2026-12-12 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.435 · F-357）**：**设置页搜索：修掉 13 条「搜得到但点了没反应」
+> - **最新（v0.0.437 · F-359）**：**「基本设置」的卡泄漏到其它路由** ——
+>   切到「快捷键」页也能看到「通用偏好 / 阅读方式 / 译文样式」。
+>   **① 发现路径**：F-358 修完后**截图复核**发现（CLAUDE.md §4：必须自己截图看）
+>   —— ⚠️ **DOM 探针显示 shortcuts panel 完全正确**
+>   （`firstH2`=「快捷键」、targets 正确）⇒ **DOM 正确、渲染错误** ⇒ 只查 DOM 会漏掉。
+>   **② 根因**：`buildGeneralSections()` 每次都新建
+>   `div.settings-v2-panel.settings-v2-webpage-page`
+>   （F-150：外层 panel 是 `display: contents !important`），
+>   而**新建节点 `hidden` 默认 `false`**；
+>   `activate()` 只在**切换路由时**按 `data-section` 显隐
+>   ⇒ 一个**从未被隐藏过**的新 panel 一直 `hidden=false`
+>   ⇒ 它的 7 张卡**直接参与页面顶层布局**。
+>   ⚠️ F-222 的 `[hidden]{display:none !important}` 例外只对 `hidden=true` 生效
+>   ⇒ 拦不住「从未 hidden」的节点。
+>   **③ 修法**：新建 panel 给 `hidden = true` 初值。
+>   **④ 对照原版**：原版 `#shortcuts` 时页面上**只有一个 panel**
+>   ⇒ 泄漏在原版不存在。
+>   **⑤ 验证**：真机逐路由（general/shortcuts/services/about）
+>   各自只显示自己的卡；截图复核通过；新增 1 例单测。
+>   详见 ALIGNMENT **F-359**。
+>
+> - **v0.0.436 · F-358**：**快捷键页整页对账：修掉 5 处结构差异**。
+>   **① 起因**：F-357 之后做**逐页全量对账**（`tools/audit-options-vs-original.mjs`
+>   从 8 页补到 **11 页**）⇒ 快捷键页 5 处差异。
+>   ⚠️ **方法论**：逐页 diff 只报「卡片缺失 / target 缺失」，
+>   **抓不到行内结构差异** ⇒ 必须真机 dump DOM 逐项对。
+>   **② 五处差异**：① copy 应是**裸 `<div>`**（我方 `<span.form-copy>`）；
+>   ② `<p>` 里的「此快捷键必须在**<button>**页面中更改。」**被 `applyI18n()`
+>   抹掉**（它对带 `data-i18n` 的节点执行 `textContent = message`，
+>   把追加的 button 整段替换 ⇒ 原版的 `<p>` **没有** `data-i18n`）；
+>   ③ 「按住按键翻译」行**多标** `shortcuts.hover-hold`（那是我方内部标记，
+>   原版该行**无** target ⇒ 会被搜索定位误命中）；
+>   ④ 下拉形态错（compact vs 原版**非 compact** 108×40）+ **值口径错**；
+>   ⑤ 空图标位多占一个 `gap`（`.settings-v2-select-icon{display:inline-flex}`
+>   覆盖了 `hidden`）。
+>   **③ 值口径订正（重要）**：原版**两页口径本就不同** ——
+>   快捷键页 = `generalRule.mouseHoverHoldKey` 原值（`:116414`）
+>   ⇒ 禁用时显示「不做任何事情」；
+>   「鼠标悬停」页 = `k8e().displayedKey`（`:115772-115783`）
+>   ⇒ 禁用时回落到 `mouseHoverPreferenceKey`。
+>   ⚠️ **F-345 的状态机表把「我方实现」当成了原版口径** ⇒ 已订正适用范围。
+>   **④ 连带修掉两个真 bug**：跳过包装时没把 `<select>` 搬进新行
+>   ⇒ `row.remove()` 把它删掉 ⇒ `#mh-trigger-shortcut` **从 DOM 消失**；
+>   `createSelectReplacement` 把 select 移进新容器后再 `insertBefore`
+>   ⇒ `HierarchyRequestError` ⇒ 改为**先记位置再包装**。
+>   **⑤ 验证**：真机逐项复测 行高 43 / `<p>` 22 / 按钮 98 / 下拉 108 /
+>   copy 500，**与原版逐项相等**；逐页对账「多 target」**1 → 0**；
+>   `npm run check` 13 步全绿，单测 **2865 / 2865**（新增 7 例）。
+>   详见 ALIGNMENT **F-358**。
+>
+> - **v0.0.435 · F-357**：**设置页搜索：修掉 13 条「搜得到但点了没反应」
 >   的死条目**。
 >   **① 起因**：F-356 的遗留项「`shortcutGroup.*` 只在 legacy 页用 ⇒ 不引入」
 >   —— 先核实，**理由是错的**：`shortcutGroup` 是**代码常量对象**

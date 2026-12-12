@@ -26916,7 +26916,17 @@ elementFromPoint(100,400) 的 computed background
 
 ### 状态机（照抄原版 `k8e()` / `nv()` / `I8e()`）
 
-| 操作 | `mouseHoverHoldKey` | `mouseHoverPreferenceKey` | 下拉显示 |
+> ⚠️ **2026-12-12（F-358）适用范围订正**：本表的「下拉显示」列
+> **只对「鼠标悬停」页成立**（原版 `k8e().displayedKey`，
+> `options_v2/entry.js:115772-115783`）。
+> **「快捷键」页是另一套口径** —— 原版直接用
+> `config.generalRule.mouseHoverHoldKey || "Off"`
+> （`options_v2/entry.js:116414`）⇒ **字段原值**，
+> 禁用时显示「不做任何事情」，**不是**记住的键。
+> ⇒ 本表**不能**用来推断快捷键页的显示值（此前我方据此实现 ⇒ 与原版不符，
+> 已在 F-358 修掉）。
+
+| 操作 | `mouseHoverHoldKey` | `mouseHoverPreferenceKey` | 下拉显示（**仅「鼠标悬停」页**） |
 |:--|:--|:--|:--|
 | 出厂 | `Off` | `Ctrl` | `+ ⌃ 翻译/还原该段` |
 | 开开关 | `Ctrl` | `Ctrl` | `+ ⌃ …` |
@@ -28182,3 +28192,144 @@ panel 根目标根本进不了搜索。
 - `tools/audit-search-registry-runtime.mjs` 与 `tools/verify-search-dead-entries.mjs`
   是**真机**探针 ⇒ 依赖本机浏览器 ⇒ **不进 `npm run check`**（与 `verify:snapshot` 同理）；
   它们的结论已由 `audit:ui-controls` 的 A 维 + 两个单测在**门禁口径**内覆盖。
+
+## F-358 · 快捷键页整页对账：5 处结构差异（v0.0.436 · 2026-12-12）
+
+### 1. 起因
+
+F-357 之后做**逐页全量对账**（`tools/audit-options-vs-original.mjs`
+从 8 页补到 **11 页**）⇒ 快捷键页出现 5 处结构差异。
+
+⚠️ **方法论教训**：逐页 diff 只报「卡片缺失 / target 缺失」，
+**抓不到行内结构差异**（copy 的标签/类名、`<p>` 里的尾巴、下拉形态与文案）。
+⇒ 必须**真机 dump DOM**（含 `outerHTML` / computed / rect）逐项对。
+
+### 2. 五处差异与原版证据
+
+| # | 原版（v1.35.4） | 我方（修前） | 证据 |
+|:--|:--|:--|:--|
+| 1 | copy 是**裸 `<div>`**（`copyCls=""`，内含 `h3`+`p`） | `<span class="settings-v2-form-copy">` | 真机 dump `options-modern.html#shortcuts`：`copyTag=DIV, copyCls=""` |
+| 2 | `<p>` = 「开启或关闭网页翻译。 此快捷键必须在**<button>浏览器扩展快捷键</button>**页面中更改。」 | `<p>` 只有「开启或关闭网页翻译。」 | 真机 dump：原版 `<p>` 内有 `button.settings-v2-action--text.settings-v2-action--compact.settings-v2-shortcut-browser-link` |
+| 3 | 「按住按键翻译」行**无** `data-settings-target` | 多标了 `shortcuts.hover-hold` | 真机 dump：该行 `div.settings-v2-shortcut-setting` 的 `dataset.settingsTarget` 为 `undefined` |
+| 4 | 下拉 `108×40`、`div.settings-v2-select`（**非** compact）、文案「不做任何事情」 | `177×32`（`is-compact`）、文案「+ Ctrl 翻译/还原该段」 | 真机 dump + `options-v2.css:1418-1419` |
+| 5 | 触发器 = 「文案 span + 箭头」两项（108 = 84+8+16） | 116px（多一个空图标位占 gap） | 真机 dump：`kids` 里多一个 `display:flex; width:0` 的 `settings-v2-select-icon` |
+
+### 3. 根因与处置
+
+**① copy 形态**：此前**按行类猜**（有 rowClass ⇒ `form-copy`），
+未区分「快捷键页的 `<div>`」「按住按键翻译行的 `<span class="settings-v2-shortcut-copy">`」
+「其它页的 `<span>`」⇒ 改成**按行类分别给出**。
+
+**② 尾巴被抹掉（最隐蔽的一处）**：
+`applyI18n()` 对带 `data-i18n` 的节点执行 `element.textContent = message`
+⇒ 追加在 `<p>` 里的 **button 被整段替换**。
+原版的 `<p>` **没有** `data-i18n`（文案是拼出来的）
+⇒ 修法：`<p>` 摘掉 `data-i18n`，尾巴三段**各自**带自己的键
+（`ui_45108433` / `ui_bc2d64ac` / `ui_7a6197dd`）⇒
+`applyI18n()` 只替换各段文本、**不破坏 `<button>` 结构**。
+
+**③ 多标 target**：`shortcuts.hover-hold` 是**我方内部标记**
+（`general-layout.ts` 用它判定行形态），却挂在 `data-settings-target` 上
+⇒ 会被原版语义的搜索定位 `En()` 误命中
+⇒ 改用 `data-v2-hold-setting="1"`（并在 `modernizeRow` 里搬移）。
+
+**④ 下拉形态与值口径**：
+- 形态：原版该行是**非 compact**（`options-v2.css:1418-1419`：
+  `min-height:40px; padding:8px 0; font-size:14px; font-weight:500; border:0`）
+  ⇒ 我方补上这两条 CSS，并给该 `<select>` 加
+  `data-settings-select-variant="default"`。
+- **值口径订正（重要）**：原版**两页口径本就不同** ——
+  - 快捷键页：`config.generalRule.mouseHoverHoldKey || "Off"`
+    （`options_v2/entry.js:116414`）⇒ **字段原值**；
+  - 「鼠标悬停」页：`k8e().displayedKey`
+    （`options_v2/entry.js:115772-115783`）⇒
+    `enabled ? activeKey : preferenceKey`（禁用时回落到 `mouseHoverPreferenceKey`）。
+  ⇒ 我方此前两处都显示 `displayedKey` ⇒ 快捷键页与原版不符。
+
+  ⚠️ **F-345 的状态机表把「我方实现」当成了原版口径** ——
+  那张表的「下拉显示」列**只对「鼠标悬停」页成立**，
+  对「快捷键」页**不成立**（快捷键页禁用时显示「不做任何事情」）。
+
+**⑤ 空图标位占 gap**：
+`.settings-v2-select-icon { display:inline-flex }`（`common.css`）
+**覆盖**了 `hidden` 属性的 UA `display:none`
+⇒ 组件无条件创建的空图标位**仍是一个 flex item** ⇒ 在 `gap:8px` 的触发器里
+**多出 8px**。
+原版 `tn` 的触发器只有「文案 span + 箭头」两项
+⇒ 修法：`.settings-v2-select-icon:empty { display:none }`。
+
+### 4. 连带修掉的两个真 bug
+
+1. **`modernizeRow` 跳过包装时没把 `<select>` 搬进新行**
+   ⇒ `row.remove()`（函数末尾）把它一起删掉
+   ⇒ **`#mh-trigger-shortcut` 从 DOM 消失**（真机实测：整行只剩 copy、没有下拉）。
+2. **`createSelectReplacement` 会把原生 `<select>` 移进它新建的容器**
+   ⇒ 包装后再 `insertBefore(trigger, select)` 会抛
+   `HierarchyRequestError`（新节点包含了它的父）
+   ⇒ 改为**先记住 select 原来的父与位置，再包装，最后把容器插回去**。
+
+### 5. 验证（真机逐项复测）
+
+| 项 | 原版 | 我方（修后） |
+|:--|--:|--:|
+| `toggleTranslatePage` 行高 | 43 | **43** |
+| 该行 `<p>` 高 | 22 | **22** |
+| 该行按钮宽 | 98 | **98** |
+| 「按住按键翻译」copy 宽 | 500 | **500** |
+| 该行下拉 | `108×40` | **108×40** |
+| 逐页对账「多 target」 | — | **1 → 0** |
+
+- 门禁：`npm run check` **13 步全绿**，单测 **2865 / 2865**
+  （新增 `tests/ui/shortcut-row-structure.test.ts` 7 例）。
+- 逐页对账剩余 10 个「缺 target」全部是 §3.2 排除项
+  （AI Write / 侧边栏 / 输入框 / 视频字幕 / 圈选 / 图片翻译）
+  或用户裁决（指定翻译服务，D-172）。
+
+## F-359 · 「基本设置」的卡泄漏到其它路由（v0.0.437 · 2026-12-12）
+
+### 1. 现象与发现路径
+
+F-358 修完后做**截图复核**（CLAUDE.md §4：必须自己截图看），
+发现 `#shortcuts` 路由下**页面顶部是「基本设置」的卡**
+（「通用偏好 / 阅读方式 / 译文样式 / 段落与加载 / 翻译范围」）。
+
+⚠️ **DOM 探针显示 shortcuts panel 内容完全正确**
+（`firstH2` = 「快捷键」、`targets` 正确、`h` = 767）
+⇒ **DOM 正确、渲染错误** ⇒ 只查 DOM 会漏掉。
+
+### 2. 根因
+
+`buildGeneralSections()` 每次都**新建**
+`div.settings-v2-panel.settings-v2-webpage-page`
+（F-150：外层 panel 必须 `display: contents !important`，
+否则它的 6 个 section 被关成一体、`basic-page` 的 `gap:32px` 失效）。
+
+而**新建节点的 `hidden` 默认是 `false`**；
+`activate()` 只在**切换路由时**按 `data-section` 显隐
+（`options-modern/index.ts:1249`）⇒ 一个**从未被隐藏过**的新 panel
+一直 `hidden=false`。
+
+`display: contents !important` ⇒ 它的 7 张卡**直接参与页面顶层布局**
+⇒ 切到**任何**别的路由都能看到。
+
+⚠️ **F-222 的例外规则拦不住**：
+`… > .settings-v2-panel.settings-v2-webpage-page[hidden] { display:none !important }`
+只对 `hidden=true` 生效 ⇒ 「从未 hidden」的节点照样泄漏。
+
+### 3. 对照原版
+
+原版 `#shortcuts` 时页面上**只有一个 panel**
+（`div.settings-v2-panel.settings-v2-shortcuts-page`，`display:flex`，h=1548），
+**没有任何基本设置的卡** ⇒ 泄漏在原版不存在。
+
+### 4. 修法
+
+新建 panel 时给 `hidden = true` 初值
+（`activate('general')` 会按路由正确解开 ⇒ 「基本设置」页不受影响）。
+
+### 5. 验证
+
+真机逐路由实测（`#general` / `#shortcuts` / `#services` / `#about`）
+⇒ 各自只显示自己的卡；截图复核通过。
+单测：`tests/ui/shortcut-row-structure.test.ts` 新增 1 例
+（新建的 webpage-page panel 必须 `hidden=true`）。

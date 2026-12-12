@@ -740,7 +740,14 @@ function buildShell(): void {
   //   （实测「不做任何事情不做任何事情+ Ctrl 翻译/还原该段」），
   //   而原版是「不做任何事情」。与 F-319 同源（隐藏载体污染行文本）。
   //   包装后原生 select 被 `hidden` 并替换为自绘 trigger，文本只剩选中项。
-  for (const id of ['sel-icon-style', 'sel-icon-mode', 'sel-shortcut', 'mh-trigger-shortcut']) {
+  // ⚠️ 2026-12-12（F-358）：`mh-trigger-shortcut` **从本循环移除** ——
+  //   ① 它的选项要等设置加载完才填得上（这里 options 还是空的）
+  //      ⇒ 早包装会得到空 items（下拉里一个选项都没有）；
+  //   ② 它的形态按原版是**非 compact**（`options-v2.css:1418-1419`），
+  //      而本循环硬编码 `variant: 'compact'`。
+  //   ⇒ 改由 `options/index.ts` 的 `fillMouseHoverSettings` 在填完选项后包装
+  //   （见该文件 F-358 注释）。
+  for (const id of ['sel-icon-style', 'sel-icon-mode', 'sel-shortcut']) {
     const select = document.getElementById(id) as HTMLSelectElement | null
     if (!select || select.dataset.settingsSelectCarrier === '1') continue
     const handle = createSettingsSelect(

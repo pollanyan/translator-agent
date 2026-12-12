@@ -195,8 +195,15 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
   //   第二遍若不排除它，这个 span 会被当成「控件」原样搬过去，
   //   于是 copy 的类名永远停在 `general-copy`（网页区应是裸 `<span>`，
   //   form 页应是 `form-copy`），行高也因此多 2px。
+  // ⚠️ 2026-12-12（F-358）：快捷键页的 copy 是**裸 `<div>`**（原版真机），
+  //   而「按住按键翻译」行是 `<span class="settings-v2-shortcut-copy">`
+  //   ⇒ 选择器必须同时认 `div` 与 `shortcut-copy`，
+  //   否则**三跑**（切语言重建）时找不到已有 copy ⇒ 文案回退成空。
+  //   ⚠️ 裸 `<div>` 必须限定为**无 class 且不含子行**的容器
+  //   （`div.field` 是控件包装、`div.settings-v2-shortcut-card` 是卡容器），
+  //   否则会把控件包装当成 copy ⇒ 文案取到「⌥+A」之类的值。
   const existingCopy = row.querySelector<HTMLElement>(
-    ':scope > .settings-v2-general-copy, :scope > .settings-v2-form-copy, :scope > span:not(.settings-v2-number-stepper)',
+    ':scope > .settings-v2-general-copy, :scope > .settings-v2-form-copy, :scope > .settings-v2-shortcut-copy, :scope > span:not(.settings-v2-number-stepper), :scope > div:not([class]):not(.field)',
   )
   const isReentry = !label && !!existingCopy
   const copySource = label ?? existingCopy
@@ -257,6 +264,9 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
   // ⚠️ 保留 `data-v2-card` 标记 —— 「基本设置」重组时要按它把行分到原版的
   // 8 张卡片里（`buildGeneralSections`）。
   if (row.dataset.v2Card) modernRow.dataset.v2Card = row.dataset.v2Card
+  // ⚠️ 2026-12-12（F-358）：「按住按键翻译」行的内部标记必须一起搬 ——
+  //   否则二跑时它会退化成 `shortcut-row`（形态变成 h3+p，原版是 strong+small）。
+  if (row.dataset.v2HoldSetting) modernRow.dataset.v2HoldSetting = row.dataset.v2HoldSetting
   // ⚠️ 2026-11-29（F-107）：`modernizeRow` 可能对同一行跑**两次**
   //   （先 `modernizeFields`，再 `buildGeneralSections` 重组卡片）
   //   ⇒ 必须把 `data-v2-number` 一起搬到新行上，否则第二遍读不到标记
@@ -279,12 +289,27 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
   if (copySource || hint || (isReentry && existingCopy)) {
     // 原版 copy 类随行类走：`.settings-v2-form-copy`（form/场景页）、
     // `.settings-v2-general-copy`（基本设置通用偏好）、网页区是裸 `<span>`。
+    // ⚠️ 2026-12-12（F-358）：**快捷键页的 copy 标签/类名与其它页不同** ——
+    //   原版 `.settings-v2-shortcut-row` 的 copy 是**裸 `<div>`**
+    //   （真机 dump：`copyTag=DIV, copyCls=""`，内含 `h3` + `p`）；
+    //   而「按住按键翻译」行是 `div.settings-v2-shortcut-setting`，
+    //   它的 copy 是 `<span class="settings-v2-shortcut-copy">`
+    //   （内含 `strong` + `small`）。
+    //   ⇒ 我方此前两者都产出 `<span class="settings-v2-form-copy">`，
+    //   标签与类名都不符 ⇒ 按行类分别给出。
+    const isShortcutSetting = rowClass?.includes('shortcut-setting') ?? false
+    const isShortcutRow = rowClass?.includes('shortcut-row') ?? false
     const copyClass = rowClass?.includes('webpage-row')
       ? ''
-      : rowClass
-        ? 'settings-v2-form-copy'
-        : 'settings-v2-general-copy'
-    const copy = createEl('span', copyClass)
+      : isShortcutSetting
+        ? 'settings-v2-shortcut-copy'
+        : isShortcutRow
+          ? // 原版快捷键行的 copy 是**裸 `<div>`**（无 class，真机 dump `copyCls=""`）
+            ''
+          : rowClass
+            ? 'settings-v2-form-copy'
+            : 'settings-v2-general-copy'
+    const copy = createEl(isShortcutSetting ? 'span' : isShortcutRow ? 'div' : 'span', copyClass)
     // 文案来源：首跑取原 `<label>`；二跑取上一遍生成的 copy span。
     /**
      * ⚠️ 2026-12-06（F-262）：标题文案必须**按 i18n 解析**，不能用 `label.textContent`。
@@ -308,13 +333,20 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
     const title = (
       (labelKey ? t(labelKey) : label?.textContent) ??
       existingCopy?.querySelector('strong')?.textContent ??
+      // ⚠️ 2026-12-12（F-358）：快捷键页的标题是 `<h3>`（原版真机），
+      //   首跑产出的是 `<strong>` ⇒ 两个标签都要查，否则三跑丢标题。
+      existingCopy?.querySelector('h3')?.textContent ??
       ''
     ).trim()
     const hintKey = hint?.getAttribute('data-i18n') ?? row.dataset.v2DescKey ?? undefined
     if (hintKey && !row.dataset.v2DescKey) row.dataset.v2DescKey = hintKey
     const desc = (
       (hintKey ? t(hintKey) : hint?.textContent) ??
+      // ⚠️ 2026-12-12（F-358）：二跑时 copy 可能是首跑的 `<strong>`+`<small>`
+      //   结构，也可能是**二跑自己**产出的 `<h3>`+`<p>`（快捷键页）
+      //   ⇒ 两个标签都要查，否则三跑会丢描述文案。
       existingCopy?.querySelector('small')?.textContent ??
+      existingCopy?.querySelector('p')?.textContent ??
       ''
     ).trim()
     // ⚠️ 原版快捷键页的 copy 是 `<h3>` + `<p>`（`options-v2.css:1413-1415`：
@@ -361,20 +393,39 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
     if (hasManagedHint && desc) {
       const para = copy.querySelector('p')
       if (para) {
+        // ⚠️ 2026-12-12（F-358）：**必须摘掉 `<p>` 上的 `data-i18n`**。
+        //   `applyI18n()` 对带 `data-i18n` 的节点执行
+        //   `element.textContent = message` ⇒ 会把追加在后面的
+        //   「此快捷键必须在 <button>页面中更改。」**整段抹掉**
+        //   （真机实测：原版 `<p>` 高 22 且含 button，我方 `<p>` 只有前半句、
+        //   行高 41 vs 原版 43）。
+        //   原版的 `<p>` **没有** `data-i18n`（文案是拼出来的）⇒ 对齐原版：
+        //   `<p>` 不带 i18n 属性，尾巴三段**各自**带自己的键，
+        //   这样 `applyI18n()` 只替换各段文本、不会破坏 `<button>` 结构。
+        para.removeAttribute('data-i18n')
+        const leadSpan = createEl('span', '', t('ui_45108433'))
+        leadSpan.setAttribute('data-i18n', 'ui_45108433')
+        const tailSpan = createEl('span', '', t('ui_7a6197dd'))
+        tailSpan.setAttribute('data-i18n', 'ui_7a6197dd')
         para.append(
           document.createTextNode(' '),
-          createEl('span', '', '此快捷键必须在'),
+          leadSpan,
           (() => {
             const btn = createEl<HTMLButtonElement>(
               'button',
-              'settings-v2-shortcut-browser-link',
-              '浏览器扩展快捷键',
+              // 原版按钮是 `He`（text 变体 compact）：
+              // `settings-v2-action settings-v2-action--text
+              //  settings-v2-action--compact settings-v2-shortcut-browser-link`
+              // （真机 dump `options-modern.html#shortcuts`）。
+              'settings-v2-action settings-v2-action--text settings-v2-action--compact settings-v2-shortcut-browser-link',
+              '',
             )
             btn.type = 'button'
             btn.dataset.shortcutsLink = ''
+            btn.setAttribute('data-i18n', 'ui_bc2d64ac')
             return btn
           })(),
-          createEl('span', '', '页面中更改。'),
+          tailSpan,
         )
       }
     }
@@ -409,7 +460,26 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
       }
       const select = node.tagName === 'SELECT' ? (node as HTMLSelectElement) : null
       if (select && !select.hidden) {
-        modernRow.appendChild(createSelectReplacement(select))
+        // ⚠️ 2026-12-12（F-358）：`mh-trigger-shortcut`（快捷键页「按住按键翻译」
+        //   的按键下拉）**不能在这里包装** ——
+        //   原版该下拉的选项由 `tn` 组件渲染，选项内容来自
+        //   `config.generalRule.mouseHoverHoldKey`（`options_v2/entry.js:116414`），
+        //   而选项**要等设置加载完才填得上**（`fillMouseHoverSettings`）。
+        //   此处包装会把**空 options** 快照进组件 ⇒ 下拉里一个选项都没有。
+        //   ⇒ 这里跳过，由 `options/index.ts` 的 `fillMouseHoverSettings`
+        //   在填完选项之后再包装（并按原版用 `mouseHoverHoldKey` 原值，
+        //   不是 `k8e()` 的 displayedKey）。
+        if (select.id !== 'mh-trigger-shortcut') {
+          modernRow.appendChild(createSelectReplacement(select))
+        } else {
+          // ⚠️ 2026-12-12（F-358）：跳过的也要**搬进新行** ——
+          //   否则它留在旧 row 里，`row.remove()`（本函数末尾）会把它一起删掉
+          //   （真机实测：`#mh-trigger-shortcut` 从 DOM 消失，
+          //   「按住按键翻译」行只剩 copy、没有下拉）。
+          //   这里保持它**可见且未包装**，
+          //   等 `options/index.ts` 的 `fillMouseHoverSettings` 填完选项后再包装。
+          modernRow.appendChild(select)
+        }
         continue
       }
       // ⚠️ F-107：数字 input 要裹进 `div.settings-v2-number-stepper`
@@ -835,7 +905,14 @@ export function rebuildCardsByMarker(
       //   children:[strong, small]), c(tn,{...})])`），
       //   它的文案是 `strong` + `small`（**不是** `h3` + `p`），
       //   所以不能用 `shortcut-row`（那个类的子元素样式是给 h3/p 的）。
-      const isHoldSetting = row.dataset.settingsTarget === 'shortcuts.hover-hold'
+      // ⚠️ 2026-12-12（F-358）：改用**内部标记** `data-v2-hold-setting` 判定，
+      //   不再用 `data-settings-target` ——
+      //   原版「按住按键翻译」行**没有** `data-settings-target`
+      //   （真机 dump：该行 `div.settings-v2-shortcut-setting`，
+      //   copy 是 `<span class="settings-v2-shortcut-copy">`，
+      //   整行无 target 属性）⇒ 我方此前挂在 `data-settings-target`
+      //   上是**多标**（会被原版语义的搜索定位 `En()` 误命中）。
+      const isHoldSetting = row.dataset.v2HoldSetting === '1'
       inner.appendChild(
         modernizeRow(
           row,
@@ -1060,6 +1137,16 @@ export function buildGeneralSections(
   }
 
   const webpagePage = createEl('div', 'settings-v2-panel settings-v2-webpage-page')
+  // ⚠️ 2026-12-12（F-359）：新建的 panel **必须默认 hidden**。
+  //   `activate()` 只在**切换路由时**按 `data-section` 显隐
+  //   （`options-modern/index.ts:1249`）⇒ 一个**从未被隐藏过**的新 panel
+  //   会一直 `hidden=false`。
+  //   而 `.settings-v2-basic-page > .settings-v2-panel.settings-v2-webpage-page`
+  //   是 `display: contents !important`（F-150）⇒ `hidden` 失效时
+  //   **它的 7 张卡直接参与页面顶层布局** ⇒ 切到任何别的路由
+  //   （实测「快捷键」页）都能看到「基本设置」的卡。
+  //   ⚠️ F-222 的 `[hidden]` 例外规则只对 `hidden=true` 生效 ⇒ 这里给初始值。
+  webpagePage.hidden = true
   // ⚠️ 两个 panel 共用同一个页面 id：`activate()` 按 `data-section` 显隐，
   //   原版它们同属 `#general` 路由 ⇒ 同进同退（缺这条会整页泄漏到别的页）。
   webpagePage.dataset.section = 'general'

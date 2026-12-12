@@ -3887,19 +3887,59 @@ body.settings-v2-body .settings-v2-rule-priority-card span {
   background: var(--settings-surface-muted);
 }
 
-/* ⚠️ 快捷键行：copy 是 `.settings-v2-form-copy`（modernizeRow 按行类给的），
-   但原版这里用的是 `.settings-v2-shortcut-copy` 的几何（flex:1 / max-width:500）。
+/* ⚠️ 快捷键行：copy 是**裸 `<div>`**（原版真机 `copyCls=""`，F-358），
+   而「按住按键翻译」行是 `<span class="settings-v2-shortcut-copy">`。
+   两者都要拿到原版的几何（`flex:1` / `max-width:500`）。
    右侧快捷键展示框是 `.settings-v2-shortcut-native-value`（140×40、`padding:9px 16px`、
    r8、`border:1px solid`、`background:var(--settings-button-surface)`、
    `text-align:center`、`font-size:14px`），`options-v2.css:1416`。
    此前没有这条规则 ⇒ 输入框被 `width:630` 撑开、copy 被压成 0 宽、
-   文字竖排 + 行高飙到 1237px。 */
+   文字竖排 + 行高飙到 1237px。
+   ⚠️ F-358：选择器必须同时覆盖**裸 div**（无类）——
+   `:scope` 式匹配用 `> div:not([class])`。 */
 body.settings-v2-body .settings-v2-shortcut-row > .settings-v2-form-copy,
-body.settings-v2-body .settings-v2-shortcut-row > .settings-v2-general-copy {
+body.settings-v2-body .settings-v2-shortcut-row > .settings-v2-general-copy,
+body.settings-v2-body .settings-v2-shortcut-row > div:not([class]) {
   min-width: 0;
   max-width: 500px;
   flex: 1;
   overflow-wrap: anywhere;
+}
+/* ⚠️ 2026-12-12（F-358）：原版 `options-v2.css:1415`
+   `.settings-v2-shortcut-copy { display:flex; min-width:0; max-width:500px;
+   flex:1; flex-direction:column; gap:2px }`
+   —— 「按住按键翻译」行的 copy 靠这条拿到 500px 宽（实测我方 144px）。
+   ⚠️ 原版这条**没有** `overflow-wrap: anywhere`（那是网页区行才有的），
+   故这里不重复加。 */
+body.settings-v2-body .settings-v2-shortcut-copy {
+  display: flex;
+  min-width: 0;
+  max-width: 500px;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+/* ⚠️ 2026-12-12（F-358）：原版 `options-v2.css:1418-1419`
+   `.settings-v2-shortcut-setting > .settings-v2-select { width:auto; flex:0 0 auto }`
+   `.settings-v2-shortcut-setting > .settings-v2-select .settings-v2-select-trigger
+    { min-height:40px; padding:8px 0; font-size:14px; font-weight:500;
+      line-height:21px; border:0; background:transparent }`
+   ⇒ 该行的下拉是**非 compact 形态**（实测原版 108×40，我方 177×32）。 */
+body.settings-v2-body .settings-v2-shortcut-setting > .settings-v2-select {
+  width: auto;
+  flex: 0 0 auto;
+}
+body.settings-v2-body
+  .settings-v2-shortcut-setting
+  > .settings-v2-select
+  .settings-v2-select-trigger {
+  min-height: 40px;
+  padding: 8px 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+  border: 0;
+  background: transparent;
 }
 body.settings-v2-body .settings-v2-shortcut-row input {
   display: flex;

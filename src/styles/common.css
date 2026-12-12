@@ -2988,6 +2988,18 @@ body.popup-simple-mode .main-button {
   line-height: 0;
 }
 
+/* ⚠️ 2026-12-12（F-358）：**空图标位不得占位**。
+   组件无条件创建一个 `<span class="settings-v2-select-icon">`，
+   没有图标时它仍是空的 ⇒ 上面的 `display: inline-flex` 会**覆盖**
+   `hidden` 属性的 UA `display: none` ⇒ 它仍是一个 flex item
+   ⇒ 在 `gap: 8px` 的触发器里**多出一个 8px 间隙**。
+   原版 `tn` 的触发器只有「文案 span + 箭头」两项（真机实测 108px =
+   84 + 8 + 16）⇒ 我方多 8px（实测 116px）。
+   ⇒ 空图标位不参与布局。 */
+.settings-v2-select-icon:empty {
+  display: none;
+}
+
 .settings-v2-select-icon > svg {
   display: block;
   width: 24px;

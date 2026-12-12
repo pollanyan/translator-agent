@@ -50,6 +50,7 @@ import {
   type WebsiteRulesSectionOptions,
 } from './ai-assistant-rules.ts'
 import { confirmDialog } from '../components/confirm-dialog.ts'
+import { createSelectReplacement } from '../options-modern/general-layout.ts'
 import { STORAGE_KEYS } from '../../shared/constants.ts'
 import {
   isValidCustomProviderId,
@@ -5526,7 +5527,36 @@ function fillMouseHoverSettings(settings: Record<string, unknown>): void {
         mhShortcut.appendChild(opt.cloneNode(true))
       }
     }
-    mhShortcut.value = mhTrigger.value
+    // ⚠️ 2026-12-12（F-358）：原版**快捷键页**这一行的下拉值是
+    //   `config.generalRule.mouseHoverHoldKey || "Off"`
+    //   （`options_v2/entry.js:116414`）—— **字段原值**，
+    //   不是「鼠标悬停」页 `k8e()` 的 `displayedKey`
+    //   （禁用时回落到 `mouseHoverPreferenceKey`）。
+    //   ⇒ 两页口径**本就不同**（原版如此）：
+    //     鼠标悬停页 = `k8e().displayedKey`（禁用 ⇒ 显示上次记住的键）
+    //     快捷键页   = `mouseHoverHoldKey`（禁用 ⇒ 显示「不做任何事情」）
+    //   原版真机实测：快捷键页出厂显示「不做任何事情」，
+    //   我方此前显示「+ Ctrl 翻译/还原该段」⇒ 与原版不符。
+    mhShortcut.value = holdKey
+    // ⚠️ 2026-12-12（F-358）：**这里才包装**成自绘下拉 ——
+    //   `general-layout.ts` 的 `modernizeRow` 特意跳过了这个 select
+    //   （选项要等设置加载完才填得上，早包装会得到空 items）。
+    //   形态按原版：非 compact（`options_v2.css:1418-1419`，
+    //   实测原版 108×40、`settings-v2-select` 无 `is-compact`）。
+    if (mhShortcut.dataset.settingsSelectCarrier !== '1' && !mhShortcut.hidden) {
+      // ⚠️ `createSelectReplacement` 会把原生 `<select>` **移进**它新建的
+      //   `.settings-v2-select` 容器里 ⇒ 包装完成后 select 的父已变成容器自身。
+      //   ⇒ 必须**先**记住 select 原来的父与位置，再包装、最后把容器插回去。
+      //   （直接 `insertBefore(trigger, mhShortcut)` 会抛
+      //   `HierarchyRequestError`：新节点包含了它的父。）
+      const host = mhShortcut.parentElement
+      const anchor = mhShortcut.nextSibling
+      const trigger = createSelectReplacement(mhShortcut)
+      if (host) {
+        if (anchor && anchor.parentElement === host) host.insertBefore(trigger, anchor)
+        else host.appendChild(trigger)
+      }
+    }
     // ⚠️ 2026-12-07（F-320）：option 填充**发生在上面的包装之后**
     //   （`options-modern/index.ts` 的 `createSettingsSelect` 包装时 options 还是空的）。
     //   `<select hidden>` 的 `<option>` 文本照样计入**父节点 `textContent`** ⇒

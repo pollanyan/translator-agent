@@ -3277,14 +3277,18 @@
                    实测读成「按住按键翻译…不做任何事情不做任何事情+ Ctrl 翻译/还原该段」。 -->
               <div
                 class="settings-v2-shortcut-setting"
-                data-settings-target="shortcuts.hover-hold"
+                data-v2-hold-setting="1"
                 data-v2-card="shortcuts.hover"
               >
                 <span class="settings-v2-shortcut-copy">
                   <strong data-i18n="ui_649a24b7">按住按键翻译</strong>
                   <small data-i18n="ui_3db65e09">按住时翻译鼠标所在段落。</small>
                 </span>
-                <select id="mh-trigger-shortcut" aria-label="按住按键翻译"></select>
+                <select
+                  id="mh-trigger-shortcut"
+                  aria-label="按住按键翻译"
+                  data-settings-select-variant="default"
+                ></select>
               </div>
               <div
                 class="row"
