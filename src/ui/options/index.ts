@@ -326,7 +326,10 @@ function renderModelRows(
     const td = document.createElement('td')
     td.colSpan = 3
     td.className = 'empty'
-    td.textContent = t('ui_4ddfc6c8')
+    // ⚠️ 2026-12-12（F-362）：原文案是「目录为空（仍可直接发送目录外的模型 ID）」——
+    //   那条**已被 F-360 的裁决作废**（保存时至少要有一个模型）⇒ 改成
+    //   「尚未添加模型」的**操作指引**，不再讲协议层的事。
+    td.textContent = t('ui_36ff4521')
     tr.appendChild(td)
     tbody.appendChild(tr)
   }
@@ -364,6 +367,25 @@ function addModelRow(tbody: HTMLTableSectionElement, model?: ModelRow, isDefault
   nameInput.setAttribute('aria-label', t('ui_75ae6a8a'))
   nameInput.value = model?.displayName ?? ''
   nameTd.appendChild(nameInput)
+
+  // ⚠️ 2026-12-12（F-362，用户要求「选择模型 ID 后，显示名称请自动填写为模型 ID」）：
+  //   模型 ID 一变，显示名称**自动同步**成它。
+  //
+  //   判据 = 「显示名称为空 **或** 仍等于**上一个**模型 ID」⇒
+  //   - 用户刚输入 ID、显示名还空 ⇒ 填成新 ID ✓
+  //   - 自动填过一次后用户又改了 ID ⇒ 显示名仍等于旧 ID ⇒ 跟着更新 ✓
+  //   - 用户**手动**填了显示名（不等于旧 ID）⇒ **不覆盖** ✓
+  //
+  //   ⇒ 只需要记住「上一个模型 ID」，不需要额外的标记位。
+  let lastModelId = idInput.value
+  idInput.addEventListener('input', () => {
+    const nextId = idInput.value
+    const currentName = nameInput.value
+    if (!currentName || currentName === lastModelId) {
+      nameInput.value = nextId
+    }
+    lastModelId = nextId
+  })
 
   const actionTd = document.createElement('td')
   actionTd.className = 'model-actions'
@@ -500,7 +522,13 @@ function mergeFetchedModels(tbody: HTMLTableSectionElement, fetched: string[]): 
   const { models, defaultModelId } = collectModels(tbody)
   const existing = new Set(models.map((m) => m.modelId))
   const additions = fetched.filter((id) => !existing.has(id))
-  renderModelRows(tbody, [...models, ...additions.map((modelId) => ({ modelId }))], defaultModelId)
+  // ⚠️ 2026-12-12（F-362，用户要求「选择模型 ID 后，显示名称请自动填写为模型 ID」）：
+  //   从「获取可用模型」勾选进来的模型**已经有 ID** ⇒ 显示名称直接填成它。
+  renderModelRows(
+    tbody,
+    [...models, ...additions.map((modelId) => ({ modelId, displayName: modelId }))],
+    defaultModelId,
+  )
   return additions.length
 }
 
@@ -906,6 +934,68 @@ function protocolLabel(protocol: ApiProtocol): string {
 }
 
 /**
+ * **显示名称唯一性**校验（2026-12-12 · F-362，用户要求）。
+ *
+ * ## 为什么需要
+ *
+ * 用户 2026-12-12：「显示名称也必须唯一，不然界面不好区分」。
+ * 「翻译服务」列表里所有 provider 并排显示（分组只有「免费」/「大模型」，
+ * 见 `collectServiceRows()`）⇒ 两个 provider 显示同一个名字 ⇒ 两行长得一样，
+ * 用户分不清哪个是自己配的那个。
+ *
+ * ## 参与比较的范围
+ *
+ * **用户可改名的两类 provider，且跨两类互斥**：
+ *
+ * | 集合           | 最终显示名                                        |
+ * | -------------- | ------------------------------------------------- |
+ * | 自定义 provider | `displayName ?? providerId`                        |
+ * | 内置目录 provider | `builtinOverrides[id].displayName ?? entry.name`  |
+ *
+ * ⚠️ **不参与**：① 免费引擎（谷歌/微软/免费翻译服务）—— 在**另一个分组**里
+ *   （不同的 `<details>` 折叠块），且显示名固定不可改；
+ *   ② 内置 AI 服务（openai / claude / gemini / deepl）—— 我方**没有**它们的
+ *   密钥输入界面 ⇒ 用户拿不到凭据 ⇒ 它们**永不出现在列表**里
+ *   （`listConfiguredServices()` 要求 `credentials[id].apiKey` 存在）。
+ *   ⇒ 这两类不构成「用户造成的重名」。
+ *
+ * ⚠️ **未配置的内置目录 provider 不参与**：它们不出现在列表里（同样要求
+ *   凭据或 override）⇒ 界面上看不见 ⇒ 无需区分。
+ *
+ * ## 与 Provider ID 唯一性的分工
+ *
+ * - **Provider ID 唯一**：后端已有校验（`provider:create` / `provider:update`
+ *   返回 `duplicate_provider`）⇒ 前端补**预检**（不等后端往返）。
+ * - **显示名称唯一**：**纯前端**校验（唯一性的判据需要「全部 provider 的
+ *   最终显示名」，前端拿得到全；后端拿不到内置目录的**未配置**项，
+ *   而那些项本就不该参与比较）。
+ *
+ * @param name       待校验的显示名（空 ⇒ 视为「用 id / 目录名」，交由调用方传入最终名）
+ * @param selfIds    要**排除自己**的 provider id 集合（编辑态）
+ * @returns 冲突的 provider 名（无冲突 ⇒ `null`）
+ */
+function conflictingDisplayName(name: string, selfIds: string[]): string | null {
+  const target = name.trim()
+  if (!target) return null
+  const self = new Set(selfIds)
+  // ① 自定义 provider
+  for (const provider of customProviders) {
+    if (self.has(provider.providerId)) continue
+    const label = (provider.displayName ?? provider.providerId).trim()
+    if (label && label === target) return label
+  }
+  // ② 内置目录 provider（**已配置**的才在列表里 ⇒ 才需要区分）
+  for (const entry of BUILTIN_PROVIDER_CATALOG) {
+    if (self.has(entry.id)) continue
+    const configured = credentialIds.includes(entry.id) || Boolean(builtinOverrides[entry.id])
+    if (!configured) continue
+    const label = (builtinOverrides[entry.id]?.displayName ?? entry.name).trim()
+    if (label && label === target) return label
+  }
+  return null
+}
+
+/**
  * 第三方模型提供商表单的**参数校验**（F-360）。
  *
  * ⚠️ 2026-12-12：此前「第三方模型提供商」点保存**没有任何校验**，
@@ -952,6 +1042,19 @@ function validateBuiltinForm(): {
   if (typedUrl && !/^https?:\/\//.test(typedUrl)) {
     bError.textContent = t('ui_4f77c3b0')
     return { ok: false, models }
+  }
+  // ④ **显示名称唯一**（2026-12-12 · F-362，用户要求）：
+  //   两个 provider 显示同一个名字 ⇒ 列表里两行长得一样，分不清。
+  //   范围 = 用户可改名的两类 provider（自定义 + 内置目录），跨两类互斥。
+  //   ⚠️ 留空 ⇒ 用目录名（`entry.name`）⇒ 天然不冲突（目录名彼此不同）
+  //   ⇒ 只在**用户填了自定义名**时才需要查重。
+  const typedName = bName.value.trim()
+  if (typedName) {
+    const conflict = conflictingDisplayName(typedName, [entry.id])
+    if (conflict) {
+      bError.textContent = t('ui_e1dd37d0', conflict)
+      return { ok: false, models }
+    }
   }
   return { ok: true, models, ...(defaultModelId ? { defaultModelId } : {}) }
 }
@@ -3832,12 +3935,25 @@ function startEditCustom(provider: CustomProvider, switchTab = true): void {
  * 删除「翻译服务」列表里的某个模型（用户 2026-11-29 要求）。
  *
  * 语义：
- *  - 自定义模型 API ⇒ 删除整个提供商（`provider:delete`，连同凭据）；
- *  - 内置目录提供商 ⇒ 只清掉用户覆盖 + 凭据，回到「未配置」状态
- *    （目录是常量，删不掉也没必要删）。
+ * - 自定义模型 API ⇒ 删除整个提供商（`provider:delete`，连同凭据）；
+ * - 内置目录提供商 ⇒ 只清掉用户覆盖 + 凭据，回到「未配置」状态
+ *   （目录是常量，删不掉也没必要删）。
  *
  * ⚠️ **当前默认模型不能删除**：调用方已把按钮 `disabled`，这里再做一次兜底
  * （防键盘触发 / 竞态）。
+ *
+ * ⚠️ 2026-12-12（F-362，用户要求「缺少删除确认」）：**删除前必须确认**。
+ *   原版证据：`options_v2.js` 的 `lK()`（@4253644）——
+ *   ```js
+ *   let l = zo(s("settingsV2.common.cancel"), s("settingsV2.common.delete"));
+ *   ...
+ *   (o ? await l.confirm(s("translationServices.deleteConfirm"))
+ *      : globalThis.confirm(s("translationServices.deleteConfirm")))
+ *     && (await n(f => { ... delete h[u] ... }))
+ *   ```
+ *   ⇒ 原版用**两键确认框**（`zo()` = 我方 `confirmDialog()` 的原版对应物），
+ *   文案 `确定要删除该翻译服务吗？`，按钮「取消 / 删除」。
+ *   ⚠️ 取消 ⇒ **什么都不做**（不删、不提示成功）。
  */
 async function deleteServiceModel(serviceId: string): Promise<void> {
   if (serviceId === currentTranslationService) {
@@ -3845,6 +3961,9 @@ async function deleteServiceModel(serviceId: string): Promise<void> {
     svcStatus.classList.add('error')
     return
   }
+  // ⚠️ 2026-12-12（F-362）：先确认，再删。
+  const confirmed = await confirmDialog(t('ui_d05750e6'), t('ui_3755f56f'), t('ui_3c9e1f58'))
+  if (!confirmed) return
   if (customProviders.some((p) => p.providerId === serviceId)) {
     const before = customProviders.length
     await deleteCustom(serviceId)
@@ -3957,6 +4076,24 @@ function validateCustomForm(): {
   const hasStoredKey = editingId !== null && credentialIds.includes(editingId)
   if (!typedKey && !hasStoredKey) {
     cError.textContent = t('ui_e561da9e')
+    return { ok: false, providerId, apiUrl, models: [] }
+  }
+  // ③ **Provider ID 唯一**（2026-12-12 · F-362）。
+  //   ⚠️ 后端已有校验（`provider:create` / `provider:update` → `duplicate_provider`），
+  //   这里补**前端预检** ⇒ 用户当场看到冲突，不必等一次后端往返。
+  //   ⚠️ **必须排除自己**：编辑态的 `providerId` 就是 `editingId`
+  //   （`cId` 在编辑态是只读的）⇒ 不排除的话，编辑保存会被误判成「重名」。
+  if (customProviders.some((p) => p.providerId === providerId && p.providerId !== editingId)) {
+    cError.textContent = t('ui_b942bed3', providerId)
+    return { ok: false, providerId, apiUrl, models: [] }
+  }
+  // ④ **显示名称唯一**（2026-12-12 · F-362，用户要求）：
+  //   两个 provider 显示同一个名字 ⇒ 列表里两行长得一样，分不清。
+  //   ⚠️ 显示名留空 ⇒ 回退 providerId ⇒ 与 id 唯一性等价（上面已查）。
+  const typedName = cName.value.trim() || providerId
+  const conflict = conflictingDisplayName(typedName, editingId ? [editingId] : [])
+  if (conflict) {
+    cError.textContent = t('ui_e1dd37d0', conflict)
     return { ok: false, providerId, apiUrl, models: [] }
   }
   return {

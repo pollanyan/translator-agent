@@ -28497,7 +28497,7 @@ let L = await _0(e, l, d, from, to, { provider: d.currentProvider });
   ⚠️ **有效性已验证**：把两处修复回退 ⇒ **2 个用例失败**；
   恢复 ⇒ **3/3 通过**。
 - 真机：两端口复测（8802 / 8803）—— 修复前打 8803，修复后打 8802。
-- 门禁：`npm run check` 13 步全绿（单测 **2879/2879**）。
+- 门禁：`npm run check` 13 步全绿（单测 **2888/2888**）。
 
 ### 7. 规格同步
 
@@ -28505,3 +28505,111 @@ SPEC §4.0「翻译服务列表」的「测速」条目下补了三条：
 ① 测的是**该行自己已保存的配置**（附原版 `_0()` 证据）；
 ② 与弹窗内测速**功能一致**、**差别只在输入**；
 DESIGN §12.4.0u 的字段写入表加一行「测速（列表行）⇒ `service:test` 不带 `override`」。
+
+## F-362 · 「配置模型」的五项表单约束（v0.0.440 · 2026-12-12）
+
+用户 2026-12-12 在同一轮里连续提出五点，全部归入本条：
+
+1. 「Provider ID 必须唯一，当前应该已经是这样」
+2. 「显示名称也必须唯一，不然界面不好区分」
+3. 「添加模型按钮旁边一行小字是啥意思？『目录为空时仍可直接发送目录外的模型 ID』，
+   不是必须至少选择一个模型么？」
+4. （追加）「大模型列表，点击删除按钮，缺少删除确认」
+5. （追加）「当选择模型 ID 后，显示名称请自动填写为模型 ID」
+
+### 1. Provider ID 唯一
+
+**后端已有**校验（`background/index.ts` 的 `provider:create` / `provider:update`
+→ `duplicate_provider`）。本轮补**前端预检**（`validateCustomForm()` ③）
+⇒ 用户当场看到冲突，不必等一次后端往返。
+
+⚠️ **编辑态必须排除自己**：`providerId` 在编辑态就是 `editingId`
+（`cId` 只读）⇒ 不排除会把「编辑保存」误判成「重名」。
+（实现时确实先踩了这个坑，由单测暴露。）
+
+### 2. 显示名称唯一
+
+范围 = **用户可改名的两类 provider，且跨两类互斥**：
+
+| 集合             | 最终显示名                                      |
+| ---------------- | ----------------------------------------------- |
+| 自定义 provider   | `displayName ?? providerId`                     |
+| 内置目录 provider | `builtinOverrides[id].displayName ?? 目录名`     |
+
+**不参与**：
+
+- 免费引擎（谷歌 / 微软 / 免费翻译服务）—— 在**另一个分组**（不同 `<details>`），
+  显示名固定不可改；
+- 内置 AI 服务（openai / claude / gemini / deepl）—— 我方**没有**它们的密钥输入
+  界面 ⇒ 用户拿不到凭据 ⇒ `listConfiguredServices()` 的
+  `if (ctx.credentials[id]?.apiKey)` 永不成立 ⇒ **永不出现在列表里**
+  ⇒ 不构成「用户造成的重名」；
+- **未配置**的内置目录 provider（同样要求凭据或 override 才进列表）⇒ 看不见 ⇒ 无需区分。
+
+⚠️ 原版**没有**唯一性概念（原版自定义模型是「密钥 + 地址」，靠 `translationServices`
+的 key 区分）⇒ 属**用户裁决的新增约束**。
+
+### 3. 那句小字（已删除）
+
+`ui_5c82d16e` = 「目录为空时仍可直接发送目录外的模型 ID」
+⇒ **已被 F-360 的裁决作废**（保存时至少要有一个模型）⇒ 是条**死提示**
+（UI 上永远不可能出现「目录为空」的状态）⇒ **删除**。
+
+`ui_4ddfc6c8` = 空目录占位行文案「目录为空（仍可直接发送目录外的模型 ID）」⇒
+改成「尚未添加模型，点击「添加模型」开始配置。」（`ui_36ff4521`）。
+
+⚠️ 原版**没有**这两句：原版自定义模型是**一个 textarea**（逗号分隔）+ 模态框
+（`model.customMoreModels` / `model.addModelsDescription`），
+**没有**「添加模型」按钮、**没有**表格、**没有**模型目录为空这个状态。
+
+### 4. 删除服务前必须确认
+
+原版证据（`options_v2.js` 的 `lK()`，**@4253644**）：
+
+```js
+let l = zo(s("settingsV2.common.cancel"), s("settingsV2.common.delete"));
+...
+(o ? await l.confirm(s("translationServices.deleteConfirm"))
+   : globalThis.confirm(s("translationServices.deleteConfirm")))
+  && (await n(f => { ... delete h[u] ... }))
+```
+
+⇒ 原版**必须**经两键确认框（`zo()` = 我方 `confirmDialog()` 的原版对应物），
+文案 `translationServices.deleteConfirm` = 「确定要删除该翻译服务吗？」，
+按钮「取消 / 删除」。
+
+我方此前**直接删**（`deleteServiceModel()`）⇒ 补 `confirmDialog()`；
+取消 ⇒ **什么都不做**（不删、不提示成功）。
+
+### 5. 模型 ID → 显示名称自动同步
+
+判据 = 「显示名称为空 **或** 仍等于**上一个**模型 ID」⇒
+
+- 用户刚输入 ID、显示名还空 ⇒ 填成新 ID ✓
+- 自动填过一次后用户又改了 ID ⇒ 显示名仍等于旧 ID ⇒ 跟着更新 ✓
+- 用户**手动**填了显示名（不等于旧 ID）⇒ **不覆盖** ✓
+
+实现：`addModelRow()` 里给 `.m-id` 绑 `input` 监听（用闭包记住 `lastModelId`）。
+⚠️ 「获取可用模型」勾选进来的模型**已经有 ID** ⇒ `mergeFetchedModels()`
+直接给它 `displayName: modelId`。
+
+### 6. 验证
+
+- 单测：新增 `tests/entry/options-uniqueness-and-delete-confirm.test.ts`（**9 例**）：
+  显示名称唯一（3）+ Provider ID 唯一（1）+ 删除确认（2）+ 模型 ID 同步（3）。
+  ⚠️ **有效性已验证**：回退三处修复 ⇒ **6 例失败**；恢复 ⇒ 9/9 通过。
+- 真机（Edge + 真扩展）逐条复测：小字消失 / 重名报错且不落盘 /
+  删除确认框（标题 + 「取消」「删除」）/ 模型 ID 三种同步情形，全部符合预期。
+- 连带修既有测试 `tests/entry/options-entry-branches.test.ts`：
+  ① 跨用例复用同一 Provider ID（`acme`）⇒ 与新增唯一性约束冲突 ⇒ 改独立 id；
+  ② 删除现在要确认 ⇒ jsdom 走 `window.confirm` 兜底 ⇒ `before` 块加桩。
+- 门禁：`npm run check` 13 步全绿（单测 **2888/2888**）。
+
+### 7. 规格同步
+
+- SPEC §4.0：删除前必须确认（附原版 `lK()` 证据）。
+- SPEC §4.1：显示名称唯一（脚注 ③）。
+- SPEC §4.2：Provider ID 唯一 / 显示名称唯一（含参与范围与不参与项）/
+  模型 ID → 显示名称自动同步。
+- DESIGN §12.4.0u 字段写入表：加「模型行显示名称」「Provider ID 唯一」「显示名称唯一」三行。
+- DESIGN §12.4.0v 服务列表行：加「删除先弹两键确认框」。

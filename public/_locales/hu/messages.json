@@ -544,6 +544,10 @@
     "message": "Weaken",
     "description": "弱化"
   },
+  "ui_36ff4521": {
+    "message": "No models yet. Click \"Add Model\" to start.",
+    "description": "尚未添加模型，点击「添加模型」开始配置。"
+  },
   "ui_3755f56f": {
     "message": "Delete",
     "description": "删除"
@@ -888,10 +892,6 @@
     "message": "Skip translation",
     "description": "跳过不翻译"
   },
-  "ui_4ddfc6c8": {
-    "message": "Catalog is empty (model IDs outside it can still be sent)",
-    "description": "目录为空（仍可直接发送目录外的模型 ID）"
-  },
   "ui_4e9c2a71": {
     "message": "Auto-translation rule priority",
     "description": "自动翻译规则优先级"
@@ -1035,10 +1035,6 @@
   "ui_5c23be05": {
     "message": "None",
     "description": "不显示"
-  },
-  "ui_5c82d16e": {
-    "message": "An empty catalog still allows sending model IDs outside it",
-    "description": "目录为空时仍可直接发送目录外的模型 ID"
   },
   "ui_5c8a1f37": {
     "message": "Auto-translate duration on the same site after manual translation",
@@ -2056,6 +2052,10 @@
     "message": "Show / hide translation",
     "description": "显示 / 隐藏译文"
   },
+  "ui_b942bed3": {
+    "message": "Provider ID already in use: {1}",
+    "description": "Provider ID 已被占用：$1"
+  },
   "ui_bb2c230a": {
     "message": "Mouse press-and-hold delay (ms)",
     "description": "鼠标长按延迟（毫秒）"
@@ -2212,6 +2212,10 @@
     "message": "15 minutes",
     "description": "15 分钟"
   },
+  "ui_d05750e6": {
+    "message": "Delete this translation service?",
+    "description": "确定要删除该翻译服务吗？"
+  },
   "ui_d0a105a3": {
     "message": "Use a separate service for hover translation without changing webpage translation.",
     "description": "悬停翻译可使用独立服务，不影响网页翻译。"
@@ -2347,6 +2351,10 @@
   "ui_e105134d": {
     "message": "Show icon",
     "description": "显示图标"
+  },
+  "ui_e1dd37d0": {
+    "message": "Display name already in use: {1}",
+    "description": "显示名称已被占用：$1"
   },
   "ui_e1f279ff": {
     "message": "Switched to Translation Only",

@@ -88,6 +88,10 @@ function respond(message: unknown): unknown {
 before(async () => {
   installed = installChromeMock({ sendMessage: respond })
   dom = installDom('options.html')
+  // ⚠️ 2026-12-12（F-362）：删除服务现在**必须经确认框**（原版 `zo()` 两键框）。
+  //   jsdom 的 `<dialog>` 没有 `showModal` ⇒ `confirmDialog()` 退回 `window.confirm`
+  //   ⇒ 这里给一个默认「确定」的桩。
+  ;(dom.window as unknown as { confirm: (msg: string) => boolean }).confirm = () => true
   await import('../../src/ui/options/index.ts')
   await flush(10)
 })
@@ -477,7 +481,10 @@ describe('自定义提供商列表的编辑与删除', () => {
       providers = [...providers, m.payload?.provider]
       return { ok: true, data: { providers } }
     }
-    await fillCustomForm(dom, { id: 'acme' })
+    // ⚠️ 2026-12-12（F-362）：Provider ID **必须唯一**（前端预检 + 后端
+    //   `duplicate_provider` 双保险）⇒ 本用例用**独立 id**，
+    //   避免与前面用例已创建的 `acme` 撞车。
+    await fillCustomForm(dom, { id: 'acme-edit' })
     await clickAndFlush('c-submit')
     delete responses['provider:create']
     // 2026-11-29（用户要求 8）：删除「已创建的提供商」列表 ⇒ 编辑入口在
@@ -486,10 +493,10 @@ describe('自定义提供商列表的编辑与删除', () => {
       sentTypes.includes('provider:create'),
       '新建应走 provider:create（对话表单仍是创建入口）',
     )
-    const edit = serviceRowButton('acme', '配置')
+    const edit = serviceRowButton('acme-edit', '配置')
     edit.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)
-    assert.equal((byId('c-id') as HTMLInputElement).value, 'acme')
+    assert.equal((byId('c-id') as HTMLInputElement).value, 'acme-edit')
     // 2026-11-29（用户要求 2）：底部统一「取消 / 保存」，编辑态不再改文案。
     assert.equal(byId('c-submit').textContent, '保存')
 
@@ -504,7 +511,9 @@ describe('自定义提供商列表的编辑与删除', () => {
   it('点击删除 → provider:delete 并显示提示（入口已移到服务行，v0.0.16）', async () => {
     // 2026-11-17：删除入口从「自定义模型 API」表格移到「翻译服务」服务行
     // （规格 §4.0 / 用户裁决单一入口）。从 svc-list 找删除按钮。
-    const remove = serviceRowButton('acme', '删除此提供商')
+    // ⚠️ 2026-12-12（F-362）：删除现在**先弹确认框**（jsdom 走 `window.confirm` 兜底，
+    //   before 块里已 stub 成「确定」）⇒ 取消才是「不删」。
+    const remove = serviceRowButton('acme-edit', '删除此提供商')
     sentTypes.length = 0
     remove.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)

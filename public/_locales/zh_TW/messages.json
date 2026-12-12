@@ -544,6 +544,10 @@
     "message": "弱化",
     "description": "弱化"
   },
+  "ui_36ff4521": {
+    "message": "尚未添加模型，点击「添加模型」开始配置。",
+    "description": "尚未添加模型，点击「添加模型」开始配置。"
+  },
   "ui_3755f56f": {
     "message": "删除",
     "description": "删除"
@@ -888,10 +892,6 @@
     "message": "跳过不翻译",
     "description": "跳过不翻译"
   },
-  "ui_4ddfc6c8": {
-    "message": "目录为空（仍可直接发送目录外的模型 ID）",
-    "description": "目录为空（仍可直接发送目录外的模型 ID）"
-  },
   "ui_4e9c2a71": {
     "message": "自动翻译规则优先级",
     "description": "自动翻译规则优先级"
@@ -1035,10 +1035,6 @@
   "ui_5c23be05": {
     "message": "不显示",
     "description": "不显示"
-  },
-  "ui_5c82d16e": {
-    "message": "目录为空时仍可直接发送目录外的模型 ID",
-    "description": "目录为空时仍可直接发送目录外的模型 ID"
   },
   "ui_5c8a1f37": {
     "message": "手动翻译后的站内自动翻译时长",
@@ -2056,6 +2052,10 @@
     "message": "显示 / 隐藏译文",
     "description": "显示 / 隐藏译文"
   },
+  "ui_b942bed3": {
+    "message": "Provider ID 已被占用：{1}",
+    "description": "Provider ID 已被占用：$1"
+  },
   "ui_bb2c230a": {
     "message": "鼠标长按延迟（毫秒）",
     "description": "鼠标长按延迟（毫秒）"
@@ -2212,6 +2212,10 @@
     "message": "15 分钟",
     "description": "15 分钟"
   },
+  "ui_d05750e6": {
+    "message": "确定要删除该翻译服务吗？",
+    "description": "确定要删除该翻译服务吗？"
+  },
   "ui_d0a105a3": {
     "message": "悬停翻译可使用独立服务，不影响网页翻译。",
     "description": "悬停翻译可使用独立服务，不影响网页翻译。"
@@ -2347,6 +2351,10 @@
   "ui_e105134d": {
     "message": "显示图标",
     "description": "显示图标"
+  },
+  "ui_e1dd37d0": {
+    "message": "显示名称已被占用：{1}",
+    "description": "显示名称已被占用：$1"
   },
   "ui_e1f279ff": {
     "message": "已切换为仅译文",
