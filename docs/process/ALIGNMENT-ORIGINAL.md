@@ -28333,3 +28333,80 @@ F-358 修完后做**截图复核**（CLAUDE.md §4：必须自己截图看），
 ⇒ 各自只显示自己的卡；截图复核通过。
 单测：`tests/ui/shortcut-row-structure.test.ts` 新增 1 例
 （新建的 webpage-page panel 必须 `hidden=true`）。
+
+## F-360 · 「配置模型」两个 Tab 的保存流程：校验 → 测速 → 测通了才落盘（v0.0.438 · 2026-12-12）
+
+### 1. 用户报告与复现
+
+用户 2026-12-12 反馈（原文）：
+
+> 翻译服务->大模型，点击配置按钮，打开配置模型界面
+> 1）自定义模型 API，点击保存按钮，首先要校验参数，并且测试成功，然后直接退出，当前是新增一空白页面
+> 2）第三方模型提供商，点击保存按钮，没有任何校验，直接就退出了
+
+真机复现（`tools/` 下的 CDP 脚本，`dist/` 真扩展）：
+
+| 场景 | 修前实测 | 修后实测 |
+|---|---|---|
+| 自定义 Tab · 模型目录为空 | **落盘成功**（新增一个没有任何模型的服务 ⇒ 用户看到的「空白页面」） | 报错「请至少添加一个模型。」、**不落盘**、**弹窗不关** |
+| 自定义 Tab · 测速失败 | 弹窗**关闭**、用户看不到失败原因 | 弹窗**不关**、状态区显示真实原因、**不落盘** |
+| 第三方 Tab · 密钥为空 | **零校验**直接落盘并关闭 | 报错「API 密钥不能为空。」、**不落盘** |
+| 第三方 Tab · 测速失败 | 弹窗**关闭** | 弹窗**不关**、显示真实原因、**不落盘** |
+
+### 2. 根因（逐条）
+
+| # | 根因 | 位置 |
+|:-:|:--|:--|
+| ① | `testService()` 返回 `void` ⇒ 调用方**无法判断测速是否成功** ⇒ 测速失败也 `close()` | `ui/options/index.ts` `testService()` |
+| ② | 第三方 Tab 的保存只有 `collectModels()`（**模型表为空时它返回空数组、不报错**）⇒ 零校验 | `saveBuiltin()` |
+| ③ | 自定义 Tab **不校验模型目录** ⇒ 能存出一个没有任何模型的服务 | `submitCustom()` |
+| ④ | **`currentFormOverride()` 取模型目录的方式是错的**：读 `[data-model-row]` 的 `data-model-id`，但 `renderModelRows()` 生成的行**没有**这两个属性（行内是 `input.model-id.m-id`）⇒ 测速永远用不到用户刚填的模型 ⇒ 必然失败 | `currentFormOverride()` |
+| ⑤ | 同上函数里「默认模型」读 `dataset.modelId`，而 `data-model-default` 标在 `<tr>` 上 ⇒ 恒为 `undefined` | 同上 |
+| ⑥ | 「测试服务」按钮在**新建态**会先 `submitCustom()`（**落盘**）再测 ⇒ 用户只是点一下测试就多出一个空服务条目 | `c-test` 的 click handler |
+| ⑦ | 保存流程里的 `cStatus.textContent = ''` / `bStatus.textContent = ''` / `resetCustomForm()` 会**清掉测速提示** ⇒ 用户看不到「服务可用」 | `submitCustom()` / `saveBuiltin()` / `resetCustomForm()` |
+| ⑧ | 背景：`service:test` 只认**已落盘**的服务 ⇒ 新建态**无法先测后存** | `background/index.ts` `service:test` |
+
+### 3. 原版证据
+
+- **必填口径**：`recovery-v1.35.4-unpack/wakaru-unpack/background/ei.js` 的服务属性表里
+  `apiKey` 与 `model` 都是 `required: true`
+  （例：`qwen-mt` 的 `apiKey` / `model` 两项；`qwen` 的 `APIKEY` 同样 `required: true`）。
+  ⚠️ 原版是「字段即时保存 + 浏览器原生 `required` 校验」，**没有保存按钮**
+  ⇒ 「保存按钮的校验口径」是我方自造的，**按原版的必填字段清单对齐**。
+- **原版没有「保存」按钮**：`options_v2/entry.js` 的服务详情页 `e7e()`（`:125965`）
+  是**抽屉**，字段走 `onChange` 即时保存，测速是独立的 `BSt()` 按钮（`:125773`）。
+- 用户 2026-12-12 裁决：**模型目录必填 + API 密钥必填**。
+
+### 4. 修法
+
+1. `testService()` 返回 `boolean`（成功 `true` / 失败 `false`）。
+2. 拆出两个纯校验函数（**不改任何持久状态**）：
+   - `validateBuiltinForm()`（第三方）：模型目录非空 / 密钥非空（编辑态留空 = 沿用已存）/ 地址合法；
+   - `validateCustomForm()`（自定义）：Provider ID / 地址 / 模型目录非空 / 密钥非空。
+3. 保存流程改为 **校验 → 测速 → 测通了才落盘并关闭**（两个 Tab 一致）。
+4. `currentFormOverride()` 改用 `collectModels()` 取模型目录与默认模型（与保存路径同源）。
+5. 「测试服务」按钮**不再落盘**（新建态也只测不存）。
+6. 保存路径不再清空状态区 ⇒ 测速提示（最后反馈）保留。
+7. `service:test` 支持**未落盘**的服务：新增 `override.models`，
+   并按「**是否目录提供商**」判定分支（⚠️ 不能按「是否填了 apiUrl」判 —— 目录提供商也允许改地址），
+   用表单当前值**临时构造**一个 provider 来测。
+
+### 5. 验证
+
+- 单测：新增 `tests/entry/options-save-validation.test.ts`（**10 例**，覆盖两个 Tab ×
+  {模型为空 / 密钥为空 / 地址非法 / 测速失败 / 全通过}），
+  另加 `tests/entry/service-form-helpers.ts`（共享表单 helper）。
+  ⚠️ 该测试文件**确实能抓住**本轮的一个真 bug：第三方 Tab 的 handler 曾把
+  `validateBuiltinForm()` 的**返回对象**当成布尔值（`!(对象)` 恒为 `false`）
+  ⇒ 校验失败仍继续测速 —— 真机才暴露（`b-status` 出现「测试中…」残留），
+  单测补了「校验不通过时不应测速」的断言后能稳定复现。
+- 真机：CDP + 真扩展逐场景复测（见上表），并截图复核。
+- 门禁：`npm run check` 13 步全绿。
+
+### 6. 规格同步
+
+SPEC §4.1 / §4.2 的「必填」列与「操作」段已按本轮裁决刷新
+（API 密钥「否」→「是¹」、模型目录「否」→「是²」，
+并加注「编辑态留空 = 沿用已保存的密钥」「协议层仍允许目录外模型 ID 直发」）。
+⚠️ 顺带**订正一处失实声明**：SPEC §4.1 原写「API 密钥留空则使用环境变量」——
+浏览器扩展**读不到进程环境变量**（`apiKeyEnvVar` 只用于提示文案）⇒ 已加注说明。

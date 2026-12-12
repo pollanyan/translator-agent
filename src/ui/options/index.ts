@@ -905,22 +905,74 @@ function protocolLabel(protocol: ApiProtocol): string {
   }
 }
 
-/** 保存内置提供商配置 + 密钥。返回是否成功（供「保存后自动测速」串联）。 */
-async function saveBuiltin(): Promise<boolean> {
+/**
+ * 第三方模型提供商表单的**参数校验**（F-360）。
+ *
+ * ⚠️ 2026-12-12：此前「第三方模型提供商」点保存**没有任何校验**，
+ *   直接就退出了（用户 2026-12-12 反馈）。校验口径取自原版的**必填字段定义**：
+ *   `recovery-v1.35.4-unpack/wakaru-unpack/background/ei.js` 的服务属性表里
+ *   `apiKey` 与 `model` 都是 `required: true`
+ *   （例：`qwen-mt` 的 `apiKey` / `model` 两项；`qwen` 的 `APIKEY` 同样 `required: true`）。
+ *   ⚠️ 原版是「字段即时保存 + 浏览器原生 `required` 校验」，
+ *   而我方是「保存按钮」⇒ 校验必须显式做。
+ *
+ * 返回 `ok=false` 时**不改动任何持久状态**，错误文案已写进 `#b-error`。
+ */
+function validateBuiltinForm(): {
+  ok: boolean
+  models: ModelRow[]
+  defaultModelId?: string
+} {
   bError.textContent = ''
-  bStatus.textContent = ''
   markModelRowErrors(bModels, [], 'b-error')
   const entry = currentEntry()
   const { models, errors, invalidRows, defaultModelId } = collectModels(bModels)
   if (errors.length > 0) {
     bError.textContent = errors.join('\n')
     markModelRowErrors(bModels, invalidRows, 'b-error')
-    return false
+    return { ok: false, models }
   }
+  // ① 模型目录必须非空（原版 `model` prop `required: true`）。
+  //   ⚠️ 这**收紧了 SPEC §4.2**（「目录为空时目录外的模型 ID 仍可直接发送」）：
+  //   那条讲的是**协议层**允许目录为空，**保存表单**这一层要求先配好模型
+  //   （用户 2026-12-12 裁决）。SPEC 已同步刷新。
+  if (models.length === 0) {
+    bError.textContent = t('ui_609eef8e')
+    return { ok: false, models }
+  }
+  // ② API 密钥必填 —— 但**编辑态留空 = 沿用已保存的密钥**（与原版一致）。
+  const typedKey = bKey.value.trim()
+  const hasStoredKey = credentialIds.includes(entry.id)
+  if (!typedKey && !hasStoredKey) {
+    bError.textContent = t('ui_e561da9e')
+    return { ok: false, models }
+  }
+  // ③ API 地址若填了必须合法（留空 = 用目录默认地址）。
+  const typedUrl = bUrl.value.trim()
+  if (typedUrl && !/^https?:\/\//.test(typedUrl)) {
+    bError.textContent = t('ui_4f77c3b0')
+    return { ok: false, models }
+  }
+  return { ok: true, models, ...(defaultModelId ? { defaultModelId } : {}) }
+}
+
+/** 保存内置提供商配置 + 密钥。返回是否成功（供「保存后自动测速」串联）。 */
+async function saveBuiltin(): Promise<boolean> {
+  // ⚠️ 2026-12-12（F-360）：**不要清 `#b-status`** ——
+  //   保存流程是「校验 → 测速 → 测通了才保存并退出」⇒ 测速提示
+  //   （「服务可用，译文示例：…」）才是用户该看到的最后反馈；
+  //   此处清空会让它消失。
+  const validation = validateBuiltinForm()
+  if (!validation.ok) return false
+  const entry = currentEntry()
+  const models = validation.models
+  const defaultModelId = validation.defaultModelId
+  const typedKey = bKey.value.trim()
+  const typedUrl = bUrl.value.trim()
 
   const customName = bName.value.trim()
   const override: BuiltinOverride = {
-    apiUrl: bUrl.value.trim() || entry.baseUrl,
+    apiUrl: typedUrl || entry.baseUrl,
     apiProtocol: bProtocol.value as ApiProtocol,
     // 留空 ⇒ 不写该键 ⇒ resolver 回退目录名称（`entry.name`）
     ...(customName ? { displayName: customName } : {}),
@@ -940,10 +992,10 @@ async function saveBuiltin(): Promise<boolean> {
   }
   builtinOverrides = next
 
-  if (bKey.value.trim()) {
+  if (typedKey) {
     const cred = await send({
       type: 'credential:set',
-      payload: { providerId: entry.id, apiKey: bKey.value.trim() },
+      payload: { providerId: entry.id, apiKey: typedKey },
     })
     if (!cred.ok) {
       bError.textContent = t('ui_e9ddd7c3')
@@ -1010,31 +1062,53 @@ function currentFormOverride(serviceId: string): {
   apiProtocol?: string
   model?: string
   apiKey?: string
+  models?: { modelId: string }[]
 } | null {
+  // ⚠️ 2026-12-12（F-360）：模型目录的取法**此前是错的** ——
+  //   原实现读 `[data-model-row]` 的 `data-model-id`，
+  //   但 `renderModelRows()` 生成的行**没有**这两个属性
+  //   （行内是 `input.model-id.m-id`）⇒ 取到的永远是空数组
+  //   ⇒ 测速时用不到用户刚填的模型 ⇒ 必然失败。
+  //   ⇒ 统一用 `collectModels()`（它读的也是 `.m-id`，与保存路径同源），
+  //     **默认模型**也由它一并返回（`defaultModelId`）
+  //     —— `data-model-default` 标在 `<tr>` 上、没有 `data-model-id`，
+  //     原实现读 `dataset.modelId` 必然是 undefined。
+  const readModelRows = (
+    tbody: HTMLTableSectionElement,
+  ): { models: { modelId: string }[]; defaultModelId?: string } => {
+    const { models, defaultModelId } = collectModels(tbody)
+    return {
+      models: models.map((m) => ({ modelId: m.modelId })),
+      ...(defaultModelId ? { defaultModelId } : {}),
+    }
+  }
+
   if (customProviders.some((p) => p.providerId === serviceId)) {
     const apiUrl = cUrl.value.trim()
     const protocol = cProtocol.value
     const key = cKey.value.trim()
-    const models = [...cModels.querySelectorAll<HTMLElement>('[data-model-row]')]
-      .map((row) => row.dataset.modelId ?? '')
-      .filter(Boolean)
-    const picked = cModels.querySelector<HTMLElement>('[data-model-default="true"]')?.dataset
-      .modelId
+    const { models, defaultModelId } = readModelRows(cModels)
+    const picked = defaultModelId ?? models[0]?.modelId
     return {
       ...(apiUrl ? { apiUrl } : {}),
       ...(protocol ? { apiProtocol: protocol } : {}),
       ...(key ? { apiKey: key } : {}),
-      ...(picked || models[0] ? { model: picked ?? models[0] } : {}),
+      ...(models.length > 0 ? { models } : {}),
+      ...(picked ? { model: picked } : {}),
     }
   }
   if (bProvider.value === serviceId) {
     const apiUrl = bUrl.value.trim()
     const protocol = bProtocol.value
     const key = bKey.value.trim()
+    const { models, defaultModelId } = readModelRows(bModels)
+    const picked = defaultModelId ?? models[0]?.modelId
     return {
       ...(apiUrl ? { apiUrl } : {}),
       ...(protocol ? { apiProtocol: protocol } : {}),
       ...(key ? { apiKey: key } : {}),
+      ...(models.length > 0 ? { models } : {}),
+      ...(picked ? { model: picked } : {}),
     }
   }
   return null
@@ -1059,8 +1133,10 @@ async function testService(
     model?: string
     apiKey?: string
     endpointPath?: string
+    /** ⚠️ 2026-12-12（F-360）：模型目录（新建态尚未落盘 ⇒ 必须随表单带上）。 */
+    models?: { modelId: string }[]
   },
-): Promise<void> {
+): Promise<boolean> {
   status.textContent = t('ui_49562bf1')
   status.classList.remove('error')
   if (latency) {
@@ -1088,13 +1164,21 @@ async function testService(
       latencyText,
     })
     void persistServiceTestStates()
+    // ⚠️ 2026-12-12（F-360）：返回**测试是否成功**。
+    //   「保存」按钮的串联语义（用户 2026-12-12 要求）：
+    //   **校验参数 → 测试成功 → 才退出**。
+    //   此前 `testService()` 返回 `void` ⇒ 调用方无法判断
+    //   ⇒ 测速失败也 `close()` ⇒ 用户看不到失败原因、以为保存成功。
+    return true
   } else {
     status.textContent = response.error.message
     status.classList.add('error')
     if (latency) {
       latency.dataset.state = 'error'
-      latency.textContent = response.error.message
-      latency.title = response.error.message
+      // ALLOWED-RAW-ERROR: 测速失败要让用户知道**原因**（如「密钥无效」），
+      //   这是「用户主动查询类」操作（`service:test`）⇒ 门禁允许显示细节。
+      latency.textContent = response.error.message // ALLOWED-RAW-ERROR: 同上
+      latency.title = response.error.message // ALLOWED-RAW-ERROR: 同上
     }
     if (dot) dot.dataset.state = 'error'
     // 记录失败 ⇒ 红点保持，直到下次测速成功。
@@ -1104,6 +1188,7 @@ async function testService(
       latencyText: response.error.message,
     })
     void persistServiceTestStates()
+    return false
   }
 }
 
@@ -3680,8 +3765,15 @@ function deriveProviderId(source: string): string {
   return `provider-${Date.now().toString(36)}`
 }
 
-/** 清空自定义表单并回到创建模式。 */
-function resetCustomForm(): void {
+/**
+ * 清空自定义表单并回到创建模式。
+ *
+ * @param keepStatus ⚠️ 2026-12-12（F-360）：保存流程是
+ *   「校验 → 测速 → 测通了才保存并退出」⇒ 测速提示（`#c-status`）是
+ *   用户该看到的最后反馈；`submitCustom()` 里的表单重置**不能**把它清掉
+ *   （否则用户只看到空白状态栏）。用户主动点「取消」时照旧清空。
+ */
+function resetCustomForm(keepStatus = false): void {
   editingId = null
   cId.value = ''
   cId.disabled = false
@@ -3692,7 +3784,7 @@ function resetCustomForm(): void {
   cKey.value = ''
   renderModelRows(cModels, [])
   cError.textContent = ''
-  cStatus.textContent = ''
+  if (!keepStatus) cStatus.textContent = ''
   cSubmit.textContent = t('ui_fadf24db')
 }
 
@@ -3794,9 +3886,28 @@ async function deleteCustom(providerId: string): Promise<void> {
  *   ⚠️ 不要返回 boolean —— 成功后 `resetCustomForm()` 会清空 `cId`，调用方
  *   再读表单就取不到 id（2026-11-29 实测会退化成「请先选择服务」）。
  */
-async function submitCustom(): Promise<string | null> {
+/**
+ * 自定义模型 API 表单的**参数校验**（F-360）。
+ *
+ * ⚠️ 2026-12-12：用户要求「自定义模型 API，点击保存按钮，首先要校验参数，
+ *   并且测试成功，然后直接退出」；此前只有 Provider ID / API 地址两项校验，
+ *   **模型目录与 API 密钥都不校验** ⇒ 能保存出一个**没有任何模型的服务**
+ *   （用户看到的「新增一空白页面」：服务行在、但没有模型、测速必然失败）。
+ *
+ * 校验口径取自原版的**必填字段定义**：
+ * `recovery-v1.35.4-unpack/wakaru-unpack/background/ei.js` 的服务属性表里
+ * `apiKey` 与 `model` 都是 `required: true`。
+ *
+ * 返回 `ok=false` 时**不改动任何持久状态**，错误文案已写进 `#c-error`。
+ */
+function validateCustomForm(): {
+  ok: boolean
+  providerId: string
+  apiUrl: string
+  models: ModelRow[]
+  defaultModelId?: string
+} {
   cError.textContent = ''
-  cStatus.textContent = ''
   markModelRowErrors(cModels, [], 'c-error')
 
   // 2026-11-30（用户要求 4）：Provider ID 提到表单第一行并**重新可见**。
@@ -3809,22 +3920,54 @@ async function submitCustom(): Promise<string | null> {
   // 反斜杠 / 斜杠 / 控制字符），大小写与汉字等一律放行。
   if (!isValidCustomProviderId(providerId)) {
     cError.textContent = t('ui_83e68c46')
-    return null
+    return { ok: false, providerId, apiUrl: '', models: [] }
   }
   const apiUrl = cUrl.value.trim()
   if (!/^https?:\/\//.test(apiUrl)) {
     cError.textContent = t('ui_4f77c3b0')
-    return null
+    return { ok: false, providerId, apiUrl, models: [] }
   }
   const { models, errors, invalidRows, defaultModelId } = collectModels(cModels)
   if (errors.length > 0) {
     cError.textContent = errors.join('\n')
     markModelRowErrors(cModels, invalidRows, 'c-error')
-    return null
+    return { ok: false, providerId, apiUrl, models: [] }
   }
+  // ① 模型目录必须非空（原版 `model` prop `required: true`）。
+  if (models.length === 0) {
+    cError.textContent = t('ui_609eef8e')
+    return { ok: false, providerId, apiUrl, models: [] }
+  }
+  // ② API 密钥必填 —— **编辑态留空 = 沿用已保存的密钥**（与原版一致）。
+  const typedKey = cKey.value.trim()
+  const hasStoredKey = editingId !== null && credentialIds.includes(editingId)
+  if (!typedKey && !hasStoredKey) {
+    cError.textContent = t('ui_e561da9e')
+    return { ok: false, providerId, apiUrl, models: [] }
+  }
+  return {
+    ok: true,
+    providerId,
+    apiUrl,
+    models,
+    ...(defaultModelId ? { defaultModelId } : {}),
+  }
+}
 
-  // ⚠️ 修复：旧实现用 `[{modelId:''}]` 做校验，必然失败并 return。
-  // 规格允许目录为空（SPEC §4.2），这里直接用实际收集到的 models。
+async function submitCustom(): Promise<string | null> {
+  // ⚠️ 2026-12-12（F-360）：**不要清 `#c-status`** ——
+  //   保存流程是「校验 → 测速 → 测通了才保存并退出」⇒ 测速提示
+  //   （「服务可用，译文示例：…」）才是用户该看到的最后反馈；
+  //   此处清空会让它消失（实测 c-status 变空）。
+  const validation = validateCustomForm()
+  if (!validation.ok) return null
+  const { providerId, apiUrl, models, defaultModelId } = validation
+
+  // ⚠️ 2026-12-12（F-360）：**规格已改** —— 此处原注释「规格允许目录为空
+  //   （SPEC §4.2），这里直接用实际收集到的 models」**已失效**：
+  //   用户 2026-12-12 裁决「模型列表为空 ⇒ 保存时报错」，
+  //   与原版 `model` prop `required: true` 一致 ⇒ 见 `validateCustomForm()` ①。
+  //   SPEC §4.2 已同步刷新（协议层仍允许目录外模型 ID 直发）。
   const provider: CustomProvider = {
     providerId,
     // 用户反馈：新增模型时显示名称不要留空 —— 默认与模型 ID 一致。
@@ -3850,10 +3993,11 @@ async function submitCustom(): Promise<string | null> {
   }
   customProviders = Array.isArray(response.data.providers) ? response.data.providers : []
 
-  if (cKey.value.trim()) {
+  const typedKey = cKey.value.trim()
+  if (typedKey) {
     const cred = await send({
       type: 'credential:set',
-      payload: { providerId, apiKey: cKey.value.trim() },
+      payload: { providerId, apiKey: typedKey },
     })
     if (!cred.ok) {
       cError.textContent = t('ui_e9ddd7c3')
@@ -3863,10 +4007,13 @@ async function submitCustom(): Promise<string | null> {
   }
 
   cKey.placeholder = ''
-  resetCustomForm()
+  resetCustomForm(true)
   renderAiCustomExperts() // 「AI 专家」分区的自定义专家卡片同步更新
   await refreshServiceList() // 新建/编辑后刷新服务列表（含新服务的显示名）
-  cStatus.textContent = isEdit ? t('ui_b05cbba3', providerId) : t('ui_08f4f39e', providerId)
+  // ⚠️ 2026-12-12（F-360）：**不再写「已保存」提示**。
+  //   新流程是「校验 → 测速 → 测通了才保存并退出」（用户 2026-12-12 要求）
+  //   ⇒ 测速提示（「服务可用，译文示例：…」）才是用户该看到的最后反馈；
+  //   此处再写一条会**覆盖**它。
   return providerId
 }
 
@@ -4143,7 +4290,12 @@ async function saveAiSettingsFor(
     type: 'service-ai-settings:set',
     payload: { serviceId, patch: collectAiPatch(fields) },
   })
-  if (statusEl) statusEl.textContent = response.ok ? t('ui_cdfab96f') : t('ui_e9ddd7c3')
+  // ⚠️ 2026-12-12（F-360）：**成功时不写「已保存」**。
+  //   保存流程是「校验 → 测速 → 测通了才保存并退出」⇒ 测速提示
+  //   （「服务可用，译文示例：…」）才是用户该看到的最后反馈；
+  //   此处再写一条会**覆盖**它。
+  //   失败时仍写错误（用户要据此知道没保存成）。
+  if (statusEl && !response.ok) statusEl.textContent = t('ui_e9ddd7c3')
   return response.ok
 }
 
@@ -7935,16 +8087,35 @@ function bindEvents(): void {
         endpointPath: currentEntry().endpointPath,
       }),
   )
-  // 第三方模型 Tab 的统一「保存」：提供商 + 翻译通用设置一次写入，
-  // 随后自动测速（用户 2026-11-29 要求 2）。成功后关掉弹窗。
+  // 第三方模型 Tab 的统一「保存」：**先校验参数 → 再测速 → 测通了才落盘并退出**
+  // （用户 2026-12-12 要求：「第三方模型提供商，点击保存按钮，没有任何校验，直接就退出了」）。
+  //
+  // ⚠️ 2026-12-12（F-360）改动的三点：
+  //   ① **先校验**：`saveBuiltin()` 里新增模型目录 / API 密钥 / API 地址校验
+  //      （口径取原版必填字段 `background/ei.js` 的 `apiKey` / `model` 均
+  //      `required: true`）⇒ 不合法时**停在原地**并显示错误。
+  //   ② **再测速**：测速用**表单当前值**（`currentFormOverride`），
+  //      不是已落盘的旧配置 ⇒ 用户刚填的密钥 / 地址 / 模型立刻生效。
+  //   ③ **测通了才落盘并退出**：测速失败 ⇒ **不保存、不关弹窗**，
+  //      错误留在弹窗里让用户改（此前是「失败也 close()」⇒ 用户看不到原因）。
   el<HTMLButtonElement>('b-save').addEventListener('click', () => {
     void (async () => {
+      // ① 校验（不改动任何持久状态 ⇒ 失败即停）。
+      //    ⚠️ `validateBuiltinForm()` 返回的是**对象** `{ ok, ... }`
+      //    ⇒ 必须判 `!validation.ok`，不能判 `!validation`（对象恒为真）。
+      const validation = validateBuiltinForm()
+      if (!validation.ok) return
+      // ② 测速（用表单当前值）。
+      const serviceId = currentEntry().id
+      const passed = await testService(serviceId, bStatus, undefined, undefined, {
+        ...(currentFormOverride(serviceId) ?? {}),
+      })
+      if (!passed) return
+      // ③ 测通了才落盘。
       const ok = await saveBuiltin()
       if (!ok) return
       // 翻译通用设置保存失败 ⇒ 停在此处（不测速，避免「服务可用」盖掉真实错误）
       if (!(await saveAiSettings())) return
-      const serviceId = currentEntry().id
-      await testService(serviceId, bStatus)
       if (typeof svcEditor.close === 'function') svcEditor.close()
     })()
   })
@@ -8228,26 +8399,36 @@ function bindEvents(): void {
     loadBuiltinPanel()
     if (typeof svcEditor.close === 'function') svcEditor.close()
   })
-  bTest.addEventListener('click', () => void testService(currentEntry().id, bModelsHint))
+  // ⚠️ 2026-12-12（F-360）：测速用**表单当前值**（密钥 / 地址 / 模型），
+  //   否则用户刚填的东西不生效（F-327 的口径，目录分支此前漏了）。
+  bTest.addEventListener('click', () => {
+    const id = currentEntry().id
+    void testService(id, bModelsHint, undefined, undefined, {
+      ...(currentFormOverride(id) ?? {}),
+    })
+  })
 
   el<HTMLButtonElement>('c-add').addEventListener('click', () => addModelRow(cModels))
   // 自定义表单上的「测试服务」：测**正在编辑/新建**的提供商。
   // 已保存的提供商在下方列表里逐行有测试按钮（原版「每个服务卡片一个验证按钮」）。
+  //
+  // ⚠️ 2026-12-12（F-360）：此前新建态会**先落盘再测**
+  //   （`submitCustom()`）⇒ 用户只是「点一下测试」就多了一个空服务条目
+  //   （用户反馈的「新增一空白页面」）。
+  //   ⇒ 现在改为**不落盘**：测速用表单当前值，
+  //   background 用表单值临时构造 provider 来测（F-360 的 `service:test` 分支）。
   el<HTMLButtonElement>('c-test').addEventListener('click', () => {
-    const id = editingId ?? cId.value.trim()
-    if (!id) {
-      cError.textContent = t('ui_83e68c46')
-      return
-    }
-    // 新建态：先临时保存再测（service:test 走凭据存储的已存凭据）。
     void (async () => {
-      if (editingId === null) {
-        const created = await submitCustom()
-        if (!created) return
-        await testService(created, cStatus)
-        return
-      }
-      await testService(id, cStatus)
+      const validation = validateCustomForm()
+      if (!validation.ok) return
+      const id = validation.providerId
+      await testService(id, cStatus, undefined, undefined, {
+        apiUrl: validation.apiUrl,
+        apiProtocol: cProtocol.value,
+        ...(cKey.value.trim() ? { apiKey: cKey.value.trim() } : {}),
+        models: validation.models.map((m) => ({ modelId: m.modelId })),
+        ...(validation.defaultModelId ? { model: validation.defaultModelId } : {}),
+      })
     })()
   })
   el<HTMLButtonElement>('c-fetch').addEventListener(
@@ -8260,16 +8441,38 @@ function bindEvents(): void {
         apiKey: cKey.value.trim() || undefined,
       }),
   )
-  // 自定义模型 Tab 的统一「保存」：提供商 + 翻译通用设置一次写入，随后自动测速
-  // （用户 2026-11-29 要求 2：「保存时自动测速」）。
+  // 自定义模型 Tab 的统一「保存」：**先校验参数 → 再测速 → 测通了才落盘并退出**
+  // （用户 2026-12-12 要求：「自定义模型 API，点击保存按钮，首先要校验参数，
+  //   并且测试成功，然后直接退出」）。
+  //
+  // ⚠️ 2026-12-12（F-360）改动的三点：
+  //   ① **先校验**（`validateCustomForm()`）：Provider ID / API 地址 / 模型目录 /
+  //      API 密钥 —— 不合法时**停在原地**并显示错误，不落盘。
+  //   ② **再测速**：测速用**表单当前值**（`currentFormOverride`），
+  //      且**新建态尚未落盘** ⇒ background 用表单值临时构造 provider 来测
+  //      （`background/index.ts` 的 `service:test` 分支）。
+  //   ③ **测通了才落盘并退出**：测速失败 ⇒ **不保存、不关弹窗**，
+  //      错误留在弹窗里让用户改（此前是「失败也 close()」）。
   cSubmit.addEventListener('click', () => {
     void (async () => {
-      // submitCustom 成功时直接返回 providerId（它内部会 resetCustomForm 清空表单）
+      // ① 校验（不改动任何持久状态 ⇒ 失败即停）。
+      const validation = validateCustomForm()
+      if (!validation.ok) return
+      // ② 测速（用表单当前值；新建态用 providerId 当服务 id）。
+      const serviceId = validation.providerId
+      const passed = await testService(serviceId, cStatus, undefined, undefined, {
+        apiUrl: validation.apiUrl,
+        apiProtocol: cProtocol.value,
+        ...(cKey.value.trim() ? { apiKey: cKey.value.trim() } : {}),
+        models: validation.models.map((m) => ({ modelId: m.modelId })),
+        ...(validation.defaultModelId ? { model: validation.defaultModelId } : {}),
+      })
+      if (!passed) return
+      // ③ 测通了才落盘（`submitCustom()` 内部再校验一次 ⇒ 幂等）。
       const id = await submitCustom()
       if (!id) return
-      // 同上：AI 设置失败时不测速
+      // 同上：AI 设置失败时不退出（错误留在弹窗里）。
       if (!(await saveCustomAiSettings(id))) return
-      await testService(id, cStatus)
       // 保存成功后关闭弹窗；jsdom 等无 dialog 的环境安全退化（测试桩无 close）。
       if (typeof svcEditor.close === 'function') svcEditor.close()
     })()

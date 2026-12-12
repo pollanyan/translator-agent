@@ -13,6 +13,7 @@ import { after, before, describe, it } from 'node:test'
 import { aiCommonSettingsSchema } from '../../src/shared/schema/ai-common-settings.ts'
 import { parseUserSettings } from '../../src/shared/schema/user-settings.ts'
 import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
+import { fillCustomForm } from './service-form-helpers.ts'
 import { pickerValue } from './picker-helpers.ts'
 
 let installed: Installed
@@ -261,8 +262,9 @@ describe('AI 设置 / 常规设置 / 偏好设置', () => {
   })
 
   it('保存自定义模型：同样一次写入并自动测速', async () => {
-    ;(byId('c-id') as HTMLInputElement).value = 'acme'
-    ;(byId('c-url') as HTMLInputElement).value = 'https://api.example.com/v1'
+    // ⚠️ 2026-12-12（F-360）：保存 = 校验 → 测速 → 落盘 ⇒ 先把必填项摆好
+    //   （模型目录 + API 密钥；口径同原版 `apiKey` / `model` 的 `required: true`）。
+    await fillCustomForm(dom, { id: 'acme' })
     sent.length = 0
     await clickAndFlush('c-submit')
     assert.ok(sent.some((m) => m.type === 'service-ai-settings:set'))

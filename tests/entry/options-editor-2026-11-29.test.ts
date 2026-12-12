@@ -15,6 +15,7 @@ import { after, before, describe, it } from 'node:test'
 
 import { parseUserSettings } from '../../src/shared/schema/user-settings.ts'
 import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
+import { fillBuiltinForm } from './service-form-helpers.ts'
 
 let installed: Installed
 let dom: ReturnType<typeof installDom>
@@ -122,6 +123,9 @@ describe('要求 2 · 底部只有一套取消 / 保存', () => {
   })
 
   it('保存时自动测速（b-save 链路）', async () => {
+    // ⚠️ 2026-12-12（F-360）：保存 = 校验 → 测速 → 落盘 ⇒ 先把必填项摆好
+    //   （模型目录 + API 密钥；口径同原版 `apiKey` / `model` 的 `required: true`）。
+    await fillBuiltinForm(dom)
     sent.length = 0
     click('b-save')
     await flush(10)
@@ -176,6 +180,9 @@ describe('要求 5 · 翻译通用设置不再有「启用 AI 智能上下文」
   })
 
   it('保存时不再写 enableAiContext（避免与 popup 的统一开关争同一字段）', async () => {
+    // ⚠️ 2026-12-12（F-360）：保存 = 校验 → 测速 → 落盘 ⇒ 先把必填项摆好
+    //   （模型目录 + API 密钥；口径同原版 `apiKey` / `model` 的 `required: true`）。
+    await fillBuiltinForm(dom)
     sent.length = 0
     click('b-save')
     await flush(10)
@@ -237,6 +244,8 @@ describe('要求 7 · AI 批量模式统领系统提示词与用户提示词', (
     const mode = byId('a-batch-mode') as HTMLSelectElement
     mode.value = 'custom'
     mode.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    // ⚠️ 2026-12-12（F-360）：同上 —— 保存前先满足必填校验。
+    await fillBuiltinForm(dom)
     await flush(2)
     const recommended = document.querySelector(
       '#pane-catalog .ai-batch-group[data-batch-group="recommended"]',
@@ -260,6 +269,8 @@ describe('要求 7 · AI 批量模式统领系统提示词与用户提示词', (
     const mode = byId('a-batch-mode') as HTMLSelectElement
     mode.value = 'custom'
     mode.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    // ⚠️ 2026-12-12（F-360）：同上 —— 保存前先满足必填校验。
+    await fillBuiltinForm(dom)
     sent.length = 0
     click('b-save')
     await flush(10)

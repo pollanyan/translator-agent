@@ -374,6 +374,13 @@ export const messageSchema = z.discriminatedUnion('type', [
           model: z.string().optional(),
           apiKey: z.string().optional(),
           endpointPath: z.string().optional(),
+          /**
+           * ⚠️ 2026-12-12（F-360）：**模型目录**（表单里当前的模型列表）。
+           *   没有它，测速只能用**已落盘**的目录 ⇒ 新建态的表单
+           *   （模型还没保存）测速必然用不到用户刚填的模型。
+           *   元素形状与 `modelCatalogEntrySchema` 一致（`modelId` 必填）。
+           */
+          models: z.array(z.object({ modelId: z.string().min(1) }).loose()).optional(),
         })
         .optional(),
     }),

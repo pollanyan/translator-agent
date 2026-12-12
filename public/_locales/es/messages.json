@@ -132,10 +132,6 @@
     "message": "Continuous translation",
     "description": "连续翻译"
   },
-  "ui_08f4f39e": {
-    "message": "Created {1}",
-    "description": "已创建 $1"
-  },
   "ui_08fd6352": {
     "message": "Translate to {1}",
     "description": "翻译当前网页"
@@ -219,6 +215,10 @@
   "ui_1855fb69": {
     "message": "Max paragraphs per request in Compatible mode; 4 is the default and recommended value.",
     "description": "兼容模式每次请求的最大段落数，默认并建议使用 4"
+  },
+  "ui_18e32b07": {
+    "message": "Set shortcuts for translation display and full-page translation.",
+    "description": "设置译文显示、全文翻译快捷键"
   },
   "ui_1938bc68": {
     "message": "Extension version",
@@ -379,6 +379,10 @@
   "ui_291952a2": {
     "message": "Clear cache",
     "description": "清除缓存"
+  },
+  "ui_29428908": {
+    "message": "Set shortcuts for webpage translation.",
+    "description": "设置网页翻译的快捷操作"
   },
   "ui_2943955f": {
     "message": "Enable text selection translation",
@@ -1096,6 +1100,10 @@
     "message": "Entire webpage",
     "description": "网页全部区域"
   },
+  "ui_609eef8e": {
+    "message": "Please add at least one model.",
+    "description": "请至少添加一个模型。"
+  },
   "ui_60ba69ea": {
     "message": "Quick actions",
     "description": "便捷操作"
@@ -1208,6 +1216,18 @@
     "message": "Close search",
     "description": "关闭搜索"
   },
+  "ui_6d1a2b3c": {
+    "message": "Install translation strategies for different types of content. AI Experts do not store translation-service credentials.",
+    "description": "安装适合不同内容的翻译策略，或创建自己的 AI 专家。"
+  },
+  "ui_6d1a2b4d": {
+    "message": "Smart Selection is configured separately for each AI translation service. This page does not create a global default AI Expert.",
+    "description": "在插件控制面板选择“智能选择”后，可按网站自动使用已安装的专家。"
+  },
+  "ui_6d1a2b5e": {
+    "message": "Learn how to use AI experts",
+    "description": "了解用法"
+  },
   "ui_6d1e7b04": {
     "message": "Turning a service off removes it from the feature selector; the current default cannot be turned off",
     "description": "关闭后该服务不会出现在功能选择器中，当前默认服务不能直接关闭"
@@ -1291,10 +1311,6 @@
   "ui_75ae6a8a": {
     "message": "Display Name",
     "description": "显示名称"
-  },
-  "ui_18e32b07": {
-    "message": "Set shortcuts for translation display and full-page translation.",
-    "description": "设置译文显示、全文翻译快捷键"
   },
   "ui_775ea1f2": {
     "message": "长夜将至，我从今开始守望，至死方休。我将不娶妻、不封地、不生子。我将不戴宝冠，不争荣宠。我将尽忠职守，生死于斯。",
@@ -1876,6 +1892,34 @@
     "message": "AI Glossary",
     "description": "AI 术语库"
   },
+  "ui_a1e2b001": {
+    "message": "Install",
+    "description": "安装"
+  },
+  "ui_a1e2b002": {
+    "message": "Uninstall",
+    "description": "卸载"
+  },
+  "ui_a1e2b003": {
+    "message": "AI expert details",
+    "description": "AI 专家详情"
+  },
+  "ui_a1e2b004": {
+    "message": "Loading...",
+    "description": "加载中..."
+  },
+  "ui_a1e2b005": {
+    "message": "Failed to retrieve AI expert data, please check the network and try again.",
+    "description": "获取 AI 专家数据失败，请检查网络后重试"
+  },
+  "ui_a1e2b006": {
+    "message": "Operation failed, please check the network and try again.",
+    "description": "操作失败，请检查网络后重试"
+  },
+  "ui_a1e2b013": {
+    "message": "Close",
+    "description": "关闭"
+  },
   "ui_a2273ed2": {
     "message": "Triggered by click",
     "description": "点击触发"
@@ -1959,10 +2003,6 @@
   "ui_b048825b": {
     "message": "Translate the rest of the current page continuously.",
     "description": "连续翻译当前页面剩余内容。"
-  },
-  "ui_b05cbba3": {
-    "message": "Saved {1}",
-    "description": "已保存 $1"
   },
   "ui_b2597e0a": {
     "message": "Local configuration history",
@@ -2119,10 +2159,6 @@
   "ui_c55c42d1": {
     "message": "Search settings",
     "description": "搜索设置项"
-  },
-  "ui_29428908": {
-    "message": "Set shortcuts for webpage translation.",
-    "description": "设置网页翻译的快捷操作"
   },
   "ui_c62c7bc0": {
     "message": "Too many requests (429). Please try again later.",
@@ -2336,6 +2372,10 @@
     "message": "Translation scope",
     "description": "翻译范围"
   },
+  "ui_e561da9e": {
+    "message": "API key is required.",
+    "description": "API 密钥不能为空。"
+  },
   "ui_e5f6a7b8": {
     "message": "Keyboard Shortcuts",
     "description": "快捷键"
@@ -2527,45 +2567,5 @@
   "ui_popup_err_unreachable": {
     "message": "The content script is not responding. This page cannot be injected (browser internal page or restricted).",
     "description": "内容脚本未响应：该页面无法注入（浏览器内部页或权限受限）"
-  },
-  "ui_6d1a2b3c": {
-    "message": "Install translation strategies for different types of content. AI Experts do not store translation-service credentials.",
-    "description": "安装适合不同内容的翻译策略，或创建自己的 AI 专家。"
-  },
-  "ui_6d1a2b4d": {
-    "message": "Smart Selection is configured separately for each AI translation service. This page does not create a global default AI Expert.",
-    "description": "在插件控制面板选择“智能选择”后，可按网站自动使用已安装的专家。"
-  },
-  "ui_6d1a2b5e": {
-    "message": "Learn how to use AI experts",
-    "description": "了解用法"
-  },
-  "ui_a1e2b001": {
-    "message": "Install",
-    "description": "安装"
-  },
-  "ui_a1e2b002": {
-    "message": "Uninstall",
-    "description": "卸载"
-  },
-  "ui_a1e2b003": {
-    "message": "AI expert details",
-    "description": "AI 专家详情"
-  },
-  "ui_a1e2b004": {
-    "message": "Loading...",
-    "description": "加载中..."
-  },
-  "ui_a1e2b005": {
-    "message": "Failed to retrieve AI expert data, please check the network and try again.",
-    "description": "获取 AI 专家数据失败，请检查网络后重试"
-  },
-  "ui_a1e2b006": {
-    "message": "Operation failed, please check the network and try again.",
-    "description": "操作失败，请检查网络后重试"
-  },
-  "ui_a1e2b013": {
-    "message": "Close",
-    "description": "关闭"
   }
 }

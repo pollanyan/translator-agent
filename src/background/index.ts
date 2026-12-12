@@ -32,6 +32,8 @@ import { applyAssistantToServiceConfig } from '../shared/assistant-projection.ts
 import { applyAssistantMatchesPatch, mergeAssistantLists } from '../shared/schema/ai-assistant.ts'
 import { sortServicesByOrder } from '../shared/service-order.ts'
 import { listConfiguredServices, resolveService } from './services/resolver.ts'
+import { BUILTIN_PROVIDER_CATALOG } from '../shared/providers/catalog-data.ts'
+import type { CustomProvider } from '../shared/schema/custom-provider.ts'
 import type { ServiceConfig } from './services/base.ts'
 import { fetchProviderModels } from './provider-models.ts'
 import { syncProviderHeaderRules } from './request-headers.ts'
@@ -644,7 +646,36 @@ async function handleMessage(
               : {}),
             ...(formOverride.model ? { model: formOverride.model } : {}),
             ...(formOverride.endpointPath ? { endpointPath: formOverride.endpointPath } : {}),
+            ...(formOverride.models ? { models: formOverride.models } : {}),
           }
+        } else if (!BUILTIN_PROVIDER_CATALOG.some((p) => p.id === id)) {
+          // ⚠️ 2026-12-12（F-360）：**该 id 既不在已存的自定义提供商里、
+          //   也不在目录里** ⇒ 它是「新建态的自定义提供商」。
+          //   ⚠️ 判据必须是「**是否目录提供商**」，不能是「是否填了 apiUrl」——
+          //   目录提供商（OpenAI / Claude …）也允许改 API 地址，
+          //   按 apiUrl 判断会把它们误当成自定义 provider。
+          //   原版口径：保存前就要能验证「这套配置真的能用」
+          //   ⇒ 这里用**表单当前值**临时构造一个 provider，
+          //     让 `resolveService` 能解析出它 ⇒ 测速不必先落盘。
+          //   ⇒ 「先校验 → 再测速 → 测通了才保存并退出」才成立。
+          if (!formOverride.apiUrl) {
+            return fail(
+              'unsupported_service',
+              `服务不可用：${message.payload.serviceId} 未配置或不存在。`,
+            )
+          }
+          nextProviders.push({
+            providerId: id,
+            apiUrl: formOverride.apiUrl,
+            apiProtocol:
+              (formOverride.apiProtocol as CustomProvider['apiProtocol']) ??
+              'openai-chat-completions',
+            // ⚠️ `customProviderSchema` 的 `models` 带 `.default([])`
+            //   ⇒ 类型上是必填 ⇒ 临时 provider 也必须给（空目录）。
+            models: formOverride.models ?? [],
+            ...(formOverride.model ? { model: formOverride.model } : {}),
+            ...(formOverride.endpointPath ? { endpointPath: formOverride.endpointPath } : {}),
+          })
         } else {
           const base = baseCtx.builtinOverrides[id] ?? {}
           nextOverrides[id] = {
@@ -654,6 +685,7 @@ async function handleMessage(
               ? { apiProtocol: formOverride.apiProtocol as NonNullable<typeof base.apiProtocol> }
               : {}),
             ...(formOverride.model ? { model: formOverride.model } : {}),
+            ...(formOverride.models ? { models: formOverride.models } : {}),
           }
         }
         ctx = {

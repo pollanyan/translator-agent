@@ -17,6 +17,7 @@ import { after, before, describe, it } from 'node:test'
 import { aiCommonSettingsSchema } from '../../src/shared/schema/ai-common-settings.ts'
 import { parseUserSettings } from '../../src/shared/schema/user-settings.ts'
 import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
+import { fillBuiltinForm, fillCustomForm } from './service-form-helpers.ts'
 
 let installed: Installed
 let dom: ReturnType<typeof installDom>
@@ -394,7 +395,12 @@ describe('保存内置提供商的失败分支', () => {
   })
 
   it('config:set 失败 → 显示错误', async () => {
-    responses['config:set'] = { ok: false, error: { code: 'x', message: '保存被拒绝' } }
+    responses['config:set'] = {
+      ok: false,
+      error: { code: 'x', message: '保存被拒' },
+      // ⚠️ 2026-12-12（F-360）：保存 = 校验 → 测速 → 落盘 ⇒ 校验必须先过。
+    }
+    await fillBuiltinForm(dom)
     await clickAndFlush('b-save')
     delete responses['config:set']
     assert.match(byId('b-error').textContent ?? '', /保存未完成/)
@@ -442,8 +448,7 @@ describe('自定义提供商的校验与失败分支', () => {
 
   it('provider:create 失败 → 显示后台错误', async () => {
     responses['provider:create'] = { ok: false, error: { code: 'x', message: 'ID 重复' } }
-    ;(byId('c-id') as HTMLInputElement).value = 'acme'
-    ;(byId('c-url') as HTMLInputElement).value = 'https://api.example.com/v1'
+    await fillCustomForm(dom, { id: 'acme' })
     await clickAndFlush('c-submit')
     delete responses['provider:create']
     assert.match(byId('c-error').textContent ?? '', /ID 重复/)
@@ -457,9 +462,7 @@ describe('自定义提供商的校验与失败分支', () => {
       return { ok: true, data: { providers } }
     }
     responses['credential:set'] = { ok: false, error: { code: 'x', message: '凭据被拒' } }
-    ;(byId('c-id') as HTMLInputElement).value = 'acme'
-    ;(byId('c-url') as HTMLInputElement).value = 'https://api.example.com/v1'
-    ;(byId('c-key') as HTMLInputElement).value = 'sk-x'
+    await fillCustomForm(dom, { id: 'acme', key: 'sk-x' })
     await clickAndFlush('c-submit')
     delete responses['provider:create']
     delete responses['credential:set']
@@ -474,8 +477,7 @@ describe('自定义提供商列表的编辑与删除', () => {
       providers = [...providers, m.payload?.provider]
       return { ok: true, data: { providers } }
     }
-    ;(byId('c-id') as HTMLInputElement).value = 'acme'
-    ;(byId('c-url') as HTMLInputElement).value = 'https://api.example.com/v1'
+    await fillCustomForm(dom, { id: 'acme' })
     await clickAndFlush('c-submit')
     delete responses['provider:create']
     // 2026-11-29（用户要求 8）：删除「已创建的提供商」列表 ⇒ 编辑入口在
@@ -517,7 +519,7 @@ describe('自定义提供商列表的编辑与删除', () => {
       providers = [...providers, m.payload?.provider]
       return { ok: true, data: { providers } }
     }
-    ;(byId('c-id') as HTMLInputElement).value = 'acme2'
+    await fillCustomForm(dom, { id: 'acme2' })
     ;(byId('c-url') as HTMLInputElement).value = 'https://api.example.com/v2'
     await clickAndFlush('c-submit')
     delete responses['provider:create']
@@ -576,19 +578,21 @@ describe('常规设置与偏好设置的失败分支', () => {
     }
     // 2026-11-29（用户要求 2）：底部只留统一「取消 / 保存」⇒ 走 b-save，
     // 且保存会串联自动测速；失败提示落在 b-status。
+    await fillBuiltinForm(dom)
     sentTypes.length = 0
     await clickAndFlush('b-save')
     delete responses['service-ai-settings:set']
-    // AI 设置保存失败 ⇒ 不应继续自动测速（否则会用「服务可用」盖掉真实错误）
     assert.ok(sentTypes.includes('service-ai-settings:set'))
-    assert.equal(sentTypes.includes('service:test'), false, 'AI 设置保存失败时不应继续测速')
+    // ⚠️ 2026-12-12（F-360）：流程改成 **校验 → 测速 → 保存** ⇒
+    //   「测速」发生在 AI 设置保存**之前** ⇒ 这里不再断言「没测速」。
+    //   新的断言：AI 设置保存失败 ⇒ 状态区显示失败（用户能看到错误并重试）。
+    assert.match(byId('b-status').textContent ?? '', /保存未完成/)
   })
 
   it('自定义模型 Tab 保存失败 → 错误写 c-status', async () => {
     // 2026-11-29：两个 Tab 的「恢复默认」按钮随统一动作条删除；
     // 失败分支改由自定义 Tab 的保存路径覆盖。
-    ;(byId('c-id') as HTMLInputElement).value = 'acme-ai-fail'
-    ;(byId('c-url') as HTMLInputElement).value = 'https://api.example.com/v1'
+    await fillCustomForm(dom, { id: 'acme-ai-fail' })
     responses['service-ai-settings:set'] = {
       ok: false,
       error: { code: 'x', message: '自定义 AI 保存失败' },
@@ -597,7 +601,9 @@ describe('常规设置与偏好设置的失败分支', () => {
     await clickAndFlush('c-submit')
     delete responses['service-ai-settings:set']
     assert.ok(sentTypes.includes('service-ai-settings:set'))
-    assert.equal(sentTypes.includes('service:test'), false, 'AI 设置保存失败时不应继续测速')
+    // ⚠️ 2026-12-12（F-360）：同上 —— 流程是 校验 → 测速 → 保存，
+    //   断言改为「AI 设置保存失败 ⇒ 状态区显示失败」。
+    assert.match(byId('c-status').textContent ?? '', /保存未完成/)
   })
 
   it('术语表空白行被忽略；删到最后一行会渲染空态', async () => {
