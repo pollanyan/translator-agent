@@ -6677,3 +6677,142 @@ body.settings-v2-body
 body.settings-v2-body .settings-v2-panel[data-section][hidden] {
   display: none !important;
 }
+
+/*
+ * 服务配置抽屉的**服务头部与字段区**（2026-12-12 · F-363）。
+ *
+ * 原版证据（`options_v2.js` + `recovery-v1.35.4-unpack/original-1354/styles/options-v2.css`）：
+ * - `.service-setting-header`：`width: 100%; padding: 0 0 16px; border-bottom: 1px solid var(--settings-border);`
+ * - `.service-setting-header h3`：`max-width: 360px; font-size: 16px; font-weight: 700; line-height: 24px;`
+ * - `.service-setting-header-introduction`：`margin-top: 12px; color: var(--settings-muted); font-size: 12px; line-height: 18px;`
+ * - `.service-setting-footer`：`display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto;`
+ * - `.service-setting-drawer-heading`：`position: relative; width: 100%; margin-bottom: 16px;`
+ * - `.service-optional-fields` / `.service-field-copy` / `small`（12px/muted）。
+ *
+ * ⚠️ 原版是 React 渲染（类名在 `.settings-v2-service-editor-content` 下），
+ * 我方是手写 HTML（`dialog.svc-editor`）⇒ 作用域换成 `dialog.svc-editor`。
+ */
+dialog.svc-editor .service-setting-drawer-heading {
+  position: relative;
+  width: 100%;
+  margin-bottom: 16px;
+}
+
+dialog.svc-editor .service-setting-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 0 0 16px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--settings-border);
+}
+
+dialog.svc-editor .service-setting-identity {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+dialog.svc-editor .service-setting-identity img {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+dialog.svc-editor .service-setting-identity h3 {
+  max-width: 360px;
+  margin: 0;
+  overflow: hidden;
+  color: var(--settings-text);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+dialog.svc-editor .service-setting-footer {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+dialog.svc-editor .service-setting-header-introduction {
+  margin-top: 12px;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+dialog.svc-editor .service-optional-fields {
+  width: 100%;
+}
+
+dialog.svc-editor .service-field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 12px 0;
+}
+
+dialog.svc-editor .service-field-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: 500px;
+}
+
+dialog.svc-editor .service-field-copy span {
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+
+dialog.svc-editor .service-field-copy small {
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+/*
+ * 抽屉本体的**服务编辑器专属**覆盖（原版 `options-v2.css` 的
+ * `.settings-v2-service-editor .settings-v2-drawer-*` 规则）：
+ * - header：`padding: 32px 32px 24px; border-bottom: 0;`，`h2` = 18px/700/27px；
+ * - close：`top: 28px; right: 28px;`
+ * - body：`padding: 0 32px 32px;`（`.settings-v2-service-editor-body { padding: 0 }`
+ *   + `.settings-v2-service-editor-content { padding: 0 32px 32px }`）。
+ */
+dialog.svc-editor.settings-v2-drawer .settings-v2-drawer-header {
+  padding: 32px 32px 24px;
+  border-bottom: 0;
+}
+
+dialog.svc-editor.settings-v2-drawer .settings-v2-drawer-header h2 {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 27px;
+}
+
+dialog.svc-editor.settings-v2-drawer .settings-v2-drawer-close {
+  top: 28px;
+  right: 28px;
+}
+
+dialog.svc-editor.settings-v2-drawer .settings-v2-drawer-body {
+  padding: 0 32px 32px;
+}

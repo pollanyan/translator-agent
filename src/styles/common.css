@@ -260,6 +260,15 @@ button[hidden] {
 }
 
 /*
+ * ⚠️ 2026-12-12（F-363）：`<a>` 也需要同样的兜底 ——
+ * 抽屉里的「恢复为默认设置」是 `<a>`（原版 `VDe()` @4257229 就是 `<a>`），
+ * 而 `.service-setting-footer { display: flex }` 会盖掉 UA 的 `[hidden]`。
+ */
+a[hidden] {
+  display: none;
+}
+
+/*
  * ⚠️ 2026-12-09（F-344）：这些 legacy 悬停反馈**只给 popup**用。
  *
  * `options.html` 的 `<body>` 带 `settings-v2-body`，其按钮由 `options-modern.css`
@@ -778,17 +787,35 @@ dialog.svc-editor .field-action:hover {
 }
 
 /*
- * ⚠️ 2026-12-08（F-325）：免费引擎（谷歌 / 微软 / 免费聚合条目）的「配置」。
+ * ⚠️ 2026-12-08（F-325）：免费引擎（谷歌 / 微软）的「配置」。
  *
- * 原版这类服务的详情页头部照常（服务名 + 测速按钮 `BSt()`，
- * `entry.js:3890242`），但 `providers`/`explicitProps`/`optionalProps`
- * 全空 ⇒ `T=false` ⇒ **没有字段区**（`XDe` `entry.js:3876919`）。
- * 此前我们直接弹一行「无需配置」，与原版不符；现在打开编辑器并进入该模式：
- * 只显示标题与服务信息，隐藏两个配置 tab、字段区与底部动作条。
+ * 原版这类服务的详情页是**抽屉**（`e7e()` `entry.js:3897074` 的
+ * `layout:"drawer"`），内容 = 服务名 + 「点此测试服务」+ introduction 描述
+ * + 「启用富文本翻译」开关 + 「恢复为默认设置」。
+ *
+ * ⚠️ 2026-12-12（F-363）：**不再隐藏字段区** ——
+ * 原版免费引擎唯一的可配字段是「启用富文本翻译」
+ * （`qi.bing.allProps = [r$]`，`r$.name = "enableRichTranslate"`），
+ * 此前我方把它一并藏掉 ⇒ 用户没有任何可配项，与原版不符。
+ * ⇒ 只隐藏两个配置 tab（有 tab 按钮时），`#pane-free` 照常显示。
+ *
+ * ⚠️ 选择器层级：抽屉化后 tab 与 panel 都在 `.settings-v2-drawer-body` 内
+ * ⇒ 用 `>` 直系子级选择器不再成立，改用后代选择器。
  */
-dialog.svc-editor[data-mode='free'] > .tabs,
-dialog.svc-editor[data-mode='free'] > .panel {
+dialog.svc-editor[data-mode='free'] .tabs,
+dialog.svc-editor[data-mode='free'] .panel:not(#pane-free) {
   display: none;
+}
+
+/* 免费引擎面板（`#pane-free`）：introduction + 富文本开关 + 恢复默认。 */
+dialog.svc-editor .svc-free-intro {
+  margin: 0 0 16px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+dialog.svc-editor .svc-free-rich-row {
+  align-items: center;
 }
 
 /* 底部统一动作条（用户要求 2：只有一套取消 / 保存） */
@@ -840,24 +867,53 @@ dialog.svc-editor .model-actions .model-default[aria-pressed='true'] {
   color: var(--brand);
 }
 
-/* 编辑态容器（点「添加模型提供商」或某行「编辑」后展开） */
-/* 模型配置弹窗（2026-11-18 由内嵌面板改为原生 dialog）。
-   modern-web-guidance dialog：不设 display（否则覆盖 closed 状态），只在 [open] 时布局；
-   overscroll-behavior: contain 防止滚动传导到背后的设置页。 */
-dialog.svc-editor {
-  width: min(680px, calc(100vw - 32px));
-  max-height: min(84vh, 760px);
-  padding: 0 22px 22px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+/* 底部统一动作条（用户要求 2：只有一套取消 / 保存） */
+dialog.svc-editor .svc-editor-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  align-items: center;
+  margin-top: 16px;
+  padding: 14px 0 4px;
   background: var(--surface);
-  color: var(--text);
-  box-shadow: 0 20px 60px rgb(0 0 0 / 45%);
-  overflow-y: auto;
+  border-top: 1px solid var(--border);
 }
 
-dialog.svc-editor:modal {
-  overscroll-behavior: contain;
+/* 模型目录行的动作列（用户要求 9：删除前加「设为默认」） */
+dialog.svc-editor .model-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+dialog.svc-editor .model-actions .model-default[aria-pressed='true'] {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+/* 「+ 添加模型提供商」入口（DeepSeek 风格第一态 → 第二态） */
+.svc-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: 12px;
+  padding: 13px 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.svc-add:hover {
+  border-color: var(--brand);
+  color: var(--brand);
 }
 
 /*

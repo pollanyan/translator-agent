@@ -229,6 +229,17 @@
 | 状态   | `当前默认` / `已配置` / `未配置`                                   |
 | 操作   | `设为默认` / `配置` / `测速` / `删除` / `可见开关`                 |
 
+- **免费组只有两行**（2026-12-12 · F-363，用户要求
+  「把这个多余的免费翻译服务这一行删除，免费翻译保留微软与谷歌就行了」）：
+  **谷歌翻译 / 微软翻译**。
+  - ⚠️ 原版**没有**「免费翻译服务」行（真机 dump：原版「免费用户」组 = 2 行）。
+  - 原版**确实有** `free-model` 这个服务（`default_config.json`：
+    `{"type":"free-model","group":"free","visible":true,...}`），
+    但它被 `Fa()` 的 `l.filter(u=>Qv(i,u)?!1:...)` **过滤出列表**
+    （`Qv()` = `e.isFreeModelMode ? $J(t,...) : t===jt` ⇒ 非免费模型模式下剔除）。
+  - 我方此前的「免费翻译服务」行 id 取「当前首选免费引擎」（bing / google）
+    ⇒ **与下面两行重复**，且名字恒定 ⇒ 用户看到「点设为默认会切换它指向谁」的怪现象。
+    ⇒ **已删除**。
 - 「设为默认」写入 `settings.translationService`，popup 下拉与之同步。
 - 「测速」（2026-11-30 由「检测连通」改名，原「测试服务」）走**与整页翻译完全相同**的
   解析 → 凭据注入 → 限流 → 响应解析链路，返回译文示例（成功）或明确错误（失败）。
@@ -236,11 +247,43 @@
     **不得**读其它服务的表单状态。原版证据：`options_v2.js` 的 `_0()`（@4206121）
     第一句 `if(!n) throw new Error("serviceItem is undefined")`
     ⇒ 测速只认该服务项自己的 `config`。
-  - ⚠️ 与**「配置模型」弹窗内**的测速**功能一致**（同一条 `service:test` 消息、
+  - ⚠️ 与**「配置模型」抽屉内**的测速**功能一致**（同一条 `service:test` 消息、
     同一个 background handler、同一条最小翻译请求），**差别只在输入**：
-    弹窗里改的值**还没落盘** ⇒ 弹窗内测速用**表单当前值**；
+    抽屉里改的值**还没落盘** ⇒ 抽屉内测速用**表单当前值**；
     列表行测速用**已落盘值**（列表行所在的服务就是那一个）。
-- 「配置」打开**编辑模型弹窗**（DESIGN §12.4.0u）。
+- 「配置」打开**服务配置抽屉**（DESIGN §12.4.0u）。
+  - ⚠️ 形态 = **右侧抽屉**（2026-12-12 · F-363，用户要求「打开的界面与原插件一致」）。
+    原版证据：`options_v2.js` 的 `e7e()`（@4282900）用 `Kn()`（@2379374）渲染
+    —— `dialog.settings-v2-drawer` > `.settings-v2-drawer-mask` +
+    `.settings-v2-drawer-content-wrapper` > `.settings-v2-drawer-panel` >
+    `header.settings-v2-drawer-header` + `.settings-v2-drawer-body`。
+    CSS：`options-v2.css` 的 `.settings-v2-drawer-panel`（右侧滑出，宽
+    `min(800px, 100vw)`，`translateX(100%)` → `.is-open` 时 `translateX(0)`）。
+  - 抽屉**标题恒为「翻译服务配置」**（`settingsV2.services.editorTitle`）；
+    **服务名在正文里**（`BSt()` 的 `<h3>`），下面跟
+    **服务描述**（`.service-setting-header-introduction` =
+    `translationServices.<type>.introduction`）。
+  - **免费引擎（谷歌 / 微软）的抽屉内容**（唯一可配字段 = 富文本开关）：
+    | 元素                                            | 原版证据                                                                                                                                                            |
+    | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | 「点此测试服务」按钮                            | `BSt()` 的 `service-setting-verify-button`                                                                                                                          |
+    | 「恢复为默认设置」`<a>`                         | `VDe()`（@4257229），**免费引擎也显示**                                                                                                                             |
+    | 「启用富文本翻译」开关（`role="switch"`）+ 说明 | `qi.bing.allProps = [r$]`，`r$` = `enableRichTranslate`（`default: true`）                                                                                          |
+    | 服务描述                                        | `translationServices.bing.introduction` =「Edge 浏览器默认的翻译服务，支持多种语言的翻译。」/ `google` =「Chrome 浏览器默认的翻译服务，在免费翻译服务中表现较好。」 |
+  - ⚠️ **免费引擎的「恢复为默认设置」**：原版 `VDe()` 对非 custom 组是 `b = {}`
+    ⇒ **清空**该服务的用户覆盖 ⇒ 我方 = 删除 `serviceRichTranslate[id]` 键
+    ⇒ 回到出厂值 `true`。点击先弹两键确认框，文案
+    「确认要恢复该翻译服务为默认设置吗？（仅重置当前翻译服务的设置）」
+    （原版 `confirmResetToDefaultSettings`）。
+  - ⚠️ **大模型服务的「恢复为默认设置」本轮未实现**（清空逻辑与「保存」路径耦合）
+    ⇒ 按钮**隐藏**，不留死控件。
+- **服务级「启用富文本翻译」**（2026-12-12 · F-363）：
+  原版 `translationServices.<id>.enableRichTranslate` ⇒ 我方存 `settings.serviceRichTranslate`
+  （服务 id → boolean，**缺省 = 不覆盖** ⇒ 用服务出厂值）。
+  ⚠️ 关闭后 `wc()` 判定（`computeRichConfig`）⇒ `htmlForm = false`
+  ⇒ 该服务的翻译请求**改走文本形态**（不再保留链接与样式）。
+  ⚠️ 原版取值随翻译模式变化（双语取 `dualEnableRichTranslate ?? enableRichTranslate`），
+  我方**只存 `enableRichTranslate`** ⇒ 简化，见 ALIGNMENT F-363。
 - 「删除」入口**只在服务列表行**；**当前默认的模型不可删除**（按钮禁用）。
   自定义模型 ⇒ `provider:delete`（连凭据）；内置目录提供商 ⇒ 清覆盖 + 删凭据。
   - ⚠️ **删除前必须确认**（2026-12-12 · F-362，用户要求「缺少删除确认」）——
@@ -751,7 +794,7 @@ https://en.wikipedia.org/wiki/Translation
 > | 4 网址 × 4 组合完成整页翻译 | ✅ Edge 16/16 · Chrome 15/16                | **Edge 16/16 全绿**（2026-12-06 复采，含修好结构可比性门后的重采）；Chrome **15/16** —— 唯一未过的 `P4-C1` 经逐条核对是**维基捐赠横幅的动态插入差异**（两侧采集相隔 79 秒，`visible` 1175 vs 1143），非产品缺陷；且品牌版 Chrome 禁止加载未打包扩展（CLAUDE.md 已记录），**该组无法重采**。详见 ALIGNMENT v0.0.261                                                                         |
 > | 对比测试达到验收阈值        | ✅ **31/32 可确认达标**（1 组采集环境受限） | 详见下方「对比测试达标口径」。F-033 修好 P4-C3；Edge P4-C4 旧 ❌ 定案为**原版侧采集态波动**（F-034 降级态把 32 个标题元素从 DOM 摘掉，违反 DESIGN §8.1），按既有「不可比即重采」口径重采后全维度 0。阈值/归一化/比较器均未改（F-029）                                                                                                                                                      |
 > | 配置保真度                  | ✅                                          | `npm run verify:config`（181 项已声明比对、808 条规则、7 个提示词逐字、占位符全集、schema 可解析；未登记 0）                                                                                                                                                                                                                                                                               |
-> | 单测与 E2E                  | ✅ 单测 · ⚠️ E2E 环境受限                   | `npm run check` **2888/2888**（**13 步**门禁，2026-12-11 · v0.0.430）；`npm run test:performance` **4/4**、夹具 9/9。`npm run test:e2e` 真浏览器 **50/50** 是 2026-12 之前的结论 —— **本机品牌版浏览器禁止 `--load-extension`**（穷举确证，见 ALIGNMENT F-267），故 e2e 无法在本环境复跑；其等价覆盖由 3 组单测承担（`site-rules-*realdata` / `prefilter-parity` / `html-sanitize-xss`）。 |
+> | 单测与 E2E                  | ✅ 单测 · ⚠️ E2E 环境受限                   | `npm run check` **2899/2899**（**13 步**门禁，2026-12-11 · v0.0.430）；`npm run test:performance` **4/4**、夹具 9/9。`npm run test:e2e` 真浏览器 **50/50** 是 2026-12 之前的结论 —— **本机品牌版浏览器禁止 `--load-extension`**（穷举确证，见 ALIGNMENT F-267），故 e2e 无法在本环境复跑；其等价覆盖由 3 组单测承担（`site-rules-*realdata` / `prefilter-parity` / `html-sanitize-xss`）。 |
 > | Edge + Chrome 双浏览器      | ⚠️ Edge 16/16 · Chrome 15/16                | Edge 非接管全自动（全绿）；Chrome 人工加载 + `--attach` 采到 **15/16** —— 剩余 1 组是动态横幅差异且无法重采（品牌版限制）。**产品侧无缺陷**，见 v0.0.261                                                                                                                                                                                                                                   |
 > | 首屏翻译性能门槛            | ✅ 已实测                                   | ≤3 s（≤50 段）/ ≤30 s（1000 段）/ ≤500 ms（滚动）；2026-12-02 复测 3 次取中位数 **210 / 382 / 271 ms** 全绿（前一版 214/322/259 是旧基线）。详见 `docs/process/reports/PERFORMANCE-REPORT.md`                                                                                                                                                                                              |
 > | 无遥测 / 数据外发边界       | ✅                                          | `src/` 全量检索无 analytics / telemetry / sentry；密钥只存 `chrome.storage.local` 且不回显                                                                                                                                                                                                                                                                                                 |

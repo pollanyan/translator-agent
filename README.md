@@ -157,7 +157,7 @@ npm run coverage              # 带覆盖率的单测
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`（watch 模式自动重建）                                                                             |
 | `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文的 `tsc --noEmit`                                                                         |
-| `npm test`                                       | `node --test "tests/**/*.test.ts"`，2888 个单测                                                                          |
+| `npm test`                                       | `node --test "tests/**/*.test.ts"`，2899 个单测                                                                          |
 | `npm run check`                                  | **十三步**门禁（lint / format / 两套 tsc / test / 配置 / 清单 / 文案 / 文案保真 / 代码保真 / UI 控件 / 快照 / 文档事实） |
 | `npm run verify:config`                          | 配置字段与默认值校验（181 项声明）                                                                                       |
 | `npm run verify:parity`                          | 代码接线诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）                                                                |
@@ -239,7 +239,7 @@ src/
 
 | 项              | 结果                                                                                                                                                   |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run check` | ✅ **2888 / 2888** 单测（13 步门禁：lint / format / 两套 tsc / test / 配置 / **清单合法性** / 文案 / 文案保真 / 代码保真 / UI 控件 / 快照 / 文档事实） |
+| `npm run check` | ✅ **2899 / 2899** 单测（13 步门禁：lint / format / 两套 tsc / test / 配置 / **清单合法性** / 文案 / 文案保真 / 代码保真 / UI 控件 / 快照 / 文档事实） |
 | 性能门槛        | ✅ 4 / 4（**210 / 382 / 271 ms**，见 `docs/process/reports/PERFORMANCE-REPORT.md`）                                                                    |
 | UI 冒烟         | ✅ options **25/25** + popup **12/12**（含 11 个路由的重复渲染扫描）                                                                                   |
 | 真浏览器 e2e    | ⚠️ 本机品牌版浏览器禁止 `--load-extension`（ALIGNMENT F-267）；等价覆盖由 6 组单测承担                                                                 |

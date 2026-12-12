@@ -241,14 +241,15 @@ describe('服务分组（用户 2026-11-27 裁决：免费 / 大模型）', () =
     }
     // 顺序按 `defaultTranslationServicesOrder`（原版口径），不比顺序。
     // ⚠️ `Array.sort()` 对中文按**码点**排 ⇒ 「微」U+5FAE < 「谷」U+8C37。
-    // v0.0.150：原版「免费用户」组是 **3 行** —— 首行「免费翻译服务」
-    // （`settingsV2.services.freeTranslationModel`，`entry.js:125968`，代表
-    // free 聚合条目）+ 谷歌 + 微软，实测原版 `230 = 36 + 3×64 + 2`。
-    assert.deepEqual([...(groups.get('免费') ?? [])].sort(), [
-      '免费翻译服务',
-      '微软翻译',
-      '谷歌翻译',
-    ])
+    //
+    // ⚠️ 2026-12-12（F-363）：原版「免费用户」组**只有 2 行** ——
+    //   「免费翻译服务」聚合行**已删除**（用户要求
+    //   「把这个多余的免费翻译服务这一行删除，免费翻译保留微软与谷歌就行了」）。
+    //   原版证据：`Fa()` 的 `l.filter(u=>Qv(i,u)?!1:...)` 把 `free-model` 过滤出列表
+    //   （`Qv()` = `e.isFreeModelMode ? $J(t,...) : t===jt`）；
+    //   真机 dump（`tools/probe-service-list-rows.mjs original`）也确认是 2 行。
+    //   ⇒ 旧断言（3 行，含「免费翻译服务」）**已随行为变更作废**。
+    assert.deepEqual([...(groups.get('免费') ?? [])].sort(), ['微软翻译', '谷歌翻译'])
   })
 })
 

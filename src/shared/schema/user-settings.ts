@@ -1890,6 +1890,28 @@ export const userSettingsSchema = z.looseObject({
   hiddenServices: z.array(z.string()).default([]),
 
   /**
+   * **服务级「启用富文本翻译」覆盖**（原版 `translationServices.<id>.enableRichTranslate`）。
+   *
+   * 原版证据：`options_v2.js` 的服务定义表（`qi`）——
+   * ```js
+   * qi={bing:{name:"微软翻译",homepage:"https://www.bing.com/translator",allProps:[r$]},
+   *     google:{name:"Google",homepage:"https://translate.google.com/",allProps:[r$]}, ...}
+   * r$={name:"enableRichTranslate",labelKey:"field.enableRichTranslate",
+   *     descriptionKey:"description.enableRichTranslate",required:!1,
+   *     type:"boolean",default:!0,optional:!0}
+   * ```
+   * ⇒ **免费引擎（bing / google）唯一的可配字段就是它**（`allProps:[r$]`），
+   *   出厂 `true`，写 `translationServices.<id>.enableRichTranslate`。
+   *
+   * ⚠️ 本项目把它放在**用户设置**里（不混进服务定义），键 = 服务 id，
+   * 值 = 用户是否启用富文本翻译。**缺省 = 不覆盖** ⇒ 用服务出厂值
+   * （bing / google 均 `true`，见 `registry.ts` 的 `FREE_SERVICE_CONFIGS`）。
+   * ⚠️ 键存在且为 `false` ⇒ **关闭**该服务的富文本翻译
+   * （原版 `wc()` 的 `o.enableRichTranslate` 判据，见 `registry.ts`）。
+   */
+  serviceRichTranslate: z.record(z.string(), z.boolean()).default({}),
+
+  /**
    * **已安装 AI 专家**（原版 localConfig 的 `aiAssistants`）。
    *
    * 证据：`options_v2.js` `P7e()` @4325921 —— 安装时把**完整专家对象**（远端

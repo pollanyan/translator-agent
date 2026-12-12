@@ -1334,6 +1334,41 @@ async function setServiceVisible(serviceId: string, visible: boolean): Promise<v
 }
 
 /**
+ * 设置某个服务的「启用富文本翻译」（2026-12-12 · F-363）。
+ *
+ * 原版证据：`translationServices.<id>.enableRichTranslate`
+ * —— 免费引擎（bing / google）唯一的可配字段（`qi.bing.allProps = [r$]`）；
+ * 写路径是 `setSettings({ translationServices: { [id]: { enableRichTranslate } } })`。
+ *
+ * ⚠️ 本项目存在用户设置 `serviceRichTranslate`（服务 id → boolean），
+ * **缺省 = 不覆盖**（用服务出厂值）。
+ *
+ * @param value `undefined` ⇒ **删除**该服务的覆盖（= 原版「恢复为默认设置」
+ *   的 `b = {}`：把 `translationServices[id]` 的用户配置清空，回到出厂值）。
+ */
+async function setServiceRichTranslate(
+  serviceId: string,
+  value: boolean | undefined,
+): Promise<void> {
+  const next = { ...serviceRichTranslate }
+  if (value === undefined) delete next[serviceId]
+  else next[serviceId] = value
+  const response = await send({
+    type: 'config:set',
+    payload: { patch: { serviceRichTranslate: next } },
+  })
+  if (!response.ok) {
+    svcStatus.textContent = t('ui_e9ddd7c3')
+    svcStatus.classList.add('error')
+    return
+  }
+  for (const key of Object.keys(serviceRichTranslate)) delete serviceRichTranslate[key]
+  Object.assign(serviceRichTranslate, next)
+  svcStatus.classList.remove('error')
+  svcStatus.textContent = ''
+}
+
+/**
  * 翻译服务列表（2026-11-14 按原版 `options/entry.js` 的
  * `translation-service-list` 复刻）。
  *
@@ -1365,6 +1400,17 @@ let currentTranslationService = 'bing'
  * —— 关闭后该服务不再出现在 popup 的服务下拉 / 功能选择器。
  */
 const hiddenServiceIds = new Set<string>()
+
+/**
+ * **服务级「启用富文本翻译」覆盖**（2026-12-12 · F-363）。
+ *
+ * 原版证据：`translationServices.<id>.enableRichTranslate`
+ * （`options_v2.js` 的 `qi.bing.allProps = [r$]`，`r$.name = "enableRichTranslate"`）
+ * —— 免费引擎（bing / google）**唯一的可配字段**。
+ *
+ * ⚠️ **缺省 = 不覆盖**（用服务出厂值，bing / google 均 `true`）。
+ */
+const serviceRichTranslate: Record<string, boolean> = {}
 
 /**
  * **各服务的测速结果**（2026-11-27 新增）。
@@ -1460,38 +1506,25 @@ function collectServiceRows(): ServiceRow[] {
   // 免费引擎 id（`src/background/services/resolver.ts` 的 `listConfiguredServices`
   // 里前两个：google / bing）—— 它们的 group 是 'free'。
   const FREE_ENGINE_IDS = new Set(['google', 'bing'])
-  // ⚠️ v0.0.150：原版「免费用户」组的**首行**是「免费翻译服务」
-  // （`settingsV2.services.freeTranslationModel`，`entry.js:125968`），
-  // 代表 `jt` 这个「免费引擎」聚合条目 —— 它排在 google / bing 之前，
-  // 单独占 64px（实测原版免费组 230 = 36 summary + 3×64 + 2）。
-  // 此前我方只渲染 google / bing 两行 ⇒ 190（少一行）。
-  const FREE_AGGREGATE_ID = 'free-translation-service'
+  // ⚠️ 2026-12-12（F-363）：**删除「免费翻译服务」聚合行**。
+  //
+  //   原版证据：
+  //   ① 原版免费组**只有 2 行**（谷歌翻译 / 微软翻译）——
+  //      真机 dump（`tools/probe-service-list-rows.mjs original`）：
+  //      `免费用户` 组 = 谷歌翻译 / 微软翻译，**没有**「免费翻译服务」行。
+  //   ② 原版**确实有** `free-model` 这个服务（`default_config.json`：
+  //      `{"type":"free-model","group":"free","visible":true,...}`），
+  //      但它被 `Fa()` 的 `l.filter(u=>Qv(i,u)?!1:...)` **过滤出列表** ——
+  //      `Qv()` = `e.isFreeModelMode ? $J(t,...) : t===jt`
+  //      ⇒ 非免费模型模式下 `free-model` 一律被剔除（`options_v2.js` @938611）。
+  //   ③ 此前我方那行的 id 取「当前首选免费引擎」（bing / google），
+  //      **与下面两行重复**，且名字恒为「免费翻译服务」
+  //      ⇒ 用户看到「点『设为默认』会切换它指向谁」的怪现象。
+  //
+  //   ⇒ 免费组就是「谷歌翻译 + 微软翻译」两行，与原版一致。
   const rows: ServiceRow[] = []
-  let preferredFreeEngine = FREE_AGGREGATE_ID
   if (configuredServices.length > 0) {
-    // 免费聚合条目永远在「免费」组第一位（原版 `jt`）。
-    if (configuredServices.some((s) => FREE_ENGINE_IDS.has(s.id))) {
-      // 聚合行代表**当前默认免费引擎**（原版 `jt` 把 free 组收敛成一个条目
-      // 供场景分配选择）。为让它「设为默认 / 测速」真的可用，id 取
-      // 当前首选免费引擎（出厂 `bing`），而不是一个虚构 id。
-      const freeIds = configuredServices.map((s) => s.id).filter((id) => FREE_ENGINE_IDS.has(id))
-      const preferred = freeIds.includes(currentTranslationService)
-        ? currentTranslationService
-        : (freeIds[0] ?? FREE_AGGREGATE_ID)
-      preferredFreeEngine = preferred
-      rows.push({
-        id: preferred,
-        name: t('ui_5454fea0'),
-        kind: 'free',
-        configured: true,
-      })
-    }
     for (const s of configuredServices) {
-      // 聚合行已代表首选免费引擎 ⇒ 不再重复列同一 id。
-      // ⚠️ 原版免费组是 **3 行**（免费翻译服务 + 谷歌 + 微软，
-      // 实测 `230 = 36 summary + 3×64 + 2`）⇒ 聚合行是**独立条目**，
-      // 不替代任何具体引擎，两个免费引擎都要照常列出。
-      void preferredFreeEngine
       rows.push({
         id: s.id,
         name: s.name || s.id,
@@ -1678,9 +1711,10 @@ function renderServiceList(currentService: string): void {
       const visibleInput = document.createElement('input')
       visibleInput.type = 'checkbox'
       visibleInput.checked = !hiddenServiceIds.has(row.id)
-      // 聚合行（「免费翻译服务」）代表**默认免费引擎**，关掉它等于关默认服务
-      // ⇒ 与「当前默认服务」同样禁用（原版该条目也是 `jt`，不是可选隐藏项）。
-      visibleInput.disabled = row.id === currentService || row.name === t('ui_5454fea0')
+      // ⚠️ 2026-12-12（F-363）：「免费翻译服务」聚合行已删除 ⇒
+      //   不再需要「聚合行不可隐藏」的特殊判定（原版该条目是 `free-model`，
+      //   而 `free-model` 根本不在列表里）。
+      visibleInput.disabled = row.id === currentService
       visibleInput.addEventListener('change', () => {
         void setServiceVisible(row.id, visibleInput.checked)
       })
@@ -3754,8 +3788,30 @@ function openServiceDialog(): void {
   // jsdom 等环境的 dialog 桩没有 showModal/open ⇒ 安全退化（仅真浏览器生效弹窗）。
   if (typeof svcEditor.showModal !== 'function') return
   if (!svcEditor.open) svcEditor.showModal()
+  // ⚠️ 2026-12-12（F-363）：抽屉的**打开态**靠 `.is-open` 类
+  // （原版 `Kn()` @2379374 的 React 状态：`.settings-v2-drawer.is-open`
+  // ⇒ 面板 `translateX(0)` + 遮罩 `opacity: 1`）。
+  // 我方没有 React 状态机 ⇒ 打开时加类、关闭时移除。
+  svcEditor.classList.add('is-open')
 }
 const svcAddButton = el<HTMLButtonElement>('svc-add')
+
+/**
+ * 免费引擎（bing / google）的说明文案与出厂富文本值。
+ *
+ * 原版证据（`options_v2.js`）：
+ *  - introduction 走 i18n 键 `translationServices.<type>.introduction`：
+ *    - bing = 「Edge 浏览器默认的翻译服务，支持多种语言的翻译。」
+ *    - google = 「Chrome 浏览器默认的翻译服务，在免费翻译服务中表现较好。」
+ *    （`JC()` @4260327 组装：`` `translationServices.${t?.type}.introduction` ``）
+ *  - 富文本出厂值：`r$` 的 `default: !0` ⇒ **默认开**。
+ */
+const FREE_ENGINE_INTRO: Record<string, string> = {
+  bing: 'ui_20a94911',
+  google: 'ui_53eb4049',
+}
+/** 免费引擎「启用富文本翻译」的出厂值（原版 `r$.default = true`）。 */
+const FREE_ENGINE_RICH_DEFAULT = true
 
 /**
  * 打开「配置模型」表单（新增与修改共用；DeepSeek 第二步）。
@@ -3780,33 +3836,88 @@ function openServiceEditor(row: ServiceRow): void {
   // 分组只有「免费」/「大模型」，`kind` 不再区分目录提供商与自定义提供商）。
   const provider = customProviders.find((p) => p.providerId === row.id)
   const isFreeEngine = row.kind === 'free'
+  // ⚠️ 2026-12-12（F-363）：抽屉头部（服务名 + 描述）**所有服务都要填**
+  //   （原版 `BSt()`：`<h3>` = 服务名，`.service-setting-header-introduction`
+  //   = introduction 描述）。抽屉**标题**恒为「翻译服务配置」。
+  const editorTitle = document.getElementById('svc-editor-title')
+  if (editorTitle) editorTitle.textContent = t('ui_9233c0f8')
+  const editorName = document.getElementById('svc-editor-name')
+  if (editorName) editorName.textContent = row.name
+  const editorIntro = document.getElementById('svc-editor-intro')
+  if (editorIntro) {
+    const key = isFreeEngine ? FREE_ENGINE_INTRO[row.id] : undefined
+    editorIntro.textContent = key ? t(key) : ''
+    editorIntro.hidden = !key
+  }
   if (isFreeEngine) {
-    // ⚠️ 2026-12-08（F-325）：原版免费引擎的详情页**头部照常**（服务名 +
-    //   测速按钮，`BSt()` `entry.js:3890242`），只是没有字段区（`T=false`）。
-    //   ⇒ 这里把标题改成本服务名、隐藏两个配置 tab 与字段区 —— 用户看到的
-    //   是「谷歌翻译 / 测速」而不是「配置模型 / 上一个提供商的密钥框」。
-    const title = document.getElementById('svc-editor-title')
-    if (title) title.textContent = row.name
+    // ⚠️ 2026-12-12（F-363）：原版免费引擎的详情页是**抽屉**，含
+    //   ① 标题「翻译服务配置」（`e7e()` @4282900 的 `settingsV2.services.editorTitle`）
+    //      **不是**服务名 —— 服务名在抽屉**正文里**（`BSt()` 的 `<h3>`）；
+    //   ② 服务名（微软翻译 / 谷歌翻译）；
+    //   ③ 「点此测试服务」按钮（`verifyService`，`BSt()` 的
+    //      `service-setting-verify-button`）；
+    //   ④ introduction 描述（`JC()` @4260327 组装
+    //      `translationServices.<type>.introduction`）；
+    //   ⑤ 「启用富文本翻译」开关 + 说明（免费引擎唯一的可配字段，
+    //      `qi.bing.allProps = [r$]`，`r$` = `enableRichTranslate`）。
+    //   真机 DOM 快照（`tools/probe-editor-dom.mjs original`）逐项对上。
     svcEditor.dataset.mode = 'free'
-    // 头部的「测速」按原版 `BSt()` 出现（免费引擎没有字段区，这是唯一动作）。
+    // 头部的「点此测试服务」按原版 `BSt()` 出现。
     const verify = document.getElementById('svc-editor-verify') as HTMLButtonElement | null
     if (verify) {
       verify.hidden = false
       verify.onclick = () => void testService(row.id, svcStatus, undefined, undefined, undefined)
     }
-  } else {
-    const title = document.getElementById('svc-editor-title')
-    if (title) title.textContent = t('ui_b4c5d6e7')
+    // 「恢复为默认设置」（原版 `VDe()` @4257229）：
+    //   - 免费引擎**显示**（原版 DOM 快照确认：`<a>恢复为默认设置</a>` 可见）；
+    //   - 非 custom 组点击 ⇒ 把该服务的用户覆盖**清空**（`b = {}`）⇒ 回到出厂值；
+    //   - custom 组 ⇒ 只保留 `["type","name","extends","apiUrl","APIKEY"]`。
+    //   本项目免费引擎唯一的用户覆盖就是「启用富文本翻译」⇒ 清空即可回出厂 `true`。
+    const reset = document.getElementById('svc-editor-reset') as HTMLAnchorElement | null
+    if (reset) {
+      reset.hidden = false
+      reset.onclick = (event) => {
+        event.preventDefault()
+        void confirmDialog(t('ui_2d6227b4'), t('ui_64d8cb5b'), t('ui_4d0b4688')).then((ok) => {
+          if (!ok) return
+          // ⚠️ 原版 `VDe()` 对非 custom 组是 `b = {}` ⇒ **清空**该服务的
+          //   用户覆盖（不是写一个值）⇒ 我方传 `undefined` = 删除该键。
+          void setServiceRichTranslate(row.id, undefined).then(() => {
+            const rich = document.getElementById('free-rich') as HTMLInputElement | null
+            if (rich) rich.checked = FREE_ENGINE_RICH_DEFAULT
+          })
+        })
+      }
+    }
+    const rich = document.getElementById('free-rich') as HTMLInputElement | null
+    if (rich) {
+      rich.checked = serviceRichTranslate[row.id] ?? FREE_ENGINE_RICH_DEFAULT
+      rich.onchange = () => {
+        void setServiceRichTranslate(row.id, rich.checked)
+      }
+    }
+    // ⚠️ 免费引擎走**专用面板**（没有 tab 按钮）⇒ `activateTab('pane-free')`
+    //   会把两个配置 tab 都置为非激活，正好符合原版「无页签」。
+    activateTab('pane-free')
+    return
+  }
+  {
     delete svcEditor.dataset.mode
     const verify = document.getElementById('svc-editor-verify') as HTMLButtonElement | null
     if (verify) {
       verify.hidden = true
       verify.onclick = null
     }
-  }
-  if (isFreeEngine) {
-    activateTab('pane-catalog')
-    return
+    // ⚠️ 2026-12-12（F-363）：「恢复为默认设置」本轮**只对免费引擎**实现
+    //   （原版 `VDe()` 对所有服务都有，但它清的是 `translationServices[id]` 的
+    //   全部用户覆盖；我方大模型的用户覆盖在 `builtinProviderOverrides[id]`
+    //   里，清空逻辑与「保存」路径耦合，**另开一轮**做）。
+    //   ⇒ 大模型分支先隐藏，避免留下点了没反应的**死控件**。
+    const reset = document.getElementById('svc-editor-reset') as HTMLAnchorElement | null
+    if (reset) {
+      reset.hidden = true
+      reset.onclick = null
+    }
   }
   if (provider) {
     // ⚠️ 2026-12-08（F-326）：用户要求「点配置默认进『第三方模型提供商』」。
@@ -6191,6 +6302,15 @@ async function loadGeneral(): Promise<void> {
   if (Array.isArray(hidden)) {
     for (const id of hidden) {
       if (typeof id === 'string') hiddenServiceIds.add(id)
+    }
+  }
+  // 2026-12-12（F-363）：服务级「启用富文本翻译」覆盖
+  // （原版 `translationServices.<id>.enableRichTranslate`）。
+  for (const key of Object.keys(serviceRichTranslate)) delete serviceRichTranslate[key]
+  const richMap = settings.serviceRichTranslate
+  if (richMap && typeof richMap === 'object') {
+    for (const [id, value] of Object.entries(richMap)) {
+      if (typeof value === 'boolean') serviceRichTranslate[id] = value
     }
   }
   // 先拉 services:list 缓存（同时填下拉与列表），再渲染列表 —— 此前顺序颠倒，
@@ -8782,10 +8902,22 @@ function bindEvents(): void {
     // 新建 ⇒ 以**全局**设置为起点（此时还没有服务 id）
     void loadAiSettingsFor(cAiFields, '')
   })
-  // 关闭按钮 + 点 backdrop 关闭（closedby=any 在支持的浏览器自动处理；
-  // 这里给关闭按钮兜底，并在不支持 closedby 时补 light-dismiss）。
+  // 关闭按钮 + 点遮罩关闭（原版 `Kn()` 的 `.settings-v2-drawer-mask` onClick ⇒ `R("overlay")`）。
+  // `closedby=any` 在支持的浏览器自动处理；这里给关闭按钮兜底，
+  // 并在不支持 closedby 时补 light-dismiss。
   el<HTMLButtonElement>('svc-editor-close').addEventListener('click', () => {
     if (typeof svcEditor.close === 'function') svcEditor.close()
+  })
+  // ⚠️ 2026-12-12（F-363）：抽屉遮罩点击关闭（原版 `Kn()` @2379374：
+  //   `c("div",{class:"settings-v2-drawer-mask",onClick:()=>void R("overlay")})`）。
+  const svcEditorMask = document.getElementById('svc-editor-mask')
+  svcEditorMask?.addEventListener('click', () => {
+    if (typeof svcEditor.close === 'function') svcEditor.close()
+  })
+  // ⚠️ 2026-12-12（F-363）：抽屉关闭时移除 `.is-open`
+  //   （原版 `Kn()` 的 `is-closing` / 关闭态：面板滑回 `translateX(100%)`）。
+  svcEditor.addEventListener('close', () => {
+    svcEditor.classList.remove('is-open')
   })
   if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
     svcEditor.addEventListener('click', (event) => {

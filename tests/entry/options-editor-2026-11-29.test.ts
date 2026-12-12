@@ -365,11 +365,15 @@ describe('要求 9 · 模型目录「设为默认」+ 服务行删除', () => {
  * 第三方显示名称 / 自定义 Tab 字段顺序 / 默认值对齐原版）。
  */
 describe('2026-11-30 · 配置模型弹窗 5 项调整', () => {
-  it('要求 1 · 弹窗标题为「配置模型」（新增与修改都适用）', () => {
+  it('要求 1 · 抽屉标题为「翻译服务配置」（新增与修改都适用）', () => {
     const title = byId('svc-editor-title')!
-    assert.equal(title.textContent?.trim(), '配置模型')
-    // 不只是 DOM 文案：i18n 键也必须是新值（否则切语言会回退成「编辑模型」）
-    assert.equal(title.getAttribute('data-i18n'), 'ui_b4c5d6e7')
+    // ⚠️ 2026-12-12（F-363）：标题从「配置模型」改为**原版的「翻译服务配置」**
+    //   （原版 `e7e()` @4282900 的 `settingsV2.services.editorTitle` =「翻译服务配置」，
+    //   对**所有**服务一致；服务名在抽屉正文的 `<h3>` 里）。
+    //   旧断言（「配置模型」/ `ui_b4c5d6e7`）**已随行为变更作废**。
+    assert.equal(title.textContent?.trim(), '翻译服务配置')
+    // i18n 键也必须是新值（否则切语言会回退）
+    assert.equal(title.getAttribute('data-i18n'), 'ui_9233c0f8')
   })
 
   it('要求 2 · 两个 Tab 都不再有字幕相关配置项', () => {

@@ -147,6 +147,9 @@ async function collectResolveContext(): Promise<Parameters<typeof resolveService
       overrides && typeof overrides === 'object'
         ? (overrides as Parameters<typeof resolveService>[1]['builtinOverrides'])
         : {},
+    // ⚠️ 2026-12-12（F-363）：服务级「启用富文本翻译」覆盖
+    //   （原版 `translationServices.<id>.enableRichTranslate`）。
+    serviceRichTranslate: settings.serviceRichTranslate ?? {},
   }
 }
 

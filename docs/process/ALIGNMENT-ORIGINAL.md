@@ -28497,7 +28497,7 @@ let L = await _0(e, l, d, from, to, { provider: d.currentProvider });
   ⚠️ **有效性已验证**：把两处修复回退 ⇒ **2 个用例失败**；
   恢复 ⇒ **3/3 通过**。
 - 真机：两端口复测（8802 / 8803）—— 修复前打 8803，修复后打 8802。
-- 门禁：`npm run check` 13 步全绿（单测 **2888/2888**）。
+- 门禁：`npm run check` 13 步全绿（单测 **2899/2899**）。
 
 ### 7. 规格同步
 
@@ -28603,7 +28603,7 @@ let l = zo(s("settingsV2.common.cancel"), s("settingsV2.common.delete"));
 - 连带修既有测试 `tests/entry/options-entry-branches.test.ts`：
   ① 跨用例复用同一 Provider ID（`acme`）⇒ 与新增唯一性约束冲突 ⇒ 改独立 id；
   ② 删除现在要确认 ⇒ jsdom 走 `window.confirm` 兜底 ⇒ `before` 块加桩。
-- 门禁：`npm run check` 13 步全绿（单测 **2888/2888**）。
+- 门禁：`npm run check` 13 步全绿（单测 **2899/2899**）。
 
 ### 7. 规格同步
 
@@ -28613,3 +28613,137 @@ let l = zo(s("settingsV2.common.cancel"), s("settingsV2.common.delete"));
   模型 ID → 显示名称自动同步。
 - DESIGN §12.4.0u 字段写入表：加「模型行显示名称」「Provider ID 唯一」「显示名称唯一」三行。
 - DESIGN §12.4.0v 服务列表行：加「删除先弹两键确认框」。
+
+## F-363 · 免费组的「免费翻译服务」聚合行删除 + 免费引擎配置抽屉复刻 + 服务级富文本（v0.0.441 · 2026-12-12）
+
+用户 2026-12-12 三点：
+
+1. 「翻译服务，免费列表中的免费翻译服务具体指向哪里？我实测了一下，似乎是微软与谷歌翻译之一，
+   并且随着点击设为默认按钮切换。感觉没必要，保持与插件一致，把这个多余的免费翻译服务这一行删除，
+   免费翻译保留微软与谷歌就行了」
+2. 「点击微软或谷歌设置按钮，打开的界面与原插件不一致，请复刻原插件」
+3. 「并同步修改翻译逻辑」
+
+### 1. 删除「免费翻译服务」聚合行
+
+**原版证据**：
+
+- 真机 dump（`tools/probe-service-list-rows.mjs original`）：原版「免费用户」组
+  **只有 2 行**（谷歌翻译 / 微软翻译）⇒ **没有**「免费翻译服务」行。
+- 原版**确实有** `free-model` 这个服务（`default_config.json`：
+  `{"type":"free-model","group":"free","visible":true,"defaultVisible":true,...,
+  "fallbackService":"bing",...}`），
+  但它被 `Fa()`（@938611）的 `l.filter(u=>Qv(i,u)?!1:...)` **过滤出列表** ——
+  `Qv()` = `e.isFreeModelMode ? $J(t,e.translationServices) : t===jt`
+  ⇒ 非免费模型模式下 `free-model` 一律剔除。
+- 我方此前那行的 id 取「当前首选免费引擎」（`bing` 或 `google`）
+  ⇒ **与下面两行重复**，且名字恒为「免费翻译服务」
+  ⇒ 用户看到「点设为默认会切换它指向谁」的怪现象（**用户实测确认**）。
+- ⇒ **已删除**（`collectServiceRows()` 不再 push 聚合行）。
+
+⚠️ 连带清理：i18n 键 `ui_5454fea0`（「免费翻译服务」）已无引用 ⇒ 从
+`tools/i18n-source.json` 删除（22 份 `_locales` 由 `sync-locales.mjs` 派生）。
+
+### 2. 免费引擎「配置」改**抽屉**，逐项复刻原版
+
+**原版证据**（`options_v2.js`）：
+
+- `e7e()`（@4282900）用 `Kn()`（@2379374）渲染 —— 那是**抽屉**外壳：
+  `dialog.settings-v2-drawer` > `.settings-v2-drawer-mask` +
+  `.settings-v2-drawer-content-wrapper` > `.settings-v2-drawer-panel` >
+  `header.settings-v2-drawer-header`（`h2` + `button.settings-v2-drawer-close`）
+  + `.settings-v2-drawer-body`。
+- CSS（`recovery-v1.35.4-unpack/original-1354/styles/options-v2.css`）：
+  `.settings-v2-drawer-panel`（右侧滑出，宽 `min(800px, 100vw)`，`height: 100dvh`，
+  `transform: translateX(100%)` → `.is-open` 时 `translateX(0)`，180/240ms 过渡）、
+  `.settings-v2-drawer-mask`（`rgb(0 0 0 / 30%)`）、
+  `.settings-v2-service-editor .settings-v2-drawer-header`
+  （`padding: 32px 32px 24px`，无下边框；`h2` 18px/700/27px；
+  close `top: 28px; right: 28px`）。
+- 免费引擎的**唯一可配字段**（`qi` @495359）：
+  ```js
+  qi={bing:{name:"微软翻译",homepage:"https://www.bing.com/translator",allProps:[r$]},
+      google:{name:"Google",homepage:"https://translate.google.com/",allProps:[r$]}, ...}
+  r$={name:"enableRichTranslate",labelKey:"field.enableRichTranslate",
+      descriptionKey:"description.enableRichTranslate",required:!1,
+      type:"boolean",default:!0,optional:!0}
+  ```
+  ⇒ **免费引擎（bing / google）唯一的可配字段就是「启用富文本翻译」**（出厂 `true`）。
+- introduction 描述（`JC()` @4260327）：
+  `translationServices.bing.introduction` =「Edge 浏览器默认的翻译服务，支持多种语言的翻译。」/
+  `translationServices.google.introduction` =「Chrome 浏览器默认的翻译服务，在免费翻译服务中表现较好。」
+
+**我方实现**：
+
+- `dialog#svc-editor` 的类名加 `settings-v2-drawer settings-v2-service-editor`，
+  内部结构改为 mask / content-wrapper / panel / header / body；
+  打开时加 `.is-open`（原版 React 状态），关闭时移除。
+- 抽屉**标题恒为「翻译服务配置」**（`ui_9233c0f8`）⇒ **删除**旧的
+  `ui_b4c5d6e7`（「配置模型」，无引用）。
+- **服务名**在正文 `<h3>`（`#svc-editor-name`）+ **描述**在
+  `.service-setting-header-introduction`（`#svc-editor-intro`）。
+- 「点此测试服务」（`ui_12fb0201`）替换旧的「测速」。
+- 「启用富文本翻译」开关（`role="switch"`）+ 说明（`ui_8d7675fb` / `ui_619c52a2`）。
+- 「恢复为默认设置」（`ui_64d8cb5b`，原版是 `<a>`）⇒ **免费引擎也显示**
+  （原版 DOM 快照确认）；点击先弹两键确认框，文案
+  「确认要恢复该翻译服务为默认设置吗？（仅重置当前翻译服务的设置）」
+  （原版 `confirmResetToDefaultSettings`，`ui_2d6227b4`）；
+  确认后**删除**该服务的 `serviceRichTranslate` 键
+  ⇒ 回到出厂值（对齐原版 `VDe()` 的 `b = {}`）。
+- ⚠️ **大模型服务的「恢复为默认设置」本轮未实现**（清空 `builtinProviderOverrides[id]`
+  与「保存」路径耦合，另开一轮）⇒ 按钮**隐藏**，不留死控件。
+
+**样式来源单一**：抽屉样式**复用** `src/styles/options-modern.css` 里已有的原版复刻
+（`.settings-v2-drawer*`，5624 行起），只补服务编辑器专属覆盖
+（`dialog.svc-editor.settings-v2-drawer .settings-v2-drawer-*`）与服务头部 / 字段区样式。
+⚠️ `common.css` 里那份重复实现已删除。
+
+### 3. 服务级「启用富文本翻译」+ 翻译逻辑接线
+
+- 存储：新增 `settings.serviceRichTranslate`（服务 id → boolean，
+  **缺省 = 不覆盖** ⇒ 用服务出厂值）。
+  ⚠️ 原版字段是 `translationServices.<id>.enableRichTranslate`；
+  我方沿用「用户设置」单一事实源的既有做法（同 `hiddenServices`）。
+- 解析：`resolveService()` 的免费引擎 / 目录提供商 / 自定义提供商三个分支都读
+  `ctx.serviceRichTranslate?.[serviceId]`。
+  ⚠️ 免费引擎分支**必须复制**配置对象（`{ ...free, enableRichTranslate: richOverride }`），
+  否则会**污染全局** `FREE_SERVICE_CONFIGS`（⇒ 串到别的会话）。
+- 翻译链路：`config:get`（内容脚本取富文本判定）与 `translate:with-service`
+  （请求形态）**都走 `resolveService()`** ⇒ 覆盖自动生效。
+  - 关闭 ⇒ `computeRichConfig()` 的 `htmlForm = false`
+    ⇒ 该服务的翻译请求**改走文本形态**（不再保留链接与样式）。
+  - ⚠️ 原版取值随翻译模式变化（`HDe()`：
+    双语取 `dualEnableRichTranslate ?? enableRichTranslate`，
+    仅译文取 `translationEnableRichTranslate ?? enableRichTranslate`）；
+    我方**只存 `enableRichTranslate`** ⇒ **有意简化**，登记为未对齐项。
+- ⚠️ 原版 AI 服务的 `allProps = _f` 里也有 `enableRichTranslate`（`default: false`），
+  而我方 AI 服务出厂是 `true` ⇒ 该项差异**属既有状态**（对比矩阵已验证），本轮不动。
+
+### 4. 验证
+
+- **单测**（新增 `tests/background/service-rich-translate.test.ts`，**11 例**）：
+  覆盖生效 / 缺省不覆盖 / 不污染全局配置 / 只影响被点名的服务 /
+  翻译形态判定（`htmlForm`）/ 目录与自定义提供商可覆盖 / 免费组只有 2 行。
+  ⚠️ **有效性已验证**：回退 `resolveService` 的覆盖逻辑 ⇒ **5 例失败**；恢复 ⇒ 11/11 通过。
+- **真机**（Edge + 真扩展，`tools/probe-rich-toggle.mjs` / `tools/probe-editor-reset.mjs`）：
+  - 关闭开关 ⇒ `config:get` 返回 `enableRichTranslate: false` / `htmlForm: false`；
+    开启 ⇒ `true` / `true` ⇒ **真的改变了翻译请求形态**。
+  - 「恢复为默认设置」⇒ 确认框文案逐字对上原版 ⇒ 确认后回到出厂值、开关回填 `true`。
+  - 点遮罩 ⇒ 抽屉关闭且 `.is-open` 移除。
+- **真机 DOM 对账**（`tools/probe-editor-dom.mjs` / `tools/probe-editor-field-style.mjs`）：
+  标题 / 服务名 / 描述 / 开关标签 / 说明的**字号、字重、颜色逐项一致**
+  （`h2` 18px/700、`h3` 16px/700、描述 12px/muted `rgb(162,162,173)`、
+  标签 14px/500、说明 12px/400、开关 30×18）。
+- **既有测试更新**（钉的是**已变更**的契约）：
+  - `tests/entry/options-services-page.test.ts`：免费组断言 3 行 ⇒ **2 行**。
+  - `tests/entry/options-editor-2026-11-29.test.ts`：抽屉标题「配置模型」⇒「翻译服务配置」。
+- 门禁：`npm run check` 13 步全绿（单测 **2899/2899**）。
+
+### 5. 已知差异（未对齐）
+
+| # | 差异 | 原因 |
+|---|------|------|
+| 1 | **服务图标缺失**（原版列表行与抽屉头都有 48×48 图标） | 原版图标来自**远程 CDN**（base64），我方无该资源；**不搬运原版二进制**（禁区） |
+| 2 | 大模型服务的「恢复为默认设置」未实现 | 清空 `builtinProviderOverrides[id]` 与「保存」路径耦合，另开一轮 |
+| 3 | 富文本开关不随翻译模式分叉 | 原版有 `dualEnableRichTranslate` / `translationEnableRichTranslate` 两个字段，我方只存一个 |
+| 4 | 抽屉无 resize handle | 原版可拖拽调宽（`settings-v2-drawer-resize-handle`），我方固定 800px |

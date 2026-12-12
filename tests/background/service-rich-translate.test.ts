@@ -1,0 +1,169 @@
+/**
+ * 服务级「启用富文本翻译」覆盖（2026-12-12 · F-363）。
+ *
+ * 原版证据（`options_v2.js`）：
+ * - `qi={bing:{name:"微软翻译",...,allProps:[r$]},google:{...,allProps:[r$]}}`，
+ *   `r$={name:"enableRichTranslate",labelKey:"field.enableRichTranslate",
+ *   descriptionKey:"description.enableRichTranslate",type:"boolean",default:!0,optional:!0}`
+ *   ⇒ **免费引擎唯一的可配字段**就是它，写 `translationServices.<id>.enableRichTranslate`。
+ * - `wc()`（`registry.ts` 复刻）：`o.enableRichTranslate` 决定是否走 HTML 形态。
+ *
+ * 本文件锁定：
+ *  ① 用户显式关闭 ⇒ 解析出的 config 里 `enableRichTranslate === false`；
+ *  ② **缺省 = 不覆盖**（用服务出厂值，bing / google 均 `true`）；
+ *  ③ 覆盖**不污染**全局 `FREE_SERVICE_CONFIGS`（否则会串到别的会话）；
+ *  ④ 目录提供商 / 自定义提供商同样可被覆盖。
+ */
+
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+
+import { FREE_SERVICE_CONFIGS, computeRichConfig } from '../../src/background/services/registry.ts'
+import { listConfiguredServices, resolveService } from '../../src/background/services/resolver.ts'
+import type { CustomProvider } from '../../src/shared/schema/custom-provider.ts'
+
+const BASE_CTX = {
+  customProviders: [] as CustomProvider[],
+  credentials: {} as Record<string, { apiKey: string }>,
+  builtinOverrides: {} as Record<string, never>,
+}
+
+const ACME: CustomProvider = {
+  providerId: 'acme',
+  displayName: 'Acme 网关',
+  apiUrl: 'https://gw.acme.io/v1',
+  apiProtocol: 'openai-chat-completions',
+  models: [{ modelId: 'acme-large' }],
+}
+
+describe('服务级 enableRichTranslate 覆盖：免费引擎', () => {
+  it('显式关闭 ⇒ 解析出的 config 为 false', () => {
+    for (const id of ['google', 'bing']) {
+      const resolved = resolveService(id, {
+        ...BASE_CTX,
+        serviceRichTranslate: { [id]: false },
+      })
+      assert.ok(resolved, `${id} 应能解析`)
+      assert.equal(resolved.config.enableRichTranslate, false, `${id} 的富文本应被关闭`)
+    }
+  })
+
+  it('显式开启 ⇒ 解析出的 config 为 true', () => {
+    const resolved = resolveService('bing', {
+      ...BASE_CTX,
+      serviceRichTranslate: { bing: true },
+    })
+    assert.ok(resolved)
+    assert.equal(resolved.config.enableRichTranslate, true)
+  })
+
+  it('缺省（未设置）⇒ 不覆盖，沿用出厂值（bing / google 均 true）', () => {
+    for (const id of ['google', 'bing']) {
+      const resolved = resolveService(id, BASE_CTX)
+      assert.ok(resolved)
+      assert.equal(
+        resolved.config.enableRichTranslate,
+        FREE_SERVICE_CONFIGS[id].enableRichTranslate,
+        `${id} 缺省应沿用出厂值`,
+      )
+      assert.equal(resolved.config.enableRichTranslate, true)
+    }
+  })
+
+  it('覆盖不污染全局出厂配置（否则会串到别的会话）', () => {
+    const before = FREE_SERVICE_CONFIGS.bing.enableRichTranslate
+    resolveService('bing', { ...BASE_CTX, serviceRichTranslate: { bing: false } })
+    assert.equal(FREE_SERVICE_CONFIGS.bing.enableRichTranslate, before, '出厂配置不得被改')
+    assert.equal(before, true)
+  })
+
+  it('只影响被点名的那一个服务', () => {
+    const resolved = resolveService('bing', {
+      ...BASE_CTX,
+      serviceRichTranslate: { bing: false },
+    })
+    assert.ok(resolved)
+    assert.equal(resolved.config.enableRichTranslate, false)
+
+    const other = resolveService('google', {
+      ...BASE_CTX,
+      serviceRichTranslate: { bing: false },
+    })
+    assert.ok(other)
+    assert.equal(other.config.enableRichTranslate, true, 'google 不该被 bing 的设置影响')
+  })
+})
+
+describe('服务级 enableRichTranslate 覆盖：翻译形态判定', () => {
+  it('关闭富文本 ⇒ 双语 / 仅译文都不走 HTML 形态', () => {
+    const resolved = resolveService('bing', {
+      ...BASE_CTX,
+      serviceRichTranslate: { bing: false },
+    })
+    assert.ok(resolved)
+    for (const mode of ['dual', 'translation'] as const) {
+      const rich = computeRichConfig(resolved.config, mode, true)
+      assert.equal(rich.enableRichTranslate, false)
+      assert.equal(rich.htmlForm, false, `${mode} 模式不该走 HTML 形态`)
+    }
+  })
+
+  it('开启富文本 ⇒ 双语 / 仅译文都走 HTML 形态（与出厂一致）', () => {
+    const resolved = resolveService('bing', BASE_CTX)
+    assert.ok(resolved)
+    for (const mode of ['dual', 'translation'] as const) {
+      const rich = computeRichConfig(resolved.config, mode, true)
+      assert.equal(rich.enableRichTranslate, true)
+      assert.equal(rich.htmlForm, true, `${mode} 模式应走 HTML 形态`)
+    }
+  })
+})
+
+describe('服务级 enableRichTranslate 覆盖：目录 / 自定义提供商', () => {
+  it('自定义提供商可被覆盖', () => {
+    const resolved = resolveService('acme', {
+      ...BASE_CTX,
+      customProviders: [ACME],
+      serviceRichTranslate: { acme: false },
+    })
+    assert.ok(resolved)
+    assert.equal(resolved.config.enableRichTranslate, false)
+  })
+
+  it('目录提供商可被覆盖', () => {
+    const resolved = resolveService('deepseek', {
+      ...BASE_CTX,
+      credentials: { deepseek: { apiKey: 'sk-x' } },
+      serviceRichTranslate: { deepseek: false },
+    })
+    assert.ok(resolved)
+    assert.equal(resolved.config.enableRichTranslate, false)
+  })
+
+  it('未点名 ⇒ 保持该服务的既有默认值', () => {
+    const resolved = resolveService('acme', {
+      ...BASE_CTX,
+      customProviders: [ACME],
+      serviceRichTranslate: { bing: false },
+    })
+    assert.ok(resolved)
+    assert.equal(resolved.config.enableRichTranslate, true)
+  })
+})
+
+describe('服务列表：免费引擎仍只有谷歌 / 微软两条', () => {
+  it('listConfiguredServices 不含「免费翻译服务」聚合条目', () => {
+    const services = listConfiguredServices(BASE_CTX)
+    const free = services.filter((s) => s.group === 'free')
+    assert.deepEqual(
+      free.map((s) => s.id),
+      ['google', 'bing'],
+      '免费组只应是 google / bing 两项',
+    )
+    assert.ok(
+      !services.some((s) => s.id === 'free-translation-service'),
+      '不得存在「免费翻译服务」聚合条目',
+    )
+    assert.ok(!services.some((s) => s.name === '免费翻译服务'))
+  })
+})

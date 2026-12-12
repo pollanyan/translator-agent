@@ -184,6 +184,10 @@
     "message": "Smart term extraction",
     "description": "智能提取术语"
   },
+  "ui_12fb0201": {
+    "message": "Click to test service",
+    "description": "点此测试服务"
+  },
   "ui_1306e362": {
     "message": "Translate the paragraph directly",
     "description": "直接翻译该段"
@@ -307,6 +311,10 @@
   "ui_208885bd": {
     "message": "Delete this provider",
     "description": "删除此提供商"
+  },
+  "ui_20a94911": {
+    "message": "The translation service built into Edge, supporting many languages.",
+    "description": "Edge 浏览器默认的翻译服务，支持多种语言的翻译。"
   },
   "ui_215b8cbe": {
     "message": "History source: restore",
@@ -455,6 +463,10 @@
   "ui_2d3e4f50": {
     "message": "Unique id; auto-generated from the display name when left blank.",
     "description": "唯一标识；留空则按显示名称自动生成"
+  },
+  "ui_2d6227b4": {
+    "message": "Confirm restoring this translation service to default settings? (Only resets the current translation service's settings)",
+    "description": "确认要恢复该翻译服务为默认设置吗？（仅重置当前翻译服务的设置）"
   },
   "ui_2d6f8c14": {
     "message": "Always translate",
@@ -944,6 +956,10 @@
     "message": "Set as default",
     "description": "设为默认"
   },
+  "ui_53eb4049": {
+    "message": "The translation service built into Chrome, which performs well among free translation services.",
+    "description": "Chrome 浏览器默认的翻译服务，在免费翻译服务中表现较好。"
+  },
   "ui_5406ce3e": {
     "message": "Hold the specified key and hover over a paragraph to translate it. Disabled by default; can replace selection translation or force translation of undetected content. Rest the mouse on text to quickly view the translation.",
     "description": "按住指定按键并鼠标悬停段落，即可翻译当前段落。该功能默认未启用，可用于替代划词翻译，也可强制翻译未被自动识别的内容。将鼠标停留在文本上，快速查看译文。"
@@ -951,10 +967,6 @@
   "ui_54418891": {
     "message": "Invalid configuration file",
     "description": "配置格式错误"
-  },
-  "ui_5454fea0": {
-    "message": "Free translation service",
-    "description": "免费翻译服务"
   },
   "ui_560040c5": {
     "message": "AI",
@@ -1104,6 +1116,10 @@
     "message": "Quick actions",
     "description": "便捷操作"
   },
+  "ui_619c52a2": {
+    "message": "Enabling rich text translation preserves links and styles from the original text",
+    "description": "开启富文本翻译可保留原文的链接和样式效果"
+  },
   "ui_622e51a5": {
     "message": "Default font",
     "description": "默认字体"
@@ -1119,6 +1135,10 @@
   "ui_64beb753": {
     "message": "Sites supporting smart term extraction",
     "description": "已支持智能提取术语的网站"
+  },
+  "ui_64d8cb5b": {
+    "message": "Restore default settings",
+    "description": "恢复为默认设置"
   },
   "ui_64f2707b": {
     "message": "Toggle translation-only",
@@ -1728,6 +1748,10 @@
     "message": "Auto translate:",
     "description": "自动翻译："
   },
+  "ui_9233c0f8": {
+    "message": "Translation service configuration",
+    "description": "翻译服务配置"
+  },
   "ui_92b98c54": {
     "message": "Translation features",
     "description": "翻译功能"
@@ -2019,10 +2043,6 @@
   "ui_b45e8f27": {
     "message": "Response time",
     "description": "响应时间"
-  },
-  "ui_b4c5d6e7": {
-    "message": "Configure model",
-    "description": "配置模型"
   },
   "ui_b509483d": {
     "message": "Choose features to keep on",

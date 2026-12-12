@@ -127,6 +127,10 @@
     "en": "Smart term extraction",
     "zh": "智能提取术语"
   },
+  "ui_12fb0201": {
+    "en": "Click to test service",
+    "zh": "点此测试服务"
+  },
   "ui_1306e362": {
     "en": "Translate the paragraph directly",
     "zh": "直接翻译该段"
@@ -250,6 +254,10 @@
   "ui_208885bd": {
     "en": "Delete this provider",
     "zh": "删除此提供商"
+  },
+  "ui_20a94911": {
+    "en": "The translation service built into Edge, supporting many languages.",
+    "zh": "Edge 浏览器默认的翻译服务，支持多种语言的翻译。"
   },
   "ui_215b8cbe": {
     "en": "History source: restore",
@@ -398,6 +406,10 @@
   "ui_2d3e4f50": {
     "en": "Unique id; auto-generated from the display name when left blank.",
     "zh": "唯一标识；留空则按显示名称自动生成"
+  },
+  "ui_2d6227b4": {
+    "en": "Confirm restoring this translation service to default settings? (Only resets the current translation service's settings)",
+    "zh": "确认要恢复该翻译服务为默认设置吗？（仅重置当前翻译服务的设置）"
   },
   "ui_2d6f8c14": {
     "en": "Always translate",
@@ -887,6 +899,10 @@
     "en": "Set as default",
     "zh": "设为默认"
   },
+  "ui_53eb4049": {
+    "en": "The translation service built into Chrome, which performs well among free translation services.",
+    "zh": "Chrome 浏览器默认的翻译服务，在免费翻译服务中表现较好。"
+  },
   "ui_5406ce3e": {
     "en": "Hold the specified key and hover over a paragraph to translate it. Disabled by default; can replace selection translation or force translation of undetected content. Rest the mouse on text to quickly view the translation.",
     "zh": "按住指定按键并鼠标悬停段落，即可翻译当前段落。该功能默认未启用，可用于替代划词翻译，也可强制翻译未被自动识别的内容。将鼠标停留在文本上，快速查看译文。"
@@ -894,10 +910,6 @@
   "ui_54418891": {
     "en": "Invalid configuration file",
     "zh": "配置格式错误"
-  },
-  "ui_5454fea0": {
-    "en": "Free translation service",
-    "zh": "免费翻译服务"
   },
   "ui_560040c5": {
     "en": "AI",
@@ -1047,6 +1059,10 @@
     "en": "Quick actions",
     "zh": "便捷操作"
   },
+  "ui_619c52a2": {
+    "en": "Enabling rich text translation preserves links and styles from the original text",
+    "zh": "开启富文本翻译可保留原文的链接和样式效果"
+  },
   "ui_622e51a5": {
     "en": "Default font",
     "zh": "默认字体"
@@ -1062,6 +1078,10 @@
   "ui_64beb753": {
     "en": "Sites supporting smart term extraction",
     "zh": "已支持智能提取术语的网站"
+  },
+  "ui_64d8cb5b": {
+    "en": "Restore default settings",
+    "zh": "恢复为默认设置"
   },
   "ui_64f2707b": {
     "en": "Toggle translation-only",
@@ -1671,6 +1691,10 @@
     "en": "Auto translate:",
     "zh": "自动翻译："
   },
+  "ui_9233c0f8": {
+    "en": "Translation service configuration",
+    "zh": "翻译服务配置"
+  },
   "ui_92b98c54": {
     "en": "Translation features",
     "zh": "翻译功能"
@@ -1962,10 +1986,6 @@
   "ui_b45e8f27": {
     "en": "Response time",
     "zh": "响应时间"
-  },
-  "ui_b4c5d6e7": {
-    "en": "Configure model",
-    "zh": "配置模型"
   },
   "ui_b509483d": {
     "en": "Choose features to keep on",

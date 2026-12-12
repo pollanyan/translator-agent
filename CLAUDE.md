@@ -132,6 +132,13 @@ F-351 提示词编辑器 `E7` + 文案/样式缺口归零）：原版 10 张设�
 ⚠️ **逐页 diff 抓不到行内结构差异** ⇒ 必须真机 dump DOM 逐项对。
 详见 ALIGNMENT F-358。
 
+**「翻译服务」页已与原版对齐**（2026-12-12 · F-363）：
+免费组**只有 2 行**（谷歌 / 微软）——「免费翻译服务」聚合行**已删除**
+（原版 `Fa()` 的 `Qv()` 把 `free-model` 过滤出列表；我方那行本就重复 bing/google）；
+免费引擎「配置」改回原版**右侧抽屉**（`e7e()` @4282900 的 `Kn()` @2379374），
+内容 = 服务名 + 描述 +「点此测试服务」+「恢复为默认设置」+「启用富文本翻译」开关；
+新增**服务级 `serviceRichTranslate`** ⇒ **关闭后翻译请求改走文本形态**。
+
 **「配置模型」的五项表单约束已落地**（2026-12-12 · F-362）：
 Provider ID 唯一（前端预检 + 后端 `duplicate_provider`，⚠️ 编辑态排除自己）/
 显示名称唯一（跨「自定义 + 内置目录」，⚠️ 内置 AI 服务因无密钥界面**永不出现在列表**
@@ -305,7 +312,7 @@ c8 行覆盖 **65.33 → 98.67** / **78.66 → 99.48**，两个文件从「全�
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`                                                                                                                                                                                                                                                                                                  |
 | `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文 `tsc --noEmit`                                                                                                                                                                                                                                                                          |
-| `npm test`                                       | `node --test "tests/**/*.test.ts"`（2888 个单测，e2e 默认不跑）                                                                                                                                                                                                                                                         |
+| `npm test`                                       | `node --test "tests/**/*.test.ts"`（2899 个单测，e2e 默认不跑）                                                                                                                                                                                                                                                         |
 | `npm run verify:config`                          | 配置保真度校验（181 项声明、808 条规则、未登记 0）                                                                                                                                                                                                                                                                      |
 | `npm run verify:parity`                          | 代码保真度诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）                                                                                                                                                                                                                                                             |
 | **`npm run check`**                              | **十三步门禁**：lint + format:check + typecheck + typecheck:worker + test + verify:config + audit:manifest --strict + verify:i18n + audit:text --strict + verify:parity + audit:ui-controls --strict + verify:snapshot + audit:doc-facts --strict（后几步依赖本机取证资产，干净 clone 会失败 —— 见 CONTRIBUTING §依赖） |
@@ -345,7 +352,7 @@ node tools/compare-request-bodies.mjs --engine=bing  # 双侧离线请求体逐�
 npm i --registry=https://registry.npmmirror.com
 ```
 
-**测试命名约定**：`*.test.ts`（**249 个文件**，其中 e2e 14 个）进 `npm test`，当前 **2888 个用例**；
+**测试命名约定**：`*.test.ts`（**250 个文件**，其中 e2e 14 个）进 `npm test`，当前 **2899 个用例**；
 e2e 用 `MT_E2E` guard 自动 skip（`npm test` 口径下 e2e 14 个文件全部 skip）。
 `*.spec.ts` 只有 `tests/e2e/performance.spec.ts` 一个，是需真浏览器的性能测量，
 靠后缀避开默认门禁的 glob、由 `test:performance`（`MT_PERF=1`）显式运行。
