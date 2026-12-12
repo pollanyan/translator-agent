@@ -2761,6 +2761,7 @@ dialog.svc-editor
 | ---------------------------- | ---------------------------------- | ---------------------------------------------------------- | --------------------------------- |
 | API 密钥                     | `b-key` / `c-key`                  | `credential:set`                                           | —                                 |
 | 测速                         | 密钥行内 `b-test`/`c-test`         | `service:test`                                             | `settingsV2.services.batchVerify` |
+| 测速（列表行）               | 服务行「测速」                     | `service:test`（**不带** `override` ⇒ 用该行已存配置）     | `_0()` @4206121                   |
 | API 协议                     | `b-protocol`/`c-protocol`          | `builtinProviderOverrides[id].apiProtocol`                 | —                                 |
 | 模型目录                     | `b-models`/`c-models`              | `models` + `model`（默认）                                 | `Dg.model` 单值                   |
 | AI 专家                      | `a-assistant`/`cai-assistant`      | `assistantId`（恒禁用）                                    | `$f` 无数据分支                   |

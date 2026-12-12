@@ -28410,3 +28410,98 @@ SPEC §4.1 / §4.2 的「必填」列与「操作」段已按本轮裁决刷新
 并加注「编辑态留空 = 沿用已保存的密钥」「协议层仍允许目录外模型 ID 直发」）。
 ⚠️ 顺带**订正一处失实声明**：SPEC §4.1 原写「API 密钥留空则使用环境变量」——
 浏览器扩展**读不到进程环境变量**（`apiKeyEnvVar` 只用于提示文案）⇒ 已加注说明。
+
+## F-361 · 列表行的「测速」测错了对象：读到别的 provider 的表单值（v0.0.439 · 2026-12-12）
+
+### 1. 用户提问
+
+> 配置模型里面测速与大模型列表中的测速执行的功能是不是一致的？
+
+### 2. 回答：两个层面
+
+| 层面 | 结论 | 依据 |
+|:--|:--|:--|
+| **底层功能** | **一致** | 两处都发同一条 `service:test` 消息 ⇒ 走 background 的**同一个** handler（`background/index.ts` 的 `case 'service:test'`）⇒ 同一条最小翻译请求（`Hello, world` en→zh-CN）⇒ 同一种时延测量（`performance.now()` 前后差） |
+| **输入（测谁）** | **此前不一致，且是错的** | 见下 |
+
+### 3. 真 bug（真机实测）
+
+列表行的「测速」此前传 `currentFormOverride(row.id)`，而该函数读的是**共享表单 DOM**
+（`cUrl` / `cKey` / `cModels` 是全局唯一的一张自定义表单表，
+`bUrl` / `bKey` / `bModels` 是全局唯一的一张第三方表单表）。
+
+⇒ **点 A 行的测速，会读到 B 的编辑态表单值。**
+
+真机实测（两个本地端口 8802 / 8803，Edge + 真扩展）：
+
+| 步骤 | 结果 |
+|:--|:--|
+| 造两个自定义 provider：`PX`（8801）、`PY`（8802） | — |
+| 编辑 `PX`，把地址改成 **8803**（**不保存**），关掉弹窗 | — |
+| 点 **`PY`** 行的「测速」 | **请求打到了 8803**（PX 的未保存地址）⇒ ✗ 测错了对象 |
+| 修复后同样步骤 | **请求打到 8802**（PY 自己的地址）⇒ ✓ |
+
+⚠️ `src/ui/options/index.ts:3713-3718` 的**既有注释**已记录过同一类问题
+（「测速也打到别人身上（这就是『之前是好的、现在有问题』的机理）」）——
+但那说的是**弹窗层面**（自定义提供商不能停在目录页签），
+**列表行层面**这条路径此前没人查过。
+
+### 4. 原版证据
+
+原版 `options_v2.js` 的 `_0()`（**@4206121**）：
+
+```js
+function _0(e,t,n,r,i,o,a){
+  if(!n) throw new Error("serviceItem is undefined");
+  let s = e.config.rawUserConfig?.translationServices?.[n.id] || {};
+  let l = Xfe(n.config, a, s, n.id);
+  ...
+}
+```
+
+- 第一句就断言**必须给服务项 `n`** ⇒ 测速**只认该服务项自己的 `config`**；
+- `rawUserConfig.translationServices[n.id]` 是**按 id 取**的
+  （原版抽屉里改字段是**即时保存**的 ⇒ 那里拿得到新值），
+  **不是**读某个共享表单。
+
+调用方 `t7e()`（**@4283601**）也印证：
+
+```js
+let L = await _0(e, l, d, from, to, { provider: d.currentProvider });
+```
+
+⇒ 传的是 `d.currentProvider`（**该服务项自己的** provider 实例）。
+
+### 5. 修法
+
+1. **列表行测速不再传 `formOverride`**（`src/ui/options/index.ts` 的
+   `renderServiceList()` 行内测速按钮）⇒ 用该行自己的**已落盘配置**。
+2. `currentFormOverride()` 的自定义分支判据从
+   `customProviders.some(p => p.providerId === serviceId)`
+   改为 **`editingId !== null && editingId === serviceId`**
+   ⇒ **只有「正在编辑的就是这个 provider」**时才返回表单当前值，
+   杜绝任何路径下读到别的 provider 的表单。
+3. 第三方分支（`bProvider.value === serviceId`）保持不变
+   —— `b-provider` 的选项只来自内置目录 ⇒ 不可能与自定义 id 撞车；
+   且弹窗内 `b-test` 的 id 就是 `currentEntry().id` ⇒ 恒匹配。
+
+⚠️ **弹窗内的测速仍然带 `override`**：弹窗里改的值**还没落盘**，
+必须用表单当前值（否则用户填完密钥点测速会测到旧值 —— F-327）。
+
+### 6. 验证
+
+- 单测：新增 `tests/entry/options-service-test-parity.test.ts`（**3 例**）：
+  - 列表行测速 **不带** `override`；
+  - 编辑 `PX` 时点 `PY` 的测速 **不带** `PX` 的表单值；
+  - 弹窗内第三方 Tab 的测速 **带** `override`（且带上刚填的密钥）。
+  ⚠️ **有效性已验证**：把两处修复回退 ⇒ **2 个用例失败**；
+  恢复 ⇒ **3/3 通过**。
+- 真机：两端口复测（8802 / 8803）—— 修复前打 8803，修复后打 8802。
+- 门禁：`npm run check` 13 步全绿（单测 **2879/2879**）。
+
+### 7. 规格同步
+
+SPEC §4.0「翻译服务列表」的「测速」条目下补了三条：
+① 测的是**该行自己已保存的配置**（附原版 `_0()` 证据）；
+② 与弹窗内测速**功能一致**、**差别只在输入**；
+DESIGN §12.4.0u 的字段写入表加一行「测速（列表行）⇒ `service:test` 不带 `override`」。

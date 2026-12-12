@@ -1083,7 +1083,17 @@ function currentFormOverride(serviceId: string): {
     }
   }
 
-  if (customProviders.some((p) => p.providerId === serviceId)) {
+  if (editingId !== null && editingId === serviceId) {
+    // ⚠️ 2026-12-12（F-361）：只在「**正在编辑的就是这个 provider**」时
+    //   才返回自定义表单的当前值。此前条件是
+    //   `customProviders.some(p => p.providerId === serviceId)`
+    //   ⇒ 只要**任意**自定义 provider 命中就返回**共享表单**的当前值
+    //   （`cUrl`/`cKey`/`cModels` 全局只有一张表）
+    //   ⇒ 测 A 服务时读到 B 的编辑态表单值（实测：点 PY 的测速，
+    //   请求打到了 PX 编辑表单里的地址 8803，而 PY 自己配的是 8802）。
+    //   原版口径：`_0()`（`options_v2.js` @4206121）第一句
+    //   `if(!n) throw new Error("serviceItem is undefined")`
+    //   ⇒ 测速**只认该服务项自己的 config**。
     const apiUrl = cUrl.value.trim()
     const protocol = cProtocol.value
     const key = cKey.value.trim()
@@ -1537,21 +1547,25 @@ function renderServiceList(currentService: string): void {
 
       // 测速（原版是「批量测速」按钮；本项目按用户要求做成单行「测速」，
       // 成功后显示时延，异常显示错误信息）
+      //
+      // ⚠️ 2026-12-12（F-361）：**不传表单 override** ——
+      //   列表行测速要测的是**该行自己已保存的配置**。
+      //   原版证据：`options_v2.js` 的 `_0()`（@4206121）第一句就是
+      //   `if(!n) throw new Error("serviceItem is undefined")`，
+      //   随后 `let s = e.config.rawUserConfig?.translationServices?.[n.id] || {}`
+      //   ⇒ 原版测速**取的是该服务项 `n` 自己的 config**，
+      //   绝不读别的 provider 的表单状态。
+      //   此前传 `currentFormOverride(row.id)` ⇒ 它读的是**共享表单 DOM**
+      //   （`cUrl`/`cKey`/`cModels` 属自定义表单、`bUrl`/`bKey`/`bModels`
+      //   属第三方表单，两张表全局唯一）
+      //   ⇒ 点 A 行的测速会读到 B 的编辑态表单值（实测：点 PY 的测速，
+      //   请求打到了 PX 编辑表单里的地址）。
+      //   弹窗内的测速才该用表单当前值（那里改的值还没落盘）。
       const test = document.createElement('button')
       test.type = 'button'
       test.className = 'settings-v2-action settings-v2-action--compact'
       test.textContent = t('ui_c4d8f7a3')
-      test.addEventListener(
-        'click',
-        () =>
-          void testService(
-            row.id,
-            svcStatus,
-            latency,
-            dot,
-            currentFormOverride(row.id) ?? undefined,
-          ),
-      )
+      test.addEventListener('click', () => void testService(row.id, svcStatus, latency, dot))
       actions.appendChild(test)
 
       // 可见性开关（原版 `.settings-v2-service-visibility`：关闭后该服务

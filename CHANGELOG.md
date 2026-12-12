@@ -4,6 +4,35 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.439 — 2026-12-12
+
+「配置模型」弹窗内的测速 与 大模型列表里的测速：**功能一致，但列表行此前测错了对象**（F-361）。
+
+- **用户提问**：「配置模型里面测速与大模型列表中的测速执行的功能是不是一致的？」
+- **回答（两个层面）**：
+  - **底层功能一致** —— 两处都发同一条 `service:test` ⇒ 走 background 的同一个 handler
+    ⇒ 同一条最小翻译请求（`Hello, world` en→zh-CN）⇒ 同一种时延测量。
+  - **输入此前不一致，且是错的** —— 列表行的「测速」此前传 `currentFormOverride(row.id)`，
+    而它读的是**共享表单 DOM**（`cUrl`/`cKey`/`cModels` 全局只有一张表）
+    ⇒ **点 A 行的测速会读到 B 的编辑态表单值**。
+- **真机实测（两端口 8802 / 8803）**：编辑 `PX`（地址改成 8803、不保存）后点 **`PY`** 行的测速
+  ⇒ 请求**打到 8803**（PX 的未保存地址）；修复后 ⇒ **打到 8802**（PY 自己的地址）。
+- **原版证据**：`options_v2.js` 的 `_0()`（@4206121）第一句
+  `if(!n) throw new Error("serviceItem is undefined")`
+  ⇒ 测速**只认该服务项自己的 `config`**；调用方 `t7e()`（@4283601）传
+  `{ provider: d.currentProvider }`（该服务项自己的 provider 实例）。
+- **修法**：① 列表行测速**不再传 `formOverride`** ⇒ 用该行自己的已落盘配置；
+  ② `currentFormOverride()` 的自定义分支判据从
+  `customProviders.some(p => p.providerId === serviceId)`
+  改为 **`editingId !== null && editingId === serviceId`**
+  ⇒ 只有「正在编辑的就是这个 provider」时才返回表单当前值。
+  ⚠️ 弹窗内测速**仍带** `override`（弹窗里改的值还没落盘 ⇒ 必须生效，F-327）。
+- **验证**：新增 `tests/entry/options-service-test-parity.test.ts`（3 例）；
+  ⚠️ **有效性已验证**：回退两处修复 ⇒ 2 个用例失败；恢复 ⇒ 3/3 通过。
+  `npm run check` 13 步全绿（单测 **2879/2879**）。
+- **规格同步**：SPEC §4.0「翻译服务列表」的「测速」条目补三条（测谁 / 与弹窗内的关系）；
+  DESIGN §12.4.0u 字段写入表加一行「测速（列表行）⇒ `service:test` 不带 `override`」。
+
 ## 0.0.438 — 2026-12-12
 
 「配置模型」两个 Tab 的保存流程改成 **校验参数 → 测速 → 测通了才落盘并退出**（F-360）。
