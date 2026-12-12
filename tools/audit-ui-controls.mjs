@@ -90,7 +90,21 @@ const KNOWN_UNREACHABLE_ENTRIES = new Map(
   [],
 )
 
-/** 按前缀归类：这些前缀下的条目均属 SPEC §3.2 排除子系统，不渲染 DOM。 */
+/**
+ * 按前缀归类：这些前缀下的条目均属 SPEC §3.2 排除子系统，不渲染 DOM。
+ *
+ * ⚠️ 2026-12-12（F-357）：**已进 `ITEM_AVAILABILITY` 的条目从这里移除**
+ *   （单一事实来源，避免两处漂移）：
+ *   - `ai-assistant.catalog` ⇒ **已过时**：AI 专家页已完整复刻（F-349~F-351），
+ *     真机运行时 `data-settings-target="ai-assistant.catalog"` **存在**
+ *     （panel 根，对齐原版 `options_v2/entry.js:4033113`）。
+ *   - `shortcuts.hover` ⇒ **已过时**：原版现代页**有**该 section
+ *     （`options_v2/entry.js:3553308`），我们运行时也有（`rebuildCardsByMarker` 重建）。
+ *   - `shortcuts.touch.*` / `shortcuts.area` / `shortcuts.services` /
+ *     `shortcuts.command.toggleSidePanel` / `services.subtitle` /
+ *     `services.area-translation` / `services.input` / `ai-refined.enabled`
+ *     ⇒ 全部登记进 `ITEM_AVAILABILITY`（false）。
+ */
 const EXCLUDED_PREFIXES = [
   ['developer.', '开发者面板（SPEC §3.2）'],
   ['input.', '输入框翻译（SPEC §3.2）'],
@@ -102,16 +116,6 @@ const EXCLUDED_PREFIXES = [
   ['translation-rules.floating', '悬浮球规则（SPEC §3.2）'],
   ['translation-rules.input', '输入框翻译规则（SPEC §3.2）'],
   ['translation-rules.ai-writing', 'AI Write 规则（SPEC §3.2）'],
-  ['ai-assistant.catalog', 'AI 专家（依赖登录，SPEC §3.2）'],
-  ['ai-refined.enabled', 'AI 精翻（依赖登录，SPEC §3.2）'],
-  ['services.subtitle', '字幕服务（SPEC §3.2）'],
-  ['services.area-translation', '圈选服务（SPEC §3.2）'],
-  ['services.input', '输入框服务（SPEC §3.2）'],
-  ['shortcuts.touch.', '触屏手势快捷键（桌面扩展不适用）'],
-  ['shortcuts.command.toggleSidePanel', 'Side Panel（SPEC §3.2）'],
-  ['shortcuts.area', '圈选快捷键（SPEC §3.2）'],
-  ['shortcuts.services', '按服务绑快捷键（用户已裁决不复刻）'],
-  ['shortcuts.hover', '悬停快捷键（原版未在当前页渲染）'],
 ]
 
 let problems = 0
@@ -125,28 +129,63 @@ const report = (dim, msg) => {
 const registrySrc = read('src/ui/options-modern/search-registry.ts')
 const registryIds = [...registrySrc.matchAll(/^\s*\{\s*id:\s*'([^']+)'/gm)].map((m) => m[1])
 /**
- * 「可达 target」= HTML 静态标注的 **∪** 运行时由 `general-layout.ts` 动态标注的。
+ * 「可达 target」= HTML 静态标注的 **∪** 源码里运行时标注的。
  *
- * ⚠️ 关键：`GENERAL_CARDS[].target`（`advanced.reading-mode` 等 7 张卡）
- * 是在 `general-layout.ts:928` 用 `card.dataset.settingsTarget = spec.target`
- * **运行时**写入的，`public/options.html` 里**没有**这些属性。
- * 只查 HTML 会把 7 张卡全判成「不可达」。
+ * ⚠️ 2026-12-12（F-357）：此前这里是**逐个来源手工枚举**（`GENERAL_CARDS` 的
+ *   `{target}` / `SCENE_SERVICES` 的 `{target}` / `PANEL_ROOT_TARGET` /
+ *   `rebuildCardsByMarker` 的 `key` …）⇒ 每新增一个运行时来源就要改这个脚本，
+ *   漏一个 ⇒ 那批 target 全被判成「搜得到但点不动」（实测漏了
+ *   `ai-assistant.catalog` / `terms.catalog` / `shortcuts.hover`）。
+ *
+ *   ⇒ 改为**统一扫全部源码**的字面量：
+ *   - `data-settings-target="…"`（HTML 里静态写的）
+ *   - `dataset.settingsTarget = '…'`（运行时直接赋值）
+ *   - `{ target: '…' }`（结构体里的 target 字段）
+ *   - `key: '…'`（`rebuildCardsByMarker` 的 spec ⇒ 需按 `ORIGINAL_TARGET_ALIAS` 换算）
+ *   - `'key': 'value'`（`ORIGINAL_TARGET_ALIAS` 映射本身）
  */
 const htmlTargets = new Set([...HTML.matchAll(/data-settings-target="([^"]+)"/g)].map((m) => m[1]))
-const layoutSrc = read('src/ui/options-modern/general-layout.ts')
-for (const m of layoutSrc.matchAll(/\{\s*target:\s*'([^']+)'/g)) htmlTargets.add(m[1])
-// ⚠️ 服务页的场景行同样运行时写 target（`options/index.ts` 的
-// `row.dataset.settingsTarget = scene.target`，`SCENE_SERVICES[].target`）。
-const optionsSrc = read('src/ui/options/index.ts')
-for (const m of optionsSrc.matchAll(/\{\s*target:\s*'([^']+)'/g)) htmlTargets.add(m[1])
-// 快捷键页的 section 也由源码渲染（`shortcuts.common` / `shortcuts.page-subtitle` 等）
-for (const m of HTML.matchAll(/data-settings-target="([^"]+)"/g)) htmlTargets.add(m[1])
+// ⚠️ 快捷键页的 section target 由 `spec.key` 经 `ORIGINAL_TARGET_ALIAS` 换算
+//   （`general-layout.ts:812`）⇒ 先建映射表。
+const aliasBlock = read('src/ui/options-modern/general-layout.ts').match(
+  /ORIGINAL_TARGET_ALIAS[^=]*=\s*\{([^}]*)\}/,
+)
+const aliasMap = new Map(
+  [...(aliasBlock?.[1] ?? '').matchAll(/'([^']+)':\s*'([^']+)'/g)].map(([, k, v]) => [k, v]),
+)
+for (const file of SOURCE_FILES) {
+  const src = read(file)
+  for (const m of src.matchAll(/dataset\.settingsTarget\s*=\s*'([^']+)'/g)) htmlTargets.add(m[1])
+  for (const m of src.matchAll(/\{\s*target:\s*'([^']+)'/g)) htmlTargets.add(m[1])
+  for (const m of src.matchAll(/\bkey:\s*'(shortcuts\.[^']+)'/g)) {
+    htmlTargets.add(aliasMap.get(m[1]) ?? m[1])
+  }
+  // `PANEL_ROOT_TARGET` 之类的常量表：`ai: 'ai-assistant.catalog'`
+  for (const m of src.matchAll(/PANEL_ROOT_TARGET[^}]*}/g)) {
+    for (const t of m[0].matchAll(/:\s*'([^']+)'/g)) htmlTargets.add(t[1])
+  }
+}
+for (const [, v] of aliasMap) htmlTargets.add(v)
+// ⚠️ 2026-12-12（F-357）：**可用性表**（单一事实来源）——
+//   `ITEM_AVAILABILITY[id] === false` 的条目**不进搜索** ⇒ 不算死条目。
+const availabilitySrc = read('src/ui/options-modern/item-availability.ts')
+const UNAVAILABLE_IDS = new Set(
+  [...availabilitySrc.matchAll(/^\s*'([^']+)':\s*false,/gm)].map((m) => m[1]),
+)
 
 console.log(`\n[A] 搜索条目可跳转（${registryIds.length} 条）`)
 let excludedCount = 0
 for (const id of registryIds) {
   if (htmlTargets.has(id)) continue
   if (KNOWN_UNREACHABLE_ENTRIES.has(id)) continue
+  // ⚠️ 2026-12-12（F-357）：**可用性表**登记为不可用的条目
+  //   （`src/ui/options-modern/item-availability.ts` 的 `ITEM_AVAILABILITY[id] === false`）
+  //   本来就**不进搜索** ⇒ 不是「搜得到但点不动」。
+  //   单一事实来源 = 可用性表；不要在这里另抄一份白名单。
+  if (UNAVAILABLE_IDS.has(id)) {
+    excludedCount += 1
+    continue
+  }
   const excluded = EXCLUDED_PREFIXES.find(([prefix]) => id.startsWith(prefix))
   if (excluded) {
     excludedCount += 1

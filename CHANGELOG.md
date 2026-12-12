@@ -4,6 +4,62 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.435 — 2026-12-12
+
+设置页搜索：修掉 13 条「搜得到但点了没反应」的死条目（F-357）。
+
+- **起因**：F-356 的遗留项「`shortcutGroup.*` 的 4 个 locale 键在原版只用于 legacy
+  options 页 ⇒ 不引入」—— 先核实这条，**理由是错的**：
+  - `shortcutGroup` 是**代码常量对象**（`options_v2/ve.js:10901` 的 `rP = [...]`，
+    4 个组 `touch` / `others` / `main` / `shortcutsForTranslationServices`），
+    **不是 locale 键**；原版 locale 里确有 `shortcutGroup.<name>` 4 个**文案键**，
+    消费点**只有一个**：**legacy** `options/entry.js:4324294`。
+  - ⇒ 结论（不引入）仍成立，但**理由要改**：我们复刻的**现代页**用的是另一套
+    `settingsV2.shortcuts.*`（32 个键，消费点 `options_v2/entry.js:3552652` 起）。
+- **顺带查出的一类真缺陷**：原版搜索索引 `_Pe(e)` @4547104 有**两道过滤** ——
+  ① `itemAvailability[id] === false` ⇒ 跳过；② 导航页不存在 ⇒ 跳过。
+  **我们此前只实现了 ②** ⇒ 「导航页存在、目标控件不存在」的条目漏进搜索 ⇒
+  用户**搜得到、点下去什么也不发生**（`applyRouteTarget` 的 `querySelector`
+  取不到 ⇒ 静默 `return`）。**真机实测 13 条死条目**。
+- **三处处置**：
+  1. **补齐第一道过滤** —— 新增 `src/ui/options-modern/item-availability.ts`
+     （`ITEM_AVAILABILITY` + `isItemAvailable()`），12 条标 `false`
+     （触屏手势 ×5 / 圈选翻译 / 图像识别服务 / 指定翻译服务 / 打开侧边栏 /
+     字幕服务 / 输入框服务 / AI 精翻开关）⇒ **功能未实现的不进搜索**（不摆空壳）。
+     ⚠️ **不能照抄原版的 `t`（= `aiWritingAvailable`）**：我们没有 AI Write，
+     但 `toggleTranslatePage` 等命令**确实实现并可用** ⇒ 原版 `t` 在我们这儿
+     的语义是「**该功能是否存在**」，逐条按实现清单给值。
+  2. **panel 根挂 target**（对齐原版结构）—— 原版 AI 专家页
+     (`options_v2/entry.js:4033113`) 与术语库页 (`:4128294`) 的 **panel 根**自带
+     `data-settings-target`（`ai-assistant.catalog` / `terms.catalog`），
+     搜索注册表 `l3` 里有同名条目 ⇒ 点搜索要能定位到整页。
+     ⇒ 此前 `terms.catalog` 写在 `card-head > h2` 上，而分组时 `card-head`
+     被整块丢弃 ⇒ **运行时 DOM 里根本没有这个 target** ⇒ 搜「AI 术语库」点了没反应。
+  3. **修正 `hidden` 判据** —— `buildSearchEntries()` 里
+     `if (target.hidden) continue` 无差别滤掉**未激活分区**里的目标
+     （`activate()` 把其它 panel 设 `hidden=true`）⇒ panel 根目标根本进不了搜索。
+     ⇒ 改为「目标所属分区 === 当前激活分区 且 hidden」才跳过。
+- **门禁升级**（`tools/audit-ui-controls.mjs` 的 A 维）：「可达 target」的采集
+  此前是**逐个来源手工枚举** ⇒ 每新增一个运行时来源就要改脚本，漏一个 ⇒
+  那批 target 全被判成「搜得到但点不动」（实测漏了 `ai-assistant.catalog` /
+  `terms.catalog` / `shortcuts.hover`）⇒ 改为**统一扫全部源码**的字面量；
+  并删掉 `ai-assistant.catalog` / `shortcuts.hover` 两条**过时**白名单
+  （前者已复刻、后者运行时存在 ⇒ 白名单会**掩盖真问题**）。
+- **⚠️ 静态扫 HTML 不够**（本轮方法论教训）：快捷键页的分组是**运行时重建**的
+  （`rebuildCardsByMarker`）⇒ 静态 HTML 里没有 `shortcuts.hover`，真机 DOM 里
+  **有** ⇒ 静态扫描会误判成死条目。**以真机运行时 DOM 为准** ⇒ 新增
+  `tools/audit-search-registry-runtime.mjs`（真机全量对账）。
+- **文档同步**（按 CLAUDE.md §9）：DESIGN §16.4 新增「设置页搜索」规格 +
+  订正那段**已过时**的「配置全盘搜索」描述（那是 legacy 页的实现，
+  `#config-search-input` 在现代页运行时**不存在** ⇒ 真机实测确认
+  **没有新旧配置页混着搞**）；侧栏项数 9 → **11**（实测）；
+  §16.4 基线声明 v1.34.4 → **v1.35.4**。
+- **验证**：`npm run check` ✅ 13 步全绿，单测 **2858 / 2858**（新增 5 例）；
+  真机 `tools/audit-search-registry-runtime.mjs` ⇒ **死条目 13 → 0**；
+  真机 `tools/verify-search-dead-entries.mjs`（真点）⇒ 死功能**搜不到**、
+  真实功能**点了有反应**；`audit:ui-controls` 8 维全过（**变异测试**：临时改坏一个
+  target ⇒ A 维立刻报错 ⇒ 该维确实在生效）。
+
 ## 0.0.434 — 2026-12-12
 
 快捷键页：删除「翻译当前输入框」假控件 + 两张卡的说明文案收窄（F-356）。

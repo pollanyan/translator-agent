@@ -84,7 +84,7 @@
 **判定与取证一律以 v1.35.4 为准**。）
 实现代码是全新重写，不搬运原插件的构建产物与源码文本。
 
-**当前状态（2026-12-12）**：`npm run check` **13 步全绿**；版本 **0.0.434**。
+**当前状态（2026-12-12）**：`npm run check` **13 步全绿**；版本 **0.0.435**。
 **翻译链路结论已按 v1.35.4 原版重采**（2026-12-11 · F-353）：**Chrome 16/16 全 ✅**
 （漏译 / 多译 / 落点三列，32 个结果文件同日同源、快照 HTML 未变）。
 Edge 侧沿用 2026-11-13 的 16/16（本机无 Edge 采集数据）。
@@ -94,8 +94,12 @@ Edge 侧沿用 2026-11-13 的 16/16（本机无 Edge 采集数据）。
 `translateInputBox`（输入框翻译，§3.2）的**假控件行**、manifest command、
 搜索条目、两处死映射一并清除 ⇒ **保留命令由 8 条降为 7 条**；
 两张卡的说明文案随实现范围收窄。**卡标题保持原版字面**（「页面与字幕」）
-—— 原版 `shortcutGroup.others` = 「页面翻译」只出现在 **legacy options 页**，
-不是我们复刻的现代页。详见 ALIGNMENT F-356。
+—— ⚠️ **2026-12-12 F-357 订正理由**：`shortcutGroup` 是**代码常量对象**
+（`options_v2/ve.js:10901`），**不是 locale 键**；原版 locale 里的
+`shortcutGroup.<name>` 4 个文案键消费点**只有一个** —— **legacy** 页
+（`options/entry.js:4324294`）；我们复刻的**现代页**用另一套
+`settingsV2.shortcuts.*`（`pageSubtitle` = 「页面与字幕」逐字等于原版）。
+详见 ALIGNMENT F-356 / F-357。
 
 **「AI 专家」页已全量复刻到 v0.0.429**（F-349 界面+功能 → F-350 抽屉外壳 →
 F-351 提示词编辑器 `E7` + 文案/样式缺口归零）：原版 10 张设置页里
@@ -107,6 +111,15 @@ F-351 提示词编辑器 `E7` + 文案/样式缺口归零）：原版 10 张设�
 原有的 D 维只查「文件是否存在」，**查不出行号漂移**
 （实测 `general-layout.ts` 的 12 处行号引用全部漂移而门禁全绿）。
 ⚠️ D2 **只能查越界**；行号仍在范围内但指错内容的，静态查不出，仍需人工复核。
+
+**设置页搜索的死条目已清零**（2026-12-12 · F-357）：
+原版搜索索引 `_Pe(e)` @4547104 有**两道过滤**（`itemAvailability` + 导航页存在），
+我们此前只实现了第二道 ⇒ **13 条「搜得到但点了没反应」**的死条目。
+现已补齐第一道（`src/ui/options-modern/item-availability.ts`），
+并按原版结构给 AI 专家页 / 术语库页的 **panel 根**挂 target
+（`ai-assistant.catalog` / `terms.catalog`）。
+⚠️ **静态扫 HTML 不够**（快捷键页分组是运行时重建的）⇒ 以**真机运行时 DOM** 为准
+（`tools/audit-search-registry-runtime.mjs`）。详见 ALIGNMENT F-357。
 
 **当前待办：无**（上一条「`ai-assistant-rules.ts` / `ai-assistant-prompt.ts`
 补单测」已于 v0.0.433 结清，见下方）。
@@ -248,7 +261,7 @@ c8 行覆盖 **65.33 → 98.67** / **78.66 → 99.48**，两个文件从「全�
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`                                                                                                                                                                                                                                                                                                  |
 | `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文 `tsc --noEmit`                                                                                                                                                                                                                                                                          |
-| `npm test`                                       | `node --test "tests/**/*.test.ts"`（2853 个单测，e2e 默认不跑）                                                                                                                                                                                                                                                         |
+| `npm test`                                       | `node --test "tests/**/*.test.ts"`（2858 个单测，e2e 默认不跑）                                                                                                                                                                                                                                                         |
 | `npm run verify:config`                          | 配置保真度校验（181 项声明、808 条规则、未登记 0）                                                                                                                                                                                                                                                                      |
 | `npm run verify:parity`                          | 代码保真度诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）                                                                                                                                                                                                                                                             |
 | **`npm run check`**                              | **十三步门禁**：lint + format:check + typecheck + typecheck:worker + test + verify:config + audit:manifest --strict + verify:i18n + audit:text --strict + verify:parity + audit:ui-controls --strict + verify:snapshot + audit:doc-facts --strict（后几步依赖本机取证资产，干净 clone 会失败 —— 见 CONTRIBUTING §依赖） |
@@ -288,7 +301,7 @@ node tools/compare-request-bodies.mjs --engine=bing  # 双侧离线请求体逐�
 npm i --registry=https://registry.npmmirror.com
 ```
 
-**测试命名约定**：`*.test.ts`（**243 个文件**，其中 e2e 14 个）进 `npm test`，当前 **2853 个用例**；
+**测试命名约定**：`*.test.ts`（**245 个文件**，其中 e2e 14 个）进 `npm test`，当前 **2858 个用例**；
 e2e 用 `MT_E2E` guard 自动 skip（`npm test` 口径下 e2e 14 个文件全部 skip）。
 `*.spec.ts` 只有 `tests/e2e/performance.spec.ts` 一个，是需真浏览器的性能测量，
 靠后缀避开默认门禁的 glob、由 `test:performance`（`MT_PERF=1`）显式运行。

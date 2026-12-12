@@ -5,7 +5,48 @@
 
 > ## ⚑ 当前状态（2026-12-12 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.434 · F-356）**：**快捷键页删除「翻译当前输入框」假控件
+> - **最新（v0.0.435 · F-357）**：**设置页搜索：修掉 13 条「搜得到但点了没反应」
+>   的死条目**。
+>   **① 起因**：F-356 的遗留项「`shortcutGroup.*` 只在 legacy 页用 ⇒ 不引入」
+>   —— 先核实，**理由是错的**：`shortcutGroup` 是**代码常量对象**
+>   （`options_v2/ve.js:10901` 的 `rP = [...]`），不是 locale 键；
+>   原版 locale 里确有 4 个 `shortcutGroup.<name>` 文案键，消费点**只有一个**
+>   —— **legacy** `options/entry.js:4324294`。
+>   ⇒ 结论（不引入）仍成立，但**理由要改**：现代页用的是另一套
+>   `settingsV2.shortcuts.*`（32 键，消费点 `options_v2/entry.js:3552652` 起）。
+>   **② 顺带查出的一类真缺陷**：原版搜索索引 `_Pe(e)` @4547104 有**两道过滤** ——
+>   ① `itemAvailability[id] === false` ⇒ 跳过；② 导航页不存在 ⇒ 跳过。
+>   **我们此前只实现了 ②** ⇒ 「导航页存在、目标不存在」的条目漏进搜索 ⇒
+>   **搜得到、点了什么也不发生**（`applyRouteTarget` 的 `querySelector` 取不到
+>   ⇒ 静默 `return`）。**真机实测 13 条死条目**。
+>   **③ 三处处置**：① 新增 `src/ui/options-modern/item-availability.ts`
+>   （`ITEM_AVAILABILITY` + `isItemAvailable()`，12 条 `false` ⇒ 功能未实现的
+>   **不进搜索**，不摆空壳）；⚠️ **不能照抄原版的 `t`（= `aiWritingAvailable`）**
+>   —— 我们没有 AI Write，但 `toggleTranslatePage` 等命令**确实可用**
+>   ⇒ 原版 `t` 在我们这儿 = 「**该功能是否存在**」，逐条按实现清单给值。
+>   ② **panel 根挂 target**（对齐原版 `:4033113` / `:4128294`）：
+>   `ai-assistant.catalog` / `terms.catalog` ⇒ 此前 `terms.catalog` 写在
+>   `card-head > h2` 上，而分组时 `card-head` 被整块丢弃 ⇒ **运行时 DOM 里
+>   根本没有这个 target**。③ **修正 `hidden` 判据**：此前无差别
+>   `if (target.hidden) continue` 会滤掉**未激活分区**里的目标 ⇒ 改为
+>   「所属分区 === 当前激活分区 且 hidden」。
+>   **④ 门禁升级**（`audit:ui-controls` A 维）：「可达 target」采集此前是
+>   **逐个来源手工枚举** ⇒ 漏一个来源就漏一批 ⇒ 改为**统一扫全部源码**的字面量；
+>   并删掉 `ai-assistant.catalog` / `shortcuts.hover` 两条**过时**白名单
+>   （前者已复刻、后者运行时存在 ⇒ 白名单会**掩盖真问题**）。
+>   **⑤ ⚠️ 方法论教训：静态扫 HTML 不够** —— 快捷键页的分组是**运行时重建**的
+>   ⇒ 静态 HTML 里没有 `shortcuts.hover`，真机 DOM 里**有** ⇒ 静态扫描会误判。
+>   **以真机运行时 DOM 为准** ⇒ 新增 `tools/audit-search-registry-runtime.mjs`。
+>   **⑥ 文档同步**：DESIGN §16.4 新增「设置页搜索」规格；订正那段**已过时**的
+>   「配置全盘搜索」描述（那是 **legacy 页**的实现 —— `#config-search-input`
+>   在现代页运行时**不存在**，真机实测确认**没有新旧配置页混着搞**）；
+>   侧栏项数 9 → **11**（实测）；§16.4 基线 v1.34.4 → **v1.35.4**。
+>   **验证**：`npm run check` ✅ 13 步全绿，单测 **2858 / 2858**（新增 5 例）；
+>   真机全量对账 ⇒ **死条目 13 → 0**；真机真点 ⇒ 死功能**搜不到**、
+>   真实功能**点了有反应**；`audit:ui-controls` 8 维全过（**变异测试**通过）。
+>   详见 ALIGNMENT **F-357**。
+>
+> - **v0.0.434 · F-356**：**快捷键页删除「翻译当前输入框」假控件
 >   + 两张卡的说明文案收窄**。
 >   **① 三处「删了功能没删干净」的残留**（用户口径：「明确不做的功能去除」）：
 >   HTML 那一行（可聚焦可点击但 background 只 warn ⇒ 永不生效）、

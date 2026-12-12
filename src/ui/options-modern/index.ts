@@ -47,6 +47,7 @@ import {
 } from './general-layout.ts'
 import { searchEntries, type SearchEntry } from './search-index.ts'
 import { ORIGINAL_SEARCH_REGISTRY } from './search-registry.ts'
+import { isItemAvailable } from './item-availability.ts'
 
 /**
  * 导航分组：只列本项目**真正实现**的分区。
@@ -625,6 +626,21 @@ function buildShell(): void {
       const alias = PAGE_CLASS_ALIAS[sectionId] ?? sectionId.replace(/_/g, '-')
       panel.classList.add(`settings-v2-${alias}-page`)
     }
+    // ⚠️ 2026-12-12（F-357）：原版**这两个页的 panel 根自带**
+    //   `data-settings-target`（`options_v2/entry.js:4033113` AI 专家页
+    //   `ai-assistant.catalog`、`:4128294` 术语库页 `terms.catalog`），
+    //   而搜索注册表 `l3` 里有**同名条目** ⇒ 点搜索要能定位到**整页**。
+    //   此前我们只把 `terms.catalog` 写在 `card-head` 的 `h2` 上 ⇒
+    //   分组时 `card-head` 被整块丢弃（`general-layout.ts` 的
+    //   `legacy.replaceChildren(...keep)` 里 `continue` 掉）⇒
+    //   **运行时 DOM 里没有这个 target** ⇒ 搜「AI 术语库」点了没反应。
+    //   ⇒ 按原版结构挂到 panel 根。
+    const PANEL_ROOT_TARGET: Record<string, string> = {
+      ai: 'ai-assistant.catalog',
+      terms: 'terms.catalog',
+    }
+    const panelTarget = PANEL_ROOT_TARGET[sectionId]
+    if (panelTarget) panel.dataset.settingsTarget = panelTarget
     // 页面级标题（`card-head`）在原版**不存在** —— 原版页面容器里直接是分区，
     // 标题由每个分区的 `header > h2` 提供。这里保留 `card-head` 但只在
     // 「页面没有页内分区」时显示（见 `promotePageHead`）。
@@ -1269,20 +1285,24 @@ function navIconName(entry: SearchEntry): string {
  * ```
  *
  * ⚠️ **索引来自静态注册表，不从 DOM 反推**（`./search-registry.ts` = 原版 `l3`）。
- * 原版 ② 遍历的是一张写死的 154 条表，粒度是设置项。测试与 `En()` 都依赖这张表：
- * 某些注册项在本项目的 DOM 里不存在（SPEC §3.2 排除的功能），原版此时
- * `En()` 的 `querySelector` 返回 `null` ⇒ **静默 no-op**（哈希照样变、但不滚不高亮）。
- * 我们照此行为：条目照样出现在结果里，点击后 `applyRouteTarget` 找不到目标就返回。
+ * 原版 ② 遍历的是一张写死的 154 条表，粒度是设置项。
  *
- * 与原版的两处必要差异（均为「本项目没有该项」导致，非算法差异）：
+ * 与原版的**两处必要差异**（均为「本项目没有该项」导致，非算法差异）：
  * 1. `gate` 机制：原版按 `gates` 过滤（会员/移动端等能力位），本项目无会员体系 ⇒ 无 gate。
- * 2. `itemAvailability`：原版用它隐藏当前不可用的设置（如仅图标模式才有意义的项），
- *    本项目的等价判据是**该注册项在当前 DOM 里有没有对应元素**；没有就保留条目
- *    （与原版一致：条目在、点击 no-op），但若连**所属导航页**都没有（如
- *    `subtitle` / `manga` / `floating` / `developer` / `input` / `account`），
- *    则与原版 `if (!i) continue` 一致地跳过 —— 因为 `pageLabel` 无处可取。
+ * 2. `itemAvailability`（原版 `_Pe` 的**第一道**过滤）：原版用它隐藏当前不可用的设置。
+ *    ⚠️ **2026-12-12（F-357）此前把这一道漏掉了**，改为「DOM 里有没有对应元素」，
+ *    并且**保留**条目（与原版「条目在、点击 no-op」一致）⇒ 结果是
+ *    **搜得到、点了没反应**（真机实测 13 条死条目）。
+ *    ⇒ 现改为按 `./item-availability.ts` 的 `ITEM_AVAILABILITY` 显式登记
+ *    「本项目未实现 ⇒ 不进搜索」（不摆空壳），并对**目标不存在**的可用条目
+ *    由门禁 `audit:ui-controls` 的 A 维抓出来。
+ *    导航页不存在的条目（如 `subtitle` / `manga` / `floating` / `developer` / `input`）
+ *    仍与原版 `if (!i) continue` 一致地跳过 —— 因为 `pageLabel` 无处可取。
+ *
+ * ⚠️ 导出供单测直接断言**条目 id 集合**（F-357）：搜索结果 DOM 不带 id，
+ *   从渲染结果反推 id 不可靠 ⇒ 直接取索引。
  */
-function buildSearchEntries(): SearchEntry[] {
+export function buildSearchEntries(): SearchEntry[] {
   const entries: SearchEntry[] = []
   // ① 导航页条目（原版第一个循环）。`routeHash` 即导航项的哈希。
   const pageLabels = new Map<string, { label: string; hash: string }>()
@@ -1302,6 +1322,13 @@ function buildSearchEntries(): SearchEntry[] {
   }
   // ② 设置项条目（原版第二个循环）：遍历静态注册表。
   for (const record of ORIGINAL_SEARCH_REGISTRY) {
+    // ⚠️ 2026-12-12（F-357）：原版 `_Pe` @4547104 的**第一道**过滤 ——
+    //   `if (e.itemAvailability?.[r.id] === false) continue`。
+    //   我们此前只实现了第二道（导航页存在？），漏掉这道 ⇒
+    //   「功能未实现但导航页存在」的条目会进搜索 ⇒ 搜得到、点了没反应
+    //   （`applyRouteTarget` 的 `querySelector` 取不到 ⇒ 静默 return）。
+    //   实测真机 13 条死条目（`tools/audit-search-registry-runtime.mjs`）。
+    if (!isItemAvailable(record.id)) continue
     // 原版 `if (!i) continue`：所属导航页不存在 ⇒ 跳过（`pageLabel` 无处可取）。
     const page = pageLabels.get(record.route)
     if (!page) continue
@@ -1310,7 +1337,16 @@ function buildSearchEntries(): SearchEntry[] {
     // 条目本身仍然保留（原版 `_Pe` 不做 DOM 探测）。
     if (target) {
       if (target.tabIndex !== -1) target.tabIndex = -1
-      if (target.hidden) continue
+      // ⚠️ 2026-12-12（F-357）：`hidden` 只应排除「**当前分区里**被隐藏的行」。
+      //   此前无差别 `if (target.hidden) continue` ⇒ **未激活分区**里的目标
+      //   （`activate()` 把其它 panel 设 `hidden=true`）全被滤掉 ⇒
+      //   搜「AI 专家」只出**页面类**一条，点它只切分区、不定位；
+      //   而 `ai-assistant.catalog` / `terms.catalog` 这类
+      //   **panel 根**目标（其 DOM 在未激活分区里）根本进不了搜索。
+      //   ⇒ 判据改为「目标所属分区 === 当前激活分区 且 hidden」。
+      const ownerPanel = target.closest<HTMLElement>('.settings-v2-panel[data-section]')
+      const ownerSection = ownerPanel?.dataset.section
+      if (target.hidden && ownerSection === currentSection) continue
     }
     entries.push({
       id: record.id,

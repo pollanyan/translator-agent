@@ -28038,6 +28038,147 @@ if (!PAGE_COMMANDS.has(command)) {
 
 ### 7. 遗留
 
-- `shortcutGroup.*` 的 4 个 locale 键（`main` / `others` / `touch` /
-  `shortcutsForTranslationServices`）在原版**只用于 legacy options 页** ⇒
-  我们复刻的现代页不用它们，**不引入**（无 DOM 消费者 ⇒ 引入即死键）。
+- ⚠️ **本条已于 F-357 证伪并作废**（原文保留供追溯）：
+  ~~`shortcutGroup.*` 的 4 个 locale 键（`main` / `others` / `touch` /
+  `shortcutsForTranslationServices`）在原版只用于 legacy options 页 ⇒ 不引入。~~
+  ⇒ **实为误判**：`shortcutGroup` 是**代码常量对象**（`options_v2/ve.js:10901`
+  的 `rP = [...]`，4 个组：`touch` / `others` / `main` / `shortcutsForTranslationServices`），
+  **不是 locale 键**；原版 locale 里只有 `shortcutGroup.<name>` 这 4 个**文案键**，
+  消费点是 **legacy** `options/entry.js:4324294` 的
+  `t_1(\`shortcutGroup.${q.name}\`)` ⇒ 我们复刻的现代页确实用不到它们，
+  **不引入的结论仍然成立**，但**理由要改**（不是「locale 键只用于 legacy 页」，
+  而是「**现代页的分组键是另一套** `settingsV2.shortcuts.*`」）。
+
+---
+
+## F-357 · 设置页搜索：13 条「搜得到但点了没反应」的**死条目**（v0.0.435 · 2026-12-12）
+
+### 1. 起因
+
+F-356 的遗留项写着「`shortcutGroup.*` 的 4 个 locale 键在原版只用于 legacy options 页 ⇒ 不引入」。
+本轮先核实这条 —— **理由是错的**（见 §2），顺着查下去发现了**一类真缺陷**：
+
+用户能搜到设置项，但**点下去没有任何反应**（不滚动、不高亮、hash 变了但什么也没发生）。
+
+### 2. 取证（原版 v1.35.4 源码）
+
+**`shortcutGroup` 不是 locale 键，是代码常量对象**：
+
+- `options_v2/ve.js:10901` 的 `rP = [...]` = 4 个组：
+  `touch`（5 个触屏手势）/ `others`（6 个页面翻译命令）/
+  `main`（侧边栏 / 输入框 / AI Write / 悬停直译 / 视频字幕）/
+  `shortcutsForTranslationServices`（按服务绑快捷键）；
+- 原版 locale 里确有 `shortcutGroup.touch` / `.others` / `.main` /
+  `.shortcutsForTranslationServices` 4 个**文案键**（zh-CN = 触屏手势 / 页面翻译 /
+  功能快捷键 / 临时使用翻译服务快捷键）；
+- 消费点**只有一个**：**legacy** `options/entry.js:4324294` 的
+  `t_1(\`shortcutGroup.${q.name}\`)`。
+
+⇒ 我们复刻的**现代页**用的是**另一套**键（`settingsV2.shortcuts.*`，
+消费点 `options_v2/entry.js:3552652` 起，共 32 个）⇒ **不引入 `shortcutGroup.*`
+的结论仍然成立，但理由要改**。
+
+**原版搜索索引的两道过滤**（`options_v2/entry.js:4547104` 的 `_Pe(e)`）：
+
+```js
+for (let r of l3){
+    if (e.itemAvailability?.[r.id] === false || r.gate && !e.gates[r.gate]) continue;  // ← 第一道
+    let i = n.get(r.route); if (!i) continue;                                          // ← 第二道
+    ...
+}
+```
+
+原版 `itemAvailability` 由 `BPe()` @4501384 计算（~50 键），
+其中 `shortcuts.touch.*` = `isMobile`、`shortcuts.area` / `services.area-translation`
+= `t && !isCN && !isMonkey`、`shortcuts.services` = `t`、
+`shortcuts.command.toggleSidePanel` = `t`（`t = aiWritingAvailable`）。
+
+**我们此前只实现了第二道**（`pageLabels.get(record.route)`）⇒
+「导航页存在、目标控件不存在」的条目**漏进搜索** ⇒ 点了没反应。
+
+### 3. 实测（真机，`tools/audit-search-registry-runtime.mjs`）
+
+> ⚠️ **静态扫 HTML 不够**：快捷键页的分组是**运行时重建**的
+> （`rebuildCardsByMarker`），静态 HTML 里没有 `shortcuts.hover`，
+> 但真机 DOM 里有 ⇒ 静态扫描会误判。**以真机运行时 DOM 为准**。
+
+13 条死条目（路由页存在 ⇒ 会进搜索；目标不存在 ⇒ 点了没反应）：
+
+| 条目 | 原版条件 | 我们的处置 |
+| :--- | :--- | :--- |
+| `shortcuts.touch.*` ×5 | `isMobile` | 无移动端手势实现 ⇒ 不进搜索 |
+| `shortcuts.area`（圈选翻译） | `t && !isCN && !isMonkey` | 无圈选翻译（§3.2）⇒ 不进搜索 |
+| `services.area-translation`（图像识别服务） | 同上 | 同上 |
+| `shortcuts.services`（指定翻译服务） | `t`（AI Write） | 无按服务绑快捷键 ⇒ 不进搜索 |
+| `shortcuts.command.toggleSidePanel` | `t` | 无侧边栏 ⇒ 不进搜索 |
+| `services.subtitle`（字幕翻译服务） | — | 无字幕翻译（§3.2）⇒ 不进搜索 |
+| `services.input`（输入框翻译服务） | — | 无输入框翻译（§3.2）⇒ 不进搜索 |
+| `ai-assistant.catalog`（AI 专家） | — | **已复刻** ⇒ 挂到 **panel 根** |
+| `terms.catalog`（AI 术语库） | — | **已复刻** ⇒ 挂到 **panel 根** |
+
+### 4. 处置
+
+**① 引入可用性表**（`src/ui/options-modern/item-availability.ts`）——
+对齐原版 `itemAvailability` 语义，**单一事实来源**：
+
+```ts
+export const ITEM_AVAILABILITY: Readonly<Record<string, boolean>> = { /* 12 条 false */ }
+export function isItemAvailable(id: string): boolean
+```
+
+⚠️ **不能照抄原版的 `t`**：原版 `t = aiWritingAvailable` 控制着**大部分**命令，
+我们**没有** AI Write，但 `toggleTranslatePage` 等命令**确实实现并可用**
+⇒ 照抄 `t=false` 会把我们真实可用的命令也滤掉。
+⇒ 原版 `t` 在我们这儿的语义是「**该功能是否存在**」，逐条按实现清单给值。
+
+**② panel 根挂 target**（对齐原版结构）：
+`options_v2/entry.js:4033113`（AI 专家页 `ai-assistant.catalog`）、
+`:4128294`（术语库页 `terms.catalog`）—— 原版这两个页的 **panel 根**自带
+`data-settings-target`，而搜索注册表 `l3` 里有**同名条目** ⇒ 点搜索要能定位到整页。
+
+> ⚠️ `terms.catalog` 原先写在 `card-head > h2` 上 ⇒ 分组时 `card-head` 被整块丢弃
+> （`general-layout.ts` 的 `legacy.replaceChildren(...keep)` 里 `continue` 掉）
+> ⇒ **运行时 DOM 里根本没有这个 target** ⇒ 搜「AI 术语库」点了没反应。
+
+**③ 修正 `hidden` 判据**（`index.ts` 的 `buildSearchEntries`）：
+此前 `if (target.hidden) continue` 无差别滤掉**未激活分区**里的目标
+（`activate()` 把其它 panel 设 `hidden=true`）⇒ `ai-assistant.catalog` 这类
+panel 根目标根本进不了搜索。
+⇒ 改为「目标所属分区 === 当前激活分区 且 hidden」才跳过。
+
+**④ 门禁升级**（`tools/audit-ui-controls.mjs` 的 A 维）：
+「可达 target」的采集此前是**逐个来源手工枚举**（`GENERAL_CARDS` / `SCENE_SERVICES` /
+`PANEL_ROOT_TARGET` / `rebuildCardsByMarker` 的 key …）⇒ 每新增一个运行时来源
+就要改脚本，漏一个 ⇒ 那批 target 全被判成「搜得到但点不动」
+（实测漏了 `ai-assistant.catalog` / `terms.catalog` / `shortcuts.hover`）。
+⇒ 改为**统一扫全部源码**的字面量（`dataset.settingsTarget = '…'` /
+`{ target: '…' }` / `key: '…'` / `PANEL_ROOT_TARGET` / `ORIGINAL_TARGET_ALIAS`）。
+并把 `ai-assistant.catalog` / `shortcuts.hover` 两条**过时**白名单删掉
+（前者已复刻、后者运行时存在 ⇒ 白名单会**掩盖真问题**）。
+
+### 5. 验证
+
+- **真机** `tools/audit-search-registry-runtime.mjs`（真机运行时 DOM 全量对账）：
+  **死条目 13 → 0**；
+- **真机** `tools/verify-search-dead-entries.mjs`（真点）：死功能条目**搜不到**，
+  真实功能**点了有反应**（`targetExists=true`、`highlight=1`、分区正确切换）；
+  「AI 专家」「AI 术语库」的 setting 类条目现在也进搜索并能定位到 panel 根；
+- `npm run check` ✅ 13 步全绿，单测 **2858 / 2858**（本轮新增 5 例：
+  `tests/ui/search-item-availability.test.ts` 3 例 +
+  `tests/ui/search-legacy-scene-targets.test.ts` 2 例）；
+- `npm run audit:ui-controls -- --strict` ✅ 8 维全过（**变异测试**：
+  临时把一个 target 改名 ⇒ A 维立刻报错 ⇒ 该维确实在生效）。
+
+### 6. 差异定性
+
+**无有意差异** —— 本轮是把「我方实现」向「原版机制」补齐：
+
+- 原版有 `itemAvailability` 机制，我们此前没有 ⇒ 补上（按我们的实现清单给值）；
+- 原版 AI 专家页 / 术语库页的 panel 根带 target，我们没有 ⇒ 补上；
+- 原版 `shortcuts.hover` section 存在，我们的运行时也有 ⇒ 白名单删掉（不是改实现）。
+
+### 7. 遗留
+
+- `tools/audit-search-registry-runtime.mjs` 与 `tools/verify-search-dead-entries.mjs`
+  是**真机**探针 ⇒ 依赖本机浏览器 ⇒ **不进 `npm run check`**（与 `verify:snapshot` 同理）；
+  它们的结论已由 `audit:ui-controls` 的 A 维 + 两个单测在**门禁口径**内覆盖。
