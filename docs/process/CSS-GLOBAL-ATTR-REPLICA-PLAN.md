@@ -57,7 +57,7 @@ F-043 把 35 个 B 类字段分成三类：28 个真缺口、10 个出厂死配�
 | B3 | **无任何 CSS 注入机制**：`injectCss` / `insertCSS` / `appendCss` / `styleSheet` 在 `src/` 全部 0 命中 | 全 `src/` | ❌ 缺整条链路 |
 | B4 | 译文样式由 `src/styles/inject.css`（静态文件，随包发布）提供 | `src/styles/` | ⚠️ **机制不同**：原版是运行时按配置注入，本项目是构建期静态 CSS |
 | B5 | 扫描遍历的元素分支在 `scanner.ts` 的 walk 里（`nodeType !== ELEMENT_NODE` 早退之后） | `src/content/scanner.ts:920` | ⚠️ 接线点已定位，但**语义不同**：原版在**扫描中**改 DOM，本项目扫描是**只读**的（除 `modifyImage` 的 width/height） |
-| B6 | `rule` 传参链：`buildScanOptions()` 把 `rule` 交给 `scanParagraphs()` | `src/content/index.ts:1103+` | ✅ 链路存在，可直接扩展 |
+| B6 | `rule` 传参链：`buildScanOptions()` 把 `rule` 交给 `scanParagraphs()` | `src/content/index.ts:1120+` | ✅ 链路存在，可直接扩展 |
 
 ## 2. 复刻清单（✅ 已全部实现，2026-11-16）
 

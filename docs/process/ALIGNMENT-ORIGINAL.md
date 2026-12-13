@@ -3771,7 +3771,7 @@ A 类候选立刻从 **100 → 99** —— 这是**注释造成的虚假改善**
 本项目只有**逐段**投票（`language-vote.ts` 的 `voteDetectedLanguage` ≡ `tNe()`），
 页面级只取 `pageLanguage(document)`（`<html lang>`）⇒ **缺「正文容器语言」这一路**。
 ⚠️ 影响面：影响「页面级源语言」判定，进而影响 `sameLangCheck` toast
-（`src/content/index.ts:1226-1234` 用 `pageLanguage`）与段落分组的主语言基线。
+（`src/content/index.ts:1243-1251` 用 `pageLanguage`）与段落分组的主语言基线。
 
 #### 第 2 组复刻清单（若确认开工，逐项照抄）
 
@@ -6609,7 +6609,7 @@ loading 插在容器外 ⇒ 该 mutation 的 `target` 落在容器外 ⇒
 **现象**：
 - 原版设置页「译文显示样式」分区（`DNe({config})`，`options/entry.js:36540`）= 主题下拉（`PNe`，:36782）+ 译文预览 + **「自定义颜色和大小」折叠块**（:36654，可编辑 5 个公共变量 + 各主题自己的额外变量）+ **「设置字体」折叠块**（:37778）+ 「预览全部样式」折叠块（:36786）。
 - 我们项目只有「译文主题」下拉 + 预览 + 一个**手填字体名**的输入框（`selectTranslationFont`），**没有变量编辑器** ⇒ 用户无法调译文文字颜色 / 缩放 / 粗细 / 斜体 / 间距 / 边框色 / 背景色 / 透明度。
-- 渲染链路其实**早就支持**这些变量：`src/content/style-inject.ts` 已按 `translationThemePatterns` 生成 `textColor`（含暗色对比度修正）/ `zoom` / `weight` / `italics` / `spacingScale` 的 CSS，`src/content/index.ts:836` 已消费 `spacingScale` ⇒ **缺的只是设置页的编辑器**。
+- 渲染链路其实**早就支持**这些变量：`src/content/style-inject.ts` 已按 `translationThemePatterns` 生成 `textColor`（含暗色对比度修正）/ `zoom` / `weight` / `italics` / `spacingScale` 的 CSS，`src/content/index.ts:853` 已消费 `spacingScale` ⇒ **缺的只是设置页的编辑器**。
 
 **原版逐字取证**（`recovery-v1.34.4-unpack/wakaru-unpack/`）：
 - 变量描述符 `VNe(e)`（`options/entry.js:37714`）= 公共 5 项：
@@ -9541,7 +9541,7 @@ u = async (c) => {
 
 - `resolveTranslationModeForLanguage()`（`src/shared/site-url-pattern.ts`）：
   目标语言等于冒号右侧时，把左侧源语言并入「仅译文」名单；
-- `effectiveTranslationMode()`（`src/content/index.ts:622-635`）消费它决定显示模式。
+- `effectiveTranslationMode()`（`src/content/index.ts:639-652`）消费它决定显示模式。
 
 功能已生效却仍标「开发中」= 对用户的**错误信息** ⇒ 删除徽标、改写注释为当前事实。
 
@@ -13220,7 +13220,7 @@ F-173 修了「`window.prompt` 写出死规则」的**写入端**。本轮补齐
 |---|---|
 | **① UI → 写入** | 真机点「始终双语显示的语言 › 添加」→ 内联下拉选 `ja` → 保存 ⇒ `config:get` 读到 `translationModeLanguagePattern.dualMatches: ["ja"]` |
 | **② 写入的值是合法语言码** | `"ja"`（**不是**「日语」这类自由文本）⇒ F-173 的死规则问题确实消除 |
-| **③ 消费端存在且被调用** | `src/content/index.ts:625-641` 的 `effectiveTranslationMode()` → `resolveTranslationMode(...)`（`src/shared/site-url-pattern.ts:280+`，逐字对照原版 `Tte_2.js:8668-8685` 的 `Hoe()`） |
+| **③ 消费端存在且被调用** | `src/content/index.ts:642-658` 的 `effectiveTranslationMode()` → `resolveTranslationMode(...)`（`src/shared/site-url-pattern.ts:280+`，逐字对照原版 `Tte_2.js:8668-8685` 的 `Hoe()`） |
 
 ### 消费端优先级（与原版逐字一致，`site-url-pattern.ts:262-275`）
 
@@ -16480,7 +16480,7 @@ await setConfig(env, { generalRule: { selectionTranslation: { ...cur, ...rule } 
 第一次写 e2e 时只 `config:set` 了 `mouseHoverHoldKey: 'Alt'`，然后按住 Alt 悬停
 —— 实测 **0 → 0**（无新译文）。
 
-追查 `src/content/index.ts:3805`：
+追查 `src/content/index.ts:3835`：
 
 ```ts
 if (settings) {
@@ -16650,7 +16650,7 @@ await new Promise((r) => setTimeout(r, 300))   // ← 缺这行就是 0
 1. 「`setStartBefore` 在文本节点上会抛」—— **不抛**（文本节点有父元素，`threw=false`）。
    注释里那段「原版用 try/catch 吞掉」在本例不触发。
 2. 「排除选择器拦截了 `#p1`」—— 17 条全不命中。
-3. 「`state.settings` 是旧快照」—— `loadSettings()` 内部会写回（`content/index.ts:603`）。
+3. 「`state.settings` 是旧快照」—— `loadSettings()` 内部会写回（`content/index.ts:620`）。
 4. 「全页 wrapper 总数可作断言」—— 还原与重译会互相抵消（10 → 10），
    必须**只观测 `#p1` 自身**（`#p1` 确实有 1 个 wrapper）。
 
@@ -16769,8 +16769,8 @@ rectH=93, cx=600  →  text=39  hit,  font=8 hit,  pTag=0
 
 | 位置 | 场景 |
 |---|---|
-| `content/index.ts:3094` | `clearTransientUi`（**取消翻译**时）|
-| `content/index.ts:3493` | `init()` 的**自动翻译**分支 |
+| `content/index.ts:3119` | `clearTransientUi`（**取消翻译**时）|
+| `content/index.ts:3523` | `init()` 的**自动翻译**分支 |
 
 **`translatePage()`（手动 `translate:page` / `translate:start`）里没有。**
 
@@ -17025,7 +17025,7 @@ export function mountSelectionTranslation(dependencies: SelectionDeps): void {
 
 ### 手动翻译现在同时挂载两者
 
-`mountInteractiveTranslation()`（`content/index.ts:3425`）：
+`mountInteractiveTranslation()`（`content/index.ts:3455`）：
 
 ```ts
 mountMouseHover(mouseHoverDeps)          // 悬停
@@ -17078,7 +17078,7 @@ if (msg.type === 'config:get') {
 
 ### 验证测试真的能捕获回归
 
-临时删掉 `src/content/index.ts:2129`（`translatePage` 里的那行调用）后：
+临时删掉 `src/content/index.ts:2149`（`translatePage` 里的那行调用）后：
 
 ```
 ✖ 手动翻译后应注册 mousemove 监听
@@ -22370,7 +22370,7 @@ assert.equal(bare, 1)
 ### 那个不安全的
 
 ```ts
-// src/content/index.ts:3639 selectionDeps
+// src/content/index.ts:3669 selectionDeps
 send: async <T>(message) => (await chrome.runtime.sendMessage(message)) as ...
 ```
 
@@ -24638,7 +24638,7 @@ function Zct(e, t) {                            // 唯一调用方：**取选区
 **`all_frames: true` + `chrome.runtime.sendMessage`** —— 每个 frame 自己跑
 content script，不需要父框架广播。
 
-真机证据：`src/content/index.ts:2143` 有 content_guard 式守卫（隐藏 iframe 不跑），
+真机证据：`src/content/index.ts:2163` 有 content_guard 式守卫（隐藏 iframe 不跑），
 `:3562` 有「iframe 内失败不继续翻」的原版语义（`Xe()`）。
 
 **⇒ 机制不同、行为等价，非缺口。**
@@ -25663,7 +25663,7 @@ c("div", { class: "settings-v2-shortcut-card",
 > ① **模糊效果本身早已实现**（F-309，`src/styles/inject.css:117-172`）：
 >    `[imt-state='dual'] .immersive-translate-target-translation-theme-mask-inner
 >    { filter: blur(5px) !important }` + `:hover { filter: none }`，
->    且 `imt-state` 由 `src/content/index.ts:736` 写在 `documentElement` 上、
+>    且 `imt-state` 由 `src/content/index.ts:753` 写在 `documentElement` 上、
 >    主题 class 由 `src/content/renderer.ts:225` 发出 ⇒ 设置页勾选「学习模式」
 >    （`translationTheme='mask'`）后**原文确实会模糊**（真机 CSS 探针实测
 >    `filter: blur(5px)` / `border-radius: 10px` 生效）。
@@ -27513,7 +27513,7 @@ promptDescription: t('ui_756c33b2').replace('{service}', serviceName),
 
 | 旧条目 | 复核结论 | 证据 |
 | :--- | :--- | :--- |
-| 「学习模式的模糊效果（`filter: blur`）未实现」 | **已实现**（F-309） | `src/styles/inject.css:117-172`；真机 CSS 探针实测 `filter: blur(5px)` / `border-radius: 10px` 生效；`imt-state` 由 `src/content/index.ts:736` 写、`imt-state` 主题 class 由 `src/content/renderer.ts:225` 发 |
+| 「学习模式的模糊效果（`filter: blur`）未实现」 | **已实现**（F-309） | `src/styles/inject.css:117-172`；真机 CSS 探针实测 `filter: blur(5px)` / `border-radius: 10px` 生效；`imt-state` 由 `src/content/index.ts:753` 写、`imt-state` 主题 class 由 `src/content/renderer.ts:225` 发 |
 | 「数字步进器 `div.settings-v2-number-stepper` 待补」 | **已实现**（F-107 · v0.0.91） | `src/ui/options-modern/general-layout.ts:494` `createNumberStepper()`，按原版 `DK()`（`options_v2/entry.js:134299-134360`）产出 `div.settings-v2-number-stepper[role=group]` |
 | 「`toggleTranslationMask` 属**会员功能**」 | **定性错误** | 原版 `eI()`（`content_main.js` @4539567）**无任何会员判定**；它是 `shortcuts.others` 组里的普通快捷键（出厂键位为空、用户可自绑） |
 
@@ -29348,7 +29348,7 @@ if (rm(!1), !document.body) return;
 - 子帧 `workbuddy-space-static.codebuddy.work/page/…/index.html`：
   正文 12129 字符，其中阿拉伯字母 **3996**、汉字 **1235**。
 
-我方 `translate:start` 由 background 广播到**所有帧**（`src/content/index.ts:2154` 已登记），
+我方 `translate:start` 由 background 广播到**所有帧**（`src/content/index.ts:2174` 已登记），
 每个帧的 `reportStatus()` 都会 `status:changed`；background 原先**不区分 frame**
 （旧 `src/background/index.ts` 的 `status:changed` 直接 `session.status = {...}`）
 ⇒ 最后上报的子帧把它的页面语言 `ar` 写进标签页 session ⇒ popup 取到 `ar`。
@@ -29380,3 +29380,63 @@ if (rm(!1), !document.body) return;
     `阿拉伯语 (العربية) (自动检测)` —— 标签规则（F-078 复刻的 `Y9()` `W`）没有被改坏。
 - 门禁：`npm run check` 13/13；单测 **2964/2964**；
   c8 覆盖率 **94.22 / 83.56 / 88.91**（128 个 `src` 文件）。
+
+---
+
+## F-369 · 翻译完成后 popup 主按钮 / 右键菜单回退成「翻译」（v0.0.450 · 2026-12-13）
+
+### 14.1 现象
+
+用户 2026-12-13 报告：workbuddy 三语分享页点「翻译」后，popup 主按钮
+**短暂显示「显示原文」，随后又变回「翻译」**；页面右键菜单同理。
+此时页面上的译文已经出现，按钮却提示「翻译」。
+
+### 14.2 根因
+
+`status:changed` 的 `translated` 判据是**已译段数**
+（旧 `src/content/index.ts` 的 `reportStatus()`：`translated: state.translated.size > 0`）。
+该页顶层 `body` 为空、文章在跨域子帧（同 F-368）⇒ 顶层扫到 **0 段**
+⇒ 上报 `translated: false` ⇒ popup 主按钮与右键菜单回退成「翻译」。
+
+原版 `getPageStatus()`（`Tte_2.js:2951-2978` 的 `Ut()` / `Mo()`）是
+**页面状态机**，不是「DOM 里有多少译文」：
+
+- `Xv()`（`content_main/entry.js:25876-25890`）在翻译启动时**无条件**
+  `Mo("Translated")`，与扫到几段无关；
+- 还原路径 `$d()`（`@26230`）`Mo("Original")`；
+- popup 主按钮 `Yde()`（`popup.js:103334-103390`）只看
+  `pageStatus === "Translated" || "Error"` ⇒ 「显示原文」；
+- 右键菜单 `$d()`（`background/entry.js:7578-7600`）同样按
+  `getPageStatus() !== "Original"` 切「显示原文」。
+
+⇒ 原版在**顶层 0 段**的页面上，翻译启动后仍然是 `Translated`
+（引擎已启动），按钮 / 菜单保持「显示原文」。
+
+### 14.3 修法
+
+- content 新增 `state.sessionActive`（原版 `Translated` / `Original` 等价物）：
+  - `translatePage()` 真正启动时置 `true`（`src/content/index.ts:2232` 附近，
+    对齐 `Xv()` 的 `Mo("Translated")`）；
+  - `resetSessionState()`（取消 / 还原）置 `false`
+    （`src/content/cancel.ts:70`，对齐 `$d()` 的 `Mo("Original")`）；
+  - `reportStatus()` 的 `translated` 改读 `state.sessionActive`
+    （`src/content/index.ts:1312`）；`translatedCount` 仍是已译段数。
+- 蒙层切换（`toggleTranslationMask`）的 `Original` / `Translated` 分叉
+  改读 `sessionActive`（原版 `toggleTranslationMask()` @115932 直接读
+  `getPageStatus()`）—— 此前 0 段页面按 `k-mask` 会误走「重译整页」。
+
+### 14.4 验证
+
+- 新增 `tests/entry/content-empty-page-status.test.ts`（**3 例**）：
+  ① 0 段页面翻译启动后 `translated=true`（不是按已译段数）；
+  ② 已进入 `Translated` 后蒙层只写根元素 `dataset`、不重译；
+  ③ 还原后 `translated=false`。
+- 真机探针（Edge 131，加载 `dist/`，1400×1000）：
+  - `tools/probe-popup-toggle-state.mjs`（popup 主按钮轮询）：
+    workbuddy 页翻译后稳定「显示原文」、点还原后「翻译」；
+    `en.wikipedia.org/wiki/Language`（50 段）翻译后 12 秒内保持
+    「显示原文」，还原后回到「翻译」（单帧页面无回归）。
+  - `tools/probe-context-menu-title.mjs`（原生右键菜单，`screencapture`）：
+    workbuddy 页翻译前「翻译当前网页 (⌥+⇧+T)」、翻译后
+    「**显示原文 (⌥+⇧+T)**」。
+- 门禁：`npm run check` 13/13；单测 **2967/2967**。

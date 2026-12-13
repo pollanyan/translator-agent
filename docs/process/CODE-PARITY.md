@@ -476,7 +476,7 @@ P4-C1 59 条里 55 条、P4-C2 212 条里 125 条只是空格位置不同，主�
 
 本项目对应缺口（**真欠账，非「原版无此行为」**）：
 
-- `src/content/index.ts:2562` `const froms = prepared.map(() => requestFrom)`
+- `src/content/index.ts:2587` `const froms = prepared.map(() => requestFrom)`
   整页统一 `from`；上方注释「无论开不开逐段检测，请求的 from 都是同一个值」
   引自旧 wakaru 副本，**与 v1.34.4 bundle 的 `oQe()` 矛盾**，须更正。
 - `src/content/source-language.ts::detectParagraphLanguages()`

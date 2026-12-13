@@ -5,7 +5,21 @@
 
 > ## ⚑ 当前状态（2026-12-13 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.449）**：**子帧状态不再覆盖顶层 ⇒ popup 源语言保持「自动检测」**（F-368）。
+> - **最新（v0.0.450）**：**翻译完成后 popup 主按钮 / 右键菜单保持「显示原文」**（F-369）。
+>   用户 2026-12-13 报告 workbuddy 三语分享页翻译后按钮先显示「显示原文」再回退「翻译」。
+>   根因：`status:changed` 的 `translated` 用 **`state.translated.size > 0`（已译段数）**判定，
+>   该页顶层 body 为空（文章在跨域子帧）⇒ 0 段 ⇒ 报 `translated: false`。
+>   原版 `getPageStatus()` 是**页面状态机**：`Xv()`
+>   （`content_main/entry.js:25876-25890`）启动时**无条件** `Mo("Translated")`，
+>   还原 `$d()`（`@26230`）才 `Mo("Original")`。
+>   修法：content 新增 `state.sessionActive`（`translatePage()` 启动置 true、
+>   `resetSessionState()` 置 false），`reportStatus()` 的 `translated` 读它；
+>   蒙层切换的分叉同改（原版 `toggleTranslationMask()` @115932 直接读 `getPageStatus()`）。
+>   新增 `tests/entry/content-empty-page-status.test.ts` **3 例**；
+>   真机（Edge）workbuddy 页主按钮与原生右键菜单均稳定「显示原文」，
+>   `en.wikipedia.org` 单帧页无回归。详见 ALIGNMENT §14（F-369）。
+>
+> - **上一轮（v0.0.449）**：**子帧状态不再覆盖顶层 ⇒ popup 源语言保持「自动检测」**（F-368）。
 >   workbuddy 三语分享页顶层 body 为空、文章在跨域子帧（阿拉伯字母 3996 / 汉字 1235）；
 >   `translate:start` 广播到所有帧，子帧的 `status:changed` 原先把它的页面语言 `ar`
 >   写进 background 的 tab session ⇒ popup 从「自动检测」变成「阿拉伯语 (العربية) (自动检测)」。
@@ -2174,7 +2188,7 @@
 > ⑩ **F-041 按行分片详案已完成**：`docs/process/LINE-SPLIT-REPLICA-PLAN.md`。
 >    原版 `Y$` 第一行 `_Ne()` 按 `\r?\n` 拆请求 item，
 >    本项目 `src/shared/batching.ts` 只复刻了分组 + 贪心分批。
->    接线点 = `src/content/index.ts:2664-2674`（`groupByKey` 之前）。
+>    接线点 = `src/content/index.ts:2689-2699`（`groupByKey` 之前）。
 >    本轮实测：本地 2322 个请求项**无一超过 1800**（最长 667），
 >    含换行 9 项 ⇒ **推荐方案 b**（先接按行拆分，
 >    超长行 `RNe`/`Of()` 分支出厂不触发、登记待补）。
@@ -3105,7 +3119,7 @@ Chrome 自带的 `LanguageDetector`（本机有模型）对部分段落返回 **
 且用户要求 popup 要**按正常方式**打开）。
 改法：从**我们自己的 service worker 上下文**直接
 `chrome.tabs.sendMessage(tabId, {type:'translate:start', payload:{to}})`
-（内容脚本监听的就是 `translate:start`，见 `src/content/index.ts:3367`）。
+（内容脚本监听的就是 `translate:start`，见 `src/content/index.ts:3397`）。
 
 > **仍会用扩展页唤醒 SW**（`wakeUpExtension()` / 抓包工具）：那只是为了让懒启动的
 > service worker 醒过来，**优先用 `options.html`**，popup 页只作兜底 ——

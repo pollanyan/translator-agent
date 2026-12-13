@@ -26,6 +26,7 @@ function fixture() {
     pending: new Set([1, 2]),
     inFlight: 2,
     translated: new Set([3, 4, 5]),
+    sessionActive: true,
     paragraphs: [
       { id: 1, restored: false },
       { id: 2, restored: false },
@@ -90,6 +91,11 @@ describe('resetSessionState', () => {
     assert.equal(state.pending.size, 0)
     assert.equal(state.inFlight, 0)
     assert.equal(state.translated.size, 0)
+    assert.equal(
+      state.sessionActive,
+      false,
+      '还原后页面状态回到 Original（原版 $d() 的 Mo("Original")）',
+    )
     assert.equal(state.paragraphs.length, 0)
     assert.equal(state.errorCount, 0)
   })

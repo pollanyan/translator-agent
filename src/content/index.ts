@@ -488,6 +488,23 @@ interface PageState {
   inFlight: number
   /** 已翻译的段落 id 集合。 */
   translated: Set<number>
+  /**
+   * 本页是否已进入「已翻译」状态（原版 `getPageStatus() === "Translated"`）。
+   *
+   * ⚠️ 2026-12-13（F-369）：**不能用 `translated.size > 0` 代替**。
+   * 原版 `Xv()`（`content_main/entry.js:25876-25890`）在翻译启动时
+   * **无条件** `Mo("Translated")`，与扫到多少段落无关：
+   * - `toggleTranslatePage`（`RDe()` @115847）在 `Original` 态调 `translatePage()`；
+   * - `translatePage()` @116045 → `Uvt()` @116229 → `zvt()` @115996 → `Xv()` @25876；
+   * - `Xv()` 先 `N1()` 建引擎上下文，再 `Mo("Translated")`（@25890）。
+   * 还原路径 `$d()`（@26230）`Mo("Original")`。
+   *
+   * 真机后果（workbuddy 三语分享页）：顶层 frame 正文为空（文章在跨域子帧），
+   * 扫到 0 段 ⇒ 旧判据报 `translated: false` ⇒ popup 主按钮与右键菜单
+   * 在翻译完成后仍显示「翻译」；原版顶层同样 0 段，但引擎已启动 ⇒
+   * status 是 `Translated` ⇒ 按钮 / 菜单显示「显示原文」。
+   */
+  sessionActive: boolean
   /** 本次翻译会话的取消控制器。 */
   controller: AbortController | null
   /** 段落索引表。 */
@@ -554,6 +571,7 @@ const state: PageState = {
   pending: new Set(),
   inFlight: 0,
   translated: new Set(),
+  sessionActive: false,
   controller: null,
   paragraphs: [],
   errorCount: 0,
@@ -1289,7 +1307,9 @@ async function reportStatus(): Promise<void> {
     await chrome.runtime.sendMessage({
       type: 'status:changed',
       payload: {
-        translated: state.translated.size > 0,
+        // 原版 `getPageStatus()` 是状态机（`Mo("Translated")` / `Mo("Original")`），
+        // **不是**「已渲染多少段」；0 段可译的页面照样是 `Translated`（F-369）。
+        translated: state.sessionActive,
         mode: state.settings ? effectiveTranslationMode(state.settings) : 'dual',
         translatedCount: state.translated.size,
         running: state.pending.size > 0 || state.inFlight > 0,
@@ -2205,6 +2225,11 @@ async function translatePage(payload: {
   state.pending.clear()
   state.inFlight = 0
   state.translated.clear()
+  // ⚠️ 2026-12-13（F-369）：翻译已真正启动 ⇒ 页面状态进入 `Translated`，
+  // 与原版 `Xv()` 的 `Mo("Translated")`（`content_main/entry.js:25890`）同义。
+  // 放在这里（settings 已解析、上一轮已 abort）而不是等首批译文回来，
+  // 否则「0 段可译」的页面（顶层正文在跨域子帧）会一直报 `translated: false`。
+  state.sessionActive = true
   translatedTexts.clear()
   queuedContainerTexts.clear()
   state.errorCount = 0
@@ -3270,9 +3295,14 @@ function cancelPageTranslation(): void {
  *
  * ## 状态判定
  *
- * 原版 `Ut()` 返回 `"Original"` / `"Translated"`。本项目没有同名状态机，
- * 用**页面上是否已有译文**判定（与 `reportStatus()` 的 `translated` 同源）：
- * `state.renders.size > 0 || state.translated.size > 0` ⇒ 已译。
+ * 原版 `toggleTranslationMask()`（`content_main/entry.js:115932`）直接读
+ * `getPageStatus()`：`"Original"` ⇒ 重译；`"Translated"` ⇒ 只改根元素 dataset。
+ * 我方等价物是 `state.sessionActive`（`reportStatus()` 的 `translated` 同源，
+ * 由 `translatePage()` 置 true、还原流程置 false，见 F-369）。
+ *
+ * ⚠️ 2026-12-13（F-369）：此前用「页面上有没有译文」判定
+ * （`renders.size > 0 || translated.size > 0`）⇒ 0 段可译的页面（顶层正文在
+ * 跨域子帧）被当成 `Original` ⇒ 按蒙层快捷键会**重译整页**而不是切主题。
  *
  * ⚠️ 原版 `sD`（记住的初始主题）**只在 `Original` 分支用**，用于
  * `RDe()`（`toggleTranslatePage`）把主题恢复成初始值。我们同样保留。
@@ -3281,7 +3311,7 @@ const maskToggleMemory: MaskToggleMemory = { initialTheme: null }
 
 async function toggleTranslationMask(): Promise<void> {
   const settings = state.settings
-  const hasTranslation = state.renders.size > 0 || state.translated.size > 0
+  const hasTranslation = state.sessionActive
 
   if (!hasTranslation) {
     // ── 原版 `Original` 分支 ────────────────────────────────────────

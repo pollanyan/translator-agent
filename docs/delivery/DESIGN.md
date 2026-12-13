@@ -63,7 +63,7 @@
 v1.35.4 已全部漂移，**不得据此在 `recovery-v1.35.4-unpack/` 里找代码**，
 应按代码内容重新定位。当前基线证据在 `recovery-v1.35.4-unpack/original-1354/`
 （出厂配置 / UI）与 `wakaru-unpack/`（模块树）。
-我方源码行号（`src/content/index.ts:1080` 等）同样被过程文档引用，属于另一套坐标，
+我方源码行号（`src/content/index.ts:1097` 等）同样被过程文档引用，属于另一套坐标，
 **拆分或移动源码时必须同步维护**，详见 `SPEC.md` 附录 A.3。
 
 ### 依据资产的定位手段
@@ -1893,6 +1893,28 @@ type Response<T = unknown> =
 `toggleTranslateManga`、`updateVideoSubtitleStatus`、`openSidePanelTab`、
 `toggleSidePanel`、`*PowerUser*`、`*RewardCenter*`、`*LongReading*`、
 `createArticleTermGlossary` 等文章术语子系统的远端部分。
+
+#### 11.3.2 页面状态是「状态机」不是「已译段数」（v0.0.450 · F-369）
+
+原版 `getPageStatus()`（`Tte_2.js:2951-2978` 的 `Ut()` / `Mo()`）是
+**页面级状态机**：`Original` / `Translating` / `Translated` / `Error`。
+
+- 翻译启动：`Xv()`（`content_main/entry.js:25876-25890`）**无条件**
+  `Mo("Translated")` —— 与扫到多少段无关；
+- 取消 / 还原：`$d()`（`@26230`）`Mo("Original")`。
+
+⇒ 本项目用 `state.sessionActive` 表示该状态（`translatePage()` 启动置 `true`，
+`resetSessionState()` 置 `false`），`status:changed` 的 `translated` 读它，
+`translatedCount` 仍单独表示已译段数。
+
+**为什么不能用「已译段数 > 0」**：顶层 `body` 为空、文章在跨域子帧的页面
+（workbuddy 三语分享页）扫到 0 段，但引擎已启动 ⇒ 原版 popup 主按钮
+（`Yde()` `popup.js:103334-103390`）与右键菜单（`$d()` `background/entry.js:7578-7600`）
+都显示「显示原文」；用段数判定会回退成「翻译」（F-369）。
+
+**蒙层切换同样读状态**：`toggleTranslationMask()`（`@115932`）直接按
+`getPageStatus()` 分 `Original` / `Translated` 两条路径，本项目读 `sessionActive`
+（见 §13.1.1）。
 
 ### 11.4 存储键
 
@@ -3894,6 +3916,8 @@ if (
 ⚠️ **不能只写`RootTranslationTheme`** ⇒ 会映射成 `data--root-translation-theme`
   （多一个连字符）⇒ 一条规则都命中不了。
 - **同源 iframe**：原版 `ls()` + `d1()`（同源 + 有 `contentDocument.body`）逐 frame 写。
+- **状态判据**：原版 `eI()` 直接读 `getPageStatus()`；本项目读
+  `state.sessionActive`（`v0.0.450` / F-369，**不是**「已译段数」，见 §11.3.2）。
 - 触摸手势 `touchShortcutsToggleTranslationMask`（原版 `Pdt`）与快捷键
   **调用同一个函数**（原版 `Pdt = () => { eI() }`）⇒ 本项目两条入口共用实现。
 - ⚠️ 原版 `eI()` 里**没有任何会员判定** —— 此前写「属会员功能」是错的，已更正。

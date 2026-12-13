@@ -19,9 +19,9 @@
 
 | | 原版 v1.34.4 | 本项目 0.0.8 |
 | --- | --- | --- |
-| mutation 入口 | `vge().g()` 把每条 record 折算成 **dirty root**（`W:25426-25478`） | `setupDynamicRescan()` 只看「这批里有没有外部变化」（`src/content/index.ts:891-923`） |
+| mutation 入口 | `vge().g()` 把每条 record 折算成 **dirty root**（`W:25426-25478`） | `setupDynamicRescan()` 只看「这批里有没有外部变化」（`src/content/index.ts:908-940`） |
 | 调度 | 8 个队列状态 + **50ms tick** `A()/w()`（`W:25403-25425`、`W:25708-25817`） | 单个 `setTimeout` 去抖（`mutationChangeDelay ?? 10`） |
-| 执行体 | `x()` → `Y9(e, E, {shouldParseParagraph}, "dynamic")`，**以 dirty root 为范围逐段落解析**（`W:25562-25606`） | `rescanDynamicContent()` → `scanParagraphs(resolveScanRoot(...))`，**全页重扫 + 源文本去重**（`src/content/index.ts:772-804`） |
+| 执行体 | `x()` → `Y9(e, E, {shouldParseParagraph}, "dynamic")`，**以 dirty root 为范围逐段落解析**（`W:25562-25606`） | `rescanDynamicContent()` → `scanParagraphs(resolveScanRoot(...))`，**全页重扫 + 源文本去重**（`src/content/index.ts:789-821`） |
 | 稳定判定位置 | 出队后、段落解析前，作用于 `N.commonAncestorContainer`（`W:25576-25577`，全文唯一读取点） | 无对应位置 |
 
 ⚠️ **更正一条旧结论**：`paragraphStableWindow === false` 时**队列照常运行**，

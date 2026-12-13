@@ -22,6 +22,8 @@ export interface CancelableSessionState<R> {
   pending: Set<number>
   inFlight: number
   translated: Set<number>
+  /** 原版 `Mo("Original")`（`$d()` @26230）：页面状态回到 `Original`。 */
+  sessionActive: boolean
   /** 用 `length = 0` 原地清空，避免改变数组引用导致的类型不匹配。 */
   paragraphs: { length: number }
   errorCount: number
@@ -65,6 +67,7 @@ export function resetSessionState<R>(state: CancelableSessionState<R>, deps: Can
   state.pending.clear()
   state.inFlight = 0
   state.translated.clear()
+  state.sessionActive = false
   state.paragraphs.length = 0
   state.errorCount = 0
 }

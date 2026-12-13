@@ -59,7 +59,7 @@ edge 快照矩阵 16/16 ✅，但 P2-C1 / P2-C2 各残留 **1 条落点差异**�
 | B3 | `paragraph.commonAncestorContainer = resolveCommonAncestorContainer(elementNodesOf(paragraph), root, paragraph.container, rule)` | `src/content/scanner.ts:1133-1138` | ✅ 已**逐字复刻 `GC()`**，但被设成**只读字段**，只喂动态重扫的稳定窗口判定 |
 | B4 | `resolveCommonAncestorContainer()` / `findCommonAncestorContainer()` 按 `GC()` 原文实现（上界含在链内、atomic 跳过、null 回退） | `src/content/common-ancestor.ts` | ✅ 可直接复用，无需新写算法 |
 | B5 | `elementNodesOf(paragraph)` = parts 里的 element + 文本节点的 `parentElement` | `src/content/scanner.ts` | ⚠️ 与原版 flatNodes 不是同一集合（把文本节点换成了父元素），接线前须核对 |
-| B6 | 译文实际插入读的是 `paragraph.container` | `src/content/index.ts:530`、`loading.ts:96`、`deferred-render.ts:64` | ❌ 落点消费点全部挂在 B1 上 |
+| B6 | 译文实际插入读的是 `paragraph.container` | `src/content/index.ts:547`、`loading.ts:96`、`deferred-render.ts:64` | ❌ 落点消费点全部挂在 B1 上 |
 
 ⇒ **根因**：把 `GC()` 结果降为只读、另用 `commonAncestor(Text[])` 当落点。
 含 stayOriginal 元素节点时，两种口径的公共祖先不同（原版上抬到 `<div>`，

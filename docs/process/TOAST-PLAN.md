@@ -11,7 +11,7 @@
 > | 第 1 步 | 泛化 toast 容器 | ✅ **F-196**（v0.0.191）：`src/content/toast.ts`（`showToast(kind, {message})`），`same-lang-toast.ts` 改薄封装 |
 > | 第 2 步 | 接通 `aiTranslatedCheck` | ❌ **判为不可复刻**（F-179 / F-180）：原版 `aiTranslated` toast 是**大陆渠道专属**提示（`IMMERSIVE_TRANSLATE_CN_CHROME === '1'`），本项目无地区渠道分发 ⇒ 属**记录为不可复刻，不是功能缺口** |
 > | 第 3 步 | 错误出口 + 频控 | ✅ **F-196**：`src/content/error-report.ts`（`sb()` 逐字照抄）+ `src/content/error-modal.ts`（Shadow DOM 弹窗） |
-> | 第 4 步 | 内联错误元素 + 重试协议 | ✅ **F-197**（v0.0.192）：`src/content/error-inline.ts`（`mountInlineError()`，见 `src/content/index.ts:1314`） |
+> | 第 4 步 | 内联错误元素 + 重试协议 | ✅ **F-197**（v0.0.192）：`src/content/error-inline.ts`（`mountInlineError()`，见 `src/content/index.ts:1334`） |
 >
 > ⇒ **本文档从「实施方案」转为「已落地的方案存档」**；下方 §2「本项目现状盘点」里的
 > 「全缺」是 **2026-12-05 的盘点**，**已被上述实现推翻**，保留原文只为可追溯。
@@ -192,7 +192,7 @@ export function showToast(kind: ToastKind, opts?: { message?: string }): void
 1. `src/content/error-inline.ts`：按 §1.4 结构重建错误元素（类名用 `imt-` 前缀，非原版品牌名）
 2. 消息协议：content → background → `translatePage({ toPageEnd })` 或按段落 ID 重译
    - 原版是 `sendMessage('content', 'retryFailedParagraphs')`，由 content 侧自己的
-     消息总线路由；本项目 `translatePage()` 是统一入口（`src/content/index.ts:2129`），
+     消息总线路由；本项目 `translatePage()` 是统一入口（`src/content/index.ts:2149`），
      可直接按段落重入队，**不一定要走 background**
    - 待实现时按原版语义选：整批重试还是单段重试（原版 `retryAllButton` = 「重试全部错误段落」）
 3. 「错误原因」按钮 → 展开 `message` 详情

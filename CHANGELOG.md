@@ -4,6 +4,41 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.450 — 2026-12-13
+
+**修复翻译完成后 popup 主按钮与右键菜单回退成「翻译」**（F-369）。
+
+用户 2026-12-13 报告：在 workbuddy 三语分享页点「翻译」后，主按钮短暂显示
+「显示原文」，随后又变回「翻译」；右键菜单同理。页面上译文已经出现，
+按钮却提示「翻译」。
+
+- **根因**：`status:changed` 的 `translated` 判据是
+  **`state.translated.size > 0`（已译段数）**。该页顶层 `body` 为空、文章在
+  跨域子帧 ⇒ 顶层扫到 0 段 ⇒ 上报 `translated: false` ⇒ 主按钮与菜单回退。
+  原版 `getPageStatus()` 是**页面状态机**：`Xv()`
+  （`content_main/entry.js:25876-25890`）在翻译启动时**无条件**
+  `Mo("Translated")`，与扫到几段无关；还原 `$d()`（`@26230`）才
+  `Mo("Original")`。
+- **修法**：
+  - content 新增 `state.sessionActive`（原版 `Translated` / `Original` 等价物），
+    在 `translatePage()` 真正启动时置 `true`，取消 / 还原流程
+    （`resetSessionState()`）置 `false`；`reportStatus()` 的 `translated`
+    改读它，`translatedCount` 仍是已译段数。
+  - 蒙层切换（`toggleTranslationMask`）的 `Original` / `Translated` 分叉
+    同样改读 `sessionActive`（原版 `toggleTranslationMask()` @115932 直接读
+    `getPageStatus()`）——此前 0 段页面按 `k-mask` 会误走「重译整页」。
+- **验证**：
+  - 新增 `tests/entry/content-empty-page-status.test.ts`（**3 例**）：
+    0 段页面翻译启动后 `translated=true`；已进入 `Translated` 后蒙层只写
+    `dataset`；还原后 `translated=false`。
+  - 真机探针（Edge 131，加载 `dist/`）：
+    - `tools/probe-popup-toggle-state.mjs`：workbuddy 页翻译后主按钮稳定
+      「显示原文」、还原后「翻译」；`en.wikipedia.org/wiki/Language`（50 段）
+      翻译后 12 秒内保持「显示原文」，还原后回到「翻译」。
+    - `tools/probe-context-menu-title.mjs`（原生菜单 + `screencapture`）：
+      workbuddy 页翻译前「翻译当前网页」、翻译后「显示原文」。
+- 单测 **2967/2967**。
+
 ## 0.0.449 — 2026-12-13
 
 **修复子帧状态覆盖顶层：popup 源语言在跨域 iframe 页面从「自动检测」漂移成阿拉伯语**（F-368）。
