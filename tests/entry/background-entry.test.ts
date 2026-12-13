@@ -169,6 +169,46 @@ describe('translate:page / cancel / status', () => {
     assert.equal(queried.data.errorCount, 1)
   })
 
+  it('status:changed 只接受顶层 frame（子帧页面语言不得覆盖 popup）', async () => {
+    // 2026-12-13（F-368）：原版 popup 的 getPageStatus / getCurrentPageLanguage
+    // 都只问顶层 frame（popup.js:106095/106149，寻址 topFrame:true）；
+    // 跨域 iframe 的正文语言不能写进标签页状态。
+    await dispatch({ type: 'translate:page', payload: { tabId: 7 } })
+    await dispatch(
+      {
+        type: 'status:changed',
+        payload: {
+          translated: true,
+          mode: 'dual',
+          translatedCount: 5,
+          running: false,
+          errorCount: 0,
+          sourceLanguage: 'zh-CN',
+        },
+      },
+      { tab: { id: 7, url: 'https://example.com/page' }, frameId: 0 },
+    )
+    const fromSubFrame = await dispatch(
+      {
+        type: 'status:changed',
+        payload: {
+          translated: true,
+          mode: 'dual',
+          translatedCount: 23,
+          running: false,
+          errorCount: 0,
+          sourceLanguage: 'ar',
+        },
+      },
+      { tab: { id: 7, url: 'https://example.com/page' }, frameId: 3 },
+    )
+    assert.equal(fromSubFrame.ok, true)
+    assert.equal(fromSubFrame.data, null)
+    const queried = await dispatch({ type: 'status:query', payload: { tabId: 7 } })
+    assert.equal(queried.data.translatedCount, 5)
+    assert.equal(queried.data.sourceLanguage, 'zh-CN')
+  })
+
   it('status:changed 无 tab 时返回 ok(null)', async () => {
     const previous = state.tabs
     state.tabs = []

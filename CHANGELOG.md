@@ -4,6 +4,31 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+## 0.0.449 — 2026-12-13
+
+**修复子帧状态覆盖顶层：popup 源语言在跨域 iframe 页面从「自动检测」漂移成阿拉伯语**（F-368）。
+
+用户 2026-12-13 报告：在 workbuddy 三语分享页（中文 / English / العربية）点击 popup
+「翻译」后，源语言从「自动检测」变成「阿拉伯语 (العربية) (自动检测)」，原版始终显示
+「自动检测」。
+
+- **根因**：该页顶层 `body` 为空，文章在跨域子帧
+  （`workbuddy-space-static.codebuddy.work`，正文 3996 个阿拉伯字母 / 1235 个汉字）。
+  我方 `translate:start` 广播到所有帧，每个子帧的 `status:changed` 都会写进
+  background 的 tab session ⇒ **子帧的页面语言覆盖顶层**。
+  原版 popup 的 `getPageStatus` / `getCurrentPageLanguage` 只问顶层 frame
+  （`popup.js:106095` / `:106149` 经 `Jt()`，`popup.js:106446-106459` 的 `topFrame: true`；
+  内容脚本 `popup_res` 监听器也只在顶层注册，`content_main/entry.js:28274-28284`）。
+- **修法**：`status:changed` 只接受 `sender.frameId === 0`（缺省视为顶层）的上报；
+  子帧状态直接 `ok(null)`，不再改写 session（`src/background/index.ts:445-472`）。
+- **验证**：
+  - 新增 `tests/entry/background-entry.test.ts` 1 例：顶层 `translatedCount=5 / sourceLanguage=zh-CN`
+    后，子帧上报 `23 / ar` 不生效；查询仍是 `5 / zh-CN`。
+  - 真机探针 `tools/probe-popup-source-lang.mjs`（Edge）：
+    workbuddy 页翻译前/后均显示「自动检测」、`已译 0 段`（与原版一致）；
+    `ar.wikipedia.org` 翻译后仍显示「阿拉伯语 (العربية) (自动检测)」（标签规则未改坏）。
+- 单测 **2964/2964**；c8 覆盖率 94.22 / 83.56 / 88.91（128 个 `src` 文件）。
+
 ## 0.0.448 — 2026-12-12
 
 **修复加载中的子帧（`document.body === null`）导致控制台 `[content] 翻译失败`**（F-367）。

@@ -112,7 +112,7 @@ F-034 降级态、把 32 个标题元素从 DOM 摘掉，此时两侧 DOM 不再
 - `npm run coverage:src`（`include='src/**/*.ts'`）：**87.93 / 80.95 / 75.18** —— node 原生口径，
   **同名模块只保留一个加载实例**（`ui/options/index.ts` 被 20+ 个测试文件各自 import，
   实测 node 原生 54.20% / 60.67%（不同轮次）vs c8 84.03%）⇒ **数字被压低，不可用于达标判断**；
-- **c8 跨进程合并口径（达标口径）**：**94.23 / 83.60 / 88.98**（2026-12-12 · v0.0.448 实测），
+- **c8 跨进程合并口径（达标口径）**：**94.22 / 83.56 / 88.91**（2026-12-13 · v0.0.449 实测），
   **128** 个 `src` 文件全部进分母。取法见 `CLAUDE.md`「覆盖率口径」。
 
 > ⚠️ **要拿真实覆盖率一律用 c8**（node 原生那条路会因同名模块不合并而系统性偏低）。
@@ -128,13 +128,13 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 
 `services/ai.ts`、`deepl.ts`、`gemini.ts` 已补到 100% 行覆盖。
 
-2026-12-12（v0.0.448）c8 口径下行覆盖 <95% 的还有 **10** 个文件（共 128 个进分母），
+2026-12-13（v0.0.449）c8 口径下行覆盖 <95% 的还有 **11** 个文件（共 128 个进分母），
 集中在入口型大文件与少量交互模块
-（`ui/options/index.ts` 84.03、`background/index.ts` 88.45、`content/index.ts` 88.92、
+（`ui/options/index.ts` 84.03、`background/index.ts` 88.67、`content/index.ts` 88.92、
 `ui/options-modern/index.ts` 88.96、`content/touch-shortcuts.ts` 90.45、
-`ui/components/confirm-dialog.ts` 90.76、`ui/popup/index.ts` 94.48、
-`content/paragraph-grouping.ts` 94.57、`shared/assistant-projection.ts` 94.79、
-`content/long-break.ts` 94.85），
+`ui/components/confirm-dialog.ts` 90.76、`content/dynamic-rescan.ts` 93.79、
+`ui/popup/index.ts` 94.48、`content/paragraph-grouping.ts` 94.57、
+`shared/assistant-projection.ts` 94.79、`content/long-break.ts` 94.85），
 剩余行多在「真实浏览器才发生的时序 / 样式」分支上；
 `ui/options/ai-assistant-rules.ts` / `ai-assistant-prompt.ts` 已于 v0.0.433 补齐
 （98.67 / 99.48，不再在清单内）。

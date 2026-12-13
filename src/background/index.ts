@@ -443,6 +443,23 @@ async function handleMessage(
     }
 
     case 'status:changed': {
+      /*
+       * ⚠️ 2026-12-13（F-368）：标签页状态只接受**顶层 frame** 的上报。
+       *
+       * 原版 popup 的页面状态/页面语言都只问**顶层 frame**：
+       * - `Jt()` 的寻址默认 `topFrame: true`（`popup.js:106446-106459`），
+       *   `getPageStatus` / `getCurrentPageLanguage` 都走它（`popup.js:106095` / `:106149`）；
+       * - 内容脚本的 `popup_res` 监听器也只在顶层注册
+       *   （`content_main/entry.js:28275-28281`：`if (xP(location.href)) topFrame = false`）。
+       *
+       * 我方 `translate:start` 会广播到**所有帧**（`content/index.ts:2154` 已登记），
+       * 每个子帧都会 `status:changed`。若子帧状态写进 tab session，**跨域 iframe
+       * 的页面语言就会覆盖顶层**：实测 workbuddy 分享页（顶层 body 为空、
+       * 文章在 `workbuddy-space-static.codebuddy.work` 子帧、正文 3996 阿拉伯字母 /
+       * 1235 汉字）会让 popup 源语言从「自动检测」变成「阿拉伯语 (العربية) (自动检测)」，
+       * 原版在同一页始终显示「自动检测」。
+       */
+      if ((sender.frameId ?? 0) !== 0) return ok(null)
       const tabId = await resolveTabId(message.payload, sender)
       if (tabId === undefined) return ok(null)
       const session = sessions.get(tabId)

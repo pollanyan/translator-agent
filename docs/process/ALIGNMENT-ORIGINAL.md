@@ -29328,3 +29328,55 @@ if (rm(!1), !document.body) return;
 - 真机探针 `tools/probe-duplicate-wrapper.mjs`（Edge 131，1400×1000）：
   同一 GitHub 页面「翻译 → 滚动到底 → 取消 → 重译 → 再滚动」
   连续 2 轮：**duplicate 告警 0 / console.error 0 / 其它 warn 0**。
+
+---
+
+## F-368 · 子帧状态覆盖顶层 ⇒ popup 源语言从「自动检测」漂移成阿拉伯语（v0.0.449 · 2026-12-13）
+
+### 13.1 现象
+
+用户 2026-12-13 报告：在 workbuddy 三语分享页
+（`https://www.workbuddy.link/p/UpyyRYvDkGg3Lxi24OZ0RI?shareId=…`，中文 / English / العربية）
+打开 popup 时源语言是「自动检测」，点「翻译」后变成
+「阿拉伯语 (العربية) (自动检测)」；原版 v1.35.4 在同一页始终显示「自动检测」。
+
+### 13.2 根因
+
+真机抓帧（`node tools/probe-popup-source-lang.mjs` + 临时帧探针）：
+
+- 顶层 frame：`document.body.innerText.length === 0`（正文在跨域 iframe 里）；
+- 子帧 `workbuddy-space-static.codebuddy.work/page/…/index.html`：
+  正文 12129 字符，其中阿拉伯字母 **3996**、汉字 **1235**。
+
+我方 `translate:start` 由 background 广播到**所有帧**（`src/content/index.ts:2154` 已登记），
+每个帧的 `reportStatus()` 都会 `status:changed`；background 原先**不区分 frame**
+（旧 `src/background/index.ts` 的 `status:changed` 直接 `session.status = {...}`）
+⇒ 最后上报的子帧把它的页面语言 `ar` 写进标签页 session ⇒ popup 取到 `ar`。
+
+原版的页面状态与页面语言**只问顶层 frame**：
+
+- `Jt()`（`popup.js:106446-106459`）：默认 `topFrame: true`；
+- `getPageStatus` / `getCurrentPageLanguage` 都走 `Jt()`（`popup.js:106095` / `:106149`）；
+- 内容脚本只在顶层注册 `popup_res` 监听器
+  （`content_main/entry.js:28275-28281`：`if (xP(location.href)) topFrame = false`）。
+- 原版 content 的 `setPageStatus` 是发给 **popup**（`Tte_2.js:4421-4430`），
+  不是持久化到 background 的 tab session ⇒ 子帧上报没有机会覆盖顶层。
+
+### 13.3 修法
+
+`src/background/index.ts:445-472`：`status:changed` 先判 `sender.frameId`，
+非顶层（`frameId !== 0`）直接返回 `ok(null)`，不写 session。
+`frameId` 缺省（单测的 `SENDER` 桩 / 旧客户端）按顶层处理。
+
+### 13.4 验证
+
+- 单测 `tests/entry/background-entry.test.ts`：新增 1 例
+  「status:changed 只接受顶层 frame（子帧页面语言不得覆盖 popup）」——
+  顶层上报 `translatedCount=5 / sourceLanguage=zh-CN`，子帧上报 `23 / ar` 后
+  查询仍是 `5 / zh-CN`。去掉 `frameId` 判断 ⇒ 该例失败。
+- 真机 `tools/probe-popup-source-lang.mjs`（Edge 131，1400×1000，加载 `dist/`）：
+  - workbuddy 页：翻译前 / 后均 `自动检测`、`已译 0 段`（与原版 popup 同页实测一致）；
+  - `ar.wikipedia.org`（单帧、`html lang=ar`）：翻译后仍
+    `阿拉伯语 (العربية) (自动检测)` —— 标签规则（F-078 复刻的 `Y9()` `W`）没有被改坏。
+- 门禁：`npm run check` 13/13；单测 **2964/2964**；
+  c8 覆盖率 **94.22 / 83.56 / 88.91**（128 个 `src` 文件）。

@@ -1874,6 +1874,21 @@ type Response<T = unknown> =
 > 产生同一条 `translate:start`（§13.3 等价性要求）。`rule:match` 原先是
 > 返回空数组的 stub，现改为真实查询。
 
+#### 11.3.1 `status:changed` 只接受顶层 frame（v0.0.449 · F-368）
+
+原版 popup 的 `getPageStatus` / `getCurrentPageLanguage` 都只问顶层 frame：
+
+- `Jt()` 默认 `topFrame: true`（`popup.js:106446-106459`），
+  `getPageStatus` / `getCurrentPageLanguage` 由它发出（`popup.js:106095` / `:106149`）；
+- 内容脚本只在顶层注册 `popup_res` 监听器
+  （`content_main/entry.js:28275-28281`）。
+
+⇒ 本项目 `status:changed` **只接受 `sender.frameId === 0`**（缺省按顶层），
+子帧上报直接 `ok(null)`。否则跨域 iframe 的页面语言会覆盖顶层：
+实测 workbuddy 三语分享页（顶层 body 为空、文章在跨域子帧，
+正文 3996 个阿拉伯字母 / 1235 个汉字）会让 popup 源语言从「自动检测」
+变成「阿拉伯语 (العربية) (自动检测)」，而原版同页显示「自动检测」。
+
 **不实现**（属排除项）：`inputSelectedTextTranslate`、`selectionTranslate`、
 `toggleTranslateManga`、`updateVideoSubtitleStatus`、`openSidePanelTab`、
 `toggleSidePanel`、`*PowerUser*`、`*RewardCenter*`、`*LongReading*`、

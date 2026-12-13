@@ -84,7 +84,7 @@
 **判定与取证一律以 v1.35.4 为准**。）
 实现代码是全新重写，不搬运原插件的构建产物与源码文本。
 
-**当前状态（2026-12-12）**：`npm run check` **13 步全绿**（单测 **2963/2963**）；版本 **0.0.448**。
+**当前状态（2026-12-13）**：`npm run check` **13 步全绿**（单测 **2964/2964**）；版本 **0.0.449**。
 **翻译链路结论已按 v1.35.4 原版重采**（2026-12-11 · F-353）：**Chrome 16/16 全 ✅**
 （漏译 / 多译 / 落点三列，32 个结果文件同日同源、快照 HTML 未变）。
 Edge 侧沿用 2026-11-13 的 16/16（本机无 Edge 采集数据）。
@@ -226,6 +226,18 @@ Provider ID 唯一（前端预检 + 后端 `duplicate_provider`，⚠️ 编辑�
   ⚠️ 用户截图里的 `[imt-insert-skip] duplicate wrapper detected` 是**旧构建**
   （堆栈 `:4841/:4910`，当前构建 `:4879/:4942`）⇒ 重载扩展后消失；
   真机探针 `tools/probe-duplicate-wrapper.mjs` 在同网址实测 0 告警。
+- ✅ **子帧状态不再覆盖顶层 ⇒ popup 源语言保持「自动检测」**（2026-12-13 · v0.0.449 · F-368）：
+  用户报告 workbuddy 三语分享页点「翻译」后源语言变成「阿拉伯语 (العربية) (自动检测)」，
+  原版保持「自动检测」。真机抓帧：顶层 `body.innerText` 长度 **0**，文章在跨域子帧
+  （`workbuddy-space-static.codebuddy.work`，正文 3996 阿拉伯字母 / 1235 汉字）。
+  `translate:start` 广播到所有帧，子帧 `status:changed` 原先把 `ar` 写进 tab session
+  ⇒ popup 取到子帧页面语言。原版 popup 的 `getPageStatus` / `getCurrentPageLanguage`
+  只问顶层 frame（`Jt()` @106446-106459 `topFrame:true`，调用点 @106095 / @106149；
+  内容脚本 `popup_res` 只在顶层注册，`content_main/entry.js:28275-28281`）⇒
+  `status:changed` 只接受 `sender.frameId === 0`（`src/background/index.ts:445-472`）。
+  单测 `tests/entry/background-entry.test.ts` **1 例**；探针
+  `tools/probe-popup-source-lang.mjs`：workbuddy 页前后均「自动检测」，
+  `ar.wikipedia.org` 仍「阿拉伯语 (العربية) (自动检测)」。
 - ✅ **「导入 / 导出」两行的多余控件已去掉**（2026-12-12 · v0.0.445 · F-364）：
   用户截图指认「红框标出的是个明显是多余了？」（红框 = 导入行里那个
   **可见的原生 `<input type="file">`**，真机 **295px**）。
@@ -393,7 +405,7 @@ c8 行覆盖 **65.33 → 98.67** / **78.66 → 99.48**，两个文件从「全�
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`                                                                                                                                                                                                                                                                                                  |
 | `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文 `tsc --noEmit`                                                                                                                                                                                                                                                                          |
-| `npm test`                                       | `node --test "tests/**/*.test.ts"`（2963 个单测，e2e 默认不跑）                                                                                                                                                                                                                                                         |
+| `npm test`                                       | `node --test "tests/**/*.test.ts"`（2964 个单测，e2e 默认不跑）                                                                                                                                                                                                                                                         |
 | `npm run verify:config`                          | 配置保真度校验（181 项声明、808 条规则、未登记 0）                                                                                                                                                                                                                                                                      |
 | `npm run verify:parity`                          | 代码保真度诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）                                                                                                                                                                                                                                                             |
 | **`npm run check`**                              | **十三步门禁**：lint + format:check + typecheck + typecheck:worker + test + verify:config + audit:manifest --strict + verify:i18n + audit:text --strict + verify:parity + audit:ui-controls --strict + verify:snapshot + audit:doc-facts --strict（后几步依赖本机取证资产，干净 clone 会失败 —— 见 CONTRIBUTING §依赖） |
@@ -433,7 +445,7 @@ node tools/compare-request-bodies.mjs --engine=bing  # 双侧离线请求体逐�
 npm i --registry=https://registry.npmmirror.com
 ```
 
-**测试命名约定**：`*.test.ts`（**256 个文件**，其中 e2e 14 个）进 `npm test`，当前 **2963 个用例**；
+**测试命名约定**：`*.test.ts`（**256 个文件**，其中 e2e 14 个）进 `npm test`，当前 **2964 个用例**；
 e2e 用 `MT_E2E` guard 自动 skip（`npm test` 口径下 e2e 14 个文件全部 skip）。
 `*.spec.ts` 只有 `tests/e2e/performance.spec.ts` 一个，是需真浏览器的性能测量，
 靠后缀避开默认门禁的 glob、由 `test:performance`（`MT_PERF=1`）显式运行。
@@ -462,15 +474,15 @@ e2e 用 `MT_E2E` guard 自动 skip（`npm test` 口径下 e2e 14 个文件全部
 > 旧记录「三项均 ≥90%、55/55 进分母」是 **55 个文件时代**的结论，规模翻倍后已不适用。
 > ⇒ **以下面 c8 口径为准**，node 原生只作参考。
 
-⚠️ **2026-12-12 复验（v0.0.448）**：c8 跨进程合并实测（`src/**/*.ts` 进分母）：
+⚠️ **2026-12-13 复验（v0.0.449）**：c8 跨进程合并实测（`src/**/*.ts` 进分母）：
 
 | 指标 | 值         |
 | ---- | ---------- |
-| 行   | **94.23%** |
-| 分支 | **83.60%** |
-| 函数 | **88.98%** |
+| 行   | **94.22%** |
+| 分支 | **83.56%** |
+| 函数 | **88.91%** |
 
-（v0.0.447 时是 94.22 / 83.57 / 88.91，本轮新增 `document.body` 守卫单测后微升。）
+（v0.0.448 时是 94.23 / 83.60 / 88.98；本轮新增 F-368 单测后为 94.22 / 83.56 / 88.91，属运行波动。）
 
 `npm run coverage:src`（node 原生）与 c8 的差异来自**同名模块只保留一个加载实例**
 —— `src/ui/options/index.ts` 被 20+ 个测试文件各自 import 时，node 原生只保留最后
@@ -484,13 +496,13 @@ npx c8 --reporter=json-summary --reporter=text-summary \
   node --test $(fd -e ts . tests -t f | rg '\.test\.ts$' | rg -v '^tests/e2e/')
 ```
 
-2026-12-12（v0.0.448）仍 < 95% 的 **10 个**文件（共 128 个 `src` 文件进分母）：
-`ui/options/index.ts` 84.03、`background/index.ts` 88.45、`content/index.ts` 88.92、
+2026-12-13（v0.0.449）仍 < 95% 的 **11 个**文件（共 128 个 `src` 文件进分母）：
+`ui/options/index.ts` 84.03、`background/index.ts` 88.67、`content/index.ts` 88.92、
 `ui/options-modern/index.ts` 88.96、`content/touch-shortcuts.ts` 90.45、
-`ui/components/confirm-dialog.ts` 90.76、`ui/popup/index.ts` 94.48、
-`content/paragraph-grouping.ts` 94.57、`shared/assistant-projection.ts` 94.79、
-`content/long-break.ts` 94.85。
-其余 **118 / 128** 个文件已达 95%+（`content/dynamic-rescan.ts` 本轮被新入口测试加载后升过 95%）。
+`ui/components/confirm-dialog.ts` 90.76、`content/dynamic-rescan.ts` 93.79、
+`ui/popup/index.ts` 94.48、`content/paragraph-grouping.ts` 94.57、
+`shared/assistant-projection.ts` 94.79、`content/long-break.ts` 94.85。
+其余 **117 / 128** 个文件已达 95%+。
 
 ✅ **原 v0.0.429 那两个新低覆盖文件已补齐**（v0.0.433）：
 `ai-assistant-rules.ts` 65.33 → **98.67**、`ai-assistant-prompt.ts` 78.66 → **99.48**，

@@ -3,9 +3,21 @@
 > 新会话先读本文件，再读 `docs/delivery/SPEC.md`（要求与验收）与 `docs/delivery/DESIGN.md`（具体规格）。
 > 本文件只讲：**现在到哪了、怎么验证、还差什么、下一步做什么**。
 
-> ## ⚑ 当前状态（2026-12-12 · 以本节为准，下面旧段落是历史记录）
+> ## ⚑ 当前状态（2026-12-13 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.448）**：**加载中的子帧不再抛 `[content] 翻译失败`**（F-367）。
+> - **最新（v0.0.449）**：**子帧状态不再覆盖顶层 ⇒ popup 源语言保持「自动检测」**（F-368）。
+>   workbuddy 三语分享页顶层 body 为空、文章在跨域子帧（阿拉伯字母 3996 / 汉字 1235）；
+>   `translate:start` 广播到所有帧，子帧的 `status:changed` 原先把它的页面语言 `ar`
+>   写进 background 的 tab session ⇒ popup 从「自动检测」变成「阿拉伯语 (العربية) (自动检测)」。
+>   原版 popup 的 `getPageStatus` / `getCurrentPageLanguage` 只问顶层 frame
+>   （`popup.js:106446-106459` 的 `Jt()` + `:106095/:106149`；内容脚本
+>   `popup_res` 只在顶层注册，`content_main/entry.js:28275-28281`）⇒
+>   `status:changed` 只接受 `sender.frameId === 0`（`src/background/index.ts:445-472`）。
+>   新增 `tests/entry/background-entry.test.ts` **1 例**；
+>   真机探针 `tools/probe-popup-source-lang.mjs`：workbuddy 页前后均「自动检测」，
+>   `ar.wikipedia.org` 仍显示「阿拉伯语 (العربية) (自动检测)」。详见 ALIGNMENT §13（F-368）。
+>
+> - **上一轮（v0.0.448）**：**加载中的子帧不再抛 `[content] 翻译失败`**（F-367）。
 >   用户 2026-12-12 报告扩展加载后控制台有报错（截图第一条是
 >   `[imt-insert-skip] duplicate wrapper detected`）。真机复现拆成两件事：
 >   ① **duplicate wrapper 是旧构建** —— 截图堆栈 `content.js:4841/4910`，
