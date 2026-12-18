@@ -5,14 +5,27 @@
 
 > ## ⚑ 当前状态（2026-12-18 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.467 · 2026-12-18）**：**code-review 深度检视问题全部收口**
+> - **最新（v0.0.468 · 2026-12-18）**：**AI 精翻 / AI 专家按服务 AI 能力门控 + 同类问题整改**
+>   （CHANGELOG 0.0.468、ALIGNMENT D-228）：
+>   1. popup / 设置页「启用 AI 精翻」与 popup「AI 专家」按 `services:list.isAI` 门控：非 AI 服务
+>      （谷歌 / 微软 / DeepL）置灰禁用且不可写入，AI 服务可用并回显；切换服务实时刷新；
+>   2. 修复 popup AI 专家恒禁用 / 写顶层死字段 `assistantId` / 从 `data.value.assistantId` 回显；
+>      修复设置页误写 `enableAIContext`、读回直读 raw config、失败状态恒 `hidden`；
+>   3. popup「强制翻译所有内容」勾选立即重翻；`body` 口径下「直接翻译网页侧边导航」置灰禁用；
+>      设置页新建/删除/装卸 AI 专家后同步刷新服务配置抽屉的专家下拉；
+>   4. 新增/更新 `options-ai-refined.test.ts`、`popup-new-features.test.ts`、
+>      `popup-drawer-toggles.test.ts`；验证：单测 **3184/3184**、`npm run check` 13 步全绿、
+>      `npm run build` 成功；真 Edge E2E：`tests/e2e/user-flow.test.ts` 4/4、
+>      新增 `tests/e2e/ai-service-gating.test.ts` 1/1（设置页真实点击 + 真实 action popup）。
+>
+> - **上一轮（v0.0.467 · 2026-12-18）**：**code-review 深度检视问题全部收口**
 >   （CHANGELOG 0.0.467、ALIGNMENT D-227）：
 >   1. 配置导入/导出改走后台协议（新增 `provider:replace`，extras 走 `ai-settings:set`）；
 >   2. `extractArticleTerms` 失败清缓存键 + in-flight 去重，同页可重试；
 >   3. 手动术语卡片/内容脚本提示全部接入 i18n（709 键 / 中英 1418 条），保存持久化到术语库、
 >      撤销恢复、详情深链 `#terms`、取消翻译清理卡片；
 >   4. 修复悬停死参数、`phoneticNotation`、F13+ 录制、观察器泄漏、重复 helper 与过时文档声明；
->   5. 验证：单测 **3176/3176**、`npm run check` 13 步全绿、`npm run build` 成功；Edge 真机
+>   5. 验证：单测 **3184/3184**、`npm run check` 13 步全绿、`npm run build` 成功；Edge 真机
 >      `tests/e2e/user-flow.test.ts` 4/4。
 >
 > - **上一轮（v0.0.466 · 2026-12-18）**：**`toggleTranslatePage` 默认快捷键改回 `Alt+Shift+A`**
@@ -3597,14 +3610,14 @@ npm run test:comparison -- --browser=edge --report           # 比对并追加�
 
 > ⚠️ **本节命令清单为 v0.0.6～v0.0.26 时代整理** —— 命令本身都还有效，
 > 但**注释里的数字（条规则 / 用例数 / 门禁步数）已过时**。
-> 当前口径（v0.0.466 · 2026-12-18）：
-> **808 条站点规则**、单测 **3176/3176**、`check` **13 步**（含 audit:doc-facts 等）、
-> 文案键 **696**（中英 1392 条）。
+> 当前口径（v0.0.468 · 2026-12-18）：
+> **808 条站点规则**、单测 **3184/3184**、`check` **13 步**（含 audit:doc-facts 等）、
+> 文案键 **709**（中英 1418 条）。
 
 ```bash
 npm run build                                              # 构建 dist/ 产物
 npm run check                                              # 13 步门禁（lint/format/tsc×2/test/verify:config/audit:manifest/verify:i18n/audit:text/verify:parity/audit:ui-controls/verify:snapshot/audit:doc-facts）
-npm test                                                   # 3176/3176（e2e 由 MT_E2E=1 显式开启）
+npm test                                                   # 3184/3184（e2e 由 MT_E2E=1 显式开启）
 npm run typecheck && npm run typecheck:worker              # 类型门禁
 npm run verify:config                                      # 配置保真度（808 条规则）
 MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 "tests/e2e/*.test.ts"  # macOS：Edge CFT 真浏览器

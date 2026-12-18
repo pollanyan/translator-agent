@@ -3019,6 +3019,30 @@ body.popup-simple-mode #assistant-row {
   background-color: var(--popup-toggle-off-bg, #c7c7c7);
 }
 
+.popup input[type='checkbox'].popup-ai-context-switch[role='switch']:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.popup #ai-context-row.is-disabled .popup-ai-context-label {
+  color: var(--text-3, #888);
+  cursor: not-allowed;
+}
+
+.popup .assistant-tooltip.assistant-enabled select {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.popup .drawer-item.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.popup .drawer-item.is-disabled * {
+  cursor: not-allowed;
+}
+
 /*
  * 原版 `select.translate-service`（popup.css:170-201）：
  *   `flex:1; font-size:13px; border:none; border-radius:8px;

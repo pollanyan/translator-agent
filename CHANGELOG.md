@@ -6,6 +6,26 @@
 
 > 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
 
+## 0.0.468 — 2026-12-18
+
+**AI 精翻 / AI 专家按服务 AI 能力门控，并深度整改同类「看似可用但无效」控件**。
+
+- **popup AI 精翻 / AI 专家门控**：按 `services:list.isAI` 判定（缺省按免费引擎集合回退）。
+  选谷歌 / 微软 / DeepL 等非 AI 服务时两行置灰禁用、AI 精翻强制取消勾选且不写入、AI 专家仅显示
+  「通用」并点击弹原版提示；选择 AI 服务时恢复可用并回显该服务保存的 `enableAiContext` /
+  `assistantId`；切换服务时实时刷新（含请求竞态保护）。
+- **popup AI 专家接线修复**：不再恒禁用；AI 服务下列出 通用 / 自动（专家 >1）/ 已安装与自定义专家 /
+  更多 AI 专家（跳设置页 `#ai`）；选择后写服务级 `service-ai-settings:set { assistantId }`，失败回滚；
+  修复 `loadAiContext` 从 `data.value.assistantId` 读取（此前读顶层字段恒回退 `common`）；
+  移除 `saveSettings()` 里写到顶层死字段的 `assistantId`。
+- **设置页 AI 精翻修复**：写入/回显改用正确键 `enableAiContext`（此前误写永不生效的
+  `enableAIContext`）并走 `service-ai-settings:get/set`；非 AI 服务置灰禁用；切换默认服务时刷新；
+  保存失败回滚；失败状态行取消 `hidden` 使其真正可见（成功态按原版不占位）。
+- **popup More 抽屉**：勾选「强制翻译所有内容」立即按新口径补发 `translate:page`；`body` 口径下
+  「直接翻译网页侧边导航」无效 ⇒ 该行置灰禁用并同步 `aria-disabled` / `.is-disabled`。
+- **设置页 AI 专家下拉**：新建/删除自定义专家、安装/卸载内置专家后同步刷新服务配置抽屉里的专家选项。
+- **文档/版本**：DESIGN / SPEC / ALIGNMENT（D-228）同步；版本号 `0.0.468`。
+
 ## 0.0.467 — 2026-12-18
 
 **按 code-review 深度检视结果修复全部问题（标准 + 规格两轴）**。

@@ -2383,6 +2383,7 @@ async function operateAssistant(id: string, uninstall: boolean): Promise<void> {
     }
     aiInstalledAssistants = nextList
     aiAssistantIdList = nextIds
+    populateAssistantOptions()
   } finally {
     aiBusyAssistantId = null
     renderAiBuiltinExperts()
@@ -2620,6 +2621,7 @@ async function saveCustomAssistantToConfig(
     aiCustomAssistants = computed.customAiAssistants
     aiAssistantsMatches = computed.aiAssistantsMatches ?? aiAssistantsMatches
     renderAiCustomExperts()
+    populateAssistantOptions()
     return true
   } catch {
     return false
@@ -2660,6 +2662,7 @@ async function deleteCustomAssistant(
     dropAssistantDraft(assistant.id)
     assistantQueues.delete(assistant.id)
     renderAiCustomExperts()
+    populateAssistantOptions()
     if (location.hash.startsWith('#ai/')) location.hash = '#ai'
     return 'deleted'
   } catch {
@@ -4848,6 +4851,7 @@ async function setSceneService(
   if (field === 'translationService') {
     renderServiceList(currentTranslationService)
     refreshFollowedServiceLabels()
+    document.dispatchEvent(new CustomEvent('imt-refresh-conditional-rows'))
   }
 }
 
@@ -5945,7 +5949,22 @@ const sameLangThemeRow = el<HTMLDivElement>('same-lang-theme-row')
  * 二者分工明确；选中值写入 settings.translationService，与「设为默认」等价。
  */
 /** services:list 的缓存（与下拉、配置页服务列表共用同一份「已配置服务」）。 */
-let configuredServices: { id: string; name: string; group?: 'free' | 'pro' | 'custom' }[] = []
+let configuredServices: {
+  id: string
+  name: string
+  group?: 'free' | 'pro' | 'custom'
+  isAI?: boolean
+}[] = []
+
+/** 非 AI 翻译服务：AI 精翻 / AI 专家对其无效。 */
+const OPTIONS_NON_AI_SERVICE_IDS = new Set(['google', 'bing', 'deepl', 'free-model'])
+
+/** 当前服务是否支持 AI 精翻（服务 AI 能力来自 services:list 的 isAI）。 */
+function serviceSupportsAi(serviceId: string): boolean {
+  const service = configuredServices.find((item) => item.id === serviceId)
+  if (typeof service?.isAI === 'boolean') return service.isAI
+  return !OPTIONS_NON_AI_SERVICE_IDS.has(serviceId)
+}
 
 /**
  * 刷新服务列表缓存并重渲染（创建/删除服务后调用）。
@@ -5953,7 +5972,12 @@ let configuredServices: { id: string; name: string; group?: 'free' | 'pro' | 'cu
  */
 async function refreshServiceList(): Promise<void> {
   const response = await send<{
-    services: { id: string; name: string; group?: 'free' | 'pro' | 'custom' }[]
+    services: {
+      id: string
+      name: string
+      group?: 'free' | 'pro' | 'custom'
+      isAI?: boolean
+    }[]
   }>({ type: 'services:list', payload: { includeHidden: true } })
   if (response.ok && Array.isArray(response.data.services)) {
     configuredServices = response.data.services
@@ -5963,7 +5987,12 @@ async function refreshServiceList(): Promise<void> {
 
 async function fillServiceSelect(current: string): Promise<void> {
   const response = await send<{
-    services: { id: string; name: string; group?: 'free' | 'pro' | 'custom' }[]
+    services: {
+      id: string
+      name: string
+      group?: 'free' | 'pro' | 'custom'
+      isAI?: boolean
+    }[]
   }>({ type: 'services:list', payload: { includeHidden: true } })
   if (response.ok && Array.isArray(response.data.services)) {
     configuredServices = response.data.services
@@ -7881,6 +7910,8 @@ async function loadGeneral(): Promise<void> {
   builtinOverrides =
     overrides && typeof overrides === 'object' ? (overrides as BuiltinOverrides) : {}
   loadingSettings = false
+  // 服务列表 / 当前默认服务已就绪 ⇒ 重跑依赖它们的联动（AI 精翻可用态等）。
+  document.dispatchEvent(new CustomEvent('imt-refresh-conditional-rows'))
 }
 
 async function saveGeneral(): Promise<void> {
@@ -7985,6 +8016,7 @@ async function saveGeneral(): Promise<void> {
     // ⇒ 原版这里是整页重渲染，我方手写 DOM 必须显式刷新。
     renderSceneServices({ ...sceneServiceValues, translationService: currentTranslationService })
     refreshFollowedServiceLabels()
+    document.dispatchEvent(new CustomEvent('imt-refresh-conditional-rows'))
     // ⚠️ 2026-11-28（F-095）：进阶项并入本卡 ⇒ 保存后同步 `currentGeneralRule`，
     // 否则下一次保存会用**旧的** generalRule 覆盖刚存的进阶字段。
     currentGeneralRule = {
@@ -11598,29 +11630,44 @@ function bindEvents(): void {
   const airStatus = document.getElementById('air-status')
   const syncAiRefined = (): void => {
     if (!airToggle) return
-    void send<{
-      value?: { customProviders?: CustomProvider[]; builtinProviderOverrides?: BuiltinOverrides }
-    }>({ type: 'config:get', payload: {} }).then((response) => {
+    const serviceId = currentTranslationService
+    const supported = serviceSupportsAi(serviceId)
+    airToggle.disabled = !supported
+    const row = airToggle.closest('.settings-v2-form-row')
+    row?.classList.toggle('is-disabled', !supported)
+    if (supported) airToggle.removeAttribute('aria-disabled')
+    else airToggle.setAttribute('aria-disabled', 'true')
+    if (!supported) {
+      airToggle.checked = false
+      return
+    }
+    // 走服务级解析入口（含内置 AI 服务的全局/服务覆盖合并），不再直读 raw config。
+    void send<{ enableAiContext?: boolean }>({
+      type: 'service-ai-settings:get',
+      payload: { serviceId },
+    }).then((response) => {
+      if (currentTranslationService !== serviceId) return
       if (!response.ok) return
-      const value = response.data?.value ?? {}
-      // 服务级优先，回退全局（同 `resolveAiSettings` 的语义）。
-      const own =
-        value.customProviders?.find((p) => p.providerId === currentTranslationService)
-          ?.aiSettings ?? value.builtinProviderOverrides?.[currentTranslationService]?.aiSettings
-      airToggle.checked =
-        (own as { enableAIContext?: boolean } | undefined)?.enableAIContext === true
+      airToggle.checked = serviceSupportsAi(serviceId) && response.data?.enableAiContext === true
     })
   }
   airToggle?.addEventListener('change', () => {
+    if (!serviceSupportsAi(currentTranslationService)) {
+      airToggle.checked = false
+      return
+    }
     void (async () => {
       const response = await send({
         type: 'service-ai-settings:set',
         payload: {
           serviceId: currentTranslationService,
-          patch: { enableAIContext: airToggle.checked },
+          patch: { enableAiContext: airToggle.checked },
         },
       })
+      if (!response.ok) airToggle.checked = !airToggle.checked
       if (airStatus) {
+        // 原版只在保存失败时渲染状态行（`pLe()`）；成功态不占位。
+        airStatus.hidden = response.ok
         airStatus.textContent = response.ok ? t('ui_cdfab96f') : t('ui_e9ddd7c3')
         airStatus.classList.toggle('error', !response.ok)
       }

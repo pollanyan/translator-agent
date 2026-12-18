@@ -31692,3 +31692,29 @@ jsdom 复现：修复前 `native {hidden:false, display:inline, carrier:undefine
   切服务时旧 loading 收尾等用例）；`npm run check` 13 步全绿；`npm run build` 成功；
 - 真 Edge `tests/e2e/user-flow.test.ts` 4/4（首次运行一条偶发超时，单独重跑及整套重跑均通过）。
 
+---
+
+### D-228（v0.0.468 · 2026-12-18）：AI 精翻 / AI 专家按服务能力门控 + 同类「可点但无效」控件整改
+
+用户报告：翻译服务为谷歌 / 微软时「启用 AI 精翻」「AI 专家」仍可点但实际无效；要求深度检查
+UI 与相关逻辑，列出并整改所有同类问题。
+
+#### §1 问题清单与整改
+
+| # | 位置 | 问题 | 整改 |
+|---|---|---|---|
+| 1 | popup AI 精翻 / AI 专家 | 未按当前服务 AI 能力门控：非 AI 服务下仍可勾选/选择，写入后后台只在 AI 服务消费 | 以 `services:list.isAI` 为准（缺省按免费引擎集合回退）；非 AI 服务下两行置灰禁用、AI 精翻强制取消勾选且不写入；切换服务实时刷新 |
+| 2 | popup AI 专家 | 始终写死「仅通用 + 禁用」，且选择后 `saveSettings()` 把 `assistantId` 写到顶层死字段（后台读服务级 `aiCommon.assistantId`） | AI 服务下渲染 通用/自动（专家 >1）/已安装与自定义专家/更多 AI 专家；选择后写 `service-ai-settings:set {assistantId}`，失败回滚；`more` 跳设置页 `#ai`；删除顶层 `assistantId` |
+| 3 | popup `loadAiContext` | 从 `service-ai-settings:get` 顶层读 `assistantId`，但后台把完整设置放在 `data.value`（顶层只有冗余 `enableAiContext`）⇒ 始终回退 `common` | 优先读 `data.value.assistantId`（兼容旧顶层形状），并加服务切换竞态保护 |
+| 4 | options AI 精翻 | 误用无效键 `enableAIContext`（schema 为 `enableAiContext`）⇒ 开关写入无效、回显恒为 false；未按服务门控；服务切换不刷新；失败不回滚 | 改走 `service-ai-settings:get/set` 与正确键；非 AI 服务置灰禁用；`setSceneService` / 保存 / `loadGeneral` 均派发刷新；失败回滚；仅失败时显示 `#air-status`（取消 `hidden`） |
+| 5 | popup More 抽屉 | 勾选「强制翻译所有内容」不立即重翻；body 口径下「直接翻译网页侧边导航」恒无效果 | 勾选后 100ms 补发 `translate:page`（body/main）；body 口径下该行置灰禁用（`aria-disabled` + `.is-disabled`），取消后恢复 |
+| 6 | options AI 专家下拉 | 新建/删除自定义专家、安装/卸载内置专家后，服务配置抽屉里的专家下拉不更新（需刷新页面） | 变更后调用 `populateAssistantOptions()` 同步 |
+
+#### §2 验证
+- 新增 `tests/entry/options-ai-refined.test.ts`（5 例：回显、写入键、非 AI 禁用、切回刷新、失败回滚与状态可见）；
+  扩展 `tests/entry/popup-new-features.test.ts`（非 AI 置灰禁用、AI 服务专家列表/写入/切回回显）、
+  `tests/entry/popup-drawer-toggles.test.ts`（force-all 立即重翻 + nav-translate 禁用）；
+- 新增真浏览器 E2E `tests/e2e/ai-service-gating.test.ts`（设置页真实点击 + 真实 action popup 门控切换）；
+- 全量单测 **3184/3184**（+8）；`npm run check` 13 步全绿；`npm run build` 成功；
+- 真 Edge E2E：`tests/e2e/user-flow.test.ts` 4/4、`tests/e2e/ai-service-gating.test.ts` 1/1。
+

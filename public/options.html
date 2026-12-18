@@ -2277,7 +2277,8 @@
                div.settings-v2-ai-refined-card > 开关行 + 说明
              ⚠️ 原版该开关标 Pro（`disabledTooltip: onlyProUseProTooltip`）；
              按 SPEC §4.5 先例「不设会员门槛」⇒ 本项目直接可用。
-             写 `translationServices[id].enableAIContext`（DESIGN §2772「唯一入口」）。 -->
+             写服务级 AI 设置 `enableAiContext`（原版字段名 `translationServices[id].enableAIContext`）；
+             非 AI 服务下整行置灰禁用（ALIGNMENT D-228）。 -->
         <section class="card section" id="mt-ai-refined" data-section="ai_refined">
           <div class="card-head">
             <span class="card-icon"

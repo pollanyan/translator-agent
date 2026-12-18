@@ -1895,6 +1895,10 @@ body.settings-v2-body input[type='checkbox'][role='switch']:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
+body.settings-v2-body .settings-v2-form-row.is-disabled strong,
+body.settings-v2-body .settings-v2-form-row.is-disabled small {
+  opacity: 0.55;
+}
 body.settings-v2-body .settings-v2-webpage-reading-details {
   display: flex;
   flex-direction: column;

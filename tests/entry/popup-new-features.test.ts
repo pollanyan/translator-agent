@@ -24,6 +24,7 @@ let dom: ReturnType<typeof installDom>
 const byId = (id: string) => document.getElementById(id) as HTMLElement
 const sentTypes: string[] = []
 const sentPatches: Record<string, unknown>[] = []
+const aiSettingsState: Record<string, { enableAiContext?: boolean; assistantId?: string }> = {}
 let aiSetFails = false
 let statusPayload: Record<string, unknown> = {
   translated: false,
@@ -43,28 +44,52 @@ before(async () => {
             ok: true,
             data: {
               services: [
-                { id: 'bing', name: '微软翻译', group: 'free' },
-                { id: 'google', name: '谷歌翻译', group: 'free' },
-                { id: 'acme', name: 'Acme 网关', group: 'custom' },
+                { id: 'bing', name: '微软翻译', group: 'free', isAI: false },
+                { id: 'google', name: '谷歌翻译', group: 'free', isAI: false },
+                { id: 'acme', name: 'Acme 网关', group: 'custom', isAI: true },
               ],
             },
           }
         case 'config:get':
-          return { ok: true, data: { value: { translationService: 'bing' } } }
+          return {
+            ok: true,
+            data: {
+              value: {
+                translationService: 'acme',
+                aiAssistants: [{ id: 'expert-a', name: '专家 A' }],
+                customAiAssistants: [{ id: 'custom-expert', name: '自定义专家' }],
+              },
+            },
+          }
         case 'status:query':
           return { ok: true, data: statusPayload }
         case 'ai-settings:get':
           return { ok: true, data: { settings: { enableAiContext: false } } }
-        case 'service-ai-settings:get':
-          return { ok: true, data: { enableAiContext: false } }
-        case 'service-ai-settings:set':
+        case 'service-ai-settings:get': {
+          // 与后台真实响应一致：完整设置放 `value`，顶层只冗余 `enableAiContext`。
+          const serviceId = String(msg.payload?.serviceId ?? '')
+          const state = {
+            enableAiContext: false,
+            assistantId: 'common',
+            ...aiSettingsState[serviceId],
+          }
+          return {
+            ok: true,
+            data: { enableAiContext: state.enableAiContext, value: state },
+          }
+        }
+        case 'service-ai-settings:set': {
           if (aiSetFails) return { ok: false, error: { code: 'x', message: '保存失败' } }
+          const serviceId = String(msg.payload?.serviceId ?? '')
+          const patch = (msg.payload?.patch ?? {}) as Record<string, unknown>
+          aiSettingsState[serviceId] = { ...aiSettingsState[serviceId], ...patch }
           sentPatches.push({
-            serviceId: msg.payload?.serviceId,
-            enableAiContext: (msg.payload?.patch as Record<string, unknown> | undefined)
-              ?.enableAiContext,
+            serviceId,
+            enableAiContext: patch.enableAiContext,
+            assistantId: patch.assistantId,
           })
-          return { ok: true, data: {} }
+          return { ok: true, data: { ...aiSettingsState[serviceId] } }
+        }
         case 'ai-settings:set':
           if (aiSetFails) return { ok: false, error: { code: 'x', message: '保存失败' } }
           sentPatches.push((msg.payload?.patch ?? {}) as Record<string, unknown>)
@@ -197,6 +222,62 @@ describe('popup：AI 精翻开关', () => {
     assert.equal(toggle.checked, false, '失败应回滚开关状态')
     assert.match(byId('status').textContent ?? '', /保存失败/)
     aiSetFails = false
+  })
+
+  it('切到非 AI 服务（谷歌/微软）⇒ AI 精翻与 AI 专家置灰禁用且不可改写', async () => {
+    const select = byId('service') as HTMLSelectElement
+    select.value = 'google'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(10)
+    const toggle = byId('ai-context') as HTMLInputElement
+    const assistant = byId('assistant') as HTMLSelectElement
+    assert.equal(toggle.disabled, true, '非 AI 服务下 AI 精翻应禁用')
+    assert.equal(toggle.checked, false)
+    assert.ok(byId('ai-context-row').classList.contains('is-disabled'))
+    assert.equal(assistant.disabled, true, '非 AI 服务下 AI 专家应禁用')
+    assert.ok(byId('assistant-row').classList.contains('is-disabled'))
+    sentTypes.length = 0
+    toggle.checked = true
+    toggle.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(4)
+    assert.equal(toggle.checked, false, '禁用态不应写入开启')
+    assert.ok(!sentTypes.includes('service-ai-settings:set'))
+
+    // 切回 AI 服务 ⇒ 恢复可用并回显该服务保存的状态。
+    select.value = 'acme'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(10)
+    assert.equal(toggle.disabled, false, 'AI 服务下 AI 精翻应可用')
+    assert.equal(toggle.checked, true, '应回显 AI 服务保存的开启状态')
+    assert.equal(assistant.disabled, false, 'AI 服务下 AI 专家应可用')
+  })
+
+  it('AI 服务下 AI 专家可选已安装/自定义专家并写入服务级 assistantId', async () => {
+    const select = byId('service') as HTMLSelectElement
+    select.value = 'acme'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(10)
+    const assistant = byId('assistant') as HTMLSelectElement
+    assert.equal(assistant.disabled, false)
+    const values = [...assistant.options].map((option) => option.value)
+    assert.ok(values.includes('common'))
+    assert.ok(values.includes('expert-a'), `应含已安装专家：${values.join(',')}`)
+    assert.ok(values.includes('custom-expert'), `应含自定义专家：${values.join(',')}`)
+    assert.ok(values.includes('more'), `应含「更多 AI 专家」：${values.join(',')}`)
+    sentPatches.length = 0
+    assistant.value = 'expert-a'
+    assistant.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(8)
+    assert.ok(sentPatches.some((patch) => patch.assistantId === 'expert-a'))
+
+    // 切到非 AI 再切回 ⇒ 回显该服务保存的专家（后台响应把 assistantId 放在 value 里）。
+    select.value = 'google'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(10)
+    select.value = 'acme'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(10)
+    assert.equal(assistant.value, 'expert-a', '切回 AI 服务应回显已保存的 AI 专家')
   })
 })
 

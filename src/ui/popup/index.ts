@@ -56,6 +56,15 @@ const pageErrorEl = el<HTMLDivElement>('page-error')
 const pageErrorTextEl = el<HTMLDivElement>('page-error-text')
 const simpleModeToggle = el<HTMLButtonElement>('simple-mode-toggle')
 const serviceSelect = el<HTMLSelectElement>('service')
+/** 非 AI 翻译服务：AI 精翻 / AI 专家对其无效（原版同样置灰禁用）。 */
+const NON_AI_SERVICE_IDS = new Set(['google', 'bing', 'deepl', 'free-model'])
+/** 服务 id → 是否 AI 服务（来自 services:list 的 isAI；缺省按已知免费引擎推断）。 */
+const serviceAiCapability = new Map<string, boolean>()
+function serviceSupportsAi(serviceId = serviceSelect.value): boolean {
+  const known = serviceAiCapability.get(serviceId)
+  if (typeof known === 'boolean') return known
+  return !NON_AI_SERVICE_IDS.has(serviceId)
+}
 /**
  * 「翻译服务」下拉的**自绘替身**（2026-11-29）。
  *
@@ -727,12 +736,91 @@ function assistantDisabledReason(): string {
  * ⚠️ 2026-11-29：此前这里渲染 22 个 id（`AI_ASSISTANT_IDS`），提示词正文由服务端
  * 下发、本项目并不实现（SPEC §A.5）⇒ 那是**空壳列表**，应还原成原版的禁用形态。
  */
-function renderAssistantOptions(): void {
-  // 原版只有一项「通用」且禁用（`popup.js:97540-97547`）⇒ 静态 HTML 已给，
-  // 这里只确保选中值与 `settings.assistantId` 对齐（配置保真）。
-  assistantSelect.disabled = true
-  const option = assistantSelect.querySelector<HTMLOptionElement>('option[value="common"]')
-  if (option) option.textContent = t('ui_8c44ee6a')
+let assistantTipRef: ReturnType<typeof attachTooltip> | null = null
+let currentServiceAssistantId = 'common'
+
+/** 专家显示名：界面语言文案优先，回退 name，再回退 id（原版 `hK()`）。 */
+function assistantOptionLabel(item: Record<string, unknown>): string {
+  const i18n = item.i18n as Record<string, { name?: unknown }> | undefined
+  const localized = i18n?.[interfaceLanguage()]?.name
+  return String(localized || item.name || item.id || 'common')
+}
+
+/**
+ * 按当前服务的 AI 能力渲染「AI 专家」下拉。
+ *
+ * - 非 AI 服务（Google / Microsoft / DeepL 等）：置灰禁用 + 仅「通用」+ 点击 tooltip 说明原因；
+ * - AI 服务：可打开，选项 = 通用 / 自动（>1 个专家）/ 已安装与自定义专家 / 更多 AI 专家。
+ */
+function renderAssistantOptions(assistantId = currentServiceAssistantId): void {
+  const supported = serviceSupportsAi()
+  const row = document.getElementById('assistant-row')
+  assistantSelect.textContent = ''
+  const add = (value: string, label: string): void => {
+    const option = document.createElement('option')
+    option.value = value
+    option.textContent = label
+    assistantSelect.appendChild(option)
+  }
+  add('common', t('ui_8c44ee6a'))
+  if (!supported) {
+    assistantSelect.value = 'common'
+    assistantSelect.disabled = true
+    row?.classList.add('is-disabled')
+    assistantTipRef?.setText(assistantDisabledReason())
+    assistantTipRef?.setDisabled(false)
+    assistantTipRef?.root.classList.remove('assistant-enabled')
+    const anchor =
+      assistantTipRef?.root.querySelector<HTMLElement>('[role="tooltip"]')?.parentElement
+    if (anchor) anchor.hidden = true
+    return
+  }
+  const merged = new Map<string, Record<string, unknown>>()
+  const settings = drawerSettings as {
+    aiAssistants?: unknown
+    customAiAssistants?: unknown
+  }
+  for (const source of [settings.aiAssistants, settings.customAiAssistants]) {
+    if (!Array.isArray(source)) continue
+    for (const raw of source) {
+      if (!raw || typeof raw !== 'object') continue
+      const item = raw as Record<string, unknown>
+      if (typeof item.id !== 'string' || !item.id || merged.has(item.id)) continue
+      merged.set(item.id, item)
+    }
+  }
+  const list = [...merged.values()]
+  if (list.length > 1) add('auto', t('ui_a1b2c3d1'))
+  for (const item of list) add(String(item.id), assistantOptionLabel(item))
+  add('more', t('ui_a1b2c3d2'))
+  const keep = assistantId || 'common'
+  if (keep !== 'more' && ![...assistantSelect.options].some((option) => option.value === keep)) {
+    add(keep, keep)
+  }
+  assistantSelect.value = [...assistantSelect.options].some((option) => option.value === keep)
+    ? keep
+    : 'common'
+  assistantSelect.disabled = false
+  row?.classList.remove('is-disabled')
+  assistantTipRef?.root.classList.add('assistant-enabled')
+  assistantTipRef?.setDisabled(true)
+  const anchor = assistantTipRef?.root.querySelector<HTMLElement>('[role="tooltip"]')?.parentElement
+  if (anchor) anchor.hidden = true
+}
+
+/** 按当前服务 AI 能力刷新「AI 精翻」与「AI 专家」两行的可用态。 */
+function applyServiceAiUi(): void {
+  const supported = serviceSupportsAi()
+  const aiRow = document.getElementById('ai-context-row')
+  aiRow?.classList.toggle('is-disabled', !supported)
+  aiContextToggle.disabled = !supported
+  if (supported) {
+    aiContextToggle.removeAttribute('aria-disabled')
+  } else {
+    aiContextToggle.checked = false
+    aiContextToggle.setAttribute('aria-disabled', 'true')
+  }
+  renderAssistantOptions()
 }
 
 /** 显示扩展版本号（footer 中间；原版 popup 的 `V {version}`）。 */
@@ -993,9 +1081,21 @@ function freeServiceLabel(id: string): string | null {
 /** 用后台支持的服务列表填充「翻译服务」下拉（失败时保留 HTML 里的 google/bing）。 */
 async function populateServices(): Promise<void> {
   const response = await send<{
-    services: { id: string; name: string; group?: 'free' | 'pro' | 'custom' }[]
+    services: {
+      id: string
+      name: string
+      group?: 'free' | 'pro' | 'custom'
+      isAI?: boolean
+    }[]
   }>({ type: 'services:list', payload: { includeHidden: false } })
   if (!response.ok || !response.data.services?.length) return
+  serviceAiCapability.clear()
+  for (const service of response.data.services) {
+    serviceAiCapability.set(
+      service.id,
+      typeof service.isAI === 'boolean' ? service.isAI : !NON_AI_SERVICE_IDS.has(service.id),
+    )
+  }
   const current = serviceSelect.value
   serviceSelect.textContent = ''
   // 分组：与设置页「翻译服务列表」**一致**（v0.0.83 · 用户要求）。
@@ -1553,9 +1653,7 @@ async function loadFromConfig(): Promise<void> {
   // ⇒ 「双语/仅译文」按钮 tooltip 据此在同一条（Same）与不同（Diff / 仍切换）间切换。
   await loadSiteSuggestedMode()
   updateModeButtonTitle()
-  // AI 专家（原版 popup 的 `field.assistant`）：只存/透传 id
-  // （原版 21 个预设的提示词正文由服务端下发，本地没有）。
-  assistantSelect.value = String(settings.assistantId ?? 'common')
+  // AI 精翻 / AI 专家状态由 `loadAiContext()` 按**当前服务**的 AI 设置回显。
   renderSimpleMode(String(settings.popupMode ?? 'full'))
   // More 抽屉的开关读回：统一用原版键（详见 drawerPatch 的注释）。
   const rule = (settings.generalRule ?? {}) as Record<string, unknown>
@@ -1563,10 +1661,24 @@ async function loadFromConfig(): Promise<void> {
   const cache = (settings.cache ?? {}) as Record<string, unknown>
   drawerToggles.forceAll.checked = settings.translationArea === 'body'
   drawerToggles.navTranslate.checked = limiter['side.enableTranslate'] === true
+  syncNavTranslateAvailability()
   drawerToggles.cacheTranslate.checked = cache.enabled !== false
   drawerToggles.editTranslation.checked = settings.enableEditTranslation === true
   // 「总是翻译 {语言} 页面」的勾选态依赖 `translationLanguagePattern.matches`（原版 `P`）。
   renderAlwaysTranslateLang()
+}
+
+/**
+ * 「强制翻译所有内容」= `translationArea: body` 时，`preTranslateLimiter` 不参与扫描
+ * ⇒ 「直接翻译网页侧边导航」无论开关都不会改变结果（内容脚本只在 `main` 口径读取它），
+ * 因此该行置灰禁用，避免看似可点但无效果。
+ */
+function syncNavTranslateAvailability(): void {
+  const disabled = drawerToggles.forceAll.checked
+  drawerToggles.navTranslate.disabled = disabled
+  if (disabled) drawerToggles.navTranslate.setAttribute('aria-disabled', 'true')
+  else drawerToggles.navTranslate.removeAttribute('aria-disabled')
+  drawerToggles.navTranslate.closest('.drawer-item')?.classList.toggle('is-disabled', disabled)
 }
 
 /** 保存下拉框改动。 */
@@ -1578,7 +1690,6 @@ async function saveSettings(): Promise<void> {
         targetLanguage: targetPicker.getValue(),
         sourceLanguage: sourcePicker.getValue(),
         translationService: serviceSelect.value,
-        assistantId: assistantSelect.value,
       },
     },
   })
@@ -1972,14 +2083,33 @@ function renderModeIcon(mode: 'dual' | 'translation'): void {
 
 /** 读取 AI 精翻开关状态（原版 popup 的 `toggle-ai-context`）。 */
 async function loadAiContext(): Promise<void> {
-  // 服务级（2026-11-14）：读**当前服务**的 AI 通用设置。
-  const response = await send<{ enableAiContext?: boolean }>({
+  // 服务级（2026-11-14）：读**当前服务**的 AI 通用设置（含 AI 专家 assistantId）。
+  const serviceId = serviceSelect.value
+  const response = await send<{
+    enableAiContext?: boolean
+    assistantId?: string
+    value?: { assistantId?: string }
+  }>({
     type: 'service-ai-settings:get',
-    payload: { serviceId: serviceSelect.value },
+    payload: { serviceId },
   })
+  // 切换服务后旧响应晚到 ⇒ 丢弃，避免把新服务的开关状态冲掉。
+  if (serviceSelect.value !== serviceId) return
   // 防御式读取：后台异常返回（缺字段）时不能中断初始化 ——
   // 否则后续的 `loadPageStatus()` 永不执行，页面状态永远停在「正在读取…」。
-  aiContextToggle.checked = response.ok && response.data.enableAiContext === true
+  // ⚠️ 后台返回的完整设置放在 `data.value`（`assistantId` 在 `value` 里），
+  //    顶层只额外冗余了 `enableAiContext`；兼容直接返回顶层字段的旧形状。
+  const assistantId = response.ok
+    ? typeof response.data.value?.assistantId === 'string'
+      ? response.data.value.assistantId
+      : typeof response.data.assistantId === 'string'
+        ? response.data.assistantId
+        : ''
+    : ''
+  currentServiceAssistantId = assistantId || 'common'
+  aiContextToggle.checked =
+    serviceSupportsAi(serviceId) && response.ok && response.data.enableAiContext === true
+  applyServiceAiUi()
 }
 
 // 2026-11-17：删除「本站翻译」控件（原版 hB() 是死代码、Fm() 无此控件）。
@@ -2122,6 +2252,7 @@ async function init(): Promise<void> {
   // 抽屉开关：按原版键写入配置（B3～B6，详见 drawerPatch）。
   for (const [key, input] of Object.entries(drawerToggles)) {
     input.addEventListener('change', () => {
+      if (key === 'forceAll') syncNavTranslateAvailability()
       void (async () => {
         const response = await send({
           type: 'config:set',
@@ -2129,11 +2260,27 @@ async function init(): Promise<void> {
         })
         if (!response.ok) {
           input.checked = !input.checked
+          if (key === 'forceAll') syncNavTranslateAvailability()
           setStatus(localizeBackgroundError(response.error), true)
         } else {
           // 更新缓存的 settings，避免下一次开关 patch 丢掉上一次的嵌套改动。
           const value = (response as { data?: { value?: Record<string, unknown> } }).data?.value
           if (value) drawerSettings = value
+          // 原版 H：切「强制翻译所有内容」后立即让内容脚本按新口径整页/正文重翻。
+          if (key === 'forceAll' && currentTabId !== null) {
+            setTimeout(() => {
+              void send({
+                type: 'translate:page',
+                payload: {
+                  to: targetPicker.getValue(),
+                  from: sourcePicker.getValue(),
+                  service: serviceSelect.value,
+                  tabId: currentTabId,
+                  area: input.checked ? 'body' : 'main',
+                },
+              })
+            }, 100)
+          }
           // 原版 B4：`setTimeout(() => sendMessageToContent("translatePage"), 100)`
           // —— 侧栏翻译范围变了 ⇒ 100 ms 后重翻一次让改动生效。
           if (key === 'navTranslate' && currentTabId !== null) {
@@ -2245,6 +2392,10 @@ async function init(): Promise<void> {
   // AI 精翻开关（原版 popup 的 `toggle-ai-context`；原版是会员功能，
   // 本项目不设门槛 —— 会员才可用的能力直接可用）。
   aiContextToggle.addEventListener('change', () => {
+    if (!serviceSupportsAi()) {
+      aiContextToggle.checked = false
+      return
+    }
     void (async () => {
       // 2026-11-14 服务级改造：原版 popup 的这个开关写的是
       // `translationServices[当前服务].enableAIContext`（**当前服务那一份**），
@@ -2270,7 +2421,9 @@ async function init(): Promise<void> {
   // 2026-11-24（D-028 部分对齐）：切换服务后目标语言下拉要按新服务重新过滤。
   serviceSelect.addEventListener('change', () => {
     populateLanguages(serviceSelect.value)
+    applyServiceAiUi()
     void saveSettings()
+    void loadAiContext()
   })
   // AI 专家：禁用下拉 + 点击弹原版 tooltip（`popup.js:97533-97558` 的
   //   `f(hr, { children: f(J6, {disabled: true}) })`，`hr` 的 `clickOnly: true`）。
@@ -2278,7 +2431,7 @@ async function init(): Promise<void> {
   //   「先记 parent 再 insertBefore」在容器已是父节点时抛 HierarchyRequestError
   //   （2026-11-29 实测：popup 初始化中断，整页只剩静态 HTML）。
   const assistantRow = el<HTMLDivElement>('assistant-row')
-  const assistantTip = attachTooltip(el<HTMLElement>('assistant'), {
+  assistantTipRef = attachTooltip(el<HTMLElement>('assistant'), {
     text: assistantDisabledReason(),
     multiple: true,
     width: 300,
@@ -2290,7 +2443,7 @@ async function init(): Promise<void> {
     clickOnly: true,
   })
   // 触发节点（`select`）被移进 tooltip 容器后，放回原来在行里的位置。
-  const tipHolder = assistantTip.root
+  const tipHolder = assistantTipRef.root
   const label = assistantRow.querySelector('label')
   assistantRow.appendChild(tipHolder)
   if (label) assistantRow.insertBefore(label, tipHolder)
@@ -2299,9 +2452,41 @@ async function init(): Promise<void> {
   //   且 `stopPropagation` 防止与文档级关闭逻辑互相干扰。
   assistantRow.addEventListener('click', (event) => {
     event.stopPropagation()
+    if (serviceSupportsAi()) return
     const anchor = tipHolder.querySelector<HTMLElement>('[role="tooltip"]')?.parentElement
     if (anchor) anchor.hidden = !anchor.hidden
   })
+  // AI 专家下拉变更：`more` 是导航项（跳设置页 `#ai`，不写配置）；其余写服务级 AI 设置。
+  assistantSelect.addEventListener('change', () => {
+    const value = assistantSelect.value
+    if (value === 'more') {
+      assistantSelect.value = currentServiceAssistantId || 'common'
+      openOptionsAt('#ai')
+      return
+    }
+    const previous = currentServiceAssistantId
+    currentServiceAssistantId = value
+    if (!serviceSupportsAi()) {
+      renderAssistantOptions(previous)
+      return
+    }
+    const serviceId = serviceSelect.value
+    void (async () => {
+      const response = await send({
+        type: 'service-ai-settings:set',
+        payload: { serviceId, patch: { assistantId: value } },
+      })
+      if (!response.ok) {
+        if (serviceSelect.value === serviceId) {
+          currentServiceAssistantId = previous
+          renderAssistantOptions(previous)
+        }
+        setStatus(localizeBackgroundError(response.error), true)
+      }
+    })()
+  })
+  // tooltip 建立后按当前服务能力补一次状态（loadAiContext 早于这里执行）。
+  applyServiceAiUi()
   // 点击**行外**关闭（原版 tooltip 的常规行为）。
   // ⚠️ 必须判 `contains`：行内点击的冒泡会被 `stopPropagation` 挡在行上，但
   //   外层 document 监听仍会在**同一事件**的捕获路径里跑（EventTarget 自上而下）

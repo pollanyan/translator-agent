@@ -123,6 +123,20 @@ describe('popup 抽屉开关（drawerPatch 四个 case）', () => {
     assert.equal(patches.at(-1)?.translationArea, 'main', '取消 ⇒ main')
   })
 
+  it('force-all 勾选即按新口径重翻，并置灰禁用 nav-translate（body 下后者无效）', async () => {
+    await openMoreDrawer()
+    sentTypes.length = 0
+    await toggleSwitch('force-all', true)
+    assert.ok(sentTypes.includes('translate:page'), '应补发 translate:page 让改动立即生效')
+    const nav = byId('nav-translate') as HTMLInputElement
+    assert.equal(nav.disabled, true, 'body 口径下侧栏翻译开关无效 ⇒ 应禁用')
+    assert.ok(nav.closest('.drawer-item')?.classList.contains('is-disabled'))
+    sentTypes.length = 0
+    await toggleSwitch('force-all', false)
+    assert.equal(nav.disabled, false, 'main 口径下恢复可用')
+    assert.ok(sentTypes.includes('translate:page'))
+  })
+
   it('nav-translate（B4）⇒ 写入嵌套的 preTranslateLimiter', async () => {
     await openMoreDrawer()
     patches.length = 0
