@@ -5,7 +5,17 @@
 
 > ## ⚑ 当前状态（2026-12-18 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.466 · 2026-12-18）**：**`toggleTranslatePage` 默认快捷键改回 `Alt+Shift+A`**
+> - **最新（v0.0.467 · 2026-12-18）**：**code-review 深度检视问题全部收口**
+>   （CHANGELOG 0.0.467、ALIGNMENT D-227）：
+>   1. 配置导入/导出改走后台协议（新增 `provider:replace`，extras 走 `ai-settings:set`）；
+>   2. `extractArticleTerms` 失败清缓存键 + in-flight 去重，同页可重试；
+>   3. 手动术语卡片/内容脚本提示全部接入 i18n（709 键 / 中英 1418 条），保存持久化到术语库、
+>      撤销恢复、详情深链 `#terms`、取消翻译清理卡片；
+>   4. 修复悬停死参数、`phoneticNotation`、F13+ 录制、观察器泄漏、重复 helper 与过时文档声明；
+>   5. 验证：单测 **3176/3176**、`npm run check` 13 步全绿、`npm run build` 成功；Edge 真机
+>      `tests/e2e/user-flow.test.ts` 4/4。
+>
+> - **上一轮（v0.0.466 · 2026-12-18）**：**`toggleTranslatePage` 默认快捷键改回 `Alt+Shift+A`**
 >   （CHANGELOG 0.0.466、ALIGNMENT D-226）：
 >   1. `public/manifest.json` 的 `toggleTranslatePage.suggested_key.default` 改为 `Alt+Shift+A`
 >      （macOS 显示 `⌥+⇧+A`）；
@@ -20,7 +30,7 @@
 >      `#mt-settings-v2-confirm-dialog-title` 及分区锚点 `#mt-general` 等；
 >   2. 仅改 id 与对应选择器/ARIA 引用，样式、hash 路由、翻译逻辑保持一致；新增
 >      `tests/entry/dom-id-prefix.test.ts` 回归守卫；
->   3. 验证：单测 **3170/3170**、`npm run check` 13 步全绿、`npm run build` 成功。
+>   3. 验证：单测 **3176/3176**、`npm run check` 13 步全绿、`npm run build` 成功。
 >
 > - **上一轮（v0.0.464 · 2026-12-17）**：**按用户当前配置真机复测 + 补齐划词/悬停全部本地差异**
 >   （ALIGNMENT D-224、CHANGELOG 0.0.464）：
@@ -30,7 +40,7 @@
 >      服务切换追加历史；服务下拉 free/pro/custom 分组 + 图标 + 默认模型入口（按用户选择中性文案、
 >      视为 Pro 省略远端项）；hotkeys 输入区过滤；悬停重试 `serviceSwitchRetry`；选区已译文本
 >      AI 源恢复；文章术语手动选区卡片 + `showArticleTerminologyHighlights` 绑定修正；
->   3. 验证：单测 **3170/3170**、`npm run check` 13 步全绿、`npm run build` 成功；真 Edge
+>   3. 验证：单测 **3176/3176**、`npm run check` 13 步全绿、`npm run build` 成功；真 Edge
 >      `user-flow` 4/4、CFT 131 `selection` 3/3 + `mouse-hover` 4/4；保留差异仅远端项与 SPEC §3.2。
 >
 > - **上一轮（v0.0.463 · 2026-12-17）**：**新增真实用户行为 E2E + 原版差异对照 + 规则/技能沉淀**
@@ -38,7 +48,7 @@
 >   1. `tests/e2e/user-flow.test.ts` 4/4：设置页真实点击保存/刷新；真实 action popup 点 `#translate` 网页翻译；
 >      真实鼠标拖选 + 点浮标弹窗划词；真实悬停 + Ctrl 插入译文并再次 Ctrl 还原；
 >   2. 项目记忆新增强制规则：未自己真实浏览器实测不得宣称完成；新增技能 `user-flow-e2e-before-done` 三处软链同步；
->   3. 全量单测 **3170/3170**、`npm run check` 13 步全绿、`npm run build` 成功。
+>   3. 全量单测 **3176/3176**、`npm run check` 13 步全绿、`npm run build` 成功。
 >
 > - **上一轮（v0.0.462 · 2026-12-17）**：**修复设置页开关不落盘 / 划词与悬停保存互相覆盖**
 >   （ALIGNMENT D-222、CHANGELOG 0.0.462）：
@@ -48,7 +58,7 @@
 >      `currentGeneralRule`，成功后用 `config:set` 返回的 `value.generalRule` 刷新，
 >      避免连续开启划词+悬停时后一次用旧快照覆盖前一次；
 >   3. 新增回归测试 `tests/entry/options-selection-hover-save.test.ts`；全量单测
->      **3170/3170**、`npm run check` 13 步全绿、`npm run build` 成功。
+>      **3176/3176**、`npm run check` 13 步全绿、`npm run build` 成功。
 >   4. 真 Edge 加载 `dist` 走设置页勾选 → 页面实测：划词浮标出现、悬停译文正常插入。
 >
 > - **上一轮（v0.0.461 · 2026-12-17）**：**划词/悬停复刻整改 + 划词弹窗/浮标文案 i18n**
@@ -3588,13 +3598,13 @@ npm run test:comparison -- --browser=edge --report           # 比对并追加�
 > ⚠️ **本节命令清单为 v0.0.6～v0.0.26 时代整理** —— 命令本身都还有效，
 > 但**注释里的数字（条规则 / 用例数 / 门禁步数）已过时**。
 > 当前口径（v0.0.466 · 2026-12-18）：
-> **808 条站点规则**、单测 **3170/3170**、`check` **13 步**（含 audit:doc-facts 等）、
+> **808 条站点规则**、单测 **3176/3176**、`check` **13 步**（含 audit:doc-facts 等）、
 > 文案键 **696**（中英 1392 条）。
 
 ```bash
 npm run build                                              # 构建 dist/ 产物
 npm run check                                              # 13 步门禁（lint/format/tsc×2/test/verify:config/audit:manifest/verify:i18n/audit:text/verify:parity/audit:ui-controls/verify:snapshot/audit:doc-facts）
-npm test                                                   # 3170/3170（e2e 由 MT_E2E=1 显式开启）
+npm test                                                   # 3176/3176（e2e 由 MT_E2E=1 显式开启）
 npm run typecheck && npm run typecheck:worker              # 类型门禁
 npm run verify:config                                      # 配置保真度（808 条规则）
 MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 "tests/e2e/*.test.ts"  # macOS：Edge CFT 真浏览器

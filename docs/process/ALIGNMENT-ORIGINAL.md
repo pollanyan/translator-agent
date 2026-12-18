@@ -31576,6 +31576,7 @@ jsdom 复现：修复前 `native {hidden:false, display:inline, carrier:undefine
    非 readonly 或 contenteditable 的 keydown/keyup 过滤。
 6. **悬停重试**（D-221 §2.6）：`onRetry` 增加容器断开判断、清错误标记、`trigger:'serviceSwitchRetry'`
    + `restoreFlag:false` + `skipPowerUserPrompt:true`（power-user 提示按 §2 用户选择省略）。
+   （D-227 订正：本地无 `trigger/restoreFlag/skipPowerUserPrompt` 消费方，已移除死参数，只保留容器断开判断与清错误标记后重扫悬停组。）
 7. **选区已译文本 AI 源恢复**（D-220 §3 / D-221 §2.2）：`findTranslatedParagraphInfo` 等价 `DYe`；
    `SelectionSourceRecovery` 等价 `bUt`；`ui.ts` `xUt` loading/ready 原文卡 + 复制/朗读用恢复文本；
    原版 `$Ee` 提示词（sourceParagraph/translatedParagraph/selectedTranslatedFragment）+ `XEe/uP`
@@ -31586,6 +31587,8 @@ jsdom 复现：修复前 `native {hidden:false, display:inline, carrier:undefine
    icon/mini 延迟浮标后点击开卡片、其余模式立即打开并终止划词翻译；新增 `manual-card.ts`
    （原版 `CEe` 样式 + `imt-article-terminology-manual-card` 结构：原文/当前译文/修改译文、
    AI 反查、保存到页面术语并即时更新当前译文、撤销、详情、外部点击/Escape 关闭）。
+   （D-227 补齐：卡片与内容脚本提示文案接入 `ui_*` i18n；保存经 `config:set` 写入术语库并支持
+   撤销恢复；详情深链 `options.html#terms`；保存后当前段落重高亮；取消翻译/重置时清理卡片。）
 
 #### §3 保留差异（依赖远端/用户选择/既有裁决）
 - 无远端有道词典/TTS/遥测（原有）。
@@ -31645,4 +31648,47 @@ jsdom 复现：修复前 `native {hidden:false, display:inline, carrier:undefine
   `docs/delivery/DESIGN.md` / `docs/delivery/UI-REPLICA-PLAN.md` 当前规格描述。
 - 升级提示：Chrome 的 `ExtensionKeybindingRegistry` 不随扩展重载刷新旧键，
   需要用户在 `chrome://extensions/shortcuts` 确认/重绑并重启浏览器。
+
+---
+
+### D-227（v0.0.467 · 2026-12-18）：code-review 深度检视问题全部收口
+
+用户要求：「请再深度检视代码，挖掘问题」→「请全部修改」。按 code-review 两轴（Standards / Spec）
+以 `3a8aba7..HEAD`（D-221~D-226）为范围复核并修复：
+
+#### §1 标准轴（Standards）
+1. **导入/导出绕过协议**：`exportConfig` 改走 `config:get` / `provider:list` / `ai-settings:get`；
+   `importConfig` 的 extras 新增 `provider:replace`（覆盖写入 + `refreshProviderHeaderRules()`）
+   与 `ai-settings:set`，不再直接 `chrome.storage.local.set/get`。
+2. **文章术语缓存吞错**：`extractArticleTerms` 增加 in-flight Promise 去重；`!response.ok` /
+   异常时清空 `state.articleTermsKey`，失败后同一页可重试；取消翻译时清空缓存与 in-flight。
+3. **i18n 硬编码**：`manual-card.ts` 18 处文案与 `content/index.ts` toast/错误/无结果提示接入
+   `contentText/contentTextWithArg`；新增 13 个 `ui_*` 键（文案键 709 / 中英 1418 条）；
+   `content` 侧共用 `loadActiveContentLocale`（`selection/ui.ts` 委托），`sync-locales.mjs`
+   扫描 `manual-card.ts` 与 `content/index.ts`。
+4. **重复实现/低危项**：`isMacPlatform`、`eventKeyCode`、`escapeHtml` 收敛到 shared；
+   `selection/capture.ts` 去掉带 `g` 正则的重复构造；`settings-select` 统一镜像 `disabled`
+   并补 `destroy()` 断开观察器（移除 `service-select` 里从不 disconnect 的观察器）；
+   `background` 翻译分支去掉重复 `getSettings`/`collectResolveContext`；快捷键录制忽略 F13+；
+   `term-catalog.ts` 证据指针更新为现行 v1.36.5 + 历史基线映射；`selection/index.ts` 去掉
+   `loadSelectionLocale` 纯转发；`registry.ts` 抽取术语合并/格式化 helper 并修正「用户术语库优先」注释。
+
+#### §2 规格轴（Spec）
+1. **手动卡片详情/保存**：保存经 `config:set` 持久化到术语库（创建/更新默认库，同步
+   `glossaries`/`enableMachineTranslateTerms`），撤销时恢复保存前配置；保存后在可高亮纯文本段落
+   重新高亮；详情按钮深链 `options.html#terms`；取消翻译路径调用 `hideManualTermCard()`。
+2. **悬停重试死参数**：移除 `translateHoverContainer` / `inspectHoverContainer` 及 mouse-hover
+   deps 中无消费方的 `options` 参数，保留容器断开判断与清错误标记。
+3. **`phoneticNotation`**：恢复 `/^zh(?:-|$)/i`，覆盖 `zh` 精确码与大小写容错。
+4. **文档同步**：`DESIGN.md` 修正「AI 文章术语不实现」「`showArticleTerminologyHighlights` 忽略」
+   与旧计数 692；SPEC/DESIGN/INDEX/README 文案键数同步为 709 / 1418。
+
+#### §3 保留判断（不改代码）
+- `selection/styles.ts` 单行 CSS 字符串与 `options-modern.css` 个别硬编码色值属逐像素复刻/生成格式，
+  改动会引入视觉回归风险，保留现状。
+
+#### §4 验证
+- 单测 **3176/3176**（新增 `provider:replace`、手动卡英文 i18n、F13 忽略、提取失败可重试守卫、
+  切服务时旧 loading 收尾等用例）；`npm run check` 13 步全绿；`npm run build` 成功；
+- 真 Edge `tests/e2e/user-flow.test.ts` 4/4（首次运行一条偶发超时，单独重跑及整套重跑均通过）。
 

@@ -911,6 +911,57 @@ describe('v1.36.5 完整流程补充（.add 合并 / 服务回退 / 弹窗交互
     assert.equal(translateCalls[1]?.payload?.service, 'openai')
   })
 
+  it('请求进行中切换服务 ⇒ 旧 loading 记录先收尾为错误态，不会遗留永久加载', async () => {
+    const firstResponse: { resolve?: (value: unknown) => void } = {}
+    let translateCount = 0
+    const { deps } = makeDeps({
+      send: async <T>(message: { type: string }) => {
+        if (message.type === 'services:list') {
+          return {
+            ok: true as const,
+            data: {
+              services: [
+                { id: 'google', name: 'Google', group: 'free' },
+                { id: 'openai', name: 'OpenAI', group: 'pro' },
+              ],
+            } as unknown as T,
+          }
+        }
+        translateCount += 1
+        if (translateCount === 1) {
+          return (await new Promise<unknown>((resolve) => {
+            firstResponse.resolve = resolve
+          })) as T
+        }
+        return { ok: true as const, data: { text: '新服务译文' } as unknown as T }
+      },
+    })
+    selection.mountSelectionTranslation(deps)
+    const { range } = selectText('switch while loading')
+    const pending = selection.runSelectionTranslation(
+      captured('switch while loading', range),
+      'icon',
+    )
+    await sleep(10)
+    assert.equal(selection.getSelectionRecords()[0]?.structure, 'loading')
+    click(modalEl()?.querySelector('[data-action="service-toggle"]') ?? null)
+    click(modalEl()?.querySelector('[data-service-id="openai"]') ?? null)
+    await sleep(10)
+    const recordsAfterSwitch = selection.getSelectionRecords()
+    assert.equal(recordsAfterSwitch.length, 2)
+    assert.equal(recordsAfterSwitch[0]?.structure, 'error', '旧 loading 应收尾为错误态')
+    assert.equal(recordsAfterSwitch[1]?.structure, 'result')
+    assert.match(recordsAfterSwitch[1]?.result?.translation ?? '', /新服务译文/)
+    firstResponse.resolve?.({ ok: true, data: { text: '旧请求晚到译文' } })
+    await pending
+    assert.equal(selection.getSelectionRecords()[0]?.structure, 'error')
+    assert.equal(
+      selection.getSelectionRecords()[0]?.result,
+      undefined,
+      '后到达的旧响应不得改写已收尾记录',
+    )
+  })
+
   it('加载失败 ⇒ 弹窗错误态；点重试再次请求并成功', async () => {
     let attempts = 0
     const { deps, calls } = makeDeps({

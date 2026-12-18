@@ -2782,5 +2782,57 @@
   "ui_a3c5c102": {
     "zh": "设置划词默认模型",
     "en": "Set default selection model"
+  },
+  "ui_b3d3ab42": {
+    "en": "Add term manually",
+    "zh": "手动添加术语"
+  },
+  "ui_4d69dbdf": {
+    "en": "Original",
+    "zh": "原文"
+  },
+  "ui_94faed90": {
+    "en": "Current translation",
+    "zh": "当前译文"
+  },
+  "ui_f8693cf2": {
+    "en": "Edited translation",
+    "zh": "修改译文"
+  },
+  "ui_b4d1f260": {
+    "en": "Add to glossary",
+    "zh": "添加到术语库"
+  },
+  "ui_03dfca46": {
+    "en": "The current translation updates immediately after adding this term to the glossary.",
+    "zh": "添加到术语库后，当前译文会立即更新"
+  },
+  "ui_3a43a4e2": {
+    "en": "AI Terminology Details",
+    "zh": "AI 术语详情"
+  },
+  "ui_2f1a25b1": {
+    "en": "Could not identify the original text. Please enter it manually.",
+    "zh": "原文识别失败，请手动填写。"
+  },
+  "ui_a0edba22": {
+    "en": "Unable to save the terms. Please try again.",
+    "zh": "无法保存术语，请重试。"
+  },
+  "ui_eef5c8f5": {
+    "en": "This term already exists",
+    "zh": "该术语已存在"
+  },
+  "ui_5e115ca3": {
+    "en": "Undo add",
+    "zh": "取消添加"
+  },
+  "ui_aa595a04": {
+    "en": "Translating the current page using $1",
+    "zh": "正在使用 $1 翻译当前页面"
+  },
+  "ui_46cfa5e5": {
+    "en": "No translation result was returned ($1 paragraphs)",
+    "zh": "翻译未返回结果（$1 段）"
   }
 }

@@ -44,6 +44,7 @@
  */
 
 import { loadContentLocale, type LocaleMessages } from './locale-messages.ts'
+import { escapeHtml } from '../shared/text.ts'
 
 // ⚠️ 原版 `hEe()`（`content_main.js`）逐字：
 //   let n = `${q}-modal-root`           // q = "immersive-translate"
@@ -131,15 +132,6 @@ export function closeErrorModal(doc: Document = document, reason = 'programmatic
   const notify = (root as HTMLElement & { __imtOnClose?: (r: string) => void }).__imtOnClose
   root.remove()
   notify?.(reason)
-}
-
-/** 转义纯文本 → 可安全塞进 innerHTML 的片段（替代原版的 DOMPurify）。 */
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
 }
 
 /**

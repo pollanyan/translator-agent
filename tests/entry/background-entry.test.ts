@@ -371,6 +371,32 @@ describe('自定义提供商与 AI 设置', () => {
     assert.equal(reply.error?.code, 'duplicate_provider')
   })
 
+  it('provider:replace 覆盖写入（配置导入走协议并刷新请求头规则）', async () => {
+    const second = {
+      ...provider,
+      providerId: 'acme-second',
+      displayName: 'Acme 2',
+    }
+    const reply = await dispatch({
+      type: 'provider:replace',
+      payload: { providers: [provider, second] },
+    })
+    assert.equal(reply.ok, true)
+    assert.equal(reply.data.providers.length, 2)
+    const listed = await dispatch({ type: 'provider:list', payload: {} })
+    assert.equal(listed.ok, true)
+    assert.deepEqual(
+      listed.data.providers.map((item: { providerId: string }) => item.providerId),
+      ['acme-gateway', 'acme-second'],
+    )
+    const restored = await dispatch({
+      type: 'provider:replace',
+      payload: { providers: [provider] },
+    })
+    assert.equal(restored.ok, true)
+    assert.equal(restored.data.providers.length, 1)
+  })
+
   it('provider:update 改名 / 找不到 / 重复三条分支', async () => {
     const renamed = { ...provider, providerId: 'acme-renamed' }
     const okReply = await dispatch({

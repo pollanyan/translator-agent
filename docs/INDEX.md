@@ -97,7 +97,7 @@ F-034 降级态、把 32 个标题元素从 DOM 摘掉，此时两侧 DOM 不再
 **提交前门禁**：`npm run lint && npm run format:check && npm run check && npm run build`。
 
 **UI 文案资产（2026-11-13 建，2026-12-12 更新）**：`tools/i18n-source.json` 是 popup / options / 划词弹窗共
-**696 个文案键**（中 / 英两套 = 1392 条文案）的**唯一源**（新增 20 个划词自有键，原版映射见 `docs/process/i18n-key-mapping.json`），`scripts/sync-locales.mjs --write` 派生 22 份
+**709 个文案键**（中 / 英两套 = 1418 条文案）的**唯一源**（新增 20 个划词自有键，原版映射见 `docs/process/i18n-key-mapping.json`），`scripts/sync-locales.mjs --write` 派生 22 份
 `public/_locales/<locale>/messages.json`（zh 中文 / 其余英文），`npm run verify:i18n`
 （`--check`，已进 `check` 门禁）校验键集合、占位符一致性与代码引用无死键。
 **改文案先改 `tools/i18n-source.json`，不要直接改 `messages.json`**。原版 4.18 MB

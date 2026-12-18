@@ -36,6 +36,9 @@ const uiFiles = [
   // 内容脚本的划词弹窗 / 浮标文案（content 独立 bundle 走 `loadContentLocale`）。
   'src/content/selection/ui.ts',
   'src/content/selection/index.ts',
+  // 文章术语手动卡片与内容脚本提示文案（content 共用 loadActiveContentLocale）。
+  'src/content/article-terminology/manual-card.ts',
+  'src/content/index.ts',
   // ⚠️ 2026-12-06（F-265）：Service Worker 的右键菜单文案走
   // `chrome.i18n.getMessage(原版键名)`（SW 读不到 `_locales/<用户语言>`，
   // 只能拿 `default_locale` = en 那一份）。

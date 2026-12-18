@@ -15,6 +15,7 @@
  * `translate:selection` 代发；提示词原样透传，保持请求体同构。
  */
 
+import { eventKeyCode } from '../../shared/shortcut.ts'
 import { matchUrlPattern } from '../../shared/url-match.ts'
 import { isSameTargetLang } from '../../shared/lang.ts'
 import { detectLocalLanguages } from '../source-language.ts'
@@ -25,13 +26,13 @@ import {
   type CapturedSelection,
 } from './capture.ts'
 import { buildSelectionPrompts, type SelectionPrompts } from './prompt.ts'
+import { loadSelectionLocale } from './ui.ts'
 import { isSingleWord } from './word-detect.ts'
 import {
   appendSelectionRecord,
   closeSelectionModal,
   computeSelectionButtonPosition,
   getSelectionModalRecords,
-  loadSelectionLocale as loadUiSelectionLocale,
   openSelectionModal,
   parseSelectionResult,
   selectionText,
@@ -47,6 +48,8 @@ import {
   type SelectionSourceRecovery,
   type SelectionUiHooks,
 } from './ui.ts'
+
+export { loadSelectionLocale }
 
 /** 划词翻译依赖（由 content/index.ts 注入，避免循环引用）。 */
 export interface SelectionRule {
@@ -236,16 +239,6 @@ function modifierKeyCode(mode: string): number | undefined {
   return MODIFIER_KEY_CODES[mode.toLowerCase()]
 }
 
-function eventKeyCode(event: KeyboardEvent): number {
-  if (typeof event.keyCode === 'number' && event.keyCode > 0) return event.keyCode
-  const key = event.key
-  if (key === 'Control') return 17
-  if (key === 'Alt') return 18
-  if (key === 'Shift') return 16
-  if (key === 'Meta' || key === 'OS') return 91
-  return (event as unknown as { which?: number }).which ?? 0
-}
-
 /** 原版 hotkeys filter（`djt`）：输入框 / 可编辑区不触发划词快捷键。 */
 function isSelectionHotkeyFiltered(event: KeyboardEvent): boolean {
   const target = event.target || (event as unknown as { srcElement?: EventTarget }).srcElement
@@ -417,11 +410,6 @@ export function unmountSelectionTranslation(): void {
   deps = null
 }
 
-/** 载入划词弹窗/浮标的界面文案（按 `interfaceLanguage`，缺省取浏览器界面语言）。 */
-export function loadSelectionLocale(interfaceLanguage?: string): Promise<void> {
-  return loadUiSelectionLocale(interfaceLanguage)
-}
-
 /** 配置变化时让服务目录缓存失效（content 的 storage.onChanged 调用）。 */
 export function invalidateSelectionCaches(): void {
   servicesCache = null
@@ -512,7 +500,7 @@ async function showFloatingIcon(
   manualTermSelection = false,
 ): Promise<void> {
   if (!deps) return
-  await loadUiSelectionLocale(settings.interfaceLanguage)
+  await loadSelectionLocale(settings.interfaceLanguage)
   if (!manualTermSelection) {
     const prepared = await prepareSelectionSource(selection, settings)
     if (!prepared.sourceRecovery) {
@@ -837,7 +825,7 @@ export async function runSelectionTranslation(
   const trigger =
     typeof settingsOrTrigger === 'string' ? settingsOrTrigger : (triggerArg ?? 'direct')
   if (trigger !== 'right_menu' && !isSelectionEnabled()) return
-  await loadUiSelectionLocale(settings.interfaceLanguage)
+  await loadSelectionLocale(settings.interfaceLanguage)
 
   const text = selection.text.trim()
   if (!text || shouldSkipSelectionText(text)) return
@@ -1086,6 +1074,15 @@ function buildHooks(services: SelectionServiceItem[]): SelectionUiHooks {
             }),
       }
       if (nextRecovery && info) recoveryParagraphInfo.set(nextRecord.id, info)
+      // 切服务时若仍有旧请求停在 loading，先收尾，避免并发入口留下永久加载态记录。
+      for (const existing of getSelectionModalRecords()) {
+        if (existing.structure === 'loading') {
+          updateSelectionRecord(existing.id, {
+            structure: 'error',
+            errorMessage: selectionText('ui_cd2b825a', '翻译失败'),
+          })
+        }
+      }
       appendSelectionRecord(nextRecord, { hooks: buildHooks(services) })
       if (nextRecovery) return
       const sourceLanguage = record.sourceLanguage || 'auto'

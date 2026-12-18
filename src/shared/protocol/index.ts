@@ -272,6 +272,11 @@ export const ruleMatchPayloadSchema = z.object({
 /** 列出自定义提供商 + 已保存凭据的 id（不含密钥明文）。 */
 export const providerListPayloadSchema = z.object({})
 
+/** 覆盖写入自定义提供商（配置导入走协议，保证同步刷新请求头规则）。 */
+export const providerReplacePayloadSchema = z.object({
+  providers: z.array(customProviderSchema),
+})
+
 /** 创建自定义模型 API 提供商。 */
 export const providerCreatePayloadSchema = z.object({
   provider: customProviderSchema,
@@ -444,6 +449,7 @@ export const messageSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('rule:match'), payload: ruleMatchPayloadSchema }),
   z.object({ type: z.literal('provider:list'), payload: providerListPayloadSchema }),
+  z.object({ type: z.literal('provider:replace'), payload: providerReplacePayloadSchema }),
   z.object({ type: z.literal('provider:create'), payload: providerCreatePayloadSchema }),
   z.object({ type: z.literal('provider:update'), payload: providerUpdatePayloadSchema }),
   z.object({ type: z.literal('provider:delete'), payload: providerDeletePayloadSchema }),

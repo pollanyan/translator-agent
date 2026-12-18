@@ -42,6 +42,16 @@ export function decodeGoogleEntities(text: string): string {
     .replace(/&#160;/gi, ' ')
 }
 
+/** 转义纯文本 → 可安全塞进 innerHTML 的片段（content 各弹窗共用）。 */
+export function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 /** 统计词数（按空格切分）。证据：chunk_kce.js:117 的 `text.split(" ").length`。 */
 export function countWords(text: string): number {
   return text.split(' ').length

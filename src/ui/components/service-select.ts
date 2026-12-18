@@ -37,28 +37,6 @@ const handles: WeakMap<HTMLSelectElement, SettingsSelectHandle> =
   (globalHolder[REGISTRY_KEY] as WeakMap<HTMLSelectElement, SettingsSelectHandle> | undefined) ??
   new WeakMap<HTMLSelectElement, SettingsSelectHandle>()
 globalHolder[REGISTRY_KEY] = handles
-/** 已挂过 disabled 镜像观察的 select（避免重复挂）。 */
-const disabledObservers = new WeakSet<HTMLSelectElement>()
-
-/**
- * 原生 `<select>` 的 `disabled` 要镜像到自绘 trigger。
- *
- * 场景页会按「功能是否启用」把原生 select 置灰（例如悬停翻译未启用 ⇒
- * `#mh-service.disabled = true`）。自绘 trigger 不镜像就会**仍可点**，
- * 用户以为能在禁用状态下改服务（实际保存逻辑又按原生值走）。
- */
-function mirrorDisabled(select: HTMLSelectElement, trigger: HTMLButtonElement): void {
-  const sync = () => {
-    trigger.disabled = select.disabled
-    if (select.disabled) trigger.setAttribute('aria-disabled', 'true')
-    else trigger.removeAttribute('aria-disabled')
-  }
-  sync()
-  if (disabledObservers.has(select)) return
-  disabledObservers.add(select)
-  new MutationObserver(sync).observe(select, { attributes: true, attributeFilter: ['disabled'] })
-}
-
 /** 「跟随网页翻译」不是真实服务 ⇒ 不给图标。 */
 const INHERIT_VALUES = new Set(['inherit', ''])
 
@@ -152,7 +130,6 @@ export function enhanceServiceSelect(
     if (!existing.element.isConnected) select.parentElement?.insertBefore(existing.element, select)
     existing.setItems(buildItems())
     clearOptionText()
-    mirrorDisabled(select, existing.trigger)
     return existing
   }
   const handle = createSettingsSelect(
@@ -183,6 +160,5 @@ export function enhanceServiceSelect(
   select.parentElement?.insertBefore(handle.element, select)
   clearOptionText()
   handles.set(select, handle)
-  mirrorDisabled(select, handle.trigger)
   return handle
 }

@@ -10,6 +10,10 @@ import {
   hideManualTermCard,
   showManualTermCard,
 } from '../../src/content/article-terminology/manual-card.ts'
+import {
+  loadActiveContentLocale,
+  resetContentLocaleCache,
+} from '../../src/content/locale-messages.ts'
 
 let dom: JSDOM
 let document: Document
@@ -25,6 +29,7 @@ beforeEach(() => {
   g.MouseEvent = dom.window.MouseEvent
   g.KeyboardEvent = dom.window.KeyboardEvent
   hideManualTermCard()
+  resetContentLocaleCache()
 })
 
 function host(): HTMLElement | null {
@@ -47,6 +52,57 @@ const rect = {
 } as DOMRect
 
 describe('文章术语手动选区卡片', () => {
+  it('载入英文语言包后卡片可见文案走英文（i18n key，不再硬编码中文）', async () => {
+    const originalFetch = globalThis.fetch
+    const originalChrome = (globalThis as { chrome?: unknown }).chrome
+    ;(globalThis as { chrome?: unknown }).chrome = {
+      runtime: { getURL: (path: string) => `chrome-extension://test/${path}` },
+      i18n: { getUILanguage: () => 'en-US' },
+    }
+    const messages: Record<string, { message: string }> = {
+      ui_b3d3ab42: { message: 'Add term manually' },
+      ui_4d69dbdf: { message: 'Original' },
+      ui_94faed90: { message: 'Current translation' },
+      ui_f8693cf2: { message: 'Edited translation' },
+      ui_b4d1f260: { message: 'Add to glossary' },
+      ui_03dfca46: { message: 'The current translation updates immediately.' },
+      ui_3a43a4e2: { message: 'AI Terminology Details' },
+      ui_abffe29b: { message: 'Close' },
+    }
+    globalThis.fetch = (async () => ({
+      json: async () => messages,
+    })) as unknown as typeof fetch
+    try {
+      await loadActiveContentLocale('en')
+      showManualTermCard({
+        anchorRect: rect,
+        source: 'world records',
+        wrongTarget: '世界纪录',
+        correctTarget: '世界纪录',
+        sourceLanguageLabel: 'English',
+        targetLanguageLabel: 'Chinese',
+        onSave: async () => ({ ok: true, canUndo: true }),
+      })
+      const root = card()!
+      assert.equal(root.getAttribute('aria-label'), 'Add term manually')
+      const text = root.textContent ?? ''
+      assert.match(text, /Original · English/)
+      assert.match(text, /Current translation · Chinese/)
+      assert.match(text, /Edited translation/)
+      assert.match(text, /Add to glossary/)
+      assert.match(text, /AI Terminology Details/)
+      assert.equal(
+        root.querySelector<HTMLElement>('[aria-label="Close"]')?.getAttribute('aria-label'),
+        'Close',
+      )
+    } finally {
+      globalThis.fetch = originalFetch
+      if (originalChrome === undefined) delete (globalThis as { chrome?: unknown }).chrome
+      else (globalThis as { chrome?: unknown }).chrome = originalChrome
+      resetContentLocaleCache()
+    }
+  })
+
   it('渲染原版结构：原文/当前译文/修改译文/保存/详情；AI 反查填充原文', async () => {
     showManualTermCard({
       anchorRect: rect,

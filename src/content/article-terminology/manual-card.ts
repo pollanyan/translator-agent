@@ -4,6 +4,7 @@
  * 触发：文章术语会话激活且「高亮显示术语」开启时，用户选中译文段落内文字。
  * DOM/类名对齐原版：`imt-article-terminology-manual-card` + `imt-article-terminology-hover-card`。
  */
+import { contentText } from '../locale-messages.ts'
 import { MANUAL_TERM_CARD_CSS } from './manual-card-styles.ts'
 
 const HOST_ID = 'immersive-translate-article-terminology-manual-card-root'
@@ -90,7 +91,7 @@ export function showManualTermCard(options: ManualTermCardOptions): void {
     'imt-article-terminology-hover-card imt-article-terminology-manual-card imt-notranslate notranslate',
   )
   card.setAttribute('role', 'dialog')
-  card.setAttribute('aria-label', '手动添加术语')
+  card.setAttribute('aria-label', contentText('ui_b3d3ab42', '手动添加术语'))
   card.tabIndex = -1
   card.style.pointerEvents = 'auto'
 
@@ -104,7 +105,7 @@ export function showManualTermCard(options: ManualTermCardOptions): void {
     'imt-article-terminology-hover-card__icon-button imt-article-terminology-hover-card__close imt-article-terminology-manual-card__close',
   )
   closeBtn.type = 'button'
-  closeBtn.setAttribute('aria-label', '关闭')
+  closeBtn.setAttribute('aria-label', contentText('ui_abffe29b', '关闭'))
   closeBtn.innerHTML = ICON_CLOSE
   header.append(badge, closeBtn)
 
@@ -116,12 +117,12 @@ export function showManualTermCard(options: ManualTermCardOptions): void {
     'imt-article-terminology-hover-card__group imt-article-terminology-hover-card__group--source',
   )
   const sourceLabel = createEl('div', 'imt-article-terminology-hover-card__label')
-  sourceLabel.textContent = `原文 · ${options.sourceLanguageLabel}`
+  sourceLabel.textContent = `${contentText('ui_4d69dbdf', '原文')} · ${options.sourceLanguageLabel}`
   const sourceBox = createEl('div', 'imt-article-terminology-hover-card__value-box')
   const sourceInput = createEl('input', 'imt-article-terminology-hover-card__input')
   sourceInput.type = 'text'
   sourceInput.value = options.source
-  sourceInput.setAttribute('aria-label', '原文')
+  sourceInput.setAttribute('aria-label', contentText('ui_4d69dbdf', '原文'))
   sourceBox.appendChild(sourceInput)
   sourceGroup.append(sourceLabel, sourceBox)
 
@@ -131,7 +132,7 @@ export function showManualTermCard(options: ManualTermCardOptions): void {
     'imt-article-terminology-hover-card__group imt-article-terminology-manual-card__group--current',
   )
   const currentLabel = createEl('div', 'imt-article-terminology-hover-card__label')
-  currentLabel.textContent = `当前译文 · ${options.targetLanguageLabel}`
+  currentLabel.textContent = `${contentText('ui_94faed90', '当前译文')} · ${options.targetLanguageLabel}`
   const currentValue = createEl('div', 'imt-article-terminology-hover-card__value')
   currentValue.textContent = options.wrongTarget
   currentGroup.append(currentLabel, currentValue)
@@ -142,12 +143,12 @@ export function showManualTermCard(options: ManualTermCardOptions): void {
     'imt-article-terminology-hover-card__group imt-article-terminology-manual-card__group--correct',
   )
   const correctLabel = createEl('div', 'imt-article-terminology-hover-card__label')
-  correctLabel.textContent = '修改译文'
+  correctLabel.textContent = contentText('ui_f8693cf2', '修改译文')
   const correctBox = createEl('div', 'imt-article-terminology-hover-card__value-box')
   const correctInput = createEl('input', 'imt-article-terminology-hover-card__input')
   correctInput.type = 'text'
   correctInput.value = options.correctTarget
-  correctInput.setAttribute('aria-label', '修改译文')
+  correctInput.setAttribute('aria-label', contentText('ui_f8693cf2', '修改译文'))
   correctBox.appendChild(correctInput)
   correctGroup.append(correctLabel, correctBox)
 
@@ -165,10 +166,10 @@ export function showManualTermCard(options: ManualTermCardOptions): void {
   const saveIconWrap = createEl('span')
   saveIconWrap.innerHTML = ICON_SAVE
   const saveLabel = createEl('span', 'imt-article-terminology-hover-card__action-label')
-  saveLabel.textContent = '添加到术语库'
+  saveLabel.textContent = contentText('ui_b4d1f260', '添加到术语库')
   saveBtn.append(saveIconWrap, saveLabel)
   const tooltip = createEl('span', 'imt-article-terminology-manual-card__tooltip')
-  tooltip.textContent = '添加到术语库后，当前译文会立即更新'
+  tooltip.textContent = contentText('ui_03dfca46', '添加到术语库后，当前译文会立即更新')
   primaryActions.append(saveBtn, tooltip)
   const detailsBtn = createEl(
     'button',
@@ -176,7 +177,7 @@ export function showManualTermCard(options: ManualTermCardOptions): void {
   )
   detailsBtn.type = 'button'
   const detailsLabel = createEl('span', 'imt-article-terminology-hover-card__action-label')
-  detailsLabel.textContent = 'AI 术语详情'
+  detailsLabel.textContent = contentText('ui_3a43a4e2', 'AI 术语详情')
   const detailsIcon = createEl('span')
   detailsIcon.innerHTML = ICON_DETAILS
   detailsBtn.append(detailsLabel, detailsIcon)
@@ -206,12 +207,16 @@ export function showManualTermCard(options: ManualTermCardOptions): void {
         if (abort.signal.aborted) return
         delete sourceGroup.dataset.resolving
         if (term && !sourceInput.value.trim()) sourceInput.value = term
-        if (!sourceInput.value.trim()) showError('原文识别失败，请手动填写。')
+        if (!sourceInput.value.trim()) {
+          showError(contentText('ui_2f1a25b1', '原文识别失败，请手动填写。'))
+        }
       })
       .catch(() => {
         if (abort.signal.aborted) return
         delete sourceGroup.dataset.resolving
-        if (!sourceInput.value.trim()) showError('原文识别失败，请手动填写。')
+        if (!sourceInput.value.trim()) {
+          showError(contentText('ui_2f1a25b1', '原文识别失败，请手动填写。'))
+        }
       })
   }
 
@@ -234,7 +239,9 @@ export function showManualTermCard(options: ManualTermCardOptions): void {
   let canUndo = false
   let saving = false
   const syncSavedUi = (): void => {
-    saveLabel.textContent = saved ? '取消添加' : '添加到术语库'
+    saveLabel.textContent = saved
+      ? contentText('ui_5e115ca3', '取消添加')
+      : contentText('ui_b4d1f260', '添加到术语库')
     saveIconWrap.innerHTML = saved ? ICON_UNDO : ICON_SAVE
     saveBtn.classList.toggle('imt-article-terminology-hover-card__action--undo', saved && canUndo)
   }
@@ -252,7 +259,7 @@ export function showManualTermCard(options: ManualTermCardOptions): void {
           saving = false
           setSaving(false)
           if (!result.ok) {
-            showError(result.error || '无法保存术语，请重试。')
+            showError(result.error || contentText('ui_a0edba22', '无法保存术语，请重试。'))
             return
           }
           saved = false
@@ -262,14 +269,14 @@ export function showManualTermCard(options: ManualTermCardOptions): void {
         .catch(() => {
           saving = false
           setSaving(false)
-          showError('无法保存术语，请重试。')
+          showError(contentText('ui_a0edba22', '无法保存术语，请重试。'))
         })
       return
     }
     const source = sourceInput.value.trim()
     const correctTarget = correctInput.value.trim()
     if (!source || !correctTarget) {
-      showError('无法保存术语，请重试。')
+      showError(contentText('ui_a0edba22', '无法保存术语，请重试。'))
       return
     }
     showError('')
@@ -281,7 +288,7 @@ export function showManualTermCard(options: ManualTermCardOptions): void {
         saving = false
         setSaving(false)
         if (!result.ok) {
-          showError(result.error || '无法保存术语，请重试。')
+          showError(result.error || contentText('ui_a0edba22', '无法保存术语，请重试。'))
           return
         }
         saved = true
@@ -291,7 +298,7 @@ export function showManualTermCard(options: ManualTermCardOptions): void {
       .catch(() => {
         saving = false
         setSaving(false)
-        showError('无法保存术语，请重试。')
+        showError(contentText('ui_a0edba22', '无法保存术语，请重试。'))
       })
   })
 

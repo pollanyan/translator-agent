@@ -1063,6 +1063,15 @@ async function handleMessage(
       return ok({ providers, credentialIds, diagnostics })
     }
 
+    case 'provider:replace': {
+      const result = await store.setCustomProviders(message.payload.providers)
+      if (result.diagnostics.length > 0) {
+        return fail('invalid_provider', result.diagnostics.map((d) => d.message).join('；'))
+      }
+      await refreshProviderHeaderRules()
+      return ok({ providers: result.providers })
+    }
+
     case 'provider:create': {
       const { providers } = await store.getCustomProviders()
       const incoming = message.payload.provider
@@ -1357,16 +1366,14 @@ async function handleMessage(
       // AI 通用设置取**当前服务**那一份（2026-11-14 服务级改造）：
       // 原版挂在 `translationServices[id]` 下 ⇒ 不同服务互不影响
       // （popup 的「启用 AI 精翻」写的也是同一个字段）。
-      const aiCtx = await collectResolveContext()
       const aiCommon = resolveAiSettings(
         message.payload.service ?? settings.translationService,
         globalAi,
-        aiCtx.customProviders,
-        aiCtx.builtinOverrides,
+        resolveCtx.customProviders,
+        resolveCtx.builtinOverrides,
       )
-      const { settings: userSettings } = await store.getSettings()
       const termsPrompt = appendArticleTermsPrompt(
-        buildTermsPrompt(userSettings, sender.tab?.url ?? ''),
+        buildTermsPrompt(settings, sender.tab?.url ?? ''),
         message.payload.terms,
       )
       // 2026-11-13：AI 上下文（`enableAIContext`）—— 原版由服务端提示词填充

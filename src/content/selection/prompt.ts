@@ -60,7 +60,7 @@ function pickLangOverride(
  * `zh-*` → `pinyin`；`ja`（精确）→ `kana`；其余 → `ipa`。
  */
 export function phoneticNotation(language: string): 'pinyin' | 'kana' | 'ipa' {
-  if (language.startsWith('zh-')) return 'pinyin'
+  if (/^zh(?:-|$)/i.test(language)) return 'pinyin'
   if (language === 'ja') return 'kana'
   return 'ipa'
 }

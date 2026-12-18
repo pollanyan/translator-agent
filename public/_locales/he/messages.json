@@ -2839,5 +2839,57 @@
   "ui_a3c5c102": {
     "message": "Set default selection model",
     "description": "设置划词默认模型"
+  },
+  "ui_b3d3ab42": {
+    "message": "Add term manually",
+    "description": "手动添加术语"
+  },
+  "ui_4d69dbdf": {
+    "message": "Original",
+    "description": "原文"
+  },
+  "ui_94faed90": {
+    "message": "Current translation",
+    "description": "当前译文"
+  },
+  "ui_f8693cf2": {
+    "message": "Edited translation",
+    "description": "修改译文"
+  },
+  "ui_b4d1f260": {
+    "message": "Add to glossary",
+    "description": "添加到术语库"
+  },
+  "ui_03dfca46": {
+    "message": "The current translation updates immediately after adding this term to the glossary.",
+    "description": "添加到术语库后，当前译文会立即更新"
+  },
+  "ui_3a43a4e2": {
+    "message": "AI Terminology Details",
+    "description": "AI 术语详情"
+  },
+  "ui_2f1a25b1": {
+    "message": "Could not identify the original text. Please enter it manually.",
+    "description": "原文识别失败，请手动填写。"
+  },
+  "ui_a0edba22": {
+    "message": "Unable to save the terms. Please try again.",
+    "description": "无法保存术语，请重试。"
+  },
+  "ui_eef5c8f5": {
+    "message": "This term already exists",
+    "description": "该术语已存在"
+  },
+  "ui_5e115ca3": {
+    "message": "Undo add",
+    "description": "取消添加"
+  },
+  "ui_aa595a04": {
+    "message": "Translating the current page using {1}",
+    "description": "正在使用 $1 翻译当前页面"
+  },
+  "ui_46cfa5e5": {
+    "message": "No translation result was returned ({1} paragraphs)",
+    "description": "翻译未返回结果（$1 段）"
   }
 }

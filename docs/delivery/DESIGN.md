@@ -992,7 +992,7 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 | `custom` 的批大小      | 取服务配置的 `maxTextGroupLengthPerRequest`（AI 服务 = 4）；**UI 的「每批最大段落数」（1–32，默认 8）**仅在 `recommended` 模式生效                      |
 | `recommended` 的批大小 | 取 `aiBatch.itemsPerRequest`（**原版出厂配置值 8**），上限 `itemsPerRequestLimit` = 32；单请求上限 = 批段数 × 200；「整页批量」可再 × 1.5（受 32 封顶） |
 | 本地术语库             | **两种模式都注入术语提示**（`iBe` 无 mode 判定）                                                                                                        |
-| AI 文章术语（远端）    | **不实现**（原版会员功能，SPEC §3.2）                                                                                                                   |
+| AI 文章术语            | 远端提取改由用户配置的翻译服务经后台 `terms:extract` 完成；本地启停/加载、文章术语注入与手动选区卡片已实现（D-224 / D-227）                             |
 
 **订正 SPEC §4.5**：原版出厂默认是 **`custom`（自定义）**，不是「增强模式」。
 「增强模式 / recommended」由 `advanceMergeConfig` 的 AB 条件注入。
@@ -1683,7 +1683,8 @@ UI 降级为「从内置清单选择」（§7.4 末）。
 | `sentryCaptureConfig` / `telemetry`                                                                      | **忽略**         | **本项目不采集遥测**（SPEC §8）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `loginAiQuotaGift` / `powerUser` / `translationUsageLimit` / `messageCenter`                             | **忽略**         | 会员体系（SPEC §3.2）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `sidePanel` / `sidePanel.add_v.[1.24.2]`                                                                 | **忽略**         | Side Panel（SPEC §3.2）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `popupMode` / `showArticleTerminologyHighlights` / `popupVariant`                                        | **忽略**         | 1.34.3 新增，属排除项                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `popupMode` / `popupVariant`                                                                             | **忽略**         | 1.34.3 新增，属排除项                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `showArticleTerminologyHighlights`                                                                       | **支持**         | 文章术语高亮开关（D-224 实现；卡片文案已接 i18n，见 D-227）                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `advanceMergeConfig`                                                                                     | **忽略**         | AB 灰度配置（DELTA §3）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `disableOpenUpgradePage` / `donateUrl` / `uninstallUrl` / `feedbackUrl` / `termsBaseUrl`                 | **忽略**         | 商业链接                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `storeGuide` / `joinJobs` / `downloadAppUrl` / `downloadAppQrCode`                                       | **忽略**         | 推广                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -4194,7 +4195,7 @@ composing / 可编辑（含 Shadow DOM）/ 修饰键规范化 / 100ms 防抖`；
 ### 16.1 UI 文案走 Chrome 扩展 i18n
 
 原插件的 `locales.json`（4.18 MB、22 语言）是第三方素材，按 SPEC §A.1 / §A.5
-**不搬运**；本项目自有的 **696 个文案键**（中 / 英两套 = 1392 条文案）集中在
+**不搬运**；本项目自有的 **709 个文案键**（中 / 英两套 = 1418 条文案）集中在
 `tools/i18n-source.json`。其中 **471 键已与原版 key 精确对上**
 （`docs/process/i18n-key-mapping.json`，覆盖率 71%），192 键是我方自有文案。`scripts/sync-locales.mjs --write` 派生 22 份
 `public/_locales/<locale>/messages.json`：
@@ -4515,8 +4516,9 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
 
 - **划词 i18n**：`src/content/selection/ui.ts` 新增 `loadSelectionLocale()`（`loadContentLocale`
   加载 22 语言 `_locales`，语言码归一化，缺失回退中文）；`tools/i18n-source.json` 增 20 个
-  自有 `ui_*` 键（共 **692**，中英 1384 条），`sync-locales.mjs` 扫描 `selection/{ui,index}.ts`；
-  弹窗/浮标/菜单/引导/错误重试/复制提示均走该表。
+  自有 `ui_*` 键（共 **709**，中英 1418 条），`sync-locales.mjs` 扫描 `selection/{ui,index}.ts`、
+  `article-terminology/manual-card.ts` 与 `content/index.ts`；弹窗/浮标/菜单/引导/错误重试/
+  复制提示/文章术语手动卡片均走该表。
 - **UI 细节**：复制按钮 2s「已复制」tooltip；原文折叠按钮按 `scrollHeight > lineHeight*2+0.5`
   overflow 测量；快捷键 keyup 无 keydown 不兜底触发。
 - **悬停定位**：`vft(...,true)` 忽略 `stayOriginalTags` 且不排除译文元素；`boe` 仅判自身；

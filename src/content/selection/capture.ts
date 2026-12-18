@@ -27,18 +27,18 @@ const OWN_HOST_PREFIXES = ['immersive-translate-', 'imt-']
 const CAPTION_WINDOW_ID = 'immersive-translate-caption-window'
 
 /** 原版 `nR()` 的跳过正则。 */
-const SKIP_EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/gi
-const SKIP_LONG_DIGITS_RE = /^\d{11,}$/gi
-const SKIP_THOUSANDS_RE = /^\d{1,3}(,\d{3})*(\.\d+)?$/gi
+const SKIP_EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/i
+const SKIP_LONG_DIGITS_RE = /^\d{11,}$/
+const SKIP_THOUSANDS_RE = /^\d{1,3}(,\d{3})*(\.\d+)?$/i
 
 /** 判断文本是否应跳过划词（邮箱 / 11 位以上纯数字 / 千分位数字）。 */
 export function shouldSkipSelectionText(text: string): boolean {
   const trimmed = text.trim()
   if (!trimmed) return true
   return (
-    new RegExp(SKIP_EMAIL_RE.source, 'i').test(trimmed) ||
-    new RegExp(SKIP_LONG_DIGITS_RE.source, 'i').test(trimmed) ||
-    new RegExp(SKIP_THOUSANDS_RE.source, 'i').test(trimmed)
+    SKIP_EMAIL_RE.test(trimmed) ||
+    SKIP_LONG_DIGITS_RE.test(trimmed) ||
+    SKIP_THOUSANDS_RE.test(trimmed)
   )
 }
 

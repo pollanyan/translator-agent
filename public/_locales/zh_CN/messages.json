@@ -2839,5 +2839,57 @@
   "ui_a3c5c102": {
     "message": "设置划词默认模型",
     "description": "设置划词默认模型"
+  },
+  "ui_b3d3ab42": {
+    "message": "手动添加术语",
+    "description": "手动添加术语"
+  },
+  "ui_4d69dbdf": {
+    "message": "原文",
+    "description": "原文"
+  },
+  "ui_94faed90": {
+    "message": "当前译文",
+    "description": "当前译文"
+  },
+  "ui_f8693cf2": {
+    "message": "修改译文",
+    "description": "修改译文"
+  },
+  "ui_b4d1f260": {
+    "message": "添加到术语库",
+    "description": "添加到术语库"
+  },
+  "ui_03dfca46": {
+    "message": "添加到术语库后，当前译文会立即更新",
+    "description": "添加到术语库后，当前译文会立即更新"
+  },
+  "ui_3a43a4e2": {
+    "message": "AI 术语详情",
+    "description": "AI 术语详情"
+  },
+  "ui_2f1a25b1": {
+    "message": "原文识别失败，请手动填写。",
+    "description": "原文识别失败，请手动填写。"
+  },
+  "ui_a0edba22": {
+    "message": "无法保存术语，请重试。",
+    "description": "无法保存术语，请重试。"
+  },
+  "ui_eef5c8f5": {
+    "message": "该术语已存在",
+    "description": "该术语已存在"
+  },
+  "ui_5e115ca3": {
+    "message": "取消添加",
+    "description": "取消添加"
+  },
+  "ui_aa595a04": {
+    "message": "正在使用 {1} 翻译当前页面",
+    "description": "正在使用 $1 翻译当前页面"
+  },
+  "ui_46cfa5e5": {
+    "message": "翻译未返回结果（{1} 段）",
+    "description": "翻译未返回结果（$1 段）"
   }
 }

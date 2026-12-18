@@ -1,7 +1,8 @@
 /**
  * 术语库模型、排序与合并（纯函数，零 zod 依赖）。
  *
- * 原版证据（`recovery-v1.35.4-unpack/wakaru-unpack/options_v2/entry.js`）：
+ * 原版证据（现行基线 `v1.36.5`；下列 @ 坐标来自历史基线 `v1.35.4` 解包
+ * `options_v2/entry.js`，映射说明见 `docs/process/BASELINE-HISTORY.md`）：
  * - `xK()` @4103757 —— `author === "self" || id.startsWith("custom-")` ⇒「我的术语库」；
  * - `rLe()` @4103838 —— 排序：启用优先 → `order ?? 9` 升序 →
  *   `lastUserOpTime` 降序 → `id.localeCompare`；

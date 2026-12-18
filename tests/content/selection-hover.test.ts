@@ -91,6 +91,8 @@ describe('划词：提示词组装（原版 R8()/I2e()/C2e()）', () => {
 
   it('发音记号按源语言取（原版 S2e()，entry.js:41868-41876）', () => {
     assert.equal(phoneticNotation('zh-CN'), 'pinyin')
+    assert.equal(phoneticNotation('zh'), 'pinyin')
+    assert.equal(phoneticNotation('ZH-TW'), 'pinyin')
     assert.equal(phoneticNotation('ja'), 'kana')
     assert.equal(phoneticNotation('en'), 'ipa')
     assert.match(pronunciationContract('zh-CN'), /"phonetic_notation": "pinyin"/)

@@ -124,6 +124,17 @@ export function isMacPlatform(): boolean {
   return ua.indexOf('Mac') !== -1
 }
 
+/** 键盘事件 → 旧式键码（原版 `S3` 兼容口径；单测/无 DOM 环境也安全）。 */
+export function eventKeyCode(event: { keyCode?: number; key?: string; which?: number }): number {
+  if (typeof event.keyCode === 'number' && event.keyCode > 0) return event.keyCode
+  const key = event.key
+  if (key === 'Control') return 17
+  if (key === 'Alt') return 18
+  if (key === 'Shift') return 16
+  if (key === 'Meta' || key === 'OS') return 91
+  return event.which ?? 0
+}
+
 /**
  * 规范化按键串（原版 `Os()`）。
  *
@@ -250,7 +261,7 @@ function keyTokenFromEvent(event: Pick<ShortcutKeyboardEventLike, 'code' | 'key'
   const code = event.code || ''
   if (/^Key[A-Z]$/.test(code)) return code.slice(3)
   if (/^Digit[0-9]$/.test(code)) return code.slice(5)
-  if (/^F(?:[1-9]|1[0-9])$/.test(code)) return code
+  if (/^F(?:[1-9]|1[0-2])$/.test(code)) return code
   const mapped = CODE_KEY_ALIASES[code]
   if (mapped) return mapped
   return normalizeShortcut(event.key || '')
@@ -280,6 +291,10 @@ export function shortcutFromKeyboardEvent(
   if (event.shiftKey) modifiers.push('Shift')
 
   const key = keyTokenFromEvent(event)
+  // 原版白名单只到 F12；F13+ 若继续录成 `Ctrl+F13` 会落入校验 invalid，直接忽略该事件。
+  if (/^F\d+$/i.test(key) && !/^F(?:[1-9]|1[0-2])$/.test(key.toUpperCase())) {
+    return { kind: 'ignored', value: '' }
+  }
   if (!key || MODIFIER_SET.has(key)) {
     return { kind: 'modifier-only', value: normalizeShortcut(modifiers.join('+')) }
   }

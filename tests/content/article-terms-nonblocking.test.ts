@@ -42,6 +42,20 @@ describe('translatePage · 智能提取术语不阻塞首批翻译', () => {
     )
   })
 
+  it('提取失败/异常会清空缓存键并移除 in-flight，保证后续可重试', () => {
+    const fnStart = source.indexOf('async function extractArticleTerms')
+    const fnEnd = source.indexOf('\n}\n', fnStart)
+    assert.ok(fnStart > 0 && fnEnd > fnStart, '应能定位 extractArticleTerms')
+    const body = source.slice(fnStart, fnEnd)
+    assert.match(
+      body,
+      /if \(!response\?\.ok\)[\s\S]{0,140}state\.articleTermsKey = ''/,
+      '!ok 时必须清缓存键',
+    )
+    assert.match(body, /catch \{[\s\S]{0,140}state\.articleTermsKey = ''/, '异常时必须清缓存键')
+    assert.match(body, /articleTermsInFlight/, '并发调用应复用 in-flight Promise')
+  })
+
   it('先插 loading，再等术语（按钮立刻有反馈）', () => {
     const loadingIndex = source.indexOf('const insertedLoading = showLoadingFor(')
     const waitIndex = source.indexOf('await Promise.race([articleTermsPending')

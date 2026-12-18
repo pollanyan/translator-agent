@@ -200,6 +200,14 @@ export function createSettingsSelect(
   trigger.setAttribute('aria-haspopup', 'listbox')
   trigger.setAttribute('aria-expanded', 'false')
   if (config.ariaLabel) trigger.setAttribute('aria-label', config.ariaLabel)
+  let carrierObserver: MutationObserver | null = null
+  const syncCarrierDisabled = (): void => {
+    if (!hiddenSelect) return
+    trigger.disabled = hiddenSelect.disabled
+    if (hiddenSelect.disabled) trigger.setAttribute('aria-disabled', 'true')
+    else trigger.removeAttribute('aria-disabled')
+  }
+  syncCarrierDisabled()
 
   const valueIcon = document.createElement('span')
   valueIcon.className = 'settings-v2-select-icon'
@@ -581,6 +589,8 @@ export function createSettingsSelect(
 
   function destroy(): void {
     close()
+    carrierObserver?.disconnect()
+    carrierObserver = null
     root.remove()
   }
 
@@ -614,6 +624,7 @@ export function createSettingsSelect(
     //   `options.js` 在收到消息后才 append option）⇒ 组件创建时快照的选项
     //   可能是空的 ⇒ 用 MutationObserver 跟随原生 `<select>` 的选项变化。
     const observer = new MutationObserver(() => {
+      syncCarrierDisabled()
       const next = [...hiddenSelect.options].map((option, i) => {
         // 原生 `<select>` 的 `<optgroup>` 就是分组来源（popup 的免费 / 大模型）。
         const parent = option.parentElement
@@ -660,7 +671,13 @@ export function createSettingsSelect(
       else renderOptions()
       renderValue()
     })
-    observer.observe(hiddenSelect, { childList: true, subtree: true })
+    observer.observe(hiddenSelect, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['disabled'],
+    })
+    carrierObserver = observer
     hiddenSelect.addEventListener('change', () => setValue(hiddenSelect.value))
   }
 

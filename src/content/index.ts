@@ -63,6 +63,7 @@ import { languageLabel, matchLanguagePattern } from '../shared/languages.ts'
 import { additionalExcludeSelectorsForArea, excludeTagsForArea } from './scan-rule.ts'
 import { bindTouchShortcuts, type TouchBinding, type TouchCommand } from './touch-shortcuts.ts'
 import { isMacPlatform, shortcutCompareKey, shortcutFromKeyboardEvent } from '../shared/shortcut.ts'
+import { escapeHtml } from '../shared/text.ts'
 import {
   rememberInitialTheme,
   resolveMaskTargetTheme,
@@ -141,6 +142,13 @@ import { deferredRender, paragraphForDeferredRender } from './deferred-render.ts
 import { createIgnoredElementWatcher } from './ignored-elements.ts'
 import { readFrameGuardContext, shouldSkipInvisibleFrame } from './content-guard.ts'
 import { showSameLangToast } from './same-lang-toast.ts'
+import { contentText, contentTextWithArg } from './locale-messages.ts'
+import {
+  createDefaultTermLibrary,
+  DEFAULT_TERM_LIBRARY_ID,
+  sortTermLibraries,
+  type TermLibrary,
+} from '../shared/term-catalog.ts'
 import { showToast } from './toast.ts'
 import { createErrorReporter, type ErrorReporter } from './error-report.ts'
 import { loadErrorModalLocale, showErrorModal } from './error-modal.ts'
@@ -1069,15 +1077,6 @@ function resolveInlineShape(paragraph: Paragraph, delimiters: string[]): boolean
   return displayOf(paragraph.container).includes('flex')
 }
 
-/** HTML 文本转义（高亮术语时匹配的是转义后的译文串）。 */
-function escapeHtmlText(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
 /**
  * 在译文中高亮「智能提取术语」的结果（原版
  * `showArticleTerminologyExtractionResults` 的可视化等价物）。
@@ -1089,7 +1088,7 @@ function highlightArticleTerms(html: string): string {
   const terms = state.articleTerms.filter((term) => term.v.length >= 2)
   if (terms.length === 0) return html
   const byEscaped = new Map<string, string>()
-  for (const term of terms) byEscaped.set(escapeHtmlText(term.v), term.k)
+  for (const term of terms) byEscaped.set(escapeHtml(term.v), term.k)
   const alternation = [...byEscaped.keys()]
     .sort((a, b) => b.length - a.length)
     .map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
@@ -1097,7 +1096,7 @@ function highlightArticleTerms(html: string): string {
   if (!alternation) return html
   return html.replace(new RegExp(alternation, 'g'), (match) => {
     const source = byEscaped.get(match) ?? ''
-    return `<span class="imt-article-term" title="${escapeHtmlText(source)}">${match}</span>`
+    return `<span class="imt-article-term" title="${escapeHtml(source)}">${match}</span>`
   })
 }
 
@@ -1536,12 +1535,9 @@ function mountHoverInlineError(paragraph: Paragraph): void {
       const target = root.isConnected ? root : container
       target.querySelectorAll('.imt-error').forEach((el) => el.remove())
       target.removeAttribute('data-imt_insert_failed_reason')
-      // 原版重试参数：`skipPowerUserPrompt: true, trigger: "serviceSwitchRetry"`。
-      void translateHoverContainer(target, {
-        trigger: 'serviceSwitchRetry',
-        restoreFlag: false,
-        skipPowerUserPrompt: true,
-      })
+      // 原版 `trigger:"serviceSwitchRetry"` / `skipPowerUserPrompt:true` 在本地无对应消费方，
+      // 仅保留容器断开判断与清错误标记后重扫该悬停组。
+      void translateHoverContainer(target)
     },
   })
 }
@@ -1750,6 +1746,11 @@ function shouldExtractArticleTerms(settings: UserSettings, pageUrl: string): boo
  *   `{{terms_prompt}}`，保证本页后续译法一致。
  * 未启用 / 网址不匹配 ⇒ 直接返回空（零额外请求）。
  */
+let articleTermsInFlight: {
+  key: string
+  promise: Promise<Array<{ k: string; v: string }>>
+} | null = null
+
 async function extractArticleTerms(
   settings: UserSettings,
   from: string,
@@ -1761,12 +1762,14 @@ async function extractArticleTerms(
     state.articleTerms = []
     state.articleTermsKey = ''
     state.articleTerminologyActive = false
+    articleTermsInFlight = null
     return []
   }
   const key = `${pageUrl}|${to}|${service}`
+  const pending = articleTermsInFlight
+  if (pending?.key === key) return pending.promise
   if (state.articleTermsKey === key) return state.articleTerms
   state.articleTerms = []
-  state.articleTermsKey = key
   state.articleTerminologyActive = false
   const text = state.paragraphs
     .slice(0, 120)
@@ -1774,24 +1777,41 @@ async function extractArticleTerms(
     .join('\n')
     .slice(0, ARTICLE_TERM_TEXT_LIMIT)
     .trim()
-  if (!text) return []
-  try {
-    const response = (await chrome.runtime.sendMessage({
-      type: 'terms:extract',
-      payload: { text, from, to, service },
-    })) as {
-      ok?: boolean
-      data?: { terms?: Array<{ k?: unknown; v?: unknown }>; isAI?: boolean }
-    }
-    if (!response?.ok) return []
-    state.articleTerminologyActive = response.data?.isAI === true
-    const terms = (response.data?.terms ?? [])
-      .map((item) => ({ k: String(item.k ?? ''), v: String(item.v ?? '') }))
-      .filter((item) => item.k && item.v)
-    state.articleTerms = terms
-    return terms
-  } catch {
+  if (!text) {
+    state.articleTermsKey = ''
     return []
+  }
+  state.articleTermsKey = key
+  const promise = (async (): Promise<Array<{ k: string; v: string }>> => {
+    try {
+      const response = (await chrome.runtime.sendMessage({
+        type: 'terms:extract',
+        payload: { text, from, to, service },
+      })) as {
+        ok?: boolean
+        data?: { terms?: Array<{ k?: unknown; v?: unknown }>; isAI?: boolean }
+      }
+      if (!response?.ok) {
+        if (state.articleTermsKey === key) state.articleTermsKey = ''
+        return []
+      }
+      if (state.articleTermsKey !== key) return []
+      state.articleTerminologyActive = response.data?.isAI === true
+      const terms = (response.data?.terms ?? [])
+        .map((item) => ({ k: String(item.k ?? ''), v: String(item.v ?? '') }))
+        .filter((item) => item.k && item.v)
+      state.articleTerms = terms
+      return terms
+    } catch {
+      if (state.articleTermsKey === key) state.articleTermsKey = ''
+      return []
+    }
+  })()
+  articleTermsInFlight = { key, promise }
+  try {
+    return await promise
+  } finally {
+    if (articleTermsInFlight?.promise === promise) articleTermsInFlight = null
   }
 }
 
@@ -3361,7 +3381,11 @@ async function translatePage(payload: {
         clearLoadingByIds(stuck.map((paragraph) => String(paragraph.id)))
         state.errorCount += stuck.length
         errorReporter.report({
-          message: `翻译未返回结果（${stuck.length} 段）`,
+          message: contentTextWithArg(
+            'ui_46cfa5e5',
+            '翻译未返回结果（$1 段）',
+            String(stuck.length),
+          ),
         })
       }
     }
@@ -3806,6 +3830,8 @@ function cancelPageTranslation(): void {
       unmountTouchShortcuts()
       unmountMouseHover()
       unmountSelectionTranslation()
+      hideManualTermCard()
+      articleTermsInFlight = null
       // 重新挂载（配置未变 ⇒ 行为与取消前一致）。
       mountInteractiveTranslation()
     },
@@ -3817,6 +3843,9 @@ function cancelPageTranslation(): void {
       translatedContainers = new WeakSet<Element>()
     },
   })
+  state.articleTerms = []
+  state.articleTermsKey = ''
+  state.articleTerminologyActive = false
   void reportStatus()
 }
 
@@ -4155,10 +4184,7 @@ function hoverGroupRenders(container: HTMLElement, root: HTMLElement): Paragraph
 }
 
 /** 悬停组信息（原版 `j2` 的 `foe` + 段落 state 判定）。 */
-function inspectHoverContainer(
-  container: HTMLElement,
-  _options?: { trigger?: string },
-): {
+function inspectHoverContainer(container: HTMLElement): {
   root: HTMLElement
   hasParagraphs: boolean
   anyTranslated: boolean
@@ -4208,10 +4234,7 @@ function restoreHoverContainer(container: HTMLElement): void {
  * 复用现有 `scanParagraphs()` + `showLoadingFor()` + `requestTranslation()` +
  * `renderParagraph()`，译文 DOM 与网页翻译完全同构。
  */
-async function translateHoverContainer(
-  container: HTMLElement,
-  _options?: { trigger?: string; restoreFlag?: boolean; skipPowerUserPrompt?: boolean },
-): Promise<boolean> {
+async function translateHoverContainer(container: HTMLElement): Promise<boolean> {
   const settings = state.settings
   if (!settings) return false
   const rule = settings.generalRule
@@ -4366,8 +4389,8 @@ const mouseHoverDeps: MouseHoverDeps = {
       },
     }
   },
-  translateContainer: (container, options) => translateHoverContainer(container, options),
-  inspectContainer: (container, options) => inspectHoverContainer(container, options),
+  translateContainer: (container) => translateHoverContainer(container),
+  inspectContainer: (container) => inspectHoverContainer(container),
   isExcludedNode: (node) => isHoverExcludedNode(node),
   isTranslated: (container) => inspectHoverContainer(container).anyTranslated,
   restoreContainer: (container) => restoreHoverContainer(container),
@@ -4455,6 +4478,11 @@ function canOpenManualSelection(range: Range): boolean {
   return findTranslatedParagraphInfo(range) !== null
 }
 
+/** 去掉已有术语高亮包裹，便于重新匹配与高亮。 */
+function stripArticleTermHighlightSpans(html: string): string {
+  return html.replace(/<span class="imt-article-term"[^>]*>([\s\S]*?)<\/span>/g, '$1')
+}
+
 /** 把某个已渲染段落的译文替换指定片段并重渲（返回旧译文便于撤销）。 */
 function applyManualTermTranslation(
   paragraphId: number | undefined,
@@ -4465,15 +4493,79 @@ function applyManualTermTranslation(
   const render = state.renders.get(paragraphId)
   if (!render) return { applied: false }
   const previousTranslation = render.translation
-  const index = previousTranslation.indexOf(wrongTarget)
+  const base = stripArticleTermHighlightSpans(previousTranslation)
+  const index = base.indexOf(wrongTarget)
   if (index < 0) return { applied: false, previousTranslation }
-  const nextTranslation =
-    previousTranslation.slice(0, index) +
-    correctTarget +
-    previousTranslation.slice(index + wrongTarget.length)
+  let nextTranslation =
+    base.slice(0, index) + correctTarget + base.slice(index + wrongTarget.length)
+  if (state.settings?.showArticleTerminologyHighlights !== false && !base.includes('<')) {
+    nextTranslation = highlightArticleTerms(nextTranslation)
+  }
   restoreParagraph(render)
   renderParagraph(render.paragraph, nextTranslation)
   return { applied: true, previousTranslation }
+}
+
+/** 从设置读出一份可修改的术语库副本（兼容旧配置的顶层 `glossaries`）。 */
+function readTermLibrariesForPersist(settings: UserSettings): TermLibrary[] {
+  const settingsRecord = settings as unknown as Record<string, unknown>
+  if (Array.isArray(settingsRecord.termLibraries)) {
+    return (settingsRecord.termLibraries as TermLibrary[]).map((library) => ({
+      ...library,
+      glossaries: Array.isArray(library.glossaries)
+        ? library.glossaries.map((pair) => ({ ...pair }))
+        : [],
+    }))
+  }
+  const legacy = Array.isArray(settingsRecord.glossaries)
+    ? (settingsRecord.glossaries as Array<{ k?: unknown; v?: unknown }>)
+        .filter((item) => item && typeof item.k === 'string' && typeof item.v === 'string')
+        .map((item) => ({ k: String(item.k), v: String(item.v) }))
+    : []
+  const library = createDefaultTermLibrary(legacy)
+  library.active = settings.enableMachineTranslateTerms === true && legacy.length > 0
+  return [library]
+}
+
+/** 读取当前术语库配置并算出「加入手动术语」后的下一份补丁；失败返回 null。 */
+function buildManualTermPersistPatch(
+  source: string,
+  correctTarget: string,
+  targetLanguage: string,
+): Record<string, unknown> | null {
+  const current = state.settings
+  if (!current) return null
+  let libraries = readTermLibrariesForPersist(current)
+  let targetLibrary =
+    libraries.find((library) => library.id === DEFAULT_TERM_LIBRARY_ID) ??
+    sortTermLibraries(libraries)[0]
+  if (!targetLibrary) {
+    targetLibrary = createDefaultTermLibrary([])
+    libraries = [targetLibrary]
+  }
+  const nextPairs = [...(targetLibrary.glossaries ?? [])]
+  const index = nextPairs.findIndex((pair) => pair.k === source)
+  const nextPair = targetLanguage
+    ? { k: source, v: correctTarget, tl: targetLanguage }
+    : { k: source, v: correctTarget }
+  if (index >= 0) nextPairs[index] = { ...nextPairs[index], ...nextPair }
+  else nextPairs.push(nextPair)
+  const nextLibrary: TermLibrary = {
+    ...targetLibrary,
+    glossaries: nextPairs,
+    lastUserOpTime: Date.now(),
+  }
+  const nextLibraries = libraries.some((library) => library.id === targetLibrary.id)
+    ? libraries.map((library) => (library.id === targetLibrary.id ? nextLibrary : library))
+    : [...libraries, nextLibrary]
+  const defaultLibrary = nextLibraries.find((library) => library.id === DEFAULT_TERM_LIBRARY_ID)
+  const pairs = (defaultLibrary?.glossaries ?? []).map(({ k, v }) => ({ k, v }))
+  const anyActive = nextLibraries.some((library) => library.active === true)
+  return {
+    termLibraries: nextLibraries,
+    glossaries: pairs,
+    enableMachineTranslateTerms: anyActive,
+  }
 }
 
 /** 原版 `tS()?.tryOpenManualSelection(range)`：打开手动添加术语卡片。 */
@@ -4489,6 +4581,7 @@ function tryOpenManualSelection(range: Range): boolean {
   const anchorRect = range.getBoundingClientRect()
   let termsBefore: Array<{ k: string; v: string }> = []
   let appliedUndo: { applied: boolean; previousTranslation?: string } | null = null
+  let persistedBefore: Record<string, unknown> | null = null
   showManualTermCard({
     anchorRect,
     source: '',
@@ -4514,7 +4607,43 @@ function tryOpenManualSelection(range: Range): boolean {
     },
     onSave: async ({ source, correctTarget }) => {
       if (state.articleTerms.some((term) => term.k === source && term.v === correctTarget)) {
-        return { ok: false, error: '该术语已存在' }
+        return { ok: false, error: contentText('ui_eef5c8f5', '该术语已存在') }
+      }
+      const currentSettings = state.settings
+      if (!currentSettings) {
+        return { ok: false, error: contentText('ui_a0edba22', '无法保存术语，请重试。') }
+      }
+      const patch = buildManualTermPersistPatch(source, correctTarget, targetLanguage)
+      if (!patch) {
+        return { ok: false, error: contentText('ui_a0edba22', '无法保存术语，请重试。') }
+      }
+      const beforeLibraries = readTermLibrariesForPersist(currentSettings)
+      const beforeDefault = beforeLibraries.find(
+        (library) => library.id === DEFAULT_TERM_LIBRARY_ID,
+      )
+      persistedBefore = {
+        termLibraries: beforeLibraries,
+        glossaries: (beforeDefault?.glossaries ?? []).map(({ k, v }) => ({ k, v })),
+        enableMachineTranslateTerms: currentSettings.enableMachineTranslateTerms === true,
+      }
+      try {
+        const response = (await chrome.runtime.sendMessage({
+          type: 'config:set',
+          payload: { patch },
+        })) as {
+          ok?: boolean
+          data?: { value?: UserSettings }
+          error?: { message?: string }
+        }
+        if (!response?.ok) {
+          return {
+            ok: false,
+            error: response?.error?.message || contentText('ui_a0edba22', '无法保存术语，请重试。'),
+          }
+        }
+        if (response.data?.value) state.settings = response.data.value
+      } catch {
+        return { ok: false, error: contentText('ui_a0edba22', '无法保存术语，请重试。') }
       }
       termsBefore = [...state.articleTerms]
       state.articleTerms = [
@@ -4525,6 +4654,29 @@ function tryOpenManualSelection(range: Range): boolean {
       return { ok: true, canUndo: true }
     },
     onUndo: async () => {
+      if (persistedBefore) {
+        try {
+          const response = (await chrome.runtime.sendMessage({
+            type: 'config:set',
+            payload: { patch: persistedBefore },
+          })) as {
+            ok?: boolean
+            data?: { value?: UserSettings }
+            error?: { message?: string }
+          }
+          if (!response?.ok) {
+            return {
+              ok: false,
+              error:
+                response?.error?.message || contentText('ui_a0edba22', '无法保存术语，请重试。'),
+            }
+          }
+          if (response.data?.value) state.settings = response.data.value
+          persistedBefore = null
+        } catch {
+          return { ok: false, error: contentText('ui_a0edba22', '无法保存术语，请重试。') }
+        }
+      }
       state.articleTerms = termsBefore
       if (
         appliedUndo?.applied &&
@@ -4543,14 +4695,19 @@ function tryOpenManualSelection(range: Range): boolean {
     onDetails: () => {
       hideManualTermCard()
       try {
-        if (
-          typeof chrome !== 'undefined' &&
-          typeof chrome.runtime?.openOptionsPage === 'function'
-        ) {
-          void chrome.runtime.openOptionsPage()
-        }
+        const url = chrome.runtime.getURL('options.html')
+        window.open(`${url}#terms`, '_blank')
       } catch {
-        // ignore
+        try {
+          if (
+            typeof chrome !== 'undefined' &&
+            typeof chrome.runtime?.openOptionsPage === 'function'
+          ) {
+            void chrome.runtime.openOptionsPage()
+          }
+        } catch {
+          // ignore
+        }
       }
     },
   })
@@ -5058,7 +5215,9 @@ function runServiceShortcut(serviceId: string): void {
     )?.translationServices?.[serviceId]?.name
     const serviceName = typeof configured === 'string' && configured ? configured : serviceId
     // 原版 `$$e()`：切服务翻译时 toast「正在使用 {service} 翻译当前页面」。
-    showToast('generic', { message: `正在使用 ${serviceName} 翻译当前页面` })
+    showToast('generic', {
+      message: contentTextWithArg('ui_aa595a04', '正在使用 $1 翻译当前页面', serviceName),
+    })
     translatePageSafe({ service: serviceId })
   } else {
     cancelPageTranslation()

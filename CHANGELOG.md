@@ -6,6 +6,26 @@
 
 > 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
 
+## 0.0.467 — 2026-12-18
+
+**按 code-review 深度检视结果修复全部问题（标准 + 规格两轴）**。
+
+- **配置导入/导出走后台协议**：导出改用 `config:get` / `provider:list` / `ai-settings:get`，
+  不再直读 raw `chrome.storage.local`；导入 extras 新增协议消息 `provider:replace`
+  （覆盖写入后刷新请求头规则），`aiCommonSettings` 走 `ai-settings:set`，不再绕过 ConfigStore。
+- **文章术语提取缓存**：`extractArticleTerms` 新增 in-flight Promise 去重；请求失败或异常时清空
+  `state.articleTermsKey`，同一页可在后续触发重试（不再整页会话内永久返回空数组）。
+- **内容脚本 i18n 收口**：手动术语卡片 18 处文案、内容脚本 toast/错误/无结果提示接入文案表
+  （新增 13 个 `ui_*` 键，共 709 键 / 中英 1418 条），`content` 侧语言包由 `loadActiveContentLocale`
+  统一管理；`sync-locales.mjs` 扫描范围补 `manual-card.ts` 与 `content/index.ts`。
+- **手动术语卡片补齐**：保存经 `config:set` 持久化到术语库（并支持撤销恢复），详情按钮深链到
+  `options.html#terms`；当前段落重渲染时重新高亮术语；页面重置/取消翻译时关闭卡片并清理状态。
+- **代码整理**：`isMacPlatform` / `eventKeyCode` / `escapeHtml` 去重收敛到 shared；移除悬停
+  `translateContainer` / `inspectContainer` 的无消费方死参数；`phoneticNotation` 恢复 `zh` 精确码
+  与大小写容错；`provider:replace` 补测试；快捷键录制忽略 F13+；`select` 禁用状态镜像并入
+  `settings-select` 并补 `destroy` 断开观察器；修复划词跳过正则重复构造；精简重复 `getSettings`；
+  同步 DESIGN 中「文章术语不实现/忽略」等过时声明。
+
 ## 0.0.466 — 2026-12-18
 
 **按用户要求将 `toggleTranslatePage` 默认快捷键从 `Alt+Shift+T` 改回 `Alt+Shift+A`**。

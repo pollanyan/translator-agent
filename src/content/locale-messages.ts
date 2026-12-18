@@ -65,7 +65,55 @@ export function loadContentLocale(interfaceLanguage: string): Promise<LocaleMess
   return promise
 }
 
+/** 当前 content 侧文案表（划词弹窗、文章术语卡片、内容脚本提示共用）。 */
+let activeMessages: LocaleMessages = EMPTY
+let activeLocaleCode = ''
+
 /** 仅测试用：清空缓存。 */
 export function resetContentLocaleCache(): void {
   cache.clear()
+  activeMessages = EMPTY
+  activeLocaleCode = ''
+}
+
+/** 把配置/浏览器语言码规范到 `_locales/` 下存在的目录名。 */
+export function resolveContentLocaleCode(interfaceLanguage?: string): string {
+  let code = interfaceLanguage?.trim() ?? ''
+  if (!code) {
+    try {
+      code =
+        (
+          globalThis as { chrome?: { i18n?: { getUILanguage?: () => string } } }
+        ).chrome?.i18n?.getUILanguage?.() ?? ''
+    } catch {
+      code = ''
+    }
+  }
+  if (!code) return ''
+  if (code === 'zh-CN' || code === 'zh_CN') return 'zh_CN'
+  if (code === 'zh-TW' || code === 'zh_TW') return 'zh_TW'
+  if (code === 'zh-HK' || code === 'zh_HK') return 'zh_HK'
+  if (code.startsWith('zh')) return code.includes('TW') || code.includes('HK') ? 'zh_TW' : 'zh_CN'
+  if (code === 'pt-PT' || code === 'pt_PT') return 'pt_PT'
+  if (code.startsWith('pt')) return 'pt_BR'
+  return code.split('-')[0]
+}
+
+/** 按界面语言载入 content 文案表（同一语言只加载一次）。 */
+export async function loadActiveContentLocale(interfaceLanguage?: string): Promise<void> {
+  const code = resolveContentLocaleCode(interfaceLanguage)
+  if (!code || code === activeLocaleCode) return
+  const messages = await loadContentLocale(code)
+  activeLocaleCode = code
+  activeMessages = messages
+}
+
+/** 读取 content 文案（缺键/未载入时回退中文）。 */
+export function contentText(key: string, fallback: string): string {
+  return activeMessages.get(key) || fallback
+}
+
+/** 读取带 `{1}` 占位符的 content 文案并替换（兼容 `$1` 形态）。 */
+export function contentTextWithArg(key: string, fallback: string, arg: string): string {
+  return contentText(key, fallback).replace(/\{1\}|\$1/g, () => arg)
 }

@@ -60,13 +60,23 @@ function respond(message: unknown): unknown {
       return { ok: true, data: { value: {} } }
     case 'provider:list':
       return { ok: true, data: { providers: storedProviders, credentialIds: [], diagnostics: [] } }
+    case 'provider:replace': {
+      storedProviders = (msg.payload?.providers as unknown[]) ?? []
+      syncStorage()
+      return { ok: true, data: { providers: storedProviders } }
+    }
     case 'services:list':
       return {
         ok: true,
         data: { services: [{ id: 'bing', name: '微软翻译', group: 'free' }] },
       }
     case 'ai-settings:get':
-      return { ok: true, data: { value: {}, defaults: {}, diagnostics: [] } }
+      return { ok: true, data: { value: storedAiCommon, defaults: {}, diagnostics: [] } }
+    case 'ai-settings:set': {
+      storedAiCommon = (msg.payload?.patch as Record<string, unknown>) ?? {}
+      syncStorage()
+      return { ok: true, data: { value: storedAiCommon } }
+    }
     case 'rule:match':
       return { ok: true, data: { ruleIds: [], total: 0, matched: [] } }
     case 'service-ai-settings:get':
@@ -235,8 +245,8 @@ describe('exportConfig（导出配置）', () => {
       config: {
         targetLanguage: 'zh-CN',
         termLibraries: [{ id: 'default', name: '默认' }],
-        glossaries: [{ name: 'g', entries: [] }],
-        generalRule: { glossaries: [{ name: 'x' }], other: 1 },
+        glossaries: [{ k: 'A', v: 'B' }],
+        generalRule: { glossaries: [{ k: 'x', v: 'y' }], toastErrorMinTimes: 3 },
       },
     })
     const origCreate = dom.window.document.createElement.bind(dom.window.document)
@@ -249,12 +259,13 @@ describe('exportConfig（导出配置）', () => {
       ;(byId('ie-export-terms') as HTMLInputElement).checked = false
       const { json } = await captureExport()
       assert.equal(json.glossaries, undefined, '顶层 glossaries 应被剔除')
-      const rule = json.generalRule as { glossaries?: unknown; other?: number } | undefined
+      const rule = json.generalRule as
+        { glossaries?: unknown; toastErrorMinTimes?: number } | undefined
       assert.ok(
         rule?.glossaries === undefined || Array.isArray(rule?.glossaries),
         'generalRule.glossaries 不应保留原值',
       )
-      assert.equal(rule?.other, 1, '其它字段应保留')
+      assert.equal(rule?.toastErrorMinTimes, 3, '其它字段应保留')
       assert.equal(json.termLibraries, undefined, 'termLibraries 不应残留')
       assert.equal(json.terms, undefined)
     } finally {
@@ -427,6 +438,52 @@ describe('importConfig（导入配置）', () => {
     assert.deepEqual(custom.glossaries, [{ k: 'A', v: 'B' }])
     assert.equal(storedConfig.enableMachineTranslateTerms, true)
     assert.equal(visibleToastText(), '导入成功')
+  })
+
+  it('含 customProviders / aiCommonSettings 的合法导入 ⇒ 经协议写入（不直写 storage）', async () => {
+    await dismissToasts()
+    setStored({
+      config: {},
+      providers: [{ providerId: 'old' }],
+      aiCommon: { limit: 1 },
+    })
+    const restoreConfirm = stubConfirm([true])
+    try {
+      await chooseImportFile(
+        makeFile(
+          JSON.stringify({
+            targetLanguage: 'ja',
+            customProviders: [
+              {
+                providerId: 'acme',
+                displayName: 'Acme',
+                apiUrl: 'https://acme.example/v1',
+                apiProtocol: 'openai-chat-completions',
+                models: [{ modelId: 'm1' }],
+              },
+            ],
+            aiCommonSettings: { limit: 3, interval: 900 },
+          }),
+        ),
+      )
+    } finally {
+      restoreConfirm()
+    }
+    assert.equal(statusHidden(), true)
+    assert.equal(visibleToastText(), '成功导入配置')
+    assert.deepEqual(storedProviders, [
+      {
+        providerId: 'acme',
+        displayName: 'Acme',
+        apiUrl: 'https://acme.example/v1',
+        apiProtocol: 'openai-chat-completions',
+        models: [{ modelId: 'm1' }],
+      },
+    ])
+    assert.equal(storedAiCommon.limit, 3)
+    assert.equal(storedAiCommon.interval, 900)
+    assert.ok(sentMessages.some((m) => m.type === 'provider:replace'))
+    assert.ok(sentMessages.some((m) => m.type === 'ai-settings:set'))
   })
 
   it('customProviders 含脏数据 ⇒ 整体拒绝并说明原因，且不发 config:set（F-314）', async () => {

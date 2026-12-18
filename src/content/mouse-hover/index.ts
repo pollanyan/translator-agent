@@ -27,6 +27,7 @@
  * 排除项（SPEC §3.2）：图片悬停翻译（`yoe`）、power-user 长句试用（`dFt`）。
  */
 
+import { eventKeyCode } from '../../shared/shortcut.ts'
 import { locateParagraph } from './locate.ts'
 
 /** 悬停段落组信息（原版 `foe` + 段落状态映射）。 */
@@ -75,10 +76,7 @@ export interface MouseHoverDeps {
    * 翻译容器（完整网页引擎的悬停入口）。
    * 返回 true / 非空译文表示成功；false / null 表示失败或无可译段落。
    */
-  translateContainer: (
-    container: HTMLElement,
-    options?: { trigger?: string; restoreFlag?: boolean },
-  ) => Promise<boolean | string | null>
+  translateContainer: (container: HTMLElement) => Promise<boolean | string | null>
   /** 兼容旧接口：判断容器是否已译。 */
   isTranslated: (container: HTMLElement) => boolean
   /** 还原整个 `[data-imt-p]` 组。 */
@@ -86,10 +84,7 @@ export interface MouseHoverDeps {
   /** 当前页面语言。 */
   getPageLanguage: () => string
   /** 悬停组信息（内容脚本实现，按 `state.renders` 精确判定）。 */
-  inspectContainer?: (
-    container: HTMLElement,
-    options?: { trigger?: string },
-  ) => MouseHoverContainerInfo
+  inspectContainer?: (container: HTMLElement) => MouseHoverContainerInfo
   /** 原版 `boe`：节点自身/祖先是否是译文元素。 */
   isExcludedNode?: (node: Node | null) => boolean
   /** 定位注入（单测用；生产走 `locateParagraph`）。 */
@@ -135,16 +130,6 @@ const MODIFIER_KEY_CODES: Record<string, number> = {
   control: 17,
 }
 const MODIFIER_NAMES = ['ctrl', 'alt', 'shift', 'cmd', 'command', 'option', 'control']
-
-function eventKeyCode(event: KeyboardEvent): number {
-  if (typeof event.keyCode === 'number' && event.keyCode > 0) return event.keyCode
-  const key = event.key
-  if (key === 'Control') return 17
-  if (key === 'Alt') return 18
-  if (key === 'Shift') return 16
-  if (key === 'Meta' || key === 'OS') return 91
-  return (event as unknown as { which?: number }).which ?? 0
-}
 
 /** 原版 `Eg()`：桌面鼠标设备门槛（触屏设备不挂监听）。 */
 function supportsMouse(settings: NonNullable<ReturnType<MouseHoverDeps['getSettings']>>): boolean {
@@ -551,7 +536,7 @@ async function handleContainer(
   }
 
   const info: MouseHoverContainerInfo = dependencies.inspectContainer
-    ? dependencies.inspectContainer(container, { trigger })
+    ? dependencies.inspectContainer(container)
     : {
         root: container,
         hasParagraphs: true,
@@ -586,7 +571,7 @@ async function handleContainer(
   if (effect === 'restoreOnly') return
 
   // 原版：若已有 `[data-imt-p]` 根，先清理标记/队列，再以该根为容器重扫/翻译。
-  const result = await dependencies.translateContainer(container, { trigger, restoreFlag })
+  const result = await dependencies.translateContainer(container)
   if (result === false || result === null) return
   // 与 `destroy`/`has` 保持同一键（container），避免 root !== container 时缓存失效。
   translatedContainers.add(container)

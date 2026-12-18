@@ -119,6 +119,7 @@ import type { ConfigHistoryEntry } from '../../shared/schema/config-history.ts'
 import { applyI18n, loadUiLocale, t } from '../i18n.ts'
 import {
   formatShortcut,
+  isMacPlatform,
   normalizeShortcut,
   shortcutCompareKey,
   shortcutError,
@@ -8207,10 +8208,6 @@ function commitMouseHoverDelay(): void {
 }
 /** macOS 下按键符号表（原版 `sVe`：`Ctrl→⌃ / Shift→⇧ / Alt→⌥ / Command→⌘`）。 */
 const HOLD_KEY_SYMBOLS: Record<string, string> = { Ctrl: '⌃', Shift: '⇧', Alt: '⌥', Command: '⌘' }
-/** 原版 `Kl()`：`navigator.userAgent` 含 `Mac` ⇒ 按键显示符号。 */
-function isMacPlatform(): boolean {
-  return /Mac/i.test(navigator.userAgent)
-}
 /** 把「+ Ctrl 翻译/还原该段」之类的文案在 macOS 下换成 `+ ⌃ 翻译/还原该段`（原版 `Lo`）。 */
 function formatHoldKeyLabel(label: string): string {
   if (!isMacPlatform()) return label
@@ -9608,12 +9605,22 @@ async function exportConfig(): Promise<void> {
   if (ieBusy) return
   setIeBusy(true)
   try {
-    const stored = await chrome.storage.local.get([
-      STORAGE_KEYS.config,
-      STORAGE_KEYS.customProviders,
-      STORAGE_KEYS.aiCommonSettings,
-    ])
-    const rawConfig = (stored[STORAGE_KEYS.config] as Record<string, unknown>) ?? {}
+    const configResponse = await send<{ value: Record<string, unknown> }>({
+      type: 'config:get',
+      payload: { url: 'chrome-extension://export' },
+    })
+    if (!configResponse.ok) throw new Error(configResponse.error.message)
+    const providersResponse = await send<{ providers: unknown[] }>({
+      type: 'provider:list',
+      payload: {},
+    })
+    if (!providersResponse.ok) throw new Error(providersResponse.error.message)
+    const aiResponse = await send<{ value: Record<string, unknown> }>({
+      type: 'ai-settings:get',
+      payload: {},
+    })
+    if (!aiResponse.ok) throw new Error(aiResponse.error.message)
+    const rawConfig = configResponse.data.value ?? {}
     const config = cloneConfigValue(rawConfig)
     // 原版 `e0()`：只移除内部字段 `deletedAlwaysTranslatedUrls`。
     delete config.deletedAlwaysTranslatedUrls
@@ -9630,9 +9637,9 @@ async function exportConfig(): Promise<void> {
         config.generalRule = { ...rule, glossaries: [] }
       }
     }
-    // 项目自有存储键随备份一起保存，导入时校验后写回对应存储键。
-    config.customProviders = stored[STORAGE_KEYS.customProviders] ?? []
-    config.aiCommonSettings = stored[STORAGE_KEYS.aiCommonSettings] ?? {}
+    // 项目自有存储键随备份一起保存，导入时校验后经协议写回对应存储键。
+    config.customProviders = providersResponse.data.providers ?? []
+    config.aiCommonSettings = aiResponse.data.value ?? {}
     if (terms) config.terms = terms
     const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
@@ -9795,7 +9802,24 @@ async function importConfig(file: File): Promise<void> {
       payload: { patch: settings, replace: true },
     })
     if (!response.ok) throw new Error(response.error.message)
-    if (Object.keys(extras).length > 0) await chrome.storage.local.set(extras)
+    if (Object.keys(extras).length > 0) {
+      const providers = extras[STORAGE_KEYS.customProviders]
+      if (providers !== undefined) {
+        const providerResponse = await send({
+          type: 'provider:replace',
+          payload: { providers },
+        })
+        if (!providerResponse.ok) throw new Error(providerResponse.error.message)
+      }
+      const aiSettings = extras[STORAGE_KEYS.aiCommonSettings]
+      if (aiSettings !== undefined) {
+        const aiResponse = await send({
+          type: 'ai-settings:set',
+          payload: { patch: aiSettings },
+        })
+        if (!aiResponse.ok) throw new Error(aiResponse.error.message)
+      }
+    }
     if (importTerms) {
       try {
         await applyImportedTerms(importTerms)

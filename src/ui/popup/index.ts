@@ -37,6 +37,7 @@ import {
   isNeverTranslateUrl,
 } from '../../shared/site-url-pattern.ts'
 import { matchUrlPattern } from '../../shared/url-pattern.ts'
+import { isMacPlatform } from '../../shared/shortcut.ts'
 
 // 静态 HTML 文案按当前浏览器语言替换（保留中文 fallback，见 i18n.ts）。
 applyI18n()
@@ -298,11 +299,6 @@ const MAC_KEY_SYMBOLS: Record<string, string> = {
   Command: '⌘',
   Ctrl: '⌃',
   Shift: '⇧',
-}
-
-/** 判断当前平台是否为 macOS（用于快捷键符号）。 */
-function isMacPlatform(): boolean {
-  return /Mac|iPhone|iPad/i.test(navigator.platform ?? navigator.userAgent ?? '')
 }
 
 /**

@@ -192,6 +192,24 @@ export function getServiceConfig(serviceId: string): ServiceConfig | undefined {
  * **没有模板文本**；本项目按 §3.2 不实现远端术语子系统，故用最小
  * 清单模板填充，登记为有意差异（ALIGNMENT）。
  */
+function mergeGlossaryPairs(
+  pairs: readonly (Partial<GlossaryPair> | undefined)[],
+): Array<[string, string]> {
+  const merged = new Map<string, string>()
+  for (const item of pairs) {
+    if (!item || typeof item.k !== 'string' || typeof item.v !== 'string') continue
+    const k = item.k.trim()
+    const v = item.v.trim()
+    if (!k || !v) continue
+    merged.set(k, v)
+  }
+  return [...merged]
+}
+
+function formatGlossaryLines(entries: ReadonlyArray<[string, string]>): string {
+  return entries.map(([k, v]) => `- ${k} → ${v}`).join('\n')
+}
+
 export function buildTermsPrompt(settings: UserSettings, pageUrl = ''): string {
   const libraries = Array.isArray(settings.termLibraries) ? settings.termLibraries : []
   let pairs: GlossaryPair[]
@@ -211,40 +229,25 @@ export function buildTermsPrompt(settings: UserSettings, pageUrl = ''): string {
     pairs = top.length > 0 ? top : fallback
   }
   // 同原文以**后出现**的译法为准（原版术语合并也是后写覆盖）。
-  const merged = new Map<string, string>()
-  for (const item of pairs) {
-    if (!item || typeof item.k !== 'string' || typeof item.v !== 'string') continue
-    const k = item.k.trim()
-    const v = item.v.trim()
-    if (!k || !v) continue
-    merged.set(k, v)
-  }
-  if (merged.size === 0) return ''
-  const lines = [...merged].map(([k, v]) => `- ${k} → ${v}`)
-  return `## Terminology\nFollow these translations where applicable:\n${lines.join('\n')}`
+  const merged = mergeGlossaryPairs(pairs)
+  if (merged.length === 0) return ''
+  return `## Terminology\nFollow these translations where applicable:\n${formatGlossaryLines(merged)}`
 }
 
 /**
  * 把「智能提取术语」的结果并入 `{{terms_prompt}}`。
  *
  * 原版由 articleTerminology 会话把提取到的术语写进本页的术语提示词；
- * 这里用同样的清单形态追加（用户在术语库里的译法优先）。
+ * 这里把文章术语块追加在用户术语库块之后（两块同为提示词级约束，无独立权重）。
  */
 export function appendArticleTermsPrompt(
   termsPrompt: string,
   terms: readonly GlossaryPair[] | undefined,
 ): string {
   if (!terms || terms.length === 0) return termsPrompt
-  const merged = new Map<string, string>()
-  for (const item of terms) {
-    const k = String(item?.k ?? '').trim()
-    const v = String(item?.v ?? '').trim()
-    if (!k || !v) continue
-    merged.set(k, v)
-  }
-  if (merged.size === 0) return termsPrompt
-  const lines = [...merged].map(([k, v]) => `- ${k} → ${v}`)
-  const block = `## Article Terminology\nKeep these translations consistent in this page:\n${lines.join('\n')}`
+  const merged = mergeGlossaryPairs(terms)
+  if (merged.length === 0) return termsPrompt
+  const block = `## Article Terminology\nKeep these translations consistent in this page:\n${formatGlossaryLines(merged)}`
   return termsPrompt ? `${termsPrompt}\n\n${block}` : block
 }
 

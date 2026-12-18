@@ -8,7 +8,7 @@
  * - 浮标 / 弹窗都挂在各自 host 的 **open ShadowRoot** 中（`$a` @2861211、`UB` @4262802）。
  */
 
-import { loadContentLocale, type LocaleMessages } from '../locale-messages.ts'
+import { contentText, loadActiveContentLocale } from '../locale-messages.ts'
 import {
   getBrandIconUrl,
   hasBrandIcon,
@@ -16,6 +16,7 @@ import {
   svgToDataUri,
 } from '../../shared/providers/service-icons.ts'
 import { SELECTION_BUTTON_CSS, SELECTION_MODAL_CSS } from './styles.ts'
+import { escapeHtml } from '../../shared/text.ts'
 import { isSingleWord } from './word-detect.ts'
 
 /** 译文容器 class（原版 `zt`）。 */
@@ -26,45 +27,18 @@ export const SELECTION_MODAL_HOST_ID = 'immersive-translate-modal-selection-root
 
 const DISPLAY_MODE_STORAGE_KEY = 'selectionTranslation:sentenceDisplayMode:v1'
 
-/** 划词弹窗/浮标的界面语言文案（content 独立 bundle 走 `_locales` 派生表）。 */
-let selectionMessages: LocaleMessages = new Map()
-let selectionLocaleCode = ''
-
-/** 把配置/浏览器语言码规范到 `_locales/` 下存在的目录名。 */
-function resolveSelectionLocaleCode(interfaceLanguage?: string): string {
-  let code = interfaceLanguage?.trim() ?? ''
-  if (!code) {
-    try {
-      code = chrome?.i18n?.getUILanguage?.() ?? ''
-    } catch {
-      code = ''
-    }
-  }
-  if (!code) return ''
-  if (code === 'zh-CN' || code === 'zh_CN') return 'zh_CN'
-  if (code === 'zh-TW' || code === 'zh_TW') return 'zh_TW'
-  if (code === 'zh-HK' || code === 'zh_HK') return 'zh_HK'
-  if (code.startsWith('zh')) return code.includes('TW') || code.includes('HK') ? 'zh_TW' : 'zh_CN'
-  if (code === 'pt-PT' || code === 'pt_PT') return 'pt_PT'
-  if (code.startsWith('pt')) return 'pt_BR'
-  return code.split('-')[0]
-}
-
 /**
- * 载入划词文案语言包（与原版 `ue(key)` 等价）。
+ * 载入划词弹窗与内容脚本共用文案（与原版 `ue(key)` 等价）。
  *
  * 无扩展 API / 语言包缺失 ⇒ 保持空表，调用方回退到源码里的中文 fallback。
  */
 export async function loadSelectionLocale(interfaceLanguage?: string): Promise<void> {
-  const code = resolveSelectionLocaleCode(interfaceLanguage)
-  if (!code || code === selectionLocaleCode) return
-  selectionLocaleCode = code
-  selectionMessages = await loadContentLocale(code)
+  return loadActiveContentLocale(interfaceLanguage)
 }
 
 /** 读取划词文案（缺键/未载入时回退中文）。 */
 export function selectionText(key: string, fallback: string): string {
-  return selectionMessages.get(key) || fallback
+  return contentText(key, fallback)
 }
 
 /** 读取带 `{1}`` 占位符的划词文案并替换（兼容文案源 `$1` 形态）。 */
@@ -212,15 +186,6 @@ function createShadowHost(
   const shadow = host.attachShadow({ mode: 'open' })
   document.documentElement.appendChild(host)
   return { host, shadow }
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
 }
 
 /** 自绘 logo（不复刻原版品牌矢量）。 */

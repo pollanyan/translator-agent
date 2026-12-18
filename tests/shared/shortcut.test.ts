@@ -155,4 +155,15 @@ describe('键盘事件解析（对照原版 v1.36.5 lAe/dAe）', () => {
       value: 'Dead',
     })
   })
+
+  it('F13+ 超出白名单 ⇒ ignored（不会录出非法快捷键）', () => {
+    assert.deepEqual(
+      shortcutFromKeyboardEvent(event({ altKey: true, key: 'F13', code: 'F13' }), true),
+      { kind: 'ignored', value: '' },
+    )
+    assert.deepEqual(
+      shortcutFromKeyboardEvent(event({ altKey: true, key: 'F12', code: 'F12' }), true),
+      { kind: 'complete', value: 'Alt+F12' },
+    )
+  })
 })
