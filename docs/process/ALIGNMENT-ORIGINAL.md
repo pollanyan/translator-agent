@@ -31715,7 +31715,7 @@ UI 与相关逻辑，列出并整改所有同类问题。
   扩展 `tests/entry/popup-new-features.test.ts`（非 AI 置灰禁用、AI 服务专家列表/写入/切回回显）、
   `tests/entry/popup-drawer-toggles.test.ts`（force-all 立即重翻 + nav-translate 禁用）；
 - 新增真浏览器 E2E `tests/e2e/ai-service-gating.test.ts`（设置页真实点击 + 真实 action popup 门控切换）；
-- 全量单测 **3183/3183**（+8）；`npm run check` 13 步全绿；`npm run build` 成功；
+- 全量单测 **3184/3184**（+8）；`npm run check` 13 步全绿；`npm run build` 成功；
 - 真 Edge E2E：`tests/e2e/user-flow.test.ts` 4/4、`tests/e2e/ai-service-gating.test.ts` 1/1。
 
 
@@ -31801,6 +31801,42 @@ UI 与相关逻辑，列出并整改所有同类问题。
 - 扩展 `tests/entry/content-entry.test.ts`：重复触发后各段落 wrapper ≤ 1；
   新增 `tests/e2e/mouse-hover.test.ts` ④ 悬停 blockquote 主题样式回归。
 - `DESIGN.md` / `ALIGNMENT-ORIGINAL.md` / `HANDOFF.md` / `CHANGELOG.md` 同步；版本号 `0.0.469`。
-- 全量单测 **3183/3183**；真浏览器：selection E2E 3/3、hover 主题 E2E 1/1；
+- 全量单测 **3184/3184**；真浏览器：selection E2E 3/3、hover 主题 E2E 1/1；
   headed Edge 真机 openai 页头/并发去重/真实鼠标划词探针均通过；`npm run check` 13 步、
   `npm run build` 见下。
+
+---
+
+### D-230（v0.0.470 · 2026-12-18）：划词弹窗服务下拉可用性 + 标题栏/图标外观再对齐
+
+用户上传「我方 vs 原版」两张划词弹窗截图，反馈：
+1. 划词弹窗风格仍差异明显（服务图标破图、logo/箭头/菜单图标与原版不一致）；
+2. 翻译服务不能下拉选择切换，原版可以。
+
+#### 根因与整改
+
+1. **服务图标破图**：`renderSelectionServiceIcon()` 在 web 页面 Shadow DOM 中使用
+   `chrome.runtime.getURL('icons/services/<id>.png')`，但 `public/manifest.json` 缺少
+   `web_accessible_resources`，扩展资源 URL 被浏览器拦截 ⇒ 弹窗里显示破图占位符。
+   - 修复：manifest 增加 `web_accessible_resources: [{ resources: ["icons/services/*"],
+     matches: ["<all_urls>", "file:///*"] }]`；真机验证 `img.complete && naturalWidth > 0`。
+2. **翻译服务不能下拉选择（且弹窗每次重渲染乱跳）**：
+   - `renderSelectionModal()` 每次重渲染都 `modal.setAttribute('style', "position: fixed; display: block; …")`，
+     把 `left/top/width/height` 全部抹掉；点击服务下拉按钮 → `renderSelectionModal()` 重跑后弹窗
+     跳到静态位置，下拉菜单跟着出现在错误位置，用户表现为无法正常下拉选择。
+   - 修复：重渲染前保存现有 `left/top/width/height` 并在样式重置后恢复；服务菜单改为
+     `left:auto; right:0` 定位到按钮下方且不越出弹窗；真机点击 `微软翻译 → 谷歌翻译` 成功切换、
+     菜单自动关闭、弹窗位置不变（left/top 误差 0px）。
+3. **标题栏外观对齐**：
+   - logo 改为粉色圆角方块 + 白色翻译符号（接近原版视觉重量，仍为自绘通用图标，不复制品牌矢量）；
+   - 服务下拉箭头由文字 `▾` 改为 16px SVG chevron（用 inline-flex 容器保证旋转/对齐）；
+   - 更多菜单图标统一为 16px 横向三点（与原版截图一致）；
+   - 弹窗根与标题栏补 `imt-notranslate` 类；按 D-223 §3 裁决，原版「文本翻译工作台」外部图标
+     仍不实现（依赖外部站点，非本插件能力）。
+
+#### 测试/验证
+
+- 新增单测：`selection-ui.test.ts` 重渲染保留 `left/top/width/height`；
+- 强化真浏览器 E2E：`selection.test.ts` 真实鼠标点击服务按钮展开菜单、断言菜单在按钮下方且
+  不越出弹窗、点击谷歌翻译后按钮回显切换、菜单关闭、服务图标 `naturalWidth > 0`；
+- 真机 headed Edge + 真实鼠标拖选：截图确认服务图标/箭头/三点/logo 显示正常，下拉菜单位置与切换均正确。

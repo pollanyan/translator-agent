@@ -282,6 +282,106 @@ describeE2E('划词翻译（真浏览器）', () => {
       assert.ok(hierarchy!.resultCard, '应存在 selection-translation-result-card')
       assert.ok(hierarchy!.footerInBody, 'feedback footer 应在 modal-body 内')
       assert.equal(hierarchy!.feedbackIcons, 3, 'footer 应有 3 个反馈按钮')
+
+      // 服务图标可加载（manifest web_accessible_resources）+ 真实点击下拉切换。
+      const serviceBefore = await page.evaluate(() => {
+        const root = document.getElementById('immersive-translate-modal-selection-root')?.shadowRoot
+        const modal = root?.querySelector('.immersive-translate-modal')
+        const btn = root?.querySelector('.immersive-translate-service-select')
+        const img = btn?.querySelector('img.service-icon')
+        const mr = modal?.getBoundingClientRect()
+        const br = btn?.getBoundingClientRect()
+        return {
+          modal: mr ? { left: mr.left, top: mr.top, width: mr.width, height: mr.height } : null,
+          btn: br
+            ? {
+                x: br.x + br.width / 2,
+                y: br.y + br.height / 2,
+                right: br.right,
+                bottom: br.bottom,
+              }
+            : null,
+          iconLoaded: Boolean(
+            img && (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0,
+          ),
+          selected: root?.querySelector('.select-service-name')?.textContent ?? '',
+        }
+      })
+      assert.ok(serviceBefore.modal && serviceBefore.btn, '应能读取弹窗与服务下拉几何')
+      assert.ok(serviceBefore.iconLoaded, '服务图标应正常加载（不得出现破图）')
+      await page.mouse.click(serviceBefore.btn!.x, serviceBefore.btn!.y)
+      const menuOpen = await page
+        .waitForFunction(
+          () => {
+            const root = document.getElementById(
+              'immersive-translate-modal-selection-root',
+            )?.shadowRoot
+            const menu = root?.querySelector('.immersive-translate-service-dropdown-menu')
+            return Boolean(menu && getComputedStyle(menu).display !== 'none')
+          },
+          { timeout: 5000 },
+        )
+        .then(() => true)
+        .catch(() => false)
+      assert.ok(menuOpen, '点击服务按钮应展开服务下拉菜单')
+      const menuGeometry = await page.evaluate(() => {
+        const root = document.getElementById('immersive-translate-modal-selection-root')?.shadowRoot
+        const modal = root?.querySelector('.immersive-translate-modal')
+        const menu = root?.querySelector('.immersive-translate-service-dropdown-menu')
+        const items = [
+          ...(root?.querySelectorAll('.immersive-translate-service-dropdown-menu .service-item') ??
+            []),
+        ]
+        const google = items.find((item) => (item as HTMLElement).dataset.serviceId === 'google')
+        const mr = modal?.getBoundingClientRect()
+        const nr = menu?.getBoundingClientRect()
+        const gr = google?.getBoundingClientRect()
+        return {
+          modal: mr ? { left: mr.left, top: mr.top, width: mr.width, height: mr.height } : null,
+          menu: nr ? { left: nr.left, top: nr.top, right: nr.right, bottom: nr.bottom } : null,
+          google: gr ? { x: gr.x + gr.width / 2, y: gr.y + gr.height / 2 } : null,
+        }
+      })
+      assert.ok(menuGeometry.menu && menuGeometry.google, '下拉菜单应包含可选项（如谷歌翻译）')
+      assert.ok(
+        Math.abs(menuGeometry.modal!.left - serviceBefore.modal!.left) < 1 &&
+          Math.abs(menuGeometry.modal!.top - serviceBefore.modal!.top) < 1,
+        `展开服务下拉不得让弹窗位置跳动：${JSON.stringify({ before: serviceBefore.modal, after: menuGeometry.modal })}`,
+      )
+      assert.ok(
+        menuGeometry.menu!.right <= menuGeometry.modal!.left + menuGeometry.modal!.width + 1 &&
+          menuGeometry.menu!.left >= menuGeometry.modal!.left &&
+          menuGeometry.menu!.top >= serviceBefore.btn!.bottom,
+        `服务下拉菜单应定位在按钮下方且不越出弹窗：${JSON.stringify(menuGeometry)}`,
+      )
+      await page.mouse.click(menuGeometry.google!.x, menuGeometry.google!.y)
+      const switched = await page
+        .waitForFunction(
+          (prev) => {
+            const root = document.getElementById(
+              'immersive-translate-modal-selection-root',
+            )?.shadowRoot
+            const name = root?.querySelector('.select-service-name')?.textContent ?? ''
+            return name !== prev && name.length > 0
+          },
+          { timeout: 10_000 },
+          serviceBefore.selected,
+        )
+        .then(() => true)
+        .catch(() => false)
+      assert.ok(switched, '点击服务项应切换当前翻译服务')
+      const afterSelect = await page.evaluate(() => {
+        const root = document.getElementById('immersive-translate-modal-selection-root')?.shadowRoot
+        return {
+          selected: root?.querySelector('.select-service-name')?.textContent ?? '',
+          menuDisplay: root?.querySelector('.immersive-translate-service-dropdown-menu')
+            ? getComputedStyle(root.querySelector('.immersive-translate-service-dropdown-menu')!)
+                .display
+            : null,
+        }
+      })
+      assert.match(afterSelect.selected, /谷歌/, '选择谷歌翻译后按钮应回显新服务')
+      assert.equal(afterSelect.menuDisplay, 'none', '选择服务后下拉应关闭')
     } finally {
       await teardown(env)
     }

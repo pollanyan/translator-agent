@@ -426,6 +426,22 @@ describe('弹窗（Shadow DOM）', () => {
     assert.equal(footer!.previousElementSibling, scroll, 'footer 应紧跟在结果滚动区之后')
   })
 
+  it('重渲染（菜单/服务下拉开合）必须保留弹窗 left/top/width/height', () => {
+    openSelectionModal({ record: makeRecord(), hooks: {} })
+    const modal = modalElement()!
+    modal.style.left = '563px'
+    modal.style.top = '143px'
+    modal.style.width = '450px'
+    modal.style.height = '300px'
+    modal
+      .querySelector<HTMLElement>('[data-action="menu-toggle"]')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    assert.equal(modal.style.left, '563px', '菜单开合不得抹掉 left（否则弹窗跳到静态位置）')
+    assert.equal(modal.style.top, '143px', '菜单开合不得抹掉 top')
+    assert.equal(modal.style.width, '450px', '菜单开合不得抹掉 width')
+    assert.equal(modal.style.height, '300px', '菜单开合不得抹掉 height')
+  })
+
   it('单词结果：词典区（音标 + 定义 + 例句 + 上下文）', () => {
     openSelectionModal({
       record: makeRecord({

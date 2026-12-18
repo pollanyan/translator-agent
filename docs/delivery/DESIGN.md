@@ -3289,7 +3289,7 @@ if (!(u && s?.props?.length && c?.length)) {
 - 文案：`free-model` ⇒ 「此功能暂不支持在免费翻译服务中使用」；
   其他 ⇒ 「此功能不支持在非 AI 翻译服务中使用」。
 - tooltip 是 `clickOnly: true`（**点击**才弹，不是 hover）。
-- **现状（v0.0.469 起，D-228/D-229）**：未配置自定义提示词但 `services:list.isAI === true` 的 AI 服务
+- **现状（v0.0.470 起，D-228/D-229/D-230）**：未配置自定义提示词但 `services:list.isAI === true` 的 AI 服务
   也展示真实专家列表（通用 / 自动 / 已安装与自定义专家 / 更多 AI 专家），选择后写服务级
   `ai-settings` 的 `assistantId`；非 AI 服务（`isAI === false`，如 Google / Bing / DeepL）
   则保持「仅通用 + 禁用 + tooltip」形态，并与「启用 AI 精翻」一起置灰不可操作。
@@ -4577,3 +4577,15 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
   「译文文本完全相同」去重）；`translatePage()` 在 `resolvePageLevelLanguage` await 后校验
   `controller.signal.aborted || state.controller !== controller`，防止重复触发/服务切换时旧
   调用继续请求渲染。⇒ 并发悬停 + 整页翻译 / 双击翻译 / 服务切换不再出现同一段落两份译文。
+
+### 划词弹窗服务下拉与标题栏外观（v0.0.470 · D-230）
+
+- **服务图标加载**：`public/manifest.json` 增加 `web_accessible_resources`（`icons/services/*`，
+  `matches: ["<all_urls>", "file:///*"]`），页面 Shadow DOM 中的 `<img src=chrome-extension://...>`
+  服务图标不再被浏览器拦截成破图。
+- **下拉选择与几何保持**：`renderSelectionModal()` 重渲染前保存现有 `left/top/width/height`，
+  样式重置后恢复（菜单/服务下拉开合不再把弹窗打回静态位置）；服务菜单内联 `left:auto; right:0`
+  定位在按钮下方且不越出弹窗；点击服务项后切换并收起菜单。
+- **标题栏外观**：自绘粉色圆角方块+白色翻译符号 logo、16px SVG 下拉箭头（inline-flex 容器）、
+  16px 横向三点菜单图标、弹窗根/标题栏补 `imt-notranslate`；外部文本翻译工作台图标仍按
+  D-223 §3 不实现。

@@ -193,13 +193,14 @@ function createShadowHost(
 }
 
 /** 自绘 logo（不复刻原版品牌矢量）。 */
-const LOGO_SVG = `<svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor" opacity=".14"/><path d="M5 8h8M9 5v3m-2.5 0c.7 2.4 2.1 4.2 4 5.4M12 8c-.5 2.9-2.2 5.2-5 6.7M14 13h5m-2.5-3v3c0 2.4-.8 4.2-2.5 5.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`
+const LOGO_SVG = `<svg class="logo" viewBox="0 0 22 22" fill="none" aria-hidden="true"><rect width="22" height="22" rx="6" fill="currentColor"/><path d="M4.5 7.5h6M7.5 5.2v2.3m-2 0c.6 2 1.7 3.5 3.2 4.5M10.5 7.4c-.4 2.4-1.8 4.3-4.1 5.5M13 14.5h5m-2.5-3.2v3.2c0 1.7-.6 3-1.8 3.9" stroke="#fff" stroke-width="1.35" stroke-linecap="round"/></svg>`
+const ICON_SERVICE_ARROW = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 
 /** 工具小图标（简单自绘 SVG）。 */
 const ICON_SPEAK = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12"/></svg>`
 const ICON_COPY = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>`
 const ICON_PIN = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6ZM12 13v7"/></svg>`
-const ICON_MENU = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/></svg>`
+const ICON_MENU = `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>`
 const ICON_CLOSE = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>`
 const ICON_ARROW_RIGHT = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>`
 const ICON_TOGGLE_ON = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="16" cy="12" r="2.5" fill="currentColor"/></svg>`
@@ -868,11 +869,11 @@ function renderTitleBar(state: SelectionUiState, record: SelectionRecord): strin
               ${renderSelectionServiceIcon(currentService?.id ?? record.service)}
               <span class="select-service-name">${escapeHtml(currentService?.name ?? record.service)}</span>
             </span>
-            <span class="immersive-translate-arrow${state.serviceMenuOpen ? ' rotate-180' : ''}">▾</span>
+            <span class="immersive-translate-arrow${state.serviceMenuOpen ? ' rotate-180' : ''}" style="display:inline-flex;align-items:center;justify-content:center">${ICON_SERVICE_ARROW}</span>
           </button>
           <div class="immersive-translate-service-dropdown-menu immersive-translate-service-dropdown-menu-bottom${
             hasServiceFooter ? ' has-footer' : ''
-          }" style="display:${state.serviceMenuOpen ? 'block' : 'none'}; right:0;">
+          }" style="display:${state.serviceMenuOpen ? 'block' : 'none'}; left:auto; right:0;">
             ${serviceGroups
               .map(
                 (group) =>
@@ -952,7 +953,7 @@ function renderTitleBar(state: SelectionUiState, record: SelectionRecord): strin
         </div>
       </div>`
     : ''
-  return `<div class="immersive-translate-modal-title">
+  return `<div class="immersive-translate-modal-title imt-notranslate">
     <div class="immersive-translate-modal-title-left">
       ${LOGO_SVG}
       ${pagination}
@@ -1184,6 +1185,7 @@ function renderSelectionModal(): void {
   state.modal.className = [
     'immersive-translate-modal',
     'selection-text-modal',
+    'imt-notranslate',
     isSentenceLayout ? 'selection-translation-sentence-modal' : '',
     dark ? 'dark' : '',
     rtl ? 'modal-rtl' : '',
@@ -1222,7 +1224,21 @@ function renderSelectionModal(): void {
       }">${resultRegion}${footer}</div>
     </div>
     ${resizeHandle}`
+  // 重渲染（服务下拉开合、菜单开合、切换服务…）必须保留现有几何：
+  // 旧实现每次 setAttribute('style', ...) 都把 `left/top/width/height` 抹掉，
+  // 弹窗会跳到静态位置，服务下拉菜单随之跑到错误位置，用户表现为
+  // 「翻译服务不能下拉选择切换」且弹窗位置乱跳。
+  const prevLeft = state.modal.style.left
+  const prevTop = state.modal.style.top
+  const prevWidth = state.modal.style.width
+  const prevHeight = state.modal.style.height
   state.modal.setAttribute('style', `position: fixed; display: block; ${widthStyle}`)
+  if (!widthStyle) {
+    if (prevWidth) state.modal.style.width = prevWidth
+    if (prevHeight) state.modal.style.height = prevHeight
+  }
+  if (prevLeft) state.modal.style.left = prevLeft
+  if (prevTop) state.modal.style.top = prevTop
   updateSourceToggle(state)
 }
 

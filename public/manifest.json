@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
-  "version": "0.0.469",
+  "version": "0.0.470",
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
   "icons": {
@@ -28,6 +28,12 @@
   "options_page": "options.html",
   "permissions": ["storage", "activeTab", "scripting", "contextMenus", "declarativeNetRequest"],
   "host_permissions": ["<all_urls>"],
+  "web_accessible_resources": [
+    {
+      "resources": ["icons/services/*"],
+      "matches": ["<all_urls>", "file:///*"]
+    }
+  ],
   "content_scripts": [
     {
       "matches": ["<all_urls>", "file:///*", "*://*/*"],
