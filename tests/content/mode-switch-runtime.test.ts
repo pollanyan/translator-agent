@@ -2,13 +2,10 @@
  * 翻译模式切换（双语对照 ⇄ 仅译文）的**运行时**验证。
  *
  * 用户 2026-12-15 反馈：切换译文 / 双语对照后，页面翻译没有跟着变。
- * 根因：`switchMode()` 遍历 `state.renders` 时，0.0.458 新增的站点 chrome
- * 替换记录（负数 id、合成段落没有 `parts`）先被 `renderParagraph()` 处理而抛错
- * ⇒ 整轮切换中断在第一条记录上，正文段落从未重渲染。
- *
  * 本测试用真实内容脚本 + jsdom 守两条：
  * 1. 双语 → 仅译文：wrapper 全部移除、段落只剩译文；反向切回双语：wrapper 回来；
- * 2. 页面带 `header`（存在 chrome 替换记录）时切换不得中断。
+ * 2. `main` 口径下页头导航保持站点原样（原版 `initialSelectorGlobalAttributes`
+ *    排除，不再有强制仅译文的 chrome 通道）。
  */
 
 import assert from 'node:assert/strict'
@@ -103,7 +100,6 @@ describe('翻译模式切换 · 运行时', () => {
     // （原版 `immersiveTranslateSwitchTranslateState()` 的语义）。
     const callsAfterTranslate = translateCalls
 
-    // 页面带 header ⇒ 存在 chrome 替换记录（负数 id）；切换不得因此中断。
     dispatch({ type: 'mode:changed', payload: { mode: 'translation' } })
     // ⚠️ 2026-12-15（用户反馈「popup 卡顿半天才关」）：重渲染必须**延后** ——
     // 消息监听器同步做会让 sendMessage 的响应等整页重渲染。
@@ -137,16 +133,21 @@ describe('翻译模式切换 · 运行时', () => {
     )
   })
 
-  it('chrome 文案在切换后仍是译文且不插 wrapper', async () => {
-    assert.match(
+  it('main 口径页头导航保持站点原样，不强制仅译文也不插 wrapper', async () => {
+    assert.equal(
+      document.querySelector('header')?.getAttribute('default-translate'),
+      'no',
+      'main 口径由 initialSelectorGlobalAttributes 排除页头',
+    )
+    assert.equal(
       document.querySelector('header nav')?.textContent ?? '',
-      /译:Research/,
-      '顶栏文案始终保持译文（chrome 通道与模式无关）',
+      'Research',
+      '页头导航文案不被替换（对齐原版 1.36.5）',
     )
     assert.equal(
       document.querySelectorAll(`header ${WRAPPER}`).length,
       0,
-      'chrome 不允许插双语 wrapper（否则会撑爆顶栏）',
+      'main 口径不为页头插入译文 wrapper',
     )
   })
 

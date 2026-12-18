@@ -115,6 +115,8 @@ export interface SelectionUiHooks {
   onBanSite?: () => void
   onBanForever?: () => void
   onOpenOptions?: () => void
+  /** 划词反馈（原版 `LB`：report / ThumbUp / ThumbDown）。 */
+  onFeedback?: (record: SelectionRecord, kind: 'report' | 'up' | 'down') => void
   /** 源恢复失败时原版 `tu/LYe`：清掉源恢复并回退普通翻译。 */
   onSourceRecoveryFailure?: (record: SelectionRecord) => void
   getAutoRead?: () => boolean
@@ -144,6 +146,8 @@ interface SelectionUiState {
   banMenuOpen: boolean
   serviceMenuOpen: boolean
   pinned: boolean
+  /** 当前记录的反馈状态（原版 `LB` 的 ThumbUp / ThumbDown 局部 state）。 */
+  feedback: Map<number, 'up' | 'down'>
   width?: number
   height?: number
   /** 用户手动拖拽 resize 后的固定尺寸；未设置时按原版 bYe/FYe 自适应测量。 */
@@ -204,6 +208,9 @@ const ICON_DISPLAY_DUAL = `<svg viewBox="0 0 24 24" width="15" height="15" fill=
 const ICON_DISPLAY_ONLY = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/></svg>`
 const ICON_BAN = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="m6.5 17.5 11-11"/></svg>`
 const ICON_SETTINGS = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1h.2a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.5 1Z"/></svg>`
+const ICON_FEEDBACK = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/><path d="M8 8h8M8 12h5"/></svg>`
+const ICON_THUMB_UP = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v10H4V10h3ZM7 10l4-7a2 2 0 0 1 2 2v4h5a2 2 0 0 1 2 2.4l-1.5 7A2 2 0 0 1 16.5 20H7"/></svg>`
+const ICON_THUMB_DOWN = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V4h3v10h-3ZM17 14l-4 7a2 2 0 0 1-2-2v-4H6a2 2 0 0 1-2-2.4l1.5-7A2 2 0 0 1 7.5 4H17"/></svg>`
 
 /** 服务图标 HTML（原版 `<img class="service-icon">`；无品牌图时用自绘 SVG data URI）。 */
 function renderSelectionServiceIcon(serviceId: string): string {
@@ -570,6 +577,7 @@ function ensureModal(options: {
     banMenuOpen: false,
     serviceMenuOpen: false,
     pinned: hooks.isPinned?.() ?? pinnedPersisted,
+    feedback: new Map(),
     recovery: new Map(),
     recoveryControllers: new Map(),
     disposers: [],
@@ -1022,7 +1030,11 @@ function renderActionButtons(): string {
   </div>`
 }
 
-function renderDictionary(record: SelectionRecord, result: SelectionResult): string {
+function renderDictionary(
+  state: SelectionUiState,
+  record: SelectionRecord,
+  result: SelectionResult,
+): string {
   const definitions = result.definitions ?? []
   const phoneticSourceAi =
     result.phonetic_source === 'ai' ? '<span class="word-phonetic-source">AI</span>' : ''
@@ -1068,8 +1080,7 @@ function renderDictionary(record: SelectionRecord, result: SelectionResult): str
     : result.contextual_analysis
       ? `<div class="word-contextual-meaning">${escapeHtml(result.contextual_analysis)}</div>`
       : ''
-  return `<div class="translation-result-container">
-    <div class="word-dictionary">
+  return `<div class="word-dictionary">
       <div class="word-original">
         <span class="word-original-text">${escapeHtml(record.originalText)}</span>
         ${
@@ -1081,13 +1092,15 @@ function renderDictionary(record: SelectionRecord, result: SelectionResult): str
       </div>
       ${definitionsHtml}
       ${translationHtml}
-    </div>
-  </div>`
+    </div>${renderResultFooter(state, record)}`
 }
 
-function renderSentenceResult(result: SelectionResult): string {
+function renderSentenceResult(state: SelectionUiState, result: SelectionResult): string {
   const text = result.blocks?.length ? result.blocks.join('\n') : result.translation
-  return `<div class="sentences-translation selection-translation-card-layout">
+  // 原版 `KQe`：`selection-translation-card-layout` 只在「仅显示译文」时加。
+  const cardLayout =
+    state.sentenceDisplayMode === 'translation_only' ? ' selection-translation-card-layout' : ''
+  return `<div class="sentences-translation${cardLayout}">
     <div class="selection-translation-result-card">
       <div class="selection-translation-result-text" dir="auto">${escapeHtml(text)}</div>
       ${renderActionButtons()}
@@ -1100,22 +1113,63 @@ function renderSentenceResult(result: SelectionResult): string {
   </div>`
 }
 
+/**
+ * 结果区底部反馈栏（原版 `KQe` 的 `F()` + `LB`）。
+ *
+ * 结构与原版一致：三段式 grid（左 / 中 / 右），右侧放 `feedback-action`
+ * 三个图标按钮（反馈 / 点赞 / 点踩）；只在已有译文结果时渲染。
+ */
+function renderResultFooter(state: SelectionUiState, record: SelectionRecord): string {
+  const result = record.result
+  if (!result?.translation) return ''
+  const feedback = state.feedback.get(record.id)
+  const item = (
+    action: string,
+    kind: 'report' | 'up' | 'down',
+    title: string,
+    icon: string,
+  ): string =>
+    `<span class="icon-wrapper-no-bg feedback-action-icon${
+      feedback === kind ? ' active' : ''
+    }" data-action="${action}" title="${escapeHtml(title)}">${icon}</span>`
+  return `<div class="selection-translation-footer">
+      <div class="selection-translation-footer-side"></div>
+      <div class="selection-translation-footer-center"></div>
+      <div class="selection-translation-footer-side selection-translation-footer-side-right">
+        <div class="feedback-action">
+          ${item('feedback-report', 'report', selectionText('ui_feedback', '反馈'), ICON_FEEDBACK)}
+          ${item('feedback-up', 'up', selectionText('ui_thumb_up', '赞'), ICON_THUMB_UP)}
+          ${item('feedback-down', 'down', selectionText('ui_thumb_down', '踩'), ICON_THUMB_DOWN)}
+        </div>
+      </div>
+    </div>`
+}
+
 function renderResultArea(state: SelectionUiState, record: SelectionRecord): string {
+  const result = record.result
+  const isDictionary = Boolean(
+    result && (result.phonetic || (result.definitions && result.definitions.length)),
+  )
+  const sentenceOnly = state.sentenceDisplayMode === 'translation_only' && !isDictionary
+  const containerClass = `translation-result-container${
+    sentenceOnly ? ' selection-translation-sentence-result-container' : ''
+  }`
+  let inner = ''
   if (record.structure === 'loading') {
-    return `<div class="selection-translation-loading-card">
+    inner = `<div class="selection-translation-loading-card">
       <div class="immersive-translate-loading" aria-label="${selectionText('ui_45235e0f', '翻译中')}"></div>
     </div>`
-  }
-  if (record.structure === 'error') {
-    return `<div class="immersive-translate-error">
+  } else if (record.structure === 'error') {
+    inner = `<div class="immersive-translate-error">
       <div class="error-message">${escapeHtml(record.errorMessage || selectionText('ui_cd2b825a', '翻译失败'))}</div>
       <button type="button" class="selection-translation-retry" data-action="retry">${selectionText('ui_cb5bba7f', '点此重试')}</button>
     </div>`
+  } else if (result) {
+    inner = isDictionary
+      ? renderDictionary(state, record, result)
+      : renderSentenceResult(state, result)
   }
-  const result = record.result
-  if (!result) return ''
-  const isDictionary = Boolean(result.phonetic || (result.definitions && result.definitions.length))
-  return isDictionary ? renderDictionary(record, result) : renderSentenceResult(result)
+  return `<div class="${containerClass}">${inner}</div>`
 }
 
 function renderSelectionModal(): void {
@@ -1144,17 +1198,28 @@ function renderSelectionModal(): void {
         <span></span><span></span><span></span>
       </div>`
     : ''
+  // 原版弹窗 DOM 层级（v1.36.5 `KQe`）：
+  //   modal > [modal-title,
+  //            .selection-translation-content > [source-card, .immersive-translate-modal-body],
+  //            .selection-translation-resize-handle]
+  // `.selection-translation-content` 必须是 modal 的**直接子节点**，结果区/滚动区/
+  // footer 必须位于 `.immersive-translate-modal-body` 内部；旧结构把 content 塞进
+  // modal-body、footer 放在 content 外面，导致大量 CSS 层级选择器全部失配
+  // （用户反馈「划词弹窗风格明显不同」）。
+  const hasResult = Boolean(record.result?.translation)
+  const resultArea = renderResultArea(state, record)
+  const resultRegion = isSentenceLayout
+    ? `<div class="selection-translation-result-scroll-region${
+        hasResult ? ' has-sentence-result' : ''
+      }">${resultArea}</div>`
+    : resultArea
+  const footer = isSentenceLayout ? renderResultFooter(state, record) : ''
   state.modal.innerHTML = `${renderTitleBar(state, record)}
-    <div class="immersive-translate-modal-body">
-      <div class="selection-translation-content">
-        ${renderSourceCard(state, record)}
-        ${renderResultArea(state, record)}
-      </div>
-      <div class="selection-translation-footer">
-        <div class="selection-translation-footer-side"></div>
-        <div class="selection-translation-footer-center"></div>
-        <div class="selection-translation-footer-side-right"></div>
-      </div>
+    <div class="selection-translation-content">
+      ${renderSourceCard(state, record)}
+      <div class="immersive-translate-modal-body imt-notranslate${
+        rtl ? ' modal-body-rtl' : ''
+      }">${resultRegion}${footer}</div>
     </div>
     ${resizeHandle}`
   state.modal.setAttribute('style', `position: fixed; display: block; ${widthStyle}`)
@@ -1547,6 +1612,18 @@ function onModalClick(event: Event): void {
     case 'retry':
       state.hooks.onRetry?.(record)
       break
+    case 'feedback-report':
+      state.hooks.onFeedback?.(record, 'report')
+      break
+    case 'feedback-up':
+    case 'feedback-down': {
+      const kind = target.dataset.action === 'feedback-up' ? 'up' : 'down'
+      state.feedback.set(record.id, kind)
+      state.hooks.onFeedback?.(record, kind)
+      renderSelectionModal()
+      positionSelectionModal()
+      break
+    }
     default:
       break
   }

@@ -1,10 +1,11 @@
 /**
- * 站点 chrome 独立通道的**运行时**验证（ALIGNMENT D-185）。
+ * 站点 chrome 运行时验证：对齐原版 1.36.5 的 `main` / `body` 扫描口径。
  *
- * 用户 2026-12-15 反馈：切「仅译文」后顶栏没翻译、展开菜单后子菜单项也没翻译。
- * 本测试用真实内容脚本 + jsdom 验证：
- * 1. 仅译文模式下 `header` / `nav` 的文案被**替换**为译文（不插双语 wrapper）；
- * 2. 菜单展开后才挂载的节点（Radix / React 门户场景）会被补译。
+ * - `body` 口径：页头 / 导航不额外排除，走普通主扫描与动态重扫，
+ *   仅译文模式下 in-place 替换文本节点（不插双语 wrapper）；
+ *   按需挂载的动态菜单项也会被动态重扫补译；
+ * - `main` 口径：`initialSelectorGlobalAttributes` 给 header/nav 打
+ *   `default-translate="no"` ⇒ 页头保持原样（不强制替换成仅译文）。
  */
 
 import assert from 'node:assert/strict'
@@ -25,7 +26,12 @@ const PAGE_HTML = `<!doctype html>
   <head><meta charset="utf-8" /><title>Original page title</title></head>
   <body>
     <header>
-      <nav><a href="/research">Research</a><a href="/products">Products</a></nav>
+      <nav>
+        <ul>
+          <li><a href="/research">Research</a></li>
+          <li><a href="/products">Products</a></li>
+        </ul>
+      </nav>
     </header>
     <main>
       <h1>Article heading</h1>
@@ -45,7 +51,6 @@ function respond(message: unknown): unknown {
     case 'config:get': {
       const { settings } = parseUserSettings({
         targetLanguage: 'zh-CN',
-        // 用户反馈的场景：**仅译文**模式。
         translationMode: 'translation',
       })
       return {
@@ -88,26 +93,44 @@ function dispatch(message: unknown): void {
   void listener(message, {}, () => {})
 }
 
-describe('站点 chrome · 仅译文模式下的运行时替换', () => {
-  it('顶栏 / 导航文案被替换为译文，且不插入双语 wrapper', async () => {
-    dispatch({ type: 'translate:start', payload: { to: 'zh-CN', area: 'main', toPageEnd: true } })
-    await flush(40)
+describe('站点 chrome · 对齐原版扫描口径', () => {
+  it('body 口径：页头/导航按当前模式 in-place 翻译，动态菜单项被补译', async () => {
+    dispatch({ type: 'translate:start', payload: { to: 'zh-CN', area: 'body', toPageEnd: true } })
+    await flush(60)
 
-    const navText = document.querySelector('header nav')?.textContent ?? ''
-    assert.match(navText, /译:Research/, '导航项应被替换为译文')
-    assert.match(navText, /译:Products/, '整排导航的每一项都要翻译')
-    const wrappers = document.querySelectorAll(
-      'header [class*="immersive-translate-target-wrapper"]',
+    const nav = document.querySelector('header nav')
+    const navText = nav?.textContent ?? ''
+    assert.match(navText, /译:Research/, '整页口径下导航项由普通主扫描翻译')
+    assert.match(navText, /译:Products/)
+    assert.equal(
+      document.querySelectorAll('header [class*="immersive-translate-target-wrapper"]').length,
+      0,
+      '仅译文模式不得插入双语 wrapper',
     )
-    assert.equal(wrappers.length, 0, 'chrome 不允许插双语 wrapper（否则会撑爆顶栏）')
-  })
 
-  it('菜单展开后新挂载的节点会被补译', async () => {
+    // 动态挂载的子菜单项：由动态重扫补译（原版 1.36.5 动态内容修复）。
     const menu = document.createElement('div')
     menu.innerHTML = '<a href="/resources">Resources</a>'
     document.querySelector('header')?.appendChild(menu)
-    // 通道用 300ms 节流 ⇒ 等它跑完。
-    await new Promise((resolve) => setTimeout(resolve, 450))
-    assert.match(menu.textContent ?? '', /译:Resources/, '按需挂载的子菜单项也应补译')
+    for (let i = 0; i < 12; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      await flush(4)
+      if (/译:Resources/.test(menu.textContent ?? '')) break
+    }
+    assert.match(menu.textContent ?? '', /译:Resources/, '按需挂载的子菜单项应被动态重扫补译')
+  })
+
+  it('main 口径：header/nav 保持原样（default-translate=no），不再强制仅译文', async () => {
+    dispatch({ type: 'translate:cancel', payload: {} })
+    await flush(20)
+    dispatch({ type: 'translate:start', payload: { to: 'zh-CN', area: 'main', toPageEnd: true } })
+    await flush(60)
+
+    const header = document.querySelector('header')
+    assert.equal(header?.getAttribute('default-translate'), 'no', 'main 口径给 header 打排除标记')
+    const navText = document.querySelector('header nav')?.textContent ?? ''
+    assert.doesNotMatch(navText, /译:/, 'main 口径下顶部导航保持站点原文')
+    const bodyText = document.querySelector('main')?.textContent ?? ''
+    assert.match(bodyText, /译:Article heading/, '正文仍按仅译文模式翻译')
   })
 })

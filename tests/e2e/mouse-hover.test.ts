@@ -459,6 +459,55 @@ describeE2E('鼠标悬停翻译（真浏览器）', () => {
       await teardown(env)
     }
   })
+  it('④ 悬停译文跟随当前译文样式（blockquote 主题在未整页翻译时也生效）', async () => {
+    const env = await setup()
+    try {
+      await patchFetch(env)
+      await setHoverRule(env, {
+        mouseHoverHoldKey: 'Auto',
+        mouseHoverEffect: 'translateOnly',
+        translationTheme: 'blockquote',
+        mutationConfig: { enableObserver: false },
+      })
+      const page = await openFixture(env)
+      // 不先触发整页翻译：回归「悬停渲染前未注入主题 CSS / 未补 html imt-state」。
+      await hoverParagraph(page, '#p1')
+      const ok = await page
+        .waitForFunction(
+          () => {
+            const block = document.querySelector(
+              '#p1 .immersive-translate-target-translation-block-wrapper',
+            )
+            if (!block) return false
+            const cs = getComputedStyle(block)
+            return cs.borderLeftWidth === '4px' && cs.paddingLeft === '12px'
+          },
+          { timeout: 20_000 },
+        )
+        .then(() => true)
+        .catch(() => false)
+      const detail = await page.evaluate(() => {
+        const block = document.querySelector(
+          '#p1 .immersive-translate-target-translation-block-wrapper',
+        )
+        const cs = block ? getComputedStyle(block) : null
+        return {
+          state: document.documentElement.getAttribute('imt-state'),
+          exists: Boolean(block),
+          borderLeft: cs?.borderLeft ?? null,
+          paddingLeft: cs?.paddingLeft ?? null,
+          wrappers: document.querySelectorAll('#p1 .immersive-translate-target-wrapper').length,
+        }
+      })
+      assert.ok(
+        ok,
+        `悬停译文应使用当前 blockquote 主题样式（border-left:4px / padding-left:12px）：${JSON.stringify(detail)}`,
+      )
+      assert.equal(detail.wrappers, 1, '悬停段落只应有一份译文')
+    } finally {
+      await teardown(env)
+    }
+  })
   it('③ mouseHoverHoldKey=Ctrl ⇒ 指针停留后按放 Ctrl（keyup 动作）翻译当前段落', async () => {
     const env = await setup()
     try {

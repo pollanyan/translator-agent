@@ -194,6 +194,31 @@ describe('翻译主链路', () => {
     await flush(30)
     const afterCount = (document.body.innerHTML.match(/译:/g) ?? []).length
     assert.ok(afterCount >= before - 2, '二次翻译不应让译文大量丢失')
+    for (const el of document.querySelectorAll('main h1, main p')) {
+      const wrappers = el.querySelectorAll('.immersive-translate-target-wrapper').length
+      assert.ok(wrappers <= 1, `同一段落不得出现多份译文（实际 ${wrappers}）`)
+    }
+  })
+
+  it('同一容器 + 源文本重复渲染时只保留最新一份译文（去重兜底）', async () => {
+    dispatch({ type: 'translate:cancel', payload: {} })
+    await flush(20)
+    const para = document.querySelector('main p')
+    assert.ok(para)
+    // 通过两次 translate:start 构造重复渲染：第二次会 abort 第一次重扫渲染。
+    dispatch({
+      type: 'translate:start',
+      payload: { to: 'zh-CN', from: 'en', area: 'body', toPageEnd: true },
+    })
+    dispatch({
+      type: 'translate:start',
+      payload: { to: 'zh-CN', from: 'en', area: 'body', toPageEnd: true },
+    })
+    await flush(40)
+    assert.ok(
+      (para!.querySelectorAll('.immersive-translate-target-wrapper').length ?? 0) <= 1,
+      '并发/重复触发不得在同一段落下插入两份译文',
+    )
   })
 
   it('mode:changed 切换双语 / 仅译文属性', () => {

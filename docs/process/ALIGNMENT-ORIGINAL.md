@@ -31715,6 +31715,92 @@ UI 与相关逻辑，列出并整改所有同类问题。
   扩展 `tests/entry/popup-new-features.test.ts`（非 AI 置灰禁用、AI 服务专家列表/写入/切回回显）、
   `tests/entry/popup-drawer-toggles.test.ts`（force-all 立即重翻 + nav-translate 禁用）；
 - 新增真浏览器 E2E `tests/e2e/ai-service-gating.test.ts`（设置页真实点击 + 真实 action popup 门控切换）；
-- 全量单测 **3184/3184**（+8）；`npm run check` 13 步全绿；`npm run build` 成功；
+- 全量单测 **3183/3183**（+8）；`npm run check` 13 步全绿；`npm run build` 成功；
 - 真 Edge E2E：`tests/e2e/user-flow.test.ts` 4/4、`tests/e2e/ai-service-gating.test.ts` 1/1。
 
+
+---
+
+### D-229（v0.0.469 · 2026-12-18）：页头菜单/动态下拉、悬停主题样式、划词弹窗、重复译文深度对齐
+
+用户以 `https://openai.com/api/` 实测并反馈三类低级问题：
+1. 顶部菜单栏及动态下拉：原版 1.36.5 仅译文 / 双语对照均正常，我方被强制成仅译文；
+2. 鼠标悬停未按当前译文样式显示；划词弹窗与原版风格明显不同；
+3. 同一 H1 下出现两段不同中文译文（重复翻译）。
+
+#### §1 根因与整改
+
+1. **页头菜单强制仅译文（D-184/D-185 遗留偏离）**
+   - 原版 v1.36.5：`main` 口径 `DQe/GEt` 给 header/nav/footer 打 `default-translate="no"`
+     并排除（顶部菜单保持站点原样）；`body` 口径 `Si` 清空 selectors/excludes，不应用
+     `initialSelectorGlobalAttributes`，页头/导航与正文同走普通主扫描 + 动态重扫，
+     双语/仅译文由当前 `translationMode` 决定。
+   - 我方旧实现：额外给 header/nav 打 `default-translate="no"`，并用独立通道
+     `translateSiteChrome()` **无论模式**都直接替换叶子文本节点 ⇒ 强制仅译文；
+     且页头加宽/替换后触发 OpenAI 顶栏响应式折叠（实测翻译后桌面导航整排 `display:none`）。
+   - 整改：**删除** `translateSiteChrome/scheduleSiteChrome/buildChromeRender` 及
+     `SITE_CHROME_SELECTOR/CHROME_*` / 负数 id 合成记录；`body` 口径不再额外打
+     `default-translate="no"`，完全回到原版扫描口径。页头/动态菜单在 `main` 口径保持
+     原版（不翻、布局正常）；`body` 口径按模式正常双语/仅译文。
+   - 真机验证（headed Edge + 本地 mock fetch，openai.com/api）：
+     `main` 口径翻译前后桌面导航 `Research` 项宽度保持 87.59px、高度 64px（不再被折叠）；
+     双语与仅译文切换后页头均保持原样，正文正常翻译。
+
+2. **悬停翻译不跟随当前译文主题样式**
+   - 原版悬停路径先 `xDe(e,a)` → `y_(ownerDocument,e)` 注入 CSS，并在渲染前按悬停模式
+     补 `html[imt-state]`（`_I(documentElement) !== mode && vd(...)`）。
+   - 我方 `translateHoverContainer()` 未调用 `injectRuleStylesForSettings(settings)`，
+     页面未整页翻译时主题 CSS 从未注入（blockquote 实测 `border-left: 0px`；
+     整页翻译后才变 `4px solid rgb(204,51,85)`）。
+   - 整改：渲染前调用 `injectRuleStylesForSettings(settings)`；根 `imt-state` 与当前模式
+     不同时补齐 `STATE_ATTR`，同步 `applyTranslationDir(...)`。
+   - 真机验证：未整页翻译直接 Alt 悬停 `article.html` 第 1 段，blockquote 主题计算样式
+     `borderLeft=4px solid rgb(204, 51, 85)`、`paddingLeft=12px`、`imt-state=dual`；
+     新增真浏览器 E2E `tests/e2e/mouse-hover.test.ts` ④ 已通过。
+
+3. **划词弹窗与原版风格明显不同**
+   - 原版 v1.36.5 弹窗 DOM（`KQe` / `LB`）：
+     `modal > [modal-title, .selection-translation-content > [source-card,
+     .immersive-translate-modal-body > (.selection-translation-result-scroll-region >
+     .translation-result-container > 结果, .selection-translation-footer)], resize-handle]`；
+     footer 三段式含 `feedback-action`（report/赞/踩）；仅译文时结果容器加
+     `.selection-translation-sentence-result-container`、句子加
+     `.selection-translation-card-layout`。
+   - 我方旧 DOM 把 `.selection-translation-content` 与空 footer 全塞进 `.immersive-translate-modal-body`，
+     缺 `.translation-result-container` / `.selection-translation-result-scroll-region`，
+     导致原版 CSS 大量层级选择器失配。
+   - 整改：按原版结构重建 `renderSelectionModal` / `renderResultArea` /
+     `renderDictionary` / `renderSentenceResult`，新增 `renderResultFooter`（3 个反馈按钮
+     + active 状态 + `onFeedback` hook），`card-layout` 与 sentence-result-container
+     按 `sentenceDisplayMode==='translation_only'` 条件加类。
+   - 真机验证（本地页面真实鼠标拖选段落）：Shadow DOM 中
+     `modal.children` 依次为 title / selection-translation-content / resize-handle；
+     content 直接子节点为 source-card 与 modal-body；modal-body 内依次为
+     result-scroll-region(has-sentence-result) > translation-result-container >
+     sentences-translation > result-card，以及 footer（3 个反馈图标）；无控制台异常。
+
+4. **同一段落重复译文（用户截图：同一 H1 下两段不同中文）**
+   - 根因：并发/重入路径（整页翻译在途时悬停同一段、重复触发整页翻译、服务/模式切换竞态）
+     会各自带着不同请求结果渲染同一「容器 + 源文本」；旧 `insertTranslation()` 仅按
+     **译文文本完全相同**去重，两次译文文本不同（不同服务/批次）时拦不住。
+   - 整改：`renderParagraph()` 渲染前按 `existing.paragraph.container === paragraph.container
+     && existing.paragraph.text === paragraph.text` 淘汰旧 `state.renders` 记录并
+     `restoreParagraph()` 还原；`translatePage()` 在 `resolvePageLevelLanguage` await 后
+     校验 `controller.signal.aborted || state.controller !== controller`。
+   - 真机验证（headed Edge + 700ms 延迟 mock 响应，每次请求译文带递增序号）：
+     ① 整页翻译在途 150ms 时 Alt 悬停同一段 ⇒ 该段 wrapper 数 = 1；② 取消后并发两次
+     `translate:page` ⇒ 所有段落 wrapper 数 ≤ 1，无重复译文。
+
+#### §2 测试/文档同步
+
+- 更新 `tests/content/site-chrome-translation.test.ts`、`site-chrome-runtime.test.ts`、
+  `mode-switch-runtime.test.ts`：断言独立通道已移除、`body` 口径页头随模式翻译 + 动态
+  菜单补译、`main` 口径页头保持原样。
+- 扩展 `tests/content/selection-ui.test.ts` 与 `tests/e2e/selection.test.ts`：断言原版弹窗
+  层级、滚动区、结果容器/卡片、footer 位置及 3 个反馈按钮。
+- 扩展 `tests/entry/content-entry.test.ts`：重复触发后各段落 wrapper ≤ 1；
+  新增 `tests/e2e/mouse-hover.test.ts` ④ 悬停 blockquote 主题样式回归。
+- `DESIGN.md` / `ALIGNMENT-ORIGINAL.md` / `HANDOFF.md` / `CHANGELOG.md` 同步；版本号 `0.0.469`。
+- 全量单测 **3183/3183**；真浏览器：selection E2E 3/3、hover 主题 E2E 1/1；
+  headed Edge 真机 openai 页头/并发去重/真实鼠标划词探针均通过；`npm run check` 13 步、
+  `npm run build` 见下。

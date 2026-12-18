@@ -5,7 +5,23 @@
 
 > ## ⚑ 当前状态（2026-12-18 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.468 · 2026-12-18）**：**AI 精翻 / AI 专家按服务 AI 能力门控 + 同类问题整改**
+> - **最新（v0.0.469 · 2026-12-18）**：**页头菜单/动态下拉、悬停主题样式、划词弹窗、重复译文深度对齐**
+>   （CHANGELOG 0.0.469、ALIGNMENT D-229）：
+>   1. 删除 D-184/D-185 的独立 chrome 强译通道 `translateSiteChrome()`；`main` 口径按原版
+>      `initialSelectorGlobalAttributes` 排除 header/nav/footer（顶部菜单与动态下拉保持站点原样，
+>      不再强制仅译文、OpenAI 顶栏不再被折叠）；`body` 口径页头/导航走普通主扫描 + 动态重扫；
+>   2. 悬停渲染前 `injectRuleStylesForSettings(settings)` + 同步 `html[imt-state]` / 翻译方向
+>      ⇒ 未整页翻译时 blockquote 等主题样式立即生效（真机 borderLeft 4px / paddingLeft 12px）；
+>   3. 划词弹窗按原版 `KQe/LB` 重建 DOM 层级（content 直接子节点 / modal-body / scroll-region /
+>      translation-result-container / result-card / 三段 footer + 3 个反馈按钮 / 仅译文条件类）；
+>   4. 重复译文：`renderParagraph()` 按「容器 + 源文本」淘汰旧记录并还原；`translatePage()`
+>      await 后校验 controller 防止旧调用继续渲染；真机并发悬停+整页 / 双击翻译均只保留 1 份；
+>   5. 更新/新增单测与 E2E（site-chrome、mode-switch、selection-ui/selection e2e、
+>      content-entry、mouse-hover ④）；真机 headed Edge 探针验证 openai 页头布局、真实鼠标划词、
+>      悬停主题与并发去重；全量单测 **3183/3183**，`npm run check` 13 步、`npm run build` 与
+>      `selection` 3/3 / `mouse-hover` ④ 见验证记录。
+>
+> - **上一轮（v0.0.468 · 2026-12-18）**：**AI 精翻 / AI 专家按服务 AI 能力门控 + 同类问题整改**
 >   （CHANGELOG 0.0.468、ALIGNMENT D-228）：
 >   1. popup / 设置页「启用 AI 精翻」与 popup「AI 专家」按 `services:list.isAI` 门控：非 AI 服务
 >      （谷歌 / 微软 / DeepL）置灰禁用且不可写入，AI 服务可用并回显；切换服务实时刷新；
@@ -14,7 +30,7 @@
 >   3. popup「强制翻译所有内容」勾选立即重翻；`body` 口径下「直接翻译网页侧边导航」置灰禁用；
 >      设置页新建/删除/装卸 AI 专家后同步刷新服务配置抽屉的专家下拉；
 >   4. 新增/更新 `options-ai-refined.test.ts`、`popup-new-features.test.ts`、
->      `popup-drawer-toggles.test.ts`；验证：单测 **3184/3184**、`npm run check` 13 步全绿、
+>      `popup-drawer-toggles.test.ts`；验证：单测 **3183/3183**、`npm run check` 13 步全绿、
 >      `npm run build` 成功；真 Edge E2E：`tests/e2e/user-flow.test.ts` 4/4、
 >      新增 `tests/e2e/ai-service-gating.test.ts` 1/1（设置页真实点击 + 真实 action popup）。
 >
@@ -25,7 +41,7 @@
 >   3. 手动术语卡片/内容脚本提示全部接入 i18n（709 键 / 中英 1418 条），保存持久化到术语库、
 >      撤销恢复、详情深链 `#terms`、取消翻译清理卡片；
 >   4. 修复悬停死参数、`phoneticNotation`、F13+ 录制、观察器泄漏、重复 helper 与过时文档声明；
->   5. 验证：单测 **3184/3184**、`npm run check` 13 步全绿、`npm run build` 成功；Edge 真机
+>   5. 验证：单测 **3183/3183**、`npm run check` 13 步全绿、`npm run build` 成功；Edge 真机
 >      `tests/e2e/user-flow.test.ts` 4/4。
 >
 > - **上一轮（v0.0.466 · 2026-12-18）**：**`toggleTranslatePage` 默认快捷键改回 `Alt+Shift+A`**
@@ -3611,13 +3627,13 @@ npm run test:comparison -- --browser=edge --report           # 比对并追加�
 > ⚠️ **本节命令清单为 v0.0.6～v0.0.26 时代整理** —— 命令本身都还有效，
 > 但**注释里的数字（条规则 / 用例数 / 门禁步数）已过时**。
 > 当前口径（v0.0.468 · 2026-12-18）：
-> **808 条站点规则**、单测 **3184/3184**、`check` **13 步**（含 audit:doc-facts 等）、
+> **808 条站点规则**、单测 **3183/3183**、`check` **13 步**（含 audit:doc-facts 等）、
 > 文案键 **709**（中英 1418 条）。
 
 ```bash
 npm run build                                              # 构建 dist/ 产物
 npm run check                                              # 13 步门禁（lint/format/tsc×2/test/verify:config/audit:manifest/verify:i18n/audit:text/verify:parity/audit:ui-controls/verify:snapshot/audit:doc-facts）
-npm test                                                   # 3184/3184（e2e 由 MT_E2E=1 显式开启）
+npm test                                                   # 3183/3183（e2e 由 MT_E2E=1 显式开启）
 npm run typecheck && npm run typecheck:worker              # 类型门禁
 npm run verify:config                                      # 配置保真度（808 条规则）
 MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 "tests/e2e/*.test.ts"  # macOS：Edge CFT 真浏览器

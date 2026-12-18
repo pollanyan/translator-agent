@@ -1101,18 +1101,6 @@ function highlightArticleTerms(html: string): string {
 }
 
 /**
- * 站点 chrome（页头 / 导航）选择器。
- *
- * ⚠️ 2026-12-15（用户要求「菜单既保留又翻译」+「仅译文模式下顶栏/菜单没翻译」）：
- * - 0.0.455/0.0.456：`header` / `nav` 一直被 `default-translate="no"` 排除
- *   ⇒ 菜单不会被翻译（仅译文模式下也不翻），但也不会被撑坏；
- * - 0.0.457 只把整页口径也排除（保住顶栏），仍不翻译；
- * - 现在改为**翻译但只替换文本**（不插入双语 wrapper）：既保住固定宽度顶栏，
- *   又让菜单文案有译文。
- */
-const SITE_CHROME_SELECTOR = 'header, nav, [role="banner"], [role="navigation"]'
-
-/**
  * 渲染一个段落的译文。
  *
  * **仅译文模式**走原版的 in-place 路径（`ode()`）：译文写回原文的文本节点，
@@ -1121,6 +1109,22 @@ const SITE_CHROME_SELECTOR = 'header, nav, [role="banner"], [role="navigation"]'
 function renderParagraph(paragraph: Paragraph, translation: string): void {
   const settings = state.settings
   if (!settings) return
+  // 同一「容器 + 源文本」只保留一份译文（用户截图：同一 H1 下出现两段不同的
+  // 中文译文）。两条并发/重入路径（整页翻译与悬停翻译同时请求、动态重扫与
+  // 在途请求交叠、同页重复触发翻译）都会各自产出译文；由于服务或请求批次不同，
+  // 两次译文文本可能不同，`insertTranslation()` 只按译文文本去重拦不住。
+  // 这里在渲染前按源段落身份淘汰旧记录并还原旧译文，保证 DOM 里只有一份。
+  for (const [existingId, existing] of [...state.renders]) {
+    if (existingId === paragraph.id) continue
+    if (
+      existing.paragraph.container === paragraph.container &&
+      existing.paragraph.text === paragraph.text
+    ) {
+      restoreParagraph(existing)
+      state.renders.delete(existingId)
+      state.translated.delete(existingId)
+    }
+  }
   // ⚠️ 2026-12-05（真机 e2e 发现）：**成功渲染时必须摘掉遗留的内联错误元素**。
   // 此前没有任何清除逻辑 ⇒ 用户点「重试」、翻译成功后，红色的「重试 / 错误原因」
   // 会永远留在页面上（与实际状态相反）。
@@ -1590,119 +1594,6 @@ async function requestTranslation(
   } catch {
     return null
   }
-}
-
-/** 站点 chrome 独立通道：每批条数。 */
-const CHROME_BATCH_SIZE = 20
-/** chrome 文本容器已处理的标记（动态菜单重新挂载时只翻新增项）。 */
-const CHROME_DONE_ATTR = 'data-imt-chrome'
-/** chrome 替换记录 id 计数器（与段落 id 互不干扰）。 */
-let chromeParagraphSeq = 0
-/** 本次会话的 chrome 通道参数（`from` / `to` / `service` / 取消信号）。 */
-let chromeArgs: { from: string; to: string; service: string; signal: AbortSignal } | null = null
-/** chrome 通道节流定时器。 */
-let chromeTimer: ReturnType<typeof setTimeout> | null = null
-
-/**
- * 站点 chrome（页头 / 导航 / 下拉菜单）的**独立翻译通道**。
- *
- * 为什么不走主扫描：
- * - 原版/本项目一直用 `default-translate="no"` 把 `header` / `nav` 排除，
- *   否则双子插入会把固定宽度顶栏撑爆（openai.com 实测导航整排消失）；
- * - 但完全不译又会让菜单（含展开后的子菜单）没有任何译文
- *   （用户 2026-12-15 反馈：切「仅译文」后顶栏与子菜单都没翻译）。
- *
- * ⇒ 单独收集 chrome 里的**叶子文本节点**，按文本去重后走同一套
- * `translate:with-service`，再**直接写回文本节点**（仅译文替换，不插 wrapper）。
- * 结构不变、宽度基本不变、菜单事件与 React 子树都不受影响。
- */
-async function translateSiteChrome(
-  from: string,
-  to: string,
-  service: string,
-  signal: AbortSignal,
-): Promise<void> {
-  const groups = new Map<string, { node: Text; element: Element }[]>()
-  // 4 = `NodeFilter.SHOW_TEXT`：jsdom 测试环境不注入 `NodeFilter` 全局，
-  // 用字面常量避免整条通道在单测里静默失败。
-  const walker = document.createTreeWalker(document.body, 4)
-  while (walker.nextNode()) {
-    const node = walker.currentNode as Text
-    const element = node.parentElement
-    if (!element) continue
-    if (!element.closest(SITE_CHROME_SELECTOR)) continue
-    // 只跳过脚本/样式与自己的译文节点；**不能**跳过 `[default-translate]`
-    // —— 主扫描刚给 header/nav 打了这个标记，跳过就整条通道空转。
-    if (element.closest('script, style, noscript')) continue
-    if (isOwnNode(node)) continue
-    // 已处理过（含「译文与原文相同」）的容器：动态菜单重新挂载时也不重复请求。
-    if (element.hasAttribute(CHROME_DONE_ATTR)) continue
-    // 只处理「叶子文本容器」：子元素不再含文本，避免把整排菜单并成一段。
-    if ([...element.children].some((child) => (child.textContent ?? '').trim())) continue
-    const text = (node.nodeValue ?? '').replace(/\s+/g, ' ').trim()
-    if (text.length < 2 || text.length > 200) continue
-    const list = groups.get(text) ?? []
-    list.push({ node, element })
-    groups.set(text, list)
-  }
-  const entries = [...groups.entries()].slice(0, 300)
-  const texts = entries.map(([text]) => text)
-  for (let index = 0; index < texts.length; index += CHROME_BATCH_SIZE) {
-    const chunk = texts.slice(index, index + CHROME_BATCH_SIZE)
-    const translated = await requestTranslation(chunk, from, to, service)
-    // 取消翻译后返回的批次不再写回（否则会盖掉 `restorePage()` 的还原）。
-    if (signal.aborted) return
-    if (!translated) continue
-    chunk.forEach((original, offset) => {
-      const value = (translated[offset] ?? '').trim()
-      // 与原文相同（纯专名/品牌名）不渲染，但要打标记避免每次重扫再请求。
-      if (!value || value === original) {
-        for (const { element } of entries[index + offset][1]) {
-          element.setAttribute(CHROME_DONE_ATTR, '1')
-        }
-        return
-      }
-      for (const { node, element } of entries[index + offset][1]) {
-        const before = node.nodeValue ?? ''
-        node.nodeValue = value
-        element.setAttribute(CHROME_DONE_ATTR, '1')
-        // 负数 id：段落 id 由 `nextParagraphIdOffset()` 递增分配（正数），
-        // 负数不会与主扫描段落撞车。
-        const id = -(chromeParagraphSeq += 1)
-        state.renders.set(id, {
-          // 合成段落：restoreParagraph() 只用到 `container` 与 `text`。
-          paragraph: { id, container: element, text: original } as unknown as Paragraph,
-          translation: value,
-          wrapper: null,
-          items: [{ node, value: before, mapValue: value }],
-          removed: [],
-          decorated: true,
-          decoratedClasses: [],
-        })
-        // 不继承页面主题样式（主题 none + inline）：chrome 用站点自身字体颜色。
-        applyInPlaceDecorations(element, [], 'none', true)
-      }
-    })
-  }
-}
-
-/**
- * 节流触发 chrome 通道。
- *
- * 站点菜单常按需挂载（Radix / React 门户）：首屏并不在 DOM 里，
- * 展开后才出现。观察 body 的新增节点，延迟一小段再跑一遍，
- * 由 `data-imt-chrome` 标记保证已处理项不会重复请求。
- */
-function scheduleSiteChrome(delay = 300): void {
-  const args = chromeArgs
-  if (!args || chromeTimer) return
-  chromeTimer = setTimeout(() => {
-    chromeTimer = null
-    if (!chromeArgs) return
-    void translateSiteChrome(chromeArgs.from, chromeArgs.to, chromeArgs.service, args.signal).catch(
-      () => {},
-    )
-  }, delay)
 }
 
 /**
@@ -2664,6 +2555,9 @@ async function translatePage(payload: {
   // 此前误用 `<html lang>`（`pageLanguage(document)`）⇒ mixed-language 页面
   // 的第三候选 / 同语言 toast 都与原版不同（批 3 / F-054）。
   const pageLang = await resolvePageLevelLanguage(settings)
+  // 这次 await 期间可能已有新的 translatePage 抢占了 controller（重复点击
+  // 翻译 / 服务切换）：旧调用到此为止，否则会拿旧服务再请求并渲染一遍。
+  if (controller.signal.aborted || state.controller !== controller) return
   // 原版 `e_sourceLanguage`（`content_main/entry.js:115798-115802`）：
   // `if (e.sourceLanguage === "auto") { e_sourceLanguage = await detectCurrentPageLanguage(); }`
   // ⇒ 页面级源语言；`Hoe()` 的语言规则拿它比对 ⇒ 记进 state。
@@ -2694,14 +2588,18 @@ async function translatePage(payload: {
   // 每次翻译启动都重注入，靠 `data-id` 幂等替换旧节点。
   injectRuleStylesForSettings(settings)
 
-  // 原版 `DQe()` @2361719：扫描前给 header / nav / footer 打
-  // `default-translate="no"`，让**主扫描**跳过站点 chrome。
+  // 原版 `DQe()` @2361719 / `Si` @2623532：只有 `main` 口径才应用
+  // `initialSelectorGlobalAttributes`（`header` / `nav:last-of-type` /
+  // `footer:last-of-type` 打 `default-translate="no"`）——原版页头/导航在
+  // 默认口径下保持原样（不翻译也不强制替换）；`body` 口径清空排除项，
+  // 页头/导航与正文一样走普通主扫描，由当前 `translationMode` 决定
+  // 双语 wrapper 或仅译文 in-place 渲染。
   //
-  // ⚠️ 2026-12-15（用户要求「菜单既保留又翻译」+「仅译文模式下顶栏/子菜单
-  //   没翻译」）：chrome 不是「不译」，而是改由独立的 `translateSiteChrome()`
-  //   通道处理（直接替换文本节点、不插双语 wrapper）。主扫描仍排除它们：
-  //   1) 双语 wrapper 会把固定宽度顶栏撑爆（openai.com 实测导航整排消失）；
-  //   2) 主扫描会把整排导航并成一段，译文无法逐项落位。
+  // ⚠️ 2026-12-18（用户反馈）：此前为 D-185 增加了独立的站点 chrome 通道
+  // `translateSiteChrome()`，无论模式如何都直接替换页头/导航文本节点 ⇒
+  // 把顶部菜单与动态下拉强制成「仅译文」，且 OpenAI 顶栏被替换/加宽后
+  // 触发站点导航折叠。已按原版移除该通道：`main` 口径与 `body` 口径都
+  // 交给原版扫描/渲染语义处理。
   const generalRule = settings.generalRule
   if (translationArea === 'main') {
     applyInitialGlobalAttributes(
@@ -2715,13 +2613,6 @@ async function translatePage(payload: {
         filterRule: buildAsideFilterRule(generalRule),
       },
     )
-  } else {
-    // 整页口径（D-184）：原版整页口径不调用 `DQe()`，页脚会被翻译；
-    // 这里只把站点 chrome（页头 / 导航）排除出主扫描，**页脚照译**。
-    // chrome 的文案由 `translateSiteChrome()` 独立通道替换。
-    for (const element of document.body.querySelectorAll(SITE_CHROME_SELECTOR)) {
-      element.setAttribute('default-translate', 'no')
-    }
   }
   // ⚠️ `body` 口径**不清**上一轮 `main` 留下的 `default-translate` / `header` /
   // `side` 属性 —— 与原版一致。
@@ -2806,36 +2697,6 @@ async function translatePage(payload: {
     service,
     articleTermsUrl,
   ).catch(() => {})
-
-  // 站点 chrome（页头 / 导航 / 下拉菜单）走独立通道：主扫描已把它们排除，
-  // 这里单独收集叶子文本并**替换**为译文（不插 wrapper，顶栏宽度不变）。
-  // 与正文翻译并行发起，不影响首批正文（用户 2026-12-15 要求）。
-  chromeArgs = {
-    from: pageLang === 'auto' ? 'auto' : pageLang,
-    to,
-    service,
-    signal: controller.signal,
-  }
-  scheduleSiteChrome(0)
-  // 菜单多为按需挂载（Radix / React 门户）⇒ 观察新增节点，稍后补译。
-  // 与动态重扫同一判据：`mutationConfig.enableObserver=false` 或命中
-  // `mutationBlockUrls` 时原版不挂任何观察器（entry.js:24791）。
-  if (
-    settings.generalRule.mutationConfig?.enableObserver !== false &&
-    !matchUrlPattern(location.href, settings.mutationBlockUrls ?? [])
-  ) {
-    const chromeObserver = new MutationObserver(() => scheduleSiteChrome())
-    chromeObserver.observe(document.body, { childList: true, subtree: true })
-    controller.signal.addEventListener('abort', () => chromeObserver.disconnect())
-  }
-  controller.signal.addEventListener('abort', () => {
-    // 关闭通道：已发出的批次返回后不再写回（避免取消后又冒出译文）。
-    chromeArgs = null
-    if (chromeTimer) {
-      clearTimeout(chromeTimer)
-      chromeTimer = null
-    }
-  })
 
   // AI 上下文（`enableAIContext`，原版会员功能、本项目不设门槛）：
   // 页面标题 + 首段摘要 → 注入 AI 提示词的 `{{title_prompt}}` /
@@ -3723,13 +3584,8 @@ function switchMode(mode: 'dual' | 'translation'): void {
   state.settings.translationMode = mode
   applyState(mode, state.settings.translationPosition)
 
-  for (const [id, render] of state.renders) {
-    // ⚠️ 2026-12-15（用户反馈「切换译文/双语对照，页面翻译并没有跟着变」）：
-    // 站点 chrome 的替换记录（负数 id、合成段落没有 `parts`）必须跳过 ——
-    // chrome 永远是「仅译文替换」，与模式无关；对它调 `renderParagraph()`
-    // 会因 `parts` 不存在直接抛错，把整轮模式切换**中断在第一条记录上**，
-    // 表现为「切了模式但页面完全没变」。
-    if (id < 0 || !render.paragraph.parts) continue
+  for (const render of state.renders.values()) {
+    if (!render.paragraph.parts) continue
     restoreParagraph(render)
     renderParagraph(render.paragraph, render.translation)
   }
@@ -4239,6 +4095,18 @@ async function translateHoverContainer(container: HTMLElement): Promise<boolean>
   if (!settings) return false
   const rule = settings.generalRule
   if (!container.isConnected) return false
+
+  // 原版悬停路径 `xDe(e, a)` → `y_(ownerDocument, e)` 会先注入当前样式
+  // （内置 CSS + 主题 CSS），并在渲染前按悬停译文模式补 `<html imt-state>`：
+  // `_I(documentElement) !== x.state.translationMode && vd(documentElement, mode)`
+  // ⇒ 否则页面未整页翻译时，悬停译文虽有主题类名，CSS 与状态选择器都不命中
+  // （实测 blockquote 主题 borderLeft 为 0px，整页翻译后才变成 4px）。
+  injectRuleStylesForSettings(settings)
+  const hoverMode = effectiveTranslationMode(settings)
+  if (document.documentElement.getAttribute(STATE_ATTR) !== hoverMode) {
+    document.documentElement.setAttribute(STATE_ATTR, hoverMode)
+  }
+  applyTranslationDir(settings.targetLanguage, settings.rtlLanguages)
 
   // 原版：重扫前若已有 `[data-imt-p]` 根，先清理标记（`h_/cM`）。
   const existingRoot = hoverGroupRoot(container)

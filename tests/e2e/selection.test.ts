@@ -255,6 +255,33 @@ describeE2E('划词翻译（真浏览器）', () => {
         sourceText.trim().length > 0 && modalText.includes(sourceText.trim().slice(0, 12)),
         `弹窗应显示原文（${sourceText.slice(0, 30)}）`,
       )
+      const hierarchy = await page.evaluate(() => {
+        const host = document.getElementById('immersive-translate-modal-selection-root')
+        const root = host?.shadowRoot
+        const modal = root?.querySelector('.immersive-translate-modal')
+        if (!modal) return null
+        const content = modal.querySelector('.selection-translation-content')
+        const body = content?.querySelector('.immersive-translate-modal-body')
+        const scroll = body?.querySelector('.selection-translation-result-scroll-region')
+        return {
+          direct: [...modal.children].map((child) => child.className),
+          contentIsDirect: content?.parentElement === modal,
+          bodyIsContentChild: body?.parentElement === content,
+          scrollInBody: scroll?.parentElement === body,
+          resultContainer: Boolean(scroll?.querySelector('.translation-result-container')),
+          resultCard: Boolean(scroll?.querySelector('.selection-translation-result-card')),
+          footerInBody: Boolean(body?.querySelector('.selection-translation-footer')),
+          feedbackIcons: body?.querySelectorAll('.feedback-action-icon').length ?? 0,
+        }
+      })
+      assert.ok(hierarchy, '应能读取弹窗 DOM 结构')
+      assert.ok(hierarchy!.contentIsDirect, 'selection-translation-content 应是 modal 直接子节点')
+      assert.ok(hierarchy!.bodyIsContentChild, 'modal-body 应在 selection-translation-content 内')
+      assert.ok(hierarchy!.scrollInBody, '结果滚动区应在 modal-body 内')
+      assert.ok(hierarchy!.resultContainer, '应存在 translation-result-container')
+      assert.ok(hierarchy!.resultCard, '应存在 selection-translation-result-card')
+      assert.ok(hierarchy!.footerInBody, 'feedback footer 应在 modal-body 内')
+      assert.equal(hierarchy!.feedbackIcons, 3, 'footer 应有 3 个反馈按钮')
     } finally {
       await teardown(env)
     }

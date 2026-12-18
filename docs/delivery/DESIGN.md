@@ -260,11 +260,14 @@ globalThis.immersiveTranslateSwitchTranslateState(mode);   // 用内存译文重
 
 - **未翻译**（页面处于 Original）⇒ 按新模式**直接开翻**；
 - **已翻译** ⇒ 用会话内的译文缓存（本项目 `state.renders[].translation`）
-  重渲染，**不重新请求**；chrome 的替换记录（负数 id、合成段落）跳过；
+  重渲染，**不重新请求**（`switchMode()` 只处理带 `parts` 的段落记录）；
+- **同一「容器 + 源文本」幂等**：`renderParagraph()` 渲染前会淘汰同一容器的旧译文记录并
+  还原旧 wrapper，避免并发/重入路径（整页翻译与悬停并发、重复触发翻译、动态重扫交叠）
+  因两次译文文本不同而各插一份（用户截图的两段重复中文译文；D-229）；
 - popup 发完 `toggle:mode` 即关闭（原版 `Bd(…, true)` 100ms 后 `close()`）。
 
-> 详见 ALIGNMENT D-185 / D-187 与 `src/content/index.ts` 的 `switchMode()` /
-> `mode:changed` 分支。
+> 详见 ALIGNMENT D-185 / D-187 / D-229 与 `src/content/index.ts` 的 `switchMode()` /
+> `mode:changed` / `translatePage()` 分支。
 
 ### 2.5 超时
 
@@ -3286,7 +3289,7 @@ if (!(u && s?.props?.length && c?.length)) {
 - 文案：`free-model` ⇒ 「此功能暂不支持在免费翻译服务中使用」；
   其他 ⇒ 「此功能不支持在非 AI 翻译服务中使用」。
 - tooltip 是 `clickOnly: true`（**点击**才弹，不是 hover）。
-- **现状（v0.0.468 起，D-228）**：未配置自定义提示词但 `services:list.isAI === true` 的 AI 服务
+- **现状（v0.0.469 起，D-228/D-229）**：未配置自定义提示词但 `services:list.isAI === true` 的 AI 服务
   也展示真实专家列表（通用 / 自动 / 已安装与自定义专家 / 更多 AI 专家），选择后写服务级
   `ai-settings` 的 `assistantId`；非 AI 服务（`isAI === false`，如 Google / Bing / DeepL）
   则保持「仅通用 + 禁用 + tooltip」形态，并与「启用 AI 精翻」一起置灰不可操作。
@@ -3490,12 +3493,18 @@ if (e.state.translationArea === 'body') {
 （`additionalExcludeSelectors` 与 `excludeTags` 仍生效）。
 本项目新增 `translationArea` 承载这个口径。
 
-> ⚠️ **有意差异（2026-12-15 · ALIGNMENT D-184 / D-185）**：本项目**主扫描**仍把
-> `header` / `nav` / `[role=banner]` / `[role=navigation]` 排除（原版整页口径会
-> 插双语 wrapper，实测会把 openai.com 固定宽度顶栏撑爆、整排菜单挤出可视区）；
-> chrome 的文案改由**独立通道** `translateSiteChrome()` 处理 —— 只把译文
-> **替换**进叶子文本节点（不插 wrapper），因此菜单有译文且布局不变；
-> 页脚在整页口径**不排除**，仍照译。
+> ✅ **回到原版 1.36.5 扫描口径（2026-12-18 · ALIGNMENT D-229，取代 D-184/D-185 的
+> 独立 chrome 通道）**：
+>
+> - `main` 口径：只应用 `initialSelectorGlobalAttributes`（原版 `DQe` / `GEt`），
+>   `header` / `nav:last-of-type` / `footer:last-of-type` 打 `default-translate="no"`
+>   ⇒ 顶部菜单栏与动态下拉保持站点原样，**不强制替换成仅译文**（openai.com 实测
+>   顶栏导航在双语/仅译文两种模式下布局均正常）；
+> - `body` 口径：不额外排除 `header` / `nav`，也不手工打 `default-translate="no"`，
+>   页头 / 导航与正文一样走普通主扫描与动态重扫，由当前 `translationMode` 决定
+>   双语 wrapper 或仅译文 in-place 渲染；
+> - 已**删除**独立通道 `translateSiteChrome()`（旧实现无论模式都替换文本节点，
+>   并把 OpenAI 顶栏加宽/替换后触发站点导航折叠）；页脚在整页口径仍照译。
 
 > ✅ **出厂默认值 = `"main"`**（2026-11-24，ALIGNMENT D-019 定案）。
 > 原版默认状态：`recovery-v1.34.4-unpack/wakaru-unpack/content_main/MG.js:71`
@@ -4544,3 +4553,27 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
 - **仍存非有意差异**：弹窗文本/pointer anchor 定位与固定态跨弹窗持久、翻译中再次划词/
   外部点击语义、服务下拉 free 分组描述、并发历史 loading、文章术语面板、悬停重试注册
   时机、快捷键作用域极端组合（详见 ALIGNMENT D-221 §2）。
+
+### 页头菜单 / 悬停主题样式 / 划词弹窗 / 重复译文对齐（v0.0.469 · D-229）
+
+- **页头菜单与动态下拉**：移除 D-184/D-185 的独立 chrome 强译通道 `translateSiteChrome()`；
+  `main` 口径按原版 `initialSelectorGlobalAttributes` 排除 `header/nav/footer`（顶部菜单与
+  动态下拉保持站点原样，不再强制成仅译文）；`body` 口径不再手工打
+  `default-translate="no"`，页头/导航与正文同走普通主扫描 + 动态重扫，由当前模式决定
+  双语 wrapper / 仅译文 in-place（详情见 §「翻译范围」及 ALIGNMENT D-229）。
+- **悬停主题样式**：`translateHoverContainer()` 渲染前调用
+  `injectRuleStylesForSettings(settings)`，并在根 `imt-state` 与悬停模式不同时补齐
+  `html[imt-state]`、同步 `imt-translation-dir`（对齐原版 `xDe(e,a)` 的
+  `y_(ownerDocument,e)` + `_I(documentElement) !== mode && vd(...)`）。
+  ⇒ 未整页翻译时悬停 blockquote 等主题的 `border-left:4px` / `padding-left:12px` 立即生效。
+- **划词弹窗结构与样式**：按原版 v1.36.5 `KQe` + `LB` 重建 Shadow DOM 层级：
+  `modal > [modal-title, .selection-translation-content > [source-card, .immersive-translate-modal-body > (.selection-translation-result-scroll-region > .translation-result-container > 结果), .selection-translation-footer], resize-handle]`；
+  恢复 `.translation-result-container`、`.selection-translation-result-scroll-region.has-sentence-result`、
+  仅译文时 `.selection-translation-sentence-result-container` 与 `.selection-translation-card-layout`，
+  补齐 footer 三段栏 + `feedback-action` 三个反馈按钮（report / 赞 / 踩，带 active 状态）；
+  修复旧 DOM 把 content/footer 塞进 modal-body 导致大量 CSS 层级选择器失配的问题。
+- **重复译文根治**：`renderParagraph()` 渲染前按「`container` + `paragraph.text`」淘汰同一
+  源段落的旧 `state.renders` 记录并还原旧 wrapper（不再只依赖 `insertTranslation()` 的
+  「译文文本完全相同」去重）；`translatePage()` 在 `resolvePageLevelLanguage` await 后校验
+  `controller.signal.aborted || state.controller !== controller`，防止重复触发/服务切换时旧
+  调用继续请求渲染。⇒ 并发悬停 + 整页翻译 / 双击翻译 / 服务切换不再出现同一段落两份译文。

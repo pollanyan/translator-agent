@@ -6,6 +6,33 @@
 
 > 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
 
+## 0.0.469 — 2026-12-18
+
+**页头菜单/动态下拉、悬停主题样式、划词弹窗、重复译文深度对齐原版 v1.36.5**。
+
+- **页头菜单与动态下拉不再强制仅译文**：删除 D-184/D-185 的独立 chrome 强译通道
+  `translateSiteChrome()`；`main` 口径按原版 `initialSelectorGlobalAttributes` 排除
+  header/nav/footer（顶部菜单与动态下拉保持站点原样，OpenAI 顶栏不再被加宽/替换触发折叠）；
+  `body` 口径不再手工打 `default-translate="no"`，页头/导航与正文同走普通主扫描 + 动态重扫，
+  双语对照 / 仅译文由当前模式决定。
+- **悬停翻译跟随当前译文样式**：`translateHoverContainer()` 渲染前调用
+  `injectRuleStylesForSettings(settings)`，按悬停模式补齐 `html[imt-state]` 并同步翻译方向
+  （对齐原版 `xDe(e,a)` + `_I(documentElement) !== mode && vd(...)`）；未整页翻译时
+  blockquote 等主题样式立即生效。
+- **划词弹窗按原版结构重建**：`modal > [title, .selection-translation-content >
+  [source-card, .immersive-translate-modal-body > (.selection-translation-result-scroll-region >
+  .translation-result-container > 结果, .selection-translation-footer)], resize-handle]`；
+  恢复 `.translation-result-container`、仅译文条件类 `.selection-translation-sentence-result-container` /
+  `.selection-translation-card-layout`，补齐 footer 三段栏 + 3 个反馈按钮（report/赞/踩）。
+- **重复译文根治**：`renderParagraph()` 渲染前按「容器 + 源文本」淘汰同一源段落的旧
+  `state.renders` 记录并还原旧 wrapper；`translatePage()` 在页面语言解析 await 后校验
+  controller，防止重复触发/服务切换时旧调用继续请求渲染；并发悬停 + 整页翻译、双击翻译、
+  服务切换不再出现同一段落两份中文译文。
+- **测试/文档**：更新 `site-chrome-translation`、`site-chrome-runtime`、`mode-switch-runtime`、
+  `selection-ui`、`content-entry`、`selection` E2E，新增 `mouse-hover` 悬停主题 E2E；
+  真机 headed Edge 实测 openai.com/api 页头布局、真实鼠标划词、悬停 blockquote 主题、
+  并发去重；DESIGN / ALIGNMENT（D-229）/ HANDOFF 同步；版本号 `0.0.469`。
+
 ## 0.0.468 — 2026-12-18
 
 **AI 精翻 / AI 专家按服务 AI 能力门控，并深度整改同类「看似可用但无效」控件**。

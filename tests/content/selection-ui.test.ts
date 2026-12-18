@@ -395,6 +395,35 @@ describe('弹窗（Shadow DOM）', () => {
     assert.ok(modal!.querySelector('[data-action="toggle-pin"]'))
     assert.ok(modal!.querySelector('.selection-translation-resize-handle'))
     assert.equal(getSelectionModalElement(), modal)
+
+    // 原版 v1.36.5 弹窗 DOM 层级（`KQe`）：
+    // modal > [modal-title, selection-translation-content, resize-handle]
+    const direct = [...modal!.children].map((child) => child.className)
+    assert.match(direct[0], /immersive-translate-modal-title/)
+    assert.match(direct[1], /selection-translation-content/)
+    assert.match(direct[2], /selection-translation-resize-handle/)
+    const content = modal!.querySelector('.selection-translation-content')!
+    assert.equal(content.parentElement, modal)
+    const directChild = (parent: Element, cls: string) =>
+      [...parent.children].find((child) => child.classList.contains(cls)) ?? null
+    const source = directChild(content, 'selection-translation-source-card')
+    const body = directChild(content, 'immersive-translate-modal-body')
+    assert.ok(source, '原文卡必须是 selection-translation-content 的直接子节点')
+    assert.ok(body, 'modal-body 必须是 selection-translation-content 的直接子节点')
+    const scroll = directChild(body!, 'selection-translation-result-scroll-region')
+    assert.ok(scroll, '结果滚动区必须在 modal-body 内')
+    assert.ok(scroll!.classList.contains('has-sentence-result'))
+    assert.ok(scroll!.querySelector('.translation-result-container'))
+    assert.ok(scroll!.querySelector('.sentences-translation .selection-translation-result-card'))
+    assert.equal(
+      modal!.querySelectorAll('.selection-translation-card-layout').length,
+      0,
+      '双语模式不应加仅译文 card-layout 类',
+    )
+    const footer = directChild(body!, 'selection-translation-footer')
+    assert.ok(footer, 'footer 必须在 modal-body 内（滚动区之后）')
+    assert.equal(footer!.querySelectorAll('.feedback-action-icon').length, 3)
+    assert.equal(footer!.previousElementSibling, scroll, 'footer 应紧跟在结果滚动区之后')
   })
 
   it('单词结果：词典区（音标 + 定义 + 例句 + 上下文）', () => {
