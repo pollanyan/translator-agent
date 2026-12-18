@@ -29,7 +29,7 @@
 | 文件                                 | 定位                                                          | 状态                                               |
 | ------------------------------------ | ------------------------------------------------------------- | -------------------------------------------------- |
 | `docs/process/ALIGNMENT-ORIGINAL.md` | 差异账本：有意差异 D-_、原版 BUG 修复 F-_、未对齐项           | 活跃，仍是「差异必须登记」的判据                   |
-| `docs/process/CODE-PARITY.md`        | 原版 ↔ 本项目逐函数对照表、808 条规则字段覆盖、保真度门禁规格 | 活跃；§1「资料现状」是建档当时的快照，已加复核注记 |
+| `docs/process/CODE-PARITY.md`        | 原版 ↔ 本项目逐函数对照表、814 条规则字段覆盖、保真度门禁规格 | 活跃；§1「资料现状」是建档当时的快照，已加复核注记 |
 | `docs/process/COMPARISON.md`         | 对比测试**规范**：怎么比、比什么、算过、采集契约、夹具        | 活跃，与 `delivery/DESIGN.md` §8 配套              |
 | `docs/process/HANDOFF.md`            | 交接：现在到哪、怎么验证、还差什么；含环境踩坑表              | 活跃；头部轮次快照见文件内「最新状态指针」         |
 | `docs/process/BASELINE-HISTORY.md`   | 版本基线沿革（1.33.3 → 1.34.3 → 1.34.4）+ 旧路径映射          | 2026-11-11 由两份 DELTA 报告整合而成               |
@@ -175,17 +175,20 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 `~/translator-agent-recovery-archive/`（`recovery-v1.34.4-{unpack,functions}.tar.gz`，
 逐字节校验通过）。旧基线 v1.34.3 / v1.33.3 同样在该目录。
 
-### 6.3 入库白名单：**空**
+### 6.3 入库白名单：仅 v1.36.5 站点规则真值
 
-**`recovery-*/` 下任何文件都不入库。** 构建与门禁**直接读原版安装副本里的文件本身**：
+**`recovery-*/` 下除下述文件外均不入库**（`.gitignore` 白名单仅放行）：
 
-| 读取点                                                      | 实际读的文件                                         |
-| :---------------------------------------------------------- | :--------------------------------------------------- |
-| `scripts/build.mjs`（808 条站点规则）                       | `recovery-*-unpack/original-*/default_config.json`   |
-| `scripts/verify-config-parity.mjs`（出厂配置 / 出厂默认值） | 同上 + 同目录 `default_config.content.json`          |
-| `scripts/gen-languages-data.mjs`（语言码表 + 6 套语言名）   | `wakaru-unpack/content_main/Yi.js` + `options/lo.js` |
-| `scripts/gen-ai-lang-overrides.mjs`（langOverrides）        | `历史副本/default_config.json`                       |
-| `scripts/verify-code-parity.mjs`（原版读取列）              | `wakaru-unpack/content_main/*.js`                    |
+- `recovery-v1.36.5-unpack/original-1365/default_config.json`（814 条站点规则，573K，第三方公开配置事实数据，SPEC §A.5 例外）—— 保证 `git clone` 后 `npm run build` 可复现；
+- 其余 `recovery-*/` 文件（含旧基线与本地辅助 `default_config.content.json`）仍不入库。构建与门禁**优先读取白名单文件；旧基线文件仅作历史配置字段对账与追溯**：
+
+| 读取点                                                      | 实际读的文件                                                |
+| :---------------------------------------------------------- | :---------------------------------------------------------- |
+| `scripts/build.mjs`（814 条站点规则）                       | `recovery-v1.36.5-unpack/original-1365/default_config.json` |
+| `scripts/verify-config-parity.mjs`（出厂配置 / 出厂默认值） | 同上 + 同目录 `default_config.content.json`                 |
+| `scripts/gen-languages-data.mjs`（语言码表 + 6 套语言名）   | `wakaru-unpack/content_main/Yi.js` + `options/lo.js`        |
+| `scripts/gen-ai-lang-overrides.mjs`（langOverrides）        | `历史副本/default_config.json`                              |
+| `scripts/verify-code-parity.mjs`（原版读取列）              | `wakaru-unpack/content_main/*.js`                           |
 
 **取证目录缺失时的行为**：`build`、`verify:config` 直接**抛错并打印恢复路径**
 （`~/translator-agent-recovery-archive/`），不再「跳过比对」—— 缺证据说明工作区不完整，
@@ -193,4 +196,4 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 缺失时整组 skip（其余 3 组断言照常）。
 
 **干净克隆**：`npm ci && npm run build` 需要先恢复取证目录（见上），
-否则 build 会明确报错——这是有意的，不提供「悄悄少 808 条规则」的降级路径。
+否则 build 会明确报错——这是有意的，不提供「悄悄少 814 条规则」的降级路径。

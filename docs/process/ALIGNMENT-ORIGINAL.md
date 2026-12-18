@@ -32059,3 +32059,71 @@ UI 与相关逻辑，列出并整改所有同类问题。
 3. 异步刷新必须带请求序号/版本，否则并发旧响应覆盖新值；缓存更新必须在发出外部事件前完成。
 4. 测试必须跨入口/跨上下文验证「即时同步且未刷新页面」，并验证运行期实际读取的字段；
    只测本页保存或只做静态 DOM diff 抓不到这类缺陷。
+
+---
+
+### D-235（v0.0.475 · 2026-12-18）：遗留项收口——E2E 可信度 / v1.36.5 站点规则 / 页面语言缓存 / 报告口径
+
+**背景**：用户要求按遗留问题审计建议逐项整改。本轮只修已确认的四项，不扩展范围、不提交（待用户指示）。
+
+#### 1. E2E 旧选择器与旧存储键修复
+
+- `tests/e2e/config-ui.test.ts` 长期失效于新 Options shell：
+  - 旧 section id `#general` 等已按 D-225 改为 `mt-` 前缀（如 `#mt-general`、服务面板）；
+  - 服务编辑抽屉开启动画导致 Puppeteer `page.click` 报 `Node is either not clickable` ⇒
+    新增 `clickDom` / `clickDrawerTab`（等元素有宽高后 DOM click）；
+  - `openExtensionPage` 按目标 panel 的 sectionId 判断，若该 panel 已激活则不重复点导航
+    （保护 F-333 `#cache-clear` 已激活状态），否则点导航并轮询等待 panel 可见；
+  - F-360 后保存自定义/内置提供商要求 API 密钥、非空模型目录并测速通过 ⇒ 接入本机
+    `tests/e2e/provider-mock-server.ts`（`Bearer sk-accept-123`）走真实 `service:test`；
+  - 术语库 DOM 改为 `.term-row-input` / `.term-row-actions button` / drawer-field 文本输入，
+    按行提交并刷新断言；删除服务商新增确认框 `dialog.settings-v2-confirm-dialog`；
+  - `rule:match` 规则总数基线随第 2 项改为 **814**。
+- `tests/e2e/mouse-hover.test.ts` / `tests/e2e/toast.test.ts`：存储键 `'config'` 已过时，
+  改为单一事实源 `'immersiveTranslateConfig'`；
+  toast E2E 选择器同步到真实 DOM（`.immersive-translate-error` /
+  `#immersive-translate-modal-root` / `.immersive-translate-modal-title|btn|close` /
+  `.immersive-translate-clickable-button`）；
+  同时修掉内容脚本遗留的旧选择器 `.imt-error`（内联错误/重试清理/悬停/重扫共 5 处）——
+  改为 `[data-imt-inline-error="1"]`，修复「点重试后旧错误元素不消失/重复插入」。
+  toast E2E **6/6**、mouse-hover E2E **5/5**。
+
+#### 2. 站点规则快照迁移到 v1.36.5（808 → 814）
+
+- 新增随仓库分发的构建真值 `recovery-v1.36.5-unpack/original-1365/default_config.json`
+  （573K，`rules` 814 条 / 811 唯一 id；3 个原版重复 id 保持照搬）；
+  `.gitignore` 白名单仅放行该文件（其余 recovery 仍不入库；本地 `default_config.content.json`
+  仍被忽略，`verify:config` 配置字段对账继续用历史快照基线）。
+- `scripts/build.mjs` 站点规则源切到 v1.36.5，产物 `dist/site-rules.json` 814 条；
+  错误提示/注释同步清理。
+- `scripts/verify-config-parity.mjs`：第 4 节规则列表单独读取 v1.36.5 `rules` 校验；
+  配置字段默认值比对保持原基线（避免把 v1.36.5 `SUPPORTED_*` 字段差异混入本轮）。
+- 三份 `tests/shared/site-rules-*.test.ts` 路径改到 v1.36.5，`site-rules-realdata` 断言 814；
+  新增 6 条中的未消费字段（`mixedMode.add` / `restoreFloatBallOnRemoval` 等）按既有白名单忽略。
+
+#### 3. 页面级源语言缓存边界修复
+
+- 根因：`src/content/index.ts::resolvePageLevelLanguage()` 仅用 `state.ruleIds.join('|')` 作缓存键；
+  同一规则下 SPA 路由切换、修改 `pageLangDetectWeight` / `bodyRule.bodySelector`、
+  切换 `translationService` 时仍返回旧 Promise，页面语言不重算。
+- 修复：缓存键覆盖 `location.href` + `ruleIds` + `translationService` +
+  `generalRule.pageLangDetectWeight`（JSON）+ `bodyRule.bodySelector`。
+- 新增回归测试 `tests/entry/content-page-level-language-cache.test.ts`：
+  ① 权重平票时上报 `fr`；② 仅 pushState 路由切换（配置不变）上报重算后的 `de`；
+  ③ 仅修改权重（URL/规则/服务不变）上报 `en`。
+
+#### 4. 对比报告证据口径统一
+
+- 在报告生成模板 `tests/comparison/run.ts` 与现有两份报告头部统一标注：
+  - `COMPARISON-REPORT-SNAPSHOT.md` 为**唯一达标依据**（固定 DOM 快照 · Chrome 16/16 + Edge 16/16 = 32/32）；
+  - `COMPARISON-REPORT.md` 为常规远端页面口径（两侧独立会话 DOM 不对称，F-032/F-034），
+    **不用于达标判定**，只作回归参考。
+- 同步清理 `SPEC` §3 阶段状态（旧 5/16 结论改为历史记录，现行按快照 32/32）、
+  `DESIGN` / `SPEC` / `README` / `INDEX` / `BASELINE-HISTORY` / `CODE-PARITY` / `COMPARISON`
+  / `LEGACY-ALIGNMENT-PLAN` 中 808 / 待迁移 / 旧统计数字，统一为 814 与 191 项声明、3195 单测。
+
+#### 验证
+
+- `npm run build`（814 条）、`npm run verify:config` 全部通过、`site-rules-*` **19/19**、
+  新增页面语言缓存测试通过；`config-ui` 真浏览器 E2E **13/13**；
+- 全量 `npm test` **3195/3195**、`npm run check` 13 步通过（记录见提交前日志）。

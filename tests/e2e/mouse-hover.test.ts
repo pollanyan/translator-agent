@@ -115,8 +115,8 @@ async function setHoverRule(env: Env, rule: Record<string, unknown>): Promise<vo
   const worker = await target.worker()
   assert.ok(worker)
   const cur = (await worker.evaluate(`(async () => {
-    const r = await chrome.storage.local.get('config')
-    return (r.config && r.config.generalRule) || {}
+    const r = await chrome.storage.local.get('immersiveTranslateConfig')
+    return (r.immersiveTranslateConfig && r.immersiveTranslateConfig.generalRule) || {}
   })()`)) as Record<string, unknown>
 
   const page = await env.browser.newPage()

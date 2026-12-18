@@ -1,8 +1,9 @@
 # 对比测试报告（页面稳定化快照口径）
 
-> ⚠️ 本节是 `--snapshot` 口径：主文档响应被固定为 `tests/comparison/snapshots/<page>.html`，
+> ✅ **达标依据（唯一）**：本节是 `--snapshot` 口径，主文档响应固定为 `tests/comparison/snapshots/<page>.html`，
 > 两侧加载逐字节相同的 DOM（URL/hostname 不变）。**与常规矩阵报告分文件保存，互不覆盖**；
 > 判据、归一化、阈值仍取 DESIGN §8.5 / §8.3，未作任何调整。
+> 常规远端页面口径的 `COMPARISON-REPORT.md` 不用于达标判定（两侧独立会话 DOM 不对称，F-032/F-034）。
 
 > 由 `npm run test:comparison -- --browser=<edge|chrome> --report` 生成。
 > **每个浏览器只保留最后一次运行的矩阵**（重写而非追加）。

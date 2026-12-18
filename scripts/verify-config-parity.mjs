@@ -313,13 +313,26 @@ for (const [serviceId, fields] of Object.entries(SUPPORTED_SERVICES)) {
 // —— 4. 站点规则条数 ——
 //
 // 说明：站点规则以 JSON 数据文件随扩展打包（DESIGN §5.4）。
-// 该文件由构建脚本从 recovery-v1.35.4-unpack/ 生成，此处校验源数据条数。
+// 该文件由构建脚本从 recovery-v1.36.5-unpack/ 生成，此处校验源数据条数。
 //
 // 注：原版 `rules` 数组存在 3 个**重复 id**（windhawk / common-vtt / toonily），
 // 但它们的 `matches` 与内容各不相同 —— 是不同站点的规则撞了同一个 id。
 // 这是原版数据的既有问题，**复刻期如实照搬**（DESIGN §5.4：全部迁入，不做筛选）。
 // 故此处只记录事实，不判为失败。
-const rules = original.rules ?? []
+const rulesBaselinePath = join(
+  root,
+  'recovery-v1.36.5-unpack',
+  'original-1365',
+  'default_config.json',
+)
+if (!existsSync(rulesBaselinePath)) {
+  throw new Error(
+    `缺少 v1.36.5 站点规则基线：${rulesBaselinePath}\n` +
+      '请从备份恢复 recovery-v1.36.5-unpack/original-1365/default_config.json',
+  )
+}
+const rulesBaseline = JSON.parse(readFileSync(rulesBaselinePath, 'utf8'))
+const rules = rulesBaseline.rules ?? []
 const uniqueRuleIds = new Set(rules.map((r) => r.id))
 if (uniqueRuleIds.size !== rules.length) {
   const duplicates = [...new Set(rules.map((r) => r.id))].filter(

@@ -16,7 +16,7 @@ import { describe, it } from 'node:test'
 import { selectMatchingRules } from '../../src/shared/schema/site-rules.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const cfgPath = join(root, 'recovery-v1.35.4-unpack', 'original-1354', 'default_config.json')
+const cfgPath = join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'default_config.json')
 const available = existsSync(cfgPath)
 
 interface Rule {

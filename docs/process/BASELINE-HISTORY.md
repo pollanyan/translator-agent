@@ -15,7 +15,9 @@
 | --- | --- |
 | 复刻基线 | **Immersive Translate v1.36.5**（2026-12-16 实测商店最新；`manifest version=1.36.5`） |
 | 现行取证 | 商店 CRX 临时解包（`/tmp/orig-1364`，`manifest version=1.36.5`）+ Edge 真机 dump |
-| 历史资产 | `recovery-*-unpack/`（旧基线 808 条规则表等，仅作历史追溯；构建当前仍读取其出厂配置数据，待单独迁移） |
+| 站点规则构建真值 | `recovery-v1.36.5-unpack/original-1365/default_config.json`（**814 条**，随仓库分发；2026-12-18 从旧基线 808 条迁移） |
+| 配置字段对账基线 | 历史快照 `recovery-*-unpack/original-*/default_config.content.json`（v1.36.5 的 `SUPPORTED_*` 字段差异另案评估） |
+| 历史资产 | `recovery-*-unpack/`（旧基线 808 条规则表等，仅作历史追溯） |
 | 函数级副本 | `recovery-*-functions/` 与 v1.34.4 归档资产（历史追溯，不作为 v1.36.5 依据） |
 
 ⚠️ 2026-12-17 统一清理：文档中不再保留任何旧基线版本号；历史条目改写为「旧基线」。

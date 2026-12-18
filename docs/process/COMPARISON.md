@@ -485,21 +485,23 @@ FORCE=1 NO_SANDBOX=1 npm run test:comparison -- \
 页脚导航、主题切换、版权（原版未覆盖），3 段漏译全是 `<option>简体中文`
 回声式译文。详见 `CHANGELOG.md` 第二十三轮。
 
-**快照覆盖范围（2026-11-08 · 第二十五轮）**：初始只有 P1 / P4 两份固定 DOM，
+**快照覆盖范围（2026-11-08 · 第二十五轮，历史记录）**：初始只有 P1 / P4 两份固定 DOM，
 本轮补齐 P2 / P3（`tools/capture-page-snapshot.mjs --page=P2|P3`），四页均已
 剥离 `<script>`、单 `<body>`、带 doctype；**未重生成 P1 / P4 基准**，避免破坏
 既有采集结果的可比性。⇒ `--snapshot` 现已可覆盖 P1–P4 全部页面，但**全量
 32 组稳定化重采尚未跑完**，`docs/process/reports/COMPARISON-REPORT.md` 仍是远端口径。
+（2026-12-18 现行口径：快照口径已完成 **Chrome 16/16 + Edge 16/16 = 32/32**，
+见 `COMPARISON-REPORT-SNAPSHOT.md`；常规远端 `COMPARISON-REPORT.md` 不用于达标判定。）
 
 ---
 
 ## 9. 状态
 
-> **2026-11-11 当前状态指针**：下表是第十九轮前后的**历史状态快照**，不作为当前达标依据。
-> 最终口径见 `docs/delivery/SPEC.md` §8 DoD 状态表（第四十轮，31/32）与
-> `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`；常规远端口径的
-> `COMPARISON-REPORT.md` 历史数据已归档到 `~/translator-agent-docs-archive/`，
-> 该文件由脚本运行时在 `docs/process/reports/` 重建。
+> **2026-11-11 当前状态指针（历史）**：下表是第十九轮前后的**历史状态快照**，不作为当前达标依据。
+> 现行最终口径见 `docs/delivery/SPEC.md` 附录 A.4 与
+> `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`（**Chrome 16/16 + Edge 16/16 = 32/32**，唯一达标依据）；
+> 常规远端口径的 `COMPARISON-REPORT.md` 历史数据已归档到 `~/translator-agent-docs-archive/`，
+> 该文件由脚本运行时在 `docs/process/reports/` 重建，**不用于达标判定**。
 
 | 项 | 状态 |
 |---|---|

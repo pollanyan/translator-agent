@@ -192,7 +192,7 @@ describeE2E('toast：翻译失败 / 频控 / 重试 / 同语言（真浏览器�
       await triggerTranslate(env, 'zh-CN', 'en')
 
       const found = await page
-        .waitForSelector('.imt-error', { timeout: 30_000 })
+        .waitForSelector('.immersive-translate-error', { timeout: 30_000 })
         .then(() => true)
         .catch(() => false)
       if (!found) {
@@ -201,11 +201,15 @@ describeE2E('toast：翻译失败 / 频控 / 重试 / 同语言（真浏览器�
           wrappers: document.querySelectorAll('.immersive-translate-target-wrapper').length,
           loading: document.querySelectorAll('[data-imt-loading]').length,
         }))
-        assert.fail(`应出现 .imt-error（页面状态：${JSON.stringify(diag)}）`)
+        assert.fail(`应出现 .immersive-translate-error（页面状态：${JSON.stringify(diag)}）`)
       }
 
       const text = await page.evaluate(
-        () => document.querySelector('.imt-error')?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+        () =>
+          document
+            .querySelector('.immersive-translate-error')
+            ?.textContent?.replace(/\s+/g, ' ')
+            .trim() ?? '',
       )
       assert.match(text, /重试/)
       assert.match(text, /错误原因/)
@@ -223,8 +227,8 @@ describeE2E('toast：翻译失败 / 频控 / 重试 / 同语言（真浏览器�
       const rule = await inWorker<Record<string, unknown>>(
         env,
         `(async () => {
-        const cur = await chrome.storage.local.get('config')
-        return (cur.config && cur.config.generalRule) || {}
+        const cur = await chrome.storage.local.get('immersiveTranslateConfig')
+        return (cur.immersiveTranslateConfig && cur.immersiveTranslateConfig.generalRule) || {}
       })()`,
       )
       const ok = await setConfig(env, {
@@ -236,20 +240,20 @@ describeE2E('toast：翻译失败 / 频控 / 重试 / 同语言（真浏览器�
       await triggerTranslate(env, 'zh-CN', 'en')
 
       const found = await page
-        .waitForFunction(() => document.getElementById('imt-modal-root') !== null, {
+        .waitForFunction(() => document.getElementById('immersive-translate-modal-root') !== null, {
           timeout: 30_000,
         })
         .then(() => true)
         .catch(() => false)
-      assert.ok(found, '达阈值后应出现错误弹窗（#imt-modal-root）')
+      assert.ok(found, '达阈值后应出现错误弹窗（#immersive-translate-modal-root）')
 
       const modal = await page.evaluate(() => {
-        const sr = document.getElementById('imt-modal-root')?.shadowRoot
+        const sr = document.getElementById('immersive-translate-modal-root')?.shadowRoot
         return {
           hasShadow: !!sr,
-          title: sr?.querySelector('.imt-modal-title')?.textContent?.trim() ?? '',
-          action: sr?.querySelector('.imt-modal-action')?.textContent?.trim() ?? '',
-          hasClose: !!sr?.querySelector('.imt-modal-close'),
+          title: sr?.querySelector('.immersive-translate-modal-title')?.textContent?.trim() ?? '',
+          action: sr?.querySelector('.immersive-translate-btn')?.textContent?.trim() ?? '',
+          hasClose: !!sr?.querySelector('.immersive-translate-close'),
         }
       })
       assert.equal(modal.hasShadow, true, '弹窗必须用 Shadow DOM（原版 hEe()）')
@@ -269,7 +273,7 @@ describeE2E('toast：翻译失败 / 频控 / 重试 / 同语言（真浏览器�
       await triggerTranslate(env, 'zh-CN', 'en')
 
       const failed = await page
-        .waitForSelector('.imt-error', { timeout: 30_000 })
+        .waitForSelector('.immersive-translate-error', { timeout: 30_000 })
         .then(() => true)
         .catch(() => false)
       assert.ok(failed, '应先出现内联错误元素')
@@ -284,13 +288,20 @@ describeE2E('toast：翻译失败 / 频控 / 重试 / 同语言（真浏览器�
       )
 
       await page.evaluate(() => {
-        ;(document.querySelector('.imt-error-retry') as HTMLElement | null)?.click()
+        ;(
+          document.querySelector(
+            '.immersive-translate-error .immersive-translate-clickable-button',
+          ) as HTMLElement | null
+        )?.click()
       })
 
       const cleared = await page
-        .waitForFunction(() => document.querySelectorAll('.imt-error').length === 0, {
-          timeout: 15_000,
-        })
+        .waitForFunction(
+          () => document.querySelectorAll('.immersive-translate-error').length === 0,
+          {
+            timeout: 15_000,
+          },
+        )
         .then(() => true)
         .catch(() => false)
       assert.ok(cleared, '点重试后旧的错误元素应先被清除')
@@ -350,13 +361,15 @@ describeE2E('toast：翻译失败 / 频控 / 重试 / 同语言（真浏览器�
 
       // 先确认确实失败了（内联错误出现 ⇒ 走了失败分支、上报过 errorReporter）
       const failed = await page
-        .waitForSelector('.imt-error', { timeout: 30_000 })
+        .waitForSelector('.immersive-translate-error', { timeout: 30_000 })
         .then(() => true)
         .catch(() => false)
       assert.ok(failed, '应先出现内联错误元素（证明失败分支执行过）')
 
       // 出厂阈值 20 ⇒ 第 1~19 次都不该弹窗
-      const opened = await page.evaluate(() => document.getElementById('imt-modal-root') !== null)
+      const opened = await page.evaluate(
+        () => document.getElementById('immersive-translate-modal-root') !== null,
+      )
       assert.equal(
         opened,
         false,
@@ -378,7 +391,7 @@ describeE2E('toast：翻译失败 / 频控 / 重试 / 同语言（真浏览器�
 
       // 给一点时间让 toast 有机会出现，再断言它没有
       await page
-        .waitForFunction(() => document.querySelectorAll('.imt-error').length > 0, {
+        .waitForFunction(() => document.querySelectorAll('.immersive-translate-error').length > 0, {
           timeout: 20_000,
         })
         .catch(() => {})

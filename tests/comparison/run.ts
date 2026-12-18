@@ -635,12 +635,26 @@ async function writeReport(rows: ReportRow[], browser: string): Promise<void> {
   lines.push('')
   if (snapshotMode) {
     lines.push(
-      '> ⚠️ 本节是 `--snapshot` 口径：主文档响应被固定为 `tests/comparison/snapshots/<page>.html`，',
+      '> ✅ **达标依据（唯一）**：本节是 `--snapshot` 口径，主文档响应固定为 `tests/comparison/snapshots/<page>.html`，',
     )
     lines.push(
       '> 两侧加载逐字节相同的 DOM（URL/hostname 不变）。**与常规矩阵报告分文件保存，互不覆盖**；',
     )
     lines.push('> 判据、归一化、阈值仍取 DESIGN §8.5 / §8.3，未作任何调整。')
+    lines.push(
+      '> 常规远端页面口径的 `COMPARISON-REPORT.md` 不用于达标判定（两侧独立会话 DOM 不对称，F-032/F-034）。',
+    )
+    lines.push('')
+  } else {
+    lines.push(
+      '> ⚠️ **本文件不用于达标判定**：常规远端页面口径两侧是独立浏览器会话，DOM 可能不对称（F-032/F-034）。',
+    )
+    lines.push(
+      '> 唯一达标依据是固定 DOM 快照口径的 `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`',
+    )
+    lines.push(
+      '> （Chrome 16/16 + Edge 16/16 = 32/32；口径见 `docs/delivery/SPEC.md` §8 / 附录 A.4）。',
+    )
     lines.push('')
   }
   lines.push('> 由 `npm run test:comparison -- --browser=<edge|chrome> --report` 生成。')

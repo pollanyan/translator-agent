@@ -66,7 +66,7 @@ describe('matchUrl 的通配语义', () => {
   })
 
   it('真实出厂配置：每条纯主机+通配模式都能命中它自己推导出的域名', () => {
-    const cfgPath = join(root, 'recovery-v1.35.4-unpack', 'original-1354', 'default_config.json')
+    const cfgPath = join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'default_config.json')
     if (!existsSync(cfgPath)) return
     const cfg = JSON.parse(readFileSync(cfgPath, 'utf8')) as Record<string, unknown>
     const rules = (cfg.siteRules ?? cfg.rules ?? []) as Record<string, unknown>[]

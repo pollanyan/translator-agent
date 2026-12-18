@@ -5,14 +5,30 @@
 
 > ## ⚑ 当前状态（2026-12-18 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.474 · 2026-12-18）**：**配置联动补全 + 单一事实源收口**
+> - **最新（v0.0.475 · 2026-12-18）**：**遗留项收口（D-235）**
+>   （CHANGELOG 0.0.475、ALIGNMENT D-235）：
+>   1. `config-ui.test.ts` 修复旧 `#general` 等选择器、抽屉动画点击、F-360 保存测速 mock、
+>      术语库 DOM 与删除确认框，`rule:match` 断言 **814**；`mouse-hover` / `toast` 旧存储键
+>      `'config'` 改为 `'immersiveTranslateConfig'`，toast 错误 DOM 选择器同步真实类名，
+>      并修内容脚本 5 处旧 `.imt-error` 选择器（`[data-imt-inline-error="1"]`）；
+>      真浏览器 `config-ui` **13/13**、`mouse-hover` **5/5**、`toast` **6/6**；
+>   2. 站点规则构建真值迁至 v1.36.5 `recovery-v1.36.5-unpack/original-1365/default_config.json`
+>      （**814 条**，`.gitignore` 白名单放行该文件）；`build` / `verify:config` / `site-rules-*`
+>      测试（19/19）同步；配置字段默认值对账基线暂留历史快照；
+>   3. 修复 `resolvePageLevelLanguage()` 缓存键（URL + ruleIds + 服务 + 语言权重 + bodySelector），
+>      新增 `tests/entry/content-page-level-language-cache.test.ts` 覆盖路由切换/权重变更重算；
+>   4. 对比报告口径统一：`COMPARISON-REPORT-SNAPSHOT.md` 为唯一达标依据（32/32），
+>      `COMPARISON-REPORT.md` 不用于达标判定；报告生成模板与 SPEC/DESIGN/README/INDEX 同步；
+>   5. 全量单测 **3195/3195**，`npm run check` 13 步、`npm run build` 通过；本轮未提交，待用户指示。
+>
+> - **上一轮（v0.0.474 · 2026-12-18）**：**配置联动补全 + 单一事实源收口**
 >   （CHANGELOG 0.0.474、ALIGNMENT D-234）：
 >   1. 悬停服务双入口（翻译服务场景行 ⇄ 鼠标悬停页）读写同一 `mouseHoverTranslationService`，
 >      双向同步原生值与自绘触发器；
 >   2. Options 监听 storage config 变化 + 分区切换重读配置；Popup 监听 storage/焦点/可见性
 >      重读并重建打开抽屉；`loadGeneral()` 请求序号防并发旧快照覆盖；ConfigStore 先更新缓存；
 >   3. 新增 `getEffectiveSelectionRuleSetting()` 合并划词 base/.add；主题下拉与学习模式勾选同步；
->   4. 新增 `tests/e2e/config-linkage.test.ts` 2/2 真浏览器覆盖；全量单测 **3194/3194**；
+>   4. 新增 `tests/e2e/config-linkage.test.ts` 2/2 真浏览器覆盖；全量单测通过（当时 3194 项；现行 3195/3195）；
 >      `selection` 6/6；`npm run check` 13 步通过。
 >
 > - **上一轮（v0.0.473 · 2026-12-18）**：**去除划词赞/踩/反馈三个按钮与功能**

@@ -1,5 +1,9 @@
 # 对比测试报告
 
+> ⚠️ **本文件不用于达标判定**：常规远端页面口径两侧是独立浏览器会话，DOM 可能不对称（F-032/F-034）。
+> 唯一达标依据是固定 DOM 快照口径的 `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`
+> （Chrome 16/16 + Edge 16/16 = 32/32；口径见 `docs/delivery/SPEC.md` §8 / 附录 A.4）。
+>
 > 由 `npm run test:comparison -- --browser=<edge|chrome> --report` 生成。
 > **每个浏览器只保留最后一次运行的矩阵**（重写而非追加）。
 > 完整口径见 `docs/process/COMPARISON.md`。

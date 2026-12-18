@@ -1128,7 +1128,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   // ⚠️ 2026-12-05（真机 e2e 发现）：**成功渲染时必须摘掉遗留的内联错误元素**。
   // 此前没有任何清除逻辑 ⇒ 用户点「重试」、翻译成功后，红色的「重试 / 错误原因」
   // 会永远留在页面上（与实际状态相反）。
-  paragraph.container?.querySelector('.imt-error')?.remove()
+  paragraph.container?.querySelector('[data-imt-inline-error="1"]')?.remove()
   // 原版 `See()`（`content_main/mK_2.js:11253-11271`）按网址覆写翻译模式，
   // 调用点 `content_main/entry.js:110646-110651`：
   // `let r = See(e, e_sourceLanguage); if (r) { e = await getGlobalContext(Un(), { translationMode: r }); }`
@@ -1501,7 +1501,7 @@ async function reportStatus(): Promise<void> {
 /**
  * 在段落容器里挂一个内联错误元素（原版 `Uye()` 的位置）。
  *
- * 幂等：同一段落已有 `.imt-error` 时只更新提示文案，不重复插入
+ * 幂等：同一段落已有内联错误元素（`[data-imt-inline-error="1"]`）时先移除再重建，不重复插入
  * （原版也是替换该段的译文位，不会叠出多个）。
  *
  * 挂在容器**末尾**而非插入译文位：本项目失败时没有译文 wrapper，
@@ -1511,7 +1511,7 @@ function mountInlineError(paragraph: Paragraph, options: { onRetry?: () => void 
   const container = paragraph.container
   if (!container || !container.isConnected) return
   // 已有则**移除后重建**（注释此前写「只更新文案」但实际是 return ⇒ 文案永不更新）。
-  container.querySelector('.imt-error')?.remove()
+  container.querySelector('[data-imt-inline-error="1"]')?.remove()
   const element = createInlineError({
     message: paragraph.text.slice(0, 200),
     onRetry:
@@ -1520,7 +1520,7 @@ function mountInlineError(paragraph: Paragraph, options: { onRetry?: () => void 
         // 原版：`sendMessage({topFrame:true,forwardToSubFrames:true}, 'retryFailedParagraphs')`。
         // 本项目对应物：重跑整页翻译（失败段落自然会被重新入队）。
         // 先把**所有**遗留的错误元素清掉，避免重试期间重复展示旧状态。
-        document.querySelectorAll('.imt-error').forEach((el) => el.remove())
+        document.querySelectorAll('[data-imt-inline-error="1"]').forEach((el) => el.remove())
         errorReporter.reset()
         translatePageSafe({ toPageEnd: true })
       }),
@@ -1537,7 +1537,7 @@ function mountHoverInlineError(paragraph: Paragraph): void {
     onRetry: () => {
       if (!container.isConnected) return
       const target = root.isConnected ? root : container
-      target.querySelectorAll('.imt-error').forEach((el) => el.remove())
+      target.querySelectorAll('[data-imt-inline-error="1"]').forEach((el) => el.remove())
       target.removeAttribute('data-imt_insert_failed_reason')
       // 原版 `trigger:"serviceSwitchRetry"` / `skipPowerUserPrompt:true` 在本地无对应消费方，
       // 仅保留容器断开判断与清错误标记后重扫该悬停组。
@@ -2418,7 +2418,22 @@ async function resolvePageLevelLanguage(settings: UserSettings): Promise<string>
   if (settings.sourceLanguage && settings.sourceLanguage !== 'auto') {
     return settings.sourceLanguage
   }
-  const ruleKey = state.ruleIds.join('|')
+  // 缓存键必须覆盖页面语言检测的全部输入：URL、命中规则、翻译服务与
+  // 投票/正文容器配置；否则 SPA 路由切换或设置页变更权重后，同一 ruleIds
+  // 下仍会复用旧的页面语言结果（历史遗留问题）。
+  const generalRule = settings.generalRule as
+    | {
+        pageLangDetectWeight?: { html?: number; body?: number; tab?: number }
+        bodyRule?: { bodySelector?: string }
+      }
+    | undefined
+  const ruleKey = [
+    typeof location !== 'undefined' ? location.href : '',
+    state.ruleIds.join('|'),
+    settings.translationService ?? '',
+    JSON.stringify(generalRule?.pageLangDetectWeight ?? null),
+    String(generalRule?.bodyRule?.bodySelector ?? ''),
+  ].join('\u0001')
   if (cachedPageLevelPromise && cachedPageLevelRuleKey === ruleKey) {
     return cachedPageLevelPromise
   }
@@ -4080,7 +4095,7 @@ function restoreHoverContainer(container: HTMLElement): void {
     element.removeAttribute(TRANSLATED_PARA_ATTR)
   })
   for (const element of [root, container]) {
-    element.querySelectorAll('.imt-error').forEach((node) => node.remove())
+    element.querySelectorAll('[data-imt-inline-error="1"]').forEach((node) => node.remove())
   }
 }
 

@@ -2,7 +2,7 @@
  * 用**真实出厂配置**验证规则合并（SPEC §7.4「站点规则 / 术语库 / 配置项」一行）。
  *
  * 该行的 E2E 列为空 —— 但站点规则是**纯数据逻辑**，不需要真浏览器，
- * 真正需要的是「拿 808 条真实规则跑一遍，确认合并不炸、指令都解析对」。
+ * 真正需要的是「拿 814 条真实规则跑一遍，确认合并不炸、指令都解析对」。
  *
  * 缺 `recovery-v1.35.4-unpack/` 时整组 skip（与其它取证类测试同策）。
  */
@@ -17,7 +17,7 @@ import type { SiteRule } from '../../src/shared/schema/site-rules.ts'
 import { mergeRule, parseMergeDirective } from '../../src/shared/schema/site-rules.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const cfgPath = join(root, 'recovery-v1.35.4-unpack', 'original-1354', 'default_config.json')
+const cfgPath = join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'default_config.json')
 const available = existsSync(cfgPath)
 
 interface RealRule {
@@ -31,9 +31,9 @@ function loadRules(): RealRule[] {
 }
 
 describe('真实出厂配置的规则合并', () => {
-  it('808 条规则全部可合并，无一抛错', { skip: !available }, () => {
+  it('814 条规则全部可合并，无一抛错', { skip: !available }, () => {
     const rules = loadRules()
-    assert.equal(rules.length, 808, '出厂规则数应为 808')
+    assert.equal(rules.length, 814, '出厂规则数应为 814')
     const base = { translationArea: 'main' }
     for (const rule of rules) {
       assert.doesNotThrow(
@@ -88,7 +88,7 @@ describe('真实出厂配置的规则合并', () => {
 /**
  * 合并**结果**的正确性（不只是「不抛错」）。
  *
- * 上一组验证「808 条都能合并」，这一组验证「合并出来的值对不对」。
+ * 上一组验证「814 条都能合并」，这一组验证「合并出来的值对不对」。
  * 三种指令的真实用量（2026-12-06 统计）：
  * `.add` 对象 449 / `.add` 数组 622 / `.remove` 107。
  */

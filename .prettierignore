@@ -8,6 +8,7 @@ package-lock.json
 #（v1.34.4 两份已于 2026-12-02 归档到 ~/translator-agent-recovery-archive/）
 recovery-v1.35.4-unpack/
 recovery-v1.35.4-functions/
+recovery-v1.36.5-unpack/
 .cache/
 
 # 测试夹具（--snapshot 固定 DOM，两侧逐字节相同）与采集产物

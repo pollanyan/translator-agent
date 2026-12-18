@@ -63,6 +63,14 @@ recovery-v1.35.4-unpack/original-1354/*
 !recovery-v1.35.4-unpack/original-1354/default_config.json
 recovery-v1.35.4-functions/*
 
+# v1.36.5 基线：站点规则/出厂配置真值随仓库分发（同 v1.35.4 口径，仅放行构建/校验必需 JSON）。
+recovery-v1.36.5-unpack/*
+!recovery-v1.36.5-unpack/
+recovery-v1.36.5-unpack/*
+!recovery-v1.36.5-unpack/original-1365/
+recovery-v1.36.5-unpack/original-1365/*
+!recovery-v1.36.5-unpack/original-1365/default_config.json
+
 # WorkBuddy 工作区记忆/项目数据（本机私有，不入库）
 .workbuddy/
 tools/.fixture/

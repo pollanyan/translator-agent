@@ -661,7 +661,7 @@ return { text: result.map((c) => c.translations[0].text), from, to }
 > **服务端运行时配置与内置配置的服务定义部分逐字段相同**
 > （2026-11-01 实拉 `https://config.immersivetranslate.com/default_config.json` 比对：
 > google / bing / deepl / openai / claude / gemini 六个服务全字段一致）。
-> 差异只在**站点规则**（服务端下发版 vs 内置 808 条，条数随版本变化）→ ALIGNMENT E-002 不涉及请求形态。
+> 差异只在**站点规则**（服务端下发版 vs 内置 814 条，条数随版本变化）→ ALIGNMENT E-002 不涉及请求形态。
 > ⇒ 直接用上表的**内置配置**即可，不要另设「运行时覆盖」。
 
 - **多段落分隔符固定为 `%%`**（SPEC §4.4，与原版一致）
@@ -1087,10 +1087,12 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 
 ## 5. 站点规则
 
+**现行构建真值（v1.36.5）**：`recovery-v1.36.5-unpack/original-1365/default_config.json` → `rules` **814 条**（811 个唯一 id，含 `windhawk` / `common-vtt` / `toonily` 3 条重复 id；新增 6 条，新增字段含 `mixedMode.add` / `restoreFloatBallOnRemoval` 等本项目未消费字段），随仓库分发；
+`scripts/build.mjs` 从该文件生成 `dist/site-rules.json`；`verify:config` 按 814 条校验。
+
 **历史证据（v1.34.4）**：`recovery-v1.34.4-unpack/original-default-config.json` → `rules`（798 唯一 id，数组 801 条，含 3 条重复 id）；下方字段分布为 1.34.4 统计。
 
-**历史快照（旧基线，非 v1.36.5 出厂值，待迁移）**：`recovery-*-unpack/original-*/default_config.json` → `rules` **808 条**（据当时记录新增 7 / 变更 49，含 3 条重复 id），
-`scripts/build.mjs` 已改为从该文件生成 `dist/site-rules.json`；`verify:config` 按 808 条校验。
+**历史快照（旧基线，仅作追溯）**：`recovery-*-unpack/original-*/default_config.json` → `rules` **808 条**（新增 7 / 变更 49，含 3 条重复 id），已由 v1.36.5 的 814 条基线取代。
 
 ### 5.1 数据结构
 
@@ -1140,8 +1142,7 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 `add_v.[1.34.1]` 表示 v1.34.1 起生效。
 
 ⚠️ **比较的版本是原版基线 `1.34.4`**，不是本项目的包版本 ——
-规则来自历史快照（旧基线 `recovery-*-unpack/original-*/default_config.json` 的 808 条规则；更早 v1.34.4 为 798 条），门槛按当时的版本判定
-（`src/shared/schema/site-rules.ts` → `BASELINE_VERSION`）。
+规则来自 v1.36.5 出厂真值（`recovery-v1.36.5-unpack/original-1365/default_config.json` 的 814 条规则；历史快照 808 条、v1.34.4 798 条），门槛按 `BASELINE_VERSION`（当前 `1.34.4`）判定。
 例：github 规则的 `enableRichTranslate: false` +
 `enableRichTranslate.add_v.[1.12.1]: true` 在 v1.34.4 上生效
 （合并后是数组 `[true]`，**真值**）→ 该站走 **HTML 形态**。
@@ -1161,14 +1162,11 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 
 ### 5.4 迁移口径
 
-**迁移条数**：原版 **808 条**全部迁入 `src/shared/schema/site-rules.ts` 的数据文件
-（构建输入 `recovery-*-unpack/original-*/default_config.json` 的 `siteRules`，
+**迁移条数**：原版 **814 条**全部迁入 `src/shared/schema/site-rules.ts` 的数据文件
+（构建输入 `recovery-v1.36.5-unpack/original-1365/default_config.json` 的 `rules`，
 随仓库分发，见 SPEC §A.5）。
 
-> ⚠️ 2026-12-06（F-278）：此前写「798 条」—— 那是 **v1.34.4** 的值
-> （798 唯一 id / 数组 801 条）。基线升到 旧基线后实际是 **808 条**，
-> 本章其余小节（§10.1.3、§5.3）都已写 808，只有这里漏改。
-> 旧基线数字见下方「历史证据（v1.34.4）」段，那处**标注了版本**，保留原样。
+> 版本沿革：v1.34.4 = 798 条 → 旧基线 = 808 条 → **v1.36.5 = 814 条**（当前构建基线）。
 
 **筛选口径**：**全部迁移，不做筛选**。理由：
 
@@ -1217,7 +1215,7 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 | `translationArea === "body"`（整页口径）                             | `document.body`，**不收敛**                     |
 
 - 证据：`recovery-*-unpack/original-*/default_config.json` → `rules[].bodyRule.add`
-  （808 条里 20 条，含维基 / BBC / Reuters / CNN / ScienceDirect 等）；
+  （814 条里 20 条，含维基 / BBC / Reuters / CNN / ScienceDirect 等）；
   原版 `Vce()` `entry.js:18849`、`jce()` `entry.js:18863-18941`、
   `translateTheMainPage()` `entry.js:111119`、`bodyIsRoot` `entry.js:18921`。
 - **整页口径不收敛的依据**（ALIGNMENT D-019 实采）：整页口径下原版也译
@@ -1228,7 +1226,7 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 
 > **实现口径**：站点规则以 **JSON 数据文件**形式随扩展打包
 > （`dist/site-rules.json`，由 `scripts/build.mjs` 从
-> `recovery-*-unpack/original-*/default_config.json` 生成，808 条），
+> `recovery-v1.36.5-unpack/original-1365/default_config.json` 生成，814 条），
 > **不打进 JS 源码字符串**，避免 500KB+ 的 bundle。
 
 ---
@@ -1772,7 +1770,7 @@ UI 降级为「从内置清单选择」（§7.4 末）。
 > 是**顶层键**而非 `generalRule` 键，归类见 §10.1.1。
 > `isEbookBuilder` 是**站点规则 id**（非配置键），见 §5。
 
-#### 10.1.3 `rules`（808 条站点规则）
+#### 10.1.3 `rules`（814 条站点规则）
 
 见 §5.4：全部迁入，字段级处理登记在 §5.4 的「本项目消费的规则字段」表；
 其余字段**显式忽略**。
@@ -1788,7 +1786,7 @@ UI 降级为「从内置清单选择」（§7.4 末）。
 | 顶层默认值           | 逐键比对 `default_config.json` 与实现的默认配置                                                                                                              | `顶层字段 X: 原版=<v> 实现=<v>`                                   |
 | `generalRule` 默认值 | 逐键比对（只比对 §10.1.2「支持」的字段）                                                                                                                     | `generalRule.X: 原版=<v> 实现=<v>`                                |
 | 服务定义             | 6 类服务的关键字段（`requestTimeout` / `limit` / `concurrencyLimit` / `maxTextGroupLengthPerRequest` / `enableRichTranslate` / `placeholderDelimiters`）比对 | `服务 <id>.<field>: 原版=<v> 实现=<v>`                            |
-| 站点规则条数         | 实现内规则数 == **808**（构建历史快照（旧基线，非 v1.36.5 出厂值）；此前写的 798 是 v1.34.4 的值，见 §10.1.3 F-278 更正）                                    | `站点规则条数: 原版=808 实现=<n>`                                 |
+| 站点规则条数         | 实现内规则数 == **814**（v1.36.5 出厂 `rules`；历史值 808 / 798 仅追溯）                                                                                     | `站点规则条数: 原版=814 实现=<n>`                                 |
 | 站点规则内容         | 每条规则的关键字段逐条比对（id + matches + 消费字段）                                                                                                        | `规则 <id>.<field>: ...`                                          |
 | 系统提示词           | **字节级**比对 `systemPrompt` / `multipleSystemPrompt` / `prompt` / `multiplePrompt` / `subtitlePrompt`                                                      | `提示词 <字段>: 字节级不一致（原版 <len> 字节，实现 <len> 字节）` |
 | 占位符全集           | 扫描实现内所有提示词，出现的占位符集合 ⊆ 原版集合                                                                                                            | `占位符 <name>: 原版无此占位符`                                   |
@@ -3289,7 +3287,7 @@ if (!(u && s?.props?.length && c?.length)) {
 - 文案：`free-model` ⇒ 「此功能暂不支持在免费翻译服务中使用」；
   其他 ⇒ 「此功能不支持在非 AI 翻译服务中使用」。
 - tooltip 是 `clickOnly: true`（**点击**才弹，不是 hover）。
-- **现状（v0.0.474 起，D-228/D-229/D-230/D-231/D-232/D-233/D-234）**：未配置自定义提示词但 `services:list.isAI === true` 的 AI 服务
+- **现状（v0.0.475 起，D-228/D-229/D-230/D-231/D-232/D-233/D-234/D-235）**：未配置自定义提示词但 `services:list.isAI === true` 的 AI 服务
   也展示真实专家列表（通用 / 自动 / 已安装与自定义专家 / 更多 AI 专家），选择后写服务级
   `ai-settings` 的 `assistantId`；非 AI 服务（`isAI === false`，如 Google / Bing / DeepL）
   则保持「仅通用 + 禁用 + tooltip」形态，并与「启用 AI 精翻」一起置灰不可操作。
@@ -3393,7 +3391,7 @@ div.tooltip-container                       position:relative; pointerEvents:all
 | 功能按钮（鼠标悬停 / 划词翻译） | —                                                                                        | **不用 tooltip**，只有 `title`（`u0e()` `:98905`）                                                            |
 
 **站点建议模式**：双语切换文案的「当前网站建议使用 X」来自 `ctx.rule.translationMode`
-（合并后的站点规则，`:103232`）。出厂 808 条规则里只有 `pdf` / `mfacebook` 设它
+（合并后的站点规则，`:103232`）。出厂 814 条规则里只有 `pdf` / `mfacebook` 设它
 （`translation`）⇒ 其余站点走「当前为双语对照 / 仅译文」分支。
 
 **两条实现约束**（实测踩过）：

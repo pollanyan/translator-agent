@@ -6,6 +6,29 @@
 
 > 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
 
+## 0.0.475 — 2026-12-18
+
+**遗留项收口：E2E 可信度 / v1.36.5 站点规则 / 页面语言缓存 / 报告证据口径（D-235）**。
+
+- **E2E 旧选择器与旧存储键修复**：
+  - `tests/e2e/config-ui.test.ts` 适配 `mt-` 前缀 selector、抽屉动画 DOM click、已激活 panel 不重复导航、
+    确认框、F-360 保存前测速（接入本地 `provider-mock-server`）、术语库新 DOM；`rule:match` 断言 814；
+  - `tests/e2e/mouse-hover.test.ts` / `toast.test.ts` 存储键 `'config'` → `'immersiveTranslateConfig'`；
+    toast E2E 选择器同步真实错误 DOM（`.immersive-translate-error` / `#immersive-translate-modal-root` 等），
+    并修复内容脚本 5 处旧 `.imt-error` 选择器（改用 `[data-imt-inline-error="1"]`，点重试后旧错误元素正确消失）；
+    `toast` 6/6、`mouse-hover` 5/5。
+- **站点规则迁移到 v1.36.5（808 → 814）**：新增随仓库分发的
+  `recovery-v1.36.5-unpack/original-1365/default_config.json`（`.gitignore` 仅放行此文件）；
+  `scripts/build.mjs`、`scripts/verify-config-parity.mjs` 与三份 `site-rules-*` 测试同步基线。
+- **页面级源语言缓存修复**：`resolvePageLevelLanguage()` 缓存键补齐 URL / `ruleIds` /
+  `translationService` / `pageLangDetectWeight` / `bodyRule.bodySelector`，避免同规则下改权重或
+  SPA 切路由复用旧页面语言；新增 `tests/entry/content-page-level-language-cache.test.ts` 回归测试。
+- **对比报告口径统一**：`COMPARISON-REPORT-SNAPSHOT.md` 明确为唯一达标依据（32/32），
+  `COMPARISON-REPORT.md` 明确为远端页面口径、不用于达标判定；同步报告生成模板与 SPEC/DESIGN/
+  README/INDEX 等文档统计（814 条规则、191 项配置声明、3195 单测）。
+- **验证**：`config-ui` E2E **13/13**、`site-rules-*` **19/19**、`verify:config` 通过、`build` 814 条；
+  全量单测 3195/3195、`npm run check` 13 步见提交前记录。
+
 ## 0.0.474 — 2026-12-18
 
 **配置联动补全 + 单一事实源收口（D-234）**。

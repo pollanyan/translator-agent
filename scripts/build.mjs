@@ -79,21 +79,21 @@ async function readManifest() {
 /**
  * 生成站点规则数据文件。
  *
- * 证据：recovery-v1.35.4-unpack/original-default-config.json → `rules`（808 条）
+ * 证据：recovery-v1.36.5-unpack/original-1365/default_config.json → `rules`（814 条）
  * 新增字段 `paragraphGroupingRules` 出厂空、仅 2 条规则用，无消费点 ⇒ 不进消费清单
  * 口径：docs/delivery/DESIGN.md §5.4 —— 全部迁入，不做筛选；作为 **JSON 数据文件**
  * 随扩展打包，不打进 JS 源码字符串（否则 bundle 会大 500KB+）。
  */
 async function writeSiteRules() {
-  const source = join(root, 'recovery-v1.35.4-unpack', 'original-1354', 'default_config.json')
+  const source = join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'default_config.json')
   if (!existsSync(source)) {
-    // ⚠️ 该文件是原版安装副本里的出厂配置（`recovery-v1.35.4-unpack/` 不入库，
-    //   属本机必备取证资产，见 docs/INDEX.md §6.2）。缺失只可能是
-    //   「取证目录被删 / 备份未恢复」—— 静默跳过会产出**没有 808 条站点规则**
-    //   的扩展（功能残缺但不报错），属于最坏的失败形态 ⇒ 直接硬失败。
+    // ⚠️ 该文件是原版 v1.36.5 安装副本里的出厂配置（`recovery-v1.36.5-unpack/`
+    //   不入库，属本机必备取证资产，见 docs/INDEX.md §6.2）。缺失只可能是
+    //   「取证目录被删 / 备份未恢复」—— 静默跳过会产出**没有站点规则**的
+    //   扩展（功能残缺但不报错），属于最坏的失败形态 ⇒ 直接硬失败。
     throw new Error(
       `[build] 缺少构建输入 ${source}\n` +
-        '取证目录 recovery-v1.35.4-unpack/ 是本机必备资产（不入库），请从备份恢复：\n' +
+        '取证目录 recovery-v1.36.5-unpack/ 是本机必备资产（不入库），请从备份恢复：\n' +
         '  ~/translator-agent-recovery-archive/',
     )
   }

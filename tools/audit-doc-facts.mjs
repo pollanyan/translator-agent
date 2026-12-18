@@ -15,7 +15,7 @@
  *
  * | 维度 | 判据 |
  * |---|---|
- * | A 规则条数 | 文档里的「N 条站点规则」必须等于 `default_config.json` 的 `siteRules.length` |
+ * | A 规则条数 | 文档里的「N 条站点规则」必须等于 v1.36.5 `default_config.json` 的 `rules.length` |
  * | B 门禁步数 | 文档里的「N 步门禁」必须等于 `package.json` 的 `check` 脚本 `&&` 段数 |
  * | C 版本一致 | 文档里出现的 `v0.0.N` 若紧跟「当前」字样，必须是 package.json 版本 |
  * | D 文件引用 | 反引号里的 `src|tests|tools|scripts|public/…` 路径必须存在（允许带 `:行号`/`::函数名`） |
@@ -60,7 +60,7 @@ const fileLineCounts = new Map()
 
 // ───────────────────────── 事实源 ─────────────────────────
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const cfgPath = join(root, 'recovery-v1.35.4-unpack', 'original-1354', 'default_config.json')
+const cfgPath = join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'default_config.json')
 const RULE_COUNT = existsSync(cfgPath)
   ? (JSON.parse(readFileSync(cfgPath, 'utf8')).rules ?? []).length
   : null
