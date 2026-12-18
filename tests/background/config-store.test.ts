@@ -378,3 +378,40 @@ describe('恢复损坏的历史快照（F-313）', () => {
     assert.equal(restored?.translationMode, 'translation', '正常快照应能恢复')
   })
 })
+
+describe('replaceSettings（导入配置 replace 语义，D-219）', () => {
+  it('全量覆盖：旧配置里 looseObject 残留键被移除，并压入 import 历史', async () => {
+    const { area } = makeArea()
+    const store = new ConfigStore(area)
+    // 手工写入一份带未知键的旧配置，模拟 looseObject 残留
+    await area.set({
+      [STORAGE_KEYS.config]: {
+        targetLanguage: 'ja',
+        translationMode: 'translation',
+        staleUnknownKey: 'old',
+      },
+    })
+    const replaced = await store.replaceSettings({ targetLanguage: 'fr' })
+    assert.equal(replaced.targetLanguage, 'fr')
+    assert.equal(replaced.translationMode, 'dual', '缺省字段回落 schema 默认值')
+    assert.equal(
+      'staleUnknownKey' in (await store.getSettings()).settings,
+      false,
+      '旧未知键不应残留',
+    )
+    const history = await store.listHistory()
+    assert.equal(history[0]?.reason, 'import')
+    assert.equal(typeof history[0]?.updatedAt, 'number')
+    assert.equal(history[0]?.config.targetLanguage, 'ja', '历史快照应保存被替换前的配置')
+  })
+
+  it('校验失败时抛错、不写入且不产生历史快照', async () => {
+    const { area } = makeArea()
+    const store = new ConfigStore(area)
+    await store.setSettings({ targetLanguage: 'ja' })
+    const historyBefore = await store.listHistory()
+    await assert.rejects(() => store.replaceSettings({ translationMode: 99999 }), /校验|invalid/i)
+    assert.equal((await store.getSettings()).settings.targetLanguage, 'ja')
+    assert.equal((await store.listHistory()).length, historyBefore.length)
+  })
+})

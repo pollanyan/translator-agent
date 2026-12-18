@@ -72,13 +72,17 @@ describe('设置页 · 长段落自动换行', () => {
     assert.equal(input.getAttribute('role'), 'switch')
     const row = input.closest('.row')
     // ⚠️ 2026-11-29（D-033）：改用原版 **v2 modern 页**的词条
-    // （`settingsV2.webpage.enableLineBreak` = 「长段落自动换行」，
-    //  描述 `settingsV2.webpage.enableLineBreakDescription`
-    //  = 「在句末插入换行，提升长篇内容的阅读节奏」）
-    // —— 我们此前用的是 legacy 页的 `enableLineBreak`
-    // =「开启长段落自动换行」+ legacy 描述。
+    // （`settingsV2.webpage.enableLineBreak` = 「长段落自动换行」）。
+    // ⚠️ 2026-12-16（D-192）：原版 1.36.5 开关行只有 `strong` 标题、**无描述**；
+    // 描述 `settingsV2.webpage.enableLineBreakDescription`
+    // =「在句末插入换行，提升长篇内容的阅读节奏」在**条件数字行**
+    // `advanced.line-break-max-characters` 上（`options_v2.js` 真机取证）。
     assert.ok(row?.querySelector('label')?.textContent?.includes('长段落自动换行'))
-    assert.ok(row?.querySelector('.hint')?.textContent?.includes('在句末插入换行'))
+    assert.equal(row?.querySelector('.hint'), null, '开关行不应再有描述')
+    const countRow = document.querySelector(
+      '[data-settings-target="advanced.line-break-max-characters"]',
+    )
+    assert.ok(countRow?.querySelector('.hint')?.textContent?.includes('在句末插入换行'))
   })
 
   it('默认关闭（出厂 lineBreakMaxTextCount = 0）', () => {

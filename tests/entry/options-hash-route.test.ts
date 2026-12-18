@@ -51,7 +51,7 @@ after(() => {
 describe('hash 深链（#services）', () => {
   it('定位到翻译服务分区（services）并高亮', () => {
     // 2026-11-14：分区 id 改用**原版 hash 名**（general/services/ai/terms/shortcuts）
-    const target = document.getElementById('services')
+    const target = document.getElementById('mt-services')
     assert.ok(target, '应有 services 分区')
     assert.ok(target!.classList.contains('config-hit'), '目标分区应高亮')
   })

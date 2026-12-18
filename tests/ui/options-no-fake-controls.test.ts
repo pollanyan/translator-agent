@@ -87,9 +87,10 @@ describe('options 页不摆假控件', () => {
     )
   })
 
-  it('「智能提取术语」相关控件全部禁用（本仓无该子系统，F-159）', () => {
+  it('「智能提取术语」三控件已接通运行时（不再禁用）', () => {
     const html = readFileSync(join(root, 'public', 'options.html'), 'utf8')
-    // 这三个都是「文章级术语提取」子系统的入口，本仓没有实现
+    const content = readFileSync(join(root, 'src', 'content', 'index.ts'), 'utf8')
+    const schema = readFileSync(join(root, 'src', 'shared', 'schema', 'user-settings.ts'), 'utf8')
     for (const id of [
       'p-terms-extraction',
       'p-terms-extraction-results',
@@ -98,7 +99,12 @@ describe('options 页不摆假控件', () => {
       const re = new RegExp(`<(?:button|input)\\b[^>]*\\bid="${id}"[^>]*>`, 's')
       const tag = re.exec(html)?.[0]
       assert.ok(tag, `应有 #${id}`)
-      assert.ok(/\bdisabled\b/.test(tag), `#${id} 必须 disabled —— 否则是点了没反应的假控件`)
+      assert.ok(!/\bdisabled\b/.test(tag), `#${id} 不应再禁用（已接运行时）`)
     }
+    // 消费端必须真实存在：提取链路 + 网站过滤 + 结果高亮开关。
+    assert.match(content, /extractArticleTerms/)
+    assert.match(content, /shouldExtractArticleTerms/)
+    assert.match(content, /showArticleTerminologyExtractionResults/)
+    assert.match(schema, /articleTerminologyMatches/)
   })
 })

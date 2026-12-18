@@ -20,6 +20,8 @@
  * | C 版本一致 | 文档里出现的 `v0.0.N` 若紧跟「当前」字样，必须是 package.json 版本 |
  * | D 文件引用 | 反引号里的 `src|tests|tools|scripts|public/…` 路径必须存在（允许带 `:行号`/`::函数名`） |
  * | D2 行号未越界 | `src/….ts:123` 形式的行号必须 ≤ 文件总行数（越界 = 行号已漂移，读者跳过去会落在无关代码上） |
+ * | F 文案键数 | 文档里的「N 个文案键 / N 个 UI 键」必须等于 `tools/i18n-source.json` 的键数 |
+ * | G 文案总条数 | 「中 / 英两套 = N 条文案」的 N 必须是文案键数的 2 倍 |
  *
  * ## 白名单
  *
@@ -40,6 +42,7 @@ const DOCS = [
   'docs/delivery/DESIGN.md',
   'README.md',
   'CONTRIBUTING.md',
+  'docs/INDEX.md',
   // ⚠️ 2026-12-06（F-280）：HANDOFF 顶部「当前状态」是 CLAUDE.md 明文要求
   //   必须反映当前版本的段落。此前它停在 0.0.240（差 64 个版本），
   //   却没有门禁能发现。纳入本审计的版本维度（C）即可自动抓。
@@ -63,8 +66,22 @@ const RULE_COUNT = existsSync(cfgPath)
   : null
 const CHECK_STEPS = pkg.scripts.check.split('&&').length
 const VERSION = pkg.version
+/**
+ * 文案键数（F/G 维）。
+ *
+ * ⚠️ 2026-12-15 新增：`npm run verify:i18n` 早已输出「22 语言 × 660 UI 键」，
+ * 但文档里的「635 个文案键」**挂了很久没人发现** —— 因为 audit 不查这一项。
+ * 事实源用 `tools/i18n-source.json`（`verify:i18n` 的 source 就是这个文件）。
+ */
+const I18N_SOURCE = join(root, 'tools', 'i18n-source.json')
+const I18N_KEY_COUNT = existsSync(I18N_SOURCE)
+  ? Object.keys(JSON.parse(readFileSync(I18N_SOURCE, 'utf8'))).length
+  : null
 
-console.log(`事实源：规则 ${RULE_COUNT} 条 · check ${CHECK_STEPS} 步 · 版本 v${VERSION}`)
+console.log(
+  `事实源：规则 ${RULE_COUNT} 条 · check ${CHECK_STEPS} 步 · 版本 v${VERSION}` +
+    (I18N_KEY_COUNT === null ? '' : ` · 文案键 ${I18N_KEY_COUNT}`),
+)
 
 // ───────────────────────── 逐文档检查 ─────────────────────────
 for (const rel of DOCS) {
@@ -179,6 +196,29 @@ for (const rel of DOCS) {
         )
       }
     }
+
+    // F 文案键数（`**660** 个文案键` / `660 个 UI 键`）
+    if (I18N_KEY_COUNT !== null) {
+      for (const m of line.matchAll(/(\d{3,4})\**\s*个\s*\**\s*(?:UI\s*)?文案键/g)) {
+        const n = Number(m[1])
+        if (n !== I18N_KEY_COUNT) {
+          report('F', `${rel}:${i + 1} 声称 ${n} 个文案键，实际 ${I18N_KEY_COUNT}`)
+        }
+      }
+      // G 文案条数：`中英各 N 条` = 单语；`中 / 英两套 = N 条` 与 `= N 条文案` = 合计
+      for (const m of line.matchAll(/中英各\s*(\d{3,4})\s*条/g)) {
+        const n = Number(m[1])
+        if (n !== I18N_KEY_COUNT) {
+          report('G', `${rel}:${i + 1} 声称单语 ${n} 条文案，实际 ${I18N_KEY_COUNT}`)
+        }
+      }
+      for (const m of line.matchAll(/(?:中\s*[/／]\s*英两套\s*=|=\s*)(\d{3,4})\s*条文案/g)) {
+        const n = Number(m[1])
+        if (n !== I18N_KEY_COUNT * 2) {
+          report('G', `${rel}:${i + 1} 声称 ${n} 条文案（中英合计），实际 ${I18N_KEY_COUNT * 2}`)
+        }
+      }
+    }
   })
 }
 
@@ -228,7 +268,9 @@ for (const rel of DOCS) {
 
 // ───────────────────────── 汇总 ─────────────────────────
 if (problems.length === 0) {
-  console.log('\n✅ 文档事实与代码一致（规则数 / 门禁步数 / 当前版本 / 文件引用 / 行号未越界）')
+  console.log(
+    '\n✅ 文档事实与代码一致（规则数 / 门禁步数 / 当前版本 / 文件引用 / 行号未越界 / 文案键数）',
+  )
   process.exit(0)
 }
 console.log(`\n❌ 发现 ${problems.length} 处不一致：`)

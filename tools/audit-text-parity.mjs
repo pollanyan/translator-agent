@@ -76,20 +76,37 @@ const uiText = collect(join(root, 'src'), /\.(ts)$/) + collect(join(root, 'publi
 const referenced = new Set()
 for (const m of uiText.matchAll(/(ui_[0-9a-f]{8})/g)) referenced.add(m[1])
 
+/**
+ * 有意差异（key → 理由）：
+ * 原版这些文案描述的是**云端账户同步**；本项目按 SPEC §3.2 不提供登录/会员/远端同步，
+ * 文案保留本插件的本地语义 ⇒ 不要求与原版逐字一致，但保留映射关系便于对照。
+ */
+const INTENTIONAL_DIFFS = {
+  ui_dc9e7309: '重置确认：本项目不支持登录/账户同步，去掉「覆盖账户配置」提示',
+  ui_35d8ddfd: '重置设置页描述：本项目不支持账户同步策略，改为清理本地缓存',
+  ui_4ca29063: '重置警告：本项目不支持账户云端配置，去掉覆盖云端配置表述',
+  ui_24722b0e: '快捷键「页面与字幕」标题：本项目不支持视频字幕（SPEC §3.2），改为「页面翻译」',
+}
+
 const problems = []
 let compared = 0
+let intentional = 0
 for (const key of referenced) {
   const origKey = mapping[key]
   if (!origKey) continue // 自创文案，不比对
   const a = ours[key]?.message
   const b = original[origKey]
   if (typeof a !== 'string' || typeof b !== 'string') continue
+  if (INTENTIONAL_DIFFS[key]) {
+    intentional += 1
+    continue
+  }
   compared += 1
   if (a !== b) problems.push({ key, origKey, ours: a, original: b })
 }
 
 console.log(
-  `[audit:text-parity] 引用 ${referenced.size} 个键 · 有原版映射 ${compared} 条 · 不一致 ${problems.length} 条`,
+  `[audit:text-parity] 引用 ${referenced.size} 个键 · 有原版映射 ${compared} 条 · 有意差异 ${intentional} 条 · 不一致 ${problems.length} 条`,
 )
 for (const p of problems.slice(0, 20)) {
   console.log(`  ❌ ${p.origKey}`)

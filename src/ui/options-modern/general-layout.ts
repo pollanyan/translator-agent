@@ -37,7 +37,9 @@
  */
 
 import { createSettingsSelect } from '../components/settings-select.ts'
+import { enhanceServiceSelect } from '../components/service-select.ts'
 import { t } from '../i18n.ts'
+import { formatShortcut } from '../../shared/shortcut.ts'
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
 /** 卡片键 → 原版 section 的标题与 class。 */
@@ -242,13 +244,20 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
   const hasSwitch = rowClass?.includes('webpage-row')
     ? row.querySelector(':scope > input[type="checkbox"]') !== null
     : false
+  // ⚠️ 原版网页区只有**开关行**是 `<label class="settings-v2-webpage-row settings-v2-switch-setting">`；
+  // 下拉行 / 数字行都是 `<div class="settings-v2-webpage-row">`（下拉行还带
+  // `settings-v2-compact-select-row`，`options-v2-webpage.css` 的移动端规则依赖它）。
+  const hasSelect =
+    isWebpageRow &&
+    row.querySelector(':scope > select, :scope > .field > select, :scope > .settings-v2-select') !==
+      null
   const modernRow = createEl(
-    isWebpageRow ? 'label' : 'div',
+    hasSwitch ? 'label' : 'div',
     // 原版数字行 = `webpage-row number-setting-row`（`options-v2-webpage.css:4`），
     // 不是 `general-row` —— copy 要用网页区的裸 `<span>`（gap 2，行高 41）。
     isNumberRow
       ? `${rowClass ?? 'settings-v2-general-row'} settings-v2-number-setting-row`
-      : `${rowClass ?? 'settings-v2-general-row'}${hasSwitch ? ' settings-v2-switch-setting' : ''}`,
+      : `${rowClass ?? 'settings-v2-general-row'}${hasSwitch ? ' settings-v2-switch-setting' : ''}${hasSelect ? ' settings-v2-compact-select-row' : ''}`,
   )
   if (row.hidden) modernRow.hidden = true
   // ⚠️ 2026-12-08（F-334）：**必须保留 `row.id`**。
@@ -281,7 +290,10 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
   //   （`c("section",{…,tabIndex:-1})` / `c("label",{…,tabIndex:-1})`），
   //   而 `En()` 的 `focus()` 只对可聚焦元素有效。重建行时掉了这个属性
   //   ⇒ 搜索跳过去后高亮有了但**焦点没落**（实测 `activeElement` 仍是 `BODY`）。
-  modernRow.tabIndex = -1
+  // 例外：v1.36.5 原版快捷键页「按住按键翻译」行（`shortcut-setting`，无
+  // `data-settings-target`）是 `div.settings-v2-shortcut-setting`，**不带**
+  // `tabindex`（真机 dump 无该属性）⇒ 不补，避免多出可聚焦点。
+  if (!rowClass?.includes('shortcut-setting')) modernRow.tabIndex = -1
   // F-149：快捷键行的两个判定要在 copy 块**之外**也可见（右侧控件分支要用）。
   const isShortcut = rowClass?.includes('shortcut-row') ?? false
   const hasManagedHint =
@@ -418,7 +430,7 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
               //  settings-v2-action--compact settings-v2-shortcut-browser-link`
               // （真机 dump `options-modern.html#shortcuts`）。
               'settings-v2-action settings-v2-action--text settings-v2-action--compact settings-v2-shortcut-browser-link',
-              '',
+              t('ui_bc2d64ac'),
             )
             btn.type = 'button'
             btn.dataset.shortcutsLink = ''
@@ -459,6 +471,17 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
         }
       }
       const select = node.tagName === 'SELECT' ? (node as HTMLSelectElement) : null
+      // ⚠️ 2026-12-15：**翻译服务下拉**（`#mh-service` / `#sel-service` /
+      //   场景页动态 `#scene-service-*`）不在这里包装 —— 它要有 **popup 风格**
+      //   （服务图标 + 免费/大模型分组），统一由 `enhanceServiceSelect()` 负责
+      //   （`options/index.ts` 在选项填充完成后调用）。
+      //   否则会**包两层**：本函数先建一个 `.settings-v2-select`，
+      //   `enhanceServiceSelect()` 又把自绘下拉插进它的根节点里
+      //   （真机探针实测划词页 `roots:2`、外层 212 + 内层 116）。
+      if (select && isServiceSelect(select)) {
+        modernRow.appendChild(select)
+        continue
+      }
       if (select && !select.hidden) {
         // ⚠️ 2026-12-12（F-358）：`mh-trigger-shortcut`（快捷键页「按住按键翻译」
         //   的按键下拉）**不能在这里包装** ——
@@ -512,7 +535,7 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
               const raw = (cmds as Record<string, { suggested_key?: { default?: string } }>)[
                 manifestCommand
               ]?.suggested_key?.default
-              if (raw) value = raw.replace(/Alt\+/, '⌥+').replace(/Shift\+/, '⇧+')
+              if (raw) value = formatShortcut(raw)
             } catch {
               // 非扩展上下文（单测桩）⇒ 保持空
             }
@@ -520,9 +543,10 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
           code.textContent = value || '—'
           modernRow.appendChild(code)
         } else {
-          // 录制框：原版 `input.shortcut-recorder__input`（140x40、居中、16px）。
-          input.classList.add('shortcut-recorder__input')
-          modernRow.appendChild(input)
+          // 录制框：原版 `ld()`（`options_v2/entry.js:41540-41610`）——
+          // `div.shortcut-recorder` > `input.shortcut-recorder__input`（只读、点击录制）
+          // + `button.shortcut-recorder__clear`（清空，14×14 圆形叉）。
+          modernRow.appendChild(createShortcutRecorderElement(input))
         }
         continue
       }
@@ -531,6 +555,53 @@ export function modernizeRow(row: HTMLElement, rowClass?: string): HTMLElement {
   }
   row.remove()
   return modernRow
+}
+
+/**
+ * 快捷键录制器（`div.shortcut-recorder` > input.shortcut-recorder__input +
+ * clear 按钮）。静态快捷键行与「指定翻译服务」动态行共用同一形态。
+ */
+export function createShortcutRecorderElement(input: HTMLInputElement): HTMLElement {
+  input.classList.add('shortcut-recorder__input')
+  input.setAttribute('placeholder', t('ui_cfbadd30'))
+  input.setAttribute('data-i18n-placeholder', 'ui_cfbadd30')
+  input.setAttribute('aria-label', t('ui_d34afeeb'))
+  input.setAttribute('data-i18n-aria-label', 'ui_d34afeeb')
+  const recorder = createEl('div', 'shortcut-recorder')
+  recorder.appendChild(input)
+  recorder.appendChild(createShortcutClearButton(input))
+  return recorder
+}
+
+/**
+ * 快捷键录制器的清空按钮（原版 `gh()` + `ld()`，`options_v2.js`）：
+ * `button.shortcut-recorder__clear`（title / aria-label =「删除」）内嵌
+ * 14×14 圆形叉图标（`fill:#CCCCCC`）。实际点击行为由 `options/index.ts`
+ * 的事件委托处理（节点可能被外壳多次移动）。
+ */
+function createShortcutClearButton(input: HTMLInputElement): HTMLButtonElement {
+  const clear = createEl<HTMLButtonElement>('button', 'shortcut-recorder__clear')
+  clear.type = 'button'
+  clear.setAttribute('title', t('ui_3755f56f'))
+  clear.setAttribute('data-i18n-title', 'ui_3755f56f')
+  clear.setAttribute('aria-label', t('ui_3755f56f'))
+  clear.setAttribute('data-i18n-aria-label', 'ui_3755f56f')
+  clear.disabled = !input.value.trim()
+  const svg = document.createElementNS(SVG_NS, 'svg')
+  svg.setAttribute('xmlns', SVG_NS)
+  svg.setAttribute('width', '14')
+  svg.setAttribute('height', '14')
+  svg.setAttribute('viewBox', '0 0 14 14')
+  svg.setAttribute('fill', 'none')
+  const path = document.createElementNS(SVG_NS, 'path')
+  path.setAttribute(
+    'd',
+    'M7 14C5.14348 14 3.36301 13.2625 2.05025 11.9497C0.737498 10.637 0 8.85652 0 7C0 5.14348 0.737498 3.36301 2.05025 2.05025C3.36301 0.737498 5.14348 0 7 0C8.85652 0 10.637 0.737498 11.9497 2.05025C13.2625 3.36301 14 5.14348 14 7C14 8.85652 13.2625 10.637 11.9497 11.9497C10.637 13.2625 8.85652 14 7 14ZM4.183 5.064L6.118 7L4.183 8.936C4.12409 8.99361 4.07719 9.06234 4.04502 9.1382C4.01285 9.21406 3.99605 9.29554 3.99559 9.37794C3.99513 9.46034 4.01101 9.54201 4.04234 9.61823C4.07366 9.69444 4.11978 9.76369 4.17805 9.82195C4.23631 9.88022 4.30556 9.92634 4.38177 9.95766C4.45799 9.98898 4.53966 10.0049 4.62206 10.0044C4.70446 10.004 4.78594 9.98715 4.8618 9.95498C4.93766 9.92281 5.00639 9.87591 5.064 9.817L7 7.882L8.936 9.817C9.05327 9.93168 9.21104 9.99548 9.37506 9.99457C9.53908 9.99365 9.69612 9.92809 9.8121 9.8121C9.92809 9.69612 9.99365 9.53908 9.99457 9.37506C9.99548 9.21104 9.93168 9.05327 9.817 8.936L7.882 7L9.817 5.064C9.87591 5.00639 9.92281 4.93766 9.95498 4.8618C9.98715 4.78594 10.004 4.70446 10.0044 4.62206C10.0049 4.53966 9.98898 4.45799 9.95766 4.38177C9.92634 4.30556 9.88022 4.23631 9.82195 4.17805C9.76369 4.11978 9.69444 4.07366 9.61823 4.04234C9.54201 4.01101 9.46034 3.99513 9.37794 3.99559C9.29554 3.99605 9.21406 4.01285 9.1382 4.04502C9.06234 4.07719 8.99361 4.12409 8.936 4.183L7 6.118L5.064 4.183C4.94673 4.06832 4.78896 4.00452 4.62494 4.00543C4.46092 4.00635 4.30388 4.07191 4.1879 4.1879C4.07191 4.30388 4.00635 4.46092 4.00543 4.62494C4.00452 4.78896 4.06832 4.94673 4.183 5.064Z',
+  )
+  path.setAttribute('fill', '#CCCCCC')
+  svg.appendChild(path)
+  clear.appendChild(svg)
+  return clear
 }
 
 /**
@@ -575,6 +646,20 @@ function createNumberStepper(input: HTMLInputElement, label: HTMLElement | null)
 }
 
 /**
+ * 是否是**翻译服务**下拉（由 `enhanceServiceSelect()` 统一包装成 popup 风格）。
+ *
+ * - `#mh-service`（悬停翻译）、`#sel-service`（划词翻译）—— HTML 里的静态行；
+ * - `#scene-service-<target>`（翻译服务页的场景分配）—— 运行时动态生成。
+ */
+export function isServiceSelect(select: HTMLSelectElement): boolean {
+  return (
+    select.id === 'mh-service' ||
+    select.id === 'sel-service' ||
+    select.id.startsWith('scene-service-')
+  )
+}
+
+/**
  * 把一个可见的原生 `<select>` 换成原版的自绘触发器。
  *
  * 原生 `<select>` 被 **隐藏但保留在 DOM 里**（`hidden` + 移出行内流），
@@ -584,7 +669,7 @@ function createNumberStepper(input: HTMLInputElement, label: HTMLElement | null)
 export function createSelectReplacement(select: HTMLSelectElement): HTMLElement {
   const items = [...select.options].map((option) => ({
     value: option.value,
-    label: option.textContent?.trim() ?? option.value,
+    label: option.textContent?.trim() || option.dataset.imtOptionLabel || option.value,
     disabled: option.disabled,
   }))
   // ⚠️ 原版 `tn()` 的 variant：行内控件传 `variant: "compact"`，
@@ -596,7 +681,9 @@ export function createSelectReplacement(select: HTMLSelectElement): HTMLElement 
       variant,
       items,
       value: select.value,
-      ariaLabel: select.id,
+      ariaLabel: select.getAttribute('aria-label') || select.id || undefined,
+      searchable: select.dataset.settingsSelectSearchable === 'true',
+      searchPlaceholder: select.dataset.settingsSelectSearchPlaceholder || undefined,
       onChange: () => {
         // 同步载体已由组件回写；补发 `change` 让既有监听器生效。
         select.dispatchEvent(new Event('change', { bubbles: true }))
@@ -613,6 +700,13 @@ export function createSelectReplacement(select: HTMLSelectElement): HTMLElement 
   select.style.display = 'none'
   select.dataset.settingsSelectCarrier = '1'
   handle.element.appendChild(select)
+  // 隐藏载体的 `<option>` 文本会进入父节点 `textContent`（原版没有原生 select）
+  // ⇒ items 已快照后清空文本；动态文案改由 `__imtSettingsSelectHandle.setItems()` 更新。
+  // ⚠️ 同时摘掉 `data-i18n`：后续 `applyI18n()` 会遍历 `[data-i18n]` 把 option 文案写回来。
+  for (const option of Array.from(select.options)) {
+    option.textContent = ''
+    option.removeAttribute('data-i18n')
+  }
   return handle.element
 }
 
@@ -1137,6 +1231,10 @@ export function buildGeneralSections(
   }
 
   const webpagePage = createEl('div', 'settings-v2-panel settings-v2-webpage-page')
+  // 两张 panel 共同的外层：`div.settings-v2-basic-page{flex column; gap:32px}`。
+  // ⚠️ 它必须**包住两个 panel**（不是塞进 general-page 内）：
+  //   原版 `settings-v2-basic-page > [.settings-v2-general-page, .settings-v2-webpage-page]`。
+  const generalPanel = section.closest<HTMLElement>('.settings-v2-panel') ?? section.parentElement
   // ⚠️ 2026-12-12（F-359）：新建的 panel **必须默认 hidden**。
   //   `activate()` 只在**切换路由时**按 `data-section` 显隐
   //   （`options-modern/index.ts:1249`）⇒ 一个**从未被隐藏过**的新 panel
@@ -1145,8 +1243,16 @@ export function buildGeneralSections(
   //   是 `display: contents !important`（F-150）⇒ `hidden` 失效时
   //   **它的 7 张卡直接参与页面顶层布局** ⇒ 切到任何别的路由
   //   （实测「快捷键」页）都能看到「基本设置」的卡。
-  //   ⚠️ F-222 的 `[hidden]` 例外规则只对 `hidden=true` 生效 ⇒ 这里给初始值。
-  webpagePage.hidden = true
+  //   ⚠️ 2026-12-22：**不能硬编码 hidden=true** —— `rebuildGeneralCardsForLocale()`
+  //   会在 `activate()` 之后再次调用本函数新建 webpagePage；当用户正停在
+  //   `#general` 时，强制 hidden=true 会把「阅读方式/译文样式/…」7 张卡整页藏掉
+  //   （实测 `options.html#general`），而 `activate()` 不会再跑。
+  //   ⇒ 跟随 generalPanel 的当前显隐（首次构建时二者同路由，天然一致）。
+  const generalRouteActive =
+    generalPanel?.hidden !== true &&
+    document.querySelector('.settings-v2-nav-item.is-active[data-section-target="general"]') !==
+      null
+  webpagePage.hidden = !generalRouteActive
   // ⚠️ 两个 panel 共用同一个页面 id：`activate()` 按 `data-section` 显隐，
   //   原版它们同属 `#general` 路由 ⇒ 同进同退（缺这条会整页泄漏到别的页）。
   webpagePage.dataset.section = 'general'
@@ -1154,10 +1260,6 @@ export function buildGeneralSections(
   // ⇒ 只为对齐 DOM 语义，不产生盒子。
   const webpageContent = createEl('div', 'settings-v2-webpage-page-content')
   webpagePage.appendChild(webpageContent)
-  // 两张 panel 共同的外层：`div.settings-v2-basic-page{flex column; gap:32px}`。
-  // ⚠️ 它必须**包住两个 panel**（不是塞进 general-page 内）：
-  //   原版 `settings-v2-basic-page > [.settings-v2-general-page, .settings-v2-webpage-page]`。
-  const generalPanel = section.closest<HTMLElement>('.settings-v2-panel') ?? section.parentElement
   // ⚠️ 幂等（同上）：第二次调用时 `basicPage` 已存在且**已经包着** generalPanel，
   //   必须复用它 —— 否则会再套一层 `settings-v2-basic-page`，
   //   `gap:32px` 的 flex 列变成嵌套两层，间距翻倍。
@@ -1331,8 +1433,17 @@ export function buildGeneralSections(
         const themeSelect = selfContained.querySelector<HTMLSelectElement>('select#p-theme')
         if (themeSelect && !themeSelect.hidden) {
           const field = themeSelect.parentElement
+          const anchor = themeSelect.nextSibling
           const replacement = createSelectReplacement(themeSelect)
-          if (field) field.replaceChildren(replacement)
+          if (field?.classList.contains('field')) {
+            field.replaceChildren(replacement)
+          } else if (field) {
+            // `createSelectReplacement` 会把原生 select 收进 replacement 内部 ⇒
+            // 不能用 `themeSelect.replaceWith(replacement)`（祖先替换后代 →
+            // HierarchyRequestError），改为把 replacement 插到 select 原位置。
+            if (anchor && anchor.parentElement === field) field.insertBefore(replacement, anchor)
+            else field.appendChild(replacement)
+          }
         }
         // 弹出层（颜色和字号 / 字体 / 更多译文样式）是**浮层**，
         // 不能留在卡内参与排版 ⇒ 收集后挂到内容列末尾（absolute 定位）。
@@ -1599,11 +1710,17 @@ export function buildSelectionModeGrid(
         //   ⇒ 卡片选中「图标」时**不能**把存储值改成 `icon`。
         const current = select.value
         if (current !== 'icon' && current !== 'mini') select.value = 'mini'
+        // ⚠️ 2026-12-16（用户截图）：这里此前调用 `sync(select.value)`
+        //   ⇒ 传的是**存储值** `mini`，而卡片值是 `icon`/`shortcut`/`direct`
+        //   ⇒ 三张卡片全不匹配、全部失去选中态（点「显示划词图标」后
+        //   没有任何卡片高亮）。`sync()` 只接受**卡片值**。
+        sync('icon')
       } else {
         select.value = radio.value
         if (shortcutSelect) shortcutSelect.value = 'Ctrl'
+        // direct / 其它卡片：radio.value 本身就是卡片值。
+        sync(radio.value)
       }
-      sync(select.value)
       select.dispatchEvent(new Event('change', { bubbles: true }))
     })
   }
@@ -1611,7 +1728,8 @@ export function buildSelectionModeGrid(
   // 「触发快捷键」下拉变化 ⇒ 同步到 `select`（并保持「快捷键」卡片选中）。
   shortcutSelect?.addEventListener('change', () => {
     select.value = shortcutSelect.value
-    sync(select.value)
+    // ⚠️ 同上：`select.value` 是键名（Ctrl/Alt/Shift），卡片值恒为 `shortcut`。
+    sync('shortcut')
     select.dispatchEvent(new Event('change', { bubbles: true }))
   })
 
@@ -1621,7 +1739,41 @@ export function buildSelectionModeGrid(
   const current = select.value
   const isKey = ['Ctrl', 'Alt', 'Shift'].includes(current)
   if (isKey && shortcutSelect) shortcutSelect.value = current
-  sync(isKey ? 'shortcut' : current === 'icon' || current === 'mini' ? 'icon' : current)
+  sync(selectionModeCardValue(current))
+}
+
+/**
+ * 存储值 → 卡片值（原版 `x7()`，`options_v2/entry.js:120690`）。
+ *
+ * `direct` → direct；快捷键名（Ctrl/Alt/Shift）→ shortcut；
+ * **其余（含 `mini` / `icon`）→ icon**。
+ */
+export function selectionModeCardValue(stored: string): 'icon' | 'shortcut' | 'direct' {
+  if (stored === 'direct') return 'direct'
+  if (stored === 'Ctrl' || stored === 'Alt' || stored === 'Shift') return 'shortcut'
+  return 'icon'
+}
+
+/**
+ * 按**存储值**重新点亮三张「使用方式」卡片。
+ *
+ * ⚠️ 设置是**异步**回填的：`buildSelectionModeGrid()` 在 DOM 就绪时先按
+ * `select` 的 HTML 初值点一次，随后 `options/index.ts` 的
+ * `fillSelectionSettings()` 才把真实值写进载体 —— 此时若不重新点亮，
+ * 卡片会停在出厂态（例如存储值是 `direct` 却仍高亮「显示划词图标」）。
+ *
+ * 纯 DOM 实现（不依赖闭包）⇒ 两个 bundle 各自打包本模块时都能用。
+ */
+export function syncSelectionModeTiles(carrier: HTMLSelectElement | null): void {
+  if (!carrier) return
+  const card = selectionModeCardValue(carrier.value)
+  const grid = document.getElementById('sel-mode-grid')
+  const radios = grid?.querySelectorAll<HTMLInputElement>('input[type="radio"]') ?? []
+  for (const radio of radios) {
+    const hit = radio.value === card
+    radio.checked = hit
+    radio.closest('label')?.classList.toggle('is-selected', hit)
+  }
 }
 
 /**
@@ -1874,7 +2026,11 @@ export function groupSectionCards(
             card.tabIndex = -1
           }
           const copy = row.querySelector<HTMLElement>('.settings-v2-general-copy')
-          const select = row.querySelector<HTMLElement>('.settings-v2-select')
+          // 服务下拉已不再被 `createSelectReplacement()` 包装
+          // （见 `isServiceSelect()`）⇒ 未包装时直接取原生 `<select>`。
+          const select =
+            row.querySelector<HTMLElement>('.settings-v2-select') ??
+            row.querySelector<HTMLElement>('select')
           if (copy) {
             // 原版 `> span { font-weight:500 }` 只放标题，说明进 verification。
             const span = createEl('span')
@@ -1885,7 +2041,13 @@ export function groupSectionCards(
             span.setAttribute('data-i18n', 'ui_4b81846f')
             wrap.appendChild(span)
           }
-          if (select) wrap.appendChild(select)
+          if (select) {
+            wrap.appendChild(select)
+            // 立刻包成 popup 风格（图标 + 分组 + compact）—— 否则原生 `<select>`
+            // 会以 legacy 样式闪现到设置加载完成；选项稍后填充时
+            // `options/index.ts` 再次调用本函数刷新 items（幂等，见注册表）。
+            if (select instanceof HTMLSelectElement) enhanceServiceSelect(select, spec.title)
+          }
           scene.appendChild(wrap)
           // 原版 `entry.js:121306`（`kd()` 的 card 变体）：
           //   `div.settings-v2-service-test-group` = `div.settings-v2-service-verification`

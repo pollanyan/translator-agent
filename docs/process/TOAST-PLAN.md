@@ -1,6 +1,6 @@
 # toast / 错误提示子系统 —— 实施方案
 
-> 2026-12-05 · 证据基线 `recovery-v1.35.4-unpack/wakaru-unpack/content_main/entry.js`
+> 2026-12-05 · 证据基线 `recovery-*-unpack/wakaru-unpack/content_main/entry.js`
 > 状态：**已落地（第 1 / 3 / 4 步），第 2 步判为不可复刻**（2026-12-11 更正）
 >
 > ⚠️ **2026-12-11 更正**：本文件顶部原写「待用户批复后实施」—— **已过时**。

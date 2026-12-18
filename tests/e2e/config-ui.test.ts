@@ -464,16 +464,20 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     assert.ok(modelRows > 0, '应渲染默认模型清单')
     const envHint = await page.$eval('#b-env-hint', (el) => el.textContent ?? '')
     assert.match(envHint, /环境变量|已在本机保存/, '应给出密钥/环境变量提示')
-    // ⚠️ 2026-12-01（F-117）：`#a-assistant` 已删除 —— 原版在 AI 专家不可用时
-    // （`options_v2/entry.js` 的 `U7e()`）只渲染一行说明，不摆下拉；
-    // 我们那个下拉的 `assistantId` 没有任何提示词切换消费者。
-    const assistantSelect = await page.$('#a-assistant')
-    assert.equal(assistantSelect, null, 'AI 专家不应再有空转下拉')
+    // 2026-12-13：恢复「AI 专家」下拉 —— 后台确实按 `assistantId` 做专家投影
+    // （`background/index.ts`：`assistantId !== 'common'` 命中专家后覆盖提示词
+    // 与 aiBatch），原版 `options/dt.js` 在装了专家时也渲染该 select。
+    // 选项至少有「通用（common）」与「更多 AI 专家（more）」。
+    const assistantOptions = await page.$$eval('#a-assistant option', (els) =>
+      els.map((el) => (el as HTMLOptionElement).value),
+    )
+    assert.ok(assistantOptions.includes('common'), 'AI 专家下拉应含「通用」')
+    assert.ok(assistantOptions.includes('more'), 'AI 专家下拉应含「更多 AI 专家」')
     const unavailable = await page.$$eval(
       '.hint',
       (els) => els.filter((el) => (el.textContent ?? '').includes('未启用 AI 专家')).length,
     )
-    assert.equal(unavailable, 2, '两个 AI 设置块各一行「未启用 AI 专家」说明')
+    assert.equal(unavailable, 0, '不再显示「未启用 AI 专家」说明')
     await page.close()
   })
 
@@ -481,8 +485,9 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     const page = await openExtensionPage('options.html', '#svc-add')
     // 2026-11-14 方案 §1.3：编辑表单默认隐藏 ⇒ 先点「+ 添加模型提供商」进入第二态
     await page.click('#svc-add')
-    // ⚠️ 2026-12-05：默认 30s 在**并发跑全量 e2e** 时不够（多个测试文件各起
-    // 浏览器，机器负载高 ⇒ 实测偶发超时）。放宽到 60s，并改为等「面板可见」。
+    // 2026-12-16：默认进入「第三方模型提供商」页签；自定义走页签切换。
+    await page.waitForSelector('#pane-catalog.active', { timeout: 60_000 })
+    await page.click('.tab[data-panel="pane-custom"]')
     await page.waitForSelector('#pane-custom.active', { timeout: 60_000 })
 
     // 2026-11-29（用户要求 8）：删除「已创建的提供商」列表 ⇒ 创建结果显示在
@@ -517,7 +522,7 @@ describeE2E('配置界面 E2E（options / popup）', () => {
   it('自定义提供商可编辑与删除', async () => {
     const page = await openExtensionPage('options.html', '#svc-add')
     await page.click('#svc-add')
-    await page.waitForSelector('#pane-custom.active', { timeout: 60_000 })
+    await page.waitForSelector('#pane-catalog.active', { timeout: 60_000 })
     await page.click('.tab[data-panel="pane-custom"]')
     await page.waitForSelector('#pane-custom.active', { timeout: 60_000 })
 
@@ -611,16 +616,7 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     await page.$eval('#a-batch-size', (el) => ((el as HTMLInputElement).value = '12'))
     // 2026-11-29（用户要求 2）：底部统一「保存」⇒ b-save（同时保存提供商配置）。
     await page.click('#b-save')
-    // ⚠️ 偶发超时（实测同一条先失败后通过）：保存要串行写配置 + 自动测速，
-    //   冷启动时可能超过 15s。先等「保存完成」的状态，再等 dialog 关闭，
-    //   两段各自给足时间，避免一条长等待同时承担两件事。
-    await page.waitForFunction(
-      () => {
-        const st = document.getElementById('b-status') as HTMLElement | null
-        return !!st && (st.textContent || '').trim().length > 0
-      },
-      { timeout: 30_000 },
-    )
+    // 保存会串行写配置 + 自动测速，测速成功后关闭抽屉。
     await page.waitForFunction(
       () => (document.getElementById('svc-editor') as HTMLDialogElement | null)?.open === false,
       { timeout: 30_000 },
@@ -684,31 +680,32 @@ describeE2E('配置界面 E2E（options / popup）', () => {
       input.checked = true
       input.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    // 同上：加行按钮在折叠组里，用事件驱动保证不受可见性影响。
+    // 2026-12-13：术语库改为「我的/内置库列表 + 编辑抽屉」（原版 `lLe()` 行）。
+    // 「+ 新建术语库」打开抽屉 ⇒ 在抽屉里加词条并保存。
     await page.$eval('#p-terms-add', (el) => (el as HTMLElement).click())
+    await page.waitForFunction(() => !!document.getElementById('term-editor-add-term'))
+    await page.$eval('#term-editor-add-term', (el) => (el as HTMLElement).click())
     await page.waitForFunction(() => !!document.querySelector('.t-k'), { timeout: 5000 })
     await page.type('.t-k', 'Transformer')
     await page.type('.t-v', '变换器')
-    // 输入完成后显式触发一次保存（原版每次编辑也写配置）。
-    await page.$eval('.t-v', (el) => el.dispatchEvent(new Event('change', { bubbles: true })))
+    await page.$eval('#term-editor-name', (el) => {
+      ;(el as HTMLInputElement).value = '测试术语库'
+    })
+    await page.$eval('#term-editor-save', (el) => (el as HTMLElement).click())
     await page.$eval('#p-pairs', (el) => {
       const area = el as HTMLTextAreaElement
       area.value = 'en:zh-CN'
       area.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    // v0.0.149：原版「AI 术语库」页**没有**保存按钮 —— 每个控件 onChange 即写配置
-    // （`options_v2/entry.js:132638-132900`）。等配置真的落库，而不是等按钮回显。
-    // 配置存在整包 settings 里（不是独立的 `glossaries` 键）⇒ 用站内轮询读回。
-    // ⚠️ 不能用 `waitForFunction(async () => …)`：Puppeteer 对 async 谓词的
-    // 返回值处理不稳定（实测一直超时，但同一动作在探针里确实写入了）。
-    await page.waitForFunction(() => document.querySelectorAll('#p-terms tr').length > 0, {
-      timeout: 10_000,
-    })
+    // 等配置真的落库（`termLibraries` 里出现该词条），而不是等按钮回显。
     const saved = await page.evaluate(
       () =>
         new Promise<{ k: string; v: string }[]>((resolve) => {
           chrome.runtime.sendMessage({ type: 'config:get', payload: {} }, (response) => {
-            resolve((response?.data?.value?.glossaries ?? []) as { k: string; v: string }[])
+            const libraries = (response?.data?.value?.termLibraries ?? []) as {
+              glossaries?: { k: string; v: string }[]
+            }[]
+            resolve(libraries.flatMap((library) => library.glossaries ?? []))
           })
         }),
     )
@@ -722,6 +719,19 @@ describeE2E('配置界面 E2E（options / popup）', () => {
       () => (document.getElementById('p-theme') as HTMLSelectElement | null)?.value === 'underline',
       { timeout: 10_000 },
     )
+    // 重新打开该术语库的编辑抽屉，确认词条持久化。
+    await page.waitForFunction(
+      () => document.querySelectorAll('#terms-mine-list .settings-v2-catalog-row').length > 0,
+      { timeout: 10_000 },
+    )
+    await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('#terms-mine-list .settings-v2-catalog-row')]
+      const row = rows.find(
+        (item) => item.querySelector('strong')?.textContent?.trim() === '测试术语库',
+      )
+      row?.querySelector<HTMLElement>('.settings-v2-catalog-actions button')?.click()
+    })
+    await page.waitForFunction(() => !!document.querySelector('.t-v'), { timeout: 5000 })
     const termValue = await page.$eval('.t-v', (el) => (el as HTMLInputElement).value)
     assert.equal(termValue, '变换器')
     const pairs = await page.$eval('#p-pairs', (el) => (el as HTMLTextAreaElement).value)
@@ -744,19 +754,19 @@ describeE2E('配置界面 E2E（options / popup）', () => {
   })
 
   it('popup 按原版结构：主按钮 / [A] / 2 个功能按钮 / More 动作 / footer', async () => {
-    const page = await openExtensionPage('popup.html', '#translate')
+    const page = await openExtensionPage('popup.html', '#mt-translate-button')
     // 2026-11-14 按用户验收截图重做：主按钮 + 独立 [A] 模式按钮 +
     // 功能按钮只剩「鼠标悬停 / 划词翻译」（文档/文本翻译属 SPEC §3.2 排除）。
     // 2026-11-17 Popup 精修：删除「翻译正文/取消翻译/更多翻译服务」，
     // 「本站翻译」控件已删除（对齐原版）；新增纯展示品牌行（.brand-mark）。
     for (const id of [
-      '#translate',
+      '#mt-translate-button',
       '#toggle-mode',
       '#hover-translate',
       '#selection-translate',
       '#to-page-end',
       '#ai-terms-setting',
-      '#open-options',
+      '#mt-open-options',
       '#open-more',
       '#ai-context',
       '#ai-context-info',
@@ -797,26 +807,43 @@ describeE2E('配置界面 E2E（options / popup）', () => {
       (el) => (JSON.parse(el.getAttribute('data-lang-items') ?? '[]') as unknown[]).length,
     )
     assert.ok(sourceOptions >= 10, '源语言下拉应完整')
-    // 2026-11-17：独立状态条精简为 footer 中栏的「已译 N 段」
+    // 2026-12-13：footer 中栏不再有「已译 N 段」（原版 popup 无此状态），
+    // 只保留版本号 + 右侧「更多功能」。
     //
-    // ⚠️ 2026-12-07（F-322 附带）：**不能**要求 footer 状态栏有文案。
-    //
-    //   本用例把 `popup.html` 当普通页面打开，`chrome.tabs.query({active:true,
-    //   currentWindow:true})` 返回的就是这个 `chrome-extension://` 页，
-    //   而 `resolveTab()`（popup/index.ts:1096-1100）按设计**过滤掉扩展页**
-    //   ⇒ `currentTabId === null` ⇒ `loadPageStatus()` 直接 return
-    //   ⇒ `#page-status-compact` 保持空。这是**正确行为**（扩展页不是翻译目标），
-    //   不是缺陷。
-    //
-    //   ⇒ 改断言：`#page-status-compact` 节点存在（结构对齐原版 footer），
-    //     且「不可翻译」的说明走的是主状态 `#status`（本场景下它确实有文案）。
-    const compactExists = (await page.$('#page-status-compact')) !== null
-    assert.equal(compactExists, true, 'footer 应有 #page-status-compact 节点')
-    const mainStatus = await page.$eval('#status', (el) => (el.textContent ?? '').trim())
-    assert.ok(
-      mainStatus.length > 0,
-      '主状态 #status 应有文案（扩展页场景下为「暂无权限翻译当前页面」）',
-    )
+    // ⚠️ 扩展页不是翻译目标：`resolveTab()` 过滤掉扩展页 ⇒ `currentTabId === null`，
+    //   页面 gate 判为受限页 ⇒ 错误卡片 `#page-error` 可见（原版 `Wde`）。
+    const versionText = await page.$eval('#popup-version', (el) => (el.textContent ?? '').trim())
+    assert.match(versionText, /\d+\.\d+\.\d+/, 'footer 应显示版本号')
+    const compactGone = await page.$('#page-status-compact')
+    assert.equal(compactGone, null, 'footer 不应再有 #page-status-compact')
+    const errorText = await page.$eval('#page-error-text', (el) => (el.textContent ?? '').trim())
+    assert.match(errorText, /暂无权限翻译当前页面|cannot be translated/i)
+    await page.close()
+  })
+
+  it('「更多功能」抽屉展开后所有元素完整可见（430px 高视口 · 2026-12-13）', async () => {
+    const page = await openExtensionPage('popup.html', '#mt-translate-button')
+    await page.setViewport({ width: 316, height: 430 })
+    // 模拟真实网页：两条条件行可见（原版按 URL 可翻译性 / 页面语言决定显隐）。
+    await page.evaluate(() => {
+      document.getElementById('site-translate-setting')?.removeAttribute('hidden')
+      document.getElementById('always-translate-lang-row')?.removeAttribute('hidden')
+    })
+    await page.click('#open-more')
+    await page.waitForFunction(() => document.getElementById('more-drawer')?.hidden === false)
+    const m = await page.evaluate(() => {
+      const drawer = document.getElementById('more-drawer') as HTMLElement
+      const body = drawer.querySelector('.drawer-body') as HTMLElement
+      const ai = document.getElementById('ai-terms-setting')!.getBoundingClientRect()
+      return {
+        overflow: body.scrollHeight - body.clientHeight,
+        aiBottom: ai.bottom,
+        drawerBottom: drawer.getBoundingClientRect().bottom,
+      }
+    })
+    // 裁切态的特征：内容比抽屉可视区高，最后一个动作按钮落在抽屉底部之外。
+    assert.ok(m.overflow <= 1, `抽屉内容不应溢出可视区：${m.overflow}px`)
+    assert.ok(m.aiBottom <= m.drawerBottom + 1, 'AI 术语库设置按钮必须完整落在抽屉内')
     await page.close()
   })
 })

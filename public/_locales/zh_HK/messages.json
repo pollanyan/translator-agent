@@ -84,6 +84,10 @@
     "message": "当前配置预览",
     "description": "当前配置预览"
   },
+  "ui_03ca4a80": {
+    "message": "请输入网址规则",
+    "description": "请输入网址规则"
+  },
   "ui_03ce7e35": {
     "message": "服务及能力",
     "description": "服务及能力"
@@ -176,17 +180,9 @@
     "message": "查看合并后的实际配置内容",
     "description": "查看合并后的实际配置内容"
   },
-  "ui_10d3fa50": {
-    "message": "显示功能使用引导和操作提示",
-    "description": "显示功能使用引导和操作提示"
-  },
   "ui_10ffe321": {
     "message": "智能提取术语",
     "description": "智能提取术语"
-  },
-  "ui_12fb0201": {
-    "message": "点此测试服务",
-    "description": "点此测试服务"
   },
   "ui_1306e362": {
     "message": "直接翻译该段",
@@ -203,6 +199,10 @@
   "ui_15ff689f": {
     "message": "翻译缓存",
     "description": "翻译缓存"
+  },
+  "ui_162eabb4": {
+    "message": "检测到备份中包含术语库，是否同时导入术语库？",
+    "description": "检测到备份中包含术语库，是否同时导入术语库？"
   },
   "ui_16434975": {
     "message": "AI 精翻",
@@ -231,10 +231,6 @@
   "ui_19398128": {
     "message": "系统提示词",
     "description": "系统提示词"
-  },
-  "ui_195e9a2c": {
-    "message": "协助改善用户体验",
-    "description": "协助改善用户体验"
   },
   "ui_1966ba1b": {
     "message": "60 分钟",
@@ -288,6 +284,10 @@
     "message": "可随时关闭",
     "description": "可随时关闭"
   },
+  "ui_1e4596f4": {
+    "message": "自定义术语库",
+    "description": "自定义术语库"
+  },
   "ui_1ecb4d10": {
     "message": "显示原文",
     "description": "显示原文"
@@ -308,6 +308,10 @@
     "message": "隐藏译文，悬停时显示，按需查看翻译",
     "description": "隐藏译文，悬停时显示，按需查看翻译"
   },
+  "ui_205d0b74": {
+    "message": "术语库名称",
+    "description": "术语库名称"
+  },
   "ui_208885bd": {
     "message": "删除此提供商",
     "description": "删除此提供商"
@@ -316,9 +320,9 @@
     "message": "Edge 浏览器默认的翻译服务，支持多种语言的翻译。",
     "description": "Edge 浏览器默认的翻译服务，支持多种语言的翻译。"
   },
-  "ui_215b8cbe": {
-    "message": "历史记录来源：恢复历史",
-    "description": "历史记录来源：恢复历史"
+  "ui_21747a4e": {
+    "message": "删除术语库",
+    "description": "删除术语库"
   },
   "ui_219c099b": {
     "message": "提供商",
@@ -352,6 +356,10 @@
     "message": "开启或关闭网页翻译。",
     "description": "开启或关闭网页翻译。"
   },
+  "ui_237c7dee": {
+    "message": "输入译文(可选)",
+    "description": "输入译文(可选)"
+  },
   "ui_23e39917": {
     "message": "+ Alt 翻译/还原该段",
     "description": "+ Alt 翻译/还原该段"
@@ -361,8 +369,8 @@
     "description": "配置读取异常，已恢复为出厂设置。你的原有设置可能已丢失，请重新配置。"
   },
   "ui_24722b0e": {
-    "message": "页面与字幕",
-    "description": "页面与字幕"
+    "message": "页面翻译",
+    "description": "页面翻译"
   },
   "ui_2606e4c8": {
     "message": "可为特定网站设置规则，禁止在该网站使用划词翻译。",
@@ -375,6 +383,10 @@
   "ui_2678ab6c": {
     "message": "当前网站翻译设置",
     "description": "当前网站翻译设置"
+  },
+  "ui_26dc05e4": {
+    "message": "当网站URL匹配以下规则时，将自动应用该术语库",
+    "description": "当网站URL匹配以下规则时，将自动应用该术语库"
   },
   "ui_27119a21": {
     "message": "悬停翻译",
@@ -401,8 +413,8 @@
     "description": "检测页面语言与目标语言是否相同"
   },
   "ui_2a6e8c39": {
-    "message": "总是翻译的网址",
-    "description": "总是翻译的网址"
+    "message": "始终翻译的网址",
+    "description": "始终翻译的网址"
   },
   "ui_2a6f8c37": {
     "message": "始终双语显示的网址",
@@ -429,8 +441,8 @@
     "description": "模型 ID"
   },
   "ui_2b7d9e46": {
-    "message": "当网站为下列域名时，自动翻译行为由「自动翻译行为」列决定",
-    "description": "当网站为下列域名时，自动翻译行为由「自动翻译行为」列决定"
+    "message": "设置特定网址是否自动翻译。不自动翻译规则优先于语言规则。",
+    "description": "设置特定网址是否自动翻译。不自动翻译规则优先于语言规则。"
   },
   "ui_2b9e6d73": {
     "message": "添加",
@@ -463,10 +475,6 @@
   "ui_2d3e4f50": {
     "message": "唯一标识；留空则按显示名称自动生成",
     "description": "唯一标识；留空则按显示名称自动生成"
-  },
-  "ui_2d6227b4": {
-    "message": "确认要恢复该翻译服务为默认设置吗？（仅重置当前翻译服务的设置）",
-    "description": "确认要恢复该翻译服务为默认设置吗？（仅重置当前翻译服务的设置）"
   },
   "ui_2d6f8c14": {
     "message": "总是翻译",
@@ -520,10 +528,6 @@
     "message": "自动翻译行为",
     "description": "自动翻译行为"
   },
-  "ui_31cb29a4": {
-    "message": "当前页面不可翻译（浏览器内部页面）",
-    "description": "当前页面不可翻译（浏览器内部页面）"
-  },
   "ui_31e33107": {
     "message": "快捷键",
     "description": "快捷键"
@@ -540,13 +544,17 @@
     "message": "当前网站建议使用{translationMode}\n仍切换",
     "description": "当前网站建议使用{translationMode}\n仍切换"
   },
+  "ui_33abb845": {
+    "message": "刷新内置术语库目录",
+    "description": "刷新内置术语库目录"
+  },
   "ui_33e9becc": {
     "message": "鼠标悬停",
     "description": "鼠标悬停"
   },
   "ui_35d8ddfd": {
-    "message": "恢复默认设置，并按当前账户同步策略处理远端配置。",
-    "description": "恢复默认设置，并按当前账户同步策略处理远端配置。"
+    "message": "恢复默认设置，并清理本地缓存。",
+    "description": "恢复默认设置，并清理本地缓存。"
   },
   "ui_362aedce": {
     "message": "批量删除",
@@ -645,8 +653,8 @@
     "description": "深色"
   },
   "ui_3c92f787": {
-    "message": "术语库为空（启用后将回退到内置默认术语表）",
-    "description": "术语库为空（启用后将回退到内置默认术语表）"
+    "message": "暂无术语",
+    "description": "暂无术语"
   },
   "ui_3c9e1f58": {
     "message": "取消",
@@ -663,10 +671,6 @@
   "ui_3d865862": {
     "message": "显示提取结果",
     "description": "显示提取结果"
-  },
-  "ui_3d9c6e24": {
-    "message": "总是翻译",
-    "description": "总是翻译"
   },
   "ui_3db65e09": {
     "message": "按住时翻译鼠标所在段落。",
@@ -704,13 +708,17 @@
     "message": "按网址自动翻译",
     "description": "按网址自动翻译"
   },
-  "ui_3f7b9c62": {
-    "message": "管理使用当前译文样式的网址。若多个样式同时匹配，将使用第一个匹配的样式。",
-    "description": "管理使用当前译文样式的网址。若多个样式同时匹配，将使用第一个匹配的样式。"
+  "ui_3f8b1d62": {
+    "message": "智能换行",
+    "description": "智能换行"
   },
   "ui_3fa745b8": {
     "message": "仅供兼容模式的批量请求使用。系统不会自动把此提示词改写为可靠 ID 协议。",
     "description": "仅供兼容模式的批量请求使用。系统不会自动把此提示词改写为可靠 ID 协议。"
+  },
+  "ui_3fcc5d52": {
+    "message": "成功导入配置",
+    "description": "成功导入配置"
   },
   "ui_405dfd8d": {
     "message": "跟随全局",
@@ -784,10 +792,6 @@
     "message": "选中文字后翻译",
     "description": "选中文字后翻译"
   },
-  "ui_4870aa96": {
-    "message": "历史记录来源：导入配置",
-    "description": "历史记录来源：导入配置"
-  },
   "ui_487c78fb": {
     "message": "控制插件是否在网页中运行",
     "description": "控制插件是否在网页中运行"
@@ -811,10 +815,6 @@
   "ui_498199e7": {
     "message": "选择翻译所用的 AI 策略",
     "description": "选择翻译所用的 AI 策略"
-  },
-  "ui_49965f42": {
-    "message": "版本与运行状态",
-    "description": "版本与运行状态"
   },
   "ui_4a1e8d63": {
     "message": "进入网页后立即翻译到页面底部",
@@ -869,20 +869,16 @@
     "description": "手动翻译始终可用，不受自动翻译规则限制"
   },
   "ui_4ca29063": {
-    "message": "重置会保存当前配置历史、清理本地配置和翻译缓存，且可能覆盖账户云端配置。",
-    "description": "重置会保存当前配置历史、清理本地配置和翻译缓存，且可能覆盖账户云端配置。"
-  },
-  "ui_4ca624a6": {
-    "message": "隐私说明",
-    "description": "隐私说明"
+    "message": "重置会保存当前配置历史、清理本地配置和翻译缓存。",
+    "description": "重置会保存当前配置历史、清理本地配置和翻译缓存。"
   },
   "ui_4d0b4688": {
     "message": "取消",
     "description": "取消"
   },
-  "ui_4d69dbdf": {
-    "message": "原文",
-    "description": "原文"
+  "ui_4d25314d": {
+    "message": "请输入术语库描述",
+    "description": "请输入术语库描述"
   },
   "ui_4d7295f9": {
     "message": "常用操作",
@@ -911,6 +907,10 @@
   "ui_4f428085": {
     "message": "结果行为",
     "description": "结果行为"
+  },
+  "ui_4f549a94": {
+    "message": "规则保存失败，输入已保留，请重试。",
+    "description": "规则保存失败，输入已保留，请重试。"
   },
   "ui_4f55ee1e": {
     "message": "详情",
@@ -964,9 +964,9 @@
     "message": "按住指定按键并鼠标悬停段落，即可翻译当前段落。该功能默认未启用，可用于替代划词翻译，也可强制翻译未被自动识别的内容。将鼠标停留在文本上，快速查看译文。",
     "description": "按住指定按键并鼠标悬停段落，即可翻译当前段落。该功能默认未启用，可用于替代划词翻译，也可强制翻译未被自动识别的内容。将鼠标停留在文本上，快速查看译文。"
   },
-  "ui_54418891": {
-    "message": "配置格式错误",
-    "description": "配置格式错误"
+  "ui_55068523": {
+    "message": "为常用服务保留快捷切换入口，自定义项同时选择服务。",
+    "description": "为常用服务保留快捷切换入口，自定义项同时选择服务。"
   },
   "ui_560040c5": {
     "message": "AI",
@@ -975,6 +975,10 @@
   "ui_5832a3ff": {
     "message": "触发效果",
     "description": "触发效果"
+  },
+  "ui_58333db9": {
+    "message": "从文件导入",
+    "description": "从文件导入"
   },
   "ui_58821a24": {
     "message": "在双语与仅译文之间切换。",
@@ -996,10 +1000,6 @@
     "message": "添加网站",
     "description": "添加网站"
   },
-  "ui_5999aadf": {
-    "message": "历史记录来源：重置设置",
-    "description": "历史记录来源：重置设置"
-  },
   "ui_5a3c1f2b": {
     "message": "简洁模式",
     "description": "简洁模式"
@@ -1007,10 +1007,6 @@
   "ui_5a7c9e13": {
     "message": "跟随网页翻译服务",
     "description": "跟随网页翻译服务"
-  },
-  "ui_5a8f3c72": {
-    "message": "划词图标（logo）",
-    "description": "划词图标（logo）"
   },
   "ui_5a9b3c47": {
     "message": "已选 {1}/共 {2}",
@@ -1064,6 +1060,10 @@
     "message": "{1} 分钟",
     "description": "{1} 分钟"
   },
+  "ui_5d9c4e73": {
+    "message": "总是换行",
+    "description": "总是换行"
+  },
   "ui_5df1d83e": {
     "message": "API 密钥",
     "description": "API 密钥"
@@ -1096,6 +1096,10 @@
     "message": "翻译所有内容的网址",
     "description": "翻译所有内容的网址"
   },
+  "ui_5f5f2ea6": {
+    "message": "请选择语言",
+    "description": "请选择语言"
+  },
   "ui_5fded92f": {
     "message": "译文在前",
     "description": "译文在前"
@@ -1124,10 +1128,6 @@
     "message": "默认字体",
     "description": "默认字体"
   },
-  "ui_647e0016": {
-    "message": "译文",
-    "description": "译文"
-  },
   "ui_649a24b7": {
     "message": "按住按键翻译",
     "description": "按住按键翻译"
@@ -1135,10 +1135,6 @@
   "ui_64beb753": {
     "message": "已支持智能提取术语的网站",
     "description": "已支持智能提取术语的网站"
-  },
-  "ui_64d8cb5b": {
-    "message": "恢复为默认设置",
-    "description": "恢复为默认设置"
   },
   "ui_64f2707b": {
     "message": "切换仅译文",
@@ -1160,9 +1156,9 @@
     "message": "请求超时，请检查网络或 API 地址。",
     "description": "请求超时，请检查网络或 API 地址。"
   },
-  "ui_668a04c9": {
-    "message": "删除此术语行",
-    "description": "删除此术语行"
+  "ui_67a246a3": {
+    "message": "下一页",
+    "description": "下一页"
   },
   "ui_688e24ab": {
     "message": "缺少元素 #{1}",
@@ -1180,13 +1176,13 @@
     "message": "当前网站建议使用{translationMode}",
     "description": "当前网站建议使用{translationMode}"
   },
+  "ui_6a790f77": {
+    "message": "添加网址规则",
+    "description": "添加网址规则"
+  },
   "ui_6a9d4e32": {
     "message": "插件面板和设置页的显示语言",
     "description": "插件面板和设置页的显示语言"
-  },
-  "ui_6acd606a": {
-    "message": "术语对照表",
-    "description": "术语对照表"
   },
   "ui_6ad1cff0": {
     "message": "切换网页译文可见状态",
@@ -1212,6 +1208,10 @@
     "message": "自定义 AI 专家",
     "description": "自定义 AI 专家"
   },
+  "ui_6b6a8d8f": {
+    "message": "快捷键保存失败，请重试。",
+    "description": "快捷键保存失败，请重试。"
+  },
   "ui_6beba5a3": {
     "message": "删除此模型行",
     "description": "删除此模型行"
@@ -1221,12 +1221,16 @@
     "description": "悬停翻译设置"
   },
   "ui_6c1d4f57": {
-    "message": "总是翻译的语言",
-    "description": "总是翻译的语言"
+    "message": "始终翻译的语言",
+    "description": "始终翻译的语言"
   },
   "ui_6c9d2e47": {
     "message": "译文样式适用网址",
     "description": "译文样式适用网址"
+  },
+  "ui_6ca242c5": {
+    "message": "配置备份已生成",
+    "description": "配置备份已生成"
   },
   "ui_6cf3978a": {
     "message": "关闭搜索",
@@ -1348,6 +1352,10 @@
     "message": "AI 专家",
     "description": "AI 专家"
   },
+  "ui_7915d2a6": {
+    "message": "导出时包含术语库",
+    "description": "导出时包含术语库"
+  },
   "ui_792c3c76": {
     "message": "+ Ctrl 翻译/还原该段",
     "description": "+ Ctrl 翻译/还原该段"
@@ -1372,10 +1380,6 @@
     "message": "页面中更改。",
     "description": "页面中更改。"
   },
-  "ui_7aa1097c": {
-    "message": "已删除 {1}",
-    "description": "已删除 $1"
-  },
   "ui_7ab6b9b0": {
     "message": "阅读方式",
     "description": "阅读方式"
@@ -1383,6 +1387,18 @@
   "ui_7b133234": {
     "message": "国际站。如需国内站，请把 API 地址改为 {1}",
     "description": "国际站。如需国内站，请把 API 地址改为 $1"
+  },
+  "ui_7b1c4e21": {
+    "message": "按 Ctrl 触发",
+    "description": "按 Ctrl 触发"
+  },
+  "ui_7b1c4e22": {
+    "message": "按 Alt 触发",
+    "description": "按 Alt 触发"
+  },
+  "ui_7b1c4e23": {
+    "message": "按 Shift 触发",
+    "description": "按 Shift 触发"
   },
   "ui_7b3c9d52": {
     "message": "图片",
@@ -1404,10 +1420,6 @@
     "message": "高亮",
     "description": "高亮"
   },
-  "ui_7c1a9f42": {
-    "message": "当前版本未启用 AI 专家功能。",
-    "description": "当前版本未启用 AI 专家功能。"
-  },
   "ui_7c2d9e51": {
     "message": "跟随网页翻译",
     "description": "跟随网页翻译"
@@ -1415,6 +1427,10 @@
   "ui_7c2e5a93": {
     "message": "应用",
     "description": "应用"
+  },
+  "ui_7c2e9a41": {
+    "message": "译文换行设置",
+    "description": "译文换行设置"
   },
   "ui_7ca9154c": {
     "message": "直线下划线",
@@ -1428,9 +1444,13 @@
     "message": "恢复默认样式",
     "description": "恢复默认样式"
   },
+  "ui_7d2965cd": {
+    "message": "无法读取该 CSV 文件",
+    "description": "无法读取该 CSV 文件"
+  },
   "ui_7d3c5f29": {
-    "message": "请手动输入，例如 Alt+Z、Ctrl+E 或 Cmd",
-    "description": "请手动输入，例如 Alt+Z、Ctrl+E 或 Cmd"
+    "message": "请手动输入",
+    "description": "请手动输入"
   },
   "ui_7d3e9c16": {
     "message": "开启学习模式",
@@ -1480,6 +1500,10 @@
     "message": "在句末插入换行，提升长篇内容的阅读节奏",
     "description": "在句末插入换行，提升长篇内容的阅读节奏"
   },
+  "ui_7e5cef39": {
+    "message": "请输入 0 到 9007199254740991 之间的十进制整数。",
+    "description": "请输入 0 到 9007199254740991 之间的十进制整数。"
+  },
   "ui_7e5f84cc": {
     "message": "网站规则已保存，但页面状态未能刷新，请重新打开设置页核对。",
     "description": "网站规则已保存，但页面状态未能刷新，请重新打开设置页核对。"
@@ -1487,10 +1511,6 @@
   "ui_7e68eb62": {
     "message": "保存成功",
     "description": "保存成功"
-  },
-  "ui_7e9c2a34": {
-    "message": "网址",
-    "description": "网址"
   },
   "ui_7ea4533d": {
     "message": "仅翻译页面主要区域，当你在进阶设置里启用了翻译页面全部区域后，你可以使用这个快捷键来专门翻译页面的主要区域",
@@ -1557,12 +1577,20 @@
     "description": "以系统身份发送给{service}的翻译请求，其中{{text}}表示需要翻译的段落内容，{{from}}表示源语言，{{to}}表示目标语言。当网页标题可用时，{{title_prompt}}将包含网页标题；当网页上下文信息可用时，{{summary_prompt}} 将包含网页上下文摘要，{{terms_prompt}} 将包含相关专业术语。"
   },
   "ui_8311c7af": {
-    "message": "{1} 服务可用，译文示例：{2}",
-    "description": "{1} 服务可用，译文示例：{2}"
+    "message": "你好世界 {1} ms",
+    "description": "你好世界 {1} ms"
+  },
+  "ui_835cd569": {
+    "message": "请输入有效的快捷键，例如 Alt+A",
+    "description": "请输入有效的快捷键，例如 Alt+A"
   },
   "ui_8384ee7f": {
     "message": "启用鼠标悬停翻译",
     "description": "启用鼠标悬停翻译"
+  },
+  "ui_83ac1f36": {
+    "message": "术语库描述",
+    "description": "术语库描述"
   },
   "ui_83e68c46": {
     "message": "Provider ID 含非法字符（空白、引号或控制字符）。",
@@ -1572,10 +1600,6 @@
     "message": "边框颜色",
     "description": "边框颜色"
   },
-  "ui_850c6f9f": {
-    "message": "已恢复该历史配置",
-    "description": "已恢复该历史配置"
-  },
   "ui_853c6cd5": {
     "message": "右侧设置的是网页翻译的每批段落上限；当前可处理内容较少时，实际数量可能低于该上限，剩余段落会在后续批次处理。",
     "description": "右侧设置的是网页翻译的每批段落上限；当前可处理内容较少时，实际数量可能低于该上限，剩余段落会在后续批次处理。"
@@ -1583,10 +1607,6 @@
   "ui_857e0b9d": {
     "message": "显示已生效术语",
     "description": "显示已生效术语"
-  },
-  "ui_85f190d8": {
-    "message": "划词翻译会将选中的词句发送给 AI 大模型生成翻译结果，因此目前仅支持内置大模型服务，不支持非大模型翻译服务或自定义 AI 模型。",
-    "description": "划词翻译会将选中的词句发送给 AI 大模型生成翻译结果，因此目前仅支持内置大模型服务，不支持非大模型翻译服务或自定义 AI 模型。"
   },
   "ui_86471f54": {
     "message": "第三方模型提供商",
@@ -1620,9 +1640,13 @@
     "message": "鼠标悬停触发",
     "description": "鼠标悬停触发"
   },
+  "ui_894550df": {
+    "message": "术语库下载失败，请重试。",
+    "description": "术语库下载失败，请重试。"
+  },
   "ui_89634bf9": {
-    "message": "本地翻译缓存用于减少重复请求；体验改进数据不包含网页正文。",
-    "description": "本地翻译缓存用于减少重复请求；体验改进数据不包含网页正文。"
+    "message": "本地翻译缓存用于减少重复请求。",
+    "description": "本地翻译缓存用于减少重复请求。"
   },
   "ui_899cac8d": {
     "message": "鼠标悬停段落时，按下右侧快捷键即可翻译该段落",
@@ -1633,8 +1657,8 @@
     "description": "AI 专家名称"
   },
   "ui_8a3e5d19": {
-    "message": "禁用划词翻译的网址（命中 ⇒ 该网站不弹划词翻译）",
-    "description": "禁用划词翻译的网址（命中 ⇒ 该网站不弹划词翻译）"
+    "message": "禁用划词翻译的网址",
+    "description": "禁用划词翻译的网址"
   },
   "ui_8b2f1a4d": {
     "message": "近似语言译文区分",
@@ -1656,6 +1680,10 @@
     "message": "你可以自定义一个鼠标悬停的组合快捷键，比如： Alt+Z, Ctrl+E, Cmd+Alt+E 或者直接 Cmd， 请手动输入",
     "description": "你可以自定义一个鼠标悬停的组合快捷键，比如： Alt+Z, Ctrl+E, Cmd+Alt+E 或者直接 Cmd， 请手动输入"
   },
+  "ui_8bca5a23": {
+    "message": "按下快捷键",
+    "description": "按下快捷键"
+  },
   "ui_8c1b5e72": {
     "message": "仍然翻译",
     "description": "仍然翻译"
@@ -1676,10 +1704,6 @@
     "message": "通用",
     "description": "通用"
   },
-  "ui_8c4e1b72": {
-    "message": "触发快捷键",
-    "description": "触发快捷键"
-  },
   "ui_8c5e1a94": {
     "message": "我的术语库",
     "description": "我的术语库"
@@ -1699,6 +1723,10 @@
   "ui_8d7675fb": {
     "message": "启用富文本翻译",
     "description": "启用富文本翻译"
+  },
+  "ui_8da542dd": {
+    "message": "添加新术语",
+    "description": "添加新术语"
   },
   "ui_8e2f5c61": {
     "message": "配置",
@@ -1729,8 +1757,8 @@
     "description": "显示名称（可选）"
   },
   "ui_8eef9530": {
-    "message": "管理扩展总开关、操作引导和产品通知。",
-    "description": "管理扩展总开关、操作引导和产品通知。"
+    "message": "管理扩展总开关。",
+    "description": "管理扩展总开关。"
   },
   "ui_8f2b0d41": {
     "message": "（跟随网页翻译）",
@@ -1800,10 +1828,6 @@
     "message": "模型 ID（必填）",
     "description": "模型 ID（必填）"
   },
-  "ui_986b4511": {
-    "message": "术语原文",
-    "description": "术语原文"
-  },
   "ui_998318cf": {
     "message": "增强模式",
     "description": "增强模式"
@@ -1811,6 +1835,14 @@
   "ui_9a091914": {
     "message": "尚未创建自定义术语库。",
     "description": "尚未创建自定义术语库。"
+  },
+  "ui_9a4f2c85": {
+    "message": "总是换行适用于较少内容的版面，更整齐。（在内容较多的长段落(超过{1}个字符) 使用智能换行，更省空间）",
+    "description": "总是换行适用于较少内容的版面，更整齐。（在内容较多的长段落(超过{1}个字符) 使用智能换行，更省空间）"
+  },
+  "ui_9a82de35": {
+    "message": "刷新内置 AI 专家目录",
+    "description": "刷新内置 AI 专家目录"
   },
   "ui_9b0c6c78": {
     "message": "更多",
@@ -1864,10 +1896,6 @@
     "message": "象译 · 翻页通事 - AI 双语网页翻译",
     "description": "象译 · 翻页通事 - AI 双语网页翻译"
   },
-  "ui_9dcd4f7a": {
-    "message": "产品通知",
-    "description": "产品通知"
-  },
   "ui_9ded41ac": {
     "message": "原译文排序",
     "description": "原译文排序"
@@ -1888,6 +1916,10 @@
     "message": "搜索配置",
     "description": "搜索配置"
   },
+  "ui_9ee51fb1": {
+    "message": "本地历史记录已删除",
+    "description": "本地历史记录已删除"
+  },
   "ui_9f4c1d73": {
     "message": "自定义快捷键",
     "description": "自定义快捷键"
@@ -1895,6 +1927,10 @@
   "ui_9f5b1c34": {
     "message": "搜索模型",
     "description": "搜索模型"
+  },
+  "ui_a01a8d53": {
+    "message": "导入失败",
+    "description": "导入失败"
   },
   "ui_a05b8bcb": {
     "message": "一键保存全部配置",
@@ -1904,13 +1940,25 @@
     "message": "10 分钟",
     "description": "10 分钟"
   },
-  "ui_a0ef2a63": {
-    "message": "翻译遮罩是指译文样式里的模糊效果（学习模式），开启后临时对译文使用模糊效果，方便学习",
-    "description": "翻译遮罩是指译文样式里的模糊效果（学习模式），开启后临时对译文使用模糊效果，方便学习"
+  "ui_a1b2c3d1": {
+    "message": "自动",
+    "description": "自动"
+  },
+  "ui_a1b2c3d2": {
+    "message": "更多 AI 专家",
+    "description": "更多 AI 专家"
+  },
+  "ui_a1b2c3d3": {
+    "message": "自定义",
+    "description": "自定义"
   },
   "ui_a1b2c3d4": {
     "message": "AI 术语库",
     "description": "AI 术语库"
+  },
+  "ui_a1b2c3d5": {
+    "message": "选择后按站点 / 语言匹配专家，其提示词与批量参数会覆盖本服务设置",
+    "description": "选择后按站点 / 语言匹配专家，其提示词与批量参数会覆盖本服务设置"
   },
   "ui_a1e2b001": {
     "message": "安装",
@@ -1948,6 +1996,10 @@
     "message": "当前默认",
     "description": "当前默认"
   },
+  "ui_a425c33e": {
+    "message": "导出失败，请重试",
+    "description": "导出失败，请重试"
+  },
   "ui_a4466018": {
     "message": "透明效果",
     "description": "透明效果"
@@ -1959,10 +2011,6 @@
   "ui_a5cb641e": {
     "message": "原文在前",
     "description": "原文在前"
-  },
-  "ui_7915d2a6": {
-    "message": "导出时包含术语库",
-    "description": "导出时包含术语库"
   },
   "ui_a6627a7f": {
     "message": "固定专有名词和常用词的译法，让全文用词保持一致。仅在 AI 翻译服务中生效，术语库不适用于 Google、Microsoft 等机器翻译服务。译文自然度优先时，可暂时关闭不需要的术语库。",
@@ -1976,6 +2024,10 @@
     "message": "翻译后同步更新浏览器标签页标题",
     "description": "翻译后同步更新浏览器标签页标题"
   },
+  "ui_a9757db1": {
+    "message": "内置 AI 专家目录尚未下载，点击「刷新内置 AI 专家目录」获取。",
+    "description": "内置 AI 专家目录尚未下载，点击「刷新内置 AI 专家目录」获取。"
+  },
   "ui_a9cfe055": {
     "message": "开启本地翻译缓存（减少重复段落的翻译请求）",
     "description": "开启本地翻译缓存（减少重复段落的翻译请求）"
@@ -1987,10 +2039,6 @@
   "ui_ab8be259": {
     "message": "后台无响应",
     "description": "后台无响应"
-  },
-  "ui_ab998da8": {
-    "message": "自定义快捷键(打开设置)",
-    "description": "自定义快捷键(打开设置)"
   },
   "ui_abc9c529": {
     "message": "当前页面未命中站点规则（{1}）",
@@ -2012,17 +2060,29 @@
     "message": "并发数",
     "description": "并发数"
   },
-  "ui_aeb332f4": {
-    "message": "了解我们如何处理和保护您的数据",
-    "description": "了解我们如何处理和保护您的数据"
+  "ui_ae7b369d": {
+    "message": "指定翻译服务",
+    "description": "指定翻译服务"
+  },
+  "ui_af56d18c": {
+    "message": "导出到文件",
+    "description": "导出到文件"
   },
   "ui_afa64490": {
     "message": "波浪线",
     "description": "波浪线"
   },
+  "ui_afe03a32": {
+    "message": "快捷键需要包含一个普通按键",
+    "description": "快捷键需要包含一个普通按键"
+  },
   "ui_b048825b": {
     "message": "连续翻译当前页面剩余内容。",
     "description": "连续翻译当前页面剩余内容。"
+  },
+  "ui_b246458f": {
+    "message": "暂无数据",
+    "description": "暂无数据"
   },
   "ui_b2597e0a": {
     "message": "本地配置历史",
@@ -2040,9 +2100,17 @@
     "message": "启用后，若目标语言与页面原文语言相同，将提示无法进行翻译",
     "description": "启用后，若目标语言与页面原文语言相同，将提示无法进行翻译"
   },
+  "ui_b41561d8": {
+    "message": "上一页",
+    "description": "上一页"
+  },
   "ui_b45e8f27": {
     "message": "响应时间",
     "description": "响应时间"
+  },
+  "ui_b4b28974": {
+    "message": "{key} 翻译/还原该段",
+    "description": "{key} 翻译/还原该段"
   },
   "ui_b509483d": {
     "message": "选择要启用的功能",
@@ -2076,6 +2144,10 @@
     "message": "Provider ID 已被占用：{1}",
     "description": "Provider ID 已被占用：$1"
   },
+  "ui_b956472f": {
+    "message": "找到 {1} 个结果（共 {2} 个术语）",
+    "description": "找到 $1 个结果（共 $2 个术语）"
+  },
   "ui_bb2c230a": {
     "message": "鼠标长按延迟（毫秒）",
     "description": "鼠标长按延迟（毫秒）"
@@ -2083,6 +2155,10 @@
   "ui_bb2f0265": {
     "message": "自定义 API 模型清单",
     "description": "自定义 API 模型清单"
+  },
+  "ui_bbac32b6": {
+    "message": "分页导航",
+    "description": "分页导航"
   },
   "ui_bc2d64ac": {
     "message": "浏览器扩展快捷键",
@@ -2127,10 +2203,6 @@
   "ui_c17907cf": {
     "message": "直接翻译网页侧边导航",
     "description": "直接翻译网页侧边导航"
-  },
-  "ui_c1c0df76": {
-    "message": "开启后，我们会收集匿名的使用信息，用于分析功能是否正常工作、识别兼容性问题、优化性能与交互细节。",
-    "description": "开启后，我们会收集匿名的使用信息，用于分析功能是否正常工作、识别兼容性问题、优化性能与交互细节。"
   },
   "ui_c1ce4901": {
     "message": "开始翻译",
@@ -2188,13 +2260,17 @@
     "message": "字体",
     "description": "字体"
   },
+  "ui_c7f3e724": {
+    "message": "导入会替换当前完整配置。确定继续吗？",
+    "description": "导入会替换当前完整配置。确定继续吗？"
+  },
+  "ui_c800a6e1": {
+    "message": "术语库适用的网站地址（* 表示所有网站）",
+    "description": "术语库适用的网站地址（* 表示所有网站）"
+  },
   "ui_c86a1fc1": {
     "message": "内置术语库",
     "description": "内置术语库"
-  },
-  "ui_c893536c": {
-    "message": "导出成功",
-    "description": "导出成功"
   },
   "ui_c8c7743f": {
     "message": "启用右键菜单项",
@@ -2208,9 +2284,17 @@
     "message": "基础功能",
     "description": "基础功能"
   },
+  "ui_c99ce287": {
+    "message": "内置术语库目录尚未下载，点击「刷新内置术语库目录」获取。",
+    "description": "内置术语库目录尚未下载，点击「刷新内置术语库目录」获取。"
+  },
   "ui_ca5639ee": {
     "message": "屏蔽网站",
     "description": "屏蔽网站"
+  },
+  "ui_cb206741": {
+    "message": "未在文件中找到有效术语",
+    "description": "未在文件中找到有效术语"
   },
   "ui_cb5bba7f": {
     "message": "点此重试",
@@ -2220,6 +2304,10 @@
     "message": "导入设置文件",
     "description": "导入设置文件"
   },
+  "ui_cbefc86e": {
+    "message": "确定要删除该术语库吗？",
+    "description": "确定要删除该术语库吗？"
+  },
   "ui_cd92a7a0": {
     "message": "控制插件面板中手动翻译带来的临时自动翻译状态",
     "description": "控制插件面板中手动翻译带来的临时自动翻译状态"
@@ -2228,9 +2316,17 @@
     "message": "已保存",
     "description": "已保存"
   },
+  "ui_cfbadd30": {
+    "message": "输入快捷键",
+    "description": "输入快捷键"
+  },
   "ui_cfc1d0a5": {
     "message": "15 分钟",
     "description": "15 分钟"
+  },
+  "ui_cff7f755": {
+    "message": "术语库详情",
+    "description": "术语库详情"
   },
   "ui_d05750e6": {
     "message": "确定要删除该翻译服务吗？",
@@ -2248,9 +2344,25 @@
     "message": "加粗",
     "description": "加粗"
   },
+  "ui_d34afeeb": {
+    "message": "快捷键设置",
+    "description": "快捷键设置"
+  },
   "ui_d41662c1": {
     "message": "调用提供商 /models 接口拉取可用模型",
     "description": "调用提供商 /models 接口拉取可用模型"
+  },
+  "ui_d439faff": {
+    "message": "添加语言规则",
+    "description": "添加语言规则"
+  },
+  "ui_d4b6a1a5": {
+    "message": "该快捷键已被其他功能使用",
+    "description": "该快捷键已被其他功能使用"
+  },
+  "ui_d4e9ca3d": {
+    "message": "启用",
+    "description": "启用"
   },
   "ui_d515d40f": {
     "message": "AI 批量翻译模式",
@@ -2292,9 +2404,9 @@
     "message": "自定义模型 API",
     "description": "自定义模型 API"
   },
-  "ui_d8baca08": {
-    "message": "术语译文",
-    "description": "术语译文"
+  "ui_d989e551": {
+    "message": "停用",
+    "description": "停用"
   },
   "ui_db109045": {
     "message": "选中文字后立刻打开浮层",
@@ -2313,8 +2425,8 @@
     "description": "快捷键由浏览器管理，在 chrome://extensions/shortcuts 中修改"
   },
   "ui_dc9e7309": {
-    "message": "重置所有设置并清理本地缓存？已登录并启用同步时还会覆盖账户配置。确定继续吗？",
-    "description": "重置所有设置并清理本地缓存？已登录并启用同步时还会覆盖账户配置。确定继续吗？"
+    "message": "重置所有设置并清理本地缓存？确定继续吗？",
+    "description": "重置所有设置并清理本地缓存？确定继续吗？"
   },
   "ui_dcd0341e": {
     "message": "直接翻译该段",
@@ -2356,9 +2468,9 @@
     "message": "AI 专家必须设置为【智能选择】以下设置才生效",
     "description": "AI 专家必须设置为【智能选择】以下设置才生效"
   },
-  "ui_dffd2408": {
-    "message": "已译 {1} 段",
-    "description": "已译 {1} 段"
+  "ui_e0811b0f": {
+    "message": "确定要删除该术语吗？",
+    "description": "确定要删除该术语吗？"
   },
   "ui_e092fb0a": {
     "message": "站内页面自动翻译",
@@ -2444,13 +2556,17 @@
     "message": "马克笔2",
     "description": "马克笔2"
   },
-  "ui_e9a73be7": {
-    "message": "接收产品更新和重要通知",
-    "description": "接收产品更新和重要通知"
+  "ui_e9c15a32": {
+    "message": "正在验证配置文件…",
+    "description": "正在验证配置文件…"
   },
   "ui_e9ddd7c3": {
     "message": "保存未完成，请重试。",
     "description": "保存未完成，请重试。"
+  },
+  "ui_ea0ab149": {
+    "message": "刷新中…",
+    "description": "刷新中…"
   },
   "ui_ea8269c8": {
     "message": "模型目录",
@@ -2487,10 +2603,6 @@
   "ui_edf62772": {
     "message": "斜体",
     "description": "斜体"
-  },
-  "ui_ee93413b": {
-    "message": "新功能引导",
-    "description": "新功能引导"
   },
   "ui_eef52429": {
     "message": "API 密钥无效或没有权限（401/403），请检查密钥。",
@@ -2531,6 +2643,10 @@
   "ui_f47e9b15": {
     "message": "当前没有可查询的页面",
     "description": "当前没有可查询的页面"
+  },
+  "ui_f4f39962": {
+    "message": "术语",
+    "description": "术语"
   },
   "ui_f526c899": {
     "message": "确定",
@@ -2595,5 +2711,133 @@
   "ui_popup_err_unreachable": {
     "message": "内容脚本未响应：该页面无法注入（浏览器内部页或权限受限）",
     "description": "内容脚本未响应：该页面无法注入（浏览器内部页或权限受限）"
+  },
+  "ui_d561719d": {
+    "message": "配置文件根节点必须是对象",
+    "description": "配置文件根节点必须是对象"
+  },
+  "ui_fdc97408": {
+    "message": "配置嵌套层级过深",
+    "description": "配置嵌套层级过深"
+  },
+  "ui_dbab3efd": {
+    "message": "配置包含危险字段：{1}",
+    "description": "配置包含危险字段：$1"
+  },
+  "ui_82a64a1a": {
+    "message": "术语库格式无效",
+    "description": "术语库格式无效"
+  },
+  "ui_2cf1678f": {
+    "message": "术语库导出时间格式无效",
+    "description": "术语库导出时间格式无效"
+  },
+  "ui_1cac8ac7": {
+    "message": "处理中…",
+    "description": "处理中…"
+  },
+  "ui_374154fb": {
+    "message": "配置已导入，但术语库导入失败：{1}。可重新导入同一文件重试术语库。",
+    "description": "配置已导入，但术语库导入失败：$1。可重新导入同一文件重试术语库。"
+  },
+  "ui_53695a85": {
+    "message": "未知时间",
+    "description": "未知时间"
+  },
+  "ui_f01ed65b": {
+    "message": "悬停小圆点翻译",
+    "description": "悬停小圆点翻译"
+  },
+  "ui_043b03fa": {
+    "message": "显示双语对照",
+    "description": "显示双语对照"
+  },
+  "ui_f450115f": {
+    "message": "仅显示译文",
+    "description": "仅显示译文"
+  },
+  "ui_3fc1b970": {
+    "message": "禁用划词翻译",
+    "description": "禁用划词翻译"
+  },
+  "ui_887d239b": {
+    "message": "本次关闭直到下次访问",
+    "description": "本次关闭直到下次访问"
+  },
+  "ui_06e0d79f": {
+    "message": "在当前网站禁用",
+    "description": "在当前网站禁用"
+  },
+  "ui_91616420": {
+    "message": "永久关闭",
+    "description": "永久关闭"
+  },
+  "ui_0904ca10": {
+    "message": "可在{1}中重新开启",
+    "description": "可在$1中重新开启"
+  },
+  "ui_4edd1d00": {
+    "message": "复制",
+    "description": "复制"
+  },
+  "ui_e381a576": {
+    "message": "已复制",
+    "description": "已复制"
+  },
+  "ui_8f84b8a0": {
+    "message": "朗读",
+    "description": "朗读"
+  },
+  "ui_f34fcf6d": {
+    "message": "固定",
+    "description": "固定"
+  },
+  "ui_45235e0f": {
+    "message": "翻译中",
+    "description": "翻译中"
+  },
+  "ui_cd2b825a": {
+    "message": "翻译失败",
+    "description": "翻译失败"
+  },
+  "ui_c0c3a681": {
+    "message": "翻译请求失败",
+    "description": "翻译请求失败"
+  },
+  "ui_30b2d34d": {
+    "message": "调整划词翻译窗口大小",
+    "description": "调整划词翻译窗口大小"
+  },
+  "ui_24cb77aa": {
+    "message": "自动朗读已开启",
+    "description": "自动朗读已开启"
+  },
+  "ui_5eb3bc70": {
+    "message": "自动朗读已关闭",
+    "description": "自动朗读已关闭"
+  },
+  "ui_bf5d42c8": {
+    "message": "折叠内容",
+    "description": "折叠内容"
+  },
+  "ui_82f07680": {
+    "message": "显示全部",
+    "description": "显示全部"
+  },
+  "ui_72615a0e": {
+    "message": "免费服务",
+    "description": "免费服务"
+  },
+  "ui_651c4b4f": {
+    "message": "AI 模型服务",
+    "description": "AI 模型服务"
+  },
+  "ui_b598fff8": {
+    "message": "自定义服务",
+    "description": "自定义服务"
+  },
+  "ui_a3c5c102": {
+    "message": "设置划词默认模型",
+    "description": "设置划词默认模型"
   }
 }

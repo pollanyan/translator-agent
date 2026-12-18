@@ -54,8 +54,9 @@ after(() => {
 const byId = (id: string) => document.getElementById(id) as HTMLElement
 
 describe('普通网页不误判', () => {
-  it('没有「暂无权限翻译当前页面」提示', () => {
-    assert.doesNotMatch(byId('status').textContent ?? '', /暂无权限翻译当前页面/)
+  it('没有「暂无权限翻译当前页面」错误卡片', () => {
+    assert.equal(byId('page-error').hidden, true, '错误卡片应隐藏')
+    assert.equal(byId('page-error-text').textContent ?? '', '')
   })
 
   it('状态行不是警告态', () => {
@@ -63,7 +64,7 @@ describe('普通网页不误判', () => {
   })
 
   it('主按钮可用、功能按钮组可见', () => {
-    assert.equal((byId('translate') as HTMLButtonElement).disabled, false)
+    assert.equal((byId('mt-translate-button') as HTMLButtonElement).disabled, false)
     assert.equal(byId('widgets').hidden, false)
     assert.equal(document.querySelector<HTMLElement>('.translate-row')?.hidden ?? false, false)
   })

@@ -503,12 +503,16 @@ describe('自定义提供商列表的编辑与删除', () => {
     sentTypes.length = 0
     await clickAndFlush('c-submit')
     assert.ok(sentTypes.includes('provider:update'))
-    // 2026-11-29（用户要求 2）：保存后自动测速 ⇒ 状态栏最终显示测速结果。
+    // 2026-11-29（用户要求 2）：保存后自动测速 ⇒ 返回主界面，对应行显示统一测速提示。
     assert.ok(sentTypes.includes('service:test'), '保存后应自动测速')
-    assert.match(byId('c-status').textContent ?? '', /服务可用|失败|错误/)
+    const latency = document.querySelector<HTMLElement>(
+      '.settings-v2-service-latency[data-service-id="acme-edit"]',
+    )
+    assert.ok(latency)
+    assert.match(latency.textContent ?? '', /你好世界/)
   })
 
-  it('点击删除 → provider:delete 并显示提示（入口已移到服务行，v0.0.16）', async () => {
+  it('点击删除 → provider:delete 并从服务列表移除（入口已移到服务行，v0.0.16）', async () => {
     // 2026-11-17：删除入口从「自定义模型 API」表格移到「翻译服务」服务行
     // （规格 §4.0 / 用户裁决单一入口）。从 svc-list 找删除按钮。
     // ⚠️ 2026-12-12（F-362）：删除现在**先弹确认框**（jsdom 走 `window.confirm` 兜底，
@@ -518,7 +522,13 @@ describe('自定义提供商列表的编辑与删除', () => {
     remove.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)
     assert.ok(sentTypes.includes('provider:delete'))
-    assert.match(byId('svc-status').textContent ?? '', /已删除/)
+    assert.equal(document.getElementById('svc-status'), null, '页面末尾提示已删除')
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('.settings-v2-service'))
+    assert.equal(
+      rows.some((row) => row.querySelector('strong')?.textContent?.includes('acme-edit')),
+      false,
+      '删除后服务行应移除',
+    )
   })
 
   it('provider:delete 失败 → 显示错误', async () => {
@@ -534,15 +544,17 @@ describe('自定义提供商列表的编辑与删除', () => {
     delete responses['provider:create']
 
     byId('c-error').textContent = ''
-    byId('svc-status').textContent = ''
     const remove = serviceRowButton('acme2', '删除此提供商')
     remove.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)
     delete responses['provider:delete']
-    // 失败时不能谎报「已删除」——deleteCustom 只把错误写进 c-error，
-    // deleteServiceModel 在 deleteCustom 之后不再覆盖 svc-status。
+    // 失败时不能谎报「已删除」——deleteCustom 只把错误写进 c-error。
     assert.match(byId('c-error').textContent ?? '', /保存未完成/)
-    assert.doesNotMatch(byId('svc-status').textContent ?? '', /已删除/)
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('.settings-v2-service'))
+    assert.ok(
+      rows.some((row) => row.querySelector('strong')?.textContent?.includes('acme2')),
+      '删除失败时服务行应保留',
+    )
   })
 
   it('删除模型目录行 → 该行被移除', async () => {
@@ -586,7 +598,7 @@ describe('常规设置与偏好设置的失败分支', () => {
       error: { code: 'x', message: 'AI 设置保存失败' },
     }
     // 2026-11-29（用户要求 2）：底部只留统一「取消 / 保存」⇒ 走 b-save，
-    // 且保存会串联自动测速；失败提示落在 b-status。
+    // 且保存会串联自动测速；失败提示落在 b-error。
     await fillBuiltinForm(dom)
     sentTypes.length = 0
     await clickAndFlush('b-save')
@@ -594,11 +606,11 @@ describe('常规设置与偏好设置的失败分支', () => {
     assert.ok(sentTypes.includes('service-ai-settings:set'))
     // ⚠️ 2026-12-12（F-360）：流程改成 **校验 → 测速 → 保存** ⇒
     //   「测速」发生在 AI 设置保存**之前** ⇒ 这里不再断言「没测速」。
-    //   新的断言：AI 设置保存失败 ⇒ 状态区显示失败（用户能看到错误并重试）。
-    assert.match(byId('b-status').textContent ?? '', /保存未完成/)
+    //   新的断言：AI 设置保存失败 ⇒ 错误区显示失败（用户能看到错误并重试）。
+    assert.match(byId('b-error').textContent ?? '', /保存未完成/)
   })
 
-  it('自定义模型 Tab 保存失败 → 错误写 c-status', async () => {
+  it('自定义模型 Tab 保存失败 → 错误写 c-error', async () => {
     // 2026-11-29：两个 Tab 的「恢复默认」按钮随统一动作条删除；
     // 失败分支改由自定义 Tab 的保存路径覆盖。
     await fillCustomForm(dom, { id: 'acme-ai-fail' })
@@ -611,15 +623,40 @@ describe('常规设置与偏好设置的失败分支', () => {
     delete responses['service-ai-settings:set']
     assert.ok(sentTypes.includes('service-ai-settings:set'))
     // ⚠️ 2026-12-12（F-360）：同上 —— 流程是 校验 → 测速 → 保存，
-    //   断言改为「AI 设置保存失败 ⇒ 状态区显示失败」。
-    assert.match(byId('c-status').textContent ?? '', /保存未完成/)
+    //   断言改为「AI 设置保存失败 ⇒ 错误区显示失败」。
+    assert.match(byId('c-error').textContent ?? '', /保存未完成/)
   })
 
-  it('术语表空白行被忽略；删到最后一行会渲染空态', async () => {
+  it('术语行空白新行取消后保留空态', async () => {
+    // 2026-12-13：术语表移入抽屉正文，空行取消不产生术语（原版 `isEmptyNewValue`）。
     await clickAndFlush('p-terms-add')
-    const remove = rowButton('p-terms', '删除此术语行')
-    remove.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    await clickAndFlush('term-editor-add-term')
+    const body = byId('term-editor-body')
+    const cancel = Array.from(body.querySelectorAll('button')).find(
+      (button) => button.textContent === '取消',
+    )
+    assert.ok(cancel, '空行应有取消按钮')
+    cancel.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(6)
-    assert.ok(byId('p-terms').innerHTML.length >= 0)
+    assert.ok(body.querySelector('.term-editor-table td.empty'), '取消后应渲染空态')
+  })
+
+  it('术语库抽屉结构对齐原版：名称/描述/网站规则/术语区 + 新建态只显示保存', async () => {
+    await clickAndFlush('p-terms-add')
+    const body = byId('term-editor-body')
+    const text = body.textContent ?? ''
+    for (const label of [
+      '术语库名称',
+      '术语库描述',
+      '术语库适用的网站地址',
+      '术语',
+      '添加新术语',
+      '从文件导入',
+      '导出到文件',
+    ]) {
+      assert.ok(text.includes(label), `抽屉正文应包含「${label}」`)
+    }
+    assert.equal((byId('term-editor-save') as HTMLButtonElement).hidden, false)
+    assert.equal((byId('term-editor-delete') as HTMLButtonElement).hidden, true)
   })
 })

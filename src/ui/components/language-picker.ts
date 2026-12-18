@@ -28,6 +28,8 @@
  * 「总是翻译的语言」列表，本项目无对应子系统）。
  */
 
+import { positionDropdownPanel } from './dropdown-position.ts'
+
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
 export interface LanguagePickerItem {
@@ -44,15 +46,22 @@ export interface LanguagePickerConfig {
    * - `dropdown` = 锚定下拉（`div.select-languages` + `.imt-dropdown`）；
    * - `options` = 设置页形态（原版 `RNe()`：`<button class="select options-lang-select-trigger">`
    *   + `<span class="options-lang-select-text">` + `.options-language-dropdown` 下拉，
-   *   选项内容为 `div.options-lang-dropdown-option`）。
+   *   选项内容为 `div.options-lang-dropdown-option`）；
+   * - `settings-v2` = 原版 v2 现代设置页形态（`options_v2` 的 `un()`/`tn()`：
+   *   `.settings-v2-select.is-compact > button.settings-v2-select-trigger`
+   *   + `.imt-dropdown.settings-v2-select-options.is-desktop` 面板 + 搜索框）。
    */
-  variant: 'popup' | 'dropdown' | 'options'
+  variant: 'popup' | 'dropdown' | 'options' | 'settings-v2'
   /** 触发器附加类名（原版 `popup-source-language` / `options-lang-select-trigger`） */
   className?: string
   items: LanguagePickerItem[]
   value: string
   /** 搜索框 placeholder */
   searchPlaceholder: string
+  /** `variant='settings-v2'` 时不要 `is-compact`（原版规则表/非紧凑 40px 描边下拉）。 */
+  nonCompact?: boolean
+  /** 当前值不在 items 中时触发器显示的占位文案（原版语言规则草稿「请选择语言」）。 */
+  emptyLabel?: string
   /**
    * 不显示搜索框（原版 `Ot`（popup.js:82972）的 `hideSearch` 选项 ——
    * 字体下拉 `bw()` 就是这种形态）。
@@ -205,16 +214,22 @@ export function mountLanguagePicker(
     // 设置页：原版 `RNe()`（`options-entry-auto/entry.js:36945`）用的是
     // `<button type="button" class="select options-lang-select-trigger">`。
     root.className = 'options-lang-select-container'
+  } else if (config.variant === 'settings-v2') {
+    // 原版 v2 `un()` 的触发器容器：`.settings-v2-select.is-compact`；
+    // 规则表里原版用非 compact 的 `.settings-v2-select`（40px 描边）。
+    root.className = `settings-v2-select${config.nonCompact ? '' : ' is-compact'}`
   } else {
     root.className = `select-languages${config.variant === 'popup' ? ' select-languages--popup' : ''}`
   }
 
-  const box: HTMLElement =
-    config.variant === 'options'
-      ? Object.assign(document.createElement('button'), { type: 'button' })
-      : document.createElement('div')
+  const isButtonTrigger = config.variant === 'options' || config.variant === 'settings-v2'
+  const box: HTMLElement = isButtonTrigger
+    ? Object.assign(document.createElement('button'), { type: 'button' })
+    : document.createElement('div')
   if (config.variant === 'options') {
     box.className = `select options-lang-select-trigger${config.className ? ` ${config.className}` : ''}`
+  } else if (config.variant === 'settings-v2') {
+    box.className = `settings-v2-select-trigger${config.className ? ` ${config.className}` : ''}`
   } else {
     box.className = `select-languages-box${config.className ? ` ${config.className}` : ''}`
   }
@@ -223,14 +238,22 @@ export function mountLanguagePicker(
   box.setAttribute('aria-expanded', 'false')
   box.tabIndex = 0
   if (config.ariaLabel) box.setAttribute('aria-label', config.ariaLabel)
-  /** `variant='options'` 的触发器是 `<button>`（原版 `ka()` 的 `button.select`）。 */
-  const trigger = config.variant === 'options' ? (box as HTMLButtonElement) : null
+  /** `variant='options' | 'settings-v2'` 的触发器是 `<button>`。 */
+  const trigger = isButtonTrigger ? (box as HTMLButtonElement) : null
   if (trigger) trigger.disabled = disabled
 
-  const textEl = document.createElement(config.variant === 'options' ? 'span' : 'div')
+  const textEl = document.createElement(
+    config.variant === 'options' ? 'span' : config.variant === 'settings-v2' ? 'span' : 'div',
+  )
   textEl.className =
-    config.variant === 'options' ? 'options-lang-select-text' : 'select-languages-text'
-  box.append(textEl, config.variant === 'options' ? optionsArrowDownIcon() : arrowDownIcon())
+    config.variant === 'settings-v2'
+      ? 'settings-v2-select-label'
+      : config.variant === 'options'
+        ? 'options-lang-select-text'
+        : 'select-languages-text'
+  const arrow = isButtonTrigger ? optionsArrowDownIcon() : arrowDownIcon()
+  if (config.variant === 'settings-v2') arrow.classList.add('settings-v2-select-arrow')
+  box.append(textEl, arrow)
   root.append(box)
   if (mountBefore) container.insertBefore(root, mountBefore)
   else container.append(root)
@@ -242,10 +265,14 @@ export function mountLanguagePicker(
   let dropdownEl: HTMLElement | null = null
   let listEl: HTMLUListElement | null = null
   let searchInput: HTMLInputElement | null = null
+  /** 非 compact 规则下拉：搜索过滤后重新贴合触发器（保持初始展开方向）。 */
+  let repositionPortal: (() => void) | null = null
+  let portalDirection: 'down' | 'up' = 'down'
+  let portalLeft: number | null = null
   let activeIndex = -1
 
   const selectedLabel = (): string =>
-    state.items.find((item) => item.value === state.value)?.label ?? ''
+    state.items.find((item) => item.value === state.value)?.label ?? config.emptyLabel ?? ''
 
   const renderTrigger = (): void => {
     textEl.textContent = selectedLabel()
@@ -350,7 +377,9 @@ export function mountLanguagePicker(
     dropdown.className = [
       config.variant === 'popup'
         ? 'imt-dropdown imt-dropdown--drawer'
-        : 'imt-dropdown options-language-dropdown',
+        : config.variant === 'settings-v2'
+          ? `imt-dropdown settings-v2-select-options is-desktop${config.hideSearch ? '' : ' is-searchable'}`
+          : 'imt-dropdown options-language-dropdown',
       config.dropdownClassName,
     ]
       .filter(Boolean)
@@ -380,6 +409,7 @@ export function mountLanguagePicker(
       state.query = input.value
       activeIndex = -1
       renderList()
+      if (config.variant === 'settings-v2' && config.nonCompact) repositionPortal?.()
     })
     input.addEventListener('click', (event) => event.stopPropagation())
     input.addEventListener('keydown', (event) => {
@@ -425,12 +455,68 @@ export function mountLanguagePicker(
         if (event.target === overlay) close()
       })
       panel = overlay
+    } else if (config.variant === 'settings-v2' && config.nonCompact) {
+      // 原版 v2 非 compact 下拉（规则表语言/行为下拉）：面板挂到 body 做 fixed 定位，
+      // z-index 2147483647（原版 portal 形态）。
+      document.body.append(dropdown)
+      panel = dropdown
     } else {
       // 锚定下拉（原版设置页 `Ot()`）：挂在触发器容器内，绝对定位。
       root.append(dropdown)
       panel = dropdown
     }
   }
+
+  const positionPortal = (recomputeDirection = false): void => {
+    if (config.variant !== 'settings-v2' || !config.nonCompact || !dropdownEl) return
+    const viewWindow = typeof window !== 'undefined' ? window : null
+    if (!viewWindow) return
+    const rect = box.getBoundingClientRect()
+    const vw = viewWindow.innerWidth || 0
+    const vh = viewWindow.innerHeight || 0
+    dropdownEl.style.position = 'fixed'
+    dropdownEl.style.zIndex = '2147483647'
+    dropdownEl.style.maxHeight = 'none'
+    dropdownEl.style.top = ''
+    dropdownEl.style.bottom = ''
+    dropdownEl.style.left = ''
+    dropdownEl.style.right = 'auto'
+    dropdownEl.style.minWidth = `${Math.max(0, rect.width)}px`
+    dropdownEl.style.maxWidth = `${Math.min(360, Math.max(120, vw - 12))}px`
+    if (recomputeDirection || portalLeft === null) {
+      const naturalWidth = dropdownEl.getBoundingClientRect().width
+      const width = Math.min(naturalWidth || Math.max(260, rect.width), Math.min(360, vw - 12))
+      portalLeft = Math.max(6, Math.min(rect.right - width, vw - width - 6))
+    }
+    dropdownEl.style.left = `${portalLeft}px`
+    const ul = dropdownEl.querySelector<HTMLUListElement>('ul')
+    const searchBox = dropdownEl.querySelector<HTMLElement>('.imt-search-box')
+    const chrome =
+      24 +
+      (searchBox && searchBox.getBoundingClientRect().height > 0
+        ? searchBox.getBoundingClientRect().height + 8
+        : 0)
+    if (ul) ul.style.maxHeight = 'none'
+    const naturalList = ul?.scrollHeight ?? 0
+    const margin = 12
+    const below = Math.max(0, vh - rect.bottom - margin)
+    const above = Math.max(0, rect.top - margin)
+    if (recomputeDirection) {
+      // 原版：列表最高 550px（面板最大 616px）；整块放不下才向上翻，翻上去后底边贴触发器。
+      const fullHeight = Math.min(naturalList, 550) + chrome
+      portalDirection = fullHeight > below && above > below ? 'up' : 'down'
+    }
+    const available = Math.max(80, portalDirection === 'up' ? above : below)
+    const listHeight = Math.min(550, Math.max(80, available - chrome))
+    if (ul) ul.style.maxHeight = `${listHeight}px`
+    if (portalDirection === 'up') {
+      const height = Math.min(naturalList, listHeight) + chrome
+      dropdownEl.style.top = `${Math.max(6, rect.top - height)}px`
+    } else {
+      dropdownEl.style.top = `${rect.bottom}px`
+    }
+  }
+  repositionPortal = () => positionPortal(false)
 
   const open = (): void => {
     if (state.open || disabled) return
@@ -456,19 +542,16 @@ export function mountLanguagePicker(
       searchInput.value = ''
       searchInput.focus()
     }
-    if (config.variant !== 'popup' && listEl) {
-      // 原版设置页 `RNe()`（`options/entry.js:36945`）在打开时算：
-      //   `maxListHeight = max(innerHeight - rect.bottom - 20 - 48, 100)`
-      //   （`Ot()` 内部再用 `min(..., maxListHeight, 550)` 夹住列表高度）
-      // v2 的 `ka()`（`options_v2.js` @4237586）在 `hideSearch` 时**不减 48**
-      //   （`F = p.hideSearch ? 0 : 48` —— 那 48 是搜索框的高度）。
-      const rect = box.getBoundingClientRect()
-      // `window` 在只注入 `globalThis.document` 的单测环境里未定义 ⇒ 用
-      // `typeof window !== 'undefined'` 兜底（否则 ReferenceError）。
-      const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 0
-      const searchBoxHeight = config.hideSearch ? 0 : 48
-      const maxListHeight = Math.max(viewportHeight - rect.bottom - 20 - searchBoxHeight, 100)
-      listEl.style.maxHeight = `${Math.min(maxListHeight, 550)}px`
+    if (config.variant !== 'popup' && panel) {
+      if (config.variant === 'settings-v2' && config.nonCompact) {
+        positionPortal(true)
+      } else {
+        // 原版 `Ma()` 的定位：按视口可用空间决定向下还是向上（设置页底部附近的
+        // 下拉此前一直向下、落到屏幕外）。列表自身滚动。
+        positionDropdownPanel(panel, box, { maxHeight: 616, margin: 8 })
+      }
+      if (typeof window !== 'undefined') window.addEventListener('resize', onViewportChange)
+      document.addEventListener('scroll', onViewportChange, true)
     }
   }
 
@@ -476,6 +559,8 @@ export function mountLanguagePicker(
     if (!state.open) return
     state.open = false
     state.query = ''
+    if (typeof window !== 'undefined') window.removeEventListener('resize', onViewportChange)
+    document.removeEventListener('scroll', onViewportChange, true)
     if (panel) {
       if (config.variant === 'popup') {
         overlay?.classList.remove('drawer-visible')
@@ -485,6 +570,13 @@ export function mountLanguagePicker(
       panel.style.display = 'none'
     }
     renderTrigger()
+  }
+
+  const onViewportChange = (event?: Event): void => {
+    if (!state.open || config.variant === 'popup' || !panel) return
+    if (event?.target && panel.contains(event.target as unknown as Node)) return
+    if (config.variant === 'settings-v2' && config.nonCompact) positionPortal()
+    else positionDropdownPanel(panel, box, { maxHeight: 616, margin: 8 })
   }
 
   const onDocumentPointerDown = (event: Event): void => {

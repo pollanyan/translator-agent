@@ -17,6 +17,8 @@ export type ConfigHistoryReason = 'reset' | 'import' | 'restore'
 export interface ConfigHistoryEntry {
   id: string
   createdAt: number
+  /** 最后更新时间；原版按它格式化时间并决定删除按钮是否可用（缺省 = 未知时间/禁用删除）。 */
+  updatedAt?: number
   reason: ConfigHistoryReason
   /** 压入时的完整用户配置（未脱敏；只在本地，不出扩展）。 */
   config: Record<string, unknown>

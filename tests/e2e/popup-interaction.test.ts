@@ -73,7 +73,7 @@ async function openPopup(env: Env, page: Page): Promise<Page> {
   const popup = await env.browser.newPage()
   await popup.goto(`chrome-extension://${env.extId}/popup.html`, { waitUntil: 'domcontentloaded' })
   // 等 popup 拿到 tabId（异步初始化）
-  await popup.waitForFunction(() => document.getElementById('translate') !== null, {
+  await popup.waitForFunction(() => document.getElementById('mt-translate-button') !== null, {
     timeout: 10_000,
   })
   await new Promise((r) => setTimeout(r, 500))
@@ -172,9 +172,11 @@ describeE2E('popup 交互（真浏览器）', () => {
       })
       await new Promise((r) => setTimeout(r, 500))
       // 点击主按钮不应抛未捕获异常（页面仍可交互）
-      await popup.click('#translate').catch(() => {})
+      await popup.click('#mt-translate-button').catch(() => {})
       await new Promise((r) => setTimeout(r, 500))
-      const alive = await popup.evaluate(() => document.getElementById('translate') !== null)
+      const alive = await popup.evaluate(
+        () => document.getElementById('mt-translate-button') !== null,
+      )
       assert.equal(alive, true, 'popup 不应因无目标页而崩掉')
       await popup.close()
     } finally {
@@ -238,7 +240,7 @@ describeE2E('popup 交互（真浏览器）', () => {
       await new Promise((r) => setTimeout(r, 800))
       // 在 popup 上下文里直接驱动（不依赖前台）
       await popup.evaluate(() =>
-        (document.getElementById('translate') as HTMLButtonElement)?.click(),
+        (document.getElementById('mt-translate-button') as HTMLButtonElement)?.click(),
       )
       await new Promise((r) => setTimeout(r, 500))
       await popup.close().catch(() => {})

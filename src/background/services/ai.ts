@@ -55,6 +55,7 @@ import {
   BaseTranslationService,
   TranslationError,
   withRequestTimeout,
+  isRefusalResponse,
   type RateLimit,
   type ServiceConfig,
   type TranslateRequest,
@@ -425,6 +426,16 @@ export class AiTranslationService extends BaseTranslationService {
     const parsed = parseMarkerBatchResponse(content)
     const translated = this.mapResponseToItems(content, text.length)
 
+    // 拒答过滤（原版 `ignoreResRegexs`，DESIGN §4.5.4）：
+    // 模型回「抱歉，我无法翻译…」这类内容时**不能当译文渲染**，
+    // 必须按「该条失败」处理（先交给下面的恢复重试，仍失败则内联报错）。
+    const refusalRegexps = this.aiConfig.ignoreResRegexs ?? []
+    if (refusalRegexps.length > 0) {
+      for (let index = 0; index < translated.length; index += 1) {
+        const value = translated[index]
+        if (value && isRefusalResponse(value, refusalRegexps)) translated[index] = ''
+      }
+    }
     // ── 恢复（原版 `recoveryPolicy: "budgeted_fallback"`）──────────────
     // 原版：模型漏回某些 id ⇒ 那些条目「未解决」⇒ 按 `maxRecoveryNodeRequests`
     // 轮次把**缺失的条目**重新请求。原版的 fallback 是「换另一个服务」，
@@ -472,7 +483,6 @@ export class AiTranslationService extends BaseTranslationService {
     return { text: translated, from, to }
   }
 }
-
 /**
  * Anthropic Messages 协议。
  *

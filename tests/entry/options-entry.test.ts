@@ -111,19 +111,18 @@ describe('设置页初始化', () => {
     assert.ok(sent.some((m) => m.type === 'ai-settings:get'))
   })
 
-  it('渲染内置提供商、主题下拉；AI 专家改为原版不可用说明', () => {
+  it('渲染内置提供商、主题下拉；AI 专家下拉已恢复', () => {
     assert.ok((byId('b-provider') as HTMLSelectElement).options.length > 0)
     assert.ok((byId('p-theme') as HTMLSelectElement).options.length > 0)
-    // ⚠️ 2026-12-01：`#a-assistant` 已删除 —— 原版在 AI 专家不可用时
-    // （`options_v2/entry.js` 的 `U7e()`）只渲染一行说明，不摆下拉；
-    // 我们此前那个下拉的 `assistantId` 没有任何提示词切换消费者，
-    // 属于「能点但什么都不发生」的空控件。
-    assert.equal(document.getElementById('a-assistant'), null)
-    assert.equal(document.getElementById('cai-assistant'), null)
+    // 2026-12-13：恢复「AI 专家」下拉 —— 后台按 `assistantId` 做专家投影，
+    // 原版 `options/dt.js` 在装了专家时也渲染该 select。选项由
+    // `populateAssistantOptions()` 异步补齐（依赖已装专家列表）。
+    assert.ok(document.getElementById('a-assistant'), '内置模型 Tab 应有 AI 专家下拉')
+    assert.ok(document.getElementById('cai-assistant'), '自定义提供商 Tab 应有 AI 专家下拉')
     const hints = [...document.querySelectorAll('.hint')].filter((h) =>
       h.textContent?.includes('未启用 AI 专家'),
     )
-    assert.equal(hints.length, 2, '两个 AI 设置块各一行说明')
+    assert.equal(hints.length, 0, '不再显示「未启用 AI 专家」说明')
   })
 
   it('常规设置回填到表单', () => {
@@ -188,7 +187,7 @@ describe('内置模型提供商面板', () => {
     await clickAndFlush('b-add')
     assert.ok((byId('b-models').innerHTML.match(/<tr/g) ?? []).length >= 1)
     await clickAndFlush('b-restore')
-    assert.match(byId('b-status').textContent ?? '', /恢复默认模型/)
+    assert.match(byId('b-models-hint').textContent ?? '', /恢复默认模型/)
   })
 
   it('获取模型列表写入表格', async () => {
@@ -238,7 +237,7 @@ describe('自定义模型 API 表单', () => {
     if (firstModel) firstModel.value = 'acme-1'
     sent.length = 0
     await clickAndFlush('c-submit')
-    assert.ok(byId('c-status').textContent !== undefined)
+    assert.ok(byId('c-test-status').textContent !== undefined)
   })
 
   it('自定义面板「获取模型」与「取消」按钮', async () => {
@@ -401,11 +400,37 @@ describe('AI 设置 / 常规设置 / 偏好设置', () => {
   })
 
   it('添加术语行并保存偏好', async () => {
-    // v0.0.149：原版术语库页没有保存按钮 ⇒「添加术语」自己写配置
-    // （逐控件自动保存，`options_v2/entry.js:132638-132900`）。
+    // 2026-12-13：术语库改为「库列表 + 详情抽屉」（原版 `Kn` 抽屉）——
+    // 「新建术语库」打开抽屉，术语区在抽屉正文里；详情态自动保存、新建态走保存键。
     sent.length = 0
     await clickAndFlush('p-terms-add')
+    await clickAndFlush('term-editor-add-term')
+    const body = byId('term-editor-body')
+    const inputs = Array.from(body.querySelectorAll<HTMLInputElement>('.term-row-input'))
+    assert.equal(inputs.length, 2, '新术语行应有「术语 / 翻译」两个输入框')
+    inputs[0].value = 'hello'
+    inputs[1].value = '你好'
+    const rowSave = Array.from(body.querySelectorAll('tbody button')).find(
+      (button) => button.textContent === '保存',
+    )
+    assert.ok(rowSave, '行内应有保存按钮')
+    rowSave.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    await flush(4)
+    assert.match(body.textContent ?? '', /hello/)
+    await clickAndFlush('term-editor-save')
     assert.ok(sent.some((m) => m.type === 'config:set'))
+  })
+
+  it('新建 AI 专家预填默认系统提示词（与原版 create 抽屉一致）', async () => {
+    // 原版 create 草稿继承 `translationServices.ai.aiBatch.taskSystemPrompt`
+    // 的出厂值 ⇒ 抽屉里应有预填内容，而不是只显示 placeholder。
+    await clickAndFlush('ai-add')
+    const body = byId('ai-detail-body')
+    const textareas = Array.from(body.querySelectorAll<HTMLTextAreaElement>('textarea'))
+    assert.ok(
+      textareas.some((textarea) => /You are a professional/.test(textarea.value)),
+      '系统提示词应预填默认模板',
+    )
   })
 })
 
@@ -414,7 +439,7 @@ describe('后台消息降级', () => {
     overrides['ai-settings:get'] = { ok: false, error: { code: 'x', message: 'AI 设置读取失败' } }
     // 直接触发表单保存后的回填路径无法重跑 init，这里验证 send() 的错误封装不抛异常
     await clickAndFlush('b-save')
-    assert.ok(byId('b-status').textContent !== undefined)
+    assert.ok(byId('b-error').textContent !== undefined)
     delete overrides['ai-settings:get']
   })
 })

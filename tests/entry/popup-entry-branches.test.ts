@@ -60,7 +60,7 @@ async function clickAndFlush(id: string): Promise<void> {
 describe('服务列表与配置回填的空值分支', () => {
   it('services 列表为空 → 保留 HTML 出厂选项，不清空', async () => {
     responses['services:list'] = { ok: true, data: { services: [] } }
-    await clickAndFlush('translate')
+    await clickAndFlush('mt-translate-button')
     delete responses['services:list']
     const select = byId('service') as HTMLSelectElement
     assert.ok(select.options.length >= 1)
@@ -68,7 +68,7 @@ describe('服务列表与配置回填的空值分支', () => {
 
   it('services 字段缺失 → 同样保留出厂选项（不抛错）', async () => {
     responses['services:list'] = { ok: true, data: {} }
-    await clickAndFlush('translate')
+    await clickAndFlush('mt-translate-button')
     delete responses['services:list']
     assert.ok((byId('service') as HTMLSelectElement).options.length >= 1)
   })
@@ -85,28 +85,26 @@ describe('服务列表与配置回填的空值分支', () => {
 })
 
 describe('页面状态渲染的各个形态', () => {
-  it('status.query 返回 running → 精简条显示段数、播报「开始翻译」', async () => {
+  it('status.query 返回 running → 播报「开始翻译」（footer 不再显示段数）', async () => {
     responses['status:query'] = {
       ok: true,
       data: { translated: false, mode: 'dual', translatedCount: 2, running: true },
     }
-    await clickAndFlush('translate')
+    await clickAndFlush('mt-translate-button')
     delete responses['status:query']
-    // 2026-11-17：可见状态只有「已译 N 段」，running 语义转移到 sr-only 播报区
-    assert.match(byId('page-status-compact').textContent ?? '', /已译 2 段/)
+    // 2026-12-13：footer 的「已译 N 段」已删除（原版 popup 无此状态）；
+    // running 语义只由 sr-only 播报区承载。
     assert.match(byId('page-status-announcer').textContent ?? '', /开始翻译/)
   })
 
-  it('status.query 返回 translated → 精简条显示段数、播报完成', async () => {
+  it('status.query 返回 translated → 播报完成', async () => {
     responses['status:query'] = {
       ok: true,
       data: { translated: true, mode: 'translation', translatedCount: 7, running: false },
     }
-    await clickAndFlush('translate')
+    await clickAndFlush('mt-translate-button')
     delete responses['status:query']
-    // 2026-11-17：可见状态只显示段数；mode（仅译文）已不在状态条体现，
-    // 完成态由 sr-only 播报区（ui_42609aaf）承载
-    assert.match(byId('page-status-compact').textContent ?? '', /已译 7 段/)
+    // 完成态由 sr-only 播报区（ui_42609aaf）承载。
     assert.match(byId('page-status-announcer').textContent ?? '', /翻译完成，共 7 段/)
   })
 
@@ -115,30 +113,30 @@ describe('页面状态渲染的各个形态', () => {
       ok: true,
       data: { translated: true, mode: 'dual', translatedCount: 4, running: false, errorCount: 3 },
     }
-    await clickAndFlush('translate')
+    await clickAndFlush('mt-translate-button')
     delete responses['status:query']
-    // 2026-11-17：可见条不显示错误数，错误数只在播报区（ui_1d16ed84）
-    assert.match(byId('page-status-compact').textContent ?? '', /已译 4 段/)
+    // 错误数只在播报区（ui_1d16ed84）。
     assert.match(byId('page-status-announcer').textContent ?? '', /出现 3 个错误/)
   })
 
-  it('status.query 返回 running=false 且未翻译 → 精简条显示「已译 0 段」', async () => {
+  it('status.query 返回 running=false 且未翻译 → 不产生状态播报', async () => {
     responses['status:query'] = {
       ok: true,
       data: { translated: false, mode: 'dual', translatedCount: 0, running: false },
     }
-    await clickAndFlush('translate')
+    await clickAndFlush('mt-translate-button')
     delete responses['status:query']
-    assert.match(byId('page-status-compact').textContent ?? '', /已译 0 段/)
+    // 未翻译 / 未运行 ⇒ 播报「尚未翻译」（ui_0494f3dc）；可见区不写段数。
+    assert.equal(byId('page-status-announcer').textContent, '尚未翻译')
   })
 })
 
 describe('后台无响应的回退', () => {
-  it('status:query 返回 undefined → 页面状态按「不可翻译」渲染', async () => {
+  it('status:query 返回 undefined → 页面状态按「不可翻译」播报', async () => {
     responses['status:query'] = undefined
-    await clickAndFlush('translate')
+    await clickAndFlush('mt-translate-button')
     delete responses['status:query']
-    assert.match(byId('page-status-compact').textContent ?? '', /不可翻译/)
+    assert.equal(byId('page-status-announcer').textContent, '当前页面不可翻译')
   })
 
   it('toggle:mode 返回 undefined → 回退 no_response（2026-11-17：无模式下拉，靠状态文案）', async () => {
@@ -152,8 +150,8 @@ describe('后台无响应的回退', () => {
     responses['translate:cancel'] = undefined
     // 取消/还原已无独立按钮：把主按钮置于「显示原文」态（dataset.state=restore）后点击，
     // 走 restoreOriginal → translate:cancel。保留原用例对 no_response 回退的验证。
-    ;(byId('translate') as HTMLButtonElement).dataset.state = 'restore'
-    await clickAndFlush('translate')
+    ;(byId('mt-translate-button') as HTMLButtonElement).dataset.state = 'restore'
+    await clickAndFlush('mt-translate-button')
     delete responses['translate:cancel']
     assert.match(byId('status').textContent ?? '', /后台无响应/)
   })

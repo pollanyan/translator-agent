@@ -69,7 +69,7 @@ const byId = (id: string) => document.getElementById(id) as HTMLElement
 describe('popup resolveTab()：过滤扩展页自身（v0.0.14 回归）', () => {
   it('active tab 含扩展页时，translate:page 的 tabId 指向真正的网页标签', async () => {
     translatePayloads = []
-    byId('translate').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    byId('mt-translate-button').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(6)
     assert.equal(translatePayloads.length, 1, '应发出一次 translate:page')
     assert.equal(

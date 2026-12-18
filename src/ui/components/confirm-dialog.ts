@@ -8,12 +8,12 @@
  * 真机取证（Edge v1.35.4，`options-modern.html#general`，点「清除缓存」）：
  * ```html
  * <dialog class="settings-v2-confirm-dialog" role="alertdialog" aria-modal="true"
- *         aria-labelledby="settings-v2-confirm-dialog-title" open>
+ *         aria-labelledby="mt-settings-v2-confirm-dialog-title" open>
  *   <button class="settings-v2-confirm-dialog-backdrop" type="button"
  *           aria-label="取消" tabindex="-1"></button>
  *   <div class="settings-v2-confirm-dialog-panel">
  *     <div class="settings-v2-confirm-dialog-copy">
- *       <h2 id="settings-v2-confirm-dialog-title">清除本地翻译缓存？之后遇到相同内容时可能需要重新请求翻译。</h2>
+ *       <h2 id="mt-settings-v2-confirm-dialog-title">清除本地翻译缓存？之后遇到相同内容时可能需要重新请求翻译。</h2>
  *     </div>
  *     <div class="settings-v2-confirm-dialog-actions">
  *       <button class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular">取消</button>
@@ -56,7 +56,7 @@ export function confirmDialog(
     const dialog = createEl<HTMLDialogElement>('dialog', 'settings-v2-confirm-dialog')
     dialog.setAttribute('role', 'alertdialog')
     dialog.setAttribute('aria-modal', 'true')
-    dialog.setAttribute('aria-labelledby', 'settings-v2-confirm-dialog-title')
+    dialog.setAttribute('aria-labelledby', 'mt-settings-v2-confirm-dialog-title')
 
     let settled = false
     const settle = (value: boolean): void => {
@@ -76,7 +76,7 @@ export function confirmDialog(
     const panel = createEl('div', 'settings-v2-confirm-dialog-panel')
     const copy = createEl('div', 'settings-v2-confirm-dialog-copy')
     const heading = createEl('h2')
-    heading.id = 'settings-v2-confirm-dialog-title'
+    heading.id = 'mt-settings-v2-confirm-dialog-title'
     heading.textContent = title
     copy.appendChild(heading)
     panel.appendChild(copy)

@@ -251,11 +251,11 @@ try {
       serviceBlock: !!document.querySelector('.service-block'),
       modeSwitch: !!document.getElementById('toggle-mode'),
       mainButtonColor: (() => {
-        const btn = document.getElementById('translate')
+        const btn = document.getElementById('mt-translate-button')
         return btn ? getComputedStyle(btn).backgroundColor : ''
       })(),
       mainButtonHeight: (() => {
-        const btn = document.getElementById('translate')
+        const btn = document.getElementById('mt-translate-button')
         return btn ? btn.getBoundingClientRect().height : 0
       })(),
       widgetItems: document.querySelectorAll('.widget-item').length,
@@ -275,8 +275,8 @@ try {
       devBadgeText: document.querySelector('.dev-badge')?.textContent?.trim() ?? '',
       cssLoaded: getComputedStyle(document.body).fontFamily.includes('system-ui'),
       bodyWidth: document.body.getBoundingClientRect().width,
-      translate: !!document.getElementById('translate'),
-      openOptions: !!document.getElementById('open-options'),
+      translate: !!document.getElementById('mt-translate-button'),
+      openOptions: !!document.getElementById('mt-open-options'),
       visibleInputs: document.querySelectorAll('input,select,textarea,button').length,
     }),
   }

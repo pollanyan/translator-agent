@@ -27,6 +27,10 @@
     "en": "Current configuration preview",
     "zh": "当前配置预览"
   },
+  "ui_03ca4a80": {
+    "en": "Enter a website rule",
+    "zh": "请输入网址规则"
+  },
   "ui_03ce7e35": {
     "en": "Services & features",
     "zh": "服务及能力"
@@ -119,17 +123,9 @@
     "en": "Review the merged, effective configuration",
     "zh": "查看合并后的实际配置内容"
   },
-  "ui_10d3fa50": {
-    "en": "Show in-product usage guides and hints",
-    "zh": "显示功能使用引导和操作提示"
-  },
   "ui_10ffe321": {
     "en": "Smart term extraction",
     "zh": "智能提取术语"
-  },
-  "ui_12fb0201": {
-    "en": "Click to test service",
-    "zh": "点此测试服务"
   },
   "ui_1306e362": {
     "en": "Translate the paragraph directly",
@@ -146,6 +142,10 @@
   "ui_15ff689f": {
     "en": "Translation cache",
     "zh": "翻译缓存"
+  },
+  "ui_162eabb4": {
+    "en": "A glossary was found in the backup. Import it as well?",
+    "zh": "检测到备份中包含术语库，是否同时导入术语库？"
   },
   "ui_16434975": {
     "en": "AI Enhanced Translation",
@@ -174,10 +174,6 @@
   "ui_19398128": {
     "en": "System Prompt",
     "zh": "系统提示词"
-  },
-  "ui_195e9a2c": {
-    "en": "Help improve the experience",
-    "zh": "协助改善用户体验"
   },
   "ui_1966ba1b": {
     "en": "60 minutes",
@@ -231,6 +227,10 @@
     "en": "You can turn this off anytime",
     "zh": "可随时关闭"
   },
+  "ui_1e4596f4": {
+    "en": "Custom glossary",
+    "zh": "自定义术语库"
+  },
   "ui_1ecb4d10": {
     "en": "Show Original",
     "zh": "显示原文"
@@ -251,6 +251,10 @@
     "en": "Hide the translation and show it on hover",
     "zh": "隐藏译文，悬停时显示，按需查看翻译"
   },
+  "ui_205d0b74": {
+    "en": "Glossary name",
+    "zh": "术语库名称"
+  },
   "ui_208885bd": {
     "en": "Delete this provider",
     "zh": "删除此提供商"
@@ -259,9 +263,9 @@
     "en": "The translation service built into Edge, supporting many languages.",
     "zh": "Edge 浏览器默认的翻译服务，支持多种语言的翻译。"
   },
-  "ui_215b8cbe": {
-    "en": "History source: restore",
-    "zh": "历史记录来源：恢复历史"
+  "ui_21747a4e": {
+    "en": "Delete glossary",
+    "zh": "删除术语库"
   },
   "ui_219c099b": {
     "en": "Provider",
@@ -295,6 +299,10 @@
     "en": "Turn webpage translation on or off.",
     "zh": "开启或关闭网页翻译。"
   },
+  "ui_237c7dee": {
+    "en": "Enter translation (optional)",
+    "zh": "输入译文(可选)"
+  },
   "ui_23e39917": {
     "en": "+ Alt to translate / restore this paragraph",
     "zh": "+ Alt 翻译/还原该段"
@@ -304,8 +312,8 @@
     "zh": "配置读取异常，已恢复为出厂设置。你的原有设置可能已丢失，请重新配置。"
   },
   "ui_24722b0e": {
-    "en": "Webpage & subtitles",
-    "zh": "页面与字幕"
+    "en": "Page translation",
+    "zh": "页面翻译"
   },
   "ui_2606e4c8": {
     "en": "You can add rules to disable selection translation on specific sites.",
@@ -318,6 +326,10 @@
   "ui_2678ab6c": {
     "en": "Current site translation settings",
     "zh": "当前网站翻译设置"
+  },
+  "ui_26dc05e4": {
+    "en": "The glossary is applied when the page URL matches these rules",
+    "zh": "当网站URL匹配以下规则时，将自动应用该术语库"
   },
   "ui_27119a21": {
     "en": "Hover Translation",
@@ -344,8 +356,8 @@
     "zh": "检测页面语言与目标语言是否相同"
   },
   "ui_2a6e8c39": {
-    "en": "Always-translated websites",
-    "zh": "总是翻译的网址"
+    "en": "Always translate websites",
+    "zh": "始终翻译的网址"
   },
   "ui_2a6f8c37": {
     "en": "Websites that always display bilingually",
@@ -372,8 +384,8 @@
     "zh": "模型 ID"
   },
   "ui_2b7d9e46": {
-    "en": "For the domains below, the auto-translation behaviour is set by the “Auto-translation behaviour” column",
-    "zh": "当网站为下列域名时，自动翻译行为由「自动翻译行为」列决定"
+    "en": "Set whether specific websites are auto-translated. Non-auto-translation rules take precedence over language rules.",
+    "zh": "设置特定网址是否自动翻译。不自动翻译规则优先于语言规则。"
   },
   "ui_2b9e6d73": {
     "en": "Add",
@@ -406,10 +418,6 @@
   "ui_2d3e4f50": {
     "en": "Unique id; auto-generated from the display name when left blank.",
     "zh": "唯一标识；留空则按显示名称自动生成"
-  },
-  "ui_2d6227b4": {
-    "en": "Confirm restoring this translation service to default settings? (Only resets the current translation service's settings)",
-    "zh": "确认要恢复该翻译服务为默认设置吗？（仅重置当前翻译服务的设置）"
   },
   "ui_2d6f8c14": {
     "en": "Always translate",
@@ -463,10 +471,6 @@
     "en": "Auto-translation behaviour",
     "zh": "自动翻译行为"
   },
-  "ui_31cb29a4": {
-    "en": "This page cannot be translated (browser internal page)",
-    "zh": "当前页面不可翻译（浏览器内部页面）"
-  },
   "ui_31e33107": {
     "en": "Shortcuts",
     "zh": "快捷键"
@@ -483,13 +487,17 @@
     "en": "This site recommends {translationMode}\nSwitch anyway",
     "zh": "当前网站建议使用{translationMode}\n仍切换"
   },
+  "ui_33abb845": {
+    "en": "Refresh built-in term library catalog",
+    "zh": "刷新内置术语库目录"
+  },
   "ui_33e9becc": {
     "en": "Mouse Hover",
     "zh": "鼠标悬停"
   },
   "ui_35d8ddfd": {
-    "en": "Restore default settings and handle the remote configuration according to the current account sync policy.",
-    "zh": "恢复默认设置，并按当前账户同步策略处理远端配置。"
+    "en": "Restore default settings and clear the local cache.",
+    "zh": "恢复默认设置，并清理本地缓存。"
   },
   "ui_362aedce": {
     "en": "Delete selected",
@@ -588,8 +596,8 @@
     "zh": "深色"
   },
   "ui_3c92f787": {
-    "en": "Glossary is empty (falls back to built-in default pairs when enabled)",
-    "zh": "术语库为空（启用后将回退到内置默认术语表）"
+    "en": "No terms yet",
+    "zh": "暂无术语"
   },
   "ui_3c9e1f58": {
     "en": "Cancel",
@@ -606,10 +614,6 @@
   "ui_3d865862": {
     "en": "Show extracted terms",
     "zh": "显示提取结果"
-  },
-  "ui_3d9c6e24": {
-    "en": "Always translate",
-    "zh": "总是翻译"
   },
   "ui_3db65e09": {
     "en": "Translate the hovered paragraph while held.",
@@ -647,13 +651,17 @@
     "en": "Automatic translation by website",
     "zh": "按网址自动翻译"
   },
-  "ui_3f7b9c62": {
-    "en": "Manage the websites that use the current translation style. If multiple styles match, the first matching style is used.",
-    "zh": "管理使用当前译文样式的网址。若多个样式同时匹配，将使用第一个匹配的样式。"
+  "ui_3f8b1d62": {
+    "en": "Smart Wrap",
+    "zh": "智能换行"
   },
   "ui_3fa745b8": {
     "en": "Only used for batch requests in Compatible mode. The system will not rewrite this prompt into a reliable ID protocol.",
     "zh": "仅供兼容模式的批量请求使用。系统不会自动把此提示词改写为可靠 ID 协议。"
+  },
+  "ui_3fcc5d52": {
+    "en": "Configuration imported successfully",
+    "zh": "成功导入配置"
   },
   "ui_405dfd8d": {
     "en": "Follow global",
@@ -727,10 +735,6 @@
     "en": "Translate selected text",
     "zh": "选中文字后翻译"
   },
-  "ui_4870aa96": {
-    "en": "History source: import configuration",
-    "zh": "历史记录来源：导入配置"
-  },
   "ui_487c78fb": {
     "en": "Controls whether the extension runs on web pages",
     "zh": "控制插件是否在网页中运行"
@@ -754,10 +758,6 @@
   "ui_498199e7": {
     "en": "Choose the AI strategy for translation",
     "zh": "选择翻译所用的 AI 策略"
-  },
-  "ui_49965f42": {
-    "en": "Version and runtime status",
-    "zh": "版本与运行状态"
   },
   "ui_4a1e8d63": {
     "en": "Translate to the bottom of the page immediately after entering",
@@ -812,20 +812,16 @@
     "zh": "手动翻译始终可用，不受自动翻译规则限制"
   },
   "ui_4ca29063": {
-    "en": "Resetting saves a snapshot of the current configuration, clears local settings and the translation cache, and may overwrite the account's cloud configuration.",
-    "zh": "重置会保存当前配置历史、清理本地配置和翻译缓存，且可能覆盖账户云端配置。"
-  },
-  "ui_4ca624a6": {
-    "en": "Privacy",
-    "zh": "隐私说明"
+    "en": "Resetting saves a snapshot of the current configuration and clears local settings and the translation cache.",
+    "zh": "重置会保存当前配置历史、清理本地配置和翻译缓存。"
   },
   "ui_4d0b4688": {
     "en": "Cancel",
     "zh": "取消"
   },
-  "ui_4d69dbdf": {
-    "en": "Source text",
-    "zh": "原文"
+  "ui_4d25314d": {
+    "en": "Enter a glossary description",
+    "zh": "请输入术语库描述"
   },
   "ui_4d7295f9": {
     "en": "Common actions",
@@ -854,6 +850,10 @@
   "ui_4f428085": {
     "en": "Result behavior",
     "zh": "结果行为"
+  },
+  "ui_4f549a94": {
+    "en": "Could not save the rules. Your input has been kept. Please try again.",
+    "zh": "规则保存失败，输入已保留，请重试。"
   },
   "ui_4f55ee1e": {
     "en": "Details",
@@ -907,9 +907,9 @@
     "en": "Hold the specified key and hover over a paragraph to translate it. Disabled by default; can replace selection translation or force translation of undetected content. Rest the mouse on text to quickly view the translation.",
     "zh": "按住指定按键并鼠标悬停段落，即可翻译当前段落。该功能默认未启用，可用于替代划词翻译，也可强制翻译未被自动识别的内容。将鼠标停留在文本上，快速查看译文。"
   },
-  "ui_54418891": {
-    "en": "Invalid configuration file",
-    "zh": "配置格式错误"
+  "ui_55068523": {
+    "en": "Keep shortcuts for frequently used services. Choose a service for each custom shortcut.",
+    "zh": "为常用服务保留快捷切换入口，自定义项同时选择服务。"
   },
   "ui_560040c5": {
     "en": "AI",
@@ -918,6 +918,10 @@
   "ui_5832a3ff": {
     "en": "Trigger effect",
     "zh": "触发效果"
+  },
+  "ui_58333db9": {
+    "en": "Import from file",
+    "zh": "从文件导入"
   },
   "ui_58821a24": {
     "en": "\"Only translation mode\" refers to only displaying the translation. If the webpage has not been translated yet, it will switch modes and translate.",
@@ -939,10 +943,6 @@
     "en": "Add website",
     "zh": "添加网站"
   },
-  "ui_5999aadf": {
-    "en": "History source: reset settings",
-    "zh": "历史记录来源：重置设置"
-  },
   "ui_5a3c1f2b": {
     "en": "Simple mode",
     "zh": "简洁模式"
@@ -950,10 +950,6 @@
   "ui_5a7c9e13": {
     "en": "Follow page translation service",
     "zh": "跟随网页翻译服务"
-  },
-  "ui_5a8f3c72": {
-    "en": "Selection icon (logo)",
-    "zh": "划词图标（logo）"
   },
   "ui_5a9b3c47": {
     "en": "Selected $1 / $2",
@@ -1007,6 +1003,10 @@
     "en": "{1} min",
     "zh": "{1} 分钟"
   },
+  "ui_5d9c4e73": {
+    "en": "Always Wrap",
+    "zh": "总是换行"
+  },
   "ui_5df1d83e": {
     "en": "API Key",
     "zh": "API 密钥"
@@ -1039,6 +1039,10 @@
     "en": "Websites to translate fully",
     "zh": "翻译所有内容的网址"
   },
+  "ui_5f5f2ea6": {
+    "en": "Please select a language",
+    "zh": "请选择语言"
+  },
   "ui_5fded92f": {
     "en": "Translation first",
     "zh": "译文在前"
@@ -1067,10 +1071,6 @@
     "en": "Default font",
     "zh": "默认字体"
   },
-  "ui_647e0016": {
-    "en": "Translation",
-    "zh": "译文"
-  },
   "ui_649a24b7": {
     "en": "Hold key to translate",
     "zh": "按住按键翻译"
@@ -1078,10 +1078,6 @@
   "ui_64beb753": {
     "en": "Sites supporting smart term extraction",
     "zh": "已支持智能提取术语的网站"
-  },
-  "ui_64d8cb5b": {
-    "en": "Restore default settings",
-    "zh": "恢复为默认设置"
   },
   "ui_64f2707b": {
     "en": "Toggle translation-only",
@@ -1103,9 +1099,9 @@
     "en": "Request timed out. Check your network or API address.",
     "zh": "请求超时，请检查网络或 API 地址。"
   },
-  "ui_668a04c9": {
-    "en": "Delete this glossary row",
-    "zh": "删除此术语行"
+  "ui_67a246a3": {
+    "en": "Next",
+    "zh": "下一页"
   },
   "ui_688e24ab": {
     "en": "Missing element #$1",
@@ -1123,13 +1119,13 @@
     "en": "This site recommends {translationMode}",
     "zh": "当前网站建议使用{translationMode}"
   },
+  "ui_6a790f77": {
+    "en": "Add website rule",
+    "zh": "添加网址规则"
+  },
   "ui_6a9d4e32": {
     "en": "Display language of the extension panel and settings page",
     "zh": "插件面板和设置页的显示语言"
-  },
-  "ui_6acd606a": {
-    "en": "Glossary Pairs",
-    "zh": "术语对照表"
   },
   "ui_6ad1cff0": {
     "en": "Translate the entire page area. By default, we translate the main area of the page, use this shortcut to specifically translate the entire area",
@@ -1155,6 +1151,10 @@
     "en": "Custom AI Experts",
     "zh": "自定义 AI 专家"
   },
+  "ui_6b6a8d8f": {
+    "zh": "快捷键保存失败，请重试。",
+    "en": "Could not save the shortcut. Please try again."
+  },
   "ui_6beba5a3": {
     "en": "Delete this model row",
     "zh": "删除此模型行"
@@ -1164,12 +1164,16 @@
     "zh": "悬停翻译设置"
   },
   "ui_6c1d4f57": {
-    "en": "Always-translated languages",
-    "zh": "总是翻译的语言"
+    "en": "Always translate languages",
+    "zh": "始终翻译的语言"
   },
   "ui_6c9d2e47": {
     "en": "Websites using the translation style",
     "zh": "译文样式适用网址"
+  },
+  "ui_6ca242c5": {
+    "en": "Configuration backup created",
+    "zh": "配置备份已生成"
   },
   "ui_6cf3978a": {
     "en": "Close search",
@@ -1291,6 +1295,10 @@
     "en": "AI Expert",
     "zh": "AI 专家"
   },
+  "ui_7915d2a6": {
+    "en": "Include glossary in exports",
+    "zh": "导出时包含术语库"
+  },
   "ui_792c3c76": {
     "en": "+ Ctrl to translate / restore this paragraph",
     "zh": "+ Ctrl 翻译/还原该段"
@@ -1315,10 +1323,6 @@
     "en": "page.",
     "zh": "页面中更改。"
   },
-  "ui_7aa1097c": {
-    "en": "Deleted $1",
-    "zh": "已删除 $1"
-  },
   "ui_7ab6b9b0": {
     "en": "Reading mode",
     "zh": "阅读方式"
@@ -1326,6 +1330,18 @@
   "ui_7b133234": {
     "en": "International site. For the China site, change the API URL to $1",
     "zh": "国际站。如需国内站，请把 API 地址改为 $1"
+  },
+  "ui_7b1c4e21": {
+    "zh": "按 Ctrl 触发",
+    "en": "Press Ctrl to trigger"
+  },
+  "ui_7b1c4e22": {
+    "zh": "按 Alt 触发",
+    "en": "Press Alt to trigger"
+  },
+  "ui_7b1c4e23": {
+    "zh": "按 Shift 触发",
+    "en": "Press Shift to trigger"
   },
   "ui_7b3c9d52": {
     "en": "Vision",
@@ -1347,10 +1363,6 @@
     "en": "Highlight",
     "zh": "高亮"
   },
-  "ui_7c1a9f42": {
-    "en": "AI expert is not available in this version.",
-    "zh": "当前版本未启用 AI 专家功能。"
-  },
   "ui_7c2d9e51": {
     "en": "Follow webpage translation",
     "zh": "跟随网页翻译"
@@ -1358,6 +1370,10 @@
   "ui_7c2e5a93": {
     "en": "Apply",
     "zh": "应用"
+  },
+  "ui_7c2e9a41": {
+    "en": "Line break setting",
+    "zh": "译文换行设置"
   },
   "ui_7ca9154c": {
     "en": "Straight line",
@@ -1371,9 +1387,13 @@
     "en": "Restore default style",
     "zh": "恢复默认样式"
   },
+  "ui_7d2965cd": {
+    "en": "Couldn’t read this CSV file",
+    "zh": "无法读取该 CSV 文件"
+  },
   "ui_7d3c5f29": {
-    "en": "Enter manually, e.g. Alt+Z, Ctrl+E or Cmd",
-    "zh": "请手动输入，例如 Alt+Z、Ctrl+E 或 Cmd"
+    "en": "Please enter manually",
+    "zh": "请手动输入"
   },
   "ui_7d3e9c16": {
     "en": "Enable learning mode",
@@ -1423,6 +1443,10 @@
     "en": "Insert line breaks at sentence ends to improve the reading rhythm of long content",
     "zh": "在句末插入换行，提升长篇内容的阅读节奏"
   },
+  "ui_7e5cef39": {
+    "en": "Enter a decimal integer from 0 to 9007199254740991.",
+    "zh": "请输入 0 到 9007199254740991 之间的十进制整数。"
+  },
   "ui_7e5f84cc": {
     "en": "Website rules were saved, but the page could not refresh. Reopen settings to check them.",
     "zh": "网站规则已保存，但页面状态未能刷新，请重新打开设置页核对。"
@@ -1430,10 +1454,6 @@
   "ui_7e68eb62": {
     "en": "Saved successfully",
     "zh": "保存成功"
-  },
-  "ui_7e9c2a34": {
-    "en": "Website",
-    "zh": "网址"
   },
   "ui_7ea4533d": {
     "en": "Translate only the main area of the page. If you have enabled translating all areas in advanced settings, use this shortcut to specifically translate the main area",
@@ -1500,12 +1520,20 @@
     "zh": "以系统身份发送给{service}的翻译请求，其中{{text}}表示需要翻译的段落内容，{{from}}表示源语言，{{to}}表示目标语言。当网页标题可用时，{{title_prompt}}将包含网页标题；当网页上下文信息可用时，{{summary_prompt}} 将包含网页上下文摘要，{{terms_prompt}} 将包含相关专业术语。"
   },
   "ui_8311c7af": {
-    "en": "{1} is available. Sample translation: {2}",
-    "zh": "{1} 服务可用，译文示例：{2}"
+    "en": "Hello, world {1} ms",
+    "zh": "你好世界 {1} ms"
+  },
+  "ui_835cd569": {
+    "en": "Enter a valid shortcut, such as Alt+A",
+    "zh": "请输入有效的快捷键，例如 Alt+A"
   },
   "ui_8384ee7f": {
     "en": "Enable hover translation",
     "zh": "启用鼠标悬停翻译"
+  },
+  "ui_83ac1f36": {
+    "en": "Glossary description",
+    "zh": "术语库描述"
   },
   "ui_83e68c46": {
     "en": "Provider ID contains invalid characters (whitespace, quotes or control characters).",
@@ -1515,21 +1543,13 @@
     "en": "Border color",
     "zh": "边框颜色"
   },
-  "ui_850c6f9f": {
-    "en": "Restored this historical configuration",
-    "zh": "已恢复该历史配置"
-  },
   "ui_853c6cd5": {
     "en": "The setting on the right caps the number of paragraphs per batch for webpage translation. If less content can be processed in the current batch, the actual count may fall below this limit; remaining paragraphs are processed in later batches.",
     "zh": "右侧设置的是网页翻译的每批段落上限；当前可处理内容较少时，实际数量可能低于该上限，剩余段落会在后续批次处理。"
   },
   "ui_857e0b9d": {
-    "en": "Highlight applied terms",
-    "zh": "显示已生效术语"
-  },
-  "ui_85f190d8": {
-    "en": "Selection translation sends the selected text to an AI model, so only built-in model services are supported (not non-model or custom AI services).",
-    "zh": "划词翻译会将选中的词句发送给 AI 大模型生成翻译结果，因此目前仅支持内置大模型服务，不支持非大模型翻译服务或自定义 AI 模型。"
+    "zh": "显示已生效术语",
+    "en": "Highlight applied terms"
   },
   "ui_86471f54": {
     "en": "Third-party Model Providers",
@@ -1563,9 +1583,13 @@
     "en": "Triggered by hover",
     "zh": "鼠标悬停触发"
   },
+  "ui_894550df": {
+    "en": "Couldn’t download this glossary. Try again.",
+    "zh": "术语库下载失败，请重试。"
+  },
   "ui_89634bf9": {
-    "en": "The local translation cache reduces repeated requests; improvement data never includes page content.",
-    "zh": "本地翻译缓存用于减少重复请求；体验改进数据不包含网页正文。"
+    "en": "Local translation cache reduces repeated requests.",
+    "zh": "本地翻译缓存用于减少重复请求。"
   },
   "ui_899cac8d": {
     "en": "Hover a paragraph and press the shortcut on the right to translate it",
@@ -1576,8 +1600,8 @@
     "zh": "AI 专家名称"
   },
   "ui_8a3e5d19": {
-    "en": "Websites where selection translation is disabled (matched ⇒ no selection translation popup)",
-    "zh": "禁用划词翻译的网址（命中 ⇒ 该网站不弹划词翻译）"
+    "en": "Websites where selection translation is disabled",
+    "zh": "禁用划词翻译的网址"
   },
   "ui_8b2f1a4d": {
     "en": "Distinguish translations in similar languages",
@@ -1599,6 +1623,10 @@
     "en": "You can customize a combination shortcut key for mouse hover, like: Alt+Z, Ctrl+E, Cmd+Alt+E or just Cmd. Please enter manually",
     "zh": "你可以自定义一个鼠标悬停的组合快捷键，比如： Alt+Z, Ctrl+E, Cmd+Alt+E 或者直接 Cmd， 请手动输入"
   },
+  "ui_8bca5a23": {
+    "en": "Enter shortcut",
+    "zh": "按下快捷键"
+  },
   "ui_8c1b5e72": {
     "en": "Translate anyway",
     "zh": "仍然翻译"
@@ -1619,10 +1647,6 @@
     "en": "General",
     "zh": "通用"
   },
-  "ui_8c4e1b72": {
-    "en": "Trigger shortcut",
-    "zh": "触发快捷键"
-  },
   "ui_8c5e1a94": {
     "en": "My Glossaries",
     "zh": "我的术语库"
@@ -1642,6 +1666,10 @@
   "ui_8d7675fb": {
     "en": "Enable Rich Text Translation",
     "zh": "启用富文本翻译"
+  },
+  "ui_8da542dd": {
+    "en": "Add new term",
+    "zh": "添加新术语"
   },
   "ui_8e2f5c61": {
     "en": "Configure",
@@ -1672,8 +1700,8 @@
     "zh": "显示名称（可选）"
   },
   "ui_8eef9530": {
-    "en": "Manage the extension master switch, onboarding tips and product notifications.",
-    "zh": "管理扩展总开关、操作引导和产品通知。"
+    "en": "Manage the extension master switch.",
+    "zh": "管理扩展总开关。"
   },
   "ui_8f2b0d41": {
     "en": "(Follows webpage translation)",
@@ -1743,10 +1771,6 @@
     "en": "Model ID (required)",
     "zh": "模型 ID（必填）"
   },
-  "ui_986b4511": {
-    "en": "Glossary source term",
-    "zh": "术语原文"
-  },
   "ui_998318cf": {
     "en": "Enhanced",
     "zh": "增强模式"
@@ -1754,6 +1778,14 @@
   "ui_9a091914": {
     "en": "No custom glossaries yet.",
     "zh": "尚未创建自定义术语库。"
+  },
+  "ui_9a4f2c85": {
+    "en": "Always Wrap is suitable for layouts with less content, providing a neater appearance. (For longer paragraphs with over {1} characters, use Smart Wrap for a more space-efficient display.)",
+    "zh": "总是换行适用于较少内容的版面，更整齐。（在内容较多的长段落(超过{1}个字符) 使用智能换行，更省空间）"
+  },
+  "ui_9a82de35": {
+    "en": "Refresh built-in AI expert catalog",
+    "zh": "刷新内置 AI 专家目录"
   },
   "ui_9b0c6c78": {
     "en": "More",
@@ -1807,10 +1839,6 @@
     "en": "XiangYi · Page Turner - AI Bilingual Web Translation",
     "zh": "象译 · 翻页通事 - AI 双语网页翻译"
   },
-  "ui_9dcd4f7a": {
-    "en": "Product notifications",
-    "zh": "产品通知"
-  },
   "ui_9ded41ac": {
     "en": "Original and translation order",
     "zh": "原译文排序"
@@ -1831,6 +1859,10 @@
     "en": "Search settings",
     "zh": "搜索配置"
   },
+  "ui_9ee51fb1": {
+    "en": "Local history entry deleted",
+    "zh": "本地历史记录已删除"
+  },
   "ui_9f4c1d73": {
     "en": "Custom shortcut",
     "zh": "自定义快捷键"
@@ -1838,6 +1870,10 @@
   "ui_9f5b1c34": {
     "en": "Search models",
     "zh": "搜索模型"
+  },
+  "ui_a01a8d53": {
+    "en": "Import failed",
+    "zh": "导入失败"
   },
   "ui_a05b8bcb": {
     "en": "Save All Settings",
@@ -1847,13 +1883,25 @@
     "en": "10 minutes",
     "zh": "10 分钟"
   },
-  "ui_a0ef2a63": {
-    "en": "Translation mask refers to the blur effect in the translation style (learning mode). When activated, it temporarily applies a blur effect to the translated text, facilitating learning",
-    "zh": "翻译遮罩是指译文样式里的模糊效果（学习模式），开启后临时对译文使用模糊效果，方便学习"
+  "ui_a1b2c3d1": {
+    "en": "Auto",
+    "zh": "自动"
+  },
+  "ui_a1b2c3d2": {
+    "en": "More AI experts",
+    "zh": "更多 AI 专家"
+  },
+  "ui_a1b2c3d3": {
+    "en": "Custom",
+    "zh": "自定义"
   },
   "ui_a1b2c3d4": {
     "en": "AI Glossary",
     "zh": "AI 术语库"
+  },
+  "ui_a1b2c3d5": {
+    "en": "When selected, experts matching the site / language override this service's prompts and batch settings",
+    "zh": "选择后按站点 / 语言匹配专家，其提示词与批量参数会覆盖本服务设置"
   },
   "ui_a1e2b001": {
     "en": "Install",
@@ -1891,6 +1939,10 @@
     "en": "Current default",
     "zh": "当前默认"
   },
+  "ui_a425c33e": {
+    "en": "Export failed. Try again.",
+    "zh": "导出失败，请重试"
+  },
   "ui_a4466018": {
     "en": "Transparency effect",
     "zh": "透明效果"
@@ -1902,10 +1954,6 @@
   "ui_a5cb641e": {
     "en": "Original first",
     "zh": "原文在前"
-  },
-  "ui_7915d2a6": {
-    "en": "Include glossary in exports",
-    "zh": "导出时包含术语库"
   },
   "ui_a6627a7f": {
     "en": "Pin the wording of proper nouns and common terms so your whole text stays consistent. Works with AI translation services only; glossaries do not apply to Google, Microsoft and other machine translation services. Turn off glossaries you do not need when naturalness matters more.",
@@ -1919,6 +1967,10 @@
     "en": "When enabled, the webpage title will be translated",
     "zh": "翻译后同步更新浏览器标签页标题"
   },
+  "ui_a9757db1": {
+    "en": "The built-in AI expert catalog has not been downloaded yet. Click “Refresh built-in AI expert catalog” to fetch it.",
+    "zh": "内置 AI 专家目录尚未下载，点击「刷新内置 AI 专家目录」获取。"
+  },
   "ui_a9cfe055": {
     "en": "Enable local translation cache (reduces requests for repeated paragraphs)",
     "zh": "开启本地翻译缓存（减少重复段落的翻译请求）"
@@ -1930,10 +1982,6 @@
   "ui_ab8be259": {
     "en": "Background service did not respond",
     "zh": "后台无响应"
-  },
-  "ui_ab998da8": {
-    "en": "Custom shortcut (open settings)",
-    "zh": "自定义快捷键(打开设置)"
   },
   "ui_abc9c529": {
     "en": "No site rule matched for this page ($1)",
@@ -1955,17 +2003,29 @@
     "en": "Concurrency",
     "zh": "并发数"
   },
-  "ui_aeb332f4": {
-    "en": "Learn how we handle and protect your data",
-    "zh": "了解我们如何处理和保护您的数据"
+  "ui_ae7b369d": {
+    "en": "Select translation service",
+    "zh": "指定翻译服务"
+  },
+  "ui_af56d18c": {
+    "en": "Export to file",
+    "zh": "导出到文件"
   },
   "ui_afa64490": {
     "en": "wavy lines",
     "zh": "波浪线"
   },
+  "ui_afe03a32": {
+    "en": "A shortcut must include a non-modifier key",
+    "zh": "快捷键需要包含一个普通按键"
+  },
   "ui_b048825b": {
     "en": "Translate the rest of the current page continuously.",
     "zh": "连续翻译当前页面剩余内容。"
+  },
+  "ui_b246458f": {
+    "en": "No data",
+    "zh": "暂无数据"
   },
   "ui_b2597e0a": {
     "en": "Local configuration history",
@@ -1983,9 +2043,17 @@
     "en": "When enabled, if the target language matches the page language, a message will be shown that translation is not possible",
     "zh": "启用后，若目标语言与页面原文语言相同，将提示无法进行翻译"
   },
+  "ui_b41561d8": {
+    "en": "Previous",
+    "zh": "上一页"
+  },
   "ui_b45e8f27": {
     "en": "Response time",
     "zh": "响应时间"
+  },
+  "ui_b4b28974": {
+    "zh": "{key} 翻译/还原该段",
+    "en": "{key} translate/restore this paragraph"
   },
   "ui_b509483d": {
     "en": "Choose features to keep on",
@@ -2019,6 +2087,10 @@
     "en": "Provider ID already in use: $1",
     "zh": "Provider ID 已被占用：$1"
   },
+  "ui_b956472f": {
+    "en": "Found $1 results (of $2 terms)",
+    "zh": "找到 $1 个结果（共 $2 个术语）"
+  },
   "ui_bb2c230a": {
     "en": "Mouse press-and-hold delay (ms)",
     "zh": "鼠标长按延迟（毫秒）"
@@ -2026,6 +2098,10 @@
   "ui_bb2f0265": {
     "en": "Custom API Model Catalog",
     "zh": "自定义 API 模型清单"
+  },
+  "ui_bbac32b6": {
+    "en": "Pagination",
+    "zh": "分页导航"
   },
   "ui_bc2d64ac": {
     "en": "Browser extension shortcuts",
@@ -2070,10 +2146,6 @@
   "ui_c17907cf": {
     "en": "Translate side navigation directly",
     "zh": "直接翻译网页侧边导航"
-  },
-  "ui_c1c0df76": {
-    "en": "When enabled, anonymous usage data helps us verify features work, spot compatibility issues, and refine performance and interactions.",
-    "zh": "开启后，我们会收集匿名的使用信息，用于分析功能是否正常工作、识别兼容性问题、优化性能与交互细节。"
   },
   "ui_c1ce4901": {
     "en": "Translation started",
@@ -2131,13 +2203,17 @@
     "en": "Font",
     "zh": "字体"
   },
+  "ui_c7f3e724": {
+    "en": "Importing will replace your current configuration. Continue?",
+    "zh": "导入会替换当前完整配置。确定继续吗？"
+  },
+  "ui_c800a6e1": {
+    "en": "Websites this glossary applies to (* means all websites)",
+    "zh": "术语库适用的网站地址（* 表示所有网站）"
+  },
   "ui_c86a1fc1": {
     "en": "Built-in glossaries",
     "zh": "内置术语库"
-  },
-  "ui_c893536c": {
-    "en": "Configuration exported",
-    "zh": "导出成功"
   },
   "ui_c8c7743f": {
     "en": "Enable context menu items",
@@ -2151,9 +2227,17 @@
     "en": "Basics",
     "zh": "基础功能"
   },
+  "ui_c99ce287": {
+    "en": "The built-in term library catalog has not been downloaded yet. Click “Refresh built-in term library catalog” to fetch it.",
+    "zh": "内置术语库目录尚未下载，点击「刷新内置术语库目录」获取。"
+  },
   "ui_ca5639ee": {
     "en": "Blocked sites",
     "zh": "屏蔽网站"
+  },
+  "ui_cb206741": {
+    "en": "No valid terms found in the file",
+    "zh": "未在文件中找到有效术语"
   },
   "ui_cb5bba7f": {
     "en": "Retry",
@@ -2163,6 +2247,10 @@
     "en": "Import settings file",
     "zh": "导入设置文件"
   },
+  "ui_cbefc86e": {
+    "en": "Delete this glossary?",
+    "zh": "确定要删除该术语库吗？"
+  },
   "ui_cd92a7a0": {
     "en": "Controls the temporary auto-translate state triggered by manual translation in the extension panel",
     "zh": "控制插件面板中手动翻译带来的临时自动翻译状态"
@@ -2171,9 +2259,17 @@
     "en": "Saved",
     "zh": "已保存"
   },
+  "ui_cfbadd30": {
+    "en": "Enter shortcut",
+    "zh": "输入快捷键"
+  },
   "ui_cfc1d0a5": {
     "en": "15 minutes",
     "zh": "15 分钟"
+  },
+  "ui_cff7f755": {
+    "en": "Glossary details",
+    "zh": "术语库详情"
   },
   "ui_d05750e6": {
     "en": "Delete this translation service?",
@@ -2191,9 +2287,25 @@
     "en": "Bold",
     "zh": "加粗"
   },
+  "ui_d34afeeb": {
+    "en": "Shortcut Settings",
+    "zh": "快捷键设置"
+  },
   "ui_d41662c1": {
     "en": "Call the provider's /models endpoint to fetch available models",
     "zh": "调用提供商 /models 接口拉取可用模型"
+  },
+  "ui_d439faff": {
+    "en": "Add language rule",
+    "zh": "添加语言规则"
+  },
+  "ui_d4b6a1a5": {
+    "en": "This shortcut is already used by another action",
+    "zh": "该快捷键已被其他功能使用"
+  },
+  "ui_d4e9ca3d": {
+    "en": "Enable",
+    "zh": "启用"
   },
   "ui_d515d40f": {
     "en": "AI Batch Translation Mode",
@@ -2235,9 +2347,9 @@
     "en": "Custom Model API",
     "zh": "自定义模型 API"
   },
-  "ui_d8baca08": {
-    "en": "Glossary translated term",
-    "zh": "术语译文"
+  "ui_d989e551": {
+    "en": "Disable",
+    "zh": "停用"
   },
   "ui_db109045": {
     "en": "Open the result pop-up immediately after selecting text",
@@ -2256,8 +2368,8 @@
     "zh": "快捷键由浏览器管理，在 chrome://extensions/shortcuts 中修改"
   },
   "ui_dc9e7309": {
-    "en": "Reset all settings and clear the local cache? If signed in with sync enabled, this will also overwrite your account settings. Continue?",
-    "zh": "重置所有设置并清理本地缓存？已登录并启用同步时还会覆盖账户配置。确定继续吗？"
+    "en": "Reset all settings and clear the local cache? Continue?",
+    "zh": "重置所有设置并清理本地缓存？确定继续吗？"
   },
   "ui_dcd0341e": {
     "en": "Translate the paragraph directly",
@@ -2299,9 +2411,9 @@
     "en": "AI experts must set to \"Smart Selection\" for the following settings to take effect.",
     "zh": "AI 专家必须设置为【智能选择】以下设置才生效"
   },
-  "ui_dffd2408": {
-    "en": "{1} paragraphs translated",
-    "zh": "已译 {1} 段"
+  "ui_e0811b0f": {
+    "en": "Delete this term?",
+    "zh": "确定要删除该术语吗？"
   },
   "ui_e092fb0a": {
     "en": "Auto-translate pages within the site",
@@ -2360,8 +2472,8 @@
     "zh": "默认目标语言"
   },
   "ui_e70cf391": {
-    "en": "When enabled, applied terms are highlighted in the translation. Highlighting only appears in bilingual mode and does not affect term extraction or application.",
-    "zh": "开启后，在译文中高亮显示已生效的术语；仅在双语模式下显示高亮，不影响术语提取和应用。"
+    "zh": "开启后，在译文中高亮显示已生效的术语；仅在双语模式下显示高亮，不影响术语提取和应用。",
+    "en": "When enabled, applied terms are highlighted in the translation. Highlighting only appears in bilingual mode and does not affect term extraction or application."
   },
   "ui_e767c73a": {
     "en": "Free services",
@@ -2387,13 +2499,17 @@
     "en": "Marker 2",
     "zh": "马克笔2"
   },
-  "ui_e9a73be7": {
-    "en": "Receive product updates and important notices",
-    "zh": "接收产品更新和重要通知"
+  "ui_e9c15a32": {
+    "en": "Validating configuration file…",
+    "zh": "正在验证配置文件…"
   },
   "ui_e9ddd7c3": {
     "en": "Could not finish saving. Please try again.",
     "zh": "保存未完成，请重试。"
+  },
+  "ui_ea0ab149": {
+    "en": "Refreshing…",
+    "zh": "刷新中…"
   },
   "ui_ea8269c8": {
     "en": "Model Catalog",
@@ -2430,10 +2546,6 @@
   "ui_edf62772": {
     "en": "Italic",
     "zh": "斜体"
-  },
-  "ui_ee93413b": {
-    "en": "New feature tips",
-    "zh": "新功能引导"
   },
   "ui_eef52429": {
     "en": "Invalid API key or insufficient permissions (401/403). Please check your key.",
@@ -2474,6 +2586,10 @@
   "ui_f47e9b15": {
     "en": "No page available to query",
     "zh": "当前没有可查询的页面"
+  },
+  "ui_f4f39962": {
+    "en": "Term",
+    "zh": "术语"
   },
   "ui_f526c899": {
     "en": "Confirm",
@@ -2538,5 +2654,133 @@
   "ui_popup_err_unreachable": {
     "en": "The content script is not responding. This page cannot be injected (browser internal page or restricted).",
     "zh": "内容脚本未响应：该页面无法注入（浏览器内部页或权限受限）"
+  },
+  "ui_d561719d": {
+    "en": "Configuration file root must be an object",
+    "zh": "配置文件根节点必须是对象"
+  },
+  "ui_fdc97408": {
+    "en": "Configuration is nested too deeply",
+    "zh": "配置嵌套层级过深"
+  },
+  "ui_dbab3efd": {
+    "en": "Configuration contains a dangerous field: $1",
+    "zh": "配置包含危险字段：$1"
+  },
+  "ui_82a64a1a": {
+    "en": "Invalid glossary format",
+    "zh": "术语库格式无效"
+  },
+  "ui_2cf1678f": {
+    "en": "Invalid glossary export timestamp format",
+    "zh": "术语库导出时间格式无效"
+  },
+  "ui_1cac8ac7": {
+    "en": "Processing…",
+    "zh": "处理中…"
+  },
+  "ui_374154fb": {
+    "en": "Configuration imported, but glossary import failed: $1. Re-import the same file to retry the glossary.",
+    "zh": "配置已导入，但术语库导入失败：$1。可重新导入同一文件重试术语库。"
+  },
+  "ui_53695a85": {
+    "en": "Unknown time",
+    "zh": "未知时间"
+  },
+  "ui_f01ed65b": {
+    "zh": "悬停小圆点翻译",
+    "en": "Hover over the dot to translate"
+  },
+  "ui_043b03fa": {
+    "zh": "显示双语对照",
+    "en": "Show bilingual"
+  },
+  "ui_f450115f": {
+    "zh": "仅显示译文",
+    "en": "Translation only"
+  },
+  "ui_3fc1b970": {
+    "zh": "禁用划词翻译",
+    "en": "Disable selection translation"
+  },
+  "ui_887d239b": {
+    "zh": "本次关闭直到下次访问",
+    "en": "Turn off until next visit"
+  },
+  "ui_06e0d79f": {
+    "zh": "在当前网站禁用",
+    "en": "Disable on this site"
+  },
+  "ui_91616420": {
+    "zh": "永久关闭",
+    "en": "Turn off permanently"
+  },
+  "ui_0904ca10": {
+    "zh": "可在$1中重新开启",
+    "en": "You can re-enable it in $1"
+  },
+  "ui_4edd1d00": {
+    "zh": "复制",
+    "en": "Copy"
+  },
+  "ui_e381a576": {
+    "zh": "已复制",
+    "en": "Copied"
+  },
+  "ui_8f84b8a0": {
+    "zh": "朗读",
+    "en": "Read aloud"
+  },
+  "ui_f34fcf6d": {
+    "zh": "固定",
+    "en": "Pin"
+  },
+  "ui_45235e0f": {
+    "zh": "翻译中",
+    "en": "Translating"
+  },
+  "ui_cd2b825a": {
+    "zh": "翻译失败",
+    "en": "Translation failed"
+  },
+  "ui_c0c3a681": {
+    "zh": "翻译请求失败",
+    "en": "Translation request failed"
+  },
+  "ui_30b2d34d": {
+    "zh": "调整划词翻译窗口大小",
+    "en": "Resize selection translation window"
+  },
+  "ui_24cb77aa": {
+    "zh": "自动朗读已开启",
+    "en": "Auto-read aloud enabled"
+  },
+  "ui_5eb3bc70": {
+    "zh": "自动朗读已关闭",
+    "en": "Auto-read aloud disabled"
+  },
+  "ui_bf5d42c8": {
+    "zh": "折叠内容",
+    "en": "Collapse"
+  },
+  "ui_82f07680": {
+    "zh": "显示全部",
+    "en": "Show all"
+  },
+  "ui_72615a0e": {
+    "zh": "免费服务",
+    "en": "Free services"
+  },
+  "ui_651c4b4f": {
+    "zh": "AI 模型服务",
+    "en": "AI model services"
+  },
+  "ui_b598fff8": {
+    "zh": "自定义服务",
+    "en": "Custom services"
+  },
+  "ui_a3c5c102": {
+    "zh": "设置划词默认模型",
+    "en": "Set default selection model"
   }
 }

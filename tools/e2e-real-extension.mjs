@@ -191,7 +191,7 @@ try {
       .filter(Boolean),
   }))
 
-  // 主按钮文案：真实 chrome.i18n 下应是「翻译 (⌥+⇧+T)」而不是 ui_ key
+  // 主按钮文案：真实 chrome.i18n 下应是「翻译 (⌥+⇧+A)」而不是 ui_ key
   const mainBtn = p1.texts.find((t) => t.startsWith('翻译')) ?? ''
   check('popup 主按钮文案已本地化', /^翻译/.test(mainBtn), mainBtn)
   check('popup 主按钮带快捷键标注', /⌥|Alt/i.test(mainBtn), mainBtn)

@@ -4,6 +4,806 @@
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
+> 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
+
+## 0.0.466 — 2026-12-18
+
+**按用户要求将 `toggleTranslatePage` 默认快捷键从 `Alt+Shift+T` 改回 `Alt+Shift+A`**。
+
+- `public/manifest.json`：`toggleTranslatePage.suggested_key.default` = `Alt+Shift+A`（macOS 显示 `⌥+⇧+A`）；
+- 同步更新单测桩/断言、右键菜单与 popup 快捷键标注、探针脚本及相关文档；
+- 说明：从旧版本升级后 Chrome 可能仍保留旧键绑定，需在 `chrome://extensions/shortcuts` 确认/重绑并重启浏览器。
+
+## 0.0.465 — 2026-12-17
+
+**为避免与原版扩展 DOM id 同名冲突，所有与原版同名的 DOM id 统一加 `mt-` 前缀（仅改 id，样式/交互/翻译逻辑不变）**。
+
+- **popup / 划词弹窗**：
+  - `#translate` → `#mt-translate-button`（原 `#translate-button` 属原版同名 id）；
+  - `#open-options` → `#mt-open-options`（popup footer 按钮 + 划词弹窗「设置」链接）；
+  - `#simple-mode-title` / `#simple-mode-details` → `#mt-simple-mode-title` / `#mt-simple-mode-details`
+    （含 `aria-labelledby` / `aria-describedby` 同步）。
+- **options**：
+  - `#settings-v2-navigation` → `#mt-settings-v2-navigation`（含移动端菜单 `aria-controls`）；
+  - `#settings-v2-search-title` / `#settings-v2-search-results` / `#settings-v2-search-result-N`
+    → `#mt-settings-v2-search-title` / `#mt-settings-v2-search-results` / `#mt-settings-v2-search-result-N`
+    （含 `aria-controls` / `aria-activedescendant` / `getElementById` 同步）；
+  - `#settings-v2-confirm-dialog-title` → `#mt-settings-v2-confirm-dialog-title`（含 `aria-labelledby`）；
+  - 分区锚点 DOM id 统一前缀：`#mt-general` / `#mt-services` / `#mt-ai` / `#mt-terms` /
+    `#mt-ai-refined` / `#mt-selection_translation` / `#mt-mouse_hover` / `#mt-rules` /
+    `#mt-shortcuts` / `#mt-import_export` / `#mt-about`；URL hash 路由名（`#general` 等）与
+    `data-section` 保持不变，样式选择器（`#mt-rules`）与 hash 定位/滚动高亮逻辑同步适配。
+- **样式与逻辑**：CSS 仅跟随改 id 选择器（`#mt-translate-button.is-gated`、`#mt-simple-mode-details`、
+  `#mt-rules` 等），其余类名/布局/交互/翻译逻辑不动。
+- **测试/工具**：单测与探针脚本同步；新增 `tests/entry/dom-id-prefix.test.ts` 回归守卫。
+- **验证**：单测 **3170/3170**、`npm run check` 13 步全绿、`npm run build` 成功；真浏览器用户路径 e2e
+  与划词/悬停 e2e 复测通过。
+
+## 0.0.464 — 2026-12-17
+
+**按用户当前配置实测后，补齐划词/悬停全部本地功能差异（除依赖远端的项）+ 真机路径复测**。
+
+- **popup 主按钮 id 对齐原版 v1.36.5**：`#translate` → `#translate-button`（v0.0.465 因避免同名冲突统一改为 `#mt-translate-button`；`public/popup.html`、
+  `src/ui/popup/index.ts`、`src/styles/common.css` 及 21 个测试/探针脚本同步）。
+- **划词弹窗定位/固定态/宽度（D-221 §2）**：按原版 `BWe/OWe/bYe/FYe` 复刻：文本域无锚点居中偏移、
+  越界回落 `viewportHeight - modalHeight`、窗口 resize 重定位、响应式宽度档位（450/520/600/680）
+  按自然高度选择、`manualWidth/manualHeight` 持久；固定态改模块级全局 `pinnedPersisted`
+  （`HM/Ute`，close 按钮 `wg` 显式重置，toggle-pin `Xl` 同步）。
+- **划词请求中语义（`JS()/dl(true)`）**：翻译进行中跳过新选区捕获与快捷键触发、外部点击不关闭
+  弹窗（`CKe`）、历史分页禁用（`Is`）；`onClose` 重置进行中态；异常并发遗留 loading 记录收尾；
+  服务切换按原版 `xp` 追加新历史记录。
+- **服务下拉分组**：按原版 `bO/$f` 复刻 free/pro/custom 分组（中性文案「免费服务 / AI 模型服务 /
+  自定义服务」）、品牌服务图标（`renderSelectionServiceIcon`）、原生 button/`aria-expanded`/
+  `aria-current`/`has-footer` 结构、底部「设置划词默认模型」入口。按用户确认：视为 Pro 账户，
+  省略依赖远端账号/定价页的试用徽标、免费模型路由与升级 CTA。
+- **划词快捷键作用域**：对齐原版 `djt` filter —— keydown/keyup 发生在 `INPUT/TEXTAREA/SELECT`
+  （非 readonly）或 contenteditable 内时不触发。
+- **悬停重试语义**：对齐 `Gh.registration.onRetry` —— 容器断开时返回、清失败标记后以
+  `{ trigger: 'serviceSwitchRetry', restoreFlag: false, skipPowerUserPrompt: true }` 重试。
+- **选区已译文本 AI 源恢复**：新增 `findTranslatedParagraphInfo`（原版 `DYe`）与
+  `SelectionSourceRecovery`（`bUt/xUt` 等价）：选中已译段落译文且当前划词服务为 AI 时跳过同语言
+  检查，弹窗原文卡先 loading，AI 按原版 `$Ee` 提示词反查 `sourceParagraph` 精确子串并展示；
+  选中的本身是原文片段（`preserved_source_selection`）则用原文段落替换上下文走普通翻译；失败按
+  `LYe` 回退普通翻译；切换服务按 `xp` 重建恢复并追加历史。
+- **文章术语手动选区面板（`tS()?.canOpenManualSelection`）**：schema 新增
+  `showArticleTerminologyHighlights`（出厂 false，与 default_config 一致），设置页「显示已生效术语」
+  行修正绑定到该字段（此前误绑 `termsDomainWithSelf`）；`terms:extract` 返回 `isAI` 用于标记文章
+  术语会话激活；icon/mini 模式延迟出浮标后点击打开卡片，direct/快捷键立即打开并终止划词翻译；
+  复刻原版 `imt-article-terminology-manual-card` 卡片（原文/当前译文/修改译文、AI 反查原文、
+  保存写入页面术语并即时更新当前译文、撤销、详情、外部点击/Escape 关闭）。
+- **保留的远端/明确排除项**：无远端有道词典/TTS/遥测；power-user 长句 Pro 提示、免费模型试用/
+  升级 CTA、文本翻译工作台（打开原版运营方站点）、截图选区/图片翻译（多模态远端能力）、
+  SPEC §3.2 排除子系统不变。
+- **验证**：单测 3168/3168；`npm run check` 13 步全绿；`npm run build` 成功；真 Edge `user-flow.test.ts`
+  4/4、CFT 131 `selection.test.ts` 3/3 + `mouse-hover.test.ts` 4/4；文案键 696（中英 1392 条）。
+
+## 0.0.463 — 2026-12-17
+
+**补充真实用户行为端到端用例（网页翻译 / 划词翻译 / 鼠标悬停翻译）+ 原版 v1.36.5 差异对照 + 规则/技能沉淀**。
+
+- 新增 `tests/e2e/user-flow.test.ts`（4 条，真 Edge + `dist` + 真实用户路径，不绕过 UI）：
+  1. 设置页真实鼠标点击 `#sel-enable` / `#mh-enable` → 保存落盘 → 刷新后仍开启且互不覆盖；
+  2. 网页翻译：`chrome.action.openPopup()` 打开真实 action popup → 真实鼠标点击 `#translate` → 页面出现译文；
+  3. 划词翻译：设置页启用 → 真实鼠标拖选 → 点击 Shadow DOM 浮标 → 弹窗展示译文；
+  4. 鼠标悬停翻译：设置页启用 → 真实鼠标悬停 + 按放 Ctrl → 译文插入；再次 Ctrl 验证 translateRestore 还原。
+- 真实测试结果：4/4 通过；原实现层 e2e `selection.test.ts` / `mouse-hover.test.ts` 继续通过。
+- 规则沉淀：`project_memory.md` 增补「不得在未自己真实浏览器实测前宣称修复/完成」硬约束与设置页保存/用户路径教训；
+  新增技能 `user-flow-e2e-before-done` 并同步三处软链（skills 目录、`~/.omp/agent/managed-skills/`、`~/.trae-cn/skills/`）。
+- 差异对照：新增 ALIGNMENT D-223，按网页翻译/划词/悬停逐项给出用户路径实测结果与原版 v1.36.5 差异分类。
+
+## 0.0.462 — 2026-12-17
+
+**修复设置页开启划词/悬停后不生效（用户反馈两项均不起作用）**。
+
+- **划词启用开关不保存**：`#sel-enable` 的 change 只调用 `syncSelectionTriggerRows()`，没有调用
+  `saveSelectionSettings()`；同时 `#sel-icon-mode` / `#sel-icon-style` 也未绑定自动保存。
+  在设置页勾选「启用划词翻译」实际不落盘 ⇒ 页面无任何划词行为。现已纳入自动保存控件列表。
+- **划词 / 悬停保存互相覆盖**：`saveSelectionSettings()` 与 `saveMouseHoverSettings()` 都用
+  旧的 `currentGeneralRule` 快照整包回写 `generalRule`；用户依次开启悬停与划词时，后一次
+  保存会把前一次刚写入的 `mouseHoverHoldKey` / `selectionTranslation.enable` 覆盖回旧值
+  （甚至两个都关）。现改为**保存前乐观写回缓存 + 保存成功后用 `config:set` 返回的
+  `value.generalRule` 刷新缓存**，并补单测 `tests/entry/options-selection-hover-save.test.ts`。
+- **验证**：真 Edge 加载 `dist`，在设置页勾选悬停与划词后页面实测：划词浮标出现、悬停译文
+  插入；`npm test` **3155/3155**、`npm run check` 13 步全绿、`npm run build` 成功。
+- ⚠️ 升级后请在设置页重新确认「启用划词翻译 / 鼠标悬停翻译」开关（旧版本可能已被覆盖成关闭）。
+
+## 0.0.461 — 2026-12-17
+
+**划词/悬停按 v1.36.5 复刻整改（非有意遗留清零）+ 划词弹窗/浮标文案 i18n + 全套差异核对**。
+
+- **划词文案 i18n（D-221）**：新增 20 个自有 `ui_*` 键（`tools/i18n-source.json` 672→692，
+  中英 1384 条），覆盖浮标引导、原文卡朗读/复制/折叠/显示全部、标题栏固定/菜单/关闭、
+  禁用菜单（本次/本站/永久/重新开启提示含 `$1` 设置占位）、自动朗读开关、显示模式、
+  翻译中/失败/请求失败/点此重试、resize handle；content 走 `loadSelectionLocale()`
+  （`interfaceLanguage` 优先，缺省浏览器界面语言，22 语言目录归一化；无扩展 API 回退中文）。
+  `scripts/sync-locales.mjs` 的 `uiFiles` 纳入 `content/selection/{ui,index}.ts`，
+  `verify:i18n` 22×692 键全通过。
+- **划词 UI/行为细节**：复制按钮点击后 2 秒显示「已复制」tooltip（原版 `mg`）；原文卡折叠
+  按钮改为按 `scrollHeight > lineHeight*2 + 0.5` 的 overflow 测量（原版 `Uoe`，不再按长度
+  猜）；快捷键 keyup 删除「无 keydown 兜底」，孤立 keyup 不触发；弹窗无 rect/pointer 分支
+  视口回退与 `OWe` 一致。
+- **悬停定位/状态机整改**：`isExcludedForLocate` 按 `vft(e,t,true)` 忽略 `stayOriginalTags`
+  且不排除译文元素（`EFFECT_ATTR` 改由 `boe` 兜底）；`isHoverExcludedNode` 按 `boe` 只判
+  节点自身；`Dl` 补齐 `mft` display 列表与 atomic 语义，去掉实时父级 inline-flex 实测；
+  `PWe` 提升逻辑严格按原版；自定义组合键/单修饰键跟随原版 hotkeys filter 过滤输入框与
+  可编辑区；Off 早退也置 `mounted`（避免重复挂监听）；悬停失败重试仅重试该悬停段落组
+  （原版 `onRetry` 语义），不再错误触发整页翻译。
+- **差异核对**：全套流程对照 v1.36.5 逐项分类（已对齐 / 本轮整改 / 有意差异 / 仍存差异），
+  详见 ALIGNMENT D-221 §5。**有意差异保持不改**：背景非流式 `translate:selection`、无账户/
+  配额/Pro 对比/统计埋点/远端有道音标与 TTS、选区 AI 原文恢复、SPEC §3.2 排除项、
+  `iconStyle` 不消费、提示词服务级 `langMap`。
+- **验证**：`npm test` **3153/3153**（新增 `selection-i18n`、复制提示、孤立 keyup、可编辑区
+  组合键过滤等回归），`npm run check` 13 步全绿，`npm run build` 成功；真浏览器 e2e 划词
+  3/3 + 悬停 4/4。
+
+## 0.0.460 — 2026-12-17
+
+**划词翻译与鼠标悬停翻译按原版 v1.36.5 完整复刻（触发方式 / Shadow DOM 浮标与弹窗 /
+提示词与服务回退 / 网页引擎接入 / 状态机）**。
+
+- **划词翻译（`src/content/selection/*`，对齐 `ejt/wKe/Xoe/nR/jYe/MUt/ujt/UYe/SUt/N5/l9/PB/TQe`）**：
+  - 触发：`selectionchange` 维护缓存、`mouseup` 300ms 防抖、同源 iframe 由各帧
+    content script 独立挂载；`mousedown` 收起浮标；`triggerMode` 支持
+    `direct` / `icon` / `mini` / `Ctrl` / `Alt` / `Shift`；`triggerModeForIcon`
+    `hover`(200ms 悬停) / `click`；`mini` 首次引导实验（`selection_translation_guide_shown`，
+    24h 安装窗口）；可编辑区仅快捷键作用域放开；排除 `nR` 文案（邮箱/长数字/千分位）、
+    URL `excludeMatches` 与 `excludeSelectorMatches`、DOM 排除标记；`selectionTranslation.add`
+    合并语义与简单模式禁用、配置热更新。
+  - 捕获：`wKe` 取选区 + `baseNode.parentElement` 兄弟各截 200 字上下文（剔除译文 wrapper），
+    ShadowRoot 根收集、跨 iframe、textarea 选区、忽略敏感输入框、`ignoreSelectionCollapsed`；
+    同语言检查（`enableWhenSameLanguage` / `ignoreZhCNandZhTW`）在浮标与翻译前各一次。
+  - UI：open ShadowRoot 宿主 `immersive-translate-selection-translation-button` /
+    `immersive-translate-modal-selection-root`，原版 CSS 全量注入；浮标定位 `ujt`
+    （宽选区按指针相对中点决定左上/右下，textarea pointer +20/+30）；弹窗含标题栏
+    LOGO、历史分页、服务下拉、固定/菜单/关闭、原文卡折叠 + 朗读/复制、菜单（自动朗读、
+    双语/仅译文写 `selectionTranslation:sentenceDisplayMode:v1`、禁用本次/本站/永久、重新
+    开启提示）、loading/错误重试、单词词典（音标/AI 徽标/词性释义/例句高亮/上下文）、
+    句子卡 + resize handle/footer；`Esc` / 外部点击关闭，pinned 保护；拖动与定位。
+  - 流程：服务解析按原版 `IPe` 非 Pro 分支（`inherit` 可用页面服务 → 显式可用服务 →
+    免费组 → `commonService` → 首个非 custom 服务 → `commonService`/`zhipu-free`；显式不可用
+    不回退页面服务）；检测源语言；单词（`isSingleWord`）走四级提示词覆盖 +
+    原版发音契约 + `phoneticNotation`，AI 返回词典 JSON 容错解析（`parseSelectionResult`），
+    非 AI 降级纯译文；句子走普通选择翻译；加载中/失败重试/竞态 token；自动朗读仅在
+    `enableAutoRead` 且结果带音标时朗读**原文单词**（浏览器内置 WebSpeech）；
+    再次划词追加历史；禁用菜单写 `generalRule["selectionTranslation.add"]`（本站写
+    `urlPattern.excludeMatches`，单次补丁同步 base，popup/options 也同步 `.add`，避免重新
+    开启/屏蔽网址被旧 `.add` 覆盖）；服务切换重译。
+- **鼠标悬停翻译（`src/content/mouse-hover/*`，对齐 `E5/MB/DWe/CWe/wWe/RWe/uFt/Q1e/_We/PWe/boe/j2/cFt`）**：
+  - 触发：`mousemove` 3px 位移阈值 + lodash-leading/trailing 节流（Auto 700ms / 其他
+    300ms）；`Auto` / `directOnHover` 直接悬停；修饰键模式按 keydown 记录、单修饰键
+    keyup 延迟 `mouseModifierKeyPressTimeout`（400ms）进入可悬停态并触发一次 restore
+    动作，多键组合窗口内取消；自定义组合键（`Alt+Z` / `Cmd+Alt+E`）直接绑定触发；
+    `MouseHoldKeyPressHold` 左键长按（delay 非 number→1000，falsy 禁用，无选区才触发）；
+    `blur` Auto 取消节流 / 其他清修饰键；设备门槛 `Eg` 与简单模式禁用 `hover`；
+    配置变更重挂。
+  - 决策：`CWe` 三效果精确分支（`translateRestore` / `translateOnly` / `restoreOnly`），
+    区分 mousemove 的 `t=false` 与动作的 `t=true`；`[data-imt-p]` 段落组判定；
+    `same_text` 失败标记在 Auto 下跳过、动作 `t=true` 清标记；`mouseHoverExcludeSelectors`
+    排除；无悬停专用浮层（与原版一致），译文/还原复用整页引擎的 loading/错误与 DOM 样式。
+  - 定位：Chromium `caretPositionFromPoint` / Firefox `caretRangeFromPoint`、文本节点整节点
+    range 命中、非文本走 `elementFromPoint` + ShadowRoot 递归 `DG`（命中自身仅 BUTTON）、
+    块级提升（inline/display/br/input/shadow 宿主）、`vft`（translate=no/notranslate/
+    exclude-mark/excludeTags/stayOriginalTags）、译文元素排除 `boe`。
+- **配置与兼容**：schema 补 `generalRule.selectionTranslation` 的
+  `service/proService/commonService/serviceConfigs/ignoreSelectionCollapsed/urlPattern.excludeSelectorMatches`、
+  顶层 `enableSelectionTranslationGuideExperiment`；`config:set` 仍经 background 代发；
+  storage 变更同步 `state.settings`，简洁模式禁用状态/悬停触发键变化时重挂监听。
+- **有意差异（已登记）**：网络仍由 background `translate:selection` / 网页翻译引擎代发
+  （F-090；划词响应非流式、无逐字流式渲染，但 loading/错误/重试齐全）；不接原版账户/
+  会员配额/Pro 对比卡/使用场景统计/远端有道音标词典与远端 TTS（朗读用本地 WebSpeech）；
+  划词选区处在已译译文内时的 AI 原文恢复（`Zoe/bUt/xUt`）未实现；截图圈选、图片悬停
+  （`yoe`）、power-user 长句试用（`dFt`）按 SPEC §3.2 / 无运营体系不做。
+- **复查修正（code-review 后）**：浮标 hover 计时器闭包导致移除后仍触发 onClick、悬停
+  重扫按全页 text+tagName 去重误杀同文案段落、划词快捷键组合 keyup 残留按键误触发、
+  同语言检测文本优先级（`text || contextText`）、服务回退链对齐原版 `IPe`、悬停配置热更新
+  覆盖超时/长按延迟/设备门槛、`.add` 持续写入导致 popup/options 重新开启或屏蔽网址失效、
+  去重条件/不可达错误分支/证据指针等已修复并补回归单测。
+- **验证与统计**：新增/重写划词 UI/捕获/主流程/提示词、悬停状态机/定位单测（全量单测
+  **3147/3147**，`npm run check` 13 步全绿）；`npm run build` 成功；Chrome for Testing 131
+  真浏览器 e2e：划词 3/3（浮标、关闭反向、direct 弹窗展示原文+译文）、悬停 4/4（Off、
+  translateOnly、Auto、Ctrl keyup 动作）；文案键保持 672（本模块弹窗/浮标文案仍为中文
+  内联，i18n 抽键作为后续项登记）。
+
+## 0.0.459 — 2026-12-16
+
+**基本设置对齐原版 v1.36.5（实测商店最新 v1.36.5）/ 重置文案去账户同步 /
+通用偏好三下拉改 compact 风格 / 阅读方式补「译文换行设置」/ 全部设置页下拉自动上下翻 /
+修复 #general 路由下阅读方式等卡被 locale 重建隐藏**。
+
+- **上一轮「只定位未修改」项全部收口（导入/导出、本地历史、服务快捷键、运行时细节，2026-12-17，D-219）**：
+  导入/导出改为原版扁平配置 + 可选 `terms` 结构（导出移除 `deletedAlwaysTranslatedUrls`、
+  时间格式 `YYYY-M-D_H-M-S`、成功 toast「配置备份已生成」；导入校验根普通对象/深度 32/危险
+  字段/terms 结构、两次确认、`config:set {replace:true}` 全量覆盖并压入 `import` 历史、错误
+  统一 `导入失败: 原因`、成功 toast）；`ConfigStore` 新增 `replaceSettings`；`terms` 按原版
+  合并术语库；本地历史按原版渲染时间按钮 + 恢复/删除 + 可展开脱敏 JSON 预览（`••••••••`），
+  删除按 `updatedAt` 门控；服务快捷键补保存中 busy 禁用与 Pro/Max 徽标；内容脚本补齐蒙层
+  Error 不动作、自动翻译恢复 dynamic、服务切换 toast、keydown 按配置插入顺序匹配、
+  `immediateTranslationPattern` schema，并修正 content toast 被扫描翻译的问题；固定引擎
+  manifest commands 维持 D-008 有意不加入；文案键 663→672（中英 1344 条），全量单测 3116/3116。
+- **快捷键页补齐（标题去「字幕」+ 指定翻译服务，2026-12-17，D-218）**：
+  `shortcuts.page-subtitle` 标题「页面与字幕」→「页面翻译」（不支持视频字幕，登记
+  `INTENTIONAL_DIFFS`，22 语言文案源同步）；末尾补原版 `shortcuts.services` 段：
+  标题 + 说明 + 「添加」按钮 + 服务卡片（空态「暂无数据」/ 服务下拉 + 快捷键录制器 /
+  add 行），写 `translationServiceShortcutItems` 配置；录制器接入既有校验/冲突/
+  清空/失败尝试值链路（`service:${id}` 代理 commandId）；内容脚本 keydown 匹配服务项
+  经 background 广播 `shortcut:service`，按原版 `$$e()` 语义用指定服务翻译 / 同服务
+  还原 / 换服务重译（本页上下文 `pageTranslationService`，不写配置）；移除
+  `shortcuts.services` 的搜索不可用登记；文案键 660→663（中英 1326 条），新增
+  options-service-shortcuts 单测 4 例 + 内容/后台/布局回归；真机几何与交互验证通过；
+  全量单测 3097/3097。
+- **导入/导出页对齐（间距 + 抽屉样式，2026-12-17，D-217）**：修复页根
+  `settings-v2-import-export-page` 双层同名类被 panel `display:block` 压掉 flex/gap
+  ⇒「历史与高级」等大标题贴上一节（修后 panel 732×764，三段 y=32/330/628 间距 32，
+  与原版去排除项逐像素一致）；补齐原版导入/导出抽屉 CSS（历史 intro/empty 13/20、
+  预览 pre 铺满 751×1083、history/preview drawer-body gap），预览抽屉类补
+  `settings-v2-import-export-history-drawer`，历史抽屉渲染改 `ul > li` 且保留 intro；
+  错误状态统一 `data-state="error"` / `role="alert"`；新增 options-layout 回归断言；
+  全量单测 3091/3091，真机双侧 dump/交互探针通过。
+- **快捷键第六轮核对（延迟渲染门禁，2026-12-17，D-216）**：页尾快捷键
+  `toggleTranslateToThePageEndImmediately` 按原版 `ise()` 把本页上下文写成
+  `translationStartMode: immediate`（还原后再翻译仍保持立即模式）；内容脚本新增
+  `effectiveTranslationStartMode()` 消费页内覆盖 / 配置 `translationStartMode` /
+  `immediateTranslationPattern`，并在 `immediate` 时跳过译文 wrapper 与 loading 的
+  延迟显示登记（原版 `SC()` 门禁），修复「立即翻译到页尾」后视口外译文仍被
+  `display:none` 隐藏的问题；popup 页尾翻译经 background 透传 `persistStartMode`
+  同样持久化本页启动方式；补充矩阵单测（事件 repeat/composing/普通输入框/仅修饰键、
+  浏览器默认绑定/无 suggested_key 绑键、延迟渲染门禁 4 例）；真机双侧与长页探针 +
+  热更新 / 选项页 focus 刷新验证通过；全量单测 3090/3090。
+- **快捷键第五轮核对与排查方法更新（2026-12-17，D-215）**：删除内容脚本按 manifest
+  默认键跳过 keydown 的逻辑（浏览器绑定被清空后录制 manifest 默认键不再失效）；后台
+  `onCommand` 按原版 `wN()/Xue()/$ue()` 用 `chrome.commands.getAll()` **实际绑定**判定归属
+  （含改绑新键忽略旧命令、浏览器触发键重定向另一录制命令）；纠正 D-214 的 `{frameId:0}`
+  误判，录制 keydown 与浏览器命令统一广播所有帧（新增 `shortcut:recorded` 消息，iframe
+  随页面一起翻译/还原）；内容 keydown 移除 `defaultPrevented` 过滤；把快捷键排查改为
+  「调用链串联 + 状态矩阵 + 单测/真机双落盘」并写入 D-215；全量单测 3082/3082。
+- **快捷键第四轮核对（2026-12-17，D-214）**：浏览器快捷键被清空时选项页不再回退 manifest
+  出厂键（按原版 `Ry()` 用 `chrome.commands.getAll()` 实际值含空串覆盖，空时显示空/`—`，
+  不再错误判冲突）；后台 `shortcut:command` 带 `{frameId:0}` 只发主帧（避免 `all_frames`
+  下 iframe 重复 toggle）；内容脚本 keydown 命中后只 `preventDefault()` 不再阻断页面
+  keydown 冒泡；补充真实键盘/CDP 回归与后台主帧断言。全量单测 3076/3076，`npm run check`
+  13 步全绿。
+- **快捷键命令上下文语义补对齐（2026-12-17，D-213）**：`toggleOnlyTransation` /
+  `toggleTranslationMask` 快捷键改为只改**本页上下文**（不再写 `translationMode` /
+  `generalRule.translationTheme` 用户配置，刷新即恢复，对齐原版 `Ze().state`）；
+  整页/正文快捷键范围同样记入本页覆盖；`mode:changed` 清本页模式覆盖；
+  `toggleTranslatePage` 加原版 100ms 防抖；快捷键可编辑判定改用 `composedPath()`，
+  修复 Shadow DOM 输入框内按键误触发。新增 3 例内容脚本单测；真机双侧对照通过；
+  全量单测 3076/3076，`npm run check` 13 步全绿。
+- **快捷键命令 toggle 语义端到端修复（2026-12-17，D-212）**：后台 `onCommand` 与页面内录制键
+  不再把 4 条整页类命令统一转成 `translate:page`（永远只翻译、无法还原），改为通过白名单后发
+  `shortcut:command` 给内容脚本 `runShortcutCommand()` 按原版 v1.36.5 语义分发：整页 / 正文 /
+  页底 / `toggleTranslatePage` 首次翻译、再按还原（正文命令在范围不同时先切范围重译）；内容脚本
+  `state.translationArea` 记录当前翻译范围；仅译文 / 蒙层 / 悬停直译同入口分发。新增内容入口
+  单测 6 例并更新后台命令单测；真机端到端验证 6 条录制键 + 浏览器命令路径 + 选项页录制/清空/
+  下拉落盘/浏览器快捷键链接；全量单测 3073/3073，`npm run check` 13 步全绿。
+- **快捷键页第三遍递归对齐（2026-12-17，D-211）**：悬停触发按键下拉改为原版固定 6 项 +
+  仅当前自定义键追加「`{key}` 翻译/还原该段」模板项（`ui_b4b28974`，文案键 660、映射 471/71%）；
+  自绘下拉键盘交互对齐原版（触发按钮方向键展开、焦点进已选项/搜索框、方向键只移焦点不改值、
+  Enter/Space 选中保存回焦、Escape/Tab 处理）；下拉面板盒模型还原原版（紧贴触发器、
+  `padding:12px 8px`、选项 40px/圆角 8px，真机面板 160×278、选项 144×40 逐像素一致）；
+  失败尝试值在其它行保存重渲染时保留；切离/回到快捷键页清临时状态并重读配置（对齐原版卸载重挂载）；
+  读取 `chrome.commands.getAll()` 实际绑定并在窗口聚焦时刷新（原生行显示与冲突检测口径）；
+  单测 3067/3067，三轮真机递归交互 76/76，下拉/往返/自定义键双侧探针一致，`npm run check` 13 步全绿。
+- **快捷键页第二遍递归对齐（2026-12-17，D-210）**：按 v1.36.5 原版 `q3()/Os()/pm()/qo()/lAe()`
+  逐项修正校验/规范化/事件解析（`Shift+字母` 合法、空串合法、普通按键白名单、`Up/Down/Esc` 等短名
+  token、重复修饰键判 invalid、非 macOS `metaKey` 不处理）；录制失败时输入框保留尝试值且状态行
+  错误文案保留到下一次保存成功；保存失败文案改用原版 `settingsV2.shortcuts.saveError` 新键
+  （文案键 659、映射 470/71%）；状态行还原 `14px/21px`、清空按钮/输入框/链接/下拉触发器 computed
+  逐项还原、悬停行不再补 `tabindex`；双侧深度审计+真实键盘探针逐态一致；三轮真机递归交互
+  **76/76** 通过，单测 3066/3066，`npm run check` 13 步全绿。
+- **快捷键页 v1.36.5 复验 + 文档基线清整（2026-12-17）**：按商店最新 v1.36.5 原版
+  重新逐项对账（结构/文案/控件/尺寸与旧基线一致，源码仅函数名漂移）；补齐未录制态
+  Enter/Space 进入录制、清空按钮 mousedown 防失焦；全部文档清除旧版本号与旧证据路径，
+  现行基线统一为 v1.36.5（历史条目改写为「旧基线（仅追溯）」）。
+- **快捷键页对齐（2026-12-17）**：修复「浏览器扩展快捷键」按钮空文案并补点击打开
+  `chrome://extensions/shortcuts`（Edge 为 `edge://`）；补齐页面内录制器（只读输入框 +
+  清空按钮、录制态/Escape/失焦取消、非法校验与快捷键冲突、保存到 `config.shortcuts`）；
+  内容脚本新增录制快捷键 keydown 派发与配置热更新，background 对覆盖命令避免与旧默认键
+  双触发；显示值按平台格式化为 `⌥+⇧+X`；移除蒙层行多余说明、悬停触发按键 aria-label
+  改为「触发按键」；修复快捷键页 flex 间距/底部留白被高特异性规则覆盖的问题，状态行
+  常驻对齐原版；三轮真机递归操作 73/73 通过，单测 3062/3062。
+- **翻译规则第四遍对齐（2026-12-17）**：全按钮递归操作核查；修复下拉面板
+  靠近视口底部时的 616px/550px 高度上限、向上展开贴边，以及搜索过滤后高度
+  收缩未重算（保留方向和左边缘）的问题。
+- **翻译规则第三遍对齐（2026-12-17）**：下拉 portal 宽度跟随触发器
+  （语言 343 / 行为 106，127 项标签逐项一致）；删除确认框、按钮 hover、
+  占位/aria 与语言面板全部与原版一致（仅页脚迁移链接 1px 取整差）。
+- **翻译规则操作态样式对齐（2026-12-16）**：行内输入恢复 40px 高/8×12
+  内边距/14px 字号；语言与行为下拉改用原版非紧凑自绘组件（可搜索、portal 定位、
+  占位「请选择语言」、完整语言名标签、fit-content 宽度）；补齐下拉搜索框、
+  表内按钮尺寸与整页焦点重置（去掉粉色 focus 环）；修复仅改行为列不保存。
+- **翻译规则二次深度对账（2026-12-16）**：修复优先级链路箭头被无条件
+  `scaleX(-1)` 镜像成反向的问题；补齐规则徽标颜色/尺寸、标签高度 30px、
+  toolbar actions 右对齐、勾选框 accent-color、禁用网址 header 样式与迁移链接间距。
+- **翻译规则补齐两项（2026-12-16）**：语言/行为下拉改为原版自绘 `settings-v2-select`
+  （语言下拉可搜索）；规则保存失败时保留输入并在表后显示原版 saveError 提示，
+  重试成功后自动清除。
+- **「翻译规则」页对齐核查（2026-12-16）**：按原版旧基线逐项对齐标签文案、
+  表头「网址规则」、行内新增/编辑（替换 `window.prompt`）、行首勾选框+全选+
+  批量删除、行为徽标、按钮尺寸/aria、显示模式标签页常驻且无搜索框、页脚箭头、
+  规则分区 32px 间距；真机 9 段坐标/高度与原版一致（排除的 floating/input/
+  ai-writing/image-tools 保持 SPEC §3.2 不实现）。映射统计同步为 434/67%。
+- **「关于」页清理冗余与未实现项（用户 4 点要求，2026-12-16 追加）**：
+  1. 删除品牌卡里的「版本与运行状态」多余副标题；
+  2. 删除「新功能引导」开关（仅 schema 字段，无任何消费端）；
+  3. 删除「产品通知」开关（无官方网站/通知通道，无消费端）；
+  4. 删除「协助改善用户体验」禁用开关与「隐私说明」空行，并去掉「缓存与隐私」
+     说明里的「体验改进数据」表述；运行提醒描述改为「管理扩展总开关。」；
+  同步移除 9 个失效文案键与 2 个改文案的映射（文案键 660→651，映射 437/67%）。
+- **翻译提示统一就近显示（用户 4 点要求，2026-12-16 追加）**：
+  1. 所有测速成功提示统一为固定格式 `你好世界 {时延} ms`（`ui_8311c7af` 文案改为
+     该格式，不再随各服务真实译文示例变化；成功状态同时落盘/渲染到服务行）；
+  2. 谷歌/微软配置抽屉点「测速」：提示显示在抽屉头部「测速」按钮左侧
+     `#svc-editor-verify-status`（同一行右对齐），不再写主界面；
+  3. 服务列表单独/批量测速：提示就近显示在对应服务行的响应时间列（允许换行，
+     不再单行省略）；批量测速逐个更新每行；主界面末尾 `#svc-status` 已删除；
+  4. 大模型配置：点击「保存」若测速成功，关闭抽屉返回主界面，对应服务行显示
+     统一提示；校验/测速失败写入 `#b-error` / `#c-error`；删除配置页末尾的
+     `#b-status` / `#c-status` 提示；大模型手动测速提示就近显示在各自「测速」
+     按钮左侧 `#b-test-status` / `#c-test-status`；
+  - 清理因此失效的 `ui_7aa1097c`（文案键 661→660，22 语言同步，映射统计同步）；
+  - 读屏/错误辅助：删除行/默认/可见性/富文本写入失败时更新对应行的响应时间列。
+- **翻译服务配置抽屉调整（用户 3 点要求）**：
+  1. 谷歌/微软配置界面：删除「恢复为默认设置」按钮（含相关逻辑与 2 个已无引用文案键），
+     头部测试按钮由「点此测试服务」改名为「测速」（复用既有「测速」键，文案键 664→661）；
+  2. 「添加自定义翻译服务」默认切到「第三方模型提供商」页签（加载目录首个提供商表单与
+     AI 通用设置），并清理上次打开免费引擎抽屉遗留的 `data-mode="free"`、头部图标/
+     名称/简介/测速按钮；
+  3. 保存后自动测速提示 `#b-status` / `#c-status` 移入 `.svc-editor-actions` 并放到
+     「取消」按钮左侧（同一操作行右对齐），不再埋在抽屉底部/保存按钮右侧不易看见；
+  - 同步 e2e（config-ui / user-acceptance）先切「自定义模型 API」页签，补配置界面回归
+    单测断言（3048→3049）。
+  - **免费引擎抽屉测速提示就近显示**（用户追加要求）：谷歌/微软配置抽屉点击头部「测速」
+    后提示不再写到主界面服务列表 `svcStatus`，改为抽屉头部 `#svc-editor-verify-status`
+    显示在「测速」按钮左侧（同一行右对齐）；打开抽屉/添加抽屉时清空旧提示。
+- **修复基本设置下拉被裁成单字（用户截图）**：
+  - 根因：modern 外壳把 compact 下拉（默认目标语言 / 界面语言 / 译文换行设置等）
+    包进 `#s-target` 等 shrink-to-fit 包装层，`.settings-v2-select.is-compact
+    { max-width:55% }` 的百分比相对 96px 包装层解析（55% = 52.8px）把「简体中文」
+    裁成「简」、「智能换行」裁成「智能...」；网页阅读行的 compact 下拉在
+    flex-shrink:1 下也被压缩 3px；
+  - 修复：55% 上限挂到行级包装层（`:has(> .settings-v2-select.is-compact)`），
+    内层 select `max-width:none`；`.settings-v2-webpage-row > .is-compact`
+    设 `flex: 0 0 auto`；实测默认目标语言/界面语言=96px「简体中文」完整显示、
+    译文换行设置 96px「智能换行」完整显示。
+- **划词翻译服务支持范围澄清**：原版「仅支持内置大模型服务，不支持非大模型或自定义
+  AI 模型」说明不适用于本项目（本项目支持全部服务：免费引擎 + 内置大模型 + 自定义
+  大模型）；划词翻译服务卡说明改为「划词翻译可使用独立服务，不影响网页翻译」，
+  删除残留 i18n 键 `ui_85f190d8`（文案键 665→664）。
+- **划词翻译页深度自检（对齐原版旧基线）**：
+  - 「直接显示结果」模式：原版不渲染 `.settings-v2-selection-mode-details` 且移除
+    `.has-details`，我方此前保留空 details 容器多出一条空面板（+37px）⇒ 现按模式切换
+    隐藏容器与类，三种模式触发区高度对齐原版（图标 281 / 快捷键 228 / 直接 166）；
+  - 关闭「启用划词翻译」后：原版由 `fieldset.disabled` 统一禁用，modern 外壳把原生
+    `<select>` 移出 fieldset / 用自绘按钮替代，导致自绘下拉按钮、服务测试按钮、结果行为
+    开关仍可点 ⇒ 改为逐控件同步 `disabled`，并保持翻译规则链接 `aria-disabled`；
+  - 实机逐项核对：三种模式子行/文案/下拉选项、规则卡、结果行为卡、服务卡结构尺寸与原版
+    一致（剩余差异仅为服务注册表口径：原版「免费翻译服务（自动选择）」vs 本项目 provider
+    列表，属既有服务模型差异）；补 1 个回归单测（3047→3048）。
+- **鼠标悬停页对齐原版（用户反馈 2 点）**：
+  1. **末尾「当前组合」提示随触发键变化**：modern 设置页外壳会清空原生 `<option>` 文本，
+     旧代码用 `selectedOptions[0].textContent` 取到空串 ⇒ 改为读 `data-imt-option-label`
+     缓存（并兼容 macOS 符号）；自定义键按原版 `sPe` 拼「{key} 翻译/还原该段」。
+  2. **条件行布局 / 交互对齐原版 `entry.js:138441-138640`**：
+     - 行顺序改为「触发按键 → 自定义快捷键 → 触发效果 → 鼠标长按延迟」；
+     - 触发键选 `Auto` 时禁用「触发效果」；
+     - 长按延迟行改回 `label.settings-v2-hover-trigger-select` +
+       `.settings-v2-hover-number-control` > `.settings-v2-number-input-control`
+       （96px 文本数字框 + `ms` 单位 + `em[role=alert]`），blur/Enter 校验
+       0..9007199254740991 整数，非法不落盘并显示本地化错误（新增 i18n 键，总数 664→665）；
+     - 自定义快捷键块补 `label` flex 行 / 上分隔线 / 40px 输入框 / 说明与按钮间距；
+       占位符对齐原版「请手动输入」、按钮补 `settings-v2-action--neutral`；
+       改为「进入编辑态不落盘、空输入禁用保存、取消恢复、保存后写入
+       `mouseHoverHoldKey` + `mouseHoverPreferenceKey`」，已保存自定义键时保持显示；
+     - Auto 时「触发效果」的**自绘下拉按钮**同步 disabled（原生 select 已被 modern
+       外壳移出 `.settings-v2-select`，旧写法只禁用了原生 select，按钮仍高亮可点）；
+  - 补 5 个回归单测（单测 3042→3047）。
+- **重置确认文案去掉账户同步**（用户要求：本项目不支持登录）：
+  `ui_dc9e7309` 改为「重置所有设置并清理本地缓存？确定继续吗？」；同步物理移除
+  重置说明/警告里的「覆盖账户配置 / 云端配置」表述（`ui_4ca29063`、`ui_35d8ddfd`）。
+  `audit:text-parity --strict` 新增 `INTENTIONAL_DIFFS` 白名单登记这 3 条有意差异。
+- **通用偏好三下拉对齐原版风格**：「默认目标语言」「界面语言」改走
+  `mountLanguagePicker({ variant: 'settings-v2' })`（`.settings-v2-select.is-compact`
+  + `button.settings-v2-select-trigger` + `.settings-v2-select-label` +
+  `.settings-v2-select-arrow`，面板 `.imt-dropdown.settings-v2-select-options.is-desktop`
+  带搜索框、最小/最大宽度对齐原版：目标 343、界面 360、外观 160）；「插件外观」
+  下拉面板补 `min-width:160px`。新增 `.imt-dropdown.settings-v2-select-options`
+  布局/滚动与界面语言 360px 固定宽规则。
+- **阅读方式补「译文换行设置」**（原版 1.36.5 `advanced.translation-line-break`，
+  位于原译文排序与学习模式之间）：`smart`=智能换行 / `always`=总是换行，
+  保存回写 `generalRule.blockMinTextCount` / `blockMinWordCount`
+  （smart→24/4、always→0/0；读取按 `blockMinTextCount > 0 ? 'smart' : 'always'`）；
+  仅译文时随阅读方式 fieldset 一起禁用；搜索索引新增对应条目；补齐 4 个 i18n 文案键
+  （总数 660→664）。
+- **所有设置页下拉按视口自动上下翻**：新增 `src/ui/components/dropdown-position.ts`
+  （`positionDropdownPanel()`，比较锚点上下可用空间决定 `top` / `bottom: calc(100% + 4px)`，
+  并限制 max-height）；`settings-select` 不再只对 popup 的 `fitViewport` 生效，
+  `language-picker` 的非 popup 形态也接入，并监听 `resize` / 捕获阶段 `scroll` 重新定位；
+  真机验证「手动翻译后的站内自动翻译时长」滚到屏幕底部后向上展开且完整可见。
+- **修复 `options.html#general` 直达时基本设置下半区整段消失**：
+  `rebuildGeneralCardsForLocale()` 在 `activate()` 之后重建 `webpage-page` 时硬编码
+  `hidden=true` ⇒ 用户停在 `#general` 时「阅读方式 / 译文样式 / 段落与加载 / 翻译范围 /
+  连续翻译 / 翻译规则 / 高级选项」7 张卡被隐藏；现改为跟随 `generalPanel` 与当前
+  激活导航（`generalRouteActive`）保持显隐。
+- **行结构对齐原版**：网页区下拉行 / 数字行从 `<label>` 改回 `<div>`，下拉行补
+  `settings-v2-compact-select-row`；仅开关行保留 `<label>` + `settings-v2-switch-setting`。
+- **「长段落自动换行」描述位置对齐**：开关行只保留标题（原版无 `small`），描述移到
+  条件数字行 `advanced.line-break-max-characters`（原版 `enableLineBreakDescription` 的归属）。
+- **剩余 4 项残差对齐（用户 2026-12-16 指示「4-7 请对齐」）**：
+  1. **译文样式卡/预览对齐（修正上一版错误）**：
+     - 上一版只把容器 `min-height` 强拉到 207 却未复刻原版 iframe 内部文档，且被抽屉小预览
+       规则（`height:60px; overflow:hidden`）裁切；现已按原版 v1.36.5 iframe
+       `contentDocument` 真机 dump 复刻预览内容：三个 6px 窗口圆点、`padding:16px 44px`、
+       `14px/1.5` 字体、`p{margin:24px 0 0}`、译文块 wrapper `margin:8px 0`；
+       内容自然高 **207px**（不硬编码），预览区 240、卡片 372、section **411** 与原版一致；
+       抽屉小预览规则限定到 `#p-theme-all-details`。
+     - 修正 `theme=none` 时未加 wrapper 类（原版始终带 `...-theme-none` +
+       block/inline wrapper 类，负责译文块 margin/高度）；
+     - 修正自绘下拉改造后 `renderThemeOptions()` 跳过原生 option 创建、`#p-theme`
+       空 select 赋值 `'none'` 失败导致主题类变空 `theme-` 的问题（补 value 载体 + 同步
+       `handle.setValue`）；
+     - 卡块级 `display:block`、16px 圆角、预览圆角 `8px 8px 0 0`、标题主题下拉
+       80×21 透明无描边，箭头改为原版 chevron `Pn()` 路径（此前误用实心三角）；
+       section 高 **411px** 与原版一致；
+  2. **译文换行设置描述动态化**：`ui_9a4f2c85` 改用 `{1}` 占位符，运行时
+     `syncTranslationLineBreakCopy()` 按 buildin 默认字符数 24 插值（并在落好后摘掉
+     `data-i18n`，避免后续 `applyI18n` 把 `{1}` 模板写回）；
+  3. **隐藏原生 select 的 option 文本不再泄漏行 `textContent`**：`createSelectReplacement`
+     快照 items 后清空 `<option>` 文本并摘掉 `data-i18n`（否则 `applyI18n` 会写回）；
+     动态文案（站内自动翻译时长「N 分钟」、译文主题）改经
+     `__imtSettingsSelectHandle.setItems()` 更新自绘下拉；
+  4. **译文换行设置行加载后才渲染**：HTML 初始 `hidden`，`loadGeneral()` 读到配置后
+     解除（对应原版 `m && d(...)` 等 buildin generalRule 就绪后才渲染）。
+- **规格刷新**：用户裁定基本设置 3 项为**需求差异**，已写入 SPEC §3.2（明确不实现 + 基本设置
+  明确差异）与 ALIGNMENT 排除表：账户信息卡（登录/会员/同步）、OneAIFW（Beta）/
+  敏感信息脱敏、右键菜单说明只写「网页、文本选中」不再作为未对齐项列出。
+- **版本基线说明**：Chrome Web Store 实际返回最新 **v1.36.5**（`manifest version=1.36.5`），
+  本机可直接下载并解包 v1.36.5 CRX（`manifest version=1.36.5`）；本轮变更全部按该解包与真机 dump 取证。
+  旧基线取证目录与坐标保持不动，新登记见 ALIGNMENT D-192。
+- **Logo 重设计（D-193，二版修订）**：沿用 Google Translate 折叠纸张轮廓
+  （左页右缘外斜 + 右下角向下翻折三角折角、右页圆角卡错位且左下沿折角左缘裁切）；
+  左侧改为**古旧竹简**（色板取样自 Wikimedia 出土竹简照片：`#c4a886/#a0805d/#7b5c3f`，
+  5 条竖向简牍宽 48 缝 10 + 2 道麻绳编连 + 绳结，包浆暗斑/磨损端头，白色 A），
+  右侧**宣纸卡**加帘纹 / 云片 / 纤维纹（纯白微暖）；「文」直接使用 Google Translate
+  官方 SVG 字形路径（颜色 #52606e，略深于官方 #607988）；文上方**双重四角星**改大星
+  偏红空心（太阳）、小星偏蓝实心（地球）；`icon.svg` 与 `icon-16.svg` 内容完全一致
+  （单测锁定相等，消除预览不一致），`badge/*.png` 同步重渲染。
+  落地 `icon.svg` / `icon-16.svg` / 5 个 PNG / `badge.svg` 及重渲染的 `badge/*.png`
+  （替换旧粉色角标）、popup 与设置页侧栏内联 SVG；README 更新 Logo 说明与源文件/输出件口径；
+  修正 popup 品牌标选择器（`.brand-head`）去掉旧紫色渐变底。branding 单测同步新契约。
+- 单测 **3039→3042**（新增 settings-v2 语言面板 / 设置页下拉上翻 / 译文换行读写 3 例）；
+  `npm run check` 13 步全绿。
+
+## 0.0.458 — 2026-12-15
+
+**菜单既保留又翻译 / 仅译文下顶栏与子菜单也翻译 / popup 模式图标随切换更新 /
+修复模式切换失效**。
+
+- **站点 chrome 独立翻译通道**（`translateSiteChrome()`）：主扫描继续排除
+  `header` / `nav`（双语 wrapper 会撑爆固定宽度顶栏，openai.com 实测导航整排
+  消失），但 chrome 改为单独收集**叶子文本节点**、按文本去重后走
+  `translate:with-service`，再**直接替换文本**（不插 wrapper）：
+  - 顶栏文字有译文，宽度与事件不变，菜单完整保留；
+  - 与「仅译文 / 双语」模式无关 ⇒ 切「仅译文」后顶栏也有译文；
+  - `data-imt-chrome` 标记 + `MutationObserver` ⇒ 按需挂载的下拉菜单
+    （Radix / React 门户）展开后自动补译，且已处理项不重复请求；
+  - 替换写入 `state.renders`（负数 id）⇒ 取消翻译 / 切回原文可还原。
+- **popup 模式图标**：`renderTranslationPreference()` 现在同步调用
+  `renderModeIcon()`。此前从抽屉选「仅译文」只更新选中态，左侧图标停在
+  双语图标，看起来像「两个模式同一个图标」。真机验证：选中后 `dual` 图标
+  `display:none`、`translation` 图标 `inline`。
+- **回到 0.0.457 的排除策略**：主扫描仍给 `header` / `nav` 打
+  `default-translate="no"`（避免再次撑爆顶栏），chrome 由独立通道负责。
+- **修复模式切换失效**：`switchMode()` 遍历 `state.renders` 时会把 chrome 的
+  替换记录（负数 id、合成段落没有 `parts`）也交给 `renderParagraph()` ⇒
+  抛 `parts is not iterable`，整轮切换中断在第一条记录上 ⇒ 用户切「译文 / 双语
+  对照」页面毫无变化。现在跳过 chrome 记录（它与模式无关），正文段落正常
+  重渲染（双语 wrapper ⇄ in-place 译文）。
+- **修复「插件未能连接当前页面，请刷新页面」假死**：popup 的 `status:query`
+  此前只探活、不注入 ⇒ 扩展 reload / 新装后已打开的标签页里没有监听器，
+  一开 popup 就是刷新提示。现在 `status:query` 与 `translate:page` 共用
+  `ensureContentScript()`（探活 → 按需注入 `content.js` → 3×100ms 重试），
+  打开 popup 即自愈；`chrome://` / 扩展页等不可注入页面仍如实报不可用。
+  另把内容脚本的消息监听器**提前到模块顶部注册**，避免初始化异常时
+  「脚本明明在却回未连接」。
+- **模式切换行为对齐原版**（`switchTranslationMode`，content_main/entry.js:116321）：
+  - 未翻译页面切「译文 / 双语对照」⇒ **直接按新模式开始翻译**（此前只改配置、
+    什么都不发生）；已翻译页面切模式 ⇒ 用 `state.renders` 里的缓存译文
+    重渲染，**零新增请求**（真机实测 4～8ms）；
+  - popup 发完 `toggle:mode` 立即关闭（原版 `Bd(…, true)` 100ms 后
+    `globalThis.close()`），不再停在原地等 `status:query`；
+  - **关闭不再等页面重渲染**（用户第二轮反馈「卡顿半天才关」）：popup 不再
+    `await toggle:mode`（发出即安排关闭）；content 的 `mode:changed` 改为
+    `scheduleModeSwitch()` —— 监听器立即返回、整页重渲染延后到下一任务，
+    连续切换只跑最后一次；实测 220 段页面消息往返 **8.9～25.7ms**（修复前
+    要等整页重渲染结束才返回）。
+  - `toggle:mode` 也走 `ensureContentScript()` 自愈，并**返回本次目标模式**
+    （此前返回写之前的旧值 ⇒ 模式图标慢一拍）。
+  - **popup 主按钮状态以页面为准**（用户反馈「切模式后按钮还是『翻译』，应为
+    『显示原文』」）：新增 content `page:status` 实时查询（原版 `getPageStatus()`
+    只问顶层 frame），`status:query` 以它的回答为唯一真源并回写后台会话
+    —— 修复「content 自己发起的翻译没有后台会话 ⇒ 已翻译页面被报成未翻译」
+    （后台 SW 闲置回收后同样自愈）。
+- **所有「翻译服务」下拉统一成 popup 风格**（用户要求）：悬停页 `#mh-service`、
+  划词页 `#sel-service`、翻译服务页场景分配 `#scene-service-*` 三处都改走新增的
+  `enhanceServiceSelect()` —— compact 自绘 trigger（图标 + 文案 + 箭头）、
+  选项带**服务图标**、按 `免费服务 / 大模型` 分组（`<optgroup>` → 分组标题），
+  原生 `<select>` 降级为隐藏同步载体。修掉两个结构问题：① `modernizeRow()`
+  先包一层 `createSelectReplacement()`、`enhanceServiceSelect()` 又包进那层内部
+  ⇒ 划词页出现 212 + 116 两个自绘下拉（真机 `roots:2`）；② 设置页同时加载
+  `options.js` / `options-modern.js`，模块级 WeakMap 不共享 ⇒ 重复包装，
+  注册表改挂 `globalThis.__imtServiceSelectHandles`。真机三处
+  `roots:1 / visibleSelects:0 / icon:true`，展开面板与 popup 同款分组与高亮。
+- **「跟随网页翻译」项与原版一致 + 补「自定义 → 更多翻译服务」**（用户第二轮
+  要求，真机 dump 原版旧基线取证）：
+  - 列表写 `{网页翻译服务名} （跟随网页翻译）`，**触发器只显示服务名**
+    （原版 `tn()` 的 `selectedLabel`；实测原版悬停页 trigger=「免费翻译服务」、
+    列表首项=「免费翻译服务 （跟随网页翻译）」）⇒ `SettingsSelectItem` 新增
+    `triggerLabel`，选项用 `data-trigger-label` 传递；
+  - 三处下拉末尾追加「自定义」分组 + 「更多翻译服务」导航项（与 popup 同款：
+    图标 + 文案），点击只跳 `#services`、不改当前服务（原版
+    `if (z === "more") { location.hash = "#services"; return }`）；
+  - 场景分配的「跟随」项也改成 `微软翻译 （跟随网页翻译）`（此前是裸的
+    「跟随网页翻译」，与原版不符）。
+- **修复「跟随网页翻译」不随网页翻译服务更新**（用户截图：网页翻译已是
+  「谷歌翻译」，划词下拉里仍写「微软翻译（跟随网页翻译）」；把划词自己改成
+  谷歌后，那一行「当前实际使用」还停在旧值）：
+  - 改场景服务成功后**重建场景行**（`renderSceneServices()`）⇒ 该行
+    「当前实际使用」与其它行的「跟随」项文案一起刷新；
+  - 网页翻译变化时再刷新两处静态下拉（`#mh-service` / `#sel-service`）的
+    inherit 项（文案 / 图标 / 触发器）并让「基本设置」的服务下拉同源
+    （`refreshFollowedServiceLabels()`）；
+  - 「基本设置」保存改了默认服务时同样重建场景行 + 刷新「跟随」项
+    （原版是 React 整页重渲染，我方手写 DOM 必须显式刷新）。
+- **悬停「触发按键」选项 / 划词「使用方式」三模式对齐原版**（用户截图）：
+  - 触发按键选项改回原版顺序与文案：`Ctrl` → `Shift` → `Alt` →「+ 长按鼠标左键」
+    →「直接翻译该段」→「不做任何事情」→「自定义鼠标悬停快捷键」；此前顺序是
+    Off 打头、长按项**空白**、末项写成「自定义快捷键(打开设置)」；
+  - 划词「使用方式」子行按原版显隐：图标模式 = 「划词图标」+「图标触发结果方式」、
+    快捷键模式 = **只有**「快捷键」、直接显示结果 = **没有**子行；此前「划词图标」
+    行一直显示；
+  - 下拉文案：「触发快捷键」→「快捷键」、`Ctrl/Alt/Shift` → 「按 Ctrl/Alt/Shift 触发」、
+    「划词图标（logo）」→「划词图标」（均为原版 `locales/zh-CN.json` 逐字）；
+  - **修复三个下拉整体空白**（只剩箭头）：F-320 为防文本泄漏清空了隐藏载体的
+    `<option>` 文本，`settings-select` 的 MutationObserver 又把空文本读成 label
+    ⇒ 回退到「上一次的 label / value」；「快捷键 / 划词图标 / 图标触发结果方式」
+    与触发器文案随之恢复。
+- **修复「显示划词图标」卡片点了不高亮**（用户截图）：`buildSelectionModeGrid()`
+  的图标分支调用 `sync(select.value)`，传进去的是**存储值** `mini`，而卡片值只有
+  `icon`/`shortcut`/`direct` ⇒ 三张卡片全部不匹配、全部失去选中态。改为传卡片值
+  `icon`（快捷键下拉变化同理传 `shortcut`）。另补 `syncSelectionModeTiles()`：
+  设置异步回填后按存储值重新点亮卡片（此前存 `direct` 也停在「图标」高亮）。
+- **修复关于页品牌 logo 丢失**（用户截图：黑方块）：`about.brand` 卡里的
+  `.settings-v2-about-logo` 是占位 `<svg>`（只有 rect + path、没有 fill）⇒ 暗色下
+  渲染成黑方块。改用与扩展图标同源的 `icons/64.png`（`<img>` **64×64**，用户指定；
+  品牌名行 `height` 由写死的 24 改为 `auto; min-height:64px` 以容纳图标）。
+- **修复悬停页「翻译服务」出现两个下拉**（用户截图）：`options-modern` 给
+  `#mh-service` 包自绘下拉时只插入了新 trigger，没像 compact 分支那样隐藏原生
+  `<select>` ⇒ 原生 select（display:inline）与自绘 trigger 并排。现在同法
+  `hidden` + `display:none` + `aria-hidden`，并打 `settingsSelectCarrier` 标记
+  防止重复包装；真机实测段内可见 select = 0、自绘下拉 212×34 唯一。
+- **文档门禁补两维 + 文案键数纠偏（2026-12-15）**：`verify:i18n` 早已是
+  「22 语言 × **660** 键」，但 README / SPEC / DESIGN / `docs/INDEX.md` 一直写
+  **635**（中英合计 1270），而 `audit:doc-facts` 不查这一项 ⇒ 门禁全绿也发现不了。
+  现补 **F 维**（「N 个文案键」对 `tools/i18n-source.json`）与 **G 维**
+  （「中 / 英两套 = N 条文案」必须是键数 2 倍），四份文档同步改为 660 / 1320。
+- **项目 skill 归档到独立目录**：`~/.omp/agent/managed-skills/` 下 **18 个**
+  与本项目相关的 skill（含从图标设计轮产生的通用 `glyph-icon-identification`）
+  迁到 `~/work/translator-agent-skills/`，原位置与 `~/.trae-cn/skills/` 均建软链
+  （OMP 与 TRAE 都能加载）；CLAUDE.md 新增「技能（skills）」清单一节，
+  并给 `doc-drift-audit` 引用补了实际路径。
+- **测试**：`tests/content/site-chrome-translation.test.ts` 6 例源码守卫 +
+  `tests/content/site-chrome-runtime.test.ts` 2 例运行时（仅译文模式下顶栏替换、
+  菜单展开后补译）+ `tests/content/mode-switch-runtime.test.ts` 2 例运行时
+  （双语 ⇄ 仅译文重渲染、chrome 记录不打断切换）+
+  `tests/content/mode-switch-untranslated.test.ts` 1 例（未翻译切模式直接开翻）+
+  `tests/entry/background-content-selfheal.test.ts` 4 例（失联自愈 / 不可注入页 /
+  翻译入口同路径 / `toggle:mode` 自愈并返回目标模式）+
+  `tests/entry/options-service-select-style.test.ts` 5 例（三处服务下拉已包装 /
+  展开后有分组标题与图标 / 触发器只显示服务名 / 末尾「自定义 → 更多翻译服务」
+  导航项 / 场景分配的分组数 = 原生 optgroup 数 + 自定义）+
+  `tests/entry/options-services-page.test.ts` 2 例（改网页翻译 ⇒ 其它场景的
+  「跟随」项与触发器同步；改划词自己的服务 ⇒ 「当前实际使用」同步）+
+  `tests/entry/options-config-alignment.test.ts` 3 例（三种使用方式的子行 /
+  快捷键与划词图标的选项文案 / 悬停触发按键的顺序与文案）+
+  `tests/ui/selection-mode-grid.test.ts` 3 例（快捷键 → 图标卡片保持选中 /
+  改快捷键下拉卡片不失选中 / `syncSelectionModeTiles` 按存储值点亮）+
+  `tests/entry/options-modern-shell.test.ts` 1 例（关于页 logo 用 `icons/64.png`）；
+  全量 **3039 / 3039**。
+
+## 0.0.457 — 2026-12-15
+
+**翻译 openai.com 后顶部菜单栏丢失（整页口径）**。
+
+- 真机复现（Edge + dist + 本地 mock 模型，`translationArea=body`）：翻译后
+  `header` 里出现 15 个译文 wrapper，导航链接变成「原文 + 译文」并排
+  （`header a` 宽度翻倍）⇒ 固定宽度顶栏被撑爆，`Research / Products / …`
+  整排菜单被挤出可视区，看起来就是「菜单栏消失」。原插件走同一套双语插入，
+  所以同样有问题。
+- 修法：整页口径（`body`）也把 `header` / `nav` / `[role="banner"]` /
+  `[role="navigation"]` 标成 `default-translate="no"`（正文口径原本就这么做），
+  配合默认 `excludeSelectors` 的 `[default-translate]` 生效 ⇒ 站点 chrome
+  不再被翻译、顶栏保持原样。页脚仍按原版整页口径照译。
+- 真机复测（同一 openai.com 页面 + 整页口径）：`header` 译文 wrapper = 0，
+  顶栏 10 个链接完整可见（截图确认），正文照常翻译。
+- **测试**：新增 3 例源码守卫；全量 **3007 / 3007**。
+
+## 0.0.456 — 2026-12-13
+
+**首批术语 / AI 专家下拉 / 服务下拉分组 / 大模型通用设置接线 / 漏译兜底**（用户要求 5 点）。
+
+- **智能提取术语改成「首批就带上」**：提取与正文翻译**并行启动**，首批请求前
+  最多等 `ARTICLE_TERMS_WAIT_MS`（2.5s）；loading 在等待之前就已插入 ⇒
+  既能让首批译文用上术语，也不会再出现「点翻译没反应」。
+  原版取证（`content_main/mK_2.js:17422-17440`）：术语来自**翻译响应**里的
+  `newTerms`，每批返回后由 `acceptNewTerms()` 接收 ⇒ 原版首批同样没有 AI
+  提取术语；本项目是独立提取请求，因此用「有上限地等」兼顾两个目标。
+- **AI 专家下拉恢复**（内置模型 / 自定义提供商两个「翻译通用设置」块）：
+  选项对齐原版 `options/dt.js:140-182` —— 通用 / 自动（专家 >1 时）/
+  每个已装专家 / 更多 AI 专家（跳 `#ai`）。后台 `assistantId` 命中专家后
+  会覆盖提示词与 aiBatch，已不再是「当前版本未启用」。
+- **Popup 服务下拉分组**：免费（谷歌 / 微软）/ 大模型（已配置 AI 服务）/
+  自定义（更多翻译服务）；`SettingsSelectItem.group` 把 `<optgroup>` 映射成
+  自绘下拉的分组头（不可选、不参与键盘导航）。
+- **大模型翻译通用设置接线**：
+  - `ignoreResRegexs` 真正参与：AI 响应命中拒答正则后按「该条失败」处理
+    （交给恢复重试 / 内联错误），不再把「抱歉，无法翻译」当译文渲染；
+  - custom 模式保存时不再用隐藏的增强模式提示词覆盖 `aiBatch.taskSystemPrompt`；
+  - 其余项（每秒请求数 / 并发 / 批量模式 / 提示词 / 富文本 / 术语 / AI 上下文）
+    均已接线，逐项见表 D-183。
+- **漏译兜底**：一轮所有批次结束后，仍既无译文、也无错误提示的段落统一挂
+  内联错误并清掉 loading，不再留下永远转圈的 loading（用户截图 References 条目）。
+- **测试**：新增分组标题 1 例；全量 **3004 / 3004 全绿**。
+
+## 0.0.455 — 2026-12-13
+
+**Popup 翻译服务下拉被裁剪 / 选 AI 服务点翻译「没反应」**（用户要求 2 点）。
+
+- **服务下拉看不到更多服务**：popup 的 `.popup-container` 是 `overflow: hidden`，
+  下拉面板固定 `max-height: 320px` 且绝对定位不撑开容器 ⇒ 服务较多时底部
+  （含「更多翻译服务」）被裁掉，无法点击。`createSettingsSelect()` 新增
+  `fitViewport`：打开时按「容器底部 − 触发器底部」设置 `max-height`，
+  下方不足 140px 且上方更宽裕时向上展开；面板始终落在容器内，内部滚动可达
+  最后一项。popup 服务下拉启用该选项。
+- **选 tokenrouter 点翻译没反应**：0.0.454 引入的智能提取术语在首次翻译前
+  `await` 了 AI 提取请求；同一个 AI 服务慢 / 重试时会把首批正文翻译卡住，
+  页面既不 loading 也不报错。改为 **不 await + 延后 1.2s**，让首批翻译先入队；
+  background 的 `terms:extract` 增加 8s 硬超时，失败按空列表继续，不影响翻译。
+- **测试**：新增 `fitViewport` 贴合容器 1 例、提取不阻塞首批翻译 2 例；
+  全量 **3001 / 3001 全绿**。
+
+## 0.0.454 — 2026-12-13
+
+**AI 专家 / AI 术语抽屉内容对齐 + 智能提取术语接通运行时**（用户要求 3 点）。
+
+用户 2026-12-13 反馈：① 两个页面操作按钮打开的抽屉内容大量未对齐；
+② 智能提取术语区块按钮无法操作；③ 默认术语库编辑后主界面过暗、关闭不恢复
+（③ 的 backdrop 修复已在 0.0.453 完成并真机验证）。
+
+- **AI 专家新建抽屉**：create 草稿继承默认 `aiBatch.taskSystemPrompt`
+  （原版默认配置自带）⇒ 系统提示词不再只显示 placeholder（`aiServiceForCreate()`）。
+- **术语库详情 / 新建抽屉重写**（`mountTermEditorBody()`）：
+  - 结构照原版：身份段 → 名称 / 描述（失焦自动保存）→
+    「术语库适用的网站地址」规则表 → 术语区（添加新术语 / 从文件导入 /
+    导出到文件 / 搜索 / 每页 50 条分页）；
+  - 术语表三列「术语 / 翻译 / 目标语言」+ 行内编辑 / 删除；CSV 表头
+    与原版一致（`source,target,tgt_lng`）；导入为整表替换；
+  - header 内联「删除术语库」（自有库，含默认库）/「保存」（仅新建态）；
+  - 默认库删除后不再自动补回（`readTermLibraries()` 只在旧配置里合成默认库）。
+- **术语库 `matches` 生效**：`TermLibrary.matches` 进入 schema / 消费端；
+  `buildTermsPrompt(settings, pageUrl)` 只注入匹配当前页面的库
+  （缺省 = 所有网站，空数组 = 不生效）。
+- **智能提取术语（真实链路，不再禁用三控件）**：
+  - 开关 / 结果开关落配置；「管理网站」打开规则弹窗，写
+    `articleTerminologyMatches`（默认 `["*"]`）；
+  - content 在首次翻译前用当前 AI 服务提取本页术语
+    （`extractArticleTerms()`，正文前 6000 字 → `{source,target}`）；
+  - 结果随每个 `translate:with-service` 请求进入 `{{terms_prompt}}`
+    （`appendArticleTermsPrompt()`）；
+  - 「显示提取结果」开启时，在**纯文本译文**中高亮提取术语
+    （`.imt-article-term`；富文本译文跳过，避免破坏标签）。
+- **有意差异（登记）**：原版提取走服务端 `articleTerminology` 接口并按
+  文章会话管理；本项目用当前 AI 服务 + 本地会话缓存实现同一语义。
+- **测试**：新增 `termLibraryMatchesUrl` 2 例、`buildTermsPrompt` URL 过滤 2 例、
+  `appendArticleTermsPrompt` 2 例、提取提示词 / 容错解析 4 例、抽屉结构 1 例、
+  create 预填 1 例；「假控件」门禁改为「三控件已接通运行时」；
+  全量 **2998 / 2998 全绿**。
+
+## 0.0.453 — 2026-12-13
+
+**术语库改为原版多库模型 + 列表行；刷新按钮文案/样式对齐**（D-180，用户要求）。
+
+用户 2026-12-13 反馈三点：刷新按钮要与「添加自定义 AI 专家」一致并改名、
+AI 专家排序与原插件不一致、术语库两块与原插件差异较大。
+
+- **刷新按钮**：
+  - AI 专家 / 术语库分别改名「刷新内置 AI 专家目录」「刷新内置术语库目录」；
+  - 移到分组正文顶部，与「添加自定义 AI 专家」同款全宽
+    `settings-v2-action` 按钮（不再是状态行右侧小按钮）。
+- **AI 专家排序**（原版 `ew()`）：此前按 `meta.json` 键序（≈字母序）；
+  现改为「已安装优先 → `priority` 升序」，已安装但不在目录的条目也保留
+  （`mergeAiCatalog()`）。
+- **术语库（完整实现，非仅视觉）**：
+  - 新模型 `src/shared/term-catalog.ts`：`TermLibrary` / `mergeTermCatalog()`
+    （原版 `oLe()`）/ `compareTermLibraries()`（`rLe()`）/ `parseGlossaryCsv()`
+    （`SCe()` 的 `source,target,tgt_lng`）；
+  - 设置项新增 `termLibraries`（逐库 `active/order/lastUserOpTime/glossaries`）；
+    旧配置用顶层 `glossaries` 合成默认库，升级零回归；
+  - 「我的术语库」= 默认术语库 + 自定义库，每行「编辑 + 启用开关」；
+    「内置术语库」= 目录 ∪ 已下载库，启用时按目标语言下载 CSV 并缓存；
+  - 「+ 新建术语库」与「编辑」打开抽屉（名称/描述/词条表/保存/删除）；
+  - `buildTermsPrompt()` 只消费启用的库，并按 `tl` 过滤目标语言。
+- **真机验证**（内置 Edge + `dist/`，全新配置）：
+  - 我的术语库初始「默认术语库」；新建并启用自定义库后配置落库，刷新后回读一致；
+  - 内置术语库 36 行，顺序 访问控制 / AO3 / 博德之门 3 / 生物学 / 汽车 …
+    （与原版截图一致）；打开「访问控制」自动下载 8 条词条。
+- **测试**：新增 `tests/shared/term-catalog.test.ts`（10 例）、
+  `buildTermsPrompt` 多库 3 例、`termGlossaryUrls` 1 例；
+  全量 **2986 / 2986 全绿**。
+
+## 0.0.452 — 2026-12-13
+
+**AI 专家 / 术语库目录改为「仅缓存 + 手动刷新」**（D-179，用户要求）。
+
+用户 2026-12-13 要求进一步做到「打开设置页零第三方请求」。此前每次打开设置页
+都会自动请求远端目录（`U7()` 的缓存先渲染 + 并发刷新），并补齐约 22 个预装
+专家详情。
+
+- **改动**：
+  - `catalog-source.ts`：删除自动刷新的 `loadCatalog`，拆成
+    `loadCachedCatalog()`（只读缓存，零请求）与 `refreshCatalog()`（手动抓取 +
+    写缓存，失败不覆盖旧缓存）。
+  - AI 专家 / 术语库分组正文右上角新增「刷新目录」按钮
+    （`#ai-builtin-refresh` / `#terms-builtin-refresh`）；空缓存时显示
+    「目录尚未下载，点击刷新目录获取」提示。
+  - 打开设置页只读缓存；只有点按钮才请求 `api/plugins/meta.json` /
+    `terms/meta/index.json`；AI 专家刷新时才补齐预装专家详情。
+  - 新增 3 条文案（刷新目录 / 刷新中… / 空目录提示），已同步 22 个语言包。
+- **真机验证**（内置 Edge + `dist/`，全新配置）：
+  - 打开 AI 专家页：**0 个外部请求**，空态提示 + 刷新按钮正常；
+  - 点刷新：22 个 JSON fetch（meta + 21 个预装详情），列表 61 行，0 失败；
+  - 打开术语库页：**0 个外部请求**；点刷新：1 个 JSON fetch，列表 36 行；
+  - 两页均无远端图片请求、无控制台错误。
+- **测试**：`catalog-source.test.ts` 改为覆盖缓存只读 / 手动刷新 / 失败保留旧缓存；
+  `options-ai-assistant.test.ts` 增加「打开不抓 meta」「点刷新才抓」2 例。
+  单测全量 **2973 / 2973 全绿**；UI 冒烟 options 25/25 · popup 12/12。
+
+## 0.0.451 — 2026-12-13
+
+**「更多功能」抽屉在矮视口下裁掉「AI 术语库设置」按钮**（F-370）。
+
+用户 2026-12-13 报告：popup 点「更多功能」后，最后一个「AI 术语库设置」不显示。
+
+- **复现**：用 `chrome.action.openPopup()` 在 example.com 上打开真实 popup，
+  视口高 **430px**；抽屉内容 **431px** ⇒ `.drawer-body` 被内容撑高，超出视口的
+  部分直接溢出被裁，`#ai-terms-setting` 落在 `top 448 / bottom 482`（视口外）。
+- **根因**：`.drawer-body` 缺 `min-height:0`。原版
+  （`recovery-*-unpack/wakaru-unpack/popup/popup.js:2241-2246`）的
+  `.drawer-body` 是 `flex:1; min-height:0; overflow-y:auto`；我方 flex 子项的
+  最小高度默认为内容高度，超高时既不收缩也不滚动。
+- **修法**：`.drawer-body` 补 `flex:1 1 auto; min-height:0` 作为滚动兜底，并压缩
+  本抽屉纵向留白（header 10→8px、body 6→4px、开关行 9→6px、动作按钮
+  `margin-top` 6→3px、分段选择器 gap 6→4px）。430px 视口 + 两条条件行全开时
+  抽屉高 **426px**，全部元素可见。
+- **验证**：
+  - 真机探针（内置 Edge + `dist/`，example.com，430px 视口）：抽屉 426px，
+    `#ai-terms-setting` bottom **426 ≤ 430**，`scrollHeight == clientHeight`。
+  - 新增单测 `tests/entry/popup-feature-drawers.test.ts` 1 例：`.drawer-body`
+    必须含 `flex:1 1 auto` / `min-height:0` / `overflow-y:auto`。
+  - 新增 e2e `tests/e2e/config-ui.test.ts` 1 例：430px 视口 + 两条条件行可见时，
+    抽屉内容不溢出、AI 术语库按钮完整落在抽屉内。
+  - 单测全量 **2970 / 2970 全绿**。
+- **同轮附带修正**：
+  - `tests/e2e/user-translation-regression.test.ts`：点翻译后原版 `Bd()` 会
+    `closePopupSoon()` 关闭 popup，e2e 里的标签页可能已被页面自己关掉；改为
+    `if (!popup.isClosed()) await popup.close()`，不再报 `No target`。
+  - AI 专家目录头像：原版 `avatar` 指向第三方 CDN（`s.immersivetranslate.com`），
+    在扩展页被 ORB 拦截（`ERR_BLOCKED_BY_RESPONSE.NotSameOrigin`），控制台报错
+    且图片本来也显示不出来 ⇒ 只对本地资源（`data:` / `blob:` /
+    `chrome-extension:` / 相对路径）创建 `<img>`，远端头像直接用名称首字母回退；
+    新增单测 1 例。UI 冒烟恢复 **options 25/25 · popup 12/12**。
+  - `tools/probe-popup-layout.mjs` 执行 Prettier 格式化，`format:check` 恢复全绿。
+
 ## 0.0.450 — 2026-12-13
 
 **修复翻译完成后 popup 主按钮与右键菜单回退成「翻译」**（F-369）。
@@ -158,7 +958,7 @@ loading 元素，页面上留下的是**译文 wrapper**（它同样带 `TARGET_
 
 ⚠️ 顺带查出**另外两处**差异（原版 vs 我方，真机双侧 dump）。
 
-- **原版结构**（`options_v2.js` v1.35.4）：
+- **原版结构**（`options_v2.js` 旧基线）：
   - 行组件 `Xr`（@4164004）的 `children` **只有那个按钮** ⇒ **行内没有任何 `<input>`**；
   - 文件输入是 `.settings-v2-form-section` 的**兄弟节点**（**卡片外面**），
     `c("input",{ref:r,type:"file",accept:"text/plain,application/json,.json",hidden:!0,onChange:ae})`
@@ -521,7 +1321,7 @@ loading 元素，页面上留下的是**译文 wrapper**（它同样带 `TARGET_
 
 ## 0.0.436 — 2026-12-12
 
-快捷键页整页对账：修掉 5 处与原版 v1.35.4 的结构差异（F-358）。
+快捷键页整页对账：修掉 5 处与原版旧基线的结构差异（F-358）。
 
 - **起因**：F-357 之后做**逐页全量对账**（`tools/audit-options-vs-original.mjs`
   补齐 11 页）⇒ 快捷键页出现 5 处结构差异。
@@ -611,7 +1411,7 @@ loading 元素，页面上留下的是**译文 wrapper**（它同样带 `TARGET_
   订正那段**已过时**的「配置全盘搜索」描述（那是 legacy 页的实现，
   `#config-search-input` 在现代页运行时**不存在** ⇒ 真机实测确认
   **没有新旧配置页混着搞**）；侧栏项数 9 → **11**（实测）；
-  §16.4 基线声明 v1.34.4 → **v1.35.4**。
+  §16.4 基线声明 v1.34.4 → **旧基线**。
 - **验证**：`npm run check` ✅ 13 步全绿，单测 **2858 / 2858**（新增 5 例）；
   真机 `tools/audit-search-registry-runtime.mjs` ⇒ **死条目 13 → 0**；
   真机 `tools/verify-search-dead-entries.mjs`（真点）⇒ 死功能**搜不到**、
@@ -738,7 +1538,7 @@ loading 元素，页面上留下的是**译文 wrapper**（它同样带 `TARGET_
 - **单测**：25 条（判定分支 4 种组合 + 连续切换 + dataset 映射 + CSS 选择器一致性）；
   门禁 `npm run check` 13 步全绿，单测 **2766/2766**。
 - **对比矩阵**（改翻译行为 ⇒ 必须重跑）：Chrome for Testing 131 · 快照口径 ·
-  v1.35.4 原版 ⇒ **16 组全 ✅**（漏译 / 多译 / 落点三列全 0），
+  旧基线原版 ⇒ **16 组全 ✅**（漏译 / 多译 / 落点三列全 0），
   32 个结果文件同日同源、快照 HTML 未变。
 - ⚠️ 遗留：原版 `sD`（记住的初始主题）已实现但**只写不读** —— 原版的**使用点**
   `RDe()`（`toggleTranslatePage` 快捷键）在本项目没有对应命令 ⇒ 等该命令落地时接线。
@@ -751,9 +1551,9 @@ loading 元素，页面上留下的是**译文 wrapper**（它同样带 `TARGET_
 - **起因**：用户发现家目录 `~/translator-agent-original-plugin/` 是 **v1.34.4**，
   要求删除以免再犯。复核确认这不是「多留一份文件」，而是**已在污染结论** ——
   采集器 / 走读 / 抓包 / A-B 对比 / 设置页探针**各自硬编码**家目录路径，
-  同一轮工作里一半工具读 v1.35.4、一半读 v1.34.4。
+  同一轮工作里一半工具读 旧基线、一半读 v1.34.4。
 - **唯一解析入口** `tools/lib/original-plugin.mjs`：
-  顺序 = `ORIGINAL_PLUGIN_PATH` → 仓库内 `recovery-v1.35.4-unpack/original-1354/`；
+  顺序 = `ORIGINAL_PLUGIN_PATH` → 仓库内 `recovery-*-unpack/original-*/`；
   **版本不符直接抛错**；**显式路径不存在就报错、不回退**（那正是事故形态）。
 - **14 个工具 + 采集器**改走该入口；`prepare-original-plugin` / `chrome-matrix-setup`
   的解包目标改到仓库内，不再往家目录写旧版副本。
@@ -761,19 +1561,19 @@ loading 元素，页面上留下的是**译文 wrapper**（它同样带 `TARGET_
   `~/translator-agent-recovery-archive/recovery-v1.34.4-unpack.tar.gz` 解到**临时目录**。
 - **门禁守卫** `tests/tools/original-plugin-path.test.ts`（7 条）：基线版本、
   版本不符抛错、显式路径不回退、代码层不再出现家目录路径、采集器与走读走统一入口。
-- **顺带发现第二个面 —— 混淆函数名随版本漂移**：v1.35.4 的 `Pee` 是 `new Error`
+- **顺带发现第二个面 —— 混淆函数名随版本漂移**：旧基线的 `Pee` 是 `new Error`
   构造器、`Nee` 是 `matchMedia` 包装；段落预过滤的对应实现叫 `Ene`/`Sne`/`c1`。
   ⇒ `prefilter-parity.test.ts` 的 8 条对账全部按 v1.34.4 的名字写，
   切基线后 **8 条全红**。危险的不是「红」是「绿」：随便换个能找到的名字就会
-  **比对到不相干的函数却通过** ⇒ 逐个按当前基线的实现特征重新定位后更新。
+  **比对到不相干的函数却通过** ⇒ 逐个按当时基线的实现特征重新定位后更新。
 - **顺带删掉死代码** `generate-locales.mjs`（已删除；无人调用；且会产出 15 键/语言
   **覆盖**掉现有 650 键的语言文件）。真正的 i18n 管线是 `scripts/sync-locales.mjs`。
 - ⚠️ **待办**：F-349（v0.0.427）的 16/16 矩阵**很可能是在跟 v1.34.4 对拍**
-  （当时命令未设 `ORIGINAL_PLUGIN_PATH`，采集器默认读家目录）⇒ **需用 v1.35.4 重采确认**。
-- ✅ **已按 v1.35.4 原版全量重采矩阵：16/16 全达标**（Chrome for Testing 131 · 快照口径）：
+  （当时命令未设 `ORIGINAL_PLUGIN_PATH`，采集器默认读家目录）⇒ **需用 旧基线重采确认**。
+- ✅ **已按 旧基线原版全量重采矩阵：16/16 全达标**（Chrome for Testing 131 · 快照口径）：
   - **漏译 / 多译 / 落点三列**：16 组全部达标（仅 P4-C1 漏译 2/429 = **0.5%**，阈值 2% 内）；
   - **同源**：32 个结果文件 `capturedAt` 全为 2026-12-11；快照 HTML mtime 仍为 2026-11-11（未变）；
-  - **采集器原版侧实测** = `recovery-v1.35.4-unpack/original-1354`（manifest `version=1.35.4`）；
+  - **采集器原版侧实测** = `recovery-*-unpack/历史副本`（manifest `version=旧基线`）；
   - 与 F-349 那轮（v1.34.4 原版）**判定结论一致**（16/16）⇒ 翻译质量未因换基线而下降；
     差异只在非判定项与覆盖度波动：P3-C2 段落 218/218 → **218/223**（落点仍 0）、
     P4-C1 段落 421/421 → **429/421**（原版侧多 8 段 = F-030 记录的覆盖度波动）、
@@ -810,7 +1610,7 @@ loading 元素，页面上留下的是**译文 wrapper**（它同样带 `TARGET_
 | `docs/process/CODE-PARITY.md` §3 | IMG 宽高写入「❌ **未实现**」 | ✅ **已实现**（2026-11-08 第二十二轮，`ScanOptions.modifyImage` + `tests/content/modify-image.test.ts` 6 条单测）—— 同一文档 §6 已记录该修复 ⇒ **表内自相矛盾** |
 | `docs/process/ASIDE-THRESHOLD-REPLICA-PLAN.md` §1.3 | `Ree()` / `bce()` 等价物「❌ 缺口 1 / 缺口 2」 | ✅ **已补**（§6 实现记录：`textWithinAsideLimit()` ≡ `Ree()`、`elementExceedsAsideLimit()` ≡ `bce()`） |
 | `docs/process/TWELVE-PAGE-DIFF.md` | 「按服务绑快捷键」子系统「待用户裁决是否实现」 | ✅ **已裁决不复刻**（2026-12-05 用户）；该节是**成本评估存档**，不是待办 |
-| `docs/process/V1354-ALIGNMENT-PLAN.md` | 进度停在 v0.0.77 / check 1856 | ✅ 更新到 v0.0.429（设置页 10/10 页复刻完毕） |
+| `docs/process/LEGACY-ALIGNMENT-PLAN.md` | 进度停在 v0.0.77 / check 1856 | ✅ 更新到 v0.0.429（设置页 10/10 页复刻完毕） |
 | `docs/process/UI-COVERAGE-GAP.md` | 「待处理」表仍挂着第 5 项 | ✅ 该表是 v1.34.4 时代（2026-11-18）的产物，已收口；保留仅为可追溯 |
 
 ### 数字类漂移（按实测值校正）
@@ -828,7 +1628,7 @@ build 产物 36→**47** 个文件 / **808** 条规则；补「当前待办」�
 `docs/INDEX.md`（i18n 键数、三种覆盖率口径分列）、
 `docs/process/HANDOFF.md`（顶部状态块补「文档同步」条目；「0. 状态」与「4. 验证命令」
 两节**明确标注为历史快照**，原写着 0.0.6 / 801 条规则 / 411/411）、
-`docs/process/UI-REPLICA-PLAN.md`（§6 验证数字改为当前口径 + 标注为 v1.35.4 前的存档）。
+`docs/process/UI-REPLICA-PLAN.md`（§6 验证数字改为当前口径 + 标注为 旧基线前的存档）。
 
 ### 计划文档状态校正（同一批）
 
@@ -1414,7 +2214,7 @@ auto-read 732×159，内部 select 554×34、测试组 104×40、规则链接 11
 
 ## 0.0.414 — 2026-12-08
 
-真机 DOM 对比（原版 v1.35.4 vs 本版，两边都真实加载进 Edge）发现的快捷键命令缺陷。
+真机 DOM 对比（原版旧基线 vs 本版，两边都真实加载进 Edge）发现的快捷键命令缺陷。
 
 - **F-330 未处理的快捷键命令退化成整页翻译**：`chrome.commands.onCommand` 监听器
   只显式处理 `toggleOnlyTransation`，其余命令全部落进 `translate:page` ⇒
@@ -1515,7 +2315,7 @@ auto-read 732×159，内部 select 554×34、测试组 104×40、规则链接 11
   （`width:min(520px…)`、`padding:20px 24px 16px`、`border-radius:12px` 等），
   与原版的 `width:350px / padding:40px 24px 24px / margin:10% auto` 及
   三档响应式（768 / 480）全部不同。
-- **修复**：id 与全部类名对齐原版；样式逐条移植 `initial-1354/styles/input.css:130-230`
+- **修复**：id 与全部类名对齐原版；样式逐条移植 `initial-old/styles/input.css:130-230`
   的 `.immersive-translate-modal*` 段（**不含**同文件的输入框翻译样式，那属 §3.2）；
   补 `modal-content` 中间层。
 - **验证**：jsdom 实测层级
@@ -1651,7 +2451,7 @@ auto-read 732×159，内部 select 554×34、测试组 104×40、规则链接 11
 
 修 `preTranslateLimiter` 出厂默认值 —— 原版是 `{}`，本项目此前填了完整对象。
 
-- **真机取证**：原版 v1.35.4 的 storage（`buildinConfig.generalRule.preTranslateLimiter`）
+- **真机取证**：原版旧基线的 storage（`buildinConfig.generalRule.preTranslateLimiter`）
   实测为 **`{}`**。`original-default-config.json` 里
   `generalRule["preTranslateLimiter.add_v.[1.12.1]"]` 那条是**版本补丁指令**，
   并没有作用到该字段（同类 `add_v` 机制只对 `injectCSS` / `subtitleRule.attachRule`
@@ -2548,7 +3348,7 @@ test + docs: 补 `isInlineText` 9 条用例（此前零覆盖）+ 更正 F-044 �
 
 ### 复核发现：F-044 记录的 `s2()` / `_N()` 引用是错的
 
-原记录称原文段落文本经 `_N()` 的 `replace(/\s+/g, " ")` 折叠空白。复核 v1.35.4 源码：
+原记录称原文段落文本经 `_N()` 的 `replace(/\s+/g, " ")` 折叠空白。复核 旧基线源码：
 
 | 符号 | 实际是什么 |
 |---|---|
@@ -2685,7 +3485,7 @@ function qvt(e, t = 3e3) {
 `content/index.ts` 的 `initPage` 时序（`urlChangeDelay` → `waitForSelectors` → 
 `initialGlobalAttributes`，与原版同序）。
 
-出厂 `[]` ⇒ **默认行为零变化**；v1.35.4 的 808 条站点规则里仅 **1 条**用到它
+出厂 `[]` ⇒ **默认行为零变化**；旧基线的 808 条站点规则里仅 **1 条**用到它
 （`redditList` → `['[data-testid=post_author_link]']`）。
 
 ### F-336 · 原版 `qvt()` 超时分支泄漏 interval
@@ -4507,7 +5307,7 @@ fix: 注入节点样式对齐原版 —— 补 10 条主题与错误提示规则
 
 **方法**
 
-逐条 diff original-1354/styles/inject.css（88 条选择器）vs src/styles/inject.css（63 条）。
+逐条 diff 历史副本/styles/inject.css（88 条选择器）vs src/styles/inject.css（63 条）。
 第一次 diff 是误报（把 /* 注释 */ 并进了选择器 ⇒ 报缺 63 条）。
 去注释后真实缺失 27 条。
 
@@ -4736,7 +5536,7 @@ fix: 切页后旧页面仍然可见（[hidden] 被 display:!important 压过）�
 **发现方式：原版 vs 我方真实并排比对**
 
 新增 tools/compare-real-original.mjs —— 同一个 Chrome for Testing 分别加载
-original-1354/ 与 dist/，各跑一遍采导航与卡片标题。这是复刻的最终判据。
+历史副本/ 与 dist/，各跑一遍采导航与卡片标题。这是复刻的最终判据。
 
 比对第 2 项就暴露异常：#mouse_hover 我方采到
 「划词翻译 / 翻译服务 / 使用方式 / 规则与例外 / 结果行为 / 悬停翻译 …」
@@ -5599,11 +6399,11 @@ F-281 / F-282 补完两项后，原文的「待补」描述没回填 —— 读�
 它是我差点误判为缺口的一条：
 
   1. 我方确实没有该折叠面板
-  2. rg moreAdvancedSettings 在 v1.35.4 副本里有 4 处命中 —— 看起来「原版有」
+  2. rg moreAdvancedSettings 在 旧基线副本里有 4 处命中 —— 看起来「原版有」
   3. 但拆开看：3 处在 options.js（旧版 UMD 页面）、1 处在 locale，
      options_v2.js（modern 页面，我们的复刻目标）零出现
 
-⇒ 原版在 v1.35.4 的 modern 页里自己删掉了这个面板。
+⇒ 原版在 旧基线的 modern 页里自己删掉了这个面板。
 判断「原版有没有某 UI」时，必须先确认它在哪个 bundle 里 ——
 options.js 是旧版遗留，options_v2.js 才是复刻目标。
 
@@ -5673,7 +6473,7 @@ docs: verify:parity 剩余 5 个「真缺口」定性逐条复核（ALIGNMENT F-
 
 **起因**
 
-ALIGNMENT:13346 的定性表是 v0.0.171 前后写的。本轮重新对着 v1.35.4 源码 +
+ALIGNMENT:13346 的定性表是 v0.0.171 前后写的。本轮重新对着 旧基线源码 +
 出厂配置逐条核实，其中 1 条已过时、1 条定性错误。
 
 **复核结论（每条都有源码/配置证据）**
@@ -6167,7 +6967,7 @@ docs: DESIGN §5.4 / §10.1.3 仍写 v1.34.4 的「798 条规则」（ALIGNMENT 
 
 DESIGN 里规则条数不一致（同一文档内三个值）：
 
-  §5.3 / §5.4 表格 / §10.1.3   写 808 条        ✅（当前基线 v1.35.4）
+  §5.3 / §5.4 表格 / §10.1.3   写 808 条        ✅（当时基线=旧基线）
   §5.4「迁移条数」              写 798 条        ❌ v1.34.4 的值
   §10.1.3 标题                  写 798 条        ❌ 同上
   §5.4「历史证据（v1.34.4）」段  798 唯一 id / 数组 801 条  ✅ 标注了版本，保留
@@ -6373,7 +7173,7 @@ README 的「安装」节直接说 git clone && npm install && npm run build，
 **修复**
 
 ① README 补两段说明：
-   - 构建依赖 original-1354/default_config.json（随仓库分发，clone 即得）
+   - 构建依赖 历史副本/default_config.json（随仓库分发，clone 即得）
    - npm run check 依赖不随仓库分发的取证资产（SPEC §A.5）
      ⇒ 干净 clone 上它会在 verify:config / verify:parity 处失败，这是预期行为
    - 「仅想构建并安装扩展的话，npm run build 足够」
@@ -6403,7 +7203,7 @@ fix: .gitignore 承诺的白名单不存在 —— 干净 clone 无法构建（A
 （grep -c '!' .gitignore → 0）。
 
 实测（把文件临时移走模拟干净 clone）：
-  [build] 失败： Error: [build] 缺少构建输入 …/original-1354/default_config.json
+  [build] 失败： Error: [build] 缺少构建输入 …/历史副本/default_config.json
 
 ⇒ 干净 clone 后 npm run build 直接失败、verify:config 同样失败。
 
@@ -6418,26 +7218,26 @@ fix: .gitignore 承诺的白名单不存在 —— 干净 clone 无法构建（A
 
 补上真正的白名单（! 只对紧邻的上一级被忽略目录生效，必须先放行目录）：
 
-  !recovery-v1.35.4-unpack/
-  recovery-v1.35.4-unpack/*
-  !recovery-v1.35.4-unpack/original-1354/
-  recovery-v1.35.4-unpack/original-1354/*
-  !recovery-v1.35.4-unpack/original-1354/default_config.json
-  recovery-v1.35.4-functions/*
+  !recovery-*-unpack/
+  recovery-*-unpack/*
+  !recovery-*-unpack/original-*/
+  recovery-*-unpack/original-*/*
+  !recovery-*-unpack/original-*/default_config.json
+  recovery-*-functions/*
 
-放行的只有一个文件：original-1354/default_config.json（559K / 808 条规则）。
+放行的只有一个文件：历史副本/default_config.json（559K / 808 条规则）。
 
-同时纠正注释里的过时文件名 —— 实际路径是 original-1354/default_config.json，
+同时纠正注释里的过时文件名 —— 实际路径是 历史副本/default_config.json，
 不是 original-default-config.json；default_config.content.json 没有任何代码读取
 （只在注释里被提及），所以不需要放行。
 
 **边界仍然守住**
 
-  original-1354/default_config.json        入库（构建必需，SPEC §A.5 明确例外）
+  历史副本/default_config.json        入库（构建必需，SPEC §A.5 明确例外）
   wakaru-unpack/**（83M 解包层）          仍屏蔽
-  original-1354/*.js（反混淆副本）         仍屏蔽
-  original-1354/locales/**                仍屏蔽
-  recovery-v1.35.4-functions/**           仍屏蔽
+  历史副本/*.js（反混淆副本）         仍屏蔽
+  历史副本/locales/**                仍屏蔽
+  recovery-*-functions/**           仍屏蔽
 
 **验证**
 
@@ -6580,7 +7380,7 @@ matchUrl() 对不含 / 的模式（纯主机名）只调 matchHost()：
 ⇒ 只有 *.example.com（单段前缀）与精确匹配两种语义。
 出厂规则里含其它通配形态的纯主机模式全部永不命中。
 
-**真实数据（original-1354/default_config.json）**
+**真实数据（历史副本/default_config.json）**
 
   *.x（单段前缀）    97 条  ✅
   x.*（后缀）        34 条  ❌ 永不命中
@@ -6659,7 +7459,7 @@ SPEC §7.4 第 4 行「站点规则 / 术语库 / 配置项」的 E2E 列为空�
 lint / format:check / tsc --noEmit  ✅
 ## 0.0.291 — 2026-12-06
 
-test: 段落判定谓词与原版 v1.35.4 的自动对账（+8 条）。
+test: 段落判定谓词与原版旧基线的自动对账（+8 条）。
 
 **动机**
 
@@ -7785,7 +8585,7 @@ public/_locales/*/messages.json（22 语言 × 567 键）逐语言与 en 比对�
 
 **与原版对比**
 
-| | 原版 v1.35.4 | 我方 |
+| | 原版旧基线 | 我方 |
 |---|---|---|
 | locales/ja.json | 2996 键，与 en 相同仅 **71 个（2%）** | 567 键，与 en 相同 **556 个（98%）** |
 
@@ -8510,7 +9310,7 @@ v0.0.246 的维基真机对比本来就是有效的。
 
 **一、原版真机探针在本机不可用（环境事实，非产品问题）**
 
-`/tmp/o1354` 在当前环境下无法启动翻译：
+`历史临时解包目录` 在当前环境下无法启动翻译：
 
 ```
 content_scripts: 只注入 content_guard.js
@@ -8581,7 +9381,7 @@ F-245 修复后的全量回归：真失败 0（ALIGNMENT 新增章节）。
 
 完全一致——`body` 口径保留排除项没有破坏普通文档站点。
 
-**环境备注**：本机 `/tmp/o1354` 的原版扩展 storage 为空（首次装载未授权），
+**环境备注**：本机 `历史临时解包目录` 的原版扩展 storage 为空（首次装载未授权），
 真机探针无法启动原版翻译。本轮以既有采集数据 + 报告质量门为准，
 维基页面的真机并排已在 v0.0.246 完成。
 
@@ -8641,7 +9441,7 @@ F-244 把 `paragraphMinWordCount` 补进白名单。但原版实采 `P4-C1` 的 
 `paragraphMinTextCount`，**却没有 `paragraphMinWordCount`** ⇒ `mergeRule()`
 静默丢弃该字段，一律回落到出厂 `1`。
 
-**影响面（v1.35.4 的 808 条规则中 14 条）**
+**影响面（旧基线的 808 条规则中 14 条）**
 
 `wikipedia` / `twitter` / `stackoverflow` / `reddit` / `discord` /
 `ebay` / `amazon` / `skinstore` / `isEbook` / `isSubtitleBuilder` 等，
@@ -9978,7 +10778,7 @@ F-143 的「全页扫描确认」表（10 页 × 结构）显示 10 个页面 `l
 
 原版 locale 有 23% 是「文案残留」+ 新增 `npm run audit:key`（ALIGNMENT F-215）。
 
-**现象**：`locales/zh-CN.json` 共 **3061** 键，其中 **695 个（22.7%）在 v1.35.4
+**现象**：`locales/zh-CN.json` 共 **3061** 键，其中 **695 个（22.7%）在 旧基线
 的全部 bundle 代码里零出现** —— 是历史版本删功能后留下的死文案。
 
 **本轮因此白查的两条**
@@ -11309,7 +12109,7 @@ h2 的 `margin-bottom` 在 block 里会被 margin-collapse 吃掉，
 
 12 页真机双向对比 + 修「按网址自动翻译」零数据行（ALIGNMENT F-185）。
 
-**方法**：把 `recovery-v1.35.4-unpack/original-1354/` 与 `dist/` **分别当扩展加载**，
+**方法**：把 `recovery-*-unpack/original-*/` 与 `dist/` **分别当扩展加载**，
 逐路由切 hash，在每个可见 `h2` 处量其所在 section 高度。结果落
 `docs/process/TWELVE-PAGE-DIFF.md`。
 
@@ -11349,7 +12149,7 @@ h2 的 `margin-bottom` 在 block 里会被 margin-collapse 吃掉，
 
 与原版逐卡对比：删自造保存块 + 定位 155px 差额（ALIGNMENT F-184）。
 
-**首次直接量原版真机**（把 `recovery-v1.35.4-unpack/original-1354/` 当扩展加载），
+**首次直接量原版真机**（把 `recovery-*-unpack/original-*/` 当扩展加载），
 不再引用历史数字：
 
 | 卡片 | 原版 | 我方 |
@@ -11582,10 +12382,10 @@ Q2 CSS 前缀（建议 `imt-`，不搬原版品牌名）。
 
 **① A 段与 B 段读的不是同一个基线**
 
-A 段读 `~/translator-agent-original-plugin/content_main.js`（**v1.34.4 历史基线**），
-B 段读 `recovery-v1.35.4-unpack/wakaru-unpack/content_main/*.js`（当前基线）。
+A 段读 `~/translator-agent-original-plugin/content_main.js`（**v1.34.4 旧基线**），
+B 段读 `recovery-*-unpack/wakaru-unpack/content_main/*.js`（历史存档；旧基线坐标，非现行 v1.36.5）。
 同一份报告混两个版本 ⇒ A/B 结论不可比，且 v1.34.4 已归档、换机即碎。
-统一为 v1.35.4。
+统一为 旧基线。
 
 **② 宽松正则把任意 `n.xxx` 当配置读取**
 
@@ -11636,7 +12436,7 @@ B 段读 `recovery-v1.35.4-unpack/wakaru-unpack/content_main/*.js`（当前基�
 
 **① 接通一个真实字段（DeepL 页面跳过初始化）**
 
-原版 `initPage()` 的窄条件分支（v1.35.4 `content_main/entry.js` 同款）：
+原版 `initPage()` 的窄条件分支（旧基线 `content_main/entry.js` 同款）：
 
 ```js
 else if (e.rule.initTranslationServiceAsSoonAsPossible
@@ -11655,7 +12455,7 @@ else if (e.rule.initTranslationServiceAsSoonAsPossible
 改为要求出现 `filterRule.<f>` / `rule.<f>` / `generalRule.<f>` / `config.<f>` 任一形式。
 只改报告口径，不动分母与阈值（符合 F-029）。
 
-实测（v1.35.4 content_main 全部 380 个 js，8.09 MB）确认 8 个字段是死配置
+实测（旧基线 content_main 全部 380 个 js，8.09 MB）确认 8 个字段是死配置
 （0 次读取），7 个是真实缺口。
 
 结果：真缺口 11 → **7**，零消费 23 → **21**。
@@ -11935,7 +12735,7 @@ dump 两侧的 `[data-settings-target]` + 各类行节点做集合差。
 
 F-164 复验发现「高级选项」段 484 vs 原版 486，差 2px。逐行对比后定位：
 我方第 5 行是**项目自加**的诊断工具（原版第 5 行是 OneAIFW，属 §3.2 排除）。
-`grep -rn "p-rule-query" recovery-v1.35.4-unpack/` 零命中 —— 原版 v2 没有该功能。
+`grep -rn "p-rule-query" recovery-*-unpack/` 零命中 —— 原版 v2 没有该功能。
 
 按「复刻原版，除非明确变更」移除该行。移除后我方 403（4×41 + header + 间距），
 原版 486，差额 83 = OneAIFW 行 131 − 一个 gap，**§3.2 排除项**。
@@ -12778,18 +13578,18 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 > **2026-12-02 版本 0.0.122（双轴复查：判定依据 SPEC/DESIGN 与发布产物里的失效引用）**:
 > - **`public/options.html`（随扩展发布）** 两处证据注释指向已归档路径：
 >   导航来源 `recovery-v1.34.4-unpack/.../options/entry.js:123842-123957` → 改为
->   `recovery-v1.35.4-unpack/wakaru-unpack/options_v2/entry.js:9408 起`（导航分组
+>   `recovery-*-unpack/wakaru-unpack/options_v2/entry.js:9408 起`（导航分组
 >   `items` 数组，逐项 `{ id, labelKey, iconPath, target }`——与 v1.34.4 的 `pit()`
->   结构本就不同，不是简单换路径）；译文样式注释同上改为 v1.35.4 文案源。
+>   结构本就不同，不是简单换路径）；译文样式注释同上改为 旧基线文案源。
 > - **`SPEC.md` 附录 A.2 资产表**（**唯一判定依据**）与事实不符：仍把 v1.34.4 两个目录
->   列为工作区资产、把 `recovery-v1.35.4-functions/original-default-config.content.json`
->   当成真值（该文件上一轮已删）。重写为「工作区只保留 v1.35.4」+ 4 行实际读取点对照，
+>   列为工作区资产、把 `recovery-*-functions/original-default-config.content.json`
+>   当成真值（该文件上一轮已删）。重写为「工作区只保留 旧基线」+ 4 行实际读取点对照，
 >   并写明**证据缺失即硬失败**、唯一例外是 `trigram-golden`（对照基线而非构建输入）。
 > - **SPEC 门禁表数字**：`124 项声明、801 条规则` → **163 项、808 条**；
 >   `npm run check 1224/1224` → **2067/2067**（全部实测核对）。
 > - **`DESIGN.md` 坐标口径**（第 60 行）改为明确说明：`recovery-v1.34.4-*` 是**历史依据资产**、
 >   已归档不在工作区，本文档的 `mK_2.js`/`Se.js`/`gK_2.js` 等模块名**只对 v1.34.4 成立**，
->   不得据此在 v1.35.4 里找代码。另修正 `src/shared/data/site-rules.json`（该路径不存在）
+>   不得据此在 旧基线里找代码。另修正 `src/shared/data/site-rules.json`（该路径不存在）
 >   → `dist/site-rules.json`（构建产物实际位置，808 条）。
 > - **`CLAUDE.md` 归档小节重写**：原先一整节在讲已移出工作区的目录、还写着「801 条规则」，
 >   现压缩为「三件必须知道的事」（源码注释是历史坐标 / 历史文档旧路径指归档 / 旧名映射），
@@ -12806,42 +13606,42 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 > - **`language-detect.test.ts` 的死回退路径删除**：golden 只从
 >   `.cache/trigram-golden/` 读，不再保留指向已归档 `recovery-v1.34.4-functions/trigram/`
 >   的候选（那是死路径，v1.34.4 目录已移出工作区）。
-> - **4 个 probe 工具切到 v1.35.4**：`probe-f049-placement-sample` /
+> - **4 个 probe 工具切到 旧基线**：`probe-f049-placement-sample` /
 >   `probe-gc-bound-calibration` / `probe-gc-placement-calibration` /
 >   `probe-gc-placement-impact` 原读 `recovery-v1.34.4-functions/original-default-config.content.json`
 >   （文件已不存在 ⇒ 直接 MODULE_NOT_FOUND），改读
->   `recovery-v1.35.4-unpack/original-1354/default_config.content.json`，实测可正常运行。
-> - **47 个 `src/` 文件的证据指针加归档说明**：文件内 `recovery-v1.34.4-*` 是历史基线坐标，
->   v1.35.4 的模块名（`mK_2.js`/`st.js`/`Se.js` 等）与行号**已全部漂移、无法对应**，
->   所以在文件头统一声明「保留原坐标只为可追溯，勿据此在 v1.35.4 里找代码」。
-> - **修正过时的规则数**：`801 条` → **808 条**（v1.35.4 实际）。
+>   `recovery-*-unpack/original-*/default_config.content.json`，实测可正常运行。
+> - **47 个 `src/` 文件的证据指针加归档说明**：文件内 `recovery-v1.34.4-*` 是旧基线坐标，
+>   旧基线的模块名（`mK_2.js`/`st.js`/`Se.js` 等）与行号**已全部漂移、无法对应**，
+>   所以在文件头统一声明「保留原坐标只为可追溯，勿据此在 旧基线里找代码」。
+> - **修正过时的规则数**：`801 条` → **808 条**（旧基线实际）。
 >   涉及 `site-rules.ts`（两处）、`background/site-rules.ts`、`content/index.ts`、
 >   `DESIGN.md` 两处、`registry.ts`。
->   同时按 v1.35.4 重数「39 处覆盖」→ **31 处**（`additionalStayOriginalSelectors`
+>   同时按 旧基线重数「39 处覆盖」→ **31 处**（`additionalStayOriginalSelectors`
 >   与 `initialSelectorGlobalAttributes` 由 8 降为 5，其余不变）；
 >   `mutationExcludeSelectors` 126 处（3 直写 + 123 `add`）与
 >   `mutationConfig.add` 9 条经实测确认无误，保留并补上拆分明细。
 > - **`ADD_TAGS` 出处注释改对**：3 个测试原写
 >   `recovery-v1.34.4-unpack/original-default-config.json`，实际字段是
->   `generalRule.domPurifyAddTags`；改为指向 v1.35.4 原件并写明字段路径。
+>   `generalRule.domPurifyAddTags`；改为指向 旧基线原件并写明字段路径。
 > - 门禁：check **2067/2067**、lint / format 干净、build 808 条、版本四处一致 0.0.121。
 
-> **2026-12-02 版本 0.0.120（取证资产彻底出库 + 证据源统一到 v1.35.4）**:
+> **2026-12-02 版本 0.0.120（取证资产彻底出库 + 证据源统一到 旧基线）**:
 > - **`recovery-*/` 下文件一律不入库**：删除 `.gitignore` 的 5 条 `!` 白名单，
 >   `git rm --cached` 移除 5 个 `original-default-config*.json`。
->   实测确认它们与 `original-1354/default_config*.json` **md5 完全相同**，
+>   实测确认它们与 `历史副本/default_config*.json` **md5 完全相同**，
 >   本就是冗余转存副本；其中 2 个（`*.content.json` 两份）**从未被任何代码读取**。
 > - **构建/门禁改为直接读原版安装副本里的文件本身**：
 >   `build.mjs`、`verify-config-parity.mjs`、`gen-ai-lang-overrides.mjs`、
 >   `tests/shared/translation-fonts.test.ts` 统一切到
->   `recovery-v1.35.4-unpack/original-1354/default_config{,.content}.json`。
+>   `recovery-*-unpack/original-*/default_config{,.content}.json`。
 >   证据只有一份，不会再出现「副本与原版不一致却无人发现」。
 > - **删掉「证据缺失就跳过比对」的降级**（上一版引入，属错误设计）：
 >   `verify:config` 的语言码表比对与出厂默认值对账、`build.mjs` 的站点规则
 >   在证据缺失时**直接抛错并打印恢复路径**（`~/translator-agent-recovery-archive/`）。
->   已实测：移走 `content_main/Yi.js` ⇒ 报「缺少v1.35.4 语言码表证据」；
+>   已实测：移走 `content_main/Yi.js` ⇒ 报「缺少旧基线语言码表证据」；
 >   改错一个语言名 ⇒ 报 `❌ 语言码表[zh-CN].zhCN`。证明比对**真在跑**。
-> - **语言码表证据源 v1.34.4 → v1.35.4**：`content_main/Qi.js` 的 `ni`
+> - **语言码表证据源 v1.34.4 → 旧基线**：`content_main/Qi.js` 的 `ni`
 >   → `content_main/Yi.js` 的 `Jr`；`options/Zi.js` 的 `Xj/v1/T1/x1/S1/C1`
 >   → `options/lo.js` 的 `JY/x4/S4/C4/w4/M4`。
 >   实测两版 128 个码、6 套语言名**逐项相同**，产物 `languages-data.ts` 数据零变化
@@ -12857,8 +13657,8 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 > - **清掉 2 个死 i18n 键**（`ui_252cf462` / `ui_8a3dce9e`，上一版删「跳过 AI 译文」
 >   行时遗留的文案），22 个语言包同步，`verify:i18n` 0 死键 / 0 残留。
 > - **`.prettierignore` / `eslint.config.js`** 的忽略项从 `recovery-v1.34.4-*`
->   换成 `recovery-v1.35.4-*` + `.cache/`。
-> - **`docs/INDEX.md` §6** 重写：6.2 只剩 v1.35.4 三个目录 + `.cache/trigram-golden/`；
+>   换成 `历史取证目录（已归档）` + `.cache/`。
+> - **`docs/INDEX.md` §6** 重写：6.2 只剩 旧基线三个目录 + `.cache/trigram-golden/`；
 >   6.3「入库白名单」改为**空**，并列出每个读取点实际读哪个文件。
 > - `CLAUDE.md` / `README.md` / `CONTRIBUTING.md` / `HANDOFF.md` 同步：
 >   「5 个入库真值」的说法全部删除；HANDOFF 新增**待办表**（CI 与 git hooks
@@ -12873,21 +13673,21 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   「跳过 语言码表逐字比对（原版证据文件缺失，非失败）」。已实测：
 >   移走 `wakaru-unpack/` 后 `npm run verify:config` 仍全绿。
 > - **构建输入缺失改为硬失败**：`build.mjs` 此前对缺失的
->   `recovery-v1.35.4-unpack/original-default-config.json` 只 `console.warn` 后
+>   `recovery-*-unpack/original-default-config.json` 只 `console.warn` 后
 >   静默跳过 ⇒ 会产出**不含 808 条站点规则**的残缺扩展（最坏失败形态）。
 >   该文件已入库，缺失必属工作区不完整 ⇒ 直接 `throw`。
 > - **文档对齐**：
->   - `CLAUDE.md` 目标版本 v1.34.4 → **v1.35.4**；状态从 2026-11-13 / 1288 测试
->     更新为 2026-12-02 / **2067**；补 `recovery-v1.35.4-*` 资产表与「哪些入库」
+>   - `CLAUDE.md` 目标版本 v1.34.4 → **旧基线**；状态从 2026-11-13 / 1288 测试
+>     更新为 2026-12-02 / **2067**；补 `历史取证目录（已归档）` 资产表与「哪些入库」
 >     （只 3 份真值），并明确 v1.34.4 降为历史对照。
 >   - `docs/INDEX.md` 新增 **§6 版本库忽略清单**：可重建项 / **本机唯一副本
 >     （删了物理上无法重建）** / 5 个入库白名单逐条标注「谁在读、缺了会怎样」。
->   - `ALIGNMENT-ORIGINAL.md` 基线改为 v1.35.4；文件已超一万行，新增**按登记号索引**
+>   - `ALIGNMENT-ORIGINAL.md` 基线改为 旧基线；文件已超一万行，新增**按登记号索引**
 >     （61 条 D-/F- 条目可直接跳转）。
 >   - `HANDOFF.md` 顶部补「当前状态」小节（版本 / 门禁数 / 重心已转到 UI 复刻 /
 >     取证工具用法），修正「Edge 15/16」→ **16/16**。
 >   - `CONTRIBUTING.md` / `README.md` 的取证资产说明从「两个 v1.34.4 真值」改为
->     「5 个真值（v1.35.4 三份 + v1.34.4 两份）」；PR 要求从「附截图」改为
+>     「5 个真值（旧基线三份 + v1.34.4 两份）」；PR 要求从「附截图」改为
 >     **附数值证据 + 跑逐页 diff**（图片分析在本项目不可用，且判定不看「像不像」）；
 >     `dist/` 计数 `36 文件 / 801 规则` → **12 文件 / 808 规则**（当前实际）。
 > - 门禁：`npm run check` **2067/2067**、lint / format 干净、build OK、版本四处一致。
@@ -12964,7 +13764,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   `.theme-preview-text` 宽 **33px / 高 694px**，打开搜索（滚动条消失 15px）变
 >   **48px / 448px**，整页在 3019↔3901px 之间反复重排 = 用户看到的「抖动」；
 >   侧栏压住内容 = 观感上的「菜单与配置页消失」。
-> - **原版证据**（`original-1354/styles/options-v2.css` 的
+> - **原版证据**（`历史副本/styles/options-v2.css` 的
 >   `@media (max-width: 640px)` 块，逐条照抄）：
 >   `.settings-v2-shell { display: block }`；
 >   `.settings-v2-sidebar { position: fixed; z-index: 3; top: 56px; right: 0;
@@ -13038,7 +13838,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 > **2026-12-01 版本 0.0.114（搜索的**跳转链**补齐：语义 id + `?target=` 路由 + 目标高亮）**:
 > - **用户追问**「这就复刻完了？」—— 上一版只对了弹层外观与键盘，**点击结果后的
 >   跳转/定位完全没做**，而那才是搜索的核心。这次补的正是这一层。
-> - **原版跳转链**（`recovery-v1.35.4-unpack/original-1354/options_v2.js`）：
+> - **原版跳转链**（`recovery-*-unpack/original-*/options_v2.js`）：
 >   - `na(e)` @2423341：`#${e.route}?target=${encodeURIComponent(e.id)}`
 >   - `gve(e)` @2423482：hash 相同 ⇒ 只派发 `settings-v2-target` 事件；否则改 hash
 >   - `En()` @2423482：监听 `hashchange` + `settings-v2-target` ⇒
@@ -13077,7 +13877,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   + 「一直强调复刻，结果这个搜索能力又是自行编造的」。
 > - **承认**：此前那版搜索是我按「够用」自拟的极简实现（只按页名做 `includes`），
 >   **没有读原版**。原版是设置项级索引 + 6 级加权排序的完整命令面板。
-> - **逐行复刻**（`recovery-v1.35.4-unpack/original-1354/options_v2.js`）：
+> - **逐行复刻**（`recovery-*-unpack/original-*/options_v2.js`）：
 >   - `fL(e)` @4547012 —— `normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]+/gu,"")`
 >   - `$xt(e,t)` @4547834 —— 6 级 rank：页名精确 0 / 设置所属页精确 5 / 标题精确 10 /
 >     标题前缀 20 / 标题包含 30 / 所属页前缀 40 / 所属页包含 50 / id 包含 60
@@ -13252,7 +14052,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   （原生外壳，非网页 DOM）→ CDP 原生 WebSocket attach session →
 >   `Input.dispatchMouseEvent` 真实鼠标点击；设置页用真实点击逐分区走查 +
 >   `getBoundingClientRect` / `getComputedStyle` 数值取证；与原版
->   `recovery-v1.35.4-unpack/original-1354/` 同法并排跑。
+>   `recovery-*-unpack/original-*/` 同法并排跑。
 > - **实测结论（功能全部正常）**：
 >   - 真实 action popup 里「翻译」按钮可用，点击后**整页译出**（6/6 段，18 个
 >     `immersive-*` 节点，译文「敏捷的棕色狐狸」「请翻译这段文字。」）；
@@ -13620,7 +14420,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 > **2026-11-29 版本 0.0.99（popup 悬浮 tooltip：`?` 说明与「双语/仅译文」按钮对齐原版 `hr` 组件）**:
 > - **用户报告**：原插件鼠标停留在「启用 AI 精翻」的 **`?`** 上会弹框提示，我们的没反应；
 >   「双语 / 仅译文」切换按钮同理。
-> - **原版证据**（`recovery-v1.35.4-unpack/wakaru-unpack/popup/popup.js`）：
+> - **原版证据**（`recovery-*-unpack/wakaru-unpack/popup/popup.js`）：
 >   - 通用 tooltip 组件 `hr` = `_ce` @**`96405`**（`var hr = _ce;` @`96750`）。
 >   - **DOM 是两层**：外层 `.tooltip-container`（`position:relative; pointerEvents:all;
 >     inline-block`）→ 定位层 `H`（`position:absolute; zIndex:1000; padding:10;
@@ -13700,7 +14500,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 > - **用户报告**：原版打开 popup 就判断当前业务是否支持翻译，不支持则提示
 >   「暂无权限翻译当前页面（可能的原因是：新标签页或浏览器特权页面等）」并禁用主按钮。
 >   我们此前**只在用户点了翻译、请求失败之后**才分类提示 ⇒ 打开 popup 什么都不显示。
-> - **原版逐字证据**（`recovery-v1.35.4-unpack/wakaru-unpack/popup/popup.js`）：
+> - **原版逐字证据**（`recovery-*-unpack/wakaru-unpack/popup/popup.js`）：
 > - 分类 `zF(url, ctx, config)` `:3859004`（`popup.js:105529-105545`）：
 >   ```js
 >   if (rj(e)) return "local-file";                     // file: 协议
@@ -13722,7 +14522,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   !errorMsg && f("div", { class: "flex flex-row mt-3 items-center", … })  // 整排操作按钮不渲染
 >   ```
 >   ⇒ 提示是**橙黄色 `#D0931D`** + 主按钮 `disableButton`。
-> - 文案（`original-1354/locales/zh-CN.json`）：
+> - 文案（`历史副本/locales/zh-CN.json`）：
 >   `noPermissionForThisPage` = 「暂无权限翻译当前页面（可能的原因是：新标签页或浏览器特权页面等）」
 > - **实施**（`src/ui/popup/index.ts`）：
 >   - 新增 `queryActivePageUrl()`（排除扩展自身页面，回退 `currentTabUrl`）；
@@ -13742,8 +14542,8 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   - 真浏览器实测：`chrome://settings` ⇒ 提示橙黄色 `rgb(208,147,29)`、13px、逐字与原版一致；
 >   - `npm run check` 全绿（**1949/1949**）。
 
-> **2026-11-29 版本 0.0.96（设置页「译文样式」卡对齐原版 v1.35.4 modern 页三段式 + 删「启用译文主题」自创开关）**:
-> - **原版逐字证据**（`recovery-v1.35.4-unpack/`）：
+> **2026-11-29 版本 0.0.96（设置页「译文样式」卡对齐原版旧基线 modern 页三段式 + 删「启用译文主题」自创开关）**:
+> - **原版逐字证据**（`recovery-*-unpack/`）：
 > - 卡片结构 `kLe()` `options_v2/entry.js:133929-134075`：
 >   `.settings-v2-webpage-style-card` 内三段 ——
 >   ① `.settings-v2-webpage-style-heading`（`strong`「译文显示样式」+
@@ -13753,12 +14553,12 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   颜色和字号 / 字体 / 更多译文样式›）
 > - 三个按钮的浮层：`mv` popover（颜色和字号 = `ext()` `:134075-134130`；
 >   字体 = `nL()` `:134025-134060`）+ `XSt()` 抽屉（更多译文样式 `:133888-133930`）
-> - CSS：`original-1354/styles/options-v2-webpage.css:138-270`（标题区 / 预览区 min-height 224 /
+> - CSS：`历史副本/styles/options-v2-webpage.css:138-270`（标题区 / 预览区 min-height 224 /
 >   padding 32px 38px 0）
->   + `original-1354/styles/options-v2.css:1563-1573`（`.settings-v2-style-preview-card-actions`
+>   + `历史副本/styles/options-v2.css:1563-1573`（`.settings-v2-style-preview-card-actions`
 >   = `display:grid` + 三等分 + **高 45px**；预览 iframe 高 207 / 圆角 `12px 12px 0 0` /
 >   阴影 `0 3px 12px rgba(0,0,0,.08)`）
-> - 文案（`original-1354/locales/zh-CN.json`）：
+> - 文案（`历史副本/locales/zh-CN.json`）：
 >   `settingsV2.webpage.display` = 译文显示样式 /
 >   `settingsV2.webpage.selectDiplayStyle` = 选择用于区分原文与译文的显示效果 /
 >   `settingsV2.webpage.colorAndSize` = 颜色和字号 /
@@ -13777,7 +14577,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   标题区下拉换自绘触发器；浮层挂内容列末尾）、
 >   `src/ui/options/index.ts`（删开关接线 + 新增 `bindStylePopovers()`）、
 >   `src/styles/options-modern.css`（三段式 CSS，照抄原版值）。
-> - **验证**：真浏览器（Edge）逐项度量对比原版 v1.35.4 modern 页 ——
+> - **验证**：真浏览器（Edge）逐项度量对比原版旧基线 modern 页 ——
 >   card x/w = 379/732（两侧一致）、heading 698×53（一致）、
 >   preview 698×239 vs 原版 240（1px 边框差）、actions 698×45 + `display:grid`（一致）、
 >   preview padding `32px 38px 0px` / min-height 224px / bg `rgb(43,43,43)`（一致）、
@@ -13809,7 +14609,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >
 > **2026-11-29 版本 0.0.95(popup「翻译服务」下拉加服务图标 · D-031)**:
 > - **用户判定**：「翻译服务」行原版有**服务名 + 圆形图标**，我们是纯文字 ⇒ 缺陷。
-> - **原版证据**(`recovery-v1.35.4-unpack/wakaru-unpack/popup/popup.js`)：
+> - **原版证据**(`recovery-*-unpack/wakaru-unpack/popup/popup.js`)：
 >   选中项**也**渲染图标 `f(Y6, { item: r, isDefault: true })`(:95744)，
 >   `Y6()` 渲染 `<img class="custom-select-item-img">` + 名称(:96174-96207)，
 >   尺寸 24×24 / `margin-right: 8px`(:1856-1860)、暗色 6px(:1862-1866)。
@@ -13828,7 +14628,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 > - **验证**：`npm run check` **1933/1933**(新增 5 条图标单测)· `test:ui` popup 12/12 ·
 >   e2e 31/31 · 版本四处一致 **v0.0.95**。
 >
-> **2026-11-29 版本 0.0.94(popup 形态对齐原版 v1.35.4 · D-030)**:
+> **2026-11-29 版本 0.0.94(popup 形态对齐原版旧基线 · D-030)**:
 > - **触发**：用户用两张截图（原插件 / 新插件）指出 3 个差异，并要求自行挖掘其余问题。
 > - **用户指出的 3 条**：
 >   1. **删除 popup 里的 Slogan 段落**（原版 popup 没有任何品牌名 / 标语）。
@@ -13881,9 +14681,9 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   `npm run test:ui` options 23/23 + popup 12/12 · e2e **31/31** ·
 >   版本四处一致 **v0.0.92**。
 >
-> **2026-11-29 版本 0.0.91(设置页数字设置行对齐原版 v1.35.4 · F-107)**:
+> **2026-11-29 版本 0.0.91(设置页数字设置行对齐原版旧基线 · F-107)**:
 > - **原版逐字证据**:`DK()` 数字设置行
->   `recovery-v1.35.4-unpack/wakaru-unpack/options_v2/entry.js:134299-134360`
+>   `recovery-*-unpack/wakaru-unpack/options_v2/entry.js:134299-134360`
 >   ⇒ `div.settings-v2-webpage-row.settings-v2-number-setting-row`
 >   > `span`(strong+small) + `div.settings-v2-number-stepper`
 >   > `input[type=number]`(**min 0 / step 1**、`role="group"` + `aria-label`)。
@@ -13914,7 +14714,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 > - **验证**:`npm run check` **1921/1921**(新增 2 条)· `npm run test:ui` 全绿 ·
 >   e2e **31/31** · 版本四处一致 **v0.0.91**。
 >
-> **2026-11-29 版本 0.0.90(设置页 + 右键菜单的形态对齐原版 v1.35.4 · F-105 / F-106)**:
+> **2026-11-29 版本 0.0.90(设置页 + 右键菜单的形态对齐原版旧基线 · F-105 / F-106)**:
 > - **设置页(F-105)**:原版 options-v2 **整页零原生 `<select>`**(实测
 >   `querySelectorAll('select').length === 0`),全部用
 >   `button.settings-v2-select-trigger`。我们此前有 **6 处可见原生 select**
@@ -13952,8 +14752,8 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   heading 732×27 mb 12px / 维护组 156px gap 12px / 触发器 96×32 与 68×32);
 >   service worker 里探测 `contextMenus.update` ⇒ 原版 4 条、我们 2 条(另 2 条排除项)。
 >
-> **2026-11-29 版本 0.0.89(popup 视觉形态对齐原版 v1.35.4 · F-104)**:
-> - **原版逐字证据**(`recovery-v1.35.4-unpack/original-1354/styles/`):
+> **2026-11-29 版本 0.0.89(popup 视觉形态对齐原版旧基线 · F-104)**:
+> - **原版逐字证据**(`recovery-*-unpack/original-*/styles/`):
 >   `popup.css` 的 `.popup-container`(316px)/`.popup-content`(padding 14px 16px)/
 >   `.widget-item`(行内、44px、圆角 12、透明底、`#eef0f2` 描边)/
 >   `.widgets-container`(2 列、gap 8、mt 14)/`.translate-mode`(36×48、无边框)/
@@ -13973,7 +14773,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 > - **验证**:`npm run check` 1919/1919;`npm run test:ui` popup 12/12 + options 23/23;
 >   e2e 31/31;真机 computed style 逐项与原版一致。
 >
-> **2026-11-28 版本 0.0.88（「翻译规则」分区补齐原版 v1.35.4 的其余 section）**：
+> **2026-11-28 版本 0.0.88（「翻译规则」分区补齐原版旧基线的其余 section）**：
 > - 原版 v2 的「翻译规则」页共 10 个 section；v0.0.87 只做了 4 个
 >   ⇒ 本轮补齐 **②翻译范围网址 / ⑤显示模式覆盖 / ⑥译文样式适用网址 /
 >   ⑦其他显示模式与译文样式规则**，并把两个新配置字段落到 schema + 运行时。
@@ -13995,7 +14795,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   （在「自动翻译规则优先级」之后），不在「基本设置」页；写 `userBlockUrls`。
 > - **补页面末尾的迁移提示**（原版 `:136839-136857`）：问句
 >   「需要迁移或备份这些规则？」+ 指向 `#import_export` 的链接。
-> - ⚠️ **更正**：「高级自定义规则（JSON 编辑器）」在原版 v1.35.4 **不存在** ——
+> - ⚠️ **更正**：「高级自定义规则（JSON 编辑器）」在原版旧基线 **不存在** ——
 >   `settingsV2.rules.advancedRules` 等 10 个 i18n 词条在 locales 里存在，
 >   但全仓 7 个 bundle **零处代码引用** ⇒ 是原版未接线的死文案。
 > - **「基本设置」页的两处结构对齐**（F-101）：
@@ -14018,7 +14818,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   （`src/ui/options/language-pattern-editor.ts`、`src/ui/options/url-list-editor.ts`）
 >   及其 CSS（`.langs-list` / `.lang-card` / `.lang-picker` / `.url-list-*` /
 >   `.lang-pattern-*`）+ 13 条随之失效的 i18n 键。
-> - **「基本设置」页的文案逐条对齐原版 v1.35.4 v2**（F-103，14 处）：
+> - **「基本设置」页的文案逐条对齐原版旧基线 v2**（F-103，14 处）：
 >   「默认目标语言」「其他语言将优先翻译为该语言」「插件面板和设置页的显示语言」
 >   「隐藏译文，悬停时显示，按需查看翻译」「近似语言译文区分」
 >   「中日韩、英法德等近似语言互译时，自动增强区分效果」「原译文排序」
@@ -14033,7 +14833,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   `tests/shared/site-url-pattern.test.ts`（+2 条语言模式判定断言）。
 
 > **2026-11-28 版本 0.0.87 补丁（「翻译规则」独立分区）**：
-> - 原版 v1.35.4 v2 的侧栏「便捷操作」组是**「翻译规则」+「快捷键」**
+> - 原版旧基线 v2 的侧栏「便捷操作」组是**「翻译规则」+「快捷键」**
 >   （`options_v2/entry.js:39695-39762`）—— 我们此前把规则降级成
 >   「基本设置」页里的展开/收起 ⇒ 自作主张 ⇒ 本轮改回**独立分区**。
 > - **网址规则表**（原版 `lw()` `:135966-136100`）：筛选标签页
@@ -14049,7 +14849,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 > - ⚠️ **i18n 键冲突**：`ui_8e2f5c61` 已被服务列表的「配置」按钮占用
 >   ⇒ 「网址规则」标题另起键。
 
-> **2026-11-28 版本 0.0.87 补丁（剩余 4 个分区按原版 v1.35.4 v2 对齐）**：
+> **2026-11-28 版本 0.0.87 补丁（剩余 4 个分区按原版旧基线 v2 对齐）**：
 > - **翻译服务**：场景分配描述对齐原版；每个场景补「当前实际使用：X」说明行
 >   （原版 `kd()` compact 变体的 `<small>`）；服务列表标题右侧补「批量测速」，
 >   「+ 添加模型提供商」改回原版文案「+ 添加自定义翻译服务」。
@@ -14067,7 +14867,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 > - ⚠️ popup 的「翻译整页」/「立即翻译到页面底部」按钮**另起独立 i18n 键**
 >   （此前与 options 共用 ⇒ 改 options 文案会连带改 popup）。
 
-> **2026-11-28 版本 0.0.87 补丁（划词翻译分区按原版 v1.35.4 v2 重排）**：
+> **2026-11-28 版本 0.0.87 补丁（划词翻译分区按原版旧基线 v2 重排）**：
 > - **「触发方式」从下拉改成 3 张大卡片单选**（原版
 >   `options_v2/entry.js:126362-126392` + CSS `options-v2.css:902-908`）：
 >   显示划词图标 / 键盘快捷键 / 直接显示结果。
@@ -14078,7 +14878,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 > - **补「屏蔽网站」列表**（原版 `selection-translation.rules`，`:126496-126533`）——
 >   「管理规则」做成展开/收起，展开后是网址列表编辑器
 >   （写 `selectionTranslation.urlPattern.excludeMatches`）。
-> - **`triggerMode` 出厂默认 `mini` → `icon`** —— 原版 v1.35.4 的卡片值域是
+> - **`triggerMode` 出厂默认 `mini` → `icon`** —— 原版旧基线的卡片值域是
 >   `icon` / `shortcut` / `direct`（`mini` 是 v1.34.4 的旧值，content 仍兼容）。
 > - **顺带修一个 CSS 坑**：`:has()` 选择器要用 `.settings-v2-general-row`
 >   （不是 `.row`）—— `modernizeFields` 会把 legacy 的 `.row` **替换**掉
@@ -14086,7 +14886,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 
 > **2026-11-28 版本 0.0.87 补丁（撤销自造字段 + 补两个分区的「翻译服务」）**：
 > - ⚠️ **撤销 v0.0.86 的自造字段 `generalRule.mouseHoverEnable`**：
->   取证 `grep -rn "mouseHoverEnable" recovery-v1.35.4-unpack/wakaru-unpack/`
+>   取证 `grep -rn "mouseHoverEnable" recovery-*-unpack/wakaru-unpack/`
 >   **零命中** ⇒ 原版**没有**独立的「启用悬停翻译」开关；我上一轮引用的是
 >   文案键 `settingsV2.mouseHover.hoverTranslateEnableLabel`，误当成开关。
 >   原版机制：禁用 = **触发键下拉选「什么都不做」**（值 `"Off"`），
@@ -14102,10 +14902,10 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   ⇒ 卡片被追加到末尾、跑到「保存」按钮**之后**。⇒ 锚点改为「最后一个
 >   非 `.row` 的子节点」⇒ 顺序 = 说明 → 行们 → 保存按钮（与原版一致）。
 
-> **2026-11-28 版本 0.0.87（「基本设置」按原版 v1.35.4 v2 的卡片结构重排）**：
+> **2026-11-28 版本 0.0.87（「基本设置」按原版旧基线 v2 的卡片结构重排）**：
 > - **用户反馈**：「测试了一下，差异还是很大」+「原版把进阶设置折叠在同一页，
 >   我们是独立分区 —— 请搞成一致」。
-> - **根因**：原版 v1.35.4 的**默认设置页就是 modern（v2）布局**，其「基本设置」
+> - **根因**：原版旧基线的**默认设置页就是 modern（v2）布局**，其「基本设置」
 >   路由由 **8 张卡片**组成，**没有独立的「进阶设置」路由** ——
 >   全部 `advanced.*` 项的 `route` 都是 `"general"`
 >   （`options_v2/entry.js:39586-39690`）。
@@ -14130,7 +14930,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   版本四处一致 v0.0.87。
 
 > **2026-11-27 版本 0.0.86（设置页配置项向原版对齐）**：
-> - **做法**：先把原版 v1.35.4 设置页**每个分区**的配置项抽成清单
+> - **做法**：先把原版旧基线设置页**每个分区**的配置项抽成清单
 >   （label / 写入路径 / 控件 / 出厂默认值 / 证据指针），再逐项 diff ⇒ 只补真缺的。
 > - **补齐 9 项**：插件外观（`settingsPageTheme`，三选一）、开启学习模式
 >   （`translationTheme=mask/none`，并补 `inject.css` 的 mask 主题）、
@@ -14202,7 +15002,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   4. **整体风格对齐原版** —— 分区改「无卡片 + 分隔线」、主色改原版粉色
 >      `#ec4c8c`、legacy 蓝灰 token 映射到原版中性色、按钮改用原版
 >      `.settings-v2-action` 体系（`--compact`）、操作列 `nowrap`。
-> - **原版逐字证据**（`recovery-v1.35.4-unpack/original-1354/styles/options-v2.css`）：
+> - **原版逐字证据**（`recovery-*-unpack/original-*/styles/options-v2.css`）：
 >   分区 `:341-346`、按钮体系 `:87-95`、粉色主色 `:91`、表格列宽 `:433/438`、
 >   服务分组标签 `options_v2/entry.js:121160-121171`。
 > - **验证**：新增 3 条单测（分组名 / 免费引擎归组 / 测速绿点跨重绘保持）；
@@ -14210,7 +15010,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   绿点跨重绘保持）；`npm run check` 全绿（1880/1880）、e2e 31/31、UI smoke 全绿。
 
 > **2026-11-27 版本 0.0.82（划词翻译 + 鼠标悬停翻译：两条链路真正落地）**：
-> - **原版逐字证据**（`recovery-v1.35.4-unpack/wakaru-unpack/content_main/entry.js`）：
+> - **原版逐字证据**（`recovery-*-unpack/wakaru-unpack/content_main/entry.js`）：
 >   - 划词：事件注册 `:47245-47268`、捕获选区 `:47342-47403`、上下文窗口
 >     `:47559-47590`、300ms 防抖 `:47405-47470`、模式分发 `:47421-47470`、
 >     图标触发 `:47705-47835`、单词判定 `u9()` `:3467-3481`、
@@ -14242,7 +15042,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   e2e 31/31、UI smoke 全绿；版本四处一致 v0.0.82。
 
 > **2026-11-27 版本 0.0.81（翻译服务页改造：场景服务分配 + 响应时间 + 服务可见性）**：
-> - **原版逐字证据**（`recovery-v1.35.4-unpack/wakaru-unpack/`）：
+> - **原版逐字证据**（`recovery-*-unpack/wakaru-unpack/`）：
 >   - 场景分配面板：`options_v2/entry.js:121770-121775`
 >     （`<details class="settings-v2-service-assignment" open>` + 标题
 >     `settingsV2.services.sceneAssignment` + 说明 `settingsV2.services.legacyDetails`），
@@ -14258,7 +15058,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >     （`Math.max(1, Math.round(performance.now() - 起测点))` ⇒ `${ms} ms`）；
 >   - 可见性开关：`entry.js:121624` 的 `K()` 写 `translationServices.<id>.visible`，
 >     文案 `settingsV2.services.visible`；
->   - CSS 口径：`original-1354/styles/options-v2.css:398-460`。
+>   - CSS 口径：`历史副本/styles/options-v2.css:398-460`。
 > - **实现**：
 >   - `src/shared/schema/user-settings.ts`：新增 `selectionTranslationService` /
 >     `mouseHoverTranslationService`（出厂 `inherit` = 跟随网页翻译）与 `hiddenServices`；
@@ -14302,7 +15102,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 > - **验证**：真浏览器截图（`/tmp/modern-shot/options-modern.png`）侧栏仅 10 项已实现功能；
 >   `npm run check` 全绿（1858/1858）、e2e 31/31、UI smoke 全绿；版本四处一致 v0.0.80。
 
-> **2026-11-26 版本 0.0.79（1.35.4 基线 · modern 侧栏逐项对齐用户实图）**：
+> **2026-11-26 版本 0.0.79（旧基线 · modern 侧栏逐项对齐用户实图）**：
 > - **用户提供原版侧栏实图**，对照发现差距并修正：缺「我的账户」项、文案不同
 >   （悬停翻译→鼠标悬停、输入翻译→输入框翻译）、侧栏宽度 270px（应为中文 210px）、
 >   缺粉色方形品牌标。
@@ -14317,7 +15117,7 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   （顺序/文案/分组/选中态/宽度一致）；`npm run check` 全绿（**1858/1858**）；
 >   版本四处一致 v0.0.79。
 
-> **2026-11-26 版本 0.0.78（1.35.4 基线 · modern 字段布局按原版调整）**：
+> **2026-11-26 版本 0.0.78（旧基线 · modern 字段布局按原版调整）**：
 > - **用户指出**：v0.0.77 只做了 modern 外壳，字段布局仍是 legacy（label 左 / 控件右
 >   的表格感），未参考原版 modern 调整。本轮补齐。
 > - **原版逐字证据**（`options_v2.js` / `styles/options-v2.css`）：行结构
@@ -14335,10 +15135,10 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   `tests/entry/options-modern-shell.test.ts` 6 例（含字段布局 + 控件 id 保留）；
 >   `npm run check` 全绿（**1856/1856**）；版本四处一致 v0.0.78。
 
-> **2026-11-26 版本 0.0.77（1.35.4 基线 · 复刻 modern 设置页布局外壳）**：
+> **2026-11-26 版本 0.0.77（旧基线 · 复刻 modern 设置页布局外壳）**：
 > - **用户裁决**：完整复刻 modern，但 SPEC §3.2 明确去掉的功能不复刻、规格明确按新方式
 >   实现的 UI 不复刻。
-> - **原版证据**（1.35.4 `options_v2.js`）：导航分组 `Xae` @16291-16521；外壳 `i3t()` @143566、
+> - **原版证据**（旧基线 `options_v2.js`）：导航分组 `Xae` @16291-16521；外壳 `i3t()` @143566、
 >   侧栏 DOM @143907-144049、内容列 @144050-144263；CSS `options-v2.css` 变量 / sidebar / search。
 > - **改动**：新增 `public/options-modern.html`（由 options.html 派生，加载原 options.js + 新 shell）、
 >   `src/ui/options-modern/index.ts`（17 项导航：排除字幕/漫画/悬浮球/输入/AI Write/圈选/账户，
@@ -14351,11 +15151,11 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   (`tools/probe-modern-options.mjs`) 截图确认侧栏/搜索/内容区与原版结构一致、导航切换无报错；
 >   `npm run check` 全绿（**1856/1856**）、e2e 31/31、UI smoke 全绿；版本四处一致 v0.0.77。
 
-> **2026-11-26 版本 0.0.76（1.35.4 基线 · 复刻新增段落二次切分 `paragraphGroupingRules`）**：
-> - **原版证据**（1.35.4 `content_main/entry.js`）：规则解析 `nz()`/`hnt()`/`fnt()` @18300-18399、
+> **2026-11-26 版本 0.0.76（旧基线 · 复刻新增段落二次切分 `paragraphGroupingRules`）**：
+> - **原版证据**（旧基线 `content_main/entry.js`）：规则解析 `nz()`/`hnt()`/`fnt()` @18300-18399、
 >   预算匹配 `rz` @18400、祖先链 `ynt()` @18428、分组计划 `Tnt()` @18445、
 >   顶层判定 `bye()` @18550、校验 `Mnt()` @18687、调用点 @23008。
->   出厂 `paragraphGroupingRules=[]` ⇒ 默认零差异；1.35.4 有 2 条规则启用
+>   出厂 `paragraphGroupingRules=[]` ⇒ 默认零差异；旧基线有 2 条规则启用
 >   （sordum.org 导航链接 / 本地夹具表格行）。
 > - **改动**：新增 `src/content/paragraph-grouping.ts`（逐字复刻选择器解析器 /
 >   预算匹配 / 分组计划 / 校验）；`src/content/scanner.ts` 增加 `paragraphGroupingRules`
@@ -14366,8 +15166,8 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   带规则时 1 段→2 段）；`npm run check` 全绿（**1851/1851**，verify:config 144 项 / 0 未登记）；
 >   e2e 31/31、UI smoke 全绿；版本四处一致 v0.0.76。
 
-> **2026-11-26 版本 0.0.75（1.35.4 基线 · 服务下拉接入 `defaultTranslationServicesOrder` 排序）**：
-> - **原版证据**（1.35.4）：排序键 `O$()` `popup.js:51445-51479`（`indexOf(id)`，
+> **2026-11-26 版本 0.0.75（旧基线 · 服务下拉接入 `defaultTranslationServicesOrder` 排序）**：
+> - **原版证据**（旧基线）：排序键 `O$()` `popup.js:51445-51479`（`indexOf(id)`，
 >   未登记 = `list.length + wv(id)` 分档）；出厂 23 项含新增 `browser-translator`。
 >   ⚠️ 原版同时把列表当可见性白名单（`content_main/qL.js:2149`），本项目按 SPEC §4
 >   「配置服务必须能用」只借排序、不借白名单 ⇒ 有意差异，已登记 F-086。
@@ -14376,8 +15176,8 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 > - **验证**：`tests/shared/service-order.test.ts`（4 例）；`npm run check` 全绿（**1843/1843**）；
 >   `verify:parity` B 类真缺口 10 → **9**；版本四处一致 v0.0.75。
 
-> **2026-11-26 版本 0.0.74（1.35.4 基线 · 补齐 popup「简洁模式」+ 站点规则切到 808 条）**：
-> - **站点规则切换**：build 数据源改为 `recovery-v1.35.4-unpack/original-default-config.json`，
+> **2026-11-26 版本 0.0.74（旧基线 · 补齐 popup「简洁模式」+ 站点规则切到 808 条）**：
+> - **站点规则切换**：build 数据源改为 `recovery-*-unpack/original-default-config.json`，
 >   规则 801→808（新增 7 / 变更 49）；新增字段 `paragraphGroupingRules` 出厂空、
 >   仅 2 条规则用且无消费点 ⇒ **不进消费清单（不接空壳）**；更新 10+ 测试/UI 规则数断言。
 > - **简洁模式**（原版 `pP()`/`Nu()` `popup.js:87913`/`:48312`；此前误判为会员功能未做）：
@@ -14390,15 +15190,15 @@ AI 术语库 2799（原版 2949，−150 = §3.2 排除的 Pro 智能提取卡�
 >   （`tools/probe-simple-mode.mjs`）点击后 `aria-checked=true`、非核心控件隐藏（截图确认）；
 >   版本四处一致 v0.0.74。
 
-> **2026-11-26 版本 0.0.73（基线升级到原版 v1.35.4 · 第一批配置出厂默认值对齐）**：
-> - **基线升级**：用户确认原版已升到 **1.35.4**（此前"3.5.4"为口误）。
->   从 Chrome Web Store CRX 解包得 1.35.4 完整源码（163 文件），wakaru 1.14.0
->   解包 7 个 bundle ⇒ `recovery-v1.35.4-unpack/`；差异清单
->   `docs/process/V1354-ALIGNMENT-PLAN.md`。
+> **2026-11-26 版本 0.0.73（基线升级到原版旧基线 · 第一批配置出厂默认值对齐）**：
+> - **基线升级**：用户确认原版已升到 **旧基线**（此前"3.5.4"为口误）。
+>   从 Chrome Web Store CRX 解包得 旧基线完整源码（163 文件），wakaru 1.14.0
+>   解包 7 个 bundle ⇒ `recovery-*-unpack/`；差异清单
+>   `docs/process/LEGACY-ALIGNMENT-PLAN.md`。
 >   ⚠️ 混淆器重新命名函数 ⇒ 按**代码内容**定位，不按函数名。
-> - **配置 diff（1.34.4→1.35.4）**：新增 16 项（字幕/会员/新服务等，多数 SPEC §3.2 排除）、
+> - **配置 diff（1.34.4→旧基线）**：新增 16 项（字幕/会员/新服务等，多数 SPEC §3.2 排除）、
 >   变更 12 项、删除 0；站点规则 801→808（新增 7 / 变更 49，**下轮统一切换**）。
-> - **本批对齐**（`verify:config` 新基线 1.35.4 全绿，142 项 / 0 未登记）：
+> - **本批对齐**（`verify:config` 新基线 旧基线全绿，142 项 / 0 未登记）：
 >   - `sameLangCheck` 出厂 `true → false`（`hbe()` 语义未变，entry.js:22322）；
 >   - `google.retry` `1 → 2`；
 >   - `defaultTranslationServicesOrder` 插入 `browser-translator`（22→23 项，逐字对齐）；

@@ -24,7 +24,6 @@ import {
   buildContextText,
   captureSelection,
   collectSelectionRoots,
-  isInsideEditable,
   resolveSelection,
   selectableRects,
 } from '../../src/content/selection/capture.ts'
@@ -74,59 +73,54 @@ describe('buildContextText（原版 UV() @47559）', () => {
     assert.equal(buildContextText(null, 'imt-target'), '')
   })
 
-  it('取「前一段 + 本段 + 后一段」用换行拼接', () => {
-    setup('<p>前一段</p><p><span id="x">本段</span></p><p>后一段</p>')
+  it('取「前一段 + 本段 + 后一段」用换行拼接（原版 Xoe：baseNode.parentElement 的兄弟）', () => {
+    setup('<p>前一段</p><p id="x">本段</p><p>后一段</p>')
     const out = buildContextText(rangeOf(document.getElementById('x')!), 'imt-target')
     assert.equal(out, ['前一段', '本段', '后一段'].join('\n'))
   })
 
   it('首段没有前兄弟 ⇒ 前为空，仍三段结构', () => {
-    setup('<p><span id="x">本段</span></p><p>后一段</p>')
+    setup('<p id="x">本段</p><p>后一段</p>')
     const out = buildContextText(rangeOf(document.getElementById('x')!), 'imt-target')
     assert.equal(out, ['', '本段', '后一段'].join('\n'))
   })
 
   it('末段没有后兄弟 ⇒ 后为空', () => {
-    setup('<p>前一段</p><p><span id="x">本段</span></p>')
+    setup('<p>前一段</p><p id="x">本段</p>')
     const out = buildContextText(rangeOf(document.getElementById('x')!), 'imt-target')
     assert.equal(out, ['前一段', '本段', ''].join('\n'))
   })
 
   it('每段截断 200 字（原版 slice(0,200)）', () => {
     const long = 'x'.repeat(500)
-    setup(`<p><span id="x">${long}</span></p>`)
+    setup(`<p id="x">${long}</p>`)
     const out = buildContextText(rangeOf(document.getElementById('x')!), 'imt-target')
     const self = out.split('\n')[1]
     assert.equal(self.length, 200, `本段应截到 200，实测 ${self.length}`)
   })
 
   it('剔除译文容器（wrapperClass 对应的 font）避免上下文被译文污染', () => {
-    setup('<p><span id="x">本段</span><font class="imt-target">译文内容</font></p>')
-    const out = buildContextText(rangeOf(document.getElementById('x')!), 'imt-target')
+    setup(
+      '<p>前一段</p><p><span>前句</span><span id="x">本段</span></p><p><font class="imt-target">译文内容</font></p>',
+    )
+    // 选中「本段」所在 span 的文本：baseNode.parentElement = span#x，
+    // 其兄弟 span「前句」与本段同处 p（原版 Xoe 用 parentElement 的兄弟）。
+    const range = rangeOf(document.getElementById('x')!)
+    // 把选区基准改为 p（原版 baseNode 取 selection.baseNode；真实浏览器文本节点 parentElement 为 p）
+    const p = document.getElementById('x')!.parentElement!
+    const pRange = document.createRange()
+    pRange.setStart(p.firstChild!, 0)
+    pRange.setEnd(p.firstChild!, 1)
+    const fakeSelection = {
+      baseNode: p,
+      toString: () => '本段',
+      getRangeAt: () => pRange,
+      rangeCount: 1,
+      isCollapsed: false,
+    } as unknown as Selection
+    const out = buildContextText(range, 'imt-target', fakeSelection)
     assert.ok(!out.includes('译文内容'), `译文应被剔除：${JSON.stringify(out)}`)
     assert.ok(out.includes('本段'))
-  })
-})
-
-describe('isInsideEditable（原版 Fhe() @3516）', () => {
-  it('selection range 的 commonAncestor 在 [contenteditable] 内 ⇒ true', () => {
-    setup('<div contenteditable="true" id="e">可编辑文字</div>')
-    const el = document.getElementById('e')!
-    const r = document.createRange()
-    r.selectNodeContents(el)
-    assert.equal(isInsideEditable(r), true)
-  })
-
-  it('普通段落 ⇒ false', () => {
-    setup('<p id="p">普通文字</p>')
-    const el = document.getElementById('p')!
-    const r = document.createRange()
-    r.selectNodeContents(el)
-    assert.equal(isInsideEditable(r), false)
-  })
-
-  it('null range ⇒ false', () => {
-    assert.equal(isInsideEditable(null), false)
   })
 })
 
@@ -187,7 +181,7 @@ describe('captureSelection（原版 @47347 的两条分支）', () => {
   /**
    * ⚠️ `inTextField` 的判据是 **`document.activeElement instanceof HTMLTextAreaElement`**
    * 且 `selectionStart !== selectionEnd`（原版 @47347-47360）。
-   * **不是** `[contenteditable]`（那是 `isInsideEditable()` 的职责）。
+   * **不是** `[contenteditable]`（可编辑区由触发流程单独处理）。
    * 我在第一版测试里把两者混为一谈（实测失败后查源码才发现）。
    */
   it('<textarea> 内选中 ⇒ inTextField=true，range=null，context=整个 value', () => {
@@ -206,7 +200,7 @@ describe('captureSelection（原版 @47347 的两条分支）', () => {
     assert.equal(out!.contextText, 'hello world', '上下文是整个 value')
   })
 
-  it('contenteditable 里选中 ⇒ **不是** inTextField（那是 isInsideEditable 的职责）', () => {
+  it('contenteditable 里选中 ⇒ **不是** inTextField', () => {
     setup('<div contenteditable="true" id="e">editable text</div>')
     const el = document.getElementById('e')!
     const r = document.createRange()

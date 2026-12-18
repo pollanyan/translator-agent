@@ -100,10 +100,10 @@ describe('Service Worker 启动与注册', () => {
       'browser_action',
       'page_action',
     ])
-    // 未翻译态文案 = 用户图1「翻译当前网页」+ 快捷键标注（Alt+Shift+T → ⌥+⇧+T）
+    // 未翻译态文案 = 用户图1「翻译当前网页」+ 快捷键标注（Alt+Shift+A → ⌥+⇧+A）
     const title = String(state.createdMenus[0]?.title ?? '')
     assert.match(title, /^翻译当前网页 /, `主条目应是「翻译当前网页 (快捷键)」：${title}`)
-    assert.match(title, /⇧\+T/, `快捷键应来自 manifest 的 Alt+Shift+T：${title}`)
+    assert.match(title, /⇧\+A/, `快捷键应来自 manifest 的 Alt+Shift+A：${title}`)
   })
 
   it('非法消息直接回 invalid_message，且不进入 handleMessage', async () => {
@@ -140,6 +140,9 @@ describe('translate:page / cancel / status', () => {
     assert.equal(start?.type, 'translate:start')
     assert.deepEqual((start?.payload as Record<string, unknown>)?.area, 'main')
     assert.equal((start?.payload as Record<string, unknown>)?.toPageEnd, true)
+    // 原版 popup「翻译到页尾」走 `ise()` 会把页面上下文写成 immediate；
+    // background 用 persistStartMode 标记让 content 持久化本页启动方式。
+    assert.equal((start?.payload as Record<string, unknown>)?.persistStartMode, true)
   })
 
   it('内容脚本不可达时清理 session 并返回 content_unreachable', async () => {
@@ -299,6 +302,23 @@ describe('config / services / credentials', () => {
     assert.equal(set.ok, true)
     const got = await dispatch({ type: 'config:get', payload: { key: 'targetLanguage' } })
     assert.equal(got.data.value, 'ja')
+  })
+
+  it('config:set replace:true 全量覆盖并压入 import 历史（D-219）', async () => {
+    await dispatch({
+      type: 'config:set',
+      payload: { patch: { targetLanguage: 'ja', translationMode: 'translation' } },
+    })
+    const replaced = await dispatch({
+      type: 'config:set',
+      payload: { patch: { targetLanguage: 'fr' }, replace: true },
+    })
+    assert.equal(replaced.ok, true)
+    assert.equal(replaced.data.value.targetLanguage, 'fr')
+    assert.equal(replaced.data.value.translationMode, 'dual', '未提供字段应回落默认值')
+    const history = await dispatch({ type: 'config-history:list', payload: {} })
+    assert.equal(history.ok, true)
+    assert.equal(history.data.entries[0]?.reason, 'import')
   })
 
   it('services:list 返回受支持的免费引擎及限额', async () => {
@@ -500,7 +520,8 @@ describe('translate:with-service', () => {
 })
 
 describe('快捷键与右键菜单和 popup 等价', () => {
-  it('5 条快捷键命令全部转成 translate:page / toggle:mode', async () => {
+  it('快捷键命令统一转给内容脚本分发（未知命令被忽略）', async () => {
+    state.tabMessages.length = 0
     for (const command of [
       'toggleTranslateTheWholePage',
       'toggleTranslateTheMainPage',
@@ -512,7 +533,16 @@ describe('快捷键与右键菜单和 popup 等价', () => {
       await flush()
     }
     assert.equal(state.commandListeners.length, 1)
-    assert.ok(state.tabMessages.length >= 3)
+    const dispatched = state.tabMessages
+      .map((x: any) => x?.message)
+      .filter((m: any) => m?.type === 'shortcut:command')
+      .map((m: any) => m.payload?.command)
+    assert.deepEqual(dispatched, [
+      'toggleTranslateTheWholePage',
+      'toggleTranslateTheMainPage',
+      'toggleTranslateToThePageEndImmediately',
+      'toggleOnlyTransation',
+    ])
   })
 
   it('右键菜单单条：未翻译时触发翻译，已翻译时触发还原', async () => {
@@ -711,28 +741,31 @@ describe('快捷键命令分发：未显式处理的命令不得退化成整页�
     )
   })
 
-  it('toggleMouseHoverTranslateDirectly 转成交互动作，而非整页翻译', async () => {
+  it('toggleMouseHoverTranslateDirectly 转给内容脚本分发，而非整页翻译', async () => {
     state.tabMessages.length = 0
     await fireCommand('toggleMouseHoverTranslateDirectly')
     assert.equal(pageTranslationCount(), 0, '悬停开关不应触发整页翻译')
     const actions = state.tabMessages.filter(
       (x: any) =>
-        x?.message?.type === 'interactive:action' &&
-        x?.message?.payload?.action === 'toggle-mouse-hover',
+        x?.message?.type === 'shortcut:command' &&
+        x?.message?.payload?.command === 'toggleMouseHoverTranslateDirectly',
     )
-    assert.ok(
-      actions.length >= 1,
-      `应转发 toggle-mouse-hover：${JSON.stringify(state.tabMessages)}`,
-    )
+    assert.ok(actions.length >= 1, `应转发 shortcut:command：${JSON.stringify(state.tabMessages)}`)
   })
 
-  it('toggleTranslatePage（真正要翻译的命令）仍然发起整页翻译', async () => {
+  it('toggleTranslatePage 转给内容脚本分发（由页面状态决定翻译/还原）', async () => {
     state.tabMessages.length = 0
     await fireCommand('toggleTranslatePage')
-    assert.ok(
-      pageTranslationCount() >= 1,
-      `应发起 translate:start：${JSON.stringify(state.tabMessages)}`,
+    const dispatched = state.tabMessages.filter(
+      (x: any) =>
+        x?.message?.type === 'shortcut:command' &&
+        x?.message?.payload?.command === 'toggleTranslatePage',
     )
+    assert.ok(
+      dispatched.length >= 1,
+      `应转发 shortcut:command：${JSON.stringify(state.tabMessages)}`,
+    )
+    assert.equal(pageTranslationCount(), 0, 'toggle 不应无脑发起 translate:start')
   })
 
   it('manifest 的每条 command 都被正确派发（白名单不与 manifest 漂移）', async () => {
@@ -756,18 +789,171 @@ describe('快捷键命令分发：未显式处理的命令不得退化成整页�
       ],
       'manifest 的 command 清单应与 DESIGN §13.1 一致（7 条）',
     )
-    // 每条 manifest command 派发后都应有**可见响应**：
-    // 4 条走整页翻译（`translate:start`）、`toggleOnlyTransation` 走模式切换、
-    // `toggleTranslationMask` / `toggleMouseHoverTranslateDirectly` 转发 content。
+    // 每条 manifest command 都应转给内容脚本分发（`shortcut:command`）。
     // ⇒ 任何一条若被当成「未知命令」拒绝，都会被这条断言抓住
     //    （白名单与 manifest 漂移的典型症状）。
     for (const command of declared) {
       state.tabMessages.length = 0
       await fireCommand(command)
+      const dispatched = state.tabMessages.filter(
+        (x: any) =>
+          x?.message?.type === 'shortcut:command' && x?.message?.payload?.command === command,
+      )
       assert.ok(
-        state.tabMessages.length > 0,
-        `manifest 里的 command「${command}」派发后没有任何响应（白名单可能漏了它）`,
+        dispatched.length > 0,
+        `manifest 里的 command「${command}」未转给内容脚本：${JSON.stringify(state.tabMessages)}`,
+      )
+      // 原版 `gO()` → `Ee("content", ...)`（无 `topFrame:true`）⇒
+      // `dispatchMessage` 不带 `frameId` ⇒ 广播给所有帧（与 `translate:start`
+      // 同口径；iframe 内的 content 也要各执行一次）。
+      assert.equal(
+        dispatched.at(-1)?.options,
+        undefined,
+        `command「${command}」应广播给所有帧（不带 frameId）`,
       )
     }
+  })
+})
+
+describe('浏览器快捷键归属判定（原版 wN()/Xue()/$ue()）', () => {
+  async function setShortcuts(shortcuts: Record<string, string>): Promise<void> {
+    const reply = await dispatch({
+      type: 'config:set',
+      payload: { patch: { shortcuts } },
+    })
+    assert.equal(reply.ok, true)
+  }
+
+  async function fireCommand(command: string): Promise<void> {
+    const listener = state.commandListeners[0]
+    assert.ok(listener, 'background 未注册 onCommand 监听器')
+    listener(command)
+    await flush()
+    await new Promise((r) => setTimeout(r, 0))
+  }
+
+  function dispatchedCommands(): string[] {
+    return state.tabMessages
+      .map((x: any) => x?.message)
+      .filter((m: any) => m?.type === 'shortcut:command')
+      .map((m: any) => m.payload?.command)
+  }
+
+  it('浏览器绑定已清空 + 配置录制 manifest 默认键 ⇒ 不派发（交给内容 keydown）', async () => {
+    await setShortcuts({ toggleTranslateTheWholePage: 'Alt+Shift+W' })
+    state.commandShortcuts = { toggleTranslateTheWholePage: '' }
+    state.tabMessages.length = 0
+    await fireCommand('toggleTranslateTheWholePage')
+    assert.deepEqual(dispatchedCommands(), [])
+  })
+
+  it('浏览器实际绑定与配置录制值相同 ⇒ 派发该命令（含等于 manifest 默认键）', async () => {
+    await setShortcuts({ toggleTranslateTheWholePage: 'Alt+Shift+W' })
+    state.commandShortcuts = { toggleTranslateTheWholePage: '⌥⇧W' }
+    state.tabMessages.length = 0
+    await fireCommand('toggleTranslateTheWholePage')
+    assert.deepEqual(dispatchedCommands(), ['toggleTranslateTheWholePage'])
+  })
+
+  it('浏览器绑定改绑到新键而配置仍是旧录制值 ⇒ 忽略浏览器命令', async () => {
+    await setShortcuts({ toggleTranslateTheWholePage: 'Alt+Shift+W' })
+    state.commandShortcuts = { toggleTranslateTheWholePage: 'Alt+Shift+X' }
+    state.tabMessages.length = 0
+    await fireCommand('toggleTranslateTheWholePage')
+    assert.deepEqual(dispatchedCommands(), [])
+
+    // 配置也录制成浏览器的新实际绑定键 ⇒ 命中并派发
+    await setShortcuts({ toggleTranslateTheWholePage: 'Alt+Shift+X' })
+    await fireCommand('toggleTranslateTheWholePage')
+    assert.deepEqual(dispatchedCommands(), ['toggleTranslateTheWholePage'])
+  })
+
+  it('浏览器实际绑定为 manifest 默认键且无配置覆盖 ⇒ 派发该命令（不改写为忽略）', async () => {
+    await setShortcuts({})
+    state.commandShortcuts = {
+      toggleTranslatePage: 'Alt+Shift+A',
+      toggleTranslateTheWholePage: 'Alt+Shift+W',
+    }
+    state.tabMessages.length = 0
+    await fireCommand('toggleTranslateTheWholePage')
+    assert.deepEqual(dispatchedCommands(), ['toggleTranslateTheWholePage'])
+  })
+
+  it('浏览器给无 suggested_key 命令绑键且无配置覆盖 ⇒ 派发该命令', async () => {
+    await setShortcuts({})
+    state.commandShortcuts = { toggleTranslationMask: 'Alt+Shift+M' }
+    state.tabMessages.length = 0
+    await fireCommand('toggleTranslationMask')
+    assert.deepEqual(dispatchedCommands(), ['toggleTranslationMask'])
+  })
+
+  it('浏览器实际绑定与配置录制值不同 ⇒ 忽略浏览器命令（交给内容 keydown）', async () => {
+    await setShortcuts({ toggleTranslationMask: 'Alt+Shift+N' })
+    state.commandShortcuts = { toggleTranslationMask: 'Alt+Shift+M' }
+    state.tabMessages.length = 0
+    await fireCommand('toggleTranslationMask')
+    assert.deepEqual(dispatchedCommands(), [])
+  })
+
+  it('浏览器触发键与另一条录制命令同键 ⇒ 重定向到录制命令', async () => {
+    await setShortcuts({
+      toggleTranslateTheWholePage: 'Alt+Shift+W',
+      toggleTranslationMask: 'Alt+Shift+Y',
+    })
+    state.commandShortcuts = {
+      toggleTranslateTheWholePage: 'Alt+Shift+Y',
+    }
+    state.tabMessages.length = 0
+    await fireCommand('toggleTranslateTheWholePage')
+    assert.deepEqual(dispatchedCommands(), ['toggleTranslationMask'])
+  })
+
+  it('内容脚本 keydown 命中的录制快捷键由 background 广播给所有帧（无 frameId）', async () => {
+    for (const command of [
+      'toggleTranslateTheWholePage',
+      'toggleTranslateTheMainPage',
+      'toggleTranslateToThePageEndImmediately',
+      'toggleOnlyTransation',
+      'toggleTranslationMask',
+      'toggleMouseHoverTranslateDirectly',
+    ]) {
+      state.tabMessages.length = 0
+      const reply = await dispatch(
+        { type: 'shortcut:recorded', payload: { command } },
+        { tab: { id: 7, url: 'https://example.com/page' } },
+      )
+      assert.equal(reply.ok, true)
+      assert.deepEqual(dispatchedCommands(), [command])
+      assert.equal(
+        state.tabMessages[0]?.options,
+        undefined,
+        `command「${command}」应广播给所有帧（不带 frameId）`,
+      )
+    }
+    // 指定翻译服务快捷键：广播 `shortcut:service`（同帧语义，不带 frameId）
+    state.tabMessages.length = 0
+    const serviceReply = await dispatch(
+      { type: 'shortcut:recorded', payload: { serviceId: 'google' } },
+      { tab: { id: 7, url: 'https://example.com/page' } },
+    )
+    assert.equal(serviceReply.ok, true)
+    assert.deepEqual(
+      state.tabMessages.map((x: any) => x?.message),
+      [{ type: 'shortcut:service', payload: { serviceId: 'google' } }],
+    )
+    assert.equal(state.tabMessages[0]?.options, undefined)
+    // 非白名单命令不广播
+    state.tabMessages.length = 0
+    const rejected = await dispatch(
+      { type: 'shortcut:recorded', payload: { command: 'unknown-command' } },
+      { tab: { id: 7, url: 'https://example.com/page' } },
+    )
+    assert.equal(rejected.ok, false)
+    assert.deepEqual(dispatchedCommands(), [])
+  })
+
+  after(async () => {
+    state.commandShortcuts = {}
+    await setShortcuts({})
   })
 })

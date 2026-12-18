@@ -197,14 +197,12 @@ describe('popup 初始化', () => {
     assert.equal(shown(), '微软翻译')
   })
 
-  it('初始页面状态写入可见区，且首次不打断式播报', () => {
-    // 2026-12-06（F-261）：文案由 `renderPageStatus()` 用
-    // `t('ui_dffd2408', String(count))` 写入（HTML 占位为空）。
-    // 中文环境 + count=0 ⇒「已译 0 段」；英文环境 ⇒「0 paragraphs translated」。
-    // 断言**占位符已替换**（不含 `{1}`）而不是写死某语言。
-    const text = byId('page-status-compact').textContent ?? ''
-    assert.ok(text.length > 0, '状态条应被 renderPageStatus 写入')
-    assert.ok(!text.includes('{1}'), '占位符必须被替换')
+  it('footer 只显示版本号（不再有「已译 N 段」），首次不打断式播报', () => {
+    // 2026-12-13：删除「已译 N 段」—— 原版 popup footer 中栏是会员向的隐私入口
+    // （SPEC §3.2 排除项），没有段数状态；用户报告「总是显示已译 0 段，不符合实际」。
+    assert.equal(document.getElementById('page-status-compact'), null)
+    const version = byId('popup-version').textContent ?? ''
+    assert.match(version, /\d+\.\d+\.\d+/, 'footer 应显示版本号')
     assert.equal(byId('page-status-announcer').textContent, '')
   })
 
@@ -234,10 +232,10 @@ describe('五个翻译动作与后台消息等价', () => {
     await flush(6)
     sentTypes.length = 0
     statusQueue = [{ translated: true, mode: 'dual', translatedCount: 3, running: true }]
-    await clickAndFlush('translate')
+    await clickAndFlush('mt-translate-button')
     assert.ok(sentTypes.includes('translate:page'))
     assert.match(byId('status').textContent ?? '', /翻译整页/)
-    assert.equal((byId('translate') as HTMLButtonElement).disabled, false)
+    assert.equal((byId('mt-translate-button') as HTMLButtonElement).disabled, false)
   })
 
   it('翻译到页尾 → translate:page 带 toPageEnd', async () => {
@@ -283,9 +281,9 @@ describe('五个翻译动作与后台消息等价', () => {
       ok: true,
       data: { translated: false, mode: 'dual', translatedCount: 0, running: false },
     }
-    await clickAndFlush('translate')
+    await clickAndFlush('mt-translate-button')
     assert.match(byId('status').textContent ?? '', /引擎不可用/)
-    assert.equal((byId('translate') as HTMLButtonElement).disabled, false)
+    assert.equal((byId('mt-translate-button') as HTMLButtonElement).disabled, false)
     delete overrides['translate:page']
     delete overrides['status:query']
   })
@@ -293,7 +291,7 @@ describe('五个翻译动作与后台消息等价', () => {
   it('打开设置按钮带 #general 打开（v0.0.25：修复自动定位到翻译服务）', async () => {
     state.createdTabs.length = 0
     state.openOptionsPageCalls = 0
-    await clickAndFlush('open-options')
+    await clickAndFlush('mt-open-options')
     // 改为 tabs.create(options.html#general)，保证落到基本设置而非上次的 #services
     const opened = state.createdTabs.find((t) => (t.url ?? '').includes('options.html'))
     assert.ok(opened, '应通过 tabs.create 打开 options')
@@ -327,12 +325,12 @@ describe('配置持久化与状态播报', () => {
       { translated: false, mode: 'dual', translatedCount: 9, running: true },
       { translated: true, mode: 'dual', translatedCount: 12, running: false },
     ]
-    await clickAndFlush('translate')
+    await clickAndFlush('mt-translate-button')
     await clickAndFlush('to-page-end')
     const first = byId('page-status-announcer').textContent
-    await clickAndFlush('translate')
+    await clickAndFlush('mt-translate-button')
     const second = byId('page-status-announcer').textContent
-    await clickAndFlush('translate')
+    await clickAndFlush('mt-translate-button')
     const third = byId('page-status-announcer').textContent
     assert.equal(first, '开始翻译')
     assert.equal(second, '开始翻译', 'running 段数变化不应重新播报')
@@ -343,31 +341,27 @@ describe('配置持久化与状态播报', () => {
     statusQueue = [
       { translated: true, mode: 'dual', translatedCount: 4, running: false, errorCount: 2 },
     ]
-    await clickAndFlush('translate')
+    await clickAndFlush('mt-translate-button')
     // 2026-11-17：可见精简条不显示错误数，错误数只在 sr-only 播报区（ui_1d16ed84）
     assert.match(byId('page-status-announcer').textContent ?? '', /出现 2 个错误/)
   })
 
   it('页面不可翻译 → renderPageStatus(null) 且播报一次', async () => {
     statusQueue = [null]
-    await clickAndFlush('translate')
-    // 2026-11-17：不可翻译时精简条显示 ui_31cb29a4（含「不可翻译」）
-    assert.match(byId('page-status-compact').textContent ?? '', /不可翻译/)
+    await clickAndFlush('mt-translate-button')
+    // 2026-12-13：可见区不再有段数状态，不可翻译只经 sr-only 播报。
     assert.equal(byId('page-status-announcer').textContent, '当前页面不可翻译')
   })
 
-  it('状态 HTML 未变化时不重写 DOM（避免 2s 轮询刷屏）', async () => {
+  it('状态未跃迁时不重复播报（避免 2s 轮询刷屏）', async () => {
     statusQueue = [
       { translated: true, mode: 'dual', translatedCount: 1, running: false },
       { translated: true, mode: 'dual', translatedCount: 2, running: false },
     ]
-    await clickAndFlush('translate')
-    // 2026-11-17：精简条是 span，用 textContent 比较（语义不变：未变化时不重写 DOM）
-    const text = byId('page-status-compact').textContent
-    // 第二次渲染时 translatedCount 变了，必然重写；这里验证状态机不重复播报
+    await clickAndFlush('mt-translate-button')
+    // 2026-12-13：段数不再渲染到可见区 ⇒ 只验证播报区不重复写入。
     const announced = byId('page-status-announcer').textContent
     await clickAndFlush('to-page-end')
-    assert.notEqual(byId('page-status-compact').textContent, text)
     assert.equal(byId('page-status-announcer').textContent, announced)
   })
 
@@ -375,9 +369,9 @@ describe('配置持久化与状态播报', () => {
     // 2026-11-14：主按钮是**双态**（原版口径）⇒ 先确保页面处于「未翻译」，
     // 否则按钮文案是「显示原文」，点击会走还原分支。
     statusQueue = [{ translated: false, mode: 'dual', translatedCount: 0, running: false }]
-    await clickAndFlush('translate')
+    await clickAndFlush('mt-translate-button')
     overrides['translate:page'] = undefined
-    await clickAndFlush('translate')
+    await clickAndFlush('mt-translate-button')
     assert.match(byId('status').textContent ?? '', /后台无响应|undefined|no_response/)
     delete overrides['translate:page']
   })
@@ -400,8 +394,8 @@ describe('「当前页面能不能翻译」的运行时分类（对齐原版 zF(
         contentReady: false,
       },
     }
-    await clickAndFlush('translate')
-    assert.equal((byId('translate') as HTMLButtonElement).disabled, true)
+    await clickAndFlush('mt-translate-button')
+    assert.equal((byId('mt-translate-button') as HTMLButtonElement).disabled, true)
     assert.equal((byId('hover-translate') as HTMLButtonElement).disabled, true)
     assert.equal((byId('selection-translate') as HTMLButtonElement).disabled, true)
   })
@@ -417,19 +411,44 @@ describe('「当前页面能不能翻译」的运行时分类（对齐原版 zF(
         contentReady: false,
       },
     }
-    await clickAndFlush('translate')
-    assert.equal((byId('translate') as HTMLButtonElement).disabled, false)
+    await clickAndFlush('mt-translate-button')
+    assert.equal((byId('mt-translate-button') as HTMLButtonElement).disabled, false)
+  })
+
+  it('切换翻译模式：不等后台返回就关 popup（原版 Bd 发出即关）', async () => {
+    let closed = false
+    const originalClose = (globalThis as { close?: () => void }).close
+    ;(globalThis as { close?: () => void }).close = () => {
+      closed = true
+    }
+    // ⚠️ 先等掉上一个用例遗留的关闭定时器（同为 +100ms），否则会假绿。
+    await new Promise<void>((resolve) => setTimeout(resolve, 300))
+    closed = false
+    // 后台**永远不返回**：旧实现 `await send('toggle:mode')` ⇒ 永不关闭；
+    // 现在先安排关闭、再异步收结果 ⇒ 100ms 后必然关闭。
+    overrides['toggle:mode'] = new Promise(() => {})
+    try {
+      const option = document.querySelector('[data-translation-mode="translation"]') as HTMLElement
+      assert.ok(option, '抽屉里应有「仅译文」选项')
+      option.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+      await new Promise<void>((resolve) => setTimeout(resolve, 180))
+      assert.equal(closed, true, '模式切换后应立刻关闭 popup，不能等后台/页面重渲染返回')
+    } finally {
+      delete overrides['toggle:mode']
+      if (originalClose) (globalThis as { close?: () => void }).close = originalClose
+      else delete (globalThis as { close?: () => void }).close
+    }
   })
 
   it('翻译失败且 content 不可达 ⇒ 提示「请刷新页面」而不是原始错误', async () => {
     // ⚠️ 主按钮是双态：必须先让页面回到「未翻译」，否则点的是「显示原文」。
     setPageTranslated(false)
-    await clickAndFlush('translate')
+    await clickAndFlush('mt-translate-button')
     overrides['translate:page'] = {
       ok: false,
       error: { code: 'content_unreachable', message: '内容脚本未响应：该页面无法注入' },
     }
-    await clickAndFlush('translate')
+    await clickAndFlush('mt-translate-button')
     assert.match(byId('status').textContent ?? '', /刷新页面/)
     delete overrides['translate:page']
   })

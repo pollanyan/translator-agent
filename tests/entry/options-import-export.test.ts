@@ -2,16 +2,14 @@
  * 设置页「导入 / 导出 / 重置」与通用设置**成功路径**的单测
  * （`src/ui/options/index.ts`）。
  *
- * 已有的 `options-entry-branches.test.ts` 覆盖了这些函数的**失败分支**
- * （`config:set` 抛错 / 返回 undefined）；这里补**成功分支**与外层副作用：
- * - `exportConfig()`：JSON 结构、`ieExportTerms` 勾掉时剔除 `glossaries`、
- *   文件名时间戳、`ieFile` 与状态文案；
- * - `importConfig()`：合法导入 / JSON 坏格式 / 缺 `config` 字段 /
- *   `customProviders` 脏数据整体拒绝（F-314）/ `aiCommonSettings` 脏数据拒绝（F-315）；
- * - `resetConfig()`：`confirm` 拒绝时不发请求、确认后 `config:reset` 成功/失败；
- * - `setIeStatus()` 的显隐语义。
- *
- * 原版对照：`options/entry.js` 的导入导出段（`importExport.*` 文案键）。
+ * 原版 v1.36.5 的行为基线（D-219）：
+ * - 导出：扁平完整配置（移除内部 `deletedAlwaysTranslatedUrls`），可选 `terms`；
+ *   文件名 `translator-agent-config[-with-terms]-YYYY-M-D_H-M-S.json`；
+ *   成功给 `配置备份已生成` toast；
+ * - 导入：根必须是普通对象、深度 ≤32、拒绝危险字段、校验 `terms` 结构；
+ *   `importConfirm` 确认 → 有 terms 再 `importTermsConfirm` → replace 写入配置；
+ *   失败统一 `导入失败: <原因>`；
+ * - 重置：确认后 `config:reset`，成功给 `重置所有设置成功` toast。
  */
 
 import assert from 'node:assert/strict'
@@ -51,10 +49,12 @@ function respond(message: unknown): unknown {
   }
   switch (msg.type) {
     case 'config:get':
-      return { ok: true, data: { value: parseUserSettings({}).settings } }
-    case 'config:set':
-      storedConfig = { ...storedConfig, ...(msg.payload?.patch as Record<string, unknown>) }
+      return { ok: true, data: { value: parseUserSettings(storedConfig).settings } }
+    case 'config:set': {
+      const patch = (msg.payload?.patch ?? {}) as Record<string, unknown>
+      storedConfig = msg.payload?.replace === true ? { ...patch } : { ...storedConfig, ...patch }
       return { ok: true, data: { value: storedConfig } }
+    }
     case 'config:reset':
       storedConfig = {}
       return { ok: true, data: { value: {} } }
@@ -96,7 +96,7 @@ before(async () => {
   dom = installDom('options.html')
   // ⚠️ `installDom()` 没有把 jsdom 的 `FileReader` / `Blob` 装到全局，而
   // `importConfig()` 里的 `readTextFile()` 用的是**裸 `FileReader`**
-  // ⇒ 缺它会抛 ReferenceError，被 catch 成「配置格式错误」（实测）。
+  // ⇒ 缺它会抛 ReferenceError，被 catch 成导入失败。
   ;(globalThis as Record<string, unknown>).FileReader = dom.window.FileReader
   ;(globalThis as Record<string, unknown>).File = dom.window.File
   await import('../../src/ui/options/index.ts')
@@ -117,6 +117,8 @@ async function clickAndFlush(id: string): Promise<void> {
   await flush(10)
 }
 
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
 /** 造一个 `File`（jsdom 的 FileReader 需要真实的 Blob 内容）。 */
 function makeFile(text: string, name = 'conf.json'): File {
   return new dom.window.File([text], name, { type: 'application/json' })
@@ -127,10 +129,10 @@ async function chooseImportFile(file: File): Promise<void> {
   const input = byId('ie-import-file') as HTMLInputElement
   Object.defineProperty(input, 'files', { value: [file], configurable: true })
   input.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
-  // ⚠️ `readTextFile()` 用 `FileReader`（异步，走 jsdom 的 event loop）
-  // ⇒ `flush(n)` 的微任务轮数不够，必须等真实宏任务。
-  for (let i = 0; i < 8; i += 1) {
-    await new Promise((r) => setTimeout(r, 20))
+  // `readTextFile()` 用 `FileReader`（异步，走 jsdom 的 event loop）
+  // + 原版解析前 setTimeout 0 ⇒ 等真实宏任务。
+  for (let i = 0; i < 10; i += 1) {
+    await sleep(20)
     await flush(4)
   }
 }
@@ -138,52 +140,105 @@ async function chooseImportFile(file: File): Promise<void> {
 const statusText = () => (byId('ie-status').textContent ?? '').trim()
 const statusHidden = () => byId('ie-status').hidden
 
-describe('exportConfig（导出配置）', () => {
-  it('导出的 JSON 含 format / version / config / customProviders / aiCommonSettings', async () => {
-    setStored({
-      config: { targetLanguage: 'zh-CN', translationMode: 'dual' },
-      providers: [{ providerId: 'acme', displayName: 'Acme' }],
-      aiCommon: { enableAIContext: true },
-    })
+/** 读取当前可见 toast 文案（不自动清理）。 */
+function visibleToastText(): string {
+  return (document.querySelector('.notie-container .notie-textbox-inner')?.textContent ?? '').trim()
+}
 
-    // 拦截 <a>.click()（jsdom 里点 <a download> 会导航失败，只需看 href/download）
-    const created: HTMLAnchorElement[] = []
-    const origCreate = dom.window.document.createElement.bind(dom.window.document)
-    dom.window.document.createElement = ((tag: string) => {
-      const el = origCreate(tag)
-      if (tag === 'a') {
-        created.push(el as HTMLAnchorElement)
-        ;(el as HTMLAnchorElement).click = () => {}
-      }
-      return el
-    }) as typeof dom.window.document.createElement
-    try {
-      await clickAndFlush('ie-export')
-    } finally {
-      dom.window.document.createElement = origCreate as typeof dom.window.document.createElement
+/** 关闭当前及排队中的 toast，避免用例之间互相阻塞。 */
+async function dismissToasts(): Promise<void> {
+  for (let i = 0; i < 8; i += 1) {
+    const current = document.querySelector<HTMLElement>('.notie-container')
+    if (!current) break
+    await sleep(10)
+    current.click()
+    await sleep(340)
+  }
+}
+
+function stubConfirm(answers: boolean[] = [true]): () => void {
+  const orig = dom.window.confirm
+  let index = 0
+  dom.window.confirm = () => answers[Math.min(index++, answers.length - 1)] ?? false
+  return () => {
+    dom.window.confirm = orig
+  }
+}
+
+/** 触发导出并捕获下载的文件名与 JSON 文本。 */
+async function captureExport(): Promise<{ download: string; json: Record<string, unknown> }> {
+  const blobs: string[] = []
+  const created: HTMLAnchorElement[] = []
+  const origBlob = globalThis.Blob
+  class CapturingBlob extends origBlob {
+    constructor(parts: BlobPart[], options?: BlobPropertyBag) {
+      super(parts, options)
+      blobs.push(parts.map((p) => String(p)).join(''))
     }
-    assert.ok(created.length > 0, '应创建下载用的 <a>')
-    const anchor = created[created.length - 1]
-    assert.match(anchor.download, /^translator-agent-config-\d{8}\.json$/, '文件名应带日期戳')
-  })
+  }
+  ;(globalThis as Record<string, unknown>).Blob = CapturingBlob
+  const origCreate = dom.window.document.createElement.bind(dom.window.document)
+  dom.window.document.createElement = ((tag: string) => {
+    const el = origCreate(tag)
+    if (tag === 'a') {
+      created.push(el as HTMLAnchorElement)
+      ;(el as HTMLAnchorElement).click = () => {}
+    }
+    return el
+  }) as typeof dom.window.document.createElement
+  try {
+    await clickAndFlush('ie-export')
+  } finally {
+    dom.window.document.createElement = origCreate as typeof dom.window.document.createElement
+    ;(globalThis as Record<string, unknown>).Blob = origBlob
+  }
+  assert.ok(created.length > 0, '应创建下载用的 <a>')
+  const anchor = created[created.length - 1]
+  return {
+    download: anchor.download,
+    json: JSON.parse(blobs[blobs.length - 1]) as Record<string, unknown>,
+  }
+}
 
-  it('取消勾选「包含术语库」⇒ 导出内容剔除 glossaries', async () => {
+describe('exportConfig（导出配置）', () => {
+  it('导出扁平配置 + customProviders / aiCommonSettings，文件名带原版时间格式', async () => {
+    await dismissToasts()
     setStored({
       config: {
         targetLanguage: 'zh-CN',
+        translationMode: 'dual',
+        deletedAlwaysTranslatedUrls: ['x'],
+      },
+      providers: [{ providerId: 'acme', displayName: 'Acme' }],
+      aiCommon: { enableAIContext: true },
+    })
+    const { download, json } = await captureExport()
+    assert.match(
+      download,
+      /^translator-agent-config-\d{4}-\d{1,2}-\d{1,2}_\d{1,2}-\d{1,2}-\d{1,2}\.json$/,
+      '文件名应带原版时间格式（品牌前缀按项目品牌）',
+    )
+    assert.equal(json.targetLanguage, 'zh-CN')
+    assert.equal(json.translationMode, 'dual')
+    assert.equal(json.deletedAlwaysTranslatedUrls, undefined, '内部字段不应导出')
+    assert.equal(json.config, undefined, '不再使用旧 wrapper 结构')
+    assert.deepEqual(json.customProviders, [{ providerId: 'acme', displayName: 'Acme' }])
+    assert.deepEqual(json.aiCommonSettings, { enableAIContext: true })
+    assert.equal(json.terms, undefined, '没有术语库时不写 terms')
+    assert.equal(statusHidden(), true, '成功后状态行清空')
+    assert.equal(visibleToastText(), '配置备份已生成')
+  })
+
+  it('取消勾选「包含术语库」⇒ 剔除 glossaries/generalRule.glossaries/termLibraries 与 terms', async () => {
+    await dismissToasts()
+    setStored({
+      config: {
+        targetLanguage: 'zh-CN',
+        termLibraries: [{ id: 'default', name: '默认' }],
         glossaries: [{ name: 'g', entries: [] }],
         generalRule: { glossaries: [{ name: 'x' }], other: 1 },
       },
     })
-    const blobs: string[] = []
-    const origBlob = globalThis.Blob
-    class CapturingBlob extends origBlob {
-      constructor(parts: BlobPart[], options?: BlobPropertyBag) {
-        super(parts, options)
-        blobs.push(parts.map((p) => String(p)).join(''))
-      }
-    }
-    ;(globalThis as Record<string, unknown>).Blob = CapturingBlob
     const origCreate = dom.window.document.createElement.bind(dom.window.document)
     dom.window.document.createElement = ((tag: string) => {
       const el = origCreate(tag)
@@ -192,128 +247,246 @@ describe('exportConfig（导出配置）', () => {
     }) as typeof dom.window.document.createElement
     try {
       ;(byId('ie-export-terms') as HTMLInputElement).checked = false
-      await clickAndFlush('ie-export')
+      const { json } = await captureExport()
+      assert.equal(json.glossaries, undefined, '顶层 glossaries 应被剔除')
+      const rule = json.generalRule as { glossaries?: unknown; other?: number } | undefined
+      assert.ok(
+        rule?.glossaries === undefined || Array.isArray(rule?.glossaries),
+        'generalRule.glossaries 不应保留原值',
+      )
+      assert.equal(rule?.other, 1, '其它字段应保留')
+      assert.equal(json.termLibraries, undefined, 'termLibraries 不应残留')
+      assert.equal(json.terms, undefined)
     } finally {
       dom.window.document.createElement = origCreate as typeof dom.window.document.createElement
-      ;(globalThis as Record<string, unknown>).Blob = origBlob
-      // ⚠️ 必须复位：否则这个用例把开关留在「未勾选」，**污染后面的用例**
-      //   （原版默认是勾选 ⇒ 后续断言默认态会假失败）。
       ;(byId('ie-export-terms') as HTMLInputElement).checked = true
     }
-    const json = JSON.parse(blobs[0]) as {
-      config: { glossaries?: unknown; generalRule?: { glossaries?: unknown; other?: number } }
-    }
-    assert.equal(json.config.glossaries, undefined, '顶层 glossaries 应被剔除')
-    // 源码只在 `generalRule` 存在时把它的 `glossaries` 置空；
-    // 若原对象没有该键，结果就是 `[]`（被显式写入）或保持 undefined。
-    assert.ok(
-      json.config.generalRule?.glossaries === undefined ||
-        Array.isArray(json.config.generalRule?.glossaries),
-      'generalRule.glossaries 不应保留原值',
-    )
-    assert.equal(json.config.generalRule?.other, 1, '其它字段应保留')
   })
 
-  it('导出成功后状态文案可见（⚠️ 原版导出行**没有**文本框）', async () => {
-    const origCreate = dom.window.document.createElement.bind(dom.window.document)
-    dom.window.document.createElement = ((tag: string) => {
-      const el = origCreate(tag)
-      if (tag === 'a') (el as HTMLAnchorElement).click = () => {}
-      return el
-    }) as typeof dom.window.document.createElement
-    try {
-      await clickAndFlush('ie-export')
-    } finally {
-      dom.window.document.createElement = origCreate as typeof dom.window.document.createElement
-    }
-    assert.equal(statusHidden(), false, '状态应可见')
-    assert.match(statusText(), /导出|成功/i)
-    // ⚠️ 原版导出行内**只有按钮**（`options_v2.js` @4182611）⇒ 我方不该有
-    // 一个写文件名的文本框（那是 2026-12-12 之前自造的、多余的控件）。
+  it('勾选「包含术语库」⇒ 写出原版 terms 结构（version/data/exportedAt）', async () => {
+    await dismissToasts()
+    setStored({
+      config: {
+        targetLanguage: 'zh-CN',
+        termLibraries: [
+          {
+            id: 'custom-a',
+            name: '我的术语',
+            author: 'self',
+            glossaries: [{ k: 'AI', v: '人工智能' }],
+            active: true,
+          },
+        ],
+      },
+    })
+    const { download, json } = await captureExport()
+    assert.match(download, /^translator-agent-config-with-terms-/)
+    const terms = json.terms as { version: number; exportedAt: string; data: unknown[] }
+    assert.equal(terms.version, 1)
+    assert.equal(typeof terms.exportedAt, 'string')
+    assert.ok(Array.isArray(terms.data))
+    assert.equal((terms.data[0] as { id: string }).id, 'custom-a')
+    assert.equal(json.termLibraries, undefined, '术语库统一走 terms 字段')
+  })
+
+  it('导出成功后状态行被清空且原版没有文件名文本框', () => {
+    assert.equal(statusHidden(), true)
     assert.equal(byId('ie-file'), null, '原版没有导出文件名文本框，不应保留')
   })
 })
 
 describe('importConfig（导入配置）', () => {
-  it('合法文件 ⇒ config:set 成功，状态显示导入成功', async () => {
-    await chooseImportFile(
-      makeFile(JSON.stringify({ config: { targetLanguage: 'ja' }, format: 'x', version: 1 })),
-    )
-    assert.equal(statusHidden(), false)
-    assert.match(statusText(), /导入|成功/i)
-    const setCall = sentMessages.filter((m) => m.type === 'config:set').pop()
+  it('合法扁平配置 ⇒ 发 replace 写配置 + 确认弹窗 + 成功 toast', async () => {
+    await dismissToasts()
+    const restoreConfirm = stubConfirm([true])
+    try {
+      await chooseImportFile(makeFile(JSON.stringify({ targetLanguage: 'ja' })))
+    } finally {
+      restoreConfirm()
+    }
+    const setCalls = sentMessages.filter((m) => m.type === 'config:set')
+    const setCall = setCalls[setCalls.length - 1]
+    assert.equal(setCall?.payload?.replace, true, '导入应按 replace 语义写入')
     assert.equal((setCall?.payload?.patch as { targetLanguage?: string })?.targetLanguage, 'ja')
+    assert.equal(statusHidden(), true)
+    assert.equal(visibleToastText(), '成功导入配置')
   })
 
-  it('JSON 坏格式 ⇒ 报格式错误，不发 config:set', async () => {
+  it('confirm 拒绝 ⇒ 不发 config:set', async () => {
+    await dismissToasts()
+    const before = sentMessages.filter((m) => m.type === 'config:set').length
+    const restoreConfirm = stubConfirm([false])
+    try {
+      await chooseImportFile(makeFile(JSON.stringify({ targetLanguage: 'ja' })))
+    } finally {
+      restoreConfirm()
+    }
+    assert.equal(sentMessages.filter((m) => m.type === 'config:set').length, before)
+    assert.equal(statusHidden(), true, '取消后状态行清空')
+  })
+
+  it('JSON 坏格式 ⇒ 导入失败: 原因，不发 config:set', async () => {
     const before = sentMessages.filter((m) => m.type === 'config:set').length
     await chooseImportFile(makeFile('{ not json'))
     assert.equal(statusHidden(), false)
-    assert.match(statusText(), /格式|失败|错误/i)
-    assert.equal(
-      sentMessages.filter((m) => m.type === 'config:set').length,
-      before,
-      '坏格式不应发 config:set',
-    )
-  })
-
-  it('缺 config 字段 ⇒ 同样报格式错误', async () => {
-    const before = sentMessages.filter((m) => m.type === 'config:set').length
-    await chooseImportFile(makeFile(JSON.stringify({ format: 'x' })))
-    assert.match(statusText(), /格式|失败|错误/i)
+    assert.match(statusText(), /^导入失败:/)
     assert.equal(sentMessages.filter((m) => m.type === 'config:set').length, before)
   })
 
-  it('顶层不是对象（数组）⇒ 报格式错误', async () => {
+  it('顶层不是普通对象（数组）⇒ 导入失败: 配置文件根节点必须是对象', async () => {
     await chooseImportFile(makeFile('[1,2,3]'))
-    assert.match(statusText(), /格式|失败|错误/i)
+    assert.match(statusText(), /^导入失败: 配置文件根节点必须是对象/)
   })
 
-  it('customProviders 含脏数据 ⇒ 整体拒绝并说明原因（F-314）', async () => {
-    setStored({ providers: [{ providerId: 'good' }] })
+  it('嵌套超过 32 层 ⇒ 导入失败: 配置嵌套层级过深', async () => {
+    let value: Record<string, unknown> = { leaf: 1 }
+    for (let i = 0; i < 33; i += 1) value = { nested: value }
+    await chooseImportFile(makeFile(JSON.stringify(value)))
+    assert.match(statusText(), /^导入失败: 配置嵌套层级过深/)
+  })
+
+  it('包含危险字段（constructor/prototype）⇒ 导入失败: 配置包含危险字段', async () => {
+    await chooseImportFile(makeFile(JSON.stringify({ constructor: { prototype: {} } })))
+    assert.match(statusText(), /^导入失败: 配置包含危险字段：constructor/)
+  })
+
+  it('terms 结构非法 ⇒ 导入失败: 术语库格式无效', async () => {
+    await chooseImportFile(
+      makeFile(JSON.stringify({ targetLanguage: 'ja', terms: { version: 1 } })),
+    )
+    assert.match(statusText(), /^导入失败: 术语库格式无效/)
+  })
+
+  it('terms.exportedAt 非字符串 ⇒ 导入失败: 术语库导出时间格式无效', async () => {
     await chooseImportFile(
       makeFile(
-        JSON.stringify({
-          config: { targetLanguage: 'ja' },
-          // providerId 含空白 ⇒ 非法（放开命名限制后仍不允许空白）
-          customProviders: [
-            {
-              providerId: 'bad id',
-              apiUrl: 'https://x.example/v1',
-              apiProtocol: 'openai-chat-completions',
-            },
-          ],
-        }),
+        JSON.stringify({ targetLanguage: 'ja', terms: { version: 1, data: [], exportedAt: 123 } }),
       ),
     )
-    assert.match(statusText(), /自定义提供商/)
+    assert.match(statusText(), /^导入失败: 术语库导出时间格式无效/)
+  })
+
+  it('含 terms 时第二次确认拒绝 ⇒ 只替换配置、不写术语库，toast 成功导入配置', async () => {
+    await dismissToasts()
+    setStored({ config: {} })
+    const beforeTermsPatch = storedConfig.termLibraries
+    const restoreConfirm = stubConfirm([true, false])
+    try {
+      await chooseImportFile(
+        makeFile(
+          JSON.stringify({
+            targetLanguage: 'ja',
+            terms: {
+              version: 1,
+              data: [{ id: 'custom-a', name: 'X', glossaries: [{ k: 'A', v: 'B' }] }],
+            },
+          }),
+        ),
+      )
+    } finally {
+      restoreConfirm()
+    }
+    assert.equal(storedConfig.targetLanguage, 'ja')
+    assert.deepEqual(storedConfig.termLibraries, beforeTermsPatch)
+    assert.equal(visibleToastText(), '成功导入配置')
+  })
+
+  it('含 terms 并确认 ⇒ 合并术语库到 termLibraries / glossaries / enableMachineTranslateTerms', async () => {
+    await dismissToasts()
+    setStored({ config: {} })
+    const restoreConfirm = stubConfirm([true, true])
+    try {
+      await chooseImportFile(
+        makeFile(
+          JSON.stringify({
+            targetLanguage: 'ja',
+            terms: {
+              version: 1,
+              data: [
+                {
+                  id: 'custom-a',
+                  name: 'X',
+                  glossaries: [{ k: 'A', v: 'B' }],
+                },
+              ],
+            },
+          }),
+        ),
+      )
+    } finally {
+      restoreConfirm()
+    }
+    const libraries = storedConfig.termLibraries as
+      { id: string; active?: boolean; glossaries: { k: string; v: string }[] }[] | undefined
+    assert.ok(
+      libraries?.some((library) => library.id === 'custom-a'),
+      '应写入新术语库',
+    )
+    const custom = libraries!.find((library) => library.id === 'custom-a')!
+    assert.equal(custom.active, true)
+    assert.deepEqual(custom.glossaries, [{ k: 'A', v: 'B' }])
+    assert.equal(storedConfig.enableMachineTranslateTerms, true)
+    assert.equal(visibleToastText(), '导入成功')
+  })
+
+  it('customProviders 含脏数据 ⇒ 整体拒绝并说明原因，且不发 config:set（F-314）', async () => {
+    const before = sentMessages.filter((m) => m.type === 'config:set').length
+    setStored({
+      config: { targetLanguage: 'zh-CN' },
+      providers: [{ providerId: 'good' }],
+    })
+    const restoreConfirm = stubConfirm([true])
+    try {
+      await chooseImportFile(
+        makeFile(
+          JSON.stringify({
+            targetLanguage: 'ja',
+            customProviders: [
+              {
+                providerId: 'bad id',
+                apiUrl: 'https://x.example/v1',
+                apiProtocol: 'openai-chat-completions',
+              },
+            ],
+          }),
+        ),
+      )
+    } finally {
+      restoreConfirm()
+    }
+    assert.match(statusText(), /^导入失败: 自定义提供商/)
+    assert.equal(sentMessages.filter((m) => m.type === 'config:set').length, before)
     assert.deepEqual(storedProviders, [{ providerId: 'good' }], '已有 provider 不应被清掉')
   })
 
-  it('aiCommonSettings 非法 ⇒ 整体拒绝并说明原因（F-315）', async () => {
-    await chooseImportFile(
-      makeFile(
-        JSON.stringify({
-          config: { targetLanguage: 'ja' },
-          // `limit` 有 `> 0` 约束 ⇒ 负数必然校验失败（`enableAiContext` 是
-          // 宽松字段，写错类型也能过，用它测不出来）。
-          aiCommonSettings: { limit: -1 },
-        }),
-      ),
-    )
-    assert.match(statusText(), /AI 通用设置/)
+  it('aiCommonSettings 非法 ⇒ 整体拒绝并说明原因，且不发 config:set（F-315）', async () => {
+    const before = sentMessages.filter((m) => m.type === 'config:set').length
+    const restoreConfirm = stubConfirm([true])
+    try {
+      await chooseImportFile(
+        makeFile(
+          JSON.stringify({
+            targetLanguage: 'ja',
+            aiCommonSettings: { limit: -1 },
+          }),
+        ),
+      )
+    } finally {
+      restoreConfirm()
+    }
+    assert.match(statusText(), /^导入失败: AI 通用设置/)
+    assert.equal(sentMessages.filter((m) => m.type === 'config:set').length, before)
   })
 })
 
 describe('resetConfig（重置配置）', () => {
   it('confirm 拒绝 ⇒ 不发 config:reset', async () => {
-    const origConfirm = dom.window.confirm
-    dom.window.confirm = () => false
+    const restoreConfirm = stubConfirm([false])
     const before = sentMessages.filter((m) => m.type === 'config:reset').length
     try {
       await clickAndFlush('ie-reset')
     } finally {
-      dom.window.confirm = origConfirm
+      restoreConfirm()
     }
     assert.equal(
       sentMessages.filter((m) => m.type === 'config:reset').length,
@@ -322,50 +495,39 @@ describe('resetConfig（重置配置）', () => {
     )
   })
 
-  it('confirm 通过 + 后台成功 ⇒ 状态显示已重置', async () => {
-    const origConfirm = dom.window.confirm
-    dom.window.confirm = () => true
+  it('confirm 通过 + 后台成功 ⇒ 发 config:reset + 成功 toast', async () => {
+    await dismissToasts()
+    const restoreConfirm = stubConfirm([true])
     try {
       await clickAndFlush('ie-reset')
+      await sleep(70)
     } finally {
-      dom.window.confirm = origConfirm
+      restoreConfirm()
     }
     assert.ok(
       sentMessages.some((m) => m.type === 'config:reset'),
       '应发 config:reset',
     )
-    // ⚠️ 重置成功后会 `await loadGeneral()`，它把状态改写成「已保存」
-    // ⇒ 这里只能断言**请求确实发出**（状态文案被后续合法覆盖）。
+    assert.equal(statusHidden(), true)
+    assert.equal(visibleToastText(), '重置所有设置成功')
   })
 
-  it('config:reset 失败 ⇒ 状态显示失败文案', async () => {
+  it('config:reset 失败 ⇒ 状态显示 `重置设置: 原因`', async () => {
     responses['config:reset'] = { ok: false, error: { code: 'x', message: '重置失败' } }
-    const origConfirm = dom.window.confirm
-    dom.window.confirm = () => true
+    const restoreConfirm = stubConfirm([true])
     try {
       await clickAndFlush('ie-reset')
     } finally {
-      dom.window.confirm = origConfirm
+      restoreConfirm()
       delete responses['config:reset']
     }
     assert.equal(statusHidden(), false)
-    assert.ok(statusText().length > 0, '失败时应显示文案')
+    assert.match(statusText(), /^重置设置: 重置失败/)
   })
 })
 
 /**
  * ⚠️ 2026-12-12（F-364）：「导入 / 导出」两行的 **DOM 结构**对齐原版。
- *
- * 原版证据（`options_v2.js` v1.35.4）：
- * - 隐藏的文件输入是 `.settings-v2-form-section` 的**兄弟节点**（在卡片**外面**）：
- *   `c("input",{ref:r,type:"file",accept:"text/plain,application/json,.json",hidden:!0,onChange:ae})`
- *   （@4182228）
- * - 两行**行内只有按钮**（`Xr` 行组件 @4164004 的 `children` 只有那个按钮）：
- *   导出行 @4182611：`children:c(He,{type:"button",class:"settings-v2-form-action",onClick:()=>{...;me()}})`
- *   导入行 @4182765：`children:c(He,{...,onClick:()=>{...;r.current?.click()}})`
- *
- * ⇒ 此前我方在**行内**放了一个可见的原生 `<input type="file">`（真机实测 **295px**）
- * + 一个原版根本没有的 readonly 文本框（**170px**）⇒ 双重多余（用户截图红框）。
  */
 describe('导入 / 导出行 DOM 结构（原版对齐，F-364）', () => {
   const row = (target: string) =>
@@ -392,7 +554,6 @@ describe('导入 / 导出行 DOM 结构（原版对齐，F-364）', () => {
     assert.equal(input.type, 'file')
     assert.equal(input.hidden, true, '原版是 hidden 输入，不可见')
     assert.match(input.accept, /json/)
-    // ⚠️ 必须在**卡片外面**（原版是 section 的兄弟节点）
     const card = document.querySelector('.settings-v2-import-export-card') as HTMLElement
     assert.ok(card, '导入导出卡片应存在')
     assert.equal(card.contains(input), false, '文件输入应是卡片的兄弟节点，不在卡片内')
@@ -413,7 +574,7 @@ describe('导入 / 导出行 DOM 结构（原版对齐，F-364）', () => {
     assert.equal(clicked, 1, '按钮应转发 click 给隐藏的文件输入')
   })
 
-  it('「导出时包含术语库」开关**默认开启**且文案为「导出时包含术语库」（原版 exportIncludesTerms）', () => {
+  it('「导出时包含术语库」开关**默认开启**且文案为「导出时包含术语库」', () => {
     const sw = document.getElementById('ie-export-terms') as HTMLInputElement
     assert.ok(sw, '#ie-export-terms 应存在')
     assert.equal(sw.checked, true, '原版 useState 初始值是 true')

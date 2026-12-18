@@ -103,6 +103,12 @@ export const ORIGINAL_SEARCH_REGISTRY: readonly OriginalSearchEntry[] = [
     label: '原译文排序',
   },
   {
+    id: 'advanced.translation-line-break',
+    route: 'general',
+    labelKey: 'translationLineBreakSettingTitle',
+    label: '译文换行设置',
+  },
+  {
     id: 'advanced.same-language-style',
     route: 'general',
     labelKey: 'settingsV2.webpage.sameLangTranslationThemeTitle',
@@ -567,7 +573,7 @@ export const ORIGINAL_SEARCH_REGISTRY: readonly OriginalSearchEntry[] = [
     id: 'shortcuts.page-subtitle',
     route: 'shortcuts',
     labelKey: 'settingsV2.shortcuts.pageSubtitle',
-    label: '页面与字幕',
+    label: '页面翻译',
   },
   {
     id: 'shortcuts.command.toggleTranslateTheWholePage',

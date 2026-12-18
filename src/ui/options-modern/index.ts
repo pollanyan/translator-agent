@@ -37,6 +37,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg'
 // 但 `shared/constants.ts` 是纯常量 ⇒ 可安全引入。
 import { STORAGE_KEYS } from '../../shared/constants.ts'
 import { applyI18n, loadUiLocale, t } from '../i18n.ts'
+import { enhanceServiceSelect } from '../components/service-select.ts'
 import { createSettingsSelect } from '../components/settings-select.ts'
 import {
   buildGeneralSections,
@@ -244,10 +245,13 @@ function createEl<K extends keyof HTMLElementTagNameMap>(
 }
 
 /**
- * 品牌图标（2026-11-27 品牌定稿）：竹简 + 翻页箭头。
+ * 品牌图标（2026-11-27 品牌定稿；2026-12-16 Logo 重设计 v3 定稿）。
  *
- * 与 `public/icons/icon.svg` 同源（设置页侧栏不能直接引 PNG ⇒ 画一份内联 SVG，
- * 两者的图形一致）。
+ * 沿用 Google Translate 折叠纸张构图：左页右缘外斜 + 右下角向下翻折三角折角，
+ * 右页圆角卡错位且左下沿折角裁切；左侧旧化竹黄/褐棕竹简（5 条简牍 + 2 道麻绳，
+ * 白 A），右侧宣纸（帘纹/纤维，Google 官方字形 文 #52606e），文上方双重四角星
+ * （大星红空心=太阳、小星蓝实心=地球）。内联图形与 icon.svg / icon-16.svg
+ * （两者内容完全一致）同几何、同主色，仅按 22px 侧栏尺寸做扁平简化。
  */
 function brandMarkIcon(): SVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg')
@@ -257,66 +261,132 @@ function brandMarkIcon(): SVGElement {
   svg.setAttribute('aria-hidden', 'true')
   svg.classList.add('settings-v2-brand-icon')
 
-  const rect = (
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    radius: number,
-    fill: string,
-  ): void => {
-    const node = document.createElementNS(SVG_NS, 'rect')
-    node.setAttribute('x', String(x))
-    node.setAttribute('y', String(y))
-    node.setAttribute('width', String(width))
-    node.setAttribute('height', String(height))
-    node.setAttribute('rx', String(radius))
-    node.setAttribute('fill', fill)
+  const add = (tag: 'rect' | 'path' | 'circle', attrs: Record<string, string | number>): void => {
+    const node = document.createElementNS(SVG_NS, tag)
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v))
     svg.appendChild(node)
   }
 
-  // 圆角底 + 竹简 + 编绳 + 刻痕 + 󰁨 印章 + 翻页箭头（与 icon.svg 逐条一致）
-  rect(0, 0, 512, 512, 96, '#ec4c8c')
-  for (const x of [52, 114, 176]) rect(x, 180, 42, 152, 11, '#fff')
-  rect(43, 226, 185, 18, 9, '#ec4c8c')
-  rect(43, 269, 185, 18, 9, '#ec4c8c')
-  for (const x of [63, 125, 187]) {
-    rect(x, 253, 20, 8, 4, '#ec4c8c')
-    rect(x, 296, 20, 8, 4, '#ec4c8c')
-  }
-
-  // 仙女棒 󰁨（MesloLGS NF `auto-fix.1` U+F0068 的真实矢量轮廓，2026-11-29 用户定稿）：
-  // 斜杆自右上向左下 + 棒头菱形 + 棒尖的大四角星芒 + 两颗小四角星芒。
-  // ⚠️ U+F0068 在 Material Symbols（4410 字形）与 legacy Material Icons（2226 字形）
-  //   的 cmap 里都不存在 ⇒ 之前那版「圆角方框 + X」是字体 fallback 假形，已弃用。
-  //   详见 `public/icons/icon.svg` 的注释。
-  for (const d of [
-    // 斜杆：棒身（右上 → 左下）
-    'M407.5 177.6 L427.6 157.5 Q430.6 155 430.6 151.3 Q430.6 147.6 427.6 144.7 L325.7 42.9 Q322.9 40 319.1 40 Q315.4 40 313 42.9 L292.9 63 Q290 65.4 290 69.1 Q290 72.9 292.9 75.7 L394.7 177.6 Q397.7 180.4 401.4 180.4 Q405 180.4 407.5 177.6 Z',
-    // 棒头菱形
-    'M398.4 129.5 L419.8 150.9 L400.9 169.8 L379.5 148.4 Z',
-    // 大星芒：棒尖（右下）
-    'M347.1 192.8 L325.4 180.4 L337.7 202.2 L325.4 224 L347.1 211.7 L368.8 224 L356.5 202.2 L368.8 180.4 Z',
-    // 小星芒：右上
-    'M452.2 106.5 L474 118.8 L461.7 97 L474 75.4 L452.2 87.7 L430.6 75.4 L442.9 97 L430.6 118.8 Z',
-    // 小星芒：右下
-    'M474 224 L461.7 202.2 L474 180.4 L452.2 192.8 L430.6 180.4 L442.9 202.2 L430.6 224 L452.2 211.7 Z',
-  ]) {
-    const shape = document.createElementNS(SVG_NS, 'path')
-    shape.setAttribute('d', d)
-    shape.setAttribute('fill', '#fff')
-    svg.appendChild(shape)
-  }
-
-  const page = document.createElementNS(SVG_NS, 'path')
-  page.setAttribute('d', 'M300 300 L300 372 L392 372 L392 336.8 Z')
-  page.setAttribute('fill', '#fff')
-  svg.appendChild(page)
-
-  const arrow = document.createElementNS(SVG_NS, 'path')
-  arrow.setAttribute('d', 'M292 386 L342 386 L342 362 L442 405 L342 448 L342 424 L292 424 Z')
-  arrow.setAttribute('fill', '#fff')
-  svg.appendChild(arrow)
+  add('path', {
+    d: 'M 274 118 H 440 Q 482 118 482 160 V 416 Q 482 458 440 458 H 266 L 236 380 V 156 Q 236 118 274 118 Z',
+    fill: '#f9f0de',
+    stroke: '#ddc29b',
+    'stroke-width': 10,
+  })
+  add('path', {
+    d: 'M 242 176 H 474',
+    fill: 'none',
+    stroke: '#d8c4a2',
+    'stroke-width': 5,
+    opacity: 0.55,
+  })
+  add('path', {
+    d: 'M 242 226 H 474',
+    fill: 'none',
+    stroke: '#d8c4a2',
+    'stroke-width': 5,
+    opacity: 0.42,
+  })
+  add('path', {
+    d: 'M 242 276 H 474',
+    fill: 'none',
+    stroke: '#d8c4a2',
+    'stroke-width': 5,
+    opacity: 0.55,
+  })
+  add('path', {
+    d: 'M 242 326 H 474',
+    fill: 'none',
+    stroke: '#d8c4a2',
+    'stroke-width': 5,
+    opacity: 0.42,
+  })
+  add('path', {
+    d: 'M 242 376 H 474',
+    fill: 'none',
+    stroke: '#d8c4a2',
+    'stroke-width': 5,
+    opacity: 0.55,
+  })
+  add('path', {
+    d: 'M 242 416 H 474',
+    fill: 'none',
+    stroke: '#d8c4a2',
+    'stroke-width': 5,
+    opacity: 0.42,
+  })
+  add('path', {
+    d: 'M 262 158 C 300 148 344 162 392 152',
+    fill: 'none',
+    stroke: '#c9b08a',
+    'stroke-width': 5,
+    'stroke-linecap': 'round',
+    opacity: 0.55,
+  })
+  add('path', {
+    d: 'M 262 402 C 300 412 340 398 378 408',
+    fill: 'none',
+    stroke: '#c9b08a',
+    'stroke-width': 5,
+    'stroke-linecap': 'round',
+    opacity: 0.52,
+  })
+  add('path', {
+    d: 'M 442.06 291.42 L 442.06 274.83 L 362.04 274.83 L 362.04 248.0 L 336.07 248.0 L 336.07 274.83 L 285.0 274.83 L 285.0 291.42 L 386.62 291.42 C 381.19 310.57 369.17 328.65 357.46 342.7 C 336.7 318.12 336.62 310.14 336.62 310.14 L 315.05 310.14 C 315.05 310.14 315.94 322.11 345.06 356.24 C 335.6 365.92 328.42 371.65 328.42 371.65 L 335.05 392.37 C 335.05 392.37 345.06 383.75 357.59 370.46 C 370.15 384.09 386.37 400.47 407.34 420.0 L 420.96 406.37 C 398.51 386.0 382.04 369.83 369.94 356.84 C 386.15 337.65 402.62 313.5 406.1 291.38 L 442.02 291.38 L 442.02 291.42 Z',
+    fill: '#52606e',
+  })
+  add('path', {
+    d: 'M 78 46 H 204 Q 230 46 238 68 L 326 380 H 78 Q 40 380 40 342 V 84 Q 40 46 78 46 Z',
+    fill: '#4a3422',
+  })
+  add('rect', { x: 46, y: 46, width: 48, height: 334, rx: 6, fill: '#b99a76' })
+  add('rect', { x: 104, y: 46, width: 48, height: 334, rx: 6, fill: '#9d7d59' })
+  add('rect', { x: 162, y: 46, width: 48, height: 334, rx: 6, fill: '#947452' })
+  add('rect', { x: 220, y: 46, width: 48, height: 334, rx: 6, fill: '#b08f6a' })
+  add('rect', { x: 278, y: 46, width: 48, height: 334, rx: 6, fill: '#a1815c' })
+  add('rect', { x: 40, y: 46, width: 290, height: 18, fill: '#3d2c1c', opacity: 0.24 })
+  add('rect', { x: 40, y: 364, width: 290, height: 18, fill: '#3d2c1c', opacity: 0.26 })
+  add('path', {
+    d: 'M 36 136 C 100 144 190 144 260 134',
+    fill: 'none',
+    stroke: '#4d3824',
+    'stroke-width': 14,
+    'stroke-linecap': 'round',
+  })
+  add('path', {
+    d: 'M 36 356 C 120 364 230 364 322 352',
+    fill: 'none',
+    stroke: '#4d3824',
+    'stroke-width': 14,
+    'stroke-linecap': 'round',
+  })
+  add('circle', { cx: 42, cy: 137, r: 11, fill: '#44301e' })
+  add('circle', { cx: 42, cy: 357, r: 11, fill: '#44301e' })
+  add('path', { d: 'M 236 380 L 326 380 L 266 458 Z', fill: '#6d4e32' })
+  add('path', {
+    d: 'M 326 380 L 266 458',
+    fill: 'none',
+    stroke: '#b99a76',
+    'stroke-width': 4,
+    opacity: 0.5,
+  })
+  add('path', {
+    d: 'M228.03266331658293 307.0C225.32412060301507 301.96984924623115 223.00251256281408 296.5527638190955 218.16582914572865 284.1708542713568L175.21608040201005 172.54020100502512C170.76633165829145 160.73869346733667 169.60552763819095 157.643216080402 168.63819095477388 153.0H134.9748743718593C134.0075376884422 158.03015075376885 132.45979899497488 162.86683417085428 128.78391959798995 172.54020100502512L86.2211055276382 284.1708542713568C82.73869346733669 293.070351758794 78.86934673366835 301.77638190954775 75.96733668341709 307.0H107.6959798994975C109.24371859296483 298.8743718592965 110.0175879396985 295.97236180904525 113.5 286.6859296482412L121.23869346733669 265.59798994974875H183.14824120603015L190.88693467336685 286.6859296482412C193.01507537688443 292.2964824120603 195.143216080402 300.61557788944725 196.3040201005025 307.0ZM176.18341708542715 243.34924623115577H128.2035175879397L148.32412060301507 186.08291457286433C148.90452261306532 184.34170854271358 148.90452261306532 184.34170854271358 152.0 175.24874371859298C154.1281407035176 181.63316582914572 154.70854271356785 183.95477386934675 155.4824120603015 186.08291457286433Z',
+    fill: '#fffdf6',
+    stroke: '#fffdf6',
+    'stroke-width': 8,
+  })
+  add('path', {
+    d: 'M 346 130 C 351 164 362 175 396 180 C 362 185 351 196 346 230 C 341 196 330 185 296 180 C 330 175 341 164 346 130 Z',
+    fill: 'none',
+    stroke: '#d9433f',
+    'stroke-width': 20,
+    'stroke-linejoin': 'round',
+  })
+  add('path', {
+    d: 'M 418 123 C 420.7 141.36 426.64 147.3 445 150 C 426.64 152.7 420.7 158.64 418 177 C 415.3 158.64 409.36 152.7 391 150 C 409.36 147.3 415.3 141.36 418 123 Z',
+    fill: '#3f86e0',
+  })
 
   return svg
 }
@@ -431,13 +501,13 @@ function buildShell(): void {
   // 外壳容器
   const shell = createEl('div', 'settings-v2-shell')
   const sidebar = createEl('aside', 'settings-v2-sidebar')
-  sidebar.id = 'settings-v2-navigation'
+  sidebar.id = 'mt-settings-v2-navigation'
   const sidebarContent = createEl('div', 'settings-v2-sidebar-content')
 
   // 品牌行（2026-11-27 品牌定稿：主名「象译」+ 副标题「翻页通事」）
   const brandRow = createEl('div', 'settings-v2-sidebar-brand-row')
   const brand = createEl('span', 'settings-v2-brand')
-  // 用本扩展自己的图标（竹简 + 翻页箭头），不再用通用的齿轮。
+  // 用本扩展自己的图标（旧化竹黄竹简 A + 宣纸卡 Google 字形 文 + 红空心/蓝实心双重四角星），不再用通用的齿轮。
   const brandIcon = brandMarkIcon()
   brand.appendChild(brandIcon)
   const brandText = createEl('span', 'settings-v2-brand-copy')
@@ -556,7 +626,7 @@ function buildShell(): void {
   const mobileMenu = createEl('button', 'settings-v2-mobile-action')
   mobileMenu.type = 'button'
   mobileMenu.setAttribute('aria-label', t('ui_138c9372'))
-  mobileMenu.setAttribute('aria-controls', 'settings-v2-navigation')
+  mobileMenu.setAttribute('aria-controls', 'mt-settings-v2-navigation')
   mobileMenu.setAttribute('aria-expanded', 'false')
   mobileMenu.appendChild(icon('menu'))
   mobileActions.appendChild(mobileSearch)
@@ -686,14 +756,16 @@ function buildShell(): void {
     undefined
   const shortcutsSection = pageRoot('shortcuts')
   if (shortcutsSection) {
-    // 卡片标题与说明逐字照抄原版（`locales/zh-CN.json`）：
+    // 卡片标题与说明（`locales/zh-CN.json`；D-218 起 `page-subtitle` 标题改为
+    // 「页面翻译」——本项目不支持字幕，`ui_24722b0e` 已登记有意差异）：
     //   `settingsV2.shortcuts.common` = 常用操作
-    //   `settingsV2.shortcuts.pageOrSubtitle` = 页面与字幕
+    //   `settingsV2.shortcuts.pageSubtitle` = 页面翻译（原版：页面与字幕）
     //   `settingsV2.shortcuts.hover` = 悬停翻译
     // ⚠️ 原版第 3、5 张卡是「圈选翻译」（图片/区域 ⇒ §3.2 排除）与
-    //   「指定翻译服务」（依赖原版按服务绑快捷键机制，本项目未实现）⇒ 不摆。
+    //   「指定翻译服务」（D-218 已实现：静态 `section[data-settings-target=
+    //   "shortcuts.services"]` 放在 `.card-body` 外的 sibling，由 options.js 动态渲染）。
     // ⚠️ 2026-12-02：**顺序照原版真实渲染顺序**（真机实测 `section.settings-v2-section`
-    // 文档顺序）：common → hover → (area) → page-subtitle → (services)。
+    // 文档顺序）：common → hover → (area) → page-subtitle → services。
     // 搜索注册表 `l3` 里的顺序（area → page-subtitle → services）是**条目表顺序**，
     // 不等于页面渲染顺序 —— 以渲染为准。括起的两个属 SPEC §3.2 排除。
     rebuildCardsByMarker(shortcutsSection, [
@@ -750,10 +822,17 @@ function buildShell(): void {
   for (const id of ['sel-icon-style', 'sel-icon-mode', 'sel-shortcut']) {
     const select = document.getElementById(id) as HTMLSelectElement | null
     if (!select || select.dataset.settingsSelectCarrier === '1') continue
+    // 原版 `tn` 的 `aria-label` 是**可见标题**（划词图标 / 图标触发结果方式 / 快捷键），
+    // 不是 id。
+    const rowLabel =
+      select
+        .closest('.settings-v2-selection-setting-row')
+        ?.querySelector('span')
+        ?.textContent?.trim() || id
     const handle = createSettingsSelect(
       {
         variant: 'compact',
-        ariaLabel: id,
+        ariaLabel: rowLabel,
         items: [...select.options].map((o) => ({
           value: o.value,
           label: o.textContent?.trim() ?? o.value,
@@ -776,36 +855,19 @@ function buildShell(): void {
     //   —— 与 F-319（划词「原文与目标语言相同时」）同一个根因。
     for (const option of Array.from(select.options)) {
       option.textContent = ''
+      option.removeAttribute('data-i18n')
     }
     select.parentElement?.insertBefore(handle.element, select)
   }
 
-  // ⚠️ 2026-12-09（F-345）：悬停页「翻译服务」下拉**不是 compact**。
-  //   原版真机：`div.settings-v2-select`（无 `is-compact`），trigger 实测 156×34、
-  //   `border-radius:8px`、`background:var(--settings-surface)`（有底色），
-  //   而 compact 会把它变成 6px 圆角 + 透明底 + 220 宽。
-  //   ⇒ 单独用 `variant: 'default'` 包装；尺寸由 `options-modern.css` 的
-  //   `.settings-v2-translation-service-card …` 规则归到 34 高 / auto 宽。
+  // 悬停页「翻译服务」：与 popup 的服务下拉统一风格（图标 + 分组 + compact）。
+  // ⚠️ 2026-12-15：此前这里是「default 变体、只插 trigger 不隐藏原生 select」的
+  //   独立实现 ⇒ ① 出现两个下拉（用户截图）；② 与 popup 风格不一致。
+  //   现在统一交给 `enhanceServiceSelect()`；服务列表是异步填充的，
+  //   `options/index.ts` 在 `fillSceneServiceSelect()` 之后会再次调用它刷新 items。
   {
     const select = document.getElementById('mh-service') as HTMLSelectElement | null
-    if (select && select.dataset.settingsSelectCarrier !== '1') {
-      const handle = createSettingsSelect(
-        {
-          variant: 'default',
-          ariaLabel: 'mh-service',
-          items: [...select.options].map((o) => ({
-            value: o.value,
-            label: o.textContent?.trim() ?? o.value,
-            disabled: o.disabled,
-          })),
-          value: select.value,
-          onChange: () => select.dispatchEvent(new Event('change', { bubbles: true })),
-        },
-        select,
-      )
-      for (const option of Array.from(select.options)) option.textContent = ''
-      select.parentElement?.insertBefore(handle.element, select)
-    }
+    if (select) enhanceServiceSelect(select, 'mh-service')
   }
 
   // ⚠️ **「基本设置」按原版 v2 的卡片结构重组**（2026-11-28 · ALIGNMENT F-095）。
@@ -853,7 +915,7 @@ function buildShell(): void {
    *   - 「账户同步」「Google Drive」= 登录/云同步 ⇒ 不做；
    *   - 「帮助与反馈」「联系与社区」= 问题反馈/咨询客服 ⇒ 不做；
    *   - 快捷键「圈选翻译」= 图片/区域翻译 ⇒ 不做；
-   *   - 「指定翻译服务」依赖原版按服务绑快捷键机制 ⇒ 不做。
+   *   - 快捷键「指定翻译服务」= 已实现（D-218，见 `shortcutsSection` 注释）。
    */
   const selectionSection = pageRoot('selection_translation')
   if (selectionSection) {
@@ -868,9 +930,11 @@ function buildShell(): void {
         {
           key: 'selection-translation.service',
           title: t('ui_0e785211'),
-          // 文案真值来自原版 `settingsV2.selection.translationServiceDescription`
-          // （真机实测 65 字、12px/18px 单行）。
-          description: t('ui_85f190d8'),
+          // 2026-12-16 用户要求：新插件划词翻译必须支持全部服务（免费引擎 +
+          // 内置大模型 + 自定义大模型）。原版「仅支持内置大模型服务，不支持
+          // 非大模型或自定义 AI 模型」的限制文案不适用于本项目 ⇒ 改回中性说明
+          // （复用 legacy 同句文案，随 22 种语言本地化）。
+          description: t('ui_4b9c2e58'),
         },
         { key: 'selection-translation.usage', title: t('ui_874a41b3') },
         { key: 'selection-translation.rules', title: t('ui_95676f2e') },
@@ -917,6 +981,14 @@ function buildShell(): void {
       select.style.display = 'none'
       select.dataset.settingsSelectCarrier = '1'
       select.parentElement?.insertBefore(handle.element, select)
+      // 隐藏载体 option 文案不得泄漏进悬停行 `textContent`（原版无原生 select）；
+      // 原标签缓存到 `data-imt-option-label` 供 macOS 按键符号格式化 / 克隆复用。
+      for (const option of Array.from(select.options)) {
+        const label = option.textContent?.trim()
+        if (label) option.dataset.imtOptionLabel = label
+        option.textContent = ''
+        option.removeAttribute('data-i18n')
+      }
     }
     groupSectionCards(
       hoverSection,
@@ -934,19 +1006,10 @@ function buildShell(): void {
     )
   }
 
-  const importSection = pageRoot('import_export')
-  if (importSection) {
-    // ⚠️ 2026-12-03（F-153）：导入/导出页自 v0.0.146 起**已在 HTML 里按原版
-    //   写好** `div.settings-v2-import-export-page` > 4 个
-    //   `section.settings-v2-import-export-section`（每段 header + form-card）。
-    //   再走 `groupSectionCards` 会把它们重新包进自造 section、并丢掉 header
-    //   （实测整页只剩 1 段 836 高）。与 F-150 悬停页同一处置：只把 legacy 壳设
-    //   成 `display:contents`，让原版段直接参与 panel 布局。
-    groupSectionCards(importSection, [
-      { key: 'import-export.local', title: '本地备份' },
-      { key: 'import-export.reset', title: '重置设置' },
-    ])
-  }
+  // ⚠️ 2026-12-03（F-153）：导入/导出页的 HTML 已直接按原版
+  //   `div.settings-v2-import-export-page` > `section.settings-v2-import-export-section`
+  //   写好（无 `.card-body`）⇒ 不走 `groupSectionCards`（否则会重包并丢 header），
+  //   拆壳由下方通用 panel 清理循环处理（legacy → display:contents）。
 
   // ⚠️ 2026-12-03（同 F-135）：**把剩余页的 legacy `section.card.section` 包装也拆掉**。
   //   原版每一页的 panel 直接子节点是 `section.settings-v2-section`（宽 732）；
@@ -958,7 +1021,17 @@ function buildShell(): void {
     const legacy = panel.querySelector<HTMLElement>(':scope > section.card.section')
     if (!legacy) continue
     const body = legacy.querySelector<HTMLElement>('.card-body')
-    if (!body) continue
+    if (!body) {
+      // 导入/导出页：没有 legacy `.card-body`，HTML 已是原版子 section 结构
+      // （`section.settings-v2-import-export-section`）。保留 legacy 节点以维持
+      // `#import_export` 锚点，但去壳并设 `display:contents`：其子 section 直接
+      // 成为 panel（原版 `.settings-v2-import-export-page` flex 列）的子节点，
+      // 否则通用 `.settings-v2-panel[data-section] > .card.section{display:block}`
+      // 会压掉页根 `display:flex; gap:32` ⇒ 三段贴合、标题贴上一节（实测 0px）。
+      legacy.classList.remove('card', 'section')
+      legacy.classList.add('settings-v2-contents')
+      continue
+    }
     // ⚠️ **保留 legacy 节点本身**（F-143）：它带 `id` / `data-section`，
     //   是 `options.js` 的 `getElementById` 与地址栏深链（`#services`）的锚点。
     //   此前 `legacy.replaceWith(frag)` 把 10 个页面的 id 全弄丢
@@ -1237,6 +1310,7 @@ export function applyRouteTarget(target: string | null): void {
 let currentSection = ''
 
 function activate(sectionId: string, hash: string, updateHash = true): void {
+  const previousSection = currentSection
   currentSection = sectionId
   // ⚠️ 2026-12-02：显隐单位是**页面容器**（原版 `div.settings-v2-panel`），
   // 不是页内分区（`section.settings-v2-section`）。原版一个页面可含多张分区，
@@ -1257,6 +1331,15 @@ function activate(sectionId: string, hash: string, updateHash = true): void {
     )
   }
   if (updateHash && location.hash !== hash) window.history.replaceState(null, '', hash)
+  // 原版路由切换会**卸载并重挂载**目标页组件（React）；本项目所有 panel 常驻 DOM
+  // ⇒ 派发分区切换事件，让「快捷键」等页面按原版语义清理临时状态/重读配置（D-211）。
+  if (previousSection && previousSection !== sectionId) {
+    window.dispatchEvent(
+      new CustomEvent('settings-v2-section-change', {
+        detail: { previousSection, sectionId },
+      }),
+    )
+  }
 }
 
 /**
@@ -1395,11 +1478,11 @@ function openSearch(): void {
   const panel = createEl('section', 'settings-v2-search-dialog-panel')
   panel.setAttribute('role', 'dialog')
   panel.setAttribute('aria-modal', 'true')
-  panel.setAttribute('aria-labelledby', 'settings-v2-search-title')
+  panel.setAttribute('aria-labelledby', 'mt-settings-v2-search-title')
 
   const header = createEl('header', 'settings-v2-search-dialog-header')
   const title = createEl('h2', '', t('ui_c55c42d1')) // 搜索设置项
-  title.id = 'settings-v2-search-title'
+  title.id = 'mt-settings-v2-search-title'
   header.appendChild(title)
   const close = createEl('button', '')
   close.type = 'button'
@@ -1417,7 +1500,7 @@ function openSearch(): void {
   input.placeholder = t('ui_c55c42d1') // 搜索设置项
   input.setAttribute('aria-label', t('ui_c55c42d1'))
   input.setAttribute('aria-autocomplete', 'list')
-  input.setAttribute('aria-controls', 'settings-v2-search-results')
+  input.setAttribute('aria-controls', 'mt-settings-v2-search-results')
   input.setAttribute('aria-expanded', 'false')
   inputWrap.appendChild(input)
   // 输入框右侧的放大镜（原版 `c("img",{src:"icons/settings-v2-mobile/search.svg",width:"18",height:"18"})`）
@@ -1425,7 +1508,7 @@ function openSearch(): void {
   panel.appendChild(inputWrap)
 
   const resultsBox = createEl('div', 'settings-v2-search-results')
-  resultsBox.id = 'settings-v2-search-results'
+  resultsBox.id = 'mt-settings-v2-search-results'
   resultsBox.setAttribute('aria-live', 'polite')
   panel.appendChild(resultsBox)
 
@@ -1473,7 +1556,7 @@ function openSearch(): void {
       matches.forEach((entry, index) => {
         const li = createEl('li', '')
         const button = createEl('button', index === activeIndex ? 'is-active' : '')
-        button.id = `settings-v2-search-result-${index}`
+        button.id = `mt-settings-v2-search-result-${index}`
         button.type = 'button'
         button.setAttribute('role', 'option')
         button.setAttribute('aria-selected', index === activeIndex ? 'true' : 'false')
@@ -1493,7 +1576,7 @@ function openSearch(): void {
     }
     input.setAttribute('aria-expanded', matches.length > 0 ? 'true' : 'false')
     if (matches.length > 0) {
-      input.setAttribute('aria-activedescendant', `settings-v2-search-result-${activeIndex}`)
+      input.setAttribute('aria-activedescendant', `mt-settings-v2-search-result-${activeIndex}`)
     } else {
       input.removeAttribute('aria-activedescendant')
     }
@@ -1504,15 +1587,15 @@ function openSearch(): void {
     if (matches.length === 0) return
     activeIndex = Math.min(index, Math.max(matches.length - 1, 0))
     for (const [i, button] of Array.from(
-      resultsBox.querySelectorAll<HTMLButtonElement>('[id^="settings-v2-search-result-"]'),
+      resultsBox.querySelectorAll<HTMLButtonElement>('[id^="mt-settings-v2-search-result-"]'),
     ).entries()) {
       const active = i === activeIndex
       button.classList.toggle('is-active', active)
       button.setAttribute('aria-selected', active ? 'true' : 'false')
     }
-    input.setAttribute('aria-activedescendant', `settings-v2-search-result-${activeIndex}`)
+    input.setAttribute('aria-activedescendant', `mt-settings-v2-search-result-${activeIndex}`)
     document
-      .getElementById(`settings-v2-search-result-${activeIndex}`)
+      .getElementById(`mt-settings-v2-search-result-${activeIndex}`)
       ?.scrollIntoView({ block: 'nearest' })
   }
 

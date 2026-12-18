@@ -88,9 +88,9 @@ describe('翻译服务列表（DeepSeek 两态 · 2026-11-14 方案 §1.3）', (
     assert.equal(editor.tagName, 'DIALOG', '编辑态应为原生 dialog 弹窗')
     byId('svc-add').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)
-    // jsdom 无 showModal，真浏览器会 dialog.open=true；此处验证按钮接线切到自定义 Tab
+    // 2026-12-16 用户要求：「添加自定义翻译服务」默认切到「第三方模型提供商」Tab
     const activeTab = document.querySelector('.tab.active')
-    assert.equal(activeTab?.textContent?.trim(), '自定义模型 API')
+    assert.equal(activeTab?.textContent?.trim(), '第三方模型提供商')
   })
 })
 

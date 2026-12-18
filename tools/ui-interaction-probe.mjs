@@ -66,7 +66,7 @@ try {
   }
 
   // 主按钮
-  await clickAndSent('主按钮 翻译', () => pop.click('#translate').catch(() => {}))
+  await clickAndSent('主按钮 翻译', () => pop.click('#mt-translate-button').catch(() => {}))
   // [A] 模式键
   await clickAndSent('模式键 [A]', () => pop.click('#toggle-mode').catch(() => {}))
   // AI 精翻开关
@@ -87,7 +87,7 @@ try {
   // 立即翻译到页面底部
   await clickAndSent('翻译到页尾', () => pop.click('#to-page-end').catch(() => {}))
   // 设置入口
-  await clickAndSent('设置入口', () => pop.click('#open-options').catch(() => {}))
+  await clickAndSent('设置入口', () => pop.click('#mt-open-options').catch(() => {}))
 
   await pop.screenshot({ path: `${outDir}/popup-final.png` })
   if (perrors.length)

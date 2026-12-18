@@ -131,12 +131,46 @@ describe('进阶设置：回填与保存（真实配置键）', () => {
     // （不占布局：见 options-modern.css 里对该元素的定位处理）。
     assert.match(byId('save-status').textContent ?? '', /已保存/)
   })
+
+  it('译文换行设置：回填 smart，切 always 写 0/0、切回 smart 恢复 24/4', async () => {
+    const select = byId('s-translation-line-break') as HTMLSelectElement
+    assert.ok(select, '应有译文换行设置下拉')
+    // CONFIG.generalRule 未给 blockMinTextCount ⇒ 默认 24 ⇒ smart
+    assert.equal(select.value, 'smart')
+    const lineBreakRow = document.querySelector<HTMLElement>(
+      '[data-settings-target="advanced.translation-line-break"]',
+    )
+    assert.ok(lineBreakRow, '应有 advanced.translation-line-break 设置行')
+    // 原版等 buildin generalRule 加载后渲染：初始 hidden，loadGeneral 后显示。
+    assert.equal(lineBreakRow.hidden, false)
+    assert.ok(lineBreakRow.textContent?.includes('超过24个字符'), '描述应按默认字符数 24 插值')
+
+    sent.length = 0
+    select.value = 'always'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(6)
+    let patch = sent.find((m) => m.type === 'config:set')?.payload.patch as
+      Record<string, unknown> | undefined
+    let rule = patch?.generalRule as Record<string, unknown>
+    assert.equal(rule.blockMinTextCount, 0)
+    assert.equal(rule.blockMinWordCount, 0)
+
+    sent.length = 0
+    select.value = 'smart'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(6)
+    patch = sent.find((m) => m.type === 'config:set')?.payload.patch as
+      Record<string, unknown> | undefined
+    rule = patch?.generalRule as Record<string, unknown>
+    assert.equal(rule.blockMinTextCount, 24)
+    assert.equal(rule.blockMinWordCount, 4)
+  })
 })
 
 describe('快捷键 / 关于：只展示真实数据', () => {
   it('5 条快捷键只读，值取自 manifest.commands 的 suggested_key', () => {
     const pairs: [string, string][] = [
-      ['k-toggle-page', 'Alt+Shift+T'],
+      ['k-toggle-page', 'Alt+Shift+A'],
       ['k-toggle-only', 'Alt+D'],
       ['k-to-page-end', 'Alt+E'],
     ]
@@ -175,22 +209,22 @@ describe('快捷键 / 关于：只展示真实数据', () => {
     // v0.0.149：AI 专家页按原版重建为 `header.settings-v2-catalog-intro`
     // （`options_v2/entry.js:128209-128221`），不再是自造的 `.scope-note`。
     assert.ok(
-      document.getElementById('ai')?.querySelector('.settings-v2-catalog-intro'),
+      document.getElementById('mt-ai')?.querySelector('.settings-v2-catalog-intro'),
       'ai 应有原版样式的页头（h1 + p 说明）',
     )
     assert.ok(
-      document.getElementById('selection_translation')?.querySelector('#sel-enable'),
+      document.getElementById('mt-selection_translation')?.querySelector('#sel-enable'),
       '划词翻译分区应有真实的启用开关',
     )
     assert.ok(
-      document.getElementById('mouse_hover')?.querySelector('#mh-trigger'),
+      document.getElementById('mt-mouse_hover')?.querySelector('#mh-trigger'),
       '鼠标悬停分区应有真实的触发键选择',
     )
   })
 })
 
 describe('导入 / 导出 / 重置：真实动作', () => {
-  it('重置发出 config:reset（由后台按 schema 默认值覆盖）', async () => {
+  it('重置发出 config:reset 并给原版成功 toast', async () => {
     sent.length = 0
     byId('ie-reset').dispatchEvent(new dom.window.Event('click', { bubbles: true }))
     await flush(6)
@@ -198,13 +232,23 @@ describe('导入 / 导出 / 重置：真实动作', () => {
       sent.some((m) => m.type === 'config:reset'),
       `应发出 config:reset：${JSON.stringify(sent.map((m) => m.type))}`,
     )
-    // 2026-12-08（F-333）：成功文案对齐原版 `settingsV2.importExport.resetSuccess`
-    // = 「重置所有设置成功」。此前断言的是 legacy 的「已保存」
-    // （`loadGeneral()` 顺带刷新的通用状态），不是重置自己的回执。
-    assert.match(byId('ie-status').textContent ?? '', /重置所有设置成功/)
+    assert.equal(byId('ie-status').hidden, true, '成功后状态行清空')
+    assert.match(
+      document.querySelector('.notie-container .notie-textbox-inner')?.textContent ?? '',
+      /重置所有设置成功/,
+    )
+    // 等 resetConfig 的 rAF + 34ms 帧等待走完，避免异步活动跨用例。
+    await new Promise<void>((resolve) => setTimeout(resolve, 80))
   })
 
-  it('导出生成 JSON 文件并回显成功状态（⚠️ 原版导出行无文件名文本框）', async () => {
+  it('导出生成 JSON 文件并给「配置备份已生成」toast（⚠️ 原版导出行无文件名文本框）', async () => {
+    // 关掉上一条重置 toast，避免导出 toast 排队在后面看不到。
+    const currentToast = document.querySelector<HTMLElement>('.notie-container')
+    if (currentToast) {
+      await flush(2)
+      currentToast.click()
+      await new Promise<void>((resolve) => setTimeout(resolve, 360))
+    }
     const originalClick = dom.window.HTMLAnchorElement.prototype.click
     let downloaded = ''
     dom.window.HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
@@ -216,9 +260,15 @@ describe('导入 / 导出 / 重置：真实动作', () => {
       await flush(6)
       // ⚠️ 原版导出行内**只有按钮**（`options_v2.js` @4182611，导出走 `Dy.saveAs`）
       // ⇒ 文件名体现在下载本身，不回填到任何输入框。
-      assert.match(downloaded, /^translator-agent-config-\d{8}\.json$/)
+      assert.match(
+        downloaded,
+        /^translator-agent-config(?:-with-terms)?-\d{4}-\d{1,2}-\d{1,2}_\d{1,2}-\d{1,2}-\d{1,2}\.json$/,
+      )
       assert.equal(byId('ie-file'), null, '原版没有导出文件名文本框，不应保留')
-      assert.match(byId('ie-status').textContent ?? '', /导出成功/)
+      assert.match(
+        document.querySelector('.notie-container .notie-textbox-inner')?.textContent ?? '',
+        /配置备份已生成/,
+      )
     } finally {
       dom.window.HTMLAnchorElement.prototype.click = originalClick
     }

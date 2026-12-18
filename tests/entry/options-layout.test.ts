@@ -172,8 +172,8 @@ describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
     const cardHeads = [...HTML.matchAll(/class="card-head"/g)].length
     assert.equal(cardHeads, 10, `应有 10 个 card-head，实际 ${cardHeads}`)
     const ieBlock = HTML.slice(
-      HTML.indexOf('id="import_export"'),
-      HTML.indexOf('<hr class="section-divider" />', HTML.indexOf('id="import_export"')),
+      HTML.indexOf('id="mt-import_export"'),
+      HTML.indexOf('<hr class="section-divider" />', HTML.indexOf('id="mt-import_export"')),
     )
     assert.ok(!ieBlock.includes('class="card-head"'), '导入/导出不应有 card-head')
     const sections = [...ieBlock.matchAll(/class="settings-v2-import-export-section"/g)]
@@ -186,6 +186,55 @@ describe('Options 统一头部 + 区间分隔（v0.0.15 回归）', () => {
       [...ieBlock.matchAll(/<header>\s*<h2 /g)].length,
       3,
       '每个 section 应是 header > h2',
+    )
+  })
+
+  it('快捷键页：标题不含「字幕」+ 末尾存在「指定翻译服务」段', () => {
+    // D-218：新插件不支持视频字幕（SPEC §3.2）⇒ 原版标题「页面与字幕」改为
+    // 「页面翻译」；并补齐原版末尾 `shortcuts.services` 段（添加按钮 + 空卡片）。
+    const subtitleBlock = HTML.slice(
+      HTML.indexOf('data-settings-target="shortcuts.page-subtitle"'),
+      HTML.indexOf('data-settings-target="shortcuts.services"'),
+    )
+    const h2 = subtitleBlock.match(/<h2[^>]*>([^<]+)<\/h2>/)?.[1]?.trim()
+    assert.equal(h2, '页面翻译')
+    assert.ok(!HTML.includes('>页面与字幕<'), '页面不应再出现「页面与字幕」标题')
+    assert.ok(HTML.includes('data-settings-target="shortcuts.services"'))
+    assert.ok(HTML.includes('id="shortcuts-services-add"'))
+    assert.ok(HTML.includes('id="shortcuts-services-card"'))
+    const source = JSON.parse(
+      readFileSync(new URL('../../tools/i18n-source.json', import.meta.url), 'utf8'),
+    ) as Record<string, { zh?: string }>
+    assert.equal(source['ui_24722b0e']?.zh, '页面翻译')
+    assert.ok(source['ui_ae7b369d']?.zh === '指定翻译服务')
+    assert.ok(source['ui_55068523']?.zh?.includes('为常用服务保留快捷切换入口'))
+    assert.ok(source['ui_b246458f']?.zh === '暂无数据')
+  })
+
+  it('导入/导出页根不重复挂 settings-v2-import-export-page（否则 flex/gap 被 panel 覆盖）', () => {
+    // 回归（D-217）：modern 外壳给 panel 根加 `settings-v2-import-export-page`；
+    // 若 legacy `<section id="mt-import_export">` 也挂同名类，通用
+    // `body.settings-v2-body .settings-v2-panel[data-section] > .card.section{display:block}`
+    // 会压掉页根 `display:flex; gap:32` ⇒ 三段贴合、标题离上一节 0px。
+    const ieOpen = HTML.match(/<section[^>]*id="mt-import_export"[^>]*>/)?.[0] ?? ''
+    assert.ok(ieOpen, '应存在 #import_export 页根')
+    assert.ok(!/settings-v2-import-export-page/.test(ieOpen), 'legacy 页根不应重复挂 page 类')
+    const css = readFileSync(
+      new URL('../../src/styles/options-modern.css', import.meta.url),
+      'utf8',
+    )
+    assert.ok(
+      css.includes('.settings-v2-panel.settings-v2-import-export-page'),
+      'CSS 应让 panel 根按原版 flex 列 + gap32 布局',
+    )
+    assert.ok(
+      css.includes('.settings-v2-import-export-history-drawer-body'),
+      '应保留原版历史抽屉体样式（gap 16 / intro / empty 20px）',
+    )
+    assert.ok(
+      css.includes('.settings-v2-import-export-preview-drawer') &&
+        css.includes('.settings-v2-import-export-drawer-body'),
+      '应保留原版预览抽屉 pre 铺满规则',
     )
   })
 

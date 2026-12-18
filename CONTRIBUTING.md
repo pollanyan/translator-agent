@@ -43,14 +43,14 @@ npm run build        # 产物写入 dist/
 > **仓库里没有任何取证资产**：`recovery-*/`、`.cache/` 全部由 `.gitignore` 屏蔽
 > （第三方解包 / 反混淆副本不入库，见 `SPEC.md` §A.5 与 `docs/INDEX.md` §6）。
 > 构建与保真度门禁**直接读原版安装副本里的文件本身**，因此维护者本机必须先有：
-> `recovery-v1.35.4-unpack/`（含 `original-1354/` 安装副本与 `wakaru-unpack/` 解包树）
-> 与 `recovery-v1.35.4-functions/`。缺失时 `npm run build` / `npm run check`
+> `recovery-*-unpack/`（含 `original-*/` 安装副本与 `wakaru-unpack/` 解包树）与 `recovery-*-functions/`
+> （历史构建输入；现行 UI/行为对齐基线为 **v1.36.5**，用商店 CRX 临时解包取证）。缺失时 `npm run build` / `npm run check`
 > **会抛错并打印恢复路径**（`~/translator-agent-recovery-archive/`）——
 > 这是有意设计：静默降级会产出没有 808 条站点规则的残缺扩展。
 > 请勿把新增取证文件提交进仓库。
 
 > ⚠️ **原版副本只有一个**（F-353，2026-12-11）：仓库内
-> `recovery-v1.35.4-unpack/original-1354/`（**v1.35.4**）。
+> `recovery-*-unpack/original-*/`（历史存档；构建仍读其 808 条规则快照，非 v1.36.5 出厂配置）。
 > 家目录那份 `~/translator-agent-original-plugin/` 实为 **v1.34.4**，
 > 已删除 —— 多个工具各读各的版本会让对比结论不可比。
 > 现在所有工具都经 `tools/lib/original-plugin.mjs` 解析它：
@@ -118,7 +118,7 @@ npm run lint && npm run format:check && npm run check && npm run build
 `verify:i18n` → `audit:text --strict` → `verify:parity` →
 `audit:ui-controls --strict` → `verify:snapshot` → `audit:doc-facts --strict`。
 
-其中**后几步依赖本机取证资产**（`recovery-v1.35.4-unpack/`）：
+其中**后几步依赖本机取证资产**（`recovery-*-unpack/` 历史存档）：
 
 - 干净 clone 上没有这些文件时，`verify:config` / `verify:parity` 会**按设计失败**
   （它们校验的是「我们的实现是否与原版逐字对齐」，没有原版就没法校验）；
@@ -145,7 +145,7 @@ npm run lint && npm run format:check && npm run check && npm run build
 
    ```sh
    npm run build
-   node tools/audit-options-vs-original.mjs original > /tmp/o.json   # 需本机持有 v1.35.4 取证副本
+   node tools/audit-options-vs-original.mjs original > /tmp/o.json   # 需本机持有该历史取证副本（非现行 v1.36.5 对齐）
    node tools/audit-options-vs-original.mjs ours     > /tmp/u.json
    ```
 
@@ -156,7 +156,7 @@ npm run lint && npm run format:check && npm run check && npm run build
 > 本仓库当前尚未配置 git 远程与 CI。配置远程后本节会补充 CI 检查与模板；
 > 在此之前，问题与建议请记入 `docs/process/HANDOFF.md` 或项目 Issue。
 > **CI 落地时**：`npm run check` + `npm run build` 需要先恢复取证目录
-> （`recovery-v1.35.4-*`，见 `docs/INDEX.md` §6.2），或改用只跑
+> （`recovery-*-*` 历史取证目录，见 `docs/INDEX.md` §6.2），或改用只跑
 > `npm run typecheck && npm test && npm run lint` 的子集。详见 `HANDOFF.md` 待办表。
 
 ## 行为准则

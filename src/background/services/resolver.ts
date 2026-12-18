@@ -280,6 +280,8 @@ export function listConfiguredServices(ctx: ResolveContext): {
   requiresCredential: boolean
   /** 分组（原版 popup 按 free / pro / custom 分组渲染）。 */
   group: 'free' | 'pro' | 'custom'
+  /** 是否为可走通用提示词/对话的 AI 服务（原版 `service.isAI`）。 */
+  isAI: boolean
   /** 实际用于翻译的模型（用户 2026-11-29 要求 9：服务行要能判断能否删除）。 */
   model?: string
 }[] {
@@ -288,6 +290,7 @@ export function listConfiguredServices(ctx: ResolveContext): {
     name: string
     requiresCredential: boolean
     group: 'free' | 'pro' | 'custom'
+    isAI: boolean
   }[] = []
   for (const id of ['google', 'bing']) {
     out.push({
@@ -295,6 +298,7 @@ export function listConfiguredServices(ctx: ResolveContext): {
       name: FREE_LABELS[id] ?? id,
       requiresCredential: false,
       group: 'free',
+      isAI: false,
     })
   }
   // 内置目录提供商：有凭据（或已有覆盖配置）才出现 —— 原版语义「填入密钥即可使用」。
@@ -310,6 +314,7 @@ export function listConfiguredServices(ctx: ResolveContext): {
         name: override?.displayName?.trim() || entry.name,
         requiresCredential: true,
         group: 'pro',
+        isAI: true,
         ...(picked && models.some((m) => m.modelId === picked)
           ? { model: picked }
           : models[0]?.modelId
@@ -321,7 +326,13 @@ export function listConfiguredServices(ctx: ResolveContext): {
   // 内置 AI 服务定义（openai / claude / gemini / deepl）：有凭据才出现。
   for (const [id, label] of Object.entries(BUILTIN_AI_LABELS)) {
     if (ctx.credentials[id]?.apiKey) {
-      out.push({ id, name: label, requiresCredential: true, group: 'pro' })
+      out.push({
+        id,
+        name: label,
+        requiresCredential: true,
+        group: 'pro',
+        isAI: OTHER_SERVICE_CONFIGS[id]?.extends === 'ai',
+      })
     }
   }
   // 自定义提供商：一律出现（没有密钥也能测试连通性，无鉴权网关同样合法）。
@@ -333,6 +344,7 @@ export function listConfiguredServices(ctx: ResolveContext): {
       name: provider.displayName ?? provider.providerId,
       requiresCredential: true,
       group: 'custom',
+      isAI: true,
       ...(picked && models.some((m) => m.modelId === picked)
         ? { model: picked }
         : models[0]?.modelId

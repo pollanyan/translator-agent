@@ -204,4 +204,50 @@ describe('buildSelectionModeGrid（原版 gDe / $g）', () => {
       '重复渲染后仍只有 3 个卡片（不累加）',
     )
   })
+
+  /**
+   * 2026-12-16 用户截图：点「显示划词图标」后**没有任何卡片处于选中态**。
+   *
+   * 根因：icon 分支调用 `sync(select.value)` —— `select.value` 是**存储值**
+   * （`mini`），而卡片值是 `icon`/`shortcut`/`direct` ⇒ 全不匹配。
+   */
+  it('从快捷键切到「显示划词图标」⇒ 图标卡片保持选中（回归）', () => {
+    const { select } = build()
+    pick('shortcut')
+    assert.equal(radioOf('shortcut').checked, true, '先切到快捷键卡片')
+    pick('icon')
+    assert.equal(select.value, 'mini', '图标模式写回 mini')
+    assert.equal(radioOf('icon').checked, true, '图标卡片必须选中（回归点）')
+    assert.ok(
+      radioOf('icon').closest('label')?.classList.contains('is-selected'),
+      '图标卡片必须有 is-selected',
+    )
+    assert.equal(radioOf('shortcut').checked, false, '快捷键卡片应取消选中')
+    assert.equal(
+      document.querySelectorAll('.settings-v2-selection-mode-tile.is-selected').length,
+      1,
+      '同时只能有一个卡片高亮',
+    )
+  })
+
+  it('改快捷键下拉 ⇒ 「快捷键」卡片仍保持选中（回归）', () => {
+    const { shortcutSelect } = build()
+    pick('shortcut')
+    shortcutSelect!.value = 'Alt'
+    shortcutSelect!.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    assert.equal(radioOf('shortcut').checked, true, '选键名不应让卡片失去选中态')
+  })
+
+  it('syncSelectionModeTiles：按存储值点亮卡片（异步回填后调用）', () => {
+    const { select } = build()
+    select.value = 'direct'
+    layout.syncSelectionModeTiles(select)
+    assert.equal(radioOf('direct').checked, true)
+    select.value = 'Alt'
+    layout.syncSelectionModeTiles(select)
+    assert.equal(radioOf('shortcut').checked, true, '键名 ⇒ 快捷键卡片')
+    select.value = 'mini'
+    layout.syncSelectionModeTiles(select)
+    assert.equal(radioOf('icon').checked, true, 'mini ⇒ 图标卡片')
+  })
 })

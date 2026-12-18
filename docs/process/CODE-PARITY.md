@@ -25,7 +25,7 @@
 
 `tools/walk-original-source.mjs` 直接从本机原插件副本的 `content_main.js` 按函数边界切分。
 ⚠️ **2026-12-11（F-353）**：源路径此前写死家目录 `~/translator-agent-original-plugin/`
-（实为 **v1.34.4**），现改为经 `tools/lib/original-plugin.mjs` 解析，**只认 v1.35.4**。
+（实为 **v1.34.4**），现改为经 `tools/lib/original-plugin.mjs` 解析，**只认 旧基线**。
 下面这段记录的是**当时 v1.34.4** 的产物（6929 函数 / 4,277,113 字符）：
 
 - `recovery-v1.34.4-functions/deobfuscated/content_main/all-functions.js` —— **6929 个函数**全量副本，
@@ -113,7 +113,7 @@
      使用的 Bing/Google 免费引擎口径不同，不可直接外推。
 
 4. **站点规则消费白名单补齐**（`src/shared/schema/site-rules.ts`）：全量对账
-   全部规则（v1.34.4 时代 801 条 / 当前基线 808 条）的所有键后发现，
+   全部规则（v1.34.4 时代 801 条 / 历史构建快照 808 条；非 v1.36.5 出厂配置）的所有键后发现，
    7 个「schema 有、代码已消费、规则会覆盖」的字段
    因不在 `CONSUMED_RULE_FIELDS` 里被 `mergeRule` **静默丢弃**（合计 39 处覆盖）：
    `atomicBlockSelectors`(15) / `additionalStayOriginalSelectors`(8) /
@@ -160,7 +160,7 @@
 ## 7. 站点规则字段覆盖对账（第二十轮 · 规则数随基线变化）
 
 > ⚠️ **2026-12-11 更新**：本节标题原写「801 条」（**v1.34.4** 时代的数组长度）。
-> 当前基线 **v1.35.4** 是 **808 条**（`recovery-v1.35.4-unpack/original-1354/default_config.json`）。
+> 历史基线快照（旧基线）是 **808 条**（`recovery-*-unpack/original-*/default_config.json`）。
 > 下文的**字段级结论**（77 个未消费键 / 24 个白名单缺键 / 7 个已消费键）来自
 > v1.34.4 的对账，**未按 808 条重跑** —— 规则数变了但**消费字段集合未变**
 > （`CONSUMED_RULE_FIELDS` 是**字段级**白名单，与规则条数无关）⇒ 结论仍成立。

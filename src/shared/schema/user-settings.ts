@@ -24,6 +24,7 @@ import {
   customAiAssistantsSchema,
 } from './ai-assistant.ts'
 import { serviceRichTranslateOverrideSchema } from './service-rich-translate.ts'
+import { termLibrariesSchema } from './term-libraries.ts'
 
 /** 翻译展示模式。原版 `translationMode`：`dual`（双语）/ `translation`（仅译文）。 */
 export const translationModeSchema = z.enum(['dual', 'translation'])
@@ -963,6 +964,7 @@ export const generalRuleSchema = z.looseObject({
         .looseObject({
           matches: z.array(z.string()).default([]),
           excludeMatches: z.array(z.string()).default([]),
+          excludeSelectorMatches: z.array(z.string()).default([]),
         })
         .prefault({}),
       enableAutoRead: z.boolean().default(false),
@@ -993,6 +995,20 @@ export const generalRuleSchema = z.looseObject({
         .or(z.string())
         .default('mini'),
       triggerModeForIcon: z.enum(['hover', 'click']).default('hover'),
+      /**
+       * 原版 v1.36.5 合并后的 `selectionTranslation.service / proService / commonService`
+       * （字段来自 `generalRule["selectionTranslation.add"]` 与出厂配置合并）。
+       */
+      service: z.string().optional(),
+      proService: z
+        .looseObject({ service: z.string().optional(), model: z.string().optional() })
+        .prefault({ service: 'openai', model: 'gpt-5-mini' }),
+      commonService: z
+        .looseObject({ service: z.string().optional(), model: z.string().optional() })
+        .prefault({ service: 'zhipu', model: 'glm-4-flash' }),
+      serviceConfigs: z.record(z.string(), z.unknown()).optional(),
+      /** 原版 `ignoreSelectionCollapsed`：折叠选区也捕获（用于划词状态缓存）。 */
+      ignoreSelectionCollapsed: z.boolean().default(false),
       /**
        * **划词图标样式**（原版 `selectionTranslation.iconStyle`）。
        *
@@ -1111,6 +1127,24 @@ export type CacheSettings = z.infer<typeof cacheSettingsSchema>
 export const userSettingsSchema = z.looseObject({
   /** 当前翻译服务 id。原版默认 `bing`。 */
   translationService: z.string().default('bing'),
+  /**
+   * 页面内录制的快捷键覆盖（命令 id → 规范化按键串；空串 = 已清空）。
+   *
+   * 对照原版 `default_config.json.shortcuts` 与 `options_v2/entry.js` 的录制器
+   * （`ld()` / `F8e()`）：原版只有 `toggleTranslatePage` / `toggleSidePanel`
+   * 由浏览器托管，其余命令可在快捷键页直接录制并保存在配置里，由内容脚本
+   * 监听键盘事件执行。我们沿用同一口径：有显式条目（含空串）的命令由内容
+   * 脚本接管，未出现的命令仍走 manifest `commands`（浏览器托管）。
+   */
+  shortcuts: z.record(z.string(), z.string()).default({}),
+  /**
+   * 「指定翻译服务」快捷键列表（原版 `translationServiceShortcutItems`）：
+   * `{ serviceId, shortcut }[]`。页面内按键命中后以该服务翻译当前页；
+   * 再次按下（同服务）还原并恢复默认服务（原版 `$$e()`）。
+   */
+  translationServiceShortcutItems: z
+    .array(z.object({ serviceId: z.string(), shortcut: z.string() }))
+    .default([]),
   /** 翻译模式。原版默认 `dual`。 */
   translationMode: translationModeSchema.default('dual'),
   /** 译文位置。原版默认 `after`。 */
@@ -1611,6 +1645,16 @@ export const userSettingsSchema = z.looseObject({
   enableEditTranslation: z.boolean().default(false),
   /** 用户术语库（原版顶层无此字段；术语内容存 `generalRule.glossaries` 与用户自定义项）。 */
   glossaries: z.array(z.object({ k: z.string(), v: z.string() })).default([]),
+  /**
+   * 多术语库（原版 `terms` 本地库数组，`entry.js` 的 `oLe()` 消费）。
+   *
+   * 每项是一个独立术语库：`id / name / description / author / active /
+   * order / lastUserOpTime / glossaries`。`author === 'self'`（或 `custom-*`）
+   * 归「我的术语库」，其余下载后归「内置术语库」。
+   *
+   * 兼容：旧配置没有该字段时，UI/翻译端用顶层 `glossaries` 合成 `default` 库。
+   */
+  termLibraries: termLibrariesSchema,
   /** 原版顶层 `enableRenderHtmlTag`（出厂 false）：为 true 时译文保留 HTML 标签。 */
   enableRenderHtmlTag: z.boolean().default(false),
   /**
@@ -1626,6 +1670,13 @@ export const userSettingsSchema = z.looseObject({
    */
   enableArticleTerminology: z.boolean().default(true),
   /**
+   * 智能提取术语的适用网站（原版 `articleTerminologyMatches`，`*` = 所有网站）。
+   *
+   * 出厂 `["*"]`：与原版 `xg()` 的归一结果一致（缺省即全站启用）；
+   * content 翻译前据此决定是否提取术语（`extractArticleTerms()`）。
+   */
+  articleTerminologyMatches: z.array(z.string()).default(['*']),
+  /**
    * 显示提取结果（原版 `showArticleTerminologyExtractionResults`，出厂 `true`）。
    *
    * 证据：`content_main/entry.js:23978` `extractionResults:
@@ -1633,6 +1684,13 @@ export const userSettingsSchema = z.looseObject({
    * 设置页同上区块的第三个开关。
    */
   showArticleTerminologyExtractionResults: z.boolean().default(true),
+  /**
+   * 高亮显示术语（原版 `showArticleTerminologyHighlights`，出厂 false）。
+   *
+   * 开启后：双语模式下高亮译文中已生效术语，并允许在译文中手动选中文字打开
+   * 「手动添加术语」卡片（原版 `tS()?.canOpenManualSelection`）。
+   */
+  showArticleTerminologyHighlights: z.boolean().default(false),
   /**
    * 调试日志（原版 `config.debug`，出厂 `false`）。
    *
@@ -1829,6 +1887,8 @@ export const userSettingsSchema = z.looseObject({
    */
   mouseHoverTranslationService: z.string().default('inherit'),
   selectionTranslationService: z.string().default('inherit'),
+  /** 划词小圆点引导气泡实验（原版顶层 `enableSelectionTranslationGuideExperiment`，出厂 true）。 */
+  enableSelectionTranslationGuideExperiment: z.boolean().default(true),
 
   /**
    * **手动翻译后的站内自动翻译时长**（原版顶层 `tempTranslateDomainMinutes`）。
@@ -1853,6 +1913,27 @@ export const userSettingsSchema = z.looseObject({
    * 与该开关分开存在）。本字段是**默认行为**开关。
    */
   translationStartMode: z.enum(['dynamic', 'immediate']).default('dynamic'),
+
+  /**
+   * **命中即整页立即翻译的网址/选择器规则**（原版顶层 `immediateTranslationPattern`）。
+   * 原版 `Bn()`：`re === "dynamic" && Ch(o, immediateTranslationPattern)` ⇒
+   * 页面上下文 `translationStartMode` 改 `immediate`。出厂默认与
+   * `default_config.json` 相同（Medium App 链接的 meta 选择器）。
+   */
+  immediateTranslationPattern: z
+    .object({
+      matches: z.array(z.string()).default([]),
+      excludeMatches: z.array(z.string()).default([]),
+      selectorMatches: z.array(z.string()).default([]),
+      selectorExcludeMatches: z.array(z.string()).default([]),
+    })
+    .loose()
+    .default({
+      matches: [],
+      excludeMatches: [],
+      selectorMatches: ["meta[property='al:ios:url'][content^='medium://']"],
+      selectorExcludeMatches: [],
+    }),
 
   /**
    * **插件外观**（跟随系统 / 浅色 / 深色）。

@@ -11,6 +11,7 @@
 import { fail, messageSchema, ok, type Message, type Response } from '../shared/protocol/index.ts'
 import { splitByLimits } from '../shared/batching.ts'
 import { normalizeLangCode } from '../shared/lang.ts'
+import { normalizeShortcut, shortcutCompareKey } from '../shared/shortcut.ts'
 import { ConfigStore, SettingsValidationError } from './config-store.ts'
 import { applySiteRules, matchSiteRuleIds, matchSiteRules } from './site-rules.ts'
 import {
@@ -22,9 +23,11 @@ import {
   batchLimitsFor,
   applyAiCommonSettings,
   buildTermsPrompt,
+  appendArticleTermsPrompt,
   createService,
   resolveConcurrencyLimit,
 } from './services/registry.ts'
+import { buildArticleTermPrompt, parseExtractedTerms } from './terms-extract.ts'
 import { resolveAiSettings } from './services/ai-settings.ts'
 import { applyLangOverrides } from '../shared/schema/ai-lang-overrides.ts'
 import { resolveAssistantForService } from '../shared/assistant-resolve.ts'
@@ -195,6 +198,63 @@ async function detectLanguageWithCld(text: string): Promise<string> {
 }
 
 /**
+ * 一次 `content:ping` 探活。
+ *
+ * `chrome.tabs.sendMessage` 在目标页**没有任何本扩展的 content 监听器**时
+ * 会 reject（"Could not establish connection. Receiving end does not exist."）。
+ */
+async function pingContent(tabId: number): Promise<boolean> {
+  try {
+    await chrome.tabs.sendMessage(tabId, { type: 'content:ping', payload: {} })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** `ensureContentScript` 的在途去重（popup 打开时 status:query 可能连发多次）。 */
+const ensureInFlight = new Map<number, Promise<boolean>>()
+
+/**
+ * 确保标签页里有可用的 content script；缺失时**按需注入并等它就绪**。
+ *
+ * 为什么需要：
+ * - `content_scripts` 只在**页面加载时**注入。扩展被重新加载（开发期每次
+ *   `npm run build` 后 reload）/ 刚安装时，**已经打开的标签页**里一个监听器都没有
+ *   ⇒ popup 打开就是「插件未能连接当前页面，请刷新页面后重试」，用户被迫刷新。
+ * - 注入后的监听器注册是**同步**的（`content.js` 顶层 `onMessage`），但页面可能
+ *   正处在导航中，首个 ping 仍可能落空 ⇒ 短暂重试几次（3 × 100ms）。
+ *
+ * @param tabId 目标标签页
+ * @param tabUrl 该标签页 URL（非 `http(s)` / `file` 的页面不可注入，直接放弃）
+ */
+async function ensureContentScript(tabId: number, tabUrl?: string): Promise<boolean> {
+  if (await pingContent(tabId)) return true
+  const cached = ensureInFlight.get(tabId)
+  if (cached) return cached
+  const task = (async (): Promise<boolean> => {
+    // chrome:// / edge:// / 扩展页 / PDF 查看器等本来就不允许注入 ⇒ 不白试。
+    if (tabUrl !== undefined && !/^(https?|file):/i.test(tabUrl)) return false
+    try {
+      await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] })
+    } catch {
+      return false
+    }
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (await pingContent(tabId)) return true
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    return false
+  })()
+  ensureInFlight.set(tabId, task)
+  try {
+    return await task
+  } finally {
+    ensureInFlight.delete(tabId)
+  }
+}
+
+/**
  * 解析消息的目标标签页。
  *
  * **为什么需要这个**：`sender.tab` 只在**内容脚本**发消息时才有值。
@@ -238,12 +298,57 @@ async function resolveTabId(
   return undefined
 }
 
+/** 内容脚本 `page:status` 的实时回答（popup 页面状态的唯一真源）。 */
+interface PageStatusReport {
+  translated?: boolean
+  mode?: 'dual' | 'translation'
+  translatedCount?: number
+  running?: boolean
+  errorCount?: number
+  sourceLanguage?: string
+}
+
 /** 处理消息。 */
 async function handleMessage(
   message: Message,
   sender: chrome.runtime.MessageSender,
 ): Promise<Response> {
   switch (message.type) {
+    case 'shortcut:recorded': {
+      // 原版录制快捷键 `Ijt()`（6 条非托管命令 / 指定翻译服务）：
+      // `De({type:"content", name:"main", topFrame:true, forwardToSubFrames:true}, …)`
+      // ⇒ 顶层帧执行后转发到所有子帧（`_De`），实际效果是**所有帧各执行一次**。
+      // 这里直接 `tabs.sendMessage` 不带 `frameId` 广播给所有帧（与
+      // `translate:start` 同一口径，见 content `translatePage()` 注释）。
+      const tabId = sender.tab?.id
+      if (tabId === undefined) return fail('no_tab', '无法确定目标标签页')
+      const serviceId = message.payload.serviceId
+      if (serviceId) {
+        try {
+          await chrome.tabs.sendMessage(tabId, {
+            type: 'shortcut:service',
+            payload: { serviceId },
+          })
+          return ok({ broadcast: true })
+        } catch {
+          return fail('content_unavailable', '内容脚本未就绪，无法执行快捷键')
+        }
+      }
+      const command = message.payload.command
+      if (!command || !SHORTCUT_COMMANDS.has(command)) {
+        return fail('unsupported_command', '未知快捷键命令')
+      }
+      try {
+        await chrome.tabs.sendMessage(tabId, {
+          type: 'shortcut:command',
+          payload: { command },
+        })
+        return ok({ broadcast: true })
+      } catch {
+        return fail('content_unavailable', '内容脚本未就绪，无法执行快捷键')
+      }
+    }
+
     case 'translate:page': {
       const tabId = await resolveTabId(message.payload, sender)
       if (tabId === undefined) {
@@ -278,7 +383,8 @@ async function handleMessage(
       // 通知 content script 开始翻译。
       // 2026-11-17 回归加固：更新扩展后，用户**已打开的旧标签页**不会重新注入
       // content script ⇒ sendMessage 报 "Receiving end does not exist"。
-      // 兜底：先探测，失败则按需 executeScript 注入 content.js 后重试一次。
+      // 2026-12-15：收敛到 `ensureContentScript()`（探活 → 注入 → 重试探活），
+      // 与 `status:query` 共用同一套自愈逻辑。
       const startPayload = {
         to: target,
         from: source,
@@ -286,25 +392,15 @@ async function handleMessage(
         // 服务（而不是 undefined），否则内容脚本会退回硬编码的 bing。
         service: message.payload.service ?? settings.translationService,
         ...(area ? { area } : {}),
-        ...(message.payload.toPageEnd ? { toPageEnd: true } : {}),
+        ...(message.payload.toPageEnd ? { toPageEnd: true, persistStartMode: true } : {}),
       }
-      const ping = (): Promise<unknown> =>
-        chrome.tabs.sendMessage(tabId, { type: 'content:ping', payload: {} })
-      let reachable = true
+      let tabUrl: string | undefined
       try {
-        await ping()
+        tabUrl = (await chrome.tabs.get(tabId))?.url
       } catch {
-        reachable = false
+        tabUrl = undefined
       }
-      if (!reachable) {
-        try {
-          await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] })
-          await ping()
-          reachable = true
-        } catch {
-          reachable = false
-        }
-      }
+      const reachable = await ensureContentScript(tabId, tabUrl)
       if (!reachable) {
         sessions.delete(tabId)
         return fail(
@@ -397,33 +493,77 @@ async function handleMessage(
     case 'status:query': {
       const tabId = message.payload.tabId ?? sender.tab?.id
       if (tabId === undefined) return fail('no_tab', '无法确定目标标签页')
-      const session = sessions.get(tabId)
       /*
        * ⚠️ 2026-11-29（对齐原版 `isContentReady`）：
        * 原版 popup 用 `isContentReady` 决定**主按钮是否可用**
        * （popup.js:102973：`M = T && !!e.isContentReady && !e.isExtensionPage`）
        * ⇒ content script 没注入时（扩展刚装 / 页面没刷新）按钮是**禁用**的。
        *
-       * 这里用一次 `content:ping` 探活（与 `translate:page` 分支同一手法，
+       * 这里用 `ensureContentScript()` 探活（与 `translate:page` 分支同一手法，
        * popup.js:2528 的 `ping()`）⇒ 返回 `contentReady`。
-       * ⚠️ **不自动注入**：探活只回答「在不在」，
-       *   注入仍由 `translate:page` 分支负责（避免 popup 一打开就改页面）。
+       * ⚠️ **2026-12-15（用户反馈「新插件经常提示未能连接当前页面，需要刷新」）**：
+       *   此前这里**只探活、不注入** —— 扩展 reload / 新装后，已打开的标签页里
+       *   没有任何监听器 ⇒ popup 一打开就是「请刷新页面重试」，用户被迫刷新。
+       *   现在与 `translate:page` 共用同一套自愈逻辑：缺失就按需注入；
+       *   `http(s)` / `file` 之外（chrome://、扩展页、PDF 查看器）不白试。
        */
-      let contentReady = false
+      let tabUrl: string | undefined
       try {
-        await chrome.tabs.sendMessage(tabId, { type: 'content:ping', payload: {} })
-        contentReady = true
+        tabUrl = (await chrome.tabs.get(tabId))?.url
       } catch {
-        contentReady = false
+        tabUrl = undefined
+      }
+      const contentReady = await ensureContentScript(tabId, tabUrl)
+      /*
+       * ⚠️ 2026-12-15（用户反馈「切模式后 popup 主按钮还是『翻译』，应为『显示原文』」）：
+       * tab session 是 **Service Worker 内存态**：闲置回收 / content 自己发起翻译
+       * （`mode:changed` → `translatePage()`）时都可能没有会话 ⇒ 只回 session
+       * 会把**已翻译**的页面报成 `translated:false`。
+       * 原版 popup 的 `getPageStatus()` 直接问**页面**（`popup.js:106095`，
+       * 只问顶层 frame）⇒ 这里同样以 content 的实时回答为**唯一真源**，
+       * 顺带回写 session（右键菜单标题也读它）。
+       */
+      let live: PageStatusReport | null = null
+      if (contentReady) {
+        try {
+          const answer = (await chrome.tabs.sendMessage(tabId, {
+            type: 'page:status',
+            payload: {},
+          })) as PageStatusReport | undefined
+          if (answer && typeof answer === 'object') live = answer
+        } catch {
+          live = null
+        }
+      }
+      if (live && typeof live.translated === 'boolean') {
+        const target = sessions.get(tabId)
+        if (target) {
+          target.status = { ...target.status, ...live }
+        } else {
+          sessions.set(tabId, {
+            controller: new AbortController(),
+            status: {
+              translated: live.translated,
+              mode: live.mode ?? 'dual',
+              translatedCount: live.translatedCount ?? 0,
+              running: live.running ?? false,
+              errorCount: live.errorCount ?? 0,
+              ...(live.sourceLanguage ? { sourceLanguage: live.sourceLanguage } : {}),
+            },
+          })
+        }
+        void updateMenuTitle(tabId)
       }
       return ok({
-        ...(session?.status ?? {
-          translated: false,
-          mode: 'dual' as const,
-          translatedCount: 0,
-          running: false,
-          errorCount: 0,
-        }),
+        ...(live?.translated !== undefined
+          ? live
+          : (sessions.get(tabId)?.status ?? {
+              translated: false,
+              mode: 'dual' as const,
+              translatedCount: 0,
+              running: false,
+              errorCount: 0,
+            })),
         contentReady,
       })
     }
@@ -462,10 +602,26 @@ async function handleMessage(
       if ((sender.frameId ?? 0) !== 0) return ok(null)
       const tabId = await resolveTabId(message.payload, sender)
       if (tabId === undefined) return ok(null)
-      const session = sessions.get(tabId)
-      if (session) {
-        session.status = { ...session.status, ...message.payload }
+      // ⚠️ 2026-12-15（用户反馈「切模式后 popup 主按钮还是『翻译』，应为『显示原文』」）：
+      // content 自己发起的翻译（`mode:changed` → `translatePage()`）**没有**后台会话，
+      // 此前这里 `if (session)` 直接丢弃状态 ⇒ popup 的 `status:query` 永远回
+      // `translated: false` ⇒ 已翻译的页面主按钮仍显示「翻译」。
+      // ⇒ 没有会话时按上报内容建一个「状态会话」（controller 空闲，供取消时清理）。
+      let session = sessions.get(tabId)
+      if (!session) {
+        session = {
+          controller: new AbortController(),
+          status: {
+            translated: false,
+            mode: message.payload.mode === 'translation' ? 'translation' : 'dual',
+            translatedCount: 0,
+            running: false,
+            errorCount: 0,
+          },
+        }
+        sessions.set(tabId, session)
       }
+      session.status = { ...session.status, ...message.payload }
       // 右键菜单标题跟随页面翻译状态翻转（原插件单条菜单口径）。
       updateMenuTitle(tabId)
       return ok(null)
@@ -559,7 +715,10 @@ async function handleMessage(
       //   否则导入一份坏配置会静默清空用户全部设置。
       let settings
       try {
-        settings = await store.setSettings(message.payload.patch)
+        settings =
+          message.payload.replace === true
+            ? await store.replaceSettings(message.payload.patch)
+            : await store.setSettings(message.payload.patch)
       } catch (error) {
         if (error instanceof SettingsValidationError) {
           return fail('invalid_settings', `配置校验失败，未写入：${error.message}`)
@@ -848,6 +1007,44 @@ async function handleMessage(
       }
     }
 
+    // 智能提取术语（原版 `articleTerminology`）：只在 AI 服务上执行，
+    // 非 AI 直接返回空（不发任何网络请求，避免白跑一次整段翻译）。
+    case 'terms:extract': {
+      const ctx = await collectResolveContext()
+      const resolved = resolveService(message.payload.service, ctx)
+      if (!resolved) return ok({ terms: [], isAI: false })
+      const { settings: globalAi } = await store.getAiSettings()
+      const aiCommon = resolveAiSettings(
+        message.payload.service,
+        globalAi,
+        ctx.customProviders,
+        ctx.builtinOverrides,
+      )
+      const merged = applyAiCommonSettings(resolved.config, aiCommon)
+      const service = createService(resolved.factory, merged)
+      if (!service || service.isAI !== true) return ok({ terms: [], isAI: false })
+      const prompt = buildArticleTermPrompt(message.payload.to, message.payload.text)
+      // 提取是增强能力：给一个**远小于正常翻译**的硬超时（8s），
+      // 避免慢服务 / 重试占着并发槽位；content 侧也不等待它（非阻塞）。
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 8000)
+      try {
+        const outcome = await service.translateWithRetry({
+          text: [message.payload.text],
+          from: message.payload.from,
+          to: message.payload.to,
+          promptOverride: prompt,
+          signal: controller.signal,
+        })
+        return ok({ terms: parseExtractedTerms(outcome.text[0] ?? ''), isAI: true })
+      } catch {
+        // 提取失败不影响正常翻译（content 侧按空列表继续）。
+        return ok({ terms: [], isAI: true })
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+
     case 'credential:set': {
       await store.setCredential(message.payload.providerId, message.payload.apiKey)
       return ok({ providerId: message.payload.providerId })
@@ -1076,20 +1273,34 @@ async function handleMessage(
     }
 
     case 'toggle:mode': {
-      const { settings } = await store.getSettings()
+      // 原版 popup 的 `Qde()` / 抽屉 `X()`：**先写配置**，再
+      // `sendMessageToContent("switchTranslationMode", …)` —— content 侧
+      // 若页面未翻译会直接开翻，已翻译则用缓存重渲染。
       await store.setSettings({ translationMode: message.payload.mode })
       const tabId = await resolveTabId(message.payload, sender)
       if (tabId !== undefined) {
+        // 与 translate:page 同一套自愈：扩展 reload 后已打开的标签页里没有
+        // 监听器，此时模式切换同样要能注入并生效。
+        let tabUrl: string | undefined
         try {
-          await chrome.tabs.sendMessage(tabId, {
-            type: 'mode:changed',
-            payload: { mode: message.payload.mode },
-          })
+          tabUrl = (await chrome.tabs.get(tabId))?.url
         } catch {
-          // 页面未加载：忽略
+          tabUrl = undefined
+        }
+        if (await ensureContentScript(tabId, tabUrl)) {
+          try {
+            await chrome.tabs.sendMessage(tabId, {
+              type: 'mode:changed',
+              payload: { mode: message.payload.mode },
+            })
+          } catch {
+            // 页面正在导航：内容脚本会在新文档里重新初始化
+          }
         }
       }
-      return ok({ mode: settings.translationMode })
+      // ⚠️ 此前返回的是 `settings.translationMode`（**写之前的旧值**），
+      // popup 用它同步图标 ⇒ 图标永远慢一拍。返回本次目标模式。
+      return ok({ mode: message.payload.mode })
     }
 
     case 'rule:match': {
@@ -1154,7 +1365,10 @@ async function handleMessage(
         aiCtx.builtinOverrides,
       )
       const { settings: userSettings } = await store.getSettings()
-      const termsPrompt = buildTermsPrompt(userSettings)
+      const termsPrompt = appendArticleTermsPrompt(
+        buildTermsPrompt(userSettings, sender.tab?.url ?? ''),
+        message.payload.terms,
+      )
       // 2026-11-13：AI 上下文（`enableAIContext`）—— 原版由服务端提示词填充
       // `{{title_prompt}}` / `{{summary_prompt}}`；本项目用 content 传来的
       // 页面标题 + 摘要本地等价注入。
@@ -1417,125 +1631,133 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
 })
 
 /**
- * 快捷键（DESIGN §13.1：5 条网页翻译命令）。
+ * 快捷键（DESIGN §13.1：manifest 的 7 条 command）。
  *
- * ⚠️ **与 popup 等价**（DESIGN §13.3）：这里不再直接向 content 发
- * `translate:start`，而是与 popup 一样调用 `handleMessage()` 的
- * `translate:page` / `toggle:mode` 分支 —— 保证两条入口产生**同一条消息**，
- * 不会一边带 `area`/`toPageEnd`、一边不带。
+ * 原版 `background.js` 的 `VM(command)` 把命令名原样转给 content 分发，
+ * 由页面当前状态决定「翻译 / 切换范围 / 还原 / 切模式」。我方此前在这里
+ * 统一改成 `translate:page` ⇒ 已翻译页面按 `toggle*` 只会反复重译，无法还原
+ * （2026-12-17 修复）⇒ 现在与 popup 路径区分：popup 的「翻译」仍走
+ * `translate:page`，键盘命令统一发 `shortcut:command` 给内容脚本执行。
  */
 
 /**
- * 走 `translate:page` 的命令白名单（DESIGN §13.1，现 7 条 command 中的 4 条）。
- *
- * ⚠️ 2026-12-12（F-356）：`chrome.commands.onCommand` 的兜底分支此前是
- * 「未显式处理 ⇒ 翻译整页」⇒ 任何**我们没实现**的命令按下去都会翻译整页
- * （F-330 补了显式分支表，但**没改兜底语义**）。
- * ⇒ 改成白名单：只有这 4 条走整页翻译，其余一律拒绝。
- *
- * 另 3 条在监听器里有各自的显式分支（`toggleOnlyTransation` ⇒ 切模式；
- * `toggleTranslationMask` ⇒ 转发 content；`toggleMouseHoverTranslateDirectly`
- * ⇒ 转发 content）⇒ 不在本表。
+ * 允许由 `chrome.commands.onCommand` 转发的命令白名单（与 manifest 的
+ * 7 条 command 一一对应；未知命令一律拒绝，不再落进整页翻译）。
  *
  * ⚠️ 本表必须与 `public/manifest.json` 的 `commands` 一致 ——
  * 由 `tests/entry/background-entry.test.ts` 的「manifest 的 command 全部可派发」
  * 一例钉死。
  */
-const PAGE_COMMANDS = new Set([
+const SHORTCUT_COMMANDS = new Set([
   'toggleTranslatePage',
   'toggleTranslateTheWholePage',
   'toggleTranslateToThePageEndImmediately',
   'toggleTranslateTheMainPage',
+  'toggleOnlyTransation',
+  'toggleTranslationMask',
+  'toggleMouseHoverTranslateDirectly',
 ])
+
+/** 读取浏览器实际命令快捷键（原版 `xu()`：`chrome.commands.getAll()`）。 */
+async function readBrowserCommandShortcuts(): Promise<Record<string, string>> {
+  const commandsApi = (
+    globalThis as {
+      chrome?: {
+        commands?: { getAll?: () => Promise<Array<{ name?: string; shortcut?: string }>> }
+      }
+    }
+  ).chrome?.commands
+  if (!commandsApi || typeof commandsApi.getAll !== 'function') return {}
+  try {
+    const list = await commandsApi.getAll()
+    const map: Record<string, string> = {}
+    for (const item of list ?? []) {
+      if (!item?.name) continue
+      map[item.name] = normalizeShortcut(item.shortcut ?? '')
+    }
+    return map
+  } catch {
+    return {}
+  }
+}
 
 chrome.commands?.onCommand.addListener((command) => {
   void (async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
     if (!tab?.id) return
-    const sender = { tab } as chrome.runtime.MessageSender
 
-    if (command === 'toggleOnlyTransation') {
-      const { settings } = await store.getSettings()
-      const next = settings.translationMode === 'dual' ? 'translation' : 'dual'
-      await handleMessage({ type: 'toggle:mode', payload: { mode: next, tabId: tab.id } }, sender)
-      return
-    }
-
-    // ⚠️ 2026-12-08（F-330）：**未显式处理的命令此前全部落进 `translate:page`**
-    //   ⇒ 按「翻译当前输入框」会变成翻译整页，按「切换翻译蒙层」也会翻译整页。
-    //   原版 `background.js` 的 `onCommand` 走 `VM(command)`：
-    //   ```js
-    //   function VM(e,t,r){ if(["toggleSidePanel"].includes(e)){...return}
-    //     await xe("content",{method:e,data:{trigger:"shortcut"}}) }
-    //   ```
-    //   ⇒ 命令名**原样**转给 content 侧分发，而不是统一成「翻译页面」。
-    //   本项目 content 侧没有 `method` 分发层 ⇒ 在这里做等价的显式分支表。
-    if (command === 'toggleMouseHoverTranslateDirectly') {
-      // 原版 content 侧：收到该命令 ⇒ dispatch 直接悬停开关（见 index.ts `interactive:action`）。
-      await handleMessage(
-        { type: 'interactive:action', payload: { action: 'toggle-mouse-hover', tabId: tab.id } },
-        sender,
-      )
-      return
-    }
-    if (command === 'toggleTranslationMask') {
-      // ⚠️ 2026-12-11（F-351 复核）更正本注释此前的事实错误：
-      // 原版 `eI()`（`content_main.js` @4539567）里**没有任何会员判定** ——
-      // `toggleTranslationMask` 只是 `shortcuts.others` 组里的普通快捷键
-      // （出厂 `default_config.json` 键位为空、用户可自行绑定），
-      // 此前写「属会员功能」是**错的**。
-      //
-      // 原版语义：`Original` 态 ⇒ 改 `translationTheme`（mask/opacity）后重译；
-      //             `Translated` 态 ⇒ 直接改根元素的
-      //             `data-immersive-translate-root-translation-theme`。
-      // 模糊效果本身**已实现**（F-309：`src/styles/inject.css:148-172`）。
-      //
-      // ⚠️ 2026-12-11（F-354）：本命令**已实现** —— 转发给 content 执行
-      // （原版把 `toggleTranslationMask: eI` 挂在 content 暴露给 background 的
-      // API 上，见 `v4e({...})` @4562894；页面上下文才有 DOM）。
-      try {
-        await chrome.tabs.sendMessage(tab.id, {
-          type: 'toggle:mask',
-          payload: {},
-        })
-      } catch {
-        // 页面未加载 / 无 content 脚本：忽略（与其它命令同策）
+    const { settings } = await store.getSettings()
+    const shortcutOverrides = settings.shortcuts ?? {}
+    let dispatchCommand = command
+    // 原版 `wN()` + `Xue()` + `$ue()`：
+    // `onCommand` 只说明某条浏览器命令被触发；原版先用 `chrome.commands.getAll()`
+    // 拿该命令的**实际浏览器绑定键**，再去生效 shortcuts 里找同键的录制命令：
+    // - 命中 ⇒ 派发命中命令（可能不是浏览器触发的那条）；
+    // - 浏览器绑定为空/未命中，且该命令在 raw 配置里有显式 `shortcuts` 条目 ⇒
+    //   忽略（配置录制值接管，由内容脚本 keydown 处理）；
+    // - 否则 ⇒ 按浏览器命令本身派发。
+    // 浏览器托管命令（原版 `ho()`：toggleTranslatePage/toggleSidePanel）直接派发。
+    if (command !== 'toggleTranslatePage' && command !== 'toggleSidePanel') {
+      const browserShortcuts = await readBrowserCommandShortcuts()
+      const browserKey = shortcutCompareKey(browserShortcuts[command] ?? '')
+      let matched: string | null = null
+      if (browserKey) {
+        for (const candidate of SHORTCUT_COMMANDS) {
+          if (candidate === 'toggleTranslatePage') continue
+          const overridden = Object.prototype.hasOwnProperty.call(shortcutOverrides, candidate)
+          const value = overridden
+            ? normalizeShortcut(shortcutOverrides[candidate] ?? '')
+            : (browserShortcuts[candidate] ?? '')
+          if (value && shortcutCompareKey(value) === browserKey) {
+            matched = candidate
+            break
+          }
+        }
       }
-      return
+      if (matched) {
+        dispatchCommand = matched
+      } else if (Object.prototype.hasOwnProperty.call(shortcutOverrides, command)) {
+        return
+      }
     }
-    // ⚠️ 2026-12-12（F-356）：**兜底分支改成显式白名单**。
-    //   此前任何未显式处理的命令都落进下面的 `translate:page` ⇒
-    //   「按一个我们没实现的快捷键 ⇒ 翻译整页」。
-    //   F-330 补了显式分支表，但**没改兜底语义** ⇒ 删掉一个分支
-    //   （本轮删 `translateInputBox`）反而让该命令掉进兜底 ⇒ 真去翻译整页。
-    //   ⇒ 现在只有白名单里的命令才走翻译，其余一律拒绝。
-    if (!PAGE_COMMANDS.has(command)) {
-      console.warn(`[background] 未知快捷键命令「${command}」：已忽略（不翻译整页）`)
+
+    // ⚠️ 2026-12-08（F-330）/ 2026-12-17：**未显式处理的命令不得落进整页翻译**。
+    // 白名单与 `public/manifest.json` 的 7 条 command 一致；其余一律拒绝。
+    if (!SHORTCUT_COMMANDS.has(dispatchCommand)) {
+      console.warn(`[background] 未知快捷键命令「${dispatchCommand}」：已忽略（不翻译整页）`)
       return
     }
 
-    // **翻译范围**随命令切换（原版）：
-    //   - `toggleTranslateTheWholePage`（原版 Alt+W）→ `"body"`（整页：
-    //     清空白名单与站点规则的排除项）；
-    //   - `toggleTranslateTheMainPage`（`entry.js:111119`）→ `"main"`（正文）；
-    //   - 其余翻译类命令沿用当前值（不写回设置）。
-    const area =
-      command === 'toggleTranslateTheWholePage'
-        ? ('body' as const)
-        : command === 'toggleTranslateTheMainPage'
-          ? ('main' as const)
-          : undefined
-    await handleMessage(
-      {
-        type: 'translate:page',
-        payload: {
-          tabId: tab.id,
-          ...(area ? { area } : {}),
-          ...(command === 'toggleTranslateToThePageEndImmediately' ? { toPageEnd: true } : {}),
-        },
-      },
-      sender,
-    )
+    // 原版 `background.js` 的 `VM(command)`：
+    // ```js
+    // function VM(e,t,r){ if(["toggleSidePanel"].includes(e)){...return}
+    //   await xe("content",{method:e,data:{trigger:"shortcut"}}) }
+    // ```
+    // ⇒ 命令名**原样**转给 content 侧分发（由页面当前状态决定「翻译 / 切换范围 /
+    // 还原 / 切模式」），而不是在这里统一 `translate:page` —— 后者会让已翻译
+    // 页面上的 `toggle*` 命令反复重译，永远无法「再按一次还原原文」
+    // （原版 `toggleTranslatePage` / `nXe` / `X$e` / `rXe` 都是 toggle）。
+    let tabUrl: string | undefined
+    try {
+      tabUrl = (await chrome.tabs.get(tab.id))?.url
+    } catch {
+      tabUrl = undefined
+    }
+    if (!(await ensureContentScript(tab.id, tabUrl))) return
+    try {
+      // 原版 `gO()` → `Ee("content", {method,data})`：`Ee` 的 target 没有
+      // `topFrame:true`（`BE` 得到 `targetTopFrame:false`）⇒ `dispatchMessage`
+      // 里 `s = i ? {frameId:0} : void 0` 落到 `undefined` ⇒
+      // `tabs.sendMessage(tabId, msg, undefined)` 广播给**所有帧**（顶层与 iframe
+      // 各自的 content 都执行一次，和 `translate:start` 同口径）。
+      // D-214 曾误以为这里带 `{frameId:0}`；实测/源码复核后改回广播。
+      await chrome.tabs.sendMessage(tab.id, {
+        type: 'shortcut:command',
+        payload: { command: dispatchCommand },
+      })
+    } catch {
+      // 页面未加载 / 正在导航 / 无 content 脚本：忽略（与其它命令同策）
+    }
   })()
 })
 
@@ -1566,7 +1788,7 @@ chrome.commands?.onCommand.addListener((command) => {
  *
  * ⚠️ **有意差异（工程例外，登记于 ALIGNMENT D-028 第 1 条）**：
  * ① **快捷键**：原版 `Alt+A` 会与本机原版扩展**全局冲突**，本项目改用
- *    `Alt+Shift+T`（T=Translate），标题动态读 manifest ⇒ 显示 `⌥+⇧+T`。
+ *    `Alt+Shift+A`，标题动态读 manifest ⇒ 显示 `⌥+⇧+A`。
  * ② **菜单 ID**：原版 id `toggleTranslatePage` 与本机原版扩展同名，为避免
  *    Chrome 扩展间潜在的注册冲突，本项目用带前缀的 `imt-agent-toggle-page`。
  *

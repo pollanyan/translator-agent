@@ -34,6 +34,28 @@ after(() => {
 })
 
 describe('options modern 外壳', () => {
+  /**
+   * 2026-12-15 用户截图：悬停页「当前翻译服务」出现**两个**下拉（原生 select
+   * 与自绘 trigger 并排）。根因是 `mh-service` 包装后没隐藏原生 `<select>`。
+   */
+  it('悬停页「翻译服务」只保留自绘下拉：原生 select 必须隐藏且只包装一次', () => {
+    const section = document.querySelector<HTMLElement>(
+      '[data-settings-target="mouse-hover.translation-service"]',
+    )
+    assert.ok(section, '缺少悬停页翻译服务段')
+    const native = document.getElementById('mh-service') as HTMLSelectElement | null
+    assert.ok(native, '原生 mh-service 必须仍在文档里（options.js 按 id 读写）')
+    assert.equal(native.hidden, true, '原生 select 必须 hidden（否则与自绘下拉并排）')
+    assert.equal(native.style.display, 'none', '原生 select 必须 display:none')
+    assert.equal(native.dataset.settingsSelectCarrier, '1', '必须打包装标记，避免重复包装')
+    const custom = section.querySelectorAll('.settings-v2-service-select > .settings-v2-select')
+    assert.equal(custom.length, 1, '自绘下拉必须恰好一个')
+    const visibleSelects = [...section.querySelectorAll('select')].filter(
+      (el) => !el.hidden && getComputedStyle(el).display !== 'none',
+    )
+    assert.equal(visibleSelects.length, 0, '段内不应有可见的原生 select')
+  })
+
   // ⚠️ 回归：`label.row`（原版网页区开关行，如 `advanced.translate-title`）
   //   此前被 `modernizeFields` 的 `row.querySelector('label')` 漏掉
   //   （只查后代 ⇒ 行自身是 `<label>` 时返回 null ⇒ `continue` 跳过）
@@ -69,10 +91,28 @@ describe('options modern 外壳', () => {
 
   it('外壳 DOM：侧栏 / 搜索框 / 分组导航 / 内容列', () => {
     assert.ok(document.querySelector('.settings-v2-shell'), '缺少 modern 外壳')
-    assert.ok(document.querySelector('.settings-v2-sidebar#settings-v2-navigation'))
+    assert.ok(document.querySelector('.settings-v2-sidebar#mt-settings-v2-navigation'))
     assert.ok(document.querySelector('.settings-v2-search'))
     assert.ok(document.querySelector('main.settings-v2-main .settings-v2-content-column'))
     assert.ok(document.querySelectorAll('.settings-v2-nav-group').length >= 4)
+  })
+
+  /**
+   * 2026-12-16 用户截图：关于页品牌 logo 丢失（显示成一个黑方块）。
+   *
+   * 根因：这里是占位 `<svg>`（只有 rect + path，且没有 `fill`）⇒ 暗色下是黑方块。
+   * ⇒ 改用与扩展图标同源的 `public/icons/64.png`（用户建议）。
+   */
+  it('关于页品牌 logo 使用 icons/64.png（不得退回无填充的占位 svg）', () => {
+    const card = document.querySelector('[data-settings-target="about.brand"]')
+    assert.ok(card, '缺少关于页品牌卡')
+    const logo = card.querySelector('.settings-v2-about-logo')
+    assert.ok(logo, '缺少品牌 logo')
+    assert.equal(logo.tagName, 'IMG', 'logo 应为 <img>（icons/64.png）')
+    assert.equal(logo.getAttribute('src'), 'icons/64.png')
+    assert.equal(logo.getAttribute('width'), '64')
+    assert.equal(logo.getAttribute('height'), '64')
+    assert.equal(card.querySelector('svg.settings-v2-about-logo'), null, '不应再有占位 svg')
   })
 
   it('未实现 / SPEC 排除功能的菜单不出现', () => {
@@ -206,7 +246,7 @@ describe('options modern 外壳', () => {
     input.dispatchEvent(new dom.window.Event('input'))
     await flush(2)
     assert.equal(message(), '没有找到相关设置')
-    assert.equal(dialog.querySelectorAll('[id^="settings-v2-search-result-"]').length, 0)
+    assert.equal(dialog.querySelectorAll('[id^="mt-settings-v2-search-result-"]').length, 0)
     // Esc 关闭，且恢复 body 滚动
     document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape' }))
     await flush(2)
@@ -237,7 +277,7 @@ describe('options modern 外壳', () => {
     input.dispatchEvent(new dom.window.Event('input'))
     await flush(2)
     const candidates = [
-      ...dialog.querySelectorAll<HTMLButtonElement>('[id^="settings-v2-search-result-"]'),
+      ...dialog.querySelectorAll<HTMLButtonElement>('[id^="mt-settings-v2-search-result-"]'),
     ]
     // `kind:"setting"` 的条目带 `<small>`（所属页名）；`kind:"page"` 没有。
     const settingItem = candidates.find((el) => el.querySelector('small'))
@@ -297,7 +337,7 @@ describe('options modern 外壳', () => {
     input.value = '缓存与隐私'
     input.dispatchEvent(new dom.window.Event('input'))
     await flush(2)
-    const labels = [...dialog.querySelectorAll('[id^="settings-v2-search-result-"] strong')].map(
+    const labels = [...dialog.querySelectorAll('[id^="mt-settings-v2-search-result-"] strong')].map(
       (el) => el.textContent,
     )
     assert.ok(labels.includes('缓存与隐私'), `应能搜到原版条目，实际 ${JSON.stringify(labels)}`)
@@ -308,7 +348,7 @@ describe('options modern 外壳', () => {
     //   `about.cache-enabled` / `about.cache-clear` ⇒ 搜索命中后无处可落。
     //   现已改为 `about.privacy`，本断言随之从「DOM 不存在」改为「存在且高亮」。
     const item = [
-      ...dialog.querySelectorAll<HTMLButtonElement>('[id^="settings-v2-search-result-"]'),
+      ...dialog.querySelectorAll<HTMLButtonElement>('[id^="mt-settings-v2-search-result-"]'),
     ].find((el) => el.querySelector('strong')?.textContent === '缓存与隐私')!
     item.click()
     await flush(4)

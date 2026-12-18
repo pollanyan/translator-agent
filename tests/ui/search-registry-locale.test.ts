@@ -36,6 +36,11 @@ function labelOf(key: string): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
+/** 有意差异（id → 理由）：本项目不支持视频字幕 ⇒ 快捷键标题去掉「字幕」（D-218）。 */
+const INTENTIONAL_LABEL_DIFFS: Record<string, string> = {
+  'shortcuts.page-subtitle': '本项目不支持视频字幕（SPEC §3.2），标题改为「页面翻译」',
+}
+
 describe('ORIGINAL_SEARCH_REGISTRY 与原版 locale 对齐', () => {
   it(
     '每条 labelKey 在原版 zh-CN 里存在',
@@ -55,6 +60,7 @@ describe('ORIGINAL_SEARCH_REGISTRY 与原版 locale 对齐', () => {
   it('每条 label 与原版 locale 的解析结果一致', { skip: !hasLocale }, () => {
     const mismatch = []
     for (const entry of ORIGINAL_SEARCH_REGISTRY) {
+      if (INTENTIONAL_LABEL_DIFFS[entry.id]) continue
       const expected = labelOf(entry.labelKey)
       if (expected === undefined) continue
       if (entry.label !== expected) {

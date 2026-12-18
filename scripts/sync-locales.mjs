@@ -33,6 +33,9 @@ const uiFiles = [
   'src/ui/options-modern/index.ts',
   // 卡片/场景页的行与选项文案（`SELECTION_MODES` 等映射表）。
   'src/ui/options-modern/general-layout.ts',
+  // 内容脚本的划词弹窗 / 浮标文案（content 独立 bundle 走 `loadContentLocale`）。
+  'src/content/selection/ui.ts',
+  'src/content/selection/index.ts',
   // ⚠️ 2026-12-06（F-265）：Service Worker 的右键菜单文案走
   // `chrome.i18n.getMessage(原版键名)`（SW 读不到 `_locales/<用户语言>`，
   // 只能拿 `default_locale` = en 那一份）。

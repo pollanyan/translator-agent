@@ -23,7 +23,13 @@ import { after, before, describe, it } from 'node:test'
 
 import { DEFAULT_BATCH_LIMITS } from '../../src/shared/batching.ts'
 import { parseUserSettings } from '../../src/shared/schema/user-settings.ts'
-import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
+import {
+  flush,
+  installChromeMock,
+  installDom,
+  installVisibleIntersectionObserver,
+  type Installed,
+} from './mock-env.ts'
 
 const PAGE_HTML = `<!doctype html>
 <html lang="ja">
@@ -81,8 +87,13 @@ function respond(message: unknown): unknown {
 before(async () => {
   installed = installChromeMock({ sendMessage: respond })
   dom = installDom(PAGE_HTML, 'https://www.reddit.com/r/test')
+  installVisibleIntersectionObserver()
   await import('../../src/content/index.ts')
-  await new Promise((resolve) => setTimeout(resolve, 500))
+  const deadline = Date.now() + 3000
+  while (Date.now() < deadline && !requests.some((item) => item.text.includes('first paragraph'))) {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await flush(4)
+  }
   await flush(30)
 })
 

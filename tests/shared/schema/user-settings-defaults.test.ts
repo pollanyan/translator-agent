@@ -32,3 +32,22 @@ test('D-019：非法值回退默认 "main"', () => {
   assert.equal(settings.translationArea, 'main')
   assert.equal(diagnostics.length, 1)
 })
+
+test('D-219：immediateTranslationPattern 出厂默认与原版 default_config 一致', () => {
+  const { settings, diagnostics } = parseUserSettings({})
+  assert.deepEqual(diagnostics, [])
+  assert.deepEqual(settings.immediateTranslationPattern, {
+    matches: [],
+    excludeMatches: [],
+    selectorMatches: ["meta[property='al:ios:url'][content^='medium://']"],
+    selectorExcludeMatches: [],
+  })
+})
+
+test('D-219：translationStartMode 出厂 dynamic，可显式设 immediate', () => {
+  assert.equal(parseUserSettings({}).settings.translationStartMode, 'dynamic')
+  assert.equal(
+    parseUserSettings({ translationStartMode: 'immediate' }).settings.translationStartMode,
+    'immediate',
+  )
+})

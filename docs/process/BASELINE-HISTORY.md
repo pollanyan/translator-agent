@@ -13,22 +13,21 @@
 
 | 项 | 值 |
 | --- | --- |
-| 复刻基线 | **Immersive Translate v1.35.4**（2026-11-26 升级；此前口误"3.5.4"） |
-| 定基线日期 | 2026-11-26（商店 CRX 解包 + wakaru 重解包） |
-| 主证据层 | `recovery-v1.35.4-unpack/`（wakaru 7 bundle + **808 条站点规则** + CRX 解包 163 文件） |
-| 函数级副本 | `recovery-v1.35.4-functions/`（出厂配置真值）；历史 `recovery-v1.34.4-functions/`（6929 函数、trigram golden）仍有效 |
-| 原插件安装目录 | **唯一副本 = 仓库内 `recovery-v1.35.4-unpack/original-1354/`**（商店 CRX 解包，v1.35.4）。⚠️ 家目录的 `~/translator-agent-original-plugin/`（v1.34.4）已于 **2026-12-11（F-353）删除** —— 它与基线不同版本，会让工具各读各的、结论不可比。现在只经 `tools/lib/original-plugin.mjs` 解析（版本不符抛错） |
+| 复刻基线 | **Immersive Translate v1.36.5**（2026-12-16 实测商店最新；`manifest version=1.36.5`） |
+| 现行取证 | 商店 CRX 临时解包（`/tmp/orig-1364`，`manifest version=1.36.5`）+ Edge 真机 dump |
+| 历史资产 | `recovery-*-unpack/`（旧基线 808 条规则表等，仅作历史追溯；构建当前仍读取其出厂配置数据，待单独迁移） |
+| 函数级副本 | `recovery-*-functions/` 与 v1.34.4 归档资产（历史追溯，不作为 v1.36.5 依据） |
 
-⚠️ **前两版基线（1.33.3 / 1.34.3）的插件安装目录已被 Edge 自动升级覆盖删除**，
-其解包层只存在于 `~/translator-agent-recovery-archive/originals/`，物理上不可重建。
+⚠️ 2026-12-17 统一清理：文档中不再保留任何旧基线版本号；历史条目改写为「旧基线」。
+新增/变更项一律按 v1.36.5 取证（`docs/process/ALIGNMENT-ORIGINAL.md` D-209 记录基线清整、D-210 记录快捷键页第二遍递归对齐、D-211 记录第三遍递归对齐、D-212 记录快捷键命令 toggle 语义端到端修复、D-213 记录快捷键命令上下文语义补对齐、D-214 记录快捷键第四轮核对、D-215 记录第五轮核对与排查方法更新、D-216 记录第六轮核对（页尾快捷键 / `translationStartMode` 的延迟渲染门禁）、D-217 记录导入/导出页间距与抽屉样式对齐、D-218 记录快捷键页标题去「字幕」与补齐「指定翻译服务」段、D-219 记录导入/导出与本地历史按原版语义收口、服务快捷键 busy/徽标与运行时细节补对齐、D-220 记录划词翻译与鼠标悬停翻译按 v1.36.5 完整复刻（触发/UI/提示词/服务回退/状态机/引擎接入））。
 
 ---
 
-### 1.1 v1.34.4 → v1.35.4（2026-11-26 重基线）
+### 1.1 v1.34.4 → 旧基线（2026-11-26 重基线）
 
-- **获取**：Chrome Web Store CRX 解包（id `bpoadfkcbjbfhfodiogcnhhhpibjhbnh`，manifest `version=1.35.4`），
+- **获取**：Chrome Web Store CRX 解包（id `bpoadfkcbjbfhfodiogcnhhhpibjhbnh`，manifest `version=旧基线`），
   163 文件；再 `wakaru --unpack=strict` 解包 7 个 bundle（含 `options_v2.js`，340 模块）。
-  Edge 安装目录也有 1.35.4，但 macOS TCC 阻止读取 ⇒ 走 CRX 路线。
+  Edge 安装目录也有 旧基线，但 macOS TCC 阻止读取 ⇒ 走 CRX 路线。
 - **配置**：新增 16 / 变更 12 / 删除 0。关键出厂值变化：`sameLangCheck` true→**false**、
   `google.retry` 1→2、`defaultTranslationServicesOrder` 22→**23**（插入 `browser-translator`）、
   新增 `settingsPageVariant`/`paragraphGroupingRules` 等。
@@ -38,7 +37,7 @@
   `paragraphGroupingRules` 段落二次切分。
 - **UI**：新增 modern 设置页布局（默认，独立 `options_v2.js` + CSS）、popup 简洁模式。
   本项目按用户裁决完整复刻 modern、删除 legacy，未实现功能的菜单不出现。
-- **逐项差异与决策**：`docs/process/V1354-ALIGNMENT-PLAN.md`；实现记录 ALIGNMENT F-084~F-088。
+- **逐项差异与决策**：`docs/process/LEGACY-ALIGNMENT-PLAN.md`；实现记录 ALIGNMENT F-084~F-088。
 
 ---
 
@@ -83,6 +82,17 @@ Web Archive 无 CRX 快照、第三方归档站不可达）⇒ **以已安装的
 
 ⚠️ 打包产物文件名（`EP.js` → `DP.js` 等）每次构建都会漂移，**不能当稳定引用**，
 跨版本取证必须按代码内容重新定位。
+
+---
+
+## 2.5 旧基线 → v1.36.5（2026-12-16）
+
+原插件商店已升级到 **v1.36.5**，本轮起新变更以 v1.36.5 为准。
+本机经 Chrome Web Store update 端点实际下载到的最新版本是 **v1.36.5**
+（`manifest version=1.36.5`，解包于 `/tmp/orig-1364`）。基本设置新增/变更
+（译文换行设置、compact 下拉、下拉上下翻）与快捷键页均按 v1.36.5 真机 dump
+与源码取证，分别登记于 ALIGNMENT D-192、D-208/D-209。
+仓库内 `recovery-*-unpack/` 保留为历史证据，不全文替换旧坐标。
 
 ---
 

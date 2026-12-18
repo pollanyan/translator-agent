@@ -81,7 +81,7 @@ describe('英文界面：文案重建链（retranslateRowCopies）', () => {
 
   it('外壳仍然建出来（文案重建不能把外壳搞崩）', () => {
     assert.ok(document.querySelector('.settings-v2-shell'), '缺少 modern 外壳')
-    assert.ok(document.querySelector('.settings-v2-sidebar#settings-v2-navigation'))
+    assert.ok(document.querySelector('.settings-v2-sidebar#mt-settings-v2-navigation'))
   })
 
   it('服务下拉的「谷歌翻译 / 微软翻译」被改写成当前语言', () => {

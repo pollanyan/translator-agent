@@ -50,13 +50,13 @@ describe('t() 文案读取与占位符', () => {
   it('中文 locale 返回 zh_CN 文案', () => {
     setLocale('zh')
     assert.equal(t('ui_cdfab96f'), '已保存')
-    assert.equal(t('ui_31cb29a4'), '当前页面不可翻译（浏览器内部页面）')
+    assert.equal(t('ui_94cf2dfc'), '当前页面不可翻译')
   })
 
   it('英文 locale 返回 en 文案', () => {
     setLocale('en')
     assert.equal(t('ui_cdfab96f'), 'Saved')
-    assert.equal(t('ui_31cb29a4'), 'This page cannot be translated (browser internal page)')
+    assert.equal(t('ui_94cf2dfc'), 'This page cannot be translated')
   })
 
   it('{1}/{2} 按顺序替换，中英各自成立', () => {

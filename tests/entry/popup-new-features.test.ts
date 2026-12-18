@@ -111,7 +111,7 @@ describe('popup：主按钮双态（原版无独立「显示原文」按钮）',
     // early return ⇒ 主按钮标注永不出。现 init 同步调用一次，与状态无关。
     // 运行层面：init 后按钮已带快捷键后缀（无需 refresh）。
     assert.match(
-      byId('translate').textContent ?? '',
+      byId('mt-translate-button').textContent ?? '',
       /\([^)]+\)/,
       'init 后主按钮应已带快捷键标注，不依赖 status:query',
     )
@@ -126,9 +126,9 @@ describe('popup：主按钮双态（原版无独立「显示原文」按钮）',
 
   it('主按钮的快捷键标注从 manifest 动态读（§16.7 不硬编码）', async () => {
     await refresh() // 主按钮文案在状态刷新时才写入
-    const translateBtn = byId('translate')
-    // manifest 桩：toggleTranslatePage=Alt+Shift+T。快捷键按平台格式化
-    // （macOS 显示 ⌥⇧T），故只断言「带括号的快捷键后缀」。
+    const translateBtn = byId('mt-translate-button')
+    // manifest 桩：toggleTranslatePage=Alt+Shift+A。快捷键按平台格式化
+    // （macOS 显示 ⌥⇧A），故只断言「带括号的快捷键后缀」。
     assert.match(translateBtn.textContent ?? '', /\([^)]+\)/, '主按钮带快捷键后缀')
   })
 
@@ -145,7 +145,7 @@ describe('popup：主按钮双态（原版无独立「显示原文」按钮）',
   it('未翻译时主按钮文案是「翻译」', async () => {
     statusPayload = { translated: false, mode: 'dual', translatedCount: 0, running: false }
     await refresh()
-    const btn = byId('translate') as HTMLButtonElement
+    const btn = byId('mt-translate-button') as HTMLButtonElement
     assert.match(btn.textContent ?? '', /^翻译/, `主按钮应是「翻译」：${btn.textContent}`)
     assert.equal(btn.dataset.state, 'translate')
   })
@@ -153,11 +153,11 @@ describe('popup：主按钮双态（原版无独立「显示原文」按钮）',
   it('已翻译时主按钮翻转为「显示原文」，点击走 translate:cancel', async () => {
     statusPayload = { translated: true, mode: 'dual', translatedCount: 5, running: false }
     await refresh()
-    const btn = byId('translate') as HTMLButtonElement
+    const btn = byId('mt-translate-button') as HTMLButtonElement
     assert.match(btn.textContent ?? '', /^显示原文/, `主按钮应是「显示原文」：${btn.textContent}`)
     assert.equal(btn.dataset.state, 'restore')
     sentTypes.length = 0
-    await click('translate')
+    await click('mt-translate-button')
     assert.ok(
       sentTypes.includes('translate:cancel'),
       `应发出 translate:cancel：${sentTypes.join(',')}`,
@@ -219,6 +219,6 @@ describe('popup：翻译服务入口（2026-11-17 精简）', () => {
     // 原图2的「更多翻译服务」链接属冗余（用户标注删除）；服务配置统一在 options。
     assert.equal(document.getElementById('open-services'), null)
     // footer 的「设置」仍在（进入 options 的入口）
-    assert.ok(document.getElementById('open-options'))
+    assert.ok(document.getElementById('mt-open-options'))
   })
 })

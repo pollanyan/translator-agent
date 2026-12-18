@@ -26,9 +26,24 @@ import { fail, type Response } from '../../shared/protocol/response.ts'
 import {
   CATALOG_BASE_URL,
   type CatalogItem,
-  loadCatalog,
+  loadCachedCatalog,
+  mergeAiCatalog,
+  refreshCatalog,
   resolveCatalogText,
+  termGlossaryUrls,
 } from './catalog-source.ts'
+import {
+  createCustomTermLibrary,
+  createDefaultTermLibrary,
+  DEFAULT_TERM_LIBRARY_ID,
+  isCustomTermLibrary,
+  mergeTermCatalog,
+  parseGlossaryCsv,
+  sortTermLibraries,
+  type GlossaryPair,
+  type TermLibrary,
+  type TermListEntry,
+} from '../../shared/term-catalog.ts'
 import {
   aiAssistantSchema,
   applyAssistantMatches,
@@ -57,13 +72,23 @@ import {
   renderServiceIconSvg,
   svgToDataUri,
 } from '../../shared/providers/service-icons.ts'
-import { createSelectReplacement } from '../options-modern/general-layout.ts'
+import {
+  createSelectReplacement,
+  createShortcutRecorderElement,
+  syncSelectionModeTiles,
+} from '../options-modern/general-layout.ts'
+import { createSettingsSelect } from '../components/settings-select.ts'
+// 2026-12-15：翻译服务下拉统一成 popup 风格（图标 + 分组 + compact）
+import { enhanceServiceSelect } from '../components/service-select.ts'
 import { STORAGE_KEYS } from '../../shared/constants.ts'
 import {
   isValidCustomProviderId,
   parseCustomProviders,
 } from '../../shared/schema/custom-provider.ts'
-import { aiCommonSettingsSchema } from '../../shared/schema/ai-common-settings.ts'
+import {
+  AI_BATCH_TASK_SYSTEM_PROMPT,
+  aiCommonSettingsSchema,
+} from '../../shared/schema/ai-common-settings.ts'
 import { LANGUAGES, languageLabel, languageName, orderLanguages } from '../../shared/languages.ts'
 import { INTERFACE_LANGUAGES, isInterfaceLanguage } from '../../shared/interface-languages.ts'
 import { normalizeLangCode } from '../../shared/lang.ts'
@@ -92,6 +117,13 @@ import {
 } from '../../shared/schema/service-rich-translate.ts'
 import type { ConfigHistoryEntry } from '../../shared/schema/config-history.ts'
 import { applyI18n, loadUiLocale, t } from '../i18n.ts'
+import {
+  formatShortcut,
+  normalizeShortcut,
+  shortcutCompareKey,
+  shortcutError,
+  shortcutFromKeyboardEvent,
+} from '../../shared/shortcut.ts'
 
 // 2026-11-18（v0.0.30）：在模块加载的最早时机禁用浏览器滚动恢复。
 // 否则刷新 options 时 Chrome 会在 load 阶段恢复上次滚动位置（常停在翻译服务），
@@ -107,6 +139,8 @@ if (typeof history !== 'undefined' && 'scrollRestoration' in history) {
 
 // 静态 HTML 文案按当前浏览器语言替换（保留中文 fallback，见 i18n.ts）。
 applyI18n()
+// 「译文换行设置」描述含 `{1}` 占位符 ⇒ applyI18n 后按默认字符数补全。
+syncTranslationLineBreakCopy()
 
 /** DOM 引用（元素缺失立即抛错，便于开发期发现 HTML/JS 不同步）。 */
 function el<T extends HTMLElement>(id: string): T {
@@ -158,6 +192,7 @@ async function applyConfiguredInterfaceLocale(): Promise<void> {
   }
   if (await loadUiLocale(configured)) {
     applyI18n(document)
+    syncTranslationLineBreakCopy()
     // ⚠️ 2026-12-06（F-260）：`i18n.ts` 被 esbuild **分别**打进 `options.js` 与
     //   `options-modern-shell.js` 两个 bundle，各自有独立的 `overrideMessages`
     //   模块状态 ⇒ 外壳的 `t()` 读不到这里的覆盖表，卡片标题仍走浏览器语言。
@@ -292,13 +327,13 @@ const bProtocol = el<HTMLSelectElement>('b-protocol')
 const bRegionHint = el<HTMLDivElement>('b-region-hint')
 const bModels = el<HTMLTableSectionElement>('b-models')
 const bError = el<HTMLDivElement>('b-error')
-const bStatus = el<HTMLSpanElement>('b-status')
 const bEnvHint = el<HTMLDivElement>('b-env-hint')
 const bUrlHint = el<HTMLDivElement>('b-url-hint')
 const bCredentialHint = el<HTMLDivElement>('b-credential-hint')
 const bFetch = el<HTMLButtonElement>('b-fetch')
 const bModelsHint = el<HTMLSpanElement>('b-models-hint')
 const bTest = el<HTMLButtonElement>('b-test')
+const bTestStatus = document.getElementById('b-test-status') as HTMLSpanElement | null
 
 const cId = el<HTMLInputElement>('c-id')
 const cName = el<HTMLInputElement>('c-name')
@@ -307,8 +342,8 @@ const cProtocol = el<HTMLSelectElement>('c-protocol')
 const cKey = el<HTMLInputElement>('c-key')
 const cModels = el<HTMLTableSectionElement>('c-models')
 const cError = el<HTMLDivElement>('c-error')
-const cStatus = el<HTMLDivElement>('c-status')
 const cSubmit = el<HTMLButtonElement>('c-submit')
+const cTestStatus = document.getElementById('c-test-status') as HTMLSpanElement | null
 
 /** 当前选中的内置提供商。 */
 function currentEntry(): ProviderCatalogEntry {
@@ -909,7 +944,10 @@ function loadBuiltinPanel(): void {
     ? t('ui_070730ec', entry.baseUrl, entry.endpointPath)
     : t('ui_9e65274d', entry.baseUrl)
   bError.textContent = ''
-  bStatus.textContent = ''
+  if (bTestStatus) {
+    bTestStatus.textContent = ''
+    bTestStatus.classList.remove('error')
+  }
   updateFetchAvailability()
 }
 
@@ -1151,10 +1189,7 @@ async function verifySceneService(serviceId: string, status: HTMLElement | null)
   if (!status) return
   if (response.ok) {
     status.dataset.state = 'success'
-    // 用户 2026-12-04 要求：「末尾的提示要提示具体的哪个服务名可用」
-    // ⇒ 文案改为「{服务名} 服务可用，译文示例：{译文}」。
-    const name = configuredServices.find((s) => s.id === target)?.name ?? target
-    status.textContent = t('ui_8311c7af', name, response.data.sample)
+    status.textContent = t('ui_8311c7af', String(response.data.latencyMs ?? 0))
   } else {
     status.dataset.state = 'error'
     status.textContent = response.error.message
@@ -1239,9 +1274,35 @@ function currentFormOverride(serviceId: string): {
   return null
 }
 
+/**
+ * 保存前的测速：成功时测速提示只记入状态（返回主界面后显示到对应行），
+ * 失败时把错误显示到配置抽屉的错误区（2026-12-16 用户要求）。
+ */
+async function testBeforeSave(
+  serviceId: string,
+  errorEl: HTMLElement,
+  override: {
+    apiUrl?: string
+    apiProtocol?: string
+    model?: string
+    apiKey?: string
+    endpointPath?: string
+    models?: { modelId: string }[]
+  },
+): Promise<boolean> {
+  const probe = document.createElement('span')
+  const passed = await testService(serviceId, probe, undefined, undefined, override)
+  if (!passed) {
+    errorEl.textContent = probe.textContent ?? ''
+    return false
+  }
+  errorEl.textContent = ''
+  return true
+}
+
 async function testService(
   serviceId: string,
-  status: HTMLElement,
+  status: HTMLElement | null,
   latency?: HTMLElement,
   dot?: HTMLElement,
   /**
@@ -1262,8 +1323,10 @@ async function testService(
     models?: { modelId: string }[]
   },
 ): Promise<boolean> {
-  status.textContent = t('ui_49562bf1')
-  status.classList.remove('error')
+  if (status) {
+    status.textContent = t('ui_49562bf1')
+    status.classList.remove('error')
+  }
   if (latency) {
     latency.dataset.state = 'busy'
     latency.textContent = t('ui_49562bf1')
@@ -1273,20 +1336,21 @@ async function testService(
     payload: { serviceId, ...(formOverride ? { override: formOverride } : {}) },
   })
   if (response.ok) {
-    // 用户 2026-12-04 要求：提示里要写明是哪个服务可用。
-    const name = configuredServices.find((s) => s.id === serviceId)?.name ?? serviceId
-    status.textContent = t('ui_8311c7af', name, response.data.sample)
-    const latencyText = `${response.data.latencyMs ?? 0} ms`
+    // 2026-12-16 用户要求：所有测速成功提示统一为「你好世界 {时延} ms」，
+    // 不随各服务真实返回的译文示例变化（不同引擎译文可能带逗号/空格差异）。
+    const latencyMs = response.data.latencyMs ?? 0
+    const prompt = t('ui_8311c7af', String(latencyMs))
+    if (status) status.textContent = prompt
     if (latency) {
       latency.dataset.state = 'success'
-      latency.textContent = latencyText
+      latency.textContent = prompt
     }
     if (dot) dot.dataset.state = 'ok'
     // 记录结果 ⇒ 列表重绘后绿点**保持**（用户 2026-11-27 明确要求）。
     serviceTestStates.set(serviceId, {
       dotState: 'ok',
       latencyState: 'success',
-      latencyText,
+      latencyText: prompt,
     })
     void persistServiceTestStates()
     // ⚠️ 2026-12-12（F-360）：返回**测试是否成功**。
@@ -1296,8 +1360,10 @@ async function testService(
     //   ⇒ 测速失败也 `close()` ⇒ 用户看不到失败原因、以为保存成功。
     return true
   } else {
-    status.textContent = response.error.message
-    status.classList.add('error')
+    if (status) {
+      status.textContent = response.error.message
+      status.classList.add('error')
+    }
     if (latency) {
       latency.dataset.state = 'error'
       // ALLOWED-RAW-ERROR: 测速失败要让用户知道**原因**（如「密钥无效」），
@@ -1334,14 +1400,11 @@ async function setServiceVisible(serviceId: string, visible: boolean): Promise<v
     payload: { patch: { hiddenServices: [...next] } },
   })
   if (!response.ok) {
-    svcStatus.textContent = t('ui_e9ddd7c3')
-    svcStatus.classList.add('error')
+    setServiceRowStatus(serviceId, t('ui_e9ddd7c3'), 'error')
     return
   }
   hiddenServiceIds.clear()
   for (const id of next) hiddenServiceIds.add(id)
-  svcStatus.classList.remove('error')
-  svcStatus.textContent = ''
   renderServiceList(currentTranslationService)
 }
 
@@ -1394,14 +1457,21 @@ async function setServiceRichTranslate(
     payload: { patch: { serviceRichTranslate: next } },
   })
   if (!response.ok) {
-    svcStatus.textContent = t('ui_e9ddd7c3')
-    svcStatus.classList.add('error')
+    setServiceRowStatus(serviceId, t('ui_e9ddd7c3'), 'error')
     return
   }
   for (const key of Object.keys(serviceRichTranslate)) delete serviceRichTranslate[key]
   Object.assign(serviceRichTranslate, next)
-  svcStatus.classList.remove('error')
-  svcStatus.textContent = ''
+}
+
+/** 在某服务行的响应时间列显示一条就近提示（2026-12-16）。 */
+function setServiceRowStatus(serviceId: string, message: string, state: 'success' | 'error'): void {
+  const node = Array.from(
+    document.querySelectorAll<HTMLElement>('.settings-v2-service-latency'),
+  ).find((item) => item.dataset.serviceId === serviceId)
+  if (!node) return
+  node.textContent = message
+  node.dataset.state = state
 }
 
 /**
@@ -1769,7 +1839,7 @@ function renderServiceList(currentService: string): void {
       test.type = 'button'
       test.className = 'settings-v2-action settings-v2-action--compact'
       test.textContent = t('ui_c4d8f7a3')
-      test.addEventListener('click', () => void testService(row.id, svcStatus, latency, dot))
+      test.addEventListener('click', () => void testService(row.id, null, latency, dot))
       actions.appendChild(test)
 
       // 可见性开关（原版 `.settings-v2-service-visibility`：关闭后该服务
@@ -1921,6 +1991,23 @@ let sceneServiceValues: Record<string, string> = {}
  * 不再借用「自定义模型提供商」列表。
  */
 /**
+ * 目录头像是否允许用 `<img>` 加载。
+ *
+ * 原版目录的 `avatar` 指向第三方 CDN（如
+ * `https://s.immersivetranslate.com/assets/uploads/…`）。本项目只加载本地资源
+ * （`data:` / `blob:` / `chrome-extension:` / 相对路径）：
+ * - 隐私：打开设置页不向第三方发图片请求；
+ * - 这类 CDN 图片在扩展页会被 ORB 拦截
+ *   （`net::ERR_BLOCKED_BY_RESPONSE.NotSameOrigin`），控制台报错且图片也显示
+ *   不出来 ⇒ 直接用首字母回退（原版 `F7()` 的 `fallbackAvatar` 同形态）。
+ */
+function isLocalAvatarUrl(url: string): boolean {
+  if (url.startsWith('//')) return false
+  if (/^(data:|blob:|chrome-extension:)/i.test(url)) return true
+  return !/^[a-z][a-z0-9+.-]*:/i.test(url)
+}
+
+/**
  * 渲染单个目录条目。
  *
  * 结构照原版 `F7()`（`options_v2/entry.js:128258-128298`）：
@@ -1938,6 +2025,8 @@ function createCatalogRow(options: {
   name: string
   description: string
   avatar?: string
+  /** 默认 true；术语库行没有头像（原版 `lLe()` 不渲染 identity 头像）。 */
+  showAvatar?: boolean
   href?: string
   actions: Array<{
     label: string
@@ -1946,6 +2035,13 @@ function createCatalogRow(options: {
     onClick?: () => void
     href?: string
   }>
+  /** 行尾启用开关（原版 `lLe()` 的 `XC`）。 */
+  switch?: {
+    checked: boolean
+    label: string
+    disabled?: boolean
+    onChange: (checked: boolean) => void
+  }
 }): HTMLElement {
   const row = document.createElement('article')
   row.className = 'settings-v2-catalog-row'
@@ -1964,9 +2060,10 @@ function createCatalogRow(options: {
   const avatar = document.createElement('span')
   avatar.className = 'settings-v2-catalog-avatar'
   avatar.setAttribute('aria-hidden', 'true')
-  if (options.avatar) {
+  const avatarUrl = options.avatar && isLocalAvatarUrl(options.avatar) ? options.avatar : ''
+  if (avatarUrl) {
     const img = document.createElement('img')
-    img.src = options.avatar
+    img.src = avatarUrl
     img.alt = ''
     img.loading = 'lazy'
     // 头像加载失败就退回首字母（原版 `F7()` 的 `fallbackAvatar`）。
@@ -1988,7 +2085,8 @@ function createCatalogRow(options: {
     small.textContent = options.description
     copy.appendChild(small)
   }
-  identity.append(avatar, copy)
+  if (options.showAvatar === false) identity.append(copy)
+  else identity.append(avatar, copy)
 
   const actions = document.createElement('div')
   actions.className = 'settings-v2-catalog-actions'
@@ -2007,6 +2105,19 @@ function createCatalogRow(options: {
     button.textContent = action.label
     if (action.onClick) button.addEventListener('click', action.onClick)
     actions.appendChild(button)
+  }
+  if (options.switch) {
+    const label = document.createElement('label')
+    label.className = 'settings-v2-catalog-switch'
+    const input = document.createElement('input')
+    input.type = 'checkbox'
+    input.role = 'switch'
+    input.checked = options.switch.checked
+    input.disabled = !!options.switch.disabled
+    input.setAttribute('aria-label', options.switch.label)
+    input.addEventListener('change', () => options.switch?.onChange(input.checked))
+    label.appendChild(input)
+    actions.appendChild(label)
   }
   row.append(identity, actions)
   return row
@@ -2077,6 +2188,8 @@ function renderAiCustomExperts(): void {
  */
 let aiBuiltinCatalog: CatalogItem[] | null = null
 let aiBuiltinRequestId = 0
+/** 手动刷新是否失败（决定显示「远端目录暂不可用」还是「目录尚未下载」）。 */
+let aiBuiltinFailed = false
 let interfaceLanguage = 'zh-CN'
 
 /** 已安装专家（原版 localConfig 的 `aiAssistants`）与 id 清单（userConfig）。 */
@@ -2122,6 +2235,8 @@ async function loadInstalledAssistants(): Promise<boolean> {
   aiAssistantIdList = Array.isArray(ids) ? (ids as string[]) : []
   aiCustomAssistants = Array.isArray(custom) ? (custom as AiAssistant[]) : []
   aiAssistantsMatches = (patches ?? {}) as AiAssistantsMatches
+  // 专家列表到位后重建「AI 专家」下拉（原版 `dt.js` 的选项来源同一份数据）。
+  populateAssistantOptions()
   // 新建专家要继承的服务配置（原版 `x7e(e.config, …)` 读 `translationServices.openai/.ai`）。
   const services = value.translationServices as Record<string, Record<string, unknown>> | undefined
   aiOpenaiService = services?.openai
@@ -2971,9 +3086,10 @@ function mountAssistantDrawer(options: AssistantDrawerOptions): void {
     identity.className = 'settings-v2-catalog-drawer-identity'
     const avatar = document.createElement('span')
     avatar.className = 'settings-v2-catalog-avatar'
-    if (assistant.avatar) {
+    const avatarUrl = assistant.avatar && isLocalAvatarUrl(assistant.avatar) ? assistant.avatar : ''
+    if (avatarUrl) {
       const img = document.createElement('img')
-      img.src = assistant.avatar
+      img.src = avatarUrl
       img.alt = ''
       avatar.appendChild(img)
     } else {
@@ -3368,17 +3484,30 @@ function openDrawerShell(drawer: HTMLElement): void {
     if (active instanceof HTMLElement) drawerOpeners.set(drawer, active)
   }
   requestAnimationFrame(() => {
-    if (!drawer.classList.contains('is-closing')) drawer.classList.add('is-open')
+    if (drawer.classList.contains('is-closing')) return
+    // 关闭已收尾（finalize 里 `dialog.close()`）时不要再把 `is-open` 加回去。
+    if (typeof dialog.close === 'function' && !dialog.open) return
+    drawer.classList.add('is-open')
   })
 }
 
 /** 原版 `Kn` 的 `_()` + 卸载清理：放滚动锁、把焦点还给打开前的元素，再回调 `onClose`。 */
 function finalizeDrawerClose(drawer: HTMLElement, onClose: () => void): void {
-  drawer.classList.remove('is-closing')
+  // ⚠️ 2026-12-13：必须同时清 `is-open`。`closeDrawerShell()` 在
+  // `is-open` 还没加上（open 后下一帧就被关掉）时会直接走这里，
+  // 而 `openDrawerShell()` 里挂起的 rAF 仍会把 `is-open` 加回去 ⇒
+  // 抽屉「关了又开」、遮罩常亮。
+  drawer.classList.remove('is-open', 'is-closing')
   releaseDrawerScrollLock(drawer)
   const opener = drawerOpeners.get(drawer)
   drawerOpeners.delete(drawer)
   onClose()
+  // ⚠️ 2026-12-13（用户反馈 3 的根因）：`<dialog>` 走 `showModal()` 会进
+  //   top layer，仅移除 `is-open` 并不会让它退出 —— 遮罩淡出后 dialog 仍然
+  //   `open`，`::backdrop` 与全屏 dialog 继续盖住主页面（点击被吞、页面发暗）。
+  //   原版是 React 卸载节点 ⇒ 等价物就是这里 `close()`。
+  const dialog = drawer as HTMLDialogElement
+  if (typeof dialog.close === 'function' && dialog.open) dialog.close()
   if (opener?.isConnected) opener.focus()
 }
 
@@ -3486,11 +3615,31 @@ async function openAssistantDetail(id: string): Promise<void> {
   })
 }
 
+/**
+ * 新建专家草稿要继承的服务配置。
+ *
+ * 原版默认配置（`default_config.json`）在 `translationServices.ai.aiBatch`
+ * 里就有出厂 `taskSystemPrompt`，`x7e()` 直接继承 ⇒ create 抽屉的「系统提示词」
+ * 是**预填**的。本项目的服务配置只在用户改过时才有该键 ⇒ 用同一常量补齐，
+ * 避免 create 抽屉显示 placeholder（与详情态观感不一致）。
+ */
+function aiServiceForCreate(): Record<string, unknown> {
+  const base = aiCommonService && typeof aiCommonService === 'object' ? aiCommonService : {}
+  const batch = (base as Record<string, unknown>).aiBatch
+  return {
+    ...base,
+    aiBatch: {
+      taskSystemPrompt: AI_BATCH_TASK_SYSTEM_PROMPT,
+      ...(batch && typeof batch === 'object' ? (batch as Record<string, unknown>) : {}),
+    },
+  }
+}
+
 /** 打开「添加自定义 AI 专家」（原版 `j7e()` 的 `te()` + `_(true)` + `me(ae)`）。 */
 function openAssistantCreate(): void {
   const created = createCustomAssistant(
     aiOpenaiService,
-    aiCommonService,
+    aiServiceForCreate(),
     `custom-${crypto.randomUUID().slice(0, 8)}`,
     `${t('ui_6b4e9f27')}-${aiCustomAssistants.length + 1}`,
   )
@@ -3575,7 +3724,9 @@ function renderAiBuiltinExperts(): void {
   //   此时不能动 `aria-busy` 与错误提示，否则会闪出「远端目录暂不可用」。
   const items = aiBuiltinCatalog
   if (!items) return
-  for (const item of items) {
+  // 排序照原版 `ew()`：已安装优先，其余按 `priority` 升序（详见 `mergeAiCatalog`）。
+  const sorted = mergeAiCatalog(items, aiInstalledAssistants)
+  for (const item of sorted) {
     const text = resolveCatalogText(item, interfaceLanguage)
     const installed = isAssistantInstalled(item.id)
     const busy = aiBusyAssistantId === item.id
@@ -3607,32 +3758,65 @@ function renderAiBuiltinExperts(): void {
     )
   }
   if (area) area.setAttribute('aria-busy', 'false')
-  if (error) error.hidden = items.length > 0
+  const hasItems = items.length > 0
+  if (error) error.hidden = hasItems || !aiBuiltinFailed
+  const empty = document.getElementById('ai-builtin-empty')
+  if (empty) empty.hidden = hasItems || aiBuiltinFailed
 }
 
+/**
+ * 打开设置页：只读缓存，不发网络请求（2026-12-13 用户裁决）。
+ * 没有缓存 ⇒ 列表为空 + 「目录尚未下载」提示，由「刷新目录」主动拉取。
+ */
 function loadAiBuiltinCatalog(): void {
   const requestId = ++aiBuiltinRequestId
+  void loadCachedCatalog('ai-assistants').then((items) => {
+    if (requestId !== aiBuiltinRequestId) return
+    aiBuiltinCatalog = items ?? []
+    aiBuiltinFailed = false
+    renderAiBuiltinExperts()
+  })
+}
+
+/** 刷新按钮的 loading 文案 / 禁用态（AI 专家与术语库共用）。 */
+function setCatalogRefreshState(section: 'ai' | 'terms', loading: boolean): void {
+  const button = document.getElementById(`${section}-builtin-refresh`) as HTMLButtonElement | null
+  if (!button) return
+  button.disabled = loading
+  const idle = button.querySelector<HTMLElement>('.catalog-refresh-idle')
+  const busy = button.querySelector<HTMLElement>('.catalog-refresh-busy')
+  if (idle) idle.hidden = loading
+  if (busy) busy.hidden = !loading
+}
+
+/** 手动刷新 AI 专家目录：抓 meta → 写缓存 → 补齐预装专家 → 重渲染。 */
+async function refreshAiBuiltinCatalog(): Promise<void> {
+  const requestId = ++aiBuiltinRequestId
+  aiBuiltinFailed = false
+  setCatalogRefreshState('ai', true)
   const error = document.getElementById('ai-builtin-error')
   if (error) error.hidden = true
-  void loadCatalog('ai-assistants', {
-    isCurrent: () => requestId === aiBuiltinRequestId,
-    onCache: (items) => {
-      aiBuiltinCatalog = items
-      renderAiBuiltinExperts()
-    },
-    onRefresh: (items) => {
-      aiBuiltinCatalog = items
-      renderAiBuiltinExperts()
-    },
-    onError: () => {
+  const empty = document.getElementById('ai-builtin-empty')
+  if (empty) empty.hidden = true
+  const area = document.getElementById('ai-builtin-area')
+  if (area) area.setAttribute('aria-busy', 'true')
+  try {
+    const items = await refreshCatalog('ai-assistants')
+    if (requestId !== aiBuiltinRequestId) return
+    if (!items) {
+      aiBuiltinFailed = true
       aiBuiltinCatalog = aiBuiltinCatalog ?? []
       renderAiBuiltinExperts()
-      const node = document.getElementById('ai-builtin-error')
-      if (node) node.hidden = false
-      const area = document.getElementById('ai-builtin-area')
-      if (area) area.setAttribute('aria-busy', 'false')
-    },
-  })
+      return
+    }
+    aiBuiltinCatalog = items
+    // 预装专家补齐同样只在用户主动刷新时联网（原版 `cqe()` / `uqe()` 的等价物）。
+    await reconcilePreinstalledAssistants()
+    if (requestId !== aiBuiltinRequestId) return
+    renderAiBuiltinExperts()
+  } finally {
+    if (requestId === aiBuiltinRequestId) setCatalogRefreshState('ai', false)
+  }
 }
 
 /**
@@ -3641,68 +3825,874 @@ function loadAiBuiltinCatalog(): void {
  * 原版：远端 `<termsBaseUrl>meta/index.json`（`T0()`，`entry.js:65521-65527`），
  * 结构与 AI 专家不同 —— **顶层数组**，字段 `{ id, name, description, author,
  * glossary, langs, i18ns }`（实采），语言字段是 **`i18ns`**（复数）。
- * 加载编排同 `U7()`：先缓存后刷新，失败且有缓存则不报错。
+ * 2026-12-13 用户裁决：打开只读缓存（零请求），点「刷新目录」才抓远端。
  */
 let termsBuiltinCatalog: CatalogItem[] | null = null
 let termsBuiltinRequestId = 0
+/** 手动刷新是否失败（决定显示错误提示还是「目录尚未下载」）。 */
+let termsBuiltinFailed = false
+/** 多术语库本地状态（原版 `terms` 本地库数组，逐库 `active`）。 */
+let termLibraries: TermLibrary[] = []
+/** 当前目标语言（内置库语言兼容 + 术语 `tl` 过滤）。 */
+let currentTargetLanguage = 'zh-CN'
+/** 正在下载/切换的库 id（禁用该行，避免并发写）。 */
+let termBusyId: string | null = null
+/** 编辑抽屉当前库；`null` = 关闭。 */
+let termEditorLibrary: TermLibrary | null = null
+let termEditorMode: 'create' | 'detail' = 'detail'
+/** 智能提取术语的适用网站（原版 `articleTerminologyMatches`，默认 `*`）。 */
+let articleTerminologyMatches: string[] = ['*']
 
-function renderTermsCatalog(): void {
-  const list = document.getElementById('terms-builtin-list')
-  const area = document.getElementById('terms-builtin-area')
-  const error = document.getElementById('terms-builtin-error')
-  if (!list) return
-  list.textContent = ''
-  // 同 AI 专家：`null` = 尚未加载，不动 busy/错误提示。
-  const items = termsBuiltinCatalog
-  if (!items) return
-  for (const item of items) {
-    const text = resolveCatalogText(item, interfaceLanguage)
-    list.appendChild(
-      createCatalogRow({
-        name: text.name,
-        description: text.description,
-        actions: [
-          {
-            label: t('ui_4c8e1a92'), // 编辑
-            onClick: () => {
-              window.open(
-                `${CATALOG_BASE_URL}glossaries/${encodeURIComponent(item.id)}`,
-                '_blank',
-                'noreferrer',
-              )
-            },
-          },
-        ],
-      }),
-    )
-  }
-  if (area) area.setAttribute('aria-busy', 'false')
-  if (error) error.hidden = items.length > 0
+/** 原版 `oLe()`：目录 ∪ 本地库 → 「我的 / 内置」两组行。 */
+function termListGroups(): { mine: TermListEntry[]; builtin: TermListEntry[] } {
+  return mergeTermCatalog(termsBuiltinCatalog ?? [], termLibraries, currentTargetLanguage)
 }
 
-function loadTermsCatalog(): void {
-  const requestId = ++termsBuiltinRequestId
+/** 术语库条目的本地化文案（目录项用 `i18n`，本地库用 `i18ns`）。 */
+function termDisplayText(term: TermLibrary): { name: string; description: string } {
+  const item = {
+    ...(term as CatalogItem),
+    i18n: (term.i18n as CatalogItem['i18n']) ?? term.i18ns,
+  }
+  return resolveCatalogText(item, interfaceLanguage)
+}
+
+/** 渲染「我的术语库 / 内置术语库」两块（原版 `lLe()` 行 + `XC` 开关）。 */
+function renderTermsCatalog(): void {
+  const mineList = document.getElementById('terms-mine-list')
+  const builtinList = document.getElementById('terms-builtin-list')
+  const area = document.getElementById('terms-builtin-area')
   const error = document.getElementById('terms-builtin-error')
-  if (error) error.hidden = true
-  void loadCatalog('terms', {
-    isCurrent: () => requestId === termsBuiltinRequestId,
-    onCache: (items) => {
-      termsBuiltinCatalog = items
-      renderTermsCatalog()
-    },
-    onRefresh: (items) => {
-      termsBuiltinCatalog = items
-      renderTermsCatalog()
-    },
-    onError: () => {
-      termsBuiltinCatalog = termsBuiltinCatalog ?? []
-      renderTermsCatalog()
-      const node = document.getElementById('terms-builtin-error')
-      if (node) node.hidden = false
-      const area = document.getElementById('terms-builtin-area')
-      if (area) area.setAttribute('aria-busy', 'false')
+  if (!mineList || !builtinList) return
+  const { mine, builtin } = termListGroups()
+
+  const createRow = (entry: TermListEntry, group: 'mine' | 'builtin'): HTMLElement => {
+    const text = termDisplayText(entry.term)
+    const busy = termBusyId === entry.term.id
+    return createCatalogRow({
+      name: text.name,
+      description: text.description,
+      showAvatar: false,
+      actions: [
+        {
+          label: t('ui_4c8e1a92'), // 编辑
+          disabled: busy,
+          onClick: () => {
+            void openTermEditor(entry.term.id)
+          },
+        },
+      ],
+      switch: {
+        checked: entry.active,
+        disabled: busy,
+        label: `${text.name}: ${entry.active ? t('ui_d989e551') : t('ui_d4e9ca3d')}`,
+        onChange: (checked) => {
+          void toggleTermLibrary(entry, checked, group)
+        },
+      },
+    })
+  }
+
+  mineList.textContent = ''
+  for (const entry of mine) mineList.appendChild(createRow(entry, 'mine'))
+  builtinList.textContent = ''
+  for (const entry of builtin) builtinList.appendChild(createRow(entry, 'builtin'))
+
+  const mineEmpty = document.getElementById('terms-mine-empty')
+  if (mineEmpty) mineEmpty.hidden = mine.length > 0
+  if (area) area.setAttribute('aria-busy', 'false')
+  const hasItems = builtin.length > 0
+  if (error) error.hidden = hasItems || !termsBuiltinFailed
+  const empty = document.getElementById('terms-builtin-empty')
+  if (empty) empty.hidden = hasItems || termsBuiltinFailed
+}
+
+/** 内置术语库下载（原版 `aLe()` + `SCe()`）：按目标语言抓 CSV 并解析。 */
+async function downloadTermLibrary(entry: TermLibrary): Promise<TermLibrary | null> {
+  const urls = termGlossaryUrls(entry as CatalogItem, currentTargetLanguage)
+  if (urls.length === 0) return null
+  const pairs: GlossaryPair[] = []
+  for (const candidate of urls) {
+    try {
+      const response = await fetch(candidate.url, { credentials: 'omit' })
+      if (!response.ok) return null
+      pairs.push(
+        ...parseGlossaryCsv(await response.text(), candidate.lang === 'auto' ? '' : candidate.lang),
+      )
+    } catch {
+      return null
+    }
+  }
+  if (pairs.length === 0) return null
+  return {
+    ...entry,
+    active: true,
+    author: entry.author ?? 'immersive',
+    lastUserOpTime: Date.now(),
+    glossaries: pairs,
+    i18ns: entry.i18ns ?? (entry.i18n as TermLibrary['i18ns']),
+  }
+}
+
+/** 逐库启用/停用（启用未下载的内置库 ⇒ 先下载）。 */
+async function toggleTermLibrary(
+  entry: TermListEntry,
+  active: boolean,
+  _group: 'mine' | 'builtin',
+): Promise<void> {
+  if (termBusyId) return
+  const id = entry.term.id
+  const local = termLibraries.find((library) => library.id === id)
+  if (local) {
+    termBusyId = id
+    termLibraries = termLibraries.map((library) =>
+      library.id === id ? { ...library, active, lastUserOpTime: Date.now() } : library,
+    )
+    renderTermsCatalog()
+    await persistTermLibraries()
+    termBusyId = null
+    renderTermsCatalog()
+    return
+  }
+  if (!active) return
+  termBusyId = id
+  renderTermsCatalog()
+  const downloaded = await downloadTermLibrary(entry.term)
+  if (!downloaded) {
+    termBusyId = null
+    renderTermsCatalog()
+    setTermPageStatus(t('ui_894550df'))
+    return
+  }
+  termLibraries = sortTermLibraries([...termLibraries, downloaded])
+  await persistTermLibraries()
+  termBusyId = null
+  renderTermsCatalog()
+}
+
+/**
+ * 持久化多术语库。
+ *
+ * 同步维护两个历史字段以保持兼容：
+ * - 顶层 `glossaries` = 默认术语库词条（导出/旧消费端仍可读）；
+ * - `enableMachineTranslateTerms` = 是否存在启用的库（旧翻译端开关）。
+ */
+async function persistTermLibraries(): Promise<boolean> {
+  const defaultLibrary = termLibraries.find((library) => library.id === DEFAULT_TERM_LIBRARY_ID)
+  const pairs = (defaultLibrary?.glossaries ?? []).map(({ k, v }) => ({ k, v }))
+  const anyActive = termLibraries.some((library) => library.active === true)
+  const response = await send({
+    type: 'config:set',
+    payload: {
+      patch: {
+        termLibraries,
+        glossaries: pairs,
+        enableMachineTranslateTerms: anyActive,
+      },
     },
   })
+  const toggle = document.getElementById('p-terms-enable') as HTMLInputElement | null
+  if (toggle) toggle.checked = anyActive
+  return response.ok
+}
+
+/** 编辑抽屉的状态提示节点（正文动态装配后才有）。 */
+let termEditorStatusEl: HTMLElement | null = null
+
+function setTermPageStatus(message: string, state: 'error' | 'ok' = 'error'): void {
+  const status = termEditorStatusEl
+  if (!status) return
+  status.textContent = message
+  status.dataset.state = state
+  status.hidden = !message
+}
+
+/** 把抽屉草稿写回 `termLibraries`（不落盘）。 */
+function applyTermDraft(draft: TermLibrary): void {
+  draft.lastUserOpTime = Date.now()
+  termLibraries = termLibraries.some((library) => library.id === draft.id)
+    ? termLibraries.map((library) => (library.id === draft.id ? draft : library))
+    : sortTermLibraries([...termLibraries, draft])
+  renderTermsCatalog()
+}
+
+/** 详情态自动保存（原版失焦 / 行提交即 `saveSettings`）。 */
+async function autoSaveTermDraft(): Promise<boolean> {
+  const draft = termEditorLibrary
+  if (!draft) return false
+  applyTermDraft(draft)
+  const ok = await persistTermLibraries()
+  if (!ok) setTermPageStatus(t('ui_3cecc854'))
+  return ok
+}
+
+/** 原版 `xq()`：CSV 单元格转义（含逗号 / 引号 / 换行才加引号）。 */
+function csvCell(value: string | undefined): string {
+  if (value == null) return ''
+  return /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+}
+
+/** 把术语库导出为原版 CSV（表头 `source,target,tgt_lng`）。 */
+function exportTermLibraryCsv(draft: TermLibrary): void {
+  const rows = (draft.glossaries ?? []).map((pair) =>
+    [csvCell(pair.k), csvCell(pair.v), csvCell(pair.tl)].join(','),
+  )
+  const csv = ['source,target,tgt_lng', ...rows].join('\n')
+  try {
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${draft.name || 'glossary'}_glossary.csv`
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 0)
+  } catch {
+    setTermPageStatus(t('ui_a425c33e'))
+  }
+}
+
+/** 语言下拉的选项（`auto` + 全部目标语言，与原版 `i` 一致）。 */
+function termLanguageOptions(): Array<{ value: string; label: string }> {
+  return [
+    { value: 'auto', label: languageLabel('auto', interfaceLanguage, true) },
+    ...orderLanguages(
+      LANGUAGES.map((lang) => lang.code),
+      interfaceLanguage,
+    ).map((code) => ({
+      value: code,
+      label: languageLabel(code, interfaceLanguage, true),
+    })),
+  ]
+}
+
+const TERM_PAGE_SIZE = 50
+
+/**
+ * 装配术语库详情 / 新建抽屉的正文（原版 `options_v2/entry.js:4082023` 起）。
+ *
+ * 结构：身份段（详情）→ 名称 / 描述（失焦自动保存）→ 网站规则表 →
+ * 术语区（导入 / 导出 / 搜索 / 三列表格 / 每页 50 条分页）。
+ * 所有行内编辑复用原版语义：编辑中行内提交，删除需确认。
+ */
+function mountTermEditorBody(draft: TermLibrary): void {
+  const body = document.getElementById('term-editor-body')
+  if (!body) return
+  // 常驻动作行（`.settings-v2-terms-detail-actions`）在初始化时已放进 body，
+  // 这里只重建内容容器，保证按钮不会被清掉。
+  body.querySelector('.term-editor-content')?.remove()
+  const content = document.createElement('div')
+  content.className = 'term-editor-content'
+  body.appendChild(content)
+  const detail = termEditorMode === 'detail'
+  const metadataEditable = isCustomTermLibrary(draft)
+  const display = termDisplayText(draft)
+
+  const status = document.createElement('p')
+  status.className = 'settings-v2-status'
+  status.setAttribute('role', 'alert')
+  status.dataset.state = 'error'
+  status.hidden = true
+  termEditorStatusEl = status
+
+  /* ① 身份段（详情态：库名 + 描述） */
+  if (detail) {
+    const identity = document.createElement('div')
+    identity.className = 'settings-v2-terms-summary'
+    const name = document.createElement('strong')
+    name.className = 'settings-v2-catalog-drawer-name'
+    name.textContent = draft.name || display.name
+    identity.appendChild(name)
+    const description = draft.description || display.description
+    if (description) {
+      const copy = document.createElement('p')
+      copy.className = 'settings-v2-catalog-drawer-description'
+      copy.textContent = description
+      identity.appendChild(copy)
+    }
+    content.appendChild(identity)
+  }
+
+  /* ② 名称 / 描述（自定义库可编辑，失焦自动保存） */
+  if (metadataEditable) {
+    const section = document.createElement('section')
+    section.className = 'settings-v2-catalog-drawer-section'
+    const nameField = document.createElement('label')
+    nameField.className = 'settings-v2-catalog-drawer-field'
+    const nameLabel = document.createElement('span')
+    nameLabel.textContent = t('ui_205d0b74')
+    const nameInput = document.createElement('input')
+    nameInput.type = 'text'
+    nameInput.value = draft.name ?? ''
+    nameInput.autocomplete = 'off'
+    nameInput.maxLength = 80
+    nameInput.addEventListener('input', () => {
+      draft.name = nameInput.value
+    })
+    nameInput.addEventListener('blur', () => {
+      if (detail) void autoSaveTermDraft()
+    })
+    nameField.append(nameLabel, nameInput)
+
+    const descriptionField = document.createElement('label')
+    descriptionField.className = 'settings-v2-catalog-drawer-field'
+    const descriptionLabel = document.createElement('span')
+    descriptionLabel.textContent = t('ui_83ac1f36')
+    const descriptionInput = document.createElement('textarea')
+    descriptionInput.rows = 2
+    descriptionInput.value = draft.description ?? ''
+    descriptionInput.placeholder = t('ui_4d25314d')
+    descriptionInput.addEventListener('input', () => {
+      draft.description = descriptionInput.value
+    })
+    descriptionInput.addEventListener('blur', () => {
+      if (detail) void autoSaveTermDraft()
+    })
+    descriptionField.append(descriptionLabel, descriptionInput)
+    section.append(nameField, descriptionField)
+    content.appendChild(section)
+  }
+
+  /* ③ 网站规则（原版 `O0`） */
+  const matchesSection = createWebsiteRulesSection({
+    title: t('ui_c800a6e1'),
+    description: t('ui_26dc05e4'),
+    itemLabel: t('ui_9155ff65'),
+    placeholder: '*.example.com',
+    addLabel: t('ui_2b9e6d73'),
+    value: draft.matches ?? ['*'],
+    persistedValues: draft.matches ?? ['*'],
+    errorLabel: t('ui_3cecc854'),
+    labels: {
+      save: t('ui_fadf24db'),
+      cancel: t('ui_4d0b4688'),
+      edit: t('ui_4c8e1a92'),
+      delete: t('ui_3755f56f'),
+      actions: t('ui_5c1e9a72'),
+      batchDelete: t('ui_3755f56f'),
+    },
+    confirmDelete: () => confirmDialog(t('ui_cbefc86e'), t('ui_3755f56f'), t('ui_4d0b4688')),
+    onCommit: async (next) => {
+      draft.matches = next
+      return detail ? autoSaveTermDraft() : true
+    },
+  })
+  content.appendChild(matchesSection.element)
+
+  /* ④ 术语区 */
+  const section = document.createElement('section')
+  section.className = 'settings-v2-catalog-drawer-section'
+  const header = document.createElement('header')
+  const heading = document.createElement('span')
+  const title = document.createElement('h3')
+  title.textContent = t('ui_f4f39962')
+  heading.appendChild(title)
+  header.appendChild(heading)
+  const inlineActions = document.createElement('span')
+  inlineActions.className = 'settings-v2-catalog-inline-actions'
+  const addButton = document.createElement('button')
+  addButton.type = 'button'
+  addButton.id = 'term-editor-add-term'
+  addButton.className = 'settings-v2-action settings-v2-action--neutral settings-v2-action--compact'
+  addButton.textContent = t('ui_8da542dd')
+  inlineActions.appendChild(addButton)
+  header.appendChild(inlineActions)
+  section.appendChild(header)
+
+  const toolbar = document.createElement('div')
+  toolbar.className = 'settings-v2-terms-toolbar'
+  const importButton = document.createElement('button')
+  importButton.type = 'button'
+  importButton.className =
+    'settings-v2-action settings-v2-action--neutral settings-v2-action--compact'
+  importButton.textContent = t('ui_58333db9')
+  const exportButton = document.createElement('button')
+  exportButton.type = 'button'
+  exportButton.className =
+    'settings-v2-action settings-v2-action--neutral settings-v2-action--compact'
+  exportButton.textContent = t('ui_af56d18c')
+  // 原版「从文件导入 / 导出到文件」带下载 / 上传图标。
+  const addTermActionIcon = (button: HTMLButtonElement, pathData: string): void => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    svg.setAttribute('viewBox', '0 0 24 24')
+    svg.setAttribute('aria-hidden', 'true')
+    svg.classList.add('settings-v2-terms-action-icon')
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    path.setAttribute('d', pathData)
+    svg.appendChild(path)
+    button.prepend(svg)
+  }
+  addTermActionIcon(importButton, 'M12 3v10m-4-4 4 4 4-4M4 17v3h16v-3')
+  addTermActionIcon(exportButton, 'M12 17V7m-4 4 4-4 4 4M4 17v3h16v-3')
+  const searchInput = document.createElement('input')
+  searchInput.type = 'search'
+  searchInput.className = 'settings-v2-catalog-glossary-search-input'
+  searchInput.placeholder = t('ui_4b7e91c3')
+  searchInput.setAttribute('aria-label', t('ui_4b7e91c3'))
+  toolbar.append(importButton, exportButton, searchInput)
+  section.appendChild(toolbar)
+
+  const searchResult = document.createElement('small')
+  searchResult.className = 'settings-v2-catalog-glossary-search-result'
+  searchResult.hidden = true
+  section.appendChild(searchResult)
+
+  const tableWrap = document.createElement('div')
+  tableWrap.className = 'settings-v2-terms-table-wrap'
+  section.appendChild(tableWrap)
+
+  const pagination = document.createElement('nav')
+  pagination.className = 'settings-v2-catalog-glossary-pagination'
+  pagination.setAttribute('aria-label', t('ui_bbac32b6'))
+  const prevButton = document.createElement('button')
+  prevButton.type = 'button'
+  prevButton.className =
+    'settings-v2-action settings-v2-action--neutral settings-v2-action--compact'
+  prevButton.textContent = t('ui_b41561d8')
+  const pageLabel = document.createElement('span')
+  const nextButton = document.createElement('button')
+  nextButton.type = 'button'
+  nextButton.className =
+    'settings-v2-action settings-v2-action--neutral settings-v2-action--compact'
+  nextButton.textContent = t('ui_67a246a3')
+  pagination.append(prevButton, pageLabel, nextButton)
+  section.appendChild(pagination)
+  section.appendChild(status)
+  content.appendChild(section)
+
+  let terms: GlossaryPair[] = (draft.glossaries ?? []).map((pair) => ({ ...pair }))
+  let search = ''
+  let page = 1
+  let editingIndex: number | null = null
+  let adding = false
+
+  const totalPages = (count: number): number => Math.max(1, Math.ceil(count / TERM_PAGE_SIZE))
+
+  const visible = (): Array<{ pair: GlossaryPair; index: number }> => {
+    const needle = search.trim().toLowerCase()
+    return terms
+      .map((pair, index) => ({ pair, index }))
+      .filter(({ pair }) => {
+        if (!needle) return true
+        return [pair.k, pair.v, pair.tl]
+          .filter((value): value is string => typeof value === 'string')
+          .some((value) => value.toLowerCase().includes(needle))
+      })
+  }
+
+  const commitTerms = (): void => {
+    draft.glossaries = terms.map((pair) => ({ ...pair }))
+    if (detail) void autoSaveTermDraft()
+  }
+
+  const startEdit = (index: number | null): void => {
+    editingIndex = index
+    adding = index === null
+    if (adding) {
+      page = 1
+      search = ''
+      searchInput.value = ''
+    }
+    render()
+    const firstInput = tableWrap.querySelector<HTMLInputElement>('.term-row-input')
+    firstInput?.focus()
+  }
+
+  const render = (): void => {
+    const list = visible()
+    const pages = totalPages(list.length)
+    if (page > pages) page = pages
+    const slice = list.slice((page - 1) * TERM_PAGE_SIZE, page * TERM_PAGE_SIZE)
+
+    searchResult.hidden = !search.trim()
+    if (search.trim()) {
+      searchResult.textContent = t('ui_b956472f', String(list.length), String(terms.length))
+    }
+
+    tableWrap.textContent = ''
+    const table = document.createElement('table')
+    table.className = 'term-editor-table'
+    table.setAttribute('aria-label', t('ui_f4f39962'))
+    const thead = document.createElement('thead')
+    const headRow = document.createElement('tr')
+    for (const label of [t('ui_f4f39962'), t('ui_23141370'), t('ui_1d3f8a52'), t('ui_5c1e9a72')]) {
+      const th = document.createElement('th')
+      th.scope = 'col'
+      th.textContent = label
+      headRow.appendChild(th)
+    }
+    thead.appendChild(headRow)
+    table.appendChild(thead)
+    const tbody = document.createElement('tbody')
+
+    if (adding) tbody.appendChild(renderRow(null, { k: '', v: '', tl: 'auto' }))
+    for (const entry of slice) {
+      tbody.appendChild(renderRow(entry.index, entry.pair, editingIndex === entry.index))
+    }
+    if (slice.length === 0 && !adding) {
+      const tr = document.createElement('tr')
+      const td = document.createElement('td')
+      td.colSpan = 4
+      td.className = 'empty'
+      td.textContent = t('ui_3c92f787')
+      tr.appendChild(td)
+      tbody.appendChild(tr)
+    }
+    table.appendChild(tbody)
+    tableWrap.appendChild(table)
+
+    pagination.hidden = list.length <= TERM_PAGE_SIZE
+    pageLabel.textContent = `${page} / ${pages}`
+    prevButton.disabled = page <= 1
+    nextButton.disabled = page >= pages
+  }
+
+  const renderRow = (
+    index: number | null,
+    pair: GlossaryPair,
+    editing = false,
+  ): HTMLTableRowElement => {
+    const tr = document.createElement('tr')
+    if (editing || index === null) {
+      const kCell = document.createElement('td')
+      const kInput = document.createElement('input')
+      kInput.className = 'term-row-input'
+      kInput.value = pair.k ?? ''
+      kInput.placeholder = t('ui_f4f39962')
+      kInput.setAttribute('aria-label', t('ui_f4f39962'))
+      kCell.appendChild(kInput)
+      const vCell = document.createElement('td')
+      const vInput = document.createElement('input')
+      vInput.className = 'term-row-input'
+      vInput.value = pair.v ?? ''
+      vInput.placeholder = t('ui_237c7dee')
+      vInput.setAttribute('aria-label', t('ui_23141370'))
+      vCell.appendChild(vInput)
+      const tlCell = document.createElement('td')
+      const select = document.createElement('select')
+      select.setAttribute('aria-label', t('ui_1d3f8a52'))
+      for (const option of termLanguageOptions()) {
+        const item = document.createElement('option')
+        item.value = option.value
+        item.textContent = option.label
+        select.appendChild(item)
+      }
+      select.value = pair.tl || 'auto'
+      tlCell.appendChild(select)
+      const actionCell = document.createElement('td')
+      actionCell.className = 'term-row-actions'
+      const saveButton = document.createElement('button')
+      saveButton.type = 'button'
+      saveButton.className =
+        'settings-v2-action settings-v2-action--primary settings-v2-action--compact'
+      saveButton.textContent = t('ui_fadf24db')
+      const cancelButton = document.createElement('button')
+      cancelButton.type = 'button'
+      cancelButton.className =
+        'settings-v2-action settings-v2-action--neutral settings-v2-action--compact'
+      cancelButton.textContent = t('ui_4d0b4688')
+      const apply = (): void => {
+        const next: GlossaryPair = {
+          k: kInput.value.trim(),
+          v: vInput.value.trim(),
+          ...(select.value && select.value !== 'auto' ? { tl: select.value } : {}),
+        }
+        if (!next.k && !next.v) {
+          if (index === null) {
+            // 新行为空 ⇒ 直接丢弃（原版 `isEmptyNewValue`）。
+            adding = false
+            editingIndex = null
+            render()
+            return
+          }
+          setTermPageStatus(t('ui_cb206741'))
+          return
+        }
+        if (index === null) terms = [next, ...terms]
+        else terms = terms.map((item, at) => (at === index ? next : item))
+        adding = false
+        editingIndex = null
+        setTermPageStatus('')
+        commitTerms()
+        render()
+      }
+      saveButton.addEventListener('click', apply)
+      cancelButton.addEventListener('click', () => {
+        adding = false
+        editingIndex = null
+        render()
+      })
+      tr.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && (event.target as HTMLElement).tagName === 'INPUT') {
+          event.preventDefault()
+          apply()
+        } else if (event.key === 'Escape') {
+          event.preventDefault()
+          adding = false
+          editingIndex = null
+          render()
+        }
+      })
+      actionCell.append(saveButton, cancelButton)
+      tr.append(kCell, vCell, tlCell, actionCell)
+      return tr
+    }
+
+    const kCell = document.createElement('td')
+    kCell.textContent = pair.k ?? ''
+    const vCell = document.createElement('td')
+    vCell.textContent = pair.v ?? ''
+    const tlCell = document.createElement('td')
+    // 原版表格直接展示 `tl || "auto"`（真机截图目标语言列就是 `auto`）。
+    tlCell.textContent = pair.tl || 'auto'
+    const actionCell = document.createElement('td')
+    actionCell.className = 'term-row-actions'
+    const editButton = document.createElement('button')
+    editButton.type = 'button'
+    editButton.className =
+      'settings-v2-action settings-v2-action--neutral settings-v2-action--compact'
+    editButton.textContent = t('ui_4c8e1a92')
+    editButton.addEventListener('click', () => startEdit(index))
+    const deleteButton = document.createElement('button')
+    deleteButton.type = 'button'
+    deleteButton.className =
+      'settings-v2-action settings-v2-action--danger settings-v2-action--compact'
+    deleteButton.textContent = t('ui_3755f56f')
+    deleteButton.addEventListener('click', () => {
+      void (async () => {
+        const ok = await confirmDialog(t('ui_e0811b0f'), t('ui_3755f56f'), t('ui_4d0b4688'))
+        if (!ok || index === null) return
+        terms = terms.filter((_, at) => at !== index)
+        editingIndex = null
+        commitTerms()
+        render()
+      })()
+    })
+    actionCell.append(editButton, deleteButton)
+    tr.append(kCell, vCell, tlCell, actionCell)
+    return tr
+  }
+
+  addButton.addEventListener('click', () => startEdit(null))
+  searchInput.addEventListener('input', () => {
+    search = searchInput.value
+    page = 1
+    render()
+  })
+  prevButton.addEventListener('click', () => {
+    page = Math.max(1, page - 1)
+    render()
+  })
+  nextButton.addEventListener('click', () => {
+    const pages = totalPages(visible().length)
+    page = Math.min(pages, page + 1)
+    render()
+  })
+  importButton.addEventListener('click', () => {
+    const picker = document.createElement('input')
+    picker.type = 'file'
+    picker.accept = '.csv,.txt'
+    picker.addEventListener('change', () => {
+      const file = picker.files?.[0]
+      if (!file) return
+      void file
+        .text()
+        .then((text) => {
+          const parsed = parseGlossaryCsv(text)
+          if (parsed.length === 0) {
+            setTermPageStatus(t('ui_cb206741'))
+            return
+          }
+          // 原版导入是**替换**整个术语表（`glossaries: wr`）。
+          terms = parsed
+          page = 1
+          setTermPageStatus('')
+          commitTerms()
+          render()
+        })
+        .catch(() => setTermPageStatus(t('ui_7d2965cd')))
+    })
+    picker.click()
+  })
+  exportButton.addEventListener('click', () => {
+    draft.glossaries = terms.map((pair) => ({ ...pair }))
+    exportTermLibraryCsv(draft)
+  })
+
+  render()
+}
+
+/** 把术语库回填进编辑抽屉（标题 / 内联动作 + 动态正文）。 */
+function fillTermEditor(library: TermLibrary): void {
+  termEditorStatusEl = null
+  mountTermEditorBody(library)
+  const title = document.getElementById('term-editor-title')
+  if (title) {
+    title.textContent = termEditorMode === 'create' ? t('ui_e4913889') : t('ui_cff7f755')
+  }
+  const remove = document.getElementById('term-editor-delete') as HTMLButtonElement | null
+  if (remove) {
+    remove.hidden = !(termEditorMode === 'detail' && isCustomTermLibrary(library))
+  }
+  const save = document.getElementById('term-editor-save') as HTMLButtonElement | null
+  if (save) save.hidden = termEditorMode !== 'create'
+}
+
+/** 打开编辑抽屉：`id === null` = 新建；未下载的内置库先下载。 */
+async function openTermEditor(id: string | null): Promise<void> {
+  if (id === null) {
+    termEditorMode = 'create'
+    termEditorLibrary = {
+      ...createCustomTermLibrary(''),
+      matches: ['*'],
+    }
+  } else {
+    let library = termLibraries.find((item) => item.id === id)
+    if (!library) {
+      const entry = (termsBuiltinCatalog ?? []).find((item) => item.id === id)
+      if (!entry) return
+      termBusyId = id
+      renderTermsCatalog()
+      library = (await downloadTermLibrary(entry)) ?? undefined
+      if (library) {
+        // 下载即入本地库（先保持停用），避免用户取消编辑后重复下载。
+        library.active = false
+        termLibraries = sortTermLibraries([...termLibraries, library])
+        await persistTermLibraries()
+      }
+      termBusyId = null
+      renderTermsCatalog()
+      if (!library) {
+        setTermPageStatus(t('ui_894550df'))
+        return
+      }
+    }
+    termEditorMode = 'detail'
+    termEditorLibrary = {
+      ...library,
+      matches: [...(library.matches ?? ['*'])],
+      glossaries: (library.glossaries ?? []).map((pair) => ({ ...pair })),
+    }
+  }
+  const dialog = document.getElementById('term-editor') as HTMLDialogElement | null
+  if (!dialog || !termEditorLibrary) return
+  fillTermEditor(termEditorLibrary)
+  openDrawerShell(dialog)
+}
+
+function closeTermEditor(): void {
+  const dialog = document.getElementById('term-editor') as HTMLDialogElement | null
+  if (!dialog) return
+  closeDrawerShell(dialog, () => {
+    termEditorLibrary = null
+    termEditorStatusEl = null
+  })
+}
+
+/** 保存新建的术语库（详情态自动保存，不走这里）。 */
+async function saveTermEditor(): Promise<void> {
+  const draft = termEditorLibrary
+  if (!draft || termEditorMode !== 'create') return
+  draft.name = (draft.name ?? '').trim() || t('ui_1e4596f4')
+  draft.lastUserOpTime = Date.now()
+  applyTermDraft(draft)
+  if (await persistTermLibraries()) closeTermEditor()
+  else setTermPageStatus(t('ui_3cecc854'))
+}
+
+/** 删除自有术语库（默认库同样允许删除，删除后不再自动补回）。 */
+async function deleteTermEditorLibrary(): Promise<void> {
+  const library = termEditorLibrary
+  if (!library || !isCustomTermLibrary(library)) return
+  const confirmed = await confirmDialog(t('ui_cbefc86e'), t('ui_3755f56f'), t('ui_4d0b4688'))
+  if (!confirmed) return
+  termLibraries = termLibraries.filter((item) => item.id !== library.id)
+  renderTermsCatalog()
+  if (await persistTermLibraries()) closeTermEditor()
+  else setTermPageStatus(t('ui_3cecc854'))
+}
+
+/**
+ * 智能提取术语 ›「管理网站」弹窗（原版 `uf` 组件，保存
+ * `articleTerminologyMatches`）。规则表与 AI 专家共用同一组件。
+ */
+function openExtractionSitesDialog(): void {
+  const dialog = document.getElementById('extraction-sites-dialog') as HTMLDialogElement | null
+  const body = document.getElementById('extraction-sites-body')
+  if (!dialog || !body) return
+  body.textContent = ''
+  const section = createWebsiteRulesSection({
+    // 弹窗 header 已经有标题，正文只保留说明 + 规则表（避免标题重复）。
+    title: '',
+    description: t('ui_8d631cd6'),
+    itemLabel: t('ui_9155ff65'),
+    placeholder: '*.example.com',
+    addLabel: t('ui_2b9e6d73'),
+    value: articleTerminologyMatches,
+    persistedValues: articleTerminologyMatches,
+    errorLabel: t('ui_3cecc854'),
+    labels: {
+      save: t('ui_fadf24db'),
+      cancel: t('ui_4d0b4688'),
+      edit: t('ui_4c8e1a92'),
+      delete: t('ui_3755f56f'),
+      actions: t('ui_5c1e9a72'),
+      batchDelete: t('ui_3755f56f'),
+    },
+    confirmDelete: () => confirmDialog(t('ui_cbefc86e'), t('ui_3755f56f'), t('ui_4d0b4688')),
+    onCommit: async (next) => {
+      const response = await send({
+        type: 'config:set',
+        payload: { patch: { articleTerminologyMatches: next } },
+      })
+      if (response.ok) articleTerminologyMatches = next
+      return response.ok
+    },
+  })
+  body.appendChild(section.element)
+  openDrawerShell(dialog)
+}
+
+function closeExtractionSitesDialog(): void {
+  const dialog = document.getElementById('extraction-sites-dialog') as HTMLDialogElement | null
+  if (!dialog) return
+  closeDrawerShell(dialog, () => {})
+}
+
+/** 打开设置页：只读缓存，不发网络请求；由「刷新目录」主动拉取。 */
+function loadTermsCatalog(): void {
+  const requestId = ++termsBuiltinRequestId
+  void loadCachedCatalog('terms').then((items) => {
+    if (requestId !== termsBuiltinRequestId) return
+    termsBuiltinCatalog = items ?? []
+    termsBuiltinFailed = false
+    renderTermsCatalog()
+  })
+}
+
+/** 手动刷新术语库目录：抓 meta → 写缓存 → 重渲染。 */
+async function refreshTermsBuiltinCatalog(): Promise<void> {
+  const requestId = ++termsBuiltinRequestId
+  termsBuiltinFailed = false
+  setCatalogRefreshState('terms', true)
+  const error = document.getElementById('terms-builtin-error')
+  if (error) error.hidden = true
+  const empty = document.getElementById('terms-builtin-empty')
+  if (empty) empty.hidden = true
+  const area = document.getElementById('terms-builtin-area')
+  if (area) area.setAttribute('aria-busy', 'true')
+  try {
+    const items = await refreshCatalog('terms')
+    if (requestId !== termsBuiltinRequestId) return
+    if (!items) {
+      termsBuiltinFailed = true
+      termsBuiltinCatalog = termsBuiltinCatalog ?? []
+      renderTermsCatalog()
+      return
+    }
+    termsBuiltinCatalog = items
+    renderTermsCatalog()
+  } finally {
+    if (requestId === termsBuiltinRequestId) setCatalogRefreshState('terms', false)
+  }
 }
 
 /**
@@ -3717,9 +4707,9 @@ async function testAllServices(): Promise<void> {
   if (button) button.disabled = true
   try {
     for (const service of configuredServices) {
-      await testService(service.id, svcStatus)
+      await testService(service.id, null)
+      renderServiceList(currentTranslationService)
     }
-    renderServiceList(currentTranslationService)
   } finally {
     if (button) button.disabled = false
   }
@@ -3758,15 +4748,23 @@ function renderSceneServices(values: Record<string, string>): void {
     if (scene.field !== 'translationService') {
       const inherit = document.createElement('option')
       inherit.value = 'inherit'
-      inherit.textContent = t(scene.inheritLabelKey)
+      // 与原版一致：列表写 `{网页翻译服务名} （跟随网页翻译）`，
+      // 触发器只显示服务名（`wDe()` 的 `selectedLabel`= 被跟随服务名）。
+      const webpageName = configuredServices.find(
+        (s) => s.id === String(currentTranslationService ?? ''),
+      )?.name
+      inherit.textContent = webpageName
+        ? `${webpageName} ${t('ui_8f2b0d41')}`
+        : t(scene.inheritLabelKey)
+      // 与 popup 一致：每行都有服务图标 ⇒ 借用被跟随（网页翻译）服务的图标。
+      if (currentTranslationService) {
+        inherit.dataset.serviceIcon = currentTranslationService
+        if (webpageName) inherit.dataset.triggerLabel = webpageName
+      }
       select.appendChild(inherit)
     }
-    for (const service of configuredServices) {
-      const option = document.createElement('option')
-      option.value = service.id
-      option.textContent = service.name || service.id
-      select.appendChild(option)
-    }
+    // 「免费服务 / 大模型」分组（`<optgroup>` ⇒ 自绘下拉的分组标题）。
+    appendServiceOptionGroups(select)
     select.value =
       values[scene.field] ?? (scene.field === 'translationService' ? 'bing' : 'inherit')
     // 服务列表里没有当前值（例如服务已被删）⇒ 补一个占位项，避免下拉显示空白。
@@ -3781,6 +4779,9 @@ function renderSceneServices(values: Record<string, string>): void {
       void setSceneService(scene.field, select.value)
     })
     row.appendChild(select)
+    // 场景分配（翻译服务页）的每个「服务」下拉同样是翻译服务选择
+    // ⇒ 与 popup 同风格（图标 + 免费/大模型分组 + compact）。
+    enhanceServiceSelect(select, t(scene.labelKey))
 
     // 「当前使用: X」说明行（原版 `kd()` compact 变体的 `resolvedLabel`，
     // `options_v2/entry.js:121258-121261`）。
@@ -3833,21 +4834,48 @@ async function setSceneService(
     payload: { patch: { [field]: serviceId } },
   })
   if (!response.ok) {
-    svcStatus.textContent = t('ui_e9ddd7c3')
-    svcStatus.classList.add('error')
+    setServiceRowStatus(serviceId, t('ui_e9ddd7c3'), 'error')
     return
   }
-  svcStatus.classList.remove('error')
-  svcStatus.textContent = ''
   sceneServiceValues = { ...sceneServiceValues, [field]: serviceId }
   // 网页翻译场景 = 默认服务 ⇒ 列表里的「当前默认」标记要跟着变。
+  if (field === 'translationService') currentTranslationService = serviceId
+  // 原版是 React 整页重渲染（`wDe()` 每次都重算 inherit 项的名字/图标）：
+  // 改任一场景服务后，该行的「当前实际使用：X」与其它行的「跟随网页翻译」
+  // 文案都会跟着变。我方手写 DOM ⇒ 显式重建场景行。
+  renderSceneServices({ ...sceneServiceValues })
   if (field === 'translationService') {
-    currentTranslationService = serviceId
     renderServiceList(currentTranslationService)
+    refreshFollowedServiceLabels()
   }
 }
 
-const svcStatus = el<HTMLSpanElement>('svc-status')
+/**
+ * 网页翻译服务变了 ⇒ 刷新所有「跟随网页翻译」项。
+ *
+ * 涉及两处静态服务下拉（悬停 / 划词页的 `#mh-service` / `#sel-service`）：
+ * 原版每次 render 都用新服务名重算 inherit 项（`wDe()`），我方只在
+ * `fillSceneServiceSelect()` 时算一次 ⇒ 不刷新就会停留在旧服务
+ * （用户截图：网页翻译已是「谷歌翻译」，下拉里仍写「微软翻译（跟随网页翻译）」）。
+ */
+function refreshFollowedServiceLabels(): void {
+  const webpageName = resolveSceneServiceName(currentTranslationService)
+  for (const id of ['mh-service', 'sel-service']) {
+    const select = document.getElementById(id)
+    if (!(select instanceof HTMLSelectElement)) continue
+    const inherit = [...select.options].find((option) => option.value === 'inherit')
+    if (inherit) {
+      inherit.textContent = `${webpageName} ${t('ui_8f2b0d41')}`
+      inherit.dataset.serviceIcon = currentTranslationService
+      inherit.dataset.triggerLabel = webpageName
+    }
+    enhanceServiceSelect(select, select.getAttribute('aria-label') ?? select.id)
+  }
+  // 「默认翻译服务」的内存代理与「设为默认」同源 —— 否则之后在「基本设置」
+  // 点保存会用旧值覆盖 `translationService`。
+  sService.value = currentTranslationService
+}
+
 /** 模型配置弹窗（原生 dialog，2026-11-18 由内嵌面板改为弹窗）。 */
 const svcEditor = el<HTMLDialogElement>('svc-editor')
 /** 打开模型配置弹窗（幂等）。
@@ -3926,6 +4954,12 @@ function openServiceEditor(row: ServiceRow): void {
   //   此前我们在这里插了 `openFreeEngineInfo()`（只弹一行「无需配置」自造文案）
   //   ⇒ 用户点谷歌/微软/DeepL 的「配置」得到「无需配置」，与原版不符。
   openServiceDialog()
+  // 每次打开抽屉都清掉上一次的头部测速提示，避免串服务。
+  const headerVerifyStatus = document.getElementById('svc-editor-verify-status')
+  if (headerVerifyStatus) {
+    headerVerifyStatus.textContent = ''
+    headerVerifyStatus.classList.remove('error')
+  }
   // ⚠️ 判据是「**是不是用户自建的模型 API**」，不是分组（v0.0.82 起
   // 分组只有「免费」/「大模型」，`kind` 不再区分目录提供商与自定义提供商）。
   const provider = customProviders.find((p) => p.providerId === row.id)
@@ -3978,38 +5012,16 @@ function openServiceEditor(row: ServiceRow): void {
     //      `qi.bing.allProps = [r$]`，`r$` = `enableRichTranslate`）。
     //   真机 DOM 快照（`tools/probe-editor-dom.mjs original`）逐项对上。
     svcEditor.dataset.mode = 'free'
-    // 头部的「点此测试服务」按原版 `BSt()` 出现。
+    // 头部的「测速」按原版 `BSt()` 出现。
+    const verifyStatus = document.getElementById(
+      'svc-editor-verify-status',
+    ) as HTMLSpanElement | null
     const verify = document.getElementById('svc-editor-verify') as HTMLButtonElement | null
     if (verify) {
       verify.hidden = false
-      verify.onclick = () => void testService(row.id, svcStatus, undefined, undefined, undefined)
-    }
-    // 「恢复为默认设置」（原版 `VDe()` @4257229）：
-    //   - 免费引擎**显示**（原版 DOM 快照确认：`<a>恢复为默认设置</a>` 可见）；
-    //   - 非 custom 组点击 ⇒ 把该服务的用户覆盖**清空**（`b = {}`）⇒ 回到出厂值；
-    //   - custom 组 ⇒ 只保留 `["type","name","extends","apiUrl","APIKEY"]`。
-    //   本项目免费引擎唯一的用户覆盖就是「启用富文本翻译」⇒ 清空即可回出厂 `true`。
-    const reset = document.getElementById('svc-editor-reset') as HTMLAnchorElement | null
-    if (reset) {
-      reset.hidden = false
-      reset.onclick = (event) => {
-        event.preventDefault()
-        void confirmDialog(t('ui_2d6227b4'), t('ui_64d8cb5b'), t('ui_4d0b4688')).then((ok) => {
-          if (!ok) return
-          // ⚠️ 原版 `VDe()` 对非 custom 组是 `b = {}` ⇒ **清空**该服务的
-          //   用户覆盖（不是写一个值）⇒ 我方传 `undefined` = 删除该键。
-          void setServiceRichTranslate(row.id, undefined).then(() => {
-            const rich = document.getElementById('free-rich') as HTMLInputElement | null
-            if (rich) {
-              rich.checked = readServiceRichTranslate(
-                row.id,
-                currentTranslationMode,
-                FREE_ENGINE_RICH_DEFAULT,
-              )
-            }
-          })
-        })
-      }
+      // 2026-12-16 用户要求：测速提示就近显示在「测速」按钮左侧（抽屉内），
+      // 不再写到主界面服务列表的 `svcStatus`。
+      verify.onclick = () => void testService(row.id, verifyStatus, undefined, undefined, undefined)
     }
     const rich = document.getElementById('free-rich') as HTMLInputElement | null
     if (rich) {
@@ -4034,16 +5046,6 @@ function openServiceEditor(row: ServiceRow): void {
     if (verify) {
       verify.hidden = true
       verify.onclick = null
-    }
-    // ⚠️ 2026-12-12（F-363）：「恢复为默认设置」本轮**只对免费引擎**实现
-    //   （原版 `VDe()` 对所有服务都有，但它清的是 `translationServices[id]` 的
-    //   全部用户覆盖；我方大模型的用户覆盖在 `builtinProviderOverrides[id]`
-    //   里，清空逻辑与「保存」路径耦合，**另开一轮**做）。
-    //   ⇒ 大模型分支先隐藏，避免留下点了没反应的**死控件**。
-    const reset = document.getElementById('svc-editor-reset') as HTMLAnchorElement | null
-    if (reset) {
-      reset.hidden = true
-      reset.onclick = null
     }
   }
   if (provider) {
@@ -4084,7 +5086,7 @@ async function setDefaultService(serviceId: string): Promise<void> {
     payload: { patch: { translationService: serviceId } },
   })
   if (!response.ok) {
-    svcStatus.textContent = t('ui_e9ddd7c3')
+    setServiceRowStatus(serviceId, t('ui_e9ddd7c3'), 'error')
     return
   }
   // 2026-11-27：设为默认 ⇒ 该服务**必须可见**。
@@ -4095,7 +5097,6 @@ async function setDefaultService(serviceId: string): Promise<void> {
   if (hiddenServiceIds.has(serviceId)) {
     await setServiceVisible(serviceId, true)
   }
-  svcStatus.textContent = t('ui_cdfab96f')
   await loadGeneral()
 }
 
@@ -4139,7 +5140,10 @@ function resetCustomForm(keepStatus = false): void {
   cKey.value = ''
   renderModelRows(cModels, [])
   cError.textContent = ''
-  if (!keepStatus) cStatus.textContent = ''
+  if (!keepStatus && cTestStatus) {
+    cTestStatus.textContent = ''
+    cTestStatus.classList.remove('error')
+  }
   cSubmit.textContent = t('ui_fadf24db')
 }
 
@@ -4157,7 +5161,10 @@ function startEditCustom(provider: CustomProvider, switchTab = true): void {
   cKey.placeholder = t('ui_5e564276')
   renderModelRows(cModels, (provider.models ?? []) as ModelRow[], provider.model)
   cError.textContent = ''
-  cStatus.textContent = ''
+  if (cTestStatus) {
+    cTestStatus.textContent = ''
+    cTestStatus.classList.remove('error')
+  }
   cSubmit.textContent = t('ui_fadf24db')
   // 切到自定义 Tab，确保用户能看到表单
   // ⚠️ 2026-12-08（F-326）：从服务列表点「配置」进来时**不切**
@@ -4195,8 +5202,7 @@ function startEditCustom(provider: CustomProvider, switchTab = true): void {
  */
 async function deleteServiceModel(serviceId: string): Promise<void> {
   if (serviceId === currentTranslationService) {
-    svcStatus.textContent = t('ui_2c4f4af6')
-    svcStatus.classList.add('error')
+    setServiceRowStatus(serviceId, t('ui_2c4f4af6'), 'error')
     return
   }
   // ⚠️ 2026-12-12（F-362）：先确认，再删。
@@ -4208,8 +5214,6 @@ async function deleteServiceModel(serviceId: string): Promise<void> {
     // deleteCustom 失败时只写 cError、列表不变 ⇒ 不能谎报「已删除」。
     if (customProviders.length === before) return
     await refreshServiceList()
-    svcStatus.classList.remove('error')
-    svcStatus.textContent = t('ui_7aa1097c', serviceId)
     return
   }
   // 内置目录提供商：清覆盖 + 删凭据
@@ -4220,16 +5224,13 @@ async function deleteServiceModel(serviceId: string): Promise<void> {
     payload: { patch: { builtinProviderOverrides: next } },
   })
   if (!response.ok) {
-    svcStatus.textContent = t('ui_e9ddd7c3')
-    svcStatus.classList.add('error')
+    setServiceRowStatus(serviceId, t('ui_e9ddd7c3'), 'error')
     return
   }
   builtinOverrides = next
   const cred = await send({ type: 'credential:delete', payload: { providerId: serviceId } })
   if (cred.ok) credentialIds = credentialIds.filter((id) => id !== serviceId)
   await refreshServiceList()
-  svcStatus.classList.remove('error')
-  svcStatus.textContent = t('ui_7aa1097c', serviceId)
 }
 
 /** 删除自定义提供商（同时删凭据，由后台处理）。 */
@@ -4247,7 +5248,6 @@ async function deleteCustom(providerId: string): Promise<void> {
   if (editingId === providerId) resetCustomForm()
   renderAiCustomExperts() // 「AI 专家」分区的自定义专家卡片同步更新
   await refreshServiceList() // 删除后刷新服务列表，移除已删服务
-  cStatus.textContent = t('ui_7aa1097c', providerId)
 }
 
 /**
@@ -4427,6 +5427,8 @@ async function submitCustom(): Promise<string | null> {
  *  - 「AI 批量翻译模式」统领两组提示词（原版 `E7()` `:122795-122975`）。
  */
 interface AiFields {
+  /** AI 专家（原版 `assistantId`；后台按它命中专家并投影提示词）。 */
+  assistant: HTMLSelectElement
   rate: HTMLInputElement
   concurrency: HTMLInputElement
   rich: HTMLInputElement
@@ -4459,6 +5461,7 @@ interface AiFields {
 /** 取某套 AI 设置字段（按 id 前缀）。 */
 function aiFields(prefix: 'a-' | 'cai-'): AiFields {
   return {
+    assistant: el<HTMLSelectElement>(`${prefix}assistant`),
     rate: el<HTMLInputElement>(`${prefix}rate`),
     concurrency: el<HTMLInputElement>(`${prefix}concurrency`),
     rich: el<HTMLInputElement>(`${prefix}rich`),
@@ -4498,23 +5501,86 @@ function syncBatchGroups(fields: AiFields): void {
 }
 
 /**
- * 回填 AI 通用设置。
- *
- * ⚠️ 2026-12-01：界面上**不再有「AI 专家」下拉** —— 原版在 AI 专家不可用时
- * 用 `U7e()` 只渲染一行说明（「当前版本未启用 AI 专家功能。」），
- * 不摆空转控件。`assistantId` 仍随 `collectAiPatch()` 原样写回
- * （配置保真：出厂 `common`，不因为 UI 改了形态而丢字段）。
- */
-/**
  * 读回的 `assistantId`（原版 `assistantId`，出厂 `common`）。
  *
- * 界面不再提供「AI 专家」下拉（原版不可用时 `U7e()` 也不提供）⇒
- * 保存时原样带回，不覆盖用户既有配置。
+ * 2026-12-13：恢复「AI 专家」下拉后，保存以 `fields.assistant.value` 为准；
+ * 这里只作为下拉尚未填充时的兜底值。
  */
 let currentAssistantId = 'common'
 
+/** 「更多 AI 专家」导航项（原版 `aiAssistant.more` 的 `action: jumpOptions → #ai`）。 */
+const ASSISTANT_MORE_VALUE = 'more'
+
+/** 专家显示名：优先界面语言文案，回退 `name`，再回退 id（原版 `hK()`）。 */
+function assistantLabel(assistant: AiAssistant): string {
+  const localized = assistant.i18n?.[interfaceLanguage]?.name
+  return String(localized || assistant.name || assistant.id)
+}
+
+/**
+ * 重建「AI 专家」下拉（原版 `options/dt.js:140-182` 的 `assistantId` 字段）。
+ *
+ * 选项顺序逐字对齐原版：
+ * 1. 通用（`common`，出厂值）；
+ * 2. 自动（`auto`，**仅在已装专家 >1 时**出现）；
+ * 3. 每个已安装专家（`aiAssistants` ∪ `customAiAssistants`，按 id 去重）；
+ * 4. 更多 AI 专家（`more`，跳设置页 `#ai`）。
+ */
+function populateAssistantOptions(): void {
+  const merged = new Map<string, AiAssistant>()
+  for (const assistant of [...aiInstalledAssistants, ...aiCustomAssistants]) {
+    if (assistant?.id && !merged.has(assistant.id)) merged.set(assistant.id, assistant)
+  }
+  const list = [...merged.values()]
+  for (const select of [aFields.assistant, cAiFields.assistant]) {
+    const keep = select.value || select.dataset.current || currentAssistantId
+    select.textContent = ''
+    const add = (value: string, label: string): void => {
+      const option = document.createElement('option')
+      option.value = value
+      option.textContent = label
+      select.appendChild(option)
+    }
+    add('common', t('ui_8c44ee6a'))
+    if (list.length > 1) add('auto', t('ui_a1b2c3d1'))
+    for (const assistant of list) add(assistant.id, assistantLabel(assistant))
+    add(ASSISTANT_MORE_VALUE, t('ui_a1b2c3d2'))
+    // 已保存但已卸载的专家 id 仍保留在下拉里，避免保存时把配置冲成 common。
+    if (
+      keep &&
+      keep !== ASSISTANT_MORE_VALUE &&
+      !list.some((assistant) => assistant.id === keep) &&
+      keep !== 'common' &&
+      keep !== 'auto'
+    ) {
+      add(keep, keep)
+    }
+    const next = [...select.options].some((option) => option.value === keep) ? keep : 'common'
+    select.value = next
+    select.dataset.current = next
+  }
+}
+
+/** 「AI 专家」下拉变更：`more` 是导航项，不写配置（原版 `jumpOptions(#ai)`）。 */
+function onAssistantChange(fields: AiFields): void {
+  if (fields.assistant.value === ASSISTANT_MORE_VALUE) {
+    fields.assistant.value = fields.assistant.dataset.current || 'common'
+    location.hash = '#ai'
+    return
+  }
+  fields.assistant.dataset.current = fields.assistant.value
+  currentAssistantId = fields.assistant.value
+}
+
 function fillAiForm(fields: AiFields, settings: AiCommonSettings): void {
-  currentAssistantId = settings.assistantId
+  const assistantId = settings.assistantId || 'common'
+  currentAssistantId = assistantId
+  // 下拉选项由 `populateAssistantOptions()` 异步补齐（依赖已装专家）；
+  // 这里先记下目标值，选项到位后自动选中。
+  fields.assistant.dataset.current = assistantId
+  if ([...fields.assistant.options].some((option) => option.value === assistantId)) {
+    fields.assistant.value = assistantId
+  }
   // 原版 options 的「每秒最大请求数」直接编辑 `limit`（`field.limitPerSecond`
   // → `field.limit`，`options_v2/jl.js:906-913`），不做 interval 换算。
   fields.rate.value = String(settings.limit)
@@ -4610,7 +5676,7 @@ async function loadAiSettings(): Promise<void> {
     payload: {},
   })
   if (!response.ok) {
-    bStatus.textContent = t('ui_ed51c986')
+    bError.textContent = t('ui_ed51c986')
     return
   }
   const value = response.data.value ?? {}
@@ -4623,9 +5689,11 @@ function collectAiPatch(fields: AiFields): Record<string, unknown> {
   const mode = fields.batchMode.value === 'custom' ? 'custom' : 'recommended'
   const concurrency = Number(fields.concurrency.value)
   const patch: Record<string, unknown> = {
-    // 界面不再提供「AI 专家」下拉（原版不可用时也不提供）⇒ 保留已读回的值，
-    // 不写死 `common`，避免把用户既有配置冲掉。
-    assistantId: currentAssistantId,
+    // AI 专家（原版 `assistantId`）：下拉当前值；`more` 是导航项，不能写入。
+    assistantId:
+      fields.assistant.value && fields.assistant.value !== ASSISTANT_MORE_VALUE
+        ? fields.assistant.value
+        : currentAssistantId || 'common',
     // 原版直接写 limit；interval 沿用服务类默认（AI 为 1300）或读回值。
     limit: Number(fields.rate.value) > 0 ? Number(fields.rate.value) : 10,
     // 原版 `concurrencyLimit`：留空 ⇒ null（沿用服务默认 4）
@@ -4637,8 +5705,12 @@ function collectAiPatch(fields: AiFields): Record<string, unknown> {
     aiBatch: {
       ...(currentAiBatch ?? {}),
       mode,
-      // recommended 组用 `aiBatch.*`；custom 组用服务级传统提示词
-      taskSystemPrompt: mode === 'recommended' ? fields.system.value : fields.system.value,
+      // recommended 组用 `aiBatch.*`；custom 组用服务级传统提示词。
+      // ⚠️ custom 模式不写 `taskSystemPrompt`（该输入框此时是隐藏的增强模式
+      //   文本）—— 清空会把用户已有的批量系统提示词冲掉；原版在 custom
+      //   路径也不读它（批量系统提示词恒为 `aiBatch.taskSystemPrompt`，
+      //   用户改 custom 系统提示词走的是服务级 `systemPrompt`）。
+      ...(mode === 'recommended' ? { taskSystemPrompt: fields.system.value } : {}),
       userPrompt: mode === 'recommended' ? fields.user.value : fields.legacyPrompt.value,
       itemsPerRequest:
         mode === 'recommended'
@@ -4669,7 +5741,7 @@ function collectAiPatch(fields: AiFields): Record<string, unknown> {
 async function saveAiSettingsFor(
   fields: AiFields,
   serviceId: string,
-  statusEl: HTMLElement,
+  statusEl: HTMLElement | null,
 ): Promise<boolean> {
   if (!serviceId) {
     if (statusEl) statusEl.textContent = t('ui_c018e24b')
@@ -4679,23 +5751,18 @@ async function saveAiSettingsFor(
     type: 'service-ai-settings:set',
     payload: { serviceId, patch: collectAiPatch(fields) },
   })
-  // ⚠️ 2026-12-12（F-360）：**成功时不写「已保存」**。
-  //   保存流程是「校验 → 测速 → 测通了才保存并退出」⇒ 测速提示
-  //   （「服务可用，译文示例：…」）才是用户该看到的最后反馈；
-  //   此处再写一条会**覆盖**它。
-  //   失败时仍写错误（用户要据此知道没保存成）。
   if (statusEl && !response.ok) statusEl.textContent = t('ui_e9ddd7c3')
   return response.ok
 }
 
 /** 保存内置模型的 AI 设置。 */
 async function saveAiSettings(): Promise<boolean> {
-  return saveAiSettingsFor(aFields, bProvider.value, bStatus)
+  return saveAiSettingsFor(aFields, bProvider.value, bError)
 }
 
 /** 保存自定义模型的 AI 设置。`serviceId` 缺省读表单（保存流程会显式传入）。 */
 async function saveCustomAiSettings(serviceId?: string): Promise<boolean> {
-  return saveAiSettingsFor(cAiFields, serviceId ?? cId.value.trim(), cStatus)
+  return saveAiSettingsFor(cAiFields, serviceId ?? cId.value.trim(), cError)
 }
 
 /**
@@ -4753,7 +5820,7 @@ function setupLanguagePickers(): void {
   // 这里先清空容器再挂，保证只有一个实例。
   for (const host of [sTarget, sInterfaceLanguage]) host.replaceChildren()
   targetPicker = mountLanguagePicker(sTarget, {
-    variant: 'options',
+    variant: 'settings-v2',
     items: [],
     value: 'zh-CN',
     searchPlaceholder: t('ui_4b7e91c3'),
@@ -4767,7 +5834,7 @@ function setupLanguagePickers(): void {
     },
   })
   interfacePicker = mountLanguagePicker(sInterfaceLanguage, {
-    variant: 'options',
+    variant: 'settings-v2',
     items: [],
     value: optionsInterfaceLanguage(),
     searchPlaceholder: t('ui_4b7e91c3'),
@@ -4783,6 +5850,7 @@ function setupLanguagePickers(): void {
         // 整页重载可保证全部文案一致（终态与原版一致）。
         if (await loadUiLocale(value)) {
           applyI18n(document)
+          syncTranslationLineBreakCopy()
           if (typeof location !== 'undefined') location.reload()
         }
       })()
@@ -4812,6 +5880,13 @@ const sThemeMode = el<HTMLSelectElement>('s-theme-mode')
  */
 const sLearningMode = el<HTMLInputElement>('s-learning-mode')
 const sPosition = el<HTMLSelectElement>('s-position')
+/**
+ * 「译文换行设置」（原版 1.36.4+ `advanced.translation-line-break`）：
+ * - `smart` = 智能换行（默认 `blockMinTextCount:24` / `blockMinWordCount:4`）；
+ * - `always` = 总是换行（写 `0 / 0`）。
+ * 原版 `DUe(e) = e.blockMinTextCount > 0 ? "smart" : "always"`。
+ */
+const sTranslationLineBreak = el<HTMLSelectElement>('s-translation-line-break')
 const sArea = el<HTMLSelectElement>('s-area')
 
 /**
@@ -4929,16 +6004,33 @@ function fillSceneServiceSelect(
   inherit.textContent = webpageServiceName
     ? `${webpageServiceName} ${t('ui_8f2b0d41')}`
     : t('ui_5a7c9e13')
+  // 与 popup 一致：每一行都有服务图标 ⇒ 「跟随」项借用被跟随服务的图标
+  // （`serviceSelectItems()` 读这个属性，见 `components/service-select.ts`）。
+  if (webpageServiceName) {
+    inherit.dataset.serviceIcon = String(webpageServiceId)
+    // 原版 `tn()` 的触发器只显示服务名，`（跟随网页翻译）` 只出现在列表里。
+    inherit.dataset.triggerLabel = webpageServiceName
+  }
   select.appendChild(inherit)
 
   // 用户 2026-12-04 要求：「网页翻译、划词翻译、悬停翻译，下拉选择没有对齐，
   // 下拉列表要分类，谷歌翻译与微软翻译归在免费服务，大模型归在大模型」。
-  //
-  // 原版 `entry.js:121160-121185` 的 `optionGroups` 是
-  // `[free→freeUser, pro→proModel, max→maxModel, custom→translationServicesGroup.custom]`；
-  // 本项目无会员分级（SPEC §3.2）⇒ 按用户口径合并成两组：
-  //   「免费服务」= 免费引擎（google / bing），「大模型」= 其余（目录提供商 / 自定义）。
-  const FREE_ENGINE_IDS = new Set(['google', 'bing'])
+  appendServiceOptionGroups(select)
+  select.value = configuredServices.some((s) => s.id === current) ? current : 'inherit'
+}
+
+/** 免费引擎（「免费服务」组）：谷歌 / 微软。 */
+const FREE_ENGINE_IDS = new Set(['google', 'bing'])
+
+/**
+ * 往翻译服务 `<select>` 追加「免费服务 / 大模型」两个 `<optgroup>`。
+ *
+ * 原版 `entry.js:121160-121185` 的 `optionGroups` 是
+ * `[free→freeUser, pro→proModel, max→maxModel, custom→translationServicesGroup.custom]`；
+ * 本项目无会员分级（SPEC §3.2）⇒ 按用户口径合并成两组。
+ * `<optgroup>` 的 label 同时是自绘下拉的分组标题（popup 风格）。
+ */
+function appendServiceOptionGroups(select: HTMLSelectElement): void {
   const groups: { key: 'free' | 'model'; label: string }[] = [
     { key: 'free', label: t('ui_e767c73a') },
     { key: 'model', label: t('ui_39c70dda') },
@@ -4958,7 +6050,6 @@ function fillSceneServiceSelect(
     }
     select.appendChild(optgroup)
   }
-  select.value = configuredServices.some((s) => s.id === current) ? current : 'inherit'
 }
 
 /**
@@ -5001,7 +6092,7 @@ function toStringList(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === 'string')
 }
 
-async function patchConfig(patch: Record<string, unknown>): Promise<void> {
+async function patchConfig(patch: Record<string, unknown>): Promise<boolean> {
   const response = await send({ type: 'config:set', payload: { patch } })
   // ⚠️ 2026-12-05（F-213）：失败时用**固定文案**，不把 `error.message` 甩给用户。
   // 原版 `settingsV2.general.saveError` =「保存未完成，请重试。」
@@ -5012,6 +6103,7 @@ async function patchConfig(patch: Record<string, unknown>): Promise<void> {
   if (statusEl) {
     statusEl.textContent = response.ok ? t('ui_cdfab96f') : t('ui_e9ddd7c3')
   }
+  return response.ok
 }
 
 /**
@@ -5035,8 +6127,6 @@ const rulesSelFilter = { search: '' }
 const rulesAreaFilter = { search: '' }
 /** ⑤ 显示模式覆盖：当前标签页（`urls` / `languages`）。 */
 const rulesModeTab = { mode: 'urls' as 'urls' | 'languages' }
-const rulesModeWebFilter = { search: '' }
-const rulesModeLangFilter = { search: '' }
 /** ⑥ 译文样式适用网址的搜索词（原版 `translation-rules.theme-websites`）。 */
 const rulesThemeFilter = { search: '' }
 
@@ -5056,8 +6146,27 @@ let modeLanguagePattern: { dualMatches: string[]; translationMatches: string[] }
 let themeSiteUrls: string[] = []
 /** ⑥ 当前生效的译文主题（原版 `d` = `rawSettings?.translationTheme ?? config.translationTheme`）。 */
 let currentThemeName = 'none'
-/** ⑤ 语言规则表的「添加」内联草稿行（原版 `lw()` 的内联 `createValue` 行）。 */
-let rulesLangDraft: HTMLElement | null = null
+/** 每张规则表的行内编辑/新建状态（原版 `lw()` / `yu()` 的编辑行）。 */
+const ruleEditingStates = new Map<
+  string,
+  { oldValue: string | null; value: string; side: string; originalSide?: string }
+>()
+/** 每张规则表的勾选集合（原版 `yu()` 的 selection，用于批量删除）。 */
+const ruleSelections = new Map<string, Set<string>>()
+/** 每张规则表最近一次保存失败提示（原版 `lw()` 的 saveError 状态）。 */
+const ruleSaveErrors = new Map<string, string>()
+/** 每张规则表当前渲染出的自绘下拉实例（重渲染前销毁，避免 document 监听泄漏）。 */
+const rulePickerHandles = new Map<string, LanguagePickerHandle[]>()
+function destroyRulePickers(bodyId: string): void {
+  const handles = rulePickerHandles.get(bodyId)
+  if (!handles) return
+  for (const handle of handles) handle.destroy()
+  rulePickerHandles.delete(bodyId)
+}
+/** 清空某张规则表的勾选（原版：搜索词 / 筛选标签页变化时清空 selectionScope）。 */
+function clearRuleSelection(bodyId: string): void {
+  ruleSelections.delete(bodyId)
+}
 /** ⑥ 现有的 `translationThemePatterns` 全表（原版 `HLe()` 只改当前主题的 `matches`）。 */
 let themePatternsState: Record<string, Record<string, unknown>> = {}
 /** ⑦ 「始终双语显示」的网址 / 语言标签页（原版 `KLe()` 的 `T` 状态）。 */
@@ -5082,648 +6191,830 @@ const RULE_LANGUAGE_CODES: readonly string[] = Object.freeze(
   LANGUAGES.map((entry) => entry.code).filter((code) => code !== 'auto'),
 )
 
-/** 行为列的下拉选项（原版 `sides`，`:136540-136560`）。 */
-function ruleSideOptions(lang: boolean): { value: string; label: string }[] {
-  return [
-    {
-      value: 'matches',
-      label: t(lang ? 'ui_2d6f8c14' : 'ui_3d9c6e24'), // 总是翻译
-    },
-    {
-      value: 'excludeMatches',
-      label: t(lang ? 'ui_9c4a7e35' : 'ui_8b2f5a71'), // 永不翻译 / 不自动翻译
-    },
-  ]
+/** 规则表行数据。`side` 缺省 = 该表无「行为」列（简单网址/语言表）。 */
+interface RuleTableRowData {
+  value: string
+  side?: string
 }
 
-/** 画一行规则表（网址或语言）。 */
-function renderRulesRow(
-  body: HTMLElement,
-  value: string,
-  side: string,
-  lang: boolean,
-  onChange: (value: string, side: string) => void,
-  onDelete: (value: string) => void,
-): void {
-  // ⚠️ 2026-12-05（F-190）：原版行是 **`div[role=row].settings-v2-table-row`**
-  // + 网格布局（`options-v2.css`：`display:grid; grid-template-columns:
-  // var(--settings-table-columns); gap:12px; padding:12px 16px`）⇒ 行高 **65**。
-  // 我方此前用 `<tr>.settings-v2-rule-row`（无 padding），行高只有 **51**
-  // ⇒ 7 行累计少 98（整段 526 vs 原版 624）。
-  // 原版结构（`options_v2.js`）：
-  //   div.settings-v2-table-row[role=row]
-  //     ├ div.settings-v2-table-value      （值）
-  //     └ div.settings-v2-table-actions[role=cell]（操作）
-  const row = document.createElement('div')
-  row.className = 'settings-v2-table-row'
-  row.setAttribute('role', 'row')
+/** 通用规则表渲染参数（对应原版 `lw()` 的 props）。 */
+interface RuleTableRenderOptions {
+  bodyId: string
+  rows: RuleTableRowData[]
+  lang?: boolean
+  sides?: { value: string; label: string }[]
+  defaultSide?: string
+  onAdd: (value: string, side: string) => boolean | Promise<boolean>
+  onEdit: (oldValue: string, value: string, side: string) => boolean | Promise<boolean>
+  onDelete: (values: string[], batch: boolean) => unknown
+}
 
-  // ⚠️ 2026-12-05（F-190）：原版把「值 + 行为」两列包进**一个**
-  // `div.settings-v2-table-content`（`options_v2.js` 的 `c("div",{class:"settings-v2-table-content"})`），
-  // 行只有 2 个子元素（content / actions）。我方此前直接放 3 个单元格
-  // ⇒ 网格列数对不上、行高 57 而非 65。
-  const content = document.createElement('div')
-  content.className = 'settings-v2-table-content'
-  const valueCell = document.createElement('div')
-  valueCell.className = 'settings-v2-table-value'
-  const strong = document.createElement('strong')
-  strong.textContent = value
-  strong.title = value
-  valueCell.appendChild(strong)
-  content.appendChild(valueCell)
+/** 规则删除/批量删除的确认框（原版 `settingsV2.common.deleteConfirm`）。 */
+async function confirmDeleteRule(): Promise<boolean> {
+  return confirmDialog(t('ui_5aefbfec'), t('ui_7f3a9c15'), t('ui_3c9e1f58'))
+}
 
-  if (lang) {
-    // 语言规则：行为列（原版 `languageColumn` + `behaviorColumn`）。
-    const sideCell = document.createElement('div')
-    sideCell.className = 'settings-v2-table-value'
-    const select = document.createElement('select')
-    select.className = 'settings-v2-rule-side-select'
-    select.setAttribute('aria-label', t('ui_2f8b6d19'))
-    for (const option of ruleSideOptions(true)) {
-      const opt = document.createElement('option')
-      opt.value = option.value
-      opt.textContent = option.label
-      select.appendChild(opt)
-    }
-    select.value = side
-    select.addEventListener('change', () => onChange(value, select.value))
-    sideCell.appendChild(select)
-    content.appendChild(sideCell)
-  }
-
-  // 「自动翻译行为」列（原版网址规则：`自动翻译` / `不自动翻译`）。
-  // ⚠️ 2026-12-05（F-185）：此前网址规则行**只有值 + 删除**，缺这一列和「编辑」，
-  // 真机行文本是「twitter.com删除」，而原版是「twitter.com自动翻译编辑删除」。
-  if (!lang) {
-    const sideCell = document.createElement('div')
-    sideCell.className = 'settings-v2-table-value'
-    sideCell.textContent = side === 'excludeMatches' ? t('ui_8b2f5a71') : t('ui_0825b4b0')
-    content.appendChild(sideCell)
-  }
-
-  const actionCell = document.createElement('div')
-  actionCell.className = 'settings-v2-table-actions'
-  actionCell.setAttribute('role', 'cell')
-  // 「编辑」（原版每行两个操作：编辑 / 删除）。网址规则的可编辑形态是
-  // 打开内联输入改网址；默认规则（出厂列表）不可编辑，故仅在用户规则上给。
-  if (!lang) {
-    const edit = document.createElement('button')
-    edit.type = 'button'
-    edit.className = 'settings-v2-action settings-v2-action--compact'
-    edit.textContent = t('ui_4c8e1a92')
-    edit.setAttribute('aria-label', `${t('ui_4c8e1a92')} ${value}`)
-    edit.addEventListener('click', () => onEditUrlRule(value, body))
-    actionCell.appendChild(edit)
-  }
-  const remove = document.createElement('button')
-  remove.type = 'button'
-  remove.className = 'settings-v2-action settings-v2-action--compact'
-  remove.textContent = t('ui_7f3a9c15')
-  remove.setAttribute('aria-label', `${t('ui_7f3a9c15')} ${value}`)
-  remove.addEventListener('click', () => onDelete(value))
-  actionCell.appendChild(remove)
-  row.appendChild(content)
-  row.appendChild(actionCell)
-
-  body.appendChild(row)
+function startRuleDraft(bodyId: string, side: string): void {
+  ruleEditingStates.set(bodyId, { oldValue: null, value: '', side })
 }
 
 /**
- * 网址规则「编辑」：把该行换成内联输入框，回车提交（原版同样是行内编辑）。
- * 空值 / 取消 ⇒ 不改。
+ * 渲染一张规则表（对齐原版 `lw()` + `yu()`）：
+ * - 表头/行首勾选框（全选、半选、批量删除）；
+ * - 行内编辑 / 新增行（输入框或语言下拉 + 行为下拉 + 保存/取消）；
+ * - 行为徽标 `settings-v2-rule-badge is-<side>`；
+ * - 每行「编辑」「删除」按钮（real 浏览器有确认框）。
  */
-function onEditUrlRule(value: string, body: HTMLElement): void {
-  // ⚠️ F-338：行由 `renderRulesRow()` 生成，是 `div.settings-v2-table-row`
-  //    （`settings-v2-table-body` 也是 `<div role="rowgroup">`，不是 `<tbody>`）。
-  //    此前这里查 `tr.settings-v2-rule-row` ⇒ **永远匹配不到** ⇒ 点「编辑」无任何反应。
-  const rows = [...body.querySelectorAll<HTMLElement>('div.settings-v2-table-row')]
-  const row = rows.find((r) => r.querySelector('strong')?.textContent === value)
-  if (!row) return
-  const cell = row.querySelector('.settings-v2-table-value')
-  if (!cell) return
-  cell.textContent = ''
-  const input = document.createElement('input')
-  input.type = 'text'
-  input.value = value
-  input.className = 'settings-v2-rule-input'
-  input.setAttribute('aria-label', `${t('ui_4c8e1a92')} ${value}`)
-  cell.appendChild(input)
-  input.focus()
-  input.select()
-  const commit = (): void => {
-    const next = input.value.trim()
-    if (!next || next === value) {
-      renderRulesWebsiteTable()
-      return
-    }
-    const side = urlPatternLists.excludeMatches.includes(value) ? 'excludeMatches' : 'matches'
-    const list = {
-      matches: urlPatternLists.matches.map((v) => (v === value ? next : v)),
-      excludeMatches: urlPatternLists.excludeMatches.map((v) => (v === value ? next : v)),
-    }
-    urlPatternLists = list
-    void patchConfig({ translationUrlPattern: list })
-    renderRulesWebsiteTable()
-    void side
-  }
-  input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') commit()
-    if (event.key === 'Escape') renderRulesWebsiteTable()
-  })
-  input.addEventListener('blur', commit)
-}
-
-/**
- * 渲染「网址规则」表（原版 `translation-rules.websites`）。
- *
- * ⚠️ 我们的「禁用的网站」（`userBlockUrls`）在原版 v2 的规则页里**没有**对应列
- * （原版 v2 的网址规则只有「总是翻译 / 不自动翻译」两种行为；
- * `userBlockUrls` 是 legacy 形态）⇒ 本表只呈现原版的两种行为。
- */
-function renderRulesWebsiteTable(): void {
-  const body = document.getElementById('rules-web-body')
+function renderRuleTable(opts: RuleTableRenderOptions): void {
+  const body = document.getElementById(opts.bodyId)
   if (!body) return
-  body.textContent = ''
-  const all = [
-    ...urlPatternLists.matches.map((v) => ({ value: v, side: 'matches' as const })),
-    ...urlPatternLists.excludeMatches.map((v) => ({ value: v, side: 'excludeMatches' as const })),
-  ]
-  const search = rulesWebFilter.search.trim().toLowerCase()
-  const rows = all.filter(
-    (r) =>
-      (rulesWebFilter.side === 'all' || r.side === rulesWebFilter.side) &&
-      (!search || r.value.toLowerCase().includes(search)),
-  )
-  for (const row of rows) {
-    renderRulesRow(
-      body,
-      row.value,
-      row.side,
-      false,
-      (value, side) => {
-        // 原版 `br()` / `Wn()`：加入一侧时从另一侧剔除同一条。
-        urlPatternLists = {
-          matches:
-            side === 'matches'
-              ? [...new Set([...urlPatternLists.matches, value])]
-              : urlPatternLists.matches.filter((v) => v !== value),
-          excludeMatches:
-            side === 'excludeMatches'
-              ? [...new Set([...urlPatternLists.excludeMatches, value])]
-              : urlPatternLists.excludeMatches.filter((v) => v !== value),
-        }
-        void patchConfig({ translationUrlPattern: urlPatternLists })
-        renderRulesWebsiteTable()
-      },
-      (value) => {
-        urlPatternLists = {
-          matches: urlPatternLists.matches.filter((v) => v !== value),
-          excludeMatches: urlPatternLists.excludeMatches.filter((v) => v !== value),
-        }
-        void patchConfig({ translationUrlPattern: urlPatternLists })
-        renderRulesWebsiteTable()
-      },
-    )
+  const table = body.closest<HTMLElement>('.settings-v2-table')
+  const rows = opts.rows
+  const ids = new Set(rows.map((row) => row.value))
+  let selection = ruleSelections.get(opts.bodyId)
+  if (!selection) {
+    selection = new Set()
+    ruleSelections.set(opts.bodyId, selection)
   }
-}
+  for (const value of Array.from(selection)) {
+    if (!ids.has(value)) selection.delete(value)
+  }
+  const editing = ruleEditingStates.get(opts.bodyId)
+  if (
+    editing &&
+    editing.oldValue !== null &&
+    !ids.has(editing.oldValue) &&
+    editing.oldValue !== ''
+  ) {
+    ruleEditingStates.delete(opts.bodyId)
+  }
+  const activeEditing = ruleEditingStates.get(opts.bodyId)
+  const sides = opts.sides
+  const itemLabel = opts.lang ? t('ui_4d8c2f61') : t('ui_3e8c2d19')
+  const sideLabel = (side: string): string =>
+    sides?.find((item) => item.value === side)?.label ?? side
+  const uiLang = optionsInterfaceLanguage()
+  const languageItems = opts.lang
+    ? RULE_LANGUAGE_CODES.map((code) => ({
+        value: code,
+        label: languageLabel(code, uiLang),
+      }))
+    : []
+  const rerender = (): void => renderRuleTable(opts)
 
-/** 渲染「语言规则」表（原版 `translation-rules.languages`）。 */
-/**
- * 渲染「语言规则」表（原版 `translation-rules.languages`）。
- *
- * ⚠️ 原版 `lw()`（`:136000-136120`）的**值列是语言下拉**，不是自由文本：
- * ```js
- * valueOptions: se ? J6().map((te)=>({
- *     value: te, label: sn(te, lang), searchText: sn(te, "en")
- * })) : undefined,
- * ```
- * `J6()`（`options_v2/Ln.js:26`）= 全部语言码去掉 `auto`。
- * ⇒ 我们用 `<select>` 承载（原版是自定义可下拉，已登记 D-028）。
- */
-function renderRulesLanguageTable(): void {
-  const body = document.getElementById('rules-lang-body')
-  if (!body) return
-  body.textContent = ''
-  const all = [
-    ...languagePatternLists.matches.map((v) => ({ value: v, side: 'matches' as const })),
-    ...languagePatternLists.excludeMatches.map((v) => ({
-      value: v,
-      side: 'excludeMatches' as const,
-    })),
-  ]
-  const search = rulesLangFilter.search.trim().toLowerCase()
-  const rows = all.filter(
-    (r) =>
-      (rulesLangFilter.side === 'all' || r.side === rulesLangFilter.side) &&
-      (!search ||
-        r.value.toLowerCase().includes(search) ||
-        languageName(r.value, 'zh').toLowerCase().includes(search) ||
-        languageName(r.value, 'en').toLowerCase().includes(search)),
-  )
-  for (const row of rows) {
-    const tr = document.createElement('tr')
-    tr.className = 'settings-v2-rule-row'
-
-    // 值列 = 语言下拉（原版 `valueOptions` = 全部语言码）。
-    const valueCell = document.createElement('td')
-    const select = document.createElement('select')
-    select.className = 'settings-v2-rule-side-select'
-    select.setAttribute('aria-label', t('ui_4d8c2f61'))
-    for (const code of RULE_LANGUAGE_CODES) {
-      const opt = document.createElement('option')
-      opt.value = code
-      opt.textContent = languageName(code, 'zh')
-      select.appendChild(opt)
+  const appendCheckbox = (cell: HTMLElement, value: string | null): void => {
+    const checkbox = document.createElement('input')
+    checkbox.type = 'checkbox'
+    checkbox.className = 'settings-v2-website-rules-checkbox'
+    checkbox.setAttribute('aria-label', itemLabel)
+    if (value === null) {
+      checkbox.disabled = true
+    } else {
+      checkbox.checked = selection!.has(value)
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) selection!.add(value)
+        else selection!.delete(value)
+        ruleSelections.set(opts.bodyId, selection!)
+        rerender()
+      })
     }
-    if (!RULE_LANGUAGE_CODES.includes(row.value)) {
-      // 已在配置里但不在语言码表里的值（原版允许手输？⇒ 保留显示）。
-      const opt = document.createElement('option')
-      opt.value = row.value
-      opt.textContent = row.value
-      select.appendChild(opt)
-    }
-    select.value = row.value
-    valueCell.appendChild(select)
-    tr.appendChild(valueCell)
+    cell.appendChild(checkbox)
+  }
 
-    // 行为列（原版 `sides` = 总是翻译 / 永不翻译）。
-    const sideCell = document.createElement('td')
-    const sideSelect = document.createElement('select')
-    sideSelect.className = 'settings-v2-rule-side-select'
-    sideSelect.setAttribute('aria-label', t('ui_2f8b6d19'))
-    for (const option of ruleSideOptions(true)) {
-      const opt = document.createElement('option')
-      opt.value = option.value
-      opt.textContent = option.label
-      sideSelect.appendChild(opt)
-    }
-    sideSelect.value = row.side
-    sideCell.appendChild(sideSelect)
-    tr.appendChild(sideCell)
+  const buildEditingRow = (state: {
+    oldValue: string | null
+    value: string
+    side: string
+    originalSide?: string
+  }): HTMLElement => {
+    const row = document.createElement('div')
+    row.className = 'settings-v2-table-row is-editing'
+    row.setAttribute('role', 'row')
+    const originalSide = state.originalSide ?? state.side
+    state.originalSide = originalSide
+    const content = document.createElement('div')
+    content.className = 'settings-v2-table-content'
+    content.setAttribute('role', 'presentation')
 
-    const actionCell = document.createElement('td')
-    const remove = document.createElement('button')
-    remove.type = 'button'
-    remove.className = 'settings-v2-action settings-v2-action--compact'
-    remove.textContent = t('ui_7f3a9c15')
-    remove.setAttribute('aria-label', `${t('ui_7f3a9c15')} ${row.value}`)
-    remove.addEventListener('click', () => {
-      languagePatternLists = {
-        matches: languagePatternLists.matches.filter((v) => v !== row.value),
-        excludeMatches: languagePatternLists.excludeMatches.filter((v) => v !== row.value),
+    const valueCell = document.createElement('div')
+    valueCell.className = 'settings-v2-table-cell'
+    valueCell.setAttribute('role', 'cell')
+    appendCheckbox(valueCell, state.oldValue)
+    const valueWrap = document.createElement('div')
+    valueWrap.className = 'settings-v2-table-value'
+    let valueControl: HTMLInputElement | null = null
+    let languagePicker: LanguagePickerHandle | null = null
+    if (opts.lang) {
+      if (state.value === '' && state.oldValue !== null) {
+        state.value = RULE_LANGUAGE_CODES[0] ?? ''
       }
-      void patchConfig({ translationLanguagePattern: languagePatternLists })
-      renderRulesLanguageTable()
-    })
-    actionCell.appendChild(remove)
-    tr.appendChild(actionCell)
-
-    // 改值 / 改行为 ⇒ 重写配置（原版 `onSave` / `onCommit`）。
-    const commit = (value: string, side: string): void => {
-      languagePatternLists = {
-        matches:
-          side === 'matches'
-            ? [...new Set([...languagePatternLists.matches.filter((v) => v !== row.value), value])]
-            : languagePatternLists.matches.filter((v) => v !== row.value),
-        excludeMatches:
-          side === 'excludeMatches'
-            ? [
-                ...new Set([
-                  ...languagePatternLists.excludeMatches.filter((v) => v !== row.value),
-                  value,
-                ]),
-              ]
-            : languagePatternLists.excludeMatches.filter((v) => v !== row.value),
-      }
-      void patchConfig({ translationLanguagePattern: languagePatternLists })
-      renderRulesLanguageTable()
-    }
-    select.addEventListener('change', () => commit(select.value, sideSelect.value))
-    sideSelect.addEventListener('change', () => commit(select.value, sideSelect.value))
-
-    body.appendChild(tr)
-  }
-}
-
-/** 渲染「划词翻译规则」表（原版 `translation-rules.selection-translation`）。 */
-function renderRulesSelectionTable(): void {
-  const body = document.getElementById('rules-sel-body')
-  if (!body) return
-  body.textContent = ''
-  const search = rulesSelFilter.search.trim().toLowerCase()
-  for (const value of selectionBlockedUrls.filter(
-    (v) => !search || v.toLowerCase().includes(search),
-  )) {
-    const row = document.createElement('tr')
-    row.className = 'settings-v2-rule-row'
-    const valueCell = document.createElement('td')
-    const strong = document.createElement('strong')
-    strong.textContent = value
-    strong.title = value
-    valueCell.appendChild(strong)
-    row.appendChild(valueCell)
-    const actionCell = document.createElement('td')
-    const remove = document.createElement('button')
-    remove.type = 'button'
-    remove.className = 'settings-v2-action settings-v2-action--compact'
-    remove.textContent = t('ui_7f3a9c15')
-    remove.setAttribute('aria-label', `${t('ui_7f3a9c15')} ${value}`)
-    remove.addEventListener('click', () => {
-      selectionBlockedUrls = selectionBlockedUrls.filter((v) => v !== value)
-      void patchConfig({
-        generalRule: {
-          ...currentGeneralRule,
-          selectionTranslation: {
-            ...((currentGeneralRule.selectionTranslation as Record<string, unknown> | undefined) ??
-              {}),
-            urlPattern: {
-              ...((currentGeneralRule.selectionTranslation as Record<string, unknown> | undefined)
-                ?.urlPattern as Record<string, unknown> | undefined),
-              excludeMatches: selectionBlockedUrls,
-            },
-          },
+      const items =
+        state.value && !RULE_LANGUAGE_CODES.includes(state.value)
+          ? [...languageItems, { value: state.value, label: state.value }]
+          : languageItems
+      const picker = mountLanguagePicker(valueWrap, {
+        variant: 'settings-v2',
+        nonCompact: true,
+        items,
+        value: state.value,
+        searchPlaceholder: t('ui_4b7e91c3'),
+        emptyLabel: t('ui_5f5f2ea6'),
+        ariaLabel: itemLabel,
+        onChange: (value) => {
+          state.value = value
         },
       })
-      renderRulesSelectionTable()
-    })
-    actionCell.appendChild(remove)
-    row.appendChild(actionCell)
-    body.appendChild(row)
-  }
-}
+      languagePicker = picker
+      currentPickers.push(picker)
+    } else {
+      const input = document.createElement('input')
+      input.type = 'text'
+      input.dir = 'auto'
+      input.className = 'settings-v2-rule-input'
+      input.value = state.value
+      input.placeholder = t('ui_03ca4a80')
+      input.setAttribute('aria-label', itemLabel)
+      valueControl = input
+      valueWrap.replaceChildren(input)
+    }
+    const currentValue = (): string =>
+      languagePicker ? languagePicker.getValue() : (valueControl?.value ?? '')
+    valueCell.appendChild(valueWrap)
+    content.appendChild(valueCell)
 
-/**
- * 渲染一张**只有「值 + 操作」两列**的网址表。
- *
- * 原版 `lw()`（`:136000-136120`）在 `sides` 为空时的形态 ——
- * `columnWidths: "minmax(0, 1fr)"`（只有一列），
- * 但我们保留「网址 | 操作」两列（与已实现的网址规则表一致）。
- *
- * 用途：② 翻译范围网址 / ⑤ 显示模式覆盖 / ⑥ 译文样式适用网址。
- */
-function renderSimpleUrlTable(
-  bodyId: string,
-  values: readonly string[],
-  search: string,
-  onDelete: (value: string) => void,
-  /** 可选：行内「编辑」提交新值（原版每行都有编辑）。缺省则不给编辑按钮。 */
-  onEdit?: (oldValue: string, newValue: string) => void,
-): void {
-  const body = document.getElementById(bodyId)
-  if (!body) return
+    let sidePicker: LanguagePickerHandle | null = null
+    if (sides) {
+      const sideCell = document.createElement('div')
+      sideCell.className = 'settings-v2-table-cell'
+      sideCell.setAttribute('role', 'cell')
+      const sideWrap = document.createElement('div')
+      sideWrap.className = 'settings-v2-table-value'
+      const initialSide = state.side || sides[0]?.value || ''
+      state.side = initialSide
+      sidePicker = mountLanguagePicker(sideWrap, {
+        variant: 'settings-v2',
+        nonCompact: true,
+        hideSearch: true,
+        items: sides,
+        value: initialSide,
+        searchPlaceholder: t('ui_4b7e91c3'),
+        ariaLabel: t('ui_2f8b6d19'),
+        onChange: (value) => {
+          state.side = value
+        },
+      })
+      currentPickers.push(sidePicker)
+      sideCell.appendChild(sideWrap)
+      content.appendChild(sideCell)
+    }
+    const currentSide = (): string => sidePicker?.getValue() ?? state.side ?? ''
+
+    let done = false
+    const close = (): void => {
+      ruleEditingStates.delete(opts.bodyId)
+      rerender()
+    }
+    const commit = async (): Promise<void> => {
+      if (done) return
+      const nextValue = currentValue().trim()
+      if (!nextValue) {
+        done = true
+        close()
+        return
+      }
+      const nextSide = currentSide()
+      done = true
+      ruleEditingStates.delete(opts.bodyId)
+      ruleSaveErrors.delete(opts.bodyId)
+      let ok = true
+      try {
+        if (state.oldValue === null) {
+          ok = (await opts.onAdd(nextValue, nextSide)) !== false
+        } else if (nextValue !== state.oldValue || nextSide !== originalSide) {
+          ok = (await opts.onEdit(state.oldValue, nextValue, nextSide)) !== false
+        }
+      } catch {
+        ok = false
+      }
+      if (!ok) {
+        // 原版：保存失败时保留输入（回到编辑行顶部）并显示 saveError 提示。
+        ruleEditingStates.set(opts.bodyId, { ...state, value: nextValue, side: nextSide })
+        ruleSaveErrors.set(opts.bodyId, t('ui_4f549a94'))
+        rerender()
+        return
+      }
+      if (state.oldValue !== null && nextValue === state.oldValue && nextSide === originalSide) {
+        // 未改动：只关闭编辑行
+        rerender()
+      }
+      // 改动/新增成功：调用方已在保存回调内重渲染真实数据（不要再拿旧 opts 快照覆盖）。
+    }
+    const cancel = (): void => {
+      if (done) return
+      done = true
+      ruleEditingStates.delete(opts.bodyId)
+      rerender()
+    }
+
+    const actionCell = document.createElement('div')
+    actionCell.className = 'settings-v2-table-actions'
+    actionCell.setAttribute('role', 'cell')
+    const save = document.createElement('button')
+    save.type = 'button'
+    save.className = 'settings-v2-action settings-v2-action--neutral settings-v2-action--regular'
+    save.textContent = t('ui_fadf24db')
+    save.addEventListener('mousedown', (event) => event.preventDefault())
+    save.addEventListener('click', () => void commit())
+    const cancelButton = document.createElement('button')
+    cancelButton.type = 'button'
+    cancelButton.className =
+      'settings-v2-action settings-v2-action--neutral settings-v2-action--regular'
+    cancelButton.textContent = t('ui_3c9e1f58')
+    cancelButton.addEventListener('mousedown', (event) => event.preventDefault())
+    cancelButton.addEventListener('click', () => cancel())
+    actionCell.append(save, cancelButton)
+    row.append(content, actionCell)
+
+    const onBlur = (event: Event): void => {
+      const next = (event as FocusEvent).relatedTarget as Node | null
+      if (next && row.contains(next)) return
+      void commit()
+    }
+    valueControl?.addEventListener('input', () => {
+      state.value = valueControl!.value
+    })
+    valueControl?.addEventListener('change', () => {
+      state.value = valueControl!.value
+    })
+    valueControl?.addEventListener('blur', onBlur)
+    row.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        cancel()
+      } else if (event.key === 'Enter' && event.target === valueControl) {
+        event.preventDefault()
+        void commit()
+      }
+    })
+    // 新建行聚焦首个可编辑控件（语言下拉聚焦触发器/输入框）。
+    queueMicrotask(() => {
+      if (done) return
+      if (valueControl) valueControl.focus()
+      else
+        languagePicker?.element.querySelector<HTMLElement>('.settings-v2-select-trigger')?.focus()
+    })
+    return row
+  }
+
+  destroyRulePickers(opts.bodyId)
+  const currentPickers: LanguagePickerHandle[] = []
+  rulePickerHandles.set(opts.bodyId, currentPickers)
   body.textContent = ''
-  const needle = search.trim().toLowerCase()
-  for (const value of values) {
-    if (needle && !value.toLowerCase().includes(needle)) continue
-    // ⚠️ 2026-12-05（F-192）：与 `renderRulesRow` 同一处修复 —— 原版行是
-    // `div[role=row].settings-v2-table-row` + 网格 + `padding:12px 16px`（行高 65）。
-    // 此处仍用 `<tr>.settings-v2-rule-row`（行高 51、无「编辑」）⇒ 表格 107 vs 原版 121。
+  const editingAt = (value: string): boolean => !!activeEditing && activeEditing.oldValue === value
+
+  if (activeEditing && activeEditing.oldValue === null) {
+    body.appendChild(buildEditingRow(activeEditing))
+  }
+  for (const rowData of rows) {
+    if (activeEditing && editingAt(rowData.value)) {
+      body.appendChild(buildEditingRow(activeEditing))
+      continue
+    }
     const row = document.createElement('div')
     row.className = 'settings-v2-table-row'
     row.setAttribute('role', 'row')
     const content = document.createElement('div')
     content.className = 'settings-v2-table-content'
+    content.setAttribute('role', 'presentation')
+
     const valueCell = document.createElement('div')
-    valueCell.className = 'settings-v2-table-value'
+    valueCell.className = 'settings-v2-table-cell'
+    valueCell.setAttribute('role', 'cell')
+    appendCheckbox(valueCell, rowData.value)
+    const valueWrap = document.createElement('div')
+    valueWrap.className = 'settings-v2-table-value'
     const strong = document.createElement('strong')
-    strong.textContent = value
-    strong.title = value
-    valueCell.appendChild(strong)
+    strong.dir = 'auto'
+    strong.title = rowData.value
+    strong.textContent = opts.lang ? languageLabel(rowData.value, uiLang) : rowData.value
+    valueWrap.appendChild(strong)
+    valueCell.appendChild(valueWrap)
     content.appendChild(valueCell)
-    row.appendChild(content)
+
+    if (sides) {
+      const sideCell = document.createElement('div')
+      sideCell.className = 'settings-v2-table-cell'
+      sideCell.setAttribute('role', 'cell')
+      const sideWrap = document.createElement('div')
+      sideWrap.className = 'settings-v2-table-value'
+      const badge = document.createElement('span')
+      const side = rowData.side ?? ''
+      badge.className = `settings-v2-rule-badge is-${side}`
+      badge.textContent = sideLabel(side)
+      sideWrap.appendChild(badge)
+      sideCell.appendChild(sideWrap)
+      content.appendChild(sideCell)
+    }
+
     const actionCell = document.createElement('div')
     actionCell.className = 'settings-v2-table-actions'
     actionCell.setAttribute('role', 'cell')
-    // 「编辑」（原版每行两个操作：编辑 / 删除）。仅在调用方给了 `onEdit` 时渲染。
-    if (onEdit) {
-      const edit = document.createElement('button')
-      edit.type = 'button'
-      edit.className = 'settings-v2-action settings-v2-action--compact'
-      edit.textContent = t('ui_4c8e1a92')
-      edit.setAttribute('aria-label', `${t('ui_4c8e1a92')} ${value}`)
-      edit.addEventListener('click', () => {
-        const input = document.createElement('input')
-        input.type = 'text'
-        input.value = value
-        input.className = 'settings-v2-rule-input'
-        valueCell.textContent = ''
-        valueCell.appendChild(input)
-        input.focus()
-        input.select()
-        let done = false
-        const reset = (): void => {
-          done = true
-          renderSimpleUrlTable(bodyId, values, search, onDelete, onEdit)
-        }
-        const commit = (): void => {
-          if (done) return
-          const next = input.value.trim()
-          if (!next || next === value) {
-            reset()
-            return
-          }
-          done = true
-          onEdit(value, next)
-        }
-        input.addEventListener('keydown', (event) => {
-          if (event.key === 'Enter') commit()
-          if (event.key === 'Escape') reset()
-        })
-        input.addEventListener('blur', commit)
+    const edit = document.createElement('button')
+    edit.type = 'button'
+    edit.className = 'settings-v2-action settings-v2-action--neutral settings-v2-action--regular'
+    edit.textContent = t('ui_4c8e1a92')
+    edit.setAttribute('aria-label', `${t('ui_4c8e1a92')} ${rowData.value}`)
+    edit.addEventListener('click', () => {
+      ruleEditingStates.set(opts.bodyId, {
+        oldValue: rowData.value,
+        value: rowData.value,
+        side: rowData.side ?? opts.defaultSide ?? '',
       })
-      actionCell.appendChild(edit)
-    }
+      rerender()
+    })
     const remove = document.createElement('button')
     remove.type = 'button'
-    remove.className = 'settings-v2-action settings-v2-action--compact'
+    remove.className = 'settings-v2-action settings-v2-action--danger settings-v2-action--regular'
     remove.textContent = t('ui_7f3a9c15')
-    remove.setAttribute('aria-label', `${t('ui_7f3a9c15')} ${value}`)
-    remove.addEventListener('click', () => onDelete(value))
-    actionCell.appendChild(remove)
-    row.appendChild(actionCell)
+    remove.setAttribute('aria-label', `${t('ui_7f3a9c15')} ${rowData.value}`)
+    remove.addEventListener('click', () => {
+      void (async () => {
+        if (!(await confirmDeleteRule())) return
+        opts.onDelete([rowData.value], false)
+      })()
+    })
+    actionCell.append(edit, remove)
+    row.append(content, actionCell)
     body.appendChild(row)
+  }
+
+  // saveError 提示（原版 `lw()` 的 `<p role="alert" data-state="error">`）。
+  const tableParent = table?.parentElement ?? null
+  if (tableParent && table) {
+    let errorEl = tableParent.querySelector<HTMLElement>(
+      `.settings-v2-rules-error[data-for="${opts.bodyId}"]`,
+    )
+    const errorText = ruleSaveErrors.get(opts.bodyId)
+    if (errorText) {
+      if (!errorEl) {
+        errorEl = document.createElement('p')
+        errorEl.className = 'settings-v2-status settings-v2-rules-error'
+        errorEl.setAttribute('role', 'alert')
+        errorEl.dataset.for = opts.bodyId
+        table.insertAdjacentElement('afterend', errorEl)
+      }
+      errorEl.textContent = errorText
+      errorEl.dataset.state = 'error'
+    } else if (errorEl) {
+      errorEl.remove()
+    }
+  }
+
+  // 表头勾选框（全选 / 半选）与操作列（有勾选时变成「批量删除」）。
+  const header = table?.querySelector<HTMLElement>('.settings-v2-table-header')
+  const headerCheck = header?.querySelector<HTMLInputElement>('.settings-v2-website-rules-checkbox')
+  if (headerCheck) {
+    const all = rows.length > 0 && rows.every((item) => selection!.has(item.value))
+    const some = rows.some((item) => selection!.has(item.value))
+    headerCheck.disabled = rows.length === 0
+    headerCheck.checked = all
+    headerCheck.indeterminate = some && !all
+    headerCheck.setAttribute('aria-checked', some && !all ? 'mixed' : String(all))
+    headerCheck.onchange = () => {
+      selection!.clear()
+      if (headerCheck.checked) {
+        for (const item of rows) selection!.add(item.value)
+      }
+      ruleSelections.set(opts.bodyId, selection!)
+      rerender()
+    }
+  }
+  const operation = header?.querySelector<HTMLElement>('.settings-v2-table-operation')
+  if (operation) {
+    operation.textContent = ''
+    if (selection!.size > 0) {
+      const batch = document.createElement('button')
+      batch.type = 'button'
+      batch.className = 'settings-v2-action settings-v2-action--danger settings-v2-action--regular'
+      batch.textContent = t('ui_362aedce')
+      batch.addEventListener('click', () => {
+        void (async () => {
+          if (!(await confirmDeleteRule())) return
+          opts.onDelete(Array.from(selection!), true)
+        })()
+      })
+      operation.appendChild(batch)
+    } else {
+      operation.textContent = t('ui_5c1e9a72')
+    }
   }
 }
 
-/**
- * ①b 渲染「不使用插件的网址」表（原版 `general.disabled-websites`）。
- *
- * 原版 `gxt()`（`options_v2/entry.js:136270-136303`）用 `NK()` 渲染，
- * 写入 `userBlockUrls`（`DLe()`）—— **整页不翻**（原版 content_guard 的 `We()`）。
- */
-function renderRulesBlockedTable(): void {
-  renderSimpleUrlTable(
-    'rules-blocked-body',
-    userBlockUrlsState,
-    rulesBlockedFilter.search,
-    (value) => {
-      userBlockUrlsState = userBlockUrlsState.filter((v) => v !== value)
-      void patchConfig({ userBlockUrls: userBlockUrlsState })
-      renderRulesBlockedTable()
-    },
+/** 渲染「网址规则」表（原版 `translation-rules.websites`）。 */
+function renderRulesWebsiteTable(): void {
+  const all = [
+    ...urlPatternLists.matches.map((value) => ({ value, side: 'matches' })),
+    ...urlPatternLists.excludeMatches.map((value) => ({ value, side: 'excludeMatches' })),
+  ]
+  const search = rulesWebFilter.search.trim().toLowerCase()
+  const rows = all.filter(
+    (row) =>
+      (rulesWebFilter.side === 'all' || row.side === rulesWebFilter.side) &&
+      (!search || row.value.toLowerCase().includes(search)),
   )
+  const apply = async (next: typeof urlPatternLists): Promise<boolean> => {
+    const ok = await patchConfig({ translationUrlPattern: next })
+    if (!ok) return false
+    urlPatternLists = next
+    renderRulesWebsiteTable()
+    return true
+  }
+  renderRuleTable({
+    bodyId: 'rules-web-body',
+    rows,
+    sides: [
+      { value: 'matches', label: t('ui_0825b4b0') },
+      { value: 'excludeMatches', label: t('ui_8b2f5a71') },
+    ],
+    defaultSide: rulesWebFilter.side === 'excludeMatches' ? 'excludeMatches' : 'matches',
+    onAdd: (value, side) => {
+      return apply({
+        matches:
+          side === 'matches'
+            ? [...new Set([...urlPatternLists.matches, value])]
+            : urlPatternLists.matches.filter((v) => v !== value),
+        excludeMatches:
+          side === 'excludeMatches'
+            ? [...new Set([...urlPatternLists.excludeMatches, value])]
+            : urlPatternLists.excludeMatches.filter((v) => v !== value),
+      })
+    },
+    onEdit: (oldValue, value, side) => {
+      const matches = urlPatternLists.matches.filter((v) => v !== oldValue)
+      const excludeMatches = urlPatternLists.excludeMatches.filter((v) => v !== oldValue)
+      return apply({
+        matches:
+          side === 'matches'
+            ? [...new Set([...matches, value])]
+            : matches.filter((v) => v !== value),
+        excludeMatches:
+          side === 'excludeMatches'
+            ? [...new Set([...excludeMatches, value])]
+            : excludeMatches.filter((v) => v !== value),
+      })
+    },
+    onDelete: (values) => {
+      apply({
+        matches: urlPatternLists.matches.filter((v) => !values.includes(v)),
+        excludeMatches: urlPatternLists.excludeMatches.filter((v) => !values.includes(v)),
+      })
+    },
+  })
+}
+
+/** 渲染「语言规则」表（原版 `translation-rules.languages`）。 */
+function renderRulesLanguageTable(): void {
+  const all = [
+    ...languagePatternLists.matches.map((value) => ({ value, side: 'matches' })),
+    ...languagePatternLists.excludeMatches.map((value) => ({ value, side: 'excludeMatches' })),
+  ]
+  const search = rulesLangFilter.search.trim().toLowerCase()
+  const rows = all.filter(
+    (row) =>
+      (rulesLangFilter.side === 'all' || row.side === rulesLangFilter.side) &&
+      (!search ||
+        row.value.toLowerCase().includes(search) ||
+        languageName(row.value, 'zh').toLowerCase().includes(search) ||
+        languageName(row.value, 'en').toLowerCase().includes(search) ||
+        languageLabel(row.value, optionsInterfaceLanguage()).toLowerCase().includes(search)),
+  )
+  const apply = async (next: typeof languagePatternLists): Promise<boolean> => {
+    const ok = await patchConfig({ translationLanguagePattern: next })
+    if (!ok) return false
+    languagePatternLists = next
+    renderRulesLanguageTable()
+    return true
+  }
+  renderRuleTable({
+    bodyId: 'rules-lang-body',
+    rows,
+    lang: true,
+    sides: [
+      { value: 'matches', label: t('ui_2d6f8c14') },
+      { value: 'excludeMatches', label: t('ui_9c4a7e35') },
+    ],
+    defaultSide: rulesLangFilter.side === 'excludeMatches' ? 'excludeMatches' : 'matches',
+    onAdd: (value, side) => {
+      return apply({
+        matches:
+          side === 'matches'
+            ? [...new Set([...languagePatternLists.matches, value])]
+            : languagePatternLists.matches.filter((v) => v !== value),
+        excludeMatches:
+          side === 'excludeMatches'
+            ? [...new Set([...languagePatternLists.excludeMatches, value])]
+            : languagePatternLists.excludeMatches.filter((v) => v !== value),
+      })
+    },
+    onEdit: (oldValue, value, side) => {
+      const matches = languagePatternLists.matches.filter((v) => v !== oldValue)
+      const excludeMatches = languagePatternLists.excludeMatches.filter((v) => v !== oldValue)
+      return apply({
+        matches:
+          side === 'matches'
+            ? [...new Set([...matches, value])]
+            : matches.filter((v) => v !== value),
+        excludeMatches:
+          side === 'excludeMatches'
+            ? [...new Set([...excludeMatches, value])]
+            : excludeMatches.filter((v) => v !== value),
+      })
+    },
+    onDelete: (values) => {
+      apply({
+        matches: languagePatternLists.matches.filter((v) => !values.includes(v)),
+        excludeMatches: languagePatternLists.excludeMatches.filter((v) => !values.includes(v)),
+      })
+    },
+  })
+}
+
+async function applySelectionBlocked(next: string[]): Promise<boolean> {
+  const rule = currentGeneralRule as Record<string, unknown>
+  const selection = (rule.selectionTranslation ?? {}) as Record<string, unknown>
+  const add = (rule['selectionTranslation.add'] ?? {}) as Record<string, unknown>
+  const selectionUrl = (selection.urlPattern ?? {}) as Record<string, unknown>
+  const addUrl = (add.urlPattern ?? {}) as Record<string, unknown>
+  const ok = await patchConfig({
+    generalRule: {
+      ...rule,
+      selectionTranslation: {
+        ...selection,
+        urlPattern: { ...selectionUrl, excludeMatches: next },
+      },
+      // 划词弹窗「本站禁用」写 `.add.urlPattern`；同步屏蔽网址表，避免旧 `.add` 值覆盖。
+      'selectionTranslation.add': {
+        ...add,
+        urlPattern: { ...addUrl, excludeMatches: next },
+      },
+    },
+  })
+  if (!ok) return false
+  selectionBlockedUrls = next
+  renderRulesSelectionTable()
+  return true
+}
+
+/** 渲染「划词翻译规则」表（原版 `translation-rules.selection-translation`）。 */
+function renderRulesSelectionTable(): void {
+  renderSimpleRuleTable({
+    bodyId: 'rules-sel-body',
+    values: selectionBlockedUrls,
+    search: rulesSelFilter.search,
+    onAdd: (value) => applySelectionBlocked([...new Set([...selectionBlockedUrls, value])]),
+    onEdit: (oldValue, value) =>
+      applySelectionBlocked(selectionBlockedUrls.map((v) => (v === oldValue ? value : v))),
+    onDelete: (values) =>
+      applySelectionBlocked(selectionBlockedUrls.filter((v) => !values.includes(v))),
+    rerender: renderRulesSelectionTable,
+  })
+}
+
+/** 简单规则表（无行为列）的通用包装：支持搜索 + 行内新增/编辑 + 删除。 */
+function renderSimpleRuleTable(opts: {
+  bodyId: string
+  values: readonly string[]
+  search: string
+  lang?: boolean
+  defaultSide?: string
+  onAdd: (value: string) => boolean | Promise<boolean>
+  onEdit: (oldValue: string, value: string) => boolean | Promise<boolean>
+  onDelete: (values: string[]) => unknown
+  rerender: () => void
+}): void {
+  const needle = opts.search.trim().toLowerCase()
+  const rows = opts.values
+    .filter((value) => {
+      if (!needle) return true
+      if (opts.lang) {
+        return (
+          value.toLowerCase().includes(needle) ||
+          languageName(value, 'zh').toLowerCase().includes(needle) ||
+          languageName(value, 'en').toLowerCase().includes(needle)
+        )
+      }
+      return value.toLowerCase().includes(needle)
+    })
+    .map((value) => ({ value }))
+  renderRuleTable({
+    bodyId: opts.bodyId,
+    rows,
+    lang: opts.lang,
+    defaultSide: opts.defaultSide,
+    onAdd: (value) => opts.onAdd(value),
+    onEdit: (oldValue, value) => opts.onEdit(oldValue, value),
+    onDelete: (values) => opts.onDelete(values),
+  })
+  void opts.rerender
+}
+
+/** ①b 渲染「不使用插件的网址」表（原版 `general.disabled-websites`）。 */
+function renderRulesBlockedTable(): void {
+  const apply = async (next: string[]): Promise<boolean> => {
+    const ok = await patchConfig({ userBlockUrls: next })
+    if (!ok) return false
+    userBlockUrlsState = next
+    renderRulesBlockedTable()
+    return true
+  }
+  renderSimpleRuleTable({
+    bodyId: 'rules-blocked-body',
+    values: userBlockUrlsState,
+    search: rulesBlockedFilter.search,
+    onAdd: (value) => apply([...new Set([...userBlockUrlsState, value])]),
+    onEdit: (oldValue, value) => apply(userBlockUrlsState.map((v) => (v === oldValue ? value : v))),
+    onDelete: (values) => apply(userBlockUrlsState.filter((v) => !values.includes(v))),
+    rerender: renderRulesBlockedTable,
+  })
 }
 
 /** ② 渲染「翻译范围网址」表（原版 `translation-rules.translate-area-websites`）。 */
 function renderRulesAreaTable(): void {
-  const setArea = (next: string[]): void => {
+  const apply = async (next: string[]): Promise<boolean> => {
+    const ok = await patchConfig({ translationBodyAreaPattern: { matches: next } })
+    if (!ok) return false
     translationAreaUrls = next
-    void patchConfig({ translationBodyAreaPattern: { matches: translationAreaUrls } })
     renderRulesAreaTable()
+    return true
   }
-  renderSimpleUrlTable(
-    'rules-area-body',
-    translationAreaUrls,
-    rulesAreaFilter.search,
-    (value) => setArea(translationAreaUrls.filter((v) => v !== value)),
-    (oldValue, newValue) =>
-      setArea(translationAreaUrls.map((v) => (v === oldValue ? newValue : v))),
-  )
-}
-
-/**
- * ⑤ 渲染「显示模式覆盖」的网址表（原版 `Y("mode-websites")`）。
- *
- * 原版 `ixt()`（`:135555-135587`）写 `translationModeUrlPattern`，
- * 两侧互斥（加一侧时从另一侧剔除）。
- */
-function renderRulesModeWebTable(): void {
-  const setModeUrl = (next: string[]): void => {
-    modeUrlPattern = { dualMatches: modeUrlPattern.dualMatches, translationMatches: next }
-    void patchConfig({ translationModeUrlPattern: modeUrlPattern })
-    renderRulesModeWebTable()
-  }
-  renderSimpleUrlTable(
-    'rules-mode-web-body',
-    modeUrlPattern.translationMatches,
-    rulesModeWebFilter.search,
-    (value) => setModeUrl(modeUrlPattern.translationMatches.filter((v) => v !== value)),
-    (oldValue, newValue) =>
-      setModeUrl(modeUrlPattern.translationMatches.map((v) => (v === oldValue ? newValue : v))),
-  )
-}
-
-/**
- * ⑤ 渲染「显示模式覆盖」的语言表（原版 `Y("mode-languages")`）。
- *
- * ⚠️ 原版 `PK()`（`:135366-135396`）在 `mode-languages` 场景下用
- * `xie()`（`options_v2/$ee.js:7277-7291`）取值：
- * ```js
- * let i = translationLanguagePairs.map((o) => o.split(":"))
- *     .filter(([o, a]) => targetLanguage == a).map(([o]) => o);
- * return [...new Set([...translationMatches, ...i])];
- * ```
- * ⇒ 列表 = 用户配的「仅译文语言」**加上**语言对里指向目标语言的源语言。
- */
-
-/**
- * 语言规则的**内联添加行**（原版 `lw()` 的 `createValue` + `onSave`）。
- *
- * ⚠️ 不能用 `window.prompt` 收自由文本：用户输「英语」会存成 `"英语"`，
- * 而 `matchLanguagePattern()` 拿它跟真实语言码比 ⇒ **永远匹配不上**（死规则）。
- * 值列必须是语言下拉（只有 `RULE_LANGUAGE_CODES` 里的合法码）。
- *
- * 由 `rules-lang-add`（F-... 已修的同类）抽出，供「显示模式覆盖」与
- * 「始终双语显示」两张语言表复用。
- */
-function openLanguageDraft(
-  bodyId: string,
-  defaultSide: 'dualMatches' | 'translationMatches',
-  onSave: (code: string) => void,
-): void {
-  const body = document.getElementById(bodyId)
-  if (!body) return
-  body.querySelector('.settings-v2-rule-row--draft')?.remove()
-  const draft = document.createElement('tr')
-  draft.className = 'settings-v2-rule-row settings-v2-rule-row--draft'
-  const valueCell = document.createElement('td')
-  const select = document.createElement('select')
-  select.className = 'settings-v2-rule-side-select'
-  select.setAttribute('aria-label', t('ui_2f7b6c48'))
-  for (const code of RULE_LANGUAGE_CODES) {
-    const opt = document.createElement('option')
-    opt.value = code
-    opt.textContent = languageName(code, 'zh')
-    select.appendChild(opt)
-  }
-  valueCell.appendChild(select)
-  draft.appendChild(valueCell)
-  const actionCell = document.createElement('td')
-  const save = document.createElement('button')
-  save.type = 'button'
-  save.className = 'settings-v2-action settings-v2-action--compact'
-  save.textContent = t('ui_4b7c9e62')
-  save.addEventListener('click', () => {
-    onSave(select.value)
-    draft.remove()
+  renderSimpleRuleTable({
+    bodyId: 'rules-area-body',
+    values: translationAreaUrls,
+    search: rulesAreaFilter.search,
+    onAdd: (value) => apply([...new Set([...translationAreaUrls, value])]),
+    onEdit: (oldValue, value) =>
+      apply(translationAreaUrls.map((v) => (v === oldValue ? value : v))),
+    onDelete: (values) => apply(translationAreaUrls.filter((v) => !values.includes(v))),
+    rerender: renderRulesAreaTable,
   })
-  const cancel = document.createElement('button')
-  cancel.type = 'button'
-  cancel.className = 'settings-v2-action settings-v2-action--compact'
-  cancel.textContent = t('ui_3c9e1f58')
-  cancel.addEventListener('click', () => draft.remove())
-  actionCell.append(save, cancel)
-  draft.appendChild(actionCell)
-  body.prepend(draft)
-  void defaultSide
 }
 
-function renderRulesModeLangTable(): void {
-  renderSimpleUrlTable(
-    'rules-mode-lang-body',
-    [...new Set([...modeLanguagePattern.translationMatches, ...modeLanguagePairSources])],
-    rulesModeLangFilter.search,
-    (value) => {
-      modeLanguagePattern = {
-        dualMatches: modeLanguagePattern.dualMatches.filter((v) => v !== value),
-        translationMatches: modeLanguagePattern.translationMatches.filter((v) => v !== value),
+/** ⑤ 渲染「显示模式覆盖」的网址表（原版 `Y("mode-websites")`）。 */
+function renderRulesModeWebTable(): void {
+  const apply = async (next: string[]): Promise<boolean> => {
+    const value = { dualMatches: modeUrlPattern.dualMatches, translationMatches: next }
+    const ok = await patchConfig({ translationModeUrlPattern: value })
+    if (!ok) return false
+    modeUrlPattern = value
+    renderRulesModeWebTable()
+    return true
+  }
+  renderSimpleRuleTable({
+    bodyId: 'rules-mode-web-body',
+    values: modeUrlPattern.translationMatches,
+    search: '',
+    onAdd: async (value) => {
+      const next = {
+        dualMatches: modeUrlPattern.dualMatches.filter((v) => v !== value),
+        translationMatches: [...new Set([...modeUrlPattern.translationMatches, value])],
       }
-      void patchConfig({ translationModeLanguagePattern: modeLanguagePattern })
-      renderRulesModeLangTable()
+      const ok = await patchConfig({ translationModeUrlPattern: next })
+      if (!ok) return false
+      modeUrlPattern = next
+      renderRulesModeWebTable()
+      return true
     },
-  )
+    onEdit: (oldValue, value) =>
+      apply(modeUrlPattern.translationMatches.map((v) => (v === oldValue ? value : v))),
+    onDelete: (values) =>
+      apply(modeUrlPattern.translationMatches.filter((v) => !values.includes(v))),
+    rerender: renderRulesModeWebTable,
+  })
+}
+
+/** ⑤ 渲染「显示模式覆盖」的语言表（原版 `Y("mode-languages")`）。 */
+function renderRulesModeLangTable(): void {
+  const apply = async (next: string[]): Promise<boolean> => {
+    const value = {
+      dualMatches: modeLanguagePattern.dualMatches,
+      translationMatches: next,
+    }
+    const ok = await patchConfig({ translationModeLanguagePattern: value })
+    if (!ok) return false
+    modeLanguagePattern = value
+    renderRulesModeLangTable()
+    return true
+  }
+  renderSimpleRuleTable({
+    bodyId: 'rules-mode-lang-body',
+    values: [...new Set([...modeLanguagePattern.translationMatches, ...modeLanguagePairSources])],
+    search: '',
+    lang: true,
+    onAdd: async (value) => {
+      const next = {
+        dualMatches: modeLanguagePattern.dualMatches.filter((v) => v !== value),
+        translationMatches: [...new Set([...modeLanguagePattern.translationMatches, value])],
+      }
+      const ok = await patchConfig({ translationModeLanguagePattern: next })
+      if (!ok) return false
+      modeLanguagePattern = next
+      renderRulesModeLangTable()
+      return true
+    },
+    onEdit: (oldValue, value) =>
+      apply(modeLanguagePattern.translationMatches.map((v) => (v === oldValue ? value : v))),
+    onDelete: (values) =>
+      apply(modeLanguagePattern.translationMatches.filter((v) => !values.includes(v))),
+    rerender: renderRulesModeLangTable,
+  })
 }
 
 /** ⑦ 渲染「始终双语显示的网址」表（原版 `Y("dual-websites")`）。 */
 function renderRulesDualWebTable(): void {
-  renderSimpleUrlTable(
-    'rules-dual-web-body',
-    modeUrlPattern.dualMatches,
-    rulesDualWebFilter.search,
-    (value) => {
-      modeUrlPattern = {
-        dualMatches: modeUrlPattern.dualMatches.filter((v) => v !== value),
+  const apply = async (next: string[]): Promise<boolean> => {
+    const value = { dualMatches: next, translationMatches: modeUrlPattern.translationMatches }
+    const ok = await patchConfig({ translationModeUrlPattern: value })
+    if (!ok) return false
+    modeUrlPattern = value
+    renderRulesDualWebTable()
+    return true
+  }
+  renderSimpleRuleTable({
+    bodyId: 'rules-dual-web-body',
+    values: modeUrlPattern.dualMatches,
+    search: rulesDualWebFilter.search,
+    onAdd: async (value) => {
+      const next = {
+        dualMatches: [...new Set([...modeUrlPattern.dualMatches, value])],
         translationMatches: modeUrlPattern.translationMatches.filter((v) => v !== value),
       }
-      void patchConfig({ translationModeUrlPattern: modeUrlPattern })
+      const ok = await patchConfig({ translationModeUrlPattern: next })
+      if (!ok) return false
+      modeUrlPattern = next
       renderRulesDualWebTable()
+      return true
     },
-  )
+    onEdit: (oldValue, value) =>
+      apply(modeUrlPattern.dualMatches.map((v) => (v === oldValue ? value : v))),
+    onDelete: (values) => apply(modeUrlPattern.dualMatches.filter((v) => !values.includes(v))),
+    rerender: renderRulesDualWebTable,
+  })
 }
 
 /** ⑦ 渲染「始终双语显示的语言」表（原版 `Y("dual-languages")`）。 */
 function renderRulesDualLangTable(): void {
-  renderSimpleUrlTable(
-    'rules-dual-lang-body',
-    modeLanguagePattern.dualMatches,
-    rulesDualLangFilter.search,
-    (value) => {
-      modeLanguagePattern = {
-        dualMatches: modeLanguagePattern.dualMatches.filter((v) => v !== value),
+  const apply = async (next: string[]): Promise<boolean> => {
+    const value = {
+      dualMatches: next,
+      translationMatches: modeLanguagePattern.translationMatches,
+    }
+    const ok = await patchConfig({ translationModeLanguagePattern: value })
+    if (!ok) return false
+    modeLanguagePattern = value
+    renderRulesDualLangTable()
+    return true
+  }
+  renderSimpleRuleTable({
+    bodyId: 'rules-dual-lang-body',
+    values: modeLanguagePattern.dualMatches,
+    search: rulesDualLangFilter.search,
+    lang: true,
+    onAdd: async (value) => {
+      const next = {
+        dualMatches: [...new Set([...modeLanguagePattern.dualMatches, value])],
         translationMatches: modeLanguagePattern.translationMatches.filter((v) => v !== value),
       }
-      void patchConfig({ translationModeLanguagePattern: modeLanguagePattern })
+      const ok = await patchConfig({ translationModeLanguagePattern: next })
+      if (!ok) return false
+      modeLanguagePattern = next
       renderRulesDualLangTable()
+      return true
     },
-  )
+    onEdit: (oldValue, value) =>
+      apply(modeLanguagePattern.dualMatches.map((v) => (v === oldValue ? value : v))),
+    onDelete: (values) => apply(modeLanguagePattern.dualMatches.filter((v) => !values.includes(v))),
+    rerender: renderRulesDualLangTable,
+  })
 }
 
 /** ⑥ 渲染「译文样式适用网址」表（原版 `translation-rules.theme-websites`）。 */
 function renderRulesThemeTable(): void {
-  renderSimpleUrlTable('rules-theme-body', themeSiteUrls, rulesThemeFilter.search, (value) => {
-    themeSiteUrls = themeSiteUrls.filter((v) => v !== value)
-    void patchConfig({ translationThemePatterns: buildThemePatterns(themeSiteUrls) })
+  const apply = async (next: string[]): Promise<boolean> => {
+    const ok = await patchConfig({ translationThemePatterns: buildThemePatterns(next) })
+    if (!ok) return false
+    themeSiteUrls = next
     renderRulesThemeTable()
+    return true
+  }
+  renderSimpleRuleTable({
+    bodyId: 'rules-theme-body',
+    values: themeSiteUrls,
+    search: rulesThemeFilter.search,
+    onAdd: (value) => apply([...new Set([...themeSiteUrls, value])]),
+    onEdit: (oldValue, value) => apply(themeSiteUrls.map((v) => (v === oldValue ? value : v))),
+    onDelete: (values) => apply(themeSiteUrls.filter((v) => !values.includes(v))),
+    rerender: renderRulesThemeTable,
   })
 }
 
@@ -5892,7 +7183,12 @@ function fillSelectionSettings(settings: Record<string, unknown>): void {
     String(settings.selectionTranslationService ?? 'inherit'),
     String(settings.translationService ?? ''),
   )
+  // 与 popup 的服务下拉同风格（图标 + 免费/大模型分组）。
+  enhanceServiceSelect(selService, 'sel-service')
   syncSelectionTriggerRows()
+  // 设置是异步回填的：上面刚把真实值写进隐藏载体 ⇒ 重新点亮三张
+  // 「使用方式」卡片（否则会停在出厂态，例如存储 `direct` 却高亮「图标」）。
+  syncSelectionModeTiles(selTrigger)
 }
 
 /**
@@ -5907,11 +7203,24 @@ function syncSelectionTriggerRows(): void {
   const mode = selTrigger.value
   const isIconMode = mode === 'icon' || mode === 'mini'
   const isShortcut = mode === 'Ctrl' || mode === 'Alt' || mode === 'Shift'
+  // 原版 `entry.js:126393-126420`：**图标模式下**才渲染
+  // 「划词图标 / 图标触发结果方式」两行（同一个 `selection-mode-details`）；
+  // 快捷键模式只有「快捷键」一行，直接显示结果没有任何子行。
+  const iconStyleRow = document.getElementById('sel-icon-style-row')
+  if (iconStyleRow) iconStyleRow.hidden = !isIconMode
   selIconModeRow.hidden = !isIconMode
   const shortcutRow = document.getElementById('sel-shortcut-row')
   if (shortcutRow) shortcutRow.hidden = !isShortcut
   const shortcut = document.getElementById('sel-shortcut') as HTMLSelectElement | null
   if (shortcut && isShortcut) shortcut.value = mode
+  // 原版 `entry.js:126362-126492`：details 容器只在非 direct 模式渲染，
+  //   `.has-details` 只在非 direct 时挂上；direct 模式只有三张卡片，
+  //   保留空 details 容器会多出一条空面板（实测多 37px）。
+  const hasDetails = isIconMode || isShortcut
+  const modeCard = document.querySelector<HTMLElement>('.settings-v2-selection-mode-card')
+  if (modeCard) modeCard.classList.toggle('has-details', hasDetails)
+  const modeDetails = document.querySelector<HTMLElement>('.settings-v2-selection-mode-details')
+  if (modeDetails) modeDetails.hidden = !hasDetails
 
   // 划词翻译未启用 ⇒ 场景段变灰/禁用（照抄原版 `r7e()`，`options_v2.js:4287183`）：
   //   `m = selectionTranslation?.enable || false`
@@ -5932,6 +7241,13 @@ function syncSelectionTriggerRows(): void {
     if (!sec) continue
     sec.classList.toggle('is-disabled', disabled)
     sec.setAttribute('aria-disabled', String(disabled))
+    // ⚠️ modern 外壳把原生 `<select>` 移出 fieldset / 用自绘按钮替代 ⇒
+    //   只设 `fieldset.disabled` 无法禁用 details 里的自绘下拉按钮、
+    //   服务测试按钮、以及 result fieldset 里的开关（真机 `btnDisabled` 实测仍为 false）。
+    //   逐控件同步 disabled，和原版 fieldset 禁用行为一致（服务容器自身开关除外）。
+    for (const control of sec.querySelectorAll<HTMLElement>('select, input, button')) {
+      control.toggleAttribute('disabled', disabled)
+    }
   }
 
   // 原版 `fieldset` 的 `disabled:p`（`entry.js:4290163` trigger-mode、
@@ -6000,6 +7316,14 @@ async function saveSelectionSettings(): Promise<void> {
     rule.selectionTranslation && typeof rule.selectionTranslation === 'object'
       ? (rule.selectionTranslation as Record<string, unknown>)
       : {}
+  const previousAdd =
+    rule['selectionTranslation.add'] && typeof rule['selectionTranslation.add'] === 'object'
+      ? (rule['selectionTranslation.add'] as Record<string, unknown>)
+      : {}
+  const triggerModeToSave = selectionTriggerModeToSave(
+    selTrigger.value,
+    String(previous.triggerMode ?? ''),
+  )
   rule.selectionTranslation = {
     ...previous,
     enable: selEnable.checked,
@@ -6008,7 +7332,7 @@ async function saveSelectionSettings(): Promise<void> {
     //   只有切到快捷键/直显才写新值 ⇒ 我们照此实现，
     //   免得用户只是看了一眼「图标」卡片就把 `mini` 改成 `icon`
     //   （两者图标偏移差 10px，见 `edt()` `content_main/entry.js:47647`）。
-    triggerMode: selectionTriggerModeToSave(selTrigger.value, String(previous.triggerMode ?? '')),
+    triggerMode: triggerModeToSave,
     triggerModeForIcon: selIconMode.value,
     enableWhenSameLanguage: selSameLang.value === 'always',
     // 原版 `options_v2/entry.js:126421` / `:126495` 附近
@@ -6019,6 +7343,21 @@ async function saveSelectionSettings(): Promise<void> {
     // `options_v2/entry.js:126496-126533`）⇒ 保存划词设置时**不动**它
     // （否则会把规则页里的编辑结果覆盖掉）。
   }
+  // 同步 `.add`（原版 v1.36.5 设置页写 `generalRule["selectionTranslation.add"]`）：
+  // 保证弹窗重新开启、触发方式切换后不会被旧的 `.add` 覆盖。
+  rule['selectionTranslation.add'] = {
+    ...previousAdd,
+    enable: selEnable.checked,
+    triggerMode: triggerModeToSave,
+    triggerModeForIcon: selIconMode.value,
+    enableWhenSameLanguage: selSameLang.value === 'always',
+    iconStyle: selIconStyle.value,
+    enableAutoRead: selAutoRead.checked,
+  }
+  // 先把本轮字段乐观写回缓存：连续切换多个开关时，下一次保存不会用旧的
+  // `currentGeneralRule` 把刚写入的划词/悬停字段覆盖掉（此前真实 bug）。
+  const previousRule = currentGeneralRule
+  currentGeneralRule = rule
   const response = await send({
     type: 'config:set',
     payload: {
@@ -6030,10 +7369,16 @@ async function saveSelectionSettings(): Promise<void> {
     },
   })
   if (!response.ok) {
+    currentGeneralRule = previousRule
     if (!selStatus) return
     selStatus.textContent = t('ui_e9ddd7c3')
     selStatus.classList.add('error')
     return
+  }
+  const savedSelection = (response.data as { value?: Record<string, unknown> } | undefined)?.value
+    ?.generalRule as Record<string, unknown> | undefined
+  if (savedSelection && typeof savedSelection === 'object') {
+    currentGeneralRule = { ...savedSelection }
   }
   if (!selStatus) return
   selStatus.classList.remove('error')
@@ -6055,19 +7400,24 @@ function fillMouseHoverSettings(settings: Record<string, unknown>): void {
   // ⇒ 禁用时下拉显示「上次记住的键」，而不是 Off。见 `mhHoldKeyEnabled` 注释。
   const holdKey = String(rule.mouseHoverHoldKey ?? 'Off')
   const preferenceKey = String(rule.mouseHoverPreferenceKey ?? 'Ctrl') || 'Ctrl'
-  mhHoldKeyEnabled = holdKey !== 'Off'
-  mhPreferenceKey = preferenceKey
+  // F-093 旧数据兼容：曾把自定义快捷键存进 `mouseHoverCustomKey`；原版直接存入
+  // `mouseHoverHoldKey` / `mouseHoverPreferenceKey`（`nv()`）。
+  const legacyCustomKey = String(rule.mouseHoverCustomKey ?? '').trim()
+  const legacyCustomActive =
+    (holdKey === 'Other' || holdKey === 'OtherCustom') && legacyCustomKey !== ''
+  mhHoldKeyEnabled = legacyCustomActive || holdKey !== 'Off'
+  mhPreferenceKey = legacyCustomActive ? legacyCustomKey : preferenceKey
+  // `k8e().displayedKey`：启用 = activeKey，禁用 = preferenceKey。
+  mhDisplayedKey = legacyCustomActive ? legacyCustomKey : mhHoldKeyEnabled ? holdKey : preferenceKey
+  mhCustomEditing = false
   formatHoldKeyOptions()
-  mhTrigger.value = mhHoldKeyEnabled ? holdKey : preferenceKey
+  // 原版触发键下拉值：`b || h ? "Other" : displayedKey`
+  // （自定义键在枚举外 ⇒ 下拉选中「自定义鼠标悬停快捷键」）。
+  mhTrigger.value = mhSelectValue(mhDisplayedKey)
   // 「快捷键」页的同一字段（原版 `shortcuts.hoverHoldTitle` 行，`entry.js:116450`）
   // 与「鼠标悬停」页共用 `mouseHoverHoldKey` ⇒ 两处下拉保持同值。
   const mhShortcut = document.getElementById('mh-trigger-shortcut') as HTMLSelectElement | null
   if (mhShortcut) {
-    if (mhShortcut.options.length === 0) {
-      for (const opt of Array.from(mhTrigger.options)) {
-        mhShortcut.appendChild(opt.cloneNode(true))
-      }
-    }
     // ⚠️ 2026-12-12（F-358）：原版**快捷键页**这一行的下拉值是
     //   `config.generalRule.mouseHoverHoldKey || "Off"`
     //   （`options_v2/entry.js:116414`）—— **字段原值**，
@@ -6078,7 +7428,12 @@ function fillMouseHoverSettings(settings: Record<string, unknown>): void {
     //     快捷键页   = `mouseHoverHoldKey`（禁用 ⇒ 显示「不做任何事情」）
     //   原版真机实测：快捷键页出厂显示「不做任何事情」，
     //   我方此前显示「+ Ctrl 翻译/还原该段」⇒ 与原版不符。
-    mhShortcut.value = holdKey
+    // ⚠️ 2026-12-18（D-211）：原版快捷键页选项 = `Hh` 去掉 `Other`/`OtherCustom`
+    //   的固定 6 项 + 仅当前值是自定义键时追加 `holdKeyCustom` 模板项
+    //   （`entry.js:116400-116430`）。此前直接克隆 `#mh-trigger` 的 7 项（带入
+    //   「自定义鼠标悬停快捷键」Other 项）与原版不符 ⇒ 独立构建选项。
+    const shortcutHoldKey = legacyCustomActive ? legacyCustomKey : holdKey || 'Off'
+    applyShortcutHoverSelect(mhShortcut, shortcutHoldKey)
     // ⚠️ 2026-12-12（F-358）：**这里才包装**成自绘下拉 ——
     //   `general-layout.ts` 的 `modernizeRow` 特意跳过了这个 select
     //   （选项要等设置加载完才填得上，早包装会得到空 items）。
@@ -6133,14 +7488,22 @@ function fillMouseHoverSettings(settings: Record<string, unknown>): void {
   }
   mhEffect.value = String(rule.mouseHoverEffect ?? 'translateRestore')
   // 原版 `options_v2/entry.js:138561`：长按延迟（只在「+ 长按鼠标左键」时显示）。
-  mhDelay.value = String(rule.mousePressHoldTranslateDelay ?? 800)
-  // 原版 `options_v2/entry.js:138479`：自定义快捷键（只在触发键 = Other 时显示）。
-  mhCustomKey.value = String(rule.mouseHoverCustomKey ?? '')
+  const delayNumber = Number(rule.mousePressHoldTranslateDelay ?? 800)
+  mhSavedDelay = Number.isFinite(delayNumber) && delayNumber >= 0 ? Math.trunc(delayNumber) : 800
+  mhDelay.value = String(mhSavedDelay)
+  if (mhDelayError) {
+    mhDelayError.textContent = ''
+    mhDelayError.hidden = true
+  }
+  mhDelay.removeAttribute('aria-invalid')
+  // 原版 `options_v2/entry.js:138479`：自定义快捷键输入框只在自定义键生效（h）时回填。
+  mhCustomKey.value = isMhCustomHoldKey(mhDisplayedKey) ? mhDisplayedKey : ''
   fillSceneServiceSelect(
     mhService,
     String(settings.mouseHoverTranslationService ?? 'inherit'),
     String(settings.translationService ?? ''),
   )
+  enhanceServiceSelect(mhService, 'mh-service')
   syncMouseHoverRows()
 }
 
@@ -6162,8 +7525,11 @@ function syncMouseHoverRows(): void {
   // `.settings-v2-general-row`（旧节点被 remove）⇒ 捕获的引用会失效。
   const delayRow = document.getElementById('mh-delay-row')
   const customRow = document.getElementById('mh-custom-row')
-  if (delayRow) delayRow.hidden = mhTrigger.value !== 'MouseHoldKeyPressHold'
-  if (customRow) customRow.hidden = mhTrigger.value !== 'Other' && mhTrigger.value !== 'OtherCustom'
+  // 原版的条件渲染都基于 `displayedKey`（已保存状态），不是下拉当前选中值：
+  //   delay 行：`displayedKey === "MouseHoldKeyPressHold"`
+  //   custom 行：`(b || h)`（编辑态 或 displayedKey 为自定义键）
+  if (delayRow) delayRow.hidden = mhDisplayedKey !== 'MouseHoldKeyPressHold'
+  if (customRow) customRow.hidden = !(mhCustomEditing || isMhCustomHoldKey(mhDisplayedKey))
 
   // 悬停翻译未启用 ⇒ 「翻译服务」「使用方式」两张卡变灰且不可交互。
   // 原版 `options_v2/entry.js:138409`：`enabled` 决定
@@ -6188,7 +7554,10 @@ function syncMouseHoverRows(): void {
     // `O = sPe(o, displayedKey)` = 触发键文案（含「+ ⌃」前缀，**不剥掉**）。
     // ⚠️ 此前用 `.replace('{key}', …)`，但本项目 i18n 占位符是 `{1}`（`t()` 只认 {1}..{9}）
     // ⇒ 摘要原样显示 `{key}`。改用 `t(key, value)`。
-    const shown = mhTrigger.selectedOptions[0]?.textContent ?? ''
+    // ⚠️ 触发键选项的 native `<option>` 文本已被 modern 外壳清空（label 缓存在
+    //   `data-imt-option-label`）⇒ 用缓存取文案；自定义键按原版 `sPe` 拼
+    //   「{key} 翻译/还原该段」。
+    const shown = mhSummaryLabel(mhDisplayedKey)
     // 文案源保留原版的 `{key}` 命名占位符（`audit:text-parity` 逐字比对；
     // 本项目约定：**命名占位符手动替换**，`t()` 只处理 `{1}..{9}`）。
     summary.textContent = t('ui_73cd1ab0').replace('{key}', shown)
@@ -6215,6 +7584,25 @@ function syncMouseHoverRows(): void {
       control.toggleAttribute('disabled', !enabled)
     }
   }
+  // 原版：`displayedKey === "Auto"` 时「触发效果」禁用；
+  //   `effectSelect.disabled = w || displayedKey === "Auto"`。
+  const effectDisabled = !enabled || mhDisplayedKey === 'Auto'
+  mhEffect.disabled = effectDisabled
+  // ⚠️ modern 外壳把原生 `<select>` 替换成自绘下拉后，原生 select 不在
+  //   `.settings-v2-select` 内部 ⇒ 必须通过 handle.trigger 置 disabled，
+  //   否则 Auto 时原生 select 虽禁用，按钮仍高亮可点（与原版视觉不符）。
+  const effectHandle = settingsSelectHandleFor(mhEffect)
+  if (effectHandle) {
+    effectHandle.trigger.disabled = effectDisabled
+  } else {
+    const effectTrigger = mhEffect
+      .closest('.settings-v2-select')
+      ?.querySelector<HTMLButtonElement>('.settings-v2-select-trigger')
+    if (effectTrigger) effectTrigger.disabled = effectDisabled
+  }
+  // 原版自定义块按钮：`disabled: w || !FY(S)`（空输入不能保存）。
+  if (mhCustomSave) mhCustomSave.disabled = !enabled || mhCustomKey.value.trim() === ''
+  if (mhCustomCancel) mhCustomCancel.disabled = !enabled
 }
 
 /**
@@ -6223,29 +7611,31 @@ function syncMouseHoverRows(): void {
  * 写入 `generalRule.mouseHoverHoldKey` / `generalRule.mouseHoverEffect`
  * （原版同名键）。
  */
-async function saveMouseHoverSettings(): Promise<void> {
+async function saveMouseHoverSettings(explicitHoldKey?: string): Promise<void> {
   const rule =
     currentGeneralRule && typeof currentGeneralRule === 'object' ? { ...currentGeneralRule } : {}
-  // 原版 `nv(config, key)`：
-  //   key === "Off" ⇒ 只写 mouseHoverHoldKey="Off"（**保留** preferenceKey）
+  // 原版 `nv(config, key)`：只有显式选择/保存触发键时才改 holdKey 字段；
+  //   key === "Off" ⇒ 只写 mouseHoverHoldKey="Off"（保留 preferenceKey）
   //   否则         ⇒ mouseHoverHoldKey=key 且 mouseHoverPreferenceKey=key（记住）
-  // ⚠️ 2026-12-09（F-345）：`mhTrigger.value` 在禁用态显示的是 preferenceKey，
-  //   不能直接当「启用后的键」——要按上面的规则分流。
-  const picked = mhExplicitPick ?? mhTrigger.value
-  mhExplicitPick = null
-  if (picked === 'Off') {
-    rule.mouseHoverHoldKey = 'Off'
-  } else {
-    rule.mouseHoverHoldKey = picked
-    rule.mouseHoverPreferenceKey = picked
-    mhPreferenceKey = picked
+  if (explicitHoldKey !== undefined) {
+    if (explicitHoldKey === 'Off') {
+      rule.mouseHoverHoldKey = 'Off'
+    } else {
+      rule.mouseHoverHoldKey = explicitHoldKey
+      rule.mouseHoverPreferenceKey = explicitHoldKey
+      mhPreferenceKey = explicitHoldKey
+    }
+    mhHoldKeyEnabled = explicitHoldKey !== 'Off'
   }
-  mhHoldKeyEnabled = picked !== 'Off'
-  syncMouseHoverRows()
   rule.mouseHoverEffect = mhEffect.value
-  // 原版 `options_v2/entry.js:138561` / `:138479` 附近
-  rule.mousePressHoldTranslateDelay = Number(mhDelay.value) || 0
-  rule.mouseHoverCustomKey = mhCustomKey.value.trim()
+  // 原版 `options_v2/entry.js:138561`：长按延迟只在校验通过后写回。
+  rule.mousePressHoldTranslateDelay = mhSavedDelay
+  // 原版没有独立自定义字段（自定义键直接存 holdKey）；保留本项目的旧字段作兼容。
+  rule.mouseHoverCustomKey = isMhCustomHoldKey(mhDisplayedKey) ? mhDisplayedKey : ''
+  syncMouseHoverRows()
+  // 先把本轮字段乐观写回缓存，避免连续操作时旧快照把划词/悬停字段互相覆盖。
+  const previousRule = currentGeneralRule
+  currentGeneralRule = rule
   const response = await send({
     type: 'config:set',
     payload: {
@@ -6256,20 +7646,21 @@ async function saveMouseHoverSettings(): Promise<void> {
       },
     },
   })
-  if (!mhStatus) return
   if (!response.ok) {
+    currentGeneralRule = previousRule
+    if (!mhStatus) return
     mhStatus.textContent = t('ui_e9ddd7c3')
     mhStatus.classList.add('error')
     return
   }
+  const savedHover = (response.data as { value?: Record<string, unknown> } | undefined)?.value
+    ?.generalRule as Record<string, unknown> | undefined
+  if (savedHover && typeof savedHover === 'object') {
+    currentGeneralRule = { ...savedHover }
+  }
+  if (!mhStatus) return
   mhStatus.classList.remove('error')
   mhStatus.textContent = t('ui_cdfab96f')
-  // 原版渲染时 `displayedKey = enabled ? activeKey : (preferenceKey || "Ctrl")`
-  // ⇒ 写入 `Off` 之后，下拉显示要回到 preferenceKey（否则停在「不做任何事情」）。
-  if (picked === 'Off') {
-    mhTrigger.value = mhPreferenceKey || 'Ctrl'
-    syncMouseHoverRows()
-  }
 }
 
 /**
@@ -6373,6 +7764,18 @@ async function loadGeneral(): Promise<void> {
   fillInterfaceLanguages(String(settings.interfaceLanguage ?? '') || optionsInterfaceLanguage())
   sMode.value = String(settings.translationMode ?? 'dual')
   sPosition.value = String(settings.translationPosition ?? 'after')
+  // 原版 `DUe(e)`：`blockMinTextCount > 0 ? "smart" : "always"`。
+  sTranslationLineBreak.value =
+    Number((settings.generalRule as Record<string, unknown> | undefined)?.blockMinTextCount ?? 24) >
+    0
+      ? 'smart'
+      : 'always'
+  // 原版该行只在 buildin generalRule 加载后渲染（`m && d(...)`）⇒ 配置就绪后再显示。
+  const translationLineBreakRow = document.querySelector<HTMLElement>(
+    '[data-settings-target="advanced.translation-line-break"]',
+  )
+  if (translationLineBreakRow) translationLineBreakRow.hidden = false
+  syncTranslationLineBreakCopy()
   // 「网页翻译范围」是三态单选（原版 `entry.js:133190-133210` 的 `SLe()`）：
   //   body                                     → body
   //   main + side.enableTranslate === true      → main-side
@@ -6530,6 +7933,7 @@ async function saveGeneral(): Promise<void> {
           // 它们的 `generalRule` 子字段也必须跟着本卡一起存
           // （原版 v2 逐项即时保存；我们合并成一个保存按钮）。
           ...paragraphMinTextFrom(adMinCount.value),
+          ...translationLineBreakPatch(sTranslationLineBreak.value),
           isTranslateTitle: adTranslateTitle.checked,
           enableSiteAutoTranslate: adSiteAuto.checked,
           // 原版 `WBe()`：开 = 280 / 关 = 0（entry.js:48193）；
@@ -6576,11 +7980,16 @@ async function saveGeneral(): Promise<void> {
     // 下拉改了默认服务 ⇒ 同步服务列表的「当前默认」标记（两个入口同一份状态）。
     currentTranslationService = sService.value || 'bing'
     renderServiceList(currentTranslationService)
+    // 场景分配（网页翻译行）与各页「跟随网页翻译」项都依赖默认服务
+    // ⇒ 原版这里是整页重渲染，我方手写 DOM 必须显式刷新。
+    renderSceneServices({ ...sceneServiceValues, translationService: currentTranslationService })
+    refreshFollowedServiceLabels()
     // ⚠️ 2026-11-28（F-095）：进阶项并入本卡 ⇒ 保存后同步 `currentGeneralRule`，
     // 否则下一次保存会用**旧的** generalRule 覆盖刚存的进阶字段。
     currentGeneralRule = {
       ...currentGeneralRule,
       ...paragraphMinTextFrom(adMinCount.value),
+      ...translationLineBreakPatch(sTranslationLineBreak.value),
       isTranslateTitle: adTranslateTitle.checked,
       enableSiteAutoTranslate: adSiteAuto.checked,
       lineBreakMaxTextCount: (() => {
@@ -6686,8 +8095,116 @@ const mhEffect = el<HTMLSelectElement>('mh-effect')
 let mhHoldKeyEnabled = false
 /** 上次记住的触发键（原版 `mouseHoverPreferenceKey`，缺省 Ctrl）。 */
 let mhPreferenceKey = 'Ctrl'
-/** 一次性显式写入值（关开关时需写 `Off`，但显示仍要回到 preferenceKey）。 */
-let mhExplicitPick: string | null = null
+/** `k8e().displayedKey`：启用 = activeKey，禁用 = preferenceKey（绕过未保存的编辑态）。 */
+let mhDisplayedKey = 'Off'
+/** 是否处于「自定义快捷键」编辑态（原版 `b`；未点保存前不改配置）。 */
+let mhCustomEditing = false
+/** 已校验并保存的长按延迟（毫秒）。 */
+let mhSavedDelay = 800
+/** 原版枚举内的触发键；此外的非空值都是自定义快捷键。 */
+const MH_KNOWN_HOLD_KEYS = new Set(['Off', 'Ctrl', 'Shift', 'Alt', 'MouseHoldKeyPressHold', 'Auto'])
+/** 原版 `wxt()`：不在枚举内且非 Other 占位值 ⇒ 自定义快捷键。 */
+function isMhCustomHoldKey(key: string): boolean {
+  return Boolean(key) && key !== 'Other' && key !== 'OtherCustom' && !MH_KNOWN_HOLD_KEYS.has(key)
+}
+/** 下拉显示值：自定义键选中「自定义鼠标悬停快捷键」（原版 `b || h ? "Other" : displayedKey`）。 */
+function mhSelectValue(key: string): string {
+  return isMhCustomHoldKey(key) ? 'Other' : key
+}
+/** 读取选项文案（macOS 符号格式化后缓存于 `data-imt-option-label`）。 */
+function mhOptionLabel(value: string): string {
+  const option = Array.from(mhTrigger.options).find((item) => item.value === value)
+  if (!option) return ''
+  return option.dataset.imtOptionLabel || option.textContent?.trim() || option.value
+}
+/** 摘要里的触发键文案（对齐原版 `sPe(o, displayedKey)`）。 */
+function mhSummaryLabel(key: string): string {
+  if (isMhCustomHoldKey(key)) {
+    // 原版 `holdKeyCustom` = "{key} 翻译/还原该段"（复用触发键选项的后缀，随语言本地化）
+    const ctrlLabel = mhOptionLabel('Ctrl')
+    const suffix = ctrlLabel.replace(/^\+\s*\S+\s+/, '')
+    return formatHoldKeyLabel(suffix ? `${key} ${suffix}` : key)
+  }
+  return mhOptionLabel(key) || key
+}
+
+/** 原版快捷键页「按住按键翻译」下拉的固定 6 项（`Hh` 去掉 `Other`/`OtherCustom`）。 */
+const SHORTCUT_HOVER_STANDARD_KEYS = [
+  'Ctrl',
+  'Shift',
+  'Alt',
+  'MouseHoldKeyPressHold',
+  'Auto',
+  'Off',
+]
+
+/**
+ * 原版快捷键页悬停触发键下拉的选项（`options_v2/entry.js:116400-116430`）：
+ * 固定 6 项；仅当 `mouseHoverHoldKey` 是标准项之外的**自定义键**时，
+ * 末尾追加一项「`{key}` 翻译/还原该段」（`settingsV2.mouseHover.holdKeyCustom`）。
+ */
+function shortcutHoverItems(holdKey: string): Array<{ value: string; label: string }> {
+  const key = holdKey || 'Off'
+  const items = SHORTCUT_HOVER_STANDARD_KEYS.map((value) => ({
+    value,
+    label: mhOptionLabel(value) || value,
+  }))
+  if (!SHORTCUT_HOVER_STANDARD_KEYS.includes(key)) {
+    items.push({
+      value: key,
+      label: t('ui_b4b28974').replace(/\{key\}/g, formatShortcut(key)),
+    })
+  }
+  return items
+}
+
+/**
+ * 重建/同步快捷键页悬停触发键下拉（`#mh-trigger-shortcut`）的选项与选中值。
+ * 原版该行下拉的字段原值 = `mouseHoverHoldKey || "Off"`（≠ 鼠标悬停页的 displayedKey）。
+ */
+function applyShortcutHoverSelect(select: HTMLSelectElement, holdKey: string): void {
+  mhRawHoldKey = holdKey || 'Off'
+  const items = shortcutHoverItems(mhRawHoldKey)
+  const selected = items.some((item) => item.value === mhRawHoldKey) ? mhRawHoldKey : 'Off'
+  select.replaceChildren(
+    ...items.map((item) => {
+      const option = document.createElement('option')
+      option.value = item.value
+      option.textContent = item.label
+      option.dataset.imtOptionLabel = item.label
+      return option
+    }),
+  )
+  const handle = settingsSelectHandleFor(select)
+  if (handle && select.dataset.settingsSelectCarrier === '1') {
+    handle.setItems(items)
+    handle.setValue(selected)
+  } else {
+    select.value = selected
+  }
+}
+/** 校验并提交长按延迟（原版 `R8e()`：整数 0..9007199254740991；blur/Enter 提交）。 */
+function commitMouseHoverDelay(): void {
+  const raw = mhDelay.value.trim()
+  const parsed = /^\d+$/.test(raw) ? Number(raw) : Number.NaN
+  if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > 9007199254740991) {
+    if (mhDelayError) {
+      mhDelayError.textContent = t('ui_7e5cef39')
+      mhDelayError.hidden = false
+    }
+    mhDelay.setAttribute('aria-invalid', 'true')
+    return
+  }
+  if (mhDelayError) {
+    mhDelayError.textContent = ''
+    mhDelayError.hidden = true
+  }
+  mhDelay.removeAttribute('aria-invalid')
+  mhDelay.value = String(parsed)
+  if (parsed === mhSavedDelay) return
+  mhSavedDelay = parsed
+  void saveMouseHoverSettings()
+}
 /** macOS 下按键符号表（原版 `sVe`：`Ctrl→⌃ / Shift→⇧ / Alt→⌥ / Command→⌘`）。 */
 const HOLD_KEY_SYMBOLS: Record<string, string> = { Ctrl: '⌃', Shift: '⇧', Alt: '⌥', Command: '⌘' }
 /** 原版 `Kl()`：`navigator.userAgent` 含 `Mac` ⇒ 按键显示符号。 */
@@ -6702,6 +8219,17 @@ function formatHoldKeyLabel(label: string): string {
 /** 同步 `#mh-trigger` 选项文案（macOS 符号）。对已格式化的文本幂等。 */
 function formatHoldKeyOptions(): void {
   if (!isMacPlatform()) return
+  const handle = settingsSelectHandleFor(mhTrigger)
+  if (handle) {
+    const items = Array.from(mhTrigger.options).map((opt) => {
+      const raw = opt.dataset.imtOptionLabel || opt.textContent?.trim() || opt.value
+      const label = formatHoldKeyLabel(raw)
+      opt.dataset.imtOptionLabel = label
+      return { value: opt.value, label, disabled: opt.disabled }
+    })
+    handle.setItems(items)
+    return
+  }
   for (const opt of Array.from(mhTrigger.options)) {
     const formatted = formatHoldKeyLabel(opt.textContent ?? '')
     if (formatted !== opt.textContent) opt.textContent = formatted
@@ -6712,8 +8240,11 @@ const mhStatus = document.getElementById('mh-status') as HTMLSpanElement | null
 /** 「启用悬停翻译」开关（原版 `generalRule.mouseHoverEnable`）。 */
 /** 鼠标长按延迟（原版 `generalRule.mousePressHoldTranslateDelay`）。 */
 const mhDelay = el<HTMLInputElement>('mh-delay')
-/** 自定义鼠标悬停快捷键（原版 `generalRule.mouseHoverCustomKey`）。 */
+/** 自定义鼠标悬停快捷键输入框（原版自定义键直接存 holdKey / preferenceKey）。 */
 const mhCustomKey = el<HTMLInputElement>('mh-custom-key')
+const mhDelayError = document.getElementById('mh-delay-error') as HTMLElement | null
+const mhCustomSave = document.getElementById('mh-custom-save') as HTMLButtonElement | null
+const mhCustomCancel = document.getElementById('mh-custom-cancel') as HTMLButtonElement | null
 /** 悬停翻译的独立服务（原版 `mouse-hover.translation-service`）。 */
 const mhService = el<HTMLSelectElement>('mh-service')
 /**
@@ -6787,10 +8318,43 @@ function fillAdvanced(settings: Record<string, unknown>): void {
  * ⚠️ 选项文案是**动态**的（「N 分钟」）⇒ 不能写死在 HTML 里，
  *   在每次同步设置时重刷（`options.js` 的 `t()` 用 `{1}` 序号占位符）。
  */
+type SettingsSelectHandleLike = {
+  readonly trigger: HTMLButtonElement
+  setItems(items: { value: string; label: string; disabled?: boolean }[]): void
+  setValue(value: string): void
+}
+
+/** 取已包装自绘下拉的句柄（`settings-select.ts` 挂在隐藏载体上的 expando）。 */
+function settingsSelectHandleFor(
+  select: HTMLSelectElement | null | undefined,
+): SettingsSelectHandleLike | undefined {
+  if (!select) return undefined
+  return (select as HTMLSelectElement & { __imtSettingsSelectHandle?: SettingsSelectHandleLike })
+    .__imtSettingsSelectHandle
+}
+
 function syncTempDomainOptionLabels(): void {
+  const labels = new Map<string, string>()
   for (const option of adTempDomain.options) {
     const count = Number(option.value)
-    option.textContent = count === 0 ? t('ui_8b3c7f52') : t('ui_5d2f8a31', String(count))
+    labels.set(option.value, count === 0 ? t('ui_8b3c7f52') : t('ui_5d2f8a31', String(count)))
+  }
+  // 已包装成自绘下拉：只更新组件 items，不再回写 `<option>.textContent`
+  // （否则隐藏载体的选项文案又会泄漏进整行 textContent）。
+  const handle = settingsSelectHandleFor(adTempDomain)
+  if (handle) {
+    handle.setItems(
+      [...adTempDomain.options].map((option) => ({
+        value: option.value,
+        label: labels.get(option.value) ?? option.value,
+        disabled: option.disabled,
+      })),
+    )
+    handle.setValue(adTempDomain.value)
+    return
+  }
+  for (const option of adTempDomain.options) {
+    option.textContent = labels.get(option.value) ?? option.value
   }
 }
 
@@ -6879,6 +8443,41 @@ function paragraphMinTextFrom(value: string): {
 function firstScreenFrom(value: string): number {
   const parsed = Number(value)
   return Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : 0
+}
+
+/**
+ * 「译文换行设置」→ `generalRule` 字段补丁（原版 1.36.4+ `LUe()`）：
+ * - `always` → `blockMinTextCount: 0, blockMinWordCount: 0`；
+ * - `smart` → 出厂默认 `24 / 4`。
+ */
+function translationLineBreakPatch(mode: string): {
+  blockMinTextCount: number
+  blockMinWordCount: number
+} {
+  return mode === 'always'
+    ? { blockMinTextCount: 0, blockMinWordCount: 0 }
+    : { blockMinTextCount: 24, blockMinWordCount: 4 }
+}
+
+/**
+ * 「译文换行设置」描述里的字符数（原版
+ * `t("translationLineBreakSettingDescription", { count: buildinConfig.generalRule.blockMinTextCount })`）：
+ * 取构建期默认值 24，而不是固定拼在文案里（`ui_9a4f2c85` 带 `{1}` 占位符）。
+ * `applyI18n()` 会先把模板原样写入节点，因此在 locale/卡片重建后需再补一次。
+ */
+function syncTranslationLineBreakCopy(): void {
+  const node = document.querySelector<HTMLElement>(
+    '[data-settings-target="advanced.translation-line-break"] [data-i18n="ui_9a4f2c85"], ' +
+      '[data-settings-target="advanced.translation-line-break"] .hint, ' +
+      '[data-settings-target="advanced.translation-line-break"] small',
+  )
+  if (!node) return
+  const text = t('ui_9a4f2c85', 24)
+  if (text === 'ui_9a4f2c85') return
+  node.textContent = text
+  // 后续 `applyI18n()`（modern 外壳重建卡片后）会再次遍历 `[data-i18n]`，
+  // 把带 `{1}` 的模板原样写回 ⇒ 落好实际文案后摘掉标记，后续不再覆盖。
+  node.removeAttribute('data-i18n')
 }
 
 /**
@@ -6975,17 +8574,22 @@ function syncLineBreakCountRow(): void {
   if (visible && (!input.value || Number(input.value) <= 0)) input.value = '280'
 }
 
-// —— 快捷键（原版 options/entry.js:119419 `JF()`）——
+// —— 快捷键（原版 `options_v2/entry.js:41540-41610` 录制器 / `:116030-116660` 页面）——
 //
-// 原版 `toggleTranslatePage` 属于 browserManaged（`Wy.js:20-24`）：UI 里 disabled，
-// 点击跳 chrome://extensions/shortcuts，**不写配置**。MV3 也没有 `commands.update`
-// API，所以本版把 5 条显示成只读的 manifest 默认键，不提供「改了没用」的输入框。
-
-// 原版快捷键页 12 行（`options_v2.js` @4134552-4137200 的 3 个 section）；
-// 其中圈选翻译 / 指定翻译服务两组属 SPEC §3.2 排除，未实现。
-// ⚠️ 2026-12-12（F-356）：`translateInputBox`（输入框翻译，§3.2）那一行
-//   也已删除 ⇒ 本项目现为 **7 行**（原版 12 − 圈选 2 − 指定服务 ? − 输入框 1
-//   + 侧边栏 / AI Write 各 1）。
+// 原版 v1.36.5 的现代快捷键页分两类：
+// ① 浏览器托管（`d2()`：Chrome 桌面端只有 `toggleTranslatePage` / `toggleSidePanel`）：
+//    右侧是 `code.settings-v2-shortcut-native-value`，说明里带
+//    「此快捷键必须在 [浏览器扩展快捷键] 页面中更改。」按钮（点击开
+//    `chrome://extensions/shortcuts` / Edge 的 `edge://extensions/shortcuts`）。
+// ② 页面内录制（其余命令）：`div.shortcut-recorder` > 只读输入框 + 清空按钮，
+//    点击输入框进入录制态（占位文案「按下快捷键」），按键后保存到
+//    `config.shortcuts[commandId]`（规范化按键串；空串 = 清空），由内容脚本
+//    监听到对应键盘事件后执行。`toggleTranslatePage` 在本项目是浏览器托管，
+//    不在可录制命令集合内。
+//
+// ⚠️ 2026-12-12（F-356）：`translateInputBox` / `toggleVideoSubtitlePreTranslation`
+//   两行已删除（§3.2 排除项），圈选翻译 / 指定翻译服务两组也不出现 ⇒ 本项目
+//   现为 3 个分区 / 7 行。
 const SHORTCUT_INPUTS: readonly [string, string][] = [
   ['k-toggle-page', 'toggleTranslatePage'],
   ['k-hover-direct', 'toggleMouseHoverTranslateDirectly'],
@@ -6994,35 +8598,797 @@ const SHORTCUT_INPUTS: readonly [string, string][] = [
   ['k-mask', 'toggleTranslationMask'],
   ['k-to-page-end', 'toggleTranslateToThePageEndImmediately'],
   ['k-toggle-only', 'toggleOnlyTransation'],
-  // ⚠️ 2026-12-12（F-356）：`k-input-box` / `k-video-sub` 两行已从
-  //   `public/options.html` 删除（输入框翻译 / 视频字幕属 SPEC §3.2）⇒
-  //   这两个 id 不存在，映射是死代码，删除。
 ]
 
-function fillShortcuts(): void {
+/** 页面内录制（非浏览器托管）的命令集合（对照原版 `d2()`）。 */
+const SHORTCUT_RECORDER_COMMANDS = new Set<string>(
+  SHORTCUT_INPUTS.map(([, commandId]) => commandId).filter(
+    (commandId) => commandId !== 'toggleTranslatePage',
+  ),
+)
+
+/** 当前从配置读到的 `shortcuts` 覆盖表（只含用户录制过的命令）。 */
+let shortcutOverrides: Record<string, string> = {}
+/** manifest 里声明的默认键（命令 id → `suggested_key.default`）。 */
+let shortcutManifestDefaults: Record<string, string> = {}
+/**
+ * 浏览器实际生效的命令快捷键（`chrome.commands.getAll()` 读回，已规范化）。
+ * 原版 `Qp()` + `C(x,u)`：原生行显示实际绑定、冲突检测也以实际绑定为准，
+ * 并在窗口重新聚焦 / 页面可见时刷新（用户去 `chrome://extensions/shortcuts`
+ * 改完键回来能立刻看到）。
+ */
+let shortcutBrowserShortcuts: Record<string, string> = {}
+let shortcutBrowserShortcutsLoaded = false
+/**
+ * 每个录制器「提交失败后保留的尝试值」（原版 `ug()` 的局部 `g` 状态）。
+ * `base` 记录设置该尝试值时该命令的**已提交值**；已提交值一旦变化（保存成功、
+ * 配置回读、浏览器快捷键刷新）就自动失效（等价原版 `useEffect(...,[t])`）。
+ */
+let shortcutAttempts: Record<string, { value: string; base: string }> = {}
+/** 正在录制的输入框（同时只允许一个）。 */
+let activeShortcutCapture: {
+  input: HTMLInputElement
+  commandId: string
+  previousDisplay: string
+} | null = null
+let shortcutInteractionsBound = false
+/** 「快捷键」页的 `mouseHoverHoldKey` 字段原值（供快捷键页下拉同步/重建选项）。 */
+let mhRawHoldKey = 'Off'
+
+/** 「指定翻译服务」快捷键状态（原版 `translationServiceShortcutItems`）。 */
+let serviceShortcutItems: { serviceId: string; shortcut: string }[] = []
+let serviceShortcutCatalog: { id: string; name: string; group?: string }[] = []
+let serviceShortcutCatalogLoaded = false
+let shortcutServiceAddOpen = false
+let shortcutServiceAddServiceId = ''
+/** 服务快捷键保存中（原版 `g !== null` / `p.current`，期间禁用全部服务行与添加按钮）。 */
+let serviceShortcutSaving = false
+
+function normalizeServiceShortcutItems(raw: unknown): { serviceId: string; shortcut: string }[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  const items: { serviceId: string; shortcut: string }[] = []
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue
+    const record = entry as { serviceId?: unknown; shortcut?: unknown }
+    if (typeof record.serviceId !== 'string' || !record.serviceId) continue
+    const shortcut = typeof record.shortcut === 'string' ? normalizeShortcut(record.shortcut) : ''
+    if (!shortcut || seen.has(record.serviceId)) continue
+    seen.add(record.serviceId)
+    items.push({ serviceId: record.serviceId, shortcut })
+  }
+  return items
+}
+
+/** 原版 `KOe()`：更新/插入服务快捷键项（保持原顺序；空快捷键 = 删除）。 */
+function upsertServiceShortcutItem(
+  items: readonly { serviceId: string; shortcut: string }[],
+  serviceId: string,
+  rawShortcut: string,
+): { serviceId: string; shortcut: string }[] {
+  const shortcut = normalizeShortcut(rawShortcut)
+  const index = items.findIndex((item) => item.serviceId === serviceId)
+  const rest = items.filter((item) => item.serviceId !== serviceId)
+  if (!shortcut) return rest
+  const at = index < 0 ? rest.length : Math.min(index, rest.length)
+  return [...rest.slice(0, at), { serviceId, shortcut }, ...rest.slice(at)]
+}
+
+function isRecordableShortcutCommand(commandId: string): boolean {
+  return SHORTCUT_RECORDER_COMMANDS.has(commandId) || commandId.startsWith('service:')
+}
+
+function commandIdForInput(input: HTMLInputElement): string | null {
+  const entry = SHORTCUT_INPUTS.find(([elementId]) => elementId === input.id)
+  if (entry) return entry[1]
+  const serviceId = input.dataset.serviceShortcutId
+  if (serviceId) return `service:${serviceId}`
+  return null
+}
+
+function readManifestShortcutDefaults(): Record<string, string> {
   let commands: Record<string, { suggested_key?: { default?: string } }> = {}
   try {
     commands = (chrome.runtime.getManifest().commands ?? {}) as typeof commands
   } catch {
     commands = {}
   }
-  for (const [elementId, commandId] of SHORTCUT_INPUTS) {
-    const input = document.getElementById(elementId) as HTMLInputElement | null
-    if (input) input.value = commands[commandId]?.suggested_key?.default ?? ''
+  const defaults: Record<string, string> = {}
+  for (const [, commandId] of SHORTCUT_INPUTS) {
+    const raw = commands[commandId]?.suggested_key?.default
+    if (typeof raw === 'string' && raw) defaults[commandId] = normalizeShortcut(raw)
   }
-  // 原版「悬停翻译」段第一行（`settingsV2.shortcuts.hoverHoldTitle`）展示的是
-  // **`mouseHoverHoldKey`** 的值（内容脚本监听的按键，不是 Chrome 命令），
-  // `Off` 时显示「不做任何事情」（`mouseHoldKeyOff`）。
-  void send<{ value?: { generalRule?: { mouseHoverHoldKey?: string } } }>({
+  return defaults
+}
+
+/**
+ * 生效的快捷键值：录制型命令优先取 `config.shortcuts` 的显式条目（含空串），
+ * 否则取浏览器实际绑定（`chrome.commands.getAll()`），再回退出厂默认键；
+ * 浏览器托管命令以实际绑定为准（浏览器里清空则显示 `—`）。
+ */
+function effectiveShortcutValue(commandId: string): string {
+  if (commandId.startsWith('service:')) {
+    const serviceId = commandId.slice('service:'.length)
+    const item = serviceShortcutItems.find((entry) => entry.serviceId === serviceId)
+    return item ? normalizeShortcut(item.shortcut) : ''
+  }
+  if (
+    SHORTCUT_RECORDER_COMMANDS.has(commandId) &&
+    Object.prototype.hasOwnProperty.call(shortcutOverrides, commandId)
+  ) {
+    return shortcutOverrides[commandId] ?? ''
+  }
+  const hasBrowserEntry = Object.prototype.hasOwnProperty.call(shortcutBrowserShortcuts, commandId)
+  if (shortcutBrowserShortcutsLoaded && hasBrowserEntry) {
+    // 原版 `Ry()`：`o = {...e}` 后对 `chrome.commands.getAll()` 里的每条命令
+    // 只要「原生托管」或「raw 配置没有该命令的显式条目」就写回浏览器实际值 ——
+    // **空串也会覆盖**（用户在浏览器快捷键页清空该命令后，这里必须显示空/`—`，
+    // 不能回退 manifest 出厂键假装它还在生效）。
+    return shortcutBrowserShortcuts[commandId] ?? ''
+  }
+  return shortcutManifestDefaults[commandId] ?? ''
+}
+
+/** 读取浏览器实际命令快捷键（原版 `Qp()` + `Tce()` 容错）。 */
+function refreshBrowserShortcuts(): void {
+  const commandsApi = (
+    globalThis as {
+      chrome?: {
+        commands?: { getAll?: () => Promise<Array<{ name?: string; shortcut?: string }>> }
+      }
+    }
+  ).chrome?.commands
+  if (!commandsApi || typeof commandsApi.getAll !== 'function') return
+  void Promise.resolve(commandsApi.getAll())
+    .then((list) => {
+      const known = new Set(SHORTCUT_INPUTS.map(([, commandId]) => commandId))
+      const next: Record<string, string> = {}
+      for (const item of list ?? []) {
+        if (!item?.name || !known.has(item.name)) continue
+        next[item.name] = normalizeShortcut(item.shortcut ?? '')
+      }
+      shortcutBrowserShortcuts = next
+      shortcutBrowserShortcutsLoaded = true
+      rerenderShortcutInputs()
+    })
+    .catch(() => {
+      // 原版读取失败会提示 nativeLoadError；本项目沿用 manifest 静态默认值兜底。
+    })
+}
+
+/** 当前某命令应显示在录制器输入框里的文本（尝试值优先，按展示格式化）。 */
+function shortcutDisplayValue(commandId: string): string {
+  const committed = effectiveShortcutValue(commandId)
+  const attempt = shortcutAttempts[commandId]
+  if (attempt) {
+    if (attempt.base === committed) return formatShortcut(attempt.value, isMacPlatform())
+    delete shortcutAttempts[commandId]
+  }
+  return formatShortcut(committed, isMacPlatform())
+}
+
+/** 记录提交失败时保留的尝试值（原版 `g = x.value`）。 */
+function setShortcutAttempt(commandId: string, attempted: string): void {
+  shortcutAttempts[commandId] = { value: attempted, base: effectiveShortcutValue(commandId) }
+}
+
+/** 拉取可配置的翻译服务列表（`services:list`，与下拉/服务页同一份数据）。 */
+async function loadServiceShortcutCatalog(force = false): Promise<void> {
+  if (serviceShortcutCatalogLoaded && !force) return
+  try {
+    const response = await send<{
+      services: { id: string; name: string; group?: string }[]
+    }>({ type: 'services:list', payload: { includeHidden: true } })
+    if (response.ok && Array.isArray(response.data.services)) {
+      serviceShortcutCatalog = response.data.services
+      serviceShortcutCatalogLoaded = true
+    }
+  } catch {
+    // 保留已有目录
+  }
+  renderServiceShortcuts()
+}
+
+function serviceGroupLabel(group?: string): string | undefined {
+  if (group === 'free') return t('ui_e767c73a')
+  if (group === 'pro') return t('ui_7e2f8b13')
+  if (group === 'custom') return t('ui_a1b2c3d3')
+  return undefined
+}
+
+function serviceSelectIconHtml(serviceId: string): string {
+  return createServiceIconElement(serviceId, 24, 'settings-v2-select-selected-icon').outerHTML
+}
+
+/** 原版 `Vg()` 的 Pro/Max 徽标（自绘 SVG，不搬原版素材）。 */
+function serviceGroupBadgeHtml(group?: string): string | undefined {
+  if (group !== 'pro' && group !== 'max') return undefined
+  const label = group === 'max' ? 'Max' : 'Pro'
+  const fill = group === 'max' ? '#f2b84b' : '#d1b9f1'
+  const textFill = group === 'max' ? '#4a3200' : '#3b2a5c'
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="12" viewBox="0 0 24 12"><rect width="24" height="12" rx="3" fill="${fill}"/><text x="12" y="8.5" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="7" font-weight="700" fill="${textFill}">${label.toUpperCase()}</text></svg>`
+  return `<img class="settings-v2-select-badge" src="data:image/svg+xml,${encodeURIComponent(svg)}" alt="${label}" width="24" height="12">`
+}
+
+function buildServiceShortcutSelect(options: {
+  value: string
+  items: { id: string; name?: string; group?: string }[]
+  disabled?: boolean
+  onChange: (value: string) => void
+}): HTMLElement {
+  const handle = createSettingsSelect({
+    variant: 'default',
+    searchable: true,
+    ariaLabel: t('ui_7d4e8f21'),
+    value: options.value,
+    items: options.items.map((service) => ({
+      value: service.id,
+      label: service.name || service.id,
+      icon: serviceSelectIconHtml(service.id),
+      group: serviceGroupLabel(service.group),
+      badge: serviceGroupBadgeHtml(service.group),
+    })),
+    onChange: options.onChange,
+  })
+  if (options.disabled) {
+    handle.trigger.disabled = true
+    handle.trigger.setAttribute('aria-disabled', 'true')
+  }
+  handle.element.classList.add('settings-v2-shortcut-service-select')
+  return handle.element
+}
+
+/**
+ * 渲染「指定翻译服务」段（原版 `shortcuts.services`）：
+ * 已有项 = 服务下拉 + 快捷键录制器；空列表显示 `暂无数据`；点「添加」出现
+ * `.settings-v2-shortcut-add` 新行（原版 `$Oe`）。
+ */
+function renderServiceShortcuts(): void {
+  const card = document.getElementById('shortcuts-services-card')
+  if (!card) return
+  if (activeShortcutCapture && activeShortcutCapture.input.closest('#shortcuts-services-card')) {
+    stopShortcutCapture(false)
+  }
+  const addButton = document.getElementById('shortcuts-services-add') as HTMLButtonElement | null
+  const saving = serviceShortcutSaving
+  const used = new Set(serviceShortcutItems.map((item) => item.serviceId))
+  const available = serviceShortcutCatalog.filter((service) => !used.has(service.id))
+  if (addButton) addButton.disabled = saving || available.length === 0
+  card.replaceChildren()
+  for (const item of serviceShortcutItems) {
+    const row = document.createElement('div')
+    row.className = 'settings-v2-shortcut-row'
+    row.dataset.serviceShortcutRow = item.serviceId
+    const known = serviceShortcutCatalog.find((service) => service.id === item.serviceId)
+    const choices = known
+      ? serviceShortcutCatalog.filter(
+          (service) => service.id === item.serviceId || !used.has(service.id),
+        )
+      : [{ id: item.serviceId, name: item.serviceId }, ...available]
+    row.appendChild(
+      buildServiceShortcutSelect({
+        value: item.serviceId,
+        items: choices,
+        disabled: saving,
+        onChange: (nextId) => {
+          void changeServiceShortcutService(item.serviceId, nextId)
+        },
+      }),
+    )
+    const input = document.createElement('input')
+    input.type = 'text'
+    input.readOnly = true
+    input.id = `k-service-${item.serviceId.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+    input.dataset.serviceShortcutId = item.serviceId
+    input.value = shortcutDisplayValue(`service:${item.serviceId}`)
+    input.disabled = saving
+    const recorder = createShortcutRecorderElement(input)
+    const clear = recorder.querySelector<HTMLButtonElement>('.shortcut-recorder__clear')
+    if (clear) clear.disabled = saving || effectiveShortcutValue(`service:${item.serviceId}`) === ''
+    row.appendChild(recorder)
+    card.appendChild(row)
+  }
+  if (serviceShortcutItems.length === 0) {
+    const empty = document.createElement('p')
+    empty.setAttribute('data-i18n', 'ui_b246458f')
+    empty.textContent = t('ui_b246458f')
+    card.appendChild(empty)
+  }
+  if (shortcutServiceAddOpen) {
+    if (!available.some((service) => service.id === shortcutServiceAddServiceId)) {
+      shortcutServiceAddServiceId = available[0]?.id ?? ''
+    }
+    const addRow = document.createElement('div')
+    addRow.className = 'settings-v2-shortcut-add'
+    addRow.appendChild(
+      buildServiceShortcutSelect({
+        value: shortcutServiceAddServiceId,
+        items: available,
+        disabled: saving || available.length === 0,
+        onChange: (value) => {
+          shortcutServiceAddServiceId = value
+          renderServiceShortcuts()
+        },
+      }),
+    )
+    const input = document.createElement('input')
+    input.type = 'text'
+    input.readOnly = true
+    input.id = 'k-service-add'
+    input.dataset.serviceShortcutId = shortcutServiceAddServiceId
+    input.dataset.serviceAddRow = '1'
+    input.disabled = saving || !shortcutServiceAddServiceId
+    input.value = ''
+    const recorder = createShortcutRecorderElement(input)
+    const clear = recorder.querySelector<HTMLButtonElement>('.shortcut-recorder__clear')
+    if (clear) clear.disabled = true
+    addRow.appendChild(recorder)
+    card.appendChild(addRow)
+  }
+}
+
+async function changeServiceShortcutService(oldId: string, newId: string): Promise<void> {
+  if (!oldId || !newId || oldId === newId || serviceShortcutSaving) return
+  if (serviceShortcutItems.some((item) => item.serviceId === newId)) {
+    setShortcutStatus(t('ui_d4b6a1a5'))
+    renderServiceShortcuts()
+    return
+  }
+  const snapshot = serviceShortcutItems.map((item) => ({ ...item }))
+  serviceShortcutItems = serviceShortcutItems.map((item) =>
+    item.serviceId === oldId ? { ...item, serviceId: newId } : item,
+  )
+  serviceShortcutSaving = true
+  renderServiceShortcuts()
+  setShortcutStatus('')
+  try {
+    const response = await send<unknown>({
+      type: 'config:set',
+      payload: { patch: { translationServiceShortcutItems: serviceShortcutItems } },
+    })
+    if (!response.ok) {
+      serviceShortcutItems = snapshot
+      setShortcutStatus(t('ui_6b6a8d8f'))
+    }
+  } catch {
+    serviceShortcutItems = snapshot
+    setShortcutStatus(t('ui_6b6a8d8f'))
+  } finally {
+    serviceShortcutSaving = false
+    renderServiceShortcuts()
+  }
+}
+
+/** 保存服务快捷键录制值（空串 = 删除该项）；乐观更新，失败回滚。 */
+function persistServiceShortcutValue(serviceId: string, value: string): Promise<boolean> {
+  const commandId = `service:${serviceId}`
+  if (serviceShortcutSaving) return Promise.resolve(false)
+  const snapshot = serviceShortcutItems.map((item) => ({ ...item }))
+  const previousCommitted = effectiveShortcutValue(commandId)
+  delete shortcutAttempts[commandId]
+  serviceShortcutItems = upsertServiceShortcutItem(serviceShortcutItems, serviceId, value)
+  serviceShortcutSaving = true
+  renderServiceShortcuts()
+  setShortcutStatus('')
+  const rollback = (): void => {
+    serviceShortcutItems = snapshot
+    if (value) setShortcutAttempt(commandId, normalizeShortcut(value))
+    else if (previousCommitted) setShortcutAttempt(commandId, previousCommitted)
+    renderServiceShortcuts()
+    setShortcutStatus(t('ui_6b6a8d8f'))
+  }
+  return send<unknown>({
+    type: 'config:set',
+    payload: { patch: { translationServiceShortcutItems: serviceShortcutItems } },
+  })
+    .then((response) => {
+      if (response.ok) return true
+      rollback()
+      return false
+    })
+    .catch(() => {
+      rollback()
+      return false
+    })
+    .finally(() => {
+      serviceShortcutSaving = false
+      renderServiceShortcuts()
+    })
+}
+
+/** 切离/回到「快捷键」页时丢弃临时状态（原版 React 卸载重挂载）。 */
+function resetShortcutTransientState(): void {
+  if (activeShortcutCapture) stopShortcutCapture(false)
+  shortcutAttempts = {}
+  shortcutServiceAddOpen = false
+  shortcutServiceAddServiceId = ''
+  setShortcutStatus('')
+  rerenderShortcutInputs()
+  renderServiceShortcuts()
+}
+
+/** 从配置重新读取 `shortcuts` 覆盖表与「指定翻译服务」列表并刷新录制器（原版 `F8e()`）。 */
+function refreshShortcutOverridesFromConfig(): void {
+  void send<{
+    value?: {
+      shortcuts?: unknown
+      translationServiceShortcutItems?: unknown
+    }
+  }>({
     type: 'config:get',
     payload: {},
   }).then((response) => {
     if (!response.ok) return
-    const input = document.getElementById('k-hover-hold') as HTMLInputElement | null
-    if (!input) return
-    const key = response.data?.value?.generalRule?.mouseHoverHoldKey ?? 'Off'
-    input.value = key === 'Off' ? t('ui_ffb2b1da') : key
+    const value = response.data?.value
+    if (!value || typeof value !== 'object') return
+    const record = value as Record<string, unknown>
+    const rawShortcuts = record.shortcuts
+    const nextOverrides: Record<string, string> = {}
+    if (rawShortcuts && typeof rawShortcuts === 'object' && !Array.isArray(rawShortcuts)) {
+      for (const [commandId, rawValue] of Object.entries(rawShortcuts)) {
+        if (typeof rawValue === 'string') nextOverrides[commandId] = rawValue
+      }
+    }
+    shortcutOverrides = nextOverrides
+    serviceShortcutItems = normalizeServiceShortcutItems(record.translationServiceShortcutItems)
+    rerenderShortcutInputs()
+    renderServiceShortcuts()
+    void loadServiceShortcutCatalog(true)
   })
+}
+
+function shortcutClearButtonFor(input: HTMLInputElement): HTMLButtonElement | null {
+  return (
+    input
+      .closest('.shortcut-recorder')
+      ?.querySelector<HTMLButtonElement>('.shortcut-recorder__clear') ?? null
+  )
+}
+
+function renderNativeShortcutCode(): void {
+  const code = document.querySelector<HTMLElement>(
+    '[data-settings-target="shortcuts.command.toggleTranslatePage"] .settings-v2-shortcut-native-value',
+  )
+  if (!code) return
+  code.textContent = formatShortcut(effectiveShortcutValue('toggleTranslatePage')) || '—'
+}
+
+function rerenderShortcutInputs(): void {
+  for (const [elementId, commandId] of SHORTCUT_INPUTS) {
+    const input = document.getElementById(elementId) as HTMLInputElement | null
+    if (!input) continue
+    if (activeShortcutCapture?.input === input) continue
+    const value = effectiveShortcutValue(commandId)
+    input.value = shortcutDisplayValue(commandId)
+    const clear = shortcutClearButtonFor(input)
+    // 清空按钮禁用态按**已提交值**（原版 `disabled: r || !t`），不按失败尝试值。
+    if (clear) clear.disabled = value === ''
+  }
+  syncServiceShortcutInputs()
+  renderNativeShortcutCode()
+}
+
+function syncServiceShortcutInputs(): void {
+  const card = document.getElementById('shortcuts-services-card')
+  if (!card) return
+  for (const input of card.querySelectorAll<HTMLInputElement>('input[data-service-shortcut-id]')) {
+    if (activeShortcutCapture?.input === input) continue
+    const clear = shortcutClearButtonFor(input)
+    if (input.dataset.serviceAddRow === '1') {
+      input.value = ''
+      if (clear) clear.disabled = true
+      continue
+    }
+    const commandId = `service:${input.dataset.serviceShortcutId ?? ''}`
+    input.value = shortcutDisplayValue(commandId)
+    if (clear) clear.disabled = effectiveShortcutValue(commandId) === ''
+  }
+}
+
+function shortcutStatusElement(): HTMLParagraphElement | null {
+  const panel = document.querySelector<HTMLElement>('.settings-v2-shortcuts-page')
+  const container = panel ?? document.getElementById('mt-shortcuts')
+  if (!container) return null
+  const existing =
+    panel?.querySelector<HTMLParagraphElement>(':scope > .settings-v2-status') ?? null
+  if (existing) return existing
+  const byId = document.getElementById('shortcut-status')
+  if (byId instanceof HTMLParagraphElement) return byId
+  const status = document.createElement('p')
+  status.id = 'shortcut-status'
+  status.className = 'settings-v2-status'
+  status.dataset.state = 'idle'
+  status.setAttribute('aria-live', 'polite')
+  if (panel) {
+    panel.appendChild(status)
+  } else {
+    const host = container.querySelector('.card-body') ?? container
+    host.appendChild(status)
+  }
+  return status
+}
+
+function setShortcutStatus(text: string): void {
+  const status = shortcutStatusElement()
+  if (!status) return
+  status.textContent = text
+  status.dataset.state = text ? 'error' : 'idle'
+  // 原版快捷键页的 `<p class="settings-v2-status">` 始终存在（空态也占 20px 高，
+  // 不像「基本设置」页那样 `:empty { display:none }`）⇒ 不设 hidden。
+  status.hidden = false
+}
+
+/** 打开浏览器的扩展快捷键管理页（原版 `chrome://extensions/shortcuts`）。 */
+function openBrowserShortcutSettings(): void {
+  const url = /Edg\//.test(navigator.userAgent || '')
+    ? 'edge://extensions/shortcuts'
+    : 'chrome://extensions/shortcuts'
+  try {
+    if (typeof chrome.tabs?.create === 'function') {
+      void Promise.resolve(chrome.tabs.create({ url })).catch(() => {
+        window.open(url, '_blank')
+      })
+      return
+    }
+  } catch {
+    // 单测桩或权限受限 ⇒ 回退 window.open
+  }
+  window.open(url, '_blank')
+}
+
+function restoreCapturingPlaceholder(input: HTMLInputElement): void {
+  input.setAttribute('placeholder', t('ui_cfbadd30'))
+  input.setAttribute('data-i18n-placeholder', 'ui_cfbadd30')
+}
+
+function stopShortcutCapture(restoreDisplay: boolean): void {
+  if (!activeShortcutCapture) return
+  const { input, previousDisplay } = activeShortcutCapture
+  activeShortcutCapture = null
+  if (restoreDisplay) input.value = previousDisplay
+  restoreCapturingPlaceholder(input)
+}
+
+function startShortcutCapture(input: HTMLInputElement): void {
+  if (input.disabled) return
+  const commandId = commandIdForInput(input)
+  if (!commandId || !isRecordableShortcutCommand(commandId)) return
+  if (activeShortcutCapture) stopShortcutCapture(true)
+  const previousDisplay = input.value
+  activeShortcutCapture = { input, commandId, previousDisplay }
+  input.setAttribute('placeholder', t('ui_8bca5a23'))
+  input.setAttribute('data-i18n-placeholder', 'ui_8bca5a23')
+  input.value = ''
+  // 原版 `ug()` 开始录制只重置预览值，不清除页面状态行的既有错误文案。
+  input.focus()
+}
+
+function cancelShortcutCapture(): void {
+  stopShortcutCapture(true)
+}
+
+function findShortcutConflict(candidate: string, selfCommandId: string): string | null {
+  const candidateKey = shortcutCompareKey(candidate)
+  if (!candidateKey) return null
+  for (const [, commandId] of SHORTCUT_INPUTS) {
+    if (commandId === selfCommandId) continue
+    const value = effectiveShortcutValue(commandId)
+    if (!value) continue
+    if (shortcutCompareKey(value) === candidateKey) return commandId
+  }
+  for (const item of serviceShortcutItems) {
+    const commandId = `service:${item.serviceId}`
+    if (commandId === selfCommandId) continue
+    if (!item.shortcut) continue
+    if (shortcutCompareKey(item.shortcut) === candidateKey) return commandId
+  }
+  return null
+}
+
+/** 保存录制值：先乐观更新 UI，失败时回滚并显示错误。 */
+function persistShortcutOverride(commandId: string, value: string): Promise<boolean> {
+  if (commandId.startsWith('service:')) {
+    return persistServiceShortcutValue(commandId.slice('service:'.length), value)
+  }
+  const snapshot = { ...shortcutOverrides }
+  const previousCommitted = effectiveShortcutValue(commandId)
+  // 成功提交会清掉录制器本地的失败尝试值（原版 `m(C === false ? x.value : null)`）。
+  delete shortcutAttempts[commandId]
+  shortcutOverrides = { ...shortcutOverrides, [commandId]: value }
+  rerenderShortcutInputs()
+  // 原版 `_()` 在真正发起保存前 `h("")` 清空状态行（校验/冲突失败不会走到这里）。
+  setShortcutStatus('')
+  return send<unknown>({
+    type: 'config:set',
+    payload: { patch: { shortcuts: { ...shortcutOverrides } } },
+  }).then((response) => {
+    if (response.ok) return true
+    shortcutOverrides = snapshot
+    // 原版提交失败时录制器把尝试值留在输入框（`g` 状态），配置仍是旧值。
+    if (value) setShortcutAttempt(commandId, value)
+    else if (previousCommitted) setShortcutAttempt(commandId, previousCommitted)
+    rerenderShortcutInputs()
+    setShortcutStatus(t('ui_6b6a8d8f'))
+    return false
+  })
+}
+
+/**
+ * 校验/冲突失败时结束录制（原版 `ug()` 的 `m(C === false ? x.value : null)`）：
+ * 输入框显示**尝试值**（按展示格式化），但配置值与清空按钮禁用态保持旧值。
+ */
+function stopShortcutCaptureWithAttempt(input: HTMLInputElement, attempted: string): void {
+  const commandId = commandIdForInput(input)
+  stopShortcutCapture(false)
+  if (commandId) setShortcutAttempt(commandId, attempted)
+  input.value = formatShortcut(attempted, isMacPlatform())
+}
+
+function commitShortcutCapture(rawValue: string): void {
+  if (!activeShortcutCapture) return
+  const { input, commandId } = activeShortcutCapture
+  const fromAddRow = input.dataset.serviceAddRow === '1'
+  const canonical = normalizeShortcut(rawValue)
+  const error = shortcutError(rawValue)
+  if (error) {
+    stopShortcutCaptureWithAttempt(input, canonical)
+    setShortcutStatus(t(error === 'modifier-only' ? 'ui_afe03a32' : 'ui_835cd569'))
+    return
+  }
+  if (findShortcutConflict(canonical, commandId)) {
+    stopShortcutCaptureWithAttempt(input, canonical)
+    setShortcutStatus(t('ui_d4b6a1a5'))
+    return
+  }
+  stopShortcutCapture(false)
+  void persistShortcutOverride(commandId, canonical).then((ok) => {
+    // 原版添加行：保存成功才关闭添加态（`X && S(!1)`）。
+    if (ok && fromAddRow) {
+      shortcutServiceAddOpen = false
+      renderServiceShortcuts()
+    }
+  })
+}
+
+function clearShortcutInput(input: HTMLInputElement): void {
+  const commandId = commandIdForInput(input)
+  if (!commandId || !isRecordableShortcutCommand(commandId)) return
+  if (activeShortcutCapture?.input === input) stopShortcutCapture(true)
+  void persistShortcutOverride(commandId, '')
+}
+
+/** 在 `document` 上持久化委托（卡片重建 / 节点移动后仍有效）。 */
+function setupShortcutInteractions(): void {
+  if (shortcutInteractionsBound) return
+  shortcutInteractionsBound = true
+  document.addEventListener('click', (event) => {
+    const target = event.target
+    if (!(target instanceof Element)) return
+    const link = target.closest('.settings-v2-shortcut-browser-link')
+    if (link) {
+      event.preventDefault()
+      openBrowserShortcutSettings()
+      return
+    }
+    const addService = target.closest('#shortcuts-services-add')
+    if (addService instanceof HTMLButtonElement) {
+      event.preventDefault()
+      if (addService.disabled) return
+      shortcutServiceAddOpen = true
+      renderServiceShortcuts()
+      // 原版添加行出现后焦点留在按钮 / 可选择服务；不改其它状态。
+      return
+    }
+    const clear = target.closest('.shortcut-recorder__clear')
+    if (clear) {
+      event.preventDefault()
+      const input = clear
+        .closest('.shortcut-recorder')
+        ?.querySelector<HTMLInputElement>('.shortcut-recorder__input')
+      if (input) clearShortcutInput(input)
+      return
+    }
+    const inputElement = target.closest('input')
+    if (inputElement instanceof HTMLInputElement) {
+      const commandId = commandIdForInput(inputElement)
+      if (commandId && isRecordableShortcutCommand(commandId)) {
+        startShortcutCapture(inputElement)
+      }
+    }
+  })
+  // 原版 `ug()`/`ld()` 的 `onMouseDown`：点击清空按钮时不抢输入框焦点
+  // （避免先触发 onBlur 取消录制 / 破坏当前编辑态）。
+  document.addEventListener(
+    'mousedown',
+    (event) => {
+      const target = event.target
+      if (target instanceof Element && target.closest('.shortcut-recorder__clear')) {
+        event.preventDefault()
+      }
+    },
+    true,
+  )
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (!activeShortcutCapture) {
+        // 原版 1.36.5 `ug()`：未录制时在录制输入框上按 Enter/Space 也进入录制态。
+        if (event.key !== 'Enter' && event.key !== ' ') return
+        const target = event.target
+        if (!(target instanceof HTMLInputElement)) return
+        const commandId = commandIdForInput(target)
+        if (!commandId || !isRecordableShortcutCommand(commandId)) return
+        event.preventDefault()
+        startShortcutCapture(target)
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.key === 'Escape') {
+        cancelShortcutCapture()
+        return
+      }
+      if (event.repeat) return
+      const result = shortcutFromKeyboardEvent(event, isMacPlatform())
+      if (result.kind === 'ignored') return
+      if (result.kind === 'modifier-only') {
+        activeShortcutCapture.input.value = formatShortcut(result.value)
+        return
+      }
+      commitShortcutCapture(result.value)
+    },
+    true,
+  )
+  document.addEventListener(
+    'focusout',
+    (event) => {
+      if (activeShortcutCapture && event.target === activeShortcutCapture.input) {
+        cancelShortcutCapture()
+      }
+    },
+    true,
+  )
+  // 状态行要在 modern 外壳组装完面板后再建（原版始终存在一个空的
+  // `<p class="settings-v2-status">`）⇒ 延后到当前任务末尾 / load 再确保一次。
+  const ensureStatus = (): void => {
+    if (document.querySelector('.settings-v2-shortcuts-page')) shortcutStatusElement()
+  }
+  window.setTimeout(ensureStatus, 0)
+  window.addEventListener('load', ensureStatus, { once: true })
+  // 原版 `Qp()`：窗口重新聚焦 / 页面可见时重读浏览器实际快捷键（原生行与冲突检测口径）。
+  window.addEventListener('focus', () => {
+    refreshBrowserShortcuts()
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshBrowserShortcuts()
+  })
+  // 原版 React 路由切换会卸载并重挂「快捷键」页 ⇒ 失败尝试值/状态行清空、
+  // 录制中断、重新按当前配置回填；本项目面板常驻 DOM ⇒ 用 section 切换事件显式对齐。
+  window.addEventListener('settings-v2-section-change', (event) => {
+    const detail = (event as CustomEvent<{ previousSection?: string; sectionId?: string }>).detail
+    const from = detail?.previousSection ?? ''
+    const to = detail?.sectionId ?? ''
+    if (from !== 'shortcuts' && to !== 'shortcuts') return
+    resetShortcutTransientState()
+    if (to === 'shortcuts') {
+      refreshShortcutOverridesFromConfig()
+      refreshBrowserShortcuts()
+      const hoverSelect = document.getElementById('mh-trigger-shortcut') as HTMLSelectElement | null
+      if (hoverSelect) applyShortcutHoverSelect(hoverSelect, mhRawHoldKey)
+    }
+  })
+}
+
+function fillShortcuts(): void {
+  shortcutManifestDefaults = readManifestShortcutDefaults()
+  // 先用 manifest 出厂值同步填一遍（单测与首屏不依赖异步 config:get）。
+  rerenderShortcutInputs()
+  // 原版「悬停翻译」段第一行（`settingsV2.shortcuts.hoverHoldTitle`）展示的是
+  // **`mouseHoverHoldKey`** 的值（内容脚本监听的按键，不是 Chrome 命令），
+  // `Off` 时显示「不做任何事情」（`mouseHoldKeyOff`），由悬停设置段维护。
+  // 同时读 `shortcuts` 覆盖表与浏览器实际快捷键（与原版 `F8e()`/`Qp()` 一致）。
+  refreshShortcutOverridesFromConfig()
+  refreshBrowserShortcuts()
 }
 
 // —— 导入 / 导出 / 重置（原版 options/entry.js:46022 `O_()`）——
@@ -7044,50 +9410,244 @@ const ieStatus = el<HTMLParagraphElement>('ie-status')
  * 才渲染那个 `<p class="settings-v2-status">`，否则整行不存在 ⇒ 不多占一个 gap。
  * 常驻节点用 `hidden` 表达同一效果。
  */
-function setIeStatus(text: string): void {
+function setIeStatus(text: string, error = false): void {
   ieStatus.textContent = text
   ieStatus.hidden = text === ''
+  // 原版 `settings-v2-status` 错误态：`data-state="error"` + `role="alert"`。
+  if (error) ieStatus.dataset.state = 'error'
+  else delete ieStatus.dataset.state
+  ieStatus.setAttribute('role', error ? 'alert' : 'status')
 }
 
-function configFileName(): string {
+/** 导入配置时的最大嵌套层级（原版 `F9t = 32`）。 */
+const IMPORT_MAX_DEPTH = 32
+/** 导入配置时的危险字段（原版 `U9t`）。 */
+const IMPORT_DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+/** 原版 `XX()`：只接受普通对象（`{}` / `Object.create(null)`），排除数组与类实例。 */
+function isPlainConfigObject(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+function cloneConfigValue<T>(value: T): T {
+  if (typeof structuredClone === 'function') return structuredClone(value)
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
+/** 原版 `H9t()`：深度超过 32 或含危险字段即拒绝。 */
+function validateImportTree(value: unknown, depth = 0): void {
+  if (depth > IMPORT_MAX_DEPTH) throw new Error(t('ui_fdc97408'))
+  if (!value || typeof value !== 'object') return
+  for (const key of Object.keys(value as Record<string, unknown>)) {
+    if (IMPORT_DANGEROUS_KEYS.has(key)) throw new Error(t('ui_dbab3efd', key))
+    validateImportTree((value as Record<string, unknown>)[key], depth + 1)
+  }
+}
+
+interface ImportedTermsBackup {
+  version: number
+  data: unknown[]
+  exportedAt?: string
+}
+
+interface ParsedImportBackup {
+  settings: Record<string, unknown>
+  terms: ImportedTermsBackup | null
+}
+
+/** 原版 `lBe()`：校验 JSON 根/深度/危险字段/术语库结构，并拆出 `terms`。 */
+function parseImportedConfig(text: string): ParsedImportBackup {
+  const parsed = JSON.parse(text) as unknown
+  if (!isPlainConfigObject(parsed)) throw new Error(t('ui_d561719d'))
+  validateImportTree(parsed)
+  let terms: ImportedTermsBackup | null = null
+  if (parsed.terms !== undefined) {
+    const rawTerms = parsed.terms
+    if (
+      !isPlainConfigObject(rawTerms) ||
+      typeof rawTerms.version !== 'number' ||
+      !Array.isArray(rawTerms.data)
+    ) {
+      throw new Error(t('ui_82a64a1a'))
+    }
+    if (rawTerms.exportedAt !== undefined && typeof rawTerms.exportedAt !== 'string') {
+      throw new Error(t('ui_2cf1678f'))
+    }
+    terms = rawTerms as unknown as ImportedTermsBackup
+  }
+  const settings = { ...parsed }
+  delete settings.terms
+  return { settings, terms }
+}
+
+/** 原版 `_M()`：把本地术语库打包成备份的 `terms` 字段（无内容时返回 null）。 */
+function buildTermsBackup(config: Record<string, unknown>): ImportedTermsBackup | null {
+  const libraries = readTermLibraries(config).filter(
+    (library) =>
+      library.id !== DEFAULT_TERM_LIBRARY_ID ||
+      (library.glossaries?.length ?? 0) > 0 ||
+      library.active === true,
+  )
+  if (libraries.length === 0) return null
+  const fields = [
+    'id',
+    'name',
+    'author',
+    'description',
+    'matches',
+    'useTermNameAsDomain',
+    'glossaries',
+    'suffix',
+    'order',
+    'langs',
+    'active',
+    'i18ns',
+  ] as const
+  const data = libraries.map((library) => {
+    const out: Record<string, unknown> = {}
+    for (const field of fields) {
+      if (library[field] !== undefined) out[field] = library[field]
+    }
+    return out
+  })
+  return { version: 1, exportedAt: new Date().toISOString(), data }
+}
+
+/** 原版 `k2()`：`YYYY-M-D_H-M-S`。 */
+function configFileName(includeTerms: boolean): string {
   const now = new Date()
-  const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
-    now.getDate(),
-  ).padStart(2, '0')}`
-  return `translator-agent-config-${stamp}.json`
+  const stamp = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}_${now.getHours()}-${now.getMinutes()}-${now.getSeconds()}`
+  // 原版用产品名 `immersive-translate-...`；本项目品牌是象译（`translator-agent`），
+  // 沿用原版命名结构与时间格式，仅替换品牌前缀（登记在 ALIGNMENT D-219 有意差异）。
+  return `translator-agent-${includeTerms ? 'config-with-terms' : 'config'}-${stamp}.json`
+}
+
+/** 设置页 toast（原版 v1.36.5 options 的 `notie-container` 队列）。 */
+type OptionsToastKind = 'success' | 'error' | 'info' | 'warning'
+const optionsToastQueue: Array<{ kind: OptionsToastKind; text: string }> = []
+let optionsToastCurrent: { kind: OptionsToastKind; text: string } | null = null
+let optionsToastTimer: ReturnType<typeof setTimeout> | null = null
+
+function renderNextOptionsToast(): void {
+  if (optionsToastCurrent || typeof document === 'undefined' || !document.body) return
+  const next = optionsToastQueue.shift()
+  if (!next) return
+  optionsToastCurrent = next
+  const width = typeof window !== 'undefined' ? window.innerWidth : 1024
+  const container = document.createElement('div')
+  container.className = `notie-container notie-textbox notie-background-${next.kind} notie-alert`
+  container.style.top = '-10000px'
+  const inner = document.createElement('div')
+  inner.className = 'notie-textbox-inner'
+  if (next.kind === 'error' || next.kind === 'warning') inner.setAttribute('role', 'alert')
+  else {
+    inner.setAttribute('role', 'status')
+    inner.setAttribute('aria-live', 'polite')
+  }
+  inner.textContent = next.text
+  container.appendChild(inner)
+  document.body.appendChild(container)
+  const unrefTimer = (timer: ReturnType<typeof setTimeout>): ReturnType<typeof setTimeout> => {
+    ;(timer as unknown as { unref?: () => void }).unref?.()
+    return timer
+  }
+  const dismiss = (): void => {
+    if (typeof window === 'undefined') return
+    if (optionsToastTimer) clearTimeout(optionsToastTimer)
+    optionsToastTimer = null
+    window.removeEventListener('keydown', onKey)
+    container.removeEventListener('click', dismiss)
+    container.style.top = `-${container.offsetHeight || 48}px`
+    unrefTimer(
+      setTimeout(() => {
+        container.remove()
+        optionsToastCurrent = null
+        renderNextOptionsToast()
+      }, 300),
+    )
+  }
+  const onKey = (event: KeyboardEvent): void => {
+    if (event.key === 'Enter' || event.key === 'Escape') dismiss()
+  }
+  // 与 notie 同宽的顶部文本条：立即测量高度后从顶部滑入。
+  container.style.width = `${width}px`
+  void container.offsetHeight
+  container.style.transition = 'top 300ms ease'
+  unrefTimer(
+    setTimeout(() => {
+      if (typeof window === 'undefined') return
+      container.style.top = '0'
+      container.addEventListener('click', dismiss)
+      window.addEventListener('keydown', onKey)
+      optionsToastTimer = unrefTimer(setTimeout(dismiss, 3000))
+    }, 0),
+  )
+}
+
+function showOptionsToast(kind: OptionsToastKind, text: string): void {
+  if (typeof document === 'undefined' || !document.body) return
+  const last = optionsToastQueue[optionsToastQueue.length - 1] ?? optionsToastCurrent
+  if (last?.kind === kind && last.text === text) return
+  optionsToastQueue.push({ kind, text })
+  renderNextOptionsToast()
+}
+
+let ieBusy = false
+
+function setIeBusy(busy: boolean): void {
+  ieBusy = busy
+  for (const id of ['ie-export', 'ie-import', 'ie-reset']) {
+    const button = document.getElementById(id) as HTMLButtonElement | null
+    if (button) button.disabled = busy
+  }
 }
 
 async function exportConfig(): Promise<void> {
-  const stored = await chrome.storage.local.get([
-    STORAGE_KEYS.config,
-    STORAGE_KEYS.customProviders,
-    STORAGE_KEYS.aiCommonSettings,
-  ])
-  const config = { ...((stored[STORAGE_KEYS.config] as Record<string, unknown>) ?? {}) }
-  if (!ieExportTerms.checked) {
-    delete config.glossaries
-    const rule = config.generalRule as Record<string, unknown> | undefined
-    if (rule && typeof rule === 'object') {
-      config.generalRule = { ...rule, glossaries: [] }
+  if (ieBusy) return
+  setIeBusy(true)
+  try {
+    const stored = await chrome.storage.local.get([
+      STORAGE_KEYS.config,
+      STORAGE_KEYS.customProviders,
+      STORAGE_KEYS.aiCommonSettings,
+    ])
+    const rawConfig = (stored[STORAGE_KEYS.config] as Record<string, unknown>) ?? {}
+    const config = cloneConfigValue(rawConfig)
+    // 原版 `e0()`：只移除内部字段 `deletedAlwaysTranslatedUrls`。
+    delete config.deletedAlwaysTranslatedUrls
+    delete config.terms
+    // 我方术语库存于配置内 `termLibraries`；备份里统一走原版 `terms` 字段。
+    delete config.termLibraries
+    const includeTerms = ieExportTerms.checked
+    const terms = includeTerms ? buildTermsBackup(rawConfig) : null
+    if (!includeTerms) {
+      // 不包含术语库时，同时剔除旧的顶层/generalRule 术语字段。
+      delete config.glossaries
+      const rule = config.generalRule as Record<string, unknown> | undefined
+      if (rule && typeof rule === 'object') {
+        config.generalRule = { ...rule, glossaries: [] }
+      }
     }
+    // 项目自有存储键随备份一起保存，导入时校验后写回对应存储键。
+    config.customProviders = stored[STORAGE_KEYS.customProviders] ?? []
+    config.aiCommonSettings = stored[STORAGE_KEYS.aiCommonSettings] ?? {}
+    if (terms) config.terms = terms
+    const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = configFileName(terms !== null)
+    anchor.click()
+    URL.revokeObjectURL(url)
+    setIeStatus('')
+    showOptionsToast('success', t('ui_6ca242c5'))
+  } catch (error) {
+    setIeStatus(`${t('ui_c2cd73be')}: ${importErrorMessage(error)}`, true)
+  } finally {
+    setIeBusy(false)
   }
-  const payload = {
-    format: 'translator-agent-config',
-    version: 1,
-    config,
-    customProviders: stored[STORAGE_KEYS.customProviders] ?? [],
-    aiCommonSettings: stored[STORAGE_KEYS.aiCommonSettings] ?? {},
-  }
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = configFileName()
-  anchor.click()
-  URL.revokeObjectURL(url)
-  // ⚠️ 原版导出行**没有**任何文本框（`options_v2.js` @4182611：行内只有按钮，
-  // 导出走 `Dy.saveAs(...)`）⇒ 不再把文件名写进一个原版没有的输入框。
-  setIeStatus(t('ui_c893536c'))
 }
 
 function readTextFile(file: File): Promise<string> {
@@ -7099,69 +9659,175 @@ function readTextFile(file: File): Promise<string> {
   })
 }
 
-async function importConfig(file: File): Promise<void> {
-  let payload: Record<string, unknown>
-  try {
-    const parsed = JSON.parse(await readTextFile(file)) as unknown
-    if (!parsed || typeof parsed !== 'object') throw new Error('bad_format')
-    payload = parsed as Record<string, unknown>
-    if (!payload.config || typeof payload.config !== 'object') throw new Error('bad_format')
-  } catch {
-    setIeStatus(t('ui_54418891'))
-    return
+/** 原版 `OA(base, incoming, "override")`：按 incoming 的词条覆盖/排序。 */
+function mergeGlossaryPairs(
+  base: readonly GlossaryPair[],
+  incoming: readonly GlossaryPair[],
+): GlossaryPair[] {
+  const incomingByKey = new Map<string, GlossaryPair>()
+  for (const pair of incoming) {
+    if (pair?.k) incomingByKey.set(pair.k, pair)
   }
-  const response = await send({
-    type: 'config:set',
-    payload: { patch: payload.config as Record<string, unknown> },
+  const seen = new Set<string>()
+  const out: GlossaryPair[] = []
+  for (const pair of base) {
+    if (!pair?.k) continue
+    seen.add(pair.k)
+    out.push(incomingByKey.has(pair.k) ? incomingByKey.get(pair.k)! : pair)
+  }
+  for (const [key, pair] of incomingByKey) {
+    if (!seen.has(key)) out.push(pair)
+  }
+  // `glossaryOrder: "override"`：按备份里的词条顺序重排。
+  const order = new Map([...incomingByKey.keys()].map((key, index) => [key, index]))
+  out.sort(
+    (a, b) => (order.get(a.k) ?? incomingByKey.size) - (order.get(b.k) ?? incomingByKey.size),
+  )
+  return out
+}
+
+/** 原版 `uS(terms, …, {glossaryOrder:"override"})`：把备份术语库合并进本地。 */
+async function applyImportedTerms(terms: ImportedTermsBackup): Promise<void> {
+  const response = await send<{ value: Record<string, unknown> }>({
+    type: 'config:get',
+    payload: {},
   })
-  if (!response.ok) {
-    setIeStatus(response.error.message)
-    return
+  if (!response.ok) throw new Error(response.error.message)
+  const current = response.data?.value ?? {}
+  let libraries = readTermLibraries(current).slice()
+  for (const raw of terms.data) {
+    if (!isPlainConfigObject(raw) || typeof raw.id !== 'string' || !raw.id.trim()) continue
+    const incoming = raw as unknown as TermLibrary
+    const index = libraries.findIndex((library) => library.id === incoming.id)
+    if (index >= 0) {
+      const local = libraries[index]
+      libraries[index] = {
+        ...incoming,
+        glossaries: mergeGlossaryPairs(local.glossaries ?? [], incoming.glossaries ?? []),
+        active: local.active !== undefined ? local.active : incoming.active,
+        useTermNameAsDomain:
+          local.useTermNameAsDomain !== undefined
+            ? local.useTermNameAsDomain
+            : incoming.useTermNameAsDomain,
+      }
+    } else {
+      libraries.push({
+        ...incoming,
+        active: incoming.active !== undefined ? incoming.active : true,
+        useTermNameAsDomain:
+          incoming.useTermNameAsDomain !== undefined
+            ? incoming.useTermNameAsDomain
+            : incoming.author !== 'self',
+      })
+    }
   }
-  // ⚠️ 2026-12-07（F-314）：此前这里**直接 `storage.local.set(extras)`，零校验** ——
-  //   导入一份含畸形 `customProviders` 的文件会把**全部 AI 服务配置覆盖成脏数据**，
-  //   下次 `getCustomProviders()` 静默丢弃它们（`parseCustomProviders` 逐条 safeParse，
-  //   失败就跳过）⇒ 用户的 provider 列表**全部消失**，UI 上只显示「导入成功」。
-  //
-  //   实测（真实扩展）：beforeProviders: ["good"] → 导入脏数据后 afterProviders: []。
-  //   ⇒ 先用 `parseCustomProviders` 校验，**任何一条不合法就整体拒绝**，
-  //     并保持原数据不动（宁可导不进来，也不能把已有的弄丢）。
+  libraries = sortTermLibraries(libraries)
+  const defaultLibrary = libraries.find((library) => library.id === DEFAULT_TERM_LIBRARY_ID)
+  const pairs = (defaultLibrary?.glossaries ?? []).map(({ k, v }) => ({ k, v }))
+  const anyActive = libraries.some((library) => library.active === true)
+  const write = await send({
+    type: 'config:set',
+    payload: {
+      patch: {
+        termLibraries: libraries,
+        glossaries: pairs,
+        enableMachineTranslateTerms: anyActive,
+      },
+    },
+  })
+  if (!write.ok) throw new Error(write.error.message)
+}
+
+/** 校验并拆出项目扩展字段（`customProviders` / `aiCommonSettings`）。 */
+function takeImportExtras(settings: Record<string, unknown>): Record<string, unknown> {
   const extras: Record<string, unknown> = {}
-  if (payload.customProviders !== undefined) {
-    const checked = parseCustomProviders(payload.customProviders)
-    if (checked.diagnostics.length > 0) {
-      // 用固定文案 + 第一条原因（原版 `importExport.partialTerms` 也是这种形态：
-      // 「配置已导入，但…：{error}」）。这里**不**用 `ui_24254ee9`
-      // （那是「配置读取异常」），单独说明是导入的自定义提供商不合法。
-      setIeStatus(`${t('ui_54418891')}（自定义提供商：${checked.diagnostics[0]?.message ?? ''}）`)
+  if (Object.prototype.hasOwnProperty.call(settings, 'customProviders')) {
+    const raw = settings.customProviders
+    delete settings.customProviders
+    if (raw !== undefined) {
+      const checked = parseCustomProviders(raw)
+      if (checked.diagnostics.length > 0) {
+        throw new Error(`自定义提供商：${checked.diagnostics[0]?.message ?? ''}`)
+      }
+      extras[STORAGE_KEYS.customProviders] = checked.providers
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(settings, 'aiCommonSettings')) {
+    const raw = settings.aiCommonSettings
+    delete settings.aiCommonSettings
+    if (raw !== undefined) {
+      const checked = aiCommonSettingsSchema.safeParse(raw)
+      if (!checked.success) {
+        throw new Error(`AI 通用设置：${checked.error.issues[0]?.message ?? ''}`)
+      }
+      extras[STORAGE_KEYS.aiCommonSettings] = checked.data
+    }
+  }
+  return extras
+}
+
+function importErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+async function importConfig(file: File): Promise<void> {
+  if (ieBusy) return
+  setIeBusy(true)
+  try {
+    setIeStatus(t('ui_e9c15a32'))
+    const text = await readTextFile(file)
+    // 原版在解析前让出一次绘制（`requestAnimationFrame + setTimeout 0`）。
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    const parsed = parseImportedConfig(text)
+    setIeStatus('')
+    if (!(await confirmDialog(t('ui_c7f3e724'), t('ui_f526c899'), t('ui_3c9e1f58')))) {
       return
     }
-    extras[STORAGE_KEYS.customProviders] = checked.providers
-  }
-  // ⚠️ 2026-12-07（F-315）：与 `customProviders` 同理 —— 导入的 `aiCommonSettings`
-  //   此前**零校验**直接写。虽然 `getAiSettings()` 有 `safeParse` 兜底
-  //   （坏数据只会让 AI 设置回出厂值，不丢其他数据），但**写路径就该严格**：
-  //   校验失败的条目不该进 storage，否则会在下一次读取时静默降级。
-  if (payload.aiCommonSettings !== undefined) {
-    const checked = aiCommonSettingsSchema.safeParse(payload.aiCommonSettings)
-    if (!checked.success) {
-      setIeStatus(`${t('ui_54418891')}（AI 通用设置：${checked.error.issues[0]?.message ?? ''}）`)
-      return
+    const importTerms =
+      parsed.terms && (await confirmDialog(t('ui_162eabb4'), t('ui_f526c899'), t('ui_3c9e1f58')))
+        ? parsed.terms
+        : null
+    setIeStatus(t('ui_1cac8ac7'))
+    const settings = parsed.settings
+    const extras = takeImportExtras(settings)
+    const response = await send({
+      type: 'config:set',
+      payload: { patch: settings, replace: true },
+    })
+    if (!response.ok) throw new Error(response.error.message)
+    if (Object.keys(extras).length > 0) await chrome.storage.local.set(extras)
+    if (importTerms) {
+      try {
+        await applyImportedTerms(importTerms)
+      } catch (error) {
+        setIeStatus(t('ui_374154fb', importErrorMessage(error)), true)
+        await loadGeneral()
+        return
+      }
     }
-    extras[STORAGE_KEYS.aiCommonSettings] = checked.data
+    setIeStatus('')
+    showOptionsToast('success', t(importTerms ? 'ui_425516b3' : 'ui_3fcc5d52'))
+    await loadGeneral()
+  } catch (error) {
+    setIeStatus(`${t('ui_a01a8d53')}: ${importErrorMessage(error)}`, true)
+  } finally {
+    setIeBusy(false)
   }
-  if (Object.keys(extras).length > 0) await chrome.storage.local.set(extras)
-  setIeStatus(t('ui_425516b3'))
-  await loadGeneral()
 }
 
 async function resetConfig(): Promise<void> {
   // 原版 `settingsV2.importExport.resetConfirm`（真机取证：两键对话框）。
   // F-333：此前文案是自创的「确定重置全部设置吗？此操作不可撤销」。
   if (!(await confirmDialog(t('ui_dc9e7309'), t('ui_f526c899'), t('ui_3c9e1f58')))) return
+  setIeBusy(true)
   const response = await send({ type: 'config:reset', payload: {} })
-  setIeStatus(response.ok ? t('ui_0d63452d') : t('ui_e9ddd7c3'))
-  if (!response.ok) return
+  if (!response.ok) {
+    setIeBusy(false)
+    setIeStatus(`${t('ui_be576341')}: ${response.error.message}`, true)
+    return
+  }
+  setIeStatus('')
+  showOptionsToast('success', t('ui_0d63452d'))
   /*
    * ⚠️ 2026-12-08（F-343）：点「确定」后**整页先灰一下再恢复**。
    *
@@ -7209,6 +9875,7 @@ async function resetConfig(): Promise<void> {
     })
   })
   await loadGeneral()
+  setIeBusy(false)
 }
 
 // —— 导入/导出「历史与高级」（原版 `entry.js:119576-119600`）——
@@ -7249,65 +9916,116 @@ function bindDrawer(openId: string, drawerId: string): void {
 async function renderHistoryList(): Promise<void> {
   const box = document.getElementById('ie-history-list')
   if (!box) return
+  const clearDynamic = (): void => {
+    for (const child of [...box.children]) {
+      if (!child.classList.contains('settings-v2-import-export-history-intro')) child.remove()
+    }
+  }
   const response = await send<{ entries: ConfigHistoryEntry[] }>({
     type: 'config-history:list',
     payload: {},
   })
+  clearDynamic()
   if (!response.ok) {
-    box.textContent = t('ui_e9ddd7c3')
+    const p = document.createElement('p')
+    p.className = 'settings-v2-import-export-history-empty'
+    p.textContent = t('ui_e9ddd7c3')
+    box.appendChild(p)
     return
   }
   const entries = response.data.entries
-  box.replaceChildren()
   if (entries.length === 0) {
     const p = document.createElement('p')
-    p.className = 'settings-v2-import-export-note'
+    p.className = 'settings-v2-import-export-history-empty'
     p.textContent = t('ui_bee8e32f')
     box.appendChild(p)
     return
   }
+  const list = document.createElement('ul')
+  list.className = 'settings-v2-import-export-history'
   for (const entry of entries) {
-    const row = document.createElement('div')
-    row.className = 'settings-v2-form-row'
-    const copy = document.createElement('span')
-    copy.className = 'settings-v2-form-copy'
-    const strong = document.createElement('strong')
-    strong.textContent = new Date(entry.createdAt).toLocaleString()
-    const small = document.createElement('small')
-    small.textContent = t(HISTORY_REASON_KEY[entry.reason])
-    copy.append(strong, small)
+    const item = document.createElement('li')
+    const top = document.createElement('div')
+    const timeButton = document.createElement('button')
+    timeButton.type = 'button'
+    timeButton.className =
+      'settings-v2-action settings-v2-action--text settings-v2-action--regular is-link'
+    timeButton.setAttribute('aria-expanded', 'false')
+    timeButton.textContent = entry.updatedAt
+      ? new Date(entry.updatedAt).toLocaleString()
+      : t('ui_53695a85')
+    const actions = document.createElement('span')
     const restore = document.createElement('button')
     restore.type = 'button'
-    restore.className = 'settings-v2-form-action'
+    restore.className = 'settings-v2-action settings-v2-action--neutral settings-v2-action--regular'
     restore.textContent = t('ui_79748ca1')
+    restore.disabled = ieBusy
+    let preview: HTMLElement | null = null
+    timeButton.addEventListener('click', () => {
+      if (preview) {
+        preview.remove()
+        preview = null
+        timeButton.setAttribute('aria-expanded', 'false')
+        return
+      }
+      timeButton.setAttribute('aria-expanded', 'true')
+      preview = document.createElement('pre')
+      preview.dir = 'ltr'
+      const code = document.createElement('code')
+      code.textContent = JSON.stringify(redactSecrets(entry), null, 2)
+      preview.appendChild(code)
+      item.appendChild(preview)
+    })
     restore.addEventListener('click', () => {
-      if (!window.confirm(t('ui_322ddbf5'))) return
+      if (ieBusy) return
       void (async () => {
+        if (!(await confirmDialog(t('ui_322ddbf5'), t('ui_f526c899'), t('ui_3c9e1f58')))) return
+        setIeBusy(true)
         const restored = await send({
           type: 'config-history:restore',
           payload: { id: entry.id },
         })
-        setIeStatus(restored.ok ? t('ui_850c6f9f') : restored.error.message)
+        setIeBusy(false)
         if (restored.ok) {
+          setIeStatus('')
+          showOptionsToast('success', t('ui_3fcc5d52'))
           await loadGeneral()
           await renderHistoryList()
+        } else {
+          setIeStatus(`${t('ui_a01a8d53')}: ${restored.error.message}`, true)
         }
       })()
     })
     const del = document.createElement('button')
     del.type = 'button'
-    del.className = 'settings-v2-form-action'
+    del.className = 'settings-v2-action settings-v2-action--neutral settings-v2-action--regular'
     del.textContent = t('ui_3755f56f')
+    del.disabled = ieBusy || !entry.updatedAt
     del.addEventListener('click', () => {
-      if (!window.confirm(t('ui_7ff71fd8'))) return
+      if (ieBusy || !entry.updatedAt) return
       void (async () => {
-        await send({ type: 'config-history:delete', payload: { id: entry.id } })
+        if (!(await confirmDialog(t('ui_7ff71fd8'), t('ui_f526c899'), t('ui_3c9e1f58')))) return
+        setIeBusy(true)
+        const deleted = await send({
+          type: 'config-history:delete',
+          payload: { id: entry.id },
+        })
+        setIeBusy(false)
+        if (deleted.ok) {
+          setIeStatus('')
+          showOptionsToast('success', t('ui_9ee51fb1'))
+        } else {
+          setIeStatus(`${t('ui_3755f56f')}: ${deleted.error.message}`, true)
+        }
         await renderHistoryList()
       })()
     })
-    row.append(copy, restore, del)
-    box.appendChild(row)
+    actions.append(restore, del)
+    top.append(timeButton, actions)
+    item.appendChild(top)
+    list.appendChild(item)
   }
+  box.appendChild(list)
 }
 
 /** 渲染「当前配置预览」：把合并后的实际配置直接读出来（脱敏）。 */
@@ -7320,25 +10038,21 @@ async function renderConfigPreview(): Promise<void> {
     : response.error.message
 }
 
-/** 去掉 API Key / Token / 密码等敏感字段（原版 `> secretsDefault` 文案）。 */
+/** 去掉 API Key / Token / 密码等敏感字段（原版 `eee()` 的 `••••••••`）。 */
 function redactSecrets(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redactSecrets)
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {}
     for (const [key, inner] of Object.entries(value as Record<string, unknown>)) {
-      out[key] = SECRET_KEY_RE.test(key) ? '[已隐藏]' : redactSecrets(inner)
+      out[key] = SECRET_KEY_RE.test(key) ? '••••••••' : redactSecrets(inner)
     }
     return out
   }
   return value
 }
 
-const SECRET_KEY_RE = /apikey|api_key|token|secret|password/i
-const HISTORY_REASON_KEY: Record<ConfigHistoryEntry['reason'], string> = {
-  reset: 'ui_5999aadf',
-  import: 'ui_4870aa96',
-  restore: 'ui_215b8cbe',
-}
+const SECRET_KEY_RE =
+  /(?:^|[_-])(token|api[_-]?key|secret|password|authorization|credential)s?(?:$|[_-])|(apiKey|accessToken|refreshToken|clientSecret|privateKey)$/i
 
 // —— 关于（原版 options/entry.js:47134 `F_()`）——
 //
@@ -7406,15 +10120,9 @@ function bindAboutCache(): void {
   // 全局总开关（原版 `config.enabled`，`options_v2/entry.js:120098-120101` 在
   // 「关于 › 运行提醒」第一行）。关掉后内容脚本不再初始化翻译
   // （`entry.js:110770`），与「禁用的网站」同类但作用全站。
-  // 「关于 › 运行提醒」三个顶层布尔开关：`enabled` / `isEnableGuideTips` /
-  // `isEnableNotification`。原版 `options_v2/entry.js:120096-120124` 的 `U`
-  // 数组对三者**只做同一件事**——`saveSettings({ [key]: checked })`
-  // （`:120052-120066` 的 `N()`），所以这里也共用一条通道。
+  // 「关于 › 运行提醒」全局总开关：`enabled`。
   const ABOUT_TOP_LEVEL_SWITCHES: Record<string, string> = {
     'ab-enabled': 'enabled',
-    'ab-guide-tips': 'isEnableGuideTips',
-    'ab-notification': 'isEnableNotification',
-    'ab-telemetry': 'telemetry',
   }
   document.addEventListener('change', (event) => {
     const target = event.target
@@ -7572,7 +10280,6 @@ const stylePopovers = {
 }
 const pTermsEnable = el<HTMLInputElement>('p-terms-enable')
 const pTermsSelf = el<HTMLInputElement>('p-terms-self')
-const pTerms = el<HTMLTableSectionElement>('p-terms')
 const pPairs = el<HTMLTextAreaElement>('p-pairs')
 // ⚠️ v0.0.158：原版 v2 的「高级选项」段**没有**「查询当前页面命中的规则」
 //（那是本项目自加的诊断工具，`grep -rn p-rule-query recovery-v1.35.4-unpack/` 零命中）
@@ -7630,6 +10337,23 @@ function themeLabel(theme: string): string {
 }
 
 function renderThemeOptions(): void {
+  const handle = settingsSelectHandleFor(pTheme)
+  if (handle) {
+    // HTML 里 `#p-theme` 是空 select（选项由本函数生成）。包装先于本函数运行时，
+    // 载体还没有 `<option>` ⇒ 必须补 value 载体（不写文本，避免行文本泄漏），
+    // 否则后续 `pTheme.value = storedTheme` 赋值失败（预览主题变成空字符串）。
+    if (pTheme.options.length === 0) {
+      for (const theme of TRANSLATION_THEMES) {
+        const option = document.createElement('option')
+        option.value = theme
+        pTheme.appendChild(option)
+      }
+    }
+    handle.setItems(TRANSLATION_THEMES.map((theme) => ({ value: theme, label: themeLabel(theme) })))
+    handle.setValue(pTheme.value || 'none')
+    updateThemePreview()
+    return
+  }
   pTheme.textContent = ''
   for (const theme of TRANSLATION_THEMES) {
     const option = document.createElement('option')
@@ -7655,7 +10379,7 @@ function renderThemeOptions(): void {
  * `H` = `immersive-translate`）。
  */
 function updateThemePreview(): void {
-  const theme = pTheme.value
+  const theme = pTheme.value || 'none'
   // 复刻真实译文 DOM 的主题类名（content/renderer.ts 的 4 个形态）：
   // 原版主题 CSS 分散在 -translation-theme-X / -block-wrapper-theme-X /
   // -inline-wrapper-theme-X / -translation-theme-X-inner 四类选择器上。
@@ -7663,13 +10387,11 @@ function updateThemePreview(): void {
   // （用户截图「引用样式」）预览无样式变化（假阳性：class 名有、样式没生效）。
   // ⚠️ 2026-11-29（D-033）：「启用译文主题」开关已删（原版 modern 页没有），
   // 主题是否生效**只**由下拉值决定（`none` = 不加主题类）。
-  const enabled = Boolean(theme) && theme !== 'none'
-  pThemePreviewOuter.className = enabled
-    ? themeOuterClasses(theme).join(' ')
-    : 'theme-preview-outer'
-  pThemePreviewInner.className = enabled
-    ? themeInnerClasses(theme).join(' ')
-    : 'theme-preview-inner'
+  // 原版 `ih(theme,false,[],false)` / `oh(theme)` 即使 `theme=none` 也会带
+  // `...-theme-none` 与 block-wrapper/inner 类（真机 iframe bodyHTML 取证）；
+  // 这些 wrapper 类还负责译文块 `margin:8px 0; display:inline-block`（影响预览高度）。
+  pThemePreviewOuter.className = themeOuterClasses(theme).join(' ')
+  pThemePreviewInner.className = themeInnerClasses(theme).join(' ')
   // 字体预览：跟随用户选择的字体（原版 `rh()` 会把字体一并应用到译文）
   pThemePreviewInner.style.fontFamily = currentFont()
   // 原版 `v()`：设置页处于**深色模式**且当前主题有用户自定义 `textColor` 时，
@@ -8187,69 +10909,31 @@ function resetThemeVariables(): void {
   scheduleThemePatternSave()
 }
 
-function renderTermRows(entries: readonly GlossaryEntry[]): void {
-  pTerms.textContent = ''
-  for (const entry of entries) addTermRow(entry)
-  if (entries.length === 0) {
-    const tr = document.createElement('tr')
-    const td = document.createElement('td')
-    td.colSpan = 3
-    td.className = 'empty'
-    td.textContent = t('ui_3c92f787')
-    tr.appendChild(td)
-    pTerms.appendChild(tr)
+/**
+ * 从整包设置读取多术语库。
+ *
+ * - 新配置：直接用 `termLibraries`（不再自动补回 `default` —— 默认库允许删除）；
+ * - 旧配置：用顶层 `glossaries` 合成默认库，`active` 继承
+ *   `enableMachineTranslateTerms`（保持升级前行为）。
+ */
+function readTermLibraries(settings: Record<string, unknown>): TermLibrary[] {
+  if (Array.isArray(settings.termLibraries)) {
+    return settings.termLibraries.filter(
+      (item): item is TermLibrary => !!item && typeof (item as TermLibrary).id === 'string',
+    )
   }
-}
-
-function addTermRow(entry?: GlossaryEntry): void {
-  const placeholder = pTerms.querySelector('.empty')
-  if (placeholder) pTerms.textContent = ''
-
-  const tr = document.createElement('tr')
-  const kTd = document.createElement('td')
-  const kInput = document.createElement('input')
-  kInput.type = 'text'
-  kInput.className = 'model-id t-k'
-  kInput.placeholder = t('ui_4d69dbdf')
-  kInput.setAttribute('aria-label', t('ui_986b4511'))
-  kInput.value = entry?.k ?? ''
-  kTd.appendChild(kInput)
-
-  const vTd = document.createElement('td')
-  const vInput = document.createElement('input')
-  vInput.type = 'text'
-  vInput.className = 'model-id t-v'
-  vInput.placeholder = t('ui_647e0016')
-  vInput.setAttribute('aria-label', t('ui_d8baca08'))
-  vInput.value = entry?.v ?? ''
-  vTd.appendChild(vInput)
-
-  const actionTd = document.createElement('td')
-  const remove = document.createElement('button')
-  remove.type = 'button'
-  remove.className = 'danger small'
-  remove.textContent = t('ui_3755f56f')
-  remove.setAttribute('aria-label', t('ui_668a04c9'))
-  remove.addEventListener('click', () => {
-    tr.remove()
-    if (pTerms.querySelectorAll('tr').length === 0) renderTermRows([])
-  })
-  actionTd.appendChild(remove)
-  tr.append(kTd, vTd, actionTd)
-  pTerms.appendChild(tr)
-}
-
-/** 收集术语行（完全空白行忽略；只填一半的行仍保留，由用户自行修正）。 */
-function collectTerms(): GlossaryEntry[] {
-  const rows = Array.from(pTerms.querySelectorAll('tr')).filter((tr) => !tr.querySelector('.empty'))
-  const out: GlossaryEntry[] = []
-  for (const tr of rows) {
-    const k = (tr.querySelector('.t-k') as HTMLInputElement | null)?.value.trim() ?? ''
-    const v = (tr.querySelector('.t-v') as HTMLInputElement | null)?.value.trim() ?? ''
-    if (!k && !v) continue
-    out.push({ k, v })
-  }
-  return out
+  const legacy = Array.isArray(settings.glossaries) ? settings.glossaries : []
+  const pairs = legacy
+    .filter(
+      (item): item is GlossaryEntry =>
+        !!item &&
+        typeof (item as GlossaryEntry).k === 'string' &&
+        typeof (item as GlossaryEntry).v === 'string',
+    )
+    .map(({ k, v }) => ({ k, v }))
+  const library = createDefaultTermLibrary(pairs)
+  library.active = settings.enableMachineTranslateTerms === true && pairs.length > 0
+  return [library]
 }
 
 function fillPreferences(settings: Record<string, unknown>): void {
@@ -8265,6 +10949,8 @@ function fillPreferences(settings: Record<string, unknown>): void {
   if (pTheme.value === 'none' || storedTheme !== 'none') {
     pTheme.value = storedTheme
   }
+  // 程序化赋值不会触发原生 change ⇒ 同步自绘下拉展示值。
+  settingsSelectHandleFor(pTheme)?.setValue(pTheme.value)
   // ⚠️ 2026-11-29（D-033）：「启用译文主题」开关已删（原版 modern 页没有），
   // 主题回填只剩这一条规则（用户先选了主题、后收到配置 ⇒ 不覆盖用户选择）。
   setupFontPicker({
@@ -8283,8 +10969,12 @@ function fillPreferences(settings: Record<string, unknown>): void {
       : {}
   renderThemeVariableFields()
   updateThemePreview()
-  pTermsEnable.checked = settings.enableMachineTranslateTerms === true
-  pTermsSelf.checked = settings.termsDomainWithSelf === true
+  currentTargetLanguage =
+    typeof settings.targetLanguage === 'string' ? settings.targetLanguage : 'zh-CN'
+  termLibraries = readTermLibraries(settings)
+  pTermsEnable.checked = termLibraries.some((library) => library.active === true)
+  // 原版该行是「高亮显示术语」（`showArticleTerminologyHighlights`，出厂 false）。
+  pTermsSelf.checked = settings.showArticleTerminologyHighlights === true
   // 原版语义是 `!== false`（出厂 true），不是 `=== true`。
   const extraction = document.getElementById('p-terms-extraction') as HTMLInputElement | null
   if (extraction) extraction.checked = settings.enableArticleTerminology !== false
@@ -8294,10 +10984,12 @@ function fillPreferences(settings: Record<string, unknown>): void {
   if (extractionResults) {
     extractionResults.checked = settings.showArticleTerminologyExtractionResults !== false
   }
-  const glossaries = Array.isArray(settings.glossaries)
-    ? (settings.glossaries as GlossaryEntry[])
-    : []
-  renderTermRows(glossaries)
+  articleTerminologyMatches = Array.isArray(settings.articleTerminologyMatches)
+    ? (settings.articleTerminologyMatches as string[]).filter(
+        (value): value is string => typeof value === 'string',
+      )
+    : ['*']
+  renderTermsCatalog()
   const pairs = Array.isArray(settings.translationLanguagePairs)
     ? (settings.translationLanguagePairs as string[])
     : []
@@ -8309,7 +11001,6 @@ async function savePreferences(): Promise<void> {
   const extractionResultsToggle = document.getElementById(
     'p-terms-extraction-results',
   ) as HTMLInputElement | null
-  const terms = collectTerms()
   const pairs = pPairs.value
     .split('\n')
     .map((line) => line.trim())
@@ -8324,18 +11015,15 @@ async function savePreferences(): Promise<void> {
           ...currentGeneralRule,
           // ⚠️ 2026-11-29（D-033）：「启用译文主题」开关已删 ⇒ 主题值直接取下拉。
           translationTheme: pTheme.value,
-          glossaries: terms,
         },
-        glossaries: terms,
         selectTranslationFont: currentFont(),
         translationThemePatterns: themePatterns,
         loadingTheme: pLoading.value,
-        enableMachineTranslateTerms: pTermsEnable.checked,
-        termsDomainWithSelf: pTermsSelf.checked,
         // 原版 `content_main/entry.js:23977-23978` 的两个字段
         // （`!== false` 语义 ⇒ 出厂 true）。
         enableArticleTerminology: extractionToggle?.checked ?? true,
         showArticleTerminologyExtractionResults: extractionResultsToggle?.checked ?? true,
+        showArticleTerminologyHighlights: pTermsSelf.checked,
         translationLanguagePairs: pairs,
       },
     },
@@ -8345,7 +11033,6 @@ async function savePreferences(): Promise<void> {
     currentGeneralRule = {
       ...currentGeneralRule,
       translationTheme: pTheme.value,
-      glossaries: terms,
     }
   }
 }
@@ -8443,6 +11130,15 @@ async function loadCustomProviders(): Promise<void> {
 let loadingSettings = false
 
 function bindEvents(): void {
+  // ── 目录手动刷新（2026-12-13 用户裁决）──
+  // 打开设置页只读缓存、零第三方请求；点「刷新目录」才抓 meta。
+  el<HTMLButtonElement>('ai-builtin-refresh').addEventListener('click', () => {
+    void refreshAiBuiltinCatalog()
+  })
+  el<HTMLButtonElement>('terms-builtin-refresh').addEventListener('click', () => {
+    void refreshTermsBuiltinCatalog()
+  })
+
   // ── 三个 legacy `<select>` 的 change → 保存（v0.0.163）──
   // ⚠️ 真 BUG：现代外壳的「阅读方式」「翻译范围」「原译文排序」是**自绘单选/触发器**，
   //    它们的 onChange 只做「写回 `#s-mode` / `#s-area` 并派发 change」
@@ -8488,7 +11184,7 @@ function bindEvents(): void {
       bModels,
       currentEntry().defaultModels.map((modelId) => ({ modelId })),
     )
-    bStatus.textContent = t('ui_8e755ef4')
+    bModelsHint.textContent = t('ui_8e755ef4')
   })
   el<HTMLButtonElement>('b-add').addEventListener('click', () => addModelRow(bModels))
   bFetch.addEventListener(
@@ -8522,7 +11218,7 @@ function bindEvents(): void {
       if (!validation.ok) return
       // ② 测速（用表单当前值）。
       const serviceId = currentEntry().id
-      const passed = await testService(serviceId, bStatus, undefined, undefined, {
+      const passed = await testBeforeSave(serviceId, bError, {
         ...(currentFormOverride(serviceId) ?? {}),
       })
       if (!passed) return
@@ -8531,6 +11227,8 @@ function bindEvents(): void {
       if (!ok) return
       // 翻译通用设置保存失败 ⇒ 停在此处（不测速，避免「服务可用」盖掉真实错误）
       if (!(await saveAiSettings())) return
+      // 返回主界面后对应行显示统一测速提示
+      await refreshServiceList()
       if (typeof svcEditor.close === 'function') svcEditor.close()
     })()
   })
@@ -8539,14 +11237,17 @@ function bindEvents(): void {
   el<HTMLButtonElement>('svc-test-all').addEventListener('click', () => void testAllServices())
 
   // —— 「翻译规则」分区的表格交互（原版 `lw()` 的工具栏）——
-  // 筛选标签页（全部 / 总是翻译 / 不自动翻译）。
+  // 筛选标签页（全部 / 自动翻译 / 不自动翻译）。
   el<HTMLDivElement>('rules-web-tabs').addEventListener('click', (event) => {
     const button = (event.target as HTMLElement).closest<HTMLElement>('button[data-side]')
     if (!button) return
     rulesWebFilter.side = button.dataset.side ?? 'all'
     for (const b of document.querySelectorAll<HTMLElement>('#rules-web-tabs button')) {
-      b.classList.toggle('is-active', b === button)
+      const active = b === button
+      b.classList.toggle('is-active', active)
+      b.setAttribute('aria-pressed', String(active))
     }
+    clearRuleSelection('rules-web-body')
     renderRulesWebsiteTable()
   })
   el<HTMLDivElement>('rules-lang-tabs').addEventListener('click', (event) => {
@@ -8554,127 +11255,62 @@ function bindEvents(): void {
     if (!button) return
     rulesLangFilter.side = button.dataset.side ?? 'all'
     for (const b of document.querySelectorAll<HTMLElement>('#rules-lang-tabs button')) {
-      b.classList.toggle('is-active', b === button)
+      const active = b === button
+      b.classList.toggle('is-active', active)
+      b.setAttribute('aria-pressed', String(active))
     }
+    clearRuleSelection('rules-lang-body')
     renderRulesLanguageTable()
   })
   // 搜索框。
   el<HTMLInputElement>('rules-web-search').addEventListener('input', (event) => {
     rulesWebFilter.search = (event.target as HTMLInputElement).value
+    clearRuleSelection('rules-web-body')
     renderRulesWebsiteTable()
   })
   el<HTMLInputElement>('rules-lang-search').addEventListener('input', (event) => {
     rulesLangFilter.search = (event.target as HTMLInputElement).value
+    clearRuleSelection('rules-lang-body')
     renderRulesLanguageTable()
   })
   el<HTMLInputElement>('rules-sel-search').addEventListener('input', (event) => {
     rulesSelFilter.search = (event.target as HTMLInputElement).value
+    clearRuleSelection('rules-sel-body')
     renderRulesSelectionTable()
   })
-  // 「添加」：原版是**弹窗输入**（`ao()`），我们用行内提示（已登记的 D-028 系列 UI 差异）。
+  // 「添加」：原版是**行内新建行**（`lw()` 的 `createValue` + `onSave`）。
   el<HTMLButtonElement>('rules-web-add').addEventListener('click', () => {
-    const value = window.prompt(t('ui_4e9c2a71'))
-    if (!value) return
-    const url = value.trim()
-    if (!url) return
-    urlPatternLists = {
-      matches: [...new Set([...urlPatternLists.matches, url])],
-      excludeMatches: urlPatternLists.excludeMatches.filter((v) => v !== url),
-    }
-    void patchConfig({ translationUrlPattern: urlPatternLists })
+    startRuleDraft(
+      'rules-web-body',
+      rulesWebFilter.side === 'excludeMatches' ? 'excludeMatches' : 'matches',
+    )
     renderRulesWebsiteTable()
   })
-  // ⚠️ 原版的「添加」是**内联行**（`lw()` 的 `createValue` + `onSave`），
-  // 值列是语言下拉 ⇒ 只会写入**合法语言码**。
-  // 我们此前用 `window.prompt` 存自由文本 ⇒ 用户输「英语」会存成 `"英语"`，
-  // 而 `matchLanguagePattern()` 拿它跟真实语言码比 ⇒ **永远匹配不上**（死规则）。
-  // ⇒ 改成内联添加行（语言下拉 + 行为下拉 + 保存/取消）。
   el<HTMLButtonElement>('rules-lang-add').addEventListener('click', () => {
-    if (rulesLangDraft) {
-      rulesLangDraft.remove()
-      rulesLangDraft = null
-    }
-    const draft = document.createElement('tr')
-    draft.className = 'settings-v2-rule-row settings-v2-rule-row--draft'
-    const valueCell = document.createElement('td')
-    const select = document.createElement('select')
-    select.className = 'settings-v2-rule-side-select'
-    select.setAttribute('aria-label', t('ui_4d8c2f61'))
-    for (const code of RULE_LANGUAGE_CODES) {
-      const opt = document.createElement('option')
-      opt.value = code
-      opt.textContent = languageName(code, 'zh')
-      select.appendChild(opt)
-    }
-    valueCell.appendChild(select)
-    draft.appendChild(valueCell)
-    const sideCell = document.createElement('td')
-    const sideSelect = document.createElement('select')
-    sideSelect.className = 'settings-v2-rule-side-select'
-    sideSelect.setAttribute('aria-label', t('ui_2f8b6d19'))
-    for (const option of ruleSideOptions(true)) {
-      const opt = document.createElement('option')
-      opt.value = option.value
-      opt.textContent = option.label
-      sideSelect.appendChild(opt)
-    }
-    sideSelect.value = rulesLangFilter.side === 'excludeMatches' ? 'excludeMatches' : 'matches'
-    sideCell.appendChild(sideSelect)
-    draft.appendChild(sideCell)
-    const actionCell = document.createElement('td')
-    const save = document.createElement('button')
-    save.type = 'button'
-    save.className = 'settings-v2-action settings-v2-action--compact'
-    save.textContent = t('ui_4b7c9e62')
-    save.addEventListener('click', () => {
-      const lang = select.value
-      const side = sideSelect.value
-      languagePatternLists = {
-        matches:
-          side === 'matches'
-            ? [...new Set([...languagePatternLists.matches, lang])]
-            : languagePatternLists.matches.filter((v) => v !== lang),
-        excludeMatches:
-          side === 'excludeMatches'
-            ? [...new Set([...languagePatternLists.excludeMatches, lang])]
-            : languagePatternLists.excludeMatches.filter((v) => v !== lang),
-      }
-      void patchConfig({ translationLanguagePattern: languagePatternLists })
-      rulesLangDraft = null
-      renderRulesLanguageTable()
-    })
-    actionCell.appendChild(save)
-    draft.appendChild(actionCell)
-    const body = document.getElementById('rules-lang-body')
-    if (body) body.prepend(draft)
-    rulesLangDraft = draft
+    startRuleDraft(
+      'rules-lang-body',
+      rulesLangFilter.side === 'excludeMatches' ? 'excludeMatches' : 'matches',
+    )
+    renderRulesLanguageTable()
   })
   // ①b 「不使用插件的网址」（原版 `general.disabled-websites`）。
   el<HTMLInputElement>('rules-blocked-search').addEventListener('input', (event) => {
     rulesBlockedFilter.search = (event.target as HTMLInputElement).value
+    clearRuleSelection('rules-blocked-body')
     renderRulesBlockedTable()
   })
   el<HTMLButtonElement>('rules-blocked-add').addEventListener('click', () => {
-    const value = window.prompt(t('ui_6b4e9c27'))
-    if (!value) return
-    const url = value.trim()
-    if (!url) return
-    userBlockUrlsState = [...new Set([...userBlockUrlsState, url])]
-    void patchConfig({ userBlockUrls: userBlockUrlsState })
+    startRuleDraft('rules-blocked-body', '')
     renderRulesBlockedTable()
   })
   // ② 翻译范围网址（原版 `translation-rules.translate-area-websites`）。
   el<HTMLInputElement>('rules-area-search').addEventListener('input', (event) => {
     rulesAreaFilter.search = (event.target as HTMLInputElement).value
+    clearRuleSelection('rules-area-body')
     renderRulesAreaTable()
   })
   el<HTMLButtonElement>('rules-area-add').addEventListener('click', () => {
-    const value = window.prompt(t('ui_5e9c2a73'))
-    if (!value) return
-    const url = value.trim()
-    if (!url) return
-    translationAreaUrls = [...new Set([...translationAreaUrls, url])]
-    void patchConfig({ translationBodyAreaPattern: { matches: translationAreaUrls } })
+    startRuleDraft('rules-area-body', '')
     renderRulesAreaTable()
   })
   // ⑤ 显示模式覆盖的标签页（原版 `KLe()`，`:136317-136334`）。
@@ -8683,44 +11319,26 @@ function bindEvents(): void {
     if (!button) return
     rulesModeTab.mode = button.dataset.mode === 'languages' ? 'languages' : 'urls'
     for (const b of document.querySelectorAll<HTMLElement>('#rules-mode-tabs button')) {
-      b.classList.toggle('is-active', b === button)
+      const active = b === button
+      b.classList.toggle('is-active', active)
+      b.setAttribute('aria-pressed', String(active))
     }
     const webBox = document.getElementById('rules-mode-websites')
     const langBox = document.getElementById('rules-mode-languages')
     if (webBox) webBox.hidden = rulesModeTab.mode !== 'urls'
     if (langBox) langBox.hidden = rulesModeTab.mode !== 'languages'
-  })
-  el<HTMLInputElement>('rules-mode-web-search').addEventListener('input', (event) => {
-    rulesModeWebFilter.search = (event.target as HTMLInputElement).value
-    renderRulesModeWebTable()
-  })
-  el<HTMLInputElement>('rules-mode-lang-search').addEventListener('input', (event) => {
-    rulesModeLangFilter.search = (event.target as HTMLInputElement).value
-    renderRulesModeLangTable()
+    const webAdd = document.getElementById('rules-mode-web-add')
+    const langAdd = document.getElementById('rules-mode-lang-add')
+    if (webAdd) webAdd.hidden = rulesModeTab.mode !== 'urls'
+    if (langAdd) langAdd.hidden = rulesModeTab.mode !== 'languages'
   })
   el<HTMLButtonElement>('rules-mode-web-add').addEventListener('click', () => {
-    const value = window.prompt(t('ui_9c4b7e51'))
-    if (!value) return
-    const url = value.trim()
-    if (!url) return
-    // 原版 `ixt()`：加一侧时从另一侧剔除同一条。
-    modeUrlPattern = {
-      dualMatches: modeUrlPattern.dualMatches.filter((v) => v !== url),
-      translationMatches: [...new Set([...modeUrlPattern.translationMatches, url])],
-    }
-    void patchConfig({ translationModeUrlPattern: modeUrlPattern })
+    startRuleDraft('rules-mode-web-body', '')
     renderRulesModeWebTable()
   })
   el<HTMLButtonElement>('rules-mode-lang-add').addEventListener('click', () => {
-    // 同上：内联语言下拉，避免写出死规则。
-    openLanguageDraft('rules-mode-lang-body', 'translationMatches', (lang) => {
-      modeLanguagePattern = {
-        dualMatches: modeLanguagePattern.dualMatches.filter((v) => v !== lang),
-        translationMatches: [...new Set([...modeLanguagePattern.translationMatches, lang])],
-      }
-      void patchConfig({ translationModeLanguagePattern: modeLanguagePattern })
-      renderRulesModeLangTable()
-    })
+    startRuleDraft('rules-mode-lang-body', '')
+    renderRulesModeLangTable()
   })
   // ⑦ 「始终双语显示」的标签页（原版 `KLe()` 的 `T` 状态）。
   el<HTMLDivElement>('rules-dual-tabs').addEventListener('click', (event) => {
@@ -8728,7 +11346,9 @@ function bindEvents(): void {
     if (!button) return
     rulesDualTab.mode = button.dataset.mode === 'languages' ? 'languages' : 'urls'
     for (const b of document.querySelectorAll<HTMLElement>('#rules-dual-tabs button')) {
-      b.classList.toggle('is-active', b === button)
+      const active = b === button
+      b.classList.toggle('is-active', active)
+      b.setAttribute('aria-pressed', String(active))
     }
     const webBox = document.getElementById('rules-dual-websites')
     const langBox = document.getElementById('rules-dual-languages')
@@ -8737,71 +11357,34 @@ function bindEvents(): void {
   })
   el<HTMLInputElement>('rules-dual-web-search').addEventListener('input', (event) => {
     rulesDualWebFilter.search = (event.target as HTMLInputElement).value
+    clearRuleSelection('rules-dual-web-body')
     renderRulesDualWebTable()
   })
   el<HTMLInputElement>('rules-dual-lang-search').addEventListener('input', (event) => {
     rulesDualLangFilter.search = (event.target as HTMLInputElement).value
+    clearRuleSelection('rules-dual-lang-body')
     renderRulesDualLangTable()
   })
   el<HTMLButtonElement>('rules-dual-web-add').addEventListener('click', () => {
-    const value = window.prompt(t('ui_2a6f8c37'))
-    if (!value) return
-    const url = value.trim()
-    if (!url) return
-    // 原版 `ixt()`：加一侧时从另一侧剔除同一条。
-    modeUrlPattern = {
-      dualMatches: [...new Set([...modeUrlPattern.dualMatches, url])],
-      translationMatches: modeUrlPattern.translationMatches.filter((v) => v !== url),
-    }
-    void patchConfig({ translationModeUrlPattern: modeUrlPattern })
+    startRuleDraft('rules-dual-web-body', '')
     renderRulesDualWebTable()
   })
   el<HTMLButtonElement>('rules-dual-lang-add').addEventListener('click', () => {
-    // 原版 `lw()` 的内联行：值列必须是语言下拉（合法语言码），
-    // 不能用 `window.prompt` 收自由文本（会写出永远匹配不上的死规则）。
-    openLanguageDraft('rules-dual-lang-body', 'dualMatches', (lang) => {
-      modeLanguagePattern = {
-        dualMatches: [...new Set([...modeLanguagePattern.dualMatches, lang])],
-        translationMatches: modeLanguagePattern.translationMatches.filter((v) => v !== lang),
-      }
-      void patchConfig({ translationModeLanguagePattern: modeLanguagePattern })
-      renderRulesDualLangTable()
-    })
+    startRuleDraft('rules-dual-lang-body', '')
+    renderRulesDualLangTable()
   })
   // ⑥ 译文样式适用网址（原版 `translation-rules.theme-websites`）。
   el<HTMLInputElement>('rules-theme-search').addEventListener('input', (event) => {
     rulesThemeFilter.search = (event.target as HTMLInputElement).value
+    clearRuleSelection('rules-theme-body')
     renderRulesThemeTable()
   })
   el<HTMLButtonElement>('rules-theme-add').addEventListener('click', () => {
-    const value = window.prompt(t('ui_6c9d2e47'))
-    if (!value) return
-    const url = value.trim()
-    if (!url) return
-    themeSiteUrls = [...new Set([...themeSiteUrls, url])]
-    void patchConfig({ translationThemePatterns: buildThemePatterns(themeSiteUrls) })
+    startRuleDraft('rules-theme-body', '')
     renderRulesThemeTable()
   })
   el<HTMLButtonElement>('rules-sel-add').addEventListener('click', () => {
-    const value = window.prompt(t('ui_2f7b6c48'))
-    if (!value) return
-    const url = value.trim()
-    if (!url) return
-    selectionBlockedUrls = [...new Set([...selectionBlockedUrls, url])]
-    void patchConfig({
-      generalRule: {
-        ...currentGeneralRule,
-        selectionTranslation: {
-          ...((currentGeneralRule.selectionTranslation as Record<string, unknown> | undefined) ??
-            {}),
-          urlPattern: {
-            ...((currentGeneralRule.selectionTranslation as Record<string, unknown> | undefined)
-              ?.urlPattern as Record<string, unknown> | undefined),
-            excludeMatches: selectionBlockedUrls,
-          },
-        },
-      },
-    })
+    startRuleDraft('rules-sel-body', '')
     renderRulesSelectionTable()
   })
   // 「+ 添加自定义 AI 专家」⇒ 打开专家创建抽屉（原版 `j7e()` 的
@@ -8818,7 +11401,7 @@ function bindEvents(): void {
   //   否则用户刚填的东西不生效（F-327 的口径，目录分支此前漏了）。
   bTest.addEventListener('click', () => {
     const id = currentEntry().id
-    void testService(id, bModelsHint, undefined, undefined, {
+    void testService(id, bTestStatus, undefined, undefined, {
       ...(currentFormOverride(id) ?? {}),
     })
   })
@@ -8837,7 +11420,7 @@ function bindEvents(): void {
       const validation = validateCustomForm()
       if (!validation.ok) return
       const id = validation.providerId
-      await testService(id, cStatus, undefined, undefined, {
+      await testService(id, cTestStatus, undefined, undefined, {
         apiUrl: validation.apiUrl,
         apiProtocol: cProtocol.value,
         ...(cKey.value.trim() ? { apiKey: cKey.value.trim() } : {}),
@@ -8875,7 +11458,7 @@ function bindEvents(): void {
       if (!validation.ok) return
       // ② 测速（用表单当前值；新建态用 providerId 当服务 id）。
       const serviceId = validation.providerId
-      const passed = await testService(serviceId, cStatus, undefined, undefined, {
+      const passed = await testBeforeSave(serviceId, cError, {
         apiUrl: validation.apiUrl,
         apiProtocol: cProtocol.value,
         ...(cKey.value.trim() ? { apiKey: cKey.value.trim() } : {}),
@@ -8888,6 +11471,8 @@ function bindEvents(): void {
       if (!id) return
       // 同上：AI 设置失败时不退出（错误留在弹窗里）。
       if (!(await saveCustomAiSettings(id))) return
+      // 返回主界面后对应行显示统一测速提示
+      renderServiceList(currentTranslationService)
       // 保存成功后关闭弹窗；jsdom 等无 dialog 的环境安全退化（测试桩无 close）。
       if (typeof svcEditor.close === 'function') svcEditor.close()
     })()
@@ -8900,13 +11485,23 @@ function bindEvents(): void {
   // 批量模式切换 ⇒ 切换 recommended / custom 两组提示词（原版 `E7()` 条件分支）。
   aFields.batchMode.addEventListener('change', () => syncBatchGroups(aFields))
   cAiFields.batchMode.addEventListener('change', () => syncBatchGroups(cAiFields))
+  // AI 专家下拉：`more` 是导航项（跳 `#ai`），其余值随保存流程写回 `assistantId`。
+  aFields.assistant.addEventListener('change', () => onAssistantChange(aFields))
+  cAiFields.assistant.addEventListener('change', () => onAssistantChange(cAiFields))
   // ⚠️ 2026-12-05（F-184）：原版 v2 **没有保存按钮**（改即存）⇒ `#save` 已删。
   // 但 `el()` 找不到元素会 throw ⇒ 必须可空；否则 `init()` 从这里整段中断
   // （5 个集成单测因此失败，实测确认）。
   const saveBtn = document.getElementById('save') as HTMLButtonElement | null
   saveBtn?.addEventListener('click', () => void saveGeneral())
   // 原本只在「保存」点击时收集的进阶字段 ⇒ 补 change 监听，实现改即存。
-  for (const node of [adTempDomain, adStartMode, adContextMenu, adBeforeChars, sThemeMode]) {
+  for (const node of [
+    adTempDomain,
+    adStartMode,
+    adContextMenu,
+    adBeforeChars,
+    sThemeMode,
+    sTranslationLineBreak,
+  ]) {
     node?.addEventListener('change', () => void saveGeneral())
   }
   // 原版两个数字设置行（`DK()`）是**即时保存**（`onSave`），不是等「保存」按钮。
@@ -8936,10 +11531,12 @@ function bindEvents(): void {
   document.addEventListener('settings-v2-card-grouped', () => {
     resyncReadingDependents()
     syncLearningModeUi()
+    syncTranslationLineBreakCopy()
   })
   document.addEventListener('imt-refresh-conditional-rows', () => {
     resyncReadingDependents()
     syncLearningModeUi()
+    syncTranslationLineBreakCopy()
   })
   // 原版学习模式 `onChange`：写 `translationTheme` + 刷下拉/预览 + 禁用近似语言项（F-338）。
   sLearningMode.addEventListener('change', () => {
@@ -8950,13 +11547,21 @@ function bindEvents(): void {
   document.getElementById('ie-reset')?.addEventListener('click', () => void resetConfig())
   ieImportFile.addEventListener('change', () => {
     const file = ieImportFile.files?.[0]
-    if (file) void importConfig(file)
+    if (!file) return
+    // 原版在 change 读取后立刻清空 value，保证再次选同一文件仍触发 change。
+    try {
+      ieImportFile.value = ''
+    } catch {
+      // 测试里 files 被定义为只读属性时忽略
+    }
+    void importConfig(file)
   })
   // 原版「选择文件」是独立按钮（`chooseFileAction`），点它触发隐藏的
   // `<input type=file>`（`entry.js:119481-119492` 的 `r.current?.click()`）。
   document.getElementById('ie-import')?.addEventListener('click', () => ieImportFile.click())
   bindDrawer('ie-history', 'ie-history-drawer')
   bindDrawer('ie-preview', 'ie-preview-drawer')
+  bindDrawer('ie-term-history', 'ie-term-history-drawer')
   document.getElementById('ie-history')?.addEventListener('click', () => {
     void renderHistoryList()
   })
@@ -9046,13 +11651,45 @@ function bindEvents(): void {
   document.addEventListener('imt-refresh-conditional-rows', syncAiRefined)
   document.addEventListener('settings-v2-card-grouped', syncAiRefined)
 
-  // 「+ 添加模型提供商」：展开编辑表单（新建走「自定义模型 API」这条路径）
+  // 「+ 添加模型提供商」：展开编辑抽屉，默认停在「第三方模型提供商」页签
+  // （2026-12-16 用户要求：不应默认切到「自定义模型 API」）。
   svcAddButton.addEventListener('click', () => {
     openServiceDialog()
-    activateTab('pane-custom')
+    // 清掉上一次打开免费引擎/其他服务遗留的抽屉外观（data-mode="free" 会把
+    // 页签与目录/自定义面板隐藏，只显示免费引擎面板；头部图标/名称/简介亦然）。
+    delete svcEditor.dataset.mode
+    const addVerify = document.getElementById('svc-editor-verify') as HTMLButtonElement | null
+    if (addVerify) {
+      addVerify.hidden = true
+      addVerify.onclick = null
+    }
+    const addVerifyStatus = document.getElementById('svc-editor-verify-status')
+    if (addVerifyStatus) {
+      addVerifyStatus.textContent = ''
+      addVerifyStatus.classList.remove('error')
+    }
+    const addIcon = document.getElementById('svc-editor-icon') as HTMLImageElement | null
+    if (addIcon) {
+      addIcon.hidden = true
+      addIcon.removeAttribute('src')
+    }
+    const addName = document.getElementById('svc-editor-name')
+    if (addName) addName.textContent = ''
+    const addIntro = document.getElementById('svc-editor-intro')
+    if (addIntro) {
+      addIntro.textContent = ''
+      addIntro.hidden = true
+    }
     resetCustomForm()
-    // 新建 ⇒ 以**全局**设置为起点（此时还没有服务 id）
-    void loadAiSettingsFor(cAiFields, '')
+    activateTab('pane-catalog')
+    const select = el<HTMLSelectElement>('b-provider')
+    // 默认选中目录第一个提供商（若当前值不在目录列表中则回落首个）并渲染其表单。
+    if (select.options.length > 0 && ![...select.options].some((o) => o.value === select.value)) {
+      select.value = select.options[0].value
+    }
+    if (select.options.length > 0) loadBuiltinPanel()
+    // 新建目录提供商配置 ⇒ AI 通用设置以全局设置为起点（尚无服务 id）。
+    void loadAiSettingsFor(aFields, select.value || '')
   })
   // 关闭按钮 + 点遮罩关闭（原版 `Kn()` 的 `.settings-v2-drawer-mask` onClick ⇒ `R("overlay")`）。
   // `closedby=any` 在支持的浏览器自动处理；这里给关闭按钮兜底，
@@ -9109,7 +11746,6 @@ function bindEvents(): void {
   // 逐控件自动保存（原版 `entry.js:132638-132900`：每个开关/输入 onChange 即
   // `saveSettings`）。`p-terms-add` 加行、两个开关、语言对文本域都会触发。
   for (const id of [
-    'p-terms-enable',
     'p-terms-self',
     'p-terms-extraction',
     'p-terms-extraction-results',
@@ -9119,21 +11755,73 @@ function bindEvents(): void {
   ]) {
     document.getElementById(id)?.addEventListener('change', () => void savePreferences())
   }
-  // 术语行是动态生成的 `<input class="t-k / t-v">` ⇒ 用事件委托（原版同样在
-  // 每次编辑后写配置，`options_v2/entry.js:132638-132900`）。
-  pTerms.addEventListener('change', (event) => {
-    if (event.target instanceof HTMLInputElement && /\bt-[kv]\b/.test(event.target.className)) {
-      void savePreferences()
-    }
+  // 隐藏的历史总开关（配置保真）：映到「默认术语库」的启用状态。
+  document.getElementById('p-terms-enable')?.addEventListener('change', () => {
+    const toggle = document.getElementById('p-terms-enable') as HTMLInputElement | null
+    const library = termLibraries.find((item) => item.id === DEFAULT_TERM_LIBRARY_ID)
+    if (!library || !toggle) return
+    library.active = toggle.checked
+    library.lastUserOpTime = Date.now()
+    void persistTermLibraries().then(() => renderTermsCatalog())
   })
+  // 「+ 新建术语库」打开编辑抽屉（原版 `settingsV2.terms.manageCustom`）。
   document.getElementById('p-terms-add')?.addEventListener('click', () => {
-    addTermRow()
-    void savePreferences()
+    void openTermEditor(null)
+  })
+  document.getElementById('term-editor-save')?.addEventListener('click', () => {
+    void saveTermEditor()
+  })
+  document.getElementById('term-editor-close')?.addEventListener('click', () => closeTermEditor())
+  document.getElementById('term-editor-mask')?.addEventListener('click', () => closeTermEditor())
+  document.getElementById('term-editor-delete')?.addEventListener('click', () => {
+    void deleteTermEditorLibrary()
+  })
+  // 原版把「删除术语库 / 保存」放在**正文顶部右侧**（header 只有标题 + 关闭）。
+  // 静态 HTML 里两个按钮先放在 header，初始化时搬进正文的常驻动作行，
+  // 这样 `mountTermEditorBody()` 每次只重建 `.term-editor-content`，按钮不丢。
+  const termEditorBodyHost = document.getElementById('term-editor-body')
+  if (termEditorBodyHost) {
+    const actionsRow = document.createElement('div')
+    actionsRow.className = 'settings-v2-terms-detail-actions'
+    for (const id of ['term-editor-delete', 'term-editor-save']) {
+      const button = document.getElementById(id)
+      if (button) actionsRow.appendChild(button)
+    }
+    termEditorBodyHost.appendChild(actionsRow)
+  }
+  document
+    .getElementById('p-terms-extraction-sites')
+    ?.addEventListener('click', () => openExtractionSitesDialog())
+  document
+    .getElementById('extraction-sites-close')
+    ?.addEventListener('click', () => closeExtractionSitesDialog())
+  document
+    .getElementById('extraction-sites-mask')
+    ?.addEventListener('click', () => closeExtractionSitesDialog())
+  const extractionSitesDialog = document.getElementById(
+    'extraction-sites-dialog',
+  ) as HTMLDialogElement | null
+  extractionSitesDialog?.addEventListener('cancel', (event) => {
+    event.preventDefault()
+    closeExtractionSitesDialog()
+  })
+  const termEditorDialog = document.getElementById('term-editor') as HTMLDialogElement | null
+  termEditorDialog?.addEventListener('cancel', (event) => {
+    event.preventDefault()
+    closeTermEditor()
   })
   // v0.0.82：划词翻译 / 鼠标悬停翻译的配置保存。
   // F-151：原版划词页逐控件自动保存（`entry.js:126279` 附近的 `saveSettings`），
   //   没有保存按钮 ⇒ 与悬停页同处置：绑定改可选 + 给控件挂 change 自动保存。
-  for (const id of ['sel-trigger', 'sel-service', 'sel-auto-read', 'sel-same-lang']) {
+  for (const id of [
+    'sel-enable',
+    'sel-trigger',
+    'sel-icon-mode',
+    'sel-icon-style',
+    'sel-service',
+    'sel-auto-read',
+    'sel-same-lang',
+  ]) {
     document.getElementById(id)?.addEventListener('change', () => void saveSelectionSettings())
   }
   // ⚠️ F-155：可见开关是 `#sel-same-lang-switch`（原版是 switch 不是下拉），
@@ -9169,24 +11857,91 @@ function bindEvents(): void {
   //   此前**没有绑定 change** —— 选了新按键后既不回写 `mh-trigger` 也不保存。
   //   原版这一行的 `tn.onChange` 是 `R("hover-trigger", …)`，与悬停页同一字段
   //   ⇒ 这里改 `mh-trigger` 再走同一条 `saveMouseHoverSettings()`。
+  /**
+   * 触发键选择（悬停页与快捷键页共用）：对齐原版 `nv()` / 自定义快捷键 `(b || h)` 行为：
+   * - 选 `Other` ⇒ 只进入编辑态（不保存、摘要不变），输入框按当前自定义键回填；
+   * - 选 `Off` ⇒ 关闭（写 Off、保留 preferenceKey），显示回落到 preferenceKey；
+   * - 其它键 ⇒ 立即保存并记住为 preferenceKey。
+   */
+  const applyMouseHoverTriggerPick = (picked: string, select: HTMLSelectElement | null): void => {
+    if (picked === 'Other' || picked === 'OtherCustom') {
+      mhCustomEditing = true
+      mhCustomKey.value = isMhCustomHoldKey(mhDisplayedKey) ? mhDisplayedKey : ''
+      mhTrigger.value = 'Other'
+      syncMouseHoverRows()
+      return
+    }
+    mhCustomEditing = false
+    mhCustomKey.value = ''
+    if (picked === 'Off') {
+      mhHoldKeyEnabled = false
+      mhDisplayedKey = mhPreferenceKey || 'Ctrl'
+    } else {
+      mhHoldKeyEnabled = true
+      mhDisplayedKey = picked
+      mhPreferenceKey = picked
+    }
+    // 悬停页回落到 displayedKey；快捷键页显示字段原值（Off 时显示「不做任何事情」）。
+    if (select?.id === 'mh-trigger-shortcut') {
+      select.value = mhHoldKeyEnabled ? mhSelectValue(mhDisplayedKey) : 'Off'
+    }
+    mhTrigger.value = mhSelectValue(mhDisplayedKey)
+    const nextHoldKey = mhHoldKeyEnabled ? mhDisplayedKey : 'Off'
+    const hoverShortcutSelect = document.getElementById(
+      'mh-trigger-shortcut',
+    ) as HTMLSelectElement | null
+    if (hoverShortcutSelect) applyShortcutHoverSelect(hoverShortcutSelect, nextHoldKey)
+    syncMouseHoverRows()
+    void saveMouseHoverSettings(nextHoldKey)
+  }
   document.getElementById('mh-trigger-shortcut')?.addEventListener('change', (event) => {
-    const picked = (event.target as HTMLSelectElement | null)?.value
-    if (picked !== undefined) mhTrigger.value = picked
-    void saveMouseHoverSettings()
+    const select = event.target as HTMLSelectElement | null
+    if (!select) return
+    applyMouseHoverTriggerPick(select.value, select)
   })
-  for (const id of ['mh-trigger', 'mh-effect', 'mh-delay', 'mh-custom-key', 'mh-service']) {
+  mhTrigger.addEventListener('change', () => {
+    applyMouseHoverTriggerPick(mhTrigger.value, mhTrigger)
+  })
+  for (const id of ['mh-effect', 'mh-service']) {
     document.getElementById(id)?.addEventListener('change', () => void saveMouseHoverSettings())
   }
   document.getElementById('mh-save')?.addEventListener('click', () => void saveMouseHoverSettings())
+  // 原版 `<Cxt>` 延迟输入：文本型数字框 + ms 单位；blur/Enter 提交，非法输入不落盘。
+  mhDelay.addEventListener('change', () => commitMouseHoverDelay())
+  mhDelay.addEventListener('blur', () => commitMouseHoverDelay())
+  mhDelay.addEventListener('keydown', (event) => {
+    if ((event as KeyboardEvent).key === 'Enter') {
+      event.preventDefault()
+      mhDelay.blur()
+    }
+  })
+  // 自定义快捷键块（原版 `entry.js:138470-138510`：保存/取消按钮，不是即时保存）。
+  mhCustomKey.addEventListener('input', () => syncMouseHoverRows())
+  mhCustomSave?.addEventListener('click', () => {
+    const custom = mhCustomKey.value.trim()
+    if (!custom) return
+    mhCustomEditing = false
+    mhHoldKeyEnabled = true
+    mhPreferenceKey = custom
+    mhDisplayedKey = custom
+    mhTrigger.value = 'Other'
+    const hoverShortcutSelect = document.getElementById(
+      'mh-trigger-shortcut',
+    ) as HTMLSelectElement | null
+    if (hoverShortcutSelect) applyShortcutHoverSelect(hoverShortcutSelect, custom)
+    syncMouseHoverRows()
+    void saveMouseHoverSettings(custom)
+  })
+  mhCustomCancel?.addEventListener('click', () => {
+    mhCustomEditing = false
+    mhCustomKey.value = isMhCustomHoldKey(mhDisplayedKey) ? mhDisplayedKey : ''
+    mhTrigger.value = mhSelectValue(mhDisplayedKey)
+    syncMouseHoverRows()
+  })
   el<HTMLSelectElement>('sel-trigger').addEventListener('change', () => syncSelectionTriggerRows())
   // 启用开关变了 ⇒ 四张后续卡的禁用态跟着变（原版 `:126273` 的 `is-disabled`）。
   el<HTMLInputElement>('sel-enable').addEventListener('change', () => syncSelectionTriggerRows())
-  // 悬停翻译的触发键变了 ⇒ 条件显示的行跟着变（原版 options_v2/entry.js:138479）。
-  el<HTMLSelectElement>('mh-trigger').addEventListener('change', () => {
-    // 选了具体按键 ⇒ 启用；选 Off ⇒ 关闭。同步状态后再重算禁用态。
-    mhHoldKeyEnabled = mhTrigger.value !== 'Off'
-    syncMouseHoverRows()
-  })
+
   // F-150：enable 开关（原版 `entry.js:138434`）与触发键是同一状态的两种视图：
   //   开 ⇒ 触发键设为「上次记住的键」（`mouseHoverPreferenceKey`，缺省 Ctrl），
   //   关 ⇒ 触发键设 `"Off"`（原版 `I8e()`，`:138404`）。
@@ -9195,16 +11950,19 @@ function bindEvents(): void {
     // ⚠️ 2026-12-09（F-345）：必须先更新 `mhHoldKeyEnabled`，否则
     //   `syncMouseHoverRows()` 会用旧状态把开关 checkbox 拨回去（实测点不动）。
     mhHoldKeyEnabled = on
-    if (on) {
-      mhTrigger.value = mhPreferenceKey || 'Ctrl'
-    }
+    mhCustomEditing = false
+    // 原版 `k8e()`：无论开关开/关，显示都回到 preferenceKey（自定义偏好则显示自定义行）。
+    mhDisplayedKey = mhPreferenceKey || 'Ctrl'
+    mhCustomKey.value = isMhCustomHoldKey(mhDisplayedKey) ? mhDisplayedKey : ''
+    mhTrigger.value = mhSelectValue(mhDisplayedKey)
+    const nextHoldKey = on ? mhPreferenceKey || 'Ctrl' : 'Off'
+    const hoverShortcutSelect = document.getElementById(
+      'mh-trigger-shortcut',
+    ) as HTMLSelectElement | null
+    if (hoverShortcutSelect) applyShortcutHoverSelect(hoverShortcutSelect, nextHoldKey)
     syncMouseHoverRows()
     // 原版 `I8e(config, on)` 立即写回 `mouseHoverHoldKey`（开=上次按键 / 关=Off）。
-    // ⚠️ 关时显式写 `Off`，但**显示**要回到 preferenceKey（原版 `k8e` 的
-    //   `displayedKey = enabled ? activeKey : preferenceKey`）⇒ 用 `mhExplicitPick`
-    //   把「写入值」与「显示值」分开。
-    if (!on) mhExplicitPick = 'Off'
-    void saveMouseHoverSettings()
+    void saveMouseHoverSettings(nextHoldKey)
   })
   // modern 外壳转换行后派发 ⇒ 重新同步条件显示行。
   document.addEventListener('imt-refresh-conditional-rows', () => {
@@ -9583,7 +12341,9 @@ function applyHashRoute(): boolean {
       ? (location.hash.slice(1) as OptionSection)
       : 'general'
   const targetId = OPTION_SECTIONS[key] ?? 'general'
-  const target = document.getElementById(targetId)
+  const target =
+    document.getElementById(`mt-${targetId}`) ??
+    document.querySelector<HTMLElement>(`section[data-section="${targetId}"]`)
   if (!target) return false
 
   const scrollToTop = (top: number): void => {
@@ -9667,10 +12427,31 @@ function setupNav(): void {
     for (const link of links) link.classList.toggle('active', link.dataset.nav === id)
   }
 
+  /** 导航 data-nav（原版路由名）→ 我方带 `mt-` 前缀的分区元素。 */
+  const sectionTarget = (navId: string): HTMLElement | null => {
+    const mapped =
+      navId === 'selection-translation'
+        ? 'selection_translation'
+        : navId === 'translation-rules'
+          ? 'rules'
+          : navId
+    return (
+      document.getElementById(`mt-${mapped}`) ??
+      document.querySelector<HTMLElement>(`section[data-section="${mapped}"]`)
+    )
+  }
+  /** 我方分区 id 反查回原版导航 data-nav。 */
+  const navIdOfSection = (sectionId: string): string => {
+    const stripped = sectionId.replace(/^mt-/, '')
+    if (stripped === 'selection_translation') return 'selection-translation'
+    if (stripped === 'rules') return 'translation-rules'
+    return stripped
+  }
+
   for (const link of links) {
     link.addEventListener('click', (event) => {
       event.preventDefault()
-      const target = document.getElementById(link.dataset.nav ?? '')
+      const target = sectionTarget(link.dataset.nav ?? '')
       if (!target) return
       setActive(link.dataset.nav ?? '')
       suppressUntil = Date.now() + 800
@@ -9699,13 +12480,13 @@ function setupNav(): void {
         const top = Math.abs(entry.boundingClientRect.top - 76)
         if (!best || top < best.top) best = { id: entry.target.id, top }
       }
-      if (best) setActive(best.id)
+      if (best) setActive(navIdOfSection(best.id))
     },
     // 上边界贴顶栏下方 ⇒ 只有进入这一带的分区才算「当前」
     { rootMargin: '-76px 0px -70% 0px', threshold: 0 },
   )
   for (const link of links) {
-    const target = document.getElementById(link.dataset.nav ?? '')
+    const target = sectionTarget(link.dataset.nav ?? '')
     if (target) observer.observe(target)
   }
 
@@ -9737,6 +12518,7 @@ async function init(): Promise<void> {
   setupModelPicker()
   setupNav()
   renderAppVersion()
+  setupShortcutInteractions()
   fillShortcuts()
   fillAbout()
   bindAboutCache()
@@ -9749,18 +12531,13 @@ async function init(): Promise<void> {
   loadBuiltinPanel()
   await loadCustomProviders()
   await loadAiSettings()
-  // 远端目录（AI 专家 / 术语库）：先读缓存立即渲染，再并发刷新
   // 已安装专家（`aiAssistants` / `aiAssistantIds`）先读，目录渲染时才知道
   // 哪些行显示「卸载」（原版 `G = new Set(...)` 同样在渲染前算好）。
   await loadInstalledAssistants()
   bindAssistantDetail()
-  // 远端目录（AI 专家 / 术语库）：先读缓存立即渲染，再并发刷新
-  // （原版 `U7()`，`entry.js:129247-129275`）。放在最后是为了不阻塞首屏。
+  // 2026-12-13 用户裁决：目录改为「仅缓存 + 手动刷新」⇒ 这里只读缓存，
+  // 不发任何网络请求；用户在分组里点「刷新目录」才抓 meta / 补齐预装专家。
   loadAiBuiltinCatalog()
-  renderAiBuiltinExperts()
-  // 启动对账：补齐出厂预装 id（`aiAssistantIds`）里未安装的专家
-  // （原版 `cqe()` / `uqe()`）。放最后、不阻塞首屏；失败静默跳过。
-  void reconcilePreinstalledAssistants().then(() => renderAiBuiltinExperts())
   loadTermsCatalog()
 }
 

@@ -8,7 +8,8 @@
  *
  * 本文件钉两个最容易错的东西：
  * 1. **语言回退链**：`i18n[lang] → item.name → item.id`（三级，缺一不可）
- * 2. **loadCatalog 的时序**：缓存先回调、远端再覆盖；**刷新失败但有缓存时不调 onError**
+ * 2. **目录策略**：`loadCachedCatalog` 只读缓存、零请求；
+ *    `refreshCatalog` 手动刷新成功写缓存、失败不覆盖旧缓存（2026-12-13 用户裁决）。
  */
 
 import assert from 'node:assert/strict'
@@ -17,8 +18,11 @@ import { afterEach, beforeEach, describe, it } from 'node:test'
 import {
   CATALOG_BASE_URL,
   CATALOG_STORAGE_KEYS,
-  loadCatalog,
+  loadCachedCatalog,
+  mergeAiCatalog,
+  refreshCatalog,
   resolveCatalogText,
+  termGlossaryUrls,
   type CatalogItem,
 } from '../../src/ui/options/catalog-source.ts'
 
@@ -112,69 +116,122 @@ describe('resolveCatalogText（原版 hK() @128375）', () => {
   })
 })
 
-describe('loadCatalog（原版 U7() @129247 的时序）', () => {
-  it('无缓存 + 刷新成功 ⇒ 只调 onRefresh，并写入缓存', async () => {
-    fetchImpl = async () => ({ plugins: { a: { id: 'a', name: 'A' } } })
-    const calls: string[] = []
-    await loadCatalog('ai-assistants', {
-      onCache: () => calls.push('cache'),
-      onRefresh: () => calls.push('refresh'),
-      onError: () => calls.push('error'),
-    })
-    assert.deepEqual(calls, ['refresh'], `无缓存时不应调 onCache，实际 ${calls.join(',')}`)
-    assert.ok(store[CATALOG_STORAGE_KEYS['ai-assistants']], '应写入缓存')
-  })
-
-  it('有缓存 + 刷新成功 ⇒ 先 onCache 再 onRefresh', async () => {
+describe('loadCachedCatalog（打开设置页只读缓存 · 零第三方请求）', () => {
+  it('有缓存 ⇒ 返回条目且**不发任何请求**', async () => {
     store[CATALOG_STORAGE_KEYS['ai-assistants']] = {
       version: 1,
       source: AI_SOURCE,
       items: [{ id: 'old', name: 'Old' }],
       updatedAt: 0,
     }
-    fetchImpl = async () => ({ plugins: { b: { id: 'b', name: 'B' } } })
-    const calls: string[] = []
-    await loadCatalog('ai-assistants', {
-      onCache: () => calls.push('cache'),
-      onRefresh: () => calls.push('refresh'),
-      onError: () => calls.push('error'),
-    })
-    assert.deepEqual(calls, ['cache', 'refresh'], `时序应与原版一致，实际 ${calls.join(',')}`)
+    const items = await loadCachedCatalog('ai-assistants')
+    assert.deepEqual(items, [{ id: 'old', name: 'Old' }])
+    assert.deepEqual(fetchCalls, [], '打开设置页不应发网络请求')
   })
 
-  it('有缓存 + 刷新失败 ⇒ **不调 onError**（沿用缓存）', async () => {
+  it('无缓存 ⇒ 返回 null，仍不发请求', async () => {
+    const items = await loadCachedCatalog('terms')
+    assert.equal(items, null)
+    assert.deepEqual(fetchCalls, [])
+  })
+
+  it('缓存来源不匹配 ⇒ 视为无缓存（parseCache 校验）', async () => {
     store[CATALOG_STORAGE_KEYS['ai-assistants']] = {
+      version: 1,
+      source: 'https://example.com/other.json',
+      items: [{ id: 'x' }],
+      updatedAt: 0,
+    }
+    const items = await loadCachedCatalog('ai-assistants')
+    assert.equal(items, null)
+  })
+})
+
+describe('refreshCatalog（手动刷新）', () => {
+  it('成功 ⇒ 返回新条目并写入缓存', async () => {
+    fetchImpl = async () => ({ plugins: { a: { id: 'a', name: 'A' } } })
+    const items = await refreshCatalog('ai-assistants')
+    assert.equal(items?.[0]?.id, 'a')
+    assert.ok(store[CATALOG_STORAGE_KEYS['ai-assistants']], '应写入缓存')
+    assert.deepEqual(fetchCalls, [AI_SOURCE])
+  })
+
+  it('失败 ⇒ 返回 null，且**不覆盖旧缓存**', async () => {
+    const old = {
       version: 1,
       source: AI_SOURCE,
       items: [{ id: 'old' }],
       updatedAt: 0,
     }
+    store[CATALOG_STORAGE_KEYS['ai-assistants']] = old
     fetchImpl = async () => null // 500
-    const calls: string[] = []
-    await loadCatalog('ai-assistants', {
-      onCache: () => calls.push('cache'),
-      onRefresh: () => calls.push('refresh'),
-      onError: () => calls.push('error'),
-    })
-    assert.deepEqual(calls, ['cache'], `有缓存时刷新失败不应报错，实际 ${calls.join(',')}`)
+    const items = await refreshCatalog('ai-assistants')
+    assert.equal(items, null)
+    assert.deepEqual(store[CATALOG_STORAGE_KEYS['ai-assistants']], old)
   })
 
-  it('无缓存 + 刷新失败 ⇒ 调 onError', async () => {
-    fetchImpl = async () => null
-    const calls: string[] = []
-    await loadCatalog('terms', {
-      onRefresh: () => calls.push('refresh'),
-      onError: () => calls.push('error'),
-    })
-    assert.deepEqual(calls, ['error'])
+  it('术语库是顶层数组 ⇒ 也能归一化并缓存', async () => {
+    fetchImpl = async () => [{ id: 't', name: 'T' }]
+    const items = await refreshCatalog('terms')
+    assert.equal(items?.[0]?.id, 't')
+    assert.ok(store[CATALOG_STORAGE_KEYS.terms])
+  })
+})
+
+describe('mergeAiCatalog（原版 ew()：已安装优先 + priority 升序）', () => {
+  it('已安装优先，其次 priority；已安装但不在目录也保留；自定义不补', () => {
+    const catalog: CatalogItem[] = [
+      { id: 'a', priority: 10 },
+      { id: 'b', priority: 20 },
+      { id: 'c', priority: 30 },
+    ]
+    const installed = [
+      { id: 'b', priority: 20 },
+      { id: 'd', priority: 5 },
+      { id: 'e', priority: 1, custom: true },
+    ]
+    assert.deepEqual(
+      mergeAiCatalog(catalog, installed).map((item) => item.id),
+      ['d', 'b', 'a', 'c'],
+    )
   })
 
-  it('isCurrent() 在缓存阶段返回 false ⇒ 整体中止（不抓取）', async () => {
-    await loadCatalog('ai-assistants', {
-      onRefresh: () => assert.fail('不应刷新'),
-      onError: () => assert.fail('不应报错'),
-      isCurrent: () => false,
-    })
-    assert.deepEqual(fetchCalls, [], '中止后不应发请求')
+  it('目录条目被已安装对象替换（用安装侧 priority 排序）', () => {
+    const catalog: CatalogItem[] = [{ id: 'a', priority: 99 }]
+    const installed = [{ id: 'a', priority: 1, name: 'Installed A' }]
+    const merged = mergeAiCatalog(catalog, installed)
+    assert.equal(merged.length, 1)
+    assert.equal(merged[0]?.name, 'Installed A')
+  })
+})
+
+describe('termGlossaryUrls（原版 SCe()）', () => {
+  it('auto 词表 ⇒ <id>.csv；按目标语言 ⇒ <id>_<lang>.csv；不兼容 ⇒ 空', () => {
+    assert.deepEqual(
+      termGlossaryUrls(
+        { id: 'access-control', langs: ['auto'], langsHash: { auto: 'h' } },
+        'zh-CN',
+      ),
+      [
+        {
+          url: 'https://assets.immersivetranslate.cn/static/terms/glossaries/access-control.csv?hash=h',
+          lang: 'auto',
+        },
+      ],
+    )
+    assert.deepEqual(
+      termGlossaryUrls({ id: 'twitter', langs: ['zh-CN'], langsHash: { 'zh-CN': 'x' } }, 'zh-CN'),
+      [
+        {
+          url: 'https://assets.immersivetranslate.cn/static/terms/glossaries/twitter_zh-CN.csv?hash=x',
+          lang: 'zh-CN',
+        },
+      ],
+    )
+    assert.deepEqual(
+      termGlossaryUrls({ id: 'twitter', langs: ['zh-TW'] }, 'zh-CN'),
+      [],
+      '目标语言不在 langs 里 ⇒ 该行本不该出现（ZSt 已过滤）',
+    )
   })
 })

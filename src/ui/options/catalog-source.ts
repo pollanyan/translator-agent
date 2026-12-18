@@ -10,14 +10,15 @@
  *     terms: 'settingsV2RemoteTermsCatalogV1' }`，值形如
  *     `{ version: 1, source: <url>, items: [...], updatedAt: <ms> }`，
  *     `GSt()`（`entry.js:129196-129210`）用它校验版本/来源/结构。
- *   - 抓取编排 `U7()`（`entry.js:129247-129275`）：**先读缓存立即渲染**，
- *     再并发刷新；刷新失败时若已有缓存则不报错（`onError` 只在无缓存时触发）。
+ *   - 抓取编排：原版 `U7()`（`entry.js:129247-129275`）是「先读缓存立即渲染，
+ *     再并发刷新」。本项目按 2026-12-13 用户裁决改为「**仅缓存 + 手动刷新**」：
+ *     打开设置页只读缓存（零第三方请求）；点「刷新目录」才抓远端；失败保留旧缓存。
  *   - 语言回退 `hK()`（`entry.js:128375-128381`）：
  *     `e.i18n?.[lang]?.name || e.name || e.id`，描述同理，缺省为空串。
  *
  * ⚠️ 与 ALIGNMENT D-* 的关系：原版把这些条目当作远端资产（含官方品牌名与头像），
- * 本模块**不打包任何条目数据**，只在运行时按原版 URL 抓取；离线或服务不可用
- * 时走原版同款降级（显示本机已安装条目 + `catalogFallback` 提示）。
+ * 本模块**不打包任何条目数据**，只在用户手动刷新时按原版 URL 抓取；离线或
+ * 服务不可用时走降级（显示本机缓存 + `catalogFallback` 提示）。
  */
 
 /** 目录种类。对应原版 `N7e` 的两个 key。 */
@@ -170,41 +171,101 @@ async function fetchCatalog(kind: CatalogKind): Promise<CatalogItem[] | null> {
   }
 }
 
-/** 目录加载结果。`items` 为 `null` 表示**既无缓存也无远端**（原版 `onError`）。 */
-export interface CatalogLoadResult {
-  items: CatalogItem[] | null
-  /** 是否来自缓存（用于决定是否还显示 loading）。 */
-  fromCache: boolean
+/**
+ * 已安装条目（只取排序需要的字段）。`AiAssistant` 结构上可直接传入。
+ */
+export interface InstalledCatalogEntry {
+  id: string
+  custom?: boolean | null
+  priority?: number | null
 }
 
 /**
- * 读缓存 → 立即回调 → 再刷新。
- *
- * 与原始 `U7()`（`entry.js:129247-129275`）同序：
- * 缓存先到就先渲染（`onCache`），远端刷新到了再覆盖（`onRefresh`）；
- * 刷新失败且**已有缓存**时不回调 `onError`。
+ * AI 专家排序，照原版 `ew()`（`options_v2/entry.js:128486` 附近）：
+ * 目录条目 ∪ 已安装专家；**已安装优先**，其余按 `priority` 升序；
+ * 已安装但不在目录里的条目也要保留。
  */
-export async function loadCatalog(
-  kind: CatalogKind,
-  handlers: {
-    onCache?: (items: CatalogItem[]) => void
-    onRefresh: (items: CatalogItem[]) => void
-    onError: () => void
-    isCurrent?: () => boolean
-  },
-): Promise<void> {
-  const cached = await readCache(kind)
-  if (handlers.isCurrent && !handlers.isCurrent()) return
-  if (cached) handlers.onCache?.(cached)
-
-  const fresh = await fetchCatalog(kind)
-  if (handlers.isCurrent && !handlers.isCurrent()) return
-  if (!fresh) {
-    if (!cached) handlers.onError()
-    return
+export function mergeAiCatalog(
+  catalog: readonly CatalogItem[],
+  installed: readonly InstalledCatalogEntry[],
+): CatalogItem[] {
+  const installedById = new Map(installed.map((assistant) => [assistant.id, assistant]))
+  const merged = new Map<string, CatalogItem>()
+  for (const item of catalog) {
+    if (!item?.id) continue
+    merged.set(item.id, (installedById.get(item.id) as unknown as CatalogItem) ?? item)
   }
-  handlers.onRefresh(fresh)
+  for (const assistant of installed) {
+    if (assistant?.id && !assistant.custom) {
+      merged.set(assistant.id, assistant as unknown as CatalogItem)
+    }
+  }
+  return [...merged.values()].sort(
+    (a, b) =>
+      Number(installedById.has(b.id)) - Number(installedById.has(a.id)) ||
+      (a.priority ?? 0) - (b.priority ?? 0),
+  )
+}
+
+/**
+ * 内置术语库的 CSV 下载地址（原版 `SCe()` @1936539）。
+ *
+ * - 有 `auto` 词表 ⇒ `${termsBaseUrl}glossaries/<id>.csv?hash=<langsHash.auto>`；
+ * - 否则按目标语言 ⇒ `${termsBaseUrl}glossaries/<id>_<lang>.csv?hash=<langsHash[lang]>`。
+ *
+ * 只返回**语言兼容**（`ZSt()`）的地址；不兼容 ⇒ 空数组（该行不该出现在列表里）。
+ */
+export function termGlossaryUrls(
+  item: CatalogItem,
+  targetLanguage: string,
+): { url: string; lang: string }[] {
+  const langs = Array.isArray(item.langs) && item.langs.length > 0 ? item.langs : ['auto']
+  const hashOf = (lang: string) => {
+    const table = item.langsHash as Record<string, string> | undefined
+    return table?.[lang] ?? ''
+  }
+  if (langs.includes('auto')) {
+    return [
+      {
+        url: `${TERMS_BASE_URL}glossaries/${encodeURIComponent(item.id)}.csv?hash=${hashOf('auto')}`,
+        lang: 'auto',
+      },
+    ]
+  }
+  if (targetLanguage && langs.includes(targetLanguage)) {
+    return [
+      {
+        url:
+          `${TERMS_BASE_URL}glossaries/${encodeURIComponent(item.id)}` +
+          `_${encodeURIComponent(targetLanguage)}.csv?hash=${hashOf(targetLanguage)}`,
+        lang: targetLanguage,
+      },
+    ]
+  }
+  return []
+}
+
+/**
+ * 只读缓存（打开设置页用）。
+ *
+ * 2026-12-13 用户裁决：目录改为「仅缓存 + 手动刷新」⇒ 打开设置页**不发任何
+ * 网络请求**；没有缓存时返回 `null`，由页面显示「目录尚未下载，点击刷新」。
+ */
+export async function loadCachedCatalog(kind: CatalogKind): Promise<CatalogItem[] | null> {
+  return readCache(kind)
+}
+
+/**
+ * 手动刷新：抓远端 → 写缓存 → 返回条目。
+ *
+ * 失败时返回 `null` 且**不覆盖旧缓存**（原版 `U7()` 刷新失败沿用缓存的语义）。
+ * 只有用户点「刷新目录」时才会调用 ⇒ 设置页打开阶段零第三方请求。
+ */
+export async function refreshCatalog(kind: CatalogKind): Promise<CatalogItem[] | null> {
+  const fresh = await fetchCatalog(kind)
+  if (!fresh) return null
   await writeCache(kind, fresh)
+  return fresh
 }
 
 /** 语言回退。原版 `hK()`（`entry.js:128375-128381`）。 */

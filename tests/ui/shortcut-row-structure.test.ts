@@ -1,5 +1,5 @@
 /**
- * 快捷键页的行结构与原版 v1.35.4 一致（F-358）。
+ * 快捷键页的行结构与原版 v1.36.5 一致（F-358）。
  *
  * ## 发现的经过
  *
@@ -95,6 +95,7 @@ describe('快捷键页行结构对齐原版（F-358）', () => {
     assert.equal(copy.className, '', `copy 不应带类名（原版 copyCls=""），实测 "${copy.className}"`)
     assert.equal(copy.querySelector('h3')?.getAttribute('data-i18n'), 'ui_08fd6352')
     assert.ok(copy.querySelector('p'), '描述应是 <p>（原版 h3 + p）')
+    assert.equal(modern.getAttribute('tabindex'), '-1', '快捷键行带 tabindex=-1（原版可定位节点）')
   })
 
   it('「此快捷键必须在…页面中更改。」的尾巴保留在 <p> 里（含 button）', () => {
@@ -132,6 +133,44 @@ describe('快捷键页行结构对齐原版（F-358）', () => {
     assert.ok(keyed.includes('ui_7a6197dd'), '「页面中更改。」应有自己的 i18n 键')
   })
 
+  it('浏览器托管行的按钮有非空文案（t 回退也不会是空串）', () => {
+    const row = makeNativeShortcutRow()
+    const modern = modernizeRow(row, 'settings-v2-shortcut-row')
+    const button = modern.querySelector(
+      'button.settings-v2-shortcut-browser-link',
+    ) as HTMLButtonElement
+    assert.ok(button, '链接按钮必须在')
+    assert.ok(
+      (button.textContent ?? '').trim().length > 0,
+      '按钮文案不能为空（否则真机上鼠标悬停区域只有 2px、用户看不到入口）',
+    )
+    assert.equal(button.getAttribute('data-i18n'), 'ui_bc2d64ac')
+  })
+
+  it('录制型快捷键行包一层 .shortcut-recorder（input + 清空按钮 + 占位/aria）', () => {
+    document.body.innerHTML = `
+      <div class="row" data-settings-target="shortcuts.command.toggleTranslationMask">
+        <label for="k-mask" data-i18n="ui_7873cd68">切换当前页面译文为模糊效果（学习模式）</label>
+        <div class="field"><input type="text" id="k-mask" readonly /></div>
+      </div>`
+    const row = document.querySelector('.row') as HTMLElement
+    const modern = modernizeRow(row, 'settings-v2-shortcut-row')
+    const recorder = modern.querySelector(':scope > .shortcut-recorder') as HTMLElement | null
+    assert.ok(recorder, '录制型行右侧应是 div.shortcut-recorder')
+    const input = recorder.querySelector('input.shortcut-recorder__input') as HTMLInputElement
+    const clear = recorder.querySelector('button.shortcut-recorder__clear') as HTMLButtonElement
+    assert.ok(input, '录制器里必须有 input.shortcut-recorder__input')
+    assert.equal(input.readOnly, true, '原版录制输入框是 readonly（点击录制而不是直接打字）')
+    assert.equal(input.getAttribute('data-i18n-placeholder'), 'ui_cfbadd30')
+    assert.equal(input.getAttribute('data-i18n-aria-label'), 'ui_d34afeeb')
+    assert.ok(clear, '录制器里必须有清空按钮')
+    assert.equal(clear.type, 'button')
+    assert.equal(clear.getAttribute('data-i18n-title'), 'ui_3755f56f')
+    assert.equal(clear.getAttribute('data-i18n-aria-label'), 'ui_3755f56f')
+    assert.ok(clear.querySelector('svg path'), '清空按钮内应有 14×14 圆形叉图标')
+    assert.equal(clear.disabled, true, '空值时清空按钮禁用（原版 disabled ⇒ visibility:hidden）')
+  })
+
   it('「按住按键翻译」行用 shortcut-setting 形态：span copy + shortcut-copy 类', () => {
     document.body.innerHTML = `
       <div class="settings-v2-shortcut-setting" data-v2-hold-setting="1">
@@ -149,6 +188,11 @@ describe('快捷键页行结构对齐原版（F-358）', () => {
     assert.equal(copy.className, 'settings-v2-shortcut-copy')
     assert.equal(copy.querySelector('strong')?.textContent, '按住按键翻译')
     assert.equal(copy.querySelector('small')?.textContent, '按住时翻译鼠标所在段落。')
+    assert.equal(
+      modern.hasAttribute('tabindex'),
+      false,
+      '「按住按键翻译」行原版无 tabindex（无 data-settings-target，不参与搜索聚焦）',
+    )
   })
 
   it('内部标记 data-v2-hold-setting 在重建后保留（否则退化成 shortcut-row）', () => {
@@ -215,7 +259,7 @@ describe('基本设置 panel 不得泄漏到其它路由（F-359）', () => {
     //   ⇒ 新建时必须给 `hidden = true` 的初值。
     document.body.innerHTML = `
       <div class="settings-v2-panel" data-section="general">
-        <section class="card section" id="general">
+        <section class="card section" id="mt-general">
           <div class="card-body">
             <div class="section" data-v2-card="general.preference">
               <div class="row" data-v2-number="1">
@@ -227,7 +271,7 @@ describe('基本设置 panel 不得泄漏到其它路由（F-359）', () => {
           </div>
         </section>
       </div>`
-    const section = document.getElementById('general') as HTMLElement
+    const section = document.getElementById('mt-general') as HTMLElement
 
     buildGeneralSections(section, null, {
       readingMode: 'dual',

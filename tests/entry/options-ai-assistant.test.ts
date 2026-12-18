@@ -42,6 +42,23 @@ const REMOTE_EXPERT = {
 
 before(async () => {
   installed = installChromeMock({
+    // 2026-12-13：目录改为「仅缓存 + 手动刷新」⇒ 打开设置页不再自动抓 meta，
+    // 测试要预置缓存，行才会渲染出来（否则要手动点刷新）。
+    storage: {
+      settingsV2RemoteAiAssistantsCatalogV1: {
+        version: 1,
+        source: 'https://ai.immersivetranslate.com/api/plugins/meta.json',
+        items: [
+          {
+            id: 'wiki-expert',
+            name: '维基专家',
+            description: '面向维基百科的翻译策略',
+            avatar: 'https://s.immersivetranslate.com/assets/uploads/222-SgjhHm.jpeg',
+          },
+        ],
+        updatedAt: 0,
+      },
+    },
     sendMessage: (message: unknown): Reply => {
       const msg = message as { type: string; payload?: Record<string, unknown> }
       if (msg.type === 'config:get') {
@@ -78,6 +95,7 @@ before(async () => {
               id: 'wiki-expert',
               name: '维基专家',
               description: '面向维基百科的翻译策略',
+              avatar: 'https://s.immersivetranslate.com/assets/uploads/222-SgjhHm.jpeg',
             },
           },
         }
@@ -108,6 +126,33 @@ function buttonsOf(row: HTMLElement): HTMLButtonElement[] {
 describe('AI 专家行的结构（原版 F7e）', () => {
   it('目录渲染出内置专家行', () => {
     assert.ok(rows().length >= 1, '应至少渲染一条内置专家')
+  })
+
+  it('打开设置页只读缓存：不请求 meta.json（零第三方请求）', () => {
+    assert.equal(
+      state.fetchUrls.some((url) => url.includes('api/plugins/meta.json')),
+      false,
+      '打开 AI 专家页不应自动抓取远端目录',
+    )
+  })
+
+  it('手动刷新：点「刷新目录」才请求 meta.json 并重新渲染', async () => {
+    const refresh = document.getElementById('ai-builtin-refresh') as HTMLButtonElement
+    assert.ok(refresh, '应有「刷新目录」按钮')
+    refresh.click()
+    await flush(20)
+    assert.ok(
+      state.fetchUrls.some((url) => url.includes('api/plugins/meta.json')),
+      '点刷新后应抓取 meta.json',
+    )
+    assert.equal(refresh.disabled, false, '刷新结束后按钮应恢复可用')
+  })
+
+  it('远端 CDN 头像不发起请求，直接用首字母回退（隐私 + 避免 ORB 报错）', () => {
+    const avatar = rows()[0]?.querySelector<HTMLElement>('.settings-v2-catalog-avatar')
+    assert.ok(avatar, '应有头像容器')
+    assert.equal(avatar.querySelector('img'), null, '第三方头像不应创建 <img>（会触发外部请求）')
+    assert.equal(avatar.textContent?.trim(), '维', '应回退到名称首字母')
   })
 
   it('identity 是页内深链 `<a href="#ai/<id>">`（不开新窗口）', () => {

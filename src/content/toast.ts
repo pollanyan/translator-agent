@@ -14,6 +14,9 @@
  * （同语言提示沿用原版 `sameLangNoTranslate` 中文文案）。
  */
 
+import { AGENT_MARK_ATTR } from '../shared/constants.ts'
+import { markOwnNode } from './own-nodes.ts'
+
 const TOAST_ID = 'imt-toast'
 const TOAST_DURATION_MS = 4000
 
@@ -55,6 +58,10 @@ export function showToast(kind: ToastKind, options: ToastOptions): void {
     if (existing) existing.remove()
     const el = doc.createElement('div')
     el.id = TOAST_ID
+    // 通知条是我们自己插的 UI，必须排除出翻译扫描（否则 toast 会被再翻译一遍）。
+    markOwnNode(el)
+    el.setAttribute(AGENT_MARK_ATTR, '1')
+    el.setAttribute('translate', 'no')
     el.setAttribute('data-imt-toast-kind', kind)
     el.setAttribute('role', 'status')
     el.setAttribute('aria-live', 'polite')

@@ -121,7 +121,7 @@
              v0.0.15 自造的静态页头造成「设置统领基本设置」错觉，故删除。
              10 个分区统一 .card-head（左侧导航项与右侧标题严格对应）。
              版本号 chip 移入 sidebar-foot，保证「版本可见」需求不丢。 -->
-        <section class="card section" id="general" data-section="general">
+        <section class="card section" id="mt-general" data-section="general">
           <div class="card-head">
             <span class="card-icon"
               ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
@@ -200,6 +200,27 @@
                   <option value="after" data-i18n="ui_a5cb641e">原文在前</option>
                   <option value="before" data-i18n="ui_5fded92f">译文在前</option>
                 </select>
+              </div>
+            </div>
+            <!-- 译文换行设置（原版 1.36.4+ `advanced.translation-line-break`）：
+                 写 `generalRule.blockMinTextCount` / `blockMinWordCount`。
+                 原版 `DUe()`：`blockMinTextCount > 0 ? "smart" : "always"`。 -->
+            <div
+              class="row"
+              data-settings-target="advanced.translation-line-break"
+              data-v2-card="reading"
+              hidden
+            >
+              <label for="s-translation-line-break" data-i18n="ui_7c2e9a41">译文换行设置</label>
+              <div class="field">
+                <select id="s-translation-line-break">
+                  <option value="smart" data-i18n="ui_3f8b1d62">智能换行</option>
+                  <option value="always" data-i18n="ui_5d9c4e73">总是换行</option>
+                </select>
+              </div>
+              <div class="hint" data-i18n="ui_9a4f2c85">
+                总是换行适用于较少内容的版面，更整齐。（在内容较多的长段落(超过24个字符)
+                使用智能换行，更省空间）
               </div>
             </div>
             <!--
@@ -368,9 +389,7 @@
      `c(tn, { ariaLabel: t_1("settingsV2.webpage.display"), … })` —— **未传**
      `variant: "compact"`）⇒ 描边 + min-height 40px；
      行内控件才是 compact（透明底 + 32px）。 -->
-                  <div class="field">
-                    <select id="p-theme" data-settings-select-variant="default"></select>
-                  </div>
+                  <select id="p-theme" data-settings-select-variant="default"></select>
                 </div>
                 <!-- 预览区：原版主题 CSS 类带 [imt-state='dual'] 祖先前缀；预览容器必须带该属性，
                  否则 updateThemePreview() 加的 theme-*-inner 类名不会命中样式（用户反馈「预览不变化」）。
@@ -387,18 +406,26 @@
                      我们用 div 承载同样尺寸与类名（不用 iframe：我们的预览是
                      纯 CSS 类切换，跨文档反而要再同步一遍样式）。 -->
                   <div class="settings-v2-theme-preview-frame theme-preview">
-                    <span class="theme-preview-label" data-i18n="ui_de61aa8e">预览</span>
-                    <span
+                    <!-- 原版 iframe 内文档体（v1.36.5 真机 dump）：
+                         body{box-sizing:border-box;margin:0;padding:16px 44px;min-height:191px;
+                         font:14px/1.5 system-ui,sans-serif;color:#eeeef0;background:transparent}
+                         p{margin:24px 0 0}
+                         .preview-dots i{display:inline-block;width:6px;height:6px;margin-right:4px;
+                         border-radius:50%;background:#333333}
+                         我方用 div 替身，结构/间距按该 dump 逐项复刻。 -->
+                    <div class="preview-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+                    <p
                       class="theme-preview-source"
                       id="p-theme-preview-source"
                       data-i18n="ui_775ea1f2"
-                      >Night gathers, and now my watch begins. It shall not end until my death. I
-                      shall take no wife, hold no lands, father no children. I shall wear no crowns
-                      and win no glory. I shall live and die at my post.</span
                     >
+                      Night gathers, and now my watch begins. It shall not end until my death. I
+                      shall take no wife, hold no lands, father no children. I shall wear no crowns
+                      and win no glory. I shall live and die at my post.
+                    </p>
                     <!-- 原版预览是两层 <font>：外层 `ih(theme,false,[],false)`、内层 `oh(theme)`（options/entry.js:36600）。
                    示例文本单独放一个 span（带 data-i18n）—— 否则 applyI18n() 写 textContent 会抹掉嵌套结构。 -->
-                    <span class="theme-preview-text" id="p-theme-preview">
+                    <p class="theme-preview-text" id="p-theme-preview">
                       <font class="theme-preview-outer" id="p-theme-preview-outer">
                         <font class="theme-preview-inner" id="p-theme-preview-inner">
                           <span id="p-theme-preview-text" data-i18n="ui_2f4e17da"
@@ -406,7 +433,7 @@
                           >
                         </font>
                       </font>
-                    </span>
+                    </p>
                   </div>
                 </div>
                 <!-- 底部横排按钮条（原版 `.settings-v2-webpage-style-actions`
@@ -723,7 +750,6 @@
             <div class="row" data-settings-target="advanced.line-break" data-v2-card="loading">
               <label for="ad-line-break" data-i18n="ui_7e3c0a50">长段落自动换行</label>
               <input type="checkbox" id="ad-line-break" class="inline" role="switch" />
-              <div class="hint" data-i18n="ui_7e3c0a51">在句末插入换行，提升长篇内容的阅读节奏</div>
             </div>
             <!--
               「换行后，每句话允许的最大字符数量」（原版 options/entry.js:48211 `QBe()`）
@@ -763,6 +789,7 @@
               <div class="field">
                 <input type="number" id="ad-line-break-count" min="0" step="1" />
               </div>
+              <div class="hint" data-i18n="ui_7e3c0a51">在句末插入换行，提升长篇内容的阅读节奏</div>
             </div>
             <!-- 行结构照原版（真机 `settings-v2-webpage-row settings-v2-switch-setting`）：
                  `<span><strong>标题</strong><small>说明</small></span><input type=checkbox role=switch>`。
@@ -870,7 +897,7 @@
         </section>
         <hr class="section-divider" />
 
-        <section class="card section" id="services" data-section="services">
+        <section class="card section" id="mt-services" data-section="services">
           <div class="card-head">
             <span class="card-icon"
               ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
@@ -945,7 +972,6 @@
             </div>
             <div class="svc-list" id="svc-list"></div>
             <div class="empty" id="svc-empty" data-i18n="ui_ef5076b6">尚未配置翻译服务</div>
-            <p class="settings-v2-status" id="svc-status" role="status" aria-live="polite"></p>
 
             <!--
               编辑态（DeepSeek 第二步）：抽屉（2026-12-12 · F-363 改自居中弹窗）。
@@ -1036,6 +1062,13 @@
                           <h3 id="svc-editor-name"></h3>
                         </div>
                         <div class="service-setting-footer">
+                          <!-- 2026-12-16 用户要求：免费引擎测速提示就近显示在「测速」按钮左侧 -->
+                          <span
+                            class="hint service-setting-verify-status"
+                            id="svc-editor-verify-status"
+                            role="status"
+                            aria-live="polite"
+                          ></span>
                           <!--
                             ⚠️ 2026-12-08（F-325）：原版服务详情页头部自带「测速」
                             （`BSt()` `options_v2/entry.js:3890242` 的
@@ -1046,25 +1079,11 @@
                             type="button"
                             class="settings-v2-action settings-v2-action--neutral settings-v2-action--compact service-setting-verify-button"
                             id="svc-editor-verify"
-                            data-i18n="ui_12fb0201"
+                            data-i18n="ui_c4d8f7a3"
                             hidden
                           >
-                            点此测试服务
+                            测速
                           </button>
-                          <!--
-                            「恢复为默认设置」（原版 `lK()` 的 `beforeReset` 入口，
-                            `options_v2.js` @4253244）—— 原版是 `<a>`（不是 button）。
-                            ⚠️ 免费引擎**不适用**（没有可重置的服务级配置）⇒ 隐藏。
-                          -->
-                          <a
-                            href="#"
-                            class="settings-v2-action settings-v2-action--neutral settings-v2-action--compact secondary"
-                            id="svc-editor-reset"
-                            data-i18n="ui_64d8cb5b"
-                            hidden
-                          >
-                            恢复为默认设置
-                          </a>
                         </div>
                       </div>
                       <div class="service-setting-header-introduction" id="svc-editor-intro"></div>
@@ -1152,6 +1171,12 @@
                             autocomplete="new-password"
                             aria-describedby="b-env-hint b-credential-hint"
                           />
+                          <span
+                            class="hint field-action-status"
+                            id="b-test-status"
+                            role="status"
+                            aria-live="polite"
+                          ></span>
                           <button
                             type="button"
                             class="field-action"
@@ -1222,19 +1247,21 @@
                         <summary data-i18n="ui_f2b2c92e">翻译通用设置</summary>
                         <div class="ai-settings-body">
                           <!--
-                      ⚠️ 2026-12-01：按原版 `U7e()` 处理「AI 专家不可用」——
-                      原版此时**不渲染下拉**，只给一行说明
-                      （`options_v2/entry.js` 的 `U7e()`：
-                      `c("p", { children: t("settingsV2.aiAssistant.unavailable") })`
-                      =「当前版本未启用 AI 专家功能。」）。
-                      我们此前摆了一个 `select#a-assistant` 加「开发中」徽标：
-                      该 select 的 `assistantId` **没有任何提示词切换消费者**
-                      （只有保存与回填），属于「能点但什么都不发生」的空控件。
+                      ⚠️ 2026-12-13：恢复「AI 专家」下拉。
+                      原版 `options_v2/dt.js`（`assistantId` 字段）在**装了专家**时
+                      渲染 select：通用（common）/ 自动（auto，专家 >1 时才有）/
+                      每个已安装专家 / 更多 AI 专家（跳 `#ai`）。
+                      后台确实消费它（`background/index.ts` 的专家投影：
+                      `assistantId !== 'common'` ⇒ 命中专家 ⇒ 覆盖提示词与 aiBatch），
+                      此前「当前版本未启用」的说明与实际能力不符。
                     -->
                           <div class="row">
-                            <label data-i18n="ui_78ea07f0">AI 专家</label>
-                            <div class="hint" data-i18n="ui_7c1a9f42">
-                              当前版本未启用 AI 专家功能。
+                            <label for="a-assistant" data-i18n="ui_78ea07f0">AI 专家</label>
+                            <div class="field">
+                              <select id="a-assistant"></select>
+                            </div>
+                            <div class="hint" data-i18n="ui_a1b2c3d5">
+                              选择后按站点 / 语言匹配专家，其提示词与批量参数会覆盖本服务设置
                             </div>
                           </div>
                           <div class="row">
@@ -1380,7 +1407,6 @@
                         <button type="button" class="primary" id="b-save" data-i18n="ui_fadf24db">
                           保存
                         </button>
-                        <span class="hint" id="b-status" role="status" aria-live="polite"></span>
                       </div>
                     </div>
 
@@ -1416,6 +1442,12 @@
                           <label for="c-key" data-i18n="ui_5df1d83e">API 密钥</label>
                           <div class="field field-with-action">
                             <input type="password" id="c-key" autocomplete="new-password" />
+                            <span
+                              class="hint field-action-status"
+                              id="c-test-status"
+                              role="status"
+                              aria-live="polite"
+                            ></span>
                             <button
                               type="button"
                               class="field-action"
@@ -1475,11 +1507,14 @@
                       <details class="ai-settings-block" id="c-ai-settings">
                         <summary data-i18n="ui_f2b2c92e">翻译通用设置</summary>
                         <div class="ai-settings-body">
-                          <!-- 同上：原版 `U7e()` 在不可用时只给一行说明，不摆下拉。 -->
+                          <!-- 同内置模型 Tab：恢复「AI 专家」下拉（2026-12-13）。 -->
                           <div class="row">
-                            <label data-i18n="ui_78ea07f0">AI 专家</label>
-                            <div class="hint" data-i18n="ui_7c1a9f42">
-                              当前版本未启用 AI 专家功能。
+                            <label for="cai-assistant" data-i18n="ui_78ea07f0">AI 专家</label>
+                            <div class="field">
+                              <select id="cai-assistant"></select>
+                            </div>
+                            <div class="hint" data-i18n="ui_a1b2c3d5">
+                              选择后按站点 / 语言匹配专家，其提示词与批量参数会覆盖本服务设置
                             </div>
                           </div>
                           <div class="row">
@@ -1614,7 +1649,6 @@
                       </details>
 
                       <div class="error" id="c-error" role="status" aria-live="polite"></div>
-                      <div class="ok" id="c-status" role="status" aria-live="polite"></div>
                       <div class="actions svc-editor-actions">
                         <button type="button" id="c-cancel" data-i18n="ui_4d0b4688">取消</button>
                         <button type="button" class="primary" id="c-submit" data-i18n="ui_fadf24db">
@@ -1784,7 +1818,7 @@
                 aiAssistant.addCustom「添加自定义 AI 专家」（40591）
           本项目无原版云端专家库 ⇒ 只保留可本地生效的项。
         -->
-        <section class="card section" id="ai" data-section="ai">
+        <section class="card section" id="mt-ai" data-section="ai">
           <div class="card-head">
             <span class="card-icon"
               ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
@@ -1850,6 +1884,19 @@
                     <span data-i18n="ui_45c63c09">内置 AI 专家</span>
                   </summary>
                   <div class="settings-v2-catalog-group-body">
+                    <div class="settings-v2-catalog-create">
+                      <button
+                        type="button"
+                        class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
+                        id="ai-builtin-refresh"
+                      >
+                        <span class="catalog-refresh-idle" data-i18n="ui_9a82de35"
+                          >刷新内置 AI 专家目录</span
+                        ><span class="catalog-refresh-busy" data-i18n="ui_ea0ab149" hidden
+                          >刷新中…</span
+                        >
+                      </button>
+                    </div>
                     <div class="settings-v2-catalog-status">
                       <p
                         class="settings-v2-status"
@@ -1859,6 +1906,14 @@
                         data-i18n="ui_dcd65fed"
                       >
                         远端目录暂不可用，仍显示本机已安装的专家。
+                      </p>
+                      <p
+                        class="settings-v2-status"
+                        id="ai-builtin-empty"
+                        hidden
+                        data-i18n="ui_a9757db1"
+                      >
+                        内置 AI 专家目录尚未下载，点击「刷新内置 AI 专家目录」获取。
                       </p>
                     </div>
                     <div class="settings-v2-catalog-list" id="ai-builtin-list"></div>
@@ -1911,7 +1966,7 @@
         </section>
         <hr class="section-divider" />
 
-        <section class="card section" id="terms" data-section="terms">
+        <section class="card section" id="mt-terms" data-section="terms">
           <div class="card-head">
             <span class="card-icon"
               ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
@@ -1963,7 +2018,7 @@
                   <span class="settings-v2-form-copy">
                     <strong data-i18n="ui_857e0b9d">显示已生效术语</strong>
                     <small data-i18n="ui_e70cf391"
-                      >开启后，在译文中高亮显示已生效的术语；仅在双语模式下显示高亮，不影响术语提取和应用。</small
+                      >开启后在译文中高亮显示已生效的术语；仅在双语模式下显示高亮，不影响术语提取和应用。</small
                     >
                   </span>
                   <label class="settings-v2-switch-row">
@@ -1993,18 +2048,14 @@
                       30% 的 Token。</small
                     >
                   </span>
-                  <!-- ⚠️ v0.0.161：**禁用** —— 本仓没有「文章级术语提取」运行时子系统
-                       （原版 `content_main/entry.js:23970-23990` 的 `r_controller` /
-                       `configurePreferences`）。该开关写了配置但**无消费端**，
-                       属「假对齐」（skill 的第三种：写了配置但消费端不认）⇒
-                       与「免费引擎不弹假配置窗」同一处置：禁用 + 如实标注。 -->
+                  <!-- 2026-12-13：开关已接通运行时（content 翻译前用当前 AI 服务提取
+                       术语 → 并入本页后续翻译的 terms prompt；见 `extractArticleTerms()`）。 -->
                   <label class="settings-v2-switch-row">
                     <input
                       type="checkbox"
                       id="p-terms-extraction"
                       role="switch"
-                      disabled
-                      title="当前版本未实现文章级术语提取，此开关暂不可用"
+                      aria-label="智能提取术语"
                     />
                   </label>
                 </div>
@@ -2026,8 +2077,7 @@
                         type="checkbox"
                         id="p-terms-extraction-results"
                         role="switch"
-                        disabled
-                        title="当前版本未实现文章级术语提取，此开关暂不可用"
+                        aria-label="显示提取结果"
                       />
                     </label>
                   </div>
@@ -2036,18 +2086,13 @@
                       <strong data-i18n="ui_64beb753">已支持智能提取术语的网站</strong>
                       <small data-i18n="ui_8d631cd6">查看完整站点列表，或反馈需要适配的网站</small>
                     </span>
-                    <!-- ⚠️ v0.0.202：**禁用** —— 原版该按钮打开「已支持智能提取术语的
-                         网站」编辑弹窗（`options_v2.js:4388662` 的 `uf` 组件，
-                         保存目标是 `articleTerminologyMatches`）。本仓没有文章级
-                         术语子系统（F-159），点了没反应 ⇒ 与上面两个开关同样处置：
-                         禁用 + 如实标注，不摆假控件。 -->
+                    <!-- 2026-12-13：打开「术语库网站规则」弹窗，保存到
+                         `articleTerminologyMatches`（content 侧按它决定是否提取）。 -->
                     <button
                       type="button"
                       class="settings-v2-form-action"
                       id="p-terms-extraction-sites"
                       data-i18n="ui_173b0dba"
-                      disabled
-                      title="当前版本未实现文章级术语提取，此按钮暂不可用"
                     >
                       管理网站
                     </button>
@@ -2082,16 +2127,9 @@
                       尚未创建自定义术语库。
                     </p>
                   </div>
-                  <table aria-label="术语对照表" data-i18n-aria-label="ui_6acd606a">
-                    <thead>
-                      <tr>
-                        <th scope="col" style="width: 46%" data-i18n="ui_4d69dbdf">原文</th>
-                        <th scope="col" style="width: 46%" data-i18n="ui_647e0016">译文</th>
-                        <th scope="col" style="width: 8%" data-i18n="ui_f3ea6d34">操作</th>
-                      </tr>
-                    </thead>
-                    <tbody id="p-terms"></tbody>
-                  </table>
+                  <!-- 原版 `entry.js:4140000` 附近：`div.settings-v2-terms-list`
+                       渲染 `lLe()` 行（名称 / 描述 / 编辑 / 启用开关）。 -->
+                  <div class="settings-v2-catalog-list" id="terms-mine-list"></div>
                 </div>
               </details>
               <div class="settings-v2-loading-area" id="terms-builtin-area" aria-busy="true">
@@ -2100,6 +2138,19 @@
                     <span data-i18n="ui_c86a1fc1">内置术语库</span>
                   </summary>
                   <div class="settings-v2-catalog-group-body">
+                    <div class="settings-v2-catalog-create">
+                      <button
+                        type="button"
+                        class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
+                        id="terms-builtin-refresh"
+                      >
+                        <span class="catalog-refresh-idle" data-i18n="ui_33abb845"
+                          >刷新内置术语库目录</span
+                        ><span class="catalog-refresh-busy" data-i18n="ui_ea0ab149" hidden
+                          >刷新中…</span
+                        >
+                      </button>
+                    </div>
                     <div class="settings-v2-catalog-status">
                       <p
                         class="settings-v2-status"
@@ -2110,12 +2161,107 @@
                       >
                         远端目录暂不可用，仍显示本机已有的术语库。
                       </p>
+                      <p
+                        class="settings-v2-status"
+                        id="terms-builtin-empty"
+                        hidden
+                        data-i18n="ui_c99ce287"
+                      >
+                        内置术语库目录尚未下载，点击「刷新内置术语库目录」获取。
+                      </p>
                     </div>
                     <div class="settings-v2-catalog-list" id="terms-builtin-list"></div>
                   </div>
                 </details>
               </div>
             </div>
+
+            <!-- 术语库详情 / 新建抽屉（原版 `options_v2/entry.js:4082023` 的 `Kn` 抽屉）。
+                 结构照原版：header（标题 + 内联删除 / 保存）→ 身份段 → 名称 / 描述
+                 （失焦自动保存）→ 网站规则表 → 术语区（导入 / 导出 / 搜索 / 表格 / 分页）。
+                 正文由 `mountTermEditor()` 动态装配（与原版 React 组件一致）。 -->
+            <dialog
+              class="svc-editor settings-v2-drawer term-editor settings-v2-catalog-detail-drawer"
+              id="term-editor"
+              closedby="any"
+              aria-labelledby="term-editor-title"
+            >
+              <div class="settings-v2-drawer-mask" id="term-editor-mask"></div>
+              <div class="settings-v2-drawer-content-wrapper">
+                <div class="settings-v2-drawer-panel" id="term-editor-panel">
+                  <header class="settings-v2-drawer-header">
+                    <h2 id="term-editor-title" data-i18n="ui_cff7f755">术语库详情</h2>
+                    <div class="settings-v2-catalog-inline-actions">
+                      <button
+                        type="button"
+                        class="settings-v2-action settings-v2-action--danger settings-v2-action--regular"
+                        id="term-editor-delete"
+                        hidden
+                        data-i18n="ui_21747a4e"
+                      >
+                        删除术语库
+                      </button>
+                      <button
+                        type="button"
+                        class="settings-v2-action settings-v2-action--primary settings-v2-action--regular"
+                        id="term-editor-save"
+                        hidden
+                        data-i18n="ui_fadf24db"
+                      >
+                        保存
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      class="settings-v2-drawer-close"
+                      id="term-editor-close"
+                      aria-label="关闭"
+                      data-i18n-aria-label="ui_a1e2b013"
+                    >
+                      <span class="settings-v2-drawer-close-icon" aria-hidden="true">×</span>
+                    </button>
+                  </header>
+                  <div
+                    class="settings-v2-drawer-body settings-v2-catalog-drawer-body term-editor-body"
+                    id="term-editor-body"
+                  ></div>
+                </div>
+              </div>
+            </dialog>
+
+            <!-- 智能提取术语 ›「管理网站」弹窗（原版 `uf` 组件，保存
+                 `articleTerminologyMatches`）。正文由 `openExtractionSitesDialog()`
+                 用与 AI 专家共用的网站规则表装配。 -->
+            <dialog
+              class="svc-editor settings-v2-drawer settings-v2-catalog-detail-drawer extraction-sites-dialog"
+              id="extraction-sites-dialog"
+              closedby="any"
+              aria-labelledby="extraction-sites-title"
+            >
+              <div class="settings-v2-drawer-mask" id="extraction-sites-mask"></div>
+              <div class="settings-v2-drawer-content-wrapper">
+                <div class="settings-v2-drawer-panel">
+                  <header class="settings-v2-drawer-header">
+                    <h2 id="extraction-sites-title" data-i18n="ui_64beb753">
+                      已支持智能提取术语的网站
+                    </h2>
+                    <button
+                      type="button"
+                      class="settings-v2-drawer-close"
+                      id="extraction-sites-close"
+                      aria-label="关闭"
+                      data-i18n-aria-label="ui_a1e2b013"
+                    >
+                      <span class="settings-v2-drawer-close-icon" aria-hidden="true">×</span>
+                    </button>
+                  </header>
+                  <div
+                    class="settings-v2-drawer-body settings-v2-catalog-drawer-body"
+                    id="extraction-sites-body"
+                  ></div>
+                </div>
+              </div>
+            </dialog>
 
             <!-- 保留原 id（历史绑定 + 配置保真）：术语库总开关、语言对、保存条。 -->
             <div class="settings-v2-signature-keep" hidden>
@@ -2132,7 +2278,7 @@
              ⚠️ 原版该开关标 Pro（`disabledTooltip: onlyProUseProTooltip`）；
              按 SPEC §4.5 先例「不设会员门槛」⇒ 本项目直接可用。
              写 `translationServices[id].enableAIContext`（DESIGN §2772「唯一入口」）。 -->
-        <section class="card section" id="ai-refined" data-section="ai_refined">
+        <section class="card section" id="mt-ai-refined" data-section="ai_refined">
           <div class="card-head">
             <span class="card-icon"
               ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
@@ -2184,7 +2330,7 @@
         -->
         <section
           class="card section"
-          id="selection_translation"
+          id="mt-selection_translation"
           data-section="selection_translation"
         >
           <div class="card-head">
@@ -2267,11 +2413,13 @@
                     id="sel-shortcut-row"
                     hidden
                   >
-                    <span data-i18n="ui_8c4e1b72">触发快捷键</span>
+                    <span data-i18n="ui_31e33107">快捷键</span>
                     <select id="sel-shortcut">
-                      <option value="Ctrl">Ctrl</option>
-                      <option value="Alt">Alt</option>
-                      <option value="Shift">Shift</option>
+                      <!-- 原版 `options_v2/entry.js:126479-126484`：值 = 键名，
+                           文案 =「按 {shortcut} 触发」（`selectionTranslationShortcut`）。 -->
+                      <option value="Ctrl" data-i18n="ui_7b1c4e21">按 Ctrl 触发</option>
+                      <option value="Alt" data-i18n="ui_7b1c4e22">按 Alt 触发</option>
+                      <option value="Shift" data-i18n="ui_7b1c4e23">按 Shift 触发</option>
                     </select>
                   </div>
                   <!--
@@ -2281,11 +2429,14 @@
                   <div
                     class="settings-v2-selection-setting-row"
                     data-settings-target="selection-translation.icon-style"
+                    id="sel-icon-style-row"
                   >
                     <span data-i18n="ui_3c7a1e85">划词图标</span>
                     <select id="sel-icon-style">
+                      <!-- 原版 `entry.js:126412-126420`：mini =「小圆点」、
+                           icon =「划词图标」（不是「划词图标（logo）」）。 -->
                       <option value="mini" data-i18n="ui_9e2b6d41">小圆点</option>
-                      <option value="icon" data-i18n="ui_5a8f3c72">划词图标（logo）</option>
+                      <option value="icon" data-i18n="ui_3c7a1e85">划词图标</option>
                     </select>
                   </div>
                   <div
@@ -2438,7 +2589,7 @@
                 mouseHoverCustomKeyTitle「自定义鼠标悬停快捷键」（51037）/
                 mouseHoverShortcutPlaceholder「请手动输入」（51043）
         -->
-        <section class="card section" id="mouse_hover" data-section="mouse_hover">
+        <section class="card section" id="mt-mouse_hover" data-section="mouse_hover">
           <div class="card-head">
             <span class="card-icon"
               ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
@@ -2597,14 +2748,67 @@
                       <small data-i18n="ui_1ae592d0">设置悬停翻译时需要按住的按键</small>
                     </span>
                     <select id="mh-trigger">
-                      <option value="Off" data-i18n="ui_ffb2b1da">不做任何事情</option>
+                      <!-- 原版 `options_v2/entry.js:138462`：选项顺序 =
+                           `MouseTranslateTriggerMechanism` 去掉 Other/OtherCustom
+                           ⇒ Ctrl / Shift / Alt / 长按鼠标左键 / 直接翻译该段 /
+                             不做任何事情 + 末尾「自定义鼠标悬停快捷键」。 -->
                       <option value="Ctrl" data-i18n="ui_792c3c76">+ Ctrl 翻译/还原该段</option>
-                      <option value="Alt" data-i18n="ui_23e39917">+ Alt 翻译/还原该段</option>
                       <option value="Shift" data-i18n="ui_3d774c6e">+ Shift 翻译/还原该段</option>
+                      <option value="Alt" data-i18n="ui_23e39917">+ Alt 翻译/还原该段</option>
+                      <option value="MouseHoldKeyPressHold" data-i18n="ui_3e7c2d89">
+                        + 长按鼠标左键
+                      </option>
                       <option value="Auto" data-i18n="ui_1306e362">直接翻译该段</option>
-                      <option value="MouseHoldKeyPressHold"></option>
-                      <option value="Other" data-i18n="ui_ab998da8">自定义快捷键(打开设置)</option>
+                      <option value="Off" data-i18n="ui_ffb2b1da">不做任何事情</option>
+                      <option value="Other" data-i18n="ui_d7bb4a31">自定义鼠标悬停快捷键</option>
                     </select>
+                  </div>
+                  <!--
+                    原版 `entry.js:138470-138510`：自定义快捷键在「触发效果」**之前**
+                    （`(b || h)` 时渲染）：label(span + input) + p 说明 + actions（保存/取消）。
+                  -->
+                  <div
+                    class="settings-v2-hover-custom-trigger"
+                    data-settings-target="mouse-hover.custom-shortcut"
+                    id="mh-custom-row"
+                    hidden
+                  >
+                    <label>
+                      <span data-i18n="ui_d7bb4a31">自定义鼠标悬停快捷键</span>
+                      <input
+                        type="text"
+                        id="mh-custom-key"
+                        placeholder="请手动输入"
+                        data-i18n-placeholder="ui_7d3c5f29"
+                        name="mouseHoverHoldKey"
+                        autocomplete="off"
+                      />
+                    </label>
+                    <p data-i18n="ui_8babab0e">
+                      你可以自定义一个鼠标悬停的组合快捷键，比如： Alt+Z, Ctrl+E, Cmd+Alt+E 或者直接
+                      Cmd， 请手动输入
+                    </p>
+                    <div class="settings-v2-hover-custom-actions">
+                      <button
+                        type="button"
+                        id="mh-custom-save"
+                        class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
+                        aria-label="保存"
+                        data-i18n-aria-label="ui_fadf24db"
+                        disabled
+                      >
+                        <span data-i18n="ui_fadf24db">保存</span>
+                      </button>
+                      <button
+                        type="button"
+                        id="mh-custom-cancel"
+                        class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
+                        aria-label="取消"
+                        data-i18n-aria-label="ui_4d0b4688"
+                      >
+                        <span data-i18n="ui_4d0b4688">取消</span>
+                      </button>
+                    </div>
                   </div>
                   <div
                     class="settings-v2-hover-trigger-select"
@@ -2619,13 +2823,12 @@
                     </select>
                   </div>
                   <!--
-              鼠标长按延迟：只在触发键 = 「+ 长按鼠标左键」时显示
-              （原版 options_v2/entry.js:138561 的显示条件）。
-            -->
-                  <!-- 原版 `entry.js:138556`：`displayedKey === "MouseHoldKeyPressHold"`
-                       时渲染 `<Cxt>` —— 一个 `div.hover-trigger-select` 行
-                       （`span` 标题 + 数字输入）。 -->
-                  <div
+                    原版 `entry.js:138556` `<Cxt>`：鼠标长按延迟（`displayedKey === "MouseHoldKeyPressHold"`
+                    时渲染）—— 结构与原版一致：`label.settings-v2-hover-trigger-select`
+                    > span 标题 + `span.settings-v2-hover-number-control`
+                    > `span.settings-v2-number-input-control`(输入框 + `ms` 单位) + `em[role=alert]`。
+                  -->
+                  <label
                     class="settings-v2-hover-trigger-select"
                     id="mh-delay-row"
                     data-settings-target="mouse-hover.press-hold-delay"
@@ -2633,43 +2836,20 @@
                     hidden
                   >
                     <span data-i18n="ui_bb2c230a">鼠标长按延迟（毫秒）</span>
-                    <input type="number" id="mh-delay" min="0" />
-                  </div>
-                  <!--
-              自定义鼠标悬停快捷键：只在触发键 = 自定义时显示
-              （原版 options_v2/entry.js:138479 的显示条件）。
-            -->
-                  <!-- 原版 `entry.js:138470-138510`：`(b || h)` 时渲染
-                       `div.settings-v2-hover-custom-trigger`
-                       （label(span + input) + p 说明 + div.hover-custom-actions）。 -->
-                  <div
-                    class="settings-v2-hover-custom-trigger"
-                    data-settings-target="mouse-hover.custom-shortcut"
-                    id="mh-custom-row"
-                    hidden
-                  >
-                    <label>
-                      <span data-i18n="ui_d7bb4a31">自定义鼠标悬停快捷键</span>
-                      <input
-                        type="text"
-                        id="mh-custom-key"
-                        placeholder="Alt+Z"
-                        data-i18n-placeholder="ui_7d3c5f29"
-                      />
-                    </label>
-                    <p data-i18n="ui_8babab0e">
-                      你可以自定义一个鼠标悬停的组合快捷键，比如： Alt+Z, Ctrl+E, Cmd+Alt+E 或者直接
-                      Cmd， 请手动输入
-                    </p>
-                    <div class="settings-v2-hover-custom-actions">
-                      <button type="button" class="settings-v2-action settings-v2-action--regular">
-                        <span data-i18n="ui_fadf24db">保存</span>
-                      </button>
-                      <button type="button" class="settings-v2-action settings-v2-action--regular">
-                        <span data-i18n="ui_4d0b4688">取消</span>
-                      </button>
-                    </div>
-                  </div>
+                    <span class="settings-v2-hover-number-control">
+                      <span class="settings-v2-number-input-control">
+                        <input
+                          type="text"
+                          inputmode="numeric"
+                          id="mh-delay"
+                          aria-describedby="mh-delay-unit"
+                          autocomplete="off"
+                        />
+                        <span id="mh-delay-unit">ms</span>
+                      </span>
+                      <em id="mh-delay-error" role="alert" hidden></em>
+                    </span>
+                  </label>
                 </div>
                 <p class="settings-v2-hover-summary" id="mh-summary" data-i18n="ui_73cd1ab0"></p>
               </fieldset>
@@ -2693,7 +2873,7 @@
             翻译整页 / 翻译整页（另一入口）/ 切换仅译文 / 翻译到页尾 / 翻译主框架
           ⇒ 触屏手势与「临时使用翻译服务」分组不实现（不摆空壳）。
         -->
-        <section class="card section" id="rules" data-section="rules">
+        <section class="card section" id="mt-rules" data-section="rules">
           <div class="card-head">
             <span class="card-icon"
               ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
@@ -2726,9 +2906,9 @@
                   <strong data-i18n="ui_91626e66">自动翻译：</strong>
                   <span data-i18n="ui_9b3e7a15">不自动翻译的网址</span>
                   <i>›</i>
-                  <span data-i18n="ui_2a6e8c39">总是翻译的网址</span>
+                  <span data-i18n="ui_2a6e8c39">始终翻译的网址</span>
                   <i>›</i>
-                  <span data-i18n="ui_6c1d4f57">总是翻译的语言</span>
+                  <span data-i18n="ui_6c1d4f57">始终翻译的语言</span>
                 </div>
                 <div>
                   <strong data-i18n="ui_7f3b9c28">显示模式：</strong>
@@ -2760,9 +2940,9 @@
               </header>
 
               <div class="settings-v2-rules-toolbar">
-                <p class="settings-v2-scene-description" data-i18n="ui_2f8a6d14">
-                  在匹配的网址上，插件不会启动。页面和内嵌框架分别按各自的网址匹配。修改后请刷新相关页面。
-                </p>
+                <span class="settings-v2-scene-description" data-i18n="ui_2f8a6d14"
+                  >在匹配的网址上，插件不会启动。页面和内嵌框架分别按各自的网址匹配。修改后请刷新相关页面。</span
+                >
                 <div class="settings-v2-rules-toolbar-actions">
                   <input
                     type="search"
@@ -2772,8 +2952,10 @@
                     placeholder="搜索网址规则"
                   />
                   <button
+                    aria-label="添加网址规则"
+                    data-i18n-aria-label="ui_6a790f77"
                     type="button"
-                    class="settings-v2-action settings-v2-action--compact"
+                    class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
                     id="rules-blocked-add"
                     data-i18n="ui_6b2e8c45"
                   >
@@ -2781,14 +2963,22 @@
                   </button>
                 </div>
               </div>
-              <div class="settings-v2-table settings-v2-rule-table has-actions" role="table">
+              <div
+                class="settings-v2-table settings-v2-rule-table has-actions is-selectable"
+                role="table"
+                aria-label="网址规则"
+                style="--settings-table-columns: minmax(0, 1fr)"
+              >
                 <div class="settings-v2-table-header" role="row">
-                  <div
-                    role="columnheader"
-                    class="settings-v2-table-heading"
-                    data-i18n="ui_7e9c2a34"
-                  >
-                    网址
+                  <div role="columnheader" class="settings-v2-table-heading">
+                    <input
+                      type="checkbox"
+                      class="settings-v2-website-rules-checkbox"
+                      aria-label="网址规则"
+                      aria-checked="false"
+                      disabled
+                    />
+                    <span data-i18n="ui_3e8c2d19">网址规则</span>
                   </div>
                   <div
                     role="columnheader"
@@ -2820,9 +3010,9 @@
               </header>
 
               <div class="settings-v2-rules-toolbar">
-                <p class="settings-v2-scene-description" data-i18n="ui_2c8f5a19">
-                  翻译这些网址上的页面时，会忽略页面适配规则指定的翻译范围和排除选择器，尝试翻译更多内容。保存后，新打开或刷新的页面生效。
-                </p>
+                <span class="settings-v2-scene-description" data-i18n="ui_2c8f5a19"
+                  >翻译这些网址上的页面时，会忽略页面适配规则指定的翻译范围和排除选择器，尝试翻译更多内容。保存后，新打开或刷新的页面生效。</span
+                >
                 <div class="settings-v2-rules-toolbar-actions">
                   <input
                     type="search"
@@ -2832,8 +3022,10 @@
                     placeholder="搜索网址规则"
                   />
                   <button
+                    aria-label="添加网址规则"
+                    data-i18n-aria-label="ui_6a790f77"
                     type="button"
-                    class="settings-v2-action settings-v2-action--compact"
+                    class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
                     id="rules-area-add"
                     data-i18n="ui_6b2e8c45"
                   >
@@ -2841,14 +3033,22 @@
                   </button>
                 </div>
               </div>
-              <div class="settings-v2-table settings-v2-rule-table has-actions" role="table">
+              <div
+                class="settings-v2-table settings-v2-rule-table has-actions is-selectable"
+                role="table"
+                aria-label="网址规则"
+                style="--settings-table-columns: minmax(0, 1fr)"
+              >
                 <div class="settings-v2-table-header" role="row">
-                  <div
-                    role="columnheader"
-                    class="settings-v2-table-heading"
-                    data-i18n="ui_7e9c2a34"
-                  >
-                    网址
+                  <div role="columnheader" class="settings-v2-table-heading">
+                    <input
+                      type="checkbox"
+                      class="settings-v2-website-rules-checkbox"
+                      aria-label="网址规则"
+                      aria-checked="false"
+                      disabled
+                    />
+                    <span data-i18n="ui_3e8c2d19">网址规则</span>
                   </div>
                   <div
                     role="columnheader"
@@ -2871,7 +3071,7 @@
               <header>
                 <h2 data-i18n="ui_3f6c8e47">按网址自动翻译</h2>
                 <p data-i18n="ui_2b7d9e46">
-                  当网站为下列域名时，自动翻译行为由「自动翻译行为」列决定
+                  设置特定网址是否自动翻译。不自动翻译规则优先于语言规则。
                 </p>
               </header>
               <!-- 原版内层卡 `Tu` 另带 target `translation-rules.webpage`
@@ -2885,13 +3085,29 @@
               >
                 <div class="settings-v2-rules-toolbar">
                   <div class="settings-v2-rule-tabs" id="rules-web-tabs">
-                    <button type="button" class="is-active" data-side="all" data-i18n="ui_5e7a3b18">
+                    <button
+                      type="button"
+                      class="is-active"
+                      aria-pressed="true"
+                      data-side="all"
+                      data-i18n="ui_5e7a3b18"
+                    >
                       全部
                     </button>
-                    <button type="button" data-side="matches" data-i18n="ui_3d9c6e24">
-                      总是翻译
+                    <button
+                      type="button"
+                      aria-pressed="false"
+                      data-side="matches"
+                      data-i18n="ui_0825b4b0"
+                    >
+                      自动翻译
                     </button>
-                    <button type="button" data-side="excludeMatches" data-i18n="ui_8b2f5a71">
+                    <button
+                      type="button"
+                      aria-pressed="false"
+                      data-side="excludeMatches"
+                      data-i18n="ui_8b2f5a71"
+                    >
                       不自动翻译
                     </button>
                   </div>
@@ -2904,8 +3120,10 @@
                       placeholder="搜索网址规则"
                     />
                     <button
+                      aria-label="添加网址规则"
+                      data-i18n-aria-label="ui_6a790f77"
                       type="button"
-                      class="settings-v2-action settings-v2-action--compact"
+                      class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
                       id="rules-web-add"
                       data-i18n="ui_6b2e8c45"
                     >
@@ -2914,17 +3132,21 @@
                   </div>
                 </div>
                 <div
-                  class="settings-v2-table settings-v2-rule-table has-actions"
+                  class="settings-v2-table settings-v2-rule-table has-actions has-multiple-values is-selectable"
                   role="table"
-                  style="--settings-table-columns: minmax(0, 1fr) 120px"
+                  aria-label="网址规则"
+                  style="--settings-table-columns: minmax(0, 1fr) 180px"
                 >
                   <div class="settings-v2-table-header" role="row">
-                    <div
-                      role="columnheader"
-                      class="settings-v2-table-heading"
-                      data-i18n="ui_7e9c2a34"
-                    >
-                      网址
+                    <div role="columnheader" class="settings-v2-table-heading">
+                      <input
+                        type="checkbox"
+                        class="settings-v2-website-rules-checkbox"
+                        aria-label="网址规则"
+                        aria-checked="false"
+                        disabled
+                      />
+                      <span data-i18n="ui_3e8c2d19">网址规则</span>
                     </div>
                     <div
                       role="columnheader"
@@ -2972,13 +3194,29 @@
                      `languageDescription` 仅 1 次引用）。多这一行 ⇒
                      header 下多 18px，整段 187 而非原版 169。已删。 -->
                 <div class="settings-v2-rule-tabs" id="rules-lang-tabs">
-                  <button type="button" class="is-active" data-side="all" data-i18n="ui_5e7a3b18">
+                  <button
+                    type="button"
+                    class="is-active"
+                    aria-pressed="true"
+                    data-side="all"
+                    data-i18n="ui_5e7a3b18"
+                  >
                     全部
                   </button>
-                  <button type="button" data-side="matches" data-i18n="ui_2d6f8c14">
+                  <button
+                    type="button"
+                    aria-pressed="false"
+                    data-side="matches"
+                    data-i18n="ui_2d6f8c14"
+                  >
                     总是翻译
                   </button>
-                  <button type="button" data-side="excludeMatches" data-i18n="ui_9c4a7e35">
+                  <button
+                    type="button"
+                    aria-pressed="false"
+                    data-side="excludeMatches"
+                    data-i18n="ui_9c4a7e35"
+                  >
                     永不翻译
                   </button>
                 </div>
@@ -2991,8 +3229,10 @@
                     placeholder="搜索语言规则"
                   />
                   <button
+                    aria-label="添加语言规则"
+                    data-i18n-aria-label="ui_d439faff"
                     type="button"
-                    class="settings-v2-action settings-v2-action--compact"
+                    class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
                     id="rules-lang-add"
                     data-i18n="ui_2b9e6d73"
                   >
@@ -3001,17 +3241,21 @@
                 </div>
               </div>
               <div
-                class="settings-v2-table settings-v2-rule-table has-actions"
+                class="settings-v2-table settings-v2-rule-table has-actions has-multiple-values is-selectable"
                 role="table"
-                style="--settings-table-columns: minmax(0, 1fr) 120px"
+                aria-label="语言"
+                style="--settings-table-columns: minmax(0, 1fr) 180px"
               >
                 <div class="settings-v2-table-header" role="row">
-                  <div
-                    role="columnheader"
-                    class="settings-v2-table-heading"
-                    data-i18n="ui_4d8c2f61"
-                  >
-                    语言
+                  <div role="columnheader" class="settings-v2-table-heading">
+                    <input
+                      type="checkbox"
+                      class="settings-v2-website-rules-checkbox"
+                      aria-label="语言"
+                      aria-checked="false"
+                      disabled
+                    />
+                    <span data-i18n="ui_4d8c2f61">语言</span>
                   </div>
                   <div
                     role="columnheader"
@@ -3046,60 +3290,74 @@
               data-settings-target="translation-rules.display-mode"
               tabindex="-1"
             >
-              <header>
+              <header class="settings-v2-rules-heading">
                 <h2 data-i18n="ui_7d6e3a24">显示模式覆盖</h2>
                 <p data-i18n="ui_3b8f6c27">
                   当前默认是双语对照，此处只管理仅译文例外。网址规则优先于语言规则。
                 </p>
               </header>
 
-              <div id="rules-mode-websites">
-                <div class="settings-v2-rules-toolbar">
-                  <!-- ⚠️ 2026-12-05（F-191）：原版把 tab 放在 **toolbar 内部**
-                       （`c("div",{class:"settings-v2-rules-toolbar"},
-                       children:[c("div",{class:"settings-v2-rule-tabs"}), …toolbar-actions])`），
-                       toolbar 高 40 正好等于 tabs 高。
-                       我方此前把 tab 当 section 的**独立子元素** ⇒ 多占 40px + 多一个间隙
-                       ⇒ 「显示模式覆盖」+21、「其他显示模式与译文样式规则」−17。 -->
-                  <div class="settings-v2-rule-tabs" id="rules-mode-tabs">
-                    <button
-                      type="button"
-                      class="is-active"
-                      data-mode="urls"
-                      data-i18n="ui_9c4b7e51"
-                    >
-                      始终仅显示译文的网址
-                    </button>
-                    <button type="button" data-mode="languages" data-i18n="ui_5b8e2c46">
-                      始终仅显示译文的语言
-                    </button>
-                  </div>
-                  <div class="settings-v2-rules-toolbar-actions">
-                    <input
-                      type="search"
-                      id="rules-mode-web-search"
-                      data-i18n-aria-label="ui_4d7c9e28"
-                      aria-label="搜索网址规则"
-                      placeholder="搜索网址规则"
-                    />
-                    <button
-                      type="button"
-                      class="settings-v2-action settings-v2-action--compact"
-                      id="rules-mode-web-add"
-                      data-i18n="ui_6b2e8c45"
-                    >
-                      添加
-                    </button>
-                  </div>
+              <div class="settings-v2-rules-toolbar">
+                <div class="settings-v2-rule-tabs" id="rules-mode-tabs">
+                  <button
+                    type="button"
+                    class="is-active"
+                    aria-pressed="true"
+                    data-mode="urls"
+                    data-i18n="ui_9c4b7e51"
+                  >
+                    始终仅显示译文的网址
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed="false"
+                    data-mode="languages"
+                    data-i18n="ui_5b8e2c46"
+                  >
+                    始终仅显示译文的语言
+                  </button>
                 </div>
-                <div class="settings-v2-table settings-v2-rule-table has-actions" role="table">
+                <div class="settings-v2-rules-toolbar-actions">
+                  <button
+                    aria-label="添加网址规则"
+                    data-i18n-aria-label="ui_6a790f77"
+                    type="button"
+                    class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
+                    id="rules-mode-web-add"
+                    data-i18n="ui_6b2e8c45"
+                  >
+                    添加
+                  </button>
+                  <button
+                    aria-label="添加语言规则"
+                    data-i18n-aria-label="ui_d439faff"
+                    type="button"
+                    class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
+                    id="rules-mode-lang-add"
+                    hidden
+                    data-i18n="ui_6b2e8c45"
+                  >
+                    添加
+                  </button>
+                </div>
+              </div>
+              <div id="rules-mode-websites">
+                <div
+                  class="settings-v2-table settings-v2-rule-table has-actions is-selectable"
+                  role="table"
+                  aria-label="网址规则"
+                  style="--settings-table-columns: minmax(0, 1fr)"
+                >
                   <div class="settings-v2-table-header" role="row">
-                    <div
-                      role="columnheader"
-                      class="settings-v2-table-heading"
-                      data-i18n="ui_7e9c2a34"
-                    >
-                      网址
+                    <div role="columnheader" class="settings-v2-table-heading">
+                      <input
+                        type="checkbox"
+                        class="settings-v2-website-rules-checkbox"
+                        aria-label="网址规则"
+                        aria-checked="false"
+                        disabled
+                      />
+                      <span data-i18n="ui_3e8c2d19">网址规则</span>
                     </div>
                     <div
                       role="columnheader"
@@ -3113,33 +3371,22 @@
                 </div>
               </div>
               <div id="rules-mode-languages" hidden>
-                <div class="settings-v2-rules-toolbar">
-                  <div class="settings-v2-rules-toolbar-actions">
-                    <input
-                      type="search"
-                      id="rules-mode-lang-search"
-                      data-i18n-aria-label="ui_6e2f9c48"
-                      aria-label="搜索语言规则"
-                      placeholder="搜索语言规则"
-                    />
-                    <button
-                      type="button"
-                      class="settings-v2-action settings-v2-action--compact"
-                      id="rules-mode-lang-add"
-                      data-i18n="ui_2b9e6d73"
-                    >
-                      添加
-                    </button>
-                  </div>
-                </div>
-                <div class="settings-v2-table settings-v2-rule-table has-actions" role="table">
+                <div
+                  class="settings-v2-table settings-v2-rule-table has-actions is-selectable"
+                  role="table"
+                  aria-label="语言"
+                  style="--settings-table-columns: minmax(0, 1fr)"
+                >
                   <div class="settings-v2-table-header" role="row">
-                    <div
-                      role="columnheader"
-                      class="settings-v2-table-heading"
-                      data-i18n="ui_4d8c2f61"
-                    >
-                      语言
+                    <div role="columnheader" class="settings-v2-table-heading">
+                      <input
+                        type="checkbox"
+                        class="settings-v2-website-rules-checkbox"
+                        aria-label="语言"
+                        aria-checked="false"
+                        disabled
+                      />
+                      <span data-i18n="ui_4d8c2f61">语言</span>
                     </div>
                     <div
                       role="columnheader"
@@ -3179,13 +3426,6 @@
               </header>
 
               <div class="settings-v2-rules-toolbar">
-                <p
-                  class="settings-v2-scene-description"
-                  id="rules-theme-desc"
-                  data-i18n="ui_3f7b9c62"
-                >
-                  管理使用当前译文样式的网址。若多个样式同时匹配，将使用第一个匹配的样式。
-                </p>
                 <div class="settings-v2-rules-toolbar-actions">
                   <input
                     type="search"
@@ -3195,8 +3435,10 @@
                     placeholder="搜索网址规则"
                   />
                   <button
+                    aria-label="添加网址规则"
+                    data-i18n-aria-label="ui_6a790f77"
                     type="button"
-                    class="settings-v2-action settings-v2-action--compact"
+                    class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
                     id="rules-theme-add"
                     data-i18n="ui_6b2e8c45"
                   >
@@ -3204,14 +3446,22 @@
                   </button>
                 </div>
               </div>
-              <div class="settings-v2-table settings-v2-rule-table has-actions" role="table">
+              <div
+                class="settings-v2-table settings-v2-rule-table has-actions is-selectable"
+                role="table"
+                aria-label="网址规则"
+                style="--settings-table-columns: minmax(0, 1fr)"
+              >
                 <div class="settings-v2-table-header" role="row">
-                  <div
-                    role="columnheader"
-                    class="settings-v2-table-heading"
-                    data-i18n="ui_7e9c2a34"
-                  >
-                    网址
+                  <div role="columnheader" class="settings-v2-table-heading">
+                    <input
+                      type="checkbox"
+                      class="settings-v2-website-rules-checkbox"
+                      aria-label="网址规则"
+                      aria-checked="false"
+                      disabled
+                    />
+                    <span data-i18n="ui_3e8c2d19">网址规则</span>
                   </div>
                   <div
                     role="columnheader"
@@ -3240,15 +3490,29 @@
               </header>
 
               <div class="settings-v2-rule-tabs" id="rules-dual-tabs">
-                <button type="button" class="is-active" data-mode="urls" data-i18n="ui_2a6f8c37">
+                <button
+                  type="button"
+                  class="is-active"
+                  aria-pressed="true"
+                  data-mode="urls"
+                  data-i18n="ui_2a6f8c37"
+                >
                   始终双语显示的网址
                 </button>
-                <button type="button" data-mode="languages" data-i18n="ui_7d4e9b28">
+                <button
+                  type="button"
+                  aria-pressed="false"
+                  data-mode="languages"
+                  data-i18n="ui_7d4e9b28"
+                >
                   始终双语显示的语言
                 </button>
               </div>
               <div class="settings-v2-scene-rules" id="rules-dual-websites">
                 <div class="settings-v2-rules-toolbar">
+                  <span class="settings-v2-scene-description" data-i18n="ui_2a6f8c37"
+                    >始终双语显示的网址</span
+                  >
                   <div class="settings-v2-rules-toolbar-actions">
                     <input
                       type="search"
@@ -3258,8 +3522,10 @@
                       placeholder="搜索网址规则"
                     />
                     <button
+                      aria-label="添加网址规则"
+                      data-i18n-aria-label="ui_6a790f77"
                       type="button"
-                      class="settings-v2-action settings-v2-action--compact"
+                      class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
                       id="rules-dual-web-add"
                       data-i18n="ui_6b2e8c45"
                     >
@@ -3267,14 +3533,22 @@
                     </button>
                   </div>
                 </div>
-                <div class="settings-v2-table settings-v2-rule-table has-actions" role="table">
+                <div
+                  class="settings-v2-table settings-v2-rule-table has-actions is-selectable"
+                  role="table"
+                  aria-label="网址规则"
+                  style="--settings-table-columns: minmax(0, 1fr)"
+                >
                   <div class="settings-v2-table-header" role="row">
-                    <div
-                      role="columnheader"
-                      class="settings-v2-table-heading"
-                      data-i18n="ui_7e9c2a34"
-                    >
-                      网址
+                    <div role="columnheader" class="settings-v2-table-heading">
+                      <input
+                        type="checkbox"
+                        class="settings-v2-website-rules-checkbox"
+                        aria-label="网址规则"
+                        aria-checked="false"
+                        disabled
+                      />
+                      <span data-i18n="ui_3e8c2d19">网址规则</span>
                     </div>
                     <div
                       role="columnheader"
@@ -3289,6 +3563,9 @@
               </div>
               <div class="settings-v2-scene-rules" id="rules-dual-languages" hidden>
                 <div class="settings-v2-rules-toolbar">
+                  <span class="settings-v2-scene-description" data-i18n="ui_7d4e9b28"
+                    >始终双语显示的语言</span
+                  >
                   <div class="settings-v2-rules-toolbar-actions">
                     <input
                       type="search"
@@ -3298,8 +3575,10 @@
                       placeholder="搜索语言规则"
                     />
                     <button
+                      aria-label="添加语言规则"
+                      data-i18n-aria-label="ui_d439faff"
                       type="button"
-                      class="settings-v2-action settings-v2-action--compact"
+                      class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
                       id="rules-dual-lang-add"
                       data-i18n="ui_2b9e6d73"
                     >
@@ -3307,14 +3586,22 @@
                     </button>
                   </div>
                 </div>
-                <div class="settings-v2-table settings-v2-rule-table has-actions" role="table">
+                <div
+                  class="settings-v2-table settings-v2-rule-table has-actions is-selectable"
+                  role="table"
+                  aria-label="语言"
+                  style="--settings-table-columns: minmax(0, 1fr)"
+                >
                   <div class="settings-v2-table-header" role="row">
-                    <div
-                      role="columnheader"
-                      class="settings-v2-table-heading"
-                      data-i18n="ui_4d8c2f61"
-                    >
-                      语言
+                    <div role="columnheader" class="settings-v2-table-heading">
+                      <input
+                        type="checkbox"
+                        class="settings-v2-website-rules-checkbox"
+                        aria-label="语言"
+                        aria-checked="false"
+                        disabled
+                      />
+                      <span data-i18n="ui_4d8c2f61">语言</span>
                     </div>
                     <div
                       role="columnheader"
@@ -3339,46 +3626,58 @@
                 <h2 data-i18n="ui_2f7b6c48">划词翻译规则</h2>
               </header>
 
-              <div class="settings-v2-rules-toolbar">
-                <p class="settings-v2-scene-description" data-i18n="ui_8a3e5d19">
-                  禁用划词翻译的网址（命中 ⇒ 该网站不弹划词翻译）
-                </p>
-                <div class="settings-v2-rules-toolbar-actions">
-                  <input
-                    type="search"
-                    id="rules-sel-search"
-                    data-i18n-aria-label="ui_4b7c9e62"
-                    aria-label="搜索网址规则"
-                    placeholder="搜索网址规则"
-                  />
-                  <button
-                    type="button"
-                    class="settings-v2-action settings-v2-action--compact"
-                    id="rules-sel-add"
-                    data-i18n="ui_7a2c5e83"
+              <div class="settings-v2-scene-rules">
+                <div class="settings-v2-rules-toolbar">
+                  <span class="settings-v2-scene-description" data-i18n="ui_8a3e5d19"
+                    >禁用划词翻译的网址</span
                   >
-                    添加
-                  </button>
-                </div>
-              </div>
-              <div class="settings-v2-table settings-v2-rule-table has-actions" role="table">
-                <div class="settings-v2-table-header" role="row">
-                  <div
-                    role="columnheader"
-                    class="settings-v2-table-heading"
-                    data-i18n="ui_7e9c2a34"
-                  >
-                    网址
-                  </div>
-                  <div
-                    role="columnheader"
-                    class="settings-v2-table-heading settings-v2-table-operation"
-                    data-i18n="ui_5c1e9a72"
-                  >
-                    操作
+                  <div class="settings-v2-rules-toolbar-actions">
+                    <input
+                      type="search"
+                      id="rules-sel-search"
+                      data-i18n-aria-label="ui_4b7c9e62"
+                      aria-label="搜索网址规则"
+                      placeholder="搜索网址规则"
+                    />
+                    <button
+                      aria-label="添加网址规则"
+                      data-i18n-aria-label="ui_6a790f77"
+                      type="button"
+                      class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular"
+                      id="rules-sel-add"
+                      data-i18n="ui_7a2c5e83"
+                    >
+                      添加
+                    </button>
                   </div>
                 </div>
-                <div role="rowgroup" id="rules-sel-body"></div>
+                <div
+                  class="settings-v2-table settings-v2-rule-table has-actions is-selectable"
+                  role="table"
+                  aria-label="网址规则"
+                  style="--settings-table-columns: minmax(0, 1fr)"
+                >
+                  <div class="settings-v2-table-header" role="row">
+                    <div role="columnheader" class="settings-v2-table-heading">
+                      <input
+                        type="checkbox"
+                        class="settings-v2-website-rules-checkbox"
+                        aria-label="网址规则"
+                        aria-checked="false"
+                        disabled
+                      />
+                      <span data-i18n="ui_3e8c2d19">网址规则</span>
+                    </div>
+                    <div
+                      role="columnheader"
+                      class="settings-v2-table-heading settings-v2-table-operation"
+                      data-i18n="ui_5c1e9a72"
+                    >
+                      操作
+                    </div>
+                  </div>
+                  <div role="rowgroup" id="rules-sel-body"></div>
+                </div>
               </div>
             </section>
 
@@ -3390,12 +3689,14 @@
             -->
             <p class="settings-v2-rules-migration">
               <span data-i18n="ui_9c3e7b45">需要迁移或备份这些规则？</span>
-              <a href="#import_export" data-i18n="ui_5e2a8c19">前往导入 / 导出</a>
+              <a href="#import_export"
+                ><span data-i18n="ui_5e2a8c19">前往导入 / 导出</span> <span>›</span></a
+              >
             </p>
           </div>
         </section>
         <hr class="section-divider" />
-        <section class="card section" id="shortcuts" data-section="shortcuts">
+        <section class="card section" id="mt-shortcuts" data-section="shortcuts">
           <div class="card-head">
             <span class="card-icon"
               ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
@@ -3415,7 +3716,8 @@
                    openAiWritingModal；
                 ② `shortcuts.hover`「悬停翻译」（`hoverDescription`）
                    = 「按住某个键翻译指针下的段落」+ 触发键下拉；
-                ③ `shortcuts.page-subtitle`「页面与字幕」（`pageSubtitleDescription`）
+                ③ `shortcuts.page-subtitle`「页面翻译」（原版标题「页面与字幕」；
+                    新插件不支持字幕 ⇒ 标题去掉「字幕」，见 ALIGNMENT D-218）
                    条目 `jY.pageSubtitle`（@4127818）：
                    toggleTranslateTheWholePage / `u7`（toggleTranslateTheMainPage +
                    toggleTranslationMask，@4127355）/
@@ -3434,11 +3736,10 @@
               「输入框 / 侧边栏 / 字幕」都是本项目没有的功能）：
                 · `shortcuts.common` 说明 ⇒「设置网页翻译的快捷操作」
                 · `shortcuts.page-subtitle` 说明 ⇒「设置译文显示、全文翻译快捷键」
-              ⚠️ **卡标题保持原版字面**（「常用操作」/「页面与字幕」，
-              `ui_4d7295f9` / `ui_24722b0e`）—— 原版现代页的标题键就是
-              `settingsV2.shortcuts.common` / `settingsV2.shortcuts.pageSubtitle`，
-              逐字一致且已 1:1 映射 ⇒ 不改（原版 `shortcutGroup.others` = 「页面翻译」
-              只出现在 **legacy options 页**，不是我们复刻的这张页）。
+              ⚠️ 2026-12-17（D-218）：卡标题 `ui_24722b0e` 从原版「页面与字幕」改为
+              「页面翻译」—— 本项目不支持视频字幕（SPEC §3.2），标题含「字幕」不合适；
+              已在 `tools/audit-text-parity.mjs` 的 `INTENTIONAL_DIFFS` 登记。
+              「常用操作」等其余标题保持原版字面。
             -->
             <p class="scope-note" data-i18n="ui_dba8ee16">
               快捷键由浏览器管理，在 chrome://extensions/shortcuts 中修改
@@ -3508,7 +3809,8 @@
                 </span>
                 <select
                   id="mh-trigger-shortcut"
-                  aria-label="按住按键翻译"
+                  aria-label="触发按键"
+                  data-i18n-aria-label="ui_965b7d84"
                   data-settings-select-variant="default"
                 ></select>
               </div>
@@ -3533,7 +3835,7 @@
             >
               <header class="settings-v2-shortcut-section-heading">
                 <div>
-                  <h2 data-i18n="ui_24722b0e">页面与字幕</h2>
+                  <h2 data-i18n="ui_24722b0e">页面翻译</h2>
                   <p data-i18n="ui_18e32b07">设置译文显示、全文翻译快捷键</p>
                 </div>
               </header>
@@ -3566,9 +3868,9 @@
                   >切换当前页面译文为模糊效果（学习模式）</label
                 >
                 <div class="field"><input type="text" id="k-mask" readonly /></div>
-                <div class="hint" data-i18n="ui_a0ef2a63">
-                  翻译遮罩是指译文样式里的模糊效果（学习模式），开启后临时对译文使用模糊效果，方便学习
-                </div>
+                <!-- ⚠️ 2026-12-17：原版 `q2t()` 对 `toggleTranslationMask` 的
+                     description 显式传 `null`（`options_v2/entry.js`）⇒ 现代快捷键页
+                     该行没有说明段落（真机实测）；不再保留 legacy 的长说明。 -->
               </div>
               <div
                 class="row"
@@ -3597,6 +3899,38 @@
               <!-- （原位置留给「预翻译视频字幕」，已按 §3.2 移除，不补占位元素） -->
             </section>
           </div>
+          <!-- 指定翻译服务（原版 `shortcuts.services`，D-218）：
+               原版该段在卡片外部、作为 shortcuts panel 的最后一张 section
+               （`entry.js` 的 `shortcuts.services`）——modern 外壳会把 `.card-body`
+               内按 `data-v2-card` 重建为 3 张卡，因此本段放在 `.card-body` **外**、
+               legacy `#shortcuts` 内（保留在 panel 根直接子级位置）。
+               行/卡片内容由 `options.js` 的 `renderServiceShortcuts()` 动态渲染。 -->
+          <section
+            class="settings-v2-section"
+            data-settings-target="shortcuts.services"
+            tabindex="-1"
+          >
+            <header class="settings-v2-shortcut-section-heading">
+              <div>
+                <h2 data-i18n="ui_ae7b369d">指定翻译服务</h2>
+                <p data-i18n="ui_55068523">为常用服务保留快捷切换入口，自定义项同时选择服务。</p>
+              </div>
+              <button
+                type="button"
+                class="settings-v2-action settings-v2-action--neutral settings-v2-action--regular settings-v2-shortcut-add-button"
+                id="shortcuts-services-add"
+                data-i18n="ui_2b9e6d73"
+              >
+                添加
+              </button>
+            </header>
+            <div
+              class="settings-v2-shortcut-card settings-v2-shortcut-service-card"
+              id="shortcuts-services-card"
+            >
+              <p data-i18n="ui_b246458f">暂无数据</p>
+            </div>
+          </section>
         </section>
         <hr class="section-divider" />
 
@@ -3663,13 +3997,13 @@
           ⚠️ 云端同步（syncToAccount 等）依赖原版账号体系 ⇒ SPEC §3.2 排除登录会员，不实现。
         -->
         <!-- 原版页根（`entry.js:119449`）：`div.settings-v2-import-export-page`。
-             保留 `id` / `data-section`（`options.js` 深链与侧栏高亮依赖它们），
-             但类名改成原版的 page 容器 ⇒ modern 层不再给它加 legacy 外壳。 -->
-        <section
-          class="card section settings-v2-import-export-page"
-          id="import_export"
-          data-section="import_export"
-        >
+             保留 `id` / `data-section`（`options.js` 深链与侧栏高亮依赖它们）。
+             ⚠️ 2026-12-17：`settings-v2-import-export-page` 类由 modern 外壳加在
+             panel 根上（与其它页 `settings-v2-<page>-page` 同源）；内部 legacy
+             容器不再重复挂该类，否则与 panel 的类同名、flex/gap 规则互相覆盖
+             （实测三段贴合、标题离上一节 0px），并由外壳设为 display:contents
+             让子 section 直接参与 panel 的 flex 布局。 -->
+        <section class="card section" id="mt-import_export" data-section="import_export">
           <!--
             导入/导出（原版 `O_()`，`options_v2/entry.js:119449-119650`）。
             原版页根是 `div.settings-v2-import-export-page`，下 5 个
@@ -3835,23 +4169,18 @@
                    「术语库冲突记录」+「查看历史」。原版该抽屉列的是
                    `termHistory` 快照（云端术语库覆盖时产生）。
                    ⚠️ 本项目没有术语库云端同步子系统（SPEC §3.2 不接官方服务）
-                   ⇒ 列表恒为空，如实显示原版既有空态文案 `noTermHistory`，
-                   不摆一个点了没反应的假按钮。 -->
+                   ⇒ 点按钮打开抽屉并显示原版既有空态文案 `noTermHistory`（与
+                   原版无数据时行为一致，不再摆 disabled 假按钮）。 -->
               <div class="settings-v2-form-row" tabindex="-1">
                 <span class="settings-v2-form-copy">
                   <strong data-i18n="ui_a7ac0a03">术语库冲突记录</strong>
-                  <small data-i18n="ui_5969ecad">当前没有可恢复的术语库冲突快照。</small>
                 </span>
-                <!-- ⚠️ 2026-12-06（F-255）：补 `title`。此前注释写着「不摆一个
-                     点了没反应的假按钮」，但实际**就是摆了一个 disabled 按钮且无任何
-                     说明** —— 用户看到灰按钮，不知道为什么点不了。与同页
-                     `p-terms-extraction*` 三处同处置：禁用 + title 如实标注。 -->
                 <button
                   type="button"
                   class="settings-v2-form-action"
                   id="ie-term-history"
-                  disabled
-                  title="本项目没有术语库云端同步子系统（SPEC §3.2），冲突记录恒为空，此按钮不生效"
+                  aria-haspopup="dialog"
+                  aria-expanded="false"
                   data-i18n="ui_94dcca4a"
                 >
                   查看历史
@@ -3867,7 +4196,7 @@
           >
             <header>
               <h2 data-i18n="ui_be576341">重置设置</h2>
-              <p data-i18n="ui_35d8ddfd">恢复默认设置，并按当前账户同步策略处理远端配置。</p>
+              <p data-i18n="ui_35d8ddfd">恢复默认设置，并清理本地缓存。</p>
             </header>
             <div
               class="settings-v2-form-card settings-v2-import-export-card settings-v2-import-export-reset"
@@ -3876,7 +4205,7 @@
                 <span class="settings-v2-form-copy">
                   <strong data-i18n="ui_1ee21ad2">恢复默认设置</strong>
                   <small data-i18n="ui_4ca29063"
-                    >重置会保存当前配置历史、清理本地配置和翻译缓存，且可能覆盖账户云端配置。</small
+                    >重置会保存当前配置历史、清理本地配置和翻译缓存。</small
                   >
                 </span>
                 <button
@@ -3922,14 +4251,21 @@
                     ×
                   </button>
                 </header>
-                <div class="settings-v2-drawer-body" id="ie-history-list"></div>
+                <div
+                  class="settings-v2-drawer-body settings-v2-import-export-history-drawer-body"
+                  id="ie-history-list"
+                >
+                  <p class="settings-v2-import-export-history-intro" data-i18n="ui_7f88ca35">
+                    查看、恢复或删除保存在此设备上的配置快照。
+                  </p>
+                </div>
               </div>
             </div>
           </div>
 
           <!-- 「当前配置预览」抽屉：把合并后的实际配置直接读出来展示。 -->
           <div
-            class="settings-v2-drawer settings-v2-import-export-preview-drawer"
+            class="settings-v2-drawer settings-v2-import-export-history-drawer settings-v2-import-export-preview-drawer"
             id="ie-preview-drawer"
             hidden
           >
@@ -3947,8 +4283,38 @@
                     ×
                   </button>
                 </header>
-                <div class="settings-v2-drawer-body">
-                  <pre class="settings-v2-import-export-preview" id="ie-preview-body"></pre>
+                <div class="settings-v2-drawer-body settings-v2-import-export-drawer-body">
+                  <pre id="ie-preview-body"></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 「术语库冲突记录」抽屉：本项目无云端术语库快照子系统 ⇒ 恒空态
+               （原版无数据时同样显示 `settingsV2.importExport.noTermHistory`）。 -->
+          <div
+            class="settings-v2-drawer settings-v2-import-export-history-drawer"
+            id="ie-term-history-drawer"
+            hidden
+          >
+            <div class="settings-v2-drawer-mask" data-ie-close></div>
+            <div class="settings-v2-drawer-content-wrapper">
+              <div class="settings-v2-drawer-panel" role="dialog" aria-label="术语库冲突记录">
+                <header class="settings-v2-drawer-header">
+                  <h2 data-i18n="ui_a7ac0a03">术语库冲突记录</h2>
+                  <button
+                    type="button"
+                    class="settings-v2-drawer-close"
+                    data-ie-close
+                    aria-label="关闭"
+                  >
+                    ×
+                  </button>
+                </header>
+                <div class="settings-v2-drawer-body settings-v2-import-export-history-drawer-body">
+                  <p class="settings-v2-import-export-history-empty" data-i18n="ui_5969ecad">
+                    当前没有可恢复的术语库冲突快照。
+                  </p>
                 </div>
               </div>
             </div>
@@ -3977,7 +4343,7 @@
 
         <hr class="section-divider" />
 
-        <section class="card section" id="about" data-section="about">
+        <section class="card section" id="mt-about" data-section="about">
           <div class="card-head">
             <span class="card-icon"
               ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
@@ -4000,22 +4366,23 @@
               <div class="settings-v2-about-brand-card">
                 <div class="settings-v2-about-brand-copy">
                   <div class="settings-v2-about-brand-name">
-                    <svg
+                    <!-- 品牌 logo：与扩展图标同源（`public/icons/64.png`，64×64 PNG）。
+                         ⚠️ 2026-12-16：此前这里的 `<svg>` 只有描边轮廓（rect + path，
+                         没有 fill）⇒ 暗色下渲染成一个黑方块（用户截图「Logo 丢失」）。 -->
+                    <img
                       class="settings-v2-about-logo"
+                      src="icons/64.png"
+                      width="64"
+                      height="64"
+                      alt=""
                       aria-hidden="true"
-                      focusable="false"
-                      viewBox="0 0 24 24"
-                    >
-                      <rect x="3" y="3" width="18" height="18" rx="5" />
-                      <path d="M8 12.5 11 15.5 16.5 8.5" />
-                    </svg>
+                    />
                     <h1 data-i18n="ui_2c5f9a71">象译</h1>
                   </div>
                   <div class="settings-v2-about-version-copy">
                     <p>
                       <span data-i18n="ui_1938bc68">插件版本</span> <span id="ab-version">—</span>
                     </p>
-                    <p data-i18n="ui_49965f42">版本与运行状态</p>
                   </div>
                 </div>
                 <div class="settings-v2-about-actions">
@@ -4037,11 +4404,8 @@
             >
               <header>
                 <h2 data-i18n="ui_e84a5c6f">运行提醒</h2>
-                <p data-i18n="ui_8eef9530">管理扩展总开关、操作引导和产品通知。</p>
+                <p data-i18n="ui_8eef9530">管理扩展总开关。</p>
               </header>
-              <!-- 三行均照原版 `options_v2/entry.js:120096-120124` 的 `U` 数组：
-                   enabled / isEnableGuideTips / isEnableNotification。
-                   文案取原版 locale 真值（`settingsV2.about.enabledTitle` 等）。 -->
               <div class="settings-v2-about-card settings-v2-about-card--stack">
                 <label class="settings-v2-about-row settings-v2-switch-setting">
                   <span>
@@ -4049,20 +4413,6 @@
                     <small data-i18n="ui_487c78fb">控制插件是否在网页中运行</small>
                   </span>
                   <input type="checkbox" id="ab-enabled" role="switch" />
-                </label>
-                <label class="settings-v2-about-row settings-v2-switch-setting">
-                  <span>
-                    <strong data-i18n="ui_ee93413b">新功能引导</strong>
-                    <small data-i18n="ui_10d3fa50">显示功能使用引导和操作提示</small>
-                  </span>
-                  <input type="checkbox" id="ab-guide-tips" role="switch" />
-                </label>
-                <label class="settings-v2-about-row settings-v2-switch-setting">
-                  <span>
-                    <strong data-i18n="ui_9dcd4f7a">产品通知</strong>
-                    <small data-i18n="ui_e9a73be7">接收产品更新和重要通知</small>
-                  </span>
-                  <input type="checkbox" id="ab-notification" role="switch" />
                 </label>
               </div>
             </section>
@@ -4077,9 +4427,7 @@
                    = 「本地翻译缓存用于减少重复请求；体验改进数据不包含网页正文。」 -->
               <header>
                 <h2 data-i18n="ui_c361c336">缓存与隐私</h2>
-                <p data-i18n="ui_89634bf9">
-                  本地翻译缓存用于减少重复请求；体验改进数据不包含网页正文。
-                </p>
+                <p data-i18n="ui_89634bf9">本地翻译缓存用于减少重复请求。</p>
               </header>
               <div class="settings-v2-about-card settings-v2-about-cache-card">
                 <div class="settings-v2-about-row settings-v2-about-cache-row">
@@ -4103,10 +4451,6 @@
                   </button>
                 </div>
               </div>
-              <!-- 前两行照原版 `entry.js:120140-120180`（`allowCacheTranslations` /
-                   `telemetryEnabled`），第三行是「隐私说明」行（`settings-v2-about-privacy-row`）
-                   —— 其链接指向原项目法务地址，属 SPEC §3.2 排除（`about.legal`）⇒ 不放链接，
-                   只保留原版的标题 + 说明，避免摆一个点不动的死链。 -->
               <div class="settings-v2-about-card settings-v2-about-card--stack">
                 <label class="settings-v2-about-row settings-v2-switch-setting">
                   <span>
@@ -4116,40 +4460,7 @@
                   </span>
                   <input type="checkbox" id="ab-cache-enabled" role="switch" />
                 </label>
-                <label class="settings-v2-about-row settings-v2-switch-setting">
-                  <span>
-                    <strong data-i18n="ui_195e9a2c">协助改善用户体验</strong>
-                    <small data-i18n="ui_c1c0df76"
-                      >开启后，我们会收集匿名的使用信息，用于分析功能是否正常工作、识别兼容性问题、优化性能与交互细节。</small
-                    >
-                  </span>
-                  <!-- ⚠️ 2026-12-06（F-250）：**禁用**。本仓不实现遥测上报
-                       （SPEC 验收清单第 642 条：「**不采集任何遥测**」）。
-                       原版 `background.js` 有 4 处真上报、content 侧有
-                       `telemetryGeneration`；本项目**零实现** ⇒ 该开关写了配置
-                       但无任何消费端，而 UI 文案却承诺「我们会收集匿名的使用信息」
-                       ⇒ **误导**。与 `p-terms-extraction` 同处置：禁用 + 如实标注，
-                       不摆一个「勾了也不知道有没有」的假开关。 -->
-                  <input
-                    type="checkbox"
-                    id="ab-telemetry"
-                    role="switch"
-                    disabled
-                    title="本扩展不采集任何遥测数据（SPEC 验收清单第 642 条），此开关不生效"
-                  />
-                </label>
                 <span class="hint" id="ab-cache-status" role="status" aria-live="polite"></span>
-                <!-- 原版 `entry.js:120285-120305` 的 `settings-v2-about-privacy-row`：
-                     `strong` 标题 + `small` 说明 + 「查看说明」链接。
-                     链接指向原项目 `PRIVACY_URL`（法务资产）⇒ 按 SPEC §3.2
-                     「不复刻该 footer，也不自行编造替代条款或地址」**不放链接**，
-                     但标题与说明是功能文案，照原版保留。 -->
-                <div class="settings-v2-about-row settings-v2-about-privacy-row">
-                  <span>
-                    <strong data-i18n="ui_4ca624a6">隐私说明</strong>
-                    <small data-i18n="ui_aeb332f4">了解我们如何处理和保护您的数据</small>
-                  </span>
-                </div>
               </div>
             </section>
 

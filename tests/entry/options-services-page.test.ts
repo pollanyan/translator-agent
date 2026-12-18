@@ -153,7 +153,7 @@ describe('响应时间列与状态点（用户 2026-11-27 要求）', () => {
     await flush(8)
     const latency = row.querySelector<HTMLElement>('.settings-v2-service-latency')
     assert.equal(latency?.dataset.state, 'success')
-    assert.equal(latency?.textContent?.trim(), '1234 ms')
+    assert.equal(latency?.textContent?.trim(), '你好世界 1234 ms')
     const dot = row.querySelector<HTMLElement>('.settings-v2-service-identity .svc-dot')
     assert.equal(dot?.dataset.state, 'ok', '成功后状态点应为绿（ok）')
   })
@@ -269,7 +269,7 @@ describe('测速结果跨重绘存活（用户 2026-11-27：绿点一直保持�
 
     // 触发一次重绘（设置页重新读配置 ⇒ renderServiceList 重跑）。
     const before = row.querySelector('.settings-v2-service-latency')?.textContent
-    assert.equal(before, '1234 ms')
+    assert.equal(before, '你好世界 1234 ms')
     // 重绘由 `loadGeneral()` 触发；这里直接调用公开的渲染入口不可行，
     // 改用「切到别的分区再回来」等价触发。
     const nav = document.querySelector<HTMLElement>('.nav-item[data-nav="general"]')
@@ -284,7 +284,7 @@ describe('测速结果跨重绘存活（用户 2026-11-27：绿点一直保持�
     const dot = after.querySelector<HTMLElement>('.svc-dot')
     assert.equal(dot?.dataset.state, 'ok', '重绘后绿点应保持（用户 2026-11-27 要求）')
     const latency = after.querySelector<HTMLElement>('.settings-v2-service-latency')
-    assert.equal(latency?.textContent, '1234 ms', '重绘后响应时间应保持')
+    assert.equal(latency?.textContent, '你好世界 1234 ms', '重绘后响应时间应保持')
   })
 
   it('测速结果**落盘** ⇒ 页面刷新后绿点仍在', async () => {
@@ -297,6 +297,73 @@ describe('测速结果跨重绘存活（用户 2026-11-27：绿点一直保持�
     assert.ok(record, `测速结果应已落盘：${JSON.stringify(stored)}`)
     const entry = record as { dotState?: string; latencyText?: string }
     assert.equal(entry.dotState, 'ok')
-    assert.equal(entry.latencyText, '1234 ms')
+    assert.equal(entry.latencyText, '你好世界 1234 ms')
+  })
+})
+
+/**
+ * 2026-12-15 用户截图：网页翻译已改成「谷歌翻译」，但划词 / 悬停下拉里的
+ * 「跟随网页翻译」项仍写「微软翻译（跟随网页翻译）」；同时把划词自己的服务
+ * 改掉后，那一行「当前实际使用」还停在旧值。
+ *
+ * 原版是 React 整页重渲染（`wDe()` 每次 render 重算 inherit 项），
+ * 我方手写 DOM ⇒ 必须在写入成功后显式重建场景行 + 刷新静态服务下拉。
+ */
+describe('网页翻译服务变化 ⇒ 「跟随网页翻译」与「当前实际使用」同步', () => {
+  const sceneSelect = (target: string): HTMLSelectElement | null =>
+    document.querySelector<HTMLSelectElement>(
+      `.settings-v2-scene-service-row[data-settings-target="${target}"] select`,
+    )
+
+  it('改网页翻译 ⇒ 其它场景的「跟随」项与触发器都换成新服务', async () => {
+    const web = sceneSelect('services.webpage')
+    assert.ok(web, '缺少网页翻译下拉')
+    web.value = 'google'
+    web.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(10)
+
+    const webpageRow = document.querySelector<HTMLElement>(
+      '.settings-v2-scene-service-row[data-settings-target="services.webpage"]',
+    )
+    const selectionRow = document.querySelector<HTMLElement>(
+      '.settings-v2-scene-service-row[data-settings-target="services.selection-translation"]',
+    )
+    assert.ok(webpageRow && selectionRow, '场景行应已重建')
+    // ① 本行「当前实际使用」跟着值走
+    assert.equal(
+      webpageRow.querySelector('.settings-v2-scene-service-resolved')?.textContent?.trim(),
+      '当前实际使用：谷歌翻译',
+    )
+    // ② 划词行的「跟随网页翻译」项换成新服务名
+    // （原生 `<option>` 文本已按 D-192 清空避免行文本泄漏 ⇒ 断言自绘下拉面板文案）
+    const selectionTrigger = selectionRow.querySelector<HTMLButtonElement>(
+      '.settings-v2-select-trigger',
+    )
+    selectionTrigger?.click()
+    const inherit = [...selectionRow.querySelectorAll<HTMLElement>("li[role='option']")].find(
+      (item) => item.dataset.value === 'inherit',
+    )
+    assert.equal(inherit?.textContent?.trim(), '谷歌翻译 （跟随网页翻译）')
+    selectionTrigger?.click()
+    // ③ 自绘触发器只显示服务名
+    assert.equal(
+      selectionRow.querySelector('.settings-v2-select-label')?.textContent?.trim(),
+      '谷歌翻译',
+    )
+  })
+
+  it('改划词自己的服务 ⇒ 该行「当前实际使用」同步（不再停在「跟随网页翻译」）', async () => {
+    const selection = sceneSelect('services.selection-translation')
+    assert.ok(selection)
+    selection.value = 'bing'
+    selection.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(10)
+    const row = document.querySelector<HTMLElement>(
+      '.settings-v2-scene-service-row[data-settings-target="services.selection-translation"]',
+    )
+    assert.equal(
+      row?.querySelector('.settings-v2-scene-service-resolved')?.textContent?.trim(),
+      '当前实际使用：微软翻译',
+    )
   })
 })

@@ -124,6 +124,24 @@ export class ConfigStore {
   }
 
   /**
+   * 全量覆盖配置（导入配置，原版 `saveSettings(..., {replace:true})`）。
+   *
+   * 与 `setSettings` 的合并语义不同：旧配置里 looseObject 保留的未知键
+   * 不再残留；写入前先校验，校验失败不写入，也不产生历史快照。
+   */
+  async replaceSettings(input: Record<string, unknown>): Promise<UserSettings> {
+    const { settings, diagnostics } = parseUserSettings(input)
+    if (diagnostics.length > 0) {
+      throw new SettingsValidationError(diagnostics)
+    }
+    // 原版导入前会把当前配置压入本地配置历史（可回退）。
+    await this.pushHistory('import')
+    await this.area.set({ [STORAGE_KEYS.config]: settings })
+    this.cached = settings
+    return settings
+  }
+
+  /**
    * 本地配置历史（导入/导出页「历史与高级」）。
    *
    * 行为对齐原版文案语义：
@@ -142,9 +160,11 @@ export class ConfigStore {
   async pushHistory(reason: ConfigHistoryReason): Promise<void> {
     const { settings } = await this.getSettings()
     const list = await this.listHistory()
+    const now = Date.now()
     const entry: ConfigHistoryEntry = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      createdAt: Date.now(),
+      id: `${now}-${Math.random().toString(36).slice(2, 8)}`,
+      createdAt: now,
+      updatedAt: now,
       reason,
       config: settings as unknown as Record<string, unknown>,
     }

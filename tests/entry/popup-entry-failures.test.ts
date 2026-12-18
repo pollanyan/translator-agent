@@ -63,18 +63,17 @@ describe('popup 无活动标签页 / 后台失败的降级行为', () => {
     assert.equal((byId('service') as HTMLSelectElement).value, 'bing')
   })
 
-  it('currentTabId 为 null 时跳过状态查询，页面状态保持初始文案', () => {
+  it('currentTabId 为 null 时跳过状态查询，不产生状态播报', () => {
     assert.equal(sentTypes.includes('status:query'), false)
-    // 2026-12-06（F-261）：占位改为**空串** —— 文案由 `renderPageStatus()` 用
-    // `t('ui_dffd2408', count)` 写入（硬编码「已译 0 段」会让英文用户首屏看到中文）。
-    // 无 tabId ⇒ 不查询状态 ⇒ 保持空。
-    assert.equal(byId('page-status-compact').textContent ?? '', '')
+    // 2026-12-13：footer 不再有「已译 N 段」节点（原版 popup 无此状态）；
+    // 无 tabId ⇒ 不查询状态 ⇒ 播报区保持空。
     assert.equal(byId('page-status-announcer').textContent, '')
+    assert.equal(document.getElementById('page-status-compact'), null)
   })
 
   it('点击翻译按钮给出「无法确定目标标签页」且不发 translate:page', async () => {
     sentTypes.length = 0
-    byId('translate').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    byId('mt-translate-button').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(6)
     assert.equal(sentTypes.includes('translate:page'), false)
     assert.match(byId('status').textContent ?? '', /无法确定目标标签页/)
@@ -84,8 +83,8 @@ describe('popup 无活动标签页 / 后台失败的降级行为', () => {
     sentTypes.length = 0
     // 取消已无独立按钮：把主按钮置于「显示原文」态（dataset.state=restore）后点击，
     // 走 restoreOriginal → translate:cancel（payload 的 tabId 为 undefined 也不抛错）。
-    ;(byId('translate') as HTMLButtonElement).dataset.state = 'restore'
-    byId('translate').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    ;(byId('mt-translate-button') as HTMLButtonElement).dataset.state = 'restore'
+    byId('mt-translate-button').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(6)
     assert.ok(sentTypes.includes('translate:cancel'))
   })

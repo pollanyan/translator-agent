@@ -15,8 +15,8 @@
  * ```
  * div.simple-mode-overlay
  *   └── div.simple-mode-dialog.mode-manager.simple-mode-enablement[role=dialog][aria-modal]
- *       ├── header.mode-manager-header  → h2#simple-mode-title + button.simple-mode-close
- *       ├── div#simple-mode-details.mode-manager-details
+ *       ├── header.mode-manager-header  → h2#mt-simple-mode-title + button.simple-mode-close
+ *       ├── div#mt-simple-mode-details.mode-manager-details
  *       │   ├── p.mode-manager-notice   → img + popup.simpleMode.webUnaffected
  *       │   ├── p.mode-manager-description → popup.simpleMode.enabledChoices
  *       │   └── div.simple-mode-feature-choices[role=group]
@@ -86,15 +86,15 @@ export function buildSimpleModeDialog(options: SimpleModeDialogOptions): {
   dialog.className = 'simple-mode-dialog mode-manager simple-mode-enablement'
   dialog.setAttribute('role', 'dialog')
   dialog.setAttribute('aria-modal', 'true')
-  dialog.setAttribute('aria-labelledby', 'simple-mode-title')
-  dialog.setAttribute('aria-describedby', 'simple-mode-details')
+  dialog.setAttribute('aria-labelledby', 'mt-simple-mode-title')
+  dialog.setAttribute('aria-describedby', 'mt-simple-mode-details')
   dialog.tabIndex = -1
 
   // ── header ──
   const header = document.createElement('header')
   header.className = 'mode-manager-header'
   const title = document.createElement('h2')
-  title.id = 'simple-mode-title'
+  title.id = 'mt-simple-mode-title'
   title.textContent = texts.title
   const close = document.createElement('button')
   close.type = 'button'
@@ -110,7 +110,7 @@ export function buildSimpleModeDialog(options: SimpleModeDialogOptions): {
 
   // ── details ──
   const details = document.createElement('div')
-  details.id = 'simple-mode-details'
+  details.id = 'mt-simple-mode-details'
   details.className = 'mode-manager-details'
 
   const notice = document.createElement('p')

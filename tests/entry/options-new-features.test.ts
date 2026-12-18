@@ -210,14 +210,36 @@ describe('③ 翻译服务分区（DeepSeek 两态 · 2026-11-14 方案 §1.3）
     assert.ok(add, '应有「添加模型提供商」按钮')
   })
 
-  it('第二态：编辑态为 dialog，点「添加模型提供商」切到「自定义模型 API」（v0.0.25）', async () => {
+  it('第二态：编辑态为 dialog，点「添加模型提供商」默认停在「第三方模型提供商」（2026-12-16 用户要求）', async () => {
     const editor = document.getElementById('svc-editor')
     assert.ok(editor, '应有编辑态容器')
     assert.equal(editor.tagName, 'DIALOG', '编辑态应为 dialog（弹窗配置）')
     byId('svc-add').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)
     const activeTab = document.querySelector('.tab.active')
-    assert.equal(activeTab?.textContent?.trim(), '自定义模型 API')
+    assert.equal(activeTab?.textContent?.trim(), '第三方模型提供商')
+    assert.ok(document.getElementById('pane-catalog')?.classList.contains('active'))
+    assert.equal(document.getElementById('pane-custom')?.classList.contains('active'), false)
+  })
+
+  it('配置界面：无「恢复为默认设置」按钮；测试按钮改名「测速」；测速提示就近且删除末尾提示', async () => {
+    assert.equal(document.getElementById('svc-editor-reset'), null, '恢复为默认设置按钮已删除')
+    const verify = document.getElementById('svc-editor-verify')
+    assert.equal(verify?.textContent?.trim(), '测速', '测试按钮应改名为「测速」')
+    // 2026-12-16 用户要求：删除配置页末尾的 b-status / c-status 提示与主界面末尾提示
+    assert.equal(document.getElementById('b-status'), null, 'b-status 末尾提示应删除')
+    assert.equal(document.getElementById('c-status'), null, 'c-status 末尾提示应删除')
+    assert.equal(document.getElementById('svc-status'), null, 'svc-status 页面末尾提示应删除')
+    // 免费引擎头部测速提示应在「测速」按钮左侧（抽屉内就近显示）
+    const verifyStatus = document.getElementById('svc-editor-verify-status')
+    assert.ok(verifyStatus, '应有头部测速状态元素')
+    assert.equal(verifyStatus!.nextElementSibling, verify, '测速提示应在「测速」按钮左侧')
+    assert.equal(verifyStatus!.parentElement?.className.includes('service-setting-footer'), true)
+    // 大模型配置的测速提示在各自「测速」按钮左侧
+    const bTestStatus = document.getElementById('b-test-status')
+    assert.equal(bTestStatus?.nextElementSibling?.id, 'b-test')
+    const cTestStatus = document.getElementById('c-test-status')
+    assert.equal(cTestStatus?.nextElementSibling?.id, 'c-test')
   })
 
   it('第二态：自定义模型表单字段齐全（Provider ID / 显示名称 / API 地址 / API 协议 / API 密钥）', () => {

@@ -1,543 +1,1637 @@
 /**
- * 划词翻译的**浮标与结果卡**（原版 v1.35.4）。
+ * 划词翻译的**浮标与结果弹窗**（原版 v1.36.5）。
  *
- * 原版证据（`recovery-v1.35.4-unpack/wakaru-unpack/content_main/entry.js`）：
- * - 浮标 class 前缀 `wc = "imt-selection-translation"`（:45672），
- *   样式常量 `gct`（:45674-45738）：
- *   - `.imt-selection-translation-button`：`position:absolute; z-index:2147483647;
- *     transform: translate(-50%,-50%); cursor:pointer;`
- *   - `.mini-btn`：`9px × 9px` 圆点，`background:#F1548E`，白边 + 阴影；
- *   - `.icon-btn`：`24px × 24px`；
- *   - `.guide`：引导气泡（深色圆角 + 小三角）。
- * - 浮标挂载 `Fve()`（:45638-45653）：`ya({ id: wb, parent: document.documentElement, … })`
- *   ⇒ 挂在 **`document.documentElement`**（不是 body）。
- * - 图标组件 `dct()`（:45654-45668）：`triggerMode === "icon"` ⇒ `.icon-btn`（logo），
- *   否则 `.mini-btn`（小圆点）。
- * - 结果模态 `Bve()`（:45575-45612）：`ya({ id: Ws, parent: document.documentElement, … })`，
- *   `Ws = ${brandId}-modal-selection-root`（:44066）。
- * - 模态样式常量 `J3e`（:38619+）：`.${brandId}-modal` 宽 450px、白底、圆角 16px、
- *   `z-index` 极高；`.dark` 变体 `#222`。
- * - 原文卡 `kV()`（:44164-44215）：`.selection-translation-source-card`
- *   + `.selection-translation-source-text`；
- * - 译文卡（:43417-43440）：`.selection-translation-result-card`
- *   + `.selection-translation-result-text`；
- * - 单词模式（:43305-43400）：`.word-dictionary` / `.word-original-text` /
- *   `.word-phonetic` / `.word-dictionary-item` / `.word-dictionary-pos` /
- *   `.word-dictionary-meaning` / `.word-example` / `.word-translation-text` /
- *   `.word-contextual-meaning`；
- * - 加载态（:43223-43232）：`.selection-translation-loading-card`。
- *
- * ⚠️ 原版这些样式是 **JS 内联注入**（不在 `inject.css` 里）⇒ 本模块照做：
- * 样式随浮标/模态一起挂到 `document.documentElement`。
+ * 证据：`v1.36.5 content_main.js`：
+ * - 浮标 `MUt` @4289114、挂载 `jYe` @4288951、样式 `EUt` @4325723、定位 `ujt` @4323850；
+ * - 弹窗 `UYe` @4288070 / `SUt` @4269400、原文卡 `Uoe` @4263604、结果 `KQe` @4248511、
+ *   菜单 `oYe` @4259500、样式 `zWe` @4166827；
+ * - 浮标 / 弹窗都挂在各自 host 的 **open ShadowRoot** 中（`$a` @2861211、`UB` @4262802）。
  */
 
-/** 浮标 / 模态的 class 前缀（原版 `wc`）。 */
-const PREFIX = 'imt-selection-translation'
+import { loadContentLocale, type LocaleMessages } from '../locale-messages.ts'
+import {
+  getBrandIconUrl,
+  hasBrandIcon,
+  renderServiceIconSvg,
+  svgToDataUri,
+} from '../../shared/providers/service-icons.ts'
+import { SELECTION_BUTTON_CSS, SELECTION_MODAL_CSS } from './styles.ts'
+import { isSingleWord } from './word-detect.ts'
 
-/** 我们译文容器的 class（用于从上下文克隆里剔除）。 */
+/** 译文容器 class（原版 `zt`）。 */
 export const WRAPPER_CLASS = 'immersive-translate-target-wrapper'
 
-/** 浮标 + 模态的样式（对齐原版 `gct` + `J3e` 的核心部分）。 */
-const STYLE = `
-.${PREFIX}-button {
-  cursor: pointer;
-  position: absolute;
-  height: 100%;
-  z-index: 2147483647;
-  transform: translate(-50%, -50%);
-}
-.${PREFIX}-button.mini-btn {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  border: 1px solid #FFF;
-  background: #F1548E;
-  box-shadow: 0 1px 3px rgba(38, 16, 27, 0.18);
-}
-.${PREFIX}-button.mini-btn:hover { scale: 1.08; }
-.${PREFIX}-button.icon-btn { width: 24px; height: 24px; }
-.${PREFIX}-button .logo { width: 24px; height: 24px; color: #EC4C8C; }
-.${PREFIX}-guide {
-  position: absolute;
-  left: 50%;
-  top: 14px;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: max-content;
-  padding: 6px 12px;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.80);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
-  color: #FFF;
-  font-size: 12px;
-  font-style: normal;
-  font-weight: 400;
-  line-height: 18px;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.${PREFIX}-guide::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: -2px;
-  width: 5px;
-  height: 5px;
-  background: rgba(0, 0, 0, 0.80);
-  transform: translateX(-50%) rotate(45deg);
-}
-.${PREFIX}-modal {
-  position: absolute;
-  z-index: 2147483646;
-  display: block;
-  width: 450px;
-  max-width: calc(100vw - 24px);
-  box-sizing: border-box;
-  background-color: white;
-  border-radius: 16px;
-  padding: 16px 20px;
-  box-shadow: 0px 10px 32px 0px rgba(0, 0, 0, 0.08);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif,
-    "PingFang SC", "Microsoft YaHei", "Apple Color Emoji", "Segoe UI Emoji";
-}
-.${PREFIX}-modal.dark {
-  background-color: #222;
-  box-shadow: 0px 10px 32px 0px rgba(255, 255, 255, 0.10);
-  color: #eee;
-}
-.${PREFIX}-modal-title {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px 0;
-  cursor: move;
-}
-.${PREFIX}-content { display: flex; flex-direction: column; gap: 8px; }
-.${PREFIX}-source-card {
-  min-height: 74px;
-  overflow: hidden;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.03);
-}
-.${PREFIX}-source-text { font-size: 14px; line-height: 21px; word-break: break-word; }
-.${PREFIX}-result-card {
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(236, 76, 140, 0.08);
-}
-.${PREFIX}-result-text { font-size: 14px; line-height: 21px; word-break: break-word; }
-.${PREFIX}-loading-card {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 74px;
-  font-size: 13px;
-  opacity: 0.7;
-}
-.${PREFIX}-dictionary { display: flex; flex-direction: column; gap: 10px; }
-.${PREFIX}-word-original { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.${PREFIX}-word-original-text { font-size: 16px; font-weight: 600; }
-.${PREFIX}-word-phonetic { font-size: 13px; opacity: 0.7; }
-.${PREFIX}-word-translation { font-size: 15px; font-weight: 500; }
-.${PREFIX}-word-contextual { font-size: 12px; opacity: 0.75; line-height: 18px; }
-.${PREFIX}-word-item { display: flex; gap: 8px; font-size: 13px; line-height: 20px; }
-.${PREFIX}-word-pos { flex: 0 0 auto; opacity: 0.7; }
-.${PREFIX}-word-meaning { flex: 1 1 auto; }
-.${PREFIX}-word-example { font-size: 12px; opacity: 0.7; line-height: 18px; }
-.${PREFIX}-word-example .highlight { color: #EC4C8C; font-weight: 600; }
-.${PREFIX}-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-top: 12px;
-  font-size: 12px;
-}
-.${PREFIX}-footer button {
-  padding: 4px 10px;
-  font: inherit;
-  font-size: 12px;
-  color: inherit;
-  background: transparent;
-  border: 1px solid rgba(128, 128, 128, 0.4);
-  border-radius: 6px;
-  cursor: pointer;
-}
-.${PREFIX}-footer button:hover { background: rgba(128, 128, 128, 0.12); }
-`
+export const SELECTION_BUTTON_HOST_ID = 'immersive-translate-selection-translation-button'
+export const SELECTION_MODAL_HOST_ID = 'immersive-translate-modal-selection-root'
 
-/** 浮标元素（`null` = 尚未创建）。 */
-let buttonEl: HTMLElement | null = null
-/** 模态根（`null` = 尚未创建）。 */
-let modalEl: HTMLElement | null = null
+const DISPLAY_MODE_STORAGE_KEY = 'selectionTranslation:sentenceDisplayMode:v1'
 
-/** 样式是否已注入。 */
-let styleInjected = false
+/** 划词弹窗/浮标的界面语言文案（content 独立 bundle 走 `_locales` 派生表）。 */
+let selectionMessages: LocaleMessages = new Map()
+let selectionLocaleCode = ''
 
-/**
- * 注入样式（原版随浮标一起挂到 `document.documentElement`）。
- */
-function ensureStyle(): void {
-  if (styleInjected) return
-  styleInjected = true
-  const style = document.createElement('style')
-  style.setAttribute('data-imt-selection-style', '1')
-  style.textContent = STYLE
-  document.documentElement.appendChild(style)
-}
-
-/** 移除浮标。 */
-export function removeSelectionButton(): void {
-  buttonEl?.remove()
-  buttonEl = null
-}
-
-/**
- * 显示浮标。
- *
- * @param x 视口横坐标。
- * @param y 视口纵坐标。
- * @param mode 原版 `triggerMode`（`icon` ⇒ logo 按钮，其余 ⇒ 小圆点）。
- * @param guide 引导气泡文案（`null` = 不显示）。
- * @param onClick 点击回调。
- */
-export function showSelectionButton(
-  x: number,
-  y: number,
-  mode: string,
-  guide: string | null,
-  onClick: () => void,
-): void {
-  ensureStyle()
-  removeSelectionButton()
-  const el = document.createElement('div')
-  el.id = `${PREFIX}-button`
-  el.className = mode === 'icon' ? `${PREFIX}-button icon-btn` : `${PREFIX}-button mini-btn`
-  el.setAttribute('role', 'button')
-  el.setAttribute('tabindex', '0')
-  el.setAttribute('aria-label', guide ?? 'translate selection')
-  if (mode === 'icon') {
-    // 原版 `icon-btn` 里放 logo 图标（禁区不搬运原插件图标 ⇒ 用同色圆形占位）。
-    const logo = document.createElement('span')
-    logo.className = 'logo'
-    logo.setAttribute('aria-hidden', 'true')
-    logo.style.cssText =
-      'display:block;width:24px;height:24px;border-radius:50%;background:#EC4C8C;'
-    el.appendChild(logo)
-  }
-  if (guide) {
-    const guideEl = document.createElement('div')
-    guideEl.className = `${PREFIX}-guide`
-    guideEl.textContent = guide
-    el.appendChild(guideEl)
-  }
-  const activate = (): void => {
-    removeSelectionButton()
-    onClick()
-  }
-  el.addEventListener('click', activate)
-  el.addEventListener('keydown', (event) => {
-    const key = (event as KeyboardEvent).key
-    if (key === 'Enter' || key === ' ') {
-      event.preventDefault()
-      activate()
+/** 把配置/浏览器语言码规范到 `_locales/` 下存在的目录名。 */
+function resolveSelectionLocaleCode(interfaceLanguage?: string): string {
+  let code = interfaceLanguage?.trim() ?? ''
+  if (!code) {
+    try {
+      code = chrome?.i18n?.getUILanguage?.() ?? ''
+    } catch {
+      code = ''
     }
-  })
-  el.style.top = `${y}px`
-  el.style.left = `${x}px`
-  document.documentElement.appendChild(el)
-  buttonEl = el
+  }
+  if (!code) return ''
+  if (code === 'zh-CN' || code === 'zh_CN') return 'zh_CN'
+  if (code === 'zh-TW' || code === 'zh_TW') return 'zh_TW'
+  if (code === 'zh-HK' || code === 'zh_HK') return 'zh_HK'
+  if (code.startsWith('zh')) return code.includes('TW') || code.includes('HK') ? 'zh_TW' : 'zh_CN'
+  if (code === 'pt-PT' || code === 'pt_PT') return 'pt_PT'
+  if (code.startsWith('pt')) return 'pt_BR'
+  return code.split('-')[0]
 }
 
 /**
- * 浮标位置（原版 `edt()`，`entry.js:47645-47705`）。
+ * 载入划词文案语言包（与原版 `ue(key)` 等价）。
  *
- * 原版：优先用选区的**可点击矩形**；宽度 < 150px ⇒ 放在选区右下，
- * 否则放下方；偏移 `icon` 20px / `mini` 10px。
- *
- * @param rects 可点击矩形列表。
- * @param mode 原版 `triggerMode`。
- * @param anchorX 鼠标位置（视口坐标）。
- * @param anchorY 鼠标位置（视口坐标）。
+ * 无扩展 API / 语言包缺失 ⇒ 保持空表，调用方回退到源码里的中文 fallback。
  */
-export function computeButtonPosition(
-  rects: DOMRect[],
-  mode: string,
-  anchorX: number,
-  anchorY: number,
-): { x: number; y: number } {
-  const offset = mode === 'icon' ? 20 : 10
-  if (rects.length === 0) {
-    return { x: anchorX + scrollX, y: anchorY + scrollY + offset }
-  }
-  // 取最宽的那个矩形作为定位基准。
-  const rect = rects.reduce((best, current) => (current.width > best.width ? current : best))
-  const below = rect.top + rect.height
-  // 原版：`if (g - f < 150) return { x: g + scrollX, y: d + scrollY + a }`
-  // （选区宽度 < 150px ⇒ 放右下角；否则放下方居中）
-  if (rect.width < 150) {
-    return { x: rect.right + scrollX, y: rect.bottom + scrollY + offset }
-  }
-  return { x: rect.left + rect.width / 2 + scrollX, y: below + scrollY + offset }
+export async function loadSelectionLocale(interfaceLanguage?: string): Promise<void> {
+  const code = resolveSelectionLocaleCode(interfaceLanguage)
+  if (!code || code === selectionLocaleCode) return
+  selectionLocaleCode = code
+  selectionMessages = await loadContentLocale(code)
 }
 
-/** 划词结果（单词模式为词典结构，句子模式只有译文）。 */
+/** 读取划词文案（缺键/未载入时回退中文）。 */
+export function selectionText(key: string, fallback: string): string {
+  return selectionMessages.get(key) || fallback
+}
+
+/** 读取带 `{1}`` 占位符的划词文案并替换（兼容文案源 `$1` 形态）。 */
+function selectionTextWithArg(key: string, fallback: string, arg: string): string {
+  return selectionText(key, fallback).replace(/\{1\}|\$1/g, () => arg)
+}
+
+/** 弹窗内的一条划词记录（原版 `$` 数组元素）。 */
+export interface SelectionRecord {
+  id: number
+  originalText: string
+  contextText: string
+  selectionRect: DOMRect | null
+  /** direct / icon / mini / Ctrl / Alt / Shift / right_menu / screenshot_area */
+  source: string
+  trigger?: string
+  service?: string
+  structure: 'loading' | 'result' | 'error'
+  result?: SelectionResult
+  errorMessage?: string
+  /** 是否按单词词典分支请求（UI 句子/单词判断仍按 `result` 内容）。 */
+  isWord?: boolean
+  sourceLanguage?: string
+  targetLanguage?: string
+  displayOnlyTarget?: boolean
+  /** 原版 `params.sourceRecovery`：选中已译文本时用 AI 反查原文。 */
+  sourceRecovery?: SelectionSourceRecovery
+}
+
+/** 原版 `bUt` 返回的选区源恢复对象。 */
+export interface SelectionSourceRecovery {
+  /** 完整原文段落（原版 `e.sourceText`）。 */
+  contextText: string
+  /** 调用 AI 提取选中译文对应的原文片段；失败/无法匹配返回 undefined。 */
+  resolveSource: (signal?: AbortSignal) => Promise<string | undefined>
+}
+
+export interface SelectionDefinition {
+  pos: string
+  meaning: string
+  example?: { source?: string; target?: string }
+}
+
 export interface SelectionResult {
-  /** 译文。 */
   translation: string
-  /** 音标（单词模式）。 */
   phonetic?: string
-  /** 词性释义条目（单词模式）。 */
-  definitions?: { pos?: string; meaning?: string; example?: string }[]
-  /** 上下文释义（单词模式）。 */
-  contextualAnalysis?: string
+  phonetic_source?: string
+  phonetic_notation?: string
+  phonetic_confidence?: string
+  definitions?: SelectionDefinition[]
+  contextual_analysis?: string
+  blocks?: string[]
+}
+
+export interface SelectionServiceItem {
+  id: string
+  name: string
+  group?: string
+  icon?: string
+  /** 是否为 AI 服务（源恢复只对 AI 服务启用，原版 `hUt`）。 */
+  isAI?: boolean
+}
+
+export interface SelectionUiHooks {
+  onClose?: () => void
+  onRetry?: (record: SelectionRecord) => void
+  onServiceChange?: (record: SelectionRecord, serviceId: string) => void
+  onSpeak?: (text: string, lang: string, source: 'original' | 'translation') => void
+  onStopSpeak?: () => void
+  onCopy?: (text: string) => void
+  onToggleAutoRead?: (enabled: boolean) => void
+  onToggleDisplayMode?: (mode: 'dual' | 'translation_only') => void
+  onBanOnce?: () => void
+  onBanSite?: () => void
+  onBanForever?: () => void
+  onOpenOptions?: () => void
+  /** 源恢复失败时原版 `tu/LYe`：清掉源恢复并回退普通翻译。 */
+  onSourceRecoveryFailure?: (record: SelectionRecord) => void
+  getAutoRead?: () => boolean
+  isDark?: () => boolean
+  isPinned?: () => boolean
+  /** 原版 `JS()`：当前是否有划词翻译请求进行中。 */
+  isBusy?: () => boolean
+  services?: SelectionServiceItem[]
+}
+
+export interface SelectionModalAnchor {
+  pointer?: { x: number; y: number }
+  button?: { x: number; y: number }
+}
+
+interface SelectionUiState {
+  host: HTMLDivElement
+  shadow: ShadowRoot
+  modal: HTMLDivElement
+  hooks: SelectionUiHooks
+  records: SelectionRecord[]
+  index: number
+  anchor: SelectionModalAnchor
+  sentenceDisplayMode: 'dual' | 'translation_only'
+  sourceExpanded: boolean
+  menuOpen: boolean
+  banMenuOpen: boolean
+  serviceMenuOpen: boolean
+  pinned: boolean
+  width?: number
+  height?: number
+  /** 用户手动拖拽 resize 后的固定尺寸；未设置时按原版 bYe/FYe 自适应测量。 */
+  manualWidth?: number
+  manualHeight?: number
+  drag?: { startX: number; startY: number; left: number; top: number }
+  resize?: { startX: number; startY: number; width: number; height: number }
+  /** 源恢复状态（原版 `xUt` 局部 state：loading / 已解析文本）。 */
+  recovery: Map<number, { status: 'loading' | 'ready'; text: string }>
+  recoveryControllers: Map<number, AbortController>
+  disposers: (() => void)[]
+}
+
+let uiState: SelectionUiState | null = null
+/** 原版 HM()/Ute()：固定态全局持久，关闭按钮才会清除。 */
+let pinnedPersisted = false
+
+/** 浮标状态 */
+interface ButtonState {
+  host: HTMLDivElement
+  button: HTMLDivElement
+  guide?: HTMLDivElement
+  hoverTimer: ReturnType<typeof setTimeout> | null
+  onClick: () => void
+}
+let buttonState: ButtonState | null = null
+
+function createShadowHost(
+  id: string,
+  className = 'imt-notranslate notranslate',
+): {
+  host: HTMLDivElement
+  shadow: ShadowRoot
+} {
+  const host = document.createElement('div')
+  host.id = id
+  host.className = className
+  host.setAttribute('style', 'all: initial; user-select: none; -webkit-user-select: none;')
+  host.setAttribute('translate', 'no')
+  const shadow = host.attachShadow({ mode: 'open' })
+  document.documentElement.appendChild(host)
+  return { host, shadow }
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+/** 自绘 logo（不复刻原版品牌矢量）。 */
+const LOGO_SVG = `<svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor" opacity=".14"/><path d="M5 8h8M9 5v3m-2.5 0c.7 2.4 2.1 4.2 4 5.4M12 8c-.5 2.9-2.2 5.2-5 6.7M14 13h5m-2.5-3v3c0 2.4-.8 4.2-2.5 5.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`
+
+/** 工具小图标（简单自绘 SVG）。 */
+const ICON_SPEAK = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12"/></svg>`
+const ICON_COPY = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>`
+const ICON_PIN = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6ZM12 13v7"/></svg>`
+const ICON_MENU = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/></svg>`
+const ICON_CLOSE = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>`
+const ICON_ARROW_RIGHT = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>`
+const ICON_TOGGLE_ON = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="16" cy="12" r="2.5" fill="currentColor"/></svg>`
+const ICON_TOGGLE_OFF = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="8" cy="12" r="2.5" fill="currentColor"/></svg>`
+const ICON_DISPLAY_DUAL = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="5" width="16" height="6" rx="2"/><rect x="4" y="13" width="16" height="6" rx="2"/></svg>`
+const ICON_DISPLAY_ONLY = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/></svg>`
+const ICON_BAN = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="m6.5 17.5 11-11"/></svg>`
+const ICON_SETTINGS = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1h.2a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.5 1Z"/></svg>`
+
+/** 服务图标 HTML（原版 `<img class="service-icon">`；无品牌图时用自绘 SVG data URI）。 */
+function renderSelectionServiceIcon(serviceId: string): string {
+  let url: string | null = null
+  try {
+    const runtime = (globalThis as { chrome?: { runtime?: { getURL?: (path: string) => string } } })
+      .chrome?.runtime
+    if (hasBrandIcon(serviceId) && typeof runtime?.getURL === 'function') {
+      url = getBrandIconUrl(serviceId)
+    }
+  } catch {
+    url = null
+  }
+  const src = url ?? svgToDataUri(renderServiceIconSvg(serviceId, 24))
+  return `<img src="${escapeHtml(src)}" class="service-icon" alt="" />`
+}
+
+function isDarkMode(): boolean {
+  const custom = uiState?.hooks.isDark?.()
+  if (typeof custom === 'boolean') return custom
+  return Boolean(
+    typeof window !== 'undefined' &&
+    window.matchMedia &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches,
+  )
+}
+
+function readSentenceDisplayMode(): 'dual' | 'translation_only' {
+  try {
+    const value = localStorage.getItem(DISPLAY_MODE_STORAGE_KEY)
+    if (value === 'translation_only' || value === 'dual') return value
+  } catch {
+    // ignore
+  }
+  return 'dual'
+}
+
+function writeSentenceDisplayMode(mode: 'dual' | 'translation_only'): void {
+  try {
+    localStorage.setItem(DISPLAY_MODE_STORAGE_KEY, mode)
+  } catch {
+    // ignore
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                 浮标                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 显示划词浮标（原版 `TKe` 内浮标挂载 + `ujt` 定位）。
+ *
+ * 注意：原版浮标在 open ShadowRoot 内；`triggerModeForIcon === "click"` 时才监听 click，
+ * `hover` 模式只监听 mouseover/mouseout（200ms 延迟）。
+ */
+export function showSelectionButton(options: {
+  x: number
+  y: number
+  mode: 'mini' | 'icon'
+  triggerModeForIcon: 'hover' | 'click'
+  showGuide: boolean
+  onClick: () => void
+}): HTMLElement {
+  removeSelectionButton()
+  const { host, shadow } = createShadowHost(SELECTION_BUTTON_HOST_ID)
+  const style = document.createElement('style')
+  style.textContent = SELECTION_BUTTON_CSS
+  shadow.appendChild(style)
+  const button = document.createElement('div')
+  button.className = `imt-selection-translation-button ${
+    options.mode === 'icon' ? 'icon-btn' : 'mini-btn'
+  }`
+  if (options.mode === 'icon') {
+    button.innerHTML = LOGO_SVG
+  } else if (options.showGuide) {
+    const guide = document.createElement('div')
+    guide.className = 'imt-selection-translation-guide'
+    guide.textContent = selectionText('ui_f01ed65b', '悬停小圆点翻译')
+    button.appendChild(guide)
+  }
+  button.style.left = `${options.x}px`
+  button.style.top = `${options.y}px`
+  button.style.display = 'block'
+  shadow.appendChild(button)
+
+  // ⚠️ 必须把 timer 存进同一个可变状态对象：此前 `buttonState = { ..., hoverTimer }`
+  //   捕获的是当时的 null，`removeSelectionButton()` 清不掉挂起的 200ms 计时器，
+  //   浮标已移除后仍可能触发 onClick 发起翻译。
+  const state: ButtonState = {
+    host,
+    button,
+    hoverTimer: null,
+    onClick: options.onClick,
+  }
+  if (options.triggerModeForIcon === 'click') {
+    button.addEventListener('click', (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      options.onClick()
+    })
+  } else {
+    button.addEventListener('mouseover', () => {
+      if (state.hoverTimer) clearTimeout(state.hoverTimer)
+      state.hoverTimer = setTimeout(() => {
+        state.hoverTimer = null
+        options.onClick()
+      }, 200)
+    })
+    button.addEventListener('mouseout', () => {
+      if (state.hoverTimer) clearTimeout(state.hoverTimer)
+      state.hoverTimer = null
+    })
+  }
+  buttonState = state
+  return host
+}
+
+export function removeSelectionButton(): void {
+  if (!buttonState) return
+  if (buttonState.hoverTimer) clearTimeout(buttonState.hoverTimer)
+  buttonState.host.remove()
+  buttonState = null
+}
+
+export function getSelectionButtonElement(): HTMLElement | null {
+  return buttonState?.button ?? null
 }
 
 /**
- * 解析 AI 返回的词典 JSON（原版 `B8()` / `X2e()`，`entry.js:42910-42945`）。
+ * 浮标定位（原版 `ujt()` @4323850）。
  *
- * 原版允许从**不完整**的 JSON 里正则抠出 `translation` / `contextual_analysis`：
- * ```js
- * function X2e(e){ return !!(e?.translation || e?.phonetic || e?.contextual_analysis
- *   || Array.isArray(e?.definitions) && e.definitions.length>0); }
- * ```
- * 本项目照做：先整体 JSON.parse，失败则逐字段正则捞。
- *
- * @param raw AI 返回的原始文本。
+ * 返回文档坐标（含 `scrollX/scrollY`）与模式。
  */
-export function parseSelectionResult(raw: string): SelectionResult | null {
-  const text = raw.trim()
-  if (!text) return null
-  // 剥掉 Markdown 围栏（原版 `entry.js:43150-43155`）。
-  const cleaned = text
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/, '')
-    .trim()
-  try {
-    const parsed = JSON.parse(cleaned) as Record<string, unknown>
-    const result = fromJson(parsed)
-    if (result) return result
-  } catch {
-    // 落到下面的正则容错
-  }
-  // 容错：逐字段正则捞（原版 `J2e()` / `Uut()`）。
-  const translation = extractString(cleaned, 'translation')
-  const contextual = extractString(cleaned, 'contextual_analysis')
-  const phonetic = extractString(cleaned, 'phonetic')
-  if (!translation && !contextual && !phonetic) return null
-  return {
-    translation: translation ?? '',
-    phonetic: phonetic || undefined,
-    contextualAnalysis: contextual || undefined,
-  }
-}
-
-/** 从已解析的 JSON 对象构造结果。 */
-function fromJson(parsed: Record<string, unknown>): SelectionResult | null {
-  const translation = typeof parsed.translation === 'string' ? parsed.translation : ''
-  const phonetic = typeof parsed.phonetic === 'string' ? parsed.phonetic : undefined
-  const contextual =
-    typeof parsed.contextual_analysis === 'string' ? parsed.contextual_analysis : undefined
-  const rawDefs = Array.isArray(parsed.definitions) ? parsed.definitions : []
-  const definitions = rawDefs
-    .map((item) => {
-      if (!item || typeof item !== 'object') return null
-      const entry = item as Record<string, unknown>
-      const example =
-        entry.example && typeof entry.example === 'object'
-          ? String((entry.example as Record<string, unknown>).target ?? '')
-          : typeof entry.example === 'string'
-            ? entry.example
-            : undefined
+export function computeSelectionButtonPosition(params: {
+  text: string
+  rects: DOMRect[]
+  pointer: { x: number; y: number } | null
+  mode: string
+  textareaRect?: DOMRect | null
+}): { x: number; y: number } | null {
+  const offset = params.mode === 'icon' ? 20 : 10
+  const scrollX = window.scrollX || 0
+  const scrollY = window.scrollY || 0
+  if (params.textareaRect) {
+    if (params.pointer) {
       return {
-        pos: typeof entry.pos === 'string' ? entry.pos : undefined,
-        meaning: typeof entry.meaning === 'string' ? entry.meaning : undefined,
-        example: example || undefined,
+        x: params.pointer.x + scrollX + 20,
+        y: params.pointer.y + scrollY + 30,
       }
-    })
-    .filter((item): item is NonNullable<typeof item> => item !== null)
-  if (!translation && !phonetic && !contextual && definitions.length === 0) return null
-  return {
-    translation,
-    phonetic,
-    contextualAnalysis: contextual,
-    definitions: definitions.length > 0 ? definitions : undefined,
+    }
+    return {
+      x: params.textareaRect.right + scrollX,
+      y: params.textareaRect.bottom + scrollY + offset,
+    }
   }
+  const rects = params.rects
+  if (rects.length === 0) {
+    if (params.text.trim().length > 0 && params.pointer) {
+      return {
+        x: params.pointer.x + scrollX + offset,
+        y: params.pointer.y + scrollY + offset,
+      }
+    }
+    return null
+  }
+  let left = Number.POSITIVE_INFINITY
+  let top = Number.POSITIVE_INFINITY
+  let right = Number.NEGATIVE_INFINITY
+  let bottom = Number.NEGATIVE_INFINITY
+  for (const rect of rects) {
+    if (rect.top < top) top = rect.top
+    if (rect.left < left) left = rect.left
+    if (rect.bottom > bottom) {
+      bottom = rect.bottom
+      if (rect.right > right) right = rect.right
+    } else if (rect.bottom === bottom && rect.right > right) {
+      right = rect.right
+    }
+  }
+  if (right - left < 150) {
+    return { x: right + scrollX, y: bottom + scrollY + offset }
+  }
+  if (params.pointer) {
+    const mid = (left + right) / 2
+    if (params.pointer.x < mid) {
+      return { x: left + scrollX, y: top + scrollY - offset }
+    }
+    return { x: right + scrollX, y: bottom + scrollY + offset }
+  }
+  return { x: right + scrollX, y: bottom + scrollY + offset }
 }
 
-/** 从文本里正则抠出某个 JSON 字符串字段。 */
-function extractString(text: string, field: string): string | null {
-  const match = new RegExp(`"${field}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`).exec(text)
-  if (!match) return null
+/* -------------------------------------------------------------------------- */
+/*                             结果解析                                       */
+/* -------------------------------------------------------------------------- */
+
+function stripFence(raw: string): string {
+  let text = raw.trim()
+  if (text.startsWith('```json\n')) text = text.slice(8)
+  else if (text.startsWith('```json')) text = text.slice(7)
+  else if (text.startsWith('```')) text = text.slice(3)
+  if (text.endsWith('\n```')) text = text.slice(0, -4)
+  else if (text.endsWith('```')) text = text.slice(0, -3)
+  return text.trim()
+}
+
+function extractJsonField(raw: string, field: string): string | undefined {
+  const pattern = new RegExp(`"${field}"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)(?:"|$)`, 's')
+  const match = pattern.exec(raw)
+  if (!match) return undefined
   try {
     return JSON.parse(`"${match[1]}"`) as string
   } catch {
-    return match[1]
+    return match[1].replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/\\\\/g, '\\')
   }
 }
 
-/** 关闭结果卡。 */
-export function removeSelectionModal(): void {
-  modalEl?.remove()
-  modalEl = null
+function normalizeSelectionResult(parsed: Record<string, unknown>): SelectionResult | null {
+  const translation = typeof parsed.translation === 'string' ? parsed.translation : ''
+  const phonetic = typeof parsed.phonetic === 'string' ? parsed.phonetic : undefined
+  const definitions = Array.isArray(parsed.definitions)
+    ? parsed.definitions
+        .map((item): SelectionDefinition | null => {
+          if (!item || typeof item !== 'object') return null
+          const def = item as Record<string, unknown>
+          const pos = typeof def.pos === 'string' ? def.pos : ''
+          const meaning = typeof def.meaning === 'string' ? def.meaning : ''
+          if (!pos && !meaning) return null
+          let example: SelectionDefinition['example']
+          if (def.example && typeof def.example === 'object') {
+            const ex = def.example as Record<string, unknown>
+            example = {
+              source: typeof ex.source === 'string' ? ex.source : undefined,
+              target: typeof ex.target === 'string' ? ex.target : undefined,
+            }
+          }
+          return { pos, meaning, ...(example ? { example } : {}) }
+        })
+        .filter((item): item is SelectionDefinition => item !== null)
+    : undefined
+  const contextual =
+    typeof parsed.contextual_analysis === 'string' ? parsed.contextual_analysis : undefined
+  const blocks = Array.isArray(parsed.blocks)
+    ? parsed.blocks.map((b) => (typeof b === 'string' ? b : '')).filter(Boolean)
+    : undefined
+  if (!translation && !phonetic && !contextual && !(definitions && definitions.length > 0))
+    return null
+  return {
+    translation,
+    phonetic,
+    phonetic_source:
+      typeof parsed.phonetic_source === 'string' ? parsed.phonetic_source : undefined,
+    phonetic_notation:
+      typeof parsed.phonetic_notation === 'string' ? parsed.phonetic_notation : undefined,
+    phonetic_confidence:
+      typeof parsed.phonetic_confidence === 'string' ? parsed.phonetic_confidence : undefined,
+    definitions,
+    contextual_analysis: contextual,
+    blocks,
+  }
+}
+
+/** 单条结果解析（纯 JSON 失败时走原版风格的字段容错）。 */
+export function parseSelectionResult(raw: unknown): SelectionResult {
+  if (raw && typeof raw === 'object') {
+    const normalized = normalizeSelectionResult(raw as Record<string, unknown>)
+    if (normalized) return normalized
+  }
+  const text = stripFence(String(raw ?? ''))
+  if (!text) return { translation: '' }
+  try {
+    const parsed = JSON.parse(text) as unknown
+    if (parsed && typeof parsed === 'object') {
+      const normalized = normalizeSelectionResult(parsed as Record<string, unknown>)
+      if (normalized) return normalized
+    }
+  } catch {
+    // fall through to tolerant parsing
+  }
+  // 原版 `NB()`：先容错解析增量 JSON，再正则补 `translation` / `contextual_analysis`
+  const start = text.indexOf('{')
+  if (start >= 0) {
+    const lastBrace = text.lastIndexOf('}')
+    for (let end = lastBrace; end > start; end -= 1) {
+      if (text[end] !== '}') continue
+      try {
+        const parsed = JSON.parse(text.slice(start, end + 1)) as unknown
+        if (parsed && typeof parsed === 'object') {
+          const normalized = normalizeSelectionResult(parsed as Record<string, unknown>)
+          if (normalized) return normalized
+        }
+      } catch {
+        // attempt next
+      }
+    }
+  }
+  const translation = extractJsonField(text, 'translation')
+  const contextual = extractJsonField(text, 'contextual_analysis')
+  if (translation || contextual) {
+    return { translation: translation ?? '', contextual_analysis: contextual }
+  }
+  // 非 JSON：当作普通译文（原版非 AI 服务直接返回纯文本）
+  return { translation: text }
+}
+
+/** 按 `rawText` 组装高亮 HTML（原版 `O()` @4250300 同类逻辑）。 */
+export function highlightText(text: string, query: string): string {
+  const safeText = escapeHtml(text)
+  const safeQuery = escapeHtml(query.trim())
+  if (!safeQuery) return safeText
+  const lower = safeText.toLowerCase()
+  const q = safeQuery.toLowerCase()
+  let out = ''
+  let index = 0
+  while (index < safeText.length) {
+    const found = lower.indexOf(q, index)
+    if (found === -1) {
+      out += safeText.slice(index)
+      break
+    }
+    out += safeText.slice(index, found)
+    out += `<span class="highlight">${safeText.slice(found, found + q.length)}</span>`
+    index = found + q.length
+  }
+  return out
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                 弹窗                                       */
+/* -------------------------------------------------------------------------- */
+
+export function getSelectionModalRecords(): SelectionRecord[] {
+  return uiState ? uiState.records.map((record) => ({ ...record })) : []
+}
+
+const modalHooks: { hooks: SelectionUiHooks } = { hooks: {} }
+
+function ensureModal(options: {
+  record: SelectionRecord
+  anchor?: SelectionModalAnchor
+  hooks?: SelectionUiHooks
+}): SelectionUiState {
+  if (uiState) return uiState
+  const hooks = options.hooks ?? modalHooks.hooks
+  const { host, shadow } = createShadowHost(SELECTION_MODAL_HOST_ID)
+  const style = document.createElement('style')
+  style.textContent = SELECTION_MODAL_CSS
+  shadow.appendChild(style)
+  const modal = document.createElement('div')
+  modal.className = 'immersive-translate-modal selection-text-modal'
+  modal.setAttribute('style', 'position: fixed; display: block;')
+  shadow.appendChild(modal)
+  const state: SelectionUiState = {
+    host,
+    shadow,
+    modal,
+    hooks,
+    records: [options.record],
+    index: 0,
+    anchor: options.anchor ?? {},
+    sentenceDisplayMode: readSentenceDisplayMode(),
+    sourceExpanded: false,
+    menuOpen: false,
+    banMenuOpen: false,
+    serviceMenuOpen: false,
+    pinned: hooks.isPinned?.() ?? pinnedPersisted,
+    recovery: new Map(),
+    recoveryControllers: new Map(),
+    disposers: [],
+  }
+  uiState = state
+
+  modal.addEventListener('click', onModalClick)
+  modal.addEventListener('mousedown', onModalMouseDown)
+
+  const onDocumentMouseDown = (event: MouseEvent): void => {
+    if (!uiState) return
+    const path = event.composedPath?.() ?? []
+    if (path.includes(uiState.host)) return
+    // 原版 CKe：翻译进行中 JS() 为真时，外部点击不关闭弹窗。
+    if (uiState.hooks.isBusy?.()) return
+    if (uiState.pinned) return
+    closeSelectionModal({ notify: true })
+  }
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (!uiState) return
+    if (event.key === 'Escape' && !uiState.pinned) {
+      event.preventDefault()
+      closeSelectionModal({ notify: true })
+    }
+  }
+  const onDragMove = (event: MouseEvent): void => {
+    if (!uiState) return
+    if (uiState.drag) {
+      const { startX, startY, left, top } = uiState.drag
+      uiState.modal.style.left = `${left + event.clientX - startX}px`
+      uiState.modal.style.top = `${top + event.clientY - startY}px`
+    } else if (uiState.resize) {
+      const { startX, startY, width, height } = uiState.resize
+      const nextWidth = Math.max(
+        280,
+        Math.min(window.innerWidth - 24, width + event.clientX - startX),
+      )
+      const nextHeight = Math.max(
+        160,
+        Math.min(window.innerHeight - 24, height + event.clientY - startY),
+      )
+      uiState.width = nextWidth
+      uiState.height = nextHeight
+      uiState.manualWidth = nextWidth
+      uiState.manualHeight = nextHeight
+      uiState.modal.style.width = `${nextWidth}px`
+      uiState.modal.style.height = `${nextHeight}px`
+      uiState.modal.style.setProperty(
+        '--selection-translation-body-min-height',
+        `${Math.max(40, nextHeight - 120)}px`,
+      )
+      updateSourceToggle(uiState)
+    }
+  }
+  const onDragUp = (): void => {
+    if (!uiState) return
+    if (uiState.drag) {
+      uiState.drag = undefined
+      uiState.modal.classList.remove('is-dragging')
+      clampModalIntoViewport(uiState)
+    }
+    if (uiState.resize) {
+      uiState.resize = undefined
+      uiState.modal.classList.remove('is-resizing')
+      uiState.modal.classList.remove('selection-translation-measuring')
+      updateSourceToggle(uiState)
+    }
+  }
+  const onViewportResize = (): void => {
+    if (!uiState) return
+    positionSelectionModal()
+  }
+  document.addEventListener('mousedown', onDocumentMouseDown, true)
+  document.addEventListener('keydown', onKeyDown, true)
+  document.addEventListener('mousemove', onDragMove)
+  document.addEventListener('mouseup', onDragUp)
+  window.addEventListener('resize', onViewportResize)
+  state.disposers.push(
+    () => document.removeEventListener('mousedown', onDocumentMouseDown, true),
+    () => document.removeEventListener('keydown', onKeyDown, true),
+    () => document.removeEventListener('mousemove', onDragMove),
+    () => document.removeEventListener('mouseup', onDragUp),
+    () => window.removeEventListener('resize', onViewportResize),
+  )
+  return state
+}
+
+function clampModalIntoViewport(state: SelectionUiState): void {
+  const rect = state.modal.getBoundingClientRect?.()
+  if (!rect || (rect.width === 0 && rect.height === 0)) return
+  const gap = 20
+  let left = Number.parseFloat(state.modal.style.left || `${rect.left}`) || rect.left
+  let top = Number.parseFloat(state.modal.style.top || `${rect.top}`) || rect.top
+  if (left + rect.width > window.innerWidth - gap) {
+    left = Math.max(gap, window.innerWidth - rect.width - gap)
+  }
+  if (left < gap) left = gap
+  if (top + rect.height > window.innerHeight - gap) {
+    top = Math.max(gap, window.innerHeight - rect.height - gap)
+  }
+  if (top < gap) top = gap
+  state.modal.style.left = `${left}px`
+  state.modal.style.top = `${top}px`
 }
 
 /**
- * 显示结果卡（原版 `Bve()` / `oct()`，`entry.js:45575-45612` / `:44501-44530`）。
+ * 打开划词结果弹窗（原版 `UYe` @4288070）。
  *
- * @param anchor 定位锚点（视口坐标）。
- * @param originalText 选中的原文。
- * @param result 译文结果（`null` = 加载中）。
- * @param options 交互选项。
+ * 若弹窗已存在，则按原版 `selection_update_params` 行为追加一条记录。
  */
-export function showSelectionModal(
-  anchor: { x: number; y: number },
-  originalText: string,
-  result: SelectionResult | null,
-  options: {
-    isWord: boolean
-    onClose: () => void
-    onCopy?: (text: string) => void
-  },
-): void {
-  ensureStyle()
-  removeSelectionModal()
-  const el = document.createElement('div')
-  el.id = `${PREFIX}-modal`
-  el.className = `${PREFIX}-modal`
-  el.setAttribute('role', 'dialog')
-  el.setAttribute('aria-label', 'selection translation')
-
-  // 标题栏
-  const title = document.createElement('div')
-  title.className = `${PREFIX}-modal-title`
-  const titleText = document.createElement('span')
-  titleText.textContent = originalText.slice(0, 60)
-  const closeBtn = document.createElement('button')
-  closeBtn.type = 'button'
-  closeBtn.textContent = '×'
-  closeBtn.setAttribute('aria-label', 'close')
-  closeBtn.style.cssText =
-    'padding:0 6px;font:inherit;font-size:20px;line-height:1;color:inherit;background:transparent;border:0;cursor:pointer;'
-  closeBtn.addEventListener('click', () => {
-    removeSelectionModal()
-    options.onClose()
+export function openSelectionModal(options: {
+  record: SelectionRecord
+  anchor?: SelectionModalAnchor
+  hooks?: SelectionUiHooks
+}): void {
+  if (uiState) {
+    appendSelectionRecord(options.record, { hooks: options.hooks, anchor: options.anchor })
+    return
+  }
+  if (options.hooks) modalHooks.hooks = { ...modalHooks.hooks, ...options.hooks }
+  const state = ensureModal({
+    record: options.record,
+    anchor: options.anchor,
+    hooks: options.hooks ?? modalHooks.hooks,
   })
-  title.append(titleText, closeBtn)
-  el.appendChild(title)
+  if (options.anchor) state.anchor = options.anchor
+  renderSelectionModal()
+  positionSelectionModal()
+  startSourceRecovery(state, options.record)
+}
 
-  // 内容
-  const content = document.createElement('div')
-  content.className = `${PREFIX}-content`
-  if (!result) {
-    const loading = document.createElement('div')
-    loading.className = `${PREFIX}-loading-card`
-    loading.textContent = '…'
-    content.appendChild(loading)
-  } else {
-    // 原文卡（原版 `.selection-translation-source-card`）
-    const sourceCard = document.createElement('div')
-    sourceCard.className = `${PREFIX}-source-card`
-    const sourceText = document.createElement('div')
-    sourceText.className = `${PREFIX}-source-text`
-    sourceText.textContent = originalText
-    sourceCard.appendChild(sourceText)
-    content.appendChild(sourceCard)
-
-    if (options.isWord && (result.phonetic || result.definitions?.length)) {
-      content.appendChild(buildDictionary(result))
-    }
-
-    // 译文卡（原版 `.selection-translation-result-card`）
-    const resultCard = document.createElement('div')
-    resultCard.className = `${PREFIX}-result-card`
-    const resultText = document.createElement('div')
-    resultText.className = `${PREFIX}-result-text`
-    resultText.textContent = result.translation
-    resultCard.appendChild(resultText)
-    content.appendChild(resultCard)
+/** 原版 `xUt`：开始（或复用）某条记录的 AI 源恢复请求。 */
+function startSourceRecovery(state: SelectionUiState, record: SelectionRecord): void {
+  const recovery = record.sourceRecovery
+  if (!recovery) return
+  if (state.recovery.has(record.id)) return
+  const controller = new AbortController()
+  state.recovery.set(record.id, { status: 'loading', text: '' })
+  state.recoveryControllers.set(record.id, controller)
+  const fail = (): void => {
+    if (controller.signal.aborted || uiState !== state) return
+    state.recovery.delete(record.id)
+    state.recoveryControllers.delete(record.id)
+    state.hooks.onSourceRecoveryFailure?.(record)
   }
-  el.appendChild(content)
+  void recovery
+    .resolveSource(controller.signal)
+    .then((text) => {
+      if (controller.signal.aborted || uiState !== state) return
+      if (!text) {
+        fail()
+        return
+      }
+      state.recovery.set(record.id, { status: 'ready', text })
+      state.recoveryControllers.delete(record.id)
+      if (state.records[state.index]?.id === record.id) {
+        renderSelectionModal()
+        positionSelectionModal()
+      }
+    })
+    .catch(() => fail())
+}
 
-  // 底部操作条（原版 `.selection-translation-footer`）
-  if (result) {
-    const footer = document.createElement('div')
-    footer.className = `${PREFIX}-footer`
-    const copyBtn = document.createElement('button')
-    copyBtn.type = 'button'
-    copyBtn.textContent = 'copy'
-    copyBtn.addEventListener('click', () => options.onCopy?.(result.translation))
-    footer.appendChild(copyBtn)
-    el.appendChild(footer)
+/** 追加一条记录并切到最新记录（原版同弹窗历史分页）。 */
+export function appendSelectionRecord(
+  record: SelectionRecord,
+  options: { hooks?: SelectionUiHooks; anchor?: SelectionModalAnchor } = {},
+): void {
+  if (!uiState) {
+    openSelectionModal({ record, anchor: options.anchor, hooks: options.hooks })
+    return
   }
+  if (options.hooks) uiState.hooks = { ...uiState.hooks, ...options.hooks }
+  if (options.anchor) uiState.anchor = options.anchor
+  uiState.records.push(record)
+  uiState.index = uiState.records.length - 1
+  uiState.sourceExpanded = false
+  uiState.menuOpen = false
+  uiState.serviceMenuOpen = false
+  uiState.width = undefined
+  uiState.height = undefined
+  uiState.manualWidth = undefined
+  uiState.manualHeight = undefined
+  renderSelectionModal()
+  positionSelectionModal()
+  startSourceRecovery(uiState, record)
+}
 
-  // 定位：优先放在选区下方，越界则上移。
-  el.style.top = `${anchor.y + scrollY}px`
-  el.style.left = `${anchor.x + scrollX}px`
-  document.documentElement.appendChild(el)
-  modalEl = el
-
-  // 视口越界修正
-  const rect = el.getBoundingClientRect()
-  if (rect.right > innerWidth - 8) {
-    el.style.left = `${Math.max(8, innerWidth - rect.width - 8) + scrollX}px`
-  }
-  if (rect.bottom > innerHeight - 8) {
-    el.style.top = `${Math.max(8, anchor.y - rect.height - 12) + scrollY}px`
+/** 更新某条记录并重渲染当前弹窗。 */
+export function updateSelectionRecord(id: number, patch: Partial<SelectionRecord>): void {
+  if (!uiState) return
+  const record = uiState.records.find((item) => item.id === id)
+  if (!record) return
+  Object.assign(record, patch)
+  const index = uiState.records.findIndex((item) => item.id === id)
+  if (index >= 0 && index === uiState.index) {
+    renderSelectionModal()
+    positionSelectionModal()
   }
 }
 
-/** 构造单词模式的词典块（原版 `entry.js:43305-43400`）。 */
-function buildDictionary(result: SelectionResult): HTMLElement {
-  const wrap = document.createElement('div')
-  wrap.className = `${PREFIX}-dictionary`
+export function getSelectionModalElement(): HTMLElement | null {
+  return uiState?.modal ?? null
+}
 
-  const original = document.createElement('div')
-  original.className = `${PREFIX}-word-original`
-  if (result.phonetic) {
-    const phonetic = document.createElement('span')
-    phonetic.className = `${PREFIX}-word-phonetic`
-    phonetic.textContent = result.phonetic
-    original.appendChild(phonetic)
-  }
-  wrap.appendChild(original)
+/** 关闭弹窗。 */
+export function closeSelectionModal(options: { notify?: boolean } = {}): void {
+  if (!uiState) return
+  const state = uiState
+  uiState = null
+  for (const controller of state.recoveryControllers.values()) controller.abort()
+  state.recoveryControllers.clear()
+  state.recovery.clear()
+  clearCopyFeedback()
+  for (const dispose of state.disposers) dispose()
+  state.host.remove()
+  if (options.notify) state.hooks.onClose?.()
+}
 
-  for (const def of result.definitions ?? []) {
-    const item = document.createElement('div')
-    item.className = `${PREFIX}-word-item`
-    if (def.pos) {
-      const pos = document.createElement('span')
-      pos.className = `${PREFIX}-word-pos`
-      pos.textContent = def.pos
-      item.appendChild(pos)
+/** 兼容旧导出：移除弹窗（不触发 onClose）。 */
+export function removeSelectionModal(): void {
+  closeSelectionModal({ notify: false })
+}
+
+/* -------------------------------------------------------------------------- */
+/*                       弹窗渲染与交互                                       */
+/* -------------------------------------------------------------------------- */
+
+function isRtlLanguage(lang?: string): boolean {
+  if (!lang) return false
+  const base = lang.toLowerCase()
+  return (
+    base.startsWith('ar') ||
+    base.startsWith('he') ||
+    base.startsWith('fa') ||
+    base.startsWith('ur') ||
+    base.startsWith('ps') ||
+    base.startsWith('yi')
+  )
+}
+
+function renderReenableTip(): string {
+  const settings = escapeHtml(selectionText('ui_7debf9cb', '设置'))
+  return selectionTextWithArg(
+    'ui_0904ca10',
+    '可在$1中重新开启',
+    `<span class="link" id="mt-open-options">${settings}</span>`,
+  )
+}
+
+function renderTitleBar(state: SelectionUiState, record: SelectionRecord): string {
+  const total = state.records.length
+  const pagination =
+    total > 1
+      ? `<div class="selection-history-pagination selection-history-pagination-header">
+          <span class="icon-wrapper-no-bg toggle-icon" data-action="history-prev" style="${
+            state.index <= 0 ? 'opacity:.4;cursor:default' : ''
+          }">‹</span>
+          <span class="toggle-text">${state.index + 1}/${total}</span>
+          <span class="icon-wrapper-no-bg toggle-icon" data-action="history-next" style="${
+            state.index >= total - 1 ? 'opacity:.4;cursor:default' : ''
+          }">›</span>
+        </div>`
+      : ''
+  const services = state.hooks.services ?? []
+  const currentService = services.find((item) => item.id === record.service)
+  const resolveGroup = (service: SelectionServiceItem): string =>
+    service.group || (service.id === 'google' || service.id === 'bing' ? 'free' : 'pro')
+  const serviceGroups = [
+    { id: 'free', name: selectionText('ui_72615a0e', '免费服务') },
+    { id: 'pro', name: selectionText('ui_651c4b4f', 'AI 模型服务') },
+    { id: 'custom', name: selectionText('ui_b598fff8', '自定义服务') },
+  ]
+    .map((group) => ({
+      ...group,
+      services: services.filter((service) => resolveGroup(service) === group.id),
+    }))
+    .filter((group) => group.services.length > 0)
+  // 原版 `at`：存在已配置的模型服务时，下拉底部显示「设置划词默认模型」入口。
+  const hasServiceFooter = serviceGroups.some((group) => group.id !== 'free')
+  const serviceDropdown =
+    record.service && services.length > 0
+      ? `<div class="immersive-translate-service-dropdown">
+          <button type="button" class="immersive-translate-service-select" data-action="service-toggle" aria-expanded="${
+            state.serviceMenuOpen
+          }">
+            <span class="service-select-content">
+              ${renderSelectionServiceIcon(currentService?.id ?? record.service)}
+              <span class="select-service-name">${escapeHtml(currentService?.name ?? record.service)}</span>
+            </span>
+            <span class="immersive-translate-arrow${state.serviceMenuOpen ? ' rotate-180' : ''}">▾</span>
+          </button>
+          <div class="immersive-translate-service-dropdown-menu immersive-translate-service-dropdown-menu-bottom${
+            hasServiceFooter ? ' has-footer' : ''
+          }" style="display:${state.serviceMenuOpen ? 'block' : 'none'}; right:0;">
+            ${serviceGroups
+              .map(
+                (group) =>
+                  `<div class="group-name">${escapeHtml(group.name)}</div>${group.services
+                    .map(
+                      (service) =>
+                        `<button type="button" class="service-item" data-action="service-select" data-service-id="${escapeHtml(
+                          service.id,
+                        )}"${
+                          service.id === record.service ? ' aria-current="true"' : ''
+                        }>${renderSelectionServiceIcon(service.id)}<span class="service-name">${escapeHtml(
+                          service.name,
+                        )}</span></button>`,
+                    )
+                    .join('')}`,
+              )
+              .join('')}
+            ${
+              hasServiceFooter
+                ? `<div class="selection-service-menu-footer">
+                    <button type="button" class="selection-service-settings" data-action="open-default-model">
+                      ${ICON_SETTINGS}
+                      <span class="selection-service-settings-label">${selectionText(
+                        'ui_a3c5c102',
+                        '设置划词默认模型',
+                      )}</span>
+                      <span aria-hidden="true">↗</span>
+                    </button>
+                  </div>`
+                : ''
+            }
+          </div>
+        </div>`
+      : ''
+  const menu = state.menuOpen
+    ? `<div class="immersive-translate-dropdown-menu bottomRight" style="position:absolute;right:0;top:40px;z-index:20;">
+        <div class="immersive-translate-dropdown-item" data-action="toggle-auto-read">
+          <div class="label-item"><div class="label-item-left">
+            <div class="icon-wrapper-no-bg">${
+              state.hooks.getAutoRead?.() ? ICON_TOGGLE_ON : ICON_TOGGLE_OFF
+            }</div>
+            <div>${state.hooks.getAutoRead?.() ? selectionText('ui_24cb77aa', '自动朗读已开启') : selectionText('ui_5eb3bc70', '自动朗读已关闭')}</div>
+          </div></div>
+        </div>
+        ${
+          record.isWord
+            ? ''
+            : `<div class="immersive-translate-dropdown-item" data-action="toggle-display-mode">
+                <div class="label-item"><div class="label-item-left">
+                  <div class="icon-wrapper-no-bg selection-display-mode-icon">${
+                    state.sentenceDisplayMode === 'dual' ? ICON_DISPLAY_DUAL : ICON_DISPLAY_ONLY
+                  }</div>
+                  <div>${state.sentenceDisplayMode === 'dual' ? selectionText('ui_f450115f', '仅显示译文') : selectionText('ui_043b03fa', '显示双语对照')}</div>
+                </div></div>
+              </div>`
+        }
+        <div class="immersive-translate-dropdown-item" data-action="ban-toggle">
+          <div class="label-item">
+            <div class="label-item-left">
+              <div class="icon-wrapper-no-bg">${ICON_BAN}</div>
+              <div>${selectionText('ui_3fc1b970', '禁用划词翻译')}</div>
+            </div>
+            <div class="label-item-right arrow-icon-wrapper">${ICON_ARROW_RIGHT}</div>
+          </div>
+          ${
+            state.banMenuOpen
+              ? `<div class="immersive-translate-dropdown-submenu" style="display:block; left:100%; top:0;">
+                  <div class="immersive-translate-dropdown-item" data-action="ban-once">${selectionText('ui_887d239b', '本次关闭直到下次访问')}</div>
+                  <div class="immersive-translate-dropdown-item" data-action="ban-site">${selectionText('ui_06e0d79f', '在当前网站禁用')}</div>
+                  <div class="immersive-translate-dropdown-item" data-action="ban-forever">${selectionText('ui_91616420', '永久关闭')}</div>
+                </div>`
+              : ''
+          }
+        </div>
+        <div class="immersive-translate-dropdown-item" data-action="open-options">
+          <div class="label-tip">${renderReenableTip()}</div>
+        </div>
+      </div>`
+    : ''
+  return `<div class="immersive-translate-modal-title">
+    <div class="immersive-translate-modal-title-left">
+      ${LOGO_SVG}
+      ${pagination}
+    </div>
+    <div class="immersive-translate-modal-title-right">
+      ${serviceDropdown}
+      <span class="icon-wrapper-no-bg header-icon pin-icon${
+        state.pinned ? ' active' : ''
+      }" data-action="toggle-pin" title="${selectionText('ui_f34fcf6d', '固定')}">${ICON_PIN}</span>
+      <span class="icon-wrapper-no-bg menu-icon header-icon" data-action="menu-toggle" title="${selectionText('ui_138c9372', '菜单')}">${ICON_MENU}</span>
+      <span class="icon-wrapper-no-bg close-icon header-icon" data-action="close" title="${selectionText('ui_abffe29b', '关闭')}">${ICON_CLOSE}</span>
+      ${menu}
+    </div>
+  </div>`
+}
+
+function renderSourceCard(state: SelectionUiState, record: SelectionRecord): string {
+  if (state.sentenceDisplayMode === 'translation_only' && !record.isWord) return ''
+  let text = record.originalText
+  if (record.sourceRecovery) {
+    const recoveryState = state.recovery.get(record.id)
+    if (!recoveryState || recoveryState.status === 'loading') {
+      // 原版 `Uoe` loading 分支：原文卡位置显示转圈，不渲染底部操作按钮。
+      return `<div class="selection-translation-source-card">
+        <div class="selection-translation-source-text collapsed" dir="auto"><div class="immersive-translate-loading" aria-label="${selectionText('ui_45235e0f', '翻译中')}"></div></div>
+      </div>`
     }
-    const meaning = document.createElement('span')
-    meaning.className = `${PREFIX}-word-meaning`
-    meaning.textContent = def.meaning ?? ''
-    item.appendChild(meaning)
-    wrap.appendChild(item)
-    if (def.example) {
-      const example = document.createElement('div')
-      example.className = `${PREFIX}-word-example`
-      example.textContent = def.example
-      wrap.appendChild(example)
-    }
+    text = recoveryState.text
   }
+  const expanded = state.sourceExpanded
+  const textClass = `selection-translation-source-text ${expanded ? 'expanded' : 'collapsed'}`
+  return `<div class="selection-translation-source-card">
+    <div class="${textClass}" dir="auto">${escapeHtml(text)}</div>
+    <div class="selection-translation-source-footer">
+      <div class="selection-translation-source-actions">
+        <span class="icon-wrapper" data-action="speak-source" title="${selectionText('ui_8f84b8a0', '朗读')}">${ICON_SPEAK}</span>
+        <span class="icon-wrapper" data-action="copy-source" title="${selectionText('ui_4edd1d00', '复制')}">${ICON_COPY}</span>
+      </div>
+      <button type="button" class="selection-translation-source-toggle" style="display:none" aria-expanded="${expanded}" data-action="source-toggle">
+        <span>${expanded ? selectionText('ui_bf5d42c8', '折叠内容') : selectionText('ui_82f07680', '显示全部')}</span>
+        <span class="selection-translation-source-toggle-icon" style="transform:rotate(${
+          expanded ? 180 : 0
+        }deg)">⌄</span>
+      </button>
+    </div>
+  </div>`
+}
 
-  if (result.translation) {
-    const translation = document.createElement('div')
-    translation.className = `${PREFIX}-word-translation`
-    translation.textContent = result.translation
-    wrap.appendChild(translation)
+/** 原版 `Uoe` 的 `ResizeObserver` 口径：原文超过两行才显示折叠按钮。 */
+function updateSourceToggle(state: SelectionUiState): void {
+  const textElement = state.modal.querySelector<HTMLElement>('.selection-translation-source-text')
+  const toggle = state.modal.querySelector<HTMLElement>('[data-action="source-toggle"]')
+  if (!textElement || !toggle) return
+  const getComputedStyle = window.getComputedStyle
+  if (typeof getComputedStyle !== 'function') return
+  try {
+    const style = getComputedStyle.call(window, textElement)
+    const lineHeight = Number.parseFloat(style.lineHeight)
+    if (!Number.isFinite(lineHeight)) return
+    // 原版 `mUt(e,t) = e > t*2 + 0.5`
+    if (textElement.scrollHeight > lineHeight * 2 + 0.5) {
+      toggle.style.display = ''
+    } else {
+      toggle.style.display = 'none'
+    }
+  } catch {
+    // 取不到布局信息时保持隐藏（原版同样在无法测量时不显示）
   }
-  if (result.contextualAnalysis) {
-    const contextual = document.createElement('div')
-    contextual.className = `${PREFIX}-word-contextual`
-    contextual.textContent = result.contextualAnalysis
-    wrap.appendChild(contextual)
+}
+
+function renderActionButtons(): string {
+  return `<div class="translation-action">
+    <span class="icon-wrapper" data-action="speak-target" title="${selectionText('ui_8f84b8a0', '朗读')}">${ICON_SPEAK}</span>
+    <span class="icon-wrapper" data-action="copy-target" title="${selectionText('ui_4edd1d00', '复制')}">${ICON_COPY}</span>
+  </div>`
+}
+
+function renderDictionary(record: SelectionRecord, result: SelectionResult): string {
+  const definitions = result.definitions ?? []
+  const phoneticSourceAi =
+    result.phonetic_source === 'ai' ? '<span class="word-phonetic-source">AI</span>' : ''
+  const definitionsHtml = definitions
+    .map((def) => {
+      const example = def.example
+      const exampleHtml =
+        example && (example.source || example.target)
+          ? `<div class="word-example">
+              ${
+                example.source
+                  ? `<span>${highlightText(example.source, record.originalText)}</span>`
+                  : ''
+              }
+              ${
+                example.target
+                  ? `<span class="word-example-target">${escapeHtml(example.target)}</span>`
+                  : ''
+              }
+            </div>`
+          : ''
+      return `<div class="word-dictionary-item">
+        <div class="word-dictionary-definition">
+          <div class="word-dictionary-pos">${escapeHtml(def.pos)}</div>
+          <div class="word-dictionary-meaning">${escapeHtml(def.meaning)}</div>
+        </div>
+        ${exampleHtml}
+      </div>`
+    })
+    .join('')
+  const translationHtml = result.translation
+    ? `<div class="word-translation">
+        <div class="word-translation-text">
+          <span>${escapeHtml(result.translation)}</span>
+          ${renderActionButtons()}
+        </div>
+        ${
+          result.contextual_analysis
+            ? `<div class="word-contextual-meaning">${escapeHtml(result.contextual_analysis)}</div>`
+            : ''
+        }
+      </div>`
+    : result.contextual_analysis
+      ? `<div class="word-contextual-meaning">${escapeHtml(result.contextual_analysis)}</div>`
+      : ''
+  return `<div class="translation-result-container">
+    <div class="word-dictionary">
+      <div class="word-original">
+        <span class="word-original-text">${escapeHtml(record.originalText)}</span>
+        ${
+          result.phonetic
+            ? `<span class="word-phonetic">${escapeHtml(result.phonetic)}${phoneticSourceAi}</span>`
+            : ''
+        }
+        <span class="icon-wrapper" data-action="speak-source" title="${selectionText('ui_8f84b8a0', '朗读')}">${ICON_SPEAK}</span>
+      </div>
+      ${definitionsHtml}
+      ${translationHtml}
+    </div>
+  </div>`
+}
+
+function renderSentenceResult(result: SelectionResult): string {
+  const text = result.blocks?.length ? result.blocks.join('\n') : result.translation
+  return `<div class="sentences-translation selection-translation-card-layout">
+    <div class="selection-translation-result-card">
+      <div class="selection-translation-result-text" dir="auto">${escapeHtml(text)}</div>
+      ${renderActionButtons()}
+      ${
+        result.contextual_analysis
+          ? `<div class="word-contextual-meaning">${escapeHtml(result.contextual_analysis)}</div>`
+          : ''
+      }
+    </div>
+  </div>`
+}
+
+function renderResultArea(state: SelectionUiState, record: SelectionRecord): string {
+  if (record.structure === 'loading') {
+    return `<div class="selection-translation-loading-card">
+      <div class="immersive-translate-loading" aria-label="${selectionText('ui_45235e0f', '翻译中')}"></div>
+    </div>`
   }
-  return wrap
+  if (record.structure === 'error') {
+    return `<div class="immersive-translate-error">
+      <div class="error-message">${escapeHtml(record.errorMessage || selectionText('ui_cd2b825a', '翻译失败'))}</div>
+      <button type="button" class="selection-translation-retry" data-action="retry">${selectionText('ui_cb5bba7f', '点此重试')}</button>
+    </div>`
+  }
+  const result = record.result
+  if (!result) return ''
+  const isDictionary = Boolean(result.phonetic || (result.definitions && result.definitions.length))
+  return isDictionary ? renderDictionary(record, result) : renderSentenceResult(result)
+}
+
+function renderSelectionModal(): void {
+  if (!uiState) return
+  const state = uiState
+  const record = state.records[state.index]
+  if (!record) return
+  const dark = isDarkMode()
+  const isSentenceLayout =
+    record.source !== 'screenshot_area' && !isSingleWord('en', record.originalText)
+  const rtl = isRtlLanguage(record.targetLanguage)
+  state.modal.className = [
+    'immersive-translate-modal',
+    'selection-text-modal',
+    isSentenceLayout ? 'selection-translation-sentence-modal' : '',
+    dark ? 'dark' : '',
+    rtl ? 'modal-rtl' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+  state.modal.setAttribute('dir', rtl ? 'rtl' : 'ltr')
+  const widthStyle =
+    state.width !== undefined ? `width:${state.width}px;height:${state.height}px;` : ''
+  const resizeHandle = isSentenceLayout
+    ? `<div class="selection-translation-resize-handle" title="${selectionText('ui_30b2d34d', '调整划词翻译窗口大小')}" data-action="resize">
+        <span></span><span></span><span></span>
+      </div>`
+    : ''
+  state.modal.innerHTML = `${renderTitleBar(state, record)}
+    <div class="immersive-translate-modal-body">
+      <div class="selection-translation-content">
+        ${renderSourceCard(state, record)}
+        ${renderResultArea(state, record)}
+      </div>
+      <div class="selection-translation-footer">
+        <div class="selection-translation-footer-side"></div>
+        <div class="selection-translation-footer-center"></div>
+        <div class="selection-translation-footer-side-right"></div>
+      </div>
+    </div>
+    ${resizeHandle}`
+  state.modal.setAttribute('style', `position: fixed; display: block; ${widthStyle}`)
+  updateSourceToggle(state)
+}
+
+const MODAL_WIDTH_TIERS = [450, 520, 600, 680]
+
+interface ModalViewportBounds {
+  minWidth: number
+  preferredMaxWidth: number
+  preferredMaxHeight: number
+  hardMaxWidth: number
+  hardMaxHeight: number
+}
+
+/** 原版 `bYe`：按视口推导划词弹窗的宽度档位与最大高度。 */
+function computeModalBounds(viewportWidth: number, viewportHeight: number): ModalViewportBounds {
+  const hardMaxWidth = Math.max(0, viewportWidth - 40)
+  const hardMaxHeight = Math.max(0, viewportHeight - 20 * 2)
+  const minWidth = Math.min(450, hardMaxWidth)
+  const preferredMaxWidth = Math.max(
+    minWidth,
+    Math.min(680, Math.floor(viewportWidth * 0.66), hardMaxWidth),
+  )
+  const preferredMaxHeight = Math.min(
+    hardMaxHeight,
+    Math.max(Math.min(280, hardMaxHeight), Math.min(640, Math.floor(viewportHeight * 0.72))),
+  )
+  return { minWidth, preferredMaxWidth, preferredMaxHeight, hardMaxWidth, hardMaxHeight }
+}
+
+/** 原版 `yYe`：在 min/max 之间补齐 450/520/600/680 档位。 */
+function expandModalWidthCandidates(minWidth: number, maxWidth: number): number[] {
+  const candidates = MODAL_WIDTH_TIERS.filter((width) => width >= minWidth && width <= maxWidth)
+  if (!candidates.includes(minWidth)) candidates.unshift(minWidth)
+  if (!candidates.includes(maxWidth)) candidates.push(maxWidth)
+  return [...new Set(candidates)].sort((a, b) => a - b)
+}
+
+/** 原版 `FYe/vYe`：按宽度档位测量自然高度，选第一个不超过高度上限的档位。 */
+function measureResponsiveModalSize(
+  state: SelectionUiState,
+  bounds: ModalViewportBounds,
+): { width: number; height: number } | null {
+  const modal = state.modal
+  if (typeof modal.getBoundingClientRect !== 'function') return null
+  const sourceExpanded = state.sourceExpanded
+  const fixedWidth = sourceExpanded ? (state.width ?? state.manualWidth) : state.manualWidth
+  const heightLimit = sourceExpanded
+    ? bounds.hardMaxHeight
+    : Math.min(state.manualHeight ?? bounds.preferredMaxHeight, bounds.hardMaxHeight)
+  if (heightLimit <= 0 || bounds.hardMaxWidth <= 0) return null
+  let candidates: number[]
+  if (fixedWidth !== undefined) {
+    const clamped = Math.max(1, Math.min(fixedWidth, bounds.hardMaxWidth))
+    candidates = [clamped]
+  } else {
+    candidates = expandModalWidthCandidates(bounds.minWidth, bounds.preferredMaxWidth)
+  }
+  const style = modal.style
+  const saved = {
+    display: style.display,
+    width: style.width,
+    height: style.height,
+    minWidth: style.minWidth,
+    minHeight: style.minHeight,
+    maxWidth: style.maxWidth,
+    maxHeight: style.maxHeight,
+    visibility: style.visibility,
+    transition: style.transition,
+  }
+  modal.classList.add('selection-translation-measuring')
+  style.display = 'block'
+  style.height = 'auto'
+  style.minWidth = '0'
+  style.minHeight = '0'
+  style.maxWidth = 'none'
+  style.maxHeight = 'none'
+  style.visibility = 'hidden'
+  style.transition = 'none'
+  try {
+    const measurements = candidates.map((width) => {
+      style.width = `${width}px`
+      return {
+        width,
+        naturalHeight: Math.ceil(modal.getBoundingClientRect().height || 0),
+      }
+    })
+    if (measurements.every((item) => item.naturalHeight <= 0)) return null
+    const sorted = [...measurements].sort((a, b) => a.width - b.width)
+    const chosen =
+      sorted.find((item) => item.naturalHeight <= heightLimit) ?? sorted[sorted.length - 1]
+    return {
+      width: Math.round(chosen.width),
+      height: Math.min(heightLimit, Math.ceil(chosen.naturalHeight)),
+    }
+  } finally {
+    style.display = saved.display
+    style.width = saved.width
+    style.height = saved.height
+    style.minWidth = saved.minWidth
+    style.minHeight = saved.minHeight
+    style.maxWidth = saved.maxWidth
+    style.maxHeight = saved.maxHeight
+    style.visibility = saved.visibility
+    style.transition = saved.transition
+    modal.classList.remove('selection-translation-measuring')
+  }
+}
+
+function isTextareaFocused(): boolean {
+  const active = document.activeElement
+  return Boolean(
+    active &&
+    active.tagName === 'TEXTAREA' &&
+    'selectionStart' in active &&
+    'selectionEnd' in active,
+  )
+}
+
+/** 按原版 `BWe/OWe`：先按 `bYe/FYe` 自适应尺寸，再按指针/选区定位。 */
+export function positionSelectionModal(): void {
+  if (!uiState) return
+  const state = uiState
+  const record = state.records[state.index]
+  if (!record) return
+  const gap = 10
+  const viewportWidth = window.innerWidth
+  const viewportHeight = window.innerHeight
+  const bounds = computeModalBounds(viewportWidth, viewportHeight)
+  const measured = measureResponsiveModalSize(state, bounds)
+  if (measured) {
+    state.width = measured.width
+    state.height = measured.height
+    state.modal.style.width = `${measured.width}px`
+    state.modal.style.height = `${measured.height}px`
+  } else if (state.manualWidth !== undefined && state.manualHeight !== undefined) {
+    state.width = state.manualWidth
+    state.height = state.manualHeight
+    state.modal.style.width = `${state.manualWidth}px`
+    state.modal.style.height = `${state.manualHeight}px`
+  }
+  const width =
+    state.width ?? Math.min(state.modal.offsetWidth || 450, Math.max(0, viewportWidth - 40))
+  const height =
+    state.height ?? Math.min(state.modal.offsetHeight || 480, Math.max(0, viewportHeight - 40))
+
+  const sourceRect = record.selectionRect
+  const anchor = state.anchor.button ?? state.anchor.pointer
+  const hasSelectionRect = Boolean(sourceRect && sourceRect.width > 0 && sourceRect.height > 0)
+  // 原版 BWe：textarea 选区无指针锚点时，把选区矩形水平居中到弹窗宽度。
+  const positionedRect =
+    sourceRect && hasSelectionRect && isTextareaFocused() && !anchor
+      ? {
+          ...sourceRect,
+          left: sourceRect.left + Math.max(0, (sourceRect.width - width) / 2),
+        }
+      : sourceRect
+
+  let left: number
+  if (anchor) left = anchor.x - width / 2
+  else if (positionedRect) left = positionedRect.left
+  else left = (viewportWidth - width) / 2
+  if (left + width + gap > viewportWidth) left = viewportWidth - width - gap
+  left = Math.max(0, left)
+
+  let top: number
+  if (positionedRect && hasSelectionRect) {
+    const bottom =
+      positionedRect.bottom ??
+      ('top' in positionedRect && 'height' in positionedRect
+        ? positionedRect.top + positionedRect.height
+        : 0)
+    const below = bottom + gap
+    const maxTop = Math.max(0, viewportHeight - height - gap)
+    top = Math.max(0, Math.min(below, maxTop))
+  } else {
+    let desired = Math.max(0, (viewportHeight - height) / 2)
+    if (anchor) {
+      const below = anchor.y + gap
+      if (below + height <= viewportHeight) desired = below
+      else {
+        const above = anchor.y - height - gap
+        desired = above >= 0 ? above : viewportHeight - height
+      }
+    }
+    top = Math.max(0, desired)
+  }
+  state.modal.style.left = `${left}px`
+  state.modal.style.top = `${top}px`
+}
+
+function findActionTarget(event: Event): HTMLElement | null {
+  const path = event.composedPath?.() ?? []
+  for (const node of path) {
+    if (node instanceof HTMLElement && node.dataset?.action) return node
+  }
+  return null
+}
+
+function copyText(text: string): void {
+  try {
+    void navigator.clipboard?.writeText(text).catch(() => undefined)
+  } catch {
+    // ignore
+  }
+  try {
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.select()
+    document.execCommand('copy')
+    textarea.remove()
+  } catch {
+    // ignore
+  }
+}
+
+/** 复制按钮的 tooltip 反馈（原版 `mg`：点击后 2 秒内显示「已复制」）。 */
+const copyFeedbackTimers = new Map<HTMLElement, ReturnType<typeof setTimeout>>()
+
+function flashCopiedLabel(element: HTMLElement): void {
+  const copied = selectionText('ui_e381a576', '已复制')
+  const original = selectionText('ui_4edd1d00', '复制')
+  const previous = copyFeedbackTimers.get(element)
+  if (previous) clearTimeout(previous)
+  element.title = copied
+  copyFeedbackTimers.set(
+    element,
+    setTimeout(() => {
+      copyFeedbackTimers.delete(element)
+      element.title = original
+    }, 2000),
+  )
+}
+
+function clearCopyFeedback(): void {
+  for (const timer of copyFeedbackTimers.values()) clearTimeout(timer)
+  copyFeedbackTimers.clear()
+}
+
+/** 当前记录「原文卡」展示的文本（源恢复就绪后是反查出的原文片段）。 */
+function getDisplayedSourceText(state: SelectionUiState, record: SelectionRecord): string {
+  if (record.sourceRecovery) {
+    const recoveryState = state.recovery.get(record.id)
+    return recoveryState?.status === 'ready' ? recoveryState.text : ''
+  }
+  return record.originalText
+}
+
+function onModalClick(event: Event): void {
+  if (!uiState) return
+  const state = uiState
+  const target = findActionTarget(event)
+  if (!target) return
+  const action = target.dataset.action
+  const record = state.records[state.index]
+  if (!record) return
+  switch (action) {
+    case 'close':
+      // 原版 wg: g(!1), Ute(!1), i()
+      pinnedPersisted = false
+      state.pinned = false
+      closeSelectionModal({ notify: true })
+      break
+    case 'history-prev':
+      if (state.hooks.isBusy?.()) break
+      if (state.index > 0) {
+        state.index -= 1
+        state.sourceExpanded = false
+        state.menuOpen = false
+        renderSelectionModal()
+        positionSelectionModal()
+      }
+      break
+    case 'history-next':
+      if (state.hooks.isBusy?.()) break
+      if (state.index < state.records.length - 1) {
+        state.index += 1
+        state.sourceExpanded = false
+        state.menuOpen = false
+        renderSelectionModal()
+        positionSelectionModal()
+      }
+      break
+    case 'toggle-pin':
+      // 原版 Xl: g(!d), Ute(!d)
+      state.pinned = !state.pinned
+      pinnedPersisted = state.pinned
+      renderSelectionModal()
+      break
+    case 'menu-toggle':
+      state.menuOpen = !state.menuOpen
+      state.banMenuOpen = false
+      state.serviceMenuOpen = false
+      renderSelectionModal()
+      break
+    case 'service-toggle':
+      state.serviceMenuOpen = !state.serviceMenuOpen
+      state.menuOpen = false
+      renderSelectionModal()
+      break
+    case 'service-select': {
+      const serviceId = target.dataset.serviceId
+      if (!serviceId) break
+      state.serviceMenuOpen = false
+      renderSelectionModal()
+      state.hooks.onServiceChange?.(record, serviceId)
+      break
+    }
+    case 'open-default-model':
+      state.serviceMenuOpen = false
+      renderSelectionModal()
+      state.hooks.onOpenOptions?.()
+      break
+    case 'toggle-auto-read': {
+      const next = !(state.hooks.getAutoRead?.() ?? false)
+      state.hooks.onToggleAutoRead?.(next)
+      state.menuOpen = false
+      renderSelectionModal()
+      break
+    }
+    case 'toggle-display-mode': {
+      const next = state.sentenceDisplayMode === 'dual' ? 'translation_only' : 'dual'
+      state.sentenceDisplayMode = next
+      writeSentenceDisplayMode(next)
+      state.hooks.onToggleDisplayMode?.(next)
+      state.menuOpen = false
+      renderSelectionModal()
+      positionSelectionModal()
+      break
+    }
+    case 'ban-toggle':
+      state.banMenuOpen = !state.banMenuOpen
+      renderSelectionModal()
+      break
+    case 'ban-once':
+      closeSelectionModal({ notify: true })
+      state.hooks.onBanOnce?.()
+      break
+    case 'ban-site':
+      closeSelectionModal({ notify: true })
+      state.hooks.onBanSite?.()
+      break
+    case 'ban-forever':
+      closeSelectionModal({ notify: true })
+      state.hooks.onBanForever?.()
+      break
+    case 'open-options':
+      state.hooks.onOpenOptions?.()
+      break
+    case 'source-toggle':
+      state.sourceExpanded = !state.sourceExpanded
+      renderSelectionModal()
+      positionSelectionModal()
+      break
+    case 'speak-source': {
+      const sourceText = getDisplayedSourceText(state, record)
+      if (sourceText) state.hooks.onSpeak?.(sourceText, record.sourceLanguage || 'auto', 'original')
+      break
+    }
+    case 'speak-target': {
+      const result = record.result
+      const text = result?.translation || result?.blocks?.join('\n') || ''
+      if (text) state.hooks.onSpeak?.(text, record.targetLanguage || 'zh-CN', 'translation')
+      break
+    }
+    case 'copy-source': {
+      const sourceText = getDisplayedSourceText(state, record)
+      if (sourceText) {
+        copyText(sourceText)
+        flashCopiedLabel(target)
+        state.hooks.onCopy?.(sourceText)
+      }
+      break
+    }
+    case 'copy-target': {
+      const result = record.result
+      const text = result?.translation || result?.blocks?.join('\n') || ''
+      if (text) {
+        copyText(text)
+        flashCopiedLabel(target)
+        state.hooks.onCopy?.(text)
+      }
+      break
+    }
+    case 'retry':
+      state.hooks.onRetry?.(record)
+      break
+    default:
+      break
+  }
+}
+
+function onModalMouseDown(event: Event): void {
+  if (!uiState) return
+  const state = uiState
+  const mouse = event as MouseEvent
+  const path = event.composedPath?.() ?? []
+  const target = findActionTarget(event)
+  if (target?.dataset.action === 'resize') {
+    mouse.preventDefault()
+    const rect = state.modal.getBoundingClientRect()
+    state.resize = {
+      startX: mouse.clientX,
+      startY: mouse.clientY,
+      width: rect.width || state.modal.offsetWidth || 450,
+      height: rect.height || state.modal.offsetHeight || 480,
+    }
+    state.modal.classList.add('is-resizing')
+    state.modal.classList.add('selection-translation-measuring')
+    return
+  }
+  // 标题栏拖动（排除按钮/分页/下拉/菜单）
+  const inRight = path.some(
+    (node) =>
+      node instanceof HTMLElement &&
+      node.classList?.contains('immersive-translate-modal-title-right'),
+  )
+  const inPagination = path.some(
+    (node) =>
+      node instanceof HTMLElement && node.classList?.contains('selection-history-pagination'),
+  )
+  const inTitle = path.some(
+    (node) =>
+      node instanceof HTMLElement && node.classList?.contains('immersive-translate-modal-title'),
+  )
+  if (inTitle && !inRight && !inPagination) {
+    mouse.preventDefault()
+    const styleLeft = Number.parseFloat(state.modal.style.left || '0')
+    const styleTop = Number.parseFloat(state.modal.style.top || '0')
+    state.drag = {
+      startX: mouse.clientX,
+      startY: mouse.clientY,
+      left: styleLeft,
+      top: styleTop,
+    }
+    state.modal.classList.add('is-dragging')
+    state.menuOpen = false
+    state.serviceMenuOpen = false
+  }
 }

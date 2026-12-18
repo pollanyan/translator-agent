@@ -47,10 +47,12 @@ function el<T extends HTMLElement>(id: string): T {
   return node as T
 }
 
-// 2026-11-17：状态从独立条目精简为 footer 中栏「已译 N 段」
-const pageStatusCompact = el<HTMLSpanElement>('page-status-compact')
+// 2026-12-13：删除 footer「已译 N 段」（原版 popup 没有这条状态，用户报告
+// 「总是显示已译 0 段，不符合实际」）。页面状态只驱动主按钮双态与无障碍播报。
 const pageStatusAnnouncerEl = el<HTMLDivElement>('page-status-announcer')
 const statusEl = el<HTMLDivElement>('status')
+const pageErrorEl = el<HTMLDivElement>('page-error')
+const pageErrorTextEl = el<HTMLDivElement>('page-error-text')
 const simpleModeToggle = el<HTMLButtonElement>('simple-mode-toggle')
 const serviceSelect = el<HTMLSelectElement>('service')
 /**
@@ -660,12 +662,22 @@ async function applyHoverEffect(option: string): Promise<void> {
 
 /** 划词开关（原版 `M()`，`popup.js:98424-98438`）：写 `selectionTranslation.enable`。 */
 async function applySelectionEnabled(enabled: boolean, fallbackTrigger: string): Promise<void> {
-  const selection = (currentGeneralRule().selectionTranslation ?? {}) as Record<string, unknown>
+  const rule = currentGeneralRule() as Record<string, unknown>
+  const selection = (rule.selectionTranslation ?? {}) as Record<string, unknown>
+  const add = (rule['selectionTranslation.add'] ?? {}) as Record<string, unknown>
+  const triggerMode = String(selection.triggerMode ?? fallbackTrigger ?? 'icon')
   const patch = {
     selectionTranslation: {
       ...selection,
       enable: enabled,
-      triggerMode: String(selection.triggerMode ?? fallbackTrigger ?? 'icon'),
+      triggerMode,
+    },
+    // 原版 v1.36.5 写 `.add`；与基础对象同步，避免划词弹窗“永久禁用”写入的
+    // `.add.enable=false` 覆盖这里的重新开启。
+    'selectionTranslation.add': {
+      ...add,
+      enable: enabled,
+      triggerMode,
     },
   }
   if (await patchGeneralRule(patch)) reopenSelectionDrawer()
@@ -673,8 +685,15 @@ async function applySelectionEnabled(enabled: boolean, fallbackTrigger: string):
 
 /** 划词触发方式（原版 `D()`，`popup.js:98496-98509`）：写 `triggerMode`。 */
 async function applySelectionTrigger(option: string): Promise<void> {
-  const selection = (currentGeneralRule().selectionTranslation ?? {}) as Record<string, unknown>
-  if (await patchGeneralRule({ selectionTranslation: { ...selection, triggerMode: option } })) {
+  const rule = currentGeneralRule() as Record<string, unknown>
+  const selection = (rule.selectionTranslation ?? {}) as Record<string, unknown>
+  const add = (rule['selectionTranslation.add'] ?? {}) as Record<string, unknown>
+  if (
+    await patchGeneralRule({
+      selectionTranslation: { ...selection, triggerMode: option },
+      'selectionTranslation.add': { ...add, triggerMode: option },
+    })
+  ) {
     reopenSelectionDrawer()
   }
 }
@@ -729,7 +748,7 @@ function renderPopupVersion(): void {
   }
 }
 
-const translateBtn = el<HTMLButtonElement>('translate')
+const translateBtn = el<HTMLButtonElement>('mt-translate-button')
 const toggleModeBtn = el<HTMLButtonElement>('toggle-mode')
 
 /** 当前标签页 id（popup 自己是 active tab，必须显式传给后台）。 */
@@ -792,11 +811,46 @@ async function send<T>(message: unknown): Promise<Response<T>> {
   }
 }
 
-function setStatus(text: string, isError = false, isWarn = false): void {
+function setStatus(text: string, isError = false): void {
   statusEl.textContent = text
-  statusEl.classList.toggle('error', isError && !isWarn)
-  // 原版警告提示是橙黄色（`style: { color: "#D0931D" }`，`lge()` popup.js:105580）
-  statusEl.classList.toggle('warn', isWarn)
+  statusEl.classList.toggle('error', isError)
+}
+
+/**
+ * 「暂无权限翻译当前页面」卡片（原版 `Wde` @popup.js:103230-103280）。
+ *
+ * 原版把这条消息放在主按钮行之后、「更多功能」按钮组之前；样式是
+ * 1px 红边 + 圆角 12 + 左侧红点的卡片（`popup.css:2267-2303`）。
+ * ⚠️ 2026-12-13 之前我们把它写成 `#status.warn` 的橙色整行、且位于最底部
+ * ⇒ 位置与形态都与原版不符。
+ */
+function showPageError(text: string): void {
+  pageErrorTextEl.textContent = text
+  pageErrorEl.hidden = false
+}
+
+function hidePageError(): void {
+  pageErrorTextEl.textContent = ''
+  pageErrorEl.hidden = true
+}
+
+/**
+ * 关闭 popup —— 原版 `Bd()` @popup.js:106471-106500：
+ * 所有 `sendMessageToContent(...)`（`t` 缺省 true）在消息发出后
+ * `setTimeout(() => globalThis.close(), 100)`。
+ *
+ * ⇒ 主按钮（翻译 / 显示原文）、模式切换、翻译到页尾点击后都自动关闭。
+ */
+function closePopupSoon(): void {
+  setTimeout(() => {
+    try {
+      // 单测里 jsdom 的全局对象在测试结束后会被还原 ⇒ 用 `typeof` 守卫，
+      // 避免卸载后的定时器抛 ReferenceError（与真实 popup 行为无关）。
+      if (typeof window !== 'undefined') globalThis.close()
+    } catch {
+      /* jsdom 的 window.close 可能未实现；真实 popup 不受影响 */
+    }
+  }, 100)
 }
 
 /**
@@ -1033,6 +1087,9 @@ function setupServiceSelect(): void {
       // ⚠️ 不能用 `imt-dropdown`：`common.css` 里它是 `display: none`
       //   （语言下拉面板的默认隐藏态）⇒ 服务下拉面板会被强制隐藏。
       panelClass: 'popup-service-select-options',
+      // popup 容器 `overflow: hidden`：服务多时底部（含「更多翻译服务」）
+      // 会被裁掉 ⇒ 让面板按可用高度收缩 / 必要时向上展开。
+      fitViewport: true,
       // 「更多翻译服务」是**导航项**：选中它不该改当前服务
       // （原版 `aoe()` 的 `if (c.value == "more") { openOptionsPage(...); return }`
       // 同样是"什么都没配置就跳走"）。
@@ -1062,13 +1119,25 @@ function setupServiceSelect(): void {
 
 function syncServiceSelectVisual(): void {
   if (!serviceSelectHandle) return
-  const items: { value: string; label: string; icon: string; synthetic?: boolean }[] = []
+  const items: {
+    value: string
+    label: string
+    icon: string
+    group?: string
+    synthetic?: boolean
+  }[] = []
   for (const option of serviceSelect.options) {
     if (!option.value) continue // optgroup 的占位 option
+    // 分组标题来自原生 `<select>` 的 `<optgroup>`（免费 / 大模型），
+    // 自绘下拉按组渲染分段标题（原版 popup 的四段样式，本项目合并为三段）。
+    const parent = option.parentElement
+    const group =
+      parent && parent.tagName === 'OPTGROUP' ? (parent as HTMLOptGroupElement).label : undefined
     items.push({
       value: option.value,
       label: option.textContent?.trim() ?? option.value,
       icon: renderServiceIconHtml(option.value),
+      group,
     })
   }
   // 原版 `aoe()` 在**最后一个分组**（`b.id === "custom"`）末尾追加：
@@ -1076,12 +1145,13 @@ function syncServiceSelectVisual(): void {
   // b.id==="custom" && A.push({ label:a("moreTranslationServices"), value:"more",
   //   selected:!1, isShowGoSetting:!1, isShowProOnly:!1, img:Qa("more") })
   // ```
-  // 我们没有 custom 分组（免费 / 大模型 两组）⇒ 追加在整份列表末尾，
-  // 视觉与语义一致：常驻下拉最后一项，点击进设置页。
+  // 本项目把 Pro / Max / 自定义合并成「大模型」组 ⇒「更多翻译服务」单独成
+  // 「自定义」段（用户 2026-12-13 要求：免费 / 大模型 / 自定义 三段）。
   items.push({
     value: MORE_SERVICES_VALUE,
     label: t('ui_c3d4e5f6'),
     icon: renderMoreServicesIcon(),
+    group: t('ui_a1b2c3d3'),
     // 合成项：原生 <select> 里没有它，组件重建 items 时必须保留
     synthetic: true,
   })
@@ -1307,21 +1377,39 @@ function renderTranslationPreference(mode: TranslationMode): void {
     option.classList.toggle('popup-drawer-trigger-option-selected', selected)
     option.setAttribute('aria-checked', String(selected))
   }
+  // ⚠️ 2026-12-15（用户反馈「翻译按钮左边的仅译文/双语图标没有变化」）：
+  // 原版 `nie()`（popup.js:97129-97207）的图标直接由 `ctx.state.translationMode`
+  // 渲染 —— `a === "dual" ? h(xu) : h(vu)`，**双语 = 3 条路径的书页箭头、
+  // 仅译文 = 2 条路径的双页 A 字**，两个完全不同的 24×24 图标。
+  // 此前只有初始化与点主按钮时才 `renderModeIcon()`；从抽屉里选
+  // 「双语对照 / 仅译文」只更新选中态 ⇒ 左侧图标停在旧模式，看起来像同一个。
+  currentMode = mode
+  renderModeIcon(mode)
 }
 
 async function applyTranslationPreference(mode: TranslationMode): Promise<void> {
-  const response = await send({
+  // 原版 `Qde()`（popup.js:103251）是
+  // `sendMessageToContent("switchTranslationMode", true, {mode})`
+  // ⇒ `Bd(…, true, …)`：**消息发出后** 100ms `globalThis.close()`。
+  //
+  // ⚠️ 2026-12-15 用户反馈「卡顿半天才关」：此前先 `await` 后台的
+  //   `toggle:mode`，而它要等 content 把整页重渲染完才返回 ⇒ popup 被拖住。
+  //   现在**不等待**：先把 UI 状态切好、立刻安排关闭，再异步收结果
+  //   （失败只记日志，popup 已关，不再展示错误卡片）。
+  const pending = send({
     type: 'toggle:mode',
     payload: { mode, tabId: currentTabId ?? undefined },
   })
-  if (!response.ok) {
-    setStatus(localizeBackgroundError(response.error), true)
-    return
-  }
   currentMode = mode
   renderTranslationPreference(mode)
   setStatus(mode === 'dual' ? t('ui_50962e8b') : t('ui_e1f279ff'))
-  await loadPageStatus()
+  closePopupSoon()
+  void pending.then(
+    (response) => {
+      if (!response.ok) console.warn('[popup] 切换翻译模式失败', response.error)
+    },
+    (error: unknown) => console.warn('[popup] 切换翻译模式失败', error),
+  )
 }
 
 function renderSiteMode(mode: SiteMode): void {
@@ -1504,26 +1592,13 @@ async function saveSettings(): Promise<void> {
 /**
  * 渲染页面状态。
  *
- * 2026-11-12 无障碍整改：状态（现为 `#page-status-compact`）由 2s 轮询刷新，原先带 `aria-live="polite"`，
- * 会让读屏软件每 2 秒重播一次「已译 N 段」。现在可见区不设 live，且内容未变化时
- * 不写 DOM；只有「开始翻译 / 翻译完成 / 出现错误」这类**状态跃迁**才写入 sr-only
- * 播报区（WCAG 4.1.3 状态消息，且不刷屏）。
+ * 状态由 2s 轮询刷新。2026-12-13 起 footer 不再显示「已译 N 段」（原版 popup
+ * 没有这条状态）；可见区只有主按钮双态，状态跃迁写 sr-only 播报区
+ * （WCAG 4.1.3 状态消息，且不刷屏）。
  */
-let lastStatusHtml = ''
 let lastAnnouncedState = ''
 
 function renderPageStatus(status: PageStatus | null): void {
-  // 2026-11-17：原版 popup 无状态条，用户要求 footer 只显示精简「已译 N 段」。
-  const count = status?.translatedCount ?? 0
-  // ⚠️ 2026-12-06（F-259）：此前是硬编码 `已译 ${count} 段` ⇒ 英文用户看到中文。
-  const html = status ? t('ui_dffd2408', String(count)) : t('ui_31cb29a4')
-
-  // 避免 2s 轮询造成的无意义 DOM 写入
-  if (html !== lastStatusHtml) {
-    pageStatusCompact.textContent = html
-    lastStatusHtml = html
-  }
-
   // 主按钮**双态**（原版 `oie()` popup.js:97243-97287）：
   // 未翻译 → 「翻译 (⌥+A)」；已翻译 → 「显示原文 (⌥+A)」。
   // 原版只有一个主按钮，靠文案本身指示当前动作 ⇒ 这里用 dataset 记录状态。
@@ -1540,6 +1615,14 @@ function renderPageStatus(status: PageStatus | null): void {
    * ⚠️ 但**已翻译**时不能置灰 —— 那时要能点「显示原文」还原。
    */
   translateBtn.disabled = pageStatus.contentReady === false && !pageStatus.translated
+  // 原版 `xn()` 收到 `content_ready` 后 `Se({ errorMsg: "", disableButton: false })`
+  // ⇒ content 一旦就绪，撤掉 reload-page 卡片（gate 类卡片不撤）。
+  if (pageErrorKind === 'reload' && status?.contentReady === true) {
+    pageErrorKind = null
+    hidePageError()
+    pageGateHidesRow = false
+    setPageGateActive(false)
+  }
   // 功能按钮组同样跟随 contentReady（原版 `disabled: !ctx`）。
   for (const btn of [
     el<HTMLButtonElement>('hover-translate'),
@@ -1602,6 +1685,28 @@ async function fetchStatus(): Promise<PageStatus | null> {
 }
 
 /**
+ * content 未注入 ⇒ 「请刷新当前页面」卡片。
+ *
+ * 原版 `zF()` 的最后一路 `reload-page`（popup.js:105529-105545），由 `gt()` 在
+ * `content_ready_probe` / context 失败时写入（`errorMsg = reloadCurrentPage`），
+ * content 一旦就绪由 `xn()` 清空。
+ * ⚠️ 刚打开的页面可能还在注入 content script ⇒ 延迟 300ms 复查一次，避免误报。
+ */
+function scheduleReloadPageCheck(): void {
+  setTimeout(() => {
+    void (async () => {
+      const status = await fetchStatus()
+      if (!status || status.contentReady !== false || status.translated) return
+      if (!currentTabUrl || !isTranslatableUrl(currentTabUrl)) return
+      pageGateHidesRow = false
+      pageErrorKind = 'reload'
+      showPageError(t(FAILURE_MESSAGE['reload-page']))
+      setPageGateActive(true)
+    })()
+  }, 300)
+}
+
+/**
  * 触发翻译。
  *
  * popup 与快捷键等价（DESIGN §13.3）：`area` / `toPageEnd` 都由后台
@@ -1648,6 +1753,8 @@ async function startTranslation(options: {
   translateBtn.disabled = false
   if (response.ok) {
     setStatus(t('ui_8729a063', options.label))
+    // 原版 `Bd()` @popup.js:106471-106500：消息发出后 100ms 关掉 popup。
+    closePopupSoon()
   } else {
     // ⚠️ 失败时按原版分类给出对应提示（原版 `gt()` + `zF()`）。
     const failure = await classifyTranslationFailure(response.error.message)
@@ -1691,22 +1798,28 @@ async function queryActivePageUrl(): Promise<string | null> {
   return page?.url ?? currentTabUrl
 }
 
+/** 站点级 gate 是否应隐藏主按钮行（原版 `M` 为真时 `K_` 不渲染）。 */
+let pageGateHidesRow = false
+/** 当前错误卡片的来源：gate（页面不可翻）或 reload（content 未注入）。 */
+let pageErrorKind: 'gate' | 'reload' | null = null
+
 /**
  * 打开 popup 时**立即判定**「当前页面能不能翻」，不能翻就显示提示 + 禁用主按钮
  * （原版 `gt()` popup.js:105915-105956 的 IE 回调 —— 在 content context 到达时
  * 就跑 `zF()` 分类，而不是等用户点翻译）。
  *
- * 原版渲染（`lge()` popup.js:105560-105620）：
+ * 原版渲染（modern popup 的 `Vde`，popup.js:103173-103204）：
  * ```jsx
- * f("div", {
- *   class: `text-sm text-gray-9 mt-4 ml-1 ${errorMsg ? "" : "display-none"}`,
- *   style: { color: "#D0931D" },
- *   dangerouslySetInnerHTML: { __html: errorMsg },
- * }),
- * // 且此时**不渲染**下面那排操作按钮：
- * !errorMsg && f("div", { class: "flex flex-row mt-3 items-center", ... })
+ * (!errorMsg || e.type === "popup" && !M) && f(K_, { …主按钮行… }),
+ * f(Wde, { message: errorMsg }),   // ← 红边圆角卡片，位于主按钮之后、widgets 之前
  * ```
- * ⇒ 提示是**橙黄色（`#D0931D`）**文本 + 主按钮 `disableButton`。
+ * 其中 `M = T && !!e.isContentReady && !e.isExtensionPage` ——
+ * 受权限限制的页面（新标签页 / 特权页）content 未注入 ⇒ `!M` ⇒ **主按钮行仍然渲染**
+ * （禁用态），错误卡片在它下方；site-disabled / extension-disabled 时 content 就绪
+ * ⇒ 主按钮行**不渲染**。
+ *
+ * ⚠️ 2026-12-13 之前：提示是 `#status.warn` 的橙色整行，且 `setPageGateActive()`
+ * 会把主按钮行与功能按钮组一起隐藏 ⇒ 与用户截图 2/3 的原版形态不符。
  *
  * @returns `true` = 页面不可翻译（已写提示并禁用按钮）
  */
@@ -1717,16 +1830,21 @@ async function applyPageGate(): Promise<boolean> {
 
   // ① 没有可判定的真实页面（新标签页 / 特权页 / 只有 popup 自己）⇒ restricted-page。
   if (!pageUrl) {
-    setStatus(t(FAILURE_MESSAGE['restricted-page']), true, /* warn */ true)
+    showPageError(t(FAILURE_MESSAGE['restricted-page']))
+    pageErrorKind = 'gate'
     translateBtn.disabled = true
+    // content 不可用 ⇒ 主按钮行照原版渲染（禁用态）。
+    pageGateHidesRow = false
     setPageGateActive(true)
     return true
   }
   // ② 纯 URL 判定（local-file / restricted-page / 扩展商店 / PDF）。
   const urlFailure = classifyUrlOnlyFailure(pageUrl)
   if (urlFailure) {
-    setStatus(t(FAILURE_MESSAGE[urlFailure]), true, /* warn */ true)
+    showPageError(t(FAILURE_MESSAGE[urlFailure]))
+    pageErrorKind = 'gate'
     translateBtn.disabled = true
+    pageGateHidesRow = false
     setPageGateActive(true)
     return true
   }
@@ -1739,39 +1857,43 @@ async function applyPageGate(): Promise<boolean> {
     ? ((configResponse.data.value ?? {}) as { enabled?: boolean; userBlockUrls?: string[] })
     : null
   if (config?.enabled === false) {
-    setStatus(t(FAILURE_MESSAGE['extension-disabled']), true, /* warn */ true)
+    showPageError(t(FAILURE_MESSAGE['extension-disabled']))
+    pageErrorKind = 'gate'
     translateBtn.disabled = true
+    // content 已就绪（只是扩展被关掉）⇒ 原版 `M` 为真 ⇒ 主按钮行不渲染。
+    pageGateHidesRow = true
     setPageGateActive(true)
     return true
   }
   if (config?.userBlockUrls?.some((p) => urlMatchesPattern(pageUrl, p))) {
-    setStatus(t(FAILURE_MESSAGE['site-disabled']), true, /* warn */ true)
+    showPageError(t(FAILURE_MESSAGE['site-disabled']))
+    pageErrorKind = 'gate'
     translateBtn.disabled = true
+    pageGateHidesRow = true
     setPageGateActive(true)
     return true
   }
-  // ⚠️ 「content 未注入 ⇒ reload-page」**不在这里判**：
-  //   它由既有的 `renderPageStatus()`（`contentReady === false` ⇒ 禁用主按钮）
-  //   覆盖（原版 `M = T && !!e.isContentReady && !e.isExtensionPage`，
-  //   popup.js:102973）⇒ 这里重复判会让「刚打开的未翻译页面」误报。
+  // ⚠️ 「content 未注入 ⇒ reload-page」在 init() 的 loadPageStatus() 之后单独判
+  //   （要给 content_ready 一点时间，避免刚打开的页面误报）。
+  hidePageError()
+  pageErrorKind = null
+  pageGateHidesRow = false
   setPageGateActive(false)
   return false
 }
 
 /**
- * 警告态开关（原版 `errorMsg ? "" : "display-none"` + `disableButton`）：
- * 真 ⇒ 显示橙色提示行、隐藏主按钮、隐藏功能按钮组。
+ * gate 态开关（原版 `errorMsg` + `disableButton`）。
+ *
+ * ⚠️ 2026-12-13：不再隐藏功能按钮组 —— 原版 `Vde` 里 widgets（`!b && f(Fs, {children: f(XB…)})`）
+ * 始终渲染，只是按 `T` 加 `inert`；受权限限制页的截图里「文档翻译/文本翻译/鼠标悬停/划词翻译」
+ * 四格都在（禁用态）。
  */
 function setPageGateActive(active: boolean): void {
-  statusEl.classList.toggle('warn', active)
   translateBtn.classList.toggle('is-gated', active)
-  // 原版 `!errorMsg && f("div", { class: "flex flex-row mt-3 items-center", ... })`
-  // ⇒ 有 errorMsg 时整排操作按钮不渲染。
-  const widgets = document.getElementById('widgets')
-  if (widgets) widgets.hidden = active
   const translateRow = document.querySelector<HTMLElement>('.translate-row')
-  // 只隐藏「模式切换」+ 主按钮那一行（原版 `dge` / `gge` 在 `!errorMsg` 时才渲染）。
-  if (translateRow) translateRow.hidden = active
+  // 原版 `(!errorMsg || e.type === "popup" && !M) && f(K_, …)`。
+  if (translateRow) translateRow.hidden = active && pageGateHidesRow
 }
 
 /**
@@ -1810,6 +1932,7 @@ async function restoreOriginal(): Promise<void> {
     payload: { tabId: currentTabId ?? undefined },
   })
   setStatus(response.ok ? t('ui_1ecb4d10') : response.error.message, !response.ok)
+  if (response.ok) closePopupSoon()
   await loadPageStatus()
 }
 
@@ -1824,6 +1947,9 @@ async function toggleMode(): Promise<void> {
     currentMode = next
     renderModeIcon(currentMode)
     setStatus(next === 'dual' ? t('ui_50962e8b') : t('ui_e1f279ff'))
+    // 原版 `Qde()` 的 `sendMessageToContent("switchTranslationMode", true, …)`
+    // ⇒ `Bd(e, true, …)` 发完即关 popup。
+    closePopupSoon()
   } else {
     setStatus(localizeBackgroundError(response.error), true)
   }
@@ -1917,9 +2043,12 @@ async function init(): Promise<void> {
   await loadAiContext()
   await loadPageStatus()
   if (gated) {
-    // 警告态下主按钮与操作按钮组保持禁用 / 隐藏（loadFromConfig 会重置按钮文案）。
+    // gate 态下主按钮保持禁用；行/卡片可见性已在 applyPageGate 里按原版 `M` 决定。
     translateBtn.disabled = true
     setPageGateActive(true)
+  } else {
+    // 原版 `reload-page`：content 未注入时给「请刷新当前页面」卡片。
+    scheduleReloadPageCheck()
   }
 
   // 「启用 AI 精翻」的「?」= 原版 **`hr` tooltip**（`Gce()` @popup.js:3575949）：
@@ -1962,7 +2091,7 @@ async function init(): Promise<void> {
     void startTranslation({ area: 'body', label: t('ui_2d8f6a43') })
   })
   toggleModeBtn.addEventListener('click', () => void toggleMode())
-  el<HTMLButtonElement>('open-options').addEventListener('click', () => {
+  el<HTMLButtonElement>('mt-open-options').addEventListener('click', () => {
     // 用户反馈「进入配置界面自动定位到翻译服务，应定位到基本设置」。
     // 原版 popup 的「设置」按钮调 `openOptionsPage()`（不带路由，
     // `popup.js` 的 `openOptionsPage()` 两处 onClick）；原版 options 侧

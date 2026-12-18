@@ -22,19 +22,29 @@ API Key 只存浏览器本地。
 「象」取**象胥**（古代译官）之义，亦承《象形文字》——把异文译成可读之文；
 「通事」亦是古代译官之称，而「翻页」点出这个扩展的动作。
 
-图标取**「竹简 + 仙女棒 + 翻页」**三个语汇，讲究**古今结合、传统与 AI**：
+图标参考 Google Translate 的**折叠纸张**轮廓，融合**翻译（A 与 文）、AI（双重四角星）与中华传统（竹简）**：
 
-- **左**：三根编绳串联的简牍（刻痕为字迹）—— 象形、译官之简，是「古」；
-- **右上**：一根 **󰁨 仙女棒**（斜杆 + 棒尖一颗大四角星芒 + 两颗小星芒）——
-  魔法、点化、机器之智，是「今 / AI」。
-  选它而不选 ✦ 四角星，是因为四角星语义太泛（各家的 AI 都在用），认不出品牌；
-  而「仙女棒」既有魔法感，又有**手作 / 灵动**的气质（不是冷冰冰的电路）；
-- **右下**：一页正在被翻过去（右上斜切的折角 + 向右的箭头）—— 工具属性。
+- **左页（前）**：古旧竹简（5 条竖向简牍 + 2 道麻绳编连，带包浆暗斑与磨损端头），
+  色板取样自 Wikimedia 出土竹简实物照片（褪旧竹黄 / 暖褐 / 深褐），压白色「A」；
+- **右页（后）**：宣纸卡片（纯白微暖 + 帘纹 / 云片 / 纤维纹），
+  「文」直接使用 Google Translate 官方 SVG 的字形路径（等比缩放），颜色 `#52606e`；
+- **文上方**：双重四角星 —— 大星偏红空心（太阳）、小星偏蓝实心（地球），代表 AI；
+- **折叠方式**：左页右缘外斜、右下角向下翻折成三角折角，右页圆角卡向右下错位。
 
-可缩放源文件在 [`public/icons/icon.svg`](public/icons/icon.svg)，
-16px 另有一份简化版 [`public/icons/icon-16.svg`](public/icons/icon-16.svg)
-（16px 下编绳与刻痕会糊成一团，只保留「三根竖条 + 印章 + 箭头」三个块面，
-且印章里的 X 要更粗更短才认得出）。
+**源文件与输出件**：
+
+- **实际输出件**（manifest 引用，打包进扩展）：`public/icons/` 下的
+  [16.png](public/icons/16.png)、[32.png](public/icons/32.png)、[48.png](public/icons/48.png)、
+  [64.png](public/icons/64.png)、[128.png](public/icons/128.png)，以及翻译后角标
+  `public/icons/badge/` 下的 [16.png](public/icons/badge/16.png)、
+  [32.png](public/icons/badge/32.png)、[48.png](public/icons/badge/48.png)、
+  [64.png](public/icons/badge/64.png)、[128.png](public/icons/badge/128.png)；
+- **源文件**：[`public/icons/icon.svg`](public/icons/icon.svg) 是 512 视框矢量母版
+  （渐变 / 阴影 / 包浆 / 纸纤维，渲染 32–128 PNG）；
+  [`public/icons/icon-16.svg`](public/icons/icon-16.svg) 与 `icon.svg` **内容完全一致**
+  （同源副本，避免两处预览不一致；16px PNG 同样由这套矢量渲染），单测锁定二者相等；
+  popup / 设置页侧栏 22–30px 内联图形使用同几何、同主色的扁平简化版（避免 22px 下渐变糊掉）；
+  [`public/icons/badge.svg`](public/icons/badge.svg) 为角标源（图标内缩 + 绿勾）。
 
 ## 目录
 
@@ -94,12 +104,12 @@ npm run build
 构建产物在 `dist/`（**47 个文件**，含 manifest、4 个 JS bundle、22 语言 i18n、808 条站点规则）。
 
 > ⚠️ **构建依赖一份只读的第三方事实数据**：
-> `recovery-v1.35.4-unpack/original-1354/default_config.json`（559K，原版的 808 条站点规则表）。
+> `recovery-*-unpack/original-*/default_config.json`（559K，原版的 808 条站点规则表）。
 > 它**随仓库分发**（SPEC §A.5 明确例外），`git clone` 即得，无需额外准备。
 >
 > 若该文件缺失，`npm run build` 会**直接失败并打印缺失路径**（不静默产出没有站点规则的残缺扩展）。
 >
-> ⚠️ **`npm run check` 还依赖本机取证资产**（`recovery-v1.35.4-unpack/wakaru-unpack/`，
+> ⚠️ **`npm run check` 还依赖本机取证资产**（`recovery-*-unpack/wakaru-unpack/`，
 > 83M 解包层，**不随仓库分发**，见 SPEC §A.5）。这些文件是复刻期的逆向证据，
 > 受第三方许可约束无法再分发 ⇒ **干净 clone 上 `npm run check` 会在
 > `verify:config` / `verify:parity` 处失败，这是预期行为**，不是构建坏了。
@@ -157,7 +167,7 @@ npm run coverage              # 带覆盖率的单测
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`（watch 模式自动重建）                                                                             |
 | `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文的 `tsc --noEmit`                                                                         |
-| `npm test`                                       | `node --test "tests/**/*.test.ts"`，2967 个单测                                                                          |
+| `npm test`                                       | `node --test "tests/**/*.test.ts"`，3001 个单测                                                                          |
 | `npm run check`                                  | **十三步**门禁（lint / format / 两套 tsc / test / 配置 / 清单 / 文案 / 文案保真 / 代码保真 / UI 控件 / 快照 / 文档事实） |
 | `npm run verify:config`                          | 配置字段与默认值校验（181 项声明）                                                                                       |
 | `npm run verify:parity`                          | 代码接线诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）                                                                |
@@ -235,19 +245,19 @@ src/
 
 ## 项目状态
 
-截至 **2026-12-13（设置页 10/10 页全量复刻完毕 · v0.0.450）**：
+截至 **2026-12-17（v0.0.465：与原版同名 DOM id 统一加 mt- 前缀，避免冲突）**：
 
-| 项              | 结果                                                                                                                                                                                  |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run check` | ✅ **2967 / 2967** 单测（13 步门禁：lint / format / 两套 tsc / test / 配置 / **清单合法性** / 文案 / 文案保真 / 代码保真 / UI 控件 / 快照 / 文档事实）                                |
-| 性能门槛        | ✅ 4 / 4（**210 / 382 / 271 ms**，见 `docs/process/reports/PERFORMANCE-REPORT.md`）                                                                                                   |
-| UI 冒烟         | ✅ options **25/25** + popup **12/12**（含 11 个路由的重复渲染扫描）                                                                                                                  |
-| 真浏览器 e2e    | ⚠️ 本机品牌版浏览器禁止 `--load-extension`（ALIGNMENT F-267）；等价覆盖由 6 组单测承担                                                                                                |
-| 配置校验        | ✅ **181** 项声明、808 条规则、未登记 0                                                                                                                                               |
-| 行为一致性矩阵  | ✅ **16 / 16**（快照口径 · Chrome for Testing 131），漏译 / 多译 / 落点全 0；**v1.35.4 原版重采**见 ALIGNMENT F-353 与 `COMPARISON-REPORT-SNAPSHOT.md` 的 `## 2026-12-11 · chrome` 节 |
-| 结构可比性      | ✅ `npm run verify:snapshot`：16 组仅译文快照双侧可见块数全部一致                                                                                                                     |
-| UI 国际化       | ✅ `npm run verify:i18n`：22 语言 × **635** 个文案键、0 死键 / 0 残留（原版第三方文案不搬运，见 SPEC §A.1）                                                                           |
-| 单测覆盖率      | ✅ c8 跨进程合并口径 **94.28 / 83.60 / 89.05**（行 / 分支 / 函数，128 个 `src` 文件进分母，见 CLAUDE.md「覆盖率口径」）                                                               |
+| 项              | 结果                                                                                                                                                                                                                                                                                   |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check` | ✅ **3170 / 3170** 单测（13 步门禁：lint / format / 两套 tsc / test / 配置 / **清单合法性** / 文案 / 文案保真 / 代码保真 / UI 控件 / 快照 / 文档事实）                                                                                                                                 |
+| 性能门槛        | ✅ 4 / 4（**210 / 382 / 271 ms**，见 `docs/process/reports/PERFORMANCE-REPORT.md`）                                                                                                                                                                                                    |
+| UI 冒烟         | ✅ options **25/25** + popup **12/12**（含 11 个路由的重复渲染扫描）                                                                                                                                                                                                                   |
+| 真浏览器 e2e    | ✅ Chrome for Testing 131：划词 3/3 + 悬停 4/4（v0.0.460）；本机品牌版浏览器仍禁止 `--load-extension`（ALIGNMENT F-267）                                                                                                                                                               |
+| 配置校验        | ✅ **190** 项声明、808 条规则、未登记 0                                                                                                                                                                                                                                                |
+| 行为一致性矩阵  | ✅ **16 / 16**（快照口径 · Chrome for Testing 131），漏译 / 多译 / 落点全 0；**旧基线原版重采（历史记录，v1.36.5 复证待做）**见 ALIGNMENT F-353 与 `COMPARISON-REPORT-SNAPSHOT.md` 的 `## 2026-12-11 · chrome` 节；现行 UI 基线与快捷键复验均为 v1.36.5（实测 1.36.5，见 D-192/D-209） |
+| 结构可比性      | ✅ `npm run verify:snapshot`：16 组仅译文快照双侧可见块数全部一致                                                                                                                                                                                                                      |
+| UI 国际化       | ✅ `npm run verify:i18n`：22 语言 × **696** 个文案键、0 死键 / 0 残留（原版第三方文案不搬运，见 SPEC §A.1）                                                                                                                                                                            |
+| 单测覆盖率      | ✅ c8 跨进程合并口径 **94.28 / 83.60 / 89.05**（行 / 分支 / 函数，128 个 `src` 文件进分母，见 CLAUDE.md「覆盖率口径」）                                                                                                                                                                |
 
 指标口径见 `docs/delivery/DESIGN.md` §8.4 / §8.5，明细依据只看
 `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`。本轮修复了仅译文源节点收集口径
@@ -258,7 +268,7 @@ src/
 `--test-coverage-include` 的语义陷阱见 `docs/INDEX.md` §6。
 
 2026-11-13 晚另完成两项遗留：SPEC §4.1 要求的**行级 `aria-invalid`**（模型 ID 校验错误定位到具体表格行），
-以及 **UI 全量 i18n**（popup/options 的 **635 个**文案键抽成自有中/英文案源、22 语言派生，
+以及 **UI 全量 i18n**（popup/options/划词弹窗的 **696 个**文案键抽成自有中/英文案源、22 语言派生，
 `chrome.i18n` 驱动、HTML 保留中文 fallback）。这两项只改 popup / options，内容脚本未变，
 32/32 快照结论不变。仍需人做：`git remote -v` 为空、用户计划的全面手工测试；
 22 语言中 19 种为英文回退文案（逐语言本地化属后续独立工作）。详见 `docs/process/HANDOFF.md`。
@@ -283,7 +293,7 @@ npm run lint && npm run format:check && npm run check && npm run build
 
 [**MIT**](LICENSE) © 2026 translator-agent contributors.
 
-`recovery-v1.35.4-*/`、`recovery-v1.34.4-*/`、`.cache/` 与
+`历史取证目录（已归档）`、`recovery-v1.34.4-*/`、`.cache/` 与
 `tests/comparison/results/` 下的第三方解包 / 反混淆副本、原版安装副本与采集产物
 **全部不入库**（见 `docs/delivery/SPEC.md` §A.5 与 [`docs/INDEX.md` §6](docs/INDEX.md)）；
 它们不在 MIT 授权范围，也随仓库不分发。其余源码与文档均可按 MIT 使用。

@@ -16,6 +16,7 @@
 
 import { splitByLimits } from '../../shared/batching.ts'
 import { insertCjkSpacing } from '../../shared/spacing.ts'
+import { safeTest } from '../../shared/safe-regex.ts'
 
 /** 服务配置（来自 `serviceDefinition` schema）。 */
 export interface ServiceConfig {
@@ -487,4 +488,20 @@ export class RateLimiter {
       await new Promise((resolve) => setTimeout(resolve, wait))
     }
   }
+}
+
+/**
+ * 判断响应是否命中拒答过滤正则。
+ *
+ * 证据：DESIGN §4.5.4 —— 原版 `ignoreResRegexs` 命中即判定引擎失败。
+ *
+ * 用 `safeTest` 而非 `new RegExp`：模式来自配置，需防 ReDoS
+ * （semgrep: detect-non-literal-regexp）。
+ *
+ * ⚠️ 放在 `base.ts` 而不是 `registry.ts`：AI 服务（`ai.ts`）要在
+ * **解析响应后**过滤拒答，而 `registry.ts` 反过来 import `ai.ts`
+ * ⇒ 放 registry 会形成循环依赖。
+ */
+export function isRefusalResponse(text: string, regexps: readonly string[]): boolean {
+  return regexps.some((pattern) => safeTest(pattern, text))
 }

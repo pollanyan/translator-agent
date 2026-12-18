@@ -35,7 +35,7 @@ function mit({ ctx, engineCtx, paragraphs, isLongImmediateHtml, inArticleContext
 | `LONG_TEXT_LENGTH` | 500000 | 同模块 |
 | `Lbe`（`commitBudgetMs`）| **12** | `entry.js:22544` |
 
-**出厂配置事实**（`original-1354/default_config.json`）：
+**出厂配置事实**（`历史副本/default_config.json`）：
 `adaptiveRenderPressureState` **不存在** ⇒ 走后半段判定。
 ⇒ 默认配置下，**下列任一条件**开启延迟提交：
 - 队列积压 ≥ 8 条

@@ -87,12 +87,12 @@ describe('file:// 页面（local-file）', () => {
 
   it('点翻译直接提示「插件无权访问本地文件」，不发翻译请求', async () => {
     sentTypes.length = 0
-    await clickAndFlush('translate')
+    await clickAndFlush('mt-translate-button')
     assert.ok(
       !sentTypes.includes('translate:page'),
       'file:// 页面不应发翻译请求（原版 zF() 在请求前就短路）',
     )
     assert.match(byId('status').textContent ?? '', /本地文件/)
-    assert.equal((byId('translate') as HTMLButtonElement).disabled, true)
+    assert.equal((byId('mt-translate-button') as HTMLButtonElement).disabled, true)
   })
 })

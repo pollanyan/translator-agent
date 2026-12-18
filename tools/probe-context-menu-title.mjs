@@ -113,10 +113,18 @@ try {
   }
 
   const { popupTarget, evalPopup } = await openPopup()
-  console.log('popup before:', await evalPopup(`document.getElementById('translate')?.textContent`))
-  await evalPopup(`(() => { document.getElementById('translate').click(); return 'clicked'; })()`)
+  console.log(
+    'popup before:',
+    await evalPopup(`document.getElementById('mt-translate-button')?.textContent`),
+  )
+  await evalPopup(
+    `(() => { document.getElementById('mt-translate-button').click(); return 'clicked'; })()`,
+  )
   await sleep(14000)
-  console.log('popup after:', await evalPopup(`document.getElementById('translate')?.textContent`))
+  console.log(
+    'popup after:',
+    await evalPopup(`document.getElementById('mt-translate-button')?.textContent`),
+  )
   await evalPopup(`window.close()`)
   console.log('popup target:', popupTarget.url())
   await sleep(1000)

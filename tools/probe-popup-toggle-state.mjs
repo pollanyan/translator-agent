@@ -94,7 +94,7 @@ try {
 
   const dump = async (evalPopup, label) => {
     const info = await evalPopup(`(() => {
-      const btn = document.getElementById('translate');
+      const btn = document.getElementById('mt-translate-button');
       return {
         button: btn?.textContent,
         state: btn?.dataset.state,
@@ -114,7 +114,9 @@ try {
   let { evalPopup } = await openPopup()
   await dump(evalPopup, '翻译前')
 
-  await evalPopup(`(() => { document.getElementById('translate').click(); return 'clicked'; })()`)
+  await evalPopup(
+    `(() => { document.getElementById('mt-translate-button').click(); return 'clicked'; })()`,
+  )
   for (let i = 1; i <= 4; i++) {
     await sleep(3000)
     try {
@@ -127,7 +129,9 @@ try {
   }
 
   // 点「显示原文」⇒ 必须回到「翻译」
-  await evalPopup(`(() => { document.getElementById('translate').click(); return 'clicked'; })()`)
+  await evalPopup(
+    `(() => { document.getElementById('mt-translate-button').click(); return 'clicked'; })()`,
+  )
   for (let i = 1; i <= 3; i++) {
     await sleep(3000)
     await dump(evalPopup, `还原后 ${i * 3}s`)

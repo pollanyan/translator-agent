@@ -63,11 +63,6 @@ export const ITEM_AVAILABILITY: Readonly<Record<string, boolean>> = {
   'shortcuts.area': false,
   'services.area-translation': false,
 
-  // ── 指定翻译服务（原版 `shortcuts.services` = `t`）────────────────────
-  // 原版依赖「按服务绑定快捷键」机制（`shortcutGroups` 的
-  // `shortcutsForTranslationServices` 组），我们**未实现** ⇒ 恒不可用。
-  'shortcuts.services': false,
-
   // ── 侧边栏（原版 `shortcuts.command.toggleSidePanel` = `t`）──────────
   // 我们**没有**侧边栏（`src/` 无 sidePanel 实现）⇒ 恒不可用。
   'shortcuts.command.toggleSidePanel': false,

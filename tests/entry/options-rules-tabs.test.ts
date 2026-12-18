@@ -27,6 +27,7 @@ import { flush, installChromeMock, installDom, type Installed } from './mock-env
 
 let installed: Installed
 let dom: ReturnType<typeof installDom>
+let failConfigSet = false
 
 const byId = (id: string) => document.getElementById(id) as HTMLElement | null
 
@@ -76,6 +77,11 @@ before(async () => {
     sendMessage: (message: unknown) => {
       const msg = message as { type: string }
       if (msg.type === 'config:get') return { ok: true, data: { value: CONFIG } }
+      if (msg.type === 'config:set') {
+        return failConfigSet
+          ? { ok: false, error: { code: 'x', message: 'boom' } }
+          : { ok: true, data: {} }
+      }
       if (msg.type === 'services:list') {
         return {
           ok: true,
@@ -207,7 +213,7 @@ describe('规则页：划词翻译规则表（`#rules-sel-body`）', () => {
     const body = byId('rules-sel-body')
     assert.ok(body, '#rules-sel-body 必须存在')
     assert.equal(
-      body.querySelectorAll('.settings-v2-rule-row').length,
+      body.querySelectorAll('.settings-v2-table-row').length,
       2,
       `应渲染 2 行，实际 HTML=${body.innerHTML.slice(0, 300)}`,
     )
@@ -217,25 +223,58 @@ describe('规则页：划词翻译规则表（`#rules-sel-body`）', () => {
     const input = byId('rules-sel-search') as HTMLInputElement
     input.value = 'zzz-no-match'
     input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
-    assert.equal(byId('rules-sel-body')!.querySelectorAll('.settings-v2-rule-row').length, 0)
+    assert.equal(byId('rules-sel-body')!.querySelectorAll('.settings-v2-table-row').length, 0)
     input.value = ''
     input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
-    assert.equal(byId('rules-sel-body')!.querySelectorAll('.settings-v2-rule-row').length, 2)
+    assert.equal(byId('rules-sel-body')!.querySelectorAll('.settings-v2-table-row').length, 2)
   })
 
-  it('删除第一行 ⇒ 表格剩 1 行', () => {
+  it('删除第一行（确认框）⇒ 表格剩 1 行', async () => {
     const body = byId('rules-sel-body')!
-    const first = body.querySelector<HTMLElement>('.settings-v2-rule-row')!
-    const remove = first.querySelector('button')
+    const first = body.querySelector<HTMLElement>('.settings-v2-table-row')!
+    const remove =
+      [...first.querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) =>
+          (b.getAttribute('aria-label') ?? '').startsWith('删除') ||
+          b.textContent?.trim() === '删除',
+      ) ?? null
     assert.ok(remove, '每行应有删除按钮')
     remove!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
-    assert.equal(body.querySelectorAll('.settings-v2-rule-row').length, 1, '删掉一条后应剩 1 行')
+    await flush(6)
+    assert.equal(body.querySelectorAll('.settings-v2-table-row').length, 1, '删掉一条后应剩 1 行')
   })
 
-  it('「添加」按钮走 window.prompt ⇒ 追加一行', () => {
+  it('「添加」按钮是行内新建行（原版 lw）⇒ 保存后追加一行', async () => {
     const add = byId('rules-sel-add') as HTMLButtonElement
     add.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
-    assert.equal(byId('rules-sel-body')!.querySelectorAll('.settings-v2-rule-row').length, 2)
+    const body = byId('rules-sel-body')!
+    const editing = body.querySelector<HTMLElement>('.settings-v2-table-row.is-editing')
+    assert.ok(editing, '点添加应出现行内编辑行')
+    const input = editing!.querySelector<HTMLInputElement>('input.settings-v2-rule-input')!
+    input.value = 'https://added.example/z'
+    const save = [...editing!.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === '保存',
+    )!
+    save.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    await flush(5)
+    assert.equal(body.querySelectorAll('.settings-v2-table-row').length, 2)
+    assert.ok(body.textContent!.includes('added.example'))
+  })
+
+  it('勾选行 ⇒ 表头出现「批量删除」按钮；全选勾选框可切换', () => {
+    const body = byId('rules-sel-body')!
+    const row = body.querySelector<HTMLElement>('.settings-v2-table-row')!
+    const checkbox = row.querySelector<HTMLInputElement>('.settings-v2-website-rules-checkbox')!
+    assert.ok(checkbox, '行首应有勾选框')
+    checkbox.checked = true
+    checkbox.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    const table = body.closest('.settings-v2-table')!
+    const op = table.querySelector<HTMLElement>('.settings-v2-table-operation')!
+    assert.match(op.textContent ?? '', /批量删除/)
+    const headerCheck = table.querySelector<HTMLInputElement>(
+      '.settings-v2-table-header .settings-v2-website-rules-checkbox',
+    )!
+    assert.equal(headerCheck.disabled, false)
   })
 })
 
@@ -269,12 +308,15 @@ describe('规则页：网址规则的行内编辑（`onEditUrlRule`，3 条出�
     clickTab('rules-web-tabs', 'data-side', 'all')
     const input = openEditor()
     assert.ok(input.value.length > 0, '输入框应带原值')
+    // 收尾：Escape 关闭编辑行，避免影响下一条用例
+    input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   })
 
-  it('Enter 提交 ⇒ 写回表格并收起输入框', () => {
+  it('Enter 提交 ⇒ 写回表格并收起输入框', async () => {
     const input = openEditor()
     input.value = 'https://renamed.example/x'
     input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await flush(5)
     const body = byId('rules-web-body')!
     assert.equal(body.querySelector('input.settings-v2-rule-input'), null, '提交后输入框应收起')
     assert.ok(body.textContent!.includes('renamed.example'), '新值应出现在表格里')
@@ -291,10 +333,11 @@ describe('规则页：网址规则的行内编辑（`onEditUrlRule`，3 条出�
     assert.ok(body.textContent!.length > 0, `原内容应保留，before=${before.slice(0, 80)}`)
   })
 
-  it('blur 提交 ⇒ 同样收起输入框', () => {
+  it('blur 提交 ⇒ 同样收起输入框', async () => {
     const input = openEditor()
     input.value = 'https://blurred.example/y'
     input.dispatchEvent(new dom.window.FocusEvent('blur'))
+    await flush(5)
     assert.equal(
       byId('rules-web-body')!.querySelector('input.settings-v2-rule-input'),
       null,
@@ -307,6 +350,30 @@ describe('规则页：网址规则的行内编辑（`onEditUrlRule`，3 条出�
     input.value = '   '
     input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     assert.equal(byId('rules-web-body')!.querySelector('input.settings-v2-rule-input'), null)
+  })
+  it('保存失败 ⇒ 显示 saveError 且保留输入；重试成功清除提示', async () => {
+    failConfigSet = true
+    const input = openEditor()
+    input.value = 'https://save-fail.example/x'
+    input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await flush(5)
+    const body = byId('rules-web-body')!
+    const editing = body.querySelector<HTMLElement>('.settings-v2-table-row.is-editing')
+    assert.ok(editing, '保存失败应保留编辑行')
+    const kept = editing!.querySelector<HTMLInputElement>('input.settings-v2-rule-input')!
+    assert.equal(kept.value, 'https://save-fail.example/x', '应保留用户输入')
+    const error = document.querySelector<HTMLElement>('.settings-v2-rules-error')
+    assert.equal(error?.getAttribute('role'), 'alert')
+    assert.equal(error?.textContent?.trim(), '规则保存失败，输入已保留，请重试。')
+    // 重试成功：错误消失、行落表
+    failConfigSet = false
+    const save = [...editing!.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === '保存',
+    )!
+    save.click()
+    await flush(5)
+    assert.equal(document.querySelector('.settings-v2-rules-error'), null)
+    assert.ok(body.textContent!.includes('save-fail.example'))
   })
 })
 
@@ -374,13 +441,24 @@ describe('规则页：三张简单 URL 表（不使用插件 / 翻译范围）',
     assert.equal(byId('rules-blocked-body')!.querySelectorAll('.settings-v2-table-row').length, 2)
   })
 
-  it('#rules-blocked-add 走 prompt ⇒ 追加一行', () => {
+  it('#rules-blocked-add 行内新建行 ⇒ 保存后追加一行', async () => {
+    const body = byId('rules-blocked-body')!
     const add = byId('rules-blocked-add') as HTMLButtonElement
     add.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
-    assert.equal(byId('rules-blocked-body')!.querySelectorAll('.settings-v2-table-row').length, 3)
+    const draft = body.querySelector<HTMLElement>('.settings-v2-table-row.is-editing')!
+    assert.ok(draft, '应出现行内新建行')
+    const input = draft.querySelector<HTMLInputElement>('input.settings-v2-rule-input')!
+    input.value = 'https://blocked-added.example/x'
+    const save = [...draft.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === '保存',
+    )!
+    save.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    await flush(5)
+    assert.equal(body.querySelectorAll('.settings-v2-table-row').length, 3)
+    assert.ok(body.textContent!.includes('blocked-added.example'))
   })
 
-  it('#rules-area-body 渲染 + 搜索 + 添加', () => {
+  it('#rules-area-body 渲染 + 搜索 + 添加', async () => {
     const body = byId('rules-area-body')
     assert.ok(body, '#rules-area-body 必须存在')
     const before = body.querySelectorAll('.settings-v2-table-row').length
@@ -393,6 +471,16 @@ describe('规则页：三张简单 URL 表（不使用插件 / 翻译范围）',
     assert.equal(body.querySelectorAll('.settings-v2-table-row').length, before)
     const add = byId('rules-area-add') as HTMLButtonElement
     add.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    const draft = body.querySelector<HTMLElement>('.settings-v2-table-row.is-editing')!
+    assert.ok(draft, '应出现行内新建行')
+    const input = draft.querySelector<HTMLInputElement>('input.settings-v2-rule-input')!
+    input.value = 'https://area-added.example/x'
+    const save = [...draft.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === '保存',
+    )!
+    save.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    await flush(5)
     assert.equal(body.querySelectorAll('.settings-v2-table-row').length, before + 1)
+    assert.ok(body.textContent!.includes('area-added.example'))
   })
 })

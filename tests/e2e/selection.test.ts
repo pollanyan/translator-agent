@@ -106,6 +106,40 @@ async function setSelectionRule(env: Env, rule: Record<string, unknown>): Promis
   })
 }
 
+const PATCH_FETCH = `(() => {
+  const orig = globalThis.fetch
+  globalThis.fetch = async function (...args) {
+    const input = args[0]
+    const url = typeof input === 'string' ? input : (input && input.url) || ''
+    const json = (v) => new Response(JSON.stringify(v), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    })
+    let count = 1
+    try {
+      const body = JSON.parse((args[1] && args[1].body) || 'null')
+      if (Array.isArray(body)) count = body.length
+      else if (Array.isArray(body[0]) && Array.isArray(body[0][0])) count = body[0][0].length
+    } catch {}
+    if (url.includes('translate.googleapis.com') || url.includes('translate-pa.googleapis.com')) {
+      return json({ data: [[Array.from({ length: count }, () => ['译文内容', 'source', null, null, 1])]] })
+    }
+    if (url.includes('edge.microsoft.com/translate')) {
+      return json(Array.from({ length: count }, () => ({ translations: [{ text: '译文内容' }] })))
+    }
+    return orig.apply(this, args)
+  }
+})()`
+
+async function patchFetch(env: Env): Promise<void> {
+  const target = await env.browser.waitForTarget(
+    (t) => t.type() === 'service_worker' && t.url().includes('background.js'),
+    { timeout: 30_000 },
+  )
+  const worker = await target.worker()
+  assert.ok(worker, '应取得 service worker')
+  await worker.evaluate(PATCH_FETCH)
+}
+
 async function openFixture(env: Env): Promise<Page> {
   const page = await env.browser.newPage()
   await page.goto(`${env.server.url}/article.html`, { waitUntil: 'domcontentloaded' })
@@ -151,10 +185,12 @@ describeE2E('划词翻译（真浏览器）', () => {
       // 浮标由 showFloatingIcon() 插入，等它出现（防抖 300ms + 渲染）
       const found = await page
         .waitForFunction(
-          () =>
-            document.querySelector(
-              '[class*="selection"][class*="button"], [class*="selection"][class*="icon"]',
-            ) !== null,
+          () => {
+            const host = document.getElementById('immersive-translate-selection-translation-button')
+            return Boolean(
+              host && host.shadowRoot?.querySelector('.imt-selection-translation-button'),
+            )
+          },
           { timeout: 10_000 },
         )
         .then(() => true)
@@ -174,13 +210,51 @@ describeE2E('划词翻译（真浏览器）', () => {
       await mouseUp(page)
       await new Promise((r) => setTimeout(r, 1500))
 
-      const hasIcon = await page.evaluate(
-        () =>
-          document.querySelector(
-            '[class*="selection"][class*="button"], [class*="selection"][class*="icon"]',
-          ) !== null,
-      )
+      const hasIcon = await page.evaluate(() => {
+        const host = document.getElementById('immersive-translate-selection-translation-button')
+        return Boolean(host && host.shadowRoot?.querySelector('.imt-selection-translation-button'))
+      })
       assert.equal(hasIcon, false, '关闭时不应出现浮标')
+    } finally {
+      await teardown(env)
+    }
+  })
+  it('③ triggerMode=direct ⇒ 选中即弹出 Shadow DOM 弹窗并展示译文', async () => {
+    const env = await setup()
+    try {
+      await patchFetch(env)
+      await setConfig(env, { translationService: 'bing' })
+      await setSelectionRule(env, {
+        enable: true,
+        triggerMode: 'direct',
+        service: 'inherit',
+      })
+      const page = await openFixture(env)
+      await selectText(page, 'p')
+      await mouseUp(page)
+
+      const found = await page
+        .waitForFunction(
+          () => {
+            const host = document.getElementById('immersive-translate-modal-selection-root')
+            const modal = host?.shadowRoot?.querySelector('.immersive-translate-modal')
+            return Boolean(modal && (modal.textContent || '').includes('译文内容'))
+          },
+          { timeout: 15_000 },
+        )
+        .then(() => true)
+        .catch(() => false)
+      assert.ok(found, 'direct 模式应打开弹窗并显示译文')
+      const modalText = await page.evaluate(() => {
+        const host = document.getElementById('immersive-translate-modal-selection-root')
+        return host?.shadowRoot?.querySelector('.immersive-translate-modal')?.textContent ?? ''
+      })
+      const sourceText = await page.evaluate(() => document.querySelector('p')?.textContent ?? '')
+      assert.match(modalText, /译文内容/)
+      assert.ok(
+        sourceText.trim().length > 0 && modalText.includes(sourceText.trim().slice(0, 12)),
+        `弹窗应显示原文（${sourceText.slice(0, 30)}）`,
+      )
     } finally {
       await teardown(env)
     }

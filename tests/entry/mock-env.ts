@@ -28,7 +28,7 @@ export interface MockState {
   iconCalls: { tabId?: number; path?: Record<string, string> }[]
   /** `contextMenus.update()` 调用记录（菜单标题动态翻转）。 */
   menuUpdates: { id: string | number; props: Record<string, unknown> }[]
-  tabMessages: { tabId: number; message: unknown }[]
+  tabMessages: { tabId: number; message: unknown; options?: { frameId?: number } }[]
   /** `tabs.create()` 调用记录（打开设置深链等）。 */
   createdTabs: { url?: string }[]
   runtimeMessages: unknown[]
@@ -38,6 +38,8 @@ export interface MockState {
   /** 完整 fetch 调用（url + init），供集成测试断言请求头 / 请求体。 */
   fetchCalls: { url: string; init?: RequestInit }[]
   tabs: { id: number; url?: string }[]
+  /** `chrome.commands.getAll()` 的返回映射（命令 id → 浏览器实际绑定键）。 */
+  commandShortcuts: Record<string, string>
 }
 
 export interface MockOptions {
@@ -117,6 +119,7 @@ export function installChromeMock(options: MockOptions = {}): Installed {
     /** 完整 fetch 调用（url + init），供集成测试断言请求头 / 请求体。 */
     fetchCalls: [] as { url: string; init?: RequestInit }[],
     tabs: (options.tabs ?? DEFAULT_TABS).map((tab) => ({ ...tab })),
+    commandShortcuts: {},
   }
 
   const hadChrome = 'chrome' in globalThis
@@ -146,7 +149,7 @@ export function installChromeMock(options: MockOptions = {}): Installed {
         version: '0.0.10',
         name: '网页翻译',
         commands: {
-          toggleTranslatePage: { suggested_key: { default: 'Alt+Shift+T' } },
+          toggleTranslatePage: { suggested_key: { default: 'Alt+Shift+A' } },
           toggleTranslateToThePageEndImmediately: { suggested_key: { default: 'Alt+E' } },
           toggleOnlyTransation: { suggested_key: { default: 'Alt+D' } },
         },
@@ -170,8 +173,8 @@ export function installChromeMock(options: MockOptions = {}): Installed {
       // tabId 是否为扩展页（chrome-extension://），mock 必须提供，否则走
       // 异常兜底路径，测不到真实分支。
       get: async (tabId: number) => state.tabs.find((tab) => tab.id === tabId),
-      sendMessage: (tabId: number, message: unknown) => {
-        state.tabMessages.push({ tabId, message })
+      sendMessage: (tabId: number, message: unknown, sendOptions?: { frameId?: number }) => {
+        state.tabMessages.push({ tabId, message, options: sendOptions })
         return options.tabsSendMessage?.(tabId, message)
       },
       // 2026-11-13：popup 的「翻译服务设置」用 `tabs.create` 打开深链。
@@ -193,6 +196,8 @@ export function installChromeMock(options: MockOptions = {}): Installed {
       onCommand: {
         addListener: (listener: (command: string) => void) => state.commandListeners.push(listener),
       },
+      getAll: async () =>
+        Object.entries(state.commandShortcuts).map(([name, shortcut]) => ({ name, shortcut })),
     },
     contextMenus: {
       removeAll: (callback: () => void) => callback(),
@@ -251,6 +256,38 @@ export function installChromeMock(options: MockOptions = {}): Installed {
 }
 
 /** 让所有已排队的微任务/宏任务跑完（入口里大量 `void asyncFn()`）。 */
+/**
+ * 让内容脚本的视口观察器立即报告「进入视口」。
+ *
+ * D-219 起自动翻译沿用原版 `translationStartMode`（默认 `dynamic`），译文落位会
+ * 登记视口观察；`installDom` 的默认桩只记录不回调，真浏览器则会回调 ⇒ 单测需显式启用。
+ */
+export function installVisibleIntersectionObserver(): void {
+  class VisibleIntersectionObserver {
+    private readonly callback: IntersectionObserverCallback
+
+    constructor(callback: IntersectionObserverCallback) {
+      this.callback = callback
+    }
+
+    observe(target: Element): void {
+      queueMicrotask(() => {
+        this.callback(
+          [{ target, isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver,
+        )
+      })
+    }
+
+    unobserve(): void {}
+    disconnect(): void {}
+    takeRecords(): IntersectionObserverEntry[] {
+      return []
+    }
+  }
+  ;(globalThis as Record<string, unknown>).IntersectionObserver = VisibleIntersectionObserver
+}
+
 export async function flush(times = 4): Promise<void> {
   for (let i = 0; i < times; i++) {
     await new Promise<void>((resolve) => setImmediate(resolve))
@@ -305,7 +342,9 @@ export function installDom(
     disconnect(): void {}
   }
   const matchMedia = (query: string) => ({
-    matches: false,
+    // 桌面鼠标设备门槛（原版 `Eg` / `matchMedia("(pointer:fine)")`）：
+    // 单测 jsdom 无真实指针，按桌面环境返回 true；其它查询（深色模式等）保持 false。
+    matches: query.replace(/\s+/g, '').includes('(pointer:fine)'),
     media: query,
     onchange: null,
     addListener: () => {},

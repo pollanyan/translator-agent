@@ -62,6 +62,11 @@
      `general-layout.ts` 的 **12 处行号引用全部漂移** —— 而当时门禁**全绿**。
    - 完整流程见 skill **`doc-drift-audit`**（四类漂移的判别、测量命令、
      「把新发现的一类问题变成门禁的一维」的加法）。
+     位置：`~/work/translator-agent-skills/doc-drift-audit`；
+     `~/.omp/agent/managed-skills/doc-drift-audit` 与
+     `~/.trae-cn/skills/doc-drift-audit` 都是指向它的软链 ⇒ OMP / TRAE 都能加载。
+     本项目沉淀的其余经验 skill 同样放在 `~/work/translator-agent-skills/`
+     （清单见本文件「技能」一节）。
 
 本文件是给 AI 编码助手的**仓库协作约定**（Claude Code / WorkBuddy 等通用）。
 面向人的安装 / 使用 / 开发说明在根目录 [`README.md`](README.md)；
@@ -69,7 +74,8 @@
 
 > 最近一次全面更新：**2026-12-11**（新增第 9 条「每次修改完代码必须同步更新文档」；
 > 覆盖率口径统一到 c8；测试 / i18n / 规则数等数字全部按实测值刷新；
-> `audit:doc-facts` 加「行号未越界」D2 维）。下面的数字与路径均以当前仓库为准。
+> `audit:doc-facts` 加「行号未越界」D2 维；**2026-12-15 再加 F/G「文案键数 / 中英合计」
+> 两维**）。下面的数字与路径均以当前仓库为准。
 > 历史沿革：**2026-11-12**（单工作线收敛、recovery 统一命名、docs 分目录、
 > 文档索引改名、根目录 README 按通用规范重写、MIT 开源准备、ESLint + Prettier、
 > UI 无障碍与对比度整改）。
@@ -78,17 +84,39 @@
 
 `translator-agent` —— Chromium 扩展形态的网页翻译插件（Manifest V3，Edge / Chrome）。
 
-**目标（唯一判定标准）**：按 Immersive Translate **v1.35.4** 的代码逻辑完整复刻
-可观察行为、代码逻辑与配置，除 SPEC 明确删减外，**翻译质量/效果不得低于原插件**。
-（v1.34.4 是历史基线，取证目录已归档到 `~/translator-agent-recovery-archive/`；
-**判定与取证一律以 v1.35.4 为准**。）
+**目标（唯一判定标准）**：按 Immersive Translate **v1.36.5**（商店最新实际拉取到
+**v1.36.5**，1.36.5 之后仅补丁差异）的代码逻辑完整复刻可观察行为、代码逻辑与配置，
+除 SPEC 明确删减外，**翻译质量/效果不得低于原插件**。
+（v1.34.4 与旧基线均已是历史，旧取证坐标仅作追溯见 `recovery-*-unpack/`；
+**现行一切新增/变更/复验一律以 v1.36.5 取证**，见 BASELINE-HISTORY.md。）
 实现代码是全新重写，不搬运原插件的构建产物与源码文本。
 
-**当前状态（2026-12-13）**：`npm run check` **13 步全绿**（单测 **2967/2967**）；版本 **0.0.450**。
-**翻译链路结论已按 v1.35.4 原版重采**（2026-12-11 · F-353）：**Chrome 16/16 全 ✅**
+**当前状态（2026-12-16）**：`npm run check` **13 步全绿**（单测 **3049/3049**）；版本 **0.0.459**。
+**本轮（v0.0.459 · D-192）**：基本设置对齐 v1.36.5 —— 重置文案去账户同步、
+通用偏好三下拉改 compact 风格（目标语言/界面语言/插件外观）、补「译文换行设置」
+（`blockMinTextCount`/`blockMinWordCount`，smart 24/4 · always 0/0）、设置页全部下拉
+按视口自动上下翻（`src/ui/components/dropdown-position.ts`）、修复 `#general` 直达时
+阅读方式等 7 张卡被 locale 重建隐藏（`webpagePage.hidden` 跟随当前路由）。
+**翻译链路结论（2026-12-11 · F-353 按旧基线原版重采，历史记录；v1.36.5 复证待做）**：**Chrome 16/16 全 ✅**
 （漏译 / 多译 / 落点三列，32 个结果文件同日同源、快照 HTML 未变）。
 Edge 侧沿用 2026-11-13 的 16/16（本机无 Edge 采集数据）。
 ⚠️ **别把矩阵达标当成 UI 已达标的证据** —— 矩阵只跑翻译链路，UI 侧改动不走快照矩阵。
+
+**站点 chrome / 模式切换 / popup 连通性三组对齐**（2026-12-15 · v0.0.458 · D-185～D-187）：
+① 「菜单既保留又翻译」—— 主扫描仍排除 `header` / `nav`，新增独立通道
+`translateSiteChrome()`（叶子文本节点 → 按文本去重 → 直接写回 `node.nodeValue`，
+不插 wrapper；`data-imt-chrome` + `MutationObserver` 补译动态菜单）；
+② 模式切换对齐原版 `switchTranslationMode()` —— 遍历 `state.renders` 时跳过
+chrome 的合成段落记录（负数 id、无 `parts`），未翻译切模式直接开翻、已翻译用
+缓存重渲染（真机 4～8ms、零请求），popup 发完即关；**关闭不等重渲染**：
+popup 不 `await toggle:mode`，content 用 `scheduleModeSwitch()` 把整页重渲染
+延后到下一任务（220 段页面往返 8.9～25.7ms，修复前要等渲染结束）；
+主按钮状态由 content `page:status` 实时回答（`status:query` 以它为唯一真源）；
+③ 「未能连接当前页面」假死 —— background 的 `ensureContentScript()`
+（探活 → 按需注入 → 3×100ms 重试）被 `status:query` / `translate:page` /
+`toggle:mode` 共用，内容脚本的消息监听器提前到模块顶部注册。
+⚠️ **不要让 chrome 记录进入正文渲染链**（模式切换 / 重译 / 动态重扫）：它没有
+`parts`，`renderParagraph()` 会抛 `parts is not iterable`，整轮循环中断。
 
 **翻译完成后 popup 主按钮 / 右键菜单保持「显示原文」**（2026-12-13 · v0.0.450 · F-369）：
 用户报告 workbuddy 三语分享页翻译后按钮先显示「显示原文」再回退「翻译」。
@@ -123,6 +151,12 @@ F-351 提示词编辑器 `E7` + 文案/样式缺口归零）：原版 10 张设�
 原有的 D 维只查「文件是否存在」，**查不出行号漂移**
 （实测 `general-layout.ts` 的 12 处行号引用全部漂移而门禁全绿）。
 ⚠️ D2 **只能查越界**；行号仍在范围内但指错内容的，静态查不出，仍需人工复核。
+
+**文案键数纳入门禁（2026-12-15）**：`verify:i18n` 早已输出「22 语言 × 663 UI 键」，
+但 README / SPEC / DESIGN / docs/INDEX 一直写 **635** —— 因为 `audit:doc-facts`
+**不查这一项**，且单测/门禁全绿。现已补 **F 维**（文档里的「N 个文案键」对
+`tools/i18n-source.json`）与 **G 维**（「中 / 英两套 = N 条文案」必须是键数 2 倍），
+四份文档同步改为 **663 / 1326**。⇒ 以后同类数字漂移由门禁直接抓。
 
 **设置页搜索的死条目已清零**（2026-12-12 · F-357）：
 原版搜索索引 `_Pe(e)` @4547104 有**两道过滤**（`itemAvailability` + 导航页存在），
@@ -253,7 +287,7 @@ Provider ID 唯一（前端预检 + 后端 `duplicate_provider`，⚠️ 编辑�
 - ✅ **「导入 / 导出」两行的多余控件已去掉**（2026-12-12 · v0.0.445 · F-364）：
   用户截图指认「红框标出的是个明显是多余了？」（红框 = 导入行里那个
   **可见的原生 `<input type="file">`**，真机 **295px**）。
-  原版结构（`options_v2.js` v1.35.4）：行组件 `Xr`（@4164004）的 `children`
+  原版结构（`options_v2.js` 旧基线）：行组件 `Xr`（@4164004）的 `children`
   **只有按钮** ⇒ **行内 0 个 `<input>`**；文件输入是 `.settings-v2-form-section`
   的**兄弟节点**（**卡片外面**）且 `hidden:!0`（@4182228），按钮 `onClick` 走
   `r.current?.click()`（@4182765）；导出行**也没有**文件名文本框
@@ -301,7 +335,7 @@ c8 行覆盖 **65.33 → 98.67** / **78.66 → 99.48**，两个文件从「全�
 `opacity` ⇒ `opacity(0.1)`、`none` ⇒ `filter: none` ⇒ 那 6 条根属性规则
 不再是死规则。
 
-当前工作重心已从「翻译链路」转到**设置页 UI 逐页复刻**：基线升级到 v1.35.4 后，
+当前工作重心已从「翻译链路」转到**设置页 UI 逐页复刻**：现行基线为 **v1.36.5**，
 用 `tools/audit-options-vs-original.mjs` 逐页导出「卡片 → 行(标题/顺序/值)」自动 diff，
 差异逐条归零或定性入账（见 `docs/process/ALIGNMENT-ORIGINAL.md` F-1xx）。
 
@@ -349,16 +383,16 @@ c8 行覆盖 **65.33 → 98.67** / **78.66 → 99.48**，两个文件从「全�
 | `docs/process/reports/` | 脚本自动生成报告（现存 4 份 + 1 份远端口径矩阵运行后重建），**勿手工编辑**，重跑会整份覆盖 |
 
 达标证据**只读** `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`
-（**最新一节 `## 2026-12-11 · chrome`** = v1.35.4 原版下的 16/16）；
+（**最新一节 `## 2026-12-11 · chrome`** = 旧基线原版下的 16/16，属历史记录；v1.36.5 复证待做）；
 `COMPARISON-REPORT.md` 是远端口径、DOM 不对称，不用于达标判定。
 ⚠️ 报告里**更早的节**（如 `## 2026-11-24 · edge`）是历史轮次，
-**别把跨节数字相加** —— 只有最新一节对应当前基线。
+**别把跨节数字相加** —— 只有最新一节对应其采集时的基线（历史旧基线，非现行 v1.36.5）。
 
 三条铁律：
 
 1. **SPEC = 要求与验收，DESIGN = 具体规格。** 具体规格不要写进 SPEC。
-2. **实现依据 = 原插件 v1.35.4 的逆向证据**（`recovery-v1.35.4-unpack/`，当前基线；
-   v1.34.4 已归档到 `~/translator-agent-recovery-archive/`，不再在工作区）。
+2. **实现依据 = 原插件 v1.36.5 的逆向证据**（现行基线；临时 CRX 解包 +
+   真机 dump）。`recovery-*-unpack/` 为历史存档，仅作追溯，不再作为现行基线。
    无证据不实现；代码注释必须标注证据指针。
 3. **`translator-agent-backup2` 不是实现依据**，不得复用其 `src/` 实现代码。
 
@@ -406,6 +440,8 @@ c8 行覆盖 **65.33 → 98.67** / **78.66 → 99.48**，两个文件从「全�
   **D2 维**会抓「越界」，但「行号在范围内却指错内容」静态查不出 ⇒ 仍需人工核。
   > **完整流程见 skill `doc-drift-audit`**（四类漂移的判别、测量命令、
   > 「怎么把新发现的一类问题变成门禁的一维」的加法）。
+  > 位置：`~/work/translator-agent-skills/doc-drift-audit`（`~/.omp/agent/managed-skills/`
+  > 与 `~/.trae-cn/skills/` 下均为软链，指向同一目录）。
   > ⚠️ **「文档写过了」不等于「文档写对了」** —— 实测 2026-12-11（F-352）：
   > 同一轮里查出了 **10 处失实声明**（文档说「未实现」而代码早已实现）、
   > **4 份计划文档状态标注错误**、以及 `general-layout.ts` 的 **12 处行号引用全部漂移**
@@ -417,7 +453,7 @@ c8 行覆盖 **65.33 → 98.67** / **78.66 → 99.48**，两个文件从「全�
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`                                                                                                                                                                                                                                                                                                  |
 | `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文 `tsc --noEmit`                                                                                                                                                                                                                                                                          |
-| `npm test`                                       | `node --test "tests/**/*.test.ts"`（2967 个单测，e2e 默认不跑）                                                                                                                                                                                                                                                         |
+| `npm test`                                       | `node --test "tests/**/*.test.ts"`（3001 个单测，含真实浏览器 e2e）                                                                                                                                                                                                                                                     |
 | `npm run verify:config`                          | 配置保真度校验（181 项声明、808 条规则、未登记 0）                                                                                                                                                                                                                                                                      |
 | `npm run verify:parity`                          | 代码保真度诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）                                                                                                                                                                                                                                                             |
 | **`npm run check`**                              | **十三步门禁**：lint + format:check + typecheck + typecheck:worker + test + verify:config + audit:manifest --strict + verify:i18n + audit:text --strict + verify:parity + audit:ui-controls --strict + verify:snapshot + audit:doc-facts --strict（后几步依赖本机取证资产，干净 clone 会失败 —— 见 CONTRIBUTING §依赖） |
@@ -457,7 +493,7 @@ node tools/compare-request-bodies.mjs --engine=bing  # 双侧离线请求体逐�
 npm i --registry=https://registry.npmmirror.com
 ```
 
-**测试命名约定**：`*.test.ts`（**256 个文件**，其中 e2e 14 个）进 `npm test`，当前 **2967 个用例**；
+**测试命名约定**：`*.test.ts`（**258 个文件**，其中 e2e 14 个）进 `npm test`，当前 **3001 个用例**；
 e2e 用 `MT_E2E` guard 自动 skip（`npm test` 口径下 e2e 14 个文件全部 skip）。
 `*.spec.ts` 只有 `tests/e2e/performance.spec.ts` 一个，是需真浏览器的性能测量，
 靠后缀避开默认门禁的 glob、由 `test:performance`（`MT_PERF=1`）显式运行。
@@ -588,9 +624,9 @@ MV3 硬约束：content script 与 service worker 必须产出为**单文件、�
     旧记录里的 153 与 156 都是同一限制的不同版本实测）—— Chrome 侧需「人工加载扩展 +
     采集器 `--attach` 接管」，步骤见 `docs/process/HANDOFF.md` §5.1。
 - **逆向解包**：`wakaru` 1.14.0 已全局安装（`wakaru unpack --help`）。
-- **原插件副本 = 仓库内 `recovery-v1.35.4-unpack/original-1354/`**（v1.35.4，52M）。
+- **原插件副本 = 仓库内 `recovery-*-unpack/original-*/`**（旧基线，52M）。
   ⚠️ **2026-12-11（F-353）**：家目录副本 `~/translator-agent-original-plugin/` 实为
-  **v1.34.4**，而基线早已升到 v1.35.4 ⇒ 采集器 / 走读 / 抓包 / A-B 对比各读各的版本、
+  **v1.34.4**，而基线早已升到 旧基线 ⇒ 采集器 / 走读 / 抓包 / A-B 对比各读各的版本、
   结论不可比。该副本**已删除**，并由 `tools/lib/original-plugin.mjs` 统一解析
   （版本不符直接抛错，显式指定的路径不静默回退）。
   历史记录里的 Linux 路径 `/home/yanbaoliang/.config/microsoft-edge/.../1.34.4_0` 是原始逆向来源，
@@ -601,21 +637,21 @@ MV3 硬约束：content script 与 service worker 必须产出为**单文件、�
   且 `scripts/build.mjs:146` **先 `rm -r dist/` 再打包** ⇒ 构建失败会留下空 `dist/`；
   失败后立即重跑成功 build 恢复（已验证 **85 个文件 / 808 条规则**）。
 
-## recovery-v1.35.4-* —— 逆向资产（**当前基线**）
+## 历史取证目录（已归档） —— 逆向资产（历史存档；现行基线 v1.36.5）
 
-| 目录                                                                | 内容                                                                                                         | 入库                      |
-| :------------------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------- | :------------------------ |
-| `recovery-v1.35.4-unpack/original-1354/`                            | v1.35.4 完整安装副本（52M，`options-modern.html` / `options_v2.js` / `styles/options-v2*.css` / `locales/`） | ❌ 忽略                   |
-| `recovery-v1.35.4-unpack/wakaru-unpack/`                            | strict 解包 ESM 模块树（83M）                                                                                | ❌ 忽略                   |
-| `recovery-v1.35.4-unpack/original-1354/default_config.json`         | 出厂配置（含 808 条站点规则）                                                                                | ✅ **入库**（构建输入）   |
-| `recovery-v1.35.4-unpack/original-1354/default_config.content.json` | content 侧出厂真值                                                                                           | ❌ 不入库（本机取证资产） |
-| `recovery-v1.35.4-functions/`                                       | 函数走读副本目录（当前为空；v1.34.4 时代产物，当前门禁不读）                                                 | ❌ 忽略（整目录）         |
+| 目录                                                       | 内容                                                                                                       | 入库                      |
+| :--------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------- | :------------------------ |
+| `recovery-*-unpack/original-*/`                            | 旧基线完整安装副本（52M，`options-modern.html` / `options_v2.js` / `styles/options-v2*.css` / `locales/`） | ❌ 忽略                   |
+| `recovery-*-unpack/wakaru-unpack/`                         | strict 解包 ESM 模块树（83M）                                                                              | ❌ 忽略                   |
+| `recovery-*-unpack/original-*/default_config.json`         | 出厂配置（含 808 条站点规则）                                                                              | ✅ **入库**（构建输入）   |
+| `recovery-*-unpack/original-*/default_config.content.json` | content 侧出厂真值                                                                                         | ❌ 不入库（本机取证资产） |
+| `recovery-*-functions/`                                    | 函数走读副本目录（当前为空；v1.34.4 时代产物，当前门禁不读）                                               | ❌ 忽略（整目录）         |
 
-- **UI 取证一律用 `original-1354/`**：`options-modern.html` 是目标页面，
+- **UI 取证一律用 `历史副本/`**：`options-modern.html` 是目标页面，
   `options_v2.js` 是它的渲染源，`styles/options-v2*.css` 是样式源，`locales/<lang>.json` 是文案真值。
-- 本机同一份副本在 **`/tmp/o1354`**（临时，重启即失）；仓库内那份才是长期依据。
-- ⚠️ **`recovery-*/` 下的文件一律不入库**（2026-12-02 定案）：构建与门禁**直接读
-  `original-1354/default_config*.json` 与 `wakaru-unpack/` 里的原版文件本身**。
+- 本机同一份副本在 **`历史临时解包目录`**（临时，重启即失）；仓库内那份才是长期依据。
+- ⚠️ **`recovery-*/` 下的文件一律不入库**（历史存档，非现行基线）（2026-12-02 定案）：构建与门禁**直接读
+  `历史副本/default_config*.json` 与 `wakaru-unpack/` 里的原版文件本身**。
   取证目录缺失时 `build` / `verify:config` **直接抛错并打印恢复路径**
   （`~/translator-agent-recovery-archive/`），不再「跳过比对」——静默降级会产出
   没有 808 条站点规则的残缺扩展。唯一例外是 `language-detect` 的 CLD golden：
@@ -637,26 +673,26 @@ MV3 硬约束：content script 与 service worker 必须产出为**单文件、�
 tar -xzf ~/translator-agent-recovery-archive/recovery-v1.34.4-unpack.tar.gz -C .
 ```
 
-**为什么归档**：v1.35.4 已提供全部等价证据（语言码表 128/128、6 套语言名、出厂配置 808 条规则、
-函数走读可经 `walk-original-source.mjs --export` 从 `recovery-v1.35.4-unpack/original-1354/` 重建），
+**为什么归档**：旧基线已提供全部等价证据（语言码表 128/128、6 套语言名、出厂配置 808 条规则、
+函数走读可经 `walk-original-source.mjs --export` 从 `recovery-*-unpack/original-*/` 重建），
 留着 v1.34.4 只会让证据源出现两个版本、易混淆。
 
 ⚠️ **2026-12-11（F-353）：家目录那份 v1.34.4 副本已删除。** 它是「证据源出现两个版本」
-的最后一处实体 —— 工具默认路径指向它，而基线早已是 v1.35.4。现在**唯一**原版副本是
-`recovery-v1.35.4-unpack/original-1354/`，且**只能**经 `tools/lib/original-plugin.mjs`
+的最后一处实体 —— 工具默认路径指向它，而基线早已是 旧基线。现在**唯一**原版副本是
+`recovery-*-unpack/original-*/`，且**只能**经 `tools/lib/original-plugin.mjs`
 解析（版本不符抛错）。需要 v1.34.4 对照时用上面的 `tar -xzf`，**别把它解到家目录**。
 
 ⚠️ **函数名随版本漂移**（同一次事故的第二个面）：混淆后的函数名在两个版本里指向
-**完全不相干**的实现。例：v1.35.4 的 `Pee` 是 `new Error` 构造器、`Nee` 是 `matchMedia`
+**完全不相干**的实现。例：旧基线的 `Pee` 是 `new Error` 构造器、`Nee` 是 `matchMedia`
 包装，而段落预过滤的对应实现叫 `Ene`/`Sne`/`c1`。⇒ 任何「按函数名去原版取实现」的
-对账（如 `tests/content/prefilter-parity.test.ts`）**必须用当前基线的名字**，
+对账（如 `tests/content/prefilter-parity.test.ts`）**必须用对应版本基线的名字（现行 v1.36.5 取证用该版解包）**，
 且每个特征片段要对**该函数自己的实现**成立，否则会「比对到错误的函数却通过」。
 
 **三件必须知道的事**：
 
-1. **源码注释里的 `recovery-v1.34.4-*` 坐标是历史基线、不是活路径**。v1.35.4 的模块名
+1. **源码注释里的 `recovery-v1.34.4-*` 坐标是旧基线、不是活路径**。旧基线的模块名
    （`mK_2.js` / `st.js` / `Se.js` / `Qi.js` 等）已全部漂移，行号也对不上；保留原坐标只为
-   可追溯。要查 v1.35.4 实现请用 `recovery-v1.35.4-unpack/`。
+   可追溯。要查 旧基线实现请用 `recovery-*-unpack/`。
 2. **历史文档里的旧路径一律指归档**：`CHANGELOG.md`、`ALIGNMENT-ORIGINAL.md`、
    `docs/process/` 下的大量 `recovery-v1.34.4-*` 指针是当时写下的取证记录，
    恢复方式就是上面那条 `tar -xzf`，不要以为它们指向工作区。
@@ -664,12 +700,43 @@ tar -xzf ~/translator-agent-recovery-archive/recovery-v1.34.4-unpack.tar.gz -C .
    `recovery-v1.34.4/`（带版本号）指 `recovery-v1.34.4-functions/`；
    `docs/README.md` 指 `docs/INDEX.md`。映射表见 `docs/INDEX.md` §4。
 
-更早的历史基线（v1.34.3 / v1.33.3）同样在 `~/translator-agent-recovery-archive/`，
+更早的旧基线（v1.34.3 / v1.33.3）同样在 `~/translator-agent-recovery-archive/`，
 含已校验 `*.tar.gz` 快照（6749 / 3652 文件、`gzip -t` 通过、全量逐文件 diff 零差异）。
 两份 DELTA 原文与远端口径旧矩阵归档在 `~/translator-agent-docs-archive/`。
 
 ⚠️ **别对归档目录做 `git checkout --`**：它们已不在工作区，`git status` 里可能残留历史
 `D` 记录，那是预期结果、不是数据丢失；要同步从版本库移除就用 `git add -A` 后提交。
+
+## 技能（skills）
+
+**位置约定**：本项目沉淀的经验/教训 skill 统一放在
+`~/work/translator-agent-skills/<name>/SKILL.md`；`~/.omp/agent/managed-skills/`
+与 `~/.trae-cn/skills/` 下均为**同名软链**（OMP 与 TRAE 都能加载）。
+新增/改名 skill 时三处一起改，避免「文档引用了、工具加载不到」。
+
+| skill                                         | 用途（一句话）                                                         |
+| :-------------------------------------------- | :--------------------------------------------------------------------- |
+| `doc-drift-audit`                             | 文档与代码漂移审计（五类漂移 + 给门禁加维度），**每轮文档同步必读**    |
+| `audit-evidence-integrity`                    | 证据完整性审计：门禁静默降级、死引用、过时统计、归档规范               |
+| `align-diff-reason-audit`                     | 登记 ALIGNMENT「差异」前先自证**原因**（素材归属 / 传输方式）          |
+| `commit-round-translator-agent`               | 用 eval commit 命名空间提交一轮工作（多 F 轮合并、树完整性核验）       |
+| `replica-feature-from-original-bundle`        | 复刻界面：读规格 → 自动对比取证 → 照原版调用链抄                       |
+| `original-ui-parity`                          | 原版 UI 结构/文案对齐的系统流程（基线、dump、逐项 diff）               |
+| `compare-ui-with-original`                    | 与原版旧基线逐项比 UI（三层骨架 → 控件/行级/浮层数值）                 |
+| `verify-ui-against-original-chrome-extension` | 验证复刻 UI 的五类静态对账抓不到的缺陷                                 |
+| `verify-chrome-extension-popup`               | 真机验证 MV3 action popup（CDP 打开原生外壳）与设置页                  |
+| `user-role-audit-chrome-extension`            | 按用户角色全界面实测审计（空壳控件 / 竖排 / 点了没反应）               |
+| `replica-page-parity-audit`                   | 逐页核对复刻 UI（含布局稳定、持久化行为、测速口径）                    |
+| `replica-search-target-audit`                 | 搜索/深链条目**运行时**可达性审计（静态源码不够）                      |
+| `jsdom-replica-unit-tests`                    | 给复刻模块补 jsdom 单测（取证→断言、可控定时器）                       |
+| `original-mask-command-reversal`              | 从混淆 bundle 解出原版运行时命令并端到端验证（如 `k-mask`）            |
+| `debug-selfdrawn-select-and-icon-badge`       | 排查扩展隐形 UI bug（CDP attach、打桩判定真实成败）                    |
+| `glyph-icon-identification`                   | 从码位 / 参考图确定字形并取矢量路径（2026-11-29 图标设计轮产生，通用） |
+| `translator-agent-matrix-rerun`               | 重采 16 组对比矩阵并判定达标（命令 / 环境变量 / 口径）                 |
+| `recover-interrupted-omp-session`             | 会话中断后从 `~/.omp` 记录还原「干到哪了」                             |
+
+⚠️ 这些 skill **不在仓库内**（不进 git）；仓库里只保留本清单与 `doc-drift-audit`
+的位置说明。引用 skill 时写**名字 + 上面路径**，不要只写名字。
 
 ## 文档约定
 
@@ -700,8 +767,8 @@ tar -xzf ~/translator-agent-recovery-archive/recovery-v1.34.4-unpack.tar.gz -C .
 - 差异必须登记到 `docs/process/ALIGNMENT-ORIGINAL.md`（有意差异 D-* / 原版 BUG 修复 F-* / 未对齐项），
   不允许只在代码里改、不落账
 - 项目以 **MIT** 开源（根目录 `LICENSE`；贡献流程见 `CONTRIBUTING.md`），
-  `package.json` 不再是 `private` / `UNLICENSED`。但 `recovery-v1.35.4-unpack/`、
-  `recovery-v1.35.4-functions/` 是第三方解包 / 反混淆取证副本，**不在 MIT 范围内、不作再分发**
+  `package.json` 不再是 `private` / `UNLICENSED`。但 `recovery-*-unpack/`、
+  `recovery-*-functions/` 是第三方解包 / 反混淆取证副本，**不在 MIT 范围内、不作再分发**
   （发布边界见 `docs/delivery/SPEC.md` 附录 A.5）；`tests/comparison/results/` 采集产物不入库。
   ⚠️ `public/icons/services/` 的**第三方服务品牌图标**按 §A.5 例外 ② **随仓库以 MIT 分发**
   （素材归属第三方商标权人，非原插件资产）；**原插件自身品牌资产**（`LA` logo /

@@ -37,7 +37,7 @@ const ITEMS = [
   { value: 'de', label: '德语 (Deutsch)' },
 ]
 
-function mount(variant: 'popup' | 'dropdown' | 'options') {
+function mount(variant: 'popup' | 'dropdown' | 'options' | 'settings-v2') {
   const container = document.createElement('div')
   document.body.append(container)
   const handle = mountLanguagePicker(container, {
@@ -167,6 +167,26 @@ describe('语言下拉组件', () => {
     assert.ok(dropdown, '应出现锚定下拉')
     // 原版选项内容是 `div.options-lang-dropdown-option`
     assert.ok(dropdown.querySelector('.options-lang-dropdown-option'))
+    handle.destroy()
+  })
+
+  it('设置页 v2 形态：compact 触发器 + 搜索面板（原版 1.36.x）', () => {
+    const { container, handle } = mount('settings-v2')
+    const root = container.querySelector('.settings-v2-select.is-compact')
+    assert.ok(root, '根节点应是 .settings-v2-select.is-compact')
+    const trigger = container.querySelector('button.settings-v2-select-trigger')
+    assert.ok(trigger, '应是 button.settings-v2-select-trigger')
+    assert.equal(container.querySelector('.settings-v2-select-label')?.textContent, '简体中文')
+    assert.ok(
+      container.querySelector('.settings-v2-select-arrow'),
+      '箭头应带 settings-v2-select-arrow',
+    )
+    click(trigger)
+    const dropdown = container.querySelector('.imt-dropdown.settings-v2-select-options.is-desktop')
+    assert.ok(dropdown, '应出现 settings-v2 下拉面板')
+    assert.ok(dropdown.querySelector('.imt-search-box input'), '应带搜索框')
+    assert.equal(dropdown.querySelectorAll('li[role="option"]').length, ITEMS.length)
+    assert.ok(dropdown.querySelector('li[role="option"] .imt-dropdown-option-label'))
     handle.destroy()
   })
 

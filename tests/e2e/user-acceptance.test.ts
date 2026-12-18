@@ -114,6 +114,8 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     const page = await openExtensionPage('options.html', '#svc-add')
     // 2026-11-14 方案 §1.3：编辑表单默认隐藏 ⇒ 先点「+ 添加模型提供商」进入第二态
     await page.click('#svc-add')
+    await page.waitForSelector('#pane-catalog.active', { timeout: 5000 })
+    await page.click('.tab[data-panel="pane-custom"]')
     await page.waitForSelector('#pane-custom.active', { timeout: 5000 })
     // 填表单（模仿用户输入）
     await page.type('#c-id', 'acme')
@@ -170,15 +172,21 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
         .find((b) => (b.textContent ?? '').trim() === '测速')
         ?.click()
     })
-    // 服务行的测速结果落在该行的「响应时间」列与 #svc-status（不是弹窗内的 #c-status）。
+    // 2026-12-16：服务行测速提示就近显示在该行的「响应时间」列，
+    // 统一格式为「你好世界 {时延} ms」（不再写到页面末尾）。
     await page.waitForFunction(
-      () => (document.getElementById('svc-status')?.textContent ?? '').includes('服务可用'),
+      () =>
+        document
+          .querySelector('.settings-v2-service-latency[data-service-id="acme-gateway"]')
+          ?.textContent?.includes('你好世界') ?? false,
       { timeout: 15_000 },
     )
-    const status = await page.$eval('#svc-status', (el) => el.textContent ?? '')
-    // ⚠️ 译文会被中英空格后处理（`insertCjkSpacing`，既有行为）改成「验收译文 1」，
-    // 断言只查关键片段，避免被空格规则影响。
-    assert.ok(status.includes('验收译文'), `测试结果应含译文示例：${status}`)
+    const status =
+      (await page.$eval(
+        '.settings-v2-service-latency[data-service-id="acme-gateway"]',
+        (el) => el.textContent ?? '',
+      )) ?? ''
+    assert.match(status, /^你好世界 \d+ ms$/, `统一提示格式应为「你好世界 {时延} ms」：${status}`)
     // mock 侧确实收到了带鉴权的请求
     const calls = provider!.requests.filter((r) => r.path.endsWith('/chat/completions'))
     assert.ok(calls.length > 0, 'mock 服务应收到测试请求')
@@ -318,10 +326,10 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
   })
 
   it('⑥ 2026-11-17：popup 已移除冗余的「翻译服务设置」按钮，设置入口在 footer', async () => {
-    const page = await openExtensionPage('popup.html', '#translate')
+    const page = await openExtensionPage('popup.html', '#mt-translate-button')
     // 冗余按钮已删（用户标注「完全冗余」），服务配置统一从 footer「设置」进入
     assert.equal(await page.$('#open-services'), null)
-    assert.ok(await page.$('#open-options'), 'footer 设置入口应保留')
+    assert.ok(await page.$('#mt-open-options'), 'footer 设置入口应保留')
     await page.close()
   })
 })

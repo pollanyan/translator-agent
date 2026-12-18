@@ -16,6 +16,7 @@
  */
 
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { after, before, describe, it } from 'node:test'
 
 import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
@@ -229,5 +230,21 @@ describe('更多功能抽屉：空白行与 footer', () => {
   it('底部不再有「自定义网站设置」按钮（与主区功能重复，用户要求删除）', () => {
     assert.equal(document.querySelector('#custom-site-settings'), null)
     assert.equal(document.querySelector('.drawer-footer-actions'), null)
+  })
+})
+
+describe('更多功能抽屉：矮视口不能在底部裁掉动作按钮（2026-12-13 用户报告）', () => {
+  it('.drawer-body 必须可收缩并滚动（复刻原版 `flex:1 / min-height:0`）', () => {
+    // 原版 `popup.js:2241-2246`：`.drawer-body { padding:16px 20px;
+    // overflow-y:auto; min-height:0; flex:1 }`。
+    // 缺 `min-height:0` 时 flex 子项的最小高度 = 内容高度 ⇒ 抽屉超出 popup
+    // 视口的部分会被浏览器裁掉，而不是滚动（用户看到「AI 术语库设置」按钮消失）。
+    const css = readFileSync(new URL('../../src/styles/common.css', import.meta.url), 'utf8')
+    const start = css.indexOf('.drawer-body {')
+    assert.ok(start >= 0, '缺少 .drawer-body 规则')
+    const block = css.slice(start, css.indexOf('}', start))
+    assert.ok(block.includes('flex: 1 1 auto'), '.drawer-body 必须是可伸缩的 flex 子项')
+    assert.ok(block.includes('min-height: 0'), '.drawer-body 必须允许收缩（否则内容被裁）')
+    assert.ok(block.includes('overflow-y: auto'), '.drawer-body 必须能纵向滚动兜底')
   })
 })

@@ -100,7 +100,7 @@ const KNOWN_UNREACHABLE_ENTRIES = new Map(
  *     （panel 根，对齐原版 `options_v2/entry.js:4033113`）。
  *   - `shortcuts.hover` ⇒ **已过时**：原版现代页**有**该 section
  *     （`options_v2/entry.js:3553308`），我们运行时也有（`rebuildCardsByMarker` 重建）。
- *   - `shortcuts.touch.*` / `shortcuts.area` / `shortcuts.services` /
+ *   - `shortcuts.touch.*` / `shortcuts.area` /
  *     `shortcuts.command.toggleSidePanel` / `services.subtitle` /
  *     `services.area-translation` / `services.input` / `ai-refined.enabled`
  *     ⇒ 全部登记进 `ITEM_AVAILABILITY`（false）。

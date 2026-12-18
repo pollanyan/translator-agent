@@ -542,3 +542,14 @@
 
 /* 注：原版 content_main/T.js 的 spinner CSS 无 prefers-reduced-motion 分支，
    为完全对齐原版，本项目也不额外添加（勿再自行加入变白/停动画等分支）。 */
+
+/*
+ * 智能提取术语高亮（原版 `showArticleTerminologyExtractionResults`）。
+ * 只作用于纯文本译文（见 content/index.ts 的 `highlightArticleTerms`）。
+ */
+.imt-article-term {
+  border-bottom: 1px dashed rgba(234, 76, 137, 0.65);
+  background: rgba(234, 76, 137, 0.12);
+  border-radius: 2px;
+  cursor: help;
+}

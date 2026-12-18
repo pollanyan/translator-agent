@@ -127,7 +127,7 @@ describe('用户场景：点 popup「翻译此页」按钮后出现译文', () =
     // 等 popup 的 init 完成（服务列表/配置/目标语言回填，按钮解除 disabled）
     await popup.waitForFunction(
       () => {
-        const btn = document.getElementById('translate') as HTMLButtonElement | null
+        const btn = document.getElementById('mt-translate-button') as HTMLButtonElement | null
         const svc = document.getElementById('service') as HTMLSelectElement | null
         return !!btn && !btn.disabled && !!svc && svc.options.length > 0
       },
@@ -141,7 +141,9 @@ describe('用户场景：点 popup「翻译此页」按钮后出现译文', () =
     //    条件会让 puppeteer 一直等待直到协议超时；直接 click() 仍走真实处理器。
     const before = await page.$$eval('.immersive-translate-target-wrapper', (els) => els.length)
     assert.equal(before, 0, '翻译前页面不应有译文 wrapper')
-    await popup.evaluate(() => (document.getElementById('translate') as HTMLButtonElement).click())
+    await popup.evaluate(() =>
+      (document.getElementById('mt-translate-button') as HTMLButtonElement).click(),
+    )
 
     // 5. 等译文渲染（观察器 + 分批 + 请求）
     let after = 0
@@ -154,7 +156,10 @@ describe('用户场景：点 popup「翻译此页」按钮后出现译文', () =
     const status = await page.evaluate(() => document.documentElement.getAttribute('imt-state'))
 
     assert.ok(after > 0, `点击翻译后应渲染出译文 wrapper（imt-state=${status}）`)
-    await popup.close()
+    // 原版 `Bd()`：点主按钮发完消息后 `closePopupSoon()` 会关闭 popup。
+    // 这条 e2e 用普通标签页模拟 popup，标签可能已被页面自己关掉，
+    // 不能再无条件 `popup.close()`（否则 ProtocolError: No target with given id）。
+    if (!popup.isClosed()) await popup.close()
     await page.close()
   })
 })

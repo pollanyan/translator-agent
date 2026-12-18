@@ -10,7 +10,6 @@
 
 import {
   AGENT_MARK_ATTR,
-  EFFECT_ATTR,
   POSITION_ATTR,
   STATE_ATTR,
   TARGET_INNER,
@@ -19,6 +18,7 @@ import {
   TRANSLATION_ONLY_ATTR,
   TRANSLATED_PARA_ATTR,
   OWN_MUTATION_ATTR,
+  STORAGE_KEYS,
 } from '../shared/constants.ts'
 // 类型导入会被擦除 —— content 侧不打包 zod（运行时校验只在 background 做）。
 import type { GeneralRule, UserSettings } from '../shared/schema/user-settings.ts'
@@ -47,7 +47,11 @@ import {
 } from './in-place.ts'
 import { isRtl, isSameTargetLang } from '../shared/lang.ts'
 import { resolveParagraphTheme } from '../shared/lang-family.ts'
-import { matchUrlAndSelectorPattern, matchUrlPattern } from '../shared/url-pattern.ts'
+import {
+  matchUrlAndSelectorPattern,
+  matchUrlPattern,
+  type UrlAndSelectorPattern,
+} from '../shared/url-pattern.ts'
 import {
   isAlwaysTranslateUrl,
   isNeverTranslateUrl,
@@ -55,9 +59,10 @@ import {
   resolveTranslationMode,
 } from '../shared/site-url-pattern.ts'
 import { shouldSkipSegment } from './same-lang-filter.ts'
-import { matchLanguagePattern } from '../shared/languages.ts'
+import { languageLabel, matchLanguagePattern } from '../shared/languages.ts'
 import { additionalExcludeSelectorsForArea, excludeTagsForArea } from './scan-rule.ts'
 import { bindTouchShortcuts, type TouchBinding, type TouchCommand } from './touch-shortcuts.ts'
+import { isMacPlatform, shortcutCompareKey, shortcutFromKeyboardEvent } from '../shared/shortcut.ts'
 import {
   rememberInitialTheme,
   resolveMaskTargetTheme,
@@ -136,6 +141,7 @@ import { deferredRender, paragraphForDeferredRender } from './deferred-render.ts
 import { createIgnoredElementWatcher } from './ignored-elements.ts'
 import { readFrameGuardContext, shouldSkipInvisibleFrame } from './content-guard.ts'
 import { showSameLangToast } from './same-lang-toast.ts'
+import { showToast } from './toast.ts'
 import { createErrorReporter, type ErrorReporter } from './error-report.ts'
 import { loadErrorModalLocale, showErrorModal } from './error-modal.ts'
 import { loadInlineErrorLocale } from './error-inline.ts'
@@ -146,12 +152,20 @@ import {
   unmountMouseHover,
   type MouseHoverDeps,
 } from './mouse-hover/index.ts'
+import { isHoverExcludedNode } from './mouse-hover/locate.ts'
 import {
+  invalidateSelectionCaches,
+  loadSelectionLocale,
   mountSelectionTranslation,
   triggerSelectionTranslation,
   unmountSelectionTranslation,
+  buildSourceRecoveryPrompts,
+  parseSourceRecoveryTerm,
   type SelectionDeps,
+  type SelectionRule,
+  type TranslatedParagraphInfo,
 } from './selection/index.ts'
+import { hideManualTermCard, showManualTermCard } from './article-terminology/manual-card.ts'
 
 /**
  * 2026-11-17 按需注入的防重复哨兵。
@@ -166,6 +180,17 @@ const contentAlreadyLoaded = (globalThis as Record<string, unknown>)[CONTENT_LOA
 ;(globalThis as Record<string, unknown>)[CONTENT_LOADED_FLAG] = true
 /** 仅首次注入的实例注册监听器 / 跑 init；按需注入的重复副本直接跳过。 */
 const isPrimaryContentInstance = !contentAlreadyLoaded
+
+/**
+ * 消息监听器**尽早注册**（放在这里、由文件末尾的 `handleRuntimeMessage()` 承接）。
+ *
+ * 为什么不能等到文件末尾再注册：`content:ping` 决定 popup 显示「能翻」还是
+ * 「插件未能连接当前页面，请刷新页面重试」。`content.js` 是 400KB+ 的单文件
+ * IIFE，若模块求值 / 初始化过程中任何一处抛错（页面状态异常时确实会发生），
+ * 监听器就永远注册不上 ⇒ 脚本明明在页面里，却回「未连接」，用户被迫刷新。
+ * 函数声明会提升，运行期才执行 ⇒ 这里注册是安全的。
+ */
+chrome.runtime.onMessage.addListener(handleRuntimeMessage)
 
 /**
  * 段落入队观察器的 rootMargin 由 `generalRule.visibleObserverScreens` 推导。
@@ -199,6 +224,20 @@ function deferredViewportConfig(settings: UserSettings): ViewportConfig {
 }
 
 /**
+ * 当前这一轮翻译是否为「立即到页尾」（`translatePage({toPageEnd:true})`）。
+ * 原版 `SC(e)` 在 `state.translationStartMode === "immediate"` 时
+ * 同时关闭延迟渲染登记（译文 wrapper + loading），否则译文会被先藏成
+ * `display:none`，直到滚进视口才显示 —— 「立即翻译到页尾」名不副实。
+ */
+let activeTranslateImmediateStart = false
+
+/** 原版 `SC(e)` 的「是否启用延迟渲染」门禁。 */
+function isDeferredRenderAllowed(settings: UserSettings): boolean {
+  if (activeTranslateImmediateStart) return false
+  return effectiveTranslationStartMode(settings) !== 'immediate'
+}
+
+/**
  * 原版 `W9(e,t,n)` @2311229：译文 wrapper 插入后先 `display:none`，
  * 等 `DWe(t)` 算出的观察目标进入 `deferredRenderRootMargin` 视口再恢复。
  *
@@ -213,6 +252,7 @@ function registerDeferredWrapper(
   settings: UserSettings,
 ): void {
   if (!node || node.nodeType !== 1) return
+  if (!isDeferredRenderAllowed(settings)) return
   deferredRender.register(
     paragraphForDeferredRender(paragraph),
     node as HTMLElement,
@@ -261,6 +301,15 @@ const BATCH_MIN_ITEMS = 6
  * concurrencyLimit 可覆盖；partAccumulator 按 index 落位支持乱序返回。
  */
 const BATCH_CONCURRENCY = 200
+
+/**
+ * 首批翻译前等待「智能提取术语」的上限（毫秒）。
+ *
+ * 提取与正文翻译并行启动；首批真正发请求前最多等这么久，超过就直接发
+ * （术语仍会作用于后续批次）。等待期间 loading 已插入 ⇒ 用户能看到转圈，
+ * 不会像「先 await 提取」那样表现为按钮失效。
+ */
+const ARTICLE_TERMS_WAIT_MS = 2500
 
 /** 带上限的并发 map（结果按输入 index 归位）。 */
 async function mapWithConcurrency<T, R>(
@@ -505,6 +554,32 @@ interface PageState {
    * status 是 `Translated` ⇒ 按钮 / 菜单显示「显示原文」。
    */
   sessionActive: boolean
+  /**
+   * 当前翻译会话实际使用的翻译范围（原版 `state.translationArea`）。
+   *
+   * 快捷键 `toggleTranslateTheWholePage` / `toggleTranslateTheMainPage`
+   * 在已翻译时要先判断「当前范围是否已是目标范围」：
+   * 不是 ⇒ 按目标范围重译；是 ⇒ 还原页面（原版 `nXe` / `X$e`）。
+   */
+  translationArea: 'body' | 'main'
+  /**
+   * 当前页由快捷键设置的临时上下文覆盖（原版 `Ze().state.*`，只作用于本页、
+   * **不写回配置**，页面刷新即恢复配置值）：
+   * - `pageTranslationAreaOverride`：整页 / 正文快捷键切范围；
+   * - `pageTranslationMode`：仅译文快捷键切模式；
+   * - `pageTranslationTheme`：蒙层快捷键切主题；
+   * - `pageTranslationStartMode`：立即翻译到页尾快捷键（原版 `ise()`）把页面
+   *   上下文写成 `immediate`，之后本页所有翻译都跳过延迟渲染/视口 gate。
+   */
+  pageTranslationAreaOverride: 'body' | 'main' | null
+  pageTranslationMode: 'dual' | 'translation' | null
+  pageTranslationTheme: string | null
+  pageTranslationStartMode: 'immediate' | 'dynamic' | null
+  /**
+   * 「指定翻译服务」快捷键写入的本页翻译服务（原版 `dn(br(), {translationService})`）：
+   * 优先于配置 `translationService`；同服务快捷键再按一次还原并清回配置值。
+   */
+  pageTranslationService: string | null
   /** 本次翻译会话的取消控制器。 */
   controller: AbortController | null
   /** 段落索引表。 */
@@ -532,6 +607,15 @@ interface PageState {
   ruleIds: string[]
   /** 原版 `config.enableEditTranslation`（More 抽屉 B6）：译文容器可编辑。 */
   editTranslation: boolean
+  /**
+   * 智能提取术语的本页结果（原版 articleTerminology 会话快照）。
+   * 非空时并入后续翻译请求的 `terms`，并由「显示提取结果」开关决定是否高亮。
+   */
+  articleTerms: Array<{ k: string; v: string }>
+  /** 提取结果的缓存键（网址 + 目标语言 + 服务），同一页只提取一次。 */
+  articleTermsKey: string
+  /** 文章术语会话是否激活（当前页翻译服务为 AI 且提取已执行）。 */
+  articleTerminologyActive: boolean
   /**
    * 页面级**源语言**（原版 `e_sourceLanguage`，`content_main/entry.js:115798-115802`）。
    *
@@ -572,6 +656,12 @@ const state: PageState = {
   inFlight: 0,
   translated: new Set(),
   sessionActive: false,
+  translationArea: 'main',
+  pageTranslationAreaOverride: null,
+  pageTranslationMode: null,
+  pageTranslationTheme: null,
+  pageTranslationStartMode: null,
+  pageTranslationService: null,
   controller: null,
   paragraphs: [],
   errorCount: 0,
@@ -582,6 +672,9 @@ const state: PageState = {
   currentUrl: '',
   ruleIds: [],
   editTranslation: false,
+  articleTerms: [],
+  articleTermsKey: '',
+  articleTerminologyActive: false,
   pageSourceLanguage: '',
 }
 
@@ -689,6 +782,9 @@ function effectiveSourceLanguage(settings: UserSettings): string {
  * （`translationModeLanguagePattern`），且网址规则优先。
  */
 function effectiveTranslationMode(settings: UserSettings): 'dual' | 'translation' {
+  // 原版上下文 `state.translationMode` 优先级高于网址/语言规则（`dn()` 的
+  // `{...state, ...overrides}` 直接写进上下文），且只在当前页内生效。
+  if (state.pageTranslationMode) return state.pageTranslationMode
   const override = resolveTranslationMode(
     location.href,
     state.pageSourceLanguage,
@@ -720,6 +816,8 @@ function effectiveTranslationMode(settings: UserSettings): 'dual' | 'translation
  * 首个命中者胜出）。
  */
 function effectiveTranslationTheme(settings: UserSettings): string {
+  // 原版上下文 `state.translationTheme` 优先于网址主题规则（同 `dn()`）。
+  if (state.pageTranslationTheme) return state.pageTranslationTheme
   const base = settings.generalRule.translationTheme
   const patterns = settings.translationThemePatterns
   if (!patterns) return base
@@ -752,6 +850,9 @@ function effectiveTranslationTheme(settings: UserSettings): string {
  * `excludeTagsForArea()` / `additionalExcludeSelectorsForArea()` 里实现。
  */
 function effectiveTranslationArea(settings: UserSettings): 'body' | 'main' {
+  // 原版 `Mse(url, translationArea, pattern, state?.translationArea)`：
+  // `return r || (...)` ⇒ 上下文里的 `state.translationArea` 优先级最高。
+  if (state.pageTranslationAreaOverride) return state.pageTranslationAreaOverride
   if (settings.translationBodyAreaPattern?.matches?.length) {
     const matched = settings.translationBodyAreaPattern.matches.some((entry) =>
       matchUrlPattern(location.href, [entry]),
@@ -759,6 +860,34 @@ function effectiveTranslationArea(settings: UserSettings): 'body' | 'main' {
     if (matched) return 'body'
   }
   return settings.translationArea
+}
+
+/**
+ * 生效的翻译启动方式（原版 `Bn()` 写的 `state.translationStartMode`）：
+ * 1. 本页上下文覆盖（`ise()` / `toggleTranslateToThePageEndImmediately` 写入
+ *    `state.translationStartMode = "immediate"`，刷新页面后复位）；
+ * 2. 用户配置顶层 `translationStartMode === "immediate"`（设置页「立即翻译到页面底部」）；
+ * 3. 命中 `immediateTranslationPattern`（原版 `re === "dynamic" && Ch(o, w)`）；
+ * 4. 否则 `dynamic`（出厂：按视口延迟）。
+ *
+ * 原版 `SC(e)`（`content_main.js` @1984389）决定延迟渲染/视口 gate 是否关闭：
+ * `e.state?.translationStartMode !== "immediate" && enableDeferredRender !== false`。
+ */
+/** 生效的翻译服务：本页上下文覆盖（服务快捷键）优先，回退配置值。 */
+function effectiveTranslationService(settings: UserSettings): string {
+  if (state.pageTranslationService) return state.pageTranslationService
+  return settings.translationService || 'bing'
+}
+
+function effectiveTranslationStartMode(settings: UserSettings): 'immediate' | 'dynamic' {
+  if (state.pageTranslationStartMode) return state.pageTranslationStartMode
+  if (settings.translationStartMode === 'immediate') return 'immediate'
+  const pattern = (settings as unknown as { immediateTranslationPattern?: UrlAndSelectorPattern })
+    .immediateTranslationPattern
+  if (pattern && matchUrlAndSelectorPattern(location.href, pattern, document)) {
+    return 'immediate'
+  }
+  return 'dynamic'
 }
 
 /** 设置 `<html>` 上的状态属性。证据：DESIGN §12.6、§12.7。 */
@@ -939,6 +1068,50 @@ function resolveInlineShape(paragraph: Paragraph, delimiters: string[]): boolean
   // ⚠️ 原版**没有**把 inline 改回 false 的分支。
   return displayOf(paragraph.container).includes('flex')
 }
+
+/** HTML 文本转义（高亮术语时匹配的是转义后的译文串）。 */
+function escapeHtmlText(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+/**
+ * 在译文中高亮「智能提取术语」的结果（原版
+ * `showArticleTerminologyExtractionResults` 的可视化等价物）。
+ *
+ * 只在**纯文本译文**上调用（富文本 / HTML 形态的译文可能含真实标签，
+ * 逐词包裹会破坏结构）⇒ 调用方用 `hasRichContent` 守卫。
+ */
+function highlightArticleTerms(html: string): string {
+  const terms = state.articleTerms.filter((term) => term.v.length >= 2)
+  if (terms.length === 0) return html
+  const byEscaped = new Map<string, string>()
+  for (const term of terms) byEscaped.set(escapeHtmlText(term.v), term.k)
+  const alternation = [...byEscaped.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|')
+  if (!alternation) return html
+  return html.replace(new RegExp(alternation, 'g'), (match) => {
+    const source = byEscaped.get(match) ?? ''
+    return `<span class="imt-article-term" title="${escapeHtmlText(source)}">${match}</span>`
+  })
+}
+
+/**
+ * 站点 chrome（页头 / 导航）选择器。
+ *
+ * ⚠️ 2026-12-15（用户要求「菜单既保留又翻译」+「仅译文模式下顶栏/菜单没翻译」）：
+ * - 0.0.455/0.0.456：`header` / `nav` 一直被 `default-translate="no"` 排除
+ *   ⇒ 菜单不会被翻译（仅译文模式下也不翻），但也不会被撑坏；
+ * - 0.0.457 只把整页口径也排除（保住顶栏），仍不翻译；
+ * - 现在改为**翻译但只替换文本**（不插入双语 wrapper）：既保住固定宽度顶栏，
+ *   又让菜单文案有译文。
+ */
+const SITE_CHROME_SELECTOR = 'header, nav, [role="banner"], [role="navigation"]'
 
 /**
  * 渲染一个段落的译文。
@@ -1331,23 +1504,46 @@ async function reportStatus(): Promise<void> {
  * 挂在容器**末尾**而非插入译文位：本项目失败时没有译文 wrapper，
  * 容器末尾就是「本该出现译文」的可见位置。
  */
-function mountInlineError(paragraph: Paragraph): void {
+function mountInlineError(paragraph: Paragraph, options: { onRetry?: () => void } = {}): void {
   const container = paragraph.container
   if (!container || !container.isConnected) return
   // 已有则**移除后重建**（注释此前写「只更新文案」但实际是 return ⇒ 文案永不更新）。
   container.querySelector('.imt-error')?.remove()
   const element = createInlineError({
     message: paragraph.text.slice(0, 200),
-    onRetry: () => {
-      // 原版：`sendMessage({topFrame:true,forwardToSubFrames:true}, 'retryFailedParagraphs')`。
-      // 本项目对应物：重跑整页翻译（失败段落自然会被重新入队）。
-      // 先把**所有**遗留的错误元素清掉，避免重试期间重复展示旧状态。
-      document.querySelectorAll('.imt-error').forEach((el) => el.remove())
-      errorReporter.reset()
-      translatePageSafe({ toPageEnd: true })
-    },
+    onRetry:
+      options.onRetry ??
+      (() => {
+        // 原版：`sendMessage({topFrame:true,forwardToSubFrames:true}, 'retryFailedParagraphs')`。
+        // 本项目对应物：重跑整页翻译（失败段落自然会被重新入队）。
+        // 先把**所有**遗留的错误元素清掉，避免重试期间重复展示旧状态。
+        document.querySelectorAll('.imt-error').forEach((el) => el.remove())
+        errorReporter.reset()
+        translatePageSafe({ toPageEnd: true })
+      }),
   })
   container.appendChild(element)
+}
+
+/** 悬停翻译失败重试：只重试该悬停段落组（原版 `Gh.registration.onRetry` 重新 `j2`）。 */
+function mountHoverInlineError(paragraph: Paragraph): void {
+  const container = paragraph.container
+  if (!(container instanceof HTMLElement)) return
+  const root = hoverGroupRoot(container)
+  mountInlineError(paragraph, {
+    onRetry: () => {
+      if (!container.isConnected) return
+      const target = root.isConnected ? root : container
+      target.querySelectorAll('.imt-error').forEach((el) => el.remove())
+      target.removeAttribute('data-imt_insert_failed_reason')
+      // 原版重试参数：`skipPowerUserPrompt: true, trigger: "serviceSwitchRetry"`。
+      void translateHoverContainer(target, {
+        trigger: 'serviceSwitchRetry',
+        restoreFlag: false,
+        skipPowerUserPrompt: true,
+      })
+    },
+  })
 }
 
 /** 请求 background 翻译。 */
@@ -1369,6 +1565,7 @@ async function requestTranslation(
         from,
         service: service ?? state.activeService ?? 'bing',
         ...(context ? { context } : {}),
+        ...(state.articleTerms.length > 0 ? { terms: state.articleTerms } : {}),
       },
     })
     if (!response || typeof response !== 'object') return null
@@ -1399,6 +1596,119 @@ async function requestTranslation(
   }
 }
 
+/** 站点 chrome 独立通道：每批条数。 */
+const CHROME_BATCH_SIZE = 20
+/** chrome 文本容器已处理的标记（动态菜单重新挂载时只翻新增项）。 */
+const CHROME_DONE_ATTR = 'data-imt-chrome'
+/** chrome 替换记录 id 计数器（与段落 id 互不干扰）。 */
+let chromeParagraphSeq = 0
+/** 本次会话的 chrome 通道参数（`from` / `to` / `service` / 取消信号）。 */
+let chromeArgs: { from: string; to: string; service: string; signal: AbortSignal } | null = null
+/** chrome 通道节流定时器。 */
+let chromeTimer: ReturnType<typeof setTimeout> | null = null
+
+/**
+ * 站点 chrome（页头 / 导航 / 下拉菜单）的**独立翻译通道**。
+ *
+ * 为什么不走主扫描：
+ * - 原版/本项目一直用 `default-translate="no"` 把 `header` / `nav` 排除，
+ *   否则双子插入会把固定宽度顶栏撑爆（openai.com 实测导航整排消失）；
+ * - 但完全不译又会让菜单（含展开后的子菜单）没有任何译文
+ *   （用户 2026-12-15 反馈：切「仅译文」后顶栏与子菜单都没翻译）。
+ *
+ * ⇒ 单独收集 chrome 里的**叶子文本节点**，按文本去重后走同一套
+ * `translate:with-service`，再**直接写回文本节点**（仅译文替换，不插 wrapper）。
+ * 结构不变、宽度基本不变、菜单事件与 React 子树都不受影响。
+ */
+async function translateSiteChrome(
+  from: string,
+  to: string,
+  service: string,
+  signal: AbortSignal,
+): Promise<void> {
+  const groups = new Map<string, { node: Text; element: Element }[]>()
+  // 4 = `NodeFilter.SHOW_TEXT`：jsdom 测试环境不注入 `NodeFilter` 全局，
+  // 用字面常量避免整条通道在单测里静默失败。
+  const walker = document.createTreeWalker(document.body, 4)
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text
+    const element = node.parentElement
+    if (!element) continue
+    if (!element.closest(SITE_CHROME_SELECTOR)) continue
+    // 只跳过脚本/样式与自己的译文节点；**不能**跳过 `[default-translate]`
+    // —— 主扫描刚给 header/nav 打了这个标记，跳过就整条通道空转。
+    if (element.closest('script, style, noscript')) continue
+    if (isOwnNode(node)) continue
+    // 已处理过（含「译文与原文相同」）的容器：动态菜单重新挂载时也不重复请求。
+    if (element.hasAttribute(CHROME_DONE_ATTR)) continue
+    // 只处理「叶子文本容器」：子元素不再含文本，避免把整排菜单并成一段。
+    if ([...element.children].some((child) => (child.textContent ?? '').trim())) continue
+    const text = (node.nodeValue ?? '').replace(/\s+/g, ' ').trim()
+    if (text.length < 2 || text.length > 200) continue
+    const list = groups.get(text) ?? []
+    list.push({ node, element })
+    groups.set(text, list)
+  }
+  const entries = [...groups.entries()].slice(0, 300)
+  const texts = entries.map(([text]) => text)
+  for (let index = 0; index < texts.length; index += CHROME_BATCH_SIZE) {
+    const chunk = texts.slice(index, index + CHROME_BATCH_SIZE)
+    const translated = await requestTranslation(chunk, from, to, service)
+    // 取消翻译后返回的批次不再写回（否则会盖掉 `restorePage()` 的还原）。
+    if (signal.aborted) return
+    if (!translated) continue
+    chunk.forEach((original, offset) => {
+      const value = (translated[offset] ?? '').trim()
+      // 与原文相同（纯专名/品牌名）不渲染，但要打标记避免每次重扫再请求。
+      if (!value || value === original) {
+        for (const { element } of entries[index + offset][1]) {
+          element.setAttribute(CHROME_DONE_ATTR, '1')
+        }
+        return
+      }
+      for (const { node, element } of entries[index + offset][1]) {
+        const before = node.nodeValue ?? ''
+        node.nodeValue = value
+        element.setAttribute(CHROME_DONE_ATTR, '1')
+        // 负数 id：段落 id 由 `nextParagraphIdOffset()` 递增分配（正数），
+        // 负数不会与主扫描段落撞车。
+        const id = -(chromeParagraphSeq += 1)
+        state.renders.set(id, {
+          // 合成段落：restoreParagraph() 只用到 `container` 与 `text`。
+          paragraph: { id, container: element, text: original } as unknown as Paragraph,
+          translation: value,
+          wrapper: null,
+          items: [{ node, value: before, mapValue: value }],
+          removed: [],
+          decorated: true,
+          decoratedClasses: [],
+        })
+        // 不继承页面主题样式（主题 none + inline）：chrome 用站点自身字体颜色。
+        applyInPlaceDecorations(element, [], 'none', true)
+      }
+    })
+  }
+}
+
+/**
+ * 节流触发 chrome 通道。
+ *
+ * 站点菜单常按需挂载（Radix / React 门户）：首屏并不在 DOM 里，
+ * 展开后才出现。观察 body 的新增节点，延迟一小段再跑一遍，
+ * 由 `data-imt-chrome` 标记保证已处理项不会重复请求。
+ */
+function scheduleSiteChrome(delay = 300): void {
+  const args = chromeArgs
+  if (!args || chromeTimer) return
+  chromeTimer = setTimeout(() => {
+    chromeTimer = null
+    if (!chromeArgs) return
+    void translateSiteChrome(chromeArgs.from, chromeArgs.to, chromeArgs.service, args.signal).catch(
+      () => {},
+    )
+  }, delay)
+}
+
 /**
  * 生成页面上下文（AI 精翻 / `enableAIContext` 用）。
  *
@@ -1416,6 +1726,72 @@ function buildPageContext(): { titlePrompt: string; summaryPrompt: string } {
   return {
     titlePrompt: title ? `\n\n## Article Title\n${title}` : '',
     summaryPrompt: summary ? `\n\n## Article Summary\n${summary}` : '',
+  }
+}
+
+/** 送给提取模型的正文上限（字符）。 */
+const ARTICLE_TERM_TEXT_LIMIT = 6000
+
+/** 本页是否启用智能提取术语（原版 `articleTerminologyMatches` 语义）。 */
+function shouldExtractArticleTerms(settings: UserSettings, pageUrl: string): boolean {
+  if (settings.enableArticleTerminology === false) return false
+  const matches = settings.articleTerminologyMatches
+  if (matches === undefined) return true
+  if (!Array.isArray(matches) || matches.length === 0) return false
+  return matchUrlPattern(pageUrl, matches)
+}
+
+/**
+ * 智能提取术语（原版 `articleTerminology` 会话的最小等价实现）。
+ *
+ * 翻译前把正文样本发给 background（`terms:extract`）：
+ * - background 只在当前服务是 AI 时调用模型，非 AI 直接返回空；
+ * - 结果缓存进 `state`，随后每个翻译请求都带上它 ⇒ 并入
+ *   `{{terms_prompt}}`，保证本页后续译法一致。
+ * 未启用 / 网址不匹配 ⇒ 直接返回空（零额外请求）。
+ */
+async function extractArticleTerms(
+  settings: UserSettings,
+  from: string,
+  to: string,
+  service: string,
+  pageUrl: string,
+): Promise<Array<{ k: string; v: string }>> {
+  if (!shouldExtractArticleTerms(settings, pageUrl)) {
+    state.articleTerms = []
+    state.articleTermsKey = ''
+    state.articleTerminologyActive = false
+    return []
+  }
+  const key = `${pageUrl}|${to}|${service}`
+  if (state.articleTermsKey === key) return state.articleTerms
+  state.articleTerms = []
+  state.articleTermsKey = key
+  state.articleTerminologyActive = false
+  const text = state.paragraphs
+    .slice(0, 120)
+    .map((paragraph) => paragraph.text)
+    .join('\n')
+    .slice(0, ARTICLE_TERM_TEXT_LIMIT)
+    .trim()
+  if (!text) return []
+  try {
+    const response = (await chrome.runtime.sendMessage({
+      type: 'terms:extract',
+      payload: { text, from, to, service },
+    })) as {
+      ok?: boolean
+      data?: { terms?: Array<{ k?: unknown; v?: unknown }>; isAI?: boolean }
+    }
+    if (!response?.ok) return []
+    state.articleTerminologyActive = response.data?.isAI === true
+    const terms = (response.data?.terms ?? [])
+      .map((item) => ({ k: String(item.k ?? ''), v: String(item.v ?? '') }))
+      .filter((item) => item.k && item.v)
+    state.articleTerms = terms
+    return terms
+  } catch {
+    return []
   }
 }
 
@@ -2212,6 +2588,11 @@ async function translatePage(payload: {
   // （`index.ts:604`：`state.settings = response.data.value`）——
   // 这里**不需要**再写一次。曾误以为缺少写回而补过一行，实测那行冗余
   // （删掉后主题仍正确渲染），已还原。
+  // 原版 `state.translationStartMode === "immediate"`（配置 / 页内覆盖 / 网址规则）
+  // 或本次请求 `toPageEnd`：跳过视口入队与延迟渲染（`SC()` 门禁）。
+  const immediateStart =
+    payload.toPageEnd === true || effectiveTranslationStartMode(settings) === 'immediate'
+  activeTranslateImmediateStart = immediateStart
   // ⚠️ 2026-12-06（F-233/F-234）：**手动翻译也必须挂载交互式监听**。
   // 原版 `initPage()`（`entry.js:115753`）里 `Vx(e)` 每次翻译都执行。
   // 此前本项目只在「取消翻译」和「自动翻译」两处调，手动翻译后悬停/划词不工作。
@@ -2249,13 +2630,15 @@ async function translatePage(payload: {
   if (settings.interfaceLanguage) {
     void loadErrorModalLocale(settings.interfaceLanguage)
     void loadInlineErrorLocale(settings.interfaceLanguage)
+    void loadSelectionLocale(settings.interfaceLanguage)
   }
 
   const to = payload.to ?? settings.targetLanguage
   // 2026-11-13：**本次请求的服务**（popup 选择优先，其次配置）。
   // 此前只用 `settings.translationService` ⇒ 用户刚在 popup 选了服务，
   // 页面仍按旧配置走 bing。服务是「本次请求」的参数，必须随请求传下去。
-  const service = payload.service ?? settings.translationService ?? 'bing'
+  const service =
+    state.pageTranslationService ?? payload.service ?? settings.translationService ?? 'bing'
   state.activeService = service
   // 原版 `xr()` = `_S !== "auto" ? _S : mZ` —— 页面级语言（Sge 投票结果）。
   // 此前误用 `<html lang>`（`pageLanguage(document)`）⇒ mixed-language 页面
@@ -2280,34 +2663,45 @@ async function translatePage(payload: {
   // 翻译范围：命令带的优先，否则用配置里的（默认 `"main"`，原版 `MG.js:71`）
   // ⚠️ 2026-11-28（F-100）：原版 `Mse()`（`ose.js:1379-1381`）—— 网址命中
   // `translationBodyAreaPattern.matches` ⇒ 该页强制**整页**口径。
+  if (payload.area === 'body' || payload.area === 'main') {
+    state.pageTranslationAreaOverride = payload.area
+  }
   const translationArea = payload.area ?? effectiveTranslationArea(settings)
+  state.translationArea = translationArea
 
   // 原版 `$h(document, e)`（entry.js:24738，bootstrap 内、`DQe` **之前**）：
   // 注入三层 CSS（内置样式 → 主题 CSS → 动态注入 CSS）。
   // 每次翻译启动都重注入，靠 `data-id` 幂等替换旧节点。
   injectRuleStylesForSettings(settings)
 
-  // 原版 `DQe()` @2361719：扫描前给 header / footer / nav 打
-  // `default-translate="no"` 等全局属性，**只在正文 `main` 口径**。
-  // 它与 `excludeSelectors` 的 `[default-translate]`、正则表的
-  // `[default-translate] a` 配套工作；整页 `body` 口径三者一起失效。
+  // 原版 `DQe()` @2361719：扫描前给 header / nav / footer 打
+  // `default-translate="no"`，让**主扫描**跳过站点 chrome。
   //
-  // ⚠️ 顺带接上 `Cce()` 的侧栏豁免（entry.js:16904-16908）：字面
-  // `translate="no"` 只给「短侧栏」打；长侧栏照译。4 个 `asideMax*`
-  // 阈值与 `Si(e)` 过滤规则从 generalRule 取（出厂 1000/200/67/12）。
+  // ⚠️ 2026-12-15（用户要求「菜单既保留又翻译」+「仅译文模式下顶栏/子菜单
+  //   没翻译」）：chrome 不是「不译」，而是改由独立的 `translateSiteChrome()`
+  //   通道处理（直接替换文本节点、不插双语 wrapper）。主扫描仍排除它们：
+  //   1) 双语 wrapper 会把固定宽度顶栏撑爆（openai.com 实测导航整排消失）；
+  //   2) 主扫描会把整排导航并成一段，译文无法逐项落位。
+  const generalRule = settings.generalRule
   if (translationArea === 'main') {
-    const g = settings.generalRule
     applyInitialGlobalAttributes(
       document.body,
-      g.initialSelectorGlobalAttributes as GlobalAttributeTable | undefined,
+      generalRule.initialSelectorGlobalAttributes as GlobalAttributeTable | undefined,
       {
-        asideMaxTextCount: g.asideMaxTextCount,
-        asideMaxWordCount: g.asideMaxWordCount,
-        asideMaxTextCountPerParagraph: g.asideMaxTextCountPerParagraph,
-        asideMaxWordCountPerParagraph: g.asideMaxWordCountPerParagraph,
-        filterRule: buildAsideFilterRule(g),
+        asideMaxTextCount: generalRule.asideMaxTextCount,
+        asideMaxWordCount: generalRule.asideMaxWordCount,
+        asideMaxTextCountPerParagraph: generalRule.asideMaxTextCountPerParagraph,
+        asideMaxWordCountPerParagraph: generalRule.asideMaxWordCountPerParagraph,
+        filterRule: buildAsideFilterRule(generalRule),
       },
     )
+  } else {
+    // 整页口径（D-184）：原版整页口径不调用 `DQe()`，页脚会被翻译；
+    // 这里只把站点 chrome（页头 / 导航）排除出主扫描，**页脚照译**。
+    // chrome 的文案由 `translateSiteChrome()` 独立通道替换。
+    for (const element of document.body.querySelectorAll(SITE_CHROME_SELECTOR)) {
+      element.setAttribute('default-translate', 'no')
+    }
   }
   // ⚠️ `body` 口径**不清**上一轮 `main` 留下的 `default-translate` / `header` /
   // `side` 属性 —— 与原版一致。
@@ -2373,6 +2767,55 @@ async function translatePage(payload: {
   // （`content_main.js:4229170` 的 `…ipt(a,g),gpt(y),vb("yes")`，在
   // `pageType` 分支与 `Kle()/ipt()` 启动之后；扫描为空时根本走不到这里）。
   void setIconBadge('yes')
+
+  // 智能提取术语（原版 `articleTerminology`）：用当前 AI 服务从正文前几段
+  // 提取本页术语；结果随后续翻译请求进入 `{{terms_prompt}}`。
+  // 未启用 / 网址不匹配 / 非 AI 服务 ⇒ 零额外请求。
+  //
+  // ⚠️ 2026-12-13（用户要求 1：希望**首批译文就带术语**）：
+  //   提取与正文翻译**并行启动**，首批请求发出前最多等
+  //   `ARTICLE_TERMS_WAIT_MS`（loading 已先插入 ⇒ 按钮立刻有反馈）。
+  //   这样既保住「点翻译马上有转圈」，又能在服务够快时让首批就用上术语；
+  //   超时后不再等待（提取结果仍会作用于后续批次）。
+  // ⚠️ URL 必须**现在**取值（`location` 可能属于测试/页面生命周期）。
+  const articleTermsUrl = location.href
+  const articleTermsPending = extractArticleTerms(
+    settings,
+    pageLang === 'auto' ? 'auto' : pageLang,
+    to,
+    service,
+    articleTermsUrl,
+  ).catch(() => {})
+
+  // 站点 chrome（页头 / 导航 / 下拉菜单）走独立通道：主扫描已把它们排除，
+  // 这里单独收集叶子文本并**替换**为译文（不插 wrapper，顶栏宽度不变）。
+  // 与正文翻译并行发起，不影响首批正文（用户 2026-12-15 要求）。
+  chromeArgs = {
+    from: pageLang === 'auto' ? 'auto' : pageLang,
+    to,
+    service,
+    signal: controller.signal,
+  }
+  scheduleSiteChrome(0)
+  // 菜单多为按需挂载（Radix / React 门户）⇒ 观察新增节点，稍后补译。
+  // 与动态重扫同一判据：`mutationConfig.enableObserver=false` 或命中
+  // `mutationBlockUrls` 时原版不挂任何观察器（entry.js:24791）。
+  if (
+    settings.generalRule.mutationConfig?.enableObserver !== false &&
+    !matchUrlPattern(location.href, settings.mutationBlockUrls ?? [])
+  ) {
+    const chromeObserver = new MutationObserver(() => scheduleSiteChrome())
+    chromeObserver.observe(document.body, { childList: true, subtree: true })
+    controller.signal.addEventListener('abort', () => chromeObserver.disconnect())
+  }
+  controller.signal.addEventListener('abort', () => {
+    // 关闭通道：已发出的批次返回后不再写回（避免取消后又冒出译文）。
+    chromeArgs = null
+    if (chromeTimer) {
+      clearTimeout(chromeTimer)
+      chromeTimer = null
+    }
+  })
 
   // AI 上下文（`enableAIContext`，原版会员功能、本项目不设门槛）：
   // 页面标题 + 首段摘要 → 注入 AI 提示词的 `{{title_prompt}}` /
@@ -2692,51 +3135,73 @@ async function translatePage(payload: {
     // 这里的 `from` 是 `languageByClient`，**不是**逐段检测的语言）
     const groups = groupByKey(partOwner, (entry) => entry.item.requestFrom)
 
-    for (const group of groups) {
-      // 组内按限额切批（证据：`Y$` mK_2.js:9660 + 抓包实测 1800 字符 / ≤50 段）。
-      // **批次组成必须与原版一致** —— 同一引擎在两种上下文里措辞不同。
-      // ⚠️ 限额按**分片**的行文本长度算（原版 `Y$` 用 `S.text.length`，
-      // `S` 就是分片）⇒ 分片后批次的段数上限也按分片算。
-      const batches = splitItemsByLimits(group, (entry) => entry.part.text.length, limits)
+    // 组内按限额切批（证据：`Y$` mK_2.js:9660 + 抓包实测 1800 字符 / ≤50 段）。
+    // **批次组成必须与原版一致** —— 同一引擎在两种上下文里措辞不同。
+    // ⚠️ 限额按**分片**的行文本长度算（原版 `Y$` 用 `S.text.length`，
+    // `S` 就是分片）⇒ 分片后批次的段数上限也按分片算。
+    const plannedBatches = groups.map((group) =>
+      splitItemsByLimits(group, (entry) => entry.part.text.length, limits),
+    )
+
+    // D-027：翻译进行中渲染 loading 指示器（原版 `Qm()` @1366080），
+    // 采集器的「翻译完成」判据依赖它归零。
+    // ⚠️ F-072（2026-11-24）：原版把 loading 插在**段落容器内部**、紧邻
+    // rootNodes（`entry.js:23433-23448`），旧实现插在容器外 ⇒ 触发的
+    // MutationObserver 变更 target 落在容器外 ⇒ `c2()` 整片清译文
+    // （实测 307 个 wrapper ⇒ P2-C1 漏译 7/197）。
+    // ⚠️ 2026-12-13：改为**一次性**给本轮全部段落插 loading（原版 `Kv()`
+    //   就是一次拿到全部段落、在任何译文回来前逐段插一次），而不是逐批插。
+    //   这样才能在「等术语」的窗口期里立刻给用户反馈。
+    //   `showLoadingFor()` 按段落 id 幂等 ⇒ 跨轮/跨批不会重复插。
+    const loadingParagraphs = plannedBatches
+      .flat()
+      .flatMap((batch) => dedupeById(batch.map((entry) => entry.item.paragraph)))
+    const insertedLoading = showLoadingFor(
+      loadingParagraphs.map((paragraph) => ({
+        id: paragraph.id,
+        container: paragraph.container,
+        rootNodes: collectRootNodes(paragraph.parts, paragraph.container),
+      })),
+      to,
+      // 2026-11-13：loading 主题（原版顶层 `loadingTheme`）。
+      settings.loadingTheme === 'text' || settings.loadingTheme === 'none'
+        ? settings.loadingTheme
+        : 'spinner',
+      settings.translationPosition,
+    )
+    // 原版 @2342002 `a && W9(t,k,L)`：loading 与译文 wrapper 走同一套
+    // 延迟显示登记（视口外不显示，进 35% 视口才恢复；`SC()` 门禁）。
+    if (isDeferredRenderAllowed(settings)) {
+      const deferredConfig = deferredViewportConfig(settings)
+      const byId = new Map(
+        loadingParagraphs.map((paragraph) => [String(paragraph.id), paragraph] as const),
+      )
+      for (const element of insertedLoading) {
+        const paragraph = byId.get(element.getAttribute(LOADING_ATTR) ?? '')
+        if (!paragraph) continue
+        deferredRender.register(paragraphForDeferredRender(paragraph), element, deferredConfig)
+      }
+    }
+
+    // 首批翻译前最多等 `ARTICLE_TERMS_WAIT_MS`（loading 已在页面上）。
+    // 提取未启用时 `articleTermsPending` 立即 resolve ⇒ 零等待。
+    await Promise.race([articleTermsPending, delay(ARTICLE_TERMS_WAIT_MS)])
+
+    /**
+     * 本轮**已给出结果**的段落（渲染成功 / 译文与原文相同 / 已挂内联错误）。
+     *
+     * 用于轮末兜底：`plannedBatches` 全部跑完后仍未登记进来的段落，说明
+     * 请求已经发出、但既没有译文也没有错误提示（典型是分片没到齐 / 响应
+     * 判空后走了静默分支）⇒ 页面只剩一个**永远转下去**的 loading。
+     */
+    const settledIds = new Set<string>()
+
+    for (const batches of plannedBatches) {
       await mapWithConcurrency(batches, BATCH_CONCURRENCY, async (batch) => {
         if (controller.signal.aborted) return
         const texts = batch.map((entry) => entry.part.text)
         const from = batch[0].item.requestFrom
 
-        // D-027：翻译进行中渲染 loading 指示器（原版 `Qm()` @1366080），
-        // 采集器的「翻译完成」判据依赖它归零。
-        // ⚠️ F-072（2026-11-24）：原版把 loading 插在**段落容器内部**、紧邻
-        // rootNodes（`entry.js:23433-23448`），旧实现插在容器外 ⇒ 触发的
-        // MutationObserver 变更 target 落在容器外 ⇒ `c2()` 整片清译文
-        // （实测 307 个 wrapper ⇒ P2-C1 漏译 7/197）。
-        // ⚠️ 分片后**同一段落可能出现多次** ⇒ 按段落 id 去重。
-        const batchParagraphs = dedupeById(batch.map((entry) => entry.item.paragraph))
-        const insertedLoading = showLoadingFor(
-          batchParagraphs.map((paragraph) => ({
-            id: paragraph.id,
-            container: paragraph.container,
-            rootNodes: collectRootNodes(paragraph.parts, paragraph.container),
-          })),
-          to,
-          // 2026-11-13：loading 主题（原版顶层 `loadingTheme`）。
-          settings.loadingTheme === 'text' || settings.loadingTheme === 'none'
-            ? settings.loadingTheme
-            : 'spinner',
-          settings.translationPosition,
-        )
-        // 原版 @2342002 `a && W9(t,k,L)`：loading 与译文 wrapper 走同一套
-        // 延迟显示登记（视口外不显示，进 35% 视口才恢复）。
-        const deferredConfig = deferredViewportConfig(settings)
-        for (const element of insertedLoading) {
-          const id = element.getAttribute(LOADING_ATTR) ?? ''
-          const entry = batch.find((one) => String(one.item.paragraph.id) === id)
-          if (!entry) continue
-          deferredRender.register(
-            paragraphForDeferredRender(entry.item.paragraph),
-            element,
-            deferredConfig,
-          )
-        }
         /**
          * 本批**已完结**的段落（译文已渲染 / 已失败）⇒ 可以撤掉 loading。
          *
@@ -2827,12 +3292,20 @@ async function translatePage(payload: {
               // 在还原前把 < > 转义，否则 template.innerHTML 会把 `<` 当标签吞掉。
               const hasRichContent =
                 item.useHtml || item.variables.length > 0 || item.tags.length > 0
-              const incoming = escapePlainTranslation(assembled, {
+              const escaped = escapePlainTranslation(assembled, {
                 encodeHtmlTag: rule.encodeHtmlTag === true,
                 enableRenderHtmlTag: settings.enableRenderHtmlTag === true,
                 hasRichContent,
                 domPurifyAddTags: rule.domPurifyAddTags,
               })
+              // 智能提取术语高亮：只在纯文本译文上做（富文本逐词包裹会破坏标签）。
+              const incoming =
+                !hasRichContent &&
+                state.articleTerms.length > 0 &&
+                settings.showArticleTerminologyExtractionResults !== false &&
+                settings.showArticleTerminologyHighlights !== false
+                  ? highlightArticleTerms(escaped)
+                  : escaped
               const html = restoreRichVariables(item.variables, incoming, delimiters)
               // HTML 形态：译文是 HTML，与原文的「相同」判定要按纯文本比
               if (item.useHtml) {
@@ -2870,9 +3343,27 @@ async function translatePage(payload: {
         } finally {
           // 无论成功 / 失败 / 取消，都要把这一批**已完结**段落的 loading 清掉，
           // 否则采集器会一直认为「翻译没结束」（原版 `mc(p,id)?.remove()`）。
+          for (const id of resolvedIds) settledIds.add(id)
           clearLoadingByIds([...resolvedIds])
         }
       })
+    }
+
+    // 轮末兜底（2026-12-13 用户反馈「只有圈圈、没有译文」）：
+    // 本轮**已请求过**但既没渲染、也没被判失败（因此没挂内联错误）的段落，
+    // 只可能落在「分片没到齐 / 响应条数对不上后静默跳段」这类路径上。
+    // 原版此时会保留错误态；这里统一转成**可见的内联错误 + 清 loading**，
+    // 让用户至少能点「重试」，而不是盯着一个永远转的圈。
+    if (!controller.signal.aborted) {
+      const stuck = loadingParagraphs.filter((paragraph) => !settledIds.has(String(paragraph.id)))
+      if (stuck.length > 0) {
+        for (const paragraph of stuck) mountInlineError(paragraph)
+        clearLoadingByIds(stuck.map((paragraph) => String(paragraph.id)))
+        state.errorCount += stuck.length
+        errorReporter.report({
+          message: `翻译未返回结果（${stuck.length} 段）`,
+        })
+      }
     }
   }
 
@@ -3106,7 +3597,7 @@ async function translatePage(payload: {
   // `closest` 覆盖「container 是 option 内部更深层节点」的情况；
   // 一般段落的 container 是 p / div，不会命中。
   const skipIgnoreSelectors = rule.skipIgnoreSelectors ?? []
-  if (payload.toPageEnd) {
+  if (immediateStart) {
     // **「立即翻译到页尾」**（DESIGN §13：`toggleTranslateToThePageEndImmediately`）
     // 原版跳过 `enableDeferredRender` 的视口判定，整页一次性翻译。
     // 这里把所有段落直接入队；`flush()` 会把它们作为一整轮送出，
@@ -3129,7 +3620,7 @@ async function translatePage(payload: {
   }
 
   try {
-    if (!payload.toPageEnd) {
+    if (!immediateStart) {
       for (const target of byContainer.keys()) {
         observer.observe(target)
       }
@@ -3199,7 +3690,7 @@ async function translatePage(payload: {
  */
 function translatePageSafe(payload: Parameters<typeof translatePage>[0]): void {
   void translatePage(payload).catch((error: unknown) => {
-    console.error('[content] 翻译失败', error)
+    console.error('[content] 翻译失败', error, (error as Error)?.stack)
   })
 }
 
@@ -3208,10 +3699,53 @@ function switchMode(mode: 'dual' | 'translation'): void {
   state.settings.translationMode = mode
   applyState(mode, state.settings.translationPosition)
 
-  for (const render of state.renders.values()) {
+  for (const [id, render] of state.renders) {
+    // ⚠️ 2026-12-15（用户反馈「切换译文/双语对照，页面翻译并没有跟着变」）：
+    // 站点 chrome 的替换记录（负数 id、合成段落没有 `parts`）必须跳过 ——
+    // chrome 永远是「仅译文替换」，与模式无关；对它调 `renderParagraph()`
+    // 会因 `parts` 不存在直接抛错，把整轮模式切换**中断在第一条记录上**，
+    // 表现为「切了模式但页面完全没变」。
+    if (id < 0 || !render.paragraph.parts) continue
     restoreParagraph(render)
     renderParagraph(render.paragraph, render.translation)
   }
+}
+
+/** 待执行的目标模式（连续切换时只跑最后一次）。 */
+let pendingMode: 'dual' | 'translation' | null = null
+/** 模式切换的延后定时器。 */
+let modeSwitchTimer: ReturnType<typeof setTimeout> | null = null
+
+/**
+ * 延后执行模式切换（**消息先回、渲染后做**）。
+ *
+ * 为什么不能直接在消息监听器里 `switchMode()`：它是整页逐段的 DOM 重渲染
+ * （`restoreParagraph()` + `renderParagraph()`，几百段要几百毫秒）。
+ * 监听器同步执行 ⇒ `chrome.tabs.sendMessage` 的响应要等它跑完才返回
+ * ⇒ popup 的 `await toggle:mode` 被拖住 ⇒ 用户看到「popup 卡顿半天才关」。
+ * 原版 `immersiveTranslateSwitchTranslateState()` 只切类名，天然是瞬时的。
+ *
+ * ⇒ 监听器先 return（响应立即回），重渲染放到下一个任务；期间连续切换
+ * 只保留最后一次目标模式（`pendingMode` 覆盖）。
+ */
+function scheduleModeSwitch(mode: 'dual' | 'translation'): void {
+  pendingMode = mode
+  if (modeSwitchTimer) return
+  modeSwitchTimer = setTimeout(() => {
+    modeSwitchTimer = null
+    const next = pendingMode
+    pendingMode = null
+    if (!next) return
+    // 取消翻译后到达的切换不再渲染（否则会在还原后的页面上又冒出译文）。
+    if (state.controller?.signal.aborted) return
+    const hasBodyRenders = [...state.renders.keys()].some((id) => id > 0)
+    if (hasBodyRenders) {
+      switchMode(next)
+    } else {
+      // 未翻译：后台已把新模式写进配置，`translatePage()` 会重读配置。
+      translatePageSafe({})
+    }
+  }, 0)
 }
 
 /**
@@ -3243,6 +3777,12 @@ function cancelPageTranslation(): void {
   // 都不清徽标，图标永久停在 `icons/badge/*`。
   // 收敛到本函数首句 = 与原版 `_c()` 同构，一处改动覆盖全部调用点。
   void setIconBadge('')
+  // 取消时丢弃尚未执行的模式切换（否则会在还原后的页面上又重渲染一遍译文）。
+  pendingMode = null
+  if (modeSwitchTimer) {
+    clearTimeout(modeSwitchTimer)
+    modeSwitchTimer = null
+  }
   resetSessionState(state, {
     restoreRender: (render) => restoreParagraph(render),
     restoreTitle: (title) => {
@@ -3260,6 +3800,7 @@ function cancelPageTranslation(): void {
       cancelPendingUrlChangeRestart()
       currentTranslateRound = null
       enqueueForVisibility = null
+      activeTranslateImmediateStart = false
       // v0.0.82：交互式翻译（悬停 / 划词）的临时 UI 也要收掉
       // （原版 `z3e()` 卸载悬停监听 + `ep()` 清划词浮标）。
       unmountTouchShortcuts()
@@ -3284,9 +3825,9 @@ function cancelPageTranslation(): void {
  *
  * ## 原版两条路径（按页面状态分）
  *
- * | 页面状态 | 原版 | 本项目 |
+ * | 页面状态 | 原版（v1.36.5） | 本项目 |
  * | :--- | :--- | :--- |
- * | `Original`（未译） | 改 `translationTheme` ⇒ **重译整页** | 写 `generalRule.translationTheme` ⇒ 重新翻译 |
+ * | `Original`（未译） | 改**当前页上下文** `state.translationTheme` ⇒ 重译整页（**不写配置**） | 写 `state.pageTranslationTheme`（本页临时覆盖）⇒ 重新翻译 |
  * | `Translated`（已译） | **不动配置**，直接改根元素 dataset | 写 `body.dataset.RootTranslationTheme` |
  *
  * ⚠️ 2026-12-11（F-354）：此前本项目对该命令**只打日志不做**
@@ -3312,6 +3853,9 @@ const maskToggleMemory: MaskToggleMemory = { initialTheme: null }
 async function toggleTranslationMask(): Promise<void> {
   const settings = state.settings
   const hasTranslation = state.sessionActive
+  // 原版 `tF()` 只处理 `Original` / `Translated` 两个状态；`Error` 状态
+  // （翻译全部失败、没有任何成功译文）不做任何动作。
+  if (hasTranslation && state.errorCount > 0 && state.renders.size === 0) return
 
   if (!hasTranslation) {
     // ── 原版 `Original` 分支 ────────────────────────────────────────
@@ -3321,26 +3865,10 @@ async function toggleTranslationMask(): Promise<void> {
     rememberInitialTheme(maskToggleMemory, currentTheme)
     // `n = "mask"`；当前是 opacity 时用 opacity
     const target = resolveMaskTargetTheme(currentTheme)
-    // `t = await Qt(nr(), { translationTheme: n })` ⇒ 用新主题重建上下文
+    // `t = await Qt(nr(), { translationTheme: n })` ⇒ 用新主题重建**本页上下文**
+    // （原版只改上下文，不落盘用户配置；刷新页面后恢复配置主题）。
+    state.pageTranslationTheme = target
     // `await Fo(t, Sp(e, "config_change"))` ⇒ 触发重译
-    if (settings) {
-      const next = { ...settings.generalRule, translationTheme: target }
-      try {
-        const response = await chrome.runtime.sendMessage({
-          type: 'config:set',
-          payload: { patch: { generalRule: next } },
-        })
-        const result = response as { ok?: boolean; error?: string } | undefined
-        if (!result?.ok) {
-          console.warn(`[content] 切换译文蒙层失败：${result?.error ?? '未知错误'}`)
-          return
-        }
-      } catch (error) {
-        console.warn('[content] 切换译文蒙层失败：配置写入异常', error)
-        return
-      }
-    }
-    // 重译整页（配置已变 ⇒ `translatePage()` 会重读）
     translatePageSafe({})
     return
   }
@@ -3384,7 +3912,11 @@ function setIconBadge(text: string): Promise<void> {
   return Promise.resolve()
 }
 
-chrome.runtime.onMessage.addListener((raw) => {
+/**
+ * 内容脚本的消息总入口（**在文件顶部注册**，见 `chrome.runtime.onMessage.addListener`
+ * 附近的说明：要让 `content:ping` 在模块求值早期就能被应答）。
+ */
+function handleRuntimeMessage(raw: unknown, _sender?: unknown, sendResponse?: unknown): boolean {
   if (!isPrimaryContentInstance) return false
   const message = raw as { type?: string; payload?: Record<string, unknown> }
   switch (message.type) {
@@ -3394,13 +3926,29 @@ chrome.runtime.onMessage.addListener((raw) => {
     case 'content:ping': {
       return false // 同步无回复 => sendMessage 立即 resolve，通道正常关闭
     }
+    // 页面状态的**实时查询**（原版 popup 的 `getPageStatus()` 只问顶层 frame）。
+    // ⚠️ 后台的 tab session 是内存态：Service Worker 闲置回收后状态就没了，
+    //   只靠 `status:changed` 上报会让 popup 把已翻译页面显示成「翻译」。
+    //   ⇒ popup 每次查状态都直接问页面（本处理器是唯一真源）。
+    case 'page:status': {
+      const respond = sendResponse as ((payload: unknown) => void) | undefined
+      respond?.({
+        // 原版 `getPageStatus()` 是状态机（`Mo("Translated")` / `Mo("Original")`），
+        // 不是「已渲染多少段」—— 0 段可译的页面照样是 Translated（F-369）。
+        translated: state.sessionActive,
+        mode: state.settings ? effectiveTranslationMode(state.settings) : 'dual',
+        translatedCount: state.translated.size,
+        running: state.pending.size > 0 || state.inFlight > 0,
+        errorCount: state.errorCount,
+      })
+      return false
+    }
     case 'translate:start': {
-      // ⚠️ background 的命令分支（`src/background/index.ts` 的
-      // `toggleTranslateTheWholePage` / `toggleTranslateTheMainPage`）会随消息
-      // 带上 `area`；此前这里把 payload 强转成 `{to?, from?}`，**area 被丢掉**，
-      // 只能靠「命令先写回 settings、content 再重读配置」的间接路径生效。
-      // 现在显式透传（命令优先于配置），并做类型收敛，避免外部消息注入
+      // ⚠️ background 的 `translate:page` 分支（popup / 右键菜单等）会随消息
+      // 带上 `area`；此前这里把 payload 强转成 `{to?, from?}`，**area 被丢掉**。
+      // 现在显式透传（payload 优先于配置），并做类型收敛，避免外部消息注入
       // 任意字符串把它带进 `translationArea` 的分支判断。
+      // （2026-12-17：快捷键命令改走 `shortcut:command` → `runShortcutCommand()`。）
       const payload = message.payload ?? {}
       const area = payload.area === 'body' || payload.area === 'main' ? payload.area : undefined
       // 2026-11-13：**透传 service**。此前 `translate:start` 不带服务，
@@ -3411,6 +3959,13 @@ chrome.runtime.onMessage.addListener((raw) => {
         typeof payload.service === 'string' && payload.service.trim()
           ? payload.service.trim()
           : undefined
+      // 原版 popup「翻译到页尾」走 `translateToThePageEndImmediately` → `ise()`：
+      // 先把**页面上下文**写成 `translationStartMode: "immediate"`（本页后续
+      // 翻译也保持立即到页尾），再开翻。background 转发 popup 的页尾翻译时带
+      // `persistStartMode: true` 标记（内部/测试直达的 `toPageEnd` 不持久化）。
+      if (payload.toPageEnd === true && payload.persistStartMode === true) {
+        state.pageTranslationStartMode = 'immediate'
+      }
       translatePageSafe({
         to: typeof payload.to === 'string' ? payload.to : undefined,
         from: typeof payload.from === 'string' ? payload.from : undefined,
@@ -3450,9 +4005,29 @@ chrome.runtime.onMessage.addListener((raw) => {
     case 'mode:changed': {
       const mode = message.payload?.mode
       if (mode === 'dual' || mode === 'translation') {
-        if (state.settings) {
-          switchMode(mode)
-        }
+        // 来自 popup/配置的模式切换：以新配置为准，清掉快捷键留下的本页临时模式覆盖。
+        state.pageTranslationMode = null
+        // 原版 `switchTranslationMode()`（content_main/entry.js:116321）：
+        // ```js
+        // if (getPageStatus() === "Original") { translatePage(...); return; }
+        // globalThis.immersiveTranslateSwitchTranslateState(mode);
+        // ```
+        // ⇒ **未翻译 ⇒ 直接按新模式开翻**；已翻译 ⇒ 用缓存译文重渲染
+        // （`state.renders` 里的 `translation` 字段，不发请求）。
+        //
+        // ⚠️ 2026-12-15（用户反馈）：此前无脑 `switchMode()` —— 未翻译时
+        //   `state.renders` 为空 ⇒ 循环什么都不做，用户以为「切换没反应」；
+        //   与「切换即翻译」的原版行为不一致。
+        // ⚠️ chrome 的替换记录是负数 id（页面可能只有顶栏被替换）⇒ 只有
+        //   **正文段落记录**（正数 id）才算「已翻译」。
+        //
+        // ⚠️ 2026-12-15（用户反馈「切了模式 popup 卡顿半天才关」）：
+        //   重渲染是**整页逐段**的 DOM 操作（几百段时要几百毫秒）。
+        //   消息监听器里同步做 ⇒ `sendMessage` 的响应要等重渲染结束才返回
+        //   ⇒ popup 的 `await toggle:mode` 被拖住，看起来「关得特别慢」。
+        //   原版 `immersiveTranslateSwitchTranslateState()` 只切类名，天然是瞬时的。
+        //   ⇒ 先把响应放出去，重渲染放到下一个任务；连续切换只跑最后一次。
+        scheduleModeSwitch(mode)
       }
       return false
     }
@@ -3461,6 +4036,20 @@ chrome.runtime.onMessage.addListener((raw) => {
     // 挂在 content 暴露给 background 的 API 上，见 `v4e({...})` @4562894）。
     case 'toggle:mask': {
       void toggleTranslationMask()
+      return false
+    }
+    // 快捷键命令分发（原版 `background.js` 的 `VM(command)`：命令名原样转给
+    // content 侧分发，由页面状态决定「翻译 / 切换范围 / 还原」）。
+    case 'shortcut:command': {
+      const command = message.payload?.command
+      if (typeof command === 'string') runShortcutCommand(command)
+      return false
+    }
+    // 「指定翻译服务」快捷键（原版 `$$e()`：未译/换服务 ⇒ 按指定服务翻译；
+    // 已译且同服务 ⇒ 还原并恢复配置服务）。
+    case 'shortcut:service': {
+      const serviceId = message.payload?.serviceId
+      if (typeof serviceId === 'string' && serviceId) runServiceShortcut(serviceId)
       return false
     }
     // 原版 `toggleEnableEditTranslation` / `getEnableEditTranslationState`
@@ -3477,7 +4066,7 @@ chrome.runtime.onMessage.addListener((raw) => {
     default:
       return false
   }
-})
+}
 
 /**
  * 「禁用的网站」判定（整页不翻）。
@@ -3535,46 +4124,213 @@ function isBlockedByUrl(settings: UserSettings): boolean {
  * @param container 段落容器元素。
  * @returns 译文；失败返回 null。
  */
-async function translateHoverContainer(container: HTMLElement): Promise<string | null> {
+/** 悬停组根（原版 `foe(a)`：closest [data-imt-p] || querySelector [data-imt-p] || a）。 */
+function hoverGroupRoot(container: HTMLElement): HTMLElement {
+  return (
+    container.closest(`[${TRANSLATED_PARA_ATTR}]`) ||
+    container.querySelector(`[${TRANSLATED_PARA_ATTR}]`) ||
+    container
+  )
+}
+
+/** 悬停组内所有 `[data-imt-p]` 容器。 */
+function hoverGroupContainers(root: HTMLElement): HTMLElement[] {
+  return [...new Set([root, ...root.querySelectorAll(`[${TRANSLATED_PARA_ATTR}]`)])].filter(
+    (element): element is HTMLElement => element instanceof HTMLElement,
+  )
+}
+
+/** 悬停组内对应的已渲染段落（`state.renders` 精确匹配）。 */
+function hoverGroupRenders(container: HTMLElement, root: HTMLElement): ParagraphRender[] {
+  const containers = new Set(hoverGroupContainers(root))
+  return [...state.renders.values()].filter((render) => {
+    const element = render.paragraph.container
+    if (!element) return false
+    return (
+      containers.has(element as HTMLElement) ||
+      root.contains(element) ||
+      container.contains(element)
+    )
+  })
+}
+
+/** 悬停组信息（原版 `j2` 的 `foe` + 段落 state 判定）。 */
+function inspectHoverContainer(
+  container: HTMLElement,
+  _options?: { trigger?: string },
+): {
+  root: HTMLElement
+  hasParagraphs: boolean
+  anyTranslated: boolean
+  failed: boolean
+} {
+  const root = hoverGroupRoot(container)
+  const markedRoot =
+    container.closest(`[${TRANSLATED_PARA_ATTR}]`) ||
+    container.querySelector(`[${TRANSLATED_PARA_ATTR}]`)
+  const renders = hoverGroupRenders(container, root)
+  const hasParagraphs = Boolean(markedRoot) || root.hasAttribute(TRANSLATED_PARA_ATTR)
+  const failedAttr =
+    root.getAttribute('data-imt_insert_failed_reason') ??
+    container.getAttribute('data-imt_insert_failed_reason')
+  return {
+    root,
+    hasParagraphs,
+    anyTranslated: renders.length > 0,
+    failed: Boolean(failedAttr),
+  }
+}
+
+/** 还原悬停组（原版 `AWe(..., "original", Pb)` + 清标记/错误）。 */
+function restoreHoverContainer(container: HTMLElement): void {
+  const root = hoverGroupRoot(container)
+  const renders = hoverGroupRenders(container, root)
+  for (const render of renders) {
+    restoreParagraph(render)
+    state.renders.delete(render.paragraph.id)
+    state.translated.delete(render.paragraph.id)
+  }
+  root.removeAttribute(TRANSLATED_PARA_ATTR)
+  root.removeAttribute('data-imt_insert_failed_reason')
+  container.removeAttribute(TRANSLATED_PARA_ATTR)
+  container.removeAttribute('data-imt_insert_failed_reason')
+  root.querySelectorAll(`[${TRANSLATED_PARA_ATTR}]`).forEach((element) => {
+    element.removeAttribute(TRANSLATED_PARA_ATTR)
+  })
+  for (const element of [root, container]) {
+    element.querySelectorAll('.imt-error').forEach((node) => node.remove())
+  }
+}
+
+/**
+ * 翻译**单个悬停段落组**（原版 `j2` @4160043 的网页引擎路径）。
+ *
+ * 复用现有 `scanParagraphs()` + `showLoadingFor()` + `requestTranslation()` +
+ * `renderParagraph()`，译文 DOM 与网页翻译完全同构。
+ */
+async function translateHoverContainer(
+  container: HTMLElement,
+  _options?: { trigger?: string; restoreFlag?: boolean; skipPowerUserPrompt?: boolean },
+): Promise<boolean> {
   const settings = state.settings
-  if (!settings) return null
-  // 用悬停专用的服务（原版 `ose.js:1518-1521`：
-  // `mouseHoverTranslationService` 非 `inherit` 时用它，否则用网页翻译服务）。
+  if (!settings) return false
+  const rule = settings.generalRule
+  if (!container.isConnected) return false
+
+  // 原版：重扫前若已有 `[data-imt-p]` 根，先清理标记（`h_/cM`）。
+  const existingRoot = hoverGroupRoot(container)
+  existingRoot.removeAttribute('data-imt_insert_failed_reason')
+  existingRoot.removeAttribute(TRANSLATED_PARA_ATTR)
+  existingRoot.querySelectorAll(`[${TRANSLATED_PARA_ATTR}]`).forEach((element) => {
+    element.removeAttribute(TRANSLATED_PARA_ATTR)
+  })
+
+  // 原版 filterRule：`selectors=[]`、`excludeSelectors=[...mouseHoverExcludeSelectors]`、
+  // `excludeSelectorsRegexes={}`，并 `force: true`（minTextCount = 3）。
+  const scan = scanParagraphs({
+    ...buildScanOptions(container, rule, 'body', {
+      idOffset: nextParagraphIdOffset(),
+      skipOwnTranslations: true,
+    }),
+    selectors: [],
+    excludeSelectors: [...(rule.mouseHoverExcludeSelectors ?? [])],
+    excludeSelectorsRegexes: {},
+    paragraphMinTextCount: 3,
+    onParsed: (paragraph) => markParsedParagraph(paragraph),
+  })
+  // ⚠️ 只跳过「同一个容器」里已渲染的同一段；不能按 text+tagName 做全页去重，
+  // 否则页面别处有相同文案的已译段落时，当前悬停段落会被误判为空而永不翻译。
+  const existingRenders = [...state.renders.values()]
+  const paragraphs = scan.paragraphs.filter(
+    (paragraph) =>
+      !existingRenders.some(
+        (render) =>
+          render.paragraph.container === paragraph.container &&
+          render.paragraph.text === paragraph.text,
+      ),
+  )
+  if (paragraphs.length === 0) return false
+
   const configured = settings.mouseHoverTranslationService
   const service =
-    configured && configured !== 'inherit' && configured !== 'auto'
+    configured && configured !== 'inherit' && configured !== 'auto' && configured !== 'inherit-all'
       ? configured
-      : settings.translationService
-
-  // 扫描容器子树里的段落（原版 `Sh()` 重新遍历容器子树切段）。
-  const rule = settings.generalRule
-  const scan = scanParagraphs({
-    root: container,
-    paragraphMinTextCount: rule.paragraphMinTextCount,
-    paragraphMinWordCount: rule.paragraphMinWordCount,
-    blockMinTextCount: rule.blockMinTextCount,
-    blockMinWordCount: rule.blockMinWordCount,
-    lineBreakMaxTextCount: rule.lineBreakMaxTextCount,
-    skipOwnTranslations: true,
-    idOffset: nextParagraphIdOffset(),
-  })
-  const paragraphs = scan.paragraphs
-  if (paragraphs.length === 0) return null
-
-  const to = settings.targetLanguage
+      : state.activeService || settings.translationService
   const from = effectiveSourceLanguage(settings)
-  const texts = paragraphs.map((p) => p.text)
-  const translations = await requestTranslation(texts, from, to, service)
-  if (!translations) return null
+  const to = settings.targetLanguage
+  const loadingTheme =
+    settings.loadingTheme === 'text' || settings.loadingTheme === 'none'
+      ? settings.loadingTheme
+      : 'spinner'
 
-  let first = ''
-  paragraphs.forEach((paragraph, index) => {
-    const translation = translations[index]
-    if (!translation) return
-    if (!first) first = translation
-    renderParagraph(paragraph, translation)
-  })
-  return first
+  let anySuccess = false
+  let anySameText = false
+  let anyFailed = false
+  const pending = [...paragraphs]
+
+  while (pending.length > 0) {
+    // 按 1800 字符 / 50 段切批（与网页翻译默认批次限额同构）。
+    const chunk: Paragraph[] = []
+    let length = 0
+    while (pending.length > 0 && chunk.length < 50) {
+      const next = pending[0]
+      if (chunk.length > 0 && length + next.text.length > 1800) break
+      pending.shift()
+      chunk.push(next)
+      length += next.text.length
+    }
+    const ids = chunk.map((paragraph) => String(paragraph.id))
+    showLoadingFor(
+      chunk.map((paragraph) => ({
+        id: paragraph.id,
+        container: paragraph.container,
+        rootNodes: collectRootNodes(paragraph.parts, paragraph.container),
+      })),
+      to,
+      loadingTheme,
+      settings.translationPosition,
+    )
+    let translations: string[] | null = null
+    try {
+      translations = await requestTranslation(
+        chunk.map((paragraph) => paragraph.text),
+        from,
+        to,
+        service,
+      )
+    } finally {
+      clearLoadingByIds(ids)
+    }
+    if (!translations) {
+      anyFailed = true
+      for (const paragraph of chunk) mountHoverInlineError(paragraph)
+      continue
+    }
+    chunk.forEach((paragraph, index) => {
+      const translation = translations?.[index]
+      if (!translation || !translation.trim()) {
+        anyFailed = true
+        mountHoverInlineError(paragraph)
+        return
+      }
+      if (translation.trim() === paragraph.text.trim()) {
+        anySameText = true
+        return
+      }
+      renderParagraph(paragraph, translation)
+      anySuccess = true
+    })
+  }
+
+  const failRoot = hoverGroupRoot(container)
+  if (!anySuccess) {
+    if (anySameText && !anyFailed) {
+      failRoot.setAttribute('data-imt_insert_failed_reason', 'same_text')
+    }
+    return false
+  }
+  failRoot.removeAttribute('data-imt_insert_failed_reason')
+  return true
 }
 
 /** 悬停翻译的依赖（注入给 `mouse-hover` 模块）。 */
@@ -3582,57 +4338,223 @@ const mouseHoverDeps: MouseHoverDeps = {
   getSettings: () => {
     const settings = state.settings
     if (!settings) return null
+    const general = settings.generalRule as unknown as Record<string, unknown>
     return {
       targetLanguage: settings.targetLanguage,
       sourceLanguage: effectiveSourceLanguage(settings),
       translationService: settings.translationService,
       mouseHoverTranslationService: settings.mouseHoverTranslationService,
       mouseModifierKeyPressTimeout: settings.mouseModifierKeyPressTimeout,
+      popupMode: settings.popupMode,
+      simpleModeDisabledFeatures: settings.simpleModeDisabledFeatures,
+      confirmSupportMouse:
+        typeof general.confirmSupportMouse === 'boolean'
+          ? (general.confirmSupportMouse as boolean)
+          : undefined,
       generalRule: {
         mouseHoverHoldKey: settings.generalRule.mouseHoverHoldKey,
         mouseHoverEffect: settings.generalRule.mouseHoverEffect,
         mousePressHoldTranslateDelay: settings.generalRule.mousePressHoldTranslateDelay,
         mouseHoverCustomKey: settings.generalRule.mouseHoverCustomKey,
+        mouseHoverPreferenceKey: settings.generalRule.mouseHoverPreferenceKey,
         mouseHoverExcludeSelectors: settings.generalRule.mouseHoverExcludeSelectors,
+        excludeTags: settings.generalRule.excludeTags,
+        stayOriginalTags: settings.generalRule.stayOriginalTags,
+        extraInlineSelectors: settings.generalRule.extraInlineSelectors,
+        extraBlockSelectors: settings.generalRule.extraBlockSelectors,
+        atomicBlockSelectors: settings.generalRule.atomicBlockSelectors,
       },
     }
   },
-  translateContainer: (container) => translateHoverContainer(container),
-  isTranslated: (container) => {
-    // 原版 `gV()`（`entry.js:38377-38379`）：
-    // ```js
-    // function gV(e) {
-    //   return !!(!(e.nodeType === Node.ELEMENT_NODE || e.nodeType === Node.TEXT_NODE)
-    //     || e.nodeType === Node.ELEMENT_NODE && kM(e, targetElementEffectAttributeNameForJs));
-    // }
-    // ```
-    // ⇒ 判据是「**这个节点自己**是不是译文元素」（带
-    // `data-immersive-translate-translation-element-mark="1"`），
-    // **不是**「里面有没有译文」。
-    //
-    // ⚠️ 这里**不能**用「容器内有 wrapper」当判据：那样已译的段落会被
-    // 永远跳过 ⇒ 第二次悬停无法「还原」（原版 translateRestore 语义）。
-    // 「已译」由 mouse-hover 模块自己的记忆集合 + 段落标记共同判定。
-    if (container.hasAttribute(EFFECT_ATTR)) return true
-    if (container.classList.contains('immersive-translate-target-wrapper')) return true
-    // 段落级标记：原文容器被标记为「已译段落」（原版 `cV()` 找 `[data-imt-p]`）。
-    return container.hasAttribute(TRANSLATED_PARA_ATTR)
-  },
-  restoreContainer: (container) => {
-    // 原版 `$v()`（`entry.js:27019-27051`）：移除译文 wrapper 并清状态。
-    for (const render of [...state.renders.values()]) {
-      if (render.paragraph.container === container) {
-        restoreParagraph(render)
-        state.renders.delete(render.paragraph.id)
-        state.translated.delete(render.paragraph.id)
-      }
-    }
-    container.querySelectorAll('font.immersive-translate-target-wrapper').forEach((node) => {
-      node.remove()
-    })
-    container.removeAttribute(TRANSLATED_PARA_ATTR)
-  },
+  translateContainer: (container, options) => translateHoverContainer(container, options),
+  inspectContainer: (container, options) => inspectHoverContainer(container, options),
+  isExcludedNode: (node) => isHoverExcludedNode(node),
+  isTranslated: (container) => inspectHoverContainer(container).anyTranslated,
+  restoreContainer: (container) => restoreHoverContainer(container),
   getPageLanguage: () => document.documentElement.lang || '',
+}
+
+/**
+ * 原版 `DYe`：选区落在已译段落译文 wrapper 内时，返回该段落的原文/译文与选中片段。
+ */
+function findTranslatedParagraphInfo(range: Range): TranslatedParagraphInfo | null {
+  if (!range || range.collapsed) return null
+  const wrapperOf = (node: Node | null): Element | null => {
+    if (!node) return null
+    const element = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement
+    return element?.closest(`.${TARGET_WRAPPER}`) ?? null
+  }
+  const startWrapper = wrapperOf(range.startContainer)
+  const endWrapper = wrapperOf(range.endContainer)
+  if (!startWrapper || !endWrapper || startWrapper !== endWrapper) return null
+  const settings = state.settings
+  if (!settings) return null
+  const wrapperLang = startWrapper.getAttribute('lang') || (startWrapper as HTMLElement).lang || ''
+  if (
+    !wrapperLang ||
+    !isSameTargetLang(wrapperLang, settings.targetLanguage, {
+      ignoreZhCNandZhTW: settings.generalRule.ignoreZhCNandZhTW === true,
+    })
+  ) {
+    return null
+  }
+  let render: ParagraphRender | null = null
+  for (const item of state.renders.values()) {
+    if (item.wrapper === startWrapper) {
+      render = item
+      break
+    }
+  }
+  if (!render) return null
+  const paragraph = render.paragraph
+  const sourceText =
+    paragraph.parts.length > 0
+      ? paragraph.parts
+          .map((part) =>
+            part.type === 'text' ? (part.node.textContent ?? '') : (part.element.textContent ?? ''),
+          )
+          .join('')
+      : paragraph.text
+  const translatedText = startWrapper.textContent || render.translation || ''
+  const selectedTarget = range.toString()
+  if (!sourceText.trim() || !translatedText.trim() || !selectedTarget.trim()) return null
+  const languageByClient =
+    paragraph.languageByClient && paragraph.languageByClient !== 'auto'
+      ? paragraph.languageByClient
+      : undefined
+  const languageByLocal =
+    paragraph.languageByLocal && paragraph.languageByLocal !== 'auto'
+      ? paragraph.languageByLocal
+      : undefined
+  return {
+    sourceText,
+    translatedText,
+    selectedTarget,
+    sourceLanguage: languageByClient || languageByLocal,
+    paragraphId: paragraph.id,
+  }
+}
+
+/** 页面当前翻译服务（本页快捷键覆盖优先，其次配置）。 */
+function currentPageTranslationService(settings: UserSettings): string {
+  return state.pageTranslationService ?? settings.translationService
+}
+
+/** 文章术语手动选区是否可用（原版 `tS()?.canOpenManualSelection` 前提）。 */
+function isManualTermSelectionActive(): boolean {
+  const settings = state.settings
+  if (!settings) return false
+  if (!state.articleTerminologyActive) return false
+  if (settings.showArticleTerminologyHighlights === false) return false
+  return shouldExtractArticleTerms(settings, location.href)
+}
+
+/** 原版 `tS()?.canOpenManualSelection(range)`。 */
+function canOpenManualSelection(range: Range): boolean {
+  if (!isManualTermSelectionActive()) return false
+  return findTranslatedParagraphInfo(range) !== null
+}
+
+/** 把某个已渲染段落的译文替换指定片段并重渲（返回旧译文便于撤销）。 */
+function applyManualTermTranslation(
+  paragraphId: number | undefined,
+  wrongTarget: string,
+  correctTarget: string,
+): { applied: boolean; previousTranslation?: string } {
+  if (paragraphId === undefined) return { applied: false }
+  const render = state.renders.get(paragraphId)
+  if (!render) return { applied: false }
+  const previousTranslation = render.translation
+  const index = previousTranslation.indexOf(wrongTarget)
+  if (index < 0) return { applied: false, previousTranslation }
+  const nextTranslation =
+    previousTranslation.slice(0, index) +
+    correctTarget +
+    previousTranslation.slice(index + wrongTarget.length)
+  restoreParagraph(render)
+  renderParagraph(render.paragraph, nextTranslation)
+  return { applied: true, previousTranslation }
+}
+
+/** 原版 `tS()?.tryOpenManualSelection(range)`：打开手动添加术语卡片。 */
+function tryOpenManualSelection(range: Range): boolean {
+  if (!canOpenManualSelection(range)) return false
+  const info = findTranslatedParagraphInfo(range)
+  const settings = state.settings
+  if (!info || !settings) return false
+  const interfaceLanguage = settings.interfaceLanguage || 'zh-CN'
+  const sourceLanguage = info.sourceLanguage || settings.sourceLanguage || 'auto'
+  const targetLanguage = settings.targetLanguage
+  const service = currentPageTranslationService(settings)
+  const anchorRect = range.getBoundingClientRect()
+  let termsBefore: Array<{ k: string; v: string }> = []
+  let appliedUndo: { applied: boolean; previousTranslation?: string } | null = null
+  showManualTermCard({
+    anchorRect,
+    source: '',
+    wrongTarget: info.selectedTarget,
+    correctTarget: info.selectedTarget,
+    sourceLanguageLabel: languageLabel(sourceLanguage, interfaceLanguage),
+    targetLanguageLabel: languageLabel(targetLanguage, interfaceLanguage),
+    resolveSource: async (signal) => {
+      const response = (await chrome.runtime.sendMessage({
+        type: 'translate:selection',
+        payload: {
+          text: info.selectedTarget,
+          contextText: info.sourceText,
+          from: sourceLanguage,
+          to: targetLanguage,
+          service,
+          promptOverride: buildSourceRecoveryPrompts(info),
+        },
+      })) as { ok?: boolean; data?: { text?: string; isAI?: boolean } }
+      if (signal.aborted) return undefined
+      if (!response?.ok || response.data?.isAI === false) return undefined
+      return parseSourceRecoveryTerm(response.data?.text ?? '', info.sourceText)
+    },
+    onSave: async ({ source, correctTarget }) => {
+      if (state.articleTerms.some((term) => term.k === source && term.v === correctTarget)) {
+        return { ok: false, error: '该术语已存在' }
+      }
+      termsBefore = [...state.articleTerms]
+      state.articleTerms = [
+        ...state.articleTerms.filter((term) => term.k !== source),
+        { k: source, v: correctTarget },
+      ]
+      appliedUndo = applyManualTermTranslation(info.paragraphId, info.selectedTarget, correctTarget)
+      return { ok: true, canUndo: true }
+    },
+    onUndo: async () => {
+      state.articleTerms = termsBefore
+      if (
+        appliedUndo?.applied &&
+        appliedUndo.previousTranslation &&
+        info.paragraphId !== undefined
+      ) {
+        const render = state.renders.get(info.paragraphId)
+        if (render) {
+          restoreParagraph(render)
+          renderParagraph(render.paragraph, appliedUndo.previousTranslation)
+        }
+      }
+      appliedUndo = null
+      return { ok: true }
+    },
+    onDetails: () => {
+      hideManualTermCard()
+      try {
+        if (
+          typeof chrome !== 'undefined' &&
+          typeof chrome.runtime?.openOptionsPage === 'function'
+        ) {
+          void chrome.runtime.openOptionsPage()
+        }
+      } catch {
+        // ignore
+      }
+    },
+  })
+  return true
 }
 
 /** 划词翻译的依赖（注入给 `selection` 模块）。 */
@@ -3640,26 +4562,29 @@ const selectionDeps: SelectionDeps = {
   getSettings: () => {
     const settings = state.settings
     if (!settings) return null
+    const general = settings.generalRule as unknown as Record<string, unknown>
     return {
       targetLanguage: settings.targetLanguage,
       sourceLanguage: effectiveSourceLanguage(settings),
       translationService: settings.translationService,
+      interfaceLanguage: settings.interfaceLanguage,
       selectionTranslationService: settings.selectionTranslationService,
+      enableSelectionTranslationGuideExperiment: settings.enableSelectionTranslationGuideExperiment,
+      popupMode: settings.popupMode,
+      simpleModeDisabledFeatures: settings.simpleModeDisabledFeatures,
       generalRule: {
-        selectionTranslation: {
-          enable: settings.generalRule.selectionTranslation?.enable,
-          urlPattern: settings.generalRule.selectionTranslation?.urlPattern,
-          enableWhenSameLanguage: settings.generalRule.selectionTranslation?.enableWhenSameLanguage,
-          triggerMode: settings.generalRule.selectionTranslation?.triggerMode,
-          triggerModeForIcon: settings.generalRule.selectionTranslation?.triggerModeForIcon,
-          iconStyle: settings.generalRule.selectionTranslation?.iconStyle,
-          enableAutoRead: settings.generalRule.selectionTranslation?.enableAutoRead,
-          prompts: settings.generalRule.selectionTranslation?.prompts,
-        },
+        ...general,
+        ignoreZhCNandZhTW: Boolean(settings.generalRule.ignoreZhCNandZhTW),
+        selectionTranslation: settings.generalRule.selectionTranslation as unknown as SelectionRule,
+        'selectionTranslation.add': general['selectionTranslation.add'] as
+          Partial<SelectionRule> | undefined,
       },
     }
   },
   getPageLanguage: () => document.documentElement.lang || '',
+  getTranslatedParagraphInfo: (range) => findTranslatedParagraphInfo(range),
+  canOpenManualSelection: (range) => canOpenManualSelection(range),
+  tryOpenManualSelection: (range) => tryOpenManualSelection(range),
   // ⚠️ 2026-12-06（F-300）：此前直接 `await chrome.runtime.sendMessage(...)`。
   //   该方法在 **service worker 被回收 / 扩展刚更新 / 通道关闭**时会**抛错**
   //   （"Could not establish connection" / "message channel closed"）——
@@ -3683,6 +4608,35 @@ const selectionDeps: SelectionDeps = {
     }
   },
   t: (key: string) => key,
+  updateSelectionRule: async (patch, target) => {
+    const current = state.settings
+    if (!current) return false
+    const general = current.generalRule as unknown as Record<string, unknown>
+    const base = { ...((general.selectionTranslation as Record<string, unknown>) ?? {}) }
+    const add = { ...((general['selectionTranslation.add'] as Record<string, unknown>) ?? {}) }
+    // 原版 v1.36.5 设置页/popup 写 `generalRule["selectionTranslation.add"]`，
+    // 本仓库早期实现写基础 `selectionTranslation`；划词弹窗菜单（自动朗读/禁用）
+    // 必须两边同步：否则 popup/options 读 base 看不到变化，回退值又会被 `.add` 覆盖。
+    // 单次 `config:set` 同时写两个对象，避免两次并发补丁互相丢失更新。
+    void target
+    const nextBase = { ...base, ...patch }
+    const nextAdd = { ...add, ...patch }
+    const response = await selectionDeps.send<{ value?: UserSettings }>({
+      type: 'config:set',
+      payload: {
+        patch: {
+          generalRule: {
+            ...general,
+            selectionTranslation: nextBase,
+            'selectionTranslation.add': nextAdd,
+          },
+        },
+      },
+    })
+    if (!response.ok) return false
+    if (response.data?.value) state.settings = response.data.value
+    return true
+  },
 }
 
 /**
@@ -3932,7 +4886,9 @@ if (isPrimaryContentInstance)
         return
       }
       if (autoTranslate) {
-        await translatePage({ area: effectiveTranslationArea(settings), toPageEnd: true })
+        // 原版自动翻译沿用页面上下文 `translationStartMode`（默认 dynamic；
+        // 配置 `immediate` / `immediateTranslationPattern` 命中才整页立即翻译）。
+        await translatePage({ area: effectiveTranslationArea(settings) })
       }
     }
   })().catch((error: unknown) => {
@@ -3947,3 +4903,339 @@ if (isPrimaryContentInstance)
     //   与其它入口一致：详细原因只进控制台（页面是用户的，不该插我们的错误文本）。
     console.error('[content] 初始化失败', error)
   })
+
+/**
+ * 页面内录制的快捷键（`config.shortcuts`，对齐原版 `content_main/entry.js` 的
+ * document keydown 监听）：
+ * - 只匹配「在快捷键页录制过」的命令（`toggleTranslatePage` 由浏览器托管，
+ *   走 `chrome.commands.onCommand`，不在此列）；
+ * - 配置更新通过 `chrome.storage.onChanged` 实时同步（选项页保存后无需刷新页面）；
+ * - 命中后统一交给 `runShortcutCommand()`（与 background 的 `shortcut:command`
+ *   同一套语义：按页面状态决定翻译 / 切换范围 / 还原 / 切模式）。
+ */
+const RECORDED_SHORTCUT_COMMANDS: ReadonlySet<string> = new Set([
+  'toggleMouseHoverTranslateDirectly',
+  'toggleTranslateTheWholePage',
+  'toggleTranslateTheMainPage',
+  'toggleTranslationMask',
+  'toggleTranslateToThePageEndImmediately',
+  'toggleOnlyTransation',
+])
+
+/**
+ * 快捷键是否应让位给可编辑控件（原版 `kjt`）：
+ * `e.composedPath().some(n => n instanceof Element && n.closest("input, textarea,
+ * select, [contenteditable=true]"))`。
+ *
+ * ⚠️ 必须看 `composedPath()` 而不是 `event.target`：输入框在 Shadow DOM 里时，
+ * 事件冒泡到 document 后 target 被重定向为宿主元素（`<div>`），
+ * 只看 target 会把「正在输入框里打字」误判成页面快捷键。
+ */
+function isEditableShortcutTarget(event: KeyboardEvent): boolean {
+  const selector = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]'
+  const path = typeof event.composedPath === 'function' ? event.composedPath() : []
+  if (path.length > 0) {
+    return path.some((node) => node instanceof Element && node.closest(selector) !== null)
+  }
+  // 退化路径（无 composedPath 的合成/测试事件）：沿 target 父链查找。
+  const target = event.target
+  if (target instanceof Element) {
+    if (target.closest(selector) !== null) return true
+    if ((target as HTMLElement).isContentEditable) return true
+    return false
+  }
+  return false
+}
+
+/**
+ * 执行一条快捷键命令（原版 v1.36.5 `content_main.js` 的命令语义）：
+ *
+ * - `toggleTranslatePage`（`W$e`）：未翻译 ⇒ 翻译当前范围；已翻译 ⇒ 还原原文；
+ * - `toggleTranslateTheWholePage`（`nXe`）：未翻译 ⇒ 整页翻译（body）；
+ *   已翻译且当前范围不是 body ⇒ 切到 body 重译；否则 ⇒ 还原原文；
+ * - `toggleTranslateTheMainPage`（`X$e`）：同上，目标范围 main；
+ * - `toggleTranslateToThePageEndImmediately`（`rXe`）：未翻译 ⇒ 立即翻译到页尾；
+ *   已翻译 ⇒ 还原原文；
+ * - `toggleOnlyTransation`（`nF`）：切换双语 / 仅译文（未翻译时直接按新模式开翻）；
+ * - `toggleTranslationMask`（`tF`）：未翻译 ⇒ 按蒙层主题开翻；已翻译 ⇒ 切换根主题；
+ * - `toggleMouseHoverTranslateDirectly`：切换悬停直接翻译。
+ */
+/** 原版 `G$e`：`toggleTranslatePage` 的 100ms 防抖时间戳。 */
+let lastToggleTranslatePageShortcutAt = 0
+
+function runShortcutCommand(command: string): void {
+  if (command === 'toggleMouseHoverTranslateDirectly') {
+    // 原版 `zX` 的 `if (h && !b) return false`：页面上下文尚未就绪时忽略。
+    if (!state.settings) return
+    toggleDirectOnHover()
+    return
+  }
+  if (command === 'toggleTranslationMask') {
+    void toggleTranslationMask()
+    return
+  }
+  if (command === 'toggleOnlyTransation') {
+    // 原版 `nF`：只在**当前页上下文**翻转 `dual ↔ translation`，不写用户配置
+    // （`dn(br(), { translationMode: n })` 只更新 `Ze().state`）。
+    // 未翻译 ⇒ 按新模式直接开翻；已翻译 ⇒ 用缓存译文重渲染。
+    const current = state.settings ? effectiveTranslationMode(state.settings) : 'dual'
+    const next = current === 'dual' ? 'translation' : 'dual'
+    state.pageTranslationMode = next
+    if (!state.sessionActive) {
+      translatePageSafe({})
+    } else {
+      scheduleModeSwitch(next)
+    }
+    return
+  }
+  const translated = state.sessionActive
+  if (command === 'toggleTranslatePage') {
+    // 原版 `W$e`：`if (Date.now() - G$e < 100) return; G$e = Date.now()`。
+    const now = Date.now()
+    if (now - lastToggleTranslatePageShortcutAt < 100) return
+    lastToggleTranslatePageShortcutAt = now
+    if (translated) cancelPageTranslation()
+    else translatePageSafe({})
+    return
+  }
+  if (command === 'toggleTranslateTheWholePage' || command === 'toggleTranslateTheMainPage') {
+    const targetArea = command === 'toggleTranslateTheWholePage' ? 'body' : 'main'
+    if (!translated || state.translationArea !== targetArea) {
+      // 原版 `nXe` / `X$e`：把目标范围写进本页上下文（不落盘配置）。
+      state.pageTranslationAreaOverride = targetArea
+      translatePageSafe({ area: targetArea })
+    } else {
+      cancelPageTranslation()
+    }
+    return
+  }
+  if (command === 'toggleTranslateToThePageEndImmediately') {
+    if (translated) {
+      cancelPageTranslation()
+    } else {
+      // 原版 `rXe()` → `ise()`：`dn(br(), {translationStartMode:"immediate"})`
+      // ⇒ 写入**本页上下文**（之后本页翻译都保持立即模式，不写用户配置）。
+      state.pageTranslationStartMode = 'immediate'
+      translatePageSafe({ toPageEnd: true })
+    }
+  }
+}
+
+/** 读取配置里的「指定翻译服务」快捷键项（原版 `KZ()` 口径：非空、按 serviceId 去重）。 */
+function readServiceShortcutItems(): { serviceId: string; shortcut: string }[] {
+  const raw = (state.settings as unknown as { translationServiceShortcutItems?: unknown } | null)
+    ?.translationServiceShortcutItems
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  const items: { serviceId: string; shortcut: string }[] = []
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue
+    const record = entry as { serviceId?: unknown; shortcut?: unknown }
+    if (typeof record.serviceId !== 'string' || !record.serviceId) continue
+    const shortcut = typeof record.shortcut === 'string' ? record.shortcut : ''
+    if (!shortcut || seen.has(record.serviceId)) continue
+    seen.add(record.serviceId)
+    items.push({ serviceId: record.serviceId, shortcut })
+  }
+  return items
+}
+
+/**
+ * 执行「指定翻译服务」快捷键（原版 `$$e()`）：
+ * - 未翻译或当前服务不是目标服务 ⇒ 把目标服务写进**本页上下文**并翻译；
+ * - 已翻译且当前服务就是目标服务 ⇒ 还原原文并恢复配置默认服务。
+ * 与快捷键语义一致：不写用户配置（刷新页面恢复）。
+ */
+function runServiceShortcut(serviceId: string): void {
+  const settings = state.settings
+  const currentService = settings ? effectiveTranslationService(settings) : 'bing'
+  if (!state.sessionActive || currentService !== serviceId) {
+    state.pageTranslationService = serviceId
+    const configured = (
+      settings as unknown as {
+        translationServices?: Record<string, { name?: unknown }>
+      } | null
+    )?.translationServices?.[serviceId]?.name
+    const serviceName = typeof configured === 'string' && configured ? configured : serviceId
+    // 原版 `$$e()`：切服务翻译时 toast「正在使用 {service} 翻译当前页面」。
+    showToast('generic', { message: `正在使用 ${serviceName} 翻译当前页面` })
+    translatePageSafe({ service: serviceId })
+  } else {
+    cancelPageTranslation()
+    state.pageTranslationService = null
+  }
+}
+
+function applyShortcutsFromRawConfig(raw: unknown): void {
+  if (!state.settings) return
+  const record = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  const shortcuts = record.shortcuts
+  const next: Record<string, string> = {}
+  if (shortcuts && typeof shortcuts === 'object' && !Array.isArray(shortcuts)) {
+    for (const [commandId, value] of Object.entries(shortcuts)) {
+      if (typeof value === 'string') next[commandId] = value
+    }
+  }
+  state.settings.shortcuts = next
+  const serviceItems = record.translationServiceShortcutItems
+  const nextServiceItems: { serviceId: string; shortcut: string }[] = []
+  if (Array.isArray(serviceItems)) {
+    for (const entry of serviceItems) {
+      if (!entry || typeof entry !== 'object') continue
+      const item = entry as { serviceId?: unknown; shortcut?: unknown }
+      if (typeof item.serviceId === 'string' && typeof item.shortcut === 'string') {
+        nextServiceItems.push({ serviceId: item.serviceId, shortcut: item.shortcut })
+      }
+    }
+  }
+  state.settings.translationServiceShortcutItems = nextServiceItems
+}
+
+function setupRecordedShortcuts(): void {
+  if (typeof document === 'undefined') return
+  const win = window as unknown as { __imtRecordedShortcutsBound?: boolean }
+  if (win.__imtRecordedShortcutsBound) return
+  win.__imtRecordedShortcutsBound = true
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.isComposing || event.repeat) return
+      if (!state.settings) return
+      if (isEditableShortcutTarget(event)) return
+      const overrides = state.settings.shortcuts ?? {}
+      const result = shortcutFromKeyboardEvent(event, isMacPlatform())
+      if (result.kind !== 'complete') return
+      const pressedKey = shortcutCompareKey(result.value)
+      if (!pressedKey) return
+      let matched: string | undefined
+      // 原版 `KKe()` 按 `config.shortcuts` 对象插入顺序建表（不是固定集合顺序）。
+      for (const command of Object.keys(overrides)) {
+        if (!RECORDED_SHORTCUT_COMMANDS.has(command)) continue
+        const raw = overrides[command]
+        if (!raw) continue
+        // 原版 `YKe()`/`KKe()` 直接按 `config.shortcuts` 建 key→command 映射，
+        // 不按 manifest 默认键跳过：用户在浏览器快捷键页清空命令后，录制值
+        // 等于 manifest 默认键时只能靠这里响应（浏览器不会再派发 onCommand）。
+        if (shortcutCompareKey(raw) === pressedKey) {
+          matched = command
+          break
+        }
+      }
+      let matchedService: string | undefined
+      if (!matched) {
+        for (const item of readServiceShortcutItems()) {
+          if (shortcutCompareKey(item.shortcut) === pressedKey) {
+            matchedService = item.serviceId
+            break
+          }
+        }
+      }
+      if (!matched && !matchedService) return
+      // 原版 `Ajt()` 命中后只 `preventDefault()`，不阻断事件冒泡（不调用
+      // `stopPropagation()`）⇒ 页面自己的 keydown 监听仍能收到事件。
+      event.preventDefault()
+      // 原版 `Ijt()`：6 条录制型命令 / 指定翻译服务发给 `{type:"content",
+      // name:"main", topFrame:true, forwardToSubFrames:true}`，顶层帧执行后
+      // `_De` 转发给所有子帧 ⇒ 效果是所有帧各执行一次。走 background 广播
+      // （`shortcut:recorded`）与浏览器命令路径同口径；失败时与原版一致静默。
+      try {
+        const result = chrome.runtime.sendMessage({
+          type: 'shortcut:recorded',
+          payload: matchedService ? { serviceId: matchedService } : { command: matched },
+        }) as Promise<unknown> | undefined
+        if (result && typeof result.catch === 'function') void result.catch(() => undefined)
+      } catch {
+        // 扩展上下文失效：忽略
+      }
+    },
+    true,
+  )
+
+  try {
+    chrome.storage?.onChanged?.addListener((changes, areaName) => {
+      if (areaName !== 'local') return
+      const change = changes?.[STORAGE_KEYS.config]
+      if (!change || !('newValue' in change)) return
+      applyShortcutsFromRawConfig(change.newValue)
+    })
+  } catch {
+    // 单测桩没有 storage.onChanged ⇒ 忽略
+  }
+}
+
+/**
+ * 配置变更联动（原版 `MKe` @4332190）：
+ * - 把 storage 里的最新配置同步到 `state.settings`（选项页保存后无需刷新）；
+ * - 简洁模式的「划词 / 悬停」禁用状态变化时重挂对应监听（原版 `u("selection") && R5`、
+ *   `u("hover") && E5`）；悬停触发键变化时也重挂（节流窗口/键盘监听需重建）。
+ */
+function setupInteractiveConfigSync(): void {
+  const g = globalThis as Record<string, unknown>
+  if (g.__imtInteractiveConfigSync) return
+  g.__imtInteractiveConfigSync = true
+  try {
+    chrome.storage?.onChanged?.addListener((changes, areaName) => {
+      if (areaName !== 'local') return
+      const change = changes?.[STORAGE_KEYS.config]
+      if (!change || !('newValue' in change)) return
+      const prev = change.oldValue as UserSettings | undefined
+      const next = change.newValue as UserSettings | undefined
+      if (!next || typeof next !== 'object' || !next.generalRule) return
+      const valid =
+        typeof (next as { translationService?: unknown }).translationService === 'string' ||
+        typeof (next as { targetLanguage?: unknown }).targetLanguage === 'string'
+      if (state.settings && valid) {
+        state.settings = next
+      }
+      if (!state.settings) return
+      const disabledFor = (
+        settings: UserSettings | undefined,
+        feature: 'selection' | 'hover',
+      ): boolean => {
+        const mode = settings?.popupMode ?? 'full'
+        if (mode !== 'simple') return false
+        return (settings?.simpleModeDisabledFeatures ?? []).includes(feature)
+      }
+      if (disabledFor(prev, 'selection') !== disabledFor(next, 'selection')) {
+        try {
+          unmountSelectionTranslation()
+          mountSelectionTranslation(selectionDeps)
+        } catch (error) {
+          console.warn('[content] 重挂划词翻译失败：', error)
+        }
+      }
+      // 悬停监听在 mount 时快照了触发键/超时/长按延迟/设备门槛/简单模式开关；
+      // 任一变化都必须重挂，否则页面会继续用旧参数。
+      const hoverSignature = (settings: UserSettings | undefined): string =>
+        JSON.stringify({
+          hold: settings?.generalRule?.mouseHoverHoldKey ?? 'Off',
+          timeout: settings?.mouseModifierKeyPressTimeout ?? null,
+          delay:
+            (settings?.generalRule as unknown as Record<string, unknown> | undefined)
+              ?.mousePressHoldTranslateDelay ?? null,
+          confirm:
+            (settings?.generalRule as unknown as Record<string, unknown> | undefined)
+              ?.confirmSupportMouse ?? null,
+          popupMode: settings?.popupMode ?? 'full',
+          simple: settings?.simpleModeDisabledFeatures ?? [],
+        })
+      if (
+        hoverSignature(prev) !== hoverSignature(next) ||
+        disabledFor(prev, 'hover') !== disabledFor(next, 'hover')
+      ) {
+        try {
+          unmountMouseHover()
+          mountMouseHover(mouseHoverDeps)
+        } catch (error) {
+          console.warn('[content] 重挂鼠标悬停翻译失败：', error)
+        }
+      }
+      invalidateSelectionCaches()
+    })
+  } catch {
+    // 单测桩没有 storage.onChanged ⇒ 忽略
+  }
+}
+
+setupRecordedShortcuts()
+setupInteractiveConfigSync()

@@ -23,7 +23,13 @@ const responses: Record<string, unknown> = {}
 const sentTypes: string[] = []
 
 /** 历史条目（供 `config-history:list` 返回）。 */
-let historyEntries: { id: string; createdAt: number; summary?: string }[] = []
+let historyEntries: {
+  id: string
+  createdAt: number
+  updatedAt?: number
+  reason?: string
+  config?: Record<string, unknown>
+}[] = []
 
 function respond(message: unknown): unknown {
   const msg = message as { type: string; payload?: Record<string, unknown> }
@@ -105,14 +111,48 @@ describe('本地配置历史（renderHistoryList）', () => {
     assert.match(list.textContent ?? '', /暂无|没有|空/i)
   })
 
-  it('有历史 ⇒ 按条渲染（时间 + 恢复按钮）', async () => {
+  it('有历史 ⇒ 按原版渲染（时间按钮 + 恢复/删除 + 可展开 JSON 预览）', async () => {
     historyEntries = [
-      { id: 'h1', createdAt: Date.UTC(2026, 0, 1, 12, 0, 0) },
+      {
+        id: 'h1',
+        createdAt: Date.UTC(2026, 0, 1, 12, 0, 0),
+        updatedAt: Date.UTC(2026, 0, 1, 12, 0, 0),
+        reason: 'reset',
+        config: { targetLanguage: 'ja', apiKey: 'secret-value' },
+      },
       { id: 'h2', createdAt: Date.UTC(2026, 0, 2, 12, 0, 0) },
     ]
     await clickAndFlush('ie-history')
     const list = byId('ie-history-list')
-    assert.equal(list.querySelectorAll('.settings-v2-form-row').length, 2, '应有两条历史记录')
+    const items = list.querySelectorAll('.settings-v2-import-export-history > li')
+    assert.equal(items.length, 2, '应有两条历史记录')
+    const first = items[0]
+    const timeButton = first.querySelector<HTMLButtonElement>('button.is-link')
+    assert.ok(timeButton, '应有时间展开按钮')
+    assert.equal(timeButton!.getAttribute('aria-expanded'), 'false')
+    const actionButtons = first.querySelectorAll<HTMLButtonElement>(
+      'button.settings-v2-action--neutral',
+    )
+    assert.equal(actionButtons.length, 2, '应有恢复/删除按钮')
+    assert.equal(actionButtons[1].disabled, false, '有 updatedAt 时删除可用')
+    // 无 updatedAt 的旧条目：原版显示「未知时间」且禁用删除
+    const second = items[1]
+    assert.match(second.querySelector('button.is-link')?.textContent ?? '', /未知时间/)
+    assert.equal(
+      second.querySelectorAll<HTMLButtonElement>('button.settings-v2-action--neutral')[1].disabled,
+      true,
+    )
+    // 展开 JSON 预览：敏感字段脱敏为原版 `••••••••`
+    timeButton!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    assert.equal(timeButton!.getAttribute('aria-expanded'), 'true')
+    const pre = first.querySelector('pre')
+    assert.ok(pre, '展开后应出现 JSON 预览')
+    assert.equal(pre!.getAttribute('dir'), 'ltr')
+    assert.match(pre!.textContent ?? '', /"targetLanguage": "ja"/)
+    assert.doesNotMatch(pre!.textContent ?? '', /secret-value/)
+    assert.match(pre!.textContent ?? '', /••••••••/)
+    timeButton!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    assert.equal(first.querySelector('pre'), null, '再次点击应收起预览')
   })
 
   it('config-history:list 失败 ⇒ 显示错误文案', async () => {
@@ -123,6 +163,79 @@ describe('本地配置历史（renderHistoryList）', () => {
     await clickAndFlush('ie-history')
     delete responses['config-history:list']
     assert.ok((byId('ie-history-list').textContent ?? '').length > 0)
+  })
+
+  it('恢复历史：确认后调用 config-history:restore 并给成功 toast', async () => {
+    historyEntries = [
+      {
+        id: 'restore-1',
+        createdAt: Date.UTC(2026, 0, 3, 12, 0, 0),
+        updatedAt: Date.UTC(2026, 0, 3, 12, 0, 0),
+        reason: 'reset',
+        config: { targetLanguage: 'ja' },
+      },
+    ]
+    const origConfirm = dom.window.confirm
+    dom.window.confirm = () => true
+    let restoredId = ''
+    responses['config-history:restore'] = (msg: unknown) => {
+      restoredId = String((msg as { payload?: { id?: string } }).payload?.id ?? '')
+      return { ok: true, data: { value: {} } }
+    }
+    try {
+      await clickAndFlush('ie-history')
+      const restoreButton = byId('ie-history-list').querySelector<HTMLButtonElement>(
+        'button.settings-v2-action--neutral',
+      )
+      assert.ok(restoreButton)
+      restoreButton!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+      await flush(16)
+    } finally {
+      dom.window.confirm = origConfirm
+      delete responses['config-history:restore']
+    }
+    assert.equal(restoredId, 'restore-1')
+    assert.match(
+      document.querySelector('.notie-container .notie-textbox-inner')?.textContent ?? '',
+      /成功导入配置/,
+    )
+    // 关掉 toast，避免挡住后续断言
+    document.querySelector<HTMLElement>('.notie-container')?.click()
+    await new Promise<void>((resolve) => setTimeout(resolve, 360))
+  })
+
+  it('删除历史：确认后调用 config-history:delete 并给成功 toast', async () => {
+    historyEntries = [
+      {
+        id: 'delete-1',
+        createdAt: Date.UTC(2026, 0, 4, 12, 0, 0),
+        updatedAt: Date.UTC(2026, 0, 4, 12, 0, 0),
+        reason: 'reset',
+        config: {},
+      },
+    ]
+    const origConfirm = dom.window.confirm
+    dom.window.confirm = () => true
+    responses['config-history:delete'] = () => {
+      historyEntries = []
+      return { ok: true, data: {} }
+    }
+    try {
+      await clickAndFlush('ie-history')
+      const deleteButton = byId('ie-history-list').querySelectorAll<HTMLButtonElement>(
+        'button.settings-v2-action--neutral',
+      )[1]
+      assert.ok(deleteButton)
+      deleteButton!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+      await flush(16)
+    } finally {
+      dom.window.confirm = origConfirm
+      delete responses['config-history:delete']
+    }
+    assert.match(
+      document.querySelector('.notie-container .notie-textbox-inner')?.textContent ?? '',
+      /本地历史记录已删除/,
+    )
   })
 })
 
@@ -155,32 +268,40 @@ describe('规则模式标签页（rules-mode-tabs）', () => {
     assert.equal(byId('rules-mode-websites').hidden, before)
   })
 
-  it('网址搜索框输入 ⇒ 过滤表格', async () => {
-    const input = byId('rules-mode-web-search') as HTMLInputElement
-    input.value = 'nomatch-xyz'
-    input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
-    await flush(8)
-    assert.doesNotThrow(() => byId('rules-mode-websites'))
-  })
-
-  it('语言搜索框输入 ⇒ 过滤表格', async () => {
-    const input = byId('rules-mode-lang-search') as HTMLInputElement
-    input.value = 'zz'
-    input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
-    await flush(8)
-    assert.doesNotThrow(() => byId('rules-mode-languages'))
+  it('显示模式覆盖没有搜索框（原版 searchable: !mode-）；切换语言后标签页仍可见', async () => {
+    // 原版 `lw({ searchable: !W.startsWith("mode-") })` ⇒ mode-* 两张表无搜索框
+    assert.equal(document.getElementById('rules-mode-web-search'), null)
+    assert.equal(document.getElementById('rules-mode-lang-search'), null)
+    const clickMode = (mode: string): void => {
+      const button = byId('rules-mode-tabs').querySelector<HTMLButtonElement>(
+        `button[data-mode="${mode}"]`,
+      )!
+      button.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    }
+    clickMode('languages')
+    await flush(6)
+    assert.equal(byId('rules-mode-tabs').querySelectorAll('button').length, 2)
+    assert.equal(byId('rules-mode-languages').hidden, false)
+    const langAdd = byId('rules-mode-lang-add')
+    const webAdd = byId('rules-mode-web-add')
+    if (langAdd) assert.equal(langAdd.hidden, false)
+    if (webAdd) assert.equal(webAdd.hidden, true)
+    clickMode('urls')
+    await flush(6)
+    if (langAdd) assert.equal(langAdd.hidden, true)
+    if (webAdd) assert.equal(webAdd.hidden, false)
   })
 })
 
-describe('语言规则草稿（openLanguageDraft）', () => {
+describe('语言规则草稿（行内新建行）', () => {
   it('点「添加语言规则」⇒ 出现一行草稿（含语言下拉）', async () => {
     const addBtn = document.querySelector<HTMLElement>('#rules-mode-lang-add')
     if (!addBtn) return // 该版本可能没有这个按钮
     addBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)
-    const row = document.querySelector('.settings-v2-rule-row--draft')
+    const row = document.querySelector('.settings-v2-table-row.is-editing')
     assert.ok(row, '应出现草稿行')
-    assert.ok(row!.querySelector('select'), '草稿行应有语言下拉')
+    assert.ok(row!.querySelector('.settings-v2-select-trigger'), '草稿行应有语言下拉')
   })
 
   it('重复点「添加」⇒ 只保留一行草稿（幂等）', async () => {
@@ -190,7 +311,7 @@ describe('语言规则草稿（openLanguageDraft）', () => {
     addBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(8)
     assert.equal(
-      document.querySelectorAll('.settings-v2-rule-row--draft').length,
+      document.querySelectorAll('.settings-v2-table-row.is-editing').length,
       1,
       '草稿行不应重复',
     )

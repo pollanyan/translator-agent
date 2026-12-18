@@ -96,9 +96,8 @@ F-034 降级态、把 32 个标题元素从 DOM 摘掉，此时两侧 DOM 不再
 
 **提交前门禁**：`npm run lint && npm run format:check && npm run check && npm run build`。
 
-**UI 文案资产（2026-11-13 建，2026-12-12 更新）**：`tools/i18n-source.json` 是 popup / options 共
-**635 个文案键**（中 / 英两套 = 1270 条文案）的**唯一源**，其中 **455 键与原版 key 精确对上**
-（`docs/process/i18n-key-mapping.json`，覆盖率 72%）、180 键是我方自有文案，`scripts/sync-locales.mjs --write` 派生 22 份
+**UI 文案资产（2026-11-13 建，2026-12-12 更新）**：`tools/i18n-source.json` 是 popup / options / 划词弹窗共
+**696 个文案键**（中 / 英两套 = 1392 条文案）的**唯一源**（新增 20 个划词自有键，原版映射见 `docs/process/i18n-key-mapping.json`），`scripts/sync-locales.mjs --write` 派生 22 份
 `public/_locales/<locale>/messages.json`（zh 中文 / 其余英文），`npm run verify:i18n`
 （`--check`，已进 `check` 门禁）校验键集合、占位符一致性与代码引用无死键。
 **改文案先改 `tools/i18n-source.json`，不要直接改 `messages.json`**。原版 4.18 MB
@@ -164,29 +163,29 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 
 ### 6.2 逆向证据（**本机唯一副本，不可重建**）
 
-| 路径                                     | 内容                                    | 丢了会怎样                                            |
-| :--------------------------------------- | :-------------------------------------- | :---------------------------------------------------- |
-| `recovery-v1.35.4-unpack/original-1354/` | v1.35.4 完整安装副本（52M，含出厂配置） | **UI 取证 + 构建输入全部失效**；`/tmp/o1354` 重启即失 |
-| `recovery-v1.35.4-unpack/wakaru-unpack/` | v1.35.4 解包 ESM 树（83M）              | 深度调用链取证、语言码表对照失效（门禁硬失败）        |
-| `recovery-v1.35.4-functions/`            | content 侧出厂真值                      | 门禁「出厂默认值对账」失效（硬失败）                  |
-| `.cache/trigram-golden/`                 | CLD 插桩 golden（可重跑探针重建）       | `language-detect` 的 519 条差分组自动 skip（不判红）  |
+| 路径                               | 内容                                  | 丢了会怎样                                                  |
+| :--------------------------------- | :------------------------------------ | :---------------------------------------------------------- |
+| `recovery-*-unpack/original-*/`    | 旧基线完整安装副本（52M，含出厂配置） | **UI 取证 + 构建输入全部失效**；`历史临时解包目录` 重启即失 |
+| `recovery-*-unpack/wakaru-unpack/` | 旧基线解包 ESM 树（83M）              | 深度调用链取证、语言码表对照失效（门禁硬失败）              |
+| `recovery-*-functions/`            | content 侧出厂真值                    | 门禁「出厂默认值对账」失效（硬失败）                        |
+| `.cache/trigram-golden/`           | CLD 插桩 golden（可重跑探针重建）     | `language-detect` 的 519 条差分组自动 skip（不判红）        |
 
 **v1.34.4 取证目录已全部归档**（2026-12-02）：`recovery-v1.34.4-unpack/`、
 `recovery-v1.34.4-functions/` 已移出工作区，备份于
 `~/translator-agent-recovery-archive/`（`recovery-v1.34.4-{unpack,functions}.tar.gz`，
-逐字节校验通过）。历史基线 v1.34.3 / v1.33.3 同样在该目录。
+逐字节校验通过）。旧基线 v1.34.3 / v1.33.3 同样在该目录。
 
 ### 6.3 入库白名单：**空**
 
 **`recovery-*/` 下任何文件都不入库。** 构建与门禁**直接读原版安装副本里的文件本身**：
 
-| 读取点                                                      | 实际读的文件                                                |
-| :---------------------------------------------------------- | :---------------------------------------------------------- |
-| `scripts/build.mjs`（808 条站点规则）                       | `recovery-v1.35.4-unpack/original-1354/default_config.json` |
-| `scripts/verify-config-parity.mjs`（出厂配置 / 出厂默认值） | 同上 + 同目录 `default_config.content.json`                 |
-| `scripts/gen-languages-data.mjs`（语言码表 + 6 套语言名）   | `wakaru-unpack/content_main/Yi.js` + `options/lo.js`        |
-| `scripts/gen-ai-lang-overrides.mjs`（langOverrides）        | `original-1354/default_config.json`                         |
-| `scripts/verify-code-parity.mjs`（原版读取列）              | `wakaru-unpack/content_main/*.js`                           |
+| 读取点                                                      | 实际读的文件                                         |
+| :---------------------------------------------------------- | :--------------------------------------------------- |
+| `scripts/build.mjs`（808 条站点规则）                       | `recovery-*-unpack/original-*/default_config.json`   |
+| `scripts/verify-config-parity.mjs`（出厂配置 / 出厂默认值） | 同上 + 同目录 `default_config.content.json`          |
+| `scripts/gen-languages-data.mjs`（语言码表 + 6 套语言名）   | `wakaru-unpack/content_main/Yi.js` + `options/lo.js` |
+| `scripts/gen-ai-lang-overrides.mjs`（langOverrides）        | `历史副本/default_config.json`                       |
+| `scripts/verify-code-parity.mjs`（原版读取列）              | `wakaru-unpack/content_main/*.js`                    |
 
 **取证目录缺失时的行为**：`build`、`verify:config` 直接**抛错并打印恢复路径**
 （`~/translator-agent-recovery-archive/`），不再「跳过比对」—— 缺证据说明工作区不完整，

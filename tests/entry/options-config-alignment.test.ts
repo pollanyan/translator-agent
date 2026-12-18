@@ -202,6 +202,10 @@ describe('条件显示行：按原版条件显隐', () => {
     trigger.value = 'MouseHoldKeyPressHold'
     trigger.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     assert.equal(row.hidden, false, '选长按左键时应出现')
+    trigger.value = 'Ctrl'
+    trigger.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    assert.equal(row.hidden, true, '改为 Ctrl 时应隐藏')
+    // 选「不做任何事情」时 displayedKey 回落到 preferenceKey（此时 Ctrl）⇒ 仍隐藏
     trigger.value = 'Off'
     trigger.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     assert.equal(row.hidden, true, '选「不做任何事情」时应隐藏')
@@ -227,6 +231,115 @@ describe('条件显示行：按原版条件显隐', () => {
     trigger.value = 'direct'
     trigger.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     assert.equal(row.hidden, true, '选 direct 时应隐藏')
+  })
+
+  /**
+   * 2026-12-15 用户反馈：分别点三种「使用方式」后，界面展示与原版不一致。
+   * 原版（`options_v2/entry.js:126393-126491`）：
+   *   图标模式 ⇒「划词图标」+「图标触发结果方式」两行；
+   *   快捷键   ⇒ 只有「快捷键」一行；
+   *   直接显示 ⇒ 没有任何子行。
+   */
+  it('划词：三种使用方式的子行与原版一致', () => {
+    const trigger = document.getElementById('sel-trigger') as HTMLSelectElement
+    const styleRow = document.getElementById('sel-icon-style-row') as HTMLElement
+    const iconModeRow = document.getElementById('sel-icon-mode-row') as HTMLElement
+    const shortcutRow = document.getElementById('sel-shortcut-row') as HTMLElement
+    const setMode = (value: string): void => {
+      trigger.value = value
+      trigger.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    }
+    setMode('mini')
+    assert.deepEqual(
+      [styleRow.hidden, iconModeRow.hidden, shortcutRow.hidden],
+      [false, false, true],
+      '图标模式应显示「划词图标」+「图标触发结果方式」',
+    )
+    setMode('Ctrl')
+    assert.deepEqual(
+      [styleRow.hidden, iconModeRow.hidden, shortcutRow.hidden],
+      [true, true, false],
+      '快捷键模式应只显示「快捷键」',
+    )
+    setMode('direct')
+    assert.deepEqual(
+      [styleRow.hidden, iconModeRow.hidden, shortcutRow.hidden],
+      [true, true, true],
+      '直接显示结果不应有子行',
+    )
+    // 原版 direct 模式不渲染 details 容器（`entry.js:126393/126462`）：
+    // 容器隐藏 + 去掉 `.has-details`，否则空容器仍占 padding/圆角（多 37px）。
+    const modeCard = document.querySelector('.settings-v2-selection-mode-card') as HTMLElement
+    const details = document.querySelector('.settings-v2-selection-mode-details') as HTMLElement
+    assert.equal(details.hidden, true, 'direct 模式应隐藏 details 容器')
+    assert.equal(modeCard.classList.contains('has-details'), false, 'direct 模式应移除 has-details')
+    setMode('mini')
+    assert.equal(details.hidden, false)
+    assert.equal(modeCard.classList.contains('has-details'), true)
+  })
+
+  /**
+   * 2026-12-16 深度自检：关闭「启用划词翻译」后，原版通过 fieldset.disabled
+   * 统一禁用段内所有控件；modern 外壳把原生 select 移出 fieldset、用自绘按钮
+   * 替代 ⇒ 必须逐控件同步 disabled（否则自绘下拉按钮/服务测试按钮仍可点）。
+   */
+  it('划词：关闭启用后，段内自绘控件/服务选择/结果行为开关全部禁用', () => {
+    const enable = document.getElementById('sel-enable') as HTMLInputElement
+    const turns = (on: boolean): void => {
+      enable.checked = on
+      enable.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    }
+    const service = document.getElementById('sel-service') as HTMLSelectElement
+    const autoRead = document.getElementById('sel-auto-read') as HTMLInputElement
+    const sameLang = document.getElementById('sel-same-lang-switch') as HTMLInputElement
+    const rulesLink = document.getElementById('sel-rules-link') as HTMLAnchorElement
+
+    turns(true)
+    assert.equal(service.disabled, false)
+    assert.equal(rulesLink.getAttribute('aria-disabled'), 'false')
+
+    turns(false)
+    assert.equal(service.disabled, true, '服务下拉应禁用')
+    assert.equal(autoRead.disabled, true, '自动朗读开关应禁用')
+    assert.equal(sameLang.disabled, true, '同语言仍翻译开关应禁用')
+    assert.equal(rulesLink.getAttribute('aria-disabled'), 'true', '翻译规则链接应禁用')
+    const serviceTest = document.querySelector<HTMLButtonElement>(
+      '[data-settings-target="selection-translation.service"] button',
+    )
+    if (serviceTest) assert.equal(serviceTest.disabled, true, '服务测试按钮应禁用')
+    turns(true)
+  })
+
+  it('划词：快捷键 / 划词图标的下拉选项文案照原版', () => {
+    const shortcut = document.getElementById('sel-shortcut') as HTMLSelectElement
+    assert.deepEqual(
+      [...shortcut.options].map((option) => option.textContent?.trim()),
+      ['按 Ctrl 触发', '按 Alt 触发', '按 Shift 触发'],
+    )
+    const iconStyle = document.getElementById('sel-icon-style') as HTMLSelectElement
+    assert.deepEqual(
+      [...iconStyle.options].map((option) => option.textContent?.trim()),
+      ['小圆点', '划词图标'],
+      '原版第二项是「划词图标」，不是「划词图标（logo）」',
+    )
+  })
+
+  /**
+   * 2026-12-15 用户反馈：悬停「触发按键」的选项与原版不一致。
+   * 原版 `entry.js:138462-138471` 的顺序 =
+   * Ctrl / Shift / Alt / 长按鼠标左键 / 直接翻译该段 / 不做任何事情 / 自定义…
+   */
+  it('悬停：触发按键选项顺序与文案照原版', () => {
+    const trigger = document.getElementById('mh-trigger') as HTMLSelectElement
+    assert.deepEqual(
+      [...trigger.options].map((option) => option.value),
+      ['Ctrl', 'Shift', 'Alt', 'MouseHoldKeyPressHold', 'Auto', 'Off', 'Other'],
+    )
+    const label = (value: string): string | undefined =>
+      [...trigger.options].find((option) => option.value === value)?.textContent?.trim()
+    assert.equal(label('MouseHoldKeyPressHold'), '+ 长按鼠标左键', '长按项不得是空白')
+    assert.equal(label('Off'), '不做任何事情')
+    assert.equal(label('Other'), '自定义鼠标悬停快捷键')
   })
 })
 
@@ -318,5 +431,149 @@ describe('保存：写进正确的配置字段', () => {
     theme.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     await flush(8)
     assert.equal(sentPatches.at(-1)?.settingsPageTheme, 'dark')
+  })
+})
+
+/**
+ * 2026-12-16 用户反馈（鼠标悬停页）：
+ *   1. 最后的提示（当前组合）没有随触发按键选项变化；
+ *   2. 选「长按鼠标左键」/「自定义鼠标悬停快捷键」时页面布局与原版有差异。
+ *
+ * 原版依据（`recovery-v1.35.4-unpack/wakaru-unpack/options_v2/entry.js`）：
+ *   - 提示 = `currentCombination({key: sPe(o, displayedKey)})`（`:138406, 138640`），
+ *     `displayedKey` = 启用 ? holdKey : preferenceKey（`k8e()` `:115773`）；
+ *   - 行顺序：触发按键 → 自定义快捷键（`b||h` 时）→ 触发效果（Auto 时禁用）→
+ *     鼠标长按延迟（`displayedKey === "MouseHoldKeyPressHold"` 时，`Cxt` `:138556`）；
+ *   - 延迟行结构：`label.settings-v2-hover-trigger-select` +
+ *     `.settings-v2-hover-number-control` > `.settings-v2-number-input-control`
+ *     （96px 文本框 + `ms` 单位）+ `em[role=alert]`；
+ *   - 自定义块：不即时保存；「保存」需非空才可点，保存后自定义键直接写入
+ *     `mouseHoverHoldKey` + `mouseHoverPreferenceKey`；取消恢复显示。
+ */
+describe('鼠标悬停：提示随选项变化 + 条件行布局对齐原版', () => {
+  const trigger = (): HTMLSelectElement =>
+    document.getElementById('mh-trigger') as HTMLSelectElement
+  const change = (el: HTMLElement): void => {
+    el.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  }
+
+  it('触发键选项文本被 modern 外壳清空后，提示仍随选项变化（用缓存 label）', () => {
+    const select = trigger()
+    for (const option of Array.from(select.options)) {
+      option.dataset.imtOptionLabel = option.textContent?.trim() ?? ''
+      option.textContent = ''
+    }
+    const summary = document.getElementById('mh-summary') as HTMLElement
+    select.value = 'Ctrl'
+    change(select)
+    assert.match(summary.textContent ?? '', /\+ (Ctrl|⌃) 翻译\/还原该段 \+ 悬停文本/)
+    select.value = 'MouseHoldKeyPressHold'
+    change(select)
+    assert.match(summary.textContent ?? '', /\+ 长按鼠标左键 \+ 悬停文本/)
+    select.value = 'Auto'
+    change(select)
+    assert.match(summary.textContent ?? '', /直接翻译该段 \+ 悬停文本/)
+  })
+
+  it('原版行顺序：触发按键 → 自定义快捷键 → 触发效果 → 长按延迟', () => {
+    const wrapper = document.querySelector('.settings-v2-hover-mouse-trigger') as HTMLElement
+    const order = Array.from(wrapper.children).map((child) =>
+      child.getAttribute('data-settings-target'),
+    )
+    assert.deepEqual(order, [
+      'mouse-hover.hold-key',
+      'mouse-hover.custom-shortcut',
+      'mouse-hover.trigger-effect',
+      'mouse-hover.press-hold-delay',
+    ])
+  })
+
+  it('触发效果在触发键 = 直接翻译该段（Auto）时禁用，其它键恢复', () => {
+    const select = trigger()
+    const effect = document.getElementById('mh-effect') as HTMLSelectElement
+    select.value = 'Auto'
+    change(select)
+    assert.equal(effect.disabled, true, 'Auto 时触发效果应禁用')
+    select.value = 'Ctrl'
+    change(select)
+    assert.equal(effect.disabled, false, 'Ctrl 时触发效果应可用')
+  })
+
+  it('自定义快捷键：进入编辑不落盘；空值禁用保存；取消恢复；保存写入 holdKey/preferenceKey', async () => {
+    const select = trigger()
+    const row = document.getElementById('mh-custom-row') as HTMLElement
+    const input = document.getElementById('mh-custom-key') as HTMLInputElement
+    const save = document.getElementById('mh-custom-save') as HTMLButtonElement
+    const cancel = document.getElementById('mh-custom-cancel') as HTMLButtonElement
+    const summary = document.getElementById('mh-summary') as HTMLElement
+    const before = summary.textContent ?? ''
+
+    sentPatches.length = 0
+    select.value = 'Other'
+    change(select)
+    assert.equal(row.hidden, false, '选自定义应出现自定义块')
+    assert.equal(input.value, '', '当前非自定义键时输入框应为空')
+    assert.equal(save.disabled, true, '空输入时保存按钮禁用')
+    assert.equal(input.placeholder, '请手动输入', '占位符应对齐原版「请手动输入」')
+    assert.ok(
+      save.classList.contains('settings-v2-action--neutral') &&
+        cancel.classList.contains('settings-v2-action--neutral'),
+      '保存/取消按钮应带原版 neutral 样式类',
+    )
+    assert.equal(sentPatches.length, 0, '进入编辑态不应立刻保存 Other')
+    assert.equal(summary.textContent ?? '', before, '未保存前提示不变')
+
+    input.value = 'Alt+Z'
+    input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    assert.equal(save.disabled, false, '有输入后保存按钮可用')
+
+    cancel.click()
+    assert.equal(row.hidden, true, '取消后关闭自定义块')
+    assert.equal(select.value, 'Ctrl', '取消后下拉恢复为原触发键')
+
+    select.value = 'Other'
+    change(select)
+    input.value = 'Alt+Z'
+    input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    save.click()
+    await flush(8)
+    const rule = sentPatches.at(-1)?.generalRule as
+      { mouseHoverHoldKey?: string; mouseHoverPreferenceKey?: string } | undefined
+    assert.equal(rule?.mouseHoverHoldKey, 'Alt+Z')
+    assert.equal(rule?.mouseHoverPreferenceKey, 'Alt+Z')
+    assert.equal(row.hidden, false, '自定义键生效后自定义块保持显示')
+    assert.match(summary.textContent ?? '', /Alt\+Z.*翻译\/还原该段|⌥\+Z.*翻译\/还原该段/)
+  })
+
+  it('长按延迟行：label + 96px 文本数字框 + ms 单位；非法值不保存，合法值提交', async () => {
+    const select = trigger()
+    const row = document.getElementById('mh-delay-row') as HTMLElement
+    const input = document.getElementById('mh-delay') as HTMLInputElement
+    const unit = document.getElementById('mh-delay-unit') as HTMLElement
+    const error = document.getElementById('mh-delay-error') as HTMLElement
+    select.value = 'MouseHoldKeyPressHold'
+    change(select)
+    assert.equal(row.hidden, false)
+    assert.equal(row.tagName, 'LABEL', '延迟行应为 label（与原版 Cxt 一致）')
+    assert.equal(unit.textContent?.trim(), 'ms', '延迟输入框应带 ms 单位')
+    assert.equal(input.type, 'text', '原版为文本型数字输入（非 number 微调框）')
+    assert.equal(input.getAttribute('inputmode'), 'numeric')
+
+    sentPatches.length = 0
+    input.value = 'abc'
+    change(input)
+    await flush(6)
+    assert.equal(sentPatches.length, 0, '非法延迟不应写配置')
+    assert.equal(error.hidden, false, '非法输入应显示校验错误')
+    assert.equal(input.getAttribute('aria-invalid'), 'true')
+
+    input.value = '1300'
+    change(input)
+    await flush(8)
+    const rule = sentPatches.at(-1)?.generalRule as
+      { mousePressHoldTranslateDelay?: number } | undefined
+    assert.equal(rule?.mousePressHoldTranslateDelay, 1300)
+    assert.equal(error.hidden, true)
+    assert.equal(input.hasAttribute('aria-invalid'), false)
   })
 })

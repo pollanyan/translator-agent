@@ -32,6 +32,7 @@ import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, it } from 'node:test'
 
 import { parseUserSettings } from '../../src/shared/schema/user-settings.ts'
+import { STORAGE_KEYS } from '../../src/shared/constants.ts'
 import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
 import { ensureModelRow, fillBuiltinForm, fillCustomForm } from './service-form-helpers.ts'
 
@@ -120,11 +121,11 @@ describe('F-360 · 自定义模型 API 的保存契约', () => {
     assert.equal(sentTypes.includes('provider:create'), false, '地址不合法时不得落盘')
   })
 
-  it('测速失败 ⇒ 状态区显示原因，且**不落盘**', async () => {
+  it('测速失败 ⇒ 错误区显示原因，且**不落盘**', async () => {
     testShouldFail = true
     await fillCustomForm(dom, { id: 'acme-test-fail' })
     await click('c-submit')
-    assert.match(byId('c-status').textContent ?? '', /密钥无效/)
+    assert.match(byId('c-error').textContent ?? '', /密钥无效/)
     assert.equal(
       sentTypes.includes('provider:create'),
       false,
@@ -141,10 +142,14 @@ describe('F-360 · 自定义模型 API 的保存契约', () => {
       sentTypes.indexOf('service:test') < sentTypes.indexOf('provider:create'),
       '测速必须发生在落盘之前',
     )
-    // ⚠️ 2026-12-12（F-360）：测速提示**不能被保存流程清掉**
-    //   （实测：保存路径里的 `resetCustomForm()` / `cStatus.textContent = ''`
-    //   会让它消失 ⇒ 用户看不到「服务可用」）。
-    assert.match(byId('c-status').textContent ?? '', /服务可用/)
+    // 2026-12-16：测速成功提示统一为「你好世界 {时延} ms」并记入状态，
+    // 保存后返回主界面由对应服务行显示。
+    const stored = await chrome.storage.local.get(STORAGE_KEYS.serviceTestStates)
+    const states = stored[STORAGE_KEYS.serviceTestStates] as Record<
+      string,
+      { latencyText?: string }
+    >
+    assert.equal(states?.['acme-ok']?.latencyText, '你好世界 12 ms')
   })
 })
 
@@ -177,11 +182,11 @@ describe('F-360 · 第三方模型提供商的保存契约', () => {
     assert.equal(sentTypes.includes('service:test'), false, '校验不通过时不应测速')
   })
 
-  it('测速失败 ⇒ 状态区显示原因，且**不落盘**', async () => {
+  it('测速失败 ⇒ 错误区显示原因，且**不落盘**', async () => {
     testShouldFail = true
     await fillBuiltinForm(dom)
     await click('b-save')
-    assert.match(byId('b-status').textContent ?? '', /密钥无效/)
+    assert.match(byId('b-error').textContent ?? '', /密钥无效/)
     assert.equal(sentTypes.includes('config:set'), false, '测速失败时不得落盘')
   })
 
@@ -194,7 +199,15 @@ describe('F-360 · 第三方模型提供商的保存契约', () => {
       sentTypes.indexOf('service:test') < sentTypes.indexOf('config:set'),
       '测速必须发生在落盘之前',
     )
-    // ⚠️ 2026-12-12（F-360）：同自定义 Tab —— 测速提示不能被保存流程清掉。
-    assert.match(byId('b-status').textContent ?? '', /服务可用/)
+    const stored = await chrome.storage.local.get(STORAGE_KEYS.serviceTestStates)
+    const states = stored[STORAGE_KEYS.serviceTestStates] as Record<
+      string,
+      { latencyText?: string }
+    >
+    const entries = Object.values(states ?? {})
+    assert.ok(
+      entries.some((entry) => entry.latencyText === '你好世界 12 ms'),
+      `测速提示应为统一格式：${JSON.stringify(states)}`,
+    )
   })
 })

@@ -27,8 +27,18 @@ function makeDeps(
     source?: string
     service?: string
     selectionService?: string
-    send?: Deps['send']
+    send?: (message: {
+      type: string
+      payload?: Record<string, unknown>
+    }) => unknown | Promise<unknown>
     pageLang?: string
+    add?: Record<string, unknown>
+    popupMode?: 'full' | 'simple'
+    simpleDisabled?: string[]
+    updateSelectionRule?: Deps['updateSelectionRule']
+    getTranslatedParagraphInfo?: Deps['getTranslatedParagraphInfo']
+    canOpenManualSelection?: Deps['canOpenManualSelection']
+    tryOpenManualSelection?: Deps['tryOpenManualSelection']
   } = {},
 ): { deps: Deps; calls: { type: string; payload?: Record<string, unknown> }[] } {
   const calls: { type: string; payload?: Record<string, unknown> }[] = []
@@ -38,6 +48,8 @@ function makeDeps(
       sourceLanguage: overrides.source ?? 'auto',
       translationService: overrides.service ?? 'google',
       selectionTranslationService: overrides.selectionService ?? 'google',
+      popupMode: overrides.popupMode ?? 'full',
+      simpleModeDisabledFeatures: overrides.simpleDisabled ?? [],
       generalRule: {
         selectionTranslation: {
           enable: true,
@@ -48,6 +60,7 @@ function makeDeps(
           urlPattern: { matches: [], excludeMatches: [] },
           ...overrides.rule,
         },
+        ...(overrides.add ? { 'selectionTranslation.add': overrides.add } : {}),
       },
     }),
     getPageLanguage: () => overrides.pageLang ?? 'en',
@@ -57,6 +70,10 @@ function makeDeps(
       return { ok: true as const, data: { text: '译文' } as T }
     },
     t: (key: string) => key,
+    updateSelectionRule: overrides.updateSelectionRule,
+    getTranslatedParagraphInfo: overrides.getTranslatedParagraphInfo,
+    canOpenManualSelection: overrides.canOpenManualSelection,
+    tryOpenManualSelection: overrides.tryOpenManualSelection,
   }
   return { deps, calls }
 }
@@ -152,6 +169,22 @@ function captured(text: string, range: Range, contextText = '') {
     inTextField: false as const,
     rect: range.getBoundingClientRect(),
   }
+}
+
+function buttonEl(): HTMLElement | null {
+  return (
+    dom.window.document
+      .getElementById('immersive-translate-selection-translation-button')
+      ?.shadowRoot?.querySelector<HTMLElement>('.imt-selection-translation-button') ?? null
+  )
+}
+
+function modalEl(): HTMLElement | null {
+  return (
+    dom.window.document
+      .getElementById('immersive-translate-modal-selection-root')
+      ?.shadowRoot?.querySelector<HTMLElement>('.immersive-translate-modal') ?? null
+  )
 }
 
 describe('isSelectionEnabled（总开关 + URL 屏蔽）', () => {
@@ -294,11 +327,9 @@ describe('runSelectionTranslation（主流程分支）', () => {
       selection.runSelectionTranslation(captured('hello', range, 'hello'), 'mini'),
     )
     // 结果弹窗应存在（降级为纯译文也要显示）
-    assert.ok(
-      dom.window.document.querySelector(
-        '#imt-selection-translation-modal, [class*="selection"][class*="modal"]',
-      ),
-    )
+    const modal = modalEl()
+    assert.ok(modal, '应打开划词弹窗')
+    assert.match(modal?.textContent ?? '', /你好/)
   })
 })
 
@@ -434,6 +465,25 @@ describe('键盘触发（modifier 组合键）', () => {
     assert.equal(calls.length, before, '按 A 键不应触发划词翻译')
   })
 
+  it('没有 keydown 记录的孤立 keyup（如焦点进入页面前按住的 Ctrl）⇒ 不触发', async () => {
+    const { deps, calls } = makeDeps({ rule: { triggerMode: 'ctrl' } })
+    selection.mountSelectionTranslation(deps)
+    const { range } = selectText('orphan keyup should not open modal')
+    const sel = dom.window.getSelection()!
+    sel.removeAllRanges()
+    sel.addRange(range)
+    dom.window.document.dispatchEvent(
+      new dom.window.MouseEvent('mouseup', { clientX: 1, clientY: 2 }),
+    )
+    await new Promise((r) => setTimeout(r, 350))
+    const before = calls.length
+    dom.window.document.dispatchEvent(
+      new dom.window.KeyboardEvent('keyup', { keyCode: 17 } as KeyboardEventInit),
+    )
+    await new Promise((r) => setTimeout(r, 50))
+    assert.equal(calls.length, before, '缺少 keydown 时不应按 keyup 兜底触发')
+  })
+
   it('triggerMode=icon 时按任何修饰键都不触发（mode 不映射修饰键）', async () => {
     const { deps, calls } = makeDeps({ rule: { triggerMode: 'icon' } })
     selection.mountSelectionTranslation(deps)
@@ -470,7 +520,7 @@ describe('dispatchByMode / showFloatingIcon（mouseup 驱动）', () => {
     })
     selection.mountSelectionTranslation(deps)
     await selectAndMouseUp('icon mode sentence to translate')
-    const btn = dom.window.document.getElementById('imt-selection-translation-button')
+    const btn = buttonEl()
     assert.ok(btn, '应显示浮标')
     assert.equal(
       calls.filter((c) => c.type === 'translate:selection').length,
@@ -485,7 +535,7 @@ describe('dispatchByMode / showFloatingIcon（mouseup 驱动）', () => {
     })
     selection.mountSelectionTranslation(deps)
     await selectAndMouseUp('click to translate this sentence now')
-    const btn = dom.window.document.getElementById('imt-selection-translation-button')!
+    const btn = buttonEl()!
     btn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await new Promise((r) => setTimeout(r, 80))
     assert.equal(calls.filter((c) => c.type === 'translate:selection').length, 1)
@@ -497,7 +547,7 @@ describe('dispatchByMode / showFloatingIcon（mouseup 驱动）', () => {
     })
     selection.mountSelectionTranslation(deps)
     await selectAndMouseUp('hover over the icon to translate this')
-    const btn = dom.window.document.getElementById('imt-selection-translation-button')!
+    const btn = buttonEl()!
     btn.dispatchEvent(new dom.window.MouseEvent('mouseover', { bubbles: true }))
     await new Promise((r) => setTimeout(r, 320))
     assert.equal(calls.filter((c) => c.type === 'translate:selection').length, 1)
@@ -509,18 +559,28 @@ describe('dispatchByMode / showFloatingIcon（mouseup 驱动）', () => {
     })
     selection.mountSelectionTranslation(deps)
     await selectAndMouseUp('hover then leave cancels the translation')
-    const btn = dom.window.document.getElementById('imt-selection-translation-button')!
+    const btn = buttonEl()!
     btn.dispatchEvent(new dom.window.MouseEvent('mouseover', { bubbles: true }))
     btn.dispatchEvent(new dom.window.MouseEvent('mouseout', { bubbles: true }))
     await new Promise((r) => setTimeout(r, 320))
     assert.equal(calls.filter((c) => c.type === 'translate:selection').length, 0)
   })
 
-  it('iconStyle=icon ⇒ 浮标用 icon 类（而不是 mini）', async () => {
-    const { deps } = makeDeps({ rule: { triggerMode: 'mini', iconStyle: 'icon' } })
+  it('triggerMode=mini ⇒ 浮标用 mini-btn；触发方式取 triggerMode 本身（原版无 iconStyle）', async () => {
+    const { deps } = makeDeps({ rule: { triggerMode: 'mini' } })
     selection.mountSelectionTranslation(deps)
-    await selectAndMouseUp('icon style changes the button class here')
-    const btn = dom.window.document.getElementById('imt-selection-translation-button')!
+    await selectAndMouseUp('mini mode shows the small dot button here')
+    const btn = buttonEl()!
+    assert.match(btn.className, /mini-btn/)
+  })
+
+  it('triggerMode=icon ⇒ 浮标用 icon-btn', async () => {
+    const { deps } = makeDeps({
+      rule: { triggerMode: 'icon', triggerModeForIcon: 'click' },
+    })
+    selection.mountSelectionTranslation(deps)
+    await selectAndMouseUp('icon mode shows the logo button here')
+    const btn = buttonEl()!
     assert.match(btn.className, /icon-btn/)
   })
 
@@ -535,17 +595,17 @@ describe('dispatchByMode / showFloatingIcon（mouseup 驱动）', () => {
     const { deps } = makeDeps({ rule: { triggerMode: 'icon', triggerModeForIcon: 'click' } })
     selection.mountSelectionTranslation(deps)
     await selectAndMouseUp('clicking elsewhere removes the floating icon')
-    assert.ok(dom.window.document.getElementById('imt-selection-translation-button'))
+    assert.ok(buttonEl())
     dom.window.document.dispatchEvent(new dom.window.MouseEvent('mousedown', { bubbles: true }))
-    assert.equal(dom.window.document.getElementById('imt-selection-translation-button'), null)
+    assert.equal(buttonEl(), null)
   })
 })
 
 describe('剩余分支：URL 子串匹配 / 无选区 / prompt 覆盖 / 自动朗读 / TTS 失败 / 检测回退', () => {
   it('excludeMatches 用子串（非锚定）也能命中', () => {
-    // 模式 `example` 不锚定 ⇒ `https://example.com/page` 里含它就排除
+    // 主机名模式 `example.com` 命中 `https://example.com/page`
     const { deps } = makeDeps({
-      rule: { urlPattern: { matches: [], excludeMatches: ['example'] } },
+      rule: { urlPattern: { matches: [], excludeMatches: ['example.com'] } },
     })
     selection.mountSelectionTranslation(deps)
     assert.equal(selection.isSelectionEnabled(), false, '子串匹配应生效')
@@ -560,7 +620,7 @@ describe('剩余分支：URL 子串匹配 / 无选区 / prompt 覆盖 / 自动�
         new dom.window.MouseEvent('mouseup', { clientX: 1, clientY: 1, bubbles: true }),
       )
     })
-    assert.equal(dom.window.document.getElementById('imt-selection-translation-button'), null)
+    assert.equal(buttonEl(), null)
   })
 
   it('单词 + 配了 selectionSystemPrompt ⇒ 请求带 promptOverride', async () => {
@@ -579,12 +639,15 @@ describe('剩余分支：URL 子串匹配 / 无选区 / prompt 覆盖 / 自动�
     assert.ok(call?.payload?.promptOverride, '应带 promptOverride')
   })
 
-  it('enableAutoRead=true ⇒ 结果出现后调用 TTS', async () => {
+  it('enableAutoRead=true 且有音标 ⇒ 结果出现后朗读原文单词', async () => {
     let spoke = 0
+    let spokenText = ''
     Object.defineProperty(dom.window, 'speechSynthesis', {
       value: {
-        speak: () => {
+        cancel: () => {},
+        speak: (utterance: { text: string }) => {
           spoke += 1
+          spokenText = utterance.text
         },
       },
       configurable: true,
@@ -596,14 +659,22 @@ describe('剩余分支：URL 子串匹配 / 无选区 / prompt 覆盖 / 自动�
         this.text = t
       }
     }
-    const { deps } = makeDeps({ rule: { enableAutoRead: true } })
+    const { deps } = makeDeps({
+      rule: { enableAutoRead: true },
+      send: async () =>
+        ({
+          ok: true as const,
+          data: {
+            text: JSON.stringify({ translation: '你好', phonetic: '/həˈləʊ/' }),
+            isAI: true,
+          },
+        }) as never,
+    })
     selection.mountSelectionTranslation(deps)
-    const { range } = selectText('auto read this translation result')
-    await selection.runSelectionTranslation(
-      captured('auto read this translation result', range),
-      'mini',
-    )
+    const { range } = selectText('hello')
+    await selection.runSelectionTranslation(captured('hello', range, 'hello'), 'mini')
     assert.equal(spoke, 1, '应朗读一次')
+    assert.equal(spokenText, 'hello', '原版自动朗读原文单词')
   })
 
   it('speakTranslation 里 speechSynthesis 抛错 ⇒ 静默（不冒泡）', () => {
@@ -623,5 +694,535 @@ describe('剩余分支：URL 子串匹配 / 无选区 / prompt 覆盖 / 自动�
       }
     }
     assert.doesNotThrow(() => selection.speakTranslation('会不会抛错'))
+  })
+})
+
+describe('v1.36.5 完整流程补充（.add 合并 / 服务回退 / 弹窗交互 hooks）', () => {
+  function modalEl(): HTMLElement | null {
+    return (
+      dom.window.document
+        .getElementById('immersive-translate-modal-selection-root')
+        ?.shadowRoot?.querySelector<HTMLElement>('.immersive-translate-modal') ?? null
+    )
+  }
+
+  function click(el: Element | null): void {
+    assert.ok(el, '目标元素应存在')
+    el!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  }
+
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+  it('getEffectiveSelectionRule 合并 generalRule["selectionTranslation.add"]（含 urlPattern）', () => {
+    const settings = {
+      targetLanguage: 'zh-CN',
+      sourceLanguage: 'auto',
+      translationService: 'google',
+      generalRule: {
+        selectionTranslation: {
+          enable: true,
+          triggerMode: 'icon',
+          enableAutoRead: false,
+          urlPattern: { matches: [], excludeMatches: ['a.com'] },
+        },
+        'selectionTranslation.add': {
+          triggerMode: 'direct',
+          enableAutoRead: true,
+          service: 'openai',
+          urlPattern: { excludeMatches: ['b.com'] },
+        },
+      },
+    } as unknown as NonNullable<ReturnType<Deps['getSettings']>>
+    const rule = selection.getEffectiveSelectionRule(settings)
+    assert.equal(rule.triggerMode, 'direct')
+    assert.equal(rule.enableAutoRead, true)
+    assert.equal(rule.service, 'openai')
+    assert.deepEqual(rule.urlPattern?.excludeMatches, ['b.com'])
+  })
+
+  it('simple 模式禁用 selection ⇒ 不触发翻译', async () => {
+    const { deps, calls } = makeDeps({ popupMode: 'simple', simpleDisabled: ['selection'] })
+    selection.mountSelectionTranslation(deps)
+    const { range } = selectText('simple mode blocks selection translation')
+    await selection.runSelectionTranslation(
+      captured('simple mode blocks selection translation', range),
+      'icon',
+    )
+    assert.equal(calls.filter((c) => c.type === 'translate:selection').length, 0)
+  })
+
+  it('excludeSelectorMatches 命中选区祖先选择器 ⇒ 跳过', async () => {
+    const { deps, calls } = makeDeps({
+      rule: { urlPattern: { matches: [], excludeMatches: [], excludeSelectorMatches: ['p.skip'] } },
+    })
+    selection.mountSelectionTranslation(deps)
+    const { range, node } = selectText('skip me please')
+    node.parentElement!.className = 'skip'
+    await selection.runSelectionTranslation(captured('skip me please', range), 'icon')
+    assert.equal(calls.filter((c) => c.type === 'translate:selection').length, 0)
+  })
+
+  it('服务解析回退链（原版 IPe 非 Pro 分支）：inherit 页面服务 → 显式 → 免费组 → commonService', async () => {
+    const defaultServices = [
+      { id: 'google', name: 'Google', group: 'free' },
+      { id: 'bing', name: 'Bing', group: 'free' },
+      { id: 'openai', name: 'OpenAI', group: 'pro' },
+      { id: 'zhipu', name: '智谱', group: 'pro' },
+    ]
+    const resolveWith = async (options: {
+      rule?: Record<string, unknown>
+      service?: string
+      selectionService?: string
+      services?: { id: string; name: string; group: string }[]
+    }): Promise<string | undefined> => {
+      const services = options.services ?? defaultServices
+      selection.unmountSelectionTranslation()
+      selection.resetSelectionTranslationState()
+      const { deps, calls } = makeDeps({
+        ...options,
+        send: async <T>(message: { type: string }) => {
+          if (message.type === 'services:list') {
+            return { ok: true as const, data: { services } as unknown as T }
+          }
+          return { ok: true as const, data: { text: '译文' } as unknown as T }
+        },
+      })
+      selection.mountSelectionTranslation(deps)
+      const { range } = selectText('hello world')
+      await selection.runSelectionTranslation(captured('hello world', range), 'icon')
+      const call = calls.find((c) => c.type === 'translate:selection')
+      return call?.payload?.service as string | undefined
+    }
+
+    // ① service='inherit' 且页面服务可用 ⇒ 页面服务（即使顶层 selectionTranslationService 另有值）
+    assert.equal(
+      await resolveWith({
+        rule: { service: 'inherit' },
+        service: 'bing',
+        selectionService: 'openai',
+      }),
+      'bing',
+    )
+    // ② 显式服务可用 ⇒ 优先显式
+    assert.equal(await resolveWith({ rule: { service: 'openai' }, service: 'google' }), 'openai')
+    // ③ 显式服务不可用 ⇒ 不回退页面服务；非 Pro 分支走免费组
+    assert.equal(
+      await resolveWith({
+        rule: { service: 'missing', commonService: { service: 'zhipu' } },
+        service: 'bing',
+      }),
+      'google',
+    )
+    // ④ 无免费组 ⇒ commonService（可用时）
+    assert.equal(
+      await resolveWith({
+        rule: { service: 'inherit', commonService: { service: 'zhipu' } },
+        service: 'missing-page-service',
+        services: [
+          { id: 'openai', name: 'OpenAI', group: 'pro' },
+          { id: 'zhipu', name: '智谱', group: 'pro' },
+        ],
+      }),
+      'zhipu',
+    )
+    // ⑤ 无免费组且 commonService 不可用 ⇒ 首个非 custom 服务
+    assert.equal(
+      await resolveWith({
+        rule: { service: 'inherit', commonService: { service: 'missing' } },
+        service: 'missing-page-service',
+        services: [
+          { id: 'openai', name: 'OpenAI', group: 'pro' },
+          { id: 'custom1', name: 'Custom', group: 'custom' },
+        ],
+      }),
+      'openai',
+    )
+  })
+
+  it('单词走 AI 词典提示词（promptOverride）并解析 JSON；句子不走提示词', async () => {
+    const { deps, calls } = makeDeps({
+      rule: {
+        prompts: {
+          selectionSystemPrompt:
+            'SYS {{targetLanguage}} {{fromLanguage}} {{phoneticNotation}} {{pronunciationContract}}',
+          selectionPrompt: '{{contextText}} {{originalText}} {{targetLanguage}}',
+        },
+      },
+      send: async <T>(message: { type: string }) => {
+        if (message.type === 'services:list') {
+          return { ok: true as const, data: { services: [] } as unknown as T }
+        }
+        return {
+          ok: true as const,
+          data: {
+            text: JSON.stringify({ translation: '你好', phonetic: '/həˈləʊ/' }),
+            isAI: true,
+          } as unknown as T,
+        }
+      },
+    })
+    selection.mountSelectionTranslation(deps)
+    const { range } = selectText('hello')
+    await selection.runSelectionTranslation(captured('hello', range, 'hello'), 'icon')
+    const call = calls.find((c) => c.type === 'translate:selection')
+    assert.ok(call?.payload?.promptOverride, '单词应带 promptOverride')
+    assert.match(modalEl()?.textContent ?? '', /你好/)
+    assert.match(modalEl()?.textContent ?? '', /həˈləʊ/)
+
+    calls.length = 0
+    selection.unmountSelectionTranslation()
+    selection.resetSelectionTranslationState()
+    selection.mountSelectionTranslation(deps)
+    const sentence = selectText('hello world sentence')
+    await selection.runSelectionTranslation(
+      captured('hello world sentence', sentence.range),
+      'icon',
+    )
+    const call2 = calls.find((c) => c.type === 'translate:selection')
+    assert.equal(call2?.payload?.promptOverride, undefined, '句子不应带词典提示词')
+  })
+
+  it('弹窗服务下拉切服务 ⇒ 重新请求并写入新 service', async () => {
+    const { deps, calls } = makeDeps({
+      send: async <T>(message: { type: string; payload?: Record<string, unknown> }) => {
+        if (message.type === 'services:list') {
+          return {
+            ok: true as const,
+            data: {
+              services: [
+                { id: 'google', name: 'Google', group: 'free' },
+                { id: 'openai', name: 'OpenAI', group: 'pro' },
+              ],
+            } as unknown as T,
+          }
+        }
+        return { ok: true as const, data: { text: '译文' } as unknown as T }
+      },
+    })
+    selection.mountSelectionTranslation(deps)
+    const { range } = selectText('switch service here')
+    await selection.runSelectionTranslation(captured('switch service here', range), 'icon')
+    assert.equal(calls.filter((c) => c.type === 'translate:selection').length, 1)
+    click(modalEl()?.querySelector('[data-action="service-toggle"]') ?? null)
+    click(modalEl()?.querySelector('[data-service-id="openai"]') ?? null)
+    await sleep(0)
+    const translateCalls = calls.filter((c) => c.type === 'translate:selection')
+    assert.equal(translateCalls.length, 2)
+    assert.equal(translateCalls[1]?.payload?.service, 'openai')
+  })
+
+  it('加载失败 ⇒ 弹窗错误态；点重试再次请求并成功', async () => {
+    let attempts = 0
+    const { deps, calls } = makeDeps({
+      send: async <T>(message: { type: string }) => {
+        if (message.type === 'services:list') {
+          return { ok: true as const, data: { services: [] } as unknown as T }
+        }
+        attempts += 1
+        if (attempts === 1) {
+          return {
+            ok: false as const,
+            error: { code: 'provider_error', message: '服务失败' },
+          } as unknown as T
+        }
+        return { ok: true as const, data: { text: '重试成功译文' } as unknown as T }
+      },
+    })
+    selection.mountSelectionTranslation(deps)
+    const { range } = selectText('retry me later')
+    await selection.runSelectionTranslation(captured('retry me later', range), 'icon')
+    assert.match(modalEl()?.textContent ?? '', /服务失败/)
+    click(modalEl()?.querySelector('[data-action="retry"]') ?? null)
+    await sleep(0)
+    assert.equal(calls.filter((c) => c.type === 'translate:selection').length, 2)
+    assert.match(modalEl()?.textContent ?? '', /重试成功译文/)
+  })
+
+  it('再次划词 ⇒ 弹窗追加历史记录并出现分页', async () => {
+    const { deps } = makeDeps()
+    selection.mountSelectionTranslation(deps)
+    const a = selectText('first selected text')
+    await selection.runSelectionTranslation(captured('first selected text', a.range), 'icon')
+    const b = selectText('second selected text')
+    await selection.runSelectionTranslation(captured('second selected text', b.range), 'icon')
+    assert.equal(selection.getSelectionRecords().length, 2)
+    assert.ok(modalEl()?.querySelector('.selection-history-pagination'))
+  })
+
+  it('禁用菜单：ban-forever 写 add.enable=false；ban-site 写 add.urlPattern.excludeMatches', async () => {
+    const updates: { patch: Record<string, unknown>; target: string }[] = []
+    const { deps } = makeDeps({
+      updateSelectionRule: async (patch, target) => {
+        updates.push({ patch, target })
+        return true
+      },
+    })
+    selection.mountSelectionTranslation(deps)
+    const a = selectText('ban forever text')
+    await selection.runSelectionTranslation(captured('ban forever text', a.range), 'icon')
+    click(modalEl()?.querySelector('[data-action="menu-toggle"]') ?? null)
+    click(modalEl()?.querySelector('[data-action="ban-toggle"]') ?? null)
+    click(modalEl()?.querySelector('[data-action="ban-forever"]') ?? null)
+    await sleep(0)
+    assert.ok(
+      updates.some((u) => u.target === 'add' && u.patch.enable === false),
+      '应写 add.enable=false',
+    )
+
+    selection.unmountSelectionTranslation()
+    selection.resetSelectionTranslationState()
+    selection.mountSelectionTranslation(deps)
+    const b = selectText('ban site text')
+    await selection.runSelectionTranslation(captured('ban site text', b.range), 'icon')
+    click(modalEl()?.querySelector('[data-action="menu-toggle"]') ?? null)
+    click(modalEl()?.querySelector('[data-action="ban-toggle"]') ?? null)
+    click(modalEl()?.querySelector('[data-action="ban-site"]') ?? null)
+    await sleep(0)
+    const siteUpdate = updates.find(
+      (u) =>
+        u.target === 'add' &&
+        (u.patch.urlPattern as { excludeMatches?: string[] } | undefined)?.excludeMatches?.includes(
+          'example.com',
+        ),
+    )
+    assert.ok(siteUpdate, '应写 add.urlPattern.excludeMatches 含当前 hostname')
+  })
+  it('快捷键模式 Ctrl+Shift 先抬 Shift 再抬 Ctrl ⇒ 不误触发（keyup 后清空按键缓存）', async () => {
+    const { deps, calls } = makeDeps({ rule: { triggerMode: 'Ctrl' } })
+    selection.mountSelectionTranslation(deps)
+    const { range } = selectText('shortcut residual key test')
+    dom.window.document.dispatchEvent(
+      new dom.window.MouseEvent('mouseup', { bubbles: true, button: 0, clientX: 10, clientY: 10 }),
+    )
+    await sleep(360)
+    void range
+    dom.window.document.dispatchEvent(
+      new dom.window.KeyboardEvent('keydown', { keyCode: 17 } as KeyboardEventInit),
+    )
+    dom.window.document.dispatchEvent(
+      new dom.window.KeyboardEvent('keydown', { keyCode: 16 } as KeyboardEventInit),
+    )
+    dom.window.document.dispatchEvent(
+      new dom.window.KeyboardEvent('keyup', { keyCode: 16 } as KeyboardEventInit),
+    )
+    dom.window.document.dispatchEvent(
+      dom.window.KeyboardEvent
+        ? new dom.window.KeyboardEvent('keyup', { keyCode: 17 } as KeyboardEventInit)
+        : new Event('keyup'),
+    )
+    await sleep(60)
+    assert.equal(
+      calls.filter((c) => c.type === 'translate:selection').length,
+      0,
+      '组合键抬起不应被当成单修饰键触发',
+    )
+  })
+
+  it('自动朗读开关只发一次补丁（同步写 base+add，避免两次并发丢失更新）', async () => {
+    const updates: { patch: Record<string, unknown>; target: string }[] = []
+    const { deps } = makeDeps({
+      updateSelectionRule: async (patch, target) => {
+        updates.push({ patch, target })
+        return true
+      },
+    })
+    selection.mountSelectionTranslation(deps)
+    const { range } = selectText('auto read toggle patch')
+    await selection.runSelectionTranslation(captured('auto read toggle patch', range), 'icon')
+    click(modalEl()?.querySelector('[data-action="menu-toggle"]') ?? null)
+    click(modalEl()?.querySelector('[data-action="toggle-auto-read"]') ?? null)
+    await sleep(0)
+    const autoReadPatches = updates.filter((u) => u.patch.enableAutoRead === true)
+    assert.equal(autoReadPatches.length, 1, '只应发一次 enableAutoRead 补丁')
+  })
+
+  it('快捷键过滤：keyup 发生在 INPUT/TEXTAREA/contenteditable 内不触发划词', async () => {
+    const { deps, calls } = makeDeps({ rule: { triggerMode: 'ctrl' } })
+    selection.mountSelectionTranslation(deps)
+    const { range } = selectText('editable hotkey filtered text')
+    const sel = dom.window.getSelection()!
+    sel.removeAllRanges()
+    sel.addRange(range)
+    dom.window.document.dispatchEvent(
+      new dom.window.MouseEvent('mouseup', { clientX: 1, clientY: 2 }),
+    )
+    await sleep(350)
+    const input = dom.window.document.createElement('input')
+    dom.window.document.body.appendChild(input)
+    input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { keyCode: 17, bubbles: true }))
+    input.dispatchEvent(new dom.window.KeyboardEvent('keyup', { keyCode: 17, bubbles: true }))
+    await sleep(50)
+    assert.equal(calls.filter((c) => c.type === 'translate:selection').length, 0)
+
+    dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { keyCode: 17 }))
+    dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keyup', { keyCode: 17 }))
+    await sleep(50)
+    assert.ok(calls.filter((c) => c.type === 'translate:selection').length >= 1)
+  })
+
+  it('请求进行中：跳过新选区捕获，外部点击不关闭弹窗；完成后恢复', async () => {
+    let resolveTranslate: ((value: unknown) => void) | null = null
+    const { deps } = makeDeps({
+      send: async <T>(message: { type: string }) => {
+        if (message.type === 'services:list') {
+          return {
+            ok: true as const,
+            data: { services: [{ id: 'google', name: 'Google', group: 'free' }] },
+          } as unknown as T
+        }
+        return (await new Promise<{ ok: true; data: T }>((resolve) => {
+          resolveTranslate = (value) => resolve(value as { ok: true; data: T })
+        })) as { ok: true; data: T }
+      },
+    })
+    selection.mountSelectionTranslation(deps)
+    const first = selectText('first in flight selection')
+    const request = selection.runSelectionTranslation(
+      captured('first in flight selection', first.range),
+      'icon',
+    )
+    await sleep(20)
+    assert.equal(selection.getSelectionRecords().length, 1)
+    assert.ok(modalEl())
+    const second = selectText('second selection while busy')
+    const sel = dom.window.getSelection()!
+    sel.removeAllRanges()
+    sel.addRange(second.range)
+    dom.window.document.dispatchEvent(
+      new dom.window.MouseEvent('mouseup', { bubbles: true, clientX: 30, clientY: 30 }),
+    )
+    await sleep(350)
+    assert.equal(selection.getSelectionRecords().length, 1, '进行中不应追加新记录')
+    dom.window.document.body.dispatchEvent(
+      new dom.window.MouseEvent('mousedown', { bubbles: true }),
+    )
+    assert.ok(modalEl(), '进行中外部点击不应关闭弹窗')
+    ;(resolveTranslate as ((value: unknown) => void) | null)?.({
+      ok: true,
+      data: { text: '完成译文' },
+    })
+    await request
+    await sleep(0)
+    assert.match(modalEl()?.textContent ?? '', /完成译文/)
+  })
+
+  it('源恢复：选中已译文本 + AI 服务 ⇒ 反查原文并展示恢复卡', async () => {
+    let resolveSource: ((value: unknown) => void) | null = null
+    const { deps, calls } = makeDeps({
+      service: 'openai',
+      selectionService: 'openai',
+      rule: { enableWhenSameLanguage: false },
+      getTranslatedParagraphInfo: () => ({
+        sourceText: 'The athletes broke the world records.',
+        translatedText: '运动员们打破了世界纪录。',
+        selectedTarget: '世界纪录',
+        sourceLanguage: 'en',
+      }),
+      send: async <T>(message: { type: string; payload?: Record<string, unknown> }) => {
+        if (message.type === 'services:list') {
+          return {
+            ok: true as const,
+            data: {
+              services: [{ id: 'openai', name: 'OpenAI', group: 'pro', isAI: true }],
+            },
+          } as unknown as T
+        }
+        return (await new Promise<{ ok: true; data: T }>((resolve) => {
+          resolveSource = (value) => resolve(value as { ok: true; data: T })
+        })) as { ok: true; data: T }
+      },
+    })
+    selection.mountSelectionTranslation(deps)
+    const target = selectText('世界纪录')
+    await selection.runSelectionTranslation(captured('世界纪录', target.range), 'icon')
+    assert.ok(modalEl()?.querySelector('.immersive-translate-loading'), '源应显示 loading')
+    const call = calls.find((c) => c.type === 'translate:selection')
+    assert.ok(call)
+    assert.match(
+      (call?.payload?.promptOverride as { systemPrompt?: string } | undefined)?.systemPrompt ?? '',
+      /sourceParagraph/,
+    )
+    const userPrompt = (call?.payload?.promptOverride as { userPrompt?: string } | undefined)
+      ?.userPrompt
+    assert.match(userPrompt ?? '', /The athletes broke the world records\./)
+    ;(resolveSource as ((value: unknown) => void) | null)?.({
+      ok: true,
+      data: { text: JSON.stringify({ sourceTerm: 'world records' }), isAI: true },
+    })
+    await sleep(20)
+    assert.match(modalEl()?.textContent ?? '', /world records/)
+    assert.equal(selection.getSelectionRecords().length, 1)
+  })
+
+  it('文章术语手动选区：icon 模式先出浮标，点击打开手动卡片而不发翻译请求', async () => {
+    let opened = 0
+    const { deps, calls } = makeDeps({
+      rule: { triggerMode: 'icon', triggerModeForIcon: 'click' },
+      canOpenManualSelection: () => true,
+      tryOpenManualSelection: () => {
+        opened += 1
+        return true
+      },
+    })
+    selection.mountSelectionTranslation(deps)
+    const { range } = selectText('世界纪录')
+    const sel = dom.window.getSelection()!
+    sel.removeAllRanges()
+    sel.addRange(range)
+    dom.window.document.dispatchEvent(
+      new dom.window.MouseEvent('mouseup', { bubbles: true, clientX: 30, clientY: 30 }),
+    )
+    await sleep(350)
+    assert.ok(buttonEl(), '应显示划词浮标（延迟触发手动选区）')
+    buttonEl()!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    assert.equal(opened, 1)
+    assert.equal(calls.filter((c) => c.type === 'translate:selection').length, 0)
+  })
+
+  it('文章术语手动选区：direct 模式直接打开手动卡片并终止划词翻译', async () => {
+    let opened = 0
+    const { deps, calls } = makeDeps({
+      rule: { triggerMode: 'direct' },
+      canOpenManualSelection: () => true,
+      tryOpenManualSelection: () => {
+        opened += 1
+        return true
+      },
+    })
+    selection.mountSelectionTranslation(deps)
+    const { range } = selectText('手动术语直接触发')
+    await selection.runSelectionTranslation(captured('手动术语直接触发', range), 'direct')
+    assert.equal(opened, 1)
+    assert.equal(calls.filter((c) => c.type === 'translate:selection').length, 0)
+  })
+
+  it('源恢复：选中的是原文片段（preserved_source_selection）⇒ 走普通翻译并带原段落上下文', async () => {
+    const { deps, calls } = makeDeps({
+      service: 'openai',
+      selectionService: 'openai',
+      getTranslatedParagraphInfo: () => ({
+        sourceText: 'The athletes broke the world records.',
+        translatedText: '运动员们打破了世界纪录。',
+        selectedTarget: 'world records',
+        sourceLanguage: 'en',
+      }),
+      send: async <T>(message: { type: string }) => {
+        if (message.type === 'services:list') {
+          return {
+            ok: true as const,
+            data: {
+              services: [{ id: 'openai', name: 'OpenAI', group: 'pro', isAI: true }],
+            },
+          } as unknown as T
+        }
+        return { ok: true as const, data: { text: '世界纪录' } as unknown as T }
+      },
+    })
+    selection.mountSelectionTranslation(deps)
+    const text = selectText('world records')
+    await selection.runSelectionTranslation(captured('world records', text.range), 'icon')
+    const call = calls.find((c) => c.type === 'translate:selection')
+    assert.equal(call?.payload?.contextText, 'The athletes broke the world records.')
+    assert.equal(call?.payload?.text, 'world records')
   })
 })

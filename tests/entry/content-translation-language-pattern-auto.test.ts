@@ -20,7 +20,13 @@ import { after, before, describe, it } from 'node:test'
 
 import { DEFAULT_BATCH_LIMITS } from '../../src/shared/batching.ts'
 import { parseUserSettings } from '../../src/shared/schema/user-settings.ts'
-import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
+import {
+  flush,
+  installChromeMock,
+  installDom,
+  installVisibleIntersectionObserver,
+  type Installed,
+} from './mock-env.ts'
 
 const PAGE_HTML = `<!doctype html>
 <html lang="en">
@@ -71,10 +77,15 @@ function respond(message: unknown): unknown {
 before(async () => {
   installed = installChromeMock({ sendMessage: respond })
   dom = installDom(PAGE_HTML, 'https://example.com/page')
+  installVisibleIntersectionObserver()
   await import('../../src/content/index.ts')
   // 初始化要过 domready 门（原版 `init_page_daily`，最多 100 ms）+ 主框架文本门槛
-  // + 页面级语言投票（发一轮 `detect:language`）⇒ 这里给真实时间。
-  await new Promise((resolve) => setTimeout(resolve, 500))
+  // + 页面级语言投票 + 原版动态渲染批次窗口（250ms）⇒ 轮询等译文落位。
+  const deadline = Date.now() + 3000
+  while (Date.now() < deadline && !/译:/.test(document.body.innerHTML)) {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await flush(4)
+  }
   await flush(30)
 })
 

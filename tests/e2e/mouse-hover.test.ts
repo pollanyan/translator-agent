@@ -65,7 +65,7 @@ const PATCH_FETCH = `(() => {
       else if (Array.isArray(body[0]) && Array.isArray(body[0][0])) count = body[0][0].length
     } catch {}
     if (url.includes('translate.googleapis.com') || url.includes('translate-pa.googleapis.com')) {
-      return json({ data: [Array.from({ length: count }, () => ['译文内容', 'source', null, null, 1])] })
+      return json({ data: [[Array.from({ length: count }, () => ['译文内容', 'source', null, null, 1])]] })
     }
     if (url.includes('edge.microsoft.com/translate')) {
       return json(Array.from({ length: count }, () => ({ translations: [{ text: '译文内容' }] })))
@@ -310,6 +310,16 @@ async function hoverParagraph(page: Page, selector: string): Promise<void> {
   assert.fail(`hoverParagraph: 8 轮内未能命中 ${selector} 的文本位置`)
 }
 
+async function patchFetch(env: Env): Promise<void> {
+  const target = await env.browser.waitForTarget(
+    (t) => t.type() === 'service_worker' && t.url().includes('background.js'),
+    { timeout: 30_000 },
+  )
+  const worker = await target.worker()
+  assert.ok(worker, '应取得 service worker')
+  await worker.evaluate(PATCH_FETCH)
+}
+
 describeE2E('鼠标悬停翻译（真浏览器）', () => {
   it('① mouseHoverHoldKey=Off（出厂）⇒ 悬停不产生译文', async () => {
     const env = await setup()
@@ -421,6 +431,56 @@ describeE2E('鼠标悬停翻译（真浏览器）', () => {
         .then(() => true)
         .catch(() => false)
       assert.ok(translated, `translateOnly 悬停未译段落应触发翻译（实际仍 ${await count()}）`)
+    } finally {
+      await teardown(env)
+    }
+  })
+  it('② mouseHoverHoldKey=Auto ⇒ 悬停未译段落直接翻译', async () => {
+    const env = await setup()
+    try {
+      await patchFetch(env)
+      await setHoverRule(env, {
+        mouseHoverHoldKey: 'Auto',
+        mouseHoverEffect: 'translateRestore',
+      })
+      const page = await openFixture(env)
+      const before = await wrapperCount(page)
+      await hoverParagraph(page, '#p1')
+      const ok = await page
+        .waitForFunction(
+          () => document.querySelectorAll('.immersive-translate-target-wrapper').length > 0,
+          { timeout: 20_000 },
+        )
+        .then(() => true)
+        .catch(() => false)
+      assert.ok(ok, 'Auto 悬停应产生译文')
+      assert.ok((await wrapperCount(page)) > before)
+    } finally {
+      await teardown(env)
+    }
+  })
+  it('③ mouseHoverHoldKey=Ctrl ⇒ 指针停留后按放 Ctrl（keyup 动作）翻译当前段落', async () => {
+    const env = await setup()
+    try {
+      await patchFetch(env)
+      await setHoverRule(env, {
+        mouseHoverHoldKey: 'Ctrl',
+        mouseHoverEffect: 'translateRestore',
+      })
+      const page = await openFixture(env)
+      await hoverParagraph(page, '#p1')
+      // 按住/抬起 Ctrl：keyup 400ms 后触发 restore 方向动作（未译 ⇒ parse）
+      await page.keyboard.down('Control')
+      await new Promise((r) => setTimeout(r, 60))
+      await page.keyboard.up('Control')
+      const ok = await page
+        .waitForFunction(
+          () => document.querySelectorAll('.immersive-translate-target-wrapper').length > 0,
+          { timeout: 20_000 },
+        )
+        .then(() => true)
+        .catch(() => false)
+      assert.ok(ok, 'Ctrl keyup 动作应触发当前悬停段落翻译')
     } finally {
       await teardown(env)
     }

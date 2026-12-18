@@ -5,16 +5,22 @@
  * - 主名 **象译**
  * - 副标题 **翻页通事**
  * - Slogan **翻页有通事，四方皆可读。**
- * - 图标：**竹简 + 翻页箭头**
+ *
+ * 用户 Logo 重设计（2026-12-16，v3 定稿）：
+ * - 沿用 Google Translate 折叠纸张构图：左页右缘外斜（上窄下宽）+
+ *   右下角向下翻折的三角折角，右页圆角卡向右下错位且左下沿折角裁切；
+ * - 左侧 **古旧竹简**（取样 Wikimedia 出土竹简照片的竹黄/暖褐/灰褐色板，
+ *   5 条竖向简牍 + 2 道麻绳编连 + 绳结，包浆暗斑 / 磨损端头，白色 A）；
+ * - 右侧 **宣纸卡片**（纯白微暖 + 帘纹 / 云片 / 纤维丝）；
+ * - 「文」：**Google Translate 官方 SVG 字形路径**等比缩放，颜色 #52606e；
+ * - 文上方 **双重四角星**：大星偏红空心（太阳）、小星偏蓝实心（地球）；
+ * - `icon.svg` 与 `icon-16.svg` 内容完全一致（避免两处预览不一致）。
  *
  * 用户复评修订（2026-11-29）：
  * - 全称 **象译 · 翻页通事 - AI 双语网页翻译**（加「AI」明确产品定位）
  * - Slogan 扩成整句：
  *   「翻页有通事，四方皆可读。免费的（原文/译文）双语对照网页翻译插件。
  *     支持谷歌翻译、微软翻译以及大模型翻译。」
- * - 图标加入 **AI 元素**：右上角一枚 **󰁨 印章**
- *   （Material Symbols `routine`，U+F0068：圆角方框 + X 交叉）——
- *   方框 = 印信（与竹简同宗 ⇒ 古），X = 交叉·推演·两语对撞 ⇒ 今 / AI。
  *
  * 本文件断言「各处品牌信息彼此一致」——
  * manifest 的 `__MSG_*__` 键、22 份语言包、popup / 设置页的可见文案、
@@ -134,8 +140,8 @@ describe('品牌：界面可见文案', () => {
 })
 
 describe('品牌：图标文件', () => {
-  it('4 个尺寸的 PNG 都存在且非空', () => {
-    for (const size of ['16', '32', '48', '128']) {
+  it('5 个尺寸的 PNG 都存在且非空', () => {
+    for (const size of ['16', '32', '48', '64', '128']) {
       const path = join(root, 'public/icons', `${size}.png`)
       const buf = readFileSync(path)
       assert.ok(buf.length > 0, `${size}.png 不应为空`)
@@ -151,70 +157,131 @@ describe('品牌：图标文件', () => {
     }
   })
 
-  it('可缩放源文件存在（SVG），16px 另有简化版', () => {
+  it('可缩放源文件存在（SVG），icon-16.svg 与 icon.svg 内容完全一致', () => {
     const svg = readFileSync(join(root, 'public/icons/icon.svg'), 'utf8')
-    assert.match(svg, /<svg/)
-    assert.match(svg, /#ec4c8c/, '主色应为 #ec4c8c')
     const small = readFileSync(join(root, 'public/icons/icon-16.svg'), 'utf8')
-    assert.match(small, /<svg/)
+    assert.match(svg, /<svg/)
+    assert.equal(small, svg, 'icon-16.svg 应与 icon.svg 完全一致（避免两处预览不一致）')
   })
 
   /**
-   * ⚠️ 2026-11-29：图标加入 **AI 元素**（用户要求「体现古今结合、传统与 AI」）。
-   *
-   * 形制 = **一根仙女棒**（用户参考图逐像素解构 = 45° 斜杆 + 三颗四角星芒）：
-   * 采用 Material Symbols `auto_fix`（U+E663，魔杖造型）的**真实矢量路径**，
-   * 按用户参考图的方向与比例重排。
-   *
-   * ⚠️ **取形纠错**：用户参考里给的 󰁨(U+F0068) 在 Material Symbols
-   * （4410 字形）与 legacy Material Icons（2226 字形）的 cmap 里**都不存在**
-   * ⇒ 之前那版「圆角方框 + X 交叉」是**字体 fallback 假形**，已弃用。
-   * 本断言同时锁住「不再出现方框 + X 笔画」。
-   *
-   * 本断言锁住三件事：① 斜杆 + 星芒的路径存在、② 不再有旧方框/X 笔画、
-   * ③ popup / 设置页 / SVG 三处图形**一致**。
+   * ⚠️ 2026-12-16：Logo 重设计 v3 定稿：
+   *   - 折叠纸张：Google Translate 同款轮廓（斜边左页 + 下垂三角折角 + 右页错位圆角卡）；
+   *   - 竹简：取样 Wikimedia 出土竹简照片的旧化竹黄/褐棕色板，5 条简牍 + 2 道麻绳 + 包浆；
+   *   - 宣纸：纯白微暖 + 帘纹 / 云片 / 纤维；
+   *   - 「文」：直接采用 Google Translate 官方 SVG 字形路径（等比缩放），颜色 #52606e；
+   *   - 双星：大星偏红空心（太阳）、小星偏蓝实心（地球）。
    */
-  it('图标含仙女棒（AI 元素），且三处图形一致', () => {
+  it('图标为新 Logo（古旧竹简 A + 宣纸 Google 字形 文 + 红空心/蓝实心双重四角星），且多处图形一致', () => {
     const svg = readFileSync(join(root, 'public/icons/icon.svg'), 'utf8')
     const small = readFileSync(join(root, 'public/icons/icon-16.svg'), 'utf8')
     const popup = readFileSync(join(root, 'public/popup.html'), 'utf8')
     const optionsBrand = readFileSync(join(root, 'src/ui/options-modern/index.ts'), 'utf8')
 
-    // ① 仙女棒 󰁨：斜杆 + 棒头菱形 + 大星芒 + 两颗小星芒（路径坐标锁定）
-    const ROD =
-      'M407.5 177.6 L427.6 157.5 Q430.6 155 430.6 151.3 Q430.6 147.6 427.6 144.7 L325.7 42.9 Q322.9 40 319.1 40 Q315.4 40 313 42.9 L292.9 63 Q290 65.4 290 69.1 Q290 72.9 292.9 75.7 L394.7 177.6 Q397.7 180.4 401.4 180.4 Q405 180.4 407.5 177.6 Z'
-    const GEM = 'M398.4 129.5 L419.8 150.9 L400.9 169.8 L379.5 148.4 Z'
-    const STAR_BIG =
-      'M347.1 192.8 L325.4 180.4 L337.7 202.2 L325.4 224 L347.1 211.7 L368.8 224 L356.5 202.2 L368.8 180.4 Z'
-    const STAR_TR =
-      'M452.2 106.5 L474 118.8 L461.7 97 L474 75.4 L452.2 87.7 L430.6 75.4 L442.9 97 L430.6 118.8 Z'
-    const STAR_BR =
-      'M474 224 L461.7 202.2 L474 180.4 L452.2 192.8 L430.6 180.4 L442.9 202.2 L430.6 224 L452.2 211.7 Z'
-    const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    for (const d of [ROD, GEM, STAR_BIG, STAR_TR, STAR_BR]) {
-      assert.match(svg, new RegExp(escape(d)), 'icon.svg 应含仙女棒的斜杆与四颗星芒/菱形')
+    const FULL_A = 'M228.03266331658293 307.0C225.32412060301507'
+    const FULL_WEN = 'M 442.06 291.42 L 442.06 274.83 L 362.04 274.83'
+    const FULL_STAR_BIG = 'M 346 130 C 351 164 362 175 396 180'
+    const FULL_STAR_SMALL = 'M 418 123 C 420.7 141.36 426.64 147.3 445 150'
+    for (const [name, snippet] of [
+      ['A', FULL_A],
+      ['文（Google 官方字形）', FULL_WEN],
+      ['大四角星', FULL_STAR_BIG],
+      ['小四角星', FULL_STAR_SMALL],
+    ] as const) {
+      assert.ok(svg.includes(snippet), `icon.svg 应含新 Logo 的${name}路径`)
     }
-    // 16px 简化版：只留斜杆 + 棒尖那颗大星芒
-    assert.match(small, /M346 194 L324 181 L337 203 L324 225 L346 212 L368 225 L356 203 L368 181 Z/)
 
-    // ② 旧形制（圆角方框 + 两条 ±45° 的 X 笔画）必须已消失
+    // 旧化竹简色板（出土竹简照片取样）+ 包浆
+    assert.match(svg, /#a0805d/, '竹简主色应为古旧暖褐 #a0805d')
+    assert.match(svg, /#c4a886/, '竹简高光应为褪旧竹黄 #c4a886')
+    assert.match(svg, /#7b5c3f/, '竹简暗部应为深褐 #7b5c3f')
+    assert.match(svg, /#4a3422/, '简缝/端头应为深古褐 #4a3422')
+    assert.match(svg, /id="xy-age"/, '竹简应有包浆暗斑渐变层')
+    assert.match(svg, /stroke="#3a2a1c"/, '竹简应有深色竹纤维与细裂')
+
+    // 「文」：Google 官方字形 + 贴近官方 #607988 且略深的 #52606e
+    assert.match(svg, /fill="#52606e"/, '文应为贴近 Google Logo 的深灰蓝 #52606e')
+    // 位置按 Google 官方布局：文绘制在竹简页之前，左下角被前方竹简页/折角遮住
+    assert.ok(
+      svg.indexOf('M 442.06 291.42') < svg.indexOf('<g clip-path="url(#xy-slip-clip)">'),
+      '文应绘制在竹简页之前（左下角被前方竹简页自然遮住）',
+    )
+    assert.doesNotMatch(svg, /M446\.3235294117647/, '不应保留旧印刷体文路径')
+    assert.doesNotMatch(svg, /M 371 271 L 383 279/, '不应保留旧手绘圆头文字形')
+
+    // 折叠纸张（Google Translate 同款）：左页斜边 + 底部下垂三角折角、右页圆角卡错位
+    assert.ok(svg.includes('M 78 46 H 204 Q 230 46 238 68 L 326 380'), '左页应为右缘外斜轮廓')
+    assert.ok(svg.includes('M 236 380 L 326 380 L 266 458'), '左页底部应有向下翻折的三角折角')
+    assert.ok(svg.includes('M 274 118 H 440 Q 482 118 482 160'), '右页应为右下错位的圆角宣纸卡')
+    assert.ok(
+      svg.includes('H 266 L 236 380 V 156'),
+      '右页左下角应沿折角左缘裁切（不露白、折角与纸底齐平）',
+    )
+
+    // 竹简：5 条简牍 + 2 道编绳
+    assert.equal((svg.match(/fill="url\(#xy-slip\)"/g) ?? []).length, 5, '竹简应有 5 条竖向简牍')
+    assert.ok(svg.includes('M 36 136 C 100 144 190 144 260 134'), '应有上道编绳')
+    assert.ok(svg.includes('M 36 356 C 120 364 230 364 322 352'), '应有下道编绳')
+
+    // 宣纸：纯白微暖 + 帘纹（平行细线）+ 云片 + 纤维丝
+    assert.match(svg, /stroke="#c6ae86"/, '宣纸应有帘纹细线')
+    assert.match(svg, /id="xy-yun"/, '宣纸应有云片纹渐变')
+    assert.match(svg, /stroke="#b79d75"/, '宣纸应有纤维丝')
+    assert.match(svg, /#fffdf8/, '宣纸底色应为纯白微暖 #fffdf8')
+
+    // 双星：大星偏红空心（太阳）、小星偏蓝实心（地球）
+    assert.match(svg, /fill="none" stroke="url\(#xy-sun\)"/, '大星应为偏红空心描边')
+    assert.match(svg, /fill="url\(#xy-earth\)"/, '小星应为偏蓝实心')
+
+    // 简化版（icon-16.svg）与 popup / 设置页内联图形共享同一套几何与主色
+    for (const [name, text] of [
+      ['icon-16.svg', small],
+      ['popup', popup],
+      ['options', optionsBrand],
+    ] as const) {
+      for (const [label, snippet] of [
+        ['A', FULL_A],
+        ['文', FULL_WEN],
+        ['大四角星', FULL_STAR_BIG],
+        ['小四角星', FULL_STAR_SMALL],
+        ['斜边竹简页', 'M 78 46 H 204 Q 230 46 238 68 L 326 380'],
+        ['下垂折角', 'M 236 380 L 326 380 L 266 458'],
+      ] as const) {
+        assert.ok(text.includes(snippet), `${name} 应与主图标共享同一条 ${label} 路径`)
+      }
+      assert.ok(text.includes('#52606e'), `${name} 文应为贴近 Google Logo 的深灰蓝`)
+      if (name === 'icon-16.svg') {
+        assert.ok(
+          text.includes('#a0805d') && text.includes('#c4a886'),
+          `${name} 竹简应为古旧暖褐色板`,
+        )
+      } else {
+        assert.ok(
+          text.includes('#b99a76') && text.includes('#9d7d59'),
+          `${name} 竹简应为古旧暖褐色板`,
+        )
+      }
+      assert.ok(text.includes('#4a3422'), `${name} 简缝应为深古褐`)
+      if (name === 'icon-16.svg') {
+        assert.match(text, /#d62f3f/, `${name} 应有红色空心大星`)
+        assert.match(text, /#1a55c4/, `${name} 应有蓝色实心小星`)
+      } else {
+        assert.match(text, /#d9433f/, `${name} 应有红色空心大星`)
+        assert.match(text, /#3f86e0/, `${name} 应有蓝色实心小星`)
+      }
+    }
+
+    // 旧版 Logo（三根竖条 + 仙女棒 + 翻页箭头）必须已消失
     for (const [name, text] of [
       ['icon.svg', svg],
       ['icon-16.svg', small],
       ['popup', popup],
       ['options', optionsBrand],
     ] as const) {
+      assert.doesNotMatch(text, /M407\.5 177\.6/, `${name} 不应再有旧仙女棒路径`)
+      assert.doesNotMatch(text, /x="52" y="180"/, `${name} 不应再有旧三根竹简`)
+      assert.doesNotMatch(text, /M300 300 L300 372/, `${name} 不应再有旧翻页折角`)
       assert.doesNotMatch(text, /rotate\(-?45\)/, `${name} 不应再有旧的 X 交叉笔画`)
-      assert.doesNotMatch(text, /x="302" y="102"/, `${name} 不应再有旧的印章方框`)
-    }
-
-    // ③ 三处一致：popup 内联 SVG / 设置页 SVG 生成器 / icon.svg
-    for (const [name, text] of [
-      ['popup', popup],
-      ['options', optionsBrand],
-    ] as const) {
-      assert.match(text, new RegExp(escape(ROD)), `${name} 应有仙女棒的斜杆`)
-      assert.match(text, new RegExp(escape(STAR_BIG)), `${name} 应有杆尖的大星芒`)
     }
   })
 })

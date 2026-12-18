@@ -76,8 +76,8 @@ describe('buildSimpleModeDialog 结构（原版 gP() @87784-87903）', () => {
     const { overlay } = build()
     const dialog = overlay.querySelector('[role="dialog"]')!
     assert.equal(dialog.getAttribute('aria-modal'), 'true')
-    assert.equal(dialog.getAttribute('aria-labelledby'), 'simple-mode-title')
-    assert.equal(dialog.getAttribute('aria-describedby'), 'simple-mode-details')
+    assert.equal(dialog.getAttribute('aria-labelledby'), 'mt-simple-mode-title')
+    assert.equal(dialog.getAttribute('aria-describedby'), 'mt-simple-mode-details')
     assert.equal(dialog.getAttribute('tabindex'), '-1', '对话框应可聚焦')
   })
 

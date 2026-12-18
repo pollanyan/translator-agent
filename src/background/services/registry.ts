@@ -13,7 +13,6 @@ import { BingTranslationService } from './bing.ts'
 import { DeeplTranslationService } from './deepl.ts'
 import { GeminiTranslationService } from './gemini.ts'
 import { GoogleTranslationService } from './google.ts'
-import { safeTest } from '../../shared/safe-regex.ts'
 import {
   AI_PROMPT,
   AI_SYSTEM_PROMPT,
@@ -21,6 +20,11 @@ import {
 } from '../../shared/schema/ai-common-settings.ts'
 import type { UserSettings } from '../../shared/schema/user-settings.ts'
 import { DEFAULT_BATCH_LIMITS, type BatchLimits } from '../../shared/batching.ts'
+import {
+  sortTermLibraries,
+  termLibraryMatchesUrl,
+  type GlossaryPair,
+} from '../../shared/term-catalog.ts'
 import {
   BaseTranslationService,
   TranslationError,
@@ -172,32 +176,76 @@ export function getServiceConfig(serviceId: string): ServiceConfig | undefined {
 /**
  * 由用户术语库生成 `{{terms_prompt}}` 内容（SPEC §3.1「术语库」）。
  *
- * 原版开关 `enableMachineTranslateTerms` 出厂 `false` ⇒ 默认返回空串，
- * 不改变现有请求。术语内容优先取顶层 `glossaries`（用户自定义），
- * 为空时回退 `generalRule.glossaries`（内置默认术语表）。
+ * 2026-12-13：接入多术语库模型（原版 `oLe()` / `aLe()`）——
+ * 只消费 **`active === true`** 的术语库，按原版 `rLe()` 顺序拼接；
+ * 术语按 `tl` 过滤目标语言（空 / `auto` = 通用）。
+ * 2026-12-13（抽屉对齐）：按页面 URL 过滤每个库的 `matches`
+ * （未声明 = 所有网站；空数组 = 不生效）。
+ *
+ * 兼容旧配置：
+ * - 没有 `termLibraries` 时沿用旧逻辑（`enableMachineTranslateTerms` 开关 +
+ *   顶层 `glossaries` / `generalRule.glossaries`）；
+ * - 有术语库时，`enableMachineTranslateTerms` 由 UI 同步为「是否存在启用的库」，
+ *   翻译端以逐库 `active` 为唯一真源。
  *
  * ⚠️ 提示词模板正文由原版服务端下发（`termsBaseUrl`），本地配置中
  * **没有模板文本**；本项目按 §3.2 不实现远端术语子系统，故用最小
  * 清单模板填充，登记为有意差异（ALIGNMENT）。
  */
-export function buildTermsPrompt(settings: UserSettings): string {
-  if (!settings.enableMachineTranslateTerms) return ''
-  const top = Array.isArray(settings.glossaries) ? settings.glossaries : []
-  const ruleGlossaries = settings.generalRule?.glossaries
-  const fallback = Array.isArray(ruleGlossaries) ? ruleGlossaries : []
-  const list = top.length > 0 ? top : fallback
-  const pairs = list
-    .filter(
-      (item) =>
-        item &&
-        typeof item.k === 'string' &&
-        typeof item.v === 'string' &&
-        item.k.trim() &&
-        item.v.trim(),
-    )
-    .map((item) => `- ${item.k.trim()} → ${item.v.trim()}`)
-  if (pairs.length === 0) return ''
-  return `## Terminology\nFollow these translations where applicable:\n${pairs.join('\n')}`
+export function buildTermsPrompt(settings: UserSettings, pageUrl = ''): string {
+  const libraries = Array.isArray(settings.termLibraries) ? settings.termLibraries : []
+  let pairs: GlossaryPair[]
+  if (libraries.length > 0) {
+    const targetLanguage = String(settings.targetLanguage ?? '')
+    pairs = sortTermLibraries(libraries.filter((library) => library.active === true))
+      .filter((library) => !pageUrl || termLibraryMatchesUrl(library, pageUrl))
+      .flatMap((library) => (Array.isArray(library.glossaries) ? library.glossaries : []))
+      .filter(
+        (item) => !item?.tl || item.tl === 'auto' || !targetLanguage || item.tl === targetLanguage,
+      )
+  } else {
+    if (!settings.enableMachineTranslateTerms) return ''
+    const top = Array.isArray(settings.glossaries) ? settings.glossaries : []
+    const ruleGlossaries = settings.generalRule?.glossaries
+    const fallback = Array.isArray(ruleGlossaries) ? ruleGlossaries : []
+    pairs = top.length > 0 ? top : fallback
+  }
+  // 同原文以**后出现**的译法为准（原版术语合并也是后写覆盖）。
+  const merged = new Map<string, string>()
+  for (const item of pairs) {
+    if (!item || typeof item.k !== 'string' || typeof item.v !== 'string') continue
+    const k = item.k.trim()
+    const v = item.v.trim()
+    if (!k || !v) continue
+    merged.set(k, v)
+  }
+  if (merged.size === 0) return ''
+  const lines = [...merged].map(([k, v]) => `- ${k} → ${v}`)
+  return `## Terminology\nFollow these translations where applicable:\n${lines.join('\n')}`
+}
+
+/**
+ * 把「智能提取术语」的结果并入 `{{terms_prompt}}`。
+ *
+ * 原版由 articleTerminology 会话把提取到的术语写进本页的术语提示词；
+ * 这里用同样的清单形态追加（用户在术语库里的译法优先）。
+ */
+export function appendArticleTermsPrompt(
+  termsPrompt: string,
+  terms: readonly GlossaryPair[] | undefined,
+): string {
+  if (!terms || terms.length === 0) return termsPrompt
+  const merged = new Map<string, string>()
+  for (const item of terms) {
+    const k = String(item?.k ?? '').trim()
+    const v = String(item?.v ?? '').trim()
+    if (!k || !v) continue
+    merged.set(k, v)
+  }
+  if (merged.size === 0) return termsPrompt
+  const lines = [...merged].map(([k, v]) => `- ${k} → ${v}`)
+  const block = `## Article Terminology\nKeep these translations consistent in this page:\n${lines.join('\n')}`
+  return termsPrompt ? `${termsPrompt}\n\n${block}` : block
 }
 
 /**
@@ -523,9 +571,7 @@ export class FallbackExhaustedError extends Error {
  *
  * 证据：DESIGN §4.5.4 —— 原版 `ignoreResRegexs` 命中即判定引擎失败。
  *
- * 用 `safeTest` 而非 `new RegExp`：模式来自配置，需防 ReDoS
- * （semgrep: detect-non-literal-regexp）。
+ * 实现放在 `base.ts`（`ai.ts` 也要用，放这里会形成循环依赖）；
+ * 这里保留重新导出，调用方 / 测试的导入路径不变。
  */
-export function isRefusalResponse(text: string, regexps: readonly string[]): boolean {
-  return regexps.some((pattern) => safeTest(pattern, text))
-}
+export { isRefusalResponse } from './base.ts'

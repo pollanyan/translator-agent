@@ -66,7 +66,7 @@ const options = {
 function makeGeneralSection(): HTMLElement {
   document.body.innerHTML = `
     <div class="settings-v2-panel" data-section="general">
-      <section class="card section" id="general">
+      <section class="card section" id="mt-general">
         <div class="card-body">
           <div class="section" data-v2-card="general.preference">
             <div class="row" data-v2-number="1">
@@ -78,7 +78,7 @@ function makeGeneralSection(): HTMLElement {
         </div>
       </section>
     </div>`
-  return document.getElementById('general') as HTMLElement
+  return document.getElementById('mt-general') as HTMLElement
 }
 
 describe('buildGeneralSections 幂等（F-291）', () => {

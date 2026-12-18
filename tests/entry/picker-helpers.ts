@@ -40,10 +40,14 @@ export function pickerItems(cellId: string): PickerItem[] {
   return JSON.parse(raw) as PickerItem[]
 }
 
-/** 触发器显示文本（`.select-languages-text` / `.options-lang-select-text`）。 */
+/** 触发器显示文本（`.select-languages-text` / `.options-lang-select-text` / `.settings-v2-select-label`）。 */
 export function pickerText(cellId: string): string {
   const root = pickerRoot(cellId)
-  return root.querySelector('.select-languages-text, .options-lang-select-text')?.textContent ?? ''
+  return (
+    root.querySelector(
+      '.select-languages-text, .options-lang-select-text, .settings-v2-select-label',
+    )?.textContent ?? ''
+  )
 }
 
 function click(el: Element): void {
@@ -55,7 +59,7 @@ function click(el: Element): void {
 /** 点开面板（点触发器）。 */
 export function openPicker(cellId: string): void {
   const box = pickerRoot(cellId).querySelector(
-    '.select-languages-box, .options-lang-select-trigger',
+    '.select-languages-box, .options-lang-select-trigger, .settings-v2-select-trigger',
   )
   assert.ok(box, `找不到语言下拉触发器：#${cellId}`)
   click(box)

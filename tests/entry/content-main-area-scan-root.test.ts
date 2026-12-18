@@ -34,7 +34,14 @@ import { after, before, describe, it } from 'node:test'
 
 import { DEFAULT_BATCH_LIMITS } from '../../src/shared/batching.ts'
 import { parseUserSettings } from '../../src/shared/schema/user-settings.ts'
-import { flush, installChromeMock, installDom, type Installed, type MockState } from './mock-env.ts'
+import {
+  flush,
+  installChromeMock,
+  installDom,
+  installVisibleIntersectionObserver,
+  type Installed,
+  type MockState,
+} from './mock-env.ts'
 
 const PAGE_HTML = `<!doctype html>
 <html lang="en">
@@ -111,6 +118,7 @@ before(async () => {
   installed = installChromeMock({ sendMessage: respond })
   state = installed.state
   dom = installDom(PAGE_HTML, 'https://en.wikipedia.org/wiki/Some_Article')
+  installVisibleIntersectionObserver()
   await import('../../src/content/index.ts')
   await flush(8)
 })
@@ -133,7 +141,16 @@ describe('内容脚本：main 口径的扫描根（原版 mge()）', () => {
       type: 'translate:start',
       payload: { to: 'zh-CN', area: 'main', toPageEnd: true },
     })
-    await flush(30)
+    // D-219：自动翻译恢复 `dynamic` 后可能与本用例的 `translate:start` 并发；
+    // 等译文容器真正落位（原版批次窗口 250ms）。
+    const deadline = Date.now() + 2000
+    while (
+      Date.now() < deadline &&
+      document.querySelectorAll('.immersive-translate-target-wrapper').length < 2
+    ) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 20))
+      await flush(4)
+    }
     assert.ok(translateCalls >= 1, '应发起翻译请求')
 
     const article = document.querySelector('#bodyContent p')

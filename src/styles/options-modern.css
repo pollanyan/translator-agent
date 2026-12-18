@@ -671,6 +671,24 @@ body.settings-v2-body .settings-v2-webpage-page-content > .settings-v2-section {
 .settings-v2-general-row > .settings-v2-select.is-compact {
   min-width: 0;
 }
+/*
+ * ⚠️ 2026-12-16 修复：默认目标语言 / 界面语言 / 译文换行设置等 compact 下拉被
+ *   现代外壳包进中间容器（如 `<div id="s-target">`）后再放进 general-row。
+ *   `.settings-v2-select.is-compact { max-width: 55% }` 的百分比会相对这个
+ *   **shrink-to-fit 的 96px 包装层**解析 ⇒ 55% = 52.8px，触发器把
+ *   「简体中文」裁成「简」、「智能断句…」裁成「智能...」。
+ *   正确口径：55% 上限挂在行级包装层上，内层 compact select 取消百分比上限。
+ */
+.settings-v2-general-row > :has(> .settings-v2-select.is-compact) {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 55%;
+  margin-inline-end: -8px;
+}
+.settings-v2-general-row > :has(> .settings-v2-select.is-compact) > .settings-v2-select.is-compact {
+  max-width: none;
+  margin-inline-end: 0;
+}
 
 /*
  * 行内文本输入框（快捷键录制、导出文件名等）：**不占满行**。
@@ -869,6 +887,12 @@ body.settings-v2-body .settings-v2-webpage-page-content > .settings-v2-section {
   width: auto;
   max-width: 55%;
 }
+/* 网页阅读卡行（如「译文换行设置」）：左列说明较长时，flex-shrink:1 会把
+   compact 下拉从 96px 压到 93px，`.settings-v2-select-label` 需要 56px 只得到
+   53px ⇒ 被 ellipsis 裁成「智能...」。compact 下拉按内容定宽不参与收缩。 */
+body.settings-v2-body .settings-v2-webpage-row > .settings-v2-select.is-compact {
+  flex: 0 0 auto;
+}
 .settings-v2-select.is-compact .settings-v2-select-trigger {
   justify-content: flex-end;
   min-height: 32px;
@@ -892,10 +916,18 @@ body.settings-v2-body .settings-v2-webpage-page-content > .settings-v2-section {
 .settings-v2-select-options {
   position: absolute;
   z-index: 20;
-  top: calc(100% + 4px);
+  /* 原版 `options_v2.js` 注入的 `.imt-dropdown.settings-v2-select-options`：
+     正常展开 `top: calc(100% + 0px)`（紧贴触发按钮底边，无 4px 缝）；外层容器
+     `padding: 12px 8px`、`box-sizing: border-box`，max-width 360。我方把外层
+     wrapper 与内层 `ul` 合并为单个 `<ul>` 面板，故在这里还原相同的盒模型。 */
+  top: calc(100% + 0px);
   right: 0;
+  min-width: 160px;
+  max-width: min(360px, calc(100vw - 12px));
   margin: 0;
-  padding: 4px 0;
+  padding: 12px 8px;
+  box-sizing: border-box;
+  overflow-y: auto;
   list-style: none;
   color: var(--settings-text);
   background: var(--settings-surface);
@@ -907,12 +939,98 @@ body.settings-v2-body .settings-v2-webpage-page-content > .settings-v2-section {
   width: max-content;
   max-width: min(360px, calc(100vw - 12px));
 }
-.settings-v2-select-options li[role='option'] {
+/* 原版 `options-v2.css`：界面语言下拉固定 360px 宽。 */
+[data-settings-target='general.interface-language']
+  .imt-dropdown.settings-v2-select-options.is-desktop {
+  width: 360px;
+}
+
+/* 语言下拉（language-picker 的 settings-v2 变体）：面板是 `div.imt-dropdown`
+   （内含搜索框 + 列表），与 settings-select 的 `ul` 面板形态不同。
+   取证：原版 1.36.5 options-v2.css 的 `.imt-dropdown.settings-v2-select-options` 组合规则
+   + 真机 dump：面板 `imt-dropdown settings-v2-select-options is-desktop`，
+   `padding: 12px 8px`、`min-width: min(max(100%, 160px), 360px)`，列表自身 `overflow-y:auto`。 */
+.imt-dropdown.settings-v2-select-options {
+  display: flex;
+  align-items: stretch;
+  padding: 12px 8px;
+  overflow-y: hidden;
+  min-width: min(max(100%, 160px), 360px);
+}
+.imt-dropdown.settings-v2-select-options > .imt-search-box {
+  flex: 0 0 auto;
+  margin-bottom: 8px;
+}
+.imt-dropdown.settings-v2-select-options > ul {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 550px;
+  overflow-y: auto;
+}
+.imt-dropdown.settings-v2-select-options li {
+  margin: 2px 0;
+  padding: 6px 8px;
+}
+.imt-dropdown.settings-v2-select-options li[role='option'] {
   min-height: 40px;
   padding: 8px 12px;
   box-sizing: border-box;
-  cursor: pointer;
+}
+.settings-v2-select-trigger .arrow-down {
+  margin-left: 0;
+}
+.settings-v2-select-options li[role='option'] {
+  /* 2026-12-15：翻译服务下拉与 popup 同风格 —— 选项行 = 图标 + 文案。 */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin: 2px 0;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 21px;
+  color: var(--settings-text);
+  text-align: start;
+  list-style: none;
+  border-radius: 8px;
   white-space: nowrap;
+  cursor: pointer;
+}
+/* 原版 `qa`：键盘焦点落点不画默认 outline（选中/悬停高亮由背景色承担）。 */
+.settings-v2-select-options li[role='option']:focus,
+.settings-v2-select-options li[role='option']:focus-visible {
+  outline: none;
+}
+.settings-v2-select-options li[role='option'] > .settings-v2-select-label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* 分组标题（与 popup 的「免费服务 / 大模型」段头同款）。 */
+.settings-v2-select-options .settings-v2-select-group {
+  padding: 8px 12px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--settings-muted);
+  list-style: none;
+  cursor: default;
+  user-select: none;
+}
+
+/* 服务图标：与触发器/选项保持同一尺寸（24×24，见 common.css）。 */
+.settings-v2-select-options li[role='option'] .settings-v2-select-icon > svg {
+  display: block;
+  flex: 0 0 auto;
 }
 .settings-v2-select-options li[role='option'][aria-selected='true']:not([aria-disabled='true']) {
   color: var(--settings-text);
@@ -1319,6 +1437,14 @@ body.settings-v2-body .svc-list {
   border: 0;
   background-color: transparent;
 }
+/* 2026-12-15：场景分配的下拉改成自绘（popup 风格）后，**根节点**也要填满该列
+   —— 原生 select 原本是 `max-width:100%`，而 compact 默认 `max-width:55%`
+   （`options-v2.css`）会把「微软翻译」截成「微软…」。 */
+.settings-v2-scene-service-row .settings-v2-select.is-compact {
+  justify-self: end;
+  min-width: 0;
+  max-width: 100%;
+}
 .settings-v2-scene-service-row .settings-v2-service-select:hover {
   background-color: var(--settings-hover);
 }
@@ -1482,11 +1608,12 @@ body.settings-v2-body .svc-list {
   white-space: nowrap;
 }
 .settings-v2-service-latency {
-  overflow: hidden;
+  /* 2026-12-16：测速提示统一为「你好世界 {时延} ms」并就近显示在行内，
+     列宽保持 110px ⇒ 允许换行完整显示，不再单行省略。 */
   color: var(--settings-muted);
   font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 .settings-v2-service-latency[data-state='success'] {
   color: var(--settings-success);
@@ -2337,12 +2464,19 @@ body.settings-v2-body .settings-v2-rules-page {
   gap: 32px;
   padding-bottom: 32px;
 }
+/* 2026-12-16：我方规则页多一层 legacy `section.settings-v2-contents` 包装，
+   原版是 rules-page 直接包 section ⇒ 把 gap 也作用到该包装层（否则 9 段之间无 32px 间距）。 */
+body.settings-v2-body .settings-v2-rules-page > .settings-v2-contents {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
 /* ⚠️ 2026-12-05（F-188）：**不能用 `>`**。我方规则页多一层 legacy 包装：
  *   `div.settings-v2-rules-page > section.settings-v2-contents > section.settings-v2-section`
  * 原版是 `div.settings-v2-rules-page > section.settings-v2-section`（无中间层）。
  * 用 `>` 会命中 0 个 ⇒ 分区仍吃通用 `padding:0 0 24px; margin-bottom:24px`（+48）。
  * 改用后代选择器（并显式排除内层已有的 section，避免误伤）。 */
-body.settings-v2-body #rules .settings-v2-section {
+body.settings-v2-body #mt-rules .settings-v2-section {
   padding: 0;
   margin: 0;
   border: 0;
@@ -2355,7 +2489,7 @@ body.settings-v2-body #rules .settings-v2-section {
    原版所有规则分区都用 flex header（`options-v2.css` 的
    `.settings-v2-rules-heading{display:flex;flex-direction:column;gap:4px}`）。
    ⇒ 扩到整页所有规则分区的 header。 */
-body.settings-v2-body #rules .settings-v2-section > header,
+body.settings-v2-body #mt-rules .settings-v2-section > header,
 body.settings-v2-body .settings-v2-rules-block > header {
   display: flex;
   flex-direction: column;
@@ -2369,7 +2503,7 @@ body.settings-v2-body .settings-v2-rules-block > header {
    （不像 block 里会被 margin-collapse 吃掉）⇒ header 多 12（61 而非 49）。
    原版 `.settings-v2-rules-heading h2 { margin: 0 }`。
    ⇒ 选择器同样要覆盖 `.settings-v2-rules-page` 下的所有 section header。 */
-body.settings-v2-body #rules .settings-v2-section > header h2,
+body.settings-v2-body #mt-rules .settings-v2-section > header h2,
 body.settings-v2-body .settings-v2-rules-block > header h2 {
   margin: 0;
   color: var(--settings-text);
@@ -2377,7 +2511,7 @@ body.settings-v2-body .settings-v2-rules-block > header h2 {
   font-weight: 700;
   line-height: 27px;
 }
-body.settings-v2-body #rules .settings-v2-section > header p,
+body.settings-v2-body #mt-rules .settings-v2-section > header p,
 body.settings-v2-body .settings-v2-rules-block > header p {
   margin: 0;
   color: var(--settings-muted);
@@ -2495,6 +2629,7 @@ body.settings-v2-body .settings-v2-rule-tabs {
 body.settings-v2-body .settings-v2-rule-tabs button {
   height: 30px;
   padding: 4px 12px;
+  box-sizing: border-box;
   color: var(--settings-text);
   font: inherit;
   font-size: 14px;
@@ -2509,30 +2644,29 @@ body.settings-v2-body .settings-v2-rule-tabs button.is-active {
   border-color: var(--settings-control-border);
   background: var(--settings-surface);
 }
-body.settings-v2-body .settings-v2-rule-tabs button {
-  padding: 6px 12px;
-  color: var(--settings-muted);
-  font: inherit;
-  font-size: 13px;
-  background: none;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  cursor: pointer;
-}
-body.settings-v2-body .settings-v2-rule-tabs button.is-active {
-  color: var(--settings-text);
-  border-color: var(--settings-control-border);
-  background: var(--settings-surface-muted);
-}
 body.settings-v2-body .settings-v2-rules-toolbar-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
 }
 body.settings-v2-body .settings-v2-rules-toolbar-actions input[type='search'] {
-  min-width: 200px;
+  width: 178px;
+  height: 40px;
+  padding: 9px 16px;
+  box-sizing: border-box;
+  color: var(--settings-text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+}
+body.settings-v2-body .settings-v2-table-value .settings-v2-rule-input {
+  width: 100%;
+  min-width: 0;
   height: 32px;
-  padding: 4px 10px;
+  padding: 4px 8px;
   box-sizing: border-box;
   color: var(--settings-text);
   font: inherit;
@@ -2638,9 +2772,10 @@ body.settings-v2-body .settings-v2-rules-migration span {
    ```
    ========================================================================== */
 body.settings-v2-body .settings-v2-webpage-style-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
+  /* 原版 `options-v2-webpage.css:134`：块级容器 + 16px 圆角
+     （`options-v2.css:1563` 的 `.settings-v2-style-preview-card` 圆角 8 是基础态，
+     webpage 规则后加载覆盖为 16）。此前我方加 flex 且被 8px 规则覆盖。 */
+  display: block;
   padding: 16px;
   border: 1px solid var(--settings-border);
   border-radius: 16px;
@@ -2672,14 +2807,38 @@ body.settings-v2-body .settings-v2-webpage-style-heading small {
   font-size: 12px;
   line-height: 18px;
 }
+/* 原版 `options-v2-webpage.css`（desktop media）：标题区下拉是**透明无描边**
+   的 `tn` 基础形态（未传 compact），触发器 `min-height:21px; padding:0`，
+   根据文案 fit-content（实测 80×21）。 */
 body.settings-v2-body .settings-v2-webpage-style-heading > .field {
   flex: 0 0 auto;
   width: fit-content;
   min-width: 0;
 }
-body.settings-v2-body .settings-v2-webpage-style-heading > .field > .settings-v2-select {
+body.settings-v2-body .settings-v2-webpage-style-heading > .field > .settings-v2-select,
+body.settings-v2-body .settings-v2-webpage-style-heading > .settings-v2-select {
+  flex: 0 0 auto;
   width: fit-content;
-  min-width: 160px;
+  min-width: 0;
+}
+body.settings-v2-body
+  .settings-v2-webpage-style-heading
+  > .field
+  > .settings-v2-select
+  .settings-v2-select-trigger,
+body.settings-v2-body
+  .settings-v2-webpage-style-heading
+  > .settings-v2-select
+  .settings-v2-select-trigger {
+  width: fit-content;
+  min-height: 21px;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0;
+  font-size: 14px;
+  line-height: 21px;
+  border: 0;
+  background-color: transparent;
 }
 /* 原版 `options-v2-webpage.css:681`：
    `.settings-v2-theme-preview-frame { display:block; width:100%;
@@ -2689,6 +2848,9 @@ body.settings-v2-body .settings-v2-webpage-style-heading > .field > .settings-v2
 body.settings-v2-body .settings-v2-theme-preview-frame {
   display: block;
   width: 100%;
+  /* 原版 iframe `min-height:191`（`options-v2-webpage.css:681`），内部文档
+     body padding 16 + dots 6 + 两个 p（24 上边距 + 63/58 高）+ padding 16
+     ⇒ 内容自然撑到 **207**（真机实测），无需硬编码高度。 */
   min-height: 191px;
   border: 0;
   background: transparent;
@@ -2715,37 +2877,65 @@ body.settings-v2-body .settings-v2-style-preview-card {
   border-radius: 8px;
   background: var(--settings-surface);
 }
+/* 原版 `options-v2-webpage.css` 后加载覆盖：webpage 卡 16px 圆角、预览区 8 8 0 0。 */
+body.settings-v2-body .settings-v2-webpage-style-card.settings-v2-style-preview-card {
+  border-radius: 16px;
+}
 body.settings-v2-body
   .settings-v2-style-preview-card.has-header
   .settings-v2-style-preview-card-preview {
   border-radius: 0;
 }
+body.settings-v2-body
+  .settings-v2-webpage-style-card.has-header
+  .settings-v2-webpage-style-preview {
+  border-radius: 8px 8px 0 0;
+}
 /* 预览内容本身：原版是 iframe（`.settings-v2-theme-preview-frame`，
    min-height 191 / 实测高 207、圆角 12px 12px 0 0、阴影 0 3px 12px rgba(0,0,0,.08)），
    `options-v2-webpage.css:222`。我们的预览是一段文字 ⇒ 用同样式做替身。 */
+/* 原版预览是 iframe（`.settings-v2-theme-preview-frame`，620×207、圆角 12px 12px 0 0、
+   阴影 0 3px 12px rgba(0,0,0,.08)）。我方用 div 替身，内部文档体按 v1.36.5 iframe
+   `contentDocument` 真机 dump 复刻：body 16px 44px padding / 14px 1.5 字体 / 24px 段距 /
+   `.preview-dots` 三个 6px 圆点。解析后内容自然高 207，卡片/区高与原版一致。 */
 body.settings-v2-body .settings-v2-webpage-style-preview .theme-preview {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  /* ⚠️ F-146：原版预览是 `iframe.settings-v2-theme-preview-frame`，
-     外层 `.settings-v2-webpage-style-preview` 给 `padding:32px 38px 0`
-     （`:213`），iframe 自身 620x191 且 **padding 为 0**。
-     我方曾在中间层 `.theme-preview` 上再写 `padding:24px 28px;
-     min-height:207px` ⇒ 高 207 而非 191、宽 620→564。
-     改为与原版一致的 191 / padding 0（外层已负责留白）。 */
+  box-sizing: border-box;
+  display: block;
   min-height: 191px;
   margin: 0;
-  padding: 0;
+  /* 原版 body `padding: 16px 44px`（iframe 自身 padding 0，外层 preview 已有 32/38 留白）。 */
+  padding: 16px 44px;
+  height: auto;
+  overflow: visible;
   border: 0;
   border-radius: 12px 12px 0 0;
   background: var(--settings-surface);
   box-shadow: 0 3px 12px rgb(0 0 0 / 8%);
+  color: var(--settings-text);
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
 }
-body.settings-v2-body .settings-v2-webpage-style-preview .theme-preview-source,
-body.settings-v2-body .settings-v2-webpage-style-preview .theme-preview-text {
-  flex: none;
-  width: 100%;
+body.settings-v2-body .settings-v2-webpage-style-preview .theme-preview .preview-dots {
+  height: 6px;
+  line-height: 0;
+}
+body.settings-v2-body .settings-v2-webpage-style-preview .theme-preview p {
+  margin: 24px 0 0;
+  /* 压过 common.css 旧 `.theme-preview-source`（12px/1.6）与 `.theme-preview-text`
+     （14px/1.6）的直接规则，统一为原版 iframe body 的 14px/1.5（21px）。 */
+  color: var(--settings-text);
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+body.settings-v2-body .settings-v2-webpage-style-preview .theme-preview .preview-dots i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: #333333;
 }
 body.settings-v2-body .settings-v2-webpage-style-actions {
   /* 原版 `.settings-v2-style-preview-card-actions`
@@ -3415,10 +3605,10 @@ body.settings-v2-body .settings-v2-translation-style-option-heading strong {
   font-weight: 500;
   line-height: 21px;
 }
-body.settings-v2-body .settings-v2-theme-preview-frame {
+/* 「更多译文样式」抽屉内的小预览（`#p-theme-all-details` 限定，避免压到主预览）。 */
+body.settings-v2-body #p-theme-all-details .settings-v2-theme-preview-frame {
   /* 原版 `options-v2.css:681`：`width:100%; min-height:60px; border:0;
-     background:transparent`，实测每项 544×81（heading 21 + 预览 60）。
-     这里保留 60px 高度预算、去掉额外 padding（原版 iframe 内部自带 padding）。 */
+     background:transparent`，实测每项 544×81（heading 21 + 预览 60）。 */
   display: block;
   width: 100%;
   min-height: 60px;
@@ -3963,6 +4153,7 @@ body.settings-v2-body
   font-size: 14px;
   font-weight: 500;
   line-height: 21px;
+  white-space: normal;
   border: 0;
   background: transparent;
 }
@@ -4034,12 +4225,12 @@ body.settings-v2-body .settings-v2-shortcut-browser-link {
   margin: 0;
   height: 22px;
   min-height: 0;
-  color: var(--settings-text);
+  color: #ea4c89;
   font: inherit;
   font-size: 12px;
   line-height: 20px;
   vertical-align: baseline;
-  white-space: nowrap;
+  white-space: normal;
   background: transparent;
   border: 1px solid transparent;
   cursor: pointer;
@@ -4192,13 +4383,16 @@ body.settings-v2-body .settings-v2-about-brand-name {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 24px;
+  /* 2026-12-16：logo 改用 64×64 的 icons/64.png（用户要求）⇒ 行高不能再写死 24，
+     否则 64px 图标会溢出并压住下面的版本信息。 */
+  height: auto;
+  min-height: 64px;
 }
 body.settings-v2-body .settings-v2-about-logo {
   display: block;
-  flex: 0 0 24px;
-  width: 24px;
-  height: 24px;
+  flex: 0 0 64px;
+  width: 64px;
+  height: 64px;
 }
 body.settings-v2-body .settings-v2-about-brand-card h1 {
   margin: 0;
@@ -4566,6 +4760,53 @@ body.settings-v2-body .settings-v2-shortcut-row > :first-child {
   max-width: 500px;
   flex: 1;
 }
+/* 「指定翻译服务」段的「添加」按钮（原版 header action；尺寸走 `.settings-v2-action--regular`） */
+body.settings-v2-body .settings-v2-shortcut-add-button {
+  flex: 0 0 auto;
+  align-self: flex-end;
+}
+/* 「指定翻译服务」段（原版 `options-v2.css:1422-1428`） */
+body.settings-v2-body .settings-v2-shortcut-service-card > p {
+  margin: 0;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+body.settings-v2-body .settings-v2-shortcut-service-select {
+  width: min(360px, calc(100% - 164px));
+  flex: 0 1 auto;
+}
+body.settings-v2-body .settings-v2-shortcut-service-select .settings-v2-select-trigger {
+  width: fit-content;
+  max-width: 100%;
+  min-height: 40px;
+  justify-content: flex-start;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+}
+body.settings-v2-body
+  .settings-v2-shortcut-service-select
+  .settings-v2-select-trigger:hover:not(:disabled) {
+  background: var(--settings-hover);
+}
+body.settings-v2-body .settings-v2-shortcut-service-select .settings-v2-select-icon {
+  display: inline-flex;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+body.settings-v2-body .settings-v2-shortcut-service-select .settings-v2-select-icon img {
+  display: block;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+body.settings-v2-body .settings-v2-shortcut-service-select .settings-v2-select-arrow {
+  margin-left: 8px;
+}
 body.settings-v2-body .settings-v2-shortcut-row h3,
 body.settings-v2-body .settings-v2-shortcut-copy strong {
   display: block;
@@ -4617,11 +4858,28 @@ body.settings-v2-body .settings-v2-shortcut-native-value {
   border-radius: 8px;
   background: var(--settings-button-surface);
 }
-body.settings-v2-body .settings-v2-shortcuts-page .shortcut-recorder__input {
-  display: block;
+/* 原版录制器（`options-v2.css:874-878`）：
+ * `.shortcut-recorder` 是定宽 140×40 的 inline-grid，输入框与清空按钮叠在同一格
+ * （`grid-area: 1 / 1`），清空按钮靠右居中（28×28、右移 5px）。 */
+body.settings-v2-body .settings-v2-shortcuts-page .shortcut-recorder {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
   width: 140px;
   height: 40px;
-  margin: 0;
+  vertical-align: middle;
+}
+body.settings-v2-body .settings-v2-shortcuts-page .shortcut-recorder__input {
+  display: block;
+  grid-area: 1 / 1;
+  /* 原版 input computed：align-items/justify-content 都是 normal（通用
+     `.settings-v2-shortcut-row input { display:flex; align-items:center;
+     justify-content:center }` 只该作用于旧式输入框，录制器不需要）。 */
+  align-items: normal;
+  justify-content: normal;
+  width: 100% !important;
+  height: 40px;
+  margin: 0 !important;
   padding: 0 38px 0 16px;
   box-sizing: border-box;
   overflow: hidden;
@@ -4638,6 +4896,55 @@ body.settings-v2-body .settings-v2-shortcuts-page .shortcut-recorder__input {
   background: var(--settings-button-surface);
   cursor: pointer;
 }
+body.settings-v2-body .settings-v2-shortcuts-page .shortcut-recorder__input:hover:not(:disabled) {
+  background: var(--settings-hover);
+}
+body.settings-v2-body .settings-v2-shortcuts-page .shortcut-recorder__input:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+body.settings-v2-body .settings-v2-shortcuts-page .shortcut-recorder__input:focus {
+  box-shadow: none;
+}
+body.settings-v2-body .settings-v2-shortcuts-page .shortcut-recorder__clear {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-area: 1 / 1;
+  place-self: center end;
+  width: 28px;
+  height: 28px;
+  /* 原版 computed：min-height:auto / font-weight:400 / gap:normal /
+     justify-content:normal / white-space:normal / opacity:1（`.shortcut-recorder__clear`
+     自身只声明 line-height:0 / border:0 / radius:7 / background:transparent）。
+     这些值会被 common.css 的全局 `button`（min-height:34 / font-weight:500 /
+     gap:6 / justify-content:center / white-space:nowrap）和 `button:disabled`
+     （opacity:.5）污染 ⇒ 逐项还原。 */
+  min-height: auto;
+  gap: normal;
+  justify-content: normal;
+  margin: 0 5px 0 0 !important;
+  padding: 0;
+  color: var(--settings-muted);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 0;
+  white-space: normal;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  opacity: 1;
+  cursor: pointer;
+  place-items: center;
+}
+body.settings-v2-body .settings-v2-shortcuts-page .shortcut-recorder__clear svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+body.settings-v2-body .settings-v2-shortcuts-page .shortcut-recorder__clear:disabled {
+  visibility: hidden;
+}
 
 /* F-149：快捷键页容器与分区排版（原版 `options-v2.css:1404-1405`）
  *   `.settings-v2-shortcuts-page`          flex; column; gap:32; padding-bottom:32
@@ -4645,7 +4952,11 @@ body.settings-v2-body .settings-v2-shortcuts-page .shortcut-recorder__input {
  *                                          flex; column; gap:12; padding:0; margin:0; border:0
  * 缺后者时 section 继承 `.settings-v2-section` 的 padding/margin ⇒ 每段多 12px
  * （实测我方 489 vs 原版 477）。 */
-body.settings-v2-body .settings-v2-shortcuts-page {
+/* ⚠️ 2026-12-17：特异性必须压过 `:1098` 的
+   `body.settings-v2-body .settings-v2-panel[data-section] { display: block }`
+   —— 否则 display:flex / gap:32 / padding-bottom:32 全被覆盖（真机实测：
+   修复前 section 间距 0、底部无 32px 留白、状态行 margin 直接贴住末段）。 */
+body.settings-v2-body .settings-v2-panel.settings-v2-shortcuts-page[data-section] {
   display: flex;
   flex-direction: column;
   gap: 32px;
@@ -4729,12 +5040,77 @@ body.settings-v2-body .settings-v2-hover-trigger-select {
   font-size: 14px;
 }
 body.settings-v2-body .settings-v2-hover-trigger-select select,
-body.settings-v2-body .settings-v2-hover-trigger-select > .settings-v2-select,
-body.settings-v2-body .settings-v2-hover-custom-trigger input {
+body.settings-v2-body .settings-v2-hover-trigger-select > .settings-v2-select {
   width: min(250px, 50%);
   min-width: 0;
   box-sizing: border-box;
   min-height: 34px;
+}
+/* 原版 `options-v2.css:961-968`：自定义快捷键块（label 行 / 分隔线 / 40px 输入框） */
+body.settings-v2-body .settings-v2-hover-custom-trigger label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--settings-text);
+  font-size: 14px;
+}
+body.settings-v2-body .settings-v2-hover-custom-trigger {
+  padding-top: 16px;
+  border-top: 1px solid var(--settings-border);
+}
+body.settings-v2-body .settings-v2-hover-custom-trigger input {
+  width: min(250px, 50%);
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  color: var(--settings-text);
+  font: inherit;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+}
+body.settings-v2-body .settings-v2-hover-custom-trigger p {
+  margin: 8px 0 0;
+}
+/* 原版 `options-v2.css:963-964` + `:1521-1522`：延迟数字控件（96px 输入 + ms 单位） */
+body.settings-v2-body .settings-v2-hover-number-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  width: calc(var(--settings-number-input-width) + 8px + 3ch);
+  max-width: 100%;
+}
+body.settings-v2-body .settings-v2-hover-number-control em {
+  color: var(--settings-error);
+  font-size: 12px;
+  font-style: normal;
+  text-align: right;
+}
+body.settings-v2-body .settings-v2-number-input-control {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 100%;
+  margin-left: auto;
+  color: var(--settings-muted);
+}
+body.settings-v2-body .settings-v2-number-input-control > input {
+  flex: 0 1 var(--settings-number-input-width);
+  width: var(--settings-number-input-width);
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 34px;
+  padding: 7px 11px;
+  color: var(--settings-text);
+  font: inherit;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
 }
 body.settings-v2-body .settings-v2-hover-summary {
   /* 原版 `options-v2.css:970`：`padding:16px 16px 16px 32px;
@@ -4936,6 +5312,11 @@ body.settings-v2-body .settings-v2-selection-setting-row > .settings-v2-select {
 body.settings-v2-body .settings-v2-selection-mode-details > [hidden] {
   display: none !important;
 }
+/* direct 模式：原版不渲染 details 容器（`entry.js:126393/126462`），
+   `.has-details` 也会移除；否则 flex 的空容器仍占 padding+边框（多 37px）。 */
+body.settings-v2-body .settings-v2-selection-mode-details[hidden] {
+  display: none !important;
+}
 
 /* F-151 续：原版 setting-row 里是 compact 自绘 select（`min-height:29; padding:4px 8px`，
  * `options-v2.css:912`）⇒ 行高 29。我方的原生 select 默认 37 ⇒ 两行各多 8。 */
@@ -4988,7 +5369,8 @@ body.settings-v2-body
      form-row  { flex; center; space-between; gap:20; min-height:40 }
      form-copy { flex:1; column; gap:2; max-width:500 }
    ========================================================================== */
-body.settings-v2-body .settings-v2-import-export-page {
+body.settings-v2-body .settings-v2-import-export-page,
+body.settings-v2-body .settings-v2-panel.settings-v2-import-export-page {
   display: flex;
   flex-direction: column;
   gap: 32px;
@@ -5107,14 +5489,81 @@ body.settings-v2-body .settings-v2-import-export-note {
 body.settings-v2-body .settings-v2-import-export-page [hidden] {
   display: none !important;
 }
-body.settings-v2-body .settings-v2-import-export-preview {
-  margin: 0;
-  max-height: 60vh;
+/* 原版 `options-v2.css:1444-1462`（导入/导出抽屉与预览 pre） */
+body.settings-v2-body .settings-v2-import-export-drawer-body {
+  gap: 24px;
+}
+body.settings-v2-body .settings-v2-import-export-card pre,
+body.settings-v2-body .settings-v2-import-export-history-drawer pre {
+  max-height: 280px;
+  margin: 12px 0 0;
+  padding: 12px;
   overflow: auto;
-  font-size: 12px;
-  line-height: 18px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  color: var(--settings-secondary);
+  font:
+    12px/1.5 ui-monospace,
+    monospace;
+  border: 1px solid var(--settings-border);
+  border-radius: 8px;
+  background: var(--settings-surface-muted);
+}
+body.settings-v2-body .settings-v2-import-export-history-drawer .settings-v2-drawer-mask {
+  background: rgb(0 0 0 / 30%);
+}
+body.settings-v2-body .settings-v2-import-export-history-drawer .settings-v2-drawer-panel {
+  width: min(800px, 100vw);
+}
+body.settings-v2-body .settings-v2-import-export-preview-drawer .settings-v2-drawer-body > pre {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  box-sizing: border-box;
+}
+body.settings-v2-body .settings-v2-import-export-history-drawer-body {
+  gap: 16px;
+}
+body.settings-v2-body .settings-v2-import-export-history-intro,
+body.settings-v2-body .settings-v2-import-export-history-empty {
+  margin: 0;
+  color: var(--settings-muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+body.settings-v2-body .settings-v2-import-export-history {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+body.settings-v2-body .settings-v2-import-export-history li {
+  padding: 16px;
+  border: 1px solid var(--settings-border);
+  border-radius: 16px;
+}
+body.settings-v2-body .settings-v2-import-export-history li > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+body.settings-v2-body .settings-v2-import-export-history li > div > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+body.settings-v2-body .settings-v2-import-export-history button.is-link {
+  text-align: left;
+}
+body.settings-v2-body .settings-v2-import-export-history li small {
+  display: block;
+  margin-top: 4px;
+  color: var(--settings-muted);
+  font-size: 12px;
+  line-height: 18px;
 }
 
 /* 状态行（原版 `options-v2.css:795-796`）：
@@ -5133,6 +5582,17 @@ body.settings-v2-body .settings-v2-status[data-state='error'] {
 }
 body.settings-v2-body .settings-v2-status[hidden] {
   display: none !important;
+}
+/* 原版快捷键页的状态行：空态也保留（`panel > p.settings-v2-status` 占 20px），
+   与「基本设置」页 `.settings-v2-general-page > .settings-v2-status:empty{display:none}` 不同。
+   v1.36.5 原版该 `<p>` 未声明 font-size/line-height，继承 body 的 14px/21px
+   （真机 dump：14px/21px；我方全局 `.settings-v2-status` 是 12px/18px ⇒ 此处还原）。 */
+body.settings-v2-body .settings-v2-shortcuts-page > .settings-v2-status {
+  font-size: 14px;
+  line-height: 21px;
+}
+body.settings-v2-body .settings-v2-shortcuts-page > .settings-v2-status:empty {
+  display: block;
 }
 
 /* ── 远端目录（AI 专家 / 术语库，v0.0.149）─────────────────────────────────
@@ -5487,8 +5947,10 @@ body.settings-v2-body .settings-v2-table-row {
   border-top: 1px solid var(--settings-border);
 }
 body.settings-v2-body .settings-v2-table-row .settings-v2-table-value {
+  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 /* `settings-v2-table-content` 在原版有两条（后者覆盖）：`display:contents` →
  * `display:flex; flex-direction:column; gap:4px`（再被 `gap:8px` 覆盖）。
@@ -5499,11 +5961,7 @@ body.settings-v2-body .settings-v2-table-row .settings-v2-table-value {
  * 两列会上下叠（content 高 50 而非 21），整行 75 而非原版 65。
  * ⇒ 用默认的 `row` 方向。 */
 body.settings-v2-body .settings-v2-table-row .settings-v2-table-content {
-  display: flex;
-  flex-direction: row;
-  gap: 8px;
-  min-width: 0;
-  flex: 1;
+  display: contents;
 }
 body.settings-v2-body .settings-v2-table-row .settings-v2-table-actions {
   display: flex;
@@ -5926,6 +6384,9 @@ body.settings-v2-body
   font-style: normal;
   line-height: 16px;
   text-align: center;
+}
+/* 原版：只有 RTL 方向才需要把 › 镜像成 ‹ */
+:root[dir='rtl'] .settings-v2-rule-priority-card i {
   transform: scaleX(-1);
 }
 
@@ -6202,6 +6663,137 @@ body.settings-v2-body .settings-v2-catalog-switch input:disabled,
 body.settings-v2-body .settings-v2-catalog-result .settings-v2-switch-row input:disabled {
   cursor: not-allowed;
   opacity: 0.55;
+}
+
+/* 术语库详情 / 新建抽屉（`#term-editor`）：
+   身份段 → 名称 / 描述 → 网站规则 → 术语区（导入导出 + 搜索 + 表格 + 分页）。 */
+body.settings-v2-body .term-editor-body {
+  gap: 16px;
+}
+/* 原版把「删除术语库 / 保存」放在正文顶部右侧（header 只有标题 + 关闭）。 */
+body.settings-v2-body .settings-v2-terms-detail-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+body.settings-v2-body .term-editor-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+body.settings-v2-body .settings-v2-terms-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 4px;
+}
+body.settings-v2-body .settings-v2-terms-summary strong {
+  color: var(--settings-muted);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 22px;
+}
+body.settings-v2-body .settings-v2-terms-summary p {
+  margin: 0;
+  color: var(--settings-muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+body.settings-v2-body .term-editor-content h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+body.settings-v2-body .settings-v2-terms-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+body.settings-v2-body .settings-v2-terms-toolbar .settings-v2-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+body.settings-v2-body .settings-v2-terms-action-icon {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+body.settings-v2-body .settings-v2-catalog-glossary-search-input {
+  flex: 1 1 180px;
+  min-width: 140px;
+  height: 32px;
+  padding: 0 10px;
+  color: var(--settings-text);
+  font: inherit;
+  font-size: 13px;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-border);
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+body.settings-v2-body .settings-v2-catalog-glossary-search-result {
+  color: var(--settings-muted);
+  font-size: 12px;
+}
+body.settings-v2-body .settings-v2-terms-table-wrap {
+  overflow-x: auto;
+}
+body.settings-v2-body .term-editor-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+body.settings-v2-body .term-editor-table th,
+body.settings-v2-body .term-editor-table td {
+  padding: 8px 10px;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--settings-border);
+}
+body.settings-v2-body .term-editor-table th {
+  color: var(--settings-muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: var(--settings-surface-muted);
+}
+body.settings-v2-body .term-editor-table td.empty {
+  color: var(--settings-muted);
+  text-align: center;
+}
+body.settings-v2-body .term-editor-table input,
+body.settings-v2-body .term-editor-table select {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  color: var(--settings-text);
+  font: inherit;
+  font-size: 13px;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-border);
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+body.settings-v2-body .term-row-actions {
+  display: flex;
+  gap: 6px;
+  white-space: nowrap;
+}
+body.settings-v2-body .settings-v2-catalog-glossary-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  color: var(--settings-muted);
+  font-size: 13px;
 }
 
 /* `options-v2.css:679-680` —— 开关组（抽屉内收紧行间距）。 */
@@ -6836,6 +7428,21 @@ dialog.svc-editor .service-setting-footer {
   margin-left: auto;
 }
 
+/* 2026-12-16 用户要求：免费引擎的测速提示就近显示在「测速」按钮左侧 */
+dialog.svc-editor .service-setting-verify-status {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  max-width: 260px;
+  overflow-wrap: anywhere;
+  text-align: right;
+  align-self: center;
+}
+
+dialog.svc-editor .service-setting-verify-status:empty {
+  display: none;
+}
+
 dialog.svc-editor .service-setting-header-introduction {
   margin-top: 12px;
   color: var(--settings-muted);
@@ -6904,4 +7511,270 @@ dialog.svc-editor.settings-v2-drawer .settings-v2-drawer-close {
 
 dialog.svc-editor.settings-v2-drawer .settings-v2-drawer-body {
   padding: 0 32px 32px;
+}
+
+/*
+ * ⚠️ 2026-12-13（用户反馈 3）：`#term-editor` / `#svc-editor` 同时带
+ * `.svc-editor` 与 `.settings-v2-drawer`，而 `common.css` 的
+ * `dialog.svc-editor::backdrop`（55% 黑 + blur，特异性 (0,1,1)）压过
+ * `.settings-v2-drawer::backdrop`（(0,1,0)）⇒ 实际是「55% ::backdrop +
+ * 30% mask」≈ 69% 暗，比原版（只有 30% mask）暗太多。
+ * 原版抽屉的 `::backdrop` 是 `background: transparent`（`options-v2.css:459`）。
+ */
+dialog.svc-editor.settings-v2-drawer::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+
+/* 2026-12-16：规则页实际容器是 `div.settings-v2-panel.settings-v2-rules-page`，
+   中间 `section#rules.settings-v2-contents` 为 `display:contents`；
+   原版 rules-page 直接包 section 并用 flex gap:32px 控制段间距。
+   ⇒ 面板层恢复 flex column + gap，让 9 个分区之间保持与原版一致的 32px 间距。 */
+body.settings-v2-body .settings-v2-panel.settings-v2-rules-page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  padding-bottom: 32px;
+}
+body.settings-v2-body .settings-v2-panel.settings-v2-rules-page > .settings-v2-contents {
+  display: contents;
+}
+
+/* 2026-12-16：规则表语言下拉（原版 tn 自绘 + 可搜索）的搜索框 */
+body.settings-v2-body .settings-v2-select-search {
+  padding: 8px;
+  box-sizing: border-box;
+}
+body.settings-v2-body .settings-v2-select-search-input {
+  width: 100%;
+  height: 32px;
+  padding: 4px 10px;
+  box-sizing: border-box;
+  color: var(--settings-text);
+  font: inherit;
+  font-size: 13px;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+}
+
+/* 2026-12-16：规则页深度对账补齐（原版 options-v2.css 1392-1399 / 1515-1518） */
+body.settings-v2-body .settings-v2-rule-tabs button {
+  min-height: 30px;
+}
+body.settings-v2-body .settings-v2-rules-toolbar-actions {
+  margin-left: auto;
+}
+body.settings-v2-body .settings-v2-rule-priority-card > div {
+  font-size: 14px;
+}
+body.settings-v2-body .settings-v2-rule-badge {
+  width: fit-content;
+  padding: 5px 8px;
+  color: #111;
+  font-size: 14px;
+  line-height: 21px;
+  white-space: nowrap;
+  border-radius: 4px;
+}
+body.settings-v2-body .settings-v2-rule-badge.is-matches {
+  background: #e9f8ec;
+}
+body.settings-v2-body .settings-v2-rule-badge.is-excludeMatches {
+  background: #fdedf3;
+}
+body.settings-v2-body input.settings-v2-website-rules-checkbox {
+  accent-color: auto;
+}
+/* 原版「不使用插件的网址」走 settings-v2-form-section：header 为 block，h2 下边距 4px */
+body.settings-v2-body
+  #mt-rules
+  .settings-v2-section[data-settings-target='general.disabled-websites']
+  > header {
+  display: block;
+  gap: normal;
+}
+body.settings-v2-body
+  #mt-rules
+  .settings-v2-section[data-settings-target='general.disabled-websites']
+  > header
+  h2 {
+  margin: 0 0 4px;
+}
+body.settings-v2-body .settings-v2-rules-migration a > span:first-child {
+  margin-left: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* 2026-12-16：原版规则表行内编辑/下拉/按钮尺寸（options-v2.css:2008-2019） */
+body.settings-v2-body .settings-v2-table-row.is-editing .settings-v2-table-cell:first-child {
+  align-items: center;
+}
+body.settings-v2-body
+  .settings-v2-table-row.is-editing
+  .settings-v2-table-cell
+  > .settings-v2-website-rules-checkbox {
+  margin-top: 0;
+}
+body.settings-v2-body .settings-v2-table-value input:not([type='checkbox']),
+body.settings-v2-body .settings-v2-table-value textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  color: var(--settings-text);
+  font: inherit;
+  background: var(--settings-surface);
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+}
+body.settings-v2-body .settings-v2-table-value .settings-v2-select {
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+}
+body.settings-v2-body .settings-v2-table-value .settings-v2-select .settings-v2-select-trigger {
+  min-height: 40px;
+  justify-content: flex-start;
+}
+body.settings-v2-body .settings-v2-table-actions .settings-v2-action,
+body.settings-v2-body .settings-v2-table-operation .settings-v2-action {
+  min-width: 64px;
+  min-height: 40px;
+  padding: 8px 10px;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+/* 2026-12-16：原版 `.imt-search-box`（popup.js:4856-4880 / 5103-5131）——语言下拉搜索框 */
+body.settings-v2-body .imt-dropdown.settings-v2-select-options .imt-search-box {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 4px 8px;
+  margin-bottom: 8px;
+  box-sizing: border-box;
+  background-color: var(--settings-surface-muted);
+  border: 1px solid var(--settings-control-border);
+  border-radius: 8px;
+}
+body.settings-v2-body .imt-dropdown.settings-v2-select-options .imt-search-box input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  margin: 0;
+  box-sizing: border-box;
+  color: var(--settings-text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 24px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+body.settings-v2-body .imt-dropdown.settings-v2-select-options .imt-search-box input:focus {
+  border-color: transparent;
+  box-shadow: none;
+  outline: none;
+}
+body.settings-v2-body .imt-dropdown.settings-v2-select-options .imt-search-icon {
+  margin-right: 4px;
+}
+
+/* 2026-12-16：原版 options-v2.css:1896-1900 的全局焦点重置
+   （整页与下拉内 `:focus { outline:none }`；文本控件聚焦仅保持 control-border，不显示粉色 focus 环）。 */
+body.settings-v2-body
+  :is(
+    .settings-v2-shell,
+    .settings-v2-drawer,
+    .settings-v2-search-dialog,
+    .settings-v2-select-options,
+    .settings-v2-rules-page
+  )
+  :focus {
+  outline: none;
+}
+body.settings-v2-body .imt-dropdown.settings-v2-select-options li:focus-visible {
+  outline: none;
+}
+body.settings-v2-body
+  :is(
+    .settings-v2-shell,
+    .settings-v2-drawer,
+    .settings-v2-search-dialog,
+    .settings-v2-select-options,
+    .settings-v2-rules-page
+  )
+  :is(
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not(
+        [type='button']
+      ):not([type='submit']),
+    textarea
+  ):is(:focus, :focus-visible) {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--settings-control-border);
+}
+
+/* 设置页 toast（原版 v1.36.5 options-v2.html 加载 styles/notie.css；
+   options_v2.js 的 `Cre()` 用 `.notie-container.notie-textbox…` 渲染）。 */
+.notie-container {
+  position: fixed;
+  left: 0;
+  z-index: 2147483647;
+  width: 100%;
+  height: auto;
+  box-sizing: border-box;
+  text-align: center;
+  box-shadow: 0 0 5px 0 rgba(0, 0, 0, 0.5);
+  font-size: 16px;
+}
+.notie-background-success {
+  background-color: #57bf57;
+}
+.notie-background-warning {
+  background-color: #d6a14d;
+}
+.notie-background-error {
+  background-color: #e1715b;
+}
+.notie-background-info {
+  background-color: #4d82d6;
+}
+.notie-textbox {
+  padding: 20px;
+  color: #ffffff;
+}
+.notie-textbox-inner {
+  max-width: 900px;
+  margin: 0 auto;
+}
+.notie-alert {
+  cursor: pointer;
+}
+.settings-v2-select-badge {
+  display: block;
+  flex: 0 0 24px;
+  width: 24px;
+  height: auto;
+  object-fit: contain;
+}
+.settings-v2-select-options .settings-v2-select-badge {
+  margin-inline-start: 8px;
+}
+.settings-v2-select-badge-slot {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+.settings-v2-select-badge-slot[hidden] {
+  display: none !important;
+}
+.settings-v2-select-options .settings-v2-select-badge-slot {
+  margin-inline-start: 8px;
 }

@@ -132,7 +132,7 @@ try {
   console.log(
     'click translate:',
     await evalPopup(
-      `(() => { document.getElementById('translate').click(); return 'clicked'; })()`,
+      `(() => { document.getElementById('mt-translate-button').click(); return 'clicked'; })()`,
     ),
   )
   await sleep(6000)

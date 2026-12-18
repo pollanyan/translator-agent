@@ -188,7 +188,7 @@ try {
       widgetText: pick('.widget-icon-text'),
       footer: pick('.popup-footer'),
       footerText: pick('.footer-link span'),
-      footerIcon: pick('#open-options svg'),
+      footerIcon: pick('#mt-open-options svg'),
       footerCenter: pick('.footer-center'),
     }
   })

@@ -5,7 +5,10 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { interpolatePrompt } from '../../src/background/services/ai.ts'
-import { buildTermsPrompt } from '../../src/background/services/registry.ts'
+import {
+  appendArticleTermsPrompt,
+  buildTermsPrompt,
+} from '../../src/background/services/registry.ts'
 import { parseUserSettings } from '../../src/shared/schema/user-settings.ts'
 import { AI_SYSTEM_PROMPT } from '../../src/shared/schema/ai-common-settings.ts'
 
@@ -88,5 +91,99 @@ describe('buildTermsPrompt', () => {
       generalRule: { glossaries: [] },
     }).settings
     assert.equal(buildTermsPrompt(settings), '')
+  })
+
+  it('多术语库：只消费 active 库，并按 tl 过滤目标语言', () => {
+    const settings = parseUserSettings({
+      targetLanguage: 'zh-CN',
+      termLibraries: [
+        {
+          id: 'default',
+          author: 'self',
+          active: false,
+          glossaries: [{ k: 'Disabled', v: '不应出现' }],
+        },
+        {
+          id: 'twitter',
+          author: 'immersive',
+          active: true,
+          glossaries: [
+            { k: 'Elon Musk', v: '埃隆·马斯克', tl: 'zh-CN' },
+            { k: 'Elon Musk', v: '伊隆·馬斯克', tl: 'zh-TW' },
+            { k: 'GPU', v: '图形处理器' },
+          ],
+        },
+      ],
+    }).settings
+    const out = buildTermsPrompt(settings)
+    assert.match(out, /Elon Musk → 埃隆·马斯克/)
+    assert.doesNotMatch(out, /伊隆·馬斯克/, '非目标语言的译法应被过滤')
+    assert.match(out, /GPU → 图形处理器/, '无 tl 视为通用')
+    assert.doesNotMatch(out, /不应出现/, '未启用的库不参与提示词')
+  })
+
+  it('多术语库都存在但均未启用 ⇒ 返回空串（逐库 active 为唯一真源）', () => {
+    const settings = parseUserSettings({
+      enableMachineTranslateTerms: true,
+      termLibraries: [
+        { id: 'default', author: 'self', active: false, glossaries: [{ k: 'A', v: 'B' }] },
+      ],
+    }).settings
+    assert.equal(buildTermsPrompt(settings), '')
+  })
+})
+
+describe('buildTermsPrompt · 页面 URL 过滤（术语库 matches）', () => {
+  const build = (url: string) =>
+    buildTermsPrompt(
+      parseUserSettings({
+        termLibraries: [
+          {
+            id: 'example',
+            author: 'self',
+            active: true,
+            matches: ['*.example.com'],
+            glossaries: [{ k: 'Alpha', v: '阿尔法' }],
+          },
+          {
+            id: 'all',
+            author: 'self',
+            active: true,
+            matches: ['*'],
+            glossaries: [{ k: 'Beta', v: '贝塔' }],
+          },
+        ],
+      }).settings,
+      url,
+    )
+
+  it('只注入匹配当前页面的术语库', () => {
+    const out = build('https://a.example.com/p')
+    assert.match(out, /Alpha → 阿尔法/)
+    assert.match(out, /Beta → 贝塔/)
+  })
+
+  it('不匹配的库被跳过', () => {
+    const out = build('https://other.org/p')
+    assert.doesNotMatch(out, /Alpha → 阿尔法/)
+    assert.match(out, /Beta → 贝塔/)
+  })
+})
+
+describe('appendArticleTermsPrompt（智能提取术语）', () => {
+  it('无提取结果时原样返回', () => {
+    assert.equal(appendArticleTermsPrompt('base', []), 'base')
+    assert.equal(appendArticleTermsPrompt('base', undefined), 'base')
+  })
+
+  it('把提取结果追加为独立段落，并去重去空', () => {
+    const out = appendArticleTermsPrompt('base', [
+      { k: 'Transformer', v: '变换器' },
+      { k: 'Transformer', v: '转换器' },
+      { k: '', v: 'x' },
+    ])
+    assert.match(out, /^base\n\n## Article Terminology/)
+    assert.match(out, /Transformer → 转换器/)
+    assert.equal(out.match(/Transformer → /g)?.length, 1)
   })
 })

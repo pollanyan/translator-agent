@@ -1,6 +1,6 @@
 # 代码保真度接线报告
 
-> 生成：`node scripts/verify-code-parity.mjs` · 2026-12-13T05:34:03.703Z
+> 生成：`node scripts/verify-code-parity.mjs` · 2026-12-18T01:54:55.048Z
 > 纯诊断：列出「有没有真参考原版」的可执行证据，不替代人工判定。
 
 ## A. 原版代码读取、本项目源码完全没出现的字段
@@ -43,7 +43,7 @@
 
 ## B. schema 声明但源码零消费（本项目零消费 ≠ 原版死配置）
 
-声明 163 个字段，本项目零消费 **19** 个。
+声明 169 个字段，本项目零消费 **23** 个。
 
 > ⚠️ **「本项目零消费」不等于「原版死配置」**（F-043，2026-11-16）：
 > 「原版读取」列为 **是** 的字段是**真实缺口**（原版确实用，本项目没接）；
@@ -67,6 +67,8 @@
 | `enableDynamicIgnore` | 否 | 出厂死配置 |
 | `enableServerDetectLanguage` | **是** | 依赖后端（服务端语言检测） |
 | `floatEffectParagraphNum` | 否 | 出厂死配置 |
+| `isEnableGuideTips` | **是** | **真缺口（待处理）** |
+| `isEnableNotification` | 否 | 出厂死配置 |
 | `languageDetectMinTextCount` | 否 | 出厂死配置 |
 | `lineBreakRegexStr` | 否 | 出厂死配置 |
 | `longBuildDomLength` | 否 | 出厂死配置 |
@@ -76,11 +78,13 @@
 | `runtimePressureToast` | **是** | 零行为（出厂关闭，开启需原版特有压力监测） |
 | `settingsPageVariant` | **是** | 只有 modern 版（本项目无 floating 布局） |
 | `shadowRootSelectors` | 否 | 出厂死配置 |
+| `telemetry` | **是** | **真缺口（待处理）** |
+| `termsDomainWithSelf` | **是** | **真缺口（待处理）** |
 | `visibleDelay` | 否 | 出厂死配置 |
 
 ## C. 导出函数定义了但其它源码零调用（实现了没接线）
 
-导出函数 446 个；生产零调用 **0** 个，仅测试引用 **24** 个。
+导出函数 498 个；生产零调用 **0** 个，仅测试引用 **27** 个。
 
 （无）
 
@@ -92,10 +96,12 @@
 | `collapseWhitespace` | `src/shared/text.ts` | 6 |
 | `deriveCredentialName` | `src/shared/schema/custom-provider.ts` | 5 |
 | `findCommonAncestor` | `src/content/scanner.ts` | 6 |
+| `getSelectionButtonElement` | `src/content/selection/ui.ts` | 2 |
+| `getSelectionModalElement` | `src/content/selection/ui.ts` | 2 |
 | `hostnameOf` | `src/shared/url.ts` | 12 |
 | `isInjectableUrl` | `src/shared/url.ts` | 16 |
 | `isLoadingElement` | `src/content/loading.ts` | 5 |
-| `isRefusalResponse` | `src/background/services/registry.ts` | 7 |
+| `isMouseHoverEnabled` | `src/content/mouse-hover/index.ts` | 9 |
 | `isSameLang` | `src/shared/lang.ts` | 9 |
 | `isSameOrigin` | `src/shared/url.ts` | 11 |
 | `joinBySeparator` | `src/shared/text.ts` | 6 |
@@ -107,6 +113,7 @@
 | `replacePlaceholder` | `src/content/rich-text.ts` | 5 |
 | `resetFontCaches` | `src/shared/font-support.ts` | 2 |
 | `resolveLang` | `src/shared/lang.ts` | 16 |
+| `resolveSelectionService` | `src/content/selection/index.ts` | 8 |
 | `resolveTranslationModeForUrl` | `src/shared/site-url-pattern.ts` | 8 |
 | `serviceSupportsLanguage` | `src/shared/service-langs.ts` | 10 |
 | `setUiMessageOverride` | `src/ui/i18n.ts` | 6 |

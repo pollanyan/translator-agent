@@ -87,9 +87,10 @@ export const configGetPayloadSchema = z.object({
   url: z.string().optional(),
 })
 
-/** 配置写入。 */
+/** 配置写入。`replace: true` = 全量覆盖（导入配置，原版 `saveSettings(..., {replace:true})`）。 */
 export const configSetPayloadSchema = z.object({
   patch: z.record(z.string(), z.unknown()),
+  replace: z.boolean().optional(),
 })
 
 /**
@@ -162,6 +163,11 @@ export const translateWithServicePayloadSchema = z.object({
       summaryPrompt: z.string().optional(),
     })
     .optional(),
+  /**
+   * 智能提取术语（原版 `articleTerminology` 会话）：content 在翻译前用 AI
+   * 提取的本页术语，background 把它们并入 `{{terms_prompt}}`。
+   */
+  terms: z.array(z.object({ k: z.string(), v: z.string() })).optional(),
 })
 
 /**
@@ -197,6 +203,19 @@ export const translateSelectionPayloadSchema = z.object({
       userPrompt: z.string(),
     })
     .optional(),
+})
+
+/**
+ * 智能提取术语（原版 `articleTerminology`）。
+ *
+ * content 在首次翻译前把正文样本发给 background；background 仅在当前服务
+ * 是 AI 时调用模型，否则直接返回空列表（零网络请求）。
+ */
+export const termsExtractPayloadSchema = z.object({
+  text: z.string().min(1).max(12000),
+  from: z.string().default('auto'),
+  to: z.string().min(1),
+  service: z.string().min(1),
 })
 
 /**
@@ -402,9 +421,27 @@ export const messageSchema = z.discriminatedUnion('type', [
     type: z.literal('translate:selection'),
     payload: translateSelectionPayloadSchema,
   }),
+  z.object({
+    type: z.literal('terms:extract'),
+    payload: termsExtractPayloadSchema,
+  }),
   z.object({ type: z.literal('interactive:action'), payload: interactivePayloadSchema }),
   z.object({ type: z.literal('toggle:mode'), payload: toggleModePayloadSchema }),
   z.object({ type: z.literal('toggle:mask'), payload: toggleMaskPayloadSchema }),
+  // 内容脚本 keydown 命中的录制快捷键：原版 `Ijt()` 会发给
+  // `{type:"content", name:"main", topFrame:true, forwardToSubFrames:true}`
+  // ⇒ 主帧 + 所有子帧都要执行一次；由 background 统一广播给所有帧。
+  z.object({
+    type: z.literal('shortcut:recorded'),
+    payload: z
+      .object({
+        command: z.string().min(1).optional(),
+        serviceId: z.string().min(1).optional(),
+      })
+      .refine((value) => Boolean(value.command || value.serviceId), {
+        message: '需要 command 或 serviceId',
+      }),
+  }),
   z.object({ type: z.literal('rule:match'), payload: ruleMatchPayloadSchema }),
   z.object({ type: z.literal('provider:list'), payload: providerListPayloadSchema }),
   z.object({ type: z.literal('provider:create'), payload: providerCreatePayloadSchema }),
