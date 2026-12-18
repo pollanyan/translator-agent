@@ -52,7 +52,7 @@ before(async () => {
                 glossaries: [],
                 translationLanguagePairs: [],
                 translationService: 'bing',
-                selectionTranslationService: 'inherit',
+                selectionTranslationService: 'free-selection',
                 mouseHoverTranslationService: 'inherit',
                 hiddenServices: [],
                 selectTranslationFont: '',
@@ -66,7 +66,23 @@ before(async () => {
           sentPatches.push((msg.payload?.patch ?? {}) as Record<string, unknown>)
           return { ok: true, data: { value: {} } }
         case 'services:list':
-          return { ok: true, data: { services: serviceList } }
+          return {
+            ok: true,
+            data: {
+              services:
+                msg.payload?.scene === 'selection'
+                  ? [
+                      {
+                        id: 'free-selection',
+                        name: '免费划词翻译服务',
+                        group: 'free',
+                        isAI: false,
+                      },
+                      ...serviceList,
+                    ]
+                  : serviceList,
+            },
+          }
         case 'service:test':
           return testResult as never
         case 'ai-settings:get':
@@ -102,16 +118,22 @@ describe('场景服务分配（原版 options_v2/entry.js:121770-121911）', () 
     )
   })
 
-  it('划词 / 悬停默认「跟随网页翻译」，网页翻译默认当前默认服务', () => {
+  it('出厂默认：划词 = 免费划词翻译服务；悬停 = 跟随网页翻译；网页 = 当前默认服务', () => {
     const rows = Array.from(
       document.querySelectorAll<HTMLElement>('.settings-v2-scene-service-row'),
     )
     assert.equal(rows[0].querySelector('select')?.value, 'bing', '网页翻译 = 当前默认服务')
-    assert.equal(rows[1].querySelector('select')?.value, 'inherit', '划词翻译应默认继承')
-    assert.equal(rows[2].querySelector('select')?.value, 'inherit', '鼠标悬停应默认继承')
+    assert.equal(
+      rows[1].querySelector('select')?.value,
+      'free-selection',
+      '划词翻译出厂初始值应为免费划词翻译服务',
+    )
+    assert.equal(rows[2].querySelector('select')?.value, 'inherit', '鼠标悬停默认继承')
+    const selService = document.querySelector<HTMLSelectElement>('#sel-service')
+    assert.equal(selService?.value, 'free-selection', '划词翻译页「当前翻译服务」也应联动显示')
   })
 
-  it('选划词翻译的服务 ⇒ 写入 selectionTranslationService', async () => {
+  it('翻译服务页选划词服务 ⇒ 三处同步写入并联动划词翻译页下拉', async () => {
     sentPatches.length = 0
     const select = document.querySelector<HTMLSelectElement>(
       '.settings-v2-scene-service-row[data-settings-target="services.selection-translation"] select',
@@ -119,11 +141,77 @@ describe('场景服务分配（原版 options_v2/entry.js:121770-121911）', () 
     assert.ok(select)
     select.value = 'google'
     select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
-    await flush(6)
+    await flush(8)
+    const patch = sentPatches.at(-1) as {
+      selectionTranslationService?: string
+      generalRule?: Record<string, Record<string, unknown>>
+    }
+    assert.equal(patch?.selectionTranslationService, 'google', '顶层字段应写入')
+    assert.equal(patch?.generalRule?.selectionTranslation?.service, 'google', 'base 规则应写入')
     assert.equal(
-      sentPatches.at(-1)?.selectionTranslationService,
+      patch?.generalRule?.['selectionTranslation.add']?.service,
       'google',
-      '应写入划词翻译的场景服务',
+      '.add 规则应写入',
+    )
+    assert.equal(
+      document.querySelector<HTMLSelectElement>('#sel-service')?.value,
+      'google',
+      '划词翻译页下拉应联动',
+    )
+
+    // 反向：在「划词翻译 › 当前翻译服务」改成微软 ⇒ 翻译服务页场景下拉联动。
+    sentPatches.length = 0
+    const selService = document.querySelector<HTMLSelectElement>('#sel-service')
+    assert.ok(selService)
+    selService.value = 'bing'
+    selService.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(8)
+    const backPatch = sentPatches.at(-1) as {
+      selectionTranslationService?: string
+      generalRule?: Record<string, Record<string, unknown>>
+    }
+    assert.equal(backPatch?.selectionTranslationService, 'bing')
+    assert.equal(backPatch?.generalRule?.selectionTranslation?.service, 'bing')
+    assert.equal(backPatch?.generalRule?.['selectionTranslation.add']?.service, 'bing')
+    assert.equal(
+      document.querySelector<HTMLSelectElement>(
+        '.settings-v2-scene-service-row[data-settings-target="services.selection-translation"] select',
+      )?.value,
+      'bing',
+      '翻译服务页场景下拉应联动',
+    )
+  })
+
+  it('翻译服务页选悬停服务 ⇄ 鼠标悬停页服务下拉双向联动', async () => {
+    sentPatches.length = 0
+    const sceneHover = document.querySelector<HTMLSelectElement>(
+      '.settings-v2-scene-service-row[data-settings-target="services.mouse-hover"] select',
+    )
+    assert.ok(sceneHover)
+    sceneHover.value = 'google'
+    sceneHover.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(8)
+    assert.equal(sentPatches.at(-1)?.mouseHoverTranslationService, 'google')
+    assert.equal(
+      document.querySelector<HTMLSelectElement>('#mh-service')?.value,
+      'google',
+      '鼠标悬停页下拉应联动',
+    )
+
+    // 反向：鼠标悬停页改服务 ⇒ 翻译服务页场景下拉联动。
+    sentPatches.length = 0
+    const mhService = document.querySelector<HTMLSelectElement>('#mh-service')
+    assert.ok(mhService)
+    mhService.value = 'bing'
+    mhService.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(8)
+    assert.equal(sentPatches.at(-1)?.mouseHoverTranslationService, 'bing')
+    assert.equal(
+      document.querySelector<HTMLSelectElement>(
+        '.settings-v2-scene-service-row[data-settings-target="services.mouse-hover"] select',
+      )?.value,
+      'bing',
+      '翻译服务页场景下拉应联动',
     )
   })
 
@@ -316,6 +404,12 @@ describe('网页翻译服务变化 ⇒ 「跟随网页翻译」与「当前实�
     )
 
   it('改网页翻译 ⇒ 其它场景的「跟随」项与触发器都换成新服务', async () => {
+    // 先把划词切回「跟随网页翻译」，验证 inherit 项跟随网页服务重算。
+    const selectionInit = sceneSelect('services.selection-translation')
+    assert.ok(selectionInit)
+    selectionInit.value = 'inherit'
+    selectionInit.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    await flush(8)
     const web = sceneSelect('services.webpage')
     assert.ok(web, '缺少网页翻译下拉')
     web.value = 'google'

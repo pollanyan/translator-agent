@@ -5,7 +5,46 @@
 
 > ## ⚑ 当前状态（2026-12-18 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.470 · 2026-12-18）**：**划词弹窗服务下拉可用性 + 标题栏/图标外观再对齐**
+> - **最新（v0.0.474 · 2026-12-18）**：**配置联动补全 + 单一事实源收口**
+>   （CHANGELOG 0.0.474、ALIGNMENT D-234）：
+>   1. 悬停服务双入口（翻译服务场景行 ⇄ 鼠标悬停页）读写同一 `mouseHoverTranslationService`，
+>      双向同步原生值与自绘触发器；
+>   2. Options 监听 storage config 变化 + 分区切换重读配置；Popup 监听 storage/焦点/可见性
+>      重读并重建打开抽屉；`loadGeneral()` 请求序号防并发旧快照覆盖；ConfigStore 先更新缓存；
+>   3. 新增 `getEffectiveSelectionRuleSetting()` 合并划词 base/.add；主题下拉与学习模式勾选同步；
+>   4. 新增 `tests/e2e/config-linkage.test.ts` 2/2 真浏览器覆盖；全量单测 **3194/3194**；
+>      `selection` 6/6；`npm run check` 13 步通过。
+>
+> - **上一轮（v0.0.473 · 2026-12-18）**：**去除划词赞/踩/反馈三个按钮与功能**
+>   （CHANGELOG 0.0.473、ALIGNMENT D-233）：
+>   1. 用户确认当前未实现服务端，要求移除三个按钮与对应功能；
+>   2. `ui.ts` 删除 footer、赞/踩本地状态与点击分支、反馈面板/复制逻辑、反馈图标、`onFeedback`；
+>      `styles.ts` 删除 footer / feedback-action 及 RTL、sentence-modal 样式；
+>   3. 单测/真浏览器 E2E 改为断言不存在 footer、反馈按钮、`feedback-*` action 与报告面板；
+>   4. 当时全量单测全部通过，`selection` 真浏览器 E2E 6/6；当前统计见最新条目。
+>
+> - **上一轮（v0.0.472 · 2026-12-18）**：**划词默认服务双入口联动 + 谷歌/微软版式 + 去设置修正**
+>   （CHANGELOG 0.0.472、ALIGNMENT D-232）：
+>   1. `resolveSelectionServiceSetting()` 统一读取口径，schema 出厂默认 `free-selection`；
+>      设置页两处划词服务下拉双向联动并写顶层+规则两处；弹窗切服务同步写两处；实际翻译用所选服务；
+>   2. 单词无词典数据时也走词典版式（`.word-dictionary` + `.word-translation` 内联操作）；句子译文补 `.sentences-translation-text` 包裹；
+>   3. 「去设置/设置划词默认模型」改为后台 `chrome.tabs.create` 打开本扩展
+>      `options.html#selection-translation`；复核外链仅剩 AI 专家/术语库例外；
+>   4. 反馈按钮当时做成纯本地行为（赞/踩本地高亮，报告本地面板），已于 v0.0.473 按用户要求全部去除；
+>   5. 真浏览器 `selection` E2E 6/6；当前全量单测统计见最新条目。
+>
+> - **上一轮（v0.0.471 · 2026-12-18）**：**划词弹窗结构/词典/菜单再对齐 + 免费划词翻译服务**
+>   （CHANGELOG 0.0.471、ALIGNMENT D-231）：
+>   1. 弹窗标题栏/划词浮标改用项目自有 `public/icons/icon.svg`（manifest WAR 补资源）；
+>   2. 单字划词隐藏原文卡（对齐原版 `Foe/Io`）；`.word-dictionary` 与 `.word-translation`
+>      同级、footer 位置/仅译文滚动区/句子 footer 位置按原版 `KQe` 修正；
+>   3. 禁用子菜单改 hover 展开 + 按右侧空间自动左右翻转，「可在设置中重新开启」移入子菜单；
+>   4. 新增仅划词场景出现的「免费划词翻译服务」：免费引擎 + 公开词典接口补音标/词性/释义/
+>      例句/简明说明；默认选中、切换持久化、接口失败静默退回纯译文；
+>   5. 按用户选择**不补**「与文本翻译对比」按钮；`selection` 真浏览器 E2E 4/4
+>      （新增单词划词/自有 Logo/真实悬停子菜单在视口内断言）；当前全量单测统计见最新条目。
+>
+> - **上一轮（v0.0.470 · 2026-12-18）**：**划词弹窗服务下拉可用性 + 标题栏/图标外观再对齐**
 >   （CHANGELOG 0.0.470、ALIGNMENT D-230）：
 >   1. manifest 增加 `web_accessible_resources`（`icons/services/*`），修复页面 Shadow DOM 服务图标破图；
 >   2. `renderSelectionModal()` 重渲染保留 `left/top/width/height`，修复点击服务下拉后弹窗跳到静态位置、

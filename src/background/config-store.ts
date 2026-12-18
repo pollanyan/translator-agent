@@ -118,9 +118,20 @@ export class ConfigStore {
     if (diagnostics.length > 0) {
       throw new SettingsValidationError(diagnostics)
     }
-    await this.area.set({ [STORAGE_KEYS.config]: settings })
-    this.cached = settings
+    await this.writeSettings(settings)
     return settings
+  }
+
+  /** 写入并更新缓存：先更新内存缓存，避免 storage.onChanged 订阅方并发 `config:get` 读到旧值。 */
+  private async writeSettings(settings: UserSettings): Promise<void> {
+    const previous = this.cached
+    this.cached = settings
+    try {
+      await this.area.set({ [STORAGE_KEYS.config]: settings })
+    } catch (error) {
+      this.cached = previous
+      throw error
+    }
   }
 
   /**
@@ -136,8 +147,7 @@ export class ConfigStore {
     }
     // 原版导入前会把当前配置压入本地配置历史（可回退）。
     await this.pushHistory('import')
-    await this.area.set({ [STORAGE_KEYS.config]: settings })
-    this.cached = settings
+    await this.writeSettings(settings)
     return settings
   }
 
@@ -187,8 +197,7 @@ export class ConfigStore {
     if (diagnostics.length > 0) {
       throw new SettingsValidationError(diagnostics)
     }
-    await this.area.set({ [STORAGE_KEYS.config]: settings })
-    this.cached = settings
+    await this.writeSettings(settings)
     return settings
   }
 
@@ -210,8 +219,7 @@ export class ConfigStore {
     // 原版 `resetWarning`：「重置会保存当前配置历史」⇒ 修改前先压入。
     await this.pushHistory('reset')
     const { settings } = parseUserSettings({})
-    await this.area.set({ [STORAGE_KEYS.config]: settings })
-    this.cached = settings
+    await this.writeSettings(settings)
     return settings
   }
 

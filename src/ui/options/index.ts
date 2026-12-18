@@ -80,7 +80,11 @@ import {
 import { createSettingsSelect } from '../components/settings-select.ts'
 // 2026-12-15：翻译服务下拉统一成 popup 风格（图标 + 分组 + compact）
 import { enhanceServiceSelect } from '../components/service-select.ts'
-import { STORAGE_KEYS } from '../../shared/constants.ts'
+import { FREE_SELECTION_SERVICE_ID, STORAGE_KEYS } from '../../shared/constants.ts'
+import {
+  getEffectiveSelectionRuleSetting,
+  resolveSelectionServiceSetting,
+} from '../../shared/selection-service.ts'
 import {
   isValidCustomProviderId,
   parseCustomProviders,
@@ -1655,6 +1659,8 @@ function collectServiceRows(): ServiceRow[] {
   const rows: ServiceRow[] = []
   if (configuredServices.length > 0) {
     for (const s of configuredServices) {
+      // 「免费划词翻译服务」只在划词场景下拉出现，不进入服务列表/网页下拉。
+      if (s.id === FREE_SELECTION_SERVICE_ID) continue
       rows.push({
         id: s.id,
         name: s.name || s.id,
@@ -4746,6 +4752,7 @@ function renderSceneServices(values: Record<string, string>): void {
     const select = document.createElement('select')
     select.className = 'settings-v2-service-select'
     select.id = `scene-service-${scene.target}`
+    select.dataset.sceneField = scene.field
     select.setAttribute('aria-label', t(scene.labelKey))
 
     // 「跟随网页翻译」选项（划词 / 悬停）
@@ -4768,9 +4775,14 @@ function renderSceneServices(values: Record<string, string>): void {
       select.appendChild(inherit)
     }
     // 「免费服务 / 大模型」分组（`<optgroup>` ⇒ 自绘下拉的分组标题）。
-    appendServiceOptionGroups(select)
+    appendServiceOptionGroups(select, scene.field === 'selectionTranslationService')
     select.value =
-      values[scene.field] ?? (scene.field === 'translationService' ? 'bing' : 'inherit')
+      values[scene.field] ??
+      (scene.field === 'translationService'
+        ? 'bing'
+        : scene.field === 'selectionTranslationService'
+          ? FREE_SELECTION_SERVICE_ID
+          : 'inherit')
     // 服务列表里没有当前值（例如服务已被删）⇒ 补一个占位项，避免下拉显示空白。
     if (![...select.options].some((o) => o.value === select.value)) {
       const fallback = document.createElement('option')
@@ -4833,17 +4845,52 @@ async function setSceneService(
   field: SceneServiceConfig['field'],
   serviceId: string,
 ): Promise<void> {
+  const patch: Record<string, unknown> = { [field]: serviceId }
+  const previousRule = currentGeneralRule
+  if (field === 'selectionTranslationService') {
+    // 两个设置入口共用同一份配置：同步顶层 + 划词规则 base/.add 里的 service。
+    const rule =
+      currentGeneralRule && typeof currentGeneralRule === 'object' ? { ...currentGeneralRule } : {}
+    const base =
+      rule.selectionTranslation && typeof rule.selectionTranslation === 'object'
+        ? (rule.selectionTranslation as Record<string, unknown>)
+        : {}
+    const add =
+      rule['selectionTranslation.add'] && typeof rule['selectionTranslation.add'] === 'object'
+        ? (rule['selectionTranslation.add'] as Record<string, unknown>)
+        : {}
+    const nextRule = {
+      ...rule,
+      selectionTranslation: { ...base, service: serviceId },
+      'selectionTranslation.add': { ...add, service: serviceId },
+    }
+    currentGeneralRule = nextRule
+    patch.generalRule = nextRule
+  }
   const response = await send({
     type: 'config:set',
-    payload: { patch: { [field]: serviceId } },
+    payload: { patch },
   })
   if (!response.ok) {
+    currentGeneralRule = previousRule
     setServiceRowStatus(serviceId, t('ui_e9ddd7c3'), 'error')
     return
   }
   sceneServiceValues = { ...sceneServiceValues, [field]: serviceId }
   // 网页翻译场景 = 默认服务 ⇒ 列表里的「当前默认」标记要跟着变。
   if (field === 'translationService') currentTranslationService = serviceId
+  if (field === 'selectionTranslationService') {
+    // 同步「划词翻译 › 当前翻译服务」下拉，保持两个入口联动。
+    selService.value = serviceId
+    const handle = enhanceServiceSelect(selService, 'sel-service')
+    handle?.setValue(serviceId)
+  }
+  if (field === 'mouseHoverTranslationService') {
+    // 同步「鼠标悬停 › 当前翻译服务」下拉，保持两个入口联动。
+    fillSceneServiceSelect(mhService, serviceId, currentTranslationService)
+    const handle = enhanceServiceSelect(mhService, 'mh-service')
+    handle?.setValue(mhService.value)
+  }
   // 原版是 React 整页重渲染（`wDe()` 每次都重算 inherit 项的名字/图标）：
   // 改任一场景服务后，该行的「当前实际使用：X」与其它行的「跟随网页翻译」
   // 文案都会跟着变。我方手写 DOM ⇒ 显式重建场景行。
@@ -5978,7 +6025,7 @@ async function refreshServiceList(): Promise<void> {
       group?: 'free' | 'pro' | 'custom'
       isAI?: boolean
     }[]
-  }>({ type: 'services:list', payload: { includeHidden: true } })
+  }>({ type: 'services:list', payload: { includeHidden: true, scene: 'selection' } })
   if (response.ok && Array.isArray(response.data.services)) {
     configuredServices = response.data.services
   }
@@ -5993,7 +6040,7 @@ async function fillServiceSelect(current: string): Promise<void> {
       group?: 'free' | 'pro' | 'custom'
       isAI?: boolean
     }[]
-  }>({ type: 'services:list', payload: { includeHidden: true } })
+  }>({ type: 'services:list', payload: { includeHidden: true, scene: 'selection' } })
   if (response.ok && Array.isArray(response.data.services)) {
     configuredServices = response.data.services
   }
@@ -6045,8 +6092,13 @@ function fillSceneServiceSelect(
 
   // 用户 2026-12-04 要求：「网页翻译、划词翻译、悬停翻译，下拉选择没有对齐，
   // 下拉列表要分类，谷歌翻译与微软翻译归在免费服务，大模型归在大模型」。
-  appendServiceOptionGroups(select)
-  select.value = configuredServices.some((s) => s.id === current) ? current : 'inherit'
+  const isSelectionSelect = select.id === 'sel-service'
+  appendServiceOptionGroups(select, isSelectionSelect)
+  select.value = configuredServices.some((s) => s.id === current)
+    ? current
+    : isSelectionSelect
+      ? FREE_SELECTION_SERVICE_ID
+      : 'inherit'
 }
 
 /** 免费引擎（「免费服务」组）：谷歌 / 微软。 */
@@ -6060,15 +6112,18 @@ const FREE_ENGINE_IDS = new Set(['google', 'bing'])
  * 本项目无会员分级（SPEC §3.2）⇒ 按用户口径合并成两组。
  * `<optgroup>` 的 label 同时是自绘下拉的分组标题（popup 风格）。
  */
-function appendServiceOptionGroups(select: HTMLSelectElement): void {
+function appendServiceOptionGroups(select: HTMLSelectElement, includeSelectionFree = false): void {
   const groups: { key: 'free' | 'model'; label: string }[] = [
     { key: 'free', label: t('ui_e767c73a') },
     { key: 'model', label: t('ui_39c70dda') },
   ]
+  const isFree = (id: string): boolean =>
+    FREE_ENGINE_IDS.has(id) || (includeSelectionFree && id === FREE_SELECTION_SERVICE_ID)
   for (const group of groups) {
-    const list = configuredServices.filter((s) =>
-      group.key === 'free' ? FREE_ENGINE_IDS.has(s.id) : !FREE_ENGINE_IDS.has(s.id),
-    )
+    const list = configuredServices.filter((s) => {
+      if (s.id === FREE_SELECTION_SERVICE_ID && !includeSelectionFree) return false
+      return group.key === 'free' ? isFree(s.id) : !isFree(s.id)
+    })
     if (list.length === 0) continue
     const optgroup = document.createElement('optgroup')
     optgroup.label = group.label
@@ -7183,14 +7238,8 @@ function fillUrlLists(settings: Record<string, unknown>): void {
  * `enableWhenSameLanguage=true`。
  */
 function fillSelectionSettings(settings: Record<string, unknown>): void {
-  const rule =
-    settings.generalRule && typeof settings.generalRule === 'object'
-      ? (settings.generalRule as Record<string, unknown>)
-      : {}
-  const selection =
-    rule.selectionTranslation && typeof rule.selectionTranslation === 'object'
-      ? (rule.selectionTranslation as Record<string, unknown>)
-      : {}
+  // 划词规则分布在不同写法（选项页 base / popup & 原版 `.add`）⇒ 合并后读取。
+  const selection = getEffectiveSelectionRuleSetting(settings)
   selEnable.checked = selection.enable === true
   // ⚠️ 原版 `x7()`（`options_v2/entry.js:120690`）把存储值映射成卡片：
   //   `direct` → direct；快捷键名 → shortcut；**其余（含 `mini`）→ icon**
@@ -7210,11 +7259,12 @@ function fillSelectionSettings(settings: Record<string, unknown>): void {
   // 划词翻译的独立服务（原版 `selection-translation.service`，`:126279-126295`）。
   fillSceneServiceSelect(
     selService,
-    String(settings.selectionTranslationService ?? 'inherit'),
+    resolveSelectionServiceSetting(settings),
     String(settings.translationService ?? ''),
   )
   // 与 popup 的服务下拉同风格（图标 + 免费/大模型分组）。
-  enhanceServiceSelect(selService, 'sel-service')
+  // 回填/外部配置同步后原生 select.value 已更新，自绘组件需显式 setValue 才会刷新触发器文案。
+  enhanceServiceSelect(selService, 'sel-service')?.setValue(selService.value)
   syncSelectionTriggerRows()
   // 设置是异步回填的：上面刚把真实值写进隐藏载体 ⇒ 重新点亮三张
   // 「使用方式」卡片（否则会停在出厂态，例如存储 `direct` 却高亮「图标」）。
@@ -7354,8 +7404,10 @@ async function saveSelectionSettings(): Promise<void> {
     selTrigger.value,
     String(previous.triggerMode ?? ''),
   )
+  const selectionService = selService.value || FREE_SELECTION_SERVICE_ID
   rule.selectionTranslation = {
     ...previous,
+    service: selectionService,
     enable: selEnable.checked,
     // ⚠️ 原版 `gDe(mode, current)`（`options_v2/entry.js:120699-120713`）：
     //   图标模式下**保留当前存储值**（`icon` 或 `mini` 都原样留下），
@@ -7377,6 +7429,7 @@ async function saveSelectionSettings(): Promise<void> {
   // 保证弹窗重新开启、触发方式切换后不会被旧的 `.add` 覆盖。
   rule['selectionTranslation.add'] = {
     ...previousAdd,
+    service: selectionService,
     enable: selEnable.checked,
     triggerMode: triggerModeToSave,
     triggerModeForIcon: selIconMode.value,
@@ -7393,8 +7446,8 @@ async function saveSelectionSettings(): Promise<void> {
     payload: {
       patch: {
         generalRule: rule,
-        // 划词翻译的独立服务（原版顶层 `selectionTranslationService`）。
-        selectionTranslationService: selService.value || 'inherit',
+        // 划词翻译的独立服务：顶层字段与设置页两个入口/弹窗共用同一份值。
+        selectionTranslationService: selectionService,
       },
     },
   })
@@ -7410,6 +7463,8 @@ async function saveSelectionSettings(): Promise<void> {
   if (savedSelection && typeof savedSelection === 'object') {
     currentGeneralRule = { ...savedSelection }
   }
+  sceneServiceValues = { ...sceneServiceValues, selectionTranslationService: selectionService }
+  renderSceneServices({ ...sceneServiceValues, translationService: currentTranslationService })
   if (!selStatus) return
   selStatus.classList.remove('error')
   selStatus.textContent = t('ui_cdfab96f')
@@ -7533,7 +7588,7 @@ function fillMouseHoverSettings(settings: Record<string, unknown>): void {
     String(settings.mouseHoverTranslationService ?? 'inherit'),
     String(settings.translationService ?? ''),
   )
-  enhanceServiceSelect(mhService, 'mh-service')
+  enhanceServiceSelect(mhService, 'mh-service')?.setValue(mhService.value)
   syncMouseHoverRows()
 }
 
@@ -7688,6 +7743,13 @@ async function saveMouseHoverSettings(explicitHoldKey?: string): Promise<void> {
   if (savedHover && typeof savedHover === 'object') {
     currentGeneralRule = { ...savedHover }
   }
+  // 悬停翻译服务与「翻译服务 › 鼠标悬停」场景下拉是同一个配置字段 ⇒ 保存后同步场景行。
+  const savedHoverService = mhService.value || 'inherit'
+  sceneServiceValues = {
+    ...sceneServiceValues,
+    mouseHoverTranslationService: savedHoverService,
+  }
+  renderSceneServices({ ...sceneServiceValues })
   if (!mhStatus) return
   mhStatus.classList.remove('error')
   mhStatus.textContent = t('ui_cdfab96f')
@@ -7760,7 +7822,10 @@ function fillInterfaceLanguages(current: string): void {
   interfacePicker.setValue(current || optionsInterfaceLanguage())
 }
 
+let loadGeneralSeq = 0
+
 async function loadGeneral(): Promise<void> {
+  const seq = ++loadGeneralSeq
   const response = await send<{
     value: Record<string, unknown>
     diagnostics?: { path: string; message: string; code?: string }[]
@@ -7768,6 +7833,8 @@ async function loadGeneral(): Promise<void> {
     type: 'config:get',
     payload: {},
   })
+  // 并发回填保护：只让最新一次请求落地，避免旧快照晚返回把新配置覆盖。
+  if (seq !== loadGeneralSeq) return
   if (!response.ok) {
     if (statusEl) statusEl.textContent = t('ui_72f524f1')
     return
@@ -7890,19 +7957,27 @@ async function loadGeneral(): Promise<void> {
   // 先拉 services:list 缓存（同时填下拉与列表），再渲染列表 —— 此前顺序颠倒，
   // renderServiceList 在缓存填充前跑 ⇒ 配置过的服务列表为空（用户反馈 #1）。
   await fillServiceSelect(currentTranslationService)
+  if (seq !== loadGeneralSeq) {
+    loadingSettings = false
+    return
+  }
   // ⚠️ 顺序：悬停 / 划词的**场景服务下拉**要等 `services:list` 缓存就绪
   // （`configuredServices`）⇒ 回填放在 `fillServiceSelect` **之后**。
   fillSelectionSettings(settings)
   fillMouseHoverSettings(settings)
   // v0.0.83：读回**上次会话**的测速结果 ⇒ 页面刷新后绿点/时延仍在。
   await loadServiceTestStates()
+  if (seq !== loadGeneralSeq) {
+    loadingSettings = false
+    return
+  }
   // 2026-11-24（D-028 部分对齐）：服务确定后按该服务重新过滤目标语言下拉。
   fillTargetLanguages(String(settings.targetLanguage ?? 'zh-CN'), currentTranslationService)
   renderServiceList(currentTranslationService)
   // 2026-11-27：场景服务分配面板（网页翻译 / 划词翻译 / 鼠标悬停）。
   renderSceneServices({
     translationService: currentTranslationService,
-    selectionTranslationService: String(settings.selectionTranslationService ?? 'inherit'),
+    selectionTranslationService: resolveSelectionServiceSetting(settings),
     mouseHoverTranslationService: String(settings.mouseHoverTranslationService ?? 'inherit'),
   })
   // 内置提供商覆盖配置同在该对象里（userSettings 为 looseObject，保留未知键）
@@ -8807,7 +8882,7 @@ async function loadServiceShortcutCatalog(force = false): Promise<void> {
   try {
     const response = await send<{
       services: { id: string; name: string; group?: string }[]
-    }>({ type: 'services:list', payload: { includeHidden: true } })
+    }>({ type: 'services:list', payload: { includeHidden: true, scene: 'selection' } })
     if (response.ok && Array.isArray(response.data.services)) {
       serviceShortcutCatalog = response.data.services
       serviceShortcutCatalogLoaded = true
@@ -11182,6 +11257,60 @@ async function loadCustomProviders(): Promise<void> {
   renderAiCustomExperts() // 「AI 专家」分区的自定义专家卡片同步更新
 }
 
+let optionsConfigRefreshTimer: ReturnType<typeof setTimeout> | null = null
+let optionsConfigRefreshRunning = false
+let optionsConfigRefreshQueued = false
+
+async function refreshOptionsFromConfig(): Promise<void> {
+  if (optionsConfigRefreshRunning) {
+    optionsConfigRefreshQueued = true
+    return
+  }
+  optionsConfigRefreshRunning = true
+  try {
+    await loadGeneral()
+  } catch (error) {
+    console.warn('[options] 配置同步刷新失败', error)
+  } finally {
+    optionsConfigRefreshRunning = false
+    if (optionsConfigRefreshQueued) {
+      optionsConfigRefreshQueued = false
+      scheduleOptionsConfigRefresh(0)
+    }
+  }
+}
+
+function scheduleOptionsConfigRefresh(delay = 80): void {
+  if (optionsConfigRefreshTimer !== null) clearTimeout(optionsConfigRefreshTimer)
+  optionsConfigRefreshTimer = setTimeout(() => {
+    optionsConfigRefreshTimer = null
+    void refreshOptionsFromConfig()
+  }, delay)
+}
+
+/**
+ * 配置/页面联动：
+ * - 监听 canonical config 存储变化（popup/其它页面写入后即时重读，无需 F5）；
+ * - 切换到设置页时重读一次（面板常驻 DOM，避免显示进入前的旧值）。
+ */
+function installOptionsConfigSync(): void {
+  try {
+    chrome.storage?.onChanged?.addListener((changes, areaName) => {
+      if (areaName !== 'local') return
+      if (!changes || !Object.prototype.hasOwnProperty.call(changes, STORAGE_KEYS.config)) return
+      scheduleOptionsConfigRefresh()
+    })
+  } catch {
+    // 单元测试或受限环境没有 storage.onChanged 时忽略
+  }
+  window.addEventListener('settings-v2-section-change', (event) => {
+    const detail = (event as CustomEvent<{ sectionId?: string }>).detail
+    // 快捷键页有独立的分区切换处理（临时状态清理 / 快捷键重读）。
+    if (detail?.sectionId === 'shortcuts') return
+    scheduleOptionsConfigRefresh(0)
+  })
+}
+
 /** `loadGeneral()` 回填期间为 true ⇒ 程序派发的 change 不得触发保存（F-260）。 */
 let loadingSettings = false
 
@@ -12047,11 +12176,14 @@ function bindEvents(): void {
     ?.addEventListener('click', () => void querySiteRules())
   // 译文显示样式：主题 / 字体 / 加载动画（2026-11-13）
   pTheme.addEventListener('change', () => {
+    // 学习模式与译文主题是同一字段（mask）的两个入口 ⇒ 下拉变更同步勾选态。
+    sLearningMode.checked = pTheme.value === 'mask'
     renderThemeVariableFields()
     updateThemePreview()
     // 原版 `YNe()`：主题非 none 时隐藏同语系背景开关。
     // ⚠️ 2026-11-29（D-033）：「启用译文主题」开关已删 ⇒ 只看下拉值。
     sameLangThemeRow.hidden = pTheme.value !== 'none'
+    resyncReadingDependents()
   })
   // 「自定义颜色和大小」的重置链接（原版 options/entry.js:36725）。
   pThemeVarsReset.addEventListener('click', (event) => {
@@ -12597,6 +12729,7 @@ async function init(): Promise<void> {
   searchInput.addEventListener('input', () => runConfigSearch())
   bindEvents()
   resetCustomForm()
+  installOptionsConfigSync()
 
   await loadGeneral()
   loadBuiltinPanel()

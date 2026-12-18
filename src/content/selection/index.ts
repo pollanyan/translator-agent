@@ -16,6 +16,8 @@
  */
 
 import { eventKeyCode } from '../../shared/shortcut.ts'
+import { FREE_SELECTION_SERVICE_ID } from '../../shared/constants.ts'
+import { resolveSelectionServiceSetting } from '../../shared/selection-service.ts'
 import { matchUrlPattern } from '../../shared/url-match.ts'
 import { isSameTargetLang } from '../../shared/lang.ts'
 import { detectLocalLanguages } from '../source-language.ts'
@@ -587,7 +589,7 @@ async function loadServices(): Promise<SelectionServiceItem[]> {
     try {
       const response = await deps!.send<{ services?: SelectionServiceItem[] }>({
         type: 'services:list',
-        payload: {},
+        payload: { scene: 'selection' },
       })
       if (response.ok && Array.isArray(response.data?.services)) {
         return response.data.services.map((item) => ({
@@ -622,13 +624,25 @@ async function pickSelectionService(
   rule: SelectionRule,
   services: SelectionServiceItem[],
 ): Promise<string> {
-  const configured = rule.service ?? settings.selectionTranslationService
+  const configured = resolveSelectionServiceSetting({
+    selectionTranslationService: settings.selectionTranslationService,
+    generalRule: settings.generalRule,
+  })
   const isAvailable = (id: string | undefined): boolean =>
     Boolean(id) && services.some((item) => item.id === id)
   if (configured === 'inherit') {
+    // 显式选择「跟随网页翻译」⇒ 用网页翻译服务；页面服务不可用时退回免费划词服务。
     if (isAvailable(settings.translationService)) return settings.translationService
+    if (isAvailable(FREE_SELECTION_SERVICE_ID)) return FREE_SELECTION_SERVICE_ID
   } else if (configured && configured !== 'auto') {
     if (isAvailable(configured)) return configured
+  } else if (configured === 'auto') {
+    if (isAvailable(FREE_SELECTION_SERVICE_ID)) return FREE_SELECTION_SERVICE_ID
+    if (isAvailable(settings.translationService)) return settings.translationService
+  } else {
+    // 未配置/空串：跟随网页翻译（原版回退语义）；前端 schema 出厂值是 free-selection。
+    if (isAvailable(settings.translationService)) return settings.translationService
+    if (isAvailable(FREE_SELECTION_SERVICE_ID)) return FREE_SELECTION_SERVICE_ID
   }
   if (services.length === 0) {
     const explicit =
@@ -946,11 +960,30 @@ async function translateRecord(
   })
 
   let response:
-    | { ok: true; data: { text: string; isAI?: boolean } }
+    | {
+        ok: true
+        data: {
+          text: string
+          isAI?: boolean
+          dictionary?: {
+            phonetic?: string
+            definitions?: SelectionResult['definitions']
+            contextual_analysis?: string
+          }
+        }
+      }
     | { ok: false; error: { code: string; message: string } }
     | null = null
   try {
-    response = await dependencies.send<{ text: string; isAI?: boolean }>({
+    response = await dependencies.send<{
+      text: string
+      isAI?: boolean
+      dictionary?: {
+        phonetic?: string
+        definitions?: SelectionResult['definitions']
+        contextual_analysis?: string
+      }
+    }>({
       type: 'translate:selection',
       payload: {
         text: record.originalText,
@@ -958,6 +991,7 @@ async function translateRecord(
         from: options.sourceLanguage,
         to: record.targetLanguage ?? options.settings.targetLanguage,
         service: options.service,
+        isWord: record.isWord === true,
         ...(options.promptOverride ? { promptOverride: options.promptOverride } : {}),
       },
     })
@@ -983,11 +1017,17 @@ async function translateRecord(
 
   const raw = response.data?.text ?? ''
   const isAI = response.data?.isAI === true
-  // `parseSelectionResult` 恒返回对象；非词典/非 AI 路径按纯译文处理（空串也落到结果态，
-  // 保持与背景返回一致的“请求已成功”语义，不再有不可达的错误分支）。
-  const parsed: SelectionResult =
-    record.isWord && isAI ? parseSelectionResult(raw) : { translation: raw.trim() }
-  if (parsed.phonetic && !parsed.phonetic_source) parsed.phonetic_source = 'ai'
+  const dictionary = response.data?.dictionary
+  // 免费划词服务返回的词典数据；否则 AI 服务走词典 JSON 解析；其余按纯译文处理。
+  let parsed: SelectionResult
+  if (dictionary) {
+    parsed = { translation: raw.trim(), ...dictionary }
+  } else if (record.isWord && isAI) {
+    parsed = parseSelectionResult(raw)
+    if (parsed.phonetic && !parsed.phonetic_source) parsed.phonetic_source = 'ai'
+  } else {
+    parsed = { translation: raw.trim() }
+  }
   selectionInFlight = false
   updateSelectionRecord(record.id, { structure: 'result', result: parsed })
 
@@ -1044,6 +1084,8 @@ function buildHooks(services: SelectionServiceItem[]): SelectionUiHooks {
     onServiceChange: (record, serviceId) => {
       const settings = deps?.getSettings()
       if (!settings) return
+      // 原版 `xp` 的 `n0(qe.id)`：切服务后写回 `selectionTranslation.add.service`。
+      void deps?.updateSelectionRule?.({ service: serviceId }, 'add')
       const rule = getEffectiveSelectionRule(settings)
       const info = recoveryParagraphInfo.get(record.id)
       let nextRecovery: SelectionSourceRecovery | undefined
@@ -1184,12 +1226,12 @@ function buildHooks(services: SelectionServiceItem[]): SelectionUiHooks {
       })()
     },
     onOpenOptions: () => {
-      try {
-        const url = chrome.runtime.getURL('options.html')
-        window.open(`${url}#selection-translation`, '_blank')
-      } catch {
-        // 忽略
-      }
+      // 内容脚本的 window.open 打开 chrome-extension://options.html 会被浏览器拦截
+      // （页面侧没有该扩展页的导航权限）⇒ 交给后台用 chrome.tabs.create 打开本扩展配置页。
+      void deps?.send({
+        type: 'ui:open-options',
+        payload: { hash: 'selection-translation' },
+      })
     },
   }
 }

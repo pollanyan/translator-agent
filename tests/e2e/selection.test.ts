@@ -98,11 +98,19 @@ async function setSelectionRule(env: Env, rule: Record<string, unknown>): Promis
   const worker = await sw.worker()
   assert.ok(worker)
   const cur = (await worker.evaluate(`(async () => {
-    const r = await chrome.storage.local.get('config')
-    return (r.config && r.config.generalRule && r.config.generalRule.selectionTranslation) || {}
-  })()`)) as Record<string, unknown>
+    const r = await chrome.storage.local.get('immersiveTranslateConfig')
+    const cfg = r.immersiveTranslateConfig || r.config || {}
+    const g = cfg.generalRule || {}
+    return {
+      base: g.selectionTranslation || {},
+      add: g['selectionTranslation.add'] || {},
+    }
+  })()`)) as { base: Record<string, unknown>; add: Record<string, unknown> }
   await setConfig(env, {
-    generalRule: { selectionTranslation: { ...cur, ...rule } },
+    generalRule: {
+      selectionTranslation: { ...cur.base, ...rule },
+      'selectionTranslation.add': { ...cur.add, ...rule },
+    },
   })
 }
 
@@ -121,10 +129,34 @@ const PATCH_FETCH = `(() => {
       else if (Array.isArray(body[0]) && Array.isArray(body[0][0])) count = body[0][0].length
     } catch {}
     if (url.includes('translate.googleapis.com') || url.includes('translate-pa.googleapis.com')) {
-      return json({ data: [[Array.from({ length: count }, () => ['译文内容', 'source', null, null, 1])]] })
+      const bodyText = String((args[1] && args[1].body) || '')
+      const translated = bodyText.includes('study') ? '学习' : '译文内容'
+      return json(Array.from({ length: count }, () => [translated]))
     }
     if (url.includes('edge.microsoft.com/translate')) {
-      return json(Array.from({ length: count }, () => ({ translations: [{ text: '译文内容' }] })))
+      const bodyText = String((args[1] && args[1].body) || '')
+      const translated = bodyText.includes('Support') ? '支持' : '译文内容'
+      return json(Array.from({ length: count }, () => ({ translations: [{ text: translated }] })))
+    }
+    if (url.includes('dict.youdao.com')) {
+      return json({
+        ec: {
+          word: [
+            {
+              usphone: 'səˈpɔːrt',
+              trs: [{ tr: [{ l: { i: ['v. 支持；支撑'] } }] }],
+            },
+          ],
+        },
+        blng_sents_part: {
+          'sentence-pair': [
+            { sentence: 'I support you.', 'sentence-translation': '我支持你。' },
+          ],
+        },
+        aiDefinition: {
+          words: [{ content: 'support 作动词或名词，常译为“支持、支援、支撑”。' }],
+        },
+      })
     }
     return orig.apply(this, args)
   }
@@ -262,26 +294,26 @@ describeE2E('划词翻译（真浏览器）', () => {
         if (!modal) return null
         const content = modal.querySelector('.selection-translation-content')
         const body = content?.querySelector('.immersive-translate-modal-body')
-        const scroll = body?.querySelector('.selection-translation-result-scroll-region')
+        const card = body?.querySelector('.selection-translation-result-card')
         return {
           direct: [...modal.children].map((child) => child.className),
           contentIsDirect: content?.parentElement === modal,
           bodyIsContentChild: body?.parentElement === content,
-          scrollInBody: scroll?.parentElement === body,
-          resultContainer: Boolean(scroll?.querySelector('.translation-result-container')),
-          resultCard: Boolean(scroll?.querySelector('.selection-translation-result-card')),
-          footerInBody: Boolean(body?.querySelector('.selection-translation-footer')),
+          scrollRegion: Boolean(body?.querySelector('.selection-translation-result-scroll-region')),
+          resultContainer: Boolean(body?.querySelector('.translation-result-container')),
+          resultCard: Boolean(card),
+          hasFooter: Boolean(body?.querySelector('.selection-translation-footer')),
           feedbackIcons: body?.querySelectorAll('.feedback-action-icon').length ?? 0,
         }
       })
       assert.ok(hierarchy, '应能读取弹窗 DOM 结构')
       assert.ok(hierarchy!.contentIsDirect, 'selection-translation-content 应是 modal 直接子节点')
       assert.ok(hierarchy!.bodyIsContentChild, 'modal-body 应在 selection-translation-content 内')
-      assert.ok(hierarchy!.scrollInBody, '结果滚动区应在 modal-body 内')
+      assert.equal(hierarchy!.scrollRegion, false, '双语模式不应包结果滚动区（原版口径）')
       assert.ok(hierarchy!.resultContainer, '应存在 translation-result-container')
       assert.ok(hierarchy!.resultCard, '应存在 selection-translation-result-card')
-      assert.ok(hierarchy!.footerInBody, 'feedback footer 应在 modal-body 内')
-      assert.equal(hierarchy!.feedbackIcons, 3, 'footer 应有 3 个反馈按钮')
+      assert.equal(hierarchy!.hasFooter, false, '底部反馈栏应已去除')
+      assert.equal(hierarchy!.feedbackIcons, 0, '不应渲染赞/踩/反馈按钮')
 
       // 服务图标可加载（manifest web_accessible_resources）+ 真实点击下拉切换。
       const serviceBefore = await page.evaluate(() => {
@@ -382,6 +414,391 @@ describeE2E('划词翻译（真浏览器）', () => {
       })
       assert.match(afterSelect.selected, /谷歌/, '选择谷歌翻译后按钮应回显新服务')
       assert.equal(afterSelect.menuDisplay, 'none', '选择服务后下拉应关闭')
+    } finally {
+      await teardown(env)
+    }
+  })
+
+  it('④ 单词划词：「免费划词翻译服务」词典布局 + 自有 Logo + 菜单子项在视口内', async () => {
+    const env = await setup()
+    try {
+      await patchFetch(env)
+      await setConfig(env, { translationService: 'bing' })
+      await setSelectionRule(env, {
+        enable: true,
+        triggerMode: 'direct',
+        service: 'free-selection',
+      })
+      const page = await openFixture(env)
+      await page.evaluate(() => {
+        const p = document.createElement('p')
+        p.id = 'word-support'
+        p.textContent = 'Support'
+        document.body.appendChild(p)
+        const range = document.createRange()
+        range.selectNodeContents(p)
+        const selection = window.getSelection()
+        selection?.removeAllRanges()
+        selection?.addRange(range)
+      })
+      await mouseUp(page)
+
+      const found = await page
+        .waitForFunction(
+          () => {
+            const host = document.getElementById('immersive-translate-modal-selection-root')
+            const modal = host?.shadowRoot?.querySelector('.immersive-translate-modal')
+            return Boolean(
+              modal?.querySelector('.word-dictionary') && modal?.querySelector('.word-translation'),
+            )
+          },
+          { timeout: 15_000 },
+        )
+        .then(() => true)
+        .catch(() => false)
+      assert.ok(found, '单词划词应展示词典区 + 译文卡')
+
+      const details = await page.evaluate(() => {
+        const root = document.getElementById('immersive-translate-modal-selection-root')?.shadowRoot
+        const modal = root?.querySelector('.immersive-translate-modal')
+        const logo = root?.querySelector('.immersive-translate-modal-title-left img.logo')
+        const serviceIcon = root?.querySelector(
+          '.immersive-translate-service-select img.service-icon',
+        )
+        const translation = modal?.querySelector('.word-translation')
+        const footer = modal?.querySelector('.selection-translation-footer')
+        return {
+          selectedService: root?.querySelector('.select-service-name')?.textContent ?? '',
+          logoLoaded: Boolean(
+            logo &&
+            (logo as HTMLImageElement).complete &&
+            (logo as HTMLImageElement).naturalWidth > 0,
+          ),
+          serviceIconLoaded: Boolean(
+            serviceIcon &&
+            (serviceIcon as HTMLImageElement).complete &&
+            (serviceIcon as HTMLImageElement).naturalWidth > 0,
+          ),
+          hasSourceCard: Boolean(modal?.querySelector('.selection-translation-source-card')),
+          phonetic: modal?.querySelector('.word-phonetic')?.textContent ?? '',
+          dictionaryText: modal?.querySelector('.word-dictionary')?.textContent ?? '',
+          translationText: translation?.textContent ?? '',
+          contextualText: modal?.querySelector('.word-contextual-meaning')?.textContent ?? '',
+          hasFooter: Boolean(footer),
+          feedbackIcons: modal?.querySelectorAll('.feedback-action-icon').length ?? 0,
+          menuTrigger: (() => {
+            const btn = root?.querySelector('[data-action="menu-toggle"]')
+            const r = btn?.getBoundingClientRect()
+            return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null
+          })(),
+        }
+      })
+      assert.match(details.selectedService, /免费划词翻译服务/)
+      assert.equal(details.logoLoaded, true, '标题栏应显示项目自有 Logo 且不破图')
+      assert.equal(details.serviceIconLoaded, true, '服务图标应正常加载')
+      assert.equal(details.hasSourceCard, false, '单词划词不应显示原文卡（原版口径）')
+      assert.match(details.phonetic, /səˈpɔːrt/)
+      assert.match(details.dictionaryText, /支持；支撑/)
+      assert.match(details.dictionaryText, /我支持你/)
+      assert.match(details.translationText, /支持/)
+      assert.match(details.contextualText, /支持、支援、支撑/)
+      assert.equal(details.hasFooter, false, '底部反馈栏应已去除')
+      assert.equal(details.feedbackIcons, 0, '不应渲染赞/踩/反馈按钮')
+      assert.ok(details.menuTrigger, '应能定位菜单按钮')
+
+      // 真实鼠标点击打开菜单，再真实悬停到「禁用划词翻译」展开子菜单。
+      await page.mouse.click(details.menuTrigger!.x, details.menuTrigger!.y)
+      await page
+        .waitForFunction(
+          () => {
+            const root = document.getElementById(
+              'immersive-translate-modal-selection-root',
+            )?.shadowRoot
+            const menu = root?.querySelector('.immersive-translate-dropdown-menu')
+            return Boolean(menu && getComputedStyle(menu).display !== 'none')
+          },
+          { timeout: 5000 },
+        )
+        .catch(() => {})
+      const banTrigger = await page.evaluate(() => {
+        const root = document.getElementById('immersive-translate-modal-selection-root')?.shadowRoot
+        const item = root?.querySelector('[data-action="ban-toggle"]')
+        const r = item?.getBoundingClientRect()
+        return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null
+      })
+      assert.ok(banTrigger, '应出现禁用划词翻译菜单项')
+      await page.mouse.move(banTrigger!.x, banTrigger!.y)
+      const submenuVisible = await page
+        .waitForFunction(
+          () => {
+            const root = document.getElementById(
+              'immersive-translate-modal-selection-root',
+            )?.shadowRoot
+            const submenu = root?.querySelector('.immersive-translate-dropdown-submenu')
+            const tip = submenu?.querySelector('[data-action="open-options"]')
+            return Boolean(
+              submenu &&
+              tip &&
+              getComputedStyle(submenu).display !== 'none' &&
+              submenu.getBoundingClientRect().width > 0,
+            )
+          },
+          { timeout: 3000 },
+        )
+        .then(() => true)
+        .catch(() => false)
+      assert.ok(submenuVisible, '悬停禁用项应展开子菜单（原版 hover 行为）')
+      const submenuGeometry = await page.evaluate(() => {
+        const root = document.getElementById('immersive-translate-modal-selection-root')?.shadowRoot
+        const menu = root?.querySelector('.immersive-translate-dropdown-menu')
+        const submenu = root?.querySelector('.immersive-translate-dropdown-submenu')
+        const tip = submenu?.querySelector('[data-action="open-options"]')
+        const r = submenu?.getBoundingClientRect()
+        const mr = menu?.getBoundingClientRect()
+        return {
+          menu: mr ? { left: mr.left, right: mr.right } : null,
+          submenu: r ? { left: r.left, right: r.right, width: r.width } : null,
+          tipInsideSubmenu: Boolean(tip),
+          viewportWidth: window.innerWidth,
+        }
+      })
+      assert.ok(submenuGeometry.submenu, '应能读取子菜单几何')
+      assert.ok(submenuGeometry.tipInsideSubmenu, '「可在设置中重新开启」应在子菜单内')
+      assert.ok(
+        submenuGeometry.submenu!.left >= -1 &&
+          submenuGeometry.submenu!.right <= submenuGeometry.viewportWidth + 1,
+        `子菜单不得超出视口：${JSON.stringify(submenuGeometry)}`,
+      )
+    } finally {
+      await teardown(env)
+    }
+  })
+
+  it('⑤ 谷歌单词划词：无词典数据也保持词典版式，且无赞/踩/反馈按钮', async () => {
+    const env = await setup()
+    try {
+      await patchFetch(env)
+      await setConfig(env, {
+        translationService: 'bing',
+        selectionTranslationService: 'google',
+      })
+      await setSelectionRule(env, {
+        enable: true,
+        triggerMode: 'direct',
+        service: 'google',
+      })
+      const page = await openFixture(env)
+      await page.evaluate(() => {
+        const p = document.createElement('p')
+        p.id = 'word-study'
+        p.textContent = 'study'
+        document.body.appendChild(p)
+        const range = document.createRange()
+        range.selectNodeContents(p)
+        const selection = window.getSelection()
+        selection?.removeAllRanges()
+        selection?.addRange(range)
+      })
+      await mouseUp(page)
+      await page
+        .waitForFunction(
+          () => {
+            const root = document.getElementById(
+              'immersive-translate-modal-selection-root',
+            )?.shadowRoot
+            return Boolean(root?.querySelector('.word-translation'))
+          },
+          { timeout: 15_000 },
+        )
+        .catch(() => false)
+      const details = await page.evaluate(() => {
+        const root = document.getElementById('immersive-translate-modal-selection-root')?.shadowRoot
+        const modal = root?.querySelector('.immersive-translate-modal')
+        const dictionary = modal?.querySelector('.word-dictionary')
+        const translation = modal?.querySelector('.word-translation')
+        const footer = modal?.querySelector('.selection-translation-footer')
+        const serviceIcon = root?.querySelector(
+          '.immersive-translate-service-select img.service-icon',
+        )
+        return {
+          service: root?.querySelector('.select-service-name')?.textContent ?? '',
+          serviceIconLoaded: Boolean(
+            serviceIcon &&
+            (serviceIcon as HTMLImageElement).complete &&
+            (serviceIcon as HTMLImageElement).naturalWidth > 0,
+          ),
+          hasSourceCard: Boolean(modal?.querySelector('.selection-translation-source-card')),
+          hasDictionary: Boolean(dictionary),
+          originalWord: dictionary?.querySelector('.word-original-text')?.textContent ?? '',
+          hasPhonetic: Boolean(dictionary?.querySelector('.word-phonetic')),
+          hasSentenceCard: Boolean(modal?.querySelector('.sentences-translation')),
+          translationText: translation?.textContent ?? '',
+          inlineActions:
+            translation?.querySelectorAll(
+              '.word-translation-text .translation-action .icon-wrapper',
+            ).length ?? 0,
+          hasFooter: Boolean(footer),
+          feedbackIcons: modal?.querySelectorAll('.feedback-action-icon').length ?? 0,
+          hasFeedbackAction: Boolean(modal?.querySelector('[data-action^="feedback-"]')),
+          hasReportPanel: Boolean(modal?.querySelector('.selection-translation-report-panel')),
+        }
+      })
+      assert.match(details.service, /谷歌翻译/)
+      assert.equal(details.serviceIconLoaded, true)
+      assert.equal(details.hasSourceCard, false)
+      assert.equal(details.hasDictionary, true, '谷歌服务无词典数据也要有单词抬头区')
+      assert.equal(details.originalWord, 'study')
+      assert.equal(details.hasPhonetic, false)
+      assert.equal(details.hasSentenceCard, false, '单词不应退回句子卡片版式')
+      assert.match(details.translationText, /学习/)
+      assert.equal(details.inlineActions, 2, '操作图标应与译文同一行（词典卡片版式）')
+      assert.equal(details.hasFooter, false, '底部反馈栏应已去除')
+      assert.equal(details.feedbackIcons, 0, '不应渲染赞/踩/反馈按钮')
+      assert.equal(details.hasFeedbackAction, false, '不应存在任何反馈 action')
+      assert.equal(details.hasReportPanel, false, '不应存在反馈面板')
+    } finally {
+      await teardown(env)
+    }
+  })
+
+  it('⑥ 两个设置入口联动（出厂免费划词）+ 去设置打开本扩展配置页', async () => {
+    const env = await setup()
+    try {
+      const options = await env.browser.newPage()
+      await options.goto(`chrome-extension://${env.extId}/options.html#services`, {
+        waitUntil: 'domcontentloaded',
+      })
+      await options
+        .waitForFunction(
+          () =>
+            Boolean(
+              document.querySelector<HTMLSelectElement>(
+                '.settings-v2-scene-service-row[data-settings-target="services.selection-translation"] select',
+              ) && document.querySelector<HTMLSelectElement>('#sel-service'),
+            ),
+          { timeout: 15_000 },
+        )
+        .catch(() => {})
+      const initial = await options.evaluate(() => ({
+        scene: document.querySelector<HTMLSelectElement>(
+          '.settings-v2-scene-service-row[data-settings-target="services.selection-translation"] select',
+        )?.value,
+        page: document.querySelector<HTMLSelectElement>('#sel-service')?.value,
+        sceneTrigger: document
+          .querySelector<HTMLElement>(
+            '.settings-v2-scene-service-row[data-settings-target="services.selection-translation"] .settings-v2-select-label',
+          )
+          ?.textContent?.trim(),
+      }))
+      assert.equal(initial.scene, 'free-selection', '翻译服务页出厂应为免费划词翻译服务')
+      assert.equal(initial.page, 'free-selection', '划词翻译页出厂应联动显示同一服务')
+      assert.match(initial.sceneTrigger ?? '', /免费划词翻译服务/)
+
+      // 翻译服务页改谷歌 ⇒ 划词翻译页联动 + 配置三处同步写入。
+      await options.evaluate(() => {
+        const select = document.querySelector<HTMLSelectElement>(
+          '.settings-v2-scene-service-row[data-settings-target="services.selection-translation"] select',
+        )!
+        select.value = 'google'
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      await options
+        .waitForFunction(
+          () => document.querySelector<HTMLSelectElement>('#sel-service')?.value === 'google',
+          { timeout: 5000 },
+        )
+        .catch(() => {})
+      const afterScene = await options.evaluate(async () => {
+        const r = (await chrome.runtime.sendMessage({ type: 'config:get', payload: {} })) as {
+          data?: { value?: Record<string, unknown> }
+        }
+        const value = r.data?.value ?? {}
+        const rule = ((value.generalRule as Record<string, unknown>)?.selectionTranslation ??
+          {}) as Record<string, unknown>
+        const add = ((value.generalRule as Record<string, unknown>)?.['selectionTranslation.add'] ??
+          {}) as Record<string, unknown>
+        const selServiceEl = document.querySelector<HTMLSelectElement>('#sel-service')
+        return {
+          page: selServiceEl?.value,
+          pageTrigger: selServiceEl?.previousElementSibling
+            ?.querySelector('.settings-v2-select-label')
+            ?.textContent?.trim(),
+          top: value.selectionTranslationService,
+          base: rule.service,
+          add: add.service,
+        }
+      })
+      assert.equal(afterScene.page, 'google')
+      assert.match(afterScene.pageTrigger ?? '', /谷歌翻译/)
+      assert.equal(afterScene.top, 'google')
+      assert.equal(afterScene.base, 'google')
+      assert.equal(afterScene.add, 'google')
+
+      // 划词翻译页改微软 ⇒ 翻译服务页场景卡联动。
+      await options.evaluate(() => {
+        const select = document.querySelector<HTMLSelectElement>('#sel-service')!
+        select.value = 'bing'
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      await options
+        .waitForFunction(
+          () =>
+            document.querySelector<HTMLSelectElement>(
+              '.settings-v2-scene-service-row[data-settings-target="services.selection-translation"] select',
+            )?.value === 'bing',
+          { timeout: 5000 },
+        )
+        .catch(() => {})
+      const afterPage = await options.evaluate(() => ({
+        scene: document.querySelector<HTMLSelectElement>(
+          '.settings-v2-scene-service-row[data-settings-target="services.selection-translation"] select',
+        )?.value,
+      }))
+      assert.equal(afterPage.scene, 'bing', '划词翻译页改服务后翻译服务页应联动')
+      await options.close()
+
+      // 划词弹窗菜单「去设置」 ⇒ 打开本扩展 options.html#selection-translation。
+      await patchFetch(env)
+      await setConfig(env, { translationService: 'bing' })
+      await setSelectionRule(env, { enable: true, triggerMode: 'direct', service: 'bing' })
+      const page = await openFixture(env)
+      await selectText(page, 'p')
+      await mouseUp(page)
+      await page
+        .waitForFunction(
+          () => {
+            const root = document.getElementById(
+              'immersive-translate-modal-selection-root',
+            )?.shadowRoot
+            return Boolean(root?.querySelector('[data-action="menu-toggle"]'))
+          },
+          { timeout: 15_000 },
+        )
+        .catch(() => {})
+      await page.evaluate(() => {
+        const root = document.getElementById('immersive-translate-modal-selection-root')?.shadowRoot
+        root
+          ?.querySelector('[data-action="menu-toggle"]')
+          ?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+        root
+          ?.querySelector('[data-action="open-options"]')
+          ?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      })
+      const opened = await env.browser
+        .waitForTarget(
+          (t) =>
+            t.type() === 'page' &&
+            t.url().includes(`chrome-extension://${env.extId}/options.html#selection-translation`),
+          { timeout: 5000 },
+        )
+        .catch(() => null)
+      assert.ok(opened, '应打开本扩展的 options.html#selection-translation')
+      const openedPage = await opened!.page()
+      assert.ok(openedPage, '应能取到设置页')
+      assert.ok(
+        openedPage!.url().startsWith(`chrome-extension://${env.extId}/options.html`),
+        '必须打开本扩展配置页，而不是原插件页面',
+      )
     } finally {
       await teardown(env)
     }

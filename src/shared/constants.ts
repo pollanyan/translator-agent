@@ -12,6 +12,14 @@
 /** CSS 类名前缀。原版常量 `V = "immersive-translate"`（Se.js:201）。 */
 export const CLASS_PREFIX = 'immersive-translate'
 
+/**
+ * 划词专用免费服务 id（原版 `selectionTranslationFreeService` 的本地实现）。
+ *
+ * 底层使用免费翻译引擎 + 公开词典接口；仅出现在划词场景的服务列表里，
+ * 不进入网页翻译/popup 的通用服务下拉。
+ */
+export const FREE_SELECTION_SERVICE_ID = 'free-selection'
+
 /** 存储键 / 消息通道前缀。原版常量 `Ue = "immersiveTranslate"`（Se.js:198）。 */
 export const STORAGE_PREFIX = 'immersiveTranslate'
 

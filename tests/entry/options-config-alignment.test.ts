@@ -432,6 +432,17 @@ describe('保存：写进正确的配置字段', () => {
     await flush(8)
     assert.equal(sentPatches.at(-1)?.settingsPageTheme, 'dark')
   })
+
+  it('学习模式与译文主题下拉同一字段（mask）双向同步勾选态', async () => {
+    const theme = document.getElementById('p-theme') as HTMLSelectElement
+    const learning = document.getElementById('s-learning-mode') as HTMLInputElement
+    theme.value = 'mask'
+    theme.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    assert.equal(learning.checked, true, '选 mask 主题应勾选学习模式')
+    theme.value = 'none'
+    theme.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    assert.equal(learning.checked, false, '离开 mask 主题应取消学习模式')
+  })
 })
 
 /**

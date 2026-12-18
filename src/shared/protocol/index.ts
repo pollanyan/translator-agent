@@ -129,6 +129,8 @@ export const cacheSizePayloadSchema = z.object({})
 /** 引擎列表。 */
 export const servicesListPayloadSchema = z.object({
   includeHidden: z.boolean().optional(),
+  /** 调用场景：selection 时附带「免费划词翻译服务」专用选项。 */
+  scene: z.enum(['selection']).optional(),
 })
 
 /** 凭据写入。 */
@@ -193,6 +195,8 @@ export const translateSelectionPayloadSchema = z.object({
   to: z.string().min(1),
   /** 本次使用的服务 id。 */
   service: z.string().min(1),
+  /** 选中内容是否为单个单词（免费划词服务据此补充词典数据）。 */
+  isWord: z.boolean().optional(),
   /**
    * 自定义提示词（划词的词典式提示词）。
    * 缺省 ⇒ 走普通翻译（单词判定为「非单词」时原版也走普通翻译）。
@@ -377,6 +381,11 @@ export const messageSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('cache:clear'), payload: cacheClearPayloadSchema }),
   z.object({ type: z.literal('cache:size'), payload: cacheSizePayloadSchema }),
+  // 划词弹窗/菜单里的「去设置」：由后台用 chrome.tabs.create 打开**本扩展**配置页。
+  z.object({
+    type: z.literal('ui:open-options'),
+    payload: z.object({ hash: z.string().optional() }),
+  }),
   z.object({ type: z.literal('services:list'), payload: servicesListPayloadSchema }),
   z.object({
     type: z.literal('service:test'),

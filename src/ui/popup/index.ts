@@ -38,6 +38,8 @@ import {
 } from '../../shared/site-url-pattern.ts'
 import { matchUrlPattern } from '../../shared/url-pattern.ts'
 import { isMacPlatform } from '../../shared/shortcut.ts'
+import { STORAGE_KEYS } from '../../shared/constants.ts'
+import { getEffectiveSelectionRuleSetting } from '../../shared/selection-service.ts'
 
 // 静态 HTML 文案按当前浏览器语言替换（保留中文 fallback，见 i18n.ts）。
 applyI18n()
@@ -482,8 +484,7 @@ function readHoverState(): { enabled: boolean; trigger: string; effect: string }
 
 /** 划词抽屉的当前状态（原版 `r1()` 的 `g` / `p`，`:98369-98370`）。 */
 function readSelectionState(): { enabled: boolean; trigger: string } {
-  const rule = currentGeneralRule()
-  const selection = (rule.selectionTranslation ?? {}) as Record<string, unknown>
+  const selection = getEffectiveSelectionRuleSetting({ generalRule: currentGeneralRule() })
   return {
     enabled: selection.enable === true,
     trigger: String(selection.triggerMode ?? 'icon'),
@@ -1668,6 +1669,50 @@ async function loadFromConfig(): Promise<void> {
   renderAlwaysTranslateLang()
 }
 
+let popupConfigRefreshTimer: ReturnType<typeof setTimeout> | null = null
+let popupConfigRefreshSeq = 0
+
+/**
+ * 重新从 canonical config 回填 popup（option 页面或其他窗口写入后即时刷新，无需 F5）。
+ */
+async function refreshPopupFromConfig(): Promise<void> {
+  const seq = ++popupConfigRefreshSeq
+  await applyConfiguredInterfaceLocale()
+  await populateServices()
+  if (seq !== popupConfigRefreshSeq) return
+  await loadFromConfig()
+  if (seq !== popupConfigRefreshSeq) return
+  await loadAiContext()
+  if (seq !== popupConfigRefreshSeq) return
+  // 打开中的悬停/划词抽屉按最新配置重建；更多抽屉刷新缓存大小与站点偏好。
+  if (hoverDrawerEl && !hoverDrawerEl.hidden) openHoverDrawer()
+  if (selectionDrawerEl && !selectionDrawerEl.hidden) openSelectionDrawer()
+  if (!moreDrawer.hidden) {
+    void refreshCacheSize()
+    void loadSitePreference()
+  }
+}
+
+function schedulePopupConfigRefresh(delay = 80): void {
+  if (popupConfigRefreshTimer !== null) clearTimeout(popupConfigRefreshTimer)
+  popupConfigRefreshTimer = setTimeout(() => {
+    popupConfigRefreshTimer = null
+    void refreshPopupFromConfig()
+  }, delay)
+}
+
+function installPopupConfigSync(): void {
+  try {
+    chrome.storage?.onChanged?.addListener((changes, areaName) => {
+      if (areaName !== 'local') return
+      if (!changes || !Object.prototype.hasOwnProperty.call(changes, STORAGE_KEYS.config)) return
+      schedulePopupConfigRefresh()
+    })
+  } catch {
+    // 单元测试或受限环境没有 storage.onChanged 时忽略
+  }
+}
+
 /**
  * 「强制翻译所有内容」= `translationArea: body` 时，`preTranslateLimiter` 不参与扫描
  * ⇒ 「直接翻译网页侧边导航」无论开关都不会改变结果（内容脚本只在 `main` 口径读取它），
@@ -2523,11 +2568,17 @@ async function init(): Promise<void> {
 
   // popup 打开期间持续刷新状态（关闭即随页面销毁）
   window.setInterval(() => void loadPageStatus(), 2000)
-  // 窗口重新获得焦点时也立即刷新一次：popup 常在用户「翻译完页面 → 再打开
-  // popup」的场景下复用同一个窗口实例，2s 轮询可能还没跑到。
-  window.addEventListener('focus', () => void loadPageStatus())
+  // 与 options/其它窗口共享同一份配置：storage 变化即时回填；重新聚焦也补刷一次。
+  installPopupConfigSync()
+  window.addEventListener('focus', () => {
+    void loadPageStatus()
+    schedulePopupConfigRefresh(0)
+  })
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void loadPageStatus()
+    if (document.visibilityState === 'visible') {
+      void loadPageStatus()
+      schedulePopupConfigRefresh(0)
+    }
   })
 }
 

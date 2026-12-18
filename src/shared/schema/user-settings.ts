@@ -1886,7 +1886,7 @@ export const userSettingsSchema = z.looseObject({
    * `inherit` 语义 = 跟随网页翻译（`translationService`）。
    */
   mouseHoverTranslationService: z.string().default('inherit'),
-  selectionTranslationService: z.string().default('inherit'),
+  selectionTranslationService: z.string().default('free-selection'),
   /** 划词小圆点引导气泡实验（原版顶层 `enableSelectionTranslationGuideExperiment`，出厂 true）。 */
   enableSelectionTranslationGuideExperiment: z.boolean().default(true),
 

@@ -17,6 +17,7 @@ import {
 } from '../../shared/providers/service-icons.ts'
 import { SELECTION_BUTTON_CSS, SELECTION_MODAL_CSS } from './styles.ts'
 import { escapeHtml } from '../../shared/text.ts'
+import { FREE_SELECTION_SERVICE_ID } from '../../shared/constants.ts'
 import { isSingleWord } from './word-detect.ts'
 
 /** 译文容器 class（原版 `zt`）。 */
@@ -115,8 +116,6 @@ export interface SelectionUiHooks {
   onBanSite?: () => void
   onBanForever?: () => void
   onOpenOptions?: () => void
-  /** 划词反馈（原版 `LB`：report / ThumbUp / ThumbDown）。 */
-  onFeedback?: (record: SelectionRecord, kind: 'report' | 'up' | 'down') => void
   /** 源恢复失败时原版 `tu/LYe`：清掉源恢复并回退普通翻译。 */
   onSourceRecoveryFailure?: (record: SelectionRecord) => void
   getAutoRead?: () => boolean
@@ -143,11 +142,8 @@ interface SelectionUiState {
   sentenceDisplayMode: 'dual' | 'translation_only'
   sourceExpanded: boolean
   menuOpen: boolean
-  banMenuOpen: boolean
   serviceMenuOpen: boolean
   pinned: boolean
-  /** 当前记录的反馈状态（原版 `LB` 的 ThumbUp / ThumbDown 局部 state）。 */
-  feedback: Map<number, 'up' | 'down'>
   width?: number
   height?: number
   /** 用户手动拖拽 resize 后的固定尺寸；未设置时按原版 bYe/FYe 自适应测量。 */
@@ -192,8 +188,22 @@ function createShadowHost(
   return { host, shadow }
 }
 
-/** 自绘 logo（不复刻原版品牌矢量）。 */
-const LOGO_SVG = `<svg class="logo" viewBox="0 0 22 22" fill="none" aria-hidden="true"><rect width="22" height="22" rx="6" fill="currentColor"/><path d="M4.5 7.5h6M7.5 5.2v2.3m-2 0c.6 2 1.7 3.5 3.2 4.5M10.5 7.4c-.4 2.4-1.8 4.3-4.1 5.5M13 14.5h5m-2.5-3.2v3.2c0 1.7-.6 3-1.8 3.9" stroke="#fff" stroke-width="1.35" stroke-linecap="round"/></svg>`
+/** 项目自有 Logo 地址（`public/icons/icon.svg`，象译 · 翻页通事）。 */
+function getExtensionIconUrl(): string {
+  try {
+    const runtime = (globalThis as { chrome?: { runtime?: { getURL?: (path: string) => string } } })
+      .chrome?.runtime
+    if (typeof runtime?.getURL === 'function') return runtime.getURL('icons/icon.svg')
+  } catch {
+    // 非扩展环境（单测）回退相对路径
+  }
+  return 'icons/icon.svg'
+}
+
+/** 项目自有 Logo（`public/icons/icon.svg`）。 */
+function renderLogo(): string {
+  return `<img class="logo" src="${escapeHtml(getExtensionIconUrl())}" alt="" style="display:block;object-fit:contain" />`
+}
 const ICON_SERVICE_ARROW = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 
 /** 工具小图标（简单自绘 SVG）。 */
@@ -209,12 +219,12 @@ const ICON_DISPLAY_DUAL = `<svg viewBox="0 0 24 24" width="15" height="15" fill=
 const ICON_DISPLAY_ONLY = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/></svg>`
 const ICON_BAN = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="m6.5 17.5 11-11"/></svg>`
 const ICON_SETTINGS = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1h.2a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.5 1Z"/></svg>`
-const ICON_FEEDBACK = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/><path d="M8 8h8M8 12h5"/></svg>`
-const ICON_THUMB_UP = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v10H4V10h3ZM7 10l4-7a2 2 0 0 1 2 2v4h5a2 2 0 0 1 2 2.4l-1.5 7A2 2 0 0 1 16.5 20H7"/></svg>`
-const ICON_THUMB_DOWN = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V4h3v10h-3ZM17 14l-4 7a2 2 0 0 1-2-2v-4H6a2 2 0 0 1-2-2.4l1.5-7A2 2 0 0 1 7.5 4H17"/></svg>`
 
 /** 服务图标 HTML（原版 `<img class="service-icon">`；无品牌图时用自绘 SVG data URI）。 */
 function renderSelectionServiceIcon(serviceId: string): string {
+  if (serviceId === FREE_SELECTION_SERVICE_ID) {
+    return `<img src="${escapeHtml(getExtensionIconUrl())}" class="service-icon" alt="" style="border-radius:50%" />`
+  }
   let url: string | null = null
   try {
     const runtime = (globalThis as { chrome?: { runtime?: { getURL?: (path: string) => string } } })
@@ -285,7 +295,7 @@ export function showSelectionButton(options: {
     options.mode === 'icon' ? 'icon-btn' : 'mini-btn'
   }`
   if (options.mode === 'icon') {
-    button.innerHTML = LOGO_SVG
+    button.innerHTML = renderLogo()
   } else if (options.showGuide) {
     const guide = document.createElement('div')
     guide.className = 'imt-selection-translation-guide'
@@ -575,10 +585,8 @@ function ensureModal(options: {
     sentenceDisplayMode: readSentenceDisplayMode(),
     sourceExpanded: false,
     menuOpen: false,
-    banMenuOpen: false,
     serviceMenuOpen: false,
     pinned: hooks.isPinned?.() ?? pinnedPersisted,
-    feedback: new Map(),
     recovery: new Map(),
     recoveryControllers: new Map(),
     disposers: [],
@@ -829,6 +837,47 @@ function renderReenableTip(): string {
   )
 }
 
+/** 原版 `Foe`：选中的不是英文单个单词即按句子布局处理。 */
+function isSelectionSentenceRecord(record: SelectionRecord): boolean {
+  return record.source !== 'screenshot_area' && !isSingleWord('en', record.originalText)
+}
+
+/**
+ * 原版 `$Qe`：菜单展开时按触发按钮右侧剩余空间决定菜单/子菜单向左还是向右展开。
+ * 右侧空间 <200px ⇒ 菜单与子菜单都向左；200~400px ⇒ 菜单向右、子菜单向左；
+ * ≥400px ⇒ 菜单与子菜单都向右。
+ */
+function updateMenuPlacement(state: SelectionUiState): void {
+  if (!state.menuOpen) return
+  const root = state.modal.querySelector<HTMLElement>('.immersive-translate-dropdown')
+  const menu = state.modal.querySelector<HTMLElement>('.immersive-translate-dropdown-menu')
+  if (!root || !menu) return
+  const submenu = state.modal.querySelector<HTMLElement>('.immersive-translate-dropdown-submenu')
+  let menuPlacement: 'bottomLeft' | 'bottomRight' = 'bottomLeft'
+  let submenuPlacement: 'bottomLeft' | 'bottomRight' = 'bottomLeft'
+  if (
+    typeof root.getBoundingClientRect === 'function' &&
+    typeof window !== 'undefined' &&
+    Number.isFinite(window.innerWidth)
+  ) {
+    const rect = root.getBoundingClientRect()
+    const rightSpace = window.innerWidth - rect.right
+    if (rightSpace < 200) {
+      menuPlacement = 'bottomRight'
+      submenuPlacement = 'bottomRight'
+    } else if (rightSpace >= 200 && rightSpace < 400) {
+      menuPlacement = 'bottomLeft'
+      submenuPlacement = 'bottomRight'
+    }
+  }
+  menu.classList.remove('bottomLeft', 'bottomRight')
+  menu.classList.add(menuPlacement)
+  if (submenu) {
+    submenu.classList.remove('bottomLeft', 'bottomRight')
+    submenu.classList.add(submenuPlacement)
+  }
+}
+
 function renderTitleBar(state: SelectionUiState, record: SelectionRecord): string {
   const total = state.records.length
   const pagination =
@@ -909,53 +958,59 @@ function renderTitleBar(state: SelectionUiState, record: SelectionRecord): strin
         </div>`
       : ''
   const menu = state.menuOpen
-    ? `<div class="immersive-translate-dropdown-menu bottomRight" style="position:absolute;right:0;top:40px;z-index:20;">
+    ? `<div class="immersive-translate-dropdown-menu bottomRight">
         <div class="immersive-translate-dropdown-item" data-action="toggle-auto-read">
-          <div class="label-item"><div class="label-item-left">
-            <div class="icon-wrapper-no-bg">${
-              state.hooks.getAutoRead?.() ? ICON_TOGGLE_ON : ICON_TOGGLE_OFF
-            }</div>
-            <div>${state.hooks.getAutoRead?.() ? selectionText('ui_24cb77aa', '自动朗读已开启') : selectionText('ui_5eb3bc70', '自动朗读已关闭')}</div>
-          </div></div>
+          <span class="immersive-translate-dropdown-item-label">
+            <div class="label-item"><div class="label-item-left">
+              <div class="icon-wrapper-no-bg">${
+                state.hooks.getAutoRead?.() ? ICON_TOGGLE_ON : ICON_TOGGLE_OFF
+              }</div>
+              <div>${state.hooks.getAutoRead?.() ? selectionText('ui_24cb77aa', '自动朗读已开启') : selectionText('ui_5eb3bc70', '自动朗读已关闭')}</div>
+            </div></div>
+          </span>
         </div>
         ${
-          record.isWord
-            ? ''
-            : `<div class="immersive-translate-dropdown-item" data-action="toggle-display-mode">
-                <div class="label-item"><div class="label-item-left">
-                  <div class="icon-wrapper-no-bg selection-display-mode-icon">${
-                    state.sentenceDisplayMode === 'dual' ? ICON_DISPLAY_DUAL : ICON_DISPLAY_ONLY
-                  }</div>
-                  <div>${state.sentenceDisplayMode === 'dual' ? selectionText('ui_f450115f', '仅显示译文') : selectionText('ui_043b03fa', '显示双语对照')}</div>
-                </div></div>
+          isSelectionSentenceRecord(record)
+            ? `<div class="immersive-translate-dropdown-item" data-action="toggle-display-mode">
+                <span class="immersive-translate-dropdown-item-label">
+                  <div class="label-item"><div class="label-item-left">
+                    <div class="icon-wrapper-no-bg selection-display-mode-icon">${
+                      state.sentenceDisplayMode === 'dual' ? ICON_DISPLAY_DUAL : ICON_DISPLAY_ONLY
+                    }</div>
+                    <div>${state.sentenceDisplayMode === 'dual' ? selectionText('ui_f450115f', '仅显示译文') : selectionText('ui_043b03fa', '显示双语对照')}</div>
+                  </div></div>
+                </span>
               </div>`
+            : ''
         }
-        <div class="immersive-translate-dropdown-item" data-action="ban-toggle">
-          <div class="label-item">
-            <div class="label-item-left">
-              <div class="icon-wrapper-no-bg">${ICON_BAN}</div>
-              <div>${selectionText('ui_3fc1b970', '禁用划词翻译')}</div>
+        <div class="immersive-translate-dropdown-item has-children" data-action="ban-toggle">
+          <span class="immersive-translate-dropdown-item-label">
+            <div class="label-item">
+              <div class="label-item-left">
+                <div class="icon-wrapper-no-bg">${ICON_BAN}</div>
+                <div>${selectionText('ui_3fc1b970', '禁用划词翻译')}</div>
+              </div>
+              <div class="label-item-right arrow-icon-wrapper">${ICON_ARROW_RIGHT}</div>
             </div>
-            <div class="label-item-right arrow-icon-wrapper">${ICON_ARROW_RIGHT}</div>
+          </span>
+          <div class="immersive-translate-dropdown-submenu bottomRight">
+            <div class="immersive-translate-dropdown-group">
+              <div class="immersive-translate-dropdown-item" data-action="ban-once"><span class="immersive-translate-dropdown-item-label">${selectionText('ui_887d239b', '本次关闭直到下次访问')}</span></div>
+              <div class="immersive-translate-dropdown-item" data-action="ban-site"><span class="immersive-translate-dropdown-item-label">${selectionText('ui_06e0d79f', '在当前网站禁用')}</span></div>
+              <div class="immersive-translate-dropdown-item" data-action="ban-forever"><span class="immersive-translate-dropdown-item-label">${selectionText('ui_91616420', '永久关闭')}</span></div>
+            </div>
+            <div class="immersive-translate-dropdown-item" data-action="open-options">
+              <span class="immersive-translate-dropdown-item-label">
+                <div class="label-tip">${renderReenableTip()}</div>
+              </span>
+            </div>
           </div>
-          ${
-            state.banMenuOpen
-              ? `<div class="immersive-translate-dropdown-submenu" style="display:block; left:100%; top:0;">
-                  <div class="immersive-translate-dropdown-item" data-action="ban-once">${selectionText('ui_887d239b', '本次关闭直到下次访问')}</div>
-                  <div class="immersive-translate-dropdown-item" data-action="ban-site">${selectionText('ui_06e0d79f', '在当前网站禁用')}</div>
-                  <div class="immersive-translate-dropdown-item" data-action="ban-forever">${selectionText('ui_91616420', '永久关闭')}</div>
-                </div>`
-              : ''
-          }
-        </div>
-        <div class="immersive-translate-dropdown-item" data-action="open-options">
-          <div class="label-tip">${renderReenableTip()}</div>
         </div>
       </div>`
     : ''
   return `<div class="immersive-translate-modal-title imt-notranslate">
     <div class="immersive-translate-modal-title-left">
-      ${LOGO_SVG}
+      ${renderLogo()}
       ${pagination}
     </div>
     <div class="immersive-translate-modal-title-right">
@@ -963,15 +1018,22 @@ function renderTitleBar(state: SelectionUiState, record: SelectionRecord): strin
       <span class="icon-wrapper-no-bg header-icon pin-icon${
         state.pinned ? ' active' : ''
       }" data-action="toggle-pin" title="${selectionText('ui_f34fcf6d', '固定')}">${ICON_PIN}</span>
-      <span class="icon-wrapper-no-bg menu-icon header-icon" data-action="menu-toggle" title="${selectionText('ui_138c9372', '菜单')}">${ICON_MENU}</span>
+      <div class="immersive-translate-dropdown">
+        <span class="icon-wrapper-no-bg menu-icon header-icon" data-action="menu-toggle" title="${selectionText('ui_138c9372', '菜单')}">${ICON_MENU}</span>
+        ${menu}
+      </div>
       <span class="icon-wrapper-no-bg close-icon header-icon" data-action="close" title="${selectionText('ui_abffe29b', '关闭')}">${ICON_CLOSE}</span>
-      ${menu}
     </div>
   </div>`
 }
 
 function renderSourceCard(state: SelectionUiState, record: SelectionRecord): string {
-  if (state.sentenceDisplayMode === 'translation_only' && !record.isWord) return ''
+  // 原版 `Io`：单词划词不显示原文卡（原文在结果区 `.word-original` 抬头里）；
+  // 句子划词仅在双语对照模式显示原文卡。
+  if (!record.sourceRecovery) {
+    if (!isSelectionSentenceRecord(record)) return ''
+    if (state.sentenceDisplayMode === 'translation_only') return ''
+  }
   let text = record.originalText
   if (record.sourceRecovery) {
     const recoveryState = state.recovery.get(record.id)
@@ -1031,11 +1093,8 @@ function renderActionButtons(): string {
   </div>`
 }
 
-function renderDictionary(
-  state: SelectionUiState,
-  record: SelectionRecord,
-  result: SelectionResult,
-): string {
+/** 原版 `KQe` 的 `.word-dictionary` 块：单词抬头 + 音标 + 词性释义/例句。 */
+function renderDictionaryBlock(record: SelectionRecord, result: SelectionResult): string {
   const definitions = result.definitions ?? []
   const phoneticSourceAi =
     result.phonetic_source === 'ai' ? '<span class="word-phonetic-source">AI</span>' : ''
@@ -1066,21 +1125,6 @@ function renderDictionary(
       </div>`
     })
     .join('')
-  const translationHtml = result.translation
-    ? `<div class="word-translation">
-        <div class="word-translation-text">
-          <span>${escapeHtml(result.translation)}</span>
-          ${renderActionButtons()}
-        </div>
-        ${
-          result.contextual_analysis
-            ? `<div class="word-contextual-meaning">${escapeHtml(result.contextual_analysis)}</div>`
-            : ''
-        }
-      </div>`
-    : result.contextual_analysis
-      ? `<div class="word-contextual-meaning">${escapeHtml(result.contextual_analysis)}</div>`
-      : ''
   return `<div class="word-dictionary">
       <div class="word-original">
         <span class="word-original-text">${escapeHtml(record.originalText)}</span>
@@ -1092,66 +1136,62 @@ function renderDictionary(
         <span class="icon-wrapper" data-action="speak-source" title="${selectionText('ui_8f84b8a0', '朗读')}">${ICON_SPEAK}</span>
       </div>
       ${definitionsHtml}
-      ${translationHtml}
-    </div>${renderResultFooter(state, record)}`
+    </div>`
 }
 
-function renderSentenceResult(state: SelectionUiState, result: SelectionResult): string {
+/** 原版 `KQe` 的 `.word-translation` 卡片（与 `.word-dictionary` 同级，不在其内部）。 */
+function renderWordTranslationBlock(result: SelectionResult): string {
+  if (!result.translation) return ''
+  return `<div class="word-translation">
+    <div class="word-translation-text">
+      <span>${escapeHtml(result.translation)}</span>
+      ${renderActionButtons()}
+    </div>
+    ${
+      result.contextual_analysis
+        ? `<div class="word-contextual-meaning">${escapeHtml(result.contextual_analysis)}</div>`
+        : ''
+    }
+  </div>`
+}
+
+function renderSentenceResult(
+  state: SelectionUiState,
+  record: SelectionRecord,
+  result: SelectionResult,
+  contextualInsideText = false,
+): string {
   const text = result.blocks?.length ? result.blocks.join('\n') : result.translation
   // 原版 `KQe`：`selection-translation-card-layout` 只在「仅显示译文」时加。
   const cardLayout =
     state.sentenceDisplayMode === 'translation_only' ? ' selection-translation-card-layout' : ''
+  const contextual = result.contextual_analysis
+    ? `<div class="word-contextual-meaning">${escapeHtml(result.contextual_analysis)}</div>`
+    : ''
+  // 原版 `oUt`：译文文字必须包在 `.sentences-translation-text` 里（粗体 16px 等排版）；
+  // 此前直接裸文本塞进 `.selection-translation-result-text`，导致只剩普通正文样式。
+  const textHtml = `<div class="sentences-translation-text" dir="auto">${escapeHtml(text)}</div>`
   return `<div class="sentences-translation${cardLayout}">
     <div class="selection-translation-result-card">
-      <div class="selection-translation-result-text" dir="auto">${escapeHtml(text)}</div>
+      <div class="selection-translation-result-text" dir="auto">${
+        contextualInsideText ? `${textHtml}${contextual}` : textHtml
+      }</div>
       ${renderActionButtons()}
-      ${
-        result.contextual_analysis
-          ? `<div class="word-contextual-meaning">${escapeHtml(result.contextual_analysis)}</div>`
-          : ''
-      }
+      ${contextualInsideText ? '' : contextual}
     </div>
   </div>`
 }
 
-/**
- * 结果区底部反馈栏（原版 `KQe` 的 `F()` + `LB`）。
- *
- * 结构与原版一致：三段式 grid（左 / 中 / 右），右侧放 `feedback-action`
- * 三个图标按钮（反馈 / 点赞 / 点踩）；只在已有译文结果时渲染。
- */
-function renderResultFooter(state: SelectionUiState, record: SelectionRecord): string {
+function renderResultArea(
+  state: SelectionUiState,
+  record: SelectionRecord,
+  options: { sentenceLayout: boolean },
+): string {
   const result = record.result
-  if (!result?.translation) return ''
-  const feedback = state.feedback.get(record.id)
-  const item = (
-    action: string,
-    kind: 'report' | 'up' | 'down',
-    title: string,
-    icon: string,
-  ): string =>
-    `<span class="icon-wrapper-no-bg feedback-action-icon${
-      feedback === kind ? ' active' : ''
-    }" data-action="${action}" title="${escapeHtml(title)}">${icon}</span>`
-  return `<div class="selection-translation-footer">
-      <div class="selection-translation-footer-side"></div>
-      <div class="selection-translation-footer-center"></div>
-      <div class="selection-translation-footer-side selection-translation-footer-side-right">
-        <div class="feedback-action">
-          ${item('feedback-report', 'report', selectionText('ui_feedback', '反馈'), ICON_FEEDBACK)}
-          ${item('feedback-up', 'up', selectionText('ui_thumb_up', '赞'), ICON_THUMB_UP)}
-          ${item('feedback-down', 'down', selectionText('ui_thumb_down', '踩'), ICON_THUMB_DOWN)}
-        </div>
-      </div>
-    </div>`
-}
-
-function renderResultArea(state: SelectionUiState, record: SelectionRecord): string {
-  const result = record.result
-  const isDictionary = Boolean(
-    result && (result.phonetic || (result.definitions && result.definitions.length)),
-  )
-  const sentenceOnly = state.sentenceDisplayMode === 'translation_only' && !isDictionary
+  const hasDefinitions = Boolean(result?.definitions?.length)
+  const hasDictionaryHeader = Boolean(result && (result.phonetic || hasDefinitions))
+  // 原版 `L`：仅译文且没有词典释义时，结果容器才加 sentence-result 类。
+  const sentenceOnly = state.sentenceDisplayMode === 'translation_only' && !hasDefinitions
   const containerClass = `translation-result-container${
     sentenceOnly ? ' selection-translation-sentence-result-container' : ''
   }`
@@ -1166,9 +1206,16 @@ function renderResultArea(state: SelectionUiState, record: SelectionRecord): str
       <button type="button" class="selection-translation-retry" data-action="retry">${selectionText('ui_cb5bba7f', '点此重试')}</button>
     </div>`
   } else if (result) {
-    inner = isDictionary
-      ? renderDictionary(state, record, result)
-      : renderSentenceResult(state, result)
+    if (!options.sentenceLayout || hasDefinitions) {
+      // 单词划词统一用原版词典版式（抬头 + 译文卡 + 操作图标）：
+      // 谷歌/微软没有音标/释义时仅省略释义内容，但格式与免费划词服务一致。
+      inner = renderDictionaryBlock(record, result)
+      if (result.translation) inner += renderWordTranslationBlock(result)
+    } else {
+      // 句子没有释义时（即使有音标，也先渲染抬头）走 sentences-translation 分支。
+      if (hasDictionaryHeader) inner = renderDictionaryBlock(record, result)
+      inner += renderSentenceResult(state, record, result, options.sentenceLayout && sentenceOnly)
+    }
   }
   return `<div class="${containerClass}">${inner}</div>`
 }
@@ -1179,8 +1226,7 @@ function renderSelectionModal(): void {
   const record = state.records[state.index]
   if (!record) return
   const dark = isDarkMode()
-  const isSentenceLayout =
-    record.source !== 'screenshot_area' && !isSingleWord('en', record.originalText)
+  const isSentenceLayout = isSelectionSentenceRecord(record)
   const rtl = isRtlLanguage(record.targetLanguage)
   state.modal.className = [
     'immersive-translate-modal',
@@ -1204,24 +1250,25 @@ function renderSelectionModal(): void {
   //   modal > [modal-title,
   //            .selection-translation-content > [source-card, .immersive-translate-modal-body],
   //            .selection-translation-resize-handle]
-  // `.selection-translation-content` 必须是 modal 的**直接子节点**，结果区/滚动区/
-  // footer 必须位于 `.immersive-translate-modal-body` 内部；旧结构把 content 塞进
-  // modal-body、footer 放在 content 外面，导致大量 CSS 层级选择器全部失配
-  // （用户反馈「划词弹窗风格明显不同」）。
+  // `.selection-translation-content` 必须是 modal 的**直接子节点**，结果区/滚动区
+  // 必须位于 `.immersive-translate-modal-body` 内部；旧结构把 content 塞进
+  // modal-body，导致大量 CSS 层级选择器全部失配（用户反馈「划词弹窗风格明显不同」）。
   const hasResult = Boolean(record.result?.translation)
-  const resultArea = renderResultArea(state, record)
-  const resultRegion = isSentenceLayout
+  const hasDefinitions = Boolean(record.result?.definitions?.length)
+  const sentenceOnly = state.sentenceDisplayMode === 'translation_only' && !hasDefinitions
+  const sentenceScrollOutside = isSentenceLayout && sentenceOnly
+  const resultArea = renderResultArea(state, record, { sentenceLayout: isSentenceLayout })
+  const resultRegion = sentenceScrollOutside
     ? `<div class="selection-translation-result-scroll-region${
         hasResult ? ' has-sentence-result' : ''
       }">${resultArea}</div>`
     : resultArea
-  const footer = isSentenceLayout ? renderResultFooter(state, record) : ''
   state.modal.innerHTML = `${renderTitleBar(state, record)}
     <div class="selection-translation-content">
       ${renderSourceCard(state, record)}
       <div class="immersive-translate-modal-body imt-notranslate${
         rtl ? ' modal-body-rtl' : ''
-      }">${resultRegion}${footer}</div>
+      }">${resultRegion}</div>
     </div>
     ${resizeHandle}`
   // 重渲染（服务下拉开合、菜单开合、切换服务…）必须保留现有几何：
@@ -1240,6 +1287,7 @@ function renderSelectionModal(): void {
   if (prevLeft) state.modal.style.left = prevLeft
   if (prevTop) state.modal.style.top = prevTop
   updateSourceToggle(state)
+  updateMenuPlacement(state)
 }
 
 const MODAL_WIDTH_TIERS = [450, 520, 600, 680]
@@ -1532,7 +1580,6 @@ function onModalClick(event: Event): void {
       break
     case 'menu-toggle':
       state.menuOpen = !state.menuOpen
-      state.banMenuOpen = false
       state.serviceMenuOpen = false
       renderSelectionModal()
       break
@@ -1571,10 +1618,6 @@ function onModalClick(event: Event): void {
       positionSelectionModal()
       break
     }
-    case 'ban-toggle':
-      state.banMenuOpen = !state.banMenuOpen
-      renderSelectionModal()
-      break
     case 'ban-once':
       closeSelectionModal({ notify: true })
       state.hooks.onBanOnce?.()
@@ -1628,18 +1671,6 @@ function onModalClick(event: Event): void {
     case 'retry':
       state.hooks.onRetry?.(record)
       break
-    case 'feedback-report':
-      state.hooks.onFeedback?.(record, 'report')
-      break
-    case 'feedback-up':
-    case 'feedback-down': {
-      const kind = target.dataset.action === 'feedback-up' ? 'up' : 'down'
-      state.feedback.set(record.id, kind)
-      state.hooks.onFeedback?.(record, kind)
-      renderSelectionModal()
-      positionSelectionModal()
-      break
-    }
     default:
       break
   }

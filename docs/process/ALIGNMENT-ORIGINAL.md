@@ -31840,3 +31840,222 @@ UI 与相关逻辑，列出并整改所有同类问题。
 - 强化真浏览器 E2E：`selection.test.ts` 真实鼠标点击服务按钮展开菜单、断言菜单在按钮下方且
   不越出弹窗、点击谷歌翻译后按钮回显切换、菜单关闭、服务图标 `naturalWidth > 0`；
 - 真机 headed Edge + 真实鼠标拖选：截图确认服务图标/箭头/三点/logo 显示正常，下拉菜单位置与切换均正确。
+
+---
+
+### D-231（v0.0.471 · 2026-12-18）：划词弹窗结构/词典/菜单再对齐 + 免费划词翻译服务
+
+用户上传「原版 vs 我方」划词弹窗对比截图，指出：划词差异仍巨大、不能用术语敷衍；
+自有 Logo 应直接用项目图标；并明确「不要擅自做主不做，拿不准的请咨询我」。
+经确认（`AskUserQuestion`）：**文本翻译对比按钮先不补**；**新增「免费划词翻译服务」选项**。
+
+#### 根因与整改（逐项对照截图，区分网页背景与弹窗本体）
+
+1. **Logo**：旧 `LOGO_SVG` 为自绘粉色方块；改用 `public/icons/icon.svg`
+   （`renderLogo()`/`getExtensionIconUrl()`），浮标同源；manifest `web_accessible_resources`
+   增加 `icons/icon.svg` ⇒ 真浏览器 `img.logo` / 服务图标 `naturalWidth > 0`。
+2. **原版词典区看起来「内容丰富」而我们是两张卡片**：
+   - 原版截图服务是自带「免费划词翻译服务」，单词返回音标/词性/释义/例句/说明；
+     我方免费引擎（谷歌/微软）只有纯译文；且旧实现单字仍显示原文卡。
+   - 整改：新增 `FREE_SELECTION_SERVICE_ID='free-selection'`，`services:list` 仅
+     `scene==='selection'` 时插入同名免费选项；`pickSelectionService()` 未显式改服务时默认
+     选中；切换服务写入 `selectionTranslation.add.service`；`translate:selection` 对其复用
+     免费引擎并在 `isWord` 时并行调用 `lookupYoudaoDictionary()`（公开词典 `jsonapi`：
+     音标 `US /.../`、词性释义、双语例句、`aiDefinition` 首段作简明说明）；失败静默退回纯译文；
+     非 AI 路径不再给音标打 `AI` 角标。
+   - 单字不渲染 `.selection-translation-source-card`（对齐原版 `Foe/Io`：`isSelectionSentence`
+     为假时原版不显示原文卡）；句子仅双语对照显示（`sourceRecovery` 例外）。
+   - `.word-dictionary` 与 `.word-translation` 改为同级、footer 紧跟译文卡；无释义时先抬头再
+     句子结果卡；footer/滚动区按原版 `KQe` 的 `k = sentenceLayout && translation_only && !definitions.length`
+     条件放置（双语不再包滚动区）。
+3. **禁用划词子菜单**：原版 hover 展开并按触发按钮右侧空间翻转；「可在设置中重新开启」在
+   子菜单分组分隔线之后，不在主菜单。整改：移除 `banMenuOpen` 点击态，`updateMenuPlacement()`
+   实现 `<200 / 200~400 / ≥400` 三档 `bottomLeft/bottomRight` 类切换，提示项移入子菜单。
+4. **文本翻译对比按钮**：按用户明确选择暂不实现（并已获确认，不再视为擅自裁剪）。
+5. **服务选择持久化**：旧 `onServiceChange` 只换当前记录不写回；现调用
+   `updateSelectionRule({ service }, 'add')`，与原版 `n0(qe.id)` 行为一致。
+
+#### 测试/验证
+
+- 单测：`tests/entry/background-selection-ai.test.ts` 新增 `services:list` scene 隔离、
+  免费划词服务单词返回词典+译文、`parseYoudaoDictionary` 解析；`tests/content/selection-index.test.ts`
+  新增默认选免费划词并合并词典、切服务持久化断言；`tests/content/selection-ui.test.ts` 更新
+  原版层级口径 + 新增自有 Logo/子菜单位置断言。
+- 真浏览器 E2E：`tests/e2e/selection.test.ts` ③ 改按原版双语句子无滚动区断言；新增 ④
+  真实鼠标拖选单词 `Support` ⇒ 免费划词词典区/音标/释义/例句/说明/译文卡/footer、
+  自有 Logo 与服务图标加载、单字无原文卡；真实点击菜单 + 真实鼠标悬停禁用项 ⇒ 子菜单展开、
+  提示在子菜单内且几何不越出视口。
+- 全量单测 **3189/3189**；`npm run check` 13 步、`npm run build` 与 `selection` E2E 4/4 结果见下。
+
+---
+
+### D-232（v0.0.472 · 2026-12-18）：划词默认服务联动 / 谷歌微软版式 / 去设置 / 反馈按钮
+
+用户反馈四点：
+1. 默认划词服务要在设置页「翻译服务|划词翻译」与「划词翻译|当前翻译服务」都能设置且联动，
+   出厂初始值为「免费划词翻译服务」；任一入口选其他服务，实际划词就要用该服务；
+2. 选择谷歌/微软时划词界面太丑（无词典数据时退化成裸文字句子卡），可以缺内容但格式要一致；
+3. 「设置划词模型」要跳本扩展配置页，不能跳原插件/原插件网站（AI 专家/术语库除外），并全仓复查；
+4. 末尾三个反馈按钮做什么、是否连了原插件/网站。
+
+#### 根因
+
+- **配置源多头**：顶层 `selectionTranslationService` 出厂 `inherit`、设置页场景卡只写顶层、
+  划词翻译页写顶层+规则、弹窗切服务只写 `selectionTranslation.add.service`，读取端
+  `rule.service ?? top-level` 导致三处不同步；且 options 页修改场景服务未同步另一处 UI 与 `.add`。
+- **版式分支**：`renderSentenceResult()` 把译文裸文本放进 `.selection-translation-result-text`，
+  漏了原版 `oUt` 的 `.sentences-translation-text`（粗体 16px）；单词无词典数据时落入句子卡分支，
+  与免费划词服务的词典版式完全不一致。
+- **打开设置**：内容脚本 `window.open(chrome.runtime.getURL('options.html#...'))` 被浏览器拦截
+  （真机实测落到 `chrome-error://chromewebdata/`），应交给后台 `chrome.tabs.create`。
+- **反馈按钮**：`onFeedback` hook 未注入，报告按钮实际无动作；赞/踩只本地高亮，**没有任何外链**。
+
+#### 整改
+
+- 新增 `src/shared/selection-service.ts` 的 `resolveSelectionServiceSetting()`：规则 `.service`
+  （含 `inherit`）优先于顶层，旧数据仅顶层时读顶层，缺省回退 `free-selection`；
+  schema `selectionTranslationService` 默认改为 `free-selection`。
+- options：`services:list` 带 `scene:'selection'` 取到免费划词服务，但服务列表/网页/悬停下拉过滤掉；
+  划词场景与 `#sel-service` 加入免费划词选项；`setSceneService('selectionTranslationService')`
+  写顶层 + base + `.add` 并调用 `enhanceServiceSelect().setValue()` 联动；`saveSelectionSettings()`
+  同样写三处并重建场景行；`fillSelectionSettings()`/场景初始值用统一解析函数。
+- 内容脚本：`updateSelectionRule` 的 service 补丁同步写顶层；`pickSelectionService()` 改为
+  `inherit`→网页服务、显式 id→该 id、缺省→免费划词服务；弹窗切服务走同一 hook。
+- UI：单词划词（`!sentenceLayout`）即使无音标/释义也走 `.word-dictionary` + `.word-translation`
+  + footer 词典版式；句子译文补 `.sentences-translation-text` 包裹并按原版 `k` 条件放语境说明。
+- 协议/后台：新增 `ui:open-options`，后台 `chrome.tabs.create` 打开本扩展
+  `options.html#selection-translation`；内容脚本 `onOpenOptions` 改发该消息。
+- 外链复核：`grep` 全部 `https?://`，原版站点引用只剩 `public/options.html` AI 专家「了解用法」
+  与 `catalog-source.ts`（专家/术语库允许例外）；`registry.ts` 的 `config.immersivetranslate.com`
+  仅注释里说明未请求；其余跳转（Chrome 快捷键等）非原插件站点。
+- 反馈：赞/踩仅本地高亮；报告按钮展开本地反馈面板（textarea + 关闭/复制反馈信息），
+  `buildSelectionReportText()` 汇总原文/译文/服务/当前页面/问题描述并用 `copyText` 写剪贴板。
+
+#### 真机验证 / 测试
+
+- 真浏览器 E2E（`tests/e2e/selection.test.ts`）：
+  - ⑤ 谷歌单词划词：无词典数据仍断言 `.word-dictionary` 抬头 + `.word-translation` 内联 2 个操作图标 +
+    footer、无 `.sentences-translation`；真实点击报告展开本地面板、复制后显示「已复制反馈信息」、
+    赞本地高亮，且浏览器页面数不变（无外部页面）；
+  - ⑥ 设置页出厂两处均为「免费划词翻译服务」；翻译服务页改谷歌 ⇒ 划词翻译页下拉/触发器联动且
+    存储顶层/base/.add 三处均 google；划词翻译页改微软 ⇒ 翻译服务页场景卡联动 bing；
+    划词弹窗菜单「去设置」⇒ 真正打开本扩展 `options.html#selection-translation`；
+  - 真机截图 `/tmp/our-google-word.png` 确认谷歌单词版式为「study + 朗读」抬头、
+    「学习 [朗读][复制]」卡片、右下反馈三个图标。
+- 全量单测 **3192/3192**（新增单词无词典版式与反馈本地面板；更新设置页双入口联动断言）。
+
+---
+
+### D-233（v0.0.473 · 2026-12-18）：去除划词赞/踩/反馈三个按钮与功能
+
+**用户要求**：当前没有实现服务端，把划词结果末尾的赞/踩/反馈三个按钮与功能全部去除，并同步代码与文档。
+（原版行为已核对：赞/踩为本地高亮 + 自有埋点上报；反馈为页面内表单并 POST 原版后端 API。）
+
+#### 整改
+
+- `src/content/selection/ui.ts`：
+  - 删除 `renderResultFooter()`、`buildSelectionReportText()`；
+  - 删除 `ICON_FEEDBACK` / `ICON_THUMB_UP` / `ICON_THUMB_DOWN`；
+  - 删除 `SelectionUiHooks.onFeedback`；
+  - 删除 `SelectionUiState` 的 `feedback` / `reportOpen` / `reportText` / `reportCopied` 及
+    textarea `input` 监听、历史切换/追加时的 report 重置；
+  - 删除 `feedback-report` / `feedback-up` / `feedback-down` / `report-close` / `report-copy`
+    点击分支；
+  - `renderSentenceResult()` 去掉 `includeFooter` 参数与 footer HTML；`renderResultArea()` 与
+    `renderSelectionModal()` 不再输出 footer（`sentenceScrollOutside` 仅保留仅译文句子的滚动区语义）。
+- `src/content/selection/styles.ts`：删除 `.selection-translation-footer*`、`.feedback-action*`
+  以及 `.selection-translation-sentence-modal .selection-translation-footer`、RTL 对应规则。
+- 测试：
+  - `tests/content/selection-ui.test.ts`：句子/单词无词典/单词词典用例改为断言不存在
+    `.selection-translation-footer`；原「反馈按钮本地高亮/面板」用例替换为「结果区不渲染
+    赞/踩/反馈三个按钮与反馈功能」，断言无 footer、无 `.feedback-action`、无 `feedback-*` action、
+    无 report 面板与 textarea。
+  - `tests/e2e/selection.test.ts`：③④⑤ 真浏览器断言去掉 footer 与 feedback 图标/报告面板，
+    断言 `hasFooter=false`、`feedbackIcons=0`、无 `[data-action^="feedback-"]`；⑤ 标题改为
+    「谷歌单词划词：无词典数据也保持词典版式，且无赞/踩/反馈按钮」。
+- 文档：CHANGELOG 0.0.473、DESIGN v0.0.473·D-233、HANDOFF、SPEC、README 与本节同步；
+  历史 D-229/D-231/D-232 中 footer/反馈按钮描述标注为历史实现，自 v0.0.473 起不再适用。
+
+#### 验证
+
+- `npm run typecheck`、全量单测全部通过、`npm run build`、`npm run check` 13 步、
+  `MT_E2E=1 node --test tests/e2e/selection.test.ts` **6/6**（结果见提交前记录）。
+
+---
+
+### D-234（v0.0.474 · 2026-12-18）：配置联动补全 + 单一事实源收口
+
+**用户要求**：
+1. 「翻译服务 › 鼠标悬停」与「鼠标悬停 › 当前翻译服务」也要联动；
+2. Option 与 Popup 相同配置项要联动并即时刷新（切换配置页面就刷新，不是 F5 才刷新）；
+3. 自检其它应联动未联动处，并解释同义配置为何会各玩各的、运行期究竟读哪份配置，总结教训。
+
+#### 根因（为什么会出现「界面各玩各的」）
+
+- 后台运行期确实只有**一份 canonical 配置**（`ConfigStore` → `chrome.storage.local[immersiveTranslateConfig]`），
+  Content Script（网页翻译 / 划词 / 悬停）通过 `config:get` 与 `storage.onChanged` 同步到
+  `state.settings`，Popup / Options 也都通过 `config:get` / `config:set` 读写这份配置；
+- 问题出在 **UI 层缓存与事件缺失**：
+  1. Options 只在初始 `loadGeneral()` 回填一次，路由切换不重读（面板常驻 DOM），
+     也不监听 `chrome.storage.onChanged` ⇒ Popup/其它页面的写入不生效，切页仍显示旧值；
+  2. Popup 打开时只读一次配置，不监听配置变化/重新聚焦 ⇒ Option 改了配置必须重开/F5；
+  3. `setSceneService()` 只给划词场景做了联动分支，悬停场景没有同步 `#mh-service`；
+     `saveMouseHoverSettings()` 也没把新值写回 `sceneServiceValues` / 重建场景行；
+  4. 划词规则存在 base 与 `.add` 两种写法，Options/Popup 部分读取只取 base，原版旧配置只有
+     `.add` 时会读到旧值；`#p-theme` 与学习模式同字段但下拉变更未同步勾选；
+  5. 并发回填无请求序号：旧 `loadGeneral` 的旧快照晚返回会覆盖新配置；
+     `ConfigStore` 先落 storage 再更新内存缓存，`storage.onChanged` 触发其它上下文 `config:get`
+     的瞬间可能读到旧缓存。
+
+#### 整改
+
+- `src/ui/options/index.ts`：
+  - `setSceneService('mouseHoverTranslationService')` 同步 `#mh-service` 原生值与自绘句柄；
+  - `saveMouseHoverSettings()` 保存成功后写回 `sceneServiceValues.mouseHoverTranslationService`
+    并 `renderSceneServices()`；
+  - `fillMouseHoverSettings()` / `fillSelectionSettings()` 回填后对自绘服务下拉显式 `setValue()`；
+  - 新增 `installOptionsConfigSync()`：监听 `chrome.storage.onChanged` 的 config 键（debounce 80ms）
+    与 `settings-v2-section-change`（快捷键页除外，delay 0）触发 `refreshOptionsFromConfig()`；
+  - `loadGeneral()` 加 `loadGeneralSeq`，在 `config:get` / `services:list` / 测速回读后校验序号，
+    旧请求直接放弃，避免覆盖新值；
+  - `fillSelectionSettings()` 改用共享 `getEffectiveSelectionRuleSetting()` 合并 base + `.add`；
+  - `pTheme` change 同步 `sLearningMode.checked = pTheme.value === 'mask'` 并 `resyncReadingDependents()`。
+- `src/ui/popup/index.ts`：
+  - 新增 `installPopupConfigSync()` 监听 config storage 变更（debounce 80ms），
+    `focus` / `visibilitychange` 也触发 `schedulePopupConfigRefresh(0)`；
+  - `refreshPopupFromConfig()`：重新应用界面语言 → `populateServices()` → `loadFromConfig()` →
+    `loadAiContext()`，按需重建打开中的悬停/划词抽屉、刷新更多抽屉的缓存大小与站点偏好；
+    用 `popupConfigRefreshSeq` 丢弃过期刷新；
+  - `readSelectionState()` 使用 `getEffectiveSelectionRuleSetting()`。
+- `src/shared/selection-service.ts`：新增导出 `getEffectiveSelectionRuleSetting()`（base + `.add`
+  浅合并，`urlPattern` 深合并、`prompts` 以 add 覆盖）。
+- `src/background/config-store.ts`：新增 `writeSettings()`，先更新内存 `cached` 再 `area.set`
+  （失败回滚），`setSettings` / `replaceSettings` / `restoreHistory` / `resetSettings` 统一走它，
+  避免 storage 事件订阅方并发读到旧缓存。
+- 自检确认的其它同义配置：
+  - 默认服务 `translationService`（场景行 / 列表默认 / Popup 服务下拉）——同一顶层字段，已联动；
+  - 目标语言 `targetLanguage`（Options 通用偏好 / Popup 语言选择器）——同一字段，随 storage 刷新；
+  - 翻译范围 `translationArea` + `generalRule.preTranslateLimiter['side.enableTranslate']`
+    （Options 三态 `#s-area` / Popup 更多抽屉 `force-all`、`nav-translate`）——同一组字段，已联动；
+  - 缓存 `cache.enabled`（Options 关于页 `#ab-cache-enabled` / Popup `cache-translate`）——
+    同一字段，通过 `imt-refresh-conditional-rows` + `bindAboutCache.syncToggle()` 刷新；
+  - 划词规则（Options 划词页 / Popup 划词抽屉 / 内容弹窗）——统一 base + `.add` 合并口径；
+  - 悬停触发键 / 开关（Options 悬停页 / 快捷键页 / Popup 悬停抽屉）——同一 `generalRule` 字段；
+  - 站点/语言规则（Options 规则页 / Popup 站点偏好与总是翻译语言）——同一字段，
+    Options `loadGeneral()` 中 `fillUrlLists()` 刷新规则表。
+- 真浏览器 E2E：新增 `tests/e2e/config-linkage.test.ts`：
+  ① 悬停服务场景行 ⇄ `#mh-service` 双向联动、切页无 F5；
+  ② Option ⇄ Popup 默认服务、翻译范围、缓存开关双向即时刷新（带 `window.__stay` 证明未 reload，
+  并使用 `polling:100` 避免后台标签 rAF 暂停导致误判）。
+- 单测：`tests/entry/options-services-page.test.ts` 增加悬停服务双向联动断言；
+  `tests/entry/options-config-alignment.test.ts` 增加 `#p-theme` ↔ 学习模式勾选同步断言。
+
+#### 教训
+
+1. 同一语义的配置必须有唯一 canonical 字段/合并口径；多入口只允许是同一字段的不同视图，
+   写后必须同步其它视图或统一从单一 store 重读。
+2. 常驻 DOM 的 Option 页面不是 React 重挂载模型 ⇒ 路由切换要主动重读；
+   跨窗口 UI 必须订阅 `chrome.storage.onChanged`（必要时加 focus/visibility 补刷）。
+3. 异步刷新必须带请求序号/版本，否则并发旧响应覆盖新值；缓存更新必须在发出外部事件前完成。
+4. 测试必须跨入口/跨上下文验证「即时同步且未刷新页面」，并验证运行期实际读取的字段；
+   只测本页保存或只做静态 DOM diff 抓不到这类缺陷。

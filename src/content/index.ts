@@ -4655,6 +4655,10 @@ const selectionDeps: SelectionDeps = {
             selectionTranslation: nextBase,
             'selectionTranslation.add': nextAdd,
           },
+          // 划词弹窗切换服务时同步顶层字段，与设置页两个入口读同一份值。
+          ...(typeof patch.service === 'string'
+            ? { selectionTranslationService: patch.service }
+            : {}),
         },
       },
     })

@@ -331,6 +331,59 @@ describe('runSelectionTranslation（主流程分支）', () => {
     assert.ok(modal, '应打开划词弹窗')
     assert.match(modal?.textContent ?? '', /你好/)
   })
+
+  it('默认使用「免费划词翻译服务」，并合并后台返回的词典数据', async () => {
+    const { deps, calls } = makeDeps({
+      selectionService: 'free-selection',
+      send: async (message) => {
+        if (message.type === 'services:list') {
+          return {
+            ok: true as const,
+            data: {
+              services: [
+                { id: 'free-selection', name: '免费划词翻译服务', group: 'free', isAI: false },
+                { id: 'google', name: '谷歌翻译', group: 'free', isAI: false },
+              ],
+            },
+          }
+        }
+        if (message.type === 'translate:selection') {
+          return {
+            ok: true as const,
+            data: {
+              text: '支持',
+              isAI: false,
+              dictionary: {
+                phonetic: 'US /səˈpɔːrt/',
+                definitions: [
+                  {
+                    pos: 'v.',
+                    meaning: '支持，拥护',
+                    example: { source: 'I support you.', target: '我支持你。' },
+                  },
+                ],
+              },
+            },
+          }
+        }
+        return { ok: true as const, data: {} }
+      },
+    })
+    selection.mountSelectionTranslation(deps)
+    const { range } = selectText('support')
+    await selection.runSelectionTranslation(captured('support', range, 'support'), 'mini')
+    const call = calls.find((c) => c.type === 'translate:selection')
+    assert.equal(call?.payload?.service, 'free-selection')
+    assert.equal(call?.payload?.isWord, true)
+    assert.equal(calls.find((c) => c.type === 'services:list')?.payload?.scene, 'selection')
+    const modal = modalEl()
+    assert.ok(modal)
+    assert.equal(modal?.querySelector('.selection-translation-source-card'), null)
+    assert.match(modal?.querySelector('.word-dictionary')?.textContent ?? '', /səˈpɔːrt/)
+    assert.match(modal?.textContent ?? '', /支持，拥护/)
+    assert.match(modal?.textContent ?? '', /我支持你/)
+    assert.match(modal?.querySelector('.word-translation')?.textContent ?? '', /支持/)
+  })
 })
 
 describe('unmount / reset', () => {
@@ -882,8 +935,32 @@ describe('v1.36.5 完整流程补充（.add 合并 / 服务回退 / 弹窗交互
     assert.equal(call2?.payload?.promptOverride, undefined, '句子不应带词典提示词')
   })
 
-  it('弹窗服务下拉切服务 ⇒ 重新请求并写入新 service', async () => {
+  it('弹窗「去设置」通过后台打开本扩展配置页（不 window.open 外部/原插件页）', async () => {
     const { deps, calls } = makeDeps({
+      send: async <T>(message: { type: string; payload?: Record<string, unknown> }) => {
+        if (message.type === 'services:list') {
+          return { ok: true as const, data: { services: [] } as unknown as T }
+        }
+        return { ok: true as const, data: { text: '译文' } as unknown as T }
+      },
+    })
+    selection.mountSelectionTranslation(deps)
+    const { range } = selectText('open settings here')
+    await selection.runSelectionTranslation(captured('open settings here', range), 'icon')
+    click(modalEl()?.querySelector('[data-action="menu-toggle"]') ?? null)
+    click(modalEl()?.querySelector('[data-action="open-options"]') ?? null)
+    const openCall = calls.find((c) => c.type === 'ui:open-options')
+    assert.ok(openCall, '应发送 ui:open-options 消息')
+    assert.equal(openCall?.payload?.hash, 'selection-translation')
+  })
+
+  it('弹窗服务下拉切服务 ⇒ 重新请求并写入新 service', async () => {
+    const persisted: Record<string, unknown>[] = []
+    const { deps, calls } = makeDeps({
+      updateSelectionRule: async (patch) => {
+        persisted.push(patch)
+        return true
+      },
       send: async <T>(message: { type: string; payload?: Record<string, unknown> }) => {
         if (message.type === 'services:list') {
           return {
@@ -909,6 +986,7 @@ describe('v1.36.5 完整流程补充（.add 合并 / 服务回退 / 弹窗交互
     const translateCalls = calls.filter((c) => c.type === 'translate:selection')
     assert.equal(translateCalls.length, 2)
     assert.equal(translateCalls[1]?.payload?.service, 'openai')
+    assert.equal(persisted[0]?.service, 'openai', '切服务后应写回 selectionTranslation.add.service')
   })
 
   it('请求进行中切换服务 ⇒ 旧 loading 记录先收尾为错误态，不会遗留永久加载', async () => {

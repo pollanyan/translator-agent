@@ -280,7 +280,7 @@ describe('浮标（Shadow DOM）', () => {
     assert.equal(getSelectionButtonElement(), buttonElement())
   })
 
-  it('icon 模式带 icon-btn 类并含 SVG', () => {
+  it('icon 模式带 icon-btn 类并显示项目自有 Logo', () => {
     showSelectionButton({
       x: 10,
       y: 20,
@@ -290,7 +290,9 @@ describe('浮标（Shadow DOM）', () => {
       onClick: () => {},
     })
     assert.match(buttonElement()!.className, /icon-btn/)
-    assert.ok(buttonElement()!.querySelector('svg'))
+    const logo = buttonElement()!.querySelector('img.logo')
+    assert.ok(logo)
+    assert.match(logo!.getAttribute('src') ?? '', /icons\/icon\.svg$/)
   })
 
   it('mini 首次引导显示引导文案', () => {
@@ -382,7 +384,7 @@ describe('浮标（Shadow DOM）', () => {
 })
 
 describe('弹窗（Shadow DOM）', () => {
-  it('句子结果：原文卡 + 译文 + 标题栏按钮 + footer', () => {
+  it('句子结果：原文卡 + 译文 + 标题栏按钮（无反馈栏）', () => {
     openSelectionModal({ record: makeRecord(), hooks: {} })
     const modal = modalElement()
     assert.ok(modal)
@@ -410,20 +412,25 @@ describe('弹窗（Shadow DOM）', () => {
     const body = directChild(content, 'immersive-translate-modal-body')
     assert.ok(source, '原文卡必须是 selection-translation-content 的直接子节点')
     assert.ok(body, 'modal-body 必须是 selection-translation-content 的直接子节点')
-    const scroll = directChild(body!, 'selection-translation-result-scroll-region')
-    assert.ok(scroll, '结果滚动区必须在 modal-body 内')
-    assert.ok(scroll!.classList.contains('has-sentence-result'))
-    assert.ok(scroll!.querySelector('.translation-result-container'))
-    assert.ok(scroll!.querySelector('.sentences-translation .selection-translation-result-card'))
+    // 双语句子模式无滚动区；底部反馈栏已按用户要求移除。
+    assert.equal(
+      body!.querySelector('.selection-translation-result-scroll-region'),
+      null,
+      '双语模式不应包滚动区',
+    )
+    assert.ok(body!.querySelector('.translation-result-container'))
+    assert.ok(body!.querySelector('.sentences-translation .selection-translation-result-card'))
+    assert.ok(
+      body!.querySelector('.selection-translation-result-text > .sentences-translation-text'),
+      '译文文字必须包在 sentences-translation-text 内（原版粗体排版）',
+    )
     assert.equal(
       modal!.querySelectorAll('.selection-translation-card-layout').length,
       0,
       '双语模式不应加仅译文 card-layout 类',
     )
-    const footer = directChild(body!, 'selection-translation-footer')
-    assert.ok(footer, 'footer 必须在 modal-body 内（滚动区之后）')
-    assert.equal(footer!.querySelectorAll('.feedback-action-icon').length, 3)
-    assert.equal(footer!.previousElementSibling, scroll, 'footer 应紧跟在结果滚动区之后')
+    assert.equal(body!.querySelector('.selection-translation-footer'), null, '不渲染底部反馈栏')
+    assert.equal(body!.querySelectorAll('.feedback-action-icon').length, 0, '不渲染赞/踩/反馈按钮')
   })
 
   it('重渲染（菜单/服务下拉开合）必须保留弹窗 left/top/width/height', () => {
@@ -466,11 +473,78 @@ describe('弹窗（Shadow DOM）', () => {
     })
     const modal = modalElement()!
     assert.ok(modal.querySelector('.word-dictionary'))
+    // 原版单词划词不显示原文卡（原文在 `.word-original` 里），词典区与结果卡同级。
+    assert.equal(modal.querySelector('.selection-translation-source-card'), null)
+    const dictionary = modal.querySelector('.word-dictionary')!
+    const translation = modal.querySelector('.word-translation')!
+    assert.ok(translation)
+    assert.equal(translation.parentElement?.className, 'translation-result-container')
+    assert.equal(translation.previousElementSibling, dictionary)
+    assert.equal(modal.querySelector('.selection-translation-footer'), null)
     assert.match(modal.textContent ?? '', /\/həˈləʊ\//)
     assert.match(modal.textContent ?? '', /AI/)
     assert.match(modal.textContent ?? '', /问候/)
     assert.ok(modal.querySelector('.word-example .highlight'))
     assert.match(modal.textContent ?? '', /问候语/)
+  })
+
+  it('单词结果没有音标/释义（谷歌/微软）时仍保持词典版式', () => {
+    openSelectionModal({
+      record: makeRecord({
+        isWord: true,
+        originalText: 'study',
+        result: { translation: '学习', definitions: [] },
+      }),
+      hooks: {},
+    })
+    const modal = modalElement()!
+    assert.equal(modal.querySelector('.selection-translation-source-card'), null)
+    const dictionary = modal.querySelector('.word-dictionary')!
+    assert.ok(dictionary, '无词典数据时仍保留单词抬头区')
+    assert.ok(dictionary.querySelector('.word-original-text'))
+    assert.match(dictionary.textContent ?? '', /study/)
+    const translation = modal.querySelector('.word-translation')!
+    assert.ok(translation, '单词译文应走 word-translation 卡片，而不是句子卡片')
+    assert.equal(modal.querySelector('.sentences-translation'), null)
+    assert.equal(translation.parentElement?.className, 'translation-result-container')
+    assert.equal(translation.previousElementSibling, dictionary)
+    assert.ok(translation.querySelector('.word-translation-text > span'))
+    assert.equal(translation.querySelectorAll('.translation-action .icon-wrapper').length, 2)
+    assert.equal(modal.querySelector('.selection-translation-footer'), null)
+  })
+
+  it('结果区不渲染赞/踩/反馈三个按钮与反馈功能', () => {
+    openSelectionModal({ record: makeRecord(), hooks: {} })
+    const modal = modalElement()!
+    assert.equal(modal.querySelector('.selection-translation-footer'), null)
+    assert.equal(modal.querySelector('.feedback-action'), null)
+    assert.equal(modal.querySelectorAll('.feedback-action-icon').length, 0)
+    assert.equal(modal.querySelector('[data-action^="feedback-"]'), null)
+    assert.equal(modal.querySelector('.selection-translation-report-panel'), null)
+    assert.equal(modal.querySelector('textarea[data-role="report-text"]'), null)
+  })
+
+  it('标题栏 logo 使用项目自有图标；禁用子菜单提示位于子菜单内', () => {
+    openSelectionModal({ record: makeRecord(), hooks: {} })
+    const logo = modalElement()!.querySelector('.immersive-translate-modal-title-left img.logo')
+    assert.ok(logo)
+    assert.match(logo!.getAttribute('src') ?? '', /icons\/icon\.svg$/)
+    modalElement()!
+      .querySelector<HTMLElement>('[data-action="menu-toggle"]')!
+      .dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    const submenu = modalElement()!.querySelector('.immersive-translate-dropdown-submenu')!
+    assert.ok(submenu)
+    assert.ok(submenu.querySelector('[data-action="ban-once"]'))
+    assert.ok(submenu.querySelector('[data-action="ban-site"]'))
+    assert.ok(submenu.querySelector('[data-action="ban-forever"]'))
+    assert.ok(submenu.querySelector('[data-action="open-options"]'))
+    assert.equal(
+      modalElement()!.querySelector(
+        '.immersive-translate-dropdown-menu > [data-action="open-options"]',
+      ),
+      null,
+      '「可在设置中重新开启」属于禁用子菜单，不属于主菜单',
+    )
   })
 
   it('loading / error 结构：loading 转圈；error 可重试', () => {

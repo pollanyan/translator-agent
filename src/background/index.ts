@@ -39,6 +39,8 @@ import { BUILTIN_PROVIDER_CATALOG } from '../shared/providers/catalog-data.ts'
 import type { CustomProvider } from '../shared/schema/custom-provider.ts'
 import type { ServiceConfig } from './services/base.ts'
 import { fetchProviderModels } from './provider-models.ts'
+import { lookupYoudaoDictionary } from './services/free-dictionary.ts'
+import { FREE_SELECTION_SERVICE_ID } from '../shared/constants.ts'
 import { syncProviderHeaderRules } from './request-headers.ts'
 import { aiCommonSettingsSchema } from '../shared/schema/ai-common-settings.ts'
 import { normalizeDetectedLanguage } from '../content/language-detect.ts'
@@ -780,6 +782,23 @@ async function handleMessage(
       return ok({ size: translationCacheSize(), bytes: translationCacheBytes() })
     }
 
+    case 'ui:open-options': {
+      const rawHash = String(message.payload.hash ?? '').replace(/^#/, '')
+      const url = chrome.runtime.getURL(`options.html${rawHash ? `#${rawHash}` : ''}`)
+      try {
+        if (chrome.tabs?.create) {
+          await chrome.tabs.create({ url })
+        } else {
+          chrome.runtime.openOptionsPage()
+        }
+        return ok({})
+      } catch (error) {
+        return fail(
+          'open_options_failed',
+          `打开设置页失败：${error instanceof Error ? error.message : String(error)}`,
+        )
+      }
+    }
     case 'services:list': {
       // 2026-11-13：免费引擎 + 已配置的服务（目录提供商 / 内置 AI 服务 / 自定义提供商）。
       // 此前只返回 FREE_SERVICE_CONFIGS ⇒ 配置好的服务在 popup 永远选不到。
@@ -795,6 +814,19 @@ async function handleMessage(
       if (!message.payload.includeHidden) {
         const hidden = new Set(settings.hiddenServices ?? [])
         services = services.filter((s) => !hidden.has(s.id))
+      }
+      if (message.payload.scene === 'selection') {
+        // 原版划词默认的「免费划词翻译服务」：仅划词场景出现，不污染网页翻译/popup 下拉。
+        services = [
+          {
+            id: FREE_SELECTION_SERVICE_ID,
+            name: '免费划词翻译服务',
+            requiresCredential: false,
+            group: 'free',
+            isAI: false,
+          },
+          ...services,
+        ]
       }
       return ok({ services })
     }
@@ -958,16 +990,21 @@ async function handleMessage(
       // 本项目 content 不直接发网络请求 ⇒ 由 background 代发，
       // 但 `promptOverride` **原样透传** ⇒ 请求体与原版同构。
       const ctx = await collectResolveContext()
-      const resolved = resolveService(message.payload.service, ctx)
+      const requestedService = message.payload.service
+      const isFreeSelection = requestedService === FREE_SELECTION_SERVICE_ID
+      let resolved = resolveService(requestedService, ctx)
+      if (!resolved && isFreeSelection) {
+        // 免费划词服务底层复用免费引擎（默认跟随页面免费服务，否则微软翻译）。
+        const { settings: selectionSettings } = await store.getSettings()
+        const underlyingId = selectionSettings.translationService === 'google' ? 'google' : 'bing'
+        resolved = resolveService(underlyingId, ctx) ?? resolveService('bing', ctx)
+      }
       if (!resolved) {
-        return fail(
-          'unsupported_service',
-          `服务不可用：${message.payload.service} 未配置或不存在。`,
-        )
+        return fail('unsupported_service', `服务不可用：${requestedService} 未配置或不存在。`)
       }
       const { settings: globalAi } = await store.getAiSettings()
       const aiCommon = resolveAiSettings(
-        message.payload.service,
+        requestedService,
         globalAi,
         ctx.customProviders,
         ctx.builtinOverrides,
@@ -983,6 +1020,12 @@ async function handleMessage(
       // 免费引擎只回纯文本 ⇒ 用 `promptOverride` 请求会得到「加了提示词但没有 JSON」的响应。
       // ⇒ 这里告诉调用方该服务是否支持 AI，由调用方决定走不走词典分支。
       const isAI = service.isAI === true
+      const canLookupDictionary =
+        message.payload.isWord === true || /^[A-Za-z][A-Za-z'-]*$/.test(message.payload.text.trim())
+      const dictionaryPromise =
+        isFreeSelection && canLookupDictionary
+          ? lookupYoudaoDictionary(message.payload.text).catch(() => null)
+          : Promise.resolve(null)
       try {
         const outcome = await service.translateWithRetry({
           text: [message.payload.text],
@@ -996,7 +1039,13 @@ async function handleMessage(
         if (!result.trim()) {
           return fail('empty_response', '服务返回了空译文。')
         }
-        return ok({ text: result, serviceId: message.payload.service, isAI })
+        const dictionary = isFreeSelection ? await dictionaryPromise : null
+        return ok({
+          text: result,
+          serviceId: requestedService,
+          isAI,
+          ...(dictionary ? { dictionary } : {}),
+        })
       } catch (error) {
         const details = (error as { errors?: { message: string }[] }).errors
         const first = details?.[0]?.message

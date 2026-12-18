@@ -3289,7 +3289,7 @@ if (!(u && s?.props?.length && c?.length)) {
 - 文案：`free-model` ⇒ 「此功能暂不支持在免费翻译服务中使用」；
   其他 ⇒ 「此功能不支持在非 AI 翻译服务中使用」。
 - tooltip 是 `clickOnly: true`（**点击**才弹，不是 hover）。
-- **现状（v0.0.470 起，D-228/D-229/D-230）**：未配置自定义提示词但 `services:list.isAI === true` 的 AI 服务
+- **现状（v0.0.474 起，D-228/D-229/D-230/D-231/D-232/D-233/D-234）**：未配置自定义提示词但 `services:list.isAI === true` 的 AI 服务
   也展示真实专家列表（通用 / 自动 / 已安装与自定义专家 / 更多 AI 专家），选择后写服务级
   `ai-settings` 的 `assistantId`；非 AI 服务（`isAI === false`，如 Google / Bing / DeepL）
   则保持「仅通用 + 禁用 + tooltip」形态，并与「启用 AI 精翻」一起置灰不可操作。
@@ -4589,3 +4589,125 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
 - **标题栏外观**：自绘粉色圆角方块+白色翻译符号 logo、16px SVG 下拉箭头（inline-flex 容器）、
   16px 横向三点菜单图标、弹窗根/标题栏补 `imt-notranslate`；外部文本翻译工作台图标仍按
   D-223 §3 不实现。
+
+### 划词弹窗结构/词典/菜单与免费划词服务（v0.0.471 · D-231）
+
+- **Logo**：弹窗标题栏与划词浮标统一用项目自有 `public/icons/icon.svg`（`renderLogo()` /
+  `getExtensionIconUrl()`）；`public/manifest.json` 的 `web_accessible_resources` 增加
+  `icons/icon.svg`，保证 Shadow DOM 中加载成功。
+- **原文卡显隐**：对齐原版 `Foe`/`Io`：`isSelectionSentenceRecord()` 为假（英文单词）不渲染
+  `.selection-translation-source-card`；句子仅在 `sentenceDisplayMode==='dual'` 显示
+  （源恢复 `sourceRecovery` 例外仍显示）。
+- **结果区层级**：
+  - 有释义：`.word-dictionary`（抬头+释义/例句）与 `.word-translation`（译文/操作/说明）同级，
+    footer 紧跟在 `.word-translation` 后（均在 `.translation-result-container` 下）；
+  - 无释义：若有音标仍先渲染 `.word-dictionary` 抬头，再走 `.sentences-translation` 结果卡；
+  - footer：双语句子/单词模式在 `.sentences-translation` 内紧跟结果卡；仅「句子 + 仅译文 +
+    无释义」时（原版 `k`）才包 `.selection-translation-result-scroll-region` 并把 footer 放在
+    滚动区之后；`selection-translation-sentence-result-container` 与
+    `selection-translation-card-layout` 仍按仅译文且无释义条件加类。
+- **菜单交互**：禁用划词子菜单改回原版 CSS hover 展开（移除 `banMenuOpen` 点击态）；
+  `updateMenuPlacement()` 按触发按钮右侧剩余空间做原版三档翻转（`<200px` 菜单/子菜单均向左；
+  `200~400px` 菜单向右、子菜单向左；`≥400px` 均向右）；「可在设置中重新开启」移入子菜单
+  `.immersive-translate-dropdown-group` 分隔线之后。
+- **免费划词翻译服务**：
+  - 常量 `FREE_SELECTION_SERVICE_ID = 'free-selection'`（`src/shared/constants.ts`）；
+    `services:list` 仅在 `payload.scene === 'selection'` 时把它插到免费服务首位，名称为
+    「免费划词翻译服务」，不进入网页翻译/popup 通用下拉；
+  - `pickSelectionService()` 在配置为 `inherit`/空/`auto` 且该服务可用时默认选它；
+    弹窗切换服务后通过 `updateSelectionRule({ service }, 'add')` 写回
+    `selectionTranslation.add.service`；
+  - `translate:selection` 对 `free-selection` 解析到免费引擎（跟随 `translationService`，
+    否则 `bing`），单词且 `payload.isWord === true` 时并行调用
+    `lookupYoudaoDictionary()`（`src/background/services/free-dictionary.ts`，有道公开词典
+    `jsonapi`）提取音标 `US /.../`、词性释义、双语例句、并把 `aiDefinition` 首段纯文本作为
+    `.word-contextual-meaning` 简明说明；接口失败静默返回 null，结果退回纯译文；
+  - 内容脚本 `translateRecord()` 合并后台 `dictionary` 字段，仅 AI 解析路径才给音标加 `AI` 角标。
+- **用户裁决**：划词标题栏「与文本翻译对比」按钮本轮仍不补（用户明确选择「先不补这个按钮」）。
+
+### 划词默认服务统一/谷歌微软版式/去设置/反馈按钮（v0.0.472 · D-232）
+
+- **默认划词服务唯一口径**：`src/shared/selection-service.ts` 的
+  `resolveSelectionServiceSetting()` 统一读取顶层 `selectionTranslationService` 与
+  `generalRule.selectionTranslation(.add).service`；schema 出厂默认改为
+  `selectionTranslationService = 'free-selection'`（原版默认免费划词服务）。
+  - 设置页两个入口联动：`翻译服务 › 划词翻译` 场景卡与 `划词翻译 › 当前翻译服务`
+    均读写同一份值；`setSceneService()` / `saveSelectionSettings()` 同步写顶层字段 +
+    `generalRule.selectionTranslation.service` + `generalRule["selectionTranslation.add"].service`，
+    并互相刷新另一处下拉与其自绘触发器；
+  - 划词弹窗切服务经 `updateSelectionRule` 同时写顶层字段和规则 `.service`；
+  - `pickSelectionService()`：显式 `inherit` 跟随网页翻译（不可用回退 free-selection），
+    显式服务 id 用它，出厂/缺省用 free-selection；实际请求按此值发给后台。
+- **谷歌/微软单词版式统一**：`renderResultArea()` 对非句子的单词划词即使没有音标/释义，
+  也统一走原版词典版式——`.word-dictionary`（`.word-original` 抬头 + 可选音标）+
+  `.word-translation`（`.word-translation-text` 内译文与操作图标同一行）；
+  句子结果补回 `.selection-translation-result-text > .sentences-translation-text` 包裹
+  （原版 `oUt`），修复译文裸文本没有粗体 16px 排版的问题；仅译文语境说明按原版 `k`
+  条件放在结果文本内/卡片操作后。
+- **去设置跳转修正**：内容脚本 `window.open(chrome-extension://…/options.html#…)` 会被
+  浏览器拦截（实测 chrome-error），改为发送 `ui:open-options` 给后台，
+  后台用 `chrome.tabs.create` 打开**本扩展** `options.html#selection-translation`；
+  划词服务下拉底部「设置划词默认模型」与菜单「可在设置中重新开启」共用该 hook。
+  全仓外链复核：仅保留 AI 专家/术语库允许的原版站点链接（`public/options.html`
+  AI 专家「了解用法」、`catalog-source.ts` 的专家/术语目录），其余跳转均指向本扩展页面。
+- **反馈按钮**：v0.0.472 曾实现纯本地高亮的赞/踩与本地复制反馈面板；**v0.0.473 已按用户决定
+  全部去除（见 D-233）**，当前结果区不渲染 `.selection-translation-footer` / `.feedback-action`。
+
+### 去除划词赞/踩/反馈按钮及功能（v0.0.473 · D-233）
+
+- **用户裁决**：当前没有实现服务端，把划词结果末尾的「反馈 / 赞 / 踩」三个按钮与相关功能全部去除。
+- **代码清理**：
+  - `src/content/selection/ui.ts`：移除 `renderResultFooter()`、`buildSelectionReportText()`、
+    `ICON_FEEDBACK/ICON_THUMB_UP/ICON_THUMB_DOWN`、`SelectionUiHooks.onFeedback`、
+    `SelectionUiState.feedback/reportOpen/reportText/reportCopied`、输入监听与
+    `feedback-*` / `report-*` 点击分支；`renderSentenceResult()` / `renderResultArea()` /
+    `renderSelectionModal()` 不再输出 footer；句子译文、单词词典区和操作图标保持不变。
+  - `src/content/selection/styles.ts`：移除 `.selection-translation-footer*`、
+    `.feedback-action*` 及对应 RTL / sentence-modal 样式规则。
+- **测试同步**：单测与真浏览器 E2E 改为断言结果区不存在 footer、反馈图标、`feedback-*` action
+  与 report 面板；保留谷歌/微软无词典时的词典版式、两处设置联动、去设置跳转覆盖。
+- **历史说明**：D-229/D-231 中关于 footer 三段栏与 `feedback-action` 的描述是历史实现记录，
+  自 v0.0.473 起不再适用。
+
+### 配置联动收口：悬停服务 / Option ⇄ Popup 即时同步 / 配置单一事实源（v0.0.474 · D-234）
+
+- **悬停服务双入口联动**：
+  - `翻译服务 › 鼠标悬停` 场景行与 `鼠标悬停 › 当前翻译服务` 读写同一个
+    `mouseHoverTranslationService` 顶层字段；
+  - 场景行变更后 `setSceneService()` 同步 `#mh-service` 原生值与自绘触发器；悬停页保存后
+    `saveMouseHoverSettings()` 写回 `sceneServiceValues` 并重建场景行；
+  - 页面回填时 `fillMouseHoverSettings()` / `fillSelectionSettings()` 对自绘服务下拉显式
+    `setValue()`，避免原生值已变但触发器文案停在旧值。
+- **Option ⇄ Popup 即时同步（无需 F5）**：
+  - 单一事实源仍是 `chrome.storage.local[immersiveTranslateConfig]`（后台 `ConfigStore`），
+    Popup 与 Options 都通过 `config:get` / `config:set` 读写同一份字段；
+  - Options 新增 `installOptionsConfigSync()`：监听 `chrome.storage.onChanged` 的 config 键并
+    debounce 调 `loadGeneral()` 重新回填（popup/其它页写入后即时刷新）；切换设置页
+    （`settings-v2-section-change`，快捷键页除外）也重新读取，避免常驻面板显示旧值；
+  - Popup 新增 `installPopupConfigSync()` 与 `refreshPopupFromConfig()`：监听 storage 变化、
+    `focus` / `visibilitychange` 重新应用界面语言、重拉服务列表、`loadFromConfig()`、AI 上下文，
+    并重建打开中的悬停/划词抽屉、刷新更多抽屉的缓存与站点偏好；
+  - `loadGeneral()` 增加请求序号 `loadGeneralSeq`：并发刷新时旧快照晚返回不会覆盖新配置。
+  - 后台 `ConfigStore` 写配置前先更新内存缓存（失败回滚），避免 `storage.onChanged`
+    订阅方并发 `config:get` 读到旧缓存。
+- **自检修复的其它同义不同源/不同步点**：
+  - 划词规则原版写 `generalRule["selectionTranslation.add"]`，部分 UI 只读 base ⇒
+    新增 `getEffectiveSelectionRuleSetting()` 统一合并 base + add（urlPattern 深合并、prompts 覆盖），
+    Options 划词页与 Popup 划词抽屉状态读取均走它；
+  - `#p-theme`（译文主题）与 `#s-learning-mode`（学习模式）是同一字段 `translationTheme` 的
+    两个入口 ⇒ 下拉切到 `mask` / 离开 `mask` 时同步勾选态；
+  - Popup 更多抽屉的 `forceAll`/`navTranslate`/`cache`/缓存开关与 Options 基本设置的
+    `translationArea` + `preTranslateLimiter["side.enableTranslate"]`、关于页 `cache.enabled`、
+    规则页站点/语言规则、AI 精翻开关均通过上述 storage 订阅与 `imt-refresh-conditional-rows`
+    联动刷新；
+  - 运行期读取确认：网页翻译/划词/悬停 Content Script 均在启动与 `storage.onChanged` 时更新
+    `state.settings`（同一份 canonical config），不存在独立第二套后台配置。
+- **教训/经验**：
+  1. 同一业务配置只能有一个 canonical 字段与合并口径；界面入口可以多，但必须读写同一字段并
+     在写入后同步其它入口（服务场景、主题/学习模式、划词 base/add 都是反例）；
+  2. 多入口 UI 不能只在初始化读一次：跨上下文要用 `storage.onChanged` 订阅，路由切换/重新聚焦
+     都要重读；Popup 不是一次性快照；
+  3. 异步回填必须有请求序号/版本保护，否则旧请求晚返回会覆盖新配置（并发 refresh 必踩）；
+  4. 缓存更新顺序要与事件订阅顺序一致（先写内存缓存再落 storage，或监听 storage 更新缓存）；
+  5. 测试不能只测「本页保存成功」：必须测另一入口/另一个上下文无需刷新即同步、切换页面后仍
+     一致，以及运行期真正使用所选服务。
