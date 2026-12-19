@@ -2580,8 +2580,9 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
 **有意差异**：
 
 - 原版切换语言是**原地重渲染**；我们是**整页重载**（页面有 80+ 处动态 `t('ui_…')`，重载保证一致性，终态相同）。
-- 19 个非中英 locale 的 291 条**自有** UI 文案目前落到**英文**（`scripts/sync-locales.mjs`
-  只维护中/英两套；原版词条按 SPEC §A.1/§A.5 不搬运）⇒ **翻译债**，已登记。
+- 18 个非中英语言（非中文 locale 共 19 个，含 `en` 自身）的 711 条**自有** UI 文案目前落到**英文**
+  （`scripts/sync-locales.mjs` 只维护中/英两套，`zh_HK`/`zh_TW` 也共用中文源；原版词条按 SPEC §A.1/§A.5 不搬运）
+  ⇒ **翻译债**，已登记。
 
 **回归守卫**：`tests/shared/interface-languages.test.ts`（列表 / 映射 / locale 目录）、
 `tests/entry/options-interface-language.test.ts`（控件存在 / 选项 / 写配置 / 回填）、
@@ -4226,9 +4227,10 @@ composing / 可编辑（含 Shadow DOM）/ 修饰键规范化 / 100ms 防抖`；
 （`docs/process/i18n-key-mapping.json`，覆盖率 71%），192 键是我方自有文案。`scripts/sync-locales.mjs --write` 派生 22 份
 `public/_locales/<locale>/messages.json`：
 
-- `zh_CN` / `zh_TW` / `zh_HK` → 中文；其余 19 种 → 英文。等价于
+- `zh_CN` / `zh_TW` / `zh_HK` → 中文（共用同一套中文源）；其余 19 个非中文 locale → 英文
+  （含 `en` 自身，其中 18 个非中英语言为英文回退）。等价于
   `default_locale="en"` 的缺键回退，但不依赖浏览器实现差异，行为确定。
-- 每份文件保留 **14 个 manifest 级键**（`__MSG_*__` / 命令 / 右键菜单），
+- 每份文件保留 **19 个非 `ui_*` / manifest 级键**（扩展名 / 描述 / 快捷键 / 右键菜单），
   脚本只管理 `ui_*` 前缀的键；`description` 字段记中文原文，便于 hash 键可读。
 - 键名 `ui_<sha1(中文原文)[:8]>`：新增文案不影响既有键，避免全文重排。
 

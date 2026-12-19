@@ -6,10 +6,11 @@
  * 口径（SPEC §A.1 / §A.5）：原插件 `locales.json`（4.18 MB、22 语言）是
  * **第三方素材，不搬运**；popup/options 的 UI 文案为本项目自有创作。
  * 因此这里只维护中文 + 英文两套自有文案：
- *   - zh_CN / zh_TW / zh_HK → 中文
- *   - 其余 19 种语言        → 英文（等价 default_locale="en" 回退，
+ *   - zh_CN / zh_TW / zh_HK → 中文（共用同一套中文源，当前不区分简繁）
+ *   - 其余 19 个非中文 locale → 英文（含 en 自身；即 18 个非中英语言
+ *                              走英文回退，等价 default_locale="en" 回退，
  *                              但不依赖浏览器实现差异，行为确定）
- * manifest 级 14 个键（extensionName / commands / menus）由各语言文件自带，
+ * manifest 级 19 个键（extensionName / 快捷键命令 / 右键菜单等）由各语言文件自带，
  * 本脚本只管理 `ui_*` 前缀的键，其余原样保留。
  *
  * 用法：
