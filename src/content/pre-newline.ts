@@ -45,19 +45,26 @@ export function matchesLikePreSelectors(element: Element, selectors: readonly st
  *
  * @returns 是否改写了内容（`false` = 无需改动，调用方可跳过）。
  */
-export function transformPreTagNewLines(element: HTMLElement): boolean {
+export function transformPreTagNewLines(
+  element: HTMLElement,
+  options: { forceFormatPre?: boolean } = {},
+): boolean {
   const original = element.innerHTML
   // ⚠️ 原版把原 HTML 存成**元素上的 JS 属性** `e.imtRawHtml`（不是 DOM 属性），
   // 外加 `data-imt-pre="1"`（`entry.js:25179-25181`）⇒ 还原时用
   // `delete e.imtRawHtml`（`entry.js:24828-24829`）。这里照做。
   const holder = element as HTMLElement & { imtRawHtml?: string }
+  const replaced = original
+    .replace(CONSECUTIVE_BLANK_LINES, PRE_NEWLINE_PLACEHOLDER)
+    .replace(CONSECUTIVE_NBSP_LINES, PRE_NEWLINE_PLACEHOLDER)
+  // 原版 v1.36.5 `k9e()` @2553595：`i===n && !forceFormatPre` 才提前返回；
+  // 置 forceFormatPre 的规则即使内容未变也会保存原 HTML、打 `data-imt-pre`
+  // 并重写 innerHTML。
+  if (replaced === original && !options.forceFormatPre) return false
   if (!holder.imtRawHtml) {
     holder.imtRawHtml = original
     element.setAttribute('data-imt-pre', '1')
   }
-  const replaced = original
-    .replace(CONSECUTIVE_BLANK_LINES, PRE_NEWLINE_PLACEHOLDER)
-    .replace(CONSECUTIVE_NBSP_LINES, PRE_NEWLINE_PLACEHOLDER)
   if (replaced === original) return false
   element.innerHTML = replaced
   return true

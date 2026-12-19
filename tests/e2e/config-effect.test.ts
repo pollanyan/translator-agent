@@ -266,11 +266,13 @@ describeE2E('配置 → 翻译联动（真浏览器）', () => {
     assert.equal(tl1, 'zh-CN', `第一次请求的 to 应为 zh-CN（实际 ${tl1}）`)
 
     // 第二次：zh-TW
+    await setConfig({ targetLanguage: 'zh-TW' })
+    const { page: page2, tabId: tab_page2 } = await openFixture()
+    // 清空必须在 page2 真正触发翻译之前：page1 关闭时后台可能还有收尾请求，
+    // 过早清空会把它误当成 page2 的首个请求（全量并发下偶发 to=zh-CN）。
     await worker.evaluate(() => {
       ;(globalThis as never as { __captured: unknown[] }).__captured = []
     })
-    await setConfig({ targetLanguage: 'zh-TW' })
-    const { page: page2, tabId: tab_page2 } = await openFixture()
     await translate(page2, tab_page2)
     const cap2 =
       (await worker.evaluate(

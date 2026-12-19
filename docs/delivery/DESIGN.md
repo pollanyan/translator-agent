@@ -1714,7 +1714,7 @@ UI 降级为「从内置清单选择」（§7.4 末）。
 | `defaultAlwaysTranslatedUrls` / `blockUrls` / `userBlockUrls` / `mutationBlockUrls`                      | **忽略**         | 会员 URL 名单                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | 其余未列出的顶层键                                                                                       | **待定**         | 实现阶段逐条登记，**默认忽略**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
-#### 10.1.2 `generalRule`（169 键）
+#### 10.1.2 `generalRule`（172 键）
 
 **支持**（翻译核心）：
 
@@ -1744,7 +1744,8 @@ UI 降级为「从内置清单选择」（§7.4 末）。
 `injectedCss`、`glossaries`、`waitForSelectors`、`minZIndex`、`isTranslateTitle`、
 `bodyRule`、`translationBlockStyle`、`isTransformPreTagNewLine`、
 `advanceTransformPreTagNewLine`、`advanceTransformPreTagMinTextCount`、
-`advanceTransformPreTagMinLineCount`、`likePreSelectors`、`urlChangeUpdateRule`、
+`advanceTransformPreTagMinLineCount`、`likePreSelectors`、`forceFormatPre`、
+`skipTrailTextRegex`、`richMoreWordPercent`、`urlChangeUpdateRule`、
 `observeUrlChange`、`additionalInlineTags`、`additionalExcludeTags`、`additionalStayOriginalTags`、
 `rich.stayOriginalTags.remove`、`metaTags`、`customAbbreviations`、`preTranslateLimiter`
 
@@ -3291,7 +3292,7 @@ if (!(u && s?.props?.length && c?.length)) {
 - 文案：`free-model` ⇒ 「此功能暂不支持在免费翻译服务中使用」；
   其他 ⇒ 「此功能不支持在非 AI 翻译服务中使用」。
 - tooltip 是 `clickOnly: true`（**点击**才弹，不是 hover）。
-- **现状（v0.0.477 起，D-228/D-229/D-230/D-231/D-232/D-233/D-234/D-235/D-236/D-237）**：未配置自定义提示词但 `services:list.isAI === true` 的 AI 服务
+- **现行行为（自 v0.0.477 引入，D-228/D-229/D-230/D-231/D-232/D-233/D-234/D-235/D-236/D-237）**：未配置自定义提示词但 `services:list.isAI === true` 的 AI 服务
   也展示真实专家列表（通用 / 自动 / 已安装与自定义专家 / 更多 AI 专家），选择后写服务级
   `ai-settings` 的 `assistantId`；非 AI 服务（`isAI === false`，如 Google / Bing / DeepL）
   则保持「仅通用 + 禁用 + tooltip」形态，并与「启用 AI 精翻」一起置灰不可操作。
@@ -4714,7 +4715,7 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
   5. 测试不能只测「本页保存成功」：必须测另一入口/另一个上下文无需刷新即同步、切换页面后仍
      一致，以及运行期真正使用所选服务。
 
-### 16.8 v1.36.5 新特性实现（v0.0.477 · D-237）
+### 16.8 v1.36.5 新特性实现（v0.0.477–v0.0.478 · D-237/D-238）
 
 用户裁决「4 个 v1.36.5 功能差异全部实现」。证据均来自 `recovery-v1.36.5-unpack/original-1365/`（仅作本机取证）：
 
@@ -4768,3 +4769,10 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
 5. **验证**：`tests/content/mixed-mode.test.ts`、`tests/content/page-warmup.test.ts`、
    `tests/content/site-paragraph-cache.test.ts`、`tests/shared/accurate-config.test.ts` 共 24 条新单测；
    `verify:config` 209 项已声明比对 + 31 显式 + 97 前缀豁免；`verify:parity` A 段 18 候选、B 真缺口 0。
+6. **D-238 补全（v0.0.478 · 2026-12-19）**：站点规则 `skipTrailTextRegex`（scanner 段落闭合剔除尾部
+   空/命中正则节点）、`forceFormatPre`（`pre-newline` 未压缩也保存 `imtRawHtml` / `data-imt-pre`）、
+   `richMoreWordPercent`（`rich-text` 部件/词数比超阈值退回纯文本）接入；`.replace.[1.24.5]`
+   7 处按原版 `Si()`/`u1()` 默认分支无条件替换；`repeatTranslateNum` 补入白名单，
+   `CONSUMED_RULE_FIELDS` **60**、schema 声明 **176**；`containerMinTextCount` 为 v1.36.5 死配置；
+   `buildContainerSelectors` / `skipBuildContainerSelectors` 保留 `allBlockTags` 含 `TD` 等价豁免；
+   新增 8 条单测（总 **3227/3227**），全量 E2E **75/75**。

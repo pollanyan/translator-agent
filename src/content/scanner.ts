@@ -484,6 +484,11 @@ export interface ScanOptions extends ParagraphThresholds {
    */
   lineBreakMaxTextCount?: number
   /**
+   * 原版 v1.36.5 段落聚合 `A()` @2589700：段落闭合时若 flatNodes 有多个节点，
+   * 从尾部逐个剔除空文本或命中该正则的节点（facebook / webofscience / skool）。
+   */
+  skipTrailTextRegex?: string
+  /**
    * 用户自定义缩写（原版 `generalRule.customAbbreviations`）。
    *
    * 原版 `Si()` @19116 把它放进 filterRule，`Ice()` 传给 `Of()`；
@@ -1254,6 +1259,44 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     const last = lastByScope.get(scope)
     if (last) last.parts.push(...pending)
     pending.length = 0
+  }
+
+  // 原版 v1.36.5 段落聚合 `A()` @2589700：段落闭合时从尾部剔除空文本或命中
+  // `skipTrailTextRegex` 的节点（循环直到首个不匹配节点或删空）。
+  // 原版要求 flatNodes 初始至少 2 个节点（`k>0`）才执行。
+  if (options.skipTrailTextRegex) {
+    const pattern = options.skipTrailTextRegex
+    const shouldDrop = (part: ParagraphPart): boolean => {
+      const node = part.type === 'element' ? part.element : part.node
+      const text = (node.textContent ?? '').trim()
+      return !text || safeTest(pattern, text)
+    }
+    const kept: Paragraph[] = []
+    for (const paragraph of paragraphs) {
+      if (paragraph.parts.length <= 1) {
+        kept.push(paragraph)
+        continue
+      }
+      const removed: ParagraphPart[] = []
+      while (
+        paragraph.parts.length > 0 &&
+        shouldDrop(paragraph.parts[paragraph.parts.length - 1])
+      ) {
+        const part = paragraph.parts.pop()
+        if (part) removed.push(part)
+      }
+      for (const part of removed) {
+        if (part.type !== 'text') continue
+        paragraph.nodes = paragraph.nodes.filter((node) => node !== part.node)
+        const value = part.node.nodeValue ?? ''
+        if (value && paragraph.text.endsWith(value)) {
+          paragraph.text = paragraph.text.slice(0, -value.length)
+        }
+      }
+      if (paragraph.parts.length > 0) kept.push(paragraph)
+    }
+    paragraphs.length = 0
+    paragraphs.push(...kept)
   }
 
   // 「无需翻译」的段落不成段（原版段落级过滤，entry.js:23181）：

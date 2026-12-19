@@ -6,6 +6,19 @@
 
 > 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
 
+## 0.0.478 — 2026-12-19
+
+**站点规则低优先字段与 `.replace.[版本]` 指令收口（D-238）+ 文档漂移修正**。
+
+- **站点规则字段补全**（对照 v1.36.5 `content_main.js` 逐项取证）：
+  - `skipTrailTextRegex`（3 条规则）：`scanner.ts` 段落闭合时按原版 `A()` 从尾部剔除空文本 / 命中正则的节点（至少 2 个节点才生效）；
+  - `forceFormatPre`（10 条规则）：`pre-newline.ts` 对齐原版 `k9e()`，内容未变也保存 `imtRawHtml` 并打 `data-imt-pre`；
+  - `richMoreWordPercent`（6 条规则）：`rich-text.ts` 部件数 / 纯文本词数超阈值（且部件数 > 4）时丢弃 html、退回纯文本形态；
+  - `repeatTranslateNum` 纳入 `CONSUMED_RULE_FIELDS`；白名单由 56 增至 **60**，schema 声明由 173 增至 **176**（零消费仍 23）。
+- **`.replace.[1.24.5]` 合并指令**（v1.36.5 真实规则 7 处）：对齐原版 `Si()`/`u1()` 的默认替换分支（不按版本号跳过），`parseMergeDirective` 新增 `replace`，`mergeRule` 无条件替换目标键；medium / amazon / ft 真实规则有单测。
+- **`containerMinTextCount`**（3 条规则）：v1.36.5 bundle 0 处引用，判定死配置，无需实现；`buildContainerSelectors` / `skipBuildContainerSelectors` 保留 `allBlockTags` 含 `TD` 的等价豁免。
+- **文档漂移修正**：HANDOFF 当前状态「本轮未提交」更新为已提交 `fbd2601`；`site-paragraph-cache.test.ts` 单测数由误记 10 更正为 **9**（新特性合计 24）；`config-effect` E2E 清空 `__captured` 的时点移到 page2 打开之后、触发翻译之前，消除全量并发下 page1 收尾请求误入 `cap2[0]` 的偶发失败；新增 8 条单测，总单测 **3227/3227**；最终构建上复跑全量 E2E **17 套件 / 75 用例全绿**。版本 **0.0.478**。
+
 ## 0.0.477 — 2026-12-19
 
 **v1.36.5 新特性全量实现（D-237）：混合模式 / 站点精翻预设 / 站点段落缓存回退 / 首屏快照预热**。

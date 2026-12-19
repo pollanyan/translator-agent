@@ -126,6 +126,53 @@ describe('合并指令的语义（真实数据用量支撑）', () => {
   })
 
   it(
+    '真实数据：`.replace.[1.24.5]` 替换生效（medium / amazon / ft 等 7 处）',
+    { skip: !available },
+    () => {
+      const rules = loadRules()
+      const replaceFields: string[] = []
+      for (const rule of rules) {
+        for (const field of Object.keys(rule)) {
+          if (!/\.replace\.\[\d+(?:\.\d+)*\]$/.test(field)) continue
+          replaceFields.push(field)
+          const d = parseMergeDirective(field)
+          assert.equal(d.kind, 'replace', `${rule.id} 的 ${field} 应解析为 replace`)
+          assert.ok(d.key && d.key.length > 0)
+        }
+      }
+      assert.equal(replaceFields.length, 7, `真实规则应含 7 处 .replace.[版本]`)
+
+      const medium = rules.find((r) => r.id === 'medium')
+      assert.ok(medium)
+      const mediumOut = mergeRule<Record<string, unknown>>(
+        { selectors: ['h1'] },
+        medium as unknown as SiteRule,
+      )
+      assert.deepEqual(mediumOut.selectors, [], 'medium.selectors.replace ⇒ []')
+
+      const ft = rules.find((r) => r.id === 'ft')
+      assert.ok(ft)
+      const ftOut = mergeRule<Record<string, unknown>>(
+        { excludeSelectors: ['.keep', 'footer'] },
+        ft as unknown as SiteRule,
+      )
+      assert.deepEqual(ftOut.excludeSelectors, [
+        'footer',
+        '[aria-labelledby=cookie-banner-aria-label]',
+      ])
+
+      const amazon = rules.find((r) => r.id === 'amazon')
+      assert.ok(amazon)
+      const amazonOut = mergeRule<Record<string, unknown>>(
+        { paragraphMinTextCount: 2, repeatTranslateNum: 5 },
+        amazon as unknown as SiteRule,
+      )
+      assert.equal(amazonOut.paragraphMinTextCount, 1)
+      assert.equal(amazonOut.repeatTranslateNum, 0)
+    },
+  )
+
+  it(
     '真实数据：`.add` / `.remove` 的三种指令都已出现（防止统计口径漂移）',
     { skip: !available },
     () => {

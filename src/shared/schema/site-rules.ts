@@ -115,6 +115,14 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   'wrapperSuffix',
   'likePreSelectors',
   'isTransformPreTagNewLine',
+  // 原版 v1.36.5：`<pre>` 空行格式化相关（10 条规则置 forceFormatPre=true）
+  'forceFormatPre',
+  // 原版 v1.36.5：段落尾部匹配该正则的文本节点在聚段时剔除（3 条规则）
+  'skipTrailTextRegex',
+  // 原版 v1.36.5：富文本部件数 / 词数比值超过阈值时退回纯文本形态（6 条规则）
+  'richMoreWordPercent',
+  // 原版 v1.36.5：动态重扫重复次数限制（rule 130 amazon 用 replace 指令覆盖）
+  'repeatTranslateNum',
   // —— 第二十轮：全量字段对账补入 ——
   // 这些字段「schema 有、代码确已消费、v1.35.4 的 808 条站点规则也会覆盖」，
   // 却因不在白名单里被 mergeRule 静默丢弃 ⇒ 站点规则在这些站点上失效。
@@ -167,12 +175,16 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 /**
  * 判断一个字段是否是「合并指令」而非普通键。
  *
- * 形如 `key.add` / `key.remove` / `key.add_v.[1.2.3]`。
+ * 形如 `key.add` / `key.remove` / `key.add_v.[1.2.3]` / `key.replace.[1.2.3]`。
+ *
+ * `.replace.[x.y.z]` 的版本号在原版 `Si()` 的 `u1()` 解析后落入未匹配
+ * action 的默认分支（`m=c` 直接替换），**不按版本号跳过**；这里如实复刻。
  */
 export function parseMergeDirective(field: string):
   | { kind: 'plain' }
   | { kind: 'add'; key: string }
   | { kind: 'remove'; key: string }
+  | { kind: 'replace'; key: string }
   | {
       kind: 'add-versioned'
       key: string
@@ -185,6 +197,8 @@ export function parseMergeDirective(field: string):
     const minVersion = version[0] * 10000 + (version[1] ?? 0) * 100 + (version[2] ?? 0)
     return { kind: 'add-versioned', key: versioned[1], minVersion }
   }
+  const replace = /^(.*?)\.replace(?:\.\[(\d+(?:\.\d+)*)\])?$/.exec(field)
+  if (replace) return { kind: 'replace', key: replace[1] }
   const add = /^(.*?)\.add$/.exec(field)
   if (add) return { kind: 'add', key: add[1] }
   const remove = /^(.*?)\.remove$/.exec(field)
@@ -280,6 +294,11 @@ export function mergeRule<T extends Record<string, unknown>>(
         const existing = Array.isArray(result[target]) ? (result[target] as unknown[]) : []
         const removals = Array.isArray(value) ? value : [value]
         result[target] = existing.filter((item) => !removals.includes(item))
+        break
+      }
+      case 'replace': {
+        if (!CONSUMED_RULE_FIELDS.has(directive.key)) continue
+        result[directive.key] = value
         break
       }
     }

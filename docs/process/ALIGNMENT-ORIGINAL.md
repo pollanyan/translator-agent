@@ -32248,7 +32248,7 @@ UI 与相关逻辑，列出并整改所有同类问题。
 #### 验证与门禁
 
 - 新增单测 24 条：`tests/content/mixed-mode.test.ts`（6）、`tests/content/page-warmup.test.ts`（4）、
-  `tests/content/site-paragraph-cache.test.ts`（10）、`tests/shared/accurate-config.test.ts`（5）
+  `tests/content/site-paragraph-cache.test.ts`（9）、`tests/shared/accurate-config.test.ts`（5）
   （合计 24，含 mixedMode 边界 / 引用计数还原、预热失效、IDB 回退与淘汰、预设覆盖）。
 - `verify:config`：`mixedMode` / `siteParagraphCacheFallback` / `accurateConfigs` 移出前缀豁免，
   改为 schema 声明逐字段比对 ⇒ **209 项已声明 + 31 显式 + 97 前缀豁免，未登记 0**；
@@ -32258,3 +32258,42 @@ UI 与相关逻辑，列出并整改所有同类问题。
 - `npm test` **3219/3219**；`npm run check` 13 步；`npm run build`（dist 同步）；全量真浏览器 E2E 见验证日志；
 - 文档同步：`DESIGN.md` §10.1.1/§10.1.2/§16.8、`SPEC.md` §3.1/计数、`README.md`、`docs/INDEX.md`、
   `CHANGELOG.md` 0.0.477、`HANDOFF.md`；版本 **0.0.477**。
+
+### D-238（v0.0.478 · 2026-12-19）：站点规则低优先字段与 `.replace.[版本]` 指令收口 + 文档漂移修正
+
+- **`skipTrailTextRegex`（v1.36.5 真实规则 3 条：facebook / webofscience / skool）**：
+  - 取证：`content_main.js` 段落聚合 `A()` @2589700：段落闭合时 `k=flatNodes.length-1; k>0` 才执行，
+    从尾部逐个剔除 `textContent.trim()` 为空或命中 `new RegExp(skipTrailTextRegex)` 的节点，遇首个不匹配节点停止；
+  - 实现：`src/content/scanner.ts` `ScanOptions.skipTrailTextRegex`，在段落聚合完成、过滤前执行；
+    剔除文本节点时同步移出 `nodes` 并从 `text` 尾部裁掉对应值；`buildScanOptions` 从规则传入。
+- **`forceFormatPre`（v1.36.5 真实规则 10 条，均同时置 `isTransformPreTagNewLine=true`）**：
+  - 取证：`k9e()` @2553595：`!advanceTransformPreTagNewLine` 分支在 `i===n && !forceFormatPre` 时提前返回；
+    置 `forceFormatPre` 时即使内容未变也保存 `imtRawHtml` / 打 `data-imt-pre`；
+  - 实现：`src/content/pre-newline.ts` `transformPreTagNewLines(element, { forceFormatPre })`；
+    `src/content/index.ts` 调用时传 `rule.forceFormatPre === true`。
+- **`richMoreWordPercent`（v1.36.5 真实规则 6 条：twitter / substack / feishu 等）**：
+  - 取证：`t1()` 尾部 @2607455：`d.length > 4 && d.length / (pureText||"").split(/\s+/).length > richMoreWordPercent`
+    时 `s.html = undefined`；
+  - 实现：`src/content/rich-text.ts` `RichHtmlOptions.richMoreWordPercent`，超阈值直接返回空 html；
+    `src/content/index.ts` 由规则传入（`Number(...) || 0`）。
+- **`.replace.[1.24.5]` 合并指令（v1.36.5 真实规则 7 处：medium / amazon / ft / nytimes / queenslibrary.org）**：
+  - 取证：原版 `Si()` 的 `u1()` 将键拆为 `[target, action, version]`，`action="replace"` 不匹配
+    `add_v/remove_v/add/remove`，落入默认分支 `m=c; r(s,m)` ⇒ **无条件替换目标键，不按版本号跳过**；
+  - 实现：`parseMergeDirective` 新增 `{ kind: 'replace', key }`（支持 `.replace` 与 `.replace.[x.y.z]`），
+    `mergeRule` 在目标键属 `CONSUMED_RULE_FIELDS` 时直接赋值；`repeatTranslateNum` 已被动态重扫消费，
+    补入白名单（56 → 60）；真实规则单测覆盖 7 处计数与 medium/amazon/ft 合并结果。
+- **其余评估结论**：
+  - `containerMinTextCount`（3 条规则）：v1.36.5 `content_main.js` 0 处引用 ⇒ 死配置，不实现；
+  - `buildContainerSelectors`（10 条）/ `skipBuildContainerSelectors`：原版容器构建用，
+    我方 `allBlockTags` 已含 `TD`，`verify:config` 显式豁免保留（等价判定）；
+  - 白名单新增 `forceFormatPre` / `skipTrailTextRegex` / `richMoreWordPercent` / `repeatTranslateNum`；
+    schema 声明 173 → 176（零消费仍 23）。
+- **文档漂移修正**：`HANDOFF.md` 当前状态 v0.0.477/476/475 的「本轮未提交」更新为实际提交
+  `fbd2601` / `700a15e`；`site-paragraph-cache.test.ts` 单测数由误记 10 更正为 **9**
+  （`HANDOFF.md` 与 D-237 记录同步）；`CODE-PARITY.md` §7 待评估项标注收口。
+- **E2E 偶发失败收口**：`tests/e2e/config-effect.test.ts` ① 把清空 `__captured` 的时点从
+  `setConfig` 前移到 page2 打开后、`translate(page2)` 前，避免全量并发下 page1 关闭后的收尾
+  请求抢先写入 `cap2[0]`（`to=zh-CN` 误报）；单文件与全量复跑均通过。
+- **验证与门禁**：新增 8 条单测，总 **3227/3227**；`npm run check` 13 步、`npm run build` 通过；
+  最终构建上全量真浏览器 E2E **17 套件 / 75 用例全绿**；`verify:config` 209 + 31 + 97 不变；
+  `verify:parity` report B 声明 176 / D 白名单 60；版本 **0.0.478**。

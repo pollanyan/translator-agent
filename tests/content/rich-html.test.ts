@@ -288,6 +288,27 @@ describe('buildRichHtml —— 规则', () => {
     })
     assert.equal(result.html, '<span data-dl-uid="0">Hello</span><span>world</span>')
   })
+
+  it('richMoreWordPercent：部件多但词数少超过阈值 ⇒ 退回纯文本（html 为空）', () => {
+    const dom = new JSDOM(
+      '<body><div id="c"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span></div></body>',
+    )
+    const container = dom.window.document.getElementById('c') as Element
+    const spans = Array.from(container.querySelectorAll('span'))
+    const parts = spans.map((span) => ({
+      type: 'text' as const,
+      node: span.firstChild as Text,
+    }))
+    const normal = buildRichHtml({ parts, container, delimiters: DELIMITERS })
+    assert.notEqual(normal.html, '')
+    const reduced = buildRichHtml({
+      parts,
+      container,
+      delimiters: DELIMITERS,
+      richMoreWordPercent: 0.5,
+    })
+    assert.equal(reduced.html, '')
+  })
 })
 
 describe('buildRichText —— 文本形态', () => {

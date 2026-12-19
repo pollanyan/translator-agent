@@ -5,7 +5,25 @@
 
 > ## ⚑ 当前状态（2026-12-19 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.477 · 2026-12-19）**：**v1.36.5 剩余 4 个新特性全量实现（D-237）**
+> - **最新（v0.0.478 · 2026-12-19）**：**站点规则低优先字段与 `.replace.[版本]` 指令收口（D-238）+ 文档漂移修正**
+>   （CHANGELOG 0.0.478、ALIGNMENT D-238、DESIGN §16.8）：
+>   1. **`skipTrailTextRegex`**（3 条规则）：`scanner.ts` 段落闭合时从尾部剔除空文本 / 命中正则节点
+>      （原版 `A()` @2589700，初始节点数 > 1 才执行），新增 2 条单测；
+>   2. **`forceFormatPre`**（10 条规则）：`pre-newline.ts` 对齐原版 `k9e()`，内容未变也保存
+>      `imtRawHtml` / 打 `data-imt-pre`，新增 1 条单测；
+>   3. **`richMoreWordPercent`**（6 条规则）：`rich-text.ts` 部件数 / 纯文本词数超阈值（且 >4 部件）
+>      退回纯文本，新增 1 条单测；
+>   4. **`.replace.[1.24.5]` 7 处**（medium / amazon / ft / nytimes / queenslibrary.org）：
+>      原版 `Si()`/`u1()` 默认分支无条件替换（不按版本跳过），`parseMergeDirective` + `mergeRule` 对齐，
+>      `repeatTranslateNum` 补入白名单（56 → 60），新增 4 条单测（含真实规则）；
+>   5. 其余评估：`containerMinTextCount`（3 条）在 v1.36.5 bundle 零引用 ⇒ 死配置；
+>      `buildContainerSelectors` / `skipBuildContainerSelectors` 保留 `allBlockTags` 含 `TD` 等价豁免；
+>   6. 文档漂移修正：v0.0.477/476/475 提交状态更新；`site-paragraph-cache.test.ts` 单测数 10 → 9；
+>      `config-effect` E2E 清空 `__captured` 时点修正（消除并发下 page1 收尾请求误入）；
+>      单测 **3227/3227**；`npm run check` 13 步、`npm run build` 通过；最终构建上全量真浏览器 E2E **75/75**；
+>      `verify:config` 209 + 31 + 97 不变；`verify:parity` B 声明 176 / D 白名单 60；版本 **0.0.478**。
+>
+> - **上一轮（v0.0.477 · 2026-12-19）**：**v1.36.5 剩余 4 个新特性全量实现（D-237）**
 >   （CHANGELOG 0.0.477、ALIGNMENT D-237、DESIGN §16.8）：
 >   1. **`mixedMode`**：按段仅译文（选择器 / 截断检测）+ 双语段落自动解锁行数截断
 >      （备份属性 + 引用计数还原），新增 `src/content/mixed-mode.ts` 与 6 条单测；
@@ -13,14 +31,14 @@
 >      按 URL 解析覆盖服务与 AI 配置；popup 命中站点显示「{site} 精翻」开关并锁定服务下拉，
 >      改选服务自动解除；新增 zh/en 文案并同步 22 语言；
 >   3. **`siteParagraphCacheFallback`**：按站点 IndexedDB 回退层（过期/条目/字节/LRU/配额淘汰）
->      + 主缓存查询/写入降级接线（协议 `paragraph-cache:query/set`），新增 10 条单测；
+>      + 主缓存查询/写入降级接线（协议 `paragraph-cache:query/set`），新增 9 条单测；
 >   4. **`enablePageTranslationWarmup`**：首屏叶段落快照预热（75ms + idle、失效重排、
 >      启动校验后优先入队），新增 4 条单测 + 5 条预设单测；
 >   5. `verify:config` 209 项已声明 + 31 显式 + 97 前缀豁免；`verify:parity` A 段 18 候选、
->      B 真缺口 0、C 零调用 0；单测 **3219/3219**；`npm run check` 13 步、`npm run build` 通过；
+>      B 真缺口 0、C 零调用 0；上一轮历史单测 **3219/3219**；`npm run check` 13 步、`npm run build` 通过；
 >      全量真浏览器 E2E **75/75** 通过；文档 DESIGN §16.8 / SPEC §3.1 / PARITY-A / README / INDEX 同步；
 >      并清理 README / DESIGN / INDEX / BASELINE-HISTORY / CODE-PARITY 中的过期计数与历史状态声明（以最新 SPEC/ALIGNMENT 为准）；
->      版本 **0.0.477**；本轮未提交。
+>      版本 **0.0.477**；已提交 `fbd2601`。
 >
 > - **上一轮（v0.0.476 · 2026-12-19）**：**v1.36.5 基线全面收口（D-236）**
 >   （CHANGELOG 0.0.476、ALIGNMENT D-236）：
@@ -41,7 +59,7 @@
 >   5. **全量真浏览器 E2E 75/75**（17 套件）：修复 popup 模式切换自关、user-acceptance 现行 UI 流程、
 >      config-ui 初始配置回填竞态（F-338）、config-linkage 切页/存储联动等待、AI 速率回读等待。
 >   6. 全量单测 **3195/3195**、`npm run build`、`npm run check` 13 步通过；版本 **0.0.476**；
->      本轮未提交（待用户指示）。
+>      后续已随 `fbd2601` 合并提交（v0.0.476–v0.0.477）。
 >
 > - **上一轮（v0.0.475 · 2026-12-18）**：**遗留项收口（D-235）**
 >   （CHANGELOG 0.0.475、ALIGNMENT D-235）：
@@ -57,7 +75,7 @@
 >      新增 `tests/entry/content-page-level-language-cache.test.ts` 覆盖路由切换/权重变更重算；
 >   4. 对比报告口径统一：`COMPARISON-REPORT-SNAPSHOT.md` 为唯一达标依据（32/32），
 >      `COMPARISON-REPORT.md` 不用于达标判定；报告生成模板与 SPEC/DESIGN/README/INDEX 同步；
->   5. 全量单测 **3195/3195**，`npm run check` 13 步、`npm run build` 通过；本轮未提交，待用户指示。
+>   5. 全量单测 **3195/3195**，`npm run check` 13 步、`npm run build` 通过；后续已提交 `700a15e`（v0.0.475 · D-235）。
 >
 > - **上一轮（v0.0.474 · 2026-12-18）**：**配置联动补全 + 单一事实源收口**
 >   （CHANGELOG 0.0.474、ALIGNMENT D-234）：

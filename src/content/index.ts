@@ -2115,7 +2115,11 @@ function setupDynamicRescan(
    * `scanParagraphs()` 自己走 DOM ⇒ 这里在扫描前用 `querySelectorAll` 一次
    * 命中所有候选（语义等价：原版也是「扫描到该元素时处理」）。
    */
-  const applyPreNewlineTransform = (root: Element, selectors: readonly string[]): void => {
+  const applyPreNewlineTransform = (
+    root: Element,
+    selectors: readonly string[],
+    forceFormatPre = false,
+  ): void => {
     if (!selectors.length) return
     const candidates = new Set<HTMLElement>()
     for (const selector of selectors) {
@@ -2127,7 +2131,7 @@ function setupDynamicRescan(
         // 站点规则里的非法选择器 ⇒ 跳过该条，不影响其余。
       }
     }
-    for (const el of candidates) transformPreTagNewLines(el)
+    for (const el of candidates) transformPreTagNewLines(el, { forceFormatPre })
   }
 
   const parseRoot = async (
@@ -2166,7 +2170,7 @@ function setupDynamicRescan(
     // ⚠️ 出厂 `isTransformPreTagNewLine = false`，但 808 条站点规则里
     // **30 条显式置 true**（`dist/site-rules.json` 实测）⇒ 不是死配置。
     if (rule.isTransformPreTagNewLine) {
-      applyPreNewlineTransform(root, rule.likePreSelectors ?? [])
+      applyPreNewlineTransform(root, rule.likePreSelectors ?? [], rule.forceFormatPre === true)
     }
     const { paragraphs } = scanParagraphs({
       ...buildScanOptions(root, rule, translationArea, {
@@ -2418,6 +2422,8 @@ function buildScanOptions(
     blockMinTextCount: rule.blockMinTextCount,
     paragraphMinTextCount: rule.paragraphMinTextCount,
     paragraphMinWordCount: rule.paragraphMinWordCount,
+    // 原版 v1.36.5 `A()`：段落尾部匹配该正则的节点在聚段时剔除（3 条站点规则）
+    skipTrailTextRegex: rule.skipTrailTextRegex,
     // 原版 `paragraphGroupingRules`（v1.35.4）：导航/表格行二次切分。
     paragraphGroupingRules: rule.paragraphGroupingRules,
     // 原版 F() 的浮动元素计数器（默认 4），渲染时给后续段落加 display:inline
@@ -2861,6 +2867,8 @@ async function translatePage(payload: {
               // 原版 t1() 的 purifyRichHtml / ADD_TAGS（请求体整段净化）
               purifyRichHtml: rule.purifyRichHtml,
               domPurifyAddTags: rule.domPurifyAddTags,
+              // 原版 v1.36.5 t1() 尾部：部件/词数超阈值退回纯文本形态
+              richMoreWordPercent: Number(rule.richMoreWordPercent) || 0,
             })
           : { html: '', variables: [], tags: [] }
       // **原版 `s2()` @2352569 段落预过滤**（第二十六轮接线，`$d()` @1367206）：

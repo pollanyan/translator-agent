@@ -407,6 +407,11 @@ export interface RichHtmlOptions {
   purifyRichHtml?: boolean
   /** 原版 `ADD_TAGS`：净化时额外允许的自定义标签（16 项）。 */
   domPurifyAddTags?: readonly string[]
+  /**
+   * 原版 v1.36.5 `t1()` 尾部 / `s2()`：富文本部件数 / 纯文本词数超过该比值
+   * 时丢弃 `html` 形态（退回纯文本形态）。出厂不配置（0 = 关闭）。
+   */
+  richMoreWordPercent?: number
 }
 
 /** HTML 形态的构造结果。 */
@@ -771,6 +776,21 @@ export function buildRichHtml(options: RichHtmlOptions): RichHtml {
   // 原版 `t1()` 里上提 `(h=b)` 就只发生在构造 `g` 的循环内。
   const flat = buildFlatNodes(parts, smallCodeLength)
   const entries = buildTextEntries(flat, delimiters)
+
+  // 原版 v1.36.5 `t1()` 尾部 @2607455：`d.length > 4` 且
+  // `d.length / (pureText || "").split(/\s+/).length > richMoreWordPercent`
+  // ⇒ `s.html = undefined`，整段退回纯文本形态。
+  const richMoreWordPercent = options.richMoreWordPercent ?? 0
+  if (richMoreWordPercent > 0) {
+    const pureText = entries
+      .filter((entry) => !entry.variable)
+      .map((entry) => entry.text)
+      .join(' ')
+    const wordCount = (pureText || '').split(/\s+/).length
+    if (entries.length > 4 && entries.length / wordCount > richMoreWordPercent) {
+      return { html: '', variables: [], tags: [] }
+    }
+  }
 
   // 原版 `Ore(i, e, o, ...)` 的 `o = t.original || t`：**上提之前**的原始节点。
   // 对普通元素（innerText === textContent）两者等价 ⇒ 既有请求体零回归；

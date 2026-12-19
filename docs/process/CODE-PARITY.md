@@ -169,30 +169,39 @@
 > （`recovery-v1.36.5-unpack/original-1365/default_config.json`）；旧基线快照 808 条、
 > v1.34.4 801 条均为历史值。下文的**字段级结论**（77 个未消费键 / 24 个白名单缺键 /
 > 7 个已消费键）来自 v1.34.4 的对账；规则数变化不改变**字段级**白名单
-> （`CONSUMED_RULE_FIELDS`）与消费字段集合，v1.36.5 新增的 `mixedMode` / `siteParagraphCacheFallback` 已随 D-237 纳入消费；
+> （`CONSUMED_RULE_FIELDS`）与消费字段集合，v1.36.5 新增的 `mixedMode` / `siteParagraphCacheFallback` 已随 D-237 纳入消费，
+> 低优先字段 `skipTrailTextRegex` / `forceFormatPre` / `richMoreWordPercent` / `repeatTranslateNum` 与 `.replace.[版本]`
+> 指令已随 D-238 收口；
 > `restoreFloatBallOnRemoval` 等其余新增字段仍落在未消费侧 ⇒ 其余结论仍成立。
 > §4.4 / §4.5 引用的「801 条规则」同理，指的是**当时那批规则**。
 
 用脚本把 `original-default-config.json` 的 `rules` 里出现的所有键（137 个，
-剥掉 `.add` / `.remove` / `.add_v.[版本]` 后缀）与 `CONSUMED_RULE_FIELDS`、
+剥掉 `.add` / `.remove` / `.add_v.[版本]` / `.replace.[版本]` 后缀）与 `CONSUMED_RULE_FIELDS`、
 `generalRuleSchema.parse({})` 逐一比对：
 
 - **77 个键既不在消费清单也不在 schema**：绝大多数是 SPEC §3.2 明确排除的
   子系统（`subtitleRule` 201、`imageRule` 163、`aiWriting`、
   `selectionTranslation`、`pdfUrlExtractRule` 等）——**不应实现**；
-  少数属于主链路但默认不生效（`skipTrailTextRegex` 3 条站点规则、
-  `containerMinTextCount` 3、`buildContainerSelectors` 10、`forceFormatPre` 10、
-  `richMoreWordPercent` 6），已登记待评估。
+  原来登记的少数主链路字段已于 2026-12-19（D-238）逐项对照 v1.36.5 bundle 收口：
+  - `skipTrailTextRegex`（3 条站点规则）→ 已实现：`scanner.ts` 段落闭合时从尾部剔除空文本 / 命中正则节点（原版 `A()` @2589700）；
+  - `forceFormatPre`（10 条）→ 已实现：`pre-newline.ts` 对齐原版 `k9e()`，未命中空行压缩也保存 `imtRawHtml` / 打 `data-imt-pre`；
+  - `richMoreWordPercent`（6 条）→ 已实现：`rich-text.ts` 部件数 / 纯文本词数超阈值时丢弃 html、退回纯文本；
+  - `containerMinTextCount`（3 条）→ v1.36.5 `content_main.js` 零引用，判定死配置，无需实现；
+  - `buildContainerSelectors`（10 条）/ `skipBuildContainerSelectors` → 原版容器建法与我方 `allBlockTags` 含 `TD` 等价（`verify:config` 豁免有理由），保留登记。
+  - 此外 `repeatTranslateNum` 实际已被动态重扫消费，本轮补入 `CONSUMED_RULE_FIELDS`（56 → 60）。
 - **「schema 有但白名单缺」共 24 个键**：其中 **7 个代码确已消费**（本轮补入
   白名单，见 §4.4），另加 `mutationExcludeSelectors`(126) /
   `mutationExcludeContainsSelectors`(3)（本轮实现消费，见 §4.5）；
-  其余 17 个仅存在于 schema、代码未消费（`longBuildPageLength`、
-  `toastErrorMinTimes`、`waitForSelectorsTimeout`、`repeatTranslateNum`、
+  其余 16 个仅存在于 schema、代码未消费（`longBuildPageLength`、
+  `toastErrorMinTimes`、`waitForSelectorsTimeout`、
   `enableDynamicIgnore`、`pageLangDetectWeight`、`skipEditableCheck`、
-  `shadowRootSelectors`、`lineBreakMaxTextCount` 等）——
+  `shadowRootSelectors`、`lineBreakMaxTextCount` 等；`repeatTranslateNum` 已于 D-238
+  随 `replace` 指令补入白名单，不再计入）——
   **默认配置下不生效或属排除子系统**，按「无证据不硬改」保留登记。
-- **`.replace_v.[版本]` 指令**（3 处，例 `excludeSelectors.replace.[1.24.5]`）：
-  `parseMergeDirective` 目前不支持，站点特定且低影响，登记未修。
+- **`.replace.[1.24.5]` 指令**（v1.36.5 真实规则 7 处，例 `selectors.replace.[1.24.5]`）：
+  原版 `Si()` 的 `u1()` 把 `.replace` 解析成未匹配 action，落入默认分支**无条件替换**（不按版本号跳）；
+  2026-12-19（D-238）已在 `parseMergeDirective` 支持 `replace`、`mergeRule` 无条件替换目标键，
+  medium / amazon / ft 规则均有单测。
 
 > 复现：`node --input-type=module` 读 `recovery-v1.34.4-unpack/original-default-config.json` 的
 > `rules`，与 `CONSUMED_RULE_FIELDS` / `generalRuleSchema.parse({})` 取差集

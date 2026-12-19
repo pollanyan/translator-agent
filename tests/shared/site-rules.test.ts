@@ -46,6 +46,17 @@ describe('parseMergeDirective', () => {
       minVersion: 12401,
     })
   })
+
+  it('.replace.[版本] → replace（版本号不跳过，对齐原版 Si() 默认分支）', () => {
+    assert.deepEqual(parseMergeDirective('selectors.replace.[1.24.5]'), {
+      kind: 'replace',
+      key: 'selectors',
+    })
+    assert.deepEqual(parseMergeDirective('paragraphMinTextCount.replace.[1.24.5]'), {
+      kind: 'replace',
+      key: 'paragraphMinTextCount',
+    })
+  })
 })
 
 describe('versionToNumber', () => {
@@ -164,6 +175,33 @@ describe('mergeRule', () => {
     assert.equal(result.targetWrapperTag, 'span')
     assert.deepEqual(result.translationClasses, ['my-theme'])
     assert.equal(result.mutationChangeDelay, 900)
+  })
+
+  it('.replace.[版本] 无条件替换目标键（原版 v1.36.5 真实规则 7 处）', () => {
+    const replaced = mergeRule(
+      { ...base, selectors: ['h1'], paragraphMinTextCount: 2, repeatTranslateNum: 5 },
+      {
+        id: 'x',
+        'selectors.replace.[1.24.5]': [],
+        'paragraphMinTextCount.replace.[1.24.5]': 1,
+        'repeatTranslateNum.replace.[1.24.5]': 0,
+      },
+    )
+    assert.deepEqual(replaced.selectors, [])
+    assert.equal(replaced.paragraphMinTextCount, 1)
+    assert.equal(replaced.repeatTranslateNum, 0)
+  })
+
+  it('v1.36.5 新消费字段：skipTrailTextRegex / forceFormatPre / richMoreWordPercent', () => {
+    const result = mergeRule(base, {
+      id: 'x',
+      skipTrailTextRegex: '…',
+      forceFormatPre: true,
+      richMoreWordPercent: 0.5,
+    })
+    assert.equal(result.skipTrailTextRegex, '…')
+    assert.equal(result.forceFormatPre, true)
+    assert.equal(result.richMoreWordPercent, 0.5)
   })
 
   it('不消费未列入 CONSUMED_RULE_FIELDS 的字段', () => {

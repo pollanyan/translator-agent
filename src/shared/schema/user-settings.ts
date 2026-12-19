@@ -704,6 +704,21 @@ export const generalRuleSchema = z.looseObject({
    */
   likePreSelectors: z.array(z.string()).default(['pre']),
   /**
+   * 原版 v1.36.5 `k9e()` @2553595：`<pre>` 未命中空行压缩时也标记
+   * `imtRawHtml` / `data-imt-pre` 并重写 innerHTML（10 条站点规则置 true）。
+   */
+  forceFormatPre: z.boolean().optional(),
+  /**
+   * 原版 v1.36.5 段落聚合 `A()`：每个段落闭合时从尾部剔除空文本或命中该正则的节点
+   * （facebook / webofscience / skool 3 条规则）。
+   */
+  skipTrailTextRegex: z.string().optional(),
+  /**
+   * 原版 v1.36.5 富文本构造（`t1()` 尾部）：富文本部件数 / 纯文本词数超过该比值时
+   * 丢弃 html 形态、退回纯文本（twitter / substack / feishu 等 6 条规则）。
+   */
+  richMoreWordPercent: z.coerce.number().min(0).optional(),
+  /**
    * 原版 `XQe()` @2374139：`_s(t,n)||_b(t,n)` —— mutation 节点自身或
    * **祖先**命中即忽略。出厂 11 项（含 `font.immersive-translate-target-wrapper *`
    * 防止译文 wrapper 内部变化触发回扫）。此前误写空数组 ⇒ 整条链出厂关闭。

@@ -661,6 +661,45 @@ describe('U-007 整段裸链接不成段（双侧离线抓包实证）', () => {
   })
 })
 
+describe('skipTrailTextRegex（原版 v1.36.5 段落聚合）', () => {
+  const setup = (html: string) => {
+    const dom = new JSDOM(html, { pretendToBeVisual: true })
+    globalThis.document = dom.window.document
+    globalThis.Node = dom.window.Node
+    globalThis.NodeFilter = dom.window.NodeFilter
+    globalThis.Element = dom.window.Element
+    globalThis.HTMLElement = dom.window.HTMLElement
+    return dom
+  }
+
+  it('尾部命中正则的节点从段落剔除（facebook / skool 规则）', () => {
+    const dom = setup('<body><p id="p">Hello world<span>…</span></p></body>')
+    const base = {
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      allBlockTags: ['P', 'SPAN'],
+    }
+    const before = scanParagraphs(base).paragraphs
+    assert.ok(before.some((p) => p.text.includes('…')))
+    const after = scanParagraphs({ ...base, skipTrailTextRegex: '…' }).paragraphs
+    assert.ok(after.length > 0)
+    assert.ok(after.every((p) => !p.text.includes('…')))
+    assert.equal(after[0].text, 'Hello world')
+  })
+
+  it('尾部不匹配时停止回溯；句中命中正则的文本保留（正则锚定尾部）', () => {
+    const dom = setup('<body><p id="p">Hello… world<span>…</span></p></body>')
+    const { paragraphs } = scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      allBlockTags: ['P', 'SPAN'],
+      skipTrailTextRegex: '…$',
+    })
+    assert.ok(paragraphs.length > 0)
+    assert.equal(paragraphs[0].text, 'Hello… world')
+  })
+})
+
 describe('isInlineText（原版 ib() 的三条件 + flex）', () => {
   // 出厂值（`default_config.json` generalRule）：blockMinWordCount=4、blockMinTextCount=24
   const T: ParagraphThresholds = {

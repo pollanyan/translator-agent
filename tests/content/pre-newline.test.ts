@@ -72,6 +72,14 @@ describe('pre 空行压缩（原版 aye()）', () => {
     assert.equal(el.imtRawHtml, first, '第二次不应覆盖')
   })
 
+  it('forceFormatPre：单个换行不改内容也会保存原 HTML 并打 data-imt-pre', () => {
+    const el = fakePre('a\nb')
+    assert.equal(transformPreTagNewLines(el, { forceFormatPre: true }), false)
+    assert.equal(el.imtRawHtml, 'a\nb')
+    assert.equal(el.getAttribute('data-imt-pre'), '1')
+    assert.equal(el.innerHTML, 'a\nb')
+  })
+
   it('matchesLikePreSelectors 命中 / 未命中 / 非法选择器不抛错', () => {
     const el = fakePre('x')
     assert.equal(matchesLikePreSelectors(el, ['pre']), true)
