@@ -1,10 +1,11 @@
-# A 段 18 个候选的逐条定性（v1.36.5 基线 · 2026-12-19 更新）
+# A 段 17 个候选的逐条定性（v1.36.5 基线 · 2026-12-19 更新）
 
 > 背景：`verify:parity` A 段 = 「原版读取、本项目源码零出现」。扫描源已从旧
 > wakaru 解包切到 v1.36.5 的 `recovery-v1.36.5-unpack/original-1365/content_main.js`。
 > 原 v1.35.4 的 26 个候选随 bundle 更新收敛为 **22 个**；D-237 实现
 > `mixedMode` / `enablePageTranslationWarmup` / `accurateConfigs` / `siteParagraphCacheFallback`
-> 后，源码已真实消费这 4 个字段，A 段候选收敛为 **18 个**。
+> 后 A 段候选收敛为 **18 个**；D-239 实现 `aiBatchPolicy`（用户复审裁决：其同文回退策略有价值）
+> 后 A 段候选收敛为 **17 个**。
 > 本文逐条定性，确认**无遗漏的真缺口**。
 
 ## 一、SPEC §3.2 排除项（不实现）
@@ -44,17 +45,14 @@
 
 共 **2 个**。
 
-## 四、原版子系统差异（已收口）
+## 四、已实现后移出 A 段候选（v1.36.5 新增能力）
 
-原 v1.36.5 A 段中属于本节的 4 个新特性已按用户裁决**全部实现**（D-237）：
-`mixedMode` / `enablePageTranslationWarmup` / `accurateConfigs` / `siteParagraphCacheFallback`
-的字段名已出现在源码并由单元测试覆盖，故不再计入 A 段候选。
-
-| 字段 | 语义 | 现状与判定 |
-|---|---|---|
-| `aiBatchPolicy` | AI 批量翻译是否携带术语策略 | 依赖文章术语批量子系统（F-159 已按用户裁决禁用并登记；`[[terms]]` 协议恒截断）⇒ 不实现（用户已裁决） |
-
-共 **1 个**（用户已裁决排除）。
+- D-237 已实现并真实消费 4 个字段：`mixedMode` / `enablePageTranslationWarmup` /
+  `accurateConfigs` / `siteParagraphCacheFallback`（见 DESIGN §16.8 1–4）。
+- D-239 已实现并真实消费 `aiBatchPolicy`：同文回退策略（`sameTextFallback` /
+  `sameTextMinCharacters` / `sameTextIgnoredLanguagePairs`）接入 AI/Gemini 批量恢复重试；
+  `enableArticleTerminology` 映射为批量内联术语协议（原版仅用于 PDF/HTML/Ebook 文档场景，
+  本项目无该场景，映射边界见 DESIGN §16.8 7 / ALIGNMENT D-239）。
 
 ## 结论
 
@@ -63,6 +61,5 @@
 | §3.2 排除项 | **13** | `translationUsageLimit` `enableSelfServiceReport` `ignoreReportEmailRegex` `downloadAppUrl` `downloadAppQrCode` `captionContainerSelector` `allowHideModeTextTrack` `multiSetting` `generalSetting` `urlRootSelector` `translationOnlyPattern` `autoAdaptDash` `disableInputLongTextConfirm` |
 | 隐私 / 埋点 | **2** | `sensitiveConfig` `aiContextPreference` |
 | 请求参数 / 运营配置 | **2** | `alpha` `subscriptionRenewal` |
-| 用户裁决排除（v1.36.5） | **1** | `aiBatchPolicy` |
 
-**合计 13 + 2 + 2 + 1 = 18**，与 v1.36.5 A 段候选数（D-237 后）完全对账（无重复、无遗漏）。
+**合计 13 + 2 + 2 = 17**，与 v1.36.5 A 段候选数（D-239 后）完全对账（无重复、无遗漏）。

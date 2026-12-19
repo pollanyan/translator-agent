@@ -79,6 +79,27 @@ describe('mergeRule', () => {
     assert.equal(result.paragraphMinTextCount, 10)
   })
 
+  it('aiBatchPolicy 裸键浅合并：未写的子字段保留出厂默认', () => {
+    const result = mergeRule(
+      {
+        ...base,
+        aiBatchPolicy: {
+          sameTextFallback: false,
+          sameTextMinCharacters: 4,
+          sameTextIgnoredLanguagePairs: ['en2auto', 'zh-CN2zh-TW', 'zh-TW2zh-CN'],
+          enableArticleTerminology: false,
+        },
+      },
+      { id: 'x', aiBatchPolicy: { sameTextFallback: true, sameTextMinCharacters: 8 } },
+    )
+    assert.deepEqual(result.aiBatchPolicy, {
+      sameTextFallback: true,
+      sameTextMinCharacters: 8,
+      sameTextIgnoredLanguagePairs: ['en2auto', 'zh-CN2zh-TW', 'zh-TW2zh-CN'],
+      enableArticleTerminology: false,
+    })
+  })
+
   it('.add 追加到数组末尾', () => {
     const result = mergeRule(base, { id: 'x', 'excludeSelectors.add': ['.b'] })
     assert.deepEqual(result.excludeSelectors, ['.a', '.b'])

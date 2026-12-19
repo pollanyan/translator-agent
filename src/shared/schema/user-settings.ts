@@ -1096,6 +1096,26 @@ export const generalRuleSchema = z.looseObject({
       maxKB: z.number().int().min(1).default(16384),
     })
     .prefault({}),
+  /**
+   * AI 批量翻译策略（原版 v1.36.5 `generalRule.aiBatchPolicy`）。
+   *
+   * 证据：`default_config.json` → `generalRule.aiBatchPolicy`（出厂四项）：
+   * - `sameTextFallback`（false）：AI 返回译文与原文相同时按重试处理；
+   * - `sameTextMinCharacters`（4）：同文判定的原文最短字符数（原版 ≥1 取整，否则 4）；
+   * - `sameTextIgnoredLanguagePairs`：豁免语言对（`from2to`）；
+   * - `enableArticleTerminology`（false）：AI 批量术语协议（`[[terms]]`）开关；
+   *   原版用于文档场景文章术语会话，本项目映射到批量内联术语协议（ALIGNMENT D-239）。
+   */
+  aiBatchPolicy: z
+    .looseObject({
+      sameTextFallback: z.boolean().default(false),
+      sameTextMinCharacters: z.number().default(4),
+      sameTextIgnoredLanguagePairs: z
+        .array(z.string())
+        .default(['en2auto', 'zh-CN2zh-TW', 'zh-TW2zh-CN']),
+      enableArticleTerminology: z.boolean().default(false),
+    })
+    .prefault({}),
   // ⚠️ 这里**不能**用 `.transform()` 做迁移 —— 它会把 `GeneralRule` 的推断
   //   类型退化成 `Record<string, unknown>`（实测 tsc 在 `selectionTranslation`
   //   等嵌套字段上大面积报错）。迁移改由 `applyFactoryMigrations()` 在

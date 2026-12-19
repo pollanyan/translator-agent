@@ -51,3 +51,14 @@ test('D-219：translationStartMode 出厂 dynamic，可显式设 immediate', () 
     'immediate',
   )
 })
+
+test('D-239：generalRule.aiBatchPolicy 出厂默认对齐原版 default_config', () => {
+  const { settings, diagnostics } = parseUserSettings({})
+  assert.deepEqual(diagnostics, [])
+  assert.deepEqual(settings.generalRule.aiBatchPolicy, {
+    sameTextFallback: false,
+    sameTextMinCharacters: 4,
+    sameTextIgnoredLanguagePairs: ['en2auto', 'zh-CN2zh-TW', 'zh-TW2zh-CN'],
+    enableArticleTerminology: false,
+  })
+})

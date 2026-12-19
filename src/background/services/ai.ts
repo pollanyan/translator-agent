@@ -25,11 +25,19 @@ import {
 } from '../../shared/schema/translate-response.ts'
 import { PARAGRAPH_SEPARATOR } from '../../shared/constants.ts'
 import {
+  AI_BATCH_TERMINOLOGY_PROMPT,
   buildMarkerBatchText,
+  filterAiBatchTerms,
   hasMarkerCollision,
   parseMarkerBatchResponse,
+  parseMarkerBatchTerms,
   type AiBatchItem,
 } from './ai-batch-protocol.ts'
+import {
+  isSameTextFallbackActive,
+  isSameTextResult,
+  normalizeAiBatchPolicy,
+} from '../../shared/ai-batch-policy.ts'
 
 /**
  * 把 AI 服务返回的译文按 %% 切回多段（**旧协议的兼容路径**）。
@@ -264,6 +272,7 @@ export class AiTranslationService extends BaseTranslationService {
       ? buildMarkerBatchText(items)
       : texts.join(`\n\n${PARAGRAPH_SEPARATOR}\n\n`)
 
+    const batchPolicy = normalizeAiBatchPolicy(this.aiConfig.aiBatchPolicy)
     const body: Record<string, unknown> = {
       model: this.getModel(),
       messages: [
@@ -272,6 +281,9 @@ export class AiTranslationService extends BaseTranslationService {
           content: this.interpolate(systemPrompt, {
             ...vars,
             terms_prompt: termsPrompt,
+            ai_batch_terminology_prompt: batchPolicy.enableArticleTerminology
+              ? AI_BATCH_TERMINOLOGY_PROMPT
+              : '',
           }),
         },
         {
@@ -422,20 +434,53 @@ export class AiTranslationService extends BaseTranslationService {
       return { text: [], from, to }
     }
 
-    const content = await this.requestContent(text, from, to, signal, promptOverride)
-    const parsed = parseMarkerBatchResponse(content)
-    const translated = this.mapResponseToItems(content, text.length)
-
-    // 拒答过滤（原版 `ignoreResRegexs`，DESIGN §4.5.4）：
-    // 模型回「抱歉，我无法翻译…」这类内容时**不能当译文渲染**，
-    // 必须按「该条失败」处理（先交给下面的恢复重试，仍失败则内联报错）。
+    const policy = normalizeAiBatchPolicy(this.aiConfig.aiBatchPolicy)
+    // 同文回退（原版 `Bfe()` + `Die()`）：显式选择/划词走 `promptOverride`，
+    // 不属于批量翻译路径 ⇒ 不套用。
+    const sameTextMin =
+      !promptOverride && isSameTextFallbackActive(policy, from, to)
+        ? policy.sameTextMinCharacters
+        : undefined
+    const collectTerms = !promptOverride && policy.enableArticleTerminology
     const refusalRegexps = this.aiConfig.ignoreResRegexs ?? []
-    if (refusalRegexps.length > 0) {
-      for (let index = 0; index < translated.length; index += 1) {
-        const value = translated[index]
-        if (value && isRefusalResponse(value, refusalRegexps)) translated[index] = ''
+    const terms: Array<{ source: string; target: string }> = []
+
+    const sanitize = (items: string[], sources: string[]): string[] =>
+      items.map((original, index) => {
+        if (!original) return original
+        // 拒答过滤（原版 `ignoreResRegexs`，DESIGN §4.5.4）：
+        // 模型回「抱歉，我无法翻译…」这类内容时不能当译文渲染。
+        if (refusalRegexps.length > 0 && isRefusalResponse(original, refusalRegexps)) return ''
+        // 同文回退：译文与原文相同且达到最小字符数 ⇒ 视为未译，进入重试。
+        if (
+          sameTextMin !== undefined &&
+          isSameTextResult(sources[index] ?? '', original, sameTextMin)
+        ) {
+          return ''
+        }
+        return original
+      })
+
+    const collectAcceptedTerms = (
+      content: string,
+      sources: string[],
+      translations: string[],
+    ): void => {
+      if (!collectTerms) return
+      const parsedTerms = parseMarkerBatchTerms(content)
+      if (parsedTerms.length === 0) return
+      for (const term of filterAiBatchTerms(parsedTerms, sources, translations)) {
+        if (!terms.some((item) => item.source === term.source && item.target === term.target)) {
+          terms.push(term)
+        }
       }
     }
+
+    const content = await this.requestContent(text, from, to, signal, promptOverride)
+    const parsed = parseMarkerBatchResponse(content)
+    const translated = sanitize(this.mapResponseToItems(content, text.length), text)
+    collectAcceptedTerms(content, text, translated)
+
     // ── 恢复（原版 `recoveryPolicy: "budgeted_fallback"`）──────────────
     // 原版：模型漏回某些 id ⇒ 那些条目「未解决」⇒ 按 `maxRecoveryNodeRequests`
     // 轮次把**缺失的条目**重新请求。原版的 fallback 是「换另一个服务」，
@@ -446,27 +491,26 @@ export class AiTranslationService extends BaseTranslationService {
     // 用同样的方式重发不会变好，只会白白多花请求（v0.0.40 记录过
     // 「请求体膨胀 ⇒ MiniMax 单请求 hang」的教训）。
     const maxRecovery = Number(this.aiConfig.aiBatch?.maxRecoveryNodeRequests ?? 0)
-    if (
-      parsed.length > 0 &&
+    const recoveryAllowed =
       this.aiConfig.aiBatch?.recoveryPolicy !== 'none' &&
       maxRecovery > 0 &&
-      text.length > 1
-    ) {
+      (text.length > 1 ? parsed.length > 0 : sameTextMin !== undefined)
+    if (recoveryAllowed) {
       let missing = translated
         .map((value, index) => (value ? -1 : index))
         .filter((index) => index >= 0)
       for (let round = 0; round < maxRecovery && missing.length > 0; round++) {
         if (signal?.aborted) break
         try {
-          const retryContent = await this.requestContent(
-            missing.map((index) => text[index]),
-            from,
-            to,
-            signal,
-          )
+          const retrySources = missing.map((index) => text[index])
+          const retryContent = await this.requestContent(retrySources, from, to, signal)
           // 缺失项可能只剩 1 条 ⇒ 那次重发走的是**单条纯文本协议**
           // （原版 `Sh()` 的 single 分支）⇒ 用同一个映射函数处理两种形态。
-          const retryItems = this.mapResponseToItems(retryContent, missing.length)
+          const retryItems = sanitize(
+            this.mapResponseToItems(retryContent, missing.length),
+            retrySources,
+          )
+          collectAcceptedTerms(retryContent, retrySources, retryItems)
           if (retryItems.every((value) => !value)) break
           retryItems.forEach((value, position) => {
             if (value) translated[missing[position]] = value
@@ -480,7 +524,7 @@ export class AiTranslationService extends BaseTranslationService {
       }
     }
 
-    return { text: translated, from, to }
+    return { text: translated, from, to, ...(terms.length > 0 ? { terms } : {}) }
   }
 }
 /**

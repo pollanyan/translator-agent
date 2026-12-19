@@ -167,6 +167,7 @@ const SUPPORTED_GENERAL_RULE = [
   'glossaries',
   'mixedMode',
   'siteParagraphCacheFallback',
+  'aiBatchPolicy',
 ]
 
 /** 我们支持的服务及其关键字段（DESIGN §4.1）。 */
@@ -655,7 +656,6 @@ const FIELD_WAIVERS = {
   'generalRule.enableAutoTranslateByReferrer': 'referrer 自动翻译触发，SPEC 未纳入',
   'generalRule.isTranslateWhenServiceChanged': '切换服务后重翻，SPEC 未纳入',
   'generalRule.rich.stayOriginalTags.remove': '站点规则补丁语法（remove 指令），非默认值字段',
-  'generalRule.aiBatchPolicy': 'AI 批量策略子配置；本项目 AI 批量口径见 ALIGNMENT D-002',
   'generalRule.bodyRule':
     'D-019 第二步（Readability 正文识别 uqe()）已登记未实现；第一步站点规则容器已接线 findRuleBodyNode()',
   'generalRule.shareCardRule':

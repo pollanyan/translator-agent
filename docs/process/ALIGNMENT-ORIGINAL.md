@@ -15267,7 +15267,7 @@ node tools/audit-options-vs-original.mjs ours     > /tmp/u.json
 | 原版通知类 `areaTransHint` | 圈选翻译（`<canvas>` 选区）⇒ §3.2 |
 | 原版通知类 `removeNewLineTip` | 侧边栏专用 ⇒ 本项目无侧边栏 |
 | `embeddedDocumentTranslateToast` / `resetRuntimePressureToast` | 依赖原版后端 / 出厂关闭 |
-| `aiBatchPolicy` | 文章术语子系统的一部分（F-159 已定性为独立子系统，开关已禁用） |
+| `aiBatchPolicy` | 当时并入文章术语子系统；**2026-12-19 D-239 已实现**（同文回退 + 批量内联术语协议，见 D-239） |
 | `enableArticleTerminology` 消费端 | 确认零命中，但**开关已 disabled + 标注**（F-159 / F-208） |
 | Bing 请求体逐字符比对 | **36/36 逐字符一致、0 真实差异**（`tools/compare-request-bodies.mjs`） |
 
@@ -16278,7 +16278,7 @@ rg -n "本项目未实现" src/ --glob '!*.test.ts'
 
 | 位置 | 内容 | 判定 |
 |---|---|---|
-| `ai-batch-protocol.ts:107/123` | `[[terms]]` 术语区不解析 | **正确**（智能提取术语子系统，出厂 `aiBatchPolicy.enableArticleTerminology = false`；F-159 已禁用 UI 开关并登记） |
+| `ai-batch-protocol.ts:107/123` | `[[terms]]` 术语区不解析 | 历史状态：当时未解析；**D-239 已实现**（`aiBatchPolicy.enableArticleTerminology=true` 时解析 `[[terms]]` 并做证据校验，默认 `false`） |
 | `inject.css:111` | `opacity` 主题未实现 | 已登记为差异 |
 | `options-modern/index.ts:49` | 账户/字幕/漫画/悬浮球 | §3.2 |
 | `options-modern/index.ts:95` | AI 精翻页曾排除 | 已实现（v0.0.80 后） |
@@ -32297,3 +32297,38 @@ UI 与相关逻辑，列出并整改所有同类问题。
 - **验证与门禁**：新增 8 条单测，总 **3227/3227**；`npm run check` 13 步、`npm run build` 通过；
   最终构建上全量真浏览器 E2E **17 套件 / 75 用例全绿**；`verify:config` 209 + 31 + 97 不变；
   `verify:parity` report B 声明 176 / D 白名单 60；版本 **0.0.478**。
+
+### D-239（v0.0.479 · 2026-12-19）：AI 批量策略 `generalRule.aiBatchPolicy` 实现（用户裁决推翻 D-237 时「不实现」）
+
+- **背景**：D-235/D-237 阶段 A 段候选 `aiBatchPolicy` 被并入「文章术语子系统（F-159 裁决禁用）」而
+  裁定不实现；复审发现其主体是同文回退策略（`sameTextFallback` / `sameTextMinCharacters` /
+  `sameTextIgnoredLanguagePairs`），出厂虽关闭但有实际价值，用户要求实现。
+- **取证**（`recovery-v1.36.5-unpack/original-1365/`）：
+  - `default_config.json` → `generalRule.aiBatchPolicy`：`sameTextFallback:false`、
+    `sameTextMinCharacters:4`、`sameTextIgnoredLanguagePairs:['en2auto','zh-CN2zh-TW','zh-TW2zh-CN']`、
+    `enableArticleTerminology:false`；
+  - 归一化：`content_main.js` `Vw()` @1734998 / `background.js` `yj()` @1335891；
+  - 同文策略：`background.js` `Nfe()` @1425566、`Ofe()` @1425617、`Bfe()` @1425767；
+    `content_main.js` `Pie()` @4064959、`Die()` @4060536；
+  - 术语协议：`content_main.js` `aiBatchPolicy?.enableArticleTerminology` @2086063（仅
+    `["pdf_pro","pdf_free","html","epub"]` 文档场景 articleTerminology 会话）、
+    `background.js` 术语提示词 `CI`/`oie`（`ai_batch_terminology_enabled_prompt`）、
+    `cie()` @869907、`Rie()` @880557、`ah()` @878495、`er()` @878794。
+- **实现**：
+  - `src/shared/schema/user-settings.ts` 新增 `generalRule.aiBatchPolicy`；
+    `src/shared/schema/site-rules.ts` 白名单 + 裸键浅合并；
+    `verify-config-parity.mjs` 移出豁免并加入 `SUPPORTED_GENERAL_RULE`（213/30/97）；
+  - `src/shared/ai-batch-policy.ts`：归一化、语言对豁免（同语言或 `${from}2${to}`）、同文判定；
+  - `src/background/index.ts`：`translate:with-service` 用 `applySiteRules` 合并后的规则注入
+    AI 服务配置；汇总 `newTerms` 随响应返回；
+  - `src/background/services/ai.ts` / `gemini.ts`：`sameTextFallback` 生效时把同文译文视为未译，
+    进入既有缺失恢复重试（`maxRecoveryNodeRequests`，仍同文返回空串）；`promptOverride` 划词路径不套用；
+    `enableArticleTerminology=true` 时填入原版术语提示词、解析 `[[terms]]` 并做证据校验；
+  - `src/content/index.ts`：把响应 `newTerms` 合并进 `state.articleTerms`（后续批次/高亮可用）。
+- **架构映射与边界**：原版 `aiBatchPolicy.enableArticleTerminology` 仅用于 PDF/HTML/Ebook 文档场景
+  的 articleTerminology 会话；本项目无这些场景（SPEC §3.2，web_page 走顶层 `enableArticleTerminology`
+  智能提取 D-181），故映射为 AI 批量内联术语协议（`[[terms]]`），默认 `false` ⇒ 现有 D-181 路径与
+  快照矩阵零变化。原版同文回退的 fallback 是换服务，本项目沿用既有「缺失项合成一批重发同服务」恢复架构。
+- **门禁/测试/文档**：A 段候选 18 → **17**，B 声明 176 → **177**（零消费 23、真缺口 0），
+  D `CONSUMED_RULE_FIELDS` 60 → **61**；新增 28 条单测（总 3255/3255）；更新 DESIGN §4.5.1/§16.8、
+  SPEC §3.1/计数、PARITY-A/B、README、HANDOFF、CHANGELOG 0.0.479；版本 **0.0.479**。

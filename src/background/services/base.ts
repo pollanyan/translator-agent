@@ -17,6 +17,7 @@
 import { splitByLimits } from '../../shared/batching.ts'
 import { insertCjkSpacing } from '../../shared/spacing.ts'
 import { safeTest } from '../../shared/safe-regex.ts'
+import type { AiBatchPolicy } from '../../shared/ai-batch-policy.ts'
 
 /** 服务配置（来自 `serviceDefinition` schema）。 */
 export interface ServiceConfig {
@@ -83,6 +84,11 @@ export interface ServiceConfig {
     /** 多项协议说明（原版 `aiBatch.protocolSystemPrompt`）。 */
     protocolSystemPrompt?: string | null
   } | null
+  /**
+   * AI 批量翻译策略（原版 `generalRule.aiBatchPolicy`，经站点规则合并后注入）。
+   * 服务层用 `normalizeAiBatchPolicy()` 归一化（同文回退 + 批量术语协议）。
+   */
+  aiBatchPolicy?: Partial<AiBatchPolicy> | null
   [key: string]: unknown
 }
 
@@ -132,6 +138,11 @@ export interface TranslateResult {
   text: string[]
   from: string
   to: string
+  /**
+   * AI 批量协议中提取的新术语（原版 `newTerms`；仅
+   * `aiBatchPolicy.enableArticleTerminology === true` 时返回）。
+   */
+  terms?: Array<{ source: string; target: string }>
 }
 
 /** 翻译失败错误。 */

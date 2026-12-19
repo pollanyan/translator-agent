@@ -104,9 +104,8 @@ export function buildMarkerBatchText(items: readonly AiBatchItem[]): string {
  *
  * 与原版的差异（**均为「更宽松」，不改变正常路径语义**）：
  * - 原版缺 `[[end]]` 时只有在「完成状态干净」时才补一个；本项目一律补。
- * - 原版 `[[terms]]` 之后的术语区对应「文章术语智能提取」子系统（F-159 已按
- *   用户裁决禁用相关开关，出厂关闭 ArticleTerminology）⇒
- *   本项目**不启用术语协议，恒在 `[[terms]]` 处截断**，避免把术语区混进最后一段译文。
+ * - `[[terms]]` 之后的术语区不混进译文（恒在此截断）；是否解析术语由
+ *   `aiBatchPolicy.enableArticleTerminology` 控制，见 `parseMarkerBatchTerms()`。
  *
  * 返回的条目**按响应里的出现顺序**，由调用方按 id 回填。
  */
@@ -121,7 +120,7 @@ export function parseMarkerBatchResponse(content: string): AiBatchItem[] {
   // 原版：缺 `[[end]]` ⇒ `missing_end`。本项目宽松处理（继续按标记解析）。
   const body = endIndex >= 0 ? lines.slice(0, endIndex) : lines
 
-  // 2. `[[terms]]`：文章术语子系统按 F-159 已裁决禁用 ⇒ 在此截断。
+  // 2. `[[terms]]`：术语区不混进最后一段译文（恒在此截断）。
   const termsIndex = body.findIndex((line) => protocolMarkerOf(line) === AI_TERMS_MARKER)
   const itemsLines = termsIndex >= 0 ? body.slice(0, termsIndex) : body
 
@@ -160,4 +159,167 @@ export function parseMarkerBatchResponse(content: string): AiBatchItem[] {
     }
   }
   return items
+}
+
+/**
+ * 原版 `ai_batch_terminology_enabled_prompt`（`background.js` 的 `CI` +
+ * `oie`，逐字）。仅在 `aiBatchPolicy.enableArticleTerminology === true` 时
+ * 填入 `AI_BATCH_PROTOCOL_SYSTEM_PROMPT` 的
+ * `{{ai_batch_terminology_prompt}}` 占位符；关闭时占位符为空（原版 `wI=""`）。
+ */
+export const AI_BATCH_TERMINOLOGY_PROMPT = `When a native response
+schema is supplied, populate its newTerms array. Otherwise, after all
+translation blocks, always return exactly one [[terms]] line.
+
+In the [[terms]] section, inspect every source/translation pair.
+Only report terminology whose translation could reasonably vary across later batches and whose consistent treatment would materially help the article. Prioritize personal names and reliable shorter forms; organizations, places, titles, and abbreviations; work-specific proper names and fictional concepts; professional or domain-specific terms; and recurring entities with multiple plausible transliterations or translations. Exclude ordinary dictionary words, common nouns, verbs, or adjectives, obvious literal translations, one-off descriptions, generic phrases, and complete sentences.
+
+Report at most 12 such candidates, only when the source term was not supplied
+in this request and the reported target was actually used in the same
+translation. A candidate may be translated, transliterated, localized, or
+intentionally preserved; for an intentionally preserved term, source and target
+may be identical. For a proper name that may later appear in a reliable shorter
+form, report both the full name and each independently usable shorter form as
+separate term blocks. For example,
+"Satoshi Hongo" translated as "\u672C\u4E61\u806A" may also yield "Satoshi" -> "\u806A" and
+"Hongo" -> "\u672C\u4E61". Only split a name when each mapping is reliable from the same
+source/translation pair; do not split ordinary terms. Each term
+block must contain exactly these three single lines: [[term]], a non-empty source
+term, and the non-empty target term actually used in the translation. Do not
+report terms supplied in this request. Omit term blocks when there are no
+qualifying new candidates after checking all source/translation pairs. Finish the
+entire response with exactly one [[end]] line. Do not return content after it.
+
+Required marker response grammar:
+[[p0]]
+translated text
+[[p1]]
+translated text
+[[terms]]
+[[term]]
+new source term
+target term used in a translation
+[[end]]
+
+Required marker response grammar when there are no reliable new terms:
+[[p0]]
+translated text
+[[terms]]
+[[end]]`
+
+/** 一条 AI 批量响应中提取的新术语（原版 `{source, target}`）。 */
+export interface AiBatchNewTerm {
+  source: string
+  target: string
+}
+
+/** 原版 `II()` 的长度/换行限制：单条 source/target 上限 200 字符。 */
+const AI_TERM_MAX_LENGTH = 200
+/** 原版 `kie`：术语最多 12 条。 */
+const AI_TERM_MAX_COUNT = 12
+
+/** 原版 `er()`：术语归一化（NFKC、去首尾空白、折叠空白、小写）。 */
+function normalizeTermText(value: string): string {
+  return value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase()
+}
+
+/**
+ * 原版 `cie()`：解析 `[[terms]]` 区块。
+ *
+ * 规则与原版一致（任一条不满足 ⇒ 整块作废返回 `[]`）：
+ * - 必须恰好有一个 `[[terms]]` 标记（且在 `[[end]]` 之前）；
+ * - 区块非空时按 3 行一组：`[[term]]` + 非空 source + 非空 target；
+ * - 最多 12 组；source/target 各 ≤200 字符且无换行；
+ * - 归一化后的 `source\0target` 不可重复。
+ */
+export function parseMarkerBatchTerms(content: string): AiBatchNewTerm[] {
+  const lines = content.replace(/\r\n?/g, '\n').split('\n')
+  let endIndex = -1
+  for (let index = 0; index < lines.length; index += 1) {
+    if (protocolMarkerOf(lines[index]) === AI_END_MARKER) endIndex = index
+  }
+  const body = endIndex >= 0 ? lines.slice(0, endIndex) : lines
+  const termsIndexes: number[] = []
+  for (let index = 0; index < body.length; index += 1) {
+    if (protocolMarkerOf(body[index]) === AI_TERMS_MARKER) termsIndexes.push(index)
+  }
+  if (termsIndexes.length !== 1) return []
+  const section = body.slice(termsIndexes[0] + 1)
+  while (section.length > 0 && !section[0].trim()) section.shift()
+  while (section.length > 0 && !section[section.length - 1].trim()) section.pop()
+  if (section.length === 0) return []
+  if (section.length % 3 !== 0 || section.length / 3 > AI_TERM_MAX_COUNT) return []
+  const terms: AiBatchNewTerm[] = []
+  const seen = new Set<string>()
+  for (let index = 0; index < section.length; index += 3) {
+    const marker = protocolMarkerOf(section[index])
+    const source = (section[index + 1] ?? '').trim()
+    const target = (section[index + 2] ?? '').trim()
+    if (marker !== AI_TERM_MARKER) return []
+    if (!source || !target) return []
+    if (/[\r\n]/.test(source) || /[\r\n]/.test(target)) return []
+    if (source.length > AI_TERM_MAX_LENGTH || target.length > AI_TERM_MAX_LENGTH) return []
+    const key = `${normalizeTermText(source)}\0${normalizeTermText(target)}`
+    if (seen.has(key)) return []
+    seen.add(key)
+    terms.push({ source, target })
+  }
+  return terms
+}
+
+/** 原版 `Mie`：术语里含 CJK 字符时按子串匹配。 */
+const CJK_TERM_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+/** 原版 `oh`：拉丁词边界字符。 */
+const WORD_CHAR_RE = /[\p{L}\p{N}_]/u
+
+/** 原版 `ah()`：haystack 中是否出现完整词 needle（CJK 走子串）。 */
+function containsTerm(haystack: string, needle: string): boolean {
+  const target = normalizeTermText(needle)
+  if (!target) return false
+  const text = normalizeTermText(haystack)
+  if (CJK_TERM_RE.test(target)) return text.includes(target)
+  let index = text.indexOf(target)
+  while (index >= 0) {
+    const before = index > 0 ? text[index - 1] : ''
+    const afterIndex = index + target.length
+    const after = afterIndex < text.length ? text[afterIndex] : ''
+    const startOk = !WORD_CHAR_RE.test(target[0] ?? '') || !before || !WORD_CHAR_RE.test(before)
+    const endOk =
+      !WORD_CHAR_RE.test(target[target.length - 1] ?? '') || !after || !WORD_CHAR_RE.test(after)
+    if (startOk && endOk) return true
+    index = text.indexOf(target, index + 1)
+  }
+  return false
+}
+
+/**
+ * 原版 `Rie()` 的证据校验（本项目无 `knownTerms` 入参，其余对齐）：
+ * - 归一化后 source 与 target 相同（忽略空白）⇒ 丢弃；
+ * - source 必须在某条**请求原文**里出现；
+ * - target 必须在对应的**已接受译文**里出现；
+ * - 最多 12 条。
+ */
+export function filterAiBatchTerms(
+  terms: readonly AiBatchNewTerm[],
+  sourceTexts: readonly string[],
+  translations: readonly string[],
+): AiBatchNewTerm[] {
+  if (terms.length === 0 || sourceTexts.length === 0) return []
+  const accepted: AiBatchNewTerm[] = []
+  for (const term of terms) {
+    const sourceNorm = normalizeTermText(term.source)
+    const targetNorm = normalizeTermText(term.target)
+    if (!sourceNorm || !targetNorm) continue
+    if (sourceNorm.replace(/\s/g, '') === targetNorm.replace(/\s/g, '')) continue
+    const sourceIndexes = sourceTexts
+      .map((source, index) => (containsTerm(source, term.source) ? index : -1))
+      .filter((index) => index >= 0)
+    if (sourceIndexes.length === 0) continue
+    if (!sourceIndexes.some((index) => containsTerm(translations[index] ?? '', term.target))) {
+      continue
+    }
+    accepted.push({ source: term.source, target: term.target })
+    if (accepted.length >= AI_TERM_MAX_COUNT) break
+  }
+  return accepted
 }

@@ -165,6 +165,9 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   'mixedMode',
   // 站点段落缓存回退层（原版 v1.36.5）：部分站点规则 `.add { enable: true }`。
   'siteParagraphCacheFallback',
+  // AI 批量翻译策略（原版 v1.36.5 `generalRule.aiBatchPolicy`）：站点规则可覆盖
+  // sameTextFallback / sameTextMinCharacters 等同文策略与批量术语协议开关。
+  'aiBatchPolicy',
 ])
 
 /** 是否是普通对象（用于 `.add` 的对象语义）。 */
@@ -258,9 +261,13 @@ export function mergeRule<T extends Record<string, unknown>>(
       case 'plain': {
         // 裸键：仅当该键在消费清单里才替换
         if (!CONSUMED_RULE_FIELDS.has(field)) continue
-        // mixedMode 是嵌套配置对象：原版规则（如 polymarket）裸键只写部分子字段，
-        // 未写的子字段必须保留出厂默认（否则 `dualUnlock` 等会因缺失而走错默认）。
-        if (field === 'mixedMode' && isPlainObject(result[field]) && isPlainObject(value)) {
+        // 嵌套配置对象：原版规则裸键只写部分子字段，未写的子字段必须保留出厂默认
+        // （否则 `dualUnlock` / `sameTextMinCharacters` 等会因缺失而走错默认）。
+        if (
+          (field === 'mixedMode' || field === 'aiBatchPolicy') &&
+          isPlainObject(result[field]) &&
+          isPlainObject(value)
+        ) {
           result[field] = { ...(result[field] as Record<string, unknown>), ...value }
           break
         }

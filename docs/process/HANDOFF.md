@@ -5,7 +5,25 @@
 
 > ## ⚑ 当前状态（2026-12-19 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.478 · 2026-12-19）**：**站点规则低优先字段与 `.replace.[版本]` 指令收口（D-238）+ 文档漂移修正**
+> - **最新（v0.0.479 · 2026-12-19）**：**AI 批量策略 `generalRule.aiBatchPolicy` 实现（D-239）**
+>   （CHANGELOG 0.0.479、ALIGNMENT D-239、DESIGN §4.5.1/§16.8）：
+>   1. **schema + 站点规则 + 门禁**：四项出厂默认（`sameTextFallback:false`、`sameTextMinCharacters:4`、
+>      `sameTextIgnoredLanguagePairs:['en2auto','zh-CN2zh-TW','zh-TW2zh-CN']`、`enableArticleTerminology:false`）；
+>      `aiBatchPolicy` 入 `CONSUMED_RULE_FIELDS` 并裸键浅合并；`verify:config` 移出豁免并纳入声明比对
+>      ⇒ **213 项已声明 + 30 显式 + 97 前缀豁免，未登记 0**；`CONSUMED_RULE_FIELDS` **61**；
+>   2. **同文回退**：新增 `src/shared/ai-batch-policy.ts`（对齐 `Vw()`/`yj()`/`Bfe()`/`Ofe()`/`Nfe()`/`Pie()`/`Die()`）；
+>      background 按合并站点规则注入 AI 配置；AI/Gemini 在 `sameTextFallback=true` 且非豁免语言对时
+>      把同文译文视为未译并走缺失恢复重试，仍同文返回空串失败；划词 `promptOverride` 不套用；
+>   3. **批量内联术语协议**：`enableArticleTerminology=true` 填入原版 `ai_batch_terminology_enabled_prompt`，
+>      解析 `[[terms]]` 并按 `Rie()`/`ah()`/`er()` 做证据校验；`translate:with-service` 返回 `newTerms`，
+>      内容脚本并入 `state.articleTerms`；默认 `false` 保持 D-181 智能提取与快照零变化；
+>   4. **映射边界**：原版该开关仅用于 `pdf_pro`/`pdf_free`/`html`/`epub` 文档场景，本项目无该场景
+>      （SPEC §3.2），映射为批量内联术语协议；原版同文 fallback 是换服务，本项目沿用缺失项同服务重发恢复；
+>   5. **门禁/测试/文档**：`verify:parity` A 段 18 → **17** 候选、B 声明 **177** / 零消费 23 / 真缺口 0、
+>      D 白名单 61；新增 28 条单测，总 **3255/3255**；更新 DESIGN/SPEC/PARITY-A/PARITY-B/README/INDEX/CHANGELOG；
+>      版本 **0.0.479**。
+>
+> - **上一轮（v0.0.478 · 2026-12-19）**：**站点规则低优先字段与 `.replace.[版本]` 指令收口（D-238）+ 文档漂移修正**
 >   （CHANGELOG 0.0.478、ALIGNMENT D-238、DESIGN §16.8）：
 >   1. **`skipTrailTextRegex`**（3 条规则）：`scanner.ts` 段落闭合时从尾部剔除空文本 / 命中正则节点
 >      （原版 `A()` @2589700，初始节点数 > 1 才执行），新增 2 条单测；

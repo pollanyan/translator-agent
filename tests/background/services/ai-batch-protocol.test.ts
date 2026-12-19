@@ -20,14 +20,17 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import {
+  AI_BATCH_TERMINOLOGY_PROMPT,
   AI_END_MARKER,
   AI_ITEM_MARKER_RE,
   AI_PROTOCOL_MARKER_LINE_RE,
   AI_SOURCE_END_MARKER,
   AI_TERMS_MARKER,
   buildMarkerBatchText,
+  filterAiBatchTerms,
   hasMarkerCollision,
   parseMarkerBatchResponse,
+  parseMarkerBatchTerms,
   protocolMarkerOf,
 } from '../../../src/background/services/ai-batch-protocol.ts'
 import {
@@ -199,5 +202,141 @@ describe('原版 aiBatch 提示词（逐字保留）', () => {
   it('单条纯文本协议补充指令（原版 `l7`）', () => {
     assert.match(AI_BATCH_PLAIN_TEXT_PROTOCOL_PROMPT, /^\nReturn only the processed text/)
     assert.match(AI_BATCH_PLAIN_TEXT_PROTOCOL_PROMPT, /without source text, markers, titles/)
+  })
+})
+
+describe('AI_BATCH_TERMINOLOGY_PROMPT（原版 `ai_batch_terminology_enabled_prompt`）', () => {
+  it('逐字含原版关键句、[[terms]]/[[term]] 语法与结束标记', () => {
+    assert.match(AI_BATCH_TERMINOLOGY_PROMPT, /^When a native response/)
+    assert.match(
+      AI_BATCH_TERMINOLOGY_PROMPT,
+      /after all\s+translation blocks, always return exactly one \[\[terms\]\] line/i,
+    )
+    assert.match(AI_BATCH_TERMINOLOGY_PROMPT, /Report at most 12 such candidates/)
+    assert.match(AI_BATCH_TERMINOLOGY_PROMPT, /"Satoshi Hongo" translated as "本乡聪"/)
+    assert.match(
+      AI_BATCH_TERMINOLOGY_PROMPT,
+      /\[\[term\]\]\nnew source term\ntarget term used in a translation/,
+    )
+    assert.match(
+      AI_BATCH_TERMINOLOGY_PROMPT,
+      /Finish the\s+entire response with exactly one \[\[end\]\] line/,
+    )
+  })
+})
+
+describe('parseMarkerBatchTerms（原版 `cie()`）', () => {
+  it('解析 [[terms]] 下的 3 行一组术语', () => {
+    const content = [
+      '[[p0]]',
+      '本郷聡は仮面ライダーだ',
+      '[[terms]]',
+      '[[term]]',
+      'Satoshi Hongo',
+      '本郷聡',
+      '[[term]]',
+      'Hongo',
+      '本郷',
+      '[[end]]',
+    ].join('\n')
+    assert.deepEqual(parseMarkerBatchTerms(content), [
+      { source: 'Satoshi Hongo', target: '本郷聡' },
+      { source: 'Hongo', target: '本郷' },
+    ])
+  })
+
+  it('无术语区 / 空术语区 / 多个 [[terms]] / 非 3 的倍数 ⇒ []', () => {
+    assert.deepEqual(parseMarkerBatchTerms('[[p0]]\n译文\n[[end]]'), [])
+    assert.deepEqual(parseMarkerBatchTerms('[[p0]]\n译文\n[[terms]]\n[[end]]'), [])
+    assert.deepEqual(
+      parseMarkerBatchTerms('[[terms]]\n[[term]]\na\nb\n[[terms]]\n[[term]]\nc\nd\n[[end]]'),
+      [],
+    )
+    assert.deepEqual(parseMarkerBatchTerms('[[terms]]\n[[term]]\nonly-source\n[[end]]'), [])
+  })
+
+  it('超过 12 条 / 重复术语 / 缺 [[term]] / 空 term / 超 200 字符 ⇒ 整块作废', () => {
+    const group = (source: string, target: string): string[] => ['[[term]]', source, target]
+    const thirteen = Array.from({ length: 13 }, (_, i) => group(`src${i}`, `dst${i}`)).flat()
+    assert.deepEqual(parseMarkerBatchTerms(['[[terms]]', ...thirteen, '[[end]]'].join('\n')), [])
+
+    assert.deepEqual(
+      parseMarkerBatchTerms(
+        ['[[terms]]', '[[term]]', 'Foo', 'Bar', '[[term]]', 'foo', 'bar', '[[end]]'].join('\n'),
+      ),
+      [],
+      '归一化后 source+target 重复 ⇒ 整块作废',
+    )
+    assert.deepEqual(
+      parseMarkerBatchTerms(['[[terms]]', 'not-a-term', 'Foo', 'Bar', '[[end]]'].join('\n')),
+      [],
+    )
+    assert.deepEqual(
+      parseMarkerBatchTerms(['[[terms]]', '[[term]]', '   ', 'Bar', '[[end]]'].join('\n')),
+      [],
+    )
+    assert.deepEqual(
+      parseMarkerBatchTerms(
+        ['[[terms]]', '[[term]]', 'x'.repeat(201), 'Bar', '[[end]]'].join('\n'),
+      ),
+      [],
+    )
+  })
+
+  it('CRLF 与 [[end]] 后多余内容也能解析', () => {
+    const content = '[[p0]]\r\n译\r\n[[terms]]\r\n[[term]]\r\nFoo\r\n巴\r\n[[end]]\r\n尾巴'
+    assert.deepEqual(parseMarkerBatchTerms(content), [{ source: 'Foo', target: '巴' }])
+  })
+})
+
+describe('filterAiBatchTerms（原版 `Rie()` 证据校验）', () => {
+  it('source 必须出现在请求原文、target 必须出现在对应译文', () => {
+    const terms = [
+      { source: 'Hongo', target: '本郷' },
+      { source: 'Ghost', target: '幽灵' },
+      { source: 'Hongo', target: '本乡' },
+    ]
+    assert.deepEqual(
+      filterAiBatchTerms(terms, ['Satoshi Hongo is here'], ['本郷聡はここにいる']),
+      [{ source: 'Hongo', target: '本郷' }],
+      'Ghost 无原文证据、Hongo→本乡 无对应译文',
+    )
+  })
+
+  it('source 与 target 归一化后相同（忽略空白）⇒ 丢弃；CJK 走子串，拉丁走词边界', () => {
+    assert.deepEqual(
+      filterAiBatchTerms(
+        [
+          { source: 'Foo', target: 'foo' },
+          { source: 'bar', target: 'foobar' },
+          { source: 'baz', target: '巴' },
+        ],
+        ['Foo bar foobar'],
+        ['巴 foo foobar'],
+      ),
+      [{ source: 'bar', target: 'foobar' }],
+    )
+    assert.deepEqual(
+      filterAiBatchTerms([{ source: 'foo', target: '福' }], ['foobar'], ['福']),
+      [],
+      '拉丁词不能只是 foobar 的子串',
+    )
+    assert.deepEqual(filterAiBatchTerms([{ source: 'foo', target: '福' }], ['a foo b'], ['福']), [
+      { source: 'foo', target: '福' },
+    ])
+    assert.deepEqual(
+      filterAiBatchTerms([{ source: '仮面', target: '假面' }], ['仮面ライダー'], ['假面骑士']),
+      [{ source: '仮面', target: '假面' }],
+    )
+  })
+
+  it('最多接受 12 条', () => {
+    const sources = Array.from({ length: 14 }, (_, i) => `term${i}`)
+    const terms = sources.map((source) => ({ source, target: `译${source}` }))
+    assert.equal(
+      filterAiBatchTerms(terms, [sources.join(' ')], [sources.map((s) => `译${s}`).join(' ')])
+        .length,
+      12,
+    )
   })
 })

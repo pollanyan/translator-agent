@@ -311,6 +311,15 @@ describeE2E('配置 → 翻译联动（真浏览器）', () => {
     await setConfig({ generalRulePatch: { translationTheme: 'opacity' } })
     const { page: page2, tabId: tab_page2 } = await openFixture()
     await translate(page2, tab_page2)
+    // `translate()` 只保证 wrapper 已插入且请求已被捕获；高负载下 wrapper
+    // 可能先以占位形态出现，必须等假译文真正落地后再量主题类（全量跑易偶发）。
+    await page2.waitForFunction(
+      () =>
+        [...document.querySelectorAll('.immersive-translate-target-wrapper')].some((el) =>
+          (el.textContent ?? '').includes('译文'),
+        ),
+      { timeout: 10_000 },
+    )
     const opacityClasses = await page2.evaluate(() => [
       ...new Set(
         [...document.querySelectorAll('[class*="translation-theme-opacity"]')].map(

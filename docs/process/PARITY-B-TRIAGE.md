@@ -4,6 +4,8 @@
 > 2026-12-19 起扫描基线切到 v1.36.5 `content_main.js`；所有历史 7 项已裁决，
 > 3 项新字段（`isEnableGuideTips` / `telemetry` / `termsDomainWithSelf`）也已逐条裁决，
 > 报告「真缺口（待处理）」= **0**。下面保留历史取证记录并标注当前处理状态。
+> D-239 后 B 段 schema 声明 **177** 个字段（新增 `aiBatchPolicy` 已真实消费，不计零消费），
+> 本项目零消费仍为 **23** 个（真缺口 0）；`CONSUMED_RULE_FIELDS` 为 **61**。
 
 ## 判定方法
 

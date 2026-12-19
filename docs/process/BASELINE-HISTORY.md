@@ -16,7 +16,7 @@
 | 复刻基线 | **Immersive Translate v1.36.5**（2026-12-16 实测商店最新；`manifest version=1.36.5`） |
 | 现行取证 | 商店 CRX 临时解包（`/tmp/orig-1364`，`manifest version=1.36.5`）+ Edge 真机 dump |
 | 站点规则构建真值 | `recovery-v1.36.5-unpack/original-1365/default_config.json`（**814 条**，随仓库分发；2026-12-18 从旧基线 808 条迁移） |
-| 配置字段对账基线 | 同 `recovery-v1.36.5-unpack/original-1365/default_config.json`（2026-12-19 切换 v1.36.5 真值；v0.0.477 起 209 项声明 + 31 显式豁免 + 97 前缀豁免，v0.0.476 口径为 191 + 31 + 100） |
+| 配置字段对账基线 | 同 `recovery-v1.36.5-unpack/original-1365/default_config.json`（2026-12-19 切换 v1.36.5 真值；v0.0.479 起 **213 项声明 + 30 显式豁免 + 97 前缀豁免**，v0.0.477 口径为 209 + 31 + 97，v0.0.476 口径为 191 + 31 + 100） |
 | 历史资产 | `recovery-*-unpack/`（旧基线 808 条规则表等，仅作历史追溯） |
 | 函数级副本 | `recovery-*-functions/` 与 v1.34.4 归档资产（历史追溯，不作为 v1.36.5 依据） |
 

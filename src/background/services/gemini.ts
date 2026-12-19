@@ -20,11 +20,19 @@ import {
 } from '../../shared/schema/ai-common-settings.ts'
 import { PARAGRAPH_SEPARATOR } from '../../shared/constants.ts'
 import {
+  AI_BATCH_TERMINOLOGY_PROMPT,
   buildMarkerBatchText,
+  filterAiBatchTerms,
   hasMarkerCollision,
   parseMarkerBatchResponse,
+  parseMarkerBatchTerms,
   type AiBatchItem,
 } from './ai-batch-protocol.ts'
+import {
+  isSameTextFallbackActive,
+  isSameTextResult,
+  normalizeAiBatchPolicy,
+} from '../../shared/ai-batch-policy.ts'
 import {
   BaseTranslationService,
   TranslationError,
@@ -66,17 +74,17 @@ export class GeminiTranslationService extends BaseTranslationService {
     }
   }
 
-  async translateList(request: TranslateRequest): Promise<TranslateResult> {
-    const { text, from, to, signal } = request
-    if (text.length === 0) {
-      return { text: [], from, to }
-    }
-
-    const isMultiple = text.length > 1
+  private async requestContent(
+    texts: string[],
+    from: string,
+    to: string,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    const isMultiple = texts.length > 1
     // ⚠️ **2026-11-21**：原版 `gemini` 服务 `extends: "ai"` ⇒ 走**同一套**
     // `[[pN]]` 标记协议（原版 `_translate()` / `Sh()` / `Uz()`），
     // 不是 `%%` 分隔符。详见 `ai-batch-protocol.ts`。
-    const items: AiBatchItem[] = text.map((value, index) => ({ id: `p${index}`, text: value }))
+    const items: AiBatchItem[] = texts.map((value, index) => ({ id: `p${index}`, text: value }))
     const useMarkers = isMultiple && !items.some((item) => hasMarkerCollision(item.text))
     const taskSystemPrompt = String(
       this.serviceConfig.aiBatch?.taskSystemPrompt ??
@@ -95,13 +103,16 @@ export class GeminiTranslationService extends BaseTranslationService {
       : `${taskSystemPrompt}${AI_BATCH_PLAIN_TEXT_PROTOCOL_PROMPT}`
     const userText = useMarkers
       ? buildMarkerBatchText(items)
-      : text.join(`\n\n${PARAGRAPH_SEPARATOR}\n\n`)
+      : texts.join(`\n\n${PARAGRAPH_SEPARATOR}\n\n`)
+    const policy = normalizeAiBatchPolicy(this.serviceConfig.aiBatchPolicy)
+    const terminologyPrompt = policy.enableArticleTerminology ? AI_BATCH_TERMINOLOGY_PROMPT : ''
 
     const interpolate = (template: string): string =>
       template
         .replaceAll('{{to}}', to)
         .replaceAll('{{from}}', from)
         .replaceAll('{{text}}', userText)
+        .replaceAll('{{ai_batch_terminology_prompt}}', terminologyPrompt)
 
     const body = {
       systemInstruction: { parts: [{ text: interpolate(systemPrompt) }] },
@@ -149,21 +160,95 @@ export class GeminiTranslationService extends BaseTranslationService {
     if (!content) {
       throw new TranslationError('parseResponseError', 'gemini 响应解析失败')
     }
+    return content
+  }
 
+  private mapContentToItems(content: string, count: number): string[] {
     const parsed = parseMarkerBatchResponse(content)
     if (parsed.length > 0) {
       const byId = new Map(parsed.map((item) => [item.id, item.text]))
-      return {
-        text: Array.from({ length: text.length }, (_, index) => byId.get(`p${index}`) ?? ''),
-        from,
-        to,
-      }
+      return Array.from({ length: count }, (_, index) => byId.get(`p${index}`) ?? '')
     }
     const parts = content
       .split(`\n\n${PARAGRAPH_SEPARATOR}\n\n`)
       .map((p) => p.trim())
       .filter((p) => p.length > 0)
+    return parts.length > 0 ? parts : [content]
+  }
 
-    return { text: parts.length > 0 ? parts : [content], from, to }
+  async translateList(request: TranslateRequest): Promise<TranslateResult> {
+    const { text, from, to, signal } = request
+    if (text.length === 0) {
+      return { text: [], from, to }
+    }
+
+    const policy = normalizeAiBatchPolicy(this.serviceConfig.aiBatchPolicy)
+    const sameTextMin = isSameTextFallbackActive(policy, from, to)
+      ? policy.sameTextMinCharacters
+      : undefined
+    const collectTerms = policy.enableArticleTerminology
+    const terms: Array<{ source: string; target: string }> = []
+
+    const sanitize = (items: string[], sources: string[]): string[] =>
+      items.map((value, index) =>
+        value &&
+        sameTextMin !== undefined &&
+        isSameTextResult(sources[index] ?? '', value, sameTextMin)
+          ? ''
+          : value,
+      )
+    const collectAcceptedTerms = (
+      content: string,
+      sources: string[],
+      translations: string[],
+    ): void => {
+      if (!collectTerms) return
+      const parsedTerms = parseMarkerBatchTerms(content)
+      if (parsedTerms.length === 0) return
+      for (const term of filterAiBatchTerms(parsedTerms, sources, translations)) {
+        if (!terms.some((item) => item.source === term.source && item.target === term.target)) {
+          terms.push(term)
+        }
+      }
+    }
+
+    const content = await this.requestContent(text, from, to, signal)
+    const translated = sanitize(this.mapContentToItems(content, text.length), text)
+    collectAcceptedTerms(content, text, translated)
+
+    // 仅在启用同文回退时做恢复重试（默认策略关闭 ⇒ 既有 Gemini 路径零变化）。
+    const maxRecovery = Number(this.serviceConfig.aiBatch?.maxRecoveryNodeRequests ?? 0)
+    if (
+      sameTextMin !== undefined &&
+      this.serviceConfig.aiBatch?.recoveryPolicy !== 'none' &&
+      maxRecovery > 0
+    ) {
+      let missing = translated
+        .map((value, index) => (value ? -1 : index))
+        .filter((index) => index >= 0)
+      for (let round = 0; round < maxRecovery && missing.length > 0; round++) {
+        if (signal?.aborted) break
+        try {
+          const retrySources = missing.map((index) => text[index])
+          const retryContent = await this.requestContent(retrySources, from, to, signal)
+          const retryItems = sanitize(
+            this.mapContentToItems(retryContent, missing.length),
+            retrySources,
+          )
+          collectAcceptedTerms(retryContent, retrySources, retryItems)
+          if (retryItems.every((value) => !value)) break
+          retryItems.forEach((value, position) => {
+            if (value) translated[missing[position]] = value
+          })
+        } catch {
+          break
+        }
+        missing = translated
+          .map((value, index) => (value ? -1 : index))
+          .filter((index) => index >= 0)
+      }
+    }
+
+    return { text: translated, from, to, ...(terms.length > 0 ? { terms } : {}) }
   }
 }

@@ -70,7 +70,7 @@
 ```sh
 node tools/walk-original-source.mjs --fn=NAME   # 在 v1.36.5 的 8185 个函数切片里定位函数
 node tools/walk-original-source.mjs --map       # 重建分类地图（docs/process/reports/ORIGINAL-SOURCE-MAP.md）
-npm run verify:config                          # 209 项出厂配置逐字段对账 + 31 显式 / 97 前缀豁免
+npm run verify:config                          # 213 项出厂配置逐字段对账 + 30 显式 / 97 前缀豁免
 npm run verify:parity                          # 接线诊断：零出现 / 死配置 / 未接线 / 白名单分母
 ```
 
@@ -815,6 +815,25 @@ text
 本项目此前按**下标**回填 ⇒ 模型少回一条时，后面所有段落**全部错位**成空 ⇒
 页面上表现为「只有一部分段落被翻译」（用户 2026-11-21 主诉）。
 ⇒ **必须按 id 回填**；未解决的 id 按原版走「缺失条目合成一批重发」的恢复。
+
+**AI 批量策略 `generalRule.aiBatchPolicy`（D-239）**
+
+出厂对象（`default_config.json`）：`sameTextFallback:false`、`sameTextMinCharacters:4`、
+`sameTextIgnoredLanguagePairs:['en2auto','zh-CN2zh-TW','zh-TW2zh-CN']`、`enableArticleTerminology:false`。
+
+| 子字段                         | 行为（证据：原版 `Vw()` @1734998 / `yj()` @1335891、`Bfe()` @1263688、`Ofe()` @1263539、`Nfe()` @1263389、`Pie()` @4064959、`Die()` @4060536、background `Bfe` @1425767）                                                                                                                                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sameTextFallback`             | `true` 且语言对非豁免时，译文与原文去首尾空白小写相等且原文长度 ≥ `sameTextMinCharacters` 视为**未译**，进入既有缺失恢复流程（最多 `maxRecoveryNodeRequests` 轮）；仍同文返回空串按失败处理。`false`（默认）原样接受同文。                                                                                                                                   |
+| `sameTextMinCharacters`        | 归一化 ≥1 向下取整，否则 4；仅在启用同文回退时生效。                                                                                                                                                                                                                                                                                                         |
+| `sameTextIgnoredLanguagePairs` | 命中 `from2to` 或归一化后同语言 ⇒ 豁免同文检测。                                                                                                                                                                                                                                                                                                             |
+| `enableArticleTerminology`     | `true` 时向批量协议系统提示词填入原版 `ai_batch_terminology_enabled_prompt`（逐字），并从响应 `[[terms]]` 区块解析术语（原版 `cie()` @869907、`Rie()` @880557、`ah()` @878495、`er()` @878794：3 行一组、≤12 条、≤200 字符、证据校验）；AI / Gemini 结果经 `translate:with-service` 的 `newTerms` 返回，内容脚本并入 `state.articleTerms` 供后续批次与高亮。 |
+
+- 背景：`translate:with-service` 按 `applySiteRules` 合并后的 `generalRule.aiBatchPolicy` 归一化后注入 AI（`extends:'ai'`）服务配置；
+  站点规则 `aiBatchPolicy` 裸键浅合并保留默认子字段；划词 `promptOverride` 路径不套用。
+- **架构映射**：原版 `enableArticleTerminology` 只作用于 `pdf_pro`/`pdf_free`/`html`/`epub`
+  文档场景的 articleTerminology 会话（`content_main.js:2086063`），web_page 走顶层
+  `enableArticleTerminology` 智能提取（D-181）；本项目无 PDF/Ebook 场景（SPEC §3.2），将其映射为
+  AI 批量内联术语协议（默认 `false`，不影响 D-181 既有智能提取与快照矩阵）。
 
 ⚠️ `%%` 仍保留在两处：
 
@@ -1714,7 +1733,7 @@ UI 降级为「从内置清单选择」（§7.4 末）。
 | `defaultAlwaysTranslatedUrls` / `blockUrls` / `userBlockUrls` / `mutationBlockUrls`                      | **忽略**         | 会员 URL 名单                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | 其余未列出的顶层键                                                                                       | **待定**         | 实现阶段逐条登记，**默认忽略**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
-#### 10.1.2 `generalRule`（172 键）
+#### 10.1.2 `generalRule`（173 键）
 
 **支持**（翻译核心）：
 
@@ -1725,7 +1744,7 @@ UI 降级为「从内置清单选择」（§7.4 末）。
 `targetWrapperTag`、`wrapperPrefix`、`wrapperSuffix`、`inlineTags`、`allBlockTags`、
 `atomicBlockTags`、`bodyTranslateTags`、`forceTranslateTags`、`excludeTags`、
 `stayOriginalTags`、`globalAttributes`、`initialGlobalAttributes`、`translationClasses`、
-`mixedMode`、`siteParagraphCacheFallback`、`preWhitespaceDetectedTags`、`enableServerDetectLanguage`、
+`mixedMode`、`siteParagraphCacheFallback`、`aiBatchPolicy`、`preWhitespaceDetectedTags`、`enableServerDetectLanguage`、
 `domCheckTimeout`、`repeatTranslateNum`、`detectTextBufferLength`、`smallCodeLength`、
 `longHtmlTextLength`、`longBuildDomLength`、`longBuildPageLength`、
 `floatEffectParagraphNum`、`floatBlockEffectParagraphs`、`toastErrorMinTimes`、
@@ -1756,7 +1775,6 @@ UI 降级为「从内置清单选择」（§7.4 末）。
 `imageRule*`（图片翻译）、
 `inputConfig`（输入框翻译）、
 `aiRule`（会员 AI 规则）、
-`aiBatchPolicy`（会员 AI 批次策略）、
 `searchEnhancementConfig` / `searchEnhancementSelector`（搜索增强）、
 `shareConfig` / `shareCardRule`（分享）、
 `pdfUrlExtractRule` / `isPdf`（PDF）、
@@ -4719,7 +4737,7 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
   5. 测试不能只测「本页保存成功」：必须测另一入口/另一个上下文无需刷新即同步、切换页面后仍
      一致，以及运行期真正使用所选服务。
 
-### 16.8 v1.36.5 新特性实现（v0.0.477–v0.0.478 · D-237/D-238）
+### 16.8 v1.36.5 新特性实现（v0.0.477–v0.0.479 · D-237/D-238/D-239）
 
 用户裁决「4 个 v1.36.5 功能差异全部实现」。证据均来自 `recovery-v1.36.5-unpack/original-1365/`（仅作本机取证）：
 
@@ -4779,4 +4797,19 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
    7 处按原版 `Si()`/`u1()` 默认分支无条件替换；`repeatTranslateNum` 补入白名单，
    `CONSUMED_RULE_FIELDS` **60**、schema 声明 **176**；`containerMinTextCount` 为 v1.36.5 死配置；
    `buildContainerSelectors` / `skipBuildContainerSelectors` 保留 `allBlockTags` 含 `TD` 等价豁免；
-   新增 8 条单测（总 **3227/3227**），全量 E2E **75/75**。
+   新增 8 条单测（当时累计 3227 条；D-239 后 **3255/3255**），全量 E2E **75/75**。
+7. **D-239 AI 批量策略 `generalRule.aiBatchPolicy`（v0.0.479 · 2026-12-19）**：
+   - schema 补齐四项原版默认（`sameTextFallback:false` / `sameTextMinCharacters:4` /
+     `sameTextIgnoredLanguagePairs:['en2auto','zh-CN2zh-TW','zh-TW2zh-CN']` /
+     `enableArticleTerminology:false`），站点规则白名单与浅合并接入；
+   - `src/shared/ai-batch-policy.ts` 对齐原版 `Vw()`/`yj()`/`Bfe()`/`Ofe()`/`Nfe()`/`Pie()`/`Die()`：
+     同语言与 `from2to` 豁免、原文长度阈值、trim + 小写同文判定；
+   - AI / Gemini 服务在 `sameTextFallback=true` 且非豁免语言对时把同文译文视为未译并进入缺失恢复重试，
+     仍同文则返回空串（失败）；划词 `promptOverride` 不套用；
+   - `enableArticleTerminology=true` 时填入原版 `ai_batch_terminology_enabled_prompt`，解析 `[[terms]]`
+     （原版 `cie()`）并按 `Rie()`/`ah()`/`er()` 做证据校验；`translate:with-service` 返回 `newTerms`，
+     内容脚本合并到 `state.articleTerms`；
+   - **映射边界**：原版该开关仅作用于 `pdf_pro`/`pdf_free`/`html`/`epub` 文档会话，本项目无文档场景，
+     映射为批量内联术语协议（默认 `false`，D-181 智能提取与快照不变）；
+   - 门禁：`verify:config` 213 项声明 + 30 显式 + 97 前缀豁免；`verify:parity` A 段 17 候选、
+     B 声明 177 / 零消费 23 / 真缺口 0、D 白名单 61；新增 28 条单测，总 3255/3255。

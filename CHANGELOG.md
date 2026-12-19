@@ -6,6 +6,36 @@
 
 > 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
 
+## 0.0.479 — 2026-12-19
+
+**AI 批量策略 `generalRule.aiBatchPolicy` 实现（D-239）**。
+
+- **配置与门禁**：schema 补齐原版 v1.36.5 四项默认值（`sameTextFallback:false`、
+  `sameTextMinCharacters:4`、`sameTextIgnoredLanguagePairs:['en2auto','zh-CN2zh-TW','zh-TW2zh-CN']`、
+  `enableArticleTerminology:false`）；站点规则字段白名单新增 `aiBatchPolicy` 并对其裸键做浅合并保留默认子字段；
+  `verify:config` 豁免移除该字段并纳入逐字段对账 ⇒ **213 项已声明 + 30 显式 + 97 前缀豁免，未登记 0**；
+  `CONSUMED_RULE_FIELDS` 60 → **61**；`verify:parity` A 段候选 18 → **17**（B 声明 177 / 零消费 23 / 真缺口 0）。
+- **同文回退（原版 `Vw()`/`yj()`/`Nfe`/`Ofe`/`Bfe`/`Pie`/`Die`）**：
+  - 新增 `src/shared/ai-batch-policy.ts`：归一化（阈值 ≥1 向下取整，否则 4）、同语言与豁免语言对判定
+    （`from2to`）、同文判定（trim + 小写相等且原文长度达标）；
+  - background `translate:with-service` 按有效站点规则注入 `aiBatchPolicy`；AI / Gemini 服务在
+    `sameTextFallback=true` 且语言对非豁免时把同文译文视为未译，进入既有缺失恢复流程
+    （按 `recoveryPolicy` / `maxRecoveryNodeRequests` 原样重发该批缺失项；仍同文则按失败返回空串）；
+    划词 `promptOverride` 路径不套用。
+- **批量内联术语协议（`enableArticleTerminology`）**：
+  - 开启时向批量协议系统提示词填入原版 `ai_batch_terminology_enabled_prompt`（逐字），关闭时占位符为空；
+  - 新增 `[[terms]]` 解析（原版 `cie()`：3 行一组、最多 12 条、≤200 字符、重复/畸形整块作废）与
+    证据校验（原版 `Rie()`/`ah()`/`er()`：source/target 归一化同文丢弃、source 须在原文出现、
+    target 须在对应译文出现）；AI / Gemini 结果返回 `terms`，`translate:with-service` 汇总为 `newTerms`
+    返回内容脚本，合并进本页 `state.articleTerms` 供后续批次与高亮使用（默认 `false` ⇒ 现有
+    D-181 智能提取路径与快照零变化）。
+  - **架构映射说明**：原版该开关只用于 `pdf_pro`/`pdf_free`/`html`/`epub` 文档场景的
+    articleTerminology 会话（web_page 走顶层 `enableArticleTerminology` 智能提取）；本项目无文档场景
+    （§3.2），映射为批量内联术语协议，详见 DESIGN §16.8 与 ALIGNMENT D-239。
+- **测试与文档**：新增 28 条单测（策略纯函数 9、协议/术语解析 8、AI/Gemini 策略 9、站点规则浅合并 1、
+  schema 默认 1），总 **3255/3255**；更新 DESIGN / SPEC / PARITY-A / PARITY-B / README / HANDOFF /
+  ALIGNMENT D-239。
+
 ## 0.0.478 — 2026-12-19
 
 **站点规则低优先字段与 `.replace.[版本]` 指令收口（D-238）+ 文档漂移修正**。

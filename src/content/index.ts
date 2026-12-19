@@ -1646,8 +1646,29 @@ async function requestTranslation(
     })
     if (!response || typeof response !== 'object') return null
     if ('ok' in response && response.ok === true) {
-      const data = response.data as { text?: string[] }
+      const data = response.data as {
+        text?: string[]
+        newTerms?: Array<{ source?: unknown; target?: unknown }>
+      }
       const list = data.text ?? null
+      // AI 批量内联术语协议（`aiBatchPolicy.enableArticleTerminology`）：
+      // 将本次响应带回的新术语并入本页文章术语，供后续批次与高亮使用
+      // （原版由 articleTerminology 会话累积；本项目按 D-181 等价结构承载）。
+      if (Array.isArray(data.newTerms) && data.newTerms.length > 0) {
+        const merged = [...state.articleTerms]
+        const seen = new Set(merged.map((term) => `${term.k}\u0000${term.v}`))
+        for (const item of data.newTerms) {
+          if (!item || typeof item !== 'object') continue
+          const k = typeof item.source === 'string' ? item.source.trim() : ''
+          const v = typeof item.target === 'string' ? item.target.trim() : ''
+          if (!k || !v) continue
+          const key = `${k}\u0000${v}`
+          if (seen.has(key)) continue
+          seen.add(key)
+          merged.push({ k, v })
+        }
+        if (merged.length !== state.articleTerms.length) state.articleTerms = merged
+      }
       // ⚠️ **条数对不上必须报出来**：内容脚本按**下标**把译文映射回段落
       // （`translations[index]`）→ 引擎少返回几条，批次**尾部**的段落
       // 就拿不到译文 → 页面上表现为「整段漏译」，而且**没有任何报错**。

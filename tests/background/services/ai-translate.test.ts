@@ -316,6 +316,188 @@ describe('AiTranslationService（OpenAI 兼容）', () => {
     assert.equal(messages[1].content, 'USR Hello')
   })
 
+  it('aiBatchPolicy.sameTextFallback=true：同文响应触发恢复重试并采用重试译文', async () => {
+    let call = 0
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      captured.push(record(url, init))
+      call += 1
+      const payload = aiContent(call === 1 ? 'Hello world' : '你好世界')
+      return new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch
+    const service = makeAi({
+      aiBatch: { maxRecoveryNodeRequests: 1 },
+      aiBatchPolicy: { sameTextFallback: true, sameTextMinCharacters: 4 },
+    })
+    const result = await service.translateList({ ...BASE_REQ, text: ['Hello world'] })
+    assert.deepEqual(result.text, ['你好世界'])
+    assert.equal(captured.length, 2)
+    const retryBody = parsedBody(1).messages as { role: string; content: string }[]
+    assert.match(retryBody[1].content, /\nHello world$/)
+  })
+
+  it('aiBatchPolicy 默认关闭：同文响应原样接受，不触发重试', async () => {
+    mockJson(aiContent('Hello world'))
+    const result = await makeAi({ aiBatch: { maxRecoveryNodeRequests: 2 } }).translateList({
+      ...BASE_REQ,
+      text: ['Hello world'],
+    })
+    assert.deepEqual(result.text, ['Hello world'])
+    assert.equal(captured.length, 1)
+  })
+
+  it('aiBatchPolicy：豁免语言对（zh-CN→zh-TW）与短于阈值的文本不触发同文回退', async () => {
+    mockJson(aiContent('你好世界'))
+    const service = makeAi({
+      aiBatch: { maxRecoveryNodeRequests: 2 },
+      aiBatchPolicy: { sameTextFallback: true },
+    })
+    const ignored = await service.translateList({
+      text: ['你好世界'],
+      from: 'zh-CN',
+      to: 'zh-TW',
+    })
+    assert.deepEqual(ignored.text, ['你好世界'], '默认豁免 zh-CN2zh-TW')
+    assert.equal(captured.length, 1)
+
+    captured.length = 0
+    mockJson(aiContent('Hello'))
+    const tooShort = await makeAi({
+      aiBatch: { maxRecoveryNodeRequests: 2 },
+      aiBatchPolicy: { sameTextFallback: true, sameTextMinCharacters: 10 },
+    }).translateList({ ...BASE_REQ, text: ['Hello'] })
+    assert.deepEqual(tooShort.text, ['Hello'], '原文 5 字符 < 最小字符数 10')
+    assert.equal(captured.length, 1)
+
+    captured.length = 0
+    mockJson(aiContent('Hello'))
+    const strict = await makeAi({
+      aiBatch: { maxRecoveryNodeRequests: 0 },
+      aiBatchPolicy: { sameTextFallback: true, sameTextMinCharacters: 5 },
+    }).translateList({ ...BASE_REQ, text: ['Hello'] })
+    assert.deepEqual(strict.text, [''], '阈值降到 5 后同样响应被判定同文 ⇒ 失败')
+  })
+
+  it('aiBatchPolicy：恢复轮次后仍同文 ⇒ 该条按失败（空串）返回', async () => {
+    mockJson(aiContent('Hello world'))
+    const result = await makeAi({
+      aiBatch: { maxRecoveryNodeRequests: 2 },
+      aiBatchPolicy: { sameTextFallback: true, sameTextMinCharacters: 4 },
+    }).translateList({ ...BASE_REQ, text: ['Hello world'] })
+    assert.deepEqual(result.text, [''])
+    assert.equal(captured.length, 2, '首次 + 第 1 轮重试均同文后不再继续')
+  })
+
+  it('aiBatchPolicy：批次中仅同文条目进入重试，其余译文保留', async () => {
+    let call = 0
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      captured.push(record(url, init))
+      call += 1
+      const content =
+        call === 1 ? ['[[p0]]', 'Alpha same', '[[p1]]', '乙', '[[end]]'].join('\n') : '甲'
+      return new Response(JSON.stringify(aiContent(content)), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch
+    const service = makeAi({
+      aiBatch: { maxRecoveryNodeRequests: 1 },
+      aiBatchPolicy: { sameTextFallback: true, sameTextMinCharacters: 4 },
+    })
+    const result = await service.translateList({
+      text: ['Alpha same', 'Beta'],
+      from: 'en',
+      to: 'zh-CN',
+    })
+    assert.deepEqual(result.text, ['甲', '乙'])
+    assert.equal(captured.length, 2)
+    const retryBody = parsedBody(1).messages as { role: string; content: string }[]
+    assert.match(retryBody[1].content, /\nAlpha same$/)
+    assert.equal(retryBody[1].content.includes('Beta'), false)
+  })
+
+  it('aiBatchPolicy.enableArticleTerminology：关闭时不注入术语协议提示且不返回 terms', async () => {
+    mockJson(
+      aiContent(
+        [
+          '[[p0]]',
+          '本郷聡は仮面ライダーだ',
+          '[[p1]]',
+          '仮面ライダー',
+          '[[terms]]',
+          '[[term]]',
+          'Satoshi Hongo',
+          '本郷聡',
+          '[[end]]',
+        ].join('\n'),
+      ),
+    )
+    const result = await makeAi({ aiBatch: { maxRecoveryNodeRequests: 0 } }).translateList({
+      text: ['Satoshi Hongo is Kamen Rider', 'Kamen Rider'],
+      from: 'en',
+      to: 'ja',
+    })
+    assert.deepEqual(result.text, ['本郷聡は仮面ライダーだ', '仮面ライダー'])
+    assert.equal(result.terms, undefined)
+    const messages = parsedBody().messages as { role: string; content: string }[]
+    assert.equal(messages[0].content.includes('In the [[terms]] section'), false)
+    assert.equal(messages[0].content.includes('{{ai_batch_terminology_prompt}}'), false)
+  })
+
+  it('aiBatchPolicy.enableArticleTerminology：注入术语协议并从 [[terms]] 解析证据术语', async () => {
+    const content = [
+      '[[p0]]',
+      '本郷聡は仮面ライダーだ',
+      '[[p1]]',
+      '仮面ライダー',
+      '[[terms]]',
+      '[[term]]',
+      'Satoshi Hongo',
+      '本郷聡',
+      '[[term]]',
+      'Ghost',
+      '幽灵',
+      '[[end]]',
+    ].join('\n')
+    mockJson(aiContent(content))
+    const service = makeAi({
+      aiBatch: { maxRecoveryNodeRequests: 0 },
+      aiBatchPolicy: { enableArticleTerminology: true },
+    })
+    const result = await service.translateList({
+      text: ['Satoshi Hongo is Kamen Rider', 'The Ghost appears'],
+      from: 'en',
+      to: 'ja',
+    })
+    assert.deepEqual(result.text, ['本郷聡は仮面ライダーだ', '仮面ライダー'])
+    assert.deepEqual(result.terms, [{ source: 'Satoshi Hongo', target: '本郷聡' }])
+    const messages = parsedBody().messages as { role: string; content: string }[]
+    assert.match(messages[0].content, /In the \[\[terms\]\] section/)
+    assert.match(messages[0].content, /\[\[terms\]\]/)
+    assert.equal(messages[0].content.includes('{{ai_batch_terminology_prompt}}'), false)
+  })
+
+  it('aiBatchPolicy 不作用于显式 promptOverride（划词）路径', async () => {
+    mockJson(aiContent('Hello world'))
+    const result = await makeAi({
+      aiBatch: { maxRecoveryNodeRequests: 1 },
+      aiBatchPolicy: {
+        sameTextFallback: true,
+        sameTextMinCharacters: 2,
+        enableArticleTerminology: true,
+      },
+    }).translateList({
+      ...BASE_REQ,
+      text: ['Hello world'],
+      promptOverride: { systemPrompt: 'SYS', userPrompt: 'PROMPT' },
+    })
+    assert.deepEqual(result.text, ['Hello world'])
+    assert.equal(result.terms, undefined)
+    assert.equal(captured.length, 1)
+  })
+
   it('temperature/max_tokens/headerConfigs/bodyConfigs 合并', async () => {
     mockJson(aiContent('X'))
     await makeAi({
@@ -757,6 +939,60 @@ describe('GeminiTranslationService', () => {
       captured[0].url,
       'https://proxy.example.com/v1beta/models/gemini-2.5-flash:generateContent',
     )
+  })
+
+  it('Gemini 同文回退 + 批量术语协议（aiBatchPolicy 同样作用于 Gemini）', async () => {
+    let call = 0
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      captured.push(record(url, init))
+      call += 1
+      const content =
+        call === 1
+          ? [
+              '[[p0]]',
+              'Hello world',
+              '[[p1]]',
+              '本郷聡は仮面ライダーだ',
+              '[[terms]]',
+              '[[term]]',
+              'Hongo',
+              '本郷',
+              '[[end]]',
+            ].join('\n')
+          : '你好世界'
+      return new Response(JSON.stringify(geminiContent(content)), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch
+    const service = makeGemini({
+      aiBatch: { maxRecoveryNodeRequests: 1 },
+      aiBatchPolicy: {
+        sameTextFallback: true,
+        sameTextMinCharacters: 4,
+        enableArticleTerminology: true,
+      },
+    })
+    const result = await service.translateList({
+      text: ['Hello world', 'Satoshi Hongo is Kamen Rider'],
+      from: 'en',
+      to: 'zh-CN',
+    })
+    assert.deepEqual(result.text, ['你好世界', '本郷聡は仮面ライダーだ'])
+    assert.deepEqual(result.terms, [{ source: 'Hongo', target: '本郷' }])
+    assert.equal(captured.length, 2)
+    const body = parsedBody() as {
+      systemInstruction: { parts: { text: string }[] }
+      contents: { parts: { text: string }[] }[]
+    }
+    assert.match(body.systemInstruction.parts[0].text, /In the \[\[terms\]\] section/)
+    assert.equal(
+      body.systemInstruction.parts[0].text.includes('{{ai_batch_terminology_prompt}}'),
+      false,
+    )
+    const retryBody = parsedBody(1) as { contents: { parts: { text: string }[] }[] }
+    assert.match(retryBody.contents[0].parts[0].text, /Hello world/)
+    assert.equal(retryBody.contents[0].parts[0].text.includes('Satoshi Hongo'), false)
   })
 
   it('多个 parts 拼接，缺失 text 的 part 视为空串', async () => {

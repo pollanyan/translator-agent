@@ -11,6 +11,7 @@
 import { fail, messageSchema, ok, type Message, type Response } from '../shared/protocol/index.ts'
 import { splitByLimits } from '../shared/batching.ts'
 import { normalizeLangCode } from '../shared/lang.ts'
+import { normalizeAiBatchPolicy } from '../shared/ai-batch-policy.ts'
 import { normalizeShortcut, shortcutCompareKey } from '../shared/shortcut.ts'
 import { ConfigStore, SettingsValidationError } from './config-store.ts'
 import { applySiteRules, matchSiteRuleIds, matchSiteRules } from './site-rules.ts'
@@ -1459,6 +1460,11 @@ async function handleMessage(
       // 差异只在站点规则 —— 见 registry 的 `getServiceConfig` 注释）。
       // 用户级 AI 通用设置（SPEC §4.5）只覆盖 `extends === 'ai'` 的服务，
       // 免费引擎保持原样 ⇒ 对比矩阵零回归。
+      const ruleRecordForPolicy = mergedForAccurate.generalRule as unknown as Record<
+        string,
+        unknown
+      >
+      const aiBatchPolicy = normalizeAiBatchPolicy(ruleRecordForPolicy.aiBatchPolicy)
       const { settings: globalAi } = await store.getAiSettings()
       // AI 通用设置取**当前服务**那一份（2026-11-14 服务级改造）：
       // 原版挂在 `translationServices[id]` 下 ⇒ 不同服务互不影响
@@ -1489,7 +1495,13 @@ async function handleMessage(
       {
         const merged = applyAiCommonSettings(resolved.config, aiCommon)
         serviceConfigs[resolved.factory] =
-          resolved.config.extends === 'ai' && termsPrompt ? { ...merged, termsPrompt } : merged
+          resolved.config.extends === 'ai'
+            ? {
+                ...merged,
+                ...(termsPrompt ? { termsPrompt } : {}),
+                aiBatchPolicy,
+              }
+            : merged
       }
       // ⚠️ **源语言必须归一**（2026-11-03 修）：
       // 逐段语言检测可能返回 `und`（undetermined）——
@@ -1615,6 +1627,7 @@ async function handleMessage(
 
       const texts: string[] = []
       const serviceIds: string[] = []
+      const newTerms: Array<{ source: string; target: string }> = []
       let lastError: unknown
       // 原版 B5：相同（服务 / 语言对 / 文本）的译文直接复用缓存，不再发引擎。
       // 出厂 `cache.enabled = true`、`cacheMaxAgeDay = 30`。
@@ -1643,6 +1656,7 @@ async function handleMessage(
             return {
               full: cached as string[],
               serviceId: SERVICE_ID_BACK,
+              terms: [] as Array<{ source: string; target: string }>,
             }
           }
           const outcome = await translateWithFallback(chain, serviceConfigs, {
@@ -1670,7 +1684,11 @@ async function handleMessage(
           cached.forEach((value, index) => {
             full[index] = value ?? outcome.result.text[missIndex.indexOf(index)] ?? ''
           })
-          return { full, serviceId: outcomeService }
+          return {
+            full,
+            serviceId: outcomeService,
+            terms: outcome.result.terms ?? [],
+          }
         } catch (error) {
           lastError = error
           // ⚠️ **必须记日志**：整批失败时这一批的段落**一个都不会被翻译**
@@ -1698,13 +1716,18 @@ async function handleMessage(
             }
           }
           // 单批失败不影响其它批：占位空串保持下标对齐（内容脚本按空串计错）
-          return { full: batch.map(() => ''), serviceId: SERVICE_ID_BACK }
+          return {
+            full: batch.map(() => ''),
+            serviceId: SERVICE_ID_BACK,
+            terms: [] as Array<{ source: string; target: string }>,
+          }
         }
       })
       // 按批次顺序展平（并发归位）
       for (const result of batchResults) {
         texts.push(...result.full)
         serviceIds.push(...result.full.map(() => result.serviceId))
+        if (result.terms.length > 0) newTerms.push(...result.terms)
       }
       if (texts.length === 0) {
         if (lastError instanceof FallbackExhaustedError) {
@@ -1715,7 +1738,12 @@ async function handleMessage(
           lastError instanceof Error ? lastError.message : String(lastError),
         )
       }
-      return ok({ serviceId: serviceIds[0] ?? effectiveServiceId, serviceIds, text: texts })
+      return ok({
+        serviceId: serviceIds[0] ?? effectiveServiceId,
+        serviceIds,
+        text: texts,
+        ...(newTerms.length > 0 ? { newTerms } : {}),
+      })
     }
   }
 }
