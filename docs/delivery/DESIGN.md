@@ -2349,8 +2349,9 @@ loading @23433 的 `zp(ctx, _, k.commonAncestorContainer, [L], O, true)`）。
 
 **效果**：bing 服务下目标语言下拉 127 项 ⇒ **81 项**（82 码 langMap 去掉「自动检测」）。
 
-**⚠️ 仍未对齐**：原版的**可搜索自定义下拉**（`popup.js:83680` 的
-`imt-search-languages-css`）与**选中项位置细节**（`aKe()` `options/entry.js:88254`）。
+**历史状态（已收口）**：本段写于 v0.0.60，当时原版的**可搜索自定义下拉**
+（`popup.js:83680` 的 `imt-search-languages-css`）与**选中项位置细节**
+（`aKe()` `options/entry.js:88254`）尚未对齐；均已在 v0.0.64 对齐（见 §12.4.0i）。
 
 ### 12.4.0f 语言下拉的「最近使用」与排序三步顺序（v0.0.61 · ALIGNMENT D-028 部分对齐）
 
@@ -4553,9 +4554,10 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
 - **悬停定位**：`vft(...,true)` 忽略 `stayOriginalTags` 且不排除译文元素；`boe` 仅判自身；
   `Dl` 补齐 `mft`/atomic；`PWe` 精确提升；快捷键过滤 INPUT/TEXTAREA/SELECT 与
   contenteditable；Off 早退置 `mounted`；失败重试仅重试悬停组。
-- **仍存非有意差异**：弹窗文本/pointer anchor 定位与固定态跨弹窗持久、翻译中再次划词/
-  外部点击语义、服务下拉 free 分组描述、并发历史 loading、文章术语面板、悬停重试注册
-  时机、快捷键作用域极端组合（详见 ALIGNMENT D-221 §2）。
+- **当时仍存非有意差异（v0.0.461 历史状态，已收口）**：弹窗文本/pointer anchor 定位与固定态跨弹窗持久、
+  翻译中再次划词/外部点击语义、服务下拉 free 分组描述、并发历史 loading、文章术语面板、悬停重试注册
+  时机、快捷键作用域极端组合；ALIGNMENT D-224 §2 已逐项整改（D-225/D-227 订正 id 与死参数），
+  当前无遗留（详见 ALIGNMENT D-221 §2 / D-224 §2）。
 
 ### 页头菜单 / 悬停主题样式 / 划词弹窗 / 重复译文对齐（v0.0.469 · D-229）
 
