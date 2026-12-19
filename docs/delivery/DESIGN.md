@@ -4813,3 +4813,11 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
      映射为批量内联术语协议（默认 `false`，D-181 智能提取与快照不变）；
    - 门禁：`verify:config` 213 项声明 + 30 显式 + 97 前缀豁免；`verify:parity` A 段 17 候选、
      B 声明 177 / 零消费 23 / 真缺口 0、D 白名单 61；新增 28 条单测，总 3255/3255。
+8. **D-240 边界处置（2026-12-19 用户裁决：维持现状，纯文档，ALIGNMENT D-240）**：
+   以上及既有已登记边界**不进一步实现**，不作为待办——`aiBatchPolicy` 映射边界（术语协议默认
+   `false`、不加 UI 开关、不引入跨服务 fallback 链）、`mixedMode` 的 `VEt()` 启发式（视口采样节流 /
+   IntersectionObserver 延迟解锁 / 多译文折叠冲突 / grid 行高重算 / 长源文折叠预览动画，仅在真实
+   站点反馈时按站点补）、`accurateConfigs.glossaryId`（只解析记录，不自动下载/激活远端术语库）、
+   `siteParagraphCacheFallback` 元数据与主缓存（缓存值保持译文串、主缓存不迁 IndexedDB，
+   `glossaryHash` 入 key 仅列可选低优先）、`buildContainerSelectors` / `skipBuildContainerSelectors`
+   等价豁免、以及有道词典 / 远端 TTS 有意差异（免费划词公开有道补全 + 本地 `speechSynthesis`）。

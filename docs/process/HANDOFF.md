@@ -5,7 +5,16 @@
 
 > ## ⚑ 当前状态（2026-12-19 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.479 · 2026-12-19）**：**AI 批量策略 `generalRule.aiBatchPolicy` 实现（D-239）**
+> - **最新裁决（2026-12-19 · 纯文档，ALIGNMENT D-240）**：**已登记边界维持现状（用户裁决）**——
+>   `aiBatchPolicy` 映射边界（术语协议默认 `false`、不加 UI 开关；同文回退不引入跨服务 fallback 链）、
+>   `mixedMode` 的 `VEt()` 启发式（5 项布局自适应未复刻，仅真实站点反馈时再补）、
+>   `accurateConfigs.glossaryId`（只解析记录，不自动下载/激活远端术语库）、
+>   `siteParagraphCacheFallback` 元数据与主缓存（缓存值保持译文串、主缓存不迁 IndexedDB）、
+>   `buildContainerSelectors` / `skipBuildContainerSelectors` 等价豁免、有道词典 / 远端 TTS 有意差异
+>   （免费划词公开有道补全 + 本地 `speechSynthesis`）均**不作为待办、不进一步实现**；
+>   已同步 DESIGN §16.8 第 8 项与 SPEC §3.2 注记；无代码改动、版本保持 **0.0.479**。
+>
+> - **最新实现（v0.0.479 · 2026-12-19）**：**AI 批量策略 `generalRule.aiBatchPolicy` 实现（D-239）**
 >   （CHANGELOG 0.0.479、ALIGNMENT D-239、DESIGN §4.5.1/§16.8）：
 >   1. **schema + 站点规则 + 门禁**：四项出厂默认（`sameTextFallback:false`、`sameTextMinCharacters:4`、
 >      `sameTextIgnoredLanguagePairs:['en2auto','zh-CN2zh-TW','zh-TW2zh-CN']`、`enableArticleTerminology:false`）；

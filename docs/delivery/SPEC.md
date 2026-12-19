@@ -187,6 +187,18 @@
 > 3. 右键菜单项说明只描述本站支持的场景「网页、文本选中」，不写原版的「图片、输入框文本选中」
 >    （图片 / 输入框翻译已在本节排除，文案不虚标未实现能力）。
 
+> **已登记边界维持现状（2026-12-19 用户裁决，ALIGNMENT D-240）**：
+> 下列已登记差异**不作为待办、不进一步实现**，仅在真实站点反馈或未来立项时再评估——
+> `aiBatchPolicy` 映射边界（`enableArticleTerminology` 继续映射为网页批量内联术语协议，默认 `false`，
+> 不加 UI 开关；同文回退沿用同服务缺失恢复，不引入跨服务 fallback 链）；
+> `mixedMode` 的 `VEt()` 完整布局自适应启发式（视口采样节流 / IntersectionObserver 延迟解锁 /
+> 多译文折叠冲突 / grid 行高重算 / 长源文折叠预览动画）；
+> `accurateConfigs.glossaryId`（只解析记录，不自动下载/激活远端术语库）；
+> `siteParagraphCacheFallback` 缓存值元数据与后台 IndexedDB 主缓存（缓存值保持译文串，主缓存保持内存）；
+> `buildContainerSelectors` / `skipBuildContainerSelectors` 等价豁免（`allBlockTags` 含 `TD`）；
+> 无远端有道词典 / 远端 TTS（免费划词用公开有道词典补全，朗读用本地 `window.speechSynthesis`）。
+> 详见 `docs/process/ALIGNMENT-ORIGINAL.md` D-240。
+
 > **`about.legal` 的排除理由（2026-12-02 定稿，用户裁定）**：
 > 原版该 footer（`options_v2/entry.js:120400-120443`）除三个链接外，还渲染
 > `settingsV2.about.footerNoticeCn` = 「版权所有 © 2023-{thisYear} 上海书同文网络科技有限公司
