@@ -1,7 +1,7 @@
 /**
  * 「AI 专家」页的安装 / 卸载 / 详情抽屉（options 入口）。
  *
- * 证据（v1.35.4 `recovery-v1.35.4-unpack/original-1354/options_v2.js`）：
+ * 证据（v1.35.4 `recovery-v1.36.5-unpack/original-1365/options_v2.js`）：
  * - 行结构 `F7e()` @4338524：identity = `<a href="#ai/<id>">`（`tw()` @4326676），
  *   actions = 「详情」+「安装 / 卸载」（已安装 ⇒ danger + 「卸载」）。
  * - 安装 / 卸载 `P7e()` @4325921：写 `aiAssistants`（去同 id → push → `priority` 升序）

@@ -4,7 +4,7 @@
  * 该行的 E2E 列为空 —— 但站点规则是**纯数据逻辑**，不需要真浏览器，
  * 真正需要的是「拿 814 条真实规则跑一遍，确认合并不炸、指令都解析对」。
  *
- * 缺 `recovery-v1.35.4-unpack/` 时整组 skip（与其它取证类测试同策）。
+ * 缺 `recovery-v1.36.5-unpack/` 时整组 skip（与其它取证类测试同策）。
  */
 
 import assert from 'node:assert/strict'

@@ -21,8 +21,8 @@ import { scanParagraphs } from '../src/content/scanner.ts'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DEFAULT_CONFIG = join(
   ROOT,
-  'recovery-v1.35.4-unpack',
-  'original-1354',
+  'recovery-v1.36.5-unpack',
+  'original-1365',
   'default_config.content.json',
 )
 const cfg = JSON.parse(readFileSync(DEFAULT_CONFIG, 'utf8')).generalRule

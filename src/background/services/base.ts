@@ -111,7 +111,7 @@ export interface TranslateRequest {
    *
    * 原版证据：划词翻译走**独立**的提示词
    * （`generalRule.selectionTranslation.prompts.selectionSystemPrompt` /
-   * `selectionPrompt`，见 `recovery-v1.35.4-unpack/original-default-config.json`），
+   * `selectionPrompt`，见 `recovery-v1.36.5-unpack/original-1365/default_config.json`），
    * 且请求体是 `messages: [system, user]` 形状、**不带**批量标记协议
    * （原版 `content_main/rc.js:1376-1436` 的 `handleAiOptions`）。
    *

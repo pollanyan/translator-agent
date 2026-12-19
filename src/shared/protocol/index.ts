@@ -126,6 +126,20 @@ export const cacheClearPayloadSchema = z.object({})
 /** 查询翻译缓存条目数（原版 More 抽屉显示「翻译缓存 (N)」）。 */
 export const cacheSizePayloadSchema = z.object({})
 
+/** 段落缓存条目（原版 v1.36.5 主段落缓存 `queryParagraphCache`）。 */
+const paragraphCacheItemSchema = z.object({
+  text: z.string(),
+  from: z.string(),
+  to: z.string(),
+  service: z.string(),
+})
+export const paragraphCacheQueryPayloadSchema = z.object({
+  items: z.array(paragraphCacheItemSchema).min(1),
+})
+export const paragraphCacheSetPayloadSchema = z.object({
+  items: z.array(paragraphCacheItemSchema.extend({ translation: z.string() })).min(1),
+})
+
 /** 引擎列表。 */
 export const servicesListPayloadSchema = z.object({
   includeHidden: z.boolean().optional(),
@@ -155,6 +169,8 @@ export const translateWithServicePayloadSchema = z.object({
   to: z.string(),
   from: z.string().optional(),
   service: z.string(),
+  /** 当前页面 URL（站点精翻预设 `accurateConfigs` / 站点规则按它解析）。 */
+  url: z.string().optional(),
   /**
    * AI 上下文（`enableAIContext` 开启时由内容脚本生成）。
    * 原版对应 `{{title_prompt}}` / `{{summary_prompt}}` 占位符的填充值。
@@ -381,6 +397,11 @@ export const messageSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('cache:clear'), payload: cacheClearPayloadSchema }),
   z.object({ type: z.literal('cache:size'), payload: cacheSizePayloadSchema }),
+  z.object({
+    type: z.literal('paragraph-cache:query'),
+    payload: paragraphCacheQueryPayloadSchema,
+  }),
+  z.object({ type: z.literal('paragraph-cache:set'), payload: paragraphCacheSetPayloadSchema }),
   // 划词弹窗/菜单里的「去设置」：由后台用 chrome.tabs.create 打开**本扩展**配置页。
   z.object({
     type: z.literal('ui:open-options'),

@@ -32127,3 +32127,134 @@ UI 与相关逻辑，列出并整改所有同类问题。
 - `npm run build`（814 条）、`npm run verify:config` 全部通过、`site-rules-*` **19/19**、
   新增页面语言缓存测试通过；`config-ui` 真浏览器 E2E **13/13**；
 - 全量 `npm test` **3195/3195**、`npm run check` 13 步通过（记录见提交前日志）。
+
+### D-236（v0.0.476 · 2026-12-19）：v1.36.5 基线全面收口——配置字段 / 保真度 / 对比矩阵 / E2E / 门禁
+
+#### 1. 配置字段基线统一到 v1.36.5（D-235 的遗留第 1 项）
+
+- 此前只迁了站点规则，配置字段默认值仍停在旧快照；`verify-config-parity.mjs` 还读
+  `default_config.content.json`。现统一为单文件真值
+  `recovery-v1.36.5-unpack/original-1365/default_config.json`（与安装副本逐字节一致），
+  删除对 `.content.json` 的依赖。
+- schema 同步 3 项默认值（`src/shared/schema/user-settings.ts`）：
+  ① `generalRule.noTranslateRegexp` 首位新增 v1.36.5 货币金额正则；
+  ② `defaultTranslationServicesOrder` 中 `qwen-max` 移到 `kimi-max` 之后（与出厂顺序逐项一致）；
+  ③ `settingsPageVariant` 默认 `legacy` → `modern`（v1.36.5 出厂值）。
+- 豁免登记：`enableMangaAutoAdapt(Check)?`（漫画子系统，SPEC §3.2 排除）、
+  `subscriptionRenewal` 前缀、`rules` 数组（第 4 节单独校验 814 条）。
+- `verify:config` 结果：**191 项已声明比对、31 项显式豁免、100 项前缀豁免、未登记 0、全部通过**；
+  `gen-ai-lang-overrides.mjs` 也改为读 v1.36.5 单文件。
+- 活跃工具基线统一：`tools/lib/original-plugin.mjs`（`BASELINE_VERSION='1.36.5'`）、
+  `verify-code-parity.mjs`（扫描 `original-1365/content_main.js`）、
+  `walk-original-source.mjs`（地图重建为 v1.36.5 的 **8185** 个函数）、
+  `prefilter-parity.test.ts`（v1.36.5 实际函数名 `j1e/O1e/U1e/B1e/F1e/V1e/X4/yft`）；
+  `tools/` `scripts/` `tests/` 的非 wakaru 历史路径改为 v1.36.5。
+- 源码中约 190 处 `v1.35.4 / original-1354` 坐标注释保留为历史取证指针（见 SPEC §A.1：
+  旧坐标只作回溯，现行门禁/工具只读 v1.36.5），其中站点规则数量注释 808 → **814**。
+
+#### 2. 行为对齐：v1.36.5 不再翻译隐藏容器里的 `<select><option>`（F-024 退场）
+
+- v1.36.5 矩阵 P1-C1 实采：原版翻译 option 数 **63 → 21**（只译可见 `.related` 的
+  language 17 + version 有效 1 + theme 3），隐藏 `.mobile-nav` 里的 option 不再翻译。
+- 我方 `src/content/scanner.ts` 移除 v1.35.4 时代的「隐藏容器只放行 `<select>` 子树」逻辑；
+  隐藏元素整块跳过（可见 `select/option` 仍按 `skipIgnoreSelectors` 立即入队）。
+  `tests/content/scanner.test.ts` 3 条 F-024 回归改为 v1.36.5 断言（隐藏 select 不产生段落）。
+- 修复后 P1 双语（Chrome/Edge C2）落点指标由 **17+% 归零**，段落数多出的 21 个 option
+  （底部 `.related` 副本）不在可见块判定内，指标全 0；仅译文 C3/C4 保持 ✅。
+
+#### 3. 保真度定性收口（D-235 的遗留第 4 项）
+
+- 文案保真（v1.36.5 新发现）：补齐完整 `original-1365/locales/zh-CN.json` 后，
+  `audit:text --strict` 发现 `ui_3b1f8a07`（`noPermissionForThisPage`）仍写旧版本文案
+  「暂无权限翻译当前页面（可能的原因是：新标签页或浏览器特权页面等）」；v1.36.5 原版已改为
+  **「此页面为浏览器内置页面，暂不支持翻译」**（英文 `This is a built-in browser page.
+  Translation is not currently supported.`）。已同步 `tools/i18n-source.json`、
+  `sync-locales --write` 22 语言、相关单测/E2E 断言与 DESIGN 文案。
+
+- `verify:code-parity` 切到 v1.36.5 `content_main.js`：A 段 22 候选（新增 `mixedMode`、
+  `enablePageTranslationWarmup`、`accurateConfigs`、`aiBatchPolicy`、`siteParagraphCacheFallback`、
+  `autoAdaptDash`、`subscriptionRenewal` 等），重写 `docs/process/PARITY-A-TRIAGE.md`
+  逐条定性（排除 13 / 隐私埋点 2 / 请求运营 2 / 子系统或新特性差异 5）。
+- B 段 23 个「本项目零消费」字段全部有判定；`isEnableGuideTips`（已裁决移除）、
+  `telemetry`（已裁决不采集）、`termsDomainWithSelf`（无对应子系统）写入
+  `TRIAGED_VERDICTS`，**真缺口（待处理）0 个**；`PARITY-B-TRIAGE.md` 过期项已更新。
+
+#### 4. 对比矩阵 v1.36.5 复证 + 快照门禁收紧（D-235 的遗留第 2 项）
+
+- 用 v1.36.5 原版重采 Chrome（CFT 131）与 Edge 各 16 组快照，结果在
+  `tests/comparison/results/snapshot/{chrome,edge}`；报告为
+  `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md` 的 `## 2026-12-18 · chrome` /
+  `## 2026-12-18 · edge` 节（报告章节日期按 UTC）。
+- P1 双语（C1/C2）初采失败：原版 v1.36.5 只译可见 `.related` 的 21 个 option，我方仍放行
+  隐藏 `.mobile-nav` 的 option（多 42 段）且落点 17%+；按第 2 节移除隐藏放行后，Chrome/Edge
+  的 P1-C1/C2 重采 **漏译 / 多译 / 落点全部 0%**（原/我段落：Chrome 119/143、119/143；
+  Edge 118/143、119/143；多出的 21 个 option + 脚注区段落属覆盖度差异，不进可见块判定）。
+- 复证期间遇到一次短暂外网中断（部分组 `NETWORK_ERROR: Failed to fetch`）；网络恢复后只重采
+  受影响组（Edge P1-C2/P4-C2/P4-C4、Chrome P1-C1、Edge P1-C1/P4-C3），不修改阈值/比较器。
+- 最终 **Chrome 16/16 + Edge 16/16 = 32/32 达标**（报告 32 行全 ✅；`npm run verify:snapshot`
+  **16 组全部可比**）。
+- `tools/verify-snapshot-structure.mjs` 修复「目录存在但只有 Chrome 8 组也 exit 0」的假绿：
+  `checked===0` 或缺组/空结果均 **exit 1**；与 README「16 组 × 2 浏览器」口径一致。
+
+#### 5. 全量真浏览器 E2E（D-235 的遗留第 3 项）
+
+- `popup-interaction.test.ts`：单击模式切换后 popup 自关（`closePopupSoon`）属产品行为，
+  测试不再对已关闭 target 调 `close`。
+- `user-acceptance.test.ts`：自定义提供商/模型目录/F-360 保存前测速/自绘服务下拉真实选择/
+  AI 开关可用性全部按现行 UI 更新；5/5 通过。
+- `config-ui.test.ts`：`openExtensionPage` 等待初始 `config:get` 回填完成（译文换行行取消
+  `hidden` 信号），修复 F-338 学习模式点击被晚到回填覆盖；AI 通用设置等待自定义速率回读。
+- `config-linkage.test.ts`：切页/存储变更后的下拉联动改为 `waitForFunction` 等待，不靠
+  固定 sleep。
+- 全量 `tests/e2e/*.test.ts` **17 套件 / 75 用例**真浏览器通过；全量单测 **3195/3195**。
+
+#### 6. 文档 / 版本同步（D-235 的遗留第 5 项）
+
+- 版本 **0.0.476**；`CHANGELOG.md`、`SPEC.md`（§A.1 基线声明、§8 状态/测试统计）、
+  `DESIGN.md`、`docs/INDEX.md`、`BASELINE-HISTORY.md`、`COMPARISON.md`、`README.md`
+  同步 v1.36.5 基线、191/31/100 配置统计、8185 函数地图、75 用例 E2E 统计。
+
+
+### D-237（v0.0.477 · 2026-12-19）：v1.36.5 剩余 4 个新特性全量实现（用户裁决「全部实现」）
+
+#### 实现范围（证据均在本机 `recovery-v1.36.5-unpack/original-1365/`）
+
+- **`generalRule.mixedMode`**（`src/content/mixed-mode.ts`、`src/content/index.ts`）：
+  - 归一化对齐 `q6t` @2676644；按段仅译文对齐 `YP()` @2676644 / `V6t` / `G6t` / `W6t` / `K6t` @2677905；
+    自动解锁对齐 `LX()` @2756574 / `n5t` @2679669 / `r5t` @2679108 / `$Ie` @2680512 / `N$` @2680866；
+  - 渲染接线：`renderParagraph` 将段落模式按 mixedMode 改判；双语渲染后 `applyDualUnlock`，
+    `restoreParagraph` 调清理函数还原内联样式（引用计数）。
+  - **已登记未复刻**：原版 `VEt()` @2756907 的完整站点布局自适应引擎（视口采样 160ms 节流、
+    IntersectionObserver 延迟解锁、多译文折叠冲突检测、grid 行高重算、长源文折叠预览动画）。
+- **`accurateConfigs` + `accurateConfigs.add`**（`src/shared/accurate-config.ts`、`src/background/index.ts`、
+  `src/ui/popup/index.ts`、`public/popup.html`）：
+  - 对齐 popup `zI()` @1331927 服务/服务配置覆盖、`v7()` @1251838 改服务解除预设、
+    `tpe()` @2027099 开关 UI 与 `accurateConfigs.label/tooltip` 文案（`ui_fb6b81db` / `ui_9a76fbf6`）；
+  - 后台 `config:get` / `translate:with-service` 按 `payload.url ?? sender.tab.url` 解析；
+  - **已登记差异**：`glossaryId`（AO3 术语库）原版经远端安装（`JO()` @1802566），本项目无远端目录（§3.2），
+    仅解析记录。
+- **`generalRule.siteParagraphCacheFallback`**（`src/content/site-paragraph-cache.ts`、
+  `src/content/paragraph-cache.ts`、`src/shared/protocol/index.ts`、`src/background/index.ts`）：
+  - 对齐 `Wxe` / `Qxe` / `Xxe` / `TY` @2030118-2032470 与 `zwe` / `Hwe` / `Vwe` / `Dwe` / `Lwe` / `yvt`
+    @2094456-2097000；主缓存未命中查询回退，主缓存写失败写回退；后台新增
+    `paragraph-cache:query` / `paragraph-cache:set`（复用 translation-cache）。
+  - **已登记差异**：原版缓存值对象含 `glossaryHash` / `detectedFrom` 等元数据；本项目主/回退缓存值统一为译文
+    字符串，key 用本地稳定哈希 `hashText`（原版 `ki()`）；原版主缓存为后台 IndexedDB，本项目主缓存为
+    既有内存 translation-cache（其持久层差异见既有登记）。
+- **`enablePageTranslationWarmup`**（`src/content/page-warmup.ts`、`src/content/index.ts`）：
+  - 对齐 `j9e`/`z9e` @2568377、`U9e` @2568306、`H9e`/`PA`/`BJ` @2569011、调用点 @4940417；
+  - 翻译启动时按原版语义消费快照（root/URL/窗口位置校验），命中段落立即入队，否则仍由观察器实时判定。
+
+#### 验证与门禁
+
+- 新增单测 24 条：`tests/content/mixed-mode.test.ts`（6）、`tests/content/page-warmup.test.ts`（4）、
+  `tests/content/site-paragraph-cache.test.ts`（10）、`tests/shared/accurate-config.test.ts`（5）
+  （合计 24，含 mixedMode 边界 / 引用计数还原、预热失效、IDB 回退与淘汰、预设覆盖）。
+- `verify:config`：`mixedMode` / `siteParagraphCacheFallback` / `accurateConfigs` 移出前缀豁免，
+  改为 schema 声明逐字段比对 ⇒ **209 项已声明 + 31 显式 + 97 前缀豁免，未登记 0**；
+  `CONSUMED_RULE_FIELDS` 增至 56 个；
+- `verify:parity`：A 段候选 22 → **18**（4 字段已真实消费），B 真缺口 0，C 生产零调用 0；
+  `PARITY-A-TRIAGE.md` 重写；`PARITY-WIRING-REPORT.md` 重生成；
+- `npm test` **3219/3219**；`npm run check` 13 步；`npm run build`（dist 同步）；全量真浏览器 E2E 见验证日志；
+- 文档同步：`DESIGN.md` §10.1.1/§10.1.2/§16.8、`SPEC.md` §3.1/计数、`README.md`、`docs/INDEX.md`、
+  `CHANGELOG.md` 0.0.477、`HANDOFF.md`；版本 **0.0.477**。

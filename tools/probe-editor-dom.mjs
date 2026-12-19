@@ -7,7 +7,7 @@ import puppeteer from 'puppeteer-core'
 import { resolve } from 'node:path'
 
 const DIR = {
-  original: resolve('recovery-v1.35.4-unpack/original-1354'),
+  original: resolve('recovery-v1.36.5-unpack/original-1365'),
   ours: resolve('dist'),
 }
 

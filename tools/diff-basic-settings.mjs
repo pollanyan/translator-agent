@@ -58,7 +58,7 @@ const EXTRACT = () => {
 
 async function capture(which) {
   const EXT =
-    which === 'original' ? resolve('recovery-v1.35.4-unpack/original-1354') : resolve('dist')
+    which === 'original' ? resolve('recovery-v1.36.5-unpack/original-1365') : resolve('dist')
   const browser = await puppeteer.launch({
     executablePath: BROWSER,
     headless: true,

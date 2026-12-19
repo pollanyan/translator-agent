@@ -10,7 +10,7 @@
 # 起来之后：
 #   CDP 端点 = http://[::1]:9222   （IPv4 127.0.0.1:9222 常被占用，端口实际绑 IPv6）
 #   chrome://extensions → 开发者模式 →「加载未打包的扩展程序」两次：
-#     <项目>/recovery-v1.35.4-unpack/original-1354
+#     <项目>/recovery-v1.36.5-unpack/original-1365
 #     <项目>/dist
 #   然后 node tools/chrome-matrix-setup.mjs 自检。
 #

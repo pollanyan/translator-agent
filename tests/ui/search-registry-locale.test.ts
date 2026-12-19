@@ -7,7 +7,7 @@
  * 这个声称此前**从未被机器校验过**。
  *
  * 本测试逐条比对 `label` 与
- * `recovery-v1.35.4-unpack/original-1354/locales/zh-CN.json[labelKey].message`。
+ * `recovery-v1.36.5-unpack/original-1365/locales/zh-CN.json[labelKey].message`。
  *
  * ⚠️ 取证目录缺失时**整组 skip**（与 `language-detect` 的 CLD golden 同处置），
  * 不把「没取证数据」当失败。
@@ -20,7 +20,7 @@ import { describe, it } from 'node:test'
 import { ORIGINAL_SEARCH_REGISTRY } from '../../src/ui/options-modern/search-registry.ts'
 
 const LOCALE_PATH = new URL(
-  '../../recovery-v1.35.4-unpack/original-1354/locales/zh-CN.json',
+  '../../recovery-v1.36.5-unpack/original-1365/locales/zh-CN.json',
   import.meta.url,
 )
 const hasLocale = existsSync(LOCALE_PATH)

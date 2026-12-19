@@ -1,5 +1,5 @@
 /**
- * 截取**原版** Immersive Translate v1.35.4 的 Options 设置页（供形态比对）。
+ * 截取**原版** Immersive Translate v1.36.5 的 Options 设置页（供形态比对）。
  *
  * 用法：
  *   node tools/shot-original-options.mjs [tab] [theme]
@@ -16,14 +16,14 @@ import puppeteer from 'puppeteer-core'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const ORIG = resolve('recovery-v1.35.4-unpack/original-1354')
+const ORIG = resolve('recovery-v1.36.5-unpack/original-1365')
 if (!existsSync(ORIG)) {
   console.error('找不到原版 assets:', ORIG)
   process.exit(1)
 }
 
 /**
- * 原版 v1.35.4 modern 设置页的 hash 路由（`a.settings-v2-nav-item[href]`）。
+ * 原版 v1.36.5 modern 设置页的 hash 路由（`a.settings-v2-nav-item[href]`）。
  *
  * ⚠️ 取证：原版导航项的 `href` 是 `#general` / `#services` / `#shortcuts` /
  *   `#import_export` / `#about`（真机 DOM dump）。
@@ -58,7 +58,7 @@ try {
     const p = await b.newPage()
     await p.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 })
     await p.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: theme }])
-    // ⚠️ v1.35.4 的**默认设置页是 modern（v2）** —— `options.html` 是 legacy 页。
+    // ⚠️ v1.36.5 的**默认设置页是 modern（v2）** —— `options.html` 是 legacy 页。
     //   （ALIGNMENT F-088 / v0.0.80：原版与我们都统一到 modern 入口。）
     await p.goto(`chrome-extension://${ext}/options-v2.html`, { waitUntil: 'networkidle0' })
     await new Promise((r) => setTimeout(r, 2500))

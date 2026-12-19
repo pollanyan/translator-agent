@@ -43,7 +43,7 @@ const require = createRequire(import.meta.url)
 const puppeteer = require('puppeteer-core')
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const ORIG = join(root, 'recovery-v1.35.4-unpack', 'original-1354')
+const ORIG = join(root, 'recovery-v1.36.5-unpack', 'original-1365')
 const OURS = join(root, 'dist')
 const FIXTURES = join(root, 'tests', 'comparison', 'fixtures')
 

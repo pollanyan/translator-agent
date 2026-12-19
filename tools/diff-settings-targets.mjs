@@ -52,6 +52,8 @@ const EXCLUDED = new Set([
   'services.webpage',
   'shortcuts.ai-writing',
   'shortcuts.command.toggleSidePanel',
+  'shortcuts.command.toggleVideoSubtitlePreTranslation', // 视频字幕预翻译 §3.2（2026-12-19 补登记）
+  'shortcuts.command.translateInputBox', // 输入框翻译 §3.2（2026-12-19 补登记）
   'translation-rules.image-tools-websites',
 ])
 

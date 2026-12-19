@@ -8,7 +8,7 @@
  *
  * 用法：
  *   node tools/probe-popup-autoclose.mjs --ext=dist
- *   node tools/probe-popup-autoclose.mjs --ext=recovery-v1.35.4-unpack/original-1354
+ *   node tools/probe-popup-autoclose.mjs --ext=recovery-v1.36.5-unpack/original-1365
  *
  * 输出最后一行 `RESULT {"closed":true|false}`，供 CI / 人工核对。
  */

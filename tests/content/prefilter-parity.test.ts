@@ -1,5 +1,5 @@
 /**
- * 段落判定谓词 ↔ 原版 v1.35.4 源码的**逐字对账**。
+ * 段落判定谓词 ↔ 原版 v1.36.5 源码的**逐字对账**。
  *
  * 背景：2026-12-06 我两次按「直觉」写测试期望（`#a #b #c` 当成纯 hashtag、
  * `Hi there.` 当成过短），都被单测抓出 —— 但那是**测试错**，不是实现对。
@@ -9,7 +9,7 @@
  * 「混淆后同名不同实现」—— 直接用 grep 会命中 `Pee` 的另一个定义
  * `function Pee(e){let t=new Error(e);...}`）。
  *
- * 缺 `recovery-v1.35.4-unpack/` 时整组 skip（与 `language-detect` 的 CLD golden 同策）。
+ * 缺 `recovery-v1.36.5-unpack/original-1365/content_main.js` 时整组 skip（与 `language-detect` 的 CLD golden 同策）。
  */
 
 import assert from 'node:assert/strict'
@@ -20,7 +20,9 @@ import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const available = existsSync(join(root, 'recovery-v1.35.4-unpack', 'wakaru-unpack', 'content_main'))
+const available = existsSync(
+  join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'content_main.js'),
+)
 
 /** 用 walk 工具取原版函数体（已解混淆）。 */
 function originalBody(fnName: string): string | null {
@@ -86,29 +88,29 @@ const CASES: [string, string, string[], string[]][] = [
   // 且每个 needle 都对**该函数自己的实现**成立。
   [
     'isMentionOnly',
-    'Ene', // @1292192：e.startsWith("@") && e.indexOf(" ")===-1
+    'j1e', // @1390198：e.startsWith("@") && e.indexOf(" ")===-1
     ['startsWith(', 'indexOf(', '===-1'],
     ['startsWith(', 'indexOf(', '=== -1'],
   ],
   [
     'isUrlOnly',
-    'Cne', // @1291782：includes("://") && !includes(" ") && length<512 && new URL(e)
+    'O1e', // @1389806：includes("://") && !includes(" ") && length<512 && new URL(e)
     ['includes(', 'length<512', 'new URL('],
     ['includes(', 'length < 512', 'new URL('],
   ],
   [
     'isHashtagOnly',
-    'Ane', // @1292052：startsWith("#") && split("#").length>2 && indexOf(" ")===-1
+    'U1e', // @1390076：startsWith("#") && split("#").length>2 && indexOf(" ")===-1
     ['startsWith(', 'split(', 'length>2', 'indexOf(', '===-1'],
     ['startsWith(', 'split(', 'length > 2', 'indexOf(', '=== -1'],
   ],
-  ['isEmailOnly', 'wne', ['[a-zA-Z0-9._-]+@', '[a-zA-Z]{2,4}$'], ['EMAIL.test']], // @1291908
-  ['isDigitsPunctOnly', 'Mne', ['[_\\d:\\-+\\.。，,% ]+$'], ['DIGITS_PUNCT_CN.test']], // @1291994
-  ['isAscii', 'Sne', ['charCodeAt(', '>127'], ['charCodeAt(', '> 127']], // @1291698
+  ['isEmailOnly', 'B1e', ['[a-zA-Z0-9._-]+@', '[a-zA-Z]{2,4}$'], ['EMAIL.test']], // @1389893
+  ['isDigitsPunctOnly', 'F1e', ['[_\\d:\\-+\\.。，,% ]+$'], ['DIGITS_PUNCT_CN.test']], // @1390021
+  ['isAscii', 'V1e', ['charCodeAt(', '>127'], ['charCodeAt(', '> 127']], // @1389782
   [
     'f0',
-    'c1', // @1291466：!Sne(r)&&r.length>=n||r.length>=t
-    ['!Sne(', 'r.length>=n', 'r.length>=t'],
+    'X4', // @1389970：!V1e(r)&&r.length>=n||r.length>=t
+    ['!V1e(', 'r.length>=n', 'r.length>=t'],
     ['!isAscii(trimmed)', 'trimmed.length >= minWordCount', 'trimmed.length >= minTextCount'],
   ],
 ]
@@ -129,10 +131,9 @@ describe('段落判定谓词 ↔ 原版逐字对账', () => {
   }
 
   it('emoji 正则的 Unicode 范围与原版一致', { skip: !available }, () => {
-    // ⚠️ 2026-12-11（F-353）：原版函数名由 v1.34.4 的 `$Ne` 变为 v1.35.4 的 `HGe`
-    // （@1391430：/^[\u{1f300}-\u{1f5ff}…]+$/ug.test(e)）。
-    const body = originalBody('HGe')
-    assert.ok(body, '原版 HGe 未取到')
+    // 2026-12-19：v1.36.5 bundle 对应函数为 `yft`（@1383811：/^[\u{1f300}-…]+$/ug.test(e)）。
+    const body = originalBody('yft')
+    assert.ok(body, '原版 yft 未取到')
     // 原版函数体形如 `/^[<范围>]+$/.test(e)`
     const m = /\[([\s\S]*?)\]\+/.exec(body)
     assert.ok(m, '原版 emoji 正则未找到')

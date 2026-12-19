@@ -71,6 +71,15 @@ async function openExtensionPage(file: string, readySelector: string): Promise<P
     timeout: 20_000,
   })
   await page.waitForSelector(readySelector, { timeout: 15_000 })
+  // 等待初始 `config:get` 回填完成：该行只在回填后取消 hidden（`loadGeneral()` 末尾），
+  // 否则刚打开就点击开关会被随后返回的旧配置覆盖（F-338 偶发超时根因）。
+  await page.waitForFunction(
+    () => {
+      const row = document.querySelector('[data-settings-target="advanced.translation-line-break"]')
+      return !row || !row.hasAttribute('hidden')
+    },
+    { timeout: 20_000, polling: 50 },
+  )
   // modern 布局：分区默认隐藏，先激活 readySelector 所在分区（原版行为：点导航切换）
   if (file === 'options.html') {
     const sectionId = await page.evaluate((selector) => {
@@ -732,6 +741,12 @@ describeE2E('配置界面 E2E（options / popup）', () => {
         0,
       { timeout: 10_000 },
     )
+    // 抽屉打开后 AI 通用设置（服务级）异步读回：等自定义速率落盘值出现再断言，
+    // 否则会读到默认值 10（F-360 保存即测速/串行写入后的竞态）。
+    await page.waitForFunction(
+      () => (document.getElementById('a-rate') as HTMLInputElement | null)?.value === '3.2',
+      { timeout: 10_000, polling: 50 },
+    )
     const rate = await page.$eval('#a-rate', (el) => (el as HTMLInputElement).value)
     const rich = await page.$eval('#a-rich', (el) => (el as HTMLInputElement).checked)
     const size = await page.$eval('#a-batch-size', (el) => (el as HTMLInputElement).value)
@@ -930,7 +945,7 @@ describeE2E('配置界面 E2E（options / popup）', () => {
     const compactGone = await page.$('#page-status-compact')
     assert.equal(compactGone, null, 'footer 不应再有 #page-status-compact')
     const errorText = await page.$eval('#page-error-text', (el) => (el.textContent ?? '').trim())
-    assert.match(errorText, /暂无权限翻译当前页面|cannot be translated/i)
+    assert.match(errorText, /此页面为浏览器内置页面|built-in browser page/i)
     await page.close()
   })
 

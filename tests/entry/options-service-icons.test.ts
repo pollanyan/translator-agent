@@ -1,7 +1,7 @@
 /**
  * 设置页的**服务图标**（2026-12-12）。
  *
- * 原版证据（`recovery-v1.35.4-unpack/original-1354/options_v2.js`）：
+ * 原版证据（`recovery-v1.36.5-unpack/original-1365/options_v2.js`）：
  * - **服务列表行**：`De=q.icon||Ei(q.config?.type||q.id)`（@4223572）
  *   ⇒ `c("img",{src:De,width:"32",height:"32",alt:""})`；
  *   CSS `options-v2.css:441` = 32×32 圆形，窄屏 24×24（`:1031`）。

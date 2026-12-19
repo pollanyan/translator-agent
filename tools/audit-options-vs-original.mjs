@@ -1,5 +1,5 @@
 /**
- * 全量逐页对比：原插件 v1.35.4 vs 本插件。
+ * 全量逐页对比：原插件 v1.36.5 vs 本插件。
  *
  * 用「h2/h3 为界」把主内容区切成卡片，导出 `[卡标题 → 行(title, target, 值)]`，
  * 再自动 diff 出**所有**差异（卡缺失/多余、卡顺序、行缺失/多余、行顺序、控件值）。
@@ -10,7 +10,7 @@ import puppeteer from 'puppeteer-core'
 import { resolve } from 'node:path'
 
 const DIR = {
-  original: resolve('recovery-v1.35.4-unpack/original-1354'),
+  original: resolve('recovery-v1.36.5-unpack/original-1365'),
   ours: resolve('dist'),
 }
 const NAV = [

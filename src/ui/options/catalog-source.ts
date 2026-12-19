@@ -37,7 +37,7 @@ export const CATALOG_BASE_URL = 'https://ai.immersivetranslate.com/'
 
 /**
  * 术语库目录根地址。原版 `config.termsBaseUrl`
- *  （`original-1354/default_config.json` → `"https://assets.immersivetranslate.cn/static/terms/"`，
+ *  （`recovery-v1.36.5-unpack/original-1365/default_config.json` → `"https://assets.immersivetranslate.cn/static/terms/"`，
  *  也是 `T0()` 的默认参数，`entry.js:65521`）。
  */
 export const TERMS_BASE_URL = 'https://assets.immersivetranslate.cn/static/terms/'

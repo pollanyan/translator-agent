@@ -329,6 +329,44 @@
             </label>
             <input type="checkbox" id="ai-context" class="popup-ai-context-switch" role="switch" />
           </div>
+          <!-- 站点精翻预设开关（原版 v1.36.5 popup `tpe()` @2027099）：
+               仅当当前 URL 命中 `accurateConfigs` 的 `matches` 时显示；
+               标签 `accurateConfigs.label`（`{site} 精翻`），开启后 tooltip
+               为 `accurateConfigs.tooltip`。 -->
+          <div class="service-line min-select-container" id="accurate-preset-row" hidden>
+            <label class="popup-ai-context-label" for="accurate-preset">
+              <span id="accurate-preset-label"></span>
+              <span
+                class="info-dot"
+                id="accurate-preset-info"
+                role="button"
+                tabindex="0"
+                aria-label="说明"
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                  style="vertical-align: text-top"
+                >
+                  <path
+                    fill-rule="evenodd"
+                    clip-rule="evenodd"
+                    fill="currentColor"
+                    d="M14.4763 8C14.4763 4.42323 11.5769 1.5238 8.00012 1.5238C4.42335 1.5238 1.52393 4.42323 1.52393 8C1.52393 11.5768 4.42335 14.4762 8.00012 14.4762C11.5769 14.4762 14.4763 11.5768 14.4763 8ZM2.66678 8C2.66678 5.05447 5.05459 2.66666 8.00012 2.66666C10.9456 2.66666 13.3335 5.05447 13.3335 8C13.3335 10.9455 10.9456 13.3333 8.00012 13.3333C5.05459 13.3333 2.66678 10.9455 2.66678 8ZM8.64493 4.62911C9.33636 4.76854 10.1588 5.42797 10.1588 6.38721C10.1588 7.25184 9.52267 7.63216 9.19136 7.83023L9.19135 7.83023L9.1913 7.83026C9.15492 7.85201 9.12223 7.87155 9.09445 7.8893C8.81331 8.06911 8.70817 8.27635 8.70817 8.49654V9.52359H7.63731V8.10683C7.63731 7.77083 7.74512 7.5354 8.04493 7.3274L8.11236 7.28283L8.71388 6.88283C9.0975 6.62454 9.09217 6.10607 8.85483 5.87711C8.72757 5.76556 8.57584 5.68553 8.4119 5.64351C8.24797 5.60148 8.07645 5.59864 7.91121 5.63521C7.24379 5.76626 7.16683 6.23711 7.16226 6.69426V6.95292H6.09521C6.09521 6.06302 6.19731 5.65959 6.67198 5.14988C7.20379 4.58035 7.95312 4.48892 8.64493 4.62911ZM8.70817 10.2855V11.4284H7.63769L7.63731 10.2855H8.70817Z"
+                  />
+                </svg>
+              </span>
+            </label>
+            <input
+              type="checkbox"
+              id="accurate-preset"
+              class="popup-ai-context-switch"
+              role="switch"
+            />
+          </div>
         </div>
 
         <!-- 主按钮行（原版 nie() + oie()：

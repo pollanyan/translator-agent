@@ -819,8 +819,6 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
   const lastByScope = new Map<Element, Paragraph>()
   /** 每个容器待并入段落的「保留原文」行内元素（按文档顺序）。 */
   const pendingByScope = new Map<Element, ParagraphPart[]>()
-  /** 隐藏容器里已放行过的 `<select>`（避免嵌套隐藏容器重复遍历）。 */
-  const walkedHiddenSelects = new Set<Element>()
   /**
    * 块级判定（原版 `al()`，mK_2.js:10728-10762）。
    *
@@ -1095,15 +1093,13 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     // `display: none` 或 `opacity: 0` 的元素不翻译
     // （维基的 `.mw-jump-link` 就是 `display: none` —— 原版不译它）
     //
-    // ⚠️ **例外：隐藏容器里的 `<select><option>`**（F-024）。
-    // 原版 `generalRule.skipIgnoreSelectors = ["select","option"]`，且
-    // 在段落入队处（content_main.js @2337007）对命中它的段落**跳过视口
-    // 观察器、立即翻译**；`xce()` 的隐藏判定也用它豁免。
-    // 实采：python 文档站 9 个 `<select>` 中 3 个在 `div.mobile-nav
-    // {display:none}` 里，原版把这一组的 20 个 option 也译了，
-    // 我们此前整棵跳过（P1-C1 漏译 23 条全是它们）。
-    // 取证：`tools/probe-select-options.mjs`、ALIGNMENT F-024。
-    // ⇒ 隐藏容器里只放行 `<select>` 子树，其它隐藏内容仍整块跳过。
+    // ⚠️ **v1.36.5 行为变更（2026-12-19 复证）**：v1.35.4 时代原版会额外放行
+    // 隐藏容器里的 `<select><option>`（F-024，python 文档站 `div.mobile-nav
+    // {display:none}` 内 20 个 option 照译）；v1.36.5 原版不再翻译这些隐藏
+    // option（P1-C1 实采原版 option 数 63 → 21，只剩可见语言下拉），
+    // 我方也同步改为整棵隐藏子树跳过。
+    // ⇒ 隐藏容器里不再放行 `<select>` 子树；`skipIgnoreSelectors` 仍用于
+    // 可见 select/option 的立即入队（见 `src/content/index.ts`）。
     if (isHiddenElement(element)) {
       // 原版 `onIgnoreElement`（content_main.js @2312480）：隐藏元素登记，
       // 等它变可见后**重新处理**（见 `src/content/ignored-elements.ts`）。
@@ -1117,11 +1113,6 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
       // 那样会把维基的 `.vector-dropdown-content`（`opacity: 0` 的下拉菜单）
       // 里的「Donate / Create account / Log in」也收进来 ⇒ **多译**
       // （原版不译它们 ⇒ 快照矩阵的多译指标会回归）。
-      for (const select of element.querySelectorAll('select')) {
-        if (walkedHiddenSelects.has(select)) continue
-        walkedHiddenSelects.add(select)
-        walk(select)
-      }
       return
     }
     // 原版 `Np()` 的 TreeWalker filter（content_main.js @2244108）：

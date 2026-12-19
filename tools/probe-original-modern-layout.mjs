@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 
 const OUT = '/tmp/orig-modern-layout'
 mkdirSync(OUT, { recursive: true })
-const ORIG = resolve('recovery-v1.35.4-unpack/original-1354')
+const ORIG = resolve('recovery-v1.36.5-unpack/original-1365')
 const b = await puppeteer.launch({
   executablePath: '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
   headless: true,

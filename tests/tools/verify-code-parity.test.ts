@@ -36,7 +36,8 @@ test('A 段与 B 段读同一个基线（不许混版本）', () => {
     false,
     'A 段不得再读 ~/translator-agent-original-plugin（v1.34.4 历史基线）',
   )
-  assert.match(source, /recovery-v1\.35\.4-unpack/, '必须读当前基线 v1.35.4')
+  assert.match(source, /recovery-v1\.36\.5-unpack/, '必须读当前基线 v1.36.5')
+  assert.match(source, /content_main\.js/, '必须读当前基线的 content_main.js')
 })
 
 test('不把任意 `n.xxx` 当配置读取', () => {
@@ -127,7 +128,7 @@ test('B 段表格必须给出「判定」列，不能只列「原版读取」', 
   const bad = rows.filter((m) => {
     const verdict = m[2].trim()
     if (!verdict) return true
-    return !/出厂死配置|架构差异|真缺口|不可复刻|依赖后端|零行为|已实现|只有 modern 版|无落点/.test(
+    return !/出厂死配置|架构差异|真缺口|不可复刻|依赖后端|零行为|已实现|只有 modern 版|无落点|已裁决|无对应子系统/.test(
       verdict,
     )
   })

@@ -8,7 +8,7 @@
  * | **第三方服务方**的公开商标图形              | ✅ 可用 | `public/icons/services/` 的真图标 |
  * | **原插件运营方**的品牌资产                  | ❌ 不搬 | `free`（原版「LA」粉色 logo）走**自绘** |
  *
- * 证据（`recovery-v1.35.4-unpack/original-1354/options_v2.js`）：
+ * 证据（`recovery-v1.36.5-unpack/original-1365/options_v2.js`）：
  * - 原版内置图标表 `TNe`（@304921）**38 个条目全部是内联 base64**
  *   （37 PNG + 1 SVG；**表内 http 出现 0 次** ⇒ 不是 CDN）。
  * - `TNe.free` 是**沉浸式翻译自己的「LA」粉色 logo**（肉眼确认）⇒ 原插件资产。

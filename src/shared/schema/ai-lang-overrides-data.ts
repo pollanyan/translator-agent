@@ -3,7 +3,7 @@
  *
  * ⚠️ **本文件由 `scripts/gen-ai-lang-overrides.mjs` 生成，请勿手改**。
  * 证据：原版 `translationServices.ai.langOverrides.add_v.[1.17.2]`
- *（`recovery-v1.35.4-unpack/original-1354/default_config.json`）。
+ *（`recovery-v1.36.5-unpack/original-1365/default_config.json`）。
  *
  * 匹配规则（原版 `F3()`，`background.js` @986780 附近）：
  * 覆盖项 id = `${源语言}2${目标语言}`，其中 `auto` 匹配任意语言；

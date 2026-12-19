@@ -34,7 +34,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const checkOnly = process.argv.includes('--check')
 
 const sourcePath = join(root, 'tools', 'i18n-source.json')
-const origPath = join(root, 'recovery-v1.35.4-unpack', 'original-1354', 'locales', 'zh-CN.json')
+const origPath = join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'locales', 'zh-CN.json')
 const outPath = join(root, 'docs', 'process', 'i18n-key-mapping.json')
 
 if (!existsSync(origPath)) {

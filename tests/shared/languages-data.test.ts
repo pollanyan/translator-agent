@@ -5,17 +5,20 @@
  * 不直接 import 这张表）。它一旦生成错，全站语言名都会错 ——
  * 而「生成脚本跑过但没校验产物」正是最容易漏的地方。
  *
- * 对照证据（模块头注释）：语言码表 `Yi.js` 的 `Jr`、语言名 `lo.js` 的
- * `JY`/`x4`/`S4`/`C4`/`w4`/`M4`，合成规则 `Ht()`（`options/nn.js:28-58`）。
+ * 对照证据（模块头注释）：`recovery-v1.36.5-unpack/original-1365/content_main.js` 的
+ * 语言码表 `bi`、语言名 `nx`/`Hge`/`rx`/`ix`/`ox`/`ax`，合成规则 `Ht()`
+ * （原版 options；历史基线 v1.35.4 坐标已迁到 v1.36.5）。
  */
 
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
 
 import { LANGUAGE_NAME_DATA } from '../../src/shared/languages-data.ts'
+// @ts-expect-error 生成脚本为 .mjs（无类型声明），测试只调用其纯函数
+import { buildLanguageData } from '../../scripts/gen-languages-data.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -56,20 +59,9 @@ describe('LANGUAGE_NAME_DATA 的数据完整性', () => {
     assert.match(en.zhCN, /[\u4e00-\u9fff]/, 'en 的中文名也应是中文')
   })
 
-  it('与原版语言码表逐条对齐（缺解包产物时 skip）', () => {
-    const yiPath = join(root, 'recovery-v1.35.4-unpack', 'wakaru-unpack', 'content_main', 'Yi.js')
-    if (!existsSync(yiPath)) return
-    const text = readFileSync(yiPath, 'utf8')
-    // 原版 `Jr` 是语言码数组；取所有形如 "xx" / "xx-YY" 的短字符串
-    // ⚠️ 原版码表含 `pt-br`（小写地区）、`yue`（3 字母）、`ber-Latn`（书写系统）
-    //   等形态 ⇒ 正则不能只认 `[a-z]{2}(-[A-Z]{2})?`（实测漏判 20 条）。
-    const codes = new Set([...text.matchAll(/"([a-z]{2,3}(?:-[A-Za-z]{2,4})*)"/g)].map((m) => m[1]))
-    const mine = new Set(LANGUAGE_NAME_DATA.map((e) => e.code))
-    // 我们有的码，原版也应有（允许原版因取法不同漏掉少数）
-    const missing = [...mine].filter((c) => !c.startsWith('<') && c !== 'auto' && !codes.has(c))
-    assert.ok(
-      missing.length <= 5,
-      `${missing.length} 个语言码在原版 Yi.js 里找不到：${missing.slice(0, 6).join(', ')}`,
-    )
+  it('与原版 v1.36.5 语言码表/6 套语言名逐项一致（缺解包产物时 skip）', () => {
+    const source = join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'content_main.js')
+    if (!existsSync(source)) return
+    assert.deepEqual(buildLanguageData(), [...LANGUAGE_NAME_DATA])
   })
 })

@@ -1,7 +1,7 @@
 /**
  * 抽屉可拖拽调宽（2026-12-12 · F-363 续）。
  *
- * 原版证据（`recovery-v1.35.4-unpack/original-1354/options_v2.js`）：
+ * 原版证据（`recovery-v1.36.5-unpack/original-1365/options_v2.js`）：
  * - `hk(e)`（@2377849）：`max(480, e - 48)` ⇒ 最大宽度 = 视口宽 - 48。
  * - `yk(e,t)`（@2377890）：`min(hk(t), max(480, e))` ⇒ 钳制到 [480, 视口宽-48]。
  * - `N4e()`（@2377946）：从 `localStorage` 读；非有限数或 ≤0 ⇒ null。

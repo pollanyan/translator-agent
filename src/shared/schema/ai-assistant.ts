@@ -170,7 +170,7 @@ export type CustomAiAssistants = z.infer<typeof customAiAssistantsSchema>
 /**
  * **出厂预装**的专家 id 清单（原版 `default_config.json` 顶层 `aiAssistantIds`，**逐字**）。
  *
- * 证据：`recovery-v1.35.4-unpack/original-1354/default_config.json`（22 条，
+ * 证据：`recovery-v1.36.5-unpack/original-1365/default_config.json`（22 条，
  * 含原版数据自带的重复 `fiction`）—— 出厂 `aiAssistants`（完整对象）为**空**，
  * 由启动时的对账逻辑拉取缺失项补齐：
  * ```js

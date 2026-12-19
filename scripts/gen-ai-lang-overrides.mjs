@@ -3,7 +3,7 @@
  * 生成 AI 服务的 **分语言提示词覆盖表**（原版 `langOverrides`）。
  *
  * 证据：原版 `translationServices.ai.langOverrides.add_v.[1.17.2]`
- * （`recovery-v1.35.4-unpack/original-1354/default_config.json`）。
+ * （`recovery-v1.36.5-unpack/original-1365/default_config.json`）。
  *
  * 为什么要有这张表：原版按 `${源语言}2${目标语言}` **逐对**换提示词
  * （`F3()`：`["auto", sourceLanguage].includes(u) && ["auto", targetLanguage].includes(c)`
@@ -22,7 +22,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const CONFIG = join(root, 'recovery-v1.35.4-unpack', 'original-1354', 'default_config.json')
+const CONFIG = join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'default_config.json')
 const OUT = join(root, 'src', 'shared', 'schema', 'ai-lang-overrides-data.ts')
 
 const config = JSON.parse(readFileSync(CONFIG, 'utf8'))
@@ -40,7 +40,7 @@ lines.push(' * AI 服务的**分语言提示词覆盖表**（原版 `langOverrid
 lines.push(' *')
 lines.push(' * ⚠️ **本文件由 `scripts/gen-ai-lang-overrides.mjs` 生成，请勿手改**。')
 lines.push(' * 证据：原版 `translationServices.ai.langOverrides.add_v.[1.17.2]`')
-lines.push(' *（`recovery-v1.35.4-unpack/original-1354/default_config.json`）。')
+lines.push(' *（`recovery-v1.36.5-unpack/original-1365/default_config.json`）。')
 lines.push(' *')
 lines.push(' * 匹配规则（原版 `F3()`，`background.js` @986780 附近）：')
 lines.push(' * 覆盖项 id = `${源语言}2${目标语言}`，其中 `auto` 匹配任意语言；')

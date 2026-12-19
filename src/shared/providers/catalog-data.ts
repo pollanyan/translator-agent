@@ -108,7 +108,7 @@ export interface ProviderCatalogEntry {
   /**
    * 该提供商的出厂「每秒最大请求数」（原版 `translationServices.<id>.limit`）。
    *
-   * 证据（`recovery-v1.35.4-unpack/original-1354/default_config.json`）：
+   * 证据（`recovery-v1.36.5-unpack/original-1365/default_config.json`）：
    * openrouter=5、deepseek=10、kimi=10、glm(zhipu)=10、mimo=4。
    * 原版目录里**没有**本项目的 OpenCode Zen / MiniMax —— 二者按同类网关取
    * openrouter 的 5（同为多模型聚合中转）并在 DESIGN 登记。

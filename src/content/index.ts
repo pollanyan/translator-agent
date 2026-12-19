@@ -45,7 +45,24 @@ import {
   type InPlaceItem,
   type RemovedRootNode,
 } from './in-place.ts'
-import { isRtl, isSameTargetLang } from '../shared/lang.ts'
+import { isRtl, isSameTargetLang, normalizeLangCode } from '../shared/lang.ts'
+import { resolveAccuratePreset } from '../shared/accurate-config.ts'
+import {
+  buildParagraphCacheEnv,
+  queryParagraphCache,
+  setParagraphCache,
+} from './paragraph-cache.ts'
+import {
+  applyDualUnlock,
+  normalizeMixedModeConfig,
+  resolveParagraphTranslationMode,
+  walkClipType,
+} from './mixed-mode.ts'
+import {
+  consumePageTranslationWarmup,
+  startPageTranslationWarmup,
+  stopPageTranslationWarmup,
+} from './page-warmup.ts'
 import { resolveParagraphTheme } from '../shared/lang-family.ts'
 import {
   matchUrlAndSelectorPattern,
@@ -362,6 +379,8 @@ interface ParagraphRender {
   decorated: boolean
   /** in-place 时给公共祖先加过的类名（原版 `Z3()` 的 classAdjustments，还原时撤掉）。 */
   decoratedClasses: string[]
+  /** 混合模式自动解锁样式的还原函数（原版 `B$`/`O$`，还原段落时恢复原样式）。 */
+  dualUnlockCleanup?: (() => void) | null
 }
 
 /**
@@ -996,6 +1015,9 @@ function applyInPlaceDecorations(
 
 /** 还原一个段落到「未翻译」状态（模式切换 / 重新翻译前）。 */
 function restoreParagraph(render: ParagraphRender): void {
+  // 混合模式自动解锁还原：按引用计数恢复被解锁元素的内联样式。
+  render.dualUnlockCleanup?.()
+  render.dualUnlockCleanup = null
   if (render.items.length > 0) {
     restoreInPlace(render.items)
   }
@@ -1133,7 +1155,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   // 调用点 `content_main/entry.js:110646-110651`：
   // `let r = See(e, e_sourceLanguage); if (r) { e = await getGlobalContext(Un(), { translationMode: r }); }`
   // ⇒ **网址命中时覆写用户设定的模式**（`translationMatches` 优先于 `dualMatches`）。
-  const translationMode = effectiveTranslationMode(settings)
+  let translationMode = effectiveTranslationMode(settings)
 
   // 标记「这一段已经翻过了」（动态重扫的精确判据直接读 `state.renders`，
   // 见上方 `translatedContainers` 说明；这里仍保留容器级标记供首轮使用）。
@@ -1157,6 +1179,15 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   }
 
   const rule = settings.generalRule
+  // 混合模式（原版 v1.36.5 `generalRule.mixedMode` / `YP()`）：双语模式下，
+  // 命中 translationOnlySelectors 或被截断（行数截断等）且不可解锁的段落，
+  // 该段改按「仅译文」渲染。
+  const mixedModeConfig = normalizeMixedModeConfig(rule.mixedMode)
+  translationMode = resolveParagraphTranslationMode(
+    translationMode,
+    paragraph.container,
+    mixedModeConfig,
+  )
   // ⚠️ **F-050（2026-11-16）形态判据接线**：原版形态判据 `I9()`
   // （`entry.js:18053`、`18090-18096`）读的是 `e.text`，
   // 而 `e.text` = `t1()` 的 **text 字段**（`entry.js:17995-18022`）——
@@ -1358,6 +1389,15 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   const dualRootNodes = collectRootNodes(paragraph.parts, container)
   const inserted = insertTranslation(container, nodes, settings.translationPosition, dualRootNodes)
   registerDeferredWrapper(paragraph, inserted, settings)
+  // 混合模式自动解锁（原版 `LX()` / `n5t()` / `IIe()`）：仅当双语段落容器
+  // 或其祖先确实存在截断（行数截断 / max-height / nowrap 等）时才应用解锁
+  // 样式；无截断容器保持页面原始内联样式不动，避免全局副作用。
+  const clipTarget =
+    translationMode === 'dual' && mixedModeConfig?.autoDualUnlock === true
+      ? walkClipType(container, 12)
+      : null
+  const dualUnlockCleanup =
+    clipTarget && mixedModeConfig ? applyDualUnlock(clipTarget.element, mixedModeConfig) : null
   state.renders.set(paragraph.id, {
     paragraph,
     translation,
@@ -1366,6 +1406,7 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
     removed: [],
     decorated: false,
     decoratedClasses: [],
+    dualUnlockCleanup,
   })
   state.translated.add(paragraph.id)
 }
@@ -1557,13 +1598,48 @@ async function requestTranslation(
   context?: { titlePrompt: string; summaryPrompt: string },
 ): Promise<string[] | null> {
   try {
+    const requestedService = service ?? state.activeService ?? 'bing'
+    const pageUrl = state.currentUrl || location.href
+    // 站点精翻预设（原版 popup `zI()`）：段落缓存 key 必须与后台实际使用的
+    // 服务一致，否则主/回退缓存永远对不上。
+    const accuratePreset = resolveAccuratePreset(state.settings, pageUrl)
+    const effectiveService = accuratePreset?.translationService ?? requestedService
+    const normalizedFrom = normalizeLangCode(from)
+    // 段落缓存（原版 v1.36.5 主段落缓存 + 站点 IndexedDB 回退层）：
+    // 发请求前先查缓存；命中的段落直接复用译文，未命中且站点开启回退时
+    // 继续查站点缓存。
+    const cacheEnv = state.settings ? buildParagraphCacheEnv(state.settings) : null
+    const cacheItems = texts.map((text) => ({
+      text,
+      from: normalizedFrom,
+      to,
+      service: effectiveService,
+    }))
+    const hits: (string | null)[] = texts.map(() => null)
+    // 回退层关闭的普通页面不做内容侧预查（主缓存查询/写入仍由后台既有
+    // translation-cache 负责）⇒ 只有规则开启 `siteParagraphCacheFallback`
+    // 的站点才产生额外的段落缓存查询消息。
+    const useParagraphCacheFallback = cacheEnv?.cacheEnabled === true && cacheEnv.fallbackEnabled
+    if (useParagraphCacheFallback && cacheEnv) {
+      const cached = await queryParagraphCache(cacheItems, cacheEnv)
+      cached.forEach((hit, index) => {
+        hits[index] = hit
+      })
+    }
+    const missIndexes: number[] = []
+    for (let index = 0; index < texts.length; index += 1) {
+      if (hits[index] === null) missIndexes.push(index)
+    }
+    if (missIndexes.length === 0) return hits as string[]
+    const missTexts = missIndexes.map((index) => texts[index])
     const response = await chrome.runtime.sendMessage({
       type: 'translate:with-service',
       payload: {
-        texts,
+        texts: missTexts,
         to,
         from,
-        service: service ?? state.activeService ?? 'bing',
+        service: requestedService,
+        url: pageUrl,
         ...(context ? { context } : {}),
         ...(state.articleTerms.length > 0 ? { terms: state.articleTerms } : {}),
       },
@@ -1576,19 +1652,42 @@ async function requestTranslation(
       // （`translations[index]`）→ 引擎少返回几条，批次**尾部**的段落
       // 就拿不到译文 → 页面上表现为「整段漏译」，而且**没有任何报错**。
       // 现象：2026-11-04 Chrome P3-C1 实采，MDN 的第 6～8 节整段没译。
-      if (list && list.length !== texts.length) {
+      if (list && list.length !== missTexts.length) {
         // ⚠️ 用**参数式**调用（不拼字符串）——
         // 模板串会被 semgrep 的 unsafe-formatstring 判成 blocking。
         console.warn(
           '[content] 译文条数与请求条数不符',
           '请求条数',
-          texts.length,
+          missTexts.length,
           '收到条数',
           list.length,
           '（批次尾部的段落将拿不到译文）',
         )
       }
-      return list
+      if (list && useParagraphCacheFallback && cacheEnv) {
+        const toStore: ({ text: string; from: string; to: string; service: string } & {
+          translation: string
+        })[] = []
+        missIndexes.forEach((targetIndex, missIndex) => {
+          const translation = list[missIndex]
+          if (typeof translation === 'string') {
+            hits[targetIndex] = translation
+            if (translation.trim()) {
+              toStore.push({ ...cacheItems[targetIndex], translation })
+            }
+          }
+        })
+        if (toStore.length > 0) {
+          // 原版 `Lwe()` 不阻塞渲染：写主缓存失败时自动降级写站点回退缓存。
+          void setParagraphCache(toStore, cacheEnv)
+        }
+      } else if (list) {
+        missIndexes.forEach((targetIndex, missIndex) => {
+          const translation = list[missIndex]
+          if (typeof translation === 'string') hits[targetIndex] = translation
+        })
+      }
+      return hits as string[]
     }
     return null
   } catch {
@@ -3521,6 +3620,27 @@ async function translatePage(payload: {
 
   try {
     if (!immediateStart) {
+      // 首屏 DOM 快照预热（原版 v1.36.5 `enablePageTranslationWarmup` / `H9e`）：
+      // 空闲时预先扫描的首屏根与本轮扫描段落匹配时，立即排入首批
+      // （快照位置 / URL 失效时 `consume` 返回 null，退回观察器实时判定）。
+      const warmRoots = consumePageTranslationWarmup(document.body)
+      if (warmRoots && warmRoots.length > 0) {
+        let warmQueued = false
+        for (const paragraph of paragraphs) {
+          if (queued.has(paragraph.id)) continue
+          const container = paragraph.container
+          if (!container) continue
+          if (
+            warmRoots.some(
+              (root) => root === container || root.contains(container) || container.contains(root),
+            )
+          ) {
+            enqueueParagraph(paragraph)
+            warmQueued = true
+          }
+        }
+        if (warmQueued) scheduleFlush()
+      }
       for (const target of byContainer.keys()) {
         observer.observe(target)
       }
@@ -4858,6 +4978,34 @@ if (isPrimaryContentInstance)
         document.body,
         settings.generalRule.initialGlobalAttributes as GlobalAttributeTable | undefined,
       )
+      // 首屏 DOM 快照预热（原版 v1.36.5 `j9e` / `enablePageTranslationWarmup`）：
+      // 普通正文页（bodyRule 启用且未限定 bodySelector / articleSelector）且
+      // 未关闭该开关时，在空闲时快照首屏候选段落，翻译启动时优先使用。
+      const bodyRuleForWarmup = rule?.bodyRule as
+        { enable?: boolean; bodySelector?: string; articleSelector?: string } | undefined
+      if (
+        settings.enablePageTranslationWarmup !== false &&
+        bodyRuleForWarmup?.enable === true &&
+        !bodyRuleForWarmup.bodySelector &&
+        !bodyRuleForWarmup.articleSelector
+      ) {
+        window.addEventListener('pagehide', stopPageTranslationWarmup, { once: true })
+        startPageTranslationWarmup({
+          win: window,
+          doc: document,
+          isEnabled: () => state.settings?.enablePageTranslationWarmup !== false,
+          canSnapshot: () => {
+            const bodyRule = state.settings?.generalRule?.bodyRule as
+              { enable?: boolean; bodySelector?: string; articleSelector?: string } | undefined
+            return (
+              !state.sessionActive &&
+              bodyRule?.enable === true &&
+              !bodyRule.bodySelector &&
+              !bodyRule.articleSelector
+            )
+          },
+        })
+      }
     }
     if (settings) {
       // 「总是翻译 {语言} 页面」（原版顶层 `translationLanguagePattern.matches`）：

@@ -104,8 +104,9 @@ export function buildMarkerBatchText(items: readonly AiBatchItem[]): string {
  *
  * 与原版的差异（**均为「更宽松」，不改变正常路径语义**）：
  * - 原版缺 `[[end]]` 时只有在「完成状态干净」时才补一个；本项目一律补。
- * - 原版 `[[terms]]` 之后的术语区要单独解析（本项目未实现术语协议）⇒
- *   本项目**在 `[[terms]]` 处截断**，避免把术语区混进最后一段译文。
+ * - 原版 `[[terms]]` 之后的术语区对应「文章术语智能提取」子系统（F-159 已按
+ *   用户裁决禁用相关开关，出厂关闭 ArticleTerminology）⇒
+ *   本项目**不启用术语协议，恒在 `[[terms]]` 处截断**，避免把术语区混进最后一段译文。
  *
  * 返回的条目**按响应里的出现顺序**，由调用方按 id 回填。
  */
@@ -120,7 +121,7 @@ export function parseMarkerBatchResponse(content: string): AiBatchItem[] {
   // 原版：缺 `[[end]]` ⇒ `missing_end`。本项目宽松处理（继续按标记解析）。
   const body = endIndex >= 0 ? lines.slice(0, endIndex) : lines
 
-  // 2. `[[terms]]`：术语区（本项目未实现）⇒ 在此截断。
+  // 2. `[[terms]]`：文章术语子系统按 F-159 已裁决禁用 ⇒ 在此截断。
   const termsIndex = body.findIndex((line) => protocolMarkerOf(line) === AI_TERMS_MARKER)
   const itemsLines = termsIndex >= 0 ? body.slice(0, termsIndex) : body
 

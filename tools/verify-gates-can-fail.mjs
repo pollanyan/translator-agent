@@ -76,7 +76,13 @@ const cases = [
     run: () =>
       withInjected(
         'README.md',
-        (s) => s.replace('**2313 / 2313**', '**2299 / 2299**'),
+        (s) => {
+          // 不写死单测数：从 README 的 `**N / N**` 现取，避免测试数增长后
+          // 注入失效变假绿（2026-12-19：旧写死 2313 已失效过一次）。
+          const re = /\*\*(\d+) \/ \1\*\*/
+          if (!re.test(s)) throw new Error('注入失败：README 里找不到 **N / N** 单测数样式的声明')
+          return s.replace(re, (_, n) => `**${Number(n) - 1} / ${Number(n) - 1}**`)
+        },
         'audit:doc-facts',
         'doc-facts E',
         ['--strict'],

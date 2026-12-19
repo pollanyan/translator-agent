@@ -4,7 +4,7 @@
  *
  * 用法：
  *   node tools/probe-popup-layout.mjs --ext=dist --url=chrome://newtab/ --out=/tmp/ours.png
- *   node tools/probe-popup-layout.mjs --ext=recovery-v1.35.4-unpack/original-1354 \
+ *   node tools/probe-popup-layout.mjs --ext=recovery-v1.36.5-unpack/original-1365 \
  *        --url=chrome://newtab/ --out=/tmp/orig.png
  *
  * 说明：

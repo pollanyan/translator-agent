@@ -25,7 +25,7 @@ describe('译文字体清单（原版 translationFonts）', () => {
   it('出厂 79 项，且与原版出厂配置逐项一致', () => {
     const original = JSON.parse(
       readFileSync(
-        new URL('../../recovery-v1.35.4-unpack/original-1354/default_config.json', import.meta.url),
+        new URL('../../recovery-v1.36.5-unpack/original-1365/default_config.json', import.meta.url),
         'utf8',
       ),
     ) as { translationFonts: string[] }

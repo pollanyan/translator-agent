@@ -1,7 +1,7 @@
 /**
  * 服务级「启用富文本翻译」的 **UI 写入路径**（2026-12-12 · F-363 续）。
  *
- * 原版证据（`recovery-v1.35.4-unpack/original-1354/options_v2.js`）：
+ * 原版证据（`recovery-v1.36.5-unpack/original-1365/options_v2.js`）：
  * - 写入 `NDe()`（@4247526）：
  *   ```js
  *   let i = wSt(e.translationMode, n)   // wSt @4256829：模式 → 键名

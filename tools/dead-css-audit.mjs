@@ -21,6 +21,9 @@ import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const css = readFileSync(join(root, 'src', 'styles', 'options-modern.css'), 'utf8')
+  // 去掉块注释：文档注释里引用的原版类名（如 `.settings-v2-positioned-popover`）
+  // 不是本文件定义的规则，不能算“定义但未引用”。
+  .replace(/\/\*[\s\S]*?\*\//g, '')
 
 /** 收集所有 UI 源码（HTML + TS/TSX）。 */
 function collectSrc(dir, out = '') {
@@ -93,17 +96,20 @@ for (const c of dead) console.log('  .' + c)
  */
 const KNOWN_DEAD = new Set([
   // ⚠️ 2026-12-05（F-219）：以下为**命名差异** —— 原版用这些类，我方用另一套
-  // （如规则行：原版 `.settings-v2-rule-badge` / 我方 `tr.settings-v2-rule-row`
-  //  + `.settings-v2-rule-side-select` / `.settings-v2-rule-input`）。
+  // （规则表现已统一用 `.settings-v2-rule-table` / `.settings-v2-rule-input`，
+  // 旧 `.rule-row` / `.rule-side-select` 也已无 DOM 引用）。
   // 保留 CSS 是为了将来对齐时有参照；不删是因为删了反而丢失原版样式真值。
   'settings-v2-rule-badge',
   'settings-v2-rule-host',
+  'settings-v2-rule-row',
+  'settings-v2-rule-side-select',
   'settings-v2-rules-heading',
   'settings-v2-rules-priority-list',
   'settings-v2-rules-table',
   'settings-v2-shortcut-add',
   'settings-v2-terms-extraction-title',
   'settings-v2-translation-style-drawer',
+  'settings-v2-translation-style-drawer-body', // 原版样式抽屉 bodyClass；我方由面板内边距承担
   // 原版 CSS 也没有的（我方自造或已废弃）
   'settings-v2-action--primary',
   'settings-v2-ai-refined-hint',
@@ -120,6 +126,7 @@ const KNOWN_DEAD = new Set([
   'settings-v2-floating-rule-summary', // 悬浮球 §3.2
   'settings-v2-input-setting-row', // 输入框翻译 §3.2
   'settings-v2-area-enable-card', // 圈选 §3.2
+  'settings-v2-import-export-note', // 账号云同步/Pro 状态提示（§3.2 排除）
 ])
 
 const newDead = dead.filter((c) => !KNOWN_DEAD.has(c))

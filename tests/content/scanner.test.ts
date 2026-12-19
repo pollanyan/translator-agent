@@ -114,11 +114,9 @@ describe('扫描段落', () => {
     assert.match(paragraphs[0].text, /This paragraph is long enough/)
   })
 
-  // F-024：原版 generalRule.skipIgnoreSelectors = ["select","option"]，
-  // 隐藏容器（响应式移动端副本）里的下拉选项也照译。
-  // 取证 tools/probe-select-options.mjs（python 文档站 9 个 select / 3 个隐藏）
-  // 与 content_main.js @2337007（命中即跳过视口观察器立即翻译）。
-  it('隐藏容器里的 <select><option> 仍被扫描，其它隐藏内容不译', () => {
+  // v1.36.5 复证：原版不再翻译隐藏容器里的 `<select><option>`
+  // （v1.35.4 的 F-024 放行行为已消失；P1-C1 实采原版 option 63 → 21）。
+  it('隐藏容器里的 <select><option> 也整块跳过（v1.36.5）', () => {
     const dom = setup(
       '<!doctype html><body>' +
         '<div id="mobile" style="display:none">' +
@@ -130,8 +128,8 @@ describe('扫描段落', () => {
     )
     const texts = scan(dom).paragraphs.map((p) => p.text)
     assert.ok(
-      texts.some((t) => t.includes('German')),
-      '隐藏下拉的 option 应被扫描',
+      !texts.some((t) => t.includes('German')),
+      '隐藏下拉的 option 不应被扫描（v1.36.5 行为）',
     )
     assert.ok(
       !texts.some((t) => t.includes('must not be translated')),
@@ -158,14 +156,14 @@ describe('扫描段落', () => {
     assert.ok(texts.some((t) => t.includes('visible paragraph')))
   })
 
-  it('嵌套隐藏容器不会把同一个 select 扫两遍', () => {
+  it('嵌套隐藏容器里的 select 不产生任何段落', () => {
     const dom = setup(
       '<!doctype html><body><div style="display:none">' +
         '<div style="display:none"><select><option>German | Deutsch</option></select></div>' +
         '</div></body>',
     )
     const texts = scan(dom).paragraphs.map((p) => p.text)
-    assert.equal(texts.filter((t) => t.includes('German')).length, 1)
+    assert.equal(texts.filter((t) => t.includes('German')).length, 0)
   })
 })
 

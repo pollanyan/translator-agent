@@ -30,6 +30,7 @@ import {
 import { buildArticleTermPrompt, parseExtractedTerms } from './terms-extract.ts'
 import { resolveAiSettings } from './services/ai-settings.ts'
 import { applyLangOverrides } from '../shared/schema/ai-lang-overrides.ts'
+import { applyAccurateToAiCommon, resolveAccuratePreset } from '../shared/accurate-config.ts'
 import { resolveAssistantForService } from '../shared/assistant-resolve.ts'
 import { applyAssistantToServiceConfig } from '../shared/assistant-projection.ts'
 import { applyAssistantMatchesPatch, mergeAssistantLists } from '../shared/schema/ai-assistant.ts'
@@ -636,7 +637,17 @@ async function handleMessage(
       // ⚠️ SPA：`sender.tab.url` 可能滞后于 `location.href`，内容脚本
       // 会显式传 `payload.url`（原版 `Ex(e.currentUrl)` 用页面自己的 URL）。
       const url = message.payload.url ?? sender.tab?.url
-      const merged = await applySiteRules(settings, url)
+      const siteMerged = await applySiteRules(settings, url)
+      // 站点精翻预设（原版 popup `zI()`）：启用时锁定该站点的翻译服务与
+      // 服务配置（AI 上下文 / AI 专家 / 批量模式）。在按 URL 合并站点规则之后
+      // 解析，命中的预设覆盖 `translationService`，下游 rich / batch / AI
+      // 设置都按覆盖后的服务计算，保证内容脚本与后台口径一致。
+      // ⚠️ 不能就地改 `siteMerged`：无 URL / 无命中时 `applySiteRules` 返回的
+      // 可能就是 store 缓存的 settings 原对象，就地写会污染用户配置。
+      const accuratePreset = resolveAccuratePreset(siteMerged, url ?? '')
+      const merged = accuratePreset?.translationService
+        ? { ...siteMerged, translationService: accuratePreset.translationService }
+        : siteMerged
       if (message.payload.key) {
         const value = (merged as Record<string, unknown>)[message.payload.key]
         return ok({ value, diagnostics })
@@ -674,11 +685,14 @@ async function handleMessage(
       let batchConfig = resolved?.config
       if (resolved && resolved.config.extends === 'ai') {
         const { settings: globalAiForBatch } = await store.getAiSettings()
-        const aiCommonForBatch = resolveAiSettings(
-          merged.translationService,
-          globalAiForBatch,
-          ctx.customProviders,
-          ctx.builtinOverrides,
+        const aiCommonForBatch = applyAccurateToAiCommon(
+          resolveAiSettings(
+            merged.translationService,
+            globalAiForBatch,
+            ctx.customProviders,
+            ctx.builtinOverrides,
+          ),
+          accuratePreset,
         )
         batchConfig = applyAiCommonSettings(resolved.config, aiCommonForBatch)
       }
@@ -693,11 +707,14 @@ async function handleMessage(
       // AI 上下文（标题 + 摘要）并注入提示词（原版会员功能，本项目不设门槛）。
       const { settings: globalAi } = await store.getAiSettings()
       const aiCtx = await collectResolveContext()
-      const aiCommon = resolveAiSettings(
-        merged.translationService,
-        globalAi,
-        aiCtx.customProviders,
-        aiCtx.builtinOverrides,
+      const aiCommon = applyAccurateToAiCommon(
+        resolveAiSettings(
+          merged.translationService,
+          globalAi,
+          aiCtx.customProviders,
+          aiCtx.builtinOverrides,
+        ),
+        accuratePreset,
       )
       return ok({
         value: merged,
@@ -780,6 +797,29 @@ async function handleMessage(
     // 查询缓存条目数（原版 More 抽屉「翻译缓存 (N Byte)」）。
     case 'cache:size': {
       return ok({ size: translationCacheSize(), bytes: translationCacheBytes() })
+    }
+
+    // 主段落缓存查询（原版 v1.36.5 background `queryParagraphCache`）。
+    // 内容脚本在发翻译请求前按批查询；未命中且站点开启
+    // `siteParagraphCacheFallback` 时降级到按站点隔离的 IndexedDB 缓存。
+    case 'paragraph-cache:query': {
+      const { settings } = await store.getSettings()
+      const maxAgeDay = settings.cacheMaxAgeDay ?? 30
+      const hits = message.payload.items.map((item) =>
+        getCachedTranslation(cacheKey(item.text, item.from, item.to, item.service), maxAgeDay),
+      )
+      return ok({ hits })
+    }
+
+    // 主段落缓存写入（原版 v1.36.5 background `setParagraphCache`）。
+    case 'paragraph-cache:set': {
+      for (const item of message.payload.items) {
+        setCachedTranslation(
+          cacheKey(item.text, item.from, item.to, item.service),
+          item.translation,
+        )
+      }
+      return ok({ stored: true })
     }
 
     case 'ui:open-options': {
@@ -1376,29 +1416,37 @@ async function handleMessage(
 
     case 'translate:with-service': {
       const { settings } = await store.getSettings()
+      const pageUrl = message.payload.url ?? sender.tab?.url ?? ''
+      const mergedForAccurate = await applySiteRules(settings, pageUrl)
+      // 站点精翻预设（原版 popup `zI()`）：内容脚本可能未按覆盖后的服务发请求
+      // （例如旧页面 / 快捷入口），后台再按页面 URL 解析一次，保证服务解析、
+      // AI 通用设置与专家投影均使用预设服务。
+      const accuratePreset = resolveAccuratePreset(mergedForAccurate, pageUrl)
+      const effectiveServiceId =
+        accuratePreset?.translationService ?? message.payload.service ?? settings.translationService
       // 2026-11-13：动态服务解析。此前 `isSupportedService()` 不认识
       // 自定义提供商 / 目录提供商 id ⇒ **静默降级**到免费引擎，
       // 用户配置的服务永远不生效。现在解析不到就明确报错。
       const resolveCtx = await collectResolveContext()
-      const resolved = resolveService(message.payload.service, resolveCtx)
+      const resolved = resolveService(effectiveServiceId, resolveCtx)
       if (!resolved) {
         return fail(
           'unsupported_service',
-          `服务不可用：${message.payload.service} 未配置或不存在，请在设置页配置后再试。`,
+          `服务不可用：${effectiveServiceId} 未配置或不存在，请在设置页配置后再试。`,
         )
       }
       const chain = [resolved.factory]
       // 2026-11-13：`translateWithFallback` 用 chain 里的 id 作**工厂键**，
       // 动态服务（自定义提供商 / 目录提供商）的 id ≠ 工厂键 ⇒ 用 factory
       // 作链内标识，返回的 serviceId 再映射回用户服务 id。
-      const SERVICE_ID_BACK = message.payload.service
+      const SERVICE_ID_BACK = effectiveServiceId
       // 服务层 `Mb()`（中英空格后处理）需要「本次请求是否 HTML 形态」。
       // 原版传 `translationInstance.isRichTranslate`，即 `wc()` 按
       // 服务配置 + 站点规则 + 翻译模式算出的值；此前用裸
       // `enableRichTranslate`，站点规则覆盖时分支选错 ⇒ 措辞差异。
       // `config:get` 已经用同一套 `applySiteRules` 给 content 算过，
       // 这里保持一致，保证「请求体形态」与「译文后处理」用同一个标志。
-      const mergedForRich = await applySiteRules(settings, sender.tab?.url)
+      const mergedForRich = await applySiteRules(settings, pageUrl)
       // SAFETY: 同上：`generalRule` 字段类型未收窄 ⇒ 显式断言为记录后取值。
       const ruleEnableRich = (mergedForRich.generalRule as unknown as Record<string, unknown>)
         .enableRichTranslate
@@ -1415,14 +1463,17 @@ async function handleMessage(
       // AI 通用设置取**当前服务**那一份（2026-11-14 服务级改造）：
       // 原版挂在 `translationServices[id]` 下 ⇒ 不同服务互不影响
       // （popup 的「启用 AI 精翻」写的也是同一个字段）。
-      const aiCommon = resolveAiSettings(
-        message.payload.service ?? settings.translationService,
-        globalAi,
-        resolveCtx.customProviders,
-        resolveCtx.builtinOverrides,
+      const aiCommon = applyAccurateToAiCommon(
+        resolveAiSettings(
+          effectiveServiceId,
+          globalAi,
+          resolveCtx.customProviders,
+          resolveCtx.builtinOverrides,
+        ),
+        accuratePreset,
       )
       const termsPrompt = appendArticleTermsPrompt(
-        buildTermsPrompt(settings, sender.tab?.url ?? ''),
+        buildTermsPrompt(settings, pageUrl),
         message.payload.terms,
       )
       // 2026-11-13：AI 上下文（`enableAIContext`）—— 原版由服务端提示词填充
@@ -1475,7 +1526,6 @@ async function handleMessage(
             mergeAssistantLists(settings.aiAssistants ?? [], settings.customAiAssistants ?? []),
             settings.aiAssistantsMatches,
           )
-          const pageUrl = sender.tab?.url ?? ''
           for (const [key, config] of Object.entries(serviceConfigs)) {
             if (config.extends !== 'ai') continue
             const expert = resolveAssistantForService(
@@ -1483,7 +1533,7 @@ async function handleMessage(
                 url: pageUrl,
                 sourceLanguage: from,
                 targetLanguage: to,
-                translationService: message.payload.service ?? settings.translationService,
+                translationService: effectiveServiceId,
               },
               candidates,
               assistantId,
@@ -1665,7 +1715,7 @@ async function handleMessage(
           lastError instanceof Error ? lastError.message : String(lastError),
         )
       }
-      return ok({ serviceId: serviceIds[0] ?? message.payload.service, serviceIds, text: texts })
+      return ok({ serviceId: serviceIds[0] ?? effectiveServiceId, serviceIds, text: texts })
     }
   }
 }

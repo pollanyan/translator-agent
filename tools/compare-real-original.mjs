@@ -6,7 +6,7 @@
  *
  * 此前所有对比都靠 `file://` 或静态 HTML 导出 —— 测不到「原版真实渲染出什么」。
  * 现在用同一个 Chrome for Testing 分别加载
- * `recovery-v1.35.4-unpack/original-1354/` 与 `dist/`，各跑一遍、各采一次，
+ * `recovery-v1.36.5-unpack/original-1365/` 与 `dist/`，各跑一遍、各采一次，
  * 得到**同一运行环境下的可观测差异**。
  *
  * ## 用法
@@ -25,7 +25,7 @@ const require = createRequire(import.meta.url)
 const puppeteer = require('puppeteer-core')
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const ORIG = join(root, 'recovery-v1.35.4-unpack', 'original-1354')
+const ORIG = join(root, 'recovery-v1.36.5-unpack', 'original-1365')
 const OURS = join(root, 'dist')
 const arg = (n) => process.argv.find((a) => a.startsWith(`--${n}=`))?.split('=')[1]
 const asJson = process.argv.includes('--json')

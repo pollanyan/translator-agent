@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * 把浏览器里已安装的「原版」（沉浸式翻译 1.35.4）复制成一个可加载的解包目录。
+ * 把浏览器里已安装的「原版」（沉浸式翻译 1.36.5）复制成一个可加载的解包目录。
  *
  * ⚠️ 2026-12-11（F-353）：产物默认位置改为**仓库内**
- * `recovery-v1.35.4-unpack/original-1354/`（与其它工具读同一份）。
+ * `recovery-v1.36.5-unpack/original-1365/`（与其它工具读同一份）。
  * 此前默认落在家目录 `~/translator-agent-original-plugin/`，那份实际是
  * **v1.34.4** ⇒ 多个工具各读各的版本、结论不可比。该家目录副本已删除。
  *
@@ -23,7 +23,7 @@
  * `manifest.commands.toggleTranslateTheWholePage.suggested_key.default === "Alt+W"`
  * （我们自己的扩展绑 Alt+Shift+W，不会误认）。
  *
- * 复刻基线是 **v1.35.4**；版本不符会告警，但脚本不删改任何东西。
+ * 复刻基线是 **v1.36.5**（`BASELINE_VERSION`）；版本不符会告警，但脚本不删改任何东西。
  */
 
 import { cp, mkdir, readFile, readdir, stat } from 'node:fs/promises'

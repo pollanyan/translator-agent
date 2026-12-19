@@ -1,7 +1,7 @@
 /**
  * 划词翻译的**出厂提示词**（原版 v1.35.4 逐字）。
  *
- * 证据：`recovery-v1.35.4-unpack/original-default-config.json`
+ * 证据：`recovery-v1.36.5-unpack/original-1365/default_config.json`
  *   → `generalRule.selectionTranslation.prompts.selectionSystemPrompt`
  *   → `generalRule.selectionTranslation.prompts.selectionPrompt`
  *
@@ -81,7 +81,7 @@ export const SELECTION_PROMPT = '[Content to Translate]:\n"{{text}}"'
 /**
  * 划词翻译的**语对提示词覆盖**（原版 v1.35.4 逐字，3 条）。
  *
- * 证据：`recovery-v1.35.4-unpack/original-default-config.json`
+ * 证据：`recovery-v1.36.5-unpack/original-1365/default_config.json`
  *   → `generalRule.selectionTranslation.prompts.langOverrides`
  *
  * 覆盖优先级（原版 `k2e()`，`content_main/entry.js:42017-42035`）：

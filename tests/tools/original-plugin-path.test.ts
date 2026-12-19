@@ -29,12 +29,12 @@ import {
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
-test('基线版本就是 SPEC §1 声明的 v1.35.4', () => {
-  assert.equal(BASELINE_VERSION, '1.35.4')
+test('基线版本就是 SPEC §1 声明的 v1.36.5', () => {
+  assert.equal(BASELINE_VERSION, '1.36.5')
 })
 
-test('仓库内长期依据副本指向 v1.35.4 目录', () => {
-  assert.match(REPO_ORIGINAL_DIR, /recovery-v1\.35\.4-unpack[/\\]original-1354$/)
+test('仓库内长期依据副本指向 v1.36.5 目录', () => {
+  assert.match(REPO_ORIGINAL_DIR, /recovery-v1\.36\.5-unpack[/\\]original-1365$/)
 })
 
 test('解析到仓库内的基线副本', () => {
@@ -70,7 +70,7 @@ test('代码里不再出现家目录 v1.34.4 副本路径（代码层，注释�
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       const p = join(dir, entry.name)
       if (entry.isDirectory()) {
-        if (['node_modules', 'recovery-v1.35.4-unpack', '.cache', 'dist'].includes(entry.name)) {
+        if (['node_modules', 'recovery-v1.36.5-unpack', '.cache', 'dist'].includes(entry.name)) {
           continue
         }
         await scan(p)

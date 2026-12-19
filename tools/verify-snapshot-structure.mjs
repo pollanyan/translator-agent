@@ -43,7 +43,9 @@ const headCount = (result) =>
  * 「已检查 0 组，结构不可比 16 组」）。
  *
  * ⇒ 与 `language-detect` 的 CLD golden 同策：**采集数据整体缺失时 skip**
- * （exit 0 并打印原因），部分缺失仍视为不一致（那是采集中断，需要重采）。
+ * （exit 0 并打印原因），部分缺失视为不一致（exit 1，那是采集中断，需要重采）。
+ * 2026-12-19 修正：旧实现在 checked===0 时也 exit 0、且 missing>0 只打印“已忽略”，
+ * 会让只采了 Chrome 8 组的残缺结果通过门禁（README 却声称 16 组）。
  */
 if (!existsSync(results)) {
   console.log(
@@ -88,14 +90,14 @@ for (const browser of browsers) {
 
 if (checked === 0) {
   console.log(
-    `\n⏭️  跳过：没有可比的采集组（缺 ${missing} 组）。` +
-      '采集数据部分缺失通常是采集中断 ⇒ 跑 `npm run test:comparison` 重采。',
+    `\n❌ 没有任何可比的采集组（缺 ${missing} 组）。` +
+      'results/snapshot 目录已存在但为空/不完整，通常是采集中断 ⇒ 跑 `npm run test:comparison` 重采。',
   )
-  process.exit(0)
+  process.exit(1)
 }
 
 console.log(
-  `\n已检查 ${checked} 组${missing ? `（缺 ${missing} 组，已忽略）` : ''}，` +
-    `结构不可比 ${invalid} 组。${invalid ? '需重采后再生成报告。' : '全部可比。'}`,
+  `\n已检查 ${checked} 组${missing ? `（缺 ${missing} 组）` : ''}，` +
+    `结构不可比 ${invalid} 组。${invalid || missing ? '需重采后再生成报告。' : '全部可比。'}`,
 )
-process.exit(invalid ? 1 : 0)
+process.exit(invalid || missing ? 1 : 0)

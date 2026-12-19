@@ -30,7 +30,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const strict = process.argv.includes('--strict')
 
 /** 原版中文语言包。缺失时整组 skip（取证目录不入库）。 */
-const ORIGINAL_ZH = join(root, 'recovery-v1.35.4-unpack', 'original-1354', 'locales', 'zh-CN.json')
+const ORIGINAL_ZH = join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'locales', 'zh-CN.json')
 const MAPPING = join(root, 'docs', 'process', 'i18n-key-mapping.json')
 
 function tryRead(path) {

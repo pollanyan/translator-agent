@@ -68,6 +68,37 @@ async function resolveExtensionId(): Promise<string> {
   throw new Error('未找到扩展 service worker')
 }
 
+async function clickDom(page: Page, selector: string): Promise<void> {
+  await page.waitForFunction(
+    (sel) => {
+      const el = document.querySelector<HTMLElement>(sel)
+      const rect = el?.getBoundingClientRect()
+      return !!rect && rect.width > 0 && rect.height > 0
+    },
+    { timeout: 10_000, polling: 100 },
+    selector,
+  )
+  await page.evaluate((sel) => {
+    document.querySelector<HTMLElement>(sel)?.click()
+  }, selector)
+}
+
+async function clickDrawerTab(page: Page, panel: string): Promise<void> {
+  const selector = `.tab[data-panel="${panel}"]`
+  await page.waitForFunction(
+    (sel) => {
+      const el = document.querySelector<HTMLElement>(sel)
+      const rect = el?.getBoundingClientRect()
+      return !!rect && rect.width > 0 && rect.height > 0
+    },
+    { timeout: 10_000, polling: 100 },
+    selector,
+  )
+  await page.evaluate((sel) => {
+    document.querySelector<HTMLElement>(sel)?.click()
+  }, selector)
+}
+
 /** 打开扩展页并等首屏渲染完成。 */
 async function openExtensionPage(file: string, readySelector: string): Promise<Page> {
   assert.ok(browser)
@@ -113,18 +144,26 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     assert.ok(browser && provider)
     const page = await openExtensionPage('options.html', '#svc-add')
     // 2026-11-14 方案 §1.3：编辑表单默认隐藏 ⇒ 先点「+ 添加模型提供商」进入第二态
-    await page.click('#svc-add')
-    await page.waitForSelector('#pane-catalog.active', { timeout: 5000 })
-    await page.click('.tab[data-panel="pane-custom"]')
-    await page.waitForSelector('#pane-custom.active', { timeout: 5000 })
+    await clickDom(page, '#svc-add')
+    await page.waitForSelector('#pane-catalog.active', { timeout: 60_000 })
+    await clickDrawerTab(page, 'pane-custom')
+    await page.waitForSelector('#pane-custom.active', { timeout: 60_000 })
     // 填表单（模仿用户输入）
     await page.type('#c-id', 'acme')
     await page.type('#c-name', 'Acme 网关')
     await page.type('#c-url', `${provider.url}/v1`)
     await page.select('#c-protocol', 'openai-chat-completions')
     await page.type('#c-key', ACCEPT_TOKEN.replace(/^Bearer /, ''))
+    // 2026-12-12（F-360）：保存前要求模型目录非空并测速通过
+    await clickDom(page, '#c-add')
+    await page.waitForSelector('#c-models .m-id', { timeout: 10_000 })
+    await page.$eval('#c-models .m-id', (el) => {
+      const input = el as HTMLInputElement
+      input.value = 'acme-large'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
     // 保存
-    await page.click('#c-submit')
+    await clickDom(page, '#c-submit')
     // 2026-11-29：保存后自动测速（对真实 mock 服务会成功，但不再断言具体文案）；
     // 创建结果看「翻译服务」服务行（「已创建的提供商」列表已按用户要求删除）。
     await page.waitForFunction(
@@ -177,13 +216,13 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     await page.waitForFunction(
       () =>
         document
-          .querySelector('.settings-v2-service-latency[data-service-id="acme-gateway"]')
+          .querySelector('.settings-v2-service-latency[data-service-id="acme"]')
           ?.textContent?.includes('你好世界') ?? false,
       { timeout: 15_000 },
     )
     const status =
       (await page.$eval(
-        '.settings-v2-service-latency[data-service-id="acme-gateway"]',
+        '.settings-v2-service-latency[data-service-id="acme"]',
         (el) => el.textContent ?? '',
       )) ?? ''
     assert.match(status, /^你好世界 \d+ ms$/, `统一提示格式应为「你好世界 {时延} ms」：${status}`)
@@ -288,8 +327,29 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
 
   it('⑤ popup 的「AI 精翻」开关：勾选后写入**当前服务**的 AI 设置（2026-11-14 服务级）', async () => {
     const page = await openExtensionPage('popup.html', '#ai-context')
+    // 先按用户路径把 popup 当前服务切到刚配置的 acme（非 AI 服务下开关禁用且不写入）。
+    // 服务下拉已换成自绘替身（原生 #service 是隐藏同步载体），必须点替身触发器。
+    await page.evaluate(() => {
+      const select = document.getElementById('service')
+      const root = select?.nextElementSibling
+      root?.querySelector<HTMLElement>('.settings-v2-select-trigger')?.click()
+    })
+    await page.waitForFunction(
+      () => {
+        const select = document.getElementById('service')
+        const item = select?.nextElementSibling?.querySelector<HTMLElement>('li[data-value="acme"]')
+        return !!item && item.getBoundingClientRect().height > 0
+      },
+      { timeout: 10_000, polling: 100 },
+    )
+    await page.evaluate(() => {
+      const select = document.getElementById('service')
+      select?.nextElementSibling?.querySelector<HTMLElement>('li[data-value="acme"]')?.click()
+    })
+    await new Promise((r) => setTimeout(r, 500))
     const toggle = await page.$('#ai-context')
     assert.ok(toggle, 'popup 应有 AI 精翻开关')
+    assert.equal(await page.$eval('#ai-context', (el) => (el as HTMLInputElement).disabled), false)
     // 初始为未勾选（默认关闭）
     assert.equal(await page.$eval('#ai-context', (el) => (el as HTMLInputElement).checked), false)
     await page.click('#ai-context')

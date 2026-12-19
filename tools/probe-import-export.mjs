@@ -26,7 +26,7 @@ const EDGE = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
 /** 原版 / 我方的扩展目录与设置页路径。 */
 const SIDES = {
   original: {
-    dir: resolve(root, 'recovery-v1.35.4-unpack/original-1354'),
+    dir: resolve(root, 'recovery-v1.36.5-unpack/original-1365'),
     page: 'options-modern.html',
     // ⚠️ 原版导入/导出是**独立路由**（`options_v2.js` @1891428 的 `hash:"#import_export"`）。
     hash: '#import_export',

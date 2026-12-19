@@ -6,6 +6,76 @@
 
 > 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
 
+## 0.0.477 — 2026-12-19
+
+**v1.36.5 新特性全量实现（D-237）：混合模式 / 站点精翻预设 / 站点段落缓存回退 / 首屏快照预热**。
+
+- **混合模式 `generalRule.mixedMode`**（`src/content/mixed-mode.ts` + 渲染接线）：
+  - schema 补齐出厂默认（enabled / translationOnlySelectors / translationOnlyDetect 六类 triggerTypes /
+    dualUnlock / autoDualUnlock=true / dualUnlockStyle / dualUnlockMaxDepth=5），站点规则字段白名单加入
+    `mixedMode` 并对裸键对象做浅合并保留默认子字段；
+  - 双语模式下按段判定仅译文（选择器命中或祖先链 ≤12 层截断检测，可解锁行数截断则不降级）；
+  - 双语段落自动解锁截断容器样式（应用后边界判定、`overflow:auto!important` 特例、
+    `data-imt-clamp-unlocked(-backup)` 备份与引用计数还原）。
+- **站点精翻预设 `accurateConfigs`**（`src/shared/accurate-config.ts` + background/popup 接线）：
+  - `config:get` 与 `translate:with-service` 按页面 URL 解析预设（覆盖 translationService /
+    AI 上下文 / AI 专家 / aiBatch.mode）；
+  - popup 命中站点显示「{site} 精翻」开关（新增 zh/en 文案并同步 22 语言），启用时锁定服务下拉；
+    切换写 `accurateConfigs.add[key].enable` 并在已翻译页触发重翻；改选服务自动解除锁定；
+  - 协议 `translate:with-service` 载荷新增可选 `url`。
+- **站点段落缓存回退层 `generalRule.siteParagraphCacheFallback`**
+  （`src/content/site-paragraph-cache.ts` / `paragraph-cache.ts` + 协议 `paragraph-cache:query` /
+  `paragraph-cache:set`）：
+  - 按站点隔离的 IndexedDB 缓存（`immersive-translate-siteParagraphCache-${host}`），
+    `createdAt` 过期 / `maxEntries` / 字节上限 / LRU / 配额淘汰重试对齐原版；
+  - 内容脚本请求前查缓存、译后写缓存，主缓存未命中或写入失败时降级回退层。
+- **首屏 DOM 快照预热 `enablePageTranslationWarmup`**（`src/content/page-warmup.ts`）：
+  - 正文页空闲 75ms 后 idle 快照首屏叶段落（原版 BJ 二分/上限/叶段落判定）；
+  - 滚动/缩放/可见性/DOM 就绪失效重排；翻译启动时校验根/URL/窗口位置后优先入队，
+    否则退回观察器实时判定；`pagehide` 清理。
+- **门禁与文档**：`verify:config` `accurateConfigs` / `mixedMode` / `siteParagraphCacheFallback`
+  从豁免移入已声明比对（209 项 + 31 显式 + 97 前缀）；`PARITY-A-TRIAGE` 收敛为 18 候选
+  （A 段 4 字段已真实消费，`aiBatchPolicy` 维持 F-159 裁决不实现）；DESIGN §10/§16.8、
+  SPEC §3.1、README/INDEX 计数同步（文案键 711 / 中英 1422、单测 3219）；
+  新增 24 条单元测试；并清理 README / DESIGN / INDEX / BASELINE-HISTORY / CODE-PARITY 中与最新决定冲突的过期计数和历史待办状态。版本 **0.0.477**。
+
+## 0.0.476 — 2026-12-19
+
+**v1.36.5 基线全面收口（D-236）：配置字段 / 保真度扫描 / 对比矩阵 / 全量 E2E / 报告门禁**。
+
+- **v1.36.5 配置字段基线统一**：
+  - schema 默认值更新：`noTranslateRegexp` 新增 1 条纯货币金额正则；`settingsPageVariant` 默认
+    `modern`；`defaultTranslationServicesOrder` 与出厂顺序对齐（`qwen-max` 在 `kimi-max` 前）；
+  - `verify-config-parity.mjs` 改为单文件真值 `recovery-v1.36.5-unpack/original-1365/default_config.json`
+    （不再依赖 `.content.json`；`rules` 由第 4 节专项校验）；新增 `enableMangaAutoAdapt*` /
+    `subscriptionRenewal` 前缀豁免；结果 191 项声明 + 31 显式豁免 + 100 前缀豁免，全绿；
+  - `gen-ai-lang-overrides.mjs`、`original-plugin.mjs`（BASELINE_VERSION=1.36.5）、
+    `verify-code-parity.mjs`（扫描 `original-1365/content_main.js`）、`walk-original-source.mjs`
+    等活跃工具全部切到 v1.36.5；`ORIGINAL-SOURCE-MAP.md` 重建为 v1.36.5 的 8185 个函数；
+  - `prefilter-parity.test.ts` 对账函数名迁到 v1.36.5（`j1e/O1e/U1e/B1e/F1e/V1e/X4/yft`）。
+- **v1.36.5 文案对齐**：`noPermissionForThisPage` 更新为 v1.36.5 原版
+  「此页面为浏览器内置页面，暂不支持翻译」（英文同步），补齐完整 original-1365 locale 后
+  `audit:text --strict` 逐字 0 不一致；
+- **v1.36.5 行为对齐**：
+  - 隐藏容器里的 `<select><option>`：v1.36.5 原版不再翻译（P1-C1 实采原版 option 63→21），
+    移除 v1.35.4 时代的 F-024 隐藏子树放行；可见 select/option 仍按 `skipIgnoreSelectors` 立即入队。
+- **对比矩阵 v1.36.5 复证与门禁收紧**：
+  - Chrome (CFT 131) 与 Edge 用 v1.36.5 原版重采 16 组快照，**32/32 全 ✅**，结果落盘 `tests/comparison/results/snapshot/{chrome,edge}`；
+  - `verify-snapshot-structure.mjs` 修正残缺结果放行漏洞：目录存在但缺组/0 组 ⇒ exit 1，
+    不再把只采了 Chrome 8 组的残缺状态当“全部可比”；README 与门禁口径恢复为 16 组 × 2 浏览器。
+- **保真度定性收口**：
+  - `verify-code-parity.mjs` A 段候选更新为 v1.36.5 的 22 个（新增 `mixedMode` / `autoAdaptDash` /
+    `subscriptionRenewal` / `enablePageTranslationWarmup`），重写 `PARITY-A-TRIAGE.md`；
+  - `PARITY-B-TRIAGE.md` 与 `isEnableGuideTips` / `telemetry` / `termsDomainWithSelf` 裁决：
+    B 段「真缺口（待处理）」归零（均已实现 / 已裁决移除 / 无对应子系统）。
+- **全量真浏览器 E2E 回归**：
+  - `popup-interaction.test.ts` 适配原版模式切换后自动关窗（close target 属预期）；
+  - `user-acceptance.test.ts` 适配当前 options（抽屉动画、F-360 保存前模型目录/测速、
+    providerId=`acme`、自绘服务下拉真实选择、AI 开关可用性）；
+  - 全量 `tests/e2e` 17 套件 / 75 用例真机通过；`config-ui` 13/13、`mouse-hover` 5/5、`toast` 6/6、`title` 3/3。
+- **文档与版本**：SPEC/DESIGN/INDEX/BASELINE-HISTORY/COMPARISON/README 同步 v1.36.5 基线、
+  191+31+100 配置统计、8185 函数地图与新版 E2E 统计；源码历史旧坐标注释标注为归档回溯。
+
 ## 0.0.475 — 2026-12-18
 
 **遗留项收口：E2E 可信度 / v1.36.5 站点规则 / 页面语言缓存 / 报告证据口径（D-235）**。

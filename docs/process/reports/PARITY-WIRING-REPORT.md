@@ -5,35 +5,28 @@
 
 ## A. 原版代码读取、本项目源码完全没出现的字段
 
-原版提取到 309 个字段读取名；过滤排除子系统与低频后，候选 **25** 个。
+原版提取到 259 个字段读取名；过滤排除子系统与低频后，候选 **18** 个。
 
 | 字段 | 原版读取次数 |
 |---|---|
-| `sensitiveConfig` | 18 |
-| `discountActivity` | 11 |
-| `textContentSelector` | 8 |
-| `powerUser` | 6 |
-| `enableSelfServiceReport` | 5 |
-| `inputStartingTriggerKey` | 5 |
-| `alpha` | 4 |
-| `accurateConfigs` | 4 |
+| `sensitiveConfig` | 17 |
+| `enableSelfServiceReport` | 6 |
+| `generalSetting` | 5 |
+| `aiContextPreference` | 4 |
 | `translationUsageLimit` | 4 |
 | `aiBatchPolicy` | 4 |
 | `translationOnlyPattern` | 4 |
-| `generalSetting` | 4 |
 | `captionContainerSelector` | 4 |
+| `allowHideModeTextTrack` | 4 |
 | `multiSetting` | 4 |
-| `aiContextPreference` | 3 |
-| `translationGeneralConfig` | 3 |
-| `siteParagraphCacheFallback` | 3 |
-| `supportFeatures` | 3 |
-| `richMoreWordPercent` | 3 |
-| `disableInputLongTextConfirm` | 3 |
-| `ignoreReportEmailRegex` | 3 |
+| `autoAdaptDash` | 4 |
+| `alpha` | 3 |
+| `subscriptionRenewal` | 3 |
 | `downloadAppUrl` | 3 |
 | `downloadAppQrCode` | 3 |
+| `disableInputLongTextConfirm` | 3 |
+| `ignoreReportEmailRegex` | 3 |
 | `urlRootSelector` | 3 |
-| `allowHideModeTextTrack` | 3 |
 
 > 候选不等于缺口：排除依据见 E 节，主链路候选仍需逐个人工确认（禁止改归一化/比较器刷数）。
 >
@@ -43,7 +36,7 @@
 
 ## B. schema 声明但源码零消费（本项目零消费 ≠ 原版死配置）
 
-声明 169 个字段，本项目零消费 **23** 个。
+声明 173 个字段，本项目零消费 **23** 个。
 
 > ⚠️ **「本项目零消费」不等于「原版死配置」**（F-043，2026-11-16）：
 > 「原版读取」列为 **是** 的字段是**真实缺口**（原版确实用，本项目没接）；
@@ -67,7 +60,7 @@
 | `enableDynamicIgnore` | 否 | 出厂死配置 |
 | `enableServerDetectLanguage` | **是** | 依赖后端（服务端语言检测） |
 | `floatEffectParagraphNum` | 否 | 出厂死配置 |
-| `isEnableGuideTips` | **是** | **真缺口（待处理）** |
+| `isEnableGuideTips` | **是** | 已裁决移除（视频字幕引导；用户要求删除开关，无字幕子系统） |
 | `isEnableNotification` | 否 | 出厂死配置 |
 | `languageDetectMinTextCount` | 否 | 出厂死配置 |
 | `lineBreakRegexStr` | 否 | 出厂死配置 |
@@ -78,13 +71,13 @@
 | `runtimePressureToast` | **是** | 零行为（出厂关闭，开启需原版特有压力监测） |
 | `settingsPageVariant` | **是** | 只有 modern 版（本项目无 floating 布局） |
 | `shadowRootSelectors` | 否 | 出厂死配置 |
-| `telemetry` | **是** | **真缺口（待处理）** |
-| `termsDomainWithSelf` | **是** | **真缺口（待处理）** |
+| `telemetry` | **是** | 已裁决不采集（无遥测/远端上报；用户要求删除开关，仅配置保真） |
+| `termsDomainWithSelf` | **是** | 无对应子系统（文章术语域名级过滤未实现，schema 仅配置保真） |
 | `visibleDelay` | 否 | 出厂死配置 |
 
 ## C. 导出函数定义了但其它源码零调用（实现了没接线）
 
-导出函数 508 个；生产零调用 **0** 个，仅测试引用 **27** 个。
+导出函数 550 个；生产零调用 **0** 个，仅测试引用 **29** 个。
 
 （无）
 
@@ -104,6 +97,7 @@
 | `isMouseHoverEnabled` | `src/content/mouse-hover/index.ts` | 9 |
 | `isSameLang` | `src/shared/lang.ts` | 9 |
 | `isSameOrigin` | `src/shared/url.ts` | 11 |
+| `isVisibleInViewport` | `src/content/page-warmup.ts` | 5 |
 | `joinBySeparator` | `src/shared/text.ts` | 6 |
 | `matchesLikePreSelectors` | `src/content/pre-newline.ts` | 6 |
 | `matchesNoTranslate` | `src/shared/text.ts` | 6 |
@@ -119,16 +113,17 @@
 | `setUiMessageOverride` | `src/ui/i18n.ts` | 6 |
 | `shouldTranslate` | `src/shared/text.ts` | 6 |
 | `splitBySeparator` | `src/shared/text.ts` | 7 |
+| `unlockedElementCount` | `src/content/mixed-mode.ts` | 4 |
 
 ## D. CONSUMED_RULE_FIELDS
 
-站点规则可覆盖字段白名单 **54** 个。
+站点规则可覆盖字段白名单 **56** 个。
 
 ## E. 排除白名单分母审计
 
 排除词 **60** 个，分属 **10** 组依据；
-未过滤候选 46 个，白名单遮住 **21** 个，
-过滤后候选 25 个。每个排除词都有登记依据，无依据即门禁报错。
+未过滤候选 40 个，白名单遮住 **22** 个，
+过滤后候选 18 个。每个排除词都有登记依据，无依据即门禁报错。
 
 | 依据 | 排除词数 |
 |---|---|

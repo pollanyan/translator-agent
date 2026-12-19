@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 判断「原版 locale 里的某条文案，v1.35.4 代码里到底用不用」。
+ * 判断「原版 locale 里的某条文案，原版代码里到底用不用」。
  *
  * 为什么需要：`locales/zh-CN.json` 有 **3061** 键，其中约 **23%** 是历史版本
  * 删功能后留下的**死文案**。只查 locale 会得出「原版有这个功能」的错误结论
@@ -22,7 +22,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const origDir = join(root, 'recovery-v1.35.4-unpack', 'original-1354')
+const origDir = join(root, 'recovery-v1.36.5-unpack', 'original-1365')
 
 let code = ''
 for (const f of readdirSync(origDir)) {

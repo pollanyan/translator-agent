@@ -3,11 +3,11 @@
  *
  * 生成命令：`node scripts/gen-languages-data.mjs`
  *
- * 数据源（原版 v1.35.4）：
- * - 语言码表 `Jr`：`recovery-v1.35.4-unpack/wakaru-unpack/content_main/Yi.js`
- *   （与 `options/lo.js` 的 `pi` 逐项一致）
- * - 语言名：`options/lo.js` 的 `JY`（原生）/ `x4`（英文）/ `S4`（简体中文）
- *   / `C4`（繁体中文）/ `w4`（日文）/ `M4`（韩文）
+ * 数据源（原版 v1.36.5）：
+ * - 语言码表 `bi`：`recovery-v1.36.5-unpack/original-1365/content_main.js`
+ *   （与 `options_v2.js` 的 `qi` 逐项一致）
+ * - 语言名（同文件）：`nx`（英文）/ `Hge`（原生）/ `rx`（简体中文）
+ *   / `ix`（繁体中文）/ `ox`（日文）/ `ax`（韩文）
  *
  * 标签合成规则复刻原版 `Ht()`（`options/nn.js:28-58`）与 popup 的同名副本
  * `Xi()`（`popup/popup.js:55335`）：界面语言命中 6 种本地化时用该语言的名称，
@@ -17,21 +17,21 @@
 export interface LanguageNameEntry {
   /** 语言码（如 `zh-CN`）。 */
   code: string
-  /** 原生名（`Xj`）。 */
+  /** 原生名（`Hge`）。 */
   native: string
-  /** 英文名（`v1`）。 */
+  /** 英文名（`nx`）。 */
   en: string
-  /** 简体中文名（`T1`）。 */
+  /** 简体中文名（`rx`）。 */
   zhCN: string
-  /** 繁体中文名（`x1`，`zh-TW` 与 `zh-HK` 共用）。 */
+  /** 繁体中文名（`ix`，`zh-TW` 与 `zh-HK` 共用）。 */
   zhTW: string
-  /** 日文名（`S1`）。 */
+  /** 日文名（`ox`）。 */
   ja: string
-  /** 韩文名（`C1`）。 */
+  /** 韩文名（`ax`）。 */
   ko: string
 }
 
-/** 原版标准语言码表（`ni`，含 `auto`）。 */
+/** 原版标准语言码表（`bi`，含 `auto`）。 */
 export const LANGUAGE_NAME_DATA: readonly LanguageNameEntry[] = Object.freeze([
   { code: "auto", native: "Auto Detect", en: "Auto Detect", zhCN: "自动检测", zhTW: "自動檢測", ja: "自動検出", ko: "자동 감지" },
   { code: "zh-CN", native: "简体中文", en: "Simplified Chinese", zhCN: "简体中文", zhTW: "簡體中文", ja: "中国語 (簡体字)", ko: "중국어(간체)" },

@@ -22,7 +22,7 @@
  *   （`popup.css:2267-2303`：1px `#f53f3f` 边 + 圆角 12 + `--error-bg` 底）。
  *   位置在**主按钮行之后、功能按钮组之前**（用户截图 2/3）。
  * - 文案 `noPermissionForThisPage` = 「暂无权限翻译当前页面（可能的原因是：新标签页或浏览器特权页面等）」
- *   （`original-1354/locales/zh-CN.json`）。
+ *   （`original-1365/locales/zh-CN.json`）。
  *
  * ⚠️ popup 的判定只在 init 时跑一次 ⇒ 每个 URL 必须独立文件。
  */
@@ -76,12 +76,12 @@ after(() => {
 const byId = (id: string) => document.getElementById(id) as HTMLElement
 
 describe('打开 popup 即判定（restricted-page）', () => {
-  it('**未点翻译**就显示「暂无权限翻译当前页面」错误卡片', () => {
+  it('**未点翻译**就显示「此页面为浏览器内置页面」错误卡片', () => {
     // 关键：这里没有任何 click，全靠 init 里的 applyPageGate()。
     const card = byId('page-error')
     assert.equal(card.hidden, false, '错误卡片应可见')
     assert.equal(card.className, 'error-message-container')
-    assert.match(byId('page-error-text').textContent ?? '', /暂无权限翻译当前页面/)
+    assert.match(byId('page-error-text').textContent ?? '', /此页面为浏览器内置页面/)
   })
 
   it('提示不再是底部橙色 #status.warn（原版是主按钮下方的红边卡片）', () => {

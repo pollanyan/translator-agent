@@ -85,6 +85,12 @@ before(async () => {
   dom = installDom('popup.html')
   await import('../../src/ui/popup/index.ts')
   await flush(8)
+  // `init()` 里的 `scheduleReloadPageCheck()` 会挂一个 300ms 的真实 setTimeout，
+  // 到点会额外发一次 `status:query`。高负载跑全量测试时它会延迟到「状态播报」
+  // 用例中途触发，把 `statusQueue` 提前消费 ⇒ 偶发断言失败（2026-12-19 check
+  // 实采）。这里先把该一次性定时器等过去并冲掉其异步链，保证队列只被用例驱动。
+  await new Promise<void>((resolve) => setTimeout(resolve, 350))
+  await flush(4)
 })
 
 /**

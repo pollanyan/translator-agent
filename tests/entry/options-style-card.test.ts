@@ -8,8 +8,8 @@
  *   ② `.settings-v2-webpage-style-preview`（大预览区）
  *   ③ `.settings-v2-webpage-style-actions`（底部横排按钮：
  *      颜色和字号 / 字体 / 更多译文样式›）
- * - CSS：`original-1354/styles/options-v2-webpage.css:138-270`
- *   + `original-1354/styles/options-v2.css:1563-1573`
+ * - CSS：`original-1365/styles/options-v2-webpage.css:138-270`
+ *   + `original-1365/styles/options-v2.css:1563-1573`
  *   （actions = `display:grid` + 三等分 + 高 45px）。
  * - 原版 modern 页**没有**「启用译文主题」开关
  *   （`grep -rn "启用译文主题|p-theme-enable" options_v2/entry.js` 零命中）

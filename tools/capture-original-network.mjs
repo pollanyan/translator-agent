@@ -31,7 +31,7 @@ import { resolveOriginalPluginDir } from './lib/original-plugin.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 /**
- * 原版插件路径：**只认当前基线 v1.35.4**（版本不符直接抛错）。
+ * 原版插件路径：**只认当前基线 v1.36.5**（版本不符直接抛错）。
  * 2026-12-11（F-353）：此前默认读家目录的 v1.34.4 副本 ⇒ 抓包结论可能
  * 来自旧版本；家目录副本已删除。
  */

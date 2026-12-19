@@ -560,8 +560,8 @@
     "zh": "插件未能连接当前页面，请刷新页面后重试"
   },
   "ui_3b1f8a07": {
-    "en": "This page cannot be translated (it may be a new tab or a privileged browser page)",
-    "zh": "暂无权限翻译当前页面（可能的原因是：新标签页或浏览器特权页面等）"
+    "en": "This is a built-in browser page. Translation is not currently supported.",
+    "zh": "此页面为浏览器内置页面，暂不支持翻译"
   },
   "ui_3b1f8a08": {
     "en": "The extension is not allowed to access local files on this browser",
@@ -2834,5 +2834,13 @@
   "ui_46cfa5e5": {
     "en": "No translation result was returned ($1 paragraphs)",
     "zh": "翻译未返回结果（$1 段）"
+  },
+  "ui_fb6b81db": {
+    "zh": "{site} 精翻",
+    "en": "{site} Premium Translation"
+  },
+  "ui_9a76fbf6": {
+    "zh": "已开启 {site} 精翻，锁定当前站点翻译服务设置",
+    "en": "{site} premium translation is enabled, locking the translation service settings for this site."
   }
 }

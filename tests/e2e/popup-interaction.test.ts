@@ -124,7 +124,9 @@ describeE2E('popup 交互（真浏览器）', () => {
         ['dual', 'translation'].includes(after),
         `切换后应是合法模式（dual|translation），实际 ${after}`,
       )
-      await popup.close()
+      // 单击模式切换按原版 `Qde()` 发完即关 popup（closePopupSoon，100ms）。
+      // 等到这里时 target 可能已被页面自己关闭，close() 抛 Target.closeTarget 属预期。
+      await popup.close().catch(() => {})
     } finally {
       await teardown(env)
     }

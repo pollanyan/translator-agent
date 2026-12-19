@@ -4,6 +4,12 @@
 > 属于黑盒试错，怀疑实现没有仔细参考原插件代码。本文档改为**先走读两边代码**，
 > 把差异列成清单、按原版代码修，采集对比只作为验证手段。
 
+> **状态口径（2026-12-19 核对）**：本文件 §3/§6/§8/§9 是 2026-11-07 ～ 2026-11-09 的历次走读工作记录。
+> 其中 `Ure()` / IMG / 标题 `¶` / M-010 两层 / `k9()` 等已落地，M-010 第三层与批次流水线等已按
+> `SPEC.md`「2026-11-10 功能欠账销账」及后续 `ALIGNMENT-ORIGINAL.md` 定案关闭或登记为架构差异
+> （见下方就地标注）。**现行实现状态一律以 SPEC / DESIGN / ALIGNMENT / HANDOFF 为准**；
+> 表格中保留的旧「未实现 / P0 派工中 / P1」等原文仅作历史追溯。
+
 ## 1. 为什么需要这份表 / 资料现状
 
 | 项 | 现状 |
@@ -66,10 +72,10 @@
 | `EN`/`floatBlockEffectParagraphs` @2240348、@2243405、@2246012 | 浮动且 ≥140×140 的元素后 4 段打 `hasFloatElement` | `scanner.ts` 计数器 + `Paragraph.hasFloatElement` | 🔧 **第二十一轮补齐**（10 条单测，含尺寸/关闭/零回归） |
 | `t1()` @2254868 内 `f=translationBlockStyle` + `hasFloatElement→display:inline` + `Pce(f,spacingScale)` | 块级译文样式串 | `renderParagraph` 组装 + `renderer.ts: buildBlockStyle` | 🔧 **第二十一轮接线**（此前 `buildBlockStyle` 定义了却无调用点；10 条单测覆盖 clamp 与 wrapper style 属性） |
 | `t1()` 内 `c = (词数≤blockMinWordCount && 长度≤blockMinTextCount && 行<2) || display含flex` | 译文 inline 形态 | `isInlineText` | ✅ 条件对齐（原版用 `split(" ")`/`split("\n")`，本项目用 `countWords`/`countLines`，语义等价待复核） |
-| `Pce()` @2251044 / `qGe()` / `k9()` @2250479 | spacingScale clamp[0.5,10]→CSS 变量、主题 key 选择 | `buildBlockStyle`/`clampSpacing`；主题 key 仅用 `rule.translationTheme` | ⚠️ 样式计算已接线；`k9()` 的段落语言/同语言主题分支**未实现**（出厂 `translationThemePatterns={}` ⇒ 默认零差异） |
+| `Pce()` @2251044 / `qGe()` / `k9()` @2250479 | spacingScale clamp[0.5,10]→CSS 变量、主题 key 选择 | `buildBlockStyle`/`clampSpacing`；主题 key 仅用 `rule.translationTheme` | ✅ 已实现（2026-12-05 起：`src/shared/lang-family.ts` + `resolveParagraphTheme()`，`tests/shared/lang-family.test.ts` 9 例；旧「未实现」结论作废，见 ALIGNMENT §k9 @7005 / @7034） |
 | `Mb()` @1356386 / `UNe()` @1356922 | 译文中文↔拉丁插空格 | `insertCjkSpacing` | ✅ 对齐（第十九轮改为传 `htmlForm`） |
-| `Bre()` @1658694 / `Hre()` @1660707 / `zre()` / `jre()` | 变量还原 / 标签还原 | `restoreRichVariables` / `restoreRichTags` | ⚠️ **旧结论「✅ 对齐」有误**：`Hre` 尾部两条引擎译文修复（`<一个 id`→`<a id`、`< a>`→`<a>`）此前缺失，第二十一轮补上（2 单测）；`Ure` 的 `tags[id].content` 嵌套递归还原**仍缺**（见 §6 P0，实现派工中） |
-| `Fre()` @1658889 / `Ure()` @1659214 | 请求体 HTML 占位化 | `buildRichHtml` / `buildRichText` | ⚠️ 主干对齐；`Ure` 把成对标签折叠成占位并保存 `content` 的机制未实现 ⇒「纯标签嵌套无文本」结构（空 `<code>`、图标链接）请求体形态不同（P0，实现派工中） |
+| `Bre()` @1658694 / `Hre()` @1660707 / `zre()` / `jre()` | 变量还原 / 标签还原 | `restoreRichVariables` / `restoreRichTags` | ✅ 已对齐（第二十一轮补上 `Hre` 尾部两条引擎译文修复 2 单测；第二十一轮后半段已实现 `Ure` 的 `tags[id].content` 嵌套递归还原，见 `tests/content/tag-content.test.ts`；旧「仍缺」结论作废） |
+| `Fre()` @1658889 / `Ure()` @1659214 | 请求体 HTML 占位化 | `buildRichHtml` / `buildRichText` | ✅ 已对齐（第二十一轮后半段实现 `Ure` 成对标签折叠为占位并保存 `content` + 递归还原；`tests/content/tag-content.test.ts`；旧「未实现」结论作废） |
 | `Ore()` @1657923 开头 `r`（ignoreRichSelectors） / `nFe()` @1661825 | 命中即整段退回纯文本形态 | `buildRichHtml` | 🔧 **第二十一轮补齐**（4 单测）；顺带发现 schema 里 `ignoreRichSelectors` 默认值被写成空数组，已改为原版 6 项 |
 | `Y$()` @1349397 | 按限额分批 | `splitItemsByLimits` | ✅ 对齐；分批**轮次**差异另见 M-010（`enableDeferredRender`） |
 | `Qm()`/`RL()`/`NL()`/`mc()` @1366xxx | 翻译中 loading 指示器 | `content/loading.ts` | ✅ 第十七轮补齐 |
@@ -146,15 +152,15 @@
 | ✅ | ~~`hasFloatElement` + `translationBlockStyle` 接线~~ | 第二十一轮已修（scanner 计数器 + renderParagraph 组装 + 10 单测） |
 | ✅ | ~~`Ore()` 的 `ignoreRichSelectors` / `nFe()` 回退~~ | 第二十一轮已修（4 单测）；并把 schema 里误写成空数组的默认值改为原版 6 项 |
 | ✅ | ~~`Ure()` 的 `tags[id].content` 嵌套标签折叠与 `Hre`/`zre` 递归还原~~ | **已实现**（第二十一轮后半段）：`RichTag.content/id`、Ure 第三段的成对标签折叠、`restoreById`/`restoreByRichTag` 递归还原均已接线，单测见 `tests/content/tag-content.test.ts`。⚠️ **纠正**：标题 `¶` 差异**不是**本机制造成（`<a class=headerlink>¶</a>` 有文本，不折叠），已拆为独立 P1 并于第二十二轮定案修复 |
-| P1 | `Hre()` 尾部两条引擎译文修复 | 第二十一轮已补（`<一个 id`→`<a id`、`< a>`→`<a>`，2 单测） |
+| ✅ | `Hre()` 尾部两条引擎译文修复 | 第二十一轮已补（`<一个 id`→`<a id`、`< a>`→`<a>`，2 单测） |
 | ✅ | ~~**标题 `¶` 丢失**~~（P1 页 6 个标题段） | **2026-11-08 第二十二轮已定案并修复**：根因不是引擎 / `Ure` content / DOMPurify / 站点规则，而是 `Ore()` 的**入参边界**。原版 `t1()` @2251236 里 `Ore(i, e, o, ...)` 传的是 `o = t.original || t`（**未上提**的原始节点数组）；「文本节点内容 == 父元素 textContent ⇒ 上提为父元素」`(h=b)` 只在随后构造 `g` 的循环内发生。本项目把上提后的 `flat` 同时喂给 `buildBlockHtml()` ⇒ 隐藏 `<a class=headerlink>`（`innerText=""`）的 `p(s)` 与 `l` 同源皆空 ⇒ 误判相等 ⇒ 发 `<a>¶</a>` 编号成 `<c1>¶</c1>`。修复：`buildRichHtml` 另取 `originalNodes = parts.map(...)` 交给 `buildBlockHtml`，`flat` 只供文本形态与 `Bre`。**真浏览器实测** `visibility:hidden` 的 `<a>` `innerText=""` / `textContent="¶"`；5 条回归测试（`tests/content/d021-headerlink.test.ts`）含「可见锚点仍编号」反例 |
 | P1 | 抓包工具 ours 侧 `--engine` 不生效 | 第二十一轮已修：写 storage 后必须 `chrome.runtime.reload()`，否则两侧引擎不同（Google `id=N` vs Bing `<cN>`）导致请求体不可比 |
 | ✅ | ~~IMG 宽高写入~~ | **2026-11-08 第二十二轮已修**：原版 `Np()` 的 filter（@2244108）用 `BC(j)`（缓存版 `getBoundingClientRect()` @1363246）把计算宽高 `setAttribute` 到 IMG（`g=isModifyImage`，`Si()` 不传 ⇒ 默认生效）。本项目 `scanner.ts` 新增 `ScanOptions.modifyImage` + 元素分支注入，6 条单测（`tests/content/modify-image.test.ts`）。⚠️ 先前「字面量只出现 2 次 ⇒ 不生效」的判断是错的（它被解构成 `g` 后确实使用），已更正 |
 | P2 | `countWords`/`countLines` 与原版 `split` 语义复核 | 影响边界文本的 inline 判定 |
 | P2 | `Ice()` / `E9()` / `Q3()` | 默认配置下不生效，站点规则覆盖时才需实现 |
 | ✅ | ~~M-010 `enableDeferredRender`~~ | **第二十七轮已实现**：走读更正 —— M-010 不是「视口延迟渲染」一件事，而是**两层**：① `YQe()` @2372538 `paragraphVisibleObserver`（段落入队，rootMargin 由 `yge()` 用 `visibleObserverScreens × innerHeight` 算 **px**）；② `W9()` @2311229（译文 wrapper / loading 先 `display:none`，由 `deferredRenderRootMargin` 的 35% 观察器恢复）。本项目此前两层都缺/错：`visibleRootMargin()` 写成百分比（IO 按 root **宽度**解析）、`W9` 完全没接。现分别落在 `viewport-margin.ts` 与 `deferred-render.ts` |
-| P1 | **M-010 第三层：`immediateTranslateCapacity` + `containerVisibleObserver`（2026-11-09 第三十二轮新登记，未实现）** | 原版 `ze.immediateTranslateCapacity = 1` @2364992；`$We(e,t)` @2337267 每解析一段减 `t.text.length`；`bO()` @2336840 在 `e.immediateTranslateCapacity > 0` 时立即 `t2()` 入队，否则 `observeParagraphs.push(h)` + `paragraphVisibleObserver.observe(s)`；`Np()` 的 `s(c)` @2314283 在容量 > 0 时递归 `Y9(...,"build-containers")`，否则只 `containerVisibleObserver`（`QQe()` @2372260）观察容器，进视口才 `Y9(...,"container-visible")` 遍历。⇒ **原版是「首段立即、其余容器/段落按视口增量遍历」**，本项目 `scanParagraphs()` 一次性遍历整个 translation root、无容量计数器、无容器观察器。已确认 `Qr()`/`cX`（`qd(!0)` 只在 `Uc()` 会话还原时置真）不是静态页尾部停译原因。⚠️ **未改实现**：第二十七轮落地前两层后真浏览器多译未改善，本层需先有「容器级增量遍历」的重构与 A/B 证据，避免无收益回归 |
-| P1 | **批次流水线 `a2()` / `Zi()` / `hO()` 未完整复刻（2026-11-09 第三十二轮走读新登记，未实现）** | 原版 `fO()` @2333290 调 `Zde = JWe() = Zi(fn, aO=300)`（`JWe` @2332471，300ms throttle）；真正 flush 的 `a2()` @2338141 有两条本项目没有的语义：① `autoIncreaseParagraphId==2 && queue.length==1 && !n` 时 **首段再延迟 `aO+10`=310ms** 才发（等更多段落入队）；② 按 `ctx.bodyNode?.contains(commonAncestorContainer)` 把队列拆成 **article / nonArticle 两组，分别调一次 `o2()`**（`inArticleContext` true/false）。`o2()` @2339393 → `Cr()` @1880679 才发请求。本项目 `scheduleFlush()` 只复刻了 `XWe` 的普通分支（250ms×6 段 / 1500ms 上限），`flush()` 一轮 `translateRound()` 后由 background `splitItemsByLimits` 切批，**没有** 310ms 首段延迟、没有 article/nonArticle 双 `o2()`、没有 `hO()` 的 `firstVisibleParagraphBatchPending` 首批直通。**实测取证 + 纠错**：`results/network/{original,ours}-bing-offline.json` 中原版 probe→首批 **284ms**、发 **20/6/10**；我方 **257ms**、发 **26/1/8**；两侧都是 3 批且批 1 都贴 1800 字符上限（1775 / 1778）。⚠️ 逐条打印 36 段后**证伪**「分批差异由 `a2()` 的 article/nonArticle 拆分造成」：原版批 3 的 10 段全在 `<main>` 内，`<footer>` 的 Copyright/Privacy 却在批 2 ⇒ 该页 `bodyNode` 分组退化为单组。真实差异是**段落入队顺序** —— 原版由 `YQe()`/`QQe()` 视口观察器回调时机增量入队（顺序被打乱），本项目 `scanParagraphs()` 一次性全量扫描且 `flush()` 里 `round.sort((a,b)=>a.id-b.id)` 强制 DOM 顺序 ⇒ 与 **M-010 第三层**、P4 多译「原版侧入队竞态」同族。**接线顺序：先做容器级增量遍历/入队顺序，再评估 `a2()` 310ms / 双 `o2()` / `Zi` throttle**；都要 A/B，不许只凭分批对齐写达标 |
+| 已关闭（原 P1） | **M-010 第三层：`immediateTranslateCapacity` + `containerVisibleObserver`（2026-11-09 第三十二轮新登记，未实现）** | **现状（2026-11-10 SPEC 功能欠账销账）：已定案关闭、不再作为待办 —— 两层视口机制已实现，可观察行为由 32/32 一致性矩阵覆盖；容器级增量遍历重构不作独立实现，登记为架构差异。以下为 2026-11-09 历史走读记录：** 原版 `ze.immediateTranslateCapacity = 1` @2364992；`$We(e,t)` @2337267 每解析一段减 `t.text.length`；`bO()` @2336840 在 `e.immediateTranslateCapacity > 0` 时立即 `t2()` 入队，否则 `observeParagraphs.push(h)` + `paragraphVisibleObserver.observe(s)`；`Np()` 的 `s(c)` @2314283 在容量 > 0 时递归 `Y9(...,"build-containers")`，否则只 `containerVisibleObserver`（`QQe()` @2372260）观察容器，进视口才 `Y9(...,"container-visible")` 遍历。⇒ **原版是「首段立即、其余容器/段落按视口增量遍历」**，本项目 `scanParagraphs()` 一次性遍历整个 translation root、无容量计数器、无容器观察器。已确认 `Qr()`/`cX`（`qd(!0)` 只在 `Uc()` 会话还原时置真）不是静态页尾部停译原因。⚠️ **未改实现**：第二十七轮落地前两层后真浏览器多译未改善，本层需先有「容器级增量遍历」的重构与 A/B 证据，避免无收益回归 |
+| 已关闭（原 P1） | **批次流水线 `a2()` / `Zi()` / `hO()` 未完整复刻（2026-11-09 第三十二轮走读新登记，未实现）** | **现状（2026-11-10 SPEC 功能欠账销账）：已定案关闭、不再作为待办 —— 批次流水线核心分批已复刻，矩阵 32/32 达标；310ms 首段延迟 / article 双组 / 容器增量入队登记为架构差异。以下为 2026-11-09 历史走读记录：** 原版 `fO()` @2333290 调 `Zde = JWe() = Zi(fn, aO=300)`（`JWe` @2332471，300ms throttle）；真正 flush 的 `a2()` @2338141 有两条本项目没有的语义：① `autoIncreaseParagraphId==2 && queue.length==1 && !n` 时 **首段再延迟 `aO+10`=310ms** 才发（等更多段落入队）；② 按 `ctx.bodyNode?.contains(commonAncestorContainer)` 把队列拆成 **article / nonArticle 两组，分别调一次 `o2()`**（`inArticleContext` true/false）。`o2()` @2339393 → `Cr()` @1880679 才发请求。本项目 `scheduleFlush()` 只复刻了 `XWe` 的普通分支（250ms×6 段 / 1500ms 上限），`flush()` 一轮 `translateRound()` 后由 background `splitItemsByLimits` 切批，**没有** 310ms 首段延迟、没有 article/nonArticle 双 `o2()`、没有 `hO()` 的 `firstVisibleParagraphBatchPending` 首批直通。**实测取证 + 纠错**：`results/network/{original,ours}-bing-offline.json` 中原版 probe→首批 **284ms**、发 **20/6/10**；我方 **257ms**、发 **26/1/8**；两侧都是 3 批且批 1 都贴 1800 字符上限（1775 / 1778）。⚠️ 逐条打印 36 段后**证伪**「分批差异由 `a2()` 的 article/nonArticle 拆分造成」：原版批 3 的 10 段全在 `<main>` 内，`<footer>` 的 Copyright/Privacy 却在批 2 ⇒ 该页 `bodyNode` 分组退化为单组。真实差异是**段落入队顺序** —— 原版由 `YQe()`/`QQe()` 视口观察器回调时机增量入队（顺序被打乱），本项目 `scanParagraphs()` 一次性全量扫描且 `flush()` 里 `round.sort((a,b)=>a.id-b.id)` 强制 DOM 顺序 ⇒ 与 **M-010 第三层**、P4 多译「原版侧入队竞态」同族。**接线顺序：先做容器级增量遍历/入队顺序，再评估 `a2()` 310ms / 双 `o2()` / `Zi` throttle**；都要 A/B，不许只凭分批对齐写达标 |
 | — | **排除（原版默认配置下无此行为，勿再补实现）** | `XWe()` @2332627 的「术语模式 12 段 / 200ms 静默窗」分支由 `pO(e)=mp(e.ctx)=Ec(e).effective` 控制；`Ec()` @1778181 的 `effective` 要求 `available && e.isPro===true && userEnabled && urlMatched && !visitDisabled`，默认未登录 ⇒ **恒 false**，本矩阵走 `F9=250 / lO=6 / sO=1500` 普通分支。同理 `o2()` 的 `articleTerminologySession` / `VWe` / `FWe` 高亮链、`aQe()` 的 AI 批处理策略在默认配置下不生效。**本项目只实现普通分支是对的**，不得为了「看起来更全」去补会员分支。其余常量：`aO=300`、`F9=250`、`lO=6`、`uO=12`、`V9=200`、`sO=1500`、`_v=500000`（`longHtmlTextLength`）；`joe()` @1798683 的 `>=1e4` / `==0` 两分支不可达，`viewport-margin.ts` 已逐字保留 |
 
 ## 7. 站点规则字段覆盖对账（第二十轮 · 规则数随基线变化）
@@ -163,8 +169,8 @@
 > （`recovery-v1.36.5-unpack/original-1365/default_config.json`）；旧基线快照 808 条、
 > v1.34.4 801 条均为历史值。下文的**字段级结论**（77 个未消费键 / 24 个白名单缺键 /
 > 7 个已消费键）来自 v1.34.4 的对账；规则数变化不改变**字段级**白名单
-> （`CONSUMED_RULE_FIELDS`）与消费字段集合，v1.36.5 新增字段（含 `mixedMode.add`、
-> `restoreFloatBallOnRemoval`）同样落在未消费侧 ⇒ 结论仍成立。
+> （`CONSUMED_RULE_FIELDS`）与消费字段集合，v1.36.5 新增的 `mixedMode` / `siteParagraphCacheFallback` 已随 D-237 纳入消费；
+> `restoreFloatBallOnRemoval` 等其余新增字段仍落在未消费侧 ⇒ 其余结论仍成立。
 > §4.4 / §4.5 引用的「801 条规则」同理，指的是**当时那批规则**。
 
 用脚本把 `original-default-config.json` 的 `rules` 里出现的所有键（137 个，
@@ -172,7 +178,7 @@
 `generalRuleSchema.parse({})` 逐一比对：
 
 - **77 个键既不在消费清单也不在 schema**：绝大多数是 SPEC §3.2 明确排除的
-  子系统（`subtitleRule` 201、`imageRule` 163、`mixedMode`、`aiWriting`、
+  子系统（`subtitleRule` 201、`imageRule` 163、`aiWriting`、
   `selectionTranslation`、`pdfUrlExtractRule` 等）——**不应实现**；
   少数属于主链路但默认不生效（`skipTrailTextRegex` 3 条站点规则、
   `containerMinTextCount` 3、`buildContainerSelectors` 10、`forceFormatPre` 10、

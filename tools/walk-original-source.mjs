@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 原版 `content_main.js`（v1.34.4，4 MB 打包产物）的**函数级走读工具**。
+ * 原版 `content_main.js`（当前基线 v1.36.5，约 5 MB 打包产物）的**函数级走读工具**。
  *
  * 背景（2026-11-07 用户指出）：本项目此前主要靠零散 grep 打包文件片段，
  * 没有系统走读原版实现；`recovery-v1.34.4-unpack/deobfuscated/` 是 v1.33.3 副本
@@ -14,7 +14,7 @@
  *   node tools/walk-original-source.mjs --map                 # 生成分类地图到 docs/
  *   node tools/walk-original-source.mjs --stats               # 统计
  *
- * 环境变量：ORIGINAL_PLUGIN_PATH（默认：仓库内 recovery-v1.35.4-unpack/original-1354）
+ * 环境变量：ORIGINAL_PLUGIN_PATH（默认：仓库内 recovery-v1.36.5-unpack/original-1365）
  */
 
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
@@ -194,7 +194,7 @@ async function main() {
     await mkdir(outDir, { recursive: true })
     const header = [
       '/* eslint-disable */',
-      '// 由 tools/walk-original-source.mjs --export 从 v1.34.4 content_main.js 切分生成。',
+      '// 由 tools/walk-original-source.mjs --export 从 v1.36.5 content_main.js 切分生成。',
       '// 每段 = 一个原版函数，注释含字符偏移，可用 --fn=NAME 回查原文。',
       '// 变量名仍是打包短名；本副本用于「原版函数 ←→ 本项目实现」逐条对照。',
       '',
@@ -203,10 +203,10 @@ async function main() {
       `// ---- ${fn.name} @${fn.start} (${fn.length}B) params=(${fn.params}) ----\n` +
       `function ${fn.name}(${fn.params}) {${fn.body}}\n`
     const indexLines = [
-      '# v1.35.4 `content_main.js` 可读函数副本',
+      '# v1.36.5 `content_main.js` 可读函数副本',
       '',
       '> 生成：`node tools/walk-original-source.mjs --export`',
-      '> 来源：仓库 `recovery-v1.35.4-unpack/original-1354/content_main.js`（v1.35.4，' +
+      '> 来源：仓库 `recovery-v1.36.5-unpack/original-1365/content_main.js`（v1.36.5，' +
         `${source.length} 字符）`,
       '> ⚠️ 不是 wakaru ESM 解包（CLI 在本环境不可用），而是**函数级切分副本**：',
       '> 保留原版函数体与变量名，按语义分类组织，带偏移可回查。',
@@ -246,7 +246,7 @@ async function main() {
   }
   if (args.map) {
     const lines = [
-      '# 原版 content_main.js 函数走读地图（v1.34.4）',
+      '# 原版 content_main.js 函数走读地图（v1.36.5）',
       '',
       '> 由 `tools/walk-original-source.mjs --map` 从本机原插件打包产物生成。',
       '> 用途：把「原版函数 ←→ 本项目实现」逐条对照，避免零散 grep。',

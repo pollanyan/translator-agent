@@ -10,7 +10,7 @@
  * `TypeError: Cannot read properties of null (reading 'ownerDocument')`
  * ⇒ 控制台出现 `[content] 翻译失败`。
  *
- * 原版逐字证据：`r4e()`（`recovery-v1.35.4-unpack/original-1354/content_main.js`
+ * 原版逐字证据：`r4e()`（`recovery-v1.36.5-unpack/original-1365/content_main.js`
  * @2581555）第一句就是 `if (rm(!1), !document.body) return;`
  * ⇒ 没有 body 就没有可译内容，直接返回。
  */

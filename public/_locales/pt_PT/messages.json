@@ -617,8 +617,8 @@
     "description": "插件未能连接当前页面，请刷新页面后重试"
   },
   "ui_3b1f8a07": {
-    "message": "This page cannot be translated (it may be a new tab or a privileged browser page)",
-    "description": "暂无权限翻译当前页面（可能的原因是：新标签页或浏览器特权页面等）"
+    "message": "This is a built-in browser page. Translation is not currently supported.",
+    "description": "此页面为浏览器内置页面，暂不支持翻译"
   },
   "ui_3b1f8a08": {
     "message": "The extension is not allowed to access local files on this browser",
@@ -2891,5 +2891,13 @@
   "ui_46cfa5e5": {
     "message": "No translation result was returned ({1} paragraphs)",
     "description": "翻译未返回结果（$1 段）"
+  },
+  "ui_fb6b81db": {
+    "message": "{site} Premium Translation",
+    "description": "{site} 精翻"
+  },
+  "ui_9a76fbf6": {
+    "message": "{site} premium translation is enabled, locking the translation service settings for this site.",
+    "description": "已开启 {site} 精翻，锁定当前站点翻译服务设置"
   }
 }

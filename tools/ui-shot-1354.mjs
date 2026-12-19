@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const EDGE = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
-const ORIG = resolve('recovery-v1.35.4-unpack/original-1354')
+const ORIG = resolve('recovery-v1.36.5-unpack/original-1365')
 const OURS = resolve('dist')
 const OUT = '/tmp/ui-1354'
 mkdirSync(OUT, { recursive: true })

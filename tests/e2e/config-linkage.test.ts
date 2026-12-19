@@ -184,6 +184,12 @@ describeE2E('配置联动（Option ⇄ Popup / 场景服务双入口）', () => 
         await waitConfig(env, `cfg.mouseHoverTranslationService === 'google'`),
         '场景卡选择悬停服务应写入配置',
       )
+      // 存储变化 → options 页面异步刷新（`scheduleOptionsConfigRefresh`）；等联动值落地再断言。
+      await options.waitForFunction(
+        () =>
+          (document.getElementById('mh-service') as HTMLSelectElement | null)?.value === 'google',
+        { timeout: 10_000, polling: 50 },
+      )
       assert.equal(
         await options.$eval('#mh-service', (el) => (el as HTMLSelectElement).value),
         'google',
@@ -191,6 +197,11 @@ describeE2E('配置联动（Option ⇄ Popup / 场景服务双入口）', () => 
       )
 
       await activateSection(options, 'mouse_hover')
+      await options.waitForFunction(
+        () =>
+          (document.getElementById('mh-service') as HTMLSelectElement | null)?.value === 'google',
+        { timeout: 10_000, polling: 50 },
+      )
       assert.equal(
         await options.$eval('#mh-service', (el) => (el as HTMLSelectElement).value),
         'google',
@@ -202,6 +213,14 @@ describeE2E('配置联动（Option ⇄ Popup / 场景服务双入口）', () => 
         '鼠标悬停页改服务应写回同一配置字段',
       )
       await activateSection(options, 'services')
+      await options.waitForFunction(
+        (sel) => {
+          const el = document.querySelector(sel) as HTMLSelectElement | null
+          return el?.value === 'bing'
+        },
+        { timeout: 10_000, polling: 50 },
+        sceneHover,
+      )
       assert.equal(
         await options.$eval(sceneHover, (el) => (el as HTMLSelectElement).value),
         'bing',

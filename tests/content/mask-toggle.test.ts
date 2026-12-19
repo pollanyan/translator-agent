@@ -9,7 +9,7 @@
  * 四种组合（配置主题 × 当前根属性值），每一种的写入值都不同。
  * 抄错任一条 = 「按了蒙层没反应」或「按一次关两次」。
  *
- * 证据：`recovery-v1.35.4-unpack/original-1354/content_main.js` @4539567。
+ * 证据：`recovery-v1.36.5-unpack/original-1365/content_main.js` @4539567。
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

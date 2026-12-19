@@ -1,7 +1,9 @@
-# B 段「真缺口」7 个的逐条定性（2026-12-05）
+# B 段「原版也读取但本项目零消费」字段定性（v1.36.5 基线 · 2026-12-19 更新）
 
-> 背景：`verify:parity` B 段 = 「schema 声明、本项目源码零消费」。经 F-177 修正
-> `originalReads()` 口径后，「原版也读取」的从 9 降到 7。本文逐条定性。
+> 背景：`verify:parity` B 段 = 「schema 声明、本项目源码零消费」。
+> 2026-12-19 起扫描基线切到 v1.36.5 `content_main.js`；所有历史 7 项已裁决，
+> 3 项新字段（`isEnableGuideTips` / `telemetry` / `termsDomainWithSelf`）也已逐条裁决，
+> 报告「真缺口（待处理）」= **0**。下面保留历史取证记录并标注当前处理状态。
 
 ## 判定方法
 
@@ -18,8 +20,8 @@
 - **消费点**：`sb(e, t, toastErrorMinTimes, r)` —— 错误弹窗的**频控阈值**
 - **出厂值**：`generalRule.toastErrorMinTimes = 20`
 - **语义**：连续失败攒到第 20 次才弹一次窗（`immediateShow` 或批量末条除外）
-- **判定**：**真实缺口** —— 依赖 toast/弹窗子系统，已在 `TOAST-PLAN.md` 方案中，
-  等用户批复后实施
+- **判定**：**已实现**（v0.0.474/475：`toastErrorMinTimes` 驱动内联错误/弹窗频控，
+  见 `src/content/index.ts` 与 `tests/e2e/toast.test.ts` 6/6）
 
 ### 2. `aiTranslatedCheck`（读取 1 次）
 
@@ -100,29 +102,38 @@
 ### 7. `waitForSelectorsTimeout`（读取 1 次）
 
 - **消费点**：`if (e.rule?.waitForSelectors?.length) await qvt(e.rule.waitForSelectors, e.rule.waitForSelectorsTimeout)`
-- **实测**：`waitForSelectorsTimeout` **在 schema 里**（`user-settings.ts:513`，
-  出厂 3000），但 `waitForSelectors` **本体不存在**（`grep` 全仓零命中）
-  ⇒ 这是个**孤立的配置项**：有超时参数，没有要用它的选择器列表。
-- **判定**：原版机制 = 「等某个选择器出现再开始翻译」（站点适配）。
-  本项目未实现该机制 ⇒ 超时参数成了死配置。登记为 D-* 未对齐项，
-  若要补需先加 `waitForSelectors` 字段 + 等待逻辑。
+- **现状**：`waitForSelectorsTimeout` 与 `waitForSelectors` 均已实现并接入内容脚本等待逻辑
+  （D-177，v0.0.375 起；早期仅 schema 的“孤立配置项”状态已关闭）。
+- **判定**：**已实现**（D-177）—— 关闭。
 
 ## 汇总
 
 | 字段 | 判定 | 处理 |
 |---|---|---|
-| `toastErrorMinTimes` | **真实缺口** | TOAST-PLAN 第 3 步，待批复 |
+| `toastErrorMinTimes` | **已实现** | 错误频控 E2E 6/6 |
 | `longHtmlTextLength` | **架构差异**（无提交队列 ⇒ 无落点） | 登记 D-* |
-| `waitForSelectorsTimeout` | 未对齐机制 | 登记 D-* 差异 |
+| `waitForSelectorsTimeout` | **已实现**（D-177） | 关闭 |
 | `aiTranslatedCheck` | 不可复刻（渠道） | 关闭 |
 | `runtimePressureToast` | 零行为（出厂关闭） | 关闭 |
 | `enableServerDetectLanguage` | 依赖后端 | 关闭 |
-| `settingsPageVariant` | 只有 modern 版 | 关闭 |
+| `settingsPageVariant` | 只有 modern 版（v1.36.5 出厂 modern，已对齐） | 关闭 |
 
-⇒ **真正待做的只有 1 个**：`toastErrorMinTimes`（摊销在 toast 子系统里，方案已出）。
+## 补充：v1.36.5 零消费字段的三项裁决
 
-其余 6 个全部有明确归属：1 个架构差异（`longHtmlTextLength`）、
-1 个未实现机制（`waitForSelectors` 选择器等待）、4 个不可复刻/零行为。
+| 字段 | 判定 | 依据 |
+|---|---|---|
+| `isEnableGuideTips` | **已裁决移除** | 仅视频字幕引导使用；用户 2026-12-18 要求删除开关，字幕子系统排除 |
+| `telemetry` | **已裁决不采集** | 本项目无遥测/远端上报，开关已按用户要求删除；schema 字段仅配置保真 |
+| `termsDomainWithSelf` | **无对应子系统** | 文章术语域名级过滤未实现，无对应消费路径；schema 仅配置保真 |
+
+## 最终汇总（v1.36.5 基线）
+
+`verify:parity` B 段原版也读取但零消费字段共 23 个，其中「真缺口（待处理）」**0 个**：
+7 个历史项均已实现/关闭/登记差异（`toastErrorMinTimes`、`waitForSelectors` 均已实现），
+3 个零消费字段均已裁决，其余 13 个为出厂死配置或已登记豁免项。
+
+**无待办项**：此前「待做 1 个 `toastErrorMinTimes` / 未实现 `waitForSelectors`」的旧结论已随
+D-177 与错误频控 E2E 收口，不再是遗留问题。
 
 ### 8. `isEnableGuideTips`（补充定性 · 2026-12-16）
 

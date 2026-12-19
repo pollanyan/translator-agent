@@ -28,13 +28,18 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const strict = process.argv.includes('--strict')
 /**
  * ⚠️ 2026-12-05（F-178）：A 段原来读 `~/translator-agent-original-plugin/content_main.js`
- * —— 那是 **v1.34.4 历史基线**，而 B 段读 v1.35.4 的 `content_main/*.js`。
+ * —— 那是 **v1.34.4 历史基线**，而 B 段读旧基线。
  * 同一份报告混用两个版本 ⇒ A / B 结论不可比，且 v1.34.4 已归档、
  * 换机后该路径不存在会直接 `readFile` 抛错。
  *
- * 现在统一为 **当前基线 v1.35.4**（与 B 段同源）。
+ * 现在统一为 **当前基线 v1.36.5**（与 B 段同源：`recovery-v1.36.5-unpack/original-1365/content_main.js`）。
  */
-const ORIGINAL_CONTENT_DIR = join(root, 'recovery-v1.35.4-unpack', 'wakaru-unpack', 'content_main')
+const ORIGINAL_CONTENT_FILE = join(
+  root,
+  'recovery-v1.36.5-unpack',
+  'original-1365',
+  'content_main.js',
+)
 
 /** 递归收集 .ts 源码（不含测试）。 */
 async function collect(dir, out = []) {
@@ -89,14 +94,7 @@ function countIdentifier(text, word) {
 // `\b(?:filterRule|rule|generalRule|config)\.` 的 `config\.` 分支覆盖。
 //
 // 现口径：只用带配置对象前缀的形式。
-const originalFiles = await readdir(ORIGINAL_CONTENT_DIR)
-const bundle = (
-  await Promise.all(
-    originalFiles
-      .filter((f) => f.endsWith('.js'))
-      .map((f) => readFile(join(ORIGINAL_CONTENT_DIR, f), 'utf8')),
-  )
-).join('\n')
+const bundle = await readFile(ORIGINAL_CONTENT_FILE, 'utf8')
 const fieldReads = new Map()
 for (const re of [/\b(?:filterRule|rule|generalRule|config)\.([A-Za-z_$][A-Za-z0-9_$]*)/g]) {
   let m
@@ -274,13 +272,7 @@ const deadConfig = [...declared].filter((k) => countIdentifier(nonSchemaSrc, k) 
  * 门禁照样全绿。这正是 CLAUDE.md 明令禁止的「静默降级会产出没有证据的结论」。
  * 现在目录缺失**直接抛错**并打印恢复路径（与 build / verify:config 口径一致）。
  */
-const originalSourceText = (
-  await Promise.all(
-    (await readdir(ORIGINAL_CONTENT_DIR))
-      .filter((f) => f.endsWith('.js'))
-      .map((f) => readFile(join(ORIGINAL_CONTENT_DIR, f), 'utf8')),
-  )
-).join('\n')
+const originalSourceText = await readFile(ORIGINAL_CONTENT_FILE, 'utf8')
 
 /** 字段在原版 content 侧是否被读取（标识符边界匹配）。 */
 /**
@@ -329,6 +321,9 @@ const TRIAGED_VERDICTS = new Map([
   ['enableServerDetectLanguage', '依赖后端（服务端语言检测）'],
   ['settingsPageVariant', '只有 modern 版（本项目无 floating 布局）'],
   ['waitForSelectorsTimeout', '已实现（D-177，v0.0.375 起接 `waitForSelectors`）'],
+  ['isEnableGuideTips', '已裁决移除（视频字幕引导；用户要求删除开关，无字幕子系统）'],
+  ['telemetry', '已裁决不采集（无遥测/远端上报；用户要求删除开关，仅配置保真）'],
+  ['termsDomainWithSelf', '无对应子系统（文章术语域名级过滤未实现，schema 仅配置保真）'],
 ])
 
 const trueGaps = deadConfig.filter(
@@ -486,15 +481,30 @@ const lines = [
   '',
 ]
 const reportDir = join(root, 'docs', 'process', 'reports')
+const reportPath = join(reportDir, 'PARITY-WIRING-REPORT.md')
 await mkdir(reportDir, { recursive: true })
-await writeFile(join(reportDir, 'PARITY-WIRING-REPORT.md'), lines.join('\n') + '\n', 'utf8')
+const stampRe = /(> 生成：`node scripts\/verify-code-parity\.mjs` · )[^\n]+/
+const nextReport = lines.join('\n') + '\n'
+let prevReport = ''
+try {
+  prevReport = await readFile(reportPath, 'utf8')
+} catch {
+  // 初次生成没有旧报告
+}
+// 内容未变（仅时间戳不同）时不写盘，避免每次 `npm run check` 把 tracked 报告弄脏。
+if (
+  !prevReport ||
+  prevReport.replace(stampRe, '$1<TS>') !== nextReport.replace(stampRe, '$1<TS>')
+) {
+  await writeFile(reportPath, nextReport, 'utf8')
+}
 
 console.log(`[verify:parity] A 原版读取但本项目零出现: ${missingFields.length} 个候选`)
 console.log(
   // ⚠️ 2026-12-05（F-195）：旧提示串把「零消费」的**全部**字段跟在「真缺口」后面
   // （`deadConfig.slice(0,10)`），读者会以为列出的是真缺口 —— 实际 21 个里只有 7 个是。
   // 现在分开列：真缺口 / 死配置各占一行。
-  `[verify:parity] B 本项目零消费: ${deadConfig.length} 个（原版也读取的真缺口 ${trueGaps.length} 个，其余 ${deadConfig.length - trueGaps.length} 个是出厂死配置）`,
+  `[verify:parity] B 本项目零消费: ${deadConfig.length} 个（原版也读取的真缺口 ${trueGaps.length} 个；其余 ${deadConfig.length - trueGaps.length} 个为出厂死配置/已裁决/架构差异，判定见报告 B 段）`,
   trueGaps.length
     ? `[verify:parity] B 真缺口 → ${trueGaps.join(', ')}`
     : '[verify:parity] B 真缺口 → （无）',

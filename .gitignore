@@ -21,15 +21,14 @@ coverage/
 tests/comparison/results/
 
 # 逆向资产目录统一命名：recovery-<版本>-<功能>/
-#   当前工作区：recovery-v1.34.4-unpack/（wakaru 解包层 + 静态证据）
-#               recovery-v1.34.4-functions/（函数走读副本 + 出厂真值 + 运行态取证）
-#   历史基线 v1.34.3 / v1.33.3 已归档到 ~/translator-agent-recovery-archive/，不在工作区。
+#   现行基线工作区：recovery-v1.36.5-unpack/original-1365/（仅 default_config.json 入库，见下方 v1.36.5 段）
+#   历史基线：recovery-v1.34.4-*（已归档到 ~/translator-agent-recovery-archive/）、v1.35.4-*（旧基线归档）
 #
 # ⚠️ 发布边界（SPEC §A.5）：第三方解包 / 反混淆副本与取证数据**一律不入库、不作再分发**。
-#    下面两条通配规则先整体屏蔽，再用白名单仅放行「构建与门禁必需」的两个出厂配置真值：
-#      - original-default-config.json          → scripts/build.mjs 生成 801 条站点规则
-#      - original-default-config.content.json  → scripts/verify-config-parity.mjs 的比对真值
-#    这两个 JSON 是第三方事实数据，仅供构建/校验读取，不属 MIT 授权的代码资产；
+#    下面通配规则先整体屏蔽，再用白名单仅放行「构建与门禁必需」的现行 v1.36.5 出厂配置真值：
+#      - recovery-v1.36.5-unpack/original-1365/default_config.json → build / verify-config-parity 真值
+#    v1.35.4 的 original-1354/default_config.json 是历史白名单残留，现行构建/门禁不再读取。
+#    这些 JSON 是第三方事实数据，仅供构建/校验读取，不属 MIT 授权的代码资产；
 #    详见 docs/delivery/SPEC.md §A.5。新增任何取证文件都需显式加白名单，避免误传。
 recovery-v1.34.4-unpack/*
 recovery-v1.34.4-functions/*
@@ -42,20 +41,14 @@ recovery-v1.34.4-unpack/wakaru-unpack/
 recovery-v1.34.4-functions/deobfuscated/
 recovery-v1.34.4-functions/trigram/
 
-# v1.35.4 逆向资产（与 v1.34.4 同规：解包层与函数走读层一律不入库，只放行构建必需的真值）
+# v1.35.4 历史逆向资产（旧基线归档；现行门禁不再读取，仅保留旧白名单条目作历史追溯）
 recovery-v1.35.4-unpack/*
 recovery-v1.35.4-functions/*
 
-# ⚠️ 2026-12-06（F-272）：**白名单**。上面的 `*` 通配屏蔽了整个取证目录，
-#   但 SPEC §A.5（第 913 行）明确规定「出厂配置真值 JSON **随仓库分发**，
-#   因为它们是构建与门禁的必需输入」：
-#     - original-1354/default_config.json → scripts/build.mjs（808 条站点规则）
-#                                       → scripts/verify-config-parity.mjs（比对真值）
-#   此前**只有通配、没有白名单** ⇒ 干净 clone 后 `npm run build` 直接抛错：
-#     `[build] 缺少 … default_config.json`（构建脚本按设计不静默降级）。
-#
+# ⚠️ 历史白名单（2026-12-06 F-272）：v1.35.4 的 original-1354/default_config.json
+#   仅作旧基线追溯，现行构建/校验已改读 v1.36.5 白名单（下方）。
 #   用法：`!` 只对「紧邻的上一级被忽略目录」生效 ⇒ 必须先放行目录本身。
-#   该 JSON 是只读的第三方事实数据，仅供构建/校验读取（SPEC §A.5 已声明边界）。
+#   该 JSON 是只读的第三方事实数据，仅供历史/校验读取（SPEC §A.5 已声明边界）。
 !recovery-v1.35.4-unpack/
 recovery-v1.35.4-unpack/*
 !recovery-v1.35.4-unpack/original-1354/
@@ -63,7 +56,7 @@ recovery-v1.35.4-unpack/original-1354/*
 !recovery-v1.35.4-unpack/original-1354/default_config.json
 recovery-v1.35.4-functions/*
 
-# v1.36.5 基线：站点规则/出厂配置真值随仓库分发（同 v1.35.4 口径，仅放行构建/校验必需 JSON）。
+# v1.36.5 现行基线：站点规则/出厂配置真值随仓库分发（仅放行构建/校验必需 JSON）。
 recovery-v1.36.5-unpack/*
 !recovery-v1.36.5-unpack/
 recovery-v1.36.5-unpack/*

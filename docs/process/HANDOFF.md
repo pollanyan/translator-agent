@@ -3,9 +3,47 @@
 > 新会话先读本文件，再读 `docs/delivery/SPEC.md`（要求与验收）与 `docs/delivery/DESIGN.md`（具体规格）。
 > 本文件只讲：**现在到哪了、怎么验证、还差什么、下一步做什么**。
 
-> ## ⚑ 当前状态（2026-12-18 · 以本节为准，下面旧段落是历史记录）
+> ## ⚑ 当前状态（2026-12-19 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.475 · 2026-12-18）**：**遗留项收口（D-235）**
+> - **最新（v0.0.477 · 2026-12-19）**：**v1.36.5 剩余 4 个新特性全量实现（D-237）**
+>   （CHANGELOG 0.0.477、ALIGNMENT D-237、DESIGN §16.8）：
+>   1. **`mixedMode`**：按段仅译文（选择器 / 截断检测）+ 双语段落自动解锁行数截断
+>      （备份属性 + 引用计数还原），新增 `src/content/mixed-mode.ts` 与 6 条单测；
+>   2. **`accurateConfigs`**：站点精翻预设（AO3 出厂 enable:false），config:get / translate:with-service
+>      按 URL 解析覆盖服务与 AI 配置；popup 命中站点显示「{site} 精翻」开关并锁定服务下拉，
+>      改选服务自动解除；新增 zh/en 文案并同步 22 语言；
+>   3. **`siteParagraphCacheFallback`**：按站点 IndexedDB 回退层（过期/条目/字节/LRU/配额淘汰）
+>      + 主缓存查询/写入降级接线（协议 `paragraph-cache:query/set`），新增 10 条单测；
+>   4. **`enablePageTranslationWarmup`**：首屏叶段落快照预热（75ms + idle、失效重排、
+>      启动校验后优先入队），新增 4 条单测 + 5 条预设单测；
+>   5. `verify:config` 209 项已声明 + 31 显式 + 97 前缀豁免；`verify:parity` A 段 18 候选、
+>      B 真缺口 0、C 零调用 0；单测 **3219/3219**；`npm run check` 13 步、`npm run build` 通过；
+>      全量真浏览器 E2E **75/75** 通过；文档 DESIGN §16.8 / SPEC §3.1 / PARITY-A / README / INDEX 同步；
+>      并清理 README / DESIGN / INDEX / BASELINE-HISTORY / CODE-PARITY 中的过期计数与历史状态声明（以最新 SPEC/ALIGNMENT 为准）；
+>      版本 **0.0.477**；本轮未提交。
+>
+> - **上一轮（v0.0.476 · 2026-12-19）**：**v1.36.5 基线全面收口（D-236）**
+>   （CHANGELOG 0.0.476、ALIGNMENT D-236）：
+>   1. **配置字段基线统一 v1.36.5**：schema 3 项默认值对齐（`noTranslateRegexp` 货币金额正则、
+>      `defaultTranslationServicesOrder` qwen-max 顺序、`settingsPageVariant=modern`）；
+>      `verify-config-parity.mjs` 切到单文件真值 `recovery-v1.36.5-unpack/original-1365/default_config.json`，
+>      **191 项已声明比对 + 31 项显式豁免 + 100 项前缀豁免，未登记 0，全部通过**；
+>      `original-plugin.mjs` / `verify-code-parity.mjs` / `walk-original-source.mjs` 等活跃工具全部切到 v1.36.5，
+>      函数地图重建为 **8185** 个函数；`audit:text` 发现并修正 `noPermissionForThisPage` 文案到
+>      v1.36.5 原版「此页面为浏览器内置页面，暂不支持翻译」。
+>   2. **保真度定性收口**：A 段 22 候选（重写 `PARITY-A-TRIAGE.md`）、B 段 23 字段
+>      **真缺口 0**（`isEnableGuideTips`/`telemetry`/`termsDomainWithSelf` 已裁决写入 `TRIAGED_VERDICTS`）。
+>   3. **v1.36.5 行为对齐**：隐藏容器 `<select><option>` 不再翻译（原版 P1 option 63→21），
+>      移除 v1.35.4 的 F-024 放行；scanner 单测同步 3 条。
+>   4. **对比矩阵 v1.36.5 复证**：Chrome (CFT 131) + Edge 各 16 组快照，**32/32** 达标，报告见
+>      `COMPARISON-REPORT-SNAPSHOT.md` 的 `## 2026-12-18 · chrome/edge` 节；`verify-snapshot-structure.mjs`
+>      缺组/空结果改为 **exit 1**（此前只采 Chrome 8 组也假绿）。
+>   5. **全量真浏览器 E2E 75/75**（17 套件）：修复 popup 模式切换自关、user-acceptance 现行 UI 流程、
+>      config-ui 初始配置回填竞态（F-338）、config-linkage 切页/存储联动等待、AI 速率回读等待。
+>   6. 全量单测 **3195/3195**、`npm run build`、`npm run check` 13 步通过；版本 **0.0.476**；
+>      本轮未提交（待用户指示）。
+>
+> - **上一轮（v0.0.475 · 2026-12-18）**：**遗留项收口（D-235）**
 >   （CHANGELOG 0.0.475、ALIGNMENT D-235）：
 >   1. `config-ui.test.ts` 修复旧 `#general` 等选择器、抽屉动画点击、F-360 保存测速 mock、
 >      术语库 DOM 与删除确认框，`rule:match` 断言 **814**；`mouse-hover` / `toast` 旧存储键
@@ -683,7 +721,8 @@
 >   `ORIGINAL_PLUGIN_PATH`，采集器默认读家目录）⇒ 已用 **旧基线** 原版全量重采：
 >   **16 组全 ✅**（漏译 / 多译 / 落点三列），32 个结果文件同日同源、
 >   快照 HTML 未变。**达标证据以 `COMPARISON-REPORT-SNAPSHOT.md` 的
->   `## 2026-12-11 · chrome` 节为准**（取代 F-349 那轮）。
+>   `## 2026-12-11 · chrome` 节为准**（取代 F-349 那轮；该轮为历史证据，现行达标证据见
+>   文件顶部状态与报告 `## 2026-12-18 · chrome` / `## 2026-12-18 · edge` 节）。
 >
 > - **v0.0.430 · F-352**：**文档全面校准** —— 把全仓文档的过期声明
 >   按代码实测逐条改正，并给 `audit:doc-facts` 加了「**行号越界**」维度。

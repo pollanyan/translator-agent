@@ -39,13 +39,13 @@
 ⚠️ **全是脚本产物，不要手工编辑**；重跑会整份覆盖（对比矩阵按「每个浏览器只留最后一次」重写）。
 当前磁盘上是 **4 份**；表中 `COMPARISON-REPORT.md` 的旧远端口径数据已归档，下次跑 `--report` 会在此重建。
 
-| 文件                                                 | 生成命令                                                                  | 口径 / 用途                                                                                                                                                                                                                                                                                                                                                                                            |
-| ---------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md` | `npm run test:comparison -- --snapshot --browser=<edge\|chrome> --report` | ✅ **达标依据**：固定 DOM 快照口径，**Chrome 16/16 + Edge 16/16 = 32/32**（Chrome 最新证据 = `## 2026-12-11 · chrome` 节；Edge 沿用 2026-11-13）。F-033 修好后 P4-C3 ✅；Edge P4-C4 旧 ❌ 复核为原版侧 F-034 降级态（摘掉 32 个标题元素，违反 §8.1）造成的不可比样本，按既有口径重采后四维度全 0。旧「标题覆盖差异 / FONT wrapper 结构差异 / 重采不可消除」定案均作废；阈值/归一化/比较器未改（F-029） |
-| `docs/process/reports/COMPARISON-REPORT.md`          | `npm run test:comparison -- --browser=<edge\|chrome> --report`            | 常规**远端页面**口径，两侧 DOM 不对称（F-032/F-034），**不用于达标判定**；2026-11-09 及以前的旧数据已归档，运行后在此重建                                                                                                                                                                                                                                                                              |
-| `docs/process/reports/PARITY-WIRING-REPORT.md`       | `npm run verify:parity`（`npm run check` 自动跑）                         | 保真度诊断：字段零出现 / 死配置 / 未接线 / 白名单分母审计                                                                                                                                                                                                                                                                                                                                              |
-| `docs/process/reports/ORIGINAL-SOURCE-MAP.md`        | `node tools/walk-original-source.mjs --map`                               | v1.34.4 `content_main.js` 的 6929 函数分类地图（按字符偏移）                                                                                                                                                                                                                                                                                                                                           |
-| `docs/process/reports/PERFORMANCE-REPORT.md`         | `npm run test:performance`                                                | DESIGN §9 三项性能门槛实测（离线 mock，每项 3 次中位数）                                                                                                                                                                                                                                                                                                                                               |
+| 文件                                                 | 生成命令                                                                  | 口径 / 用途                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md` | `npm run test:comparison -- --snapshot --browser=<edge\|chrome> --report` | ✅ **达标依据**：固定 DOM 快照口径，**Chrome 16/16 + Edge 16/16 = 32/32**（2026-12-19 用 v1.36.5 原版全量复证，报告节为 `## 2026-12-18 · chrome` / `## 2026-12-18 · edge`）。F-033 修好后 P4-C3 ✅；Edge P4-C4 旧 ❌ 复核为原版侧 F-034 降级态（摘掉 32 个标题元素，违反 §8.1）造成的不可比样本，按既有口径重采后四维度全 0。旧「标题覆盖差异 / FONT wrapper 结构差异 / 重采不可消除」定案均作废；阈值/归一化/比较器未改（F-029） |
+| `docs/process/reports/COMPARISON-REPORT.md`          | `npm run test:comparison -- --browser=<edge\|chrome> --report`            | 常规**远端页面**口径，两侧 DOM 不对称（F-032/F-034），**不用于达标判定**；2026-11-09 及以前的旧数据已归档，运行后在此重建                                                                                                                                                                                                                                                                                                         |
+| `docs/process/reports/PARITY-WIRING-REPORT.md`       | `npm run verify:parity`（`npm run check` 自动跑）                         | 保真度诊断：字段零出现 / 死配置 / 未接线 / 白名单分母审计                                                                                                                                                                                                                                                                                                                                                                         |
+| `docs/process/reports/ORIGINAL-SOURCE-MAP.md`        | `node tools/walk-original-source.mjs --map`                               | v1.36.5 `content_main.js` 的 8185 函数分类地图（按字符偏移）                                                                                                                                                                                                                                                                                                                                                                      |
+| `docs/process/reports/PERFORMANCE-REPORT.md`         | `npm run test:performance`                                                | DESIGN §9 三项性能门槛实测（离线 mock，每项 3 次中位数）                                                                                                                                                                                                                                                                                                                                                                          |
 
 **判达标前先跑 `npm run verify:snapshot`**（`tools/verify-snapshot-structure.mjs`）：
 校验 16 组仅译文快照的「双侧可见块数一致」。原版 Edge 仅译文×Bing 会随机进入
@@ -97,7 +97,7 @@ F-034 降级态、把 32 个标题元素从 DOM 摘掉，此时两侧 DOM 不再
 **提交前门禁**：`npm run lint && npm run format:check && npm run check && npm run build`。
 
 **UI 文案资产（2026-11-13 建，2026-12-12 更新）**：`tools/i18n-source.json` 是 popup / options / 划词弹窗共
-**709 个文案键**（中 / 英两套 = 1418 条文案）的**唯一源**（新增 20 个划词自有键，原版映射见 `docs/process/i18n-key-mapping.json`），`scripts/sync-locales.mjs --write` 派生 22 份
+**711 个文案键**（中 / 英两套 = 1422 条文案）的**唯一源**（新增 20 个划词自有键，原版映射见 `docs/process/i18n-key-mapping.json`），`scripts/sync-locales.mjs --write` 派生 22 份
 `public/_locales/<locale>/messages.json`（zh 中文 / 其余英文），`npm run verify:i18n`
 （`--check`，已进 `check` 门禁）校验键集合、占位符一致性与代码引用无死键。
 **改文案先改 `tools/i18n-source.json`，不要直接改 `messages.json`**。原版 4.18 MB
@@ -163,37 +163,43 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 
 ### 6.2 逆向证据（**本机唯一副本，不可重建**）
 
-| 路径                               | 内容                                  | 丢了会怎样                                                  |
-| :--------------------------------- | :------------------------------------ | :---------------------------------------------------------- |
-| `recovery-*-unpack/original-*/`    | 旧基线完整安装副本（52M，含出厂配置） | **UI 取证 + 构建输入全部失效**；`历史临时解包目录` 重启即失 |
-| `recovery-*-unpack/wakaru-unpack/` | 旧基线解包 ESM 树（83M）              | 深度调用链取证、语言码表对照失效（门禁硬失败）              |
-| `recovery-*-functions/`            | content 侧出厂真值                    | 门禁「出厂默认值对账」失效（硬失败）                        |
-| `.cache/trigram-golden/`           | CLD 插桩 golden（可重跑探针重建）     | `language-detect` 的 519 条差分组自动 skip（不判红）        |
+| 路径                                                        | 内容                                                          | 丢了会怎样                                                                                        |
+| :---------------------------------------------------------- | :------------------------------------------------------------ | :------------------------------------------------------------------------------------------------ |
+| `recovery-v1.36.5-unpack/original-1365/`                    | **现行基线**完整安装副本（除 `default_config.json` 外不入库） | `verify:config` §5.2（语言码表/语言名）与 `verify:parity` 硬失败；UI/浏览器取证与部分取证测试失效 |
+| `recovery-v1.35.4-unpack/original-1354/` + `wakaru-unpack/` | 历史基线归档（仅 `default_config.json` 仍在库作历史对照）     | 当前构建/门禁不读取；仅影响旧基线取证追溯                                                         |
+| `recovery-*-functions/`                                     | 历史 content 侧取证归档（当前门禁不读取）                     | 仅影响历史证据追溯                                                                                |
+| `.cache/trigram-golden/`                                    | CLD 插桩 golden（可重跑探针重建）                             | `language-detect` 的 519 条差分组自动 skip（不判红）                                              |
 
 **v1.34.4 取证目录已全部归档**（2026-12-02）：`recovery-v1.34.4-unpack/`、
 `recovery-v1.34.4-functions/` 已移出工作区，备份于
 `~/translator-agent-recovery-archive/`（`recovery-v1.34.4-{unpack,functions}.tar.gz`，
 逐字节校验通过）。旧基线 v1.34.3 / v1.33.3 同样在该目录。
 
-### 6.3 入库白名单：仅 v1.36.5 站点规则真值
+### 6.3 入库白名单：仅 v1.36.5 出厂配置真值
 
 **`recovery-*/` 下除下述文件外均不入库**（`.gitignore` 白名单仅放行）：
 
-- `recovery-v1.36.5-unpack/original-1365/default_config.json`（814 条站点规则，573K，第三方公开配置事实数据，SPEC §A.5 例外）—— 保证 `git clone` 后 `npm run build` 可复现；
-- 其余 `recovery-*/` 文件（含旧基线与本地辅助 `default_config.content.json`）仍不入库。构建与门禁**优先读取白名单文件；旧基线文件仅作历史配置字段对账与追溯**：
+- `recovery-v1.36.5-unpack/original-1365/default_config.json`（814 条站点规则 + 全部出厂配置字段，573K，第三方公开配置事实数据，SPEC §A.5 例外）—— 保证 `git clone` 后 `npm run build` 可复现；
+- `recovery-v1.35.4-unpack/original-1354/default_config.json` 是历史白名单残留，仅作旧基线追溯，**现行构建/门禁不再读取**；
+- 其余 `recovery-*/` 文件（含完整解包、本地辅助 `default_config.content.json`）仍不入库。当前读取关系：
 
-| 读取点                                                      | 实际读的文件                                                |
-| :---------------------------------------------------------- | :---------------------------------------------------------- |
-| `scripts/build.mjs`（814 条站点规则）                       | `recovery-v1.36.5-unpack/original-1365/default_config.json` |
-| `scripts/verify-config-parity.mjs`（出厂配置 / 出厂默认值） | 同上 + 同目录 `default_config.content.json`                 |
-| `scripts/gen-languages-data.mjs`（语言码表 + 6 套语言名）   | `wakaru-unpack/content_main/Yi.js` + `options/lo.js`        |
-| `scripts/gen-ai-lang-overrides.mjs`（langOverrides）        | `历史副本/default_config.json`                              |
-| `scripts/verify-code-parity.mjs`（原版读取列）              | `wakaru-unpack/content_main/*.js`                           |
+| 读取点                                                     | 实际读的文件                                                                           |
+| :--------------------------------------------------------- | :------------------------------------------------------------------------------------- |
+| `scripts/build.mjs`（814 条站点规则）                      | `recovery-v1.36.5-unpack/original-1365/default_config.json`（随库分发）                |
+| `scripts/verify-config-parity.mjs`（配置字段/规则对账）    | 同上（`default_config.json` 单文件真值；不再读 `.content.json`）                       |
+| `scripts/verify-config-parity.mjs` §5.2（语言码表/语言名） | `recovery-v1.36.5-unpack/original-1365/content_main.js`（本机取证目录，不入库）        |
+| `scripts/gen-languages-data.mjs`（语言码表 + 6 套语言名）  | `recovery-v1.36.5-unpack/original-1365/content_main.js`（`bi` + `nx/Hge/rx/ix/ox/ax`） |
+| `scripts/gen-ai-lang-overrides.mjs`（langOverrides）       | `recovery-v1.36.5-unpack/original-1365/default_config.json`                            |
+| `scripts/verify-code-parity.mjs`（原版读取列）             | `recovery-v1.36.5-unpack/original-1365/content_main.js`                                |
 
-**取证目录缺失时的行为**：`build`、`verify:config` 直接**抛错并打印恢复路径**
-（`~/translator-agent-recovery-archive/`），不再「跳过比对」—— 缺证据说明工作区不完整，
-静默降级会产出残缺扩展。只有 `language-detect` 的 golden 组例外：它是**采集产物**，
-缺失时整组 skip（其余 3 组断言照常）。
+**取证目录缺失时的行为**：`build`、`verify:config`（含 §5.2 语言表）与 `verify:parity`
+直接**抛错**（不再「跳过比对」）—— 缺证据说明工作区不完整，静默降级会产出残缺扩展或假绿。
+取证类单测（prefilter / i18n-key-mapping / search-registry-locale / languages-data）
+缺少对应解包文件时整组 skip；`language-detect` 的 golden 组同样按采集产物缺失 skip。
 
-**干净克隆**：`npm ci && npm run build` 需要先恢复取证目录（见上），
-否则 build 会明确报错——这是有意的，不提供「悄悄少 814 条规则」的降级路径。
+**干净克隆**：`npm ci && npm run build` 只依赖随仓库分发的
+`recovery-v1.36.5-unpack/original-1365/default_config.json`（814 条规则），
+不会产出「悄悄少规则」的残缺扩展；但 `verify:config` 的 §5.2 语言码表对照仍需要
+本机 `original-1365/content_main.js`，`verify:parity` 与 `verify:snapshot` 也同样依赖
+不入库的取证目录/采集结果 ⇒ **完整 `npm run check` 在干净克隆上预期在
+`verify:config` / `verify:parity` / `verify:snapshot` 处失败**（与 README 口径一致）。

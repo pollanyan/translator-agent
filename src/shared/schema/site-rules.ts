@@ -4,7 +4,7 @@
  * 已全部漂移、无法直接对应，保留原坐标只为可追溯，勿据此在 v1.35.4 里找代码。
  * 站点规则 schema 与合并语义。
  *
- * 证据：`recovery-v1.35.4-unpack/original-1354/default_config.json` → `rules`（808 条）
+ * 证据：`recovery-v1.36.5-unpack/original-1365/default_config.json` → `rules`（814 条）
  * 参见 docs/delivery/DESIGN.md §5。
  *
  * **合并语义**（DESIGN §5.2）：
@@ -152,6 +152,11 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   // 等键（如 graphpad / radix-ui / vercel）。不在白名单 ⇒ 这些站点级 translator
   // 范围收敛规则被整个丢掉（More 抽屉 B4）。
   'preTranslateLimiter',
+  // 混合模式（原版 v1.36.5）：站点规则可调 translationOnlySelectors / dualUnlock /
+  // autoDualUnlock / dualUnlockStyle 等（polymarket / bloomberg / ru-sites 等规则使用）。
+  'mixedMode',
+  // 站点段落缓存回退层（原版 v1.36.5）：部分站点规则 `.add { enable: true }`。
+  'siteParagraphCacheFallback',
 ])
 
 /** 是否是普通对象（用于 `.add` 的对象语义）。 */
@@ -239,6 +244,12 @@ export function mergeRule<T extends Record<string, unknown>>(
       case 'plain': {
         // 裸键：仅当该键在消费清单里才替换
         if (!CONSUMED_RULE_FIELDS.has(field)) continue
+        // mixedMode 是嵌套配置对象：原版规则（如 polymarket）裸键只写部分子字段，
+        // 未写的子字段必须保留出厂默认（否则 `dualUnlock` 等会因缺失而走错默认）。
+        if (field === 'mixedMode' && isPlainObject(result[field]) && isPlainObject(value)) {
+          result[field] = { ...(result[field] as Record<string, unknown>), ...value }
+          break
+        }
         result[field] = value
         break
       }

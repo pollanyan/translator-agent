@@ -1,7 +1,7 @@
 /**
  * AI 专家解析 + 投影（v1.35.4 原版 `qk` / `rO` / `au` / `B6` / `Vk` / `Jf` / `KM`）。
  *
- * 证据：`recovery-v1.35.4-unpack/original-1354/` ——
+ * 证据：`recovery-v1.36.5-unpack/original-1365/` ——
  * - `background.js` `qk()` @993412：id 精确命中 → 站点 `matches` / `excludeMatches`
  *   → 语言对 `languageMatches`（`<源>2<目标>`，`auto` 匹配任意），取第一个。
  * - `content_main.js` `rO()` @1403943（同算法）、`au()` @1403131、`mWe()` @1465486。

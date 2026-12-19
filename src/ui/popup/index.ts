@@ -40,6 +40,12 @@ import { matchUrlPattern } from '../../shared/url-pattern.ts'
 import { isMacPlatform } from '../../shared/shortcut.ts'
 import { STORAGE_KEYS } from '../../shared/constants.ts'
 import { getEffectiveSelectionRuleSetting } from '../../shared/selection-service.ts'
+import {
+  disableAccuratePresetPatch,
+  findAccuratePreset,
+  setAccuratePresetPatch,
+  type AccuratePresetMatch,
+} from '../../shared/accurate-config.ts'
 
 // 静态 HTML 文案按当前浏览器语言替换（保留中文 fallback，见 i18n.ts）。
 applyI18n()
@@ -153,6 +159,9 @@ function setupLanguagePickers(): void {
 // 通过 toggle:mode 维护，这里用一个变量跟踪当前值，避免依赖已删除的 DOM。
 let currentMode: 'dual' | 'translation' = 'dual'
 const aiContextToggle = el<HTMLInputElement>('ai-context')
+const accuratePresetRow = el<HTMLDivElement>('accurate-preset-row')
+const accuratePresetToggle = el<HTMLInputElement>('accurate-preset')
+const accuratePresetLabel = el<HTMLSpanElement>('accurate-preset-label')
 const assistantSelect = el<HTMLSelectElement>('assistant')
 const popupVersion = el<HTMLSpanElement>('popup-version')
 const moreDrawer = el<HTMLDivElement>('more-drawer')
@@ -1621,6 +1630,32 @@ function renderSimpleMode(mode: string): void {
   document.body.classList.toggle('popup-simple-mode', simple)
 }
 
+/** 当前站点命中的精翻预设（popup 开关回显用）。 */
+let currentAccuratePreset: AccuratePresetMatch | null = null
+let accuratePresetTip: ReturnType<typeof attachTooltip> | null = null
+
+/** 按当前站点 URL 渲染精翻预设开关（原版 popup v1.36.5 `tpe()`）。 */
+function renderAccuratePreset(settings: Record<string, unknown>): void {
+  const preset = findAccuratePreset(settings, currentTabUrl ?? '')
+  currentAccuratePreset = preset
+  if (!preset) {
+    accuratePresetRow.hidden = true
+    accuratePresetToggle.checked = false
+    serviceSelect.disabled = false
+    accuratePresetTip?.setText('')
+    accuratePresetTip?.setDisabled(true)
+    return
+  }
+  accuratePresetRow.hidden = false
+  accuratePresetLabel.textContent = t('ui_fb6b81db').replace('{site}', preset.key)
+  accuratePresetToggle.checked = preset.enabled
+  serviceSelect.disabled = preset.enabled
+  if (accuratePresetTip) {
+    accuratePresetTip.setText(preset.enabled ? t('ui_9a76fbf6').replace('{site}', preset.key) : '')
+    accuratePresetTip.setDisabled(!preset.enabled)
+  }
+}
+
 /** 读取配置并回填 UI。 */
 async function loadFromConfig(): Promise<void> {
   const response = await send<{ value: Record<string, unknown> }>({
@@ -1654,6 +1689,8 @@ async function loadFromConfig(): Promise<void> {
   // ⇒ 「双语/仅译文」按钮 tooltip 据此在同一条（Same）与不同（Diff / 仍切换）间切换。
   await loadSiteSuggestedMode()
   updateModeButtonTitle()
+  // 站点精翻预设（原版 v1.36.5 `accurateConfigs`）：命中当前站点时显示开关并锁定服务。
+  renderAccuratePreset(settings)
   // AI 精翻 / AI 专家状态由 `loadAiContext()` 按**当前服务**的 AI 设置回显。
   renderSimpleMode(String(settings.popupMode ?? 'full'))
   // More 抽屉的开关读回：统一用原版键（详见 drawerPatch 的注释）。
@@ -1727,18 +1764,33 @@ function syncNavTranslateAvailability(): void {
 }
 
 /** 保存下拉框改动。 */
-async function saveSettings(): Promise<void> {
-  const response = await send({
+async function saveSettings(extraPatch: Record<string, unknown> = {}): Promise<void> {
+  const response = await send<{ value: Record<string, unknown> }>({
     type: 'config:set',
     payload: {
       patch: {
         targetLanguage: targetPicker.getValue(),
         sourceLanguage: sourcePicker.getValue(),
         translationService: serviceSelect.value,
+        ...extraPatch,
       },
     },
   })
-  if (!response.ok) setStatus(localizeBackgroundError(response.error), true)
+  if (!response.ok) {
+    setStatus(localizeBackgroundError(response.error), true)
+    return
+  }
+  if (response.data?.value) {
+    // `config:set` 返回原始设置（不含站点规则合并 / 精翻预设的服务覆盖）：
+    // 只同步与精翻预设相关的字段，保留 `drawerSettings` 里按 URL 合并后的其余字段。
+    const value = response.data.value
+    drawerSettings = {
+      ...(drawerSettings as Record<string, unknown>),
+      accurateConfigs: value.accurateConfigs,
+      'accurateConfigs.add': value['accurateConfigs.add'],
+    }
+    renderAccuratePreset(drawerSettings)
+  }
 }
 
 /**
@@ -2245,6 +2297,24 @@ async function init(): Promise<void> {
   aiInfo.addEventListener('focus', () => aiTooltip.root.dispatchEvent(new Event('mouseenter')))
   aiInfo.addEventListener('blur', () => aiTooltip.root.dispatchEvent(new Event('mouseleave')))
 
+  // 站点精翻预设的 tooltip（原版 `hr` 组件：仅开启时显示锁定提示）。
+  const accurateInfo = el<HTMLElement>('accurate-preset-info')
+  const accurateInfoParent = accurateInfo.parentElement
+  const accurateInfoNext = accurateInfo.nextSibling
+  accuratePresetTip = attachTooltip(accurateInfo, {
+    text: '',
+    multiple: true,
+    width: 300,
+    disabled: true,
+  })
+  accurateInfoParent?.insertBefore(accuratePresetTip.root, accurateInfoNext)
+  accurateInfo.addEventListener('focus', () =>
+    accuratePresetTip?.root.dispatchEvent(new Event('mouseenter')),
+  )
+  accurateInfo.addEventListener('blur', () =>
+    accuratePresetTip?.root.dispatchEvent(new Event('mouseleave')),
+  )
+
   translateBtn.addEventListener('click', () => {
     // 主按钮（2026-11-14 按原版 `oie()` 恢复**双态**）：
     // 未翻译 → 「翻译」；已翻译 → 「显示原文」。
@@ -2463,11 +2533,54 @@ async function init(): Promise<void> {
   // 「最近使用」记录与重排由 `onChange` 完成（原版 `J3(a[0], "source")`，
   // `popup.js:83920`；目标语言由 `jee()` 写 `saveRecentLanguage(value, "target")`，
   // `:83806`）⇒ 这里不再监听原生 `<select>` 的 change。
+  // 站点精翻预设开关（原版 popup v1.36.5 `tpe()`）：写
+  // `accurateConfigs.add[key].enable`；页面已翻译时立即让内容脚本按新配置重翻。
+  accuratePresetToggle.addEventListener('click', (event) => {
+    event.preventDefault()
+    if (!currentAccuratePreset) return
+    const next = !currentAccuratePreset.enabled
+    const patch = setAccuratePresetPatch(drawerSettings, currentTabUrl ?? '', next)
+    if (!patch) return
+    accuratePresetToggle.checked = currentAccuratePreset.enabled
+    void (async () => {
+      const response = await send<{ value: Record<string, unknown> }>({
+        type: 'config:set',
+        payload: { patch },
+      })
+      if (!response.ok) {
+        setStatus(localizeBackgroundError(response.error), true)
+        return
+      }
+      // 重拉配置以获得 config:get 按 URL 合并站点规则 + 精翻预设后的有效服务 /
+      // AI 设置（`config:set` 只返回原始设置）。
+      await loadFromConfig()
+      await loadAiContext()
+      if (currentTabId !== null && pageStatus.translated) {
+        void send({
+          type: 'translate:page',
+          payload: {
+            to: targetPicker.getValue(),
+            from: sourcePicker.getValue(),
+            service: serviceSelect.value,
+            tabId: currentTabId,
+          },
+        })
+      }
+    })()
+  })
   // 2026-11-24（D-028 部分对齐）：切换服务后目标语言下拉要按新服务重新过滤。
   serviceSelect.addEventListener('change', () => {
     populateLanguages(serviceSelect.value)
     applyServiceAiUi()
-    void saveSettings()
+    // 原版 popup `v7()`：用户改选翻译服务 ⇒ 解除当前站点的精翻预设锁定。
+    const disablePatch = disableAccuratePresetPatch(drawerSettings, currentTabUrl ?? '')
+    if (disablePatch) {
+      drawerSettings = {
+        ...(drawerSettings as Record<string, unknown>),
+        ...disablePatch,
+      }
+    }
+    void saveSettings(disablePatch ?? {})
     void loadAiContext()
   })
   // AI 专家：禁用下拉 + 点击弹原版 tooltip（`popup.js:97533-97558` 的

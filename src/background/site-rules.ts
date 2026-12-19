@@ -4,7 +4,7 @@
  * 已全部漂移、无法直接对应，保留原坐标只为可追溯，勿据此在 v1.35.4 里找代码。
  * 站点规则的加载与合并。
  *
- * 证据：`recovery-v1.35.4-unpack/original-1354/default_config.json` → `rules`（808 条）
+ * 证据：`recovery-v1.36.5-unpack/original-1365/default_config.json` → `rules`（814 条）
  *       口径：docs/delivery/DESIGN.md §5.2（合并语义）、§5.3（匹配算法）
  *
  * 规则以 JSON 数据文件随扩展打包（`dist/site-rules.json`，构建脚本生成），

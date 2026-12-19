@@ -69,7 +69,7 @@ export const generalRuleSchema = z.looseObject({
 
   // —— 触摸快捷键（原版 `generalRule.touchShortcuts*` / `fingerCountTo*`）——
   //
-  // 出厂全是下面这些值（`original-1354/default_config.json` 的 `generalRule`）：
+  // 出厂全是下面这些值（`recovery-v1.36.5-unpack/original-1365/default_config.json` 的 `generalRule`）：
   //   touchShortcutsToggleTranslatePage: "fingers.4"
   //   touchShortcutsInputTranslate / …TranslationMask / …PageOnlyTranslation /
   //   …TouchElement: "touchShortcutsOff"
@@ -677,19 +677,19 @@ export const generalRuleSchema = z.looseObject({
       '(^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})',
       '(<canvas>)',
     ]),
-  noTranslateRegexp: z
-    .array(z.string())
-    .default([
-      '^\\d+.+ago$',
-      '^\\d+\\s+MIN\\s+READ$',
-      '^[\\u200B\\u200C\\u200D\\u2060\\uFEFF]+$',
-      '^[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]$',
-      '^[a-zA-Z]{1}$',
-      '^[•↓ · ]$',
-      '<img id=0>',
-      '<canvas id=0>',
-      '•••',
-    ]),
+  noTranslateRegexp: z.array(z.string()).default([
+    // v1.36.5 新增：纯货币金额（如 `$12.99`、`USD 1,234.50`）无需翻译。
+    "^(?:(?:[$€£¥￥₽₩₹₱₫฿₺₪₴₦₸¢]|(?:US|CA|C|AU|A|NZ|HK|SG|S|R|NT|MX)\\$|USD|EUR|GBP|JPY|CNY|RUB|KRW|INR|CAD|AUD|NZD|CHF|HKD|TWD|SGD|SEK|NOK|DKK|PLN|CZK|HUF|RON|UAH|TRY|ILS|AED|SAR|QAR|KWD|EGP|ZAR|NGN|BRL|MXN|ARS|CLP|COP|THB|VND|IDR|MYR|PHP|PKR|BDT|KZT)[ \\u00A0\\u202F]*(?:\\d+(?:[.,]\\d+)?|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|\\d{1,3}(?:[ '’\\u00A0\\u202F]\\d{3})+(?:[.,]\\d+)?)|(?:\\d+(?:[.,]\\d+)?|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|\\d{1,3}(?:[ '’\\u00A0\\u202F]\\d{3})+(?:[.,]\\d+)?)[ \\u00A0\\u202F]*(?:[$€£¥￥₽₩₹₱₫฿₺₪₴₦₸¢]|(?:US|CA|C|AU|A|NZ|HK|SG|S|R|NT|MX)\\$|USD|EUR|GBP|JPY|CNY|RUB|KRW|INR|CAD|AUD|NZD|CHF|HKD|TWD|SGD|SEK|NOK|DKK|PLN|CZK|HUF|RON|UAH|TRY|ILS|AED|SAR|QAR|KWD|EGP|ZAR|NGN|BRL|MXN|ARS|CLP|COP|THB|VND|IDR|MYR|PHP|PKR|BDT|KZT))$",
+    '^\\d+.+ago$',
+    '^\\d+\\s+MIN\\s+READ$',
+    '^[\\u200B\\u200C\\u200D\\u2060\\uFEFF]+$',
+    '^[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]$',
+    '^[a-zA-Z]{1}$',
+    '^[•↓ · ]$',
+    '<img id=0>',
+    '<canvas id=0>',
+    '•••',
+  ]),
   lineBreakRegexStr: z
     .string()
     .default(
@@ -946,7 +946,7 @@ export const generalRuleSchema = z.looseObject({
    * **划词翻译**（原版 `generalRule.selectionTranslation`，v0.0.82 落地）。
    *
    * 原版证据：
-   * - 出厂值：`recovery-v1.35.4-unpack/original-default-config.json`
+   * - 出厂值：`recovery-v1.36.5-unpack/original-1365/default_config.json`
    *   → `generalRule.selectionTranslation`（11 个子键）；
    * - 触发模式分发：`content_main/entry.js:47421-47470`，
    *   合法值 `direct` / `icon` / `mini` / `Ctrl` / `Alt` / `Shift`
@@ -1040,6 +1040,45 @@ export const generalRuleSchema = z.looseObject({
             .default([...SELECTION_LANG_OVERRIDES]),
         })
         .prefault({}),
+    })
+    .prefault({}),
+  /**
+   * 混合模式（原版 v1.36.5 `generalRule.mixedMode`）：
+   * - `translationOnlySelectors` 命中 / 行数截断检测命中的段落按**仅译文**渲染；
+   * - `autoDualUnlock` 开启时，双语段落渲染后自动解除源容器的行数截断样式。
+   *
+   * 默认值逐字段取自 `default_config.json` → `generalRule.mixedMode`。
+   */
+  mixedMode: z
+    .looseObject({
+      enabled: z.boolean().default(true),
+      translationOnlySelectors: z.array(z.string()).default([]),
+      translationOnlyDetect: z
+        .looseObject({
+          enabled: z.boolean().default(false),
+          triggerTypes: z.array(z.string()).default([]),
+        })
+        .prefault({}),
+      dualUnlock: z.boolean().default(false),
+      autoDualUnlock: z.boolean().default(true),
+      dualUnlockStyle: z
+        .string()
+        .default(
+          '-webkit-line-clamp: unset; line-clamp: unset; text-overflow: unset; max-height: none; height: auto; overflow: auto;',
+        ),
+      dualUnlockMaxDepth: z.number().int().min(0).default(5),
+    })
+    .prefault({}),
+  /**
+   * 站点段落缓存回退层（原版 v1.36.5 `generalRule.siteParagraphCacheFallback`）。
+   * 主段落缓存不可用 / 未命中时，内容脚本使用按站点隔离的 IndexedDB 缓存。
+   * 默认值逐字段取自 `default_config.json`。
+   */
+  siteParagraphCacheFallback: z
+    .looseObject({
+      enable: z.boolean().default(false),
+      maxEntries: z.number().int().min(1).default(3000),
+      maxKB: z.number().int().min(1).default(16384),
     })
     .prefault({}),
   // ⚠️ 这里**不能**用 `.transform()` 做迁移 —— 它会把 `GeneralRule` 的推断
@@ -1248,7 +1287,7 @@ export const userSettingsSchema = z.looseObject({
   /**
    * 出厂默认「总是翻译」的站点列表（原版顶层 `defaultAlwaysTranslatedUrls`）。
    *
-   * 原版真值（`recovery-v1.35.4-unpack/original-1354/default_config.json`）：
+   * 原版真值（`recovery-v1.36.5-unpack/original-1365/default_config.json`）：
    * ```json
    * ["twitter.com", "x.com", "www.reddit.com", "www.kadaza.com",
    *  "en.wikipedia.org", "*.medium.com", "news.ycombinator.com"]
@@ -1424,7 +1463,7 @@ export const userSettingsSchema = z.looseObject({
    * `translationLanguagePairs`（目标语言 = 当前页语言 ⇒ 取其源语言）合并。
    *
    * 出厂：`{"dualMatches": [], "translationMatches": []}`
-   * （`original-1354/default_config.content.json`）⇒ 默认不生效。
+   * （`recovery-v1.36.5-unpack/original-1365/default_config.json`）⇒ 默认不生效。
    */
   translationModeLanguagePattern: z
     .object({
@@ -1608,7 +1647,7 @@ export const userSettingsSchema = z.looseObject({
   /**
    * 新功能引导 / 操作提示（原版顶层 `config.isEnableGuideTips`，出厂 `true`）。
    *
-   * 证据：`original-1354/default_config.json` → `isEnableGuideTips: true`；
+   * 证据：`recovery-v1.36.5-unpack/original-1365/default_config.json` → `isEnableGuideTips: true`；
    * 设置页「关于 › 运行提醒」第二行（`options_v2/entry.js:120103-120107`
    * `key: "isEnableGuideTips"`，文案 `settingsV2.about.guideTitle`）；
    * 消费端 `wakaru-unpack/content_main/entry.js:31879`
@@ -1619,7 +1658,7 @@ export const userSettingsSchema = z.looseObject({
   /**
    * 产品通知（原版顶层 `config.isEnableNotification`，出厂 `true`）。
    *
-   * 证据：`original-1354/default_config.json` → `isEnableNotification: true`；
+   * 证据：`recovery-v1.36.5-unpack/original-1365/default_config.json` → `isEnableNotification: true`；
    * 设置页「关于 › 运行提醒」第三行（`entry.js:120109-120113`，
    * 文案 `settingsV2.about.notificationTitle`）；消费端 `entry.js:65028`
    * `vq(e) => !!(e && e.isEnableNotification !== false && J3(e).enable)`
@@ -1629,7 +1668,7 @@ export const userSettingsSchema = z.looseObject({
   /**
    * 体验改进数据上报（原版顶层 `config.telemetry`，出厂 `true`）。
    *
-   * 证据：`original-1354/default_config.json` → `telemetry: true`；
+   * 证据：`recovery-v1.36.5-unpack/original-1365/default_config.json` → `telemetry: true`；
    * 设置页「关于 › 缓存与隐私」第三行（`entry.js:120159-120178`，
    * 文案 `settingsV2.about.telemetryEnabled.label` / `.description`）。
    * ⚠️ 本项目**不上报任何数据**；该字段仅作为用户可见开关与其配置状态保留，
@@ -1638,6 +1677,59 @@ export const userSettingsSchema = z.looseObject({
   telemetry: z.boolean().default(true),
   /** 缓存策略。原版顶层 `config.cache` 是布尔；本项目用 `cache.enabled` 承载同一语义。 */
   cache: cacheSettingsSchema.prefault({}),
+  /**
+   * 站点精翻预设（原版顶层 `accurateConfigs`，出厂含 `AO3` 一项）。
+   *
+   * 站点命中 `matches` 且启用（用户开关存 `accurateConfigs.add[key].enable`）时，
+   * 该站点使用预设的翻译服务与服务配置（AI 专家 / AI 上下文 / 术语库）。
+   */
+  accurateConfigs: z
+    .record(
+      z.string(),
+      z.looseObject({
+        enable: z.boolean().optional(),
+        enableAIContext: z.boolean().optional(),
+        glossaryId: z.string().optional(),
+        matches: z.array(z.string()).default([]),
+        translationService: z.string().optional(),
+        serviceConfig: z.looseObject({}).optional(),
+      }),
+    )
+    .default({
+      AO3: {
+        enable: false,
+        enableAIContext: true,
+        glossaryId: 'ao3',
+        matches: [
+          'https://archiveofourown.org/*',
+          'https://isnull.info/*',
+          'https://i.aois.top/*',
+          'https://xn--iao3-lw4b.ws/*',
+          'https://browser.immersivetranslate.*/ebook-reader/*',
+        ],
+        translationService: 'deepseek-pro',
+        serviceConfig: {
+          assistantId: 'ao3',
+          enableAIContext: true,
+        },
+      },
+    }),
+  /** 用户对站点精翻预设的覆盖（原版 rawUserConfig 的 `accurateConfigs.add`）。 */
+  'accurateConfigs.add': z
+    .record(
+      z.string(),
+      z.looseObject({
+        enable: z.boolean().optional(),
+        serviceConfig: z.looseObject({}).optional(),
+      }),
+    )
+    .optional(),
+  /**
+   * 首屏段落预热（原版 v1.36.5 顶层 `enablePageTranslationWarmup`，出厂配置未写 ⇒
+   * 运行期按 `!== false` 视为开启）。内容脚本在空闲时预先快照首屏候选段落，
+   * 翻译启动时优先使用该快照，减少首屏遍历/布局测量开销。
+   */
+  enablePageTranslationWarmup: z.boolean().optional(),
   /**
    * 原版 `config.enableEditTranslation`（More 抽屉 B6，出厂 false）。
    * 开启后给译文容器设 `contenteditable="true"`（entry.js:23989-23991）。
@@ -1825,18 +1917,16 @@ export const userSettingsSchema = z.looseObject({
       'openai-max',
       'claude-max',
       'gemini-max',
-      'qwen-max',
       'kimi-max',
       'zhipu-max',
+      'qwen-max',
       'mimo',
     ]),
   /**
-   * 设置页布局偏好（v1.35.4 新增，出厂 `legacy`；原版可经
-   * `?settings-version-switch=v2` 切到 `modern` 并持久化，见
-   * recovery-v1.35.4-unpack/wakaru-unpack/options/entry.js:16238-16266）。
-   * 本项目保持 legacy 通览式布局，字段仅作配置保真，不接空壳。
+   * 设置页布局偏好（v1.36.5 出厂 `modern`；本项目也只实现 modern 布局）。
+   * 保留字段用于配置保真；legacy 值仅兼容旧导入配置。
    */
-  settingsPageVariant: z.enum(['legacy', 'modern']).default('legacy'),
+  settingsPageVariant: z.enum(['legacy', 'modern']).default('modern'),
   /**
    * 性能压力提示（v1.35.4 新增，出厂 `{enabled: false}`）。
    * 本项目无 toast 通道 ⇒ 字段仅作配置保真，不实现提示行为。

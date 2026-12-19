@@ -5698,7 +5698,7 @@ async function loadAiSettingsFor(fields: AiFields, serviceId: string): Promise<v
  * `aiCommonSettings`（默认 10 / 1300 / 富文本开）。但原版每个 AI 服务的出厂
  * `limit` / `enableRichTranslate` 各不相同（如 DeepSeek `limit=10,
  * enableRichTranslate=false`、MiMo `limit=4, enableRichTranslate=true`，
- * `original-1354/default_config.json`）⇒ 设置页应按**该服务**的出厂值展示，
+ * `recovery-v1.36.5-unpack/original-1365/default_config.json`）⇒ 设置页应按**该服务**的出厂值展示，
  * 否则用户看到的默认值与原插件不一致。
  *
  * 只在用户没保存过该服务的 `aiSettings` 时生效；保存过则用户值优先。

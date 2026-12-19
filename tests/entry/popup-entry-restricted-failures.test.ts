@@ -59,11 +59,11 @@ after(() => {
 const byId = (id: string) => document.getElementById(id) as HTMLElement
 
 describe('扩展商店页（restricted-page）', () => {
-  it('点翻译提示「暂无权限翻译当前页面」，不发翻译请求', async () => {
+  it('点翻译提示「此页面为浏览器内置页面」，不发翻译请求', async () => {
     sentTypes.length = 0
     byId('mt-translate-button').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
     await flush(6)
     assert.ok(!sentTypes.includes('translate:page'), '扩展商店页不应发翻译请求')
-    assert.match(byId('status').textContent ?? '', /暂无权限翻译当前页面/)
+    assert.match(byId('status').textContent ?? '', /此页面为浏览器内置页面/)
   })
 })
