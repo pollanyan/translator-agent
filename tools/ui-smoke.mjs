@@ -155,7 +155,8 @@ try {
         return { key, text, message, match: text === message }
       })(),
       sidebar: !!document.querySelector('.settings-v2-sidebar'),
-      cards: document.querySelectorAll('.card').length,
+      // modern 布局的卡片是 `.settings-v2-section`；legacy `.card.section` 仅剩兼容分支。
+      cards: document.querySelectorAll('.settings-v2-section, .card.section').length,
       navItems: document.querySelectorAll('.settings-v2-nav-item').length,
       // modern 布局：侧栏导航（只列已实现分区）
       navOrder: [...document.querySelectorAll('.settings-v2-nav-item')].map((n) => n.dataset.navId),
@@ -433,7 +434,7 @@ try {
       // 2026-11-14：左侧导航按原版 pit() 逐项过滤（16 项 − SPEC §3.2 排除项）= 10 项；
       // v0.0.87（F-095）删掉「进阶设置」（原版 v2 无此路由）⇒ **9 项**。
       // 基本设置 8 张卡 + 其它页各自的分区 ⇒ 总量远大于 9；用 panel 数做下界。
-      assertions.push(['卡片 >= 9', shape.generalCards + shape.sectionOrder.length >= 9])
+      assertions.push(['卡片 >= 9', shape.cards >= 9])
       assertions.push(['导航项 >= 9', shape.navItems >= 9])
       // ⚠️ **v0.0.87（F-095）**：原版 v2 **没有独立的「进阶设置」路由**
       // （全部 `advanced.*` 项的 `route` 都是 `"general"`，

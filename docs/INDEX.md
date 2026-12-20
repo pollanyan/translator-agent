@@ -83,16 +83,16 @@ F-034 降级态、把 32 个标题元素从 DOM 摘掉，此时两侧 DOM 不再
 
 本索引只管 `docs/` 内的分类；以下文件在**仓库根目录**，不要写进上面的分类表：
 
-| 文件               | 定位                                                                                   |
-| ------------------ | -------------------------------------------------------------------------------------- |
-| `README.md`        | 项目主页：简介 / 安装 / 使用 / 开发 / 架构 / 文档 / 验收状态 / 贡献 / 许可             |
-| `CONTRIBUTING.md`  | 贡献流程：开发环境、代码与测试约定、提交前门禁、PR 规范、行为准则                      |
-| `LICENSE`          | **MIT**。注意 `recovery-v1.34.4-*/` 等第三方取证副本不在许可范围内（见 SPEC 附录 A.5） |
-| `CLAUDE.md`        | AI 编码助手协作约定（目标、命令、架构、禁区）                                          |
-| `CHANGELOG.md`     | 按轮次的流水；顶部有「最新状态指针」，**历史章节原文不回改**                           |
-| `eslint.config.js` | ESLint 9 flat config（含领域误报豁免与取证资产忽略）                                   |
-| `.prettierrc.json` | Prettier 3 规则（`semi: false`，贴合既有无分号风格）                                   |
-| `.prettierignore`  | 排除逐字节取证资产、夹具、采集结果与生成报告，**不要缩小范围**                         |
+| 文件               | 定位                                                                           |
+| ------------------ | ------------------------------------------------------------------------------ |
+| `README.md`        | 项目主页：简介 / 安装 / 使用 / 开发 / 架构 / 文档 / 验收状态 / 贡献 / 许可     |
+| `CONTRIBUTING.md`  | 贡献流程：开发环境、代码与测试约定、提交前门禁、PR 规范、行为准则              |
+| `LICENSE`          | **MIT**。注意 `recovery-*/` 等第三方取证副本不在许可范围内（见 SPEC 附录 A.5） |
+| `CLAUDE.md`        | AI 编码助手协作约定（目标、命令、架构、禁区）                                  |
+| `CHANGELOG.md`     | 按轮次的流水；顶部有「最新状态指针」，**历史章节原文不回改**                   |
+| `eslint.config.js` | ESLint 9 flat config（含领域误报豁免与取证资产忽略）                           |
+| `.prettierrc.json` | Prettier 3 规则（`semi: false`，贴合既有无分号风格）                           |
+| `.prettierignore`  | 排除逐字节取证资产、夹具、采集结果与生成报告，**不要缩小范围**                 |
 
 **提交前门禁**：`npm run lint && npm run format:check && npm run check && npm run build`。
 
@@ -163,29 +163,22 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 
 ### 6.2 逆向证据（**本机唯一副本，不可重建**）
 
-| 路径                                                        | 内容                                                          | 丢了会怎样                                                                                        |
-| :---------------------------------------------------------- | :------------------------------------------------------------ | :------------------------------------------------------------------------------------------------ |
-| `recovery-v1.36.5-unpack/original-1365/`                    | **现行基线**完整安装副本（除 `default_config.json` 外不入库） | `verify:config` §5.2（语言码表/语言名）与 `verify:parity` 硬失败；UI/浏览器取证与部分取证测试失效 |
-| `recovery-v1.35.4-unpack/original-1354/` + `wakaru-unpack/` | 历史基线归档（仅 `default_config.json` 仍在库作历史对照）     | 当前构建/门禁不读取；仅影响旧基线取证追溯                                                         |
-| `recovery-*-functions/`                                     | 历史 content 侧取证归档（当前门禁不读取）                     | 仅影响历史证据追溯                                                                                |
-| `.cache/trigram-golden/`                                    | CLD 插桩 golden（可重跑探针重建）                             | `language-detect` 的 519 条差分组自动 skip（不判红）                                              |
+| 路径                                     | 内容                                                  | 丢了会怎样                                                                                                                                   |
+| :--------------------------------------- | :---------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
+| `recovery-v1.36.5-unpack/original-1365/` | **现行基线**完整安装副本（全部不入库）                | `build` 缺 `default_config.json` 直接失败；`verify:config` §5.2（语言码表/语言名）与 `verify:parity` 硬失败；UI/浏览器取证与部分取证测试失效 |
+| 历史基线取证目录                         | 已归档到仓库外 `~/translator-agent-recovery-archive/` | 仅影响旧基线取证追溯                                                                                                                         |
+| `.cache/trigram-golden/`                 | CLD 插桩 golden（可重跑探针重建）                     | `language-detect` 的 519 条差分组自动 skip（不判红）                                                                                         |
 
-**v1.34.4 取证目录已全部归档**（2026-12-02）：`recovery-v1.34.4-unpack/`、
-`recovery-v1.34.4-functions/` 已移出工作区，备份于
-`~/translator-agent-recovery-archive/`（`recovery-v1.34.4-{unpack,functions}.tar.gz`，
-逐字节校验通过）。旧基线 v1.34.3 / v1.33.3 同样在该目录。
+更早的基线取证目录已全部移出工作区，归档于 `~/translator-agent-recovery-archive/`（不随仓库分发）。
 
-### 6.3 入库白名单：仅 v1.36.5 出厂配置真值
+### 6.3 取证资产全部不入库
 
-**`recovery-*/` 下除下述文件外均不入库**（`.gitignore` 白名单仅放行）：
-
-- `recovery-v1.36.5-unpack/original-1365/default_config.json`（814 条站点规则 + 全部出厂配置字段，573K，第三方公开配置事实数据，SPEC §A.5 例外）—— 保证 `git clone` 后 `npm run build` 可复现；
-- `recovery-v1.35.4-unpack/original-1354/default_config.json` 是历史白名单残留，仅作旧基线追溯，**现行构建/门禁不再读取**；
-- 其余 `recovery-*/` 文件（含完整解包、本地辅助 `default_config.content.json`）仍不入库。当前读取关系：
+`recovery-*/`、`.cache/`、`tests/comparison/results/` 均由 `.gitignore` 屏蔽，仓库不包含任何取证资产。
+构建与门禁读取本机自备的现行 v1.36.5 取证目录：
 
 | 读取点                                                     | 实际读的文件                                                                           |
 | :--------------------------------------------------------- | :------------------------------------------------------------------------------------- |
-| `scripts/build.mjs`（814 条站点规则）                      | `recovery-v1.36.5-unpack/original-1365/default_config.json`（随库分发）                |
+| `scripts/build.mjs`（814 条站点规则）                      | `recovery-v1.36.5-unpack/original-1365/default_config.json`（本机取证目录，不入库）    |
 | `scripts/verify-config-parity.mjs`（配置字段/规则对账）    | 同上（`default_config.json` 单文件真值；不再读 `.content.json`）                       |
 | `scripts/verify-config-parity.mjs` §5.2（语言码表/语言名） | `recovery-v1.36.5-unpack/original-1365/content_main.js`（本机取证目录，不入库）        |
 | `scripts/gen-languages-data.mjs`（语言码表 + 6 套语言名）  | `recovery-v1.36.5-unpack/original-1365/content_main.js`（`bi` + `nx/Hge/rx/ix/ox/ax`） |
@@ -197,9 +190,7 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 取证类单测（prefilter / i18n-key-mapping / search-registry-locale / languages-data）
 缺少对应解包文件时整组 skip；`language-detect` 的 golden 组同样按采集产物缺失 skip。
 
-**干净克隆**：`npm ci && npm run build` 只依赖随仓库分发的
-`recovery-v1.36.5-unpack/original-1365/default_config.json`（814 条规则），
-不会产出「悄悄少规则」的残缺扩展；但 `verify:config` 的 §5.2 语言码表对照仍需要
-本机 `original-1365/content_main.js`，`verify:parity` 与 `verify:snapshot` 也同样依赖
-不入库的取证目录/采集结果 ⇒ **完整 `npm run check` 在干净克隆上预期在
-`verify:config` / `verify:parity` / `verify:snapshot` 处失败**（与 README 口径一致）。
+**干净克隆**：由于取证资产全部不入库，干净克隆需先在本机准备
+`recovery-v1.36.5-unpack/original-1365/`（含 `default_config.json` 与完整解包）才能运行
+`npm run build` 与完整 `npm run check`；仅跑代码层校验可用
+`npm run lint && npm run format:check && npm run typecheck && npm run typecheck:worker && npm test`。

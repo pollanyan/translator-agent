@@ -14,15 +14,15 @@
  *   CDP_URL=http://127.0.0.1:9222 node tools/chrome-matrix-setup.mjs
  *
  * 做的事：
- *  1. 若仓库内 `recovery-v1.36.5-unpack/original-1365/` 不存在，从 Chrome 商店
+ *  1. 若本机 `recovery-v1.36.5-unpack/original-1365/` 不存在，从 Chrome 商店
  *     更新端点取 CRX（固定 id `bpoadfkcbjbfhfodiogcnhhhpibjhbnh`）并解包到该目录，
- *     跳过 `_metadata`，校验 manifest.version === 1.35.4；
+ *     跳过 `_metadata`，校验 manifest.version === 当前基线（`BASELINE_VERSION=1.36.5`）；
  *  2. 连接 CDP 检查两个扩展是否**已通过 chrome://extensions 人工加载**；
  *     缺失时打印需要选择的目录（不假装自动装成功）；
- *  3. 校验原版版本 = 1.35.4，并打印接下来该跑的采集命令。
+ *  3. 校验原版版本 = 1.36.5，并打印接下来该跑的采集命令。
  *
  * ⚠️ 2026-12-11（F-353）：解包目标从家目录 `~/translator-agent-original-plugin/`
- * （实际是 v1.34.4）改为仓库内 `recovery-v1.36.5-unpack/original-1365/`，
+ * （实际是 v1.34.4）改为工作区内 `recovery-v1.36.5-unpack/original-1365/`（不入库），
  * 与其它工具读同一份基线副本。
  *
  * ⚠️ Chrome Web Store 版原版的 id 与 Linux/Edge 安装目录里的

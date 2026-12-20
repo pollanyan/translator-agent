@@ -9,7 +9,7 @@
  *   `rx`（简体中文名）/ `ix`（繁体中文名）/ `ox`（日文名）/ `ax`（韩文名）；
  *   各 132 键（128 码 + `<all>` + `placeholder`，生成时去掉 `placeholder`）。
  *
- * 历史基线 v1.35.4（已归档，不再参与生成/门禁）：`wakaru-unpack/options/lo.js`
+ * 旧基线（已归档，不再参与生成/门禁）：`wakaru-unpack/options/lo.js`
  * 的 `JY`/`x4`/`S4`/`C4`/`w4`/`M4` 与 `content_main/Yi.js` 的 `Jr`。两版 128 码与
  * 6 套语言名 **逐项相同**（2026-12-19 实测），故切换证据源后产物零变化。
  *

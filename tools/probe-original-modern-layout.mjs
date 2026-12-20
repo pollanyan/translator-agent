@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** 截图原版 1.35.4 modern 各分区，逐张比对字段布局。 */
+/** 截图原版（当前基线 v1.36.5）modern 各分区，逐张比对字段布局。 */
 import puppeteer from 'puppeteer-core'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'

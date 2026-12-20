@@ -15,7 +15,7 @@
 | --- | --- |
 | 复刻基线 | **Immersive Translate v1.36.5**（2026-12-16 实测商店最新；`manifest version=1.36.5`） |
 | 现行取证 | 商店 CRX 临时解包（`/tmp/orig-1364`，`manifest version=1.36.5`）+ Edge 真机 dump |
-| 站点规则构建真值 | `recovery-v1.36.5-unpack/original-1365/default_config.json`（**814 条**，随仓库分发；2026-12-18 从旧基线 808 条迁移） |
+| 站点规则构建真值 | `recovery-v1.36.5-unpack/original-1365/default_config.json`（**814 条**，本机取证资产、不入库；2026-12-18 从旧基线 808 条迁移） |
 | 配置字段对账基线 | 同 `recovery-v1.36.5-unpack/original-1365/default_config.json`（2026-12-19 切换 v1.36.5 真值；v0.0.479 起 **213 项声明 + 30 显式豁免 + 97 前缀豁免**，v0.0.477 口径为 209 + 31 + 97，v0.0.476 口径为 191 + 31 + 100） |
 | 历史资产 | `recovery-*-unpack/`（旧基线 808 条规则表等，仅作历史追溯） |
 | 函数级副本 | `recovery-*-functions/` 与 v1.34.4 归档资产（历史追溯，不作为 v1.36.5 依据） |
@@ -94,7 +94,7 @@ Web Archive 无 CRX 快照、第三方归档站不可达）⇒ **以已安装的
 （`manifest version=1.36.5`，解包于 `/tmp/orig-1364`）。基本设置新增/变更
 （译文换行设置、compact 下拉、下拉上下翻）与快捷键页均按 v1.36.5 真机 dump
 与源码取证，分别登记于 ALIGNMENT D-192、D-208/D-209。
-仓库内 `recovery-*-unpack/` 保留为历史证据，不全文替换旧坐标。
+本机 `recovery-*-unpack/` 保留为历史证据（本机取证目录、不入库），不全文替换旧坐标。
 
 ---
 

@@ -1,7 +1,7 @@
 /**
  * 原版 popup ↔ 我们的 popup：**真机 computed style 逐项对比**。
  *
- * 做法：把原版 v1.35.4 的真实 CSS（从 popup.js 里解包出来的
+ * 做法：把原版（当前基线 v1.36.5）的真实 CSS（从 popup.js 里解包出来的
  * `base.css` / `tailwind-compat.css` / `common.css` / `popup.css`）
  * + 原版 popup 的关键 DOM 片段，放进同一个 headless Edge，
  * 再用同一套属性探针分别读原版与我们 dist/popup.html 的 computed style，
@@ -62,7 +62,7 @@ const orig = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${origCss}
  </div>
  <footer class="popup-privacy-footer"><div class="py-2-5 flex items-center justify-between popup-footer" style="padding-right:16px;padding-left:16px">
   <div class="footer-link-btn clickable" title="设置"><div class="footer-icon-btn flex items-center justify-center"><svg style="width:20px;height:20px;color:#666666" viewBox="0 0 20 20" fill="none"><path d="${gear}" fill="currentColor"/></svg></div><span class="footer-link-text">设置</span></div>
-  <div class="footer-center-text footer-privacy-slot">V 1.35.4</div>
+  <div class="footer-center-text footer-privacy-slot">V 1.36.5</div>
   <div class="footer-link-btn clickable footer-link-btn-right"><span class="footer-link-text">更多功能</span></div>
  </div></footer>
 </div></div></body></html>`

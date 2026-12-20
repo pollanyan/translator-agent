@@ -8,7 +8,7 @@
 /** 当前基线版本号（与 SPEC §1 一致）。 */
 export declare const BASELINE_VERSION: string
 
-/** 仓库内的长期依据副本目录。 */
+/** 工作区内的长期依据副本目录（本机取证目录、不入库）。 */
 export declare const REPO_ORIGINAL_DIR: string
 
 export interface ResolveOriginalPluginOptions {

@@ -1,78 +1,40 @@
 # 象译 · 翻页通事 - AI 双语网页翻译（translator-agent）
 
 > **翻页有通事，四方皆可读。**
->
-> 免费的（原文/译文）双语对照网页翻译插件。支持谷歌翻译、微软翻译以及大模型翻译。
 
-开源的 AI 双语网页翻译扩展，支持 Chromium / Edge（Manifest V3），无需 API Key 即可使用。
-
-在原文旁边插入译文，保留页面原有的 DOM 结构、链接与样式；支持双语对照 / 仅译文切换、
-整页 / 正文 / 到页尾翻译、视口延迟渲染与取消在途请求。默认走免密钥翻译端点，
-也可以接入 OpenAI / Claude / Gemini / DeepL 等自定义引擎。**不采集遥测**，
+开源的（原文 / 译文）双语对照网页翻译扩展，支持 Chromium / Edge（Manifest V3），无需 API Key 即可使用。
+默认走免密钥翻译端点，也可接入 OpenAI / Claude / Gemini / DeepL 等自定义引擎；不采集遥测，
 API Key 只存浏览器本地。
-
-| 项          | 值                                              |
-| ----------- | ----------------------------------------------- |
-| 主名        | **象译**                                        |
-| 副标题      | **翻页通事**                                    |
-| 全称        | **象译 · 翻页通事 - AI 双语网页翻译**           |
-| Slogan      | **翻页有通事，四方皆可读。**                    |
-| 仓库 / 包名 | `translator-agent`（沿用历史名，不改 npm 包名） |
-
-「象」取**象胥**（古代译官）之义，亦承《象形文字》——把异文译成可读之文；
-「通事」亦是古代译官之称，而「翻页」点出这个扩展的动作。
-
-图标参考 Google Translate 的**折叠纸张**轮廓，融合**翻译（A 与 文）、AI（双重四角星）与中华传统（竹简）**：
-
-- **左页（前）**：古旧竹简（5 条竖向简牍 + 2 道麻绳编连，带包浆暗斑与磨损端头），
-  色板取样自 Wikimedia 出土竹简实物照片（褪旧竹黄 / 暖褐 / 深褐），压白色「A」；
-- **右页（后）**：宣纸卡片（纯白微暖 + 帘纹 / 云片 / 纤维纹），
-  「文」直接使用 Google Translate 官方 SVG 的字形路径（等比缩放），颜色 `#52606e`；
-- **文上方**：双重四角星 —— 大星偏红空心（太阳）、小星偏蓝实心（地球），代表 AI；
-- **折叠方式**：左页右缘外斜、右下角向下翻折成三角折角，右页圆角卡向右下错位。
-
-**源文件与输出件**：
-
-- **实际输出件**（manifest 引用，打包进扩展）：`public/icons/` 下的
-  [16.png](public/icons/16.png)、[32.png](public/icons/32.png)、[48.png](public/icons/48.png)、
-  [64.png](public/icons/64.png)、[128.png](public/icons/128.png)，以及翻译后角标
-  `public/icons/badge/` 下的 [16.png](public/icons/badge/16.png)、
-  [32.png](public/icons/badge/32.png)、[48.png](public/icons/badge/48.png)、
-  [64.png](public/icons/badge/64.png)、[128.png](public/icons/badge/128.png)；
-- **源文件**：[`public/icons/icon.svg`](public/icons/icon.svg) 是 512 视框矢量母版
-  （渐变 / 阴影 / 包浆 / 纸纤维，渲染 32–128 PNG）；
-  [`public/icons/icon-16.svg`](public/icons/icon-16.svg) 与 `icon.svg` **内容完全一致**
-  （同源副本，避免两处预览不一致；16px PNG 同样由这套矢量渲染），单测锁定二者相等；
-  popup / 设置页侧栏 22–30px 内联图形使用同几何、同主色的扁平简化版（避免 22px 下渐变糊掉）；
-  [`public/icons/badge.svg`](public/icons/badge.svg) 为角标源（图标内缩 + 绿勾）。
 
 ## 目录
 
 - [背景](#背景)
+- [主要特性](#主要特性)
 - [安装](#安装)
 - [使用](#使用)
 - [开发](#开发)
 - [架构](#架构)
 - [文档](#文档)
 - [项目状态](#项目状态)
+- [品牌与图标](#品牌与图标)
 - [贡献](#贡献)
 - [许可](#许可)
 
 ## 背景
 
-常见的网页翻译要么整页替换、要么只能划词，很难同时兼顾双语对照、段落级落点、
-富文本保真和不同站点的 DOM 差异。象译选择**段落级沉浸式翻译**：
-逐段识别、按原文结构就近插入译文，链接、图片、脚注与样式都不被打断。
+整页替换式翻译会丢掉原文对照，纯划词工具又难以覆盖长文阅读；不同站点的 DOM 结构差异也会让
+通用注入方案出现错位。象译按段落识别原文结构，在原文旁边就近插入译文，保留页面原有的 DOM
+结构、链接与样式。
 
-主要特性：
+## 主要特性
 
-- **双语对照 / 仅译文** 一键切换，译文与原文的对应关系清晰可见
-- **免密钥开箱即用**（默认 Bing / Google），也可配置自定义 AI 引擎与模型目录
-- **整页 / 仅正文 / 翻译到页尾** 三种范围，支持 iframe 与滚动时的延迟渲染
-- **划词翻译 / 鼠标悬停翻译**：选中文字或按住触发键悬停即可翻译，单词给出词典式释义
-- **站点适配规则** 内置 814 条（v1.36.5 出厂基线），处理维基、论坛、文档站等特殊结构
-- **22 种界面语言**，右键菜单与 4 组快捷键
-- **隐私优先**：无遥测、无后台上报，凭据只存 `chrome.storage.local`
+- 双语对照 / 仅译文一键切换，译文与原文的对应关系清晰可见
+- 免密钥开箱即用（默认 Bing），也可配置自定义 AI 引擎与模型目录
+- 整页 / 仅正文 / 翻译到页尾三种范围，支持 iframe 与滚动延迟渲染
+- 划词翻译 / 鼠标悬停翻译：选中文字或按住触发键悬停即可翻译，单词给出词典式释义
+- 内置 814 条站点规则（v1.36.5 出厂基线），适配维基、论坛、文档站等特殊结构
+- 22 种界面语言、右键菜单与 7 条网页翻译快捷键（2 条带默认键位，其余可录制）
+- 隐私优先：无遥测、无后台上报，凭据只存 `chrome.storage.local`
 
 行为规格、参数口径与验收标准固定在 [`docs/delivery/SPEC.md`](docs/delivery/SPEC.md)
 与 [`docs/delivery/DESIGN.md`](docs/delivery/DESIGN.md)；实现依据与开发期取证资产的说明见
@@ -86,11 +48,12 @@ SPEC 附录 A。
 | -------- | ------------------------------------------------------------------------------------- |
 | Node.js  | **≥ 22.18**（项目基线 24.21；依赖 Node 原生类型剥离，`.ts` 测试可直接 `node --test`） |
 | 浏览器   | Edge ≥ 120 / Chrome ≥ 120                                                             |
-| 包管理器 | npm（运行时依赖仅 `zod`）                                                             |
+| 包管理器 | npm（运行时依赖 `@mozilla/readability` 与 `zod`）                                     |
 
-`package.json` 的 `engines.node` 声明的是**兼容范围**（`>=22.18`），
-因此仓库不提供 `.nvmrc`：后者用于把 `nvm use` 锁定到某个**单一版本**，
-与范围声明是两种不同口径。任选 22.18 以上的 Node 即可。
+`package.json` 的 `engines.node` 声明的是兼容范围（`>=22.18`），任选 22.18 以上的 Node 即可，
+仓库不提供 `.nvmrc`。
+
+### 从源码构建
 
 本扩展尚未上架 Chrome Web Store / Edge Add-ons，需要从源码构建后以「加载解压缩的扩展」方式安装：
 
@@ -101,64 +64,54 @@ npm install          # 国内网络可加 --registry=https://registry.npmmirror.
 npm run build
 ```
 
-构建产物在 `dist/`（**85 个文件**：manifest、4 个 JS bundle、4 份样式 CSS、22 语言 i18n、814 条站点规则与 51 个服务图标/资源）。
+构建产物在 `dist/`（85 个文件：`manifest.json`、2 个 HTML、5 个 JS、3 份 CSS、22 种语言 i18n、
+`site-rules.json`、50 个图标与 1 份服务图标说明）。
 
-> ⚠️ **构建依赖一份只读的第三方事实数据**：
-> `recovery-v1.36.5-unpack/original-1365/default_config.json`（573K，原版 v1.36.5 的 814 条站点规则表）。
-> 它**随仓库分发**（SPEC §A.5 明确例外），`git clone` 即得，无需额外准备。
->
-> 若该文件缺失，`npm run build` 会**直接失败并打印缺失路径**（不静默产出没有站点规则的残缺扩展）。
->
-> ⚠️ **`npm run check` 还依赖本机取证资产**（`recovery-v1.36.5-unpack/original-1365/`
-> 完整解包目录，含 4.7M 的 `content_main.js`；以及 `tests/comparison/results/` 采集产物，
-> **均不随仓库分发**，见 SPEC §A.5）。这些文件是复刻期的逆向证据，受第三方许可约束无法
-> 再分发 ⇒ **干净 clone 上 `npm run check` 会在 `verify:config`（§5.2 语言码表）/
-> `verify:parity` / `verify:snapshot` 处失败，这是预期行为**，不是构建坏了。
-> 仅想构建并安装扩展的话，`npm run build` 足够。
+构建与门禁依赖本机自备的取证资产（不随仓库分发，见 SPEC §A.5）：
 
-> ⚠️ 在 macOS 上，若 `node_modules/@esbuild/` 只带 `linux-x64` 包，`npm run build` 会失败。
+- `recovery-v1.36.5-unpack/original-1365/default_config.json`（573K，814 条站点规则与配置字段默认值）
+  是 `npm run build` 的必需输入，需从原版 v1.36.5 安装副本解包到该路径。缺失时构建会直接失败并打印缺失路径，
+  不会产出没有站点规则的残缺扩展。
+- `npm run check` 还需要同目录下的完整解包内容（含 4.7M 的 `content_main.js`）与
+  `tests/comparison/results/` 采集产物。缺失时会在 `verify:config`（语言码表对账）、
+  `verify:parity` 与 `verify:snapshot` 处失败。这是预期行为，不是构建损坏；仅想构建并安装扩展时，
+  准备好上面的 `default_config.json` 后运行 `npm run build` 即可。
+
+> macOS 上若 `node_modules/@esbuild/` 只带 `linux-x64` 包，`npm run build` 会失败。
 > 补齐：`npm install --no-save --package-lock=false @esbuild/darwin-arm64@0.25.12`。
-> 构建脚本是**先清空 `dist/` 再打包**，失败后请立即重跑成功构建恢复产物。
+> 构建脚本会先清空 `dist/` 再打包，失败后请重跑一次成功构建恢复产物。
 
 ### 加载到浏览器
 
 1. 打开 `edge://extensions`（Chrome 为 `chrome://extensions`）
 2. 开启「开发人员模式」
-3. 点「加载解压缩的扩展」，选择仓库里的 **`dist/`** 目录
-4. 固定到工具栏后即可使用
-
-> 品牌版 Chrome 不允许加载未打包扩展，Chrome 侧需人工加载后再由采集器接管，
-> 步骤见 `docs/process/HANDOFF.md` §5.1。
+3. 点「加载解压缩的扩展」，选择仓库里的 `dist/` 目录
+4. 固定到工具栏；点击扩展图标弹出工具栏弹窗，即可翻译当前页面
 
 ## 使用
 
 默认翻译服务为 **Bing**，无需 API Key，安装后即可使用。需要 OpenAI / Claude / Gemini / DeepL
-等引擎时，在设置页「AI 引擎」中填写 API 密钥与模型目录。
+等引擎时，在设置页「翻译服务」中添加或配置服务（API 密钥、API 地址、模型目录等）。
 
 ### 快捷键
 
-```text
-Alt+Shift+A   翻译当前页 / 取消
-Alt+Shift+W   翻译整个页面（含 iframe）
-Alt+D         切换「双语对照」与「仅译文」
-Alt+E         立即翻译到页尾
-```
+浏览器级默认快捷键（可在浏览器扩展快捷键页调整）：
+
+| 快捷键        | 功能                      |
+| ------------- | ------------------------- |
+| `Alt+Shift+A` | 翻译当前网页 / 取消       |
+| `Alt+Shift+W` | 翻译整个页面（含 iframe） |
+
+其余网页翻译命令（仅译文切换、翻译到页尾、翻译主框架、蒙层主题、悬停直接翻译）默认未绑定，
+可在设置页「快捷键」页录制或修改。
 
 ### 界面入口
 
 - **工具栏弹窗**：切换翻译服务、源语言 / 目标语言、显示模式；触发翻译、翻译到页尾、
   只翻译正文、切换模式、取消在途翻译、划词翻译、鼠标悬停翻译、打开设置页。
-- **设置页**：通用项（目标 / 源语言、显示模式、译文位置、翻译范围、同语言检查、跳过 AI 译文）
-  与 AI 引擎配置（提供商、API 密钥、API 地址、协议、站点区域、模型目录、自定义 Provider）。
-- **右键菜单**：翻译页面、翻译正文、翻译到页尾、切换模式、打开设置、取消翻译。
-
-### 命令行
-
-```sh
-npm run check                 # 提交前门禁：类型检查 + 单测 + 配置校验 + 代码校验
-npm run test:performance      # 三项性能门槛
-npm run coverage              # 带覆盖率的单测
-```
+- **设置页**：基本设置、翻译服务、AI 专家、AI 术语库、AI 精翻、鼠标悬停、划词翻译、
+  翻译规则、快捷键、导入/导出、关于。
+- **右键菜单**：翻译当前网页 / 显示原文（随页面翻译状态翻转）、打开设置页。
 
 ## 开发
 
@@ -168,15 +121,15 @@ npm run coverage              # 带覆盖率的单测
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`（watch 模式自动重建）                                                                             |
 | `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文的 `tsc --noEmit`                                                                         |
-| `npm test`                                       | `node --test "tests/**/*.test.ts"`，3260 个单测                                                                          |
+| `npm test`                                       | `node --test "tests/**/*.test.ts"`，3261 个单测                                                                          |
 | `npm run check`                                  | **十三步**门禁（lint / format / 两套 tsc / test / 配置 / 清单 / 文案 / 文案保真 / 代码保真 / UI 控件 / 快照 / 文档事实） |
 | `npm run verify:config`                          | 配置字段与默认值校验（213 项声明 + 30 显式豁免 + 97 前缀豁免）                                                           |
 | `npm run verify:parity`                          | 代码接线诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）                                                                |
 | `npm run lint` / `npm run lint:fix`              | ESLint 静态检查 / 自动修复                                                                                               |
 | `npm run format` / `npm run format:check`        | Prettier 全量格式化 / 只检查                                                                                             |
 | `npm run security:scan`                          | semgrep 安全扫描                                                                                                         |
-| `npm run coverage`                               | 带覆盖率的单测                                                                                                           |
-| `npm run coverage:src`                           | 只统计 `src/**/*.ts`（过滤测试与运行时 shim），口径最干净                                                                |
+| `npm run coverage`                               | 带覆盖率的单测（含运行时 shim，口径见 CLAUDE.md「覆盖率口径」）                                                          |
+| `npm run coverage:src`                           | 只统计 `src/**/*.ts` 的 Node 原生覆盖率（同名模块不合并，数值偏低，不作达标依据）                                        |
 | `npm run test:comparison`                        | 行为对比采集 / 报告，`--repeat=N` 多次采样取中位数                                                                       |
 | `npm run test:comparison:fixtures`               | 夹具页精确断言                                                                                                           |
 | `npm run test:performance`                       | 三项性能门槛 + loading 回归                                                                                              |
@@ -191,6 +144,9 @@ npm run coverage              # 带覆盖率的单测
 MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 "tests/e2e/*.test.ts"
 # Linux 需换成 xvfb-run -a ...；可执行文件也可由 BROWSER_PATH / CHROME_PATH / EDGE_PATH 覆盖
 ```
+
+品牌版 Chrome 禁止命令行 `--load-extension`，Chrome 侧需人工加载扩展后由采集器 `--attach` 接管，
+步骤见 `docs/process/HANDOFF.md` §5.1。
 
 单文件与单用例：
 
@@ -216,17 +172,19 @@ AI 协作约定见 [`CLAUDE.md`](CLAUDE.md)。
 
 ```text
 src/
-  shared/       跨上下文共享
-    schema/     zod schema（配置的单一事实来源）
-    protocol/   消息协议
-    providers/  提供商目录数据
+  shared/            跨上下文共享
+    schema/          zod schema（配置的单一事实来源）
+    protocol/        消息协议
+    providers/       提供商目录数据
     constants.ts / lang.ts / text.ts / url.ts / safe-regex.ts
-  background/   Service Worker：翻译请求、调度、限流、降级、配置持久化
-    services/   服务基类 + Google / Bing / DeepL / OpenAI / Claude / Gemini
-  content/      内容脚本：DOM 扫描、段落切分、译文 DOM 构造、视口延迟渲染
-  ui/popup/     工具栏弹窗
-  ui/options/   设置页（含 AI 引擎配置界面）
-  styles/       注入样式
+  background/        Service Worker：翻译请求、调度、限流、降级、配置持久化
+    services/        服务基类 + Google / Bing / DeepL / OpenAI / Claude / Gemini
+  content/           内容脚本：DOM 扫描、段落切分、译文 DOM 构造、视口延迟渲染
+  ui/popup/          工具栏弹窗
+  ui/options/        设置页（含 AI 引擎配置界面）
+  ui/options-modern/ 设置页现代布局外壳
+  ui/components/     公共 UI 组件
+  styles/            注入样式
 ```
 
 工具与产出：`scripts/` 构建与门禁、`tools/` 取证与采集、`tests/` 单测 / e2e / 对比、
@@ -241,60 +199,90 @@ src/
 | [`docs/delivery/SPEC.md`](docs/delivery/SPEC.md)     | **要求与验收**（做什么 / 不做什么 / 怎么算完成），唯一判定依据；附录 A 记录实现依据资产 |
 | [`docs/delivery/DESIGN.md`](docs/delivery/DESIGN.md) | **具体规格**：模块、数据流、协议、参数、算法、阈值                                      |
 | `docs/process/`                                      | 差异账本、逐函数对照、对比规范、交接文件、版本基线沿革                                  |
-| `docs/process/reports/`                              | 脚本生成报告（现存 4 份 + 1 份按需重建，**勿手工编辑**）                                |
+| `docs/process/reports/`                              | 脚本生成报告（达标依据为 `COMPARISON-REPORT-SNAPSHOT.md`，**勿手工编辑**）              |
 | [`CHANGELOG.md`](CHANGELOG.md)                       | 按轮次记录的实现流水                                                                    |
 
 ## 项目状态
 
-截至 **2026-12-20（v0.0.483：悬停翻译单修饰键 keyup 不残留 `modifierHeld`）**：
+截至 **2026-12-20（v0.0.484：取证资产全部不入库 + content 语言包 WAR 修复 + 真实站点用户路径 E2E）**：
 
-| 项              | 结果                                                                                                                                                                                                                      |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run check` | ✅ **3260 / 3260** 单测（13 步门禁：lint / format / 两套 tsc / test / 配置 / **清单合法性** / 文案 / 文案保真 / 代码保真 / UI 控件 / 快照 / 文档事实）                                                                    |
-| 性能门槛        | ✅ 4 / 4（**210 / 382 / 271 ms**，见 `docs/process/reports/PERFORMANCE-REPORT.md`）                                                                                                                                       |
-| UI 冒烟         | ✅ options **25/25** + popup **12/12**（含 11 个路由的重复渲染扫描）                                                                                                                                                      |
-| 真浏览器 e2e    | ✅ **17 套件 / 76 用例全绿**（`tests/e2e/*.test.ts`，真浏览器；含配置界面 13/13、配置联动 2/2、用户验收 5/5、划词 6/6、悬停 6/6、标题 3/3，2026-12-20 · v0.0.483）                                                        |
-| 配置校验        | ✅ **213** 项声明、814 条规则、未登记 0（30 项显式豁免 + 97 项前缀豁免；统一读 v1.36.5 单文件真值）                                                                                                                       |
-| 行为一致性矩阵  | ✅ **Chrome 16/16 + Edge 16/16 = 32/32**（快照口径 · v1.36.5 原版 2026-12-19 全量复证；报告节标题日期为 `## 2026-12-18 · chrome` / `## 2026-12-18 · edge`），漏译 / 多译 / 落点全 0；证据只看该报告这两节（历史节仅追溯） |
-| 结构可比性      | ✅ `npm run verify:snapshot`：16 组仅译文快照双侧可见块数全部一致；缺组/空结果直接 exit 1（不再把只采了 Chrome 8 组的残缺状态当通过）                                                                                     |
-| UI 国际化       | ✅ `npm run verify:i18n`：22 语言 × **710** 个文案键、0 死键 / 0 残留（原版第三方文案不搬运，见 SPEC §A.1）                                                                                                               |
-| 单测覆盖率      | ✅ c8 跨进程合并口径 **94.28 / 83.60 / 89.05**（行 / 分支 / 函数，128 个 `src` 文件进分母，见 CLAUDE.md「覆盖率口径」）                                                                                                   |
+| 项              | 结果                                                                                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check` | 3261 / 3261 单测通过；13 步门禁：lint / format / 两套 tsc / test / 配置 / 清单合法性 / 文案 / 文案保真 / 代码保真 / UI 控件 / 快照 / 文档事实     |
+| 性能门槛        | 4 / 4（3 项场景门槛 + 报告核对；中位数 153 / 267 / 281 ms，2026-12-06 实测，见 `docs/process/reports/PERFORMANCE-REPORT.md`）                     |
+| UI 冒烟         | options 25/25 + popup 12/12（含 11 个路由的重复渲染扫描）                                                                                         |
+| 真浏览器 e2e    | 18 套件 / 85 用例全绿（`tests/e2e/*.test.ts`，2026-12-20 · v0.0.484；含真实站点用户路径 9/9）                                                     |
+| 配置校验        | 213 项声明、814 条站点规则、未登记 0（30 项显式豁免 + 97 项前缀豁免；统一读 v1.36.5 单文件真值）                                                  |
+| 行为一致性矩阵  | Chrome 16/16 + Edge 16/16 = 32/32（快照口径；以 `COMPARISON-REPORT-SNAPSHOT.md` 中 2026-12-18 的 chrome / edge 两节为准），漏译 / 多译 / 落点全 0 |
+| 结构可比性      | `npm run verify:snapshot`：16 组仅译文快照双侧可见块数全部一致；缺组或空结果直接 exit 1                                                           |
+| UI 国际化       | `npm run verify:i18n`：22 语言 × 710 个文案键，0 死键 / 0 残留                                                                                    |
+| 单测覆盖率      | c8 跨进程合并口径 94.28 / 83.60 / 89.05（行 / 分支 / 函数，128 个 `src` 文件进分母；2026-12-13 实测，见 CLAUDE.md「覆盖率口径」）                 |
 
-指标口径见 `docs/delivery/DESIGN.md` §8.4 / §8.5，明细依据只看
-`docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md`。本轮修复了仅译文源节点收集口径
-（F-033），P4-C3 由 ❌ 转 ✅、Chrome 侧 8 组仅译文重采全 ✅；Edge P4-C4 旧 ❌ 复核为
-**原版侧采集态波动**（F-034 降级态摘掉 32 个标题元素，违反 §8.1「两侧 DOM 不变」），
-按既有「不可比即重采」口径处理，采集器加了对称的结构可比性重采门。
-**阈值 / 归一化 / 比较器均未改（F-029）**。覆盖率的口径差异与
-`--test-coverage-include` 的语义陷阱见 `docs/INDEX.md` §6。
+指标口径见 `docs/delivery/DESIGN.md` §8.4 / §8.5；历史修复流水见 [`CHANGELOG.md`](CHANGELOG.md)，
+流程与当前待办见 [`docs/process/HANDOFF.md`](docs/process/HANDOFF.md)。
 
-2026-11-13 晚另完成两项遗留：SPEC §4.1 要求的**行级 `aria-invalid`**（模型 ID 校验错误定位到具体表格行），
-以及 **UI 全量 i18n**（popup/options/划词弹窗的 **710 个**文案键抽成自有中/英文案源、22 语言派生，
-`chrome.i18n` 驱动、HTML 保留中文 fallback）。这两项只改 popup / options，内容脚本未变，
-32/32 快照结论不变。外部/既定事项（非代码缺口）：`git remote -v` 为空（仓库未配置远端）、全面手工测试由用户按需安排；
-22 语言中 3 个中文 locale 用中文、其余 19 个非中文 locale（含 `en` 自身，其中 18 个非中英语言）用英文回退，属既定设计（逐语言本地化如需开展另行立项）。详见 `docs/process/HANDOFF.md`。
+## 品牌与图标
 
-**2026-12-11（v0.0.429）**：设置页 **10/10 页**全量复刻完毕 ——「AI 专家」页收口
-（F-349 界面+功能 → F-350 抽屉外壳 → F-351 提示词编辑器 `E7` + 文案/样式缺口归零）。
-本轮同时把两处**账本失实**更正进 `docs/process/ALIGNMENT-ORIGINAL.md`：
-「学习模式模糊效果未实现」**早已实现**（F-309）、「`toggleTranslationMask` 属会员功能」
-**是错的**（原版 `eI()` 无任何会员门控）。详见 `docs/process/HANDOFF.md` 顶部状态块。
+**象译**取**象胥**（古代译官）之义，亦承《象形文字》；**通事**同为古代译官之称，**翻页**点出这个扩展的动作。
+`translator-agent` 为历史仓库 / 包名。
+
+| 项          | 值                                              |
+| ----------- | ----------------------------------------------- |
+| 主名        | **象译**                                        |
+| 副标题      | **翻页通事**                                    |
+| 全称        | **象译 · 翻页通事 - AI 双语网页翻译**           |
+| Slogan      | **翻页有通事，四方皆可读。**                    |
+| 仓库 / 包名 | `translator-agent`（沿用历史名，不改 npm 包名） |
+
+<details>
+<summary>图标设计与源文件（折叠纸张 / A 与 文 / 双重四角星 / 竹简）</summary>
+
+图标参考 Google Translate 的**折叠纸张**轮廓，融合**翻译（A 与 文）、AI（双重四角星）与中华传统（竹简）**：
+
+- **左页（前）**：古旧竹简（5 条竖向简牍 + 2 道麻绳编连，带包浆暗斑与磨损端头），
+  色板取样自 Wikimedia 出土竹简实物照片（褪旧竹黄 / 暖褐 / 深褐），压白色「A」；
+- **右页（后）**：宣纸卡片（纯白微暖 + 帘纹 / 云片 / 纤维纹），
+  「文」直接使用 Google Translate 官方 SVG 的字形路径（等比缩放），颜色 `#52606e`；
+- **文上方**：双重四角星 —— 大星偏红空心（太阳）、小星偏蓝实心（地球），代表 AI；
+- **折叠方式**：左页右缘外斜、右下角向下翻折成三角折角，右页圆角卡向右下错位。
+
+**源文件与输出件**：
+
+- **实际输出件**（manifest 引用，打包进扩展）：`public/icons/` 下的
+  [16.png](public/icons/16.png)、[32.png](public/icons/32.png)、[48.png](public/icons/48.png)、
+  [64.png](public/icons/64.png)、[128.png](public/icons/128.png)，以及翻译后角标
+  `public/icons/badge/` 下的 [16.png](public/icons/badge/16.png)、
+  [32.png](public/icons/badge/32.png)、[48.png](public/icons/badge/48.png)、
+  [64.png](public/icons/badge/64.png)、[128.png](public/icons/badge/128.png)；
+- **源文件**：[`public/icons/icon.svg`](public/icons/icon.svg) 是 512 视框矢量母版
+  （渐变 / 阴影 / 包浆 / 纸纤维，渲染 32–128 PNG）；
+  [`public/icons/icon-16.svg`](public/icons/icon-16.svg) 与 `icon.svg` **内容完全一致**
+  （同源副本，避免两处预览不一致；16px PNG 同样由这套矢量渲染），单测锁定二者相等；
+  popup / 设置页侧栏 22–30px 内联图形使用同几何、同主色的扁平简化版（避免 22px 下渐变糊掉）；
+  [`public/icons/badge.svg`](public/icons/badge.svg) 为角标源（图标内缩 + 绿勾）。
+
+</details>
 
 ## 贡献
 
-欢迎 Issue 与 Pull Request。提交前请跑：
+欢迎 Issue 与 Pull Request。提交前请运行：
 
 ```sh
-npm run lint && npm run format:check && npm run check && npm run build
+npm run check && npm run build
 ```
 
-详细流程（开发环境、代码与测试约定、PR 规范、行为准则）见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
+`npm run check` 已包含 `lint` 与 `format:check`。详细流程（开发环境、代码与测试约定、PR 规范、行为准则）
+见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
 
 ## 许可
 
 [**MIT**](LICENSE) © 2026 translator-agent contributors.
 
-`历史取证目录（已归档）`、`recovery-v1.34.4-*/`、`.cache/` 与
-`tests/comparison/results/` 下的第三方解包 / 反混淆副本、原版安装副本与采集产物
-**全部不入库**（见 `docs/delivery/SPEC.md` §A.5 与 [`docs/INDEX.md` §6](docs/INDEX.md)）；
-它们不在 MIT 授权范围，也随仓库不分发。其余源码与文档均可按 MIT 使用。
+MIT 适用于本项目的代码与文档。以下内容不属于本项目代码，不在 MIT 覆盖范围内：
+
+- `public/icons/services/` 下的第三方服务品牌图标，归各自商标权人所有，仅用于指代对应服务。
+- 原插件解包副本、出厂配置真值与对比采集产物等取证资产（`recovery-*/`、`.cache/`、
+  `tests/comparison/results/`）均不入库、不再分发，仅供维护者本机构建与校验使用（见
+  `docs/delivery/SPEC.md` §A.5）。
+
+需要商用再分发第三方数据或商标图形时，请自行确认上游权利。

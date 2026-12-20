@@ -7,7 +7,7 @@
 > **基线（2026-12-17 更新）**：Immersive Translate **v1.36.5**。
 > 本机从 Chrome Web Store 实际拉取到商店最新 **v1.36.5**（`manifest version=1.36.5`），
 > 现行取证一律使用 v1.36.5 临时 CRX 解包（`/tmp/orig-1364`）+ Edge 真机 dump。
-> 仓库内 `recovery-*-unpack/` 等历史资产仅作追溯；旧基线描述已清理，
+> 历史基线取证资产已归档（`recovery-*/` 一律不入库）；旧基线描述已清理，
 > **新登记必须写 v1.36.5 证据**（源码逻辑/函数 + 真机 dump 描述）。
 > 历史条目中的「旧基线」是已废弃旧版本的统称，不再是现行对齐依据。
 > 版本基线沿革另见 `docs/process/BASELINE-HISTORY.md`。
@@ -32467,3 +32467,47 @@ UI 与相关逻辑，列出并整改所有同类问题。
   **3260/3260**、E2E **17 套件 / 76 用例**全绿。
 - **文档与版本**：CHANGELOG 0.0.483、DESIGN §16.8 第 12 项、HANDOFF 顶部、SPEC §3.1/§8、README；
   版本 **0.0.483**。
+
+
+### D-245（v0.0.484 · 2026-12-20）：取证资产全部不入库 + content 语言包 WAR 修复 + 真实站点用户路径 E2E
+
+- **取证资产清理（用户要求 Q1）**：`.gitignore` 改为整目录屏蔽 `recovery-*/`，
+  并 `git rm --cached` 移除此前误入库的
+  `recovery-v1.35.4-unpack/original-1354/default_config.json` 与
+  `recovery-v1.36.5-unpack/original-1365/default_config.json`。本机磁盘取证目录保留，
+  `build` / `verify:config` / `verify:parity` / 取证测试仍直接读取它；缺失时硬失败并打印
+  恢复路径（`~/translator-agent-recovery-archive/`）。同步清理 README / SPEC / DESIGN /
+  INDEX / CONTRIBUTING / CLAUDE / 脚本注释中「随仓库分发 / 在库内但不入库」等失实描述
+  （历史流水条目的原话保留，仅修正交付件与现行说明）；同步修正仍写旧版 1.35.4 的现行工具
+  说明并把 `tools/ui-shot-1354.mjs` 改名 `tools/ui-shot-original.mjs`。
+- **content 语言包加载修复（真机缺陷）**：
+  - 现状：`src/content/locale-messages.ts:49-53` 在页面上下文
+    `fetch(chrome.runtime.getURL('_locales/<dir>/messages.json'))`；但
+    `public/manifest.json:31-36` 的 `web_accessible_resources` 未声明该资源 ⇒ 真机控制台
+    `Denying load of chrome-extension://.../_locales/.../messages.json`（扩展资源不可被页面
+    读取），划词弹窗 / 术语卡片文案表恒空 ⇒ 非中文界面回退中文兜底。
+  - 原版证据：`recovery-v1.36.5-unpack/original-1365/manifest.json:12-31`
+    `web_accessible_resources[0].resources` 同样显式列出 `"locales/*.json"`（含
+    `default_config.json` / `default_config.content.json` / `content_main.js`）。
+  - 修复：`public/manifest.json:33` 增加 `"_locales/*/messages.json"`；单测
+    `tests/ui/locale-keys-valid.test.ts` 新增断言锁住该清单项。
+- **真实站点用户路径 E2E**（Q2）：新增 `tests/e2e/real-site-user-flow.test.ts`，
+  不对网络打桩、真浏览器 + 真网络覆盖三个用户点名站点 × 三条真实操作路径
+  （openai.com / gpe.wikipedia.org / workbuddy.link：网页翻译、鼠标悬停、划词翻译）。
+  - 环境事实：OpenAI 的 Cloudflare 按 `HeadlessChrome/…Edg` UA 拦挑战页（实测标题
+    `請稍候...`、正文 0）；锁屏/无 GUI 会话下 headed 窗口 `focused:false`，
+    `chrome.action.openPopup()` 报 `Could not find an active browser window` /
+    「Cannot show popup for an inactive window」。故测试默认无头 + 普通 Edge UA +
+    去掉 `--enable-automation` / `AutomationControlled` 指纹；弹窗仍是真实 action popup
+    （CDP attach 到 `popup.html` 后发真实鼠标点击）。
+  - 交互修复（修测试自身路径，非绕过产品）：popup 按钮 attach 初期 rect 0×0，且点击监听器在
+    `init()` 后半段才绑定 ⇒ 轮询至按钮有尺寸、未禁用且 `data-state` 就绪再点；
+    workbuddy 跨域 iframe 需先点击正文取得键盘焦点；iframe 内 `scrollIntoView` 异步 ⇒ 轮询
+    段落位置稳定后再取拖选坐标，未出现浮标时清选区重拖（最多 3 次）；悬停 / 拖选排除 `<a>`
+    内段落（避免选到链接卡片 / 触发原生链接拖拽）；悬停译文插入后段落重排 ⇒ 按 Ctrl 还原前
+    重新取当前标记段落的文字落点。
+  - 验证：9/9 全绿（`MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1
+    tests/e2e/real-site-user-flow.test.ts`）；单测 **3261/3261**、全量 E2E **18 套件 / 85 用例**；
+    `npm run check` 13 步、`npm run build` 通过。
+- **文档与版本**：CHANGELOG 0.0.484、README、SPEC §8、DESIGN §5 注记、INDEX、HANDOFF 顶部、
+  CLAUDE 状态；版本 **0.0.484**。

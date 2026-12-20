@@ -18,7 +18,7 @@
    - 个性化「保守起见」「避免风险」的擅自调整 = 失信，必须回退到原版值。
    - 这条适用于**所有**领域：UI、默认值、并发、限流、批大小、流式/非流式、文案……无一例外。
 
-1. **唯一目标：完整复刻原插件 Immersive Translate v1.34.4 的 UI。**
+1. **唯一目标：完整复刻原插件 Immersive Translate v1.36.5 的 UI。**
    **除非规格（SPEC/DESIGN/UI-REPLICA-PLAN）另有明确说明或明确删除，一律以原版为准。**
    不许凭自己理解 extrapolate、不许发明原版没有的结构/命名。每个 UI 决策必须能给出
    **原版源码行号/函数名证据**；拿不出证据的就是自作主张，必须回退重做。
@@ -72,7 +72,7 @@
 面向人的安装 / 使用 / 开发说明在根目录 [`README.md`](README.md)；
 文档分类索引在 [`docs/INDEX.md`](docs/INDEX.md)。
 
-> 最近一次全面更新：**2026-12-11**（新增第 9 条「每次修改完代码必须同步更新文档」；
+> 最近一次全面更新：**2026-12-20**（v0.0.484；此前 **2026-12-11** 新增第 9 条「每次修改完代码必须同步更新文档」；
 > 覆盖率口径统一到 c8；测试 / i18n / 规则数等数字全部按实测值刷新；
 > `audit:doc-facts` 加「行号未越界」D2 维；**2026-12-15 再加 F/G「文案键数 / 中英合计」
 > 两维**）。下面的数字与路径均以当前仓库为准。
@@ -87,16 +87,20 @@
 **目标（唯一判定标准）**：按 Immersive Translate **v1.36.5**（商店最新实际拉取到
 **v1.36.5**，1.36.5 之后仅补丁差异）的代码逻辑完整复刻可观察行为、代码逻辑与配置，
 除 SPEC 明确删减外，**翻译质量/效果不得低于原插件**。
-（v1.34.4 与旧基线均已是历史，旧取证坐标仅作追溯见 `recovery-*-unpack/`；
+（历史旧基线均已归档；旧取证坐标仅作追溯，见本文件「逆向资产」节；
 **现行一切新增/变更/复验一律以 v1.36.5 取证**，见 BASELINE-HISTORY.md。）
 实现代码是全新重写，不搬运原插件的构建产物与源码文本。
 
-**当前状态（2026-12-16）**：`npm run check` **13 步全绿**（单测 **3049/3049**）；版本 **0.0.459**。
-**本轮（v0.0.459 · D-192）**：基本设置对齐 v1.36.5 —— 重置文案去账户同步、
-通用偏好三下拉改 compact 风格（目标语言/界面语言/插件外观）、补「译文换行设置」
-（`blockMinTextCount`/`blockMinWordCount`，smart 24/4 · always 0/0）、设置页全部下拉
-按视口自动上下翻（`src/ui/components/dropdown-position.ts`）、修复 `#general` 直达时
-阅读方式等 7 张卡被 locale 重建隐藏（`webpagePage.hidden` 跟随当前路由）。
+**当前状态（2026-12-20）**：`npm run check` **13 步全绿**（单测 **3261/3261**）；版本 **0.0.484**。
+**本轮（v0.0.484 · D-245）**：
+① 取证资产全部不入库 —— `.gitignore` 整目录屏蔽 `recovery-*/`，移除误入库的
+v1.35.4 / v1.36.5 `default_config.json`，文档与脚本注释改为「本机取证资产、不入库」
+（构建/门禁仍读本机目录，缺失硬失败）；
+② content 语言包纳入 `web_accessible_resources`（`_locales/*/messages.json`，
+对齐原版 WAR 的 `locales/*.json`）⇒ 真机不再报 `Denying load .../_locales/...`；
+③ 新增真实站点用户路径 E2E（`tests/e2e/real-site-user-flow.test.ts`：openai / gpe.wikipedia /
+workbuddy 三站点 × 网页翻译/悬停/划词 9 例，真网络不打桩，9/9 全绿；全量 E2E
+**18 套件 / 85 用例**）。详见 CHANGELOG 0.0.484 与 ALIGNMENT D-245。
 **翻译链路结论（2026-12-11 · F-353 按旧基线原版重采，历史记录；v1.36.5 复证待做）**：**Chrome 16/16 全 ✅**
 （漏译 / 多译 / 落点三列，32 个结果文件同日同源、快照 HTML 未变）。
 Edge 侧沿用 2026-11-13 的 16/16（本机无 Edge 采集数据）。
@@ -152,11 +156,11 @@ F-351 提示词编辑器 `E7` + 文案/样式缺口归零）：原版 10 张设�
 （实测 `general-layout.ts` 的 12 处行号引用全部漂移而门禁全绿）。
 ⚠️ D2 **只能查越界**；行号仍在范围内但指错内容的，静态查不出，仍需人工复核。
 
-**文案键数纳入门禁（2026-12-15）**：`verify:i18n` 早已输出「22 语言 × 663 UI 键」，
+**文案键数纳入门禁（2026-12-15；2026-12-20 现值为 710 / 1420）**：`verify:i18n` 早已输出「22 语言 × 663 UI 键」（2026-12-15 时；v0.0.484 实测为 **710 键 / 1420 条**），
 但 README / SPEC / DESIGN / docs/INDEX 一直写 **635** —— 因为 `audit:doc-facts`
 **不查这一项**，且单测/门禁全绿。现已补 **F 维**（文档里的「N 个文案键」对
 `tools/i18n-source.json`）与 **G 维**（「中 / 英两套 = N 条文案」必须是键数 2 倍），
-四份文档同步改为 **663 / 1326**。⇒ 以后同类数字漂移由门禁直接抓。
+文档随键数变化同步（当前 **710 / 1420**）。⇒ 以后同类数字漂移由门禁直接抓。
 
 **设置页搜索的死条目已清零**（2026-12-12 · F-357）：
 原版搜索索引 `_Pe(e)` @4547104 有**两道过滤**（`itemAvailability` + 导航页存在），
@@ -354,7 +358,7 @@ c8 行覆盖 **65.33 → 98.67** / **78.66 → 99.48**，两个文件从「全�
   ② UI 全量 i18n：**635 个 UI 文案键**（中英各一份 = 1270 条文案）→
   `tools/i18n-source.json` → 22 份 `_locales/*/messages.json`
   （`scripts/sync-locales.mjs` 派生），`src/ui/i18n.ts` 的 `t()` / `applyI18n()` 驱动；
-  `npm run verify:i18n` 进 `check`（22 语言 × 635 键，0 死键 / 0 残留）。
+  `npm run verify:i18n` 进 `check`（当时 22 语言 × 635 键；现为 710 键，0 死键 / 0 残留）。
   其中 **455 键已与原版 key 精确对上**（`docs/process/i18n-key-mapping.json`，
   覆盖率 72%），180 键是我方自有文案。原版 4.18 MB `locales.json` 按
   SPEC §A.1 / §A.5 **不搬运**。③ **仍需人做**：`git remote`（当前仍为空，
@@ -392,7 +396,7 @@ c8 行覆盖 **65.33 → 98.67** / **78.66 → 99.48**，两个文件从「全�
 
 1. **SPEC = 要求与验收，DESIGN = 具体规格。** 具体规格不要写进 SPEC。
 2. **实现依据 = 原插件 v1.36.5 的逆向证据**（现行基线；临时 CRX 解包 +
-   真机 dump）。`recovery-*-unpack/` 为历史存档，仅作追溯，不再作为现行基线。
+   真机 dump）。`recovery-v1.36.5-unpack/original-1365/`（本机取证目录，不入库）是唯一现行依据。
    无证据不实现；代码注释必须标注证据指针。
 3. **`translator-agent-backup2` 不是实现依据**，不得复用其 `src/` 实现代码。
 
@@ -453,14 +457,14 @@ c8 行覆盖 **65.33 → 98.67** / **78.66 → 99.48**，两个文件从「全�
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`                                                                                                                                                                                                                                                                                                  |
 | `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文 `tsc --noEmit`                                                                                                                                                                                                                                                                          |
-| `npm test`                                       | `node --test "tests/**/*.test.ts"`（3001 个单测，含真实浏览器 e2e）                                                                                                                                                                                                                                                     |
-| `npm run verify:config`                          | 配置保真度校验（181 项声明、808 条规则、未登记 0）                                                                                                                                                                                                                                                                      |
+| `npm test`                                       | `node --test "tests/**/*.test.ts"`（3261 个单测，含真实浏览器 e2e）                                                                                                                                                                                                                                                     |
+| `npm run verify:config`                          | 配置保真度校验（213 项声明、814 条规则、未登记 0）                                                                                                                                                                                                                                                                      |
 | `npm run verify:parity`                          | 代码保真度诊断（零出现 / 死配置 / 未接线 / 白名单分母审计）                                                                                                                                                                                                                                                             |
 | **`npm run check`**                              | **十三步门禁**：lint + format:check + typecheck + typecheck:worker + test + verify:config + audit:manifest --strict + verify:i18n + audit:text --strict + verify:parity + audit:ui-controls --strict + verify:snapshot + audit:doc-facts --strict（后几步依赖本机取证资产，干净 clone 会失败 —— 见 CONTRIBUTING §依赖） |
 | `npm run lint` / `npm run lint:fix`              | ESLint 9（flat config）静态检查 / 自动修复                                                                                                                                                                                                                                                                              |
 | `npm run format` / `npm run format:check`        | Prettier 3 全量格式化 / 只校验不写入                                                                                                                                                                                                                                                                                    |
 | `npm run coverage`                               | 带覆盖率的单测（口径见下文，勿直接把百分比当达标结论）                                                                                                                                                                                                                                                                  |
-| `npm run coverage:src`                           | 只统计 `src/**/*.ts`：过滤掉测试/工具/脚本与运行时 shim，是**最干净**的可比口径                                                                                                                                                                                                                                         |
+| `npm run coverage:src`                           | 只统计 `src/**/*.ts` 的 Node 原生覆盖率（同名模块不合并，数值偏低，不作达标依据）                                                                                                                                                                                                                                       |
 | `npm run security:scan`                          | semgrep 安全扫描（缺命令时 `uv tool install semgrep`）                                                                                                                                                                                                                                                                  |
 | `npm run test:comparison`                        | 对比采集 / 报告；`--repeat=N` 多次采样取中位数（F-030）                                                                                                                                                                                                                                                                 |
 | `npm run test:comparison:fixtures`               | 夹具页精确断言（对原插件实采的黄金样本）                                                                                                                                                                                                                                                                                |
@@ -493,8 +497,8 @@ node tools/compare-request-bodies.mjs --engine=bing  # 双侧离线请求体逐�
 npm i --registry=https://registry.npmmirror.com
 ```
 
-**测试命名约定**：`*.test.ts`（**258 个文件**，其中 e2e 14 个）进 `npm test`，当前 **3001 个用例**；
-e2e 用 `MT_E2E` guard 自动 skip（`npm test` 口径下 e2e 14 个文件全部 skip）。
+**测试命名约定**：`*.test.ts`（**287 个文件**，其中 e2e 18 个）进 `npm test`，当前 **3261 个用例**；
+e2e 用 `MT_E2E` guard 自动 skip（`npm test` 口径下 e2e 18 个文件全部 skip）。
 `*.spec.ts` 只有 `tests/e2e/performance.spec.ts` 一个，是需真浏览器的性能测量，
 靠后缀避开默认门禁的 glob、由 `test:performance`（`MT_PERF=1`）显式运行。
 **不要把它改名成 `.test.ts`**，那会让默认门禁真起浏览器并改变单测统计口径。
@@ -617,92 +621,56 @@ MV3 硬约束：content script 与 service worker 必须产出为**单文件、�
   `~/.workbuddy/binaries/node/versions/22.22.2-6/bin` 放在 PATH 最前，交互式 zsh 走 nvm ——
   只是 PATH 差异，不是版本要求变更。
 - **浏览器验证**：Edge 为主，Chrome 收尾一起验；无头用 `xvfb-run`（Linux）或
-  `/Applications/*.app/Contents/MacOS/*`（macOS）。真浏览器 e2e 23/23（含 7 个用户验收场景）、性能门槛 4/4。
+  `/Applications/*.app/Contents/MacOS/*`（macOS）。真浏览器 e2e **18 套件 / 85 用例**（含真实站点用户路径 9/9、用户验收场景）、性能门槛 4/4。
   - Chrome 136+ 默认 profile 不能开调试端口，对比矩阵要另起独立 `--user-data-dir` 实例；
     CDP 可能绑在 IPv6 `[::1]:9222`（`--attach` 要写 `[::1]`）。
   - ⚠️ **品牌版 Chrome 禁止加载未打包扩展**（命令行 / CDP / BiDi 三条路实测不通，
     旧记录里的 153 与 156 都是同一限制的不同版本实测）—— Chrome 侧需「人工加载扩展 +
     采集器 `--attach` 接管」，步骤见 `docs/process/HANDOFF.md` §5.1。
 - **逆向解包**：`wakaru` 1.14.0 已全局安装（`wakaru unpack --help`）。
-- **原插件副本 = 仓库内 `recovery-*-unpack/original-*/`**（旧基线，52M）。
-  ⚠️ **2026-12-11（F-353）**：家目录副本 `~/translator-agent-original-plugin/` 实为
-  **v1.34.4**，而基线早已升到 旧基线 ⇒ 采集器 / 走读 / 抓包 / A-B 对比各读各的版本、
-  结论不可比。该副本**已删除**，并由 `tools/lib/original-plugin.mjs` 统一解析
-  （版本不符直接抛错，显式指定的路径不静默回退）。
-  历史记录里的 Linux 路径 `/home/yanbaoliang/.config/microsoft-edge/.../1.34.4_0` 是原始逆向来源，
-  已不在本机，**不作再分发**。
+- **原插件副本 = 本机 `recovery-v1.36.5-unpack/original-1365/`**（现行基线，不入库）。
+  所有工具经 `tools/lib/original-plugin.mjs` 统一解析
+  （版本不符直接抛错，显式指定 `ORIGINAL_PLUGIN_PATH` 时**不静默回退**）。
 - ⚠️ **macOS 需 `@esbuild/darwin-arm64` 原生包**：`node_modules/` 曾只带 `@esbuild/linux-x64`，
   缺包时 `npm run build` 直接失败。补齐：
   `npm install --no-save --package-lock=false @esbuild/darwin-arm64@0.25.12`（2026-11-11 已装）。
   且 `scripts/build.mjs:146` **先 `rm -r dist/` 再打包** ⇒ 构建失败会留下空 `dist/`；
-  失败后立即重跑成功 build 恢复（已验证 **85 个文件 / 808 条规则**）。
+  失败后立即重跑成功 build 恢复（已验证 **85 个文件 / 814 条规则**）。
 
-## 历史取证目录（已归档） —— 逆向资产（历史存档；现行基线 v1.36.5）
+## 逆向 / 取证资产（全部不入库）
 
-| 目录                                                       | 内容                                                                                                       | 入库                      |
-| :--------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------- | :------------------------ |
-| `recovery-*-unpack/original-*/`                            | 旧基线完整安装副本（52M，`options-modern.html` / `options_v2.js` / `styles/options-v2*.css` / `locales/`） | ❌ 忽略                   |
-| `recovery-*-unpack/wakaru-unpack/`                         | strict 解包 ESM 模块树（83M）                                                                              | ❌ 忽略                   |
-| `recovery-*-unpack/original-*/default_config.json`         | 出厂配置（含 808 条站点规则）                                                                              | ✅ **入库**（构建输入）   |
-| `recovery-*-unpack/original-*/default_config.content.json` | content 侧出厂真值                                                                                         | ❌ 不入库（本机取证资产） |
-| `recovery-*-functions/`                                    | 函数走读副本目录（当前为空；v1.34.4 时代产物，当前门禁不读）                                               | ❌ 忽略（整目录）         |
+| 目录                                                        | 内容                                                                                                  | 入库                      |
+| :---------------------------------------------------------- | :---------------------------------------------------------------------------------------------------- | :------------------------ |
+| `recovery-v1.36.5-unpack/original-1365/`                    | 现行基线完整安装副本（含 `content_main.js` / `options_v2.js` / `styles/` / `locales/`）与出厂配置真值 | ❌ 忽略（本机取证资产）   |
+| `recovery-*-unpack/original-*/`                             | 历史基线完整安装副本（仅作追溯）                                                                      | ❌ 忽略                   |
+| `recovery-*-unpack/wakaru-unpack/`                          | strict 解包 ESM 模块树（仅作追溯）                                                                    | ❌ 忽略                   |
+| `recovery-v1.36.5-unpack/original-1365/default_config.json` | 出厂配置真值（含 814 条站点规则），`npm run build` 的必需输入                                         | ❌ 不入库（本机取证资产） |
+| `recovery-*-unpack/original-*/default_config.content.json`  | content 侧出厂真值（历史辅助文件）                                                                    | ❌ 不入库                 |
+| `recovery-*-functions/`                                     | 函数走读副本目录（当前为空，门禁不读）                                                                | ❌ 忽略（整目录）         |
 
-- **UI 取证一律用 `历史副本/`**：`options-modern.html` 是目标页面，
-  `options_v2.js` 是它的渲染源，`styles/options-v2*.css` 是样式源，`locales/<lang>.json` 是文案真值。
-- 本机同一份副本在 **`历史临时解包目录`**（临时，重启即失）；仓库内那份才是长期依据。
-- ⚠️ **`recovery-*/` 下的文件一律不入库**（历史存档，非现行基线）（2026-12-02 定案）：构建与门禁**直接读
-  `历史副本/default_config*.json` 与 `wakaru-unpack/` 里的原版文件本身**。
-  取证目录缺失时 `build` / `verify:config` **直接抛错并打印恢复路径**
-  （`~/translator-agent-recovery-archive/`），不再「跳过比对」——静默降级会产出
-  没有 808 条站点规则的残缺扩展。唯一例外是 `language-detect` 的 CLD golden：
+- **UI / 行为取证一律用现行 v1.36.5 取证目录**：`options_v2.js` 是设置页渲染源，
+  `styles/options-v2*.css` 是样式源，`locales/<lang>.json` 是文案真值。
+- ⚠️ **`recovery-*/` 下的文件全部不入库**（含现行 v1.36.5 的 `default_config.json`）：
+  `.gitignore` 整目录屏蔽，`.cache/` 与 `tests/comparison/results/` 同样不入库。
+  构建与门禁**直接读本机取证目录里的原版文件本身**；缺失时 `build` / `verify:config` / `verify:parity`
+  **直接抛错并打印恢复路径**（`~/translator-agent-recovery-archive/`），不再「跳过比对」——
+  静默降级会产出没有 814 条站点规则的残缺扩展。唯一例外是 `language-detect` 的 CLD golden：
   它是采集产物，缺失时整组 skip，其余断言照跑。
 
-## recovery-v1.34.4-* —— **已归档，不在工作区**（2026-12-02）
-
-`recovery-v1.34.4-unpack/` 与 `recovery-v1.34.4-functions/` 已整体移出仓库，备份在：
-
-```
-~/translator-agent-recovery-archive/recovery-v1.34.4-unpack.tar.gz     (14M)
-~/translator-agent-recovery-archive/recovery-v1.34.4-functions.tar.gz  (1.3M)
-~/translator-agent-recovery-archive/trigram-golden/                    (CLD golden 解包副本)
-```
-
-两份 tar 均经 `gzip -t` + 解包后 `diff -r` **逐字节核对**。需要 v1.34.4 对照时：
-
-```sh
-tar -xzf ~/translator-agent-recovery-archive/recovery-v1.34.4-unpack.tar.gz -C .
-```
-
-**为什么归档**：旧基线已提供全部等价证据（语言码表 128/128、6 套语言名、出厂配置 808 条规则、
-函数走读可经 `walk-original-source.mjs --export` 从 `recovery-*-unpack/original-*/` 重建），
-留着 v1.34.4 只会让证据源出现两个版本、易混淆。
-
-⚠️ **2026-12-11（F-353）：家目录那份 v1.34.4 副本已删除。** 它是「证据源出现两个版本」
-的最后一处实体 —— 工具默认路径指向它，而基线早已是 旧基线。现在**唯一**原版副本是
-`recovery-*-unpack/original-*/`，且**只能**经 `tools/lib/original-plugin.mjs`
-解析（版本不符抛错）。需要 v1.34.4 对照时用上面的 `tar -xzf`，**别把它解到家目录**。
-
-⚠️ **函数名随版本漂移**（同一次事故的第二个面）：混淆后的函数名在两个版本里指向
-**完全不相干**的实现。例：旧基线的 `Pee` 是 `new Error` 构造器、`Nee` 是 `matchMedia`
-包装，而段落预过滤的对应实现叫 `Ene`/`Sne`/`c1`。⇒ 任何「按函数名去原版取实现」的
-对账（如 `tests/content/prefilter-parity.test.ts`）**必须用对应版本基线的名字（现行 v1.36.5 取证用该版解包）**，
-且每个特征片段要对**该函数自己的实现**成立，否则会「比对到错误的函数却通过」。
+**函数名随版本漂移**：混淆后的函数名在不同版本里指向**完全不相干**的实现。
+⇒ 任何「按函数名去原版取实现」的对账（如 `tests/content/prefilter-parity.test.ts`）
+**必须用对应版本基线的名字（现行 v1.36.5 取证用该版解包）**，且每个特征片段要对**该函数自己的实现**成立，
+否则会「比对到错误的函数却通过」。
 
 **三件必须知道的事**：
 
-1. **源码注释里的 `recovery-v1.34.4-*` 坐标是旧基线、不是活路径**。旧基线的模块名
-   （`mK_2.js` / `st.js` / `Se.js` / `Qi.js` 等）已全部漂移，行号也对不上；保留原坐标只为
-   可追溯。要查 旧基线实现请用 `recovery-*-unpack/`。
-2. **历史文档里的旧路径一律指归档**：`CHANGELOG.md`、`ALIGNMENT-ORIGINAL.md`、
-   `docs/process/` 下的大量 `recovery-v1.34.4-*` 指针是当时写下的取证记录，
-   恢复方式就是上面那条 `tar -xzf`，不要以为它们指向工作区。
-3. **旧名解读**：`recovery/`（无版本号）指 `recovery-v1.34.4-unpack/`，
-   `recovery-v1.34.4/`（带版本号）指 `recovery-v1.34.4-functions/`；
-   `docs/README.md` 指 `docs/INDEX.md`。映射表见 `docs/INDEX.md` §4。
+1. **源码注释里的旧基线坐标不是活路径**。旧基线的模块名与行号已全部漂移，保留原坐标只为可追溯；
+   现行实现一律按 v1.36.5 取证。
+2. **历史文档里的旧路径一律指仓库外归档**：`CHANGELOG.md`、`ALIGNMENT-ORIGINAL.md`、
+   `docs/process/` 下的旧基线指针是当时写下的取证记录，并不指向工作区。
+3. **旧名解读**：`docs/README.md` 指 `docs/INDEX.md`，旧 recovery 目录名映射见 `docs/INDEX.md` §4。
 
-更早的旧基线（v1.34.3 / v1.33.3）同样在 `~/translator-agent-recovery-archive/`，
-含已校验 `*.tar.gz` 快照（6749 / 3652 文件、`gzip -t` 通过、全量逐文件 diff 零差异）。
-两份 DELTA 原文与远端口径旧矩阵归档在 `~/translator-agent-docs-archive/`。
+历史基线归档位于 `~/translator-agent-recovery-archive/`，旧文档归档在 `~/translator-agent-docs-archive/`。
 
 ⚠️ **别对归档目录做 `git checkout --`**：它们已不在工作区，`git status` 里可能残留历史
 `D` 记录，那是预期结果、不是数据丢失；要同步从版本库移除就用 `git add -A` 后提交。

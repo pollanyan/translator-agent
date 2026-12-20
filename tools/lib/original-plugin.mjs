@@ -10,8 +10,8 @@
  *
  * 规则：
  * 1. **只认 v1.36.5**（当前基线）。读到别的版本 ⇒ 直接抛错，不静默降级。
- * 2. 解析顺序：`ORIGINAL_PLUGIN_PATH` 环境变量 → 仓库内
- *    `recovery-v1.36.5-unpack/original-1365/`（长期依据，在库内但不入库 git）。
+ * 2. 解析顺序：`ORIGINAL_PLUGIN_PATH` 环境变量 → 工作区内
+ *    `recovery-v1.36.5-unpack/original-1365/`（本机取证目录，不入库 git）。
  * 3. 解析结果按**绝对路径缓存**，避免同一进程内多次 stat。
  */
 import { existsSync, readFileSync } from 'node:fs'
@@ -24,7 +24,7 @@ export const BASELINE_VERSION = '1.36.5'
 const TOOLS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const REPO_ROOT = resolve(TOOLS_DIR, '..')
 
-/** 仓库内的长期依据副本（gitignore 掉，但本地必须存在）。 */
+/** 工作区内的长期依据副本（gitignore 掉、不入库，但本地必须存在）。 */
 export const REPO_ORIGINAL_DIR = join(REPO_ROOT, 'recovery-v1.36.5-unpack', 'original-1365')
 
 /** 读取 manifest 里的版本号。 */

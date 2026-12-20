@@ -49,8 +49,8 @@ const { LANGUAGE_NAME_DATA } = await import(join(root, 'src', 'shared', 'languag
 const { buildLanguageData } = await import(join(root, 'scripts', 'gen-languages-data.mjs'))
 
 /**
- * 读取原版出厂配置（v1.36.5）。直接读随仓库分发的原版事实数据
- * （`recovery-v1.36.5-unpack/original-1365/default_config.json`），
+ * 读取原版出厂配置（v1.36.5）。直接读本机取证目录中的原版事实数据
+ * （`recovery-v1.36.5-unpack/original-1365/default_config.json`，不入库），
  * 配置字段、提示词与站点规则共用同一份真值。
  */
 const originalConfigPath = join(
@@ -485,14 +485,14 @@ const json = process.argv.includes('--json')
 // —— 8. v1.36.5 真实出厂默认值「全量」对账 ——
 //
 // 背景：基线已统一为 v1.36.5（`recovery-v1.36.5-unpack/original-1365/default_config.json`，
-// 随仓库分发）。该文件与历史 `default_config.content.json` 的顶层/generalRule 字段一致
+// 本机取证资产、不入库）。该文件与历史 `default_config.content.json` 的顶层/generalRule 字段一致
 // （仅多出 `rules` 数组，由第 4 节单独校验）⇒ 配置字段与站点规则共用一份真值。
 // 原脚本只按 SUPPORTED_* 白名单逐字段比对 ⇒ 「字段声明了但默认值写成空数组」
 // 这类错误抓不到（2026-11-08 实测：`mutationExcludeSelectors`、
 // `mutationExcludeContainsSelectors`、`likePreSelectors` 三个字段出厂非空，
 // 实现侧却全写成 `[]`，整条动态重扫排除链出厂关闭）。
 //
-// 基线直接取随仓库分发的 v1.36.5 `default_config.json`（不读手工转存副本）。
+// 基线直接取本机取证目录里的 v1.36.5 `default_config.json`（不入库，不读手工转存副本）。
 //
 // ⚠️ **2026-11-08 代码审查修正「自证清白」**：本节此前用
 // `if (!(key in actual)) continue` 静默跳过所有未声明字段，注释却断言
@@ -515,7 +515,7 @@ const EXCLUDED_PREFIXES = [
   /^subscriptionRenewal(\.|$)/, // v1.36.5 新增：订阅续费运营配置（无会员/服务端，不实现）
   /^rules$/, // 站点规则数组由第 4 节单独逐条校验（814 条规则）
   /^subtitleRule(\.|$)/, // 视频字幕
-  /^subtitleAutoAdapt(\.|$)/, // v1.35.4 字幕自动适配（SPEC §3.2 视频字幕排除）
+  /^subtitleAutoAdapt(\.|$)/, // 旧基线字幕自动适配字段（已排除，SPEC §3.2 视频字幕排除）
   /^subtitleAutoAdaptPromptBlockUrls$/, // 字幕自动适配的域名白名单，同上
   /^enableSubtitleAutoAdapt(Check)?$/, // 同上：两个开关字段
   /^ytAsrConfig(\.|$)/, // YouTube ASR

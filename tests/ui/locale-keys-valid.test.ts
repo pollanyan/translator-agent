@@ -59,4 +59,28 @@ describe('_locales message key 合法性（Chrome 硬约束）', () => {
     }
     assert.deepEqual(offenders, [], `以下条目缺少 message：${offenders.slice(0, 10).join(', ')}`)
   })
+
+  /**
+   * content script 在**页面上下文**用 `chrome.runtime.getURL('_locales/<dir>/messages.json')`
+   * 拉 content 侧文案（划词弹窗 / 术语卡片）。MV3 下扩展资源被页面 fetch 时必须列进
+   * `web_accessible_resources`，否则浏览器直接 Deny（真机实测选词后控制台报
+   * `Resources must be listed in the web_accessible_resources manifest key` ⇒ 文案表恒空
+   * ⇒ 非中文界面回退中文兜底）。原版 `manifest.json` 的 WAR 也列了 `locales/*.json`。
+   */
+  it('content 侧语言包在 manifest web_accessible_resources 中可加载', () => {
+    const manifest = JSON.parse(readFileSync(join(root, 'public', 'manifest.json'), 'utf8')) as {
+      web_accessible_resources?: Array<{ resources?: string[]; matches?: string[] }>
+    }
+    const entries = manifest.web_accessible_resources ?? []
+    const covers = entries.some(
+      (e) =>
+        (e.resources ?? []).some((r) => r === '_locales/*' || r === '_locales/*/messages.json') &&
+        (e.matches ?? []).some((m) => m === '<all_urls>' || m === '*://*/*'),
+    )
+    assert.equal(
+      covers,
+      true,
+      'manifest 的 web_accessible_resources 应允许 content 加载 _locales/*/messages.json',
+    )
+  })
 })

@@ -5,7 +5,19 @@
 
 > ## ⚑ 当前状态（2026-12-20 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新修复（v0.0.483 · 2026-12-20，ALIGNMENT D-244）**：**悬停翻译单修饰键 keyup 不残留
+> - **最新（v0.0.484 · 2026-12-20，ALIGNMENT D-245）**：**取证资产全部不入库 + content 语言包
+>   WAR 修复 + 真实站点用户路径 E2E**——
+>   ① `.gitignore` 整目录屏蔽 `recovery-*/`，两份误入库 `default_config.json` 已从 git 索引移除
+>   （本机取证目录仍在，供构建/门禁读取；文档失实描述同步清理）；
+>   ② `public/manifest.json` 的 `web_accessible_resources` 补 `_locales/*/messages.json`
+>   （原版 `manifest.json` WAR 也列 `locales/*.json`）⇒ 真机不再报 `Denying load .../_locales/...`；
+>   ③ 新增 `tests/e2e/real-site-user-flow.test.ts`：真网络、不打桩，三站点 × 网页翻译/悬停/划词
+>   共 **9/9 全绿**（默认无头 + 普通 Edge UA + 去自动化指纹；修复 popup 0×0 与 `data-state` 就绪、
+>   iframe 焦点、异步滚动稳定 / 重试拖选、悬停还原落点重取）；
+>   单测 **3261/3261**、全量 E2E **18 套件 / 85 用例**；`npm run check` 13 步、`npm run build` 通过；
+>   版本 **0.0.484**。
+>
+> - **上一轮（v0.0.483 · 2026-12-20，ALIGNMENT D-244）**：**悬停翻译单修饰键 keyup 不残留
 >   `modifierHeld`**——配置「+ ⇧ 翻译/还原该段」（`mouseHoverHoldKey=Shift`）时，首次按放 Shift
 >   能翻译当前段，但之后鼠标单独悬停也会直接翻译（表现为「直接翻译该段」）。原版 `MB()` 中
 >   `document` 的 `d` 先把 `Hh=true`，随后 `window` 的 `LWe` 同步清成 `false`，单修饰键只触发一次

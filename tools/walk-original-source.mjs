@@ -14,7 +14,7 @@
  *   node tools/walk-original-source.mjs --map                 # 生成分类地图到 docs/
  *   node tools/walk-original-source.mjs --stats               # 统计
  *
- * 环境变量：ORIGINAL_PLUGIN_PATH（默认：仓库内 recovery-v1.36.5-unpack/original-1365）
+ * 环境变量：ORIGINAL_PLUGIN_PATH（默认：工作区内 recovery-v1.36.5-unpack/original-1365，本机取证目录、不入库）
  */
 
 import { readFile, writeFile, mkdir } from 'node:fs/promises'

@@ -1106,7 +1106,7 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 
 ## 5. 站点规则
 
-**现行构建真值（v1.36.5）**：`recovery-v1.36.5-unpack/original-1365/default_config.json` → `rules` **814 条**（811 个唯一 id，含 `windhawk` / `common-vtt` / `toonily` 3 条重复 id；新增 6 条，新增字段 `mixedMode` / `siteParagraphCacheFallback` 已随 D-237 纳入消费，其余如 `restoreFloatBallOnRemoval` 等未消费字段按白名单忽略），随仓库分发；
+**现行构建真值（v1.36.5）**：`recovery-v1.36.5-unpack/original-1365/default_config.json` → `rules` **814 条**（811 个唯一 id，含 `windhawk` / `common-vtt` / `toonily` 3 条重复 id；新增 6 条，新增字段 `mixedMode` / `siteParagraphCacheFallback` 已随 D-237 纳入消费，其余如 `restoreFloatBallOnRemoval` 等未消费字段按白名单忽略；该文件是**本机取证资产、不入库**）；
 `scripts/build.mjs` 从该文件生成 `dist/site-rules.json`；`verify:config` 按 814 条校验。
 
 **历史证据（v1.34.4）**：`recovery-v1.34.4-unpack/original-default-config.json` → `rules`（798 唯一 id，数组 801 条，含 3 条重复 id）；下方字段分布为 1.34.4 统计。
@@ -1183,7 +1183,7 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 
 **迁移条数**：原版 **814 条**全部迁入 `src/shared/schema/site-rules.ts` 的数据文件
 （构建输入 `recovery-v1.36.5-unpack/original-1365/default_config.json` 的 `rules`，
-随仓库分发，见 SPEC §A.5）。
+本机取证资产、不入库，见 SPEC §A.5）。
 
 > 版本沿革：v1.34.4 = 798 条 → 旧基线 = 808 条 → **v1.36.5 = 814 条**（当前构建基线）。
 

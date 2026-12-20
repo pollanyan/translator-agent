@@ -2,8 +2,8 @@
 /**
  * 把浏览器里已安装的「原版」（沉浸式翻译 1.36.5）复制成一个可加载的解包目录。
  *
- * ⚠️ 2026-12-11（F-353）：产物默认位置改为**仓库内**
- * `recovery-v1.36.5-unpack/original-1365/`（与其它工具读同一份）。
+ * ⚠️ 2026-12-11（F-353）：产物默认位置改为工作区内
+ * `recovery-v1.36.5-unpack/original-1365/`（与其它工具读同一份；本机取证目录、不入库）。
  * 此前默认落在家目录 `~/translator-agent-original-plugin/`，那份实际是
  * **v1.34.4** ⇒ 多个工具各读各的版本、结论不可比。该家目录副本已删除。
  *
@@ -11,7 +11,7 @@
  *
  *   node tools/prepare-original-plugin.mjs
  *   node tools/prepare-original-plugin.mjs --dest=/Users/me/Desktop/original
- *   node tools/prepare-original-plugin.mjs --source="/Users/me/.../Extensions/<id>/1.35.4_0"
+ *   node tools/prepare-original-plugin.mjs --source="/Users/me/.../Extensions/<id>/1.36.5_0"
  *
  * ⚠️ macOS 对 Chrome 的个人目录有 TCC 保护：终端若没有「完全磁盘访问」权限，
  * 读 Extensions 目录会返回 EPERM。这时脚本会**明确打印每个目录的错误码**，

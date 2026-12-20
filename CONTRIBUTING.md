@@ -43,20 +43,15 @@ npm run build        # 产物写入 dist/
 > **仓库里没有任何取证资产**：`recovery-*/`、`.cache/` 全部由 `.gitignore` 屏蔽
 > （第三方解包 / 反混淆副本不入库，见 `SPEC.md` §A.5 与 `docs/INDEX.md` §6）。
 > 构建与保真度门禁**直接读原版安装副本里的文件本身**，因此维护者本机必须先有：
-> `recovery-*-unpack/`（含 `original-*/` 安装副本与 `wakaru-unpack/` 解包树）与 `recovery-*-functions/`
-> （历史构建输入；现行 UI/行为对齐基线为 **v1.36.5**，用商店 CRX 临时解包取证）。缺失时 `npm run build` / `npm run check`
-> **会抛错并打印恢复路径**（`~/translator-agent-recovery-archive/`）——
-> 这是有意设计：静默降级会产出没有 808 条站点规则的残缺扩展。
+> `recovery-v1.36.5-unpack/original-1365/`（现行 v1.36.5 完整解包，含 `default_config.json`
+> 与 `content_main.js` 等原始文件）。缺失时 `npm run build` / `npm run check`
+> **会抛错并打印恢复路径** —— 这是有意设计：静默降级会产出没有 814 条站点规则的残缺扩展。
 > 请勿把新增取证文件提交进仓库。
 
-> ⚠️ **原版副本只有一个**（F-353，2026-12-11）：仓库内
-> `recovery-*-unpack/original-*/`（历史存档；构建仍读其 808 条规则快照，非 v1.36.5 出厂配置）。
-> 家目录那份 `~/translator-agent-original-plugin/` 实为 **v1.34.4**，
-> 已删除 —— 多个工具各读各的版本会让对比结论不可比。
-> 现在所有工具都经 `tools/lib/original-plugin.mjs` 解析它：
-> **版本不符直接抛错**，显式指定 `ORIGINAL_PLUGIN_PATH` 时**不静默回退**。
-> 需要 v1.34.4 对照时用 `~/translator-agent-recovery-archive/recovery-v1.34.4-unpack.tar.gz`
-> 解到**临时目录**，不要放家目录。
+> **原版副本只有一个**（F-353）：所有工具统一经 `tools/lib/original-plugin.mjs` 解析
+> `recovery-v1.36.5-unpack/original-1365/`，**版本不符直接抛错**，显式指定
+> `ORIGINAL_PLUGIN_PATH` 时**不静默回退**。需要历史基线对照时，从仓库外归档解到临时目录，
+> 不要放回工作区。
 
 ## 代码约定
 
@@ -118,18 +113,19 @@ npm run lint && npm run format:check && npm run check && npm run build
 `verify:i18n` → `audit:text --strict` → `verify:parity` →
 `audit:ui-controls --strict` → `verify:snapshot` → `audit:doc-facts --strict`。
 
-其中**后几步依赖本机取证资产**（`recovery-*-unpack/` 历史存档）：
+其中**后几步依赖本机取证资产**（`recovery-v1.36.5-unpack/original-1365/`，不随仓库分发）：
 
 - 干净 clone 上没有这些文件时，`verify:config` / `verify:parity` 会**按设计失败**
   （它们校验的是「我们的实现是否与原版逐字对齐」，没有原版就没法校验）；
 - `audit:text --strict` 在原版 locale 缺失时**跳过**；
 - `verify:snapshot` 在采集数据缺失时**跳过**（`tests/comparison/results/` 不入库）；
-- `audit:doc-facts --strict` 只读仓库内文件（`package.json` / `default_config.json`），
-  **干净 clone 也能跑**；
+- `audit:doc-facts --strict` 读取 `package.json`、`tools/i18n-source.json` 与仓库文档/源码；
+  「规则条数」维度还需本机 `recovery-v1.36.5-unpack/original-1365/default_config.json`
+  （不入库）作为事实源，缺失时该维度跳过而其余维度照跑；
 - 只想确认代码没坏，跑前五步即可：
   `npm run lint && npm run format:check && npm run typecheck && npm run typecheck:worker && npm test`。
 
-请确认构建后 `dist/site-rules.json` 是 **808 条**站点规则。
+请确认构建后 `dist/site-rules.json` 是 **814 条**站点规则。
 `docs/process/reports/` 下的报告是脚本生成的，重跑会整份覆盖，**不要手工编辑**；
 若门禁自动刷新了报告时间戳，提交前把时间戳差异还原，避免混入无关 diff。
 
@@ -155,8 +151,8 @@ npm run lint && npm run format:check && npm run check && npm run build
 
 > 本仓库当前尚未配置 git 远程与 CI。配置远程后本节会补充 CI 检查与模板；
 > 在此之前，问题与建议请记入 `docs/process/HANDOFF.md` 或项目 Issue。
-> **CI 落地时**：`npm run check` + `npm run build` 需要先恢复取证目录
-> （`recovery-*-*` 历史取证目录，见 `docs/INDEX.md` §6.2），或改用只跑
+> **CI 落地时**：`npm run check` + `npm run build` 需要先恢复本机取证目录
+> （`recovery-v1.36.5-unpack/original-1365/`，见 `docs/INDEX.md` §6.2），或改用只跑
 > `npm run typecheck && npm test && npm run lint` 的子集。详见 `HANDOFF.md` 待办表。
 
 ## 行为准则
@@ -168,4 +164,4 @@ npm run lint && npm run format:check && npm run check && npm run build
 
 本项目采用 [MIT License](LICENSE)。提交贡献即表示你同意你的贡献以同一许可发布，
 并确认你有权提交这些内容。逆向取证产生的第三方资产不在本许可范围内，详见
-`docs/process/BASELINE-HISTORY.md` 与 `CLAUDE.md`「逆向资产」节。
+`docs/delivery/SPEC.md` 附录 A.5。

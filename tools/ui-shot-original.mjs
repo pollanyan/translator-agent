@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** 加载原版 1.35.4（CRX 解包目录）截 popup / options，供与本项目逐张比对。 */
+/** 加载原版（当前基线 v1.36.5 解包目录）截 popup / options，供与本项目逐张比对。 */
 import puppeteer from 'puppeteer-core'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -7,12 +7,12 @@ import { resolve } from 'node:path'
 const EDGE = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
 const ORIG = resolve('recovery-v1.36.5-unpack/original-1365')
 const OURS = resolve('dist')
-const OUT = '/tmp/ui-1354'
+const OUT = '/tmp/ui-original'
 mkdirSync(OUT, { recursive: true })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 for (const [tag, dir] of [
-  ['orig1354', ORIG],
+  ['orig', ORIG],
   ['ours', OURS],
 ]) {
   const browser = await puppeteer.launch({
@@ -23,7 +23,7 @@ for (const [tag, dir] of [
       '--disable-dev-shm-usage',
       `--disable-extensions-except=${dir}`,
       `--load-extension=${dir}`,
-      `--user-data-dir=/tmp/ui-1354-profile-${tag}`,
+      `--user-data-dir=/tmp/ui-original-profile-${tag}`,
     ],
   })
   try {

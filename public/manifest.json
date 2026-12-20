@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
-  "version": "0.0.483",
+  "version": "0.0.484",
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
   "icons": {
@@ -30,7 +30,7 @@
   "host_permissions": ["<all_urls>"],
   "web_accessible_resources": [
     {
-      "resources": ["icons/services/*", "icons/icon.svg"],
+      "resources": ["icons/services/*", "icons/icon.svg", "_locales/*/messages.json"],
       "matches": ["<all_urls>", "file:///*"]
     }
   ],

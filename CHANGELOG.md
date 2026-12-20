@@ -6,6 +6,42 @@
 
 > 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
 
+## 0.0.484 — 2026-12-20
+
+**取证资产彻底移出版本库 + content 语言包纳入 `web_accessible_resources` + 新增真实站点用户路径 E2E**。
+
+- **`recovery-*/` 全部不入库（Q1 收口）**：`.gitignore` 改为整目录屏蔽 `recovery-*/`，
+  并从 git 索引移除此前误入库的
+  `recovery-v1.35.4-unpack/original-1354/default_config.json` 与
+  `recovery-v1.36.5-unpack/original-1365/default_config.json`（本机取证目录仍在，供
+  `build` / `verify:config` / `verify:parity` 读取）。同步修正 README / SPEC / DESIGN /
+  INDEX / CONTRIBUTING / CLAUDE 与脚本注释中「随仓库分发 / 在库内但不入库」等失实描述；
+  同步修正仍指向旧版 1.35.4 的工具说明（`ui-shot-1354.mjs` 改名 `ui-shot-original.mjs`）；
+  缺失取证目录时构建与门禁仍**硬失败并打印恢复路径**，不静默降级。
+- **content 语言包加载失败（真机缺陷）**：`src/content/locale-messages.ts` 在页面上下文用
+  `chrome.runtime.getURL('_locales/<dir>/messages.json')` 拉取划词弹窗 / 术语卡片文案，
+  但 `public/manifest.json` 的 `web_accessible_resources` 未列该路径 ⇒ 真机控制台报
+  `Denying load .../_locales/.../messages.json`，文案表恒空、非中文界面回退中文兜底。
+  原版 `recovery-v1.36.5-unpack/original-1365/manifest.json` 的 WAR 同样列了
+  `locales/*.json`（`@` 该文件 `web_accessible_resources[0].resources`）⇒ 补
+  `_locales/*/messages.json`，并加单测锁住该清单项。
+- **新增真实站点用户路径 E2E**（`tests/e2e/real-site-user-flow.test.ts`）：不打网络桩、
+  真浏览器 + 真网络，对 `openai.com/business/learn/`、`gpe.wikipedia.org/wiki/Wikipedia`、
+  `workbuddy.link` 分享页各跑三条真实用户路径 —— 真实 action popup 点击翻译、
+  真实鼠标悬停 + 按放 Ctrl、真实拖选 → 点击 Shadow DOM 浮标 → 验证译文弹窗。
+  - 默认无头 + 普通 Edge UA（`HeadlessEdg` UA 会被 OpenAI 的 Cloudflare 挑战拦截），
+    并去掉自动化指纹；锁屏 / 无 GUI 会话下 headed 窗口不是 active window，
+    `chrome.action.openPopup()` 会报 `Could not find an active browser window`。
+  - 修复测试自身的真实操作时序：popup 按钮刚 attach 时 rect 可能为 0×0，且点击监听器要等
+    `init()` 后半段才绑定 ⇒ 轮询到按钮有尺寸、未禁用且 `data-state` 就绪再点；workbuddy 跨域
+    iframe 需先点击正文获得键盘焦点；iframe 内 `scrollIntoView` 异步滚动 ⇒ 轮询位置稳定后
+    再取拖选坐标，未出现浮标时清掉选区重拖（最多 3 次）；悬停 / 拖选排除 `<a>` 链接卡片；
+    悬停译文插入段落会重排 ⇒ 还原按 Ctrl 前重新取当前标记段落文字落点。
+  - 结果：**3 站点 × 3 路径 = 9/9 全绿**（`MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 tests/e2e/real-site-user-flow.test.ts`）。
+- **测试与门禁**：单测 **3261/3261**（新增 locale WAR 断言 1 例）；全量真浏览器 E2E
+  **18 套件 / 85 用例全绿**（新增真实站点 9 例）；`npm run check` 13 步、`npm run build`
+  通过；版本 **0.0.484**。
+
 ## 0.0.483 — 2026-12-20
 
 **修复悬停翻译单修饰键模式按过一次后退化为「直接翻译该段」（D-244）**。
