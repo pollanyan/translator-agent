@@ -11,14 +11,12 @@
  */
 
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
 
 import { LANGUAGE_NAME_DATA } from '../../src/shared/languages-data.ts'
-// @ts-expect-error 生成脚本为 .mjs（无类型声明），测试只调用其纯函数
-import { buildLanguageData } from '../../scripts/gen-languages-data.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -59,9 +57,8 @@ describe('LANGUAGE_NAME_DATA 的数据完整性', () => {
     assert.match(en.zhCN, /[\u4e00-\u9fff]/, 'en 的中文名也应是中文')
   })
 
-  it('与原版 v1.36.5 语言码表/6 套语言名逐项一致（缺解包产物时 skip）', () => {
-    const source = join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'content_main.js')
-    if (!existsSync(source)) return
-    assert.deepEqual(buildLanguageData(), [...LANGUAGE_NAME_DATA])
+  it('与原版 v1.36.5 语言码表/6 套语言名逐项一致（仓库内基线数据）', () => {
+    const baseline = JSON.parse(readFileSync(join(root, 'data', 'original-languages.json'), 'utf8'))
+    assert.deepEqual(baseline, [...LANGUAGE_NAME_DATA])
   })
 })

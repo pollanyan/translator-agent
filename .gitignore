@@ -21,7 +21,8 @@ coverage/
 tests/comparison/results/
 
 # 逆向 / 取证资产（原插件解包副本、出厂配置真值、采集产物等）一律不入库、不作再分发（SPEC §A.5）。
-# 构建与门禁需要维护者本机自备 v1.36.5 取证目录；缺失时脚本会直接报错并打印恢复路径。
+# 取证资产只用于「与原版同步」：npm run sync:original / npm run check:align。
+# 构建与日常门禁读取仓库内 data/ 基线数据，不依赖 recovery-*/。
 recovery-*/
 .cache/
 

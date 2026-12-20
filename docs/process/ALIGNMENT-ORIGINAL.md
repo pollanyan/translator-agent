@@ -32511,3 +32511,22 @@ UI 与相关逻辑，列出并整改所有同类问题。
     `npm run check` 13 步、`npm run build` 通过。
 - **文档与版本**：CHANGELOG 0.0.484、README、SPEC §8、DESIGN §5 注记、INDEX、HANDOFF 顶部、
   CLAUDE 状态；版本 **0.0.484**。
+
+### D-246（v0.0.485 · 2026-12-20）：构建与日常门禁解耦取证资产，基线数据入库 `data/`
+
+- **性质**：工程边界调整（不改翻译行为）。原版基线数据从「本机取证副本」固化为仓库内
+  `data/`（`site-rules.json` 814 条、`original-config.json`、`original-languages.json`、
+  `original-zh-cn.json` 445 条映射文案、`baseline.json`），由 `npm run sync:original`
+  从 `recovery-v1.36.5-unpack/original-1365/default_config.json` / `content_main.js` /
+  `locales/zh-CN.json` 生成（本机取证副本仍不入库，只用于同步/对齐）。
+- **门禁变更**：`npm run check` 11 步（全部读仓库内文件）；`verify:parity` 与
+  `verify:snapshot` 与 live 模式校验拆到 `npm run check:align`。
+  `scripts/build.mjs` 读 `data/site-rules.json`，`verify-config-parity.mjs` /
+  `tools/audit-text-parity.mjs` 支持 `--source=live`，`tools/audit-doc-facts.mjs`
+  规则数事实源改为 `data/site-rules.json`。
+- **测试**：realdata / wildcard / i18n-key-mapping / languages-data 改读 `data/`；
+  `original-plugin-path.test.ts` 仓库副本用例按取证目录存在性跳过。
+- **验证**：临时移走取证目录后 `npm run build`（85 文件 / 814 规则）与 `npm run check`
+  通过；恢复后 `npm run check:align` 通过；单测 **3261/3261**。
+- **文档与版本**：CHANGELOG 0.0.485、README、CONTRIBUTING、CLAUDE.md、SPEC §A.5、
+  DESIGN §5、docs/INDEX §6、HANDOFF 顶部、`data/README.md`；版本 **0.0.485**。

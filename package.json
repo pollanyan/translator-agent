@@ -1,6 +1,6 @@
 {
   "name": "translator-agent",
-  "version": "0.0.484",
+  "version": "0.0.485",
   "type": "module",
   "description": "开源的双语沉浸式网页翻译扩展，支持 Chromium / Edge（Manifest V3），无需 API Key 即可使用。",
   "license": "MIT",
@@ -23,7 +23,7 @@
     "verify:i18n": "node scripts/sync-locales.mjs --check",
     "verify:snapshot": "node tools/verify-snapshot-structure.mjs",
     "security:scan": "semgrep --config=p/default --config=p/typescript --config=p/security-audit --config=.semgrep.yml --error src/ scripts/",
-    "check": "npm run lint && npm run format:check && npm run typecheck && npm run typecheck:worker && npm run test && npm run verify:config && npm run audit:manifest -- --strict && npm run verify:i18n && npm run audit:text -- --strict && npm run verify:parity && npm run audit:ui-controls -- --strict && npm run verify:snapshot && npm run audit:doc-facts -- --strict",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm run typecheck:worker && npm run test && npm run verify:config && npm run audit:manifest -- --strict && npm run verify:i18n && npm run audit:text -- --strict && npm run audit:ui-controls -- --strict && npm run audit:doc-facts -- --strict",
     "clean": "rm -rf dist",
     "test:comparison": "node tests/comparison/run.ts",
     "test:comparison:fixtures": "node --test \"tests/comparison/fixtures.test.ts\"",
@@ -44,7 +44,9 @@
     "verify:gates": "node tools/verify-gates-can-fail.mjs",
     "audit:text": "node tools/audit-text-parity.mjs",
     "audit:manifest": "node tools/audit-manifest.mjs",
-    "test:e2e:real": "node tools/e2e-real-extension.mjs"
+    "test:e2e:real": "node tools/e2e-real-extension.mjs",
+    "check:align": "npm run sync:original -- --check && npm run verify:config -- --source=live && npm run audit:text -- --strict --source=live && npm run verify:parity && npm run verify:snapshot",
+    "sync:original": "node scripts/sync-original-baseline.mjs"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",

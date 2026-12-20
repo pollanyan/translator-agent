@@ -22,7 +22,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
@@ -66,10 +66,8 @@ describe('matchUrl 的通配语义', () => {
   })
 
   it('真实出厂配置：每条纯主机+通配模式都能命中它自己推导出的域名', () => {
-    const cfgPath = join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'default_config.json')
-    if (!existsSync(cfgPath)) return
-    const cfg = JSON.parse(readFileSync(cfgPath, 'utf8')) as Record<string, unknown>
-    const rules = (cfg.siteRules ?? cfg.rules ?? []) as Record<string, unknown>[]
+    const rulesPath = join(root, 'data', 'site-rules.json')
+    const rules = JSON.parse(readFileSync(rulesPath, 'utf8')) as Record<string, unknown>[]
     const patterns: string[] = []
     for (const r of rules) {
       for (const key of ['matches', 'excludeMatches']) {

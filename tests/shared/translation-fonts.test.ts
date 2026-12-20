@@ -23,11 +23,10 @@ import {
 
 describe('译文字体清单（原版 translationFonts）', () => {
   it('出厂 79 项，且与原版出厂配置逐项一致', () => {
+    // 基线取自仓库内 data/original-config.json（npm run sync:original 从原版同步），
+    // 不依赖本机取证目录。
     const original = JSON.parse(
-      readFileSync(
-        new URL('../../recovery-v1.36.5-unpack/original-1365/default_config.json', import.meta.url),
-        'utf8',
-      ),
+      readFileSync(new URL('../../data/original-config.json', import.meta.url), 'utf8'),
     ) as { translationFonts: string[] }
     assert.equal(TRANSLATION_FONTS.length, 79)
     assert.deepEqual([...TRANSLATION_FONTS], original.translationFonts)

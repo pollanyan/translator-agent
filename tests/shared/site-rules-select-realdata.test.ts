@@ -8,7 +8,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
@@ -16,8 +16,7 @@ import { describe, it } from 'node:test'
 import { selectMatchingRules } from '../../src/shared/schema/site-rules.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const cfgPath = join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'default_config.json')
-const available = existsSync(cfgPath)
+const rulesPath = join(root, 'data', 'site-rules.json')
 
 interface Rule {
   id?: string
@@ -27,8 +26,7 @@ interface Rule {
 }
 
 function loadRules(): Rule[] {
-  const cfg = JSON.parse(readFileSync(cfgPath, 'utf8')) as Record<string, unknown>
-  return (cfg.siteRules ?? cfg.rules ?? []) as unknown as Rule[]
+  return JSON.parse(readFileSync(rulesPath, 'utf8')) as Rule[]
 }
 
 /**
@@ -47,7 +45,7 @@ function concretize(rule: Rule): string | null {
 }
 
 describe('真实出厂配置的规则选择', () => {
-  it('每条含 matches 的规则都能用自己推导的 URL 选回自己', { skip: !available }, () => {
+  it('每条含 matches 的规则都能用自己推导的 URL 选回自己', () => {
     const rules = loadRules()
     const withMatches = rules.filter((r) => r.matches)
     assert.ok(withMatches.length >= 780, `应有至少 780 条含 matches，实测 ${withMatches.length}`)
@@ -64,7 +62,7 @@ describe('真实出厂配置的规则选择', () => {
     assert.deepEqual(missed.slice(0, 5), [], `${missed.length} 条规则选不中自己`)
   })
 
-  it('selectorMatches 传 null 不抛错（F-269）', { skip: !available }, () => {
+  it('selectorMatches 传 null 不抛错（F-269）', () => {
     const rules = loadRules()
     // 默认参数 `= []` 只在 undefined 时生效 ⇒ 显式 null 曾导致
     // `selectorMatches.includes` 抛「Cannot read properties of null」
@@ -73,7 +71,7 @@ describe('真实出厂配置的规则选择', () => {
     assert.doesNotThrow(() => selectMatchingRules(rules as never, 'https://example.com/'))
   })
 
-  it('selectorMatches 命中时选中该规则', { skip: !available }, () => {
+  it('selectorMatches 命中时选中该规则', () => {
     const rules = loadRules()
     const rule = rules.find((r) => r.selectorMatches)
     assert.ok(rule, '出厂配置里应有含 selectorMatches 的规则')

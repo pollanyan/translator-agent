@@ -40,12 +40,11 @@ npm run build        # 产物写入 dist/
 > 补装 `npm install --no-save --package-lock=false @esbuild/darwin-arm64@0.25.12` 即可。
 > 构建脚本会**先清空 `dist/` 再打包**，失败后请立即重跑一次成功构建恢复产物。
 
-> **仓库里没有任何取证资产**：`recovery-*/`、`.cache/` 全部由 `.gitignore` 屏蔽
-> （第三方解包 / 反混淆副本不入库，见 `SPEC.md` §A.5 与 `docs/INDEX.md` §6）。
-> 构建与保真度门禁**直接读原版安装副本里的文件本身**，因此维护者本机必须先有：
-> `recovery-v1.36.5-unpack/original-1365/`（现行 v1.36.5 完整解包，含 `default_config.json`
-> 与 `content_main.js` 等原始文件）。缺失时 `npm run build` / `npm run check`
-> **会抛错并打印恢复路径** —— 这是有意设计：静默降级会产出没有 814 条站点规则的残缺扩展。
+> **构建与日常门禁不依赖取证资产**：原版基线数据（814 条站点规则、出厂配置快照、
+> 语言表与映射文案）保存在仓库内 [`data/`](data/README.md)；干净的仓库副本只需
+> `npm install && npm run build` / `npm run check`。第三方解包 / 反混淆副本
+> （`recovery-*/`、`.cache/`）仍由 `.gitignore` 屏蔽、不入库（见 `SPEC.md` §A.5 与
+> `docs/INDEX.md` §6），只在**与原版同步**时用到（见 [`data/README.md`](data/README.md)）。
 > 请勿把新增取证文件提交进仓库。
 
 > **原版副本只有一个**（F-353）：所有工具统一经 `tools/lib/original-plugin.mjs` 解析
@@ -108,22 +107,19 @@ npm run test:comparison:fixtures             # 夹具精确断言
 npm run lint && npm run format:check && npm run check && npm run build
 ```
 
-`npm run check` 是**十三步**串联：`lint` → `format:check` → `typecheck` →
-`typecheck:worker` → `test` → `verify:config` → `audit:manifest --strict` →
-`verify:i18n` → `audit:text --strict` → `verify:parity` →
-`audit:ui-controls --strict` → `verify:snapshot` → `audit:doc-facts --strict`。
+`npm run check` 是**十一步**日常门禁，全部读取仓库内文件（不依赖取证副本）：
+`lint` → `format:check` → `typecheck` → `typecheck:worker` → `test` →
+`verify:config` → `audit:manifest --strict` → `verify:i18n` → `audit:text --strict` →
+`audit:ui-controls --strict` → `audit:doc-facts --strict`。
 
-其中**后几步依赖本机取证资产**（`recovery-v1.36.5-unpack/original-1365/`，不随仓库分发）：
+需要原版取证副本的检查已拆到 **`npm run check:align`**（原版发布新版本、对齐时运行）：
 
-- 干净 clone 上没有这些文件时，`verify:config` / `verify:parity` 会**按设计失败**
-  （它们校验的是「我们的实现是否与原版逐字对齐」，没有原版就没法校验）；
-- `audit:text --strict` 在原版 locale 缺失时**跳过**；
-- `verify:snapshot` 在采集数据缺失时**跳过**（`tests/comparison/results/` 不入库）；
-- `audit:doc-facts --strict` 读取 `package.json`、`tools/i18n-source.json` 与仓库文档/源码；
-  「规则条数」维度还需本机 `recovery-v1.36.5-unpack/original-1365/default_config.json`
-  （不入库）作为事实源，缺失时该维度跳过而其余维度照跑；
-- 只想确认代码没坏，跑前五步即可：
-  `npm run lint && npm run format:check && npm run typecheck && npm run typecheck:worker && npm test`。
+- `sync:original --check`：`data/` 与本机取证副本（`recovery-v1.36.5-unpack/original-1365/`）一致；
+- `verify:config --source=live`、`audit:text --strict --source=live`：直接对取证副本校验；
+- `verify:parity`（原版源码读取列）与 `verify:snapshot`（对比采集结果 `tests/comparison/results/`，
+  不入库）：缺失时按设计失败/跳过，仅在持有这些数据的维护者机器上运行。
+
+同步流程见 [`data/README.md`](data/README.md) 与 README「与原版同步」。
 
 请确认构建后 `dist/site-rules.json` 是 **814 条**站点规则。
 `docs/process/reports/` 下的报告是脚本生成的，重跑会整份覆盖，**不要手工编辑**；
@@ -151,9 +147,9 @@ npm run lint && npm run format:check && npm run check && npm run build
 
 > 本仓库当前尚未配置 git 远程与 CI。配置远程后本节会补充 CI 检查与模板；
 > 在此之前，问题与建议请记入 `docs/process/HANDOFF.md` 或项目 Issue。
-> **CI 落地时**：`npm run check` + `npm run build` 需要先恢复本机取证目录
-> （`recovery-v1.36.5-unpack/original-1365/`，见 `docs/INDEX.md` §6.2），或改用只跑
-> `npm run typecheck && npm test && npm run lint` 的子集。详见 `HANDOFF.md` 待办表。
+> **CI 落地时**：干净 clone 上 `npm run check` + `npm run build` 即可完整运行（不依赖取证目录）；
+> `npm run check:align` 需要维护者本机的原版解包副本与对比采集结果，不进 CI。
+> 详见 `HANDOFF.md` 待办表。
 
 ## 行为准则
 

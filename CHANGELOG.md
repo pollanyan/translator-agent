@@ -6,6 +6,40 @@
 
 > 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
 
+## 0.0.485 — 2026-12-20
+
+**构建与日常门禁解耦取证资产：原版基线数据入库 `data/`，同步/对齐拆为独立流程**。
+
+- **背景**：此前 `npm run build` 与 `npm run check` 直接读取本机取证目录
+  `recovery-v1.36.5-unpack/original-1365/`，干净 clone 无法构建/跑日常门禁。
+  复刻完成后，新插件应能独立构建与演进；只有原版发新版、需要同步/对齐时才使用取证副本。
+- **仓库内基线 `data/`**（由 `npm run sync:original` 从 v1.36.5 解包副本生成，随仓库分发）：
+  - `data/site-rules.json`：814 条站点规则（原版 `default_config.json` 的 `rules`）；
+  - `data/original-config.json`：原版出厂配置（不含 `rules`，170 顶层键，供 `verify:config` 对账）；
+  - `data/original-languages.json`：128 个语言码 + `<all>` × 6 套语言名；
+  - `data/original-zh-cn.json`：已建立映射的原版中文文案（445 条）；
+  - `data/baseline.json`：来源版本、源文件 SHA-256 与条目数。
+  这些文件为生成产物，已加入 `.prettierignore`（不手工编辑）。
+- **新增 `scripts/sync-original-baseline.mjs`**（`npm run sync:original`）：从本机取证副本重建 `data/`，
+  打印规则/配置/语言/文案的增删改摘要；`-- --check` 只比较不写盘，不一致退出 1。
+- **构建与日常门禁改读 `data/`**：
+  - `scripts/build.mjs` 从 `data/site-rules.json` 生成 `dist/site-rules.json`（仍校验非空规则数组，缺失硬失败）；
+  - `scripts/verify-config-parity.mjs` 默认读 `data/original-config.json` / `data/original-languages.json`，
+    新增 `--source=live` 读取证副本；`tools/audit-text-parity.mjs` 默认读 `data/original-zh-cn.json`，
+    新增 `--source=live`；`tools/audit-doc-facts.mjs` 的规则数读 `data/site-rules.json`；
+  - 相关单测（site-rules realdata / select / wildcard、i18n-key-mapping、languages-data、
+    translation-fonts）改读 `data/`；`original-plugin-path.test.ts` 的仓库内副本用例在取证目录缺失时 skip。
+- **门禁拆分**：`npm run check` 收敛为 **11 步**（lint / format:check / typecheck / typecheck:worker /
+  test / verify:config / audit:manifest --strict / verify:i18n / audit:text --strict /
+  audit:ui-controls --strict / audit:doc-facts --strict），全部读仓库内文件；
+  需要取证副本或对比采集结果的检查拆到 **`npm run check:align`**
+  （`sync:original --check` + `verify:config --source=live` + `audit:text --strict --source=live` +
+  `verify:parity` + `verify:snapshot`）。
+- **验证**：临时移走 `recovery-v1.36.5-unpack/` 后 `npm run build` 与 `npm run check` 通过（完整产出 85 文件 /
+  814 条规则）；恢复后 `npm run check:align` 通过；单测 **3261/3261**。
+- **文档与版本**：README / CONTRIBUTING / CLAUDE / SPEC §A.5、DESIGN §5 / 依据资产、INDEX §6、
+  HANDOFF 顶部、ALIGNMENT D-246、`data/README.md`；版本 **0.0.485**。
+
 ## 0.0.484 — 2026-12-20
 
 **取证资产彻底移出版本库 + content 语言包纳入 `web_accessible_resources` + 新增真实站点用户路径 E2E**。

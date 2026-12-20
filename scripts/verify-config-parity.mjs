@@ -49,23 +49,29 @@ const { LANGUAGE_NAME_DATA } = await import(join(root, 'src', 'shared', 'languag
 const { buildLanguageData } = await import(join(root, 'scripts', 'gen-languages-data.mjs'))
 
 /**
- * 读取原版出厂配置（v1.36.5）。直接读本机取证目录中的原版事实数据
- * （`recovery-v1.36.5-unpack/original-1365/default_config.json`，不入库），
- * 配置字段、提示词与站点规则共用同一份真值。
+ * 读取仓库内的基线数据。
+ *
+ * 默认读 `data/`（仓库内，不依赖本机取证目录）；
+ * 对齐期加 `--source=live` 时改读本机取证副本，用于确认 `data/` 与当前原版一致
+ * （`npm run check:align` / `npm run sync:original -- --check`）。
  */
-const originalConfigPath = join(
-  root,
-  'recovery-v1.36.5-unpack',
-  'original-1365',
-  'default_config.json',
-)
+const useLive = process.argv.includes('--source=live')
+const originalConfigPath = useLive
+  ? join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'default_config.json')
+  : join(root, 'data', 'original-config.json')
 if (!existsSync(originalConfigPath)) {
   throw new Error(
-    `缺少原版出厂配置证据：${originalConfigPath}\n` +
-      '请恢复 recovery-v1.36.5-unpack/original-1365/default_config.json',
+    `缺少原版出厂配置基线：${originalConfigPath}\n` +
+      (useLive
+        ? '请恢复 recovery-v1.36.5-unpack/original-1365/default_config.json'
+        : '请从仓库恢复 data/original-config.json'),
   )
 }
 const original = JSON.parse(readFileSync(originalConfigPath, 'utf8'))
+// live 模式读的是含 `rules` 的完整 default_config.json；`rules` 由第 4 节单独校验，
+// 这里统一剔除，保证 live 与 `data/original-config.json` 的字段对账口径一致。
+const liveRules = useLive && Array.isArray(original.rules) ? original.rules : null
+if (useLive) delete original.rules
 
 /** 差异列表。 */
 const diffs = []
@@ -315,27 +321,22 @@ for (const [serviceId, fields] of Object.entries(SUPPORTED_SERVICES)) {
 
 // —— 4. 站点规则条数 ——
 //
-// 说明：站点规则以 JSON 数据文件随扩展打包（DESIGN §5.4）。
-// 该文件由构建脚本从 recovery-v1.36.5-unpack/ 生成，此处校验源数据条数。
+// 说明：站点规则以 JSON 数据文件随扩展打包（DESIGN §5.4），
+// 仓库内真值为 `data/site-rules.json`（构建直接读取它）。
 //
 // 注：原版 `rules` 数组存在 3 个**重复 id**（windhawk / common-vtt / toonily），
 // 但它们的 `matches` 与内容各不相同 —— 是不同站点的规则撞了同一个 id。
 // 这是原版数据的既有问题，**复刻期如实照搬**（DESIGN §5.4：全部迁入，不做筛选）。
 // 故此处只记录事实，不判为失败。
-const rulesBaselinePath = join(
-  root,
-  'recovery-v1.36.5-unpack',
-  'original-1365',
-  'default_config.json',
-)
+const rulesBaselinePath = join(root, 'data', 'site-rules.json')
 if (!existsSync(rulesBaselinePath)) {
-  throw new Error(
-    `缺少 v1.36.5 站点规则基线：${rulesBaselinePath}\n` +
-      '请从备份恢复 recovery-v1.36.5-unpack/original-1365/default_config.json',
-  )
+  throw new Error(`缺少站点规则基线：${rulesBaselinePath}\n请从仓库恢复 data/site-rules.json`)
 }
-const rulesBaseline = JSON.parse(readFileSync(rulesBaselinePath, 'utf8'))
-const rules = rulesBaseline.rules ?? []
+const rules = JSON.parse(readFileSync(rulesBaselinePath, 'utf8'))
+if (!Array.isArray(rules)) throw new Error('data/site-rules.json 应为规则数组')
+if (liveRules && liveRules.length !== rules.length) {
+  report('站点规则条数（live）', `${liveRules.length} 条`, `${rules.length} 条（data/）`)
+}
 const uniqueRuleIds = new Set(rules.map((r) => r.id))
 if (uniqueRuleIds.size !== rules.length) {
   const duplicates = [...new Set(rules.map((r) => r.id))].filter(
@@ -412,14 +413,15 @@ if (!Array.isArray(originalLangOverrides)) {
 
 // —— 5.2 语言码表与语言名（逐字，2026-11-23；2026-12-19 切 v1.36.5）——
 //
-// 原版标准语言码表 `bi`（`recovery-v1.36.5-unpack/original-1365/content_main.js`，
-// 128 个码）与 6 套语言名（同文件 `nx`/`Hge`/`rx`/`ix`/`ox`/`ax`）。
-// 本项目的表由 `scripts/gen-languages-data.mjs` 从原版文件生成 ⇒ 逐字比对，
-// 保证「生成器 + 产物」不会与原版漂移（与站点规则 / langOverrides 同一思路）。
+// 原版标准语言码表 `bi`（`content_main.js`，128 个码）与 6 套语言名
+// （同文件 `nx`/`Hge`/`rx`/`ix`/`ox`/`ax`）。
+// 默认比对本仓库的 `data/original-languages.json`（由 `npm run sync:original`
+// 从原版文件生成）⇒ 日常门禁不依赖取证目录；
+// `--source=live` 时直接调 `buildLanguageData()` 读当前取证副本，确认同步结果。
 {
-  // 证据源（`original-1365/content_main.js`）不入库但**本机必有**
-  //   ⇒ `buildLanguageData()` 缺证据直接抛错（含恢复方法），绝不“跳过比对”。
-  const expectedLanguages = buildLanguageData()
+  const expectedLanguages = useLive
+    ? buildLanguageData()
+    : JSON.parse(readFileSync(join(root, 'data', 'original-languages.json'), 'utf8'))
   if (expectedLanguages.length !== LANGUAGE_NAME_DATA.length) {
     report(
       '语言码表条目数',
@@ -695,7 +697,8 @@ const FIELD_WAIVERS = {
 if (!existsSync(factoryPath)) {
   throw new Error(`缺少原版出厂配置基线证据：${factoryPath}`)
 } else {
-  const factory = JSON.parse(readFileSync(factoryPath, 'utf8'))
+  // 复用上面已读取并剔除 `rules` 的 original（live 模式同一份 default_config.json）
+  const factory = original
   const flatten = (obj, prefix = '', out = {}) => {
     for (const [k, v] of Object.entries(obj ?? {})) {
       const key = prefix ? `${prefix}.${k}` : k

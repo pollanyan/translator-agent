@@ -60,9 +60,9 @@ const fileLineCounts = new Map()
 
 // ───────────────────────── 事实源 ─────────────────────────
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const cfgPath = join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'default_config.json')
-const RULE_COUNT = existsSync(cfgPath)
-  ? (JSON.parse(readFileSync(cfgPath, 'utf8')).rules ?? []).length
+const rulesPath = join(root, 'data', 'site-rules.json')
+const RULE_COUNT = existsSync(rulesPath)
+  ? (JSON.parse(readFileSync(rulesPath, 'utf8')) ?? []).length
   : null
 const CHECK_STEPS = pkg.scripts.check.split('&&').length
 const VERSION = pkg.version

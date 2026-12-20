@@ -9,7 +9,7 @@
  * 2. 覆盖率**不低于 60%**（低于说明大面积措辞漂移，需人工复查）；
  * 3. 每条映射的**中文文案确实相同**（不能靠 key 名猜 —— 我方 key 是 sha1 哈希）。
  *
- * 缺 `recovery-v1.36.5-unpack/` 时整组 skip。
+ * 原版中文文案取自仓库内 `data/original-zh-cn.json`（不依赖本机取证目录）。
  */
 
 import assert from 'node:assert/strict'
@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const origPath = join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'locales', 'zh-CN.json')
+const origPath = join(root, 'data', 'original-zh-cn.json')
 const mappingPath = join(root, 'docs', 'process', 'i18n-key-mapping.json')
 const available = existsSync(origPath) && existsSync(mappingPath)
 

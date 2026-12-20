@@ -43,7 +43,7 @@
 | ---------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md` | `npm run test:comparison -- --snapshot --browser=<edge\|chrome> --report` | ✅ **达标依据**：固定 DOM 快照口径，**Chrome 16/16 + Edge 16/16 = 32/32**（2026-12-19 用 v1.36.5 原版全量复证，报告节为 `## 2026-12-18 · chrome` / `## 2026-12-18 · edge`）。F-033 修好后 P4-C3 ✅；Edge P4-C4 旧 ❌ 复核为原版侧 F-034 降级态（摘掉 32 个标题元素，违反 §8.1）造成的不可比样本，按既有口径重采后四维度全 0。旧「标题覆盖差异 / FONT wrapper 结构差异 / 重采不可消除」定案均作废；阈值/归一化/比较器未改（F-029） |
 | `docs/process/reports/COMPARISON-REPORT.md`          | `npm run test:comparison -- --browser=<edge\|chrome> --report`            | 常规**远端页面**口径，两侧 DOM 不对称（F-032/F-034），**不用于达标判定**；2026-11-09 及以前的旧数据已归档，运行后在此重建                                                                                                                                                                                                                                                                                                         |
-| `docs/process/reports/PARITY-WIRING-REPORT.md`       | `npm run verify:parity`（`npm run check` 自动跑）                         | 保真度诊断：字段零出现 / 死配置 / 未接线 / 白名单分母审计                                                                                                                                                                                                                                                                                                                                                                         |
+| `docs/process/reports/PARITY-WIRING-REPORT.md`       | `npm run verify:parity`（`npm run check:align` 自动跑）                   | 保真度诊断：字段零出现 / 死配置 / 未接线 / 白名单分母审计                                                                                                                                                                                                                                                                                                                                                                         |
 | `docs/process/reports/ORIGINAL-SOURCE-MAP.md`        | `node tools/walk-original-source.mjs --map`                               | v1.36.5 `content_main.js` 的 8185 函数分类地图（按字符偏移）                                                                                                                                                                                                                                                                                                                                                                      |
 | `docs/process/reports/PERFORMANCE-REPORT.md`         | `npm run test:performance`                                                | DESIGN §9 三项性能门槛实测（离线 mock，每项 3 次中位数）                                                                                                                                                                                                                                                                                                                                                                          |
 
@@ -163,34 +163,40 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 
 ### 6.2 逆向证据（**本机唯一副本，不可重建**）
 
-| 路径                                     | 内容                                                  | 丢了会怎样                                                                                                                                   |
-| :--------------------------------------- | :---------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
-| `recovery-v1.36.5-unpack/original-1365/` | **现行基线**完整安装副本（全部不入库）                | `build` 缺 `default_config.json` 直接失败；`verify:config` §5.2（语言码表/语言名）与 `verify:parity` 硬失败；UI/浏览器取证与部分取证测试失效 |
-| 历史基线取证目录                         | 已归档到仓库外 `~/translator-agent-recovery-archive/` | 仅影响旧基线取证追溯                                                                                                                         |
-| `.cache/trigram-golden/`                 | CLD 插桩 golden（可重跑探针重建）                     | `language-detect` 的 519 条差分组自动 skip（不判红）                                                                                         |
+| 路径                                     | 内容                                                  | 丢了会怎样                                                                                                                                       |
+| :--------------------------------------- | :---------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `recovery-v1.36.5-unpack/original-1365/` | **现行基线**完整安装副本（全部不入库）                | `npm run sync:original` / `npm run check:align` 硬失败；UI/浏览器取证与部分取证测试失效（**构建与 `npm run check` 读仓库内 `data/`，不受影响**） |
+| 历史基线取证目录                         | 已归档到仓库外 `~/translator-agent-recovery-archive/` | 仅影响旧基线取证追溯                                                                                                                             |
+| `.cache/trigram-golden/`                 | CLD 插桩 golden（可重跑探针重建）                     | `language-detect` 的 519 条差分组自动 skip（不判红）                                                                                             |
 
 更早的基线取证目录已全部移出工作区，归档于 `~/translator-agent-recovery-archive/`（不随仓库分发）。
 
 ### 6.3 取证资产全部不入库
 
 `recovery-*/`、`.cache/`、`tests/comparison/results/` 均由 `.gitignore` 屏蔽，仓库不包含任何取证资产。
-构建与门禁读取本机自备的现行 v1.36.5 取证目录：
 
-| 读取点                                                     | 实际读的文件                                                                           |
-| :--------------------------------------------------------- | :------------------------------------------------------------------------------------- |
-| `scripts/build.mjs`（814 条站点规则）                      | `recovery-v1.36.5-unpack/original-1365/default_config.json`（本机取证目录，不入库）    |
-| `scripts/verify-config-parity.mjs`（配置字段/规则对账）    | 同上（`default_config.json` 单文件真值；不再读 `.content.json`）                       |
-| `scripts/verify-config-parity.mjs` §5.2（语言码表/语言名） | `recovery-v1.36.5-unpack/original-1365/content_main.js`（本机取证目录，不入库）        |
-| `scripts/gen-languages-data.mjs`（语言码表 + 6 套语言名）  | `recovery-v1.36.5-unpack/original-1365/content_main.js`（`bi` + `nx/Hge/rx/ix/ox/ax`） |
-| `scripts/gen-ai-lang-overrides.mjs`（langOverrides）       | `recovery-v1.36.5-unpack/original-1365/default_config.json`                            |
-| `scripts/verify-code-parity.mjs`（原版读取列）             | `recovery-v1.36.5-unpack/original-1365/content_main.js`                                |
+**构建与日常门禁不读取证目录**：原版基线数据（站点规则 814 条、出厂配置快照、语言表、映射文案）
+固化在仓库内 [`data/`](../data/README.md)，由 `npm run sync:original` 从本机取证副本同步，
+`npm run build` / `npm run check`（11 步）在干净 clone 上直接通过。
 
-**取证目录缺失时的行为**：`build`、`verify:config`（含 §5.2 语言表）与 `verify:parity`
-直接**抛错**（不再「跳过比对」）—— 缺证据说明工作区不完整，静默降级会产出残缺扩展或假绿。
-取证类单测（prefilter / i18n-key-mapping / search-registry-locale / languages-data）
-缺少对应解包文件时整组 skip；`language-detect` 的 golden 组同样按采集产物缺失 skip。
+**同步 / 对齐流程**才需要本机自备的现行 v1.36.5 取证副本：
 
-**干净克隆**：由于取证资产全部不入库，干净克隆需先在本机准备
-`recovery-v1.36.5-unpack/original-1365/`（含 `default_config.json` 与完整解包）才能运行
-`npm run build` 与完整 `npm run check`；仅跑代码层校验可用
-`npm run lint && npm run format:check && npm run typecheck && npm run typecheck:worker && npm test`。
+| 读取点                                                                   | 实际读的文件                                                                                         |
+| :----------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------- |
+| `scripts/sync-original-baseline.mjs`（重建 `data/`）                     | `recovery-v1.36.5-unpack/original-1365/default_config.json`、`content_main.js`、`locales/zh-CN.json` |
+| `scripts/verify-config-parity.mjs --source=live`（§5.2 语言码表/语言名） | `recovery-v1.36.5-unpack/original-1365/content_main.js`                                              |
+| `tools/audit-text-parity.mjs --source=live`                              | `recovery-v1.36.5-unpack/original-1365/locales/zh-CN.json`                                           |
+| `scripts/gen-languages-data.mjs`（语言码表 + 6 套语言名）                | `recovery-v1.36.5-unpack/original-1365/content_main.js`（`bi` + `nx/Hge/rx/ix/ox/ax`）               |
+| `scripts/gen-ai-lang-overrides.mjs`（langOverrides）                     | `recovery-v1.36.5-unpack/original-1365/default_config.json`                                          |
+| `scripts/verify-code-parity.mjs`（`verify:parity`，原版读取列）          | `recovery-v1.36.5-unpack/original-1365/content_main.js`                                              |
+| `tools/verify-snapshot-structure.mjs`（`verify:snapshot`）               | `tests/comparison/results/snapshot`（采集产物，不入库）                                              |
+
+**取证目录缺失时的行为**：`npm run sync:original` 与 `npm run check:align` 直接**抛错**
+并打印恢复路径（`~/translator-agent-recovery-archive/`），不静默降级。
+构建与 `npm run check` 只读 `data/`，缺失 `data/` 文件才失败。
+取证类单测（prefilter / i18n-key-mapping / languages-data / site-rules-realdata）
+读取 `data/` 基线，不依赖本机取证目录；`language-detect` 的 golden 组按采集产物缺失 skip。
+
+**干净克隆**：`npm i && npm run build` 与 `npm run check` 直接可用；
+只有运行 `npm run sync:original` / `npm run check:align` 时才需要在本机准备
+`recovery-v1.36.5-unpack/original-1365/`（含 `default_config.json` 与完整解包）。

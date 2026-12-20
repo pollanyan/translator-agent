@@ -28,9 +28,17 @@ import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const strict = process.argv.includes('--strict')
+const useLive = process.argv.includes('--source=live')
 
-/** 原版中文语言包。缺失时整组 skip（取证目录不入库）。 */
-const ORIGINAL_ZH = join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'locales', 'zh-CN.json')
+/**
+ * 原版中文文案真值。
+ *
+ * 默认读仓库内 `data/original-zh-cn.json`（只含已建立映射的原版 key，随仓库分发）；
+ * `--source=live` 改读本机取证副本的完整 `locales/zh-CN.json`（对齐期使用）。
+ */
+const ORIGINAL_ZH = useLive
+  ? join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'locales', 'zh-CN.json')
+  : join(root, 'data', 'original-zh-cn.json')
 const MAPPING = join(root, 'docs', 'process', 'i18n-key-mapping.json')
 
 function tryRead(path) {
@@ -44,8 +52,10 @@ function tryRead(path) {
 const originalRaw = tryRead(ORIGINAL_ZH)
 const mappingRaw = tryRead(MAPPING)
 if (!originalRaw || !mappingRaw) {
-  console.log('[audit:text-parity] ⚠️ 原版 locale 或映射表缺失 ⇒ 跳过（取证目录不入库）')
-  process.exit(0)
+  console.error(
+    `[audit:text-parity] ❌ 缺少原版中文文案或映射表：${!originalRaw ? ORIGINAL_ZH : MAPPING}`,
+  )
+  process.exit(1)
 }
 
 const original = JSON.parse(originalRaw)

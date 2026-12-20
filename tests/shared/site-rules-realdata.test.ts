@@ -4,11 +4,12 @@
  * 该行的 E2E 列为空 —— 但站点规则是**纯数据逻辑**，不需要真浏览器，
  * 真正需要的是「拿 814 条真实规则跑一遍，确认合并不炸、指令都解析对」。
  *
- * 缺 `recovery-v1.36.5-unpack/` 时整组 skip（与其它取证类测试同策）。
+ * 规则数据取自仓库内 `data/site-rules.json`（由 `npm run sync:original` 同步，
+ * 不依赖本机取证目录）。
  */
 
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
@@ -17,8 +18,7 @@ import type { SiteRule } from '../../src/shared/schema/site-rules.ts'
 import { mergeRule, parseMergeDirective } from '../../src/shared/schema/site-rules.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const cfgPath = join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'default_config.json')
-const available = existsSync(cfgPath)
+const rulesPath = join(root, 'data', 'site-rules.json')
 
 interface RealRule {
   id?: string
@@ -26,12 +26,11 @@ interface RealRule {
 }
 
 function loadRules(): RealRule[] {
-  const cfg = JSON.parse(readFileSync(cfgPath, 'utf8')) as Record<string, unknown>
-  return (cfg.siteRules ?? cfg.rules ?? []) as RealRule[]
+  return JSON.parse(readFileSync(rulesPath, 'utf8')) as RealRule[]
 }
 
 describe('真实出厂配置的规则合并', () => {
-  it('814 条规则全部可合并，无一抛错', { skip: !available }, () => {
+  it('814 条规则全部可合并，无一抛错', () => {
     const rules = loadRules()
     assert.equal(rules.length, 814, '出厂规则数应为 814')
     const base = { translationArea: 'main' }
@@ -43,7 +42,7 @@ describe('真实出厂配置的规则合并', () => {
     }
   })
 
-  it('每条 `.add_v.[x.y.z]` 都能解析出 kind / key / minVersion', { skip: !available }, () => {
+  it('每条 `.add_v.[x.y.z]` 都能解析出 kind / key / minVersion', () => {
     const rules = loadRules()
     let checked = 0
     for (const rule of rules) {
@@ -59,7 +58,7 @@ describe('真实出厂配置的规则合并', () => {
     assert.ok(checked >= 40, `应检查到至少 40 条版本指令，实测 ${checked}`)
   })
 
-  it('版本门槛真的生效：低于 minVersion 不应用，高于则应用', { skip: !available }, () => {
+  it('版本门槛真的生效：低于 minVersion 不应用，高于则应用', () => {
     // 真实样例：`isEbookBuilder` 的 `preTranslateLimiter.add_v.[1.12.1]`
     const rule = { id: 't', 'preTranslateLimiter.add_v.[1.12.1]': { x: 1 } }
     const low = mergeRule({ preTranslateLimiter: { base: 1 } }, rule, '1.10.0')
@@ -68,7 +67,7 @@ describe('真实出厂配置的规则合并', () => {
     assert.deepEqual(high.preTranslateLimiter, { base: 1, x: 1 }, '高版本应合并')
   })
 
-  it('裸键只替换消费清单里的字段（防止规则污染未知字段）', { skip: !available }, () => {
+  it('裸键只替换消费清单里的字段（防止规则污染未知字段）', () => {
     // `id` 必须永远被忽略
     // `matches` 是 CONSUMED_RULE_FIELDS 里的真实字段
     const out = mergeRule<Record<string, unknown>>({ matches: ['a'] }, {
@@ -125,73 +124,65 @@ describe('合并指令的语义（真实数据用量支撑）', () => {
     assert.deepEqual(out.selectors, ['x', 'z'])
   })
 
-  it(
-    '真实数据：`.replace.[1.24.5]` 替换生效（medium / amazon / ft 等 7 处）',
-    { skip: !available },
-    () => {
-      const rules = loadRules()
-      const replaceFields: string[] = []
-      for (const rule of rules) {
-        for (const field of Object.keys(rule)) {
-          if (!/\.replace\.\[\d+(?:\.\d+)*\]$/.test(field)) continue
-          replaceFields.push(field)
-          const d = parseMergeDirective(field)
-          assert.equal(d.kind, 'replace', `${rule.id} 的 ${field} 应解析为 replace`)
-          assert.ok(d.key && d.key.length > 0)
-        }
+  it('真实数据：`.replace.[1.24.5]` 替换生效（medium / amazon / ft 等 7 处）', () => {
+    const rules = loadRules()
+    const replaceFields: string[] = []
+    for (const rule of rules) {
+      for (const field of Object.keys(rule)) {
+        if (!/\.replace\.\[\d+(?:\.\d+)*\]$/.test(field)) continue
+        replaceFields.push(field)
+        const d = parseMergeDirective(field)
+        assert.equal(d.kind, 'replace', `${rule.id} 的 ${field} 应解析为 replace`)
+        assert.ok(d.key && d.key.length > 0)
       }
-      assert.equal(replaceFields.length, 7, `真实规则应含 7 处 .replace.[版本]`)
+    }
+    assert.equal(replaceFields.length, 7, `真实规则应含 7 处 .replace.[版本]`)
 
-      const medium = rules.find((r) => r.id === 'medium')
-      assert.ok(medium)
-      const mediumOut = mergeRule<Record<string, unknown>>(
-        { selectors: ['h1'] },
-        medium as unknown as SiteRule,
-      )
-      assert.deepEqual(mediumOut.selectors, [], 'medium.selectors.replace ⇒ []')
+    const medium = rules.find((r) => r.id === 'medium')
+    assert.ok(medium)
+    const mediumOut = mergeRule<Record<string, unknown>>(
+      { selectors: ['h1'] },
+      medium as unknown as SiteRule,
+    )
+    assert.deepEqual(mediumOut.selectors, [], 'medium.selectors.replace ⇒ []')
 
-      const ft = rules.find((r) => r.id === 'ft')
-      assert.ok(ft)
-      const ftOut = mergeRule<Record<string, unknown>>(
-        { excludeSelectors: ['.keep', 'footer'] },
-        ft as unknown as SiteRule,
-      )
-      assert.deepEqual(ftOut.excludeSelectors, [
-        'footer',
-        '[aria-labelledby=cookie-banner-aria-label]',
-      ])
+    const ft = rules.find((r) => r.id === 'ft')
+    assert.ok(ft)
+    const ftOut = mergeRule<Record<string, unknown>>(
+      { excludeSelectors: ['.keep', 'footer'] },
+      ft as unknown as SiteRule,
+    )
+    assert.deepEqual(ftOut.excludeSelectors, [
+      'footer',
+      '[aria-labelledby=cookie-banner-aria-label]',
+    ])
 
-      const amazon = rules.find((r) => r.id === 'amazon')
-      assert.ok(amazon)
-      const amazonOut = mergeRule<Record<string, unknown>>(
-        { paragraphMinTextCount: 2, repeatTranslateNum: 5 },
-        amazon as unknown as SiteRule,
-      )
-      assert.equal(amazonOut.paragraphMinTextCount, 1)
-      assert.equal(amazonOut.repeatTranslateNum, 0)
-    },
-  )
+    const amazon = rules.find((r) => r.id === 'amazon')
+    assert.ok(amazon)
+    const amazonOut = mergeRule<Record<string, unknown>>(
+      { paragraphMinTextCount: 2, repeatTranslateNum: 5 },
+      amazon as unknown as SiteRule,
+    )
+    assert.equal(amazonOut.paragraphMinTextCount, 1)
+    assert.equal(amazonOut.repeatTranslateNum, 0)
+  })
 
-  it(
-    '真实数据：`.add` / `.remove` 的三种指令都已出现（防止统计口径漂移）',
-    { skip: !available },
-    () => {
-      const rules = loadRules()
-      let addObj = 0
-      let addArr = 0
-      let rem = 0
-      for (const r of rules) {
-        for (const k of Object.keys(r)) {
-          if (/\.add$/.test(k)) {
-            if (typeof r[k] === 'object' && !Array.isArray(r[k])) addObj += 1
-            else addArr += 1
-          }
-          if (/\.remove$/.test(k)) rem += 1
+  it('真实数据：`.add` / `.remove` 的三种指令都已出现（防止统计口径漂移）', () => {
+    const rules = loadRules()
+    let addObj = 0
+    let addArr = 0
+    let rem = 0
+    for (const r of rules) {
+      for (const k of Object.keys(r)) {
+        if (/\.add$/.test(k)) {
+          if (typeof r[k] === 'object' && !Array.isArray(r[k])) addObj += 1
+          else addArr += 1
         }
+        if (/\.remove$/.test(k)) rem += 1
       }
-      assert.ok(addObj > 400, `.add 对象应 >400，实测 ${addObj}`)
-      assert.ok(addArr > 600, `.add 数组应 >600，实测 ${addArr}`)
-      assert.ok(rem > 100, `.remove 应 >100，实测 ${rem}`)
-    },
-  )
+    }
+    assert.ok(addObj > 400, `.add 对象应 >400，实测 ${addObj}`)
+    assert.ok(addArr > 600, `.add 数组应 >600，实测 ${addArr}`)
+    assert.ok(rem > 100, `.remove 应 >100，实测 ${rem}`)
+  })
 })

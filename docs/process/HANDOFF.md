@@ -5,16 +5,23 @@
 
 > ## ⚑ 当前状态（2026-12-20 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.484 · 2026-12-20，ALIGNMENT D-245）**：**取证资产全部不入库 + content 语言包
+> - **最新（v0.0.485 · 2026-12-20，ALIGNMENT D-246）**：**构建与日常门禁解耦取证资产，原版基线数据入库 `data/`**——
+>   ① `data/` 固化 v1.36.5 基线：`site-rules.json`(814)、`original-config.json`、`original-languages.json`、
+>   `original-zh-cn.json`(445 映射文案)、`baseline.json`；`npm run sync:original` 从本机取证副本重建并打印
+>   规则/配置/语言/文案增删改摘要（`-- --check` 只比较不写盘）；
+>   ② `scripts/build.mjs` / `verify-config-parity.mjs` / `tools/audit-text-parity.mjs` /
+>   `tools/audit-doc-facts.mjs` 与相关单测改读 `data/`；`verify:config` / `audit:text` 支持 `--source=live`
+>   对齐取证副本；
+>   ③ `npm run check` 收敛为 **11 步**（不含 `verify:parity` / `verify:snapshot`），需要取证副本与采集结果的
+>   检查拆为 `npm run check:align`；干净 clone 上 `npm run build` / `npm run check` 直接通过；
+>   单测 **3261/3261**；版本 **0.0.485**。
+>
+> - **上一轮（v0.0.484 · 2026-12-20，ALIGNMENT D-245）**：**取证资产全部不入库 + content 语言包
 >   WAR 修复 + 真实站点用户路径 E2E**——
->   ① `.gitignore` 整目录屏蔽 `recovery-*/`，两份误入库 `default_config.json` 已从 git 索引移除
->   （本机取证目录仍在，供构建/门禁读取；文档失实描述同步清理）；
->   ② `public/manifest.json` 的 `web_accessible_resources` 补 `_locales/*/messages.json`
->   （原版 `manifest.json` WAR 也列 `locales/*.json`）⇒ 真机不再报 `Denying load .../_locales/...`；
->   ③ 新增 `tests/e2e/real-site-user-flow.test.ts`：真网络、不打桩，三站点 × 网页翻译/悬停/划词
->   共 **9/9 全绿**（默认无头 + 普通 Edge UA + 去自动化指纹；修复 popup 0×0 与 `data-state` 就绪、
->   iframe 焦点、异步滚动稳定 / 重试拖选、悬停还原落点重取）；
->   单测 **3261/3261**、全量 E2E **18 套件 / 85 用例**；`npm run check` 13 步、`npm run build` 通过；
+>   ① `.gitignore` 整目录屏蔽 `recovery-*/`，两份误入库 `default_config.json` 已从 git 索引移除；
+>   ② `public/manifest.json` 的 `web_accessible_resources` 补 `_locales/*/messages.json`；
+>   ③ 新增 `tests/e2e/real-site-user-flow.test.ts` 三站点 × 三条路径 **9/9 全绿**；
+>   单测 **3261/3261**、全量 E2E **18 套件 / 85 用例**；`npm run check` 当时 13 步、`npm run build` 通过；
 >   版本 **0.0.484**。
 >
 > - **上一轮（v0.0.483 · 2026-12-20，ALIGNMENT D-244）**：**悬停翻译单修饰键 keyup 不残留
