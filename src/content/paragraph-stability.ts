@@ -18,17 +18,15 @@
  * - `rge(e,t)`：`enableStableWindow !== false && hQe` ⇒ skip；`yQe` ⇒ delay；
  * - `w()`：被 delay 的 root 在 `1100ms` 后重新入队（`Vp` Map + 50ms tick `A()`）。
  *
- * ⚠️ **本模块目前只复刻判定、不接线到 `rescanDynamicContent()`**：
- * 原版的记录对象是 mutation 批处理算出的 **dirty-root 集合**（`vge()` 里
- * `for(let O of N) vO(O)`），判定对象是 `Y9()` 回调里的段落
- * `commonAncestorContainer`，两者由同一套 50ms tick 队列 `A()/w()` 驱动，
- * 还有 `Z9()` 清理已译段落、`ige()` 打稳定窗口标记等配套动作。
- * 本项目动态重扫是「全页扫描 + 源文本去重」的简化实现，若把稳定窗口直接
- * 套在全页容器上，稳定不变的段落会在若干次重扫后**被误判为应跳过**，
- * 反而低于原版覆盖度。接线前提是先把动态重扫改成 dirty-root 批处理队列，
- * 该项如实登记为未实现（见 `docs/process/CODE-PARITY.md` §8），不伪造已修。
- *
- * 保留纯函数与单测，是为了接线时有一份与原版逐字对齐、可独立验证的内核。
+ * ✅ **已接线（动态重扫阶段 3）**：判定的记录对象是 mutation 批处理算出的
+ * **dirty-root 集合**（原版 `vge()` 里 `for(let O of N) vO(O)`），由本项目
+ * `src/content/dynamic-queue.ts` 的 dirty-root 批处理队列（`A()/w()` 50ms tick）
+ * 驱动；`src/content/dynamic-rescan.ts` 的 `x()` 在段落解析前调用
+ * `decideParagraphParsing(statsOf(container), Date.now(), stableWindow)`：
+ * - `shouldSkip` ⇒ 打 `stable-window` 跳过标记并清理已译段落（原版 `ige()` + `Z9()`）；
+ * - `shouldDelay` ⇒ 清标记并 `Vp` 入表，1100ms 后重新入队（原版 `w()`）。
+ * 接线状态与真浏览器回归见 `docs/process/CODE-PARITY.md` §8 与
+ * `tests/e2e/dynamic-diff.test.ts` ④；本模块保留纯函数便于独立验证。
  */
 
 export const STABLE_WINDOW_SAMPLES = 3 // Dde

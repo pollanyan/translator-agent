@@ -810,11 +810,12 @@ export const generalRuleSchema = z.looseObject({
    * 原版 `eYe()`（added+removed 节点**全部**是自有节点 ⇒ 整条忽略），
    * 由 `src/content/dynamic-rescan.ts` 的 `foldRecord()` 在原版 `XQe()` 的
    * 同一判定位消费（`rule.mutationConfig?.checkSelfUpdate !== false` 时启用）。
-   * `paragraphStableWindow` 的判定内核已逐字复刻在
-   * `src/content/paragraph-stability.ts`（17 条单测），但**接线**需要
-   * 原版 `vge()` 的 dirty-root 批处理队列（`r/i/o/Vp/w/A` + `Z9` 清理），
-   * 本项目当前是简化重扫，直接套用会误伤稳定段落 ⇒ 如实登记未接线
-   * （见 `docs/process/CODE-PARITY.md` §8），**不伪造已实现**。
+   * `paragraphStableWindow` 的判定内核逐字复刻在
+   * `src/content/paragraph-stability.ts`（17 条单测），已由动态重扫阶段 3 接线：
+   * `src/content/dynamic-queue.ts` 的 dirty-root 批处理队列驱动记录，
+   * `src/content/dynamic-rescan.ts` 的 `x()` 在段落解析前调用
+   * `decideParagraphParsing()`（skip 打 `stable-window` 标记并清已译，delay 入
+   * `Vp` 1100ms 重试），见 `docs/process/CODE-PARITY.md` §8。
    * 此前整个对象在 schema 与 src 中零出现 ⇒ 用户配置完全不生效。
    *
    * ⚠️ **2026-11-16（批 4）改为 `looseObject`**：原版的 `mutationConfig`
