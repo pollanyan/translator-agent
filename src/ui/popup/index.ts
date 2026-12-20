@@ -1632,7 +1632,6 @@ function renderSimpleMode(mode: string): void {
 
 /** 当前站点命中的精翻预设（popup 开关回显用）。 */
 let currentAccuratePreset: AccuratePresetMatch | null = null
-let accuratePresetTip: ReturnType<typeof attachTooltip> | null = null
 
 /** 按当前站点 URL 渲染精翻预设开关（原版 popup v1.36.5 `tpe()`）。 */
 function renderAccuratePreset(settings: Record<string, unknown>): void {
@@ -1640,20 +1639,15 @@ function renderAccuratePreset(settings: Record<string, unknown>): void {
   currentAccuratePreset = preset
   if (!preset) {
     accuratePresetRow.hidden = true
+    accuratePresetLabel.textContent = ''
     accuratePresetToggle.checked = false
     serviceSelect.disabled = false
-    accuratePresetTip?.setText('')
-    accuratePresetTip?.setDisabled(true)
     return
   }
   accuratePresetRow.hidden = false
   accuratePresetLabel.textContent = t('ui_fb6b81db').replace('{site}', preset.key)
   accuratePresetToggle.checked = preset.enabled
   serviceSelect.disabled = preset.enabled
-  if (accuratePresetTip) {
-    accuratePresetTip.setText(preset.enabled ? t('ui_9a76fbf6').replace('{site}', preset.key) : '')
-    accuratePresetTip.setDisabled(!preset.enabled)
-  }
 }
 
 /** 读取配置并回填 UI。 */
@@ -2296,24 +2290,6 @@ async function init(): Promise<void> {
   // 键盘可达：焦点进入时也显示（原版 `enableFocus`，这里用同等无障碍语义）。
   aiInfo.addEventListener('focus', () => aiTooltip.root.dispatchEvent(new Event('mouseenter')))
   aiInfo.addEventListener('blur', () => aiTooltip.root.dispatchEvent(new Event('mouseleave')))
-
-  // 站点精翻预设的 tooltip（原版 `hr` 组件：仅开启时显示锁定提示）。
-  const accurateInfo = el<HTMLElement>('accurate-preset-info')
-  const accurateInfoParent = accurateInfo.parentElement
-  const accurateInfoNext = accurateInfo.nextSibling
-  accuratePresetTip = attachTooltip(accurateInfo, {
-    text: '',
-    multiple: true,
-    width: 300,
-    disabled: true,
-  })
-  accurateInfoParent?.insertBefore(accuratePresetTip.root, accurateInfoNext)
-  accurateInfo.addEventListener('focus', () =>
-    accuratePresetTip?.root.dispatchEvent(new Event('mouseenter')),
-  )
-  accurateInfo.addEventListener('blur', () =>
-    accuratePresetTip?.root.dispatchEvent(new Event('mouseleave')),
-  )
 
   translateBtn.addEventListener('click', () => {
     // 主按钮（2026-11-14 按原版 `oie()` 恢复**双态**）：

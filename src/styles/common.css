@@ -2810,6 +2810,10 @@ body.popup-simple-mode #assistant-row {
   --primary: #ea4c89;
   --primary-hover: #ec5e95;
   --popup-item-bg: #f3f5f6;
+  /* 原版 `--popup-trial-pro-background-color`（popup.css:7）：AI 精翻 / 精翻预设行底色 */
+  --popup-trial-pro-bg: #f9fbfc;
+  /* 原版 `.text-label`（tailwind-compat.css:591）：行标签文字色 */
+  --popup-label-color: #666666;
   --popup-hover-bg: #f6f8f9;
   /* 原版 `.translate-mode` 用的是**另一个**变量
    * `--translate-language-background-color`（#f3f5f6 / #2d2e2f），
@@ -2844,6 +2848,10 @@ body.popup-simple-mode #assistant-row {
     --primary: #e23c7c;
     --primary-hover: #ea4c89;
     --popup-item-bg: #272727;
+    /* 原版暗色 `--popup-trial-pro-background-color`（popup.css:35） */
+    --popup-trial-pro-bg: #222222;
+    /* 原版暗色 `.text-label`（tailwind-compat.css:601） */
+    --popup-label-color: #9ca3af;
     --popup-hover-bg: #333333;
     --mode-switch-bg: #2d2e2f;
     --mode-switch-fg: #dbdbdb;
@@ -2938,6 +2946,17 @@ body.popup-simple-mode #assistant-row {
   background: var(--popup-item-bg);
 }
 
+/*
+ * ⚠️ `[hidden]` 兜底：`.service-line { display: flex }` 会盖掉 UA 的
+ * `[hidden] { display: none }`（同 `.row[hidden]` / `.drawer-item[hidden]` /
+ * `.error-message-container[hidden]` 同一个坑）。
+ * 2026-12-19 用户截图：未命中 `accurateConfigs` 的站点上，`#accurate-preset-row`
+ * 仍渲染成「空 label + ? + 开关」的 44px 空行 ⇒ 显式补这条规则。
+ */
+.service-line[hidden] {
+  display: none;
+}
+
 .service-line:first-child {
   border-top-left-radius: 10px;
   border-top-right-radius: 10px;
@@ -2948,13 +2967,30 @@ body.popup-simple-mode #assistant-row {
   border-bottom-right-radius: 10px;
 }
 
+/*
+ * 原版 `tpe()` 只在命中 `accurateConfigs` 时创建精翻预设行（DOM 中不存在该节点）；
+ * 我方用 `[hidden]` 隐藏后，该隐藏节点仍占据 `:last-child`，导致未命中站点时
+ * 最后可见的 `#ai-context-row` 拿不到底部 10px 圆角（卡片底部成直角）。
+ * 这里用 `:has()` 模拟「隐藏节点不存在」时的 `:last-child`。
+ */
+#ai-context-row:has(+ #accurate-preset-row[hidden]) {
+  border-bottom-left-radius: 10px;
+  border-bottom-right-radius: 10px;
+}
+
+/* 原版 `npe()` / `tpe()` 两行均内联 `background: var(--popup-trial-pro-background-color)` */
+.popup #ai-context-row,
+.popup #accurate-preset-row {
+  background: var(--popup-trial-pro-bg);
+}
+
 /* 原版 `label.inline-block.text-label.mb-0.text-gray-6`（J6() popup.js:97412） */
 .service-line label {
   display: inline-block;
   flex: 0 0 auto;
   min-width: 50px;
   margin-bottom: 0;
-  color: var(--text-3);
+  color: var(--popup-label-color);
   font-size: 13px;
   line-height: 1.3;
 }
@@ -2972,7 +3008,7 @@ body.popup-simple-mode #assistant-row {
   min-width: 60px;
   flex-shrink: 0;
   margin-bottom: 0;
-  color: var(--text-3);
+  color: var(--popup-label-color);
   font-size: 13px;
   line-height: 1.3;
 }
@@ -3008,7 +3044,8 @@ body.popup-simple-mode #assistant-row {
   align-self: center;
   margin: 0;
   margin-inline-end: 12px;
-  flex-shrink: 0;
+  /* 通用 switch 规则带 `flex: 0 0 30px`（flex-basis 会盖掉 width:2.25em）⇒ 显式复位 */
+  flex: 0 0 auto;
   width: 2.25em;
   height: 1.25em;
   /* 通用 `input[type='checkbox']` 有 `min-height: 24px`（common.css:207-215），
@@ -3019,13 +3056,23 @@ body.popup-simple-mode #assistant-row {
   background-color: var(--popup-toggle-off-bg, #c7c7c7);
 }
 
+/*
+ * 原版 tailwind-compat.css:164-167：`:checked` 把轨道/边框切到
+ * `--switch-checked-background-color: var(--primary)`（亮 #ea4c89 / 暗 #e23c7c）。
+ * 上方未选中规则与通用 `:checked` 同特异性且位置更晚，会把它覆盖回灰色 ⇒ 这里补回。
+ */
+.popup input[type='checkbox'].popup-ai-context-switch[role='switch']:checked {
+  background-color: var(--primary);
+  border-color: var(--primary);
+}
+
 .popup input[type='checkbox'].popup-ai-context-switch[role='switch']:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
 .popup #ai-context-row.is-disabled .popup-ai-context-label {
-  color: var(--text-3, #888);
+  color: var(--popup-label-color);
   cursor: not-allowed;
 }
 

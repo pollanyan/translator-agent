@@ -6,6 +6,87 @@
 
 > 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
 
+## 0.0.483 — 2026-12-20
+
+**修复悬停翻译单修饰键模式按过一次后退化为「直接翻译该段」（D-244）**。
+
+- **现象**：配置触发键为「+ ⇧ 翻译/还原该段」（`mouseHoverHoldKey=Shift`）后，第一次按放 Shift
+  能翻译当前悬停段落；但此后鼠标仅悬停（不按 Shift）也会直接翻译新段落，表现为「直接翻译该段」。
+- **根因**：`src/content/mouse-hover/index.ts` 的 `onKeyUp` 在单修饰键抬起后保留了
+  `modifierHeld = true`（原版 `Hh`）。原版同一批监听里 `document` 的 `d` 先把 `Hh = true`，
+  紧接着冒泡到 `window` 的 `LWe` 又同步把 `Hh = false`；因此原版单修饰键只在延迟后执行一次
+  `c(m)`，后续 `mousemove` 的 `Hh && !$c` 永远不成立。我方把 `LWe` 的同步清理缩写进了
+  `onKeyUp` 开头，之后又设回 `modifierHeld = true` ⇒ 残留在 `true` ⇒ 后续所有悬停都走
+  `isAuto || (modifierHeld && !comboTimer)` 的直连翻译分支。
+- **修复**：单修饰键 keyup 不再置 `modifierHeld = true`，仅在 `mouseModifierKeyPressTimeout`
+  延迟后触发一次 `onHotkeyAction()`；组合键窗口判定保持不变。
+- **测试**：`tests/content/mouse-hover-index.test.ts` 更新并新增 Shift 用例（抬起后只触发一次、
+  后续 mousemove 不再翻译）；`tests/e2e/mouse-hover.test.ts` 新增用例 ⑤（真浏览器：Shift 抬起翻译
+  当前段，随后新段落无 Shift 悬停保持未译）。单测 **3260/3260**、E2E **17 套件 / 76 用例**；
+  版本 **0.0.483**。
+
+## 0.0.482 — 2026-12-19
+
+**修复 `mixedMode` 误按 `autoDualUnlock` 解锁祖先样式导致网页排版错乱（D-243）**。
+
+- **现象**：翻译 `https://gpe.wikipedia.org/wiki/Wikipedia#cite_note-auto1-2` 后，References 区域被
+  推到右浮动信息框下方（绝对 y 从 813 → 4218），正文/引用行宽不再绕排信息框（原先 372px 窄栏变成满宽）。
+- **根因**：`src/content/index.ts` 的混合模式解锁门禁误用了 `mixedModeConfig.autoDualUnlock`
+  （出厂默认 `true`）且未限制截断类型；原版 `YP()` → `G6t()` → `Q6t()` 只在
+  `dualUnlock === true`（出厂默认 `false`）且截断为 `lineClamp` / `nowrap` 时才调用 `n5t()`。
+  于是默认配置下对 `<section id="mwAQ">` 写入 `overflow:auto`，把右浮动 `.infobox` 变成 BFC，
+  使 section 高度从 312 涨到 4055，References 被整体下推。
+- **修复**：新增 `maybeApplyDualUnlock()`（`src/content/mixed-mode.ts`）实现原版 `Q6t()` 完整门禁
+  （`dualUnlock && (lineClamp|nowrap)`，从段落公共祖先容器 `container` 起点应用）；
+  `index.ts` 改用该入口，并移除 `walkClipType` / `applyDualUnlock` 的错误 `autoDualUnlock` 判定。
+  `autoDualUnlock` 属于原版 `VEt()` 布局引擎（D-240 未复刻），不再作为段落解锁开关。
+- **验证**：新增 `maybeApplyDualUnlock` 单测（默认 `dualUnlock:false + autoDualUnlock:true` 不解锁、
+  `heightOverflow` 不解锁、`dualUnlock:true + lineClamp` 解锁并还原）；真浏览器复测该维基页面
+  `section` overflow 回到 `visible`、无 `data-imt-clamp-unlocked`、References y 回到 570、
+  引用翻译行宽/4 行/右边界（372.3125 / 4 / 687.5）与原版一致；单测 **3259/3259**、E2E 17 套件 / 75 用例；
+  版本 **0.0.482**。
+
+## 0.0.481 — 2026-12-19
+
+**popup `启用 AI 精翻` 行视觉按原版对齐（D-242）**。
+
+- **开启态轨道仍是灰色**：`.popup ... .popup-ai-context-switch[role='switch']` 的未选中底色/边框
+  规则与通用 `:checked` 同特异性且位置更晚，把通用品牌色覆盖回 `#666`（用户截图：开关在 ON 位
+  但轨道灰）。补 `.popup-ai-context-switch:checked { background-color/border-color: var(--primary) }`
+  （亮 `#ea4c89` / 暗 `#e23c7c`，对齐原版 `tailwind-compat.css:164-167`）。
+- **行底色**：原版 `npe()` / `tpe()` 两行内联 `background: var(--popup-trial-pro-background-color)`
+  （亮 `#f9fbfc` / 暗 `#222222`，`popup.css:7/35`）；新增 `--popup-trial-pro-bg` 并应用到
+  `#ai-context-row` 与 `#accurate-preset-row`（此前用 `--popup-item-bg` 亮 `#f3f5f6` / 暗 `#272727`）。
+- **标签文字色**：原版 `.text-label` 覆盖 `.text-gray-6`（`tailwind-compat.css:591/601`）
+  ⇒ 亮 `#666` / 暗 `#9ca3af`；新增 `--popup-label-color` 替换 `--text-3` 的蓝灰
+  （亮 `#5f6d82` / 暗 `#98a7bf`），禁用态 AI 精翻行标签同样不再走 `--text-3`。
+- **卡片底部圆角**：原版 `tpe()` 未命中时不渲染该行节点，最后可见行命中 `:last-child` 的 10px 下圆角；
+  我方隐藏节点仍占 `:last-child` ⇒ 补 `#ai-context-row:has(+ #accurate-preset-row[hidden])` 兜底。
+- **开关尺寸**：通用 switch 规则 `flex: 0 0 30px` 的 flex-basis 盖掉 `width: 2.25em` ⇒ 复位
+  `flex: 0 0 auto`，13px 字号下为 `29.25×16.25`（原版真机 29×16）。
+- **测试**：`tests/e2e/config-ui.test.ts` 真浏览器断言亮/暗两套 computed style（开关开启色/边框、
+  尺寸、行底色、标签色、底部 10px 圆角）；单测总数仍 **3258/3258**、E2E 仍 17 套件 / 75 用例；
+  版本 **0.0.481**。
+
+## 0.0.480 — 2026-12-19
+
+**popup 站点精翻预设行按原版 `tpe()` 对齐 + 空行修复（D-241）**。
+
+- **空行修复**：`#accurate-preset-row` 带 `hidden` 但 `common.css` 的 `.service-line { display: flex }`
+  盖掉 UA `[hidden] { display: none }` ⇒ 未命中 `accurateConfigs.matches` 的站点会渲染出
+  「空 label + ? + 开关」的 44px 空行（用户截图）。补 `.service-line[hidden] { display: none }` 兜底，
+  并在 `renderAccuratePreset()` 隐藏分支清空 label 文本。
+- **按原版对齐**：原版 v1.36.5 `tpe()`（`popup.js @2027099`）该行只有 `accurateConfigs.label`
+  文字 + 开关，没有 `?` 图标（`accurateConfigs.tooltip` 是服务选择行 `applyAccurateKey` 用的）；
+  移除多余的 `#accurate-preset-info` 图标、tooltip 挂载与文案键 `ui_9a76fbf6`
+  （文案键 711 → **710**、中英 1422 → **1420**，22 语言重新同步）。
+- **测试**：新增 `tests/entry/popup-accurate-preset.test.ts`（命中 AO3 站点显示「AO3 精翻」、无 `?`
+  图标；点击开关注入 `accurateConfigs.add.AO3.enable=true` 并锁定服务下拉）；
+  `tests/entry/popup-entry.test.ts` 补未命中站点隐藏且 label 清空的断言；
+  `tests/e2e/config-ui.test.ts` 真浏览器断言 `#accurate-preset-row` 的 computed `display === 'none'`
+  且无 `#accurate-preset-info`；单测 **3258/3258**。
+- **文档**：DESIGN §16.8 第 2/9 项、SPEC §3.1/计数、README/INDEX/HANDOFF/ALIGNMENT D-241 同步。
+
 ## 0.0.479 — 2026-12-19
 
 **AI 批量策略 `generalRule.aiBatchPolicy` 实现（D-239）**。

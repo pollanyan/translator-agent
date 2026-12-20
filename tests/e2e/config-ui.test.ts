@@ -898,11 +898,71 @@ describeE2E('配置界面 E2E（options / popup）', () => {
       '#open-more',
       '#ai-context',
       '#ai-context-info',
+      '#accurate-preset-row',
+      '#accurate-preset',
       '#popup-version',
       '.brand-mark',
     ]) {
       assert.equal((await page.$(id)) !== null, true, `应存在控件 ${id}`)
     }
+    // 2026-12-19：站点精翻预设行在未命中 `accurateConfigs.matches` 时必须真正隐藏
+    // （`.service-line { display:flex }` 会盖掉 UA `[hidden]{display:none}` ⇒ 需显式兜底），
+    // 且按原版 `tpe()` 该行没有 `?` 图标。
+    const accurateRow = await page.$eval('#accurate-preset-row', (el) => ({
+      hidden: (el as HTMLElement).hidden,
+      display: getComputedStyle(el).display,
+    }))
+    assert.equal(accurateRow.hidden, true, '未命中站点时精翻预设行应 hidden')
+    assert.equal(accurateRow.display, 'none', '精翻预设行 hidden 时 computed display 必须是 none')
+    assert.equal(await page.$('#accurate-preset-info'), null, '精翻预设行不应渲染 ? 图标')
+    // 2026-12-19 用户截图（v0.0.481）：开启态轨道仍灰、行底色/文字色偏离原版、卡片底部直角。
+    // 原版证据：
+    //   - 开关 `:checked` → `--switch-checked-background-color: var(--primary)`（tailwind-compat.css:164）
+    //   - 行底色 `--popup-trial-pro-background-color`（popup.css:7/35：亮 #f9fbfc / 暗 #222222）
+    //   - 标签 `.text-label`（tailwind-compat.css:591/601：亮 #666 / 暗 #9ca3af）
+    //   - 未命中预设时原版无该行节点，最后可见行命中 `:last-child` 的 10px 下圆角
+    const readAiRowStyle = () =>
+      page.evaluate(() => {
+        const row = document.getElementById('ai-context-row') as HTMLElement
+        const sw = document.getElementById('ai-context') as HTMLInputElement
+        const label = row.querySelector('.popup-ai-context-label') as HTMLElement
+        // 当前是扩展页（非可翻译页）⇒ 行处于禁用态；这里只验 CSS 视觉不验业务态。
+        row.classList.remove('is-disabled')
+        sw.disabled = false
+        // 开关带 160ms 背景过渡 ⇒ 去掉过渡以读取终态。
+        sw.style.transition = 'none'
+        sw.checked = true
+        const swStyle = getComputedStyle(sw)
+        const rowStyle = getComputedStyle(row)
+        const labelStyle = getComputedStyle(label)
+        return {
+          switchBg: swStyle.backgroundColor,
+          switchBorder: swStyle.borderTopColor,
+          switchWidth: swStyle.width,
+          switchHeight: swStyle.height,
+          rowBg: rowStyle.backgroundColor,
+          rowBottomLeftRadius: rowStyle.borderBottomLeftRadius,
+          rowBottomRightRadius: rowStyle.borderBottomRightRadius,
+          labelColor: labelStyle.color,
+        }
+      })
+    await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }])
+    const lightStyle = await readAiRowStyle()
+    assert.equal(lightStyle.switchBg, 'rgb(234, 76, 137)', '亮色开启态开关应为品牌色 #ea4c89')
+    assert.equal(lightStyle.switchBorder, 'rgb(234, 76, 137)', '亮色开启态开关边框应为品牌色')
+    assert.equal(lightStyle.switchWidth, '29.25px', '开关宽应来自 width:2.25em（13px 字号）')
+    assert.equal(lightStyle.switchHeight, '16.25px', '开关高应来自 height:1.25em（13px 字号）')
+    assert.equal(lightStyle.rowBg, 'rgb(249, 251, 252)', '亮色 AI 精翻行底色应为 #f9fbfc')
+    assert.equal(lightStyle.labelColor, 'rgb(102, 102, 102)', '亮色标签文字色应为 #666')
+    assert.equal(lightStyle.rowBottomLeftRadius, '10px', '预设行隐藏时最后可见行应有 10px 下圆角')
+    assert.equal(lightStyle.rowBottomRightRadius, '10px', '预设行隐藏时最后可见行应有 10px 下圆角')
+    await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }])
+    const darkStyle = await readAiRowStyle()
+    assert.equal(darkStyle.switchBg, 'rgb(226, 60, 124)', '暗色开启态开关应为品牌色 #e23c7c')
+    assert.equal(darkStyle.switchBorder, 'rgb(226, 60, 124)', '暗色开启态开关边框应为品牌色')
+    assert.equal(darkStyle.rowBg, 'rgb(34, 34, 34)', '暗色 AI 精翻行底色应为 #222222')
+    assert.equal(darkStyle.labelColor, 'rgb(156, 163, 175)', '暗色标签文字色应为 #9ca3af')
+    await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }])
     // 明确排除项不得出现在 UI 里（用户 2026-11-14 逐条点名 + 11-17 删除的冗余）
     for (const selector of [
       '#doc-translate',

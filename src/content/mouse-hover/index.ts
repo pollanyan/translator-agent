@@ -405,7 +405,11 @@ export function mountMouseHover(dependencies: MouseHoverDeps): void {
       modifierHeld = false
     }
     if (codes.length === 1 && startsWithModifier) {
-      modifierHeld = true
+      // 原版 `d` 在 `document` 上把 `Hh = true`，但紧随其后的 window `LWe`
+      // 会把 `Hh` 同步清回 `false`（document 冒泡先于 window）⇒ 单修饰键模式
+      // 只在延迟后触发一次 `c(m)`，不会把页面留在「悬停即翻译」的直连态。
+      // 此前这里保留 `modifierHeld = true` ⇒ 按过一次 Shift 后所有悬停都变成
+      // 「直接翻译该段」（用户报告「配置 + ⇧ 但实际直接翻译」）。
       if (comboTimer) clearTimeout(comboTimer)
       comboTimer = setTimeout(() => {
         comboTimer = null

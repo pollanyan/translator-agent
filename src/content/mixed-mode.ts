@@ -416,6 +416,26 @@ export function isUnlockableClip(type: MixedModeClipType, config: MixedModeConfi
   return parseDualUnlockStyle(config.dualUnlockStyle).length > 0
 }
 
+/**
+ * 原版 `Q6t()` 的完整解锁入口（`YP()` → `G6t()` → `Q6t()` → `n5t()`）：
+ * 1. 只有 `dualUnlock === true` 才会调用 `n5t()`（出厂默认 `dualUnlock:false` ⇒ 不解锁）；
+ * 2. 仅 `lineClamp` / `nowrap` 两类截断可解锁；
+ * 3. `n5t()` 起点是段落公共祖先容器 `container`（不是检测到截断的祖先）。
+ *
+ * ⚠️ 不要用 `autoDualUnlock` 当开关：它属于原版 `VEt()` 布局引擎（D-240 未复刻），
+ * 出厂默认 `true`；误用会在默认配置下给祖先写 `overflow:auto`，把右浮动元素变成
+ * BFC（实测 gpe.wikipedia：`section` 高度变成信息框高度，References 被推到信息框下方）。
+ */
+export function maybeApplyDualUnlock(
+  container: Element | MixedModeElementLike | null,
+  config: MixedModeConfig | null,
+): (() => void) | null {
+  if (!container || !config || !config.dualUnlock) return null
+  const found = walkClipType(container, 12)
+  if (!found || !isUnlockableClip(found.type, config)) return null
+  return applyDualUnlock(container, config)
+}
+
 /** 原版 `V6t` / `G6t` / `YP()`：决定一段是双语还是仅译文。 */
 export function resolveParagraphTranslationMode<T extends 'dual' | 'translation'>(
   baseMode: T,

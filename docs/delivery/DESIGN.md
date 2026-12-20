@@ -2598,7 +2598,7 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
 **有意差异**：
 
 - 原版切换语言是**原地重渲染**；我们是**整页重载**（页面有 80+ 处动态 `t('ui_…')`，重载保证一致性，终态相同）。
-- 18 个非中英语言（非中文 locale 共 19 个，含 `en` 自身）的 711 条**自有** UI 文案目前落到**英文**
+- 18 个非中英语言（非中文 locale 共 19 个，含 `en` 自身）的 710 条**自有** UI 文案目前落到**英文**
   （`scripts/sync-locales.mjs` 只维护中/英两套，`zh_HK`/`zh_TW` 也共用中文源；原版词条按 SPEC §A.1/§A.5 不搬运）
   ⇒ **翻译债**，已登记。
 
@@ -4240,7 +4240,7 @@ composing / 可编辑（含 Shadow DOM）/ 修饰键规范化 / 100ms 防抖`；
 ### 16.1 UI 文案走 Chrome 扩展 i18n
 
 原插件的 `locales.json`（4.18 MB、22 语言）是第三方素材，按 SPEC §A.1 / §A.5
-**不搬运**；本项目自有的 **711 个文案键**（中 / 英两套 = 1422 条文案）集中在
+**不搬运**；本项目自有的 **710 个文案键**（中 / 英两套 = 1420 条文案）集中在
 `tools/i18n-source.json`。其中 **471 键已与原版 key 精确对上**
 （`docs/process/i18n-key-mapping.json`，覆盖率 71%），192 键是我方自有文案。`scripts/sync-locales.mjs --write` 派生 22 份
 `public/_locales/<locale>/messages.json`：
@@ -4566,7 +4566,7 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
 
 - **划词 i18n**：`src/content/selection/ui.ts` 新增 `loadSelectionLocale()`（`loadContentLocale`
   加载 22 语言 `_locales`，语言码归一化，缺失回退中文）；`tools/i18n-source.json` 增 20 个
-  自有 `ui_*` 键（共 **711**，中英 1422 条），`sync-locales.mjs` 扫描 `selection/{ui,index}.ts`、
+  自有 `ui_*` 键（共 **710**，中英 1420 条），`sync-locales.mjs` 扫描 `selection/{ui,index}.ts`、
   `article-terminology/manual-card.ts` 与 `content/index.ts`；弹窗/浮标/菜单/引导/错误重试/
   复制提示/文章术语手动卡片均走该表。
 - **UI 细节**：复制按钮 2s「已复制」tooltip；原文折叠按钮按 `scrollHeight > lineHeight*2+0.5`
@@ -4766,9 +4766,12 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
    - `config:get` 与 `translate:with-service` 按页面 URL 解析（原版 popup `zI()`）：
      命中且启用时覆盖 `translationService` 并套用 `serviceConfig` 到 AI 通用设置
      （`enableAIContext` → `enableAiContext`、`assistantId`、`aiBatch.mode`）；
-   - popup 在站点命中预设时显示「{site} 精翻」开关（原版文案 `accurateConfigs.label` /
-     `accurateConfigs.tooltip`），开启时锁定翻译服务下拉；切换写 `accurateConfigs.add[key].enable`，
+   - popup 在站点命中预设时显示「{site} 精翻」label + 开关（原版 `tpe()` @2027099，仅
+     `accurateConfigs.label`，该行**无 `?` 图标**；`accurateConfigs.tooltip` 是服务选择行
+     `applyAccurateKey` 用的 @2025075；D-241 已按原版移除多余 `?`/tooltip 文案键 `ui_9a76fbf6`），
+     开启时锁定翻译服务下拉；切换写 `accurateConfigs.add[key].enable`，
      页面已翻译时触发 `translate:page` 重翻；用户改选翻译服务时写回 `enable:false`（原版 `v7()`）；
+     未命中 `matches` 时行必须真正隐藏（`common.css` 的 `.service-line[hidden]{display:none}` 兜底）；
    - `glossaryId` 仅解析记录：原版依赖远端安装内置术语库，本项目无远端目录（§3.2）。
 3. **站点段落缓存回退层 `generalRule.siteParagraphCacheFallback`**（`src/content/site-paragraph-cache.ts`、
    `src/content/paragraph-cache.ts`、协议 `paragraph-cache:query` / `paragraph-cache:set`）
@@ -4797,7 +4800,7 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
    7 处按原版 `Si()`/`u1()` 默认分支无条件替换；`repeatTranslateNum` 补入白名单，
    `CONSUMED_RULE_FIELDS` **60**、schema 声明 **176**；`containerMinTextCount` 为 v1.36.5 死配置；
    `buildContainerSelectors` / `skipBuildContainerSelectors` 保留 `allBlockTags` 含 `TD` 等价豁免；
-   新增 8 条单测（当时累计 3227 条；D-239 后 **3255/3255**），全量 E2E **75/75**。
+   新增 8 条单测（当时累计 3227 条；D-239 后 **3255/3255**），全量 E2E **75/75**（历史口径）。
 7. **D-239 AI 批量策略 `generalRule.aiBatchPolicy`（v0.0.479 · 2026-12-19）**：
    - schema 补齐四项原版默认（`sameTextFallback:false` / `sameTextMinCharacters:4` /
      `sameTextIgnoredLanguagePairs:['en2auto','zh-CN2zh-TW','zh-TW2zh-CN']` /
@@ -4812,7 +4815,7 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
    - **映射边界**：原版该开关仅作用于 `pdf_pro`/`pdf_free`/`html`/`epub` 文档会话，本项目无文档场景，
      映射为批量内联术语协议（默认 `false`，D-181 智能提取与快照不变）；
    - 门禁：`verify:config` 213 项声明 + 30 显式 + 97 前缀豁免；`verify:parity` A 段 17 候选、
-     B 声明 177 / 零消费 23 / 真缺口 0、D 白名单 61；新增 28 条单测，总 3255/3255。
+     B 声明 177 / 零消费 23 / 真缺口 0、D 白名单 61；新增 28 条单测，总 3255/3255（历史口径）。
 8. **D-240 边界处置（2026-12-19 用户裁决：维持现状，纯文档，ALIGNMENT D-240）**：
    以上及既有已登记边界**不进一步实现**，不作为待办——`aiBatchPolicy` 映射边界（术语协议默认
    `false`、不加 UI 开关、不引入跨服务 fallback 链）、`mixedMode` 的 `VEt()` 启发式（视口采样节流 /
@@ -4821,3 +4824,42 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
    `siteParagraphCacheFallback` 元数据与主缓存（缓存值保持译文串、主缓存不迁 IndexedDB，
    `glossaryHash` 入 key 仅列可选低优先）、`buildContainerSelectors` / `skipBuildContainerSelectors`
    等价豁免、以及有道词典 / 远端 TTS 有意差异（免费划词公开有道补全 + 本地 `speechSynthesis`）。
+9. **D-241（v0.0.480 · 2026-12-19）：popup 站点精翻预设行按原版 `tpe()` 对齐 + 空行修复**：
+   - 根因：`#accurate-preset-row` 带 `hidden`，但 `common.css` 的 `.service-line{display:flex}`
+     盖掉 UA `[hidden]{display:none}` ⇒ 未命中站点时渲染出「空 label + ? + 开关」44px 空行
+     （用户截图）；修复为补 `.service-line[hidden]{display:none}` 并在隐藏分支清空 label；
+   - 保真：移除该行多余的 `?` 图标 / tooltip 与文案键 `ui_9a76fbf6`（原版 `tpe()` 只有
+     label + switch；`accurateConfigs.tooltip` 属于服务选择行 `applyAccurateKey`）；
+     文案键 711 → **710**、中英 1422 → **1420**；
+   - 测试：新增 `popup-accurate-preset.test.ts`（命中站点显示「AO3 精翻」、无 `?`、点击开关注入
+     `accurateConfigs.add.AO3.enable=true` 并锁定服务）+ `popup-entry.test.ts` 未命中站点隐藏断言
+     - `config-ui` 真浏览器 computed style `display:none` 断言；单测 **3258/3258**（历史口径）。
+10. **D-242（v0.0.481 · 2026-12-19）：popup `启用 AI 精翻` 行视觉按原版对齐**：
+    - 开关 `:checked` 轨道/边框取 `var(--primary)`（亮 `#ea4c89` / 暗 `#e23c7c`，
+      原版 `tailwind-compat.css:164-167`）；复位 `flex: 0 0 auto`，13px 字号下 `29.25×16.25`；
+    - `#ai-context-row` / `#accurate-preset-row` 底色用 `--popup-trial-pro-bg`
+      （亮 `#f9fbfc` / 暗 `#222222`，原版 `npe()`/`tpe()` 内联 `--popup-trial-pro-background-color`）；
+    - 标签文字色 `--popup-label-color`（亮 `#666666` / 暗 `#9ca3af`，原版 `.text-label` 覆盖 `.text-gray-6`）；
+    - 未命中预设时隐藏行仍占 `:last-child` ⇒ `#ai-context-row:has(+ #accurate-preset-row[hidden])`
+      补 10px 下圆角（模拟原版不渲染该节点）；
+    - `config-ui` 真浏览器亮/暗 computed style 回归断言；单测 3258/3258、E2E 75/75（历史口径）。
+11. **D-243（v0.0.482 · 2026-12-19）：`mixedMode` 解锁门禁对齐原版 `Q6t()`（修 gpe.wikipedia 排版错乱）**：
+    - 原版 `YP()` → `G6t()` → `Q6t()`：仅 `mixedMode.dualUnlock === true`（出厂 `false`）
+      且截断类型为 `lineClamp` / `nowrap` 时才调用 `n5t()`，起点为段落公共祖先容器 `container`；
+    - **不得**用 `autoDualUnlock` 作段落解锁门禁（它属 `VEt()` 布局引擎、出厂默认 `true`，
+      D-240 未复刻）；旧实现误用导致默认配置对 `section#mwAQ` 写入 `overflow:auto`，
+      右浮动信息框变 BFC、References 被下推 ~3400px；
+    - 新增 `maybeApplyDualUnlock(container, config)` 承载 `Q6t()` 门禁，`index.ts` 改用该入口；
+    - 单测新增 1 条（`dualUnlock:false + autoDualUnlock:true` 不解锁、`heightOverflow` 不解锁、
+      `dualUnlock:true + lineClamp` 解锁并还原）⇒ **3259/3259**（历史口径）；真浏览器复测引用行宽/行数/右边界
+      与原版一致（372.3125 / 4 行 / 687.5）；E2E 75/75（历史口径）。
+12. **D-244（v0.0.483 · 2026-12-20）：悬停翻译单修饰键 `keyup` 不残留 `modifierHeld`**：
+    - 原版 `MB()` 同时在 `document` 注册修饰键状态机 `d`（keyup 时先 `Hh = !0`）与 hotkeys `LWe`
+      （挂在 `window`，keyup 时 `Hh = !1`）；事件冒泡顺序使 `Hh` 立即被清回 `false`，单修饰键只在
+      `mouseModifierKeyPressTimeout` 延迟后触发一次 `c(m)`，后续 `mousemove` 的 `Hh && !$c` 恒假；
+    - 我方旧实现模拟了开头的 `LWe` 清理，但随后单修饰键分支又置 `modifierHeld = true` ⇒ 残留
+      `true` ⇒ 后续任何悬停都走 `isAuto || (modifierHeld && !comboTimer)` 直连翻译（「配置 + ⇧
+      实际却是直接翻译该段」）；
+    - 修复：单修饰键 keyup 不再置 `modifierHeld = true`，仅延迟后单次调用 `onHotkeyAction()`；
+    - 单测更新 1 条并新增 Shift 用例（`3259/3259` 历史口径 → **3260/3260**）；`mouse-hover` E2E
+      新增用例 ⑤（Shift 抬起翻译当前段、随后无 Shift 悬停不翻译）⇒ **17 套件 / 76 用例**。

@@ -53,10 +53,9 @@ import {
   setParagraphCache,
 } from './paragraph-cache.ts'
 import {
-  applyDualUnlock,
+  maybeApplyDualUnlock,
   normalizeMixedModeConfig,
   resolveParagraphTranslationMode,
-  walkClipType,
 } from './mixed-mode.ts'
 import {
   consumePageTranslationWarmup,
@@ -1389,15 +1388,16 @@ function renderParagraph(paragraph: Paragraph, translation: string): void {
   const dualRootNodes = collectRootNodes(paragraph.parts, container)
   const inserted = insertTranslation(container, nodes, settings.translationPosition, dualRootNodes)
   registerDeferredWrapper(paragraph, inserted, settings)
-  // 混合模式自动解锁（原版 `LX()` / `n5t()` / `IIe()`）：仅当双语段落容器
-  // 或其祖先确实存在截断（行数截断 / max-height / nowrap 等）时才应用解锁
-  // 样式；无截断容器保持页面原始内联样式不动，避免全局副作用。
-  const clipTarget =
-    translationMode === 'dual' && mixedModeConfig?.autoDualUnlock === true
-      ? walkClipType(container, 12)
-      : null
+  // 混合模式自动解锁（原版 `YP()` → `G6t()` → `Q6t()` → `n5t()`）：
+  // `Q6t` 仅在 `dualUnlock === true` 且截断类型为 lineClamp/nowrap 时才调用 `n5t`
+  // （出厂 `mixedMode.dualUnlock:false` ⇒ 默认不解锁，祖先内联样式保持不动）。
+  // ⚠️ `autoDualUnlock` 属于原版 `VEt()` 布局引擎（D-240 未复刻）且出厂默认 true，
+  // 不能拿它当开关：否则默认配置就会给容器/祖先写 `overflow:auto`，把右浮动
+  // 信息框变成 BFC，导致 gpe.wikipedia 的 References 被推到信息框下方（排版错乱）。
   const dualUnlockCleanup =
-    clipTarget && mixedModeConfig ? applyDualUnlock(clipTarget.element, mixedModeConfig) : null
+    translationMode === 'dual' && mixedModeConfig
+      ? maybeApplyDualUnlock(container, mixedModeConfig)
+      : null
   state.renders.set(paragraph.id, {
     paragraph,
     translation,

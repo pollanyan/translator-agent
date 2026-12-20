@@ -534,4 +534,70 @@ describeE2E('鼠标悬停翻译（真浏览器）', () => {
       await teardown(env)
     }
   })
+  it('⑤ mouseHoverHoldKey=Shift ⇒ 仅 Shift 抬起触发；之后悬停不再直连翻译（防 modifierHeld 残留）', async () => {
+    const env = await setup()
+    try {
+      await patchFetch(env)
+      await setHoverRule(env, {
+        mouseHoverHoldKey: 'Shift',
+        mouseHoverPreferenceKey: 'Shift',
+        mouseHoverEffect: 'translateRestore',
+        mutationConfig: { enableObserver: false },
+      })
+      const page = await openFixture(env)
+      const appendParagraph = (id: string, text: string): Promise<void> =>
+        page.evaluate(
+          ({ id, text }: { id: string; text: string }) => {
+            const p = document.createElement('p')
+            p.id = id
+            p.textContent = text
+            document.body.appendChild(p)
+          },
+          { id, text },
+        )
+      const countIn = (id: string): Promise<number> =>
+        page.evaluate(
+          (id: string) =>
+            document
+              .querySelector(`#${id}`)
+              ?.querySelectorAll('.immersive-translate-target-wrapper').length ?? 0,
+          id,
+        )
+      await appendParagraph(
+        'hover-shift-1',
+        'Shift trigger probe paragraph one, still untranslated.',
+      )
+      await new Promise((r) => setTimeout(r, 400))
+      await hoverParagraph(page, '#hover-shift-1')
+      await new Promise((r) => setTimeout(r, 1500))
+      assert.equal(await countIn('hover-shift-1'), 0, '未按 Shift 时悬停不应翻译')
+
+      await page.keyboard.down('Shift')
+      await new Promise((r) => setTimeout(r, 60))
+      await page.keyboard.up('Shift')
+      const translated = await page
+        .waitForFunction(
+          () =>
+            (document
+              .querySelector('#hover-shift-1')
+              ?.querySelectorAll('.immersive-translate-target-wrapper').length ?? 0) > 0,
+          { timeout: 20_000 },
+        )
+        .then(() => true)
+        .catch(() => false)
+      assert.ok(translated, 'Shift 抬起后应翻译当前悬停段落')
+
+      // 回归点：此前 keyup 后 modifierHeld 残留 ⇒ 后续悬停不经 Shift 就直接翻译。
+      await appendParagraph(
+        'hover-shift-2',
+        'Second probe paragraph after Shift keyup, hovering alone must not translate.',
+      )
+      await new Promise((r) => setTimeout(r, 400))
+      await hoverParagraph(page, '#hover-shift-2')
+      await new Promise((r) => setTimeout(r, 1500))
+      assert.equal(await countIn('hover-shift-2'), 0, 'Shift 抬起后悬停不应退化成「直接翻译该段」')
+    } finally {
+      await teardown(env)
+    }
+  })
 })

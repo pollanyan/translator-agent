@@ -7,6 +7,7 @@ import {
   CLAMP_UNLOCKED_BACKUP_ATTR,
   detectClipType,
   isUnlockableClip,
+  maybeApplyDualUnlock,
   normalizeMixedModeConfig,
   parseDualUnlockStyle,
   parseLineClamp,
@@ -220,6 +221,35 @@ test('isUnlockableClip / parseDualUnlockStyle', () => {
   assert.equal(isUnlockableClip('maxHeight', config), false)
   assert.equal(isUnlockableClip('lineClamp', { ...config, dualUnlock: false }), false)
   assert.equal(isUnlockableClip('lineClamp', { ...config, dualUnlockStyle: '' }), false)
+})
+
+test('maybeApplyDualUnlock：仅 dualUnlock=true 且 lineClamp/nowrap 才执行（Q6t 门禁）', () => {
+  const clamped = createFakeElement('div', { '-webkit-line-clamp': '2', overflow: 'hidden' })
+  // 出厂 mixedMode：dualUnlock=false 但 autoDualUnlock=true ⇒ 不得解锁（否则会给祖先写 overflow:auto）
+  const defaultLike = normalizeMixedModeConfig({
+    dualUnlock: false,
+    autoDualUnlock: true,
+  })!
+  assert.equal(maybeApplyDualUnlock(clamped, defaultLike), null)
+  assert.equal(clamped.hasAttribute(CLAMP_UNLOCKED_ATTR), false)
+
+  // dualUnlock=true 但截断类型是 heightOverflow（不在 lineClamp/nowrap）⇒ 不解锁
+  const overflowing = Object.assign(
+    createFakeElement('div', { height: '50px', overflow: 'visible' }),
+    { scrollWidth: 100, clientWidth: 100, scrollHeight: 120, clientHeight: 50 },
+  )
+  const unlocked = normalizeMixedModeConfig({})!
+  assert.equal(unlocked.dualUnlock, true)
+  assert.equal(maybeApplyDualUnlock(overflowing, unlocked), null)
+  assert.equal(overflowing.hasAttribute(CLAMP_UNLOCKED_ATTR), false)
+
+  // dualUnlock=true + lineClamp ⇒ 从传入容器开始应用解锁声明
+  const cleanup = maybeApplyDualUnlock(clamped, unlocked)
+  assert.ok(cleanup)
+  assert.equal(clamped.hasAttribute(CLAMP_UNLOCKED_ATTR), true)
+  assert.equal(clamped.style.getPropertyValue('overflow'), 'auto')
+  cleanup?.()
+  assert.equal(clamped.hasAttribute(CLAMP_UNLOCKED_ATTR), false)
 })
 
 test('applyStyleWithBackup / applyDualUnlock：备份原样式、引用计数、还原与 stop 边界', () => {

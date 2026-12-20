@@ -446,6 +446,13 @@ describe('「当前页面能不能翻译」的运行时分类（对齐原版 zF(
     }
   })
 
+  it('站点精翻预设行：未命中站点时隐藏且 label 清空、无 ? 图标（原版 tpe()）', () => {
+    const row = byId('accurate-preset-row') as HTMLDivElement
+    assert.equal(row.hidden, true)
+    assert.equal(byId('accurate-preset-label').textContent, '')
+    assert.equal(document.querySelector('#accurate-preset-info'), null)
+  })
+
   it('翻译失败且 content 不可达 ⇒ 提示「请刷新页面」而不是原始错误', async () => {
     // ⚠️ 主按钮是双态：必须先让页面回到「未翻译」，否则点的是「显示原文」。
     setPageTranslated(false)

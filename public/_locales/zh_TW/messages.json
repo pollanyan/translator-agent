@@ -2895,9 +2895,5 @@
   "ui_fb6b81db": {
     "message": "{site} 精翻",
     "description": "{site} 精翻"
-  },
-  "ui_9a76fbf6": {
-    "message": "已开启 {site} 精翻，锁定当前站点翻译服务设置",
-    "description": "已开启 {site} 精翻，锁定当前站点翻译服务设置"
   }
 }

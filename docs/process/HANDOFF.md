@@ -3,9 +3,44 @@
 > 新会话先读本文件，再读 `docs/delivery/SPEC.md`（要求与验收）与 `docs/delivery/DESIGN.md`（具体规格）。
 > 本文件只讲：**现在到哪了、怎么验证、还差什么、下一步做什么**。
 
-> ## ⚑ 当前状态（2026-12-19 · 以本节为准，下面旧段落是历史记录）
+> ## ⚑ 当前状态（2026-12-20 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新裁决（2026-12-19 · 纯文档，ALIGNMENT D-240）**：**已登记边界维持现状（用户裁决）**——
+> - **最新修复（v0.0.483 · 2026-12-20，ALIGNMENT D-244）**：**悬停翻译单修饰键 keyup 不残留
+>   `modifierHeld`**——配置「+ ⇧ 翻译/还原该段」（`mouseHoverHoldKey=Shift`）时，首次按放 Shift
+>   能翻译当前段，但之后鼠标单独悬停也会直接翻译（表现为「直接翻译该段」）。原版 `MB()` 中
+>   `document` 的 `d` 先把 `Hh=true`，随后 `window` 的 `LWe` 同步清成 `false`，单修饰键只触发一次
+>   延迟动作；我方 `onKeyUp` 单修饰键分支却保留 `modifierHeld=true` ⇒ 后续 `mousemove` 恒走直连
+>   翻译。修复：单修饰键 keyup 不再置 `modifierHeld=true`；单测更新 1 条 + 新增 Shift 用例
+>   ⇒ **3260/3260**；`mouse-hover` E2E 新增用例 ⑤（Shift 抬起翻译当前段、随后无 Shift 悬停不翻译）
+>   ⇒ **17 套件 / 76 用例**；更新 DESIGN §16.8 第 12 项、ALIGNMENT D-244、SPEC/README/CHANGELOG；
+>   版本 **0.0.483**。
+>
+> - **上一轮（v0.0.482 · 2026-12-19，ALIGNMENT D-243）**：**`mixedMode` 解锁门禁对齐原版 `Q6t()`，
+>   修 gpe.wikipedia 双语排版错乱**——旧实现误用 `autoDualUnlock`（出厂 `true`）当门禁且不限截断类型，
+>   默认配置下给 `section#mwAQ` 写 `overflow:auto`，右浮动 `.infobox` 变 BFC、References 被下推 ~3400px
+>   （绝对 y 813 → 4218）、引用行宽 372 → 680；新增 `maybeApplyDualUnlock()` 按原版
+>   `dualUnlock && (lineClamp|nowrap)` 门禁并从 `container` 起点应用，`index.ts` 改用该入口；
+>   新增 1 条单测（3258 → **3259/3259**，历史口径）；真浏览器复测 `section` overflow `visible`、引用翻译行
+>   372.3125 / 4 行 / 右边界 687.5 与原版完全一致；E2E **75/75**（历史口径）；更新 DESIGN §16.8 第 11 项、
+>   ALIGNMENT D-243、SPEC/README/CHANGELOG；版本 **0.0.482**。
+>
+> - **上一轮（v0.0.481 · 2026-12-19，ALIGNMENT D-242）**：**popup `启用 AI 精翻` 行视觉按原版对齐**——
+>   开关开启态轨道/边框补 `var(--primary)`（亮 `#ea4c89` / 暗 `#e23c7c`，修用户截图「开关在 ON 位
+>   但轨道灰」）；行底色改用 `--popup-trial-pro-bg`（亮 `#f9fbfc` / 暗 `#222222`）；标签文字色改用
+>   `--popup-label-color`（亮 `#666666` / 暗 `#9ca3af`，替换蓝灰 `--text-3`）；未命中预设时补
+>   `#ai-context-row:has(+ #accurate-preset-row[hidden])` 的 10px 下圆角；开关复位 `flex:0 0 auto`
+>   得 `29.25×16.25`；`config-ui` 真浏览器亮/暗 computed style 断言；单测 **3258/3258**（历史口径）、E2E **75/75**；
+>   更新 DESIGN §16.8 第 10 项、ALIGNMENT D-242、SPEC/README/CHANGELOG；版本 **0.0.481**。
+>
+> - **上一轮（v0.0.480 · 2026-12-19，ALIGNMENT D-241）**：**popup 站点精翻预设行按原版 `tpe()` 对齐 + 空行修复**——
+>   未命中站点时 `#accurate-preset-row` 补 `.service-line[hidden]{display:none}` 兜底（修用户截图里
+>   「空 label + ? + 开关」的 44px 空行），隐藏时清空 label；按原版移除该行多余的 `?` 图标 / tooltip
+>   与文案键 `ui_9a76fbf6`（文案键 711 → **710**、中英 1422 → **1420**）；新增 popup 单测
+>   （命中/未命中/开关写 `accurateConfigs.add.AO3.enable=true` 并锁定服务）与 `config-ui` 真浏览器
+>   computed style 断言；单测 **3258/3258**（历史口径）、`npm run check` 13 步、`npm run build`、全量 E2E 见验证；
+>   更新 DESIGN §16.8 第 2/9 项、ALIGNMENT D-241、README/SPEC/INDEX/CHANGELOG；版本 **0.0.480**。
+>
+> - **裁决（2026-12-19 · 纯文档，ALIGNMENT D-240）**：**已登记边界维持现状（用户裁决）**——
 >   `aiBatchPolicy` 映射边界（术语协议默认 `false`、不加 UI 开关；同文回退不引入跨服务 fallback 链）、
 >   `mixedMode` 的 `VEt()` 启发式（5 项布局自适应未复刻，仅真实站点反馈时再补）、
 >   `accurateConfigs.glossaryId`（只解析记录，不自动下载/激活远端术语库）、
@@ -29,7 +64,7 @@
 >   4. **映射边界**：原版该开关仅用于 `pdf_pro`/`pdf_free`/`html`/`epub` 文档场景，本项目无该场景
 >      （SPEC §3.2），映射为批量内联术语协议；原版同文 fallback 是换服务，本项目沿用缺失项同服务重发恢复；
 >   5. **门禁/测试/文档**：`verify:parity` A 段 18 → **17** 候选、B 声明 **177** / 零消费 23 / 真缺口 0、
->      D 白名单 61；新增 28 条单测，总 **3255/3255**；更新 DESIGN/SPEC/PARITY-A/PARITY-B/README/INDEX/CHANGELOG；
+>      D 白名单 61；新增 28 条单测，总 **3255/3255**（历史口径）；更新 DESIGN/SPEC/PARITY-A/PARITY-B/README/INDEX/CHANGELOG；
 >      版本 **0.0.479**。
 >
 > - **上一轮（v0.0.478 · 2026-12-19）**：**站点规则低优先字段与 `.replace.[版本]` 指令收口（D-238）+ 文档漂移修正**

@@ -404,7 +404,7 @@ describe('修饰键状态机（onKeyUp / onBlur / 组合键窗口）', () => {
     assert.equal(log.translated, 0)
   })
 
-  it('单修饰键抬起后延迟触发一次动作；之后 mousemove 仍可触发', async () => {
+  it('单修饰键抬起后延迟触发一次动作；之后 mousemove 不再触发（原版 LWe 清 Hh）', async () => {
     const { deps, log } = makeDeps({ holdKey: 'Ctrl', timeout: 50 })
     deps.locate = () => target()
     hover.mountMouseHover(deps)
@@ -414,7 +414,20 @@ describe('修饰键状态机（onKeyUp / onBlur / 组合键窗口）', () => {
     assert.equal(log.translated, 1, 'keyup 超时后执行一次 c()')
     move(900)
     await wait(30)
-    assert.equal(log.translated, 2, 'modifierHeld=true 后续 mousemove 仍可触发')
+    assert.equal(log.translated, 1, 'document 的 d 之后 window LWe 会清 Hh，mousemove 不应触发')
+  })
+
+  it('Shift 单修饰键：keyup 延迟触发一次，随后悬停不再直连翻译', async () => {
+    const { deps, log } = makeDeps({ holdKey: 'Shift', timeout: 50 })
+    deps.locate = () => target()
+    hover.mountMouseHover(deps)
+    key('keydown', 16)
+    key('keyup', 16)
+    await wait(100)
+    assert.equal(log.translated, 1, 'Shift keyup 超时后应执行一次 c()')
+    move(900)
+    await wait(30)
+    assert.equal(log.translated, 1, 'Shift 抬起后不应退化成直接悬停翻译')
   })
 
   it('组合键窗口内按过多键 ⇒ 取消本次触发', async () => {
