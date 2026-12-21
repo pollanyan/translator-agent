@@ -40,18 +40,6 @@ npm run build        # 产物写入 dist/
 > 补装 `npm install --no-save --package-lock=false @esbuild/darwin-arm64@0.25.12` 即可。
 > 构建脚本会**先清空 `dist/` 再打包**，失败后请立即重跑一次成功构建恢复产物。
 
-> **构建与日常门禁不依赖取证资产**：原版基线数据（814 条站点规则、出厂配置快照、
-> 语言表与映射文案）保存在仓库内 [`data/`](data/README.md)；干净的仓库副本只需
-> `npm install && npm run build` / `npm run check`。第三方解包 / 反混淆副本
-> （`recovery-*/`、`.cache/`）仍由 `.gitignore` 屏蔽、不入库（见 `SPEC.md` §A.5 与
-> `docs/INDEX.md` §6），只在**与原版同步**时用到（见 [`data/README.md`](data/README.md)）。
-> 请勿把新增取证文件提交进仓库。
-
-> **原版副本只有一个**（F-353）：所有工具统一经 `tools/lib/original-plugin.mjs` 解析
-> `recovery-v1.36.5-unpack/original-1365/`，**版本不符直接抛错**，显式指定
-> `ORIGINAL_PLUGIN_PATH` 时**不静默回退**。需要历史基线对照时，从仓库外归档解到临时目录，
-> 不要放回工作区。
-
 ## 代码约定
 
 - **双 tsconfig**：`tsconfig.json`（DOM 上下文）与 `tsconfig.worker.json`（Service Worker）
@@ -112,18 +100,47 @@ npm run lint && npm run format:check && npm run check && npm run build
 `verify:config` → `audit:manifest --strict` → `verify:i18n` → `audit:text --strict` →
 `audit:ui-controls --strict` → `audit:doc-facts --strict`。
 
-需要原版取证副本的检查已拆到 **`npm run check:align`**（原版发布新版本、对齐时运行）：
+需要原版取证副本的对齐检查已拆到 **`npm run check:align`**，详见下文
+「[原版基线与同步](#原版基线与同步)」一节。
+
+请确认构建后 `dist/site-rules.json` 是 **814 条**站点规则。
+`docs/process/reports/` 下的报告是脚本生成的，重跑会整份覆盖，**不要手工编辑**；
+若门禁自动刷新了报告时间戳，提交前把时间戳差异还原，避免混入无关 diff。
+
+## 原版基线与同步
+
+日常构建与 `npm run check` **不依赖**取证资产。原版基线数据（814 条站点规则、出厂配置快照、
+语言表与映射文案）保存在仓库内 [`data/`](data/README.md)，由同步脚本从原版解包副本生成；
+取证副本 `recovery-*/` 与对比采集结果仍不入库（见 `SPEC.md` §A.5 与 `docs/INDEX.md` §6）。
+
+**原版副本只有一个**（F-353）：所有工具统一经 `tools/lib/original-plugin.mjs` 解析
+`recovery-v1.36.5-unpack/original-1365/`，**版本不符直接抛错**，显式指定
+`ORIGINAL_PLUGIN_PATH` 时**不静默回退**。需要历史基线对照时，从仓库外归档解到临时目录，
+不要放回工作区。请勿把新增取证文件提交进仓库。
+
+### 何时同步
+
+原版发布新版本、决定对齐时，按以下步骤执行：
+
+1. 把新版解包副本放到本机取证目录（`tools/prepare-original-plugin.mjs` 可从本机浏览器已安装的扩展复制；
+   macOS 若提示无权读取浏览器目录，请为终端开启「完全磁盘访问」，或用 `--source=<扩展目录>` 指定路径），
+   并按需更新 `tools/lib/original-plugin.mjs` 的 `BASELINE_VERSION` 与路径。
+2. 运行 `npm run sync:original`：重新生成 `data/` 基线数据，并打印站点规则 / 出厂配置顶层键 /
+   语言表 / 映射文案的增删改摘要。`-- --check` 只比较不写盘，不一致退出 1。
+3. 逐项评估变更，把有价值的更新纳入实现、测试与文档。
+4. 运行 `npm run check:align`：校验 `data/` 与本机取证副本一致，并用原版源码、中文语言包与对比采集结果
+   跑对齐审计。
+
+### 对齐门禁
+
+`npm run check:align` 由以下检查组成（原版发布新版本、对齐时运行）：
 
 - `sync:original --check`：`data/` 与本机取证副本（`recovery-v1.36.5-unpack/original-1365/`）一致；
 - `verify:config --source=live`、`audit:text --strict --source=live`：直接对取证副本校验；
 - `verify:parity`（原版源码读取列）与 `verify:snapshot`（对比采集结果 `tests/comparison/results/`，
   不入库）：缺失时按设计失败/跳过，仅在持有这些数据的维护者机器上运行。
 
-同步流程见 [`data/README.md`](data/README.md) 与 README「与原版同步」。
-
-请确认构建后 `dist/site-rules.json` 是 **814 条**站点规则。
-`docs/process/reports/` 下的报告是脚本生成的，重跑会整份覆盖，**不要手工编辑**；
-若门禁自动刷新了报告时间戳，提交前把时间戳差异还原，避免混入无关 diff。
+构建与日常门禁只读 `data/`；缺失 `data/` 文件才失败。
 
 ## Pull Request
 
