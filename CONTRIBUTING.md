@@ -118,18 +118,151 @@ npm run lint && npm run format:check && npm run check && npm run build
 `ORIGINAL_PLUGIN_PATH` 时**不静默回退**。需要历史基线对照时，从仓库外归档解到临时目录，
 不要放回工作区。请勿把新增取证文件提交进仓库。
 
-### 何时同步
+### 准备原版副本（解包）
+
+> 以下命令中的 `v1.36.5` / `recovery-v1.36.5-unpack/original-1365` 是当前基线；
+> 对齐新版本时替换为新版本号与对应目录名（见下一节步骤 1）。
+
+需要区分两层产物：
+
+| 产物                                      | 用途                                                                                                                                             | 是否入库 |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| `recovery-<版本>-unpack/original-<简写>/` | 原版扩展目录：`manifest.json`、`default_config.json`、`content_main.js`、`locales/zh-CN.json` 等；`sync:original` / `check:align` 与对比工具读取 | ❌       |
+| `<输出目录>/wakaru-unpack/`               | `wakaru` strict / auto 反混淆出的模块树，供人工阅读源码与定位函数                                                                                | ❌       |
+
+`sync:original`、构建与日常门禁只需要第一层；`wakaru` 解包不参与构建或门禁。
+
+#### 方式 A：从本机已安装的扩展复制（推荐）
+
+```sh
+# 默认复制到 recovery-v1.36.5-unpack/original-1365/（目标已存在时拒绝覆盖）
+node tools/prepare-original-plugin.mjs
+
+# 自动扫描找不到时（macOS TCC 无权限 / 自定义 profile）：显式指定源目录
+node tools/prepare-original-plugin.mjs \
+  --source="$HOME/Library/Application Support/Google/Chrome/Default/Extensions/bpoadfkcbjbfhfodiogcnhhhpibjhbnh/1.36.5_0" \
+  --dest=recovery-v1.36.5-unpack/original-1365
+```
+
+源目录必须包含 `manifest.json`。macOS 若提示无权读取浏览器目录，请为终端开启
+「系统设置 → 隐私与安全性 → 完全磁盘访问」，或用 `--source=<扩展目录>` 直接指定。
+脚本会跳过 `_metadata/`（Chrome 不接受带它的「已解压的扩展程序」目录），并打印版本是否与基线一致。
+
+#### 方式 B：下载 Chrome 应用商店 CRX 并解包
+
+商店版原版扩展 ID 是 `bpoadfkcbjbfhfodiogcnhhhpibjhbnh`（与 Edge / Linux 安装目录里的 ID 不同）。
+目标目录若已存在会按文件覆盖，建议先自行移走旧目录：
+
+```sh
+curl -L -s --max-time 60 -o /tmp/translator-agent-original.crx \
+  'https://clients2.google.com/service/update2/crx?response=redirect&prodversion=156.0&acceptformat=crx2,crx3&x=id%3Dbpoadfkcbjbfhfodiogcnhhhpibjhbnh%26uc'
+
+python3 - recovery-v1.36.5-unpack/original-1365 <<'PY'
+import io, json, os, struct, sys, zipfile
+src, dest = '/tmp/translator-agent-original.crx', sys.argv[1]
+data = open(src, 'rb').read()
+if data[:4] != b'Cr24':
+    raise SystemExit('不是 CRX：' + src)
+hlen = struct.unpack('<I', data[8:12])[0]
+with zipfile.ZipFile(io.BytesIO(data[12 + hlen:])) as z:
+    for info in z.infolist():
+        name = info.filename
+        if name.startswith(('_metadata/', '__MACOSX', '/')):
+            continue
+        target = os.path.abspath(os.path.join(dest, name))
+        if not target.startswith(os.path.abspath(dest) + os.sep):
+            continue
+        if info.is_dir():
+            os.makedirs(target, exist_ok=True)
+        else:
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with z.open(info) as f, open(target, 'wb') as out:
+                out.write(f.read())
+manifest = json.load(open(os.path.join(dest, 'manifest.json'), encoding='utf-8'))
+print('解包完成：version =', manifest.get('version'))
+PY
+```
+
+`tools/chrome-matrix-setup.mjs` 在默认目录缺失时也会从同一端点下载并解包，但它还会检查
+`dist/` 并连接 `CDP_URL`（默认 `http://[::1]:9222`），适合采集矩阵前使用。
+
+#### 反向工程 / 反混淆（可选，不参与构建）
+
+要阅读混淆 bundle 的函数结构时再运行。`node tools/walk-original-source.mjs` 直接读
+`content_main.js` 解析函数边界，不需要先跑 wakaru：
+
+```sh
+node tools/walk-original-source.mjs --list          # 列出函数与偏移
+node tools/walk-original-source.mjs --fn=<函数名>   # 打印函数体
+node tools/walk-original-source.mjs --grep=<关键词> # 按名字 / 函数体搜索
+```
+
+需要完整模块树时使用 `wakaru`（本项目实测 1.14.0）：
+
+```sh
+# 对全部原版 bundle 依次执行 strict 与 auto，输出到临时目录
+tools/reverse/unpack.sh recovery-v1.36.5-unpack/original-1365 /tmp/original-1365-wakaru
+
+# 或只解一个 bundle（以 content_main.js 为例）
+wakaru --unpack=strict --provenance -o /tmp/original-1365-wakaru/content_main \
+  recovery-v1.36.5-unpack/original-1365/content_main.js
+wakaru --unpack=auto -o /tmp/original-1365-wakaru/content_main-auto \
+  /tmp/original-1365-wakaru/content_main/entry.js
+```
+
+`wakaru-unpack/` 只是临时阅读材料（放 `/tmp` 或仓库外，不要提交进仓库）。
+实现依据仍是原版 bundle / 运行行为；走读与反混淆结果用于定位函数、配置字段与行号，
+源码注释里要写明证据位置。
+
+### 同步与对齐步骤
 
 原版发布新版本、决定对齐时，按以下步骤执行：
 
-1. 把新版解包副本放到本机取证目录（`tools/prepare-original-plugin.mjs` 可从本机浏览器已安装的扩展复制；
-   macOS 若提示无权读取浏览器目录，请为终端开启「完全磁盘访问」，或用 `--source=<扩展目录>` 指定路径），
-   并按需更新 `tools/lib/original-plugin.mjs` 的 `BASELINE_VERSION` 与路径。
-2. 运行 `npm run sync:original`：重新生成 `data/` 基线数据，并打印站点规则 / 出厂配置顶层键 /
-   语言表 / 映射文案的增删改摘要。`-- --check` 只比较不写盘，不一致退出 1。
-3. 逐项评估变更，把有价值的更新纳入实现、测试与文档。
-4. 运行 `npm run check:align`：校验 `data/` 与本机取证副本一致，并用原版源码、中文语言包与对比采集结果
-   跑对齐审计。
+1. **更新基线标识**：修改 `tools/lib/original-plugin.mjs` 的 `BASELINE_VERSION`、
+   `REPO_ORIGINAL_DIR` 与 `resolveOriginalPluginDir()` 中的仓库内路径；用
+   `rg '1\.36\.5|original-1365|recovery-v1\.36\.5'` 搜出 `scripts/`、`tools/`、`tests/`
+   里硬编码的旧版本号与旧路径并同步替换（只替换现行引用，历史流水记录保留原文）。
+2. **准备新版原版副本**：用上一节任一方式放到新的
+   `recovery-<版本>-unpack/original-<简写>/`，确认 `manifest.json` 的 `version` 等于
+   `BASELINE_VERSION`，且 `default_config.json`、`content_main.js`、`locales/zh-CN.json` 齐全。
+3. **生成并查看基线差异**：
+
+   ```sh
+   npm run sync:original             # 重建 data/ 并打印站点规则 / 配置键 / 语言表 / 文案增删改摘要
+   npm run sync:original -- --check  # 只比较不写盘；不一致退出 1
+   ```
+
+   `data/README.md` 列出了每个文件的来源与消费方。`data/` 是生成产物，不要手工编辑；
+   来源变化后重新运行同步脚本。
+
+4. **逐项评估与实现**：对新增 / 删除 / 变更的规则、配置字段、语言名与文案逐条判断是否纳入；
+   涉及行为或规格的改动同步更新 `src/`、`tests/`、`docs/delivery/DESIGN.md` 与
+   `docs/process/ALIGNMENT-ORIGINAL.md`（写明原版依据）。
+5. **跑门禁与构建**：
+
+   ```sh
+   npm run check         # 11 步日常门禁，只读仓库内文件
+   npm run check:align   # 需要本机取证副本；含 live 校验、代码保真度与快照结构检查
+   npm run build         # 确认 dist/site-rules.json 条数随新版更新
+   ```
+
+   涉及界面或翻译行为的改动，请按上一节与 Pull Request 一节补对应测试与真浏览器验证。
+
+### 给大模型的执行提示词（新版本对齐）
+
+可以复制下面的提示词交给编码代理，把 `<新版本>` 与 `<简写>` 换成实际值：
+
+```text
+请按本仓库 CLAUDE.md 与 CONTRIBUTING.md「原版基线与同步」对齐原版 Immersive Translate <新版本>：
+
+1. 先读 CLAUDE.md、docs/delivery/SPEC.md、docs/delivery/DESIGN.md 与 tools/lib/original-plugin.mjs，确认当前基线版本与仓库内取证副本路径（当前为 v1.36.5：recovery-v1.36.5-unpack/original-1365/）。
+2. 准备原版扩展目录 recovery-v<新版本>-unpack/original-<简写>/：优先从已安装扩展执行 node tools/prepare-original-plugin.mjs --dest=<目录>；或用 CONTRIBUTING.md「方式 B」下载 CRX 并解包，跳过 _metadata。确认 manifest.json.version 等于 <新版本>，且 default_config.json、content_main.js、locales/zh-CN.json 存在。
+3. 更新 tools/lib/original-plugin.mjs 的 BASELINE_VERSION、REPO_ORIGINAL_DIR 与 resolveOriginalPluginDir() 路径，并用 rg 搜索 scripts/、tools/、tests/ 里旧的版本号和旧取证目录名，全部同步修改。禁止提交任何 recovery-* 文件。
+4. 运行 npm run sync:original，读取输出的站点规则 / 出厂配置 / 语言表 / 映射文案增删改摘要；逐项判断是否纳入实现，不要盲目接受全部差异。同步后检查 git diff data/。
+5. 需要阅读原版实现时，先用 node tools/walk-original-source.mjs --grep=<关键词> 或 --fn=<函数名>；需要模块树时再用 wakaru strict/auto 解到 /tmp（不要放进仓库）。每个实现改动都要对照原版对应函数/配置，在源码注释标注证据位置，禁止凭规格或猜测改默认值与算法。
+6. 若修改代码：同步更新测试、docs/delivery/DESIGN.md、docs/process/ALIGNMENT-ORIGINAL.md、CHANGELOG.md、HANDOFF.md 等文档；版本号只递增 patch，并保持 package.json、public/manifest.json、package-lock.json、dist/manifest.json 四处一致。纯文档同步不升版本。
+7. 最后运行 npm run check、npm run check:align（若缺少 tests/comparison/results/ 采集结果，记录跳过项，不要伪造结果）与 npm run build，汇报每项结果和仍未对齐的差异。不得为了让门禁变绿而跳过检查、改阈值或改归一化规则；遇到缺失的取证副本时停下并说明恢复方式。
+```
 
 ### 对齐门禁
 
@@ -154,7 +287,7 @@ npm run lint && npm run format:check && npm run check && npm run build
 
    ```sh
    npm run build
-   node tools/audit-options-vs-original.mjs original > /tmp/o.json   # 需本机持有该历史取证副本（非现行 v1.36.5 对齐）
+   node tools/audit-options-vs-original.mjs original > /tmp/o.json   # 需本机持有现行 v1.36.5 取证副本
    node tools/audit-options-vs-original.mjs ours     > /tmp/u.json
    ```
 

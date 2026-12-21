@@ -199,4 +199,5 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 
 **干净克隆**：`npm i && npm run build` 与 `npm run check` 直接可用；
 只有运行 `npm run sync:original` / `npm run check:align` 时才需要在本机准备
-`recovery-v1.36.5-unpack/original-1365/`（含 `default_config.json` 与完整解包）。
+`recovery-v1.36.5-unpack/original-1365/`（含 `default_config.json` 与完整解包；
+解包命令与执行提示词见 [`CONTRIBUTING.md`](../CONTRIBUTING.md)「原版基线与同步」）。

@@ -1,6 +1,6 @@
 # 象译 · 翻页通事 - AI 双语网页翻译（translator-agent）
 
-开源的（原文 / 译文）双语对照网页翻译扩展，支持 Chromium / Edge。
+双语对照（原文 / 译文）网页翻译扩展，支持 Chromium / Edge 等浏览器。
 内置谷歌翻译、微软翻译与大模型翻译，默认免 API Key 即可使用；相比整页替换式翻译，保留原文对照，大模型译文可达人工翻译水平。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -188,7 +188,6 @@ src/
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | [`docs/delivery/SPEC.md`](docs/delivery/SPEC.md)     | **要求与验收**（做什么 / 不做什么 / 怎么算完成），唯一判定依据                                                                   |
 | [`docs/delivery/DESIGN.md`](docs/delivery/DESIGN.md) | **具体设计与技术规格**                                                                                                           |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md)                 | 贡献流程、开发约定与维护说明                                                                                                     |
 | [`CLAUDE.md`](CLAUDE.md)                             | AI 协作约定与测试覆盖率说明                                                                                                      |
 | [`docs/process/`](docs/process/)                     | 维护过程记录：差异登记、对照规范、交接文件与版本沿革                                                                             |
 | [`docs/process/reports/`](docs/process/reports/)     | 脚本生成报告（达标依据为 [`COMPARISON-REPORT-SNAPSHOT.md`](docs/process/reports/COMPARISON-REPORT-SNAPSHOT.md)，**勿手工编辑**） |
@@ -254,7 +253,10 @@ src/
 
 ## 贡献
 
-欢迎 Issue 与 Pull Request。提交前请运行：
+欢迎 Issue 与 Pull Request。完整的贡献指南见 **[`CONTRIBUTING.md`](CONTRIBUTING.md)**，
+其中包含开发环境、代码约定、测试、提交前门禁、原版基线与同步步骤以及 PR 要求。
+
+提交前请运行：
 
 ```sh
 npm run check && npm run build
