@@ -9,7 +9,8 @@
  * 「混淆后同名不同实现」—— 直接用 grep 会命中 `Pee` 的另一个定义
  * `function Pee(e){let t=new Error(e);...}`）。
  *
- * 缺 `recovery-v1.36.5-unpack/original-1365/content_main.js` 时整组 skip（与 `language-detect` 的 CLD golden 同策）。
+ * 属于**原版对齐测试**（`npm run test:align` / `npm run check:align`），日常 `npm test` 不运行。
+ * 缺 `recovery-v1.36.5-unpack/original-1365/content_main.js` 时直接失败（对齐路径不静默降级）。
  */
 
 import assert from 'node:assert/strict'
@@ -20,8 +21,11 @@ import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const available = existsSync(
-  join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'content_main.js'),
+const CONTENT_MAIN = join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'content_main.js')
+assert.ok(
+  existsSync(CONTENT_MAIN),
+  `缺少原版 v1.36.5 取证副本：${CONTENT_MAIN}\n` +
+    '请按 CONTRIBUTING.md「原版基线与同步」准备 recovery-v1.36.5-unpack/original-1365/。',
 )
 
 /** 用 walk 工具取原版函数体（已解混淆）。 */
@@ -117,7 +121,7 @@ const CASES: [string, string, string[], string[]][] = [
 
 describe('段落判定谓词 ↔ 原版逐字对账', () => {
   for (const [mine, theirs, theirNeedles, ourNeedles] of CASES) {
-    it(`${mine} ≡ ${theirs}`, { skip: !available }, () => {
+    it(`${mine} ≡ ${theirs}`, () => {
       const body = originalBody(theirs)
       assert.ok(body, `原版 ${theirs} 未取到（walk 工具无输出）`)
       const missingTheirs = theirNeedles.filter((n) => !body.includes(n.replace(/\s+/g, '')))
@@ -130,7 +134,7 @@ describe('段落判定谓词 ↔ 原版逐字对账', () => {
     })
   }
 
-  it('emoji 正则的 Unicode 范围与原版一致', { skip: !available }, () => {
+  it('emoji 正则的 Unicode 范围与原版一致', () => {
     // 2026-12-19：v1.36.5 bundle 对应函数为 `yft`（@1383811：/^[\u{1f300}-…]+$/ug.test(e)）。
     const body = originalBody('yft')
     assert.ok(body, '原版 yft 未取到')

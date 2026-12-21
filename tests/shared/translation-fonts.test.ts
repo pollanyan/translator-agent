@@ -12,7 +12,6 @@
  */
 
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 
 import {
@@ -22,14 +21,10 @@ import {
 } from '../../src/shared/translation-fonts.ts'
 
 describe('译文字体清单（原版 translationFonts）', () => {
-  it('出厂 79 项，且与原版出厂配置逐项一致', () => {
-    // 基线取自仓库内 data/original-config.json（npm run sync:original 从原版同步），
-    // 不依赖本机取证目录。
-    const original = JSON.parse(
-      readFileSync(new URL('../../data/original-config.json', import.meta.url), 'utf8'),
-    ) as { translationFonts: string[] }
+  it('出厂 79 项', () => {
+    // 与原版出厂配置的逐项对账属于原版对齐路径
+    // （tests/align/translation-fonts-align.test.ts），日常测试只看清单规模。
     assert.equal(TRANSLATION_FONTS.length, 79)
-    assert.deepEqual([...TRANSLATION_FONTS], original.translationFonts)
   })
 
   it('首项是 Microsoft YaHei、末项是 Source Code Pro（原版顺序）', () => {

@@ -32530,3 +32530,37 @@ UI 与相关逻辑，列出并整改所有同类问题。
   通过；恢复后 `npm run check:align` 通过；单测 **3261/3261**。
 - **文档与版本**：CHANGELOG 0.0.485、README、CONTRIBUTING、CLAUDE.md、SPEC §A.5、
   DESIGN §5、docs/INDEX §6、HANDOFF 顶部、`data/README.md`；版本 **0.0.485**。
+
+### D-247（v0.0.486 · 2026-12-21）：数据分层收口，对齐基线与对齐测试独立成路径
+
+- **性质**：工程边界与数据分层调整（不改翻译行为）。`data/site-rules.json`（814 条站点规则）
+  明确为**扩展运行时数据**，随构建产物输出 `dist/site-rules.json`；原版对齐快照
+  `original-config.json` / `original-languages.json` / `original-zh-cn.json` / `baseline.json`
+  迁到 `data/align/`，只供对齐路径使用。
+- **门禁与脚本**：
+  - `npm run check` 收敛为 **9 步**：`lint` → `format:check` → `typecheck` → `typecheck:worker` →
+    `test` → `audit:manifest --strict` → `verify:i18n` → `audit:ui-controls --strict` →
+    `audit:doc-facts --strict`；`verify:config` 与 `audit:text` 移出日常门禁；
+  - 新增 `npm run test:align`（`tests/align/*.test.ts`，6 文件 17 用例）；
+    `npm run check:align` 为 `sync:original --check` → `verify:config --source=live` →
+    `audit:text --strict --source=live` → `test:align` → `verify:parity` → `verify:snapshot`；
+  - `scripts/sync-original-baseline.mjs` 输出 `data/site-rules.json` 与 `data/align/*.json`；
+    `scripts/verify-config-parity.mjs` 默认读 `data/align/original-config.json` 与
+    `data/align/original-languages.json`；`tools/audit-text-parity.mjs` 默认读
+    `data/align/original-zh-cn.json`；`.prettierignore` 显式忽略 `data/site-rules.json` 与 `data/align/`；
+  - `package.json` scripts 共 **40** 个。
+- **测试拆分**：日常 `npm test` 改为 `node --test "tests/*.test.ts" "tests/!(align)/**/*.test.ts"`
+  （与 `coverage` / `coverage:src` 同 glob，排除 `tests/align/`）。依赖对齐基线或本机取证副本的
+  用例移到 `tests/align/`：`i18n-key-mapping-align.test.ts`、`prefilter-parity-align.test.ts`、
+  `languages-data-align.test.ts`、`translation-fonts-align.test.ts`、
+  `search-registry-locale-align.test.ts`、`original-plugin-path-align.test.ts`（共 17 用例）；
+  日常 `tests/shared/languages-data.test.ts`、`tests/shared/translation-fonts.test.ts`、
+  `tests/ui/search-registry.test.ts`、`tests/tools/original-plugin-path.test.ts` 保留自包含断言。
+  对齐测试缺失 `data/align/` 或取证副本时直接断言失败，不静默 skip。
+- **测试口径**：日常 `npm test` 为 285 个文件 / **3246** 用例（含 18 个默认 skip 的 e2e 文件）；
+  `npm run test:align` 为 17 用例（6 文件）；i18n 文案键 710 / 1420。
+- **验证**：`npm run check`（9 步）、`npm run test:align`、`npm run check:align`、`npm run build`
+  （85 文件 / 814 规则）通过；临时移走 `data/align/` 与 `recovery-v1.36.5-unpack/` 后
+  `npm run build` 与 `npm run check` 仍通过（恢复后重跑对齐路径）。
+- **文档与版本**：CHANGELOG 0.0.486、README、CONTRIBUTING、CLAUDE.md、data/README.md、
+  docs/INDEX、SPEC、DESIGN、HANDOFF 顶部；版本 **0.0.486**。

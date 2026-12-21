@@ -1,26 +1,27 @@
 #!/usr/bin/env node
 /**
- * 把原版 v1.36.5 的**基线数据**同步进仓库（`data/`）。
+ * 把原版 v1.36.5 的**对齐基线数据**同步进仓库（`data/align/`），
+ * 并重建扩展运行时数据 `data/site-rules.json`。
  *
  * ## 为什么有这个脚本
  *
- * 取证资产（`recovery-v1.36.5-unpack/`）是**复刻期的参考源**，不入库。
- * 但构建与日常门禁**不应**再依赖它 —— 新插件要能独立演进：
- * 干净的 clone 只要 `npm install && npm run build` 就能产出完整扩展。
+ * 取证资产（`recovery-v1.36.5-unpack/`）是原版对齐的参考源，不入库。
+ * 扩展正常构建、检查与测试**不读取证资产，也不读对齐基线**：
+ * `data/site-rules.json` 是本扩展的运行时数据（随仓库分发，构建直接读取）。
  *
- * 因此把「运行时 / 校验确实需要的原版数据」固化成仓库内资产：
+ * 其余原版快照只服务于**原版对齐路径**（`CONTRIBUTING.md`「原版基线与同步」）：
  *
  * | 文件 | 内容 | 消费方 |
  * | --- | --- | --- |
- * | `data/site-rules.json` | 814 条站点规则 | `npm run build`、规则单测 |
- * | `data/original-config.json` | 原版出厂配置（不含 `rules`） | `npm run verify:config` |
- * | `data/original-languages.json` | 128 语言码 + `<all>` × 6 套语言名 | `npm run verify:config` |
- * | `data/original-zh-cn.json` | 已建立映射的原版中文文案 | `npm run audit:text` |
- * | `data/baseline.json` | 来源版本 / 文件哈希 / 条目数 | 溯源与 `--check` |
+ * | `data/site-rules.json` | 814 条站点规则（扩展运行时数据） | `npm run build`、规则单测 |
+ * | `data/align/original-config.json` | 原版出厂配置（不含 `rules`） | 对齐检查 `verify:config` |
+ * | `data/align/original-languages.json` | 128 语言码 + `<all>` × 6 套语言名 | 对齐检查 `verify:config` / `test:align` |
+ * | `data/align/original-zh-cn.json` | 已建立映射的原版中文文案 | 对齐检查 `audit:text` / `test:align` |
+ * | `data/align/baseline.json` | 来源版本 / 文件哈希 / 条目数 | 溯源与 `--check` |
  *
  * ## 什么时候跑
  *
- * **原版发布新版本、决定对齐时**（不是每次构建）：
+ * **修 BUG、补复刻遗漏或原版发布新版本、决定对齐时**（不是每次日常构建）：
  *
  * ```sh
  * # 1. 准备新版本解包副本（见 tools/prepare-original-plugin.mjs / docs/process/HANDOFF.md）
@@ -46,8 +47,12 @@ import { buildLanguageData } from './gen-languages-data.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const dataDir = join(root, 'data')
+const alignDir = join(dataDir, 'align')
 const checkOnly = process.argv.includes('--check')
-if (!checkOnly) mkdirSync(dataDir, { recursive: true })
+if (!checkOnly) {
+  mkdirSync(dataDir, { recursive: true })
+  mkdirSync(alignDir, { recursive: true })
+}
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex')
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'))
@@ -58,7 +63,10 @@ function writeJsonIfChanged(rel, value) {
   const next = `${JSON.stringify(value, null, 2)}\n`
   const prev = existsSync(path) ? readFileSync(path, 'utf8') : null
   if (prev === next) return { rel, changed: false, prev: null, next: value }
-  if (!checkOnly) writeFileSync(path, next)
+  if (!checkOnly) {
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, next)
+  }
   return { rel, changed: true, prev: prev === null ? null : JSON.parse(prev), next: value }
 }
 
@@ -151,10 +159,10 @@ const baseline = {
 // —— 生成 / 比较 ——
 const results = [
   writeJsonIfChanged('site-rules.json', rules),
-  writeJsonIfChanged('original-config.json', configWithoutRules),
-  writeJsonIfChanged('original-languages.json', languages),
-  writeJsonIfChanged('original-zh-cn.json', mappedText),
-  writeJsonIfChanged('baseline.json', baseline),
+  writeJsonIfChanged('align/original-config.json', configWithoutRules),
+  writeJsonIfChanged('align/original-languages.json', languages),
+  writeJsonIfChanged('align/original-zh-cn.json', mappedText),
+  writeJsonIfChanged('align/baseline.json', baseline),
 ]
 
 const changed = results.filter((r) => r.changed)
@@ -166,7 +174,7 @@ console.log(
 )
 
 if (changed.length === 0) {
-  console.log(`[${mode}] ✅ data/ 与当前取证副本一致`)
+  console.log(`[${mode}] ✅ 基线数据与当前取证副本一致`)
   process.exit(0)
 }
 
@@ -174,10 +182,10 @@ for (const result of changed) {
   if (result.rel === 'site-rules.json') {
     const message = describe('站点规则', diffRules(result.prev, result.next))
     if (message) console.log(`[${mode}] ${message}`)
-  } else if (result.rel === 'original-config.json') {
+  } else if (result.rel === 'align/original-config.json') {
     const message = describe('出厂配置', diffTopLevel(result.prev, result.next))
     if (message) console.log(`[${mode}] ${message}`)
-  } else if (result.rel === 'original-languages.json') {
+  } else if (result.rel === 'align/original-languages.json') {
     const before = new Map((result.prev ?? []).map((entry) => [entry.code, JSON.stringify(entry)]))
     const after = new Map(result.next.map((entry) => [entry.code, JSON.stringify(entry)]))
     const diff = {
@@ -189,7 +197,7 @@ for (const result of changed) {
     }
     const message = describe('语言表', diff)
     if (message) console.log(`[${mode}] ${message}`)
-  } else if (result.rel === 'original-zh-cn.json') {
+  } else if (result.rel === 'align/original-zh-cn.json') {
     const message = describe('原版中文文案', diffTopLevel(result.prev, result.next))
     if (message) console.log(`[${mode}] ${message}`)
   } else {
@@ -199,7 +207,7 @@ for (const result of changed) {
 
 if (checkOnly) {
   console.error(
-    `[检查] ❌ data/ 与当前取证副本不一致（${changed.length} 个文件）\n` +
+    `[检查] ❌ 基线数据与当前取证副本不一致（${changed.length} 个文件）\n` +
       '  取证副本已更新？运行 `npm run sync:original` 重新生成并逐条评估变更。',
   )
   process.exit(1)

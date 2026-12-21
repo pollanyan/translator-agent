@@ -49,27 +49,27 @@ const { LANGUAGE_NAME_DATA } = await import(join(root, 'src', 'shared', 'languag
 const { buildLanguageData } = await import(join(root, 'scripts', 'gen-languages-data.mjs'))
 
 /**
- * 读取仓库内的基线数据。
+ * 读取仓库内的原版对齐基线数据（仅对齐路径使用，日常 `npm run check` 不跑本脚本）。
  *
- * 默认读 `data/`（仓库内，不依赖本机取证目录）；
- * 对齐期加 `--source=live` 时改读本机取证副本，用于确认 `data/` 与当前原版一致
+ * 默认读 `data/align/`（原版对齐快照，不依赖本机取证目录）；
+ * 加 `--source=live` 时改读本机取证副本，用于确认 `data/align/` 与当前原版一致
  * （`npm run check:align` / `npm run sync:original -- --check`）。
  */
 const useLive = process.argv.includes('--source=live')
 const originalConfigPath = useLive
   ? join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'default_config.json')
-  : join(root, 'data', 'original-config.json')
+  : join(root, 'data', 'align', 'original-config.json')
 if (!existsSync(originalConfigPath)) {
   throw new Error(
     `缺少原版出厂配置基线：${originalConfigPath}\n` +
       (useLive
         ? '请恢复 recovery-v1.36.5-unpack/original-1365/default_config.json'
-        : '请从仓库恢复 data/original-config.json'),
+        : '请从仓库恢复 data/align/original-config.json'),
   )
 }
 const original = JSON.parse(readFileSync(originalConfigPath, 'utf8'))
 // live 模式读的是含 `rules` 的完整 default_config.json；`rules` 由第 4 节单独校验，
-// 这里统一剔除，保证 live 与 `data/original-config.json` 的字段对账口径一致。
+// 这里统一剔除，保证 live 与 `data/align/original-config.json` 的字段对账口径一致。
 const liveRules = useLive && Array.isArray(original.rules) ? original.rules : null
 if (useLive) delete original.rules
 
@@ -415,13 +415,13 @@ if (!Array.isArray(originalLangOverrides)) {
 //
 // 原版标准语言码表 `bi`（`content_main.js`，128 个码）与 6 套语言名
 // （同文件 `nx`/`Hge`/`rx`/`ix`/`ox`/`ax`）。
-// 默认比对本仓库的 `data/original-languages.json`（由 `npm run sync:original`
-// 从原版文件生成）⇒ 日常门禁不依赖取证目录；
+// 默认比对本仓库的 `data/align/original-languages.json`（由 `npm run sync:original`
+// 从原版文件生成）⇒ 对齐检查不依赖取证目录；
 // `--source=live` 时直接调 `buildLanguageData()` 读当前取证副本，确认同步结果。
 {
   const expectedLanguages = useLive
     ? buildLanguageData()
-    : JSON.parse(readFileSync(join(root, 'data', 'original-languages.json'), 'utf8'))
+    : JSON.parse(readFileSync(join(root, 'data', 'align', 'original-languages.json'), 'utf8'))
   if (expectedLanguages.length !== LANGUAGE_NAME_DATA.length) {
     report(
       '语言码表条目数',

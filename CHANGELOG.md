@@ -6,6 +6,42 @@
 
 > 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
 
+## 0.0.486 — 2026-12-21
+
+**数据分层收口：`data/site-rules.json` 为扩展运行时数据，对齐基线与对齐测试独立成路径**。
+
+- **数据分层**：
+  - `data/site-rules.json`（814 条站点规则）明确定位为**扩展运行时数据**，`npm run build`
+    直接读取并生成 `dist/site-rules.json`；
+  - 原版对齐快照迁到 `data/align/`：`original-config.json`、`original-languages.json`、
+    `original-zh-cn.json`、`baseline.json`。构建、`npm test`、`npm run check` 不读取它们，
+    也不依赖本机取证副本；
+  - `scripts/sync-original-baseline.mjs` 输出 `data/site-rules.json` 与 `data/align/*.json`；
+    `scripts/verify-config-parity.mjs` / `tools/audit-text-parity.mjs` 默认改读 `data/align/`；
+    `.prettierignore` 显式忽略 `data/site-rules.json` 与 `data/align/`。
+- **日常门禁收敛为 9 步**：`lint` → `format:check` → `typecheck` → `typecheck:worker` → `test` →
+  `audit:manifest --strict` → `verify:i18n` → `audit:ui-controls --strict` →
+  `audit:doc-facts --strict`；`verify:config` 与 `audit:text` 移出日常门禁，归入对齐路径。
+- **对齐路径独立**：新增 `npm run test:align`（`tests/align/*.test.ts`，6 文件 17 用例）；
+  `npm run check:align` 组成更新为 `sync:original --check` → `verify:config --source=live` →
+  `audit:text --strict --source=live` → `test:align` → `verify:parity` → `verify:snapshot`。
+- **测试拆分**：
+  - 依赖 `data/align/` 或本机取证副本的用例拆到 `tests/align/`：
+    `i18n-key-mapping-align.test.ts`、`prefilter-parity-align.test.ts`、
+    `languages-data-align.test.ts`、`translation-fonts-align.test.ts`、
+    `search-registry-locale-align.test.ts`、`original-plugin-path-align.test.ts`；
+  - 日常 `tests/shared/languages-data.test.ts` / `tests/shared/translation-fonts.test.ts` /
+    `tests/ui/search-registry.test.ts` / `tests/tools/original-plugin-path.test.ts` 保留自包含断言；
+  - 对齐用例缺失基线或取证副本时直接断言失败（不静默 skip）。
+- **测试口径**：日常 `npm test` 为 285 个文件 / **3246** 用例（含 18 个默认 skip 的 e2e 文件）；
+  `npm run test:align` 为 **17/17**；`package.json` scripts 共 **40** 个；i18n 文案键 710 / 1420。
+- **验证**：`npm run build`（85 文件 / 814 规则）、`npm test`（3246/3246）、`test:align`（17/17）、
+  `npm run check`（9 步）与 `npm run check:align` 通过；临时移走 `data/align/` 与
+  `recovery-v1.36.5-unpack/` 后 `npm run build` / `npm run check` 仍通过（恢复后重跑对齐路径）。
+- **文档与版本**：`README.md`、`CONTRIBUTING.md`、`CLAUDE.md`、`data/README.md`、`docs/INDEX.md`、
+  `docs/delivery/SPEC.md`、`docs/delivery/DESIGN.md`、`docs/process/HANDOFF.md` 顶部、本文件与
+  `ALIGNMENT-ORIGINAL.md`（D-247）同步；版本 **0.0.486**。
+
 ## 0.0.485 — 2026-12-20
 
 **构建与日常门禁解耦取证资产：原版基线数据入库 `data/`，同步/对齐拆为独立流程**。

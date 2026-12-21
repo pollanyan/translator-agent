@@ -163,11 +163,11 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 
 ### 6.2 逆向证据（**本机唯一副本，不可重建**）
 
-| 路径                                     | 内容                                                  | 丢了会怎样                                                                                                                                       |
-| :--------------------------------------- | :---------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `recovery-v1.36.5-unpack/original-1365/` | **现行基线**完整安装副本（全部不入库）                | `npm run sync:original` / `npm run check:align` 硬失败；UI/浏览器取证与部分取证测试失效（**构建与 `npm run check` 读仓库内 `data/`，不受影响**） |
-| 历史基线取证目录                         | 已归档到仓库外 `~/translator-agent-recovery-archive/` | 仅影响旧基线取证追溯                                                                                                                             |
-| `.cache/trigram-golden/`                 | CLD 插桩 golden（可重跑探针重建）                     | `language-detect` 的 519 条差分组自动 skip（不判红）                                                                                             |
+| 路径                                     | 内容                                                  | 丢了会怎样                                                                                                                                                                                 |
+| :--------------------------------------- | :---------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `recovery-v1.36.5-unpack/original-1365/` | **现行基线**完整安装副本（全部不入库）                | `npm run sync:original` / `npm run check:align` 与需取证副本的 `test:align` 用例硬失败；UI/浏览器取证失效（**构建、`npm test` 与 `npm run check` 只读 `data/site-rules.json`，不受影响**） |
+| 历史基线取证目录                         | 已归档到仓库外 `~/translator-agent-recovery-archive/` | 仅影响旧基线取证追溯                                                                                                                                                                       |
+| `.cache/trigram-golden/`                 | CLD 插桩 golden（可重跑探针重建）                     | `language-detect` 的 519 条差分组自动 skip（不判红）                                                                                                                                       |
 
 更早的基线取证目录已全部移出工作区，归档于 `~/translator-agent-recovery-archive/`（不随仓库分发）。
 
@@ -175,29 +175,30 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 
 `recovery-*/`、`.cache/`、`tests/comparison/results/` 均由 `.gitignore` 屏蔽，仓库不包含任何取证资产。
 
-**构建与日常门禁不读取证目录**：原版基线数据（站点规则 814 条、出厂配置快照、语言表、映射文案）
-固化在仓库内 [`data/`](../data/README.md)，由 `npm run sync:original` 从本机取证副本同步，
-`npm run build` / `npm run check`（11 步）在干净 clone 上直接通过。
+**构建与日常门禁不读取证目录**：`data/site-rules.json`（814 条站点规则）是扩展运行时数据；
+`data/align/` 存放原版对齐快照（出厂配置 / 语言表 / 映射文案 / 溯源），仅对齐路径使用。
+两者均由 `npm run sync:original` 从本机取证副本同步；`npm run build` / `npm run check`（9 步）/
+`npm test` 只读运行时文件，在干净 clone 上直接通过，不依赖 `data/align/` 或取证副本。
 
 **同步 / 对齐流程**才需要本机自备的现行 v1.36.5 取证副本：
 
-| 读取点                                                                   | 实际读的文件                                                                                         |
-| :----------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------- |
-| `scripts/sync-original-baseline.mjs`（重建 `data/`）                     | `recovery-v1.36.5-unpack/original-1365/default_config.json`、`content_main.js`、`locales/zh-CN.json` |
-| `scripts/verify-config-parity.mjs --source=live`（§5.2 语言码表/语言名） | `recovery-v1.36.5-unpack/original-1365/content_main.js`                                              |
-| `tools/audit-text-parity.mjs --source=live`                              | `recovery-v1.36.5-unpack/original-1365/locales/zh-CN.json`                                           |
-| `scripts/gen-languages-data.mjs`（语言码表 + 6 套语言名）                | `recovery-v1.36.5-unpack/original-1365/content_main.js`（`bi` + `nx/Hge/rx/ix/ox/ax`）               |
-| `scripts/gen-ai-lang-overrides.mjs`（langOverrides）                     | `recovery-v1.36.5-unpack/original-1365/default_config.json`                                          |
-| `scripts/verify-code-parity.mjs`（`verify:parity`，原版读取列）          | `recovery-v1.36.5-unpack/original-1365/content_main.js`                                              |
-| `tools/verify-snapshot-structure.mjs`（`verify:snapshot`）               | `tests/comparison/results/snapshot`（采集产物，不入库）                                              |
+| 读取点                                                                               | 实际读的文件                                                                                         |
+| :----------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------- |
+| `scripts/sync-original-baseline.mjs`（重建 `data/site-rules.json` 与 `data/align/`） | `recovery-v1.36.5-unpack/original-1365/default_config.json`、`content_main.js`、`locales/zh-CN.json` |
+| `scripts/verify-config-parity.mjs --source=live`（§5.2 语言码表/语言名）             | `recovery-v1.36.5-unpack/original-1365/content_main.js`                                              |
+| `tools/audit-text-parity.mjs --source=live`                                          | `recovery-v1.36.5-unpack/original-1365/locales/zh-CN.json`                                           |
+| `scripts/gen-languages-data.mjs`（语言码表 + 6 套语言名）                            | `recovery-v1.36.5-unpack/original-1365/content_main.js`（`bi` + `nx/Hge/rx/ix/ox/ax`）               |
+| `scripts/gen-ai-lang-overrides.mjs`（langOverrides）                                 | `recovery-v1.36.5-unpack/original-1365/default_config.json`                                          |
+| `scripts/verify-code-parity.mjs`（`verify:parity`，原版读取列）                      | `recovery-v1.36.5-unpack/original-1365/content_main.js`                                              |
+| `tools/verify-snapshot-structure.mjs`（`verify:snapshot`）                           | `tests/comparison/results/snapshot`（采集产物，不入库）                                              |
 
 **取证目录缺失时的行为**：`npm run sync:original` 与 `npm run check:align` 直接**抛错**
 并打印恢复路径（`~/translator-agent-recovery-archive/`），不静默降级。
-构建与 `npm run check` 只读 `data/`，缺失 `data/` 文件才失败。
-取证类单测（prefilter / i18n-key-mapping / languages-data / site-rules-realdata）
-读取 `data/` 基线，不依赖本机取证目录；`language-detect` 的 golden 组按采集产物缺失 skip。
+构建、`npm test` 与 `npm run check` 只读 `data/site-rules.json` 等运行时文件（缺失该文件才失败），
+不读 `data/align/` 对齐快照；`npm run test:align` 需要 `data/align/`，其中源码 / locale 对照用例另需取证副本。
+`language-detect` 的 golden 组按采集产物缺失 skip。
 
-**干净克隆**：`npm i && npm run build` 与 `npm run check` 直接可用；
-只有运行 `npm run sync:original` / `npm run check:align` 时才需要在本机准备
-`recovery-v1.36.5-unpack/original-1365/`（含 `default_config.json` 与完整解包；
+**干净克隆**：`npm i && npm run build`、`npm test` 与 `npm run check` 直接可用；
+只有运行 `npm run sync:original` / `npm run check:align`（以及需要取证副本的 `test:align` 用例）时
+才需要在本机准备 `recovery-v1.36.5-unpack/original-1365/`（含 `default_config.json` 与完整解包；
 解包命令与执行提示词见 [`CONTRIBUTING.md`](../CONTRIBUTING.md)「原版基线与同步」）。

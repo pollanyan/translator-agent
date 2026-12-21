@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-green.svg)](public/manifest.json)
 [![Node.js ≥ 22.18](https://img.shields.io/badge/Node.js-%E2%89%A522.18-339933.svg)](package.json)
-[![Version](https://img.shields.io/badge/version-0.0.485-orange.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.0.486-orange.svg)](CHANGELOG.md)
 
 ## 目录
 
@@ -115,21 +115,24 @@ npm run build
 
 ### 常用命令
 
-| 命令                                             | 作用                                                                                                       |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`（watch 模式自动重建）                                                               |
-| `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文的 `tsc --noEmit`                                                           |
-| `npm test`                                       | `node --test "tests/**/*.test.ts"`，3261 个单测                                                            |
-| `npm run check`                                  | **十一步**日常门禁（lint / format / 两套 tsc / test / 配置 / 清单 / 文案 / 文案保真 / UI 控件 / 文档事实） |
-| `npm run lint` / `npm run lint:fix`              | ESLint 静态检查 / 自动修复                                                                                 |
-| `npm run format` / `npm run format:check`        | Prettier 全量格式化 / 只检查                                                                               |
-| `npm run security:scan`                          | semgrep 安全扫描                                                                                           |
-| `npm run coverage`                               | 带覆盖率的单测                                                                                             |
-| `npm run coverage:src`                           | 只统计 `src/**/*.ts` 的 Node 原生覆盖率（同名模块不合并，数值偏低，不作达标依据）                          |
-| `npm run test:performance`                       | 三项性能门槛 + loading 回归                                                                                |
-| `npm run test:ui`                                | popup / options 截图冒烟                                                                                   |
-| `npm run test:e2e`                               | 真浏览器交互回归（配置闭环 / 扩展 / 翻译链路，需先 `npm run build`）                                       |
-| `npm run clean`                                  | 清理 `dist/`                                                                                               |
+| 命令                                             | 作用                                                                                                                   |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `npm run build` / `npm run watch`                | esbuild 打包到 `dist/`（watch 模式自动重建）                                                                           |
+| `npm run typecheck` / `npm run typecheck:worker` | DOM / Service Worker 两套上下文的 `tsc --noEmit`                                                                       |
+| `npm test`                                       | `node --test` 日常单测（285 个测试文件、3246 个用例，不含 `tests/align/`）                                             |
+| `npm run test:align`                             | 原版对齐测试（`tests/align/*.test.ts`，17 个用例；仅修 BUG / 补复刻遗漏 / 同步原版时运行）                             |
+| `npm run check`                                  | **九步**日常门禁（lint / format / 两套 tsc / test / 清单 / 文案 / UI 控件 / 文档事实；不依赖取证副本或 `data/align/`） |
+| `npm run check:align`                            | 对齐门禁（需本机取证副本；含 `sync:original --check`、live 校验、`test:align`、保真度诊断与快照检查）                  |
+| `npm run sync:original`                          | 从本机原版 v1.36.5 解包副本重建 `data/site-rules.json` 与 `data/align/`，并打印变更摘要                                |
+| `npm run lint` / `npm run lint:fix`              | ESLint 静态检查 / 自动修复                                                                                             |
+| `npm run format` / `npm run format:check`        | Prettier 全量格式化 / 只检查                                                                                           |
+| `npm run security:scan`                          | semgrep 安全扫描                                                                                                       |
+| `npm run coverage`                               | 带覆盖率的日常单测                                                                                                     |
+| `npm run coverage:src`                           | 只统计 `src/**/*.ts` 的 Node 原生覆盖率（同名模块不合并，数值偏低，不作达标依据）                                      |
+| `npm run test:performance`                       | 三项性能门槛 + loading 回归                                                                                            |
+| `npm run test:ui`                                | popup / options 截图冒烟                                                                                               |
+| `npm run test:e2e`                               | 真浏览器交互回归（配置闭环 / 扩展 / 翻译链路，需先 `npm run build`）                                                   |
+| `npm run clean`                                  | 清理 `dist/`                                                                                                           |
 
 真浏览器 e2e 默认不进 `npm test`，需显式开启：
 
@@ -177,8 +180,14 @@ src/
   styles/            注入样式
 ```
 
-工具与产出：`scripts/` 构建与门禁、`tools/` 辅助脚本与验证、`tests/` 单测 / e2e / 对比、
+工具与产出：`scripts/` 构建与门禁、`tools/` 辅助脚本与验证、`tests/` 单测 / e2e / 对齐 / 对比、
 `docs/process/reports/` 脚本自动生成报告、`dist/` 可加载的扩展产物。
+
+数据分层：[`data/site-rules.json`](data/site-rules.json)（814 条站点规则）是扩展运行时数据，
+`npm run build` 直接读取并生成 `dist/site-rules.json`；[`data/align/`](data/align/) 的出厂配置 /
+语言表 / 映射文案 / 溯源快照仅用于原版对齐路径（`npm run check:align` / `npm run test:align`），
+正常构建、日常 `npm run check` 与 `npm test` 不读取它们，也不依赖本机取证副本
+（`recovery-*/` 不入库，准备与同步步骤见 [`CONTRIBUTING.md`](CONTRIBUTING.md)「原版基线与同步」）。
 
 ## 文档
 
@@ -195,17 +204,17 @@ src/
 
 ## 项目状态
 
-截至 **2026-12-20（v0.0.485）**：
+截至 **2026-12-21（v0.0.486）**：
 
-| 项             | 结果                                                                               |
-| -------------- | ---------------------------------------------------------------------------------- |
-| 自动检查       | 3261 / 3261 单元测试通过；代码风格、类型、配置、文案、文档事实等 11 项检查全部通过 |
-| 真实浏览器测试 | 18 组 / 85 项全部通过（含真实站点用户路径 9/9）                                    |
-| 界面检查       | 设置页 25/25 + 工具栏面板 12/12 通过                                               |
-| 翻译效果对比   | Chrome 16/16 + Edge 16/16 = 32/32 达标                                             |
-| 性能检查       | 4 / 4 通过（中位耗时 153 / 267 / 281 毫秒）                                        |
-| 界面多语言     | 22 种界面语言 × 710 条界面文案，无缺失                                             |
-| 站点规则       | 814 条内置规则                                                                     |
+| 项             | 结果                                                                                                                        |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| 自动检查       | 3246 / 3246 日常单元测试通过（另有 17 / 17 对齐测试）；代码风格、类型、清单、文案、UI 控件、文档事实等 9 项日常检查全部通过 |
+| 真实浏览器测试 | 18 组 / 85 项全部通过（含真实站点用户路径 9/9）                                                                             |
+| 界面检查       | 设置页 25/25 + 工具栏面板 12/12 通过                                                                                        |
+| 翻译效果对比   | Chrome 16/16 + Edge 16/16 = 32/32 达标                                                                                      |
+| 性能检查       | 4 / 4 通过（中位耗时 153 / 267 / 281 毫秒）                                                                                 |
+| 界面多语言     | 22 种界面语言 × 710 条界面文案，无缺失                                                                                      |
+| 站点规则       | 814 条内置规则                                                                                                              |
 
 ## 品牌与图标
 

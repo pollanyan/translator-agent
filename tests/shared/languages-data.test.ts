@@ -8,17 +8,15 @@
  * 对照证据（模块头注释）：`recovery-v1.36.5-unpack/original-1365/content_main.js` 的
  * 语言码表 `bi`、语言名 `nx`/`Hge`/`rx`/`ix`/`ox`/`ax`，合成规则 `Ht()`
  * （原版 options；历史基线 v1.35.4 坐标已迁到 v1.36.5）。
+ *
+ * 这里只做**日常自包含**断言；与 `data/align/original-languages.json` 的逐项对账
+ * 属于原版对齐路径（`tests/align/languages-data-align.test.ts`）。
  */
 
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
 
 import { LANGUAGE_NAME_DATA } from '../../src/shared/languages-data.ts'
-
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 describe('LANGUAGE_NAME_DATA 的数据完整性', () => {
   it('条数为 129（128 语言码 + `<all>`）', () => {
@@ -55,10 +53,5 @@ describe('LANGUAGE_NAME_DATA 的数据完整性', () => {
     assert.match(zh.en, /^[A-Za-z\s()]+$/, 'en 名应是 ASCII')
     const en = LANGUAGE_NAME_DATA.find((e) => e.code === 'en')!
     assert.match(en.zhCN, /[\u4e00-\u9fff]/, 'en 的中文名也应是中文')
-  })
-
-  it('与原版 v1.36.5 语言码表/6 套语言名逐项一致（仓库内基线数据）', () => {
-    const baseline = JSON.parse(readFileSync(join(root, 'data', 'original-languages.json'), 'utf8'))
-    assert.deepEqual(baseline, [...LANGUAGE_NAME_DATA])
   })
 })

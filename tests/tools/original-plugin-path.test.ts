@@ -18,7 +18,6 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
@@ -37,16 +36,6 @@ test('基线版本就是 SPEC §1 声明的 v1.36.5', () => {
 test('仓库内长期依据副本指向 v1.36.5 目录', () => {
   assert.match(REPO_ORIGINAL_DIR, /recovery-v1\.36\.5-unpack[/\\]original-1365$/)
 })
-
-test(
-  '解析到仓库内的基线副本',
-  { skip: !existsSync(join(REPO_ORIGINAL_DIR, 'manifest.json')) },
-  () => {
-    // 仓库内取证副本不入库：干净 clone 上该用例 skip，其余口径测试照跑。
-    const dir = resolveOriginalPluginDir({ env: {} })
-    assert.equal(dir, REPO_ORIGINAL_DIR)
-  },
-)
 
 test('版本不符 ⇒ 抛错，不静默降级', () => {
   // 用仓库自身当「版本不符」的替身不可能（它就是基线），

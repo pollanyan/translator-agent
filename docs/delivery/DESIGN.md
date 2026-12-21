@@ -70,8 +70,9 @@
 ```sh
 node tools/walk-original-source.mjs --fn=NAME   # 在 v1.36.5 的 8185 个函数切片里定位函数
 node tools/walk-original-source.mjs --map       # 重建分类地图（docs/process/reports/ORIGINAL-SOURCE-MAP.md）
-npm run verify:config                          # 213 项出厂配置逐字段对账 + 30 显式 / 96 前缀豁免（默认读 data/；--source=live 读取证副本）
-npm run check:align                            # 对齐门禁：sync:original --check + live 校验 + verify:parity + verify:snapshot
+npm run verify:config                          # 213 项出厂配置逐字段对账 + 30 显式 / 96 前缀豁免（默认读 data/align/；--source=live 读取证副本；对齐路径）
+npm run test:align                             # 原版对齐测试（依赖 data/align/ 或取证副本）
+npm run check:align                            # 对齐门禁：sync:original --check + live 校验 + test:align + verify:parity + verify:snapshot
 npm run verify:parity                          # 接线诊断：零出现 / 死配置 / 未接线 / 白名单分母
 ```
 
@@ -1107,8 +1108,8 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 
 ## 5. 站点规则
 
-**现行构建真值（v1.36.5）**：`data/site-rules.json` 收录 `rules` **814 条**（811 个唯一 id，含 `windhawk` / `common-vtt` / `toonily` 3 条重复 id；新增 6 条，新增字段 `mixedMode` / `siteParagraphCacheFallback` 已随 D-237 纳入消费，其余如 `restoreFloatBallOnRemoval` 等未消费字段按白名单忽略）。该文件由 `npm run sync:original` 从本机取证副本 `recovery-v1.36.5-unpack/original-1365/default_config.json`（不入库）同步而来，随仓库分发；
-`scripts/build.mjs` 直接读 `data/site-rules.json` 生成 `dist/site-rules.json`（不读取证目录）；`verify:config` 按 814 条校验。
+**现行构建真值（v1.36.5）**：`data/site-rules.json`（**扩展运行时数据**，随仓库分发）收录 `rules` **814 条**（811 个唯一 id，含 `windhawk` / `common-vtt` / `toonily` 3 条重复 id；新增 6 条，新增字段 `mixedMode` / `siteParagraphCacheFallback` 已随 D-237 纳入消费，其余如 `restoreFloatBallOnRemoval` 等未消费字段按白名单忽略）。该文件由 `npm run sync:original` 从本机取证副本 `recovery-v1.36.5-unpack/original-1365/default_config.json`（不入库）同步而来；原版出厂配置 / 语言表 / 映射文案等对齐快照另存 `data/align/`（仅对齐路径使用）。
+`scripts/build.mjs` 直接读 `data/site-rules.json` 生成 `dist/site-rules.json`（不读取证目录，也不读 `data/align/`）；`verify:config` 属对齐路径，按 814 条校验。
 
 **历史证据（v1.34.4）**：`recovery-v1.34.4-unpack/original-default-config.json` → `rules`（798 唯一 id，数组 801 条，含 3 条重复 id）；下方字段分布为 1.34.4 统计。
 
@@ -1162,7 +1163,7 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 `add_v.[1.34.1]` 表示 v1.34.1 起生效。
 
 ⚠️ **比较的版本是原版基线 `1.34.4`**，不是本项目的包版本 ——
-规则来自 v1.36.5 出厂真值（仓库内 `data/site-rules.json`，同步取自 `recovery-v1.36.5-unpack/original-1365/default_config.json` 的 814 条规则；历史快照 808 条、v1.34.4 798 条），门槛按 `BASELINE_VERSION`（当前 `1.36.5`）判定。
+规则来自 v1.36.5 出厂真值（仓库内 `data/site-rules.json`（扩展运行时数据），由 `npm run sync:original` 从 `recovery-v1.36.5-unpack/original-1365/default_config.json` 同步；对齐快照在 `data/align/`；历史快照 808 条、v1.34.4 798 条），门槛按 `BASELINE_VERSION`（当前 `1.36.5`）判定。
 例：github 规则的 `enableRichTranslate: false` +
 `enableRichTranslate.add_v.[1.12.1]: true` 在 v1.34.4 上生效
 （合并后是数组 `[true]`，**真值**）→ 该站走 **HTML 形态**。
@@ -1183,8 +1184,8 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 ### 5.4 迁移口径
 
 **迁移条数**：原版 **814 条**全部迁入 `src/shared/schema/site-rules.ts` 的数据文件
-（构建输入 `data/site-rules.json` 的 `rules`；该基线由 `npm run sync:original` 从
-`recovery-v1.36.5-unpack/original-1365/default_config.json` 同步，原始取证副本不入库，见 SPEC §A.5）。
+（扩展运行时数据 `data/site-rules.json` 的 `rules`；由 `npm run sync:original` 从
+`recovery-v1.36.5-unpack/original-1365/default_config.json` 同步，原始取证副本不入库，对齐快照在 `data/align/`，见 SPEC §A.5）。
 
 > 版本沿革：v1.34.4 = 798 条 → 旧基线 = 808 条 → **v1.36.5 = 814 条**（当前构建基线）。
 
@@ -1245,8 +1246,8 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 - 回归保护：`tests/content/scanner.test.ts` 的「站点规则正文容器」用例组。
 
 > **实现口径**：站点规则以 **JSON 数据文件**形式随扩展打包
-> （`dist/site-rules.json`，由 `scripts/build.mjs` 从仓库内 `data/site-rules.json` 生成，814 条；
-> `data/` 由 `npm run sync:original` 从 `recovery-v1.36.5-unpack/original-1365/default_config.json` 同步），
+> （`dist/site-rules.json`，由 `scripts/build.mjs` 从仓库内运行时数据 `data/site-rules.json` 生成，814 条；
+> `data/site-rules.json` 由 `npm run sync:original` 从 `recovery-v1.36.5-unpack/original-1365/default_config.json` 同步，对齐快照另存 `data/align/`），
 > **不打进 JS 源码字符串**，避免 500KB+ 的 bundle，构建也不依赖本机取证目录。
 
 ---
@@ -1815,7 +1816,7 @@ UI 降级为「从内置清单选择」（§7.4 末）。
 
 **输出**：退出码 0 = 全通过；1 = 有差异。差异逐条打印，可 `--json` 输出机器可读格式。
 
-**纳入 CI**：`npm run verify:config`，与 `npm test` 同级。
+**纳入对齐门禁**：`npm run verify:config`（属于 `npm run check:align` 对齐路径，不在日常 `npm run check` 中；配置默认值对齐时运行）。
 
 ---
 
@@ -2705,7 +2706,8 @@ toast 子系统**早已落地**（F-196 · v0.0.191 第 1+3 步 / F-197 · v0.0.
 本项差异**仍然成立**（此处刻意用设置页状态行而非 toast），但**理由不再是「没有 toast」**。
 原版清单懒加载（展开折叠块才算）；我们载入配置时一次算好 ⇒ 可观察结果相同。
 
-**回归守卫**：`tests/shared/translation-fonts.test.ts`（清单与原版出厂配置逐项一致）、
+**回归守卫**：`tests/shared/translation-fonts.test.ts`（日常：清单规模）、
+`tests/align/translation-fonts-align.test.ts`（对齐：清单与原版出厂配置逐项一致）、
 `tests/shared/font-support.test.ts`（canvas 像素比对的四种情形）、
 `tests/entry/options-font-picker.test.ts`（折叠块 / 勾选框 / 默认自定义形态 / 写配置 / 切回下拉）。
 
@@ -4222,7 +4224,7 @@ composing / 可编辑（含 Shadow DOM）/ 修饰键规范化 / 100ms 防抖`；
 | 阶段 | 内容                                | 对应节        | 验收                                       |
 | ---- | ----------------------------------- | ------------- | ------------------------------------------ |
 | 1    | 脚手架 + 构建脚本 + zod schema 骨架 | §1 / §10      | `npm run build` / `npm run typecheck` 通过 |
-| 2    | 配置读写 + 默认配置对齐             | §10           | `npm run verify:config` 通过               |
+| 2    | 配置读写 + 默认配置对齐             | §10           | `npm run verify:config` 通过（对齐路径）   |
 | 3    | 服务基类 + Google / Bing 协议       | §2 / §4       | 单元测试：协议编解码                       |
 | 4    | 站点规则 + 段落切分                 | §5 / §12.3    | 单元测试：切分与判定                       |
 | 5    | DOM 构造与渲染                      | §12.1 / §12.2 | 单元测试：落点结构（jsdom）                |

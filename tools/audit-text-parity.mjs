@@ -31,14 +31,14 @@ const strict = process.argv.includes('--strict')
 const useLive = process.argv.includes('--source=live')
 
 /**
- * 原版中文文案真值。
+ * 原版中文文案真值（对齐检查专用，不在日常 `npm run check` 中运行）。
  *
- * 默认读仓库内 `data/original-zh-cn.json`（只含已建立映射的原版 key，随仓库分发）；
+ * 默认读仓库内 `data/align/original-zh-cn.json`（只含已建立映射的原版 key）；
  * `--source=live` 改读本机取证副本的完整 `locales/zh-CN.json`（对齐期使用）。
  */
 const ORIGINAL_ZH = useLive
   ? join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'locales', 'zh-CN.json')
-  : join(root, 'data', 'original-zh-cn.json')
+  : join(root, 'data', 'align', 'original-zh-cn.json')
 const MAPPING = join(root, 'docs', 'process', 'i18n-key-mapping.json')
 
 function tryRead(path) {

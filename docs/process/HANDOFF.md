@@ -3,25 +3,31 @@
 > 新会话先读本文件，再读 `docs/delivery/SPEC.md`（要求与验收）与 `docs/delivery/DESIGN.md`（具体规格）。
 > 本文件只讲：**现在到哪了、怎么验证、还差什么、下一步做什么**。
 
-> ## ⚑ 当前状态（2026-12-20 · 以本节为准，下面旧段落是历史记录）
+> ## ⚑ 当前状态（2026-12-21 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.485 · 2026-12-20，ALIGNMENT D-246）**：**构建与日常门禁解耦取证资产，原版基线数据入库 `data/`**——
->   ① `data/` 固化 v1.36.5 基线：`site-rules.json`(814)、`original-config.json`、`original-languages.json`、
->   `original-zh-cn.json`(445 映射文案)、`baseline.json`；`npm run sync:original` 从本机取证副本重建并打印
->   规则/配置/语言/文案增删改摘要（`-- --check` 只比较不写盘）；
->   ② `scripts/build.mjs` / `verify-config-parity.mjs` / `tools/audit-text-parity.mjs` /
->   `tools/audit-doc-facts.mjs` 与相关单测改读 `data/`；`verify:config` / `audit:text` 支持 `--source=live`
->   对齐取证副本；
->   ③ `npm run check` 收敛为 **11 步**（不含 `verify:parity` / `verify:snapshot`），需要取证副本与采集结果的
->   检查拆为 `npm run check:align`；干净 clone 上 `npm run build` / `npm run check` 直接通过；
->   单测 **3261/3261**；版本 **0.0.485**。
+> - **最新（v0.0.486 · 2026-12-21，ALIGNMENT D-247）**：**数据分层收口 + 对齐路径独立**——
+>   ① `data/site-rules.json`（814 条站点规则）明确为**扩展运行时数据**；原版对齐快照
+>   `original-config.json` / `original-languages.json` / `original-zh-cn.json` / `baseline.json`
+>   迁到 `data/align/`；`scripts/sync-original-baseline.mjs` 生成两者（`site-rules.json` 留在 `data/` 根）；
+>   `scripts/verify-config-parity.mjs` / `tools/audit-text-parity.mjs` 改读 `data/align/`；
+>   ② `npm run check` 收敛为 **9 步**（`verify:config` / `audit:text` 移出日常门禁），
+>   对齐检查与对齐测试集中到 `npm run check:align`（新增 `npm run test:align`）；
+>   ③ 只依赖 `data/align/` 或本机取证的 6 个测试文件拆到 `tests/align/`（17 用例），
+>   日常 `npm test` 为 285 文件；单测 **3246/3246**；验证：临时移走 `data/align/` 与 `recovery-*` 后
+>   `npm run build` / `npm run check` 通过，恢复后 `npm run check:align` 通过；
+>   版本 **0.0.486**。
 >
-> - **上一轮（v0.0.484 · 2026-12-20，ALIGNMENT D-245）**：**取证资产全部不入库 + content 语言包
+> - **上一轮（v0.0.485 · 2026-12-20，ALIGNMENT D-246，历史口径）**：**构建与日常门禁解耦取证资产，
+>   原版基线数据入库 `data/`**——`data/site-rules.json`(814) 与四份对齐快照（v0.0.486 起迁 `data/align/`）
+>   由 `npm run sync:original` 从本机取证副本重建；`verify:config` / `audit:text` 支持 `--source=live`；
+>   当时 `check` 11 步；单测 **3261/3261**（历史口径）；版本 **0.0.485**。
+>
+> - **上一轮（v0.0.484 · 2026-12-20，ALIGNMENT D-245，历史口径）**：**取证资产全部不入库 + content 语言包
 >   WAR 修复 + 真实站点用户路径 E2E**——
 >   ① `.gitignore` 整目录屏蔽 `recovery-*/`，两份误入库 `default_config.json` 已从 git 索引移除；
 >   ② `public/manifest.json` 的 `web_accessible_resources` 补 `_locales/*/messages.json`；
 >   ③ 新增 `tests/e2e/real-site-user-flow.test.ts` 三站点 × 三条路径 **9/9 全绿**；
->   单测 **3261/3261**、全量 E2E **18 套件 / 85 用例**；`npm run check` 当时 13 步、`npm run build` 通过；
+>   单测 **3261/3261**（历史口径）、全量 E2E **18 套件 / 85 用例**；`npm run check` 当时 13 步、`npm run build` 通过；
 >   版本 **0.0.484**。
 >
 > - **上一轮（v0.0.483 · 2026-12-20，ALIGNMENT D-244）**：**悬停翻译单修饰键 keyup 不残留
@@ -836,7 +842,7 @@
 >   TWELVE-PAGE-DIFF 的「待用户裁决」、旧计划（已改名 LEGACY-ALIGNMENT-PLAN 存档）停在 v0.0.77、
 >   UI-COVERAGE-GAP 的「待处理」表、ALIGNMENT 的 3 处「无 toast 子系统」
 >   与「`map-i18n-keys --check` 已进门禁」（**后者不实**：真正守护映射表的是
->   `tests/tools/i18n-key-mapping.test.ts`））。
+>   `tests/align/i18n-key-mapping-align.test.ts`））。
 >   **③ 计划文档状态校正**：TOAST-PLAN / SECOND-PRIORITY / DYNAMIC-QUEUE
 >   三份的「未开工 / 待批复 / 待开工」全部改为已落地。
 >   **④ 数字类漂移**按实测值校正（覆盖率以 c8 口径 **93.55 / 82.55 / 86.43** 为准、

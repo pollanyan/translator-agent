@@ -9,7 +9,8 @@
  * 2. 覆盖率**不低于 60%**（低于说明大面积措辞漂移，需人工复查）；
  * 3. 每条映射的**中文文案确实相同**（不能靠 key 名猜 —— 我方 key 是 sha1 哈希）。
  *
- * 原版中文文案取自仓库内 `data/original-zh-cn.json`（不依赖本机取证目录）。
+ * 属于**原版对齐测试**（`npm run test:align` / `npm run check:align`），
+ * 原版中文文案取自 `data/align/original-zh-cn.json`，日常 `npm test` 不运行。
  */
 
 import assert from 'node:assert/strict'
@@ -19,12 +20,16 @@ import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const origPath = join(root, 'data', 'original-zh-cn.json')
+const origPath = join(root, 'data', 'align', 'original-zh-cn.json')
 const mappingPath = join(root, 'docs', 'process', 'i18n-key-mapping.json')
 const available = existsSync(origPath) && existsSync(mappingPath)
 
-describe('i18n key 映射表', () => {
-  it('覆盖率 ≥ 60%（低于说明大面积措辞漂移）', { skip: !available }, () => {
+describe('i18n key 映射表（原版对齐路径）', () => {
+  it('对齐基线文件存在（data/align 与映射表）', () => {
+    assert.ok(available, `缺少对齐基线：${!existsSync(origPath) ? origPath : mappingPath}`)
+  })
+
+  it('覆盖率 ≥ 60%（低于说明大面积措辞漂移）', () => {
     const map = JSON.parse(readFileSync(mappingPath, 'utf8')) as {
       _统计: { 我方: number; 匹配: number }
       mapping: Record<string, string>
@@ -34,7 +39,7 @@ describe('i18n key 映射表', () => {
     assert.ok(pct >= 60, `覆盖率 ${pct}% < 60%（${匹配}/${我方}）—— 需人工复查措辞`)
   })
 
-  it('每条映射的中文文案确实相同（不靠 key 名猜）', { skip: !available }, () => {
+  it('每条映射的中文文案确实相同（不靠 key 名猜）', () => {
     const map = JSON.parse(readFileSync(mappingPath, 'utf8')) as {
       mapping: Record<string, string>
       _统计: { 我方: number; 匹配: number }
@@ -55,7 +60,7 @@ describe('i18n key 映射表', () => {
     }
   })
 
-  it('映射表与当前 i18n-source.json 同步（条目数不漂移）', { skip: !available }, () => {
+  it('映射表与当前 i18n-source.json 同步（条目数不漂移）', () => {
     const map = JSON.parse(readFileSync(mappingPath, 'utf8')) as {
       mapping: Record<string, string>
       _统计: { 匹配: number }
