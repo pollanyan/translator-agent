@@ -177,4 +177,5 @@ npm run lint && npm run format:check && npm run check && npm run build
 
 本项目采用 [MIT License](LICENSE)。提交贡献即表示你同意你的贡献以同一许可发布，
 并确认你有权提交这些内容。逆向取证产生的第三方资产不在本许可范围内，详见
-`docs/delivery/SPEC.md` 附录 A.5。
+`docs/delivery/SPEC.md` 附录 A.5。`data/` 下的基线数据（站点规则、默认值快照、
+语言表与映射文案）随仓库分发，供构建与校验使用；需要商用再分发时，请自行确认上游权利。
