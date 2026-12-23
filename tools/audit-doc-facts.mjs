@@ -145,8 +145,8 @@ for (const rel of DOCS) {
       if (ref.includes('<') && ref.includes('>')) continue // 占位符
       // `src/….ts` 这类**示意写法**（文档举例用）不是真实引用 ⇒ 跳过
       if (/\.\.\.|…/.test(ref)) continue
-      // 采集产物不入库（SPEC §A.5）⇒ 引用它们是正确的文档写法
-      if (ref.startsWith('tests/comparison/results/')) continue
+      // 采集产物与夹具缓存不入库（SPEC §A.5 / .gitignore）⇒ 引用它们是正确的文档写法
+      if (ref.startsWith('tests/comparison/results/') || ref.startsWith('tools/.fixture/')) continue
       if (/\*|\.\.\./.test(ref)) continue // 通配
       // 去掉 :行号 / ::函数名 / 末尾标点
       const clean = ref
