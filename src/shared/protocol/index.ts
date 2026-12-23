@@ -28,8 +28,8 @@ export const translatePagePayloadSchema = z.object({
   /** 是否强制整页（而非仅可见部分）。 */
   forceFullPage: z.boolean().optional(),
   /**
-   * 翻译范围（DESIGN §13.3：popup 按钮与快捷键必须等价）。
-   * `body` = 整页 / `main` = 正文；提供时写回设置并透传给 content。
+   * 翻译范围（本次请求的页面级覆盖，不写回用户配置）。
+   * `body` = 整页 / `main` = 正文；省略时 content 使用配置里的 `translationArea`。
    */
   area: z.enum(['body', 'main']).optional(),
   /** 「立即翻译到页尾」：不等视口观察器，一次性把所有段落入队。 */
@@ -254,8 +254,19 @@ export const termsExtractPayloadSchema = z.object({
 export const interactivePayloadSchema = z.object({
   /** 动作：`toggle-mouse-hover` / `selection-translate`。 */
   action: z.enum(['toggle-mouse-hover', 'selection-translate']),
+  /** 触发来源（划词翻译）：`right_menu` = 浏览器右键菜单。 */
+  trigger: z.string().optional(),
   /** 目标标签页；省略时用当前活动标签页。 */
   tabId: z.number().optional(),
+})
+
+/**
+ * 内容脚本同步「当前选区文本」给后台，用于右键菜单标题动态翻转
+ * （原版 `content_main.js` `yp`: `selectionchange` → `Qb({text})` →
+ * `background.js` `Jm({text})` + `browser.translateText`）。
+ */
+export const contextMenuSelectionPayloadSchema = z.object({
+  text: z.string(),
 })
 
 /** 切换显示模式。 */
@@ -380,6 +391,10 @@ export const messageSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('status:query'), payload: statusQueryPayloadSchema }),
   z.object({ type: z.literal('status:changed'), payload: pageStatusSchema }),
+  z.object({
+    type: z.literal('context-menu:selection'),
+    payload: contextMenuSelectionPayloadSchema,
+  }),
   z.object({ type: z.literal('config:get'), payload: configGetPayloadSchema }),
   z.object({ type: z.literal('config:set'), payload: configSetPayloadSchema }),
   z.object({ type: z.literal('config:reset'), payload: configResetPayloadSchema }),

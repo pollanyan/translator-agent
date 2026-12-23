@@ -1,6 +1,6 @@
 # UI 覆盖测试差距清单（2026-11-18 · 原版逐界面截图比对）
 
-> 按用户强制规约（CLAUDE.md 顶部）：完整复刻原版 v1.34.4 UI，除非规格另有说明/明确删除。
+> 按用户强制规约（`CLAUDE.md` 硬规则）：完整复刻现行原版 UI，除非规格另有说明/明确删除。
 > 本文件是**覆盖测试产物**：把原插件与本项目每个界面都点开截图、逐张肉眼比对后的差距登记。
 > 原插件 MV3 可直接加载（`/Users/yanbl/translator-agent-original-plugin`）。
 > 截图：原版 `/tmp/orig-shots/*` + `/tmp/orig-popup.png`；本项目 `/tmp/ours-shots2/*` + `/tmp/ours-popup.png`。

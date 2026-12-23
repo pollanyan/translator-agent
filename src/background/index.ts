@@ -99,6 +99,11 @@ interface TranslationSession {
 
 const sessions = new Map<number, TranslationSession>()
 
+/** 右键菜单当前选区文本（原版 `Qm`：空串 = 无选区，菜单显示页面翻译标题）。 */
+let contextMenuSelectionText = ''
+/** 原版 `Bce`：500ms 内相同点击去重（键含 menuItemId/srcUrl/selectionText/editable/tabId）。 */
+let lastContextMenuClick: { key: string; time: number } | null = null
+
 /**
  * 把 AI 上下文追加到系统提示词末尾。
  *
@@ -209,8 +214,35 @@ async function detectLanguageWithCld(text: string): Promise<string> {
  */
 async function pingContent(tabId: number): Promise<boolean> {
   try {
-    await chrome.tabs.sendMessage(tabId, { type: 'content:ping', payload: {} })
-    return true
+    const response = (await chrome.tabs.sendMessage(tabId, {
+      type: 'content:ping',
+      payload: {},
+    })) as { ok?: boolean; stale?: boolean } | undefined
+    // 2026-12-22：新协议同步回复 `{ok:true}`；旧版 content 不回复（undefined）
+    // 或回复 stale ⇒ 视为不可用，走注入接管 / 刷新提示。
+    return response?.ok === true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 探测页面里是否残留**旧版** content script（有 loaded 标记但没有清理函数）。
+ * 旧版脚本的 DOM 监听无法被新副本拆除，继续注入会留下重复监听与
+ * `Extension context invalidated` 噪音 ⇒ 交给上层提示用户刷新页面。
+ */
+async function hasLegacyContentScript(tabId: number): Promise<boolean> {
+  try {
+    const results = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => {
+        const g = globalThis as Record<string, unknown>
+        return (
+          g.__imtAgentContentLoaded === true && typeof g.__imtAgentContentCleanup !== 'function'
+        )
+      },
+    })
+    return Array.isArray(results) && results.some((item) => item?.result === true)
   } catch {
     return false
   }
@@ -239,6 +271,8 @@ async function ensureContentScript(tabId: number, tabUrl?: string): Promise<bool
   const task = (async (): Promise<boolean> => {
     // chrome:// / edge:// / 扩展页 / PDF 查看器等本来就不允许注入 ⇒ 不白试。
     if (tabUrl !== undefined && !/^(https?|file):/i.test(tabUrl)) return false
+    // 旧版 content script 无法清理自己的 DOM 监听 ⇒ 不注入，让 popup 提示刷新。
+    if (await hasLegacyContentScript(tabId)) return false
     try {
       await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] })
     } catch {
@@ -361,11 +395,18 @@ async function handleMessage(
       const { settings } = await store.getSettings()
       const target = message.payload.to ?? settings.targetLanguage
       const source = message.payload.from ?? settings.sourceLanguage
-      // 命令/popup 指定范围时写回设置，保证「写回设置 + 透传」两条路径一致
+      // ⚠️ 2026-12-21（F-370）：`area` **只**作为本次请求的页面级范围覆盖透传给
+      // content（`translate:start` → `state.pageTranslationAreaOverride`），**不写回
+      // 用户配置**。原版 popup 主按钮只发 `toggleTranslatePage`（popup.js:106154 /
+      // 107825），content `W$e`（content_main/Cs.js:66-88）按当前配置开翻；
+      // 整页开关才通过 `setSettings({translationArea})`（popup.js:102560-102590）
+      // 持久化，再由 `translateTheWholePage` / `translateTheMainPage`
+      // （content_main/entry.js:6768-6885）只改页内上下文。
+      // 此前这里把 popup 主按钮带上的 `area: "body"` 持久化进配置 ⇒ 默认的
+      // `translationArea: "main"` 被永久覆盖 ⇒ `applyInitialGlobalAttributes`
+      // 不再给 header/nav 打 `default-translate="no"`，OpenAI 顶栏菜单被双语
+      // 撑爆/隐藏（openai.com/business/learn/ 实测）。
       const area = message.payload.area
-      if (area && area !== settings.translationArea) {
-        await store.setSettings({ translationArea: area })
-      }
 
       // 取消同标签页的在途翻译（DESIGN §2.4）
       sessions.get(tabId)?.controller.abort('restarted')
@@ -471,7 +512,10 @@ async function handleMessage(
       try {
         await chrome.tabs.sendMessage(tabId, {
           type: 'interactive:action',
-          payload: { action: message.payload.action },
+          payload: {
+            action: message.payload.action,
+            ...(message.payload.trigger ? { trigger: message.payload.trigger } : {}),
+          },
         })
         return ok({ action: message.payload.action })
       } catch {
@@ -570,6 +614,14 @@ async function handleMessage(
             })),
         contentReady,
       })
+    }
+
+    case 'context-menu:selection': {
+      // 原版 `processContextMenuSelection`：`selectionchange` ⇒
+      // `De("background",{method:"updateToggleTranslateContextMenu",data:{text}})`。
+      // 后台把选区文本记进 `Qm` 并即时刷新菜单标题（`browser.translateText`）。
+      await updateContextMenuSelection(message.payload.text, sender.tab?.id)
+      return ok(null)
     }
 
     case 'badge:set': {
@@ -1694,7 +1746,9 @@ async function handleMessage(
           // ⚠️ **必须记日志**：整批失败时这一批的段落**一个都不会被翻译**
           // （占位空串 = 未翻译），页面上表现为「整段漏译」，
           // 而页面侧（content script）看不到任何错误 ⇒ 极难定位。
-          console.error(
+          // 2026-12-22：上游/网络失败属预期错误（页面已有内联错误与重试），
+          // 用 warn 记录，避免把每次失败都堆进扩展「错误」页。
+          console.warn(
             '[background] 翻译批次失败：',
             error instanceof Error ? error.message : String(error),
             '段数：',
@@ -1707,12 +1761,7 @@ async function handleMessage(
           ).errors
           if (details?.length) {
             for (const item of details) {
-              console.error(
-                '[background]   引擎失败详情：',
-                item.serviceId,
-                item.code,
-                item.message,
-              )
+              console.warn('[background]   引擎失败详情：', item.serviceId, item.code, item.message)
             }
           }
           // 单批失败不影响其它批：占位空串保持下标对齐（内容脚本按空串计错）
@@ -2059,6 +2108,84 @@ function menuTitleRestore(): string {
 }
 
 /**
+ * 有选区时的标题：原版 `J("browser.translateText",{text:t})`（无快捷键后缀）。
+ * zh-CN：`翻译文本："..."`；en：`Translate "..."`。
+ */
+function menuTitleTranslateText(text: string): string {
+  return swText('ui_a7382f96', `翻译文本："${text}"`, text)
+}
+
+/** 更新页面右键菜单项（原版 `y4("toggleTranslatePage", {title, visible})`）。 */
+function updateToggleMenu(properties: { title?: string; visible?: boolean }): Promise<void> {
+  try {
+    return Promise.resolve(chrome.contextMenus?.update(MENU_TOGGLE_ID, properties)).then(
+      () => undefined,
+      () => undefined,
+    )
+  } catch {
+    return Promise.resolve()
+  }
+}
+
+/**
+ * 原版 `Jm({targetLanguage, text, tabId})`：
+ * - 有选区文本 ⇒ 记进 `Qm`，标题换成 `browser.translateText`；
+ * - 无选区文本 ⇒ 清空 `Qm`，按标签页翻译状态恢复「翻译当前网页 / 显示原文」；
+ * - 每次都把 `visible` 同步为配置的 `isShowContextMenu`。
+ */
+async function updateContextMenuSelection(text: string, tabId?: number): Promise<void> {
+  let settings: Record<string, unknown> | undefined
+  let targetLanguage: string | undefined
+  try {
+    const loaded = await store.getSettings()
+    settings = loaded.settings as unknown as Record<string, unknown>
+    targetLanguage = loaded.settings.targetLanguage
+  } catch {
+    // 配置读取失败：仍按现有状态更新标题
+  }
+  let title: string
+  if (text) {
+    contextMenuSelectionText = text
+    title = menuTitleTranslateText(text)
+  } else {
+    contextMenuSelectionText = ''
+    const status = tabId !== undefined ? sessions.get(tabId)?.status : undefined
+    title =
+      status?.translated || status?.running
+        ? menuTitleRestore()
+        : menuTitleTranslate(targetLanguage)
+  }
+  await updateToggleMenu({
+    title,
+    // 原版 `Jm` 总是把 `visible` 同步为 `n.isShowContextMenu`（出厂 true）。
+    visible: settings?.isShowContextMenu !== false,
+  })
+}
+
+/** 原版 `Bce(e,t)`：相同右键菜单点击 500ms 内只执行一次。 */
+function shouldIgnoreContextMenuClick(
+  info: {
+    menuItemId: string | number
+    srcUrl?: string
+    selectionText?: string
+    editable?: boolean
+  },
+  tabId?: number,
+): boolean {
+  const key = [
+    String(info.menuItemId),
+    info.srcUrl ?? '',
+    info.selectionText ?? '',
+    info.editable ? 'editable' : '',
+    tabId ?? '',
+  ].join('|')
+  const now = Date.now()
+  if (lastContextMenuClick?.key === key && now - lastContextMenuClick.time < 500) return true
+  lastContextMenuClick = { key, time: now }
+  return false
+}
+
+/**
  * 给某个标签页换图标（原版 `fK(tabId, text)` @`background.js`）。
  *
  * 原版行为：`text` 非空 ⇒ `action.setIcon({tabId, path:"badge-icons/*"})`，
@@ -2096,6 +2223,11 @@ async function setTabBadge(tabId: number, text: string): Promise<void> {
 
 /** 按当前标签页状态翻转菜单标题（菜单是全局的，跟随最近一次状态上报）。 */
 function updateMenuTitle(tabId: number): void {
+  // 有选区时原版 Jm 只在选区变化 / 切标签页时刷新；页面状态上报不能覆盖选区标题。
+  if (contextMenuSelectionText) {
+    void updateToggleMenu({ title: menuTitleTranslateText(contextMenuSelectionText) })
+    return
+  }
   const status = sessions.get(tabId)?.status
   const title = status?.translated || status?.running ? menuTitleRestore() : menuTitleTranslate()
   // ⚠️ 同 `applyMenuVisibility`：测试桩返回 `undefined` ⇒ 用 `Promise.resolve` 包一层。
@@ -2140,17 +2272,33 @@ chrome.contextMenus?.removeAll(() => {
 
 chrome.contextMenus?.onClicked.addListener((info) => {
   void (async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+    if (shouldIgnoreContextMenuClick(info, tab?.id)) return
     if (String(info.menuItemId) === MENU_OPEN_OPTIONS_ID) {
       // 原版 `onclick()`：`e.menuItemId === v0` ⇒ `Q.runtime.openOptionsPage()`
       // （background/entry.js:7606-7608）。
       await chrome.runtime.openOptionsPage()
       return
     }
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
     if (!tab?.id) return
     const sender = { tab } as chrome.runtime.MessageSender
 
     if (String(info.menuItemId) !== MENU_TOGGLE_ID) return
+
+    // 原版 `J5(e,t)`：
+    // ① 输入框选区 ⇒ `inputSelectedTextTranslate`（SPEC §3.2 排除，不执行）；
+    // ② 普通选区 + `Qm` 有值 ⇒ `selectionTranslate`（trigger=right_menu）。
+    if (info.selectionText && info.editable) return
+    if (info.selectionText && contextMenuSelectionText) {
+      await handleMessage(
+        {
+          type: 'interactive:action',
+          payload: { action: 'selection-translate', trigger: 'right_menu', tabId: tab.id },
+        },
+        sender,
+      )
+      return
+    }
 
     const status = sessions.get(tab.id)?.status
     if (status?.translated || status?.running) {
@@ -2162,5 +2310,15 @@ chrome.contextMenus?.onClicked.addListener((info) => {
     await handleMessage({ type: 'translate:page', payload: { tabId: tab.id } }, sender)
   })()
 })
+
+// 原版 `DB()`：`tabs.onActivated.addListener(e => { Jm({}) ... })` ——
+// 切标签页会清空选区态并重算页面翻译标题。
+try {
+  chrome.tabs?.onActivated?.addListener?.((activeInfo: { tabId: number }) => {
+    void updateContextMenuSelection('', activeInfo.tabId)
+  })
+} catch {
+  // 测试桩 / 旧浏览器无 event 时忽略
+}
 
 console.log('[background] 服务已启动')

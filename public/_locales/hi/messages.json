@@ -2016,6 +2016,10 @@
     "message": "Pin the wording of proper nouns and common terms so your whole text stays consistent. Works with AI translation services only; glossaries do not apply to Google, Microsoft and other machine translation services. Turn off glossaries you do not need when naturalness matters more.",
     "description": "固定专有名词和常用词的译法，让全文用词保持一致。仅在 AI 翻译服务中生效，术语库不适用于 Google、Microsoft 等机器翻译服务。译文自然度优先时，可暂时关闭不需要的术语库。"
   },
+  "ui_a7382f96": {
+    "message": "Translate \"{1}\"",
+    "description": "翻译文本：\"$1\""
+  },
   "ui_a7ac0a03": {
     "message": "Glossary conflict records",
     "description": "术语库冲突记录"
@@ -2895,5 +2899,13 @@
   "ui_fb6b81db": {
     "message": "{site} Premium Translation",
     "description": "{site} 精翻"
+  },
+  "ui_dcb98b27": {
+    "message": "Plugin context is not working please refresh the page and try again!",
+    "description": "插件上下文失效请刷新页面重试"
+  },
+  "ui_5a5a7a89": {
+    "message": "refresh page",
+    "description": "刷新页面"
   }
 }

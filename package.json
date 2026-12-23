@@ -1,6 +1,6 @@
 {
   "name": "translator-agent",
-  "version": "0.0.486",
+  "version": "0.0.497",
   "type": "module",
   "description": "开源的双语沉浸式网页翻译扩展，支持 Chromium / Edge（Manifest V3），无需 API Key 即可使用。",
   "license": "MIT",
@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "typecheck:worker": "tsc --noEmit -p tsconfig.worker.json",
     "test": "node --test \"tests/*.test.ts\" \"tests/!(align)/**/*.test.ts\"",
-    "test:align": "node --test \"tests/align/*.test.ts\"",
+    "test:align": "npm run sync:align && node --test \"tests/align/*.test.ts\"",
+    "sync:align": "node scripts/sync-original-baseline.mjs --align-only",
     "coverage": "node --test --experimental-test-coverage --test-coverage-exclude='tests/**' --test-coverage-exclude='tools/**' --test-coverage-exclude='scripts/**' \"tests/*.test.ts\" \"tests/!(align)/**/*.test.ts\"",
     "coverage:src": "node --test --experimental-test-coverage --test-coverage-include='src/**/*.ts' --test-coverage-exclude='tests/**' --test-coverage-exclude='tools/**' --test-coverage-exclude='scripts/**' \"tests/*.test.ts\" \"tests/!(align)/**/*.test.ts\"",
     "lint": "eslint .",

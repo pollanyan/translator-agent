@@ -135,7 +135,7 @@
 | — | ⚠️ 阶段 1 模块**尚未接入运行时**，不得记为「缺口已修」；接线在阶段 3 | ✅ 阶段 3 已接入 |
 | 2 | 给 `scanParagraphs()` 增加 `shouldParseParagraph` 回调（按 `commonAncestorContainer` 判定），形成 `Y9` 等价执行体 | ✅ 已完成：`common-ancestor.ts`（`GC()` 逐字复刻）+ `scanner.ts` 只读字段 + 门禁回调，单测 24/24 |
 | 3 | `setupDynamicRescan()` 的 observer 回调换成队列 `g()` 的 record→root，接线 `paragraphStableWindow` | ✅ 已完成：`dynamic-rescan.ts` 装配 + `index.ts` 接线；真浏览器 E2E 3/3（动态补翻 / 不多译 / 自译文忽略） |
-| 4 | 全量验证 + 32/32 快照比对 + 新增动态页差分场景 | ✅ **已完成**（原写「🔄 进行中」已过时，§11 标题早已写「已完成」）：动态页差分 E2E **6/6**（`dynamic-rescan` 3 + `dynamic-diff` 3）、**P2 真实回归已修复并重采回到基线**（见 §12）。⚠️ §10.3 里的门禁数字（1363/1363、E2E 29/29、UI 16/16）是**当时**的口径，当前口径见 `CLAUDE.md` 顶部状态块 |
+| 4 | 全量验证 + 32/32 快照比对 + 新增动态页差分场景 | ✅ **已完成**（原写「🔄 进行中」已过时，§11 标题早已写「已完成」）：动态页差分 E2E **6/6**（`dynamic-rescan` 3 + `dynamic-diff` 3）、**P2 真实回归已修复并重采回到基线**（见 §12）。⚠️ §10.3 里的门禁数字（1363/1363、E2E 29/29、UI 16/16）是**当时**的口径，当前口径见 `package.json` 与 `docs/process/HANDOFF.md` 顶部 |
 
 ✅ **阶段 3 完成后 `paragraphStableWindow` 已真正接线**：`dynamic-rescan.ts`
 的 `x()` 等价体按 `decideParagraphParsing(statsOf(container), …)` 判定，

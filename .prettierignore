@@ -27,8 +27,7 @@ src/shared/languages-data.ts
 # 扩展运行时数据：站点规则（随仓库分发，勿手改）
 data/site-rules.json
 
-# 原版对齐基线数据：仅对齐检查使用，由 scripts/sync-original-baseline.mjs 同步（勿手改）
-data/align/
+# 原版对齐快照动态生成于 .cache/align/（.cache/ 已整体忽略，不入库，勿手改）
 
 # 原版 i18n、二进制资源与会话记忆
 public/_locales/

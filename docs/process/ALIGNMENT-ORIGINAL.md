@@ -6026,7 +6026,8 @@ loading 插在容器外 ⇒ 该 mutation 的 `target` 落在容器外 ⇒
   - `insertAtAnchor(container, anchor, nodes, { checkDuplicate })` —— 复刻原版 `zp()`
     的 `o=true` 分支（三处重复 wrapper 探针：`du(sibling,-1)` /
     `du(firstChild,1)` / `du(n.lastChild,-1)`），命中即
-    `console.warn('[imt-insert-skip] duplicate wrapper detected', …)` 并**不插入**；
+    `console.warn('[imt-insert-skip] duplicate wrapper detected', …)` 并**不插入**
+    （现状 v0.0.497 起改为 `console.debug`，见 F-378）；
   - `du()` 等价物 `meaningfulSibling()`：**起点含自身**、文本节点需 `trim()` 非空、
     元素节点直接命中、`-1`=previousSibling / `1`=nextSibling。
 - `src/content/mutation-filter.ts` 新增 `isSelfUpdateMutation(mutation, isOwnNode)`
@@ -24271,16 +24272,13 @@ await targetPageId(browser)        // 默认参数是 'article.html'
 
 #### ② 测试隔离：前序用例持久化 `translationArea` / `translationMode`
 
-`translate:page` 带 `area: 'body'` 会**持久化**进配置
-（`background/index.ts:249-250`）：
+> ⚠️ **2026-12-21 订正（v0.0.489 · F-370）**：以下「`translate:page` 的 `area` 持久化是原版正确行为」
+> 的说法**失实**。原版 popup 主按钮只发 `toggleTranslatePage`（`popup.js:106154` / `:107826`），
+> 从不改 `translationArea`；只有 More 抽屉的「强制翻译所有内容」开关才写配置
+> （`popup.js:102560-102596`）。`translate:page` 的 `area` 只是本次请求的页面级覆盖
+> （F-370 已删除 `translate:page` 里的持久化）。此处保留原文仅作历史记录。
 
-```ts
-if (area && area !== settings.translationArea) {
-  await store.setSettings({ translationArea: area })
-}
-```
-
-这是原版的**正确行为**（用户手动选整页口径会被记住），但它污染后续用例：
+`translate:page` 带 `area: 'body'` 当时会**持久化**进配置（该错误行为已于 v0.0.489 F-370 删除）：
 `threshold.html` 只有 `<main>`，`body` 口径下段落全被过滤 ⇒ 实测 8 段全 `false`。
 同理前一条用例把 `translationMode` 置成 `translation`（仅译文）。
 
@@ -29236,6 +29234,9 @@ loading 元素摘掉，页面上留下的是**译文 wrapper** —— 它同样�
 
 ### 10.4 附带修：告警载荷字段名对齐原版
 
+> **现状（v0.0.497 起，F-378）**：诊断改走 `console.debug` 且把 JSON 载荷格式化进消息，
+> 不再进入 `chrome://extensions/?errors=`；下面记录的字段名不变。
+
 ⚠️ 用户截图里的 `[object Object]` 是**载荷字段名对不上**导致的：
 我方给的是 `{anchor, probeDirection}`，原版是
 `{translationPosition, sibling| firstChild| lastChild, meaningfulSibling}`
@@ -29388,7 +29389,7 @@ if (rm(!1), !document.body) return;
 
 ### 13.3 修法
 
-`src/background/index.ts:445-472`：`status:changed` 先判 `sender.frameId`，
+`src/background/index.ts:596-613`：`status:changed` 先判 `sender.frameId`，
 非顶层（`frameId !== 0`）直接返回 `ok(null)`，不写 session。
 `frameId` 缺省（单测的 `SENDER` 桩 / 旧客户端）按顶层处理。
 
@@ -29464,6 +29465,496 @@ if (rm(!1), !document.body) return;
     workbuddy 页翻译前「翻译当前网页 (⌥+⇧+T)」、翻译后
     「**显示原文 (⌥+⇧+T)**」。
 - 门禁：`npm run check` 13/13；单测 **2967/2967**。
+
+## F-370 · popup 主按钮把 `translationArea` 持久化成 `body` ⇒ OpenAI 顶栏菜单被翻译/折叠（v0.0.489 · 2026-12-21）
+
+### 370.1 现象
+
+用户报告（2026-12-21，再次出现）：打开 `https://openai.com/business/learn/`，
+点 popup「翻译」（双语对照，出厂默认配置）后，**页面顶端菜单条（Why OpenAI /
+Products / Solutions / Resources / Customers / Pricing）被翻译并挤没/隐藏**，
+导航菜单不再可用。
+
+### 370.2 根因（我方实现缺陷，非原版行为）
+
+两处叠加：
+
+1. `src/ui/popup/index.ts` 主按钮的 `startTranslation({ area: 'body', ... })`
+   把**翻译范围**硬编码成 `body`（整页口径）；原版主按钮**不带范围**；
+2. `src/background/index.ts` 的 `translate:page` 分支在
+   `area && area !== settings.translationArea` 时执行
+   `await store.setSettings({ translationArea: area })` ⇒ 点一次「翻译」
+   就把用户配置从默认 `translationArea: "main"` **永久改写**成 `"body"`。
+
+`body` 口径下 content 不再执行 main-only 的 `applyInitialGlobalAttributes`
+（`src/content/index.ts:2746` 附近）⇒ `header` / `nav` 失去
+`default-translate="no"`，被普通主扫描当正文双语翻译（1440 宽下 header 内插入
+8 个译文 wrapper；1280 宽下 nav 被折叠 `display:none`、宽高 0）⇒ 顶栏菜单消失。
+再次打开 popup 或任何页面沿用被污染的配置，问题持续。
+
+### 370.3 原版 v1.36.5 证据（完整调用链）
+
+- popup 主按钮两处实现（`popup/popup.js:106154` `gfe` / `:107826` `Dfe`）：
+  `onClick: () => actionsRef.current?.sendMessageToContent("toggleTranslatePage")`
+  —— **不带任何范围参数，也不调用 `setSettings`**。
+- `sendMessageToContent`（`popup/popup.js:109251-109281`）发
+  `{type:"content", topFrame:true}` 的 `toggleTranslatePage`，不等结果，100ms 后关 popup。
+- background 转发 `toggleTranslatePage` 给内容脚本
+  （`background-entry-auto/entry.js:11744-11752`）。
+- 内容脚本 `W$e`（`content_main/Cs.js:66-88`）：100ms 防抖（`G$e`），
+  按 `currentPageStatus || jt()` 判断：`Original` ⇒ `aa(t, rest)` 按**当前配置**
+  开翻；其余（已翻译）⇒ 还原。全程不写 `translationArea`。
+- 只有 popup More 抽屉的「强制翻译所有内容」开关（`popup/popup.js:102560-102596`）才
+  `setSettings(Oe => ({...Oe, translationArea: ae ? "body" : "main"}))` 持久化，
+  再发 `translateTheWholePage` / `translateTheMainPage`；对应内容侧
+  `X$e` / `nse`（`content_main/entry.js:6768-6885`）只改**页面级**上下文，不写用户配置。
+- 出厂配置 `default_config.json` 无 `translationArea` 字段 ⇒ 运行时默认
+  `"main"`（`src/shared/schema/user-settings.ts`），因此原版点主按钮始终走 `main` 口径，
+  header/nav 保留 `default-translate="no"`，顶栏菜单不被翻译。
+
+### 370.4 修复
+
+- `src/ui/popup/index.ts` 主按钮：`startTranslation({ label: ... })`，**去掉 `area: 'body'`**
+  （还原原版 `toggleTranslatePage` 语义；弹窗按 `status:query` 决定走翻译还是
+  `restoreOriginal()`，与原版 toggle 等价）。
+- `src/background/index.ts` `translate:page`：**删除持久化 `area` 的
+  `store.setSettings({ translationArea: area })`**；`area` 仅作为本次请求的页面级
+  覆盖透传进 `translate:start` → content `state.pageTranslationAreaOverride`。
+  `translationArea` 的持久化只由 `config:set` 负责（popup More 抽屉开关 / options 设置）。
+- `src/shared/protocol/index.ts`：`translate:page` 的 `area` 字段注释同步为
+  「本次请求的页面级覆盖，不写回用户配置」。
+- 订正失实声明：`tests/e2e/translate.test.ts`（旧注释称 `area` 持久化是原版正确行为）、
+  本文件 F-323 §②（同此错误声明，保留原文并标注订正）、`DESIGN.md` §11.2 / §12.4.0j。
+
+### 370.5 验证
+
+- 单测：
+  - `tests/entry/popup-entry.test.ts`：主按钮 `translate:page` 断言 `payload.area === undefined`；
+  - `tests/entry/popup-resolve-tab.test.ts`：主按钮 `translate:page` 不带 `area`；
+  - `tests/entry/background-entry.test.ts`：`translate:page` 带 `area: 'body'` 只透传，
+    `config:get translationArea` 仍为 `main`（不被改写）。
+- 真机 Edge（加载 `dist/`，`openai.com/business/learn/`，en-US）：
+  - 1440×900 与 1280×900 点击 popup 主按钮（真实鼠标坐标）⇒ 正文产出 45 处译文，
+    `header` / `nav` 均带 `default-translate="no"`、header 内译文 wrapper 0、
+    `headerText` 与翻译前逐字一致、`navRect` 保持 `{x:177,y:0,w:546,h:64}`、
+    `navDisplay: "block"`；storage 未被写入 `immersiveTranslateConfig`
+    （改写前旧版为 `area:"body"`）。
+  - 往返：翻译 → 「显示原文」还原（`mainWrappers: 0` / `imt-state: null`）→
+    再次翻译（45 处译文、顶栏仍完好）；截图 `/tmp/openai-roundtrip-*.png` 人工比对。
+- 真实浏览器 E2E（固化用户用例）：
+  `tests/e2e/real-site-user-flow.test.ts` 新增
+  「openai.com/business/learn/：双语对照翻译后顶部菜单栏保持完整可见（真实 action popup）」
+  —— 复位默认 `translationArea: main` + `dual`、真实 action popup 点击主按钮、
+  断言 `header/nav` `default-translate="no"`、header 译文 wrapper 0、`headerText` 不变、
+  6 个菜单项位置/宽度与翻译前完全一致、且 `config:get translationArea` 仍为 `main`。
+  实测通过。
+
+## F-378 · duplicate wrapper 重复检测不再进入扩展错误页 + 无 document 收尾守卫（v0.0.497 · 2026-12-23）
+
+### 378.1 现象与根因
+
+用户截图里 `chrome://extensions/?errors=` 仍出现
+`[imt-insert-skip] duplicate wrapper detected [object Object]`（扩展错误页把对象载荷
+`String()` 拼进标题）。F-365 已把载荷字段改成原版同名并把对象格式化成 JSON，但
+`insertAtAnchor()` 仍调用 `console.warn(...)` —— Chrome 扩展错误页只收集
+`console.warn` / `console.error`，因此这条纯诊断信息仍会被展示成「错误」。
+原版 `content_main.js` `zp()` 的 `o=true` 分支确实使用
+`console.warn("[imt-insert-skip] duplicate wrapper detected")`，但它不是用户可见故障，
+保留在 DevTools 即可。
+
+### 378.2 修法
+
+- `src/content/dom-insert.ts:284`：改为
+  `console.debug(`[imt-insert-skip] duplicate wrapper detected ${JSON.stringify(payload)}`)`
+  —— 单个字符串实参，保留 F-365 的可读载荷字段；`console.debug` 不进扩展错误页
+  （相对原版的**有意差异**，理由如上）。
+- `src/content/loading.ts:206-208`：重复检测命中时也 `servedParagraphs.add(id)`，
+  避免后续批次 / 轮次再次探测并重复输出诊断。
+- 顺带修 F-377 异步收尾健壮性：
+  - `src/content/extension-context.ts:46`：`handleExtensionContextInvalidated(doc?)`
+    不再在默认参数位置直接求值 `document`；无 `document` 时只执行清理回调、不弹窗；
+  - `src/content/index.ts:238-295`：`teardownContentInstance()` 在 `document` 不存在时
+    跳过依赖 DOM 的清理（只移除消息监听并清标记），避免 entry 单测中 init 延时收尾
+    触发 `ReferenceError: document is not defined`（unhandledRejection / uncaughtException）。
+
+### 378.3 验证
+
+- 单测：`tests/content/loading.test.ts` 新增
+  `F-378：重复检测只走 console.debug，不调用 console.warn（不进入扩展错误页）`；
+  `tests/content/extension-context.test.ts` 新增无 `document` 收尾用例；
+  `npm test` **3267/3267** 通过。
+- 变异测试：把 `dom-insert.ts` 改回 `console.warn` ⇒ F-378 用例必红；恢复
+  `console.debug` ⇒ 转绿。
+- 真机 Edge headless（加载 `dist/`，`https://openai.com/business/learn/`，真实 action popup）：
+  翻译后正常渲染译文，控制台 0 条 `imt-insert-skip`、0 条扩展 warning。
+- 版本四处一致为 `0.0.497`。
+
+---
+
+## F-377 · 扩展上下文失效处理 + content 自愈（v0.0.496 · 2026-12-23）
+
+### 377.1 现象与根因
+
+用户反馈：Wikipedia 网页翻译后控制台出现两条错误——
+`[content] 消息发送失败 Error: Extension context invalidated.`
+与 `[background] 翻译批次失败：所有翻译引擎均失败（尝试 1 个）:
+openai(httpError: cache-only admission rejected a cold, unavailable, or overloaded
+request (request id: …)) 段数: 1 首段: "Wikipedia - Wikipedia"`。
+
+- 扩展 reload / 更新后，旧页面里的 content script 仍存活，但 `chrome.runtime`
+  已失效；旧 `selectionDeps.send` 在 catch 中直接
+  `console.error('[content] 消息发送失败', error)`，既没有提示用户也没有卸载旧监听。
+- 旧 content 实例还占着 `__imtAgentContentLoaded` 标记，新副本看到标记就直接跳过
+  ⇒ 页面永远没有可用监听器。
+- OpenAI `cache-only admission rejected…` 是外部服务 / 网关返回，不是本扩展生成的
+  错误文案；批次全失败日志此前用 `console.error`，扩大了报错面。
+
+### 377.2 原版取证（v1.36.5）
+
+- `popup.js:4442 handleContextInvalidatedError`：标题为空、正文
+  `插件上下文失效请刷新页面重试`、主按钮 `刷新页面`，走统一错误弹窗。
+- 内容侧复用同一错误弹窗结构与文案（§12 错误弹窗 / `error-modal.ts`）。
+
+### 377.3 实现
+
+- 新增 `src/content/extension-context.ts`：
+  `isExtensionContextInvalidatedError()`、`isExtensionContextAlive()`、
+  `setExtensionContextInvalidatedCleanup()`、`handleExtensionContextInvalidated()`
+  （幂等：先卸载旧监听，再弹「刷新页面」错误弹窗）。
+- `src/content/index.ts`：
+  - 实例接管：`__imtAgentContentCleanup` 暴露 `teardownContentInstance()`，
+    新实例先调用旧清理函数，再设置 loaded / cleanup 标记；
+  - `teardownContentInstance()` 幂等卸载消息监听、划词 / 鼠标悬停 / 触屏快捷键、
+    选区同步、配置同步、页面翻译与预热；新实例启动时 `closeErrorModal()` 移除旧失效提示；
+  - `content:ping` 同步回复 `{ok:true,runtimeId}`；上下文失效回
+    `{ok:false,stale:true}` 并触发失效处理；
+  - `selectionDeps.send` 及其他后台通信 catch 命中失效异常 / `!isExtensionContextAlive()`
+    时走 `handleExtensionContextInvalidated()`，返回 `context_invalidated`，不再
+    `console.error`；普通通道失败降级为 `console.warn`。
+- `src/background/index.ts`：
+  - `pingContent()` 只在 `response?.ok === true` 时视为可用；
+  - `hasLegacyContentScript()` 探测「有 loaded 标记但无 cleanup 函数」的旧版残留，
+    有则放弃注入，让 popup 提示刷新；
+  - `ensureContentScript()` 统一探活 → 注入 `content.js` → 3 × 100ms 重试，
+    供 `translate:page` / `status:query` 等复用；
+  - 批量翻译全失败日志 `console.error` → `console.warn`（保留 `[background]` 前缀与详情）。
+- `src/shared/protocol/index.ts` 等同步协议类型 / 测试桩。
+
+### 377.4 验证
+
+- 单测：新增 `tests/content/extension-context.test.ts`、
+  `tests/entry/content-context-invalidated.test.ts`；适配 `tests/entry/mock-env.ts`、
+  `tests/entry/background-content-selfheal.test.ts`、`tests/entry/background-entry-branches.test.ts`、
+  `tests/entry/background-status-live.test.ts`；相关用例全部通过。
+- 真浏览器 E2E（固化用户用例）：`tests/e2e/context-invalidated.test.ts`——
+  reload 后旧页面划词 ⇒ 必须弹出「插件上下文失效请刷新页面重试 / 刷新页面」，
+  控制台不得出现 `[content] 消息发送失败` / `Extension context invalidated`；
+  新 background 注入新 content 接管旧页面 ⇒ 旧提示被移除、整页翻译渲染译文。
+- 变异测试（同一 `dist/` 构建）：把 `selectionDeps.send` 失效分支改坏并恢复
+  `console.error` ⇒ ① 红（未弹刷新提示）；恢复并重建 ⇒ ① 绿。
+- `npm run check` 9 步全绿；版本 **0.0.496**。
+
+---
+
+## F-376 · 右键菜单选区同步补完 + CLAUDE.md 治理（v0.0.495 · 2026-12-22）
+
+### 376.1 现象与根因
+
+用户反馈：原插件选中文字后右键菜单出现 `翻译文本："…"`，新插件右键菜单只有页面翻译项。
+工作树里已有半成品（`selectionchange → context-menu:selection` 上报、后台改菜单标题、
+`right_menu` 旁路划词、500ms 点击去重），但三项单测失败：选区同步挂在
+`mountInteractiveTranslation()` 中（翻译/交互时才注册），而原版 `yp` 在页面 DOM
+初始化期注册；`right_menu` 触发时划词 deps 也可能尚未挂载。
+
+### 376.2 原版取证（v1.36.5）
+
+- `content_main.js` `yp`：`selectionchange` 读取 `globalThis.getSelection()?.toString().trim() || ''`，
+  变化时上报（`Qb({text})` → `updateToggleTranslateContextMenu`）；`contextmenu` 后 100ms 内
+  抑制选区上报（`Vae`），避免右键动作触发的选区变化覆盖标题。
+- `background.js` `Jm({targetLanguage,text,tabId})`：有 `text` → `Qm = text`，标题
+  `J("browser.translateText",{text})`（zh `翻译文本："…"`、en `Translate "…"`，无快捷键）；
+  无 `text` → 清空 `Qm`，按 `Nce(tabId)` / `T4(tabId)` 页面状态恢复
+  `browser.toggleTranslatePage` / `show-original`（含快捷键）；每次都同步
+  `visible: n.isShowContextMenu`。
+- `DB()`：`tabs.onActivated` → `Jm({})` 清空选区态并重算标题。
+- `J5(e,t)`：`editable` 选区走 `inputSelectedTextTranslate`（SPEC §3.2 排除，不执行）；
+  普通选区且 `Qm` 非空 → `selectionTranslate`（`trigger:"right_menu"`），否则派发菜单项
+  到 content 做整页翻译/还原。`Bce(e,t)` 对相同点击键 500ms 内去重。
+- `dXe(e,{text,trigger})`：取当前 `getSelection()` 构造 selection；content `runSelectionTranslation`
+  对 `trigger === "right_menu"` 放行（划词功能关闭时仍可右键翻译）。
+
+### 376.3 实现
+
+- `src/shared/protocol/index.ts`：`interactivePayloadSchema.trigger` 可选字段 +
+  新消息 `context-menu:selection`（payload `{text: string}`）。
+- `src/background/index.ts`：
+  - `contextMenuSelectionText`（`Qm`）、`lastContextMenuClick`（500ms 去重）；
+  - `menuTitleTranslateText` / `updateToggleMenu` / `updateContextMenuSelection`；
+  - `updateMenuTitle` 在选区态下只刷新选区标题，不被 `status:changed` 覆盖；
+  - `contextMenus.onClicked` 解析 `info.selectionText` / `editable`，命中选区时发送
+    `interactive:action {action:'selection-translate', trigger:'right_menu'}`；
+  - `tabs.onActivated` 清空选区态并重算标题（API 可选链兼容测试桩）。
+- `src/content/index.ts`：初始化期注册 `mountContextMenuSelectionSync()`（原版 `yp`）+
+  提前挂载 `mountSelectionTranslation(selectionDeps)`（保证划词关闭时 `right_menu`
+  也能拿到 deps）；相同选区文本不重复上报，`contextmenu` 后 100ms 内的 `selectionchange`
+  按原版 `Vae` 抑制；`interactive:action` 透传 `trigger` 到
+  `triggerSelectionTranslation('right_menu')`（已有 right_menu 放行逻辑复用）。
+- `tools/i18n-source.json` + 22 份 `_locales`：新增 `ui_a7382f96`
+  （zh `翻译文本："$1"` / en `Translate "$1"`）。
+- 单测：`tests/entry/background-entry.test.ts` 新增 4 例（标题切换、清空恢复、
+  right_menu 派发与 editable 忽略、切标签页清空），原「右键菜单单条」测试补 520ms
+  去重等待；`tests/entry/content-context-menu-selection.test.ts` 新增 3 例
+  （选区上报去重/清空、contextmenu 100ms 抑制、划词关闭时 right_menu 旁路）。
+- 文档：`docs/delivery/DESIGN.md` §16.7 改为当前选区菜单规格。
+
+### 376.4 文档治理与验证
+
+- `CLAUDE.md` 797 行 → 约 100 行：只保留命令、硬规则、架构三句、已知陷阱、按需指针和
+  交付清单；历史流水移出，当前版本看 `package.json` 与 `HANDOFF.md` 顶部；旧指针同步修正。
+- `node --test tests/entry/background-entry.test.ts tests/entry/content-context-menu-selection.test.ts
+  tests/content/selection-index.test.ts tests/content/selection-capture.test.ts` ⇒ 143/143 通过。
+- 真实浏览器 E2E：`tests/e2e/selection.test.ts` 新增 ⑦「右键选区：选区同步菜单标题，
+  right_menu 绕过关闭的划词开关」——在 service worker 中记录真实
+  `chrome.contextMenus.update` 调用，断言 `selectionchange` 后标题变为
+  `翻译文本："…"` / `Translate "…"` 且 `visible=true`；再把
+  `generalRule.selectionTranslation.enable` 设为 `false`，经真实
+  `interactive:action {trigger:'right_menu'}` 链路断言划词弹窗仍出现并展示译文。
+  变异测试（同一 `dist/` 构建）：移除 `runSelectionTranslation` 的
+  `trigger !== 'right_menu'` 放行 ⇒ ⑦ 红（无弹窗）；把内容脚本选区上报改为空串 ⇒
+  ⑦ 红（标题仍为「翻译当前网页」）；恢复并重建 ⇒ ⑦ 绿，整个文件 7/7 通过。
+- `npm run check` 9 步全绿，日常单测 **3259/3259**；文案键 **711 / 1422**；版本 **0.0.495**。
+
+---
+
+## F-375 · 下拉菜单层级遮挡 + inline 阈值校准（v0.0.494 · 2026-12-22）
+
+### 375.1 现象与根因
+
+用户反馈：① 下拉菜单弹出时浮在译文上面，没有菜单时译文在上；② 1680px 才 inline，
+且菜单项间空白很大。
+
+- 下拉面板 `#header-nav-dropdown-panel`：`position:fixed; top:64px; z-index:51`，
+  DOM 上是 `header-bar`（同为 `fixed z-51`）的兄弟节点且顺序更晚；浮层所在
+  header 内部还有 `z-10` stacking context ⇒ 面板一打开就盖住浮层底部 13px。
+  （此前只检查祖先 overflow/mask，漏了“兄弟弹出面板”这一类遮挡。）
+- inline 阈值：站点菜单项 `px-4` 左右各 16px，视觉空档约 32px。真机复测：
+  收紧到左右 6px 后，首页菜单 781→681px、learn 880→756px；1536 起两页零重叠
+  （home 余量 118px、learn 余量 16px）。另外原浮层模式 padding 让 1280 下
+  Foundation 溢出压到 `Log in 登录`，浮层模式收紧到左右 12px 后恢复完整不重叠。
+
+### 375.2 修法
+
+`src/content/chrome-guard-css.ts`：
+
+- `header div[class*="z-51"][class*="fixed"] { z-index:2147483647 }`：抬高 header-bar，
+  浮层盖过站点下拉面板；
+- inline 阈值 `105rem` → `96rem (1536px)`；inline 菜单项 padding 左右 6px；
+- 浮层模式菜单项 padding 左右 12px（1280 下 Foundation 不再压到 Log in）。
+
+### 375.3 验证
+
+- 真机 1280 截图（面板打开）：`公司` 浮层完整盖在面板之上；Foundation 与 Log in 分离。
+- 真机 1536 截图：两页 inline 紧凑展开、零重叠。
+- E2E：1280 逐项浮层 `clippingBlockers=[]`；打开面板后 `panelAbove=false /
+  tipOnTop=true`；1536 撑宽后与右侧按钮零重叠。
+- 变异测试：移除 z-index 规则 `panelAbove=true` 必红；阈值改回 105rem 宽屏断言必红。
+- 纯函数单测 5 例；真实站点用户路径 13/13；`npm run check` 9 步全绿。
+
+---
+---
+
+## F-374 · 宽屏 inline 自动撑宽 + 窄屏逐项无裁剪浮层（v0.0.493 · 2026-12-22）
+
+### 374.1 用户反馈与取证
+
+用户二次反馈：`Developers → 开发者` 仍像被裁，并提供 Claude 翻译前后截图，指出
+Claude 实际是自动撑宽，要求 OpenAI 也按撑宽处理。
+
+- 复测 `0.0.492` 在 1280：逐项 hover 两页所有菜单项，祖先链 `overflow/mask`
+  裁剪列表均为空，`Developers` 浮层完整；残留裁切优先怀疑旧扩展/旧标签页未刷新，
+  同时本轮把中间项也纳入 E2E，不再只测第一项。
+- Claude 对照：wrapper `inline/static/15px`，菜单总宽约 550px → 732px，确实随译文
+  自然撑宽；本质是 flex `0 1 auto` + 充足空间，无特殊算法。
+- OpenAI inline 可行性（真机注入实测）：
+  - 1280：首页需 781px、可用约 511px；learn 需 880px、可用约 594px；与右侧
+    搜索/登录/CTA 重叠 6–7 处（差约 290–315px）。
+  - 1440：仍重叠 2–3 处。
+  - 放开首页顶栏 `max-w-container-desktop`（1440px）后，1600px 起两页零重叠；
+    取 `1680px`（105rem）作为切换阈值，为跨平台字体渲染留余量。
+
+### 374.2 修法
+
+`src/content/chrome-guard-css.ts` 在既有 `body + dual + OpenAI` 注入内增加：
+
+- `@media (min-width: 105rem)`：放开 `header div[class*="max-w-container-desktop"]`
+  的 `max-width`；`header div:has(> nav)` 设 `flex:1 1 auto/width:auto`；
+  `header nav > ul` 设 `width:auto`；译文 wrapper 回到 `position:static`、
+  `display:inline`、`1em`、`opacity:1/visibility:visible`，退出浮层模式。
+- `<1680px` 保留 F-373 的浮层模式（已取消 nav mask 与 ul overflow 裁剪）。
+
+### 374.3 验证
+
+- 实际 `dist` Edge 1760px 截图：两页 inline 双语完整，菜单撑到 805px / 880px，
+  与右侧按钮零重叠；1280 仍为完整浮层。
+- `tests/e2e/real-site-user-flow.test.ts`：1280 逐项 hover（至少 5 项，含
+  `Developers`）`clippingBlockers=[]`；1760 断言 wrapper 回到文档流、直接可见、
+  nav 变宽、容器 `max-width:none`、与右侧交互元素零重叠。
+- 变异测试：移除宽屏容器放开规则后首页用例必红；恢复并重建后转绿。
+- 纯函数单测 5 例；真实站点用户路径 13/13；`npm run check` 9 步全绿。
+
+---
+---
+
+## F-373 · 顶栏悬浮译文被站点裁剪遮挡（v0.0.492 · 2026-12-21）
+
+### 373.1 现象
+
+F-372 上线后用户截图反馈：`Research → 研究` 的浮层只显示上半截，底部被裁；
+靠近菜单行右边缘的译文也会渐隐，属于“遮挡/裁切”回归。
+
+### 373.2 真机根因与 Claude 对照
+
+- OpenAI 两页共同裁剪链：`header nav` 带水平 `mask-image`（右侧渐变到透明），
+  顶层 `header nav > ul` 是 `overflow-x-hidden`（计算后 `overflow-y:auto`）。
+  浮层真实矩形 `y=46..77`，而 `nav/ul` 底边为 `64` ⇒ 向下超出 13px 的部分被裁；
+  水平 mask 同时把右侧菜单项/浮层渐隐。
+- 对照 `https://claude.com/app-unavailable-in-region#_`（v0.0.492 真机）：
+  - `header` fixed、高 164px；`nav` 宽 830px；右侧容器宽 1269px；
+  - 译文 wrapper `display:inline` / `position:static` / `15px`，菜单项
+    `flex:0 1 auto`，`nav` 与祖先都没有 `overflow`/`mask` 裁剪；
+  - 结论：Claude 不是特殊“动态调整宽度”算法，而是普通 inline 双语在充足
+    空间里自然撑开；OpenAI 顶栏 `nav` 仅约 526–547px 且右侧有按钮，inline
+    双语放不下，故 OpenAI 保留 hover/focus 浮层，不照搬 Claude 布局。
+
+### 373.3 修法
+
+保持 F-372 的注入边界不变（`body + dual + OpenAI + min-width:63.75rem`），
+在 `src/content/chrome-guard-css.ts` 的守卫 CSS 中增加：
+
+- `header nav { -webkit-mask-image:none; mask-image:none }`：取消水平渐隐；
+- `header nav > ul { overflow:visible }`：放开顶层菜单列表，让浮层可向下越过
+  64px 菜单行。
+
+只影响命中的口径/模式/站点/桌面断点；`main`、仅译文、其它站点、窄屏不注入。
+
+### 373.4 验证
+
+- 真机 Edge 1280×900 截图目检：两页浮层完整显示；运行时
+  `maskOnNav=none`、`overflowOnNav=visible`，两个浮层矩形均为 13px 字号且完整。
+- 用户 E2E：`tests/e2e/real-site-user-flow.test.ts` 读取浮层全部祖先的计算样式
+  与几何，断言浮层跨出菜单行边界且 `clippingBlockers=[]`；两页 `body + dual`
+  真实 action popup 通过。
+- 变异测试：移除 `header nav > ul` 释放规则后两页均变红（F-373 守卫断言），
+  恢复并重建后转绿。
+- 纯函数单测 5 例；`npm run check` 9 步全绿；真实站点用户路径 13/13。完整 E2E
+  18 套件 / 89 项末轮 88/89，唯一失败为无关的 `user-flow.test.ts` 真实 popup
+  翻译超时（定点复跑通过；F-372 时曾 89/89）。
+
+---
+---
+
+## F-372 · 顶栏译文改为悬浮显示，解决中文过小（v0.0.491 · 2026-12-21）
+
+### 372.1 现象与原版取证
+
+F-371 后用户截图反馈：`body + dual + OpenAI` 顶栏中文只有 7.15px。复核原版
+v1.36.5：默认 `main` 口径顶栏被 `default-translate="no"` 排除，没有译文 wrapper；
+原版 `inject.css` 中也没有顶栏译文小字规则（此前的 `0.9em`/`0.75em` 是错误提示样式）。
+D-184 已记录「原插件整页双语同样会撑爆顶栏」——菜单折叠是站点布局问题，中文小字
+则是 F-371 引入的我方产物，不是复刻原版带来的。
+
+### 372.2 为什么不能继续并排放大
+
+真机 Edge 1280×900 对照：`0.8em` 时 Customers/Pricing 被右侧按钮挤出；`1em` 时
+站点 `nav-desktop:mask-*` 渐变遮罩把右侧菜单淡出；译文 `display:block` 换行也
+被挤出。6 项菜单「原文 + 正常字号译文 + 完整可见」在该宽度无解，故改变呈现方式。
+
+### 372.3 修法与有意差异
+
+- 继续沿用 F-371 的条件注入边界：仅 `translationArea === 'body'`、
+  `translationMode === 'dual'`、`isOpenAiHost(hostname)`、桌面断点
+  `min-width: 63.75rem`；`main` / 仅译文 / 其它站点 / 窄屏零影响。
+- `header nav .immersive-translate-target-wrapper` 改为 `position:absolute`
+  浮层，字号 `1em`，默认 `opacity:0/visibility:hidden/pointer-events:none`；
+  `header nav a:hover`、`a:focus-visible`、`button:hover`、`button:focus-visible`
+  时显示。深色底浅字、圆角阴影，不参与菜单行宽度计算，鼠标/键盘都可达。
+- 首页新发现：翻译后站点撤掉 `nav-desktop` 开关，`nav` 直接父容器变
+  `display:none`；补充 `header div:has(> nav) { display:flex !important }`
+  保住父容器，否则 `nav` 自身 `display:block` 仍会得到 0×0 尺寸。
+- 与原版差异：原版顶栏在默认口径下不翻译，也不存在该浮层；本项是为满足用户
+  「整页双语仍要菜单完整 + 中文可读」的有意差异，边界严格限定在上述条件。
+
+### 372.4 验证
+
+- 真机 Edge 1280×900 覆盖 `openai.com/` 与 `openai.com/business/learn/`：
+  翻译前建立菜单基线，翻译后逐项仍在视口内；6 个译文 wrapper 均为
+  `position:absolute`、`font-size:13px`、默认隐藏；hover 后浮层 `opacity:1`、
+  `visibility:visible`，矩形可测且与原文菜单不重叠。
+- `tests/e2e/real-site-user-flow.test.ts` 两页 × `main`/`body` 四路径全走
+  真实 action popup 主按钮；真实站点路径 13/13、完整 `npm run test:e2e`
+  18 套件 / 89 用例全绿。
+- 变异测试移除 `buildChromeGuardCss` 接线后，两页 `body` 用例均在
+  「hover 浮层规则未注入」处变红；恢复并重建后转绿。
+- 纯函数单测 5 例覆盖口径/模式/域名/父容器规则；`npm test` 3252/3252。
+
+---
+---
+
+## F-371 · 整页口径 + 双语对照下 OpenAI 顶栏菜单被撑折叠（v0.0.490 · 2026-12-21）
+
+### 371.1 现象
+
+用户报告（2026-12-21，F-370 之后再次出现）：打开 `https://openai.com/business/learn/`，
+More 抽屉开启「强制翻译所有内容」（`translationArea: body`）+ 双语对照翻译后，
+顶部菜单（Why OpenAI / Products / Solutions / Resources / Customers / Pricing）
+整排折叠（`nav` `display:none`）或被右侧按钮挤出裁切（`Resources` 只剩 `Re:`）。
+
+### 371.2 根因（F-370 未覆盖的第二条路径）
+
+F-370 修的是「popup 主按钮误把 `translationArea` 持久化成 body ⇒ 默认口径被污染」；
+本例是**用户显式开启整页口径**，配置本身就是 `body`，F-370 的修复不触发。
+
+- `body` 口径不执行 main-only 的 `applyInitialGlobalAttributes`，`header/nav` 失去
+  `default-translate="no"` ⇒ 被普通主扫描当正文插入双语 wrapper；
+- 译文撑宽菜单项后，站点 React 在重渲染时移除 `<nav>` 的 `nav-desktop:block`
+  类（CDP 取证：class 从 `hidden h-full min-w-0 nav-desktop:block` 变为
+  `hidden h-full min-w-0`）⇒ `.hidden` 生效 ⇒ `display:none`；或菜单被挤出裁切。
+- 对照取证：`body + 仅译文`（in-place 不改 DOM 结构）菜单正常；`main + 双语`
+  （顶栏被排除）菜单正常 ⇒ 只在「整页 + 双语」叠加时触发。
+
+### 371.3 原版口径与有意差异
+
+原版 v1.36.5 的 `DQe/GEt` 只在 `main` 口径给 header/nav 打 `default-translate="no"`；
+`body` 口径按 `translationMode` 正常双语/仅译文，同样会被 OpenAI 顶栏撑折叠
+（D-184 已记录「原插件同样」）。本项目为保住菜单，在 `body + 双语 + OpenAI 域名`
+下做**有意差异**：注入顶栏紧凑 CSS，原文+译文双语并排且不折叠。
+
+### 371.4 修法
+
+- 新增 `src/content/chrome-guard-css.ts`：`buildChromeGuardCss(area, mode, hostname)`
+  仅在 `area === 'body' && mode === 'dual' && isOpenAiHost(hostname)` 时返回 CSS；
+- CSS：`@media (min-width: 63.75rem)`（该站 `nav-desktop` 断点）下
+  `header nav { display:block !important }` 抵消站点移除的类；
+  `header nav .immersive-translate-target-wrapper { display:inline; font-size:.55em }`
+  让译文不撑宽菜单项；窄屏仍走站点原生折叠。
+- `src/content/index.ts` 的 `injectRuleStylesForSettings()` 增加 `extraCss` 参数，
+  `translatePage()` 按当前口径/模式/域名拼入动态 CSS 层（`data-id` 幂等），
+  还原时随三层样式一起被替换/移除，无需额外清理逻辑。
+
+### 371.5 验证
+
+- 真机 Edge 1280×900，3 次连跑一致：`nav` 保持 `display:block`、宽 594、
+  6 项原文+译文完整可见、译文 6/6 可见，截图人工比对无重叠/裁切。
+- 用户用例 `tests/e2e/real-site-user-flow.test.ts` 参数化覆盖 `main` / `body`
+  两种口径的真实 action popup 路径：6 项菜单翻译前后均在视口内，body 下译文非空；
+  真机 E2E 11/11 通过。
+- 变异测试：移除 `buildChromeGuardCss` 接线后 `body` 用例必红（结构守卫断言 CSS
+  规则注入），恢复后转绿。
+- 纯函数单测 `tests/content/chrome-guard-css.test.ts` 5 例覆盖口径/模式/域名三条件；
+  `npm run check` 9 步全绿，单测 3252/3252。
+
+---
+---
 
 ## D-180 · 术语库改为原版「多库列表 + 逐库启用」（v0.0.453 · 2026-12-13）
 
@@ -32557,10 +33048,39 @@ UI 与相关逻辑，列出并整改所有同类问题。
   日常 `tests/shared/languages-data.test.ts`、`tests/shared/translation-fonts.test.ts`、
   `tests/ui/search-registry.test.ts`、`tests/tools/original-plugin-path.test.ts` 保留自包含断言。
   对齐测试缺失 `data/align/` 或取证副本时直接断言失败，不静默 skip。
-- **测试口径**：日常 `npm test` 为 285 个文件 / **3246** 用例（含 18 个默认 skip 的 e2e 文件）；
+- **测试口径**：日常 `npm test` 为 285 个文件 / **3252** 用例（含 18 个默认 skip 的 e2e 文件）；
   `npm run test:align` 为 17 用例（6 文件）；i18n 文案键 710 / 1420。
 - **验证**：`npm run check`（9 步）、`npm run test:align`、`npm run check:align`、`npm run build`
   （85 文件 / 814 规则）通过；临时移走 `data/align/` 与 `recovery-v1.36.5-unpack/` 后
   `npm run build` 与 `npm run check` 仍通过（恢复后重跑对齐路径）。
 - **文档与版本**：CHANGELOG 0.0.486、README、CONTRIBUTING、CLAUDE.md、data/README.md、
   docs/INDEX、SPEC、DESIGN、HANDOFF 顶部；版本 **0.0.486**。
+
+### D-248（v0.0.488 · 2026-12-21）：对齐快照移出仓库，执行对齐时从原版动态生成
+
+- **性质**：工程边界与仓库内容调整（不改翻译行为，不改变对齐判据）。扩展作为独立项目发布后，
+  正常构建、检查与测试不得依赖任何原版对齐快照；对齐快照只在执行对齐操作时从本机原版取证副本生成。
+- **仓库变更**：
+  - 删除已入库的 `data/align/baseline.json`、`data/align/original-config.json`、
+    `data/align/original-languages.json`、`data/align/original-zh-cn.json`（`git rm`）；
+  - 删除 `data/README.md`，其数据分层、来源与同步说明整合进 `CONTRIBUTING.md`「原版基线与同步」；
+  - `data/` 下仅保留 `data/site-rules.json`（扩展运行时数据，随仓库分发并由 `npm run build` 生成 `dist/site-rules.json`）。
+- **脚本与门禁**：
+  - `scripts/sync-original-baseline.mjs` 默认输出 `data/site-rules.json` 与 `.cache/align/*.json`
+    （4 份对齐快照，`.cache/` 已被 `.gitignore` 整目录忽略，不入库）；新增 `--align-only`
+    （`npm run sync:align`），只生成 `.cache/align/`；`--check` 只比较 `data/site-rules.json`，
+    不再要求已入库对齐快照；两者互斥。
+  - `package.json` 新增 `sync:align`；`test:align` 改为 `npm run sync:align && node --test "tests/align/*.test.ts"`；
+    `check:align` 组成不变（`sync:original --check` → `verify:config --source=live` →
+    `audit:text --strict --source=live` → `test:align` → `verify:parity` → `verify:snapshot`）；
+  - `scripts/verify-config-parity.mjs` 默认读 `.cache/align/original-config.json` 与
+    `.cache/align/original-languages.json`（缺失提示运行 `npm run sync:align`）；
+    `tools/audit-text-parity.mjs` 默认读 `.cache/align/original-zh-cn.json`；
+    `tests/align/{i18n-key-mapping-align,languages-data-align,translation-fonts-align}.test.ts`
+    与注释改读 `.cache/align/`；`.prettierignore` 移除 `data/align/` 条目（`.cache/` 已忽略）。
+  - 日常 `npm run check` 仍为 9 步、单测 3252/3252，只读仓库内运行时文件，不依赖 `.cache/align/` 与 `recovery-*/`。
+- **验证**：删除 `.cache/align/` 后运行 `npm run test:align`（自动生成 4 份快照，17/17 通过）、
+  `npm run sync:original -- --check`（通过）、`npm run check`（9 步）、`npm run check:align` 与 `npm run build`；
+  临时移走 `recovery-v1.36.5-unpack/` 后 `npm run build` / `npm run check` 仍通过。
+- **文档与版本**：CHANGELOG 0.0.488、CONTRIBUTING、README、CLAUDE.md、docs/INDEX、SPEC、DESIGN、
+  HANDOFF 顶部；版本 **0.0.488**。

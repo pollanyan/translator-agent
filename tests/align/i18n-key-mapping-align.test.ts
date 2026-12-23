@@ -10,7 +10,7 @@
  * 3. 每条映射的**中文文案确实相同**（不能靠 key 名猜 —— 我方 key 是 sha1 哈希）。
  *
  * 属于**原版对齐测试**（`npm run test:align` / `npm run check:align`），
- * 原版中文文案取自 `data/align/original-zh-cn.json`，日常 `npm test` 不运行。
+ * 原版中文文案取自动态生成的 `.cache/align/original-zh-cn.json`（不入库），日常 `npm test` 不运行。
  */
 
 import assert from 'node:assert/strict'
@@ -20,12 +20,12 @@ import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const origPath = join(root, 'data', 'align', 'original-zh-cn.json')
+const origPath = join(root, '.cache', 'align', 'original-zh-cn.json')
 const mappingPath = join(root, 'docs', 'process', 'i18n-key-mapping.json')
 const available = existsSync(origPath) && existsSync(mappingPath)
 
 describe('i18n key 映射表（原版对齐路径）', () => {
-  it('对齐基线文件存在（data/align 与映射表）', () => {
+  it('对齐基线文件存在（.cache/align 与映射表）', () => {
     assert.ok(available, `缺少对齐基线：${!existsSync(origPath) ? origPath : mappingPath}`)
   })
 

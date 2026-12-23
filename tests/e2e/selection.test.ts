@@ -803,4 +803,120 @@ describeE2E('划词翻译（真浏览器）', () => {
       await teardown(env)
     }
   })
+
+  it('⑦ 右键选区：选区同步菜单标题，right_menu 绕过关闭的划词开关', async () => {
+    const env = await setup()
+    try {
+      await patchFetch(env)
+      await setConfig(env, {
+        translationService: 'google',
+        selectionTranslationService: 'google',
+      })
+      // 刻意关闭划词开关：右键划词必须像原版 `right_menu` 一样旁路开关。
+      await setSelectionRule(env, {
+        enable: false,
+        triggerMode: 'direct',
+        service: 'google',
+      })
+      const page = await openFixture(env)
+
+      const sw = await env.browser.waitForTarget(
+        (t) => t.type() === 'service_worker' && t.url().includes('background.js'),
+        { timeout: 30_000 },
+      )
+      const worker = await sw.worker()
+      assert.ok(worker, '应取得 service worker')
+
+      // 真实浏览器无法用脚本点击系统右键菜单，改为记录 background 对
+      // `chrome.contextMenus.update` 的调用，验证原生菜单标题/显隐被正确更新。
+      const patched = await worker.evaluate(`(() => {
+        const menus = globalThis.chrome && globalThis.chrome.contextMenus
+        if (!menus || typeof menus.update !== 'function') return false
+        try {
+          globalThis.__ctxMenuUpdates = []
+          const orig = menus.update
+          menus.update = function (id, props, cb) {
+            try {
+              globalThis.__ctxMenuUpdates.push({
+                id: String(id),
+                title: props && props.title != null ? String(props.title) : '',
+                visible: props ? props.visible : undefined,
+              })
+            } catch {}
+            return orig.call(this, id, props, cb)
+          }
+          return menus.update !== orig
+        } catch {
+          return false
+        }
+      })()`)
+      assert.equal(patched, true, '应能劫持 contextMenus.update 观察菜单标题')
+
+      await selectText(page, '#p1')
+      const selected = await page.evaluate(() => window.getSelection()?.toString().trim() ?? '')
+      assert.ok(selected.length > 0, 'fixture 段落应选中非空文字')
+
+      type MenuUpdate = { id: string; title: string; visible?: boolean }
+      let updates: MenuUpdate[] = []
+      const selectionDeadline = Date.now() + 5000
+      while (Date.now() < selectionDeadline) {
+        updates = (await worker.evaluate('globalThis.__ctxMenuUpdates || []')) as MenuUpdate[]
+        if (updates.some((u) => u.title.includes(selected))) break
+        await new Promise((r) => setTimeout(r, 100))
+      }
+      const selectionUpdate = updates.find((u) => u.title.includes(selected))
+      assert.ok(
+        selectionUpdate,
+        `选中文字后菜单应显示翻译选区标题，实际记录：${JSON.stringify(updates)}`,
+      )
+      assert.equal(selectionUpdate!.id, 'imt-agent-toggle-page')
+      assert.match(selectionUpdate!.title, /^(翻译文本：|Translate )/)
+      assert.equal(selectionUpdate!.visible ?? true, true, '默认应显示右键菜单项')
+
+      const tabId = (await worker.evaluate(`(async () => {
+        const tabs = await globalThis.chrome.tabs.query({})
+        const t = tabs.find((x) => x.url && x.url.includes('/article.html'))
+        return t && t.id !== undefined ? t.id : -1
+      })()`)) as number
+      assert.ok(tabId >= 0, '应找到 fixture 标签页')
+
+      // 从扩展页走真实 background `interactive:action` 转发链（trigger=right_menu）。
+      const popup = await env.browser.newPage()
+      await popup.goto(`chrome-extension://${env.extId}/popup.html`, {
+        waitUntil: 'domcontentloaded',
+      })
+      const res = (await popup.evaluate(
+        (id: number) =>
+          chrome.runtime.sendMessage({
+            type: 'interactive:action',
+            payload: { action: 'selection-translate', trigger: 'right_menu', tabId: id },
+          }),
+        tabId,
+      )) as { ok?: boolean }
+      assert.equal(res?.ok, true, 'right_menu 动作应成功转发给内容脚本')
+      await popup.close()
+
+      const modalReady = await page
+        .waitForFunction(
+          () => {
+            const root = document.getElementById(
+              'immersive-translate-modal-selection-root',
+            )?.shadowRoot
+            const modal = root?.querySelector('.immersive-translate-modal')
+            return Boolean(modal && (modal.textContent || '').includes('译文内容'))
+          },
+          { timeout: 15_000 },
+        )
+        .then(() => true)
+        .catch(() => false)
+      assert.equal(modalReady, true, '划词开关关闭时，right_menu 仍应弹出划词翻译弹窗')
+      const translationText = await page.evaluate(() => {
+        const root = document.getElementById('immersive-translate-modal-selection-root')?.shadowRoot
+        return root?.querySelector('.immersive-translate-modal')?.textContent ?? ''
+      })
+      assert.match(translationText, /译文内容/, '应展示模拟翻译服务返回的译文')
+    } finally {
+      await teardown(env)
+    }
+  })
 })

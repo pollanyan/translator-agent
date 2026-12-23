@@ -9,7 +9,7 @@
  * 语言码表 `bi`、语言名 `nx`/`Hge`/`rx`/`ix`/`ox`/`ax`，合成规则 `Ht()`
  * （原版 options；历史基线 v1.35.4 坐标已迁到 v1.36.5）。
  *
- * 这里只做**日常自包含**断言；与 `data/align/original-languages.json` 的逐项对账
+ * 这里只做**日常自包含**断言；与动态对齐快照 `.cache/align/original-languages.json` 的逐项对账
  * 属于原版对齐路径（`tests/align/languages-data-align.test.ts`）。
  */
 

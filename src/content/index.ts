@@ -22,6 +22,7 @@ import {
 } from '../shared/constants.ts'
 // 类型导入会被擦除 —— content 侧不打包 zod（运行时校验只在 background 做）。
 import type { GeneralRule, UserSettings } from '../shared/schema/user-settings.ts'
+import { buildChromeGuardCss } from './chrome-guard-css.ts'
 import {
   buildInnerClassList,
   buildTargetWrapper,
@@ -160,6 +161,12 @@ import { readFrameGuardContext, shouldSkipInvisibleFrame } from './content-guard
 import { showSameLangToast } from './same-lang-toast.ts'
 import { contentText, contentTextWithArg } from './locale-messages.ts'
 import {
+  handleExtensionContextInvalidated,
+  isExtensionContextAlive,
+  isExtensionContextInvalidatedError,
+  setExtensionContextInvalidatedCleanup,
+} from './extension-context.ts'
+import {
   createDefaultTermLibrary,
   DEFAULT_TERM_LIBRARY_ID,
   sortTermLibraries,
@@ -167,7 +174,7 @@ import {
 } from '../shared/term-catalog.ts'
 import { showToast } from './toast.ts'
 import { createErrorReporter, type ErrorReporter } from './error-report.ts'
-import { loadErrorModalLocale, showErrorModal } from './error-modal.ts'
+import { closeErrorModal, loadErrorModalLocale, showErrorModal } from './error-modal.ts'
 import { loadInlineErrorLocale } from './error-inline.ts'
 import { createInlineError } from './error-inline.ts'
 import {
@@ -192,18 +199,102 @@ import {
 import { hideManualTermCard, showManualTermCard } from './article-terminology/manual-card.ts'
 
 /**
- * 2026-11-17 按需注入的防重复哨兵。
- * background 在 content 不可达时会 `scripting.executeScript` 注入 content.js；
- * 若 ping 只是瞬时失败（content 实际已注入），二次注入会注册第二个 onMessage
- * 监听器 ⇒ 同一次 translate:start 被处理两遍 ⇒ 页面出现双份译文。
- * 用一个模块级全局标记（executeScript 与 manifest 注入共享同一 isolated world）
- * 确保只注册一次监听器 / 只跑一次 init。
+ * 2026-11-17 按需注入的防重复哨兵；2026-12-22 改为「接管」语义。
+ *
+ * background 在 content 不可达时会 `scripting.executeScript` 注入 content.js：
+ * - 扩展重新加载后，旧页面里的旧 content script 仍占着 `__imtAgentContentLoaded`，
+ *   但它的 `chrome.runtime` 已失效（Extension context invalidated）。此前新副本看到
+ *   标记就直接跳过 ⇒ 页面永远没有可用监听器。
+ * - 现在新副本先调用旧实例暴露的清理函数（卸载旧 DOM / 消息监听），再接管初始化；
+ *   旧版本没有清理函数时也照样接管，避免被旧标记卡死。
+ * 两个标记都在同一 isolated world 的 globalThis 上（executeScript 与 manifest 注入共享）。
  */
 const CONTENT_LOADED_FLAG = '__imtAgentContentLoaded'
-const contentAlreadyLoaded = (globalThis as Record<string, unknown>)[CONTENT_LOADED_FLAG] === true
+const CONTENT_CLEANUP_FLAG = '__imtAgentContentCleanup'
+const previousContentCleanup = (globalThis as Record<string, unknown>)[CONTENT_CLEANUP_FLAG]
+if (typeof previousContentCleanup === 'function') {
+  try {
+    ;(previousContentCleanup as () => void)()
+  } catch {
+    // 旧实例清理失败不阻塞新实例接管
+  }
+}
+// 旧实例上下文失效时弹出的「刷新页面」提示会挡住新实例的翻译结果；
+// 新实例接管后移除它（页面刷新时本来也没有该节点）。
+try {
+  closeErrorModal()
+} catch {
+  // document 尚不可用时忽略
+}
 ;(globalThis as Record<string, unknown>)[CONTENT_LOADED_FLAG] = true
-/** 仅首次注入的实例注册监听器 / 跑 init；按需注入的重复副本直接跳过。 */
-const isPrimaryContentInstance = !contentAlreadyLoaded
+;(globalThis as Record<string, unknown>)[CONTENT_CLEANUP_FLAG] = teardownContentInstance
+/** 每个实例都接管；旧实例已在上方清理（若其版本支持清理）。 */
+const isPrimaryContentInstance = true
+
+/**
+ * 拆除当前 content 实例的全部监听与页面内 UI。
+ * 供「新副本接管」与「扩展上下文失效」两条路径复用；必须幂等。
+ */
+function teardownContentInstance(): void {
+  try {
+    chrome.runtime.onMessage.removeListener(handleRuntimeMessage)
+  } catch {
+    // 上下文已失效时 removeListener 可能抛错
+  }
+  // 单测/页面销毁后异步初始化收尾可能才走到这里（document 已不存在）：
+  // DOM 清理全部依赖 document，缺失时只移除监听并清标记，避免在事件回调里
+  // 抛出 ReferenceError（会变成 uncaughtException）。
+  if (typeof document !== 'undefined') {
+    try {
+      unmountSelectionTranslation()
+    } catch {
+      // ignore
+    }
+    try {
+      unmountMouseHover()
+    } catch {
+      // ignore
+    }
+    try {
+      unmountTouchShortcuts()
+    } catch {
+      // ignore
+    }
+    try {
+      contextMenuSelectionSyncCleanup?.()
+    } catch {
+      // ignore
+    }
+    try {
+      recordedShortcutsCleanup?.()
+    } catch {
+      // ignore
+    }
+    try {
+      interactiveConfigSyncCleanup?.()
+    } catch {
+      // ignore
+    }
+    try {
+      cancelPageTranslation()
+    } catch {
+      // ignore
+    }
+    try {
+      stopPageTranslationWarmup()
+    } catch {
+      // ignore
+    }
+  }
+  try {
+    delete (globalThis as Record<string, unknown>)[CONTENT_LOADED_FLAG]
+    delete (globalThis as Record<string, unknown>)[CONTENT_CLEANUP_FLAG]
+  } catch {
+    // ignore
+  }
+}
+
+setExtensionContextInvalidatedCleanup(teardownContentInstance)
 
 /**
  * 消息监听器**尽早注册**（放在这里、由文件末尾的 `handleRuntimeMessage()` 承接）。
@@ -768,7 +859,10 @@ async function loadSettings(url: string = window.location.href): Promise<UserSet
       state.currentUrl = url
       return state.settings
     }
-  } catch {
+  } catch (error) {
+    if (isExtensionContextInvalidatedError(error) || !isExtensionContextAlive()) {
+      handleExtensionContextInvalidated()
+    }
     // background 未就绪
   }
   return null
@@ -968,8 +1062,14 @@ const DEFAULT_RTL_LANGUAGES: readonly string[] = [
  * 靠 `data-id` 幂等替换）；`Sce()` 在 `initPage` 阶段一次性执行。
  * 本项目对应：`translatePage()` 走 `$h()` 等价路径；页面启动走 `Sce()`。
  */
-function injectRuleStylesForSettings(settings: UserSettings): void {
+function injectRuleStylesForSettings(settings: UserSettings, extraCss = ''): void {
   const rule = settings.generalRule
+  const baseCss = rule.additionalInjectedCss
+  const additionalInjectedCss = !extraCss
+    ? baseCss
+    : !baseCss
+      ? extraCss
+      : (typeof baseCss === 'string' ? baseCss : baseCss.join('\n')) + '\n' + extraCss
   injectRuleStyles(document, {
     // ⚠️ 2026-11-28（F-100）：原版按**网址**覆写主题
     // （`content_main/ose.js:1466-1474`）⇒ 这里用生效主题，不是 `rule.translationTheme`。
@@ -977,7 +1077,7 @@ function injectRuleStylesForSettings(settings: UserSettings): void {
     translationThemePatterns: settings.translationThemePatterns,
     selectTranslationFont: settings.selectTranslationFont,
     injectedCss: rule.injectedCss,
-    additionalInjectedCss: rule.additionalInjectedCss,
+    additionalInjectedCss,
   })
 }
 
@@ -1534,7 +1634,10 @@ async function reportStatus(): Promise<void> {
         ...(sourceLanguage ? { sourceLanguage } : {}),
       },
     })
-  } catch {
+  } catch (error) {
+    if (isExtensionContextInvalidatedError(error) || !isExtensionContextAlive()) {
+      handleExtensionContextInvalidated()
+    }
     // background 未就绪：忽略
   }
 }
@@ -2727,7 +2830,11 @@ async function translatePage(payload: {
   // 原版 `$h(document, e)`（entry.js:24738，bootstrap 内、`DQe` **之前**）：
   // 注入三层 CSS（内置样式 → 主题 CSS → 动态注入 CSS）。
   // 每次翻译启动都重注入，靠 `data-id` 幂等替换旧节点。
-  injectRuleStylesForSettings(settings)
+  // F-372：body 口径 + 双语时给 OpenAI 顶栏注入悬浮译文 CSS，保住菜单行且译文正常字号。
+  injectRuleStylesForSettings(
+    settings,
+    buildChromeGuardCss(translationArea, effectiveTranslationMode(settings), location.hostname),
+  )
 
   // 原版 `DQe()` @2361719 / `Si` @2623532：只有 `main` 口径才应用
   // `initialSelectorGlobalAttributes`（`header` / `nav:last-of-type` /
@@ -3739,6 +3846,10 @@ async function translatePage(payload: {
  */
 function translatePageSafe(payload: Parameters<typeof translatePage>[0]): void {
   void translatePage(payload).catch((error: unknown) => {
+    if (isExtensionContextInvalidatedError(error) || !isExtensionContextAlive()) {
+      handleExtensionContextInvalidated()
+      return
+    }
     console.error('[content] 翻译失败', error, (error as Error)?.stack)
   })
 }
@@ -3952,13 +4063,77 @@ function setIconBadge(text: string): Promise<void> {
     if (result && typeof result.then === 'function') {
       return result.then(
         () => undefined,
-        () => undefined,
+        (error: unknown) => {
+          if (isExtensionContextInvalidatedError(error) || !isExtensionContextAlive()) {
+            handleExtensionContextInvalidated()
+          }
+          return undefined
+        },
       )
     }
-  } catch {
+  } catch (error) {
+    if (isExtensionContextInvalidatedError(error) || !isExtensionContextAlive()) {
+      handleExtensionContextInvalidated()
+    }
     // 后台不可达（扩展刚重载 / 页面已失联）：徽标失败不影响翻译
   }
   return Promise.resolve()
+}
+
+/**
+ * 选区变化同步给后台，用于右键菜单标题动态切换为「翻译文本："…"」
+ * （原版 `content_main.js` `yp`：`selectionchange` → `Qb({text})` →
+ * `background.js` `Jm({text})`）。
+ *
+ * 与划词翻译功能开关无关：原版该监听注册在页面 DOM 初始化处，
+ * 不因 `selectionTranslation.enable=false` 而失效。
+ */
+let contextMenuSelectionSyncMounted = false
+let contextMenuSelectionSyncCleanup: (() => void) | null = null
+function mountContextMenuSelectionSync(): void {
+  if (!isPrimaryContentInstance || contextMenuSelectionSyncMounted) return
+  contextMenuSelectionSyncMounted = true
+  let lastSelectionText = ''
+  let contextMenuActive = false
+  let contextMenuTimer: ReturnType<typeof setTimeout> | null = null
+  const notifyBackground = (text: string): void => {
+    if (!isExtensionContextAlive()) return
+    try {
+      void Promise.resolve(
+        chrome.runtime.sendMessage({
+          type: 'context-menu:selection',
+          payload: { text },
+        }),
+      ).catch(() => {})
+    } catch {
+      // 后台未就绪：忽略
+    }
+  }
+  const onSelectionChange = (): void => {
+    const text = globalThis.getSelection?.()?.toString().trim() || ''
+    if (text === lastSelectionText) return
+    lastSelectionText = text
+    // 原版：`!Vae && o && o.length>0 ? Qb({text:o}) : Qb({})`
+    notifyBackground(!contextMenuActive && text.length > 0 ? text : '')
+  }
+  const onContextMenu = (): void => {
+    contextMenuActive = true
+    if (contextMenuTimer !== null) clearTimeout(contextMenuTimer)
+    contextMenuTimer = setTimeout(() => {
+      contextMenuActive = false
+      contextMenuTimer = null
+    }, 100)
+  }
+  document.addEventListener('selectionchange', onSelectionChange)
+  document.addEventListener('contextmenu', onContextMenu)
+  contextMenuSelectionSyncCleanup = () => {
+    document.removeEventListener('selectionchange', onSelectionChange)
+    document.removeEventListener('contextmenu', onContextMenu)
+    if (contextMenuTimer !== null) clearTimeout(contextMenuTimer)
+    contextMenuTimer = null
+    contextMenuSelectionSyncMounted = false
+    contextMenuSelectionSyncCleanup = null
+  }
 }
 
 /**
@@ -3972,8 +4147,25 @@ function handleRuntimeMessage(raw: unknown, _sender?: unknown, sendResponse?: un
     // 2026-11-17：后台翻译前的可达性探测（content 已注入 ⇒ 此监听器存在）。
     // ⚠️ 不能用 `return true`（那表示「稍后异步 sendResponse」，不调用会让消息
     // 通道挂起直到关闭 ⇒ 报 "message channel closed before a response was received"）。
+    // 2026-12-22：同步回复 `{ok:true}`；上下文已失效时回复 stale 并弹刷新提示，
+    // 让 background 能区分「旧脚本失效」与「没有脚本」。
     case 'content:ping': {
-      return false // 同步无回复 => sendMessage 立即 resolve，通道正常关闭
+      const respond = sendResponse as ((payload: unknown) => void) | undefined
+      if (!isExtensionContextAlive()) {
+        try {
+          respond?.({ ok: false, stale: true })
+        } catch {
+          // 通道已失效
+        }
+        handleExtensionContextInvalidated()
+        return false
+      }
+      try {
+        respond?.({ ok: true, runtimeId: chrome.runtime.id })
+      } catch {
+        // 通道已关闭：忽略
+      }
+      return false
     }
     // 页面状态的**实时查询**（原版 popup 的 `getPageStatus()` 只问顶层 frame）。
     // ⚠️ 后台的 tab session 是内存态：Service Worker 闲置回收后状态就没了，
@@ -4038,7 +4230,11 @@ function handleRuntimeMessage(raw: unknown, _sender?: unknown, sendResponse?: un
         return false
       }
       if (action === 'selection-translate') {
-        void triggerSelectionTranslation()
+        // 原版 `selectionTranslate(e,{text,trigger})`：右键菜单传 `trigger:"right_menu"`，
+        // 且 `runSelectionTranslation()` 对 right_menu 放行（不受划词开关限制）。
+        void triggerSelectionTranslation(
+          message.payload?.trigger === 'right_menu' ? 'right_menu' : 'popup',
+        )
         return false
       }
       return false
@@ -4786,7 +4982,18 @@ const selectionDeps: SelectionDeps = {
         { ok: true; data: T } | { ok: false; error: { code: string; message: string } }
       return response
     } catch (error: unknown) {
-      console.error('[content] 消息发送失败', error)
+      if (isExtensionContextInvalidatedError(error) || !isExtensionContextAlive()) {
+        handleExtensionContextInvalidated()
+        return {
+          ok: false as const,
+          error: {
+            code: 'context_invalidated',
+            message: error instanceof Error ? error.message : String(error),
+          },
+        }
+      }
+      // 预期内的通道失败（SW 回收 / 页面切换）降级为 warn，避免污染扩展错误页。
+      console.warn('[content] 消息发送失败', error)
       return {
         ok: false as const,
         error: {
@@ -4830,6 +5037,16 @@ const selectionDeps: SelectionDeps = {
     if (response.data?.value) state.settings = response.data.value
     return true
   },
+}
+
+// 原版 `yp` 在页面 DOM 初始化时注册选区缓存，右键菜单即使划词功能关闭也要能用。
+// 这里提前挂载以保证 `triggerSelectionTranslation('right_menu')` 在首屏即可拿到 deps。
+if (isPrimaryContentInstance) {
+  try {
+    mountSelectionTranslation(selectionDeps)
+  } catch (error) {
+    console.warn('[content] 提前挂载划词翻译失败：', error)
+  }
 }
 
 /**
@@ -4927,6 +5144,15 @@ function mountInteractiveTranslation(): void {
     mountSelectionTranslation(selectionDeps)
   } catch (error) {
     console.warn('[content] 挂载划词翻译失败：', error)
+  }
+}
+
+// 右键菜单标题同步属于页面初始化注册（原版 `yp`），与划词开关无关。
+if (isPrimaryContentInstance) {
+  try {
+    mountContextMenuSelectionSync()
+  } catch (error) {
+    console.warn('[content] 挂载右键菜单选区同步失败：', error)
   }
 }
 
@@ -5122,6 +5348,10 @@ if (isPrimaryContentInstance)
     //   content 是最关键的一个 —— 它的失败**直接等于功能不工作**。
     //
     //   与其它入口一致：详细原因只进控制台（页面是用户的，不该插我们的错误文本）。
+    if (isExtensionContextInvalidatedError(error) || !isExtensionContextAlive()) {
+      handleExtensionContextInvalidated()
+      return
+    }
     console.error('[content] 初始化失败', error)
   })
 
@@ -5314,75 +5544,99 @@ function applyShortcutsFromRawConfig(raw: unknown): void {
   state.settings.translationServiceShortcutItems = nextServiceItems
 }
 
+let recordedShortcutsCleanup: (() => void) | null = null
 function setupRecordedShortcuts(): void {
   if (typeof document === 'undefined') return
   const win = window as unknown as { __imtRecordedShortcutsBound?: boolean }
   if (win.__imtRecordedShortcutsBound) return
   win.__imtRecordedShortcutsBound = true
-  document.addEventListener(
-    'keydown',
-    (event) => {
-      if (event.isComposing || event.repeat) return
-      if (!state.settings) return
-      if (isEditableShortcutTarget(event)) return
-      const overrides = state.settings.shortcuts ?? {}
-      const result = shortcutFromKeyboardEvent(event, isMacPlatform())
-      if (result.kind !== 'complete') return
-      const pressedKey = shortcutCompareKey(result.value)
-      if (!pressedKey) return
-      let matched: string | undefined
-      // 原版 `KKe()` 按 `config.shortcuts` 对象插入顺序建表（不是固定集合顺序）。
-      for (const command of Object.keys(overrides)) {
-        if (!RECORDED_SHORTCUT_COMMANDS.has(command)) continue
-        const raw = overrides[command]
-        if (!raw) continue
-        // 原版 `YKe()`/`KKe()` 直接按 `config.shortcuts` 建 key→command 映射，
-        // 不按 manifest 默认键跳过：用户在浏览器快捷键页清空命令后，录制值
-        // 等于 manifest 默认键时只能靠这里响应（浏览器不会再派发 onCommand）。
-        if (shortcutCompareKey(raw) === pressedKey) {
-          matched = command
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.isComposing || event.repeat) return
+    if (!isExtensionContextAlive()) {
+      handleExtensionContextInvalidated()
+      return
+    }
+    if (!state.settings) return
+    if (isEditableShortcutTarget(event)) return
+    const overrides = state.settings.shortcuts ?? {}
+    const result = shortcutFromKeyboardEvent(event, isMacPlatform())
+    if (result.kind !== 'complete') return
+    const pressedKey = shortcutCompareKey(result.value)
+    if (!pressedKey) return
+    let matched: string | undefined
+    // 原版 `KKe()` 按 `config.shortcuts` 对象插入顺序建表（不是固定集合顺序）。
+    for (const command of Object.keys(overrides)) {
+      if (!RECORDED_SHORTCUT_COMMANDS.has(command)) continue
+      const raw = overrides[command]
+      if (!raw) continue
+      // 原版 `YKe()`/`KKe()` 直接按 `config.shortcuts` 建 key→command 映射，
+      // 不按 manifest 默认键跳过：用户在浏览器快捷键页清空命令后，录制值
+      // 等于 manifest 默认键时只能靠这里响应（浏览器不会再派发 onCommand）。
+      if (shortcutCompareKey(raw) === pressedKey) {
+        matched = command
+        break
+      }
+    }
+    let matchedService: string | undefined
+    if (!matched) {
+      for (const item of readServiceShortcutItems()) {
+        if (shortcutCompareKey(item.shortcut) === pressedKey) {
+          matchedService = item.serviceId
           break
         }
       }
-      let matchedService: string | undefined
-      if (!matched) {
-        for (const item of readServiceShortcutItems()) {
-          if (shortcutCompareKey(item.shortcut) === pressedKey) {
-            matchedService = item.serviceId
-            break
+    }
+    if (!matched && !matchedService) return
+    // 原版 `Ajt()` 命中后只 `preventDefault()`，不阻断事件冒泡（不调用
+    // `stopPropagation()`）⇒ 页面自己的 keydown 监听仍能收到事件。
+    event.preventDefault()
+    // 原版 `Ijt()`：6 条录制型命令 / 指定翻译服务发给 `{type:"content",
+    // name:"main", topFrame:true, forwardToSubFrames:true}`，顶层帧执行后
+    // `_De` 转发给所有子帧 ⇒ 效果是所有帧各执行一次。走 background 广播
+    // （`shortcut:recorded`）与浏览器命令路径同口径；失败时与原版一致静默。
+    try {
+      const result = chrome.runtime.sendMessage({
+        type: 'shortcut:recorded',
+        payload: matchedService ? { serviceId: matchedService } : { command: matched },
+      }) as Promise<unknown> | undefined
+      if (result && typeof result.catch === 'function') {
+        void result.catch((error: unknown) => {
+          if (isExtensionContextInvalidatedError(error) || !isExtensionContextAlive()) {
+            handleExtensionContextInvalidated()
           }
-        }
+        })
       }
-      if (!matched && !matchedService) return
-      // 原版 `Ajt()` 命中后只 `preventDefault()`，不阻断事件冒泡（不调用
-      // `stopPropagation()`）⇒ 页面自己的 keydown 监听仍能收到事件。
-      event.preventDefault()
-      // 原版 `Ijt()`：6 条录制型命令 / 指定翻译服务发给 `{type:"content",
-      // name:"main", topFrame:true, forwardToSubFrames:true}`，顶层帧执行后
-      // `_De` 转发给所有子帧 ⇒ 效果是所有帧各执行一次。走 background 广播
-      // （`shortcut:recorded`）与浏览器命令路径同口径；失败时与原版一致静默。
-      try {
-        const result = chrome.runtime.sendMessage({
-          type: 'shortcut:recorded',
-          payload: matchedService ? { serviceId: matchedService } : { command: matched },
-        }) as Promise<unknown> | undefined
-        if (result && typeof result.catch === 'function') void result.catch(() => undefined)
-      } catch {
-        // 扩展上下文失效：忽略
+    } catch (error) {
+      if (isExtensionContextInvalidatedError(error) || !isExtensionContextAlive()) {
+        handleExtensionContextInvalidated()
       }
-    },
-    true,
-  )
+    }
+  }
+  document.addEventListener('keydown', onKeyDown, true)
 
+  const onStorageChanged = (
+    changes: Record<string, { newValue?: unknown }>,
+    areaName: string,
+  ): void => {
+    if (areaName !== 'local') return
+    const change = changes?.[STORAGE_KEYS.config]
+    if (!change || !('newValue' in change)) return
+    applyShortcutsFromRawConfig(change.newValue)
+  }
   try {
-    chrome.storage?.onChanged?.addListener((changes, areaName) => {
-      if (areaName !== 'local') return
-      const change = changes?.[STORAGE_KEYS.config]
-      if (!change || !('newValue' in change)) return
-      applyShortcutsFromRawConfig(change.newValue)
-    })
+    chrome.storage?.onChanged?.addListener(onStorageChanged)
   } catch {
     // 单测桩没有 storage.onChanged ⇒ 忽略
+  }
+  recordedShortcutsCleanup = () => {
+    document.removeEventListener('keydown', onKeyDown, true)
+    try {
+      chrome.storage?.onChanged?.removeListener?.(onStorageChanged)
+    } catch {
+      // ignore
+    }
+    delete win.__imtRecordedShortcutsBound
+    recordedShortcutsCleanup = null
   }
 }
 
@@ -5392,71 +5646,85 @@ function setupRecordedShortcuts(): void {
  * - 简洁模式的「划词 / 悬停」禁用状态变化时重挂对应监听（原版 `u("selection") && R5`、
  *   `u("hover") && E5`）；悬停触发键变化时也重挂（节流窗口/键盘监听需重建）。
  */
+let interactiveConfigSyncCleanup: (() => void) | null = null
 function setupInteractiveConfigSync(): void {
   const g = globalThis as Record<string, unknown>
   if (g.__imtInteractiveConfigSync) return
   g.__imtInteractiveConfigSync = true
+  const onStorageChanged = (
+    changes: Record<string, { oldValue?: unknown; newValue?: unknown }>,
+    areaName: string,
+  ): void => {
+    if (areaName !== 'local') return
+    const change = changes?.[STORAGE_KEYS.config]
+    if (!change || !('newValue' in change)) return
+    const prev = change.oldValue as UserSettings | undefined
+    const next = change.newValue as UserSettings | undefined
+    if (!next || typeof next !== 'object' || !next.generalRule) return
+    const valid =
+      typeof (next as { translationService?: unknown }).translationService === 'string' ||
+      typeof (next as { targetLanguage?: unknown }).targetLanguage === 'string'
+    if (state.settings && valid) {
+      state.settings = next
+    }
+    if (!state.settings) return
+    const disabledFor = (
+      settings: UserSettings | undefined,
+      feature: 'selection' | 'hover',
+    ): boolean => {
+      const mode = settings?.popupMode ?? 'full'
+      if (mode !== 'simple') return false
+      return (settings?.simpleModeDisabledFeatures ?? []).includes(feature)
+    }
+    if (disabledFor(prev, 'selection') !== disabledFor(next, 'selection')) {
+      try {
+        unmountSelectionTranslation()
+        mountSelectionTranslation(selectionDeps)
+      } catch (error) {
+        console.warn('[content] 重挂划词翻译失败：', error)
+      }
+    }
+    // 悬停监听在 mount 时快照了触发键/超时/长按延迟/设备门槛/简单模式开关；
+    // 任一变化都必须重挂，否则页面会继续用旧参数。
+    const hoverSignature = (settings: UserSettings | undefined): string =>
+      JSON.stringify({
+        hold: settings?.generalRule?.mouseHoverHoldKey ?? 'Off',
+        timeout: settings?.mouseModifierKeyPressTimeout ?? null,
+        delay:
+          (settings?.generalRule as unknown as Record<string, unknown> | undefined)
+            ?.mousePressHoldTranslateDelay ?? null,
+        confirm:
+          (settings?.generalRule as unknown as Record<string, unknown> | undefined)
+            ?.confirmSupportMouse ?? null,
+        popupMode: settings?.popupMode ?? 'full',
+        simple: settings?.simpleModeDisabledFeatures ?? [],
+      })
+    if (
+      hoverSignature(prev) !== hoverSignature(next) ||
+      disabledFor(prev, 'hover') !== disabledFor(next, 'hover')
+    ) {
+      try {
+        unmountMouseHover()
+        mountMouseHover(mouseHoverDeps)
+      } catch (error) {
+        console.warn('[content] 重挂鼠标悬停翻译失败：', error)
+      }
+    }
+    invalidateSelectionCaches()
+  }
   try {
-    chrome.storage?.onChanged?.addListener((changes, areaName) => {
-      if (areaName !== 'local') return
-      const change = changes?.[STORAGE_KEYS.config]
-      if (!change || !('newValue' in change)) return
-      const prev = change.oldValue as UserSettings | undefined
-      const next = change.newValue as UserSettings | undefined
-      if (!next || typeof next !== 'object' || !next.generalRule) return
-      const valid =
-        typeof (next as { translationService?: unknown }).translationService === 'string' ||
-        typeof (next as { targetLanguage?: unknown }).targetLanguage === 'string'
-      if (state.settings && valid) {
-        state.settings = next
-      }
-      if (!state.settings) return
-      const disabledFor = (
-        settings: UserSettings | undefined,
-        feature: 'selection' | 'hover',
-      ): boolean => {
-        const mode = settings?.popupMode ?? 'full'
-        if (mode !== 'simple') return false
-        return (settings?.simpleModeDisabledFeatures ?? []).includes(feature)
-      }
-      if (disabledFor(prev, 'selection') !== disabledFor(next, 'selection')) {
-        try {
-          unmountSelectionTranslation()
-          mountSelectionTranslation(selectionDeps)
-        } catch (error) {
-          console.warn('[content] 重挂划词翻译失败：', error)
-        }
-      }
-      // 悬停监听在 mount 时快照了触发键/超时/长按延迟/设备门槛/简单模式开关；
-      // 任一变化都必须重挂，否则页面会继续用旧参数。
-      const hoverSignature = (settings: UserSettings | undefined): string =>
-        JSON.stringify({
-          hold: settings?.generalRule?.mouseHoverHoldKey ?? 'Off',
-          timeout: settings?.mouseModifierKeyPressTimeout ?? null,
-          delay:
-            (settings?.generalRule as unknown as Record<string, unknown> | undefined)
-              ?.mousePressHoldTranslateDelay ?? null,
-          confirm:
-            (settings?.generalRule as unknown as Record<string, unknown> | undefined)
-              ?.confirmSupportMouse ?? null,
-          popupMode: settings?.popupMode ?? 'full',
-          simple: settings?.simpleModeDisabledFeatures ?? [],
-        })
-      if (
-        hoverSignature(prev) !== hoverSignature(next) ||
-        disabledFor(prev, 'hover') !== disabledFor(next, 'hover')
-      ) {
-        try {
-          unmountMouseHover()
-          mountMouseHover(mouseHoverDeps)
-        } catch (error) {
-          console.warn('[content] 重挂鼠标悬停翻译失败：', error)
-        }
-      }
-      invalidateSelectionCaches()
-    })
+    chrome.storage?.onChanged?.addListener(onStorageChanged)
   } catch {
     // 单测桩没有 storage.onChanged ⇒ 忽略
+  }
+  interactiveConfigSyncCleanup = () => {
+    try {
+      chrome.storage?.onChanged?.removeListener?.(onStorageChanged)
+    } catch {
+      // ignore
+    }
+    delete g.__imtInteractiveConfigSync
+    interactiveConfigSyncCleanup = null
   }
 }
 

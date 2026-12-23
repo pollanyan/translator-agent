@@ -6,6 +6,326 @@
 
 > 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
 
+## 0.0.497 — 2026-12-23
+
+**duplicate wrapper 诊断改走 `console.debug`，不再进入扩展错误页（ALIGNMENT F-378）**。
+
+- **用户反馈**：`chrome://extensions/?errors=` 仍显示
+  `[imt-insert-skip] duplicate wrapper detected [object Object]`。
+- **根因**：F-365 已把载荷字段改成原版同名并格式化为 JSON，但 `insertAtAnchor()`
+  仍调用 `console.warn`；Chrome 扩展错误页会收集 `console.warn` / `console.error`。
+- **修法**：
+  - `src/content/dom-insert.ts`：重复检测命中时改打
+    `console.debug('[imt-insert-skip] duplicate wrapper detected ' + JSON.stringify(payload))`
+    —— 诊断留在 DevTools，不再进入扩展错误页（相对原版 `console.warn` 的有意差异）；
+  - `src/content/loading.ts`：重复检测命中时同样标记 `servedParagraphs`，避免下一轮重复探测；
+  - `src/content/extension-context.ts` / `src/content/index.ts`：补无 `document` 守卫，
+    `handleExtensionContextInvalidated(doc?)` 不再在默认参数求值 `document`，
+    `teardownContentInstance()` 在 `document` 不存在时跳过 DOM 清理，消除异步收尾的
+    `ReferenceError: document is not defined`。
+- **验证**：`tests/content/loading.test.ts` 新增 F-378 用例（warn 0 / debug 1）；
+  `tests/content/extension-context.test.ts` 新增无 document 收尾用例；变异测试改回
+  `console.warn` 必红、恢复转绿；真机 Edge headless 翻译 `openai.com/business/learn/`
+  0 条 `imt-insert-skip` / 扩展 warning；`npm test` **3267/3267** 全绿；版本四处一致为
+  `0.0.497`。
+- **方法论**：把「console 级别也会影响扩展错误页」作为用户可见行为锁定；同时用
+  单测暴露并修复异步初始化在测试环境销毁后收尾的健壮性问题。
+
+## 0.0.496 — 2026-12-23
+
+**处理扩展上下文失效并让旧页面 content 自愈（ALIGNMENT F-377）**。
+
+- **用户反馈**：Wikipedia 网页翻译后控制台出现
+  `[content] 消息发送失败 Error: Extension context invalidated.` 与
+  `[background] 翻译批次失败：所有翻译引擎均失败…openai(httpError: cache-only admission
+  rejected…)`。
+- **根因**：扩展 reload / 更新后旧 content 仍存活但 `chrome.runtime` 已失效；
+  `selectionDeps.send` 捕获异常直接 `console.error`，既不提示刷新也不卸载旧监听；
+  旧实例还占着 `__imtAgentContentLoaded` 标记，新副本看到后直接跳过。OpenAI
+  `cache-only admission rejected` 是外部服务 / 网关错误，非本扩展生成；批次失败日志
+  此前用 `console.error`。
+- **修法**：
+  - 新增 `src/content/extension-context.ts`：识别失效异常 / 活跃上下文、注册清理动作、
+    幂等弹出原版文案「插件上下文失效请刷新页面重试」+「刷新页面」按钮；
+  - content：`content:ping` 同步回复 `{ok:true,runtimeId}` / 失效 `{ok:false,stale:true}`；
+    通过 `__imtAgentContentCleanup` 暴露清理函数供新实例接管并 `closeErrorModal()`；
+    `selectionDeps.send` 等通信命中失效走统一处理，普通通道失败降级 `console.warn`；
+  - background：`pingContent` 只认 `{ok:true}`；`hasLegacyContentScript` 跳过无法清理的
+    旧版残留；`ensureContentScript` 探活→注入→3×100ms 重试；批次全失败日志降为
+    `console.warn`。
+- **验证**：新增 `tests/content/extension-context.test.ts`、
+  `tests/entry/content-context-invalidated.test.ts` 与真浏览器 E2E
+  `tests/e2e/context-invalidated.test.ts`（reload 后旧页面划词提示刷新且无失效错误日志；
+  新 content 接管后移除旧提示并完成整页翻译）；变异测试（失效分支改坏 + 恢复
+  `console.error`）必红、恢复重建转绿；`npm run check` 9 步全绿，日常单测
+  **3264/3264**；版本四处一致为 `0.0.496`。
+- **方法论**：从控制台堆栈定位到「扩展上下文失效」而非翻译服务故障；用真浏览器
+  reload 复现旧 content 与新旧 service worker 的切换，并把用户反馈锁成会红的 E2E。
+
+## 0.0.495 — 2026-12-22
+
+**补完右键菜单选区同步并治理 `CLAUDE.md`（ALIGNMENT F-376）**。
+
+- **未完成项**：工作树里已有右键选区菜单的半成品：`selectionchange → context-menu:selection`
+  上报、后台改菜单标题、`right_menu` 旁路划词、500ms 点击去重。三项单测失败，根因是
+  选区同步挂在 `mountInteractiveTranslation()` 中（翻译/交互时才注册），而原版 `yp`
+  在页面 DOM 初始化期注册；`right_menu` 触发时划词 deps 也可能尚未挂载。
+- **修法**：内容脚本在模块初始化期注册 `mountContextMenuSelectionSync()`，并提前挂载
+  `mountSelectionTranslation(selectionDeps)`；后台收到选区文本后更新菜单标题，切标签页
+  清空选区态；右键有选区时以 `trigger:'right_menu'` 进入划词，绕过划词开关。
+- **文档治理**：`CLAUDE.md` 从 797 行压到约 100 行，按 Claude Code 官方最佳实践只保留
+  每会话需要的事实、可验证指令和按需指针；历史流水留在 `CHANGELOG / HANDOFF / ALIGNMENT`，
+  当前状态以 `package.json` 与 `HANDOFF.md` 顶部为准；旧指针同步更新。
+- **验证**：`npm run check` 9 步全绿，日常单测 **3259/3259**；文案键 **711 / 1422**；
+  右键选区三项单测全通过；真浏览器 E2E `tests/e2e/selection.test.ts` ⑦ 验证
+  `selectionchange` 后 `contextMenus.update` 标题变为选区翻译标题、划词关闭时
+  `right_menu` 仍弹出翻译弹窗；选区上报与 `right_menu` 放行两处变异均必红、恢复转绿，
+  划词 E2E 7/7；版本四处一致为 `0.0.495`。
+- **方法论**：先用失败单测定位“挂载时机”而非重写功能； agent 文档按“短、具体、单一真源、
+  渐进披露”重组，并把历史状态从入口文件移出。
+
+## 0.0.494 — 2026-12-22
+
+**修复下拉菜单盖住浮层 + 降低 inline 撑宽阈值并收紧菜单项空白（ALIGNMENT F-375）**。
+
+- **用户反馈**：① 悬停弹出的下拉菜单浮在译文上面，没有弹出菜单时译文才在上层；
+  ② 1680px 才能 inline，且此时菜单项之间仍有大片空白。
+- **根因**：
+  - 站点下拉面板 `#header-nav-dropdown-panel` 也是 `fixed` + `z-index:51`，且是
+    `header-bar` 的兄弟节点、DOM 顺序更晚；`header-bar` 自己也是 `z-51`，浮层被关在
+    其 stacking context 里，面板一打开就盖住浮层底部 `y=64..77` 的 13px。
+  - 1680 阈值过于保守：站点菜单项 `px-4`（左右各 16px）制造了约 32px 的视觉空档；
+    收紧到左右 6px 后首页总宽 781→681px、learn 880→756px，1536px 起即可零重叠；
+    另外浮层模式原 padding 让 1280 下 Foundation 溢出压到 `Log in`，同步收紧到左右 12px。
+- **修法**（`src/content/chrome-guard-css.ts`）：
+  - `header div[class*="z-51"][class*="fixed"] { z-index:2147483647 }`：把 header-bar
+    抬到站点下拉面板之上，浮层盖过面板；
+  - inline 阈值 `105rem (1680px)` → `96rem (1536px)`；inline 菜单项 padding 左右 6px；
+  - 浮层模式菜单项 padding 左右 12px，避免 1280 下 Foundation 压到右侧按钮。
+- **验证**：
+  - 真机 1280 强制/自然打开 `#header-nav-dropdown-panel` 截图：`公司` 浮层完整在面板
+    上方，`Foundation` 与 `Log in 登录` 不再重叠。
+  - 真机 1536 截图：两页 inline 双语紧凑展开、零重叠；菜单宽约 681/756px。
+  - 用户 E2E：1280 逐项 hover（`Research/Developers/Company` 或
+    `Why OpenAI/Products/Solutions`）`clippingBlockers=[]`；面板打开后
+    `panelAbove=false / tipOnTop=true`；1536 断言译文回到文档流、nav 变宽、与右侧
+    交互元素零重叠；两页 `body + dual` 通过。
+  - 变异测试：移除 header-bar z-index 后 `panelAbove=true` 必红；阈值改回 105rem
+    后 1536 宽屏断言必红；恢复并重建均转绿。
+  - 纯函数单测 5 例；真实站点用户路径 13/13；`npm run check` 9 步全绿。
+- **方法论**：用户指出的“下拉面板在上、浮层在下”用 DOM stacking context 验证，不再
+  只看祖先 overflow/mask；阈值用实际 DOM 宽度与 padding 反推，而不是估算。
+
+## 0.0.493 — 2026-12-22
+
+**宽屏按 Claude 同款 inline 自动撑宽，窄屏保留无裁剪浮层（ALIGNMENT F-374）**。
+
+- **用户反馈**：① `Developers → 开发者` 仍看到遮挡；② Claude 实测也是撑宽，希望
+  OpenAI 按撑宽方式处理。
+- **取证**：
+  - `0.0.492` 在 1280 逐项 hover 时，两页全部菜单项祖先 `overflow/mask` 裁剪列表为空，
+    `Developers` 浮层完整；残留裁切需确认扩展已重载并刷新旧标签页，同时把中间项纳入
+    E2E 逐项验证。
+  - Claude 顶栏 wrapper 为 `inline/static/15px`，菜单总宽确实从约 550px 撑到 732px；
+    是 flex `0 1 auto` 自然撑宽，不是特殊算法。
+  - OpenAI 1280 实测：首页 inline 需 781px、可用约 511px；learn 需 880px、可用约
+    594px，会撞右侧按钮（差约 290–315px）；1440 仍重叠。放开首页 `1440px` 顶栏容器
+    最大宽度后，1600px 起两页可无重叠放下；取 `>=1680px` 留字体渲染余量。
+- **修法**：`src/content/chrome-guard-css.ts` 在 `body + dual + OpenAI` 内新增
+  `@media (min-width: 105rem)` 宽屏模式：放开顶栏容器 `max-width`、让 nav 父容器
+  自动伸展、译文回到 `position:static` / inline 文档流、`1em` 直接可见；1280–1679px
+  继续走 F-373 已取消 mask/overflow 裁剪的 hover/focus 浮层。
+- **验证**：
+  - 实际 `dist` 1760px 截图目检：两页英文+中文同行清晰展开，菜单分别撑到
+    805px / 880px，与右侧搜索 / Log in / Try OpenAI / Contact sales 零重叠。
+  - 用户 E2E：1280 下逐项 hover（至少 5 项，含 Developers）`clippingBlockers=[]`；
+    1760 下断言译文回到文档流、直接可见、nav 宽度增长、容器 `max-width:none`、
+    与右侧交互元素零重叠；两页 `body + dual` 通过。
+  - 变异测试：移除宽屏容器放开规则后首页用例必红；恢复并重建后转绿。
+  - 纯函数单测 5 例；真实站点用户路径 13/13；`npm run check` 9 步全绿。
+- **方法论**：接受用户对 Claude 的实测订正，用真实宽度数据算出可行区间，再做
+  “宽屏撑宽 / 窄屏浮层”的自适应，而不是把 1280 放不下的 inline 硬塞进顶栏。
+
+## 0.0.492 — 2026-12-21
+
+**修复顶栏悬浮译文被站点裁剪遮挡（ALIGNMENT F-373）**。
+
+- **现象**：用户截图显示 `Research → 研究` 浮层只露出上半截，下半截被裁掉；
+  右侧靠近菜单行边缘的条目还会被渐隐。
+- **根因**：OpenAI 顶栏的裁剪链不只在 `nav` 自身：`nav` 带水平 `mask-image`，
+  顶层 `nav > ul` 又是 `overflow-x-hidden`（计算后纵轴变 `auto`）。浮层从
+  `y=46` 画到 `y=77`，而 `nav/ul` 底边是 `64`，超出 13px 的部分被直接裁掉；
+  水平 mask 则让靠右菜单项/浮层渐隐。
+- **Claude 对照**：`claude.com/app-unavailable-in-region#_` 的顶栏译文 wrapper
+  是 `display:inline`、`position:static`、`15px`，菜单项 `flex:0 1 auto`；它在
+  830px 的 `nav` 与 1269px 的右侧容器里自然撑开，且没有 overflow/mask 裁剪。
+  这不是特殊“动态宽度算法”，而是普通 inline 流式布局有足够空间。OpenAI 的 `nav`
+  只有约 526–547px 且右侧有按钮，inline 双语放不下，因此保留悬浮方案。
+- **修法**：沿用 `body + dual + OpenAI + 桌面断点` 的注入边界，在
+  `src/content/chrome-guard-css.ts` 增加 `header nav { mask-image:none }` 与
+  `header nav > ul { overflow:visible }`，取消站点对菜单行的裁切；其它口径 /
+  模式 / 站点 / 窄屏零影响。
+- **验证**：
+  - 真机 Edge 1280×900 重新截图：两页 hover 浮层完整显示，`maskOnNav=none`、
+    `overflowOnNav=visible`。
+  - `tests/e2e/real-site-user-flow.test.ts` 新增真实祖先链裁剪检测：浮层必须
+    跨出菜单行边界，且祖先链上不得有 mask/overflow 把浮层矩形裁掉；两页
+    `body + dual` 真机通过。
+  - 变异测试：移除 `header nav > ul` 释放规则后两页必红；恢复并重建后转绿。
+  - 纯函数单测 5 例；`npm test` 3252/3252，`npm run check` 9 步全绿；真实站点
+    用户路径 13/13。完整 E2E 18 套件 / 89 项末轮 88/89，唯一失败为无关的
+    `user-flow.test.ts` 真实 popup 翻译超时（定点复跑通过；F-372 时曾 89/89）。
+- **方法论**：先看用户截图对应位置，再用真机把浮层矩形与每一层祖先的
+  `mask/overflow` 对齐；对照 Claude 页面区分“站点有空间自然 inline”与
+  “OpenAI 顶栏放不下”，不把两个站点硬套同一布局。
+
+## 0.0.491 — 2026-12-21
+
+**修复 F-371 顶栏译文过小，改为悬浮/下拉译文（ALIGNMENT F-372）**。
+
+- **现象**：F-371 虽保住 `body + 双语 + OpenAI` 的顶部菜单，但译文被压成
+  `0.55em`（13px 原文 → 7.15px 中文），用户截图反馈「译文也就是中文太小了」。
+- **根因**：1280 宽下 6 项菜单「原文 + 正常字号译文」并排物理放不下：实测
+  `0.8em` 会挤出 Customers/Pricing，`1em` 会触发站点 `nav-desktop:mask-*`
+  渐变裁切；F-371 只能缩字号。真机进一步发现首页翻译后会撤掉桌面导航开关，
+  使 `nav` 的直接父容器由 `flex` 变 `display:none`，只修 `nav` 自身会读到
+  0×0 几何尺寸。
+- **修法**：沿用 `src/content/chrome-guard-css.ts` 的条件注入（仅
+  `body + dual + OpenAI`、桌面断点），把译文 wrapper 改为
+  `position:absolute` 浮层：默认 `visibility:hidden/opacity:0/pointer-events:none`，
+  在 `a/button:hover` 与 `:focus-visible` 时显示；译文保持 `1em` / 13px，
+  深色底高对比浅字、不挡点击、键盘可达，`prefers-reduced-motion` 下关闭淡入过渡；
+  同时用 `header div:has(> nav)` 强制保住 `nav` 父容器显示。`main` 口径 /
+  仅译文 / 其它站点 / 窄屏不受影响。
+- **验证**：
+  - 真机 Edge 1280×900 覆盖 `openai.com/` 与 `openai.com/business/learn/`：
+    6 项原文菜单完整、译文 13px 浮层在 hover 后可见且几何尺寸可测。
+  - `tests/e2e/real-site-user-flow.test.ts` 从翻译前菜单建立基线，两页 ×
+    `main`/`body` 四路径均走真实 action popup；断言菜单逐项完整在视口内、
+    译文默认隐藏且正常字号、hover 后浮层可见、popup 不改写 `translationArea`；
+    真实站点路径 13/13、完整 `npm run test:e2e` 18 套件 / 89 用例全绿。
+  - 变异测试：移除 F-372 CSS 接线后两页 `body` 用例必红（浮层规则缺失），
+    恢复并重建后转绿。
+  - 纯函数单测 `tests/content/chrome-guard-css.test.ts` 5 例覆盖口径/模式/域名；
+    `npm test` 3252/3252。
+- **方法论**：放大字号做反证（0.8em/1em 均失败）后改交互形态，而不是继续压缩
+  字号；用逐层 DOM 计算样式抓到首页 `nav` 父容器 `display:none`；用户可见行为
+  用真机 hover 断言，CSS 规则只做结构守卫；变异测试确认守卫不是摆设。
+
+## 0.0.490 — 2026-12-21
+
+**修复整页口径 + 双语对照下 OpenAI 顶部菜单被撑折叠（ALIGNMENT F-371）**。
+
+- **现象**：打开 `https://openai.com/business/learn/`，More 抽屉开启「强制翻译所有内容」
+  （`translationArea: body`）+ 双语对照翻译后，顶部菜单（Why OpenAI / Products / …）
+  整排折叠或被右侧按钮挤出裁切（`Resources` 只剩 `Re:`），导航不可用。F-370 只修了
+  「popup 主按钮误把配置写成 body」，用户显式开整页口径时仍复现。
+- **根因**：`body` 口径不执行 main-only 的 `applyInitialGlobalAttributes`，`header/nav`
+  失去 `default-translate="no"` ⇒ 被普通主扫描插入双语 wrapper；译文撑宽菜单项后，
+  站点 React 在重渲染时移除 `<nav>` 的 `nav-desktop:block` 类 ⇒ `.hidden` 生效 ⇒
+  `display:none`，或菜单被挤出裁切。对照：`body + 仅译文`（in-place 不改 DOM）与
+  `main + 双语`（顶栏被排除）菜单均正常 ⇒ 只在「整页 + 双语」叠加时触发。
+- **修法**（有意差异，原版整页双语同样折叠；见 D-184/F-370）：新增
+  `src/content/chrome-guard-css.ts`，仅当 `translationArea === 'body'` 且
+  `translationMode === 'dual'` 且命中 OpenAI 域名时，随三层样式注入一条动态 CSS：
+  桌面断点（`min-width: 63.75rem`）下 `header nav { display:block !important }`
+  抵消站点移除的类，顶栏译文 wrapper 改 `display:inline` + `font-size:0.55em`
+  不撑宽；窄屏仍走站点原生折叠。`main` 口径 / 仅译文 / 其它站点零影响。
+- **验证**：
+  - 真机 Edge 1280×900，3 次连跑一致：`nav` 保持 `display:block`、宽 594、
+    6 项原文+译文并排完整可见、译文 6/6 可见；截图人工比对无重叠/裁切。
+  - 用户用例 `tests/e2e/real-site-user-flow.test.ts` 参数化覆盖 `main` / `body`
+    两种口径的真实 action popup 路径：6 项菜单翻译前后均在视口内、body 下译文非空；
+    真机 E2E 11/11 通过。
+  - 变异测试：移除 `buildChromeGuardCss` 接线后 `body` 用例必红（结构守卫断言 CSS
+    规则注入）；恢复后转绿。
+  - 纯函数单测 `tests/content/chrome-guard-css.test.ts` 5 例覆盖口径/模式/站点三条件；
+    `npm run check` 9 步全绿，单测 3252/3252。
+- **方法论**：先真机取证区分「配置被写 body」（已修）与「显式整页双语」（本例），
+  再用对照实验锁定触发条件；CSS 策略用 3 次连跑 + 截图选稳定方案；变异测试因站点
+  折叠随机性首轮假绿，加结构守卫后闭环成立。
+
+## 0.0.489 — 2026-12-21
+
+**修复 popup 主按钮把 `translationArea` 持久化成 `body` ⇒ OpenAI 顶栏菜单被翻译/折叠（ALIGNMENT F-370）**。
+
+- **根因（我方缺陷，非原版行为）**：
+  - `src/ui/popup/index.ts` 主按钮 `startTranslation({ area: 'body', ... })` 误带翻译范围；
+  - `src/background/index.ts` 的 `translate:page` 分支把 `area` 写回配置
+    （`store.setSettings({ translationArea: area })`）⇒ 点一次「翻译」就把默认
+    `translationArea: "main"` 永久改成 `"body"`；
+  - `body` 口径不再执行 main-only `applyInitialGlobalAttributes` ⇒ `header` / `nav` 失去
+    `default-translate="no"`，被普通主扫描双语翻译 ⇒ `openai.com/business/learn/`
+    顶栏菜单被撑开/在 1280 宽下折叠消失。
+- **原版 v1.36.5 证据**：popup 主按钮两处只发 `toggleTranslatePage`
+  （`popup/popup.js:106154` `gfe` / `:107826` `Dfe`），不带范围也不写配置；
+  `sendMessageToContent`（`popup.js:109251-109281`）→ background 转发
+  （`background-entry-auto/entry.js:11744-11752`）→ content `W$e`
+  （`content_main/Cs.js:66-88`）按当前配置开翻或还原；只有 More 抽屉的
+  「强制翻译所有内容」才 `setSettings({translationArea})` 持久化
+  （`popup.js:102560-102596`）。
+- **修复**：
+  - `src/ui/popup/index.ts` 主按钮去掉 `area: 'body'`，只按配置 `translationArea` 翻译；
+  - `src/background/index.ts` 删除 `translate:page` 的 `translationArea` 持久化，
+    `area` 仅作本次请求页面级覆盖透传 content；持久化只走 `config:set`；
+  - `src/shared/protocol/index.ts` 同步 `area` 字段注释；
+  - 订正 `tests/e2e/translate.test.ts`、`docs/delivery/DESIGN.md` §11.2 / §12.4.0j、
+    `docs/process/ALIGNMENT-ORIGINAL.md` F-323 §② 中「`area` 持久化是原版正确行为」的失实声明。
+- **测试**：
+  - `tests/entry/popup-entry.test.ts` / `tests/entry/popup-resolve-tab.test.ts`：
+    主按钮 `translate:page` 断言不带 `area`；
+  - `tests/entry/background-entry.test.ts`：`translate:page` 带 `area: 'body'` 仅透传，
+    `config:get translationArea` 仍为 `main`；
+  - `tests/e2e/real-site-user-flow.test.ts` 新增固化用户用例
+    「openai.com/business/learn/：双语对照翻译后顶部菜单栏保持完整可见（真实 action popup）」
+    （真实 action popup 点击主按钮后断言 `header` / `nav` `default-translate="no"`、
+    header 无译文 wrapper、6 个菜单项位置/宽度不变、配置 `translationArea` 仍为 `main`）。
+- **验证**：
+  - `npm run check` 9 步全绿（单测 3246/3246）；
+  - 真机 Edge（1440/1280）：`openai.com/business/learn/` 翻译后 `navRect` 保持
+    `{x:177,y:0,w:546,h:64}`、`headerWrappers: 0`、storage 无 `immersiveTranslateConfig` 写入；
+    翻译 → 还原 → 再翻译往返均正常（截图人工比对）；
+  - 真浏览器 E2E：`translate` / `config-linkage` / `real-site-user-flow` 21/21 通过；
+    全量 E2E 结果见 HANDOFF。
+
+## 0.0.488 — 2026-12-21
+
+**对齐快照移出仓库：执行对齐操作时从原版取证副本动态生成 `.cache/align/`；`data/README.md` 整合进 `CONTRIBUTING.md`**。
+
+- **仓库内容**：
+  - 删除已入库的 `data/align/` 四份对齐快照（`baseline.json` / `original-config.json` /
+    `original-languages.json` / `original-zh-cn.json`）与 `data/README.md`；
+    `data/README.md` 的数据分层、来源与同步说明整合进 `CONTRIBUTING.md`「原版基线与同步」；
+  - `data/site-rules.json` 仍为仓库内唯一对齐产物来源，定位为**扩展运行时数据**（`npm run build` 生成 `dist/site-rules.json`）。
+- **脚本与门禁**：
+  - `scripts/sync-original-baseline.mjs` 默认输出 `data/site-rules.json` 与 `.cache/align/*.json`；
+    新增 `--align-only`（`npm run sync:align`）只生成对齐快照；`--check` 只比较 `data/site-rules.json`
+    （不再要求对齐快照已入库；`--check` 与 `--align-only` 互斥）；
+  - `package.json` 新增 `sync:align`，`test:align` 自动先运行 `sync:align`；
+  - `scripts/verify-config-parity.mjs` / `tools/audit-text-parity.mjs` 默认改读 `.cache/align/`
+    （缺失时提示先运行 `npm run sync:align`）；`check:align` 仍走 `--source=live`；
+  - `tests/align/` 中 3 个读快照的用例改读 `.cache/align/`；`.prettierignore` 移除 `data/align/` 条目；
+    `.gitignore` 注释更新（`.cache/` 已整目录忽略 `.cache/align/`）。
+- **验证**：删除 `.cache/align/` 后 `npm run test:align` 自动生成快照并 17/17 通过；
+  `npm run sync:original -- --check`、`npm run check`（9 步，单测 3246/3246）、`npm run check:align`、
+  `npm run build`（85 文件 / 814 规则）通过；移走 `recovery-v1.36.5-unpack/` 后 `npm run build` 与
+  `npm run check` 仍通过。版本 **0.0.488**。
+
+## 0.0.487 — 2026-12-21
+
+**反混淆解包脚本修复：补 `options_v2.js`、兼容 macOS 自带 bash 3.2；本机生成 v1.36.5 `wakaru-unpack/`**。
+
+- `tools/reverse/unpack.sh` / `unpack-one.sh`：
+  - bundle 映射补 `options_v2 → options_v2.js`（v1.36.5 现代设置页 bundle）；
+  - 原 `declare -A` 关联数组在 macOS `/bin/bash` 3.2（`set -u`）下直接报
+    `content_main: unbound variable` ⇒ 改为 `case` 函数映射，bash 3.2+ 可运行。
+- 用修好的脚本在本机生成 `recovery-v1.36.5-unpack/wakaru-unpack/`（strict + auto，8 个 bundle，
+  约 33s / 110MB）；`recovery-*/` 被 `.gitignore` 屏蔽，不入库、不参与构建或门禁。
+- `CONTRIBUTING.md` 同步：`wakaru-unpack/` 输出可为 `recovery-<版本>-unpack/wakaru-unpack/` 或 `/tmp`，
+  均不入库。
+- **验证**：`tools/reverse/unpack.sh` 跑通（生成 `options_v2/` 与 `options_v2-entry-auto/`）；
+  `npm run format:check`、`npm run build`（85 文件 / 814 规则）、`npm run check`（9 步）通过；版本 **0.0.487**。
+
 ## 0.0.486 — 2026-12-21
 
 **数据分层收口：`data/site-rules.json` 为扩展运行时数据，对齐基线与对齐测试独立成路径**。

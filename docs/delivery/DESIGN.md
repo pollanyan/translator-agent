@@ -70,8 +70,8 @@
 ```sh
 node tools/walk-original-source.mjs --fn=NAME   # 在 v1.36.5 的 8185 个函数切片里定位函数
 node tools/walk-original-source.mjs --map       # 重建分类地图（docs/process/reports/ORIGINAL-SOURCE-MAP.md）
-npm run verify:config                          # 213 项出厂配置逐字段对账 + 30 显式 / 96 前缀豁免（默认读 data/align/；--source=live 读取证副本；对齐路径）
-npm run test:align                             # 原版对齐测试（依赖 data/align/ 或取证副本）
+npm run verify:config                          # 213 项出厂配置逐字段对账 + 30 显式 / 96 前缀豁免（默认读 .cache/align/；--source=live 读取证副本；对齐路径）
+npm run test:align                             # 原版对齐测试（自动先 sync:align 生成 .cache/align/，部分用例需取证副本）
 npm run check:align                            # 对齐门禁：sync:original --check + live 校验 + test:align + verify:parity + verify:snapshot
 npm run verify:parity                          # 接线诊断：零出现 / 死配置 / 未接线 / 白名单分母
 ```
@@ -1108,8 +1108,8 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 
 ## 5. 站点规则
 
-**现行构建真值（v1.36.5）**：`data/site-rules.json`（**扩展运行时数据**，随仓库分发）收录 `rules` **814 条**（811 个唯一 id，含 `windhawk` / `common-vtt` / `toonily` 3 条重复 id；新增 6 条，新增字段 `mixedMode` / `siteParagraphCacheFallback` 已随 D-237 纳入消费，其余如 `restoreFloatBallOnRemoval` 等未消费字段按白名单忽略）。该文件由 `npm run sync:original` 从本机取证副本 `recovery-v1.36.5-unpack/original-1365/default_config.json`（不入库）同步而来；原版出厂配置 / 语言表 / 映射文案等对齐快照另存 `data/align/`（仅对齐路径使用）。
-`scripts/build.mjs` 直接读 `data/site-rules.json` 生成 `dist/site-rules.json`（不读取证目录，也不读 `data/align/`）；`verify:config` 属对齐路径，按 814 条校验。
+**现行构建真值（v1.36.5）**：`data/site-rules.json`（**扩展运行时数据**，随仓库分发）收录 `rules` **814 条**（811 个唯一 id，含 `windhawk` / `common-vtt` / `toonily` 3 条重复 id；新增 6 条，新增字段 `mixedMode` / `siteParagraphCacheFallback` 已随 D-237 纳入消费，其余如 `restoreFloatBallOnRemoval` 等未消费字段按白名单忽略）。该文件由 `npm run sync:original` 从本机取证副本 `recovery-v1.36.5-unpack/original-1365/default_config.json`（不入库）同步而来；原版出厂配置 / 语言表 / 映射文案等对齐快照不入库，仅在对齐时动态生成到 `.cache/align/`。
+`scripts/build.mjs` 直接读 `data/site-rules.json` 生成 `dist/site-rules.json`（不读取证目录，也不读对齐快照）；`verify:config` 属对齐路径，按 814 条校验。
 
 **历史证据（v1.34.4）**：`recovery-v1.34.4-unpack/original-default-config.json` → `rules`（798 唯一 id，数组 801 条，含 3 条重复 id）；下方字段分布为 1.34.4 统计。
 
@@ -1163,7 +1163,7 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 `add_v.[1.34.1]` 表示 v1.34.1 起生效。
 
 ⚠️ **比较的版本是原版基线 `1.34.4`**，不是本项目的包版本 ——
-规则来自 v1.36.5 出厂真值（仓库内 `data/site-rules.json`（扩展运行时数据），由 `npm run sync:original` 从 `recovery-v1.36.5-unpack/original-1365/default_config.json` 同步；对齐快照在 `data/align/`；历史快照 808 条、v1.34.4 798 条），门槛按 `BASELINE_VERSION`（当前 `1.36.5`）判定。
+规则来自 v1.36.5 出厂真值（仓库内 `data/site-rules.json`（扩展运行时数据），由 `npm run sync:original` 从 `recovery-v1.36.5-unpack/original-1365/default_config.json` 同步；对齐快照动态生成于 `.cache/align/`（不入库）；历史快照 808 条、v1.34.4 798 条），门槛按 `BASELINE_VERSION`（当前 `1.36.5`）判定。
 例：github 规则的 `enableRichTranslate: false` +
 `enableRichTranslate.add_v.[1.12.1]: true` 在 v1.34.4 上生效
 （合并后是数组 `[true]`，**真值**）→ 该站走 **HTML 形态**。
@@ -1185,7 +1185,7 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 
 **迁移条数**：原版 **814 条**全部迁入 `src/shared/schema/site-rules.ts` 的数据文件
 （扩展运行时数据 `data/site-rules.json` 的 `rules`；由 `npm run sync:original` 从
-`recovery-v1.36.5-unpack/original-1365/default_config.json` 同步，原始取证副本不入库，对齐快照在 `data/align/`，见 SPEC §A.5）。
+`recovery-v1.36.5-unpack/original-1365/default_config.json` 同步，原始取证副本不入库，对齐快照动态生成于 `.cache/align/`（不入库），见 SPEC §A.5）。
 
 > 版本沿革：v1.34.4 = 798 条 → 旧基线 = 808 条 → **v1.36.5 = 814 条**（当前构建基线）。
 
@@ -1247,7 +1247,7 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 
 > **实现口径**：站点规则以 **JSON 数据文件**形式随扩展打包
 > （`dist/site-rules.json`，由 `scripts/build.mjs` 从仓库内运行时数据 `data/site-rules.json` 生成，814 条；
-> `data/site-rules.json` 由 `npm run sync:original` 从 `recovery-v1.36.5-unpack/original-1365/default_config.json` 同步，对齐快照另存 `data/align/`），
+> `data/site-rules.json` 由 `npm run sync:original` 从 `recovery-v1.36.5-unpack/original-1365/default_config.json` 同步，对齐快照动态生成于 `.cache/align/`（不入库）），
 > **不打进 JS 源码字符串**，避免 500KB+ 的 bundle，构建也不依赖本机取证目录。
 
 ---
@@ -1913,6 +1913,16 @@ type Response<T = unknown> =
 > 与 `toPageEnd`，`chrome.commands` 分支与 popup **共用 `handleMessage()`**
 > 产生同一条 `translate:start`（§13.3 等价性要求）。`rule:match` 原先是
 > 返回空数组的 stub，现改为真实查询。
+>
+> **2026-12-21 订正（v0.0.489 · F-370）**：`area` **只是本次请求的页面级范围覆盖**
+> （`background` 透传给 content → `state.pageTranslationAreaOverride`），
+> **绝不写回用户配置 `translationArea`**。原版 popup 主按钮只发 `toggleTranslatePage`
+> （`popup.js:106154` / `:107825`），不带范围 ⇒ 按当前配置（出厂 `main`）翻译；
+> 只有 More 抽屉的「强制翻译所有内容」先 `config:set` 持久化 `translationArea`
+> （`popup.js:102560-102590`）再由 `translate:page` 携带本次 `area`。
+> 此前把主按钮的 `area: "body"` 持久化会把默认 `main` 永久改成 `body`
+> ⇒ `applyInitialGlobalAttributes` 不再给 `header` / `nav` 打 `default-translate="no"`，
+> OpenAI 首页顶栏菜单被双语撑开/折叠（`openai.com/business/learn/` 实测）。
 
 #### 11.3.1 `status:changed` 只接受顶层 frame（v0.0.449 · F-368）
 
@@ -1955,6 +1965,30 @@ type Response<T = unknown> =
 **蒙层切换同样读状态**：`toggleTranslationMask()`（`@115932`）直接按
 `getPageStatus()` 分 `Original` / `Translated` 两条路径，本项目读 `sessionActive`
 （见 §13.1.1）。
+
+#### 11.3.3 扩展上下文失效与 content 自愈（v0.0.496 · F-377）
+
+扩展 reload / 更新后，旧页面里的 content script 仍存活但 `chrome.runtime` 已失效
+（`Extension context invalidated.`）。处理口径：
+
+- `content:ping` **同步回复**：上下文可用回 `{ok:true,runtimeId}`；失效回
+  `{ok:false,stale:true}`，卸载旧监听并弹出错误弹窗（正文「插件上下文失效请刷新页面重试」、
+  按钮「刷新页面」，幂等不叠加）。
+- `selectionDeps.send` / 后台通信捕获失效异常时走同一处理，不再把失效异常打成
+  `[content] 消息发送失败` 的 `console.error`；普通通道失败降级为 `console.warn`。
+- `ensureContentScript` 探活顺序：`content:ping` 要求 `{ok:true}` → 若页面残留
+  有 loaded 标记但无 cleanup 的旧版脚本则放弃注入 → `chrome.scripting.executeScript`
+  注入 `content.js` → 3 × 100ms 重试探活。
+- 新 content 实例通过 `globalThis.__imtAgentContentCleanup` 调用旧实例清理函数后接管，
+  并移除旧实例上下文失效留下的错误弹窗；`teardownContentInstance()` 幂等卸载消息 /
+  DOM 监听与页面内 UI。
+- 后台批量翻译全失败日志由 `console.error` 降为 `console.warn`（外部服务 / 网关错误
+  不再作为扩展错误页噪声）。
+- **无 `document` 的异步收尾守卫（v0.0.497 · F-378）**：`handleExtensionContextInvalidated(doc?)`
+  不再在默认参数位置直接求值 `document`，`document` 不存在时只执行清理回调、不弹窗；
+  `teardownContentInstance()` 在 `document` 不存在时跳过依赖 DOM 的清理（只移除消息监听
+  并清标记），避免单测 / 页面销毁后的异步初始化收尾触发
+  `ReferenceError: document is not defined`（unhandledRejection / uncaughtException）。
 
 ### 11.4 存储键
 
@@ -2204,7 +2238,11 @@ loading @23433 的 `zp(ctx, _, k.commonAncestorContainer, [L], O, true)`）。
 `du(sibling, -1)` / `du(firstChild, 1)` / `du(n.lastChild, -1)`，
 其中 `du()` 的语义是「**起点含自身**、文本节点需 `trim()` 非空、元素节点直接命中、
 `-1`=previousSibling / `1`=nextSibling」；命中 `.immersive-translate-target-wrapper`
-即 `warn("[imt-insert-skip] duplicate wrapper detected")` 并**不插入**。
+即**不插入**。原版此处 `warn("[imt-insert-skip] duplicate wrapper detected")`；
+我方（v0.0.497 · F-378）改为
+`console.debug(`[imt-insert-skip] duplicate wrapper detected ${JSON.stringify(payload)}`)`
+—— 诊断仍留在 DevTools，但不再被 `chrome://extensions/?errors=` 收集成扩展错误页噪声
+（有意差异，载荷字段仍按下方原版字段名）。
 
 ⚠️ **告警载荷字段名照抄原版**（v0.0.446 · F-365）—— 三个分支各不相同：
 
@@ -2600,7 +2638,7 @@ F-075（§12.4.0g）只取了原版网址族里三个字段；本轮补齐剩下
 **有意差异**：
 
 - 原版切换语言是**原地重渲染**；我们是**整页重载**（页面有 80+ 处动态 `t('ui_…')`，重载保证一致性，终态相同）。
-- 18 个非中英语言（非中文 locale 共 19 个，含 `en` 自身）的 710 条**自有** UI 文案目前落到**英文**
+- 18 个非中英语言（非中文 locale 共 19 个，含 `en` 自身）的 713 条**自有** UI 文案目前落到**英文**
   （`scripts/sync-locales.mjs` 只维护中/英两套，`zh_HK`/`zh_TW` 也共用中文源；原版词条按 SPEC §A.1/§A.5 不搬运）
   ⇒ **翻译债**，已登记。
 
@@ -3537,8 +3575,10 @@ if (e.state.translationArea === 'body') {
 > → `translationArea: "main"`（出厂 `default_config.content.json` 里没有这个字段，
 > 运行时默认值就来自这行覆盖）；popup 的「翻译全部」开关同语义
 > （`popup.js:93736-93751` `translationArea: he ? "body" : "main"` ⇒ 默认**不勾选**）。
-> **popup More 抽屉联动（v0.0.468 · D-228）**：勾选「强制翻译所有内容」（`translationArea: "body"`）后
-> 立即补发 `translate:page`（`area: "body"`）让改动即时生效；此时 `preTranslateLimiter` 不参与扫描，
+> **popup More 抽屉联动（v0.0.468 · D-228；v0.0.489 F-370 订正）**：勾选「强制翻译所有内容」时
+> 先 `config:set` 把 `translationArea` 持久化为 `"body"`，再补发 `translate:page`（`area: "body"`）
+> 让改动即时生效（`popup` `drawerPatch` / 原版 `popup.js:102560-102590`）；
+> 主按钮不携带 `area`、也不改写 `translationArea`（F-370）。此时 `preTranslateLimiter` 不参与扫描，
 > 「直接翻译网页侧边导航」开关在该口径下无效 ⇒ 该行置灰禁用并加 `aria-disabled`；取消后恢复可用。
 > **对比采集不依赖默认值**：`tests/comparison/collect.ts` 两侧都跑**整页**命令 ——
 > 原版侧发 SW 指令 `translateTheWholePage`（原版 `yH()` @4229848 显式
@@ -4243,9 +4283,9 @@ composing / 可编辑（含 Shadow DOM）/ 修饰键规范化 / 100ms 防抖`；
 ### 16.1 UI 文案走 Chrome 扩展 i18n
 
 原插件的 `locales.json`（4.18 MB、22 语言）是第三方素材，按 SPEC §A.1 / §A.5
-**不搬运**；本项目自有的 **710 个文案键**（中 / 英两套 = 1420 条文案）集中在
+**不搬运**；本项目自有的 **713 个文案键**（中 / 英两套 = 1426 条文案）集中在
 `tools/i18n-source.json`。其中 **471 键已与原版 key 精确对上**
-（`docs/process/i18n-key-mapping.json`，覆盖率 71%），192 键是我方自有文案。`scripts/sync-locales.mjs --write` 派生 22 份
+（`docs/process/i18n-key-mapping.json`），其余为我方自有文案。`scripts/sync-locales.mjs --write` 派生 22 份
 `public/_locales/<locale>/messages.json`：
 
 - `zh_CN` / `zh_TW` / `zh_HK` → 中文（共用同一套中文源）；其余 19 个非中文 locale → 英文
@@ -4420,22 +4460,33 @@ getMessage 返回空串时跳过替换。动态文案用 `t(key, ...args)`，`$1
 （contexts 含 page/frame/selection）只有 `toggleTranslatePage` 一项**；另 3 项是
 `image`（漫画，SPEC §3.2 排除）与 2 个 `action` 上下文项，不出现在网页右键。
 
-| 项                  | 定案                                                     | 依据                                                                     |
-| ------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------ |
-| 页面右键条目数      | **1 条**                                                 | 原版 `qm` page context 仅 `toggleTranslatePage`                          |
-| 未翻译态标题        | **翻译当前网页 (⌥+⇧+A)**                                 | 用户图1；`Q("browser.toggleTranslatePage")`（服务端下发文案）            |
-| 已翻译 / 在途态标题 | **显示原文 (⌥+⇧+A)**                                     | 用户图2；`Q("show-original")`（`jc()` entry.js:16265）                   |
-| 状态翻转            | `updateMenuTitle()` 按 `sessions.get(tabId).status`      | 原版 `jc()`                                                              |
-| 菜单 ID             | `imt-agent-toggle-page`                                  | ⚠️ 工程例外：带前缀避免与原插件注册冲突                                  |
-| 快捷键              | manifest `toggleTranslatePage = Alt+Shift+A` ⇒ `⌥+⇧+A`   | ⚠️ 工程例外：原版 `Alt+A` 与本机原版扩展**全局冲突**，改用 `Alt+Shift+A` |
-| 显隐控制            | `isShowContextMenu` → `contextMenus.update({ visible })` | 原版 `isShowContextMenu`                                                 |
+| 项                  | 定案                                                                                             | 依据                                                                                                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 页面右键条目数      | **1 条**                                                                                         | 原版 `qm` page context 仅 `toggleTranslatePage`                                                                                                                                       |
+| 未翻译态标题        | **翻译当前网页 (⌥+⇧+A)**                                                                         | 用户图1；`Q("browser.toggleTranslatePage")`（服务端下发文案）                                                                                                                         |
+| 已翻译 / 在途态标题 | **显示原文 (⌥+⇧+A)**                                                                             | 用户图2；`Q("show-original")`（`jc()` entry.js:16265）                                                                                                                                |
+| 选中文字时标题      | **翻译文本："选区文本"**（无快捷键后缀；en `Translate "…"`）                                     | 原版 v1.36.5 `yp`（content `selectionchange` → `updateToggleTranslateContextMenu`）→ background `Jm` / `Qm` / `browser.translateText`；`contextmenu` 后 100ms 内抑制选区上报（`Vae`） |
+| 选中文字点击行为    | **`right_menu` 划词翻译**（不受划词开关限制）；`editable` 输入框选区忽略；无选区时按状态翻转整页 | 原版 `J5` / `dXe` / `runSelectionTranslation`（`trigger === 'right_menu'` 旁路）；SPEC §3.2 排除输入框翻译                                                                            |
+| 状态翻转            | `updateMenuTitle()` 按 `sessions.get(tabId).status`；有选区时不让状态上报覆盖选区标题            | 原版 `Jm` / `updateMenuTitle()`                                                                                                                                                       |
+| 切标签页            | `tabs.onActivated` 清空选区态并按新标签页状态重算标题                                            | 原版 `DB()`                                                                                                                                                                           |
+| 重复点击去重        | 相同键 500ms 内只执行一次                                                                        | 原版 `Bce(e,t)`（键含 menuItemId/srcUrl/selectionText/editable/tabId）                                                                                                                |
+| 菜单 ID             | `imt-agent-toggle-page`                                                                          | ⚠️ 工程例外：带前缀避免与原插件注册冲突                                                                                                                                               |
+| 快捷键              | manifest `toggleTranslatePage = Alt+Shift+A` ⇒ `⌥+⇧+A`                                           | ⚠️ 工程例外：原版 `Alt+A` 与本机原版扩展**全局冲突**，改用 `Alt+Shift+A`                                                                                                              |
+| 显隐控制            | 每次标题更新同时同步 `isShowContextMenu` → `contextMenus.update({ title, visible })`             | 原版 `isShowContextMenu` / `Jm` 的 `visible: n.isShowContextMenu`                                                                                                                     |
+
+- **模型**：`src/shared/protocol/index.ts` 的 `context-menu:selection` 消息承载选区文本；
+  content `mountContextMenuSelectionSync()` 在页面初始化时挂载，与划词功能开关无关；
+  background `updateContextMenuSelection()` 维护全局 `contextMenuSelectionText`（原版 `Qm`）；
+  点击 `imt-agent-toggle-page` 时优先判断 `editable` → 再判断选区 → 否则整页翻译/还原。
 
 - 「立即翻译到页面底部」「切换双语仅译文」「打开设置页」**不再进页面右键**
   ——仍保留在 popup More 抽屉（动作按钮 / 快捷键 command）两种入口。
 - 快捷键标注从 manifest `commands` 读 `suggested_key`，按 `Hn()` 符号映射格式化
   （Alt→⌥、Shift→⇧...），不是硬编码。
 - 原版另有 `toggleTranslateTheWholePage` 等命令，与「翻译网页」语义重合 ⇒ 不单列菜单项。
-- 验证：单测 `tests/entry/background-entry*.test.ts` + 真浏览器探针（见 `UI-REPLICA-PLAN.md` §7）。
+- 验证：单测 `tests/entry/background-entry*.test.ts` + 真浏览器 E2E
+  `tests/e2e/selection.test.ts` ⑦（真实 `contextMenus.update` 标题同步 + 划词关闭时
+  `right_menu` 旁路弹窗）+ 真浏览器探针（见 `UI-REPLICA-PLAN.md` §7）。
 
 ### 16.8 AI 专家（v0.0.427 · ALIGNMENT F-349；抽屉外壳与可编辑态 v0.0.428 · F-350；提示词编辑器 `E7` v0.0.429 · F-351）
 
@@ -4569,7 +4620,7 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
 
 - **划词 i18n**：`src/content/selection/ui.ts` 新增 `loadSelectionLocale()`（`loadContentLocale`
   加载 22 语言 `_locales`，语言码归一化，缺失回退中文）；`tools/i18n-source.json` 增 20 个
-  自有 `ui_*` 键（共 **710**，中英 1420 条），`sync-locales.mjs` 扫描 `selection/{ui,index}.ts`、
+  自有 `ui_*` 键（共 **713**，中英 1426 条），`sync-locales.mjs` 扫描 `selection/{ui,index}.ts`、
   `article-terminology/manual-card.ts` 与 `content/index.ts`；弹窗/浮标/菜单/引导/错误重试/
   复制提示/文章术语手动卡片均走该表。
 - **UI 细节**：复制按钮 2s「已复制」tooltip；原文折叠按钮按 `scrollHeight > lineHeight*2+0.5`

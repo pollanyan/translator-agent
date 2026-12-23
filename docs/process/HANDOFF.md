@@ -3,9 +3,99 @@
 > 新会话先读本文件，再读 `docs/delivery/SPEC.md`（要求与验收）与 `docs/delivery/DESIGN.md`（具体规格）。
 > 本文件只讲：**现在到哪了、怎么验证、还差什么、下一步做什么**。
 
-> ## ⚑ 当前状态（2026-12-21 · 以本节为准，下面旧段落是历史记录）
+> ## ⚑ 当前状态（2026-12-23 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.486 · 2026-12-21，ALIGNMENT D-247）**：**数据分层收口 + 对齐路径独立**——
+> - **最新（v0.0.497 · 2026-12-23，ALIGNMENT F-378）**：**duplicate wrapper 诊断不再污染扩展错误页**——
+>   ① 用户截图 `chrome://extensions/?errors=` 仍有
+>   `[imt-insert-skip] duplicate wrapper detected [object Object]`；F-365 虽已修正载荷字段，
+>   `insertAtAnchor()` 仍用 `console.warn`，Chrome 扩展错误页会收集 warn/error；
+>   ② 改为 `console.debug` 单字符串实参（JSON 载荷保留在 DevTools），命中重复时也标记
+>   `servedParagraphs` 避免下一轮重复探测；顺带给 F-377 的
+>   `handleExtensionContextInvalidated()` / `teardownContentInstance()` 补无 `document`
+>   守卫，消除 entry 单测中 init 延时收尾的 `ReferenceError: document is not defined`；
+>   ③ 单测 `F-378` 用例 + 无 document 收尾用例；变异（改回 `console.warn`）必红、恢复转绿；
+>   真机 Edge headless 翻译 `openai.com/business/learn/` 0 条 `imt-insert-skip` / 扩展 warning；
+>   `npm test` **3267/3267**；版本 **0.0.497**。
+> - **上一轮（v0.0.496 · 2026-12-23，ALIGNMENT F-377）**：**扩展上下文失效处理 + content 自愈**——
+>   ① 用户反馈网页翻译后出现 `[content] 消息发送失败 Error: Extension context invalidated.`
+>   与 OpenAI 批次失败 `console.error`；根因是扩展 reload 后旧 content 仍存活但
+>   `chrome.runtime` 已失效，旧 `selectionDeps.send` 只打错误日志且旧 loaded 标记阻塞新实例；
+>   ② 新增 `src/content/extension-context.ts` 统一识别 / 幂等弹「插件上下文失效请刷新页面重试」
+>   （按钮「刷新页面」）；`content:ping` 同步回 `{ok:true}` / 失效回 `{ok:false,stale:true}`；
+>   新实例通过 `__imtAgentContentCleanup` 清理旧监听并移除旧提示；后台 `ensureContentScript`
+>   探活→探测旧版残留→注入→重试，批次全失败日志降为 `console.warn`；
+>   ③ 真浏览器 E2E `tests/e2e/context-invalidated.test.ts`：reload 后旧页面划词必弹刷新提示、
+>   无失效 console.error，新 background 注入新 content 接管后移除提示并翻译成功；变异测试
+>   （改坏失效分支 + 恢复 `console.error`）必红、恢复转绿；单测 **3264/3264**（历史口径）；版本 **0.0.496**。
+> - **上一轮（v0.0.495 · 2026-12-22，ALIGNMENT F-376）**：**补完右键菜单选区同步 + CLAUDE.md 治理**——
+>   ① 半成品三项单测失败：选区同步挂在交互挂载期、right_menu deps 未就绪；
+>   ② 内容脚本初始化期注册选区同步并提前挂载划词 deps，右键有选区时绕过开关进入
+>   `right_menu` 划词；后台更新菜单标题、切页清空、500ms 去重；
+>   ③ `CLAUDE.md` 797→约 100 行，按官方最佳实践改为短、具体、单一真源的入口；
+>   ④ 真浏览器 E2E（`tests/e2e/selection.test.ts` ⑦）记录真实 `contextMenus.update` 验证
+>   选区标题同步，并在划词关闭时验证 `right_menu` 旁路弹窗；选区上报/right_menu 放行
+>   两处变异均必红、恢复转绿；划词 E2E **7/7**；`npm run check` 9 步全绿，单测
+>   **3259/3259**（历史口径），文案键 **711/1422**（历史口径）；版本 **0.0.495**。
+> - **上一轮（v0.0.494 · 2026-12-22，ALIGNMENT F-375）**：**下拉菜单不再盖浮层 + inline 阈值降到 1536**——
+>   ① 根因：`#header-nav-dropdown-panel` 是 fixed z-51 的 header-bar 兄弟节点且更晚绘制，
+>   打开时盖住浮层底部；抬高 header-bar 到 z 2147483647 后浮层盖过面板；
+>   ② inline 阈值 1680→1536（96rem），菜单项 padding 左右 16→6px，总宽 781/880→681/756px；
+>   浮层模式 padding 左右 16→12px，1280 下 Foundation 不再压 Log in；
+>   ③ 真机截图 + E2E 断言 `panelAbove=false/tipOnTop=true`、1536 零重叠；变异测试均必红/
+>   转绿；单测 **3259/3259**；版本 **0.0.494**。
+> - **上一轮（v0.0.493 · 2026-12-22，ALIGNMENT F-374）**：**宽屏 inline 撑宽 + 窄屏逐项无裁剪浮层**——
+>   ① 用户指出 `Developers` 仍遮挡并给 Claude 撑宽截图；复测 1280 逐项 hover 当前
+>   所有项 `clippingBlockers=[]`，残留需重载扩展/刷新旧页，同时 E2E 纳入中间项；
+>   ② 实测 OpenAI 1280/1440 inline 会撞右侧按钮（差 290–315px），放开 1440px 容器后
+>   1600 起可放下；`>=1680px`（105rem）切 Claude 同款 inline 自动撑宽，`<1680px`
+>   保留 F-373 浮层；③ 1760 两页真实 dist 截图菜单撑到 805/880px 且零重叠；
+>   变异测试移除容器放开规则必红、恢复转绿；单测 **3259/3259**；版本 **0.0.493**。
+> - **更早轮（v0.0.492 · 2026-12-21，ALIGNMENT F-373）**：**修复顶栏悬浮译文被站点裁剪遮挡**——
+>   ① 现象：用户截图 `Research → 研究` 浮层只剩上半截，右侧菜单项还被渐隐；
+>   ② 根因：`header nav` 带水平 `mask-image`，`header nav > ul` 是 `overflow-x-hidden`
+>   （纵轴变 `auto`）；浮层 `y=46..77` 越过菜单行底边 `64`，超出部分被裁，mask 又渐隐右侧；
+>   ③ 修法：沿用 `body + 双语 + OpenAI + 桌面断点` 边界，补 `nav {mask-image:none}` 与
+>   `nav > ul {overflow:visible}`；
+>   ④ 验证：两页真机截图浮层完整；E2E 增加祖先链 `clippingBlockers=[]` 断言；变异测试
+>   移除 `ul` 释放规则必红、恢复转绿；单测 **3259/3259**；版本 **0.0.492**。
+> - **更早轮（v0.0.491 · 2026-12-21，ALIGNMENT F-372）**：**顶栏译文改为悬浮显示，解决中文过小**——
+>   ① 现象：F-371 的 `0.55em` 虽保住菜单，但中文只有 7.15px；两页放大字号均失败，
+>   1280 宽下原文+译文并排放不下；首页还会撤掉桌面导航开关，使 `nav` 父容器变
+>   `display:none`，只修 `nav` 自身会读到 0×0；
+>   ② 修法：沿用 `body + 双语 + OpenAI + 桌面断点` 的注入边界，把译文 wrapper 改为
+>   `position:absolute`、`1em` 的 hover/focus 浮层，默认隐藏且 `pointer-events:none`，
+>   并用 `header div:has(> nav)` 保住父容器；
+>   ③ 验证：`openai.com/` 与 `openai.com/business/learn/` × `main`/`body` 四路径
+>   真机 action popup E2E 13/13 通过；变异测试（移除接线）必红、恢复转绿；单测
+>   **3259/3259**；版本 **0.0.491**。
+> - **更早轮（v0.0.490 · 2026-12-21，ALIGNMENT F-371）**：**修复整页口径 + 双语对照下 OpenAI 顶栏菜单被撑折叠**——
+>   ① 现象：开启 More 抽屉「强制翻译所有内容」（`translationArea: body`）+ 双语对照翻译后，
+>   `openai.com/business/learn/` 顶部菜单整排 `display:none` 或被挤出裁切；F-370 只修了
+>   「popup 误写 body 配置」，用户显式开整页口径仍复现；
+>   ② 根因：`body` 口径顶栏失去 `default-translate="no"` ⇒ 插入双语 wrapper 撑宽菜单项 ⇒
+>   站点 React 重渲染时移除 `<nav>` 的 `nav-desktop:block` ⇒ `.hidden` 生效折叠；
+>   ③ 修复：新增 `src/content/chrome-guard-css.ts`，仅 `body + 双语 + OpenAI 域名` 注入
+>   顶栏紧凑 CSS（`nav {display:block!important}` + 译文 `inline`/`0.55em`），窄屏仍走原生折叠；
+>   ④ 验证：真机 3 次连跑 6 项菜单原文+译文完整可见；用户 E2E 参数化覆盖 `main`/`body`
+>   两口径 11/11 通过；变异测试（移除接线）必红、恢复转绿；`npm run check` 9 步（单测
+>   **3259/3259**）；版本 **0.0.490**。
+> - **更早轮（v0.0.488 · 2026-12-21，ALIGNMENT D-248）**：**对齐快照完全移出仓库、按需动态生成**——
+>   ① 删除已入库的 `data/align/` 四份快照与 `data/README.md`，说明整合进 `CONTRIBUTING.md`「原版基线与同步」；
+>   ② 新增 `npm run sync:align`（`scripts/sync-original-baseline.mjs --align-only`）从本机取证副本生成
+>   `.cache/align/`（`.cache/` 已整目录忽略，不入库）；`npm run test:align` 自动先运行 `sync:align`；
+>   ③ `verify:config` / `audit:text` 默认读 `.cache/align/`（缺失时提示运行 `sync:align`），
+>   `check:align` 仍用 `--source=live`；`sync:original -- --check` 只比较 `data/site-rules.json`；
+>   `data/site-rules.json` 仍是唯一入库的运行时数据；单测 **3259/3259**、对齐测试 17 用例、`npm run check` 9 步；
+>   版本 **0.0.488**。
+>
+> - **上一轮（v0.0.487 · 2026-12-21，工具修复，历史口径）**：**反混淆解包脚本补 `options_v2.js` + 兼容 bash 3.2**——
+>   `tools/reverse/unpack.sh` / `unpack-one.sh` 的 bundle 映射补 `options_v2 → options_v2.js`，
+>   原 `declare -A`（macOS `/bin/bash` 3.2 报 `unbound variable`）改为 `case` 函数；
+>   已用修好的脚本本机生成 `recovery-v1.36.5-unpack/wakaru-unpack/`（strict + auto，8 bundle，
+>   约 33s / 110MB，`recovery-*/` 忽略不入库）；`CONTRIBUTING.md` 同步输出位置说明；
+>   单测 **3259/3259**、`npm run check` 9 步、版本 **0.0.487**。
+>
+> - **上一轮（v0.0.486 · 2026-12-21，ALIGNMENT D-247，历史口径）**：**数据分层收口 + 对齐路径独立**（其中 `data/align/` 已于 v0.0.488 移出仓库，改为 `.cache/align/` 动态生成）——
 >   ① `data/site-rules.json`（814 条站点规则）明确为**扩展运行时数据**；原版对齐快照
 >   `original-config.json` / `original-languages.json` / `original-zh-cn.json` / `baseline.json`
 >   迁到 `data/align/`；`scripts/sync-original-baseline.mjs` 生成两者（`site-rules.json` 留在 `data/` 根）；
@@ -408,7 +498,7 @@
 >   原版 popup 的 `getPageStatus` / `getCurrentPageLanguage` 只问顶层 frame
 >   （`popup.js:106446-106459` 的 `Jt()` + `:106095/:106149`；内容脚本
 >   `popup_res` 只在顶层注册，`content_main/entry.js:28275-28281`）⇒
->   `status:changed` 只接受 `sender.frameId === 0`（`src/background/index.ts:445-472`）。
+>   `status:changed` 只接受 `sender.frameId === 0`（`src/background/index.ts:596-613`）。
 >   新增 `tests/entry/background-entry.test.ts` **1 例**；
 >   真机探针 `tools/probe-popup-source-lang.mjs`：workbuddy 页前后均「自动检测」，
 >   `ar.wikipedia.org` 仍显示「阿拉伯语 (العربية) (自动检测)」。详见 ALIGNMENT §13（F-368）。

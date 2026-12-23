@@ -33,6 +33,7 @@ before(async () => {
   installed = installChromeMock({
     tabsSendMessage: (_tabId: number, message: unknown) => {
       const type = (message as { type?: string })?.type
+      if (type === 'content:ping') return { ok: true }
       if (type === 'page:status') return liveAnswer ?? undefined
       return undefined
     },

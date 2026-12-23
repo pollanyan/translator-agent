@@ -23,22 +23,21 @@ import {
 } from '../../src/content/loading.ts'
 
 /**
- * 捕获 `console.warn`（含载荷对象）。
- * ⚠️ F-365：载荷是**第二个参数**（对象）⇒ 必须一并抓，否则断言不到字段名。
+ * 捕获重复 wrapper 诊断日志。
+ * ⚠️ 2026-12-21：`insertAtAnchor()` 改用 `console.debug` 且把载荷格式化进
+ * 消息本身（`chrome://extensions/?errors=` 只收集 warn/error，且对象实参会被
+ * 拼成 `[object Object]`）⇒ 这里抓 `console.debug`，断言读消息字符串。
  */
 function captureWarnings(): {
   messages: string[]
-  payloads: unknown[]
   restore: () => void
 } {
   const messages: string[] = []
-  const payloads: unknown[] = []
-  const original = console.warn
-  console.warn = (...args: unknown[]) => {
+  const original = console.debug
+  console.debug = (...args: unknown[]) => {
     messages.push(args.map((a) => String(a)).join(' '))
-    payloads.push(args[1])
   }
-  return { messages, payloads, restore: () => (console.warn = original) }
+  return { messages, restore: () => (console.debug = original) }
 }
 
 let dom: JSDOM
@@ -360,6 +359,30 @@ describe('F-365：同一段落的 loading 只插一次（原版 Kv() 的一次�
     assert.equal(showLoadingFor([paragraphs[1]], 'zh-CN').length, 0)
     assert.equal(loadingCount(), 3)
   })
+
+  it('重复检测命中时也标记「已服务」⇒ 下一轮不再重复告警', () => {
+    const paragraphs = makeParagraphs(1)
+    const container = paragraphs[0].container
+    // 容器内已有译文 wrapper（上一轮遗留）⇒ 重复检测命中
+    const wrapper = dom.window.document.createElement('font')
+    wrapper.classList.add(TARGET_WRAPPER_CLASS)
+    container.appendChild(wrapper)
+    const warn = captureWarnings()
+
+    const first = showLoadingFor(paragraphs, 'zh-CN')
+    assert.equal(first.length, 0, '已有译文 wrapper ⇒ 不插 loading')
+    assert.equal(warn.messages.filter((m) => m.includes('imt-insert-skip')).length, 1)
+
+    // 同一段落进入下一轮 ⇒ 不应再次探测 / 再次告警
+    const second = showLoadingFor(paragraphs, 'zh-CN')
+    assert.equal(second.length, 0)
+    assert.equal(
+      warn.messages.filter((m) => m.includes('imt-insert-skip')).length,
+      1,
+      '不应重复告警',
+    )
+    warn.restore()
+  })
 })
 
 /**
@@ -387,8 +410,8 @@ describe('F-365：duplicate wrapper 告警载荷对齐原版', () => {
 
     const call = warn.messages.find((m) => m.includes('imt-insert-skip'))
     assert.ok(call, '应打出警告')
-    const payload = warn.payloads[0] as Record<string, unknown>
-    assert.ok(payload, '应有载荷对象')
+    assert.ok(!call.includes('[object Object]'), '不应把对象实参拼成 [object Object]')
+    const payload = JSON.parse(call.slice(call.indexOf('{')))
     assert.equal(typeof payload.translationPosition, 'string')
     assert.ok('sibling' in payload, 'sibling 分支应有 sibling 字段')
     assert.ok('meaningfulSibling' in payload, '应有 meaningfulSibling 字段')
@@ -411,9 +434,42 @@ describe('F-365：duplicate wrapper 告警载荷对齐原版', () => {
     )
     warn.restore()
 
-    const payload = warn.payloads[0] as Record<string, unknown>
-    assert.ok(payload, '应有载荷对象')
+    const call = warn.messages.find((m) => m.includes('imt-insert-skip'))
+    assert.ok(call, '应打出警告')
+    assert.ok(!call.includes('[object Object]'), '不应把对象实参拼成 [object Object]')
+    const payload = JSON.parse(call.slice(call.indexOf('{')))
     assert.ok('lastChild' in payload, 'append 分支应有 lastChild 字段')
     assert.match(String(payload.lastChild), /font/)
+  })
+
+  it('F-378：重复检测只走 console.debug，不调用 console.warn（不进入扩展错误页）', () => {
+    const container = dom.window.document.createElement('p')
+    const wrapper = dom.window.document.createElement('font')
+    wrapper.classList.add(TARGET_WRAPPER_CLASS)
+    container.appendChild(wrapper)
+    const anchor = resolveInsertAnchor(container, [], 'after')
+
+    const warnCalls: string[] = []
+    const debugCalls: string[] = []
+    const originalWarn = console.warn
+    const originalDebug = console.debug
+    console.warn = (...args: unknown[]) => warnCalls.push(args.map((a) => String(a)).join(' '))
+    console.debug = (...args: unknown[]) => debugCalls.push(args.map((a) => String(a)).join(' '))
+    try {
+      assert.equal(
+        insertAtAnchor(container, anchor, dom.window.document.createElement('font'), {
+          checkDuplicate: true,
+        }),
+        false,
+      )
+    } finally {
+      console.warn = originalWarn
+      console.debug = originalDebug
+    }
+
+    assert.equal(warnCalls.length, 0, '不得用 console.warn —— chrome://extensions 错误页会收集它')
+    assert.equal(debugCalls.filter((m) => m.includes('imt-insert-skip')).length, 1)
+    assert.ok(debugCalls[0].includes('"translationPosition"'))
+    assert.ok(!debugCalls[0].includes('[object Object]'))
   })
 })

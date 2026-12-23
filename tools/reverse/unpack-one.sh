@@ -4,19 +4,32 @@
 #   2) auto   —— 对 strict 遗留的 entry.js 做启发式再拆分（覆盖 scope-hoisted 代码）
 #
 # 用法: unpack-one.sh <bundle名> <原插件目录> <输出根目录>
+#
+# 注意：macOS 自带 /bin/bash 是 3.2，不支持关联数组（declare -A），
+# 因此 bundle 映射用 case 函数实现，不依赖 bash 4+。
 set -uo pipefail
 name="$1"; PLUGIN_DIR="$2"; OUT_DIR="$3"
-declare -A BUNDLES=(
-  [content_main]=content_main.js
-  [options]=options.js
-  [side_panel]=side-panel.js
-  [popup]=popup.js
-  [background]=background.js
-  [offscreen]=offscreen.js
-  [content_guard]=content_guard.js
-)
-src="$PLUGIN_DIR/${BUNDLES[$name]}"
-[ -f "$src" ] || { echo "[skip] 缺少 ${BUNDLES[$name]}"; exit 0; }
+
+bundle_file() {
+  case "$1" in
+    content_main) echo content_main.js ;;
+    options) echo options.js ;;
+    options_v2) echo options_v2.js ;;
+    side_panel) echo side-panel.js ;;
+    popup) echo popup.js ;;
+    background) echo background.js ;;
+    offscreen) echo offscreen.js ;;
+    content_guard) echo content_guard.js ;;
+    *)
+      echo "[error] 未知 bundle: $1" >&2
+      return 1
+      ;;
+  esac
+}
+
+file="$(bundle_file "$name")" || exit 1
+src="$PLUGIN_DIR/$file"
+[ -f "$src" ] || { echo "[skip] 缺少 $file"; exit 0; }
 
 root="$OUT_DIR/wakaru-unpack"
 strict_dir="$root/$name"

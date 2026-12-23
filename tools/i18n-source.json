@@ -1959,6 +1959,10 @@
     "en": "Pin the wording of proper nouns and common terms so your whole text stays consistent. Works with AI translation services only; glossaries do not apply to Google, Microsoft and other machine translation services. Turn off glossaries you do not need when naturalness matters more.",
     "zh": "固定专有名词和常用词的译法，让全文用词保持一致。仅在 AI 翻译服务中生效，术语库不适用于 Google、Microsoft 等机器翻译服务。译文自然度优先时，可暂时关闭不需要的术语库。"
   },
+  "ui_a7382f96": {
+    "en": "Translate \"$1\"",
+    "zh": "翻译文本：\"$1\""
+  },
   "ui_a7ac0a03": {
     "en": "Glossary conflict records",
     "zh": "术语库冲突记录"
@@ -2838,5 +2842,13 @@
   "ui_fb6b81db": {
     "zh": "{site} 精翻",
     "en": "{site} Premium Translation"
+  },
+  "ui_dcb98b27": {
+    "en": "Plugin context is not working please refresh the page and try again!",
+    "zh": "插件上下文失效请刷新页面重试"
+  },
+  "ui_5a5a7a89": {
+    "en": "refresh page",
+    "zh": "刷新页面"
   }
 }

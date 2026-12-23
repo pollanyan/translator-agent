@@ -123,11 +123,12 @@ describe('translate:page / cancel / status', () => {
     assert.equal(reply.error?.code, 'no_tab')
   })
 
-  it('启动翻译：显式 tabId 优先，写回 area，向 content 透传 start', async () => {
+  it('启动翻译：显式 tabId 优先，area 仅透传不写回配置，向 content 透传 start', async () => {
+    await dispatch({ type: 'config:set', payload: { patch: { translationArea: 'main' } } })
     state.tabMessages.length = 0
     const reply = await dispatch({
       type: 'translate:page',
-      payload: { tabId: 7, to: 'zh-CN', from: 'en', area: 'main', toPageEnd: true },
+      payload: { tabId: 7, to: 'zh-CN', from: 'en', area: 'body', toPageEnd: true },
     })
     assert.equal(reply.ok, true)
     assert.deepEqual(reply.data, { started: true })
@@ -138,11 +139,15 @@ describe('translate:page / cancel / status', () => {
         entry.tabId === 7 && (entry.message as Record<string, unknown>)?.type === 'translate:start',
     )?.message as Record<string, unknown> | undefined
     assert.equal(start?.type, 'translate:start')
-    assert.deepEqual((start?.payload as Record<string, unknown>)?.area, 'main')
+    assert.deepEqual((start?.payload as Record<string, unknown>)?.area, 'body')
     assert.equal((start?.payload as Record<string, unknown>)?.toPageEnd, true)
     // 原版 popup「翻译到页尾」走 `ise()` 会把页面上下文写成 immediate；
     // background 用 persistStartMode 标记让 content 持久化本页启动方式。
     assert.equal((start?.payload as Record<string, unknown>)?.persistStartMode, true)
+    // 原版内容 `translateTheWholePage`/`translateTheMainPage`（entry.js:6768-6885）
+    // 只改页内上下文，不写用户配置 ⇒ background 也不得把请求的 area 落盘。
+    const got = await dispatch({ type: 'config:get', payload: { key: 'translationArea' } })
+    assert.equal(got.data?.value, 'main', 'translate:page 的 area 不得覆盖用户配置')
   })
 
   it('内容脚本不可达时清理 session 并返回 content_unreachable', async () => {
@@ -589,6 +594,9 @@ describe('快捷键与右键菜单和 popup 等价', () => {
       type: 'status:changed',
       payload: { tabId: 99, translated: true, translatedCount: 3 },
     })
+    // 原版 `Bce()`（background.js）会对 500ms 内同键重复点击去重：
+    // 等过去重窗口再模拟用户第二次右键点击。
+    await new Promise((resolve) => setTimeout(resolve, 520))
     for (const listener of state.menuClickedListeners)
       listener({ menuItemId: 'imt-agent-toggle-page' })
     await flush()
@@ -981,5 +989,91 @@ describe('浏览器快捷键归属判定（原版 wN()/Xue()/$ue()）', () => {
   after(async () => {
     state.commandShortcuts = {}
     await setShortcuts({})
+  })
+})
+
+describe('右键菜单：选中文字标题（原版 Qm + Jm / DB / J5）', () => {
+  it('收到 content 选区同步 ⇒ 标题变为 翻译文本："…"，无快捷键且不含 editable 菜单', async () => {
+    const before = state.menuUpdates.length
+    const reply = await dispatch(
+      { type: 'context-menu:selection', payload: { text: 'hello world' } },
+      { tab: { id: 7, url: 'https://example.com/page' } },
+    )
+    assert.equal(reply.ok, true)
+    assert.ok(state.menuUpdates.length > before)
+    const selectionUpdate = state.menuUpdates
+      .slice(before)
+      .find((u) => (u.props as { title?: string }).title === '翻译文本："hello world"')?.props as
+      { title?: string; visible?: boolean } | undefined
+    assert.ok(selectionUpdate, JSON.stringify(state.menuUpdates.slice(before)))
+    assert.equal(selectionUpdate.visible, true)
+    assert.equal(state.createdMenus[0]?.title, '翻译文本："hello world"')
+    // 原版有选区时的标题不拼快捷键（Jm 的 if(t) 分支）
+    assert.ok(!String(state.createdMenus[0]?.title).includes('⌥'))
+  })
+
+  it('选区清空 ⇒ 标题恢复为页面级翻译标题（含目标语言/快捷键）', async () => {
+    const reply = await dispatch(
+      { type: 'context-menu:selection', payload: { text: '' } },
+      { tab: { id: 7, url: 'https://example.com/page' } },
+    )
+    assert.equal(reply.ok, true)
+    const title = String(state.createdMenus[0]?.title)
+    assert.ok(title.startsWith('翻译当前网页') || title.startsWith('显示原文'), title)
+    assert.ok(title.includes('⌥'), `恢复页面级标题应带快捷键：${title}`)
+  })
+
+  it('选中文字右键 ⇒ 派发 right_menu 划词翻译，不触发整页 toggle；editable 选择忽略', async () => {
+    await dispatch(
+      { type: 'context-menu:selection', payload: { text: 'selection click' } },
+      { tab: { id: 7, url: 'https://example.com/page' } },
+    )
+    state.tabs = [{ id: 7, url: 'https://example.com/page' }]
+    let before = state.tabMessages.length
+    for (const listener of state.menuClickedListeners)
+      listener({
+        menuItemId: 'imt-agent-toggle-page',
+        selectionText: 'selection click',
+        editable: false,
+      })
+    await flush()
+    const sent = state.tabMessages.slice(before).map((x: any) => x?.message)
+    assert.ok(
+      sent.some(
+        (m: any) =>
+          m?.type === 'interactive:action' &&
+          m?.payload?.action === 'selection-translate' &&
+          m?.payload?.trigger === 'right_menu',
+      ),
+      JSON.stringify(sent),
+    )
+    assert.ok(
+      !sent.some((m: any) => m?.type === 'translate:start' || m?.type === 'translate:cancel'),
+    )
+
+    before = state.tabMessages.length
+    for (const listener of state.menuClickedListeners)
+      listener({
+        menuItemId: 'imt-agent-toggle-page',
+        selectionText: 'selection click editable',
+        editable: true,
+      })
+    await flush()
+    assert.equal(
+      state.tabMessages.length,
+      before,
+      '输入框内选择文本右键应忽略（SPEC §3.2 排除输入框翻译）',
+    )
+  })
+
+  it('标签页切换 ⇒ 清空选区态并重置标题', async () => {
+    await dispatch(
+      { type: 'context-menu:selection', payload: { text: 'stale selection' } },
+      { tab: { id: 7, url: 'https://example.com/page' } },
+    )
+    assert.equal(state.createdMenus[0]?.title, '翻译文本："stale selection"')
+    for (const listener of state.tabActivatedListeners) listener({ tabId: 8 })
+    await flush()
+    assert.ok(!String(state.createdMenus[0]?.title).includes('stale selection'))
   })
 })

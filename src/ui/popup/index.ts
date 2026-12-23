@@ -1907,8 +1907,11 @@ function scheduleReloadPageCheck(): void {
 /**
  * 触发翻译。
  *
- * popup 与快捷键等价（DESIGN §13.3）：`area` / `toPageEnd` 都由后台
- * `translate:page` 分支统一写回设置并透传给 content。
+ * 主按钮的 `area` 恒省略（原版 `toggleTranslatePage`，popup.js:106154/107825）
+ * ⇒ 用配置里的 `translationArea`；只有 More 抽屉的「强制翻译所有内容」/
+ * 「总是翻译 {语言} 页面」会显式带 `area`（均先 `config:set` 持久化，原版
+ * popup.js:102560-102590 / 93736-93780）。后台只把 `area` 作为本次请求的
+ * 页面级覆盖透传给 content，不写回配置。
  */
 async function startTranslation(options: {
   area?: 'body' | 'main'
@@ -2305,7 +2308,10 @@ async function init(): Promise<void> {
       void restoreOriginal()
       return
     }
-    void startTranslation({ area: 'body', label: t('ui_2d8f6a43') })
+    // 原版主按钮 `gfe()` / `Dfe()` 的 onClick 只发 `toggleTranslatePage`
+    // （popup.js:106154 / 107825）—— **不带翻译范围**；content 按配置里的
+    // `translationArea`（默认 `main`）开翻，原版从不在点击主按钮时改写用户配置。
+    void startTranslation({ label: t('ui_2d8f6a43') })
   })
   toggleModeBtn.addEventListener('click', () => void toggleMode())
   el<HTMLButtonElement>('mt-open-options').addEventListener('click', () => {

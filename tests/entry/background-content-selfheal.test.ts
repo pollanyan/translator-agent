@@ -26,13 +26,20 @@ let state: MockState
 const executed: { files?: string[]; target?: { tabId?: number } }[] = []
 /** 前 N 次 `tabs.sendMessage` 抛「Receiving end does not exist」（模拟没注入）。 */
 let failPings = 0
+/** 模拟旧版 content：ping 不回复（undefined）。 */
+let oldPing = false
+/** 模拟页面残留旧版 content（有 loaded 标记但没有 cleanup 函数）。 */
+let legacyProbe = false
 
 before(async () => {
   installed = installChromeMock({
-    tabsSendMessage: () => {
+    tabsSendMessage: (_tabId: number, message: unknown) => {
       if (failPings > 0) {
         failPings -= 1
         throw new Error('Could not establish connection. Receiving end does not exist.')
+      }
+      if ((message as { type?: string } | undefined)?.type === 'content:ping') {
+        return oldPing ? undefined : { ok: true }
       }
       return undefined
     },
@@ -41,8 +48,10 @@ before(async () => {
   // 记录注入调用；注入成功后监听器即可应答（由上面的 failPings 控制）。
   ;(globalThis as unknown as { chrome: { scripting: Record<string, unknown> } }).chrome.scripting[
     'executeScript'
-  ] = async (options: { files?: string[]; target?: { tabId?: number } }) => {
-    executed.push(options)
+  ] = async (options: { files?: string[]; func?: unknown; target?: { tabId?: number } }) => {
+    // 2026-12-22：注入前会先探测旧版残留（func 调用），只记录真正的 content.js 注入。
+    if (typeof options?.func === 'function') return [{ result: legacyProbe }]
+    if (options?.files?.includes('content.js')) executed.push(options)
     return []
   }
   await import('../../src/background/index.ts')
@@ -107,6 +116,22 @@ describe('content 失联自愈（ensureContentScript）', () => {
     )
     assert.ok(start, '注入后应发出 translate:start')
     failPings = 0
+  })
+
+  it('旧版 content 残留（有 loaded 无 cleanup）⇒ 不注入，contentReady 为 false', async () => {
+    executed.length = 0
+    failPings = 0
+    oldPing = true
+    legacyProbe = true
+    try {
+      const reply = await dispatch({ type: 'status:query', payload: { tabId: 7 } })
+      assert.equal(reply.ok, true)
+      assert.equal(reply.data.contentReady, false, '旧版残留应提示刷新，而不是注入新副本')
+      assert.equal(executed.length, 0, '旧版残留时不得注入 content.js')
+    } finally {
+      oldPing = false
+      legacyProbe = false
+    }
   })
 
   it('toggle:mode 也自愈注入，并返回本次目标模式', async () => {

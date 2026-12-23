@@ -543,20 +543,19 @@ describeE2E('翻译链路 E2E', () => {
 
     // ⚠️ 2026-12-07（F-323）：两处都必须修，否则本用例恒失败或假失败。
     //
-    // ① **测试隔离**：上一条用例（`body 口径`）通过 `translate:page` 的
-    //    `area: 'body'` 把这个值**持久化**进了配置
-    //    （`background/index.ts:249-250`：`if (area && area !== settings.translationArea)
-    //    await store.setSettings({ translationArea: area })`）——
-    //    那是原版的正确行为（用户手动选整页口径会被记住），但它会**污染后续用例**：
-    //    `threshold.html` 只有 `<main>`，`body` 口径下段落全被过滤 ⇒
-    //    实测 8 个段落全 `false`。⇒ 这里先显式复位成 `main`。
+    // ① **测试隔离**：上一条用例（`仅译文模式`）通过 `toggle:mode` / `config:set`
+    //    把 `translationMode` 持久化成了 `translation` —— 那是原版的「记住用户选择」
+    //    行为，但会让本用例的检测口径失配。因此这里显式复位成 `dual`。
+    //    `translationArea` 也一并复位：`body 口径` 用例发 `translate:page` 带
+    //    `area: 'body'`。**v0.0.489（F-370）起 `translate:page` 的 `area` 只是本次
+    //    请求的页面级覆盖、不再写回配置**（原版 popup 主按钮从不改 `translationArea`，
+    //    见 ALIGNMENT F-370），此处复位保留为防御性隔离。
     //
     // ② `targetPageId()` 的默认参数是 `'article.html'`，而本用例打开的是
     //    `threshold.html` ⇒ 拿不到 tabId ⇒ background 回 `no_tab`。
-    // 复位两条会被前序用例污染的配置：
-    //   - `translationArea`（`body 口径` 用例持久化过 `body`）
+    // 复位会被前序用例污染的配置：
+    //   - `translationArea`（防御性：历史版本曾把 `area: 'body'` 持久化进配置）
     //   - `translationMode`（`仅译文模式` 用例持久化过 `translation`）
-    // 两者都是原版的「记住用户选择」行为，但会让本用例的检测口径失配。
     await sendFromPopup(browser, 'config:set', {
       patch: { translationArea: 'main', translationMode: 'dual' },
     })

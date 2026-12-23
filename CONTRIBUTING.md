@@ -77,13 +77,14 @@ npm run format:check     # 只检查不写入
 （设 `MT_PERF=1`）显式运行。**不要为了命名统一而把它改成 `.test.ts`** —— 那会让
 `npm test` 真起浏览器并改变测试统计口径。
 
-`tests/align/` 是原版对齐测试：依赖 `data/align/` 基线或本机取证副本
+`tests/align/` 是原版对齐测试：依赖动态生成的对齐快照 `.cache/align/` 或本机取证副本
 （`recovery-v1.36.5-unpack/`），只在修 BUG、补复刻遗漏或同步原版新版本时运行。
-正常构建、`npm test` 与 `npm run check` 不读取它们，也不依赖 `data/align/` 或取证副本。
+`npm run test:align` 会先运行 `npm run sync:align`，从本机取证副本生成 `.cache/align/`（不入库）。
+正常构建、`npm test` 与 `npm run check` 不读取它们，也不依赖对齐快照或取证副本。
 
 ```sh
 npm test                                    # 全部日常单测（不含 tests/align/）
-npm run test:align                          # 原版对齐测试（需 data/align/，部分用例需取证副本）
+npm run test:align                          # 原版对齐测试（自动运行 sync:align 生成 .cache/align/，部分用例需取证副本）
 node --test tests/content/renderer.test.ts  # 单文件
 node --test --test-name-pattern="段落门槛" tests/content/renderer.test.ts   # 单用例
 npm run coverage                             # 带覆盖率的日常单测
@@ -102,7 +103,7 @@ npm run lint && npm run format:check && npm run check && npm run build
 ```
 
 `npm run check` 是**九步**日常门禁，全部读取仓库内运行时文件（不依赖取证副本，
-也不依赖 `data/align/` 原版对齐基线）：
+也不依赖动态对齐快照 `.cache/align/`）：
 `lint` → `format:check` → `typecheck` → `typecheck:worker` → `test` →
 `audit:manifest --strict` → `verify:i18n` → `audit:ui-controls --strict` →
 `audit:doc-facts --strict`。
@@ -117,18 +118,50 @@ npm run lint && npm run format:check && npm run check && npm run build
 
 ## 原版基线与同步
 
-本项目是独立扩展：**正常构建、检查与测试不依赖取证资产，也不依赖原版对齐基线**。
+本项目是独立扩展：**正常构建、检查与测试不依赖取证资产，也不依赖任何原版对齐快照**。
 只有修 BUG、补复刻遗漏，或原版 Immersive Translate 发布新版本需要同步时，才执行本节的对齐动作。
 
-仓库内 `data/` 分两层：
+### 数据分层
 
-| 路径                   | 定位                                                    | 使用场景                                                                                                 |
-| ---------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `data/site-rules.json` | **扩展运行时数据**（814 条站点规则，随扩展分发）        | `npm run build` 生成 `dist/site-rules.json`；规则单测与日常测试                                          |
-| `data/align/`          | **原版对齐基线**（出厂配置 / 语言表 / 映射文案 / 溯源） | 仅 `npm run check:align`、`npm run test:align`、`npm run verify:config`、`npm run audit:text` 等对齐路径 |
+仓库内 `data/` 只保留**扩展运行时数据**；原版对齐快照**不入库**，在执行对齐操作时从原版取证副本
+动态生成到 `.cache/align/`（`.cache/` 已被 `.gitignore` 整目录忽略）：
 
-两层都由同步脚本从原版解包副本生成，详见 [`data/README.md`](data/README.md)。
-取证副本 `recovery-*/` 与对比采集结果仍不入库（见 `SPEC.md` §A.5 与 `docs/INDEX.md` §6）。
+| 路径                                   | 定位                         | 内容与来源                                                                                 | 消费方                                                   | 入库 |
+| -------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------- | ---- |
+| `data/site-rules.json`                 | **扩展运行时数据**           | 原版 `default_config.json` 的 `rules` 数组（814 条站点规则，语义原样导出）                 | `npm run build`（写入 `dist/site-rules.json`）、规则单测 | ✅   |
+| `.cache/align/original-config.json`    | 原版对齐快照（仅对齐路径）   | 原版 `default_config.json` 去掉 `rules` 后的其余顶层键（170 项）                           | 对齐检查 `npm run verify:config`（默认读缓存）           | ❌   |
+| `.cache/align/original-languages.json` | 原版对齐快照（仅对齐路径）   | 由原版 `content_main.js` 的 128 个语言码与 6 套语言名表整理而来（外加 `<all>`，共 129 条） | `npm run verify:config`、`npm run test:align`            | ❌   |
+| `.cache/align/original-zh-cn.json`     | 原版对齐快照（仅对齐路径）   | 原版 `locales/zh-CN.json` 的子集（已建立映射的 445 条中文文案）                            | `npm run audit:text`、`npm run test:align`               | ❌   |
+| `.cache/align/baseline.json`           | 对齐快照元数据（仅对齐路径） | 本项目生成的溯源元数据：来源版本、源文件 SHA-256 与条目数                                  | 溯源与 `npm run sync:original` 变更摘要                  | ❌   |
+
+**为什么这样分层**：
+
+- `data/site-rules.json` 属于扩展本身：`npm run build` 要把它作为 JSON 数据文件打进扩展
+  （`dist/site-rules.json`），干净 clone 必须能直接构建。
+- `.cache/align/` 只服务于原版对照：`verify:config`（出厂默认值 / 语言表 / 规则条数对账）、
+  `audit:text`（已映射中文文案逐字比对）与 `test:align`（原版基线 / 原版源码对照测试）
+  只在 `npm run check:align` / `npm run test:align` 或显式对齐命令中运行，**不属于**
+  `npm run check` / `npm test`。它们是同步产物，不要手工编辑，也不提交进仓库。
+- 对比采集、原版源码走读与 live 对齐仍使用本机取证副本 `recovery-*/`（不入库）；
+  需要时按本节准备。
+
+**何时同步**：修 BUG、补复刻遗漏或原版发布新版本、决定对齐时，先准备原版取证副本，再运行：
+
+```sh
+npm run sync:original             # 重建 data/site-rules.json 与 .cache/align/，并打印变更摘要
+npm run sync:original -- --check  # 只比较 data/site-rules.json，不写盘；不一致退出码 1
+npm run sync:align                # 只生成 .cache/align/（test:align 前置，已自动执行）
+npm run test:align                # 自动运行 sync:align 后跑对齐测试
+npm run check:align               # 对齐门禁（含 live 校验、test:align 等）
+```
+
+完整的同步步骤见下文「同步与对齐步骤」。
+
+**来源与边界**：数据提取自原版 v1.36.5 的安装副本（`recovery-v1.36.5-unpack/original-1365/default_config.json`、
+`content_main.js`、`locales/zh-CN.json`）。解包副本本身仍不入库、不作再分发
+（`docs/delivery/SPEC.md` 附录 A.5）；`data/site-rules.json` 作为扩展运行时数据随仓库以 MIT 分发，
+第三方事实数据的权利边界见附录 A.5，需要商用再分发时请自行确认上游权利。
+取证副本 `recovery-*/` 与对比采集结果同样不入库（见 `SPEC.md` §A.5 与 `docs/INDEX.md` §6）。
 
 **原版副本只有一个**（F-353）：所有工具统一经 `tools/lib/original-plugin.mjs` 解析
 `recovery-v1.36.5-unpack/original-1365/`，**版本不符直接抛错**，显式指定
@@ -148,8 +181,9 @@ npm run lint && npm run format:check && npm run check && npm run build
 | `<输出目录>/wakaru-unpack/`               | `wakaru` strict / auto 反混淆出的模块树，供人工阅读源码与定位函数                                                                                | ❌       |
 
 `sync:original` / `check:align`（及部分需要原版源码或中文包的对齐测试）需要第一层；
-构建与日常 `npm run check` / `npm test` 直接读仓库内 `data/`（运行时规则 `data/site-rules.json`；
-对齐快照 `data/align/` 仅供对齐路径），不依赖取证副本；`wakaru` 解包不参与构建或门禁。
+构建与日常 `npm run check` / `npm test` 直接读仓库内运行时数据 `data/site-rules.json`，
+不依赖取证副本；对齐快照 `.cache/align/` 在每次对齐操作前由同步脚本从取证副本动态生成（不入库）；
+`wakaru` 解包不参与构建或门禁。
 
 #### 方式 A：从本机已安装的扩展复制（推荐）
 
@@ -229,7 +263,12 @@ wakaru --unpack=auto -o /tmp/original-1365-wakaru/content_main-auto \
   /tmp/original-1365-wakaru/content_main/entry.js
 ```
 
-`wakaru-unpack/` 只是临时阅读材料（放 `/tmp` 或仓库外，不要提交进仓库）。
+`wakaru-unpack/` 是可选的临时阅读材料：可输出到 `recovery-<版本>-unpack/wakaru-unpack/`
+（本机已为 v1.36.5 生成，位于 `recovery-v1.36.5-unpack/wakaru-unpack/`）或 `/tmp`；
+`recovery-*/` 已被 `.gitignore` 屏蔽，**都不要提交进仓库**（也不要 `git add -f`）。
+脚本覆盖 `content_main.js`、`options.js`、`options_v2.js`、`side-panel.js`、`popup.js`、
+`background.js`、`offscreen.js`、`content_guard.js`，只解单个用 `tools/reverse/unpack-one.sh`；
+兼容 macOS 自带 bash 3.2。
 实现依据仍是原版 bundle / 运行行为；走读与反混淆结果用于定位函数、配置字段与行号，
 源码注释里要写明证据位置。
 
@@ -247,12 +286,13 @@ wakaru --unpack=auto -o /tmp/original-1365-wakaru/content_main-auto \
 3. **生成并查看基线差异**：
 
    ```sh
-   npm run sync:original             # 重建 data/site-rules.json 与 data/align/，并打印变更摘要
-   npm run sync:original -- --check  # 只比较不写盘；不一致退出 1
+   npm run sync:original             # 重建 data/site-rules.json 与 .cache/align/，并打印变更摘要
+   npm run sync:original -- --check  # 只比较 data/site-rules.json 不写盘；不一致退出 1
    ```
 
-   `data/README.md` 列出了每个文件的来源与消费方。`data/site-rules.json` 与 `data/align/`
-   都是生成产物，不要手工编辑；来源变化后重新运行同步脚本。
+   `data/site-rules.json` 是随仓库分发的生成产物，不要手工编辑；来源变化后重新运行同步脚本。
+   `.cache/align/` 的对齐快照不入库、不要提交；`npm run test:align` / `npm run check:align`
+   会按需从取证副本重新生成。
 
 4. **逐项评估与实现**：对新增 / 删除 / 变更的规则、配置字段、语言名与文案逐条判断是否纳入；
    涉及行为或规格的改动同步更新 `src/`、`tests/`、`docs/delivery/DESIGN.md` 与
@@ -260,7 +300,7 @@ wakaru --unpack=auto -o /tmp/original-1365-wakaru/content_main-auto \
 5. **跑门禁与构建**：
 
    ```sh
-   npm run check         # 9 步日常门禁，只读仓库内运行时文件（不依赖 data/align/ 或取证副本）
+   npm run check         # 9 步日常门禁，只读仓库内运行时文件（不依赖 .cache/align/ 或取证副本）
    npm run check:align   # 原版对齐门禁：live 校验、对齐测试、代码保真度与快照结构检查
    npm run build         # 确认 dist/site-rules.json 条数随新版更新
    ```
@@ -277,7 +317,7 @@ wakaru --unpack=auto -o /tmp/original-1365-wakaru/content_main-auto \
 1. 先读 CLAUDE.md、docs/delivery/SPEC.md、docs/delivery/DESIGN.md 与 tools/lib/original-plugin.mjs，确认当前基线版本与仓库内取证副本路径（当前为 v1.36.5：recovery-v1.36.5-unpack/original-1365/）。
 2. 准备原版扩展目录 recovery-v<新版本>-unpack/original-<简写>/：优先从已安装扩展执行 node tools/prepare-original-plugin.mjs --dest=<目录>；或用 CONTRIBUTING.md「方式 B」下载 CRX 并解包，跳过 _metadata。确认 manifest.json.version 等于 <新版本>，且 default_config.json、content_main.js、locales/zh-CN.json 存在。
 3. 更新 tools/lib/original-plugin.mjs 的 BASELINE_VERSION、REPO_ORIGINAL_DIR 与 resolveOriginalPluginDir() 路径，并用 rg 搜索 scripts/、tools/、tests/ 里旧的版本号和旧取证目录名，全部同步修改。禁止提交任何 recovery-* 文件。
-4. 运行 npm run sync:original，读取输出的站点规则 / 出厂配置 / 语言表 / 映射文案增删改摘要；逐项判断是否纳入实现，不要盲目接受全部差异。同步后检查 git diff data/（site-rules.json 与 align/ 均有变化时分别评估）。
+4. 运行 npm run sync:original，读取输出的站点规则 / 出厂配置 / 语言表 / 映射文案增删改摘要；逐项判断是否纳入实现，不要盲目接受全部差异。同步后检查 git diff data/（只有 site-rules.json 是入库文件；.cache/align/ 不入库、不提交）。
 5. 需要阅读原版实现时，先用 node tools/walk-original-source.mjs --grep=<关键词> 或 --fn=<函数名>；需要模块树时再用 wakaru strict/auto 解到 /tmp（不要放进仓库）。每个实现改动都要对照原版对应函数/配置，在源码注释标注证据位置，禁止凭规格或猜测改默认值与算法。
 6. 若修改代码：同步更新测试、docs/delivery/DESIGN.md、docs/process/ALIGNMENT-ORIGINAL.md、CHANGELOG.md、HANDOFF.md 等文档；版本号只递增 patch，并保持 package.json、public/manifest.json、package-lock.json、dist/manifest.json 四处一致。纯文档同步不升版本。
 7. 最后运行 npm run check、npm run check:align（若缺少 tests/comparison/results/ 采集结果，记录跳过项，不要伪造结果）与 npm run build，汇报每项结果和仍未对齐的差异。不得为了让门禁变绿而跳过检查、改阈值或改归一化规则；遇到缺失的取证副本时停下并说明恢复方式。
@@ -287,15 +327,17 @@ wakaru --unpack=auto -o /tmp/original-1365-wakaru/content_main-auto \
 
 `npm run check:align` 由以下检查组成（修 BUG / 补复刻遗漏 / 原版发布新版本、对齐时运行）：
 
-- `sync:original --check`：`data/site-rules.json` 与 `data/align/` 与当前本机取证副本
-  （`recovery-v1.36.5-unpack/original-1365/`）一致；
+- `sync:original -- --check`：`data/site-rules.json` 与当前本机取证副本
+  （`recovery-v1.36.5-unpack/original-1365/`）一致；对齐快照 `.cache/align/` 不入库，
+  由下一步 `test:align` 按需重新生成；
 - `verify:config --source=live`、`audit:text --strict --source=live`：直接对取证副本校验；
-- `test:align`：原版对齐测试（`tests/align/*.test.ts`：原版基线、源码对照与 locale 对齐）；
+- `test:align`：先运行 `sync:align` 从取证副本生成 `.cache/align/`，再跑原版对齐测试
+  （`tests/align/*.test.ts`：原版基线、源码对照与 locale 对齐）；
 - `verify:parity`（原版源码读取列）与 `verify:snapshot`（对比采集结果 `tests/comparison/results/`，
   不入库）：缺失时按设计失败/跳过，仅在持有这些数据的维护者机器上运行。
 
 日常构建与 `npm run check` 只读 `data/site-rules.json` 等运行时文件；
-`data/align/` 仅在上述对齐路径使用。
+`.cache/align/` 对齐快照仅在上述对齐路径中动态生成与使用，不入库。
 
 ## Pull Request
 
@@ -333,5 +375,5 @@ wakaru --unpack=auto -o /tmp/original-1365-wakaru/content_main-auto \
 本项目采用 [MIT License](LICENSE)。提交贡献即表示你同意你的贡献以同一许可发布，
 并确认你有权提交这些内容。逆向取证产生的第三方资产不在本许可范围内，详见
 `docs/delivery/SPEC.md` 附录 A.5。`data/site-rules.json` 作为扩展运行时数据随仓库分发；
-`data/align/` 下的原版对齐基线随仓库分发，仅在原版对齐路径使用；需要商用再分发时，
+对齐快照 `.cache/align/` 不入库、仅在对齐时本机生成；需要商用再分发时，
 请自行确认上游权利。

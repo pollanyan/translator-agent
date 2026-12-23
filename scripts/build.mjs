@@ -84,7 +84,7 @@ async function readManifest() {
  *
  * 数据源是**仓库内**的 `data/site-rules.json`（814 条，来源原版 v1.36.5 出厂配置）。
  * 构建**不再读取本机取证目录**：原版发布新版本、决定对齐时运行
- * `npm run sync:original` 重新同步（见 data/README.md）。
+ * `npm run sync:original` 重新同步（见 CONTRIBUTING.md「原版基线与同步」）。
  */
 async function writeSiteRules() {
   const source = join(root, 'data', 'site-rules.json')

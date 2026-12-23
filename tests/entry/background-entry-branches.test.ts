@@ -224,8 +224,9 @@ describe('内容脚本按需注入兜底（v0.0.14 回归）', () => {
       }
     ).chrome
     const original = chromeMock.scripting.executeScript
-    chromeMock.scripting.executeScript = async () => {
-      injected++
+    chromeMock.scripting.executeScript = async (options: { files?: string[] }) => {
+      // 2026-12-22：注入前会先探测旧版残留（func 调用），只统计真正的 content.js 注入。
+      if (options?.files?.includes('content.js')) injected++
       return []
     }
     const reply = await dispatch({ type: 'translate:page', payload: { tabId: 7, to: 'zh-CN' } })
@@ -312,18 +313,18 @@ describe('自定义提供商的重复与非法', () => {
 })
 
 describe('translate:with-service 的整批失败', () => {
-  let originalConsoleError: typeof console.error
+  let originalConsoleWarn: typeof console.warn
 
   before(() => {
-    originalConsoleError = console.error
+    originalConsoleWarn = console.warn
   })
   after(() => {
-    console.error = originalConsoleError
+    console.warn = originalConsoleWarn
   })
 
   it('引擎返回无法解析的响应 → 整批失败，用空串占位并输出失败详情', async () => {
     const errors: unknown[][] = []
-    console.error = (...args: unknown[]) => {
+    console.warn = (...args: unknown[]) => {
       errors.push(args)
     }
     const originalFetch = globalThis.fetch
@@ -352,7 +353,7 @@ describe('translate:with-service 的整批失败', () => {
 
   it('引擎返回 HTTP 500 → 全部重试后仍失败（同样空串占位）', async () => {
     const errors: unknown[][] = []
-    console.error = (...args: unknown[]) => {
+    console.warn = (...args: unknown[]) => {
       errors.push(args)
     }
     const originalFetch = globalThis.fetch

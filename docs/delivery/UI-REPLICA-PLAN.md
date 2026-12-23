@@ -373,7 +373,7 @@ const qm = [
 | 新增协议        | —                           | `config:reset` + `ConfigStore.resetSettings()`                                                                                      | 重置必须全量覆盖，合并语义会留未知键                                                    |
 
 **验证（测试只用于验证，不用于反推设计）**：⚠️ **下列数字是 v0.0.101～v0.0.11x 时期的**，
-已过时 —— **当前口径见 `CLAUDE.md` 顶部状态块与 `docs/process/HANDOFF.md` 顶部**：
+已过时 —— **当前口径见 `package.json` 与 `docs/process/HANDOFF.md` 顶部**：
 `npm run check` **2956/2956**（13 步门禁）、`npm run test:ui` options **25/25** + popup **12/12**、
 `npm run verify:snapshot` 16 组全部可比、快照矩阵 16/16（快照口径）、
 i18n 22 语言 × **630** 键（0 死键）。

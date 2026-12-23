@@ -33,12 +33,13 @@ const useLive = process.argv.includes('--source=live')
 /**
  * 原版中文文案真值（对齐检查专用，不在日常 `npm run check` 中运行）。
  *
- * 默认读仓库内 `data/align/original-zh-cn.json`（只含已建立映射的原版 key）；
+ * 默认读本机动态生成的 `.cache/align/original-zh-cn.json`（只含已建立映射的原版 key；
+ * 由 `npm run sync:align` 生成，不入库）；
  * `--source=live` 改读本机取证副本的完整 `locales/zh-CN.json`（对齐期使用）。
  */
 const ORIGINAL_ZH = useLive
   ? join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'locales', 'zh-CN.json')
-  : join(root, 'data', 'align', 'original-zh-cn.json')
+  : join(root, '.cache', 'align', 'original-zh-cn.json')
 const MAPPING = join(root, 'docs', 'process', 'i18n-key-mapping.json')
 
 function tryRead(path) {
@@ -55,6 +56,11 @@ if (!originalRaw || !mappingRaw) {
   console.error(
     `[audit:text-parity] ❌ 缺少原版中文文案或映射表：${!originalRaw ? ORIGINAL_ZH : MAPPING}`,
   )
+  if (!originalRaw && !useLive) {
+    console.error(
+      '[audit:text-parity] 对齐快照不入库：请先运行 npm run sync:align 生成 .cache/align/',
+    )
+  }
   process.exit(1)
 }
 

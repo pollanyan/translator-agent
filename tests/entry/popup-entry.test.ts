@@ -34,6 +34,8 @@ let lastStatus: PageStatus | null = {
 /** 按消息类型覆盖响应，用于注入失败分支。 */
 const overrides: Record<string, unknown> = {}
 const sentTypes: string[] = []
+/** 最近一次 `translate:page` 的 payload（断言主按钮不带 area）。 */
+let lastTranslatePayload: Record<string, unknown> | null = null
 
 function respond(message: unknown): unknown {
   const msg = message as { type: string; payload?: Record<string, unknown> }
@@ -67,6 +69,7 @@ function respond(message: unknown): unknown {
           { ok: true, data: { ...lastStatus, contentReady: true } }
     }
     case 'translate:page':
+      lastTranslatePayload = msg.payload ?? {}
       return { ok: true, data: { started: true } }
     case 'toggle:mode':
       return { ok: true, data: { mode: 'translation' } }
@@ -233,13 +236,20 @@ describe('popup 初始化', () => {
 })
 
 describe('五个翻译动作与后台消息等价', () => {
-  it('翻译此页 → translate:page 带 area=body', async () => {
+  it('翻译此页（主按钮）→ translate:page 不带 area（原版 toggleTranslatePage）', async () => {
     setPageTranslated(false)
     await flush(6)
     sentTypes.length = 0
+    lastTranslatePayload = null
     statusQueue = [{ translated: true, mode: 'dual', translatedCount: 3, running: true }]
     await clickAndFlush('mt-translate-button')
     assert.ok(sentTypes.includes('translate:page'))
+    const payload = lastTranslatePayload as Record<string, unknown> | null
+    assert.equal(
+      payload?.area,
+      undefined,
+      '原版主按钮只发 toggleTranslatePage（popup.js:106154/107825），不带范围 ⇒ 用配置 translationArea',
+    )
     assert.match(byId('status').textContent ?? '', /翻译整页/)
     assert.equal((byId('mt-translate-button') as HTMLButtonElement).disabled, false)
   })

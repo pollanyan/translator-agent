@@ -22,7 +22,14 @@ export type RuntimeListener = (
 export interface MockState {
   messageListeners: RuntimeListener[]
   commandListeners: ((command: string) => void)[]
-  menuClickedListeners: ((info: { menuItemId: string | number }) => void)[]
+  menuClickedListeners: ((info: {
+    menuItemId: string | number
+    selectionText?: string
+    editable?: boolean
+    srcUrl?: string
+  }) => void)[]
+  /** `tabs.onActivated` 注册的监听器（用于测标签页切换时清空选区菜单标题）。 */
+  tabActivatedListeners: ((activeInfo: { tabId: number; windowId?: number }) => void)[]
   createdMenus: Record<string, unknown>[]
   /** `action.setIcon()` 调用记录（翻译态图标 / ✅ 角标）。 */
   iconCalls: { tabId?: number; path?: Record<string, string> }[]
@@ -107,6 +114,7 @@ export function installChromeMock(options: MockOptions = {}): Installed {
     messageListeners: [],
     commandListeners: [],
     menuClickedListeners: [],
+    tabActivatedListeners: [],
     createdMenus: [],
     iconCalls: [],
     menuUpdates: [],
@@ -175,7 +183,16 @@ export function installChromeMock(options: MockOptions = {}): Installed {
       get: async (tabId: number) => state.tabs.find((tab) => tab.id === tabId),
       sendMessage: (tabId: number, message: unknown, sendOptions?: { frameId?: number }) => {
         state.tabMessages.push({ tabId, message, options: sendOptions })
-        return options.tabsSendMessage?.(tabId, message)
+        if (options.tabsSendMessage) return options.tabsSendMessage(tabId, message)
+        // 2026-12-22：新协议 content:ping 同步回复 `{ok:true}`；默认桩模拟新 content。
+        if ((message as { type?: string } | undefined)?.type === 'content:ping') return { ok: true }
+        return undefined
+      },
+      // 原版 `DB()` 在标签页切换时重算右键菜单（清空选区态）。
+      onActivated: {
+        addListener: (listener: (activeInfo: { tabId: number; windowId?: number }) => void) =>
+          state.tabActivatedListeners.push(listener),
+        removeListener: () => {},
       },
       // 2026-11-13：popup 的「翻译服务设置」用 `tabs.create` 打开深链。
       create: async (props: { url?: string }) => {

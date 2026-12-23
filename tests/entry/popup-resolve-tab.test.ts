@@ -77,5 +77,10 @@ describe('popup resolveTab()：过滤扩展页自身（v0.0.14 回归）', () =>
       7,
       'tabId 必须是网页标签 7，不能是扩展页 9（否则 content_unreachable）',
     )
+    assert.equal(
+      translatePayloads[0].area,
+      undefined,
+      '主按钮翻译不得带 area（否则旧后台会把它持久化覆盖 translationArea=main）',
+    )
   })
 })

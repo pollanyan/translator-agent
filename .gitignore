@@ -21,8 +21,9 @@ coverage/
 tests/comparison/results/
 
 # 逆向 / 取证资产（原插件解包副本、出厂配置真值、采集产物等）一律不入库、不作再分发（SPEC §A.5）。
-# 取证资产只用于「与原版同步」：npm run sync:original / npm run check:align。
-# 构建与日常门禁读取仓库内 data/ 基线数据，不依赖 recovery-*/。
+# 取证资产只用于「与原版同步」：npm run sync:original / npm run sync:align / npm run check:align。
+# 构建与日常门禁只读仓库内运行时数据 data/site-rules.json，不依赖 recovery-*/；
+# 对齐快照动态生成于 .cache/align/（已由 .cache/ 整目录忽略，不入库）。
 recovery-*/
 .cache/
 

@@ -201,7 +201,12 @@ export function showLoadingFor(
     const element = createLoadingElement(id, targetLanguage, theme)
     const anchor = resolveInsertAnchor(container, paragraph.rootNodes ?? [], position)
     // 原版 `zp()` 的 `o=true`：命中已有译文 wrapper ⇒ 跳过插入。
-    if (!insertAtAnchor(container, anchor, element, { checkDuplicate: true })) continue
+    // 即便跳过也要标记「已服务」——否则同一段落进入下一轮时再次探测、
+    // 再次命中，重复输出诊断（F-365 的一次性语义应对所有分支成立）。
+    if (!insertAtAnchor(container, anchor, element, { checkDuplicate: true })) {
+      servedParagraphs.add(id)
+      continue
+    }
     servedParagraphs.add(id)
     inserted.push(element)
   }

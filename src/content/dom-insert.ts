@@ -276,10 +276,13 @@ export function insertAtAnchor(
   if (options.checkDuplicate && hasDuplicateWrapper(container, anchor)) {
     const base = anchor.kind === 'append' ? container.lastChild : anchor.node
     const probe = meaningfulSibling(base, anchor.duplicateProbeDirection)
-    console.warn(
-      '[imt-insert-skip] duplicate wrapper detected',
-      duplicateWarningPayload(container, anchor, probe),
-    )
+    // ⚠️ 2026-12-23（F-378）：不要把对象直接作为第二个实参 —— Chrome 的
+    // `chrome://extensions/?errors=` 会把对象实参 `String()` 成 `[object Object]`
+    // 并拼进错误标题（用户截图即此症状）；而且该页会收集 `console.warn` / `console.error`。
+    // 改为把可读载荷格式化进消息本身，且用 `console.debug`（该页不收集 debug）
+    // —— 诊断仍留在 DevTools。
+    const payload = duplicateWarningPayload(container, anchor, probe)
+    console.debug(`[imt-insert-skip] duplicate wrapper detected ${JSON.stringify(payload)}`)
     return false
   }
   if (anchor.kind === 'before') {
