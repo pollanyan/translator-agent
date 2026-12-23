@@ -104,6 +104,8 @@ jobs:
           EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
           EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
           EDGE_CLIENT_SECRET: ${{ secrets.EDGE_CLIENT_SECRET }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+          EDGE_TOKEN_URL: ${{ vars.EDGE_TOKEN_URL }}
           PACKAGE_PATH: dist-release/extension.zip
         run: node scripts/release/publish-edge.mjs
 
