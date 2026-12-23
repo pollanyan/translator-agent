@@ -29549,6 +29549,39 @@ Products / Solutions / Resources / Customers / Pricing）被翻译并挤没/隐�
   6 个菜单项位置/宽度与翻译前完全一致、且 `config:get translationArea` 仍为 `main`。
   实测通过。
 
+## F-379 · E2E 顶层钩子随 `MT_E2E` 门控，修复 `npm run check` 挂死（v0.0.498 · 2026-12-23）
+
+### 379.1 现象与根因
+
+全量门禁 `npm run check`（`npm test` 含 `tests/e2e/*.test.ts`）在本机挂死超过 35 分钟：
+输出停在 `tests/e2e/config-effect.test.ts` 的 `﹣ 配置 → 翻译联动（真浏览器） # SKIP`
+之后，后续 169 个测试文件均未执行。
+
+根因：`describeE2E = process.env.MT_E2E === '1' ? describe : describe.skip`
+只跳过用例本身，但 `tests/e2e/config-effect.test.ts:55` 与
+`tests/e2e/user-translation-regression.test.ts:68` 的**顶层** `before()` 不受门控，
+在 `MT_E2E` 未设置时照样启动 Edge 并 `waitForTarget(..., 30_000)` 超时；
+`before()` 内的 `startFixtureServer()` 与 `puppeteer.launch()` 留下未关闭资源，
+使 node test runner 的事件循环无法退出，整条门禁卡死。
+
+### 379.2 修法
+
+- 两个文件把顶层 `before` / `after` 改为 `beforeE2E` / `afterE2E`
+  （`process.env.MT_E2E === '1' ? before : () => {}`），并将 regression 用例的
+  `describe` 同步改为 `describeE2E`，与其余 17 个 E2E 文件口径一致。
+- 新增 `tests/tools/e2e-hook-gate.test.ts`：静态扫描 `tests/e2e/*.test.ts`，
+  凡存在顶层 `before` / `after` 钩子却未出现 `MT_E2E` 门控即失败，防止回归。
+
+### 379.3 验证
+
+- 变异测试：把 `beforeE2E` 改回 `before` ⇒ `e2e-hook-gate.test.ts` 必红；恢复转绿。
+- `npm run check` 9 步全绿（约 1 分钟完成，含单测 3267/3267 + 新增 19 条门控用例）。
+- `MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 "tests/e2e/*.test.ts"` ⇒ **91/91** 全绿；
+  `config-effect` 3/3、`user-translation-regression` 1/1 在 E2E 模式下仍真实运行。
+- 版本四处一致为 `0.0.498`。
+
+---
+
 ## F-378 · duplicate wrapper 重复检测不再进入扩展错误页 + 无 document 收尾守卫（v0.0.497 · 2026-12-23）
 
 ### 378.1 现象与根因

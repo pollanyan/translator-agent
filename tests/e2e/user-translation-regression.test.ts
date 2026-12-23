@@ -33,6 +33,10 @@ const EXECUTABLE =
   BROWSER_CANDIDATES.find((path) => existsSync(path)) ??
   BROWSER_CANDIDATES[0]
 
+const describeE2E = process.env.MT_E2E === '1' ? describe : describe.skip
+const beforeE2E = process.env.MT_E2E === '1' ? before : () => {}
+const afterE2E = process.env.MT_E2E === '1' ? after : () => {}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** patch SW 的 fetch：Bing / Google 翻译端点返回固定假译文（条数对齐请求）。 */
@@ -65,7 +69,7 @@ let browser: Browser | undefined
 let server: Awaited<ReturnType<typeof startFixtureServer>> | undefined
 let extId = ''
 
-before(async () => {
+beforeE2E(async () => {
   server = await startFixtureServer(fixtureDir)
   browser = await puppeteer.launch({
     executablePath: EXECUTABLE,
@@ -87,7 +91,7 @@ before(async () => {
   await worker!.evaluate(PATCH_FETCH)
 })
 
-after(async () => {
+afterE2E(async () => {
   await browser?.close()
   await server?.close()
 })
@@ -105,7 +109,7 @@ async function waitForContentScript(page: Page, timeoutMs = 15_000): Promise<voi
   throw new Error('内容脚本未就绪（imt-state 未写入）')
 }
 
-describe('用户场景：点 popup「翻译此页」按钮后出现译文', () => {
+describeE2E('用户场景：点 popup「翻译此页」按钮后出现译文', () => {
   it('popup 按钮 → background → content → 译文 wrapper 落地', async () => {
     assert.ok(browser && server)
     // 1. 先开 popup 标签（作为扩展页），再开网页标签 —— 网页成为 active tab。

@@ -6,6 +6,22 @@
 
 > 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
 
+## 0.0.498 — 2026-12-23
+
+**E2E 顶层钩子随 `MT_E2E` 门控，修复 `npm run check` 挂死（ALIGNMENT F-379）**。
+
+- **起因**：遗留工作排查中发现全量门禁 `npm run check` 在本机挂死 35 分钟以上，
+  测试输出停在 `tests/e2e/config-effect.test.ts` 的 `# SKIP` 后，剩余 169 个测试文件未执行。
+- **根因**：`describeE2E = MT_E2E === '1' ? describe : describe.skip` 只跳过用例，
+  但 `tests/e2e/config-effect.test.ts:55` 与 `tests/e2e/user-translation-regression.test.ts:68`
+  的顶层 `before()` 不受门控，在 `npm test` 中照样启动 Edge 并等待 30s service worker 超时；
+  已启动的 fixture server / browser 未关闭，导致测试进程事件循环无法退出。
+- **修法**：两处顶层钩子改为 `beforeE2E` / `afterE2E`（`MT_E2E` 门控），
+  regression 用例的 `describe` 同步改为 `describeE2E`；
+  新增 `tests/tools/e2e-hook-gate.test.ts` 静态守卫，防止新 E2E 文件再出现无门控顶层钩子。
+- **验证**：变异（改回 `before`）⇒ 守卫用例必红、恢复转绿；`npm run check` 9 步全绿（约 1 分钟）；
+  `npm run test:e2e` 真浏览器 **91/91** 全绿；版本四处一致为 `0.0.498`。
+
 ## 0.0.497 — 2026-12-23
 
 **duplicate wrapper 诊断改走 `console.debug`，不再进入扩展错误页（ALIGNMENT F-378）**。

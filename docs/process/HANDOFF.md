@@ -5,7 +5,15 @@
 
 > ## ⚑ 当前状态（2026-12-23 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.497 · 2026-12-23，ALIGNMENT F-378）**：**duplicate wrapper 诊断不再污染扩展错误页**——
+> - **最新（v0.0.498 · 2026-12-23，ALIGNMENT F-379）**：**E2E 顶层钩子随 `MT_E2E` 门控，修复 `npm run check` 挂死**——
+>   ① 排查「还有哪些遗留工作」时发现全量门禁卡死：`tests/e2e/config-effect.test.ts:55`
+>   与 `tests/e2e/user-translation-regression.test.ts:68` 的顶层 `before()` 不受 `MT_E2E` 门控，
+>   `npm test` 时仍启动 Edge 等 30s service worker 超时且资源未释放，后续 169 个测试文件不执行；
+>   ② 两处改 `beforeE2E` / `afterE2E`（+ regression 用例改 `describeE2E`），
+>   新增 `tests/tools/e2e-hook-gate.test.ts` 静态守卫（19 条）；
+>   ③ 变异（改回 `before`）必红、恢复转绿；`npm run check` 9 步全绿（约 1 分钟）；
+>   真浏览器 `npm run test:e2e` **91/91**；版本 **0.0.498**。
+> - **上一轮（v0.0.497 · 2026-12-23，ALIGNMENT F-378）**：**duplicate wrapper 诊断不再污染扩展错误页**——
 >   ① 用户截图 `chrome://extensions/?errors=` 仍有
 >   `[imt-insert-skip] duplicate wrapper detected [object Object]`；F-365 虽已修正载荷字段，
 >   `insertAtAnchor()` 仍用 `console.warn`，Chrome 扩展错误页会收集 warn/error；

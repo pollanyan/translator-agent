@@ -43,6 +43,9 @@ const ARGS = [
 ]
 
 const describeE2E = process.env.MT_E2E === '1' ? describe : describe.skip
+// 与 describeE2E 同步门控：MT_E2E 未开启时跳过真浏览器初始化，避免 `npm test` 空跑 30s 超时。
+const beforeE2E = process.env.MT_E2E === '1' ? before : () => {}
+const afterE2E = process.env.MT_E2E === '1' ? after : () => {}
 
 interface Env {
   browser: Browser
@@ -52,7 +55,7 @@ interface Env {
 
 let env: Env
 
-before(async () => {
+beforeE2E(async () => {
   const server = await startFixtureServer(fixtureDir)
   const browser = (await puppeteer.launch({
     executablePath: EXECUTABLE,
@@ -66,7 +69,7 @@ before(async () => {
   env = { browser, extId: new URL(target.url()).host, server }
 })
 
-after(async () => {
+afterE2E(async () => {
   await env?.browser.close()
   await env?.server.close()
 })
