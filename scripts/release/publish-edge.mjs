@@ -42,8 +42,7 @@ if (process.env.EDGE_API_KEY) {
 } else {
   // v1：向 Partner Center 提供的 Access token URL 请求 Bearer 令牌
   const tokenUrl =
-    process.env.EDGE_TOKEN_URL ??
-    'https://login.microsoftonline.com/5c9eedce-81bc-42f3-8823-48ba6258b391/oauth2/v2.0/token'
+    process.env.EDGE_TOKEN_URL || 'https://login.microsoftonline.com/common/oauth2/v2.0/token'
   const tokenRes = await fetch(tokenUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
