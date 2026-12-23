@@ -1,0 +1,131 @@
+# Chrome Web Store Listing — XiangYi · Page Turner - AI Bilingual Web Translation
+
+> Last Updated: 2026-12-23
+
+## Store Listing
+
+**Extension Name** [REQUIRED]
+
+XiangYi · Page Turner - AI Bilingual Web Translation
+
+**Short Description** [REQUIRED]
+
+Free bilingual side-by-side webpage translation with Google, Microsoft, and AI models.
+
+**Detailed Description** [REQUIRED]
+
+XiangYi · Page Turner translates web pages side by side so you can read the original text and its translation together, without losing the page layout.
+
+Free translation engines are built in and ready to use with no account or API key. You can also configure your own AI models for more natural, context-aware translations.
+
+Choose how to read: show original and translation together, show translation only, or translate as you scroll. Translate selected text on the fly, hover over a phrase for a quick translation, or translate the full page with a single click.
+
+Your settings, custom models, and glossaries stay in your browser. Translated text is sent to the translation service you select in order to receive a translation; no usage telemetry is collected.
+
+Install the extension, open any webpage, and click the toolbar button to start translating. Use the settings page to pick your engines, languages, and reading style.
+
+**Category** [REQUIRED]
+
+Productivity
+
+**Single Purpose** [REQUIRED]
+
+Translate web pages and selected text into a bilingual side-by-side view.
+
+**Primary Language** [REQUIRED]
+
+English (Simplified Chinese also available)
+
+## Graphics & Assets
+
+| Asset                          | Dimensions  | Status      | Filename                                           |
+| ------------------------------ | ----------- | ----------- | -------------------------------------------------- |
+| Store Icon [REQUIRED]          | 128×128 PNG | ✅ Ready    | `dist/icons/128.png` (also `public/icons/128.png`) |
+| Screenshot 1 [REQUIRED]        | 1280×800    | ✅ Ready    | `store-assets/screenshot-1-bilingual.png`          |
+| Screenshot 2 [RECOMMENDED]     | 420×760     | ✅ Ready    | `store-assets/screenshot-2-popup.png`              |
+| Screenshot 3 [RECOMMENDED]     | 1280×800    | ✅ Ready    | `store-assets/screenshot-3-options.png`            |
+| Small Promo Tile [RECOMMENDED] | 440×280     | ⬜ Optional | —                                                  |
+
+### Screenshot Notes
+
+All screenshots were captured from a real browser with `dist/` loaded and the extension's translation pipeline exercised (mock translation responses, no real network keys). Screenshot 2 is a popup screenshot (420×760); the Chrome Web Store requires at least one 1280×800 or 640×400 screenshot, satisfied by screenshots 1 and 3.
+
+## Permissions Justification
+
+Every permission in `public/manifest.json` and its user-facing purpose:
+
+| Permission              | Type             | Justification                                                                                                                                                                                                                       |
+| ----------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`               | permissions      | Saves your language choices, translation engine settings, custom AI model configurations, and glossaries locally in your browser so they persist across sessions.                                                                   |
+| `activeTab`             | permissions      | Lets the toolbar button translate the webpage you are currently viewing when you click it, without requesting access to tabs you have not activated.                                                                                |
+| `scripting`             | permissions      | Injects the translation content script into the page you ask to translate so original text can be identified and translated text can be displayed in place.                                                                         |
+| `contextMenus`          | permissions      | Adds "Translate selected text" and page translation items to the right-click menu for quick translation of selections.                                                                                                              |
+| `declarativeNetRequest` | permissions      | Adjusts request headers when needed for translation services to respond correctly to pages that restrict cross-origin requests.                                                                                                     |
+| `<all_urls>`            | host_permissions | Web page translation must run on any site the user chooses to translate, and selected text must be read from and displayed on that page. Access is only used after the user starts a translation; no browsing history is collected. |
+
+## Privacy & Data Use
+
+### Data Collection
+
+**Does the extension collect user data?** No analytics or telemetry is collected. The extension only processes page text for the translation feature the user explicitly triggers.
+
+| Data Type                    | Collected?                          | Transmitted Off-Device?                  | Purpose                                      | Shared with Third Parties?                     |
+| ---------------------------- | ----------------------------------- | ---------------------------------------- | -------------------------------------------- | ---------------------------------------------- |
+| Personally identifiable info | No                                  | No                                       | —                                            | No                                             |
+| Authentication info          | Only if user configures own API key | Only to the user-configured AI provider  | Authenticate user's own translation requests | Only to the provider the user chose            |
+| Website content              | Only when user triggers translation | Yes, to the selected translation service | Produce the translation the user requested   | Only to the translation service the user chose |
+| Web history                  | No                                  | No                                       | —                                            | No                                             |
+| User activity                | No                                  | No                                       | —                                            | No                                             |
+
+### Data Use Certification
+
+- [x] Data is NOT sold to third parties
+- [x] Data is NOT used for purposes unrelated to the extension's core functionality
+- [x] Data is NOT used for creditworthiness or lending purposes
+
+## Privacy Policy
+
+**Privacy Policy URL** [REQUIRED]
+
+https://pollanyan.github.io/translator-agent/ (source: `PRIVACY.md`, published via `.github/workflows/pages.yml`)
+
+## Distribution
+
+**Visibility**: Public
+**Regions**: All regions
+
+## Developer Info
+
+**Publisher Name** [REQUIRED]
+
+pollanyan
+
+**Contact Email** [REQUIRED]
+
+⬜ Fill in a monitored email address before submission.
+
+**Support URL / Email** [RECOMMENDED]
+
+https://github.com/pollanyan/translator-agent/issues
+
+**Homepage URL** [RECOMMENDED]
+
+https://github.com/pollanyan/translator-agent
+
+## Version History
+
+| Version | Date       | Changes                                                                                                                          | Status |
+| ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 0.0.498 | 2026-12-23 | Initial store submission candidate: bilingual page translation, free engines, custom AI models, selection and hover translation. | Draft  |
+
+## Review Notes
+
+### Known Issues / Limitations
+
+- The extension requests `<all_urls>` host access because it translates arbitrary web pages chosen by the user; it does not collect browsing history or run telemetry.
+- A monitored contact email must be supplied in the Chrome Developer Dashboard before the first submission; you may use the GitHub Issues URL above for support.
+
+### Rejection History
+
+| Date | Reason | Fix Applied | Resubmitted |
+| ---- | ------ | ----------- | ----------- |

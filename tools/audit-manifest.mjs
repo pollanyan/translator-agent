@@ -70,6 +70,22 @@ if (!existsSync(MANIFEST)) {
     }
   }
 
+  // Chrome Web Store manifest 的 description 上限 132 字符（__MSG_extensionDescription__ 解析后）
+  const descKey = /__MSG_([A-Za-z0-9_]+)__/.exec(m.description ?? '')?.[1]
+  if (descKey) {
+    const enPath = join(root, 'public', '_locales', m.default_locale ?? 'en', 'messages.json')
+    if (existsSync(enPath)) {
+      const desc = JSON.parse(readFileSync(enPath, 'utf8'))[descKey]?.message ?? ''
+      if (desc.length > 132) {
+        report(
+          `_locales/${m.default_locale ?? 'en'}/${descKey} 长度 ${desc.length} > 132（Chrome Web Store 会拒收）`,
+        )
+      }
+    }
+  } else if ((m.description ?? '').length > 132) {
+    report(`manifest.description 长度 ${m.description.length} > 132（Chrome Web Store 会拒收）`)
+  }
+
   // CSP 必须自洽（MV3 不允许 remote script）
   const csp = m.content_security_policy?.extension_pages
   if (csp && !/script-src 'self'/.test(csp)) {

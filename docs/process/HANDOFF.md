@@ -5,7 +5,14 @@
 
 > ## ⚑ 当前状态（2026-12-23 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（2026-12-23 · 工程基建）**：**远端 / CI / Husky hooks / 商店自动发布落地**——
+> - **最新（2026-12-23 · CWS 上架准备）**：按 `chrome-extensions` skill 的
+>   pre-publish checklist 核查并补齐上架材料：① 新增 `CHROMEWEBSTORE.md`（商店文案、
+>   权限逐项理由、数据使用披露、版本历史）；② 英文 `extensionDescription` 由 182 字符
+>   缩到 97 字符（Chrome manifest 描述上限 132），中文描述保持原样，并在
+>   `tools/audit-manifest.mjs` 加 132 字符门禁；③ 待用户补全：商店截图（1280×800）、
+>   可访问的隐私政策 URL、联系邮箱与商店凭据，详见 `CHROMEWEBSTORE.md`；
+>   `npm run check` 3285/3285 全绿。
+> - **上一轮（2026-12-23 · 工程基建）**：**远端 / CI / Husky hooks / 商店自动发布落地**——
 >   ① 创建公开远端 `pollanyan/translator-agent` 并推送 `main`；
 >   ② 新增 `.github/workflows/ci.yml`（push/PR/标签 CI、标签 `v<version>` 校验后打包 ZIP、
 >   创建 GitHub Release 并自动发布 Chrome Web Store / Edge Add-ons）与
