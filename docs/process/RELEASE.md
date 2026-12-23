@@ -27,7 +27,11 @@
 
 ## 商店凭据配置
 
-在 GitHub 仓库 **Settings → Secrets and variables → Actions** 中配置：
+发布 job 声明了 `environment: store-release`，凭据必须填在该**环境**下，而不是仓库级：
+**Settings → Environments → `store-release` → Environment secrets / Environment variables**
+（直接链接：https://github.com/pollanyan/translator-agent/settings/environments/31862462971/edit）。
+环境已创建，`CWS_ENABLED=true` 与 `EDGE_ENABLED=true` 已预填；填写清单与 `gh` 一键写入脚本见
+[`STORE-CREDENTIALS.md`](../../STORE-CREDENTIALS.md) 与 `scripts/release/setup-store-secrets.mjs`。
 
 **Variables（控制是否启用商店发布）**
 
@@ -49,7 +53,7 @@
 
 | Secret | 说明 |
 |---|---|
-| `EDGE_ENABLED` | 设为 `true` 启用 Edge 自动发布（Variable） |
+| `EDGE_ENABLED` | 设为 `true` 启用 Edge 自动发布（Variable，已预填） |
 | `EDGE_PRODUCT_ID` | Partner Center 的 128 位 product ID（GUID） |
 | `EDGE_CLIENT_ID` | Microsoft Entra 应用 Client ID |
 | `EDGE_CLIENT_SECRET` | Microsoft Entra 应用 Client Secret |
