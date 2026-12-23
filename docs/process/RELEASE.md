@@ -17,8 +17,8 @@
 ## CI（`.github/workflows/ci.yml`）
 
 - `push` 到 `main`、所有 `v*` 标签、`pull_request`、`workflow_dispatch` 触发 `ci` job：
-  `npm ci` → `npm run build` → `npm run check` → `npm run test:align` → 上传 `dist/` 产物。
-  `npm run check:align` 需维护者本机的原版解包副本，不进 CI。
+  `npm ci` → `npm run build` → `npm run check`（9 步全量门禁）→ 上传 `dist/` 产物。
+  `npm run test:align` / `npm run check:align` 依赖维护者本机的原版解包副本，不进 CI。
 - 打 `v*` 标签时 `ci` 通过后自动运行 `publish` job：
   1. 校验标签名 `v<version>` 与 `package.json` 版本完全一致；
   2. `npm run build` + `node scripts/release/package-extension.mjs` 生成商店包 `dist-release/extension.zip`；

@@ -34,9 +34,6 @@ jobs:
       - name: Full check (9 steps)
         run: npm run check
 
-      - name: Alignment tests (generated snapshots)
-        run: npm run test:align
-
       - name: Upload built extension
         uses: actions/upload-artifact@v4
         with:

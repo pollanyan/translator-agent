@@ -363,7 +363,7 @@ wakaru --unpack=auto -o /tmp/original-1365-wakaru/content_main-auto \
 > 与 Husky 9 git hooks（`.husky/`）：
 >
 > - `pre-commit`：`npm run lint && npm run format:check`；`pre-push`：`npm run check`。
-> - `push` / `PR` / `v*` 标签触发 `ci` job：`npm ci` → `npm run build` → `npm run check` → `npm run test:align`。
+> - `push` / `PR` / `v*` 标签触发 `ci` job：`npm ci` → `npm run build` → `npm run check`（9 步全量门禁）。
 > - 打 `v*` 标签且 `ci` 通过后自动打包 ZIP、创建 GitHub Release，并按仓库 Secrets/Variables 配置
 >   发布到 Chrome Web Store 与 Microsoft Edge Add-ons。
 > - 干净 clone 上上述门禁不依赖取证目录；发布凭据与操作步骤见 [`docs/process/RELEASE.md`](docs/process/RELEASE.md)。
