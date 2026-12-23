@@ -3,7 +3,7 @@ name: Publish Privacy Policy
 on:
   push:
     branches: [main]
-    paths: [PRIVACY.md]
+    paths: [PRIVACY.md, scripts/release/render-privacy.mjs, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
       - name: Prepare site
         run: |
           mkdir -p _site
-          cp PRIVACY.md _site/index.md
+          node scripts/release/render-privacy.mjs
 
       - uses: actions/configure-pages@v5
 
