@@ -2,7 +2,7 @@
 
 ## 远程仓库
 
-- 远端：`git@github.com:pollanyan/translator-agent.git`（`https://github.com/pollanyan/translator-agent`）
+- 远端：`https://github.com/pollanyan/translator-agent.git`（HTTPS + `gh` 凭据，token 含 `workflow` scope）
 - 分支：`main`
 
 ## Git hooks（Husky 9）
