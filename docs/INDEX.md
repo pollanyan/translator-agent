@@ -32,6 +32,7 @@
 | `docs/process/CODE-PARITY.md`        | 原版 ↔ 本项目逐函数对照表、814 条规则字段覆盖、保真度门禁规格 | 活跃；§1「资料现状」是建档当时的快照，已加复核注记 |
 | `docs/process/COMPARISON.md`         | 对比测试**规范**：怎么比、比什么、算过、采集契约、夹具        | 活跃，与 `delivery/DESIGN.md` §8 配套              |
 | `docs/process/HANDOFF.md`            | 交接：现在到哪、怎么验证、还差什么；含环境踩坑表              | 活跃；头部轮次快照见文件内「最新状态指针」         |
+| `docs/process/RELEASE.md`            | 远端、CI、Husky hooks、商店自动发布凭据与发布流程             | 活跃                                               |
 | `docs/process/BASELINE-HISTORY.md`   | 版本基线沿革（1.33.3 → 1.34.3 → 1.34.4）+ 旧路径映射          | 2026-11-11 由两份 DELTA 报告整合而成               |
 
 ## 3. 过程性 · 自动生成报告（`process/reports/`）

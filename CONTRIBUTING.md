@@ -359,11 +359,15 @@ wakaru --unpack=auto -o /tmp/original-1365-wakaru/content_main-auto \
    行顺序 / 控件值五类差异。差异要么归零，要么在
    `docs/process/ALIGNMENT-ORIGINAL.md` 里定性（写清原版依据）。
 
-> 本仓库当前尚未配置 git 远程与 CI。配置远程后本节会补充 CI 检查与模板；
-> 在此之前，问题与建议请记入 `docs/process/HANDOFF.md` 或项目 Issue。
-> **CI 落地时**：干净 clone 上 `npm run check` + `npm run build` 即可完整运行（不依赖取证目录）；
-> `npm run check:align` 需要维护者本机的原版解包副本与对比采集结果，不进 CI。
-> 详见 `HANDOFF.md` 待办表。
+> 本仓库已配置远端 `pollanyan/translator-agent`、GitHub Actions CI（`.github/workflows/ci.yml`）
+> 与 Husky 9 git hooks（`.husky/`）：
+>
+> - `pre-commit`：`npm run lint && npm run format:check`；`pre-push`：`npm run check`。
+> - `push` / `PR` / `v*` 标签触发 `ci` job：`npm ci` → `npm run build` → `npm run check` → `npm run test:align`。
+> - 打 `v*` 标签且 `ci` 通过后自动打包 ZIP、创建 GitHub Release，并按仓库 Secrets/Variables 配置
+>   发布到 Chrome Web Store 与 Microsoft Edge Add-ons。
+> - 干净 clone 上上述门禁不依赖取证目录；发布凭据与操作步骤见 [`docs/process/RELEASE.md`](docs/process/RELEASE.md)。
+>   问题与建议请记入 `docs/process/HANDOFF.md` 或项目 Issue。
 
 ## 行为准则
 

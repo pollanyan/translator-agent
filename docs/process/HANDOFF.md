@@ -5,7 +5,15 @@
 
 > ## ⚑ 当前状态（2026-12-23 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.498 · 2026-12-23，ALIGNMENT F-379）**：**E2E 顶层钩子随 `MT_E2E` 门控，修复 `npm run check` 挂死**——
+> - **最新（2026-12-23 · 工程基建）**：**远端 / CI / Husky hooks / 商店自动发布落地**——
+>   ① 创建公开远端 `pollanyan/translator-agent` 并推送 `main`；
+>   ② 新增 `.github/workflows/ci.yml`（push/PR/标签 CI、标签 `v<version>` 校验后打包 ZIP、
+>   创建 GitHub Release 并自动发布 Chrome Web Store / Edge Add-ons）与
+>   `scripts/release/package-extension.mjs`、`scripts/release/publish-chrome.mjs`、
+>   `scripts/release/publish-edge.mjs`；
+>   ③ Husky 9 hooks：`pre-commit` = `lint + format:check`，`pre-push` = `npm run check`；
+>   ④ 凭据变量与步骤见 `docs/process/RELEASE.md`；旧的「有远端仓库后必须做」CI/hooks 待办已结清。
+> - **上一轮（v0.0.498 · 2026-12-23，ALIGNMENT F-379）**：**E2E 顶层钩子随 `MT_E2E` 门控，修复 `npm run check` 挂死**——
 >   ① 排查「还有哪些遗留工作」时发现全量门禁卡死：`tests/e2e/config-effect.test.ts:55`
 >   与 `tests/e2e/user-translation-regression.test.ts:68` 的顶层 `before()` 不受 `MT_E2E` 门控，
 >   `npm test` 时仍启动 Edge 等 30s service worker 超时且资源未释放，后续 169 个测试文件不执行；
@@ -1190,15 +1198,14 @@
 > - **未尽事项**：SPEC §3.2 排除项（账户/字幕/悬浮球/AI Write/图片/输入框/反馈云同步）
 >   按规约不出空壳；其余原版卡片仍需逐页复核对齐。
 >
-> ### ⚠️ 待办（有远端仓库后必须做）
+> ### ✅ 已结清（原「有远端仓库后必须做」）
 >
-> | 项 | 现状 | 落地条件 |
-> |:---|:---|:---|
-> | **CI**（`.github/workflows/ci.yml`） | 不存在 | 需 `git remote` 指向真实仓库；内容就是 `npm ci` + `npm run check` + `npm run build` |
-> | **git hooks**（`.husky/` 或 `core.hooksPath`） | 不存在 | 同上；pre-commit = `lint` + `format:check`，pre-push = `check` |
+> | 项 | 现状 |
+> |:---|:---|
+> | **CI**（`.github/workflows/ci.yml`） | 已落地：push/PR/tag 全量门禁 + 标签自动打包与商店发布（详见 `docs/process/RELEASE.md`） |
+> | **git hooks**（`.husky/`） | 已落地：Husky 9，pre-commit = `lint + format:check`，pre-push = `check` |
 >
-> 两条都不是「缺配置」，而是**没有远端就无法验证**提交/推送钩子确实触发。
-> 远端一落地就补，不要在没有远端时凭空写一套跑不到的 workflow。
+> 远端 `git@github.com:pollanyan/translator-agent.git` 已建立并验证推送。
 >
 > ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 > ## 🛑 换 Agent 接手必读（2026-11-21）—— 先读这段，别再原地打转
