@@ -34,9 +34,19 @@ async function fail(res, action) {
   throw new Error(`[edge] ${action} 失败 (${res.status}): ${await res.text()}`)
 }
 
-async function pollOperation(location, action) {
+const product = process.env.EDGE_PRODUCT_ID
+
+/** Location 头可能是完整 URL，也可能只含 operationID（GUID）。 */
+function operationUrl(location, basePath) {
+  const loc = location.trim()
+  if (/^https?:\/\//i.test(loc)) return loc
+  return `${api}/products/${product}/${basePath}/operations/${loc}`
+}
+
+async function pollOperation(location, basePath, action) {
+  const url = operationUrl(location, basePath)
   for (let i = 0; i < 60; i++) {
-    const res = await fetch(location, { headers: auth })
+    const res = await fetch(url, { headers: auth })
     if (!res.ok) await fail(res, `查询${action}状态`)
     const text = await res.text()
     const status = text.trim()
@@ -59,27 +69,24 @@ async function pollOperation(location, action) {
 }
 
 // 1. 上传草稿包
-const uploadRes = await fetch(
-  `${api}/products/${process.env.EDGE_PRODUCT_ID}/submissions/draft/package`,
-  {
-    method: 'POST',
-    headers: { ...auth, 'Content-Type': 'application/zip' },
-    body: pkg,
-  },
-)
+const uploadRes = await fetch(`${api}/products/${product}/submissions/draft/package`, {
+  method: 'POST',
+  headers: { ...auth, 'Content-Type': 'application/zip' },
+  body: pkg,
+})
 if (uploadRes.status !== 202) await fail(uploadRes, '上传 ZIP')
 const uploadLocation = uploadRes.headers.get('location')
 if (!uploadLocation) throw new Error('[edge] 上传响应缺少 Location 头')
-await pollOperation(uploadLocation, '上传')
+await pollOperation(uploadLocation, 'submissions/draft/package', '上传')
 console.log('[edge] ZIP 上传成功')
 
 // 2. 提交草稿发布
-const publishRes = await fetch(`${api}/products/${process.env.EDGE_PRODUCT_ID}/submissions`, {
+const publishRes = await fetch(`${api}/products/${product}/submissions`, {
   method: 'POST',
   headers: { ...auth, 'Content-Type': 'application/json' },
   body: JSON.stringify({ notes: `Release ${process.env.GITHUB_REF_NAME ?? 'manual'}` }),
 })
 if (publishRes.status !== 202) await fail(publishRes, '提交发布')
 const publishLocation = publishRes.headers.get('location')
-if (publishLocation) await pollOperation(publishLocation, '发布')
+if (publishLocation) await pollOperation(publishLocation, 'submissions', '发布')
 console.log('[edge] 已提交发布')
