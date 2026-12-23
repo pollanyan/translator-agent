@@ -6,6 +6,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_edge:
+        description: 'Dry-run Edge publish step (validate secrets/API without a tag)'
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -43,7 +48,7 @@ jobs:
 
   publish:
     needs: ci
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_edge
     runs-on: ubuntu-latest
     environment: store-release
     permissions:
@@ -60,6 +65,7 @@ jobs:
         run: npm ci
 
       - name: Verify tag matches package version
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           TAG_NAME: ${{ github.ref_name }}
         run: |
@@ -102,6 +108,7 @@ jobs:
         run: node scripts/release/publish-edge.mjs
 
       - name: Create GitHub Release with packaged extension
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ github.ref_name }}
