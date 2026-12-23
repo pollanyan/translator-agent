@@ -60,6 +60,10 @@ async function pollOperation(location, basePath, action) {
     } catch {
       // 非 JSON 响应保留原始 status 文本
     }
+    if (parsed.status === 'InProgress') {
+      await sleep(2000)
+      continue
+    }
     if (parsed.status && parsed.status !== 'Succeeded' && parsed.status !== 'Completed') {
       throw new Error(`[edge] ${action} 未完成：${text}`)
     }
