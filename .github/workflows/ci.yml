@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_edge:
-        description: 'Dry-run Edge publish step (validate secrets/API without a tag)'
+        description: 'Run the real Edge publish step on current main (uploads and submits the ZIP)'
         type: boolean
         default: false
 
