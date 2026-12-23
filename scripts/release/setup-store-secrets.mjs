@@ -7,7 +7,7 @@
  * 读取同名环境变量（不打印值）：
  *   Variables: CWS_ENABLED, CWS_PUBLISHER_ID, EDGE_ENABLED
  *   Secrets:   CWS_EXTENSION_ID, CWS_CLIENT_ID, CWS_CLIENT_SECRET, CWS_REFRESH_TOKEN,
- *              EDGE_PRODUCT_ID, EDGE_CLIENT_ID, EDGE_CLIENT_SECRET
+ *              EDGE_PRODUCT_ID, EDGE_CLIENT_ID, EDGE_API_KEY
  *
  * 依赖已登录的 `gh`（`gh auth status`），通过 gh 命令写入并验证；
  * 缺少任一凭据时只写已提供的项，不打印凭据内容。
@@ -30,7 +30,7 @@ const SECRET_NAMES = [
   'CWS_REFRESH_TOKEN',
   'EDGE_PRODUCT_ID',
   'EDGE_CLIENT_ID',
-  'EDGE_CLIENT_SECRET',
+  'EDGE_API_KEY',
 ]
 
 const gh = (args, input) =>
