@@ -29549,6 +29549,47 @@ Products / Solutions / Resources / Customers / Pricing）被翻译并挤没/隐�
   6 个菜单项位置/宽度与翻译前完全一致、且 `config:get translationArea` 仍为 `main`。
   实测通过。
 
+## F-380 · 翻译服务页隐藏「更多翻译服务」+ 请求头 DNR 规则统一收口（v0.0.499 · 2026-12-24）
+
+### 380.1 现象与根因
+
+① 用户（2026-12-24）要求：设置页已处于「翻译服务」配置页时，网页翻译 / 划词 /
+鼠标悬停的服务下拉不应再呈现「更多翻译服务」（跳回本页无意义），其他页面保留。
+旧实现 `enhanceServiceSelect()` 无条件追加导航项。
+
+② 用户反馈：发布版配置大模型服务「无论如何都无法测速成功」，本地加载正常。
+先核查发布 ZIP 与本地 dist 的 JS/manifest sha256 完全一致（发布未改代码）。
+根因是 F-360 的「先测速 → 测通才落盘」：`service:test` 用表单未落盘 `apiUrl`
+发请求，但 DNR `modifyHeaders` 规则只覆盖已落盘提供商 ⇒ 新地址无规则 ⇒
+请求带 `Origin: chrome-extension://…` ⇒ 网关 403。与 2026-12-01「测速 403」同类，
+旧修法只在若干调用点手调同步，必然继续漏（`config:reset`、`provider:fetch-models`、
+历史恢复、内置覆盖等）。
+
+### 380.2 修法
+
+- `service-select.ts` 新增 `isOnServicesSection()`（services 面板可见或
+  `#services` hash）⇒ 不追加 `more`；导出 `SERVICE_SELECTS_REFRESH_EVENT`；
+  `activate()` 进入/离开 services 派发事件，`options.js` 监听并按当前可见分区刷新；
+  初始化完成后再刷新一次（覆盖直接打开 `#services` 时事件早于监听注册）。
+- `request-headers.ts` 新增 `urlFilterForRequestUrl()` / `ensureProviderHeaderRule()`：
+  **每次真正发请求前**（`ai.ts` / `gemini.ts` / `deepl.ts` / `provider-models.ts`）
+  按实际请求 URL 追加缺失的移除 Origin/Referer 规则；所有规则写操作串行。
+  `syncProviderHeaderRules()` 保留为「已落盘配置」的替换式同步，新增
+  `config:reset` 后重算。
+- `versions` 递增至 `0.0.499`；文档 SPEC/DESIGN/CHANGELOG/HANDOFF 同步。
+
+### 380.3 验证
+
+- `tests/entry/options-services-section-more.test.ts`：同时加载 options + modern，
+  点真实侧栏导航断言 services 页下拉不含、其他页含「更多翻译服务」；
+  变异（删掉 `activate()` 里的 dispatch）必红、恢复转绿。
+- `tests/entry/service-pipeline.test.ts`：未落盘 apiUrl 的 `service:test`
+  按实际请求 URL 进入 DNR 规则；`config:set` 后同步内置覆盖地址。
+- 本地 403 桩真机：未落盘地址 `service:test` 成功；未覆盖路径 fetch 仍 403。
+- `npm run check` 9 步全绿（单测 **3290/3290**）。
+
+---
+
 ## F-379 · E2E 顶层钩子随 `MT_E2E` 门控，修复 `npm run check` 挂死（v0.0.498 · 2026-12-23）
 
 ### 379.1 现象与根因

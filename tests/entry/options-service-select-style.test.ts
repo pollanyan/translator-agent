@@ -14,6 +14,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 
+import { SERVICE_SELECTS_REFRESH_EVENT } from '../../src/ui/components/service-select.ts'
 import { flush, installChromeMock, installDom, type Installed } from './mock-env.ts'
 
 let installed: Installed
@@ -184,7 +185,7 @@ describe('翻译服务下拉统一成 popup 风格', () => {
     document.body.appendChild(panel)
     panel.hidden = false
     window.location.hash = '#services'
-    window.dispatchEvent(new CustomEvent('imt-refresh-service-selects'))
+    window.dispatchEvent(new CustomEvent(SERVICE_SELECTS_REFRESH_EVENT))
 
     const scene = document.getElementById('scene-service-services.webpage') as HTMLSelectElement
     const root = scene.parentElement?.querySelector(':scope > .settings-v2-select') as HTMLElement
@@ -203,7 +204,7 @@ describe('翻译服务下拉统一成 popup 风格', () => {
     // 切到其他页（面板隐藏）⇒ 「更多翻译服务」恢复。
     panel.hidden = true
     window.location.hash = '#selection_translation'
-    window.dispatchEvent(new CustomEvent('imt-refresh-service-selects'))
+    window.dispatchEvent(new CustomEvent(SERVICE_SELECTS_REFRESH_EVENT))
     trigger.click()
     labels = [...root.querySelectorAll<HTMLElement>("li[role='option']")].map((el) =>
       el.textContent?.trim(),
@@ -216,6 +217,6 @@ describe('翻译服务下拉统一成 popup 风格', () => {
     // 还原，避免影响其它用例
     panel.hidden = false
     window.location.hash = '#services'
-    window.dispatchEvent(new CustomEvent('imt-refresh-service-selects'))
+    window.dispatchEvent(new CustomEvent(SERVICE_SELECTS_REFRESH_EVENT))
   })
 })

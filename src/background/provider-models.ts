@@ -12,6 +12,8 @@
  */
 
 /** 拉取参数。 */
+import { ensureProviderHeaderRule } from './request-headers.ts'
+
 export interface FetchModelsParams {
   apiUrl: string
   apiProtocol: string
@@ -243,7 +245,9 @@ export async function fetchProviderModels(params: FetchModelsParams): Promise<Fe
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`
 
   try {
-    const response = await fetchImpl(modelsEndpoint(apiUrl, endpointPath), {
+    const endpoint = modelsEndpoint(apiUrl, endpointPath)
+    await ensureProviderHeaderRule(endpoint)
+    const response = await fetchImpl(endpoint, {
       method: 'GET',
       headers,
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),

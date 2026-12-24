@@ -3244,7 +3244,11 @@ id 3/4/5 `remove`、id 315/316 `set`；⚠️ 该家目录 v1.34.4 副本已于 
 | 规则 id         | 从 **1000** 起                | 原版静态段占 1–326；同步时只清理 `>= 1000` 的                    |
 
 **同步时机**：Service Worker 启动（每次唤醒）+ `provider:create` /
-`provider:update` / `provider:delete` 之后。幂等替换，不依赖上次状态。
+`provider:update` / `provider:delete` + `config:set` / `config:reset` /
+`config-history:restore` 之后（替换式幂等同步）。**每次真正发请求前**
+（AI / Gemini / DeepL / 模型列表）再由服务层 `ensureProviderHeaderRule(url)`
+按实际请求 URL 追加缺失规则 —— 2026-12-24 收口：表单未落盘 apiUrl、
+内置覆盖、历史恢复、模型列表共用同一条兜底，不再靠调用点手调。
 
 **为什么「获取可用模型」能成功而「测速」失败**（实测捕获，是用户困惑的根源）：
 

@@ -146,9 +146,9 @@ describe('服务配置 → 翻译执行打通（集成）', () => {
   // 新建 provider 的保存流程是「先测速 → 测通才落盘」⇒ 测速时表单里的
   // apiUrl **尚未写入存储** ⇒ 旧逻辑的 DNR 规则只覆盖已落盘地址 ⇒
   // 请求带 `Origin: chrome-extension://…` ⇒ 网关 403。
-  // 断言：service:test 必须把本次请求的 apiUrl 纳入请求头规则。
-  it('service:test 会把表单里未落盘的 apiUrl 同步进 DNR 请求头规则', async () => {
-    const before = state.dnrRuleUpdates.length
+  // 断言：请求发出前，服务层已按**实际请求 URL** 追加了移除 Origin 的规则。
+  it('service:test 会把表单里未落盘的 apiUrl 按实际请求 URL 纳入 DNR 规则', async () => {
+    const before = state.dnrRules.length
     const reply = await dispatch({
       type: 'service:test',
       payload: {
@@ -163,13 +163,12 @@ describe('服务配置 → 翻译执行打通（集成）', () => {
       },
     })
     assert.ok(reply.ok, JSON.stringify(reply))
-    const filters = state.dnrRuleUpdates
-      .slice(before)
-      .flatMap((u) => (u.addRules ?? []).map((r) => r.condition?.urlFilter))
+    const filters = state.dnrRules.map((r) => r.condition?.urlFilter)
     assert.ok(
-      filters.includes('||brandnew.example/v1*'),
-      `未落盘地址也应进请求头规则：${JSON.stringify(filters)}`,
+      filters.includes('||brandnew.example/v1/chat*'),
+      `未落盘地址的实际请求 URL 也应有规则：${JSON.stringify(filters)}`,
     )
+    assert.ok(state.dnrRules.length > before, '应新增规则而非清空已有规则')
   })
 
   // config:set 保存内置目录提供商的 apiUrl 覆盖后，规则必须重算。
@@ -193,6 +192,8 @@ describe('服务配置 → 翻译执行打通（集成）', () => {
       filters.includes('||deepseek-gw.example/v1*'),
       `内置覆盖地址应进请求头规则：${JSON.stringify(filters)}`,
     )
+    // 已落盘规则的同步不应清掉服务层按请求 URL 追加的规则之外的东西：
+    // 规则同步是替换式，随后请求会再次按需补回。
   })
 
   // 2026-11-30 用户主诉：「能获取到模型列表，但点测速始终不过」。

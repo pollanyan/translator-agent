@@ -24,6 +24,7 @@ import {
   parseOpenAiResponse,
 } from '../../shared/schema/translate-response.ts'
 import { PARAGRAPH_SEPARATOR } from '../../shared/constants.ts'
+import { ensureProviderHeaderRule } from '../request-headers.ts'
 import {
   AI_BATCH_TERMINOLOGY_PROMPT,
   buildMarkerBatchText,
@@ -336,7 +337,11 @@ export class AiTranslationService extends BaseTranslationService {
     // 请求超时（原版 `qn.js:91-93` 的 `requestTimeout`）
     const timeout = withRequestTimeout(signal, this.requestTimeout)
     try {
-      response = await fetch(this.getEndpoint(), {
+      const endpoint = this.getEndpoint()
+      // 2026-12-24：发请求前确保该 URL 有移除 Origin/Referer 的动态规则
+      // （覆盖未落盘表单、内置覆盖、历史恢复等所有路径，不再依赖调用点手调）。
+      await ensureProviderHeaderRule(endpoint)
+      response = await fetch(endpoint, {
         method: 'POST',
         headers: this.buildHeaders(),
         body: JSON.stringify(this.buildBody(texts, from, to, promptOverride)),

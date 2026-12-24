@@ -95,7 +95,7 @@ export function urlFilterForApiUrl(apiUrl: string): string | null {
 /**
  * 为所有自定义提供商生成规则。
  *
- * @param apiUrls 每个自定义提供商的 `apiUrl`
+ * @param apiUrls 每个自定义提供商的 `apiUrl`（已落盘配置）
  * @returns 动态规则数组（去重后按顺序分配 id）
  */
 export function buildProviderHeaderRules(apiUrls: readonly string[]): HeaderRule[] {
@@ -122,30 +122,113 @@ export function buildProviderHeaderRules(apiUrls: readonly string[]): HeaderRule
 }
 
 /**
+ * `urlFilter` 直接从**实际请求 URL** 推出（而不是从配置里的 apiUrl）。
+ *
+ * 2026-12-24：用户指出「测速 403」反复出现 —— 根因是规则同步只在若干个
+ * 配置变更点手调，总有路径（表单未落盘、内置覆盖、历史恢复、模型列表…）
+ * 漏掉。现在每次真正发请求前都调用 `ensureProviderHeaderRule()`，
+ * 用请求 URL 的 `host+端口+路径目录` 生成过滤器，与请求配置从哪来无关。
+ *
+ * 取目录（去掉最后一段路径）以覆盖同前缀的兄弟路径：
+ * `https://gw.example.com/v1/chat/completions` → `||gw.example.com/v1*`；
+ * 根路径 `https://gw.example.com` → `||gw.example.com*`。
+ */
+export function urlFilterForRequestUrl(requestUrl: string): string | null {
+  const trimmed = requestUrl.trim()
+  if (!/^https?:\/\//i.test(trimmed)) return null
+  let url: URL
+  try {
+    url = new URL(trimmed)
+  } catch {
+    return null
+  }
+  if (!url.hostname) return null
+  const dir = url.pathname.replace(/\/[^/]*$/, '').replace(/\/+$/, '')
+  return `||${url.host}${dir}*`
+}
+
+/** 所有 ensure/sync 串行执行，避免并发读-改-写丢规则。 */
+let ruleMutationChain: Promise<unknown> = Promise.resolve()
+
+/**
+ * 发出请求前调用：保证**这个请求 URL** 有一条移除 `Origin`/`Referer` 的
+ * 动态规则。已有同 filter 的规则时直接返回；否则追加一条（不影响已有规则）。
+ *
+ * 这是同类「403」问题的统一收口点：调用方不需要知道规则何时同步。
+ */
+export function ensureProviderHeaderRule(requestUrl: string): Promise<void> {
+  const filter = urlFilterForRequestUrl(requestUrl)
+  if (!filter) return Promise.resolve()
+  const run = async (): Promise<void> => {
+    // 单测 / 非扩展环境可能没有 chrome ⇒ 直接跳过（不影响请求）。
+    const api = typeof chrome !== 'undefined' ? chrome.declarativeNetRequest : undefined
+    if (!api?.updateDynamicRules || !api.getDynamicRules) return
+    try {
+      const existing = await api.getDynamicRules()
+      const ours = existing.filter((rule) => rule.id >= RULE_ID_BASE)
+      const already = ours.some(
+        (rule) => (rule as { condition?: { urlFilter?: string } }).condition?.urlFilter === filter,
+      )
+      if (already) return
+      const nextId = Math.max(RULE_ID_BASE - 1, ...ours.map((rule) => rule.id)) + 1
+      await api.updateDynamicRules({
+        addRules: [
+          {
+            id: nextId,
+            priority: 1,
+            action: {
+              type: 'modifyHeaders',
+              requestHeaders: [
+                { header: 'origin', operation: 'remove' },
+                { header: 'referer', operation: 'remove' },
+              ],
+            },
+            condition: { urlFilter: filter, resourceTypes: ['xmlhttprequest'] },
+          },
+        ],
+      })
+    } catch (error) {
+      // 权限被拒 / 规则格式不合法 ⇒ 请求照常发出，只是少了这层保护。
+      console.warn('[background] 追加请求头规则失败：', error)
+    }
+  }
+  const next = ruleMutationChain.then(run, run)
+  ruleMutationChain = next
+  return next
+}
+
+/**
  * 把动态规则同步到浏览器（先清掉本扩展的旧规则，再写新的）。
  *
  * ⚠️ MV3 Service Worker 每次唤醒都重跑顶层代码 ⇒ 这个函数必须**幂等**：
  * 每次都用 `updateDynamicRules({ removeRuleIds, addRules })` 一次性替换，
  * 不依赖上一次的状态。
  *
+ * 仅负责「已落盘配置」的基础规则；请求前的兜底由 `ensureProviderHeaderRule()` 负责。
+ *
  * @returns 实际生效的规则条数；失败返回 0（不抛错 —— 主流程不能因为
  *          「权限缺失 / API 不可用」而整体失败）。
  */
-export async function syncProviderHeaderRules(apiUrls: readonly string[]): Promise<number> {
-  const api = chrome.declarativeNetRequest
-  // 测试桩 / 老浏览器可能没有这个 API；缺了就当「没有规则」，不影响主流程。
-  if (!api?.updateDynamicRules || !api.getDynamicRules) return 0
-  try {
-    const rules = buildProviderHeaderRules(apiUrls)
-    const existing = await api.getDynamicRules()
-    // 只清自己那一段 id（别人的 / 静态的规则不能动）。
-    const removeRuleIds = existing.map((rule) => rule.id).filter((id) => id >= RULE_ID_BASE)
-    await api.updateDynamicRules({ removeRuleIds, addRules: rules })
-    return rules.length
-  } catch (error) {
-    // 权限被拒 / 规则格式不合法 ⇒ 记一条警告即可：请求仍然会发出去，
-    // 只是没了这层保护（网关可能回 403，那是上游策略）。
-    console.warn('[background] 同步请求头规则失败：', error)
-    return 0
+export function syncProviderHeaderRules(apiUrls: readonly string[]): Promise<number> {
+  const run = async (): Promise<number> => {
+    // 测试桩 / 老浏览器可能没有这个 API；缺了就当「没有规则」，不影响主流程。
+    const api = typeof chrome !== 'undefined' ? chrome.declarativeNetRequest : undefined
+    if (!api?.updateDynamicRules || !api.getDynamicRules) return 0
+    try {
+      const rules = buildProviderHeaderRules(apiUrls)
+      const existing = await api.getDynamicRules()
+      // 只清自己那一段 id（别人的 / 静态的规则不能动）。
+      const removeRuleIds = existing.map((rule) => rule.id).filter((id) => id >= RULE_ID_BASE)
+      await api.updateDynamicRules({ removeRuleIds, addRules: rules })
+      return rules.length
+    } catch (error) {
+      // 权限被拒 / 规则格式不合法 ⇒ 记一条警告即可：请求仍然会发出去，
+      // 只是没了这层保护（网关可能回 403，那是上游策略）。
+      console.warn('[background] 同步请求头规则失败：', error)
+      return 0
+    }
   }
+  const next = ruleMutationChain.then(run, run)
+  ruleMutationChain = next
+  return next
 }

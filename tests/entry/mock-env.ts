@@ -52,6 +52,8 @@ export interface MockState {
     removeRuleIds?: number[]
     addRules?: { condition?: { urlFilter?: string } }[]
   }[]
+  /** 当前生效的 DNR 规则（按真实 updateDynamicRules 语义累积/替换）。 */
+  dnrRules: { id: number; condition?: { urlFilter?: string } }[]
 }
 
 export interface MockOptions {
@@ -134,6 +136,7 @@ export function installChromeMock(options: MockOptions = {}): Installed {
     tabs: (options.tabs ?? DEFAULT_TABS).map((tab) => ({ ...tab })),
     commandShortcuts: {},
     dnrRuleUpdates: [],
+    dnrRules: [],
   }
 
   const hadChrome = 'chrome' in globalThis
@@ -243,13 +246,15 @@ export function installChromeMock(options: MockOptions = {}): Installed {
     // 请求头修正规则（`request-headers.ts` 的 syncProviderHeaderRules）：
     // 记录调用历史，供测试断言「哪些 apiUrl 被纳入了 DNR 规则」。
     declarativeNetRequest: {
-      getDynamicRules: async () =>
-        state.dnrRuleUpdates.flatMap((u) => (u.addRules ?? []).map((_, i) => ({ id: 1000 + i }))),
+      getDynamicRules: async () => state.dnrRules.map((rule) => ({ ...rule })),
       updateDynamicRules: async (opts: {
         removeRuleIds?: number[]
-        addRules?: { condition?: { urlFilter?: string } }[]
+        addRules?: { id: number; condition?: { urlFilter?: string } }[]
       }) => {
         state.dnrRuleUpdates.push(opts)
+        const remove = new Set(opts.removeRuleIds ?? [])
+        state.dnrRules = state.dnrRules.filter((rule) => !remove.has(rule.id))
+        state.dnrRules.push(...(opts.addRules ?? []).map((rule) => ({ ...rule })))
       },
     },
     // 工具栏图标切换（`badge:set` ⇒ `chrome.action.setIcon`）。

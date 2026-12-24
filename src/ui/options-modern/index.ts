@@ -37,7 +37,10 @@ const SVG_NS = 'http://www.w3.org/2000/svg'
 // 但 `shared/constants.ts` 是纯常量 ⇒ 可安全引入。
 import { STORAGE_KEYS } from '../../shared/constants.ts'
 import { applyI18n, loadUiLocale, t } from '../i18n.ts'
-import { enhanceServiceSelect } from '../components/service-select.ts'
+import {
+  SERVICE_SELECTS_REFRESH_EVENT,
+  enhanceServiceSelect,
+} from '../components/service-select.ts'
 import { createSettingsSelect } from '../components/settings-select.ts'
 import {
   buildGeneralSections,
@@ -1343,7 +1346,7 @@ function activate(sectionId: string, hash: string, updateHash = true): void {
   // 进入 / 离开「翻译服务」页时刷新各场景服务下拉的「更多翻译服务」导航项：
   // 本页隐藏（点它只会跳回本页），其余页面保留。
   if (previousSection === 'services' || sectionId === 'services') {
-    window.dispatchEvent(new CustomEvent('imt-refresh-service-selects'))
+    window.dispatchEvent(new CustomEvent(SERVICE_SELECTS_REFRESH_EVENT))
   }
 }
 

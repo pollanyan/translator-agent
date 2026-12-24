@@ -5,7 +5,7 @@
 
 > ## ⚑ 当前状态（2026-12-24 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（2026-12-24 · 两个用户反馈修复）**：
+> - **最新（v0.0.499 · 2026-12-24，两个用户反馈修复 + code-review 收口）**：
 >   ① **「更多翻译服务」不在翻译服务页重复出现**（用户要求）：`src/ui/components/service-select.ts`
 >   新增 `isOnServicesSection()`（`services` 面板可见 ⇒ 不追加导航项，其他页面保留）；
 >   `src/ui/options-modern/index.ts` 的 `activate()` 进入/离开 services 时派发
@@ -20,14 +20,14 @@
 >   本地 403 桩真机验证：service:test 成功，未覆盖路径 fetch 仍 403。
 >   另核对发布 ZIP 与本地 dist/ 的 JS/manifest sha256 完全一致（发布时未改代码）；
 >   新增 `tools/verify-published-zip.mjs` 供后续比对。
->   `npm run check` **3288/3288** 全绿。
+>   `npm run check` **3290/3290** 全绿。版本 **0.0.499**。
 > - **上一轮（2026-12-23 · CWS 上架准备）**：按 `chrome-extensions` skill 的
 >   pre-publish checklist 核查并补齐上架材料：① 新增 `CHROMEWEBSTORE.md`（商店文案、
 >   权限逐项理由、数据使用披露、版本历史）；② 英文 `extensionDescription` 由 182 字符
 >   缩到 97 字符（Chrome manifest 描述上限 132），中文描述保持原样，并在
 >   `tools/audit-manifest.mjs` 加 132 字符门禁；③ 待用户补全：商店截图（1280×800）、
 >   可访问的隐私政策 URL、联系邮箱与商店凭据，详见 `CHROMEWEBSTORE.md`；
->   `npm run check` 3288/3288 全绿。
+>   `npm run check` 3290/3290 全绿。
 > - **上一轮（2026-12-23 · 工程基建）**：**远端 / CI / Husky hooks / 商店自动发布落地**——
 >   ① 创建公开远端 `pollanyan/translator-agent` 并推送 `main`；
 >   ② 新增 `.github/workflows/ci.yml`（push/PR/标签 CI、标签 `v<version>` 校验后打包 ZIP、

@@ -79,7 +79,10 @@ import {
 } from '../options-modern/general-layout.ts'
 import { createSettingsSelect } from '../components/settings-select.ts'
 // 2026-12-15：翻译服务下拉统一成 popup 风格（图标 + 分组 + compact）
-import { enhanceServiceSelect } from '../components/service-select.ts'
+import {
+  SERVICE_SELECTS_REFRESH_EVENT,
+  enhanceServiceSelect,
+} from '../components/service-select.ts'
 import { FREE_SELECTION_SERVICE_ID, STORAGE_KEYS } from '../../shared/constants.ts'
 import {
   getEffectiveSelectionRuleSetting,
@@ -11288,6 +11291,21 @@ function scheduleOptionsConfigRefresh(delay = 80): void {
   }, delay)
 }
 
+/** 重建三处服务下拉（悬停 / 划词 / 场景分配）的 items（幂等）。 */
+function refreshServiceSelects(): void {
+  for (const id of ['mh-service', 'sel-service']) {
+    const select = document.getElementById(id)
+    if (select instanceof HTMLSelectElement) {
+      enhanceServiceSelect(select, select.getAttribute('aria-label') ?? select.id)
+    }
+  }
+  for (const select of document.querySelectorAll<HTMLSelectElement>(
+    'select[id^="scene-service-"]',
+  )) {
+    enhanceServiceSelect(select, select.getAttribute('aria-label') ?? select.id)
+  }
+}
+
 /**
  * 配置/页面联动：
  * - 监听 canonical config 存储变化（popup/其它页面写入后即时重读，无需 F5）；
@@ -11310,18 +11328,8 @@ function installOptionsConfigSync(): void {
     scheduleOptionsConfigRefresh(0)
   })
   // modern 外壳切换分区时 panel.hidden 已更新 ⇒ 刷新服务下拉的「更多翻译服务」项。
-  window.addEventListener('imt-refresh-service-selects', () => {
-    for (const id of ['mh-service', 'sel-service']) {
-      const select = document.getElementById(id)
-      if (select instanceof HTMLSelectElement) {
-        enhanceServiceSelect(select, select.getAttribute('aria-label') ?? select.id)
-      }
-    }
-    for (const select of document.querySelectorAll<HTMLSelectElement>(
-      'select[id^="scene-service-"]',
-    )) {
-      enhanceServiceSelect(select, select.getAttribute('aria-label') ?? select.id)
-    }
+  window.addEventListener(SERVICE_SELECTS_REFRESH_EVENT, () => {
+    refreshServiceSelects()
   })
 }
 
@@ -12757,6 +12765,9 @@ async function init(): Promise<void> {
   // 不发任何网络请求；用户在分组里点「刷新目录」才抓 meta / 补齐预装专家。
   loadAiBuiltinCatalog()
   loadTermsCatalog()
+  // 直接以 `#services` 打开时，modern 外壳的首次 refresh 事件可能早于本监听器
+  // 注册 ⇒ 初始化完成后再按当前可见分区刷新一次下拉 items。
+  refreshServiceSelects()
 }
 
 void init()

@@ -114,9 +114,10 @@ https://github.com/pollanyan/translator-agent
 
 ## Version History
 
-| Version | Date       | Changes                                                                                                                          | Status |
-| ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| 0.0.498 | 2026-12-23 | Initial store submission candidate: bilingual page translation, free engines, custom AI models, selection and hover translation. | Draft  |
+| Version | Date       | Changes                                                                                                                                                                                                    | Status |
+| ------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 0.0.498 | 2026-12-23 | Initial store submission candidate: bilingual page translation, free engines, custom AI models, selection and hover translation.                                                                           | Draft  |
+| 0.0.499 | 2026-12-24 | Hide the redundant "More translation services" item on the translation-services settings page; make AI provider speed tests work before the provider is saved (request-header rule for every request URL). | Draft  |
 
 ## Review Notes
 

@@ -23,6 +23,7 @@ import {
   type TranslateResult,
   parseJsonResponse,
 } from './base.ts'
+import { ensureProviderHeaderRule } from '../request-headers.ts'
 
 /** DeepL 免费版端点。 */
 export const DEEPL_API_URL = 'https://api-free.deepl.com/v2/translate'
@@ -80,6 +81,7 @@ export class DeeplTranslationService extends BaseTranslationService {
     // 请求超时（原版 `qn.js:91-93` 的 `requestTimeout`）
     const timeout = withRequestTimeout(signal, this.requestTimeout)
     try {
+      await ensureProviderHeaderRule(this.apiUrl)
       response = await fetch(this.apiUrl, {
         method: 'POST',
         headers: {

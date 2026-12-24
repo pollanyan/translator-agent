@@ -19,6 +19,7 @@ import {
   AI_PROMPT,
 } from '../../shared/schema/ai-common-settings.ts'
 import { PARAGRAPH_SEPARATOR } from '../../shared/constants.ts'
+import { ensureProviderHeaderRule } from '../request-headers.ts'
 import {
   AI_BATCH_TERMINOLOGY_PROMPT,
   buildMarkerBatchText,
@@ -125,7 +126,9 @@ export class GeminiTranslationService extends BaseTranslationService {
     // 请求超时（原版 `qn.js:91-93` 的 `requestTimeout`）
     const timeout = withRequestTimeout(signal, this.requestTimeout)
     try {
-      response = await fetch(this.getEndpoint(), {
+      const endpoint = this.getEndpoint()
+      await ensureProviderHeaderRule(endpoint)
+      response = await fetch(endpoint, {
         method: 'POST',
         headers: this.buildHeaders(),
         body: JSON.stringify(body),

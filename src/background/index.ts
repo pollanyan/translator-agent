@@ -131,15 +131,12 @@ function appendContext(prompt: string | null | undefined, context: string): stri
  * `request_modifier_rule.json` 删这些头，见 `request-headers.ts` 顶部证据）。
  *
  * 调用点：① 启动时（SW 每次唤醒都会重跑）；② 提供商增删改后；
- * ③ 保存设置 / 恢复历史后（内置目录提供商的 apiUrl 覆盖存在 settings 里）。
+ * ③ 设置保存 / 重置 / 恢复历史后（内置目录提供商的 apiUrl 覆盖存在 settings 里）。
  *
- * @param extraUrls 额外地址（如测速时表单里**尚未落盘**的 apiUrl）。
- *   用户 2026-12-24 反馈：发布版配置大模型服务"无论如何都无法测速成功"——
- *   保存流程是「先测速 → 测通才落盘」，新建 provider 尚未写入存储时
- *   测速请求已经发出，但 DNR 规则只覆盖已落盘的 apiUrl ⇒
- *   新地址没有规则 ⇒ 请求带 `Origin: chrome-extension://…` ⇒ 网关 403。
+ * 只管「已落盘的配置」；运行时尚未落盘的地址（表单测速、模型列表）由
+ * `ensureProviderHeaderRule()` 在服务层发请求前统一保证（2026-12-24）。
  */
-async function refreshProviderHeaderRules(extraUrls: readonly string[] = []): Promise<void> {
+async function refreshProviderHeaderRules(): Promise<void> {
   const { providers } = await store.getCustomProviders()
   const urls = providers.map((p) => String(p.apiUrl ?? '')).filter(Boolean)
   // 内置目录里被用户改过 apiUrl 的提供商也要覆盖
@@ -151,7 +148,6 @@ async function refreshProviderHeaderRules(extraUrls: readonly string[] = []): Pr
       if (typeof url === 'string' && url) urls.push(url)
     }
   }
-  for (const url of extraUrls) if (url) urls.push(url)
   await syncProviderHeaderRules(urls)
 }
 
@@ -822,6 +818,8 @@ async function handleMessage(
 
     case 'config:reset': {
       const settings = await store.resetSettings()
+      // 重置会清掉 builtinProviderOverrides ⇒ 旧覆盖地址的规则必须收回。
+      await refreshProviderHeaderRules()
       return ok({ value: settings })
     }
 
@@ -1044,13 +1042,9 @@ async function handleMessage(
       if (!service) {
         return fail('unsupported_service', `服务协议不支持：${resolved.factory}`)
       }
-      // 用户 2026-12-24 反馈：发布版配置大模型服务"无论如何都无法测速成功"。
-      // 测速请求用的是 `resolved.config.apiUrl`（可能是尚未落盘的表单值），
-      // 但请求头 DNR 规则只覆盖已落盘的提供商 ⇒ 新地址没有规则 ⇒
-      // 请求带 `Origin: chrome-extension://…` ⇒ 网关 403。发起测速前
-      // 把本次要请求的 apiUrl 也纳入规则同步（幂等，且测完仍保留）。
-      const requestApiUrl = String((config as { apiUrl?: unknown }).apiUrl ?? '').trim()
-      if (requestApiUrl) await refreshProviderHeaderRules([requestApiUrl])
+      // 2026-12-24：未落盘 apiUrl 的 DNR 规则不再在各调用点手补 ——
+      // 所有 AI / Gemini / DeepL / 模型列表请求都在发请求前由服务层
+      // `ensureProviderHeaderRule()` 按实际请求 URL 统一保证。
       // 2026-11-30 用户主诉：「能获取到模型列表，但点测速始终不过」。
       //
       // 目录为空时**沿用原版兜底**（`this.model = t.model || "gpt-3.5-turbo-1106"`

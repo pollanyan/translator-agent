@@ -45,13 +45,20 @@ const INHERIT_VALUES = new Set(['inherit', ''])
  * 的 `{ id: "more", name: t("settingsV2.services.moreTranslationServices") }`，
  * 与 popup 的 `value:"more"` 同一语义）。
  */
-export const MORE_SERVICES_VALUE = 'more'
+const MORE_SERVICES_VALUE = 'more'
+
+/**
+ * modern 外壳切换分区后，通知设置页重建各场景下拉的 items
+ * （「更多翻译服务」导航项是否出现取决于当前分区）。
+ * 用常量而非字符串字面量，避免三处各自拼写不一致。
+ */
+export const SERVICE_SELECTS_REFRESH_EVENT = 'imt-refresh-service-selects'
 
 /** popup / 原版下拉的「自定义」分组标题（`translationServicesGroup.custom`）。 */
 const CUSTOM_GROUP_KEY = 'ui_a1b2c3d3'
 
 /** 「更多翻译服务」项的文案（`settingsV2.services.moreTranslationServices`）。 */
-export const MORE_SERVICES_KEY = 'ui_c3d4e5f6'
+const MORE_SERVICES_KEY = 'ui_c3d4e5f6'
 
 /**
  * 用户 2026-12-24 要求：已经处于「翻译服务」配置页（`#services`）时，
