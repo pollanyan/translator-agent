@@ -2,7 +2,7 @@
  * 阶段 3：把原版 `vge()` 动态重扫队列**接到真实 DOM**（v1.34.4
  * `content_main/entry.js` `W:25403-25817`）。
  *
- * 依据与逐项出处见 `docs/process/DYNAMIC-QUEUE-REPLICA-PLAN.md`。
+ * 依据与逐项出处见 `docs/delivery/DESIGN.md` §17.6（原文 `docs/process/archive/DYNAMIC-QUEUE-REPLICA-PLAN.md`）。
  * 本文件只做**装配**：把 `dynamic-queue.ts` 里注入式的外部依赖换成真实实现，
  * 判定逻辑本身不在这里重写（避免「自己设计 + 贴原版元素」）。
  *

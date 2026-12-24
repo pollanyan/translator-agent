@@ -87,7 +87,8 @@ Node 基线 24.21（原生类型剥离，不用 ts-node / ts-jest）；本机 22
 ## 文档约定
 
 - `README.md` 是人读入口；`docs/INDEX.md` 是分类索引，不恢复 `docs/README.md`。
-- `docs/delivery/` 是交付件；`docs/process/reports/` 由脚本生成，不手改正文。
+- `docs/delivery/` 只有交付件 `SPEC.md` 与 `DESIGN.md`（唯一判定依据）；整改方案的定案并入 `DESIGN.md` §17，方案原文放 `docs/process/archive/`，不再放回 `process/` 根下。
+- `docs/process/` 只留活跃账本（账本 / 交接待办 / 对比规范 / 对照表 / 基线沿革 / 发布 / 分诊记录）；`docs/process/reports/` 由脚本生成，不手改正文。
 - `CHANGELOG.md` 按版本流水记录，历史写法不回改；旧路径按 `docs/INDEX.md` §4 解读。
 - 个人偏好放 `CLAUDE.local.md` 并加入 `.gitignore`，不写进共享的 `CLAUDE.md`；更新指令时定期清理冲突和过期内容。
 - 历史文档里出现的 `CLAUDE.md` 旧编号、旧状态块或旧测试数字指当时的文件版本；以本文件「硬规则」和 `docs/process/HANDOFF.md` 顶部为准。

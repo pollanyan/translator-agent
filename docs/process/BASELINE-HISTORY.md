@@ -39,7 +39,7 @@
   `paragraphGroupingRules` 段落二次切分。
 - **UI**：新增 modern 设置页布局（默认，独立 `options_v2.js` + CSS）、popup 简洁模式。
   本项目按用户裁决完整复刻 modern、删除 legacy，未实现功能的菜单不出现。
-- **逐项差异与决策**：`docs/process/LEGACY-ALIGNMENT-PLAN.md`；实现记录 ALIGNMENT F-084~F-088。
+- **逐项差异与决策**：`docs/process/archive/LEGACY-ALIGNMENT-PLAN.md`；实现记录 ALIGNMENT F-084~F-088。
 
 ---
 

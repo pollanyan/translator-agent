@@ -1,5 +1,5 @@
 /**
- * 动态页差分场景 E2E —— 阶段 4 验收（`docs/process/DYNAMIC-QUEUE-REPLICA-PLAN.md` §5）。
+ * 动态页差分场景 E2E —— 阶段 4 验收（`docs/delivery/DESIGN.md` §17.6；原文 `docs/process/archive/DYNAMIC-QUEUE-REPLICA-PLAN.md` §5）。
  *
  * 覆盖 4 条验收口径：
  * ① 3 秒后插入的 `<p>` 仍被翻译（由 `dynamic-rescan.test.ts` 覆盖）；

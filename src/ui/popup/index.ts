@@ -177,7 +177,7 @@ const moreDrawer = el<HTMLDivElement>('more-drawer')
  * - `cache-translate`→ `cache.enabled`
  * - `edit-translation`→ `enableEditTranslation`
  *
- * 证据：`docs/process/MORE-DRAWER-REPLICA-PLAN.md` §1。
+ * 证据：`docs/delivery/DESIGN.md` §17.7（原文 `docs/process/archive/MORE-DRAWER-REPLICA-PLAN.md` §1）。
  */
 const drawerToggles = {
   forceAll: el<HTMLInputElement>('force-all'),

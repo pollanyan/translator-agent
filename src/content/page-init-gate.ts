@@ -19,7 +19,7 @@
  *   超时后**继续翻**（非 iframe）—— 不因门槛不足而放弃翻译。
  * - 第 3 道只影响**开始翻译的时刻**，不改请求体。
  *
- * 复刻清单与取舍见 `docs/process/F-043-CONFIG-GAP-MASTER-PLAN.md` §2；
+ * 复刻清单与取舍见 `docs/delivery/DESIGN.md` §17.1（原文 `docs/process/archive/F-043-CONFIG-GAP-MASTER-PLAN.md` §2）；
  * 实施记录见 `docs/process/ALIGNMENT-ORIGINAL.md` F-053。
  */
 

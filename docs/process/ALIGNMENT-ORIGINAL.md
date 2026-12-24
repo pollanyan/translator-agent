@@ -2997,7 +2997,7 @@ edge 快照矩阵 16/16 ✅，唯一残留差异是 P2-C1 / P2-C2 各 **1 段落
   若要修，须先出「依据 + 逐项对照表 + 取舍」经核对后，按上面
   1–6 的原始链路接线（把已有的 `commonAncestorContainer` 接到落点），
   而不是继续加自造补丁。方案见
-  `docs/process/PLACEMENT-GC-REPLICA-PLAN.md`。
+  `docs/process/archive/PLACEMENT-GC-REPLICA-PLAN.md`。
 
 #### chrome 侧 16 组不满足 F-038 同源前提（分母问题，如实登记）
 
@@ -3037,7 +3037,7 @@ Chrome 侧重采需先在 `chrome://extensions` 人工装载 `dist/` 并以
   `findBlockScope()` 返回的 `scope`（段落创建时 `container` 与
   `commonAncestorContainer` 都以它占位，`scanner.ts:899-902`），但 4 个调用点
   取值不同且为覆盖式语义，**是否逐点等价须接线时用单测验证，本条不预设结论**。
-  详见 `docs/process/PLACEMENT-GC-REPLICA-PLAN.md §2.2.1`。
+  详见 `docs/process/archive/PLACEMENT-GC-REPLICA-PLAN.md §2.2.1`。
 - 另更正首轮遗漏：`scanner.ts` 还有两处旧注释（段落收尾的公共祖先计算处、
   `elementNodesOf()` 函数文档）仍写「flatNodes 不含文本节点」，与本条表 4/5
   矛盾；本轮一并改为事实描述并标注「本项目近似、非等价」。**只改注释，未改行为。**
@@ -3509,7 +3509,7 @@ s = { html: Ure(...), text: f, ... }        // ← text 字段即 e.text（经 s
 - 本条只完成**机制定案**，改实现会动**所有段落的形态判据输入**
   ⇒ 渲染形态、wrapper class、快照五维都会变 ⇒ 必须全量重采 16 组。
 - 方案（落点接线 + 形态输入同步）已在
-  `docs/process/PLACEMENT-GC-REPLICA-PLAN.md` §2/§5，**待用户核对后开工**。
+  `docs/process/archive/PLACEMENT-GC-REPLICA-PLAN.md` §2/§5，**待用户核对后开工**。
 - ⇒ **D-025 状态：机制完全定案、实证 342/343，仍不销账**（实现未改）。
 
 ⇒ **排除两个旧候选（对 D-023 有用）**：`Ice()` 只在
@@ -3997,7 +3997,7 @@ D-023 里 `<p id="index-0">` 拆成了 3 个请求 item，但**后面那个文�
 
 ### F-047 批 1 侧栏阈值豁免落地：`Cce()` 的 `translate="no"` 两道豁免补齐（2026-11-16）
 
-**缺口**（F-043 批 1，详案 `docs/process/ASIDE-THRESHOLD-REPLICA-PLAN.md`）：
+**缺口**（F-043 批 1，详案 `docs/process/archive/ASIDE-THRESHOLD-REPLICA-PLAN.md`）：
 原版 `Cce()`（entry.js:16889）给元素打 `translate="no"` 前有两道豁免
 （entry.js:16904-16908）：
 
@@ -4042,7 +4042,7 @@ if (f === "translate" && h === "no") {
 
 ### F-048 批 2 样式与全局属性链路落地：CSS 三层注入 + `globalStyles` / `globalAttributes` / `initialGlobalAttributes` + `imt-translation-dir`（2026-11-16）
 
-**缺口**（F-043 批 2，详案 `docs/process/CSS-GLOBAL-ATTR-REPLICA-PLAN.md`）：
+**缺口**（F-043 批 2，详案 `docs/process/archive/CSS-GLOBAL-ATTR-REPLICA-PLAN.md`）：
 原版 `$h(document, e)`（entry.js:16027，调用点 24738 `u2()` bootstrap 内）
 在**每次翻译启动**时注入三层 CSS；`E9()` / `Q3()` 在扫描遍历中对元素施加
 全局样式 / 属性；`Sce()` 在 `initPage` 阶段批量写 `initialGlobalAttributes`。
@@ -4679,7 +4679,7 @@ html 形态里**天然带换行** ⇒ `_Ne()` 才拆得出多片。
 - **`cacheMaxAgeDay = 0` 视为「不过期」**：schema 约束 `min(1)` ⇒ 出厂与
   用户配置都不会取 0；照抄原版 `maxAgeDay` 比较语义。
 - **划词 / 悬停暂不实现**（用户定夺）：保留按钮 + 「开发中」标注，
-  见 `docs/process/SECOND-PRIORITY-REPLICA-PLAN.md` §5。
+  见 `docs/process/archive/SECOND-PRIORITY-REPLICA-PLAN.md` §5。
 
 ### F-056 UI 差距审计与修复：配置页 4 个真 bug + 假开关标注（2026-11-16）
 
@@ -13513,7 +13513,7 @@ if (It() && e.config.aiTranslatedCheck && !Fye) { fz(true); Je('showToast', { ty
 ### 工作量修正
 
 本项目 `retryFailedParagraphs` 零命中 ⇒ 第 4 步是**从零建消息协议**，不是接线。
-方案文档 `docs/process/TOAST-PLAN.md` 已同步修正。
+方案文档 `docs/process/archive/TOAST-PLAN.md` 已同步修正。
 
 ---
 
@@ -13793,7 +13793,7 @@ DIV.settings-v2-oneaifw   高 131
 
 把 `recovery-*-unpack/original-*/` 与 `dist/` **分别当扩展加载**，
 逐路由切 hash，在每个可见 `h2` 处量其所在 section 高度。结果写入
-`docs/process/TWELVE-PAGE-DIFF.md`（含全部差异清单）。
+`docs/process/archive/TWELVE-PAGE-DIFF.md`（含全部差异清单）。
 
 ### 完全一致的页面（5 个）
 
@@ -21599,7 +21599,7 @@ R.shouldDeferTranslationCommit = b || !!R.isHoverTranslate;
 F-288 把 `longHtmlTextLength` 的定性从「效果低」纠正为「有真实缺口」。
 本轮顺着缺口**量证**，结论推翻了「缺口必须补」的假设。
 
-### 原版机制（完整取证，见 `docs/process/RENDER-COMMIT-PLAN.md` §1）
+### 原版机制（完整取证，见 `docs/process/archive/RENDER-COMMIT-PLAN.md` §1）
 
 `mit()`（`entry.js:22827-22841`）判定 `shouldDeferTranslationCommit`，
 为真时译文**不立即写 DOM**，而是进三个优先级队列（`ao`），
@@ -32255,7 +32255,7 @@ jsdom 复现：修复前 `native {hidden:false, display:inline, carrier:undefine
 - 同步更新 `tests/entry/mock-env.ts` 桩、`background-entry.test.ts` 菜单标题断言、
   `options-advanced-wiring.test.ts` 快捷键只读值、`popup-new-features.test.ts` 注释、
   `tools/e2e-real-extension.mjs` 期望文案、`src/background/index.ts` 注释及
-  `docs/delivery/DESIGN.md` / `docs/delivery/UI-REPLICA-PLAN.md` 当前规格描述。
+  `docs/delivery/DESIGN.md` / `docs/process/archive/UI-REPLICA-PLAN.md` 当前规格描述。
 - 升级提示：Chrome 的 `ExtensionKeybindingRegistry` 不随扩展重载刷新旧键，
   需要用户在 `chrome://extensions/shortcuts` 确认/重绑并重启浏览器。
 

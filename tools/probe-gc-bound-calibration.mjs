@@ -3,7 +3,7 @@
  * 纯取证探针（**不修改任何产品代码**）：用**原版真实落点**校准
  * `GC(flatNodes, bound, filterRule)` 的 `bound`（上界）口径。
  *
- * 背景（docs/process/ALIGNMENT-ORIGINAL.md F-039 / PLACEMENT-GC-REPLICA-PLAN.md）：
+ * 背景（docs/process/ALIGNMENT-ORIGINAL.md F-039 / docs/delivery/DESIGN.md §17.4）：
  * - 原版译文落点 = `VGe()` 的 `commonAncestorContainer` = `GC(flatNodes, bound)`；
  * - `GC()` 的 `bound` = 段落切段时由 `S()` 写入的容器（**覆盖式**），
  *   不是全局扫描根（`entry.js:17522-17529`、`17540-17544`、`mK_2.js:11488-11508`）；

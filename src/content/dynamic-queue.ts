@@ -5,7 +5,7 @@
  * 原版 `vge()` 动态重扫批处理队列（v1.34.4，`content_main/entry.js`
  * `W:25403-25817`）的**阶段 1** 复刻：8 个队列状态 + 12 个子函数的控制流。
  *
- * 依据见 `docs/process/DYNAMIC-QUEUE-REPLICA-PLAN.md` §2.1 / §2.2 / §2.3。
+ * 依据见 `docs/delivery/DESIGN.md` §17.6（原文 `docs/process/archive/DYNAMIC-QUEUE-REPLICA-PLAN.md` §2.1 / §2.2 / §2.3）。
  * 本阶段只复刻**与 DOM 无关的调度语义**；所有 DOM 判定按原版函数名注入：
  * - `foldRecord()` 对应 `g()` 里 W:25438-25468 的 record → root 折算
  *   （`XQe` 过滤 / `closest('[data-imt-p="1"]')` / `m()` 向上找块）；

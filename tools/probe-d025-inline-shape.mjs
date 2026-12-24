@@ -53,7 +53,7 @@
  * ⇒ 结论是**部分定位**：机制链已由源码确认 + P1 侧 98% 实证；
  *    P2/P3/P4 的逐段 `e.text` 仍需真实浏览器抓包（**未完成**）。
  *
- * 复刻方案：`docs/process/PLACEMENT-GC-REPLICA-PLAN.md` §5 第 4 问。
+ * 复刻方案：`docs/delivery/DESIGN.md` §17.4（原文 `docs/process/archive/PLACEMENT-GC-REPLICA-PLAN.md` §5 第 4 问）。
  */
 
 import { readFileSync } from 'node:fs'

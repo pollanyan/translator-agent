@@ -304,7 +304,7 @@
 的**队列接线**」是第二十五轮当时的结论；**阶段 3 已把它接到真实 DOM**
 （`src/content/dynamic-rescan.ts:323-331` 的稳定窗口判定 +
 `tests/e2e/dynamic-diff.test.ts` ④ 真浏览器场景），该缺口**已关闭**，
-完整清单见 `DYNAMIC-QUEUE-REPLICA-PLAN.md` §10 / §12。
+完整清单见 `archive/DYNAMIC-QUEUE-REPLICA-PLAN.md` §10 / §12（定案已并入 `docs/delivery/DESIGN.md` §17.6）。
 它不改变静态页面最终译文集合，现有快照矩阵（P1/P4）无法覆盖，
 所以当时「不以已修结案」的谨慎口径已被真浏览器 E2E 取代。
 另：`enableUrlChange` 在 `Tge()` @2373352 被读取，

@@ -2122,7 +2122,7 @@ function nextParagraphIdOffset(): number {
  * ⚠️ 2026-11-15 阶段 3：**换成原版 `vge()` 的 dirty-root 批处理队列**
  * （原版 `content_main/entry.js` `W:25403-25817`），替换此前的
  * 「去抖 + 全页重扫 + 源文本去重」简化实现。依据与逐项出处见
- * `docs/process/DYNAMIC-QUEUE-REPLICA-PLAN.md`。
+ * `docs/delivery/DESIGN.md` §17.6（原文 `docs/process/archive/DYNAMIC-QUEUE-REPLICA-PLAN.md`）。
  *
  * 关键口径（原版为准）：
  * - `enableObserver === false` ⇒ **只清理、不退化重扫**（`C9()` W:24980-24985）；

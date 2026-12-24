@@ -8,6 +8,12 @@
 
 ## 0.0.500 — 2026-12-24
 
+**文档规整（同日，无版本号变更）**：`docs/delivery/` 只保留 `SPEC.md` 与 `DESIGN.md`，
+`UI-REPLICA-PLAN.md` 与 15 份已完成一次性方案原文移入 `docs/process/archive/`；
+定案 / 取舍 / 量证 / 验收结论按主题并入 `docs/delivery/DESIGN.md` **§17 整改定案附录**；
+`docs/INDEX.md` 重写（交付件 / 活跃账本 / 归档 / 报告分区，修复重复 `## 6`）；
+`tools/audit-doc-claims.mjs` 的 `MOVED_TO` 增补归档映射。详见 `docs/process/HANDOFF.md` 顶部。
+
 **内置 openai/claude 默认端点修复 + 服务行测速结果与操作按钮遮盖（ALIGNMENT F-381）**。
 
 - `OTHER_SERVICE_CONFIGS.openai.apiUrl` 去掉 `/chat/completions`（原与 `baseUrlApiPath`

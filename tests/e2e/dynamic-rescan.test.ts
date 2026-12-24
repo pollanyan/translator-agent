@@ -3,7 +3,7 @@
  *
  * 依据：原版 v1.34.4 `content_main/entry.js` `vge()`（W:25403-25817）
  *       + `x()` 的 `shouldParseParagraph` 门禁（W:25572-25596）。
- * 方案见 `docs/process/DYNAMIC-QUEUE-REPLICA-PLAN.md` §5。
+ * 方案见 `docs/delivery/DESIGN.md` §17.6（原文 `docs/process/archive/DYNAMIC-QUEUE-REPLICA-PLAN.md` §5）。
  *
  * 验收场景（方案 §5）：
  * ① 3 秒后插入的 `<p>` 仍被翻译（原版动态重扫能力，D-024）；

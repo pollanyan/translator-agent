@@ -150,6 +150,26 @@ const MOVED_TO = {
   'docs/ORIGINAL-SOURCE-MAP.md': 'docs/process/reports/ORIGINAL-SOURCE-MAP.md',
   'docs/PARITY-WIRING-REPORT.md': 'docs/process/reports/PARITY-WIRING-REPORT.md',
   'docs/PERFORMANCE-REPORT.md': 'docs/process/reports/PERFORMANCE-REPORT.md',
+  ...Object.fromEntries(
+    [
+      'docs/process/ASIDE-THRESHOLD-REPLICA-PLAN.md',
+      'docs/process/CSS-GLOBAL-ATTR-REPLICA-PLAN.md',
+      'docs/process/DYNAMIC-QUEUE-REPLICA-PLAN.md',
+      'docs/process/F-043-CONFIG-GAP-MASTER-PLAN.md',
+      'docs/process/LEGACY-ALIGNMENT-PLAN.md',
+      'docs/process/LINE-SPLIT-REPLICA-PLAN.md',
+      'docs/process/MORE-DRAWER-REPLICA-PLAN.md',
+      'docs/process/OPTIONS-UI-REFINE-PLAN.md',
+      'docs/process/PLACEMENT-GC-REPLICA-PLAN.md',
+      'docs/process/POPUP-UI-REFINE-PLAN.md',
+      'docs/process/RENDER-COMMIT-PLAN.md',
+      'docs/process/SECOND-PRIORITY-REPLICA-PLAN.md',
+      'docs/process/TOAST-PLAN.md',
+      'docs/process/TWELVE-PAGE-DIFF.md',
+      'docs/process/UI-COVERAGE-GAP.md',
+      'docs/delivery/UI-REPLICA-PLAN.md',
+    ].map((p) => [p, p.replace(/^docs\/(?:process|delivery)\//, 'docs/process/archive/')]),
+  ),
 }
 /**
  * 有些路径**已经被有意删除**，文档里出现它们是历史记录的正常写法 ——

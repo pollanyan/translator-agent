@@ -5,6 +5,17 @@
 
 > ## ⚑ 当前状态（2026-12-24 · 以本节为准，下面旧段落是历史记录）
 >
+> - **文档规整（2026-12-24，无版本号变更，仅文档/脚本）**：
+>   ① `docs/delivery/` 只留 `SPEC.md` 与 `DESIGN.md`；`UI-REPLICA-PLAN.md`（旧基线存档）移入
+>   `docs/process/archive/`。② 原 `docs/process/` 下 15 份已完成/已定案的一次性方案
+>   （PLAN / DIFF / GAP）的定案、取舍、量证与验收结论按主题并入 `docs/delivery/DESIGN.md`
+>   **§17 整改定案附录**（§0 文档地图同步列出 §15/§16/§17），原文全部归档到
+>   `docs/process/archive/`；代码、测试、工具及账本里的路径引用改为「`DESIGN.md` §17.x（原文 archive 路径）」。
+>   ③ `docs/INDEX.md` 重写：§1 交付件、§2 活跃账本、§2.1 历史方案存档、§3 报告、§4 旧路径（含 archive 映射）、
+>   §6 根级文档、§7 忽略清单（修掉重复的 `## 6`）。④ `tools/audit-doc-claims.mjs` 的 `MOVED_TO`
+>   增补 16 条旧路径 → `docs/process/archive/`。`audit:doc-facts --strict` 与 `audit:doc-claims`
+>   均无待修项。未归档保留原位：`PARITY-A/B-TRIAGE.md`（`scripts/verify-code-parity.mjs` 引用）、
+>   `i18n-key-mapping.json`（对齐脚本读取）。
 > - **最新（v0.0.500 · 2026-12-24，内置 AI 端点修复 + 服务行布局修复 + 用户验收用例）**：
 >   ① **内置 openai / claude 默认端点**：`src/background/services/registry.ts`
 >   `OTHER_SERVICE_CONFIGS.openai.apiUrl` 去掉 `/chat/completions`（原先与
@@ -1113,7 +1124,7 @@
 >   legacy 全局 `button:hover` 染色）、F-345 鼠标悬停页禁用态选择器失效、
 >   F-346 划词翻译页（同上）、F-347 AI 专家页、F-348 AI 术语库页 ——
 >   详见 ALIGNMENT 与 CHANGELOG 对应版本。真机逐页测量方法与口径见
->   `docs/process/TWELVE-PAGE-DIFF.md`。
+>   `docs/process/archive/TWELVE-PAGE-DIFF.md`。
 > - `check` **13 步**全绿（单测 **2655/2655** @ v0.0.419 口径）；
 >   **覆盖率（c8 跨进程合并口径）行 95.20% / 分支 83.76% / 函数 92.60%**，
 >   107/115 个文件已达 95%+（余 8 个是入口型大文件与环境分支）；
@@ -1181,7 +1192,7 @@
 > ③ 取证目录缺失静默降级；④ 「真缺口」提示串把死配置混在一起。
 > 共 9 条契约测试守住这些口径（`tests/tools/verify-code-parity.test.ts`）。
 >
-> ### 12 页对比现状（`docs/process/TWELVE-PAGE-DIFF.md`）
+> ### 12 页对比现状（`docs/process/archive/TWELVE-PAGE-DIFF.md`）
 >
 > - 段级完全一致 **32 / 46**
 > - 5 个页面**全等**：鼠标悬停 / 划词翻译 / AI 专家 / AI 术语库 / AI 精翻
@@ -2522,7 +2533,7 @@
 > ui-interaction-probe.mjs / ui-field-diff.mjs）并实跑，修复发现的问题：
 > 新增模型弹窗审美（全宽输入框 634px，对齐原版）、弹窗标题错配（编辑模型）、
 > 2 处 fallback 文案。console 0 报错，单测 1526/1526、e2e 30/30、ui 19+12 全绿。
-> 详见 `docs/process/UI-COVERAGE-GAP.md`。
+> 详见 `docs/process/archive/UI-COVERAGE-GAP.md`。
 >
 > 🔴 **历史状态指针（2026-11-18 · v0.0.26 假阳性修复）**：
 > 用户实测指出 v0.0.25 两处「class 有、效果无」假阳性：
@@ -2536,7 +2547,7 @@
 > ③ 新增模型原生 `<dialog>` 弹窗；④ 主题中文名/预览生效/翻译生效；⑤ 设置入口落基本设置。
 > 红→绿复现脚本 `tools/repro-options-4bugs.mjs` 6/6；单测 1524/1524、e2e 30/30、
 > ui 19+12、lint/format/build 全绿；真浏览器逐项验证弹窗/主题/服务列表。
-> 详见 `docs/process/UI-COVERAGE-GAP.md`。
+> 详见 `docs/process/archive/UI-COVERAGE-GAP.md`。
 >
 > 🔴 **历史状态指针（2026-11-17 · v0.0.24 完整 UI 覆盖测试+逐件对齐）**：
 > 按用户规约（CLAUDE.md 顶部）完成**完整覆盖测试**：原插件 MV3 可直接加载，
@@ -2546,7 +2557,7 @@
 > - v0.0.19 删「设置」统领页头；v0.0.20 AI 专家去内部 id；v0.0.21 主按钮快捷键标注
 >   真 bug（依赖 status 查询、currentTabId=null 时不显示 ⇒ init 同步设置）；
 > - v0.0.22 删多余源语言字段；v0.0.23 补清除缓存（cache:clear 协议）；v0.0.24 显示模式说明。
-> - **差距清单**：`docs/process/UI-COVERAGE-GAP.md`（逐件状态+证据+判定原则）。
+> - **差距清单**：`docs/process/archive/UI-COVERAGE-GAP.md`（逐件状态+证据+判定原则）。
 > - 剩余未改项多为**规格裁剪/本项目特有字段/观感**（详见该清单 #5），非复刻缺口。
 > - 三类回归每轮全绿；最终 check 1524/1524、e2e 30/30、ui 19+12、lint/format/build。
 > - ⚠️ 仍存原版有但本项目按规格不做的：登录/会员/促销、文档/文本翻译、界面语言、
@@ -2675,7 +2686,7 @@
 >    门禁脚本已加「原版读取」自动取证列（现报 35 个本项目零消费、
 >    其中 25 个原版也读取）⇒ **以后不会再被误读**。
 >    三组取证 + 总方案已完成：
->    `docs/process/F-043-CONFIG-GAP-MASTER-PLAN.md`（分类表 + 6 个批次 + 定夺清单）、
+>    `docs/process/archive/F-043-CONFIG-GAP-MASTER-PLAN.md`（分类表 + 6 个批次 + 定夺清单）、
 >    `CSS-GLOBAL-ATTR-REPLICA-PLAN.md`（第 1 组详案）。
 >    ⛔ **全部未开工**（按铁律先出方案核对）。
 >    关键结论：**出厂值非空、影响默认可观察行为的只有 9 组字段**
@@ -2713,7 +2724,7 @@
 >    ⇒ **形态接线必须并入 §2 的 flatNodes 等价物**（不单独接）
 >    ⇒ 落点方案 §5 第 4 问的「合并处理」结论成立且更强。
 >    ⚠️ **仍未改实现**，D-025 不销账（方案待核对）。
-> ⑩ **F-041 按行分片详案已完成**：`docs/process/LINE-SPLIT-REPLICA-PLAN.md`。
+> ⑩ **F-041 按行分片详案已完成**：`docs/process/archive/LINE-SPLIT-REPLICA-PLAN.md`。
 >    原版 `Y$` 第一行 `_Ne()` 按 `\r?\n` 拆请求 item，
 >    本项目 `src/shared/batching.ts` 只复刻了分组 + 贪心分批。
 >    接线点 = `src/content/index.ts:2689-2699`（`groupByKey` 之前）。
@@ -2877,12 +2888,12 @@
 >      `verify:parity` **B 类 27 → 25**（真缺口 16 → 13），零新增；
 >      `build` / `test:ui`（16+12） / `test:e2e`（30/30）全绿。
 >    - 方案 / 取证 / 已知差异见
->      `docs/process/MORE-DRAWER-REPLICA-PLAN.md` 与 `ALIGNMENT` F-055。
+>      `docs/process/archive/MORE-DRAWER-REPLICA-PLAN.md` 与 `ALIGNMENT` F-055。
 >
 > 🔴 **当前主线（2026-11-17 · v0.0.11 · Popup + Options UI 精修）**：
 >    用户给出 popup 三张验收图 + 标注建议，要求对齐原插件 + 美化；Popup 完成后
 >    继续 Options 源码审计精修。两者均按方法论（先读规格+源码取证 → 真浏览器截图 →
->    改代码）完成，详见 `docs/process/POPUP-UI-REFINE-PLAN.md` /
+>    改代码）完成，详见 `docs/process/archive/POPUP-UI-REFINE-PLAN.md` /
 >    `OPTIONS-UI-REFINE-PLAN.md`。门禁 check 1502/1502、e2e 30/30、ui 16+12、
 >    lint/format/build 全绿；版本 0.0.10→**0.0.11**（只递增 patch，四处一致）。
 >    Popup：品牌行 + 删冗余控件 + 精致 switch + AI精翻小字入ⓘ + 本站翻译入抽屉；
@@ -2957,7 +2968,7 @@
 >    **原生右键菜单浮层外观**无法被自动化截图覆盖 ⇒ 需用户装载 `dist/` 人工验收
 >    （自动门禁与后台任务通知**都不冒充用户确认**）；
 >    ~~`paragraphStableWindow` 的队列接线~~：**阶段 3 已真正接线生效**，
->    不再是缺口；正式核对件见 **`docs/process/DYNAMIC-QUEUE-REPLICA-PLAN.md`**
+>    不再是缺口；正式核对件见 **`docs/process/archive/DYNAMIC-QUEUE-REPLICA-PLAN.md`**
 >    （`vge()` 全文 `W:25403-25817` 逐项复刻清单 + 三条禁止项 + 5 阶段 +
 >    32/32 验收口径 + 回滚点 `3298632`）。**阶段 0 / 1 已完成**：判定内核补齐
 >    `mWe=12` 历史上限 / `imtParagraphStats` / `vge().h()`（17 → 26/26）；

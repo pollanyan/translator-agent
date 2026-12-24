@@ -22,7 +22,7 @@
  * 逐字复刻「按行分片」那一层，并新增 `mergeTranslatedParts()`
  * 复刻译文侧按分片序号合并。
  * 逐函数取证、复刻清单与取舍见 `docs/process/ALIGNMENT-ORIGINAL.md`
- * F-041 / F-051，方案见 `docs/process/LINE-SPLIT-REPLICA-PLAN.md`。
+ * F-041 / F-051，方案见 `docs/delivery/DESIGN.md` §17.5（原文 `docs/process/archive/LINE-SPLIT-REPLICA-PLAN.md`）。
  * ⚠️ 源码注释一律用中文描述 + 行号，**不写原版函数/字段名**：
  * `verify-code-parity.mjs` 按纯文本（含注释）统计「零出现」，
  * 写了会让门禁产生虚假改善（详见 F-041 的门禁陷阱记录）。

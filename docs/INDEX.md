@@ -1,11 +1,16 @@
 # 文档索引 · docs/
 
-> **本文件是文档分类索引**（2026-11-11 整理），不是项目入口。
+> **本文件是文档分类索引**（2026-11-11 整理，2026-12-24 规整重写），不是项目入口。
 > 根目录 [`README.md`](../README.md) 才是项目主页（安装 / 使用 / 开发 / 许可）；
 > 这里只负责交付件与过程性文档的分类、达标口径、生成命令与旧路径映射。
 >
-> 项目文档按「交付件 / 过程性」分目录：
-> `delivery/` 是项目交付件，`process/` 是辅助复刻的过程性文档，`process/reports/` 全部由脚本生成。
+> 项目文档按「交付件 / 过程性」严格分目录，**缺一不可**：
+>
+> - `delivery/` = **交付件**（唯一判定依据），只放 `SPEC.md` 与 `DESIGN.md` 两份；
+> - `process/` = 过程性文档：活跃账本 + `process/archive/`（历史方案存档）+ `process/reports/`（脚本生成）；
+> - 原 `docs/process/` 下 16 份已完成/已定案的一次性复刻方案（PLAN / TRIAGE / DIFF / GAP）的
+>   定案与取舍已整合进 `docs/delivery/DESIGN.md` **§17 整改定案附录**，原文整体归档到
+>   `docs/process/archive/`；`docs/delivery/UI-REPLICA-PLAN.md`（旧基线前的 UI 存档）同样移入归档。
 >
 > 新会话阅读顺序：`docs/delivery/SPEC.md` → `docs/delivery/DESIGN.md` →
 > `docs/process/HANDOFF.md` → 需要时再查下面的账本与报告。
@@ -17,12 +22,13 @@
 
 ## 1. 交付件（`delivery/`）
 
-| 文件                      | 定位                                               | 备注                                                               |
-| ------------------------- | -------------------------------------------------- | ------------------------------------------------------------------ |
-| `docs/delivery/SPEC.md`   | **要求与验收**：做什么 / 不做什么 / 怎么算完成     | 顶部「三条不可协商的前提」必读；§8 有 DoD 状态表                   |
-| `docs/delivery/DESIGN.md` | **具体规格**：模块、数据流、协议、参数、算法、阈值 | §8 对比指标口径、§12 DOM 落点；被 `src/` `tests/` 大量注释逐节回引 |
+| 文件                      | 定位                                               | 备注                                                                                   |
+| ------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `docs/delivery/SPEC.md`   | **要求与验收**：做什么 / 不做什么 / 怎么算完成     | 顶部「三条不可协商的前提」必读；§8 有 DoD 状态表                                       |
+| `docs/delivery/DESIGN.md` | **具体规格**：模块、数据流、协议、参数、算法、阈值 | §8 对比指标口径、§12 DOM 落点；§17 整改定案附录吸收原 16 份方案只存 `process/archive/` |
 
 这两份是**唯一判定依据**，改行为前先查这里，不要用过程文档里的中间结论覆盖。
+`delivery/` 下只应有这两份文件；历史方案（含原 `UI-REPLICA-PLAN.md`）一律放 `process/archive/`。
 
 ## 2. 过程性 · 活跃账本（`process/`）
 
@@ -34,6 +40,35 @@
 | `docs/process/HANDOFF.md`            | 交接：现在到哪、怎么验证、还差什么；含环境踩坑表              | 活跃；头部轮次快照见文件内「最新状态指针」         |
 | `docs/process/RELEASE.md`            | 远端、CI、Husky hooks、商店自动发布凭据与发布流程             | 活跃                                               |
 | `docs/process/BASELINE-HISTORY.md`   | 版本基线沿革（1.33.3 → 1.34.3 → 1.34.4）+ 旧路径映射          | 2026-11-11 由两份 DELTA 报告整合而成               |
+
+## 2.1 过程性 · 历史方案存档（`process/archive/`）
+
+**只读存档，不再作为现行对齐依据**；其定案 / 取舍 / 量证已按主题并入
+`docs/delivery/DESIGN.md` §17。新增方案落定后按同一规则归档，不留在 `process/` 根下。
+
+| 归档原文（`docs/process/archive/`） | 主题                                         | DESIGN 对应 |
+| ----------------------------------- | -------------------------------------------- | ----------- |
+| `F-043-CONFIG-GAP-MASTER-PLAN.md`   | 配置缺口总方案（F-043 批 1～6）              | §17.1       |
+| `ASIDE-THRESHOLD-REPLICA-PLAN.md`   | 侧栏阈值豁免（F-047）                        | §17.2       |
+| `CSS-GLOBAL-ATTR-REPLICA-PLAN.md`   | 注入 CSS 与全局属性（F-048）                 | §17.3       |
+| `PLACEMENT-GC-REPLICA-PLAN.md`      | 落点接线与形态输入（F-049 / F-050）          | §17.4       |
+| `LINE-SPLIT-REPLICA-PLAN.md`        | 按行分片（F-052）                            | §17.5       |
+| `DYNAMIC-QUEUE-REPLICA-PLAN.md`     | 动态重扫队列（F-041）                        | §17.6       |
+| `MORE-DRAWER-REPLICA-PLAN.md`       | More 抽屉 4 开关（F-055）                    | §17.7       |
+| `SECOND-PRIORITY-REPLICA-PLAN.md`   | 第二优先级：划词 / 鼠标悬停（F-090 / F-097） | §17.8       |
+| `TOAST-PLAN.md`                     | toast / 错误提示子系统（F-196 / F-197）      | §17.9       |
+| `RENDER-COMMIT-PLAN.md`             | 渲染提交延迟（定案：不实现）                 | §17.10      |
+| `TWELVE-PAGE-DIFF.md`               | 12 页逐段对比（F-198 复核）                  | §17.11      |
+| `UI-COVERAGE-GAP.md`                | UI 覆盖差距清单（已收口）                    | §17.12      |
+| `OPTIONS-UI-REFINE-PLAN.md`         | Options 设置页精修（2026-11-17）             | §17.13      |
+| `POPUP-UI-REFINE-PLAN.md`           | Popup UI 精修（2026-11-17）                  | §17.14      |
+| `UI-REPLICA-PLAN.md`                | UI 复刻 v3 定案（原在 `delivery/`）          | §17.15      |
+| `LEGACY-ALIGNMENT-PLAN.md`          | 旧基线对齐计划（已失效）                     | §17.16      |
+
+保留在 `process/` 根下、**不归档**的两份分诊记录（被 `scripts/verify-code-parity.mjs` 与
+`tests/tools/verify-code-parity.test.ts` 直接引用）：
+`docs/process/PARITY-A-TRIAGE.md`、`docs/process/PARITY-B-TRIAGE.md`。
+`docs/process/i18n-key-mapping.json` 为 `tools/map-i18n-keys.mjs` 的产物（被对齐脚本读取），保持在原位。
 
 ## 3. 过程性 · 自动生成报告（`process/reports/`）
 
@@ -58,14 +93,15 @@ F-034 降级态、把 32 个标题元素从 DOM 摘掉，此时两侧 DOM 不再
 
 `CHANGELOG.md`、`.workbuddy/memory/*.md`、归档的 `DELTA-*.md` 里保留当时的路径写法，按下表解读：
 
-| 旧写法                                                                                                                       | 现行位置                                                                      |
-| ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `docs/README.md`                                                                                                             | `docs/INDEX.md`（本文件，2026-11-11 改名）                                    |
-| `docs/SPEC.md` / `docs/DESIGN.md`                                                                                            | `docs/delivery/`                                                              |
-| `docs/ALIGNMENT-ORIGINAL.md` / `docs/CODE-PARITY.md` / `docs/COMPARISON.md` / `docs/HANDOFF.md`                              | `docs/process/`                                                               |
-| `docs/COMPARISON-REPORT*.md` / `docs/ORIGINAL-SOURCE-MAP.md` / `docs/PARITY-WIRING-REPORT.md` / `docs/PERFORMANCE-REPORT.md` | `docs/process/reports/`                                                       |
-| `docs/DELTA-1.33.3-to-1.34.3.md` / `docs/DELTA-1.34.3-to-1.34.4.md`                                                          | `docs/process/BASELINE-HISTORY.md`；原文在 `~/translator-agent-docs-archive/` |
-| `recovery/` / `recovery-v1.34.4/` / `recovery-v1.34.3/` / `recovery-v1.33.3/`                                                | 见 `CLAUDE.md`「逆向资产」节与 `docs/process/BASELINE-HISTORY.md` §3          |
+| 旧写法                                                                                                                       | 现行位置                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `docs/README.md`                                                                                                             | `docs/INDEX.md`（本文件，2026-11-11 改名）                                       |
+| `docs/SPEC.md` / `docs/DESIGN.md`                                                                                            | `docs/delivery/`                                                                 |
+| `docs/ALIGNMENT-ORIGINAL.md` / `docs/CODE-PARITY.md` / `docs/COMPARISON.md` / `docs/HANDOFF.md`                              | `docs/process/`                                                                  |
+| `docs/COMPARISON-REPORT*.md` / `docs/ORIGINAL-SOURCE-MAP.md` / `docs/PARITY-WIRING-REPORT.md` / `docs/PERFORMANCE-REPORT.md` | `docs/process/reports/`                                                          |
+| `docs/process/<原 PLAN / DIFF / GAP 名>.md` / `docs/delivery/UI-REPLICA-PLAN.md`                                             | `docs/process/archive/`（2026-12-24 规整；定案见 `docs/delivery/DESIGN.md` §17） |
+| `docs/DELTA-1.33.3-to-1.34.3.md` / `docs/DELTA-1.34.3-to-1.34.4.md`                                                          | `docs/process/BASELINE-HISTORY.md`；原文在 `~/translator-agent-docs-archive/`    |
+| `recovery/` / `recovery-v1.34.4/` / `recovery-v1.34.3/` / `recovery-v1.33.3/`                                                | 见 `CLAUDE.md`「逆向资产」节与 `docs/process/BASELINE-HISTORY.md` §3             |
 
 ## 5. 已归档（仓库外，未删除）
 
@@ -145,13 +181,13 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 须同步更新映射；这也是三个 >1000 行文件（`collect.ts` / `content/index.ts` / `scanner.ts`）
 评估后**决定不拆**的主要原因。
 
-## 6. 版本库忽略清单（`.gitignore` 逐条，2026-12-02 核对）
+## 7. 版本库忽略清单（`.gitignore` 逐条，2026-12-02 核对）
 
 > ⚠️ **被忽略 ≠ 可删**。下表区分「可随时重建」与「本机唯一副本」，
 > 后者删了就**物理上无法重建**（原插件安装目录已被商店自动升级覆盖）。
 > 判据见 `docs/delivery/SPEC.md` §A.5（发布边界）与 §8（不采集遥测）。
 
-### 6.1 可重建 / 工具产物（删了跑命令即可恢复）
+### 7.1 可重建 / 工具产物（删了跑命令即可恢复）
 
 | 路径                                    | 来源                      | 恢复方式                                                     |
 | :-------------------------------------- | :------------------------ | :----------------------------------------------------------- |
@@ -162,7 +198,7 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 | `tools/.fixture/`                       | 夹具缓存                  | 重生成                                                       |
 | `.deltabox/` / `.workbuddy/`            | 本机会话工具数据          | 不需要                                                       |
 
-### 6.2 逆向证据（**本机唯一副本，不可重建**）
+### 7.2 逆向证据（**本机唯一副本，不可重建**）
 
 | 路径                                     | 内容                                                  | 丢了会怎样                                                                                                                                                                                 |
 | :--------------------------------------- | :---------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -172,7 +208,7 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 
 更早的基线取证目录已全部移出工作区，归档于 `~/translator-agent-recovery-archive/`（不随仓库分发）。
 
-### 6.3 取证资产全部不入库
+### 7.3 取证资产全部不入库
 
 `recovery-*/`、`.cache/`、`tests/comparison/results/` 均由 `.gitignore` 屏蔽，仓库不包含任何取证资产。
 

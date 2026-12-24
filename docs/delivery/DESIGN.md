@@ -20,22 +20,29 @@
 
 ## 0. 文档地图
 
-| 节  | 内容                   | 对应 SPEC | 证据                                |
-| --- | ---------------------- | --------- | ----------------------------------- |
-| §1  | 模块划分与依赖方向     | §6 流程   | —                                   |
-| §2  | 翻译任务生命周期       | §3.1      | `content_main/qn.js`                |
-| §3  | 源语言检测与同语言判断 | §3.1      | `content_main/gK_2.js`              |
-| §4  | 翻译引擎层与协议       | §3.1 / §4 | `content_main/EP.js`、`k6.js`       |
-| §5  | 站点规则               | §3.1      | `default_config.json` → `rules`     |
-| §6  | 权限清单与数据外发边界 | §5.1 / §8 | `manifest.json`                     |
-| §7  | 内置提供商目录表       | §4.3      | —                                   |
-| §8  | 对比指标计算口径       | §7.1      | —                                   |
-| §9  | 性能门槛               | §8 DoD    | —                                   |
-| §10 | 配置 schema（zod）     | §5.3      | `default_config.json`               |
-| §11 | 消息协议               | §3.1      | `content_main/gK_2.js`              |
-| §12 | DOM 落点结构           | §3.1      | `content_main/Se.js`、`chunk_MN.js` |
-| §13 | 快捷键与命令           | §3.1      | `manifest.json` → `commands`        |
-| §14 | 对齐与差异登记         | §3.3      | —                                   |
+| 节  | 内容                   | 对应 SPEC | 证据                                   |
+| --- | ---------------------- | --------- | -------------------------------------- |
+| §1  | 模块划分与依赖方向     | §6 流程   | —                                      |
+| §2  | 翻译任务生命周期       | §3.1      | `content_main/qn.js`                   |
+| §3  | 源语言检测与同语言判断 | §3.1      | `content_main/gK_2.js`                 |
+| §4  | 翻译引擎层与协议       | §3.1 / §4 | `content_main/EP.js`、`k6.js`          |
+| §5  | 站点规则               | §3.1      | `default_config.json` → `rules`        |
+| §6  | 权限清单与数据外发边界 | §5.1 / §8 | `manifest.json`                        |
+| §7  | 内置提供商目录表       | §4.3      | —                                      |
+| §8  | 对比指标计算口径       | §7.1      | —                                      |
+| §9  | 性能门槛               | §8 DoD    | —                                      |
+| §10 | 配置 schema（zod）     | §5.3      | `default_config.json`                  |
+| §11 | 消息协议               | §3.1      | `content_main/gK_2.js`                 |
+| §12 | DOM 落点结构           | §3.1      | `content_main/Se.js`、`chunk_MN.js`    |
+| §13 | 快捷键与命令           | §3.1      | `manifest.json` → `commands`           |
+| §14 | 对齐与差异登记         | §3.3      | —                                      |
+| §15 | 实现顺序建议           | —         | —                                      |
+| §16 | UI 文案与错误定位      | §4.2      | —                                      |
+| §17 | 整改定案附录           | §3.1      | 历史方案原文在 `docs/process/archive/` |
+
+> §17 是 **2026-12-24 文档规整**新增：原 `docs/process/` 下 16 份已完成/已定案的一次性
+> 复刻方案（PLAN / TRIAGE / DIFF / GAP）的**定案、取舍、量证与验收结论**按主题并入本文，
+> 原文整体移入 `docs/process/archive/` 保留可追溯；交付判定一律以本文为准。
 
 ---
 
@@ -4492,7 +4499,7 @@ getMessage 返回空串时跳过替换。动态文案用 `t(key, ...args)`，`$1
 - 原版另有 `toggleTranslateTheWholePage` 等命令，与「翻译网页」语义重合 ⇒ 不单列菜单项。
 - 验证：单测 `tests/entry/background-entry*.test.ts` + 真浏览器 E2E
   `tests/e2e/selection.test.ts` ⑦（真实 `contextMenus.update` 标题同步 + 划词关闭时
-  `right_menu` 旁路弹窗）+ 真浏览器探针（见 `UI-REPLICA-PLAN.md` §7）。
+  `right_menu` 旁路弹窗）+ 真浏览器探针（见 `docs/process/archive/UI-REPLICA-PLAN.md` §7）。
 
 ### 16.8 AI 专家（v0.0.427 · ALIGNMENT F-349；抽屉外壳与可编辑态 v0.0.428 · F-350；提示词编辑器 `E7` v0.0.429 · F-351）
 
@@ -4923,3 +4930,268 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
     - 修复：单修饰键 keyup 不再置 `modifierHeld = true`，仅延迟后单次调用 `onHotkeyAction()`；
     - 单测更新 1 条并新增 Shift 用例（`3259/3259` 历史口径 → **3260/3260**）；`mouse-hover` E2E
       新增用例 ⑤（Shift 抬起翻译当前段、随后无 Shift 悬停不翻译）⇒ **17 套件 / 76 用例**。
+
+---
+
+## 17. 整改定案附录（2026-12-24 文档规整：过程方案并入）
+
+> 本节由原 `docs/process/` 下 16 份一次性方案（状态均已为 ✅已实现 / 已定案 / 不实现）
+> 整合而来；原文整体归档在 `docs/process/archive/`，仅供取证追溯，**不再作为现行对齐依据**。
+> 行号证据均属当时取证轮次，仍以 `ALIGNMENT-ORIGINAL.md` 的 F-/D- 登记与本节结论为准。
+> 各小节只保留「定案 / 取舍 / 量证 / 验收结论」，实施流水见归档原文与 `CHANGELOG.md`。
+
+| 小节  | 主题                    | 归档原文                                  | 对应 ALIGNMENT |
+| ----- | ----------------------- | ----------------------------------------- | -------------- |
+| 17.1  | 配置缺口总方案          | `archive/F-043-CONFIG-GAP-MASTER-PLAN.md` | F-043          |
+| 17.2  | 侧栏阈值豁免            | `archive/ASIDE-THRESHOLD-REPLICA-PLAN.md` | F-047          |
+| 17.3  | 注入 CSS 与全局属性     | `archive/CSS-GLOBAL-ATTR-REPLICA-PLAN.md` | F-048          |
+| 17.4  | 落点接线与形态输入      | `archive/PLACEMENT-GC-REPLICA-PLAN.md`    | F-049 / F-050  |
+| 17.5  | 按行分片                | `archive/LINE-SPLIT-REPLICA-PLAN.md`      | F-052          |
+| 17.6  | 动态重扫队列            | `archive/DYNAMIC-QUEUE-REPLICA-PLAN.md`   | F-041 / F-091  |
+| 17.7  | More 抽屉 4 开关        | `archive/MORE-DRAWER-REPLICA-PLAN.md`     | F-055          |
+| 17.8  | 第二优先级（划词/悬停） | `archive/SECOND-PRIORITY-REPLICA-PLAN.md` | F-090 / F-097  |
+| 17.9  | toast 与错误提示        | `archive/TOAST-PLAN.md`                   | F-196 / F-197  |
+| 17.10 | 渲染提交延迟            | `archive/RENDER-COMMIT-PLAN.md`           | 定案「不实现」 |
+| 17.11 | 12 页逐段对比           | `archive/TWELVE-PAGE-DIFF.md`             | F-185 / F-190  |
+| 17.12 | UI 覆盖差距清单         | `archive/UI-COVERAGE-GAP.md`              | F-111 等       |
+| 17.13 | Options UI 精修         | `archive/OPTIONS-UI-REFINE-PLAN.md`       | 2026-11-17     |
+| 17.14 | Popup UI 精修           | `archive/POPUP-UI-REFINE-PLAN.md`         | 2026-11-17     |
+| 17.15 | UI 复刻 v3 定案         | `archive/UI-REPLICA-PLAN.md`              | §16.4 / §16.7  |
+| 17.16 | 旧基线对齐计划          | `archive/LEGACY-ALIGNMENT-PLAN.md`        | F-084~F-088    |
+
+### 17.1 配置缺口总方案（F-043 · 2026-11-16 · 批 1～6 全落地）
+
+**计数口径更正**：`scripts/verify-code-parity.mjs` 旧正则只认单行 schema 声明
+（`^\s{2}(name)\s*:\s*z\.`）⇒ 26 个多行字段漏统计，声明数虚报 85、实际 110；
+修后 B 类真实基线 **37**（原版也读取的真缺口 **20**；批 2 后 32）。
+**不得**在 `src/` 注释里写原版函数/字段名（会让 `verify:parity` A 类产生虚假改善）。
+
+| 分类                            | 字段                                                                                                                                                                                                                                                                                                                              | 定案                              |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| 出厂非空 · 影响默认行为（9 组） | `injectedCss`（9 条 CSS）、`globalAttributes`（`{x-p:{translate:"unset;"}}`）、`mainFrameMinTextCount`/`WordCount`（50/5）、`urlChangeDelay`（50）、`domCheckTimeout`（500）、`enableServerDetectLanguage`（true）、`asideMaxTextCount`/`WordCount`（1000/200）、`asideMaxTextCountPerParagraph`/`WordCountPerParagraph`（67/12） | 全部落地                          |
+| 出厂默认无影响                  | `additionalInjectedCss`、`globalStyles`、`initialGlobalAttributes`、`detectTextBufferLength`、`lineBreakMaxTextCount`、`skipEditableCheck`                                                                                                                                                                                        | 随批 2/后续补齐或登记             |
+| 出厂非空但影响面窄              | `likePreSelectors`（仅 `isTransformPreTagNewLine` 真时）、`longHtmlTextLength`（500000）、`longBuildPageLength`（50）、`toastErrorMinTimes`（20）、`initTranslationServiceAsSoonAsPossible`（仅 deepl）、`pageLangDetectWeight`（仅 monkey/safari 改顺序）、`sameLangTranslationTheme`（仅 `translationTheme==="none"`）          | 可缓 / 按需                       |
+| 门禁修复后新暴露                | `excludeRegexps`（3 条正则，`mee()`）；`defaultTranslationServicesOrder`（`MG.js`）                                                                                                                                                                                                                                               | 真缺口，单列                      |
+| 已有等价                        | `initialSelectorGlobalAttributes` → `applyInitialGlobalAttributes()`；`mutationChangeDelay` → `urlChangeDebounceMs()`                                                                                                                                                                                                             | 登记                              |
+| 真死配置 12 个                  | `additionalSelectors`、`atomicBlockTags`、`cacheCleanIntervalDay`、`cleanIntervalDay`、`enableDynamicIgnore`、`floatEffectParagraphNum`、`languageDetectMinTextCount`、`lineBreakRegexStr`、`longBuildDomLength`、`preWhitespaceDetectedTags`、`shadowRootSelectors`、`visibleDelay`                                              | **不接**，schema 保留仅为配置保真 |
+| 接了成空壳                      | `waitForSelectorsTimeout`、`cacheMaxAgeDay`、`maxAgeDay`                                                                                                                                                                                                                                                                          | **不接**                          |
+
+批次映射：批 1 = F-047（17.2）· 批 2+6 = F-048（17.3）· 落点 = F-049+F-050（17.4）·
+按行分片 = F-052（17.5）· 批 3 = F-054（`src/content/page-language.ts` 页面级语言投票）·
+批 4+5 = F-053（`src/content/page-init-gate.ts`：`domCheckTimeout` / `mainFrameMin*` /
+`urlChangeDelay` 三道时序门，并顺带修站点规则 `mutationConfig.add` 覆盖被整个丢弃）。
+验收口径：每批 `npm run check` + `verify:snapshot` + `test:e2e` + `test:ui`；改可观察行为后
+`FORCE=1` 全量重采 16 组；**禁止**改归一化 / 比较器 / 阈值刷矩阵（F-029），采集期间禁止 build。
+
+### 17.2 侧栏阈值豁免（F-047 · 批 1 · `Cce()` 缺两道豁免）
+
+原版 `Cce()` 在 `translate==="no"` 判定里缺 `Ree()`（整体文本量）与 `bce()`（树内文本节点）
+两道豁免；`F0()` = `meetsParagraphThreshold`、`Nee()` = `isAscii`。
+`Cce()` 调用在 `translationArea === "main"` 块内 ⇒ **不拆调用点**；`body` 口径采集不受影响。
+落地：`src/shared/text.ts`（`isAscii` / `meetsParagraphThreshold`）、
+`src/content/exclude-regexps.ts`（`textWithinAsideLimit` / `elementExceedsAsideLimit` /
+`isExcludedByM9` / `buildAsideFilterRule`、`applyInitialGlobalAttributes()` 第三参
+`AsideExemptOptions` 四阈值 1000/200/67/12）；`translate==="no"` 顺序 `!y.trim() || bce || !Ree`。
+注意：出厂 `initialSelectorGlobalAttributes` 用 `default-translate` 不触发，仅站点规则字面
+`translate:"no"` 生效。`verify:parity` B 35→31。
+
+### 17.3 注入 CSS 与全局属性（F-048 · 批 2+6 · 5 项出厂非空字段全部补齐）
+
+原版三层注入：①内置 `inject.css`（`${brandId}-default-injected-css`）②主题 CSS
+（`${brandId}-user-custom-style`）③动态 `${brandId}-dynamic-injected-css`；`globalStyles` 前置
+追加 cssText；`globalAttributes` null 移除 / 同值跳过；初始化批处理 + `imt-translation-dir`。
+**取舍 (a) 全量运行时注入**（页面只留一份 CSS，静态 `src/styles/inject.css` 仅作层①文本来源，
+原版 18458 字符不入库）。
+落地：新增 `src/content/style-inject.ts`（`injectCss` / `injectTranslationCss` /
+`injectRuleStyles` / `buildDynamicInjectedCss` / `buildThemeCss` / `buildThemeParts` /
+`THEME_OPTIONS`（17 主题 20 属性）/ `ensureContrast`（假定 `#222`、二分 24 次、回退 `#ffffff`）/
+`applyGlobalStyles` / `applyGlobalAttributes` / `applyBatchGlobalAttributes` /
+`applyTranslationDir` / `DEFAULT_RTL_LANGUAGES`）；`src/styles/inject.css` 重写为行为等价
+（`:root` 23 条变量与原版逐条一致）；`scripts/build.mjs` 注入 `__DEFAULT_INJECT_CSS__`。
+未覆盖：`root-translation-theme` 仅写不补；`immediatelyInjectedCss` 无对应 schema 字段。
+`verify:parity` B 37→32。
+
+### 17.4 落点接线与形态输入（F-049 / F-050）
+
+**根因**：`paragraph.container` 用 `commonAncestor(Text[])` 而非原版 `GC(flatNodes)`
+（`flatNodes` 含文本节点与 `stayOriginal` 元素节点）。
+**修复**：`flatNodesOf(paragraph)` 取代 `elementNodesOf()`；上界 = 段落创建时的 block scope
+（定案等价于 `S()` 上界覆盖式语义）；`paragraph.container = resolveCommonAncestorContainer(...)`，
+`commonAncestorContainer = container`；`commonAncestor(Text[])` 保留但不再作落点。
+**F-050 形态输入**：`originalShapeText(parts, delimiters)`（`e.text` 保留 `<cN>` 占位符、去其它标签）、
+`isInlineByOriginalText(text, blockMinWordCount=4, blockMinTextCount=24)`、`resolveInlineShape()`。
+**量证**：公式实证 342/343 = 99.7%；重采 P2-C1 落点偏移 0.5% → **0.0%**（五维全绿），
+目标样本落点路径逐字一致。
+**探针效力**：`tools/probe-f049-placement-sample.mjs` 可作判据；
+`tools/probe-gc-bound-calibration.mjs` 仅排除性（4 候选命中率 80.4~80.5%）；
+`tools/probe-gc-placement-calibration.mjs` 不可作判据（jsdom 无布局）。
+**拒绝**以「登记为有意差异」替代（0.5% 也是真实偏差）。
+未覆盖：D-025 不销账（缺 `Ore()` 分组等价物）；`isPreWhitespace` 参与的 `t1()` 分支未接；
+BR 分支出厂 0 不触发；rootFrame 无对应对象。
+
+### 17.5 按行分片（F-052 · F-041）
+
+原版 `_Ne()` 在每个请求项进入批次前按 `text.split(/\r?\n/)` 拆 item：非空行一项、空行并入
+suffix/prefix、超长行调句法切分器并带 `index` / `partIndex` / `sentenceTotalParts`；末尾
+`suffix += "\n"`；阈值 `maxTextLength`（1800）与 `lineBreakMaxTextCount` 无关。
+**关键约束**：按行拆分必须在 `t1()` 折叠换行之后（F-046 抓包实证）。
+落地：`src/shared/batching.ts`（`splitSentenceParts` / `splitLongLine` / `mergeTranslatedParts` /
+`assembleTranslatedSentence` / `createPartAccumulator`）；`src/content/index.ts` 先分片 → 分组 → 分批
+
+- 跨批次累加器（对应原版跨批存活状态表）。
+  **取舍 b**：长行切分器用「按空白切」替身（实测 2322 个请求项无一超 1800、最长 667）⇒ 登记已知差异。
+  实施两缺陷：`forEach → for...of` 后两处 `return` 未改 `continue`（回声段落整页停译）；
+  按批合并漏整句——均已有单测锁住（`tests/shared/line-split.test.ts`）。
+  余项（16 组重采 / D-023 销账）已由 F-049/F-050 合并重采完成。
+
+### 17.6 动态重扫队列（F-041 · 阶段 0～4 全完成）
+
+**定案**：用原版 `vge()` 整条队列替换简化重扫（此前 `paragraphStableWindow` 未接线）。
+8 状态 `r/i/o/a/s/l/u/shouldContinue` + 12 子函数（`g/m/p/f/h/b/y/v/x/S/C/w/A/cancel`）；
+常量 `mWe=12`、`Dde=3/pWe=3`、`Bde=1000/Lde=3`、`Vp` 1100ms、tick 50ms、`dn=100`、深度上限 200；
+`paragraphStableWindow===false` 时队列照常运行只短路 `hQe`；`enableObserver===false` 只清理。
+**三条禁止项**：不得把 `decideParagraphParsing` 套全页容器；不得去抖换 50ms tick 仍全页重扫；
+不得改归一化比较器阈值。
+**六条易抄错语义**：`Y9` 不读 shouldDelay / 不写 `Vp`；`commonAncestorContainer` 来自 `VGe`
+而非 scanner paragraph 容器；`g()` 末尾按折算集合大小 `A()`（全拦也空转一次 tick）；
+`w()` 用 `Array.from` 快照；`Vp` 分支只删 `i/r` 不删 `Vp` 且 `continue`；
+`r.clear()` 在 `await v(U)` 之前；`cancel` 不清 `Vp`。
+落地：`src/content/dynamic-queue.ts`、`src/content/dynamic-rescan.ts`
+（`foldRecord` / `findDirtyRoot` / `splitRoot` / `cleanRoot` / `cleanTranslatedParagraph` /
+`setSkipMark` / `clearSkipMark`）、`src/content/common-ancestor.ts`（`GC()` 逐字 +
+`resolveCommonAncestorContainer`）、`src/content/scanner.ts`（只读 `Paragraph.commonAncestorContainer`
+
+- `elementNodesOf` + `ScanOptions.shouldParseParagraph/onParsed/shouldContinue`，不传则行为不变）、
+  `src/shared/constants.ts`（`TRANSLATED_PARA_ATTR` = `data-imt-p`、`OWN_MUTATION_ATTR`）。
+  **真机 5 坑**：清理只删 DOM 不清 `state.renders`；`splitRoot` 父级判定多「译文 wrapper」条件
+  致每段 3–10 份译文；无原版 mark 管理器致整页重翻；译文 mutation 需 `OWN_MUTATION_ATTR`；
+  `findDirtyRoot` body 是兜底不跳过。
+  **P2 回归定案**（只在 `FORCE=1` 重采暴露）：已译段落判据 → 采用 `state.renders` 按
+  「容器 + 源文本」精确匹配 + `insertTranslation` 幂等插入；三种淘汰判据：容器级（被
+  `restoreParagraph` 清 `data-imt-p` 绕过、同容器多段不可区分）、`WeakSet<Text>`（in-place
+  装饰重建文本节点、scan 产出非同一批对象）、最终 `state.renders`。
+  时点表 P2-C1：197 → 221 → 224 → 214 → 196（漏译 0.5%、多译 0%、落点 0.5%、回声 6.1% / 6.1%）。
+  重采两陷阱：`--report` 只比对不采集；采集期间禁止 build。
+  验收：`tests/e2e/dynamic-rescan.test.ts`（3）+ `tests/e2e/dynamic-diff.test.ts`（3）。
+
+### 17.7 More 抽屉 4 开关（F-055）
+
+popup More 抽屉 4 个自造键全部换成原版键：
+B3 `forceAll` → `translationArea`（`"body"` / `"main"`；选 body 清空 selectors / exclude*）；
+B4 `enableNavTranslate` → `generalRule.preTranslateLimiter["side.enableTranslate"]`
+（键表 `keys` / `[key].enableTranslate` / `[key].selectors`，仅 `main` 口径消费：true 并入翻译范围、
+false 推入排除）；
+B5 `cacheTranslate` → `config.cache` + `cacheMaxAgeDay`（内存 500 FIFO，key = 文本+语向+服务；
+查询 200ms 超时；术语会话禁读缓存）；
+B6 `editTranslation` → `config.enableEditTranslation`（消息 `edit:toggle`，给 `[data-imt-p]`
+与译文容器设 `contenteditable="true"`）。
+落地：`src/content/pre-translate-limiter.ts`、`src/background/translation-cache.ts`、popup 开关读回。
+**已知差异**：B5 只做内存缓存、不做持久化 IndexedDB；`FORCE=1` 每组合新浏览器天然隔离缓存；
+`preTranslateLimiter` 仅 main 口径不影响 body 采集矩阵。`verify:parity` B 27→25。
+§1 的更多抽屉历史证据见归档原文。
+
+### 17.8 第二优先级：划词 / 鼠标悬停（F-090 · F-097）
+
+**A 口径三选定案**：(a) 完整复刻；(b) 只复刻触发链、译文走现有引擎并登记有意差异；
+(c) 判不实现须同步删按钮 —— 划词/悬停取 (a)。
+**原版取证要点**：`selectionchange` / `mouseup` / `mousedown` + 防抖 300ms；`triggerMode`
+`direct` / `icon` / `mini`（图标 hover 200ms）；浮层类 `selection-translation-*`；
+AI 流式 `sendMessageStream`、词典 `responseMode:"dictionary_or_translation"`；
+悬停 `Qw()`：`mouseHoverHoldKey="Off"` / 700ms / 300ms、`mouseHoverExcludeSelectors` 19 条、
+`mousePressHoldTranslateDelay` 800（非 number 兜底 1000）、`mouseHoverEffect` 默认
+`translateRestore`。More 抽屉原版 2 分区 7 开关（B7 三开关：`alwaysTranslateSomeLanguage`
+保留；`autoEnableSubtitle` / `enableFloatBall` 属 §3.2 不补）。
+落地：F-055（17.7）、F-090（v0.0.82）`src/content/mouse-hover/index.ts`、
+`src/content/mouse-hover/locate.ts`、`src/content/selection/capture.ts`、
+`src/content/selection/index.ts`、`src/content/selection/prompt.ts`、
+`src/content/selection/ui.ts`、`src/content/selection/word-detect.ts`、
+F-097（v0.0.87）划词 v2 分区。
+F-055 曾定「暂不实现」后被 F-090 推翻。
+
+### 17.9 toast / 错误提示子系统（F-196 · F-197）
+
+| 步骤    | 内容                     | 定案                                                                                                                                                                |
+| ------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 第 1 步 | 泛化 toast 容器          | ✅ F-196：`src/content/toast.ts`（`showToast(kind, {message})`），`same-lang-toast.ts` 改薄封装                                                                     |
+| 第 2 步 | 接通 `aiTranslatedCheck` | ❌ **不可复刻**（F-179 / F-180）：原版 `aiTranslated` toast 是大陆渠道专属提示，本项目无地区渠道分发 ⇒ 记录为不可复刻，不是功能缺口                                 |
+| 第 3 步 | 错误出口 + 频控          | ✅ F-196：`src/content/error-report.ts`（频控逐字等价）+ `src/content/error-modal.ts`（Shadow DOM 弹窗，`action` 分支表只有 `retry` / `setting` / `changeService`） |
+| 第 4 步 | 内联错误元素 + 重试协议  | ✅ F-197（v0.0.192）：`src/content/error-inline.ts`（`mountInlineError()`，挂载于 `src/content/index.ts`）                                                          |
+
+**品牌前缀定案**：用 `imt-`（与既有约定一致），不逐字搬 `immersive-translate-` 品牌名。
+**不做**：`runtimePressureToast`（出厂 false 零行为）、`enableServerDetectLanguage`（无远端）、
+`settingsPageVariant`（本项目只有 modern）、`longHtmlTextLength`（效果极低）、
+`waitForSelectorsTimeout`（无对应机制）。
+
+### 17.10 渲染提交延迟（定案：**不实现** · v0.0.314）
+
+原版存在 `shouldDeferTranslationCommit`（条件：adaptiveRenderPressureState normal/moderate/high、
+`paragraphs.some(isHoverTranslate)`、`Pbe()>=8`、超长 HTML 且 `translationStartMode==="immediate"`、
+`allTextLength>longHtmlTextLength`；commitBudgetMs=12；三优先级队列 ~300 行）。
+**量证**（真实 Chromium 空白页构建 wrapper + `getBoundingClientRect`）：N=50 强制布局 619ms
+（样式表首次计算固定开销）、100→2ms、200→2ms、**300→3ms**、500→5ms；落位循环不读布局
+⇒ 无 layout thrashing。
+**判定方案 C：不实现**，登记 ALIGNMENT 附量证表；理由：300 段 3ms ≪ 50ms 长任务阈值、
+我方批量 flush（250/1500ms 窗口）无多优先级竞争、方案 B 解不存在的问题。
+
+### 17.11 12 页逐段对比（F-198 终局复核 · 无未决项）
+
+结论：3 页全等（鼠标悬停 3/3、划词 5/5、AI 专家 / AI 术语库 / AI 精翻 / 翻译规则 9/13 无尺寸差、
+基本设置 7/9、快捷键 2/5、导入导出 4/5、关于 2/4）；剩余 9 项差异 = 7 项 §3.2 排除
+（悬浮球 / 输入翻译 / AI Write / 禁用图片按钮 / 圈选 / 帮助与反馈 / 联系与社区 / Google Drive）
+
+- 2 项用户裁决不复刻（基本设置「高级选项」−155 D-170；开发者「开发与调试」整页移除；
+  快捷键「指定翻译服务」——原版动态命令 `service:<serviceId>` + 冲突检测，用户 2026-12-05
+  「按服务绑快捷键机制不需要复刻」）+ 1 项测量不可比（翻译服务页结构不同，不适用）。
+  已修：F-185 补 `defaultAlwaysTranslatedUrls`（7 条）+ `enableDefaultAlwaysTranslatedUrls`；
+  三处 +24 定位；F-190 行改 `div.settings-v2-table-row` 65px；F-349~F-351 设置页 10/10 复刻完毕。
+  **测量方法教训**：长序列逐页点击会中途失效 ⇒ 每页单独起浏览器；段选择器不止
+  `.settings-v2-section`（还有 `-selection-block` / `-hover-block`）；必须固定视口 1400。
+  最终复核：8 个可逐段对齐的页**全部对齐**（3 页全等 + 4 页仅差 §3.2 项 + 翻译服务结构不同）。
+
+### 17.12 UI 覆盖差距清单（2026-11-18 → 2026-12-11 已收口）
+
+判定原则：规格排除 / 改造的不算差距（登录 / 会员 / 促销 banner、文档与文本翻译、界面语言、
+导航 10 项、通览模式、无品牌顶栏、服务列表用户改造形态）；真差距 = 无规格依据、原版有而本项目无。
+v0.0.17～v0.0.26 已修 4 大阻塞点（服务配置未列 + 名称空、新增模型改原生 `<dialog>`、
+popup 设置入口带 `#general`、主题中文名 + 预览生效）；v0.0.26 修假阳性（hash 残留、主题预览类名）。
+主动覆盖测试新增 `tools/ui-probe.mjs` / `ui-interaction-probe.mjs` / `ui-field-diff.mjs`。
+**收口**：本表建立于 v1.34.4 时代；此后设置页 10/10 页已全量复刻（F-349~F-351），第 5 项「观感」
+类非缺陷 ⇒ 仅保留可追溯，**不再当活跃待办读**。
+
+### 17.13 Options 设置页精修（2026-11-17 · 已完成 P0 + P1）
+
+P0 真 bug：`cai-save` / `cai-restore` 从 `pane-catalog` 移回 `pane-custom`；
+`renderAssistantOptions()` 同时填充 `a-assistant` 与 `cai-assistant`；
+`saveGeneral()` 一并写 `generalRule.translationTheme` / `selectTranslationFont`。
+（「站点区域」下拉已于 v0.0.101 起整体删除，见 F-111。）
+P1 观感：`.section .row` 布局（label+hint 同列、控件靠右、去逐行分隔线）；
+14 个 checkbox 加 `role="switch"` 复刻圆角 switch；清 11 处开发文案；`themeLabel()` 友好名；
+`#panel-title` 随导航联动。
+P2 **本轮不做**（登记，非 UI bug）：服务列表状态点、基本设置加翻译服务下拉、重试策略下拉、
+站点规则增删、深色模式手动覆盖、搜索隐藏面板过滤、死 CSS 清理。
+
+### 17.14 Popup UI 精修（2026-11-17 · 三轮）
+
+第一轮：用户三张截图标注；精致圆角 switch（Chrome/Edge 不支持原生 `<input switch>` ⇒
+保留 `checkbox + role=switch`）；品牌行、ⓘ 点击区 18px + focus-visible、`forced-colors` 兜底。
+第二轮：下拉箭头改用 `background-color` 修通病；服务 / AI 专家补 `label + "："`；
+ⓘ 移入 label 紧贴文字；删独立状态条改 footer 精简「已译 N 段」。
+第三轮：**去掉「本站翻译」**（`hB()` 仅 legacy 布局调用，现代布局无；站点偏好仍由站点规则）；
+抽屉改**底部抽屉**（`bottom:0` + `max-height:100%`）去留白；label 全角冒号；
+清 10 个失效 i18n 键 + `TEST_FIXTURE_KEYS` 白名单。
+
+### 17.15 UI 复刻 v3 定案（2026-11-14 收口 · 旧基线存档）
+
+v2 方案（§0～§5）已被用户验收截图复核轮推翻；现行口径 = **§16.4 / §16.7**：
+popup 主按钮双态「翻译 (⌥+⇧+A)」/「显示原文 (⌥+⇧+A)」+ 左侧 `[A]` 模式按钮；
+功能按钮 2 项（鼠标悬停 / 划词翻译）；More 抽屉 4 开关全量接线（F-055）+ 3 动作按钮；
+右键菜单 1 条（§16.7 定案）；设置页导航 10 项（原版 16 项按 §3.2 过滤）；
+清除无运行时消费点的假开关；新增 `config:reset` + `ConfigStore.resetSettings()`。
+右键菜单探针结论与 §16.7 一致（1 条、`imt-agent-toggle-page`、`Alt+Shift+A`）。
+
+### 17.16 旧基线对齐计划（历史存档 · 已失效）
+
+基于旧基线的对齐计划，顶部已标历史存档；现行基线统一为 v1.36.5。
+摘要：`sameLangCheck` true→false、`google.retry` 1→2、`defaultTranslationServicesOrder` 22→23、
+`settingsPageVariant=legacy`、`paragraphGroupingRules`、modern 布局（F-088 复刻外壳、删除 legacy）、
+popup 简洁模式、快捷键 ⌥+A vs 我方 ⌥+⇧+A（有意差异）。实现记录 ALIGNMENT F-084~F-088。
