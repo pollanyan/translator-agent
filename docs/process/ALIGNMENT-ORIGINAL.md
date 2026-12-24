@@ -29549,6 +29549,51 @@ Products / Solutions / Resources / Customers / Pricing）被翻译并挤没/隐�
   6 个菜单项位置/宽度与翻译前完全一致、且 `config:get translationArea` 仍为 `main`。
   实测通过。
 
+## F-381 · 内置 openai/claude 默认端点 + 服务行测速结果与按钮遮盖（v0.0.500 · 2026-12-24）
+
+### 381.1 现象与根因
+
+① 用户 2026-12-24 指出两处既有问题（本轮要求一起修）：
+`OTHER_SERVICE_CONFIGS.openai.apiUrl` 写成 `https://api.openai.com/v1/chat/completions`，
+而 `baseUrlApiPath: '/chat/completions'` 又拼一次 ⇒ 端点变成
+`https://api.openai.com/v1/chat/completions/chat/completions`；
+`OTHER_SERVICE_CONFIGS.claude` 缺 `apiUrl`，回退到 `AiTranslationService.getBaseUrl()`
+的 `https://api.openai.com/v1` ⇒ 请求发到 `api.openai.com/v1/messages`。
+原版证据：`rec` 里 OpenAI 默认 `https://api.openai.com/v1/chat/completions`、
+Claude 默认 `https://api.anthropic.com/v1/messages`（复刻口径：base 不含路径部分）。
+
+② 用户截图（749×183）：大模型服务行「你好世界 3242 ms」（绿色）与「当前默认」按钮相叠。
+根因量化（真机探针）：`.settings-v2-service` 列宽 `minmax(0,1fr) 110px minmax(250px,45%)`
+在 1280 视口第三列仅 299.688px，而操作区 4 控件 + 开关自然需求中文 ~338px
+（`flex-wrap: nowrap` + `justify-content: flex-end`）⇒ 操作区向左溢出约 12.3px 压住响应时间列。
+仅量容器矩形 overlap=0 是假象，必须量其子元素矩形。
+
+### 381.2 修法
+
+- `registry.ts`：openai `apiUrl` 改为 `https://api.openai.com/v1`（注释说明不再重复路径）；
+  claude 新增 `apiUrl: 'https://api.anthropic.com/v1'`；
+  `ai.ts` `ClaudeTranslationService` 覆写 `getBaseUrl()`，缺省不再回退 OpenAI 域名。
+- `options-modern.css`：`.settings-v2-service-table-header` / `.settings-v2-service` /
+  `body.settings-v2-body .settings-v2-service` 三处列宽改
+  `minmax(0, 1fr) 110px minmax(336px, 45%)`（响应时间列左移、操作列下限 336px）；
+  `.settings-v2-service-actions` 改 `flex-wrap: wrap` + `row-gap: 4px`；
+  新增 `@media (max-width: 960px)` 块：行改两列 `minmax(0, 1fr) 110px`、
+  操作区独占一行左对齐、表头隐藏「操作」列。
+- 版本递增 `0.0.500`；SPEC/DESIGN/HANDOFF/CHANGELOG/CHROMEWEBSTORE 同步。
+
+### 381.3 验证
+
+- 单测：`tests/background/services/resolver.test.ts` 新增内置 openai/claude 默认端点回归 3 条
+  （`getEndpoint()` 断言）；`ai-translate.test.ts` Claude 默认 URL 改 `api.anthropic.com/v1/messages`；
+  变异测试（回退 registry 修复）必红、恢复转绿。`npm run check` 3293/3293 全绿。
+- 真机 e2e：`tests/e2e/user-acceptance.test.ts` 新增 ②b 多视口几何断言
+  （1280/1024/960/820 无水平重叠；≤960 操作区堆叠）、②c 网关拒 Origin 时表单测速通过
+  （`provider-mock-server.ts` 支持 `rejectOrigin`）、②d 翻译服务页不出现「更多翻译服务」、
+  离开恢复；用户验收 **9/9**。
+- 变异测试：回退 CSS 列宽/nowrap ⇒ ②b 必红（实测），恢复后绿；回退端点修复 ⇒ 端点回归必红。
+
+---
+
 ## F-380 · 翻译服务页隐藏「更多翻译服务」+ 请求头 DNR 规则统一收口（v0.0.499 · 2026-12-24）
 
 ### 380.1 现象与根因

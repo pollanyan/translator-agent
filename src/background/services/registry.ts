@@ -409,7 +409,9 @@ export const OTHER_SERVICE_CONFIGS: Record<string, ServiceConfig> = {
     translationEnableRichTranslate: true,
     placeholderDelimiters: ['{', '}'],
     model: 'gpt-6-luna',
-    apiUrl: 'https://api.openai.com/v1/chat/completions',
+    // 只存基址（不含端点路径）：端点由 baseUrl + baseUrlApiPath 拼接，
+    // 若这里写完整路径会拼出 /chat/completions/chat/completions。
+    apiUrl: 'https://api.openai.com/v1',
     baseUrlApiPath: '/chat/completions',
   },
   claude: {
@@ -424,6 +426,8 @@ export const OTHER_SERVICE_CONFIGS: Record<string, ServiceConfig> = {
     translationEnableRichTranslate: true,
     placeholderDelimiters: ['{{', '}}', 'code'],
     model: 'claude-haiku-4-5',
+    // 缺省 base 是 OpenAI 域名，不显式给出会请求到 api.openai.com/messages。
+    apiUrl: 'https://api.anthropic.com/v1',
     baseUrlApiPath: '/messages',
     headerConfigs: {
       'anthropic-version': '2023-06-01',

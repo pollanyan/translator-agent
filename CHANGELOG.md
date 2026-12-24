@@ -6,6 +6,21 @@
 
 > 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
 
+## 0.0.500 — 2026-12-24
+
+**内置 openai/claude 默认端点修复 + 服务行测速结果与操作按钮遮盖（ALIGNMENT F-381）**。
+
+- `OTHER_SERVICE_CONFIGS.openai.apiUrl` 去掉 `/chat/completions`（原与 `baseUrlApiPath`
+  重复拼成 `/chat/completions/chat/completions`）；`claude` 补
+  `apiUrl: 'https://api.anthropic.com/v1'`（原缺省回退到 `api.openai.com`），
+  `ClaudeTranslationService` 覆写 `getBaseUrl()` 缺省 Anthropic 域名。
+- 服务行列宽改 `minmax(0, 1fr) 110px minmax(336px, 45%)` + 操作区 `flex-wrap: wrap` +
+  `≤960px` 操作区独占一行；修复响应时间文字与「当前默认 / 设为默认」按钮的遮盖。
+- 用户验收补齐 ②b（多视口几何不重叠）、②c（网关拒 Origin 时表单测速仍成功）、
+  ②d（翻译服务页不出现「更多翻译服务」、离开恢复）；`provider-mock-server` 支持
+  `rejectOrigin`。
+- 验证：`npm run check` 3293/3293；用户验收真机 9/9；变异测试（回退 CSS / 端点）必红。
+
 ## 0.0.499 — 2026-12-24
 
 **翻译服务页隐藏「更多翻译服务」+ 请求头规则统一收口（F-380）**。

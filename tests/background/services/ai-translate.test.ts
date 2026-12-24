@@ -601,7 +601,7 @@ describe('ClaudeTranslationService（Anthropic Messages）', () => {
       prompt: 'USR {{text}}',
     }).translateList(BASE_REQ)
     const request = captured[0]
-    assert.equal(request.url, 'https://api.openai.com/v1/messages')
+    assert.equal(request.url, 'https://api.anthropic.com/v1/messages')
     assert.equal(request.method, 'POST')
     assert.equal(request.headers['content-type'], 'application/json')
     assert.equal(request.headers['anthropic-version'], '2023-06-01')

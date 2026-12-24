@@ -118,6 +118,8 @@ https://github.com/pollanyan/translator-agent
 | ------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | 0.0.498 | 2026-12-23 | Initial store submission candidate: bilingual page translation, free engines, custom AI models, selection and hover translation.                                                                           | Draft  |
 | 0.0.499 | 2026-12-24 | Hide the redundant "More translation services" item on the translation-services settings page; make AI provider speed tests work before the provider is saved (request-header rule for every request URL). | Draft  |
+| 0.0.500 | 2026-12-24 | Fix built-in OpenAI/Claude default endpoints; keep the service-row speed-test result clear of the default/action buttons at all widths.                                                                    | Draft  |
+| 0.0.500 | 2026-12-24 | Fix built-in OpenAI/Claude default API endpoints; stop the speed-test result from overlapping the "Current default / Set as default" buttons on the AI model service rows (responsive layout under 960px). | Draft  |
 
 ## Review Notes
 

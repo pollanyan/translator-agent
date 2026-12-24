@@ -14,6 +14,8 @@ import {
   listConfiguredServices,
   resolveService,
 } from '../../../src/background/services/resolver.ts'
+import { AiTranslationService } from '../../../src/background/services/ai.ts'
+import { createService } from '../../../src/background/services/registry.ts'
 import type { CustomProvider } from '../../../src/shared/schema/custom-provider.ts'
 
 const BASE_CTX = {
@@ -138,6 +140,43 @@ describe('resolveService：自定义提供商', () => {
 describe('resolveService：未知服务', () => {
   it('返回 null（调用方必须显式报错，不得静默降级）', () => {
     assert.equal(resolveService('never-configured', BASE_CTX), null)
+  })
+})
+
+/** 端点断言只对 AI 服务成立 ⇒ 先断言类型再取端点（避免 `as unknown as` 强转）。 */
+function endpointOf(service: ReturnType<typeof createService>): string {
+  assert.ok(service instanceof AiTranslationService, '应为 AiTranslationService 实例')
+  return service.getEndpoint()
+}
+
+describe('内置 openai / claude 默认端点（2026-12-24 修复回归）', () => {
+  it('openai 默认 apiUrl 是不含端点路径的基址，避免 /chat/completions 重复', () => {
+    const resolved = resolveService('openai', BASE_CTX)
+    assert.ok(resolved)
+    assert.equal(resolved.config.apiUrl, 'https://api.openai.com/v1')
+    assert.equal(resolved.config.baseUrlApiPath, '/chat/completions')
+    assert.equal(
+      endpointOf(createService(resolved.factory, resolved.config)),
+      'https://api.openai.com/v1/chat/completions',
+    )
+  })
+
+  it('claude 默认 apiUrl 是 Anthropic 域名，而非回退到 api.openai.com', () => {
+    const resolved = resolveService('claude', BASE_CTX)
+    assert.ok(resolved)
+    assert.equal(resolved.config.apiUrl, 'https://api.anthropic.com/v1')
+    assert.equal(resolved.config.baseUrlApiPath, '/messages')
+    assert.equal(
+      endpointOf(createService(resolved.factory, resolved.config)),
+      'https://api.anthropic.com/v1/messages',
+    )
+  })
+
+  it('ClaudeTranslationService 缺省 apiUrl 时也不回退到 OpenAI 域名', () => {
+    assert.equal(
+      endpointOf(createService('claude', { requestTimeout: 1000 })),
+      'https://api.anthropic.com/v1/messages',
+    )
   })
 })
 

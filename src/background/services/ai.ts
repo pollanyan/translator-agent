@@ -540,6 +540,12 @@ export class AiTranslationService extends BaseTranslationService {
  * - `headerConfigs`: anthropic-version + anthropic-dangerous-direct-browser-access
  */
 export class ClaudeTranslationService extends AiTranslationService {
+  /** 缺省基址是 Anthropic 域名（对齐原版 Ks 默认值 `https://api.anthropic.com/v1/messages`）。 */
+  protected override getBaseUrl(): string {
+    const apiUrl = String(this.aiConfig.apiUrl ?? 'https://api.anthropic.com/v1')
+    return apiUrl.replace(/\/+$/, '')
+  }
+
   protected override getApiPath(): string {
     return this.aiConfig.baseUrlApiPath ?? '/messages'
   }

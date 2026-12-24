@@ -1503,8 +1503,11 @@ body.settings-v2-body .svc-list {
 }
 .settings-v2-service-table-header {
   display: grid;
-  /* 与 `.settings-v2-service` 的列宽**完全一致**（否则表头与内容错位）。 */
-  grid-template-columns: minmax(0, 1fr) 110px minmax(250px, 45%);
+  /* 与 `.settings-v2-service` 的列宽**完全一致**（否则表头与内容错位）。
+     操作列下限 336px：原版 `minmax(250px,45%)` 在 1280 视口只有 300px，
+     装不下 4 个按钮 + 开关（中文需 ~328px）⇒ 按钮向左溢出压住响应时间列
+     （用户 2026-12-24 反馈）。提高下限并把响应时间列左移。 */
+  grid-template-columns: minmax(0, 1fr) 110px minmax(336px, 45%);
   gap: 16px;
   min-height: 54px;
   padding: 16px;
@@ -1565,9 +1568,9 @@ body.settings-v2-body .svc-list {
 .settings-v2-service {
   display: grid;
   /* 原版列宽：`minmax(0,1fr) | 110px | minmax(250px, 45%)`
-     （`options-v2.css:438`）⇒ 响应时间是紧贴服务名的窄列，
-     不会被「拉到中间」显得空旷。 */
-  grid-template-columns: minmax(0, 1fr) 110px minmax(250px, 45%);
+     （`options-v2.css:438`）。操作列下限提到 336px，保证中文按钮一行放得下、
+     响应时间列相应左移不被按钮压住；放不下（更长的语言）时按钮换行而非溢出。 */
+  grid-template-columns: minmax(0, 1fr) 110px minmax(336px, 45%);
   align-items: center;
   gap: 16px;
   min-height: 64px;
@@ -1623,15 +1626,11 @@ body.settings-v2-body .svc-list {
 }
 .settings-v2-service-actions {
   display: flex;
-  /* ⚠️ **不换行**：原版 `.settings-v2-service-actions` 是 `flex-wrap: wrap`，
-     但它的列宽是 `minmax(250px, 45%)` 且按钮用 `--compact`（min-width 64px）⇒
-     4 个控件在 732px 列里放得下。我们此前用 `--regular`（min-width 82px）
-     且列更窄 ⇒ 操作按钮换行（用户反馈）。
-     这里改成 compact 尺寸 + 固定列宽，保证**一行放得下**。 */
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+  row-gap: 4px;
   min-width: 0;
 }
 .settings-v2-service-default {
@@ -3909,12 +3908,29 @@ body.settings-v2-body .settings-v2-selection-rules-card .settings-v2-rule-summar
    `.settings-v2-service` 是那层 64 高的容器（`options-v2.css:437-439`）。 */
 body.settings-v2-body .settings-v2-service {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 110px minmax(250px, 45%);
+  grid-template-columns: minmax(0, 1fr) 110px minmax(336px, 45%);
   align-items: center;
   gap: 16px;
   min-height: 64px;
   padding: 10px 16px;
   box-sizing: border-box;
+}
+/* 窄屏（侧栏仍可见、内容区不足两列并排）⇒ 操作区独立成行、左对齐，
+   服务名不再被挤成 0 宽；表头隐藏「操作」列标签与列数保持一致。 */
+@media (max-width: 960px) {
+  body.settings-v2-body .settings-v2-service,
+  .settings-v2-service,
+  .settings-v2-service-table-header {
+    grid-template-columns: minmax(0, 1fr) 110px;
+    row-gap: 8px;
+  }
+  .settings-v2-service-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+  .settings-v2-service-table-header span:last-child {
+    display: none;
+  }
 }
 body.settings-v2-body .settings-v2-service-identity {
   display: flex;

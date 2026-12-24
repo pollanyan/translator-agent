@@ -21,15 +21,26 @@ export const ACCEPT_TOKEN = 'Bearer sk-accept-123'
 export interface MockRequest {
   path: string
   authorization: string | null
+  origin: string | null
   body: unknown
 }
 
-export async function startProviderMock(): Promise<{
+export interface ProviderMockOptions {
+  /**
+   * 模拟「WAF 拒绝扩展来源」的网关：请求带 `Origin` 头就回 403。
+   * 用于验收 DNR 请求头规则链路（`src/background/request-headers.ts`）。
+   */
+  rejectOrigin?: boolean
+}
+
+export async function startProviderMock(options: ProviderMockOptions = {}): Promise<{
   url: string
   requests: MockRequest[]
+  rejected: MockRequest[]
   close: () => Promise<void>
 }> {
   const requests: MockRequest[] = []
+  const rejected: MockRequest[] = []
 
   const server: Server = createServer((req, res) => {
     const chunks: Buffer[] = []
@@ -39,9 +50,19 @@ export async function startProviderMock(): Promise<{
       const record: MockRequest = {
         path: req.url ?? '/',
         authorization: req.headers.authorization ?? null,
+        origin: req.headers.origin ?? null,
         body: raw ? JSON.parse(raw) : null,
       }
       requests.push(record)
+
+      // 网关 WAF 口径：带 Origin（扩展来源）的请求一律 403 —— 只有 DNR
+      // 规则移除了 Origin 才能通过。
+      if (options.rejectOrigin && req.headers.origin) {
+        rejected.push(record)
+        res.writeHead(403, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ error: { message: `origin rejected: ${req.headers.origin}` } }))
+        return
+      }
 
       if (req.method === 'GET' && record.path.endsWith('/models')) {
         res.writeHead(200, { 'Content-Type': 'application/json' })
@@ -83,6 +104,7 @@ export async function startProviderMock(): Promise<{
   return {
     url: `http://127.0.0.1:${port}`,
     requests,
+    rejected,
     close: () =>
       new Promise<void>((resolvePromise) => {
         server.close(() => resolvePromise())

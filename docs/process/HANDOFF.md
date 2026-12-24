@@ -5,7 +5,24 @@
 
 > ## ⚑ 当前状态（2026-12-24 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（v0.0.499 · 2026-12-24，两个用户反馈修复 + code-review 收口）**：
+> - **最新（v0.0.500 · 2026-12-24，内置 AI 端点修复 + 服务行布局修复 + 用户验收用例）**：
+>   ① **内置 openai / claude 默认端点**：`src/background/services/registry.ts`
+>   `OTHER_SERVICE_CONFIGS.openai.apiUrl` 去掉 `/chat/completions`（原先与
+>   `baseUrlApiPath` 重复拼接成 `/chat/completions/chat/completions`）；
+>   `claude` 补 `apiUrl: 'https://api.anthropic.com/v1'`（原缺省回退到
+>   `api.openai.com`），`ClaudeTranslationService` 覆写 `getBaseUrl()` 缺省
+>   `https://api.anthropic.com/v1`。单测 `resolver.test.ts` / `ai-translate.test.ts` 覆盖。
+>   ② **服务行测速结果与操作按钮遮盖**（用户 2026-12-24 反馈，截图「你好世界 3242 ms」
+>   压住「当前默认」）：根因是操作列 `minmax(250px, 45%)` 装不下 4 控件 + 开关
+>   （中文需 ~328px）且 `flex-wrap: nowrap` 向左溢出。改为三处列宽
+>   `minmax(336px, 45%)` + 操作区 `flex-wrap: wrap` + `≤960px` 操作区独占一行；
+>   真机 1440/1280/1024/960/820 视口量测无重叠（间隔 24px / 堆叠行高 92px）。
+>   ③ **用户验收用例补齐**：`tests/e2e/user-acceptance.test.ts` 新增
+>   ②b（多视口几何不重叠）、②c（网关拒 Origin 时表单测速仍成功，DNR 规则链）、
+>   ②d（翻译服务页不出现「更多翻译服务」、离开恢复）；`provider-mock-server.ts`
+>   支持 `rejectOrigin`。变异测试 ②b（回退 CSS）必红、端点回归（回退 registry）必红。
+>   `npm run check` **3293/3293** 全绿；真机 e2e 用户验收 **9/9**。版本 **0.0.500**。
+> - **上一轮（v0.0.499 · 2026-12-24，两个用户反馈修复 + code-review 收口）**：
 >   ① **「更多翻译服务」不在翻译服务页重复出现**（用户要求）：`src/ui/components/service-select.ts`
 >   新增 `isOnServicesSection()`（`services` 面板可见 ⇒ 不追加导航项，其他页面保留）；
 >   `src/ui/options-modern/index.ts` 的 `activate()` 进入/离开 services 时派发
@@ -20,7 +37,7 @@
 >   本地 403 桩真机验证：service:test 成功，未覆盖路径 fetch 仍 403。
 >   另核对发布 ZIP 与本地 dist/ 的 JS/manifest sha256 完全一致（发布时未改代码）；
 >   新增 `tools/verify-published-zip.mjs` 供后续比对。
->   `npm run check` **3290/3290** 全绿。版本 **0.0.499**。
+>   `npm run check` 9 步全绿（当轮单测数见 `docs/process/ALIGNMENT-ORIGINAL.md` F-380）。版本 **0.0.499**。
 > - **上一轮（2026-12-23 · CWS 上架准备）**：按 `chrome-extensions` skill 的
 >   pre-publish checklist 核查并补齐上架材料：① 新增 `CHROMEWEBSTORE.md`（商店文案、
 >   权限逐项理由、数据使用披露、版本历史）；② 英文 `extensionDescription` 由 182 字符

@@ -51,6 +51,8 @@ let browser: Browser | undefined
 let extensionId = ''
 let fixtures: Awaited<ReturnType<typeof startFixtureServer>> | undefined
 let provider: Awaited<ReturnType<typeof startProviderMock>> | undefined
+/** 模拟「带 Origin 就回 403」的 WAF 网关（验收 DNR 请求头规则链路）。 */
+let originProvider: Awaited<ReturnType<typeof startProviderMock>> | undefined
 
 async function resolveExtensionId(): Promise<string> {
   assert.ok(browser)
@@ -132,12 +134,14 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     extensionId = await resolveExtensionId()
     fixtures = await startFixtureServer(join(root, 'tests', 'comparison', 'fixtures'))
     provider = await startProviderMock()
+    originProvider = await startProviderMock({ rejectOrigin: true })
   })
 
   after(async () => {
     await browser?.close()
     await fixtures?.close()
     await provider?.close()
+    await originProvider?.close()
   })
 
   it('① 在 options 里配置一个自定义 AI 服务（原插件「添加模型提供商」流程）', async () => {
@@ -230,6 +234,168 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     const calls = provider!.requests.filter((r) => r.path.endsWith('/chat/completions'))
     assert.ok(calls.length > 0, 'mock 服务应收到测试请求')
     assert.equal(calls[calls.length - 1].authorization, ACCEPT_TOKEN)
+    await page.close()
+  })
+
+  it('②b 测速结果与操作按钮不重叠（1280/1024/960/820 视口，用户 2026-12-24 反馈）', async () => {
+    assert.ok(provider)
+    const page = await openExtensionPage('options.html', '#svc-list')
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('.settings-v2-service-latency[data-service-id="acme"]')
+          ?.textContent?.includes('你好世界') ?? false,
+      { timeout: 15_000 },
+    )
+    // 1280/1024：单行布局，latency 右缘必须留在操作区第一个子元素左侧；
+    // 960/820：窄屏堆叠，操作区独占一行 ⇒ 不能与服务名/响应时间同一水平带相交。
+    for (const width of [1280, 1024, 960, 820]) {
+      await page.setViewport({ width, height: 900 })
+      await new Promise((r) => setTimeout(r, 250))
+      const geometry = await page.evaluate(() => {
+        const row = [...document.querySelectorAll('#svc-list .settings-v2-service')].find(
+          (r) => r.querySelector('strong')?.textContent === 'Acme 网关',
+        )
+        if (!row) return null
+        const latency = row.querySelector<HTMLElement>('.settings-v2-service-latency')
+        const actions = row.querySelector<HTMLElement>('.settings-v2-service-actions')
+        if (!latency || !actions) return null
+        const latencyRect = latency.getBoundingClientRect()
+        const actionRects = [...actions.children].map((c) => c.getBoundingClientRect())
+        const stacked = actionRects.some((r) => r.top >= latencyRect.bottom - 1)
+        const overlapX = latencyRect.right - Math.min(...actionRects.map((r) => r.left))
+        const overlapY = actionRects.some(
+          (r) => r.top < latencyRect.bottom - 1 && r.bottom > latencyRect.top + 1,
+        )
+        return {
+          blocked: overlapX > 0 && overlapY,
+          stacked,
+          rowHeight: row.getBoundingClientRect().height,
+          latencyText: latency.textContent,
+        }
+      })
+      assert.ok(geometry, '应找到 Acme 网关服务行')
+      assert.equal(
+        geometry.blocked,
+        false,
+        `width=${width} 时测速结果与按钮重叠：${JSON.stringify(geometry)}`,
+      )
+      if (width <= 960) {
+        assert.equal(
+          geometry.stacked,
+          true,
+          `width=${width} 应堆叠换行：${JSON.stringify(geometry)}`,
+        )
+      }
+    }
+    await page.close()
+  })
+
+  it('②c 网关拒绝 Origin 时，新建表单测速仍成功（DNR 规则按请求 URL 兜底，2026-12-24 回归）', async () => {
+    assert.ok(originProvider)
+    const page = await openExtensionPage('options.html', '#svc-add')
+    await clickDom(page, '#svc-add')
+    await page.waitForSelector('#pane-catalog.active', { timeout: 60_000 })
+    await clickDrawerTab(page, 'pane-custom')
+    await page.waitForSelector('#pane-custom.active', { timeout: 60_000 })
+    // 表单值尚未落盘（用户刚填完，直接点表单上的「测速」）
+    await page.type('#c-id', 'waf')
+    await page.type('#c-name', 'WAF 网关')
+    await page.type('#c-url', `${originProvider.url}/v1`)
+    await page.type('#c-key', ACCEPT_TOKEN.replace(/^Bearer /, ''))
+    await clickDom(page, '#c-add')
+    await page.waitForSelector('#c-models .m-id', { timeout: 10_000 })
+    await page.$eval('#c-models .m-id', (el) => {
+      const input = el as HTMLInputElement
+      input.value = 'acme-large'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await clickDom(page, '#c-test')
+    await page.waitForFunction(
+      () => {
+        const el = document.getElementById('c-test-status') as HTMLElement | null
+        const text = el?.textContent ?? ''
+        return text.includes('你好世界') || el?.classList.contains('error') === true
+      },
+      { timeout: 15_000 },
+    )
+    const status = (await page.$eval('#c-test-status', (el) => el.textContent ?? '')).trim()
+    assert.match(status, /^你好世界 \d+ ms$/, `网关拒绝 Origin 时测速仍应成功，实际：${status}`)
+    assert.equal(originProvider.rejected.length, 0, 'DNR 应移除 Origin，mock 不应收到被拒请求')
+    const hits = originProvider.requests.filter((r) => r.path.endsWith('/chat/completions'))
+    assert.ok(hits.length > 0, 'mock 应收到测速请求')
+    assert.equal(hits[hits.length - 1].origin, null, '测速请求不应携带 Origin 头')
+    await page.close()
+  })
+
+  it('②d 处于翻译服务页时场景下拉不出现「更多翻译服务」，离开后恢复', async () => {
+    const page = await openExtensionPage('options.html', '#svc-list')
+    await page.waitForFunction(
+      () => {
+        const select = document.getElementById('scene-service-services.webpage')
+        return !!select?.parentElement?.querySelector(
+          ':scope > .settings-v2-select .settings-v2-select-trigger',
+        )
+      },
+      { timeout: 15_000 },
+    )
+    const readOptions = (selectId: string): Promise<string[]> =>
+      page.evaluate((id) => {
+        const select = document.getElementById(id) as HTMLSelectElement | null
+        const root = select?.parentElement?.querySelector<HTMLElement>(
+          ':scope > .settings-v2-select',
+        )
+        const trigger = root?.querySelector<HTMLButtonElement>('.settings-v2-select-trigger')
+        if (!root || !trigger) return []
+        trigger.click()
+        const labels = [...root.querySelectorAll<HTMLElement>("li[role='option']")].map((el) =>
+          (el.textContent ?? '').trim(),
+        )
+        trigger.click()
+        return labels
+      }, selectId)
+
+    // 当前已在 #services 页
+    const onServices = await readOptions('scene-service-services.webpage')
+    assert.ok(
+      onServices.length > 0 && !onServices.includes('更多翻译服务'),
+      `翻译服务页不应出现「更多翻译服务」：${JSON.stringify(onServices)}`,
+    )
+    // 切到按钮页（鼠标悬停）后应恢复；悬停服务下拉在「鼠标悬停」未启用时禁用，
+    // 先按用户路径打开悬停开关再展开下拉。
+    await page.evaluate(() => {
+      document
+        .querySelector<HTMLElement>('.settings-v2-nav-item[data-nav-id="mouse-hover"]')
+        ?.click()
+    })
+    await page.waitForFunction(
+      () => {
+        const panel = document.querySelector<HTMLElement>(
+          '.settings-v2-panel[data-section="mouse_hover"]',
+        )
+        return !!panel && !panel.hasAttribute('hidden')
+      },
+      { timeout: 10_000 },
+    )
+    await page.evaluate(() => {
+      const toggle = document.getElementById('mh-enable') as HTMLInputElement | null
+      if (toggle && !toggle.checked) toggle.click()
+    })
+    await page.waitForFunction(
+      () => {
+        const select = document.getElementById('mh-service')
+        const trigger = select
+          ?.closest('.settings-v2-service-select')
+          ?.querySelector<HTMLButtonElement>('.settings-v2-select-trigger')
+        return !!trigger && !trigger.disabled
+      },
+      { timeout: 10_000 },
+    )
+    const offServices = await readOptions('mh-service')
+    assert.ok(
+      offServices.includes('更多翻译服务'),
+      `其他页面仍应保留「更多翻译服务」：${JSON.stringify(offServices)}`,
+    )
     await page.close()
   })
 

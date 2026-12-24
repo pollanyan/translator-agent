@@ -774,13 +774,15 @@ text
 
 #### 4.5.1 请求构造
 
-| 项          | 值                                                                     |
-| ----------- | ---------------------------------------------------------------------- |
-| 端点基址    | `baseUrlApiPath`，默认 `/chat/completions`                             |
-| Claude 端点 | `/messages`（`baseUrlApiPath: "/messages"`）                           |
-| 分隔符      | `%%`                                                                   |
-| 每批段数    | `maxTextGroupLengthPerRequest`（各服务不同：OpenAI/Claude/Gemini = 4） |
-| 单段长度    | `aiBatch.textLengthPerItem` = 200                                      |
+| 项              | 值                                                                     |
+| --------------- | ---------------------------------------------------------------------- |
+| 端点基址        | `baseUrlApiPath`，默认 `/chat/completions`                             |
+| Claude 端点     | `/messages`（`baseUrlApiPath: "/messages"`）                           |
+| OpenAI 默认基址 | `https://api.openai.com/v1`（不含端点路径，端点由基址 + 路径拼接）     |
+| Claude 默认基址 | `https://api.anthropic.com/v1`（缺省不回退到 OpenAI 域名）             |
+| 分隔符          | `%%`                                                                   |
+| 每批段数        | `maxTextGroupLengthPerRequest`（各服务不同：OpenAI/Claude/Gemini = 4） |
+| 单段长度        | `aiBatch.textLengthPerItem` = 200                                      |
 
 **多段协议（2026-11-21 按原版 `background.js` 逐字取证并修正）**
 
