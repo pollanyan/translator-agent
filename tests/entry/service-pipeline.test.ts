@@ -142,6 +142,59 @@ describe('服务配置 → 翻译执行打通（集成）', () => {
     assert.equal(body.model, 'deepseek-chat')
   })
 
+  // ⚠️ 2026-12-24（用户反馈「发布版配置大模型服务测速必失败」）：
+  // 新建 provider 的保存流程是「先测速 → 测通才落盘」⇒ 测速时表单里的
+  // apiUrl **尚未写入存储** ⇒ 旧逻辑的 DNR 规则只覆盖已落盘地址 ⇒
+  // 请求带 `Origin: chrome-extension://…` ⇒ 网关 403。
+  // 断言：service:test 必须把本次请求的 apiUrl 纳入请求头规则。
+  it('service:test 会把表单里未落盘的 apiUrl 同步进 DNR 请求头规则', async () => {
+    const before = state.dnrRuleUpdates.length
+    const reply = await dispatch({
+      type: 'service:test',
+      payload: {
+        serviceId: 'brand-new',
+        override: {
+          apiUrl: 'https://brandnew.example/v1',
+          apiProtocol: 'openai-chat-completions',
+          apiKey: 'sk-new',
+          models: [{ modelId: 'deepseek-chat' }],
+          model: 'deepseek-chat',
+        },
+      },
+    })
+    assert.ok(reply.ok, JSON.stringify(reply))
+    const filters = state.dnrRuleUpdates
+      .slice(before)
+      .flatMap((u) => (u.addRules ?? []).map((r) => r.condition?.urlFilter))
+    assert.ok(
+      filters.includes('||brandnew.example/v1*'),
+      `未落盘地址也应进请求头规则：${JSON.stringify(filters)}`,
+    )
+  })
+
+  // config:set 保存内置目录提供商的 apiUrl 覆盖后，规则必须重算。
+  it('config:set 保存内置提供商 apiUrl 覆盖后同步 DNR 规则', async () => {
+    const before = state.dnrRuleUpdates.length
+    const reply = await dispatch({
+      type: 'config:set',
+      payload: {
+        patch: {
+          builtinProviderOverrides: {
+            deepseek: { apiUrl: 'https://deepseek-gw.example/v1' },
+          },
+        },
+      },
+    })
+    assert.ok(reply.ok, JSON.stringify(reply))
+    const filters = state.dnrRuleUpdates
+      .slice(before)
+      .flatMap((u) => (u.addRules ?? []).map((r) => r.condition?.urlFilter))
+    assert.ok(
+      filters.includes('||deepseek-gw.example/v1*'),
+      `内置覆盖地址应进请求头规则：${JSON.stringify(filters)}`,
+    )
+  })
+
   // 2026-11-30 用户主诉：「能获取到模型列表，但点测速始终不过」。
   // 目录为空时**沿用原版兜底模型**（`this.model = t.model || "gpt-3.5-turbo-1106"`），
   // 但失败消息必须补一句可操作提示 —— 否则用户只看到「模型不存在」

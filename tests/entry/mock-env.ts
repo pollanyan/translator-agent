@@ -47,6 +47,11 @@ export interface MockState {
   tabs: { id: number; url?: string }[]
   /** `chrome.commands.getAll()` 的返回映射（命令 id → 浏览器实际绑定键）。 */
   commandShortcuts: Record<string, string>
+  /** `chrome.declarativeNetRequest.updateDynamicRules()` 的调用记录（请求头规则）。 */
+  dnrRuleUpdates: {
+    removeRuleIds?: number[]
+    addRules?: { condition?: { urlFilter?: string } }[]
+  }[]
 }
 
 export interface MockOptions {
@@ -128,6 +133,7 @@ export function installChromeMock(options: MockOptions = {}): Installed {
     fetchCalls: [] as { url: string; init?: RequestInit }[],
     tabs: (options.tabs ?? DEFAULT_TABS).map((tab) => ({ ...tab })),
     commandShortcuts: {},
+    dnrRuleUpdates: [],
   }
 
   const hadChrome = 'chrome' in globalThis
@@ -234,6 +240,18 @@ export function installChromeMock(options: MockOptions = {}): Installed {
       },
     },
     scripting: { executeScript: async () => [] },
+    // 请求头修正规则（`request-headers.ts` 的 syncProviderHeaderRules）：
+    // 记录调用历史，供测试断言「哪些 apiUrl 被纳入了 DNR 规则」。
+    declarativeNetRequest: {
+      getDynamicRules: async () =>
+        state.dnrRuleUpdates.flatMap((u) => (u.addRules ?? []).map((_, i) => ({ id: 1000 + i }))),
+      updateDynamicRules: async (opts: {
+        removeRuleIds?: number[]
+        addRules?: { condition?: { urlFilter?: string } }[]
+      }) => {
+        state.dnrRuleUpdates.push(opts)
+      },
+    },
     // 工具栏图标切换（`badge:set` ⇒ `chrome.action.setIcon`）。
     // 原版 `fK(tabId, text)`：非空换 `badge-icons/*`、空换回 `icons/*`。
     action: {

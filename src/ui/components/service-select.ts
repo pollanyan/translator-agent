@@ -45,13 +45,29 @@ const INHERIT_VALUES = new Set(['inherit', ''])
  * 的 `{ id: "more", name: t("settingsV2.services.moreTranslationServices") }`，
  * 与 popup 的 `value:"more"` 同一语义）。
  */
-const MORE_SERVICES_VALUE = 'more'
+export const MORE_SERVICES_VALUE = 'more'
 
 /** popup / 原版下拉的「自定义」分组标题（`translationServicesGroup.custom`）。 */
 const CUSTOM_GROUP_KEY = 'ui_a1b2c3d3'
 
 /** 「更多翻译服务」项的文案（`settingsV2.services.moreTranslationServices`）。 */
-const MORE_SERVICES_KEY = 'ui_c3d4e5f6'
+export const MORE_SERVICES_KEY = 'ui_c3d4e5f6'
+
+/**
+ * 用户 2026-12-24 要求：已经处于「翻译服务」配置页（`#services`）时，
+ * 各场景服务下拉（网页翻译 / 划词翻译 / 鼠标悬停）不再重复呈现「更多翻译服务」
+ * 导航项（它只会跳回本页，没有意义）；其他页面仍保留。
+ *
+ * 不能只读 `location.hash`：`options-modern` 的侧栏切换会更新 `currentSection`
+ * 与面板可见性，但部分入口不写 hash；用「当前可见的 `data-section="services"`
+ * 面板」作为判据最贴近用户所见，且 `activate()` 已同步维护 `panel.hidden`。
+ */
+function isOnServicesSection(): boolean {
+  const panel = document.querySelector<HTMLElement>('.settings-v2-panel[data-section="services"]')
+  if (panel) return !panel.hidden
+  // 传统布局或无 modern 外壳时退回 hash 判断。
+  return /^#services(?:\?|$)/.test(location.hash)
+}
 
 /** 从原生 `<select>` 生成 items（图标 + 分组标题）。 */
 export function serviceSelectItems(select: HTMLSelectElement): SettingsSelectItem[] {
@@ -105,6 +121,8 @@ export function enhanceServiceSelect(
    */
   const buildItems = (): SettingsSelectItem[] => {
     const items = serviceSelectItems(select)
+    // 在「翻译服务」配置页内不重复追加跳回本页的导航项（见 isOnServicesSection）。
+    if (isOnServicesSection()) return items
     // 与 popup 一致：末尾追加「自定义」组 + 「更多翻译服务」导航项
     // （原版 `aoe()` 的 `b.id === "custom" && A.push({ value:"more", img:Qa("more") })`）。
     items.push({

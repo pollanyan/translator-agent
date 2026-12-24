@@ -3,15 +3,31 @@
 > 新会话先读本文件，再读 `docs/delivery/SPEC.md`（要求与验收）与 `docs/delivery/DESIGN.md`（具体规格）。
 > 本文件只讲：**现在到哪了、怎么验证、还差什么、下一步做什么**。
 
-> ## ⚑ 当前状态（2026-12-23 · 以本节为准，下面旧段落是历史记录）
+> ## ⚑ 当前状态（2026-12-24 · 以本节为准，下面旧段落是历史记录）
 >
-> - **最新（2026-12-23 · CWS 上架准备）**：按 `chrome-extensions` skill 的
+> - **最新（2026-12-24 · 两个用户反馈修复）**：
+>   ① **「更多翻译服务」不在翻译服务页重复出现**（用户要求）：`src/ui/components/service-select.ts`
+>   新增 `isOnServicesSection()`（`services` 面板可见 ⇒ 不追加导航项，其他页面保留）；
+>   `src/ui/options-modern/index.ts` 的 `activate()` 进入/离开 services 时派发
+>   `imt-refresh-service-selects`，`src/ui/options/index.ts` 监听并重刷
+>   `mh-service` / `sel-service` / `scene-service-*`；单测 + 真机探针验证
+>   （services 页仅 `谷歌翻译/微软翻译`，其他页含 `更多翻译服务`）。
+>   ② **发布版大模型测速必失败**：根因是保存流程「先测速 → 测通才落盘」而 DNR
+>   请求头规则只覆盖已落盘 apiUrl ⇒ 未落盘地址的测速请求带
+>   `Origin: chrome-extension://…` 被网关 403。修复：`refreshProviderHeaderRules(extraUrls)`
+>   支持把本次 `service:test` 的 apiUrl 纳入规则；`config:set` /
+>   `config-history:restore` 后也重算（内置目录提供商 apiUrl 覆盖存在 settings 里）。
+>   本地 403 桩真机验证：service:test 成功，未覆盖路径 fetch 仍 403。
+>   另核对发布 ZIP 与本地 dist/ 的 JS/manifest sha256 完全一致（发布时未改代码）；
+>   新增 `tools/verify-published-zip.mjs` 供后续比对。
+>   `npm run check` **3288/3288** 全绿。
+> - **上一轮（2026-12-23 · CWS 上架准备）**：按 `chrome-extensions` skill 的
 >   pre-publish checklist 核查并补齐上架材料：① 新增 `CHROMEWEBSTORE.md`（商店文案、
 >   权限逐项理由、数据使用披露、版本历史）；② 英文 `extensionDescription` 由 182 字符
 >   缩到 97 字符（Chrome manifest 描述上限 132），中文描述保持原样，并在
 >   `tools/audit-manifest.mjs` 加 132 字符门禁；③ 待用户补全：商店截图（1280×800）、
 >   可访问的隐私政策 URL、联系邮箱与商店凭据，详见 `CHROMEWEBSTORE.md`；
->   `npm run check` 3285/3285 全绿。
+>   `npm run check` 3288/3288 全绿。
 > - **上一轮（2026-12-23 · 工程基建）**：**远端 / CI / Husky hooks / 商店自动发布落地**——
 >   ① 创建公开远端 `pollanyan/translator-agent` 并推送 `main`；
 >   ② 新增 `.github/workflows/ci.yml`（push/PR/标签 CI、标签 `v<version>` 校验后打包 ZIP、

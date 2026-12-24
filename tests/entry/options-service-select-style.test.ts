@@ -171,4 +171,51 @@ describe('翻译服务下拉统一成 popup 风格', () => {
     // 原生分组（免费服务 / 大模型）+ 末尾的「自定义」（只放「更多翻译服务」）。
     assert.equal(panelGroups.length, nativeGroups.length + 1, '分组标题数量应为原生分组 + 自定义')
   })
+
+  // ⚠️ 2026-12-24（用户要求）：已经处于「翻译服务」配置页时，
+  // 场景服务下拉（网页翻译 / 划词 / 悬停）**不再**重复呈现「更多翻译服务」
+  // 导航项 —— 它只会跳回本页；其他页面仍保留。
+  it('处于翻译服务配置页时，下拉不再出现「更多翻译服务」；离开后恢复', async () => {
+    // 本文件只加载 options.js（不含 modern 外壳）⇒ 手动放一个 services 面板
+    // 模拟 modern 布局对 `panel.hidden` 的维护。
+    const panel = document.createElement('div')
+    panel.className = 'settings-v2-panel'
+    panel.dataset.section = 'services'
+    document.body.appendChild(panel)
+    panel.hidden = false
+    window.location.hash = '#services'
+    window.dispatchEvent(new CustomEvent('imt-refresh-service-selects'))
+
+    const scene = document.getElementById('scene-service-services.webpage') as HTMLSelectElement
+    const root = scene.parentElement?.querySelector(':scope > .settings-v2-select') as HTMLElement
+    const trigger = root.querySelector<HTMLButtonElement>('.settings-v2-select-trigger')
+    assert.ok(trigger)
+    trigger.click()
+    let labels = [...root.querySelectorAll<HTMLElement>("li[role='option']")].map((el) =>
+      el.textContent?.trim(),
+    )
+    assert.ok(
+      !labels.includes('更多翻译服务'),
+      `翻译服务页不应出现「更多翻译服务」：${JSON.stringify(labels)}`,
+    )
+    trigger.click() // 收起
+
+    // 切到其他页（面板隐藏）⇒ 「更多翻译服务」恢复。
+    panel.hidden = true
+    window.location.hash = '#selection_translation'
+    window.dispatchEvent(new CustomEvent('imt-refresh-service-selects'))
+    trigger.click()
+    labels = [...root.querySelectorAll<HTMLElement>("li[role='option']")].map((el) =>
+      el.textContent?.trim(),
+    )
+    assert.ok(
+      labels.includes('更多翻译服务'),
+      `其他页面仍应保留「更多翻译服务」：${JSON.stringify(labels)}`,
+    )
+    trigger.click()
+    // 还原，避免影响其它用例
+    panel.hidden = false
+    window.location.hash = '#services'
+    window.dispatchEvent(new CustomEvent('imt-refresh-service-selects'))
+  })
 })

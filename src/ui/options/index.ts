@@ -11309,6 +11309,20 @@ function installOptionsConfigSync(): void {
     if (detail?.sectionId === 'shortcuts') return
     scheduleOptionsConfigRefresh(0)
   })
+  // modern 外壳切换分区时 panel.hidden 已更新 ⇒ 刷新服务下拉的「更多翻译服务」项。
+  window.addEventListener('imt-refresh-service-selects', () => {
+    for (const id of ['mh-service', 'sel-service']) {
+      const select = document.getElementById(id)
+      if (select instanceof HTMLSelectElement) {
+        enhanceServiceSelect(select, select.getAttribute('aria-label') ?? select.id)
+      }
+    }
+    for (const select of document.querySelectorAll<HTMLSelectElement>(
+      'select[id^="scene-service-"]',
+    )) {
+      enhanceServiceSelect(select, select.getAttribute('aria-label') ?? select.id)
+    }
+  })
 }
 
 /** `loadGeneral()` 回填期间为 true ⇒ 程序派发的 change 不得触发保存（F-260）。 */

@@ -1340,6 +1340,11 @@ function activate(sectionId: string, hash: string, updateHash = true): void {
       }),
     )
   }
+  // 进入 / 离开「翻译服务」页时刷新各场景服务下拉的「更多翻译服务」导航项：
+  // 本页隐藏（点它只会跳回本页），其余页面保留。
+  if (previousSection === 'services' || sectionId === 'services') {
+    window.dispatchEvent(new CustomEvent('imt-refresh-service-selects'))
+  }
 }
 
 /**
