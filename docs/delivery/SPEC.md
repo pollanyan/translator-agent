@@ -648,7 +648,7 @@ AI 批量翻译模式（`增强模式` / `兼容模式`，统领下面两组提�
 - 遵循 `chrome-extensions` skill 的 MV3 规范、`modern-web-guidance` 的前端规范
 - 生成代码前用 `semgrep_scan` 扫描安全性
 - 代码与文档均在仓库根目录（无本机绝对路径依赖）
-- **版本号自 `0.0.1` 起，只递增修订号（patch），不跳大版本**
+- **版本号自 `0.0.1` 起常规只递增修订号（patch）**；里程碑可按用户要求升 minor（如 `0.1.0`），仍保持四处一致
 - 权限遵循**最小化原则**：只申请实际用到的权限（`storage` / `activeTab` / `scripting` /
   `contextMenus` / `declarativeNetRequest`），不申请 `webRequest` / `offscreen` /
   `sidePanel` / `declarativeNetRequestWithHostAccess` / `declarativeNetRequestFeedback`；

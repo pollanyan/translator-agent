@@ -319,7 +319,7 @@ wakaru --unpack=auto -o /tmp/original-1365-wakaru/content_main-auto \
 3. 更新 tools/lib/original-plugin.mjs 的 BASELINE_VERSION、REPO_ORIGINAL_DIR 与 resolveOriginalPluginDir() 路径，并用 rg 搜索 scripts/、tools/、tests/ 里旧的版本号和旧取证目录名，全部同步修改。禁止提交任何 recovery-* 文件。
 4. 运行 npm run sync:original，读取输出的站点规则 / 出厂配置 / 语言表 / 映射文案增删改摘要；逐项判断是否纳入实现，不要盲目接受全部差异。同步后检查 git diff data/（只有 site-rules.json 是入库文件；.cache/align/ 不入库、不提交）。
 5. 需要阅读原版实现时，先用 node tools/walk-original-source.mjs --grep=<关键词> 或 --fn=<函数名>；需要模块树时再用 wakaru strict/auto 解到 /tmp（不要放进仓库）。每个实现改动都要对照原版对应函数/配置，在源码注释标注证据位置，禁止凭规格或猜测改默认值与算法。
-6. 若修改代码：同步更新测试、docs/delivery/DESIGN.md、docs/process/ALIGNMENT-ORIGINAL.md、CHANGELOG.md、HANDOFF.md 等文档；版本号只递增 patch，并保持 package.json、public/manifest.json、package-lock.json、dist/manifest.json 四处一致。纯文档同步不升版本。
+6. 若修改代码：同步更新测试、docs/delivery/DESIGN.md、docs/process/ALIGNMENT-ORIGINAL.md、CHANGELOG.md、HANDOFF.md 等文档；版本号常规只递增 patch（里程碑可升 minor），并保持 package.json、public/manifest.json、package-lock.json、dist/manifest.json 四处一致。纯文档同步不升版本。
 7. 最后运行 npm run check、npm run check:align（若缺少 tests/comparison/results/ 采集结果，记录跳过项，不要伪造结果）与 npm run build，汇报每项结果和仍未对齐的差异。不得为了让门禁变绿而跳过检查、改阈值或改归一化规则；遇到缺失的取证副本时停下并说明恢复方式。
 ```
 

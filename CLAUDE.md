@@ -30,7 +30,7 @@ AI 编码助手的**项目入口**。目标：完整复刻 Immersive Translate *
 3. **三测齐全**：每轮交付单测 + 集成（UI 与翻译联动）+ 用户场景实测（真浏览器）。门禁全绿只是底线；自己截图自己看，不把截图任务推给用户。
 4. **用户反馈锁成会红的用例**：补断言后做变异测试：改坏 → build → 确认红；恢复 → build → 确认绿。变异与验证必须作用于同一构建产物。
 5. **文档同步是交付的一部分**：改代码后同步 `ALIGNMENT-ORIGINAL.md`（D-* 有意差异 / F-* 修复）、`DESIGN.md`（行为变更）、`HANDOFF.md` 顶部（当前状态）、`CHANGELOG.md`（版本流水）。主动修掉被本轮淘汰的旧描述、过期数字和漂移行号。验证每一条，不凭印象写。
-6. **版本只递增 patch**：代码改动后同步 `package.json`、`public/manifest.json`、`package-lock.json`、`dist/manifest.json` 四处，再 `npm run build` 更新产物；`dist/` 由 build 生成，不手改。
+6. **版本号常规只递增 patch**（里程碑可经用户确认升 minor）：代码改动后同步 `package.json`、`public/manifest.json`、`package-lock.json`、`dist/manifest.json` 四处，再 `npm run build` 更新产物；`dist/` 由 build 生成，不手改。
 7. **效果不得低于原版**：效率、质量、可用性若因照搬规格而变差，说明规格错了，按原版实际行为修正并同步文档；只有明确更优的差异才保留并说明理由。
 8. **持续推进**：有遗留问题不要停在“已完成/需要我继续吗”；限流、网络错误、后台任务失败恢复后自动续同一主线。
 9. **资产边界**：原插件运营方的品牌名、logo、图标、会员文案不搬运；第三方服务方公开商标图标可放 `public/icons/services/` 并保留来源说明；配置复刻是字段逐项对齐，不是整体搬运 `default_config.json`。
