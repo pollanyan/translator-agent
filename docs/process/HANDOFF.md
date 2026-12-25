@@ -63,7 +63,7 @@
 >   `scripts/release/package-extension.mjs`、`scripts/release/publish-chrome.mjs`、
 >   `scripts/release/publish-edge.mjs`；
 >   ③ Husky 9 hooks：`pre-commit` = `lint + format:check`，`pre-push` = `npm run check`；
->   ④ 凭据变量与步骤见 `docs/process/RELEASE.md`；旧的「有远端仓库后必须做」CI/hooks 待办已结清。
+>   ④ 凭据变量与步骤见 `CONTRIBUTING.md`「远程仓库、CI、Hooks 与商店发布」；旧的「有远端仓库后必须做」CI/hooks 待办已结清。
 > - **上一轮（v0.0.498 · 2026-12-23，ALIGNMENT F-379）**：**E2E 顶层钩子随 `MT_E2E` 门控，修复 `npm run check` 挂死**——
 >   ① 排查「还有哪些遗留工作」时发现全量门禁卡死：`tests/e2e/config-effect.test.ts:55`
 >   与 `tests/e2e/user-translation-regression.test.ts:68` 的顶层 `before()` 不受 `MT_E2E` 门控，
@@ -1253,7 +1253,7 @@
 >
 > | 项 | 现状 |
 > |:---|:---|
-> | **CI**（`.github/workflows/ci.yml`） | 已落地：push/PR/tag 全量门禁 + 标签自动打包与商店发布（详见 `docs/process/RELEASE.md`） |
+> | **CI**（`.github/workflows/ci.yml`） | 已落地：push/PR/tag 全量门禁 + 标签自动打包与商店发布（详见 `CONTRIBUTING.md`「远程仓库、CI、Hooks 与商店发布」） |
 > | **git hooks**（`.husky/`） | 已落地：Husky 9，pre-commit = `lint + format:check`，pre-push = `check` |
 >
 > 远端 `git@github.com:pollanyan/translator-agent.git` 已建立并验证推送。
@@ -3499,8 +3499,7 @@ code.claude.com 有 cookie 弹窗与动态导航、developer.chrome.google.cn �
   （`tests/comparison/fixtures/rich.html`：行内代码、长 URL、嵌套 inline）；
 - 新页里 `docs.python.org` / `developer.mozilla.org` **没有站点规则**
   （维基有 `*.wikipedia.org` 规则）→ 三页覆盖「无规则页面」+「有规则页面」两种情形；
-- 同步改了 `tests/comparison/run.ts` 的 `PAGES`、`docs/process/COMPARISON.md` §2、
-  `docs/delivery/SPEC.md` §7.3（SPEC 是要求页 —— 换页理由写在那里）。
+- 同步改了 `tests/comparison/run.ts` 的 `PAGES`、docs/delivery/DESIGN.md §8.6。
 
 ### 2.0.6 换页后暴露的三个真缺陷（2026-10-30 · 已修）
 
@@ -3952,9 +3951,7 @@ npm run test:comparison -- --browser=edge --report           # 比对并追加�
 「仅译文×Google」与「仅译文×Bing」的措辞**完全相同**
 （P1 121/186 = 121/186、P3 126/656 = 126/656、P4 668 ≈ 667），
 说明两组用的是**同一个引擎**；Chrome 侧同样两组**不同**。
-原因与排查见 `docs/process/COMPARISON.md` §9「Edge 侧数据为什么不可信」。
-
-#### 3.1.3 Chrome 侧未达标的原因（逐条有据）
+原因与排查见 docs/delivery/DESIGN.md §8.6
 
 | 现象 | 根因 | 证据 |
 |---|---|---|
@@ -4423,7 +4420,7 @@ content 侧监听见 `content_main.js` 的 `GLe()`）。
     `originalNodes` 交给 `buildBlockHtml`，`flat` 只供文本形态与 `Bre`。
     真浏览器实测 `visibility:hidden` 的 `<a>` `innerText=""` / `textContent="¶"`；
     5 条回归测试（`tests/content/d021-headerlink.test.ts`）含可见锚点反例。
-    详见 `docs/process/ALIGNMENT-ORIGINAL.md` D-021 与 `docs/process/CODE-PARITY.md` §6。
+    详见 `docs/process/ALIGNMENT-ORIGINAL.md` D-021 与 `docs/process/archive/CODE-PARITY.md` §6。
 11. ~~**Chrome 矩阵**：见 §5.1，需人工操作一次~~ —— **2026-11-01 已跑通**（16 组，7 组达标，见 §3.1.1）
 
 ### 5.2.1 下一轮做什么（2026-11-03 定 · 按收益排序）
@@ -4604,7 +4601,7 @@ content 侧监听见 `content_main.js` 的 `GLe()`）。
 | 要求与验收 | `docs/delivery/SPEC.md` |
 | 具体规格（协议、落点、规则、指标） | `docs/delivery/DESIGN.md`（本轮新增 §12.8 in-place、§12.9 首屏/首字、§12.10 占位符、§12.11 两种「无译文元素」情形） |
 | 差异账本（有意差异 / BUG 修复 / 未对齐项） | `docs/process/ALIGNMENT-ORIGINAL.md`（D-012 富文本 HTML 形态已对齐、D-013 in-place、D-015 站点规则三处偏差、D-016 同语言段落、D-017 短代码） |
-| 对比测试规范与状态 | `docs/process/COMPARISON.md`（§6 夹具页已补完） |
+| 对比测试规范与状态 | `docs/process/archive/COMPARISON.md`（§6 夹具页已补完） |
 | 对比报告（常规远端口径，**非达标依据**） | `docs/process/reports/COMPARISON-REPORT.md`（旧数据已归档，脚本运行后在此重建） |
 | 版本基线沿革（1.33.3 → 1.34.3 → 1.34.4） | `docs/process/BASELINE-HISTORY.md`（两份 DELTA 原文归档于 `~/translator-agent-docs-archive/`） |
 | 文档索引（交付件 / 过程性 / 报告分类） | `docs/INDEX.md` |

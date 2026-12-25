@@ -19,7 +19,7 @@
  * **按中文文案精确匹配**（不是按 key 名猜）—— key 名是我方 `ui_` + sha1(中文)，
  * 与原版命名无关，只能靠文案反查。
  *
- * 输出：`docs/process/i18n-key-mapping.json`
+ * 输出：`data/i18n-key-mapping.json`
  *
  * 用法：`node tools/map-i18n-keys.mjs [--check]`
  *   - 默认：生成/覆盖映射表
@@ -35,7 +35,7 @@ const checkOnly = process.argv.includes('--check')
 
 const sourcePath = join(root, 'tools', 'i18n-source.json')
 const origPath = join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'locales', 'zh-CN.json')
-const outPath = join(root, 'docs', 'process', 'i18n-key-mapping.json')
+const outPath = join(root, 'data', 'i18n-key-mapping.json')
 
 if (!existsSync(origPath)) {
   console.log(`⏭️  跳过：${origPath} 不存在（取证目录不入库，见 SPEC §A.5）`)

@@ -229,7 +229,7 @@ await writeFile(
       _说明:
         '黄金样本：原插件（Immersive Translate v1.34.4）对本地夹具页的翻译结果。' +
         '由 tests/comparison/fixtures/capture.ts 采集。' +
-        '断言口径见 docs/process/COMPARISON.md §6 与 docs/delivery/DESIGN.md §12.1/§12.4。',
+        '断言口径见 docs/delivery/DESIGN.md §8.6 与 §12.1/§12.4。',
       _采集日期: new Date().toISOString().slice(0, 10),
       _原插件版本: '1.34.4',
       夹具: expected,

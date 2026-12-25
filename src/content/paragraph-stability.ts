@@ -25,7 +25,7 @@
  * `decideParagraphParsing(statsOf(container), Date.now(), stableWindow)`：
  * - `shouldSkip` ⇒ 打 `stable-window` 跳过标记并清理已译段落（原版 `ige()` + `Z9()`）；
  * - `shouldDelay` ⇒ 清标记并 `Vp` 入表，1100ms 后重新入队（原版 `w()`）。
- * 接线状态与真浏览器回归见 `docs/process/CODE-PARITY.md` §8 与
+ * 接线状态与真浏览器回归见 docs/delivery/DESIGN.md §17.17 与
  * `tests/e2e/dynamic-diff.test.ts` ④；本模块保留纯函数便于独立验证。
  */
 

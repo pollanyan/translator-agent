@@ -1,7 +1,7 @@
 /**
  * 比对算法的单元测试。
  *
- * 口径见 docs/delivery/DESIGN.md §8.2–§8.4、docs/process/COMPARISON.md §4。
+ * 口径见 docs/delivery/DESIGN.md §8.2–§8.4、§8.6。
  */
 
 import assert from 'node:assert/strict'

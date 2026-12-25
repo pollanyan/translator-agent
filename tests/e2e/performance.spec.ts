@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 性能测量（docs/delivery/DESIGN.md §9 / docs/process/COMPARISON.md §7）。
+ * 性能测量（docs/delivery/DESIGN.md §9 / §8.6）。
  *
  * 为什么需要这个文件：DESIGN §9 早已写明三项门槛（小页 ≤3 s、大页 ≤30 s、
  * 滚动 ≤500 ms）并指定「测量工具 `tests/e2e/performance.spec.ts`」，
@@ -512,7 +512,7 @@ describePerf('性能门槛（DESIGN §9）', () => {
       '# 性能门槛实测报告',
       '',
       `> 由 \`MT_E2E=1 NO_SANDBOX=1 node --test tests/e2e/performance.spec.ts\` 生成（${stamp}）。`,
-      '> 门槛与测量方式见 `docs/delivery/DESIGN.md` §9、`docs/process/COMPARISON.md` §7。',
+      '> 门槛与测量方式见 `docs/delivery/DESIGN.md` §9、§8.6 对比测试规范 §7。',
       '> **离线 mock**：翻译请求在 background SW 内被替换为固定假译文（条数与请求一致），',
       '> 不含外网延迟；测的是本项目的扫描 / 分批 / 渲染管线耗时。',
       '> 每项测 3 次取中位数（与 §9「每项测 3 次取中位数」一致）。',

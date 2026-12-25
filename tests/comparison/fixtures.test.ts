@@ -1,7 +1,7 @@
 /**
  * 夹具页的**精确断言**（进 CI，不依赖浏览器与外网）。
  *
- * 口径：docs/process/COMPARISON.md §6、docs/delivery/DESIGN.md §12.1 / §12.3 / §12.4。
+ * 口径：docs/delivery/DESIGN.md §8.6、§12.1 / §12.3 / §12.4。
  *
  * 黄金样本 `tests/comparison/fixtures/expected.json` 由
  * `tests/comparison/fixtures/capture.ts` 从**原插件**（Immersive Translate v1.34.4）

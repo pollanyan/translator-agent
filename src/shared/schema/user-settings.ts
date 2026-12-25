@@ -815,7 +815,7 @@ export const generalRuleSchema = z.looseObject({
    * `src/content/dynamic-queue.ts` 的 dirty-root 批处理队列驱动记录，
    * `src/content/dynamic-rescan.ts` 的 `x()` 在段落解析前调用
    * `decideParagraphParsing()`（skip 打 `stable-window` 标记并清已译，delay 入
-   * `Vp` 1100ms 重试），见 `docs/process/CODE-PARITY.md` §8。
+   * `Vp` 1100ms 重试），见 docs/delivery/DESIGN.md §17.17。
    * 此前整个对象在 schema 与 src 中零出现 ⇒ 用户配置完全不生效。
    *
    * ⚠️ **2026-11-16（批 4）改为 `looseObject`**：原版的 `mutationConfig`

@@ -347,18 +347,18 @@
   - ⚠️ **不能压成一个布尔**（单键会丢掉另一模式已显式设过的值）；
     ⚠️ **缺失 ≠ false**（否则会覆盖出厂的 `dualEnableRichTranslate: false`）。
 - 「删除」入口**只在服务列表行**；**当前默认的模型不可删除**（按钮禁用）。
-- **服务行布局（2026-12-24 · F-381，用户反馈「测速结果与设为默认按钮相互遮盖」）**：
-  三列 `grid-template-columns: minmax(0, 1fr) 110px minmax(336px, 45%)`（表头与行一致；
-  操作列下限 336px 使中文 4 控件一行放得下、响应时间列左移不被按钮压住）；
-  操作区 `flex-wrap: wrap` 允许更长语言换行；`≤960px` 时操作区独占一行（左对齐、表头隐藏「操作」列），
-  行高 92px，不得出现横向遮挡。
-  自定义模型 ⇒ `provider:delete`（连凭据）；内置目录提供商 ⇒ 清覆盖 + 删凭据。
+  - 自定义模型 ⇒ `provider:delete`（连凭据）；内置目录提供商 ⇒ 清覆盖 + 删凭据。
   - ⚠️ **删除前必须确认**（2026-12-12 · F-362，用户要求「缺少删除确认」）——
     两键确认框，文案 `确定要删除该翻译服务吗？`，按钮「取消 / 删除」。
     取消 ⇒ **什么都不做**（不删、不提示成功）。
     原版证据：`options_v2.js` 的 `lK()`（@4253644）——
     `await l.confirm(s("translationServices.deleteConfirm")) && (await n(...delete h[u]...))`
     ⇒ 原版用 `zo()` 两键框（= 我方 `confirmDialog()` 的对应物）。
+- **服务行布局（2026-12-24 · F-381，用户反馈「测速结果与设为默认按钮相互遮盖」）**：
+  三列 `grid-template-columns: minmax(0, 1fr) 110px minmax(336px, 45%)`（表头与行一致；
+  操作列下限 336px 使中文 4 控件一行放得下、响应时间列左移不被按钮压住）；
+  操作区 `flex-wrap: wrap` 允许更长语言换行；`≤960px` 时操作区独占一行（左对齐、表头隐藏「操作」列），
+  行高 92px，不得出现横向遮挡。实现：`src/styles/options-modern.css` 的 `@media (max-width: 960px)`。
 - 「已创建的提供商」列表**已于 v0.0.101 删除**（与本节重复）。
 - `settings.translationService` 的**选择入口有两个且等价**：§1.4「基本设置」的
   「翻译服务」下拉（引用本页配置的服务）与本节服务行的「设为默认」；二者写同一字段、
@@ -628,8 +628,7 @@ AI 批量翻译模式（`增强模式` / `兼容模式`，统领下面两组提�
 
 ### 4.7 凭据与环境变量
 
-- API 密钥留空时，读取该提供商的密钥环境变量
-- 未检测到对应环境变量时，给出明确的提示文案（见 §4.1）
+- 浏览器扩展读不到进程环境变量 ⇒ **密钥必须手动填写**（`apiKeyEnvVar` 仅用于提示文案，见 §4.1 注）
 - 自定义提供商的 Provider ID 用于**派生凭据名**，
   凭据统一存放在 `chrome.storage.local`（不写进 `default_config.json`）
 
@@ -639,17 +638,21 @@ AI 批量翻译模式（`增强模式` / `兼容模式`，统领下面两组提�
 
 ### 5.1 运行环境
 
-- **Manifest V3**，Chromium 内核；目标 Edge 桌面版（当前 `Microsoft Edge 155.0.4283.62`）
+- **Manifest V3**，Chromium 内核；目标 Edge 桌面版
 - **最低支持版本：Chrome / Edge ≥ 120**
-  （不使用 `sidePanel` API，故不受其版本门槛约束）
-- 仅开发模式加载，本阶段不做商店发布
+  （不使用 `sidePanel` API，故不受其版本门槛约束；manifest 未声明 `minimum_chrome_version`）
+- 支持开发模式加载与商店发布：Edge 已建 Partner Center 商品并可经 CI 标签自动提交；
+  Chrome Web Store 可经同一发布 job 启用（`CWS_ENABLED`），操作见 `CONTRIBUTING.md`
+  「远程仓库、CI、Hooks 与商店发布」
 - 零外部 UI 框架依赖；CSP 严守 MV3（禁 eval / 内联脚本）
 - 遵循 `chrome-extensions` skill 的 MV3 规范、`modern-web-guidance` 的前端规范
 - 生成代码前用 `semgrep_scan` 扫描安全性
-- 新代码保存至 `/home/yanbaoliang/work/translator-agent`
+- 代码与文档均在仓库根目录（无本机绝对路径依赖）
 - **版本号自 `0.0.1` 起，只递增修订号（patch），不跳大版本**
-- 权限遵循**最小化原则**：只申请实际用到的权限，且不沿用原插件的
-  `webRequest` / `declarativeNetRequest` 系列；具体权限清单与理由见 DESIGN.md
+- 权限遵循**最小化原则**：只申请实际用到的权限（`storage` / `activeTab` / `scripting` /
+  `contextMenus` / `declarativeNetRequest`），不申请 `webRequest` / `offscreen` /
+  `sidePanel` / `declarativeNetRequestWithHostAccess` / `declarativeNetRequestFeedback`；
+  具体权限清单与理由见 DESIGN.md §6.1
 
 ### 5.2 语言与构建：TypeScript
 
@@ -759,7 +762,7 @@ devDependencies:                 （仅构建/测试期使用）
      DOM 落点结构、配置 schema、参数取值、算法口径、权限清单、提供商目录表）
    - `docs/process/BASELINE-HISTORY.md` —— 版本差异与证据
    - `docs/process/ALIGNMENT-ORIGINAL.md` —— 差异账本（有意差异 + BUG 修复登记）
-   - `docs/process/COMPARISON.md` —— 对比测试规范
+   - `docs/delivery/DESIGN.md` §8.6 —— 对比测试规范（原 `docs/process/COMPARISON.md`；原文已归档）
 
    **经审阅确认后才写代码**
    → **当前状态（2026-12-12）**：**已过评审并全面实施**（v0.0.1 ~ v0.0.450）。
@@ -818,15 +821,15 @@ https://en.wikipedia.org/wiki/Translation
 
 ### 7.4 需求 — 测试可追溯矩阵
 
-| 需求                             | 单元测试                                                     | E2E             | 对比测试         |
-| -------------------------------- | ------------------------------------------------------------ | --------------- | ---------------- |
-| 整页翻译（双语 / 仅译文）        | 渲染与切分                                                   | ✓               | ✓                |
-| 段落切分与判定门槛               | ✓                                                            |                 | ✓（漏译 / 落点） |
-| 翻译引擎层（Google / Bing / AI） | 协议编解码、降级                                             | ✓               | ✓（措辞）        |
-| 站点规则 / 术语库 / 配置项       | zod schema、规则合并、**真实出厂数据**                       |                 | ✓                |
-| AI 引擎配置界面（§4）            | zod schema                                                   | ✓（options 页） | —                |
-| popup / options 交互             | ✓（45 个 `tests/ui/*` + `tests/entry/*` 文件）               | ✓               | —                |
-| 快捷键                           | ✓（`options-advanced-wiring` 校验 manifest.commands ↔ HTML） | ✓               | —                |
+| 需求                             | 单元测试                                                        | E2E             | 对比测试         |
+| -------------------------------- | --------------------------------------------------------------- | --------------- | ---------------- |
+| 整页翻译（双语 / 仅译文）        | 渲染与切分                                                      | ✓               | ✓                |
+| 段落切分与判定门槛               | ✓                                                               |                 | ✓（漏译 / 落点） |
+| 翻译引擎层（Google / Bing / AI） | 协议编解码、降级                                                | ✓               | ✓（措辞）        |
+| 站点规则 / 术语库 / 配置项       | zod schema、规则合并、**真实出厂数据**                          |                 | ✓                |
+| AI 引擎配置界面（§4）            | zod schema                                                      | ✓（options 页） | —                |
+| popup / options 交互             | ✓（57 个 `tests/entry/popup-*` / `tests/entry/options-*` 文件） | ✓               | —                |
+| 快捷键                           | ✓（`options-advanced-wiring` 校验 manifest.commands ↔ HTML）    | ✓               | —                |
 
 > **2026-12-06 补齐说明**：上表「单元测试」列此前有 3 行为空，但对应测试**一直存在** ——
 > 只是矩阵没填。核实后补上：
@@ -835,8 +838,8 @@ https://en.wikipedia.org/wiki/Translation
 >   `site-rules-realdata`（814 条真实规则全量合并）、`site-rules-wildcard`
 >   （142 条纯主机通配自命中）、`site-rules-select-realdata`（784 条规则选回自己）
 >   —— 见 ALIGNMENT F-268 / F-269 / F-270。
-> - **popup / options 交互**：45 个测试文件（含 popup 状态轮询、语言下拉、
->   配置保存失败分支、notice 降级等）。
+> - **popup / options 交互**：57 个测试文件（`tests/entry` 与 `tests/ui` 下 `popup-*` / `options-*`，
+>   含 popup 状态轮询、语言下拉、配置保存失败分支、notice 降级等）。
 > - **快捷键**：`options-advanced-wiring.test.ts` 校验 HTML 的
 >   `shortcuts.command.*` 与 `manifest.commands` 一致；`audit:ui-controls`
 >   维度 B 把这条固化成门禁。
@@ -858,7 +861,7 @@ https://en.wikipedia.org/wiki/Translation
 - [ ] Edge 与 Chrome 双浏览器最终验证通过
 - [ ] 达到 DESIGN.md 约定的首屏翻译性能门槛
 - [ ] **不采集任何遥测**；翻译文本仅发往用户所选的服务商；凭据仅存本地
-- [ ] 文档齐备：`SPEC.md`、`DESIGN.md`、`ALIGNMENT-ORIGINAL.md`、`DELTA-1.33.3-to-1.34.3.md`、`DELTA-1.34.3-to-1.34.4.md`、`COMPARISON.md`
+- [ ] 文档齐备：`SPEC.md`、`DESIGN.md`（含 §8.6 对比测试规范、§17.17 保真度门禁）、`ALIGNMENT-ORIGINAL.md`、`HANDOFF.md`、`BASELINE-HISTORY.md`；分类与旧路径见 `docs/INDEX.md`
 
 > **DoD 状态（2026-11-11 · 第四十轮 · 改造期收尾，如实标注，不改动上面的勾选框）**
 >
@@ -876,9 +879,9 @@ https://en.wikipedia.org/wiki/Translation
 > | 配置保真度                  | ✅                                          | `npm run verify:config`（对齐路径 `check:align`，不在日常 `check` 中；213 项已声明比对、814 条规则、30 项显式豁免 + 96 项前缀豁免、schema 可解析；未登记 0；默认读动态对齐快照 `.cache/align/`，`--source=live` 对取证副本复核）                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 > | 单测与 E2E                  | ✅ 单测 + 全量 E2E                          | `npm run check` **3293/3293**（**9 步**日常门禁，2026-12-24 · v0.0.500；对齐测试 `npm run test:align` **17/17**，对齐检查在 `npm run check:align`）；全量真浏览器 E2E **19 套件**（`tests/e2e/*.test.ts`：配置界面 13/13、配置联动 2/2、用户验收 9/9、划词 7/7、悬停 6/6、标题 3/3、真实站点用户路径 13/13、上下文失效 1/1 等；v0.0.495 真实站点用户路径 13/13；完整套件 v0.0.492 末轮 88/89，唯一失败为 `user-flow` 真实 popup 超时、定点复跑通过，2026-12-21）；`npm run test:performance` **4/4**、夹具 9/9。本机品牌版浏览器禁止 `--load-extension` 的等价覆盖仍由 3 组单测承担（`site-rules-*realdata` / `prefilter-parity-align` / `html-sanitize-xss`）。 |
 > | Edge + Chrome 双浏览器      | ⚠️ Edge 16/16 · Chrome 15/16                | Edge 非接管全自动（全绿）；Chrome 人工加载 + `--attach` 采到 **15/16** —— 剩余 1 组是动态横幅差异且无法重采（品牌版限制）。**产品侧无缺陷**，见 v0.0.261                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-> | 首屏翻译性能门槛            | ✅ 已实测                                   | ≤3 s（≤50 段）/ ≤30 s（1000 段）/ ≤500 ms（滚动）；2026-12-02 复测 3 次取中位数 **210 / 382 / 271 ms** 全绿（前一版 214/322/259 是旧基线）。详见 `docs/process/reports/PERFORMANCE-REPORT.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+> | 首屏翻译性能门槛            | ✅ 已实测                                   | ≤3 s（≤50 段）/ ≤30 s（1000 段）/ ≤500 ms（滚动）；最新实测 **153 / 267 / 281 ms**（2026-12-06，3 次取中位数）全绿。详见 `docs/process/reports/PERFORMANCE-REPORT.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 > | 无遥测 / 数据外发边界       | ✅                                          | `src/` 全量检索无 analytics / telemetry / sentry；密钥只存 `chrome.storage.local` 且不回显                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-> | 文档齐备                    | ✅                                          | 2026-11-11 起分目录：交付件 `docs/delivery/`、过程性 `docs/process/`、脚本报告 `docs/process/reports/`；两份 DELTA 已整合为 `BASELINE-HISTORY.md`（原文归档于 `~/translator-agent-docs-archive/`），分类与旧路径映射见 `docs/INDEX.md`。上方勾选框保留历史文件名，按此行解读                                                                                                                                                                                                                                                                                                                                                                                     |
+> | 文档齐备                    | ✅                                          | 2026-11-11 起分目录并 2026-12-25 二次规整：交付件 `docs/delivery/`（仅 `SPEC.md` / `DESIGN.md`）、机器契约数据 `data/`（`i18n-key-mapping.json`、`parity/PARITY-A/B-TRIAGE.md`）、过程性 `docs/process/`（活跃账本 + `archive/` + `reports/`）；两份 DELTA 整合为 `BASELINE-HISTORY.md`（原文归档于 `~/translator-agent-docs-archive/`），分类与旧路径映射见 `docs/INDEX.md`。上方勾选框保留历史文件名，按此行解读                                                                                                                                                                                                                                               |
 >
 > **对比测试达标口径（第四十轮定案，替换第十九轮「数据不可比」结论）**
 >
@@ -1073,11 +1076,11 @@ node tools/walk-original-source.mjs --map       # 重新生成 v1.36.5 函数分
 配置比对 213 项已声明 + 30 项显式豁免 + 96 项前缀豁免；`rules` 数组由第 4 节单独校验。
 历史坐标与旧 `wakaru-unpack` 只作历史回溯（语言码表生成已于 2026-12-19 迁到 v1.36.5 `content_main.js`，见 §A.1）。
 对齐门禁（不在日常 `npm run check` 中）：`npm run verify:config`、`npm run verify:parity`（扫描源同为 v1.36.5 `content_main.js`，
-A 段 17 候选 / B 段 0 真缺口，定性见 `PARITY-A-TRIAGE.md` / `PARITY-B-TRIAGE.md`）。
+A 段 17 候选 / B 段 0 真缺口，定性见 `data/parity/PARITY-A-TRIAGE.md` / `PARITY-B-TRIAGE.md`）。
 
 **我方源码行号同样是可追溯坐标**：`src/content/index.ts:1097/1198`、
 `tests/comparison/collect.ts` 的行号被 `CHANGELOG.md`、`docs/process/HANDOFF.md`、
-`docs/process/CODE-PARITY.md` 与 e2e 注释硬引用。因此**任何拆分或移动核心源码的操作，
+`docs/delivery/DESIGN.md` §17.17（原 `docs/process/CODE-PARITY.md`）与 e2e 注释硬引用。因此**任何拆分或移动核心源码的操作，
 都必须同步更新这些坐标，或先在单独分支冻结坐标映射**；不得以「命名统一 / 文件太长」为由随手重构。
 
 #### A.3.1 全量格式化后的行号迁移表（2026-11-12）

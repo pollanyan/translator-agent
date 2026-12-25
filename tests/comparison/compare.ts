@@ -503,7 +503,7 @@ export function rates(metrics: CompareMetrics): CompareRates {
   }
 }
 
-/** 阈值（docs/delivery/DESIGN.md §8.5 / docs/process/COMPARISON.md §4.4）。 */
+/** 阈值（docs/delivery/DESIGN.md §8.5 / §8.6）。 */
 export interface Thresholds {
   miss: number
   extra: number
@@ -730,7 +730,7 @@ export function isBothSidesUntranslated(ours: CollectResult, theirs: CollectResu
   )
 }
 
-/** 报告行（docs/process/COMPARISON.md §5）。 */
+/** 报告行（docs/delivery/DESIGN.md §8.6）。 */
 /**
  * 把「我方多出的段落」按**页面 DOM 不对称**分成两类（F-032）。
  *

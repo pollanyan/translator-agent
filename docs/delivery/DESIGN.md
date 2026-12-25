@@ -20,25 +20,25 @@
 
 ## 0. 文档地图
 
-| 节  | 内容                   | 对应 SPEC | 证据                                   |
-| --- | ---------------------- | --------- | -------------------------------------- |
-| §1  | 模块划分与依赖方向     | §6 流程   | —                                      |
-| §2  | 翻译任务生命周期       | §3.1      | `content_main/qn.js`                   |
-| §3  | 源语言检测与同语言判断 | §3.1      | `content_main/gK_2.js`                 |
-| §4  | 翻译引擎层与协议       | §3.1 / §4 | `content_main/EP.js`、`k6.js`          |
-| §5  | 站点规则               | §3.1      | `default_config.json` → `rules`        |
-| §6  | 权限清单与数据外发边界 | §5.1 / §8 | `manifest.json`                        |
-| §7  | 内置提供商目录表       | §4.3      | —                                      |
-| §8  | 对比指标计算口径       | §7.1      | —                                      |
-| §9  | 性能门槛               | §8 DoD    | —                                      |
-| §10 | 配置 schema（zod）     | §5.3      | `default_config.json`                  |
-| §11 | 消息协议               | §3.1      | `content_main/gK_2.js`                 |
-| §12 | DOM 落点结构           | §3.1      | `content_main/Se.js`、`chunk_MN.js`    |
-| §13 | 快捷键与命令           | §3.1      | `manifest.json` → `commands`           |
-| §14 | 对齐与差异登记         | §3.3      | —                                      |
-| §15 | 实现顺序建议           | —         | —                                      |
-| §16 | UI 文案与错误定位      | §4.2      | —                                      |
-| §17 | 整改定案附录           | §3.1      | 历史方案原文在 `docs/process/archive/` |
+| 节  | 内容                               | 对应 SPEC | 证据                                   |
+| --- | ---------------------------------- | --------- | -------------------------------------- |
+| §1  | 模块划分与依赖方向                 | §6 流程   | —                                      |
+| §2  | 翻译任务生命周期                   | §3.1      | `content_main/qn.js`                   |
+| §3  | 源语言检测与同语言判断             | §3.1      | `content_main/gK_2.js`                 |
+| §4  | 翻译引擎层与协议                   | §3.1 / §4 | `content_main/EP.js`、`k6.js`          |
+| §5  | 站点规则                           | §3.1      | `default_config.json` → `rules`        |
+| §6  | 权限清单与数据外发边界             | §5.1 / §8 | `manifest.json`                        |
+| §7  | 内置提供商目录表                   | §4.3      | —                                      |
+| §8  | 对比指标计算口径与测试规范（§8.6） | §7.1      | —                                      |
+| §9  | 性能门槛                           | §8 DoD    | —                                      |
+| §10 | 配置 schema（zod）                 | §5.3      | `default_config.json`                  |
+| §11 | 消息协议                           | §3.1      | `content_main/gK_2.js`                 |
+| §12 | DOM 落点结构                       | §3.1      | `content_main/Se.js`、`chunk_MN.js`    |
+| §13 | 快捷键与命令                       | §3.1      | `manifest.json` → `commands`           |
+| §14 | 对齐与差异登记                     | §3.3      | —                                      |
+| §15 | 实现顺序建议                       | —         | —                                      |
+| §16 | UI 文案与错误定位                  | §4.2      | —                                      |
+| §17 | 整改定案附录                       | §3.1      | 历史方案原文在 `docs/process/archive/` |
 
 > §17 是 **2026-12-24 文档规整**新增：原 `docs/process/` 下 16 份已完成/已定案的一次性
 > 复刻方案（PLAN / TRIAGE / DIFF / GAP）的**定案、取舍、量证与验收结论**按主题并入本文，
@@ -1273,17 +1273,17 @@ a = li(this.serviceConfig?.maxTextGroupLengthPerRequest) ?? this.maxTextGroupLen
 
 本项目按下表裁剪：
 
-| 权限                    | 是否申请 | 用途                                        | 理由                                                                                                                                                                                                                                                                                                             |
-| ----------------------- | -------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `storage`               | ✅       | 配置、凭据、段落缓存、诊断                  | 必需                                                                                                                                                                                                                                                                                                             |
-| `activeTab`             | ✅       | 工具栏弹窗触发翻译当前页                    | 必需                                                                                                                                                                                                                                                                                                             |
-| `scripting`             | ✅       | 动态注入内容脚本（`content_guard` 式守卫）  | 必需                                                                                                                                                                                                                                                                                                             |
-| `contextMenus`          | ✅       | 右键「翻译此页」                            | 必需                                                                                                                                                                                                                                                                                                             |
-| `commands`              | ✅       | 快捷键                                      | 必需（§13）                                                                                                                                                                                                                                                                                                      |
-| `offscreen`             | ❌       | —                                           | 本项目不需要离屏 DOM 操作；译文渲染在 content 侧完成                                                                                                                                                                                                                                                             |
-| `sidePanel`             | ❌       | —                                           | SPEC §3.2 明确去除                                                                                                                                                                                                                                                                                               |
-| `webRequest`            | ❌       | —                                           | 原版用于请求改写；本项目直连服务，不改写请求                                                                                                                                                                                                                                                                     |
-| `declarativeNetRequest` | ✅       | 移除自定义 AI 提供商的 `Origin` / `Referer` | **2026-12-01 用户实测变更**：扩展内 `fetch()` 会带 `Origin: chrome-extension://…`，被网关 WAF 判 403（「opentoken 始终测试不成功」）。原版用 `request_modifier_rule.json` 做同一件事（32 条枚举）；本项目按用户配置**动态生成**同等规则（`src/background/request-headers.ts`），语义一致、覆盖面更准。取代 D-006 |
+| 权限                                | 是否申请 | 用途                                        | 理由                                                                                                                                                                                                                                                                                                             |
+| ----------------------------------- | -------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`                           | ✅       | 配置、凭据、段落缓存、诊断                  | 必需                                                                                                                                                                                                                                                                                                             |
+| `activeTab`                         | ✅       | 工具栏弹窗触发翻译当前页                    | 必需                                                                                                                                                                                                                                                                                                             |
+| `scripting`                         | ✅       | 动态注入内容脚本（`content_guard` 式守卫）  | 必需                                                                                                                                                                                                                                                                                                             |
+| `contextMenus`                      | ✅       | 右键「翻译此页」                            | 必需                                                                                                                                                                                                                                                                                                             |
+| `commands`（顶层键，非 permission） | ✅       | 快捷键（7 条，§13.1）                       | 必需（§13）                                                                                                                                                                                                                                                                                                      |
+| `offscreen`                         | ❌       | —                                           | 本项目不需要离屏 DOM 操作；译文渲染在 content 侧完成                                                                                                                                                                                                                                                             |
+| `sidePanel`                         | ❌       | —                                           | SPEC §3.2 明确去除                                                                                                                                                                                                                                                                                               |
+| `webRequest`                        | ❌       | —                                           | 原版用于请求改写；本项目直连服务，不改写请求                                                                                                                                                                                                                                                                     |
+| `declarativeNetRequest`             | ✅       | 移除自定义 AI 提供商的 `Origin` / `Referer` | **2026-12-01 用户实测变更**：扩展内 `fetch()` 会带 `Origin: chrome-extension://…`，被网关 WAF 判 403（「opentoken 始终测试不成功」）。原版用 `request_modifier_rule.json` 做同一件事（32 条枚举）；本项目按用户配置**动态生成**同等规则（`src/background/request-headers.ts`），语义一致、覆盖面更准。取代 D-006 |
 
 **host 权限**：`<all_urls>`（内容脚本需在任意页面运行）。
 `content_scripts.matches` 沿用原版：`<all_urls>`、`file:///*`、`*://*/*`，
@@ -1596,6 +1596,90 @@ Responses（`{base}/responses`）、Messages（Anthropic 兼容）。
 ⚠️ 这只是把「单次」换成「多次中位数」，**阈值与 §8.3 归一化口径均不变**——
 不得借此降低门槛或改用 `squash()` 判措辞（见 ALIGNMENT F-029）。
 
+### 8.6 对比测试规范：采集契约、夹具、报告与执行流程
+
+> 本节原为独立文档 `docs/process/archive/COMPARISON.md`（2026-12-25 规整并入本文）；
+> 原文中 2026-10/11 的采集历史与旧矩阵数据仅留档追溯，**现行判据以本节为准**。
+
+**对比目标**：在同一页面、同一引擎、同一模式下，同时加载 A 方（原插件当前基线 v1.36.5）
+与 B 方（本项目 `dist/` 构建产物），采集双方译文 DOM，输出 §8.4 五维指标并按 §8.5 阈值判定。
+
+**测试矩阵**（4 个固定页面 × 4 种组合 = 16 组，每组 Edge 与 Chrome 各跑一次 → 32 次采集）：
+
+| 编号 | 页面 URL                                                                     | 覆盖点                                         |
+| ---- | ---------------------------------------------------------------------------- | ---------------------------------------------- |
+| P1   | `https://docs.python.org/3/tutorial/introduction.html`                       | 技术文档：标题层级、代码块、列表、表格         |
+| P2   | `https://gpe.wikipedia.org/wiki/Wikipedia#cite_note-auto1-2`                 | 百科（中文）：密集段落、脚注引用、infobox      |
+| P3   | `https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Introduction` | 官方文档：侧边栏导航、提示块、代码块           |
+| P4   | `https://en.wikipedia.org/wiki/Translation`                                  | 百科（英文方向）：多语言 infobox、长 URL、表格 |
+
+组合：C1 双语×Google、C2 双语×Bing、C3 仅译文×Google、C4 仅译文×Bing。
+页面必须「两侧采集之间 DOM 不变」（`tools/probe-page-stability.mjs` 实测 3 会话 Jaccard 100%）；
+GitHub README 类不稳定页面由本地夹具 `rich.html` 承担覆盖。
+
+**采集契约**：
+
+| 项       | 规格                                                                                                                                                                           |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 脚本     | `tests/comparison/collect.ts`（`puppeteer-core` 驱动）                                                                                                                         |
+| 浏览器   | Edge（开发期）/ Chrome（收尾）；无头用 `xvfb-run`                                                                                                                              |
+| 加载     | `--load-extension=<path>` + `--disable-extensions-except=<path>`                                                                                                               |
+| 原插件   | 临时副本改 `manifest.json` 的 `key` 保持扩展 ID 稳定，**不动原插件目录**                                                                                                       |
+| 窗口     | 1440 × 900，`deviceScaleFactor: 1`；`networkidle2` + 固定 3 s                                                                                                                  |
+| 时序     | 打开页面 → 双方同一入口触发整页翻译 → 轮询至都报告完成或超时 60 s → 再等 2 s → 采集                                                                                            |
+| 注入脚本 | 只依赖类名契约（`.immersive-translate-target-wrapper` / `.immersive-translate-target-inner`），双方同一份代码；只取 wrapper 内的 inner（in-place 标记容器不是译文元素）        |
+| 输出     | `tests/comparison/results/<browser>/<page>-<combo>.json`，含 `browser/page/combo/engine/mode/capturedAt/paragraphs[{index,translationText,anchorPath,wrapperPath,sourceText}]` |
+
+**报告格式**（`docs/process/reports/COMPARISON-REPORT.md` 与 `COMPARISON-REPORT-SNAPSHOT.md`）：
+按浏览器分节，每次运行只重写本次浏览器那一节（节标题 `## <日期> · <browser>`）；判定列
+✅ 全指标达标 / ❌ 至少一项超阈 / ⚠️ 数据不可信不计入（原版降级或两侧都没翻）。
+`--repeat=N`（1～10）同组多采，五维分别取中位数后再按 §8.5 判定，报告加「原/我段落」
+「采样」两列；每次新开采集会话前把该组合 `runs/` 旧采样归档到 `runs-archive/<时间戳>/`
+（`KEEP_OLD_RUNS=1` 可保留）。`--snapshot` 报告写到 `COMPARISON-REPORT-SNAPSHOT.md`，
+不覆盖常规矩阵报告；**唯一达标依据是快照口径报告**（Chrome 16/16 + Edge 16/16 = 32/32）。
+
+采集取证开关（默认全关、不改判定口径，详见归档原文 §5）：
+`COLLECT_EXTRA_SETTLE_MS`、`COLLECT_SCROLL_BOTTOM_MS`、`COLLECT_DEBUG_WRAPPERS`、
+`COLLECT_DEBUG_TAIL`、`KEEP_OLD_RUNS`、`COLLECT_SKIP_ORIGINAL_PATCH`、
+`COLLECT_ORIGINAL_PATCH_OMIT`、`COLLECT_SKIP_ORIGINAL_RELOAD`、`CHROME_PROFILE`、`NO_SANDBOX`。
+采集质量门：`runCombo()` 采 ours 时译文段数 < 原版 95% 或（仅译文）仍是英文的可见块超过原版
+
+- max(5, 3%) 时自动重采（最多 2 次）；**原版侧降级只标 ⚠️、不重采**。
+
+**本地夹具页面**（`tests/comparison/fixtures/`，不依赖外网、进 CI）：
+
+| 夹具              | 内容                                                                           | 覆盖点                                      |
+| ----------------- | ------------------------------------------------------------------------------ | ------------------------------------------- |
+| `article.html`    | 20 段正文，含标题、列表、引用、表格、代码块、行内代码、链接                    | 段落切分、落点、inline/block 判定           |
+| `edge-cases.html` | 空段落、纯符号、单字符、超长行、嵌套 inline、深层嵌套 block、`<pre>`、数学公式 | 阈值边界、`excludeTags`、`stayOriginalTags` |
+| `rich.html`       | 含 `<b>`/`<i>`/`<a>`/`<code>`/`<img>` 的富文本段落                             | 富文本占位符与还原                          |
+
+夹具断言是精确匹配：段落数、每段译文落点路径、wrapper 类名与 §12.1 契约完全相等；
+`<pre>`/`<code>` 内容未被翻译。期望值由原插件实采存 `expected.json`
+（`node tests/comparison/fixtures/capture.ts`，夹具页必须 http 承载，等译文收敛后再采；
+引擎原样返回的缩写类文本用 `data-expected-translation="no"` 标注）。
+断言用例：`tests/comparison/fixtures.test.ts`（`npm run test:comparison:fixtures`）。
+
+**性能测量**：见 §9；脚本 `tests/e2e/performance.spec.ts`（`npm run test:performance`），
+报告 `docs/process/reports/PERFORMANCE-REPORT.md`。
+
+**执行流程**：
+
+```sh
+npm run build                                                     # 1. 构建
+npm run test:comparison:fixtures                                  # 2. 夹具断言（进 CI）
+npm run test:comparison -- --browser=edge                         # 3. 真实网址对比（需外网 + 原插件）
+npm run test:comparison -- --browser=edge --page=P4 --combo=C1 --repeat=3 --no-report  # 3b. 多采
+npm run test:comparison -- --report                               # 4. 生成报告
+NO_SANDBOX=1 node tools/capture-page-snapshot.mjs --page=P4      # 3c. 页面稳定化快照
+FORCE=1 NO_SANDBOX=1 npm run test:comparison -- --snapshot --browser=edge --page=P4 --combo=C1 --no-report
+```
+
+**CI 策略**：夹具页断言进 CI（离线可跑）；真实网址对比手动触发（依赖外网与原插件安装状态）。
+`--snapshot` 只固定页面（无插件浏览器存 `documentElement.outerHTML`、剥离 `<script>`），
+回放时只替换主文档响应，结果写 `tests/comparison/results/snapshot/<browser>/`，
+**不动比较器、归一化与阈值**。
+
 ---
 
 ## 9. 性能门槛
@@ -1621,9 +1705,9 @@ Responses（`{base}/responses`）、Messages（Anthropic 兼容）。
 > 起点 `navigationStart`，每项 3 次取中位数；1000 段场景用 `toPageEnd`
 > 整页译完（比「首屏」更严格）。
 >
-> **最新实测（2026-12-02，`PERFORMANCE-REPORT.md` 为准）：
-> 210 ms / 382 ms / 271 ms，全部达标。**
-> （旧数字 214 / 322 / 259 是 2026-11-07 首测值，代码已变，勿引用。）
+> **最新实测（2026-12-06，`PERFORMANCE-REPORT.md` 为准）：153 ms / 267 ms / 281 ms，全部达标。**
+> （2026-12-02 复测 210 / 382 / 271；2026-11-07 首测 214 / 322 / 259；均属历史口径，勿引用。）
+> 测量脚本的夹具路径为 `tests/comparison/fixtures/perf-50.html` 与 `perf-1000.html`。
 >
 > 脚本同时断言 D-027 的 loading 指示器「出现过且结束归零」。
 > ⚠️ 口径边界：不含外网延迟，测的是扫描 / 分批 / 渲染管线耗时。
@@ -2005,17 +2089,23 @@ type Response<T = unknown> =
 `immersiveTranslatePageTranslatedStatus` 等）。
 
 **本项目**：沿用 `immersiveTranslate` 前缀以保持与原版可对照，
-但**不复刻原版全部键**，只保留 6 个（2026-11-07 前为 4 个，补齐
-SPEC §4 配置闭环后新增后两个）：
+但**不复刻原版全部键**，只保留 **8 个** `chrome.storage.local` 键
+（源码真源：`src/shared/constants.ts` `STORAGE_KEYS`）：
 
-| 键                                   | 用途                                                                 |
-| ------------------------------------ | -------------------------------------------------------------------- |
-| `immersiveTranslateConfig`           | 用户配置（含内置提供商覆盖项 `builtinProviderOverrides`）            |
-| `immersiveTranslateCredentials`      | 凭据（`chrome.storage.local`，**不进 sync**；UI 只列 id 不回显明文） |
-| `immersiveTranslateParagraphCache`   | 段落缓存                                                             |
-| `immersiveTranslateDiagnostics`      | 诊断日志                                                             |
-| `immersiveTranslateCustomProviders`  | 自定义模型 API 记录（SPEC §4.2，此前只存 options 内存、刷新即丢）    |
-| `immersiveTranslateAiCommonSettings` | AI 通用设置（SPEC §4.5，此前 schema 存在但从未被读写）               |
+| 键                                    | 用途                                                                 |
+| ------------------------------------- | -------------------------------------------------------------------- |
+| `immersiveTranslateConfig`            | 用户配置（含内置提供商覆盖项 `builtinProviderOverrides`）            |
+| `immersiveTranslateCredentials`       | 凭据（`chrome.storage.local`，**不进 sync**；UI 只列 id 不回显明文） |
+| `immersiveTranslateParagraphCache`    | 段落缓存                                                             |
+| `immersiveTranslateDiagnostics`       | 诊断日志                                                             |
+| `immersiveTranslateCustomProviders`   | 自定义模型 API 记录（SPEC §4.2，此前只存 options 内存、刷新即丢）    |
+| `immersiveTranslateAiCommonSettings`  | AI 通用设置（SPEC §4.5，此前 schema 存在但从未被读写）               |
+| `immersiveTranslateServiceTestStates` | 服务行测速结果（2026-11-27，用户要求持久化；不进导入/导出）          |
+| `immersiveTranslateConfigHistory`     | 本地配置历史快照（导入/导出页「本地配置历史」，有限条数）            |
+
+此外 4 个 `localStorage` 键（跨 bundle 传递与抽屉宽度，原版键名照抄）：
+`immersiveTranslateSettingsPageTheme`、`immersiveTranslateInterfaceLanguage`、
+`settings-v2-service-editor-width`、`side-panel-theme`。
 
 ---
 
@@ -3974,7 +4064,7 @@ if (
 
 ## 13. 快捷键与命令
 
-**证据**：原版 `manifest.json` → `commands`（22 条）。
+**证据**：原版 `manifest.json` → `commands`（21 条，v1.36.5）。
 
 ### 13.1 保留的命令（**7 条** · v0.0.434 · F-356）
 
@@ -4242,20 +4332,21 @@ composing / 可编辑（含 Shadow DOM）/ 修饰键规范化 / 100ms 防抖`；
 
 ### 14.1 已确认的「有意差异」（复刻期）
 
-| 编号  | 差异                         | 原版行为                                     | 本项目                         | 理由                                        |
-| ----- | ---------------------------- | -------------------------------------------- | ------------------------------ | ------------------------------------------- |
-| D-001 | `advanceMergeConfig` 不实现  | AB 灰度动态合并配置                          | 整节忽略                       | 属运营灰度，非翻译逻辑（DELTA §3）          |
-| D-002 | AI 批量模式默认 `custom`     | 出厂 `custom`，AB 组注入 `recommended`       | 默认 `custom`，UI 提供两档     | 不复刻 AB 注入                              |
-| D-003 | 消息协议形态                 | 两段式寻址（target + payload）               | 单对象 discriminated union     | 本项目只需三档寻址，zod 校验更简单（§11.2） |
-| D-004 | 存储键保留 4 个              | 原版约 30 个 `immersiveTranslate*` 键        | 只保留配置/凭据/缓存/诊断 4 个 | 其余属排除项功能                            |
-| D-005 | 站点规则以 JSON 打包         | 原版打包进 JS 字符串                         | 独立 JSON 数据文件             | 500KB+ bundle 不可接受                      |
-| D-006 | 不含 `declarativeNetRequest` | 原版用 `request_modifier_rule.json` 改写请求 | 不实现                         | 本项目直连服务，不需改写（§6.1）            |
-| D-007 | 不含 `offscreen`             | 原版申请 `offscreen`                         | 不申请                         | 本项目译文渲染在 content 侧完成             |
-| D-008 | 不含引擎直选快捷键           | 原版 10 条                                   | 不保留                         | 引擎可配置，静态 commands 无法覆盖（§13.2） |
+| 编号  | 差异                                                      | 原版行为                                     | 本项目                                                                                                                                | 理由                                                                                                                     |
+| ----- | --------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| D-001 | `advanceMergeConfig` 不实现                               | AB 灰度动态合并配置                          | 整节忽略                                                                                                                              | 属运营灰度，非翻译逻辑（DELTA §3）                                                                                       |
+| D-002 | AI 批量模式默认 `custom`                                  | 出厂 `custom`，AB 组注入 `recommended`       | 默认 `custom`，UI 提供两档                                                                                                            | 不复刻 AB 注入                                                                                                           |
+| D-003 | 消息协议形态                                              | 两段式寻址（target + payload）               | 单对象 discriminated union                                                                                                            | 本项目只需三档寻址，zod 校验更简单（§11.2）                                                                              |
+| D-004 | 存储键精简（4 → 7 个）                                    | 原版约 30 个 `immersiveTranslate*` 键        | `chrome.storage` 保留 7 个（配置/凭据/段落缓存/诊断/自定义提供商/AI 通用设置/测速状态）+ `configHistory`；另有 4 个 `localStorage` 键 | 其余属排除项功能；逐键见 §11.4                                                                                           |
+| D-005 | 站点规则以 JSON 打包                                      | 原版打包进 JS 字符串                         | 独立 JSON 数据文件                                                                                                                    | 500KB+ bundle 不可接受                                                                                                   |
+| D-006 | ~~不含 `declarativeNetRequest`~~ **已于 2026-12-03 撤销** | 原版用 `request_modifier_rule.json` 改写请求 | **申请** `declarativeNetRequest`，动态生成移除 `Origin`/`Referer` 规则                                                                | 扩展内 `fetch()` 带 `Origin: chrome-extension://…` 被网关 WAF 判 403（用户 2026-12-01 实测，见 §6.1 与 ALIGNMENT D-006） |
+| D-007 | 不含 `offscreen`                                          | 原版申请 `offscreen`                         | 不申请                                                                                                                                | 本项目译文渲染在 content 侧完成                                                                                          |
+| D-008 | 不含引擎直选快捷键                                        | 原版 10 条                                   | 不保留                                                                                                                                | 引擎可配置，静态 commands 无法覆盖（§13.2）                                                                              |
 
 ### 14.2 原插件 BUG 修复登记
 
-**当前状态**：无。复刻期发现可复现 BUG 时在此登记，格式：
+**当前状态**：_*已登记 298 条 F-* 项_*，全部在 `docs/process/ALIGNMENT-ORIGINAL.md`（按编号 `## F-nnn` 一节）；
+本节仅保留登记格式模板（B-001 仅为示例）。复刻期发现可复现 BUG 时按此格式写入 ALIGNMENT。格式示例：
 
 ```md
 ### B-001 <一句话标题>
@@ -4284,7 +4375,7 @@ composing / 可编辑（含 Shadow DOM）/ 修饰键规范化 / 100ms 防抖`；
 | 6    | 消息协议 + popup                    | §11           | 单元测试 + E2E                             |
 | 7    | options 页 + AI 引擎配置界面        | §7 / §10      | E2E（options 页）                          |
 | 8    | 降级链 + 缓存                       | §4.6          | 单元测试：降级逻辑                         |
-| 9    | 对比测试脚本 + COMPARISON.md        | §8            | 4 个网址跑通，阈值达标                     |
+| 9    | 对比测试脚本 + 对比测试规范（§8.6） | §8            | 4 个网址跑通，阈值达标                     |
 | 10   | Edge + Chrome 双浏览器最终验证      | §8 / §9       | SPEC §8 DoD 全绿                           |
 
 ---
@@ -4298,7 +4389,7 @@ composing / 可编辑（含 Shadow DOM）/ 修饰键规范化 / 100ms 防抖`；
 原插件的 `locales.json`（4.18 MB、22 语言）是第三方素材，按 SPEC §A.1 / §A.5
 **不搬运**；本项目自有的 **713 个文案键**（中 / 英两套 = 1426 条文案）集中在
 `tools/i18n-source.json`。其中 **471 键已与原版 key 精确对上**
-（`docs/process/i18n-key-mapping.json`），其余为我方自有文案。`scripts/sync-locales.mjs --write` 派生 22 份
+（`data/i18n-key-mapping.json`），其余为我方自有文案。`scripts/sync-locales.mjs --write` 派生 22 份
 `public/_locales/<locale>/messages.json`：
 
 - `zh_CN` / `zh_TW` / `zh_HK` → 中文（共用同一套中文源）；其余 19 个非中文 locale → 英文
@@ -4940,24 +5031,25 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
 > 行号证据均属当时取证轮次，仍以 `ALIGNMENT-ORIGINAL.md` 的 F-/D- 登记与本节结论为准。
 > 各小节只保留「定案 / 取舍 / 量证 / 验收结论」，实施流水见归档原文与 `CHANGELOG.md`。
 
-| 小节  | 主题                    | 归档原文                                  | 对应 ALIGNMENT |
-| ----- | ----------------------- | ----------------------------------------- | -------------- |
-| 17.1  | 配置缺口总方案          | `archive/F-043-CONFIG-GAP-MASTER-PLAN.md` | F-043          |
-| 17.2  | 侧栏阈值豁免            | `archive/ASIDE-THRESHOLD-REPLICA-PLAN.md` | F-047          |
-| 17.3  | 注入 CSS 与全局属性     | `archive/CSS-GLOBAL-ATTR-REPLICA-PLAN.md` | F-048          |
-| 17.4  | 落点接线与形态输入      | `archive/PLACEMENT-GC-REPLICA-PLAN.md`    | F-049 / F-050  |
-| 17.5  | 按行分片                | `archive/LINE-SPLIT-REPLICA-PLAN.md`      | F-052          |
-| 17.6  | 动态重扫队列            | `archive/DYNAMIC-QUEUE-REPLICA-PLAN.md`   | F-041 / F-091  |
-| 17.7  | More 抽屉 4 开关        | `archive/MORE-DRAWER-REPLICA-PLAN.md`     | F-055          |
-| 17.8  | 第二优先级（划词/悬停） | `archive/SECOND-PRIORITY-REPLICA-PLAN.md` | F-090 / F-097  |
-| 17.9  | toast 与错误提示        | `archive/TOAST-PLAN.md`                   | F-196 / F-197  |
-| 17.10 | 渲染提交延迟            | `archive/RENDER-COMMIT-PLAN.md`           | 定案「不实现」 |
-| 17.11 | 12 页逐段对比           | `archive/TWELVE-PAGE-DIFF.md`             | F-185 / F-190  |
-| 17.12 | UI 覆盖差距清单         | `archive/UI-COVERAGE-GAP.md`              | F-111 等       |
-| 17.13 | Options UI 精修         | `archive/OPTIONS-UI-REFINE-PLAN.md`       | 2026-11-17     |
-| 17.14 | Popup UI 精修           | `archive/POPUP-UI-REFINE-PLAN.md`         | 2026-11-17     |
-| 17.15 | UI 复刻 v3 定案         | `archive/UI-REPLICA-PLAN.md`              | §16.4 / §16.7  |
-| 17.16 | 旧基线对齐计划          | `archive/LEGACY-ALIGNMENT-PLAN.md`        | F-084~F-088    |
+| 小节  | 主题                     | 归档原文                                  | 对应 ALIGNMENT |
+| ----- | ------------------------ | ----------------------------------------- | -------------- |
+| 17.1  | 配置缺口总方案           | `archive/F-043-CONFIG-GAP-MASTER-PLAN.md` | F-043          |
+| 17.2  | 侧栏阈值豁免             | `archive/ASIDE-THRESHOLD-REPLICA-PLAN.md` | F-047          |
+| 17.3  | 注入 CSS 与全局属性      | `archive/CSS-GLOBAL-ATTR-REPLICA-PLAN.md` | F-048          |
+| 17.4  | 落点接线与形态输入       | `archive/PLACEMENT-GC-REPLICA-PLAN.md`    | F-049 / F-050  |
+| 17.5  | 按行分片                 | `archive/LINE-SPLIT-REPLICA-PLAN.md`      | F-052          |
+| 17.6  | 动态重扫队列             | `archive/DYNAMIC-QUEUE-REPLICA-PLAN.md`   | F-041 / F-091  |
+| 17.7  | More 抽屉 4 开关         | `archive/MORE-DRAWER-REPLICA-PLAN.md`     | F-055          |
+| 17.8  | 第二优先级（划词/悬停）  | `archive/SECOND-PRIORITY-REPLICA-PLAN.md` | F-090 / F-097  |
+| 17.9  | toast 与错误提示         | `archive/TOAST-PLAN.md`                   | F-196 / F-197  |
+| 17.10 | 渲染提交延迟             | `archive/RENDER-COMMIT-PLAN.md`           | 定案「不实现」 |
+| 17.11 | 12 页逐段对比            | `archive/TWELVE-PAGE-DIFF.md`             | F-185 / F-190  |
+| 17.12 | UI 覆盖差距清单          | `archive/UI-COVERAGE-GAP.md`              | F-111 等       |
+| 17.13 | Options UI 精修          | `archive/OPTIONS-UI-REFINE-PLAN.md`       | 2026-11-17     |
+| 17.14 | Popup UI 精修            | `archive/POPUP-UI-REFINE-PLAN.md`         | 2026-11-17     |
+| 17.15 | UI 复刻 v3 定案          | `archive/UI-REPLICA-PLAN.md`              | §16.4 / §16.7  |
+| 17.16 | 旧基线对齐计划           | `archive/LEGACY-ALIGNMENT-PLAN.md`        | F-084~F-088    |
+| 17.17 | 代码保真度门禁与字段对账 | `archive/CODE-PARITY.md` §7/§8            | F-043 / F-195  |
 
 ### 17.1 配置缺口总方案（F-043 · 2026-11-16 · 批 1～6 全落地）
 
@@ -5195,3 +5287,37 @@ popup 主按钮双态「翻译 (⌥+⇧+A)」/「显示原文 (⌥+⇧+A)」+ �
 摘要：`sameLangCheck` true→false、`google.retry` 1→2、`defaultTranslationServicesOrder` 22→23、
 `settingsPageVariant=legacy`、`paragraphGroupingRules`、modern 布局（F-088 复刻外壳、删除 legacy）、
 popup 简洁模式、快捷键 ⌥+A vs 我方 ⌥+⇧+A（有意差异）。实现记录 ALIGNMENT F-084~F-088。
+
+### 17.17 代码保真度门禁与站点规则字段对账（原 CODE-PARITY §7/§8）
+
+> 原 `docs/process/archive/CODE-PARITY.md` 的规范部分（2026-12-25 规整并入）；原文整体归档在
+> `docs/process/archive/CODE-PARITY.md`。其 §1/§3/§4/§6/§9 是 2026-11-07～11-09 的走读流水与
+> 已关闭待办，仅作追溯；现行判定以本节与 `ALIGNMENT-ORIGINAL.md`、`process/HANDOFF.md` 为准。
+
+**保真度门禁**：`npm run verify:parity`（`scripts/verify-code-parity.mjs`）产出
+`docs/process/reports/PARITY-WIRING-REPORT.md`，检测四类「有没有真参考原版」的证据：
+
+| 段  | 检测内容                                           | 现行口径（v1.36.5）                                                                                           |
+| --- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| A   | 原版 bundle 明确读取、本项目源码完全没出现的字段名 | 候选 **17**，逐条定性见 `data/parity/PARITY-A-TRIAGE.md`（全部属 §3.2 排除 / 隐私埋点 / 请求参数 / 缺子系统） |
+| B   | schema 声明但源码零消费的字段                      | 声明 **177**，零消费 **23**，真缺口 **0**；逐条判定见 `data/parity/PARITY-B-TRIAGE.md`                        |
+| C   | 导出函数定义了但生产零调用                         | 生产零调用 **0**（29 个仅测试引用，不算死代码）                                                               |
+| D   | `CONSUMED_RULE_FIELDS` 站点规则可覆盖字段白名单    | **61** 个                                                                                                     |
+
+门禁测试 `tests/tools/verify-code-parity.test.ts` 把口径钉死：A/B 段必须各有一份逐条定性
+（`data/parity/PARITY-A-TRIAGE.md` / `PARITY-B-TRIAGE.md`，新增候选或字段必须同步定性）；
+B 段表格必须给出判定列且判定值有实质理由；原版读取必须带配置前缀；取证目录缺失时抛错
+不静默降级；同版本基线（v1.36.5）。**不得**在 `src/` 注释里写原版函数/字段名（会让 A 类产生虚假改善）。
+
+**站点规则字段覆盖对账**（`CONSUMED_RULE_FIELDS`，v1.36.5 基线 814 条规则）：
+
+- 站点规则可覆盖字段由白名单 `CONSUMED_RULE_FIELDS` 决定，未入白名单的键在 `mergeRule` 会被
+  静默丢弃 ⇒ 7 个「schema 有、代码已消费、规则会覆盖」字段（`atomicBlockSelectors` /
+  `additionalStayOriginalSelectors` / `initialSelectorGlobalAttributes` / `additionalInlineSelectors` /
+  `targetWrapperTag` / `translationClasses` / `mutationChangeDelay`）补入白名单，
+  另有 `mutationExcludeSelectors`（最高频字段）与 `mutationExcludeContainsSelectors` 实现消费后纳入；
+- `.remove` 指令与 D-238 的 `.replace.[版本]` 指令已支持（`parseMergeDirective` / `mergeRule`）；
+- 其余未消费键分三类：SPEC §3.2 排除子系统（`subtitleRule`/`imageRule`/`aiWriting` 等，不实现）、
+  出厂死配置（v1.36.5 零引用，仅配置保真）、按「无证据不硬改」保留登记（默认配置下不生效或窄影响）；
+- 当前按规则字段对账由 `npm run verify:config`（对齐路径）校验，`buildContainerSelectors` /
+  `skipBuildContainerSelectors` 保留等价豁免（本项目 `allBlockTags` 已含 `TD`）。

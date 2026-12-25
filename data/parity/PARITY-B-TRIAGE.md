@@ -10,6 +10,7 @@
 ## 判定方法
 
 对每个字段：
+
 1. 在 `recovery-*-unpack/wakaru-unpack/content_main/`（380 个 js，8.09 MB）
    里用 `rule.<f>` / `config.<f>` 前缀定位**读取点**，打印上下文；
 2. 追到**最终消费点**（它改变了什么可观察行为）；
@@ -92,10 +93,10 @@
 
 - **两条不同的线，不要混**：
 
-  | 机制 | 原版 | 本项目 |
-  |---|---|---|
-  | 译文**显示**延迟（进视口才显示） | `W9()` + IntersectionObserver | ✅ `deferred-render.ts` |
-  | 译文**提交**延迟（每帧 12ms 分批） | `shouldDeferTranslationCommit` + `commitMode` | ❌ 无提交队列 |
+  | 机制                               | 原版                                          | 本项目                  |
+  | ---------------------------------- | --------------------------------------------- | ----------------------- |
+  | 译文**显示**延迟（进视口才显示）   | `W9()` + IntersectionObserver                 | ✅ `deferred-render.ts` |
+  | 译文**提交**延迟（每帧 12ms 分批） | `shouldDeferTranslationCommit` + `commitMode` | ❌ 无提交队列           |
 
 - **判定**：**架构差异，不是缺陷**。本项目译文是同步插入（无队列），
   所以「分批提交」这个优化没有落点。长文性能靠 `deferred-render` 的视口机制兜底。
@@ -110,23 +111,23 @@
 
 ## 汇总
 
-| 字段 | 判定 | 处理 |
-|---|---|---|
-| `toastErrorMinTimes` | **已实现** | 错误频控 E2E 6/6 |
-| `longHtmlTextLength` | **架构差异**（无提交队列 ⇒ 无落点） | 登记 D-* |
-| `waitForSelectorsTimeout` | **已实现**（D-177） | 关闭 |
-| `aiTranslatedCheck` | 不可复刻（渠道） | 关闭 |
-| `runtimePressureToast` | 零行为（出厂关闭） | 关闭 |
-| `enableServerDetectLanguage` | 依赖后端 | 关闭 |
-| `settingsPageVariant` | 只有 modern 版（v1.36.5 出厂 modern，已对齐） | 关闭 |
+| 字段                         | 判定                                          | 处理             |
+| ---------------------------- | --------------------------------------------- | ---------------- |
+| `toastErrorMinTimes`         | **已实现**                                    | 错误频控 E2E 6/6 |
+| `longHtmlTextLength`         | **架构差异**（无提交队列 ⇒ 无落点）           | 登记 D-*         |
+| `waitForSelectorsTimeout`    | **已实现**（D-177）                           | 关闭             |
+| `aiTranslatedCheck`          | 不可复刻（渠道）                              | 关闭             |
+| `runtimePressureToast`       | 零行为（出厂关闭）                            | 关闭             |
+| `enableServerDetectLanguage` | 依赖后端                                      | 关闭             |
+| `settingsPageVariant`        | 只有 modern 版（v1.36.5 出厂 modern，已对齐） | 关闭             |
 
 ## 补充：v1.36.5 零消费字段的三项裁决
 
-| 字段 | 判定 | 依据 |
-|---|---|---|
-| `isEnableGuideTips` | **已裁决移除** | 仅视频字幕引导使用；用户 2026-12-18 要求删除开关，字幕子系统排除 |
-| `telemetry` | **已裁决不采集** | 本项目无遥测/远端上报，开关已按用户要求删除；schema 字段仅配置保真 |
-| `termsDomainWithSelf` | **无对应子系统** | 文章术语域名级过滤未实现，无对应消费路径；schema 仅配置保真 |
+| 字段                  | 判定             | 依据                                                               |
+| --------------------- | ---------------- | ------------------------------------------------------------------ |
+| `isEnableGuideTips`   | **已裁决移除**   | 仅视频字幕引导使用；用户 2026-12-18 要求删除开关，字幕子系统排除   |
+| `telemetry`           | **已裁决不采集** | 本项目无遥测/远端上报，开关已按用户要求删除；schema 字段仅配置保真 |
+| `termsDomainWithSelf` | **无对应子系统** | 文章术语域名级过滤未实现，无对应消费路径；schema 仅配置保真        |
 
 ## 最终汇总（v1.36.5 基线）
 

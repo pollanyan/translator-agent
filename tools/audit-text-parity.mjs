@@ -4,7 +4,7 @@
  *
  * ## 为什么要这个
  *
- * 「文案与原版一致」此前只靠 `docs/process/i18n-key-mapping.json`（按中文精确匹配
+ * 「文案与原版一致」此前只靠 `data/i18n-key-mapping.json`（按中文精确匹配
  * 反查生成）+ 人工核对。一旦有人改了某条中文文案，映射表会**静默失配**
  * （该键变成「未映射」），而**没有任何门禁会报错** —— 因为失配本身就是
  * 映射表的正常状态（69% 覆盖率）。
@@ -40,7 +40,7 @@ const useLive = process.argv.includes('--source=live')
 const ORIGINAL_ZH = useLive
   ? join(root, 'recovery-v1.36.5-unpack', 'original-1365', 'locales', 'zh-CN.json')
   : join(root, '.cache', 'align', 'original-zh-cn.json')
-const MAPPING = join(root, 'docs', 'process', 'i18n-key-mapping.json')
+const MAPPING = join(root, 'data', 'i18n-key-mapping.json')
 
 function tryRead(path) {
   try {

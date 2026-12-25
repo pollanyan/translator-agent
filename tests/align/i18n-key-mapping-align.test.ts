@@ -21,7 +21,7 @@ import { describe, it } from 'node:test'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const origPath = join(root, '.cache', 'align', 'original-zh-cn.json')
-const mappingPath = join(root, 'docs', 'process', 'i18n-key-mapping.json')
+const mappingPath = join(root, 'data', 'i18n-key-mapping.json')
 const available = existsSync(origPath) && existsSync(mappingPath)
 
 describe('i18n key 映射表（原版对齐路径）', () => {

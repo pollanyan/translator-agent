@@ -6,7 +6,7 @@
 >
 > 由 `npm run test:comparison -- --browser=<edge|chrome> --report` 生成。
 > **每个浏览器只保留最后一次运行的矩阵**（重写而非追加）。
-> 完整口径见 `docs/process/COMPARISON.md`。
+> 完整口径见 `docs/process/archive/COMPARISON.md`。
 
 > ⚠️ **原版译文覆盖度会波动，多译 / 漏译指标需结合多次重采判断**
 > （F-030，2026-11-07 更正）：同一 P4 页面、同一个干净探针，跨时段可采到

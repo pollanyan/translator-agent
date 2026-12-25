@@ -77,7 +77,7 @@ interface Collected {
 let browser: Browser | undefined
 let server: Awaited<ReturnType<typeof startFixtureServer>> | undefined
 
-/** 采集译文 DOM 的注入脚本（与 docs/process/COMPARISON.md §3.3 同一份逻辑）。 */
+/** 采集译文 DOM 的注入脚本（与 docs/delivery/DESIGN.md §8.6 采集合约 §3.3 同一份逻辑）。 */
 const COLLECT_SCRIPT = `(() => {
   const SEL_WRAPPER = '.immersive-translate-target-wrapper'
   const SEL_INNER = '.immersive-translate-target-inner'

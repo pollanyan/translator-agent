@@ -1449,7 +1449,7 @@ popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4*
   ⇒ **仅译文模式的「措辞」指标被 D-018 主导**，不是引擎选词问题。
 - **⚠️ 2026-11-01/02 Chrome 侧复核**（两侧同轮）：**原证据（Edge 侧）失效** ——
   Edge 侧数据已被判定不可信（原版在仅译文模式下引擎切换没生效，
-  见 `docs/process/COMPARISON.md` §9）。Chrome 侧复核结论：
+  见 docs/delivery/DESIGN.md §8.6。Chrome 侧复核结论：
   - **原版与我们的 in-place 行为一致**（Chrome 实测原版 DOM）：
     in-place 成功后给**公共祖先**加 `immersive-translate-target-inner` +
     `data-imt-translation-only="1"`（原版证据：`recovery-v1.34.4-unpack/deobfuscated/content_main/T.js:4286`
@@ -2452,8 +2452,8 @@ popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4*
 | M-011 | 补齐 `excludeSelectorsRegexes` + `initialSelectorGlobalAttributes`（原版 `DQe/Cce/M9/OGe` 契约） | **配置保真度缺口**（`main` 口径行为对齐） | ✅ 完成（18 条单测；`verify:config` 801 条保持全绿） |
 | M-012 | 修 `run.ts` 子集采集覆盖整份报告的 bug | 取证工具 | ✅ 完成 |
 | M-013 | 页面 DOM 不对称自动诊断（报告新增「页面差异」取证列） | 判据前提可观测化，**不参与判定** | ✅ 完成（8 条单测；32 组全景数据见下） |
-| M-014 | 重建 **v1.34.4** 源码副本 + 逐函数对照表（方法转向：先走读代码） | 基础设施 / 文档 | ✅ 完成：6929 函数副本 + `docs/process/CODE-PARITY.md` |
-| M-015 | 按原版代码修 `hce()` 与 `Tce()` 两个段落扫描缺陷 | **实现层根因修复** | ✅ 完成（14 单测 + 双侧抓包闭环），见 `docs/process/CODE-PARITY.md` §3/§4 |
+| M-014 | 重建 **v1.34.4** 源码副本 + 逐函数对照表（方法转向：先走读代码） | 基础设施 / 文档 | ✅ 完成：6929 函数副本 + `docs/process/archive/CODE-PARITY.md` |
+| M-015 | 按原版代码修 `hce()` 与 `Tce()` 两个段落扫描缺陷 | **实现层根因修复** | ✅ 完成（14 单测 + 双侧抓包闭环），见 `docs/process/archive/CODE-PARITY.md` §3/§4 |
 | M-016 | 801 条站点规则字段全量对账 + 补 `CONSUMED_RULE_FIELDS` 白名单 | 配置保真度 | ✅ 完成（7 字段 / 39 处覆盖 + 3 单测） |
 | M-017 | 动态重扫接入 `mutationExcludeSelectors` / `excludeSelectors` 过滤（原版 @2374143） | **多译根因之一** | ✅ 完成（10 单测；126 处规则覆盖生效），见 `mutation-filter.ts` |
 
@@ -2791,7 +2791,7 @@ popup / options / 右键菜单。以下 6 项**不是逐字复刻原版 v1.34.4*
 - **承接**：用户指出「不要只依赖采集对比，先走读两边代码」。核查发现
   `recovery-v1.34.4-unpack/deobfuscated/` 是 v1.33.3 副本、`wakaru-unpack/` 缺失、
   语义笔记过时 ⇒ 重建 1.34.4 函数副本（6929 个）并产出
-  `docs/process/CODE-PARITY.md` 逐函数对照表。方法与全部差异清单以该文档为准。
+  `docs/process/archive/CODE-PARITY.md` 逐函数对照表。方法与全部差异清单以该文档为准。
 - **已修（有原版函数体 + 抓包闭环）**：
   - `hce()` @2233109 的 `!r`（pre 语境）与 `!fce(n)`（纯标点）例外；
   - `Tce()` @2234257 + `v()` @2245437：被排除的块级嵌套元素要先结束当前段落。
@@ -13521,7 +13521,7 @@ if (It() && e.config.aiTranslatedCheck && !Fye) { fz(true); Je('showToast', { ty
 
 F-178 把 A 段候选从 77 降到 26，但**没有逐条解释这 26 个是什么**。
 只报数字不解释 = 下一个人还得从头查。本轮补齐
-`docs/process/PARITY-A-TRIAGE.md`，并对账：
+`data/parity/PARITY-A-TRIAGE.md`，并对账：
 
 | 分类 | 数量 |
 |---|---|
@@ -13558,7 +13558,7 @@ F-178 把 A 段候选从 77 降到 26，但**没有逐条解释这 26 个是什�
 
 F-180 定了 A 段的 26 个，但 B 段的 7 个只给了一句话理由。本轮按同一方法
 （定位读取点 → 追最终消费点 → 判定）逐条查完，写入
-`docs/process/PARITY-B-TRIAGE.md`。
+`data/parity/PARITY-B-TRIAGE.md`。
 
 ### 结论：真正待做的只有 1 个
 
@@ -18975,7 +18975,7 @@ menuOpenOptions            設定ページを開く
 3. 或用原版 locale 的**同名 key** 取译文 —— 但需先建立 key 映射表
    （我方 `ui_xxx` ↔ 原版 `settingsV2.xxx`），~~这项工作尚未做~~ →
    **现状（v0.0.306 起）：已由 F-281 完成**，产物在
-   `docs/process/i18n-key-mapping.json`（404 条映射，覆盖率 69%），
+   `data/i18n-key-mapping.json`（404 条映射，覆盖率 69%），
    生成器 `tools/map-i18n-keys.mjs`。
    ⚠️ **2026-12-11 更正**：原文写「`--check` 已进 `check` 门禁」—— **不准确**。
    `package.json` 里**没有** `map-i18n-keys` 这个 script，门禁里也**没有任何一步
@@ -21149,7 +21149,7 @@ HANDOFF 顶部写的是 `版本 **0.0.304**`（不带「当前」字样，因为
 **口径：按中文文案精确匹配**（不是按 key 名猜 —— 我方 key 是 `ui_` + sha1(中文)，
 与原版命名无关）。
 
-产物：`docs/process/i18n-key-mapping.json`
+产物：`data/i18n-key-mapping.json`
 
 ```json
 {
@@ -22452,7 +22452,7 @@ assert.match(block, /send_failed/)
 
 ### 为什么要加
 
-「文案与原版一致」此前只靠 `docs/process/i18n-key-mapping.json`（按中文精确匹配
+「文案与原版一致」此前只靠 `data/i18n-key-mapping.json`（按中文精确匹配
 反查生成）+ 人工核对。**一旦有人改了某条中文文案**，映射表会静默失配
 （该键变成「未映射」），而**没有任何门禁会报错** —— 因为失配本身就是映射表的
 正常状态（覆盖率 69%）。
@@ -32783,7 +32783,7 @@ UI 与相关逻辑，列出并整改所有同类问题。
 
 - `verify:code-parity` 切到 v1.36.5 `content_main.js`：A 段 22 候选（新增 `mixedMode`、
   `enablePageTranslationWarmup`、`accurateConfigs`、`aiBatchPolicy`、`siteParagraphCacheFallback`、
-  `autoAdaptDash`、`subscriptionRenewal` 等），重写 `docs/process/PARITY-A-TRIAGE.md`
+  `autoAdaptDash`、`subscriptionRenewal` 等），重写 `data/parity/PARITY-A-TRIAGE.md`
   逐条定性（排除 13 / 隐私埋点 2 / 请求运营 2 / 子系统或新特性差异 5）。
 - B 段 23 个「本项目零消费」字段全部有判定；`isEnableGuideTips`（已裁决移除）、
   `telemetry`（已裁决不采集）、`termsDomainWithSelf`（无对应子系统）写入

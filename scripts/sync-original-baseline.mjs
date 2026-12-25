@@ -140,7 +140,7 @@ const configWithoutRules = { ...config }
 delete configWithoutRules.rules
 
 const languages = buildLanguageData()
-const mapping = readJson(join(root, 'docs', 'process', 'i18n-key-mapping.json'))
+const mapping = readJson(join(root, 'data', 'i18n-key-mapping.json'))
 const zhCN = readJson(localePath)
 const mappedText = {}
 for (const key of Object.values(mapping.mapping ?? {})) {

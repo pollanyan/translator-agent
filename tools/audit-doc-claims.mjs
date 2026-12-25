@@ -29,10 +29,8 @@ const DOC_FILES = [
   'docs/delivery/SPEC.md',
   'docs/delivery/DESIGN.md',
   'docs/process/HANDOFF.md',
-  'docs/process/COMPARISON.md',
   'docs/INDEX.md',
   'docs/process/BASELINE-HISTORY.md',
-  'docs/process/CODE-PARITY.md',
 ]
 const CODE_DIRS = ['src', 'tests', 'tools', 'scripts']
 
@@ -85,6 +83,19 @@ const declaredInSource = new Set()
 for (const m of docProse.matchAll(/^.*`src\/[^`]+\.ts`.*$/gm)) {
   for (const v of m[0].matchAll(/\b([A-Z][A-Z0-9_]{3,})\s*=/g)) declaredInSource.add(v[1])
 }
+/**
+ * GitHub Actions 工作流里的 `vars.X` / `secrets.X` / `inputs.X` 也是「代码读取的环境变量」：
+ * 它们由 `.github/workflows/*.yml` 传入 `env:`，文档里的 `X=true` 是对 Variables 的说明，
+ * 不是「文档提到但代码从不读取」。2026-12-25（CONTRIBUTING 并入发布规范时）新增此扫描。
+ */
+const workflowDir = join(root, '.github', 'workflows')
+if (existsSync(workflowDir)) {
+  for (const f of readdirSync(workflowDir).filter((n) => /\.ya?ml$/.test(n))) {
+    const wf = read(`.github/workflows/${f}`)
+    for (const v of wf.matchAll(/\b(?:vars|secrets|inputs)\.([A-Z][A-Z0-9_]*)/g))
+      declaredInSource.add(v[1])
+  }
+}
 
 /**
  * 显式豁免：这些路径**确实不存在**，且文档里出现它们是正常的历史记录。
@@ -107,6 +118,10 @@ const KNOWN_RETIRED = new Map([
   ],
   ['src/ui/options/url-list-editor.ts', '同上，行内输入框 + chip 列表已内联回 options/index.ts'],
   ['DEFAULT_BATCH_LIMITS', '产品常量（不是环境变量）：CODE-PARITY.md 用它对照分批限额'],
+  [
+    'docs/process/RELEASE.md',
+    '2026-12-25 并入 CONTRIBUTING.md「远程仓库、CI、Hooks 与商店发布」并删除',
+  ],
 ])
 
 const docEnv = new Set(
@@ -135,15 +150,20 @@ const missingScripts = [...docScripts].filter((s) => !scripts.has(s)).sort()
 const docPaths = new Set(
   [
     ...docText.matchAll(
-      /\b(?:docs|src|tests|tools|scripts|public|recovery-v1\.35\.4-unpack)\/[A-Za-z0-9_./-]+\.[a-z]{2,5}\b/g,
+      /\b(?:docs|src|tests|tools|scripts|public|data|recovery-v1\.35\.4-unpack)\/[A-Za-z0-9_./-]+\.[a-z]{2,5}\b/g,
     ),
   ].map((m) => m[0]),
 )
 /** 旧路径 → 新位置（仓库 2026-11 做过 docs 分类重组）。 */
 const MOVED_TO = {
   'docs/ALIGNMENT-ORIGINAL.md': 'docs/process/ALIGNMENT-ORIGINAL.md',
-  'docs/CODE-PARITY.md': 'docs/process/CODE-PARITY.md',
-  'docs/COMPARISON.md': 'docs/process/COMPARISON.md',
+  'docs/CODE-PARITY.md': 'docs/process/archive/CODE-PARITY.md',
+  'docs/COMPARISON.md': 'docs/process/archive/COMPARISON.md',
+  'docs/process/CODE-PARITY.md': 'docs/process/archive/CODE-PARITY.md',
+  'docs/process/COMPARISON.md': 'docs/process/archive/COMPARISON.md',
+  'docs/process/i18n-key-mapping.json': 'data/i18n-key-mapping.json',
+  'docs/process/PARITY-A-TRIAGE.md': 'data/parity/PARITY-A-TRIAGE.md',
+  'docs/process/PARITY-B-TRIAGE.md': 'data/parity/PARITY-B-TRIAGE.md',
   'docs/DESIGN.md': 'docs/delivery/DESIGN.md',
   'docs/HANDOFF.md': 'docs/process/HANDOFF.md',
   'docs/SPEC.md': 'docs/delivery/SPEC.md',

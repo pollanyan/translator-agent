@@ -43,7 +43,7 @@ const BROWSER_ARGS = [
   ...(process.env.NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
 ]
 
-/** 采集译文 DOM（与 docs/process/COMPARISON.md §3.3 同一份逻辑）。 */
+/** 采集译文 DOM（与 docs/delivery/DESIGN.md §8.6 采集合约 §3.3 同一份逻辑）。 */
 const COLLECT_SCRIPT = `(() => {
   // 原版译文 DOM 是四层（DESIGN §12.1、renderer.ts 的 buildTargetWrapper）：
   //   外层落点 wrapper（Rt：immersive-translate-target-wrapper）

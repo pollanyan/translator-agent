@@ -84,7 +84,7 @@ test('A 段候选必须有一份逐条定性文档（不许只报数字不解释
     join(root, 'docs', 'process', 'reports', 'PARITY-WIRING-REPORT.md'),
     'utf8',
   )
-  const triage = await readFile(join(root, 'docs', 'process', 'PARITY-A-TRIAGE.md'), 'utf8')
+  const triage = await readFile(join(root, 'data', 'parity', 'PARITY-A-TRIAGE.md'), 'utf8')
 
   // 报告里 A 段列出的每个字段，都必须出现在定性文档中
   const aSection = report.slice(report.indexOf('## A.'), report.indexOf('## B.'))
@@ -99,7 +99,7 @@ test('B 段「原版读取=是」的字段必须有逐条定性', async () => {
     join(root, 'docs', 'process', 'reports', 'PARITY-WIRING-REPORT.md'),
     'utf8',
   )
-  const triage = await readFile(join(root, 'docs', 'process', 'PARITY-B-TRIAGE.md'), 'utf8')
+  const triage = await readFile(join(root, 'data', 'parity', 'PARITY-B-TRIAGE.md'), 'utf8')
   const bSection = report.slice(report.indexOf('## B.'), report.indexOf('## C.'))
   // 只取标为「原版读取=**是**」的行（新表头：| 字段 | 原版读取 | 判定 |）
   const fields = [

@@ -2,7 +2,7 @@
 /**
  * 对比测试的执行入口。
  *
- * 用法（docs/process/COMPARISON.md §8）：
+ * 用法（docs/delivery/DESIGN.md §8.6）：
  *   node tests/comparison/run.ts --browser=edge --page=P2 --combo=C3
  *   node tests/comparison/run.ts --browser=edge
  *   node tests/comparison/run.ts --report
@@ -44,7 +44,7 @@ let reportPath = join(root, 'docs', 'process', 'reports', 'COMPARISON-REPORT.md'
 let snapshotMode = false
 
 /**
- * 测试矩阵（docs/process/COMPARISON.md §2）。
+ * 测试矩阵（docs/delivery/DESIGN.md §8.6）。
  *
  * **页面必须稳定**：指标只在「两侧采集之间 DOM 不变」时才有意义。
  * 旧矩阵的 P1（code.claude.com：cookie 弹窗 + 动态导航）、P3（GitHub：
@@ -659,7 +659,9 @@ async function writeReport(rows: ReportRow[], browser: string): Promise<void> {
   }
   lines.push('> 由 `npm run test:comparison -- --browser=<edge|chrome> --report` 生成。')
   lines.push('> **每个浏览器只保留最后一次运行的矩阵**（重写而非追加）。')
-  lines.push('> 完整口径见 `docs/process/COMPARISON.md`。')
+  lines.push(
+    '> 完整口径见 `docs/delivery/DESIGN.md` §8.6（原文 `docs/process/archive/COMPARISON.md`）。',
+  )
   lines.push('')
   lines.push('> ⚠️ **原版译文覆盖度会波动，多译 / 漏译指标需结合多次重采判断**')
   lines.push('> （F-030，2026-11-07 更正）：同一 P4 页面、同一个干净探针，跨时段可采到')

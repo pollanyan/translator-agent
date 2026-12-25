@@ -126,7 +126,7 @@ export const CONSUMED_RULE_FIELDS: ReadonlySet<string> = new Set([
   // —— 第二十轮：全量字段对账补入 ——
   // 这些字段「schema 有、代码确已消费、v1.35.4 的 808 条站点规则也会覆盖」，
   // 却因不在白名单里被 mergeRule 静默丢弃 ⇒ 站点规则在这些站点上失效。
-  // 证据：docs/process/CODE-PARITY.md §7（字段覆盖对账）。v1.35.4 实测合计 31 处
+  // 证据：docs/delivery/DESIGN.md §17.17（字段覆盖对账）。v1.35.4 实测合计 31 处
   // （atomicBlockSelectors 15 / additionalStayOriginalSelectors 5 /
   // initialSelectorGlobalAttributes 5 / additionalInlineSelectors 4 /
   // targetWrapperTag 2 / translationClasses 1 / mutationChangeDelay 1）；

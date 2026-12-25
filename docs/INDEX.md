@@ -1,16 +1,20 @@
 # 文档索引 · docs/
 
-> **本文件是文档分类索引**（2026-11-11 整理，2026-12-24 规整重写），不是项目入口。
+> **本文件是文档分类索引**（2026-11-11 整理，2026-12-24 首次规整，2026-12-25 二次规整），不是项目入口。
 > 根目录 [`README.md`](../README.md) 才是项目主页（安装 / 使用 / 开发 / 许可）；
 > 这里只负责交付件与过程性文档的分类、达标口径、生成命令与旧路径映射。
 >
-> 项目文档按「交付件 / 过程性」严格分目录，**缺一不可**：
+> 项目文档按「交付件 / 机器契约数据 / 过程性」严格分层：
 >
 > - `delivery/` = **交付件**（唯一判定依据），只放 `SPEC.md` 与 `DESIGN.md` 两份；
-> - `process/` = 过程性文档：活跃账本 + `process/archive/`（历史方案存档）+ `process/reports/`（脚本生成）；
-> - 原 `docs/process/` 下 16 份已完成/已定案的一次性复刻方案（PLAN / TRIAGE / DIFF / GAP）的
->   定案与取舍已整合进 `docs/delivery/DESIGN.md` **§17 整改定案附录**，原文整体归档到
->   `docs/process/archive/`；`docs/delivery/UI-REPLICA-PLAN.md`（旧基线前的 UI 存档）同样移入归档。
+> - `data/` = **机器契约数据**（不是"过程文档"）：`data/site-rules.json`（运行时规则）、
+>   `data/i18n-key-mapping.json`（对齐脚本读取的映射表）、`data/parity/PARITY-A-TRIAGE.md` /
+>   `PARITY-B-TRIAGE.md`（`verify:parity` 门禁测试断言的分诊契约）；
+> - `process/` = 过程性文档：活跃账本（`ALIGNMENT-ORIGINAL.md`、`HANDOFF.md`、`BASELINE-HISTORY.md`）
+>   - `process/archive/`（历史方案/规范原文存档）+ `process/reports/`（脚本生成，含测试输入）；
+> - 原 `docs/process/` 下 16 份已完成一次性方案与 `COMPARISON.md` / `CODE-PARITY.md` 的
+>   定案与规范已整合进 `docs/delivery/DESIGN.md`（§8.6 对比测试规范、§17 整改定案附录），
+>   原文整体归档到 `docs/process/archive/`；`RELEASE.md` 已并入 `CONTRIBUTING.md`。
 >
 > 新会话阅读顺序：`docs/delivery/SPEC.md` → `docs/delivery/DESIGN.md` →
 > `docs/process/HANDOFF.md` → 需要时再查下面的账本与报告。
@@ -22,26 +26,35 @@
 
 ## 1. 交付件（`delivery/`）
 
-| 文件                      | 定位                                               | 备注                                                                                   |
-| ------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `docs/delivery/SPEC.md`   | **要求与验收**：做什么 / 不做什么 / 怎么算完成     | 顶部「三条不可协商的前提」必读；§8 有 DoD 状态表                                       |
-| `docs/delivery/DESIGN.md` | **具体规格**：模块、数据流、协议、参数、算法、阈值 | §8 对比指标口径、§12 DOM 落点；§17 整改定案附录吸收原 16 份方案只存 `process/archive/` |
+| 文件                      | 定位                                               | 备注                                                                                             |
+| ------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `docs/delivery/SPEC.md`   | **要求与验收**：做什么 / 不做什么 / 怎么算完成     | 顶部「三条不可协商的前提」必读；§8 有 DoD 状态表                                                 |
+| `docs/delivery/DESIGN.md` | **具体规格**：模块、数据流、协议、参数、算法、阈值 | §8.6 对比测试规范（采集/夹具/报告/流程）；§12 DOM 落点；§17 整改定案附录（含 §17.17 保真度门禁） |
 
 这两份是**唯一判定依据**，改行为前先查这里，不要用过程文档里的中间结论覆盖。
-`delivery/` 下只应有这两份文件；历史方案（含原 `UI-REPLICA-PLAN.md`）一律放 `process/archive/`。
+`delivery/` 下只应有这两份文件；历史方案与旧规范（含原 `UI-REPLICA-PLAN.md`）一律放 `process/archive/`。
 
-## 2. 过程性 · 活跃账本（`process/`）
+## 2. 机器契约数据（`data/`，不是过程文档）
 
-| 文件                                 | 定位                                                          | 状态                                               |
-| ------------------------------------ | ------------------------------------------------------------- | -------------------------------------------------- |
-| `docs/process/ALIGNMENT-ORIGINAL.md` | 差异账本：有意差异 D-_、原版 BUG 修复 F-_、未对齐项           | 活跃，仍是「差异必须登记」的判据                   |
-| `docs/process/CODE-PARITY.md`        | 原版 ↔ 本项目逐函数对照表、814 条规则字段覆盖、保真度门禁规格 | 活跃；§1「资料现状」是建档当时的快照，已加复核注记 |
-| `docs/process/COMPARISON.md`         | 对比测试**规范**：怎么比、比什么、算过、采集契约、夹具        | 活跃，与 `delivery/DESIGN.md` §8 配套              |
-| `docs/process/HANDOFF.md`            | 交接：现在到哪、怎么验证、还差什么；含环境踩坑表              | 活跃；头部轮次快照见文件内「最新状态指针」         |
-| `docs/process/RELEASE.md`            | 远端、CI、Husky hooks、商店自动发布凭据与发布流程             | 活跃                                               |
-| `docs/process/BASELINE-HISTORY.md`   | 版本基线沿革（1.33.3 → 1.34.3 → 1.34.4）+ 旧路径映射          | 2026-11-11 由两份 DELTA 报告整合而成               |
+| 文件                             | 定位                                        | 谁读写                                                                                                                                                   |
+| -------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data/site-rules.json`           | 814 条站点规则（运行时数据，构建直接读取）  | `scripts/build.mjs`、`scripts/verify-config-parity.mjs`                                                                                                  |
+| `data/i18n-key-mapping.json`     | 我方 `ui_xxx` ↔ 原版 key 的映射（脚本生成） | `tools/map-i18n-keys.mjs`（写）、`scripts/sync-original-baseline.mjs`、`tools/audit-text-parity.mjs`、`tests/align/i18n-key-mapping-align.test.ts`（读） |
+| `data/parity/PARITY-A-TRIAGE.md` | A 段候选逐条定性（门禁测试断言其完整覆盖）  | `tests/tools/verify-code-parity.test.ts`、`scripts/verify-code-parity.mjs`                                                                               |
+| `data/parity/PARITY-B-TRIAGE.md` | B 段字段逐条判定（门禁测试断言其完整覆盖）  | 同上                                                                                                                                                     |
 
-## 2.1 过程性 · 历史方案存档（`process/archive/`）
+这四份是**门禁/脚本的输入契约**，改动前先看 `tools/audit-doc-claims.mjs` 与 `npm run check`；不要把它们当可丢弃的过程文档。
+
+## 3. 过程性 · 活跃账本（`process/`）
+
+| 文件                                                | 定位                                                 | 状态                                                   |
+| --------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------ |
+| `docs/process/ALIGNMENT-ORIGINAL.md`                | 差异账本：有意差异 D-_、原版 BUG 修复 F-_、未对齐项  | 活跃，仍是「差异必须登记」的判据（SPEC §3.3 强制引用） |
+| `docs/process/HANDOFF.md`                           | 交接：现在到哪、怎么验证、还差什么；含环境踩坑表     | 活跃；头部轮次快照见文件内「最新状态指针」             |
+| `docs/process/BASELINE-HISTORY.md`                  | 版本基线沿革（1.33.3 → 1.34.3 → 1.34.4）+ 旧路径映射 | 由两份 DELTA 报告整合而成                              |
+| `CONTRIBUTING.md`「远程仓库、CI、Hooks 与商店发布」 | 远端、CI、Husky hooks、商店自动发布凭据与发布流程    | 原 `docs/process/RELEASE.md` 已并入                    |
+
+## 4. 过程性 · 历史方案存档（`process/archive/`）
 
 **只读存档，不再作为现行对齐依据**；其定案 / 取舍 / 量证已按主题并入
 `docs/delivery/DESIGN.md` §17。新增方案落定后按同一规则归档，不留在 `process/` 根下。
@@ -64,16 +77,17 @@
 | `POPUP-UI-REFINE-PLAN.md`           | Popup UI 精修（2026-11-17）                  | §17.14      |
 | `UI-REPLICA-PLAN.md`                | UI 复刻 v3 定案（原在 `delivery/`）          | §17.15      |
 | `LEGACY-ALIGNMENT-PLAN.md`          | 旧基线对齐计划（已失效）                     | §17.16      |
+| `COMPARISON.md`                     | 对比测试规范（并入提交件）                   | §8.6        |
+| `CODE-PARITY.md`                    | 逐函数对照与保真度门禁（§7/§8 并入提交件）   | §17.17      |
 
-保留在 `process/` 根下、**不归档**的两份分诊记录（被 `scripts/verify-code-parity.mjs` 与
-`tests/tools/verify-code-parity.test.ts` 直接引用）：
-`docs/process/PARITY-A-TRIAGE.md`、`docs/process/PARITY-B-TRIAGE.md`。
-`docs/process/i18n-key-mapping.json` 为 `tools/map-i18n-keys.mjs` 的产物（被对齐脚本读取），保持在原位。
+> ⚠️ `COMPARISON.md` 与 `CODE-PARITY.md` 的规范部分已并入 `DESIGN.md`（§8.6 / §17.17），
+> 此处仅存原文追溯；`PARITY-A/B-TRIAGE.md` 与 `i18n-key-mapping.json` 已移到 `data/`（见 §2），
+> `RELEASE.md` 已并入 `CONTRIBUTING.md`。
 
-## 3. 过程性 · 自动生成报告（`process/reports/`）
+## 5. 过程性 · 自动生成报告（`process/reports/`）
 
 ⚠️ **全是脚本产物，不要手工编辑**；重跑会整份覆盖（对比矩阵按「每个浏览器只留最后一次」重写）。
-当前磁盘上是 **4 份**；表中 `COMPARISON-REPORT.md` 的旧远端口径数据已归档，下次跑 `--report` 会在此重建。
+当前磁盘上是 **5 份**（`COMPARISON-REPORT-SNAPSHOT.md` / `COMPARISON-REPORT.md` / `PARITY-WIRING-REPORT.md` / `ORIGINAL-SOURCE-MAP.md` / `PERFORMANCE-REPORT.md`）；其中 `PARITY-WIRING-REPORT.md` 被 `tests/tools/verify-code-parity.test.ts` 读取、`COMPARISON-REPORT-SNAPSHOT.md` 是达标依据，均不是可丢的普通诊断。
 
 | 文件                                                 | 生成命令                                                                  | 口径 / 用途                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ---------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -89,21 +103,26 @@ F-034 降级态、把 32 个标题元素从 DOM 摘掉，此时两侧 DOM 不再
 不成立）⇒ 必须重采，不能拿它判达标。采集器 `run.ts::runCombo()` 已内置同一判据的
 对称重采门；本脚本复核落盘数据。判据与五维指标无关，不碰归一化 / 比较器 / 阈值。
 
-## 4. 旧路径解读（历史档案不改）
+## 6. 旧路径解读（历史档案不改）
 
 `CHANGELOG.md`、`.workbuddy/memory/*.md`、归档的 `DELTA-*.md` 里保留当时的路径写法，按下表解读：
 
-| 旧写法                                                                                                                       | 现行位置                                                                         |
-| ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `docs/README.md`                                                                                                             | `docs/INDEX.md`（本文件，2026-11-11 改名）                                       |
-| `docs/SPEC.md` / `docs/DESIGN.md`                                                                                            | `docs/delivery/`                                                                 |
-| `docs/ALIGNMENT-ORIGINAL.md` / `docs/CODE-PARITY.md` / `docs/COMPARISON.md` / `docs/HANDOFF.md`                              | `docs/process/`                                                                  |
-| `docs/COMPARISON-REPORT*.md` / `docs/ORIGINAL-SOURCE-MAP.md` / `docs/PARITY-WIRING-REPORT.md` / `docs/PERFORMANCE-REPORT.md` | `docs/process/reports/`                                                          |
-| `docs/process/<原 PLAN / DIFF / GAP 名>.md` / `docs/delivery/UI-REPLICA-PLAN.md`                                             | `docs/process/archive/`（2026-12-24 规整；定案见 `docs/delivery/DESIGN.md` §17） |
-| `docs/DELTA-1.33.3-to-1.34.3.md` / `docs/DELTA-1.34.3-to-1.34.4.md`                                                          | `docs/process/BASELINE-HISTORY.md`；原文在 `~/translator-agent-docs-archive/`    |
-| `recovery/` / `recovery-v1.34.4/` / `recovery-v1.34.3/` / `recovery-v1.33.3/`                                                | 见 `CLAUDE.md`「逆向资产」节与 `docs/process/BASELINE-HISTORY.md` §3             |
+| 旧写法                                                                                                                       | 现行位置                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `docs/README.md`                                                                                                             | `docs/INDEX.md`（本文件，2026-11-11 改名）                                    |
+| `docs/SPEC.md` / `docs/DESIGN.md`                                                                                            | `docs/delivery/`                                                              |
+| `docs/ALIGNMENT-ORIGINAL.md` / `docs/HANDOFF.md`                                                                             | `docs/process/`                                                               |
+| `docs/CODE-PARITY.md` / `docs/process/CODE-PARITY.md`                                                                        | 规范见 `docs/delivery/DESIGN.md` §17.17；原文 `docs/process/archive/`         |
+| `docs/COMPARISON.md` / `docs/process/COMPARISON.md`                                                                          | 规范见 `docs/delivery/DESIGN.md` §8.6；原文 `docs/process/archive/`           |
+| `docs/process/RELEASE.md`                                                                                                    | 并入 `CONTRIBUTING.md`「远程仓库、CI、Hooks 与商店发布」（已删除该文件）      |
+| `docs/COMPARISON-REPORT*.md` / `docs/ORIGINAL-SOURCE-MAP.md` / `docs/PARITY-WIRING-REPORT.md` / `docs/PERFORMANCE-REPORT.md` | `docs/process/reports/`                                                       |
+| `docs/process/i18n-key-mapping.json`                                                                                         | `data/i18n-key-mapping.json`（2026-12-25 迁移）                               |
+| `docs/process/PARITY-A-TRIAGE.md` / `PARITY-B-TRIAGE.md`                                                                     | `data/parity/`（2026-12-25 迁移）                                             |
+| `docs/process/<原 PLAN / DIFF / GAP 名>.md` / `docs/delivery/UI-REPLICA-PLAN.md`                                             | `docs/process/archive/`（定案见 `docs/delivery/DESIGN.md` §17）               |
+| `docs/DELTA-1.33.3-to-1.34.3.md` / `docs/DELTA-1.34.3-to-1.34.4.md`                                                          | `docs/process/BASELINE-HISTORY.md`；原文在 `~/translator-agent-docs-archive/` |
+| `recovery/` / `recovery-v1.34.4/` / `recovery-v1.34.3/` / `recovery-v1.33.3/`                                                | 见 `CLAUDE.md`「已知陷阱」节与 `docs/process/BASELINE-HISTORY.md` §3          |
 
-## 5. 已归档（仓库外，未删除）
+## 7. 已归档（仓库外，未删除）
 
 ```
 ~/translator-agent-docs-archive/
@@ -116,7 +135,7 @@ F-034 降级态、把 32 个标题元素从 DOM 摘掉，此时两侧 DOM 不再
 
 归档只用 `mv`、未执行删除；需要时可直接 `cp` 回工作区查阅。
 
-## 6. 仓库根级文档与工程约定（2026-11-12）
+## 8. 仓库根级文档与工程约定
 
 本索引只管 `docs/` 内的分类；以下文件在**仓库根目录**，不要写进上面的分类表：
 
@@ -134,7 +153,7 @@ F-034 降级态、把 32 个标题元素从 DOM 摘掉，此时两侧 DOM 不再
 **提交前门禁**：`npm run lint && npm run format:check && npm run check && npm run build`。
 
 **UI 文案资产（2026-11-13 建，2026-12-12 更新）**：`tools/i18n-source.json` 是 popup / options / 划词弹窗共
-**713 个文案键**（中 / 英两套 = 1426 条文案）的**唯一源**（新增 20 个划词自有键，原版映射见 `docs/process/i18n-key-mapping.json`），`scripts/sync-locales.mjs --write` 派生 22 份
+**713 个文案键**（中 / 英两套 = 1426 条文案）的**唯一源**（新增 20 个划词自有键，原版映射见 `data/i18n-key-mapping.json`），`scripts/sync-locales.mjs --write` 派生 22 份
 `public/_locales/<locale>/messages.json`（zh 中文 / 其余英文），`npm run verify:i18n`
 （`--check`，已进 `check` 门禁）校验键集合、占位符一致性与代码引用无死键。
 **改文案先改 `tools/i18n-source.json`，不要直接改 `messages.json`**。原版 4.18 MB
@@ -181,13 +200,13 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 须同步更新映射；这也是三个 >1000 行文件（`collect.ts` / `content/index.ts` / `scanner.ts`）
 评估后**决定不拆**的主要原因。
 
-## 7. 版本库忽略清单（`.gitignore` 逐条，2026-12-02 核对）
+## 9. 版本库忽略清单（`.gitignore` 逐条，2026-12-02 核对）
 
 > ⚠️ **被忽略 ≠ 可删**。下表区分「可随时重建」与「本机唯一副本」，
 > 后者删了就**物理上无法重建**（原插件安装目录已被商店自动升级覆盖）。
 > 判据见 `docs/delivery/SPEC.md` §A.5（发布边界）与 §8（不采集遥测）。
 
-### 7.1 可重建 / 工具产物（删了跑命令即可恢复）
+### 9.1 可重建 / 工具产物（删了跑命令即可恢复）
 
 | 路径                                    | 来源                      | 恢复方式                                                     |
 | :-------------------------------------- | :------------------------ | :----------------------------------------------------------- |
@@ -198,7 +217,7 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 | `tools/.fixture/`                       | 夹具缓存                  | 重生成                                                       |
 | `.deltabox/` / `.workbuddy/`            | 本机会话工具数据          | 不需要                                                       |
 
-### 7.2 逆向证据（**本机唯一副本，不可重建**）
+### 9.2 逆向证据（**本机唯一副本，不可重建**）
 
 | 路径                                     | 内容                                                  | 丢了会怎样                                                                                                                                                                                 |
 | :--------------------------------------- | :---------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -208,7 +227,7 @@ chrome + jsdom 桩，捕获 `onMessage` 监听器后用真实消息 / 点击事�
 
 更早的基线取证目录已全部移出工作区，归档于 `~/translator-agent-recovery-archive/`（不随仓库分发）。
 
-### 7.3 取证资产全部不入库
+### 9.3 取证资产全部不入库
 
 `recovery-*/`、`.cache/`、`tests/comparison/results/` 均由 `.gitignore` 屏蔽，仓库不包含任何取证资产。
 

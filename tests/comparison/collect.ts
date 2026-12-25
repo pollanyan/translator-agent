@@ -1,7 +1,7 @@
 /**
  * 译文 DOM 采集。
  *
- * 契约见 docs/process/COMPARISON.md §3（采集脚本、时序、输出格式）。
+ * 契约见 docs/delivery/DESIGN.md §8.6。
  *
  * **双方用同一份注入代码**（`COLLECT_SCRIPT`），只依赖类名契约
  * （docs/delivery/DESIGN.md §12.1），不依赖任一方的内部实现。
@@ -2393,7 +2393,7 @@ export async function collect(params: CollectParams): Promise<CollectResult> {
   }
 }
 
-/** 采集并落盘（docs/process/COMPARISON.md §3.4）。 */
+/** 采集并落盘（docs/delivery/DESIGN.md §8.6）。 */
 export async function collectToFile(
   params: CollectParams,
   outPath: string,

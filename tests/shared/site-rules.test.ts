@@ -126,7 +126,7 @@ describe('mergeRule', () => {
   })
 
   // 第二十轮：全量字段对账发现 7 个「代码已消费但白名单缺」的字段，
-  // 站点规则对它们的覆盖此前被 mergeRule 静默丢弃（docs/process/CODE-PARITY.md §7）。
+  // 站点规则对它们的覆盖此前被 mergeRule 静默丢弃（docs/delivery/DESIGN.md §17.17）。
   it('atomicBlockSelectors / additionalInlineSelectors 的 .add 覆盖生效', () => {
     const result = mergeRule(
       { ...base, atomicBlockSelectors: ['x-p'], additionalInlineSelectors: [] },
