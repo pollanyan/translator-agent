@@ -25,6 +25,11 @@
 >   （用户确认：同版本修订，Partner Center 手动 Unpublish 后重新上传）。
 >   `npm run check` **3298/3298** 全绿（9 步）；真机 e2e 用户验收 **11/11**。
 >
+> - **版本（2026-12-26）**：`0.1.0` → **`0.1.1`**（Edge Publish API 拒绝同版本重传：
+>   `SubmissionValidationError: The Zip version number needs to be higher than previous version: 0.1.0`，
+>   即使手工 Unpublish 后重跑 CI 仍被拒）。`v0.1.1` 作为 GitHub Release 首次全量版本
+>   （正文由 `.github/release-notes.md` 渲染，中英双语）；Edge 商店更新提交由 `v0.1.1` 标签触发。
+>
 > - **版本（2026-12-25）**：升 **0.1.0**（首个 0.1 里程碑，relabel 自 0.0.500，无功能改动）；
 >   四处版本一致并打标签 `v0.1.0` 触发 CI 打包与商店发布。
 >

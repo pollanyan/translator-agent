@@ -1,14 +1,14 @@
 # CHANGELOG
 
-本项目的版本号从 `0.0.1` 起常规**只递增修订号**（SPEC §5.1）；里程碑按用户要求升 minor（当前 `0.1.0`）。
+本项目的版本号从 `0.0.1` 起常规**只递增修订号**（SPEC §5.1）；里程碑按用户要求升 minor（当前 `0.1.1`）。
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
 > 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
 
-## 0.1.0 — 2026-12-25
+## 0.1.1 — 2026-12-26
 
-**首个 0.1 里程碑发布后同版本修订（用户 2026-12-25 确认维持 0.1.0 不升版本号）**：
+**首个公开全量版本（GitHub Release / Edge Add-ons 首次正式发布）**：
 
 - **BUG 1 · Popup 主按钮不翻转「显示原文」**（用户反馈重犯）：根因是后台
   `status:query` 广播 `page:status` 未指定顶层帧，正文前的隐藏 iframe（被
@@ -19,11 +19,13 @@
   `looksLikeCodeBlockText` / `isWordPressCodeTable`，`figure.wp-block-table`
   内单格且文本像代码 ⇒ 整块保留原文（全站生效，不改 814 条站点规则）；
   `tests/content/scanner.test.ts` 4 例 + 真机验收 ⑧。
-- **Release notes**：新增 `.github/release-notes.md`（中英双语全量特性 + Edge 商店
-  链接 + Chrome 手工安装）与 `scripts/release/render-release-notes.mjs`，CI 改用
-  `gh release create --notes-file`；已发布 `v0.1.0` 正文已回填。
-- 版本号维持 `0.1.0`（Chrome/Edge manifest 版本只接受纯数字，同版本修订，
-  由用户在 Partner Center 手动 Unpublish 后重新上传）。
+- **Release notes 双语**：新增 `.github/release-notes.md`（中英双语全量特性 +
+  Edge 商店链接 + Chrome 手工安装）与 `scripts/release/render-release-notes.mjs`，
+  CI 改用 `gh release create --notes-file`；`v0.1.1` 为 GitHub Release 首次全量版本。
+- 版本号 `0.1.0` → `0.1.1`（Edge Publish API 要求更新包版本号严格高于已提交版本：
+  `SubmissionValidationError: The Zip version number needs to be higher than previous version: 0.1.0`）。
+
+## 0.1.0 — 2026-12-25
 
 **首个 0.1 里程碑**（relabel：版本号 `0.0.500` → `0.1.0`，无功能改动）。
 

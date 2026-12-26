@@ -29549,7 +29549,7 @@ Products / Solutions / Resources / Customers / Pricing）被翻译并挤没/隐�
   6 个菜单项位置/宽度与翻译前完全一致、且 `config:get translationArea` 仍为 `main`。
   实测通过。
 
-## F-382 · Popup 主按钮状态取顶层帧 + WordPress 表格块脚本不翻译（v0.1.0 同版本修订 · 2026-12-25）
+## F-382 · Popup 主按钮状态取顶层帧 + WordPress 表格块脚本不翻译（v0.1.1 · 2026-12-25/26）
 
 ### 382.1 现象与根因
 
@@ -29608,8 +29608,10 @@ iframe 后置页 60/60 次顶层应答（顺序敏感）。`status:changed` hand
   Chrome 手工安装）+ `scripts/release/render-release-notes.mjs`；CI `publish` job
   改用 `gh release create --notes-file`；`v0.1.0` 正文经 `gh release edit` 回填；
   README 安装节更新、CHROMEWEBSTORE 版本历史补 0.1.0 并清重复行。
-- 版本号维持 `0.1.0`（用户确认：Chrome/Edge manifest 版本只接受纯数字；
-  同版本修订，由用户在 Partner Center 手动 Unpublish 后重新上传）。
+- 版本号 `0.1.0` → `0.1.1`（2026-12-26）：Edge Publish API 拒绝同版本重传
+  `SubmissionValidationError: The Zip version number needs to be higher than previous version: 0.1.0`，
+  手工 Unpublish 后重跑 CI 仍被拒 ⇒ 递增 patch 版本，`v0.1.1` 作为 GitHub Release
+  首次全量版本（中英双语 release notes），商店 URL 不变。
 
 ## F-381 · 内置 openai/claude 默认端点 + 服务行测速结果与按钮遮盖（v0.0.500 · 2026-12-24）
 

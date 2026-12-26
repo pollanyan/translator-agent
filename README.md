@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-green.svg)](public/manifest.json)
 [![Node.js ≥ 22.18](https://img.shields.io/badge/Node.js-%E2%89%A522.18-339933.svg)](package.json)
-[![Version](https://img.shields.io/badge/version-0.1.0-orange.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.1-orange.svg)](CHANGELOG.md)
 
 ## 目录
 
