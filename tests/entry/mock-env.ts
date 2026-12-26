@@ -60,7 +60,7 @@ export interface MockOptions {
   /** `chrome.runtime.sendMessage` 的返回值（可为 Promise）。 */
   sendMessage?: (message: unknown) => unknown
   /** `chrome.tabs.sendMessage` 的返回值；抛错可模拟内容脚本不可达。 */
-  tabsSendMessage?: (tabId: number, message: unknown) => unknown
+  tabsSendMessage?: (tabId: number, message: unknown, sendOptions?: { frameId?: number }) => unknown
   /** `chrome.i18n.detectLanguage` 的返回值。 */
   detectLanguage?: (text: string) => unknown
   /** `chrome.runtime.getURL('site-rules.json')` 返回的规则数组。 */
@@ -192,7 +192,7 @@ export function installChromeMock(options: MockOptions = {}): Installed {
       get: async (tabId: number) => state.tabs.find((tab) => tab.id === tabId),
       sendMessage: (tabId: number, message: unknown, sendOptions?: { frameId?: number }) => {
         state.tabMessages.push({ tabId, message, options: sendOptions })
-        if (options.tabsSendMessage) return options.tabsSendMessage(tabId, message)
+        if (options.tabsSendMessage) return options.tabsSendMessage(tabId, message, sendOptions)
         // 2026-12-22：新协议 content:ping 同步回复 `{ok:true}`；默认桩模拟新 content。
         if ((message as { type?: string } | undefined)?.type === 'content:ping') return { ok: true }
         return undefined

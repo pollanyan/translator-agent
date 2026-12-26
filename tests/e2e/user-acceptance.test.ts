@@ -558,4 +558,140 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     assert.ok(await page.$('#mt-open-options'), 'footer 设置入口应保留')
     await page.close()
   })
+
+  it('⑦ 页面正文前有隐藏 iframe 时，翻译后 popup 主按钮变为「显示原文」（2026-12-25 回归）', async () => {
+    assert.ok(browser && fixtures)
+    // 先开 popup 标签、再开网页标签，让网页成为 active tab 后 reload popup：
+    // popup 的 resolveTab 才会拿到网页 tabId（与真实弹窗同口径）。
+    const popup = await browser.newPage()
+    await popup.goto(`chrome-extension://${extensionId}/popup.html`, {
+      waitUntil: 'domcontentloaded',
+    })
+    await popup.waitForSelector('#mt-translate-button', { timeout: 15_000 })
+
+    const page = await browser.newPage()
+    await page.goto(`${fixtures.url}/popup-status-iframe.html`, {
+      waitUntil: 'domcontentloaded',
+    })
+    const deadline = Date.now() + 15_000
+    while (Date.now() < deadline) {
+      if (await page.evaluate(() => document.documentElement.getAttribute('imt-state') !== null)) {
+        break
+      }
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    await page.bringToFront()
+    await new Promise((r) => setTimeout(r, 300))
+    await popup.reload({ waitUntil: 'domcontentloaded' })
+    await popup.waitForFunction(
+      () => {
+        const btn = document.getElementById('mt-translate-button') as HTMLButtonElement | null
+        return !!btn && !btn.disabled
+      },
+      { timeout: 15_000 },
+    )
+    await page.bringToFront()
+    await new Promise((r) => setTimeout(r, 300))
+
+    const tabId = await new Promise<number>((resolveTab) => {
+      void (async () => {
+        const sw = browser!
+          .targets()
+          .find((t) => t.type() === 'service_worker' && t.url().includes('background.js'))
+        const worker = await sw!.worker()
+        const id = await worker!.evaluate(async () => {
+          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+          return tab?.id ?? 0
+        })
+        resolveTab(id)
+      })()
+    })
+    await popup.evaluate(
+      (id: number) =>
+        chrome.runtime.sendMessage({
+          type: 'translate:page',
+          payload: { to: 'zh-CN', from: 'en', service: 'acme', tabId: id },
+        }),
+      tabId,
+    )
+    // 等主按钮翻转（2s 轮询 + status:query 取顶层帧）
+    const deadline2 = Date.now() + 30_000
+    let state: { text: string; dataset: string | undefined } | null = null
+    while (Date.now() < deadline2) {
+      state = await popup
+        .$eval('#mt-translate-button', (el) => ({
+          text: (el.textContent ?? '').trim(),
+          dataset: (el as HTMLElement).dataset.state,
+        }))
+        .catch(() => null)
+      if (state?.dataset === 'restore') break
+      await new Promise((r) => setTimeout(r, 300))
+    }
+    assert.equal(state?.dataset, 'restore', `主按钮应为 restore：${JSON.stringify(state)}`)
+    assert.ok(
+      state?.text.includes('显示原文'),
+      `主按钮文案应变为「显示原文」：${JSON.stringify(state)}`,
+    )
+    await popup.close()
+    await page.close()
+  })
+
+  it('⑧ WordPress wp-block-table 单格脚本块不翻译（2026-12-25 回归）', async () => {
+    assert.ok(browser && fixtures)
+    const page = await browser.newPage()
+    await page.goto(`${fixtures.url}/wp-code-table.html`, { waitUntil: 'domcontentloaded' })
+    const deadline = Date.now() + 15_000
+    while (Date.now() < deadline) {
+      if (await page.evaluate(() => document.documentElement.getAttribute('imt-state') !== null)) {
+        break
+      }
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    const popup = await openExtensionPage('popup.html', '#mt-translate-button')
+    await page.bringToFront()
+    const tabId = await new Promise<number>((resolveTab) => {
+      void (async () => {
+        const sw = browser!
+          .targets()
+          .find((t) => t.type() === 'service_worker' && t.url().includes('background.js'))
+        const worker = await sw!.worker()
+        const id = await worker!.evaluate(async () => {
+          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+          return tab?.id ?? 0
+        })
+        resolveTab(id)
+      })()
+    })
+    await popup.evaluate(
+      (id: number) =>
+        chrome.runtime.sendMessage({
+          type: 'translate:page',
+          payload: { to: 'zh-CN', from: 'en', service: 'acme', tabId: id },
+        }),
+      tabId,
+    )
+    const deadline2 = Date.now() + 30_000
+    let paragraphs: { text: string; inTable: boolean }[] = []
+    while (Date.now() < deadline2) {
+      paragraphs = await page.evaluate(() =>
+        Array.from(document.querySelectorAll('.immersive-translate-target-wrapper'), (el) => ({
+          text: (el.textContent ?? '').trim(),
+          inTable: !!el.closest('figure.wp-block-table'),
+        })),
+      )
+      if (paragraphs.some((p) => !p.inTable)) break
+      await new Promise((r) => setTimeout(r, 300))
+    }
+    assert.ok(
+      paragraphs.some((p) => !p.inTable),
+      `普通段落应被翻译：${JSON.stringify(paragraphs.slice(0, 3))}`,
+    )
+    assert.equal(
+      paragraphs.some((p) => p.inTable),
+      false,
+      `脚本方块不应产生译文：${JSON.stringify(paragraphs)}`,
+    )
+    await popup.close()
+    await page.close()
+  })
 })

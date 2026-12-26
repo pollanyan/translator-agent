@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-green.svg)](public/manifest.json)
 [![Node.js ≥ 22.18](https://img.shields.io/badge/Node.js-%E2%89%A522.18-339933.svg)](package.json)
-[![Version](https://img.shields.io/badge/version-0.0.487-orange.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.0-orange.svg)](CHANGELOG.md)
 
 ## 目录
 
@@ -26,9 +26,22 @@
 
 **环境要求**：Node.js 22.18 及以上（项目使用 24.21 验证）、npm，以及 Edge 或 Chrome 120 及以上。
 
-### 1. 构建
+### 1. 安装到浏览器
 
-扩展尚未上架 Chrome Web Store / Edge Add-ons，需要从源码构建。在仓库根目录执行：
+**Edge（推荐，应用商店一键安装）**：打开 Microsoft Edge Add-ons 商店页面 [象译 · 翻页通事](https://microsoftedge.microsoft.com/addons/detail/%E8%B1%A1%E8%AF%91-%C2%B7-%E7%BF%BB%E9%A1%B5%E9%80%9A%E4%BA%8B-ai-%E5%8F%8C%E8%AF%AD%E7%BD%91%E9%A1%B5%E7%BF%BB%E8%AF%91/gpepjhnpicojfaflcjjklepcklbdecll)，点击「获取」→「添加扩展」。
+
+**Chrome（暂未上架 Chrome Web Store，手工加载）**：从 [Releases](https://github.com/pollanyan/translator-agent/releases) 下载 `extension.zip`，解压到一个独立文件夹（确保该文件夹直接包含 `manifest.json`），然后：
+
+1. 打开 `chrome://extensions`
+2. 开启右上角「开发者模式」
+3. 点击「加载已解压的扩展程序」，选择解压后的文件夹
+4. 点击工具栏的拼图图标，把「象译」固定到工具栏
+
+> 说明：Chrome 启动时可能提示「请停用开发者模式扩展」，这是未上架扩展的正常提示，选择保留即可；请不要删除解压后的文件夹。
+
+### 2. 从源码构建（开发者）
+
+**环境要求**：Node.js 22.18 及以上（项目使用 24.21 验证）、npm，以及 Edge 或 Chrome 120 及以上。在仓库根目录执行：
 
 ```sh
 npm install          # 国内网络可加 --registry=https://registry.npmmirror.com
@@ -41,12 +54,7 @@ npm run build
 > 补齐：`npm install --no-save --package-lock=false @esbuild/darwin-arm64@0.25.12`。
 > 构建脚本会先清空 `dist/` 再打包，失败后请重跑一次成功构建恢复产物。
 
-### 2. 加载到浏览器
-
-1. 打开 `edge://extensions`（Chrome 为 `chrome://extensions`）
-2. 开启「开发人员模式」
-3. 点击「加载解压缩的扩展」，选择仓库里的 `dist/` 目录
-4. 固定到工具栏
+然后打开 `edge://extensions`（Chrome 为 `chrome://extensions`），开启开发者模式，点击「加载解压缩的扩展」，选择仓库里的 `dist/` 目录即可。
 
 ### 3. 基本使用
 

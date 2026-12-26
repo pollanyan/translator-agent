@@ -8,6 +8,23 @@
 
 ## 0.1.0 — 2026-12-25
 
+**首个 0.1 里程碑发布后同版本修订（用户 2026-12-25 确认维持 0.1.0 不升版本号）**：
+
+- **BUG 1 · Popup 主按钮不翻转「显示原文」**（用户反馈重犯）：根因是后台
+  `status:query` 广播 `page:status` 未指定顶层帧，正文前的隐藏 iframe（被
+  `shouldSkipInvisibleFrame` 跳过）抢先应答 `translated:false`。修复为
+  `{ frameId: 0 }` 只问顶层帧；`tests/entry/background-status-live.test.ts`
+  新增抢答用例（变异必红），真机验收 ⑦ 锁定（`display:none` iframe 夹具，变异必红）。
+- **BUG 2 · WordPress 表格块脚本被误翻**（用户反馈 linux.com）：扫描器新增
+  `looksLikeCodeBlockText` / `isWordPressCodeTable`，`figure.wp-block-table`
+  内单格且文本像代码 ⇒ 整块保留原文（全站生效，不改 814 条站点规则）；
+  `tests/content/scanner.test.ts` 4 例 + 真机验收 ⑧。
+- **Release notes**：新增 `.github/release-notes.md`（中英双语全量特性 + Edge 商店
+  链接 + Chrome 手工安装）与 `scripts/release/render-release-notes.mjs`，CI 改用
+  `gh release create --notes-file`；已发布 `v0.1.0` 正文已回填。
+- 版本号维持 `0.1.0`（Chrome/Edge manifest 版本只接受纯数字，同版本修订，
+  由用户在 Partner Center 手动 Unpublish 后重新上传）。
+
 **首个 0.1 里程碑**（relabel：版本号 `0.0.500` → `0.1.0`，无功能改动）。
 
 - 自 `0.0.500` 起的全部功能与修复：内置 openai/claude 默认端点、服务行布局（测速结果不遮盖按钮）、

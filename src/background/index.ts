@@ -578,10 +578,15 @@ async function handleMessage(
       let live: PageStatusReport | null = null
       if (contentReady) {
         try {
-          const answer = (await chrome.tabs.sendMessage(tabId, {
-            type: 'page:status',
-            payload: {},
-          })) as PageStatusReport | undefined
+          // 2026-12-25：必须指定 `{ frameId: 0 }` 只问顶层帧。广播时页面里
+          // 排在正文前的 iframe（隐藏广告/GTM/嵌入视频）会抢先应答 —— 子帧
+          // 被 `shouldSkipInvisibleFrame` 跳过、`sessionActive` 恒为 false ⇒
+          // popup 主按钮永远显示「翻译」。
+          const answer = (await chrome.tabs.sendMessage(
+            tabId,
+            { type: 'page:status', payload: {} },
+            { frameId: 0 },
+          )) as PageStatusReport | undefined
           if (answer && typeof answer === 'object') live = answer
         } catch {
           live = null

@@ -29549,6 +29549,68 @@ Products / Solutions / Resources / Customers / Pricing）被翻译并挤没/隐�
   6 个菜单项位置/宽度与翻译前完全一致、且 `config:get translationArea` 仍为 `main`。
   实测通过。
 
+## F-382 · Popup 主按钮状态取顶层帧 + WordPress 表格块脚本不翻译（v0.1.0 同版本修订 · 2026-12-25）
+
+### 382.1 现象与根因
+
+① 用户 2026-12-25 反馈「Popup 中的翻译按钮在翻译之后没有变为显示原文」
+（F-369 修过又重犯）。真机探针复现：`src/background/index.ts` 的 `status:query`
+分支 `chrome.tabs.sendMessage(tabId, { type: 'page:status', payload: {} })`
+未指定 `frameId` ⇒ 广播给所有帧，取首个应答。当页面正文之前存在隐藏 iframe
+（广告 / GTM / 嵌入视频，`display:none` 或 0×0）时，子帧被
+`shouldSkipInvisibleFrame`（`src/content/content-guard.ts:118`）跳过、
+`sessionActive` 恒 `false`，抢先应答 `translated:false` ⇒ popup 主按钮恒「翻译」。
+探针数据：iframe 前置页 `page:status` 广播 80/80 次 `translated:false`，
+带 `{ frameId: 0 }` 返回 `{ translated: true, mode: 'dual', translatedCount: 2 }`；
+iframe 后置页 60/60 次顶层应答（顺序敏感）。`status:changed` handler 早已只认
+`sender.frameId === 0`，只有 `status:query` 漏了。
+
+② 用户 2026-12-25 反馈 linux.com 页面「方框括起来的执行脚本不应该翻译」，
+谷歌 / 微软 / 大模型都误翻（原版同样误翻）。取证：该页 16 个命令块没有
+`<pre>/<code>`，全是 WordPress 表格块
+`<figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td>…</td></tr></tbody></table></figure>`，
+单行单格、td 计算样式 Verdana 白底（无等宽 / 背景线索）。原版与 `data/site-rules.json`
+（814 条）均无 table / wp-block 规则，原版也无 code-like 启发式。
+
+### 382.2 修法
+
+- BUG1：`status:query` 改为
+  `chrome.tabs.sendMessage(tabId, { type: 'page:status', payload: {} }, { frameId: 0 })`；
+  其他广播（`translate:start` / `shortcut:command`）有意广播所有帧，不动；
+  `pingContent` 保持广播（任一帧 `ok` 即可）。
+- BUG2：`src/content/scanner.ts` 新增并导出 `looksLikeCodeBlockText(raw)`
+  （归一破折号 / 引号 / NBSP；句末标点 `.?!。！？` ⇒ false；含
+  `= : | / \ $ ( ) [ ] { } < > ~` ⇒ true；小写命令 + 选项 ⇒ true；
+  ≥3 词全小写命令行 ⇒ true）与 `isWordPressCodeTable(element)`
+  （`TABLE` + `closest('figure.wp-block-table')` + 恰 1 个 `td` + 无 `th` +
+  文本像代码）；`walk` 元素分支在 `excludeTagSet` 之后调用并 `rejectElement`。
+  全站生效，不改 `data/site-rules.json`（814 条门禁与
+  `scripts/sync-original-baseline.mjs --check` 不受影响）。
+
+### 382.3 验证
+
+- `tests/entry/mock-env.ts` `tabs.sendMessage` 桩回调补传 `sendOptions`；
+  `tests/entry/background-status-live.test.ts` 新增「广播时 iframe 抢先答
+  translated:false、带 frameId:0 只问顶层」用例，断言 `options.frameId === 0`；
+  去掉 `{ frameId: 0 }` 变异必红。
+- `tests/content/scanner.test.ts` 新增 4 例（linux.com 16 条真实文本全部识别、
+  单格命令块不成段、单格散文带句号仍照译、普通多列表格不误杀）；禁用
+  `isWordPressCodeTable` 变异 1 红。
+- 真机 E2E（`tests/e2e/user-acceptance.test.ts` ⑦ / ⑧，Edge headless）：
+  ⑦ 夹具 `tests/comparison/fixtures/popup-status-iframe.html` 前置 3 个
+  `display:none` iframe，翻译后 popup 主按钮 `dataset.state === 'restore'` 且文案含
+  「显示原文」（去 frameId:0 变异必红，`display:none` 才稳定复现；0×0 尺寸
+  有时顶层先应答）；⑧ 夹具 `wp-code-table.html` 断言
+  `.immersive-translate-target-wrapper` 至少 1 个非表格内且无表格内译文。
+  `MT_E2E=1 NO_SANDBOX=1 node --test --test-concurrency=1 tests/e2e/user-acceptance.test.ts`
+  11/11 通过。
+- Release notes 与文档：`.github/release-notes.md`（中英双语全量特性 + Edge 商店链接 +
+  Chrome 手工安装）+ `scripts/release/render-release-notes.mjs`；CI `publish` job
+  改用 `gh release create --notes-file`；`v0.1.0` 正文经 `gh release edit` 回填；
+  README 安装节更新、CHROMEWEBSTORE 版本历史补 0.1.0 并清重复行。
+- 版本号维持 `0.1.0`（用户确认：Chrome/Edge manifest 版本只接受纯数字；
+  同版本修订，由用户在 Partner Center 手动 Unpublish 后重新上传）。
+
 ## F-381 · 内置 openai/claude 默认端点 + 服务行测速结果与按钮遮盖（v0.0.500 · 2026-12-24）
 
 ### 381.1 现象与根因

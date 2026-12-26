@@ -3,7 +3,27 @@
 > 新会话先读本文件，再读 `docs/delivery/SPEC.md`（要求与验收）与 `docs/delivery/DESIGN.md`（具体规格）。
 > 本文件只讲：**现在到哪了、怎么验证、还差什么、下一步做什么**。
 
-> ## ⚑ 当前状态（2026-12-25 · 以本节为准，下面旧段落是历史记录）
+> ## ⚑ 当前状态（2026-12-26 · 以本节为准，下面旧段落是历史记录）
+>
+> - **最新（2026-12-26 · 0.1.0 同版本修订，用户反馈两个 BUG + 双语 release notes）**：
+>   ① **BUG1 Popup 主按钮不翻转「显示原文」**：`src/background/index.ts` 的
+>   `status:query` 广播 `page:status` 未带 `{frameId:0}`，正文前的隐藏 iframe
+>   （`shouldSkipInvisibleFrame` 跳过、`sessionActive` 恒 false）抢答 `translated:false`。
+>   修复为只问顶层帧；`tests/entry/mock-env.ts` 桩传 `sendOptions`，
+>   `background-status-live.test.ts` 新增抢答用例（变异必红），真机验收 ⑦
+>   （`display:none` iframe 夹具，变异必红）。
+>   ② **BUG2 WordPress 表格块脚本被误翻**（linux.com）：`src/content/scanner.ts`
+>   新增 `looksLikeCodeBlockText` / `isWordPressCodeTable`（`figure.wp-block-table`
+>   单格且像代码 ⇒ 整块跳过，全站生效，不改 814 条规则）；`scanner.test.ts` 4 例 +
+>   真机验收 ⑧。
+>   ③ **Release notes 双语**：`.github/release-notes.md` 模板 +
+>   `scripts/release/render-release-notes.mjs`；CI `publish` job 改用
+>   `gh release create --notes-file`；已发布 `v0.1.0` 正文已回填（Edge 商店链接 +
+>   Chrome 手工安装）。
+>   ④ README 安装节更新为「Edge 商店 / Chrome 手工 / 源码构建」三条路径；
+>   CHROMEWEBSTORE 版本历史补 0.1.0 并清重复行。版本号维持 `0.1.0`
+>   （用户确认：同版本修订，Partner Center 手动 Unpublish 后重新上传）。
+>   `npm run check` **3298/3298** 全绿（9 步）；真机 e2e 用户验收 **11/11**。
 >
 > - **版本（2026-12-25）**：升 **0.1.0**（首个 0.1 里程碑，relabel 自 0.0.500，无功能改动）；
 >   四处版本一致并打标签 `v0.1.0` 触发 CI 打包与商店发布。

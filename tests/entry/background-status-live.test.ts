@@ -28,13 +28,29 @@ let liveAnswer: Record<string, unknown> | null = {
   running: false,
   errorCount: 0,
 }
+/** 记录 background 发出的 `chrome.tabs.sendMessage` 选项（2026-12-25）。 */
+const sendCalls: { tabId: number; type?: string; frameId?: number }[] = []
+/** 模拟「广播时前置子帧抢先应答 translated:false」的开关。 */
+let iframeStealsBroadcast = false
 
 before(async () => {
   installed = installChromeMock({
-    tabsSendMessage: (_tabId: number, message: unknown) => {
+    tabsSendMessage: (tabId: number, message: unknown, sendOptions?: { frameId?: number }) => {
       const type = (message as { type?: string })?.type
+      sendCalls.push({ tabId, type, frameId: sendOptions?.frameId })
       if (type === 'content:ping') return { ok: true }
-      if (type === 'page:status') return liveAnswer ?? undefined
+      if (type === 'page:status') {
+        if (iframeStealsBroadcast && sendOptions?.frameId === undefined) {
+          return {
+            translated: false,
+            mode: 'dual',
+            translatedCount: 0,
+            running: false,
+            errorCount: 0,
+          }
+        }
+        return liveAnswer ?? undefined
+      }
       return undefined
     },
   })
@@ -92,5 +108,33 @@ describe('status:query 以 content 实时状态为准', () => {
     assert.equal(reply.ok, true)
     assert.equal(reply.data.translated, false)
     assert.equal(reply.data.mode, 'dual')
+  })
+
+  it('只问顶层帧（frameId:0）：前置 iframe 抢先答 translated:false 也不影响', async () => {
+    // 2026-12-25 用户反馈：Popup 翻译按钮翻译后没有变「显示原文」（重犯）。
+    // 根因：广播 `page:status` 时页面里排在正文前的子帧（隐藏 iframe）先
+    // 应答 `translated:false` ⇒ popup 拿子帧状态当页面状态。
+    iframeStealsBroadcast = true
+    liveAnswer = {
+      translated: true,
+      mode: 'dual',
+      translatedCount: 2,
+      running: false,
+      errorCount: 0,
+    }
+    const before = sendCalls.length
+    const reply = await dispatch({ type: 'status:query', payload: { tabId: 4096 } })
+    iframeStealsBroadcast = false
+    assert.equal(reply.ok, true)
+    assert.equal(reply.data.translated, true, '必须是顶层帧的已翻译状态')
+    assert.equal(reply.data.translatedCount, 2)
+    const statusQueries = sendCalls
+      .slice(before)
+      .filter((s) => s.tabId === 4096 && s.type === 'page:status')
+    assert.ok(statusQueries.length >= 1)
+    assert.ok(
+      statusQueries.every((s) => s.frameId === 0),
+      `page:status 必须指定 frameId:0，实际 ${JSON.stringify(statusQueries)}`,
+    )
   })
 })

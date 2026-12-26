@@ -12,6 +12,8 @@ import {
   isDropCapLetter,
   isInlineText,
   isBareLinkParagraph,
+  isWordPressCodeTable,
+  looksLikeCodeBlockText,
   meetsParagraphThreshold,
   scanParagraphs,
   type BodyRule,
@@ -759,5 +761,95 @@ describe('isInlineText（原版 ib() 的三条件 + flex）', () => {
     assert.equal(isInlineText(exactly4Words, T), true, '词数 = 4（`<=`）应算行内')
     const exactly24 = 'a'.repeat(24)
     assert.equal(isInlineText(exactly24, T), true, '字符 = 24（`<=`）应算行内')
+  })
+})
+
+describe('WordPress wp-block-table 代码块不翻译（2026-12-25 · 用户反馈 linux.com）', () => {
+  const setup = (html: string) => {
+    const dom = new JSDOM(html, { pretendToBeVisual: true })
+    globalThis.document = dom.window.document
+    globalThis.Node = dom.window.Node
+    globalThis.NodeFilter = dom.window.NodeFilter
+    globalThis.Element = dom.window.Element
+    globalThis.HTMLElement = dom.window.HTMLElement
+    return dom
+  }
+
+  const scan = (dom: JSDOM) =>
+    scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      inlineTags: ['A', 'B', 'SPAN', 'EM', 'STRONG'],
+      allBlockTags: ['P', 'DIV', 'LI', 'TD', 'H1', 'H2'],
+    }).paragraphs
+
+  it('looksLikeCodeBlockText：命令/脚本为 true，正常句子与两词小写随笔为 false', () => {
+    assert.equal(looksLikeCodeBlockText('sudo apt-get update'), true)
+    assert.equal(looksLikeCodeBlockText('python3 -m venv litellm_env'), true)
+    assert.equal(looksLikeCodeBlockText('curl -fsSL https://ollama.com/install.sh | sh'), true)
+    assert.equal(looksLikeCodeBlockText('model_list: - model_name: codegemma'), true)
+    assert.equal(looksLikeCodeBlockText('This is a normal English sentence.'), false)
+    assert.equal(looksLikeCodeBlockText('hello world'), false)
+  })
+
+  it('linux.com 16 条真实脚本块文本全部被识别为代码块', () => {
+    const samples = [
+      'sudo apt-get update',
+      'pip \u2013version',
+      'sudo apt-get install python3-pip',
+      'dpkg -s python3-venv | grep \u201cStatus: install ok installed\u201d',
+      'sudo apt install python3-venv -y',
+      'python3 -m venv litellm_envsource litellm_env/bin/activate',
+      'pip install \u2018litellm[proxy]\u2019',
+      'mkdir ~/litellm_configcd ~/litellm_confignano config.yaml',
+      'model_list:\u00a0\u00a0\u2013 model_name: codegemma litellm_params:\u00a0\u00a0 model: ollama/codegemma:2b',
+      'curl -fsSL https://ollama.com/install.sh | sh',
+      'ollama pull codegemma:2b',
+      'litellm \u2013config ~/litellm_config/config.yaml',
+      'import openai\u00a0client = openai.OpenAI(api_key=\u201canything\u201d)',
+      'python3 ./test_script.py',
+      'litellm \u2013config ~/litellm_config/config.yaml \u2013num_requests 5',
+    ]
+    for (const sample of samples) {
+      assert.equal(looksLikeCodeBlockText(sample), true, `应识别为代码块：${sample}`)
+    }
+  })
+
+  it('figure.wp-block-table 单格命令块不成段，普通段落照译', () => {
+    const dom = setup(`<!doctype html><html><body>
+      <p>This paragraph is a normal sentence that should definitely be translated into Chinese.</p>
+      <figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td>sudo apt-get update</td></tr></tbody></table></figure>
+      <figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td>curl -fsSL https://ollama.com/install.sh | sh</td></tr></tbody></table></figure>
+    </body></html>`)
+    const texts = scan(dom).map((p) => p.text)
+    assert.deepEqual(texts, [
+      'This paragraph is a normal sentence that should definitely be translated into Chinese.',
+    ])
+    const table = dom.window.document.querySelector('figure.wp-block-table table')
+    assert.ok(table)
+    assert.equal(isWordPressCodeTable(table), true)
+  })
+
+  it('单格散文（带句号）仍照译；普通多列表格、非 wp-block-table 表格不误杀', () => {
+    const dom = setup(`<!doctype html><html><body>
+      <figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td>This table cell is a normal sentence with period.</td></tr></tbody></table></figure>
+      <table><tbody><tr><td>sudo apt-get update</td><td>sudo apt-get install curl</td></tr></tbody></table>
+      <table><tbody><tr><td>sudo apt-get update</td></tr></tbody></table>
+    </body></html>`)
+    const texts = scan(dom).map((p) => p.text)
+    assert.ok(
+      texts.some((t) => t.includes('This table cell is a normal sentence with period.')),
+      `单格散文应照译：${JSON.stringify(texts)}`,
+    )
+    assert.ok(
+      texts.some((t) => t.includes('sudo apt-get update')) &&
+        texts.some((t) => t.includes('sudo apt-get install curl')),
+      `普通多列表格应照译：${JSON.stringify(texts)}`,
+    )
+    // 非 wp-block-table 包裹的单格 table：不是 WordPress 代码块形态 ⇒ 不按本规则跳过
+    assert.ok(
+      texts.includes('sudo apt-get update'),
+      `非 wp-block-table 表格不误杀：${JSON.stringify(texts)}`,
+    )
   })
 })

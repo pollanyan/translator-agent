@@ -79,6 +79,7 @@ jobs:
           npm run build
           node scripts/release/package-extension.mjs --out dist-release/extension.zip
           test -s dist-release/extension.zip
+          node scripts/release/render-release-notes.mjs --out dist-release/RELEASE_NOTES.md
 
       - name: Upload release package artifact
         uses: actions/upload-artifact@v4
@@ -115,4 +116,4 @@ jobs:
         run: |
           gh release create "$TAG_NAME" dist-release/extension.zip \
             --title "$TAG_NAME" \
-            --generate-notes
+            --notes-file dist-release/RELEASE_NOTES.md

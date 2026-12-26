@@ -397,6 +397,57 @@ export function isBareLinkParagraph(text: string): boolean {
   return /^(?:https?:\/\/|ftp:\/\/|www\.)[^\s]+$/i.test(asciiTrimmed)
 }
 
+/**
+ * 文本是否「像一整块代码 / 命令」（2026-12-25 · 用户反馈 linux.com 脚本方块被翻译）。
+ *
+ * 判定刻意保守：
+ * - 句末标点（`.?!。！？`，后接空白或结尾）⇒ 是句子，不是代码；
+ * - 否则只要含代码特征符号（`= : | / \ $ ( ) [ ] { } < > ~`）即可；
+ * - 或整段是「全小写命令行」形态（如 `sudo apt-get update`、`ollama pull codegemma:2b`）。
+ */
+export function looksLikeCodeBlockText(raw: string): boolean {
+  const text = raw
+    .replace(/\u2013|\u2014/g, '-')
+    .replace(/\u2018|\u2019/g, "'")
+    .replace(/\u201c|\u201d/g, '"')
+    .replace(/\u00a0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (text.length < 2) return false
+  if (/[.!?。！？](?:\s|$)/.test(text)) return false
+  if (/[=:|/\\$()[\]{}<>~]/.test(text)) return true
+  // 小写命令 + 选项（`pip -version`、`litellm -config …`）
+  if (/^[a-z][a-z0-9._-]*\s+-{1,2}[a-z]/i.test(text)) return true
+  // 全小写命令行（≥3 个词，如 `sudo apt-get update`）；避免把 "hello world"
+  // 这类两词小写随笔误判成命令。
+  if (text === text.toLowerCase() && /^[a-z0-9._~:/@-]+(?:\s+[a-z0-9._~:/@-]+){2,}$/.test(text)) {
+    return true
+  }
+  return false
+}
+
+/**
+ * WordPress 表格块里的「单格命令块」是否应保留原文（2026-12-25 · 用户反馈）。
+ *
+ * linux.com 等 WordPress 站点的命令/脚本方块不是 `<pre>/<code>`，而是：
+ * ```html
+ * <figure class="wp-block-table"><table class="has-fixed-layout">
+ *   <tbody><tr><td>sudo apt-get update</td></tr></tbody>
+ * </table></figure>
+ * ```
+ * 样式上无等宽字体 / 无背景（实测 Verdana 白底），只能按 DOM 结构 + 文本特征识别。
+ * 仅当：元素是 `TABLE`、位于 `figure.wp-block-table` 内、恰好 1 个 `td` 且无 `th`、
+ * 单元格文本像代码（`looksLikeCodeBlockText`）时成立 ⇒ 整块跳过不译。
+ */
+export function isWordPressCodeTable(element: Element): boolean {
+  if (element.tagName !== 'TABLE') return false
+  if (!element.closest?.('figure.wp-block-table')) return false
+  const cells = element.querySelectorAll('td')
+  if (cells.length !== 1) return false
+  if (element.querySelector('th')) return false
+  return looksLikeCodeBlockText(cells[0].textContent ?? '')
+}
+
 /** 是否全是不换行空格（原版接受的两类空白之一，entry.js:17388）。 */
 function isNbspOnly(text: string): boolean {
   return /^ +$/.test(text)
@@ -1092,6 +1143,12 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     }
     // 同上：**排除标签让位「保留原文」**（原版 `M9()` 的判定顺序）
     if (excludeTagSet.has(element.tagName) && !isStayOriginal(element)) {
+      return rejectElement(element)
+    }
+    // 2026-12-25（用户反馈 linux.com 脚本方块被翻译）：WordPress 表格块里的单格
+    // 命令块（`figure.wp-block-table > table > tbody > tr > td`）不是 `<pre>/<code>`，
+    // 样式上也无等宽/背景线索 ⇒ 只能按结构 + 文本像代码来识别，整块跳过不译。
+    if (isWordPressCodeTable(element)) {
       return rejectElement(element)
     }
     // 隐藏元素整块跳过（原版 `CN()`，entry.js:16712）：

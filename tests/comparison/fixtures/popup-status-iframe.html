@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Popup status fixture (iframes before content)</title>
+  </head>
+  <body>
+    <iframe
+      src="/iframe-child.html"
+      style="display: none"
+      title="hidden tracking frame 1"
+    ></iframe>
+    <iframe
+      src="/iframe-child.html"
+      style="display: none"
+      title="hidden tracking frame 2"
+    ></iframe>
+    <iframe
+      src="/iframe-child.html"
+      style="display: none"
+      title="hidden tracking frame 3"
+    ></iframe>
+    <h1>Popup status fixture</h1>
+    <p>
+      This article paragraph is long enough to be translated by the scanner paragraph thresholds.
+    </p>
+    <p>
+      A hidden iframe precedes the article body, which previously made the popup report the page
+      as not translated.
+    </p>
+  </body>
+</html>
