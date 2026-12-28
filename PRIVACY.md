@@ -1,4 +1,4 @@
-# Privacy Policy — XiangYi · Page Turner - AI Bilingual Web Translation
+# Privacy Policy — XiangYi · Page Turner AI Bilingual Translator
 
 Last updated: 2026-12-23
 

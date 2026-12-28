@@ -6,6 +6,20 @@
 
 > 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
 
+## 0.1.1 — 2026-12-28（商店搜索文案优化，无版本号变更）
+
+- **商店标题/描述加高频检索词**（用户反馈 Edge 商店按关键词搜不到本扩展）：
+  实测 Edge 商店搜索接口只有在输入完整标题时才返回本扩展；标题 / 描述加「网页翻译 划词翻译 双语对照」
+  与英文关键词 `web page translation / selection / hover translation`。
+  - 中文名 `象译 · 翻页通事 - AI 双语网页翻译｜网页翻译 划词翻译 双语对照`（36 字符）
+  - 英文名 `XiangYi · Page Turner AI Bilingual Translator`（45 字符，贴合商店英文名上限）
+  - 中文描述 75 字符 / 英文描述 128 字符（均 ≤ manifest description 132 字符门禁）
+- 同步 22 份 `_locales/*/messages.json`、`tools/i18n-source.json`（popup / options 标题键）、
+  `public/popup.html` / `public/options.html` 静态 `<title>`、`tests/entry/branding.test.ts`、
+  `README.md` / `PRIVACY.md` / `CHROMEWEBSTORE.md`（含商店「搜索关键词」清单，需在 Partner Center 手工更新并提交）。
+- 说明：Publish API 不能改元数据，Edge 商店的标题/描述/搜索词需在 Partner Center 商品页手动更新；
+  本次改动只留在本地工作区（未提交、未推送），版本号仍 `0.1.1`。
+
 ## 0.1.1 — 2026-12-26
 
 **首个公开全量版本（GitHub Release / Edge Add-ons 首次正式发布）**：

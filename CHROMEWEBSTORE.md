@@ -1,16 +1,16 @@
-# Chrome Web Store Listing — XiangYi · Page Turner - AI Bilingual Web Translation
+# Chrome Web Store Listing — XiangYi · Page Turner AI Bilingual Translator
 
-> Last Updated: 2026-12-23
+> Last Updated: 2026-12-28（搜索关键词优化：标题/描述加高频检索词）
 
 ## Store Listing
 
 **Extension Name** [REQUIRED]
 
-XiangYi · Page Turner - AI Bilingual Web Translation
+XiangYi · Page Turner AI Bilingual Translator
 
 **Short Description** [REQUIRED]
 
-Free bilingual side-by-side webpage translation with Google, Microsoft, and AI models.
+Free bilingual web page translation with side-by-side reading, selection and hover translation; Google, Microsoft and AI models.
 
 **Detailed Description** [REQUIRED]
 
@@ -23,6 +23,27 @@ Choose how to read: show original and translation together, show translation onl
 Your settings, custom models, and glossaries stay in your browser. Translated text is sent to the translation service you select in order to receive a translation; no usage telemetry is collected.
 
 Install the extension, open any webpage, and click the toolbar button to start translating. Use the settings page to pick your engines, languages, and reading style.
+
+**搜索关键词（Store Search Terms）** — 按微软官方规则：最多 7 个词/短语、合计最多 21 个单词、每项 ≤30 字符
+
+中文（7 项 / 7 词，已避开标题与描述中的重复词）：
+
+```
+网页翻译 双语对照 划词翻译 悬停翻译 AI翻译 大模型翻译 多语言翻译
+```
+
+English（7 项 / 14 words，each ≤30 chars；avoid repeating Title/Description）：
+
+```
+web translator, bilingual translation, side-by-side translation, selection translate, hover translate, AI translator, language translator
+```
+
+**商店字段规则（微软官方文档 Publish a Microsoft Edge extension · Step 7）**
+
+- `Extension name`、`Short description` 来自 manifest，在 Partner Center 的 Store listings 页**只读**；
+  要改必须修改 `public/_locales/*/messages.json` 的 `extensionName` / `extensionDescription`，重新打包上传新版本（且版本号必须递增）。
+- `Description` 在 Store listings 页可直接编辑，每种语言必填，**250–10,000 字符**。
+- `Search terms` 可选，每种语言可填不同词，最多 **7 个词/短语**、合计最多 **21 个单词**、每项 **≤30 字符**。
 
 **Category** [REQUIRED]
 

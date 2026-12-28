@@ -15,10 +15,10 @@
     "message": "Alle Bereiche der Seite übersetzen/den Originaltext anzeigen"
   },
   "extensionDescription": {
-    "message": "XiangYi · Page Turner — free bilingual webpage translation with Google, Microsoft, and AI models."
+    "message": "Free bilingual web page translation with side-by-side reading, selection and hover translation; Google, Microsoft and AI models."
   },
   "extensionName": {
-    "message": "XiangYi · Page Turner - AI Bilingual Web Translation"
+    "message": "XiangYi · Page Turner AI Bilingual Translator"
   },
   "extensionShortName": {
     "message": "XiangYi"
@@ -1253,8 +1253,8 @@
     "description": "关闭后该服务不会出现在功能选择器中，当前默认服务不能直接关闭"
   },
   "ui_6d2f8a45": {
-    "message": "XiangYi · Page Turner - AI Bilingual Web Translation — Settings",
-    "description": "象译 · 翻页通事 - AI 双语网页翻译 — 设置"
+    "message": "XiangYi · Page Turner AI Bilingual Translator — Settings",
+    "description": "象译 · 翻页通事 - AI 双语网页翻译｜网页翻译 划词翻译 双语对照 — 设置"
   },
   "ui_6d48c4a8": {
     "message": "General preferences",
@@ -1893,8 +1893,8 @@
     "description": "始终仅显示译文的网址"
   },
   "ui_9c4e7b28": {
-    "message": "XiangYi · Page Turner - AI Bilingual Web Translation",
-    "description": "象译 · 翻页通事 - AI 双语网页翻译"
+    "message": "XiangYi · Page Turner AI Bilingual Translator",
+    "description": "象译 · 翻页通事 - AI 双语网页翻译｜网页翻译 划词翻译 双语对照"
   },
   "ui_9ded41ac": {
     "message": "Original and translation order",
