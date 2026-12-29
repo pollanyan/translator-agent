@@ -15,7 +15,7 @@
 >   （实测搜索接口只在完整标题命中）。标题/描述加高频词（中文名 36 字符、英文名 45 字符、
 >   描述 75/128 字符均 ≤132 门禁），同步 22 份 `_locales`、`tools/i18n-source.json`、
 >   popup/options `<title>`、`branding.test.ts`、README/PRIVACY/CHROMEWEBSTORE（含搜索关键词清单）。
->   `npm run check` **3298/3298** 全绿。**Publish API 不能改元数据**，Edge 商店的标题/描述/搜索词
+>   `npm run check` **3301/3301** 全绿。**Publish API 不能改元数据**，Edge 商店的标题/描述/搜索词
 >   需在 Partner Center 商品页手动更新并重新提交；本次改动暂不提交、不推送，版本号仍 `0.1.1`。
 >
 > - **最新（2026-12-26 · 0.1.0 同版本修订，用户反馈两个 BUG + 双语 release notes）**：
@@ -36,7 +36,7 @@
 >   ④ README 安装节更新为「Edge 商店 / Chrome 手工 / 源码构建」三条路径；
 >   CHROMEWEBSTORE 版本历史补 0.1.0 并清重复行。版本号维持 `0.1.0`
 >   （用户确认：同版本修订，Partner Center 手动 Unpublish 后重新上传）。
->   `npm run check` **3298/3298** 全绿（9 步）；真机 e2e 用户验收 **11/11**。
+>   `npm run check` **3301/3301** 全绿（9 步）；真机 e2e 用户验收 **11/11**。
 >
 > - **版本（2026-12-26）**：`0.1.0` → **`0.1.1`**（Edge Publish API 拒绝同版本重传：
 >   `SubmissionValidationError: The Zip version number needs to be higher than previous version: 0.1.0`，
