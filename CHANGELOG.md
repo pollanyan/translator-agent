@@ -1,10 +1,26 @@
 # CHANGELOG
 
-本项目的版本号从 `0.0.1` 起常规**只递增修订号**（SPEC §5.1）；里程碑按用户要求升 minor（当前 `0.1.1`）。
+本项目的版本号从 `0.0.1` 起常规**只递增修订号**（SPEC §5.1）；里程碑按用户要求升 minor（当前 `0.1.2`）。
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
 > 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
+
+## 0.1.2 — 2026-12-29
+
+- **展示分行标题合并**（F-383，用户反馈 TradingView 页面 H1 占两行、分别翻译语义割裂）：
+  `src/content/scanner.ts` 新增 `findDisplayLineHeadings()`，标题内 2～4 个纯文本短行
+  `display:block` 容器作为整句一次送翻（行 ≤80 字符、总长 ≤160 字符；含链接 / `<code>` /
+  `<br>` / 块级嵌套不合并）；`tests/content/scanner.test.ts` 新增 3 例（56/56，变异必红）。
+- **自定义 AI 专家保存后可见 + 创建态保存按钮风格**（F-383）：
+  `refreshOptionsFromConfig()` 补 `loadInstalledAssistants()` + `renderAiCustomExperts()`，
+  避免 `config:set` 触发的配置同步用旧内存擦掉新卡片；创建态保存按钮改用主按钮样式
+  （`settings-v2-action--primary ... is-primary`），与抽屉编辑态一致。
+- **商店搜索文案（随本次一并提交）**：标题 / 描述加高频检索词，同步 22 份 `_locales`、
+  `tools/i18n-source.json`、popup/options `<title>`、`branding.test.ts` 与商店文档；
+  Partner Center 的 Description / Search terms 已在草稿中填好，正式元数据发布与标题更新
+  需随本版本包提交。
+- 版本号 `0.1.1` → `0.1.2`；`npm run check` **3301/3301** 全绿。
 
 ## 0.1.1 — 2026-12-28（商店搜索文案优化，无版本号变更）
 
