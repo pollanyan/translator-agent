@@ -13,6 +13,7 @@ import {
   isInlineText,
   isBareLinkParagraph,
   isWordPressCodeTable,
+  findDisplayLineHeadings,
   looksLikeCodeBlockText,
   meetsParagraphThreshold,
   scanParagraphs,
@@ -851,5 +852,75 @@ describe('WordPress wp-block-table 代码块不翻译（2026-12-25 · 用户反�
       texts.includes('sudo apt-get update'),
       `非 wp-block-table 表格不误杀：${JSON.stringify(texts)}`,
     )
+  })
+})
+
+describe('展示分行标题合并（F-383）', () => {
+  const setup = (html: string) => {
+    const dom = new JSDOM(html, { pretendToBeVisual: true })
+    globalThis.document = dom.window.document
+    globalThis.Node = dom.window.Node
+    globalThis.NodeFilter = dom.window.NodeFilter
+    globalThis.Element = dom.window.Element
+    globalThis.HTMLElement = dom.window.HTMLElement
+    return dom
+  }
+
+  const blockDisplay = (dom: JSDOM) => {
+    for (const el of Array.from(dom.window.document.querySelectorAll('h1 span'))) {
+      ;(el as HTMLElement).style.display = 'block'
+    }
+  }
+
+  const scan = (dom: JSDOM) =>
+    scanParagraphs({
+      root: dom.window.document.body,
+      ...THRESHOLDS,
+      inlineTags: ['A', 'B', 'SPAN', 'EM', 'STRONG'],
+      allBlockTags: ['P', 'DIV', 'LI', 'TD', 'H1', 'H2'],
+    })
+
+  it('两个 display:block 的 H1 视觉行合并为整句一段', () => {
+    const dom = setup(`<!doctype html><html><body>
+      <h1><span class="first-line">Pulse of the</span><span class="second-line">financial web</span></h1>
+    </body></html>`)
+    blockDisplay(dom)
+    const { paragraphs } = scan(dom)
+    assert.equal(paragraphs.length, 1)
+    assert.equal(paragraphs[0]?.text, 'Pulse of thefinancial web')
+    assert.equal(paragraphs[0]?.container?.tagName, 'H1')
+    const spans = Array.from(dom.window.document.querySelectorAll('h1 span'))
+    assert.equal(findDisplayLineHeadings(dom.window.document.body, () => true).length, 1)
+    assert.equal(spans.length, 2)
+  })
+
+  it('三行展示标题同样合并；普通多行块不合并', () => {
+    const dom = setup(`<!doctype html><html><body>
+      <h2><span>One</span><span>Two</span><span>Three</span></h2>
+      <div><span>Block</span><span>lines</span></div>
+    </body></html>`)
+    for (const el of Array.from(dom.window.document.querySelectorAll('h2 span, div span'))) {
+      ;(el as HTMLElement).style.display = 'block'
+    }
+    const texts = scan(dom).paragraphs.map((p) => p.text)
+    assert.ok(texts.includes('OneTwoThree'), `三行标题应合并：${JSON.stringify(texts)}`)
+    assert.ok(
+      texts.includes('Block') && texts.includes('lines'),
+      `普通 div 不合并：${JSON.stringify(texts)}`,
+    )
+  })
+
+  it('含链接 / <code> / <br> 的标题不合并（保留独立段落）', () => {
+    for (const inner of [
+      '<a href="https://example.com">Link</a>',
+      '<code>snippet</code>',
+      '<br>',
+    ]) {
+      const dom = setup(`<!doctype html><html><body>
+        <h1><span>First line ${inner}</span><span>Second line</span></h1>
+      </body></html>`)
+      blockDisplay(dom)
+      assert.equal(findDisplayLineHeadings(dom.window.document.body, () => true).length, 0)
+    }
   })
 })

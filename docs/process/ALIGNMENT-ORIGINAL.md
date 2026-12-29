@@ -29549,6 +29549,47 @@ Products / Solutions / Resources / Customers / Pricing）被翻译并挤没/隐�
   6 个菜单项位置/宽度与翻译前完全一致、且 `config:get translationArea` 仍为 `main`。
   实测通过。
 
+## F-383 · 展示分行标题合并 + 自定义 AI 专家保存后不展示与按钮风格（2026-12-29）
+
+### 383.1 现象与根因
+
+① 用户 2026-12-29 反馈 `https://www.tradingview.com/free-charting-libraries`
+「网页标题占了两行，能合起来翻译么」。取证：页面 H1 是
+`<span class="first-line-_3sEgsHJ">Pulse of the</span><span class="second-line-_3sEgsHJ">financial web</span>`，
+站点 CSS `14712.*.css` 明确 `.promo-header-_3sEgsHJ .first-line-_3sEgsHJ,
+.second-line-_3sEgsHJ { display: block }`。原版 `Dl()` 与我方 `createBlockJudge`
+都按计算样式判块级 ⇒ 每视觉行独立成段，「脉搏 / 金融网站」分别送翻。
+注：`document.title`（`Free Charting Library by TradingView`）本就整句翻译，用户指的是正文 H1。
+
+② 用户 2026-12-29 反馈 Options → AI 专家 → 添加自定义 AI 专家 → 弹窗保存后
+主页面不展示新增专家，且创建态保存按钮与其它地方风格明显不一致。
+真机探针：`config:set` 成功写入 `customAiAssistants`、抽屉关闭并复位 `#ai`，
+但 `installOptionsConfigSync()` 的 `storage.onChanged` 触发
+`refreshOptionsFromConfig()` → 只调 `loadGeneral()`，不重读 `customAiAssistants`，
+导致用旧内存值 `renderAiCustomExperts()` 把刚新建的卡片擦回空。
+按钮根因：`src/ui/options/index.ts:2832` 的 `createSaveButton` 用
+`settings-v2-action--neutral`（灰底，且该修饰类在 CSS 中未定义），
+同抽屉编辑态 `footerSaveButton` 用 `settings-v2-action--primary ... is-primary`。
+
+### 383.2 修法
+
+- `src/content/scanner.ts` 导出 `findDisplayLineHeadings()`，仅对标题元素下
+  2～4 个纯文本短行 `display:block` 容器做合并（不写死站点/哈希类名）：
+  `walk` 在这些行容器上只递归子节点不切段，`findBlockScope` 同口径视为非块级。
+- `src/ui/options/index.ts` `refreshOptionsFromConfig()` 追加
+  `await loadInstalledAssistants(); renderAiCustomExperts()`；
+  `createSaveButton` 改用 `settings-v2-action--primary ... is-primary`。
+
+### 383.3 验证
+
+- `tests/content/scanner.test.ts` 新增 3 例（2 行 H1 / 3 行标题 + 普通 div 不合并 /
+  含 `<a>`、`<code>`、`<br>` 不合并），56/56 通过；关闭合并变异必红。
+- 真机 Edge headless 探针（TradingView 原页夹具 + 新构建 dist）：
+  标题请求由 2 条合并为 1 条 `<c0> Pulse of the </c0><c1> financial web </c1>`；
+  创建态保存按钮计算样式 `rgb(236, 76, 140)` / `rgb(255, 255, 255)`，
+  保存后 `#ai-custom-list` 立即出现新建卡片。
+- `npm run check`：3301/3301，lint / format / typecheck / audit 全通过。
+
 ## F-382 · Popup 主按钮状态取顶层帧 + WordPress 表格块脚本不翻译（v0.1.1 · 2026-12-25/26）
 
 ### 382.1 现象与根因

@@ -797,6 +797,68 @@ export function findTranslationRoot(doc: Document, bodyRule: BodyRule | undefine
 }
 
 /**
+ * 展示分行标题合并（F-383）：某些页面（如 TradingView `free-charting-libraries`
+ * 的 `Pulse of the` / `financial web`）用两个 `display:block` 的 `<span>`
+ * 把**一个句子**拆成视觉两行。原版块级判定按计算样式把每行当独立段落，
+ * 于是「脉搏」「金融网站」分别送翻、语义割裂。
+ *
+ * 仅对标题元素下「连续、纯文本、短小」的展示行容器做合并：
+ * 这些子元素本身不再作为块级边界，而是作为行内部件并入同一个标题段落
+ * （双语译文仍按原排版分两行显示，但整句只送一次翻译）。
+ */
+export type DisplayLineHeading = {
+  heading: Element
+  lines: Element[]
+}
+
+export function findDisplayLineHeadings(
+  root: Element,
+  isBlock: (element: Element) => boolean,
+): DisplayLineHeading[] {
+  const candidates = [root, ...Array.from(root.querySelectorAll('*'))].filter(
+    (element) => /^(H[1-6])$/.test(element.tagName) || element.getAttribute('role') === 'heading',
+  )
+  const result: DisplayLineHeading[] = []
+  for (const heading of candidates) {
+    const children = Array.from(heading.children)
+    if (children.length < 2 || children.length > 4) continue
+    const lines: Element[] = []
+    let total = 0
+    let ok = true
+    for (const child of children) {
+      const text = (child.textContent ?? '').trim()
+      if (!text || text.length > 80 || /[\r\n]/.test(text)) {
+        ok = false
+        break
+      }
+      if (child.querySelector('a,button,input,select,textarea,pre,code,br,img,svg,figure,table')) {
+        ok = false
+        break
+      }
+      if (Array.from(child.children).some((nested) => isBlock(nested))) {
+        ok = false
+        break
+      }
+      if (!isBlock(child)) {
+        ok = false
+        break
+      }
+      // 合并的前提是「每行本身是纯文本容器」；允许简单行内修饰（如渐变字 class），
+      // 但不允许块级嵌套或交互内容。
+      if (child.children.length > 0) {
+        ok = false
+        break
+      }
+      total += text.length
+      lines.push(child)
+    }
+    if (!ok || lines.length < 2 || total > 160) continue
+    result.push({ heading, lines })
+  }
+  return result
+}
+
+/**
  * 扫描 DOM，找出可翻译的段落。
  *
  * 判定顺序（对齐原版 content 扫描管线）：
@@ -968,6 +1030,16 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     lastByScope.set(scope, paragraph)
   }
 
+  const displayLineHeadingLines = new Set<Element>(
+    findDisplayLineHeadings(whiteRoots.length ? whiteRoots[0]! : root, isBlock).flatMap(
+      ({ lines }) => lines,
+    ),
+  )
+
+  // F-383：合并后的标题行不作为块级边界（findBlockScope 与 walk 同口径）。
+  const isScanBlock = (element: Element): boolean =>
+    displayLineHeadingLines.has(element) ? false : isBlock(element)
+
   const walk = (node: Node): void => {
     if (node.nodeType === Node.TEXT_NODE) {
       const textNode = node as Text
@@ -1024,7 +1096,7 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
       // 若把普通空白也算进段落，段落的公共祖先会被撑大
       // （实测：`<li><a>Donate</a></li>` 的落点会从 `<a>` 变成 `<li>`）。
       const trimmed = text.trim()
-      const scope = findBlockScope(textNode, isBlock, paragraphFirstLetterFontSize)
+      const scope = findBlockScope(textNode, isScanBlock, paragraphFirstLetterFontSize)
       const last = lastByScope.get(scope)
       if (!trimmed) {
         if (last && (isNbspOnly(text) || isPreScope(scope))) {
@@ -1095,6 +1167,11 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     // **之前**执行 ⇒ 即使该元素稍后被排除 / 隐藏 / 判薄跳过，属性也已写入。
     // （`skipSelector` 命中时原版短路跳过 Q3 —— 本项目扫描无该参数。）
     if (options.globalAttributes) applyGlobalAttributes(element, options.globalAttributes)
+    // F-383：展示分行标题的子行不切段，改为行内部件并入同一标题段落。
+    if (displayLineHeadingLines.has(element)) {
+      for (const child of Array.from(element.childNodes)) walk(child)
+      return
+    }
     // 原版 F() @2243405：TreeWalker 先取 computedStyle，遇到浮动且
     // ≥140×140 的元素就把计数器置为 floatBlockEffectParagraphs。
     // 之后每输出一个段落由 v() 递减并打 hasFloatElement（@2246012）。
@@ -1238,7 +1315,7 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
     // 落段 = 关闭该范围内**当前打开的段落**（`lastByScope`），
     // 下一个文本节点另起一段（「保留原文」行内元素仍留在 pending 里跟着下一段走）。
     if (element.tagName === 'BR') {
-      const brScope = findBlockScope(element, isBlock, paragraphFirstLetterFontSize)
+      const brScope = findBlockScope(element, isScanBlock, paragraphFirstLetterFontSize)
       lastByScope.delete(brScope)
     }
 
@@ -1250,7 +1327,7 @@ export function scanParagraphs(options: ScanOptions): ScanResult {
 
     if (stayOriginal) {
       // 行内「保留原文」元素作为段落部件保留。
-      const scope = findBlockScope(element, isBlock, paragraphFirstLetterFontSize)
+      const scope = findBlockScope(element, isScanBlock, paragraphFirstLetterFontSize)
       // 该元素属于**当前范围内已开的段落**（原版：同一段落内的节点是一个整体，
       // 「保留原文」的元素只是其中一段）——
       // 否则会在这里把段落**切断**，导致段落数、落点与发给引擎的 HTML 都与原版不同。

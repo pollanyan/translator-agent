@@ -2832,7 +2832,7 @@ function mountAssistantDrawer(options: AssistantDrawerOptions): void {
   const createSaveButton = document.createElement('button')
   createSaveButton.type = 'button'
   createSaveButton.className =
-    'settings-v2-action settings-v2-action--neutral settings-v2-action--regular'
+    'settings-v2-action settings-v2-action--primary settings-v2-action--regular is-primary'
   createSaveButton.textContent = t('ui_fadf24db')
 
   const footer = document.createElement('div')
@@ -11272,6 +11272,10 @@ async function refreshOptionsFromConfig(): Promise<void> {
   optionsConfigRefreshRunning = true
   try {
     await loadGeneral()
+    // F-383：自定义 AI 专家列表保存在 canonical config 里，
+    // `loadGeneral()` 不重读该字段 ⇒ 配置同步刷新会把刚新建的专家卡片擦回旧内存值。
+    await loadInstalledAssistants()
+    renderAiCustomExperts()
   } catch (error) {
     console.warn('[options] 配置同步刷新失败', error)
   } finally {

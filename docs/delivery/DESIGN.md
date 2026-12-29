@@ -5321,3 +5321,27 @@ B 段表格必须给出判定列且判定值有实质理由；原版读取必须
   出厂死配置（v1.36.5 零引用，仅配置保真）、按「无证据不硬改」保留登记（默认配置下不生效或窄影响）；
 - 当前按规则字段对账由 `npm run verify:config`（对齐路径）校验，`buildContainerSelectors` /
   `skipBuildContainerSelectors` 保留等价豁免（本项目 `allBlockTags` 已含 `TD`）。
+
+### 17.18 展示分行标题合并与自定义 AI 专家配置同步（F-383 · 2026-12-29）
+
+- `src/content/scanner.ts` 新增 `findDisplayLineHeadings(root, isBlock)`：
+  扫描 `h1–h6` / `[role=heading]`，当其直接子元素恰好是 2～4 个 `display:block`、
+  纯文本（无子元素、无换行、无 `<a>/<code>/<br>/<img>` 等）、单行 ≤80 字符且总长
+  ≤160 字符时，把这些行容器登记为 `displayLineHeadingLines`。
+  `scanParagraphs` 的 `walk` 在 `Q3()` 全局属性之后对这些行容器只递归子节点、
+  不触发块级切分；`findBlockScope` 改用 `isScanBlock`（对这些行返回 `false`），
+  于是两行文本并入同一个标题段落，容器为标题元素（如 `H1`），
+  富文本部件保留两行原排版，整句一次送翻。
+  单测：`tests/content/scanner.test.ts`「展示分行标题合并（F-383）」3 例；
+  真机探针（TradingView `free-charting-libraries` H1「Pulse of the / financial web」）
+  由 2 个请求 `["Pulse of the"]`+`["financial web"]` 合并为 1 个请求
+  `["<c0> Pulse of the </c0><c1> financial web </c1>"]`。
+- `src/ui/options/index.ts` `refreshOptionsFromConfig()` 在 `loadGeneral()` 之后追加
+  `await loadInstalledAssistants(); renderAiCustomExperts()`：
+  修复 `config:set` 触发 `storage.onChanged` 时只重读 general 配置、用旧内存
+  `aiCustomAssistants` 把刚新建的专家卡片擦回空（F-383 现象 2 根因）。
+  `mountAssistantDrawer()` 的 `createSaveButton` 由
+  `settings-v2-action--neutral` 改为 `settings-v2-action--primary ... is-primary`，
+  与同抽屉编辑态 `footerSaveButton` 一致（背景 `#ec4c8c`、白字）。
+  真机探针：创建态保存按钮计算样式 `rgb(236, 76, 140)` / `rgb(255, 255, 255)`，
+  保存后 `#ai-custom-list` 立即出现新建卡片。
