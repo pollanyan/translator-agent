@@ -5345,3 +5345,36 @@ B 段表格必须给出判定列且判定值有实质理由；原版读取必须
   与同抽屉编辑态 `footerSaveButton` 一致（背景 `#ec4c8c`、白字）。
   真机探针：创建态保存按钮计算样式 `rgb(236, 76, 140)` / `rgb(255, 255, 255)`，
   保存后 `#ai-custom-list` 立即出现新建卡片。
+
+### 17.20 AI 富文本标签保留提示 + 模式切换重翻（F-384 · 2026-12-29）
+
+**根因**：AI 服务（`openai` / `claude` / `deepseek` / 自定义提供商如 TokenFree）出厂
+`dualEnableRichTranslate: false`、`translationEnableRichTranslate: true`
+（`src/background/services/registry.ts` / `resolver.ts`）。双语模式下 `htmlForm = false`，
+段落按纯文本发送（不含 `<a id=N>`），内容脚本渲染时也无标签可还原 ⇒ 译文丢失超链接；
+Google / Microsoft 出厂 `enableRichTranslate: true` 且无模式专属键，双语与仅译文都走
+HTML 形态，因此正常。此外大模型收到带占位标签的文本时可能把 `<a id=N>` 当噪声删掉。
+
+**修法**：
+
+- `src/background/services/ai.ts` `buildBody()`：检测到请求文本里含
+  `/<(?:[a-zA-Z][a-zA-Z0-9-]*)\s+id=/i`（段落以 HTML 形态发送）时，在 user 消息末尾
+  追加一条提示：`Keep all inline HTML tags and their id attributes unchanged (e.g.
+<a id=0>...</a>), translating only the text inside them.`；纯文本段落请求体逐字不变。
+- `src/background/index.ts` `config:get`：在返回 `rich` 之外同时计算并下发**另一模式**的
+  `richOtherMode`（同一 `computeRichConfig` / `getServiceRichConfig` 口径）。
+- `src/content/index.ts`：`PageState.altHtmlForm` 保存 `richOtherMode.htmlForm`；
+  `switchMode(mode)` 当 `state.altHtmlForm === true && state.rich?.htmlForm === false`
+  时调用 `translatePageSafe({})` 按新模式重翻并 `return`（旧译文从未含 `<a>` 标签，
+  仅重渲染缓存译文无法恢复）；其余方向保持原「重渲染缓存译文、不重新请求」语义。
+
+**验证**：
+
+- `tests/background/ai-batch-size-8.test.ts` 新增 2 例：含 `<a id=0>` 的请求追加提示、
+  纯文本段落请求体不变；
+- `tests/content/mode-switch-rich-upgrade.test.ts` 锁定「双语(htmlForm=false) →
+  仅译文(htmlForm=true) 必须重读 `config:get` 并重翻」：先 `translate:start` 出双语
+  wrapper，background 翻转 `configMode` 后派发 `mode:changed`，断言 `config:get`
+  次数增加、`translate:with-service` 次数增加且双语 wrapper 清零；去掉 `switchMode`
+  重翻分支或去掉 `richOtherMode` 下发均变异必红；
+- `npm run check` 3304/3304 全通过。

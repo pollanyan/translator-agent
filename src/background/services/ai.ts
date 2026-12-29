@@ -269,9 +269,17 @@ export class AiTranslationService extends BaseTranslationService {
     const systemPrompt = useMarkers
       ? `${taskSystemPrompt}\n${protocolSystemPrompt}`
       : `${taskSystemPrompt}${AI_BATCH_PLAIN_TEXT_PROTOCOL_PROMPT}`
-    const userText = useMarkers
-      ? buildMarkerBatchText(items)
-      : texts.join(`\n\n${PARAGRAPH_SEPARATOR}\n\n`)
+    // 默认任务提示词明确「Keep code, placeholders... unchanged」，但未点名
+    // `<a id=N>` 这类行内占位标签；AI 服务（如 TokenFree）常把标签当噪音删掉
+    // ⇒ 译文超链接丢失（Google / 微软走 HTML 原生接口无此问题）。
+    // 仅在请求含 `<a id=N>` / `<strong id=N>` 等占位标签时追加一条精简提示，
+    // 保持纯文本段落的请求体逐字不变。
+    const htmlTagHint = /<(?:[a-zA-Z][a-zA-Z0-9-]*)\s+id=/i.test(texts.join(''))
+      ? '\n\nKeep all inline HTML tags and their id attributes unchanged (e.g. <a id=0>...</a>), translating only the text inside them.'
+      : ''
+    const userText =
+      (useMarkers ? buildMarkerBatchText(items) : texts.join(`\n\n${PARAGRAPH_SEPARATOR}\n\n`)) +
+      htmlTagHint
 
     const batchPolicy = normalizeAiBatchPolicy(this.aiConfig.aiBatchPolicy)
     const body: Record<string, unknown> = {

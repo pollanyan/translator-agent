@@ -17,6 +17,7 @@ import {
   aiCommonSettingsSchema,
   aiBatchSettingsSchema,
 } from '../../src/shared/schema/ai-common-settings.ts'
+import { AiTranslationService } from '../../src/background/services/ai.ts'
 import {
   applyAiCommonSettings,
   getServiceConfig,
@@ -171,5 +172,38 @@ describe('自定义 AI 服务每批条数出厂默认 = 8（对齐原版出厂�
     assert.equal(merged.aiBatch?.itemsPerRequest, 6)
     const limits = batchLimitsFor('openai', merged)
     assert.equal(limits.maxTextGroupLength, 6)
+  })
+})
+
+// ————————————————————————————————————————————————————————————————
+// F-384：AI 服务 HTML 形态的占位标签保留提示
+// ————————————————————————————————————————————————————————————————
+
+describe('F-384 · AI 请求体保留行内 HTML 占位标签的提示', () => {
+  class ProbeAiService extends AiTranslationService {
+    bodyFor(texts: string[]): Record<string, unknown> {
+      return this.buildBody(texts, 'en', 'zh-CN')
+    }
+  }
+
+  const service = () =>
+    new ProbeAiService({
+      ...getServiceConfig('openai')!,
+      apiUrl: 'https://example.invalid/v1',
+      apiKey: 'sk-test',
+    })
+
+  it('含 <a id=N> 占位标签时追加保留提示', () => {
+    const body = service().bodyFor(['See <a id=0>the documentation</a> for details.'])
+    const user = (body.messages as Array<{ role: string; content: string }>)[1].content
+    assert.match(user, /Keep all inline HTML tags and their id attributes unchanged/)
+    assert.match(user, /<a id=0>/)
+  })
+
+  it('纯文本段落不加提示（请求体逐字不变）', () => {
+    const body = service().bodyFor(['Plain text without tags.'])
+    const user = (body.messages as Array<{ role: string; content: string }>)[1].content
+    assert.doesNotMatch(user, /Keep all inline HTML tags/)
+    assert.match(user, /Plain text without tags\./)
   })
 })

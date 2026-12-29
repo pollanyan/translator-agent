@@ -714,6 +714,8 @@ interface PageState {
     /** 该服务是否走 HTML 形态（DESIGN §4.4.2）。 */
     htmlForm: boolean
   } | null
+  /** 另一翻译模式的 htmlForm；模式切换时据此判断是否需重翻以恢复行内标签。 */
+  altHtmlForm: boolean | null
   /** 当前服务的批次限额（DESIGN §2.7）—— 决定发给引擎的段落组成。 */
   batch: BatchLimits | null
   /** 翻译前的页面标题（还原时用）。 */
@@ -784,6 +786,7 @@ const state: PageState = {
   errorCount: 0,
   renders: new Map(),
   rich: null,
+  altHtmlForm: null,
   batch: null,
   originalTitle: null,
   currentUrl: '',
@@ -842,6 +845,7 @@ async function loadSettings(url: string = window.location.href): Promise<UserSet
       data?: {
         value?: UserSettings
         rich?: PageState['rich']
+        richOtherMode?: { htmlForm?: boolean } | null
         batch?: BatchLimits
         ruleIds?: string[]
         aiSettings?: PageState['aiSettings']
@@ -850,6 +854,10 @@ async function loadSettings(url: string = window.location.href): Promise<UserSet
     if (response?.ok === true && response.data?.value) {
       state.settings = response.data.value
       state.rich = response.data.rich ?? null
+      state.altHtmlForm =
+        typeof response.data.richOtherMode?.htmlForm === 'boolean'
+          ? response.data.richOtherMode.htmlForm
+          : null
       state.batch = response.data.batch ?? null
       state.aiSettings = response.data.aiSettings ?? null
       state.ruleIds = Array.isArray(response.data.ruleIds)
@@ -3858,6 +3866,15 @@ function switchMode(mode: 'dual' | 'translation'): void {
   if (!state.settings) return
   state.settings.translationMode = mode
   applyState(mode, state.settings.translationPosition)
+
+  // F-384：当新模式开启 HTML 富文本形态、而旧模式关闭时，旧译文里从未
+  // 生成过 `<a id=N>` 等行内占位标签，只重渲染缓存译文会让超链接永久丢失。
+  // 仅在「新增 HTML 形态」这一种方向重翻；反向（HTML→纯文本）仍复用缓存，
+  // 保证既有模式切换语义与测试不变。
+  if (state.altHtmlForm === true && state.rich?.htmlForm === false) {
+    translatePageSafe({})
+    return
+  }
 
   for (const render of state.renders.values()) {
     if (!render.paragraph.parts) continue

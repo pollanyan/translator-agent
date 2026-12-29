@@ -29549,6 +29549,47 @@ Products / Solutions / Resources / Customers / Pricing）被翻译并挤没/隐�
   6 个菜单项位置/宽度与翻译前完全一致、且 `config:get translationArea` 仍为 `main`。
   实测通过。
 
+## F-384 · AI 服务双语/仅译文模式切换丢失超链接（2026-12-29）
+
+### 384.1 现象与根因
+
+用户 2026-12-29 反馈 `https://tradingview.github.io/lightweight-charts/docs/plugins/intro`
+（Docusaurus，69 个 `<a>`）在 Chrome 用大模型服务 TokenFree 做双语对照翻译时译文丢失超链接；
+Google / 微软正常；先仅译文再切双语正常，先双语则丢失且再切仅译文仍丢失。
+
+比例分析：
+- 原版 `default_config.content.json` 的 `custom-ai` / AI 服务 `enableRichTranslate` 三态
+  令牌均为 `null`（`options_v2.js` 中 `custom-ai` 出厂 `enableRichTranslate: false`）；
+  我方 `resolver.ts:242-248` 给自定义提供商写死
+  `enableRichTranslate: true, dualEnableRichTranslate: false, translationEnableRichTranslate: true`
+  （对齐 openai/claude）。⇒ 双语模式 `htmlForm = false`，段落按纯文本发送（无
+  `<a id=N>`），渲染时也无标签可还原 ⇒ 超链接丢失；微软 / 谷歌免费服务 `enableRichTranslate: true`
+  且无模式专属键 ⇒ 两种模式都走 HTML 形态，链接正常。
+- 大模型即使收到 HTML 形态请求体，也可能把 `<a id=N>` 当噪声删掉：原版任务提示词只说
+  「Keep code, placeholders... unchanged」，未点名行内标签；我方 `ai.ts` 也无显式提示。
+- `switchMode()` 从双语切到仅译文时只重渲染旧 `state.renders` 缓存译文，不重新请求
+  ⇒ 双语阶段丢掉的链接切到仅译文后仍无法恢复。
+
+### 384.2 修法
+
+- `src/background/services/ai.ts` `buildBody()`：请求文本含 `/<(?:[a-zA-Z][a-zA-Z0-9-]*)\s+id=/i`
+  时，在 user 消息末尾追加：
+  `\n\nKeep all inline HTML tags and their id attributes unchanged (e.g. <a id=0>...</a>), translating only the text inside them.`
+  纯文本请求体逐字不变。
+- `src/background/index.ts` `config:get`：新增 `richOtherMode`（另一翻译模式的
+  `computeRichConfig` / `getServiceRichConfig` 结果）。
+- `src/content/index.ts`：`PageState.altHtmlForm` 保存 `richOtherMode.htmlForm`；
+  `switchMode()` 在 `state.altHtmlForm === true && state.rich?.htmlForm === false` 时
+  `translatePageSafe({})` 重翻并 `return`，其余方向仍用缓存重渲染。
+
+### 384.3 验证
+
+- `tests/background/ai-batch-size-8.test.ts` 新增 2 例（含 `<a id=0>` 追加提示 / 纯文本不加）；
+- `tests/content/mode-switch-rich-upgrade.test.ts` 1 例：双语(htmlForm=false) 渲染后
+  后台翻配置再发 `mode:changed`，断言 `config:get` 计数增加、`translate:with-service`
+  计数增加、双语 wrapper 清零；关闭 `switchMode` 重翻分支变异必红；
+- `npm run check` **3304/3304** 全通过。
+
 ## F-383 · 展示分行标题合并 + 自定义 AI 专家保存后不展示与按钮风格（2026-12-29）
 
 ### 383.1 现象与根因

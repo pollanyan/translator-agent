@@ -734,6 +734,20 @@ async function handleMessage(
             merged.translationMode,
             ruleEnableRichTranslate,
           )
+      // F-384：同时下发两种模式的 htmlForm（原版 `xm()` 按当前页
+      // `state.translationMode` 判定，Popup 切换模式时内容脚本据此判断
+      // 「仅重渲染缓存译文」是否足够，避免 HTML 形态关闭→开启时链接永久丢失）。
+      const richOtherMode = resolved
+        ? computeRichConfig(
+            resolved.config,
+            merged.translationMode === 'dual' ? 'translation' : 'dual',
+            ruleEnableRichTranslate,
+          )
+        : getServiceRichConfig(
+            merged.translationService,
+            merged.translationMode === 'dual' ? 'translation' : 'dual',
+            ruleEnableRichTranslate,
+          )
       // 批次限额（DESIGN §2.7）：内容脚本按它切批，保证**双方发给引擎的
       // 段落集合一致**（措辞差异指标的直接成因）。
       // 2026-11-18 修复（用户反馈 MiniMax 奇慢，对照原插件）：用**合并了
@@ -782,6 +796,7 @@ async function handleMessage(
         value: merged,
         diagnostics,
         rich,
+        richOtherMode,
         batch,
         ruleIds,
         aiSettings: {
