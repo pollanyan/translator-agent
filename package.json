@@ -70,6 +70,11 @@
     "puppeteer-core": "^25.14.0",
     "simple-icons": "^16.35.0",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.72.2"
+    "typescript-eslint": "^8.79.0"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.2",
+    "parse5": "^8.1.1",
+    "ws": "^8.23.4"
   }
 }
