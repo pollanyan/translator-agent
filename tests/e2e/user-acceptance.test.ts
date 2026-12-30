@@ -161,11 +161,14 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     // 2026-12-12（F-360）：保存前要求模型目录非空并测速通过
     await clickDom(page, '#c-add')
     await page.waitForSelector('#c-models .m-id', { timeout: 10_000 })
-    await page.$eval('#c-models .m-id', (el) => {
-      const input = el as HTMLInputElement
-      input.value = 'acme-large'
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-    })
+    await page.evaluate((__sel) => {
+      const el = document.querySelector(__sel)
+      {
+        const input = el as HTMLInputElement
+        input.value = 'acme-large'
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+    }, '#c-models .m-id')
     // 保存
     await clickDom(page, '#c-submit')
     // 2026-11-29：保存后自动测速（对真实 mock 服务会成功，但不再断言具体文案）；
@@ -225,9 +228,9 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
       { timeout: 15_000 },
     )
     const status =
-      (await page.$eval(
+      (await page.evaluate(
+        (__sel) => ((el) => el.textContent ?? '')(document.querySelector(__sel)),
         '.settings-v2-service-latency[data-service-id="acme"]',
-        (el) => el.textContent ?? '',
       )) ?? ''
     assert.match(status, /^你好世界 \d+ ms$/, `统一提示格式应为「你好世界 {时延} ms」：${status}`)
     // mock 侧确实收到了带鉴权的请求
@@ -305,11 +308,14 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     await page.type('#c-key', ACCEPT_TOKEN.replace(/^Bearer /, ''))
     await clickDom(page, '#c-add')
     await page.waitForSelector('#c-models .m-id', { timeout: 10_000 })
-    await page.$eval('#c-models .m-id', (el) => {
-      const input = el as HTMLInputElement
-      input.value = 'acme-large'
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-    })
+    await page.evaluate((__sel) => {
+      const el = document.querySelector(__sel)
+      {
+        const input = el as HTMLInputElement
+        input.value = 'acme-large'
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+    }, '#c-models .m-id')
     await clickDom(page, '#c-test')
     await page.waitForFunction(
       () => {
@@ -319,7 +325,12 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
       },
       { timeout: 15_000 },
     )
-    const status = (await page.$eval('#c-test-status', (el) => el.textContent ?? '')).trim()
+    const status = (
+      await page.evaluate(
+        (__sel) => ((el) => el.textContent ?? '')(document.querySelector(__sel)),
+        '#c-test-status',
+      )
+    ).trim()
     assert.match(status, /^你好世界 \d+ ms$/, `网关拒绝 Origin 时测速仍应成功，实际：${status}`)
     assert.equal(originProvider.rejected.length, 0, 'DNR 应移除 Origin，mock 不应收到被拒请求')
     const hits = originProvider.requests.filter((r) => r.path.endsWith('/chat/completions'))
@@ -404,8 +415,13 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     await page.waitForFunction(() => document.querySelectorAll('#service option').length >= 3, {
       timeout: 10_000,
     })
-    const options = await page.$$eval('#service option', (os) =>
-      os.map((o) => ({ value: o.value, text: o.textContent?.trim() })),
+    const options = await page.evaluate(
+      (__sel) =>
+        Array.from(document.querySelectorAll<HTMLOptionElement>(__sel)).map((o) => ({
+          value: o.value,
+          text: o.textContent?.trim(),
+        })),
+      '#service option',
     )
     const ids = options.map((o) => o.value)
     assert.deepEqual(ids.slice(0, 2), ['google', 'bing'])
@@ -515,12 +531,30 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     await new Promise((r) => setTimeout(r, 500))
     const toggle = await page.$('#ai-context')
     assert.ok(toggle, 'popup 应有 AI 精翻开关')
-    assert.equal(await page.$eval('#ai-context', (el) => (el as HTMLInputElement).disabled), false)
+    assert.equal(
+      await page.evaluate(
+        (__sel) => ((el) => (el as HTMLInputElement).disabled)(document.querySelector(__sel)),
+        '#ai-context',
+      ),
+      false,
+    )
     // 初始为未勾选（默认关闭）
-    assert.equal(await page.$eval('#ai-context', (el) => (el as HTMLInputElement).checked), false)
+    assert.equal(
+      await page.evaluate(
+        (__sel) => ((el) => (el as HTMLInputElement).checked)(document.querySelector(__sel)),
+        '#ai-context',
+      ),
+      false,
+    )
     await page.click('#ai-context')
     await new Promise((r) => setTimeout(r, 500))
-    assert.equal(await page.$eval('#ai-context', (el) => (el as HTMLInputElement).checked), true)
+    assert.equal(
+      await page.evaluate(
+        (__sel) => ((el) => (el as HTMLInputElement).checked)(document.querySelector(__sel)),
+        '#ai-context',
+      ),
+      true,
+    )
     // ⚠️ 先取 serviceId 再关页面（close 后 page.evaluate 会报 detached frame）
     const serviceId = await page.evaluate(
       () => (document.getElementById('service') as HTMLSelectElement | null)?.value ?? '',
@@ -619,10 +653,14 @@ describeE2E('用户验收：配置 AI 服务 → 翻译整页（真浏览器）'
     let state: { text: string; dataset: string | undefined } | null = null
     while (Date.now() < deadline2) {
       state = await popup
-        .$eval('#mt-translate-button', (el) => ({
-          text: (el.textContent ?? '').trim(),
-          dataset: (el as HTMLElement).dataset.state,
-        }))
+        .evaluate(
+          (__sel) =>
+            ((el) => ({
+              text: (el.textContent ?? '').trim(),
+              dataset: (el as HTMLElement).dataset.state,
+            }))(document.querySelector(__sel)),
+          '#mt-translate-button',
+        )
         .catch(() => null)
       if (state?.dataset === 'restore') break
       await new Promise((r) => setTimeout(r, 300))

@@ -35,14 +35,6 @@ const SIDES = {
 }
 
 /** 取一行里的可见 input（排除 hidden）。 */
-const ROW_INPUTS = `(row) => [...row.querySelectorAll('input')].map((x) => ({
-  type: x.type,
-  id: x.id || null,
-  hidden: x.hidden,
-  display: getComputedStyle(x).display,
-  width: Math.round(x.getBoundingClientRect().width),
-  ariaLabel: x.getAttribute('aria-label'),
-}))`
 
 async function probe(side) {
   const { dir, page, hash } = SIDES[side]
@@ -71,8 +63,16 @@ async function probe(side) {
     // ⚠️ 等布局稳定（字体 / 图片解码 / 动画）。
     await new Promise((r) => setTimeout(r, 7000))
 
-    const data = await tab.evaluate((rowInputsSrc) => {
-      const rowInputs = eval(rowInputsSrc)
+    const data = await tab.evaluate(() => {
+      const rowInputs = (row) =>
+        [...row.querySelectorAll('input')].map((x) => ({
+          type: x.type,
+          id: x.id || null,
+          hidden: x.hidden,
+          display: getComputedStyle(x).display,
+          width: Math.round(x.getBoundingClientRect().width),
+          ariaLabel: x.getAttribute('aria-label'),
+        }))
       const row = (target) => document.querySelector(`[data-settings-target="${target}"]`) ?? null
       const describe = (target) => {
         const r = row(target)
@@ -116,7 +116,7 @@ async function probe(side) {
             })()
           : null,
       }
-    }, ROW_INPUTS)
+    })
 
     if (data.cardBox) {
       await tab.screenshot({ path: `/tmp/probe-ie-${side}.png`, clip: data.cardBox })

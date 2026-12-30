@@ -176,20 +176,23 @@ let env: Env | undefined
 
 /** 设置页真实鼠标点击开关（与 user-flow.test.ts 同款：走用户点 label）。 */
 async function clickSwitch(page: Page, inputId: string): Promise<void> {
-  const point = await page.$eval(`#${inputId}`, (el) => {
-    const input = el as HTMLInputElement
-    const label =
-      input.id === 'sel-enable'
-        ? document.querySelector<HTMLElement>('label[for="sel-enable"]')
-        : input.closest<HTMLElement>('label')
-    const target = label ?? input
-    target.scrollIntoView({ block: 'center', inline: 'center' })
-    const rect = target.getBoundingClientRect()
-    return {
-      x: rect.left + Math.min(Math.max(rect.width - 12, 8), Math.max(rect.width / 2, 8)),
-      y: rect.top + rect.height / 2,
+  const point = await page.evaluate((__sel) => {
+    const el = document.querySelector(__sel)
+    {
+      const input = el as HTMLInputElement
+      const label =
+        input.id === 'sel-enable'
+          ? document.querySelector<HTMLElement>('label[for="sel-enable"]')
+          : input.closest<HTMLElement>('label')
+      const target = label ?? input
+      target.scrollIntoView({ block: 'center', inline: 'center' })
+      const rect = target.getBoundingClientRect()
+      return {
+        x: rect.left + Math.min(Math.max(rect.width - 12, 8), Math.max(rect.width / 2, 8)),
+        y: rect.top + rect.height / 2,
+      }
     }
-  })
+  }, `#${inputId}`)
   await page.mouse.click(point.x, point.y)
   await sleep(400)
 }
@@ -202,9 +205,12 @@ async function enableSelectionAndHover(browser: Browser, extId: string): Promise
     timeout: 20_000,
   })
   await options.waitForSelector('#sel-enable', { timeout: 15_000 })
-  const selSection = await options.$eval(
+  const selSection = await options.evaluate(
+    (__sel) =>
+      ((el) => el.closest('[data-section]')?.getAttribute('data-section') ?? '')(
+        document.querySelector(__sel),
+      ),
     '#sel-enable',
-    (el) => el.closest('[data-section]')?.getAttribute('data-section') ?? '',
   )
   if (selSection) {
     await options.evaluate((id: string) => {
@@ -214,11 +220,19 @@ async function enableSelectionAndHover(browser: Browser, extId: string): Promise
     }, selSection)
     await sleep(250)
   }
-  if (!(await options.$eval('#sel-enable', (el) => (el as HTMLInputElement).checked))) {
+  if (
+    !(await options.evaluate(
+      (__sel) => ((el) => (el as HTMLInputElement).checked)(document.querySelector(__sel)),
+      '#sel-enable',
+    ))
+  ) {
     await clickSwitch(options, 'sel-enable')
   }
   assert.equal(
-    await options.$eval('#sel-enable', (el) => (el as HTMLInputElement).checked),
+    await options.evaluate(
+      (__sel) => ((el) => (el as HTMLInputElement).checked)(document.querySelector(__sel)),
+      '#sel-enable',
+    ),
     true,
     '真实点击后划词开关应开启',
   )
@@ -229,11 +243,19 @@ async function enableSelectionAndHover(browser: Browser, extId: string): Promise
       ?.click()
   })
   await sleep(250)
-  if (!(await options.$eval('#mh-enable', (el) => (el as HTMLInputElement).checked))) {
+  if (
+    !(await options.evaluate(
+      (__sel) => ((el) => (el as HTMLInputElement).checked)(document.querySelector(__sel)),
+      '#mh-enable',
+    ))
+  ) {
     await clickSwitch(options, 'mh-enable')
   }
   assert.equal(
-    await options.$eval('#mh-enable', (el) => (el as HTMLInputElement).checked),
+    await options.evaluate(
+      (__sel) => ((el) => (el as HTMLInputElement).checked)(document.querySelector(__sel)),
+      '#mh-enable',
+    ),
     true,
     '真实点击后悬停开关应开启',
   )

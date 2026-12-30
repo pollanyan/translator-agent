@@ -108,16 +108,19 @@ async function readAirState(page: Page): Promise<{
   disabled: boolean
   rowDisabled: boolean
 }> {
-  return page.$eval('#air-enabled', (el) => {
-    const input = el as HTMLInputElement
-    return {
-      checked: input.checked,
-      disabled: input.disabled,
-      rowDisabled: Boolean(
-        input.closest('.settings-v2-form-row')?.classList.contains('is-disabled'),
-      ),
+  return page.evaluate((__sel) => {
+    const el = document.querySelector(__sel)
+    {
+      const input = el as HTMLInputElement
+      return {
+        checked: input.checked,
+        disabled: input.disabled,
+        rowDisabled: Boolean(
+          input.closest('.settings-v2-form-row')?.classList.contains('is-disabled'),
+        ),
+      }
     }
-  })
+  }, '#air-enabled')
 }
 
 /** 打开真实 action popup（原生外壳）并返回 raw CDP 会话。 */

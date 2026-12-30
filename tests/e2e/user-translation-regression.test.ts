@@ -143,7 +143,10 @@ describeE2E('用户场景：点 popup「翻译此页」按钮后出现译文', (
     // 4. 模仿用户点击主按钮（不是直接发消息）。用 evaluate 派发 click 而非
     //    puppeteer 的可见性点击 —— 此时 popup 是后台标签，元素不满足「可见」
     //    条件会让 puppeteer 一直等待直到协议超时；直接 click() 仍走真实处理器。
-    const before = await page.$$eval('.immersive-translate-target-wrapper', (els) => els.length)
+    const before = await page.evaluate(
+      (__sel) => ((els) => els.length)(Array.from(document.querySelectorAll(__sel))),
+      '.immersive-translate-target-wrapper',
+    )
     assert.equal(before, 0, '翻译前页面不应有译文 wrapper')
     await popup.evaluate(() =>
       (document.getElementById('mt-translate-button') as HTMLButtonElement).click(),
@@ -153,7 +156,10 @@ describeE2E('用户场景：点 popup「翻译此页」按钮后出现译文', (
     let after = 0
     const deadline = Date.now() + 12_000
     while (Date.now() < deadline) {
-      after = await page.$$eval('.immersive-translate-target-wrapper', (els) => els.length)
+      after = await page.evaluate(
+        (__sel) => ((els) => els.length)(Array.from(document.querySelectorAll(__sel))),
+        '.immersive-translate-target-wrapper',
+      )
       if (after > 0) break
       await sleep(300)
     }

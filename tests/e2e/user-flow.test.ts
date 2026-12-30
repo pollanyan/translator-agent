@@ -102,9 +102,12 @@ async function openOptionsAt(env: Env, selector: string): Promise<Page> {
   const page = await env.browser.newPage()
   await page.goto(`chrome-extension://${env.extId}/options.html`, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector(selector, { timeout: 15_000 })
-  const section = await page.$eval(
+  const section = await page.evaluate(
+    (__sel) =>
+      ((el) => el.closest('[data-section]')?.getAttribute('data-section') ?? '')(
+        document.querySelector(__sel),
+      ),
     selector,
-    (el) => el.closest('[data-section]')?.getAttribute('data-section') ?? '',
   )
   if (section) {
     await page.evaluate((id: string) => {
@@ -120,20 +123,23 @@ async function openOptionsAt(env: Env, selector: string): Promise<Page> {
 
 /** 用真实鼠标点击设置页开关（优先点 label/开关可见中心）。 */
 async function clickSwitch(page: Page, inputId: string): Promise<void> {
-  const point = await page.$eval(`#${inputId}`, (el) => {
-    const input = el as HTMLInputElement
-    const label =
-      input.id === 'sel-enable'
-        ? document.querySelector<HTMLElement>('label[for="sel-enable"]')
-        : input.closest<HTMLElement>('label')
-    const target = label ?? input
-    target.scrollIntoView({ block: 'center', inline: 'center' })
-    const rect = target.getBoundingClientRect()
-    return {
-      x: rect.left + Math.min(Math.max(rect.width - 12, 8), Math.max(rect.width / 2, 8)),
-      y: rect.top + rect.height / 2,
+  const point = await page.evaluate((__sel) => {
+    const el = document.querySelector(__sel)
+    {
+      const input = el as HTMLInputElement
+      const label =
+        input.id === 'sel-enable'
+          ? document.querySelector<HTMLElement>('label[for="sel-enable"]')
+          : input.closest<HTMLElement>('label')
+      const target = label ?? input
+      target.scrollIntoView({ block: 'center', inline: 'center' })
+      const rect = target.getBoundingClientRect()
+      return {
+        x: rect.left + Math.min(Math.max(rect.width - 12, 8), Math.max(rect.width / 2, 8)),
+        y: rect.top + rect.height / 2,
+      }
     }
-  })
+  }, `#${inputId}`)
   await page.mouse.click(point.x, point.y)
   await new Promise((r) => setTimeout(r, 400))
 }
@@ -229,7 +235,10 @@ describeE2E('用户行为 E2E（设置页 → 页面真实操作）', () => {
       const options = await openOptionsAt(env, '#sel-enable')
       await clickSwitch(options, 'sel-enable')
       assert.equal(
-        await options.$eval('#sel-enable', (el) => (el as HTMLInputElement).checked),
+        await options.evaluate(
+          (__sel) => ((el) => (el as HTMLInputElement).checked)(document.querySelector(__sel)),
+          '#sel-enable',
+        ),
         true,
         '鼠标点击后划词开关应为开启',
       )
@@ -243,7 +252,10 @@ describeE2E('用户行为 E2E（设置页 → 页面真实操作）', () => {
       await new Promise((r) => setTimeout(r, 250))
       await clickSwitch(options, 'mh-enable')
       assert.equal(
-        await options.$eval('#mh-enable', (el) => (el as HTMLInputElement).checked),
+        await options.evaluate(
+          (__sel) => ((el) => (el as HTMLInputElement).checked)(document.querySelector(__sel)),
+          '#mh-enable',
+        ),
         true,
         '鼠标点击后悬停开关应为开启',
       )
@@ -267,7 +279,10 @@ describeE2E('用户行为 E2E（设置页 → 页面真实操作）', () => {
       await options.waitForSelector('#sel-enable', { timeout: 10_000 })
       await new Promise((r) => setTimeout(r, 400))
       assert.equal(
-        await options.$eval('#sel-enable', (el) => (el as HTMLInputElement).checked),
+        await options.evaluate(
+          (__sel) => ((el) => (el as HTMLInputElement).checked)(document.querySelector(__sel)),
+          '#sel-enable',
+        ),
         true,
         '刷新后划词开关仍应为开启',
       )
@@ -278,7 +293,10 @@ describeE2E('用户行为 E2E（设置页 → 页面真实操作）', () => {
       })
       await new Promise((r) => setTimeout(r, 250))
       assert.equal(
-        await options.$eval('#mh-enable', (el) => (el as HTMLInputElement).checked),
+        await options.evaluate(
+          (__sel) => ((el) => (el as HTMLInputElement).checked)(document.querySelector(__sel)),
+          '#mh-enable',
+        ),
         true,
         '刷新后悬停开关仍应为开启',
       )
@@ -334,7 +352,10 @@ describeE2E('用户行为 E2E（设置页 → 页面真实操作）', () => {
       const options = await openOptionsAt(env, '#sel-enable')
       await clickSwitch(options, 'sel-enable')
       assert.equal(
-        await options.$eval('#sel-enable', (el) => (el as HTMLInputElement).checked),
+        await options.evaluate(
+          (__sel) => ((el) => (el as HTMLInputElement).checked)(document.querySelector(__sel)),
+          '#sel-enable',
+        ),
         true,
       )
       await options.close()
@@ -430,7 +451,10 @@ describeE2E('用户行为 E2E（设置页 → 页面真实操作）', () => {
       await new Promise((r) => setTimeout(r, 250))
       await clickSwitch(options, 'mh-enable')
       assert.equal(
-        await options.$eval('#mh-enable', (el) => (el as HTMLInputElement).checked),
+        await options.evaluate(
+          (__sel) => ((el) => (el as HTMLInputElement).checked)(document.querySelector(__sel)),
+          '#mh-enable',
+        ),
         true,
       )
       await options.close()

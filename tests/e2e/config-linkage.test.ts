@@ -167,12 +167,18 @@ describeE2E('配置联动（Option ⇄ Popup / 场景服务双入口）', () => 
       const sceneHover =
         '.settings-v2-scene-service-row[data-settings-target="services.mouse-hover"] select'
       assert.equal(
-        await options.$eval(sceneHover, (el) => (el as HTMLSelectElement).value),
+        await options.evaluate(
+          (__sel) => ((el) => (el as HTMLSelectElement).value)(document.querySelector(__sel)),
+          sceneHover,
+        ),
         'inherit',
         '悬停场景出厂跟随网页翻译',
       )
       assert.equal(
-        await options.$eval('#mh-service', (el) => (el as HTMLSelectElement).value),
+        await options.evaluate(
+          (__sel) => ((el) => (el as HTMLSelectElement).value)(document.querySelector(__sel)),
+          '#mh-service',
+        ),
         'inherit',
       )
 
@@ -191,7 +197,10 @@ describeE2E('配置联动（Option ⇄ Popup / 场景服务双入口）', () => 
         { timeout: 10_000, polling: 50 },
       )
       assert.equal(
-        await options.$eval('#mh-service', (el) => (el as HTMLSelectElement).value),
+        await options.evaluate(
+          (__sel) => ((el) => (el as HTMLSelectElement).value)(document.querySelector(__sel)),
+          '#mh-service',
+        ),
         'google',
         '鼠标悬停页服务下拉应即时联动',
       )
@@ -203,7 +212,10 @@ describeE2E('配置联动（Option ⇄ Popup / 场景服务双入口）', () => 
         { timeout: 10_000, polling: 50 },
       )
       assert.equal(
-        await options.$eval('#mh-service', (el) => (el as HTMLSelectElement).value),
+        await options.evaluate(
+          (__sel) => ((el) => (el as HTMLSelectElement).value)(document.querySelector(__sel)),
+          '#mh-service',
+        ),
         'google',
         '切到鼠标悬停页仍显示最新服务（无需 F5）',
       )
@@ -222,7 +234,10 @@ describeE2E('配置联动（Option ⇄ Popup / 场景服务双入口）', () => 
         sceneHover,
       )
       assert.equal(
-        await options.$eval(sceneHover, (el) => (el as HTMLSelectElement).value),
+        await options.evaluate(
+          (__sel) => ((el) => (el as HTMLSelectElement).value)(document.querySelector(__sel)),
+          sceneHover,
+        ),
         'bing',
         '翻译服务页场景卡应反向联动',
       )
@@ -265,9 +280,9 @@ describeE2E('配置联动（Option ⇄ Popup / 场景服务双入口）', () => 
           { timeout: 10_000, polling: 100 },
         )
         assert.match(
-          await options.$eval(
+          await options.evaluate(
+            (__sel) => ((el) => el.textContent ?? '')(document.querySelector(__sel)),
             '.settings-v2-scene-service-row[data-settings-target="services.webpage"]',
-            (el) => el.textContent ?? '',
           ),
           /谷歌翻译/,
         )
@@ -286,7 +301,10 @@ describeE2E('配置联动（Option ⇄ Popup / 场景服务双入口）', () => 
           { timeout: 10_000, polling: 100 },
         )
         assert.match(
-          await popup.$eval('.settings-v2-select-trigger', (el) => el.textContent ?? ''),
+          await popup.evaluate(
+            (__sel) => ((el) => el.textContent ?? '')(document.querySelector(__sel)),
+            '.settings-v2-select-trigger',
+          ),
           /微软翻译/,
           'popup 自绘下拉触发器应同步显示最新服务',
         )
