@@ -5348,12 +5348,19 @@ B 段表格必须给出判定列且判定值有实质理由；原版读取必须
 
 ### 17.20 AI 富文本标签保留提示 + 模式切换重翻（F-384 · 2026-12-29）
 
-**根因**：AI 服务（`openai` / `claude` / `deepseek` / 自定义提供商如 TokenFree）出厂
-`dualEnableRichTranslate: false`、`translationEnableRichTranslate: true`
-（`src/background/services/registry.ts` / `resolver.ts`）。双语模式下 `htmlForm = false`，
-段落按纯文本发送（不含 `<a id=N>`），内容脚本渲染时也无标签可还原 ⇒ 译文丢失超链接；
-Google / Microsoft 出厂 `enableRichTranslate: true` 且无模式专属键，双语与仅译文都走
-HTML 形态，因此正常。此外大模型收到带占位标签的文本时可能把 `<a id=N>` 当噪声删掉。
+**根因**：两类 AI 服务的出厂富文本口径不同：
+
+- 内置 `openai` / `claude` / 目录提供商（`deepseek` 等）出厂
+  `dualEnableRichTranslate: false`、`translationEnableRichTranslate: true`
+  （对齐原版 `default_config.json`）：双语模式 `htmlForm = false`，段落按纯文本发送
+  （不含 `<a id=N>`），内容脚本渲染时无标签可还原 ⇒ 译文丢超链接。
+- **自定义 AI 提供商（TokenFree，对齐原版 `custom-ai`）**：原版 `custom-ai` 的
+  `default_config.json` 条目**没有任何模式专属富文本键**，只继承 `enableRichTranslate`；
+  我方 `resolver.ts` 曾写死 `dualEnableRichTranslate: false` / `translationEnableRichTranslate: true`，
+  导致 TokenFree 双语模式恒按纯文本发送，且 UI「启用富文本翻译」开关在双语模式失效
+  ⇒ 2026-12-30 删除这两项写死值，恢复「双语 / 仅译文都按 `enableRichTranslate`」。
+- Google / Microsoft 出厂 `enableRichTranslate: true` 且无模式专属键，两种模式都走
+  HTML 形态，因此正常。此外大模型收到带占位标签的文本时可能把 `<a id=N>` 当噪声删掉。
 
 **修法**：
 
@@ -5363,6 +5370,10 @@ HTML 形态，因此正常。此外大模型收到带占位标签的文本时可
 <a id=0>...</a>), translating only the text inside them.`；纯文本段落请求体逐字不变。
 - `src/background/index.ts` `config:get`：在返回 `rich` 之外同时计算并下发**另一模式**的
   `richOtherMode`（同一 `computeRichConfig` / `getServiceRichConfig` 口径）。
+- `src/background/services/resolver.ts` 自定义提供商分支：删除写死的
+  `dualEnableRichTranslate: false` / `translationEnableRichTranslate: true`，
+  保留 `enableRichTranslate: true` 与三态覆盖 ⇒ 用户「启用富文本翻译」开关对
+  TokenFree 等自定义 AI 的双语 / 仅译文两种模式都生效。
 - `src/content/index.ts`：`PageState.altHtmlForm` 保存 `richOtherMode.htmlForm`；
   `switchMode(mode)` 当 `state.altHtmlForm === true && state.rich?.htmlForm === false`
   时调用 `translatePageSafe({})` 按新模式重翻并 `return`（旧译文从未含 `<a>` 标签，
@@ -5377,4 +5388,7 @@ HTML 形态，因此正常。此外大模型收到带占位标签的文本时可
   wrapper，background 翻转 `configMode` 后派发 `mode:changed`，断言 `config:get`
   次数增加、`translate:with-service` 次数增加且双语 wrapper 清零；去掉 `switchMode`
   重翻分支或去掉 `richOtherMode` 下发均变异必红；
-- `npm run check` 3304/3304 全通过。
+- `tests/background/service-rich-translate.test.ts` 新增 3 例（F-384 续）：
+  自定义提供商出厂双语/仅译文都走 HTML 形态、用户关闭富文本则两模式都关、
+  目录提供商 deepseek 保持双语关/仅译文开。
+- `npm run check` 3307/3307 全通过。

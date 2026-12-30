@@ -29557,13 +29557,17 @@ Products / Solutions / Resources / Customers / Pricing）被翻译并挤没/隐�
 （Docusaurus，69 个 `<a>`）在 Chrome 用大模型服务 TokenFree 做双语对照翻译时译文丢失超链接；
 Google / 微软正常；先仅译文再切双语正常，先双语则丢失且再切仅译文仍丢失。
 
-比例分析：
-- 原版 `default_config.content.json` 的 `custom-ai` / AI 服务 `enableRichTranslate` 三态
-  令牌均为 `null`（`options_v2.js` 中 `custom-ai` 出厂 `enableRichTranslate: false`）；
-  我方 `resolver.ts:242-248` 给自定义提供商写死
+比例分析（2026-12-30 实拉 `https://config.immersivetranslate.com/default_config.json` 复核）：
+- 原版 `custom-ai` 条目只有 `{extends:'ai', model, models, ...}`，**没有任何 rich 键**；
+  `ai` 条目也没有 rich 键；`options_v2.js` 的 `bc()` 中 `enableRichTranslate` 出厂 `false`，
+  由 UI 开关写 `customProviders[i].aiSettings.enableRichTranslate`。
+  我方 `resolver.ts` 自定义提供商分支曾写死
   `enableRichTranslate: true, dualEnableRichTranslate: false, translationEnableRichTranslate: true`
-  （对齐 openai/claude）。⇒ 双语模式 `htmlForm = false`，段落按纯文本发送（无
-  `<a id=N>`），渲染时也无标签可还原 ⇒ 超链接丢失；微软 / 谷歌免费服务 `enableRichTranslate: true`
+  （误按 `openai`/`claude` 对齐）⇒ 双语模式恒 `htmlForm = false`，段落按纯文本发送
+  （无 `<a id=N>`），渲染时也无标签可还原 ⇒ TokenFree 双语丢超链接，且 UI 富文本开关
+  在双语模式失效。2026-12-30 删除两项模式专属写死值。
+- 原版 `openai` / `claude` / `tokenhub` 才是 `true/false/true`；`gemini` / `deepseek` /
+  `kimi` / `qwen` 为 `false/false/true`。微软 / 谷歌免费服务 `enableRichTranslate: true`
   且无模式专属键 ⇒ 两种模式都走 HTML 形态，链接正常。
 - 大模型即使收到 HTML 形态请求体，也可能把 `<a id=N>` 当噪声删掉：原版任务提示词只说
   「Keep code, placeholders... unchanged」，未点名行内标签；我方 `ai.ts` 也无显式提示。
@@ -29576,6 +29580,9 @@ Google / 微软正常；先仅译文再切双语正常，先双语则丢失且�
   时，在 user 消息末尾追加：
   `\n\nKeep all inline HTML tags and their id attributes unchanged (e.g. <a id=0>...</a>), translating only the text inside them.`
   纯文本请求体逐字不变。
+- `src/background/services/resolver.ts` 自定义提供商分支：删除
+  `dualEnableRichTranslate: false` / `translationEnableRichTranslate: true` 写死值，
+  对齐原版 `custom-ai` 无模式专属键的口径。
 - `src/background/index.ts` `config:get`：新增 `richOtherMode`（另一翻译模式的
   `computeRichConfig` / `getServiceRichConfig` 结果）。
 - `src/content/index.ts`：`PageState.altHtmlForm` 保存 `richOtherMode.htmlForm`；
@@ -29588,7 +29595,10 @@ Google / 微软正常；先仅译文再切双语正常，先双语则丢失且�
 - `tests/content/mode-switch-rich-upgrade.test.ts` 1 例：双语(htmlForm=false) 渲染后
   后台翻配置再发 `mode:changed`，断言 `config:get` 计数增加、`translate:with-service`
   计数增加、双语 wrapper 清零；关闭 `switchMode` 重翻分支变异必红；
-- `npm run check` **3304/3304** 全通过。
+- `tests/background/service-rich-translate.test.ts` 新增 3 例（F-384 续）：
+  自定义提供商出厂双语/仅译文都走 HTML 形态；用户关闭富文本则两模式都关；
+  目录提供商 deepseek 保持双语关/仅译文开。
+- `npm run check` **3307/3307** 全通过。
 
 ## F-383 · 展示分行标题合并 + 自定义 AI 专家保存后不展示与按钮风格（2026-12-29）
 

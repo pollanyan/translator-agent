@@ -243,9 +243,12 @@ export function resolveService(serviceId: string, ctx: ResolveContext): Resolved
       extends: 'ai',
       requestTimeout: 101_000,
       maxTextGroupLengthPerRequest: 4,
+      // 原版 `custom-ai`（`default_config.json` 的 `custom-ai` 条目）没有
+      // 模式专属富文本键 ⇒ `xm()` 在双语 / 仅译文都会回落到
+      // `enableRichTranslate`（用户界面「启用富文本翻译」开关）。
+      // 这里不得写死 `dualEnableRichTranslate: false`：否则双语模式永远按
+      // 纯文本发送（不含 `<a id=N>`），译文超链接丢失，且界面开关失效。
       enableRichTranslate: true,
-      dualEnableRichTranslate: false,
-      translationEnableRichTranslate: true,
       placeholderDelimiters:
         custom.apiProtocol === 'anthropic-messages' ? ['{{', '}}', 'code'] : ['{', '}'],
       apiUrl: custom.apiUrl,

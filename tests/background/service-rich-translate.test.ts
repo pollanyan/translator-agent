@@ -176,6 +176,41 @@ describe('服务级 enableRichTranslate 覆盖：目录 / 自定义提供商', (
 // F-363 续：原版每个翻译模式各存一份（三态）
 // ————————————————————————————————————————————————————————————————
 
+describe('F-384 续：自定义 AI 提供商（TokenFree）双语富文本不丢超链接', () => {
+  it('自定义提供商出厂不带模式专属键 ⇒ 双语/仅译文都按 enableRichTranslate（真）', () => {
+    const resolved = resolveService('acme', { ...BASE_CTX, customProviders: [ACME] })
+    assert.ok(resolved)
+    assert.equal(resolved.config.dualEnableRichTranslate, undefined, '不得写死双语关闭')
+    assert.equal(resolved.config.translationEnableRichTranslate, undefined, '不得写死仅译文开启')
+    assert.equal(resolved.config.enableRichTranslate, true)
+    for (const mode of ['dual', 'translation'] as const) {
+      const rich = computeRichConfig(resolved.config, mode, undefined)
+      assert.equal(rich.htmlForm, true, `${mode} 必须走 HTML 形态（保留 <a id=N>）`)
+    }
+  })
+
+  it('自定义提供商用户关闭富文本 ⇒ 双语与仅译文都关闭（三态缺省回落基础键）', () => {
+    const resolved = resolveService('acme', {
+      ...BASE_CTX,
+      customProviders: [ACME],
+      serviceRichTranslate: { acme: { enableRichTranslate: false } },
+    })
+    assert.ok(resolved)
+    assert.equal(computeRichConfig(resolved.config, 'dual', undefined).htmlForm, false)
+    assert.equal(computeRichConfig(resolved.config, 'translation', undefined).htmlForm, false)
+  })
+
+  it('目录提供商（deepseek）保持出厂双语关 / 仅译文开', () => {
+    const resolved = resolveService('deepseek', {
+      ...BASE_CTX,
+      credentials: { deepseek: { apiKey: 'sk-x' } },
+    })
+    assert.ok(resolved)
+    assert.equal(computeRichConfig(resolved.config, 'dual', undefined).htmlForm, false)
+    assert.equal(computeRichConfig(resolved.config, 'translation', undefined).htmlForm, true)
+  })
+})
+
 describe('三态覆盖：模式专属键优先于基础键', () => {
   it('双语模式专属键覆盖基础键', () => {
     const resolved = resolveService('bing', {
