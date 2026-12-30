@@ -1,10 +1,24 @@
 # CHANGELOG
 
-本项目的版本号从 `0.0.1` 起常规**只递增修订号**（SPEC §5.1）；里程碑按用户要求升 minor（当前 `0.1.2`）。
+本项目的版本号从 `0.0.1` 起常规**只递增修订号**（SPEC §5.1）；里程碑按用户要求升 minor（当前 `0.1.3`）。
 「第 N 轮」是过程记录编号，与 `package.json` 的扩展版本号**无一一映射**，
 不要按轮次推算版本号。
 
 > 说明：历史条目中出现的「旧基线」指已废弃的早期基线记录（仅作追溯，不是现行对齐依据）；现行基线统一为 **v1.36.5**。
+
+## 0.1.3 — 2026-12-30
+
+- **AI 服务双语 / 仅译文切换丢超链接**（F-384，用户反馈 TokenFree 翻译后译文无链接）：
+  根因有三处——① 自定义 AI 提供商写死 `dualEnableRichTranslate:false`，双语恒走纯文本、UI 富文本开关失效；
+  ② 双语→仅译文切换时 `htmlForm` 从关变开却复用旧纯文本缓存；
+  ③ AI 富文本请求缺少保留 `<a id=N>` 行内占位标签的提示。
+  修复：`src/background/services/resolver.ts` 自定义提供商删除模式专属 rich 键（对齐原版 `custom-ai`
+  无模式专属键）；`src/background/index.ts` `config:get` 下发 `richOtherMode`，
+  `src/content/index.ts` 在「新模式开 HTML、旧模式关」时重翻；
+  `src/background/services/ai.ts` 富文本请求追加保留行内标签及 id 属性的提示。
+  `tests/background/service-rich-translate.test.ts` +3 例、`tests/background/ai-batch-size-8.test.ts` +2 例、
+  `tests/content/mode-switch-rich-upgrade.test.ts` +1 例（变异必红），真机复核译文链接完整还原。
+  `npm run check` **3307/3307** 全绿。
 
 ## 0.1.2 — 2026-12-29
 
